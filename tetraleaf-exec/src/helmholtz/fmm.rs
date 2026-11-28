@@ -431,7 +431,8 @@ impl From<FmmError> for HelmholtzFmmError {
     }
 }
 
-/// One store of the RCR tables' parts per precision (Helmholtz CH2.2a;
+/// One store of the RCR tables' and the diagonal form's parts per precision (Helmholtz CH2.2a,
+/// CH2.2b2;
 /// [`HelmholtzFmmBuilder::table_store`]), a handle that builders share by cloning it.
 #[derive(Clone, Debug)]
 pub struct TableStores {
@@ -1049,13 +1050,13 @@ impl HelmholtzFmmBuilder {
         self
     }
 
-    /// Builds the RCR tables in `stores`' store of the FMM's precision (Helmholtz CH2.2a;
-    /// default none: every part built for this FMM alone). Builders that share the stores share
+    /// Builds the RCR tables and the diagonal form's in `stores`' store of the FMM's precision
+    /// (Helmholtz CH2.2a, CH2.2b2; default none: every part built for this FMM alone). Builders that share the stores share
     /// the parts of their levels (`tetraleaf_tables::helmholtz::store`): an FMM at the same k on
     /// the same domain, or at k doubled, takes from the store every level it shares with an
     /// earlier one. The output is the one without a store, bit for bit;
-    /// [`HelmholtzFmm::table_build`] reports the build per level. The stores are in memory, in
-    /// one process: each rank has its own.
+    /// [`HelmholtzFmm::table_build`] and [`HelmholtzFmm::diagonal_table_build`] report the
+    /// builds per level. The stores are in memory, in one process: each rank has its own.
     pub fn table_store(mut self, stores: TableStores) -> Self {
         self.table_stores = Some(stores);
         self
@@ -2656,6 +2657,15 @@ where
     /// and the level's bytes.
     pub fn table_build(&self) -> &TableBuild {
         self.operator().table_build()
+    }
+
+    /// The build of the diagonal form's tables per level on this rank (Helmholtz CH2.2b2;
+    /// `HelmholtzOperator::diagonal_table_build`): each diagonal level's parts (its classes'
+    /// transfer functions, its conversions) built or taken from the store of
+    /// [`HelmholtzFmmBuilder::table_store`], the built parts' thread-seconds and the level's
+    /// bytes.
+    pub fn diagonal_table_build(&self) -> &TableBuild {
+        self.operator().diagonal_table_build()
     }
 
     /// Whether the plan has the empty-box rule ([`HelmholtzFmmBuilder::empty_boxes`]);
