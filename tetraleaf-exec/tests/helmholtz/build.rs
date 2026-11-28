@@ -456,8 +456,8 @@ fn the_operator_builds_its_diagonal_tables_in_a_store() {
         let report = plain.diagonal_table_build().clone();
         assert_eq!(report.store_bytes, None, "{what}");
         assert_eq!(report.reused(), 0, "{what}");
-        for l in 0..degrees.len() {
-            let level = &report.levels[l];
+        assert_eq!(report.levels.len(), degrees.len(), "{what}");
+        for (l, level) in report.levels.iter().enumerate() {
             match plain.diagonal_classes(l) {
                 Some(classes) => {
                     // The classes and the conversions, one part each.
