@@ -64,7 +64,7 @@
 //!
 //! [`with_diagonal_sources`]: super::HelmholtzOperator::with_diagonal_sources
 
-use std::sync::{LazyLock, PoisonError};
+use std::sync::{Arc, LazyLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use tetraleaf_math::{Complex, Layout};
@@ -76,6 +76,7 @@ use tetraleaf_tables::helmholtz::diagonal::{
     BLOCK_BOXES, CLASS_COUNT, ConversionScratch, Conversions, DiagonalM2l, Signatures,
     TransferBuild, class_bounds, scratch_shape,
 };
+use tetraleaf_tables::helmholtz::store::{LevelBuild, TableStore};
 use tetraleaf_tables::parts::Parts;
 
 use super::phi::{self, HelmholtzPhiStep, PhiTransform};
@@ -599,12 +600,17 @@ impl DiagonalSettings {
 /// One level's tables of the diagonal form.
 pub(super) struct DiagonalLevel<T> {
     pub(super) m2l: DiagonalM2l<T>,
-    pub(super) conversions: Conversions<T>,
+    /// Held by `Arc`: shared with the operator's table store and the other levels of its degree
+    /// and power scale there (Helmholtz CH2.2b2).
+    pub(super) conversions: Arc<Conversions<T>>,
     /// The φ step's plans, or `None` for the product (Helmholtz CH4.6a1).
     pub(super) phi: Option<Box<dyn PhiTransform<T>>>,
     /// The wall time of building the transfer functions and the conversions (Helmholtz
     /// CH4.2b2).
     pub(super) build: (Duration, Duration),
+    /// The level's parts (its classes' transfer functions and its conversions) built and taken
+    /// from the store, their thread-seconds and bytes (Helmholtz CH2.2b2).
+    pub(super) report: LevelBuild,
 }
 
 impl<T: SimdScalar> DiagonalLevel<T> {
@@ -748,7 +754,9 @@ fn f2r_by<T: SimdScalar>(
 /// RCR there); `None` elsewhere. The classes of `classes_off[l]` are then taken off level l
 /// (an [`M2lOverride`](super::M2lOverride), Helmholtz CH4.4b), the level `None` with none left.
 /// The transfer functions are built by the setting's build on `parts`, one part per (class,
-/// ring).
+/// ring); with a `store`, each class's transfer functions and the conversions are taken from it
+/// where it holds them and put into it where built (Helmholtz CH2.2b2; `DiagonalM2l::build_in`,
+/// `Conversions::build_in`), the same bits.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn select<T: SimdScalar>(
     settings: &DiagonalSettings,
@@ -760,6 +768,7 @@ pub(super) fn select<T: SimdScalar>(
     k_hat: impl Fn(usize) -> Complex<f64>,
     vectors: usize,
     parts: &impl Parts,
+    store: Option<&TableStore<T>>,
 ) -> Vec<Option<DiagonalLevel<T>>> {
     let Some(epsilon) = settings.choice.tolerance(fmm_tolerance) else {
         return (0..degrees.len()).map(|_| None).collect();
@@ -797,10 +806,34 @@ pub(super) fn select<T: SimdScalar>(
             }
             let level = Level::new(k, 1.0);
             let clock = Instant::now();
-            let m2l = DiagonalM2l::build_by(p, k, &classes, settings.build, parts);
+            let m2l = match store {
+                Some(store) => DiagonalM2l::build_in(p, k, &classes, settings.build, parts, store),
+                None => DiagonalM2l::build_by(p, k, &classes, settings.build, parts),
+            };
             let transfer = clock.elapsed();
             let clock = Instant::now();
-            let conversions = Conversions::new(p, level.scale());
+            let (conversions, conversions_report) = match store {
+                Some(store) => Conversions::build_in(p, level.scale(), store),
+                None => {
+                    let conversions = Arc::new(Conversions::new(p, level.scale()));
+                    let seconds = clock.elapsed();
+                    let bytes = conversions.bytes();
+                    let report = LevelBuild {
+                        built: 1,
+                        seconds,
+                        bytes,
+                        ..LevelBuild::default()
+                    };
+                    (conversions, report)
+                }
+            };
+            let transfer_report = m2l.build_report();
+            let report = LevelBuild {
+                built: transfer_report.built + conversions_report.built,
+                reused: transfer_report.reused + conversions_report.reused,
+                seconds: transfer_report.seconds + conversions_report.seconds,
+                bytes: transfer_report.bytes + conversions_report.bytes,
+            };
             let step = if settings.phi_product.get(l).copied().unwrap_or(false) {
                 HelmholtzPhiStep::Product
             } else {
@@ -812,6 +845,7 @@ pub(super) fn select<T: SimdScalar>(
                 conversions,
                 phi,
                 build: (transfer, clock.elapsed()),
+                report,
             })
         })
         .collect()

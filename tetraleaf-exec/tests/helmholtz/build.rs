@@ -7,13 +7,16 @@
 //! the unbuilt operator reports the degrees given and no table. And (Helmholtz CH2.2a) the
 //! operator's RCR tables in a store: the operator without one bit for bit, cold, warm and at
 //! k doubled, and the parts reused per level. And (Helmholtz CH2.2b1) RCR's M2L tables only on
-//! the levels with an RCR pair, every pair body the bits of the tables on every level.
+//! the levels with an RCR pair, every pair body the bits of the tables on every level. And
+//! (Helmholtz CH2.2b2) the diagonal form's tables in the store: the operator without one bit for
+//! bit, cold, warm and at k doubled, and the diagonal parts reused per level.
 
 use std::sync::Arc;
 
 use tetraleaf_exec::geometry::Domain;
 use tetraleaf_exec::helmholtz::{
-    ChargeKind, Densities, HelmholtzDiagonal, HelmholtzM2l, HelmholtzOperator, Wavenumber,
+    ChargeKind, Densities, HelmholtzDiagonal, HelmholtzM2l, HelmholtzOperator, TransferBuild,
+    Wavenumber,
 };
 use tetraleaf_math::Layout;
 use tetraleaf_octree::{MortonKey, PhysicalBox, morton};
@@ -402,6 +405,144 @@ fn the_operator_builds_its_tables_in_a_store() {
                 "{what}: the octave's pair bodies"
             );
         }
+    }
+}
+
+/// The operator under Rotation with the diagonal form at 10⁻¹⁰ (levels taken whole and in part),
+/// its tables in a store (Helmholtz CH2.2b2), both builds of the transfer functions: cold and
+/// warm, the levels, classes, bytes and every pair body the operator's without a store, bit for
+/// bit; warm, every diagonal part from the store; at k doubled on the same domain, the degrees
+/// one level down, every diagonal level from 3 takes its parts from the store, and its pair
+/// bodies are the storeless operator's at 2k.
+#[test]
+fn the_operator_builds_its_diagonal_tables_in_a_store() {
+    let pool = Arc::new(
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(3)
+            .build()
+            .unwrap(),
+    );
+    let build = |k: Wavenumber,
+                 degrees: &[usize],
+                 transfer: TransferBuild,
+                 store: Option<&Arc<TableStore<f64>>>| {
+        let densities = Densities::new(k.kind(), ChargeKind::Complex, 1);
+        HelmholtzOperator::unbuilt(
+            k,
+            densities,
+            &domain(),
+            degrees,
+            false,
+            8,
+            DEFAULT_BLOCK_BUDGET,
+        )
+        .unwrap()
+        .with_table_store_option(store.cloned())
+        .with_m2l(HelmholtzM2l::Rotation, DENSE_BUDGET)
+        .with_diagonal(HelmholtzDiagonal::Tolerance(1e-10))
+        .with_diagonal_build(transfer)
+        .with_pool(Arc::clone(&pool))
+        .build_tables()
+    };
+    let k = Wavenumber::new(30.0, 0.0).unwrap();
+    let degrees = [0, 0, 14, 9, 6, 4];
+    for transfer in [TransferBuild::Direct, TransferBuild::Interpolated] {
+        let what = format!("{transfer:?}");
+        let mut plain = build(k, &degrees, transfer, None);
+        let diagonal: Vec<usize> = (0..degrees.len())
+            .filter(|&l| plain.diagonal_classes(l).is_some())
+            .collect();
+        assert!(diagonal.len() >= 2, "{what}: diagonal levels {diagonal:?}");
+        let classes = |l: usize| plain.diagonal_classes(l).map_or(0, |c| c.len());
+        assert!(
+            diagonal.iter().any(|&l| classes(l) == 34) && diagonal.iter().any(|&l| classes(l) < 34),
+            "{what}: no level taken whole, or none in part"
+        );
+        let report = plain.diagonal_table_build().clone();
+        assert_eq!(report.store_bytes, None, "{what}");
+        assert_eq!(report.reused(), 0, "{what}");
+        assert_eq!(report.levels.len(), degrees.len(), "{what}");
+        for (l, level) in report.levels.iter().enumerate() {
+            match plain.diagonal_classes(l) {
+                Some(classes) => {
+                    // The classes and the conversions, one part each.
+                    assert_eq!(level.built, classes.len() + 1, "{what}, level {l}");
+                    assert!(level.bytes > 0, "{what}, level {l}");
+                }
+                None => assert_eq!(level, &Default::default(), "{what}, level {l}"),
+            }
+        }
+        let parts = report.built();
+        let expected = pair_outputs(&mut plain);
+        let store = Arc::new(TableStore::<f64>::unbounded());
+        let mut cold = build(k, &degrees, transfer, Some(&store));
+        let mut warm = build(k, &degrees, transfer, Some(&store));
+        for (op, name) in [(&mut cold, "cold"), (&mut warm, "warm")] {
+            for l in 0..degrees.len() {
+                assert_eq!(
+                    op.diagonal_classes(l),
+                    plain.diagonal_classes(l),
+                    "{what}: {name}, level {l}"
+                );
+            }
+            // The levels' degrees differ, so no two share conversions.
+            assert_eq!(
+                op.diagonal_bytes(),
+                plain.diagonal_bytes(),
+                "{what}: {name}"
+            );
+            let got = pair_outputs(op);
+            assert_eq!(got.len(), expected.len());
+            assert!(
+                got.iter()
+                    .zip(&expected)
+                    .all(|(a, b)| a.to_bits() == b.to_bits()),
+                "{what}: {name}, the pair bodies with a store"
+            );
+        }
+        // Cold: the levels of one degree share their conversions (and the scale 1 of the
+        // high-frequency levels), so some part may come from another level of the build.
+        let (cold, warm) = (
+            cold.diagonal_table_build().clone(),
+            warm.diagonal_table_build().clone(),
+        );
+        assert!(cold.built() > 0, "{what}");
+        assert_eq!(cold.built() + cold.reused(), parts, "{what}");
+        assert_eq!(warm.built(), 0, "{what}: warm {warm:?}");
+        assert_eq!(warm.reused(), parts, "{what}: warm");
+        assert_eq!(warm.store_bytes, Some(store.bytes()), "{what}");
+        for l in 0..degrees.len() {
+            assert_eq!(
+                warm.levels[l].bytes, report.levels[l].bytes,
+                "{what}, level {l}"
+            );
+        }
+
+        // The octave: k doubled, the degrees one level down.
+        let double = Wavenumber::new(60.0, 0.0).unwrap();
+        let finer = [0, 0, 20, 14, 9, 6, 4];
+        let mut octave = build(double, &finer, transfer, Some(&store));
+        let mut fresh = build(double, &finer, transfer, None);
+        let report = octave.diagonal_table_build().clone();
+        let mut shared = 0;
+        for l in 3..finer.len() {
+            assert_eq!(
+                octave.diagonal_classes(l),
+                plain.diagonal_classes(l - 1),
+                "{what}: level {l} at 2k"
+            );
+            if octave.diagonal_classes(l).is_some() {
+                assert_eq!(report.levels[l].built, 0, "{what}: level {l}: {report:?}");
+                assert!(report.levels[l].reused > 0, "{what}: level {l}");
+                shared += 1;
+            }
+        }
+        assert!(shared >= 2, "{what}: {shared} diagonal levels from 3 at 2k");
+        let (a, b) = (pair_outputs(&mut octave), pair_outputs(&mut fresh));
+        assert!(
+            a.iter().zip(&b).all(|(x, y)| x.to_bits() == y.to_bits()),
+            "{what}: the octave's pair bodies"
+        );
     }
 }
 

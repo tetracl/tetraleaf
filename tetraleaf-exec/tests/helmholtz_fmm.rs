@@ -3302,6 +3302,9 @@ fn check_diagonal(scenario: &Scenario, comm: &SimpleCommunicator) -> usize {
                 plain_errors,
                 comm,
             );
+            for build in [TransferBuild::Direct, TransferBuild::Interpolated] {
+                check_diagonal_store(&what, scenario, build, &inputs, comm);
+            }
             // The budget's floor: every level falls back to RCR, Rotation's bits.
             let (fmm, floor) = run(&diagonal.clone().diagonal_budget(0), &inputs, kind, comm);
             assert!(
@@ -4812,6 +4815,102 @@ fn check_table_store(scenario: &Scenario, comm: &SimpleCommunicator) {
             "{name}: k doubled reuses every level below level 2"
         );
     }
+}
+
+/// The diagonal form's tables in the table store (Helmholtz CH2.2b2), under Rotation with the
+/// rule and the transfer functions' `build`: cold at one thread and warm at two, each the
+/// storeless output bit for bit; cold, every part built or taken from another level of the build
+/// (the conversions of one degree), warm every part taken from the store, on every rank; at k
+/// doubled with the same points (the degrees a tolerance, so one level down), the storeless output
+/// at 2k bit for bit, every diagonal level from 3 taken from the store whole, and at least one
+/// such level.
+fn check_diagonal_store(
+    what: &str,
+    scenario: &Scenario,
+    build: TransferBuild,
+    inputs: &Inputs,
+    comm: &SimpleCommunicator,
+) {
+    let kind = scenario.charges;
+    let name = &format!("{what}, the table store, {build:?}");
+    let at = |k: Wavenumber| {
+        HelmholtzFmmBuilder::new(k, scenario.degrees.clone())
+            .charges(scenario.charges)
+            .gradients(scenario.gradients)
+            .domain(PhysicalBox::new([0.0, 0.0, 0.0, 1.0, 1.0, 1.0]))
+            .max_points_per_leaf(32)
+            .c_leaf(C_LEAF)
+            .near_v(VNear::Off)
+            .near_wx(WxNear::Off)
+            .m2l(HelmholtzM2l::Rotation)
+            .diagonal(HelmholtzDiagonal::Rule)
+            .diagonal_build(build)
+    };
+    let plain = at(Wavenumber::new(scenario.k.0, scenario.k.1).unwrap());
+    let (fmm, expected) = run(&plain, inputs, kind, comm);
+    let parts = fmm.diagonal_table_build().built();
+    let diagonal_levels = (0..fmm.nlevels())
+        .filter(|&l| fmm.operator().diagonal_classes(l).is_some())
+        .count();
+    drop(fmm);
+    let stores = TableStores::unbounded();
+    let stored = plain.clone().table_store(stores.clone());
+    let (cold, output) = run(&stored, inputs, kind, comm);
+    assert_same(&format!("{name}: cold"), &output, &expected, comm);
+    let report = cold.diagonal_table_build().clone();
+    drop(cold);
+    let cold_ok = diagonal_levels > 0
+        && report.built() > 0
+        && report.built() + report.reused() == parts
+        && report.store_bytes.is_some();
+    let (warm, output) = run(&stored.clone().threads(2), inputs, kind, comm);
+    assert_same(&format!("{name}: warm"), &output, &expected, comm);
+    let warm_report = warm.diagonal_table_build().clone();
+    drop(warm);
+    let warm_ok = warm_report.built() == 0 && warm_report.reused() == parts;
+    if !(cold_ok && warm_ok) {
+        eprintln!(
+            "rank {}: {name}: {parts} parts on {diagonal_levels} levels; cold {report:?}; warm \
+             {warm_report:?}",
+            comm.rank()
+        );
+    }
+    assert!(everywhere(cold_ok && warm_ok, comm), "{name}: the parts");
+
+    // The octave: k doubled, the tree's levels and degrees one level down.
+    let doubled = at(Wavenumber::new(2.0 * scenario.k.0, 2.0 * scenario.k.1).unwrap());
+    let (_, fresh) = run(&doubled, inputs, kind, comm);
+    let (fmm, output) = run(
+        &doubled.clone().table_store(stores.clone()),
+        inputs,
+        kind,
+        comm,
+    );
+    assert_same(&format!("{name}: k doubled"), &output, &fresh, comm);
+    let report = fmm.diagonal_table_build();
+    let taken: Vec<usize> = (3..fmm.nlevels())
+        .filter(|&l| fmm.operator().diagonal_classes(l).is_some())
+        .collect();
+    let ok = !taken.is_empty()
+        && taken
+            .iter()
+            .all(|&l| report.levels[l].built == 0 && report.levels[l].reused > 0);
+    if !ok || comm.rank() == 0 {
+        println!(
+            "rank {}: {name}: k doubled, diagonal levels from 3 {taken:?}, (built, reused) per \
+             level {:?}",
+            comm.rank(),
+            report
+                .levels
+                .iter()
+                .map(|l| (l.built, l.reused))
+                .collect::<Vec<_>>()
+        );
+    }
+    assert!(
+        everywhere(ok, comm),
+        "{name}: k doubled takes every diagonal level from 3 from the store"
+    );
 }
 
 /// The scenario of [`check_empty_boxes`] whose leaves the leaf rule fills with empty boxes:

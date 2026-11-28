@@ -1,12 +1,13 @@
-//! A store of the RCR tables' parts, keyed by what each part depends on, shared by the builds
-//! of one process (Helmholtz CH2.2a; docs/design/helmholtz-fmm-proposal.md §6.3, "Table cache";
-//! §8 R10).
+//! A store of the Helmholtz tables' parts, keyed by what each part depends on, shared by the
+//! builds of one process (Helmholtz CH2.2a: the RCR tables; CH2.2b2: the diagonal form's;
+//! docs/design/helmholtz-fmm-proposal.md §6.3, "Table cache"; §8 R10).
 //!
 //! # Keys
 //!
 //! [`HelmholtzTables`](super::HelmholtzTables) is built in parts (its module documentation,
-//! "Parts"), each a function of a few inputs alone. A [`TableStore`] keeps the parts under a
-//! key of exactly those inputs:
+//! "Parts"), and so are the diagonal form's tables ([`DiagonalM2l`](super::diagonal::DiagonalM2l)
+//! per class, [`Conversions`] whole), each a function of a few
+//! inputs alone. A [`TableStore`] keeps the parts under a key of exactly those inputs:
 //!
 //! | Part | Key |
 //! | --- | --- |
@@ -14,28 +15,34 @@
 //! | L2L from a parent level into a child | k̂ of the child, the parent's q_l, the child's p_{l+1} |
 //! | M2L coaxial table of a level | k̂_l, q_l, the distance class \|d\|² (an integer) |
 //! | y-blocks, the octants' and M2L's alike | the degree, the polar angle's integer key (sgn d_z, d_z²/\|d\|² reduced) |
+//! | the diagonal form's transfer functions of one class, every ring (Helmholtz CH2.2b2) | k̂_l, the degree p, the class, the [`TransferBuild`](super::diagonal::TransferBuild) |
+//! | the diagonal form's conversions S → F and F → R (Helmholtz CH2.2b2) | the degree p, the bits of the level's power scale s |
 //!
 //! and the store's value type T. Whether a step is real (real k, Yukawa) follows from k̂ (Re or
 //! Im zero), so the key holds it. A part taken from the store is the part a build computes from
 //! the same inputs, so tables built with a store are those built without one, bit for bit,
-//! whatever the store holds.
+//! whatever the store holds. (The interpolated transfer functions call libm, the same in one
+//! process; the store never leaves it.)
 //!
 //! Level l's tables depend on its level only through k̂_l = k̂₀ / 2^l, exact in floating point.
 //! On one domain k̂₀(2k) = 2 k̂₀(k) exactly, so level l + 1 at 2k has level l's k̂ at k: across a
 //! sweep of k in octaves every level's parts are reused but those of the new coarse levels
 //! (proposal §6.3), where the degrees are a function of k̂_l and the tolerance (the rule of
-//! `tetraleaf-exec`'s `Degrees`). The y-blocks depend on no k̂ at all: every level and every k of
-//! one degree shares them.
+//! `tetraleaf-exec`'s `Degrees`), and so are the diagonal form's classes. The y-blocks depend on
+//! no k̂ at all: every level and every k of one degree shares them; nor do the conversions beyond
+//! the power scale, 1 on every high-frequency level, so the levels of one degree share them.
 //!
 //! # Memory and eviction
 //!
 //! A part is held by an [`Arc`]: the tables of every build that took it share its memory with
 //! the store. The store holds at most its cap in bytes (the parts' values, as
-//! [`HelmholtzTables::bytes`](super::HelmholtzTables::bytes) counts them): after each build it
+//! [`HelmholtzTables::bytes`](super::HelmholtzTables::bytes),
+//! [`DiagonalM2l::bytes`](super::diagonal::DiagonalM2l::bytes) without its offsets' maps and
+//! [`Conversions::bytes`](super::diagonal::Conversions::bytes) count them): after each build it
 //! drops the parts used least recently (by build, ties in key order, so the same parts on every
-//! run), until it fits. Dropping a part drops only the store's reference; tables that hold it
-//! keep it. With a cap of 0 the store keeps nothing, and every build computes each of its distinct
-//! parts once.
+//! run), until it fits. Each call of a `build_in` is a build. Dropping a part drops only the
+//! store's reference; tables that hold it keep it. With a cap of 0 the store keeps nothing, and
+//! every build computes each of its distinct parts once.
 //!
 //! # Threads and processes
 //!
@@ -48,9 +55,10 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
-use tetraleaf_math::RealScalar;
+use tetraleaf_math::{Complex, RealScalar};
 
 use super::Shift;
+use super::diagonal::Conversions;
 
 /// The key of a polar-angle class: sgn d_z and the reduced fraction d_z² / |d|² (the module
 /// documentation of [`helmholtz`](super), "Shifts and their classes").
@@ -79,6 +87,16 @@ pub(super) enum PartKey {
     },
     /// The y-blocks of one polar angle at one degree.
     Blocks { degree: usize, polar: PolarKey },
+    /// The diagonal form's transfer functions of one class: k̂ of the level as bits, the degree,
+    /// the class, the build's tag ([`TransferBuild`](super::diagonal::TransferBuild)).
+    Transfer {
+        k_hat: [u64; 2],
+        degree: usize,
+        class: usize,
+        build: u8,
+    },
+    /// The diagonal form's conversions: the degree and the power scale's bits.
+    Conversions { degree: usize, scale: u64 },
 }
 
 /// A stored part.
@@ -86,6 +104,9 @@ pub(super) enum PartKey {
 pub(super) enum Stored<T> {
     Shift(Arc<Shift<T>>),
     Blocks(Arc<Vec<T>>),
+    /// One class's transfer functions, every ring.
+    Samples(Arc<Vec<Complex<T>>>),
+    Conversions(Arc<Conversions<T>>),
 }
 
 impl<T> Stored<T> {
@@ -93,7 +114,7 @@ impl<T> Stored<T> {
     pub(super) fn shift(self) -> Arc<Shift<T>> {
         match self {
             Stored::Shift(shift) => shift,
-            Stored::Blocks(_) => unreachable!("a shift's part"),
+            _ => unreachable!("a shift's part"),
         }
     }
 
@@ -101,16 +122,36 @@ impl<T> Stored<T> {
     pub(super) fn blocks(self) -> Arc<Vec<T>> {
         match self {
             Stored::Blocks(blocks) => blocks,
-            Stored::Shift(_) => unreachable!("a blocks' part"),
+            _ => unreachable!("a blocks' part"),
         }
     }
 
-    /// The values the part holds, as [`HelmholtzTables::bytes`](super::HelmholtzTables::bytes)
-    /// counts them.
-    pub(super) fn values(&self) -> usize {
+    /// The samples of a transfer functions' part.
+    pub(super) fn samples(self) -> Arc<Vec<Complex<T>>> {
         match self {
-            Stored::Shift(shift) => shift.re.len() + shift.im.len(),
-            Stored::Blocks(blocks) => blocks.len(),
+            Stored::Samples(samples) => samples,
+            _ => unreachable!("a transfer functions' part"),
+        }
+    }
+
+    /// The tables of a conversions' part.
+    pub(super) fn conversions(self) -> Arc<Conversions<T>> {
+        match self {
+            Stored::Conversions(conversions) => conversions,
+            _ => unreachable!("a conversions' part"),
+        }
+    }
+}
+
+impl<T: RealScalar> Stored<T> {
+    /// The bytes the part holds, as the tables' `bytes` count them (module documentation,
+    /// "Memory and eviction").
+    pub(super) fn bytes(&self) -> usize {
+        match self {
+            Stored::Shift(shift) => (shift.re.len() + shift.im.len()) * size_of::<T>(),
+            Stored::Blocks(blocks) => blocks.len() * size_of::<T>(),
+            Stored::Samples(samples) => samples.len() * size_of::<Complex<T>>(),
+            Stored::Conversions(conversions) => conversions.bytes(),
         }
     }
 }
@@ -131,8 +172,8 @@ struct Inner<T> {
     builds: u64,
 }
 
-/// The parts of the RCR tables of the builds of one process (module documentation), within a
-/// byte cap.
+/// The parts of the Helmholtz tables (the RCR tables', the diagonal form's) of the builds of
+/// one process (module documentation), within a byte cap.
 #[derive(Debug)]
 pub struct TableStore<T: RealScalar> {
     cap: usize,
@@ -216,7 +257,7 @@ impl<T: RealScalar> TableStore<T> {
                 entry.used = entry.used.max(build);
                 continue;
             }
-            let bytes = part.values() * size_of::<T>();
+            let bytes = part.bytes();
             inner.bytes += bytes;
             inner.entries.insert(
                 key,
@@ -246,6 +287,10 @@ impl<T: RealScalar> TableStore<T> {
 /// tables hold (the M2M, L2L and octant blocks of the pair of levels below it, its M2L tables
 /// and stored M2L blocks), how many the build computed and how many it took from a store or
 /// from an earlier part of the same build, the computed parts' time, and the level's bytes.
+/// Also the build of a level's diagonal form (Helmholtz CH2.2b2): its classes' transfer
+/// functions ([`DiagonalM2l::build_report`](super::diagonal::DiagonalM2l::build_report)) and its
+/// conversions ([`Conversions::build_in`](super::diagonal::Conversions::build_in)), one part
+/// each.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct LevelBuild {
     /// The parts computed.
@@ -257,7 +302,9 @@ pub struct LevelBuild {
     /// ran on several threads).
     pub seconds: Duration,
     /// The level's bytes, its shared parts counted ([`HelmholtzTables::level_bytes`](
-    /// super::HelmholtzTables::level_bytes)).
+    /// super::HelmholtzTables::level_bytes); for a diagonal level its transfer functions'
+    /// [`DiagonalM2l::bytes`](super::diagonal::DiagonalM2l::bytes), the offsets' maps
+    /// included, and its conversions' [`Conversions::bytes`]).
     pub bytes: usize,
 }
 

@@ -116,9 +116,14 @@
 //! }
 //! ```
 
+use std::sync::Arc;
+use std::time::Instant;
+
 use tetraleaf_math::orthonormal::legendre;
 use tetraleaf_math::{Complex, RealScalar};
 use tetraleaf_ref::helmholtz::diagonal::{Grid, azimuth_count};
+
+use super::store::{LevelBuild, PartKey, Stored, TableStore};
 
 pub mod level;
 mod symmetry;
@@ -273,6 +278,52 @@ impl<T: RealScalar> Conversions<T> {
             phi,
             map,
         }
+    }
+
+    /// The tables of [`new`](Self::new) for degree p and power scale s from `store` where it
+    /// holds them, keyed by (p, the bits of s), else built and put into it (Helmholtz CH2.2b2;
+    /// [`store`](crate::helmholtz::store)'s module documentation, "Keys"): `new`'s tables bit for
+    /// bit, held by `Arc` with the store. The report counts the one part built or reused, its
+    /// time and the bytes. One call is one build of the store's least-recently-used order.
+    ///
+    /// # Panics
+    ///
+    /// As [`new`](Self::new).
+    pub fn build_in(p: usize, scale: f64, store: &TableStore<T>) -> (Arc<Self>, LevelBuild) {
+        let key = PartKey::Conversions {
+            degree: p,
+            scale: scale.to_bits(),
+        };
+        let number = store.begin();
+        if let Some(part) = store.get(&[key], number).pop().flatten() {
+            let conversions = part.conversions();
+            let bytes = conversions.bytes();
+            return (
+                conversions,
+                LevelBuild {
+                    reused: 1,
+                    bytes,
+                    ..LevelBuild::default()
+                },
+            );
+        }
+        let clock = Instant::now();
+        let conversions = Arc::new(Self::new(p, scale));
+        let seconds = clock.elapsed();
+        store.insert(
+            [(key, Stored::Conversions(Arc::clone(&conversions)))],
+            number,
+        );
+        let bytes = conversions.bytes();
+        (
+            conversions,
+            LevelBuild {
+                built: 1,
+                seconds,
+                bytes,
+                ..LevelBuild::default()
+            },
+        )
     }
 
     /// The degree p.

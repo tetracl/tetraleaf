@@ -63,6 +63,17 @@
 //! serial build's bits; ref's `Transfer::ring_samples` is its `Transfer::new` ring for ring bit
 //! for bit, so the direct build is CH4.2a's tables bit for bit.
 //!
+//! # The store
+//!
+//! [`DiagonalM2l::build_in`] (Helmholtz CH2.2b2) takes each class's transfer functions from a
+//! [`TableStore`] where it holds them, keyed by (k̂ as bits, p, the class, the build), and puts
+//! the classes it computes into it ([`store`](crate::helmholtz::store)'s module documentation):
+//! since each part is a function of those inputs and its ring alone, the tables are
+//! `build_by`'s bit for bit. A level of k̂_l at k is level l + 1 at 2k on one domain, so an
+//! octave sweep reuses the classes of every level but the new coarse ones. The classes are
+//! held by `Arc`, one each, shared with the store; [`DiagonalM2l::build_report`] counts the
+//! classes built and reused.
+//!
 //! # Reading a class through an offset's symmetry
 //!
 //! The symmetry S of an offset o maps it onto its class representative, and
@@ -113,7 +124,11 @@ use tetraleaf_ref::helmholtz::diagonal::{
     AngleTable, BoundConstants, Grid, Transfer, azimuth_count, bound, class_of, classes,
 };
 
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
 use crate::geometry::{M2L_OFFSET_COUNT, m2l_offsets};
+use crate::helmholtz::store::{LevelBuild, PartKey, Stored, TableStore};
 use crate::parts::{Parts, Serial};
 
 /// The number of reflection classes of the 316 V offsets
@@ -146,10 +161,14 @@ pub struct DiagonalM2l<T> {
     azimuths: usize,
     /// Per class its position among the stored ones, or `None`.
     stored: [Option<usize>; CLASS_COUNT],
-    /// The stored classes' samples, class after class in class order.
-    values: Vec<Complex<T>>,
+    /// The stored classes' samples, one class each in class order, every ring, held by `Arc`
+    /// (shared with a store and other tables; Helmholtz CH2.2b2).
+    values: Vec<Arc<Vec<Complex<T>>>>,
     /// Per V offset (by table index, `m2l_offsets`) its map.
     maps: Vec<OffsetMap>,
+    /// The build: the classes computed and taken from a store, their parts' time, the bytes
+    /// ([`build_report`](Self::build_report)).
+    report: LevelBuild,
 }
 
 /// The maps of the 316 offsets at the grid of degree p, by table index.
@@ -226,6 +245,14 @@ pub enum TransferBuild {
 }
 
 impl TransferBuild {
+    /// The build's tag in a store's key.
+    fn tag(self) -> u8 {
+        match self {
+            Self::Direct => 0,
+            Self::Interpolated => 1,
+        }
+    }
+
     /// The constants of the bound E for tables of this build (S6, signed off at CH0.6): in f64
     /// `BoundConstants::F64` (direct) or `F64_INTERPOLATED` (interpolated); for a 4-byte table
     /// (`single`) `F32` either way, since an f32 table is the f64 table rounded and the
@@ -360,6 +387,41 @@ impl<T: RealScalar> DiagonalM2l<T> {
         build: TransferBuild,
         parts: &impl Parts,
     ) -> Self {
+        Self::build_with(p, k_hat, stored, build, parts, None)
+    }
+
+    /// As [`build_by`](Self::build_by), taking each class's transfer functions that `store`
+    /// holds from it and putting the classes it computes into it, keyed by (k̂ as bits, p, the
+    /// class, `build`) (Helmholtz CH2.2b2; [`store`](crate::helmholtz::store)'s module
+    /// documentation, "Keys"): the tables are `build_by`'s bit for bit, whatever the store
+    /// holds, since each part of the build is a function of p, k̂, the class, the ring and the
+    /// build alone. Only the classes not in the store are computed (under
+    /// [`TransferBuild::Interpolated`] only their angle tables); the classes are held by `Arc`,
+    /// shared with the store. One call is one build of the store's least-recently-used order.
+    ///
+    /// # Panics
+    ///
+    /// As [`build_by`](Self::build_by).
+    pub fn build_in(
+        p: usize,
+        k_hat: Complex<f64>,
+        stored: &[usize],
+        build: TransferBuild,
+        parts: &impl Parts,
+        store: &TableStore<T>,
+    ) -> Self {
+        Self::build_with(p, k_hat, stored, build, parts, Some(store))
+    }
+
+    /// `build_by` with or without a store.
+    fn build_with(
+        p: usize,
+        k_hat: Complex<f64>,
+        stored: &[usize],
+        build: TransferBuild,
+        parts: &impl Parts,
+        store: Option<&TableStore<T>>,
+    ) -> Self {
         assert!(k_hat.norm() > 0.0, "the diagonal form needs k ≠ 0");
         assert!(
             stored.windows(2).all(|w| w[0] < w[1]),
@@ -369,53 +431,113 @@ impl<T: RealScalar> DiagonalM2l<T> {
             stored.iter().all(|&c| c < CLASS_COUNT),
             "a class beyond {CLASS_COUNT}: {stored:?}"
         );
+        let keys: Vec<PartKey> = stored
+            .iter()
+            .map(|&class| PartKey::Transfer {
+                k_hat: [k_hat.re.to_bits(), k_hat.im.to_bits()],
+                degree: p,
+                class,
+                build: build.tag(),
+            })
+            .collect();
+        let number = store.map(TableStore::begin);
+        let mut found = match (store, number) {
+            (Some(store), Some(number)) => store.get(&keys, number),
+            _ => vec![None; keys.len()],
+        };
+        // The classes to compute, in class order.
+        let computed: Vec<usize> = (0..stored.len()).filter(|&i| found[i].is_none()).collect();
         let level = level(k_hat);
         let grid = Grid::<f64>::new(p);
         let rings = grid.rings();
-        let tables: Vec<AngleTable> = match build {
+        let tables: Vec<(AngleTable, Duration)> = match build {
             TransferBuild::Direct => Vec::new(),
-            TransferBuild::Interpolated => parts.map(stored.len(), &|i| {
-                let (from, to) = class_frames(stored[i]);
-                AngleTable::new(p, &level, &from, &to, interpolation_steps(p))
+            TransferBuild::Interpolated => parts.map(computed.len(), &|i| {
+                let clock = Instant::now();
+                let (from, to) = class_frames(stored[computed[i]]);
+                let table = AngleTable::new(p, &level, &from, &to, interpolation_steps(p));
+                (table, clock.elapsed())
             }),
         };
-        let ring_parts = parts.map(stored.len() * rings, &|part| {
+        let ring_parts = parts.map(computed.len() * rings, &|part| {
+            let clock = Instant::now();
             let (i, ring) = (part / rings, part % rings);
-            let class = stored[i];
+            let class = stored[computed[i]];
             let samples = match build {
                 TransferBuild::Direct => {
                     let (from, to) = class_frames(class);
                     Transfer::ring_samples(&grid, &level, &from, &to, ring)
                 }
-                TransferBuild::Interpolated => interpolated_ring(&grid, &tables[i], ring),
+                TransferBuild::Interpolated => interpolated_ring(&grid, &tables[i].0, ring),
             };
             let f = factor(&level, distance(class));
-            samples
+            let samples = samples
                 .into_iter()
                 .map(|s| {
                     let w = s * f;
                     Complex::new(T::from_f64(w.re), T::from_f64(w.im))
                 })
-                .collect::<Vec<_>>()
+                .collect::<Vec<_>>();
+            (samples, clock.elapsed())
         });
         assert_eq!(
             ring_parts.len(),
-            stored.len() * rings,
+            computed.len() * rings,
             "the map gives one result per part"
         );
+        let mut seconds: Duration = tables.iter().map(|(_, t)| *t).sum();
+        seconds += ring_parts.iter().map(|(_, t)| *t).sum::<Duration>();
+        let mut ring_parts = ring_parts.into_iter();
+        let new: Vec<(PartKey, Stored<T>)> = computed
+            .iter()
+            .map(|&i| {
+                let mut values = Vec::with_capacity(rings * grid.azimuths());
+                for (samples, _) in ring_parts.by_ref().take(rings) {
+                    values.extend(samples);
+                }
+                (keys[i], Stored::Samples(Arc::new(values)))
+            })
+            .collect();
+        for ((_, part), &i) in new.iter().zip(&computed) {
+            found[i] = Some(part.clone());
+        }
+        if let (Some(store), Some(number)) = (store, number) {
+            store.insert(new, number);
+        }
         let mut positions = [None; CLASS_COUNT];
         for (i, &c) in stored.iter().enumerate() {
             positions[c] = Some(i);
         }
-        Self {
+        let values: Vec<Arc<Vec<Complex<T>>>> = found
+            .into_iter()
+            .map(|part| part.expect("every class found or computed").samples())
+            .collect();
+        let mut tables = Self {
             p,
             k_hat,
             rings,
             azimuths: grid.azimuths(),
             stored: positions,
-            values: ring_parts.concat(),
+            values,
             maps: offset_maps(p),
-        }
+            report: LevelBuild {
+                built: computed.len(),
+                reused: stored.len() - computed.len(),
+                seconds,
+                bytes: 0,
+            },
+        };
+        tables.report.bytes = tables.bytes();
+        tables
+    }
+
+    /// The build of these tables (Helmholtz CH2.2b2): the classes computed and those taken from
+    /// a store ([`build_in`](Self::build_in); every class computed by
+    /// [`build_by`](Self::build_by)), the computed parts' time (each part's own clock summed, so
+    /// thread-seconds on several threads: the interpolated build's angle tables and every
+    /// (class, ring)), and [`bytes`](Self::bytes).
+    pub fn build_report(&self) -> &LevelBuild {
+        &self.report
     }
 
     /// The bytes of the tables of degree p with `classes` classes stored, without building
@@ -427,7 +549,8 @@ impl<T: RealScalar> DiagonalM2l<T> {
 
     /// The bytes the tables hold: the stored classes' samples and the offsets' maps.
     pub fn bytes(&self) -> usize {
-        self.values.len() * size_of::<Complex<T>>() + self.maps.len() * size_of::<OffsetMap>()
+        self.values.iter().map(|v| v.len()).sum::<usize>() * size_of::<Complex<T>>()
+            + self.maps.len() * size_of::<OffsetMap>()
     }
 
     /// The degree p.
@@ -475,12 +598,11 @@ impl<T: RealScalar> DiagonalM2l<T> {
 
     /// Class c's stored samples W_c, at the grid's indices i N_φ + j, or `None`.
     pub fn class_samples(&self, class: usize) -> Option<&[Complex<T>]> {
-        let n = self.samples();
         self.stored
             .get(class)
             .copied()
             .flatten()
-            .map(|i| &self.values[i * n..(i + 1) * n])
+            .map(|i| self.values[i].as_slice())
     }
 
     fn stored_class(&self, offset: usize) -> (OffsetMap, &[Complex<T>]) {

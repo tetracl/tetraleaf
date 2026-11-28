@@ -286,9 +286,9 @@
 //! a level as [`HelmholtzM2l::Rotation`], [`diagonal_classes`](HelmholtzOperator::diagonal_classes)
 //! its classes, [`diagonal_counts`](HelmholtzOperator::diagonal_counts) its pairs. The pair body
 //! ([`PairOperator`]) takes a diagonal offset by S → F, the pair and F → R of the pair alone,
-//! the level call to rounding. Its tables are not cached; their build time is
-//! [`TableTimings::diagonal`]. The φ step of its S → F and F → R is the product by default; with
-//! the feature `rustfft`, [`with_phi_step`](HelmholtzOperator::with_phi_step)'s
+//! the level call to rounding. Its tables are built in the table store where the operator has
+//! one ("The table store"); their build time is [`TableTimings::diagonal`]. The φ step of its
+//! S → F and F → R is the product by default; with the feature `rustfft`, [`with_phi_step`](HelmholtzOperator::with_phi_step)'s
 //! [`HelmholtzPhiStep`] may make it rustfft's FFT per box and ring (Helmholtz CH4.6a1; proposal
 //! §6.7, D7), the product to rounding, with the same guarantees of bits;
 //! [`phi_step_on`](HelmholtzOperator::phi_step_on) reports each level's, and
@@ -377,9 +377,14 @@
 //! k doubled (k̂_{l+1}(2k) = k̂_l(k) exactly), takes the levels it shares with an earlier one;
 //! the tables, and so every output, are those built without a store, bit for bit.
 //! [`table_build`](HelmholtzOperator::table_build) reports the build per level: the parts built
-//! and reused, their thread-seconds and the level's bytes. The M2L tables of Dense, Classes,
-//! Batched, the exponential M2L and the diagonal form are built for each operator alone
-//! (CH2.2b2 and CH2.2b3 key them). The store is per process: each rank has its own.
+//! and reused, their thread-seconds and the level's bytes. Since Helmholtz CH2.2b2 the diagonal
+//! form's tables are built in the same store: each class's transfer functions keyed by (k̂_l,
+//! the degree, the class, the transfer build) and the conversions by (the degree, the power
+//! scale), the levels holding them by `Arc`, so an octave takes every diagonal level but the new
+//! coarse ones, and the levels of one degree share their conversions;
+//! [`diagonal_table_build`](HelmholtzOperator::diagonal_table_build) reports them per level. The
+//! M2L tables of Dense, Classes, Batched and the exponential M2L are built for each operator
+//! alone (CH2.2b3 keys them). The store is per process: each rank has its own.
 //!
 //! # Execution
 //!
@@ -448,6 +453,7 @@ use tetraleaf_tables::geometry::M2L_OFFSET_COUNT;
 use tetraleaf_tables::helmholtz::batched::BatchedM2l;
 use tetraleaf_tables::helmholtz::classes::{ClassM2l, ClassScratch};
 use tetraleaf_tables::helmholtz::dense::DenseM2l;
+use tetraleaf_tables::helmholtz::diagonal::Conversions;
 use tetraleaf_tables::helmholtz::plane_wave::Precision;
 use tetraleaf_tables::helmholtz::plane_wave::merge::{
     PlaneWaveM2l, RESOLVING_STEP_TOLERANCE, plane_wave_degree, select,
@@ -1025,8 +1031,12 @@ struct Kernel<T: SimdScalar> {
     /// The byte budget of the stored M2L y-blocks, for the tables built again.
     block_budget: usize,
     tables: HelmholtzTables<T>,
-    /// The store of the RCR tables' parts, shared with other operators (Helmholtz CH2.2a).
+    /// The store of the RCR tables' and the diagonal form's parts, shared with other operators
+    /// (Helmholtz CH2.2a, CH2.2b2).
     table_store: Option<Arc<TableStore<T>>>,
+    /// The diagonal form's build per level when the tables were last chosen (Helmholtz CH2.2b2;
+    /// [`HelmholtzOperator::diagonal_table_build`]).
+    diagonal_report: TableBuild,
     /// RCR M2L tables on every level from 2, read or not (the test hook
     /// [`HelmholtzOperator::with_m2l_tables_everywhere`]; Helmholtz CH2.2b1).
     m2l_tables_everywhere: bool,
@@ -1223,6 +1233,7 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
             block_budget,
             tables,
             table_store: None,
+            diagonal_report: TableBuild::default(),
             m2l_tables_everywhere: false,
             m2l: HelmholtzM2l::Rotation,
             dense_budget: DEFAULT_DENSE_BUDGET,
@@ -1941,9 +1952,18 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
                 |l| kernel.tables.k_hat(l),
                 kernel.densities.vectors(),
                 &parts,
+                kernel.table_store.as_deref(),
             )
         };
         timings.diagonal += clock.elapsed();
+        kernel.diagonal_report = TableBuild {
+            levels: kernel
+                .diagonal
+                .iter()
+                .map(|d| d.as_ref().map(|d| d.report.clone()).unwrap_or_default())
+                .collect(),
+            store_bytes: kernel.table_store.as_ref().map(|store| store.bytes()),
+        };
         // The levels with an RCR pair (Helmholtz CH2.2b1): an RCR level that the diagonal form
         // does not take whole. Only they read RCR's M2L tables and blocks (the pair body's
         // dispatch in `Kernel::m2l`, the level call's in `FmmOperator::m2l`, and the diagonal
@@ -2338,16 +2358,21 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
         self
     }
 
-    /// The bytes of the diagonal form: the transfer functions and conversions of its levels,
-    /// the operator's buffer of source signatures as sized, and every thread's scratch.
+    /// The bytes of the diagonal form: the transfer functions and conversions of its levels
+    /// (conversions that levels share through the table store counted once; Helmholtz
+    /// CH2.2b2), the operator's buffer of source signatures as sized, and every thread's
+    /// scratch.
     pub fn diagonal_bytes(&self) -> usize {
-        let tables: usize = self
-            .kernel
-            .diagonal
-            .iter()
-            .flatten()
-            .map(|d| d.m2l.bytes() + d.conversions.bytes())
-            .sum();
+        let mut tables = 0;
+        let mut counted: Vec<*const Conversions<T>> = Vec::new();
+        for level in self.kernel.diagonal.iter().flatten() {
+            tables += level.m2l.bytes();
+            let conversions = Arc::as_ptr(&level.conversions);
+            if !counted.contains(&conversions) {
+                counted.push(conversions);
+                tables += level.conversions.bytes();
+            }
+        }
         let scratch: usize = self
             .execution
             .scratch
@@ -2496,9 +2521,10 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
         self.kernel.matrix.mul_add()
     }
 
-    /// Builds the RCR tables in `store` (Helmholtz CH2.2a; the module documentation, "The table
-    /// store"): each part the store holds is taken from it, each part built is put into it, so
-    /// operators that share the store share the parts of their levels; the tables, and so every
+    /// Builds the RCR tables and the diagonal form's (Helmholtz CH2.2a, CH2.2b2) in `store` (the
+    /// module documentation, "The table store"): each part the store holds is taken from it,
+    /// each part built is put into it, so operators that share the store share the parts of
+    /// their levels; the tables, and so every
     /// output, are those built without a store, bit for bit. It takes effect at the tables'
     /// build: set it before [`build_tables`](Self::build_tables) (the builder's
     /// `table_store` does), or the tables built already stay as they are.
@@ -2513,7 +2539,8 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
         self
     }
 
-    /// The store of the RCR tables, if any ([`with_table_store`](Self::with_table_store)).
+    /// The store of the RCR tables and the diagonal form's, if any
+    /// ([`with_table_store`](Self::with_table_store)).
     pub fn table_store(&self) -> Option<&Arc<TableStore<T>>> {
         self.kernel.table_store.as_ref()
     }
@@ -2524,6 +2551,15 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
     /// since); this rank's.
     pub fn table_build(&self) -> &TableBuild {
         self.kernel.tables.build_report()
+    }
+
+    /// The build of the diagonal form's tables per level (Helmholtz CH2.2b2; [`TableBuild`]):
+    /// on each level with the form, its parts (one per class's transfer functions, one for the
+    /// conversions) built or taken from the store, the built parts' thread-seconds and the
+    /// level's tables' bytes; nothing on the other levels; and the store's bytes after the
+    /// form's builds (before the RCR tables'). Of the last choice of the tables; this rank's.
+    pub fn diagonal_table_build(&self) -> &TableBuild {
+        &self.kernel.diagonal_report
     }
 
     /// Builds RCR's M2L tables on every level from 2 if `everywhere`, read or not, and lets

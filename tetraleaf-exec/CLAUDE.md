@@ -1040,6 +1040,20 @@ CH4.9b2 (the batched P2M and L2P, below).
   the levels on every rank, the output bit for bit the hook's; the whole-level run also at 2
   threads and against the one-rank FMM). `helmholtz_fmm` at one rank,
   opt-level 1: 55 s on the M6.
+  Since Helmholtz CH2.2b2 (docs/helmholtz/tasks/CH2.2b2.md) `diagonal::select` builds the diagonal
+  form's tables in the operator's store (`DiagonalM2l::build_in`, `Conversions::build_in`; without
+  one `build_by` and `Conversions::new`, as before): each class's transfer functions per (k̂_l, p,
+  class, transfer build), the conversions per (p, the power scale), `DiagonalLevel::conversions`
+  an `Arc` and `report` its `LevelBuild` (classes and conversions summed);
+  `HelmholtzOperator::diagonal_table_build` and `HelmholtzFmm::diagonal_table_build` (per level, the
+  store's bytes after the form's builds, before the RCR tables'). Bit for bit the storeless build.
+  `tests/helmholtz/build.rs` (`the_operator_builds_its_diagonal_tables_in_a_store`: Rotation with
+  the form at 10⁻¹⁰, both builds, cold, warm and at k doubled, every pair body bit for bit, the
+  reports per level, every diagonal level from 3 reused at 2k); `check_diagonal_store` in
+  `tests/helmholtz_fmm.rs` (in `check_diagonal` under Rotation, both builds: cold at 1 thread and
+  warm at 2 the storeless output bit for bit, the parts on every rank, k doubled the storeless
+  output at 2k with every diagonal level from 3 reused whole, levels 3 and 4 on both scenarios). `helmholtz_fmm` at one rank, opt-level 1: 63 s on
+  the M6 (load about 5).
 - Threading (from T10): rayon over the targets of a level call, in a pool owned by
   `Fmm`, opt-in (`threads`, default 1). The output is bit-identical for every thread
   count. No `unsafe`, no atomics, no global pool; per-thread scratch created at

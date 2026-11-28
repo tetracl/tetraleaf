@@ -258,8 +258,8 @@ pub struct Case {
     /// (`HelmholtzFmmBuilder::v_raised_price`, Helmholtz CH4.3b2d; `None` in [`Case::new`], the
     /// library's).
     pub v_raised_price: Option<VRaisedPrice>,
-    /// The stores of the RCR tables' parts (`HelmholtzFmmBuilder::table_store`, Helmholtz
-    /// CH2.2a; `None` in [`Case::new`] and [`Case::defaults`]: every part built for the case
+    /// The stores of the RCR tables' parts, and since Helmholtz CH2.2b2 the diagonal form's
+    /// (`HelmholtzFmmBuilder::table_store`, Helmholtz CH2.2a; `None` in [`Case::new`] and [`Case::defaults`]: every part built for the case
     /// alone). Cases that share the stores share the parts of their levels.
     pub table_store: Option<TableStores>,
 }

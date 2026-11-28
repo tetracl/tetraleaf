@@ -235,8 +235,9 @@
 //! its parts (`Row::build_parts`, in the order of `BUILD_PARTS`, each the slowest rank's;
 //! the operator's tables by part within "operator"), the evaluation and the checksum.
 //!
-//! `--table-store MB` (Helmholtz CH2.2a) builds every run's RCR tables in one store of MB
-//! megabytes per rank and precision (`Case::table_store`, `HelmholtzFmmBuilder::table_store`),
+//! `--table-store MB` (Helmholtz CH2.2a) builds every run's RCR tables (and since CH2.2b2 the
+//! diagonal form's, which count against the same cap) in one store of MB megabytes per rank and
+//! precision (`Case::table_store`, `HelmholtzFmmBuilder::table_store`),
 //! shared by every run of the launch in its order (every kD, ε, M2L and thread count), so a
 //! sweep of kD in octaves takes the levels it shares with the runs before, and a run after the
 //! first at one kD (another thread count or M2L) builds warm: its build time is not the cold
