@@ -109,7 +109,26 @@ None: the sweep with each level's build cold and warm on Kathleen is CH2.2b3's.
 - Risk: the pair reads a class through one more pointer (`Arc`): no change to its loop.
 
 ## Pending runs
-None.
+None (no machine run: CH2.2b3's).
+
+## Results
+- Bit for bit, store and no store (tests): every class's and offset's samples and the conversions'
+  applications (both builds, real and damped k̂, f64 and f32, serial and the reversed three-thread
+  map); the operator's pair bodies cold, warm and at k doubled (both builds); the FMM cold at 1
+  thread, warm at 2 and at k doubled, at 1, 2 and 4 ranks.
+- Reuse: warm, every diagonal part from the store; at k doubled on both FMM scenarios (the cube at
+  kD = 40 + 2i, the clusters at 20; both builds) levels 3 and 4 take all 35 parts (34 classes and the
+  conversions), level 2 builds its own; in the operator test every diagonal level from 3.
+- Costs of the tests on the M6: `helmholtz_fmm` at opt-level 1 63 s at one rank (CH2.2b1 55–57 s),
+  56.9 and 53.6 s at 2 and 4 ranks; at opt-level 0 the tables' `helmholtz` 43.3 s (CH2.2a 41.9 s),
+  exec's `helmholtz` 124.8 s (CH2.2b1 122 s), `helmholtz_fmm` 1,063 s at load 3.5–6 (CH2.2b1 985 s
+  at load 3–6, +8 %).
+- The self-review (a subagent) found no blocking defect. Fixed after it: `diagonal_bytes` counts
+  conversions shared by levels once; the operator test asserts a level taken whole and one in part;
+  `Conversions::build_in` in f32; docs (`LevelBuild::bytes`, the harness's `--table-store` and
+  `Case::table_store` in `tetraleaf-validate`, docs only, `Conversions` no longer "not cached", wraps,
+  an import). Left as a note for CH2.2b3 (its roadmap line): each `build_in` is its own build of
+  the LRU order, so under a cap the diagonal parts, built before the RCR tables, go first.
 
 ## Open questions
 None.

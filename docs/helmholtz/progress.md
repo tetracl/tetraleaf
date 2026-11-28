@@ -5611,3 +5611,48 @@ request, using this template:
 - Decisions: none; no questions for sign-off.
 - Laplace: not touched (the Helmholtz operator's table choice, its builder hook, Helmholtz tests).
 - Follow-ups: CH2.2b2 and CH2.2b3 (their roadmap lines, from the split).
+
+## 2026-11-28: CH2.2b2 The diagonal form's tables per level in the store
+- Done:
+  - `tetraleaf_tables::helmholtz::store`: keys `PartKey::Transfer` (k̂ as bits, p, the class, the
+    transfer build) and `PartKey::Conversions` (p, the power scale's bits), after CH2.2a's keys; the
+    cap counts each part's bytes (`Stored::bytes`).
+  - `DiagonalM2l` holds each class by `Arc`; `DiagonalM2l::build_in` computes only the classes the
+    store lacks (the interpolated build's angle tables too) and `build_report` (a `LevelBuild`) is
+    filled by `build_by` as well; `Conversions::build_in(p, s, store)` returns the tables by `Arc`.
+  - `tetraleaf-exec`: `diagonal::select` builds both in the operator's store; `DiagonalLevel` holds
+    the conversions by `Arc` and its report; `HelmholtzOperator::diagonal_table_build`,
+    `HelmholtzFmm::diagonal_table_build`; `diagonal_bytes` counts shared conversions once.
+  - Docs of the harness's `--table-store` and `Case::table_store` (they hold the diagonal parts too);
+    no harness code.
+  - Record `docs/helmholtz/tasks/CH2.2b2.md`; no report (no machine run).
+- Tests:
+  - `tetraleaf-tables/tests/helmholtz/diagonal_store.rs` (6): cold and warm against `build_by` (every
+    class's and offset's samples by `to_bits`, both builds, real and damped k̂, f64 and f32, `Serial`
+    and `Threads`), samples shared by `Arc`, a superset building only the new classes, every input in
+    the key (a key without the build fails it), the conversions bit for bit and shared (f64, f32),
+    the cap of 0, RCR and diagonal parts in one store.
+  - `tetraleaf-exec/tests/helmholtz/build.rs`, `the_operator_builds_its_diagonal_tables_in_a_store`:
+    Rotation with the form at 10⁻¹⁰ (levels whole and in part), both builds, cold, warm and at k
+    doubled, every pair body bit for bit, the reports per level, every diagonal level from 3 reused.
+  - `tests/helmholtz_fmm.rs`, `check_diagonal_store` (in `check_diagonal`, Rotation with the rule,
+    both builds, two scenarios): cold at 1 thread and warm at 2 the storeless output bit for bit, the
+    parts on every rank, k doubled the storeless output at 2k with levels 3 and 4 reused whole.
+- Checks: `/verify` on the M6.
+  - fmt; Clippy default, examples, workspace (also on stable 1.100: one range loop fixed); docs.
+  - At opt-level 1, `cargo test` 1,498 and `--workspace` 1,542 passed (before and after the
+    self-review's commit).
+  - The MPI list at 2 and 4 ranks passed (`helmholtz_fmm` 56.9 s and 53.6 s; 63 s at one rank,
+    CH2.2b1 55–57 s).
+  - Opt-level 0 debug runs: tables' `helmholtz` 43.3 s (CH2.2a 41.9 s), exec's `helmholtz` 124.8 s
+    (CH2.2b1 122 s), `helmholtz_fmm` 1,063 s at load 3.5–6 (CH2.2b1 985 s, +8 %).
+
+  A self-review by a subagent found no blocking defect; its fixes are in the record.
+
+  Not run: `cargo deny` (no manifest change); Laplace's benchmarks (no Laplace path); locust,
+  Kathleen and the M6 timings (CH2.2b3's sweep).
+- Decisions: none; no questions for sign-off.
+- Laplace: not touched (`tetraleaf-tables`' Helmholtz store and diagonal tables, the Helmholtz
+  operator and FMM, the harness's docs).
+- Follow-ups: CH2.2b3 (its line gains an Also: the diagonal parts in the harness and under the
+  store's cap).

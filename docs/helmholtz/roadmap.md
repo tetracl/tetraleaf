@@ -7,12 +7,12 @@ Progress is logged in `docs/helmholtz/progress.md`; each task's plan is
 `docs/helmholtz/tasks/<ID>.md`; each milestone's gate report is
 `docs/helmholtz/gates/<milestone>.md`.
 
-Status (2026-11-28, after CH2.2b1): **H1, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`, 2026-11-19;
+Status (2026-11-28, after CH2.2b2): **H1, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`, 2026-11-19;
 `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H6.md`, 2026-11-12). Item 15, Yukawa on
-the host: CH2.1, CH2.1e and CH2.2a merged; CH2.2b split into CH2.2b1–b3, CH2.2b1 (RCR's M2L tables
-only on the levels with an RCR pair: under the defaults the RCR tables 0.24–0.27×, the build 0.76× on
-W1 at kD = 1000) done in its PR; next CH2.2b2 (the diagonal form's tables in the store), CH2.2b3,
-then CH2.3 and CH2.1d. Eight H4 tasks
+the host: CH2.1, CH2.1e, CH2.2a and CH2.2b1 merged; CH2.2b2 (the diagonal form's tables per level in
+the store, bit for bit, an octave reusing every diagonal level but the new coarse one) done in its PR;
+next CH2.2b3 (Dense, Classes, Batched and the exponential M2L in the store, and the sweep on
+Kathleen), then CH2.3 and CH2.1d. Eight H4 tasks
 stay open off the list, and so does CH4.9c. The project was renamed tetraleaf on 2026-11-21. HR, H0, H2, H5, H7, H8 and H9 are open; of H0,
 CH0.4, CH0.6 and CH0.9 are done, and of H7, CH7.5a–c. The history of this line until H6.G is in
 `progress.md` and in this file's history (`git show 4b5b37f:docs/helmholtz/roadmap.md`); until H1.G
@@ -26,7 +26,7 @@ until CH4.9a2b in `git show 9401720:docs/helmholtz/roadmap.md`; until CH4.9b1 in
 c2ccf51:docs/helmholtz/roadmap.md`; until CH4.9b2 in `git show 2a65aa1:docs/helmholtz/roadmap.md`;
 until CH2.1a in `git show 72bcf40:docs/helmholtz/roadmap.md`; until CH2.1b in `git show
 2413c5b:docs/helmholtz/roadmap.md`; until CH2.1c in `git show b8d37fc:docs/helmholtz/roadmap.md`; until CH2.1e in `git show
-4f8027d:docs/helmholtz/roadmap.md`; until CH2.2a in `git show 49208e4:docs/helmholtz/roadmap.md`; until CH2.2b1 in `git show 63a7a4f:docs/helmholtz/roadmap.md`.
+4f8027d:docs/helmholtz/roadmap.md`; until CH2.2a in `git show 49208e4:docs/helmholtz/roadmap.md`; until CH2.2b1 in `git show 63a7a4f:docs/helmholtz/roadmap.md`; until CH2.2b2 in `git show f47d676:docs/helmholtz/roadmap.md`.
 
 ## How `/next-task` reads this file
 
@@ -400,16 +400,18 @@ history (`git show 8475009:docs/helmholtz/roadmap.md`).
   and blocks only on levels with an RCR pair; outputs bit for bit (tests; Kathleen checksums `main`'s);
   under the defaults the RCR tables 0.24–0.27× (W1 kD 250–1000, W3 kD 500), the build 0.76× at W1
   kD = 1000, 1,842 → 363 MB. No sign-off.
-- [ ] **CH2.2b2 The diagonal form's tables per level in the store.** `DiagonalM2l` per (k̂_l, p,
-  class, transfer build) and `Conversions` per (p, the level's power scale) in CH2.2a's store,
-  the levels holding them by `Arc`. *Done when:* tables and outputs with the store bit for bit
-  without it, cold and warm, at k doubled the levels from 3 reused (tests). *Needs:* CH2.2b1.
+- [x] **CH2.2b2 The diagonal form's tables per level in the store.** Record:
+  `docs/helmholtz/tasks/CH2.2b2.md`. Each class's transfer functions per (k̂_l, p, class, build) and
+  the conversions per (p, s) in the store, held by `Arc`; tables and outputs bit for bit, cold, warm
+  and at k doubled with every diagonal level from 3 reused (tests). No sign-off.
 - [ ] **CH2.2b3 Dense, Classes, Batched and the exponential M2L in the store, and the sweep.** Each
   family's level tables keyed per level (k̂_l, the degree; the class transforms by degree; the
   exponential M2L's level by κ_l, the degree, the precision and the reach) in CH2.2a's store.
   *Done when:* each family with the store bit for bit without it; the sweep under the library's
   defaults (W1 at 10⁶ points, kD 62.5–1000) with each level's build cold and warm, on Kathleen.
-  *Needs:* CH2.2b2. *Machines:* Kathleen.
+  *Needs:* CH2.2b2. *Machines:* Kathleen. Also (CH2.2b2): the diagonal form's parts per level are
+  `HelmholtzFmm::diagonal_table_build` (not yet in the harness), and they count against
+  `--table-store`'s cap, each `build_in` its own build of the LRU order, before the RCR tables'.
 - [ ] **CH2.3 Pruning and the calibration of p_l.** *Done when:* the relative error within
   target for κD from 10⁻² to 10³; on pruned levels the V, W and X lists empty and the buffers
   zeroed; the same levels pruned on both ranks of a two-rank run; θ_D set. Also (CH1.3c, the
