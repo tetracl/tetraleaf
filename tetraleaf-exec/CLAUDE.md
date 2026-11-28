@@ -1052,7 +1052,7 @@ CH4.9b2 (the batched P2M and L2P, below).
   reports per level, every diagonal level from 3 reused at 2k); `check_diagonal_store` in
   `tests/helmholtz_fmm.rs` (in `check_diagonal` under Rotation, both builds: cold at 1 thread and
   warm at 2 the storeless output bit for bit, the parts on every rank, k doubled the storeless
-  output at 2k with levels 3 and 4 reused whole). `helmholtz_fmm` at one rank, opt-level 1: 63 s on
+  output at 2k with every diagonal level from 3 reused whole, levels 3 and 4 on both scenarios). `helmholtz_fmm` at one rank, opt-level 1: 63 s on
   the M6 (load about 5).
 - Threading (from T10): rayon over the targets of a level call, in a pool owned by
   `Fmm`, opt-in (`threads`, default 1). The output is bit-identical for every thread

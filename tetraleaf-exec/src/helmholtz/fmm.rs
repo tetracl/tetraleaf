@@ -1051,8 +1051,8 @@ impl HelmholtzFmmBuilder {
     }
 
     /// Builds the RCR tables and the diagonal form's in `stores`' store of the FMM's precision
-    /// (Helmholtz CH2.2a, CH2.2b2; default none: every part built for this FMM alone). Builders that share the stores share
-    /// the parts of their levels (`tetraleaf_tables::helmholtz::store`): an FMM at the same k on
+    /// (Helmholtz CH2.2a, CH2.2b2; default none: every part built for this FMM alone).
+    /// Builders that share the stores share the parts of their levels (`tetraleaf_tables::helmholtz::store`): an FMM at the same k on
     /// the same domain, or at k doubled, takes from the store every level it shares with an
     /// earlier one. The output is the one without a store, bit for bit;
     /// [`HelmholtzFmm::table_build`] and [`HelmholtzFmm::diagonal_table_build`] report the

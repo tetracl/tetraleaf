@@ -453,6 +453,11 @@ fn the_operator_builds_its_diagonal_tables_in_a_store() {
             .filter(|&l| plain.diagonal_classes(l).is_some())
             .collect();
         assert!(diagonal.len() >= 2, "{what}: diagonal levels {diagonal:?}");
+        let classes = |l: usize| plain.diagonal_classes(l).map_or(0, |c| c.len());
+        assert!(
+            diagonal.iter().any(|&l| classes(l) == 34) && diagonal.iter().any(|&l| classes(l) < 34),
+            "{what}: no level taken whole, or none in part"
+        );
         let report = plain.diagonal_table_build().clone();
         assert_eq!(report.store_bytes, None, "{what}");
         assert_eq!(report.reused(), 0, "{what}");
@@ -480,6 +485,7 @@ fn the_operator_builds_its_diagonal_tables_in_a_store() {
                     "{what}: {name}, level {l}"
                 );
             }
+            // The levels' degrees differ, so no two share conversions.
             assert_eq!(
                 op.diagonal_bytes(),
                 plain.diagonal_bytes(),

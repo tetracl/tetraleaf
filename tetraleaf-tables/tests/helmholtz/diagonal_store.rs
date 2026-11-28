@@ -165,49 +165,56 @@ fn every_input_is_in_the_key() {
     assert_eq!(store.entries(), 5 * n);
 }
 
-/// The conversions' applications: S → F of a batch, then F → R of those signatures.
-fn applications(conversions: &Conversions<f64>) -> Vec<u64> {
+/// The conversions' applications: S → F of a batch, then F → R of those signatures, as bits.
+fn applications<T: RealScalar>(conversions: &Conversions<T>) -> Vec<u64> {
     let len = conversions.expansion_len();
     let boxes = 3;
-    let multipoles: Vec<f64> = (0..boxes * len)
-        .map(|i| ((i * 7919) % 101) as f64 / 101.0 - 0.5)
+    let multipoles: Vec<T> = (0..boxes * len)
+        .map(|i| T::from_f64(((i * 7919) % 101) as f64 / 101.0 - 0.5))
         .collect();
     let mut scratch = ConversionScratch::new(conversions);
-    let mut signatures = vec![Complex::new(0.0, 0.0); boxes * conversions.samples()];
+    let zero = Complex::new(T::zero(), T::zero());
+    let mut signatures = vec![zero; boxes * conversions.samples()];
     conversions.s2f(&multipoles, &mut signatures, &mut scratch);
-    let mut locals = vec![0.25; boxes * len];
+    let mut locals = vec![T::from_f64(0.25); boxes * len];
     conversions.f2r(&signatures, &mut locals, &mut scratch);
     signatures
         .iter()
-        .flat_map(|s| [s.re.to_bits(), s.im.to_bits()])
-        .chain(locals.iter().map(|x| x.to_bits()))
+        .flat_map(|s| [s.re.to_f64().to_bits(), s.im.to_f64().to_bits()])
+        .chain(locals.iter().map(|&x| RealScalar::to_f64(x).to_bits()))
         .collect()
 }
 
-/// `Conversions::build_in`: cold and warm the applications of `Conversions::new`'s tables bit
-/// for bit, the warm one the cold one's `Arc`; another scale or degree its own.
-#[test]
-fn the_conversions_in_a_store() {
-    let store = TableStore::<f64>::unbounded();
-    for (p, scale) in [(6, 1.0), (6, 0.375), (9, 1.0)] {
-        let what = format!("p = {p}, s = {scale}");
-        let expected = applications(&Conversions::new(p, scale));
-        let (cold, report) = Conversions::<f64>::build_in(p, scale, &store);
+fn check_conversions<T: RealScalar>() {
+    let store = TableStore::<T>::unbounded();
+    let cases = [(6, 1.0), (6, 0.375), (9, 1.0)];
+    for (p, scale) in cases {
+        let what = format!("p = {p}, s = {scale}, {}", std::any::type_name::<T>());
+        let expected = applications(&Conversions::<T>::new(p, scale));
+        let (cold, report) = Conversions::<T>::build_in(p, scale, &store);
         assert_eq!((report.built, report.reused), (1, 0), "{what}");
         assert_eq!(report.bytes, cold.bytes(), "{what}");
-        let (warm, report) = Conversions::<f64>::build_in(p, scale, &store);
+        let (warm, report) = Conversions::<T>::build_in(p, scale, &store);
         assert_eq!((report.built, report.reused), (0, 1), "{what}");
         assert_eq!(report.seconds, std::time::Duration::ZERO, "{what}");
         assert!(Arc::ptr_eq(&cold, &warm), "{what}");
-        assert!(applications(&cold) == expected, "{what}: cold");
-        assert!(applications(&warm) == expected, "{what}: warm");
+        assert!(applications(&*cold) == expected, "{what}: cold");
+        assert!(applications(&*warm) == expected, "{what}: warm");
     }
-    assert_eq!(store.entries(), 3);
-    let held: usize = [(6, 1.0), (6, 0.375), (9, 1.0)]
+    assert_eq!(store.entries(), cases.len());
+    let held: usize = cases
         .iter()
-        .map(|&(p, s)| Conversions::<f64>::new(p, s).bytes())
+        .map(|&(p, s)| Conversions::<T>::new(p, s).bytes())
         .sum();
     assert_eq!(store.bytes(), held);
+}
+
+/// `Conversions::build_in`: cold and warm the applications of `Conversions::new`'s tables bit
+/// for bit, the warm one the cold one's `Arc`; another scale or degree its own; f64 and f32.
+#[test]
+fn the_conversions_in_a_store() {
+    check_conversions::<f64>();
+    check_conversions::<f32>();
 }
 
 /// A cap of 0 keeps nothing, and the tables stay whole; the RCR tables' and the diagonal form's

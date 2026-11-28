@@ -287,8 +287,8 @@
 //! its classes, [`diagonal_counts`](HelmholtzOperator::diagonal_counts) its pairs. The pair body
 //! ([`PairOperator`]) takes a diagonal offset by S → F, the pair and F → R of the pair alone,
 //! the level call to rounding. Its tables are built in the table store where the operator has
-//! one ("The table store"); their build time is [`TableTimings::diagonal`]. The φ step of its S → F and F → R is the product by default; with
-//! the feature `rustfft`, [`with_phi_step`](HelmholtzOperator::with_phi_step)'s
+//! one ("The table store"); their build time is [`TableTimings::diagonal`]. The φ step of its
+//! S → F and F → R is the product by default; with the feature `rustfft`, [`with_phi_step`](HelmholtzOperator::with_phi_step)'s
 //! [`HelmholtzPhiStep`] may make it rustfft's FFT per box and ring (Helmholtz CH4.6a1; proposal
 //! §6.7, D7), the product to rounding, with the same guarantees of bits;
 //! [`phi_step_on`](HelmholtzOperator::phi_step_on) reports each level's, and
@@ -453,6 +453,7 @@ use tetraleaf_tables::geometry::M2L_OFFSET_COUNT;
 use tetraleaf_tables::helmholtz::batched::BatchedM2l;
 use tetraleaf_tables::helmholtz::classes::{ClassM2l, ClassScratch};
 use tetraleaf_tables::helmholtz::dense::DenseM2l;
+use tetraleaf_tables::helmholtz::diagonal::Conversions;
 use tetraleaf_tables::helmholtz::plane_wave::Precision;
 use tetraleaf_tables::helmholtz::plane_wave::merge::{
     PlaneWaveM2l, RESOLVING_STEP_TOLERANCE, plane_wave_degree, select,
@@ -2357,16 +2358,21 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
         self
     }
 
-    /// The bytes of the diagonal form: the transfer functions and conversions of its levels,
-    /// the operator's buffer of source signatures as sized, and every thread's scratch.
+    /// The bytes of the diagonal form: the transfer functions and conversions of its levels
+    /// (conversions that levels share through the table store counted once; Helmholtz
+    /// CH2.2b2), the operator's buffer of source signatures as sized, and every thread's
+    /// scratch.
     pub fn diagonal_bytes(&self) -> usize {
-        let tables: usize = self
-            .kernel
-            .diagonal
-            .iter()
-            .flatten()
-            .map(|d| d.m2l.bytes() + d.conversions.bytes())
-            .sum();
+        let mut tables = 0;
+        let mut counted: Vec<*const Conversions<T>> = Vec::new();
+        for level in self.kernel.diagonal.iter().flatten() {
+            tables += level.m2l.bytes();
+            let conversions = Arc::as_ptr(&level.conversions);
+            if !counted.contains(&conversions) {
+                counted.push(conversions);
+                tables += level.conversions.bytes();
+            }
+        }
         let scratch: usize = self
             .execution
             .scratch
@@ -2516,8 +2522,9 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
     }
 
     /// Builds the RCR tables and the diagonal form's (Helmholtz CH2.2a, CH2.2b2) in `store` (the
-    /// module documentation, "The table store"): each part the store holds is taken from it, each part built is put into it, so
-    /// operators that share the store share the parts of their levels; the tables, and so every
+    /// module documentation, "The table store"): each part the store holds is taken from it,
+    /// each part built is put into it, so operators that share the store share the parts of
+    /// their levels; the tables, and so every
     /// output, are those built without a store, bit for bit. It takes effect at the tables'
     /// build: set it before [`build_tables`](Self::build_tables) (the builder's
     /// `table_store` does), or the tables built already stay as they are.

@@ -243,7 +243,8 @@ per level in a store shared by builds); Helmholtz CH2.2b2 (the diagonal form's t
   no sum across boxes). Matrices here are row-major (the products' natural form); the
   expansions are §3.15's two planes, the signatures §3.15's samples, interleaved complex, box
   after box (the level's buffers are CH4.1b's). `s2f` overwrites its signatures, as the
-  reference does (the one exception to "every application accumulates"); `f2r` adds. Not cached.
+  reference does (the one exception to "every application accumulates"); `f2r` adds. Not in the
+  on-disk cache; in the in-memory `TableStore` since Helmholtz CH2.2b2 (above).
   Since Helmholtz CH4.1b (`diagonal::level`, its module docs; docs/helmholtz/tasks/CH4.1b.md):
   `Signatures`, a level's signatures box after box, each box's first sample on a 64-byte line
   (`SIGNATURE_ALIGN`; the stride the samples rounded up to whole lines, the padding zero and

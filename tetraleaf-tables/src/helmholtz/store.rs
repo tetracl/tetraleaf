@@ -55,9 +55,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
-use tetraleaf_math::RealScalar;
-
-use tetraleaf_math::Complex;
+use tetraleaf_math::{Complex, RealScalar};
 
 use super::Shift;
 use super::diagonal::Conversions;
@@ -304,7 +302,9 @@ pub struct LevelBuild {
     /// ran on several threads).
     pub seconds: Duration,
     /// The level's bytes, its shared parts counted ([`HelmholtzTables::level_bytes`](
-    /// super::HelmholtzTables::level_bytes)).
+    /// super::HelmholtzTables::level_bytes); for a diagonal level its transfer functions'
+    /// [`DiagonalM2l::bytes`](super::diagonal::DiagonalM2l::bytes), the offsets' maps
+    /// included, and its conversions' [`Conversions::bytes`]).
     pub bytes: usize,
 }
 
