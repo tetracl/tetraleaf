@@ -5625,7 +5625,7 @@ request, using this template:
     `HelmholtzFmm::diagonal_table_build`; `diagonal_bytes` counts shared conversions once.
   - Docs of the harness's `--table-store` and `Case::table_store` (they hold the diagonal parts too);
     no harness code.
-  - Record `docs/helmholtz/tasks/CH2.2b2.md`; no report (no machine run).
+  - Record `docs/helmholtz/tasks/CH2.2b2.md`; no report (no machine run); PR #279.
 - Tests:
   - `tetraleaf-tables/tests/helmholtz/diagonal_store.rs` (6): cold and warm against `build_by` (every
     class's and offset's samples by `to_bits`, both builds, real and damped k̂, f64 and f32, `Serial`
