@@ -119,7 +119,7 @@ on the diagonal levels).
 14. CH4.9a (CH4.9a1, CH4.9a2a, CH4.9a2b; split on 2026-11-26 and 2026-11-27), CH4.9b (CH4.9b1, CH4.9b2; split on 2026-11-27) The Helmholtz leaf expansions P2M and
     L2P by SIMD kernels (added on 2026-11-26 after CH4.6a2, the user: "Yes. Add P2M and L2P to the
     priority list as tasks")
-15. CH2.1 (CH2.1a–c; split on 2026-11-28), CH2.1e, CH2.2 (CH2.2a, CH2.2b1–b3; split on 2026-11-28), CH2.3, CH2.1d, CH2.5 and H2.G Yukawa on the
+15. CH2.1 (CH2.1a–c; split on 2026-11-28), CH2.1e, CH2.2 (CH2.2a, CH2.2b1–b3, CH2.2b3a–b; split on 2026-11-28), CH2.3, CH2.1d, CH2.5 and H2.G Yukawa on the
     host (added on 2026-11-24 at the H4 gate; D4 signed off at CH2.1b; CH2.1d added at CH2.1b, after
     CH2.3, the user on #274, 2026-11-28: "Q1 and Q2 as recommended"; CH2.1e added at CH2.1c, after
     it, the user on #275, 2026-11-28: "Q1 and Q2 as recommended")
@@ -409,9 +409,21 @@ history (`git show 8475009:docs/helmholtz/roadmap.md`).
   exponential M2L's level by κ_l, the degree, the precision and the reach) in CH2.2a's store.
   *Done when:* each family with the store bit for bit without it; the sweep under the library's
   defaults (W1 at 10⁶ points, kD 62.5–1000) with each level's build cold and warm, on Kathleen.
-  *Needs:* CH2.2b2. *Machines:* Kathleen. Also (CH2.2b2): the diagonal form's parts per level are
-  `HelmholtzFmm::diagonal_table_build` (not yet in the harness), and they count against
-  `--table-store`'s cap, each `build_in` its own build of the LRU order, before the RCR tables'.
+  *Needs:* CH2.2b2. *Machines:* Kathleen. Split on 2026-11-28 into CH2.2b3a and CH2.2b3b by
+  `/next-task`'s size rule (three crates and a Kathleen sweep: the families in the store first,
+  then the harness and the sweep); CH2.2b3 is done when both are:
+- [ ] **CH2.2b3a Dense, Classes, Batched and the exponential M2L in the store.** Each family's
+  level tables keyed as above, the class transforms by degree, held by `Arc`; each family's build
+  per level reported (`HelmholtzFmm::{matrix_table_build, plane_wave_table_build}`). *Done when:*
+  each family with the store bit for bit without it, cold, warm and at k doubled with the levels
+  from 3 reused (tests). *Needs:* CH2.2b2.
+- [ ] **CH2.2b3b The harness's table reports and the sweep.** The harness reports every family's
+  parts per level (the RCR tables', the diagonal form's, the matrices', the waves'). *Done when:*
+  the sweep under the library's defaults (W1 at 10⁶ points, kD 62.5–1000) with each level's build
+  cold and warm, on Kathleen. *Needs:* CH2.2b3a. *Machines:* Kathleen. Also (CH2.2b2): the diagonal
+  form's parts per level are `HelmholtzFmm::diagonal_table_build` (not yet in the harness), and they
+  count against `--table-store`'s cap, each `build_in` its own build of the LRU order, before the
+  RCR tables' (and since CH2.2b3a the matrices' and the waves' before them too).
 - [ ] **CH2.3 Pruning and the calibration of p_l.** *Done when:* the relative error within
   target for κD from 10⁻² to 10³; on pruned levels the V, W and X lists empty and the buffers
   zeroed; the same levels pruned on both ranks of a two-rank run; θ_D set. Also (CH1.3c, the
