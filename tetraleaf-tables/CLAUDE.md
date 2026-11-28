@@ -28,7 +28,7 @@ CH4.9a2b (`helmholtz::leaf`, the batched P2M of a leaf); Helmholtz CH4.9b2 (`hel
 `LeafL2p`, the batched L2P with gradients); Helmholtz CH2.1a (Yukawa's real RCR and dense M2L
 tables in `helmholtz` and `helmholtz::dense`); Helmholtz CH2.1c (`LeafP2m` on Yukawa); Helmholtz
 CH2.1e (`LeafL2p` on Yukawa); Helmholtz CH2.2a (`helmholtz::store`, the RCR tables' parts keyed
-per level in a store shared by builds).
+per level in a store shared by builds); Helmholtz CH2.2b2 (the diagonal form's tables in that store).
 
 ## Rules
 - Read docs/CONVENTIONS.md before changing any formula; never change a convention here.
@@ -81,6 +81,22 @@ per level in a store shared by builds).
   down: every part of the levels from 3 reused), another k at the same degrees, blocks shared by
   degree, `set_m2l_blocks_in`, the cap (0 keeps nothing; LRU keeps the last build's parts, the
   same on every run) and two threads sharing a store; a key without k̂ fails five of them.
+  Since Helmholtz CH2.2b2 (docs/helmholtz/tasks/CH2.2b2.md) the store also holds the diagonal
+  form's parts (`PartKey::{Transfer, Conversions}`, after CH2.2a's keys so their eviction ties keep
+  their order; the cap counts each part's bytes, `Stored::bytes`): `DiagonalM2l::build_in` takes
+  each class's transfer functions, every ring, keyed by (k̂ as bits, p, the class, the
+  `TransferBuild`), and computes only the classes the store lacks (under `Interpolated` only their
+  angle tables), `build_by`'s parts each a function of its key and ring alone, so bit for bit;
+  `DiagonalM2l` holds one `Arc` per class (`class_samples` unchanged), and `build_report` (a
+  `LevelBuild`: classes built and reused, thread-seconds, bytes) is filled by `build_by` too;
+  `Conversions::build_in(p, s, store)` returns `new`'s tables by `Arc`, keyed by (p, s as bits),
+  with its `LevelBuild`. Each `build_in` call is one build of the LRU order.
+  `tests/helmholtz/diagonal_store.rs` checks cold and warm against `build_by` (every class's and
+  offset's samples by `to_bits`, both builds, real and damped k̂, f64 and f32, `Serial` and
+  `Threads`), the samples shared by `Arc`, a superset building only the new classes, every input in
+  the key (k̂ by one bit, Im k̂, the degree, the build; a key without the build fails it), the
+  conversions' applications bit for bit and shared, the cap of 0, and RCR and diagonal parts in one
+  store with its bytes.
   Since Helmholtz CH4.0i `HelmholtzTables::m2l_contribution` writes the terms `m2l` adds
   (step 3 stores instead of adding) and `add_m2l_contribution` adds them, the two in turn
   `m2l` bit for bit (`to_bits`), so a caller may compute a level's pairs in any order and
