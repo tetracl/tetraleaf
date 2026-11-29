@@ -9,10 +9,12 @@
     python3 tools/helmholtz/ch2-3c-tables.py ranks <dir> <time dir>  # the exchanges' zeros
 
 A case is (tree, κD, density, ε), the tree a launch's workload and leaf size; its runs differ only
-in θ_D. A run passes where both errors
-(φ, ∇φ) are within ε and at most RATIO times the case's run with pruning off. `theta` gives per
+in θ_D. A run passes where both errors (φ, ∇φ) are within ε and each at most the larger of RATIO
+times the case's run with pruning off and that run's plus ADD ε (pruning adds at most 10 % of the
+FMM's error or a tenth of ε, whichever is larger: where the unpruned error lies far below ε, a
+ratio alone would refuse a change no tolerance sees). `theta` gives per
 θ_D (and density) the cases, those where a level with V pairs is pruned (n ≥ 3), the misses of
-each criterion and the worst ratio; `cases` the largest θ_D of the grid passing at every ε of a
+each criterion ("failing": cases within ε with pruning off that a run fails) and the worst ratio; `cases` the largest θ_D of the grid passing at every ε of a
 (tree, density, κD), with the levels it prunes at 10⁻³ and 10⁻⁸. The density is the launch
 name's last part (`…-random.md`, `…-constant.md`).
 
@@ -28,6 +30,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import common  # noqa: E402
 
 RATIO = 1.1
+ADD = 0.1
 # Levels 0 and 1 hold no V pairs: pruning changes the output only from n = 3 (level 2 pruned).
 FIRST_EFFECTIVE = 3
 
@@ -76,13 +79,14 @@ def by_case(rows):
 
 
 def judge(case, off, run):
-    """(within ε, ratio over off, pruned levels) of a run."""
+    """(within ε, ratio over off, pruned levels, passes) of a run (module documentation)."""
     eps = float(case[3])
     e = [common.number(run["φ"]), common.number(run["∇φ"])]
     e0 = [common.number(off["φ"]), common.number(off["∇φ"])]
     within = max(e) <= eps
     ratio = max(a / b if b > 0 else (1.0 if a == 0 else float("inf")) for a, b in zip(e, e0))
-    return within, ratio, int(run["pruned"])
+    added = all(a <= max(RATIO * b, b + ADD * eps) for a, b in zip(e, e0))
+    return within, ratio, int(run["pruned"]), within and added
 
 
 def kappa(kd):
@@ -95,24 +99,27 @@ def theta_table(dirs):
     cases = by_case(pruning_rows(dirs))
     thetas = sorted({t for runs in cases.values() for t in runs if t is not None})
     densities = sorted({c[2] for c in cases})
-    print("| density | θ_D | cases | pruned (n ≥ 3) | above ε | above 1.1× off | worst ratio | at |")
-    print("| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |")
+    print("| density | θ_D | cases | pruned (n ≥ 3) | above ε | adds more | failing | worst ratio "
+          "| at |")
+    print("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |")
     for density in densities:
         for theta in thetas:
-            total = pruned = above = over = 0
+            total = pruned = above = over = failing = 0
             worst, where = 0.0, ""
             for case, runs in sorted(cases.items()):
                 if case[2] != density or theta not in runs or None not in runs:
                     continue
-                within, ratio, n = judge(case, runs[None], runs[theta])
+                within, ratio, n, ok = judge(case, runs[None], runs[theta])
+                off_within = judge(case, runs[None], runs[None])[0]
                 total += 1
                 pruned += n >= FIRST_EFFECTIVE
                 above += not within
-                over += ratio > RATIO
+                over += within and not ok
+                failing += not ok and off_within
                 if ratio > worst:
                     worst, where = ratio, f"{case[0]}, κD {kappa(case[1]):g}, {case[3]} (n = {n})"
-            print(f"| {density} | {theta:g} | {total} | {pruned} | {common.bold(above, above)} "
-                  f"| {common.bold(over, over)} | {worst:.3f} | {where} |")
+            print(f"| {density} | {theta:g} | {total} | {pruned} | {above} | {over} "
+                  f"| {common.bold(failing, failing)} | {worst:.3f} | {where} |")
 
 
 def cases_table(dirs):
@@ -127,10 +134,19 @@ def cases_table(dirs):
         thetas = sorted({t for runs in by_eps.values() for t in runs if t is not None})
         best, best_ratio = None, None
         for theta in thetas:
-            judged = [judge((workload, "", density, e), runs[None], runs[theta])
-                      for e, runs in by_eps.items() if theta in runs and None in runs]
-            if judged and all(w and r <= RATIO for w, r, _ in judged):
-                best, best_ratio = theta, max(r for _, r, _ in judged)
+            # A case already above ε with pruning off is the degrees' (CH2.3d), not pruning's:
+            # there pruning must only add no more than the rule allows.
+            judged = []
+            for e, runs in by_eps.items():
+                if theta not in runs or None not in runs:
+                    continue
+                case = (workload, "", density, e)
+                within, ratio, _, ok = judge(case, runs[None], runs[theta])
+                if not judge(case, runs[None], runs[None])[0]:
+                    ok = ratio <= RATIO
+                judged.append((ok, ratio))
+            if judged and all(ok for ok, _ in judged):
+                best, best_ratio = theta, max(r for _, r in judged)
         pruned = []
         for e in ("1e-3", "1e-8"):
             runs = by_eps.get(e, {})

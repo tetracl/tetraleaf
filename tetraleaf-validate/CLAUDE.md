@@ -893,6 +893,20 @@ is the store after the run under a cap too, and the families' "store MB" are ins
 `check_family_tables` holds it to this rank's store. `tools/helmholtz/ch2-2b3b-runs.sh real capped`
 reruns CH2.2b3b's sweeps; the report is `results/helmholtz-ch2-2c.md`.
 
+Helmholtz CH2.3c (θ_D calibrated and pruning by default; docs/helmholtz/tasks/CH2.3c.md) added
+`helmholtz_accuracy::Case::pruning` (`Some(Pruning::Off)` in `Case::new`, named so that the earlier
+Yukawa runs repeat; `None` in `Case::defaults`, the library's) and `Row::{pruning, pruned_levels,
+remote_multipoles_by_level}` (as built; the multipoles each rank reads from other ranks by level,
+summed: on pruned levels the zeros the exchanges still move), to the `helmholtz_accuracy` example
+`--pruning off|default|θ,…` (the innermost setting loop; the column "M2L" ending `/prune θ:n`) and a
+table "Pruning" (with `--pruning` named: θ_D, the coarsest occupied leaf level, the levels pruned,
+the remote multipoles and those on pruned levels, the pruned levels' RCR tables, the build, the
+evaluation, the errors), and to `helmholtz_boxes` `--pruning` and `--workload w1:<n>`.
+`tests/helmholtz_accuracy.rs` (`check_pruning`) checks the columns on W3 at 3,000 points, κD = 300.
+`tools/helmholtz/ch2-3c-runs.sh` runs the task's stages (`smoke`, `theta`, `large`, `deep`, `boxes`,
+`time`, `ranks`), `ch2-3c-tables.py` makes the report's tables. Its report is
+`results/helmholtz-ch2-3c.md`.
+
 Since Phase 3, building this crate, and so `cargo test -p tetraleaf-validate`, needs an MPI
 installation. Tests that run an FMM initialise MPI, at most one test per test
 executable (`tests/fmm_accuracy.rs`; `tests/helmholtz_accuracy.rs`; `tests/scaling.rs`, the smoke run of the `scaling`

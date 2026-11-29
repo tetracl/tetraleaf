@@ -241,8 +241,9 @@ fn check_levels(row: &Row) {
         row.v_pairs
     );
     for (l, (&seconds, &pairs)) in row.m2l_seconds.iter().zip(&row.v_pairs).enumerate() {
+        // A pruned level (Helmholtz CH2.3c) keeps its plan's V pairs and does no M2L.
         assert!(
-            pairs == 0 || seconds > 0.0,
+            pairs == 0 || seconds > 0.0 || l < row.pruned_levels,
             "level {l}: {pairs} V pairs in {seconds} s"
         );
     }

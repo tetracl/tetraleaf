@@ -5,6 +5,10 @@
 #     cargo build --release -p tetraleaf-validate --example helmholtz_accuracy --example helmholtz_boxes
 #     tools/helmholtz/ch2-3c-runs.sh <out-dir> <stage…>
 #
+# On Kathleen <out-dir> lies outside the tree, at the root's runs/ch2-3c/<stage>
+# (/scratch/scratch/ucahtbe/fmm/runs/…): tools/kathleen/sync.sh deletes whatever exists only on
+# Kathleen in the tree, outputs of running jobs included.
+#
 # Every launch runs one rank with every core (1 x 40 on a Kathleen node) unless the stage says
 # otherwise, Yukawa as `--kd 0 --kim κ` (D = 1, so κD is κ), real charges, gradients and §9.1's
 # samples, under the library's defaults named as CH2.1b named them (`--m2l auto-pw --diagonal auto
