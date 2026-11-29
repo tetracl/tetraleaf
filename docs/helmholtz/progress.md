@@ -5838,3 +5838,63 @@ request, using this template:
 - Laplace: not touched (`tetraleaf-tables`' Helmholtz store and `build_in`s, the Helmholtz operator
   and FMM, the Helmholtz harness).
 - Follow-ups: none. CH2.3 is next on the list, then CH2.1d.
+
+## 2026-11-29: CH2.3a The pruning rule and its level calls
+- Done:
+  - CH2.3 split into CH2.3a (this), CH2.3b (the f64 range of RCR's translations refused, review
+    2026-11-19 M13), CH2.3c (θ_D on Kathleen and pruning by default, with G3 and the constant
+    density) and CH2.3d (the degrees on Yukawa's worst cases, with the H4 gate's checks and CH2.1c's
+    ∇φ miss) by the size rule; the priority list's item 15 names them.
+  - `tetraleaf_exec::helmholtz::pruning`: `Pruning` (`Off`, the default; `Threshold(θ_D)`, finite
+    and positive) and `pruned_levels`: levels 0..n with e^{−κ (w_l − w_leaf)} w_leaf / w_l ≤ θ_D ε,
+    w_leaf the width of the coarsest level holding an occupied leaf (the conservative reading of
+    proposal §5.5's "a leaf width": no pruned level holds an occupied leaf), Yukawa only.
+  - `HelmholtzFmmBuilder::pruning` (with a tolerance; `HelmholtzFmmError::Pruning`), the coarsest
+    occupied leaf level agreed by one all-reduce min on every rank, `HelmholtzFmm::{pruning,
+    pruned_levels}` and the doc-hidden `expansions`.
+  - `HelmholtzOperator::{with_pruned_levels, pruned_levels}`: on a pruned level the M2L, P2L, M2P,
+    P2M and L2P level calls return before the clock, and so do the M2M into it and the L2L out of
+    it; the pair bodies skip the same pairs; no RCR M2L table or block and no Dense, Classes or
+    Batched level there. The plan and the exchanges are unchanged.
+  - Record `docs/helmholtz/tasks/CH2.3a.md`; no report (no machine run); PR #283.
+- Tests:
+  - `tetraleaf-exec/tests/helmholtz/pruning.rs` (6): the rule by hand, monotone in κ and θ_D ε,
+    exactly the levels within the bound and never the leaves' own; real and complex k prune
+    nothing; the refused thresholds; the pair bodies (M2L, M2M, L2L and the leaves' P2M, L2P, P2L,
+    M2P) add nothing on a pruned level and give the unpruned operator's bits elsewhere, no M2L table
+    there under Rotation and Dense. Both operator tests fail with the skips disabled (by hand).
+  - `tests/helmholtz_fmm.rs`, `check_pruning` on three Yukawa scenarios at θ_D = 1, levels 0–2
+    pruned: the cube at κD = 300, 10⁻⁶; at κD = 100, 10⁻³ with separate targets (the outputs
+    7.4·10⁻¹⁰ apart, errors 2.83·10⁻⁷ either way); the cube with a dense blob, whose blob's rank
+    holds only deeper leaves (its own coarsest level differs from the agreed one at 2 and 4 ranks,
+    asserted). The rule's levels from the agreed leaf level, the same on every rank; zero multipoles
+    and locals on pruned levels (nonzero without pruning) and no level call timed there; the direct
+    sum; 2 threads, the pair calls and the one-rank FMM bit for bit; `Off` and θ_D = 10⁻²⁰⁰ the
+    setting off's bits. `check_no_pruning`: real and complex k with θ_D = 10¹⁰ unchanged bit for
+    bit. `check_errors`: θ_D of 0, −1, NaN and ∞ refused on every rank.
+- Checks: `/verify` on the M6, at load 3–8.
+  - fmt; Clippy default, examples, workspace (also on stable 1.100); docs.
+  - At opt-level 1, `cargo test` 1,513 and `--workspace` 1,557 passed (before the self-review's
+    commit); after it `-p tetraleaf-exec -p tetraleaf-validate` passed (314 tests).
+  - The MPI list passed at 2 and 4 ranks (`helmholtz_fmm` 67.8 s and 67.1 s), and after the
+    self-review's commit `helmholtz_fmm` at 1, 2 and 4 ranks (84.4, 81.0 and 75.6 s; the blob
+    scenario about 11 s of it).
+  - Opt-level 0 debug runs: exec's `helmholtz` 130.9 s at load 3–4.5 (CH2.2c 184.7 s at load
+    18–21); `helmholtz_fmm` 1,427 s at load 5–8.4, of
+    which the three pruning scenarios 106 s (22, 27 and 57 s, the blob's the largest) and the real
+    and complex k checks at most 15 s, about 9 %; before the blob 1,348 s at load 1.6–4.5. `main` not
+    re-timed (CH2.2b3a 1,426–1,717 s at load 6–15); the executable is far over the crate's one-minute
+    budget, as before.
+
+  A self-review by a subagent found no code defect and two test gaps: the agreement over the ranks
+  went untested (every rank's coarsest leaf lay on level 3; the blob scenario replaced the clusters
+  the plan named), and the leaves' four skips had no test. Fixed after it too: the pruned levels
+  agreed before any rank asserts, Auto's Batched levels and the RCR buffer leave pruned levels out,
+  the operator docs' wording, the crate `CLAUDE.md` paragraph.
+
+  Not run: `cargo deny` (no manifest change); Laplace's benchmarks (no Laplace path: only
+  `tetraleaf-exec`'s Helmholtz modules); locust, Kathleen and the M6 timings (CH2.3c's).
+- Decisions: none; no questions for sign-off.
+- Laplace: not touched (`tetraleaf-exec`'s `helmholtz` modules and Helmholtz tests).
+- Follow-ups: CH2.3b, CH2.3c, CH2.3d (their roadmap lines, from the split); CH2.3c's Also now names
+  the pruned levels' M2M and L2L tables, still built, beside the exchanges.

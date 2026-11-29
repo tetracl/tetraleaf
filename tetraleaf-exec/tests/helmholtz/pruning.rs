@@ -1,0 +1,314 @@
+//! The pruning of Yukawa's coarse levels (Helmholtz CH2.3a; docs/design/helmholtz-fmm-proposal.md
+//! §5.5): `pruned_levels` against its closed form by hand, monotone in κ and in θ_D ε, never the
+//! coarsest occupied leaf's level or beyond, nothing for real and complex k; `Pruning`'s refusals;
+//! and the operator's pair bodies on pruned levels doing nothing (M2L, M2M, L2L, P2M, L2P, P2L,
+//! M2P), on the others the unpruned operator's bits, with no M2L table on a pruned level.
+
+use tetraleaf_exec::geometry::{Domain, radius};
+use tetraleaf_exec::helmholtz::{
+    ChargeKind, Densities, HelmholtzM2l, HelmholtzOperator, Pruning, PruningError, Wavenumber,
+    pruned_levels,
+};
+use tetraleaf_octree::{MortonKey, PhysicalBox, morton};
+use tetraleaf_plan::operator::{FmmSizes, PairOperator};
+use tetraleaf_tables::geometry::{M2L_OFFSET_COUNT, m2l_offsets};
+use tetraleaf_tables::helmholtz::DEFAULT_BLOCK_BUDGET;
+
+use super::common::Rng;
+
+fn domain() -> Domain {
+    Domain::new(&PhysicalBox::new([0.0, 0.0, 0.0, 1.0, 1.0, 1.0])).unwrap()
+}
+
+fn yukawa(kappa: f64) -> Wavenumber {
+    Wavenumber::new(0.0, kappa).unwrap()
+}
+
+/// The rule's ratio on `level` against a leaf on `leaf_level`, restated.
+fn ratio(kappa: f64, level: usize, leaf_level: usize) -> f64 {
+    let (w, leaf) = (
+        2.0 * radius(level, &domain()),
+        2.0 * radius(leaf_level, &domain()),
+    );
+    (-kappa * (w - leaf)).exp() * leaf / w
+}
+
+#[test]
+fn the_rule_by_hand() {
+    // κD = 100, leaves on level 4: level 2's ratio e^{−18.75} / 4 ≈ 1.8e-9, level 3's
+    // e^{−6.25} / 2 ≈ 9.7e-4.
+    assert!((ratio(100.0, 2, 4) - (-18.75f64).exp() / 4.0).abs() < 1e-22);
+    assert!((ratio(100.0, 3, 4) - (-6.25f64).exp() / 2.0).abs() < 1e-17);
+    assert_eq!(pruned_levels(&yukawa(100.0), &domain(), 1e-6, 1.0, 4), 3);
+    // At 10⁻³ level 3 goes too: every level above the leaves' (never the leaves' own).
+    assert_eq!(pruned_levels(&yukawa(100.0), &domain(), 1e-3, 1.0, 4), 4);
+    // κD = 10, leaves on level 3: level 1 e^{−3.75} / 4 ≈ 5.9e-3 stays, level 0
+    // e^{−8.75} / 8 ≈ 2.0e-5 goes at ε = 10⁻³.
+    assert!(ratio(10.0, 1, 3) > 1e-3 && ratio(10.0, 0, 3) <= 1e-3);
+    assert_eq!(pruned_levels(&yukawa(10.0), &domain(), 1e-3, 1.0, 3), 1);
+    // θ_D scales the bound: at θ_D = 10 level 1 goes as well.
+    assert!(ratio(10.0, 1, 3) <= 1e-2);
+    assert_eq!(pruned_levels(&yukawa(10.0), &domain(), 1e-3, 10.0, 3), 2);
+    // A domain twice as wide is κD doubled.
+    let wide = Domain::new(&PhysicalBox::new([0.0, 0.0, 0.0, 2.0, 2.0, 2.0])).unwrap();
+    assert_eq!(
+        pruned_levels(&yukawa(5.0), &wide, 1e-3, 10.0, 3),
+        pruned_levels(&yukawa(10.0), &domain(), 1e-3, 10.0, 3)
+    );
+}
+
+#[test]
+fn the_rule_is_monotone_and_stays_above_the_leaves() {
+    let kappas = [0.01, 0.1, 1.0, 10.0, 30.0, 100.0, 300.0, 1000.0, 1e4];
+    let bounds = [1e-10, 1e-8, 1e-6, 1e-4, 1e-3, 1e-2, 1e-1, 1.0, 10.0];
+    for leaf_level in 0..10 {
+        for epsilon in [1e-3, 1e-6, 1e-8] {
+            let mut last = 0;
+            for kappa in kappas {
+                let n = pruned_levels(&yukawa(kappa), &domain(), epsilon, 1.0, leaf_level);
+                assert!(n >= last, "κ {kappa}, leaf level {leaf_level}, ε {epsilon}");
+                assert!(n <= leaf_level, "κ {kappa}, leaf level {leaf_level}");
+                // Exactly the levels whose ratio is within the bound.
+                for l in 0..leaf_level {
+                    let within = ratio(kappa, l, leaf_level) <= epsilon;
+                    assert_eq!(l < n, within, "κ {kappa}, level {l} of {leaf_level}");
+                }
+                last = n;
+            }
+        }
+        for kappa in kappas {
+            let mut last = 0;
+            for theta in bounds {
+                let n = pruned_levels(&yukawa(kappa), &domain(), 1e-6, theta, leaf_level);
+                assert!(n >= last, "θ_D {theta}, κ {kappa}, leaf level {leaf_level}");
+                last = n;
+            }
+        }
+    }
+}
+
+#[test]
+fn only_yukawa_prunes() {
+    for (re, im) in [(100.0, 0.0), (100.0, 50.0), (1000.0, 1000.0)] {
+        let k = Wavenumber::new(re, im).unwrap();
+        assert_eq!(
+            pruned_levels(&k, &domain(), 1e-3, 1e10, 8),
+            0,
+            "k {re} + {im}i"
+        );
+    }
+    // A threshold small enough prunes nothing; a leaf on level 0 leaves nothing above it.
+    assert_eq!(pruned_levels(&yukawa(100.0), &domain(), 1e-6, 1e-200, 4), 0);
+    assert_eq!(pruned_levels(&yukawa(1e4), &domain(), 1e-3, 1.0, 0), 0);
+}
+
+#[test]
+fn the_threshold_is_checked() {
+    assert_eq!(Pruning::default(), Pruning::Off);
+    assert_eq!(Pruning::Off.check(), Ok(()));
+    assert_eq!(Pruning::Threshold(0.5).check(), Ok(()));
+    for theta in [0.0, -1.0, f64::INFINITY, f64::NEG_INFINITY] {
+        assert_eq!(
+            Pruning::Threshold(theta).check(),
+            Err(PruningError::Threshold(theta))
+        );
+    }
+    assert!(matches!(
+        Pruning::Threshold(f64::NAN).check(),
+        Err(PruningError::Threshold(t)) if t.is_nan()
+    ));
+}
+
+/// A source and a target on `level` whose offset is the V-list offset d.
+fn pair(level: usize, d: usize) -> (MortonKey, MortonKey) {
+    let offset = m2l_offsets()[d];
+    let target = offset.map(|x| x.max(0) as usize);
+    let source: [usize; 3] = core::array::from_fn(|a| (target[a] as i64 - offset[a]) as usize);
+    let key = |i: [usize; 3]| morton::from_index_and_level(i, level);
+    (key(source), key(target))
+}
+
+/// Every M2L pair body on `level` (every fifth offset), then the M2M from a child on `level`
+/// and the L2L to it, each added to random outputs.
+fn pair_outputs(op: &mut HelmholtzOperator<f64>, level: usize) -> Vec<f64> {
+    let mut rng = Rng(23);
+    let mut out = Vec::new();
+    let multipole: Vec<f64> = (0..op.multipole_size(level)).map(|_| rng.next()).collect();
+    for d in (0..M2L_OFFSET_COUNT).step_by(5) {
+        let (source, target) = pair(level, d);
+        let mut local: Vec<f64> = (0..op.local_size(level)).map(|_| rng.next()).collect();
+        op.m2l(source, target, d, &multipole, &mut local);
+        out.extend(local);
+    }
+    let child = morton::from_index_and_level([1, 0, 1], level);
+    let parent = morton::parent(child).expect("level ≥ 1");
+    let octant = morton::child_index(child);
+    let mut up: Vec<f64> = (0..op.multipole_size(level - 1))
+        .map(|_| rng.next())
+        .collect();
+    op.m2m(child, parent, octant, &multipole, &mut up);
+    out.extend(up);
+    let local: Vec<f64> = (0..op.local_size(level - 1)).map(|_| rng.next()).collect();
+    let mut down: Vec<f64> = (0..op.local_size(level)).map(|_| rng.next()).collect();
+    op.l2l(parent, child, octant, &local, &mut down);
+    out.extend(down);
+    out
+}
+
+/// The outputs `pair_outputs` starts from: the same random values, nothing added.
+fn untouched(op: &HelmholtzOperator<f64>, level: usize) -> Vec<f64> {
+    let mut rng = Rng(23);
+    let mut out = Vec::new();
+    let _multipole: Vec<f64> = (0..op.multipole_size(level)).map(|_| rng.next()).collect();
+    for _ in (0..M2L_OFFSET_COUNT).step_by(5) {
+        out.extend((0..op.local_size(level)).map(|_| rng.next()));
+    }
+    out.extend((0..op.multipole_size(level - 1)).map(|_| rng.next()));
+    let _local: Vec<f64> = (0..op.local_size(level - 1)).map(|_| rng.next()).collect();
+    out.extend((0..op.local_size(level)).map(|_| rng.next()));
+    out
+}
+
+fn same(what: &str, a: &[f64], b: &[f64]) {
+    assert_eq!(a.len(), b.len(), "{what}");
+    for (i, (x, y)) in a.iter().zip(b).enumerate() {
+        assert!(
+            x.to_bits() == y.to_bits(),
+            "{what}: value {i}: {x:e} against {y:e}"
+        );
+    }
+}
+
+#[test]
+fn the_operator_skips_the_pruned_levels() {
+    let k = yukawa(100.0);
+    let degrees = [0, 0, 6, 6, 5, 4];
+    let densities = Densities::new(k.kind(), ChargeKind::Real, 1);
+    for m2l in [HelmholtzM2l::Rotation, HelmholtzM2l::Dense] {
+        let build = |pruned: usize| {
+            HelmholtzOperator::<f64>::unbuilt(
+                k,
+                densities,
+                &domain(),
+                &degrees,
+                false,
+                8,
+                DEFAULT_BLOCK_BUDGET,
+            )
+            .unwrap()
+            .with_m2l(m2l, 1 << 30)
+            .with_pruned_levels(pruned)
+            .build_tables()
+        };
+        let (mut op, mut full) = (build(3), build(0));
+        assert_eq!((op.pruned_levels(), full.pruned_levels()), (3, 0));
+        for level in 2..degrees.len() {
+            let what = format!("{m2l:?}, level {level}");
+            // No M2L table on a pruned level (RCR's, or Dense's: the budget holds every level).
+            let tables = op.tables().has_m2l(level) || op.m2l_on(level) == HelmholtzM2l::Dense;
+            assert_eq!(tables, level >= 3, "{what}");
+            let got = pair_outputs(&mut op, level);
+            if level < 3 {
+                // M2L into level 2, M2M into level 1, L2L out of level 1: nothing added.
+                same(&what, &got, &untouched(&op, level));
+            } else if level == 3 {
+                // M2L on level 3 and the M2M from it as unpruned; the M2M into level 2 does
+                // nothing, and so does the L2L out of it.
+                let want = pair_outputs(&mut full, level);
+                let n = got.len() - op.multipole_size(2) - op.local_size(3);
+                same(&what, &got[..n], &want[..n]);
+                same(&what, &got[n..], &untouched(&op, level)[n..]);
+            } else {
+                same(&what, &got, &pair_outputs(&mut full, level));
+            }
+        }
+    }
+}
+
+/// The leaf pair bodies (P2M and L2P of a leaf, P2L into a box from a leaf on the level above,
+/// M2P from a box on the level below) with their target on `level`, each added to random
+/// outputs, on random points (leaf units) and charges: four sources and three targets.
+fn leaf_outputs(op: &mut HelmholtzOperator<f64>, level: usize) -> Vec<f64> {
+    let mut rng = Rng(31);
+    let mut values = |n: usize| -> Vec<f64> { (0..n).map(|_| rng.next()).collect() };
+    let sources = values(4 * op.source_point_size());
+    let inputs = values(3 * op.target_input_point_size());
+    let below: Vec<f64> = values(op.multipole_size(level + 1));
+    let leaf = morton::from_index_and_level([1, 2, 1], level);
+    let above = morton::from_index_and_level([1, 0, 0], level - 1);
+    let fine = morton::from_index_and_level([7, 2, 3], level + 1);
+    let mut out = Vec::new();
+    let mut multipole = values(op.multipole_size(level));
+    op.p2m(leaf, &sources, &mut multipole);
+    out.extend(multipole);
+    let local = values(op.local_size(level));
+    let mut output = values(3 * op.target_output_point_size());
+    op.l2p(leaf, &local, &inputs, &mut output);
+    out.extend(output);
+    let mut local = values(op.local_size(level));
+    op.p2l(above, leaf, &sources, &mut local);
+    out.extend(local);
+    let mut output = values(3 * op.target_output_point_size());
+    op.m2p(fine, leaf, &below, &inputs, &mut output);
+    out.extend(output);
+    out
+}
+
+/// The outputs `leaf_outputs` starts from: the same random values, nothing added.
+fn leaf_untouched(op: &HelmholtzOperator<f64>, level: usize) -> Vec<f64> {
+    let mut rng = Rng(31);
+    let mut values = |n: usize| -> Vec<f64> { (0..n).map(|_| rng.next()).collect() };
+    let _sources = values(4 * op.source_point_size());
+    let _inputs = values(3 * op.target_input_point_size());
+    let _below = values(op.multipole_size(level + 1));
+    let mut out = values(op.multipole_size(level));
+    let _local = values(op.local_size(level));
+    out.extend(values(3 * op.target_output_point_size()));
+    out.extend(values(op.local_size(level)));
+    out.extend(values(3 * op.target_output_point_size()));
+    out
+}
+
+#[test]
+fn the_leaf_pair_bodies_skip_the_pruned_levels() {
+    let k = yukawa(100.0);
+    let degrees = [0, 0, 6, 6, 5, 4];
+    for (charges, gradients) in [(ChargeKind::Real, true), (ChargeKind::Complex, false)] {
+        let densities = Densities::new(k.kind(), charges, 1);
+        let build = |pruned: usize| {
+            HelmholtzOperator::<f64>::unbuilt(
+                k,
+                densities,
+                &domain(),
+                &degrees,
+                gradients,
+                8,
+                DEFAULT_BLOCK_BUDGET,
+            )
+            .unwrap()
+            .with_pruned_levels(pruned)
+            .build_tables()
+        };
+        let (mut op, mut full) = (build(3), build(0));
+        let what = format!("{charges:?}, gradients {gradients}");
+        // Level 2 pruned: nothing added; level 3 and 4 the unpruned operator's bits (P2L into
+        // level 3 from a leaf on the pruned level 2 runs: its target is unpruned).
+        same(
+            &format!("{what}, level 2"),
+            &leaf_outputs(&mut op, 2),
+            &leaf_untouched(&op, 2),
+        );
+        assert_ne!(
+            leaf_outputs(&mut full, 2),
+            leaf_untouched(&full, 2),
+            "{what}: unpruned, the bodies add something"
+        );
+        for level in [3, 4] {
+            same(
+                &format!("{what}, level {level}"),
+                &leaf_outputs(&mut op, level),
+                &leaf_outputs(&mut full, level),
+            );
+        }
+    }
+}
