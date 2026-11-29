@@ -869,6 +869,21 @@ storeless checksums and errors, and under Rotation every part of levels ≥ 3 re
 (`smoke`, `real`, `rotation`, `yukawa`), `ch2-2a-tables.py` makes the report's tables (`sweep`,
 `levels`). Its report is `results/helmholtz-ch2-2a.md`.
 
+Helmholtz CH2.2b3b (every table family in the store, reported; docs/helmholtz/tasks/CH2.2b3b.md)
+added `helmholtz_accuracy::{TableFamily, FamilyTables}` and `Row::family_tables` (the waves', the
+matrices' and the diagonal form's builds per level, `HelmholtzFmm::{plane_wave_table_build,
+matrix_table_build, diagonal_table_build}` reduced over the ranks as `Row::table_levels` is, each
+with the store's bytes after that family's build), and to the example a table "M2L tables by level"
+(with `--table-store` or `--levels`: a row per run, family and level with a part; k̂_l, p and q the
+level's) and the docs of `--table-store` (every family counts against its cap, in the builds' LRU
+order). `tests/helmholtz_accuracy.rs` (`check_family_tables`) runs W1 at 3,000 points under
+Batched, PlaneWave and Rotation with the form, each sharing a store over kD = 15, 30, 30: the parts
+exactly on the levels each family's M2L runs on, the storeless parts and bytes, the octave and the
+same k again from the store, the storeless checksums. `tools/helmholtz/ch2-2b3b-runs.sh` runs the
+task's sweeps (`smoke`, `real`, `repeat`, `families`, `capped`), `ch2-2b3b-tables.py` makes the
+report's tables (`sweep`, `levels`, `families`, `capped`). Its report is
+`results/helmholtz-ch2-2b3b.md`.
+
 Since Phase 3, building this crate, and so `cargo test -p tetraleaf-validate`, needs an MPI
 installation. Tests that run an FMM initialise MPI, at most one test per test
 executable (`tests/fmm_accuracy.rs`; `tests/helmholtz_accuracy.rs`; `tests/scaling.rs`, the smoke run of the `scaling`
