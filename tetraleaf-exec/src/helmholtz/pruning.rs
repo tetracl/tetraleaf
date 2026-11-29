@@ -54,7 +54,7 @@ use super::{Wavenumber, WavenumberKind};
 use crate::geometry::{Domain, radius};
 
 /// θ_D of the default pruning (Helmholtz CH2.3c; module documentation).
-pub const DEFAULT_PRUNING_THRESHOLD: f64 = 1.0;
+pub const DEFAULT_PRUNING_THRESHOLD: f64 = 0.1;
 
 /// Whether the FMM prunes Yukawa's coarse levels (module documentation). The default is
 /// `Threshold(DEFAULT_PRUNING_THRESHOLD)` since Helmholtz CH2.3c (`Off` before).
