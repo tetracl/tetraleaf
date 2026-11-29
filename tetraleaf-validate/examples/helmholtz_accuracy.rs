@@ -1763,7 +1763,7 @@ fn main() {
                 let tables =
                     |f: &dyn Fn(&tetraleaf_validate::helmholtz_accuracy::TableLevel) -> f64,
                      levels: usize| {
-                        row.table_levels.iter().take(levels).map(f).sum::<f64>()
+                        row.table_levels.iter().take(levels).map(f).sum::<f64>() + 0.0
                     };
                 let all = row.errors.last().copied().unwrap_or([f64::NAN; 2]);
                 format!(
