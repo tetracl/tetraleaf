@@ -119,7 +119,8 @@ setting its own launch (review 2026-11-24, B12). Report: `tetraleaf-validate/res
 ## Pending runs
 None. Kathleen job 677498 on node-c11a-023, 2026-11-29 13:07–13:11 (`run.sbatch`, `singlenode`,
 `--exclude=node-c11b-004,node-c11b-013`): the release build of `helmholtz_accuracy` at cec8199, then
-`tools/helmholtz/ch2-2b3b-runs.sh <out> real capped`; every launch exit 0. Outputs in
+`tools/helmholtz/ch2-2b3b-runs.sh <out> real capped`; every launch exit 0 (the later commits: docs,
+records and the Classes build, which these runs do not reach). Outputs in
 `~/projects/fmm-archive/kathleen/runs/ch2-2c/` with the job's log.
 
 ## Results (the report `tetraleaf-validate/results/helmholtz-ch2-2c.md`)
