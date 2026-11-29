@@ -5915,7 +5915,7 @@ request, using this template:
     - `OperatorError::Range`. `with_block_budget` returns it before any table is built,
       `select_tables` panics on it, and the builder refuses before `build_tables` with one
       all-reduce (max), so every rank refuses.
-  - Record `docs/helmholtz/tasks/CH2.3b.md`; no report (no machine run); PR #(this).
+  - Record `docs/helmholtz/tasks/CH2.3b.md`; no report (no machine run); PR #284.
 - Results (tests, debug, the M6):
   - **The translations.** q_l log₁₀(1/s_P) ≲ 308, the limit within 1.5 of 308.25/log₁₀(1/s_P):
     q* = 51 at s_P = 10⁻⁶ (Yukawa, real), 25 at 10⁻¹² and 34 at 10⁻⁹ (complex). There is no limit
