@@ -249,6 +249,10 @@ enum Layout {
     /// The sphere of radius 0.4 about the cube's centre, so most leaves the leaf rule makes
     /// hold no point (Helmholtz CH4.0d1).
     Sphere,
+    /// Half the points uniform in the cube, half uniform in the small cube [0.02, 0.1]³, in the
+    /// first box of level 3 in Morton order: one rank's part of the tree then holds only deep
+    /// leaves (Helmholtz CH2.3a).
+    CubeAndBlob,
 }
 
 /// `n` points of `layout` strictly inside the unit cube, from `seed`.
@@ -272,6 +276,8 @@ fn points(layout: Layout, n: usize, seed: u64) -> Vec<[f64; 3]> {
                     (c[a] + 0.05 * g).clamp(0.001, 0.999)
                 })
             }
+            Layout::CubeAndBlob if i % 2 == 1 => core::array::from_fn(|_| 0.02 + 0.08 * rng.next()),
+            Layout::CubeAndBlob => core::array::from_fn(|_| 0.001 + 0.998 * rng.next()),
             Layout::Sphere => {
                 let z = 2.0 * rng.next() - 1.0;
                 let phi = 2.0 * PI * rng.next();
@@ -5170,7 +5176,9 @@ fn check_yukawa(scenario: &Scenario, comm: &SimpleCommunicator) {
 /// (4,000 points, at most 32 per leaf), at κD = 300 and 10⁻⁶, where levels 0–2 go with a far field
 /// e^{−37.5} below the kernel at the leaf width, and at κD = 100 and 10⁻³ with separate targets,
 /// where they go at e^{−12.5} / 2 ≈ 1.9·10⁻⁶, so that level 2's V pairs are a measurable part of
-/// the unpruned output.
+/// the unpruned output; and the cube with a dense blob (8,000 points), whose coarsest occupied
+/// leaves lie on level 3 but on the rank that holds the blob deeper, so that the ranks' own
+/// coarsest levels differ from the agreed one.
 fn pruning_scenarios() -> Vec<Scenario> {
     vec![
         Scenario {
@@ -5197,6 +5205,18 @@ fn pruning_scenarios() -> Vec<Scenario> {
             debug: true,
             empty_rank0: true,
         },
+        Scenario {
+            name: "Yukawa, cube and blob, κD = 300, ε = 1e-6, real charges",
+            layout: Layout::CubeAndBlob,
+            n: (8000, None),
+            k: (0.0, 300.0),
+            degrees: Degrees::Tolerance(1e-6),
+            bound: ERROR_FACTOR * 1e-6,
+            charges: ChargeKind::Real,
+            gradients: false,
+            debug: true,
+            empty_rank0: false,
+        },
     ]
 }
 
@@ -5208,8 +5228,8 @@ fn pruning_scenarios() -> Vec<Scenario> {
 /// is; within the scenario's bound of the direct sum (the distance to the unpruned output
 /// printed); 2 threads and the pair calls bit for bit, and on P ranks the one-rank FMM;
 /// `Pruning::Off` named, and a θ_D that prunes nothing, the unpruned output bit for bit. Returns
-/// the number of pruned levels.
-fn check_pruning(scenario: &Scenario, comm: &SimpleCommunicator) -> usize {
+/// whether some rank's own coarsest occupied leaf level differs from the agreed one.
+fn check_pruning(scenario: &Scenario, comm: &SimpleCommunicator) -> bool {
     let rank = comm.rank();
     let kind = scenario.charges;
     let inputs = Inputs::new(scenario, 1, comm);
@@ -5234,16 +5254,13 @@ fn check_pruning(scenario: &Scenario, comm: &SimpleCommunicator) -> usize {
         .iter()
         .position(|&c| c > 0)
         .expect("a leaf holds a point");
+    // This rank's own coarsest occupied leaf level (none on a rank without points).
+    let own = local.iter().position(|&c| c > 0).unwrap_or(usize::MAX);
+    let differs = global_sum(f64::from(u8::from(own != leaf_level)), comm) > 0.0;
     let Degrees::Tolerance(epsilon) = scenario.degrees else {
         panic!("{}: pruning needs a tolerance", scenario.name)
     };
-    let k = Wavenumber::new(scenario.k.0, scenario.k.1).unwrap();
-    assert_eq!(
-        n,
-        pruned_levels(&k, fmm.domain(), epsilon, 1.0, leaf_level),
-        "{}: the rule's levels (occupied leaves from level {leaf_level})",
-        scenario.name
-    );
+    // The same on every rank (agreed before any rank asserts), and the rule's.
     let (mut low, mut high) = (0u64, 0u64);
     comm.all_reduce_into(&(n as u64), &mut low, SystemOperation::min());
     comm.all_reduce_into(&(n as u64), &mut high, SystemOperation::max());
@@ -5251,6 +5268,13 @@ fn check_pruning(scenario: &Scenario, comm: &SimpleCommunicator) -> usize {
         (low, high),
         (n as u64, n as u64),
         "{}: the pruned levels differ over the ranks",
+        scenario.name
+    );
+    let k = Wavenumber::new(scenario.k.0, scenario.k.1).unwrap();
+    assert_eq!(
+        n,
+        pruned_levels(&k, fmm.domain(), epsilon, 1.0, leaf_level),
+        "{}: the rule's levels (occupied leaves from level {leaf_level})",
         scenario.name
     );
     assert!(
@@ -5303,10 +5327,11 @@ fn check_pruning(scenario: &Scenario, comm: &SimpleCommunicator) -> usize {
     let (d_phi, d_grad) = difference(&output, &unpruned, comm);
     if rank == 0 {
         println!(
-            "{}: levels 0..{n} pruned (occupied leaves from level {leaf_level}): relative L2 φ \
-             {phi:.2e}, ∇φ {grad:.2e} (unpruned {off_phi:.2e}, {off_grad:.2e}; the outputs \
-             {d_phi:.2e}, {d_grad:.2e} apart)",
-            scenario.name
+            "{}: levels 0–{} pruned (occupied leaves from level {leaf_level}; some rank's own \
+             coarsest level other: {differs}): relative L2 φ {phi:.2e}, ∇φ {grad:.2e} (unpruned \
+             {off_phi:.2e}, {off_grad:.2e}; the outputs {d_phi:.2e}, {d_grad:.2e} apart)",
+            scenario.name,
+            n - 1
         );
     }
     assert!(
@@ -5356,7 +5381,7 @@ fn check_pruning(scenario: &Scenario, comm: &SimpleCommunicator) -> usize {
         &unpruned,
         comm,
     );
-    n
+    differs
 }
 
 /// Real and complex k with a pruning threshold (Helmholtz CH2.3a): nothing pruned (complex k's
@@ -5789,9 +5814,15 @@ fn helmholtz_fmm() {
     check_tables(&yukawa_scenarios()[2], HelmholtzM2l::Dense, None, &comm);
     check_rcr_split(&yukawa_scenarios()[1], &comm);
     // The pruning of Yukawa's coarse levels (CH2.3a); real and complex k prune nothing.
+    let mut differs = false;
     for scenario in pruning_scenarios() {
-        check_pruning(&scenario, &comm);
+        differs |= check_pruning(&scenario, &comm);
     }
+    // The blob's rank holds only deep leaves, so the agreement over the ranks decides.
+    assert!(
+        comm.size() == 1 || differs,
+        "every rank's own coarsest occupied leaf level is the agreed one"
+    );
     check_no_pruning(&scenarios()[0], &comm);
     check_no_pruning(&scenarios()[1], &comm);
     // The RCR tables in a store (CH2.2a): real k and Yukawa, cold, warm and at k doubled.

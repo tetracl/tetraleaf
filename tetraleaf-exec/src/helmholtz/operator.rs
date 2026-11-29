@@ -454,8 +454,10 @@
 //! levels, so the pair path stays the level calls' bit for bit. No RCR M2L table or block, and no
 //! Dense, Classes or Batched table, is built for a pruned level (the waves and the diagonal form
 //! read the setting alone; the builder prunes Yukawa only, which takes neither). The plan and its
-//! exchanges are unchanged. The rule leaves no occupied leaf on a pruned level, so the leaves' own
-//! calls there hold no point; with a level named by hand that holds one, its far field is dropped.
+//! exchanges are unchanged; [`m2l_on`](HelmholtzOperator::m2l_on) reports the M2L a pruned level
+//! would run. The rule leaves no occupied leaf on a pruned level, so the leaves' own calls there
+//! hold no point; with a level named by hand that holds one, that leaf's targets lose their far
+//! field and its sources drop out of every other box's (its P2M is skipped too).
 
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -1970,9 +1972,10 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
                     let bytes = BatchedM2l::<T>::level_bytes(p);
                     if bytes <= left {
                         left -= bytes;
-                        // An override's RCR (Helmholtz CH4.4b) keeps the budget spent, so that
-                        // every other level's choice stays the setting's.
-                        chosen[l] = !forced_rcr[l];
+                        // An override's RCR (Helmholtz CH4.4b) and pruning (Helmholtz CH2.3a)
+                        // keep the budget spent, so that every other level's choice stays the
+                        // setting's.
+                        chosen[l] = !forced_rcr[l] && l >= pruned;
                     }
                 }
                 chosen
@@ -2156,7 +2159,9 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
         let m = self.kernel.local_columns().1;
         let rotation: Vec<bool> = (0..self.kernel.tables.nlevels())
             .map(|l| {
-                self.m2l_on(l) == HelmholtzM2l::Rotation && self.kernel.diagonal_level(l).is_none()
+                self.m2l_on(l) == HelmholtzM2l::Rotation
+                    && self.kernel.diagonal_level(l).is_none()
+                    && !self.kernel.pruned(l)
             })
             .collect();
         let tables = &self.kernel.tables;

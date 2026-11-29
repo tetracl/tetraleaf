@@ -1,8 +1,8 @@
 //! The pruning of Yukawa's coarse levels (Helmholtz CH2.3a; docs/design/helmholtz-fmm-proposal.md
 //! §5.5): `pruned_levels` against its closed form by hand, monotone in κ and in θ_D ε, never the
 //! coarsest occupied leaf's level or beyond, nothing for real and complex k; `Pruning`'s refusals;
-//! and the operator's pair bodies on pruned levels doing nothing, on the others the unpruned
-//! operator's bits, with no M2L table on a pruned level.
+//! and the operator's pair bodies on pruned levels doing nothing (M2L, M2M, L2L, P2M, L2P, P2L,
+//! M2P), on the others the unpruned operator's bits, with no M2L table on a pruned level.
 
 use tetraleaf_exec::geometry::{Domain, radius};
 use tetraleaf_exec::helmholtz::{
@@ -221,6 +221,94 @@ fn the_operator_skips_the_pruned_levels() {
             } else {
                 same(&what, &got, &pair_outputs(&mut full, level));
             }
+        }
+    }
+}
+
+/// The leaf pair bodies (P2M and L2P of a leaf, P2L into a box from a leaf on the level above,
+/// M2P from a box on the level below) with their target on `level`, each added to random
+/// outputs, on random points (leaf units) and charges: four sources and three targets.
+fn leaf_outputs(op: &mut HelmholtzOperator<f64>, level: usize) -> Vec<f64> {
+    let mut rng = Rng(31);
+    let mut values = |n: usize| -> Vec<f64> { (0..n).map(|_| rng.next()).collect() };
+    let sources = values(4 * op.source_point_size());
+    let inputs = values(3 * op.target_input_point_size());
+    let below: Vec<f64> = values(op.multipole_size(level + 1));
+    let leaf = morton::from_index_and_level([1, 2, 1], level);
+    let above = morton::from_index_and_level([1, 0, 0], level - 1);
+    let fine = morton::from_index_and_level([7, 2, 3], level + 1);
+    let mut out = Vec::new();
+    let mut multipole = values(op.multipole_size(level));
+    op.p2m(leaf, &sources, &mut multipole);
+    out.extend(multipole);
+    let local = values(op.local_size(level));
+    let mut output = values(3 * op.target_output_point_size());
+    op.l2p(leaf, &local, &inputs, &mut output);
+    out.extend(output);
+    let mut local = values(op.local_size(level));
+    op.p2l(above, leaf, &sources, &mut local);
+    out.extend(local);
+    let mut output = values(3 * op.target_output_point_size());
+    op.m2p(fine, leaf, &below, &inputs, &mut output);
+    out.extend(output);
+    out
+}
+
+/// The outputs `leaf_outputs` starts from: the same random values, nothing added.
+fn leaf_untouched(op: &HelmholtzOperator<f64>, level: usize) -> Vec<f64> {
+    let mut rng = Rng(31);
+    let mut values = |n: usize| -> Vec<f64> { (0..n).map(|_| rng.next()).collect() };
+    let _sources = values(4 * op.source_point_size());
+    let _inputs = values(3 * op.target_input_point_size());
+    let _below = values(op.multipole_size(level + 1));
+    let mut out = values(op.multipole_size(level));
+    let _local = values(op.local_size(level));
+    out.extend(values(3 * op.target_output_point_size()));
+    out.extend(values(op.local_size(level)));
+    out.extend(values(3 * op.target_output_point_size()));
+    out
+}
+
+#[test]
+fn the_leaf_pair_bodies_skip_the_pruned_levels() {
+    let k = yukawa(100.0);
+    let degrees = [0, 0, 6, 6, 5, 4];
+    for (charges, gradients) in [(ChargeKind::Real, true), (ChargeKind::Complex, false)] {
+        let densities = Densities::new(k.kind(), charges, 1);
+        let build = |pruned: usize| {
+            HelmholtzOperator::<f64>::unbuilt(
+                k,
+                densities,
+                &domain(),
+                &degrees,
+                gradients,
+                8,
+                DEFAULT_BLOCK_BUDGET,
+            )
+            .unwrap()
+            .with_pruned_levels(pruned)
+            .build_tables()
+        };
+        let (mut op, mut full) = (build(3), build(0));
+        let what = format!("{charges:?}, gradients {gradients}");
+        // Level 2 pruned: nothing added; level 3 and 4 the unpruned operator's bits (P2L into
+        // level 3 from a leaf on the pruned level 2 runs: its target is unpruned).
+        same(
+            &format!("{what}, level 2"),
+            &leaf_outputs(&mut op, 2),
+            &leaf_untouched(&op, 2),
+        );
+        assert_ne!(
+            leaf_outputs(&mut full, 2),
+            leaf_untouched(&full, 2),
+            "{what}: unpruned, the bodies add something"
+        );
+        for level in [3, 4] {
+            same(
+                &format!("{what}, level {level}"),
+                &leaf_outputs(&mut op, level),
+                &leaf_outputs(&mut full, level),
+            );
         }
     }
 }

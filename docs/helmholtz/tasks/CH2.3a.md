@@ -71,16 +71,27 @@ Unit (`tetraleaf-exec/tests/helmholtz/pruning.rs`, no MPI):
   0 for real and complex k, for θ_D small enough, and at `leaf_level` ≤ the first candidate; never
   `leaf_level` or beyond.
 - `Pruning` refuses 0, negative, NaN and ∞.
+- The pair bodies on a Yukawa operator with levels 0–2 pruned: M2L, M2M and L2L, and (after the
+  self-review) P2M, L2P, P2L and M2P, add nothing on a pruned level and give the unpruned
+  operator's bits elsewhere; no M2L table on a pruned level under Rotation and Dense. Both tests
+  fail with the skips disabled (checked by hand).
 
 FMM (`tetraleaf-exec/tests/helmholtz_fmm.rs`, `check_pruning`, at 1, 2 and 4 ranks in CI's MPI list):
-- A Yukawa scenario whose coarse levels prune at the named θ_D (the uniform cube with leaves on one
-  level, κD chosen so that level 2 prunes and level 3 does not, ε = 10⁻⁶; and Yukawa's clusters,
-  leaves on several levels):
+- Three Yukawa scenarios whose coarse levels prune at θ_D = 1: the uniform cube with its leaves on
+  level 3 at κD = 300, 10⁻⁶ (levels 0–2 pruned, their far field e^{−37.5} below the kernel at the
+  leaf width) and at κD = 100, 10⁻³ with separate targets (pruned at 1.9·10⁻⁶, so level 2's V pairs
+  are a measurable part of the output); and the cube with a dense blob in the first level-3 box
+  (8,000 points), whose rank holding the blob has only deeper leaves, so that the ranks' own
+  coarsest occupied levels differ from the agreed one (asserted over the scenarios on several
+  ranks). The plan's first version named Yukawa's clusters for leaves on several levels; the blob
+  replaced them after the self-review, since on the clusters every rank's coarsest leaf could agree
+  and the all-reduce would go untested.
   - `pruned_levels` as `pruned_levels` predicts from the agreed leaf level, the same on every rank
-    (all-gathered), more than 2 (so a level with V pairs is pruned);
-  - on pruned levels: every multipole and local of the evaluator's stores zero, and the M2L, P2L,
-    M2P, M2M and L2L level calls not timed (`m2l_times`, `kind_times` exactly zero there), while an
-    unpruned level with V pairs is timed;
+    (agreed before any rank asserts), more than 2 (so a level with V pairs is pruned);
+  - on pruned levels: every multipole and local of the evaluator's stores zero (some nonzero without
+    pruning), and the M2L, P2L, M2P, P2M, M2M, L2L and L2P level calls not timed (`m2l_times`,
+    `kind_times` exactly zero there), nor the L2L out of the last pruned level, while some unpruned
+    level's M2L is timed;
   - against the direct sum within the scenario's bound; the distance to the unpruned output printed;
   - 2 threads and `pair_calls` bit for bit; on P ranks the one-rank FMM of the same setting bit for
     bit.
@@ -115,4 +126,4 @@ None.
 
 ## Open questions
 
-None yet.
+None.

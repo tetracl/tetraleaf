@@ -1080,6 +1080,30 @@ below in "The table store").
   parts per level the unbounded store's and the store within its cap after; warm under half the
   bytes, the parts the store dropped built again; pair bodies bit for bit). It fails with the store
   build left out (every level from 3 rebuilt, checked by hand).
+- The pruning of Yukawa's coarse levels (Helmholtz CH2.3a; `helmholtz::pruning`, the operator
+  module docs, "Pruning"; docs/helmholtz/tasks/CH2.3a.md; proposal §5.5, §6.3): `Pruning` (`Off`,
+  the default until CH2.3c; `Threshold(θ_D)`, finite and positive, else
+  `HelmholtzFmmError::Pruning`), `pruned_levels` (levels 0..n with
+  e^{−κ (w_l − w_leaf)} w_leaf / w_l ≤ θ_D ε, w_leaf the width of the coarsest level holding an
+  occupied leaf, so no pruned level holds one; Yukawa only, complex k is CH5.1's),
+  `HelmholtzFmmBuilder::pruning` (with a tolerance; the coarsest occupied leaf level agreed by one
+  all-reduce min on every rank, whatever the setting), `HelmholtzFmm::{pruning, pruned_levels}`,
+  `HelmholtzOperator::{with_pruned_levels, pruned_levels}` and the doc-hidden
+  `HelmholtzFmm::expansions` (a level's multipoles and locals after an evaluation). On a pruned
+  level the M2L, P2L, M2P, P2M and L2P level calls return before the clock, and so do the M2M into
+  it and the L2L out of it; the pair bodies skip the same pairs; no RCR M2L table or block and no
+  Dense, Classes or Batched level is built there (the families choose from the finest level up, so
+  finer levels keep their choice). The plan and the exchanges are unchanged (they move the zeros;
+  CH2.3c measures them). `tests/helmholtz/pruning.rs` checks the rule by hand, its monotonicity,
+  real and complex k, the threshold's refusals and the pair bodies, the leaves' four included
+  (nothing added on a pruned level, the unpruned operator's bits elsewhere, no M2L table there);
+  `check_pruning` in `tests/helmholtz_fmm.rs` (the cube at κD = 300, 10⁻⁶, and κD = 100, 10⁻³ with
+  separate targets, and the cube with a dense blob at κD = 300, whose blob's rank holds only deeper
+  leaves, so that its own coarsest level is not the agreed one; θ_D = 1: levels 0–2 pruned) the
+  rule's levels from the agreed leaf level, the same on every rank,
+  zero expansions and no call timed on pruned levels, the direct sum, 2 threads, the pair calls and
+  the one-rank FMM bit for bit, `Off` and a θ_D that prunes nothing the setting off's bits;
+  `check_no_pruning` real and complex k unchanged; `check_errors` the refused thresholds.
 - Threading (from T10): rayon over the targets of a level call, in a pool owned by
   `Fmm`, opt-in (`threads`, default 1). The output is bit-identical for every thread
   count. No `unsafe`, no atomics, no global pool; per-thread scratch created at
