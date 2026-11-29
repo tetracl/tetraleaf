@@ -158,7 +158,8 @@ Helmholtz CH2.2b3a (Dense's, Batched's, Classes' and the exponential M2L's table
   levels of degree at most a crossover only (`tetraleaf-exec`'s `HelmholtzM2l::Auto`). Its
   application is `tetraleaf-exec`'s (the column kernel takes
   square matrices): one plane Dense's chain bit for bit, two planes the real plane's
-  products of a column before the imaginary plane's, Dense to rounding. Not cached.
+  products of a column before the imaginary plane's, Dense to rounding. Not in the on-disk
+  cache; in the `TableStore` since Helmholtz CH2.2b3a.
   `helmholtz::classes` (Helmholtz CH3.2b; its module docs): `ClassM2l`, per level the 16
   class matrices of §3.12 built by `DenseM2l`'s rule (bit for bit its matrices of the
   representatives), and `CubeTransforms`, Oⁿ(P) of the orthonormal coefficients of §3.15
