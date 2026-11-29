@@ -5726,7 +5726,7 @@ request, using this template:
     `ch2-2b3b-tables.py` (on `common.py`: `sweep`, `levels`, `families`, `capped`).
   - With it CH2.2b3, CH2.2b and CH2.2 are done (ticked).
   - Report `tetraleaf-validate/results/helmholtz-ch2-2b3b.md`; record `docs/helmholtz/tasks/CH2.2b3b.md`;
-    PR #PR.
+    PR #281.
 - Results (Kathleen jobs 677476 on node-c11b-048, 677477 on node-c11a-095, 677481 on node-c11b-032,
   1 × 40):
   - W1 at 10⁶ points, kD 62.5–1000, under the defaults: every warm kD takes levels 3–6 from the store
