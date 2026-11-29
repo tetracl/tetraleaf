@@ -487,6 +487,8 @@ use tetraleaf_tables::helmholtz::plane_wave::merge::{
     PlaneWaveM2l, RESOLVING_STEP_TOLERANCE, plane_wave_degree, select,
 };
 use tetraleaf_tables::helmholtz::plane_wave::quadrature::{RHO_MAX, assert_reach, domain_of};
+use tetraleaf_tables::helmholtz::range;
+pub use tetraleaf_tables::helmholtz::range::{RangeError, RangeLimit};
 use tetraleaf_tables::helmholtz::store::{TableBuild, TableStore};
 use tetraleaf_tables::helmholtz::{
     DEFAULT_BLOCK_BUDGET, HelmholtzScratch, HelmholtzTables, TableChoice,
@@ -620,6 +622,10 @@ pub enum OperatorError {
     /// No degrees, so no levels.
     #[error("no levels")]
     NoLevels,
+    /// A level's RCR tables would leave f64's range (Helmholtz CH2.3b;
+    /// [`HelmholtzOperator::check_range`]).
+    #[error("the RCR tables: {0}")]
+    Range(#[from] RangeError),
 }
 
 /// The M2L of the Helmholtz operator's levels (module documentation, "M2L"; proposal §5.3).
@@ -1046,6 +1052,24 @@ impl Parts for PoolParts<'_> {
     }
 }
 
+/// The degrees and M2L choices of an operator's settings ([`Kernel::level_degrees`]).
+struct LevelDegrees {
+    /// The M2L setting, Yukawa's Auto as Rotation.
+    choice: HelmholtzM2l,
+    /// The levels an override puts on RCR.
+    forced_rcr: Vec<bool>,
+    /// The diagonal classes an override takes off a level.
+    classes_off: Vec<Option<Vec<usize>>>,
+    /// The levels with waves and their precisions.
+    precisions: Option<Vec<Option<Precision>>>,
+    /// The levels the time rule took from the waves.
+    from_waves: Vec<bool>,
+    /// The degrees as run (the M2L degrees q_l).
+    degrees: Vec<usize>,
+    /// The translations' degrees p_l.
+    translation: Vec<usize>,
+}
+
 /// What the bodies read: the path, the levels and the tables.
 struct Kernel<T: SimdScalar> {
     k: Wavenumber,
@@ -1171,7 +1195,8 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
     ///
     /// # Errors
     ///
-    /// [`OperatorError`]: a kind mismatch, no degrees.
+    /// [`OperatorError`]: a kind mismatch, no degrees, and the f64 range of the RCR tables
+    /// ([`OperatorError::Range`], [`check_range`](Self::check_range)).
     pub fn new(
         k: Wavenumber,
         densities: Densities,
@@ -1216,8 +1241,33 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
             block_budget,
         )?;
         operator.unbuilt = false;
+        operator.check_range()?;
         operator.select_tables();
         Ok(operator)
+    }
+
+    /// Whether the RCR tables of the operator's settings stay within f64's range (Helmholtz
+    /// CH2.3b; review 2026-11-19, M13; `tetraleaf_tables::helmholtz::range`), before any table
+    /// is built: M2M and L2L between every level and its children at the level's degree as run
+    /// (the power scales' factor s_P^{−q_l}, finite while q_l log₁₀(1/s_P) ≲ 308), and the
+    /// coaxial M2L tables of every level from 2 that is not pruned and has no waves (the (S|R)
+    /// start column and its recursion, which leave f64 near 2 q_l ≈ 175 when the level's power
+    /// scale is below 1). It reads the degrees as [`build_tables`](Self::build_tables) would build
+    /// them (raised on levels with waves) from the settings so far, and k̂; with inputs agreed
+    /// over the ranks, every rank answers the same. [`with_block_budget`](Self::with_block_budget)
+    /// and `HelmholtzFmmBuilder::build` call it; a setter that rebuilds the tables past the range
+    /// panics.
+    ///
+    /// # Errors
+    ///
+    /// [`OperatorError::Range`]: the first level out of range, with the largest degree in range.
+    pub fn check_range(&self) -> Result<(), OperatorError> {
+        let LevelDegrees {
+            degrees,
+            precisions,
+            ..
+        } = self.kernel.level_degrees();
+        Ok(self.kernel.range(&degrees, &precisions)?)
     }
 
     /// As [`with_block_budget`](Self::with_block_budget), but without the tables
@@ -1230,7 +1280,8 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
     ///
     /// # Errors
     ///
-    /// As [`new`](Self::new).
+    /// A kind mismatch, no degrees ([`OperatorError`]); the range of the tables is
+    /// [`check_range`](Self::check_range)'s, before [`build_tables`](Self::build_tables).
     pub fn unbuilt(
         k: Wavenumber,
         densities: Densities,
@@ -1329,6 +1380,11 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
 
     /// Builds the tables of the operator's settings ([`unbuilt`](Self::unbuilt)), once, on
     /// the pool's threads if it has one; nothing more on an operator with tables.
+    ///
+    /// # Panics
+    ///
+    /// If the settings' degrees leave f64's range ([`check_range`](Self::check_range), which
+    /// says so as an error first; Helmholtz CH2.3b), before any table is built.
     pub fn build_tables(mut self) -> Self {
         if self.unbuilt {
             self.unbuilt = false;
@@ -1751,133 +1807,28 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
         let parts = PoolParts(self.execution.pool.as_deref());
         let kernel = &mut self.kernel;
         let timings = &mut self.table_timings;
-        // Yukawa's Auto is Rotation on every level (module documentation, "Yukawa").
+        // Yukawa's Auto is Rotation on every level, the degrees as run and the levels with waves
+        // (`level_degrees`).
         let yukawa = kernel.yukawa();
-        let choice = match kernel.m2l {
-            HelmholtzM2l::Auto if yukawa => HelmholtzM2l::Rotation,
-            m2l => m2l,
-        };
+        let LevelDegrees {
+            choice,
+            forced_rcr,
+            mut classes_off,
+            precisions,
+            from_waves,
+            degrees,
+            translation,
+        } = kernel.level_degrees();
+        let translation = &translation;
         let dense_budget = kernel.dense_budget;
-        // The degrees given, with an override's in their place (Helmholtz CH4.4b): every rule
-        // below reads them as it reads the degrees given.
-        let mut base = kernel.base_degrees.clone();
-        for o in &kernel.overrides {
-            if let (Some(p), Some(slot)) = (o.degree, base.get_mut(o.level)) {
-                *slot = p;
-            }
-        }
-        // The levels an override puts on RCR, and the diagonal classes it takes off a level.
-        let mut forced_rcr = vec![false; base.len()];
-        let mut classes_off: Vec<Option<Vec<usize>>> = vec![None; base.len()];
-        for o in kernel.overrides.iter().filter(|o| o.level < base.len()) {
-            match &o.m2l {
-                OverrideM2l::Setting => {}
-                OverrideM2l::Rcr => forced_rcr[o.level] = true,
-                OverrideM2l::RcrClasses(classes) => classes_off[o.level] = Some(classes.clone()),
-            }
-        }
         let k_root = kernel.tables.k_hat(0);
         let tolerance = kernel.plane_wave_tolerance;
-        // The levels with waves, which the builder's V rule reads too (Helmholtz CHA.11). Under
-        // Auto they are the rule's quadratures from the smallest degree on, below the bound on
-        // Im κ_l (since CH6.1h's sign-off, 2026-11-11, at every tolerance with a quadrature),
-        // less those the diagonal form's time rule takes (Helmholtz CH4.3b1).
         let costs = kernel.diagonal_costs();
-        let mut precisions = wave_levels::<T>(
-            &WaveSettings {
-                m2l: choice,
-                precision: &kernel.plane_wave_precision,
-                auto_plane_wave: kernel.auto_plane_wave,
-                min_degree: kernel.auto_plane_wave_min_degree(),
-                tolerance,
-            },
-            k_root,
-            &base,
-        );
-        // Under the time rule (Helmholtz CH4.3b1, CH4.3b2a) a level with waves in its range
-        // keeps the waves unless the form beats them, then runs the cheaper of the form and RCR
-        // (`wave_level_choice`), at its resolving degree p_w, which it keeps whatever M2L runs
-        // (matched accuracy): the form's classes are the bound's at p_w, and its scratch
-        // budget's whole-level fallback comes first (constraint 7).
-        let mut from_waves = vec![false; base.len()];
-        if let (HelmholtzDiagonal::Auto, HelmholtzM2l::Auto, Some(epsilon), Some(levels)) = (
-            kernel.diagonal_settings.choice,
-            choice,
-            tolerance,
-            precisions.as_mut(),
-        ) {
-            for (l, precision) in levels.iter_mut().enumerate() {
-                if precision.is_none() {
-                    continue;
-                }
-                let k_hat = kernel.tables.k_hat(l);
-                if !diagonal_auto_in_range(k_hat) {
-                    continue;
-                }
-                let p_w = plane_wave_degree(base[l], epsilon);
-                let classes =
-                    if kernel
-                        .diagonal_settings
-                        .fits::<T>(l, p_w, kernel.densities.vectors())
-                    {
-                        diagonal_rule_classes::<T>(
-                            p_w,
-                            k_hat,
-                            epsilon,
-                            kernel.diagonal_settings.build,
-                        )
-                    } else {
-                        Vec::new()
-                    };
-                let shape = kernel.diagonal_settings.shape(l);
-                if wave_level_choice(&costs, p_w, &shape, &classes) != WaveLevelChoice::PlaneWave {
-                    *precision = None;
-                    from_waves[l] = true;
-                }
-            }
+        // The f64 range of the RCR tables (Helmholtz CH2.3b): the builder refused it before any
+        // table was built (`check_range`); an operator's own setters rebuilding past it stop here.
+        if let Err(error) = kernel.range(&degrees, &precisions) {
+            panic!("{error}");
         }
-        // The rule's resolving degree on the levels with waves (Helmholtz CH6.1g), under
-        // PlaneWave's rule and under Auto, and on those the time rule took from them: the
-        // level's stores, its M2L and its leaves at p_w = max(p_l, d), and its translations to
-        // and from its parent too unless `PlaneWaveRaise::M2l` keeps them at p_l (Helmholtz
-        // CH6.1h).
-        let by_rule = choice == HelmholtzM2l::Auto
-            || (choice == HelmholtzM2l::PlaneWave
-                && kernel.plane_wave_precision == PlaneWavePrecision::Rule);
-        let mut degrees: Vec<usize> = match (tolerance, &precisions) {
-            (Some(epsilon), Some(precisions)) if by_rule => base
-                .iter()
-                .zip(precisions)
-                .zip(&from_waves)
-                .map(|((&p, precision), &taken)| {
-                    if precision.is_some() || taken {
-                        plane_wave_degree(p, epsilon)
-                    } else {
-                        p
-                    }
-                })
-                .collect(),
-            _ => base.clone(),
-        };
-        // An override's RCR (Helmholtz CH4.4b): no waves there, at the degree named, else at
-        // the degree the level would run at.
-        for (l, _) in forced_rcr.iter().enumerate().filter(|&(_, &f)| f) {
-            if let Some(levels) = precisions.as_mut() {
-                levels[l] = None;
-            }
-            from_waves[l] = false;
-            if kernel
-                .overrides
-                .iter()
-                .any(|o| o.level == l && o.degree.is_some())
-            {
-                degrees[l] = base[l];
-            }
-        }
-        let translation = match kernel.plane_wave_raise.resolved(tolerance) {
-            PlaneWaveRaise::Rule | PlaneWaveRaise::Level => &degrees,
-            PlaneWaveRaise::Leaves | PlaneWaveRaise::M2l => &base,
-        };
         // Every table build below, the families' and the RCR tables', is one build of the store's
         // least-recently-used order, which evicts once, at its end (Helmholtz CH2.2c): a call's new
         // parts never evict parts that a later call of this operator reads.
@@ -2855,6 +2806,172 @@ impl<T: SimdScalar> Scratch<T> {
 }
 
 impl<T: SimdScalar> Kernel<T> {
+    /// The degrees and M2L choices of the settings, which `select_tables` builds from
+    /// (Helmholtz CH2.3b: factored out of it, the same values, so that the range check reads
+    /// them before any table is built).
+    fn level_degrees(&self) -> LevelDegrees {
+        let kernel = self;
+        // Yukawa's Auto is Rotation on every level (module documentation, "Yukawa").
+        let yukawa = kernel.yukawa();
+        let choice = match kernel.m2l {
+            HelmholtzM2l::Auto if yukawa => HelmholtzM2l::Rotation,
+            m2l => m2l,
+        };
+        // The degrees given, with an override's in their place (Helmholtz CH4.4b): every rule
+        // below reads them as it reads the degrees given.
+        let mut base = kernel.base_degrees.clone();
+        for o in &kernel.overrides {
+            if let (Some(p), Some(slot)) = (o.degree, base.get_mut(o.level)) {
+                *slot = p;
+            }
+        }
+        // The levels an override puts on RCR, and the diagonal classes it takes off a level.
+        let mut forced_rcr = vec![false; base.len()];
+        let mut classes_off: Vec<Option<Vec<usize>>> = vec![None; base.len()];
+        for o in kernel.overrides.iter().filter(|o| o.level < base.len()) {
+            match &o.m2l {
+                OverrideM2l::Setting => {}
+                OverrideM2l::Rcr => forced_rcr[o.level] = true,
+                OverrideM2l::RcrClasses(classes) => classes_off[o.level] = Some(classes.clone()),
+            }
+        }
+        let k_root = kernel.tables.k_hat(0);
+        let tolerance = kernel.plane_wave_tolerance;
+        // The levels with waves, which the builder's V rule reads too (Helmholtz CHA.11). Under
+        // Auto they are the rule's quadratures from the smallest degree on, below the bound on
+        // Im κ_l (since CH6.1h's sign-off, 2026-11-11, at every tolerance with a quadrature),
+        // less those the diagonal form's time rule takes (Helmholtz CH4.3b1).
+        let costs = kernel.diagonal_costs();
+        let mut precisions = wave_levels::<T>(
+            &WaveSettings {
+                m2l: choice,
+                precision: &kernel.plane_wave_precision,
+                auto_plane_wave: kernel.auto_plane_wave,
+                min_degree: kernel.auto_plane_wave_min_degree(),
+                tolerance,
+            },
+            k_root,
+            &base,
+        );
+        // Under the time rule (Helmholtz CH4.3b1, CH4.3b2a) a level with waves in its range
+        // keeps the waves unless the form beats them, then runs the cheaper of the form and RCR
+        // (`wave_level_choice`), at its resolving degree p_w, which it keeps whatever M2L runs
+        // (matched accuracy): the form's classes are the bound's at p_w, and its scratch
+        // budget's whole-level fallback comes first (constraint 7).
+        let mut from_waves = vec![false; base.len()];
+        if let (HelmholtzDiagonal::Auto, HelmholtzM2l::Auto, Some(epsilon), Some(levels)) = (
+            kernel.diagonal_settings.choice,
+            choice,
+            tolerance,
+            precisions.as_mut(),
+        ) {
+            for (l, precision) in levels.iter_mut().enumerate() {
+                if precision.is_none() {
+                    continue;
+                }
+                let k_hat = kernel.tables.k_hat(l);
+                if !diagonal_auto_in_range(k_hat) {
+                    continue;
+                }
+                let p_w = plane_wave_degree(base[l], epsilon);
+                let classes =
+                    if kernel
+                        .diagonal_settings
+                        .fits::<T>(l, p_w, kernel.densities.vectors())
+                    {
+                        diagonal_rule_classes::<T>(
+                            p_w,
+                            k_hat,
+                            epsilon,
+                            kernel.diagonal_settings.build,
+                        )
+                    } else {
+                        Vec::new()
+                    };
+                let shape = kernel.diagonal_settings.shape(l);
+                if wave_level_choice(&costs, p_w, &shape, &classes) != WaveLevelChoice::PlaneWave {
+                    *precision = None;
+                    from_waves[l] = true;
+                }
+            }
+        }
+        // The rule's resolving degree on the levels with waves (Helmholtz CH6.1g), under
+        // PlaneWave's rule and under Auto, and on those the time rule took from them: the
+        // level's stores, its M2L and its leaves at p_w = max(p_l, d), and its translations to
+        // and from its parent too unless `PlaneWaveRaise::M2l` keeps them at p_l (Helmholtz
+        // CH6.1h).
+        let by_rule = choice == HelmholtzM2l::Auto
+            || (choice == HelmholtzM2l::PlaneWave
+                && kernel.plane_wave_precision == PlaneWavePrecision::Rule);
+        let mut degrees: Vec<usize> = match (tolerance, &precisions) {
+            (Some(epsilon), Some(precisions)) if by_rule => base
+                .iter()
+                .zip(precisions)
+                .zip(&from_waves)
+                .map(|((&p, precision), &taken)| {
+                    if precision.is_some() || taken {
+                        plane_wave_degree(p, epsilon)
+                    } else {
+                        p
+                    }
+                })
+                .collect(),
+            _ => base.clone(),
+        };
+        // An override's RCR (Helmholtz CH4.4b): no waves there, at the degree named, else at
+        // the degree the level would run at.
+        for (l, _) in forced_rcr.iter().enumerate().filter(|&(_, &f)| f) {
+            if let Some(levels) = precisions.as_mut() {
+                levels[l] = None;
+            }
+            from_waves[l] = false;
+            if kernel
+                .overrides
+                .iter()
+                .any(|o| o.level == l && o.degree.is_some())
+            {
+                degrees[l] = base[l];
+            }
+        }
+        let translation = match kernel.plane_wave_raise.resolved(tolerance) {
+            PlaneWaveRaise::Rule | PlaneWaveRaise::Level => degrees.clone(),
+            PlaneWaveRaise::Leaves | PlaneWaveRaise::M2l => base,
+        };
+        LevelDegrees {
+            choice,
+            forced_rcr,
+            classes_off,
+            precisions,
+            from_waves,
+            degrees,
+            translation,
+        }
+    }
+
+    /// The f64 range of the RCR tables that `select_tables` would build at `degrees` (Helmholtz
+    /// CH2.3b; `tetraleaf_tables::helmholtz::range`): the translations of every level pair, and
+    /// the M2L of every level from 2 that is not pruned and has no waves (`precisions`). That is
+    /// a superset of the levels whose coaxial M2L tables are built (RCR's, Dense's, Classes' and
+    /// Batched's; not the levels the diagonal form takes whole, which are decided later), and no
+    /// level of the degree rule's reaches the limit where the form runs. The test hook
+    /// `with_m2l_tables_everywhere` also builds M2L tables on pruned levels and levels with waves,
+    /// which this leaves out: there a degree past the range still panics in the build.
+    fn range(
+        &self,
+        degrees: &[usize],
+        precisions: &Option<Vec<Option<Precision>>>,
+    ) -> Result<(), RangeError> {
+        let m2l_levels: Vec<bool> = (0..degrees.len())
+            .map(|l| {
+                !self.pruned(l)
+                    && precisions
+                        .as_ref()
+                        .is_none_or(|levels| levels.get(l).is_none_or(Option::is_none))
+            })
+            .collect();
+        range::check(self.tables.k_hat(0), degrees, &m2l_levels)
+    }
+
     /// Whether `level` is pruned (module documentation, "Pruning").
     fn pruned(&self, level: usize) -> bool {
         level < self.pruned

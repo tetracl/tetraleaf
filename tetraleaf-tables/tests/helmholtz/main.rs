@@ -39,6 +39,7 @@ mod parts;
 mod plane_wave_merge;
 mod plane_wave_pair;
 mod plane_wave_quadrature;
+mod range;
 mod store;
 mod store_build;
 mod yukawa;

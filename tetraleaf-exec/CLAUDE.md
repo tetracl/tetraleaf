@@ -1104,6 +1104,20 @@ below in "The table store").
   zero expansions and no call timed on pruned levels, the direct sum, 2 threads, the pair calls and
   the one-rank FMM bit for bit, `Off` and a θ_D that prunes nothing the setting off's bits;
   `check_no_pruning` real and complex k unchanged; `check_errors` the refused thresholds.
+- The f64 range of the RCR tables (Helmholtz CH2.3b; docs/helmholtz/tasks/CH2.3b.md; review
+  2026-11-19, M13): `HelmholtzOperator::check_range` runs `tetraleaf_tables::helmholtz::range::check`
+  on the degrees as `select_tables` would build them (`Kernel::level_degrees`, factored out of
+  `select_tables` with the same values: the overrides, the levels with waves, the time rule's, the
+  raised degrees, the translations' degrees), the translations of every level pair and the M2L of
+  every level from 2 that is not pruned and has no waves (a superset of the levels with coaxial M2L
+  tables), and gives `OperatorError::Range(RangeError)` (re-exported with `RangeLimit`).
+  `with_block_budget` returns it before `select_tables`; `HelmholtzFmmBuilder::build` calls it before
+  `build_tables` and agrees it in one all-reduce (max) on every rank (`HelmholtzFmmError::Operator`,
+  `OtherRank` elsewhere); `select_tables` panics on it, so a setter that rebuilds past the range
+  stops before a table is built. `tests/helmholtz/range.rs` (each limit at the limit and one above,
+  pruned levels and levels with waves left out, the setter's panic); `check_errors` in
+  `tests/helmholtz_fmm.rs` (each limit on level 2 refused on every rank, the largest degree in range
+  built).
 - Threading (from T10): rayon over the targets of a level call, in a pool owned by
   `Fmm`, opt-in (`threads`, default 1). The output is bit-identical for every thread
   count. No `unsafe`, no atomics, no global pool; per-thread scratch created at

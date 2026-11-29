@@ -157,11 +157,12 @@ use tetraleaf_exec::helmholtz::{
     DEFAULT_DIAGONAL_BUILD, DEFAULT_PLANE_WAVE_NODE_BUDGET, DIAGONAL_COSTS_NEON, Degrees,
     DensityError, DiagonalCosts, DiagonalTimes, HelmholtzDiagonal, HelmholtzFmm,
     HelmholtzFmmBuilder, HelmholtzFmmError, HelmholtzM2l, LeafVShape, M2lOverride,
-    MIN_BUFFER_BOXES, Output, OverrideError, OverrideM2l, PlaneWaveCounts, PlaneWavePrecision,
-    PlaneWaveRaise, PlaneWaveSplit, PlaneWaveTimes, Pruning, RCR_PAIR_FEW_DEGREE, RcrSplit,
-    TableStores, TransferBuild, V_COSTS_NEON, VAfterPlan, VNear, VRaisedPrice, Wavenumber, WxNear,
-    auto_batched_max_degree, auto_batched_min_columns, auto_m2l_mul_add,
-    auto_plane_wave_min_degree, default_max_points_per_leaf, pruned_levels, raised_crossover,
+    MIN_BUFFER_BOXES, OperatorError, Output, OverrideError, OverrideM2l, PlaneWaveCounts,
+    PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit, PlaneWaveTimes, Pruning,
+    RCR_PAIR_FEW_DEGREE, RangeLimit, RcrSplit, TableStores, TransferBuild, V_COSTS_NEON,
+    VAfterPlan, VNear, VRaisedPrice, Wavenumber, WxNear, auto_batched_max_degree,
+    auto_batched_min_columns, auto_m2l_mul_add, auto_plane_wave_min_degree,
+    default_max_points_per_leaf, pruned_levels, raised_crossover,
 };
 use tetraleaf_exec::operator::{Isa, MulAdd, P2pChoice};
 use tetraleaf_math::Complex;
@@ -4069,6 +4070,46 @@ fn check_errors(comm: &SimpleCommunicator) {
             matches!(error, Some(HelmholtzFmmError::Pruning(_))),
             "rank {rank}: θ_D = {theta}: {error:?}"
         );
+    }
+
+    // Degrees past the f64 range of the RCR tables (CH2.3b), refused on every rank before any
+    // table is built: level 2's M2L at degree 120 (2q = 240, beyond the start column) at
+    // κD = 0.08, and level 2's translations at degree 60 at κD = 10⁻⁸ (s_P ≈ 2 · 10⁻⁹, so q ≤ 35),
+    // on a tree to level 3 at least (leaves of 8 points); then each level 2 at the largest degree
+    // in range builds, the levels below it low.
+    let deep = |kappa: f64, degrees: Vec<usize>| {
+        HelmholtzFmmBuilder::new(
+            Wavenumber::new(0.0, kappa).unwrap(),
+            Degrees::PerLevel(degrees),
+        )
+        .max_points_per_leaf(8)
+        .build::<f64, _>(&inputs.sources, &inputs.targets, comm)
+    };
+    for (kappa, degree, limit) in [
+        (0.08, 120, RangeLimit::M2l),
+        (1e-8, 60, RangeLimit::Translations),
+    ] {
+        let mut degrees = vec![degree; 17];
+        degrees[..2].fill(0);
+        let error = match deep(kappa, degrees.clone()) {
+            Err(HelmholtzFmmError::Operator(OperatorError::Range(error))) => error,
+            other => panic!(
+                "rank {rank}: κD = {kappa}, degree {degree}: {:?}",
+                other.err()
+            ),
+        };
+        assert_eq!(
+            (error.level, error.limit, error.degree),
+            (2, limit, degree),
+            "rank {rank}: {error}"
+        );
+        let max = error.max_degree.expect("a degree in range");
+        degrees[2] = max;
+        degrees[3..].fill(6);
+        let fmm = deep(kappa, degrees)
+            .unwrap_or_else(|e| panic!("rank {rank}: κD = {kappa} at degree {max}: {e}"));
+        assert_eq!(fmm.degrees()[2], max);
+        assert!(fmm.degrees().len() > 3, "rank {rank}: a tree to level 3");
     }
 
     // A V crossover below 0 or not a number (CH4.0d2).

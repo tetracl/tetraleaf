@@ -38,7 +38,28 @@ fn gamma<T: RealScalar>(n: usize, m: usize) -> T {
     T::from_f64((((n + m + 1.0) * (n + m + 2.0)) / ((2.0 * n + 1.0) * (2.0 * n + 3.0))).sqrt())
 }
 
-/// The table of `coefficients` at z with scale g, degrees p_src → p_tgt.
+/// Whether every value is finite.
+fn all_finite<T: RealScalar>(values: &[Complex<T>]) -> bool {
+    values.iter().all(|v| v.re.is_finite() && v.im.is_finite())
+}
+
+/// Where a table of (S|R) leaves the working precision's range (Helmholtz CH2.3b).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Overflow {
+    /// The start column s^l hₗ(z), l ≤ p_src + p_tgt, is not finite.
+    StartColumn,
+    /// The start column is finite, but a stored entry the recursions form from it is not:
+    /// the order-0 column they start from, √(2l + 1) times the start value, overflowed, and
+    /// the recursions carried it into the table.
+    Entry,
+}
+
+/// The table of `coefficients` at z with scale g, degrees p_src → p_tgt, as [`try_build`]
+/// forms it.
+///
+/// # Panics
+///
+/// Where [`try_build`] finds an overflow.
 pub(super) fn build<T: RealScalar>(
     coefficients: Coefficients,
     z: Complex<T>,
@@ -46,6 +67,33 @@ pub(super) fn build<T: RealScalar>(
     p_src: usize,
     p_tgt: usize,
 ) -> CoaxialTable<T> {
+    match try_build(coefficients, z, g, p_src, p_tgt) {
+        Ok(table) => table,
+        Err(overflow) => {
+            let what = match overflow {
+                Overflow::StartColumn => "the start column of the coaxial table overflows",
+                Overflow::Entry => "an entry of the coaxial table overflows",
+            };
+            panic!(
+                "{what} (degrees {p_src} + {p_tgt}, z = ({}, {}), s = {})",
+                z.re.to_f64(),
+                z.im.to_f64(),
+                g.to_f64()
+            )
+        }
+    }
+}
+
+/// The table of `coefficients` at z with scale g, degrees p_src → p_tgt, or where (S|R) leaves
+/// the working precision's range: its start column before the recursions, or any entry after
+/// them. (R|R) starts from jₗ, which underflows and never overflows, and is never refused.
+pub(super) fn try_build<T: RealScalar>(
+    coefficients: Coefficients,
+    z: Complex<T>,
+    g: T,
+    p_src: usize,
+    p_tgt: usize,
+) -> Result<CoaxialTable<T>, Overflow> {
     let mut table = CoaxialTable::zeros(p_src, p_tgt);
     let (rows, cols) = (table.rows, table.cols);
     let l_max = p_src + p_tgt;
@@ -64,14 +112,9 @@ pub(super) fn build<T: RealScalar>(
         }
         Coefficients::SingularRegular => hankel_h(z, g, &mut sect[1..=l_max + 1], None),
     }
-    assert!(
-        sect.iter().all(|v| v.re.is_finite() && v.im.is_finite()),
-        "the start column of the coaxial table overflows (degrees {p_src} + {p_tgt}, \
-         z = ({}, {}), s = {})",
-        z.re.to_f64(),
-        z.im.to_f64(),
-        g.to_f64()
-    );
+    if !all_finite(&sect) {
+        return Err(Overflow::StartColumn);
+    }
     // E⁰_{n′0} = (−1)^{n′} √(2n′ + 1) f̂_{n′}.
     for n1 in 0..=l_max {
         let root = T::from_f64(((2 * n1 + 1) as f64).sqrt());
@@ -130,5 +173,8 @@ pub(super) fn build<T: RealScalar>(
             std::mem::swap(&mut cur, &mut next);
         }
     }
-    table
+    if coefficients == Coefficients::SingularRegular && !all_finite(&table.data) {
+        return Err(Overflow::Entry);
+    }
+    Ok(table)
 }

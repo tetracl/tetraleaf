@@ -1192,9 +1192,11 @@ impl HelmholtzFmmBuilder {
     /// The settings' errors ([`HelmholtzFmmError::YukawaM2l`],
     /// [`HelmholtzFmmError::LeafWidth`], [`HelmholtzFmmError::Degree`],
     /// [`HelmholtzFmmError::Build`] with a `SettingsError`), a point that is not finite or
-    /// outside the supplied domain, no point on any rank, and the errors of the shared
-    /// steps; the rank that found an input error returns it, the others
-    /// [`HelmholtzFmmError::OtherRank`].
+    /// outside the supplied domain, no point on any rank, the errors of the shared
+    /// steps, and a tree whose RCR tables would leave f64's range at its degrees
+    /// ([`HelmholtzFmmError::Operator`] with [`OperatorError::Range`], refused before any table
+    /// is built; [`HelmholtzOperator::check_range`], Helmholtz CH2.3b); the rank that found an
+    /// input error returns it, the others [`HelmholtzFmmError::OtherRank`].
     pub fn build<'o, T, C>(
         &self,
         sources: &[[f64; 3]],
@@ -1723,6 +1725,19 @@ impl HelmholtzFmmBuilder {
         }
         if let Some(pool) = &pool {
             operator = operator.with_pool(Arc::clone(pool));
+        }
+        // The f64 range of the RCR tables (Helmholtz CH2.3b; review 2026-11-19, M13), before any
+        // table is built. Its inputs (k, the domain, the degrees, the M2L settings and the pruned
+        // levels) are agreed, so every rank answers the same; the one all-reduce makes a refusal
+        // reach every rank even so.
+        let range = operator.check_range();
+        let local = u8::from(range.is_err());
+        let mut refused = 0u8;
+        comm.all_reduce_into(&local, &mut refused, SystemOperation::max());
+        match range {
+            Err(error) => return Err(error.into()),
+            Ok(()) if refused != 0 => return Err(HelmholtzFmmError::OtherRank),
+            Ok(()) => {}
         }
         let operator = operator.build_tables();
         // The φ step's agreement (Helmholtz CH4.6a1; the operator's `phi` module docs): a level

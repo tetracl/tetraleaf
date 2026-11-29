@@ -23,6 +23,7 @@ mod p2p;
 mod plane_wave;
 mod plane_wave_reach;
 mod pruning;
+mod range;
 mod rcr_split;
 mod v_crossover;
 mod wavenumber;

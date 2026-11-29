@@ -7,4 +7,5 @@
 mod fixtures;
 mod high_frequency;
 mod identities;
+mod range;
 mod support;

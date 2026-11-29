@@ -208,6 +208,7 @@ pub mod dense;
 pub mod diagonal;
 pub mod leaf;
 pub mod plane_wave;
+pub mod range;
 pub mod store;
 
 use std::sync::Arc;

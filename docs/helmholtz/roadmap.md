@@ -7,13 +7,13 @@ Progress is logged in `docs/helmholtz/progress.md`; each task's plan is
 `docs/helmholtz/tasks/<ID>.md`; each milestone's gate report is
 `docs/helmholtz/gates/<milestone>.md`.
 
-Status (2026-11-29, after CH2.3a): **H1, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`, 2026-11-19;
+Status (2026-11-29, after CH2.3b): **H1, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`, 2026-11-19;
 `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H6.md`, 2026-11-12). Item 15, Yukawa on
-the host: CH2.1, CH2.1e, CH2.2 and CH2.2c done; CH2.3 split into CH2.3a–d, CH2.3a done in its PR (the
-pruning of Yukawa's coarse levels, opt-in with θ_D named); next CH2.3b (the f64 range refused), then
-CH2.3c (θ_D on Kathleen, the default) and CH2.3d (the degrees on the worst cases), then CH2.1d. Eight H4
-tasks stay open off the list, and so does CH4.9c. The project was renamed tetraleaf on 2026-11-21. HR,
-H0, H2, H5, H7, H8 and H9 are open; of H0, CH0.4, CH0.6 and CH0.9 are done, and of H7, CH7.5a–c. The history of this line until H6.G is in
+the host: CH2.1, CH2.1e, CH2.2, CH2.2c and CH2.3a done; CH2.3b done in its PR (the f64 range of the RCR
+tables refused before any table, review M13; its §3.15 statement with CH7.1's bump); next CH2.3c (θ_D on
+Kathleen, the default) and CH2.3d (the degrees on the worst cases), then CH2.1d. Eight H4 tasks stay
+open off the list, and so does CH4.9c. The project was renamed tetraleaf on 2026-11-21. HR, H0, H2,
+H5, H7, H8 and H9 are open; of H0, CH0.4, CH0.6 and CH0.9 are done, and of H7, CH7.5a–c. The history of this line until H6.G is in
 `progress.md` and in this file's history (`git show 4b5b37f:docs/helmholtz/roadmap.md`); until H1.G
 in `git show 8475009:docs/helmholtz/roadmap.md`; until the H4 gate in `git show
 4d28d41:docs/helmholtz/roadmap.md`; until its second run in `git show 03bc2bd:docs/helmholtz/roadmap.md`;
@@ -25,7 +25,7 @@ until CH4.9a2b in `git show 9401720:docs/helmholtz/roadmap.md`; until CH4.9b1 in
 c2ccf51:docs/helmholtz/roadmap.md`; until CH4.9b2 in `git show 2a65aa1:docs/helmholtz/roadmap.md`;
 until CH2.1a in `git show 72bcf40:docs/helmholtz/roadmap.md`; until CH2.1b in `git show
 2413c5b:docs/helmholtz/roadmap.md`; until CH2.1c in `git show b8d37fc:docs/helmholtz/roadmap.md`; until CH2.1e in `git show
-4f8027d:docs/helmholtz/roadmap.md`; until CH2.2a in `git show 49208e4:docs/helmholtz/roadmap.md`; until CH2.2b1 in `git show 63a7a4f:docs/helmholtz/roadmap.md`; until CH2.2b2 in `git show f47d676:docs/helmholtz/roadmap.md`; until CH2.2b3a in `git show 98ca266:docs/helmholtz/roadmap.md`; until CH2.2b3b in `git show 40814db:docs/helmholtz/roadmap.md`; until CH2.2c in `git show 394d928:docs/helmholtz/roadmap.md`; until CH2.3a in `git show 147fb28:docs/helmholtz/roadmap.md`.
+4f8027d:docs/helmholtz/roadmap.md`; until CH2.2a in `git show 49208e4:docs/helmholtz/roadmap.md`; until CH2.2b1 in `git show 63a7a4f:docs/helmholtz/roadmap.md`; until CH2.2b2 in `git show f47d676:docs/helmholtz/roadmap.md`; until CH2.2b3a in `git show 98ca266:docs/helmholtz/roadmap.md`; until CH2.2b3b in `git show 40814db:docs/helmholtz/roadmap.md`; until CH2.2c in `git show 394d928:docs/helmholtz/roadmap.md`; until CH2.3a in `git show 147fb28:docs/helmholtz/roadmap.md`; until CH2.3b in `git show 2f38ccf:docs/helmholtz/roadmap.md`.
 
 ## How `/next-task` reads this file
 
@@ -428,12 +428,12 @@ history (`git show 8475009:docs/helmholtz/roadmap.md`).
   `Pruning` (opt-in, θ_D named), `pruned_levels` (w_leaf the coarsest occupied leaf level, agreed;
   Yukawa only); on pruned levels no far-field call, no M2M in or L2L out, no M2L table, zero
   expansions; same levels on every rank, one-rank FMM bit for bit, within ε (tests). No sign-off.
-- [ ] **CH2.3b The f64 range of RCR's translations refused.** Review 2026-11-19, M13: the two f64
-  limits, RCR's M2M and L2L overflowing once p log₁₀(1/s) ≳ 300 and the (S|R) start column near
-  p_src + p_tgt ≈ 175 at s < 1, refused by the builder (deep trees at κD = 10⁻²), and the statement
-  for §3.15's "Precision and range" put to the user as a CONVENTIONS proposal. *Done when:* the
-  builder refuses each limit before any table is built, with a test at the limit and below it;
-  every case of CH2.1b's matrix still builds. *Needs:* CH2.1.
+- [x] **CH2.3b The f64 range of RCR's translations refused.** Record: `docs/helmholtz/tasks/CH2.3b.md`
+  (review 2026-11-19, M13). `tetraleaf_tables::helmholtz::range` (M2M's and L2L's factor s_P^{−q_l},
+  q_l log₁₀(1/s_P) ≲ 308; the (S|R) recursion's start column and entries, 2 q_l ≈ 174 at t = 4 when
+  s < 1), refused by `HelmholtzOperator::check_range` and the builder before any table (tests at the
+  limit and one above); CH2.1b's matrix in range. The §3.15 statement with CH7.1's version bump
+  (#284's question 1, the user, 2026-11-29: "Q1 as recommended").
 - [ ] **CH2.3c θ_D calibrated, and pruning by default.** *Done when:* θ_D set from the FMM's errors
   on W1, W3 and W4 for κD from 10⁻² to 10³ at all six ε of D1, the constant density beside the
   random charges (its far field adds coherently: the worst case for a cut by the kernel's size), with
@@ -954,7 +954,13 @@ CH4.8a, CH4.8b and H4.G condensed at its second run (2026-11-25), in full in `gi
   *Done when:* device output within the host's error. Also (review 2026-11-12, M9): in
   f32 the stored low-frequency quantities carry 1/(2n + 1)!!, about 10⁻⁴¹ at n = 30, below
   f32's normal range, and the raised degrees are 28 and 32; the degrees f32 supports
-  stated and refused beyond. Also (the H4 gate's triage, the user on #258, 2026-11-24: "Accept all (Recommended)"; review
+  stated and refused beyond; CH2.3b's probe: the RCR tables in f32 (the f64 tables rounded, not
+  checked after the rounding) overflow silently from M2L degree 18 on level 2 (2q = 36), at
+  k̂₂ = 10⁻⁶i, 0.01i and 0.3, and `tetraleaf-exec`'s
+  `plane_wave::auto_waves_by_the_machine_class_and_the_damping` builds such an f32 operator (degree
+  22, never applied): refuse it before the build, as CH2.3b's `range` refuses f64's. Also (CH2.3b,
+  #284's question 1, the user, 2026-11-29: "Q1 as recommended"): §3.15 "Precision and range" states
+  the f64 limits of CH2.3b's record (its wording in #284) with this task's version bump. Also (the H4 gate's triage, the user on #258, 2026-11-24: "Accept all (Recommended)"; review
   2026-11-24, L9): new kernels in the single-body `#[comptime]` form of
   `tetraleaf_kernels::plane_wave`, not per-layout pairs. *Needs:* CH3.1, D3. *Machines:* locust.
 - [ ] **CH7.2 Device P2P for Helmholtz and Yukawa.** *Done when:* an accuracy contract as the
