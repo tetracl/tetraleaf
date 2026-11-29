@@ -5672,7 +5672,7 @@ request, using this template:
     too; `PlaneWaveM2l`'s `Debug` leaves the report out, so its text is as before.
   - `tetraleaf-exec`: `select_tables` builds the four families in the operator's store;
     `HelmholtzOperator::{matrix_table_build, plane_wave_table_build}` and the same on `HelmholtzFmm`.
-  - Record `docs/helmholtz/tasks/CH2.2b3a.md`; no report (no machine run); PR #PR.
+  - Record `docs/helmholtz/tasks/CH2.2b3a.md`; no report (no machine run); PR #280.
 - Tests:
   - `tetraleaf-tables/tests/helmholtz/m2l_store.rs` (4): each family cold (the reversed three-thread
     map) and warm against `build_on` bit for bit (`to_bits`; real, damped and Yukawa k̂, f64 and f32;
