@@ -5787,7 +5787,7 @@ request, using this template:
   - `tetraleaf-validate`: `Row::table_store_bytes` now comes from `HelmholtzFmm::table_store_bytes`,
     the largest rank's. The RCR table's "store MB" is the store after the run, with its eviction.
   - Report `tetraleaf-validate/results/helmholtz-ch2-2c.md`; record `docs/helmholtz/tasks/CH2.2c.md`;
-    PR (number below).
+    PR #282.
 - Results (Kathleen job 677498 on node-c11a-023, 1 × 40; `ch2-2b3b-runs.sh real capped`, W1 at 10⁶
   points, kD 62.5–1000, the defaults):
   - The store capped at 256 MiB builds and reuses at every kD what the uncapped store does. At
