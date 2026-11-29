@@ -141,4 +141,8 @@ None.
 
 ## Open questions
 
-1. (For the PR) The statement of both limits for §3.15 "Precision and range", at its next revision.
+1. (The PR's question 1) The statement of both limits for CONVENTIONS §3.15 "Precision and range"
+   (its wording in the PR). Recommended: it enters §3.15 with CH7.1's version bump, which states
+   f32's ranges there anyway (an Also on CH7.1); alternatives: now with a bump to version 5 (the
+   fixtures' headers regenerated), or now without a bump (as CH1.2c's generator text, which review
+   M14 flagged).

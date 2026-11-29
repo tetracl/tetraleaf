@@ -5898,3 +5898,79 @@ request, using this template:
 - Laplace: not touched (`tetraleaf-exec`'s `helmholtz` modules and Helmholtz tests).
 - Follow-ups: CH2.3b, CH2.3c, CH2.3d (their roadmap lines, from the split); CH2.3c's Also now names
   the pruned levels' M2M and L2L tables, still built, beside the exchanges.
+
+## 2026-11-29: CH2.3b The f64 range of RCR's translations refused
+- Done:
+  - `tetraleaf_math::coaxial::m2l_in_range`: whether `CoaxialTable::m2l` builds within range, by
+    the recursion's own `recursion::try_build` (which `build` wraps), keeping nothing. The
+    recursion's builders now also panic on a non-finite (S|R) entry, not only on the start column.
+  - `tetraleaf_tables::helmholtz::range`: `translations_in_range` (M2M's and L2L's factor
+    (s_c/s_P)ⁿ s_P^{n−n′} at its largest entry (0, q_l), s_P^{−q_l}, by the build's `power_ratio`),
+    `m2l_in_range` (the 15 distances, the build's arguments), `translation_limit`, `m2l_limit`,
+    `RangeError`, `RangeLimit` and `check`.
+  - `tetraleaf-exec`:
+    - `Kernel::level_degrees` is moved out of `select_tables` with the same values.
+    - `HelmholtzOperator::check_range` checks the translations of every level pair, and the M2L
+      of every level from 2 that is neither pruned nor carrying waves.
+    - `OperatorError::Range`. `with_block_budget` returns it before any table is built,
+      `select_tables` panics on it, and the builder refuses before `build_tables` with one
+      all-reduce (max), so every rank refuses.
+  - Record `docs/helmholtz/tasks/CH2.3b.md`; no report (no machine run); PR #(this).
+- Results (tests, debug, the M6):
+  - **The translations.** q_l log₁₀(1/s_P) ≲ 308, the limit within 1.5 of 308.25/log₁₀(1/s_P):
+    q* = 51 at s_P = 10⁻⁶ (Yukawa, real), 25 at 10⁻¹² and 34 at 10⁻⁹ (complex). There is no limit
+    at s_P = 1.
+  - **The M2L.** At the nearest V offset (t = 4) with s < 1, p_src + p_tgt ≤ 173–175; at the
+    farthest (t = 2√27), 212–216. With s = 1 and under damping the limits lie further: κ̂ = 1
+    196/244, κ̂ = 10 356/490, k̂ = 10 369/531, k̂ = 5 + i 297/404. A level's limit is set by its
+    nearest offset: q* = 87 at k̂₂ = 0.01i and 0.3, and 128 at 3 + 0.5i.
+  - **What happened before CH2.3b.** Past either limit a build panicked partway through, not with
+    NaN: `Shift::new` has asserted every coefficient finite since CH3.1a. The start column alone
+    was not the whole M2L limit: the order-0 column the recursions start from, √(2l + 1) times
+    the start value, overflowed where the start column did not, and reached the stored entries
+    unchecked (entry (0, 107, 106) = −∞ at t = 2√27).
+  - **CH2.1b's matrix.** κD 10⁻²–10³ at the plateau's degrees 7, 15 and 24 on levels 2–16 is in
+    range (at most 24 × 6.6 ≈ 158 against 308 for the factor).
+  - **f32 (found here, CH7.1's).** f32 tables, the f64 tables rounded with no check after the
+    rounding, overflow silently from M2L degree 18 on level 2. An assert after the rounding failed
+    `plane_wave::auto_waves_by_the_machine_class_and_the_damping`, an f32 operator at degree 22
+    that is never applied, so it was withdrawn.
+- Tests:
+  - `tetraleaf-math` `tests/coaxial/range.rs` (3): seven values of k at two distances; at the limit
+    the table builds with every entry finite, one above it `m2l` panics; the projection has no
+    start column; the refusal.
+  - `tetraleaf-tables` `tests/helmholtz/range.rs` (4): each limit at q* (builds and applies finite)
+    and at q* + 1 (the build panics); `check`'s first level and its masks; CH2.1b's matrix on 17
+    levels.
+  - `tetraleaf-exec` `tests/helmholtz/range.rs` (5): `OperatorError::Range` for each limit, naming
+    the level and q*, and the build at q*; the finest level has no translations to check; pruned
+    levels and levels with waves leave the M2L check; a setter that rebuilds past the range
+    panics.
+  - `tests/helmholtz_fmm.rs` `check_errors`: on level 2, each limit is refused on every rank
+    (`HelmholtzFmmError::Operator(OperatorError::Range)`), and the largest degree in range builds.
+- Checks: `/verify` on the M6.
+  - fmt; Clippy default, examples, workspace (also on stable 1.100); docs (`-D warnings`).
+  - At opt-level 1, `cargo test` passed 1,529 tests and `--workspace` 1,573 (load 3–19), before the
+    self-review's docs-only commit.
+  - The MPI list passed at 2 and 4 ranks (`helmholtz_fmm` 73.5 s and 67.9 s); `helmholtz_fmm`
+    alone at one rank took 95.0 s.
+  - `cargo test -p tetraleaf-math --release -- --ignored` passed (the coaxial tables to p = 371,
+    which now also check their entries).
+  - Opt-level 0 debug runs at load 7–9.5: `coaxial` 3.9 s; tables' `helmholtz` 47.4 s (CH2.2c 63.7 s
+    at load 18–19); exec's `helmholtz` 138.0 s (CH2.3a 130.9 s at load 3–4.5; the new tests about
+    7.5 s of it); `helmholtz_fmm` (below).
+
+  A self-review by a subagent found nothing blocking. Fixed after it: the overflow's mechanism in the
+  docs (the order-0 column, not the anti-diagonals' middle), the panic and error docs, the test hook
+  `m2l_tables_everywhere` outside the check (documented), line lengths. It confirmed that
+  `level_degrees` is the old code moved, that the predicates follow the build's arithmetic, and that
+  bisection is valid (a table is a block of a larger degree's).
+
+  Not run: `cargo deny` (no manifest change); Laplace's benchmarks (no Laplace path:
+  `tetraleaf-math`'s `coaxial`, `tetraleaf-tables`' `helmholtz::range`, `tetraleaf-exec`'s Helmholtz
+  operator and builder); locust and Kathleen (no machine run).
+- Decisions: question 1 of the PR, the statement of both limits for CONVENTIONS §3.15 "Precision
+  and range". Recommended: with CH7.1's version bump (an Also there now).
+- Laplace: not touched.
+- Follow-ups: CH7.1's two new Alsos (the f32 tables' overflow refused; §3.15's statement with its
+  version bump). CH2.3c is next on the list.
