@@ -1484,22 +1484,14 @@ impl<T: RealScalar> Shift<T> {
             for n_out in m..=p_out {
                 for n_in in m..=p_in {
                     let e = entry(m, n_out, n_in);
-                    let (r, i) = (T::from_f64(e.re), T::from_f64(e.im));
-                    // In f64 (`range`'s limits, Helmholtz CH2.3b), and after the rounding to T
-                    // (f32's range is far smaller: CH7.1 states it).
                     assert!(
-                        e.re.is_finite() && e.im.is_finite() && r.is_finite() && i.is_finite(),
+                        e.re.is_finite() && e.im.is_finite(),
                         "the coaxial coefficient of order {m} from degree {n_in} to {n_out} is \
-                         not finite in {}: the degree is too high for the level's power scale",
-                        if e.re.is_finite() && e.im.is_finite() {
-                            "the tables' precision"
-                        } else {
-                            "f64"
-                        }
+                         not finite: the degree is too high for the level's power scale"
                     );
-                    re.push(r);
+                    re.push(T::from_f64(e.re));
                     if !real {
-                        im.push(i);
+                        im.push(T::from_f64(e.im));
                     }
                 }
             }

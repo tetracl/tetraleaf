@@ -136,12 +136,12 @@ Helmholtz CH2.3b (`helmholtz::range`, the f64 range of the RCR tables).
   `m2l_in_range(k̂_l, q_l)` (`tetraleaf_math::coaxial::m2l_in_range` at the 15 distances, the build's
   arguments; 2 q_l ≈ 175 when s < 1), `translation_limit`, `m2l_limit` (the largest degree in range
   below a refused one, by bisection) and `check(k̂₀, q, m2l_levels)` (`RangeError`, the first level
-  out of range); keep them in step with the parts of `build_by`. `Shift::new` asserts every
-  coefficient finite in f64 and, since CH2.3b, after its rounding to T too: f32 tables overflow from
-  q = 18 on level 2 (the f64 tables rounded; f32's range is CH7.1's). `tests/helmholtz/range.rs` checks
-  each limit (translations at s_P 10⁻⁶–10⁻¹², Yukawa, real, complex; M2L on level 2) against the
-  build at the limit and one above it, `check`'s levels and masks, CH2.1b's matrix on 17 levels, and
-  the f32 refusal.
+  out of range); keep them in step with the parts of `build_by`, whose `Shift::new` asserts every
+  coefficient finite in f64 (since CH3.1a; the net under the check). f32 tables are the f64 tables
+  rounded, and the rounding is not checked: their M2L coefficients overflow f32 from q = 18 on
+  level 2 (CH2.3b's probe), which CH7.1 states and refuses. `tests/helmholtz/range.rs` checks each
+  limit (translations at s_P 10⁻⁶–10⁻¹², Yukawa, real, complex; M2L on level 2) against the build at
+  the limit and one above it, `check`'s levels and masks, and CH2.1b's matrix on 17 levels.
   Since Helmholtz CH4.0i `HelmholtzTables::m2l_contribution` writes the terms `m2l` adds
   (step 3 stores instead of adding) and `add_m2l_contribution` adds them, the two in turn
   `m2l` bit for bit (`to_bits`), so a caller may compute a level's pairs in any order and

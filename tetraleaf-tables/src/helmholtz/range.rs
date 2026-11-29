@@ -30,8 +30,9 @@
 //! level pair and the M2L of every level a caller names. It reads k̂₀, the degrees and the levels
 //! alone (constraint 9 of the proposal's §2), so every rank that passes the same agreed inputs
 //! refuses or none does. [`translation_limit`] and [`m2l_limit`] give the largest degree in range
-//! below a refused one. f32 tables are the f64 tables rounded, and their range is not stated here:
-//! CONVENTIONS §3.15 reserves f32 (D3), and CH7.1 states its ranges.
+//! below a refused one. f32 tables are the f64 tables rounded, and their range is not stated or checked here
+//! (their M2L coefficients overflow f32 from q = 18 on level 2, silently, CH2.3b's probe):
+//! CONVENTIONS §3.15 reserves f32 (D3), and CH7.1 states and refuses its ranges.
 
 use tetraleaf_math::Complex;
 use tetraleaf_math::coaxial;

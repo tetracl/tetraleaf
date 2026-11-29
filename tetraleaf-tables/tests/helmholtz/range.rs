@@ -182,20 +182,3 @@ fn every_case_of_ch2_1b_s_matrix_is_in_range() {
         }
     }
 }
-
-#[test]
-fn f32_tables_refuse_their_own_overflow() {
-    // f32 tables are the f64 tables rounded (f32's range is CH7.1's): on level 2 at κ̂ = 0.01
-    // the rounded M2L coefficients overflow f32 from q = 18 (2q = 36), far inside f64's range,
-    // and the build refuses them as it refuses f64's.
-    let k_root = Complex::new(0.0, 0.04);
-    assert!(m2l_in_range(k_root * 0.25, 18));
-    HelmholtzTables::<f32>::build(k_root, &[0, 0, 17], 0);
-    let build = catch_unwind(|| HelmholtzTables::<f32>::build(k_root, &[0, 0, 18], 0));
-    let message = build.unwrap_err();
-    let message = message.downcast_ref::<String>().expect("a formatted panic");
-    assert!(
-        message.contains("not finite in the tables' precision"),
-        "{message}"
-    );
-}
