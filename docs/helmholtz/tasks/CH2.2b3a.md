@@ -80,9 +80,10 @@ shares with an earlier one, every output bit for bit the storeless one.
   Dense, Classes, Batched, PlaneWave and Auto at 10⁻⁶ (waves and Batched), Dense on Yukawa: cold,
   warm and at k doubled, every pair body bit for bit the storeless operator's, the bytes, the
   reports (warm built 0; at k doubled the family's levels from 3 reused, built 0).
-- `tetraleaf-exec/tests/helmholtz_fmm.rs`, `check_m2l_store` (the sphere at kD = 30): Dense,
-  Batched and PlaneWave (the library's defaults are `check_table_store`'s, and Auto with waves and
-  Batched the operator test's; amended at the self-review), cold at 1 thread and warm at 2, each the storeless output
+- `tetraleaf-exec/tests/helmholtz_fmm.rs`, `check_m2l_store` (the sphere at kD = 30): Batched and
+  PlaneWave (the library's defaults are `check_table_store`'s, Auto with waves and Batched and Dense
+  the operator test's; amended at the self-review and the debug-time check), cold at 1 thread and
+  warm at 2, each the storeless output
   bit for bit, warm built 0 on every rank; Dense and PlaneWave at k doubled, the storeless output
   at 2k, the levels from 3 reused on every rank; on P ranks the one-rank FMM through the existing
   checks of each setting.
@@ -116,10 +117,11 @@ None (no machine run: CH2.2b3b's).
   matrices and transform blocks (`to_bits`; real, damped and Yukawa k̂, f64 and f32, serial and the
   reversed three-thread map) and every wave level (`Debug` text); the operator's pair bodies under
   Dense, Classes, Batched, PlaneWave, Auto at 10⁻⁶ and Yukawa's Dense, cold, warm and at k doubled;
-  the FMM under Dense, Batched and PlaneWave cold at 1 thread and warm at 2, at 1, 2 and 4 ranks.
+  the FMM under Batched and PlaneWave cold at 1 thread and warm at 2, at 1, 2 and 4 ranks (under
+  Dense too before the last commit).
 - Reuse: warm, every family part from the store; at k doubled every family level from 3 (the
-  tables' octave on levels 3–5, the operator's, the FMM's levels 3 and 4 under Dense and PlaneWave
-  on the sphere at kD = 30), the new coarse level built.
+  tables' octave on levels 3–5, the operator's, the FMM's levels 3 and 4 under Dense (before the
+  last commit), Batched and PlaneWave on the sphere at kD = 30), the new coarse level built.
 - Keys: a key without the family fails `every_input_of_a_matrix_part_is_in_its_key` and
   `the_m2l_families_share_a_store_and_its_cap` (checked by hand, then restored).
 - Not mentioned in the plan: `PlaneWaveM2l` got a hand-written `Debug` that leaves the build's report
@@ -128,7 +130,12 @@ None (no machine run: CH2.2b3b's).
 - Costs of the tests on the M6, at load 9–20 (another project's jobs; not comparable with CH2.2b2's
   quiet figures): `helmholtz_fmm` at opt-level 1 89 s at one rank (CH2.2b2 63 s at load 5), 147.6 and
   66.6 s at 2 and 4 ranks (CH2.2b2 56.9 and 53.6 s); the tables' new tests 12–13 s in debug, the
-  operator test 22.5 s. DEBUG_TIMES
+  operator test 22.5 s. At opt-level 0: tables' `helmholtz` 45.4 s (CH2.2b2 43.3 s), exec's
+  `helmholtz` 132 s (124.8 s), `helmholtz_fmm` 1,426 s at load 6–14 with Dense in `check_m2l_store`
+  (CH2.2b2 1,063 s at load 3.5–6). The FMM check then dropped Dense (Batched builds the same
+  matrices through the same helper; the operator test holds Dense): 1,717 s at load 9–15, so the
+  load's noise exceeds the check's cost; a quiet re-time is open. After that commit `helmholtz_fmm`
+  at opt-level 1 88.3 s at one rank (load 11), 121.3 and 98.8 s at 2 and 4 ranks (load 10–15).
 - The self-review (a subagent) found no blocking defect. Fixed after it: one LRU build per
   `ClassM2l::build_in` (`level_parts` takes the build number its caller began, so the matrices and
   the transforms share it), the waves and Classes under a cap of 0, the docs of `TableBuild` and

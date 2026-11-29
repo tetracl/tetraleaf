@@ -1063,11 +1063,11 @@ CH4.9b2 (the batched P2M and L2P, below).
   `tests/helmholtz/build.rs` (`the_operator_builds_its_m2l_tables_in_a_store`: Dense, Classes,
   Batched, PlaneWave and Auto at 10⁻⁶, Dense on Yukawa; cold, warm and at k doubled, every pair body
   bit for bit, the reports, every family level from 3 reused at 2k); `check_m2l_store` in
-  `tests/helmholtz_fmm.rs` (the sphere at kD = 30 under Dense, Batched and PlaneWave: cold at 1
-  thread and warm at 2 the storeless output bit for bit, the parts on every rank; Dense and
-  PlaneWave at k doubled the storeless output at 2k with levels 3 and 4 reused whole).
-  `helmholtz_fmm` at one rank, opt-level 1: 89 s on the M6 at load about 20 (not comparable with
-  CH2.2b2's 63 s at load 5).
+  `tests/helmholtz_fmm.rs` (the sphere at kD = 30 under Batched and PlaneWave: cold at 1 thread and
+  warm at 2 the storeless output bit for bit, the parts on every rank; at k doubled the storeless
+  output at 2k with levels 3 and 4 reused whole). `helmholtz_fmm` at one rank, opt-level 1: 88 s on
+  the M6 at load about 11 (not comparable with CH2.2b2's 63 s at load 5); at opt-level 0 1,717 s at
+  load 9–15, not measured quiet.
 - Threading (from T10): rayon over the targets of a level call, in a pool owned by
   `Fmm`, opt-in (`threads`, default 1). The output is bit-identical for every thread
   count. No `unsafe`, no atomics, no global pool; per-thread scratch created at

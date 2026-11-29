@@ -5684,19 +5684,23 @@ request, using this template:
     Dense, Classes, Batched, PlaneWave, Auto at 10⁻⁶ and Dense on Yukawa, cold, warm and at k
     doubled: every pair body bit for bit the storeless operator's, the reports, the family levels
     from 3 reused at 2k.
-  - `tests/helmholtz_fmm.rs`, `check_m2l_store` (the sphere at kD = 30, Dense, Batched, PlaneWave):
-    cold at 1 thread and warm at 2 the storeless output bit for bit, the parts on every rank; Dense
-    and PlaneWave at k doubled the storeless output at 2k, levels 3 and 4 reused whole, at 1, 2 and
-    4 ranks.
+  - `tests/helmholtz_fmm.rs`, `check_m2l_store` (the sphere at kD = 30, Batched and PlaneWave):
+    cold at 1 thread and warm at 2 the storeless output bit for bit, the parts on every rank; at k
+    doubled the storeless output at 2k, levels 3 and 4 reused whole, at 1, 2 and 4 ranks.
 - Checks: `/verify` on the M6, at load 9–20 (another project's jobs).
   - fmt; Clippy default, examples, workspace (also on stable 1.100: two range loops fixed); docs.
   - At opt-level 1, `cargo test` 1,503 and `--workspace` 1,547 passed (before the self-review's
     commit, which changes the Classes build's LRU number and adds a test; the tables' store tests
     and the MPI list passed after it).
   - The MPI list at 2 and 4 ranks passed (`helmholtz_fmm` 147.6 s and 66.6 s at load 15–20;
-    CH2.2b2 56.9 and 53.6 s quiet); `helmholtz_fmm` at one rank, opt-level 1, 89 s at load about 20
-    (CH2.2b2 63 s at load 5).
-DEBUG_TIMES
+    CH2.2b2 56.9 and 53.6 s quiet); after the last commit (the FMM check under Batched in place of
+    Dense) `helmholtz_fmm` again at 2 and 4 ranks, 121.3 and 98.8 s at load 10–15, and at one rank
+    88.3 s at load 11 (CH2.2b2 63 s at load 5).
+  - Opt-level 0 debug runs: tables' `helmholtz` 45.4 s at load 10–18 (CH2.2b2 43.3 s), exec's
+    `helmholtz` 132 s at load 9–17 (CH2.2b2 124.8 s); `helmholtz_fmm` 1,426 s at load 6–14 with
+    Dense in the FMM check and 1,717 s at load 9–15 without it (CH2.2b2 1,063 s at load 3.5–6): over
+    the 20 % `/verify` flags, but the load's noise exceeds the check's cost, so neither figure says
+    what the check adds; a quiet re-time is open.
 
   A self-review by a subagent found no blocking defect. Fixed after it: one LRU build per
   `ClassM2l::build_in` (the matrices and the transforms began two), the waves and Classes under a
