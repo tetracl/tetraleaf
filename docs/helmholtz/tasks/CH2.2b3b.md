@@ -145,3 +145,4 @@ Outputs in `~/projects/fmm-archive/kathleen/runs/ch2-2b3b/` (the jobs' logs besi
 ## Open questions
 1. CH2.2c (one store build per operator; `tetraleaf-tables`' store API and `tetraleaf-exec`): on the
    priority list in item 15 before CH2.3 (recommended), off the list, or a documented limit only.
+   Signed off 2026-11-29: "Q1 as recommended" (on the list in item 15, before CH2.3).

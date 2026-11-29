@@ -267,6 +267,9 @@ the octree (1.6 s).
    - document the cap's limit only (`TableStore`'s docs: a cap below one operator's tables reuses
      nothing across operators).
 
+   Signed off 2026-11-29: "Q1 as recommended" (the user on #281): CH2.2c on the priority list in
+   item 15, before CH2.3.
+
 ## Reproduction
 
 ```sh

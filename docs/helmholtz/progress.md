@@ -5767,6 +5767,7 @@ request, using this template:
   Not run: the MPI list (no change to `tetraleaf-exec`, `-plan` or `-octree`; the harness's test is not
   in it); `cargo deny` (no manifest change); Laplace's benchmarks (no Laplace path); locust and the M6
   timings.
-- Decisions: question 1 of the PR (CH2.2c's place), open.
+- Decisions: question 1 of the PR (CH2.2c's place), signed off 2026-11-29: "Q1 as recommended"
+  (CH2.2c on the priority list in item 15, before CH2.3).
 - Laplace: not touched (the Helmholtz harness, its test and scripts).
-- Follow-ups: CH2.2c One store build per operator (its roadmap line; its place is question 1).
+- Follow-ups: CH2.2c One store build per operator (its roadmap line; item 15, before CH2.3).
