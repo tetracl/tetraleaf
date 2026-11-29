@@ -60,7 +60,7 @@ The tables come from `tools/helmholtz/ch2-2b3b-tables.py`, the launches from
 - **Machine.** Kathleen, one exclusive node per job (2 × 20 Cascade Lake cores, Xeon Gold 6248),
   `singlenode`, node-c11b-004 and node-c11b-013 excluded. One rank × 40 threads, BLAS threads 1,
   `--map-by slot:PE=40 --bind-to core`. Each job ran the release build of `helmholtz_accuracy` (at
-  4f793de), then the stages. Every launch exited 0:
+  4f793de; the later commits change tests, docs, doc comments and scripts only), then the stages. Every launch exited 0:
 
   | Job | Node | Time (2026-11-29) | Stages |
   | --- | --- | --- | --- |
