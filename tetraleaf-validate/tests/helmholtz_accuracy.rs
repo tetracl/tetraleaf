@@ -22,6 +22,10 @@
 //! octaves sharing one store, each row the storeless row's checksum, the second's levels below
 //! the new coarse one taken from the store.
 //!
+//! The pruning of Yukawa's coarse levels (Helmholtz CH2.3c): `Case::pruning` and the rows'
+//! levels pruned, the multipoles read from other ranks by level, `check_fmm` with a threshold, the
+//! library's default, and real k unchanged.
+//!
 //! One test initialises MPI (at `Funneled`); it passes on any number of ranks, each check
 //! on every rank or on none.
 
@@ -721,6 +725,7 @@ fn helmholtz_accuracy_harness() {
     check_rcr_split(&world);
     check_diagonal(&world);
     check_defaults(&world);
+    check_pruning(&world);
 }
 
 /// Helmholtz CH4.4a: [`Case::defaults`] runs the library's defaults. On W1 at kD = 30 and
@@ -1915,4 +1920,87 @@ fn check_table_store(world: &SimpleCommunicator) {
             }
         }
     }
+}
+
+/// The pruning (Helmholtz CH2.3c): Yukawa on W3 at 3,000 points, κD = 300, 10⁻⁶, real charges,
+/// leaves of 8 points (on level 3). Off by `Case::new`: nothing pruned. At θ_D = 1: the levels of
+/// `pruned_levels` from the coarsest occupied leaf level (levels 0–2 here), no M2L timed on the
+/// pruned level 2 that holds V pairs, and `check_fmm` (within ε, 1 and 2 threads, the one-rank
+/// FMM). The multipoles read from other ranks by level sum to their total. `Case::defaults`
+/// prunes as the library's default. Real k with θ_D named prunes nothing, the setting off's
+/// checksum.
+fn check_pruning(world: &SimpleCommunicator) {
+    use tetraleaf_exec::helmholtz::Pruning;
+    use tetraleaf_exec::helmholtz::pruning::pruned_levels;
+
+    let off = Case {
+        charges: ChargeKind::Real,
+        max_points_per_leaf: Some(8),
+        ..Case::new(
+            Workload::W3 { n: 3000 },
+            (0.0, 300.0),
+            Degrees::Tolerance(1e-6),
+        )
+    };
+    assert_eq!(off.pruning, Some(Pruning::Off), "named off in Case::new");
+    let on = Case {
+        pruning: Some(Pruning::Threshold(1.0)),
+        ..off.clone()
+    };
+    let problem = Problem::new(&off);
+    let oracle = Oracle::sharded(complex_k(&off), &problem, off.gradients, 2, world);
+    let row_off = run(&off, &problem, &oracle, 1, world).expect("the FMM runs");
+    assert_eq!((row_off.pruning, row_off.pruned_levels), (Pruning::Off, 0));
+    let run_on = run_output(&on, &problem, &oracle, 1, world).expect("the FMM runs");
+    let row = &run_on.row;
+    let leaf = row
+        .leaves_by_level
+        .iter()
+        .position(|&[_, occupied]| occupied > 0)
+        .expect("occupied leaves");
+    let k = Wavenumber::new(0.0, 300.0).unwrap();
+    assert_eq!(row.pruning, Pruning::Threshold(1.0));
+    assert_eq!(
+        row.pruned_levels,
+        pruned_levels(&k, &run_on.domain, 1e-6, 1.0, leaf)
+    );
+    assert_eq!((leaf, row.pruned_levels), (3, 3), "levels 0–2 pruned");
+    assert!(row_off.v_pairs[2] > 0 && row_off.m2l_seconds[2] > 0.0);
+    assert_eq!(row.m2l_seconds[2], 0.0, "no M2L on a pruned level");
+    for r in [&row_off, row] {
+        assert_eq!(r.remote_multipoles_by_level.len(), r.levels);
+        assert_eq!(
+            r.remote_multipoles_by_level.iter().sum::<usize>(),
+            r.remote_multipoles
+        );
+    }
+    check_fmm(world, &on);
+
+    let defaults = Case {
+        charges: ChargeKind::Real,
+        max_points_per_leaf: Some(8),
+        ..Case::defaults(
+            Workload::W3 { n: 3000 },
+            (0.0, 300.0),
+            Degrees::Tolerance(1e-6),
+        )
+    };
+    assert_eq!(defaults.pruning, None, "the library's default");
+    let row = run(&defaults, &problem, &oracle, 1, world).expect("the FMM runs");
+    assert_eq!(row.pruning, Pruning::default());
+
+    let real_off = Case {
+        k: (30.0, 0.0),
+        ..off.clone()
+    };
+    let real_on = Case {
+        pruning: Some(Pruning::Threshold(1.0)),
+        ..real_off.clone()
+    };
+    let problem = Problem::new(&real_off);
+    let oracle = Oracle::sharded(complex_k(&real_off), &problem, true, 2, world);
+    let a = run(&real_off, &problem, &oracle, 1, world).expect("the FMM runs");
+    let b = run(&real_on, &problem, &oracle, 1, world).expect("the FMM runs");
+    assert_eq!(b.pruned_levels, 0, "real k is not pruned");
+    assert_eq!(a.checksum, b.checksum, "real k unchanged");
 }

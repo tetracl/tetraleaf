@@ -796,6 +796,56 @@ fn yukawa_chains_against_the_direct_sum() {
     }
 }
 
+/// RCR's loss under strong damping is pruned (Helmholtz CH2.3c; the H1 gate's G3, CH1.3c): the far
+/// chain at κD = 100 loses about 3·10⁻⁷ of its own value (`yukawa_chains_against_the_direct_sum`),
+/// but its value is that of a pair on level 2, which the FMM measures against the whole field at
+/// the target: at least the near field of a leaf width, the near chain's on level 4. Against the
+/// near chain's RMS, the far chain's loss is far below ε at every ε of the test; and at each θ_D of
+/// CH2.3c's grid where `pruned_levels` with the chains' leaves on level 4 prunes level 2, the far
+/// chain's whole value is below θ_D ε of it, so pruning removes a pair whose loss does not matter
+/// either way.
+#[test]
+fn yukawa_strong_damping_loss_is_pruned() {
+    use tetraleaf_exec::helmholtz::pruning::pruned_levels;
+
+    let kappa = 100.0;
+    let rms = |phi: &[C]| (phi.iter().map(C::norm_sqr).sum::<f64>() / phi.len() as f64).sqrt();
+    for epsilon in [1e-6, 1e-10] {
+        let k = Wavenumber::new(0.0, kappa).unwrap();
+        let mut pb = Problem::new(k, ChargeKind::Real, 1, epsilon);
+        let chains = chains(&mut pb, 7, Draw::all(ChargeKind::Real, 1));
+        let value = |name: &str| {
+            let c = chains.iter().find(|c| c.name == name).unwrap();
+            (rms(&pb.physical(c.target, &c.output, c.n, 0).0), c.errors.0)
+        };
+        let ((far, far_error), (near, _)) = (value("far"), value("near"));
+        let (share, loss) = (far / near, far * far_error / near);
+        println!(
+            "κ = {kappa}, ε = {epsilon:e}: far chain {far:.2e}, its loss {far_error:.1e} of it; \
+             near chain {near:.2e}; far / near {share:.1e}, loss / near {loss:.1e}"
+        );
+        assert!(far_error > 1e-9, "the loss is there: {far_error:e}");
+        assert!(
+            loss <= 1e-3 * epsilon,
+            "ε = {epsilon:e}: loss / near {loss:e}"
+        );
+        for theta in [1e-4, 1e-3, 1e-2, 0.1, 1.0, 10.0] {
+            let n = pruned_levels(&k, &domain(), epsilon, theta, 4);
+            println!("  θ_D = {theta:e}: {n} levels pruned");
+            if n > 2 {
+                assert!(
+                    share <= theta * epsilon,
+                    "θ_D = {theta:e}, ε = {epsilon:e}: far / near {share:e}"
+                );
+            }
+        }
+        assert!(
+            pruned_levels(&k, &domain(), epsilon, 10.0, 4) > 2 || epsilon < 1e-9,
+            "level 2 pruned at ε = {epsilon:e}"
+        );
+    }
+}
+
 /// Yukawa's complex charges are its real path's two real vectors value for value
 /// (`Densities`' chunks, CH2.1b): every chain's target output chunk with one complex vector
 /// q is bit for bit that of the real path with the two vectors Re q and Im q, under both P2P
