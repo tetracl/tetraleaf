@@ -74,14 +74,19 @@
 //! span hundreds of orders of magnitude, and their smallest entries only ever multiply
 //! coefficients that the geometry makes equally small (S2 §4.2). The (S|R) start column
 //! s^l hₗ(k t) leaves the f64 range near l ≈ 175 when s = |k| a < 1 (S7 §2.3), so
-//! p_src + p_tgt is limited to about 170 on low-frequency levels; the builders panic on
-//! a non-finite start value. f32 is checked at p ≤ 8 only (§3.15 reserves it).
+//! p_src + p_tgt is limited to about 170 on low-frequency levels; at shifts longer than an
+//! M2L's nearest the start column reaches further, but the entries the recursions form from
+//! it grow beyond it towards the middle of each anti-diagonal n + n′ = l and leave the range
+//! first (about l = 213 at t = 2√27, Helmholtz CH2.3b). The recursion's builders panic on a
+//! non-finite start value or, for (S|R), a non-finite entry (since CH2.3b; before it such an
+//! entry was kept), and [`m2l_in_range`] tells beforehand whether [`CoaxialTable::m2l`] would.
+//! f32 is checked at p ≤ 8 only (§3.15 reserves it).
 //!
 //! # Panics
 //!
 //! Every builder panics unless k ≠ 0 with Re k ≥ 0 and Im k ≥ 0 (z = k t likewise),
-//! t > 0, s in (0, 1], and the projection radius on its side of t; and if the start
-//! column is not finite.
+//! t > 0, s in (0, 1], and the projection radius on its side of t; and, under the recursion,
+//! if the start column or an (S|R) entry is not finite.
 
 mod projection;
 mod recursion;
@@ -106,6 +111,50 @@ pub const RECURSION_LIMIT: f64 = 40.0;
 /// ```
 pub fn uses_recursion<T: RealScalar>(k: Complex<T>, a: T) -> bool {
     k.re.to_f64() * a.to_f64() <= RECURSION_LIMIT
+}
+
+/// Whether [`CoaxialTable::m2l`] builds the table of these arguments within the working
+/// precision's range (Helmholtz CH2.3b; review 2026-11-19, M13). Under the rule's recursion the
+/// start column s^l hₗ(k t), l ≤ p_src + p_tgt, and every entry the recursions form from it
+/// must be finite: in f64 the start column leaves the range near l ≈ 175 at the nearest V
+/// offset, and at the farther ones the entries leave it first (the
+/// [module documentation](self), "Tested ranges"). It runs the build's own recursion and keeps
+/// nothing, O(p³) as the build; exactly where it is false, `m2l` panics, so a caller can refuse
+/// its inputs before it builds a table. The projection (Re(k) a above [`RECURSION_LIMIT`]) has
+/// no start column and is not checked: it is in range here by definition, its range the tested
+/// one of CONVENTIONS §3.15.
+///
+/// ```
+/// use tetraleaf_math::Complex;
+/// use tetraleaf_math::coaxial::m2l_in_range;
+///
+/// // A level of half-width 1 (a = √3), the nearest V offset (t = 4), Yukawa at κ̂ = 0.01.
+/// let (k, a) = (Complex::new(0.0_f64, 0.01), 3.0_f64.sqrt());
+/// let s = 0.01 * a;
+/// assert!(m2l_in_range(k, 4.0, a, s, 24, 24));
+/// assert!(!m2l_in_range(k, 4.0, a, s, 100, 100));
+/// ```
+///
+/// # Panics
+///
+/// As [`CoaxialTable::m2l`] for its arguments other than the start column.
+pub fn m2l_in_range<T: RealScalar>(
+    k: Complex<T>,
+    t: T,
+    a: T,
+    s: T,
+    p_src: usize,
+    p_tgt: usize,
+) -> bool {
+    check_shift(t);
+    assert!(a > T::zero() && a < t, "the M2L needs 0 < a < t");
+    if !uses_recursion(k, a) {
+        return true;
+    }
+    check_wavenumber(k, "k");
+    check_wavenumber(k * t, "z");
+    check_scale(s);
+    recursion::try_build(Coefficients::SingularRegular, k * t, s, p_src, p_tgt).is_ok()
 }
 
 /// Which coefficients a table holds.

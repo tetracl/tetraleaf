@@ -30,7 +30,8 @@ tables in `helmholtz` and `helmholtz::dense`); Helmholtz CH2.1c (`LeafP2m` on Yu
 CH2.1e (`LeafL2p` on Yukawa); Helmholtz CH2.2a (`helmholtz::store`, the RCR tables' parts keyed
 per level in a store shared by builds); Helmholtz CH2.2b2 (the diagonal form's tables in that store);
 Helmholtz CH2.2b3a (Dense's, Batched's, Classes' and the exponential M2L's tables in that store);
-Helmholtz CH2.2c (`TableStore::begin_build`, one store build over several `build_in` calls).
+Helmholtz CH2.2c (`TableStore::begin_build`, one store build over several `build_in` calls);
+Helmholtz CH2.3b (`helmholtz::range`, the f64 range of the RCR tables).
 
 ## Rules
 - Read docs/CONVENTIONS.md before changing any formula; never change a convention here.
@@ -128,6 +129,19 @@ Helmholtz CH2.2c (`TableStore::begin_build`, one store build over several `build
   build and empty after it, the parts kept the same on every run and found by the next build;
   `ClassM2l::build_in` holds a store build over its matrices and transforms, so the matrices' insert
   never evicts the transforms before their lookup (`the_class_matrices_never_evict_their_transforms`).
+  Since Helmholtz CH2.3b (docs/helmholtz/tasks/CH2.3b.md; review 2026-11-19, M13; `range`'s module
+  docs) `helmholtz::range` states and checks the two f64 limits before a build:
+  `translations_in_range(k̂_{l+1}, q_l)` (M2M's and L2L's factor (s_c/s_P)ⁿ s_P^{n−n′} at its largest
+  entry (0, q_l), s_P^{−q_l}, formed by the build's `power_ratio`; q_l log₁₀(1/s_P) ≲ 308),
+  `m2l_in_range(k̂_l, q_l)` (`tetraleaf_math::coaxial::m2l_in_range` at the 15 distances, the build's
+  arguments; 2 q_l ≈ 175 when s < 1), `translation_limit`, `m2l_limit` (the largest degree in range
+  below a refused one, by bisection) and `check(k̂₀, q, m2l_levels)` (`RangeError`, the first level
+  out of range); keep them in step with the parts of `build_by`. `Shift::new` asserts every
+  coefficient finite in f64 and, since CH2.3b, after its rounding to T too: f32 tables overflow from
+  q = 18 on level 2 (the f64 tables rounded; f32's range is CH7.1's). `tests/helmholtz/range.rs` checks
+  each limit (translations at s_P 10⁻⁶–10⁻¹², Yukawa, real, complex; M2L on level 2) against the
+  build at the limit and one above it, `check`'s levels and masks, CH2.1b's matrix on 17 levels, and
+  the f32 refusal.
   Since Helmholtz CH4.0i `HelmholtzTables::m2l_contribution` writes the terms `m2l` adds
   (step 3 stores instead of adding) and `add_m2l_contribution` adds them, the two in turn
   `m2l` bit for bit (`to_bits`), so a caller may compute a level's pairs in any order and
