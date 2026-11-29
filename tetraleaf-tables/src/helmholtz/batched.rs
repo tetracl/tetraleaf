@@ -159,7 +159,7 @@ impl<T: RealScalar> BatchedM2l<T> {
             degrees,
             levels,
             parts,
-            store,
+            store.map(|store| (store, store.begin())),
             split,
         );
         Self {

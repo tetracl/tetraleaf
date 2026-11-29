@@ -81,7 +81,8 @@ shares with an earlier one, every output bit for bit the storeless one.
   warm and at k doubled, every pair body bit for bit the storeless operator's, the bytes, the
   reports (warm built 0; at k doubled the family's levels from 3 reused, built 0).
 - `tetraleaf-exec/tests/helmholtz_fmm.rs`, `check_m2l_store` (the sphere at kD = 30): Dense,
-  PlaneWave and the library's defaults, cold at 1 thread and warm at 2, each the storeless output
+  Batched and PlaneWave (the library's defaults are `check_table_store`'s, and Auto with waves and
+  Batched the operator test's; amended at the self-review), cold at 1 thread and warm at 2, each the storeless output
   bit for bit, warm built 0 on every rank; Dense and PlaneWave at k doubled, the storeless output
   at 2k, the levels from 3 reused on every rank; on P ranks the one-rank FMM through the existing
   checks of each setting.

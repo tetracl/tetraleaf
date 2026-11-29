@@ -544,6 +544,8 @@ impl<T: RealScalar> ClassM2l<T> {
             .collect();
         let representatives = class_representatives()
             .map(|d| m2l_offset_index(d).expect("a representative is a V-list offset"));
+        // One build of the store's order for the matrices and the transforms.
+        let store = store.map(|store| (store, store.begin()));
         let (matrices, mut report) = dense::level_parts(
             MatrixFamily::Classes,
             k_root,
@@ -560,11 +562,7 @@ impl<T: RealScalar> ClassM2l<T> {
         let transforms = largest.map(|l| {
             let degree = degrees[l];
             let key = PartKey::Transforms { degree };
-            let number = store.map(TableStore::begin);
-            let found = match (store, number) {
-                (Some(store), Some(number)) => store.get(&[key], number).pop().flatten(),
-                _ => None,
-            };
+            let found = store.and_then(|(store, number)| store.get(&[key], number).pop().flatten());
             let level = &mut report.levels[l];
             let transforms = match found {
                 Some(part) => {
@@ -576,7 +574,7 @@ impl<T: RealScalar> ClassM2l<T> {
                     let transforms = Arc::new(CubeTransforms::new(degree));
                     level.built += 1;
                     level.seconds += clock.elapsed();
-                    if let (Some(store), Some(number)) = (store, number) {
+                    if let Some((store, number)) = store {
                         store.insert([(key, Part::Transforms(Arc::clone(&transforms)))], number);
                     }
                     transforms
@@ -585,7 +583,7 @@ impl<T: RealScalar> ClassM2l<T> {
             level.bytes += CubeTransforms::<T>::bytes_for(degree);
             transforms
         });
-        report.store_bytes = store.map(TableStore::bytes);
+        report.store_bytes = store.map(|(store, _)| store.bytes());
         Self {
             levels: degrees.iter().copied().zip(matrices).collect(),
             transforms,

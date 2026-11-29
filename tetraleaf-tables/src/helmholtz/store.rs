@@ -381,12 +381,17 @@ pub struct LevelBuild {
     /// The level's bytes, its shared parts counted ([`HelmholtzTables::level_bytes`](
     /// super::HelmholtzTables::level_bytes); for a diagonal level its transfer functions'
     /// [`DiagonalM2l::bytes`](super::diagonal::DiagonalM2l::bytes), the offsets' maps
-    /// included, and its conversions' [`Conversions::bytes`]).
+    /// included, and its conversions' [`Conversions::bytes`]; for an M2L family's level its
+    /// matrices' values, with Classes' transforms ([`CubeTransforms::bytes_for`]) on the level
+    /// that reports them, or its [`MergeLevel::bytes`]).
     pub bytes: usize,
 }
 
 /// A build of [`HelmholtzTables`](super::HelmholtzTables) per level, and the store's size after
-/// it ([`HelmholtzTables::build_report`](super::HelmholtzTables::build_report)).
+/// it ([`HelmholtzTables::build_report`](super::HelmholtzTables::build_report)); also of the
+/// M2L families' tables (Helmholtz CH2.2b3a: [`DenseM2l`](super::dense::DenseM2l),
+/// [`BatchedM2l`](super::batched::BatchedM2l), [`ClassM2l`](super::classes::ClassM2l) and
+/// [`PlaneWaveM2l`](super::plane_wave::merge::PlaneWaveM2l), each its `build_report`).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct TableBuild {
     /// Per level, as [`LevelBuild`] says.

@@ -424,15 +424,30 @@ fn the_m2l_families_share_a_store_and_its_cap() {
     assert!(dense.bits(&DEGREES) == DenseM2l::<f64>::build(k, &DEGREES, &levels).bits(&DEGREES));
     let again = DenseM2l::build_in(k, &DEGREES, &levels, &Serial, &empty);
     assert_eq!(again.build_report().built(), 3, "nothing kept");
+    let wk = C::new(20.0, 2.0);
+    let wd = [0, 0, 8, 6, 5, 4];
+    let precisions = wave_case(&wd);
+    let plain = PlaneWaveM2l::<f64>::build_with_reach(wk, &wd, &precisions, RHO_MAX);
+    for _ in 0..2 {
+        let waves =
+            PlaneWaveM2l::build_with_reach_in(wk, &wd, &precisions, RHO_MAX, &Serial, &empty);
+        assert_eq!(
+            format!("{waves:?}"),
+            format!("{plain:?}"),
+            "the waves under a cap of 0"
+        );
+        assert_eq!(waves.build_report().reused(), 0, "nothing kept");
+        assert_eq!(waves.build_report().store_bytes, Some(0));
+    }
+    let classes = ClassM2l::build_in(k, &DEGREES, &levels, &Serial, &empty);
+    assert_eq!(classes.build_report().built(), 4, "nothing kept");
+    assert_eq!((empty.bytes(), empty.entries()), (0, 0));
 
     let store = TableStore::<f64>::unbounded();
     let dense = DenseM2l::build_in(k, &DEGREES, &levels, &Serial, &store);
     let batched = BatchedM2l::build_in(k, &DEGREES, &levels, &Serial, &store);
     let classes = ClassM2l::build_in(k, &DEGREES, &levels, &Serial, &store);
-    let wk = C::new(20.0, 2.0);
-    let wd = [0, 0, 8, 6, 5, 4];
-    let waves =
-        PlaneWaveM2l::build_with_reach_in(wk, &wd, &wave_case(&wd), RHO_MAX, &Serial, &store);
+    let waves = PlaneWaveM2l::build_with_reach_in(wk, &wd, &precisions, RHO_MAX, &Serial, &store);
     assert_eq!(
         store.bytes(),
         dense.bytes() + batched.bytes() + classes.bytes() + waves.bytes()

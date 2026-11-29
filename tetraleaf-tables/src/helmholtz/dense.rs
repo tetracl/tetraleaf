@@ -198,7 +198,7 @@ impl<T: RealScalar> DenseM2l<T> {
             degrees,
             levels,
             parts,
-            store,
+            store.map(|store| (store, store.begin())),
             |tables, l, parts| {
                 debug_assert_eq!(tables.local_planes(), local_planes);
                 matrices_on(tables, l, &all, parts)
@@ -349,7 +349,8 @@ fn level_k_hat(k_root: Complex<f64>, level: usize) -> Complex<f64> {
 /// part from `store` where it holds the key (`family`, k̂_l, p_l), else computed by `compute`
 /// from the f64 RCR M2L tables of the levels to compute alone ([`m2l_tables`]: a level's M2L
 /// reads only its own tables, so the part is the same function of its key in every build) and
-/// put in; one build of the store's least-recently-used order. Returns per level the values
+/// put in, as part of the build `store` names (its number in the store's least-recently-used
+/// order, begun by the caller, who may add parts of its own to it). Returns per level the values
 /// (`None` where not chosen) and the report: per chosen level one part built or reused, the f64
 /// tables' and `compute`'s thread-seconds, the values' bytes.
 pub(super) fn level_parts<T: RealScalar, P: Parts>(
@@ -358,7 +359,7 @@ pub(super) fn level_parts<T: RealScalar, P: Parts>(
     degrees: &[usize],
     levels: &[bool],
     parts: &P,
-    store: Option<&TableStore<T>>,
+    store: Option<(&TableStore<T>, u64)>,
     compute: impl Fn(&HelmholtzTables<f64>, usize, &P) -> (Vec<T>, Duration),
 ) -> (Vec<Option<Arc<Vec<T>>>>, TableBuild) {
     let chosen: Vec<usize> = (0..levels.len()).filter(|&l| levels[l]).collect();
@@ -370,10 +371,9 @@ pub(super) fn level_parts<T: RealScalar, P: Parts>(
             degree: degrees[l],
         })
         .collect();
-    let number = store.map(TableStore::begin);
-    let found = match (store, number) {
-        (Some(store), Some(number)) => store.get(&keys, number),
-        _ => vec![None; keys.len()],
+    let found = match store {
+        Some((store, number)) => store.get(&keys, number),
+        None => vec![None; keys.len()],
     };
     let mut values: Vec<Option<Arc<Vec<T>>>> = vec![None; levels.len()];
     let mut report = vec![LevelBuild::default(); levels.len()];
@@ -408,12 +408,12 @@ pub(super) fn level_parts<T: RealScalar, P: Parts>(
             values[l] = Some(part);
         }
     }
-    if let (Some(store), Some(number)) = (store, number) {
+    if let Some((store, number)) = store {
         store.insert(new, number);
     }
     let report = TableBuild {
         levels: report,
-        store_bytes: store.map(TableStore::bytes),
+        store_bytes: store.map(|(store, _)| store.bytes()),
     };
     (values, report)
 }
