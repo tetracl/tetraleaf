@@ -46,7 +46,8 @@ CH7.5c, its measurement and adoption: `FmmBuilder::device_plane_wave_layout`,
 `DevicePlaneWaveLayout`, `DevicePlaneWave::Kernels` the default, the layout by backend and p
 and Metal's 1 GB plane-wave budget; tetraleaf-validate/results/helmholtz-ch7-5c.md); Helmholtz CH4.6a1 (the diagonal form's φ step by rustfft,
 feature `rustfft`, `HelmholtzPhiStep`; docs/helmholtz/tasks/CH4.6a1.md); Helmholtz CH4.9a2b and
-CH4.9b2 (the batched P2M and L2P, below).
+CH4.9b2 (the batched P2M and L2P, below); Helmholtz CH2.2c (the operator's tables one store build,
+below in "The table store").
 
 ## Rules
 - Read docs/CONVENTIONS.md before changing any formula; never change a convention here.
@@ -1068,6 +1069,17 @@ CH4.9b2 (the batched P2M and L2P, below).
   output at 2k with levels 3 and 4 reused whole). `helmholtz_fmm` at one rank, opt-level 1: 88 s on
   the M6 at load about 11 (not comparable with CH2.2b2's 63 s at load 5); at opt-level 0 1,717 s at
   load 9–15, not measured quiet.
+  Since Helmholtz CH2.2c (docs/helmholtz/tasks/CH2.2c.md) `select_tables` holds one store build
+  (`TableStore::begin_build`) over the waves', the matrices', the diagonal form's (level by level,
+  coarse first) and the RCR tables' builds, so the store evicts once, after the RCR tables: under a
+  cap below one operator's tables a level's new parts no longer evict parts a later build of the
+  same operator reads (CH2.2b3b's report §5). `HelmholtzOperator::table_store_bytes` and
+  `HelmholtzFmm::table_store_bytes` give the store after it; the reports' `store_bytes` are inside
+  it (before its eviction). `tests/helmholtz/build.rs` (`a_capped_store_keeps_the_octave`: Rotation
+  with the form at 10⁻¹⁰, k = 30 then 60 in a store capped at the operator at k's bytes, every family's
+  parts per level the unbounded store's and the store within its cap after; warm under half the
+  bytes, the parts the store dropped built again; pair bodies bit for bit). It fails with the store
+  build left out (every level from 3 rebuilt, checked by hand).
 - Threading (from T10): rayon over the targets of a level call, in a pool owned by
   `Fmm`, opt-in (`threads`, default 1). The output is bit-identical for every thread
   count. No `unsafe`, no atomics, no global pool; per-thread scratch created at

@@ -5771,3 +5771,70 @@ request, using this template:
   (CH2.2c on the priority list in item 15, before CH2.3).
 - Laplace: not touched (the Helmholtz harness, its test and scripts).
 - Follow-ups: CH2.2c One store build per operator (its roadmap line; item 15, before CH2.3).
+
+## 2026-11-29: CH2.2c One store build per operator
+- Done:
+  - `tetraleaf_tables::helmholtz::store`: `TableStore::begin_build` returns a `StoreBuild` guard.
+    While one is open, every `build_in` in the store takes the open build's number in the LRU order
+    and evicts nothing; the outermost guard's drop evicts down to the cap. Guards nest, and a build
+    on any thread joins an open one. Without a guard each `build_in` is its own build, as before.
+  - `ClassM2l::build_in` holds a store build over its matrices and transforms, a finding of the
+    self-review: the matrices' insert could evict the transforms before their lookup.
+  - `tetraleaf-exec`: `select_tables` holds one store build over the waves', the matrices', the
+    diagonal form's (level by level, coarse first) and the RCR tables' builds.
+    `HelmholtzOperator::table_store_bytes` and `HelmholtzFmm::table_store_bytes` give the store after
+    it. The reports' `store_bytes` are inside the build, before its eviction (documented).
+  - `tetraleaf-validate`: `Row::table_store_bytes` now comes from `HelmholtzFmm::table_store_bytes`,
+    the largest rank's. The RCR table's "store MB" is the store after the run, with its eviction.
+  - Report `tetraleaf-validate/results/helmholtz-ch2-2c.md`; record `docs/helmholtz/tasks/CH2.2c.md`;
+    PR #282.
+- Results (Kathleen job 677498 on node-c11a-023, 1 × 40; `ch2-2b3b-runs.sh real capped`, W1 at 10⁶
+  points, kD 62.5–1000, the defaults):
+  - The store capped at 256 MiB builds and reuses at every kD what the uncapped store does. At
+    kD = 1000 that is 43 built and 156 reused, against CH2.2b3b's 197 and 2 at the same cap.
+  - Checksums equal the cold launch's at every kD.
+  - The store after each kD is within the cap: 263.9 MB of 268.4 MB at kD = 1000. Inside that
+    operator's build it reached 543 MB, every part held by the tables anyway.
+  - Rank 0's peak resident is 8,008 MB capped against 8,006 MB uncapped.
+  - Tables (reported only): 2.22 s capped, 2.22 s uncapped, 2.62 s cold. The uncapped sweep equals
+    CH2.2b3b's.
+- Tests:
+  - `tetraleaf-tables/tests/helmholtz/store_build.rs` (3 tests):
+    - The octave in small: per level the diagonal classes and conversions, coarse first, then the
+      RCR tables, in a store capped at the operator at k̂₀ but below the operator at 2k̂₀. With each
+      call its own build, level 3's parts are lost. With one store build the reuse is the unbounded
+      store's and the store fits its cap after it. Bits are `build_by`'s.
+    - Nested guards; a cap of 0 shared within a build and empty after it; the parts kept the same on
+      every run, and the next build builds only the dropped ones.
+    - The Classes transforms are not evicted by their own matrices.
+
+    The first two fail with the guard disabled, the third without its fix.
+  - `tetraleaf-exec/tests/helmholtz/build.rs`, `a_capped_store_keeps_the_octave`:
+    - Rotation with the form at 10⁻¹⁰, k = 30 then 60.
+    - At k doubled, under the bytes of the operator at k, every family's parts per level are the
+      unbounded store's, and the store is within its cap after.
+    - Warm under half the bytes, it builds exactly the parts the store dropped.
+    - Pair bodies are bit for bit the storeless operator's.
+    - With `select_tables`' store build left out it fails, every level from 3 rebuilt (checked by
+      hand, restored).
+  - `tetraleaf-validate/tests/helmholtz_accuracy.rs`, `check_family_tables`: `table_store_bytes` at
+    least this rank's store after the run.
+- Checks: `/verify` on the M6, at load 6–21 (other jobs).
+  - fmt; Clippy default, examples, workspace (also on stable 1.100); docs.
+  - At opt-level 1, `cargo test` 1,506 and `--workspace` 1,551 passed. After the self-review's
+    commit, `-p tetraleaf-tables -p tetraleaf-exec` passed again (559 tests).
+  - The MPI list passed at 2 and 4 ranks (`helmholtz_fmm` 100.1 s and 144.3 s, loaded).
+  - Opt-level 0 debug runs: tables' `helmholtz` 63.7 s at load 18–19 (CH2.2b3a 45.4 s at load
+    10–18); exec's `helmholtz` 184.7 s at load 18–21 (CH2.2b3a 132 s at load 9–17). Both are over the
+    20 % `/verify` flags, but the new tests take 4.1 s and 3.4 s alone, so the rest is the load. Not
+    measured quiet.
+
+  A self-review by a subagent found no blocking defect. Fixed after it: the Classes build's store
+  build, the reports' `store_bytes` docs, the plan's test file and wording.
+
+  Not run: `cargo deny` (no manifest change); Laplace's benchmarks (no Laplace path: only
+  `tetraleaf-tables`' Helmholtz store and table modules); locust and the M6 timings.
+- Decisions: none; no questions for sign-off.
+- Laplace: not touched (`tetraleaf-tables`' Helmholtz store and `build_in`s, the Helmholtz operator
+  and FMM, the Helmholtz harness).
+- Follow-ups: none. CH2.3 is next on the list, then CH2.1d.

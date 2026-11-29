@@ -9,7 +9,9 @@
 //! k doubled, and the parts reused per level. And (Helmholtz CH2.2b1) RCR's M2L tables only on
 //! the levels with an RCR pair, every pair body the bits of the tables on every level. And
 //! (Helmholtz CH2.2b2) the diagonal form's tables in the store: the operator without one bit for
-//! bit, cold, warm and at k doubled, and the diagonal parts reused per level.
+//! bit, cold, warm and at k doubled, and the diagonal parts reused per level. And (Helmholtz
+//! CH2.2c) a store capped below one operator's tables: the octave's reuse kept, warm the parts the
+//! store dropped built again, bit for bit.
 
 use std::sync::Arc;
 
@@ -657,6 +659,116 @@ fn the_operator_builds_its_m2l_tables_in_a_store() {
         assert!(
             a.iter().zip(&b).all(|(x, y)| x.to_bits() == y.to_bits()),
             "{what}: the octave's pair bodies"
+        );
+    }
+}
+
+/// A store capped below one operator's tables (Helmholtz CH2.2c): the operator's table builds are
+/// one store build, evicting at its end. Under Rotation with the diagonal form at 10⁻¹⁰ (the form
+/// level by level, coarse first, then the RCR tables), at k doubled in a store capped at the bytes of
+/// the operator at k (it fits) but below the operator at 2k, every family's parts per level are the
+/// unbounded store's (CH2.2b3b's report §5 found none reused at such a cap) and the store fits its cap
+/// after the build; warm under half the operator's bytes, the second operator builds exactly the
+/// parts the store did not keep. Every pair body is the storeless operator's, bit for bit.
+#[test]
+fn a_capped_store_keeps_the_octave() {
+    let pool = Arc::new(
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(3)
+            .build()
+            .unwrap(),
+    );
+    let build = |k: Wavenumber, degrees: &[usize], store: Option<&Arc<TableStore<f64>>>| {
+        let densities = Densities::new(k.kind(), ChargeKind::Complex, 1);
+        HelmholtzOperator::unbuilt(
+            k,
+            densities,
+            &domain(),
+            degrees,
+            false,
+            8,
+            DEFAULT_BLOCK_BUDGET,
+        )
+        .unwrap()
+        .with_table_store_option(store.cloned())
+        .with_m2l(HelmholtzM2l::Rotation, DENSE_BUDGET)
+        .with_diagonal(HelmholtzDiagonal::Tolerance(1e-10))
+        .with_diagonal_build(TransferBuild::Direct)
+        .with_pool(Arc::clone(&pool))
+        .build_tables()
+    };
+    // Per family (RCR, diagonal) and level, the parts built and reused.
+    let parts = |op: &HelmholtzOperator<f64>| -> Vec<(usize, usize)> {
+        [op.table_build(), op.diagonal_table_build()]
+            .iter()
+            .flat_map(|report| report.levels.iter().map(|l| (l.built, l.reused)))
+            .collect()
+    };
+    let built =
+        |op: &HelmholtzOperator<f64>| op.table_build().built() + op.diagonal_table_build().built();
+    let (k, degrees) = (Wavenumber::new(30.0, 0.0).unwrap(), [0, 0, 14, 9, 6, 4]);
+    let (double, finer) = (Wavenumber::new(60.0, 0.0).unwrap(), [0, 0, 20, 14, 9, 6, 4]);
+
+    // The unbounded store: the octave's reuse, and the bytes of the operator at k.
+    let full = Arc::new(TableStore::<f64>::unbounded());
+    let first = build(k, &degrees, Some(&full));
+    assert!(first.diagonal_classes(2).is_some() && first.diagonal_classes(3).is_some());
+    assert_eq!(first.table_store_bytes(), Some(full.bytes()));
+    let cap = full.bytes();
+    let reference = build(double, &finer, Some(&full));
+    assert!(full.bytes() > cap, "the operator at 2k exceeds the cap");
+    assert!(reference.diagonal_table_build().levels[3].reused > 0);
+
+    // The octave under the cap.
+    let store = Arc::new(TableStore::<f64>::new(cap));
+    let first = build(k, &degrees, Some(&store));
+    assert_eq!(first.table_store_bytes(), Some(cap));
+    let mut octave = build(double, &finer, Some(&store));
+    assert_eq!(
+        parts(&octave),
+        parts(&reference),
+        "the capped octave's parts"
+    );
+    assert_eq!(octave.table_store_bytes(), Some(store.bytes()));
+    assert!(store.bytes() <= cap, "{} > {cap}", store.bytes());
+    let mut fresh = build(double, &finer, None);
+    assert_eq!(fresh.table_store_bytes(), None);
+    let (a, b) = (pair_outputs(&mut octave), pair_outputs(&mut fresh));
+    assert!(
+        a.iter().zip(&b).all(|(x, y)| x.to_bits() == y.to_bits()),
+        "the capped octave's pair bodies"
+    );
+
+    // Warm under half the operator's bytes.
+    let alone = Arc::new(TableStore::<f64>::unbounded());
+    let cold = build(k, &degrees, Some(&alone));
+    assert_eq!(
+        built(&cold),
+        alone.entries(),
+        "each distinct part built once"
+    );
+    let mut plain = build(k, &degrees, None);
+    let expected = pair_outputs(&mut plain);
+    let half = cap / 2;
+    let store = Arc::new(TableStore::<f64>::new(half));
+    let mut first = build(k, &degrees, Some(&store));
+    assert_eq!(built(&first), built(&cold));
+    assert!(store.bytes() <= half && store.entries() > 0);
+    let kept = store.entries();
+    let mut warm = build(k, &degrees, Some(&store));
+    assert_eq!(
+        built(&warm),
+        built(&cold) - kept,
+        "warm builds what the store dropped"
+    );
+    assert!(store.bytes() <= half);
+    for (op, name) in [(&mut first, "first"), (&mut warm, "warm")] {
+        let got = pair_outputs(op);
+        assert!(
+            got.iter()
+                .zip(&expected)
+                .all(|(x, y)| x.to_bits() == y.to_bits()),
+            "{name}: the pair bodies under half the bytes"
         );
     }
 }

@@ -388,7 +388,14 @@
 //! (each level's keyed by (k̂_l, its degree, its precision, the reach)), reported by
 //! [`matrix_table_build`](HelmholtzOperator::matrix_table_build) and
 //! [`plane_wave_table_build`](HelmholtzOperator::plane_wave_table_build). The store is per
-//! process: each rank has its own.
+//! process: each rank has its own. Since Helmholtz CH2.2c the operator's table builds (the
+//! exponential M2L's, the matrices', the diagonal form's level by level, coarse first, and the RCR
+//! tables) are one build of the store's least-recently-used order
+//! (`TableStore::begin_build`), so the store evicts once, after the RCR tables: under a cap
+//! below one operator's tables a level's new parts no longer evict parts that a later build of the
+//! same operator reads, and an octave keeps the reuse of an unbounded store. Within it the store
+//! may exceed its cap by the operator's new parts, which its tables hold anyway;
+//! [`table_store_bytes`](HelmholtzOperator::table_store_bytes) gives the store after it.
 //!
 //! # Execution
 //!
@@ -1043,6 +1050,9 @@ struct Kernel<T: SimdScalar> {
     diagonal_report: TableBuild,
     /// The build of Dense's, Classes' or Batched's tables per level (Helmholtz CH2.2b3a).
     matrix_report: TableBuild,
+    /// The store's bytes after the operator's store build, when the tables were last chosen
+    /// (Helmholtz CH2.2c; [`HelmholtzOperator::table_store_bytes`]).
+    table_store_bytes: Option<usize>,
     /// The build of the exponential M2L's tables per level (Helmholtz CH2.2b3a).
     plane_wave_report: TableBuild,
     /// RCR M2L tables on every level from 2, read or not (the test hook
@@ -1243,6 +1253,7 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
             table_store: None,
             diagonal_report: TableBuild::default(),
             matrix_report: TableBuild::default(),
+            table_store_bytes: None,
             plane_wave_report: TableBuild::default(),
             m2l_tables_everywhere: false,
             m2l: HelmholtzM2l::Rotation,
@@ -1847,6 +1858,11 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
             PlaneWaveRaise::Rule | PlaneWaveRaise::Level => &degrees,
             PlaneWaveRaise::Leaves | PlaneWaveRaise::M2l => &base,
         };
+        // Every table build below, the families' and the RCR tables', is one build of the store's
+        // least-recently-used order, which evicts once, at its end (Helmholtz CH2.2c): a call's new
+        // parts never evict parts that a later call of this operator reads.
+        let table_store = kernel.table_store.clone();
+        let store_build = table_store.as_deref().map(TableStore::begin_build);
         // Each level's M2L first (Helmholtz CH4.0h), so that the RCR tables store their
         // M2L blocks for the levels whose M2L reads them alone.
         let clock = Instant::now();
@@ -2068,6 +2084,8 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
             }
         }
         timings.rcr += clock.elapsed();
+        drop(store_build);
+        kernel.table_store_bytes = table_store.as_deref().map(TableStore::bytes);
         self.diagonal_buffer.size(
             &kernel.diagonal,
             &kernel.diagonal_settings,
@@ -2602,16 +2620,30 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
     /// The build of the RCR tables per level (Helmholtz CH2.2a; [`TableBuild`]): the parts each
     /// level's tables hold, built or taken from the store, the built parts' thread-seconds and
     /// the level's bytes, of the last build of the tables (and of the M2L blocks it stored
-    /// since); this rank's.
+    /// since); this rank's. Its `store_bytes` is the store's after the RCR tables, before the
+    /// operator's store build evicts ([`table_store_bytes`](Self::table_store_bytes), Helmholtz
+    /// CH2.2c).
     pub fn table_build(&self) -> &TableBuild {
         self.kernel.tables.build_report()
+    }
+
+    /// The table store's bytes after the operator's last choice of the tables (Helmholtz CH2.2c;
+    /// module documentation, "The table store"): after the store build that spans all its
+    /// families' and levels' builds, and so after its eviction to the cap; `None` without a store
+    /// or before the tables are built. The reports' `store_bytes` ([`table_build`](Self::table_build)
+    /// and the families') are the store's bytes after each family's build, inside that store
+    /// build, before its eviction. The store may hold other operators' builds since.
+    pub fn table_store_bytes(&self) -> Option<usize> {
+        self.kernel.table_store_bytes
     }
 
     /// The build of the diagonal form's tables per level (Helmholtz CH2.2b2; [`TableBuild`]):
     /// on each level with the form, its parts (one per class's transfer functions, one for the
     /// conversions) built or taken from the store, the built parts' thread-seconds and the
     /// level's tables' bytes; nothing on the other levels; and the store's bytes after the
-    /// form's builds (before the RCR tables'). Of the last choice of the tables; this rank's.
+    /// form's builds (before the RCR tables', inside the operator's store build and so before its
+    /// eviction: [`table_store_bytes`](Self::table_store_bytes)). Of the last choice of the
+    /// tables; this rank's.
     pub fn diagonal_table_build(&self) -> &TableBuild {
         &self.kernel.diagonal_report
     }
@@ -2621,8 +2653,8 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
     /// more on the finest level of their degree) built or taken from the store, the built parts'
     /// thread-seconds (the f64 RCR tables they are made from included) and the level's bytes;
     /// nothing on the other levels; and the store's bytes after these builds (after the
-    /// exponential M2L's, before the diagonal form's and the RCR tables'). Of the last choice of
-    /// the tables; this rank's.
+    /// exponential M2L's, before the diagonal form's and the RCR tables'; inside the operator's
+    /// store build, before its eviction). Of the last choice of the tables; this rank's.
     pub fn matrix_table_build(&self) -> &TableBuild {
         &self.kernel.matrix_report
     }
@@ -2631,7 +2663,8 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
     /// on each level with waves, its tables (one part: the quadrature, the conversions and the
     /// shifts) built or taken from the store, the parts' thread-seconds and the level's bytes;
     /// nothing on the other levels; and the store's bytes after this build (the first of the
-    /// tables'). Of the last choice of the tables; this rank's.
+    /// tables'; inside the operator's store build, before its eviction). Of the last choice of the
+    /// tables; this rank's.
     pub fn plane_wave_table_build(&self) -> &TableBuild {
         &self.kernel.plane_wave_report
     }

@@ -38,7 +38,7 @@ fn k(case: Case) -> Complex<f64> {
 
 /// Every application of `tables` on fixed inputs (`parts.rs`' `applications` in T, with the
 /// tables' own planes), as the bits of each value widened to f64 (exact).
-fn applications<T: RealScalar>(tables: &HelmholtzTables<T>) -> Vec<u64> {
+pub(super) fn applications<T: RealScalar>(tables: &HelmholtzTables<T>) -> Vec<u64> {
     let planes = tables.local_planes();
     let mut scratch = tables.scratch();
     let mut out = Vec::new();

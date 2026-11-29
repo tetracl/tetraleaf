@@ -738,7 +738,16 @@ fn table_levels<C: CommunicatorCollectives>(
     fmm: &HelmholtzFmm<'_, f64, C>,
     comm: &C,
 ) -> (Vec<TableLevel>, Option<usize>) {
-    reduce_table_build(fmm, fmm.table_build(), comm)
+    let (levels, _) = reduce_table_build(fmm, fmm.table_build(), comm);
+    (levels, store_bytes(fmm.table_store_bytes(), comm))
+}
+
+/// `bytes` of this rank's store, the largest rank's (`None` without a store).
+fn store_bytes<C: CommunicatorCollectives>(bytes: Option<usize>, comm: &C) -> Option<usize> {
+    let local = bytes.map_or(-1.0, |b| b as f64);
+    let mut largest = 0.0f64;
+    comm.all_reduce_into(&local, &mut largest, SystemOperation::max());
+    (largest >= 0.0).then_some(largest as usize)
 }
 
 /// `report`, a build per level of one of the FMM's table families, reduced over the ranks
@@ -1089,7 +1098,9 @@ pub struct Row {
     /// Per level the build of the RCR tables (`HelmholtzFmm::table_build`; Helmholtz CH2.2a),
     /// [`TableLevel`].
     pub table_levels: Vec<TableLevel>,
-    /// The store's bytes after the build, the largest rank's, if the case had one.
+    /// The store's bytes after the operator's build of its tables, the largest rank's, if the case
+    /// had one (`HelmholtzFmm::table_store_bytes`: after the one store build over every family and
+    /// level, and its eviction to the cap; Helmholtz CH2.2c).
     pub table_store_bytes: Option<usize>,
     /// The builds of the M2L families' tables per level (Helmholtz CH2.2b3b: the waves', the
     /// matrices' and the diagonal form's, [`FamilyTables`] in [`TableFamily::ALL`]'s order).

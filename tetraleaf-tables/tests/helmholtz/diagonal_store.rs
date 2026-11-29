@@ -23,7 +23,7 @@ type C = Complex<f64>;
 const BUILDS: [TransferBuild; 2] = [TransferBuild::Direct, TransferBuild::Interpolated];
 
 /// Every class's samples and every offset's samples, as bits.
-fn bits<T: RealScalar>(m2l: &DiagonalM2l<T>) -> Vec<u64> {
+pub(super) fn bits<T: RealScalar>(m2l: &DiagonalM2l<T>) -> Vec<u64> {
     let mut out = Vec::new();
     let mut push = |values: &[Complex<T>]| {
         out.extend(

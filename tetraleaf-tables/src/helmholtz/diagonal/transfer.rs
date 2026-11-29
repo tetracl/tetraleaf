@@ -398,6 +398,8 @@ impl<T: RealScalar> DiagonalM2l<T> {
     /// build alone. Only the classes not in the store are computed (under
     /// [`TransferBuild::Interpolated`] only their angle tables); the classes are held by `Arc`,
     /// shared with the store. One call is one build of the store's least-recently-used order.
+    /// An open store build ([`TableStore::begin_build`](crate::helmholtz::store::TableStore::begin_build))
+    /// makes it part of that build instead (Helmholtz CH2.2c).
     ///
     /// # Panics
     ///

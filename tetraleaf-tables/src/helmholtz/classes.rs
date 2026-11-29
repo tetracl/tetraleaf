@@ -498,6 +498,8 @@ impl<T: RealScalar> ClassM2l<T> {
     /// from `store` where it holds them and put into it where built (Helmholtz CH2.2b3a; module
     /// documentation): `build_on`'s tables bit for bit, held by [`Arc`] with the store. One call
     /// is one build of the store's least-recently-used order.
+    /// An open store build ([`TableStore::begin_build`](crate::helmholtz::store::TableStore::begin_build))
+    /// makes it part of that build instead (Helmholtz CH2.2c).
     ///
     /// # Panics
     ///
@@ -544,7 +546,9 @@ impl<T: RealScalar> ClassM2l<T> {
             .collect();
         let representatives = class_representatives()
             .map(|d| m2l_offset_index(d).expect("a representative is a V-list offset"));
-        // One build of the store's order for the matrices and the transforms.
+        // One build of the store's order for the matrices and the transforms, evicting after both
+        // (Helmholtz CH2.2c): the matrices' insert never evicts the transforms before their lookup.
+        let build = store.map(TableStore::begin_build);
         let store = store.map(|store| (store, store.begin()));
         let (matrices, mut report) = dense::level_parts(
             MatrixFamily::Classes,
@@ -583,6 +587,7 @@ impl<T: RealScalar> ClassM2l<T> {
             level.bytes += CubeTransforms::<T>::bytes_for(degree);
             transforms
         });
+        drop(build);
         report.store_bytes = store.map(|(store, _)| store.bytes());
         Self {
             levels: degrees.iter().copied().zip(matrices).collect(),

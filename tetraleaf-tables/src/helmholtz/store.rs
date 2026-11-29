@@ -53,16 +53,26 @@
 //! [`CubeTransforms::bytes_for`](super::classes::CubeTransforms::bytes_for) and
 //! [`MergeLevel::bytes`](super::plane_wave::merge::MergeLevel::bytes) count them): after each build it
 //! drops the parts used least recently (by build, ties in key order, so the same parts on every
-//! run), until it fits. Each call of a `build_in` is a build. Dropping a part drops only the
-//! store's reference; tables that hold it keep it. With a cap of 0 the store keeps nothing, and
-//! every build computes each of its distinct parts once.
+//! run), until it fits. Each call of a `build_in` is a build, unless a store build is open
+//! ([`TableStore::begin_build`], Helmholtz CH2.2c): then every call takes the open build's number
+//! and puts its parts without evicting, and the store evicts once, when the last open
+//! [`StoreBuild`] ends. An operator that builds its tables in several calls (the M2L families, the
+//! diagonal form level by level, coarse first, then the RCR tables) makes them one build that way,
+//! so that one call's new parts never evict parts that a later call of the same operator reads
+//! (`tetraleaf-validate/results/helmholtz-ch2-2b3b.md` §5: at a cap below one operator's tables an
+//! octave lost every reuse). Within an open build the store may hold more than its cap, by the
+//! build's new parts, which the build's tables hold anyway; what the store alone keeps alive stays
+//! within the cap. Dropping a part drops only the store's reference; tables that hold it keep it.
+//! With a cap of 0 the store keeps nothing after a build, and every build computes each of its
+//! distinct parts once.
 //!
 //! # Threads and processes
 //!
 //! The store is behind a [`Mutex`], held only to look parts up and to put them in, never while
 //! a part is computed, so builds on several threads may share one; two builds that compute the
-//! same part keep the first one stored (the same bits). The store lives in memory, in one
-//! process: each rank of an MPI run has its own.
+//! same part keep the first one stored (the same bits). A store build is the store's, not a
+//! thread's: a `build_in` on any thread while one is open joins it. The store lives in memory, in
+//! one process: each rank of an MPI run has its own.
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -246,10 +256,13 @@ struct Inner<T: RealScalar> {
     bytes: usize,
     /// The builds begun so far, the clock of the least-recently-used order.
     builds: u64,
+    /// The open store builds ([`StoreBuild`]); while any is, every build is build `builds` and
+    /// nothing is evicted.
+    open: usize,
 }
 
-/// The parts of the Helmholtz tables (the RCR tables', the diagonal form's) of the builds of
-/// one process (module documentation), within a byte cap.
+/// The parts of the Helmholtz tables (the RCR tables', the diagonal form's, the M2L families') of
+/// the builds of one process (module documentation), within a byte cap after each build.
 #[derive(Debug)]
 pub struct TableStore<T: RealScalar> {
     cap: usize,
@@ -266,6 +279,7 @@ impl<T: RealScalar> TableStore<T> {
                 entries: BTreeMap::new(),
                 bytes: 0,
                 builds: 0,
+                open: 0,
             }),
         }
     }
@@ -304,10 +318,27 @@ impl<T: RealScalar> TableStore<T> {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    /// Begins a build: its number in the least-recently-used order.
+    /// Begins a store build (Helmholtz CH2.2c; module documentation, "Memory and eviction"): until
+    /// the returned guard is dropped, every `build_in` in this store is one build of the
+    /// least-recently-used order and evicts nothing; when the last open guard drops, the store drops
+    /// the parts used least recently until it fits its cap. Guards nest: only the outermost ends the
+    /// build.
+    pub fn begin_build(&self) -> StoreBuild<'_, T> {
+        let mut inner = self.lock();
+        if inner.open == 0 {
+            inner.builds += 1;
+        }
+        inner.open += 1;
+        StoreBuild { store: self }
+    }
+
+    /// Begins a build: its number in the least-recently-used order (the open store build's, if
+    /// one is open).
     pub(super) fn begin(&self) -> u64 {
         let mut inner = self.lock();
-        inner.builds += 1;
+        if inner.open == 0 {
+            inner.builds += 1;
+        }
         inner.builds
     }
 
@@ -325,7 +356,8 @@ impl<T: RealScalar> TableStore<T> {
     }
 
     /// Puts the parts that build `build` computed in the store (a key already there keeps its
-    /// part, the same bits), then drops the least recently used until the store fits its cap.
+    /// part, the same bits), then, unless a store build is open, drops the least recently used
+    /// until the store fits its cap.
     pub(super) fn insert(&self, parts: impl IntoIterator<Item = (PartKey, Stored<T>)>, build: u64) {
         let mut inner = self.lock();
         for (key, part) in parts {
@@ -344,6 +376,14 @@ impl<T: RealScalar> TableStore<T> {
                 },
             );
         }
+        if inner.open == 0 {
+            self.evict(&mut inner);
+        }
+    }
+
+    /// Drops the parts used least recently (by build, ties in key order) until the store fits
+    /// its cap.
+    fn evict(&self, inner: &mut Inner<T>) {
         if inner.bytes > self.cap {
             let mut order: Vec<(u64, PartKey)> =
                 inner.entries.iter().map(|(k, e)| (e.used, *k)).collect();
@@ -356,6 +396,30 @@ impl<T: RealScalar> TableStore<T> {
                 inner.bytes -= entry.bytes;
             }
         }
+    }
+
+    /// Ends one open store build: the outermost evicts.
+    fn end(&self) {
+        let mut inner = self.lock();
+        inner.open -= 1;
+        if inner.open == 0 {
+            self.evict(&mut inner);
+        }
+    }
+}
+
+/// An open store build ([`TableStore::begin_build`]; Helmholtz CH2.2c): while it lives, every
+/// `build_in` in its store is one build of the least-recently-used order and evicts nothing; its
+/// drop ends the build, and the last open one's drop evicts down to the cap.
+#[derive(Debug)]
+#[must_use = "the store build ends when the guard is dropped"]
+pub struct StoreBuild<'a, T: RealScalar> {
+    store: &'a TableStore<T>,
+}
+
+impl<T: RealScalar> Drop for StoreBuild<'_, T> {
+    fn drop(&mut self) {
+        self.store.end();
     }
 }
 
@@ -396,7 +460,9 @@ pub struct LevelBuild {
 pub struct TableBuild {
     /// Per level, as [`LevelBuild`] says.
     pub levels: Vec<LevelBuild>,
-    /// The store's bytes after the build, or `None` for a build without one.
+    /// The store's bytes after the build, or `None` for a build without one. Inside an open store
+    /// build ([`TableStore::begin_build`], Helmholtz CH2.2c) that is before the store build's
+    /// eviction, so it may exceed the cap.
     pub store_bytes: Option<usize>,
 }
 

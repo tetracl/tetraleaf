@@ -2661,6 +2661,13 @@ where
         self.operator().table_build()
     }
 
+    /// This rank's table store's bytes after the operator's build of its tables (Helmholtz CH2.2c;
+    /// `HelmholtzOperator::table_store_bytes`): after the one store build that spans every family
+    /// and level, and so after its eviction to the cap; `None` without a store.
+    pub fn table_store_bytes(&self) -> Option<usize> {
+        self.operator().table_store_bytes()
+    }
+
     /// The build of the diagonal form's tables per level on this rank (Helmholtz CH2.2b2;
     /// `HelmholtzOperator::diagonal_table_build`): each diagonal level's parts (its classes'
     /// transfer functions, its conversions) built or taken from the store of
