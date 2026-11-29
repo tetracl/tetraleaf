@@ -4913,10 +4913,11 @@ fn check_diagonal_store(
     );
 }
 
-/// The M2L families' tables in the table store (Helmholtz CH2.2b3a), under Dense, Batched and
-/// PlaneWave: cold at one thread and warm at two, each the storeless output bit for bit; cold,
-/// every family part built, warm every part taken from the store, on every rank; and under Dense
-/// and PlaneWave at k doubled with the same points (the degrees a tolerance, so one level down),
+/// The M2L families' tables in the table store (Helmholtz CH2.2b3a), under Batched (Auto's matrices;
+/// Dense and Classes share its build, `dense::level_parts`, and the operator test
+/// `the_operator_builds_its_m2l_tables_in_a_store` holds them) and PlaneWave: cold at one thread and
+/// warm at two, each the storeless output bit for bit; cold, every family part built, warm every part
+/// taken from the store, on every rank; and at k doubled with the same points (the degrees a tolerance, so one level down),
 /// the storeless output at 2k bit for bit, every level from 3 whose level below at k had the
 /// family's tables taking them from the store, and at least one such level. On every rank or
 /// none (each rank keeps its own store).
@@ -4932,11 +4933,7 @@ fn check_m2l_store(scenario: &Scenario, comm: &SimpleCommunicator) {
             .map(|(a, b)| (a.built + b.built, a.reused + b.reused))
             .collect::<Vec<_>>()
     };
-    for m2l in [
-        HelmholtzM2l::Dense,
-        HelmholtzM2l::Batched,
-        HelmholtzM2l::PlaneWave,
-    ] {
+    for m2l in [HelmholtzM2l::Batched, HelmholtzM2l::PlaneWave] {
         let name = &format!("{}, the table store, {m2l:?}", scenario.name);
         let at = |k: (f64, f64)| {
             let mut scenario = scenario.clone();
@@ -4969,9 +4966,6 @@ fn check_m2l_store(scenario: &Scenario, comm: &SimpleCommunicator) {
             );
         }
         assert!(everywhere(ok, comm), "{name}: the parts");
-        if m2l == HelmholtzM2l::Batched {
-            continue;
-        }
         // The octave: k doubled, the tree's levels and degrees one level down.
         let doubled = at((2.0 * scenario.k.0, 2.0 * scenario.k.1));
         let (_, fresh) = run(&doubled, &inputs, kind, comm);
@@ -5569,7 +5563,7 @@ fn helmholtz_fmm() {
     // The RCR tables in a store (CH2.2a): real k and Yukawa, cold, warm and at k doubled.
     check_table_store(&sphere_scenario(), &comm);
     check_table_store(&yukawa_scenarios()[1], &comm);
-    // The M2L families in a store (CH2.2b3a): Dense, Batched, PlaneWave; cold, warm, k doubled.
+    // The M2L families in a store (CH2.2b3a): Batched and PlaneWave; cold, warm, k doubled.
     check_m2l_store(&sphere_scenario(), &comm);
     check_errors(&comm);
     if comm.rank() == 0 {

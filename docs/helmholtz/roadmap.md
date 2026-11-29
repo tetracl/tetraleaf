@@ -7,12 +7,11 @@ Progress is logged in `docs/helmholtz/progress.md`; each task's plan is
 `docs/helmholtz/tasks/<ID>.md`; each milestone's gate report is
 `docs/helmholtz/gates/<milestone>.md`.
 
-Status (2026-11-28, after CH2.2b2): **H1, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`, 2026-11-19;
+Status (2026-11-29, after CH2.2b3a): **H1, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`, 2026-11-19;
 `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H6.md`, 2026-11-12). Item 15, Yukawa on
-the host: CH2.1, CH2.1e, CH2.2a and CH2.2b1 merged; CH2.2b2 (the diagonal form's tables per level in
-the store, bit for bit, an octave reusing every diagonal level but the new coarse one) done in its PR;
-next CH2.2b3 (Dense, Classes, Batched and the exponential M2L in the store, and the sweep on
-Kathleen), then CH2.3 and CH2.1d. Eight H4 tasks
+the host: CH2.1, CH2.1e, CH2.2a, CH2.2b1 and CH2.2b2 merged; CH2.2b3 split into a and b, CH2.2b3a
+(Dense's, Classes', Batched's and the waves' tables per level in the store, bit for bit) done in its
+PR; next CH2.2b3b (the harness's table reports and the sweep on Kathleen), then CH2.3 and CH2.1d. Eight H4 tasks
 stay open off the list, and so does CH4.9c. The project was renamed tetraleaf on 2026-11-21. HR, H0, H2, H5, H7, H8 and H9 are open; of H0,
 CH0.4, CH0.6 and CH0.9 are done, and of H7, CH7.5a–c. The history of this line until H6.G is in
 `progress.md` and in this file's history (`git show 4b5b37f:docs/helmholtz/roadmap.md`); until H1.G
@@ -26,7 +25,7 @@ until CH4.9a2b in `git show 9401720:docs/helmholtz/roadmap.md`; until CH4.9b1 in
 c2ccf51:docs/helmholtz/roadmap.md`; until CH4.9b2 in `git show 2a65aa1:docs/helmholtz/roadmap.md`;
 until CH2.1a in `git show 72bcf40:docs/helmholtz/roadmap.md`; until CH2.1b in `git show
 2413c5b:docs/helmholtz/roadmap.md`; until CH2.1c in `git show b8d37fc:docs/helmholtz/roadmap.md`; until CH2.1e in `git show
-4f8027d:docs/helmholtz/roadmap.md`; until CH2.2a in `git show 49208e4:docs/helmholtz/roadmap.md`; until CH2.2b1 in `git show 63a7a4f:docs/helmholtz/roadmap.md`; until CH2.2b2 in `git show f47d676:docs/helmholtz/roadmap.md`.
+4f8027d:docs/helmholtz/roadmap.md`; until CH2.2a in `git show 49208e4:docs/helmholtz/roadmap.md`; until CH2.2b1 in `git show 63a7a4f:docs/helmholtz/roadmap.md`; until CH2.2b2 in `git show f47d676:docs/helmholtz/roadmap.md`; until CH2.2b3a in `git show 98ca266:docs/helmholtz/roadmap.md`.
 
 ## How `/next-task` reads this file
 
@@ -412,11 +411,11 @@ history (`git show 8475009:docs/helmholtz/roadmap.md`).
   *Needs:* CH2.2b2. *Machines:* Kathleen. Split on 2026-11-28 into CH2.2b3a and CH2.2b3b by
   `/next-task`'s size rule (three crates and a Kathleen sweep: the families in the store first,
   then the harness and the sweep); CH2.2b3 is done when both are:
-- [ ] **CH2.2b3a Dense, Classes, Batched and the exponential M2L in the store.** Each family's
-  level tables keyed as above, the class transforms by degree, held by `Arc`; each family's build
-  per level reported (`HelmholtzFmm::{matrix_table_build, plane_wave_table_build}`). *Done when:*
-  each family with the store bit for bit without it, cold, warm and at k doubled with the levels
-  from 3 reused (tests). *Needs:* CH2.2b2.
+- [x] **CH2.2b3a Dense, Classes, Batched and the exponential M2L in the store.** Record:
+  `docs/helmholtz/tasks/CH2.2b3a.md`. Each level's matrices per (family, k̂_l, p_l), Classes'
+  transforms per degree, a wave level per (k̂_l, p, precision, reach), held by `Arc`; tables and
+  outputs bit for bit, cold, warm and at k doubled with the levels from 3 reused (tests);
+  `HelmholtzFmm::{matrix_table_build, plane_wave_table_build}`. No sign-off.
 - [ ] **CH2.2b3b The harness's table reports and the sweep.** The harness reports every family's
   parts per level (the RCR tables', the diagonal form's, the matrices', the waves'). *Done when:*
   the sweep under the library's defaults (W1 at 10⁶ points, kD 62.5–1000) with each level's build

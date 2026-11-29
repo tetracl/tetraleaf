@@ -112,6 +112,30 @@ None: the sweep is CH2.2b3b's.
 None (no machine run: CH2.2b3b's).
 
 ## Results
+- Bit for bit, store and no store (tests): every level's dense matrices, batched planes, class
+  matrices and transform blocks (`to_bits`; real, damped and Yukawa k̂, f64 and f32, serial and the
+  reversed three-thread map) and every wave level (`Debug` text); the operator's pair bodies under
+  Dense, Classes, Batched, PlaneWave, Auto at 10⁻⁶ and Yukawa's Dense, cold, warm and at k doubled;
+  the FMM under Dense, Batched and PlaneWave cold at 1 thread and warm at 2, at 1, 2 and 4 ranks.
+- Reuse: warm, every family part from the store; at k doubled every family level from 3 (the
+  tables' octave on levels 3–5, the operator's, the FMM's levels 3 and 4 under Dense and PlaneWave
+  on the sphere at kD = 30), the new coarse level built.
+- Keys: a key without the family fails `every_input_of_a_matrix_part_is_in_its_key` and
+  `the_m2l_families_share_a_store_and_its_cap` (checked by hand, then restored).
+- Not mentioned in the plan: `PlaneWaveM2l` got a hand-written `Debug` that leaves the build's report
+  out, so its text (which `tests/helmholtz/parts.rs` and the hashes compare) is the tables' alone, as
+  derived before.
+- Costs of the tests on the M6, at load 9–20 (another project's jobs; not comparable with CH2.2b2's
+  quiet figures): `helmholtz_fmm` at opt-level 1 89 s at one rank (CH2.2b2 63 s at load 5), 147.6 and
+  66.6 s at 2 and 4 ranks (CH2.2b2 56.9 and 53.6 s); the tables' new tests 12–13 s in debug, the
+  operator test 22.5 s. DEBUG_TIMES
+- The self-review (a subagent) found no blocking defect. Fixed after it: one LRU build per
+  `ClassM2l::build_in` (`level_parts` takes the build number its caller began, so the matrices and
+  the transforms share it), the waves and Classes under a cap of 0, the docs of `TableBuild` and
+  `LevelBuild::bytes`, this plan's FMM check (Batched in place of the library's defaults, which
+  `check_table_store` and the operator test's Auto at 10⁻⁶ cover). Left as notes: the operator test's
+  octave relies on the dense budget choosing the same levels one down at 2k (it does at 64 MiB with
+  these degrees).
 
 ## Open questions
 None.
