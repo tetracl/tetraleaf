@@ -24,9 +24,10 @@
 #   families  W1 at 10⁶ points, kD = FAMILY_KDS (default 62.5 125 250 500) under each named M2L of
 #             FAMILIES (default dense classes batched planewave): each family's octave reuse,
 #             beyond the levels the defaults give it (the launches `families-<m2l>-store|cold`)
-#   capped    the `real` sweep with a store of CAP_MB (default 1024) megabytes: eviction in the
+#   capped    the `real` sweep with a store of CAP_MB (default 256) megabytes: eviction in the
 #             least-recently-used order of the builds (waves, matrices, diagonal form, RCR tables);
-#             with the store only (its cold launch is `real-cold`)
+#             with the store only (its cold launch is `real-cold`). CH2.2b3b ran it at 1024, 512
+#             and 256 (one out-dir each); only 256 binds before the last kD's lookups
 # TIMEOUT per launch (default 3600 s), STORE_MB (default 65536: no eviction on a Kathleen node),
 # ONLY (a regular expression on the launch names), DRY_RUN (print the launches only). Each launch
 # writes <out-dir>/<name>.md and .err and a line in <out-dir>/runs.log. Times are read on Kathleen's
@@ -53,7 +54,7 @@ STORE_MB=${STORE_MB:-65536}
 KDS=${KDS:-62.5 125 250 500 1000}
 FAMILY_KDS=${FAMILY_KDS:-62.5 125 250 500}
 FAMILIES=${FAMILIES:-dense classes batched planewave}
-CAP_MB=${CAP_MB:-1024}
+CAP_MB=${CAP_MB:-256}
 DEFAULTS=(--near-v cost --near-wx cost --m2l auto-pw --diagonal auto --diagonal-build interpolated)
 N=1000000
 

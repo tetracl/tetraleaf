@@ -1715,24 +1715,19 @@ fn check_diagonal(world: &SimpleCommunicator) {
 /// checksums and errors the storeless run's.
 fn check_family_tables(world: &SimpleCommunicator) {
     let workload = Workload::W1n { n: 3000 };
-    let settings: [(&str, fn(Case) -> Case); 3] = [
-        ("Batched", |c| Case {
-            m2l: HelmholtzM2l::Batched,
-            ..c
-        }),
-        ("PlaneWave", |c| Case {
-            m2l: HelmholtzM2l::PlaneWave,
-            ..c
-        }),
-        ("the form", |c| Case {
-            diagonal: HelmholtzDiagonal::Rule,
-            ..c
-        }),
+    let settings = [
+        ("Batched", HelmholtzM2l::Batched, HelmholtzDiagonal::Off),
+        ("PlaneWave", HelmholtzM2l::PlaneWave, HelmholtzDiagonal::Off),
+        ("the form", HelmholtzM2l::Rotation, HelmholtzDiagonal::Rule),
     ];
-    for (name, set) in settings {
+    for (name, m2l, diagonal) in settings {
         let stores = TableStores::unbounded();
         for (i, kd) in [15.0, 30.0, 30.0].into_iter().enumerate() {
-            let plain = set(case(workload, (kd, 0.0), Degrees::Tolerance(1e-4)));
+            let plain = Case {
+                m2l,
+                diagonal,
+                ..case(workload, (kd, 0.0), Degrees::Tolerance(1e-4))
+            };
             let stored = Case {
                 table_store: Some(stores.clone()),
                 ..plain.clone()

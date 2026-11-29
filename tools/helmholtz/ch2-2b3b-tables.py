@@ -6,7 +6,7 @@ from the launches of tools/helmholtz/ch2-2b3b-runs.sh.
     python3 tools/helmholtz/ch2-2b3b-tables.py sweep <dir> <name>         # per kD, store against cold
     python3 tools/helmholtz/ch2-2b3b-tables.py levels <dir> <name> <kD>   # per family and level at kD
     python3 tools/helmholtz/ch2-2b3b-tables.py families <dir>             # the `families` stage
-    python3 tools/helmholtz/ch2-2b3b-tables.py capped <dir>               # `capped` against `real`
+    python3 tools/helmholtz/ch2-2b3b-tables.py capped <dir> [<launch>]    # `capped` against `real`
     python3 tools/helmholtz/ch2-2b3b-tables.py selftest
 
 <name> is a stage of the runs script (`real`, `repeat`, `smoke`, `families-<m2l>`): its launches
@@ -19,8 +19,9 @@ parts built/reused with the store, the thread-seconds of both, the tables' MB, t
 the case and whether the checksums agree. `levels`: per family and level of one kD's run, k̂_l, p,
 q, the parts built and reused with the store, the thread-seconds with and without it, the level's
 MB. `families`: `sweep`'s columns for each `families-<m2l>` stage found. `capped`: per kD the
-`capped` launch's parts built and reused and store MB against `real-store`'s, its checksums against
-`real-cold`'s. Python 3.9 standard library only; the parsers are tools/helmholtz/common.py's.
+`capped` launch's (<dir>/capped.md, or <dir>/<launch>: `cap256/capped.md` for a launch at another
+CAP_MB) parts built and reused, tables' seconds and store MB against `real-store`'s, its checksums
+against `real-cold`'s. Python 3.9 standard library only; the parsers are tools/helmholtz/common.py's.
 """
 
 import sys
@@ -157,23 +158,26 @@ def families(directory):
         print()
 
 
-def capped(directory):
-    cap = runs(Path(directory) / "capped.md")
+def capped(directory, launch="capped.md"):
+    cap = runs(Path(directory) / launch)
     full = runs(Path(directory) / "real-store.md")
     cold = runs(Path(directory) / "real-cold.md")
     print(
         "| kD | built (capped) | reused (capped) | built (uncapped) | reused (uncapped) "
+        "| tables s (capped) | tables s (uncapped) | tables s (cold) "
         "| store MB (capped) | store MB (uncapped) | checksums (cold) |"
     )
-    print("| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |")
+    print("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |")
     for kd, r in cap.items():
         f, c = full.get(kd), cold.get(kd)
         if f is None or c is None:
             continue
+        seconds = [tables_seconds(x) for x in (r, f, c)]
+        seconds = ["–" if x is None else f"{x:.3f}" for x in seconds]
         print(
             f"| {kd} | {total(r['levels'], 'built'):.0f} | {total(r['levels'], 'reused'):.0f} "
             f"| {total(f['levels'], 'built'):.0f} | {total(f['levels'], 'reused'):.0f} "
-            f"| {store_mb(r)} | {store_mb(f)} | {same(r, c)} |"
+            f"| {' | '.join(seconds)} | {store_mb(r)} | {store_mb(f)} | {same(r, c)} |"
         )
 
 
@@ -255,7 +259,13 @@ def selftest():
         assert lines[0] == "`families-dense`:" and len(lines) == 7, lines
         lines = captured(capped, d)
         assert len(lines) == 4, lines
-        assert common.cells(lines[3]) == ["30", "15", "0", "13", "2", "1.00", "2.00", "same"], lines
+        assert common.cells(lines[3]) == [
+            "30", "15", "0", "13", "2", "0.100", "0.040", "0.100", "1.00", "2.00", "same"
+        ], lines
+        Path(d, "c").mkdir()
+        Path(d, "c", "capped.md").write_text(store, encoding="utf-8")
+        lines = captured(capped, d, "c/capped.md")
+        assert common.cells(lines[3])[1:3] == ["13", "2"], lines
     print("selftest passed")
 
 
@@ -268,8 +278,8 @@ def main(argv):
         levels(argv[2], argv[3], argv[4])
     elif len(argv) == 3 and argv[1] == "families":
         families(argv[2])
-    elif len(argv) == 3 and argv[1] == "capped":
-        capped(argv[2])
+    elif len(argv) in (3, 4) and argv[1] == "capped":
+        capped(*argv[2:])
     else:
         print(__doc__, file=sys.stderr)
         return 2
