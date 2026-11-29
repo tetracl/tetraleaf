@@ -1,13 +1,17 @@
 //! A store of the Helmholtz tables' parts, keyed by what each part depends on, shared by the
-//! builds of one process (Helmholtz CH2.2a: the RCR tables; CH2.2b2: the diagonal form's;
-//! docs/design/helmholtz-fmm-proposal.md §6.3, "Table cache"; §8 R10).
+//! builds of one process (Helmholtz CH2.2a: the RCR tables; CH2.2b2: the diagonal form's; CH2.2b3a:
+//! Dense's, Batched's, Classes' and the exponential M2L's; docs/design/helmholtz-fmm-proposal.md
+//! §6.3, "Table cache"; §8 R10).
 //!
 //! # Keys
 //!
 //! [`HelmholtzTables`](super::HelmholtzTables) is built in parts (its module documentation,
 //! "Parts"), and so are the diagonal form's tables ([`DiagonalM2l`](super::diagonal::DiagonalM2l)
-//! per class, [`Conversions`] whole), each a function of a few
-//! inputs alone. A [`TableStore`] keeps the parts under a key of exactly those inputs:
+//! per class, [`Conversions`] whole) and the M2L families' ([`DenseM2l`](super::dense::DenseM2l),
+//! [`BatchedM2l`](super::batched::BatchedM2l) and [`ClassM2l`](super::classes::ClassM2l) per
+//! level, the class transforms whole, [`PlaneWaveM2l`](super::plane_wave::merge::PlaneWaveM2l) per
+//! level), each a function of a few inputs alone. A [`TableStore`] keeps the parts under a key of
+//! exactly those inputs:
 //!
 //! | Part | Key |
 //! | --- | --- |
@@ -17,6 +21,9 @@
 //! | y-blocks, the octants' and M2L's alike | the degree, the polar angle's integer key (sgn d_z, d_z²/\|d\|² reduced) |
 //! | the diagonal form's transfer functions of one class, every ring (Helmholtz CH2.2b2) | k̂_l, the degree p, the class, the [`TransferBuild`](super::diagonal::TransferBuild) |
 //! | the diagonal form's conversions S → F and F → R (Helmholtz CH2.2b2) | the degree p, the bits of the level's power scale s |
+//! | one level's 316 dense matrices, 316 batched pairs of planes or 16 class matrices (Helmholtz CH2.2b3a) | the family, k̂_l, the degree p_l |
+//! | the class transforms Oⁿ(P), n ≤ p (Helmholtz CH2.2b3a) | the degree p |
+//! | one level's exponential M2L, its quadrature, conversions and shifts (Helmholtz CH2.2b3a) | k̂_l, the degree, the precision, the bits of the lateral reach |
 //!
 //! and the store's value type T. Whether a step is real (real k, Yukawa) follows from k̂ (Re or
 //! Im zero), so the key holds it. A part taken from the store is the part a build computes from
@@ -30,15 +37,21 @@
 //! (proposal §6.3), where the degrees are a function of k̂_l and the tolerance (the rule of
 //! `tetraleaf-exec`'s `Degrees`), and so are the diagonal form's classes. The y-blocks depend on
 //! no k̂ at all: every level and every k of one degree shares them; nor do the conversions beyond
-//! the power scale, 1 on every high-frequency level, so the levels of one degree share them.
+//! the power scale, 1 on every high-frequency level, so the levels of one degree share them, nor
+//! the class transforms beyond their degree. A level's dense, batched and class matrices are its
+//! own RCR M2L applied to unit multipoles in f64 (a function of k̂_l and p_l alone, whatever other
+//! levels the build chooses), and an exponential M2L level is a function of κ_l = 2k̂_l, its degree,
+//! its precision and the reach alone.
 //!
 //! # Memory and eviction
 //!
 //! A part is held by an [`Arc`]: the tables of every build that took it share its memory with
 //! the store. The store holds at most its cap in bytes (the parts' values, as
 //! [`HelmholtzTables::bytes`](super::HelmholtzTables::bytes),
-//! [`DiagonalM2l::bytes`](super::diagonal::DiagonalM2l::bytes) without its offsets' maps and
-//! [`Conversions::bytes`](super::diagonal::Conversions::bytes) count them): after each build it
+//! [`DiagonalM2l::bytes`](super::diagonal::DiagonalM2l::bytes) without its offsets' maps,
+//! [`Conversions::bytes`](super::diagonal::Conversions::bytes), the families' `bytes`,
+//! [`CubeTransforms::bytes_for`](super::classes::CubeTransforms::bytes_for) and
+//! [`MergeLevel::bytes`](super::plane_wave::merge::MergeLevel::bytes) count them): after each build it
 //! drops the parts used least recently (by build, ties in key order, so the same parts on every
 //! run), until it fits. Each call of a `build_in` is a build. Dropping a part drops only the
 //! store's reference; tables that hold it keep it. With a cap of 0 the store keeps nothing, and
@@ -58,7 +71,10 @@ use std::time::Duration;
 use tetraleaf_math::{Complex, RealScalar};
 
 use super::Shift;
+use super::classes::CubeTransforms;
 use super::diagonal::Conversions;
+use super::plane_wave::merge::MergeLevel;
+use super::plane_wave::quadrature::Precision;
 
 /// The key of a polar-angle class: sgn d_z and the reduced fraction d_z² / |d|² (the module
 /// documentation of [`helmholtz`](super), "Shifts and their classes").
@@ -97,19 +113,52 @@ pub(super) enum PartKey {
     },
     /// The diagonal form's conversions: the degree and the power scale's bits.
     Conversions { degree: usize, scale: u64 },
+    /// One level's matrices of an M2L family: the family, k̂ of the level as bits, its degree.
+    Matrices {
+        family: MatrixFamily,
+        k_hat: [u64; 2],
+        degree: usize,
+    },
+    /// The class transforms of degree ≤ `degree`.
+    Transforms { degree: usize },
+    /// One level's exponential M2L: k̂ of the level as bits, its degree, the precision of its
+    /// quadrature, the reach's bits.
+    Waves {
+        k_hat: [u64; 2],
+        degree: usize,
+        precision: Precision,
+        reach: u64,
+    },
+}
+
+/// The M2L family of a [`PartKey::Matrices`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub(super) enum MatrixFamily {
+    /// [`DenseM2l`](super::dense::DenseM2l)'s 316 matrices.
+    Dense,
+    /// [`BatchedM2l`](super::batched::BatchedM2l)'s 316 pairs of planes.
+    Batched,
+    /// [`ClassM2l`](super::classes::ClassM2l)'s 16 class matrices.
+    Classes,
 }
 
 /// A stored part.
 #[derive(Clone, Debug)]
-pub(super) enum Stored<T> {
+pub(super) enum Stored<T: RealScalar> {
     Shift(Arc<Shift<T>>),
     Blocks(Arc<Vec<T>>),
     /// One class's transfer functions, every ring.
     Samples(Arc<Vec<Complex<T>>>),
     Conversions(Arc<Conversions<T>>),
+    /// One level's matrices of an M2L family.
+    Matrices(Arc<Vec<T>>),
+    /// The class transforms of one degree.
+    Transforms(Arc<CubeTransforms<T>>),
+    /// One level's exponential M2L.
+    Waves(Arc<MergeLevel<T>>),
 }
 
-impl<T> Stored<T> {
+impl<T: RealScalar> Stored<T> {
     /// The coaxial step of a shift's part.
     pub(super) fn shift(self) -> Arc<Shift<T>> {
         match self {
@@ -141,6 +190,30 @@ impl<T> Stored<T> {
             _ => unreachable!("a conversions' part"),
         }
     }
+
+    /// The values of a matrices' part.
+    pub(super) fn matrices(self) -> Arc<Vec<T>> {
+        match self {
+            Stored::Matrices(matrices) => matrices,
+            _ => unreachable!("a matrices' part"),
+        }
+    }
+
+    /// The transforms of a transforms' part.
+    pub(super) fn transforms(self) -> Arc<CubeTransforms<T>> {
+        match self {
+            Stored::Transforms(transforms) => transforms,
+            _ => unreachable!("a transforms' part"),
+        }
+    }
+
+    /// The level of a waves' part.
+    pub(super) fn waves(self) -> Arc<MergeLevel<T>> {
+        match self {
+            Stored::Waves(level) => level,
+            _ => unreachable!("a waves' part"),
+        }
+    }
 }
 
 impl<T: RealScalar> Stored<T> {
@@ -152,20 +225,23 @@ impl<T: RealScalar> Stored<T> {
             Stored::Blocks(blocks) => blocks.len() * size_of::<T>(),
             Stored::Samples(samples) => samples.len() * size_of::<Complex<T>>(),
             Stored::Conversions(conversions) => conversions.bytes(),
+            Stored::Matrices(matrices) => matrices.len() * size_of::<T>(),
+            Stored::Transforms(transforms) => CubeTransforms::<T>::bytes_for(transforms.p()),
+            Stored::Waves(level) => level.bytes(),
         }
     }
 }
 
 /// A part in the store, with the build that used it last.
 #[derive(Debug)]
-struct Entry<T> {
+struct Entry<T: RealScalar> {
     part: Stored<T>,
     bytes: usize,
     used: u64,
 }
 
 #[derive(Debug)]
-struct Inner<T> {
+struct Inner<T: RealScalar> {
     entries: BTreeMap<PartKey, Entry<T>>,
     bytes: usize,
     /// The builds begun so far, the clock of the least-recently-used order.
@@ -290,7 +366,8 @@ impl<T: RealScalar> TableStore<T> {
 /// Also the build of a level's diagonal form (Helmholtz CH2.2b2): its classes' transfer
 /// functions ([`DiagonalM2l::build_report`](super::diagonal::DiagonalM2l::build_report)) and its
 /// conversions ([`Conversions::build_in`](super::diagonal::Conversions::build_in)), one part
-/// each.
+/// each; and of a level's M2L family (Helmholtz CH2.2b3a): its matrices, one part, with the class
+/// transforms one more on the level of their degree, or its exponential M2L, one part.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct LevelBuild {
     /// The parts computed.

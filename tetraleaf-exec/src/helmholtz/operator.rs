@@ -382,9 +382,13 @@
 //! the degree, the class, the transfer build) and the conversions by (the degree, the power
 //! scale), the levels holding them by `Arc`, so an octave takes every diagonal level but the new
 //! coarse ones, and the levels of one degree share their conversions;
-//! [`diagonal_table_build`](HelmholtzOperator::diagonal_table_build) reports them per level. The
-//! M2L tables of Dense, Classes, Batched and the exponential M2L are built for each operator
-//! alone (CH2.2b3 keys them). The store is per process: each rank has its own.
+//! [`diagonal_table_build`](HelmholtzOperator::diagonal_table_build) reports them per level. Since
+//! Helmholtz CH2.2b3a so are the tables of Dense, Classes and Batched (each level's matrices keyed
+//! by (the family, k̂_l, p_l), Classes' transforms by their degree) and of the exponential M2L
+//! (each level's keyed by (k̂_l, its degree, its precision, the reach)), reported by
+//! [`matrix_table_build`](HelmholtzOperator::matrix_table_build) and
+//! [`plane_wave_table_build`](HelmholtzOperator::plane_wave_table_build). The store is per
+//! process: each rank has its own.
 //!
 //! # Execution
 //!
@@ -1037,6 +1041,10 @@ struct Kernel<T: SimdScalar> {
     /// The diagonal form's build per level when the tables were last chosen (Helmholtz CH2.2b2;
     /// [`HelmholtzOperator::diagonal_table_build`]).
     diagonal_report: TableBuild,
+    /// The build of Dense's, Classes' or Batched's tables per level (Helmholtz CH2.2b3a).
+    matrix_report: TableBuild,
+    /// The build of the exponential M2L's tables per level (Helmholtz CH2.2b3a).
+    plane_wave_report: TableBuild,
     /// RCR M2L tables on every level from 2, read or not (the test hook
     /// [`HelmholtzOperator::with_m2l_tables_everywhere`]; Helmholtz CH2.2b1).
     m2l_tables_everywhere: bool,
@@ -1234,6 +1242,8 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
             tables,
             table_store: None,
             diagonal_report: TableBuild::default(),
+            matrix_report: TableBuild::default(),
+            plane_wave_report: TableBuild::default(),
             m2l_tables_everywhere: false,
             m2l: HelmholtzM2l::Rotation,
             dense_budget: DEFAULT_DENSE_BUDGET,
@@ -1840,15 +1850,31 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
         // Each level's M2L first (Helmholtz CH4.0h), so that the RCR tables store their
         // M2L blocks for the levels whose M2L reads them alone.
         let clock = Instant::now();
-        kernel.plane_waves = precisions.as_ref().map(|precisions| {
-            PlaneWaveM2l::build_with_reach_on(
+        let store = kernel.table_store.as_deref();
+        kernel.plane_waves = precisions.as_ref().map(|precisions| match store {
+            Some(store) => PlaneWaveM2l::build_with_reach_in(
                 k_root,
                 &degrees,
                 precisions,
                 kernel.plane_wave_reach,
                 &parts,
-            )
+                store,
+            ),
+            None => PlaneWaveM2l::build_with_reach_on(
+                k_root,
+                &degrees,
+                precisions,
+                kernel.plane_wave_reach,
+                &parts,
+            ),
         });
+        kernel.plane_wave_report = kernel.plane_waves.as_ref().map_or_else(
+            || TableBuild {
+                levels: vec![Default::default(); degrees.len()],
+                store_bytes: store.map(TableStore::bytes),
+            },
+            |m2l| m2l.build_report().clone(),
+        );
         // No level with waves: nothing to hold.
         kernel.plane_waves = kernel
             .plane_waves
@@ -1870,11 +1896,17 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
                 dense_budget,
                 local_planes,
             ));
-            DenseM2l::build_on(k_root, &degrees, &levels, &parts)
+            match store {
+                Some(store) => DenseM2l::build_in(k_root, &degrees, &levels, &parts, store),
+                None => DenseM2l::build_on(k_root, &degrees, &levels, &parts),
+            }
         });
         kernel.classes = (choice == HelmholtzM2l::Classes).then(|| {
             let levels = unforced(ClassM2l::<T>::select(&degrees, dense_budget));
-            ClassM2l::build_on(k_root, &degrees, &levels, &parts)
+            match store {
+                Some(store) => ClassM2l::build_in(k_root, &degrees, &levels, &parts, store),
+                None => ClassM2l::build_on(k_root, &degrees, &levels, &parts),
+            }
         });
         let max_degree = match choice {
             HelmholtzM2l::Batched => Some(usize::MAX),
@@ -1914,9 +1946,31 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
                     max_degree,
                 ))
             };
-            BatchedM2l::build_on(k_root, &degrees, &levels, &parts)
+            match store {
+                Some(store) => BatchedM2l::build_in(k_root, &degrees, &levels, &parts, store),
+                None => BatchedM2l::build_on(k_root, &degrees, &levels, &parts),
+            }
         });
         timings.matrices += clock.elapsed();
+        // One family at most builds matrices under a setting; their sum per level.
+        let mut matrix_report = TableBuild {
+            levels: vec![Default::default(); degrees.len()],
+            store_bytes: store.map(TableStore::bytes),
+        };
+        let reports = [
+            kernel.dense.as_ref().map(DenseM2l::build_report),
+            kernel.classes.as_ref().map(ClassM2l::build_report),
+            kernel.batched.as_ref().map(BatchedM2l::build_report),
+        ];
+        for report in reports.into_iter().flatten() {
+            for (sum, level) in matrix_report.levels.iter_mut().zip(&report.levels) {
+                sum.built += level.built;
+                sum.reused += level.reused;
+                sum.seconds += level.seconds;
+                sum.bytes += level.bytes;
+            }
+        }
+        kernel.matrix_report = matrix_report;
         kernel.from_waves = from_waves;
         // The levels whose M2L is RCR's under the setting.
         let rcr: Vec<bool> = (0..degrees.len())
@@ -2560,6 +2614,26 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
     /// form's builds (before the RCR tables'). Of the last choice of the tables; this rank's.
     pub fn diagonal_table_build(&self) -> &TableBuild {
         &self.kernel.diagonal_report
+    }
+
+    /// The build of the dense, class or batched M2L tables per level (Helmholtz CH2.2b3a;
+    /// [`TableBuild`]): on each level with them, its matrices (one part; Classes' transforms one
+    /// more on the finest level of their degree) built or taken from the store, the built parts'
+    /// thread-seconds (the f64 RCR tables they are made from included) and the level's bytes;
+    /// nothing on the other levels; and the store's bytes after these builds (after the
+    /// exponential M2L's, before the diagonal form's and the RCR tables'). Of the last choice of
+    /// the tables; this rank's.
+    pub fn matrix_table_build(&self) -> &TableBuild {
+        &self.kernel.matrix_report
+    }
+
+    /// The build of the exponential M2L's tables per level (Helmholtz CH2.2b3a; [`TableBuild`]):
+    /// on each level with waves, its tables (one part: the quadrature, the conversions and the
+    /// shifts) built or taken from the store, the parts' thread-seconds and the level's bytes;
+    /// nothing on the other levels; and the store's bytes after this build (the first of the
+    /// tables'). Of the last choice of the tables; this rank's.
+    pub fn plane_wave_table_build(&self) -> &TableBuild {
+        &self.kernel.plane_wave_report
     }
 
     /// Builds RCR's M2L tables on every level from 2 if `everywhere`, read or not, and lets

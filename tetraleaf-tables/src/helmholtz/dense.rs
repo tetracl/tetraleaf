@@ -30,6 +30,13 @@
 //! parts (the f64 tables', then the matrices of a few offsets at a time) with a caller's
 //! [`Parts`], the same bits (Helmholtz CH4.0h).
 //!
+//! [`DenseM2l::build_in`] (Helmholtz CH2.2b3a) takes each chosen level's matrices from a
+//! [`TableStore`] where it holds them, keyed by (k̂_l, p_l) (the store's module documentation,
+//! "Keys"), and builds the f64 tables of the other levels alone: a level's M2L reads only its own
+//! tables, so its matrices are a function of k̂_l and p_l and the tables are `build_on`'s bit for
+//! bit. The levels hold their matrices by [`Arc`], shared with the store;
+//! [`DenseM2l::build_report`] says per level what was built or reused, its time and its bytes.
+//!
 //! # Levels and the budget
 //!
 //! Only levels ≥ 2 carry a V list. [`DenseM2l::select`] picks the levels whose tables fit a
@@ -53,9 +60,13 @@
 //! epilogue (Helmholtz CH3.5, question 2), and each table is read once per pair: per pair
 //! the application is bound by reading the table, 2n² values.
 
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
 use tetraleaf_math::{Complex, Layout, RealScalar};
 
-use super::{DEFAULT_BLOCK_BUDGET, HelmholtzTables, TableChoice};
+use super::store::{LevelBuild, MatrixFamily, PartKey, Stored, TableBuild, TableStore};
+use super::{DEFAULT_BLOCK_BUDGET, HelmholtzTables, TableChoice, bits};
 use crate::geometry::M2L_OFFSET_COUNT;
 use crate::parts::{Parts, Serial};
 
@@ -64,9 +75,11 @@ use crate::parts::{Parts, Serial};
 #[derive(Clone, Debug)]
 pub struct DenseM2l<T: RealScalar> {
     /// Per level its degree and, if dense, its 316 matrices.
-    levels: Vec<(usize, Option<Vec<T>>)>,
+    levels: Vec<(usize, Option<Arc<Vec<T>>>)>,
     /// The planes of a local: 2, or 1 for Yukawa.
     local_planes: usize,
+    /// Per level the build's share (Helmholtz CH2.2b3a).
+    report: TableBuild,
 }
 
 impl<T: RealScalar> DenseM2l<T> {
@@ -130,6 +143,35 @@ impl<T: RealScalar> DenseM2l<T> {
         levels: &[bool],
         parts: &impl Parts,
     ) -> Self {
+        Self::build_with(k_root, degrees, levels, parts, None)
+    }
+
+    /// As [`build_on`](Self::build_on), each chosen level's matrices taken from `store` where it
+    /// holds them and put into it where built (Helmholtz CH2.2b3a; module documentation,
+    /// "Build"): `build_on`'s tables bit for bit, held by [`Arc`] with the store. One call is one
+    /// build of the store's least-recently-used order.
+    ///
+    /// # Panics
+    ///
+    /// As [`build`](Self::build).
+    pub fn build_in(
+        k_root: Complex<f64>,
+        degrees: &[usize],
+        levels: &[bool],
+        parts: &impl Parts,
+        store: &TableStore<T>,
+    ) -> Self {
+        Self::build_with(k_root, degrees, levels, parts, Some(store))
+    }
+
+    /// `build_on` with or without a store.
+    fn build_with(
+        k_root: Complex<f64>,
+        degrees: &[usize],
+        levels: &[bool],
+        parts: &impl Parts,
+        store: Option<&TableStore<T>>,
+    ) -> Self {
         assert_eq!(
             levels.len(),
             degrees.len(),
@@ -149,25 +191,31 @@ impl<T: RealScalar> DenseM2l<T> {
         );
         // As `HelmholtzTables`: Re k = 0 is Yukawa's real path, one local plane.
         let local_planes = if k_root.re == 0.0 { 1 } else { 2 };
-        if !levels.contains(&true) {
-            return Self {
-                levels: degrees.iter().map(|&p| (p, None)).collect(),
-                local_planes,
-            };
-        }
-        let tables = m2l_tables(k_root, degrees, levels, parts);
-        debug_assert_eq!(tables.local_planes(), local_planes);
         let all: Vec<usize> = (0..M2L_OFFSET_COUNT).collect();
-        let levels = degrees
-            .iter()
-            .zip(levels)
-            .enumerate()
-            .map(|(l, (&p, &on))| (p, on.then(|| matrices_on(&tables, l, &all, parts))))
-            .collect();
-        Self {
+        let (matrices, report) = level_parts(
+            MatrixFamily::Dense,
+            k_root,
+            degrees,
             levels,
+            parts,
+            store,
+            |tables, l, parts| {
+                debug_assert_eq!(tables.local_planes(), local_planes);
+                matrices_on(tables, l, &all, parts)
+            },
+        );
+        Self {
+            levels: degrees.iter().copied().zip(matrices).collect(),
             local_planes,
+            report,
         }
+    }
+
+    /// The build per level (Helmholtz CH2.2b3a): on each dense level its matrices, one part,
+    /// built or taken from the store, the f64 tables' and the matrices' thread-seconds, the
+    /// matrices' bytes; the store's bytes after the build, or `None` without one.
+    pub fn build_report(&self) -> &TableBuild {
+        &self.report
     }
 
     /// The planes of a local: 1 for Yukawa (a real n × n matrix per offset), else 2 (module
@@ -210,7 +258,7 @@ impl<T: RealScalar> DenseM2l<T> {
         assert!(d < M2L_OFFSET_COUNT, "offset index {d}");
         let (p, matrices) = &self.levels[level];
         let matrices = matrices
-            .as_ref()
+            .as_deref()
             .unwrap_or_else(|| panic!("no dense M2L on level {level}"));
         let size = self.local_planes * Layout::new(*p).len().pow(2);
         &matrices[d * size..(d + 1) * size]
@@ -274,19 +322,100 @@ pub(super) fn m2l_tables(
 const OFFSETS_PER_PART: usize = 8;
 
 /// [`matrices`] of `offsets` on `level`, [`OFFSETS_PER_PART`] offsets per part of `parts`,
-/// put together in the offsets' order: the same values.
+/// put together in the offsets' order: the same values; and the parts' thread-seconds.
 pub(super) fn matrices_on<T: RealScalar>(
     tables: &HelmholtzTables<f64>,
     level: usize,
     offsets: &[usize],
     parts: &impl Parts,
-) -> Vec<T> {
+) -> (Vec<T>, Duration) {
     let chunks: Vec<&[usize]> = offsets.chunks(OFFSETS_PER_PART).collect();
-    parts
-        .map(chunks.len(), &|i| {
-            matrices::<T>(tables, level, chunks[i].iter().copied())
+    let results = parts.map(chunks.len(), &|i| {
+        let clock = Instant::now();
+        let values = matrices::<T>(tables, level, chunks[i].iter().copied());
+        (values, clock.elapsed())
+    });
+    let seconds = results.iter().map(|(_, t)| *t).sum();
+    let values = results.into_iter().flat_map(|(v, _)| v).collect();
+    (values, seconds)
+}
+
+/// k̂_l = k̂₀ 2⁻ˡ, as `HelmholtzTables` forms it.
+fn level_k_hat(k_root: Complex<f64>, level: usize) -> Complex<f64> {
+    k_root * (0.5f64).powi(level as i32)
+}
+
+/// One M2L family's values of the chosen `levels` (Helmholtz CH2.2b3a): per chosen level its
+/// part from `store` where it holds the key (`family`, k̂_l, p_l), else computed by `compute`
+/// from the f64 RCR M2L tables of the levels to compute alone ([`m2l_tables`]: a level's M2L
+/// reads only its own tables, so the part is the same function of its key in every build) and
+/// put in; one build of the store's least-recently-used order. Returns per level the values
+/// (`None` where not chosen) and the report: per chosen level one part built or reused, the f64
+/// tables' and `compute`'s thread-seconds, the values' bytes.
+pub(super) fn level_parts<T: RealScalar, P: Parts>(
+    family: MatrixFamily,
+    k_root: Complex<f64>,
+    degrees: &[usize],
+    levels: &[bool],
+    parts: &P,
+    store: Option<&TableStore<T>>,
+    compute: impl Fn(&HelmholtzTables<f64>, usize, &P) -> (Vec<T>, Duration),
+) -> (Vec<Option<Arc<Vec<T>>>>, TableBuild) {
+    let chosen: Vec<usize> = (0..levels.len()).filter(|&l| levels[l]).collect();
+    let keys: Vec<PartKey> = chosen
+        .iter()
+        .map(|&l| PartKey::Matrices {
+            family,
+            k_hat: bits(level_k_hat(k_root, l)),
+            degree: degrees[l],
         })
-        .concat()
+        .collect();
+    let number = store.map(TableStore::begin);
+    let found = match (store, number) {
+        (Some(store), Some(number)) => store.get(&keys, number),
+        _ => vec![None; keys.len()],
+    };
+    let mut values: Vec<Option<Arc<Vec<T>>>> = vec![None; levels.len()];
+    let mut report = vec![LevelBuild::default(); levels.len()];
+    let mut missing = vec![false; levels.len()];
+    for (part, &l) in found.iter().zip(&chosen) {
+        match part {
+            Some(part) => {
+                let part = part.clone().matrices();
+                report[l] = LevelBuild {
+                    reused: 1,
+                    bytes: part.len() * size_of::<T>(),
+                    ..LevelBuild::default()
+                };
+                values[l] = Some(part);
+            }
+            None => missing[l] = true,
+        }
+    }
+    let mut new = Vec::new();
+    if missing.contains(&true) {
+        let tables = m2l_tables(k_root, degrees, &missing, parts);
+        for (key, &l) in keys.iter().zip(&chosen).filter(|&(_, &l)| missing[l]) {
+            let (part, seconds) = compute(&tables, l, parts);
+            let part = Arc::new(part);
+            report[l] = LevelBuild {
+                built: 1,
+                reused: 0,
+                seconds: tables.build_report().levels[l].seconds + seconds,
+                bytes: part.len() * size_of::<T>(),
+            };
+            new.push((*key, Stored::Matrices(Arc::clone(&part))));
+            values[l] = Some(part);
+        }
+    }
+    if let (Some(store), Some(number)) = (store, number) {
+        store.insert(new, number);
+    }
+    let report = TableBuild {
+        levels: report,
+        store_bytes: store.map(TableStore::bytes),
+    };
+    (values, report)
 }
 
 /// The matrices of `offsets` on `level`, one after the other: column j of each Rotation's
