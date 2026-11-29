@@ -460,7 +460,9 @@ pub struct LevelBuild {
 pub struct TableBuild {
     /// Per level, as [`LevelBuild`] says.
     pub levels: Vec<LevelBuild>,
-    /// The store's bytes after the build, or `None` for a build without one.
+    /// The store's bytes after the build, or `None` for a build without one. Inside an open store
+    /// build ([`TableStore::begin_build`], Helmholtz CH2.2c) that is before the store build's
+    /// eviction, so it may exceed the cap.
     pub store_bytes: Option<usize>,
 }
 

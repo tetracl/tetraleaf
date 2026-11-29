@@ -216,3 +216,29 @@ fn eviction_at_the_end_of_a_store_build() {
         assert_eq!(runs[0], runs[1], "cap {cap}");
     }
 }
+
+/// `ClassM2l::build_in` puts its matrices and then looks its transforms up: one store build over
+/// both (Helmholtz CH2.2c), so the matrices' insert never evicts the transforms before their lookup
+/// (each call was one LRU number already since CH2.2b3a, but the matrices' insert evicted).
+#[test]
+fn the_class_matrices_never_evict_their_transforms() {
+    use tetraleaf_tables::helmholtz::classes::ClassM2l;
+    let degrees = [0, 0, 5, 4, 3];
+    // A store holding level 2's class matrices at k̂₀ = 6 and the transforms of degree 5, capped at
+    // its bytes; then Classes at k̂₀ = 9 on levels 2–4 (largest degree 5 again): three new levels of
+    // matrices, more than the cap holds besides the transforms.
+    let first = [false, false, true, false, false];
+    let every = [false, false, true, true, true];
+    let full = TableStore::<f64>::unbounded();
+    ClassM2l::build_in(C::new(6.0, 0.0), &degrees, &first, &Serial, &full);
+    let store = TableStore::<f64>::new(full.bytes());
+    ClassM2l::build_in(C::new(6.0, 0.0), &degrees, &first, &Serial, &store);
+    assert_eq!(store.bytes(), full.bytes());
+    let classes = ClassM2l::build_in(C::new(9.0, 0.0), &degrees, &every, &Serial, &store);
+    let report = classes.build_report();
+    // Level 2: its matrices built, the transforms reused.
+    assert_eq!((report.levels[2].built, report.levels[2].reused), (1, 1));
+    assert!(store.bytes() <= full.bytes());
+    let plain = ClassM2l::<f64>::build(C::new(9.0, 0.0), &degrees, &every);
+    assert_eq!(classes.bytes(), plain.bytes());
+}

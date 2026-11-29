@@ -125,7 +125,9 @@ Helmholtz CH2.2c (`TableStore::begin_build`, one store build over several `build
   per level the diagonal classes and conversions, coarse first, then the RCR tables): each call its
   own build loses level 3's parts (CH2.2b3b's report §5), one store build keeps the unbounded store's
   reuse and fits the cap after it, the tables bit for bit; nested guards, a cap of 0 shared within a
-  build and empty after it, the parts kept the same on every run and found by the next build.
+  build and empty after it, the parts kept the same on every run and found by the next build;
+  `ClassM2l::build_in` holds a store build over its matrices and transforms, so the matrices' insert
+  never evicts the transforms before their lookup (`the_class_matrices_never_evict_their_transforms`).
   Since Helmholtz CH4.0i `HelmholtzTables::m2l_contribution` writes the terms `m2l` adds
   (step 3 stores instead of adding) and `add_m2l_contribution` adds them, the two in turn
   `m2l` bit for bit (`to_bits`), so a caller may compute a level's pairs in any order and

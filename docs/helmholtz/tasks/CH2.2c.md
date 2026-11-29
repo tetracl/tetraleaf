@@ -54,7 +54,7 @@ doubled).
   the sweep runs the existing `ch2-2b3b-runs.sh` and `ch2-2b3b-tables.py capped`.
 
 ## Tests that prove it
-- `tetraleaf-tables/tests/helmholtz/store.rs`, new tests (no MPI):
+- `tetraleaf-tables/tests/helmholtz/store_build.rs`, new tests (no MPI):
   - `a_store_build_spans_several_builds`: the CH2.2b3b loss in small. A store filled by an
     operator-like sequence at k̂₀ (two `DiagonalM2l::build_in` levels and their `Conversions`, then
     `HelmholtzTables::build_in`), capped at exactly the bytes it holds; then the sequence at 2k̂₀,
@@ -76,8 +76,12 @@ doubled).
   - warm, a cap below one operator's tables (half its bytes): the second operator at k builds
     exactly the parts the store did not keep (built = the cold build's parts − the store's entries),
     the store within its cap after each build, pair bodies bit for bit;
-  - fails on `main`'s store (no store build): the octave's level 3 is rebuilt (checked by hand by
-    leaving `select_tables`' store build out, restored).
+  - fails on `main`'s store (no store build): the octave rebuilds every level from 3 (checked by
+    hand by leaving `select_tables`' store build out, restored).
+  - (Added after the self-review.) `the_class_matrices_never_evict_their_transforms`:
+    `ClassM2l::build_in` puts its matrices before it looks its transforms up, so under a cap the
+    matrices' insert evicted the transforms (one LRU number since CH2.2b3a, two inserts); one store
+    build inside the call keeps them (fails without it: the transforms built again).
 - `tetraleaf-validate/tests/helmholtz_accuracy.rs` `check_family_tables`: `table_store_bytes` the
   store's bytes after the run (unbounded: the RCR report's, as before).
 - `tests/helmholtz_fmm.rs`: none new; `check_table_store`, `check_diagonal_store` and
@@ -113,7 +117,22 @@ setting its own launch (review 2026-11-24, B12). Report: `tetraleaf-validate/res
   operator's builds run from its calling thread).
 
 ## Pending runs
-<filled in step 6>
+None. Kathleen job 677498 on node-c11a-023, 2026-11-29 13:07–13:11 (`run.sbatch`, `singlenode`,
+`--exclude=node-c11b-004,node-c11b-013`): the release build of `helmholtz_accuracy` at cec8199, then
+`tools/helmholtz/ch2-2b3b-runs.sh <out> real capped`; every launch exit 0. Outputs in
+`~/projects/fmm-archive/kathleen/runs/ch2-2c/` with the job's log.
+
+## Results (the report `tetraleaf-validate/results/helmholtz-ch2-2c.md`)
+- The capped sweep at 256 MiB builds and reuses at every kD what the uncapped store does (kD = 1000:
+  43 built, 156 reused; CH2.2b3b 197 and 2); checksums the cold launch's; the store after each kD
+  within the cap (263.9 MB of 268.4 MB at kD = 1000), 543 MB inside the operator's build there; rank
+  0's peak resident 8,008 MB against 8,006 MB uncapped; capped tables 2.22 s, uncapped 2.22 s, cold
+  2.62 s (reported only).
+- The uncapped sweep's parts, bytes and store sizes are CH2.2b3b's at every kD.
+- Tests: `store_build.rs` (2) and `a_capped_store_keeps_the_octave` pass, and fail with the guard
+  disabled (no eviction inside the build) or `select_tables`' store build left out (every level
+  from 3 rebuilt: the CH2.2b3b loss in small), both checked by hand and restored; and the Classes
+  build's own store build (the self-review's finding; its test fails without it).
 
 ## Open questions
 None so far.

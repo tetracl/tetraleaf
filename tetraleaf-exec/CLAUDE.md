@@ -1079,7 +1079,7 @@ below in "The table store").
   with the form at 10⁻¹⁰, k = 30 then 60 in a store capped at the operator at k's bytes, every family's
   parts per level the unbounded store's and the store within its cap after; warm under half the
   bytes, the parts the store dropped built again; pair bodies bit for bit). It fails with the store
-  build left out (every level rebuilt, checked by hand).
+  build left out (every level from 3 rebuilt, checked by hand).
 - Threading (from T10): rayon over the targets of a level call, in a pool owned by
   `Fmm`, opt-in (`threads`, default 1). The output is bit-identical for every thread
   count. No `unsafe`, no atomics, no global pool; per-thread scratch created at
