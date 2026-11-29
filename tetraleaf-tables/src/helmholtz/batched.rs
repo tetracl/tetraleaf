@@ -14,7 +14,11 @@
 //!
 //! [`BatchedM2l::build`] builds Dense's matrices of each chosen level (`dense::matrices`,
 //! Rotation's M2L of the unit multipoles in f64, rounded to T) and re-lays them offset by
-//! offset. [`BatchedM2l::select`] and [`BatchedM2l::level_bytes`] are Dense's: the levels
+//! offset. [`BatchedM2l::build_in`] (Helmholtz CH2.2b3a) takes each chosen level's tables from a
+//! [`TableStore`] where it holds them, keyed by (k̂_l, p_l) apart from Dense's, as
+//! [`DenseM2l::build_in`] does: [`BatchedM2l::build_on`]'s tables bit for bit, held by [`Arc`];
+//! [`BatchedM2l::build_report`] is the build per level. [`BatchedM2l::select`] and
+//! [`BatchedM2l::level_bytes`] are Dense's: the levels
 //! within a byte budget from the finest up, a function of the degrees and the budget only
 //! (proposal §2, constraint 9). [`BatchedM2l::select_within`] (Helmholtz CH3.2d) chooses
 //! the same way among the levels of degree at most a crossover only, for the per-level rule
@@ -29,10 +33,14 @@
 //! one (Dense's to rounding: the real plane's products of a column come before the
 //! imaginary plane's, where Dense's chain alternates them per k).
 
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
 use tetraleaf_math::{Complex, Layout, RealScalar};
 
 use super::HelmholtzTables;
-use super::dense::{DenseM2l, m2l_tables, matrices_on};
+use super::dense::{DenseM2l, level_parts, matrices_on};
+use super::store::{MatrixFamily, TableBuild, TableStore};
 use crate::geometry::M2L_OFFSET_COUNT;
 use crate::parts::{Parts, Serial};
 
@@ -41,7 +49,9 @@ use crate::parts::{Parts, Serial};
 #[derive(Clone, Debug)]
 pub struct BatchedM2l<T: RealScalar> {
     /// Per level its degree and, if chosen, its 316 pairs of planes.
-    levels: Vec<(usize, Option<Vec<T>>)>,
+    levels: Vec<(usize, Option<Arc<Vec<T>>>)>,
+    /// Per level the build's share (Helmholtz CH2.2b3a).
+    report: TableBuild,
 }
 
 impl<T: RealScalar> BatchedM2l<T> {
@@ -98,6 +108,35 @@ impl<T: RealScalar> BatchedM2l<T> {
         levels: &[bool],
         parts: &impl Parts,
     ) -> Self {
+        Self::build_with(k_root, degrees, levels, parts, None)
+    }
+
+    /// As [`build_on`](Self::build_on), each chosen level's tables taken from `store` where it
+    /// holds them and put into it where built (Helmholtz CH2.2b3a; module documentation, "Build
+    /// and levels"): `build_on`'s tables bit for bit, held by [`Arc`] with the store. One call is
+    /// one build of the store's least-recently-used order.
+    ///
+    /// # Panics
+    ///
+    /// As [`build`](Self::build).
+    pub fn build_in(
+        k_root: Complex<f64>,
+        degrees: &[usize],
+        levels: &[bool],
+        parts: &impl Parts,
+        store: &TableStore<T>,
+    ) -> Self {
+        Self::build_with(k_root, degrees, levels, parts, Some(store))
+    }
+
+    /// `build_on` with or without a store.
+    fn build_with(
+        k_root: Complex<f64>,
+        degrees: &[usize],
+        levels: &[bool],
+        parts: &impl Parts,
+        store: Option<&TableStore<T>>,
+    ) -> Self {
         assert!(
             k_root.re != 0.0,
             "Yukawa (Re k̂₀ = 0) has no tables here yet: its Dense is CH2.1a's, its batched and \
@@ -114,19 +153,24 @@ impl<T: RealScalar> BatchedM2l<T> {
             levels.iter().take(2).all(|&on| !on),
             "no batched M2L on levels 0 and 1: they have no V list"
         );
-        if !levels.contains(&true) {
-            return Self {
-                levels: degrees.iter().map(|&p| (p, None)).collect(),
-            };
+        let (planes, report) = level_parts(
+            MatrixFamily::Batched,
+            k_root,
+            degrees,
+            levels,
+            parts,
+            store.map(|store| (store, store.begin())),
+            split,
+        );
+        Self {
+            levels: degrees.iter().copied().zip(planes).collect(),
+            report,
         }
-        let tables = m2l_tables(k_root, degrees, levels, parts);
-        let levels = degrees
-            .iter()
-            .zip(levels)
-            .enumerate()
-            .map(|(l, (&p, &on))| (p, on.then(|| split(&tables, l, parts))))
-            .collect();
-        Self { levels }
+    }
+
+    /// The build per level (Helmholtz CH2.2b3a), as [`DenseM2l::build_report`]'s.
+    pub fn build_report(&self) -> &TableBuild {
+        &self.report
     }
 
     /// The number of levels.
@@ -163,7 +207,7 @@ impl<T: RealScalar> BatchedM2l<T> {
         assert!(d < M2L_OFFSET_COUNT, "offset index {d}");
         let (p, matrices) = &self.levels[level];
         let matrices = matrices
-            .as_ref()
+            .as_deref()
             .unwrap_or_else(|| panic!("no batched M2L on level {level}"));
         let size = Layout::new(*p).len().pow(2);
         matrices[2 * d * size..2 * (d + 1) * size].split_at(size)
@@ -171,11 +215,16 @@ impl<T: RealScalar> BatchedM2l<T> {
 }
 
 /// Dense's 316 matrices of `level`, each re-laid from [A_r; A_i] (2n × n) to A_r then A_i
-/// (n × n each), column-major.
-fn split<T: RealScalar>(tables: &HelmholtzTables<f64>, level: usize, parts: &impl Parts) -> Vec<T> {
+/// (n × n each), column-major; and the thread-seconds of the matrices' parts and the re-layout.
+fn split<T: RealScalar>(
+    tables: &HelmholtzTables<f64>,
+    level: usize,
+    parts: &impl Parts,
+) -> (Vec<T>, Duration) {
     let n = Layout::new(tables.degree(level)).len();
     let all: Vec<usize> = (0..M2L_OFFSET_COUNT).collect();
-    let mut values: Vec<T> = matrices_on(tables, level, &all, parts);
+    let (mut values, seconds): (Vec<T>, _) = matrices_on(tables, level, &all, parts);
+    let clock = Instant::now();
     let mut column = vec![T::zero(); 2 * n * n];
     for matrix in values.chunks_exact_mut(2 * n * n) {
         column.copy_from_slice(matrix);
@@ -185,5 +234,5 @@ fn split<T: RealScalar>(tables: &HelmholtzTables<f64>, level: usize, parts: &imp
             a_i[j * n..(j + 1) * n].copy_from_slice(&dense[n..]);
         }
     }
-    values
+    (values, seconds + clock.elapsed())
 }

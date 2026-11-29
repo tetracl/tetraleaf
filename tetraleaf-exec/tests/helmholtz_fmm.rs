@@ -4913,6 +4913,89 @@ fn check_diagonal_store(
     );
 }
 
+/// The M2L families' tables in the table store (Helmholtz CH2.2b3a), under Batched (Auto's matrices;
+/// Dense and Classes share its build, `dense::level_parts`, and the operator test
+/// `the_operator_builds_its_m2l_tables_in_a_store` holds them) and PlaneWave: cold at one thread and
+/// warm at two, each the storeless output bit for bit; cold, every family part built, warm every part
+/// taken from the store, on every rank; and at k doubled with the same points (the degrees a tolerance, so one level down),
+/// the storeless output at 2k bit for bit, every level from 3 whose level below at k had the
+/// family's tables taking them from the store, and at least one such level. On every rank or
+/// none (each rank keeps its own store).
+fn check_m2l_store(scenario: &Scenario, comm: &SimpleCommunicator) {
+    let kind = scenario.charges;
+    let inputs = Inputs::new(scenario, 1, comm);
+    // Per level the families' (built, reused).
+    let families = |fmm: &HelmholtzFmm<'_, f64>| {
+        let (m, w) = (fmm.matrix_table_build(), fmm.plane_wave_table_build());
+        m.levels
+            .iter()
+            .zip(&w.levels)
+            .map(|(a, b)| (a.built + b.built, a.reused + b.reused))
+            .collect::<Vec<_>>()
+    };
+    for m2l in [HelmholtzM2l::Batched, HelmholtzM2l::PlaneWave] {
+        let name = &format!("{}, the table store, {m2l:?}", scenario.name);
+        let at = |k: (f64, f64)| {
+            let mut scenario = scenario.clone();
+            scenario.k = k;
+            default_builder(&scenario).m2l(m2l)
+        };
+        let plain = at(scenario.k);
+        let (fmm, expected) = run(&plain, &inputs, kind, comm);
+        let report = families(&fmm);
+        drop(fmm);
+        let parts: usize = report.iter().map(|l| l.0).sum();
+        let stores = TableStores::unbounded();
+        let stored = plain.clone().table_store(stores.clone());
+        let (cold, output) = run(&stored, &inputs, kind, comm);
+        assert_same(&format!("{name}: cold"), &output, &expected, comm);
+        let cold_report = families(&cold);
+        drop(cold);
+        let (warm, output) = run(&stored.clone().threads(2), &inputs, kind, comm);
+        assert_same(&format!("{name}: warm"), &output, &expected, comm);
+        let warm_report = families(&warm);
+        drop(warm);
+        let ok = parts > 0
+            && report.iter().all(|l| l.1 == 0)
+            && cold_report == report
+            && warm_report.iter().zip(&report).all(|(w, r)| *w == (0, r.0));
+        if !ok {
+            eprintln!(
+                "rank {}: {name}: plain {report:?}; cold {cold_report:?}; warm {warm_report:?}",
+                comm.rank()
+            );
+        }
+        assert!(everywhere(ok, comm), "{name}: the parts");
+        // The octave: k doubled, the tree's levels and degrees one level down.
+        let doubled = at((2.0 * scenario.k.0, 2.0 * scenario.k.1));
+        let (_, fresh) = run(&doubled, &inputs, kind, comm);
+        let (fmm, output) = run(
+            &doubled.clone().table_store(stores.clone()),
+            &inputs,
+            kind,
+            comm,
+        );
+        assert_same(&format!("{name}: k doubled"), &output, &fresh, comm);
+        let octave = families(&fmm);
+        drop(fmm);
+        let shared: Vec<usize> = (3..octave.len())
+            .filter(|&l| octave[l] != (0, 0) && report.get(l - 1).is_some_and(|r| *r != (0, 0)))
+            .collect();
+        let ok = !shared.is_empty() && shared.iter().all(|&l| octave[l] == (0, 1));
+        if !ok || comm.rank() == 0 {
+            println!(
+                "rank {}: {name}: k doubled, levels from 3 shared {shared:?}, (built, reused) per \
+                 level {octave:?}",
+                comm.rank()
+            );
+        }
+        assert!(
+            everywhere(ok, comm),
+            "{name}: k doubled takes every shared level from 3 from the store"
+        );
+    }
+}
+
 /// The scenario of [`check_empty_boxes`] whose leaves the leaf rule fills with empty boxes:
 /// points on a sphere at kD = 30, leaves on level 3 or finer, about three quarters of
 /// level 3 empty.
@@ -5480,6 +5563,8 @@ fn helmholtz_fmm() {
     // The RCR tables in a store (CH2.2a): real k and Yukawa, cold, warm and at k doubled.
     check_table_store(&sphere_scenario(), &comm);
     check_table_store(&yukawa_scenarios()[1], &comm);
+    // The M2L families in a store (CH2.2b3a): Batched and PlaneWave; cold, warm, k doubled.
+    check_m2l_store(&sphere_scenario(), &comm);
     check_errors(&comm);
     if comm.rank() == 0 {
         println!(

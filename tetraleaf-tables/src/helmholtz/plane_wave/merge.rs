@@ -34,6 +34,13 @@
 //! shift tables kept as computed, one allocation each), so the tables are the serial
 //! build's bit for bit on any map; [`MergeLevel::new`] is the same build on [`Serial`].
 //!
+//! [`PlaneWaveM2l::build_with_reach_in`] (Helmholtz CH2.2b3a) takes each level from a
+//! [`TableStore`] where it holds it, keyed by (k̂_l, p_l, the precision, the reach) (the store's
+//! module documentation, "Keys"), and builds the others alone: a level's parts are functions of
+//! its own inputs, so the tables are `build_with_reach_on`'s bit for bit. The levels are held by
+//! [`Arc`], shared with the store; [`PlaneWaveM2l::build_report`] says per level what was built
+//! or reused, the parts' thread-seconds and the bytes.
+//!
 //! # The quadrature of a level
 //!
 //! Measured in the FMM (Helmholtz CH6.1e, `tetraleaf-validate/results/helmholtz-ch6-1e.md`): on
@@ -85,8 +92,13 @@
 //! tables. Both are functions of k, the level's width, its degree and ε only (proposal §2,
 //! constraint 9), so every rank chooses alike.
 
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
 use tetraleaf_math::{Complex, RealScalar};
 
+use super::super::bits;
+use super::super::store::{LevelBuild, PartKey, Stored, TableBuild, TableStore};
 use super::pair::{LevelLayout, PlaneWaveLevel};
 use super::quadrature::{Precision, Quadrature, QuadratureNodes, RHO_MAX, assert_reach, domain_of};
 use crate::parts::{Parts, Serial};
@@ -267,6 +279,7 @@ impl<T: RealScalar> MergeLevel<T> {
         build_levels(&[Some((k_hat, p, precision))], geometry, reach, &Serial)
             .pop()
             .flatten()
+            .map(|(level, _)| level)
     }
 
     /// The precision of its quadrature.
@@ -305,11 +318,23 @@ impl<T: RealScalar> MergeLevel<T> {
 }
 
 /// The exponential M2L of a tree's levels: a [`MergeLevel`] on each level with a precision,
-/// and the merge's geometry.
-#[derive(Clone, Debug)]
+/// and the merge's geometry. Its `Debug` text lists the levels and the geometry, not the build's
+/// report, whose times differ from build to build.
+#[derive(Clone)]
 pub struct PlaneWaveM2l<T: RealScalar> {
-    levels: Vec<Option<MergeLevel<T>>>,
+    levels: Vec<Option<Arc<MergeLevel<T>>>>,
     geometry: MergeGeometry,
+    /// Per level the build's share (Helmholtz CH2.2b3a).
+    report: TableBuild,
+}
+
+impl<T: RealScalar + core::fmt::Debug> core::fmt::Debug for PlaneWaveM2l<T> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("PlaneWaveM2l")
+            .field("levels", &self.levels)
+            .field("geometry", &self.geometry)
+            .finish()
+    }
 }
 
 impl<T: RealScalar> PlaneWaveM2l<T> {
@@ -363,6 +388,37 @@ impl<T: RealScalar> PlaneWaveM2l<T> {
         reach: f64,
         parts: &impl Parts,
     ) -> Self {
+        Self::build_with(k_root, degrees, precisions, reach, parts, None)
+    }
+
+    /// As [`build_with_reach_on`](Self::build_with_reach_on), each level taken from `store`
+    /// where it holds it and put into it where built (Helmholtz CH2.2b3a; module documentation,
+    /// "The build in parts"): `build_with_reach_on`'s tables bit for bit, held by [`Arc`] with the
+    /// store. One call is one build of the store's least-recently-used order.
+    ///
+    /// # Panics
+    ///
+    /// As [`build_with_reach`](Self::build_with_reach).
+    pub fn build_with_reach_in(
+        k_root: Complex<f64>,
+        degrees: &[usize],
+        precisions: &[Option<Precision>],
+        reach: f64,
+        parts: &impl Parts,
+        store: &TableStore<T>,
+    ) -> Self {
+        Self::build_with(k_root, degrees, precisions, reach, parts, Some(store))
+    }
+
+    /// `build_with_reach_on` with or without a store.
+    fn build_with(
+        k_root: Complex<f64>,
+        degrees: &[usize],
+        precisions: &[Option<Precision>],
+        reach: f64,
+        parts: &impl Parts,
+        store: Option<&TableStore<T>>,
+    ) -> Self {
         assert_reach(reach);
         assert_eq!(
             precisions.len(),
@@ -381,13 +437,92 @@ impl<T: RealScalar> PlaneWaveM2l<T> {
             .enumerate()
             .map(|(l, precision)| precision.map(|q| (level_k_hat(k_root, l), degrees[l], q)))
             .collect();
-        let levels = build_levels(&specs, &geometry, reach, parts);
-        Self { levels, geometry }
+        let keys: Vec<Option<PartKey>> = specs
+            .iter()
+            .map(|spec| {
+                spec.map(|(k_hat, degree, precision)| PartKey::Waves {
+                    k_hat: bits(k_hat),
+                    degree,
+                    precision,
+                    reach: reach.to_bits(),
+                })
+            })
+            .collect();
+        let number = store.map(TableStore::begin);
+        let named: Vec<PartKey> = keys.iter().flatten().copied().collect();
+        let mut found = match (store, number) {
+            (Some(store), Some(number)) => store.get(&named, number).into_iter(),
+            _ => vec![None; named.len()].into_iter(),
+        };
+        let found: Vec<Option<Arc<MergeLevel<T>>>> = keys
+            .iter()
+            .map(|key| {
+                key.and_then(|_| found.next().expect("one lookup per key"))
+                    .map(Stored::waves)
+            })
+            .collect();
+        // The levels to build: those with a spec the store did not hold.
+        let missing: Vec<_> = specs
+            .iter()
+            .zip(&found)
+            .map(|(spec, found)| if found.is_some() { None } else { *spec })
+            .collect();
+        let built = build_levels(&missing, &geometry, reach, parts);
+        let mut report = vec![LevelBuild::default(); degrees.len()];
+        let mut new = Vec::new();
+        let levels = found
+            .into_iter()
+            .zip(built)
+            .zip(&keys)
+            .enumerate()
+            .map(|(l, ((found, built), key))| match (found, built) {
+                (Some(level), _) => {
+                    report[l] = LevelBuild {
+                        reused: 1,
+                        bytes: level.bytes(),
+                        ..LevelBuild::default()
+                    };
+                    Some(level)
+                }
+                (None, Some((level, seconds))) => {
+                    let level = Arc::new(level);
+                    report[l] = LevelBuild {
+                        built: 1,
+                        reused: 0,
+                        seconds,
+                        bytes: level.bytes(),
+                    };
+                    let key = key.expect("a built level has a key");
+                    new.push((key, Stored::Waves(Arc::clone(&level))));
+                    Some(level)
+                }
+                (None, None) => None,
+            })
+            .collect();
+        if let (Some(store), Some(number)) = (store, number) {
+            store.insert(new, number);
+        }
+        let report = TableBuild {
+            levels: report,
+            store_bytes: store.map(TableStore::bytes),
+        };
+        Self {
+            levels,
+            geometry,
+            report,
+        }
+    }
+
+    /// The build per level (Helmholtz CH2.2b3a): on each level with a quadrature its tables, one
+    /// part, built or taken from the store, the parts' thread-seconds, the bytes; the store's
+    /// bytes after the build, or `None` without one.
+    pub fn build_report(&self) -> &TableBuild {
+        &self.report
     }
 
     /// The level's merge tables, or `None` where it has no quadrature.
     pub fn level(&self, level: usize) -> Option<&MergeLevel<T>> {
-        self.levels.get(level).and_then(Option::as_ref)
+        self.levels.get(level).and_then(Option::as_deref)
     }
 
     /// The level's precision, or `None` where it has no quadrature.
@@ -407,7 +542,7 @@ impl<T: RealScalar> PlaneWaveM2l<T> {
 
     /// The bytes of every level's tables and shifts.
     pub fn bytes(&self) -> usize {
-        self.levels.iter().flatten().map(MergeLevel::bytes).sum()
+        self.levels.iter().flatten().map(|l| l.bytes()).sum()
     }
 }
 
@@ -472,13 +607,14 @@ impl ShiftOffsets {
 
 /// The merge's tables of the levels `specs` names ((k̂, p, precision); `None` none), on
 /// `parts` (the module documentation, "The build in parts"): every level with a
-/// precision whose κ = 2k̂ lies in the tables, `None` elsewhere.
+/// precision whose κ = 2k̂ lies in the tables, with its parts' thread-seconds, `None` elsewhere.
 fn build_levels<T: RealScalar>(
     specs: &[Option<(Complex<f64>, usize, Precision)>],
     geometry: &MergeGeometry,
     reach: f64,
     parts: &impl Parts,
-) -> Vec<Option<MergeLevel<T>>> {
+) -> Vec<Option<(MergeLevel<T>, Duration)>> {
+    let mut seconds = vec![Duration::ZERO; specs.len()];
     assert_reach(reach);
     let nodes: Vec<Option<QuadratureNodes>> = specs
         .iter()
@@ -495,13 +631,18 @@ fn build_levels<T: RealScalar>(
         .flat_map(|(l, n)| (0..n.as_ref().map_or(0, QuadratureNodes::len)).map(move |k| (l, k)))
         .collect();
     let counts = parts.map(node_parts.len(), &|i| {
+        let clock = Instant::now();
         let (l, k) = node_parts[i];
-        nodes[l]
+        let counts = nodes[l]
             .as_ref()
             .expect("a part of a level with nodes")
-            .counts(k)
+            .counts(k);
+        (counts, clock.elapsed())
     });
-    let mut counts = counts.into_iter();
+    for (&(l, _), (_, t)) in node_parts.iter().zip(&counts) {
+        seconds[l] += *t;
+    }
+    let mut counts = counts.into_iter().map(|(c, _)| c);
     let quadratures: Vec<Option<Quadrature>> = nodes
         .into_iter()
         .map(|n| {
@@ -531,13 +672,18 @@ fn build_levels<T: RealScalar>(
         })
         .collect();
     let values = parts.map(level_parts.len(), &|j| {
+        let clock = Instant::now();
         let (l, i) = level_parts[j];
-        layouts[l]
+        let part = layouts[l]
             .as_ref()
             .expect("a part of a level with a layout")
-            .part::<T>(i)
+            .part::<T>(i);
+        (part, clock.elapsed())
     });
-    let mut values = values.into_iter();
+    for (&(l, _), (_, t)) in level_parts.iter().zip(&values) {
+        seconds[l] += *t;
+    }
+    let mut values = values.into_iter().map(|(v, _)| v);
     let tables: Vec<Option<PlaneWaveLevel<T>>> = layouts
         .into_iter()
         .map(|layout| {
@@ -556,30 +702,36 @@ fn build_levels<T: RealScalar>(
         .flat_map(|(l, _)| (0..offsets.len()).map(move |i| (l, i)))
         .collect();
     let shifts = parts.map(shift_parts.len(), &|j| {
+        let clock = Instant::now();
         let (l, i) = shift_parts[j];
         let level = tables[l].as_ref().expect("a part of a level with tables");
         let (d, up) = offsets.shift(i);
         let mut factors = vec![T::zero(); level.wave_len()];
         level.shift_factors(d, up, &mut factors);
-        factors
+        (factors, clock.elapsed())
     });
-    let mut shifts = shifts.into_iter();
+    for (&(l, _), (_, t)) in shift_parts.iter().zip(&shifts) {
+        seconds[l] += *t;
+    }
+    let mut shifts = shifts.into_iter().map(|(f, _)| f);
     let sources = offsets.sources.len();
     tables
         .into_iter()
         .zip(specs)
-        .map(|(tables, spec)| {
+        .zip(seconds)
+        .map(|((tables, spec), seconds)| {
             tables.map(|tables| {
                 let precision = spec.expect("a level with tables has a spec").2;
                 let source_shifts = Shifts(shifts.by_ref().take(sources).collect());
                 let child_shifts = Shifts(shifts.by_ref().take(offsets.children.len()).collect());
-                MergeLevel {
+                let level = MergeLevel {
                     precision,
                     tables,
                     source_shifts,
                     source_index: offsets.source_index.clone(),
                     child_shifts,
-                }
+                };
+                (level, seconds)
             })
         })
         .collect()

@@ -1050,13 +1050,15 @@ impl HelmholtzFmmBuilder {
         self
     }
 
-    /// Builds the RCR tables and the diagonal form's in `stores`' store of the FMM's precision
-    /// (Helmholtz CH2.2a, CH2.2b2; default none: every part built for this FMM alone).
+    /// Builds the RCR tables, the diagonal form's and the M2L families' (Dense, Classes, Batched,
+    /// the exponential M2L) in `stores`' store of the FMM's precision (Helmholtz CH2.2a, CH2.2b2,
+    /// CH2.2b3a; default none: every part built for this FMM alone).
     /// Builders that share the stores share the parts of their levels (`tetraleaf_tables::helmholtz::store`): an FMM at the same k on
     /// the same domain, or at k doubled, takes from the store every level it shares with an
     /// earlier one. The output is the one without a store, bit for bit;
-    /// [`HelmholtzFmm::table_build`] and [`HelmholtzFmm::diagonal_table_build`] report the
-    /// builds per level. The stores are in memory, in one process: each rank has its own.
+    /// [`HelmholtzFmm::table_build`], [`HelmholtzFmm::diagonal_table_build`],
+    /// [`HelmholtzFmm::matrix_table_build`] and [`HelmholtzFmm::plane_wave_table_build`] report
+    /// the builds per level. The stores are in memory, in one process: each rank has its own.
     pub fn table_store(mut self, stores: TableStores) -> Self {
         self.table_stores = Some(stores);
         self
@@ -2666,6 +2668,22 @@ where
     /// bytes.
     pub fn diagonal_table_build(&self) -> &TableBuild {
         self.operator().diagonal_table_build()
+    }
+
+    /// The build of the dense, class or batched M2L tables per level on this rank (Helmholtz
+    /// CH2.2b3a; `HelmholtzOperator::matrix_table_build`): each such level's matrices (and
+    /// Classes' transforms) built or taken from the store of [`HelmholtzFmmBuilder::table_store`],
+    /// the built parts' thread-seconds and the level's bytes.
+    pub fn matrix_table_build(&self) -> &TableBuild {
+        self.operator().matrix_table_build()
+    }
+
+    /// The build of the exponential M2L's tables per level on this rank (Helmholtz CH2.2b3a;
+    /// `HelmholtzOperator::plane_wave_table_build`): each level with waves built or taken from
+    /// the store of [`HelmholtzFmmBuilder::table_store`], the parts' thread-seconds and the
+    /// level's bytes.
+    pub fn plane_wave_table_build(&self) -> &TableBuild {
+        self.operator().plane_wave_table_build()
     }
 
     /// Whether the plan has the empty-box rule ([`HelmholtzFmmBuilder::empty_boxes`]);

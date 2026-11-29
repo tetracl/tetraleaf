@@ -546,6 +546,121 @@ fn the_operator_builds_its_diagonal_tables_in_a_store() {
     }
 }
 
+/// The M2L families' tables in a store (Helmholtz CH2.2b3a): under Dense, Classes, Batched,
+/// PlaneWave and Auto at 10⁻⁶ (waves and Batched), and Dense on Yukawa, cold and warm, every pair
+/// body, level choice and byte count the storeless operator's bit for bit; warm, every part of the
+/// matrices and the waves from the store; at k doubled on the same domain, the degrees one level
+/// down, every level from 3 with a family's tables takes them from the store, and its pair bodies
+/// are the storeless operator's at 2k.
+#[test]
+fn the_operator_builds_its_m2l_tables_in_a_store() {
+    let pool = Arc::new(
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(3)
+            .build()
+            .unwrap(),
+    );
+    let cases = [
+        (30.0, 0.0, HelmholtzM2l::Dense, None),
+        (30.0, 2.0, HelmholtzM2l::Classes, None),
+        (30.0, 0.0, HelmholtzM2l::Batched, None),
+        (30.0, 0.0, HelmholtzM2l::PlaneWave, Some(1e-6)),
+        (30.0, 2.0, HelmholtzM2l::Auto, Some(1e-6)),
+        (0.0, 30.0, HelmholtzM2l::Dense, None),
+    ];
+    let degrees = [0, 0, 14, 9, 6, 4];
+    // The families' reports summed per level: (built, reused) and the bytes.
+    let families = |op: &HelmholtzOperator<f64>| {
+        let (m, w) = (op.matrix_table_build(), op.plane_wave_table_build());
+        assert_eq!(m.levels.len(), w.levels.len());
+        m.levels
+            .iter()
+            .zip(&w.levels)
+            .map(|(a, b)| (a.built + b.built, a.reused + b.reused, a.bytes + b.bytes))
+            .collect::<Vec<_>>()
+    };
+    for (re, im, m2l, tolerance) in cases {
+        let what = format!("k = {re} + {im}i, {m2l:?} at {tolerance:?}");
+        let k = Wavenumber::new(re, im).unwrap();
+        let mut plain = built(k, &degrees, m2l, tolerance, &pool, None);
+        let report = families(&plain);
+        let parts: usize = report.iter().map(|l| l.0).sum();
+        assert!(parts > 0, "{what}: no family's tables");
+        assert!(report.iter().all(|l| l.1 == 0), "{what}");
+        assert_eq!(plain.matrix_table_build().store_bytes, None, "{what}");
+        assert_eq!(plain.plane_wave_table_build().store_bytes, None, "{what}");
+        // The matrices' bytes the families'; the waves' within `plane_wave_bytes`.
+        let bytes = plain.dense_bytes() + plain.class_bytes() + plain.batched_bytes();
+        let matrix_bytes: usize = plain
+            .matrix_table_build()
+            .levels
+            .iter()
+            .map(|l| l.bytes)
+            .sum();
+        assert_eq!(matrix_bytes, bytes, "{what}");
+        let wave_bytes: usize = (plain.plane_wave_table_build().levels.iter())
+            .map(|l| l.bytes)
+            .sum();
+        assert!(wave_bytes <= plain.plane_wave_bytes(), "{what}");
+        let bytes = bytes + wave_bytes;
+        let expected = pair_outputs(&mut plain);
+        let store = Arc::new(TableStore::<f64>::unbounded());
+        let mut cold = built(k, &degrees, m2l, tolerance, &pool, Some(&store));
+        let mut warm = built(k, &degrees, m2l, tolerance, &pool, Some(&store));
+        for (op, name) in [(&mut cold, "cold"), (&mut warm, "warm")] {
+            for l in 0..degrees.len() {
+                assert_eq!(op.m2l_on(l), plain.m2l_on(l), "{what}: {name}, level {l}");
+                assert_eq!(
+                    op.plane_wave_precision(l),
+                    plain.plane_wave_precision(l),
+                    "{what}: {name}"
+                );
+            }
+            assert_eq!(op.dense_bytes(), plain.dense_bytes(), "{what}: {name}");
+            assert_eq!(op.class_bytes(), plain.class_bytes(), "{what}: {name}");
+            assert_eq!(op.batched_bytes(), plain.batched_bytes(), "{what}: {name}");
+            let got = pair_outputs(op);
+            assert_eq!(got.len(), expected.len());
+            assert!(
+                got.iter()
+                    .zip(&expected)
+                    .all(|(a, b)| a.to_bits() == b.to_bits()),
+                "{what}: {name}, the pair bodies with a store"
+            );
+        }
+        let (c, w) = (families(&cold), families(&warm));
+        assert_eq!(
+            c.iter().map(|l| (l.0, l.1)).collect::<Vec<_>>(),
+            report.iter().map(|l| (l.0, l.1)).collect::<Vec<_>>(),
+            "{what}: cold"
+        );
+        assert!(
+            w.iter().zip(&report).all(|(w, r)| *w == (0, r.0, r.2)),
+            "{what}: warm {w:?}, plain {report:?}"
+        );
+        assert!(store.bytes() >= bytes, "{what}: the store's bytes");
+
+        // The octave: k doubled, the degrees one level down.
+        let double = Wavenumber::new(2.0 * re, 2.0 * im).unwrap();
+        let finer = [0, 0, 20, 14, 9, 6, 4];
+        let mut octave = built(double, &finer, m2l, tolerance, &pool, Some(&store));
+        let mut fresh = built(double, &finer, m2l, tolerance, &pool, None);
+        let report = families(&octave);
+        let shared: Vec<usize> = (3..finer.len())
+            .filter(|&l| report[l].0 + report[l].1 > 0)
+            .collect();
+        assert!(!shared.is_empty(), "{what}: no family level from 3 at 2k");
+        for &l in &shared {
+            assert_eq!(report[l].0, 0, "{what}: level {l} at 2k: {report:?}");
+        }
+        let (a, b) = (pair_outputs(&mut octave), pair_outputs(&mut fresh));
+        assert!(
+            a.iter().zip(&b).all(|(x, y)| x.to_bits() == y.to_bits()),
+            "{what}: the octave's pair bodies"
+        );
+    }
+}
+
 /// `TableStores` (Helmholtz CH2.2a): one store per precision, each with the cap, shared by the
 /// handle's clones and equal only to them.
 #[test]

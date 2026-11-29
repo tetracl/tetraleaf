@@ -51,6 +51,12 @@
 //! from `HelmholtzTables<f64>`), so Classes equals Dense to rounding; at a representative
 //! (element I) into a zero local it is Dense bit for bit.
 //!
+//! [`ClassM2l::build_in`] (Helmholtz CH2.2b3a) takes each chosen level's 16 matrices from a
+//! [`TableStore`] where it holds them, keyed by (k̂_l, p_l) apart from Dense's, and the transforms
+//! by their degree, as [`DenseM2l::build_in`](super::dense::DenseM2l::build_in) does:
+//! [`ClassM2l::build_on`]'s tables bit for bit, held by [`Arc`]; [`ClassM2l::build_report`] is the
+//! build per level, the transforms one part more on the finest level of their degree.
+//!
 //! # Levels and the budget
 //!
 //! [`ClassM2l::select`] picks the levels whose 16 matrices fit a byte budget from the finest
@@ -66,7 +72,11 @@ use tetraleaf_math::orthonormal::rotation::{
 use tetraleaf_math::rotation::{block_range, blocks_len};
 use tetraleaf_math::{Complex, Layout, RealScalar};
 
+use std::sync::Arc;
+use std::time::Instant;
+
 use super::dense;
+use super::store::{MatrixFamily, PartKey, Stored as Part, TableBuild, TableStore};
 use crate::geometry::{M2L_OFFSET_COUNT, m2l_offset_index};
 use crate::parts::{Parts, Serial};
 use crate::symmetry::{
@@ -419,9 +429,11 @@ fn fill_block(
 #[derive(Clone, Debug)]
 pub struct ClassM2l<T: RealScalar> {
     /// Per level its degree and, if it has Classes, its 16 matrices.
-    levels: Vec<(usize, Option<Vec<T>>)>,
+    levels: Vec<(usize, Option<Arc<Vec<T>>>)>,
     /// The transforms at the largest degree of the levels with Classes.
-    transforms: Option<CubeTransforms<T>>,
+    transforms: Option<Arc<CubeTransforms<T>>>,
+    /// Per level the build's share (Helmholtz CH2.2b3a).
+    report: TableBuild,
     /// Per offset index its class, element P and Pᵀ.
     offsets: Vec<(usize, SignedPermutation, SignedPermutation)>,
 }
@@ -479,6 +491,35 @@ impl<T: RealScalar> ClassM2l<T> {
         levels: &[bool],
         parts: &impl Parts,
     ) -> Self {
+        Self::build_with(k_root, degrees, levels, parts, None)
+    }
+
+    /// As [`build_on`](Self::build_on), each chosen level's matrices and the transforms taken
+    /// from `store` where it holds them and put into it where built (Helmholtz CH2.2b3a; module
+    /// documentation): `build_on`'s tables bit for bit, held by [`Arc`] with the store. One call
+    /// is one build of the store's least-recently-used order.
+    ///
+    /// # Panics
+    ///
+    /// As [`build`](Self::build).
+    pub fn build_in(
+        k_root: Complex<f64>,
+        degrees: &[usize],
+        levels: &[bool],
+        parts: &impl Parts,
+        store: &TableStore<T>,
+    ) -> Self {
+        Self::build_with(k_root, degrees, levels, parts, Some(store))
+    }
+
+    /// `build_on` with or without a store.
+    fn build_with(
+        k_root: Complex<f64>,
+        degrees: &[usize],
+        levels: &[bool],
+        parts: &impl Parts,
+        store: Option<&TableStore<T>>,
+    ) -> Self {
         assert!(
             k_root.re != 0.0,
             "Yukawa (Re k̂₀ = 0) has no tables here yet: its Dense is CH2.1a's, its batched and \
@@ -501,36 +542,62 @@ impl<T: RealScalar> ClassM2l<T> {
                 (class, element, element.transpose())
             })
             .collect();
-        let largest = degrees
-            .iter()
-            .zip(levels)
-            .filter(|&(_, &on)| on)
-            .map(|(&p, _)| p)
-            .max();
-        let Some(largest) = largest else {
-            return Self {
-                levels: degrees.iter().map(|&p| (p, None)).collect(),
-                transforms: None,
-                offsets,
-            };
-        };
-        let tables = dense::m2l_tables(k_root, degrees, levels, parts);
         let representatives = class_representatives()
             .map(|d| m2l_offset_index(d).expect("a representative is a V-list offset"));
-        let levels = degrees
-            .iter()
-            .zip(levels)
-            .enumerate()
-            .map(|(l, (&p, &on))| {
-                let matrices = on.then(|| dense::matrices_on(&tables, l, &representatives, parts));
-                (p, matrices)
-            })
-            .collect();
-        Self {
+        // One build of the store's order for the matrices and the transforms.
+        let store = store.map(|store| (store, store.begin()));
+        let (matrices, mut report) = dense::level_parts(
+            MatrixFamily::Classes,
+            k_root,
+            degrees,
             levels,
-            transforms: Some(CubeTransforms::new(largest)),
+            parts,
+            store,
+            |tables, l, parts| dense::matrices_on(tables, l, &representatives, parts),
+        );
+        // The transforms of the largest degree, reported on the finest level of that degree.
+        let largest = (0..levels.len())
+            .filter(|&l| levels[l])
+            .max_by_key(|&l| (degrees[l], l));
+        let transforms = largest.map(|l| {
+            let degree = degrees[l];
+            let key = PartKey::Transforms { degree };
+            let found = store.and_then(|(store, number)| store.get(&[key], number).pop().flatten());
+            let level = &mut report.levels[l];
+            let transforms = match found {
+                Some(part) => {
+                    level.reused += 1;
+                    part.transforms()
+                }
+                None => {
+                    let clock = Instant::now();
+                    let transforms = Arc::new(CubeTransforms::new(degree));
+                    level.built += 1;
+                    level.seconds += clock.elapsed();
+                    if let Some((store, number)) = store {
+                        store.insert([(key, Part::Transforms(Arc::clone(&transforms)))], number);
+                    }
+                    transforms
+                }
+            };
+            level.bytes += CubeTransforms::<T>::bytes_for(degree);
+            transforms
+        });
+        report.store_bytes = store.map(|(store, _)| store.bytes());
+        Self {
+            levels: degrees.iter().copied().zip(matrices).collect(),
+            transforms,
             offsets,
+            report,
         }
+    }
+
+    /// The build per level (Helmholtz CH2.2b3a): as
+    /// [`DenseM2l::build_report`](super::dense::DenseM2l::build_report)'s, with the transforms
+    /// one part more (built or reused, their time and bytes) on the finest level of the largest
+    /// chosen degree.
+    pub fn build_report(&self) -> &TableBuild {
+        &self.report
     }
 
     /// The number of levels.
@@ -550,7 +617,7 @@ impl<T: RealScalar> ClassM2l<T> {
 
     /// The transforms, if any level has class tables.
     pub fn transforms(&self) -> Option<&CubeTransforms<T>> {
-        self.transforms.as_ref()
+        self.transforms.as_deref()
     }
 
     /// The class and the element P of offset index `d` (`crate::symmetry::class_of`).
@@ -589,7 +656,7 @@ impl<T: RealScalar> ClassM2l<T> {
         assert!(class < M2L_CLASS_COUNT, "class {class}");
         let (p, matrices) = &self.levels[level];
         let matrices = matrices
-            .as_ref()
+            .as_deref()
             .unwrap_or_else(|| panic!("no class M2L on level {level}"));
         let size = 2 * Layout::new(*p).len().pow(2);
         &matrices[class * size..(class + 1) * size]
@@ -597,7 +664,7 @@ impl<T: RealScalar> ClassM2l<T> {
 
     /// Caller-owned scratch for [`m2l`](Self::m2l) on every level.
     pub fn scratch(&self) -> ClassScratch<T> {
-        ClassScratch::new(self.transforms.as_ref().map_or(0, CubeTransforms::p))
+        ClassScratch::new(self.transforms.as_ref().map_or(0, |t| t.p()))
     }
 
     /// M2L on `level` at the offset index `d`: adds the translations of `vectors`

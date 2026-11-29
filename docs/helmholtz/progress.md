@@ -5656,3 +5656,61 @@ request, using this template:
   operator and FMM, the harness's docs).
 - Follow-ups: CH2.2b3 (its line gains an Also: the diagonal parts in the harness and under the
   store's cap).
+
+## 2026-11-29: CH2.2b3a Dense, Classes, Batched and the exponential M2L in the store
+- Done:
+  - CH2.2b3 split into CH2.2b3a (this) and CH2.2b3b (the harness's table reports and the sweep on
+    Kathleen) by the size rule.
+  - `tetraleaf_tables::helmholtz::store`: keys `PartKey::Matrices` (a `MatrixFamily`, k̂_l as bits,
+    p_l), `PartKey::Transforms` (the degree) and `PartKey::Waves` (k̂_l as bits, p, the `Precision`,
+    the reach's bits), after CH2.2b2's keys.
+  - `DenseM2l`, `BatchedM2l` and `ClassM2l::build_in`: each chosen level's values from the store or
+    built from the f64 RCR M2L tables of the missing levels alone (`dense::level_parts`, shared);
+    Classes' transforms by degree, in the same LRU build; `PlaneWaveM2l::build_with_reach_in`, each
+    `MergeLevel` from the store or built alone (`build_levels` times its parts per level). Each
+    family holds its levels by `Arc` and has `build_report` (a `TableBuild`), filled by `build_on`
+    too; `PlaneWaveM2l`'s `Debug` leaves the report out, so its text is as before.
+  - `tetraleaf-exec`: `select_tables` builds the four families in the operator's store;
+    `HelmholtzOperator::{matrix_table_build, plane_wave_table_build}` and the same on `HelmholtzFmm`.
+  - Record `docs/helmholtz/tasks/CH2.2b3a.md`; no report (no machine run); PR #280.
+- Tests:
+  - `tetraleaf-tables/tests/helmholtz/m2l_store.rs` (4): each family cold (the reversed three-thread
+    map) and warm against `build_on` bit for bit (`to_bits`; real, damped and Yukawa k̂, f64 and f32;
+    the waves by `Debug` text), the reports, the octave (every level from 3 reused), every input in
+    the keys (k̂ by one bit, Im k̂, the degree, the family, the precision, the reach; transforms shared
+    by degree), the cap of 0 for every family, all families in one store with its bytes. A key
+    without the family fails two of them.
+  - `tetraleaf-exec/tests/helmholtz/build.rs`, `the_operator_builds_its_m2l_tables_in_a_store`:
+    Dense, Classes, Batched, PlaneWave, Auto at 10⁻⁶ and Dense on Yukawa, cold, warm and at k
+    doubled: every pair body bit for bit the storeless operator's, the reports, the family levels
+    from 3 reused at 2k.
+  - `tests/helmholtz_fmm.rs`, `check_m2l_store` (the sphere at kD = 30, Batched and PlaneWave):
+    cold at 1 thread and warm at 2 the storeless output bit for bit, the parts on every rank; at k
+    doubled the storeless output at 2k, levels 3 and 4 reused whole, at 1, 2 and 4 ranks.
+- Checks: `/verify` on the M6, at load 9–20 (another project's jobs).
+  - fmt; Clippy default, examples, workspace (also on stable 1.100: two range loops fixed); docs.
+  - At opt-level 1, `cargo test` 1,503 and `--workspace` 1,547 passed (before the self-review's
+    commit, which changes the Classes build's LRU number and adds a test; the tables' store tests
+    and the MPI list passed after it).
+  - The MPI list at 2 and 4 ranks passed (`helmholtz_fmm` 147.6 s and 66.6 s at load 15–20;
+    CH2.2b2 56.9 and 53.6 s quiet); after the last commit (the FMM check under Batched in place of
+    Dense) `helmholtz_fmm` again at 2 and 4 ranks, 121.3 and 98.8 s at load 10–15, and at one rank
+    88.3 s at load 11 (CH2.2b2 63 s at load 5).
+  - Opt-level 0 debug runs: tables' `helmholtz` 45.4 s at load 10–18 (CH2.2b2 43.3 s), exec's
+    `helmholtz` 132 s at load 9–17 (CH2.2b2 124.8 s); `helmholtz_fmm` 1,426 s at load 6–14 with
+    Dense in the FMM check and 1,717 s at load 9–15 without it (CH2.2b2 1,063 s at load 3.5–6): over
+    the 20 % `/verify` flags, but the load's noise exceeds the check's cost, so neither figure says
+    what the check adds; a quiet re-time is open.
+
+  A self-review by a subagent found no blocking defect. Fixed after it: one LRU build per
+  `ClassM2l::build_in` (the matrices and the transforms began two), the waves and Classes under a
+  cap of 0, the reports' docs (`TableBuild`, `LevelBuild::bytes`), the plan's FMM check as built
+  (Batched in place of the defaults, which `check_table_store` and the operator test's Auto cover).
+
+  Not run: `cargo deny` (no manifest change); Laplace's benchmarks (no Laplace path: only
+  `tetraleaf-tables`' Helmholtz modules); locust, Kathleen and the M6 timings (CH2.2b3b's sweep).
+- Decisions: none; no questions for sign-off.
+- Laplace: not touched (`tetraleaf-tables`' `helmholtz` modules, the Helmholtz operator and FMM,
+  Helmholtz tests).
+- Follow-ups: CH2.2b3b (its roadmap line, from the split; its Also now names the matrices' and the
+  waves' parts beside the diagonal form's).

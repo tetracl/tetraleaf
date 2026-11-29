@@ -1014,8 +1014,8 @@ CH4.9b2 (the batched P2M and L2P, below).
   equal when the same stores; default none) and `HelmholtzFmm::table_build`. `select_tables` builds
   the RCR tables (`build_in`, `set_m2l_blocks_in`) in the store, so operators of one process share
   each level's parts (k̂_l, degrees and shift class as the key); the output is the storeless one bit
-  for bit. Set before `build_tables`. The M2L families' tables are each operator's own until CH2.2b2
-  and CH2.2b3.
+  for bit. Set before `build_tables`. The M2L families' tables were each operator's own until CH2.2b2
+  and CH2.2b3a.
   `tests/helmholtz/build.rs` (`the_operator_builds_its_tables_in_a_store`: Rotation, Auto at 10⁻⁶,
   Yukawa; cold, warm, k doubled with every RCR part of levels ≥ 3 reused; pair bodies bit for bit);
   `check_table_store` in `tests/helmholtz_fmm.rs` (the sphere and Yukawa's clusters at 30: the
@@ -1054,6 +1054,20 @@ CH4.9b2 (the batched P2M and L2P, below).
   warm at 2 the storeless output bit for bit, the parts on every rank, k doubled the storeless
   output at 2k with every diagonal level from 3 reused whole, levels 3 and 4 on both scenarios). `helmholtz_fmm` at one rank, opt-level 1: 63 s on
   the M6 (load about 5).
+  Since Helmholtz CH2.2b3a (docs/helmholtz/tasks/CH2.2b3a.md) `select_tables` builds the tables of
+  Dense, Classes, Batched (`build_in`) and the exponential M2L (`build_with_reach_in`) in the
+  operator's store too (each level's matrices by (the family, k̂_l, p_l), Classes' transforms by
+  degree, a wave level by (k̂_l, p_l, the precision, the reach)), bit for bit the storeless build;
+  `HelmholtzOperator::{matrix_table_build, plane_wave_table_build}` and the same on `HelmholtzFmm`
+  (per level; the store's bytes after the waves' build, the first, and after the matrices').
+  `tests/helmholtz/build.rs` (`the_operator_builds_its_m2l_tables_in_a_store`: Dense, Classes,
+  Batched, PlaneWave and Auto at 10⁻⁶, Dense on Yukawa; cold, warm and at k doubled, every pair body
+  bit for bit, the reports, every family level from 3 reused at 2k); `check_m2l_store` in
+  `tests/helmholtz_fmm.rs` (the sphere at kD = 30 under Batched and PlaneWave: cold at 1 thread and
+  warm at 2 the storeless output bit for bit, the parts on every rank; at k doubled the storeless
+  output at 2k with levels 3 and 4 reused whole). `helmholtz_fmm` at one rank, opt-level 1: 88 s on
+  the M6 at load about 11 (not comparable with CH2.2b2's 63 s at load 5); at opt-level 0 1,717 s at
+  load 9–15, not measured quiet.
 - Threading (from T10): rayon over the targets of a level call, in a pool owned by
   `Fmm`, opt-in (`threads`, default 1). The output is bit-identical for every thread
   count. No `unsafe`, no atomics, no global pool; per-thread scratch created at
