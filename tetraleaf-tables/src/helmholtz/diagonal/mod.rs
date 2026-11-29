@@ -285,6 +285,8 @@ impl<T: RealScalar> Conversions<T> {
     /// [`store`](crate::helmholtz::store)'s module documentation, "Keys"): `new`'s tables bit for
     /// bit, held by `Arc` with the store. The report counts the one part built or reused, its
     /// time and the bytes. One call is one build of the store's least-recently-used order.
+    /// An open store build ([`TableStore::begin_build`](crate::helmholtz::store::TableStore::begin_build))
+    /// makes it part of that build instead (Helmholtz CH2.2c).
     ///
     /// # Panics
     ///

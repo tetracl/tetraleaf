@@ -542,7 +542,10 @@ impl<T: RealScalar> HelmholtzTables<T> {
     /// the parts it computes into it (Helmholtz CH2.2a; [`store`]'s module documentation): the
     /// tables are `build_by`'s bit for bit, whatever the store holds. Each distinct part is
     /// computed once, so levels and builds of one key share it, and a part another level of the
-    /// same build computed is counted as reused ([`build_report`](Self::build_report)).
+    /// same build computed is counted as reused ([`build_report`](Self::build_report)). One call
+    /// is one build of the store's least-recently-used order, or part of an open store build
+    /// ([`TableStore::begin_build`], Helmholtz CH2.2c); the report's `store_bytes` is the store's
+    /// bytes after the call, before an open store build's eviction.
     ///
     /// # Panics
     ///

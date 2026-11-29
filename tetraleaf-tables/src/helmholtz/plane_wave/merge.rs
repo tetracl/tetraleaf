@@ -395,6 +395,8 @@ impl<T: RealScalar> PlaneWaveM2l<T> {
     /// where it holds it and put into it where built (Helmholtz CH2.2b3a; module documentation,
     /// "The build in parts"): `build_with_reach_on`'s tables bit for bit, held by [`Arc`] with the
     /// store. One call is one build of the store's least-recently-used order.
+    /// An open store build ([`TableStore::begin_build`](crate::helmholtz::store::TableStore::begin_build))
+    /// makes it part of that build instead (Helmholtz CH2.2c).
     ///
     /// # Panics
     ///
