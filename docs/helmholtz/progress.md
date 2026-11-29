@@ -5958,7 +5958,8 @@ request, using this template:
     which now also check their entries).
   - Opt-level 0 debug runs at load 7–9.5: `coaxial` 3.9 s; tables' `helmholtz` 47.4 s (CH2.2c 63.7 s
     at load 18–19); exec's `helmholtz` 138.0 s (CH2.3a 130.9 s at load 3–4.5; the new tests about
-    7.5 s of it); `helmholtz_fmm` (below).
+    7.5 s of it); `helmholtz_fmm` 1,368 s at load 2–9.4 (CH2.3a 1,427 s at load 5–8.4; far over the
+    crate's one-minute budget, as before).
 
   A self-review by a subagent found nothing blocking. Fixed after it: the overflow's mechanism in the
   docs (the order-0 column, not the anti-diagonals' middle), the panic and error docs, the test hook
