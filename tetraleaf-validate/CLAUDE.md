@@ -886,6 +886,13 @@ report's tables (`sweep`, `levels`, `families`, `capped`). Its report is
 took 385 s on the M6 at load about 2, against `main`'s 337 s at load 2–4.5 (Batched within 128 MiB and
 one oracle per kD keep the check's cost there).
 
+Helmholtz CH2.2c (one store build per operator; docs/helmholtz/tasks/CH2.2c.md) took
+`Row::table_store_bytes` from `HelmholtzFmm::table_store_bytes` (the store after the operator's one
+store build, with its eviction; the largest rank's), so the "RCR tables by level" table's "store MB"
+is the store after the run under a cap too, and the families' "store MB" are inside the build;
+`check_family_tables` holds it to this rank's store. `tools/helmholtz/ch2-2b3b-runs.sh real capped`
+reruns CH2.2b3b's sweeps; the report is `results/helmholtz-ch2-2c.md`.
+
 Since Phase 3, building this crate, and so `cargo test -p tetraleaf-validate`, needs an MPI
 installation. Tests that run an FMM initialise MPI, at most one test per test
 executable (`tests/fmm_accuracy.rs`; `tests/helmholtz_accuracy.rs`; `tests/scaling.rs`, the smoke run of the `scaling`

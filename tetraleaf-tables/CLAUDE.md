@@ -29,7 +29,8 @@ CH4.9a2b (`helmholtz::leaf`, the batched P2M of a leaf); Helmholtz CH4.9b2 (`hel
 tables in `helmholtz` and `helmholtz::dense`); Helmholtz CH2.1c (`LeafP2m` on Yukawa); Helmholtz
 CH2.1e (`LeafL2p` on Yukawa); Helmholtz CH2.2a (`helmholtz::store`, the RCR tables' parts keyed
 per level in a store shared by builds); Helmholtz CH2.2b2 (the diagonal form's tables in that store);
-Helmholtz CH2.2b3a (Dense's, Batched's, Classes' and the exponential M2L's tables in that store).
+Helmholtz CH2.2b3a (Dense's, Batched's, Classes' and the exponential M2L's tables in that store);
+Helmholtz CH2.2c (`TableStore::begin_build`, one store build over several `build_in` calls).
 
 ## Rules
 - Read docs/CONVENTIONS.md before changing any formula; never change a convention here.
@@ -114,6 +115,17 @@ Helmholtz CH2.2b3a (Dense's, Batched's, Classes' and the exponential M2L's table
   the degrees one level down: every level from 3 reused), every input in the keys (k̂ by one bit,
   Im k̂, the degree, the family, the precision, the reach; transforms shared by degree), the cap of
   0 and all families in one store; a key without the family fails two of them.
+  Since Helmholtz CH2.2c (docs/helmholtz/tasks/CH2.2c.md) `TableStore::begin_build` returns a
+  `StoreBuild` guard: while one is open every `build_in` in the store takes the open build's number
+  in the LRU order (`begin`) and `insert` evicts nothing; the outermost guard's drop evicts down to
+  the cap (guards nest; a build on any thread joins an open one). Inside it the store may exceed its
+  cap by the build's new parts, which the build's tables hold anyway. Without a guard each `build_in`
+  is its own build, as before. `tests/helmholtz/store_build.rs` checks the octave in a store capped
+  at the bytes of the operator at k̂₀ but below the operator at 2k̂₀ (an operator-like sequence:
+  per level the diagonal classes and conversions, coarse first, then the RCR tables): each call its
+  own build loses level 3's parts (CH2.2b3b's report §5), one store build keeps the unbounded store's
+  reuse and fits the cap after it, the tables bit for bit; nested guards, a cap of 0 shared within a
+  build and empty after it, the parts kept the same on every run and found by the next build.
   Since Helmholtz CH4.0i `HelmholtzTables::m2l_contribution` writes the terms `m2l` adds
   (step 3 stores instead of adding) and `add_m2l_contribution` adds them, the two in turn
   `m2l` bit for bit (`to_bits`), so a caller may compute a level's pairs in any order and
