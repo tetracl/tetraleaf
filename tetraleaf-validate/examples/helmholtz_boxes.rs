@@ -7,6 +7,7 @@
 //!     [--raise-levels l,…] [--margin m] [--offset x,y,z] [--leaf-size n] [--raise-factor f]
 //!     [--worst n] [--per-box s] [--full-max n]
 //!     [--rule calibrated|ch3-3|ch4-3c2|ch4-3c3|γ,α,β,C,a,b,d[,cap[,margin]]] [--threads t]
+//!     [--pruning off|default|θ,…]
 //! ```
 //!
 //! Helmholtz CH4.4b (the crosscheck mapped to levels and classes): `--m2l defaults` runs
@@ -31,6 +32,11 @@
 //! `--raise-together`: one run per d with all of them raised at once). `--reference-cache dir` stores the sampled
 //! reference (before `--refine`) in dir and reads it back in a launch of the same case and grid
 //! (another ε), whose header must match; the refinement is then computed for that launch.
+//!
+//! `--pruning off|default|θ,…` (Helmholtz CH2.3c; `HelmholtzFmmBuilder::pruning`): every ε and
+//! M2L run at each pruning in turn (`off`, the default here; `default` the library's; θ a
+//! threshold θ_D), the first of each list first; the column "run" names θ_D and the levels pruned.
+//! `--workload w1:<n>` (Helmholtz CH2.3c) is W1's sphere at n points, for Yukawa.
 //!
 //! `--rule ch3-3` (Helmholtz CH4.3c2) runs CH3.3's degree rule (`DegreeRule::CH3_3`) in place
 //! of the library's default under the same tolerance, for the errors before the refit;
@@ -77,7 +83,7 @@ use std::time::Instant;
 use mpi::Threading;
 use mpi::traits::*;
 use tetraleaf_exec::helmholtz::{
-    ChargeKind, DegreeRule, Degrees, HelmholtzM2l, M2lOverride, OverrideM2l, Wavenumber,
+    ChargeKind, DegreeRule, Degrees, HelmholtzM2l, M2lOverride, OverrideM2l, Pruning, Wavenumber,
 };
 use tetraleaf_math::Complex;
 use tetraleaf_validate::bench::{cores, cpu_model};
@@ -137,6 +143,9 @@ struct Arguments {
     /// A degree rule in place of the default (`--rule ch3-3` or the constants, Helmholtz
     /// CH4.3c2).
     degree_rule: Option<DegreeRule>,
+    /// `--pruning off|default|θ,…` (Helmholtz CH2.3c): the pruning of Yukawa's coarse levels,
+    /// `None` the library's default.
+    prunings: Vec<Option<Pruning>>,
 }
 
 /// The FMM's settings of a run (`--m2l`).
@@ -171,6 +180,7 @@ fn workload(name: &str, kd: f64) -> Option<Workload> {
             _ => None,
         },
         Some(("w3", n)) => Some(Workload::W3 { n: count(n)? }),
+        Some(("w1", n)) => Some(Workload::W1n { n: count(n)? }),
         Some((w4, n)) => Some(Workload::W4 {
             distribution: Distribution::from_name(w4.strip_prefix("w4-")?)?,
             n: count(n)?,
@@ -192,7 +202,8 @@ fn arguments() -> Arguments {
              [--reference-cache dir] [--margin m] \
              [--offset x,y,z] [--leaf-size n|uniform] [--raise-factor f] [--worst n] \
              [--per-box s] [--full-max n] \
-             [--rule calibrated|ch3-3|ch4-3c2|ch4-3c3|γ,α,β,C,a,b,d[,cap[,margin]]] [--threads t]; got {args:?}"
+             [--rule calibrated|ch3-3|ch4-3c2|ch4-3c3|γ,α,β,C,a,b,d[,cap[,margin]]] [--threads t] \
+             [--pruning off|default|θ,…]; got {args:?}"
         );
         std::process::exit(2);
     };
@@ -224,6 +235,7 @@ fn arguments() -> Arguments {
         full_max: 200_000,
         threads: 1,
         degree_rule: None,
+        prunings: vec![Some(Pruning::Off)],
     };
     let mut rest = &args[..];
     loop {
@@ -349,6 +361,21 @@ fn arguments() -> Arguments {
                 .is_some(),
             "--worst" => value.parse().map(|v| parsed.worst = v).is_ok(),
             "--per-box" => value.parse().map(|v| parsed.per_box = v).is_ok(),
+            "--pruning" => value
+                .split(',')
+                .map(|v| match v {
+                    "off" => Some(Some(Pruning::Off)),
+                    "default" => Some(None),
+                    t => t
+                        .parse::<f64>()
+                        .ok()
+                        .map(Pruning::Threshold)
+                        .filter(|p| p.check().is_ok())
+                        .map(Some),
+                })
+                .collect::<Option<Vec<_>>>()
+                .map(|p| parsed.prunings = p)
+                .is_some(),
             "--rule" => match value.as_str() {
                 "calibrated" => Some(None),
                 "ch3-3" => Some(Some(DegreeRule::CH3_3)),
@@ -523,8 +550,12 @@ fn run_row(m: &Measured, reference: &Reference) {
     });
     let above = |f: usize| m.boxes.iter().filter(|b| b.error[f] > eps).count();
     println!(
-        "| {} | {} | {} | {:.2e}, {:.2e} | {:.2e}, {:.2e} | {:.2}, {:.2} | {:.0}, {:.0} | {}, {} of {} | {:.2}, {:.2} |",
+        "| {}{} | {} | {} | {:.2e}, {:.2e} | {:.2e}, {:.2e} | {:.2}, {:.2} | {:.0}, {:.0} | {}, {} of {} | {:.2}, {:.2} |",
         m.label,
+        match row.pruning {
+            Pruning::Off => String::new(),
+            Pruning::Threshold(_) => format!(" ({} pruned)", row.pruned_levels),
+        },
         degrees_string(&row.degrees),
         row.leaves,
         row.errors[0][0],
@@ -825,8 +856,17 @@ fn main() {
         std::process::exit(2);
     }
     let workload = workload(&args.workload, args.kd).expect("checked");
-    let (eps, setting) = (args.eps[0], args.m2l[0]);
-    let case_of = |setting: Setting, degrees: Degrees| {
+    let (eps, setting, pruning) = (args.eps[0], args.m2l[0], args.prunings[0]);
+    // A run's label: ε, the setting and, where named, the pruning (Helmholtz CH2.3c).
+    let label = |eps: f64, setting: Setting, pruning: Option<Pruning>| {
+        let prune = match pruning {
+            Some(Pruning::Off) => String::new(),
+            Some(Pruning::Threshold(theta)) => format!(", θ_D = {theta:e}"),
+            None => ", pruning default".to_string(),
+        };
+        format!("ε = {eps:e}, {}{prune}", setting.name())
+    };
+    let case_of = |setting: Setting, degrees: Degrees, pruning: Option<Pruning>| {
         let mut case = match setting {
             Setting::Rotation => Case::new(workload, (args.kd, args.kim), degrees),
             Setting::Default => Case {
@@ -838,9 +878,10 @@ fn main() {
         case.charges = args.charges;
         case.density = args.density;
         case.degree_rule = args.degree_rule;
+        case.pruning = pruning;
         case
     };
-    let mut case = case_of(setting, Degrees::Tolerance(eps));
+    let mut case = case_of(setting, Degrees::Tolerance(eps), pruning);
     let setup = Instant::now();
     let problem = Problem::new(&case);
     let n = problem.len();
@@ -895,7 +936,7 @@ fn main() {
 
     // The first run fixes the grid of the box measure, and so the per-box sample.
     let first = measure(
-        format!("ε = {eps:e}, {}", setting.name()),
+        label(eps, setting, pruning),
         eps,
         &case,
         &problem,
@@ -1066,25 +1107,27 @@ fn main() {
     let mut runs = Vec::new();
     for &other_eps in &args.eps {
         for &other in &args.m2l {
-            if (other_eps, other) == (eps, setting) {
-                continue;
+            for &other_pruning in &args.prunings {
+                if (other_eps, other, other_pruning) == (eps, setting, pruning) {
+                    continue;
+                }
+                let other_case = Case {
+                    domain: case.domain,
+                    max_points_per_leaf: case.max_points_per_leaf,
+                    ..case_of(other, Degrees::Tolerance(other_eps), other_pruning)
+                };
+                runs.push(measure(
+                    label(other_eps, other, other_pruning),
+                    other_eps,
+                    &other_case,
+                    &problem,
+                    &oracle,
+                    &reference,
+                    Some(&grid),
+                    args.threads,
+                    &world,
+                ));
             }
-            let other_case = Case {
-                domain: case.domain,
-                max_points_per_leaf: case.max_points_per_leaf,
-                ..case_of(other, Degrees::Tolerance(other_eps))
-            };
-            runs.push(measure(
-                format!("ε = {other_eps:e}, {}", other.name()),
-                other_eps,
-                &other_case,
-                &problem,
-                &oracle,
-                &reference,
-                Some(&grid),
-                args.threads,
-                &world,
-            ));
         }
     }
     let mut raised: Option<Vec<Option<Errors>>> = None;

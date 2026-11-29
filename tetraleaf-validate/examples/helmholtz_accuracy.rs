@@ -227,6 +227,17 @@
 //! - `--evaluations n` (default 1; Helmholtz CH6.2b): n evaluations of each build; the
 //!   row's evaluation time, errors, checksum and M2L times are the last one's (the first
 //!   touches the buffers, which on a large exponential M2L's waves costs seconds).
+//! - `--pruning off|default|θ,…` (Helmholtz CH2.3c, `HelmholtzFmmBuilder::pruning`): the pruning
+//!   of Yukawa's coarse levels (`off`, the default here, as before CH2.3c; `default` the
+//!   library's; θ a threshold θ_D, finite and positive), each run at each in turn, the innermost
+//!   of the setting loops; the column "M2L" of a row with a threshold ends with `/prune θ:n`, θ_D
+//!   and the levels pruned (0 for real and complex k). With `--pruning` named, a table
+//!   "Pruning" has a row per run: θ_D, the coarsest occupied leaf level (from `Row::leaves_by_level`),
+//!   the levels pruned, the multipoles read from other ranks and those on pruned levels
+//!   (`Row::remote_multipoles_by_level`: the zeros the exchanges still move) with their share,
+//!   the pruned levels' RCR tables (their translations: no M2L table there) in MB and
+//!   thread-seconds against every level's, the build, the evaluation, the errors and the
+//!   checksum.
 //!
 //! The last column, "÷ Rotation", is the row's error of φ and of ∇φ over the case's
 //! Rotation row at the same P2P kernel and threads, where one ran before it.
@@ -276,8 +287,8 @@ use mpi::traits::*;
 use tetraleaf_exec::helmholtz::{
     ChargeKind, DEFAULT_DENSE_BUDGET, DIAGONAL_AUTO_MIN_KA, DegreeRule, Degrees, DiagonalCosts,
     HelmholtzDiagonal, HelmholtzM2l, HelmholtzPhiStep, PlaneWavePrecision, PlaneWaveRaise,
-    PlaneWaveSplit, RUSTFFT_VERSION, RcrSplit, TableStores, TransferBuild, VAfterPlan, VNear,
-    VRaisedPrice, Wavenumber, WxNear, rustfft_cpu_features, s7_degree,
+    PlaneWaveSplit, Pruning, RUSTFFT_VERSION, RcrSplit, TableStores, TransferBuild, VAfterPlan,
+    VNear, VRaisedPrice, Wavenumber, WxNear, rustfft_cpu_features, s7_degree,
 };
 use tetraleaf_exec::operator::{MulAdd, P2pChoice};
 use tetraleaf_math::Complex;
@@ -330,6 +341,10 @@ struct Arguments {
     near_wx: Vec<WxNear>,
     v_after_plan: Vec<VAfterPlan>,
     v_raised: Vec<Option<VRaisedPrice>>,
+    /// `--pruning` (Helmholtz CH2.3c): `None` the library's default.
+    prunings: Vec<Option<Pruning>>,
+    /// Whether `--pruning` was named (the table "Pruning").
+    pruning_named: bool,
     leaf_sizes: Vec<Option<usize>>,
     c_leaves: Vec<Option<f64>>,
     s7: bool,
@@ -433,7 +448,7 @@ fn arguments() -> Arguments {
              [--diagonal-build direct|interpolated,…] [--phi-step product|rustfft,…] \
              [--term on|off,…] [--block auto|w,…] [--empty-boxes on|off,…] [--near-v off|cost|n|inf,…] [--near-wx off|cost|n|inf,…] \
              [--v-after-plan off|taken|all,…] [--leaf-size auto|n,…] [--c-leaf auto|c,…] [--levels] \
-             [--evaluations n] [--table-store MB]; got {args:?}"
+             [--evaluations n] [--table-store MB] [--pruning off|default|θ,…]; got {args:?}"
         );
         std::process::exit(2);
     };
@@ -471,6 +486,8 @@ fn arguments() -> Arguments {
         near_wx: vec![WxNear::Off],
         v_after_plan: vec![VAfterPlan::Off],
         v_raised: vec![None],
+        prunings: vec![Some(Pruning::Off)],
+        pruning_named: false,
         leaf_sizes: vec![None],
         c_leaves: vec![None],
         s7: false,
@@ -666,6 +683,24 @@ fn arguments() -> Arguments {
                         })
                         .collect::<Option<Vec<_>>>()
                         .map(|v| parsed.v_after_plan = v)
+                        .is_some(),
+                    "--pruning" => value
+                        .split(',')
+                        .map(|v| match v {
+                            "off" => Some(Some(Pruning::Off)),
+                            "default" => Some(None),
+                            t => t
+                                .parse::<f64>()
+                                .ok()
+                                .map(Pruning::Threshold)
+                                .filter(|p| p.check().is_ok())
+                                .map(Some),
+                        })
+                        .collect::<Option<Vec<_>>>()
+                        .map(|v| {
+                            parsed.prunings = v;
+                            parsed.pruning_named = true;
+                        })
                         .is_some(),
                     "--v-raised" => value
                         .split(',')
@@ -940,7 +975,16 @@ fn empty_suffix(row: &Row) -> String {
         (VNear::CostModel, VRaisedPrice::PerBox) => "/vbox",
         _ => "",
     };
-    format!("{full}{v}{wx}{raised}{after}")
+    format!("{full}{v}{wx}{raised}{after}{}", prune_suffix(row))
+}
+
+/// For a row whose Yukawa levels may be pruned `/prune θ:n`, θ_D and the levels pruned
+/// (Helmholtz CH2.3c); else empty (pruning off).
+fn prune_suffix(row: &Row) -> String {
+    match row.pruning {
+        Pruning::Off => String::new(),
+        Pruning::Threshold(theta) => format!("/prune {theta:e}:{}", row.pruned_levels),
+    }
 }
 
 /// For a row of a named leaf size `/n<size>` and of a named c_leaf `/c<c>` (Helmholtz
@@ -1212,6 +1256,9 @@ fn main() {
     let mut leaf_rows: Vec<String> = Vec::new();
     let mut build_rows: Vec<String> = Vec::new();
     let mut table_rows: Vec<String> = Vec::new();
+    let mut prune_rows: Vec<String> = Vec::new();
+    // Whether `--pruning` was named (Helmholtz CH2.3c): the table "Pruning".
+    let prunings_named = arguments.pruning_named;
     let mut family_rows: Vec<String> = Vec::new();
     let mut diagonal_rows: Vec<String> = Vec::new();
     let mut time_rows: Vec<String> = Vec::new();
@@ -1702,6 +1749,48 @@ fn main() {
                     row.checksum,
                 )
             };
+            // The row of the table "Pruning" (Helmholtz CH2.3c): the levels pruned, the
+            // multipoles read from other ranks on them, their translation tables.
+            let prune_line = |row: &Row| -> String {
+                let n = row.pruned_levels;
+                let leaf = row
+                    .leaves_by_level
+                    .iter()
+                    .position(|&[_, occupied]| occupied > 0)
+                    .map_or("–".to_string(), |l| l.to_string());
+                let remote: usize = row.remote_multipoles_by_level.iter().sum();
+                let remote_pruned: usize = row.remote_multipoles_by_level.iter().take(n).sum();
+                let tables =
+                    |f: &dyn Fn(&tetraleaf_validate::helmholtz_accuracy::TableLevel) -> f64,
+                     levels: usize| {
+                        row.table_levels.iter().take(levels).map(f).sum::<f64>()
+                    };
+                let all = row.errors.last().copied().unwrap_or([f64::NAN; 2]);
+                format!(
+                    "| {} | {} | {kd_string} | {degrees_name} | {}{} | {} × {} | {} | {leaf} | {n} \
+                     | {remote} | {remote_pruned} | {:.3} | {:.3} | {:.4} | {:.4} | {:.3} | {:.3} \
+                     | {:.2e} | {:.2e} | {:016x} |",
+                    workload.name(),
+                    problem.len(),
+                    setting_name(row),
+                    empty_suffix(row),
+                    row.ranks,
+                    row.threads,
+                    match row.pruning {
+                        Pruning::Off => "off".to_string(),
+                        Pruning::Threshold(theta) => format!("{theta:e}"),
+                    },
+                    remote_pruned as f64 / remote.max(1) as f64,
+                    tables(&|t| t.bytes as f64, n) / 1e6,
+                    tables(&|t| t.seconds, n),
+                    tables(&|t| t.seconds, row.table_levels.len()),
+                    row.build,
+                    row.evaluate,
+                    all[0],
+                    all[1],
+                    row.checksum,
+                )
+            };
             // The rows of the table "RCR tables by level" (Helmholtz CH2.2a): a row per level.
             let table_lines = |row: &Row| -> Vec<String> {
                 row.table_levels
@@ -1918,15 +2007,18 @@ fn main() {
                             };
                             for &price in &prices {
                                 for &after in &afters {
-                                    runs_by_rule.push((
-                                        diagonal,
-                                        (build, phi),
-                                        costs,
-                                        rcr,
-                                        tree,
-                                        rule,
-                                        (price, after),
-                                    ));
+                                    // `--pruning` innermost (Helmholtz CH2.3c).
+                                    for &pruning in &arguments.prunings {
+                                        runs_by_rule.push((
+                                            diagonal,
+                                            (build, phi),
+                                            costs,
+                                            rcr,
+                                            tree,
+                                            rule,
+                                            (price, after, pruning),
+                                        ));
+                                    }
                                 }
                             }
                         }
@@ -1941,9 +2033,10 @@ fn main() {
                 rcr_split,
                 (leaf_size, c_leaf),
                 (empty_boxes, near_v, near_wx),
-                (v_raised_price, v_after_plan),
+                (v_raised_price, v_after_plan, pruning),
             ) in rules
             {
+                case.pruning = pruning;
                 case.v_raised_price = v_raised_price;
                 case.v_after_plan = v_after_plan;
                 case.diagonal = diagonal;
@@ -2102,6 +2195,9 @@ fn main() {
                                                 near.extend(near_lines(&row));
                                                 leaf_rows.push(leaves_line(&row));
                                                 build_rows.push(build_line(&row));
+                                                if prunings_named {
+                                                    prune_rows.push(prune_line(&row));
+                                                }
                                                 if arguments.levels
                                                     || arguments.table_store.is_some()
                                                 {
@@ -2385,6 +2481,24 @@ fn main() {
         );
         for line in &build_rows {
             println!("{line}");
+        }
+        if !prune_rows.is_empty() {
+            println!();
+            println!("## Pruning");
+            println!();
+            println!(
+                "| Workload | N | kD | degrees | M2L | ranks × threads | θ_D | leaf level | pruned \
+                 | remote multipoles | on pruned levels | share | pruned tables MB \
+                 | pruned tables thread-s | tables thread-s | build s | evaluate s | φ | ∇φ \
+                 | checksum |"
+            );
+            println!(
+                "| --- | ---: | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: \
+                 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |"
+            );
+            for line in &prune_rows {
+                println!("{line}");
+            }
         }
         if !table_rows.is_empty() {
             println!();
