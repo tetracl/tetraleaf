@@ -138,6 +138,9 @@ Outputs in `~/projects/fmm-archive/kathleen/runs/ch2-2b3b/` (the jobs' logs besi
   from 3 of the setting's family reused). Left as a note: the tables script keys a run's level rows
   by kD and occurrence, so a run without "M2L tables by level" rows before another of the same kD
   would shift the second's key (not in these launches).
+- Debug time (`/verify`): `tests/helmholtz_accuracy.rs` at opt-level 0, `main` 337 s at load 2–4.5, the
+  branch 444 s (+32 %); then one oracle per kD, kD = 30's storeless run reused for the repeat and
+  Batched within 128 MiB (levels 2 and 3 at kD = 15, level 3 at 30): 385 s at load about 2 (+14 %).
 
 ## Open questions
 1. CH2.2c (one store build per operator; `tetraleaf-tables`' store API and `tetraleaf-exec`): on the

@@ -5714,3 +5714,59 @@ request, using this template:
   Helmholtz tests).
 - Follow-ups: CH2.2b3b (its roadmap line, from the split; its Also now names the matrices' and the
   waves' parts beside the diagonal form's).
+
+## 2026-11-29: CH2.2b3b The harness's table reports and the sweep
+- Done:
+  - `tetraleaf_validate::helmholtz_accuracy::{TableFamily, FamilyTables}`, `Row::family_tables`: the
+    waves', the matrices' and the diagonal form's builds per level (`HelmholtzFmm::{plane_wave_,
+    matrix_, diagonal_}table_build`), reduced over the ranks as `Row::table_levels`, with the store's
+    bytes after each family's build; the example's table "M2L tables by level" and the docs of
+    `--table-store` (every family against the cap, the store's builds in order).
+  - `tools/helmholtz/ch2-2b3b-runs.sh` (`smoke`, `real`, `repeat`, `families`, `capped`) and
+    `ch2-2b3b-tables.py` (on `common.py`: `sweep`, `levels`, `families`, `capped`).
+  - With it CH2.2b3, CH2.2b and CH2.2 are done (ticked).
+  - Report `tetraleaf-validate/results/helmholtz-ch2-2b3b.md`; record `docs/helmholtz/tasks/CH2.2b3b.md`;
+    PR #PR.
+- Results (Kathleen jobs 677476 on node-c11b-048, 677477 on node-c11a-095, 677481 on node-c11b-032,
+  1 × 40):
+  - W1 at 10⁶ points, kD 62.5–1000, under the defaults: every warm kD takes levels 3–6 from the store
+    (35 diagonal parts per level, the RCR translations) and builds the new level 2; the tables
+    0.67–0.81× cold at kD 125–1000, the build 0.90–0.95× at 250–1000; level 2's diagonal parts 70 % of
+    the cold tables' thread-seconds at kD = 1000. The defaults build waves at kD = 62.5 only and no
+    matrices on W1.
+  - The same k again: all 199 parts from the store, the tables 0.11× (0.29 s left in the diagonal
+    step outside its parts, not timed apart), the build 0.48×.
+  - Dense, Classes, Batched and PlaneWave named: each family's levels from 3 reused across the octave;
+    levels the dense budget newly admits built cold.
+  - Checksums: all 40 runs with a store equal their storeless launches'; errors within ε.
+  - A store capped at 256 MiB supplies no part to kD = 1000 (tables 2.73 s against 2.63 s cold): each
+    `build_in` call is one LRU build and the diagonal form makes two per level, coarse first, so level
+    2's insert evicts levels 3–6's and the RCR tables' parts before their calls read them. At 512 and
+    1,024 MiB the reuse is the uncapped store's.
+- Tests: `tetraleaf-validate/tests/helmholtz_accuracy.rs`, `check_family_tables` (W1 at 3,000 points,
+  10⁻⁴, Batched within 128 MiB, PlaneWave and Rotation with the form, kD = 15, 30, 30 sharing a store): the three
+  families on every level in the build's order, parts exactly on the levels each family's M2L runs on,
+  the storeless parts and bytes, the octave (built 0 and some reused from level 3), the same k from the
+  store, the store's bytes growing in the build's order, the storeless checksums and errors. It fails
+  with the matrices' row reading the diagonal form's report (checked by hand, restored).
+- Checks: `/verify` on the M6.
+  - fmt; Clippy default, examples, workspace (also on stable 1.100; the new test's
+    complex type replaced by tuples); docs.
+  - At opt-level 1, `cargo test` 1,503 and `--workspace` 1,547 passed; after the self-review's and the
+    debug time's commits `tests/helmholtz_accuracy.rs` again (22.0 s).
+  - Opt-level 0 debug run of `tests/helmholtz_accuracy.rs`: `main` 337 s at load 2–4.5; the branch 444 s
+    at load 2–5 (+32 %), then, with one oracle per kD, the repeat's storeless run reused and Batched
+    within 128 MiB, 385 s at load about 2 (+14 %; CH4.4a's 437.8 s at load 19–24).
+  - `ch2-2b3b-tables.py selftest`, `common.py selftest`; `shellcheck` on the runs script.
+
+  A self-review by a subagent found the first statement of the capped store's cause wrong (a single
+  `build_in` reads its hits before it evicts; the loss is between the operator's builds), and with it
+  the remedy's crates; corrected. Fixed after it too: the units (MiB and MB), the error range, 70 %
+  cold over cold, the reproduction lines, the `--table-store` docs, the test's store bytes and octave.
+
+  Not run: the MPI list (no change to `tetraleaf-exec`, `-plan` or `-octree`; the harness's test is not
+  in it); `cargo deny` (no manifest change); Laplace's benchmarks (no Laplace path); locust and the M6
+  timings.
+- Decisions: question 1 of the PR (CH2.2c's place), open.
+- Laplace: not touched (the Helmholtz harness, its test and scripts).
+- Follow-ups: CH2.2c One store build per operator (its roadmap line; its place is question 1).
