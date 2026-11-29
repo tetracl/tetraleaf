@@ -318,13 +318,23 @@ impl<T: RealScalar> MergeLevel<T> {
 }
 
 /// The exponential M2L of a tree's levels: a [`MergeLevel`] on each level with a precision,
-/// and the merge's geometry.
-#[derive(Clone, Debug)]
+/// and the merge's geometry. Its `Debug` text lists the levels and the geometry, not the build's
+/// report, whose times differ from build to build.
+#[derive(Clone)]
 pub struct PlaneWaveM2l<T: RealScalar> {
     levels: Vec<Option<Arc<MergeLevel<T>>>>,
     geometry: MergeGeometry,
     /// Per level the build's share (Helmholtz CH2.2b3a).
     report: TableBuild,
+}
+
+impl<T: RealScalar + core::fmt::Debug> core::fmt::Debug for PlaneWaveM2l<T> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("PlaneWaveM2l")
+            .field("levels", &self.levels)
+            .field("geometry", &self.geometry)
+            .finish()
+    }
 }
 
 impl<T: RealScalar> PlaneWaveM2l<T> {
