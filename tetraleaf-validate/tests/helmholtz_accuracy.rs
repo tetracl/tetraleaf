@@ -1832,6 +1832,14 @@ fn check_family_tables(world: &SimpleCommunicator) {
                 .collect();
             assert_eq!(bytes.len(), 4, "{what}");
             assert!(bytes.windows(2).all(|w| w[0] <= w[1]), "{what}: {bytes:?}");
+            // The store after the operator's build (Helmholtz CH2.2c): this rank's store now, the
+            // largest rank's reported.
+            let local = stores.of::<f64>().bytes();
+            assert!(
+                row.table_store_bytes.is_some_and(|b| b >= local),
+                "{what}: {:?} < {local}",
+                row.table_store_bytes
+            );
             if i == 2 {
                 assert!(bytes.windows(2).all(|w| w[0] == w[1]), "{what}: {bytes:?}");
             }

@@ -239,19 +239,21 @@
 //! diagonal form's, and since CH2.2b3a the exponential M2L's and the matrices of Dense, Classes
 //! and Batched) in one store of MB megabytes per rank and precision (`Case::table_store`,
 //! `HelmholtzFmmBuilder::table_store`). Every family counts against the cap, which evicts the
-//! least recently used parts after each build of the store: the waves', the matrices', the
-//! diagonal form's (two per level, coarse first) and the RCR tables', in that order. A cap below
-//! one operator's tables so evicts parts a later build of the same operator would read
-//! (Helmholtz CH2.2b3b, its report §5). The
+//! least recently used parts after each operator's build of its tables: the waves', the
+//! matrices', the diagonal form's (two per level, coarse first) and the RCR tables', in that
+//! order, are one build of the store since Helmholtz CH2.2c, so a cap below one operator's tables
+//! no longer evicts parts a later build of the same operator reads (CH2.2b3b's report §5). The
 //! store is shared by every run of the launch in its order (every kD, ε, M2L and thread count),
 //! so a sweep of kD in octaves takes the levels it shares with the runs before, and a run after
 //! the first at one kD (another thread count or M2L) builds warm: its build time is not the cold
 //! one's. With it, or with `--levels`, a table "RCR tables by level" has a row per run and level (`Row::table_levels`): k̂_l, p_l and q_l, the parts built and reused, the
-//! built parts' thread-seconds and the level's MB, and per run the store's MB. A table "M2L
+//! built parts' thread-seconds and the level's MB, and per run the store's MB after the
+//! operator's build, with its eviction (`Row::table_store_bytes`). A table "M2L
 //! tables by level" (Helmholtz CH2.2b3b) has the same columns and a "family" (`waves`,
 //! `matrices`, `diagonal`; `Row::family_tables`) for each family's levels with a part, built or
 //! reused; its k̂_l, p and q are the level's (the RCR tables'), its "store MB" the store's after
-//! that family's build.
+//! that family's build, inside the operator's build and so before its eviction (it may exceed the
+//! cap).
 //!
 //! Run in release mode, on any number of ranks (each rank passes a contiguous block of
 //! the points, the oracle is sharded over the ranks, rank 0 prints), with one BLAS
