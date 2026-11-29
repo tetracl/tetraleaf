@@ -145,4 +145,4 @@ None.
    (its wording in the PR). Recommended: it enters §3.15 with CH7.1's version bump, which states
    f32's ranges there anyway (an Also on CH7.1); alternatives: now with a bump to version 5 (the
    fixtures' headers regenerated), or now without a bump (as CH1.2c's generator text, which review
-   M14 flagged).
+   M14 flagged). Signed off 2026-11-29 on #284: "Q1 as recommended".

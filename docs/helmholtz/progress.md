@@ -5969,8 +5969,9 @@ request, using this template:
   Not run: `cargo deny` (no manifest change); Laplace's benchmarks (no Laplace path:
   `tetraleaf-math`'s `coaxial`, `tetraleaf-tables`' `helmholtz::range`, `tetraleaf-exec`'s Helmholtz
   operator and builder); locust and Kathleen (no machine run).
-- Decisions: question 1 of the PR, the statement of both limits for CONVENTIONS §3.15 "Precision
-  and range". Recommended: with CH7.1's version bump (an Also there now).
+- Decisions: question 1 of #284, the statement of both limits for CONVENTIONS §3.15 "Precision and
+  range", signed off 2026-11-29: "Q1 as recommended" (it enters §3.15 with CH7.1's version bump; an
+  Also there).
 - Laplace: not touched.
 - Follow-ups: CH7.1's two new Alsos (the f32 tables' overflow refused; §3.15's statement with its
   version bump). CH2.3c is next on the list.
