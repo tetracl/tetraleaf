@@ -441,6 +441,21 @@
 //! no Yukawa tables: [`with_m2l`](HelmholtzOperator::with_m2l) panics on them. The kind is a
 //! field of the operator, read per level call or leaf body, never in an inner loop
 //! (decision D4).
+//!
+//! # Pruning
+//!
+//! [`with_pruned_levels`](HelmholtzOperator::with_pruned_levels)`(n)` prunes the levels 0..n
+//! (Helmholtz CH2.3a; proposal §5.5 and §6.3; the rule is [`crate::helmholtz::pruning`], which
+//! the builder applies to Yukawa): on a pruned level the M2L, P2L and M2P level calls, and P2M
+//! and L2P, return at once, without reading the clock; the M2M call whose parents lie on a
+//! pruned level and the L2L call whose parents do return too. No call writes a pruned level's
+//! multipoles or locals, so they keep the evaluator's zeros, and an L2L out of a pruned level
+//! would add those zeros. The pair bodies (`PairOperator`) skip the same pairs, from the keys'
+//! levels, so the pair path stays the level calls' bit for bit. No RCR M2L table or block, and no
+//! Dense, Classes or Batched table, is built for a pruned level (the waves and the diagonal form
+//! read the setting alone; the builder prunes Yukawa only, which takes neither). The plan and its
+//! exchanges are unchanged. The rule leaves no occupied leaf on a pruned level, so the leaves' own
+//! calls there hold no point; with a level named by hand that holds one, its far field is dropped.
 
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -1112,6 +1127,8 @@ struct Kernel<T: SimdScalar> {
     p2p: Option<P2pKernel<T>>,
     /// P2M by the reference's per-point calls whatever the P2P kernel (Helmholtz CH4.9a2b).
     reference_leaves: bool,
+    /// The levels 0..`pruned` are pruned (Helmholtz CH2.3a; module documentation, "Pruning").
+    pruned: usize,
 }
 
 /// One thread's scratch.
@@ -1280,6 +1297,7 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
             matrix: MatrixKernel::detect(MulAdd::Separate),
             p2p: Some(P2pKernel::detect()),
             reference_leaves: false,
+            pruned: 0,
         };
         let clock = Instant::now();
         let execution = Execution {
@@ -1898,10 +1916,13 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
             .filter(|m2l| (0..m2l.nlevels()).any(|l| m2l.level(l).is_some()));
         timings.plane_waves += clock.elapsed();
         let clock = Instant::now();
-        // An override's RCR takes a level's tables away (Helmholtz CH4.4b).
+        // An override's RCR takes a level's tables away (Helmholtz CH4.4b), and so does pruning
+        // (Helmholtz CH2.3a): the families choose from the finest level up, so a pruned level, a
+        // coarse one, leaves every finer level's choice as it was.
+        let pruned = kernel.pruned;
         let unforced = |mut levels: Vec<bool>| {
-            for (chosen, &forced) in levels.iter_mut().zip(&forced_rcr) {
-                *chosen &= !forced;
+            for (l, (chosen, &forced)) in levels.iter_mut().zip(&forced_rcr).enumerate() {
+                *chosen &= !forced && l >= pruned;
             }
             levels
         };
@@ -2043,6 +2064,7 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
         let read: Vec<bool> = (0..degrees.len())
             .map(|l| {
                 rcr[l]
+                    && !kernel.pruned(l)
                     && kernel.diagonal_level(l).is_none_or(|diagonal| {
                         (0..M2L_OFFSET_COUNT).any(|d| !diagonal.m2l.has_offset(d))
                     })
@@ -2698,6 +2720,22 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
         self.kernel.reference_leaves
     }
 
+    /// Prunes the levels 0..`levels` (module documentation, "Pruning"; Helmholtz CH2.3a; default
+    /// 0, none): their M2L, P2L, M2P, P2M and L2P calls, the M2M calls into them and the L2L calls
+    /// out of them do nothing. The tables are chosen again (none of the M2L's for a pruned level).
+    /// [`crate::helmholtz::pruning::pruned_levels`] gives the levels the FMM prunes.
+    pub fn with_pruned_levels(mut self, levels: usize) -> Self {
+        self.kernel.pruned = levels;
+        self.select_tables();
+        self
+    }
+
+    /// The number of pruned levels, levels 0..n
+    /// ([`with_pruned_levels`](Self::with_pruned_levels)).
+    pub fn pruned_levels(&self) -> usize {
+        self.kernel.pruned
+    }
+
     /// Whether P2M and L2P run the batched kernels: a P2P kernel of `tetraleaf-simd` and no
     /// [`with_reference_leaves`](Self::with_reference_leaves); on Yukawa too, since Helmholtz
     /// CH2.1c (P2M) and CH2.1e (L2P).
@@ -2812,6 +2850,11 @@ impl<T: SimdScalar> Scratch<T> {
 }
 
 impl<T: SimdScalar> Kernel<T> {
+    /// Whether `level` is pruned (module documentation, "Pruning").
+    fn pruned(&self, level: usize) -> bool {
+        level < self.pruned
+    }
+
     /// Whether k is Yukawa's (module documentation, "Yukawa").
     fn yukawa(&self) -> bool {
         self.k.kind() == WavenumberKind::Yukawa
@@ -3599,12 +3642,19 @@ fn copy_first_degrees<T: SimdScalar>(from: &[T], q: usize, to: &mut [T], p: usiz
 /// tables (module documentation, "Execution" and "M2L").
 impl<T: SimdScalar + Equivalence + Default> FmmOperator for HelmholtzOperator<T> {
     fn p2m(&mut self, batch: P2m<'_, T>) {
+        if self.kernel.pruned(batch.level) {
+            return;
+        }
         let (level, start) = (batch.level, Instant::now());
         driver::p2m(&self.kernel, &mut self.execution, batch);
         self.kind_times[level][0] += start.elapsed();
     }
 
     fn m2m(&mut self, batch: M2m<'_, T>) {
+        // The parents' level (module documentation, "Pruning").
+        if self.kernel.pruned(batch.level) {
+            return;
+        }
         let (level, start) = (batch.level, Instant::now());
         driver::m2m(&self.kernel, &mut self.execution, batch);
         self.kind_times[level][1] += start.elapsed();
@@ -3617,6 +3667,9 @@ impl<T: SimdScalar + Equivalence + Default> FmmOperator for HelmholtzOperator<T>
     /// Each call's wall time is added to its level's [`m2l_times`](Self::m2l_times).
     fn m2l(&mut self, batch: M2l<'_, T>) {
         let level = batch.level;
+        if self.kernel.pruned(level) {
+            return;
+        }
         let start = Instant::now();
         if self.kernel.plane_wave_level(level).is_some() {
             self.plane_wave_m2l(batch);
@@ -3647,24 +3700,37 @@ impl<T: SimdScalar + Equivalence + Default> FmmOperator for HelmholtzOperator<T>
     }
 
     fn p2l(&mut self, batch: P2l<'_, T>) {
+        if self.kernel.pruned(batch.level) {
+            return;
+        }
         let (level, start) = (batch.level, Instant::now());
         driver::p2l(&self.kernel, &mut self.execution, batch);
         self.kind_times[level][4] += start.elapsed();
     }
 
     fn l2l(&mut self, batch: L2l<'_, T>) {
+        // The children's level; the parents' locals are zero on a pruned level.
+        if self.kernel.pruned(batch.level - 1) {
+            return;
+        }
         let (level, start) = (batch.level, Instant::now());
         driver::l2l(&self.kernel, &mut self.execution, batch);
         self.kind_times[level][2] += start.elapsed();
     }
 
     fn l2p(&mut self, batch: L2p<'_, T>) {
+        if self.kernel.pruned(batch.level) {
+            return;
+        }
         let (level, start) = (batch.level, Instant::now());
         driver::l2p(&self.kernel, &mut self.execution, batch);
         self.kind_times[level][3] += start.elapsed();
     }
 
     fn m2p(&mut self, batch: M2p<'_, T>) {
+        if self.kernel.pruned(batch.level) {
+            return;
+        }
         let (level, start) = (batch.level, Instant::now());
         driver::m2p(&self.kernel, &mut self.execution, batch);
         self.kind_times[level][5] += start.elapsed();
@@ -3685,6 +3751,9 @@ impl<T: SimdScalar + Equivalence + Default> FmmOperator for HelmholtzOperator<T>
 impl<T: SimdScalar + Equivalence + Default> PairOperator for HelmholtzOperator<T> {
     fn p2m(&mut self, leaf: MortonKey, sources: &[T], multipole: &mut [T]) {
         let level = morton::level(leaf) as usize;
+        if self.kernel.pruned(level) {
+            return;
+        }
         self.kernel
             .p2m(level, sources, multipole, self.execution.first());
     }
@@ -3699,6 +3768,9 @@ impl<T: SimdScalar + Equivalence + Default> PairOperator for HelmholtzOperator<T
     ) {
         debug_check_octant(child, parent, octant);
         let level = morton::level(parent) as usize;
+        if self.kernel.pruned(level) {
+            return;
+        }
         self.kernel.m2m(
             level,
             octant,
@@ -3722,6 +3794,9 @@ impl<T: SimdScalar + Equivalence + Default> PairOperator for HelmholtzOperator<T
             "the offset index of a V-list pair disagrees with its keys"
         );
         let level = morton::level(target) as usize;
+        if self.kernel.pruned(level) {
+            return;
+        }
         let child = morton::child_index(target);
         self.kernel.m2l(
             (level, offset, child),
@@ -3732,8 +3807,11 @@ impl<T: SimdScalar + Equivalence + Default> PairOperator for HelmholtzOperator<T
     }
 
     fn p2l(&mut self, source: MortonKey, target: MortonKey, sources: &[T], local: &mut [T]) {
-        let frame = relative_frame(target, source);
         let level = morton::level(target) as usize;
+        if self.kernel.pruned(level) {
+            return;
+        }
+        let frame = relative_frame(target, source);
         self.kernel
             .p2l(level, &frame, sources, local, self.execution.first());
     }
@@ -3748,6 +3826,9 @@ impl<T: SimdScalar + Equivalence + Default> PairOperator for HelmholtzOperator<T
     ) {
         debug_check_octant(child, parent, octant);
         let level = morton::level(child) as usize;
+        if self.kernel.pruned(level - 1) {
+            return;
+        }
         self.kernel.l2l(
             level,
             octant,
@@ -3759,6 +3840,9 @@ impl<T: SimdScalar + Equivalence + Default> PairOperator for HelmholtzOperator<T
 
     fn l2p(&mut self, leaf: MortonKey, local: &[T], target_input: &[T], output: &mut [T]) {
         let level = morton::level(leaf) as usize;
+        if self.kernel.pruned(level) {
+            return;
+        }
         self.kernel
             .l2p(level, local, target_input, output, self.execution.first());
     }
@@ -3771,8 +3855,11 @@ impl<T: SimdScalar + Equivalence + Default> PairOperator for HelmholtzOperator<T
         target_input: &[T],
         target_output: &mut [T],
     ) {
-        let frame = relative_frame(source, target);
         let level = morton::level(target) as usize;
+        if self.kernel.pruned(level) {
+            return;
+        }
+        let frame = relative_frame(source, target);
         self.kernel.m2p(
             level,
             &frame,

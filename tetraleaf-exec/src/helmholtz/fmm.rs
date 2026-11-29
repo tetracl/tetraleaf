@@ -31,15 +31,18 @@
 //!    routes hold. Only exact zeros go: the output is the rule off's as values (−0 and +0
 //!    equal);
 //! 7. the degree of every level ([`Degrees::resolve`]), the [`HelmholtzOperator`] with its
-//!    tables, on the pool, and the evaluator; the largest leaf is agreed on every rank.
+//!    tables, on the pool, and the evaluator; the largest leaf is agreed on every rank, and so
+//!    is the coarsest level holding an occupied leaf, from which [`HelmholtzFmmBuilder::pruning`]
+//!    prunes Yukawa's coarse levels (Helmholtz CH2.3a, [`pruning`](super::pruning)).
 //!    Under [`HelmholtzM2l::PlaneWave`]'s rule below ε = 10⁻⁶, and under the default
 //!    [`HelmholtzM2l::Auto`] at 10⁻⁸ ≤ ε < 10⁻⁷, the operator raises the
 //!    degree of each level with waves to the resolving degree (Helmholtz CH6.1g), and
 //!    [`HelmholtzFmm::degrees`] reports the degrees it runs at;
 //! 8. the leaf-scaled coordinates (CONVENTIONS §3.13).
 //!
-//! The degrees, the leaf level and the tables depend on k, the domain, ε and c_leaf only
-//! (proposal §2, constraint 9), so every rank finds the same.
+//! The degrees, the leaf level and the tables depend on k, the domain, ε and c_leaf only, and
+//! the pruned levels on those, θ_D and the tree's coarsest occupied leaf level (proposal §2,
+//! constraint 9), so every rank finds the same.
 //!
 //! # Evaluation
 //!
@@ -134,9 +137,9 @@ use super::{
     DegreeError, DegreeRule, Degrees, Densities, DensityError, DiagonalCosts, DiagonalShape,
     HelmholtzDiagonal, HelmholtzM2l, HelmholtzOperator, HelmholtzPhiStep, LevelShape, M2lOverride,
     OperatorError, Output, OverrideError, PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit,
-    RcrSplit, TableTimings, TransferBuild, Wavenumber, WavenumberKind, auto_batched_max_degree,
-    auto_batched_min_columns, auto_plane_wave_min_degree, diagonal_costs, min_leaf_level,
-    offset_class,
+    Pruning, PruningError, RcrSplit, TableTimings, TransferBuild, Wavenumber, WavenumberKind,
+    auto_batched_max_degree, auto_batched_min_columns, auto_plane_wave_min_degree, diagonal_costs,
+    min_leaf_level, offset_class, pruned_levels,
 };
 use crate::fmm::{FmmError, PointSet, SettingsError};
 use crate::geometry::{Domain, radius};
@@ -247,6 +250,9 @@ pub enum HelmholtzFmmError {
     /// An M2L override is refused ([`HelmholtzFmmBuilder::m2l_overrides`]).
     #[error("the M2L overrides: {0}")]
     M2lOverride(#[from] OverrideError),
+    /// The pruning threshold is refused ([`HelmholtzFmmBuilder::pruning`]).
+    #[error("the pruning: {0}")]
+    Pruning(#[from] PruningError),
     /// The input is invalid on another rank.
     #[error("the input is invalid on another rank")]
     OtherRank,
@@ -524,6 +530,7 @@ pub struct HelmholtzFmmBuilder {
     v_after_plan: VAfterPlan,
     v_raised_price: VRaisedPrice,
     m2l_overrides: Vec<M2lOverride>,
+    pruning: Pruning,
     pair_calls: bool,
 }
 
@@ -592,6 +599,7 @@ impl HelmholtzFmmBuilder {
             v_after_plan: VAfterPlan::Off,
             v_raised_price: VRaisedPrice::PerBox,
             m2l_overrides: Vec::new(),
+            pruning: Pruning::Off,
             pair_calls: false,
         }
     }
@@ -1086,6 +1094,18 @@ impl HelmholtzFmmBuilder {
         self
     }
 
+    /// Prunes Yukawa's coarse levels ([`pruning`](super::pruning); Helmholtz CH2.3a; default
+    /// [`Pruning::Off`]): with [`Pruning::Threshold`] and a tolerance, the levels
+    /// [`pruned_levels`] gives from k, the domain, ε, θ_D and the coarsest level holding an
+    /// occupied leaf (agreed over the ranks) do no far-field work and keep zero expansions
+    /// ([`HelmholtzOperator::with_pruned_levels`]). Nothing is pruned for real or complex k or
+    /// with named degrees. [`HelmholtzFmm::pruned_levels`] reports the levels. A θ_D that is not
+    /// finite and positive is refused by the build ([`HelmholtzFmmError::Pruning`]).
+    pub fn pruning(mut self, pruning: Pruning) -> Self {
+        self.pruning = pruning;
+        self
+    }
+
     /// For tests: run the operator pair by pair (`tetraleaf_plan::operator::PerPair`) in place
     /// of its level calls. The output is the same bit for bit.
     #[doc(hidden)]
@@ -1131,6 +1151,7 @@ impl HelmholtzFmmBuilder {
             return Err(HelmholtzFmmError::WxCrossover(w, x));
         }
         M2lOverride::check(&self.m2l_overrides)?;
+        self.pruning.check()?;
         if let Degrees::Tolerance(_) = self.degrees {
             // The tolerance's own check; the levels come with the plan.
             self.degrees.resolve(&self.k, &unit_domain(), 0)?;
@@ -1621,6 +1642,23 @@ impl HelmholtzFmmBuilder {
                 class_pairs: core::array::from_fn(|k| c[1 + k]),
             })
             .collect();
+        // The coarsest level holding an occupied leaf (a source or a target), agreed over the
+        // ranks, and the levels pruned from it (Helmholtz CH2.3a): counted on every rank,
+        // whatever the setting.
+        let leaves = plan.index().leaves();
+        let local = (0..points.source_leaves.counts.len())
+            .filter(|&j| points.source_leaves.counts[j] + points.target_leaves.counts[j] > 0)
+            .map(|j| leaves.level(j) as u64)
+            .min()
+            .unwrap_or(u64::MAX);
+        let mut occupied_level = 0u64;
+        comm.all_reduce_into(&local, &mut occupied_level, SystemOperation::min());
+        let pruned = match (self.pruning, tolerance) {
+            (Pruning::Threshold(theta), Some(epsilon)) if occupied_level != u64::MAX => {
+                pruned_levels(&self.k, &domain, epsilon, theta, occupied_level as usize)
+            }
+            _ => 0,
+        };
         timings.shapes = lap(&mut clock);
         // The operator's settings first, its tables once after them, on the pool (Helmholtz
         // CH4.0h).
@@ -1678,7 +1716,8 @@ impl HelmholtzFmmBuilder {
         .with_diagonal_build(self.diagonal_build)
         .with_diagonal(self.diagonal)
         .with_phi_step(self.phi_step)
-        .with_m2l_overrides(self.m2l_overrides.clone());
+        .with_m2l_overrides(self.m2l_overrides.clone())
+        .with_pruned_levels(pruned);
         if let Some(mul_add) = self.m2l_mul_add {
             operator = operator.with_m2l_mul_add(mul_add);
         }
@@ -1873,6 +1912,7 @@ impl HelmholtzFmmBuilder {
             v_crossovers: crossovers,
             v_crossovers_after: after,
             replanned,
+            pruning: self.pruning,
             build_timings: timings,
         })
     }
@@ -2442,6 +2482,8 @@ where
     v_crossovers_after: Option<Vec<f64>>,
     /// Whether a crossover rose after the plan, so the plan was built again.
     replanned: bool,
+    /// The pruning as built (Helmholtz CH2.3a).
+    pruning: Pruning,
     /// The build's wall time by step (Helmholtz CH4.0h).
     build_timings: HelmholtzBuildTimings,
 }
@@ -2833,6 +2875,17 @@ where
     /// The number of levels of the plan.
     pub fn nlevels(&self) -> usize {
         self.degrees.len()
+    }
+
+    /// The pruning setting as built ([`HelmholtzFmmBuilder::pruning`]; Helmholtz CH2.3a).
+    pub fn pruning(&self) -> Pruning {
+        self.pruning
+    }
+
+    /// The number n of pruned levels, levels 0..n, the same on every rank
+    /// ([`HelmholtzFmmBuilder::pruning`]; [`HelmholtzOperator::pruned_levels`]).
+    pub fn pruned_levels(&self) -> usize {
+        self.operator().pruned_levels()
     }
 
     /// The number of local leaves.
