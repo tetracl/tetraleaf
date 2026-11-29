@@ -5856,7 +5856,7 @@ request, using this template:
     P2M and L2P level calls return before the clock, and so do the M2M into it and the L2L out of
     it; the pair bodies skip the same pairs; no RCR M2L table or block and no Dense, Classes or
     Batched level there. The plan and the exchanges are unchanged.
-  - Record `docs/helmholtz/tasks/CH2.3a.md`; no report (no machine run); PR #NNN.
+  - Record `docs/helmholtz/tasks/CH2.3a.md`; no report (no machine run); PR #283.
 - Tests:
   - `tetraleaf-exec/tests/helmholtz/pruning.rs` (6): the rule by hand, monotone in κ and θ_D ε,
     exactly the levels within the bound and never the leaves' own; real and complex k prune
