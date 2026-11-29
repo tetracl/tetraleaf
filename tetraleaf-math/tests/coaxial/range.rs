@@ -1,5 +1,5 @@
 //! The start column's range (Helmholtz CH2.3b; review 2026-11-19, M13): `m2l_in_range` is true
-//! exactly where `CoaxialTable::m2l` builds without its start column's panic.
+//! exactly where `CoaxialTable::m2l` builds without panicking on its start column or an entry.
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
@@ -66,7 +66,7 @@ fn the_start_columns_limit_is_the_builds() {
                 );
             }
             // At the limit the table builds, finite in every entry; one above it the build
-            // panics on its start column.
+            // panics (on the start column or, from the order-0 column, an entry).
             let (p_src, p_tgt) = (l / 2, l - l / 2);
             let table = CoaxialTable::m2l(k, t, a, s, p_src, p_tgt);
             for m in 0..=p_src.min(p_tgt) {

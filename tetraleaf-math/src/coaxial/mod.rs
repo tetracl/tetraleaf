@@ -74,12 +74,13 @@
 //! span hundreds of orders of magnitude, and their smallest entries only ever multiply
 //! coefficients that the geometry makes equally small (S2 §4.2). The (S|R) start column
 //! s^l hₗ(k t) leaves the f64 range near l ≈ 175 when s = |k| a < 1 (S7 §2.3), so
-//! p_src + p_tgt is limited to about 170 on low-frequency levels; at shifts longer than an
-//! M2L's nearest the start column reaches further, but the entries the recursions form from
-//! it grow beyond it towards the middle of each anti-diagonal n + n′ = l and leave the range
-//! first (about l = 213 at t = 2√27, Helmholtz CH2.3b). The recursion's builders panic on a
-//! non-finite start value or, for (S|R), a non-finite entry (since CH2.3b; before it such an
-//! entry was kept), and [`m2l_in_range`] tells beforehand whether [`CoaxialTable::m2l`] would.
+//! p_src + p_tgt is limited to about 170 on low-frequency levels (at the M2L's nearest shift;
+//! about 212–216 at t = 2√27, further at s = 1 and under damping). The recursions start from
+//! the order-0 column E⁰_{n′0} = (−1)^{n′} √(2n′ + 1) ŝ_{n′}, about √(2l + 1) times the start
+//! value, which can overflow where the start column does not; the recursions carry that into
+//! the stored entries (Helmholtz CH2.3b). The recursion's builders panic on a non-finite start
+//! value or, for (S|R), a non-finite stored entry (since CH2.3b; before it such an entry was
+//! kept), and [`m2l_in_range`] tells beforehand whether [`CoaxialTable::m2l`] would.
 //! f32 is checked at p ≤ 8 only (§3.15 reserves it).
 //!
 //! # Panics
@@ -116,13 +117,13 @@ pub fn uses_recursion<T: RealScalar>(k: Complex<T>, a: T) -> bool {
 /// Whether [`CoaxialTable::m2l`] builds the table of these arguments within the working
 /// precision's range (Helmholtz CH2.3b; review 2026-11-19, M13). Under the rule's recursion the
 /// start column s^l hₗ(k t), l ≤ p_src + p_tgt, and every entry the recursions form from it
-/// must be finite: in f64 the start column leaves the range near l ≈ 175 at the nearest V
-/// offset, and at the farther ones the entries leave it first (the
-/// [module documentation](self), "Tested ranges"). It runs the build's own recursion and keeps
+/// must be finite: in f64 they leave the range near l ≈ 175 at the nearest V offset when
+/// s < 1, and near 212–216 at the farthest (the [module documentation](self), "Tested
+/// ranges"). It runs the build's own recursion and keeps
 /// nothing, O(p³) as the build; exactly where it is false, `m2l` panics, so a caller can refuse
 /// its inputs before it builds a table. The projection (Re(k) a above [`RECURSION_LIMIT`]) has
 /// no start column and is not checked: it is in range here by definition, its range the tested
-/// one of CONVENTIONS §3.15.
+/// one of CONVENTIONS §3.15; there k and s are not checked either.
 ///
 /// ```
 /// use tetraleaf_math::Complex;
@@ -137,7 +138,8 @@ pub fn uses_recursion<T: RealScalar>(k: Complex<T>, a: T) -> bool {
 ///
 /// # Panics
 ///
-/// As [`CoaxialTable::m2l`] for its arguments other than the start column.
+/// As [`CoaxialTable::m2l`] for its arguments other than the range, but for k and s under the
+/// projection (above).
 pub fn m2l_in_range<T: RealScalar>(
     k: Complex<T>,
     t: T,
@@ -313,7 +315,7 @@ impl<T: RealScalar> CoaxialTable<T> {
     /// # Panics
     ///
     /// Unless z ≠ 0 with Re z ≥ 0 and Im z ≥ 0, finite, and s in (0, 1]; if the start
-    /// column s^l hₗ(z), l ≤ p_src + p_tgt, is not finite.
+    /// column s^l hₗ(z), l ≤ p_src + p_tgt, or an entry is not finite (Helmholtz CH2.3b).
     pub fn singular_regular(z: Complex<T>, s: T, p_src: usize, p_tgt: usize) -> Self {
         check_wavenumber(z, "z");
         check_scale(s);

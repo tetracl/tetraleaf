@@ -1,8 +1,9 @@
 //! The f64 range of the RCR tables (Helmholtz CH2.3b; review 2026-11-19, M13;
 //! `tetraleaf_tables::helmholtz::range`): at the largest degree each predicate admits the tables
 //! build and apply finite, one degree above it the build panics (the translations' factor on
-//! `Shift::new`'s finiteness assert, the M2L on its start column or an entry); `check` names the first level out of range, keeps to its level
-//! mask, and passes every case of CH2.1b's matrix on a tree of the octree's full depth.
+//! `Shift::new`'s finiteness assert, the M2L on its start column or an entry); `check` names the
+//! first level out of range, keeps to its level mask, and passes every case of CH2.1b's matrix on
+//! a tree of the octree's full depth.
 //!
 //! Measure: finiteness of every output value of an application to a deterministic input (every
 //! coefficient of a table meets some input value, so a non-finite coefficient makes a

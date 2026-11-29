@@ -1195,7 +1195,8 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
     ///
     /// # Errors
     ///
-    /// [`OperatorError`]: a kind mismatch, no degrees.
+    /// [`OperatorError`]: a kind mismatch, no degrees, and the f64 range of the RCR tables
+    /// ([`OperatorError::Range`], [`check_range`](Self::check_range)).
     pub fn new(
         k: Wavenumber,
         densities: Densities,
@@ -1279,7 +1280,8 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
     ///
     /// # Errors
     ///
-    /// As [`new`](Self::new).
+    /// A kind mismatch, no degrees ([`OperatorError`]); the range of the tables is
+    /// [`check_range`](Self::check_range)'s, before [`build_tables`](Self::build_tables).
     pub fn unbuilt(
         k: Wavenumber,
         densities: Densities,
@@ -1378,6 +1380,11 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
 
     /// Builds the tables of the operator's settings ([`unbuilt`](Self::unbuilt)), once, on
     /// the pool's threads if it has one; nothing more on an operator with tables.
+    ///
+    /// # Panics
+    ///
+    /// If the settings' degrees leave f64's range ([`check_range`](Self::check_range), which
+    /// says so as an error first; Helmholtz CH2.3b), before any table is built.
     pub fn build_tables(mut self) -> Self {
         if self.unbuilt {
             self.unbuilt = false;
@@ -2946,7 +2953,9 @@ impl<T: SimdScalar> Kernel<T> {
     /// the M2L of every level from 2 that is not pruned and has no waves (`precisions`). That is
     /// a superset of the levels whose coaxial M2L tables are built (RCR's, Dense's, Classes' and
     /// Batched's; not the levels the diagonal form takes whole, which are decided later), and no
-    /// level of the degree rule's reaches the limit where the form runs.
+    /// level of the degree rule's reaches the limit where the form runs. The test hook
+    /// `with_m2l_tables_everywhere` also builds M2L tables on pruned levels and levels with waves,
+    /// which this leaves out: there a degree past the range still panics in the build.
     fn range(
         &self,
         degrees: &[usize],

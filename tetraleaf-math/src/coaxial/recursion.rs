@@ -48,9 +48,9 @@ fn all_finite<T: RealScalar>(values: &[Complex<T>]) -> bool {
 pub(super) enum Overflow {
     /// The start column s^l hₗ(z), l ≤ p_src + p_tgt, is not finite.
     StartColumn,
-    /// The start column is finite, but an entry the recursions form from it is not (the
-    /// entries grow beyond the start column's values towards the middle of each
-    /// anti-diagonal n + n′ = l).
+    /// The start column is finite, but a stored entry the recursions form from it is not:
+    /// the order-0 column they start from, √(2l + 1) times the start value, overflowed, and
+    /// the recursions carried it into the table.
     Entry,
 }
 

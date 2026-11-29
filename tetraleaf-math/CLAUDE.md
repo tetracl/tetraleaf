@@ -39,9 +39,10 @@ axes and next to the z-axis.
 Helmholtz CH2.3b (review 2026-11-19, M13) added `coaxial::m2l_in_range`: whether `CoaxialTable::m2l`
 builds within the working precision's range, by the build's own recursion (`recursion::try_build`,
 which `build` wraps) without keeping the table; the recursion's builders now also panic on a
-non-finite (S|R) entry, not only on the start column (at the farthest V offset the entries leave f64
-first, about p_src + p_tgt = 213 at t = 2√27 against 173–175 for the start column at t = 4 when
-s < 1); `tests/coaxial/range.rs` holds the predicate to the build at the limit and one above it.
+non-finite (S|R) entry, not only on the start column (the order-0 column the recursions start from,
+√(2l + 1) times the start value, overflows where the start column need not, and reaches the stored
+entries; limits p_src + p_tgt 173–175 at t = 4 and 212–216 at t = 2√27 when s < 1);
+`tests/coaxial/range.rs` holds the predicate to the build at the limit and one above it.
 
 ## Rules
 - Read docs/CONVENTIONS.md before changing any formula; never change a convention here.

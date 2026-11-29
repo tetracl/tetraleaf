@@ -12,8 +12,9 @@
 //!   example q_l ≤ 44 at the octree's deepest level 16 with κD = 10⁻². Beyond it the factor is
 //!   infinite and the coefficient infinite or, against an (S|S) entry Ê of order
 //!   (k̂ a_c)^{|n′ − n|} that underflowed, not a number, which the build's finiteness assert on
-//!   every coefficient (since CH3.1a) refuses with a panic partway through the build. Where the factor is finite so is each
-//!   coefficient: its large values meet |n′ − n| near q_l, where Ê is of order s_c^{q_l}.
+//!   every coefficient (since CH3.1a) refuses with a panic partway through the build. Where the
+//!   factor is finite so is each coefficient: its large values meet |n′ − n| near q_l, where Ê
+//!   is of order s_c^{q_l}.
 //!   [`translations_in_range`] forms the factor at (0, q_l) exactly as the build does.
 //! - **The M2L.** On a level whose coaxial M2L tables come from the recursion (Re(k̂) a ≤ 40,
 //!   Yukawa always), the (S|R) start column s^l hₗ(k̂ t), l ≤ 2 q_l, and the entries the
@@ -30,9 +31,9 @@
 //! level pair and the M2L of every level a caller names. It reads k̂₀, the degrees and the levels
 //! alone (constraint 9 of the proposal's §2), so every rank that passes the same agreed inputs
 //! refuses or none does. [`translation_limit`] and [`m2l_limit`] give the largest degree in range
-//! below a refused one. f32 tables are the f64 tables rounded, and their range is not stated or checked here
-//! (their M2L coefficients overflow f32 from q = 18 on level 2, silently, CH2.3b's probe):
-//! CONVENTIONS §3.15 reserves f32 (D3), and CH7.1 states and refuses its ranges.
+//! below a refused one. f32 tables are the f64 tables rounded, and their range is not stated or
+//! checked here (their M2L coefficients overflow f32 from q = 18 on level 2, silently, CH2.3b's
+//! probe): CONVENTIONS §3.15 reserves f32 (D3), and CH7.1 states and refuses its ranges.
 
 use tetraleaf_math::Complex;
 use tetraleaf_math::coaxial;

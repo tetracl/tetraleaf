@@ -76,8 +76,8 @@ to the user as a CONVENTIONS proposal.
   s < 1 and s = 1; the projection always in range.
 - `tetraleaf-tables` `tests/helmholtz/range.rs`:
   - the translation limit at s_P = 10⁻⁶ and 10⁻¹² (Yukawa, real and complex k): at q* the M2M and
-    L2L tables build finite (every entry), at q* + 1 the predicate refuses and the build's tables
-    hold a non-finite entry; `None` at s_P = 1;
+    L2L tables build and apply finite, at q* + 1 the predicate refuses and the build panics
+    (`Shift::new`'s finiteness assert); no limit at s_P = 1;
   - the M2L limit: at q* the level's 15 tables build, at q* + 1 the predicate refuses and the build
     panics;
   - `check`: each limit's first failing level named, the level masks respected, a whole octree's
@@ -112,6 +112,28 @@ inputs (above), not rerun.
   operator and FMM test covers it.
 - Risk: the start-column predicate must call `hankel_h` with the build's length (its values do not
   depend on the length, `recursion.rs`).
+
+## Results (found while implementing)
+
+- **The start column is not the only M2L limit.** At the farthest V offset (t = 2√27) the start
+  column stays finite to p_src + p_tgt = 213, but the recursion's entries overflow first (entry
+  (0, 107, 106) = −∞ at κ̂ = 10⁻⁶), and `recursion::build` checked only the start column. So
+  `coaxial::m2l_in_range` runs the build's own recursion (`recursion::try_build`, which `build` now
+  wraps, also panicking on a non-finite (S|R) entry). Limits (`tests/coaxial/range.rs`, debug, the
+  M6): at t = 4 with s < 1, 173–175; at t = 2√27, 212–216; at s = 1 and under damping further
+  (κ̂ = 1: 196/244; κ̂ = 10: 356/490; k̂ = 10: 369/531; k̂ = 5 + i: 297/404). On a level the nearest
+  offset binds: q* = 87 at k̂₂ = 0.01i and 0.3, 128 at 3 + 0.5i (`tests/helmholtz/range.rs`).
+- **The translations already panicked.** `Shift::new` asserts every coefficient finite (since
+  CH3.1a), so past either limit a build panicked partway through rather than keeping NaN; CH2.3b moves
+  the refusal before the build, as an error. Limits: q* = 51, 25, 51, 34 at s_P = 10⁻⁶ (Yukawa, real),
+  10⁻¹², 10⁻⁹ (complex), each within 1.5 of 308.25/log₁₀(1/s_P).
+- **f32.** f32 tables are the f64 tables rounded, unchecked: their M2L coefficients overflow f32
+  from q = 18 on level 2 (a probe in release at k̂₂ = 10⁻⁶i, 0.01i, 0.3: the first q with a
+  non-finite M2L output, all 316 offsets). An assert after the rounding failed
+  `plane_wave::auto_waves_by_the_machine_class_and_the_damping` (an f32 operator at degree 22, built to
+  check that f32 takes no waves, never applied), so it was withdrawn: f32 is reserved (D3), and the
+  finding is an Also on CH7.1.
+- **CH2.1b's matrix**: `check` passes for κD 10⁻²–10³, degrees 7, 15, 24 on levels 2–16.
 
 ## Pending runs
 
