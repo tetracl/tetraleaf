@@ -41,8 +41,8 @@ use tetraleaf_tables::helmholtz::plane_wave::quadrature::RHO_MAX;
 use tetraleaf_validate::fmm_accuracy::Distribution;
 use tetraleaf_validate::helmholtz_accuracy::{
     BUILD_PARTS, Case, Density, FORM_COSTS, Oracle, PLANE_WAVE_DIRECTION, Problem, RCR_COSTS, Row,
-    checksum, complex_k, peak_resident, reduce_checksum, reset_peak_resident, run, run_output,
-    sweep_crossovers,
+    TableFamily, checksum, complex_k, peak_resident, reduce_checksum, reset_peak_resident, run,
+    run_output, sweep_crossovers,
 };
 use tetraleaf_validate::helmholtz_boxes::{Errors, Reference, box_sample};
 use tetraleaf_validate::helmholtz_calibration::Curve;
@@ -717,6 +717,7 @@ fn helmholtz_accuracy_harness() {
     check_near_wx(&world);
     check_block_budget(&world);
     check_table_store(&world);
+    check_family_tables(&world);
     check_rcr_split(&world);
     check_diagonal(&world);
     check_defaults(&world);
@@ -1702,6 +1703,140 @@ fn check_diagonal(world: &SimpleCommunicator) {
             row_b.errors,
             row_n.errors
         );
+    }
+}
+
+/// Helmholtz CH2.2b3b: the M2L families' tables per level (`Row::family_tables`). On W1 at 3,000
+/// points, ε = 10⁻⁴, under Batched, PlaneWave and Rotation with the diagonal form by its rule, each
+/// sharing a store over kD = 15, 30 and 30 again: the three families on every level of the tree,
+/// in the build's order; a family's parts exactly on the levels its M2L runs on; per level the
+/// storeless run's parts and bytes; at kD = 30 after 15 Batched's and the waves' levels from 3
+/// built 0 and some reused (the octave), at kD = 30 again every part of every family taken from
+/// the store; the store's bytes after each family's build in the build's order, growing (equal on
+/// the warm run); the checksums and errors the storeless run's.
+fn check_family_tables(world: &SimpleCommunicator) {
+    let workload = Workload::W1n { n: 3000 };
+    let settings = [
+        ("Batched", HelmholtzM2l::Batched, HelmholtzDiagonal::Off),
+        ("PlaneWave", HelmholtzM2l::PlaneWave, HelmholtzDiagonal::Off),
+        ("the form", HelmholtzM2l::Rotation, HelmholtzDiagonal::Rule),
+    ];
+    // The problem and oracle of each kD, shared by the settings (they read no M2L setting).
+    let base = |kd: f64| case(workload, (kd, 0.0), Degrees::Tolerance(1e-4));
+    let inputs: Vec<(Problem, Oracle)> = [15.0, 30.0]
+        .into_iter()
+        .map(|kd| {
+            let c = base(kd);
+            let problem = Problem::new(&c);
+            let oracle = Oracle::sharded(complex_k(&c), &problem, c.gradients, 2, world);
+            (problem, oracle)
+        })
+        .collect();
+    for (name, m2l, diagonal) in settings {
+        let stores = TableStores::unbounded();
+        let mut last_plain: Option<Row> = None;
+        for (i, kd) in [15.0, 30.0, 30.0].into_iter().enumerate() {
+            let plain = Case {
+                m2l,
+                diagonal,
+                // Batched within 128 MiB (its f64 dense builds dominate debug runs): levels 2 and 3
+                // at kD = 15, level 3 alone at 30, which is level 2 of 15, so the octave reads it.
+                dense_budget: 128 << 20,
+                ..base(kd)
+            };
+            let stored = Case {
+                table_store: Some(stores.clone()),
+                ..plain.clone()
+            };
+            let (problem, oracle) = &inputs[i.min(1)];
+            // kD = 30 again: the storeless run is the one before.
+            let row_plain = match (i, last_plain.take()) {
+                (2, Some(row)) => row,
+                _ => run(&plain, problem, oracle, 1, world).expect("the FMM runs"),
+            };
+            let row = run(&stored, problem, oracle, 2, world).expect("the FMM runs");
+            let what = format!("{name}, run {i}, kD = {kd}");
+            assert_eq!(row.checksum, row_plain.checksum, "{what}");
+            assert_eq!(row.errors, row_plain.errors, "{what}");
+            let families: Vec<TableFamily> = row.family_tables.iter().map(|f| f.family).collect();
+            assert_eq!(families, TableFamily::ALL, "{what}");
+            // Where each family's M2L runs, by the row's own columns.
+            let runs_on = |family: TableFamily, l: usize| match family {
+                TableFamily::PlaneWaves => row.plane_wave[l].is_some(),
+                TableFamily::Matrices => row.dense_levels[l] && row.plane_wave[l].is_none(),
+                TableFamily::Diagonal => row.diagonal_classes[l] > 0,
+            };
+            let mut with_parts = 0;
+            for (f, f_plain) in row.family_tables.iter().zip(&row_plain.family_tables) {
+                let what = format!("{what}, {}", f.family.name());
+                assert_eq!(f.family, f_plain.family, "{what}");
+                assert_eq!(f.levels.len(), row.levels, "{what}");
+                assert_eq!(f_plain.store_bytes, None, "{what}");
+                assert!(f.store_bytes.is_some(), "{what}");
+                for (l, (t, t_plain)) in f.levels.iter().zip(&f_plain.levels).enumerate() {
+                    assert_eq!(
+                        t.built + t.reused > 0,
+                        runs_on(f.family, l),
+                        "{what}, level {l}: {:?}",
+                        f.levels
+                    );
+                    assert_eq!(t.built + t.reused, t_plain.built + t_plain.reused, "{what}");
+                    assert_eq!(t.bytes, t_plain.bytes, "{what}, level {l}");
+                    assert_eq!(t.k_hat, row.table_levels[l].k_hat, "{what}, level {l}");
+                    if t.built + t.reused > 0 {
+                        with_parts += 1;
+                        assert!(t.bytes > 0, "{what}, level {l}");
+                    }
+                    if t.built == 0 {
+                        assert_eq!(t.seconds, 0.0, "{what}, level {l}");
+                    }
+                    let octave = i == 1 && l >= 3 && f.family != TableFamily::Diagonal;
+                    if octave || i == 2 {
+                        assert_eq!(t.built, 0, "{what}, level {l}: {:?}", f.levels);
+                    }
+                }
+            }
+            // The setting's family runs somewhere at kD = 30 (the form passes no class at 15).
+            if i > 0 {
+                assert!(with_parts > 0, "{what}: {:?}", row.family_tables);
+            }
+            if i == 2 {
+                assert!(row.table_levels.iter().all(|t| t.built == 0), "{what}");
+            }
+            // The octave reads some level from 3 of the setting's family (the form's octave is
+            // tetraleaf-exec's `check_diagonal_store`: here it passes no class at kD = 15).
+            let own = match m2l {
+                HelmholtzM2l::Batched => Some(TableFamily::Matrices),
+                HelmholtzM2l::PlaneWave => Some(TableFamily::PlaneWaves),
+                _ => None,
+            };
+            if let (1, Some(own)) = (i, own) {
+                let f = row
+                    .family_tables
+                    .iter()
+                    .find(|f| f.family == own)
+                    .expect("the family");
+                assert!(
+                    f.levels[3..].iter().any(|t| t.reused > 0),
+                    "{what}: {:?}",
+                    f.levels
+                );
+            }
+            // An unbounded store only grows: each family's bytes after its build at most the next
+            // family's, the diagonal form's at most the RCR tables', built last.
+            let bytes: Vec<usize> = row
+                .family_tables
+                .iter()
+                .filter_map(|f| f.store_bytes)
+                .chain(row.table_store_bytes)
+                .collect();
+            assert_eq!(bytes.len(), 4, "{what}");
+            assert!(bytes.windows(2).all(|w| w[0] <= w[1]), "{what}: {bytes:?}");
+            if i == 2 {
+                assert!(bytes.windows(2).all(|w| w[0] == w[1]), "{what}: {bytes:?}");
+            }
+            last_plain = Some(row_plain);
+        }
     }
 }
 

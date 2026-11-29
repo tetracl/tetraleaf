@@ -235,15 +235,23 @@
 //! its parts (`Row::build_parts`, in the order of `BUILD_PARTS`, each the slowest rank's;
 //! the operator's tables by part within "operator"), the evaluation and the checksum.
 //!
-//! `--table-store MB` (Helmholtz CH2.2a) builds every run's RCR tables (and since CH2.2b2 the
-//! diagonal form's, which count against the same cap) in one store of MB megabytes per rank and
-//! precision (`Case::table_store`, `HelmholtzFmmBuilder::table_store`),
-//! shared by every run of the launch in its order (every kD, ε, M2L and thread count), so a
-//! sweep of kD in octaves takes the levels it shares with the runs before, and a run after the
-//! first at one kD (another thread count or M2L) builds warm: its build time is not the cold
-//! one's. With it, or with `--levels`, a table "RCR tables by level" has a row
-//! per run and level (`Row::table_levels`): k̂_l, p_l and q_l, the parts built and reused, the
-//! built parts' thread-seconds and the level's MB, and per run the store's MB.
+//! `--table-store MB` (Helmholtz CH2.2a) builds every run's RCR tables (since CH2.2b2 also the
+//! diagonal form's, and since CH2.2b3a the exponential M2L's and the matrices of Dense, Classes
+//! and Batched) in one store of MB megabytes per rank and precision (`Case::table_store`,
+//! `HelmholtzFmmBuilder::table_store`). Every family counts against the cap, which evicts the
+//! least recently used parts after each build of the store: the waves', the matrices', the
+//! diagonal form's (two per level, coarse first) and the RCR tables', in that order. A cap below
+//! one operator's tables so evicts parts a later build of the same operator would read
+//! (Helmholtz CH2.2b3b, its report §5). The
+//! store is shared by every run of the launch in its order (every kD, ε, M2L and thread count),
+//! so a sweep of kD in octaves takes the levels it shares with the runs before, and a run after
+//! the first at one kD (another thread count or M2L) builds warm: its build time is not the cold
+//! one's. With it, or with `--levels`, a table "RCR tables by level" has a row per run and level (`Row::table_levels`): k̂_l, p_l and q_l, the parts built and reused, the
+//! built parts' thread-seconds and the level's MB, and per run the store's MB. A table "M2L
+//! tables by level" (Helmholtz CH2.2b3b) has the same columns and a "family" (`waves`,
+//! `matrices`, `diagonal`; `Row::family_tables`) for each family's levels with a part, built or
+//! reused; its k̂_l, p and q are the level's (the RCR tables'), its "store MB" the store's after
+//! that family's build.
 //!
 //! Run in release mode, on any number of ranks (each rank passes a contiguous block of
 //! the points, the oracle is sharded over the ranks, rank 0 prints), with one BLAS
@@ -1202,6 +1210,7 @@ fn main() {
     let mut leaf_rows: Vec<String> = Vec::new();
     let mut build_rows: Vec<String> = Vec::new();
     let mut table_rows: Vec<String> = Vec::new();
+    let mut family_rows: Vec<String> = Vec::new();
     let mut diagonal_rows: Vec<String> = Vec::new();
     let mut time_rows: Vec<String> = Vec::new();
     let mut leaf_operators: Vec<String> = Vec::new();
@@ -1721,6 +1730,41 @@ fn main() {
                     })
                     .collect()
             };
+            // The rows of the table "M2L tables by level" (Helmholtz CH2.2b3b): a row per
+            // family and level with a part, built or reused.
+            let family_lines = |row: &Row| -> Vec<String> {
+                let mut lines = Vec::new();
+                for family in &row.family_tables {
+                    for (l, t) in family.levels.iter().enumerate() {
+                        if t.built + t.reused == 0 {
+                            continue;
+                        }
+                        lines.push(format!(
+                            "| {} | {} | {kd_string} | {degrees_name} | {} | {} × {} | {} | {l} \
+                             | {:.6} + {:.6}i | {} | {} | {} | {} | {:.4} | {:.2} | {} |",
+                            workload.name(),
+                            problem.len(),
+                            setting_name(row),
+                            row.ranks,
+                            row.threads,
+                            family.family.name(),
+                            t.k_hat.0,
+                            t.k_hat.1,
+                            t.degree,
+                            t.m2l_degree,
+                            t.built,
+                            t.reused,
+                            t.seconds,
+                            t.bytes as f64 / 1e6,
+                            match family.store_bytes {
+                                Some(b) => format!("{:.2}", b as f64 / 1e6),
+                                None => "–".into(),
+                            },
+                        ));
+                    }
+                }
+                lines
+            };
             // The rows of the table "Leaf operators" (Helmholtz CH4.0d3): the run's, and with
             // `--levels` one per level with P2P, P2L or M2P work.
             let operator_lines = |row: &Row| -> Vec<String> {
@@ -2060,6 +2104,7 @@ fn main() {
                                                     || arguments.table_store.is_some()
                                                 {
                                                     table_rows.extend(table_lines(&row));
+                                                    family_rows.extend(family_lines(&row));
                                                 }
                                                 leaf_operators.extend(operator_lines(&row));
                                             }
@@ -2352,6 +2397,22 @@ fn main() {
                  | ---: | ---: | ---: |"
             );
             for line in &table_rows {
+                println!("{line}");
+            }
+        }
+        if !family_rows.is_empty() {
+            println!();
+            println!("## M2L tables by level");
+            println!();
+            println!(
+                "| Workload | N | kD | degrees | M2L | ranks × threads | family | level | k̂_l | p \
+                 | q | built | reused | thread-s | MB | store MB |"
+            );
+            println!(
+                "| --- | ---: | --- | --- | --- | --- | --- | ---: | --- | ---: | ---: | ---: \
+                 | ---: | ---: | ---: | ---: |"
+            );
+            for line in &family_rows {
                 println!("{line}");
             }
         }

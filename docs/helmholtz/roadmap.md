@@ -7,11 +7,11 @@ Progress is logged in `docs/helmholtz/progress.md`; each task's plan is
 `docs/helmholtz/tasks/<ID>.md`; each milestone's gate report is
 `docs/helmholtz/gates/<milestone>.md`.
 
-Status (2026-11-29, after CH2.2b3a): **H1, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`, 2026-11-19;
+Status (2026-11-29, after CH2.2b3b): **H1, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`, 2026-11-19;
 `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H6.md`, 2026-11-12). Item 15, Yukawa on
-the host: CH2.1, CH2.1e, CH2.2a, CH2.2b1 and CH2.2b2 merged; CH2.2b3 split into a and b, CH2.2b3a
-(Dense's, Classes', Batched's and the waves' tables per level in the store, bit for bit) done in its
-PR; next CH2.2b3b (the harness's table reports and the sweep on Kathleen), then CH2.3 and CH2.1d. Eight H4 tasks
+the host: CH2.1, CH2.1e and CH2.2 done with CH2.2b3b in its PR (every table family per level in the
+store and reported; the Kathleen sweep under the defaults); CH2.2c (a capped store's lost octave) added
+there, on the list before CH2.3 (signed off 2026-11-29); next CH2.2c, then CH2.3 and CH2.1d. Eight H4 tasks
 stay open off the list, and so does CH4.9c. The project was renamed tetraleaf on 2026-11-21. HR, H0, H2, H5, H7, H8 and H9 are open; of H0,
 CH0.4, CH0.6 and CH0.9 are done, and of H7, CH7.5a–c. The history of this line until H6.G is in
 `progress.md` and in this file's history (`git show 4b5b37f:docs/helmholtz/roadmap.md`); until H1.G
@@ -25,7 +25,7 @@ until CH4.9a2b in `git show 9401720:docs/helmholtz/roadmap.md`; until CH4.9b1 in
 c2ccf51:docs/helmholtz/roadmap.md`; until CH4.9b2 in `git show 2a65aa1:docs/helmholtz/roadmap.md`;
 until CH2.1a in `git show 72bcf40:docs/helmholtz/roadmap.md`; until CH2.1b in `git show
 2413c5b:docs/helmholtz/roadmap.md`; until CH2.1c in `git show b8d37fc:docs/helmholtz/roadmap.md`; until CH2.1e in `git show
-4f8027d:docs/helmholtz/roadmap.md`; until CH2.2a in `git show 49208e4:docs/helmholtz/roadmap.md`; until CH2.2b1 in `git show 63a7a4f:docs/helmholtz/roadmap.md`; until CH2.2b2 in `git show f47d676:docs/helmholtz/roadmap.md`; until CH2.2b3a in `git show 98ca266:docs/helmholtz/roadmap.md`.
+4f8027d:docs/helmholtz/roadmap.md`; until CH2.2a in `git show 49208e4:docs/helmholtz/roadmap.md`; until CH2.2b1 in `git show 63a7a4f:docs/helmholtz/roadmap.md`; until CH2.2b2 in `git show f47d676:docs/helmholtz/roadmap.md`; until CH2.2b3a in `git show 98ca266:docs/helmholtz/roadmap.md`; until CH2.2b3b in `git show 40814db:docs/helmholtz/roadmap.md`.
 
 ## How `/next-task` reads this file
 
@@ -118,10 +118,11 @@ on the diagonal levels).
 14. CH4.9a (CH4.9a1, CH4.9a2a, CH4.9a2b; split on 2026-11-26 and 2026-11-27), CH4.9b (CH4.9b1, CH4.9b2; split on 2026-11-27) The Helmholtz leaf expansions P2M and
     L2P by SIMD kernels (added on 2026-11-26 after CH4.6a2, the user: "Yes. Add P2M and L2P to the
     priority list as tasks")
-15. CH2.1 (CH2.1a–c; split on 2026-11-28), CH2.1e, CH2.2 (CH2.2a, CH2.2b1–b3, CH2.2b3a–b; split on 2026-11-28), CH2.3, CH2.1d, CH2.5 and H2.G Yukawa on the
+15. CH2.1 (CH2.1a–c; split on 2026-11-28), CH2.1e, CH2.2 (CH2.2a, CH2.2b1–b3, CH2.2b3a–b; split on 2026-11-28), CH2.2c, CH2.3, CH2.1d, CH2.5 and H2.G Yukawa on the
     host (added on 2026-11-24 at the H4 gate; D4 signed off at CH2.1b; CH2.1d added at CH2.1b, after
     CH2.3, the user on #274, 2026-11-28: "Q1 and Q2 as recommended"; CH2.1e added at CH2.1c, after
-    it, the user on #275, 2026-11-28: "Q1 and Q2 as recommended")
+    it, the user on #275, 2026-11-28: "Q1 and Q2 as recommended"; CH2.2c added at CH2.2b3b, before
+    CH2.3, the user on #281, 2026-11-29: "Q1 as recommended")
 16. CH5.1, CH5.2, CH5.3 and H5.G Complex wavenumber (added on 2026-11-24 at the H4 gate)
 
 Off the list, in file order: CH0.8b, CH0.5 and H0.G; CHR.3 and CH4.6b (moved off at CH0.9 by D7, the user on #264, 2026-11-26: "Q1-3 as recommended"); CH4.0f (the user, 2026-11-12, on #211);
@@ -376,24 +377,20 @@ history (`git show 8475009:docs/helmholtz/roadmap.md`).
   `LeafL2p` restates `l2p_yukawa` (`LeafOutput::planes`); within CH4.9b2's contract with e's condition
   (1.94 of C = 10 in f64, 0.64 in f32); the FMM's errors 1.0000× the reference leaves' on CH2.1b's 114
   cases, within ε; L2P 0.21–0.28× per level on Kathleen. No sign-off.
-- [ ] **CH2.2 Per-level tables with per-level cache keys.** *Done when:* build cost and
-  memory reported; levels reused across an octave sweep. *Needs:* CH2.1, D4. Split on 2026-11-28
-  into CH2.2a and CH2.2b by `/next-task`'s size rule (five table families: the RCR tables of every
-  path first, then the M2L families); CH2.2 is done when both are:
+- [x] **CH2.2 Per-level tables with per-level cache keys.** Done with CH2.2a and CH2.2b (below): every
+  table family per level in an in-memory store, its build and memory reported per family and level,
+  levels reused across an octave sweep (`tetraleaf-validate/results/helmholtz-ch2-2a.md`,
+  `helmholtz-ch2-2b3b.md`). *Done when:* build cost and memory reported; levels reused across an
+  octave sweep. *Needs:* CH2.1, D4. Split on 2026-11-28 into CH2.2a and CH2.2b:
 - [x] **CH2.2a The RCR tables per level in a store.** Report: `tetraleaf-validate/results/helmholtz-ch2-2a.md`.
   `tetraleaf_tables::helmholtz::store`, `HelmholtzFmmBuilder::table_store`; tables and outputs with a
   store bit for bit without; an octave on W1 (10⁶) reuses every RCR part of levels 3–6, 0.88–0.94× the
   RCR tables' time at kD 500–1000 (the new level 2 dominates); the same k again 0.66× the build.
   Signed off on #277 ("Q1 and Q2 as recommended"): no on-disk store, §6.3 and §7 amended; the
   unread RCR M2L tables an Also on CH2.2b.
-- [ ] **CH2.2b The M2L tables per level in the store.** Dense, Classes, Batched, the exponential
-  M2L's and the diagonal form's tables keyed per level (k̂_l, the degree, the per-class choices,
-  N_φ, the transfer build, the quadrature's precision and reach) in CH2.2a's store. *Done when:*
-  each family with the store bit for bit without it; the sweep under the library's defaults with
-  each level's build cold and warm, on Kathleen. *Needs:* CH2.2a. Split on 2026-11-28 into
-  CH2.2b1–b3 by `/next-task`'s size rule (three crates; the unread tables first, since they are
-  most of the RCR build at kD ≥ 500, then the family the defaults build at high kD, then the
-  rest with the sweep); CH2.2b is done when all three are:
+- [x] **CH2.2b The M2L tables per level in the store.** Done with CH2.2b1–b3 (below): Dense,
+  Classes, Batched, the exponential M2L's and the diagonal form's tables keyed per level in CH2.2a's
+  store, bit for bit. *Needs:* CH2.2a. Split on 2026-11-28 into CH2.2b1–b3:
 - [x] **CH2.2b1 The RCR M2L tables only where an RCR pair reads them.** Report:
   `tetraleaf-validate/results/helmholtz-ch2-2b1.md`. Every level's M2L chosen first, RCR's M2L tables
   and blocks only on levels with an RCR pair; outputs bit for bit (tests; Kathleen checksums `main`'s);
@@ -403,26 +400,32 @@ history (`git show 8475009:docs/helmholtz/roadmap.md`).
   `docs/helmholtz/tasks/CH2.2b2.md`. Each class's transfer functions per (k̂_l, p, class, build) and
   the conversions per (p, s) in the store, held by `Arc`; tables and outputs bit for bit, cold, warm
   and at k doubled with every diagonal level from 3 reused (tests). No sign-off.
-- [ ] **CH2.2b3 Dense, Classes, Batched and the exponential M2L in the store, and the sweep.** Each
-  family's level tables keyed per level (k̂_l, the degree; the class transforms by degree; the
-  exponential M2L's level by κ_l, the degree, the precision and the reach) in CH2.2a's store.
-  *Done when:* each family with the store bit for bit without it; the sweep under the library's
-  defaults (W1 at 10⁶ points, kD 62.5–1000) with each level's build cold and warm, on Kathleen.
-  *Needs:* CH2.2b2. *Machines:* Kathleen. Split on 2026-11-28 into CH2.2b3a and CH2.2b3b by
-  `/next-task`'s size rule (three crates and a Kathleen sweep: the families in the store first,
-  then the harness and the sweep); CH2.2b3 is done when both are:
+- [x] **CH2.2b3 Dense, Classes, Batched and the exponential M2L in the store, and the sweep.** Done
+  with CH2.2b3a and CH2.2b3b (below). *Needs:* CH2.2b2. *Machines:* Kathleen. Split on 2026-11-28
+  into CH2.2b3a and CH2.2b3b:
 - [x] **CH2.2b3a Dense, Classes, Batched and the exponential M2L in the store.** Record:
   `docs/helmholtz/tasks/CH2.2b3a.md`. Each level's matrices per (family, k̂_l, p_l), Classes'
   transforms per degree, a wave level per (k̂_l, p, precision, reach), held by `Arc`; tables and
   outputs bit for bit, cold, warm and at k doubled with the levels from 3 reused (tests);
   `HelmholtzFmm::{matrix_table_build, plane_wave_table_build}`. No sign-off.
-- [ ] **CH2.2b3b The harness's table reports and the sweep.** The harness reports every family's
-  parts per level (the RCR tables', the diagonal form's, the matrices', the waves'). *Done when:*
-  the sweep under the library's defaults (W1 at 10⁶ points, kD 62.5–1000) with each level's build
-  cold and warm, on Kathleen. *Needs:* CH2.2b3a. *Machines:* Kathleen. Also (CH2.2b2): the diagonal
-  form's parts per level are `HelmholtzFmm::diagonal_table_build` (not yet in the harness), and they
-  count against `--table-store`'s cap, each `build_in` its own build of the LRU order, before the
-  RCR tables' (and since CH2.2b3a the matrices' and the waves' before them too).
+- [x] **CH2.2b3b The harness's table reports and the sweep.** Report:
+  `tetraleaf-validate/results/helmholtz-ch2-2b3b.md`. `helmholtz_accuracy`'s "M2L tables by level"
+  (`Row::family_tables`); W1 at 10⁶, kD 62.5–1000 under the defaults (Kathleen 677476): warm tables
+  0.67–0.81× cold, level 2's diagonal parts 70 % at kD = 1000; the same k again 0.11×; every family
+  named reuses its levels from 3; checksums the storeless ones. A cap below one operator's tables
+  (256 MiB) loses the octave → CH2.2c, on the list before CH2.3 (the user on #281: "Q1 as
+  recommended").
+- [ ] **CH2.2c One store build per operator.** Each `build_in` call is one build of the store's LRU
+  order (its hits read, its misses put, then eviction), and the operator makes many: the diagonal
+  form two per level, coarse first. Under a store capped below one operator's tables, level 2's new
+  parts evict the finer levels' and the RCR tables' before their calls read them (CH2.2b3b report
+  §5: at 256 MiB the store supplied no part to kD = 1000, its tables 2.73 s against 2.63 s cold).
+  *Done when:* a store build spans several `build_in` calls with eviction at its end
+  (`tetraleaf-tables`' store API), and `select_tables` makes one across its families and levels
+  (`tetraleaf-exec`); the capped sweep (`tools/helmholtz/ch2-2b3b-runs.sh capped`, 256 MiB) reuses at
+  every kD what the uncapped store reuses, outputs bit for bit (tests: a cap below one operator's
+  tables, warm and at k doubled). *Needs:* CH2.2b3b. Added at CH2.2b3b; on the priority list in item 15
+  before CH2.3, signed off 2026-11-29: "Q1 as recommended" (#281, question 1).
 - [ ] **CH2.3 Pruning and the calibration of p_l.** *Done when:* the relative error within
   target for κD from 10⁻² to 10³; on pruned levels the V, W and X lists empty and the buffers
   zeroed; the same levels pruned on both ranks of a two-rank run; θ_D set. Also (CH1.3c, the

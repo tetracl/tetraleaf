@@ -114,6 +114,7 @@ use tetraleaf_tables::helmholtz::diagonal::{
 };
 use tetraleaf_tables::helmholtz::plane_wave::Precision;
 use tetraleaf_tables::helmholtz::plane_wave::merge::plane_wave_degree;
+use tetraleaf_tables::helmholtz::store::TableBuild;
 
 use crate::SplitMix64;
 use crate::helmholtz_workloads::{SEED, Workload};
@@ -258,9 +259,11 @@ pub struct Case {
     /// (`HelmholtzFmmBuilder::v_raised_price`, Helmholtz CH4.3b2d; `None` in [`Case::new`], the
     /// library's).
     pub v_raised_price: Option<VRaisedPrice>,
-    /// The stores of the RCR tables' parts, and since Helmholtz CH2.2b2 the diagonal form's
-    /// (`HelmholtzFmmBuilder::table_store`, Helmholtz CH2.2a; `None` in [`Case::new`] and [`Case::defaults`]: every part built for the case
-    /// alone). Cases that share the stores share the parts of their levels.
+    /// The stores of the RCR tables' parts, since Helmholtz CH2.2b2 the diagonal form's and since
+    /// CH2.2b3a the exponential M2L's and the matrices' of Dense, Classes and Batched
+    /// (`HelmholtzFmmBuilder::table_store`, Helmholtz CH2.2a; `None` in [`Case::new`] and
+    /// [`Case::defaults`]: every part built for the case alone). Cases that share the stores
+    /// share the parts of their levels; every family counts against the store's cap.
     pub table_store: Option<TableStores>,
 }
 
@@ -706,9 +709,10 @@ pub fn sweep_crossovers(degrees: &[usize]) -> Vec<usize> {
 }
 
 /// One level's share of the build of the RCR tables (Helmholtz CH2.2a; `tetraleaf_tables::
-/// helmholtz::store::LevelBuild` with the level's wavenumber and degrees): the parts its
-/// tables hold, built or reused, are the same on every rank (each builds every level), the
-/// seconds and bytes the largest rank's.
+/// helmholtz::store::LevelBuild` with the level's wavenumber and degrees), or since Helmholtz
+/// CH2.2b3b of an M2L family's tables ([`FamilyTables`]): the parts its tables hold, built or
+/// reused, are the same on every rank (each builds every level), the seconds and bytes the
+/// largest rank's.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TableLevel {
     /// k̂_l = k r_l, (Re, Im).
@@ -734,7 +738,17 @@ fn table_levels<C: CommunicatorCollectives>(
     fmm: &HelmholtzFmm<'_, f64, C>,
     comm: &C,
 ) -> (Vec<TableLevel>, Option<usize>) {
-    let report = fmm.table_build();
+    reduce_table_build(fmm, fmm.table_build(), comm)
+}
+
+/// `report`, a build per level of one of the FMM's table families, reduced over the ranks
+/// ([`TableLevel`], with the level's k̂_l and degrees of the RCR tables), and the store's bytes
+/// after it, the largest rank's (`None` without a store).
+fn reduce_table_build<C: CommunicatorCollectives>(
+    fmm: &HelmholtzFmm<'_, f64, C>,
+    report: &TableBuild,
+    comm: &C,
+) -> (Vec<TableLevel>, Option<usize>) {
     let tables = fmm.operator().tables();
     let local: Vec<f64> = report
         .levels
@@ -769,6 +783,77 @@ fn table_levels<C: CommunicatorCollectives>(
         .collect();
     let store = *largest.last().expect("the store's entry");
     (levels, (store >= 0.0).then_some(store as usize))
+}
+
+/// A table family of the M2L besides the RCR tables (Helmholtz CH2.2b3b), in the order the
+/// operator builds them (`HelmholtzOperator::select_tables`: the waves, the matrices, the
+/// diagonal form, then the RCR tables).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TableFamily {
+    /// The exponential M2L's tables (`HelmholtzFmm::plane_wave_table_build`).
+    PlaneWaves,
+    /// The dense, class or batched M2L's matrices, Classes' transforms included
+    /// (`HelmholtzFmm::matrix_table_build`).
+    Matrices,
+    /// The diagonal form's transfer functions and conversions
+    /// (`HelmholtzFmm::diagonal_table_build`).
+    Diagonal,
+}
+
+impl TableFamily {
+    /// The families in the operator's build order.
+    pub const ALL: [TableFamily; 3] = [
+        TableFamily::PlaneWaves,
+        TableFamily::Matrices,
+        TableFamily::Diagonal,
+    ];
+
+    /// The family's name in the example's table "M2L tables by level".
+    pub fn name(self) -> &'static str {
+        match self {
+            TableFamily::PlaneWaves => "waves",
+            TableFamily::Matrices => "matrices",
+            TableFamily::Diagonal => "diagonal",
+        }
+    }
+}
+
+/// One family's build of its tables per level (Helmholtz CH2.2b3b), reduced over the ranks as
+/// [`Row::table_levels`] is: a [`TableLevel`] per level of the tree (no parts on the levels
+/// without the family; k̂_l, p_l and q_l the level's, as the RCR tables have them, not a raised
+/// level's degree), and the store's bytes after the family's build.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FamilyTables {
+    /// The family.
+    pub family: TableFamily,
+    /// Per level, as [`TableLevel`] says.
+    pub levels: Vec<TableLevel>,
+    /// The store's bytes after this family's build, the largest rank's, if the case had one.
+    pub store_bytes: Option<usize>,
+}
+
+/// The builds of the M2L families' tables per level, reduced over the ranks
+/// ([`FamilyTables`], in [`TableFamily::ALL`]'s order).
+fn family_tables<C: CommunicatorCollectives>(
+    fmm: &HelmholtzFmm<'_, f64, C>,
+    comm: &C,
+) -> Vec<FamilyTables> {
+    TableFamily::ALL
+        .into_iter()
+        .map(|family| {
+            let report = match family {
+                TableFamily::PlaneWaves => fmm.plane_wave_table_build(),
+                TableFamily::Matrices => fmm.matrix_table_build(),
+                TableFamily::Diagonal => fmm.diagonal_table_build(),
+            };
+            let (levels, store_bytes) = reduce_table_build(fmm, report, comm);
+            FamilyTables {
+                family,
+                levels,
+                store_bytes,
+            }
+        })
+        .collect()
 }
 
 /// The outcome of one [`Case`] at one thread count.
@@ -1006,6 +1091,9 @@ pub struct Row {
     pub table_levels: Vec<TableLevel>,
     /// The store's bytes after the build, the largest rank's, if the case had one.
     pub table_store_bytes: Option<usize>,
+    /// The builds of the M2L families' tables per level (Helmholtz CH2.2b3b: the waves', the
+    /// matrices' and the diagonal form's, [`FamilyTables`] in [`TableFamily::ALL`]'s order).
+    pub family_tables: Vec<FamilyTables>,
     /// The FMM's resident memory over its build and evaluations (Helmholtz CH4.4a), `None`
     /// where some rank cannot reset and read its peak ([`Memory`]).
     pub memory: Option<Memory>,
@@ -1444,6 +1532,7 @@ pub fn run_output<C: CommunicatorCollectives>(
     let output = output.expect("at least one evaluation");
     let memory = Memory::reduce(resident_before, peak_resident(), comm);
     let (table_levels, table_store_bytes) = table_levels(&fmm, comm);
+    let family_tables = family_tables(&fmm, comm);
     let errors = errors(&output, problem, &block, oracle, comm);
     let checksum = reduce_checksum(checksum(&output, block.start), comm);
     let mut leaves = 0usize;
@@ -1747,6 +1836,7 @@ pub fn run_output<C: CommunicatorCollectives>(
             .unwrap_or_default(),
         table_levels,
         table_store_bytes,
+        family_tables,
         memory,
         errors,
         checksum,
