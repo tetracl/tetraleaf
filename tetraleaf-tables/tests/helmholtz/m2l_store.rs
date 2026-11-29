@@ -215,8 +215,7 @@ fn check_family<T: RealScalar, F: Family<T>>(k: C) {
     );
     let report = octave.report();
     assert!(report.levels[2].built >= 1, "{what}: the new coarse level");
-    for l in 3..OCTAVE.len() {
-        let level = &report.levels[l];
+    for (l, level) in report.levels.iter().enumerate().skip(3) {
         // Classes' transforms are of the largest degree, 6 on level 2 at 2k̂₀: new, there.
         assert_eq!(
             (level.built, level.reused),
@@ -368,17 +367,13 @@ fn the_exponential_m2l_in_a_store_is_its_build_without_one() {
     );
     assert_eq!(format!("{shifted:?}"), format!("{fresh:?}"), "the octave");
     let report = shifted.build_report();
-    for l in 3..octave.len() {
+    for (l, level) in report.levels.iter().enumerate().skip(3) {
         let expected = if shifted.level(l).is_some() {
             (0, 1)
         } else {
             (0, 0)
         };
-        assert_eq!(
-            (report.levels[l].built, report.levels[l].reused),
-            expected,
-            "octave level {l}"
-        );
+        assert_eq!((level.built, level.reused), expected, "octave level {l}");
     }
     assert_eq!(report.levels[2].built, 1, "the new coarse level");
 
