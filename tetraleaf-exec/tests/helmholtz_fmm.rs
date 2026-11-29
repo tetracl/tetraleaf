@@ -154,9 +154,9 @@ use mpi::traits::{Communicator, CommunicatorCollectives, Equivalence};
 use tetraleaf_exec::fmm::{FmmError, SettingsError};
 use tetraleaf_exec::helmholtz::{
     C_LEAF, ChargeKind, Charges, DEFAULT_C_LEAF, DEFAULT_DENSE_BUDGET, DEFAULT_DENSE_NODE_BUDGET,
-    DEFAULT_DIAGONAL_BUILD, DEFAULT_PLANE_WAVE_NODE_BUDGET, DIAGONAL_COSTS_NEON, Degrees,
-    DensityError, DiagonalCosts, DiagonalTimes, HelmholtzDiagonal, HelmholtzFmm,
-    HelmholtzFmmBuilder, HelmholtzFmmError, HelmholtzM2l, LeafVShape, M2lOverride,
+    DEFAULT_DIAGONAL_BUILD, DEFAULT_PLANE_WAVE_NODE_BUDGET, DEFAULT_PRUNING_THRESHOLD,
+    DIAGONAL_COSTS_NEON, Degrees, DensityError, DiagonalCosts, DiagonalTimes, HelmholtzDiagonal,
+    HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzFmmError, HelmholtzM2l, LeafVShape, M2lOverride,
     MIN_BUFFER_BOXES, OperatorError, Output, OverrideError, OverrideM2l, PlaneWaveCounts,
     PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit, PlaneWaveTimes, Pruning,
     RCR_PAIR_FEW_DEGREE, RangeLimit, RcrSplit, TableStores, TransferBuild, V_COSTS_NEON,
@@ -510,8 +510,8 @@ fn builder(scenario: &Scenario) -> HelmholtzFmmBuilder {
 /// Helmholtz CH3.2d); `builder` names Rotation, the reference of every check. The tree and
 /// the near pairs stay those before Helmholtz CH4.0d3's defaults (32 points per leaf, D11's
 /// c_leaf, the V, W and X rules off), and the M2L that before Helmholtz CH4.3b2c's default
-/// (the diagonal form off), which the checks name where they vary them; `check_defaults`
-/// checks the library's.
+/// (the diagonal form off), and pruning off as before Helmholtz CH2.3c's default, which the
+/// checks name where they vary them; `check_defaults` and `check_yukawa` check the library's.
 fn default_builder(scenario: &Scenario) -> HelmholtzFmmBuilder {
     let k = Wavenumber::new(scenario.k.0, scenario.k.1).unwrap();
     HelmholtzFmmBuilder::new(k, scenario.degrees.clone())
@@ -523,6 +523,7 @@ fn default_builder(scenario: &Scenario) -> HelmholtzFmmBuilder {
         .near_v(VNear::Off)
         .near_wx(WxNear::Off)
         .diagonal(HelmholtzDiagonal::Off)
+        .pruning(Pruning::Off)
 }
 
 /// Builds and evaluates; panics on an error.
@@ -5160,6 +5161,44 @@ fn check_yukawa(scenario: &Scenario, comm: &SimpleCommunicator) {
         assert_eq!(op.m2l_on(level), HelmholtzM2l::Rotation, "level {level}");
         assert!(op.diagonal_classes(level).is_none(), "level {level}");
     }
+    // Pruning by default on Yukawa with a tolerance (Helmholtz CH2.3c): the default threshold,
+    // the levels its rule gives from the agreed coarsest occupied leaf level.
+    assert_eq!(fmm.pruning(), Pruning::Threshold(DEFAULT_PRUNING_THRESHOLD));
+    // The agreed coarsest occupied leaf level (every rank's leaves summed), before any assert.
+    let local: Vec<u64> = fmm
+        .leaves_by_level()
+        .iter()
+        .map(|counts| counts[1] as u64)
+        .collect();
+    let mut occupied = vec![0u64; local.len()];
+    comm.all_reduce_into(&local[..], &mut occupied[..], SystemOperation::sum());
+    let leaf_level = occupied
+        .iter()
+        .position(|&c| c > 0)
+        .expect("an occupied leaf");
+    let expected = match scenario.degrees {
+        Degrees::Tolerance(epsilon) => pruned_levels(
+            &k,
+            fmm.domain(),
+            epsilon,
+            DEFAULT_PRUNING_THRESHOLD,
+            leaf_level,
+        ),
+        _ => 0,
+    };
+    if rank == 0 {
+        println!(
+            "{}: the library's defaults prune {} levels",
+            scenario.name,
+            fmm.pruned_levels()
+        );
+    }
+    assert_eq!(
+        fmm.pruned_levels(),
+        expected,
+        "{}: the default's levels",
+        scenario.name
+    );
     drop(fmm);
     let (phi, grad) = errors(scenario, &inputs, &output, 0, comm);
     if rank == 0 {

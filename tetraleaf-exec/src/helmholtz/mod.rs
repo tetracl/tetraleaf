@@ -33,7 +33,8 @@
 //! the leaf rule and the Helmholtz operator.
 //!
 //! [`Pruning`] and [`pruned_levels`] (Helmholtz CH2.3a, submodule [`pruning`]) prune Yukawa's
-//! coarse levels, whose far field the kernel's decay makes negligible (proposal §5.5).
+//! coarse levels, whose far field the kernel's decay makes negligible (proposal §5.5), by default
+//! at θ_D = [`DEFAULT_PRUNING_THRESHOLD`] since Helmholtz CH2.3c.
 //!
 //! The module is MPI-free but for [`fmm`](mod@fmm).
 //!
@@ -92,7 +93,7 @@ pub use operator::{
     diagonal_beats_plane_waves, diagonal_beats_rcr, diagonal_chunk_targets, diagonal_costs,
     diagonal_rule_classes, offset_class, rcr_by_pairs, rustfft_cpu_features, wave_level_choice,
 };
-pub use pruning::{Pruning, PruningError, pruned_levels};
+pub use pruning::{DEFAULT_PRUNING_THRESHOLD, Pruning, PruningError, pruned_levels};
 
 /// The deepest level of a Morton key, 16 (CONVENTIONS §3.12).
 const DEEPEST: usize = DEEPEST_LEVEL as usize;

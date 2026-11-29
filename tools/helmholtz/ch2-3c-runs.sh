@@ -17,6 +17,9 @@
 #            N = 10⁵, κD = KAPPAS (default 0.01 0.1 1 3 10 30 100 300 1000), ε = EPS (D1's six),
 #            DENSITIES (default random constant), PRUNINGS (default off,1e-4,1e-3,1e-2,0.1,1,10)
 #   large    the same on W3 at 10⁶ (D12's case) at κD = LARGE_KAPPAS (default 30 100 300 1000)
+#   deep     the same on deeper trees, where more levels lie above the leaves: W1 and W3 at 10⁵
+#            with 16 points per leaf and W3 at 10⁶ with 32 (`--leaf-size`; leaves on level 5),
+#            κD = DEEP_KAPPAS (default 1 3 10 30 100 300 1000)
 #   boxes    the box measure: `helmholtz_boxes --m2l defaults` (one rank, the full reference at
 #            10⁵) on W1 and W3 at 10⁵, κD = BOX_KAPPAS (default 30 100 300 1000), every ε,
 #            DENSITIES, BOX_PRUNINGS (default off,1e-3,1e-2,0.1,1); one launch per workload, κD,
@@ -53,6 +56,7 @@ export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 MKL_NUM
 TIMEOUT=${TIMEOUT:-3600}
 KAPPAS=${KAPPAS:-0.01 0.1 1 3 10 30 100 300 1000}
 LARGE_KAPPAS=${LARGE_KAPPAS:-30 100 300 1000}
+DEEP_KAPPAS=${DEEP_KAPPAS:-1 3 10 30 100 300 1000}
 BOX_KAPPAS=${BOX_KAPPAS:-30 100 300 1000}
 EPS=${EPS:-1e-3,1e-4,1e-5,1e-6,1e-7,1e-8}
 TIME_EPS=${TIME_EPS:-1e-3 1e-6 1e-8}
@@ -138,6 +142,17 @@ for stage in "$@"; do
             for kappa in $LARGE_KAPPAS; do
                 yukawa "large-w3-1000000-$kappa-$d" 1 w3:1000000 "$kappa" --eps "$EPS" \
                     --density "$d" --pruning "$PRUNINGS"
+            done
+        done
+        ;;
+    deep)
+        for d in $DENSITIES; do
+            for c in "w1:$N@16" "w3:$N@16" "w3:1000000@32"; do
+                w=${c%@*} leaf=${c#*@}
+                for kappa in $DEEP_KAPPAS; do
+                    yukawa "deep-$(tag "$w")-n$leaf-$kappa-$d" 1 "$w" "$kappa" --eps "$EPS" \
+                        --density "$d" --pruning "$PRUNINGS" --leaf-size "$leaf"
+                done
             done
         done
         ;;

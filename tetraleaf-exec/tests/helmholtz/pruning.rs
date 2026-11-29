@@ -6,8 +6,8 @@
 
 use tetraleaf_exec::geometry::{Domain, radius};
 use tetraleaf_exec::helmholtz::{
-    ChargeKind, Densities, HelmholtzM2l, HelmholtzOperator, Pruning, PruningError, Wavenumber,
-    pruned_levels,
+    ChargeKind, DEFAULT_PRUNING_THRESHOLD, Densities, HelmholtzM2l, HelmholtzOperator, Pruning,
+    PruningError, Wavenumber, pruned_levels,
 };
 use tetraleaf_octree::{MortonKey, PhysicalBox, morton};
 use tetraleaf_plan::operator::{FmmSizes, PairOperator};
@@ -104,7 +104,12 @@ fn only_yukawa_prunes() {
 
 #[test]
 fn the_threshold_is_checked() {
-    assert_eq!(Pruning::default(), Pruning::Off);
+    // The default since Helmholtz CH2.3c: the calibrated threshold, itself a valid one.
+    assert_eq!(
+        Pruning::default(),
+        Pruning::Threshold(DEFAULT_PRUNING_THRESHOLD)
+    );
+    assert_eq!(Pruning::default().check(), Ok(()));
     assert_eq!(Pruning::Off.check(), Ok(()));
     assert_eq!(Pruning::Threshold(0.5).check(), Ok(()));
     for theta in [0.0, -1.0, f64::INFINITY, f64::NEG_INFINITY] {
