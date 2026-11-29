@@ -90,7 +90,8 @@ the release build of `helmholtz_accuracy`, then `tools/helmholtz/ch2-2b3b-runs.s
 - `families`: the same sweep at kD 62.5–500 under `--m2l dense`, `classes`, `batched`, `planewave`
   (each a launch with the store and one without): every family's octave reuse, beyond the defaults'.
 - `capped`: the defaults' sweep with the store at 1,024 MB (eviction in the LRU order), checksums
-  `real`'s.
+  `real`'s. (As run: 1,024 MB never bound, the store's peak being 722 MB; the stage ran again at
+  512 and 256 MB, and 256 MB is the script's default since.)
 Decides nothing: it reports the build per family and level, cold and warm. Times are compared
 across launches only (cold and warm are separate launches; review 2026-11-24, B12).
 
@@ -104,7 +105,40 @@ across launches only (cold and warm are separate launches; review 2026-11-24, B1
   column is the level's, said in the docs.
 
 ## Pending runs
-<filled in step 6>
+None. Kathleen, `run.sbatch`, `singlenode`, `--exclude=node-c11b-004,node-c11b-013`, each the release
+build of `helmholtz_accuracy` (4f793de), then the stages; every launch exit 0:
+- job 677476 on node-c11b-048, 2026-11-29 10:49–10:52: `smoke`, `real`, `repeat`, `capped` (1,024 MB);
+- job 677477 on node-c11a-095, 10:50–10:57: `families`;
+- job 677481 on node-c11b-032, 11:00–11:01: `capped` at 256 and 512 MB (`cap256/`, `cap512/`).
+Outputs in `~/projects/fmm-archive/kathleen/runs/ch2-2b3b/` (the jobs' logs beside them).
+
+## Results (the report `tetraleaf-validate/results/helmholtz-ch2-2b3b.md`)
+- Every family per level in the harness ("M2L tables by level"); `check_family_tables` passes, and
+  fails with the matrices' row reading the diagonal form's report (checked by hand, restored).
+- The sweep under the defaults: every warm kD takes levels 3–6 from the store (35 diagonal parts per
+  level, the RCR translations) and builds the new level 2; tables 0.67–0.81× cold at kD 125–1000,
+  build 0.90–0.95× at 250–1000; level 2's diagonal parts 70 % of the cold tables' thread-seconds at
+  kD = 1000. The defaults build waves at kD = 62.5 only and no matrices on W1.
+- The same k again: all 199 parts from the store; tables 0.11×, build 0.48×; 0.29 s of the diagonal
+  step outside its parts (not timed apart).
+- Each family named (Dense, Classes, Batched, PlaneWave) reuses its levels from 3 across the octave;
+  levels the dense budget newly admits are built cold.
+- Checksums: every one of the 40 runs with a store equals its storeless launch's; errors within ε.
+- Finding: a store capped at 256 MiB loses the octave at kD = 1000 (no part from the store; the 2
+  reused are RCR level 2's shared within the build; tables 2.73 s against 2.63 s cold). Each
+  `build_in` call is one LRU build, and `operator_diagonal::select` makes two per level, coarse
+  first: level 2's insert evicts levels 3–6's parts and the RCR tables' before their calls read
+  them. Follow-up CH2.2c, one store build per operator (question 1 of the PR).
+- The self-review (a subagent) found the first statement of that cause wrong (it said each family
+  looked up level by level within one build; `insert` evicts after each call's own lookups) and the
+  remedy's crates with it; corrected in the report, the roadmap and the question. Fixed after it
+  too: the units (`--table-store` in MiB, MB 10⁶ bytes), the error range with `smoke`, 70 % cold over
+  cold, the reproduction lines, the `--table-store` docs (the diagonal form's builds per level),
+  `check_family_tables`' store bytes (growing in the build's order, equal warm) and octave (some level
+  from 3 of the setting's family reused). Left as a note: the tables script keys a run's level rows
+  by kD and occurrence, so a run without "M2L tables by level" rows before another of the same kD
+  would shift the second's key (not in these launches).
 
 ## Open questions
-None.
+1. CH2.2c (one store build per operator; `tetraleaf-tables`' store API and `tetraleaf-exec`): on the
+   priority list in item 15 before CH2.3 (recommended), off the list, or a documented limit only.

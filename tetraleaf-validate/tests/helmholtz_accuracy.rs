@@ -1711,8 +1711,9 @@ fn check_diagonal(world: &SimpleCommunicator) {
 /// sharing a store over kD = 15, 30 and 30 again: the three families on every level of the tree,
 /// in the build's order; a family's parts exactly on the levels its M2L runs on; per level the
 /// storeless run's parts and bytes; at kD = 30 after 15 Batched's and the waves' levels from 3
-/// built 0 (the octave), at kD = 30 again every part of every family taken from the store; the
-/// checksums and errors the storeless run's.
+/// built 0 and some reused (the octave), at kD = 30 again every part of every family taken from
+/// the store; the store's bytes after each family's build in the build's order, growing (equal on
+/// the warm run); the checksums and errors the storeless run's.
 fn check_family_tables(world: &SimpleCommunicator) {
     let workload = Workload::W1n { n: 3000 };
     let settings = [
@@ -1783,6 +1784,38 @@ fn check_family_tables(world: &SimpleCommunicator) {
             }
             if i == 2 {
                 assert!(row.table_levels.iter().all(|t| t.built == 0), "{what}");
+            }
+            // The octave reads some level from 3 of the setting's family (the form's octave is
+            // tetraleaf-exec's `check_diagonal_store`: here it passes no class at kD = 15).
+            let own = match m2l {
+                HelmholtzM2l::Batched => Some(TableFamily::Matrices),
+                HelmholtzM2l::PlaneWave => Some(TableFamily::PlaneWaves),
+                _ => None,
+            };
+            if let (1, Some(own)) = (i, own) {
+                let f = row
+                    .family_tables
+                    .iter()
+                    .find(|f| f.family == own)
+                    .expect("the family");
+                assert!(
+                    f.levels[3..].iter().any(|t| t.reused > 0),
+                    "{what}: {:?}",
+                    f.levels
+                );
+            }
+            // An unbounded store only grows: each family's bytes after its build at most the next
+            // family's, the diagonal form's at most the RCR tables', built last.
+            let bytes: Vec<usize> = row
+                .family_tables
+                .iter()
+                .filter_map(|f| f.store_bytes)
+                .chain(row.table_store_bytes)
+                .collect();
+            assert_eq!(bytes.len(), 4, "{what}");
+            assert!(bytes.windows(2).all(|w| w[0] <= w[1]), "{what}: {bytes:?}");
+            if i == 2 {
+                assert!(bytes.windows(2).all(|w| w[0] == w[1]), "{what}: {bytes:?}");
             }
         }
     }

@@ -21,7 +21,9 @@ q, the parts built and reused with the store, the thread-seconds with and withou
 MB. `families`: `sweep`'s columns for each `families-<m2l>` stage found. `capped`: per kD the
 `capped` launch's (<dir>/capped.md, or <dir>/<launch>: `cap256/capped.md` for a launch at another
 CAP_MB) parts built and reused, tables' seconds and store MB against `real-store`'s, its checksums
-against `real-cold`'s. Python 3.9 standard library only; the parsers are tools/helmholtz/common.py's.
+against `real-cold`'s. A run's level rows are keyed by its kD and occurrence: a run without "M2L tables
+by level" rows before another run of the same kD would shift the second's key (none of CH2.2b3b's
+launches has one). Python 3.9 standard library only; the parsers are tools/helmholtz/common.py's.
 """
 
 import sys

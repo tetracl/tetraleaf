@@ -239,8 +239,10 @@
 //! diagonal form's, and since CH2.2b3a the exponential M2L's and the matrices of Dense, Classes
 //! and Batched) in one store of MB megabytes per rank and precision (`Case::table_store`,
 //! `HelmholtzFmmBuilder::table_store`). Every family counts against the cap, which evicts the
-//! least recently used parts; each family's build is one step of that order, in the order the
-//! operator builds them (the waves, the matrices, the diagonal form, then the RCR tables). The
+//! least recently used parts after each build of the store: the waves', the matrices', the
+//! diagonal form's (two per level, coarse first) and the RCR tables', in that order. A cap below
+//! one operator's tables so evicts parts a later build of the same operator would read
+//! (Helmholtz CH2.2b3b, its report §5). The
 //! store is shared by every run of the launch in its order (every kD, ε, M2L and thread count),
 //! so a sweep of kD in octaves takes the levels it shares with the runs before, and a run after
 //! the first at one kD (another thread count or M2L) builds warm: its build time is not the cold

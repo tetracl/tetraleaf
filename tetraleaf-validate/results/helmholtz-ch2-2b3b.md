@@ -14,14 +14,14 @@ The tables come from `tools/helmholtz/ch2-2b3b-tables.py`, the launches from
   parts built and reused, their thread-seconds, the level's MB and the store's MB after that
   family's build. The families are the waves, the matrices (Dense, Classes, Batched), the diagonal
   form and the RCR tables. With the store, all 40 runs' checksums equal the storeless launches'. All
-  runs are within ε = 10⁻⁶: φ 3.6–5.7·10⁻⁸, ∇φ 5.6·10⁻⁸–1.3·10⁻⁷.
+  runs are within ε = 10⁻⁶: φ 3.6·10⁻⁸–6.9·10⁻⁸, ∇φ 5.6·10⁻⁸–1.7·10⁻⁷ (the largest in `smoke`).
 - **The octave sweep under the defaults (§2).** W1's sphere has 10⁶ points; kD runs 62.5–1000.
   - From kD = 125 on, each warm run takes every part of levels 3–6 from the store: the diagonal
     form's 35 parts per level and the RCR translations. It builds only the new level 2: 35
     diagonal parts and 8 RCR parts.
   - The tables take 0.67–0.81× the cold launch's wall time at kD 125–1000. The build takes
     0.90–0.95× at kD 250–1000.
-  - Level 2's diagonal parts are 69 % of a cold build's table thread-seconds at kD = 1000 (36.2 of
+  - Level 2's diagonal parts are 70 % of a cold build's table thread-seconds at kD = 1000 (36.4 of
     52.2), so a sweep in octaves saves at most about a third of the tables.
   - Under these defaults the waves build two levels at kD = 62.5, and one of them is reused at 125.
     Batched takes no level, so the matrices are never built.
@@ -35,17 +35,25 @@ The tables come from `tools/helmholtz/ch2-2b3b-tables.py`, the launches from
     at kD = 250.
   - A level that the dense budget newly admits (spent from the finest level up) is built cold.
     Examples: one of Dense's two levels at kD = 250, and Classes' new level 2 at kD = 125 (p = 41, 822 MB, 5.0 s).
-- **A finding: a cap below one build's working set loses the octave (§5, question 1).**
-  - With caps of 1,024 MB and 512 MB, the reuse is the uncapped store's. The store holds at most
-    722 MB, and at 512 MB eviction comes after the build has read its parts.
-  - At 256 MB, kD = 1000 reuses 2 parts of 199. Its tables take 2.73 s, against 2.63 s cold and
-    2.13 s uncapped. Each family looks up a level's parts when it builds that level, from the
-    coarsest level down. Level 2's new parts (369 MB for the diagonal form) therefore evict the
-    parts of levels 3–6, the least recently used, before the same build reads them. The RCR tables'
-    levels 3–5, built after, are lost the same way.
-  - Taking a build's hits (their `Arc`s) before putting its misses would keep the reuse under any
-    cap: an evicted part stays valid while the build holds it. The store is opt-in, with no default
-    cap, so only a store capped below one build's tables meets this.
+- **A finding: a store capped below one operator's tables loses the octave (§5, question 1).**
+  - With caps of 1,024 MiB and 512 MiB, the reuse is the uncapped store's. The store holds at most
+    722 MB (10⁶ bytes; the cap is in MiB), and at 512 MiB eviction comes after the build has read
+    its parts.
+  - At 256 MiB the store supplies no part to kD = 1000. The 2 parts counted as reused are RCR level
+    2's, shared within the build. Its tables take 2.73 s, against 2.63 s cold and 2.13 s uncapped.
+  - The cause is in the operator, not in a single build. Each `build_in` call is one build of the
+    store's LRU order: it reads its hits, then puts its misses, then evicts.
+    - `operator_diagonal::select` calls `DiagonalM2l::build_in` and `Conversions::build_in` once
+      per level, coarse first.
+    - So level 2's insert (369 MB of new diagonal parts) evicts levels 3–6's parts before their own
+      `build_in` calls run.
+    - The same insert evicts the RCR tables' kD = 500 parts, which the RCR build, made later in one
+      call over every level, would have read.
+  - The remedy is one LRU build across the operator's families and levels, with eviction at its end:
+    a store build spanning several `build_in` calls, and `select_tables` making one. An evicted part
+    stays valid while a table holds its `Arc`. It touches `tetraleaf-tables`' store API and
+    `tetraleaf-exec`. The store is opt-in, with no default cap (`HelmholtzFmmBuilder::table_store`),
+    so only a store capped below one operator's tables meets this.
 
 ## 1. Setup
 
@@ -56,9 +64,9 @@ The tables come from `tools/helmholtz/ch2-2b3b-tables.py`, the launches from
 
   | Job | Node | Time (2026-11-29) | Stages |
   | --- | --- | --- | --- |
-  | 677476 | node-c11b-048 | 10:49–10:52 | `smoke`, `real`, `repeat`, `capped` (1,024 MB) |
+  | 677476 | node-c11b-048 | 10:49–10:52 | `smoke`, `real`, `repeat`, `capped` (1,024 MiB) |
   | 677477 | node-c11a-095 | 10:50–10:57 | `families` (Dense, Classes, Batched, PlaneWave) |
-  | 677481 | node-c11b-032 | 11:00–11:01 | `capped` at 256 MB and 512 MB |
+  | 677481 | node-c11b-032 | 11:00–11:01 | `capped` at 256 MiB and 512 MiB |
 
 - **Workload.** W1's sphere at 10⁶ points (`w1:1000000`), the same points at every kD. The FMM's
   domain is therefore the same, and doubling kD doubles k̂₀ exactly: level l + 1 at 2k is level l
@@ -79,8 +87,9 @@ The tables come from `tools/helmholtz/ch2-2b3b-tables.py`, the launches from
   - "Thread-s" sums each built part's own clock over every family and level: an inflated measure on
     40 threads, as in CH2.2a.
   - "Built/reused" counts parts per family: RCR, waves, matrices, diagonal.
-  - MB is a level's bytes summed over families. "Store MB" is the store after the run, which builds
-    the RCR tables last.
+  - MB (10⁶ bytes) is a level's bytes summed over families. "Store MB" is the store after the run,
+    which builds the RCR tables last. `--table-store` and `CAP_MB` are in MiB (2²⁰ bytes): 256 MiB is
+    268.4 MB.
 
 ## 2. The octave sweep under the defaults (job 677476)
 
@@ -114,7 +123,7 @@ Per family and level at kD = 1000 (the warm run's parts, both launches' thread-s
   tables build level 2's 2 new parts, levels 0 and 1, and take levels 3–5's translations. Since
   CH2.2b1, no level builds RCR M2L tables here: every level from 2 takes all 34 classes.
 - **Time.** At kD = 1000 the cold build's table thread-seconds are 52.2, of which level 2's
-  diagonal parts are 36.2 (69 %) and levels 3–6's 14.4. The warm run saves those 14.4, plus the RCR
+  diagonal parts are 36.4 (70 %) and levels 3–6's 14.4. The warm run saves those 14.4, plus the RCR
   levels' 0.21: 37.1 against 52.2 thread-seconds (0.71×). Its wall time is 2.13 against 2.63 s
   (0.81×). At kD 125–500 the warm tables take 0.67–0.74×.
 - **Memory.** The tables of kD = 1000 hold 861 MB, against 1,842 MB of RCR tables alone in CH2.2a
@@ -187,7 +196,7 @@ the octree (1.6 s).
   built/reused. The tables take 0.54–0.87×, the new coarse RCR levels dominating at kD = 500.
 - In every family stage the checksums equal the storeless launch's, and the errors are within ε.
 
-## 5. A store capped below a build (jobs 677476, 677481)
+## 5. A store capped below one operator's tables (jobs 677476, 677481)
 
 `capped.md`:
 
@@ -219,48 +228,55 @@ the octree (1.6 s).
 | 500 | 43 | 156 | 43 | 156 | 0.493 | 0.484 | 0.652 | 174.11 | 174.11 | same |
 | 1000 | 197 | 2 | 43 | 156 | 2.725 | 2.130 | 2.631 | 267.04 | 721.56 | same |
 
-- **1,024 MB and 512 MB.** The parts built and reused are the uncapped store's at every kD.
-  - At 1,024 MB nothing is evicted: the store's peak is 722 MB.
-  - At 512 MB the store ends at 530 MB. The eviction during kD = 1000 removed only parts already read.
-- **256 MB.** kD = 125–500 are unchanged, since their builds fit. At kD = 1000:
-  - 197 parts are built and 2 reused, against 43 and 156 uncapped. Every diagonal level and the RCR
-    levels 3–5 are built again (`cap256/capped.md`, "M2L tables by level").
+- **1,024 MiB and 512 MiB.** The parts built and reused are the uncapped store's at every kD.
+  - At 1,024 MiB nothing is evicted: the store's peak is 722 MB.
+  - At 512 MiB (536.9 MB) the store ends at 530 MB. The eviction during kD = 1000 removed only parts
+    already read.
+- **256 MiB.** kD = 125–500 are unchanged, since their builds fit. At kD = 1000:
+  - 197 parts are built and 2 reused, against 43 and 156 uncapped. The 2 are RCR level 2's parts
+    shared within the build: the store supplies none. Every diagonal level and the RCR levels 3–5
+    are built again (`cap256/capped.md`, "M2L tables by level").
   - The tables take 2.73 s: above the cold launch's 2.63 s, and 1.28× the uncapped store's 2.13 s.
-- **Why.** Each family looks up a level's parts when it builds that level, from level 2 down
-  (`diagonal::select` maps the levels in order; the RCR tables likewise).
-  - Level 2's 35 new diagonal parts (369 MB) do not fit beside the parts of kD = 500. Putting them
-    evicts the least recently used parts, which are levels 3–6's, before the build reaches them.
-  - The RCR build then finds its levels 3–5 gone the same way.
-  - A cap smaller than one build's tables thus loses every reuse of the octave and adds the lookups'
-    and evictions' cost.
-- **A remedy (question 1).** Each `build_in` (and the operator across its families) takes every hit
-  of the build first, holding its `Arc`, and only then builds and puts the misses.
-  - An evicted part stays valid while the build holds it. The reuse would then be the uncapped
-    store's whatever the cap, and the cap would bound only what stays between builds.
+- **Why.** `TableStore::insert` evicts at the end of each `build_in` call, after that call's own
+  lookups. So a single build never loses its own hits; the loss is between the operator's builds.
+  - `operator_diagonal::select` maps the levels in order and calls `DiagonalM2l::build_in` and then
+    `Conversions::build_in` for each, every call its own build. Level 2's 35 new diagonal parts
+    (369 MB) do not fit beside kD = 500's parts. Putting them evicts the least recently used parts,
+    which are levels 3–6's, before those levels' calls look them up.
+  - That insert also evicts the RCR tables' parts of kD = 500. The RCR build comes last, one call
+    over every level, and finds its levels 3–5 gone.
+  - A cap smaller than one operator's tables thus loses every reuse of the octave and adds the
+    lookups' and evictions' cost.
+- **A remedy (question 1).** One LRU build across the operator's families and levels: the store
+  defers eviction until that build ends (a build spanning several `build_in` calls), and
+  `select_tables` makes one.
+  - An evicted part stays valid while a table holds its `Arc`. The reuse would then be the uncapped
+    store's whatever the cap, and the cap would bound only what stays between operators.
+  - It changes `tetraleaf-tables`' store API and `tetraleaf-exec`'s `select_tables`.
   - The store is opt-in, with no default cap (`HelmholtzFmmBuilder::table_store`), so only a store
-    capped below one build's tables meets this.
+    capped below one operator's tables meets this.
 
 ## 6. Questions
 
-1. **The capped store's lost octave.** The recommendation is a small follow-up task, CH2.2c: every
-   table build takes its hits before it puts its misses. The test would be the 256 MB sweep's
-   kD = 1000 reusing what the uncapped store reuses, bit for bit. It belongs on the priority list in
-   item 15, after CH2.2b3b and before CH2.3 (one crate, `tetraleaf-tables`, with the operator's
-   order of families). The alternatives:
+1. **The capped store's lost octave.** The recommendation is a follow-up task, CH2.2c: one LRU build
+   across the operator's families and levels, with eviction at its end. The test would be the
+   256 MiB sweep's kD = 1000 reusing what the uncapped store reuses, bit for bit. It changes
+   `tetraleaf-tables`' store API and `tetraleaf-exec`'s `select_tables`. It belongs on the priority
+   list in item 15, after CH2.2b3b and before CH2.3. The alternatives:
    - add it off the list;
-   - document the cap's limit only (`TableStore`'s docs: a cap below one build's tables reuses
-     nothing).
+   - document the cap's limit only (`TableStore`'s docs: a cap below one operator's tables reuses
+     nothing across operators).
 
 ## Reproduction
 
 ```sh
 cargo build --release -p tetraleaf-validate --example helmholtz_accuracy
-tools/helmholtz/ch2-2b3b-runs.sh <out> smoke real repeat capped families
-CAP_MB=512 tools/helmholtz/ch2-2b3b-runs.sh <out>/cap512 capped   # CAP_MB=256 the default since
-CAP_MB=1024 tools/helmholtz/ch2-2b3b-runs.sh <out>/cap1024 capped  # (the job above ran it into <out>)
+CAP_MB=1024 tools/helmholtz/ch2-2b3b-runs.sh <out> smoke real repeat capped families
+CAP_MB=512 tools/helmholtz/ch2-2b3b-runs.sh <out>/cap512 capped
+tools/helmholtz/ch2-2b3b-runs.sh <out>/cap256 capped              # CAP_MB 256, the default
 python3 tools/helmholtz/ch2-2b3b-tables.py sweep <out> real
 python3 tools/helmholtz/ch2-2b3b-tables.py sweep <out> repeat
 python3 tools/helmholtz/ch2-2b3b-tables.py levels <out> real 1000
 python3 tools/helmholtz/ch2-2b3b-tables.py families <out>
-python3 tools/helmholtz/ch2-2b3b-tables.py capped <out> [cap256/capped.md]
+python3 tools/helmholtz/ch2-2b3b-tables.py capped <out> [cap512/capped.md | cap256/capped.md]
 ```
