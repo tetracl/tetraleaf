@@ -28,7 +28,8 @@ CH4.9a2b (`helmholtz::leaf`, the batched P2M of a leaf); Helmholtz CH4.9b2 (`hel
 `LeafL2p`, the batched L2P with gradients); Helmholtz CH2.1a (Yukawa's real RCR and dense M2L
 tables in `helmholtz` and `helmholtz::dense`); Helmholtz CH2.1c (`LeafP2m` on Yukawa); Helmholtz
 CH2.1e (`LeafL2p` on Yukawa); Helmholtz CH2.2a (`helmholtz::store`, the RCR tables' parts keyed
-per level in a store shared by builds); Helmholtz CH2.2b2 (the diagonal form's tables in that store).
+per level in a store shared by builds); Helmholtz CH2.2b2 (the diagonal form's tables in that store);
+Helmholtz CH2.2b3a (Dense's, Batched's, Classes' and the exponential M2L's tables in that store).
 
 ## Rules
 - Read docs/CONVENTIONS.md before changing any formula; never change a convention here.
@@ -97,6 +98,22 @@ per level in a store shared by builds); Helmholtz CH2.2b2 (the diagonal form's t
   the key (k̂ by one bit, Im k̂, the degree, the build; a key without the build fails it), the
   conversions' applications bit for bit and shared, the cap of 0, and RCR and diagonal parts in one
   store with its bytes.
+  Since Helmholtz CH2.2b3a (docs/helmholtz/tasks/CH2.2b3a.md) the store also holds the M2L families'
+  parts (`PartKey::{Matrices, Transforms, Waves}`, after CH2.2b2's keys): `DenseM2l`, `BatchedM2l`
+  and `ClassM2l::build_in` take each chosen level's values keyed by (`MatrixFamily`, k̂_l as bits,
+  p_l) and build the f64 RCR M2L tables of the missing levels alone (`dense::level_parts`, shared by
+  the three; a level's M2L reads only its own tables, so its matrices are a function of the key),
+  `ClassM2l`'s transforms keyed by their degree (reported on the finest level of that degree);
+  `PlaneWaveM2l::build_with_reach_in` takes each level (`MergeLevel`, by `Arc`) keyed by (k̂_l as
+  bits, p_l, the `Precision`, the reach's bits) and builds the others alone (`build_levels` times
+  each part per level). Each family holds its levels by `Arc` and has `build_report` (a
+  `TableBuild`), filled by `build_on` too; `PlaneWaveM2l`'s `Debug` leaves the report out (its times
+  vary), so its text is the tables' alone as before. `tests/helmholtz/m2l_store.rs` checks each
+  family cold (reversed three-thread map) and warm against `build_on` bit for bit (`to_bits`; real,
+  damped and Yukawa k̂, f64 and f32; the waves by `Debug` text), the reports, the octave (k̂₀ doubled,
+  the degrees one level down: every level from 3 reused), every input in the keys (k̂ by one bit,
+  Im k̂, the degree, the family, the precision, the reach; transforms shared by degree), the cap of
+  0 and all families in one store; a key without the family fails two of them.
   Since Helmholtz CH4.0i `HelmholtzTables::m2l_contribution` writes the terms `m2l` adds
   (step 3 stores instead of adding) and `add_m2l_contribution` adds them, the two in turn
   `m2l` bit for bit (`to_bits`), so a caller may compute a level's pairs in any order and
@@ -133,7 +150,8 @@ per level in a store shared by builds); Helmholtz CH2.2b2 (the diagonal form's t
   budget from the finest up (`select`, a function of the degrees and the budget). Its
   application's chain (one plane: k ascending over 2n rows; two planes: one pass,
   L_r + A_r M_r − A_i M_i and L_i + A_i M_r + A_r M_i per k) is what a batched form must
-  equal bit for bit, or say it does not (CH3.2c). Not cached.
+  equal bit for bit, or say it does not (CH3.2c). Not in the on-disk cache; in the in-memory
+  `TableStore` since Helmholtz CH2.2b3a (above).
   `helmholtz::batched` (Helmholtz CH3.2c; its module docs): `BatchedM2l`, Dense's matrices
   re-laid as A_r then A_i, each n × n column-major, bit for bit Dense's entries; Dense's
   `select` and `level_bytes`; `select_within` (Helmholtz CH3.2d) the same choice among the
@@ -151,8 +169,8 @@ per level in a store shared by builds); Helmholtz CH2.2b2 (the diagonal form's t
   pair O(Pᵀ), the class matrix by Dense's chain into zeroed scratch, then O(P) added: Dense to
   rounding (3.7e-14 in the FMM-weighted measure on the M6), a representative into a zero
   local Dense bit for bit. `select` charges the transforms of the largest chosen degree. The
-  transforms follow from §3.12 and §3.15 as they stand (no convention of their own). Not
-  cached.
+  transforms follow from §3.12 and §3.15 as they stand (no convention of their own). Not in
+  the on-disk cache; in the `TableStore` since Helmholtz CH2.2b3a.
   `helmholtz::plane_wave` (Helmholtz CH6.1a; its `quadrature` module docs): the quadratures
   of the Helmholtz exponential M2L per level, FMM3D's tables for iprec 1–3
   (`hwts_iprec{1,2,3}.txt` beside the module, NIST's notice and a dated change note kept,
@@ -225,8 +243,8 @@ per level in a store shared by builds); Helmholtz CH2.2b2 (the diagonal form's t
   (`tools/helmholtz/ch6-1e-runs.sh verify`) and tetraleaf-exec's `tests/helmholtz_fmm.rs`.
   `tests/helmholtz/plane_wave_merge.rs` checks slot shift × child shift against the pair's
   shift on every direction, slot and child within 1e-12 relative (7.5e-14 measured on the
-  M6), the shared tables bit for bit each slot's own, and the rule. Not cached
-  (about 50 ms a level in debug builds).
+  M6), the shared tables bit for bit each slot's own, and the rule. Not in the on-disk cache
+  (about 50 ms a level in debug builds); each level in the `TableStore` since Helmholtz CH2.2b3a.
 - The third exception, `helmholtz::diagonal` (Helmholtz CH4.1a; its module docs):
   `Conversions`, the tables of S → F and F → R of a level's degree and power scale, built in
   f64 from `tetraleaf_ref::helmholtz::diagonal::Grid`'s θ-factors, weights and azimuth tables
