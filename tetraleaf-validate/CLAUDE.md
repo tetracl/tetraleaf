@@ -882,7 +882,9 @@ exactly on the levels each family's M2L runs on, the storeless parts and bytes, 
 same k again from the store, the storeless checksums. `tools/helmholtz/ch2-2b3b-runs.sh` runs the
 task's sweeps (`smoke`, `real`, `repeat`, `families`, `capped`), `ch2-2b3b-tables.py` makes the
 report's tables (`sweep`, `levels`, `families`, `capped`). Its report is
-`results/helmholtz-ch2-2b3b.md`.
+`results/helmholtz-ch2-2b3b.md`. The one-rank debug run of `tests/helmholtz_accuracy.rs` at opt-level 0
+took 385 s on the M6 at load about 2, against `main`'s 337 s at load 2–4.5 (Batched within 128 MiB and
+one oracle per kD keep the check's cost there).
 
 Since Phase 3, building this crate, and so `cargo test -p tetraleaf-validate`, needs an MPI
 installation. Tests that run an FMM initialise MPI, at most one test per test

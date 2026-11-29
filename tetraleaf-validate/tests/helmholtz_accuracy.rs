@@ -1721,22 +1721,40 @@ fn check_family_tables(world: &SimpleCommunicator) {
         ("PlaneWave", HelmholtzM2l::PlaneWave, HelmholtzDiagonal::Off),
         ("the form", HelmholtzM2l::Rotation, HelmholtzDiagonal::Rule),
     ];
+    // The problem and oracle of each kD, shared by the settings (they read no M2L setting).
+    let base = |kd: f64| case(workload, (kd, 0.0), Degrees::Tolerance(1e-4));
+    let inputs: Vec<(Problem, Oracle)> = [15.0, 30.0]
+        .into_iter()
+        .map(|kd| {
+            let c = base(kd);
+            let problem = Problem::new(&c);
+            let oracle = Oracle::sharded(complex_k(&c), &problem, c.gradients, 2, world);
+            (problem, oracle)
+        })
+        .collect();
     for (name, m2l, diagonal) in settings {
         let stores = TableStores::unbounded();
+        let mut last_plain: Option<Row> = None;
         for (i, kd) in [15.0, 30.0, 30.0].into_iter().enumerate() {
             let plain = Case {
                 m2l,
                 diagonal,
-                ..case(workload, (kd, 0.0), Degrees::Tolerance(1e-4))
+                // Batched within 128 MiB (its f64 dense builds dominate debug runs): levels 2 and 3
+                // at kD = 15, level 3 alone at 30, which is level 2 of 15, so the octave reads it.
+                dense_budget: 128 << 20,
+                ..base(kd)
             };
             let stored = Case {
                 table_store: Some(stores.clone()),
                 ..plain.clone()
             };
-            let problem = Problem::new(&plain);
-            let oracle = Oracle::sharded(complex_k(&plain), &problem, plain.gradients, 2, world);
-            let row_plain = run(&plain, &problem, &oracle, 1, world).expect("the FMM runs");
-            let row = run(&stored, &problem, &oracle, 2, world).expect("the FMM runs");
+            let (problem, oracle) = &inputs[i.min(1)];
+            // kD = 30 again: the storeless run is the one before.
+            let row_plain = match (i, last_plain.take()) {
+                (2, Some(row)) => row,
+                _ => run(&plain, problem, oracle, 1, world).expect("the FMM runs"),
+            };
+            let row = run(&stored, problem, oracle, 2, world).expect("the FMM runs");
             let what = format!("{name}, run {i}, kD = {kd}");
             assert_eq!(row.checksum, row_plain.checksum, "{what}");
             assert_eq!(row.errors, row_plain.errors, "{what}");
@@ -1817,6 +1835,7 @@ fn check_family_tables(world: &SimpleCommunicator) {
             if i == 2 {
                 assert!(bytes.windows(2).all(|w| w[0] == w[1]), "{what}: {bytes:?}");
             }
+            last_plain = Some(row_plain);
         }
     }
 }
