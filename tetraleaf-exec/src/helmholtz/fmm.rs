@@ -2888,6 +2888,16 @@ where
         self.operator().pruned_levels()
     }
 
+    /// For tests: the multipoles and the locals of `level` after the last evaluation, box after
+    /// box in the plan's index order (Helmholtz CH2.3a: zero on a pruned level).
+    #[doc(hidden)]
+    pub fn expansions(&self, level: usize) -> (&[T], &[T]) {
+        (
+            self.evaluator.multipoles().level(level).as_slice(),
+            self.evaluator.locals().level(level).as_slice(),
+        )
+    }
+
     /// The number of local leaves.
     pub fn nleaves(&self) -> usize {
         self.points.radii.len()

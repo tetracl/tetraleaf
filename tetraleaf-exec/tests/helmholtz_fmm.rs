@@ -158,10 +158,10 @@ use tetraleaf_exec::helmholtz::{
     DensityError, DiagonalCosts, DiagonalTimes, HelmholtzDiagonal, HelmholtzFmm,
     HelmholtzFmmBuilder, HelmholtzFmmError, HelmholtzM2l, LeafVShape, M2lOverride,
     MIN_BUFFER_BOXES, Output, OverrideError, OverrideM2l, PlaneWaveCounts, PlaneWavePrecision,
-    PlaneWaveRaise, PlaneWaveSplit, PlaneWaveTimes, RCR_PAIR_FEW_DEGREE, RcrSplit, TableStores,
-    TransferBuild, V_COSTS_NEON, VAfterPlan, VNear, VRaisedPrice, Wavenumber, WxNear,
+    PlaneWaveRaise, PlaneWaveSplit, PlaneWaveTimes, Pruning, RCR_PAIR_FEW_DEGREE, RcrSplit,
+    TableStores, TransferBuild, V_COSTS_NEON, VAfterPlan, VNear, VRaisedPrice, Wavenumber, WxNear,
     auto_batched_max_degree, auto_batched_min_columns, auto_m2l_mul_add,
-    auto_plane_wave_min_degree, default_max_points_per_leaf, raised_crossover,
+    auto_plane_wave_min_degree, default_max_points_per_leaf, pruned_levels, raised_crossover,
 };
 use tetraleaf_exec::operator::{Isa, MulAdd, P2pChoice};
 use tetraleaf_math::Complex;
@@ -4053,6 +4053,18 @@ fn check_errors(comm: &SimpleCommunicator) {
         "rank {rank}: c_leaf = 0: {error:?}"
     );
 
+    // A pruning threshold that is not finite and positive (CH2.3a).
+    for theta in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+        let error = builder(scenario)
+            .pruning(Pruning::Threshold(theta))
+            .build::<f64, _>(&inputs.sources, &inputs.targets, comm)
+            .err();
+        assert!(
+            matches!(error, Some(HelmholtzFmmError::Pruning(_))),
+            "rank {rank}: θ_D = {theta}: {error:?}"
+        );
+    }
+
     // A V crossover below 0 or not a number (CH4.0d2).
     for n in [-1.0, f64::NAN] {
         let error = builder(scenario)
@@ -5154,6 +5166,222 @@ fn check_yukawa(scenario: &Scenario, comm: &SimpleCommunicator) {
     }
 }
 
+/// Yukawa's scenarios with pruned levels (Helmholtz CH2.3a): the cube with its leaves on level 3
+/// (4,000 points, at most 32 per leaf), at κD = 300 and 10⁻⁶, where levels 0–2 go with a far field
+/// e^{−37.5} below the kernel at the leaf width, and at κD = 100 and 10⁻³ with separate targets,
+/// where they go at e^{−12.5} / 2 ≈ 1.9·10⁻⁶, so that level 2's V pairs are a measurable part of
+/// the unpruned output.
+fn pruning_scenarios() -> Vec<Scenario> {
+    vec![
+        Scenario {
+            name: "Yukawa, cube, κD = 300, ε = 1e-6, real charges, gradients",
+            layout: Layout::Cube,
+            n: (4000, None),
+            k: (0.0, 300.0),
+            degrees: Degrees::Tolerance(1e-6),
+            bound: ERROR_FACTOR * 1e-6,
+            charges: ChargeKind::Real,
+            gradients: true,
+            debug: true,
+            empty_rank0: false,
+        },
+        Scenario {
+            name: "Yukawa, cube, κD = 100, ε = 1e-3, complex charges, separate targets",
+            layout: Layout::Cube,
+            n: (4000, Some(1500)),
+            k: (0.0, 100.0),
+            degrees: Degrees::Tolerance(1e-3),
+            bound: ERROR_FACTOR * 1e-3,
+            charges: ChargeKind::Complex,
+            gradients: false,
+            debug: true,
+            empty_rank0: true,
+        },
+    ]
+}
+
+/// The pruning of Yukawa's coarse levels (Helmholtz CH2.3a) at θ_D = 1: the levels
+/// `pruned_levels` gives from the coarsest level holding an occupied leaf (summed over the ranks),
+/// the same on every rank, more than levels 0 and 1; on every pruned level every multipole and
+/// local zero after the evaluation (some not without pruning) and no M2L, P2M, M2M, L2L, L2P, P2L
+/// or M2P level call timed there, nor the L2L out of the last one, while some unpruned level's M2L
+/// is; within the scenario's bound of the direct sum (the distance to the unpruned output
+/// printed); 2 threads and the pair calls bit for bit, and on P ranks the one-rank FMM;
+/// `Pruning::Off` named, and a θ_D that prunes nothing, the unpruned output bit for bit. Returns
+/// the number of pruned levels.
+fn check_pruning(scenario: &Scenario, comm: &SimpleCommunicator) -> usize {
+    let rank = comm.rank();
+    let kind = scenario.charges;
+    let inputs = Inputs::new(scenario, 1, comm);
+    let off = builder(scenario);
+    let pruning = off.clone().pruning(Pruning::Threshold(1.0));
+    let (fmm_off, unpruned) = run(&off, &inputs, kind, comm);
+    assert_eq!(fmm_off.pruning(), Pruning::Off);
+    assert_eq!(fmm_off.pruned_levels(), 0, "{}: off", scenario.name);
+    let (fmm, output) = run(&pruning, &inputs, kind, comm);
+    assert_eq!(fmm.pruning(), Pruning::Threshold(1.0));
+    let n = fmm.pruned_levels();
+
+    // The rule's levels, from the coarsest level with an occupied leaf over every rank.
+    let local: Vec<u64> = fmm
+        .leaves_by_level()
+        .iter()
+        .map(|counts| counts[1] as u64)
+        .collect();
+    let mut occupied = vec![0u64; local.len()];
+    comm.all_reduce_into(&local[..], &mut occupied[..], SystemOperation::sum());
+    let leaf_level = occupied
+        .iter()
+        .position(|&c| c > 0)
+        .expect("a leaf holds a point");
+    let Degrees::Tolerance(epsilon) = scenario.degrees else {
+        panic!("{}: pruning needs a tolerance", scenario.name)
+    };
+    let k = Wavenumber::new(scenario.k.0, scenario.k.1).unwrap();
+    assert_eq!(
+        n,
+        pruned_levels(&k, fmm.domain(), epsilon, 1.0, leaf_level),
+        "{}: the rule's levels (occupied leaves from level {leaf_level})",
+        scenario.name
+    );
+    let (mut low, mut high) = (0u64, 0u64);
+    comm.all_reduce_into(&(n as u64), &mut low, SystemOperation::min());
+    comm.all_reduce_into(&(n as u64), &mut high, SystemOperation::max());
+    assert_eq!(
+        (low, high),
+        (n as u64, n as u64),
+        "{}: the pruned levels differ over the ranks",
+        scenario.name
+    );
+    assert!(
+        n > 2,
+        "{}: no level with V pairs pruned ({n})",
+        scenario.name
+    );
+
+    // On the pruned levels: zero expansions and no level call; some unpruned M2L timed.
+    let op = fmm.operator();
+    let (mut ok, mut nonzero_off, mut timed) = (true, 0usize, 0usize);
+    for level in 0..fmm.nlevels() {
+        let kinds = op.kind_times()[level];
+        if level < n {
+            let (multipoles, locals) = fmm.expansions(level);
+            ok &= multipoles.iter().chain(locals).all(|&x| x == 0.0);
+            ok &= op.m2l_times()[level] == Duration::ZERO && kinds == [Duration::ZERO; 6];
+            let (multipoles, locals) = fmm_off.expansions(level);
+            nonzero_off += multipoles
+                .iter()
+                .chain(locals)
+                .filter(|&&x| x != 0.0)
+                .count();
+        } else {
+            // The L2L out of the last pruned level (`kind_times`' L2L is the children's level).
+            ok &= level > n || kinds[2] == Duration::ZERO;
+            timed += usize::from(op.m2l_times()[level] > Duration::ZERO);
+        }
+    }
+    assert!(
+        everywhere(ok, comm),
+        "{}: a pruned level's expansions or calls (rank {rank})",
+        scenario.name
+    );
+    assert!(
+        global_sum(nonzero_off as f64, comm) > 0.0,
+        "{}: the pruned levels hold nothing without pruning either",
+        scenario.name
+    );
+    assert!(
+        global_sum(timed as f64, comm) > 0.0,
+        "{}: no unpruned level's M2L ran",
+        scenario.name
+    );
+    drop(fmm);
+    drop(fmm_off);
+
+    let (phi, grad) = errors(scenario, &inputs, &output, 0, comm);
+    let (off_phi, off_grad) = errors(scenario, &inputs, &unpruned, 0, comm);
+    let (d_phi, d_grad) = difference(&output, &unpruned, comm);
+    if rank == 0 {
+        println!(
+            "{}: levels 0..{n} pruned (occupied leaves from level {leaf_level}): relative L2 φ \
+             {phi:.2e}, ∇φ {grad:.2e} (unpruned {off_phi:.2e}, {off_grad:.2e}; the outputs \
+             {d_phi:.2e}, {d_grad:.2e} apart)",
+            scenario.name
+        );
+    }
+    assert!(
+        phi < scenario.bound && grad < scenario.bound,
+        "{}: pruned: φ {phi:.2e}, ∇φ {grad:.2e} against the direct sum, bound {:.1e}",
+        scenario.name,
+        scenario.bound
+    );
+
+    let (_, threaded) = run(&pruning.clone().threads(2), &inputs, kind, comm);
+    assert_same(
+        &format!("{}: pruned, 2 threads", scenario.name),
+        &threaded,
+        &output,
+        comm,
+    );
+    let (_, pairs) = run(&pruning.clone().pair_calls(true), &inputs, kind, comm);
+    assert_same(
+        &format!("{}: pruned, pair by pair", scenario.name),
+        &pairs,
+        &output,
+        comm,
+    );
+    check_one_rank(
+        &format!("{}: pruned", scenario.name),
+        &pruning,
+        &inputs,
+        kind,
+        &output,
+        comm,
+    );
+
+    let (_, named_off) = run(&off.clone().pruning(Pruning::Off), &inputs, kind, comm);
+    assert_same(
+        &format!("{}: Pruning::Off named", scenario.name),
+        &named_off,
+        &unpruned,
+        comm,
+    );
+    let none = off.clone().pruning(Pruning::Threshold(1e-200));
+    let (fmm, nothing) = run(&none, &inputs, kind, comm);
+    assert_eq!(fmm.pruned_levels(), 0, "{}: θ_D = 1e-200", scenario.name);
+    drop(fmm);
+    assert_same(
+        &format!("{}: nothing pruned", scenario.name),
+        &nothing,
+        &unpruned,
+        comm,
+    );
+    n
+}
+
+/// Real and complex k with a pruning threshold (Helmholtz CH2.3a): nothing pruned (complex k's
+/// rule is CH5.1's), the output the setting off's bit for bit.
+fn check_no_pruning(scenario: &Scenario, comm: &SimpleCommunicator) {
+    let kind = scenario.charges;
+    let inputs = Inputs::new(scenario, 1, comm);
+    let off = builder(scenario);
+    let (_, unpruned) = run(&off, &inputs, kind, comm);
+    let (fmm, output) = run(
+        &off.clone().pruning(Pruning::Threshold(1e10)),
+        &inputs,
+        kind,
+        comm,
+    );
+    assert_eq!(fmm.pruned_levels(), 0, "{}", scenario.name);
+    drop(fmm);
+    assert_same(
+        &format!("{}: a pruning threshold", scenario.name),
+        &output,
+        &unpruned,
+        comm,
+    );
+}
+
 /// The scenarios, small trees (a few thousand points, at most 32 per leaf).
 fn scenarios() -> Vec<Scenario> {
     vec![
@@ -5560,6 +5788,12 @@ fn helmholtz_fmm() {
     check_kernels(&yukawa_scenarios()[0], &comm);
     check_tables(&yukawa_scenarios()[2], HelmholtzM2l::Dense, None, &comm);
     check_rcr_split(&yukawa_scenarios()[1], &comm);
+    // The pruning of Yukawa's coarse levels (CH2.3a); real and complex k prune nothing.
+    for scenario in pruning_scenarios() {
+        check_pruning(&scenario, &comm);
+    }
+    check_no_pruning(&scenarios()[0], &comm);
+    check_no_pruning(&scenarios()[1], &comm);
     // The RCR tables in a store (CH2.2a): real k and Yukawa, cold, warm and at k doubled.
     check_table_store(&sphere_scenario(), &comm);
     check_table_store(&yukawa_scenarios()[1], &comm);
