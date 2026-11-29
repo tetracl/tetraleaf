@@ -7,13 +7,12 @@ Progress is logged in `docs/helmholtz/progress.md`; each task's plan is
 `docs/helmholtz/tasks/<ID>.md`; each milestone's gate report is
 `docs/helmholtz/gates/<milestone>.md`.
 
-Status (2026-11-29, after CH2.2b3b): **H1, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`, 2026-11-19;
+Status (2026-11-29, after CH2.2c): **H1, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`, 2026-11-19;
 `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H6.md`, 2026-11-12). Item 15, Yukawa on
-the host: CH2.1, CH2.1e and CH2.2 done with CH2.2b3b in its PR (every table family per level in the
-store and reported; the Kathleen sweep under the defaults); CH2.2c (a capped store's lost octave) added
-there, on the list before CH2.3 (signed off 2026-11-29); next CH2.2c, then CH2.3 and CH2.1d. Eight H4 tasks
-stay open off the list, and so does CH4.9c. The project was renamed tetraleaf on 2026-11-21. HR, H0, H2, H5, H7, H8 and H9 are open; of H0,
-CH0.4, CH0.6 and CH0.9 are done, and of H7, CH7.5a–c. The history of this line until H6.G is in
+the host: CH2.1, CH2.1e, CH2.2 and CH2.2c done with CH2.2c in its PR (one store build per operator: a
+store capped below one operator's tables keeps the octave's reuse); next CH2.3, then CH2.1d. Eight H4
+tasks stay open off the list, and so does CH4.9c. The project was renamed tetraleaf on 2026-11-21. HR,
+H0, H2, H5, H7, H8 and H9 are open; of H0, CH0.4, CH0.6 and CH0.9 are done, and of H7, CH7.5a–c. The history of this line until H6.G is in
 `progress.md` and in this file's history (`git show 4b5b37f:docs/helmholtz/roadmap.md`); until H1.G
 in `git show 8475009:docs/helmholtz/roadmap.md`; until the H4 gate in `git show
 4d28d41:docs/helmholtz/roadmap.md`; until its second run in `git show 03bc2bd:docs/helmholtz/roadmap.md`;
@@ -25,7 +24,7 @@ until CH4.9a2b in `git show 9401720:docs/helmholtz/roadmap.md`; until CH4.9b1 in
 c2ccf51:docs/helmholtz/roadmap.md`; until CH4.9b2 in `git show 2a65aa1:docs/helmholtz/roadmap.md`;
 until CH2.1a in `git show 72bcf40:docs/helmholtz/roadmap.md`; until CH2.1b in `git show
 2413c5b:docs/helmholtz/roadmap.md`; until CH2.1c in `git show b8d37fc:docs/helmholtz/roadmap.md`; until CH2.1e in `git show
-4f8027d:docs/helmholtz/roadmap.md`; until CH2.2a in `git show 49208e4:docs/helmholtz/roadmap.md`; until CH2.2b1 in `git show 63a7a4f:docs/helmholtz/roadmap.md`; until CH2.2b2 in `git show f47d676:docs/helmholtz/roadmap.md`; until CH2.2b3a in `git show 98ca266:docs/helmholtz/roadmap.md`; until CH2.2b3b in `git show 40814db:docs/helmholtz/roadmap.md`.
+4f8027d:docs/helmholtz/roadmap.md`; until CH2.2a in `git show 49208e4:docs/helmholtz/roadmap.md`; until CH2.2b1 in `git show 63a7a4f:docs/helmholtz/roadmap.md`; until CH2.2b2 in `git show f47d676:docs/helmholtz/roadmap.md`; until CH2.2b3a in `git show 98ca266:docs/helmholtz/roadmap.md`; until CH2.2b3b in `git show 40814db:docs/helmholtz/roadmap.md`; until CH2.2c in `git show 394d928:docs/helmholtz/roadmap.md`.
 
 ## How `/next-task` reads this file
 
@@ -415,17 +414,10 @@ history (`git show 8475009:docs/helmholtz/roadmap.md`).
   named reuses its levels from 3; checksums the storeless ones. A cap below one operator's tables
   (256 MiB) loses the octave → CH2.2c, on the list before CH2.3 (the user on #281: "Q1 as
   recommended").
-- [ ] **CH2.2c One store build per operator.** Each `build_in` call is one build of the store's LRU
-  order (its hits read, its misses put, then eviction), and the operator makes many: the diagonal
-  form two per level, coarse first. Under a store capped below one operator's tables, level 2's new
-  parts evict the finer levels' and the RCR tables' before their calls read them (CH2.2b3b report
-  §5: at 256 MiB the store supplied no part to kD = 1000, its tables 2.73 s against 2.63 s cold).
-  *Done when:* a store build spans several `build_in` calls with eviction at its end
-  (`tetraleaf-tables`' store API), and `select_tables` makes one across its families and levels
-  (`tetraleaf-exec`); the capped sweep (`tools/helmholtz/ch2-2b3b-runs.sh capped`, 256 MiB) reuses at
-  every kD what the uncapped store reuses, outputs bit for bit (tests: a cap below one operator's
-  tables, warm and at k doubled). *Needs:* CH2.2b3b. Added at CH2.2b3b; on the priority list in item 15
-  before CH2.3, signed off 2026-11-29: "Q1 as recommended" (#281, question 1).
+- [x] **CH2.2c One store build per operator.** Report: `tetraleaf-validate/results/helmholtz-ch2-2c.md`.
+  `TableStore::begin_build` (eviction at the build's end), one store build per `select_tables`; the
+  capped sweep at 256 MiB (Kathleen 677498) reuses at every kD what the uncapped store reuses (kD = 1000:
+  43 built, 156 reused; CH2.2b3b 197 and 2), checksums the cold launch's. No sign-off.
 - [ ] **CH2.3 Pruning and the calibration of p_l.** *Done when:* the relative error within
   target for κD from 10⁻² to 10³; on pruned levels the V, W and X lists empty and the buffers
   zeroed; the same levels pruned on both ranks of a two-rank run; θ_D set. Also (CH1.3c, the
