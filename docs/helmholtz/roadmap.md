@@ -117,7 +117,7 @@ on the diagonal levels).
 14. CH4.9a (CH4.9a1, CH4.9a2a, CH4.9a2b; split on 2026-11-26 and 2026-11-27), CH4.9b (CH4.9b1, CH4.9b2; split on 2026-11-27) The Helmholtz leaf expansions P2M and
     L2P by SIMD kernels (added on 2026-11-26 after CH4.6a2, the user: "Yes. Add P2M and L2P to the
     priority list as tasks")
-15. CH2.1 (CH2.1a–c; split on 2026-11-28), CH2.1e, CH2.2 (CH2.2a, CH2.2b1–b3, CH2.2b3a–b; split on 2026-11-28), CH2.2c, CH2.3, CH2.1d, CH2.5 and H2.G Yukawa on the
+15. CH2.1 (CH2.1a–c; split on 2026-11-28), CH2.1e, CH2.2 (CH2.2a, CH2.2b1–b3, CH2.2b3a–b; split on 2026-11-28), CH2.2c, CH2.3 (CH2.3a–d; split on 2026-11-29), CH2.1d, CH2.5 and H2.G Yukawa on the
     host (added on 2026-11-24 at the H4 gate; D4 signed off at CH2.1b; CH2.1d added at CH2.1b, after
     CH2.3, the user on #274, 2026-11-28: "Q1 and Q2 as recommended"; CH2.1e added at CH2.1c, after
     it, the user on #275, 2026-11-28: "Q1 and Q2 as recommended"; CH2.2c added at CH2.2b3b, before
@@ -418,22 +418,46 @@ history (`git show 8475009:docs/helmholtz/roadmap.md`).
   `TableStore::begin_build` (eviction at the build's end), one store build per `select_tables`; the
   capped sweep at 256 MiB (Kathleen 677498) reuses at every kD what the uncapped store reuses (kD = 1000:
   43 built, 156 reused; CH2.2b3b 197 and 2), checksums the cold launch's. No sign-off.
-- [ ] **CH2.3 Pruning and the calibration of p_l.** *Done when:* the relative error within
-  target for κD from 10⁻² to 10³; on pruned levels the V, W and X lists empty and the buffers
-  zeroed; the same levels pruned on both ranks of a two-rank run; θ_D set. Also (CH1.3c, the
-  H1 gate's G3): under strong damping RCR's M2L loses relative accuracy (2.1·10⁻¹⁰ at κa = 30,
-  |t| = 3w), round-off relative to its input; θ_D prunes such pairs. Also (review 2026-11-19,
-  M13): the two f64 limits, RCR's M2M and L2L overflowing once p log₁₀(1/s) ≳ 300 and the
-  (S|R) start column near p_src + p_tgt ≈ 175 at s < 1, refused by the builder (deep trees at
-  κD = 10⁻²) and stated in §3.15's "Precision and range" at its next revision. Also (the H4 gate's second run, the user on #262, 2026-11-25: "Accept all (Recommended)"; review 2026-11-25, A12 and M18): the FMM checked
+- [ ] **CH2.3 Pruning and the calibration of p_l.** Done when CH2.3a–d are (below). *Done when:* the
+  relative error within target for κD from 10⁻² to 10³; on pruned levels the V, W and X lists empty
+  and the buffers zeroed; the same levels pruned on both ranks of a two-rank run; θ_D set. *Needs:*
+  CH2.1, CH0.7. Split on 2026-11-29 into CH2.3a–d by `/next-task`'s size rule (the pruning's level
+  calls, the f64 range refused, θ_D and the default, the degrees with the worst cases):
+- [ ] **CH2.3a The pruning rule and its level calls.** Proposal §5.5 and §6.3: an opt-in setting
+  with θ_D named; level l pruned where e^{−κ (w_l − w_leaf)} w_leaf / w_l ≤ θ_D ε, w_leaf the width
+  of the coarsest level holding an occupied leaf (agreed over the ranks), on Yukawa with a tolerance
+  only (complex k is CH5.1's); on pruned levels empty M2L, P2L and M2P calls, the M2M and L2L calls
+  above them skipped, no RCR M2L tables, the plan and the exchanges unchanged. *Done when:* on pruned
+  levels the V, W and X calls do nothing and the multipoles and locals are zero after an evaluation;
+  the same levels pruned on every rank at 2 and 4 ranks, the one-rank FMM bit for bit; within ε of
+  the direct sum; off, and on with nothing pruned, bit for bit the setting off; real and complex k
+  unchanged. *Needs:* CH2.1.
+- [ ] **CH2.3b The f64 range of RCR's translations refused.** Review 2026-11-19, M13: the two f64
+  limits, RCR's M2M and L2L overflowing once p log₁₀(1/s) ≳ 300 and the (S|R) start column near
+  p_src + p_tgt ≈ 175 at s < 1, refused by the builder (deep trees at κD = 10⁻²), and the statement
+  for §3.15's "Precision and range" put to the user as a CONVENTIONS proposal. *Done when:* the
+  builder refuses each limit before any table is built, with a test at the limit and below it;
+  every case of CH2.1b's matrix still builds. *Needs:* CH2.1.
+- [ ] **CH2.3c θ_D calibrated, and pruning by default.** *Done when:* θ_D set from the FMM's errors
+  on W1, W3 and W4 for κD from 10⁻² to 10³ at all six ε of D1, the constant density beside the
+  random charges (its far field adds coherently: the worst case for a cut by the kernel's size), with
+  the box measure beside ℓ2; the time and memory gained; pruning the default on Yukawa with a
+  tolerance. Also (CH1.3c, the H1 gate's G3): under strong damping RCR's M2L loses relative accuracy
+  (2.1·10⁻¹⁰ at κa = 30, |t| = 3w), round-off relative to its input; θ_D prunes such pairs, shown on
+  the operator test's far chain. Also: the multipole exchanges and the replicated top's all-gather
+  still move the pruned levels' zeros (CH2.3a keeps the plan); measured here, and left out by a
+  later task if they cost. *Needs:* CH2.3a. *Machines:* Kathleen. *Sign-off:* θ_D and the default.
+- [ ] **CH2.3d The calibration of p_l on Yukawa, on the worst cases.** *Done when:* the relative
+  error within target for κD from 10⁻² to 10³ under the degrees as calibrated (a Yukawa rule in κ a,
+  or the plateau kept, for sign-off), on the pair evidence and the FMM's. Also (the H4 gate's second run, the user on #262, 2026-11-25: "Accept all (Recommended)"; review 2026-11-25, A12 and M18): the FMM checked
   with the constant density beside the random charges, on W2 beside W1, W3 and W4, at all six ε of D1, with the
   box measure beside ℓ2; and the constant density on a tree with more plateau levels than W1–W4 have
   (a cap or surface refined 100×, or 30–40 points per wavelength), where the plateau's levels may
   stack as W2's cap stacked on the high-frequency branch (CH4.8a). Also (CH2.1c, report §3): the
   constant density on W1 at 10⁶ points, κD = 100, 10⁻⁶ misses ε on the gradient (∇φ 2.6 ε, the same
   under either P2M; here by #275's question 2, the user, 2026-11-28: "Q1 and Q2 as recommended"); and W2 has no Yukawa form (its cap is refined by Re k, so on Yukawa it holds no
-  point, as W1's default does): a fixed-N W2 for the check above. *Needs:* CH2.1,
-  CH0.7.
+  point, as W1's default does): a fixed-N W2 for the check above. *Needs:* CH2.3c. *Machines:*
+  Kathleen. *Sign-off:* the degrees.
 - [ ] **CH2.5 Gate: Yukawa against FMM3D.** *Done when:* both codes against the same sampled
   direct sum over κD on W1 and W3, and the full-target crosscheck. CH1.4's R12 found FMM3D
   reliable for imaginary zk only in part. Signed off 2026-10-28 (CH1.4 report §5,
