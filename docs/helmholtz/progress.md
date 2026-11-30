@@ -5988,8 +5988,8 @@ request, using this template:
     and in
     `helmholtz_boxes`; `tools/helmholtz/ch2-3c-runs.sh` and `ch2-3c-tables.py` (on `common.py`).
   - Report `tetraleaf-validate/results/helmholtz-ch2-3c.md`; record `docs/helmholtz/tasks/CH2.3c.md`.
-- Results (Kathleen, jobs 677623, 677625, 677626, 677657, 677658; 1 × 40 unless named):
-  - **θ_D = 0.1, the candidate**, the largest of the grid 10⁻⁴ … 10 passing all 840 cases (W1, W3, W4's sphere,
+- Results (Kathleen, jobs 677623, 677625, 677626, 677657, 677658, 677675, 677676; 1 × 40 unless named):
+  - **θ_D = 0.1**, the largest of the grid 10⁻⁴ … 10 passing all 840 cases (W1, W3, W4's sphere,
     Plummer and clusters at 10⁵; W3 at 10⁶; W1 and W3 at 10⁵ with 16 points per leaf and W3 at 10⁶
     with 32; κD 10⁻²–10³; the six ε; constant density and random charges): within ε wherever the off
     run is and each error at most max(1.1 × off, off + 0.1 ε), error by error (at most 1.1× for an
@@ -5997,9 +5997,10 @@ request, using this template:
     pruning level 2 at κD = 30, 10⁻³, κ w_leaf of order one, as the plan's coherent estimate
     predicted. The self-review found that θ_D = 0.1 prunes no level with V pairs at κD ≤ 30, and the
     grid skips 30–100, where 0.1 starts pruning level 2 on the deeper trees: the stage `transition`
-    (κD 35–80, jobs 677675 and 677676) decides whether 0.1 holds or the rule's form must change: on
-    the 10⁵ trees (677676) 0.1 passes all 144 cases (26 pruning level 2), θ_D = 1 fails two; the 10⁶
-    trees (677675) are pending.
+    (κD 35–80, jobs 677675 and 677676): 0.1 passes all 288 cases, θ_D = 1 fails 15. On W3 at 10⁶'s
+    constant density 0.1 adds up to 0.083 ε to an error (6.6× a φ of 0.011 ε at κD = 50, 10⁻⁵), inside
+    the rule's 0.1 ε allowance: the coherent far field near κ w_leaf ≈ 1–2, where §5.5's form is least
+    conservative.
   - The box measure (384 pruned runs, θ_D 10⁻³–1): the worst box 1.000× the off run's everywhere,
     §9.1's errors at most 1.008×.
   - Time on W1 and W3 at 10⁶ (one setting per launch): build 0.99–1.01×, evaluation 0.91–1.11× (gains
@@ -6033,9 +6034,9 @@ request, using this template:
     measure's weak reach, G3 at the default θ_D: fixed. Left: `check_yukawa` prunes at most 2 levels
     (the harness's `check_pruning` covers an output change); the by-level remote sums are 0 = 0 at
     one rank (the 40-rank run checks them).
-  - Pending: Kathleen 677675 (the transition on W3 at 10⁶).
+  - Nothing pending (677675, the transition on W3 at 10⁶, passed).
 - Decisions: #285's questions signed off (the user on #285, 2026-11-30: "Q1-3 as recommended"): 1. θ_D = 0.1, subject to
-  the transition on W3 at 10⁶; 2. pruning the default on Yukawa with a tolerance; 3. CH2.3e (the
+  the transition on W3 at 10⁶ (passed); 2. pruning the default on Yukawa with a tolerance; 3. CH2.3e (the
   exchanges' zeros, `tetraleaf-plan`) added off the priority list. Proposal §5.5 amended (Appendix A).
 - Laplace: not touched (only `tetraleaf-exec`'s Helmholtz modules, the harness and `tools/helmholtz/`).
 - Follow-ups: CH2.3d's new Also (W1's constant-density ∇φ misses); CH2.3e (off the list).

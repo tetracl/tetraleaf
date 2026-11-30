@@ -9,9 +9,9 @@ Progress is logged in `docs/helmholtz/progress.md`; each task's plan is
 
 Status (2026-11-30, after CH2.3c): **H1, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`, 2026-11-19;
 `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H6.md`, 2026-11-12). Item 15, Yukawa on
-the host: CH2.1, CH2.1e, CH2.2, CH2.2c, CH2.3a and CH2.3b done; CH2.3c in its draft PR (θ_D = 0.1 from
-840 cases on Kathleen, pruning the default on Yukawa; signed off, θ_D subject to the transition on W3 at 10⁶, still
-running; CH2.3e added off the list); next CH2.3d (the degrees on the worst cases, with W1's constant-density ∇φ misses), then
+the host: CH2.1, CH2.1e, CH2.2, CH2.2c, CH2.3a and CH2.3b done; CH2.3c in its PR, ready for merge (θ_D = 0.1
+from 840 cases and the transition κD 35–80 on Kathleen, pruning the default on Yukawa; signed off; CH2.3e added off
+the list); next CH2.3d (the degrees on the worst cases, with W1's constant-density ∇φ misses), then
 CH2.1d. Eight H4 tasks stay
 open off the list, and so does CH4.9c. The project was renamed tetraleaf on 2026-11-21. HR, H0, H2,
 H5, H7, H8 and H9 are open; of H0, CH0.4, CH0.6 and CH0.9 are done, and of H7, CH7.5a–c. The history of this line until H6.G is in
@@ -440,9 +440,10 @@ history (`git show 8475009:docs/helmholtz/roadmap.md`).
   worst 1.010× the off run's), the box measure unchanged; pruning the default on Yukawa with a
   tolerance; gains small (evaluation 0.91–1.11×), the pruned levels' tables kept (≤ 0.93 MB); G3 shown.
   Report `tetraleaf-validate/results/helmholtz-ch2-3c.md`, record `docs/helmholtz/tasks/CH2.3c.md`.
-  *Pending:* the stage `transition` (κD 35–80 on the deeper trees, where 0.1 first prunes level 2;
-  Kathleen 677675, 677676). Signed off (the user on #285, 2026-11-30: "Q1-3 as recommended"): θ_D = 0.1 (subject to
-  the transition on W3 at 10⁶), pruning the default, CH2.3e off the list; §5.5 amended.
+  The transition (κD 35–80, where 0.1 first prunes level 2; 288 cases) passes at 0.1, adding at most
+  0.083 ε (constant density, W3 at 10⁶). Signed off (the user on #285, 2026-11-30: "Q1-3 as
+  recommended"): θ_D = 0.1 (subject to the transition on W3 at 10⁶, passed), pruning the default,
+  CH2.3e off the list; §5.5 amended.
 - [ ] **CH2.3e The pruned levels' zeros left out of the exchanges.** *Done when:* the multipole
   exchanges and the replicated top's all-gather move no multipole of a pruned level, the outputs bit
   for bit those before at 1–80 ranks, and the evaluation at 40 and 160 ranks timed against them.

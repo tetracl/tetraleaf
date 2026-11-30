@@ -155,12 +155,11 @@ two real vectors (CH2.1b), so real charges cover them.
 
 ## Pending runs
 
-- Kathleen 677675 (W3 at 10⁶ with 32 and 8 points per leaf) and 677676 (W1 and W3 at 10⁵ with 16):
-  the stage `transition`, κD = 35, 40, 50, 60, 70, 80, both densities, six ε, θ_D = 10⁻³ … 1, to
-  `runs/ch2-3c/transition-{large,small}` at the root. Added after the self-review: θ_D = 0.1 prunes
-  no level with V pairs at κD ≤ 30, and the grid's next κD is 100, so the regime where every θ_D = 1
-  failure lies (level 2 pruned at κ w_leaf of order one) was never run at 0.1. Decides whether
-  θ_D = 0.1 stands, a smaller one does, or the rule's form must change (a question for sign-off).
+None. The stage `transition` (added after the self-review: θ_D = 0.1 prunes no level with V pairs
+at κD ≤ 30, and the grid's next κD was 100) ran as Kathleen 677676 (W1 and W3 at 10⁵ with 16 points
+per leaf) and 677675 (W3 at 10⁶ with 32 and 8): κD = 35, 40, 50, 60, 70, 80, both densities, six ε,
+θ_D = 10⁻³ … 1. θ_D = 0.1 passes all 288 cases; on W3 at 10⁶'s constant density it adds up to
+0.083 ε (6.6× a φ at 0.011 ε), inside the 0.1 ε allowance (report §2.1).
 
 Run on Kathleen (`singlenode`, c11b-004 and c11b-013 excluded; outputs at the root's
 `runs/ch2-3c/<stage>` since the first two jobs, 677621 and 677622, lost theirs to `sync.sh`'s
@@ -173,6 +172,8 @@ Run on Kathleen (`singlenode`, c11b-004 and c11b-013 excluded; outputs at the ro
 | 677626 | deep (added: W1 and W3 at 10⁵ with 16 points per leaf, W3 at 10⁶ with 32, κD 1–1000) | node-c11a-079 | 46631582 |
 | 677657 | time (THETA = 0.1) | node-c11a-094 | 78da8944 |
 | 677658 | ranks (THETA = 0.1) | node-c11b-048 | 78da8944 |
+| 677676 | transition (10⁵ trees) | node-c11a-097 | 735c3343 |
+| 677675 | transition (W3 at 10⁶) | node-c11b-046 | 735c3343 |
 
 The pass rule as applied (`ch2-3c-tables.py`): within ε wherever the off run is, and φ and ∇φ each
 at most max(1.1 × off, off + 0.1 ε) (the additive term keeps cases far below ε from failing on
@@ -182,5 +183,5 @@ is unchanged and the planned bit-identity test for left-out tables is not needed
 ## Open questions
 
 Signed off (the user on #285, 2026-11-30: "Q1-3 as recommended"): 1. θ_D = 0.1, subject to the transition on W3 at 10⁶
-(job 677675); 2. pruning the default on Yukawa with a tolerance; 3. CH2.3e (the exchanges' zeros,
+(job 677675, which passed); 2. pruning the default on Yukawa with a tolerance; 3. CH2.3e (the exchanges' zeros,
 `tetraleaf-plan`'s interface) added off the priority list. Proposal §5.5 amended, Appendix A line.

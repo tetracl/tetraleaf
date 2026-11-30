@@ -2173,7 +2173,7 @@ these.
 
 - **Amended at CH2.3c, 2026-11-30** (`tetraleaf-validate/results/helmholtz-ch2-3c.md`; PR #285, its
   questions 1–3, signed off by the user, "Q1-3 as recommended", question 1 subject to the transition
-  runs on W3 at 10⁶): Section 5.5, θ_D = 0.1 and pruning the default on Yukawa with a tolerance.
+  runs on W3 at 10⁶, which passed, job 677675): Section 5.5, θ_D = 0.1 and pruning the default on Yukawa with a tolerance.
   Question 3 (the pruned levels' zeros left out of the exchanges) became CH2.3e on the roadmap, off
   the priority list, no proposal text.
 

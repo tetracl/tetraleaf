@@ -5,7 +5,7 @@ CH2.3, §5.5 "Pruning", §9.1). The rule is CH2.3a's (`tetraleaf_exec::helmholtz
 is pruned when e^{−κ(w_l − w_leaf)} · w_leaf / w_l ≤ θ_D ε, w_leaf the width of the coarsest
 occupied leaf level agreed over the ranks; levels 0..n go, and since levels 0 and 1 have no V pairs
 the output changes only from n ≥ 3. Raw outputs are in `~/projects/fmm-archive/kathleen/runs/ch2-3c/`
-(`theta`, `large`, `deep`, `boxes`, `time`, `ranks`); the launches come from
+(`theta`, `large`, `deep`, `boxes`, `time`, `ranks`, `transition-small`, `transition-large`); the launches come from
 `tools/helmholtz/ch2-3c-runs.sh`, the tables from `tools/helmholtz/ch2-3c-tables.py`.
 
 ## 0. Summary
@@ -20,7 +20,7 @@ the output changes only from n ≥ 3. Raw outputs are in `~/projects/fmm-archive
   charges), all at κD = 30.
   "Passing" is the rule's: the constant density's 11 cases above ε with pruning off stay above it
   (CH2.3d's), and there pruning may add at most 1.1×.
-- **The transition at θ_D = 0.1 (the self-review's finding; §2.1, in part pending).** Every
+- **The transition at θ_D = 0.1 (the self-review's finding; §2.1): passes.** Every
   failure at θ_D = 1 prunes level 2 (n = 3) at κD = 30, 10⁻³, where κ w_leaf is of order one (1.9 on
   W3 at 10⁶) and the constant density's far field adds coherently: the regime the plan's estimate
   named (the far field beyond w about e^{−κw}(1 + κw) of the whole, up to ~100× the rule's ratio). At
@@ -31,8 +31,13 @@ the output changes only from n ≥ 3. Raw outputs are in `~/projects/fmm-archive
   for sign-off), is decided by the stage `transition`: κD = 35, 40, 50, 60, 70, 80 on W3 at 10⁶ with
   32 and 8 points per leaf and W1 and W3 at 10⁵ with 16, both densities, six ε, θ_D = 10⁻³ … 1
   (Kathleen jobs 677675 and 677676). On the 10⁵ trees (677676) θ_D = 0.1 passes all 144 cases, 26 of
-  them pruning level 2 at κD 35–80 (worst ratio 1.40×, on φ at 0.013 ε); θ_D = 1 fails two. The 10⁶
-  trees (677675) are pending: until they pass θ_D = 0.1 is the candidate, not the result.
+  them pruning level 2 at κD 35–80 (worst ratio 1.40×, on φ at 0.013 ε); θ_D = 1 fails two. On W3
+  at 10⁶ (677675) θ_D = 0.1 passes all 144 cases too, 37 of them pruning level 2 or more; θ_D = 1
+  fails 13 (11 constant, 2 random). Here pruning at 0.1 does add error: on the constant density up to
+  6.6× the off run's φ (W3 at 10⁶, 8 points per leaf, κD = 50, 10⁻⁵: φ 0.011 ε → 0.071 ε), at most
+  0.083 ε added to an error and no error above 0.11 ε, inside the rule's 0.1 ε allowance but with
+  less margin than the 840 cases' 1.010× suggested. The coherent far field near κ w_leaf ≈ 1–2 is
+  where §5.5's form is least conservative, as the plan's estimate said.
 - **The box measure unchanged.** 384 runs of `helmholtz_boxes` (W1 and W3 at 10⁵, κD = 30 … 1000,
   both densities, six ε, θ_D = 10⁻³ … 1): the worst box is the off run's in every row (1.000×), §9.1's
   sampled errors at most 1.008× (§3). Weak evidence for the transition: these default trees prune at
@@ -67,8 +72,10 @@ the output changes only from n ≥ 3. Raw outputs are in `~/projects/fmm-archive
     from 46631582, where pruning is named on every launch (`--pruning off,θ,…`), so the library's
     default then (none) does not enter.
   - Jobs 677657 (`time`) and 677658 (`ranks`): built from 78da8944 (θ_D = 0.1).
+  - Jobs 677676 and 677675 (`transition`, added after the self-review): built from 735c3343, pruning
+    named on every launch.
   - Nodes: 677625 node-c11b-037, 677623 node-c11b-015, 677626 node-c11a-079, 677657 node-c11a-094,
-    677658 node-c11b-048.
+    677658 node-c11b-048, 677676 node-c11a-097, 677675 node-c11b-046.
 - **Settings.** Yukawa as `--kd 0 --kim κ` (D = 1, so κD = κ), real charges, gradients, §9.1's
   1,000 samples, the library's defaults named as CH2.1b named them (`--m2l auto-pw --diagonal auto
   --diagonal-build interpolated`, the V and W/X rules of the cost model; on Yukawa Auto runs
@@ -306,7 +313,69 @@ W1 and W3 at 10⁵ with 16 points per leaf (job 677676, node-c11a-097, built fro
 | w3-100000-n16 | random | 70 | 1 | 3, 2 | 1.000 | 0.149 |
 | w3-100000-n16 | random | 80 | 1 | 3, 2 | 1.002 | 0.130 |
 
-W3 at 10⁶ with 32 and 8 points per leaf (job 677675): pending.
+W3 at 10⁶ with 32 and 8 points per leaf (job 677675, node-c11b-046, built from 735c3343; 2 h 48 min):
+
+| density | θ_D | cases | pruned (n ≥ 3) | above ε | adds more | failing | worst ratio | at |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| constant | 0.001 | 72 | 16 | 0 | 0 | 0 | 1.000 | w3-1000000-n32, κD 35, 1e-3 (n = 2) |
+| constant | 0.01 | 72 | 25 | 0 | 0 | 0 | 1.565 | w3-1000000-n8, κD 40, 1e-3 (n = 3) |
+| constant | 0.1 | 72 | 37 | 0 | 0 | 0 | 6.583 | w3-1000000-n8, κD 50, 1e-5 (n = 3) |
+| constant | 1 | 72 | 48 | 0 | 11 | **11** | 113.959 | w3-1000000-n8, κD 40, 1e-5 (n = 3) |
+| random | 0.001 | 72 | 16 | 0 | 0 | 0 | 1.000 | w3-1000000-n32, κD 35, 1e-3 (n = 2) |
+| random | 0.01 | 72 | 25 | 0 | 0 | 0 | 1.002 | w3-1000000-n8, κD 80, 1e-7 (n = 3) |
+| random | 0.1 | 72 | 37 | 0 | 0 | 0 | 1.031 | w3-1000000-n8, κD 70, 1e-3 (n = 4) |
+| random | 1 | 72 | 48 | 0 | 2 | **2** | 2.877 | w3-1000000-n8, κD 50, 1e-3 (n = 4) |
+
+| tree | density | κD | largest θ_D passing | pruned at 1e-3, 1e-8 | worst ratio there | off: max error / ε |
+| --- | --- | ---: | ---: | --- | ---: | ---: |
+| w3-1000000-n32 | constant | 35 | 0.1 | 3, 1 | 5.170 | 0.117 |
+| w3-1000000-n32 | constant | 40 | 1 | 3, 2 | 6.285 | 0.109 |
+| w3-1000000-n32 | constant | 50 | 1 | 3, 2 | 6.817 | 0.096 |
+| w3-1000000-n32 | constant | 60 | 0.1 | 3, 2 | 1.058 | 0.085 |
+| w3-1000000-n32 | constant | 70 | 1 | 4, 2 | 5.384 | 0.076 |
+| w3-1000000-n32 | constant | 80 | 1 | 4, 3 | 1.770 | 0.068 |
+| w3-1000000-n32 | random | 35 | 1 | 3, 2 | 1.226 | 0.190 |
+| w3-1000000-n32 | random | 40 | 1 | 3, 2 | 1.021 | 0.186 |
+| w3-1000000-n32 | random | 50 | 1 | 3, 2 | 1.008 | 0.178 |
+| w3-1000000-n32 | random | 60 | 1 | 4, 2 | 1.267 | 0.175 |
+| w3-1000000-n32 | random | 70 | 1 | 4, 2 | 1.032 | 0.168 |
+| w3-1000000-n32 | random | 80 | 1 | 4, 3 | 1.007 | 0.158 |
+| w3-1000000-n8 | constant | 35 | 0.1 | 3, 1 | 5.149 | 0.119 |
+| w3-1000000-n8 | constant | 40 | 0.1 | 3, 2 | 6.136 | 0.112 |
+| w3-1000000-n8 | constant | 50 | 0.1 | 3, 2 | 6.583 | 0.099 |
+| w3-1000000-n8 | constant | 60 | 0.1 | 3, 2 | 2.122 | 0.089 |
+| w3-1000000-n8 | constant | 70 | 0.1 | 4, 2 | 5.246 | 0.081 |
+| w3-1000000-n8 | constant | 80 | 0.1 | 4, 3 | 1.779 | 0.074 |
+| w3-1000000-n8 | random | 35 | 1 | 3, 2 | 1.197 | 0.192 |
+| w3-1000000-n8 | random | 40 | 0.1 | 3, 2 | 1.013 | 0.189 |
+| w3-1000000-n8 | random | 50 | 0.1 | 3, 2 | 1.015 | 0.181 |
+| w3-1000000-n8 | random | 60 | 1 | 4, 2 | 1.681 | 0.175 |
+| w3-1000000-n8 | random | 70 | 1 | 4, 3 | 1.394 | 0.169 |
+| w3-1000000-n8 | random | 80 | 1 | 4, 3 | 1.033 | 0.158 |
+
+The runs at θ_D = 0.1 whose error grew by more than 1.1× (all constant density, all on W3 at 10⁶),
+each error over ε, off → pruned:
+
+| ratio | tree | κD | ε | levels pruned | φ / ε | ∇φ / ε |
+| ---: | --- | ---: | ---: | ---: | --- | --- |
+| 6.58 | n8 | 50 | 1e-5 | 3 | 0.0108 → 0.0711 | 0.0615 → 0.0764 |
+| 6.14 | n8 | 40 | 1e-4 | 3 | 0.0162 → 0.0994 | 0.0820 → 0.1100 |
+| 5.25 | n8 | 70 | 1e-3 | 4 | 0.0098 → 0.0512 | 0.0272 → 0.0330 |
+| 5.17 | n32 | 35 | 1e-3 | 3 | 0.0073 → 0.0380 | 0.0405 → 0.0490 |
+| 5.15 | n8 | 35 | 1e-3 | 3 | 0.0074 → 0.0380 | 0.0420 → 0.0501 |
+| 4.40 | n8 | 70 | 1e-7 | 3 | 0.0090 → 0.0398 | 0.0373 → 0.0420 |
+| 2.12 | n8 | 60 | 1e-6 | 3 | 0.0263 → 0.0558 | 0.0889 → 0.0923 |
+| 1.78 | n8 | 80 | 1e-8 | 3 | 0.0195 → 0.0347 | 0.0539 → 0.0553 |
+| 1.57 | n32 | 40 | 1e-3 | 3 | 0.0076 → 0.0120 | 0.0374 → 0.0375 |
+| 1.56 | n8 | 40 | 1e-3 | 3 | 0.0077 → 0.0120 | 0.0391 → 0.0391 |
+| 1.55 | n8 | 80 | 1e-3 | 4 | 0.0104 → 0.0161 | 0.0243 → 0.0244 |
+
+So θ_D = 0.1 holds through the transition on both tree depths: the most it adds to an error is
+0.083 ε (φ at κD = 40, 10⁻⁴), below the 0.1 ε that θ_D = 0.1 budgets, and the largest error with
+pruning is 0.11 ε. The loss lands on φ, the constant density's coherent far field, and is the
+rule's budget being spent rather than noise: θ_D = 1 on the same cases adds up to 114× (11 fails).
+On these cases θ_D = 0.01 would keep every ratio within 1.57×; 0.1 is kept as signed off, the margin to the
+allowance being 0.017 ε at worst.
 
 ## 3. The box measure
 
@@ -402,7 +471,7 @@ relative to the leaf scale, or the level that carries it is pruned.
 ## 7. Questions for sign-off
 
 Signed off by the user on #285, 2026-11-30: "Q1-3 as recommended" (question 1 subject to the
-transition on W3 at 10⁶, §2.1).
+transition on W3 at 10⁶, §2.1, which passed: job 677675, all 144 cases at θ_D = 0.1).
 
 
 1. θ_D = 0.1 (§2): the largest of the grid with every case passing, the constant density included.
