@@ -53,8 +53,10 @@ use thiserror::Error;
 use super::{Wavenumber, WavenumberKind};
 use crate::geometry::{Domain, radius};
 
-/// θ_D of the default pruning (Helmholtz CH2.3c; module documentation).
-pub const DEFAULT_PRUNING_THRESHOLD: f64 = 0.1;
+/// θ_D of the default pruning (Helmholtz CH2.3c; module documentation): 0.01, a factor 10 below
+/// the largest θ_D that passed CH2.3c's cases (0.1, which spent up to 0.083 ε of its 0.1 ε on the
+/// constant density at κ w_leaf ≈ 1–2, where the rule's one-source estimate is least conservative).
+pub const DEFAULT_PRUNING_THRESHOLD: f64 = 0.01;
 
 /// Whether the FMM prunes Yukawa's coarse levels (module documentation). The default is
 /// `Threshold(DEFAULT_PRUNING_THRESHOLD)` since Helmholtz CH2.3c (`Off` before).

@@ -840,8 +840,8 @@ fn yukawa_strong_damping_loss_is_pruned() {
                 );
             }
         }
-        // The default θ_D prunes the far chain's level (2) wherever its share exceeds 10⁻⁹:
-        // at ε = 10⁻⁶ (e^{−18.75}/4 ≈ 1.8·10⁻⁹ ≤ 0.1 ε), not at 10⁻¹⁰.
+        // The default θ_D prunes the far chain's level (2) at ε = 10⁻⁶
+        // (e^{−18.75}/4 ≈ 1.8·10⁻⁹ ≤ 0.01 ε), not at 10⁻¹⁰ (0.01 ε = 10⁻¹²).
         assert_eq!(
             pruned_levels(&k, &domain(), epsilon, DEFAULT_PRUNING_THRESHOLD, 4) > 2,
             epsilon > 1e-9,
