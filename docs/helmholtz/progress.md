@@ -6005,8 +6005,9 @@ request, using this template:
     levels as 0.1 in 1,004 of them.
   - The box measure (384 pruned runs, θ_D 10⁻³–1): the worst box 1.000× the off run's everywhere,
     §9.1's errors at most 1.008×.
-  - Time on W1 and W3 at 10⁶ (one setting per launch): build 0.99–1.01×, evaluation 0.91–1.11× (gains
-    of 7–9 % at κD 100–1000 and ε ≤ 10⁻⁶), peak memory within 1.2 %. The pruned levels' M2M and L2L tables
+  - Time on W1 and W3 at 10⁶ at θ_D = 0.01 (one setting per launch, 677681): build 0.99–1.01×,
+    evaluation 0.83–1.02× (gains of 4–17 % on W1 and 4–7 % on W3 at κD 300–1000 and ε ≤ 10⁻⁶), peak
+    memory within 2 % (at 0.1, 677657: evaluation 0.91–1.11×). The pruned levels' M2M and L2L tables
     0.006–0.93 MB, kept.
   - 40 ranks on W3 at 10⁶, 10⁻⁶: 8–33 % of the remote multipoles lie on pruned levels (zeros);
     4 × 10 checksums equal 1 × 40, off and pruned.
@@ -6038,8 +6039,9 @@ request, using this template:
     one rank (the 40-rank run checks them).
   - After the switch to 0.01: the tests that read the default at opt-level 1 (`tetraleaf-exec`'s
     `helmholtz` pruning and G3 tests, `helmholtz_fmm` at one rank 103 s, `tetraleaf-validate`'s
-    `helmholtz_accuracy` 26 s): passed.
-  - Pending: Kathleen 677681 (`time` at 0.01).
+    `helmholtz_accuracy` 26 s), fmt, Clippy and docs (`-D warnings`) of `tetraleaf-exec`, and the MPI
+    list's `helmholtz_fmm` at 2 and 4 ranks (82.4 s, 69.9 s): passed.
+  - Nothing pending: 677681 (`time` at 0.01) and 677682 (`ranks` at 0.01) ran (report §4, §5).
 - Decisions: #285's questions signed off (the user on #285, 2026-11-30: "Q1-3 as recommended"): 1. θ_D = 0.1, subject to
   the transition on W3 at 10⁶ (passed), then amended (the user on #285, 2026-11-30: "Switch to 0.01 as
   recommended"): θ_D = 0.01; 2. pruning the default on Yukawa with a tolerance; 3. CH2.3e (the

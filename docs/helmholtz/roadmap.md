@@ -9,7 +9,7 @@ Progress is logged in `docs/helmholtz/progress.md`; each task's plan is
 
 Status (2026-11-30, after CH2.3c): **H1, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`, 2026-11-19;
 `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H6.md`, 2026-11-12). Item 15, Yukawa on
-the host: CH2.1, CH2.1e, CH2.2, CH2.2c, CH2.3a and CH2.3b done; CH2.3c in its draft PR, the time at θ_D = 0.01 running (θ_D = 0.01
+the host: CH2.1, CH2.1e, CH2.2, CH2.2c, CH2.3a and CH2.3b done; CH2.3c in its PR, ready for merge (θ_D = 0.01
 from 1,128 cases on Kathleen, the transition κD 35–80 included, pruning the default on Yukawa; signed off; CH2.3e added off
 the list); next CH2.3d (the degrees on the worst cases, with W1's constant-density ∇φ misses), then
 CH2.1d. Eight H4 tasks stay

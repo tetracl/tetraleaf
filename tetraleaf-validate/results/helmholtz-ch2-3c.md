@@ -46,10 +46,11 @@ the output changes only from n ≥ 3. Raw outputs are in `~/projects/fmm-archive
   both densities, six ε, θ_D = 10⁻³ … 1): the worst box is the off run's in every row (1.000×), §9.1's
   sampled errors at most 1.008× (§3). Weak evidence for the transition: these default trees prune at
   most level 1 (no V pairs) at κD = 30 under every θ_D of the run.
-- **What pruning gains: little on these cases, at no cost.** On W1 and W3 at 10⁶ (1 × 40, one setting
-  per launch) the build is 0.99–1.01× the off run's, the evaluation 0.91–1.11× (gains of 7–9 % at
-  κD = 100–1000 and ε ≤ 10⁻⁶, one 1.11× on W3 at κD = 300, 10⁻⁸; the rest within Kathleen's run-order
-  drift), the peak memory within 1.2 %, φ and ∇φ 1.000× (§4). The pruned levels are the tree's coarse ones and hold few boxes.
+- **What pruning gains: little on these cases, at no cost.** On W1 and W3 at 10⁶ at θ_D = 0.01 (1 × 40,
+  one setting per launch) the build is 0.99–1.01× the off run's, the evaluation 0.83–1.02× (gains of
+  4–17 % on W1 and 4–7 % on W3 at κD = 300–1000 and ε ≤ 10⁻⁶, but 1.02× on W3 at κD = 300, 10⁻⁶; the
+  rest within Kathleen's run-order drift), the peak memory within 2 %, φ and ∇φ 1.000× (§4). At 0.1
+  the same stage gave 0.91–1.11×. The pruned levels are the tree's coarse ones and hold few boxes.
 - **The pruned levels' M2M and L2L tables cost nothing worth removing:** 0.006–0.93 MB, and a share of
   the tables' thread-seconds of at most 0.19 (of a table build that is a few hundredths of the
   build's second). They stay built; `select_tables` is unchanged.
@@ -432,67 +433,73 @@ The one row above §9.1's 100 ε bound is W1's constant density at κD = 100, 10
 
 ## 4. Time and memory
 
-W1 and W3 at 10⁶, 1 × 40, two evaluations per run, `--levels`; off and θ_D = 0.1, each the mean of
-its two launches. "pruned tables" are the M2M and L2L tables of the pruned levels (bytes, and their
-thread-seconds over all tables' thread-seconds).
+W1 and W3 at 10⁶, 1 × 40, two evaluations per run, `--levels`; off and θ_D = 0.01 (job 677681,
+node-c11b-046), each the mean of its two launches. "pruned tables" are the M2M and L2L tables of the
+pruned levels (bytes, and their thread-seconds over all tables' thread-seconds). The same stage at
+θ_D = 0.1 (job 677657, node-c11a-094) gave build 0.99–1.01×, evaluation 0.91–1.11×, peak memory
+within 1.2 % and the same pruned tables at most (0.006–0.93 MB); the evaluation ratios of the two
+jobs differ by more than their pruning does (one level fewer at 0.01 on six of the 24 rows), which is
+Kathleen's run-order drift and the node.
 
 | workload | κD | ε | pruned | build s off, on | ÷ | evaluate s off, on | ÷ | peak MB off, on | pruned tables MB | pruned tables thread-s / all | φ, ∇φ on ÷ off |
 | --- | ---: | ---: | ---: | --- | ---: | --- | ---: | --- | ---: | ---: | --- |
-| w1:1000000 | 30 | 1e-3 | 2 | 1.071, 1.075 | 1.003 | 0.341, 0.339 | 0.993 | 472, 474 | 0.006 | 0.022 | 1.000, 1.000 |
-| w1:1000000 | 30 | 1e-6 | 2 | 1.079, 1.083 | 1.005 | 0.556, 0.573 | 1.030 | 594, 596 | 0.044 | 0.003 | 1.000, 1.000 |
-| w1:1000000 | 30 | 1e-8 | 1 | 1.079, 1.085 | 1.005 | 0.970, 0.967 | 0.997 | 826, 828 | 0.000 | 0.000 | 1.000, 1.000 |
-| w1:1000000 | 100 | 1e-3 | 4 | 1.073, 1.067 | 0.994 | 0.334, 0.344 | 1.030 | 473, 474 | 0.023 | 0.094 | 1.000, 1.000 |
-| w1:1000000 | 100 | 1e-6 | 3 | 1.076, 1.077 | 1.000 | 0.579, 0.589 | 1.018 | 593, 592 | 0.112 | 0.028 | 1.000, 1.000 |
-| w1:1000000 | 100 | 1e-8 | 3 | 1.080, 1.076 | 0.996 | 0.950, 0.957 | 1.007 | 828, 821 | 0.422 | 0.033 | 1.000, 1.000 |
-| w1:1000000 | 300 | 1e-3 | 5 | 1.071, 1.071 | 0.999 | 0.347, 0.336 | 0.967 | 474, 472 | 0.032 | 0.185 | 1.000, 1.000 |
-| w1:1000000 | 300 | 1e-6 | 4 | 1.081, 1.079 | 0.999 | 0.566, 0.563 | 0.996 | 595, 594 | 0.179 | 0.060 | 1.000, 1.000 |
-| w1:1000000 | 300 | 1e-8 | 4 | 1.082, 1.078 | 0.997 | 0.944, 0.927 | 0.983 | 824, 818 | 0.678 | 0.064 | 1.000, 1.000 |
-| w1:1000000 | 1000 | 1e-3 | 5 | 1.060, 1.058 | 0.997 | 0.345, 0.339 | 0.984 | 471, 471 | 0.032 | 0.179 | 1.000, 1.000 |
-| w1:1000000 | 1000 | 1e-6 | 5 | 1.079, 1.078 | 0.999 | 0.560, 0.538 | 0.961 | 596, 594 | 0.247 | 0.149 | 1.000, 1.000 |
-| w1:1000000 | 1000 | 1e-8 | 5 | 1.083, 1.083 | 1.000 | 0.966, 0.889 | 0.921 | 824, 814 | 0.933 | 0.119 | 1.000, 1.000 |
-| w3:1000000 | 30 | 1e-3 | 2 | 0.734, 0.730 | 0.995 | 0.647, 0.671 | 1.039 | 424, 429 | 0.006 | 0.059 | 1.000, 1.000 |
-| w3:1000000 | 30 | 1e-6 | 1 | 0.720, 0.729 | 1.013 | 0.985, 0.957 | 0.972 | 472, 476 | 0.000 | 0.000 | 1.000, 1.000 |
-| w3:1000000 | 30 | 1e-8 | 1 | 0.728, 0.734 | 1.008 | 1.704, 1.671 | 0.980 | 570, 568 | 0.000 | 0.000 | 1.000, 1.000 |
-| w3:1000000 | 100 | 1e-3 | 3 | 0.725, 0.720 | 0.994 | 0.639, 0.658 | 1.030 | 430, 426 | 0.014 | 0.059 | 1.000, 1.000 |
-| w3:1000000 | 100 | 1e-6 | 3 | 0.726, 0.727 | 1.001 | 0.962, 0.893 | 0.929 | 475, 472 | 0.112 | 0.045 | 1.000, 1.000 |
-| w3:1000000 | 100 | 1e-8 | 2 | 0.735, 0.732 | 0.995 | 1.675, 1.683 | 1.004 | 569, 566 | 0.167 | 0.006 | 1.000, 1.000 |
-| w3:1000000 | 300 | 1e-3 | 4 | 0.718, 0.724 | 1.008 | 0.655, 0.651 | 0.994 | 426, 431 | 0.023 | 0.077 | 1.000, 1.000 |
-| w3:1000000 | 300 | 1e-6 | 4 | 0.726, 0.728 | 1.004 | 0.937, 0.895 | 0.955 | 472, 476 | 0.179 | 0.102 | 1.000, 1.000 |
-| w3:1000000 | 300 | 1e-8 | 3 | 0.733, 0.730 | 0.995 | 1.660, 1.850 | 1.114 | 567, 563 | 0.422 | 0.036 | 1.000, 1.000 |
-| w3:1000000 | 1000 | 1e-3 | 4 | 0.728, 0.724 | 0.994 | 0.641, 0.658 | 1.027 | 427, 431 | 0.023 | 0.143 | 1.000, 1.000 |
-| w3:1000000 | 1000 | 1e-6 | 4 | 0.732, 0.722 | 0.988 | 0.977, 0.888 | 0.909 | 478, 474 | 0.179 | 0.105 | 1.000, 1.000 |
-| w3:1000000 | 1000 | 1e-8 | 4 | 0.733, 0.730 | 0.997 | 1.699, 1.548 | 0.912 | 565, 558 | 0.678 | 0.093 | 1.000, 1.000 |
+| w1:1000000 | 30 | 1e-3 | 2 | 1.071, 1.071 | 1.001 | 0.347, 0.343 | 0.988 | 475, 476 | 0.006 | 0.021 | 1.000, 1.000 |
+| w1:1000000 | 30 | 1e-6 | 1 | 1.077, 1.074 | 0.998 | 0.586, 0.572 | 0.976 | 593, 596 | 0.000 | 0.000 | 1.000, 1.000 |
+| w1:1000000 | 30 | 1e-8 | 1 | 1.086, 1.083 | 0.998 | 0.944, 0.964 | 1.021 | 826, 826 | 0.000 | 0.001 | 1.000, 1.000 |
+| w1:1000000 | 100 | 1e-3 | 3 | 1.073, 1.072 | 0.999 | 0.342, 0.346 | 1.012 | 473, 475 | 0.014 | 0.026 | 1.000, 1.000 |
+| w1:1000000 | 100 | 1e-6 | 3 | 1.075, 1.091 | 1.014 | 0.579, 0.576 | 0.995 | 596, 595 | 0.112 | 0.023 | 1.000, 1.000 |
+| w1:1000000 | 100 | 1e-8 | 3 | 1.083, 1.076 | 0.993 | 0.964, 0.960 | 0.995 | 825, 820 | 0.422 | 0.032 | 1.000, 1.000 |
+| w1:1000000 | 300 | 1e-3 | 4 | 1.071, 1.074 | 1.003 | 0.353, 0.339 | 0.959 | 472, 474 | 0.023 | 0.111 | 1.000, 1.000 |
+| w1:1000000 | 300 | 1e-6 | 4 | 1.063, 1.073 | 1.009 | 0.577, 0.553 | 0.959 | 593, 591 | 0.179 | 0.064 | 1.000, 1.000 |
+| w1:1000000 | 300 | 1e-8 | 4 | 1.085, 1.079 | 0.994 | 0.956, 0.921 | 0.964 | 826, 820 | 0.678 | 0.075 | 1.000, 1.000 |
+| w1:1000000 | 1000 | 1e-3 | 5 | 1.061, 1.073 | 1.011 | 0.354, 0.338 | 0.953 | 474, 472 | 0.032 | 0.115 | 1.000, 1.000 |
+| w1:1000000 | 1000 | 1e-6 | 5 | 1.082, 1.071 | 0.990 | 0.564, 0.524 | 0.930 | 593, 592 | 0.247 | 0.145 | 1.000, 1.000 |
+| w1:1000000 | 1000 | 1e-8 | 5 | 1.083, 1.075 | 0.994 | 0.982, 0.818 | 0.833 | 826, 812 | 0.933 | 0.101 | 1.000, 1.000 |
+| w3:1000000 | 30 | 1e-3 | 2 | 0.717, 0.723 | 1.008 | 0.627, 0.631 | 1.006 | 426, 430 | 0.006 | 0.029 | 1.000, 1.000 |
+| w3:1000000 | 30 | 1e-6 | 1 | 0.726, 0.729 | 1.004 | 0.923, 0.921 | 0.998 | 476, 472 | 0.000 | 0.000 | 1.000, 1.000 |
+| w3:1000000 | 30 | 1e-8 | 1 | 0.733, 0.731 | 0.997 | 1.804, 1.695 | 0.940 | 568, 568 | 0.000 | 0.000 | 1.000, 1.000 |
+| w3:1000000 | 100 | 1e-3 | 3 | 0.722, 0.724 | 1.003 | 0.671, 0.650 | 0.969 | 426, 428 | 0.014 | 0.023 | 1.000, 1.000 |
+| w3:1000000 | 100 | 1e-6 | 3 | 0.731, 0.726 | 0.993 | 0.966, 0.914 | 0.946 | 476, 473 | 0.112 | 0.044 | 1.000, 1.000 |
+| w3:1000000 | 100 | 1e-8 | 2 | 0.729, 0.732 | 1.005 | 1.690, 1.695 | 1.003 | 570, 570 | 0.167 | 0.007 | 1.000, 1.000 |
+| w3:1000000 | 300 | 1e-3 | 4 | 0.728, 0.724 | 0.995 | 0.651, 0.657 | 1.009 | 428, 430 | 0.023 | 0.154 | 1.000, 1.000 |
+| w3:1000000 | 300 | 1e-6 | 4 | 0.728, 0.727 | 0.999 | 0.900, 0.917 | 1.018 | 474, 476 | 0.179 | 0.098 | 1.000, 1.000 |
+| w3:1000000 | 300 | 1e-8 | 3 | 0.734, 0.724 | 0.986 | 1.685, 1.623 | 0.963 | 567, 563 | 0.422 | 0.036 | 1.000, 1.000 |
+| w3:1000000 | 1000 | 1e-3 | 4 | 0.724, 0.727 | 1.005 | 0.674, 0.642 | 0.953 | 427, 428 | 0.023 | 0.154 | 1.000, 1.000 |
+| w3:1000000 | 1000 | 1e-6 | 4 | 0.728, 0.728 | 1.001 | 0.950, 0.886 | 0.933 | 477, 473 | 0.179 | 0.107 | 1.000, 1.000 |
+| w3:1000000 | 1000 | 1e-8 | 4 | 0.734, 0.728 | 0.992 | 1.627, 1.525 | 0.938 | 569, 558 | 0.678 | 0.093 | 1.000, 1.000 |
 
 ## 5. The exchanges
 
-W3 at 10⁶, κD = 100, 300, 1000, 10⁻⁶; 40 ranks × 1 thread, one setting per launch. "remote
+W3 at 10⁶, κD = 100, 300, 1000, 10⁻⁶; 40 ranks × 1 thread, one setting per launch (job 677682,
+node-c11b-017, θ_D = 0.01; 677658 at 0.1 pruned the same levels with the same counts). "remote
 multipoles" are the multipoles every rank's V and W rows read from other ranks, summed over ranks;
 "on pruned levels" those of the pruned levels, which the plan still exchanges and which are zeros.
 Times are the evaluation's and the build's at 40 ranks (a single launch each). The checksums of
-4 ranks × 10 threads equal those of the one-rank launches of §4, off and pruned.
+4 ranks × 10 threads equal those of the one-rank launches of §4, off and pruned (and, pruned, those
+at 0.1: the same levels at these ε).
 
 | κD | θ_D | pruned | remote multipoles | on pruned levels | share | evaluate s | build s |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 100 | 1e-1 | 3 | 25576 | 2136 | 0.084 | 0.920 | 0.087 |
-| 100 | off | 0 | 25576 | 0 | 0.000 | 0.933 | 0.164 |
-| 1000 | 1e-1 | 4 | 25576 | 8312 | 0.325 | 0.902 | 0.067 |
-| 1000 | off | 0 | 25576 | 0 | 0.000 | 0.944 | 0.074 |
-| 300 | 1e-1 | 4 | 25576 | 8312 | 0.325 | 0.891 | 0.067 |
-| 300 | off | 0 | 25576 | 0 | 0.000 | 0.929 | 0.073 |
+| 100 | 1e-2 | 3 | 25576 | 2136 | 0.084 | 0.921 | 0.071 |
+| 100 | off | 0 | 25576 | 0 | 0.000 | 0.925 | 0.107 |
+| 1000 | 1e-2 | 4 | 25576 | 8312 | 0.325 | 0.909 | 0.068 |
+| 1000 | off | 0 | 25576 | 0 | 0.000 | 0.952 | 0.075 |
+| 300 | 1e-2 | 4 | 25576 | 8312 | 0.325 | 0.903 | 0.068 |
+| 300 | off | 0 | 25576 | 0 | 0.000 | 0.933 | 0.075 |
 
 | κD | θ_D | 4 × 10 checksum | 1 × 40 checksum (time) | equal |
 | ---: | ---: | --- | --- | --- |
 | 100 | off | 36b7ba3faa699b07 | 36b7ba3faa699b07 | True |
-| 100 | 1e-1 | 5b333803cca5b5f6 | 5b333803cca5b5f6 | True |
+| 100 | 1e-2 | 5b333803cca5b5f6 | 5b333803cca5b5f6 | True |
 | 1000 | off | f67eb4afa78de32f | f67eb4afa78de32f | True |
-| 1000 | 1e-1 | cd92a9ce714471b1 | cd92a9ce714471b1 | True |
+| 1000 | 1e-2 | cd92a9ce714471b1 | cd92a9ce714471b1 | True |
 | 300 | off | d668cca2a44f1264 | d668cca2a44f1264 | True |
-| 300 | 1e-1 | 6e5c3e8487a55da6 | 6e5c3e8487a55da6 | True |
+| 300 | 1e-2 | 6e5c3e8487a55da6 | 6e5c3e8487a55da6 | True |
 
 The exchanges move the pruned levels' zeros: up to a third of the remote multipoles here. Not
 moving them changes the plan's exchange lists (`tetraleaf-plan`'s interface, outside this task):
 question 3 proposes a task for it, off the priority list, since the evaluation at 40 ranks with
-pruning is already 0.96–0.99× the off run's (one launch each).
+pruning is already 0.95–1.00× the off run's (one launch each).
 
 ## 6. G3: RCR's strong-damping loss is pruned
 

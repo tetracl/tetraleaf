@@ -155,10 +155,10 @@ two real vectors (CH2.1b), so real charges cover them.
 
 ## Pending runs
 
-- Kathleen 677681: the stage `time` at THETA = 0.01,
-  W1 and W3 at 10⁶, κD 30–1000, ε 10⁻³, 10⁻⁶, 10⁻⁸, one setting per launch, to `runs/ch2-3c/time-001`.
-  Measures the build, evaluation and memory at the default θ_D (677657 measured them at 0.1).
-  677682 (`ranks` at 0.01, node-c11b-017) has run; its 4 × 10 checksums are compared with 677681's.
+None. Kathleen 677681 (`time` at THETA = 0.01, node-c11b-046) and 677682 (`ranks` at 0.01,
+node-c11b-017) ran after the switch to 0.01: build 0.99–1.01×, evaluation 0.83–1.02×, peak memory
+within 2 %; at 40 ranks the same pruned levels and zeros as at 0.1, the 4 × 10 checksums equal the
+1 × 40 ones (report §4, §5).
 
 The stage `transition` (added after the self-review: θ_D = 0.1 prunes no level with V pairs
 at κD ≤ 30, and the grid's next κD was 100) ran as Kathleen 677676 (W1 and W3 at 10⁵ with 16 points
@@ -179,7 +179,7 @@ Run on Kathleen (`singlenode`, c11b-004 and c11b-013 excluded; outputs at the ro
 | 677658 | ranks (THETA = 0.1) | node-c11b-048 | 78da8944 |
 | 677676 | transition (10⁵ trees) | node-c11a-097 | 735c3343 |
 | 677675 | transition (W3 at 10⁶) | node-c11b-046 | 735c3343 |
-| 677681 | time (THETA = 0.01) | pending | 1395a049 |
+| 677681 | time (THETA = 0.01) | node-c11b-046 | 1395a049 |
 | 677682 | ranks (THETA = 0.01) | node-c11b-017 | 1395a049 |
 
 The pass rule as applied (`ch2-3c-tables.py`): within ε wherever the off run is, and φ and ∇φ each
