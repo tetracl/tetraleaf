@@ -20,7 +20,10 @@
 #            bound): TREES (default W1's sphere, W3, W4's sphere and clusters at N = 10⁵ with the
 #            default leaves, and W1 and W3 at 10⁵ with 16 points per leaf; `<workload>[@<leaf>]`),
 #            κD = KAPPAS (default 0.01 1 3 10 30 50 100 300 1000), DENSITIES (default random
-#            constant), ε = EPS (D1's six; one scan covers them); one launch per tree, κD, density
+#            constant), ε = EPS (D1's six; one scan covers them); one launch per tree, κD, density;
+#            SCAN_ARGS adds options to every scan (the 16-point leaves' W3 ran with `--hold
+#            0.30,0.25,2.60,1 --hold-eps 1e-10 --min-x 0.25 --first 3`: the held levels at the
+#            plateau at 10⁻¹⁰, 36, not S7's 46, which made each W3@16 launch about an hour)
 #   verify   `helmholtz_accuracy` under RULES (default `calibrated,ch2-3d1`, one launch each) at the
 #            library's defaults (pruning included): CH2.1b's matrix (W1, W3 and W4's sphere, Plummer
 #            sphere and clusters at 10⁵, κD = VERIFY_KAPPAS, default 0.01 0.1 1 3 10 30 100 300
@@ -55,6 +58,7 @@ VERIFY_KAPPAS=${VERIFY_KAPPAS:-0.01 0.1 1 3 10 30 100 300 1000}
 DENSITIES=${DENSITIES:-random constant}
 EPS=${EPS:-1e-3,1e-4,1e-5,1e-6,1e-7,1e-8}
 RULES=${RULES:-calibrated,ch2-3d1}
+SCAN_ARGS=${SCAN_ARGS:-}
 COMMON=(--near-v cost --near-wx cost --m2l auto-pw --diagonal auto --diagonal-build interpolated)
 
 # `mpi <ranks>`: the launcher of r ranks of cores/r threads each.
@@ -114,9 +118,10 @@ for stage in "$@"; do
             for t in $TREES; do
                 for kappa in $KAPPAS; do
                     # shellcheck disable=SC2046
+                    # shellcheck disable=SC2086
                     record "scans-$(tag "$t")-$kappa-$d" $(mpi 1) "$C" $(tree_args "$t") --kd 0 \
                         --kim "$kappa" --scan levels --density "$d" --charges real --eps "$EPS" \
-                        --threads "$cores"
+                        $SCAN_ARGS --threads "$cores"
                 done
             done
         done
