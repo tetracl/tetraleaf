@@ -14,7 +14,9 @@ times the case's run with pruning off and that run's plus ADD ε (pruning adds a
 FMM's error or a tenth of ε, whichever is larger: where the unpruned error lies far below ε, a
 ratio alone would refuse a change no tolerance sees). `theta` gives per
 θ_D (and density) the cases, those where a level with V pairs is pruned (n ≥ 3), the misses of
-each criterion ("failing": cases within ε with pruning off that a run fails) and the worst ratio; `cases` the largest θ_D of the grid passing at every ε of a
+each criterion and the failing cases (`passes`: a case above ε with pruning off, the degrees',
+fails where pruning raises an error by more than RATIO) and the worst ratio; `cases` the largest
+θ_D of the grid passing at every ε of a
 (tree, density, κD), with the levels it prunes at 10⁻³ and 10⁻⁸. The density is the launch
 name's last part (`…-random.md`, `…-constant.md`).
 
@@ -52,12 +54,13 @@ def tree_of(path):
 
 
 def pruning_rows(dirs):
-    """Every "Pruning" row of the launches `theta-*`, `large-*` and `deep-*` in `dirs`: (case,
+    """Every "Pruning" row of the launches `theta-*`, `large-*`, `deep-*` and `transition-*` in
+    `dirs`: (case,
     θ_D, row), the case (tree, κD, density, ε)."""
     out = []
     for d in dirs:
         for path in sorted(Path(d).glob("*.md")):
-            if not path.stem.startswith(("theta-", "large-", "deep-")):
+            if not path.stem.startswith(("theta-", "large-", "deep-", "transition-")):
                 continue
             t = common.find_table(common.tables(path), heading="Pruning")
             if t is None:
@@ -89,6 +92,13 @@ def judge(case, off, run):
     return within, ratio, int(run["pruned"]), within and added
 
 
+def passes(case, off, run):
+    """Whether a run passes: `judge`'s rule where the off run is within ε; where it is not (the
+    degrees', CH2.3d), pruning may only add a ratio of at most RATIO."""
+    _, ratio, _, ok = judge(case, off, run)
+    return ok if judge(case, off, off)[0] else ratio <= RATIO
+
+
 def kappa(kd):
     """κ of a `kD` cell `0 + κi`."""
     m = re.search(r"\+ ([0-9.e+-]+)i", kd)
@@ -110,12 +120,11 @@ def theta_table(dirs):
                 if case[2] != density or theta not in runs or None not in runs:
                     continue
                 within, ratio, n, ok = judge(case, runs[None], runs[theta])
-                off_within = judge(case, runs[None], runs[None])[0]
                 total += 1
                 pruned += n >= FIRST_EFFECTIVE
                 above += not within
                 over += within and not ok
-                failing += not ok and off_within
+                failing += not passes(case, runs[None], runs[theta])
                 if ratio > worst:
                     worst, where = ratio, f"{case[0]}, κD {kappa(case[1]):g}, {case[3]} (n = {n})"
             print(f"| {density} | {theta:g} | {total} | {pruned} | {above} | {over} "
@@ -141,10 +150,8 @@ def cases_table(dirs):
                 if theta not in runs or None not in runs:
                     continue
                 case = (workload, "", density, e)
-                within, ratio, _, ok = judge(case, runs[None], runs[theta])
-                if not judge(case, runs[None], runs[None])[0]:
-                    ok = ratio <= RATIO
-                judged.append((ok, ratio))
+                ratio = judge(case, runs[None], runs[theta])[1]
+                judged.append((passes(case, runs[None], runs[theta]), ratio))
             if judged and all(ok for ok, _ in judged):
                 best, best_ratio = theta, max(r for _, r in judged)
         pruned = []

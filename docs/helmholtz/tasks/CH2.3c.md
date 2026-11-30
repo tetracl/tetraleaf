@@ -155,8 +155,24 @@ two real vectors (CH2.1b), so real charges cover them.
 
 ## Pending runs
 
-None yet.
+None. Run on Kathleen (`singlenode`, c11b-004 and c11b-013 excluded; outputs at the root's
+`runs/ch2-3c/<stage>` since the first two jobs, 677621 and 677622, lost theirs to `sync.sh`'s
+`--delete` inside the tree; archived in `~/projects/fmm-archive/kathleen/runs/ch2-3c/`):
+
+| job | stages | node | build |
+| --- | --- | --- | --- |
+| 677625 | theta | node-c11b-037 | 46631582 |
+| 677623 | large, boxes | node-c11b-015 | 46631582 |
+| 677626 | deep (added: W1 and W3 at 10⁵ with 16 points per leaf, W3 at 10⁶ with 32, κD 1–1000) | node-c11a-079 | 46631582 |
+| 677657 | time (THETA = 0.1) | node-c11a-094 | 78da8944 |
+| 677658 | ranks (THETA = 0.1) | node-c11b-048 | 78da8944 |
+
+The pass rule as applied (`ch2-3c-tables.py`): within ε wherever the off run is, and φ and ∇φ each
+at most max(1.1 × off, off + 0.1 ε) (the additive term keeps cases far below ε from failing on
+noise-level ratios). The tables were measured not to cost (≤ 0.93 MB, report §4), so `select_tables`
+is unchanged and the planned bit-identity test for left-out tables is not needed.
 
 ## Open questions
 
-None yet.
+For sign-off in the PR (report §7): 1. θ_D = 0.1; 2. pruning the default on Yukawa with a tolerance;
+3. CH2.3e (the exchanges' zeros, `tetraleaf-plan`'s interface) off the priority list, or no task.

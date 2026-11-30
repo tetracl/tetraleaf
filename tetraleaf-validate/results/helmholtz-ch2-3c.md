@@ -1,0 +1,343 @@
+# Helmholtz CH2.3c: θ_D calibrated, and pruning by default
+
+Task: docs/helmholtz/tasks/CH2.3c.md (roadmap CH2.3c, item 15 of the priority list; proposal §10
+CH2.3, §5.5 "Pruning", §9.1). The rule is CH2.3a's (`tetraleaf_exec::helmholtz::pruning`): level l
+is pruned when e^{−κ(w_l − w_leaf)} · w_leaf / w_l ≤ θ_D ε, w_leaf the width of the coarsest
+occupied leaf level agreed over the ranks; levels 0..n go, and since levels 0 and 1 have no V pairs
+the output changes only from n ≥ 3. Raw outputs are in `~/projects/fmm-archive/kathleen/runs/ch2-3c/`
+(`theta`, `large`, `deep`, `boxes`, `time`, `ranks`); the launches come from
+`tools/helmholtz/ch2-3c-runs.sh`, the tables from `tools/helmholtz/ch2-3c-tables.py`.
+
+## 0. Summary
+
+- **θ_D = 0.1.** It is the largest θ_D of the grid (10⁻⁴ … 10) under which every case passes: within
+  ε wherever the run with pruning off is, and each error (φ and ∇φ) at most the larger of 1.1× the
+  off run's and the off run's + 0.1 ε. On 840 cases (W1, W3 and W4's sphere, Plummer sphere and
+  clusters at 10⁵, W3 at 10⁶, and three deeper trees; κD = 10⁻² … 10³; the six ε of D1; the constant
+  density and random charges) the worst ratio at θ_D = 0.1 is 1.010× (§2). θ_D = 1 fails three
+  constant-density cases (22× the off run's error at worst), θ_D = 10 six.
+- **One θ_D serves the range; the rule's form stands.** The failures at θ_D ≥ 1 all lie at κD = 30,
+  where κ w_leaf is about 1 to 2 (W3 at 10⁶: the coarsest occupied leaf level 4, κ w_leaf = 1.9) and
+  the constant density's far field adds coherently: the regime the plan's estimate named (the far field beyond w about
+  e^{−κw}(1 + κw) of the whole, up to ~100× the rule's ratio). At κ w_leaf ≫ 1 the rule is
+  conservative (every case passes θ_D = 10). θ_D = 0.1 covers the transition with the grid's next
+  point (1) failing, so no change of §5.5's form is proposed.
+- **The box measure unchanged.** 384 runs of `helmholtz_boxes` (W1 and W3 at 10⁵, κD = 30 … 1000,
+  both densities, six ε, θ_D = 10⁻³ … 1): the worst box is the off run's in every row (1.000×), §9.1's
+  sampled errors at most 1.008× (§3).
+- **What pruning gains: little on these cases, at no cost.** On W1 and W3 at 10⁶ (1 × 40, one setting
+  per launch) the build is 0.99–1.01× the off run's, the evaluation 0.91–1.11× (the gain at κD ≥ 300
+  and ε ≤ 10⁻⁶; the rest within Kathleen's run-order drift), the peak memory within 1 %, φ and ∇φ
+  1.000× (§4). The pruned levels are the tree's coarse ones and hold few boxes.
+- **The pruned levels' M2M and L2L tables cost nothing worth removing:** 0.006–0.93 MB, and a share of
+  the tables' thread-seconds of at most 0.19 (of a table build that is a few hundredths of the
+  build's second). They stay built; `select_tables` is unchanged.
+- **The exchanges' zeros.** At 40 ranks × 1 thread on W3 at 10⁶, 10⁻⁶, 8 % (κD = 100) and 33 %
+  (κD = 300, 1000) of the multipoles the V and W rows read from other ranks lie on pruned levels and
+  are zeros (§5). Removing them is `tetraleaf-plan`'s interface: a later task (question 3). 4 × 10
+  checksums equal the 1 × 40 ones, off and pruned.
+- **Pruning is the default on Yukawa with a tolerance** (`Pruning::default()` =
+  `Threshold(DEFAULT_PRUNING_THRESHOLD)`, 0.1). Real and complex k and named degrees prune nothing.
+- **G3.** RCR's loss under strong damping (κD = 100, the far chain at |t| = 3w) is below 10⁻³ ε of
+  the near chain's output at ε = 10⁻⁶ and 10⁻¹⁰, and wherever the rule prunes the far chain's level
+  its relative loss is within θ_D ε (`yukawa_strong_damping_loss_is_pruned`, §6).
+- **Found beside pruning (not caused by it).** With pruning off, W1's constant density misses ε on
+  ∇φ on the deeper tree (16 points per leaf): 1.83 ε at κD = 30, 2.84 ε at κD = 100, 1.68 ε at 300; on
+  the default tree 1.01 ε at κD = 30. It is CH2.1c's ∇φ miss (2.6 ε on W1 at 10⁶) at 10⁵, and goes to
+  CH2.3d (the degrees on the worst cases) as an Also (§2).
+
+## 1. Setup
+
+- **Machine.** Kathleen, exclusive nodes (2 × 20 Cascade Lake cores, Xeon Gold 6248), `singlenode`,
+  slow nodes c11b-004 and c11b-013 excluded. One rank × 40 threads unless named, BLAS threads 1,
+  release builds.
+  - Jobs 677625 (`theta`), 677623 (`large`, `boxes`), 677626 (`deep`): built
+    from 46631582, where pruning is named on every launch (`--pruning off,θ,…`), so the library's
+    default then (none) does not enter.
+  - Jobs 677657 (`time`) and 677658 (`ranks`): built from 78da8944 (θ_D = 0.1).
+  - Nodes: 677625 node-c11b-037, 677623 node-c11b-015, 677626 node-c11a-079, 677657 node-c11a-094,
+    677658 node-c11b-048.
+- **Settings.** Yukawa as `--kd 0 --kim κ` (D = 1, so κD = κ), real charges, gradients, §9.1's
+  1,000 samples, the library's defaults named as CH2.1b named them (`--m2l auto-pw --diagonal auto
+  --diagonal-build interpolated`, the V and W/X rules of the cost model; on Yukawa Auto runs
+  Rotation). Accuracy runs share a launch per workload, κD and density (every ε and θ_D in it); times
+  run one setting per launch, in the order off, on, on, off (CH4.3b2c's drift), the two of a setting
+  averaged.
+- **Trees.** `theta`: W1's sphere (`w1:100000`), W3 (`w3:100000`, W4's cube) and W4's sphere, Plummer
+  sphere and clusters at 10⁵, the default leaf size. `large`: W3 at 10⁶ (D12's
+  case). `deep`: W1 and W3 at 10⁵ with 16 points per leaf and W3 at 10⁶ with 32 (`--leaf-size`),
+  where more levels lie above the coarsest leaves and the rule's coherent worst case is
+  reached. The constant density with complex charges is not run: Yukawa's complex charges are two
+  real vectors on its real path (CH2.1b).
+
+## 2. The calibration
+
+The pass rule (`ch2-3c-tables.py`, `judge`): a case is a tree, κD, density and ε; it passes at θ_D
+if it is within ε wherever the off run is, and φ and ∇φ are each at most max(1.1 × off, off +
+0.1 ε). "pruned (n ≥ 3)" counts the cases where the rule prunes a level with V pairs; "above ε"
+counts cases above ε at that θ_D (with pruning off as well, they are not failures of the rule);
+"adds more" counts the cases pruning pushes above ε.
+
+| density | θ_D | cases | pruned (n ≥ 3) | above ε | adds more | failing | worst ratio | at |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| constant | 0.0001 | 420 | 108 | 11 | 0 | 0 | 1.010 | w3-1000000-n32, κD 300, 1e-8 (n = 4) |
+| constant | 0.001 | 420 | 113 | 11 | 0 | 0 | 1.010 | w3-1000000-n32, κD 300, 1e-8 (n = 4) |
+| constant | 0.01 | 420 | 121 | 11 | 0 | 0 | 1.010 | w3-1000000-n32, κD 300, 1e-8 (n = 4) |
+| constant | 0.1 | 420 | 127 | 11 | 0 | 0 | 1.010 | w3-1000000-n32, κD 300, 1e-8 (n = 4) |
+| constant | 1 | 420 | 137 | 11 | 3 | **3** | 22.121 | w3-1000000, κD 30, 1e-3 (n = 3) |
+| constant | 10 | 420 | 146 | 14 | 3 | **6** | 106.522 | w3-1000000, κD 30, 1e-4 (n = 3) |
+| random | 0.0001 | 420 | 108 | 0 | 0 | 0 | 1.005 | w3-1000000-n32, κD 1000, 1e-7 (n = 5) |
+| random | 0.001 | 420 | 113 | 0 | 0 | 0 | 1.005 | w3-1000000-n32, κD 1000, 1e-7 (n = 5) |
+| random | 0.01 | 420 | 121 | 0 | 0 | 0 | 1.008 | w3-100000, κD 100, 1e-3 (n = 3) |
+| random | 0.1 | 420 | 127 | 0 | 0 | 0 | 1.008 | w3-100000, κD 100, 1e-3 (n = 3) |
+| random | 1 | 420 | 137 | 0 | 0 | 0 | 1.186 | w3-100000-n16, κD 30, 1e-3 (n = 3) |
+| random | 10 | 420 | 146 | 0 | 3 | **3** | 3.349 | w3-100000-n16, κD 30, 1e-4 (n = 3) |
+
+The constant density's 11 cases above ε at every θ_D are the off run's (below and §0's last item).
+Per case (the largest θ_D of the grid that passes, the levels pruned at 10⁻³ and 10⁻⁸ under
+θ_D = 0.1, the worst ratio there, and the off run's largest error over the six ε, φ or ∇φ, in ε):
+
+| tree | density | κD | largest θ_D passing | pruned at 1e-3, 1e-8 | worst ratio there | off: max error / ε |
+| --- | --- | ---: | ---: | --- | ---: | ---: |
+| w1-100000 | constant | 0.01 | 10 | 0, 0 | 1.000 | 0.142 |
+| w1-100000 | constant | 0.1 | 10 | 0, 0 | 1.000 | 0.143 |
+| w1-100000 | constant | 1 | 10 | 0, 0 | 1.000 | 0.159 |
+| w1-100000 | constant | 3 | 10 | 1, 0 | 1.000 | 0.241 |
+| w1-100000 | constant | 10 | 10 | 2, 0 | 1.000 | 0.611 |
+| w1-100000 | constant | 30 | 10 | 2, 1 | 1.000 | 1.010 |
+| w1-100000 | constant | 100 | 10 | 3, 2 | 1.000 | 0.551 |
+| w1-100000 | constant | 300 | 10 | 3, 3 | 1.000 | 0.134 |
+| w1-100000 | constant | 1000 | 10 | 3, 3 | 1.000 | 0.000 |
+| w1-100000 | random | 0.01 | 10 | 0, 0 | 1.000 | 0.080 |
+| w1-100000 | random | 0.1 | 10 | 0, 0 | 1.000 | 0.080 |
+| w1-100000 | random | 1 | 10 | 0, 0 | 1.000 | 0.080 |
+| w1-100000 | random | 3 | 10 | 1, 0 | 1.000 | 0.080 |
+| w1-100000 | random | 10 | 10 | 2, 0 | 1.000 | 0.076 |
+| w1-100000 | random | 30 | 10 | 2, 1 | 1.000 | 0.058 |
+| w1-100000 | random | 100 | 10 | 3, 2 | 1.000 | 0.023 |
+| w1-100000 | random | 300 | 10 | 3, 3 | 1.000 | 0.003 |
+| w1-100000 | random | 1000 | 10 | 3, 3 | 1.000 | 0.000 |
+| w1-100000-n16 | constant | 1 | 10 | 0, 0 | 1.000 | 0.201 |
+| w1-100000-n16 | constant | 3 | 10 | 1, 0 | 1.000 | 0.306 |
+| w1-100000-n16 | constant | 10 | 10 | 2, 0 | 1.000 | 0.823 |
+| w1-100000-n16 | constant | 30 | 0.1 | 2, 1 | 1.000 | 1.830 |
+| w1-100000-n16 | constant | 100 | 1 | 4, 3 | 1.009 | 2.840 |
+| w1-100000-n16 | constant | 300 | 10 | 5, 4 | 1.005 | 1.680 |
+| w1-100000-n16 | constant | 1000 | 10 | 5, 5 | 1.000 | 0.029 |
+| w1-100000-n16 | random | 1 | 10 | 0, 0 | 1.000 | 0.171 |
+| w1-100000-n16 | random | 3 | 10 | 1, 0 | 1.000 | 0.171 |
+| w1-100000-n16 | random | 10 | 10 | 2, 0 | 1.000 | 0.169 |
+| w1-100000-n16 | random | 30 | 10 | 3, 2 | 2.261 | 0.160 |
+| w1-100000-n16 | random | 100 | 10 | 4, 3 | 1.008 | 0.127 |
+| w1-100000-n16 | random | 300 | 10 | 5, 4 | 1.000 | 0.033 |
+| w1-100000-n16 | random | 1000 | 10 | 5, 5 | 1.000 | 0.000 |
+| w3-100000 | constant | 0.01 | 10 | 0, 0 | 1.000 | 0.031 |
+| w3-100000 | constant | 0.1 | 10 | 0, 0 | 1.000 | 0.031 |
+| w3-100000 | constant | 1 | 10 | 0, 0 | 1.000 | 0.034 |
+| w3-100000 | constant | 3 | 10 | 1, 0 | 1.000 | 0.053 |
+| w3-100000 | constant | 10 | 10 | 2, 0 | 1.000 | 0.127 |
+| w3-100000 | constant | 30 | 10 | 2, 1 | 1.000 | 0.107 |
+| w3-100000 | constant | 100 | 10 | 3, 2 | 1.000 | 0.020 |
+| w3-100000 | constant | 300 | 10 | 3, 3 | 1.000 | 0.000 |
+| w3-100000 | constant | 1000 | 10 | 3, 3 | 1.000 | 0.000 |
+| w3-100000 | random | 0.01 | 10 | 0, 0 | 1.000 | 0.139 |
+| w3-100000 | random | 0.1 | 10 | 0, 0 | 1.000 | 0.139 |
+| w3-100000 | random | 1 | 10 | 0, 0 | 1.000 | 0.139 |
+| w3-100000 | random | 3 | 10 | 1, 0 | 1.000 | 0.139 |
+| w3-100000 | random | 10 | 10 | 2, 0 | 1.000 | 0.131 |
+| w3-100000 | random | 30 | 10 | 2, 1 | 1.000 | 0.129 |
+| w3-100000 | random | 100 | 10 | 3, 2 | 1.008 | 0.018 |
+| w3-100000 | random | 300 | 10 | 3, 3 | 1.000 | 0.000 |
+| w3-100000 | random | 1000 | 10 | 3, 3 | 1.000 | 0.000 |
+| w3-100000-n16 | constant | 1 | 10 | 0, 0 | 1.000 | 0.052 |
+| w3-100000-n16 | constant | 3 | 10 | 1, 0 | 1.000 | 0.080 |
+| w3-100000-n16 | constant | 10 | 10 | 2, 0 | 1.000 | 0.201 |
+| w3-100000-n16 | constant | 30 | 0.1 | 2, 1 | 1.000 | 0.223 |
+| w3-100000-n16 | constant | 100 | 10 | 4, 3 | 1.053 | 0.169 |
+| w3-100000-n16 | constant | 300 | 10 | 4, 4 | 1.000 | 0.026 |
+| w3-100000-n16 | constant | 1000 | 10 | 4, 4 | 1.000 | 0.000 |
+| w3-100000-n16 | random | 1 | 10 | 0, 0 | 1.000 | 0.270 |
+| w3-100000-n16 | random | 3 | 10 | 1, 0 | 1.000 | 0.269 |
+| w3-100000-n16 | random | 10 | 10 | 2, 0 | 1.000 | 0.264 |
+| w3-100000-n16 | random | 30 | 1 | 3, 1 | 1.186 | 0.230 |
+| w3-100000-n16 | random | 100 | 10 | 4, 3 | 1.007 | 0.110 |
+| w3-100000-n16 | random | 300 | 10 | 4, 4 | 1.000 | 0.019 |
+| w3-100000-n16 | random | 1000 | 10 | 4, 4 | 1.000 | 0.000 |
+| w3-1000000 | constant | 30 | 0.1 | 2, 1 | 1.000 | 0.112 |
+| w3-1000000 | constant | 100 | 10 | 4, 3 | 1.096 | 0.041 |
+| w3-1000000 | constant | 300 | 10 | 4, 4 | 1.009 | 0.009 |
+| w3-1000000 | constant | 1000 | 10 | 4, 4 | 1.000 | 0.000 |
+| w3-1000000 | random | 30 | 1 | 3, 1 | 1.175 | 0.182 |
+| w3-1000000 | random | 100 | 10 | 4, 3 | 1.008 | 0.128 |
+| w3-1000000 | random | 300 | 10 | 4, 4 | 1.001 | 0.012 |
+| w3-1000000 | random | 1000 | 10 | 4, 4 | 1.000 | 0.000 |
+| w3-1000000-n32 | constant | 1 | 10 | 0, 0 | 1.000 | 0.033 |
+| w3-1000000-n32 | constant | 3 | 10 | 1, 0 | 1.000 | 0.050 |
+| w3-1000000-n32 | constant | 10 | 10 | 2, 0 | 1.000 | 0.124 |
+| w3-1000000-n32 | constant | 30 | 0.1 | 2, 1 | 1.000 | 0.125 |
+| w3-1000000-n32 | constant | 100 | 10 | 4, 3 | 5.263 | 0.056 |
+| w3-1000000-n32 | constant | 300 | 10 | 5, 4 | 1.010 | 0.015 |
+| w3-1000000-n32 | constant | 1000 | 10 | 5, 5 | 1.000 | 0.000 |
+| w3-1000000-n32 | random | 1 | 10 | 0, 0 | 1.000 | 0.156 |
+| w3-1000000-n32 | random | 3 | 10 | 1, 0 | 1.000 | 0.156 |
+| w3-1000000-n32 | random | 10 | 10 | 2, 0 | 1.000 | 0.175 |
+| w3-1000000-n32 | random | 30 | 1 | 3, 1 | 1.131 | 0.193 |
+| w3-1000000-n32 | random | 100 | 10 | 4, 3 | 1.044 | 0.132 |
+| w3-1000000-n32 | random | 300 | 10 | 5, 4 | 1.000 | 0.026 |
+| w3-1000000-n32 | random | 1000 | 10 | 5, 5 | 1.005 | 0.000 |
+| w4-clusters-100000 | constant | 0.01 | 10 | 0, 0 | 1.000 | 0.046 |
+| w4-clusters-100000 | constant | 0.1 | 10 | 0, 0 | 1.000 | 0.046 |
+| w4-clusters-100000 | constant | 1 | 10 | 0, 0 | 1.000 | 0.046 |
+| w4-clusters-100000 | constant | 3 | 10 | 1, 0 | 1.000 | 0.046 |
+| w4-clusters-100000 | constant | 10 | 10 | 2, 0 | 1.000 | 0.046 |
+| w4-clusters-100000 | constant | 30 | 10 | 3, 1 | 1.000 | 0.050 |
+| w4-clusters-100000 | constant | 100 | 10 | 4, 2 | 1.000 | 0.075 |
+| w4-clusters-100000 | constant | 300 | 10 | 5, 4 | 1.000 | 0.124 |
+| w4-clusters-100000 | constant | 1000 | 10 | 5, 5 | 1.000 | 0.069 |
+| w4-clusters-100000 | random | 0.01 | 10 | 0, 0 | 1.000 | 0.199 |
+| w4-clusters-100000 | random | 0.1 | 10 | 0, 0 | 1.000 | 0.199 |
+| w4-clusters-100000 | random | 1 | 10 | 0, 0 | 1.000 | 0.199 |
+| w4-clusters-100000 | random | 3 | 10 | 1, 0 | 1.000 | 0.199 |
+| w4-clusters-100000 | random | 10 | 10 | 2, 0 | 1.000 | 0.199 |
+| w4-clusters-100000 | random | 30 | 10 | 3, 1 | 1.000 | 0.198 |
+| w4-clusters-100000 | random | 100 | 10 | 4, 2 | 1.000 | 0.196 |
+| w4-clusters-100000 | random | 300 | 10 | 5, 4 | 1.000 | 0.178 |
+| w4-clusters-100000 | random | 1000 | 10 | 5, 5 | 1.000 | 0.090 |
+| w4-plummer-100000 | constant | 0.01 | 10 | 0, 0 | 1.000 | 0.050 |
+| w4-plummer-100000 | constant | 0.1 | 10 | 0, 0 | 1.000 | 0.050 |
+| w4-plummer-100000 | constant | 1 | 10 | 0, 0 | 1.000 | 0.050 |
+| w4-plummer-100000 | constant | 3 | 10 | 0, 0 | 1.000 | 0.051 |
+| w4-plummer-100000 | constant | 10 | 10 | 1, 0 | 1.000 | 0.056 |
+| w4-plummer-100000 | constant | 30 | 10 | 2, 1 | 1.000 | 0.082 |
+| w4-plummer-100000 | constant | 100 | 10 | 2, 2 | 1.000 | 0.189 |
+| w4-plummer-100000 | constant | 300 | 10 | 2, 2 | 1.000 | 0.199 |
+| w4-plummer-100000 | constant | 1000 | 10 | 2, 2 | 1.000 | 0.044 |
+| w4-plummer-100000 | random | 0.01 | 10 | 0, 0 | 1.000 | 0.267 |
+| w4-plummer-100000 | random | 0.1 | 10 | 0, 0 | 1.000 | 0.267 |
+| w4-plummer-100000 | random | 1 | 10 | 0, 0 | 1.000 | 0.267 |
+| w4-plummer-100000 | random | 3 | 10 | 0, 0 | 1.000 | 0.267 |
+| w4-plummer-100000 | random | 10 | 10 | 1, 0 | 1.000 | 0.267 |
+| w4-plummer-100000 | random | 30 | 10 | 2, 1 | 1.000 | 0.267 |
+| w4-plummer-100000 | random | 100 | 10 | 2, 2 | 1.000 | 0.261 |
+| w4-plummer-100000 | random | 300 | 10 | 2, 2 | 1.000 | 0.217 |
+| w4-plummer-100000 | random | 1000 | 10 | 2, 2 | 1.000 | 0.064 |
+| w4-sphere-100000 | constant | 0.01 | 10 | 0, 0 | 1.000 | 0.005 |
+| w4-sphere-100000 | constant | 0.1 | 10 | 0, 0 | 1.000 | 0.005 |
+| w4-sphere-100000 | constant | 1 | 10 | 0, 0 | 1.000 | 0.005 |
+| w4-sphere-100000 | constant | 3 | 10 | 1, 0 | 1.000 | 0.005 |
+| w4-sphere-100000 | constant | 10 | 10 | 2, 0 | 1.000 | 0.011 |
+| w4-sphere-100000 | constant | 30 | 10 | 2, 1 | 1.000 | 0.012 |
+| w4-sphere-100000 | constant | 100 | 10 | 3, 2 | 1.000 | 0.003 |
+| w4-sphere-100000 | constant | 300 | 10 | 3, 3 | 1.000 | 0.000 |
+| w4-sphere-100000 | constant | 1000 | 10 | 3, 3 | 1.000 | 0.000 |
+| w4-sphere-100000 | random | 0.01 | 10 | 0, 0 | 1.000 | 0.041 |
+| w4-sphere-100000 | random | 0.1 | 10 | 0, 0 | 1.000 | 0.041 |
+| w4-sphere-100000 | random | 1 | 10 | 0, 0 | 1.000 | 0.042 |
+| w4-sphere-100000 | random | 3 | 10 | 1, 0 | 1.000 | 0.043 |
+| w4-sphere-100000 | random | 10 | 10 | 2, 0 | 1.000 | 0.038 |
+| w4-sphere-100000 | random | 30 | 10 | 2, 1 | 1.000 | 0.021 |
+| w4-sphere-100000 | random | 100 | 10 | 3, 2 | 1.000 | 0.006 |
+| w4-sphere-100000 | random | 300 | 10 | 3, 3 | 1.000 | 0.000 |
+| w4-sphere-100000 | random | 1000 | 10 | 3, 3 | 1.000 | 0.000 |
+
+Every case where the largest passing θ_D is below 10 has κD = 30 or 100: κ w_leaf of order one
+(1.9 on W3 at 10⁶ at κD = 30), the transition the plan's estimate names. The off run's misses (W1, constant density, κD = 30 … 300; ∇φ, φ within ε) are the same
+under every θ_D and are CH2.3d's.
+
+## 3. The box measure
+
+`helmholtz_boxes --m2l defaults` on W1 and W3 at 10⁵ (the full reference), κD = 30, 100, 300, 1000,
+both densities, the six ε, θ_D = 10⁻³, 10⁻², 0.1, 1 against off: 384 pruned runs. The worst box and
+§9.1's sampled errors, each as a ratio to the off run's:
+
+| θ_D | runs | worst box ÷ off, at most | §9.1 ÷ off, at most | above 100 ε |
+| ---: | ---: | ---: | ---: | --- |
+| 10⁻³ | 96 | 1.000 | 1.000 | 1 (also off) |
+| 10⁻² | 96 | 1.000 | 1.008 | 1 (also off) |
+| 0.1 | 96 | 1.000 | 1.008 | 1 (also off) |
+| 1 | 96 | 1.000 | 1.008 | 1 (also off) |
+
+The one row above §9.1's 100 ε bound is W1's constant density at κD = 100, 10⁻⁸: the worst box's ∇φ
+134 ε, the same with pruning off (CH2.3d's, with §2's misses). The full table is
+`ch2-3c-tables.py boxes` on `boxes/`.
+
+## 4. Time and memory
+
+W1 and W3 at 10⁶, 1 × 40, two evaluations per run, `--levels`; off and θ_D = 0.1, each the mean of
+its two launches. "pruned tables" are the M2M and L2L tables of the pruned levels (bytes, and their
+thread-seconds over all tables' thread-seconds).
+
+| workload | κD | ε | pruned | build s off, on | ÷ | evaluate s off, on | ÷ | peak MB off, on | pruned tables MB | pruned tables thread-s / all | φ, ∇φ on ÷ off |
+| --- | ---: | ---: | ---: | --- | ---: | --- | ---: | --- | ---: | ---: | --- |
+| w1:1000000 | 30 | 1e-3 | 2 | 1.071, 1.075 | 1.003 | 0.341, 0.339 | 0.993 | 472, 474 | 0.006 | 0.022 | 1.000, 1.000 |
+| w1:1000000 | 30 | 1e-6 | 2 | 1.079, 1.083 | 1.005 | 0.556, 0.573 | 1.030 | 594, 596 | 0.044 | 0.003 | 1.000, 1.000 |
+| w1:1000000 | 30 | 1e-8 | 1 | 1.079, 1.085 | 1.005 | 0.970, 0.967 | 0.997 | 826, 828 | 0.000 | 0.000 | 1.000, 1.000 |
+| w1:1000000 | 100 | 1e-3 | 4 | 1.073, 1.067 | 0.994 | 0.334, 0.344 | 1.030 | 473, 474 | 0.023 | 0.094 | 1.000, 1.000 |
+| w1:1000000 | 100 | 1e-6 | 3 | 1.076, 1.077 | 1.000 | 0.579, 0.589 | 1.018 | 593, 592 | 0.112 | 0.028 | 1.000, 1.000 |
+| w1:1000000 | 100 | 1e-8 | 3 | 1.080, 1.076 | 0.996 | 0.950, 0.957 | 1.007 | 828, 821 | 0.422 | 0.033 | 1.000, 1.000 |
+| w1:1000000 | 300 | 1e-3 | 5 | 1.071, 1.071 | 0.999 | 0.347, 0.336 | 0.967 | 474, 472 | 0.032 | 0.185 | 1.000, 1.000 |
+| w1:1000000 | 300 | 1e-6 | 4 | 1.081, 1.079 | 0.999 | 0.566, 0.563 | 0.996 | 595, 594 | 0.179 | 0.060 | 1.000, 1.000 |
+| w1:1000000 | 300 | 1e-8 | 4 | 1.082, 1.078 | 0.997 | 0.944, 0.927 | 0.983 | 824, 818 | 0.678 | 0.064 | 1.000, 1.000 |
+| w1:1000000 | 1000 | 1e-3 | 5 | 1.060, 1.058 | 0.997 | 0.345, 0.339 | 0.984 | 471, 471 | 0.032 | 0.179 | 1.000, 1.000 |
+| w1:1000000 | 1000 | 1e-6 | 5 | 1.079, 1.078 | 0.999 | 0.560, 0.538 | 0.961 | 596, 594 | 0.247 | 0.149 | 1.000, 1.000 |
+| w1:1000000 | 1000 | 1e-8 | 5 | 1.083, 1.083 | 1.000 | 0.966, 0.889 | 0.921 | 824, 814 | 0.933 | 0.119 | 1.000, 1.000 |
+| w3:1000000 | 30 | 1e-3 | 2 | 0.734, 0.730 | 0.995 | 0.647, 0.671 | 1.039 | 424, 429 | 0.006 | 0.059 | 1.000, 1.000 |
+| w3:1000000 | 30 | 1e-6 | 1 | 0.720, 0.729 | 1.013 | 0.985, 0.957 | 0.972 | 472, 476 | 0.000 | 0.000 | 1.000, 1.000 |
+| w3:1000000 | 30 | 1e-8 | 1 | 0.728, 0.734 | 1.008 | 1.704, 1.671 | 0.980 | 570, 568 | 0.000 | 0.000 | 1.000, 1.000 |
+| w3:1000000 | 100 | 1e-3 | 3 | 0.725, 0.720 | 0.994 | 0.639, 0.658 | 1.030 | 430, 426 | 0.014 | 0.059 | 1.000, 1.000 |
+| w3:1000000 | 100 | 1e-6 | 3 | 0.726, 0.727 | 1.001 | 0.962, 0.893 | 0.929 | 475, 472 | 0.112 | 0.045 | 1.000, 1.000 |
+| w3:1000000 | 100 | 1e-8 | 2 | 0.735, 0.732 | 0.995 | 1.675, 1.683 | 1.004 | 569, 566 | 0.167 | 0.006 | 1.000, 1.000 |
+| w3:1000000 | 300 | 1e-3 | 4 | 0.718, 0.724 | 1.008 | 0.655, 0.651 | 0.994 | 426, 431 | 0.023 | 0.077 | 1.000, 1.000 |
+| w3:1000000 | 300 | 1e-6 | 4 | 0.726, 0.728 | 1.004 | 0.937, 0.895 | 0.955 | 472, 476 | 0.179 | 0.102 | 1.000, 1.000 |
+| w3:1000000 | 300 | 1e-8 | 3 | 0.733, 0.730 | 0.995 | 1.660, 1.850 | 1.114 | 567, 563 | 0.422 | 0.036 | 1.000, 1.000 |
+| w3:1000000 | 1000 | 1e-3 | 4 | 0.728, 0.724 | 0.994 | 0.641, 0.658 | 1.027 | 427, 431 | 0.023 | 0.143 | 1.000, 1.000 |
+| w3:1000000 | 1000 | 1e-6 | 4 | 0.732, 0.722 | 0.988 | 0.977, 0.888 | 0.909 | 478, 474 | 0.179 | 0.105 | 1.000, 1.000 |
+| w3:1000000 | 1000 | 1e-8 | 4 | 0.733, 0.730 | 0.997 | 1.699, 1.548 | 0.912 | 565, 558 | 0.678 | 0.093 | 1.000, 1.000 |
+
+## 5. The exchanges
+
+W3 at 10⁶, κD = 100, 300, 1000, 10⁻⁶; 40 ranks × 1 thread, one setting per launch. "remote
+multipoles" are the multipoles every rank's V and W rows read from other ranks, summed over ranks;
+"on pruned levels" those of the pruned levels, which the plan still exchanges and which are zeros.
+Times are the evaluation's and the build's at 40 ranks (a single launch each). The checksums of
+4 ranks × 10 threads equal those of the one-rank launches of §4, off and pruned.
+
+| κD | θ_D | pruned | remote multipoles | on pruned levels | share | evaluate s | build s |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 100 | 1e-1 | 3 | 25576 | 2136 | 0.084 | 0.920 | 0.087 |
+| 100 | off | 0 | 25576 | 0 | 0.000 | 0.933 | 0.164 |
+| 1000 | 1e-1 | 4 | 25576 | 8312 | 0.325 | 0.902 | 0.067 |
+| 1000 | off | 0 | 25576 | 0 | 0.000 | 0.944 | 0.074 |
+| 300 | 1e-1 | 4 | 25576 | 8312 | 0.325 | 0.891 | 0.067 |
+| 300 | off | 0 | 25576 | 0 | 0.000 | 0.929 | 0.073 |
+
+| κD | θ_D | 4 × 10 checksum | 1 × 40 checksum (time) | equal |
+| ---: | ---: | --- | --- | --- |
+| 100 | off | 36b7ba3faa699b07 | 36b7ba3faa699b07 | True |
+| 100 | 1e-1 | 5b333803cca5b5f6 | 5b333803cca5b5f6 | True |
+| 1000 | off | f67eb4afa78de32f | f67eb4afa78de32f | True |
+| 1000 | 1e-1 | cd92a9ce714471b1 | cd92a9ce714471b1 | True |
+| 300 | off | d668cca2a44f1264 | d668cca2a44f1264 | True |
+| 300 | 1e-1 | 6e5c3e8487a55da6 | 6e5c3e8487a55da6 | True |
+
+The exchanges move the pruned levels' zeros: up to a third of the remote multipoles here. Not
+moving them changes the plan's exchange lists (`tetraleaf-plan`'s interface, outside this task):
+question 3 proposes a task for it, off the priority list, since the evaluation at 40 ranks with
+pruning is already 0.96–0.99× the off run's (one launch each).
+
+## 6. G3: RCR's strong-damping loss is pruned
+
+`tetraleaf-exec/tests/helmholtz/operator.rs`, `yukawa_strong_damping_loss_is_pruned`: the operator
+test's chains at κD = 100 (leaf level 4), ε = 10⁻⁶ and 10⁻¹⁰. The far chain's error against the
+direct sum is above 10⁻⁹ (the loss is real), but relative to the near chain's output (the leaf
+width's scale, the rule's reference) it is below 10⁻³ ε. For each θ_D of 10⁻⁴ … 10 where
+`pruned_levels` prunes the far chain's level, the far chain's output over the near chain's is within
+θ_D ε; at θ_D = 10 level 2 is pruned unless ε < 10⁻⁹. So the loss either lies below the tolerance
+relative to the leaf scale, or the level that carries it is pruned.
+
+## 7. Questions for sign-off
+
+1. θ_D = 0.1 (§2): the largest of the grid with every case passing, the constant density included.
+2. Pruning the default on Yukawa with a tolerance (`Pruning::default()`), with θ_D = 0.1.
+3. The exchanges' zeros (§5): a task off the priority list (CH2.3e, `tetraleaf-plan`'s exchange
+   lists without the pruned levels), or no task. The M2M and L2L tables stay built (§4).

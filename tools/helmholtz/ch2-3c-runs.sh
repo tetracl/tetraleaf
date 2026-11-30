@@ -24,6 +24,11 @@
 #   deep     the same on deeper trees, where more levels lie above the leaves: W1 and W3 at 10⁵
 #            with 16 points per leaf and W3 at 10⁶ with 32 (`--leaf-size`; leaves on level 5),
 #            κD = DEEP_KAPPAS (default 1 3 10 30 100 300 1000)
+#   transition  κD between 30 and 100 (TRANSITION_KAPPAS, default 35 40 50 60 70 80), where θ_D = 0.1
+#            first prunes a level with V pairs on the deeper trees and κ w_leaf is of order one (the
+#            self-review of CH2.3c): TRANSITION_TREES (default W3 at 10⁶ with 32 and 8 points per
+#            leaf, W1 and W3 at 10⁵ with 16; `<workload>@<leaf size>`), every ε, DENSITIES,
+#            TRANSITION_PRUNINGS (default off,1e-3,1e-2,0.1,1)
 #   boxes    the box measure: `helmholtz_boxes --m2l defaults` (one rank, the full reference at
 #            10⁵) on W1 and W3 at 10⁵, κD = BOX_KAPPAS (default 30 100 300 1000), every ε,
 #            DENSITIES, BOX_PRUNINGS (default off,1e-3,1e-2,0.1,1); one launch per workload, κD,
@@ -62,6 +67,9 @@ KAPPAS=${KAPPAS:-0.01 0.1 1 3 10 30 100 300 1000}
 LARGE_KAPPAS=${LARGE_KAPPAS:-30 100 300 1000}
 DEEP_KAPPAS=${DEEP_KAPPAS:-1 3 10 30 100 300 1000}
 BOX_KAPPAS=${BOX_KAPPAS:-30 100 300 1000}
+TRANSITION_TREES=${TRANSITION_TREES:-w3:1000000@32 w3:1000000@8 w1:100000@16 w3:100000@16}
+TRANSITION_KAPPAS=${TRANSITION_KAPPAS:-35 40 50 60 70 80}
+TRANSITION_PRUNINGS=${TRANSITION_PRUNINGS:-off,1e-3,1e-2,0.1,1}
 EPS=${EPS:-1e-3,1e-4,1e-5,1e-6,1e-7,1e-8}
 TIME_EPS=${TIME_EPS:-1e-3 1e-6 1e-8}
 DENSITIES=${DENSITIES:-random constant}
@@ -156,6 +164,17 @@ for stage in "$@"; do
                 for kappa in $DEEP_KAPPAS; do
                     yukawa "deep-$(tag "$w")-n$leaf-$kappa-$d" 1 "$w" "$kappa" --eps "$EPS" \
                         --density "$d" --pruning "$PRUNINGS" --leaf-size "$leaf"
+                done
+            done
+        done
+        ;;
+    transition)
+        for d in $DENSITIES; do
+            for c in $TRANSITION_TREES; do
+                w=${c%@*} leaf=${c#*@}
+                for kappa in $TRANSITION_KAPPAS; do
+                    yukawa "transition-$(tag "$w")-n$leaf-$kappa-$d" 1 "$w" "$kappa" --eps "$EPS" \
+                        --density "$d" --pruning "$TRANSITION_PRUNINGS" --leaf-size "$leaf"
                 done
             done
         done
