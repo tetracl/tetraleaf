@@ -119,7 +119,7 @@ on the diagonal levels).
 14. CH4.9a (CH4.9a1, CH4.9a2a, CH4.9a2b; split on 2026-11-26 and 2026-11-27), CH4.9b (CH4.9b1, CH4.9b2; split on 2026-11-27) The Helmholtz leaf expansions P2M and
     L2P by SIMD kernels (added on 2026-11-26 after CH4.6a2, the user: "Yes. Add P2M and L2P to the
     priority list as tasks")
-15. CH2.1 (CH2.1a–c; split on 2026-11-28), CH2.1e, CH2.2 (CH2.2a, CH2.2b1–b3, CH2.2b3a–b; split on 2026-11-28), CH2.2c, CH2.3 (CH2.3a–d; split on 2026-11-29), CH2.1d, CH2.5 and H2.G Yukawa on the
+15. CH2.1 (CH2.1a–c; split on 2026-11-28), CH2.1e, CH2.2 (CH2.2a, CH2.2b1–b3, CH2.2b3a–b; split on 2026-11-28), CH2.2c, CH2.3 (CH2.3a–d, CH2.3d as CH2.3d1–d2; split on 2026-11-29 and 2026-11-30), CH2.1d, CH2.5 and H2.G Yukawa on the
     host (added on 2026-11-24 at the H4 gate; D4 signed off at CH2.1b; CH2.1d added at CH2.1b, after
     CH2.3, the user on #274, 2026-11-28: "Q1 and Q2 as recommended"; CH2.1e added at CH2.1c, after
     it, the user on #275, 2026-11-28: "Q1 and Q2 as recommended"; CH2.2c added at CH2.2b3b, before
@@ -450,7 +450,7 @@ history (`git show 8475009:docs/helmholtz/roadmap.md`).
   10⁻⁶; report §5) with the evaluation already 0.96–0.99× the off run's. `tetraleaf-plan`'s
   interface (its exchange lists by level). *Needs:* CH2.3c. *Machines:* Kathleen. Added at CH2.3c
   (its question 3; the user on #285, 2026-11-30: "Q1-3 as recommended"), off the priority list.
-- [ ] **CH2.3d The calibration of p_l on Yukawa, on the worst cases.** *Done when:* the relative
+- CH2.3d The calibration of p_l on Yukawa, on the worst cases.** *Done when:* the relative
   error within target for κD from 10⁻² to 10³ under the degrees as calibrated (a Yukawa rule in κ a,
   or the plateau kept, for sign-off), on the pair evidence and the FMM's. Also (the H4 gate's second run, the user on #262, 2026-11-25: "Accept all (Recommended)"; review 2026-11-25, A12 and M18): the FMM checked
   with the constant density beside the random charges, on W2 beside W1, W3 and W4, at all six ε of D1, with the
@@ -462,7 +462,22 @@ history (`git show 8475009:docs/helmholtz/roadmap.md`).
   points: 1.83 ε, 2.84 ε and 1.68 ε at κD = 30, 100, 300 with 16 points per leaf, 1.01 ε at κD = 30
   on the default tree, and the worst box 134 ε at κD = 100, 10⁻⁸ (φ within ε throughout); and W2 has no Yukawa form (its cap is refined by Re k, so on Yukawa it holds no
   point, as W1's default does): a fixed-N W2 for the check above. *Needs:* CH2.3c. *Machines:*
-  Kathleen. *Sign-off:* the degrees.
+  Kathleen. *Sign-off:* the degrees. Split on 2026-11-30 into CH2.3d1 and
+  CH2.3d2 by `/next-task`'s size rule (a pair measure, Yukawa's level scans on Kathleen and a rule term;
+  then the worst cases and the default); CH2.3d is done when both are:
+- [ ] **CH2.3d1 Yukawa's degrees measured, and a rule in κ a.** *Done when:* the pair evidence (the
+  chains of S7 on `tetraleaf_ref`'s Yukawa operators, the error in the near field's scale) and the
+  FMM's level scans on Yukawa (W1, W3, W4's sphere and clusters at 10⁵, 16-point leaves; κD
+  10⁻²–10³; six ε; both densities) measured; a Yukawa term of `DegreeRule` fitted to cover both (or
+  the plateau shown to suffice), opt-in (`DegreeRule::CH2_3D1`); under it CH2.1b's 114 cases and the
+  misses of CH2.1c and CH2.3c (W1's constant density at 10⁵ and 10⁶) within ε. Record
+  `docs/helmholtz/tasks/CH2.3d1.md`. *Needs:* CH2.3c. *Machines:* Kathleen.
+- [ ] **CH2.3d2 Yukawa's degrees on the worst cases, and the default.** *Done when:* CH2.3d's Alsos
+  run under CH2.3d1's rule (the constant density beside the random charges; a fixed-N W2 beside W1,
+  W3, W4; all six ε; the box measure beside ℓ2; the constant density on a tree with more plateau
+  levels, a cap or surface refined 100×), within ε and the box bound, or the rule amended until they
+  are; the term the default (`DegreeRule::CALIBRATED`), times against the plateau. *Needs:* CH2.3d1.
+  *Machines:* Kathleen. *Sign-off:* the degrees.
 - [ ] **CH2.5 Gate: Yukawa against FMM3D.** *Done when:* both codes against the same sampled
   direct sum over κD on W1 and W3, and the full-target crosscheck. CH1.4's R12 found FMM3D
   reliable for imaginary zk only in part. Signed off 2026-10-28 (CH1.4 report §5,
