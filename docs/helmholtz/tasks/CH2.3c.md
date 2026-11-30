@@ -155,7 +155,12 @@ two real vectors (CH2.1b), so real charges cover them.
 
 ## Pending runs
 
-None. The stage `transition` (added after the self-review: θ_D = 0.1 prunes no level with V pairs
+- Kathleen 677681: the stage `time` at THETA = 0.01,
+  W1 and W3 at 10⁶, κD 30–1000, ε 10⁻³, 10⁻⁶, 10⁻⁸, one setting per launch, to `runs/ch2-3c/time-001`.
+  Measures the build, evaluation and memory at the default θ_D (677657 measured them at 0.1).
+  677682 (`ranks` at 0.01, node-c11b-017) has run; its 4 × 10 checksums are compared with 677681's.
+
+The stage `transition` (added after the self-review: θ_D = 0.1 prunes no level with V pairs
 at κD ≤ 30, and the grid's next κD was 100) ran as Kathleen 677676 (W1 and W3 at 10⁵ with 16 points
 per leaf) and 677675 (W3 at 10⁶ with 32 and 8): κD = 35, 40, 50, 60, 70, 80, both densities, six ε,
 θ_D = 10⁻³ … 1. θ_D = 0.1 passes all 288 cases; on W3 at 10⁶'s constant density it adds up to
@@ -174,6 +179,8 @@ Run on Kathleen (`singlenode`, c11b-004 and c11b-013 excluded; outputs at the ro
 | 677658 | ranks (THETA = 0.1) | node-c11b-048 | 78da8944 |
 | 677676 | transition (10⁵ trees) | node-c11a-097 | 735c3343 |
 | 677675 | transition (W3 at 10⁶) | node-c11b-046 | 735c3343 |
+| 677681 | time (THETA = 0.01) | pending | 1395a049 |
+| 677682 | ranks (THETA = 0.01) | node-c11b-017 | 1395a049 |
 
 The pass rule as applied (`ch2-3c-tables.py`): within ε wherever the off run is, and φ and ∇φ each
 at most max(1.1 × off, off + 0.1 ε) (the additive term keeps cases far below ε from failing on
@@ -183,5 +190,6 @@ is unchanged and the planned bit-identity test for left-out tables is not needed
 ## Open questions
 
 Signed off (the user on #285, 2026-11-30: "Q1-3 as recommended"): 1. θ_D = 0.1, subject to the transition on W3 at 10⁶
-(job 677675, which passed); 2. pruning the default on Yukawa with a tolerance; 3. CH2.3e (the exchanges' zeros,
+(job 677675, which passed), then amended by the user on #285, 2026-11-30, "Switch to 0.01 as
+recommended": θ_D = 0.01 (0.1 spent up to 0.083 ε of its 0.1 ε on the transition; report §2.2); 2. pruning the default on Yukawa with a tolerance; 3. CH2.3e (the exchanges' zeros,
 `tetraleaf-plan`'s interface) added off the priority list. Proposal §5.5 amended, Appendix A line.

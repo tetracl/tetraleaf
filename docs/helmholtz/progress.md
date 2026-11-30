@@ -5979,7 +5979,7 @@ request, using this template:
 
 ## 2026-11-30: CH2.3c θ_D calibrated, and pruning by default
 - Done:
-  - `tetraleaf_exec::helmholtz::DEFAULT_PRUNING_THRESHOLD` = 0.1; `Pruning::default()` is
+  - `tetraleaf_exec::helmholtz::DEFAULT_PRUNING_THRESHOLD` = 0.01; `Pruning::default()` is
     `Threshold(DEFAULT_PRUNING_THRESHOLD)` and so is the builder's default: Yukawa with a tolerance
     prunes by default; real and complex k and named degrees prune nothing.
   - The harness: `Case::pruning` (`Case::new` names `Off`, so earlier reports' runs repeat;
@@ -5988,8 +5988,8 @@ request, using this template:
     and in
     `helmholtz_boxes`; `tools/helmholtz/ch2-3c-runs.sh` and `ch2-3c-tables.py` (on `common.py`).
   - Report `tetraleaf-validate/results/helmholtz-ch2-3c.md`; record `docs/helmholtz/tasks/CH2.3c.md`.
-- Results (Kathleen, jobs 677623, 677625, 677626, 677657, 677658, 677675, 677676; 1 × 40 unless named):
-  - **θ_D = 0.1**, the largest of the grid 10⁻⁴ … 10 passing all 840 cases (W1, W3, W4's sphere,
+- Results (Kathleen, jobs 677623, 677625, 677626, 677657, 677658, 677675, 677676, 677681, 677682; 1 × 40 unless named):
+  - **θ_D = 0.01, the default**, a factor 10 below 0.1, the largest of the grid 10⁻⁴ … 10 passing all 840 cases of the first grid (W1, W3, W4's sphere,
     Plummer and clusters at 10⁵; W3 at 10⁶; W1 and W3 at 10⁵ with 16 points per leaf and W3 at 10⁶
     with 32; κD 10⁻²–10³; the six ε; constant density and random charges): within ε wherever the off
     run is and each error at most max(1.1 × off, off + 0.1 ε), error by error (at most 1.1× for an
@@ -6000,7 +6000,9 @@ request, using this template:
     (κD 35–80, jobs 677675 and 677676): 0.1 passes all 288 cases, θ_D = 1 fails 15. On W3 at 10⁶'s
     constant density 0.1 adds up to 0.083 ε to an error (6.6× a φ of 0.011 ε at κD = 50, 10⁻⁵), inside
     the rule's 0.1 ε allowance: the coherent far field near κ w_leaf ≈ 1–2, where §5.5's form is least
-    conservative.
+    conservative. So the default is 0.01 (the user, "Switch to 0.01 as recommended"): it passes the
+    same 1,128 cases and 96 box runs (worst ratio 1.57×, at most 0.0043 ε added) and prunes the same
+    levels as 0.1 in 1,004 of them.
   - The box measure (384 pruned runs, θ_D 10⁻³–1): the worst box 1.000× the off run's everywhere,
     §9.1's errors at most 1.008×.
   - Time on W1 and W3 at 10⁶ (one setting per launch): build 0.99–1.01×, evaluation 0.91–1.11× (gains
@@ -6034,9 +6036,13 @@ request, using this template:
     measure's weak reach, G3 at the default θ_D: fixed. Left: `check_yukawa` prunes at most 2 levels
     (the harness's `check_pruning` covers an output change); the by-level remote sums are 0 = 0 at
     one rank (the 40-rank run checks them).
-  - Nothing pending (677675, the transition on W3 at 10⁶, passed).
+  - After the switch to 0.01: the tests that read the default at opt-level 1 (`tetraleaf-exec`'s
+    `helmholtz` pruning and G3 tests, `helmholtz_fmm` at one rank 103 s, `tetraleaf-validate`'s
+    `helmholtz_accuracy` 26 s): passed.
+  - Pending: Kathleen 677681 (`time` at 0.01).
 - Decisions: #285's questions signed off (the user on #285, 2026-11-30: "Q1-3 as recommended"): 1. θ_D = 0.1, subject to
-  the transition on W3 at 10⁶ (passed); 2. pruning the default on Yukawa with a tolerance; 3. CH2.3e (the
+  the transition on W3 at 10⁶ (passed), then amended (the user on #285, 2026-11-30: "Switch to 0.01 as
+  recommended"): θ_D = 0.01; 2. pruning the default on Yukawa with a tolerance; 3. CH2.3e (the
   exchanges' zeros, `tetraleaf-plan`) added off the priority list. Proposal §5.5 amended (Appendix A).
 - Laplace: not touched (only `tetraleaf-exec`'s Helmholtz modules, the harness and `tools/helmholtz/`).
 - Follow-ups: CH2.3d's new Also (W1's constant-density ∇φ misses); CH2.3e (off the list).

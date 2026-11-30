@@ -10,7 +10,11 @@ the output changes only from n ≥ 3. Raw outputs are in `~/projects/fmm-archive
 
 ## 0. Summary
 
-- **θ_D = 0.1.** It is the largest θ_D of the grid (10⁻⁴ … 10) under which every case passes: within
+- **θ_D = 0.01, the default (§2.2).** The largest θ_D that passes every case is 0.1, but on the
+  transition at 10⁶ it spends up to 0.083 ε of its 0.1 ε budget (§2.1). 0.01 passes the same 1,128
+  cases and 96 box runs, adds at most 0.0043 ε to an error, and prunes the same levels as 0.1 in
+  1,004 of the cases. The user on #285, 2026-11-30: "Switch to 0.01 as recommended".
+- **0.1 is the largest passing θ_D.** It is the largest θ_D of the grid (10⁻⁴ … 10) under which every case passes: within
   ε wherever the run with pruning off is, and each error (φ and ∇φ) at most the larger of 1.1× the
   off run's and the off run's + 0.1 ε, error by error (an error above ε with pruning off may grow by
   at most 1.1×). On 840 cases (W1, W3 and W4's sphere, Plummer sphere and
@@ -54,7 +58,7 @@ the output changes only from n ≥ 3. Raw outputs are in `~/projects/fmm-archive
   are zeros (§5). Removing them is `tetraleaf-plan`'s interface: a later task (question 3). 4 × 10
   checksums equal the 1 × 40 ones, off and pruned.
 - **Pruning is the default on Yukawa with a tolerance** (`Pruning::default()` =
-  `Threshold(DEFAULT_PRUNING_THRESHOLD)`, 0.1). Real and complex k and named degrees prune nothing.
+  `Threshold(DEFAULT_PRUNING_THRESHOLD)`, 0.01). Real and complex k and named degrees prune nothing.
 - **G3.** RCR's loss under strong damping (κD = 100, the far chain at |t| = 3w) is below 10⁻³ ε of
   the near chain's output at ε = 10⁻⁶ and 10⁻¹⁰, and wherever the rule prunes the far chain's level
   its relative loss is within θ_D ε (`yukawa_strong_damping_loss_is_pruned`, §6).
@@ -71,7 +75,8 @@ the output changes only from n ≥ 3. Raw outputs are in `~/projects/fmm-archive
   - Jobs 677625 (`theta`), 677623 (`large`, `boxes`), 677626 (`deep`): built
     from 46631582, where pruning is named on every launch (`--pruning off,θ,…`), so the library's
     default then (none) does not enter.
-  - Jobs 677657 (`time`) and 677658 (`ranks`): built from 78da8944 (θ_D = 0.1).
+  - Jobs 677657 (`time`) and 677658 (`ranks`): built from 78da8944, THETA = 0.1; repeated at
+    THETA = 0.01 as 677681 (`time`) and 677682 (`ranks`), built from 1395a049.
   - Jobs 677676 and 677675 (`transition`, added after the self-review): built from 735c3343, pruning
     named on every launch.
   - Nodes: 677625 node-c11b-037, 677623 node-c11b-015, 677626 node-c11a-079, 677657 node-c11a-094,
@@ -374,8 +379,39 @@ So θ_D = 0.1 holds through the transition on both tree depths: the most it adds
 0.083 ε (φ at κD = 40, 10⁻⁴), below the 0.1 ε that θ_D = 0.1 budgets, and the largest error with
 pruning is 0.11 ε. The loss lands on φ, the constant density's coherent far field, and is the
 rule's budget being spent rather than noise: θ_D = 1 on the same cases adds up to 114× (11 fails).
-On these cases θ_D = 0.01 would keep every ratio within 1.57×; 0.1 is kept as signed off, the margin to the
-allowance being 0.017 ε at worst.
+On these cases θ_D = 0.01 keeps every ratio within 1.57× (§2.2).
+
+### 2.2 The choice: θ_D = 0.01
+
+0.1 passes, but the rule's one-source estimate understates the constant density's coherent far
+field near κ w_leaf ≈ 1–2, and §2.1 shows 0.1 spending most of its budget there (0.083 ε of 0.1 ε)
+on the two tree depths run. A tree outside the grid (another N, leaf size or distribution) could
+spend more than the budget, and the pruning loss adds to the degrees' own error, which W1's
+constant density already has above ε with pruning off (CH2.3d). θ_D = 0.01 keeps a factor 10 of
+margin to the estimate at almost no cost: a factor 10 in θ_D moves the rule's cut-off distance by
+only ln 10/κ, so at high κ the same levels are pruned.
+
+Every accuracy case of §2 and §2.1 (`theta`, `large`, `deep`, `transition`; 564 per density):
+
+| density | θ_D | cases | pruned (n ≥ 3) | above ε | adds more | failing | worst ratio | at |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| constant | 0.01 | 564 | 162 | 35 | 0 | 0 | 1.565 | w3-1000000-n8, κD 40, 1e-3 (n = 3) |
+| constant | 0.1 | 564 | 190 | 35 | 0 | 0 | 6.583 | w3-1000000-n8, κD 50, 1e-5 (n = 3) |
+| random | 0.01 | 564 | 162 | 0 | 0 | 0 | 1.008 | w3-100000, κD 100, 1e-3 (n = 3) |
+| random | 0.1 | 564 | 190 | 0 | 0 | 0 | 1.031 | w3-1000000-n8, κD 70, 1e-3 (n = 4) |
+
+The levels 0.01 prunes against 0.1's, by κD (both densities):
+
+| κD | cases | same levels | fewer levels with V pairs (n ≥ 3 at 0.1) | most added at 0.01 |
+| --- | ---: | ---: | ---: | ---: |
+| ≤ 30 | 516 | 484 | 0 | 0.0000 ε |
+| 35–80 | 288 | 224 | 48 | 0.0043 ε |
+| ≥ 100 | 324 | 296 | 28 | 0.0001 ε |
+
+At κD ≤ 30 the cases that differ differ below level 2 (no V pairs), so the output is the same. At
+κD ≥ 100 each case that differs prunes one level fewer at one ε (W3 at 10⁶ on the default tree:
+10⁻⁷, not one of §4's timed ε). The box measure at 0.01: 96 runs, the worst box 1.000× and §9.1's
+errors at most 1.008× the off run's (§3).
 
 ## 3. The box measure
 
@@ -471,10 +507,13 @@ relative to the leaf scale, or the level that carries it is pruned.
 ## 7. Questions for sign-off
 
 Signed off by the user on #285, 2026-11-30: "Q1-3 as recommended" (question 1 subject to the
-transition on W3 at 10⁶, §2.1, which passed: job 677675, all 144 cases at θ_D = 0.1).
+transition on W3 at 10⁶, §2.1, which passed: job 677675, all 144 cases at θ_D = 0.1). Then, after
+the transition's margin (§2.1, §2.2), question 1 amended by the user on #285, 2026-11-30: "Switch
+to 0.01 as recommended": θ_D = 0.01.
 
 
 1. θ_D = 0.1 (§2): the largest of the grid with every case passing, the constant density included.
-2. Pruning the default on Yukawa with a tolerance (`Pruning::default()`), with θ_D = 0.1.
+   Amended: θ_D = 0.01 (§2.2).
+2. Pruning the default on Yukawa with a tolerance (`Pruning::default()`), with θ_D = 0.01.
 3. The exchanges' zeros (§5): a task off the priority list (CH2.3e, `tetraleaf-plan`'s exchange
    lists without the pruned levels), or no task. The M2M and L2L tables stay built (§4).

@@ -9,8 +9,8 @@ Progress is logged in `docs/helmholtz/progress.md`; each task's plan is
 
 Status (2026-11-30, after CH2.3c): **H1, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`, 2026-11-19;
 `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H6.md`, 2026-11-12). Item 15, Yukawa on
-the host: CH2.1, CH2.1e, CH2.2, CH2.2c, CH2.3a and CH2.3b done; CH2.3c in its PR, ready for merge (θ_D = 0.1
-from 840 cases and the transition κD 35–80 on Kathleen, pruning the default on Yukawa; signed off; CH2.3e added off
+the host: CH2.1, CH2.1e, CH2.2, CH2.2c, CH2.3a and CH2.3b done; CH2.3c in its draft PR, the time at θ_D = 0.01 running (θ_D = 0.01
+from 1,128 cases on Kathleen, the transition κD 35–80 included, pruning the default on Yukawa; signed off; CH2.3e added off
 the list); next CH2.3d (the degrees on the worst cases, with W1's constant-density ∇φ misses), then
 CH2.1d. Eight H4 tasks stay
 open off the list, and so does CH4.9c. The project was renamed tetraleaf on 2026-11-21. HR, H0, H2,
@@ -435,15 +435,14 @@ history (`git show 8475009:docs/helmholtz/roadmap.md`).
   s < 1), refused by `HelmholtzOperator::check_range` and the builder before any table (tests at the
   limit and one above); CH2.1b's matrix in range. The §3.15 statement with CH7.1's version bump
   (#284's question 1, the user, 2026-11-29: "Q1 as recommended").
-- [x] **CH2.3c θ_D calibrated, and pruning by default.** θ_D = 0.1, the largest of the grid passing
-  all 840 cases (W1, W3, W4 at 10⁵, W3 at 10⁶, deeper trees; κD 10⁻²–10³; six ε; both densities;
-  worst 1.010× the off run's), the box measure unchanged; pruning the default on Yukawa with a
-  tolerance; gains small (evaluation 0.91–1.11×), the pruned levels' tables kept (≤ 0.93 MB); G3 shown.
-  Report `tetraleaf-validate/results/helmholtz-ch2-3c.md`, record `docs/helmholtz/tasks/CH2.3c.md`.
-  The transition (κD 35–80, where 0.1 first prunes level 2; 288 cases) passes at 0.1, adding at most
-  0.083 ε (constant density, W3 at 10⁶). Signed off (the user on #285, 2026-11-30: "Q1-3 as
-  recommended"): θ_D = 0.1 (subject to the transition on W3 at 10⁶, passed), pruning the default,
-  CH2.3e off the list; §5.5 amended.
+- [x] **CH2.3c θ_D calibrated, and pruning by default.** θ_D = 0.01: 0.1, the largest passing all
+  1,128 cases (W1, W3, W4 at 10⁵, W3 at 10⁶, deeper trees; κD 10⁻²–10³ with the transition 35–80; six ε;
+  both densities), spent up to 0.083 ε of its 0.1 ε on the constant density at 10⁶; 0.01 adds at most
+  0.0043 ε and prunes the same levels in 1,004 cases; the box measure unchanged; pruning the default on
+  Yukawa with a tolerance; the pruned levels' tables kept (≤ 0.93 MB); G3 shown. Report
+  `tetraleaf-validate/results/helmholtz-ch2-3c.md`, record `docs/helmholtz/tasks/CH2.3c.md`. Signed off
+  (the user on #285, 2026-11-30: "Q1-3 as recommended", then "Switch to 0.01 as recommended"): θ_D =
+  0.01, pruning the default, CH2.3e off the list; §5.5 amended.
 - [ ] **CH2.3e The pruned levels' zeros left out of the exchanges.** *Done when:* the multipole
   exchanges and the replicated top's all-gather move no multipole of a pruned level, the outputs bit
   for bit those before at 1–80 ranks, and the evaluation at 40 and 160 ranks timed against them.
