@@ -9,7 +9,9 @@
 //! Exact integers.
 
 use tetraleaf_exec::geometry::{Domain, radius};
-use tetraleaf_exec::helmholtz::{DegreeError, DegreeRule, Degrees, Wavenumber, degree, s7_degree};
+use tetraleaf_exec::helmholtz::{
+    CH2_3D1_YUKAWA, DegreeError, DegreeRule, Degrees, Wavenumber, YukawaTerm, degree, s7_degree,
+};
 use tetraleaf_octree::PhysicalBox;
 
 const EPSILONS: [f64; 8] = [1e-3, 1e-4, 1e-5, 1e-6, 1e-7, 1e-8, 1e-9, 1e-10];
@@ -588,5 +590,126 @@ fn resolve() {
             Degrees::Tolerance(epsilon).resolve(&k, &domain, 3),
             Err(DegreeError::Tolerance(_))
         ));
+    }
+}
+
+/// The rules without a Yukawa term (every rule but CH2.3d1's) give Yukawa the plateau, as
+/// before, and real and complex k their degree at Re(k) a; CH2.3d1's rule is the default for real
+/// and complex k (Helmholtz CH2.3d1).
+#[test]
+fn rules_without_a_yukawa_term_are_unchanged() {
+    let kinds = [
+        Wavenumber::new(0.0, 40.0).unwrap(),
+        Wavenumber::new(40.0, 0.0).unwrap(),
+        Wavenumber::new(40.0, 4.0).unwrap(),
+    ];
+    for rule in [
+        DegreeRule::CALIBRATED,
+        DegreeRule::CH4_3C3,
+        DegreeRule::CH4_3C2,
+        DegreeRule::CH3_3,
+    ] {
+        assert_eq!(rule.yukawa, None);
+        for k in &kinds {
+            for a in [1e-3, 0.05, 0.2, 0.8] {
+                for epsilon in EPSILONS {
+                    assert_eq!(
+                        rule.degree_for(k, a, epsilon),
+                        rule.degree(k.re() * a, epsilon)
+                    );
+                }
+            }
+        }
+    }
+    for k in &kinds[1..] {
+        for a in [1e-3, 0.05, 0.2, 0.8] {
+            for epsilon in EPSILONS {
+                assert_eq!(
+                    DegreeRule::CH2_3D1.degree_for(k, a, epsilon),
+                    DegreeRule::CALIBRATED.degree_for(k, a, epsilon)
+                );
+                assert_eq!(
+                    degree(k, a, epsilon),
+                    DegreeRule::CALIBRATED.degree(k.re() * a, epsilon)
+                );
+            }
+        }
+    }
+}
+
+/// A Yukawa term read by hand: the band by κ a (each band's upper end inside it), the decade of ε
+/// (between two decades the smaller's, outside D1 the nearest end), nothing beyond the last band.
+#[test]
+fn a_yukawa_term_by_hand() {
+    let term = YukawaTerm {
+        bands: &[1.0, 4.0],
+        extra: &[[1, 2, 3, 4, 5, 6], [10, 20, 30, 40, 50, 60]],
+    };
+    assert_eq!(term.extra(0.5, 1e-3), 1);
+    assert_eq!(term.extra(1.0, 1e-6), 4);
+    assert_eq!(term.extra(1.0 + 1e-12, 1e-6), 40);
+    assert_eq!(term.extra(4.0, 1e-8), 60);
+    assert_eq!(term.extra(4.0 + 1e-12, 1e-8), 0);
+    assert_eq!(term.extra(2.0, 5e-7), 50);
+    assert_eq!(term.extra(2.0, 1e-2), 10);
+    assert_eq!(term.extra(2.0, 1e-10), 60);
+    let rule = DegreeRule {
+        yukawa: Some(term),
+        ..DegreeRule::CALIBRATED
+    };
+    let yukawa = Wavenumber::new(0.0, 2.0).unwrap();
+    // κ a = 2 · 0.5 = 1: band 0; the plateau 15 at 10⁻⁶ and 4.
+    assert_eq!(rule.degree_for(&yukawa, 0.5, 1e-6), 15 + 4);
+    // Between decades the smaller decade's degree: at 5·10⁻⁷ the plateau at 10⁻⁷, 20, and 5.
+    assert_eq!(rule.degree_for(&yukawa, 0.5, 5e-7), 20 + 5);
+    // Below 10⁻⁸ the larger of the plateau at ε and the degree at 10⁻⁸ (24 + 6).
+    assert_eq!(rule.degree_for(&yukawa, 0.5, 1e-9), 30);
+    assert_eq!(rule.degree_for(&yukawa, 0.5, 1e-12), rule.plateau(1e-12));
+    // A decade whose term is 0 keeps an earlier decade's degree, never below it: the term 3 at
+    // 10⁻⁵ (12 + 3 = 15), none at 10⁻⁶ (15), none beyond the bands.
+    let dip = DegreeRule {
+        yukawa: Some(YukawaTerm {
+            bands: &[1.0],
+            extra: &[[0, 0, 3, 0, 0, 0]],
+        }),
+        ..DegreeRule::CALIBRATED
+    };
+    assert_eq!(dip.degree_for(&yukawa, 0.5, 1e-5), 15);
+    assert_eq!(dip.degree_for(&yukawa, 0.5, 5e-6), 15);
+    assert_eq!(dip.degree_for(&yukawa, 0.5, 1e-6), 15);
+    assert_eq!(dip.degree_for(&yukawa, 0.5, 1e-4), 9);
+    assert_eq!(dip.degree_for(&yukawa, 5.0, 5e-6), dip.plateau(5e-6));
+}
+
+/// CH2.3d1's rule on Yukawa: never below the plateau, the plateau outside its bands, and
+/// non-decreasing as ε falls at every κ a.
+#[test]
+fn ch2_3d1_on_yukawa() {
+    let rule = DegreeRule::CH2_3D1;
+    let term = CH2_3D1_YUKAWA;
+    assert_eq!(rule.yukawa, Some(term));
+    assert_eq!(term.bands.len(), term.extra.len());
+    assert!(term.bands.windows(2).all(|w| w[0] < w[1]));
+    let k = Wavenumber::new(0.0, 1.0).unwrap();
+    let last = *term.bands.last().unwrap();
+    for i in 0..=400 {
+        let kappa_a = 1e-3 * 10f64.powf(i as f64 / 80.0);
+        let mut previous = 0;
+        for d in 0..=60 {
+            let epsilon = 1e-3 * 10f64.powf(-(d as f64) / 10.0);
+            let p = rule.degree_for(&k, kappa_a, epsilon);
+            assert!(
+                p >= rule.plateau(epsilon),
+                "κ a = {kappa_a}, ε = {epsilon:e}"
+            );
+            if kappa_a > last {
+                assert_eq!(p, rule.plateau(epsilon), "κ a = {kappa_a}, ε = {epsilon:e}");
+            }
+            assert!(
+                p >= previous,
+                "κ a = {kappa_a}, ε = {epsilon:e}: {p} < {previous}"
+            );
+            previous = p;
+        }
     }
 }

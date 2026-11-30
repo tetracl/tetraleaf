@@ -109,7 +109,7 @@
 
 use thiserror::Error;
 
-use super::Wavenumber;
+use super::{Wavenumber, WavenumberKind};
 use crate::geometry::{Domain, radius};
 
 /// The degrees of an FMM's levels: a rule at a tolerance, or named per level (module
@@ -176,7 +176,7 @@ impl Degrees {
                         if l < 2 {
                             0
                         } else {
-                            rule.degree(k.re() * (3f64.sqrt() * radius(l, domain)), *epsilon)
+                            rule.degree_for(k, 3f64.sqrt() * radius(l, domain), *epsilon)
                         }
                     })
                     .collect())
@@ -198,7 +198,7 @@ impl Degrees {
 /// Unless 0 < ε < 1, and unless `circumradius` is finite and positive.
 pub fn degree(k: &Wavenumber, circumradius: f64, epsilon: f64) -> usize {
     check_arguments(circumradius, epsilon);
-    DegreeRule::CALIBRATED.degree(k.re() * circumradius, epsilon)
+    DegreeRule::CALIBRATED.degree_for(k, circumradius, epsilon)
 }
 
 /// S7's closed form, max(⌈6 log₁₀(1/ε)⌉ − 2, ⌈x + (ln 1/ε)^{2/3} x^{1/3}⌉) at
@@ -249,6 +249,70 @@ pub struct DegreeRule {
     /// Degrees added to the high-frequency branch after its cap and ceiling (Helmholtz CH4.8b):
     /// 1 in the default, 0 in the rules before it.
     pub margin: usize,
+    /// The Yukawa term (Helmholtz CH2.3d1): degrees added to the plateau on Yukawa's levels by
+    /// κ a ([`YukawaTerm`]); `None` (every rule but [`DegreeRule::CH2_3D1`]) leaves Yukawa on the
+    /// plateau, as before.
+    pub yukawa: Option<YukawaTerm>,
+}
+
+/// CH2.3d1's Yukawa term ([`DegreeRule::CH2_3D1`]; its report): the degrees added to the plateau
+/// per κ a band and decade of ε, covering every degree measured in the FMM's level scans on
+/// Yukawa (W1, W3, W4's sphere and clusters at 10⁵, 16-point leaves; κD 10⁻²–10³; both densities)
+/// at ε/2, one level at a time.
+pub const CH2_3D1_YUKAWA: YukawaTerm = YukawaTerm {
+    bands: &[1.0, 2.0, 4.0, 8.0, 16.0, 32.0],
+    extra: &[
+        [0, 0, 0, 1, 0, 0],
+        [0, 0, 1, 1, 0, 1],
+        [0, 0, 2, 1, 1, 2],
+        [0, 0, 3, 2, 2, 3],
+        [0, 0, 3, 2, 2, 5],
+        [0, 0, 0, 1, 2, 5],
+    ],
+};
+
+/// Degrees added to the plateau on a Yukawa level (k = iκ) by κ a, a the level's circumradius
+/// (Helmholtz CH2.3d1; docs/helmholtz/tasks/CH2.3d1.md): at a decade ε = 10^{−j} of D1 a Yukawa
+/// level's degree is the plateau plus [`YukawaTerm::extra`] (at least), and between decades and
+/// below 10⁻⁸ [`DegreeRule::degree_for`] keeps the largest such degree of the decades down to ε,
+/// so that the degree never falls as ε falls. Re(k) a = 0 puts Yukawa on the plateau on every level, which was
+/// calibrated where the expansions converge in the ratio of radii (CH3.3); under damping the
+/// addition theorem's terms decay only once n² exceeds κ r, so the degree a pair needs grows with
+/// κ a, until the damping across a V offset wins and the level needs less, or is pruned
+/// (proposal §5.5).
+///
+/// A table, since the measured extra is a bump in κ a that no closed form of the plateau's shape
+/// covers within a degree: `bands` are the upper ends of the κ a bands, ascending (band i covers
+/// (bands[i − 1], bands[i]], band 0 from 0); `extra[i][j]` the degrees added in band i at
+/// ε = 10^{−(3 + j)}, the decades of D1, 10⁻³ … 10⁻⁸. Between two decades ε takes the smaller
+/// decade's column (the larger L), above 10⁻³ the first and below 10⁻⁸ the last (outside the
+/// measured range, an extrapolation); beyond the last band nothing is added.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct YukawaTerm {
+    /// The bands' upper ends in κ a, ascending.
+    pub bands: &'static [f64],
+    /// The degrees added per band and decade of ε, 10⁻³ … 10⁻⁸.
+    pub extra: &'static [[usize; 6]],
+}
+
+impl YukawaTerm {
+    /// The degrees added at κ a and ε (the type's documentation).
+    ///
+    /// # Panics
+    ///
+    /// If `bands` and `extra` differ in length.
+    pub fn extra(&self, kappa_a: f64, epsilon: f64) -> usize {
+        assert_eq!(
+            self.bands.len(),
+            self.extra.len(),
+            "a Yukawa term's bands and degrees differ in length"
+        );
+        let Some(band) = self.bands.iter().position(|&end| kappa_a <= end) else {
+            return 0;
+        };
+        let l = rounded_up((1.0 / epsilon).log10()).clamp(3, 8);
+        self.extra[band][l - 3]
+    }
 }
 
 impl DegreeRule {
@@ -270,6 +334,7 @@ impl DegreeRule {
         d: 5.0,
         cap: Some(0.80),
         margin: 0,
+        yukawa: None,
     };
 
     /// CH4.3c3's rule (Helmholtz CH4.3c3, `tetraleaf-validate/results/helmholtz-ch4-3c3.md`):
@@ -286,6 +351,7 @@ impl DegreeRule {
         d: 2.0,
         cap: Some(0.82),
         margin: 0,
+        yukawa: None,
     };
 
     /// The default rule, calibrated in the full FMM (module documentation): [`DegreeRule::CH4_3C3`]
@@ -295,6 +361,15 @@ impl DegreeRule {
     pub const CALIBRATED: Self = Self {
         margin: 1,
         ..Self::CH4_3C3
+    };
+
+    /// The default with Yukawa's term (Helmholtz CH2.3d1, `tetraleaf-validate/results/helmholtz-ch2-3d1.md`):
+    /// [`DegreeRule::CALIBRATED`] for real and complex k, the plateau plus [`CH2_3D1_YUKAWA`] on
+    /// Yukawa. Opt-in (`HelmholtzFmmBuilder::degree_rule`) until CH2.3d2 verifies it on the worst
+    /// cases and its sign-off makes it the default.
+    pub const CH2_3D1: Self = Self {
+        yukawa: Some(CH2_3D1_YUKAWA),
+        ..Self::CALIBRATED
     };
 
     /// The rule of S7's shape, max(⌈γ L² + α L + β⌉, ⌈x + C (ln 1/ε)^{2/3} x^{1/3}⌉): a = b =
@@ -310,6 +385,7 @@ impl DegreeRule {
             d: 0.0,
             cap: None,
             margin: 0,
+            yukawa: None,
         }
     }
 
@@ -341,6 +417,29 @@ impl DegreeRule {
     /// The larger of [`DegreeRule::plateau`] and [`DegreeRule::high`].
     pub fn degree(&self, x: f64, epsilon: f64) -> usize {
         self.plateau(epsilon).max(self.high(x, epsilon))
+    }
+
+    /// A level's degree for k: on Yukawa with a term, the larger of the plateau at ε and, over
+    /// the decades 10^{−j} of D1 from 10⁻³ down to the first at or below ε (10⁻⁸ below it) where
+    /// the term adds degrees, plateau(10^{−j}) + extra(κ a, 10^{−j}) ([`YukawaTerm`]); else
+    /// [`DegreeRule::degree`] at x = Re(k) a. So a Yukawa level never falls as ε falls, takes the
+    /// table's degree at each decade where the decades' degrees rise, and the plateau where the
+    /// term adds nothing. `circumradius` is a, the level's, in the units of k.
+    pub fn degree_for(&self, k: &Wavenumber, circumradius: f64, epsilon: f64) -> usize {
+        match (k.kind(), &self.yukawa) {
+            (WavenumberKind::Yukawa, Some(term)) => {
+                let kappa_a = k.im() * circumradius;
+                let last = rounded_up((1.0 / epsilon).log10()).clamp(3, 8);
+                (3..=last)
+                    .filter_map(|j| {
+                        let decade = 10f64.powi(-(j as i32));
+                        let extra = term.extra(kappa_a, decade);
+                        (extra > 0).then(|| self.plateau(decade) + extra)
+                    })
+                    .fold(self.plateau(epsilon), usize::max)
+            }
+            _ => self.degree(k.re() * circumradius, epsilon),
+        }
     }
 }
 

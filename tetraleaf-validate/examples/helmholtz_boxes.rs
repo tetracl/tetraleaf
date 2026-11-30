@@ -6,7 +6,7 @@
 //!     [--study single|levels|m2l|levels,m2l] [--class-runs] [--refine n] [--raise-by d,…]
 //!     [--raise-levels l,…] [--margin m] [--offset x,y,z] [--leaf-size n] [--raise-factor f]
 //!     [--worst n] [--per-box s] [--full-max n]
-//!     [--rule calibrated|ch3-3|ch4-3c2|ch4-3c3|γ,α,β,C,a,b,d[,cap[,margin]]] [--threads t]
+//!     [--rule calibrated|ch3-3|ch4-3c2|ch4-3c3|ch2-3d1|γ,α,β,C,a,b,d[,cap[,margin]]] [--threads t]
 //!     [--pruning off|default|θ,…]
 //! ```
 //!
@@ -42,7 +42,8 @@
 //! of the library's default under the same tolerance, for the errors before the refit;
 //! `--rule ch4-3c2` (Helmholtz CH4.3c3) CH4.3c2's rule (`DegreeRule::CH4_3C2`), the default
 //! before CH4.3c3's refit; `--rule ch4-3c3` (Helmholtz CH4.8b) CH4.3c3's rule
-//! (`DegreeRule::CH4_3C3`), the default before CH4.8b's margin;
+//! (`DegreeRule::CH4_3C3`), the default before CH4.8b's margin; `ch2-3d1` the default with
+//! Yukawa's term (`DegreeRule::CH2_3D1`, Helmholtz CH2.3d1);
 //! `--rule γ,α,β,C,a,b,d[,cap[,margin]]` a `DegreeRule` of those constants (the refit's offset
 //! varied; margin 0 unless named, so that CH4.8a's named rules repeat).
 //!
@@ -202,7 +203,7 @@ fn arguments() -> Arguments {
              [--reference-cache dir] [--margin m] \
              [--offset x,y,z] [--leaf-size n|uniform] [--raise-factor f] [--worst n] \
              [--per-box s] [--full-max n] \
-             [--rule calibrated|ch3-3|ch4-3c2|ch4-3c3|γ,α,β,C,a,b,d[,cap[,margin]]] [--threads t] \
+             [--rule calibrated|ch3-3|ch4-3c2|ch4-3c3|ch2-3d1|γ,α,β,C,a,b,d[,cap[,margin]]] [--threads t] \
              [--pruning off|default|θ,…]; got {args:?}"
         );
         std::process::exit(2);
@@ -381,6 +382,7 @@ fn arguments() -> Arguments {
                 "ch3-3" => Some(Some(DegreeRule::CH3_3)),
                 "ch4-3c2" => Some(Some(DegreeRule::CH4_3C2)),
                 "ch4-3c3" => Some(Some(DegreeRule::CH4_3C3)),
+                "ch2-3d1" => Some(Some(DegreeRule::CH2_3D1)),
                 constants => match constants
                     .split(',')
                     .map(|v| v.parse::<f64>().ok())
@@ -397,6 +399,7 @@ fn arguments() -> Arguments {
                         d,
                         cap: None,
                         margin: 0,
+                        yukawa: None,
                     })),
                     Some(&[gamma, alpha, beta, c, a, b, d, cap]) => Some(Some(DegreeRule {
                         gamma,
@@ -408,6 +411,7 @@ fn arguments() -> Arguments {
                         d,
                         cap: Some(cap),
                         margin: 0,
+                        yukawa: None,
                     })),
                     Some(&[gamma, alpha, beta, c, a, b, d, cap, margin])
                         if margin >= 0.0 && margin.fract() == 0.0 =>
@@ -422,6 +426,7 @@ fn arguments() -> Arguments {
                             d,
                             cap: Some(cap),
                             margin: margin as usize,
+                            yukawa: None,
                         }))
                     }
                     _ => None,
