@@ -41,8 +41,16 @@
 //!   a table of the margin at each such point: its degree against the fit's, CH4.3c2's rule's
 //!   and the refit's.
 //!
-//! Options of the scans: `--workload w` (as `helmholtz_accuracy`: `w1`, `w2`, `w3`,
-//! `w3:<n>`, `w4-<distribution>:<n>`), `--density random|planewave|constant` (Helmholtz
+//! On Yukawa (`--kd 0 --kim κ`; Helmholtz CH2.3d1) a level's x is κ a_l, not Re(k) a_l = 0: the
+//! level scans start at degree 1 (unless `--first` names one), their `point:` lines have the kind
+//! `yukawa` (which `fit` and `refit` leave out: they fit the real-k rule), and the held levels stay
+//! at the real-k degrees (S7's or `--hold`'s at Re(k) a = 0, the plateau). Pruning is off
+//! (`Case::new`), so that every level is measured.
+//!
+//! Options of the scans: `--workload w` (as `helmholtz_accuracy`: `w1`, `w1:<n>` (W1's sphere at
+//! a fixed N, Helmholtz CH2.3d1), `w2`, `w3`, `w3:<n>`, `w4-<distribution>:<n>`), `--leaf-size n`
+//! (the points per leaf, `Case::max_points_per_leaf`; the workload field of the `point:` lines
+//! then ends `@n<n>`; Helmholtz CH2.3d1), `--density random|planewave|constant` (Helmholtz
 //! CH4.3c3: the charges, `Case::density`; §9.1's random charges by default, the plane wave's
 //! trace with complex charges only), `--kd x,…`, `--kim y`, `--eps e,…` (default
 //! 1e-3,…,1e-8 by decades), `--scan plateau|levels`, `--first p`, `--max-degree p`
@@ -107,6 +115,7 @@ struct Arguments {
     samples: usize,
     threads: usize,
     charges: ChargeKind,
+    leaf_size: Option<usize>,
 }
 
 /// Parses a comma-separated list.
@@ -124,6 +133,7 @@ fn workload(name: &str, kd: f64) -> Option<Workload> {
             "w3" => Some(Workload::w3_resolved(kd)),
             _ => None,
         },
+        Some(("w1", n)) => Some(Workload::W1n { n: count(n)? }),
         Some(("w3", n)) => Some(Workload::W3 { n: count(n)? }),
         Some((w4, n)) => Some(Workload::W4 {
             distribution: Distribution::from_name(w4.strip_prefix("w4-")?)?,
@@ -139,7 +149,8 @@ fn arguments(args: &[String]) -> Arguments {
             "usage: helmholtz_calibrate [--workload w] [--density random|planewave|constant] \
              [--kd x,…] [--kim y] [--eps e,…] \
              [--scan plateau|levels] [--first p] [--max-degree p] [--min-x x] [--level l] \
-             [--hold-eps e] [--hold γ,α,β,C] [--samples n] [--threads t] [--charges real|complex], \
+             [--hold-eps e] [--hold γ,α,β,C] [--samples n] [--threads t] [--charges real|complex] \
+             [--leaf-size n], \
              or helmholtz_calibrate fit <files…>, or helmholtz_calibrate refit [files…]; \
              got {args:?}"
         );
@@ -161,6 +172,7 @@ fn arguments(args: &[String]) -> Arguments {
         samples: 1000,
         threads: 1,
         charges: ChargeKind::Complex,
+        leaf_size: None,
     };
     for pair in args.chunks(2) {
         let [flag, value] = pair else { usage() };
@@ -194,6 +206,12 @@ fn arguments(args: &[String]) -> Arguments {
             .map(|r| parsed.hold = Some(r))
             .is_some(),
             "--samples" => value.parse().map(|v| parsed.samples = v).is_ok(),
+            "--leaf-size" => value
+                .parse()
+                .ok()
+                .filter(|&n| n > 0)
+                .map(|n| parsed.leaf_size = Some(n))
+                .is_some(),
             "--threads" => value.parse().map(|v| parsed.threads = v).is_ok(),
             "--charges" => match value.as_str() {
                 "real" => Some(ChargeKind::Real),
@@ -312,6 +330,10 @@ fn scans(arguments: &Arguments) {
         );
         println!();
         println!("Density: {}", arguments.density.name());
+        if let Some(n) = arguments.leaf_size {
+            println!();
+            println!("Points per leaf: {n}");
+        }
     }
     for &kd in &arguments.kds {
         let workload = workload(&arguments.workload, kd).expect("checked");
@@ -320,6 +342,7 @@ fn scans(arguments: &Arguments) {
         case.charges = arguments.charges;
         case.density = arguments.density;
         case.samples = arguments.samples;
+        case.max_points_per_leaf = arguments.leaf_size;
         let problem = Problem::new(&case);
         let oracle = Oracle::sharded(
             complex_k(&case),
@@ -347,7 +370,16 @@ fn scans(arguments: &Arguments) {
         let first = probe(plateau_degrees(1), &mut case);
         let radii = first.circumradii.clone();
         let nlevels = first.levels;
-        let x_of = |l: usize| k.re() * radii[l];
+        // On Yukawa (Helmholtz CH2.3d1) a level's x is κ a_l, the argument of a Yukawa term;
+        // the held degrees stay the real-k rule's at Re(k) a = 0, the plateau.
+        let yukawa = k.re() == 0.0;
+        let x_of = |l: usize| {
+            if yukawa {
+                k.im() * radii[l]
+            } else {
+                k.re() * radii[l]
+            }
+        };
         // (level, x, a, the degrees at p)
         type DegreesAt = Box<dyn Fn(usize) -> Vec<usize>>;
         let mut jobs: Vec<(usize, f64, f64, usize, DegreesAt)> = Vec::new();
@@ -369,7 +401,7 @@ fn scans(arguments: &Arguments) {
                         if l < 2 || l >= nlevels {
                             0
                         } else if let Some(rule) = &arguments.hold {
-                            rule.degree(x_of(l), hold)
+                            rule.degree(k.re() * radii[l], hold)
                         } else {
                             s7_degree(&k, radii[l], hold)
                         }
@@ -381,9 +413,13 @@ fn scans(arguments: &Arguments) {
                         continue;
                     }
                     let held = held.clone();
-                    let start = arguments
-                        .first
-                        .unwrap_or_else(|| (x.floor() as usize).saturating_sub(2).max(1));
+                    let start = arguments.first.unwrap_or_else(|| {
+                        if yukawa {
+                            1
+                        } else {
+                            (x.floor() as usize).saturating_sub(2).max(1)
+                        }
+                    });
                     jobs.push((
                         l,
                         x,
@@ -400,12 +436,15 @@ fn scans(arguments: &Arguments) {
         }
         for (level, x, a, start, degrees) in jobs {
             let scanned = Scanned {
-                kind: if arguments.scan == Scan::Plateau {
-                    "plateau"
-                } else {
-                    "level"
+                kind: match (arguments.scan, yukawa) {
+                    (Scan::Plateau, _) => "plateau",
+                    (Scan::Levels, false) => "level",
+                    (Scan::Levels, true) => "yukawa",
                 },
-                workload: workload.name(),
+                workload: match arguments.leaf_size {
+                    Some(n) => format!("{}@n{n}", workload.name()),
+                    None => workload.name(),
+                },
                 density: arguments.density,
                 kd: kd_string.clone(),
                 level,
@@ -488,7 +527,10 @@ fn fit_files(files: &[String]) {
     let mut lines = Vec::new();
     for file in files {
         let text = std::fs::read_to_string(file).unwrap_or_else(|e| panic!("{file}: {e}"));
-        for line in point_lines(file, &text) {
+        for line in point_lines(file, &text)
+            .into_iter()
+            .filter(|l| l.kind != "yukawa")
+        {
             let point = line.point;
             if point.x <= PLATEAU_X {
                 plateau.push(point);
