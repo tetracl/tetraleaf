@@ -27,7 +27,10 @@
 //! the M2M calls into them and the L2L calls out of them are skipped, and their multipoles and
 //! locals stay zero (`HelmholtzOperator::with_pruned_levels`); the plan is unchanged.
 //!
-//! θ_D is named until Helmholtz CH2.3c calibrates it; [`Pruning::Off`] is the default.
+//! θ_D is [`DEFAULT_PRUNING_THRESHOLD`] by default since Helmholtz CH2.3c, which calibrated it on
+//! the FMM's errors (tetraleaf-validate/results/helmholtz-ch2-3c.md): [`Pruning::default`] is
+//! `Threshold(DEFAULT_PRUNING_THRESHOLD)`, so Yukawa with a tolerance prunes by default; real and
+//! complex k and named degrees prune nothing. [`Pruning::Off`] gives the FMM before CH2.3c.
 //!
 //! ```
 //! use tetraleaf_exec::geometry::Domain;
@@ -50,14 +53,26 @@ use thiserror::Error;
 use super::{Wavenumber, WavenumberKind};
 use crate::geometry::{Domain, radius};
 
-/// Whether the FMM prunes Yukawa's coarse levels (module documentation).
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+/// θ_D of the default pruning (Helmholtz CH2.3c; module documentation): 0.01, a factor 10 below
+/// the largest θ_D that passed CH2.3c's cases (0.1, which spent up to 0.083 ε of its 0.1 ε on the
+/// constant density at κ w_leaf ≈ 1–2, where the rule's one-source estimate is least conservative).
+pub const DEFAULT_PRUNING_THRESHOLD: f64 = 0.01;
+
+/// Whether the FMM prunes Yukawa's coarse levels (module documentation). The default is
+/// `Threshold(DEFAULT_PRUNING_THRESHOLD)` since Helmholtz CH2.3c (`Off` before).
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Pruning {
     /// No level pruned (the default until Helmholtz CH2.3c).
-    #[default]
     Off,
     /// Levels pruned at the threshold θ_D, finite and positive.
     Threshold(f64),
+}
+
+impl Default for Pruning {
+    /// `Threshold(DEFAULT_PRUNING_THRESHOLD)` (Helmholtz CH2.3c).
+    fn default() -> Self {
+        Self::Threshold(DEFAULT_PRUNING_THRESHOLD)
+    }
 }
 
 /// Why a [`Pruning`] was refused.

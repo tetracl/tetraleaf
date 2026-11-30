@@ -1082,7 +1082,7 @@ below in "The table store").
   build left out (every level from 3 rebuilt, checked by hand).
 - The pruning of Yukawa's coarse levels (Helmholtz CH2.3a; `helmholtz::pruning`, the operator
   module docs, "Pruning"; docs/helmholtz/tasks/CH2.3a.md; proposal §5.5, §6.3): `Pruning` (`Off`,
-  the default until CH2.3c; `Threshold(θ_D)`, finite and positive, else
+  the default until CH2.3c, below; `Threshold(θ_D)`, finite and positive, else
   `HelmholtzFmmError::Pruning`), `pruned_levels` (levels 0..n with
   e^{−κ (w_l − w_leaf)} w_leaf / w_l ≤ θ_D ε, w_leaf the width of the coarsest level holding an
   occupied leaf, so no pruned level holds one; Yukawa only, complex k is CH5.1's),
@@ -1104,6 +1104,17 @@ below in "The table store").
   zero expansions and no call timed on pruned levels, the direct sum, 2 threads, the pair calls and
   the one-rank FMM bit for bit, `Off` and a θ_D that prunes nothing the setting off's bits;
   `check_no_pruning` real and complex k unchanged; `check_errors` the refused thresholds.
+  Since Helmholtz CH2.3c (docs/helmholtz/tasks/CH2.3c.md; tetraleaf-validate/results/helmholtz-ch2-3c.md)
+  pruning is the default on Yukawa with a tolerance: `DEFAULT_PRUNING_THRESHOLD` (θ_D, calibrated
+  on the FMM's errors on W1, W3 and W4 for κD 10⁻²–10³ at D1's six ε, both densities, the deeper
+  trees and the box measure), `Pruning`'s `Default` and `HelmholtzFmmBuilder::new` take
+  `Threshold(DEFAULT_PRUNING_THRESHOLD)`; real and complex k and named degrees prune nothing, as
+  before. `tests/helmholtz_fmm.rs`'s `default_builder` names `Pruning::Off` (the settings before,
+  so every other check keeps its reference); `check_yukawa` checks the default's levels against
+  the rule from the agreed leaf level; `tests/helmholtz/pruning.rs` the default;
+  `tests/helmholtz/operator.rs` (`yukawa_strong_damping_loss_is_pruned`, the H1 gate's G3) the far
+  chain's loss at κD = 100 against the near chain's scale and its whole value below θ_D ε wherever
+  the rule prunes level 2.
 - The f64 range of the RCR tables (Helmholtz CH2.3b; docs/helmholtz/tasks/CH2.3b.md; review
   2026-11-19, M13): `HelmholtzOperator::check_range` runs `tetraleaf_tables::helmholtz::range::check`
   on the degrees as `select_tables` would build them (`Kernel::level_degrees`, factored out of

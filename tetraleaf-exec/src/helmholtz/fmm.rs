@@ -599,7 +599,7 @@ impl HelmholtzFmmBuilder {
             v_after_plan: VAfterPlan::Off,
             v_raised_price: VRaisedPrice::PerBox,
             m2l_overrides: Vec::new(),
-            pruning: Pruning::Off,
+            pruning: Pruning::default(),
             pair_calls: false,
         }
     }
@@ -1095,7 +1095,8 @@ impl HelmholtzFmmBuilder {
     }
 
     /// Prunes Yukawa's coarse levels ([`pruning`](super::pruning); Helmholtz CH2.3a; default
-    /// [`Pruning::Off`]): with [`Pruning::Threshold`] and a tolerance, the levels
+    /// [`Pruning::default`], `Threshold(DEFAULT_PRUNING_THRESHOLD)` since Helmholtz CH2.3c,
+    /// [`Pruning::Off`] before): with [`Pruning::Threshold`] and a tolerance, the levels
     /// [`pruned_levels`] gives from k, the domain, ε, θ_D and the coarsest level holding an
     /// occupied leaf (agreed over the ranks) do no far-field work and keep zero expansions
     /// ([`HelmholtzOperator::with_pruned_levels`]). Nothing is pruned for real or complex k or

@@ -5976,3 +5976,76 @@ request, using this template:
 - Laplace: not touched.
 - Follow-ups: CH7.1's two new Alsos (the f32 tables' overflow refused; §3.15's statement with its
   version bump). CH2.3c is next on the list.
+
+## 2026-11-30: CH2.3c θ_D calibrated, and pruning by default
+- Done:
+  - `tetraleaf_exec::helmholtz::DEFAULT_PRUNING_THRESHOLD` = 0.01; `Pruning::default()` is
+    `Threshold(DEFAULT_PRUNING_THRESHOLD)` and so is the builder's default: Yukawa with a tolerance
+    prunes by default; real and complex k and named degrees prune nothing.
+  - The harness: `Case::pruning` (`Case::new` names `Off`, so earlier reports' runs repeat;
+    `Case::defaults` takes the library's), `Row::{pruning, pruned_levels, remote_multipoles_by_level}`;
+    `--pruning off|default|θ,…` in `helmholtz_accuracy` (the table "Pruning" where pruning is named)
+    and in
+    `helmholtz_boxes`; `tools/helmholtz/ch2-3c-runs.sh` and `ch2-3c-tables.py` (on `common.py`).
+  - Report `tetraleaf-validate/results/helmholtz-ch2-3c.md`; record `docs/helmholtz/tasks/CH2.3c.md`.
+- Results (Kathleen, jobs 677623, 677625, 677626, 677657, 677658, 677675, 677676, 677681, 677682; 1 × 40 unless named):
+  - **θ_D = 0.01, the default**, a factor 10 below 0.1, the largest of the grid 10⁻⁴ … 10 passing all 840 cases of the first grid (W1, W3, W4's sphere,
+    Plummer and clusters at 10⁵; W3 at 10⁶; W1 and W3 at 10⁵ with 16 points per leaf and W3 at 10⁶
+    with 32; κD 10⁻²–10³; the six ε; constant density and random charges): within ε wherever the off
+    run is and each error at most max(1.1 × off, off + 0.1 ε), error by error (at most 1.1× for an
+    error above ε with pruning off); worst ratio 1.010×. θ_D = 1 fails three constant-density cases (22× at worst), all
+    pruning level 2 at κD = 30, 10⁻³, κ w_leaf of order one, as the plan's coherent estimate
+    predicted. The self-review found that θ_D = 0.1 prunes no level with V pairs at κD ≤ 30, and the
+    grid skips 30–100, where 0.1 starts pruning level 2 on the deeper trees: the stage `transition`
+    (κD 35–80, jobs 677675 and 677676): 0.1 passes all 288 cases, θ_D = 1 fails 15. On W3 at 10⁶'s
+    constant density 0.1 adds up to 0.083 ε to an error (6.6× a φ of 0.011 ε at κD = 50, 10⁻⁵), inside
+    the rule's 0.1 ε allowance: the coherent far field near κ w_leaf ≈ 1–2, where §5.5's form is least
+    conservative. So the default is 0.01 (the user, "Switch to 0.01 as recommended"): it passes the
+    same 1,128 cases and 96 box runs (worst ratio 1.57×, at most 0.0043 ε added) and prunes the same
+    levels as 0.1 in 1,004 of them.
+  - The box measure (384 pruned runs, θ_D 10⁻³–1): the worst box 1.000× the off run's everywhere,
+    §9.1's errors at most 1.008×.
+  - Time on W1 and W3 at 10⁶ at θ_D = 0.01 (one setting per launch, 677681): build 0.99–1.01×,
+    evaluation 0.83–1.02× (gains of 4–17 % on W1 and 4–7 % on W3 at κD 300–1000 and ε ≤ 10⁻⁶), peak
+    memory within 2 % (at 0.1, 677657: evaluation 0.91–1.11×). The pruned levels' M2M and L2L tables
+    0.006–0.93 MB, kept.
+  - 40 ranks on W3 at 10⁶, 10⁻⁶: 8–33 % of the remote multipoles lie on pruned levels (zeros);
+    4 × 10 checksums equal 1 × 40, off and pruned.
+  - G3: the far chain's loss at κD = 100 is below 10⁻³ ε of the near chain's output, and wherever the
+    rule prunes its level its share is within θ_D ε.
+  - Found with pruning off (CH2.3d's): W1's constant density misses ε on ∇φ at 10⁵: up to 2.84 ε on
+    the tree with 16 points per leaf (κD 30–300), 1.01 ε on the default tree at κD = 30; the worst box
+    134 ε at κD = 100, 10⁻⁸.
+- Tests:
+  - `tetraleaf-exec` `tests/helmholtz/pruning.rs`: the default θ_D; `tests/helmholtz/operator.rs`
+    `yukawa_strong_damping_loss_is_pruned` (G3); `tests/helmholtz_fmm.rs`: `default_builder` names
+    `Pruning::Off`, `check_yukawa` asserts the default pruning and the levels pruned from the agreed
+    leaf level (all-reduced).
+  - `tetraleaf-validate` `tests/helmholtz_accuracy.rs` `check_pruning` (W3 at 3,000 points, κD 300,
+    10⁻⁶: off prunes nothing, θ_D = 1 prunes 3 levels per the rule, no M2L on them, the remote
+    multipoles by level summing to the total, within ε, `Case::defaults` as the library); `check_levels`
+    allows the pruned levels' empty M2L.
+- Checks: `/verify` on the M6.
+  - fmt; Clippy default, examples, workspace (also `+stable`); docs (`-D warnings`): passed.
+  - At opt-level 1, `cargo test --workspace` passed (573 s); the MPI list passed at 2 and 4 ranks
+    (`helmholtz_fmm` 74.1 s and 69.6 s). G3's test, changed after that run to the default θ_D,
+    passed again alone.
+  - Opt-level 0, `helmholtz_fmm` at one rank: 1,364 s at load 2–5.5 (CH2.3b 1,368 s; over the
+    crate's one-minute budget, as before).
+  - A self-review by a subagent: the transition gap (the stage `transition`), the two tables' pass
+    rules disagreeing (now one, `passes`, error by error), the gains' and memory's wording, the box
+    measure's weak reach, G3 at the default θ_D: fixed. Left: `check_yukawa` prunes at most 2 levels
+    (the harness's `check_pruning` covers an output change); the by-level remote sums are 0 = 0 at
+    one rank (the 40-rank run checks them).
+  - After the switch to 0.01: the tests that read the default at opt-level 1 (`tetraleaf-exec`'s
+    `helmholtz` pruning and G3 tests, `helmholtz_fmm` at one rank 103 s, `tetraleaf-validate`'s
+    `helmholtz_accuracy` 26 s), fmt, Clippy and docs (`-D warnings`) of `tetraleaf-exec`, and the MPI
+    list's `helmholtz_fmm` at 2 and 4 ranks (82.4 s, 69.9 s): passed.
+  - Nothing pending: 677681 (`time` at 0.01) and 677682 (`ranks` at 0.01) ran (report §4, §5).
+- Decisions: #285's questions signed off (the user on #285, 2026-11-30: "Q1-3 as recommended"): 1. θ_D = 0.1, subject to
+  the transition on W3 at 10⁶ (passed), then amended (the user on #285, 2026-11-30: "Switch to 0.01 as
+  recommended"): θ_D = 0.01; 2. pruning the default on Yukawa with a tolerance; 3. CH2.3e (the
+  exchanges' zeros, `tetraleaf-plan`) added off the priority list. Proposal §5.5 amended (Appendix A).
+- Laplace: not touched (only `tetraleaf-exec`'s Helmholtz modules, the harness and `tools/helmholtz/`).
+- Follow-ups: CH2.3d's new Also (W1's constant-density ∇φ misses); CH2.3e (off the list).
+  CH2.3d is next on the list.

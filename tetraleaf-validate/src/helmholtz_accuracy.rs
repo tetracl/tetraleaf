@@ -101,8 +101,8 @@ use tetraleaf_exec::helmholtz::{
     DiagonalCosts, DiagonalCounts, DiagonalTimes, HelmholtzDiagonal, HelmholtzFmm,
     HelmholtzFmmBuilder, HelmholtzFmmError, HelmholtzM2l, HelmholtzPhiStep, LevelShape,
     M2lOverride, Output, PlaneWaveCounts, PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit,
-    PlaneWaveTimes, RcrSplit, TableStores, TransferBuild, VAfterPlan, VCosts, VNear, VRaisedPrice,
-    Wavenumber, WxNear, diagonal_rule_classes,
+    PlaneWaveTimes, Pruning, RcrSplit, TableStores, TransferBuild, VAfterPlan, VCosts, VNear,
+    VRaisedPrice, Wavenumber, WxNear, diagonal_rule_classes,
 };
 use tetraleaf_exec::operator::{M2L_BLOCK_TARGETS, MulAdd, P2pChoice};
 use tetraleaf_math::Complex;
@@ -265,6 +265,10 @@ pub struct Case {
     /// [`Case::defaults`]: every part built for the case alone). Cases that share the stores
     /// share the parts of their levels; every family counts against the store's cap.
     pub table_store: Option<TableStores>,
+    /// The pruning of Yukawa's coarse levels (`HelmholtzFmmBuilder::pruning`, Helmholtz CH2.3c;
+    /// `Some(Pruning::Off)` in [`Case::new`], named so that the earlier reports' Yukawa runs
+    /// repeat; `None` in [`Case::defaults`], the library's default).
+    pub pruning: Option<Pruning>,
 }
 
 /// Time-rule costs under which the diagonal form beats every other M2L wherever a class passes
@@ -339,6 +343,7 @@ impl Case {
             v_costs: None,
             v_raised_price: None,
             table_store: None,
+            pruning: Some(Pruning::Off),
         }
     }
 
@@ -355,6 +360,7 @@ impl Case {
             diagonal_build: DEFAULT_DIAGONAL_BUILD,
             near_v: VNear::CostModel,
             near_wx: WxNear::CostModel,
+            pruning: None,
             ..Self::new(workload, k, degrees)
         }
     }
@@ -1014,6 +1020,9 @@ pub struct Row {
     /// it does not compute, each once), summed over the ranks: what the reduction, the
     /// replicated top and the multipole exchange deliver (Helmholtz CH4.0d1).
     pub remote_multipoles: usize,
+    /// [`remote_multipoles`](Self::remote_multipoles) by the level of the multipole read
+    /// (Helmholtz CH2.3c): on a pruned level the zeros the exchanges still move.
+    pub remote_multipoles_by_level: Vec<usize>,
     /// Per level, the diagonal form's scratch if every V pair of the level ran it (an upper
     /// bound: CH4.3's rule takes fewer pairs; Helmholtz CH4.1b), each rank's under its share
     /// of `DEFAULT_SIGNATURE_NODE_BUDGET` (over `HelmholtzFmm::ranks_per_node`) at its degree
@@ -1091,6 +1100,11 @@ pub struct Row {
     /// The V rule's price on raised levels as built (`HelmholtzFmm::v_raised_price`; Helmholtz
     /// CH4.3b2d).
     pub v_raised_price: VRaisedPrice,
+    /// The pruning as built (`HelmholtzFmm::pruning`; Helmholtz CH2.3c).
+    pub pruning: Pruning,
+    /// The number n of pruned levels, levels 0..n, the same on every rank
+    /// (`HelmholtzFmm::pruned_levels`; Helmholtz CH2.3c).
+    pub pruned_levels: usize,
     /// Per level, the leaves with a V entry and their entries [leaves, pairs] as counted before
     /// the plan, summed over the ranks (`HelmholtzFmm::raised_v_shapes`; on the raised levels
     /// under `VRaisedPrice::PerBox`); empty where nothing was counted.
@@ -1461,6 +1475,9 @@ pub fn run_output<C: CommunicatorCollectives>(
     if let Some(stores) = &case.table_store {
         builder = builder.table_store(stores.clone());
     }
+    if let Some(pruning) = case.pruning {
+        builder = builder.pruning(pruning);
+    }
     if let Some(price) = case.v_raised_price {
         builder = builder.v_raised_price(price);
     }
@@ -1727,6 +1744,20 @@ pub fn run_output<C: CommunicatorCollectives>(
     .map(|n| n as u64);
     let mut totals = [0u64; 9];
     comm.all_reduce_into(&local[..], &mut totals[..], SystemOperation::sum());
+    let mut by_level = vec![0u64; nlevels];
+    for &(l, _) in &remote {
+        if let Some(n) = by_level.get_mut(l) {
+            *n += 1;
+        }
+    }
+    let mut summed_by_level = vec![0u64; nlevels];
+    comm.all_reduce_into(
+        &by_level[..],
+        &mut summed_by_level[..],
+        SystemOperation::sum(),
+    );
+    let remote_multipoles_by_level: Vec<usize> =
+        summed_by_level.iter().map(|&n| n as usize).collect();
     let signature_scratch = signature_scratch(comm, &fmm, threads);
     let diagonal = diagonal_columns(comm, &fmm, &diagonal_before, &diagonal_counts_before);
     let block_visits: Vec<usize> = summed
@@ -1807,6 +1838,7 @@ pub fn run_output<C: CommunicatorCollectives>(
         empty_boxes: fmm.empty_boxes(),
         left_out: core::array::from_fn(|i| totals[i] as usize),
         remote_multipoles: totals[8] as usize,
+        remote_multipoles_by_level,
         signature_scratch,
         near_v: fmm.near_v(),
         far_interactions,
@@ -1841,6 +1873,8 @@ pub fn run_output<C: CommunicatorCollectives>(
         },
         replanned: fmm.replanned(),
         v_raised_price: fmm.v_raised_price(),
+        pruning: fmm.pruning(),
+        pruned_levels: fmm.pruned_levels(),
         raised_v_shapes: fmm
             .raised_v_shapes()
             .map(|shapes| shapes.iter().map(|s| [s.leaves, s.pairs]).collect())

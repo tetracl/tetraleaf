@@ -7,11 +7,12 @@ Progress is logged in `docs/helmholtz/progress.md`; each task's plan is
 `docs/helmholtz/tasks/<ID>.md`; each milestone's gate report is
 `docs/helmholtz/gates/<milestone>.md`.
 
-Status (2026-11-29, after CH2.3b): **H1, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`, 2026-11-19;
+Status (2026-11-30, after CH2.3c): **H1, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`, 2026-11-19;
 `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H6.md`, 2026-11-12). Item 15, Yukawa on
-the host: CH2.1, CH2.1e, CH2.2, CH2.2c and CH2.3a done; CH2.3b done in its PR (the f64 range of the RCR
-tables refused before any table, review M13; its §3.15 statement with CH7.1's bump); next CH2.3c (θ_D on
-Kathleen, the default) and CH2.3d (the degrees on the worst cases), then CH2.1d. Eight H4 tasks stay
+the host: CH2.1, CH2.1e, CH2.2, CH2.2c, CH2.3a and CH2.3b done; CH2.3c in its PR, ready for merge (θ_D = 0.01
+from 1,128 cases on Kathleen, the transition κD 35–80 included, pruning the default on Yukawa; signed off; CH2.3e added off
+the list); next CH2.3d (the degrees on the worst cases, with W1's constant-density ∇φ misses), then
+CH2.1d. Eight H4 tasks stay
 open off the list, and so does CH4.9c. The project was renamed tetraleaf on 2026-11-21. HR, H0, H2,
 H5, H7, H8 and H9 are open; of H0, CH0.4, CH0.6 and CH0.9 are done, and of H7, CH7.5a–c. The history of this line until H6.G is in
 `progress.md` and in this file's history (`git show 4b5b37f:docs/helmholtz/roadmap.md`); until H1.G
@@ -434,16 +435,21 @@ history (`git show 8475009:docs/helmholtz/roadmap.md`).
   s < 1), refused by `HelmholtzOperator::check_range` and the builder before any table (tests at the
   limit and one above); CH2.1b's matrix in range. The §3.15 statement with CH7.1's version bump
   (#284's question 1, the user, 2026-11-29: "Q1 as recommended").
-- [ ] **CH2.3c θ_D calibrated, and pruning by default.** *Done when:* θ_D set from the FMM's errors
-  on W1, W3 and W4 for κD from 10⁻² to 10³ at all six ε of D1, the constant density beside the
-  random charges (its far field adds coherently: the worst case for a cut by the kernel's size), with
-  the box measure beside ℓ2; the time and memory gained; pruning the default on Yukawa with a
-  tolerance. Also (CH1.3c, the H1 gate's G3): under strong damping RCR's M2L loses relative accuracy
-  (2.1·10⁻¹⁰ at κa = 30, |t| = 3w), round-off relative to its input; θ_D prunes such pairs, shown on
-  the operator test's far chain. Also: the multipole exchanges and the replicated top's all-gather
-  still move the pruned levels' zeros (CH2.3a keeps the plan), and the M2M and L2L tables of the
-  pruned levels are still built (CH2.3a's self-review); both measured here, and left out (the tables
-  here, the exchanges by a later task: `tetraleaf-plan`'s interface) if they cost. *Needs:* CH2.3a. *Machines:* Kathleen. *Sign-off:* θ_D and the default.
+- [x] **CH2.3c θ_D calibrated, and pruning by default.** θ_D = 0.01: 0.1, the largest passing all
+  1,128 cases (W1, W3, W4 at 10⁵, W3 at 10⁶, deeper trees; κD 10⁻²–10³ with the transition 35–80; six ε;
+  both densities), spent up to 0.083 ε of its 0.1 ε on the constant density at 10⁶; 0.01 adds at most
+  0.0043 ε and prunes the same levels in 1,004 cases; the box measure unchanged; pruning the default on
+  Yukawa with a tolerance; the pruned levels' tables kept (≤ 0.93 MB); G3 shown. Report
+  `tetraleaf-validate/results/helmholtz-ch2-3c.md`, record `docs/helmholtz/tasks/CH2.3c.md`. Signed off
+  (the user on #285, 2026-11-30: "Q1-3 as recommended", then "Switch to 0.01 as recommended"): θ_D =
+  0.01, pruning the default, CH2.3e off the list; §5.5 amended.
+- [ ] **CH2.3e The pruned levels' zeros left out of the exchanges.** *Done when:* the multipole
+  exchanges and the replicated top's all-gather move no multipole of a pruned level, the outputs bit
+  for bit those before at 1–80 ranks, and the evaluation at 40 and 160 ranks timed against them.
+  CH2.3c measured the zeros at 8–33 % of the remote multipoles (W3 at 10⁶, 40 ranks, κD 100–1000,
+  10⁻⁶; report §5) with the evaluation already 0.96–0.99× the off run's. `tetraleaf-plan`'s
+  interface (its exchange lists by level). *Needs:* CH2.3c. *Machines:* Kathleen. Added at CH2.3c
+  (its question 3; the user on #285, 2026-11-30: "Q1-3 as recommended"), off the priority list.
 - [ ] **CH2.3d The calibration of p_l on Yukawa, on the worst cases.** *Done when:* the relative
   error within target for κD from 10⁻² to 10³ under the degrees as calibrated (a Yukawa rule in κ a,
   or the plateau kept, for sign-off), on the pair evidence and the FMM's. Also (the H4 gate's second run, the user on #262, 2026-11-25: "Accept all (Recommended)"; review 2026-11-25, A12 and M18): the FMM checked
@@ -452,7 +458,9 @@ history (`git show 8475009:docs/helmholtz/roadmap.md`).
   (a cap or surface refined 100×, or 30–40 points per wavelength), where the plateau's levels may
   stack as W2's cap stacked on the high-frequency branch (CH4.8a). Also (CH2.1c, report §3): the
   constant density on W1 at 10⁶ points, κD = 100, 10⁻⁶ misses ε on the gradient (∇φ 2.6 ε, the same
-  under either P2M; here by #275's question 2, the user, 2026-11-28: "Q1 and Q2 as recommended"); and W2 has no Yukawa form (its cap is refined by Re k, so on Yukawa it holds no
+  under either P2M; here by #275's question 2, the user, 2026-11-28: "Q1 and Q2 as recommended"); and (CH2.3c, report §2 and §3) with pruning off, W1's constant density misses ε on ∇φ at 10⁵
+  points: 1.83 ε, 2.84 ε and 1.68 ε at κD = 30, 100, 300 with 16 points per leaf, 1.01 ε at κD = 30
+  on the default tree, and the worst box 134 ε at κD = 100, 10⁻⁸ (φ within ε throughout); and W2 has no Yukawa form (its cap is refined by Re k, so on Yukawa it holds no
   point, as W1's default does): a fixed-N W2 for the check above. *Needs:* CH2.3c. *Machines:*
   Kathleen. *Sign-off:* the degrees.
 - [ ] **CH2.5 Gate: Yukawa against FMM3D.** *Done when:* both codes against the same sampled
