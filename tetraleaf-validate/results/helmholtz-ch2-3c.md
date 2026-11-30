@@ -401,6 +401,10 @@ relative to the leaf scale, or the level that carries it is pruned.
 
 ## 7. Questions for sign-off
 
+Signed off by the user on #285, 2026-11-30: "Q1-3 as recommended" (question 1 subject to the
+transition on W3 at 10⁶, §2.1).
+
+
 1. θ_D = 0.1 (§2): the largest of the grid with every case passing, the constant density included.
 2. Pruning the default on Yukawa with a tolerance (`Pruning::default()`), with θ_D = 0.1.
 3. The exchanges' zeros (§5): a task off the priority list (CH2.3e, `tetraleaf-plan`'s exchange

@@ -6034,8 +6034,9 @@ request, using this template:
     (the harness's `check_pruning` covers an output change); the by-level remote sums are 0 = 0 at
     one rank (the 40-rank run checks them).
   - Pending: Kathleen 677675 (the transition on W3 at 10⁶).
-- Decisions: questions for sign-off: 1. θ_D = 0.1; 2. pruning the default on Yukawa with a
-  tolerance; 3. CH2.3e (the exchanges' zeros, `tetraleaf-plan`) off the priority list, or no task.
+- Decisions: #285's questions signed off (the user on #285, 2026-11-30: "Q1-3 as recommended"): 1. θ_D = 0.1, subject to
+  the transition on W3 at 10⁶; 2. pruning the default on Yukawa with a tolerance; 3. CH2.3e (the
+  exchanges' zeros, `tetraleaf-plan`) added off the priority list. Proposal §5.5 amended (Appendix A).
 - Laplace: not touched (only `tetraleaf-exec`'s Helmholtz modules, the harness and `tools/helmholtz/`).
-- Follow-ups: CH2.3d's new Also (W1's constant-density ∇φ misses); CH2.3e (proposed, off the list).
+- Follow-ups: CH2.3d's new Also (W1's constant-density ∇φ misses); CH2.3e (off the list).
   CH2.3d is next on the list.

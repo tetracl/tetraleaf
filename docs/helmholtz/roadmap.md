@@ -10,8 +10,8 @@ Progress is logged in `docs/helmholtz/progress.md`; each task's plan is
 Status (2026-11-30, after CH2.3c): **H1, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`, 2026-11-19;
 `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H6.md`, 2026-11-12). Item 15, Yukawa on
 the host: CH2.1, CH2.1e, CH2.2, CH2.2c, CH2.3a and CH2.3b done; CH2.3c in its draft PR (θ_D = 0.1 from
-840 cases on Kathleen, pruning the default on Yukawa; the transition κD 35–80 running, sign-off pending, with CH2.3e proposed off the
-list); next CH2.3d (the degrees on the worst cases, with W1's constant-density ∇φ misses), then
+840 cases on Kathleen, pruning the default on Yukawa; signed off, θ_D subject to the transition on W3 at 10⁶, still
+running; CH2.3e added off the list); next CH2.3d (the degrees on the worst cases, with W1's constant-density ∇φ misses), then
 CH2.1d. Eight H4 tasks stay
 open off the list, and so does CH4.9c. The project was renamed tetraleaf on 2026-11-21. HR, H0, H2,
 H5, H7, H8 and H9 are open; of H0, CH0.4, CH0.6 and CH0.9 are done, and of H7, CH7.5a–c. The history of this line until H6.G is in
@@ -441,14 +441,15 @@ history (`git show 8475009:docs/helmholtz/roadmap.md`).
   tolerance; gains small (evaluation 0.91–1.11×), the pruned levels' tables kept (≤ 0.93 MB); G3 shown.
   Report `tetraleaf-validate/results/helmholtz-ch2-3c.md`, record `docs/helmholtz/tasks/CH2.3c.md`.
   *Pending:* the stage `transition` (κD 35–80 on the deeper trees, where 0.1 first prunes level 2;
-  Kathleen 677675, 677676); *sign-off:* θ_D, the default, CH2.3e (the PR's questions 1–3).
+  Kathleen 677675, 677676). Signed off (the user on #285, 2026-11-30: "Q1-3 as recommended"): θ_D = 0.1 (subject to
+  the transition on W3 at 10⁶), pruning the default, CH2.3e off the list; §5.5 amended.
 - [ ] **CH2.3e The pruned levels' zeros left out of the exchanges.** *Done when:* the multipole
   exchanges and the replicated top's all-gather move no multipole of a pruned level, the outputs bit
   for bit those before at 1–80 ranks, and the evaluation at 40 and 160 ranks timed against them.
   CH2.3c measured the zeros at 8–33 % of the remote multipoles (W3 at 10⁶, 40 ranks, κD 100–1000,
   10⁻⁶; report §5) with the evaluation already 0.96–0.99× the off run's. `tetraleaf-plan`'s
   interface (its exchange lists by level). *Needs:* CH2.3c. *Machines:* Kathleen. Added at CH2.3c
-  (its question 3), off the priority list.
+  (its question 3; the user on #285, 2026-11-30: "Q1-3 as recommended"), off the priority list.
 - [ ] **CH2.3d The calibration of p_l on Yukawa, on the worst cases.** *Done when:* the relative
   error within target for κD from 10⁻² to 10³ under the degrees as calibrated (a Yukawa rule in κ a,
   or the plateau kept, for sign-off), on the pair evidence and the FMM's. Also (the H4 gate's second run, the user on #262, 2026-11-25: "Accept all (Recommended)"; review 2026-11-25, A12 and M18): the FMM checked

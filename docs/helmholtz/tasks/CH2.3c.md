@@ -181,5 +181,6 @@ is unchanged and the planned bit-identity test for left-out tables is not needed
 
 ## Open questions
 
-For sign-off in the PR (report §7): 1. θ_D = 0.1; 2. pruning the default on Yukawa with a tolerance;
-3. CH2.3e (the exchanges' zeros, `tetraleaf-plan`'s interface) off the priority list, or no task.
+Signed off (the user on #285, 2026-11-30: "Q1-3 as recommended"): 1. θ_D = 0.1, subject to the transition on W3 at 10⁶
+(job 677675); 2. pruning the default on Yukawa with a tolerance; 3. CH2.3e (the exchanges' zeros,
+`tetraleaf-plan`'s interface) added off the priority list. Proposal §5.5 amended, Appendix A line.

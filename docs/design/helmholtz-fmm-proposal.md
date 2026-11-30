@@ -829,7 +829,10 @@ The Yukawa operator is the real case of the same code: real coefficients, real t
 
 - **Pruning.** Level l is pruned when the largest kernel value its far-field lists can
   carry, relative to the kernel at a leaf width, is below θ_D ε:
-  e^{−κ (w_l − w_leaf)} · w_leaf / w_l ≤ θ_D ε, with θ_D calibrated in CH2.3. The test is
+  e^{−κ (w_l − w_leaf)} · w_leaf / w_l ≤ θ_D ε, with θ_D = 0.1 (calibrated at CH2.3c on 840
+  cases and the transition κD 35–80, the constant density the binding case; w_leaf the width of
+  the coarsest occupied leaf level, CH2.3a; pruning the default on Yukawa with a tolerance;
+  amended at CH2.3c). The test is
   monotone in w_l, so pruning a level prunes every coarser one. On pruned levels the V, W
   and X lists are all dropped (empty M2L, M2P and P2L calls), the M2M and L2L calls above
   them are skipped, and the multipole and local buffers of those levels are zeroed, never
@@ -2167,6 +2170,12 @@ these.
   measured gains); Section 7, "Build cost" (the top level's share of the RCR tables' cost, an
   octave's and the same k's measured savings). Question 2 (the RCR M2L tables the diagonal form
   never reads) went to CH2.2b's roadmap line, no proposal text.
+
+- **Amended at CH2.3c, 2026-11-30** (`tetraleaf-validate/results/helmholtz-ch2-3c.md`; PR #285, its
+  questions 1–3, signed off by the user, "Q1-3 as recommended", question 1 subject to the transition
+  runs on W3 at 10⁶): Section 5.5, θ_D = 0.1 and pruning the default on Yukawa with a tolerance.
+  Question 3 (the pruned levels' zeros left out of the exchanges) became CH2.3e on the roadmap, off
+  the priority list, no proposal text.
 
 ## Appendix B. The stability check behind Section 3.6
 
