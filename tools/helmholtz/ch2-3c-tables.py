@@ -14,8 +14,8 @@ times the case's run with pruning off and that run's plus ADD ε (pruning adds a
 FMM's error or a tenth of ε, whichever is larger: where the unpruned error lies far below ε, a
 ratio alone would refuse a change no tolerance sees). `theta` gives per
 θ_D (and density) the cases, those where a level with V pairs is pruned (n ≥ 3), the misses of
-each criterion and the failing cases (`passes`: a case above ε with pruning off, the degrees',
-fails where pruning raises an error by more than RATIO) and the worst ratio; `cases` the largest
+each criterion and the failing cases (`passes`, error by error: one above ε with pruning off, the
+degrees', fails where pruning raises it by more than RATIO) and the worst ratio; `cases` the largest
 θ_D of the grid passing at every ε of a
 (tree, density, κD), with the levels it prunes at 10⁻³ and 10⁻⁸. The density is the launch
 name's last part (`…-random.md`, `…-constant.md`).
@@ -93,10 +93,18 @@ def judge(case, off, run):
 
 
 def passes(case, off, run):
-    """Whether a run passes: `judge`'s rule where the off run is within ε; where it is not (the
-    degrees', CH2.3d), pruning may only add a ratio of at most RATIO."""
-    _, ratio, _, ok = judge(case, off, run)
-    return ok if judge(case, off, off)[0] else ratio <= RATIO
+    """Whether a run passes, error by error (φ, ∇φ): an error within ε with pruning off stays
+    within ε and at most max(RATIO × off, off + ADD ε) (`judge`'s rule); one above ε with pruning
+    off (the degrees', CH2.3d) may grow by at most RATIO."""
+    eps = float(case[3])
+    for key in ("φ", "∇φ"):
+        a, b = common.number(run[key]), common.number(off[key])
+        if b <= eps:
+            if a > eps or a > max(RATIO * b, b + ADD * eps):
+                return False
+        elif a > RATIO * b:
+            return False
+    return True
 
 
 def kappa(kd):

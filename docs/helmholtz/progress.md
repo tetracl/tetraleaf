@@ -5984,20 +5984,26 @@ request, using this template:
     prunes by default; real and complex k and named degrees prune nothing.
   - The harness: `Case::pruning` (`Case::new` names `Off`, so earlier reports' runs repeat;
     `Case::defaults` takes the library's), `Row::{pruning, pruned_levels, remote_multipoles_by_level}`;
-    `--pruning off|default|θ,…` in `helmholtz_accuracy` (the table "Pruning" under `--levels`) and in
+    `--pruning off|default|θ,…` in `helmholtz_accuracy` (the table "Pruning" where pruning is named)
+    and in
     `helmholtz_boxes`; `tools/helmholtz/ch2-3c-runs.sh` and `ch2-3c-tables.py` (on `common.py`).
   - Report `tetraleaf-validate/results/helmholtz-ch2-3c.md`; record `docs/helmholtz/tasks/CH2.3c.md`.
 - Results (Kathleen, jobs 677623, 677625, 677626, 677657, 677658; 1 × 40 unless named):
-  - **θ_D = 0.1**, the largest of the grid 10⁻⁴ … 10 passing all 840 cases (W1, W3, W4's sphere,
+  - **θ_D = 0.1, the candidate**, the largest of the grid 10⁻⁴ … 10 passing all 840 cases (W1, W3, W4's sphere,
     Plummer and clusters at 10⁵; W3 at 10⁶; W1 and W3 at 10⁵ with 16 points per leaf and W3 at 10⁶
     with 32; κD 10⁻²–10³; the six ε; constant density and random charges): within ε wherever the off
-    run is and each error at most max(1.1 × off, off + 0.1 ε); worst ratio 1.010×. θ_D = 1 fails
-    three constant-density cases (22× at worst), all at κD = 30, κ w_leaf of order one, as the plan's
-    coherent estimate predicted; at κ w_leaf ≫ 1 every case passes θ_D = 10. The rule's form stands.
+    run is and each error at most max(1.1 × off, off + 0.1 ε), error by error (at most 1.1× for an
+    error above ε with pruning off); worst ratio 1.010×. θ_D = 1 fails three constant-density cases (22× at worst), all
+    pruning level 2 at κD = 30, 10⁻³, κ w_leaf of order one, as the plan's coherent estimate
+    predicted. The self-review found that θ_D = 0.1 prunes no level with V pairs at κD ≤ 30, and the
+    grid skips 30–100, where 0.1 starts pruning level 2 on the deeper trees: the stage `transition`
+    (κD 35–80, jobs 677675 and 677676) decides whether 0.1 holds or the rule's form must change: on
+    the 10⁵ trees (677676) 0.1 passes all 144 cases (26 pruning level 2), θ_D = 1 fails two; the 10⁶
+    trees (677675) are pending.
   - The box measure (384 pruned runs, θ_D 10⁻³–1): the worst box 1.000× the off run's everywhere,
     §9.1's errors at most 1.008×.
   - Time on W1 and W3 at 10⁶ (one setting per launch): build 0.99–1.01×, evaluation 0.91–1.11× (gains
-    at κD ≥ 300 and ε ≤ 10⁻⁶), peak memory within 1 %. The pruned levels' M2M and L2L tables
+    of 7–9 % at κD 100–1000 and ε ≤ 10⁻⁶), peak memory within 1.2 %. The pruned levels' M2M and L2L tables
     0.006–0.93 MB, kept.
   - 40 ranks on W3 at 10⁶, 10⁻⁶: 8–33 % of the remote multipoles lie on pruned levels (zeros);
     4 × 10 checksums equal 1 × 40, off and pruned.
@@ -6015,7 +6021,19 @@ request, using this template:
     10⁻⁶: off prunes nothing, θ_D = 1 prunes 3 levels per the rule, no M2L on them, the remote
     multipoles by level summing to the total, within ε, `Case::defaults` as the library); `check_levels`
     allows the pruned levels' empty M2L.
-- Checks: VERIFY_PLACEHOLDER
+- Checks: `/verify` on the M6.
+  - fmt; Clippy default, examples, workspace (also `+stable`); docs (`-D warnings`): passed.
+  - At opt-level 1, `cargo test --workspace` passed (573 s); the MPI list passed at 2 and 4 ranks
+    (`helmholtz_fmm` 74.1 s and 69.6 s). G3's test, changed after that run to the default θ_D,
+    passed again alone.
+  - Opt-level 0, `helmholtz_fmm` at one rank: 1,364 s at load 2–5.5 (CH2.3b 1,368 s; over the
+    crate's one-minute budget, as before).
+  - A self-review by a subagent: the transition gap (the stage `transition`), the two tables' pass
+    rules disagreeing (now one, `passes`, error by error), the gains' and memory's wording, the box
+    measure's weak reach, G3 at the default θ_D: fixed. Left: `check_yukawa` prunes at most 2 levels
+    (the harness's `check_pruning` covers an output change); the by-level remote sums are 0 = 0 at
+    one rank (the 40-rank run checks them).
+  - Pending: Kathleen 677675 (the transition on W3 at 10⁶).
 - Decisions: questions for sign-off: 1. θ_D = 0.1; 2. pruning the default on Yukawa with a
   tolerance; 3. CH2.3e (the exchanges' zeros, `tetraleaf-plan`) off the priority list, or no task.
 - Laplace: not touched (only `tetraleaf-exec`'s Helmholtz modules, the harness and `tools/helmholtz/`).

@@ -155,7 +155,14 @@ two real vectors (CH2.1b), so real charges cover them.
 
 ## Pending runs
 
-None. Run on Kathleen (`singlenode`, c11b-004 and c11b-013 excluded; outputs at the root's
+- Kathleen 677675 (W3 at 10⁶ with 32 and 8 points per leaf) and 677676 (W1 and W3 at 10⁵ with 16):
+  the stage `transition`, κD = 35, 40, 50, 60, 70, 80, both densities, six ε, θ_D = 10⁻³ … 1, to
+  `runs/ch2-3c/transition-{large,small}` at the root. Added after the self-review: θ_D = 0.1 prunes
+  no level with V pairs at κD ≤ 30, and the grid's next κD is 100, so the regime where every θ_D = 1
+  failure lies (level 2 pruned at κ w_leaf of order one) was never run at 0.1. Decides whether
+  θ_D = 0.1 stands, a smaller one does, or the rule's form must change (a question for sign-off).
+
+Run on Kathleen (`singlenode`, c11b-004 and c11b-013 excluded; outputs at the root's
 `runs/ch2-3c/<stage>` since the first two jobs, 677621 and 677622, lost theirs to `sync.sh`'s
 `--delete` inside the tree; archived in `~/projects/fmm-archive/kathleen/runs/ch2-3c/`):
 

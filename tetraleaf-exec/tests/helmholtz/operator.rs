@@ -803,9 +803,10 @@ fn yukawa_chains_against_the_direct_sum() {
 /// near chain's RMS, the far chain's loss is far below ε at every ε of the test; and at each θ_D of
 /// CH2.3c's grid where `pruned_levels` with the chains' leaves on level 4 prunes level 2, the far
 /// chain's whole value is below θ_D ε of it, so pruning removes a pair whose loss does not matter
-/// either way.
+/// either way. The default θ_D prunes level 2 at ε = 10⁻⁶ and not at 10⁻¹⁰.
 #[test]
 fn yukawa_strong_damping_loss_is_pruned() {
+    use tetraleaf_exec::helmholtz::DEFAULT_PRUNING_THRESHOLD;
     use tetraleaf_exec::helmholtz::pruning::pruned_levels;
 
     let kappa = 100.0;
@@ -839,9 +840,12 @@ fn yukawa_strong_damping_loss_is_pruned() {
                 );
             }
         }
-        assert!(
-            pruned_levels(&k, &domain(), epsilon, 10.0, 4) > 2 || epsilon < 1e-9,
-            "level 2 pruned at ε = {epsilon:e}"
+        // The default θ_D prunes the far chain's level (2) wherever its share exceeds 10⁻⁹:
+        // at ε = 10⁻⁶ (e^{−18.75}/4 ≈ 1.8·10⁻⁹ ≤ 0.1 ε), not at 10⁻¹⁰.
+        assert_eq!(
+            pruned_levels(&k, &domain(), epsilon, DEFAULT_PRUNING_THRESHOLD, 4) > 2,
+            epsilon > 1e-9,
+            "level 2 pruned by the default θ_D at ε = {epsilon:e}"
         );
     }
 }

@@ -9,8 +9,8 @@ Progress is logged in `docs/helmholtz/progress.md`; each task's plan is
 
 Status (2026-11-30, after CH2.3c): **H1, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`, 2026-11-19;
 `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H6.md`, 2026-11-12). Item 15, Yukawa on
-the host: CH2.1, CH2.1e, CH2.2, CH2.2c, CH2.3a and CH2.3b done; CH2.3c done in its PR (θ_D = 0.1 from
-840 cases on Kathleen, pruning the default on Yukawa; sign-off pending, with CH2.3e proposed off the
+the host: CH2.1, CH2.1e, CH2.2, CH2.2c, CH2.3a and CH2.3b done; CH2.3c in its draft PR (θ_D = 0.1 from
+840 cases on Kathleen, pruning the default on Yukawa; the transition κD 35–80 running, sign-off pending, with CH2.3e proposed off the
 list); next CH2.3d (the degrees on the worst cases, with W1's constant-density ∇φ misses), then
 CH2.1d. Eight H4 tasks stay
 open off the list, and so does CH4.9c. The project was renamed tetraleaf on 2026-11-21. HR, H0, H2,
@@ -440,7 +440,8 @@ history (`git show 8475009:docs/helmholtz/roadmap.md`).
   worst 1.010× the off run's), the box measure unchanged; pruning the default on Yukawa with a
   tolerance; gains small (evaluation 0.91–1.11×), the pruned levels' tables kept (≤ 0.93 MB); G3 shown.
   Report `tetraleaf-validate/results/helmholtz-ch2-3c.md`, record `docs/helmholtz/tasks/CH2.3c.md`.
-  *Sign-off pending:* θ_D, the default, CH2.3e (the PR's questions 1–3).
+  *Pending:* the stage `transition` (κD 35–80 on the deeper trees, where 0.1 first prunes level 2;
+  Kathleen 677675, 677676); *sign-off:* θ_D, the default, CH2.3e (the PR's questions 1–3).
 - [ ] **CH2.3e The pruned levels' zeros left out of the exchanges.** *Done when:* the multipole
   exchanges and the replicated top's all-gather move no multipole of a pruned level, the outputs bit
   for bit those before at 1–80 ranks, and the evaluation at 40 and 160 ranks timed against them.
