@@ -93,10 +93,12 @@
 //! +2, +3, +5, +8 over the plateau at 10⁻⁶ as κD grows 10, 30, 100, 300, while random charges stay
 //! within +1 everywhere. [`DegreeRule::CH2_3D1`] adds the [`YukawaTerm`]: on Yukawa the plateau
 //! at ε min(1, exp(c₂ κ a) / max(1, c κ a₀)), c = 0.5, c₂ = 0.15, which covers every scanned
-//! degree but the plateau's own two at c κ a₀ ≤ 1. It is the default since Helmholtz CH2.3d2
+//! degree but the plateau's own two at c κ a₀ ≤ 1. Helmholtz CH2.3d2
 //! (`tetraleaf-validate/results/helmholtz-ch2-3d2.md`: W2 at a fixed N, its cap refined 100×, the
-//! box measure, a large named domain), so [`Degrees::resolve`] reads the domain's circumradius a₀
-//! on Yukawa; [`degree`], which has no domain, stays the default at x = Re(k) a, the plateau on
+//! box measure, a large named domain) lowered c₂ to 0.125 ([`CH2_3D2_YUKAWA`]: the worst box of W1's
+//! constant density with 16-point leaves, 103.5 ε at κD = 300, 10⁻⁸, lay on a level the damping
+//! had loosened) and made the term the default, so [`Degrees::resolve`] reads the domain's
+//! circumradius a₀ on Yukawa; [`degree`], which has no domain, stays the default at x = Re(k) a, the plateau on
 //! Yukawa.
 //!
 //! Levels 0 and 1 get degree 0 under the rule: no V list lies above level 2, no X list
@@ -275,7 +277,7 @@ pub struct DegreeRule {
     /// The Yukawa term (Helmholtz CH2.3d1): the plateau at a tolerance of κ a and κ a₀ on
     /// Yukawa's levels ([`YukawaTerm`]); `None` (every rule before CH2.3d1's, [`DegreeRule::CH4_8B`]
     /// the default before CH2.3d2) leaves Yukawa on the plateau. The default has
-    /// [`CH2_3D1_YUKAWA`] since Helmholtz CH2.3d2.
+    /// [`CH2_3D2_YUKAWA`] since Helmholtz CH2.3d2.
     pub yukawa: Option<YukawaTerm>,
 }
 
@@ -288,6 +290,17 @@ pub struct DegreeRule {
 pub const CH2_3D1_YUKAWA: YukawaTerm = YukawaTerm {
     scale: 0.5,
     damping: 0.15,
+};
+
+/// CH2.3d2's Yukawa term, the default's ([`DegreeRule::CALIBRATED`]; Helmholtz CH2.3d2,
+/// `tetraleaf-validate/results/helmholtz-ch2-3d2.md`): [`CH2_3D1_YUKAWA`] with c₂ lowered from 0.15
+/// to 0.125. Under CH2.3d1's term W1's constant density with 16-point leaves had its worst box at
+/// 103.5 ε (κD = 300, 10⁻⁸; §9.1's bound 100 ε), 92 % of it from level 5 (κ a = 8.1), whose
+/// tolerance the damping had loosened; one degree more there gives 73.6 ε, and c₂ ≤ 0.128 gives it.
+/// A smaller c₂ only lowers ε_l, so every degree CH2.3d1's term covered stays covered.
+pub const CH2_3D2_YUKAWA: YukawaTerm = YukawaTerm {
+    scale: 0.5,
+    damping: 0.125,
 };
 
 /// Yukawa's degrees (k = iκ; Helmholtz CH2.3d1, docs/helmholtz/tasks/CH2.3d1.md): a level's
@@ -372,19 +385,22 @@ impl DegreeRule {
     };
 
     /// The default rule, calibrated in the full FMM (module documentation): [`DegreeRule::CH4_8B`]
-    /// for real and complex k, and on Yukawa the plateau with [`CH2_3D1_YUKAWA`] (Helmholtz CH2.3d1,
-    /// `tetraleaf-validate/results/helmholtz-ch2-3d1.md`; the default since CH2.3d2,
-    /// `tetraleaf-validate/results/helmholtz-ch2-3d2.md`).
+    /// for real and complex k, and on Yukawa the plateau with [`CH2_3D2_YUKAWA`] (Helmholtz CH2.3d1's
+    /// term, `tetraleaf-validate/results/helmholtz-ch2-3d1.md`, with c₂ lowered and made the default
+    /// in CH2.3d2, `tetraleaf-validate/results/helmholtz-ch2-3d2.md`).
     pub const CALIBRATED: Self = Self {
-        yukawa: Some(CH2_3D1_YUKAWA),
+        yukawa: Some(CH2_3D2_YUKAWA),
         ..Self::CH4_8B
     };
 
     /// CH2.3d1's rule (Helmholtz CH2.3d1, `tetraleaf-validate/results/helmholtz-ch2-3d1.md`):
-    /// [`DegreeRule::CH4_8B`] for real and complex k, the plateau plus [`CH2_3D1_YUKAWA`] on Yukawa.
-    /// Opt-in until CH2.3d2 made it the default; now equal to [`DegreeRule::CALIBRATED`], kept for
-    /// the runs that name it.
-    pub const CH2_3D1: Self = Self::CALIBRATED;
+    /// [`DegreeRule::CH4_8B`] for real and complex k, the plateau plus [`CH2_3D1_YUKAWA`] on Yukawa
+    /// (c₂ = 0.15). Opt-in; CH2.3d2 made the term the default with c₂ = 0.125
+    /// ([`DegreeRule::CALIBRATED`]), so this rule's Yukawa degrees are at most the default's.
+    pub const CH2_3D1: Self = Self {
+        yukawa: Some(CH2_3D1_YUKAWA),
+        ..Self::CH4_8B
+    };
 
     /// The rule of S7's shape, max(⌈γ L² + α L + β⌉, ⌈x + C (ln 1/ε)^{2/3} x^{1/3}⌉): a = b =
     /// d = 0, no cap and no margin.

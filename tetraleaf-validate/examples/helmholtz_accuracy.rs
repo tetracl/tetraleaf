@@ -38,8 +38,8 @@
 //!   refit); `ch4-3c2` (Helmholtz CH4.3c3) the same under CH4.3c2's rule (`DegreeRule::CH4_3C2`,
 //!   the default before CH4.3c3's refit); `ch4-3c3` (Helmholtz CH4.8b) under CH4.3c3's rule
 //!   (`DegreeRule::CH4_3C3`, the default before CH4.8b's margin); `ch2-3d1` (Helmholtz CH2.3d1)
-//!   under the default with Yukawa's term (`DegreeRule::CH2_3D1`; real and complex k as the
-//!   default; the default itself since Helmholtz CH2.3d2); `ch4-8b` (Helmholtz CH2.3d2) under
+//!   under CH2.3d1's rule (`DegreeRule::CH2_3D1`: its Yukawa term, c₂ = 0.15; real and complex k
+//!   as the default; the default's term since Helmholtz CH2.3d2 has c₂ = 0.125); `ch4-8b` (Helmholtz CH2.3d2) under
 //!   CH4.8b's rule (`DegreeRule::CH4_8B`, the default before CH2.3d2: Yukawa on the plateau, real
 //!   and complex k as the default);
 //! - `--p2p auto|reference|<isa>,…` (default `auto`): the P2P kernels (Helmholtz CH3.4c),

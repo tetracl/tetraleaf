@@ -149,13 +149,18 @@ def print_boxes(directory, stage):
                      f"κD = {top_beyond[1]:g}, {top_beyond[2]})")
         line += f"; ℓ2 above ε: {len(l2)}"
         print(line)
-        for k in above + l2:
+        for k in sorted(set(above) | set(l2)):
             print(f"  - {k[0]}, κD = {k[1]:g}, {k[2]}: worst box {results[k][0]:.1f} ε, ℓ2 {results[k][3]:.3f} ε")
 
 
 def kappa_of(kd):
     """κ of a `point:` line's kD field (`0+100i`)."""
     return float(kd.split("+")[1].rstrip("i"))
+
+
+# The default's Yukawa term since CH2.3d2 (`CH2_3D2_YUKAWA`): CH2.3d1's c = 0.5 with c₂ lowered
+# from 0.15 to 0.125.
+DEFAULT_C2 = 0.125
 
 
 def print_scans(directory):
@@ -172,6 +177,7 @@ def print_scans(directory):
     print("| tree | density | κD | level | κ a | κ a₀ | " + " | ".join(f"{e:g}" for e in DECADES) + " |")
     print("| --- | --- | ---: | ---: | ---: | ---: |" + " --- |" * 6)
     misses = []
+    misses_d1 = []
     for key, by in sorted(rows.items()):
         p0 = next(iter(by.values()))
         cells = []
@@ -180,7 +186,9 @@ def print_scans(directory):
                 cells.append("–")
                 continue
             p = by[j]
-            rule = common.yukawa_degree(p["ka"], p["ka0"], DECADES[j])
+            rule = common.yukawa_degree(p["ka"], p["ka0"], DECADES[j], c2=DEFAULT_C2)
+            if common.yukawa_degree(p["ka"], p["ka0"], DECADES[j]) < p["half"]:
+                misses_d1.append((key, DECADES[j], p["half"]))
             margin = rule - p["half"]
             if margin < 0:
                 misses.append((key, DECADES[j], p["half"], rule))
@@ -188,7 +196,8 @@ def print_scans(directory):
         print(f"| {key[0]} | {key[1]} | {key[2]:g} | {key[3]} | {p0['ka']:.3g} | {p0['ka0']:.3g} | "
               + " | ".join(cells) + " |")
     print()
-    print(f"{len(misses)} points above the default's degree:")
+    print(f"{len(misses_d1)} points above CH2.3d1's term's degree (c₂ = 0.15)")
+    print(f"{len(misses)} points above the default's degree (c₂ = {DEFAULT_C2}):")
     for (tree, density, kappa, level), eps, measured, rule in misses:
         print(f"- {tree}, {density}, κD = {kappa:g}, level {level}, ε = {eps:g}: {measured} > {rule}")
 

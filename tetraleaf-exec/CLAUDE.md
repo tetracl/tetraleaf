@@ -554,8 +554,10 @@ below in "The table store").
   until its own damping wins. `DegreeRule::degree_for(k, a, a₀, ε)` is the rule per level (the term
   on Yukawa, else `degree` at Re(k) a), which `Degrees::resolve_with` calls; `DegreeRule::CH2_3D1`
   (`CH2_3D1_YUKAWA`: c = 0.5, c₂ = 0.15) was opt-in until CH2.3d2. Since Helmholtz CH2.3d2
-  (docs/helmholtz/tasks/CH2.3d2.md; tetraleaf-validate/results/helmholtz-ch2-3d2.md) it is the default:
-  `DegreeRule::CALIBRATED` carries the term (`CH2_3D1` equals it), and `DegreeRule::CH4_8B` is the
+  (docs/helmholtz/tasks/CH2.3d2.md; tetraleaf-validate/results/helmholtz-ch2-3d2.md) the term is the
+  default with c₂ lowered to 0.125 (`CH2_3D2_YUKAWA`: W1@16's constant density had its worst box at
+  103.5 ε, κD = 300, 10⁻⁸, under c₂ = 0.15, from level 5): `DegreeRule::CALIBRATED` carries it,
+  `CH2_3D1` keeps CH2.3d1's term (its Yukawa degrees at most the default's), and `DegreeRule::CH4_8B` is the
   default before (Yukawa on the plateau; real and complex k the same degrees, bit for bit), kept for
   the runs before and after. `tests/helmholtz_fmm.rs`'s `default_builder` names `CH4_8B` (the settings
   before, so every other check keeps its reference; `check_table_store`'s doubled κ too, whose octave

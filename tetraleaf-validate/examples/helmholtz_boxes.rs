@@ -44,8 +44,9 @@
 //! of the library's default under the same tolerance, for the errors before the refit;
 //! `--rule ch4-3c2` (Helmholtz CH4.3c3) CH4.3c2's rule (`DegreeRule::CH4_3C2`), the default
 //! before CH4.3c3's refit; `--rule ch4-3c3` (Helmholtz CH4.8b) CH4.3c3's rule
-//! (`DegreeRule::CH4_3C3`), the default before CH4.8b's margin; `ch2-3d1` the default with
-//! Yukawa's term (`DegreeRule::CH2_3D1`, Helmholtz CH2.3d1; the default itself since CH2.3d2);
+//! (`DegreeRule::CH4_3C3`), the default before CH4.8b's margin; `ch2-3d1` CH2.3d1's rule
+//! (`DegreeRule::CH2_3D1`, Helmholtz CH2.3d1: its Yukawa term, c₂ = 0.15; the default's term since
+//! CH2.3d2 has c₂ = 0.125);
 //! `ch4-8b` (Helmholtz CH2.3d2) CH4.8b's rule (`DegreeRule::CH4_8B`), the default before CH2.3d2
 //! (Yukawa on the plateau);
 //! `--rule γ,α,β,C,a,b,d[,cap[,margin]]` a `DegreeRule` of those constants (the refit's offset

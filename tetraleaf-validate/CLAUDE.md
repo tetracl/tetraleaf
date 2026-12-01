@@ -928,8 +928,9 @@ density: Yukawa has no wavelength to set W2's N; at n = `w1_count(kd)` and refin
 `Workload::from_name` (the examples' `--workload` names in one place, replacing the four examples'
 copies; `w2:<n>` and `w2:<n>x<r>` added), and `--rule ch4-8b` (`DegreeRule::CH4_8B`, the default before
 CH2.3d2: Yukawa on the plateau) to `helmholtz_accuracy` and `helmholtz_boxes`; the library's default
-carries CH2.3d1's Yukawa term since. `tests/helmholtz_accuracy.rs` (`check_yukawa_rule`) checks the
-default's degrees per level, `CH2_3D1` named the same checksum, and `CH4_8B` on the plateau.
+carries a Yukawa term since (CH2.3d1's, c₂ lowered from 0.15 to 0.125 for the box bound). `tests/helmholtz_accuracy.rs`
+(`check_yukawa_rule`) checks the default's degrees per level, `CH2_3D1` named its own (at most the
+default's) and `CH4_8B` on the plateau.
 `tools/helmholtz/common.py` gained `accuracy_worst`, `plateau`, `yukawa_degree` and `yukawa_points`
 (`ch2-3d1-tables.py` reads the last two from it, its tables byte-identical);
 `tools/helmholtz/ch2-3d2-runs.sh` runs the task's stages (`smoke`, `verify`, `boxes`, `scans`, `domain`,

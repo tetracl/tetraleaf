@@ -2007,11 +2007,12 @@ fn check_pruning(world: &SimpleCommunicator) {
     assert_eq!(a.checksum, b.checksum, "real k unchanged");
 }
 
-/// Helmholtz CH2.3d1 and CH2.3d2: the library's default rule carries CH2.3d1's Yukawa term (since
-/// CH2.3d2; `DegreeRule::CH2_3D1` named gives its checksum). On W1 at 3,000 points, κD = 30, 10⁻⁶ and
-/// 16 points per leaf, every level's degree is the rule's `degree_for` at the level's and the
-/// domain's circumradii (κ a, κ a₀), at least the plateau, above it on some level, within ε;
-/// `DegreeRule::CH4_8B` (the default before) gives the plateau on every level.
+/// Helmholtz CH2.3d1 and CH2.3d2: the library's default rule carries a Yukawa term since CH2.3d2
+/// (CH2.3d1's with c₂ = 0.125). On W1 at 3,000 points, κD = 30, 10⁻⁶ and 16 points per leaf, every
+/// level's degree is the rule's `degree_for` at the level's and the domain's circumradii (κ a,
+/// κ a₀), at least the plateau, above it on some level, within ε; `DegreeRule::CH2_3D1` named gives
+/// its own `degree_for`, at most the default's; `DegreeRule::CH4_8B` (the default before) gives the
+/// plateau on every level.
 fn check_yukawa_rule(world: &SimpleCommunicator) {
     use tetraleaf_exec::helmholtz::DegreeRule;
 
@@ -2039,7 +2040,8 @@ fn check_yukawa_rule(world: &SimpleCommunicator) {
     let a = run(&plain, &problem, &oracle, 1, world).expect("the FMM runs");
     let b = run(&with_term, &problem, &oracle, 1, world).expect("the FMM runs");
     let c = run(&named, &problem, &oracle, 1, world).expect("the FMM runs");
-    assert_eq!(b.checksum, c.checksum, "the default is CH2.3d1's rule");
+    let all = *c.errors.last().expect("errors over all vectors");
+    assert!(all[0] <= 1e-6 && all[1] <= 1e-6, "CH2.3d1's rule: {all:?}");
     let plateau = DegreeRule::CALIBRATED.plateau(1e-6);
     let mut raised = false;
     for l in 2..b.levels {
@@ -2051,7 +2053,12 @@ fn check_yukawa_rule(world: &SimpleCommunicator) {
             "level {l}, κ a = {}",
             30.0 * a_l
         );
-        assert!(b.degrees[l] >= plateau);
+        assert_eq!(
+            c.degrees[l],
+            DegreeRule::CH2_3D1.degree_for(&k, a_l, c.circumradii[0], 1e-6),
+            "level {l}: CH2.3d1's rule"
+        );
+        assert!(b.degrees[l] >= c.degrees[l] && c.degrees[l] >= plateau);
         raised |= b.degrees[l] > plateau;
     }
     assert!(raised, "some level above the plateau: {:?}", b.degrees);

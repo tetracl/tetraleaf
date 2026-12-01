@@ -10,7 +10,8 @@
 
 use tetraleaf_exec::geometry::{Domain, radius};
 use tetraleaf_exec::helmholtz::{
-    CH2_3D1_YUKAWA, DegreeError, DegreeRule, Degrees, Wavenumber, YukawaTerm, degree, s7_degree,
+    CH2_3D1_YUKAWA, CH2_3D2_YUKAWA, DegreeError, DegreeRule, Degrees, Wavenumber, YukawaTerm,
+    degree, s7_degree,
 };
 use tetraleaf_octree::PhysicalBox;
 
@@ -636,13 +637,27 @@ fn rules_without_a_yukawa_term_are_unchanged() {
     }
 }
 
-/// The default carries CH2.3d1's Yukawa term since CH2.3d2 (`CALIBRATED` is `CH2_3D1`), and
-/// `CH4_8B`, the default before, is the default without it: the same constants, Yukawa on the
-/// plateau (Helmholtz CH2.3d2).
+/// The default carries CH2.3d2's Yukawa term (CH2.3d1's with c₂ lowered from 0.15 to 0.125),
+/// `CH2_3D1` the default with CH2.3d1's, and `CH4_8B`, the default before, the default without a
+/// term: the same constants, Yukawa on the plateau (Helmholtz CH2.3d2). The default's Yukawa
+/// degrees are never below `CH2_3D1`'s, so every point CH2.3d1's term covered stays covered.
 #[test]
 fn the_default_carries_the_yukawa_term() {
-    assert_eq!(DegreeRule::CALIBRATED, DegreeRule::CH2_3D1);
-    assert_eq!(DegreeRule::CALIBRATED.yukawa, Some(CH2_3D1_YUKAWA));
+    assert_eq!(DegreeRule::CALIBRATED.yukawa, Some(CH2_3D2_YUKAWA));
+    assert_eq!(
+        CH2_3D2_YUKAWA,
+        YukawaTerm {
+            damping: 0.125,
+            ..CH2_3D1_YUKAWA
+        }
+    );
+    assert_eq!(
+        DegreeRule::CH2_3D1,
+        DegreeRule {
+            yukawa: Some(CH2_3D1_YUKAWA),
+            ..DegreeRule::CALIBRATED
+        }
+    );
     assert_eq!(
         DegreeRule::CH4_8B,
         DegreeRule {
@@ -658,11 +673,10 @@ fn the_default_carries_the_yukawa_term() {
                     DegreeRule::CH4_8B.degree_for(&k, kappa_a, kappa_a0, epsilon),
                     DegreeRule::CH4_8B.plateau(epsilon)
                 );
-                let term = CH2_3D1_YUKAWA.tolerance(kappa_a, kappa_a0, epsilon);
-                assert_eq!(
-                    DegreeRule::CALIBRATED.degree_for(&k, kappa_a, kappa_a0, epsilon),
-                    DegreeRule::CALIBRATED.plateau(term)
-                );
+                let term = CH2_3D2_YUKAWA.tolerance(kappa_a, kappa_a0, epsilon);
+                let p = DegreeRule::CALIBRATED.degree_for(&k, kappa_a, kappa_a0, epsilon);
+                assert_eq!(p, DegreeRule::CALIBRATED.plateau(term));
+                assert!(p >= DegreeRule::CH2_3D1.degree_for(&k, kappa_a, kappa_a0, epsilon));
             }
         }
     }
@@ -762,12 +776,14 @@ fn ch2_3d1_reads_the_domains_circumradius() {
     assert_eq!(resolve(40.0, 1.0), [0, 0, 18, 19, 20, 20, 20]);
     assert_eq!(resolve(10.0, 4.0), [0, 0, 18, 19, 20, 20, 20]);
     assert_eq!(resolve(1.0, 1.0), [0, 0, 15, 15, 15, 15, 15]);
-    // The default is the rule since CH2.3d2; the default before left Yukawa on the plateau.
+    // The default carries the term with c₂ = 0.125 since CH2.3d2 (level 2: ε_l = 10⁻⁶ · e^{1.083}
+    // / 17.32 = 1.7 · 10⁻⁷, 19; level 3: 9.9 · 10⁻⁸, 20); the default before left Yukawa on the
+    // plateau.
     let k = Wavenumber::new(0.0, 40.0).unwrap();
     let domain = Domain::new(&PhysicalBox::new([0.0, 0.0, 0.0, 1.0, 1.0, 1.0])).unwrap();
     assert_eq!(
         Degrees::Tolerance(1e-6).resolve(&k, &domain, 7).unwrap(),
-        [0, 0, 18, 19, 20, 20, 20]
+        [0, 0, 19, 20, 20, 20, 20]
     );
     assert_eq!(
         Degrees::Tolerance(1e-6)
