@@ -11,7 +11,8 @@
 //!
 //! 1. the settings, the thread pool, finite points and the supplied domain, agreed on
 //!    every rank; on Yukawa (Re k = 0, Helmholtz CH2.1b) an M2L without Yukawa tables
-//!    (Batched, Classes, PlaneWave) is refused here ([`HelmholtzFmmError::YukawaM2l`]);
+//!    (PlaneWave; Batched and Classes have them since Helmholtz CH2.1d1) is refused here
+//!    ([`HelmholtzFmmError::YukawaM2l`]);
 //! 2. whether any rank has a point;
 //! 3. the domain, the supplied one or the bounding box of every rank's points, with every
 //!    point strictly inside it;
@@ -234,9 +235,10 @@ pub enum HelmholtzFmmError {
     /// The operator refused its inputs.
     #[error("the operator: {0}")]
     Operator(#[from] OperatorError),
-    /// The M2L named has no Yukawa tables (Helmholtz CH2.1b): Yukawa runs Rotation and Dense,
-    /// and Auto as Rotation (the operator module documentation, "Yukawa").
-    #[error("Yukawa runs Rotation and Dense M2L only (Auto as Rotation), not {0:?}")]
+    /// The M2L named has no Yukawa tables (Helmholtz CH2.1b): Yukawa runs Rotation, Dense,
+    /// Classes and Batched (Helmholtz CH2.1d1), and Auto as Rotation; not the exponential M2L
+    /// (the operator module documentation, "Yukawa").
+    #[error("Yukawa runs Rotation, Dense, Classes and Batched M2L (Auto as Rotation), not {0:?}")]
     YukawaM2l(HelmholtzM2l),
     /// The charges of an evaluation do not fit the build.
     #[error("the charges: {0}")]

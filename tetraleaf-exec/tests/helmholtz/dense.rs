@@ -8,8 +8,14 @@
 //! (Helmholtz CH3.2d), level by level: fused Batched bit for bit on the levels of degree at
 //! most the crossover, Rotation bit for bit above; the term of the levels' V lists (Helmholtz
 //! CH4.0): a sparse level Rotation, a dense one Batched, the estimate of the columns per
-//! table read on hand shapes, and the block widths of the split. The FMM under each is
-//! tested in `tests/helmholtz_fmm.rs`.
+//! table read on hand shapes, and the block widths of the split. Yukawa (Helmholtz CH2.1d1):
+//! Classes and Batched with one real plane, Batched Dense bit for bit in the separate mode,
+//! fused and on every ISA as for real k, the levels by the one-plane bytes. Yukawa's cases run at
+//! κ = 2 and 0.5 (κ a ≤ 0.25 on level 2): under strong damping an M2L's output is e^{−κ(|t| − 2a)}
+//! times its input, and the chains' rounding, relative to the input, is far above the output
+//! (κ = 20: Dense against Rotation 3e-10 relative to the local), so this measure says nothing
+//! there; `tetraleaf-tables`' `tests/helmholtz/yukawa.rs` holds the strongly damped tables
+//! relative to the input. The FMM under each is tested in `tests/helmholtz_fmm.rs`.
 
 use tetraleaf_exec::geometry::Domain;
 use tetraleaf_exec::helmholtz::{
@@ -187,11 +193,15 @@ fn no_budget_is_rotation_bit_for_bit() {
 
 #[test]
 fn classes_are_rotation_and_dense_to_rounding() {
+    // Yukawa (CH2.1d1): one real plane, real and complex charges (two real columns each).
     let cases = [
         (20.0, 0.0, ChargeKind::Real),
         (20.0, 0.0, ChargeKind::Complex),
         (20.0, 2.0, ChargeKind::Real),
         (0.5, 0.0, ChargeKind::Real),
+        (0.0, 2.0, ChargeKind::Real),
+        (0.0, 2.0, ChargeKind::Complex),
+        (0.0, 0.5, ChargeKind::Real),
     ];
     for (re, im, kind) in cases {
         let k = Wavenumber::new(re, im).unwrap();
@@ -251,8 +261,9 @@ fn no_class_budget_is_rotation_bit_for_bit() {
     assert!(same);
 }
 
-/// Batched pair by pair: with real multipoles (real k, real charges) Dense bit for bit, with
-/// complex ones Dense and Rotation to rounding.
+/// Batched pair by pair: with real multipoles (real k, real charges; Yukawa with either
+/// charges, one real plane in and out) Dense bit for bit, with complex ones Dense and Rotation
+/// to rounding.
 #[test]
 fn batched_is_dense_bit_for_bit_with_real_multipoles() {
     let cases = [
@@ -260,6 +271,9 @@ fn batched_is_dense_bit_for_bit_with_real_multipoles() {
         (0.5, 0.0, ChargeKind::Real, true),
         (20.0, 0.0, ChargeKind::Complex, false),
         (20.0, 2.0, ChargeKind::Real, false),
+        (0.0, 2.0, ChargeKind::Real, true),
+        (0.0, 2.0, ChargeKind::Complex, true),
+        (0.0, 0.5, ChargeKind::Real, true),
     ];
     for (re, im, kind, one_plane) in cases {
         let k = Wavenumber::new(re, im).unwrap();
@@ -294,6 +308,7 @@ fn fused_batched_is_dense_to_rounding() {
     let cases = [
         (20.0, 0.0, ChargeKind::Real),
         (20.0, 2.0, ChargeKind::Complex),
+        (0.0, 2.0, ChargeKind::Complex),
     ];
     for (re, im, kind) in cases {
         let k = Wavenumber::new(re, im).unwrap();
@@ -325,8 +340,13 @@ fn fused_batched_is_dense_to_rounding() {
 /// tests, and the level call against the pair body in `tests/helmholtz_fmm.rs`.
 #[test]
 fn batched_is_the_same_on_every_isa() {
-    let k = Wavenumber::new(20.0, 2.0).unwrap();
-    for mode in [MulAdd::Separate, MulAdd::Fused] {
+    // Yukawa (CH2.1d1): one product per pair.
+    for (k, mode) in [
+        (Wavenumber::new(20.0, 2.0).unwrap(), MulAdd::Separate),
+        (Wavenumber::new(20.0, 2.0).unwrap(), MulAdd::Fused),
+        (Wavenumber::new(0.0, 20.0).unwrap(), MulAdd::Separate),
+        (Wavenumber::new(0.0, 20.0).unwrap(), MulAdd::Fused),
+    ] {
         let batched = || {
             operator(k, ChargeKind::Complex, 2, HelmholtzM2l::Batched, usize::MAX)
                 .with_m2l_mul_add(mode)
@@ -363,6 +383,53 @@ fn the_budget_chooses_the_batched_levels() {
         assert_eq!(op.m2l_on(level), want, "level {level}");
     }
     assert_eq!(op.batched_bytes(), budget);
+}
+
+/// Yukawa's Batched and Classes levels by their one-plane bytes (CH2.1d1): a budget that holds
+/// levels 4 and 2 at one plane each, not the middle one, chooses them as the tables' own
+/// selection does; Auto stays Rotation on every level (CH2.1d3 decides it).
+#[test]
+fn yukawa_levels_by_the_one_plane_bytes() {
+    let k = Wavenumber::new(0.0, 20.0).unwrap();
+    let degrees = degrees(&k);
+    let budget = BatchedM2l::<f64>::level_bytes_for(degrees[4], 1)
+        + BatchedM2l::<f64>::level_bytes_for(degrees[2], 1);
+    let chosen = BatchedM2l::<f64>::select_within_for(&degrees, budget, usize::MAX, 1);
+    assert_eq!(chosen, [false, false, true, false, true]);
+    let op = operator(k, ChargeKind::Real, 1, HelmholtzM2l::Batched, budget);
+    for (level, &on) in chosen.iter().enumerate() {
+        let want = match on {
+            true => HelmholtzM2l::Batched,
+            false => HelmholtzM2l::Rotation,
+        };
+        assert_eq!(op.m2l_on(level), want, "Batched, level {level}");
+    }
+    assert_eq!(op.batched_bytes(), budget);
+
+    let budget = ClassM2l::<f64>::level_bytes_for(degrees[4], 1)
+        + ClassM2l::<f64>::level_bytes_for(degrees[2], 1)
+        + CubeTransforms::<f64>::bytes_for(degrees[2].max(degrees[4]));
+    let chosen = ClassM2l::<f64>::select_for(&degrees, budget, 1);
+    assert_eq!(chosen, [false, false, true, false, true]);
+    let op = operator(k, ChargeKind::Real, 1, HelmholtzM2l::Classes, budget);
+    for (level, &on) in chosen.iter().enumerate() {
+        let want = match on {
+            true => HelmholtzM2l::Classes,
+            false => HelmholtzM2l::Rotation,
+        };
+        assert_eq!(op.m2l_on(level), want, "Classes, level {level}");
+    }
+    assert_eq!(op.class_bytes(), budget);
+
+    let auto = operator(k, ChargeKind::Real, 1, HelmholtzM2l::Auto, usize::MAX);
+    assert_eq!(auto.batched_bytes(), 0);
+    for level in 0..LEVELS {
+        assert_eq!(
+            auto.m2l_on(level),
+            HelmholtzM2l::Rotation,
+            "Auto, level {level}"
+        );
+    }
 }
 
 /// Under Batched with a budget of zero no level has tables: Rotation bit for bit.

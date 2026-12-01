@@ -134,8 +134,10 @@
 //! library's defaults Rotation on every level with no diagonal class, within the bound and on P
 //! ranks the one-rank FMM; complex charges bit for bit the real path's two real vectors; the
 //! P2P kernels on the κD = 1 cube; Dense within `DENSE_TOLERANCE` of Rotation on the κD = 0.01
-//! cube; RCR by pairs (`check_rcr_split`) on the clusters with complex charges;
-//! `check_errors` the M2L without Yukawa tables refused.
+//! cube, and Classes and Batched there (Helmholtz CH2.1d1; Batched Dense's output bit for bit,
+//! one plane), Dense and Batched on the clusters; RCR by pairs (`check_rcr_split`) on the
+//! clusters with complex charges; `check_errors` the M2L without Yukawa tables (the exponential
+//! M2L) refused.
 //!
 //! Every comparison is agreed by an all-reduce, so a failure fails every rank. Run by hand
 //! at several ranks under a timeout, e.g. on macOS
@@ -904,12 +906,12 @@ fn check_tables(
     let rank = comm.rank();
     let name = format!("{}: {m2l:?}", scenario.name);
     let tolerance = DENSE_TOLERANCE;
-    // The budget of the finest level's tables alone (Yukawa's Dense: one real matrix per
-    // offset, CH2.1a).
+    // The budget of the finest level's tables alone (Yukawa's: one real matrix per offset or
+    // class, CH2.1a and CH2.1d1).
     let local_planes = if scenario.k.0 == 0.0 { 1 } else { 2 };
     let finest_budget = |p: usize| match m2l {
         HelmholtzM2l::Classes => {
-            ClassM2l::<f64>::level_bytes(p) + CubeTransforms::<f64>::bytes_for(p)
+            ClassM2l::<f64>::level_bytes_for(p, local_planes) + CubeTransforms::<f64>::bytes_for(p)
         }
         _ => DenseM2l::<f64>::level_bytes_for(p, local_planes),
     };
@@ -963,9 +965,10 @@ fn check_tables(
     assert_same(&format!("{name}, pair by pair"), &pairs, &output, comm);
     check_one_rank(&name, &tables, &inputs, kind, &output, comm);
     if let Some(dense) = dense {
-        // Dense on the same levels: one multipole plane (real k, real charges) gives Dense's
-        // chain exactly, two give its sums to rounding.
-        let one_plane = scenario.k.1 == 0.0 && kind == ChargeKind::Real;
+        // Dense on the same levels: one multipole plane (real k, real charges; Yukawa, one
+        // real plane per charge column, CH2.1d1) gives Dense's chain exactly, two give its sums
+        // to rounding.
+        let one_plane = scenario.k.0 == 0.0 || (scenario.k.1 == 0.0 && kind == ChargeKind::Real);
         let (phi, grad) = difference(&output, dense, comm);
         if rank == 0 {
             println!("{name} against Dense: relative L2 φ {phi:.2e}, ∇φ {grad:.2e}");
@@ -4028,12 +4031,9 @@ fn check_errors(comm: &SimpleCommunicator) {
     let ok = builder(scenario);
     let rank = comm.rank();
 
-    // Yukawa (CH2.1b) with an M2L that has no Yukawa tables.
-    for m2l in [
-        HelmholtzM2l::Batched,
-        HelmholtzM2l::Classes,
-        HelmholtzM2l::PlaneWave,
-    ] {
+    // Yukawa (CH2.1b) with an M2L that has no Yukawa tables (Batched and Classes have, since
+    // CH2.1d1).
+    for m2l in [HelmholtzM2l::PlaneWave] {
         let yukawa =
             HelmholtzFmmBuilder::new(Wavenumber::new(0.0, 5.0).unwrap(), Degrees::Tolerance(1e-3))
                 .m2l(m2l);
@@ -5922,7 +5922,22 @@ fn helmholtz_fmm() {
         check_leaf_kernel(&scenario, &comm);
     }
     check_kernels(&yukawa_scenarios()[0], &comm);
-    check_tables(&yukawa_scenarios()[2], HelmholtzM2l::Dense, None, &comm);
+    let dense = check_tables(&yukawa_scenarios()[2], HelmholtzM2l::Dense, None, &comm);
+    // Yukawa's Classes and Batched (CH2.1d1): Batched Dense's output bit for bit (one plane).
+    check_tables(&yukawa_scenarios()[2], HelmholtzM2l::Classes, None, &comm);
+    check_tables(
+        &yukawa_scenarios()[2],
+        HelmholtzM2l::Batched,
+        Some(&dense),
+        &comm,
+    );
+    let dense = check_tables(&yukawa_scenarios()[1], HelmholtzM2l::Dense, None, &comm);
+    check_tables(
+        &yukawa_scenarios()[1],
+        HelmholtzM2l::Batched,
+        Some(&dense),
+        &comm,
+    );
     check_rcr_split(&yukawa_scenarios()[1], &comm);
     // The pruning of Yukawa's coarse levels (CH2.3a); real and complex k prune nothing.
     let mut differs = false;

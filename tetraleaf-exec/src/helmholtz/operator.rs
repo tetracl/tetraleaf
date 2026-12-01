@@ -435,10 +435,13 @@
 //! [`P2pChoice::Reference`]); P2M is the batched kernel as for real and complex k (Helmholtz
 //! CH2.1c: `LeafP2m` restates `p2m_yukawa` per real column), and so is L2P (Helmholtz CH2.1e:
 //! `LeafL2p` restates `l2p_yukawa` per real local).
-//! Its M2L is [`HelmholtzM2l::Rotation`] or [`HelmholtzM2l::Dense`] (one real matrix per offset);
-//! [`HelmholtzM2l::Auto`] runs Rotation on every level, and no level takes the diagonal form,
-//! since the high-frequency regime does not occur. Batched, Classes and the exponential M2L have
-//! no Yukawa tables: [`with_m2l`](HelmholtzOperator::with_m2l) panics on them. The kind is a
+//! Its M2L is [`HelmholtzM2l::Rotation`] or [`HelmholtzM2l::Dense`] (one real matrix per offset),
+//! or since Helmholtz CH2.1d1 [`HelmholtzM2l::Classes`] (16 one-plane class matrices, the same
+//! transforms) and [`HelmholtzM2l::Batched`] (Dense's one matrix per offset, one column-kernel call
+//! per offset, Dense's chain bit for bit), their levels chosen by the one-plane bytes;
+//! [`HelmholtzM2l::Auto`] runs Rotation on every level (CH2.1d3 decides its rule), and no level
+//! takes the diagonal form, since the high-frequency regime does not occur. The exponential M2L
+//! has no Yukawa tables: [`with_m2l`](HelmholtzOperator::with_m2l) panics on it. The kind is a
 //! field of the operator, read per level call or leaf body, never in an inner loop
 //! (decision D4).
 //!
@@ -848,13 +851,10 @@ pub(crate) fn wave_levels<T>(
     }
 }
 
-/// Whether Yukawa runs the M2L `choice` (module documentation, "Yukawa"): Rotation, Dense and
-/// Auto (as Rotation).
+/// Whether Yukawa runs the M2L `choice` (module documentation, "Yukawa"): every setting but the
+/// exponential M2L (Classes and Batched since Helmholtz CH2.1d1; Auto as Rotation).
 pub(crate) fn yukawa_serves(choice: HelmholtzM2l) -> bool {
-    matches!(
-        choice,
-        HelmholtzM2l::Rotation | HelmholtzM2l::Dense | HelmholtzM2l::Auto
-    )
+    choice != HelmholtzM2l::PlaneWave
 }
 
 /// Whether the setting is [`HelmholtzM2l::Auto`] with the exponential M2L, which runs in f64
@@ -1430,14 +1430,13 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
     ///
     /// # Panics
     ///
-    /// On Yukawa under [`HelmholtzM2l::Batched`], [`HelmholtzM2l::Classes`] and
-    /// [`HelmholtzM2l::PlaneWave`], which have no Yukawa tables (module documentation,
-    /// "Yukawa").
+    /// On Yukawa under [`HelmholtzM2l::PlaneWave`], which has no Yukawa tables (module
+    /// documentation, "Yukawa").
     pub fn with_m2l(mut self, choice: HelmholtzM2l, dense_budget: usize) -> Self {
         assert!(
             !self.kernel.yukawa() || yukawa_serves(choice),
-            "Yukawa runs Rotation and Dense M2L only (Auto as Rotation), not {choice:?} \
-             (Helmholtz CH2.1b)"
+            "Yukawa runs Rotation, Dense, Classes and Batched M2L (Auto as Rotation), not \
+             {choice:?} (Helmholtz CH2.1d1)"
         );
         self.kernel.m2l = choice;
         self.kernel.dense_budget = dense_budget;
@@ -1879,8 +1878,9 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
             }
             levels
         };
+        // Yukawa's matrices have one local plane (Helmholtz CH2.1a, CH2.1d1).
+        let local_planes = if yukawa { 1 } else { 2 };
         kernel.dense = (choice == HelmholtzM2l::Dense).then(|| {
-            let local_planes = if yukawa { 1 } else { 2 };
             let levels = unforced(DenseM2l::<T>::select_for(
                 &degrees,
                 dense_budget,
@@ -1892,7 +1892,11 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
             }
         });
         kernel.classes = (choice == HelmholtzM2l::Classes).then(|| {
-            let levels = unforced(ClassM2l::<T>::select(&degrees, dense_budget));
+            let levels = unforced(ClassM2l::<T>::select_for(
+                &degrees,
+                dense_budget,
+                local_planes,
+            ));
             match store {
                 Some(store) => ClassM2l::build_in(k_root, &degrees, &levels, &parts, store),
                 None => ClassM2l::build_on(k_root, &degrees, &levels, &parts),
@@ -1920,7 +1924,7 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
                     if waves || sparse || p > max_degree {
                         continue;
                     }
-                    let bytes = BatchedM2l::<T>::level_bytes(p);
+                    let bytes = BatchedM2l::<T>::level_bytes_for(p, local_planes);
                     if bytes <= left {
                         left -= bytes;
                         // An override's RCR (Helmholtz CH4.4b) and pruning (Helmholtz CH2.3a)
@@ -1931,10 +1935,11 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
                 }
                 chosen
             } else {
-                unforced(BatchedM2l::<T>::select_within(
+                unforced(BatchedM2l::<T>::select_within_for(
                     &degrees,
                     dense_budget,
                     max_degree,
+                    local_planes,
                 ))
             };
             match store {
@@ -3077,11 +3082,14 @@ impl<T: SimdScalar> Kernel<T> {
     /// The batched M2L of `level`, if it has tables.
     fn batched(&self, level: usize) -> Option<Batched<'_, T>> {
         let tables = self.batched.as_ref().filter(|b| b.is_batched(level))?;
+        // Yukawa: one real plane per charge column in and out (Helmholtz CH2.1d1).
+        let (planes, vectors) = self.multipole_columns();
         Some(Batched {
             tables,
             matrix: &self.matrix,
-            planes: self.densities.multipole_planes(),
-            vectors: self.densities.vectors(),
+            planes,
+            local_planes: self.local_columns().0,
+            vectors,
         })
     }
 

@@ -7,7 +7,8 @@
 //! two, and each offset's split planes (A_r, A_i) are applied by two or four calls of the
 //! column kernel. The imaginary planes are reached by the same column offsets on the slices
 //! shifted by n, so one pair of column lists serves every call. `driver.rs` and Laplace's
-//! paths are not changed (the user, 2026-11-02; docs/helmholtz/tasks/CH3.2c.md).
+//! paths are not changed (the user, 2026-11-02; docs/helmholtz/tasks/CH3.2c.md). Yukawa
+//! (Helmholtz CH2.1d1) has one real plane in and out: each offset's one matrix by one call.
 
 use tetraleaf_math::Layout;
 use tetraleaf_plan::operator::M2l;
@@ -18,12 +19,14 @@ use crate::driver::{Columns, Execution, offset_index};
 use crate::operator::M2L_BLOCK_TARGETS;
 
 /// What the batched M2L reads besides a call's data: the tables, the column kernel, the
-/// multipoles' planes (1 or 2) and the charge vectors m.
+/// multipoles' planes (1 or 2), the locals' planes (2, or Yukawa's 1) and the vectors m (on
+/// Yukawa the real charge columns).
 #[derive(Clone, Copy)]
 pub(super) struct Batched<'a, T: SimdScalar> {
     pub(super) tables: &'a BatchedM2l<T>,
     pub(super) matrix: &'a MatrixKernel<T>,
     pub(super) planes: usize,
+    pub(super) local_planes: usize,
     pub(super) vectors: usize,
 }
 
@@ -57,7 +60,7 @@ impl<T: SimdScalar> Batched<'_, T> {
             return;
         }
         let (m, n) = (self.vectors, self.n(level));
-        let (multipole_size, local_size) = (self.planes * n, 2 * n);
+        let (multipole_size, local_size) = (self.planes * n, self.local_planes * n);
         let multipoles = multipoles.as_slice();
         let width = width.clamp(1, M2L_BLOCK_TARGETS);
         execution.blocks(locals, width, |first, block, scratch| {
@@ -105,13 +108,14 @@ impl<T: SimdScalar> Batched<'_, T> {
     ) {
         let n = self.n(level);
         let m = self.vectors;
+        let local_size = self.local_planes * n;
         assert_eq!(multipole.len(), m * self.planes * n, "multipole length");
-        assert_eq!(local.len(), m * 2 * n, "local length");
+        assert_eq!(local.len(), m * local_size, "local length");
         columns.sources.clear();
         columns.targets.clear();
         for v in 0..m {
             columns.sources.push(v * self.planes * n);
-            columns.targets.push(v * 2 * n);
+            columns.targets.push(v * local_size);
         }
         let Columns {
             pack,
@@ -125,6 +129,7 @@ impl<T: SimdScalar> Batched<'_, T> {
     /// start at `sources` to the locals whose real planes start at `targets`, each column of
     /// the column kernel's chain (k ascending, product and sum rounded apart):
     ///
+    /// - Yukawa (one real plane in and out): L += A M (Dense's chain, bit for bit);
     /// - one plane: L_r += A_r M, then L_i += A_i M (Dense's chain, bit for bit);
     /// - two planes: L_r += A_r M_r; L_r −= A_i M_i, as L_r negated, A_i M_i added and L_r
     ///   negated back (exact: the bits of adding −A_i M_i, but for the sign of an exact zero);
@@ -144,8 +149,13 @@ impl<T: SimdScalar> Batched<'_, T> {
         pack: &mut [T],
     ) {
         let n = self.n(level);
-        let (a_r, a_i) = self.tables.planes(level, d);
         let matrix = self.matrix;
+        if self.local_planes == 1 {
+            let a = self.tables.matrix(level, d);
+            matrix.accumulate_columns(n, a, multipoles, sources, locals, targets, pack);
+            return;
+        }
+        let (a_r, a_i) = self.tables.planes(level, d);
         matrix.accumulate_columns(n, a_r, multipoles, sources, locals, targets, pack);
         if self.planes == 1 {
             matrix.accumulate_columns(n, a_i, multipoles, sources, &mut locals[n..], targets, pack);
