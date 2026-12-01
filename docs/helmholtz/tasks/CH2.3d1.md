@@ -189,4 +189,11 @@ Where the work departed from the plan, and why:
 
 ## Pending runs
 
+None: the scans (677775–677776, 677975–677978) and the verification (678098–678101) ran (report §1).
+
 ## Open questions
+
+For sign-off (the report's §6): 1. the rule's form and constants (c = 0.5, c₂ = 0.15), opt-in until
+CH2.3d2; 2. the FMM's level scans binding where the pair evidence asks more (κ a = 16–32); 3. random
+charges paying 1.10–1.27× at κD ≥ 10; 4. proposal §3.5's "(k a_l, ε) … not per kD band" amended for
+κ a₀ on Yukawa.

@@ -7,13 +7,12 @@ Progress is logged in `docs/helmholtz/progress.md`; each task's plan is
 `docs/helmholtz/tasks/<ID>.md`; each milestone's gate report is
 `docs/helmholtz/gates/<milestone>.md`.
 
-Status (2026-11-30, after CH2.3c): **H1, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`, 2026-11-19;
+Status (2026-12-01, after CH2.3d1): **H1, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`, 2026-11-19;
 `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H6.md`, 2026-11-12). Item 15, Yukawa on
-the host: CH2.1, CH2.1e, CH2.2, CH2.2c, CH2.3a and CH2.3b done; CH2.3c in its PR, ready for merge (θ_D = 0.01
-from 1,128 cases on Kathleen, the transition κD 35–80 included, pruning the default on Yukawa; signed off; CH2.3e added off
-the list); next CH2.3d (the degrees on the worst cases, with W1's constant-density ∇φ misses), then
-CH2.1d. Eight H4 tasks stay
-open off the list, and so does CH4.9c. The project was renamed tetraleaf on 2026-11-21. HR, H0, H2,
+the host: CH2.1, CH2.1e, CH2.2, CH2.2c and CH2.3a–c done; CH2.3d1 in its PR (Yukawa's misses are the
+constant density's field norm; `DegreeRule::CH2_3D1`, opt-in, within ε on 164 cases where the plateau
+missed five; its sign-off pending); next CH2.3d2 (the worst cases and the default), then CH2.1d. Eight
+H4 tasks stay open off the list, and so does CH4.9c. The project was renamed tetraleaf on 2026-11-21. HR, H0, H2,
 H5, H7, H8 and H9 are open; of H0, CH0.4, CH0.6 and CH0.9 are done, and of H7, CH7.5a–c. The history of this line until H6.G is in
 `progress.md` and in this file's history (`git show 4b5b37f:docs/helmholtz/roadmap.md`); until H1.G
 in `git show 8475009:docs/helmholtz/roadmap.md`; until the H4 gate in `git show
@@ -465,18 +464,21 @@ history (`git show 8475009:docs/helmholtz/roadmap.md`).
   Kathleen. *Sign-off:* the degrees. Split on 2026-11-30 into CH2.3d1 and
   CH2.3d2 by `/next-task`'s size rule (a pair measure, Yukawa's level scans on Kathleen and a rule term;
   then the worst cases and the default); CH2.3d is done when both are:
-- [ ] **CH2.3d1 Yukawa's degrees measured, and a rule in κ a.** *Done when:* the pair evidence (the
-  chains of S7 on `tetraleaf_ref`'s Yukawa operators, the error in the near field's scale) and the
-  FMM's level scans on Yukawa (W1, W3, W4's sphere and clusters at 10⁵, 16-point leaves; κD
-  10⁻²–10³; six ε; both densities) measured; a Yukawa term of `DegreeRule` fitted to cover both (or
-  the plateau shown to suffice), opt-in (`DegreeRule::CH2_3D1`); under it CH2.1b's 114 cases and the
-  misses of CH2.1c and CH2.3c (W1's constant density at 10⁵ and 10⁶) within ε. Record
-  `docs/helmholtz/tasks/CH2.3d1.md`. *Needs:* CH2.3c. *Machines:* Kathleen.
+- [x] **CH2.3d1 Yukawa's degrees measured, and a rule in κ a.** The misses are the constant density's
+  field norm (smaller by about κ a₀ under damping), not κ a: `DegreeRule::CH2_3D1` (opt-in), the plateau at
+  ε min(1, e^{0.15 κ a} / max(1, 0.5 κ a₀)), covers all 1,763 scanned degrees but the plateau's own two;
+  under it the 164 verified cases (CH2.1b's trees, the record's misses) lie within ε (≤ 0.31 ε), the
+  default missing five (≤ 2.94 ε). Report `tetraleaf-validate/results/helmholtz-ch2-3d1.md`; record
+  `docs/helmholtz/tasks/CH2.3d1.md`. Sign-off: PENDING.
 - [ ] **CH2.3d2 Yukawa's degrees on the worst cases, and the default.** *Done when:* CH2.3d's Alsos
   run under CH2.3d1's rule (the constant density beside the random charges; a fixed-N W2 beside W1,
   W3, W4; all six ε; the box measure beside ℓ2; the constant density on a tree with more plateau
   levels, a cap or surface refined 100×), within ε and the box bound, or the rule amended until they
-  are; the term the default (`DegreeRule::CALIBRATED`), times against the plateau. *Needs:* CH2.3d1.
+  are; the term the default (`DegreeRule::CALIBRATED`), times against the plateau. Also (CH2.3d1, report
+  §2, §4.2, §5): the term reads κ a₀ (the domain), so a domain much larger than the points' extent
+  (a named domain, W2's cap) tightens it most: check one; the pair evidence's rise at κ a = 16–32 (+5 at
+  10⁻⁸) against the FMM's levels there; random charges pay 1.10–1.27× at κD ≥ 10 for the constant
+  density's degrees, timed against the plateau with the default. *Needs:* CH2.3d1.
   *Machines:* Kathleen. *Sign-off:* the degrees.
 - [ ] **CH2.5 Gate: Yukawa against FMM3D.** *Done when:* both codes against the same sampled
   direct sum over κD on W1 and W3, and the full-target crosscheck. CH1.4's R12 found FMM3D
