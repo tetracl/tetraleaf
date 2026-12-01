@@ -115,6 +115,7 @@ pub mod helmholtz_boxes;
 pub mod helmholtz_calibration;
 pub mod helmholtz_fmm3d;
 pub mod helmholtz_workloads;
+pub mod helmholtz_yukawa_pairs;
 pub mod metrics;
 #[cfg(feature = "gpu")]
 pub mod p2p_device;

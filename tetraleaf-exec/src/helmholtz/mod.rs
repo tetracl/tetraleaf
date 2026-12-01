@@ -69,7 +69,7 @@ use thiserror::Error;
 
 use crate::geometry::Domain;
 
-pub use degree::{DegreeError, DegreeRule, Degrees, degree, s7_degree};
+pub use degree::{CH2_3D1_YUKAWA, DegreeError, DegreeRule, Degrees, YukawaTerm, degree, s7_degree};
 pub use densities::{ChargeKind, Charges, Densities, DensityError, LeafScratch, Output, Split};
 pub use fmm::{
     DEFAULT_C_LEAF, DEFAULT_DENSE_NODE_BUDGET, DEFAULT_PLANE_WAVE_NODE_BUDGET,

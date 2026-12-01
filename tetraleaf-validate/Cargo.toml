@@ -68,6 +68,11 @@ name = "helmholtz_calibrate"
 [[example]]
 name = "helmholtz_fmm3d"
 
+# Yukawa's truncation per pair in the near field's scale (Helmholtz CH2.3d1): MPI-free, minutes
+# over the κ a grid, so not registered with templated-examples; run by hand.
+[[example]]
+name = "helmholtz_yukawa_pairs"
+
 # The Helmholtz M2L per pair, Dense against Rotation per degree (Helmholtz CH3.2a): a
 # timing example without MPI, so not registered with templated-examples; run by hand.
 [[example]]

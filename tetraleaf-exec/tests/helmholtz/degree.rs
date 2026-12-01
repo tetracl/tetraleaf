@@ -9,7 +9,9 @@
 //! Exact integers.
 
 use tetraleaf_exec::geometry::{Domain, radius};
-use tetraleaf_exec::helmholtz::{DegreeError, DegreeRule, Degrees, Wavenumber, degree, s7_degree};
+use tetraleaf_exec::helmholtz::{
+    CH2_3D1_YUKAWA, DegreeError, DegreeRule, Degrees, Wavenumber, YukawaTerm, degree, s7_degree,
+};
 use tetraleaf_octree::PhysicalBox;
 
 const EPSILONS: [f64; 8] = [1e-3, 1e-4, 1e-5, 1e-6, 1e-7, 1e-8, 1e-9, 1e-10];
@@ -588,5 +590,236 @@ fn resolve() {
             Degrees::Tolerance(epsilon).resolve(&k, &domain, 3),
             Err(DegreeError::Tolerance(_))
         ));
+    }
+}
+
+/// The rules without a Yukawa term (every rule but CH2.3d1's) give Yukawa the plateau, as
+/// before, and real and complex k their degree at Re(k) a; CH2.3d1's rule is the default for real
+/// and complex k (Helmholtz CH2.3d1).
+#[test]
+fn rules_without_a_yukawa_term_are_unchanged() {
+    let kinds = [
+        Wavenumber::new(0.0, 40.0).unwrap(),
+        Wavenumber::new(40.0, 0.0).unwrap(),
+        Wavenumber::new(40.0, 4.0).unwrap(),
+    ];
+    for rule in [
+        DegreeRule::CALIBRATED,
+        DegreeRule::CH4_3C3,
+        DegreeRule::CH4_3C2,
+        DegreeRule::CH3_3,
+    ] {
+        assert_eq!(rule.yukawa, None);
+        for k in &kinds {
+            for a in [1e-3, 0.05, 0.2, 0.8] {
+                for epsilon in EPSILONS {
+                    assert_eq!(
+                        rule.degree_for(k, a, 8.0 * a, epsilon),
+                        rule.degree(k.re() * a, epsilon)
+                    );
+                }
+            }
+        }
+    }
+    for k in &kinds[1..] {
+        for a in [1e-3, 0.05, 0.2, 0.8] {
+            for epsilon in EPSILONS {
+                assert_eq!(
+                    DegreeRule::CH2_3D1.degree_for(k, a, 8.0 * a, epsilon),
+                    DegreeRule::CALIBRATED.degree(k.re() * a, epsilon)
+                );
+                assert_eq!(
+                    degree(k, a, epsilon),
+                    DegreeRule::CALIBRATED.degree(k.re() * a, epsilon)
+                );
+            }
+        }
+    }
+}
+
+/// A Yukawa term read by hand: ε_l = ε min(1, exp(c₂ κ a) / max(1, c κ a₀)) and the plateau at
+/// it, at CH2.3d1's constants.
+#[test]
+fn a_yukawa_term_by_hand() {
+    let term = YukawaTerm {
+        scale: 0.5,
+        damping: 0.15,
+    };
+    let close = |a: f64, b: f64| (a - b).abs() <= 1e-15 * b;
+    // c κ a₀ ≤ 1: ε itself, whatever κ a.
+    assert_eq!(term.tolerance(1.0, 2.0, 1e-6), 1e-6);
+    assert_eq!(term.tolerance(0.0, 0.5, 1e-6), 1e-6);
+    // κ a₀ = 20: ε / 10 at κ a = 0, ε e^{0.15} / 10 at 1, ε again from ln 10 / 0.15 ≈ 15.35.
+    assert!(close(term.tolerance(0.0, 20.0, 1e-6), 1e-7));
+    assert!(close(term.tolerance(1.0, 20.0, 1e-6), 1e-7 * 0.15f64.exp()));
+    assert_eq!(term.tolerance(16.0, 20.0, 1e-8), 1e-8);
+    let rule = DegreeRule {
+        yukawa: Some(term),
+        ..DegreeRule::CALIBRATED
+    };
+    // κ = 20, a = 0.05, a₀ = 1: κ a = 1, κ a₀ = 20; the plateau at 1.16·10⁻⁷, 19 (15 at 10⁻⁶).
+    let yukawa = Wavenumber::new(0.0, 20.0).unwrap();
+    assert_eq!(rule.degree_for(&yukawa, 0.05, 1.0, 1e-6), 19);
+    assert_eq!(rule.degree_for(&yukawa, 0.0, 1.0, 1e-6), 20);
+    // κ a = 10: the plateau at 4.5·10⁻⁹, 26 (24 at 10⁻⁸); κ a = 16, the plateau, 24.
+    assert_eq!(rule.degree_for(&yukawa, 0.5, 1.0, 1e-8), 26);
+    assert_eq!(rule.degree_for(&yukawa, 0.8, 1.0, 1e-8), 24);
+    // κ a₀ = 2 (c κ a₀ = 1): the plateau.
+    assert_eq!(rule.degree_for(&yukawa, 0.05, 0.1, 1e-6), 15);
+}
+
+/// CH2.3d1's rule on Yukawa: never below the plateau, the plateau where c κ a₀ ≤ 1, never falling
+/// as ε falls nor rising as κ a rises (κ a₀ fixed), and rising with κ a₀ (κ a fixed).
+#[test]
+fn ch2_3d1_on_yukawa() {
+    let rule = DegreeRule::CH2_3D1;
+    let term = CH2_3D1_YUKAWA;
+    assert_eq!(rule.yukawa, Some(term));
+    let k = Wavenumber::new(0.0, 1.0).unwrap();
+    for j in 0..=40 {
+        let kappa_a0 = 1e-2 * 10f64.powf(j as f64 / 8.0);
+        let mut by_kappa_a = vec![usize::MAX; 61];
+        for i in 0..=200 {
+            let kappa_a = kappa_a0 * 10f64.powf(-(i as f64) / 40.0);
+            let mut previous = 0;
+            for (d, last) in by_kappa_a.iter_mut().enumerate() {
+                let epsilon = 1e-3 * 10f64.powf(-(d as f64) / 10.0);
+                let p = rule.degree_for(&k, kappa_a, kappa_a0, epsilon);
+                let at = format!("κ a = {kappa_a}, κ a₀ = {kappa_a0}, ε = {epsilon:e}");
+                assert!(p >= rule.plateau(epsilon), "{at}");
+                if term.scale * kappa_a0 <= 1.0 {
+                    assert_eq!(p, rule.plateau(epsilon), "{at}");
+                }
+                assert!(p >= previous, "{at}: {p} < {previous}");
+                // κ a falls along i: the degree never falls with it.
+                assert!(*last == usize::MAX || p >= *last, "{at}: {p} < {last}");
+                previous = p;
+                *last = p;
+            }
+        }
+    }
+    for kappa_a in [0.0f64, 0.5, 4.0, 16.0] {
+        for epsilon in EPSILONS {
+            let mut previous = 0;
+            for j in 0..=40 {
+                let kappa_a0 = kappa_a.max(1e-2) * 10f64.powf(j as f64 / 8.0);
+                let p = rule.degree_for(&k, kappa_a, kappa_a0, epsilon);
+                assert!(
+                    p >= previous,
+                    "κ a = {kappa_a}, κ a₀ = {kappa_a0}, ε = {epsilon:e}"
+                );
+                previous = p;
+            }
+        }
+    }
+}
+
+/// `Degrees::resolve_with` under CH2.3d1's rule on Yukawa reads a₀ as the domain's circumradius,
+/// √3 r_0: by hand on the unit cube at κ = 40 (κ a₀ = 34.64; level 2: κ a = 8.66, ε_l = 10⁻⁶ ·
+/// e^{1.299} / 17.32 = 2.1 · 10⁻⁷, the plateau there 18), the same degrees on a cube of side 4 at
+/// κ = 10 (the same κ a and κ a₀), and the plateau at κ = 1 (c κ a₀ ≤ 1).
+#[test]
+fn ch2_3d1_reads_the_domains_circumradius() {
+    let rule = DegreeRule::CH2_3D1;
+    let resolve = |kappa: f64, side: f64| {
+        let k = Wavenumber::new(0.0, kappa).unwrap();
+        let domain = Domain::new(&PhysicalBox::new([0.0, 0.0, 0.0, side, side, side])).unwrap();
+        Degrees::Tolerance(1e-6)
+            .resolve_with(&rule, &k, &domain, 7)
+            .unwrap()
+    };
+    assert_eq!(resolve(40.0, 1.0), [0, 0, 18, 19, 20, 20, 20]);
+    assert_eq!(resolve(10.0, 4.0), [0, 0, 18, 19, 20, 20, 20]);
+    assert_eq!(resolve(1.0, 1.0), [0, 0, 15, 15, 15, 15, 15]);
+    // The default leaves Yukawa on the plateau.
+    let k = Wavenumber::new(0.0, 40.0).unwrap();
+    let domain = Domain::new(&PhysicalBox::new([0.0, 0.0, 0.0, 1.0, 1.0, 1.0])).unwrap();
+    assert_eq!(
+        Degrees::Tolerance(1e-6).resolve(&k, &domain, 7).unwrap(),
+        [0, 0, 15, 15, 15, 15, 15]
+    );
+}
+
+/// CH2.3d1's level scans on Yukawa (tetraleaf-validate/results/helmholtz-ch2-3d1.md): every
+/// degree above the plateau, (κ a, κ a₀, ε, the largest p at ε/2 over the trees and densities),
+/// where c κ a₀ > 1. Two points above the plateau lie below (κ a₀ = 0.009 and 0.866, 16 at 10⁻⁶,
+/// random charges): the plateau's own, which the term leaves alone.
+const MEASURED_YUKAWA: [(f64, f64, f64, usize); 63] = [
+    (0.0406, 2.598, 1e-06, 16),
+    (0.1353, 8.66, 1e-06, 17),
+    (0.1353, 8.66, 1e-05, 14),
+    (0.1353, 8.66, 1e-04, 10),
+    (0.406, 25.981, 1e-08, 26),
+    (0.406, 25.981, 1e-07, 22),
+    (0.406, 25.981, 1e-06, 18),
+    (0.406, 25.981, 1e-05, 15),
+    (0.406, 25.981, 1e-04, 12),
+    (0.406, 25.981, 1e-03, 9),
+    (0.6766, 43.302, 1e-08, 26),
+    (0.6766, 43.302, 1e-07, 23),
+    (0.6766, 43.302, 1e-06, 20),
+    (0.6766, 43.302, 1e-05, 16),
+    (0.6766, 43.302, 1e-04, 12),
+    (0.6766, 43.302, 1e-03, 9),
+    (0.8119, 25.981, 1e-06, 16),
+    (0.8119, 25.981, 1e-05, 13),
+    (0.8119, 25.981, 1e-04, 11),
+    (0.8119, 25.981, 1e-03, 8),
+    (1.3532, 43.302, 1e-06, 17),
+    (1.3532, 43.302, 1e-05, 14),
+    (1.3532, 43.302, 1e-04, 11),
+    (1.3532, 43.302, 1e-03, 8),
+    (1.3532, 86.603, 1e-08, 28),
+    (1.3532, 86.603, 1e-07, 24),
+    (1.3532, 86.603, 1e-06, 20),
+    (1.3532, 86.603, 1e-05, 17),
+    (1.3532, 86.603, 1e-04, 14),
+    (1.3532, 86.603, 1e-03, 10),
+    (1.6238, 25.981, 1e-06, 16),
+    (1.6238, 25.981, 1e-05, 13),
+    (1.6238, 25.981, 1e-04, 11),
+    (1.6238, 25.981, 1e-03, 8),
+    (2.7063, 43.302, 1e-06, 17),
+    (2.7063, 43.302, 1e-05, 14),
+    (2.7063, 43.302, 1e-04, 11),
+    (2.7063, 43.302, 1e-03, 8),
+    (2.7063, 86.603, 1e-08, 25),
+    (2.7063, 86.603, 1e-07, 21),
+    (2.7063, 86.603, 1e-06, 18),
+    (2.7063, 86.603, 1e-05, 15),
+    (2.7063, 86.603, 1e-04, 11),
+    (2.7063, 86.603, 1e-03, 9),
+    (3.2476, 25.981, 1e-04, 10),
+    (4.0595, 259.81, 1e-08, 29),
+    (4.0595, 259.81, 1e-07, 26),
+    (4.0595, 259.81, 1e-06, 23),
+    (4.0595, 259.81, 1e-05, 18),
+    (4.0595, 259.81, 1e-04, 15),
+    (4.0595, 259.81, 1e-03, 11),
+    (5.4127, 86.603, 1e-06, 17),
+    (5.4127, 86.603, 1e-05, 13),
+    (5.4127, 86.603, 1e-04, 10),
+    (8.119, 259.81, 1e-08, 27),
+    (8.119, 259.81, 1e-07, 22),
+    (8.119, 259.81, 1e-06, 18),
+    (8.119, 259.81, 1e-05, 14),
+    (13.5317, 866.032, 1e-08, 31),
+    (13.5317, 866.032, 1e-07, 26),
+    (13.5317, 866.032, 1e-06, 22),
+    (13.5317, 866.032, 1e-05, 17),
+    (13.5317, 866.032, 1e-04, 11),
+];
+
+/// CH2.3d1's rule covers every degree of [`MEASURED_YUKAWA`].
+#[test]
+fn ch2_3d1_covers_the_measured_yukawa_degrees() {
+    let k = Wavenumber::new(0.0, 1.0).unwrap();
+    for (kappa_a, kappa_a0, epsilon, measured) in MEASURED_YUKAWA {
+        assert!(measured > DegreeRule::CALIBRATED.plateau(epsilon));
+        let p = DegreeRule::CH2_3D1.degree_for(&k, kappa_a, kappa_a0, epsilon);
+        assert!(
+            p >= measured,
+            "κ a = {kappa_a}, κ a₀ = {kappa_a0}, ε = {epsilon:e}: {p} < {measured}"
+        );
     }
 }

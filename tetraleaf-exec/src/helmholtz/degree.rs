@@ -82,6 +82,18 @@
 //! Complex k takes Re(k) a, provisionally: S7 found η = Im k / Re k = 0.1 within 10 degrees
 //! of real k, and the damping-dependent rule is CH5.2's.
 //!
+//! Yukawa (k = iκ) has Re(k) a = 0, so every rule puts it on the plateau on every level. That
+//! misses on the constant density (CH2.1b, CH2.1c: W1's ∇φ up to 2.84 ε at N = 10⁵ with 16 points
+//! per leaf): the plateau was calibrated where the constant density's field is the coherent sum
+//! over the whole domain, and under damping it is the sum over a ball of radius about 1/κ, so a
+//! level's contributions weigh about κ a₀ more against it (a₀ the domain's circumradius). The
+//! level scans of Helmholtz CH2.3d1 (`tetraleaf-validate/results/helmholtz-ch2-3d1.md`; 1,763
+//! points over six trees, κD 10⁻²–10³) show it: on W1 with 16-point leaves the deepest level needs
+//! +2, +3, +5, +8 over the plateau at 10⁻⁶ as κD grows 10, 30, 100, 300, while random charges stay
+//! within +1 everywhere. [`DegreeRule::CH2_3D1`] (opt-in until CH2.3d2) adds the
+//! [`YukawaTerm`]: on Yukawa the plateau at ε min(1, exp(c₂ κ a) / max(1, c κ a₀)), c = 0.5,
+//! c₂ = 0.15, which covers every scanned degree but the plateau's own two at c κ a₀ ≤ 1.
+//!
 //! Levels 0 and 1 get degree 0 under the rule: no V list lies above level 2, no X list
 //! reaches a box on them and no W list holds one, so nothing reads their expansions; their
 //! multipoles are only formed by M2M and their locals only passed down by L2L, as zeros.
@@ -109,7 +121,7 @@
 
 use thiserror::Error;
 
-use super::Wavenumber;
+use super::{Wavenumber, WavenumberKind};
 use crate::geometry::{Domain, radius};
 
 /// The degrees of an FMM's levels: a rule at a tolerance, or named per level (module
@@ -176,7 +188,12 @@ impl Degrees {
                         if l < 2 {
                             0
                         } else {
-                            rule.degree(k.re() * (3f64.sqrt() * radius(l, domain)), *epsilon)
+                            rule.degree_for(
+                                k,
+                                3f64.sqrt() * radius(l, domain),
+                                3f64.sqrt() * radius(0, domain),
+                                *epsilon,
+                            )
                         }
                     })
                     .collect())
@@ -249,6 +266,54 @@ pub struct DegreeRule {
     /// Degrees added to the high-frequency branch after its cap and ceiling (Helmholtz CH4.8b):
     /// 1 in the default, 0 in the rules before it.
     pub margin: usize,
+    /// The Yukawa term (Helmholtz CH2.3d1): the plateau at a tolerance of κ a and κ a₀ on
+    /// Yukawa's levels ([`YukawaTerm`]); `None` (every rule but [`DegreeRule::CH2_3D1`]) leaves Yukawa on the
+    /// plateau, as before.
+    pub yukawa: Option<YukawaTerm>,
+}
+
+/// CH2.3d1's Yukawa term ([`DegreeRule::CH2_3D1`]; its report): c = 0.5, c₂ = 0.15, fitted to
+/// the FMM's level scans on Yukawa (W1, W3, W4's sphere and clusters at 10⁵ with the default leaves,
+/// W1 and W3 with 16 points per leaf; κD 10⁻²–10³; both densities; 1,763 points at ε/2, one level
+/// at a time): on the grid c ∈ {0.25, 0.35, 0.5, 0.75, 1}, c₂ ∈ {0, 0.1, …, 0.5}, the least c, and at
+/// it the largest c₂, under which the term covers every point but those with c κ a₀ ≤ 1, where it is
+/// the plateau (two, +1 at 10⁻⁶: the plateau's own misses).
+pub const CH2_3D1_YUKAWA: YukawaTerm = YukawaTerm {
+    scale: 0.5,
+    damping: 0.15,
+};
+
+/// Yukawa's degrees (k = iκ; Helmholtz CH2.3d1, docs/helmholtz/tasks/CH2.3d1.md): a level's
+/// degree is the plateau at a tolerance tightened by the field's scale and loosened by the level's
+/// damping,
+///
+/// ```text
+/// ε_l = ε min(1, exp(c₂ κ a) / max(1, c κ a₀)),
+/// ```
+///
+/// a the level's circumradius and a₀ the domain's (level 0's), in the units of k. The plateau was
+/// calibrated where the field of a constant density is the coherent sum of the whole domain's
+/// (Laplace, low k); under damping it is the sum over a ball of radius about 1/κ, smaller by about
+/// κ a₀ against the contributions one level's V offsets carry, whose own damping is only
+/// exp(−c₂ κ a) of theirs. ε is relative to the field's norm, so a level must meet about ε / (c κ a₀)
+/// of its own contributions until that damping wins (§5.5; the report's model, which random
+/// charges, whose field cancels far away with or without damping, never needed). ε_l ≤ ε, so a
+/// Yukawa level is never below the plateau; for c κ a₀ ≤ 1 it is the plateau; and ε_l is ε times
+/// a factor of κ and the radii, so the degree never falls as ε falls.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct YukawaTerm {
+    /// c, the field's scale per κ a₀.
+    pub scale: f64,
+    /// c₂, a level's damping per κ a.
+    pub damping: f64,
+}
+
+impl YukawaTerm {
+    /// ε_l at κ a (the level's), κ a₀ (the domain's) and ε (the type's documentation).
+    pub fn tolerance(&self, kappa_a: f64, kappa_a0: f64, epsilon: f64) -> f64 {
+        let scale = (self.scale * kappa_a0).max(1.0);
+        epsilon * ((self.damping * kappa_a).exp() / scale).min(1.0)
+    }
 }
 
 impl DegreeRule {
@@ -270,6 +335,7 @@ impl DegreeRule {
         d: 5.0,
         cap: Some(0.80),
         margin: 0,
+        yukawa: None,
     };
 
     /// CH4.3c3's rule (Helmholtz CH4.3c3, `tetraleaf-validate/results/helmholtz-ch4-3c3.md`):
@@ -286,6 +352,7 @@ impl DegreeRule {
         d: 2.0,
         cap: Some(0.82),
         margin: 0,
+        yukawa: None,
     };
 
     /// The default rule, calibrated in the full FMM (module documentation): [`DegreeRule::CH4_3C3`]
@@ -295,6 +362,15 @@ impl DegreeRule {
     pub const CALIBRATED: Self = Self {
         margin: 1,
         ..Self::CH4_3C3
+    };
+
+    /// The default with Yukawa's term (Helmholtz CH2.3d1, `tetraleaf-validate/results/helmholtz-ch2-3d1.md`):
+    /// [`DegreeRule::CALIBRATED`] for real and complex k, the plateau plus [`CH2_3D1_YUKAWA`] on
+    /// Yukawa. Opt-in (`HelmholtzFmmBuilder::degree_rule`) until CH2.3d2 verifies it on the worst
+    /// cases and its sign-off makes it the default.
+    pub const CH2_3D1: Self = Self {
+        yukawa: Some(CH2_3D1_YUKAWA),
+        ..Self::CALIBRATED
     };
 
     /// The rule of S7's shape, max(⌈γ L² + α L + β⌉, ⌈x + C (ln 1/ε)^{2/3} x^{1/3}⌉): a = b =
@@ -310,6 +386,7 @@ impl DegreeRule {
             d: 0.0,
             cap: None,
             margin: 0,
+            yukawa: None,
         }
     }
 
@@ -341,6 +418,26 @@ impl DegreeRule {
     /// The larger of [`DegreeRule::plateau`] and [`DegreeRule::high`].
     pub fn degree(&self, x: f64, epsilon: f64) -> usize {
         self.plateau(epsilon).max(self.high(x, epsilon))
+    }
+
+    /// A level's degree for k: on Yukawa with a term, [`DegreeRule::plateau`] at the term's
+    /// [`YukawaTerm::tolerance`]; else [`DegreeRule::degree`] at x = Re(k) a. `circumradius` is a,
+    /// the level's, and `domain_circumradius` a₀, the domain's (level 0's), in the units of k.
+    pub fn degree_for(
+        &self,
+        k: &Wavenumber,
+        circumradius: f64,
+        domain_circumradius: f64,
+        epsilon: f64,
+    ) -> usize {
+        match (k.kind(), &self.yukawa) {
+            (WavenumberKind::Yukawa, Some(term)) => self.plateau(term.tolerance(
+                k.im() * circumradius,
+                k.im() * domain_circumradius,
+                epsilon,
+            )),
+            _ => self.degree(k.re() * circumradius, epsilon),
+        }
     }
 }
 

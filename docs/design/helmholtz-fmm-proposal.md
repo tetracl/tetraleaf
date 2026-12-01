@@ -304,7 +304,12 @@ at 10⁻⁶ with φ and ∇φ both within ε/2, consistent with Laplace: the gra
 degree.
 
 So p_l is calibrated empirically, as in C3.4, as a function of (k a_l, ε) and the operator,
-not per kD band: levels at kD and at 2kD then share one calibration. Spike S7 produces the
+not per kD band: levels at kD and at 2kD then share one calibration. On Yukawa the rule also
+reads κ a₀, κ times the domain's circumradius ((√3/2) κD): the misses there track the constant
+density's field norm, which damping shrinks by about κ a₀, not κ a_l. CH2.3d1's rule takes the
+plateau at ε_l = ε min(1, e^{0.15 κ a_l} / max(1, 0.5 κ a₀)), still a function of k, the domain
+and ε only (constraint 9), and the FMM's level scans bind over the pair evidence (amended at
+CH2.3d1, `tetraleaf-validate/results/helmholtz-ch2-3d1.md`; opt-in until CH2.3d2). Spike S7 produces the
 first tables under realistic geometry; CH2.3, CH3.3 and CH4.3 confirm them in the full FMM.
 Calibration matters twice: it lowers the cost of the low-frequency levels, and on
 high-frequency levels a smaller P shortens the transfer functions and widens the range in
@@ -843,6 +848,10 @@ The Yukawa operator is the real case of the same code: real coefficients, real t
 - **Real M2L**: every strategy of Section 5.3 applies in real arithmetic; the
   high-frequency regime does not occur.
 - **Scaling** above κ r_l ≈ 1 as in Section 3.4.
+- **Degrees** by κ a_l and κ a₀ (Section 3.5): the plateau at a tolerance tightened by about
+  κ a₀ and relaxed again on strongly damped levels, since ε is relative to the field's norm,
+  which damping shrinks by about κ a₀ for the constant density (`DegreeRule::CH2_3D1`, opt-in
+  until CH2.3d2 verifies it on the worst cases and makes it the default; amended at CH2.3d1).
 
 Whether Yukawa is its own operator type or the wavenumber kind is a type parameter of one
 operator is decision D4 (Section 6.3). Signed off at CH2.1b (amended at CH2.1b): one operator, the
@@ -2178,6 +2187,12 @@ these.
   recommended"): Section 5.5, θ_D = 0.01 and pruning the default on Yukawa with a tolerance.
   Question 3 (the pruned levels' zeros left out of the exchanges) became CH2.3e on the roadmap, off
   the priority list, no proposal text.
+
+- **Amended at CH2.3d1, 2026-12-01** (`tetraleaf-validate/results/helmholtz-ch2-3d1.md`; PR #286, its
+  questions 1–4, signed off by the user, "Q1-4 as recommended"): Section 3.5, "Truncation" (on Yukawa
+  p_l reads κ a₀ beside κ a_l, CH2.3d1's rule, the FMM binding over the pair evidence); Section 5.5,
+  "Degrees". Questions 1 and 3 (the rule opt-in until CH2.3d2; random charges paying 1.09–1.22× at
+  κD ≥ 10) are on CH2.3d2's roadmap line.
 
 ## Appendix B. The stability check behind Section 3.6
 

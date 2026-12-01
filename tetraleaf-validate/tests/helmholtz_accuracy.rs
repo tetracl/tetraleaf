@@ -727,6 +727,7 @@ fn helmholtz_accuracy_harness() {
     check_diagonal(&world);
     check_defaults(&world);
     check_pruning(&world);
+    check_yukawa_rule(&world);
 }
 
 /// Helmholtz CH4.4a: [`Case::defaults`] runs the library's defaults. On W1 at kD = 30 and
@@ -2004,4 +2005,48 @@ fn check_pruning(world: &SimpleCommunicator) {
     let b = run(&real_on, &problem, &oracle, 1, world).expect("the FMM runs");
     assert_eq!(b.pruned_levels, 0, "real k is not pruned");
     assert_eq!(a.checksum, b.checksum, "real k unchanged");
+}
+
+/// Helmholtz CH2.3d1: `DegreeRule::CH2_3D1` reaches Yukawa's levels through `Case::degree_rule`.
+/// On W1 at 3,000 points, κD = 30, 10⁻⁶ and 16 points per leaf, every level's degree is the rule's
+/// `degree_for` at the level's and the domain's circumradii (κ a, κ a₀), at least the plateau,
+/// above it on some level, within ε; the default rule's degrees are the plateau on every level.
+fn check_yukawa_rule(world: &SimpleCommunicator) {
+    use tetraleaf_exec::helmholtz::DegreeRule;
+
+    let plain = Case {
+        charges: ChargeKind::Real,
+        max_points_per_leaf: Some(16),
+        ..Case::new(
+            Workload::W1n { n: 3000 },
+            (0.0, 30.0),
+            Degrees::Tolerance(1e-6),
+        )
+    };
+    let with_term = Case {
+        degree_rule: Some(DegreeRule::CH2_3D1),
+        ..plain.clone()
+    };
+    let problem = Problem::new(&plain);
+    let oracle = Oracle::sharded(complex_k(&plain), &problem, plain.gradients, 2, world);
+    let k = Wavenumber::new(0.0, 30.0).unwrap();
+    let a = run(&plain, &problem, &oracle, 1, world).expect("the FMM runs");
+    let b = run(&with_term, &problem, &oracle, 1, world).expect("the FMM runs");
+    let plateau = DegreeRule::CALIBRATED.plateau(1e-6);
+    let mut raised = false;
+    for l in 2..b.levels {
+        let a_l = b.circumradii[l];
+        assert_eq!(a.degrees[l], plateau, "level {l}: the default's plateau");
+        assert_eq!(
+            b.degrees[l],
+            DegreeRule::CH2_3D1.degree_for(&k, a_l, b.circumradii[0], 1e-6),
+            "level {l}, κ a = {}",
+            30.0 * a_l
+        );
+        assert!(b.degrees[l] >= plateau);
+        raised |= b.degrees[l] > plateau;
+    }
+    assert!(raised, "some level above the plateau: {:?}", b.degrees);
+    let all = *b.errors.last().expect("errors over all vectors");
+    assert!(all[0] <= 1e-6 && all[1] <= 1e-6, "{all:?}");
 }

@@ -546,6 +546,18 @@ below in "The table store").
   tests of the whole FMM the default. `DegreeRule`'s ceilings forgive 10⁻⁹. A change of
   the constants is a recalibration: rerun `tetraleaf-validate`'s `helmholtz_calibrate` and
   the verification of the report, and update `tests/helmholtz/degree.rs`'s `MEASURED`.
+  Since Helmholtz CH2.3d1 (docs/helmholtz/tasks/CH2.3d1.md;
+  tetraleaf-validate/results/helmholtz-ch2-3d1.md) `DegreeRule::yukawa` (`Option<YukawaTerm>`,
+  `None` in every rule before, so their degrees are unchanged) gives Yukawa's levels the plateau at
+  `YukawaTerm::tolerance`, ε min(1, exp(c₂ κ a) / max(1, c κ a₀)), a₀ the domain's circumradius:
+  the constant density's field shrinks by about κ a₀ under damping, so a level must meet a tighter ε
+  until its own damping wins. `DegreeRule::degree_for(k, a, a₀, ε)` is the rule per level (the term
+  on Yukawa, else `degree` at Re(k) a), which `Degrees::resolve_with` calls; `DegreeRule::CH2_3D1`
+  (`CH2_3D1_YUKAWA`: c = 0.5, c₂ = 0.15) is opt-in until CH2.3d2's sign-off; the default is
+  unchanged. `tests/helmholtz/degree.rs` holds it to `MEASURED_YUKAWA` (CH2.3d1's level scans above
+  the plateau where c κ a₀ > 1), the term by hand, monotone in ε, κ a and κ a₀, the plateau where
+  c κ a₀ ≤ 1, every rule without a term to its degrees, and `resolve_with` on Yukawa reading a₀ as the
+  domain's √3 r_0 (`ch2_3d1_reads_the_domains_circumradius`, by hand on two domains).
 - The Helmholtz P2P kernel (Helmholtz CH3.4c; the `helmholtz::operator` module docs, "P2P
   kernel"; docs/helmholtz/tasks/CH3.4c.md): `HelmholtzOperator::with_p2p` and
   `HelmholtzFmmBuilder::p2p_kernel` take Laplace's `P2pChoice` (default `Auto`):
