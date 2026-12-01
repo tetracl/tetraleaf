@@ -140,7 +140,7 @@ fn compare_from_zero(a: &mut HelmholtzOperator<f64>, b: &mut HelmholtzOperator<f
 fn yukawa_under_strong_damping() {
     for kind in [ChargeKind::Real, ChargeKind::Complex] {
         let k = Wavenumber::new(0.0, 20.0).unwrap();
-        let mut op = |m2l| operator(k, kind, 2, m2l, usize::MAX);
+        let op = |m2l| operator(k, kind, 2, m2l, usize::MAX);
         let (mut rotation, mut dense) = (op(HelmholtzM2l::Rotation), op(HelmholtzM2l::Dense));
         let (mut classes, mut batched) = (op(HelmholtzM2l::Classes), op(HelmholtzM2l::Batched));
         let values = [
