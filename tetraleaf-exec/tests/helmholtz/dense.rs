@@ -10,12 +10,12 @@
 //! CH4.0): a sparse level Rotation, a dense one Batched, the estimate of the columns per
 //! table read on hand shapes, and the block widths of the split. Yukawa (Helmholtz CH2.1d1):
 //! Classes and Batched with one real plane, Batched Dense bit for bit in the separate mode,
-//! fused and on every ISA as for real k, the levels by the one-plane bytes. Yukawa's cases run at
-//! κ = 2 and 0.5 (κ a ≤ 0.25 on level 2): under strong damping an M2L's output is e^{−κ(|t| − 2a)}
-//! times its input, and the chains' rounding, relative to the input, is far above the output
-//! (κ = 20: Dense against Rotation 3e-10 relative to the local), so this measure says nothing
-//! there; `tetraleaf-tables`' `tests/helmholtz/yukawa.rs` holds the strongly damped tables
-//! relative to the input. The FMM under each is tested in `tests/helmholtz_fmm.rs`.
+//! fused and on every ISA as for real k, the levels by the one-plane bytes. Yukawa's cases with
+//! locals started at random values of order one run at κ = 2 and 0.5 (κ a ≤ 0.25 on level 2):
+//! under strong damping an M2L adds e^{−κ(|t| − 2a)} times its input, and the start's rounding
+//! swamps the increment (κ = 20: 3e-10 relative to it); `yukawa_under_strong_damping` holds
+//! κ = 20 from zero locals, as `tetraleaf-tables`' `tests/helmholtz/yukawa.rs` holds its strongly
+//! damped tables. The FMM under each is tested in `tests/helmholtz_fmm.rs`.
 
 use tetraleaf_exec::geometry::Domain;
 use tetraleaf_exec::helmholtz::{
@@ -107,6 +107,75 @@ fn compare(a: &mut HelmholtzOperator<f64>, b: &mut HelmholtzOperator<f64>) -> (f
         }
     }
     (worst, same)
+}
+
+/// As [`compare`] with every local started at zero (Yukawa under strong damping, where the M2L
+/// adds e^{−κ(|t| − 2a)} times its input: a start of order one would swamp it).
+fn compare_from_zero(a: &mut HelmholtzOperator<f64>, b: &mut HelmholtzOperator<f64>) -> f64 {
+    let mut rng = Rng(5);
+    let mut worst = 0.0f64;
+    for level in 2..LEVELS {
+        let multipole: Vec<f64> = (0..a.multipole_size(level)).map(|_| rng.next()).collect();
+        for d in 0..M2L_OFFSET_COUNT {
+            let (source, target) = pair(level, d);
+            let (mut x, mut y) = (
+                vec![0.0; a.local_size(level)],
+                vec![0.0; b.local_size(level)],
+            );
+            a.m2l(source, target, d, &multipole, &mut x);
+            b.m2l(source, target, d, &multipole, &mut y);
+            let diff: f64 = x.iter().zip(&y).map(|(u, v)| (u - v).powi(2)).sum();
+            let norm: f64 = y.iter().map(|v| v * v).sum();
+            worst = worst.max((diff / norm).sqrt());
+        }
+    }
+    worst
+}
+
+/// Yukawa under strong damping (κ = 20, κ a = 2.5 on level 2), from zero locals: Classes and
+/// Batched against Dense and Rotation, and Dense against Rotation, relative L2 over each local
+/// within the bounds as for real k (on the M6 at most 6.7e-16 Dense and Batched, 6.8e-15
+/// Classes), Batched Dense's bits.
+#[test]
+fn yukawa_under_strong_damping() {
+    for kind in [ChargeKind::Real, ChargeKind::Complex] {
+        let k = Wavenumber::new(0.0, 20.0).unwrap();
+        let mut op = |m2l| operator(k, kind, 2, m2l, usize::MAX);
+        let (mut rotation, mut dense) = (op(HelmholtzM2l::Rotation), op(HelmholtzM2l::Dense));
+        let (mut classes, mut batched) = (op(HelmholtzM2l::Classes), op(HelmholtzM2l::Batched));
+        let values = [
+            (
+                "Dense against Rotation",
+                compare_from_zero(&mut dense, &mut rotation),
+            ),
+            (
+                "Classes against Rotation",
+                compare_from_zero(&mut classes, &mut rotation),
+            ),
+            (
+                "Classes against Dense",
+                compare_from_zero(&mut classes, &mut dense),
+            ),
+            (
+                "Batched against Rotation",
+                compare_from_zero(&mut batched, &mut rotation),
+            ),
+            (
+                "Batched against Dense",
+                compare_from_zero(&mut batched, &mut dense),
+            ),
+        ];
+        for (what, e) in values {
+            println!("κ = 20, {kind:?}, from zero: {what} {e:.2e}");
+            let bound = match what.starts_with("Classes") {
+                true => CLASSES_BOUND,
+                false => DENSE_BOUND,
+            };
+            assert!(e <= bound, "κ = 20, {kind:?}: {what} {e:e}");
+        }
+        // Batched is Dense's chain bit for bit (one real plane).
+        assert_eq!(values[4].1, 0.0, "κ = 20, {kind:?}: Batched against Dense");
+    }
 }
 
 /// Every offset of `level` through `a` and `b` from the same multipoles: whether every

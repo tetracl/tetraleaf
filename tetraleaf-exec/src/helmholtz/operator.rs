@@ -118,7 +118,9 @@
 //! - complex multipoles: L_r += A_r M_r; L_r −= A_i M_i (L_r negated, A_i M_i added and L_r
 //!   negated back, exact); L_i += A_i M_r; L_i += A_r M_i. Each column sums the real plane's
 //!   products before the imaginary plane's where Dense alternates them per k, so Batched is
-//!   Dense to rounding here (CH3.2a's sign-off 2), with no per-target epilogue.
+//!   Dense to rounding here (CH3.2a's sign-off 2), with no per-target epilogue;
+//! - Yukawa (one real plane in and out, Helmholtz CH2.1d1; "Yukawa" below): L += A M, Dense's
+//!   chain bit for bit, its levels by the one-plane bytes (`BatchedM2l::select_within_for`).
 //!
 //! In the opt-in [`MulAdd::Fused`] mode ([`with_m2l_mul_add`](HelmholtzOperator::with_m2l_mul_add))
 //! each step is one fma: Dense to rounding also with real multipoles (per element within
@@ -854,7 +856,14 @@ pub(crate) fn wave_levels<T>(
 /// Whether Yukawa runs the M2L `choice` (module documentation, "Yukawa"): every setting but the
 /// exponential M2L (Classes and Batched since Helmholtz CH2.1d1; Auto as Rotation).
 pub(crate) fn yukawa_serves(choice: HelmholtzM2l) -> bool {
-    choice != HelmholtzM2l::PlaneWave
+    matches!(
+        choice,
+        HelmholtzM2l::Rotation
+            | HelmholtzM2l::Dense
+            | HelmholtzM2l::Classes
+            | HelmholtzM2l::Batched
+            | HelmholtzM2l::Auto
+    )
 }
 
 /// Whether the setting is [`HelmholtzM2l::Auto`] with the exponential M2L, which runs in f64
@@ -2770,7 +2779,8 @@ impl<T: SimdScalar> Scratch<T> {
             .map(|l| kernel.tables.m2l_degree(l))
             .max()
             .unwrap_or(0);
-        // The batched M2L's largest n, and m columns per pair of a block.
+        // The batched M2L's largest n, and m columns per pair of a block (Yukawa: one per real
+        // charge column, 2m with complex charges; Helmholtz CH2.1d1).
         let n_batched = kernel.batched.as_ref().map_or(0, |b| {
             (0..b.nlevels())
                 .filter(|&l| b.is_batched(l))
@@ -2780,7 +2790,7 @@ impl<T: SimdScalar> Scratch<T> {
         });
         let pairs = match n_batched {
             0 => 0,
-            _ => kernel.densities.vectors() * M2L_BLOCK_TARGETS,
+            _ => kernel.multipole_columns().1 * M2L_BLOCK_TARGETS,
         };
         Self {
             leaf: LeafScratch::with_vectors(p_max, kernel.densities.vectors()),
@@ -3084,11 +3094,17 @@ impl<T: SimdScalar> Kernel<T> {
         let tables = self.batched.as_ref().filter(|b| b.is_batched(level))?;
         // Yukawa: one real plane per charge column in and out (Helmholtz CH2.1d1).
         let (planes, vectors) = self.multipole_columns();
+        let local_planes = self.local_columns().0;
+        debug_assert_eq!(
+            tables.local_planes(),
+            local_planes,
+            "the tables' local planes"
+        );
         Some(Batched {
             tables,
             matrix: &self.matrix,
             planes,
-            local_planes: self.local_columns().0,
+            local_planes,
             vectors,
         })
     }

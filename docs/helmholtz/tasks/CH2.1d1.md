@@ -91,6 +91,9 @@ Tables (`tetraleaf-tables/tests/helmholtz/yukawa.rs`; the FMM-weighted measure o
 - The refusal tests `batched_refuses_yukawa`, `classes_refuse_yukawa` go (they test the old refusal).
 - `m2l_store.rs`: the Yukawa case extended to Batched and Classes (cold, warm, k̂ doubled, bit for bit).
 - `parts.rs`: Batched and Classes on Yukawa on the reversed three-thread map bit for bit serial.
+  As built: `m2l_store.rs`' `check_family` builds each family cold on that map (`Threads`) against
+  `build_on` serial, so the Yukawa cases there (f64 and f32, both families) cover it; `parts.rs`'s
+  helper reads Batched through `matrix` (the same values in the same order).
 Operator (`tetraleaf-exec/tests/helmholtz/dense.rs` or `operator.rs`):
 - every offset of levels 2–4 on Yukawa (real and complex charges, two vectors): Batched separate Dense
   bit for bit, fused and every ISA as real k's tests hold them, Classes within `CLASSES_BOUND` of
@@ -102,6 +105,10 @@ FMM (`tests/helmholtz_fmm.rs`, 1, 2 and 4 ranks):
   bit (Yukawa is one plane), two vectors' level call against the pair body, the fused mode.
 - `check_errors`: Yukawa refused under PlaneWave only.
 - `check_yukawa` unchanged: Auto is Rotation on every level.
+- As built, after the self-review: `yukawa_under_strong_damping` (`tests/helmholtz/dense.rs`, κ = 20
+  from zero locals: every pair within the real-k bounds, Batched Dense's bits); the batched block's
+  column lists sized by Yukawa's charge columns (2m with complex charges), so the level call does
+  not allocate.
 
 ## Checks
 `/verify` (fmt, Clippy default and workspace, also `+stable`; tests at opt-level 1, the MPI list at 2

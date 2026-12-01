@@ -232,6 +232,7 @@ fn each_matrix_family_in_a_store_is_its_build_without_one() {
     check_family::<f64, BatchedM2l<f64>>(C::new(0.0, 8.0));
     check_family::<f64, ClassM2l<f64>>(C::new(0.0, 8.0));
     check_family::<f32, ClassM2l<f32>>(C::new(0.0, 8.0));
+    check_family::<f32, BatchedM2l<f32>>(C::new(0.0, 8.0));
     check_family::<f32, BatchedM2l<f32>>(C::new(8.0, 1.0));
 }
 

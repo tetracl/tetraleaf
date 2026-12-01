@@ -884,8 +884,8 @@ fn yukawa_complex_charges_are_two_real_vectors() {
 
 /// Yukawa's Dense M2L (CH2.1a's one-plane matrices) against Rotation in the far and v4
 /// chains, at the named degrees [0, 0, 8, 6, 5] (so every level fits the dense budget): the
-/// target outputs within 1e-14 relative L2 of each other; and the M2L the operator refuses on
-/// Yukawa (the exponential M2L; Batched and Classes since Helmholtz CH2.1d1).
+/// target outputs within 1e-14 relative L2 of each other; and the one M2L the operator refuses
+/// on Yukawa, the exponential M2L (it runs Batched and Classes since Helmholtz CH2.1d1).
 #[test]
 fn yukawa_dense_against_rotation() {
     use tetraleaf_exec::helmholtz::{DEFAULT_DENSE_BUDGET, HelmholtzM2l};
