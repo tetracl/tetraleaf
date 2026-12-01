@@ -46,10 +46,8 @@ DECADES = [1e-3, 1e-4, 1e-5, 1e-6, 1e-7, 1e-8]
 DEFAULT_BANDS = [0.5, 1, 2, 3, 4, 6, 8, 12, 16, 24, 32]
 
 
-def plateau(epsilon):
-    """The default rule's plateau ⌈0.30 L² + 0.25 L + 2.60⌉, L = log₁₀(1/ε)."""
-    l = math.log10(1.0 / epsilon)
-    return max(0, math.ceil(0.30 * l * l + 0.25 * l + 2.60 - 1e-9))
+# The default rule's plateau (in common.py since CH2.3d2).
+plateau = common.plateau
 
 
 def band_of(kappa_a, bands):
@@ -66,30 +64,8 @@ def decade_of(epsilon):
 
 
 def points(directory):
-    """The `point: yukawa` lines of the scans' outputs: dicts of workload, density, kd, level,
-    κ a, ε, p at ε/2, p at ε."""
-    out = []
-    for path in sorted(Path(directory).glob("scans-*.md")):
-        for line in path.read_text().splitlines():
-            if not line.startswith("point: yukawa "):
-                continue
-            f = line.split()[2:]
-            workload, density = (f[0].split("/") + ["random"])[:2]
-            out.append(
-                {
-                    "file": path.name,
-                    "workload": workload.replace("_", " "),
-                    "density": density,
-                    "kd": f[1],
-                    "level": int(f[2]),
-                    "ka": float(f[3]),
-                    "ka0": float(f[3]) * 2 ** int(f[2]),
-                    "eps": float(f[4]),
-                    "half": int(f[5]),
-                    "full": int(f[6]),
-                }
-            )
-    return out
+    """The `point: yukawa` lines of the scans' outputs (`common.yukawa_points`, since CH2.3d2)."""
+    return common.yukawa_points(sorted(Path(directory).glob("scans-*.md")))
 
 
 def excess_table(pts, bands):
