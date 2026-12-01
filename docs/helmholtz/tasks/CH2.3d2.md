@@ -151,31 +151,44 @@ stage is timed alone (CH2.3d1's lesson). Stages of `tools/helmholtz/ch2-3d2-runs
   (the store check needs the same degree on every level, which the term no longer gives);
   `tools/helmholtz/ch2-3d2-runs.sh` and `ch2-3d2-tables.py`; `common.py` gained `accuracy_worst`,
   `plateau`, `yukawa_degree` and `yukawa_points` (`ch2-3d1-tables.py` on them, byte-identical).
-- **The rule amended** (the *Done when*'s "or the rule amended until they are"). Under CH2.3d1's term
-  (c₂ = 0.15) one worst box missed §9.1's bound: W1@16, constant, κD = 300, 10⁻⁸, 103.5 ε (job
-  686278). The M6's level study (`--study levels`, then `--raise-by 1,2,3 --raise-levels 5`) put 92 %
-  of it on level 5 (κ a = 8.1), whose tolerance the damping side had loosened; +1 there gives 73.6 ε.
-  `CH2_3D2_YUKAWA` (c = 0.5, c₂ = 0.125: c₂ ≤ 0.1286 gives that degree) is the default's term;
-  `DegreeRule::CH2_3D1` keeps CH2.3d1's (no longer equal to the default; its Yukawa degrees at most
-  the default's). A smaller c₂ only lowers ε_l, so `MEASURED_YUKAWA` and every scanned point stay
-  covered. Tests: `the_default_carries_the_yukawa_term` (the default against `CH2_3D2_YUKAWA` by
-  hand and ≥ `CH2_3D1`), `ch2_3d1_reads_the_domains_circumradius` (the default [0, 0, 19, 20, 20,
-  20, 20] at κ = 40, 10⁻⁶; `CH2_3D1` [0, 0, 18, 19, …]), `check_yukawa_rule` (`CH2_3D1` named gives
-  its own `degree_for`, at most the default's; the checksum equality dropped).
-- `verify`, `boxes`, `domain` and `time` ran again under the amended default (job 686425, `*-d2`); the
-  scans need no rerun (they measure degrees, and the term only rose).
-- Added: the box stage on W4's sphere, Plummer and clusters at 10⁵ under the amended default
-  (`boxes-w4`; CH2.3d's "W2 beside W1, W3, W4": W4 had ℓ2 in CH2.3d1's `verify`, never the box
-  measure).
+- **The rule amended** (the *Done when*'s "or the rule amended until they are"), in two steps.
+  - Under CH2.3d1's term (c₂ = 0.15) one worst box missed §9.1's bound: W1@16, constant, κD = 300,
+    10⁻⁸, 103.5 ε (job 686278). The M6's level study put 92 % of it on level 5 (κ a = 8.1), whose
+    tolerance the damping side had loosened.
+  - c₂ = 0.125 mended κD = 300 (71.9 ε; reruns job 686425). The self-review asked for κD between 300
+    and 500, where 0.125 left 119 ε and 122 ε (M6).
+  - A grid on the M6 (`helmholtz_boxes --yukawa c,c₂`, added; c₂ ∈ {0.10, 0.11}, c = 0.75 with
+    c₂ = 0.15; κD 300–1000) chose c₂ = 0.10, at most 86.5 ε; c = 0.75 left 122.7 ε at κD = 500.
+  - `CH2_3D2_YUKAWA` (c = 0.5, c₂ = 0.10) is the default's term; `DegreeRule::CH2_3D1` keeps
+    CH2.3d1's (no longer equal to the default; its Yukawa degrees at most the default's). A smaller c₂
+    only lowers ε_l, so `MEASURED_YUKAWA` and every scanned point stay covered.
+- Tests:
+  - `the_default_carries_the_yukawa_term`: the default against `CH2_3D2_YUKAWA` by hand, and ≥
+    `CH2_3D1`.
+  - `ch2_3d1_reads_the_domains_circumradius`: the default gives [0, 0, 19, 20, 20, 20, 21] at κ = 40,
+    10⁻⁶; `CH2_3D1` gives [0, 0, 18, 19, …].
+  - `ch2_3d1_covers_the_measured_yukawa_degrees`: both rules against `MEASURED_YUKAWA` and the new
+    `MEASURED_YUKAWA_REFINED` (the refined tree's 28 points; `ch2-3d2-tables.py measured`).
+  - `check_yukawa_rule`: `CH2_3D1` named gives its own `degree_for`, at most the default's and below
+    it on some level. The checksum equality is dropped, since the rules now differ.
+- The final runs under c₂ = 0.10 (jobs 686505, 686506): `verify`, `domain`, `time`, `boxes` with
+  κD 400 and 500 added, W4's box stage, and CH2.3d1's 164 `verify` cases (the self-review: the claim
+  that higher degrees cannot lose was an assumption, now run). The scans need no rerun: they measure
+  degrees, and the term only rose.
+- The self-review's other points, all taken: the "39 of 40" counts split by the bound's range; the
+  c-against-c₂ alternative shown (the grid); the coverage test on both rules; `MEASURED_YUKAWA_REFINED`;
+  a stale comment and an assertion message in `helmholtz_fmm.rs`; `common.py`'s docstring; a
+  strictly-above assertion in `check_yukawa_rule`. Not taken: a doc line on `W2n`'s 10⁷ Fibonacci points
+  at `w2:100000x100` (its docs give the construction).
 
 ## Pending runs
 
-None. Kathleen: probe 686235, `verify` and `domain` 686236, `boxes` 686278, `scans` 686287, `time`
-686363 (c₂ = 0.15); the reruns 686425 (c₂ = 0.125). The M6: the level study of W1@16 at κD = 300 and
-1000 (not timed).
+None. Kathleen: probe 686235; c₂ = 0.15 and the plateau: `verify` and `domain` 686236, `boxes`
+686278, `scans` 686287, `time` 686363; c₂ = 0.125: 686425, 686475; c₂ = 0.10: 686505, 686506. The
+M6: the level study and the grid of terms (accuracy only, not timed).
 
 ## Open questions
 
-The PR's questions for sign-off (the report's §9): the amended term as the default; the cost on
-random charges (1.14× by geometric mean, at most 1.47×); the plateau's own +1 with random charges
-left; proposal §3.5 and §5.5 to the default with c₂ = 0.125.
+The PR's questions for sign-off (the report's §9): the term as the default with c₂ = 0.10; the cost on
+random charges (1.16× by geometric mean, at most 1.48×); the plateau's own +1 with random charges
+left; proposal §3.5 and §5.5 to the default with c₂ = 0.10.

@@ -7,12 +7,12 @@ Progress is logged in `docs/helmholtz/progress.md`; each task's plan is
 `docs/helmholtz/tasks/<ID>.md`; each milestone's gate report is
 `docs/helmholtz/gates/<milestone>.md`.
 
-Status (2026-12-01, after CH2.3d1): **H1, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`, 2026-11-19;
+Status (2026-12-01, after CH2.3d2): **H1, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`, 2026-11-19;
 `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H6.md`, 2026-11-12). Item 15, Yukawa on
-the host: CH2.1, CH2.1e, CH2.2, CH2.2c and CH2.3a–c done; CH2.3d1 signed off in #286 (Yukawa's misses are
-the constant density's field norm; `DegreeRule::CH2_3D1`, opt-in, within ε on 164 cases where the
-plateau missed five; proposal §3.5 and §5.5 amended); next CH2.3d2 (the worst cases and the default), then CH2.1d. Eight
-H4 tasks stay open off the list, and so does CH4.9c. The project was renamed tetraleaf on 2026-11-21. HR, H0, H2,
+the host: CH2.1, CH2.1e, CH2.2, CH2.2c and CH2.3 done; CH2.3d2 (its PR a draft for sign-off) makes
+Yukawa's degree term the default with c₂ = 0.10, within ε and §9.1's box bound on the worst cases,
+1.16× on random charges. Next CH2.1d, then CH2.5 and H2.G. Eight H4 tasks stay open off the list,
+and so does CH4.9c. The project was renamed tetraleaf on 2026-11-21. HR, H0, H2,
 H5, H7, H8 and H9 are open; of H0, CH0.4, CH0.6 and CH0.9 are done, and of H7, CH7.5a–c. The history of this line until H6.G is in
 `progress.md` and in this file's history (`git show 4b5b37f:docs/helmholtz/roadmap.md`); until H1.G
 in `git show 8475009:docs/helmholtz/roadmap.md`; until the H4 gate in `git show
@@ -419,7 +419,7 @@ history (`git show 8475009:docs/helmholtz/roadmap.md`).
   `TableStore::begin_build` (eviction at the build's end), one store build per `select_tables`; the
   capped sweep at 256 MiB (Kathleen 677498) reuses at every kD what the uncapped store reuses (kD = 1000:
   43 built, 156 reused; CH2.2b3b 197 and 2), checksums the cold launch's. No sign-off.
-- [ ] **CH2.3 Pruning and the calibration of p_l.** Done when CH2.3a–d are (below). *Done when:* the
+- [x] **CH2.3 Pruning and the calibration of p_l.** Done when CH2.3a–d are (below; done at CH2.3d2, CH2.3e off the list). *Done when:* the
   relative error within target for κD from 10⁻² to 10³; on pruned levels the V, W and X lists empty
   and the buffers zeroed; the same levels pruned on both ranks of a two-rank run; θ_D set. *Needs:*
   CH2.1, CH0.7. Split on 2026-11-29 into CH2.3a–d by `/next-task`'s size rule (the pruning's level
@@ -472,18 +472,13 @@ history (`git show 8475009:docs/helmholtz/roadmap.md`).
   `docs/helmholtz/tasks/CH2.3d1.md`. Signed off 2026-12-01 (#286, questions 1–4, the user, "Q1-4 as
   recommended"): the rule opt-in until CH2.3d2, the FMM binding over the pairs, the cost on random
   charges accepted, proposal §3.5 and §5.5 amended for κ a₀.
-- [ ] **CH2.3d2 Yukawa's degrees on the worst cases, and the default.** *Done when:* CH2.3d's Alsos
-  run under CH2.3d1's rule (the constant density beside the random charges; a fixed-N W2 beside W1,
-  W3, W4; all six ε; the box measure beside ℓ2; the constant density on a tree with more plateau
-  levels, a cap or surface refined 100×), within ε and the box bound, or the rule amended until they
-  are; the term the default (`DegreeRule::CALIBRATED`), times against the plateau. Also (CH2.3d1, report
-  §2, §4.2, §5): the term reads κ a₀ (the domain), so a domain much larger than the points' extent
-  (a named domain, W2's cap) tightens it most: check one; the pair evidence's rise at κ a = 16–32 (+5 at
-  10⁻⁸) against the FMM's levels there; random charges pay 1.09–1.22× at κD ≥ 10 for the constant
-  density's degrees, timed against the plateau with the default; the excess lay on one tree's deepest
-  levels (W1, 16-point leaves), so the refined tree separates depth from κ a₀; the plateau misses ε/2
-  by one on that tree's level 6 at 10⁻⁶ with random charges at every κD (the FMM within 0.17 ε). *Needs:* CH2.3d1.
-  *Machines:* Kathleen. *Sign-off:* the degrees.
+- [x] **CH2.3d2 Yukawa's degrees on the worst cases, and the default.** The term is the default with
+  c₂ lowered to 0.10 (`CH2_3D2_YUKAWA`; CH2.3d1's c₂ = 0.15 left W1@16's worst box at 103.5–122 ε at
+  κD = 300–500). Under it W2 at a fixed N, CH2.3d1's 164 cases, the box measure (κD 3–1000, W1@16, W2,
+  W3, W4; at most 86.5 ε) and a 4× named domain all lie within ε and the bound. The refined tree
+  separates depth from κ a₀; random charges pay 1.16× (geometric mean, ABBA at 10⁶, at most 1.48×).
+  Report `tetraleaf-validate/results/helmholtz-ch2-3d2.md`, record `docs/helmholtz/tasks/CH2.3d2.md`.
+  Sign-off: the PR's questions 1–4, pending.
 - [ ] **CH2.5 Gate: Yukawa against FMM3D.** *Done when:* both codes against the same sampled
   direct sum over κD on W1 and W3, and the full-target crosscheck. CH1.4's R12 found FMM3D
   reliable for imaginary zk only in part. Signed off 2026-10-28 (CH1.4 report §5,
