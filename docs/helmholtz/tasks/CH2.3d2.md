@@ -189,6 +189,6 @@ M6: the level study and the grid of terms (accuracy only, not timed).
 
 ## Open questions
 
-The PR's questions for sign-off (the report's §9): the term as the default with c₂ = 0.10; the cost on
+Signed off 2026-12-01 by the user, "Q1-4 as recommended" (#287, the report's §9): the term as the default with c₂ = 0.10; the cost on
 random charges (1.16× by geometric mean, at most 1.48×); the plateau's own +1 with random charges
 left; proposal §3.5 and §5.5 to the default with c₂ = 0.10.

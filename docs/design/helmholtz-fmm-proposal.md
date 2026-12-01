@@ -306,10 +306,12 @@ degree.
 So p_l is calibrated empirically, as in C3.4, as a function of (k a_l, ε) and the operator,
 not per kD band: levels at kD and at 2kD then share one calibration. On Yukawa the rule also
 reads κ a₀, κ times the domain's circumradius ((√3/2) κD): the misses there track the constant
-density's field norm, which damping shrinks by about κ a₀, not κ a_l. CH2.3d1's rule takes the
-plateau at ε_l = ε min(1, e^{0.15 κ a_l} / max(1, 0.5 κ a₀)), still a function of k, the domain
+density's field norm, which damping shrinks by about κ a₀, not κ a_l. The default rule takes the
+plateau at ε_l = ε min(1, e^{0.10 κ a_l} / max(1, 0.5 κ a₀)), still a function of k, the domain
 and ε only (constraint 9), and the FMM's level scans bind over the pair evidence (amended at
-CH2.3d1, `tetraleaf-validate/results/helmholtz-ch2-3d1.md`; opt-in until CH2.3d2). Spike S7 produces the
+CH2.3d1, `tetraleaf-validate/results/helmholtz-ch2-3d1.md`, with e^{0.15 κ a_l}; amended at CH2.3d2,
+`tetraleaf-validate/results/helmholtz-ch2-3d2.md`: the default, with the damping's constant lowered
+to 0.10 to keep the constant density's worst box within Section 9.1's bound at κD 300–500). Spike S7 produces the
 first tables under realistic geometry; CH2.3, CH3.3 and CH4.3 confirm them in the full FMM.
 Calibration matters twice: it lowers the cost of the low-frequency levels, and on
 high-frequency levels a smaller P shortens the transfer functions and widens the range in
@@ -850,8 +852,9 @@ The Yukawa operator is the real case of the same code: real coefficients, real t
 - **Scaling** above κ r_l ≈ 1 as in Section 3.4.
 - **Degrees** by κ a_l and κ a₀ (Section 3.5): the plateau at a tolerance tightened by about
   κ a₀ and relaxed again on strongly damped levels, since ε is relative to the field's norm,
-  which damping shrinks by about κ a₀ for the constant density (`DegreeRule::CH2_3D1`, opt-in
-  until CH2.3d2 verifies it on the worst cases and makes it the default; amended at CH2.3d1).
+  which damping shrinks by about κ a₀ for the constant density (`DegreeRule::CALIBRATED`, the
+  default since CH2.3d2, with c₂ = 0.10; CH2.3d1's c₂ = 0.15 kept as `DegreeRule::CH2_3D1`; amended
+  at CH2.3d1 and at CH2.3d2).
 
 Whether Yukawa is its own operator type or the wavenumber kind is a type parameter of one
 operator is decision D4 (Section 6.3). Signed off at CH2.1b (amended at CH2.1b): one operator, the
@@ -2193,6 +2196,12 @@ these.
   p_l reads κ a₀ beside κ a_l, CH2.3d1's rule, the FMM binding over the pair evidence); Section 5.5,
   "Degrees". Questions 1 and 3 (the rule opt-in until CH2.3d2; random charges paying 1.09–1.22× at
   κD ≥ 10) are on CH2.3d2's roadmap line.
+
+- **Amended at CH2.3d2, 2026-12-01** (`tetraleaf-validate/results/helmholtz-ch2-3d2.md`; PR #287, its
+  questions 1–4, signed off by the user, "Q1-4 as recommended"): Section 3.5, "Truncation" (the
+  Yukawa term the default, its damping constant 0.10 for CH2.3d1's 0.15); Section 5.5, "Degrees"
+  (`DegreeRule::CALIBRATED` the default). The cost on random charges (1.16× by geometric mean) and
+  the plateau's own +1 left unamended need no proposal text.
 
 ## Appendix B. The stability check behind Section 3.6
 

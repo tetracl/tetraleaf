@@ -316,6 +316,9 @@ The largest single case is 1.49× under c₂ = 0.10 and 1.44× under c₂ = 0.15
 
 ## 9. Questions for sign-off
 
+Signed off 2026-12-01 by the user, "Q1-4 as recommended" (PR #287); proposal §3.5 and §5.5 amended
+(its Appendix A).
+
 1. Make the Yukawa term the default (`DegreeRule::CALIBRATED`) with c₂ lowered from 0.15 to 0.10
    (`CH2_3D2_YUKAWA`), so that §9.1's box bound holds?
    - Under CH2.3d1's c₂ one worst box (W1@16, constant, κD = 300, 10⁻⁸) lay at 103.5 ε. Under 0.125,

@@ -6167,8 +6167,9 @@ request, using this template:
     claim that higher degrees cannot lose, now run on CH2.3d1's 164 cases; the c alternative, shown;
     no box run between κD 300 and 500, now run, which found 0.125 short; the coverage test on both
     rules; `MEASURED_YUKAWA_REFINED`; the in-range counts. Nits fixed.
-- Decisions: the PR's questions 1–4, pending: c₂ = 0.10 in the default; the cost on random charges;
-  the plateau's own +1 left; proposal §3.5 and §5.5 to the default with c₂ = 0.10.
+- Decisions: the PR's questions 1–4, signed off 2026-12-01 by the user, "Q1-4 as recommended": c₂ = 0.10
+  in the default; the cost on random charges accepted; the plateau's own +1 left; proposal §3.5 and §5.5
+  amended to the default with c₂ = 0.10 (Appendix A).
 - Follow-ups: none new. CH2.3e (the pruned levels' zeros in the exchanges) stays off the list.
 - Laplace: not touched (`tetraleaf-exec`'s `helmholtz::degree` and Helmholtz tests, the harness,
   `tools/helmholtz/`).

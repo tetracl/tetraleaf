@@ -9,7 +9,7 @@ Progress is logged in `docs/helmholtz/progress.md`; each task's plan is
 
 Status (2026-12-01, after CH2.3d2): **H1, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`, 2026-11-19;
 `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H6.md`, 2026-11-12). Item 15, Yukawa on
-the host: CH2.1, CH2.1e, CH2.2, CH2.2c and CH2.3 done; CH2.3d2 (its PR a draft for sign-off) makes
+the host: CH2.1, CH2.1e, CH2.2, CH2.2c and CH2.3 done; CH2.3d2 (signed off, its PR ready) makes
 Yukawa's degree term the default with c₂ = 0.10, within ε and §9.1's box bound on the worst cases,
 1.16× on random charges. Next CH2.1d, then CH2.5 and H2.G. Eight H4 tasks stay open off the list,
 and so does CH4.9c. The project was renamed tetraleaf on 2026-11-21. HR, H0, H2,
@@ -478,7 +478,8 @@ history (`git show 8475009:docs/helmholtz/roadmap.md`).
   W3, W4; at most 86.5 ε) and a 4× named domain all lie within ε and the bound. The refined tree
   separates depth from κ a₀; random charges pay 1.16× (geometric mean, ABBA at 10⁶, at most 1.48×).
   Report `tetraleaf-validate/results/helmholtz-ch2-3d2.md`, record `docs/helmholtz/tasks/CH2.3d2.md`.
-  Sign-off: the PR's questions 1–4, pending.
+  Signed off 2026-12-01 (#287, questions 1–4, the user, "Q1-4 as recommended"): c₂ = 0.10 in the
+  default, the cost on random charges accepted, the plateau's own +1 left, proposal §3.5 and §5.5 amended.
 - [ ] **CH2.5 Gate: Yukawa against FMM3D.** *Done when:* both codes against the same sampled
   direct sum over κD on W1 and W3, and the full-target crosscheck. CH1.4's R12 found FMM3D
   reliable for imaginary zk only in part. Signed off 2026-10-28 (CH1.4 report §5,
