@@ -2009,8 +2009,8 @@ fn check_pruning(world: &SimpleCommunicator) {
 
 /// Helmholtz CH2.3d1: `DegreeRule::CH2_3D1` reaches Yukawa's levels through `Case::degree_rule`.
 /// On W1 at 3,000 points, κD = 30, 10⁻⁶ and 16 points per leaf, every level's degree is the rule's
-/// `degree_for` at the level's circumradius (κ a), at least the plateau, above it on some level,
-/// within ε; the default rule's degrees are the plateau on every level.
+/// `degree_for` at the level's and the domain's circumradii (κ a, κ a₀), at least the plateau,
+/// above it on some level, within ε; the default rule's degrees are the plateau on every level.
 fn check_yukawa_rule(world: &SimpleCommunicator) {
     use tetraleaf_exec::helmholtz::DegreeRule;
 
@@ -2039,7 +2039,7 @@ fn check_yukawa_rule(world: &SimpleCommunicator) {
         assert_eq!(a.degrees[l], plateau, "level {l}: the default's plateau");
         assert_eq!(
             b.degrees[l],
-            DegreeRule::CH2_3D1.degree_for(&k, a_l, 1e-6),
+            DegreeRule::CH2_3D1.degree_for(&k, a_l, b.circumradii[0], 1e-6),
             "level {l}, κ a = {}",
             30.0 * a_l
         );

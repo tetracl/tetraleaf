@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """tools/helmholtz/ch2-3d1-tables.py: the tables of Helmholtz CH2.3d1's report
-(tetraleaf-validate/results/helmholtz-ch2-3d1.md), Yukawa's degrees measured and a rule in κ a, from
+(tetraleaf-validate/results/helmholtz-ch2-3d1.md), Yukawa's degrees measured and a rule in κ a and κ a₀,
+from
 the outputs of tools/helmholtz/ch2-3d1-runs.sh and of the `helmholtz_yukawa_pairs` example:
 
     python3 tools/helmholtz/ch2-3d1-tables.py scans <scans-dir> [--bands b,…]
     python3 tools/helmholtz/ch2-3d1-tables.py fit <scans-dir> [--bands b,…]
+    python3 tools/helmholtz/ch2-3d1-tables.py levels <scans-dir> <workload> <density>
     python3 tools/helmholtz/ch2-3d1-tables.py pairs <pairs.md>
     python3 tools/helmholtz/ch2-3d1-tables.py verify <verify-dir>
     python3 tools/helmholtz/ch2-3d1-tables.py selftest
@@ -12,9 +14,13 @@ the outputs of tools/helmholtz/ch2-3d1-runs.sh and of the `helmholtz_yukawa_pair
 - `scans`: the FMM's level scans (`point: yukawa` lines): per density, κ a band and decade of ε the
   largest excess of a measured degree (at ε/2) over the default rule's plateau, the points behind
   it, and the worst point of each cell.
-- `fit`: the least table of degrees added per band and decade that covers every measured point (the
-  largest excess, at least 0), then made monotone so that no decade's degree (plateau + extra) lies
-  below an earlier decade's, as `YukawaTerm` reads it, printed as the Rust constant.
+- `fit`: `YukawaTerm`'s constants (c, c₂) over a grid: the plateau at ε_l = ε min(1,
+  exp(c₂ κ a) / max(1, c κ a₀)), κ a₀ = κ a 2^l the domain's; per pair the misses (those where
+  c κ a₀ > 1 apart: below it the term is the plateau, so a miss there is the plateau's own) and the
+  mean over-resolution by density; the chosen pair (the least c without a miss of its own, at it the
+  largest c₂), its excess by band and decade, the Rust constant and `MEASURED_YUKAWA`.
+- `levels`: one tree's excess over the plateau per κD and level, at each ε (the mechanism: the
+  excess grows with κD on a level, not with κ a).
 - `pairs`: the pair evidence: per chain, decade and κ a the degree in the near scale and its rise
   over the smallest κ a, beside the kernel scale's and the own field's degrees.
 - `verify`: `helmholtz_accuracy` under each rule: per tree, κD, density and rule the largest error
@@ -73,6 +79,7 @@ def points(directory):
                     "kd": f[1],
                     "level": int(f[2]),
                     "ka": float(f[3]),
+                    "ka0": float(f[3]) * 2 ** int(f[2]),
                     "eps": float(f[4]),
                     "half": int(f[5]),
                     "full": int(f[6]),
@@ -139,67 +146,112 @@ def print_scans(directory, bands):
             )
 
 
-def fit(pts, bands):
-    """The least monotone table of extra degrees covering the points: per band, decade j the
-    largest excess (at least 0), then raised where a decade's degree would fall below an earlier
-    decade's degree with a term (`YukawaTerm`'s running maximum already keeps the degree, so the
-    raise only shows where the table's own degrees fall)."""
-    table = excess_table(pts, bands)
-    extra = [[max(0, table.get((b, j), (0,))[0]) for j in range(6)] for b in range(len(bands))]
-    return extra
+SCALES = [0.25, 0.35, 0.5, 0.75, 1.0]
+DAMPINGS = [0.0, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.5]
 
 
-def degree(extra_row, epsilon):
-    """`DegreeRule::degree_for` on Yukawa for one band's row at a decade or between decades."""
-    last = min(8, max(3, math.ceil(math.log10(1.0 / epsilon) - 1e-9)))
-    best = plateau(epsilon)
-    for j in range(3, last + 1):
-        e = extra_row[j - 3]
-        if e > 0:
-            best = max(best, plateau(10.0 ** -j) + e)
-    return best
+def tolerance(c, c2, ka, ka0, epsilon):
+    """`YukawaTerm::tolerance`: ε min(1, exp(c₂ κ a) / max(1, c κ a₀))."""
+    return epsilon * min(1.0, math.exp(c2 * ka) / max(1.0, c * ka0))
 
 
-def covers(extra, bands, pts):
-    """The points the table misses (its degree below the measured degree at ε/2)."""
-    misses = []
-    for p in pts:
-        b = band_of(p["ka"], bands)
-        row = extra[b] if b is not None else [0] * 6
-        if degree(row, p["eps"]) < p["half"]:
-            misses.append(p)
-    return misses
+def degree(c, c2, ka, ka0, epsilon):
+    """`DegreeRule::degree_for` on Yukawa with the term: the plateau at the tolerance."""
+    return plateau(tolerance(c, c2, ka, ka0, epsilon))
+
+
+def misses(c, c2, pts):
+    """The points the rule misses, and those of them where c κ a₀ > 1 (not the plateau's own)."""
+    all_ = [p for p in pts if degree(c, c2, p["ka"], p["ka0"], p["eps"]) < p["half"]]
+    return all_, [p for p in all_ if c * p["ka0"] > 1.0]
+
+
+def over(c, c2, pts):
+    """The mean degrees above the measured over the points the rule covers."""
+    o = [degree(c, c2, p["ka"], p["ka0"], p["eps"]) - p["half"] for p in pts]
+    o = [x for x in o if x >= 0]
+    return sum(o) / max(1, len(o))
+
+
+def choose(pts):
+    """The least c whose c₂ = 0 has no miss of its own, at it the largest c₂ with none."""
+    for c in SCALES:
+        ok = [c2 for c2 in DAMPINGS if not misses(c, c2, pts)[1]]
+        if ok and ok[0] == 0.0:
+            return c, max(ok)
+    return None
 
 
 def print_fit(directory, bands):
     pts = points(directory)
-    extra = fit(pts, bands)
-    misses = covers(extra, bands, pts)
-    print(f"{len(pts)} points; the table misses {len(misses)}")
-    for p in misses:
+    print(f"{len(pts)} points from {directory}; above the plateau: "
+          f"{sum(p['half'] > plateau(p['eps']) for p in pts)}")
+    print()
+    print("| c | c₂ | misses | of which c κ a₀ > 1 | largest | over, constant | over, random |")
+    print("| ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
+    for c in SCALES:
+        for c2 in DAMPINGS:
+            m, own = misses(c, c2, pts)
+            largest = max((p["half"] - degree(c, c2, p["ka"], p["ka0"], p["eps"]) for p in m), default=0)
+            print(f"| {c} | {c2} | {len(m)} | {len(own)} | {largest} | "
+                  f"{over(c, c2, [p for p in pts if p['density'] == 'constant']):.2f} | "
+                  f"{over(c, c2, [p for p in pts if p['density'] == 'random']):.2f} |")
+    chosen = choose(pts)
+    print()
+    if chosen is None:
+        print("No pair covers the points.")
+        return
+    c, c2 = chosen
+    m, own = misses(c, c2, pts)
+    print(f"Chosen: c = {c}, c₂ = {c2}; misses {len(m)} ({len(own)} with c κ a₀ > 1); mean over "
+          f"{over(c, c2, pts):.2f} (the plateau alone {over(0.0, 0.0, pts):.2f} over the points it covers)")
+    for p in m:
         print(f"  miss: {p}")
     print()
+    print(f"### Excess over the chosen rule by κ a band (constant / random)")
+    print()
+    print("| κ a | " + " | ".join(f"{e:g}" for e in DECADES) + " |")
+    print("| --- |" + " ---: |" * 6)
+    for b in range(len(bands)):
+        row = []
+        for j in range(6):
+            cell = []
+            for d in ("constant", "random"):
+                v = [p["half"] - degree(c, c2, p["ka"], p["ka0"], p["eps"]) for p in pts
+                     if p["density"] == d and band_of(p["ka"], bands) == b and decade_of(p["eps"]) == j]
+                cell.append(f"{max(v):+d}" if v else "–")
+            row.append("/".join(cell))
+        print(f"| {band_name(bands, b)} | " + " | ".join(row) + " |")
+    print()
     print("pub const CH2_3D1_YUKAWA: YukawaTerm = YukawaTerm {")
-    print("    bands: &[" + ", ".join(f"{b:.1f}" for b in bands) + "],")
-    print("    extra: &[")
-    for row in extra:
-        print("        [" + ", ".join(str(e) for e in row) + "],")
-    print("    ],")
+    print(f"    scale: {c},")
+    print(f"    damping: {c2},")
     print("};")
-    # The over-resolution: per point the rule's degree less the measured.
-    over = [degree(extra[band_of(p["ka"], bands)] if band_of(p["ka"], bands) is not None else [0] * 6, p["eps"]) - p["half"] for p in pts]
     print()
-    print(f"Degrees above the measured: mean {sum(over) / len(over):.2f}, largest {max(over)}")
-    print()
-    print("// MEASURED_YUKAWA: (κ a, ε, p at ε/2) of every point with a positive excess")
-    seen = set()
+    print("// MEASURED_YUKAWA: (κ a, κ a₀, ε, the largest p at ε/2) above the plateau, c κ a₀ > 1")
+    best = {}
     for p in pts:
         if p["half"] > plateau(p["eps"]):
-            key = (round(p["ka"], 4), p["eps"], p["half"])
-            if key not in seen:
-                seen.add(key)
-    for ka, eps, half in sorted(seen):
-        print(f"    ({ka}, {eps:e}, {half}),")
+            key = (round(p["ka"], 4), round(p["ka0"], 3), p["eps"])
+            best[key] = max(best.get(key, 0), p["half"])
+    for (ka, ka0, eps), half in sorted(best.items()):
+        if c * ka0 > 1.0:
+            print(f"    ({ka}, {ka0}, {eps:.0e}, {half}),")
+
+
+def print_levels(directory, workload, density):
+    pts = [p for p in points(directory) if p["workload"] == workload and p["density"] == density]
+    print(f"### {workload}, {density}: the excess over the plateau per κD and level (10⁻³ … 10⁻⁸)")
+    print()
+    print("| κD | level | κ a | κ a₀ | " + " | ".join(f"{e:g}" for e in DECADES) + " |")
+    print("| ---: | ---: | ---: | ---: |" + " ---: |" * 6)
+    rows = {}
+    for p in pts:
+        rows.setdefault((float(p["kd"].split("+")[1].rstrip("i")), p["level"]), {})[decade_of(p["eps"])] = p
+    for (kd, level), by in sorted(rows.items()):
+        any_ = next(iter(by.values()))
+        cells = [f"{by[j]['half'] - plateau(DECADES[j]):+d}" if j in by else "–" for j in range(6)]
+        print(f"| {kd:g} | {level} | {any_['ka']:.3g} | {any_['ka0']:.3g} | " + " | ".join(cells) + " |")
 
 
 def print_pairs(path):
@@ -263,12 +315,18 @@ def selftest():
     assert plateau(1e-6) == 15 and plateau(1e-3) == 7 and plateau(1e-8) == 24
     assert band_of(1.0, [1, 2]) == 0 and band_of(1.5, [1, 2]) == 1 and band_of(3, [1, 2]) is None
     assert decade_of(1e-6) == 3
-    row = [0, 0, 3, 0, 0, 0]
-    assert degree(row, 1e-5) == 15 and degree(row, 1e-6) == 15 and degree(row, 1e-4) == 9
-    pts = [{"ka": 1.5, "eps": 1e-6, "half": 17}, {"ka": 0.2, "eps": 1e-3, "half": 6}]
-    extra = fit(pts, [1, 2])
-    assert extra == [[0] * 6, [0, 0, 0, 2, 0, 0]], extra
-    assert covers(extra, [1, 2], pts) == []
+    # The hand values of tests/helmholtz/degree.rs' `a_yukawa_term_by_hand`.
+    assert degree(0.5, 0.15, 1.0, 20.0, 1e-6) == 19 and degree(0.5, 0.15, 0.0, 20.0, 1e-6) == 20
+    assert degree(0.5, 0.15, 10.0, 20.0, 1e-8) == 26 and degree(0.5, 0.15, 16.0, 20.0, 1e-8) == 24
+    assert degree(0.5, 0.15, 1.0, 2.0, 1e-6) == 15
+    pts = [
+        {"ka": 1.0, "ka0": 20.0, "eps": 1e-6, "half": 19, "density": "constant"},
+        {"ka": 0.01, "ka0": 0.5, "eps": 1e-6, "half": 16, "density": "random"},
+    ]
+    assert misses(0.25, 0.0, pts)[1] == [pts[0]] and misses(0.5, 0.15, pts)[1] == []
+    assert len(misses(0.5, 0.15, pts)[0]) == 1
+    # c = 0.25 misses the first at c₂ = 0 (18 < 19); c = 0.35 covers it to c₂ = 0.15.
+    assert choose(pts) == (0.35, 0.15), choose(pts)
     print("selftest passed")
 
 
@@ -286,6 +344,8 @@ def main(argv):
         print_scans(argv[1], bands)
     elif cmd == "fit":
         print_fit(argv[1], bands)
+    elif cmd == "levels":
+        print_levels(argv[1], argv[2], argv[3])
     elif cmd == "pairs":
         print_pairs(argv[1])
     elif cmd == "verify":
