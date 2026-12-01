@@ -553,8 +553,16 @@ below in "The table store").
   the constant density's field shrinks by about κ a₀ under damping, so a level must meet a tighter ε
   until its own damping wins. `DegreeRule::degree_for(k, a, a₀, ε)` is the rule per level (the term
   on Yukawa, else `degree` at Re(k) a), which `Degrees::resolve_with` calls; `DegreeRule::CH2_3D1`
-  (`CH2_3D1_YUKAWA`: c = 0.5, c₂ = 0.15) is opt-in until CH2.3d2's sign-off; the default is
-  unchanged. `tests/helmholtz/degree.rs` holds it to `MEASURED_YUKAWA` (CH2.3d1's level scans above
+  (`CH2_3D1_YUKAWA`: c = 0.5, c₂ = 0.15) was opt-in until CH2.3d2. Since Helmholtz CH2.3d2
+  (docs/helmholtz/tasks/CH2.3d2.md; tetraleaf-validate/results/helmholtz-ch2-3d2.md) it is the default:
+  `DegreeRule::CALIBRATED` carries the term (`CH2_3D1` equals it), and `DegreeRule::CH4_8B` is the
+  default before (Yukawa on the plateau; real and complex k the same degrees, bit for bit), kept for
+  the runs before and after. `tests/helmholtz_fmm.rs`'s `default_builder` names `CH4_8B` (the settings
+  before, so every other check keeps its reference; `check_table_store`'s doubled κ too, whose octave
+  reuse needs the same degree on every level); `check_yukawa` checks the default's degrees on the
+  FMM's domain; `tests/helmholtz/degree.rs` (`the_default_carries_the_yukawa_term`) the default against
+  the term by hand and `CH4_8B` on the plateau. The free function `degree` has no domain and stays
+  the plateau on Yukawa. `tests/helmholtz/degree.rs` holds it to `MEASURED_YUKAWA` (CH2.3d1's level scans above
   the plateau where c κ a₀ > 1), the term by hand, monotone in ε, κ a and κ a₀, the plateau where
   c κ a₀ ≤ 1, every rule without a term to its degrees, and `resolve_with` on Yukawa reading a₀ as the
   domain's √3 r_0 (`ch2_3d1_reads_the_domains_circumradius`, by hand on two domains).
