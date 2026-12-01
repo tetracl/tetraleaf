@@ -2007,14 +2007,17 @@ fn check_pruning(world: &SimpleCommunicator) {
     assert_eq!(a.checksum, b.checksum, "real k unchanged");
 }
 
-/// Helmholtz CH2.3d1: `DegreeRule::CH2_3D1` reaches Yukawa's levels through `Case::degree_rule`.
-/// On W1 at 3,000 points, κD = 30, 10⁻⁶ and 16 points per leaf, every level's degree is the rule's
-/// `degree_for` at the level's and the domain's circumradii (κ a, κ a₀), at least the plateau,
-/// above it on some level, within ε; the default rule's degrees are the plateau on every level.
+/// Helmholtz CH2.3d1 and CH2.3d2: the library's default rule carries a Yukawa term since CH2.3d2
+/// (CH2.3d1's with c₂ = 0.10). On W1 at 3,000 points, κD = 30, 10⁻⁶ and 16 points per leaf, every
+/// level's degree is the rule's `degree_for` at the level's and the domain's circumradii (κ a,
+/// κ a₀), at least the plateau, above it on some level, within ε; `DegreeRule::CH2_3D1` named gives
+/// its own `degree_for`, at most the default's; `DegreeRule::CH4_8B` (the default before) gives the
+/// plateau on every level.
 fn check_yukawa_rule(world: &SimpleCommunicator) {
     use tetraleaf_exec::helmholtz::DegreeRule;
 
-    let plain = Case {
+    // The library's default (`Case::new` names no rule): the term since CH2.3d2.
+    let with_term = Case {
         charges: ChargeKind::Real,
         max_points_per_leaf: Some(16),
         ..Case::new(
@@ -2023,30 +2026,49 @@ fn check_yukawa_rule(world: &SimpleCommunicator) {
             Degrees::Tolerance(1e-6),
         )
     };
-    let with_term = Case {
+    let plain = Case {
+        degree_rule: Some(DegreeRule::CH4_8B),
+        ..with_term.clone()
+    };
+    let named = Case {
         degree_rule: Some(DegreeRule::CH2_3D1),
-        ..plain.clone()
+        ..with_term.clone()
     };
     let problem = Problem::new(&plain);
     let oracle = Oracle::sharded(complex_k(&plain), &problem, plain.gradients, 2, world);
     let k = Wavenumber::new(0.0, 30.0).unwrap();
     let a = run(&plain, &problem, &oracle, 1, world).expect("the FMM runs");
     let b = run(&with_term, &problem, &oracle, 1, world).expect("the FMM runs");
+    let c = run(&named, &problem, &oracle, 1, world).expect("the FMM runs");
+    let all = *c.errors.last().expect("errors over all vectors");
+    assert!(all[0] <= 1e-6 && all[1] <= 1e-6, "CH2.3d1's rule: {all:?}");
     let plateau = DegreeRule::CALIBRATED.plateau(1e-6);
     let mut raised = false;
     for l in 2..b.levels {
         let a_l = b.circumradii[l];
-        assert_eq!(a.degrees[l], plateau, "level {l}: the default's plateau");
+        assert_eq!(a.degrees[l], plateau, "level {l}: CH4.8b's plateau");
         assert_eq!(
             b.degrees[l],
-            DegreeRule::CH2_3D1.degree_for(&k, a_l, b.circumradii[0], 1e-6),
+            DegreeRule::CALIBRATED.degree_for(&k, a_l, b.circumradii[0], 1e-6),
             "level {l}, κ a = {}",
             30.0 * a_l
         );
-        assert!(b.degrees[l] >= plateau);
+        assert_eq!(
+            c.degrees[l],
+            DegreeRule::CH2_3D1.degree_for(&k, a_l, c.circumradii[0], 1e-6),
+            "level {l}: CH2.3d1's rule"
+        );
+        assert!(b.degrees[l] >= c.degrees[l] && c.degrees[l] >= plateau);
         raised |= b.degrees[l] > plateau;
     }
     assert!(raised, "some level above the plateau: {:?}", b.degrees);
+    // The default's c₂ (0.10) below CH2.3d1's (0.15) raises level 2 here (κ a = 6.5: 19 against 18).
+    assert!(
+        (2..b.levels).any(|l| b.degrees[l] > c.degrees[l]),
+        "the default above CH2.3d1's rule on some level: {:?}, {:?}",
+        b.degrees,
+        c.degrees
+    );
     let all = *b.errors.last().expect("errors over all vectors");
     assert!(all[0] <= 1e-6 && all[1] <= 1e-6, "{all:?}");
 }

@@ -6112,3 +6112,64 @@ request, using this template:
 - Laplace: not touched (`tetraleaf-exec`'s `helmholtz::degree`, the harness, `tools/helmholtz/`).
 - Follow-ups: CH2.3d2's new Also (a large named domain; the pairs at κ a = 16–32; the cost against the
   plateau). CH2.3d2 is next on the list.
+
+## 2026-12-01: CH2.3d2 Yukawa's degrees on the worst cases, and the default
+- Done:
+  - The Yukawa term is the default: `DegreeRule::CALIBRATED` carries `CH2_3D2_YUKAWA` (c = 0.5,
+    c₂ = 0.10, CH2.3d1's with the damping lowered). `DegreeRule::CH2_3D1` keeps CH2.3d1's term
+    (c₂ = 0.15), and `DegreeRule::CH4_8B` is the default before (Yukawa on the plateau). Real and
+    complex k are unchanged bit for bit.
+  - The harness: `Workload::W2n` (W2's sphere at a fixed n, its cap at r× the density: `w2:<n>`,
+    `w2:<n>x<r>`); `Workload::from_name`, replacing the four examples' copies; `--rule ch4-8b`;
+    `helmholtz_boxes --yukawa c,c₂`.
+  - The scripts: `tools/helmholtz/ch2-3d2-runs.sh` and `ch2-3d2-tables.py`. `common.py` gained
+    `accuracy_worst`, `plateau`, `yukawa_degree` and `yukawa_points`; `ch2-3d1-tables.py` now uses
+    them, its tables byte-identical.
+  - Report `tetraleaf-validate/results/helmholtz-ch2-3d2.md`; record `docs/helmholtz/tasks/CH2.3d2.md`.
+- Results (Kathleen jobs 686235–686506, 1 × 40; the M6 for the level study and the grid):
+  - **CH2.3d1's term** was within ε on every case but missed §9.1's box bound once: W1@16, constant,
+    κD = 300, 10⁻⁸, 103.5 ε, 92 % of it from level 5 (κ a = 8.1), loosened by the damping side.
+    c₂ = 0.125 mended κD = 300 but left 119 ε and 122 ε at κD 400 and 500 (the self-review's gap).
+    On a grid over κD 300–1000, c₂ = 0.10 gave at most 86.5 ε; raising c to 0.75 left 122.7 ε.
+  - **Under c₂ = 0.10, all within ε and the bound:**
+    - W2 at 10⁵ with its cap at 10× and 100× (36 cases, at most 0.304 ε);
+    - CH2.3d1's 164 cases rerun (at most 0.306 ε; CH2.1c's W1 at 10⁶ 0.123 ε);
+    - the box measure on W1@16, W2, W3 at κD 3–1000 (56 cases, at most 86.5 ε) and on W4 (30, at
+      most 8.7 ε);
+    - W1 in a domain 4× the points' (at most 2.2 ε).
+    The plateau missed ε three times and the bound four times (up to 2,541 ε).
+  - **Depth against κ a₀**: W2 with its cap refined 100× (ten levels, 242 scanned points) needs at
+    most +4 over the plateau, where W1@16 needed +8 at the same κD. Every point is covered under every
+    term, and the 28 above the plateau are `MEASURED_YUKAWA_REFINED`. The plateau's own +1 with random
+    charges recurs at 10⁻⁶ on the deepest level, covered by the term.
+  - **The pairs' rise at κ a = 16–32**: not in the FMM. Those levels are within ε, and raising them
+    changes nothing.
+  - **Cost** on random charges (W1, W3 at 10⁶, ABBA in separate launches): 1.16× by geometric mean,
+    at most 1.48×; the build unchanged; c₂ = 0.15 gave 1.13× and 1.40×.
+- Tests:
+  - `tetraleaf-exec` `tests/helmholtz/degree.rs`:
+    - `the_default_carries_the_yukawa_term` (by hand, and ≥ `CH2_3D1`);
+    - `ch2_3d1_covers_the_measured_yukawa_degrees`, now both rules against both point sets;
+    - `ch2_3d1_reads_the_domains_circumradius` (the default's degrees);
+    - `rules_without_a_yukawa_term_are_unchanged` (`CH4_8B`).
+  - `tests/helmholtz_fmm.rs`: `check_yukawa` holds the default's degrees on the FMM's domain;
+    `default_builder` and the store check name `CH4_8B`.
+  - `tetraleaf-validate`: `helmholtz_workloads`' `W2n` and `from_name` tests;
+    `tests/helmholtz_accuracy.rs` `check_yukawa_rule` (the default, `CH2_3D1`, `CH4_8B`).
+- Checks: `/verify` on the M6.
+  - fmt; Clippy default, examples, workspace (also `+stable`); docs (`-D warnings`): passed.
+  - At opt-level 1, `cargo test` and `cargo test --workspace` passed; the MPI list passed at 2 and 4
+    ranks (`helmholtz_fmm` 71.7 s and 69.7 s).
+  - Opt-level 0: `tetraleaf-validate`'s `helmholtz_accuracy` at one rank 468.7 s at load 2–4.5
+    (456.8 s at CH2.3d1).
+  - The Python selftests (`common.py`, `ch2-3d1-tables.py`, `ch2-3d2-tables.py`) passed.
+  - A self-review by a subagent. Blocking: W4's box measure unrun, now run. Should-fix, all taken: the
+    claim that higher degrees cannot lose, now run on CH2.3d1's 164 cases; the c alternative, shown;
+    no box run between κD 300 and 500, now run, which found 0.125 short; the coverage test on both
+    rules; `MEASURED_YUKAWA_REFINED`; the in-range counts. Nits fixed.
+- Decisions: the PR's questions 1–4, signed off 2026-12-01 by the user, "Q1-4 as recommended": c₂ = 0.10
+  in the default; the cost on random charges accepted; the plateau's own +1 left; proposal §3.5 and §5.5
+  amended to the default with c₂ = 0.10 (Appendix A).
+- Follow-ups: none new. CH2.3e (the pruned levels' zeros in the exchanges) stays off the list.
+- Laplace: not touched (`tetraleaf-exec`'s `helmholtz::degree` and Helmholtz tests, the harness,
+  `tools/helmholtz/`).

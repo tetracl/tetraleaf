@@ -155,10 +155,10 @@ use tetraleaf_exec::fmm::{FmmError, SettingsError};
 use tetraleaf_exec::helmholtz::{
     C_LEAF, ChargeKind, Charges, DEFAULT_C_LEAF, DEFAULT_DENSE_BUDGET, DEFAULT_DENSE_NODE_BUDGET,
     DEFAULT_DIAGONAL_BUILD, DEFAULT_PLANE_WAVE_NODE_BUDGET, DEFAULT_PRUNING_THRESHOLD,
-    DIAGONAL_COSTS_NEON, Degrees, DensityError, DiagonalCosts, DiagonalTimes, HelmholtzDiagonal,
-    HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzFmmError, HelmholtzM2l, LeafVShape, M2lOverride,
-    MIN_BUFFER_BOXES, OperatorError, Output, OverrideError, OverrideM2l, PlaneWaveCounts,
-    PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit, PlaneWaveTimes, Pruning,
+    DIAGONAL_COSTS_NEON, DegreeRule, Degrees, DensityError, DiagonalCosts, DiagonalTimes,
+    HelmholtzDiagonal, HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzFmmError, HelmholtzM2l,
+    LeafVShape, M2lOverride, MIN_BUFFER_BOXES, OperatorError, Output, OverrideError, OverrideM2l,
+    PlaneWaveCounts, PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit, PlaneWaveTimes, Pruning,
     RCR_PAIR_FEW_DEGREE, RangeLimit, RcrSplit, TableStores, TransferBuild, V_COSTS_NEON,
     VAfterPlan, VNear, VRaisedPrice, Wavenumber, WxNear, auto_batched_max_degree,
     auto_batched_min_columns, auto_m2l_mul_add, auto_plane_wave_min_degree,
@@ -510,8 +510,10 @@ fn builder(scenario: &Scenario) -> HelmholtzFmmBuilder {
 /// Helmholtz CH3.2d); `builder` names Rotation, the reference of every check. The tree and
 /// the near pairs stay those before Helmholtz CH4.0d3's defaults (32 points per leaf, D11's
 /// c_leaf, the V, W and X rules off), and the M2L that before Helmholtz CH4.3b2c's default
-/// (the diagonal form off), and pruning off as before Helmholtz CH2.3c's default, which the
-/// checks name where they vary them; `check_defaults` and `check_yukawa` check the library's.
+/// (the diagonal form off), pruning off as before Helmholtz CH2.3c's default, and the degree rule
+/// before Helmholtz CH2.3d2's (`DegreeRule::CH4_8B`: Yukawa on the plateau; real and complex k
+/// the default's degrees), which the checks name where they vary them; `check_defaults` and
+/// `check_yukawa` check the library's.
 fn default_builder(scenario: &Scenario) -> HelmholtzFmmBuilder {
     let k = Wavenumber::new(scenario.k.0, scenario.k.1).unwrap();
     HelmholtzFmmBuilder::new(k, scenario.degrees.clone())
@@ -524,6 +526,7 @@ fn default_builder(scenario: &Scenario) -> HelmholtzFmmBuilder {
         .near_wx(WxNear::Off)
         .diagonal(HelmholtzDiagonal::Off)
         .pruning(Pruning::Off)
+        .degree_rule(DegreeRule::CH4_8B)
 }
 
 /// Builds and evaluates; panics on an error.
@@ -4843,6 +4846,10 @@ fn check_table_store(scenario: &Scenario, comm: &SimpleCommunicator) {
             .near_v(VNear::Off)
             .near_wx(WxNear::Off)
             .diagonal(HelmholtzDiagonal::Off)
+            // The degrees of `default_builder` (Helmholtz CH2.3d2): under the default's Yukawa
+            // term the degrees vary with κ a₀, so the doubled κ's levels would not match the
+            // first κ's octave.
+            .degree_rule(DegreeRule::CH4_8B)
             .m2l(HelmholtzM2l::Rotation);
         let (_, fresh) = run(&doubled, &inputs, kind, comm);
         let (fmm, output) = run(
@@ -5199,6 +5206,30 @@ fn check_yukawa(scenario: &Scenario, comm: &SimpleCommunicator) {
         "{}: the default's levels",
         scenario.name
     );
+    // The default's degrees carry the Yukawa term (CH2.3d1's, its damping lowered and made the
+    // default in Helmholtz CH2.3d2): the default rule's degrees on the FMM's domain, never below
+    // the plateau.
+    if let Degrees::Tolerance(epsilon) = scenario.degrees {
+        let expected = scenario
+            .degrees
+            .resolve_with(&DegreeRule::CALIBRATED, &k, fmm.domain(), fmm.nlevels())
+            .unwrap();
+        assert_eq!(fmm.degrees(), &expected[..], "{}", scenario.name);
+        let plateau = DegreeRule::CH4_8B.plateau(epsilon);
+        assert!(
+            fmm.degrees()[2..].iter().all(|&p| p >= plateau),
+            "{}: {:?} below the plateau {plateau}",
+            scenario.name,
+            fmm.degrees()
+        );
+        if rank == 0 {
+            println!(
+                "{}: the library's defaults' degrees {:?} (plateau {plateau})",
+                scenario.name,
+                fmm.degrees()
+            );
+        }
+    }
     drop(fmm);
     let (phi, grad) = errors(scenario, &inputs, &output, 0, comm);
     if rank == 0 {

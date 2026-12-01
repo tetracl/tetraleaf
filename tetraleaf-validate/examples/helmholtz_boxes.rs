@@ -6,8 +6,8 @@
 //!     [--study single|levels|m2l|levels,m2l] [--class-runs] [--refine n] [--raise-by d,…]
 //!     [--raise-levels l,…] [--margin m] [--offset x,y,z] [--leaf-size n] [--raise-factor f]
 //!     [--worst n] [--per-box s] [--full-max n]
-//!     [--rule calibrated|ch3-3|ch4-3c2|ch4-3c3|ch2-3d1|γ,α,β,C,a,b,d[,cap[,margin]]] [--threads t]
-//!     [--pruning off|default|θ,…]
+//!     [--rule calibrated|ch3-3|ch4-3c2|ch4-3c3|ch4-8b|ch2-3d1|γ,α,β,C,a,b,d[,cap[,margin]]] [--threads t]
+//!     [--pruning off|default|θ,…] [--yukawa c,c₂]
 //! ```
 //!
 //! Helmholtz CH4.4b (the crosscheck mapped to levels and classes): `--m2l defaults` runs
@@ -36,14 +36,21 @@
 //! `--pruning off|default|θ,…` (Helmholtz CH2.3c; `HelmholtzFmmBuilder::pruning`): every ε and
 //! M2L run at each pruning in turn (`off`, the default here; `default` the library's; θ a
 //! threshold θ_D), the first of each list first; the column "run" names θ_D and the levels pruned.
-//! `--workload w1:<n>` (Helmholtz CH2.3c) is W1's sphere at n points, for Yukawa.
+//! `--workload w1:<n>` (Helmholtz CH2.3c) is W1's sphere at n points, for Yukawa; `w2:<n>` and
+//! `w2:<n>x<r>` (Helmholtz CH2.3d2) W2's sphere at n points with the cap at 10 or r times the
+//! density (`Workload::from_name`).
 //!
 //! `--rule ch3-3` (Helmholtz CH4.3c2) runs CH3.3's degree rule (`DegreeRule::CH3_3`) in place
 //! of the library's default under the same tolerance, for the errors before the refit;
 //! `--rule ch4-3c2` (Helmholtz CH4.3c3) CH4.3c2's rule (`DegreeRule::CH4_3C2`), the default
 //! before CH4.3c3's refit; `--rule ch4-3c3` (Helmholtz CH4.8b) CH4.3c3's rule
-//! (`DegreeRule::CH4_3C3`), the default before CH4.8b's margin; `ch2-3d1` the default with
-//! Yukawa's term (`DegreeRule::CH2_3D1`, Helmholtz CH2.3d1);
+//! (`DegreeRule::CH4_3C3`), the default before CH4.8b's margin; `ch2-3d1` CH2.3d1's rule
+//! (`DegreeRule::CH2_3D1`, Helmholtz CH2.3d1: its Yukawa term, c₂ = 0.15; the default's term since
+//! CH2.3d2 has c₂ = 0.10);
+//! `ch4-8b` (Helmholtz CH2.3d2) CH4.8b's rule (`DegreeRule::CH4_8B`), the default before CH2.3d2
+//! (Yukawa on the plateau);
+//! `--yukawa c,c₂` (Helmholtz CH2.3d2) runs `--rule`'s rule (default: the default's) with the Yukawa
+//! term of those constants (`YukawaTerm { scale: c, damping: c₂ }`), for the term's calibration.
 //! `--rule γ,α,β,C,a,b,d[,cap[,margin]]` a `DegreeRule` of those constants (the refit's offset
 //! varied; margin 0 unless named, so that CH4.8a's named rules repeat).
 //!
@@ -85,10 +92,10 @@ use mpi::Threading;
 use mpi::traits::*;
 use tetraleaf_exec::helmholtz::{
     ChargeKind, DegreeRule, Degrees, HelmholtzM2l, M2lOverride, OverrideM2l, Pruning, Wavenumber,
+    YukawaTerm,
 };
 use tetraleaf_math::Complex;
 use tetraleaf_validate::bench::{cores, cpu_model};
-use tetraleaf_validate::fmm_accuracy::Distribution;
 use tetraleaf_validate::helmholtz_accuracy::{
     Case, Density, Oracle, Problem, Row, Run, complex_k, run_output,
 };
@@ -144,6 +151,9 @@ struct Arguments {
     /// A degree rule in place of the default (`--rule ch3-3` or the constants, Helmholtz
     /// CH4.3c2).
     degree_rule: Option<DegreeRule>,
+    /// `--yukawa c,c₂` (Helmholtz CH2.3d2): the Yukawa term of the rule run (`--rule`'s, or the
+    /// default's), its constants named; `None` the rule's own.
+    yukawa: Option<YukawaTerm>,
     /// `--pruning off|default|θ,…` (Helmholtz CH2.3c): the pruning of Yukawa's coarse levels,
     /// `None` the library's default.
     prunings: Vec<Option<Pruning>>,
@@ -170,25 +180,6 @@ impl Setting {
     }
 }
 
-/// The workload of a name at kD (W1 and W3 resolved depend on it).
-fn workload(name: &str, kd: f64) -> Option<Workload> {
-    let count = |n: &str| n.parse::<usize>().ok().filter(|&n| n > 0);
-    match name.split_once(':') {
-        None => match name {
-            "w1" => Some(Workload::W1),
-            "w2" => Some(Workload::W2),
-            "w3" => Some(Workload::w3_resolved(kd)),
-            _ => None,
-        },
-        Some(("w3", n)) => Some(Workload::W3 { n: count(n)? }),
-        Some(("w1", n)) => Some(Workload::W1n { n: count(n)? }),
-        Some((w4, n)) => Some(Workload::W4 {
-            distribution: Distribution::from_name(w4.strip_prefix("w4-")?)?,
-            n: count(n)?,
-        }),
-    }
-}
-
 /// Parses the options of the module documentation; exits with a message on anything else.
 fn arguments() -> Arguments {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -203,8 +194,8 @@ fn arguments() -> Arguments {
              [--reference-cache dir] [--margin m] \
              [--offset x,y,z] [--leaf-size n|uniform] [--raise-factor f] [--worst n] \
              [--per-box s] [--full-max n] \
-             [--rule calibrated|ch3-3|ch4-3c2|ch4-3c3|ch2-3d1|γ,α,β,C,a,b,d[,cap[,margin]]] [--threads t] \
-             [--pruning off|default|θ,…]; got {args:?}"
+             [--rule calibrated|ch3-3|ch4-3c2|ch4-3c3|ch4-8b|ch2-3d1|γ,α,β,C,a,b,d[,cap[,margin]]] [--threads t] \
+             [--pruning off|default|θ,…] [--yukawa c,c₂]; got {args:?}"
         );
         std::process::exit(2);
     };
@@ -236,6 +227,7 @@ fn arguments() -> Arguments {
         full_max: 200_000,
         threads: 1,
         degree_rule: None,
+        yukawa: None,
         prunings: vec![Some(Pruning::Off)],
     };
     let mut rest = &args[..];
@@ -261,7 +253,7 @@ fn arguments() -> Arguments {
         let ok = match flag.as_str() {
             "--workload" => {
                 parsed.workload = value.clone();
-                workload(value, 1.0).is_some()
+                Workload::from_name(value, 1.0).is_some()
             }
             "--kd" => value.parse().map(|v| parsed.kd = v).is_ok(),
             "--kim" => value.parse().map(|v| parsed.kim = v).is_ok(),
@@ -382,6 +374,7 @@ fn arguments() -> Arguments {
                 "ch3-3" => Some(Some(DegreeRule::CH3_3)),
                 "ch4-3c2" => Some(Some(DegreeRule::CH4_3C2)),
                 "ch4-3c3" => Some(Some(DegreeRule::CH4_3C3)),
+                "ch4-8b" => Some(Some(DegreeRule::CH4_8B)),
                 "ch2-3d1" => Some(Some(DegreeRule::CH2_3D1)),
                 constants => match constants
                     .split(',')
@@ -434,6 +427,18 @@ fn arguments() -> Arguments {
             }
             .map(|r| parsed.degree_rule = r)
             .is_some(),
+            "--yukawa" => match value
+                .split(',')
+                .map(|v| v.parse::<f64>().ok())
+                .collect::<Option<Vec<f64>>>()
+                .as_deref()
+            {
+                Some(&[scale, damping]) if scale > 0.0 && damping >= 0.0 => {
+                    parsed.yukawa = Some(YukawaTerm { scale, damping });
+                    true
+                }
+                _ => false,
+            },
             "--full-max" => value.parse().map(|v| parsed.full_max = v).is_ok(),
             "--threads" => value.parse().map(|v| parsed.threads = v).is_ok(),
             _ => false,
@@ -449,6 +454,12 @@ fn arguments() -> Arguments {
     if parsed.density == Density::PlaneWave && parsed.charges == ChargeKind::Real {
         eprintln!("helmholtz_boxes: a plane wave's trace needs complex charges");
         std::process::exit(2);
+    }
+    if let Some(term) = parsed.yukawa {
+        parsed.degree_rule = Some(DegreeRule {
+            yukawa: Some(term),
+            ..parsed.degree_rule.unwrap_or(DegreeRule::CALIBRATED)
+        });
     }
     parsed
 }
@@ -860,7 +871,7 @@ fn main() {
         eprintln!("helmholtz_boxes: one rank only");
         std::process::exit(2);
     }
-    let workload = workload(&args.workload, args.kd).expect("checked");
+    let workload = Workload::from_name(&args.workload, args.kd).expect("checked");
     let (eps, setting, pruning) = (args.eps[0], args.m2l[0], args.prunings[0]);
     // A run's label: ε, the setting and, where named, the pruning (Helmholtz CH2.3c).
     let label = |eps: f64, setting: Setting, pruning: Option<Pruning>| {

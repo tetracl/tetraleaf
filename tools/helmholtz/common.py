@@ -21,7 +21,12 @@ What it reads (one launch per file, the harness examples of tetraleaf-validate):
 - `helmholtz_boxes`: `boxes_runs` and `boxes_run` (the run rows: degrees, §9.1's ℓ2 errors, the
   worst box over ε, the build and the evaluation);
 - `helmholtz_fmm3d compare`: `compare_rows` (one row per ε and code, ours and FMM3D's variants)
-  and `build_rows` (its "Build" table, one row per ε).
+  and `build_rows` (its "Build" table, one row per ε);
+- `helmholtz_accuracy`, over its runs: `accuracy_worst` (the largest error over ε, φ or ∇φ;
+  Helmholtz CH2.3d2);
+- `helmholtz_calibrate`'s Yukawa level scans: `yukawa_points` (the `point: yukawa` lines), with
+  `plateau` (the default rule's) and `yukawa_degree` (the plateau under the Yukawa term,
+  `DegreeRule::degree_for`; Helmholtz CH2.3d1, CH2.3d2).
 
 Cells are split on every `|`: a cell that holds one (`helmholtz_boxes`' worst-box tables have
 `|v| / r` in their header) shifts the columns after it in `tables`' row dicts. A header name that
@@ -147,6 +152,62 @@ def build_rows(path) -> List[Dict[str, str]]:
             r["ε"] = eps_token(r.get("degrees"))
         rows.append(r)
     return rows
+
+
+def accuracy_worst(path):
+    """The largest error over ε (φ or ∇φ, §9.1's relative ℓ2 over ε) of `helmholtz_accuracy`'s
+    runs: (error / ε, the ε as printed, φ / ε, ∇φ / ε, the degrees by level), or None."""
+    worst = None
+    for r in accuracy_rows(path):
+        eps = number(r["ε"])
+        phi, grad = number(r.get("φ")), number(r.get("∇φ"))
+        if eps is None or phi is None or grad is None:
+            continue
+        e = max(phi, grad) / eps
+        if worst is None or e > worst[0]:
+            worst = (e, r["ε"], phi / eps, grad / eps, r.get("p by level", ""))
+    return worst
+
+
+def plateau(epsilon):
+    """The default degree rule's plateau ⌈0.30 L² + 0.25 L + 2.60⌉, L = log₁₀(1/ε), at least 0
+    (`DegreeRule::plateau`; its ceiling forgives 10⁻⁹)."""
+    l = math.log10(1.0 / epsilon)
+    return max(0, math.ceil(0.30 * l * l + 0.25 * l + 2.60 - 1e-9))
+
+
+def yukawa_degree(kappa_a, kappa_a0, epsilon, c=0.5, c2=0.15):
+    """A Yukawa level's degree under a Yukawa term (`DegreeRule::degree_for`): the plateau at
+    ε min(1, exp(c₂ κ a) / max(1, c κ a₀)); by default CH2.3d1's c = 0.5, c₂ = 0.15 (the library's
+    default term since CH2.3d2 has a lower c₂: `ch2-3d2-tables.py`'s `DEFAULT_C2`)."""
+    return plateau(epsilon * min(1.0, math.exp(c2 * kappa_a) / max(1.0, c * kappa_a0)))
+
+
+def yukawa_points(paths) -> List[Dict]:
+    """The `point: yukawa` lines of `helmholtz_calibrate`'s Yukawa level scans (one file per
+    path, in order): dicts of `file`, `workload` (spaces restored), `density`, `kd`, `level`, `ka`
+    (κ a), `ka0` (κ a 2^level, the domain's), `eps`, `half` (p at ε/2) and `full` (p at ε)."""
+    out = []
+    for path in paths:
+        path = Path(path)
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if not line.startswith("point: yukawa "):
+                continue
+            f = line.split()[2:]
+            workload, density = (f[0].split("/") + ["random"])[:2]
+            out.append({
+                "file": path.name,
+                "workload": workload.replace("_", " "),
+                "density": density,
+                "kd": f[1],
+                "level": int(f[2]),
+                "ka": float(f[3]),
+                "ka0": float(f[3]) * 2 ** int(f[2]),
+                "eps": float(f[4]),
+                "half": int(f[5]),
+                "full": int(f[6]),
+            })
+    return out
 
 
 class BoxesRun(NamedTuple):
@@ -292,6 +353,26 @@ def selftest():
         assert compare_rows(compare)[2].row["run s"] == "failed (no output)"
         assert [(r["ε"], r["first evaluation"]) for r in build_rows(compare)] == [("1e-3", "0.0935")]
         assert compare_rows(boxes) == [] and build_rows(boxes) == []
+
+        worst = accuracy_worst(accuracy)  # ∇φ at 1e-6: 0.309 ε
+        assert worst[1] == "1e-6" and abs(worst[0] - 0.309) < 1e-12 and abs(worst[2] - 0.126) < 1e-12, worst
+        assert accuracy_worst(boxes) is None
+
+        scan = Path(d) / "scans-x.md"
+        scan.write_text(
+            "# scan\n\npoint: yukawa W2_(n_=_30000,_cap_×_100)@n16/constant 0+100i 6 1.3532 1e-6 20 19 34\n"
+            "point: level W1 30 2 6.5 1e-6 18 17 30\n"
+            "point: yukawa W1_(N_=_100000) 0+3i 2 1.299 1e-3 7 6 20\n", encoding="utf-8")
+        pts = yukawa_points([scan])
+        assert [(q["workload"], q["density"], q["level"], q["half"]) for q in pts] == [
+            ("W2 (n = 30000, cap × 100)@n16", "constant", 6, 20), ("W1 (N = 100000)", "random", 2, 7)], pts
+        assert abs(pts[0]["ka0"] - 1.3532 * 64) < 1e-9 and pts[1]["eps"] == 1e-3
+
+    # The plateau and the term by hand (tests/helmholtz/degree.rs' `a_yukawa_term_by_hand`).
+    assert plateau(1e-6) == 15 and plateau(1e-3) == 7 and plateau(1e-8) == 24
+    assert yukawa_degree(1.0, 20.0, 1e-6) == 19 and yukawa_degree(0.0, 20.0, 1e-6) == 20
+    assert yukawa_degree(10.0, 20.0, 1e-8) == 26 and yukawa_degree(16.0, 20.0, 1e-8) == 24
+    assert yukawa_degree(1.0, 2.0, 1e-6) == 15
 
 
 if __name__ == "__main__":
