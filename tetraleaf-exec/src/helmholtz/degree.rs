@@ -95,9 +95,9 @@
 //! at ε min(1, exp(c₂ κ a) / max(1, c κ a₀)), c = 0.5, c₂ = 0.15, which covers every scanned
 //! degree but the plateau's own two at c κ a₀ ≤ 1. Helmholtz CH2.3d2
 //! (`tetraleaf-validate/results/helmholtz-ch2-3d2.md`: W2 at a fixed N, its cap refined 100×, the
-//! box measure, a large named domain) lowered c₂ to 0.125 ([`CH2_3D2_YUKAWA`]: the worst box of W1's
-//! constant density with 16-point leaves, 103.5 ε at κD = 300, 10⁻⁸, lay on a level the damping
-//! had loosened) and made the term the default, so [`Degrees::resolve`] reads the domain's
+//! box measure, a large named domain) lowered c₂ to 0.10 ([`CH2_3D2_YUKAWA`]: the worst box of W1's
+//! constant density with 16-point leaves, 103.5–122 ε at κD = 300–500, 10⁻⁸, lay on a level the
+//! damping had loosened) and made the term the default, so [`Degrees::resolve`] reads the domain's
 //! circumradius a₀ on Yukawa; [`degree`], which has no domain, stays the default at x = Re(k) a, the plateau on
 //! Yukawa.
 //!
@@ -294,13 +294,15 @@ pub const CH2_3D1_YUKAWA: YukawaTerm = YukawaTerm {
 
 /// CH2.3d2's Yukawa term, the default's ([`DegreeRule::CALIBRATED`]; Helmholtz CH2.3d2,
 /// `tetraleaf-validate/results/helmholtz-ch2-3d2.md`): [`CH2_3D1_YUKAWA`] with c₂ lowered from 0.15
-/// to 0.125. Under CH2.3d1's term W1's constant density with 16-point leaves had its worst box at
+/// to 0.10. Under CH2.3d1's term W1's constant density with 16-point leaves had its worst box at
 /// 103.5 ε (κD = 300, 10⁻⁸; §9.1's bound 100 ε), 92 % of it from level 5 (κ a = 8.1), whose
-/// tolerance the damping had loosened; one degree more there gives 73.6 ε, and c₂ ≤ 0.128 gives it.
-/// A smaller c₂ only lowers ε_l, so every degree CH2.3d1's term covered stays covered.
+/// tolerance the damping had loosened. c₂ = 0.125 mended κD = 300 (71.9 ε) but left 119 ε and
+/// 122 ε at κD = 400 and 500; at c₂ = 0.10 the worst box is at most 86.5 ε over κD = 300–1000
+/// (c = 0.75 with c₂ = 0.15 left 122.7 ε at κD = 500). A smaller c₂ only lowers ε_l, so every
+/// degree CH2.3d1's term covered stays covered.
 pub const CH2_3D2_YUKAWA: YukawaTerm = YukawaTerm {
     scale: 0.5,
-    damping: 0.125,
+    damping: 0.10,
 };
 
 /// Yukawa's degrees (k = iκ; Helmholtz CH2.3d1, docs/helmholtz/tasks/CH2.3d1.md): a level's
@@ -395,7 +397,7 @@ impl DegreeRule {
 
     /// CH2.3d1's rule (Helmholtz CH2.3d1, `tetraleaf-validate/results/helmholtz-ch2-3d1.md`):
     /// [`DegreeRule::CH4_8B`] for real and complex k, the plateau plus [`CH2_3D1_YUKAWA`] on Yukawa
-    /// (c₂ = 0.15). Opt-in; CH2.3d2 made the term the default with c₂ = 0.125
+    /// (c₂ = 0.15). Opt-in; CH2.3d2 made the term the default with c₂ = 0.10
     /// ([`DegreeRule::CALIBRATED`]), so this rule's Yukawa degrees are at most the default's.
     pub const CH2_3D1: Self = Self {
         yukawa: Some(CH2_3D1_YUKAWA),

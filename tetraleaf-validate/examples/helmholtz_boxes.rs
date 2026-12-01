@@ -7,7 +7,7 @@
 //!     [--raise-levels l,…] [--margin m] [--offset x,y,z] [--leaf-size n] [--raise-factor f]
 //!     [--worst n] [--per-box s] [--full-max n]
 //!     [--rule calibrated|ch3-3|ch4-3c2|ch4-3c3|ch4-8b|ch2-3d1|γ,α,β,C,a,b,d[,cap[,margin]]] [--threads t]
-//!     [--pruning off|default|θ,…]
+//!     [--pruning off|default|θ,…] [--yukawa c,c₂]
 //! ```
 //!
 //! Helmholtz CH4.4b (the crosscheck mapped to levels and classes): `--m2l defaults` runs
@@ -46,9 +46,11 @@
 //! before CH4.3c3's refit; `--rule ch4-3c3` (Helmholtz CH4.8b) CH4.3c3's rule
 //! (`DegreeRule::CH4_3C3`), the default before CH4.8b's margin; `ch2-3d1` CH2.3d1's rule
 //! (`DegreeRule::CH2_3D1`, Helmholtz CH2.3d1: its Yukawa term, c₂ = 0.15; the default's term since
-//! CH2.3d2 has c₂ = 0.125);
+//! CH2.3d2 has c₂ = 0.10);
 //! `ch4-8b` (Helmholtz CH2.3d2) CH4.8b's rule (`DegreeRule::CH4_8B`), the default before CH2.3d2
 //! (Yukawa on the plateau);
+//! `--yukawa c,c₂` (Helmholtz CH2.3d2) runs `--rule`'s rule (default: the default's) with the Yukawa
+//! term of those constants (`YukawaTerm { scale: c, damping: c₂ }`), for the term's calibration.
 //! `--rule γ,α,β,C,a,b,d[,cap[,margin]]` a `DegreeRule` of those constants (the refit's offset
 //! varied; margin 0 unless named, so that CH4.8a's named rules repeat).
 //!
@@ -90,6 +92,7 @@ use mpi::Threading;
 use mpi::traits::*;
 use tetraleaf_exec::helmholtz::{
     ChargeKind, DegreeRule, Degrees, HelmholtzM2l, M2lOverride, OverrideM2l, Pruning, Wavenumber,
+    YukawaTerm,
 };
 use tetraleaf_math::Complex;
 use tetraleaf_validate::bench::{cores, cpu_model};
@@ -148,6 +151,9 @@ struct Arguments {
     /// A degree rule in place of the default (`--rule ch3-3` or the constants, Helmholtz
     /// CH4.3c2).
     degree_rule: Option<DegreeRule>,
+    /// `--yukawa c,c₂` (Helmholtz CH2.3d2): the Yukawa term of the rule run (`--rule`'s, or the
+    /// default's), its constants named; `None` the rule's own.
+    yukawa: Option<YukawaTerm>,
     /// `--pruning off|default|θ,…` (Helmholtz CH2.3c): the pruning of Yukawa's coarse levels,
     /// `None` the library's default.
     prunings: Vec<Option<Pruning>>,
@@ -189,7 +195,7 @@ fn arguments() -> Arguments {
              [--offset x,y,z] [--leaf-size n|uniform] [--raise-factor f] [--worst n] \
              [--per-box s] [--full-max n] \
              [--rule calibrated|ch3-3|ch4-3c2|ch4-3c3|ch4-8b|ch2-3d1|γ,α,β,C,a,b,d[,cap[,margin]]] [--threads t] \
-             [--pruning off|default|θ,…]; got {args:?}"
+             [--pruning off|default|θ,…] [--yukawa c,c₂]; got {args:?}"
         );
         std::process::exit(2);
     };
@@ -221,6 +227,7 @@ fn arguments() -> Arguments {
         full_max: 200_000,
         threads: 1,
         degree_rule: None,
+        yukawa: None,
         prunings: vec![Some(Pruning::Off)],
     };
     let mut rest = &args[..];
@@ -420,6 +427,18 @@ fn arguments() -> Arguments {
             }
             .map(|r| parsed.degree_rule = r)
             .is_some(),
+            "--yukawa" => match value
+                .split(',')
+                .map(|v| v.parse::<f64>().ok())
+                .collect::<Option<Vec<f64>>>()
+                .as_deref()
+            {
+                Some(&[scale, damping]) if scale > 0.0 && damping >= 0.0 => {
+                    parsed.yukawa = Some(YukawaTerm { scale, damping });
+                    true
+                }
+                _ => false,
+            },
             "--full-max" => value.parse().map(|v| parsed.full_max = v).is_ok(),
             "--threads" => value.parse().map(|v| parsed.threads = v).is_ok(),
             _ => false,
@@ -435,6 +454,12 @@ fn arguments() -> Arguments {
     if parsed.density == Density::PlaneWave && parsed.charges == ChargeKind::Real {
         eprintln!("helmholtz_boxes: a plane wave's trace needs complex charges");
         std::process::exit(2);
+    }
+    if let Some(term) = parsed.yukawa {
+        parsed.degree_rule = Some(DegreeRule {
+            yukawa: Some(term),
+            ..parsed.degree_rule.unwrap_or(DegreeRule::CALIBRATED)
+        });
     }
     parsed
 }

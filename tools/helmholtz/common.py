@@ -178,7 +178,8 @@ def plateau(epsilon):
 
 def yukawa_degree(kappa_a, kappa_a0, epsilon, c=0.5, c2=0.15):
     """A Yukawa level's degree under a Yukawa term (`DegreeRule::degree_for`): the plateau at
-    ε min(1, exp(c₂ κ a) / max(1, c κ a₀)); the default's c = 0.5, c₂ = 0.15 (CH2.3d1)."""
+    ε min(1, exp(c₂ κ a) / max(1, c κ a₀)); by default CH2.3d1's c = 0.5, c₂ = 0.15 (the library's
+    default term since CH2.3d2 has a lower c₂: `ch2-3d2-tables.py`'s `DEFAULT_C2`)."""
     return plateau(epsilon * min(1.0, math.exp(c2 * kappa_a) / max(1.0, c * kappa_a0)))
 
 

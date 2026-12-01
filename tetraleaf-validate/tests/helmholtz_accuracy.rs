@@ -2008,7 +2008,7 @@ fn check_pruning(world: &SimpleCommunicator) {
 }
 
 /// Helmholtz CH2.3d1 and CH2.3d2: the library's default rule carries a Yukawa term since CH2.3d2
-/// (CH2.3d1's with c₂ = 0.125). On W1 at 3,000 points, κD = 30, 10⁻⁶ and 16 points per leaf, every
+/// (CH2.3d1's with c₂ = 0.10). On W1 at 3,000 points, κD = 30, 10⁻⁶ and 16 points per leaf, every
 /// level's degree is the rule's `degree_for` at the level's and the domain's circumradii (κ a,
 /// κ a₀), at least the plateau, above it on some level, within ε; `DegreeRule::CH2_3D1` named gives
 /// its own `degree_for`, at most the default's; `DegreeRule::CH4_8B` (the default before) gives the
@@ -2062,6 +2062,13 @@ fn check_yukawa_rule(world: &SimpleCommunicator) {
         raised |= b.degrees[l] > plateau;
     }
     assert!(raised, "some level above the plateau: {:?}", b.degrees);
+    // The default's c₂ (0.10) below CH2.3d1's (0.15) raises level 2 here (κ a = 6.5: 19 against 18).
+    assert!(
+        (2..b.levels).any(|l| b.degrees[l] > c.degrees[l]),
+        "the default above CH2.3d1's rule on some level: {:?}, {:?}",
+        b.degrees,
+        c.degrees
+    );
     let all = *b.errors.last().expect("errors over all vectors");
     assert!(all[0] <= 1e-6 && all[1] <= 1e-6, "{all:?}");
 }

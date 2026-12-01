@@ -6,6 +6,7 @@ default, from the outputs of tools/helmholtz/ch2-3d2-runs.sh:
     python3 tools/helmholtz/ch2-3d2-tables.py verify <verify-dir>
     python3 tools/helmholtz/ch2-3d2-tables.py boxes <boxes-dir> [boxes|domain]
     python3 tools/helmholtz/ch2-3d2-tables.py scans <scans-dir>
+    python3 tools/helmholtz/ch2-3d2-tables.py measured <scans-dir>…
     python3 tools/helmholtz/ch2-3d2-tables.py wide <verify-dir> [lo,hi]
     python3 tools/helmholtz/ch2-3d2-tables.py cost <dir>…
     python3 tools/helmholtz/ch2-3d2-tables.py time <time-dir>
@@ -21,6 +22,9 @@ default, from the outputs of tools/helmholtz/ch2-3d2-runs.sh:
 - `scans`: the level scans (`point: yukawa`): per tree, density, κD and level, κ a, κ a₀ and at
   each decade of ε the measured degree's excess over the plateau and the default's margin over it
   (the default's degree less the measured); every point the default misses.
+- `measured`: the scans' points above the plateau where c κ a₀ > 1, (κ a, κ a₀, ε, the largest p at
+  ε/2 over the trees and densities), as Rust tuples for `tetraleaf-exec`'s
+  `tests/helmholtz/degree.rs` (`MEASURED_YUKAWA_REFINED`; `ch2-3d1-tables.py fit`'s format).
 - `wide`: the levels with V pairs at κ a in [lo, hi] (default 16, 32) that the default leaves
   unpruned, from `verify`'s "M2L per level" tables (κ a = κ √3 / 2^(l+1) on the points' bounding
   cube, about the unit cube): the pairs' rise of CH2.3d1 against the FMM's levels there.
@@ -159,8 +163,8 @@ def kappa_of(kd):
 
 
 # The default's Yukawa term since CH2.3d2 (`CH2_3D2_YUKAWA`): CH2.3d1's c = 0.5 with c₂ lowered
-# from 0.15 to 0.125.
-DEFAULT_C2 = 0.125
+# from 0.15 to 0.10.
+DEFAULT_C2 = 0.10
 
 
 def print_scans(directory):
@@ -347,6 +351,18 @@ def selftest():
     print("selftest passed")
 
 
+def print_measured(directories):
+    paths = sorted(p for d in directories for p in Path(d).glob("scans-*.md"))
+    best = {}
+    for p in common.yukawa_points(paths):
+        if p["half"] > common.plateau(p["eps"]) and 0.5 * p["ka0"] > 1.0:
+            key = (round(p["ka"], 4), round(p["ka0"], 3), p["eps"])
+            best[key] = max(best.get(key, 0), p["half"])
+    print(f"// {len(best)} points: (κ a, κ a₀, ε, the largest p at ε/2) above the plateau, c κ a₀ > 1")
+    for (ka, ka0, eps), half in sorted(best.items()):
+        print(f"    ({ka}, {ka0}, {eps:.0e}, {half}),")
+
+
 def main(argv):
     if not argv:
         print(__doc__)
@@ -358,6 +374,8 @@ def main(argv):
         print_boxes(argv[1], argv[2] if len(argv) > 2 else "boxes")
     elif cmd == "scans":
         print_scans(argv[1])
+    elif cmd == "measured":
+        print_measured(argv[1:])
     elif cmd == "wide":
         lo, hi = (float(x) for x in (argv[2] if len(argv) > 2 else "16,32").split(","))
         print_wide(argv[1], lo, hi)

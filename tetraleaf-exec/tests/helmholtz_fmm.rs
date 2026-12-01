@@ -5206,8 +5206,9 @@ fn check_yukawa(scenario: &Scenario, comm: &SimpleCommunicator) {
         "{}: the default's levels",
         scenario.name
     );
-    // The default's degrees carry CH2.3d1's Yukawa term (Helmholtz CH2.3d2): the default rule's
-    // degrees on the FMM's domain, never below the plateau.
+    // The default's degrees carry the Yukawa term (CH2.3d1's, its damping lowered and made the
+    // default in Helmholtz CH2.3d2): the default rule's degrees on the FMM's domain, never below
+    // the plateau.
     if let Degrees::Tolerance(epsilon) = scenario.degrees {
         let expected = scenario
             .degrees
@@ -5215,7 +5216,12 @@ fn check_yukawa(scenario: &Scenario, comm: &SimpleCommunicator) {
             .unwrap();
         assert_eq!(fmm.degrees(), &expected[..], "{}", scenario.name);
         let plateau = DegreeRule::CH4_8B.plateau(epsilon);
-        assert!(fmm.degrees()[2..].iter().all(|&p| p >= plateau));
+        assert!(
+            fmm.degrees()[2..].iter().all(|&p| p >= plateau),
+            "{}: {:?} below the plateau {plateau}",
+            scenario.name,
+            fmm.degrees()
+        );
         if rank == 0 {
             println!(
                 "{}: the library's defaults' degrees {:?} (plateau {plateau})",

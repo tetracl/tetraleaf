@@ -555,8 +555,8 @@ below in "The table store").
   on Yukawa, else `degree` at Re(k) a), which `Degrees::resolve_with` calls; `DegreeRule::CH2_3D1`
   (`CH2_3D1_YUKAWA`: c = 0.5, c₂ = 0.15) was opt-in until CH2.3d2. Since Helmholtz CH2.3d2
   (docs/helmholtz/tasks/CH2.3d2.md; tetraleaf-validate/results/helmholtz-ch2-3d2.md) the term is the
-  default with c₂ lowered to 0.125 (`CH2_3D2_YUKAWA`: W1@16's constant density had its worst box at
-  103.5 ε, κD = 300, 10⁻⁸, under c₂ = 0.15, from level 5): `DegreeRule::CALIBRATED` carries it,
+  default with c₂ lowered to 0.10 (`CH2_3D2_YUKAWA`: W1@16's constant density had its worst box at
+  103.5–122 ε, κD = 300–500, 10⁻⁸, under c₂ = 0.15 and 0.125, from level 5): `DegreeRule::CALIBRATED` carries it,
   `CH2_3D1` keeps CH2.3d1's term (its Yukawa degrees at most the default's), and `DegreeRule::CH4_8B` is the
   default before (Yukawa on the plateau; real and complex k the same degrees, bit for bit), kept for
   the runs before and after. `tests/helmholtz_fmm.rs`'s `default_builder` names `CH4_8B` (the settings
@@ -564,8 +564,9 @@ below in "The table store").
   reuse needs the same degree on every level); `check_yukawa` checks the default's degrees on the
   FMM's domain; `tests/helmholtz/degree.rs` (`the_default_carries_the_yukawa_term`) the default against
   the term by hand and `CH4_8B` on the plateau. The free function `degree` has no domain and stays
-  the plateau on Yukawa. `tests/helmholtz/degree.rs` holds it to `MEASURED_YUKAWA` (CH2.3d1's level scans above
-  the plateau where c κ a₀ > 1), the term by hand, monotone in ε, κ a and κ a₀, the plateau where
+  the plateau on Yukawa. `tests/helmholtz/degree.rs` holds it and `CH2_3D1` to `MEASURED_YUKAWA` (CH2.3d1's level scans above
+  the plateau where c κ a₀ > 1) and `MEASURED_YUKAWA_REFINED` (CH2.3d2's, on W2 with its cap
+  refined 100×; `ch2-3d2-tables.py measured`), the term by hand, monotone in ε, κ a and κ a₀, the plateau where
   c κ a₀ ≤ 1, every rule without a term to its degrees, and `resolve_with` on Yukawa reading a₀ as the
   domain's √3 r_0 (`ch2_3d1_reads_the_domains_circumradius`, by hand on two domains).
 - The Helmholtz P2P kernel (Helmholtz CH3.4c; the `helmholtz::operator` module docs, "P2P
