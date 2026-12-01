@@ -51,6 +51,14 @@
 //! from `HelmholtzTables<f64>`), so Classes equals Dense to rounding; at a representative
 //! (element I) into a zero local it is Dense bit for bit.
 //!
+//! # Yukawa
+//!
+//! For Yukawa (k̂₀ = iκ̂₀, Helmholtz CH2.1d1) a class matrix is Dense's one real n × n matrix of
+//! the representative ([`ClassM2l::local_planes`] 1), and [`ClassM2l::m2l`] takes one real
+//! multipole plane into one real local plane: O(Pᵀ), the matrix, O(P), as above. The identity
+//! holds as it stands: Yukawa's factors (i^{n+n′} Ê, 4πκ e^{2β − κ|t|}, s_l^n) are per degree or
+//! depend on |t| only, and Oⁿ acts within a degree. The transforms are the same.
+//!
 //! [`ClassM2l::build_in`] (Helmholtz CH2.2b3a) takes each chosen level's 16 matrices from a
 //! [`TableStore`] where it holds them, keyed by (k̂_l, p_l) apart from Dense's, and the transforms
 //! by their degree, as [`DenseM2l::build_in`](super::dense::DenseM2l::build_in) does:
@@ -432,6 +440,8 @@ pub struct ClassM2l<T: RealScalar> {
     levels: Vec<(usize, Option<Arc<Vec<T>>>)>,
     /// The transforms at the largest degree of the levels with Classes.
     transforms: Option<Arc<CubeTransforms<T>>>,
+    /// The planes of a local: 2, or 1 for Yukawa (Helmholtz CH2.1d1).
+    local_planes: usize,
     /// Per level the build's share (Helmholtz CH2.2b3a).
     report: TableBuild,
     /// Per offset index its class, element P and Pᵀ.
@@ -441,21 +451,35 @@ pub struct ClassM2l<T: RealScalar> {
 impl<T: RealScalar> ClassM2l<T> {
     /// The bytes of one level's 16 matrices at degree p: 16 · 2 (p + 1)⁴ values of T.
     pub fn level_bytes(p: usize) -> usize {
+        Self::level_bytes_for(p, 2)
+    }
+
+    /// The bytes of one level's 16 matrices at degree p into locals of `local_planes` planes
+    /// (2, or 1 for Yukawa; Helmholtz CH2.1d1): 16 · `local_planes` (p + 1)⁴ values of T.
+    pub fn level_bytes_for(p: usize, local_planes: usize) -> usize {
         let n = Layout::new(p).len();
-        M2L_CLASS_COUNT * 2 * n * n * size_of::<T>()
+        M2L_CLASS_COUNT * local_planes * n * n * size_of::<T>()
     }
 
     /// The levels whose matrices fit in `budget` bytes with the transforms of the largest
     /// chosen degree, from the finest level up; never levels 0 and 1 (module documentation,
     /// "Levels and the budget").
     pub fn select(degrees: &[usize], budget: usize) -> Vec<bool> {
+        Self::select_for(degrees, budget, 2)
+    }
+
+    /// As [`select`](Self::select), each level's matrices weighed by
+    /// [`level_bytes_for`](Self::level_bytes_for) with `local_planes` (2, or 1 for Yukawa;
+    /// Helmholtz CH2.1d1); with 2 it is `select`.
+    pub fn select_for(degrees: &[usize], budget: usize, local_planes: usize) -> Vec<bool> {
         let mut chosen = vec![false; degrees.len()];
         let mut left = budget;
         let mut largest: Option<usize> = None;
         let transforms = |p: Option<usize>| p.map_or(0, CubeTransforms::<T>::bytes_for);
         for (l, &p) in degrees.iter().enumerate().skip(2).rev() {
             let grown = largest.map_or(p, |q| q.max(p));
-            let bytes = Self::level_bytes(p) + transforms(Some(grown)) - transforms(largest);
+            let bytes = Self::level_bytes_for(p, local_planes) + transforms(Some(grown))
+                - transforms(largest);
             if bytes <= left {
                 left -= bytes;
                 chosen[l] = true;
@@ -472,8 +496,7 @@ impl<T: RealScalar> ClassM2l<T> {
     /// # Panics
     ///
     /// If `levels` and `degrees` differ in length, level 0 or 1 is chosen, or as
-    /// [`HelmholtzTables::build`](super::HelmholtzTables::build) panics; for Yukawa (Re k̂₀ = 0,
-    /// Helmholtz CH2.1a: its dense M2L is `DenseM2l`'s, these tables a later task's).
+    /// [`HelmholtzTables::build`](super::HelmholtzTables::build) panics.
     pub fn build(k_root: Complex<f64>, degrees: &[usize], levels: &[bool]) -> Self {
         Self::build_on(k_root, degrees, levels, &Serial)
     }
@@ -522,11 +545,6 @@ impl<T: RealScalar> ClassM2l<T> {
         parts: &impl Parts,
         store: Option<&TableStore<T>>,
     ) -> Self {
-        assert!(
-            k_root.re != 0.0,
-            "Yukawa (Re k̂₀ = 0) has no tables here yet: its Dense is CH2.1a's, its batched and \
-             class tables a later task's"
-        );
         assert_eq!(
             levels.len(),
             degrees.len(),
@@ -538,6 +556,8 @@ impl<T: RealScalar> ClassM2l<T> {
             levels.iter().take(2).all(|&on| !on),
             "no class M2L on levels 0 and 1: they have no V list"
         );
+        // As `HelmholtzTables`: Re k = 0 is Yukawa's real path, one local plane.
+        let local_planes = if k_root.re == 0.0 { 1 } else { 2 };
         let offsets = (0..M2L_OFFSET_COUNT)
             .map(|d| {
                 let (class, element) = class_of(d);
@@ -592,6 +612,7 @@ impl<T: RealScalar> ClassM2l<T> {
         Self {
             levels: degrees.iter().copied().zip(matrices).collect(),
             transforms,
+            local_planes,
             offsets,
             report,
         }
@@ -613,6 +634,12 @@ impl<T: RealScalar> ClassM2l<T> {
     /// The degree p_l of `level`.
     pub fn degree(&self, level: usize) -> usize {
         self.levels[level].0
+    }
+
+    /// The planes of a local: 1 for Yukawa (a real n × n matrix per class), else 2 (module
+    /// documentation, "Yukawa").
+    pub fn local_planes(&self) -> usize {
+        self.local_planes
     }
 
     /// Whether `level` has class tables.
@@ -650,7 +677,7 @@ impl<T: RealScalar> ClassM2l<T> {
                 .map_or(0, |t| CubeTransforms::<T>::bytes_for(t.p()))
     }
 
-    /// The 2n × n matrix of `class` on `level`, column-major, in
+    /// The 2n × n matrix of `class` on `level` (Yukawa's n × n), column-major, in
     /// [`DenseM2l`](super::dense::DenseM2l)'s layout: bit for bit `DenseM2l::matrix` of the
     /// class's representative.
     ///
@@ -663,7 +690,7 @@ impl<T: RealScalar> ClassM2l<T> {
         let matrices = matrices
             .as_deref()
             .unwrap_or_else(|| panic!("no class M2L on level {level}"));
-        let size = 2 * Layout::new(*p).len().pow(2);
+        let size = self.local_planes * Layout::new(*p).len().pow(2);
         &matrices[class * size..(class + 1) * size]
     }
 
@@ -674,13 +701,14 @@ impl<T: RealScalar> ClassM2l<T> {
 
     /// M2L on `level` at the offset index `d`: adds the translations of `vectors`
     /// multipoles of `planes` planes (2, or 1 for the real multipoles of real k and real
-    /// charges) to the target's `vectors` complex locals (module documentation,
-    /// "Application"). Allocates nothing.
+    /// charges) to the target's `vectors` complex locals, or for Yukawa of `vectors` real
+    /// multipoles to as many real locals (module documentation, "Application" and "Yukawa").
+    /// Allocates nothing.
     ///
     /// # Panics
     ///
-    /// If `level` has no class tables, d ≥ 316, `planes` is not 1 or 2, a slice is not
-    /// `vectors` expansions at the level's degree, or `scratch` is for a smaller degree.
+    /// If `level` has no class tables, d ≥ 316, `planes` is not 1 or 2 (1 for Yukawa), a slice
+    /// is not `vectors` expansions at the level's degree, or `scratch` is for a smaller degree.
     #[allow(clippy::too_many_arguments)]
     pub fn m2l(
         &self,
@@ -696,18 +724,23 @@ impl<T: RealScalar> ClassM2l<T> {
         let a = self.matrix(level, class);
         let transforms = self.transforms.as_ref().expect("a level with classes");
         assert!(matches!(planes, 1 | 2), "{planes} multipole planes");
+        assert!(
+            self.local_planes == 2 || planes == 1,
+            "Yukawa's M2L takes one multipole plane, got {planes}"
+        );
         let n = Layout::new(self.levels[level].0).len();
+        let rows = self.local_planes * n;
         assert_eq!(multipole.len(), vectors * planes * n, "multipole length");
-        assert_eq!(local.len(), vectors * 2 * n, "local length");
+        assert_eq!(local.len(), vectors * rows, "local length");
         assert!(
             scratch.rotated.len() >= 2 * n,
             "scratch for a degree below the level's"
         );
         let rotated = &mut scratch.rotated[..planes * n];
-        let translated = &mut scratch.translated[..2 * n];
+        let translated = &mut scratch.translated[..rows];
         for (m, l) in multipole
             .chunks_exact(planes * n)
-            .zip(local.chunks_exact_mut(2 * n))
+            .zip(local.chunks_exact_mut(rows))
         {
             rotated.fill(T::zero());
             for (x, out) in m.chunks_exact(n).zip(rotated.chunks_exact_mut(n)) {

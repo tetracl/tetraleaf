@@ -107,14 +107,7 @@ impl<T: RealScalar> Family<T> for BatchedM2l<T> {
     fn bits(&self, degrees: &[usize]) -> Vec<u64> {
         (0..degrees.len())
             .filter(|&l| self.is_batched(l))
-            .flat_map(|l| {
-                (0..M2L_OFFSET_COUNT).flat_map(move |d| {
-                    let (a_r, a_i) = self.planes(l, d);
-                    let mut bits = to_bits(a_r);
-                    bits.extend(to_bits(a_i));
-                    bits
-                })
-            })
+            .flat_map(|l| (0..M2L_OFFSET_COUNT).flat_map(move |d| to_bits(self.matrix(l, d))))
             .collect()
     }
 }
@@ -234,8 +227,11 @@ fn each_matrix_family_in_a_store_is_its_build_without_one() {
         check_family::<f32, DenseM2l<f32>>(k);
         check_family::<f32, ClassM2l<f32>>(k);
     }
-    // Yukawa: Dense alone has its tables (CH2.1a).
+    // Yukawa: Dense (CH2.1a), Batched and Classes (CH2.1d1), one local plane.
     check_family::<f64, DenseM2l<f64>>(C::new(0.0, 8.0));
+    check_family::<f64, BatchedM2l<f64>>(C::new(0.0, 8.0));
+    check_family::<f64, ClassM2l<f64>>(C::new(0.0, 8.0));
+    check_family::<f32, ClassM2l<f32>>(C::new(0.0, 8.0));
     check_family::<f32, BatchedM2l<f32>>(C::new(8.0, 1.0));
 }
 
