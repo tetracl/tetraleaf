@@ -4846,6 +4846,10 @@ fn check_table_store(scenario: &Scenario, comm: &SimpleCommunicator) {
             .near_v(VNear::Off)
             .near_wx(WxNear::Off)
             .diagonal(HelmholtzDiagonal::Off)
+            // The degrees of `default_builder` (Helmholtz CH2.3d2): under the default's Yukawa
+            // term the degrees vary with κ a₀, so the doubled κ's levels would not match the
+            // first κ's octave.
+            .degree_rule(DegreeRule::CH4_8B)
             .m2l(HelmholtzM2l::Rotation);
         let (_, fresh) = run(&doubled, &inputs, kind, comm);
         let (fmm, output) = run(
