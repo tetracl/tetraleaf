@@ -714,6 +714,32 @@ fn ch2_3d1_on_yukawa() {
     }
 }
 
+/// `Degrees::resolve_with` under CH2.3d1's rule on Yukawa reads a₀ as the domain's circumradius,
+/// √3 r_0: by hand on the unit cube at κ = 40 (κ a₀ = 34.64; level 2: κ a = 8.66, ε_l = 10⁻⁶ ·
+/// e^{1.299} / 17.32 = 2.1 · 10⁻⁷, the plateau there 18), the same degrees on a cube of side 4 at
+/// κ = 10 (the same κ a and κ a₀), and the plateau at κ = 1 (c κ a₀ ≤ 1).
+#[test]
+fn ch2_3d1_reads_the_domains_circumradius() {
+    let rule = DegreeRule::CH2_3D1;
+    let resolve = |kappa: f64, side: f64| {
+        let k = Wavenumber::new(0.0, kappa).unwrap();
+        let domain = Domain::new(&PhysicalBox::new([0.0, 0.0, 0.0, side, side, side])).unwrap();
+        Degrees::Tolerance(1e-6)
+            .resolve_with(&rule, &k, &domain, 7)
+            .unwrap()
+    };
+    assert_eq!(resolve(40.0, 1.0), [0, 0, 18, 19, 20, 20, 20]);
+    assert_eq!(resolve(10.0, 4.0), [0, 0, 18, 19, 20, 20, 20]);
+    assert_eq!(resolve(1.0, 1.0), [0, 0, 15, 15, 15, 15, 15]);
+    // The default leaves Yukawa on the plateau.
+    let k = Wavenumber::new(0.0, 40.0).unwrap();
+    let domain = Domain::new(&PhysicalBox::new([0.0, 0.0, 0.0, 1.0, 1.0, 1.0])).unwrap();
+    assert_eq!(
+        Degrees::Tolerance(1e-6).resolve(&k, &domain, 7).unwrap(),
+        [0, 0, 15, 15, 15, 15, 15]
+    );
+}
+
 /// CH2.3d1's level scans on Yukawa (tetraleaf-validate/results/helmholtz-ch2-3d1.md): every
 /// degree above the plateau, (κ a, κ a₀, ε, the largest p at ε/2 over the trees and densities),
 /// where c κ a₀ > 1. Two points above the plateau lie below (κ a₀ = 0.009 and 0.866, 16 at 10⁻⁶,

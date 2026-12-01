@@ -920,7 +920,7 @@ w1:<n>` and `--leaf-size n` (the workload field ending `@n<n>`); `--rule ch2-3d1
 plateau, the rule's `degree_for` per level, some level above the plateau, within ε.
 `tools/helmholtz/ch2-3d1-runs.sh` runs the task's stages (`smoke`, `scans` with `SCAN_ARGS`,
 `verify`), `ch2-3d1-tables.py` makes the report's tables and fits the term (`scans`, `fit`, `levels`,
-`pairs`, `verify`). Its report is `results/helmholtz-ch2-3d1.md`.
+`pairs`, `verify`, `cost`). Its report is `results/helmholtz-ch2-3d1.md`.
 
 Since Phase 3, building this crate, and so `cargo test -p tetraleaf-validate`, needs an MPI
 installation. Tests that run an FMM initialise MPI, at most one test per test

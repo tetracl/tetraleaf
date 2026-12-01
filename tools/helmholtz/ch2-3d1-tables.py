@@ -9,6 +9,7 @@ the outputs of tools/helmholtz/ch2-3d1-runs.sh and of the `helmholtz_yukawa_pair
     python3 tools/helmholtz/ch2-3d1-tables.py levels <scans-dir> <workload> <density>
     python3 tools/helmholtz/ch2-3d1-tables.py pairs <pairs.md>
     python3 tools/helmholtz/ch2-3d1-tables.py verify <verify-dir>
+    python3 tools/helmholtz/ch2-3d1-tables.py cost <verify-dir>…
     python3 tools/helmholtz/ch2-3d1-tables.py selftest
 
 - `scans`: the FMM's level scans (`point: yukawa` lines): per density, κ a band and decade of ε the
@@ -23,6 +24,9 @@ the outputs of tools/helmholtz/ch2-3d1-runs.sh and of the `helmholtz_yukawa_pair
   excess grows with κD on a level, not with κ a).
 - `pairs`: the pair evidence: per chain, decade and κ a the degree in the near scale and its rise
   over the smallest κ a, beside the kernel scale's and the own field's degrees.
+- `cost`: build s + evaluate s of each run row (one per tree, κD, density and ε) under `ch2-3d1`
+  over the same row under `calibrated`; per κD the geometric mean and the largest, over both
+  densities and over each (one launch each: indicative).
 - `verify`: `helmholtz_accuracy` under each rule: per tree, κD, density and rule the largest error
   over ε (φ or ∇φ) over the six ε, the cases above ε, and the rules side by side.
 
@@ -311,6 +315,43 @@ def print_verify(directory):
         print(f"- {r}: {len(n)} cases, {len(above)} above ε, largest {largest:.3f} ε")
 
 
+def cost_ratios(directories):
+    """{(κD, density): [ratios]} of build s + evaluate s, `ch2-3d1` over `calibrated`, per run row
+    (tree, κD, density, ε)."""
+    seconds = {}
+    for directory in directories:
+        for path in sorted(Path(directory).glob("verify-*.md")):
+            m = _NAME.search(path.name)
+            if not m:
+                continue
+            for r in common.accuracy_rows(path):
+                eps, b, e = r["ε"], common.number(r["build s"]), common.number(r["evaluate s"])
+                if eps is None or b is None or e is None:
+                    continue
+                seconds[(m["tree"], float(m["kappa"]), m["density"], eps, m["rule"])] = b + e
+    out = {}
+    for (tree, kappa, density, eps, rule), t in seconds.items():
+        base = seconds.get((tree, kappa, density, eps, "calibrated"))
+        if rule == "ch2-3d1" and base:
+            out.setdefault((kappa, density), []).append(t / base)
+    return out
+
+
+def print_cost(directories):
+    ratios = cost_ratios(directories)
+    kappas = sorted({k for k, _ in ratios})
+    gm = lambda v: math.exp(sum(map(math.log, v)) / len(v))
+    print("| | " + " | ".join(f"κD = {k:g}" for k in kappas) + " |")
+    print("| --- |" + " ---: |" * len(kappas))
+    for label, densities in (("both", ("random", "constant")), ("random", ("random",)), ("constant", ("constant",))):
+        cells = [sum((ratios.get((k, d), []) for d in densities), []) for k in kappas]
+        print(f"| {label}: geometric mean | " + " | ".join(f"{gm(v):.2f}" if v else "–" for v in cells) + " |")
+        print(f"| {label}: largest | " + " | ".join(f"{max(v):.2f}" if v else "–" for v in cells) + " |")
+    n = sum(len(v) for v in ratios.values())
+    print()
+    print(f"{n} run rows (tree, κD, density, ε) under both rules")
+
+
 def selftest():
     assert plateau(1e-6) == 15 and plateau(1e-3) == 7 and plateau(1e-8) == 24
     assert band_of(1.0, [1, 2]) == 0 and band_of(1.5, [1, 2]) == 1 and band_of(3, [1, 2]) is None
@@ -350,6 +391,8 @@ def main(argv):
         print_pairs(argv[1])
     elif cmd == "verify":
         print_verify(argv[1])
+    elif cmd == "cost":
+        print_cost(argv[1:])
     elif cmd == "selftest":
         selftest()
     else:

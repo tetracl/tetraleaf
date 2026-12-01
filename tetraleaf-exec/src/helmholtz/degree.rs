@@ -275,8 +275,9 @@ pub struct DegreeRule {
 /// CH2.3d1's Yukawa term ([`DegreeRule::CH2_3D1`]; its report): c = 0.5, c₂ = 0.15, fitted to
 /// the FMM's level scans on Yukawa (W1, W3, W4's sphere and clusters at 10⁵ with the default leaves,
 /// W1 and W3 with 16 points per leaf; κD 10⁻²–10³; both densities; 1,763 points at ε/2, one level
-/// at a time): the least c, and at it the largest c₂, under which the term covers every point that
-/// the plateau alone covers where c κ a₀ ≤ 1.
+/// at a time): on the grid c ∈ {0.25, 0.35, 0.5, 0.75, 1}, c₂ ∈ {0, 0.1, …, 0.5}, the least c, and at
+/// it the largest c₂, under which the term covers every point but those with c κ a₀ ≤ 1, where it is
+/// the plateau (two, +1 at 10⁻⁶: the plateau's own misses).
 pub const CH2_3D1_YUKAWA: YukawaTerm = YukawaTerm {
     scale: 0.5,
     damping: 0.15,

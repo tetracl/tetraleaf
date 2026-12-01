@@ -6064,11 +6064,13 @@ request, using this template:
     `common.py`).
   - Report `tetraleaf-validate/results/helmholtz-ch2-3d1.md`; record `docs/helmholtz/tasks/CH2.3d1.md`.
 - Results (pairs on the M6; Kathleen jobs 677775–677776, 677975–677978, 678098–678101, 1 × 40):
-  - **The misses are the field's norm, not κ a.** 1,763 level-scan points (six trees, κD 10⁻²–10³,
-    both densities, six ε): random charges need at most +1 over the plateau anywhere; the constant
-    density's deep levels need more as κD grows on the same level (W1 with 16-point leaves, level 6,
-    at 10⁻⁶: 0, +2, +3, +5, +5, +8 at κD 3–300), already +3 at κ a = 0.4. Under damping the constant
-    density's field shrinks by about κ a₀ against a level's contributions.
+  - **The misses follow κ a₀, not κ a.** 1,763 level-scan points (six trees, κD 10⁻²–10³, both
+    densities, six ε): random charges need at most +1 over the plateau anywhere; every excess above +2
+    is the constant density on W1 with 16-point leaves, levels 5 and 6; at matched κ a it differs by
+    κD (κ a ≈ 0.65: −2 on level 2 at κD = 3, +5 on level 6 at κD = 50); level 6 at 10⁻⁶ needs 0, +2,
+    +3, +5, +5, +8 at κD 3–300, already +3 at κ a = 0.4. Our reading, not measured directly: under
+    damping the constant density's field shrinks by about κ a₀ against a level's contributions (depth
+    and κ a₀ not separated: CH2.3d2's refined tree).
   - **The rule**: the plateau at ε min(1, e^{c₂ κ a} / max(1, c κ a₀)); c = 0.5 the least scale
     without a miss of its own, c₂ = 0.15 the most damping relief at it; every point covered but the
     plateau's own two (+1 at 10⁻⁶, random charges, c κ a₀ ≤ 1). A (κ a, ε) table zigzagged and was
@@ -6076,17 +6078,20 @@ request, using this template:
   - **Full FMM**: under the rule 164 cases (W1, W3, W4's sphere, Plummer, clusters and cube at 10⁵,
     W1 and W3 with 16-point leaves, W3 at 10⁶, κD 10⁻²–10³; W1 at 10⁶, κD = 100; both densities, six
     ε) within ε, at most 0.306 ε; the default misses the record's five (1.01–2.94 ε), taken to
-    0.04–0.19 ε. Build plus evaluation 0.99–1.02× at κD ≤ 3, 1.10–1.27× (geometric means) at κD ≥ 10,
-    at most 1.71× (one launch each, indicative).
+    0.04–0.19 ε. Build plus evaluation 0.99–1.02× at κD ≤ 3, 1.08–1.22× (geometric means) at κD ≥ 10,
+    at most 1.71× (one launch each, indicative; `ch2-3d1-tables.py cost`).
   - **Pairs** (near scale): +0 to +5 over κ a → 0, the most at 10⁻⁸ and κ a ≥ 16, where the FMM's
-    level scans lie 9–15 below the rule; the FMM's binds (question 2).
+    level scans lie 9–18 below the rule; the pairs' degrees, about twice the rule's at every κ a, do
+    not enter it and the FMM's binds (question 2).
   - The first scan jobs ran W3 with 16-point leaves at an hour a launch (every held level at S7's
     46) and were cancelled after 5 h 24 min; it ran again with the held levels at 36, 4–29 min a
     launch, the hold checked point for point on W1@16 at κD = 30.
 - Tests:
   - `tetraleaf-exec` `tests/helmholtz/degree.rs`: `rules_without_a_yukawa_term_are_unchanged`,
     `a_yukawa_term_by_hand`, `ch2_3d1_on_yukawa` (plateau floor and region, monotone in ε, κ a, κ a₀),
-    `ch2_3d1_covers_the_measured_yukawa_degrees` (`MEASURED_YUKAWA`, 63 points).
+    `ch2_3d1_covers_the_measured_yukawa_degrees` (`MEASURED_YUKAWA`, 63 points),
+    `ch2_3d1_reads_the_domains_circumradius` (`resolve_with` by hand on two domains). Not built as
+    planned: the pair chain against S7's real-k curve, the harness's smoke scan (the plan's As built).
   - `tetraleaf-validate`: `helmholtz_yukawa_pairs`' unit tests (the chains against the direct sum, the
     scales by hand, falling with p); `tests/helmholtz_accuracy.rs` `check_yukawa_rule` (W1 at 3,000
     points, κD = 30, 10⁻⁶, 16-point leaves).
@@ -6097,6 +6102,10 @@ request, using this template:
   - Opt-level 0: `tetraleaf-validate`'s `helmholtz_accuracy` at one rank 456.8 s at load 2–4 (385 s at
     CH2.2b3b, before CH2.3c's `check_pruning`; 26.4 s at opt-level 1); `tetraleaf-exec`'s degree tests
     21 s.
+  - A self-review by a subagent: the cost ratios (recomputed by the new `cost` subcommand, a little
+    lower), the dropped tests unrecorded, the mechanism stated too strongly, the pairs' role, 9–15
+    (9–18), wording: fixed; a `resolve_with` test on Yukawa added. Left for CH2.3d2: depth against κ a₀;
+    the plateau's own +1 on W1@16's level 6.
 - Decisions: pending, the PR's questions 1–4 (the rule's form and constants; the FMM binding over the
   pairs; the cost on random charges; proposal §3.5's (k a_l, ε) amended for κ a₀ on Yukawa).
 - Laplace: not touched (`tetraleaf-exec`'s `helmholtz::degree`, the harness, `tools/helmholtz/`).

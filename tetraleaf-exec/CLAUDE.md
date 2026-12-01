@@ -556,7 +556,8 @@ below in "The table store").
   (`CH2_3D1_YUKAWA`: c = 0.5, c₂ = 0.15) is opt-in until CH2.3d2's sign-off; the default is
   unchanged. `tests/helmholtz/degree.rs` holds it to `MEASURED_YUKAWA` (CH2.3d1's level scans above
   the plateau where c κ a₀ > 1), the term by hand, monotone in ε, κ a and κ a₀, the plateau where
-  c κ a₀ ≤ 1, and every rule without a term to its degrees.
+  c κ a₀ ≤ 1, every rule without a term to its degrees, and `resolve_with` on Yukawa reading a₀ as the
+  domain's √3 r_0 (`ch2_3d1_reads_the_domains_circumradius`, by hand on two domains).
 - The Helmholtz P2P kernel (Helmholtz CH3.4c; the `helmholtz::operator` module docs, "P2P
   kernel"; docs/helmholtz/tasks/CH3.4c.md): `HelmholtzOperator::with_p2p` and
   `HelmholtzFmmBuilder::p2p_kernel` take Laplace's `P2pChoice` (default `Auto`):

@@ -449,7 +449,7 @@ history (`git show 8475009:docs/helmholtz/roadmap.md`).
   10⁻⁶; report §5) with the evaluation already 0.96–0.99× the off run's. `tetraleaf-plan`'s
   interface (its exchange lists by level). *Needs:* CH2.3c. *Machines:* Kathleen. Added at CH2.3c
   (its question 3; the user on #285, 2026-11-30: "Q1-3 as recommended"), off the priority list.
-- CH2.3d The calibration of p_l on Yukawa, on the worst cases.** *Done when:* the relative
+- CH2.3d The calibration of p_l on Yukawa, on the worst cases. *Done when:* the relative
   error within target for κD from 10⁻² to 10³ under the degrees as calibrated (a Yukawa rule in κ a,
   or the plateau kept, for sign-off), on the pair evidence and the FMM's. Also (the H4 gate's second run, the user on #262, 2026-11-25: "Accept all (Recommended)"; review 2026-11-25, A12 and M18): the FMM checked
   with the constant density beside the random charges, on W2 beside W1, W3 and W4, at all six ε of D1, with the
@@ -477,8 +477,10 @@ history (`git show 8475009:docs/helmholtz/roadmap.md`).
   are; the term the default (`DegreeRule::CALIBRATED`), times against the plateau. Also (CH2.3d1, report
   §2, §4.2, §5): the term reads κ a₀ (the domain), so a domain much larger than the points' extent
   (a named domain, W2's cap) tightens it most: check one; the pair evidence's rise at κ a = 16–32 (+5 at
-  10⁻⁸) against the FMM's levels there; random charges pay 1.10–1.27× at κD ≥ 10 for the constant
-  density's degrees, timed against the plateau with the default. *Needs:* CH2.3d1.
+  10⁻⁸) against the FMM's levels there; random charges pay 1.09–1.22× at κD ≥ 10 for the constant
+  density's degrees, timed against the plateau with the default; the excess lay on one tree's deepest
+  levels (W1, 16-point leaves), so the refined tree separates depth from κ a₀; the plateau misses ε/2
+  by one on that tree's level 6 at 10⁻⁶ with random charges at every κD (the FMM within 0.17 ε). *Needs:* CH2.3d1.
   *Machines:* Kathleen. *Sign-off:* the degrees.
 - [ ] **CH2.5 Gate: Yukawa against FMM3D.** *Done when:* both codes against the same sampled
   direct sum over κD on W1 and W3, and the full-target crosscheck. CH1.4's R12 found FMM3D
