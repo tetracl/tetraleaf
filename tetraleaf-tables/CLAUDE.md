@@ -31,7 +31,8 @@ CH2.1e (`LeafL2p` on Yukawa); Helmholtz CH2.2a (`helmholtz::store`, the RCR tabl
 per level in a store shared by builds); Helmholtz CH2.2b2 (the diagonal form's tables in that store);
 Helmholtz CH2.2b3a (Dense's, Batched's, Classes' and the exponential M2L's tables in that store);
 Helmholtz CH2.2c (`TableStore::begin_build`, one store build over several `build_in` calls);
-Helmholtz CH2.3b (`helmholtz::range`, the f64 range of the RCR tables).
+Helmholtz CH2.3b (`helmholtz::range`, the f64 range of the RCR tables); Helmholtz CH2.1d1 (Yukawa's
+one-plane Batched and Classes tables).
 
 ## Rules
 - Read docs/CONVENTIONS.md before changing any formula; never change a convention here.
@@ -163,7 +164,7 @@ Helmholtz CH2.3b (`helmholtz::range`, the f64 range of the RCR tables).
   f64 and rounded once, applied by the real step; M2L from one multipole plane (two refused) into
   one local plane, `m2l_contribution_len` counting it. `DenseM2l` then holds one real n × n matrix
   per offset (`local_planes`, `level_bytes_for`, `select_for`; `level_bytes` and `select` the
-  two-plane case, unchanged); `BatchedM2l` and `ClassM2l` refuse Yukawa (a later task).
+  two-plane case, unchanged); `BatchedM2l` and `ClassM2l` refused Yukawa until CH2.1d1 (below).
   `tests/helmholtz/yukawa.rs` checks M2M, L2L (8 octants, rectangular and raised degrees) and M2L
   (316 offsets) against `rcr`'s `_yukawa` forms in the FMM-weighted measure within `BOUND` × the
   conditioning at κ̂₀ = 0.01, 2, 40 (κ̂ a 10⁻³ to 17; at most 6.7e-15 on the M6) and under strong
@@ -171,6 +172,16 @@ Helmholtz CH2.3b (`helmholtz::range`, the f64 range of the RCR tables).
   relative to the output, 1.3e-15), Dense against Rotation and `rcr`, the vectors, stored blocks,
   contributions and the build in parts bit for bit, f32, the bytes and the selection, and the
   refusals; `print_the_hashes` gave `main`'s hashes for real and complex k after the change.
+  Since Helmholtz CH2.1d1 (docs/helmholtz/tasks/CH2.1d1.md) `BatchedM2l` and `ClassM2l` build
+  Yukawa's one-plane tables too (`local_planes` 1, `level_bytes_for`, `select_within_for` and
+  `select_for`; the two-plane functions unchanged): Batched stores Dense's n × n matrix as it lies
+  (`matrix(level, d)`; `planes` refuses one plane), Classes the 16 representatives' n × n matrices
+  with the same transforms (§3.12's identity holds: Yukawa's factors are per degree or per |t|), its
+  `m2l` from one multipole plane into one real local. `tests/helmholtz/yukawa.rs` checks Batched
+  Dense's matrices bit for bit and Classes against Dense and Rotation on the 316 offsets of levels
+  2–4 (κ̂₀ 0.01, 2, 40; at most 3.4e-15 over the conditioning on the M6, `BOUND` 2e-13), representatives
+  Dense bit for bit, f32, bytes, selection and the refusals; `m2l_store.rs` both on Yukawa cold, warm
+  and threaded; `print_the_hashes` gave `main`'s hashes after the change.
   `helmholtz::dense` (Helmholtz CH3.2a; its module docs): `DenseM2l`, per level and offset
   the complex M2L as one 2n × n column-major matrix [A_r; A_i], column j Rotation's M2L of
   e_j built by `HelmholtzTables<f64>` and rounded to T (so Dense equals Rotation to
