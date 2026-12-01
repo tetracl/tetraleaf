@@ -91,7 +91,6 @@ use tetraleaf_exec::geometry::{Domain, radius};
 use tetraleaf_exec::helmholtz::{ChargeKind, DegreeRule, Degrees, HelmholtzM2l};
 use tetraleaf_exec::operator::P2pChoice;
 use tetraleaf_validate::bench::{cores, cpu_model, target};
-use tetraleaf_validate::fmm_accuracy::Distribution;
 use tetraleaf_validate::helmholtz_accuracy::{
     BUILD_PARTS, Case, Density, Oracle, Problem, Row, complex_k, run_output,
 };
@@ -122,24 +121,6 @@ struct Arguments {
     evaluations: usize,
     c_leaf: Option<f64>,
     degree_rule: Option<DegreeRule>,
-}
-
-/// The workload of a name at kD (W1 and W3 resolved depend on it).
-fn workload(name: &str, kd: f64) -> Option<Workload> {
-    let count = |n: &str| n.parse::<usize>().ok().filter(|&n| n > 0);
-    match name.split_once(':') {
-        None => match name {
-            "w1" => Some(Workload::W1),
-            "w2" => Some(Workload::W2),
-            "w3" => Some(Workload::w3_resolved(kd)),
-            _ => None,
-        },
-        Some(("w3", n)) => Some(Workload::W3 { n: count(n)? }),
-        Some((w4, n)) => Some(Workload::W4 {
-            distribution: Distribution::from_name(w4.strip_prefix("w4-")?)?,
-            n: count(n)?,
-        }),
-    }
 }
 
 /// Parses the options of the module documentation; exits with a message on anything else.
@@ -184,7 +165,7 @@ fn arguments() -> Arguments {
         let ok = match flag.as_str() {
             "--workload" => {
                 parsed.workload = value.clone();
-                workload(value, 1.0).is_some()
+                Workload::from_name(value, 1.0).is_some()
             }
             "--kd" => value.parse().map(|v| parsed.kd = v).is_ok(),
             "--kim" => value.parse().map(|v| parsed.kim = v).is_ok(),
@@ -600,7 +581,7 @@ fn errors(arguments: &Arguments, case: &Case, problem: &Problem, workload: Workl
 
 fn main() {
     let arguments = arguments();
-    let workload = workload(&arguments.workload, arguments.kd).expect("checked");
+    let workload = Workload::from_name(&arguments.workload, arguments.kd).expect("checked");
     let mut case = if arguments.defaults {
         Case::defaults
     } else {

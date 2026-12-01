@@ -10,10 +10,12 @@
 //! | W1 | a sphere surface of diameter D, quasi-uniform (Fibonacci), ten per wavelength | ⌈100 (kD)²/(4π)⌉ ≈ 7.96 (kD)² |
 //! | W1 at n | W1's sphere at a fixed N ([`Workload::W1n`]; Yukawa, Helmholtz CH2.1b) | `n` |
 //! | W2 | W1 with the polar cap of half-angle 30° about +z at ten times the density | about 1.6 N(W1) |
+//! | W2 at n | W2's sphere at a fixed n, the cap at r times the density ([`Workload::W2n`]; Yukawa, Helmholtz CH2.3d2) | about (1 + (r − 1) · 0.067) n |
 //! | W3 | uniform random points in the cube | `n`; [`Workload::w3_resolved`] at ten per wavelength |
 //! | W4 | a distribution of the Laplace gates ([`Distribution`]) | `n` |
 //!
-//! Charges are not part of a workload yet. The module is MPI-free.
+//! Charges are not part of a workload yet. The module is MPI-free. [`Workload::from_name`] reads
+//! the examples' `--workload` names.
 //!
 //! ```
 //! use tetraleaf_validate::helmholtz_workloads::{Workload, w1_count};
@@ -55,6 +57,16 @@ pub enum Workload {
     },
     /// W2: W1 with the polar cap of half-angle 30° at ten times the density.
     W2,
+    /// W2's sphere at `n` points outside the cap and the cap at `refine` times their density,
+    /// independent of kD (Helmholtz CH2.3d2: Yukawa has no wavelength to set W2's N, and a cap
+    /// refined 100× stacks more levels under it); at `n` = [`w1_count`]`(kd)` and `refine` = 10 it
+    /// is W2's points at kd.
+    W2n {
+        /// The points of the sphere at W1's density (those outside the cap are kept).
+        n: usize,
+        /// The cap's density over the rest's.
+        refine: usize,
+    },
     /// W3: uniform random points in the cube, `n` of them.
     W3 {
         /// The number of points.
@@ -84,22 +96,28 @@ impl Workload {
             Workload::W1 => "W1".into(),
             Workload::W1n { n } => format!("W1 (N = {n})"),
             Workload::W2 => "W2".into(),
+            Workload::W2n { n, refine: 10 } => format!("W2 (n = {n})"),
+            Workload::W2n { n, refine } => format!("W2 (n = {n}, cap × {refine})"),
             Workload::W3 { n } => format!("W3 (N = {n})"),
             Workload::W4 { distribution, n } => format!("W4 {} (N = {n})", distribution.name()),
         }
     }
 
-    /// The points at wavenumber `kd` (W1 and W2 depend on it; W1n, W3 and W4 do not), each
+    /// The points at wavenumber `kd` (W1 and W2 depend on it; W1n, W2n, W3 and W4 do not), each
     /// strictly inside [`DOMAIN`].
     pub fn points(&self, kd: f64) -> Vec<[f64; 3]> {
         match *self {
             Workload::W1 => Workload::W1n { n: w1_count(kd) }.points(kd),
             Workload::W1n { n } => fibonacci(n).into_iter().map(on_sphere).collect(),
-            Workload::W2 => {
-                let n = w1_count(kd);
+            Workload::W2 => Workload::W2n {
+                n: w1_count(kd),
+                refine: 10,
+            }
+            .points(kd),
+            Workload::W2n { n, refine } => {
                 let cos_cap = CAP_HALF_ANGLE.cos();
                 let outside = fibonacci(n).into_iter().filter(|p| p[2] <= cos_cap);
-                let cap = fibonacci(10 * n).into_iter().filter(|p| p[2] > cos_cap);
+                let cap = fibonacci(refine * n).into_iter().filter(|p| p[2] > cos_cap);
                 outside.chain(cap).map(on_sphere).collect()
             }
             Workload::W3 { n } => {
@@ -123,6 +141,38 @@ impl Workload {
                     .map(|p| p.map(|c| MARGIN + (1.0 - 2.0 * MARGIN) * 0.5 * (c + 1.0)))
                     .collect()
             }
+        }
+    }
+}
+
+impl Workload {
+    /// The workload of an example's `--workload` name at kD (W1, W2 and W3 resolved depend on it):
+    /// `w1`, `w2`, `w3` (resolved at ten points per wavelength); `w1:<n>` ([`Workload::W1n`]),
+    /// `w2:<n>` ([`Workload::W2n`], the cap at ten times the density) and `w2:<n>x<r>` (at r times),
+    /// `w3:<n>`, `w4-<distribution>:<n>` ([`Distribution::from_name`]); `None` for anything else,
+    /// a count of 0 or a cap below the density of the rest (r < 1).
+    pub fn from_name(name: &str, kd: f64) -> Option<Self> {
+        let count = |n: &str| n.parse::<usize>().ok().filter(|&n| n > 0);
+        match name.split_once(':') {
+            None => match name {
+                "w1" => Some(Workload::W1),
+                "w2" => Some(Workload::W2),
+                "w3" => Some(Workload::w3_resolved(kd)),
+                _ => None,
+            },
+            Some(("w1", n)) => Some(Workload::W1n { n: count(n)? }),
+            Some(("w2", spec)) => {
+                let (n, refine) = match spec.split_once('x') {
+                    None => (count(spec)?, 10),
+                    Some((n, r)) => (count(n)?, count(r)?),
+                };
+                Some(Workload::W2n { n, refine })
+            }
+            Some(("w3", n)) => Some(Workload::W3 { n: count(n)? }),
+            Some((w4, n)) => Some(Workload::W4 {
+                distribution: Distribution::from_name(w4.strip_prefix("w4-")?)?,
+                n: count(n)?,
+            }),
         }
     }
 }
@@ -209,6 +259,99 @@ mod tests {
         );
     }
 
+    /// W2n (CH2.3d2) at W1's count and refine 10 is W2's points; it does not depend on kD; at
+    /// refine 100 the cap holds about 100 · 0.067 n points.
+    #[test]
+    fn w2n_is_w2s_sphere_at_a_fixed_count() {
+        for kd in [1.0, 30.0] {
+            let n = w1_count(kd);
+            assert_eq!(
+                Workload::W2n { n, refine: 10 }.points(0.0),
+                Workload::W2.points(kd)
+            );
+        }
+        let w = Workload::W2n {
+            n: 20_000,
+            refine: 100,
+        };
+        let points = w.points(0.0);
+        assert_eq!(points, w.points(500.0));
+        assert!(inside(&points));
+        let cos_cap = CAP_HALF_ANGLE.cos();
+        let in_cap = points
+            .iter()
+            .filter(|p| (p[2] - 0.5) / (0.5 - MARGIN) > cos_cap)
+            .count();
+        let expected = 100.0 * 20_000.0 * (1.0 - cos_cap) / 2.0;
+        assert!(
+            (in_cap as f64 / expected - 1.0).abs() < 0.01,
+            "{in_cap} cap points, expected about {expected}"
+        );
+        let outside = points.len() - in_cap;
+        let expected = 20_000.0 * (1.0 + cos_cap) / 2.0;
+        assert!((outside as f64 / expected - 1.0).abs() < 0.01, "{outside}");
+    }
+
+    /// The examples' names (their four private parsers before CH2.3d2) and the new ones.
+    #[test]
+    fn workloads_by_name() {
+        let kd = 30.0;
+        let w4 = |distribution, n| Some(Workload::W4 { distribution, n });
+        assert_eq!(Workload::from_name("w1", kd), Some(Workload::W1));
+        assert_eq!(Workload::from_name("w2", kd), Some(Workload::W2));
+        assert_eq!(
+            Workload::from_name("w3", kd),
+            Some(Workload::w3_resolved(kd))
+        );
+        assert_eq!(
+            Workload::from_name("w1:5000", kd),
+            Some(Workload::W1n { n: 5000 })
+        );
+        assert_eq!(
+            Workload::from_name("w3:100000", kd),
+            Some(Workload::W3 { n: 100_000 })
+        );
+        assert_eq!(
+            Workload::from_name("w4-plummer:1000", kd),
+            w4(Distribution::Plummer, 1000)
+        );
+        assert_eq!(
+            Workload::from_name("w4-clusters:7", kd),
+            w4(Distribution::Clusters, 7)
+        );
+        assert_eq!(
+            Workload::from_name("w2:100000", kd),
+            Some(Workload::W2n {
+                n: 100_000,
+                refine: 10
+            })
+        );
+        assert_eq!(
+            Workload::from_name("w2:30000x100", kd),
+            Some(Workload::W2n {
+                n: 30_000,
+                refine: 100
+            })
+        );
+        for bad in [
+            "w5",
+            "w1:0",
+            "w1:",
+            "w1:x",
+            "w2:0",
+            "w2:10x0",
+            "w2:x10",
+            "w2:10x",
+            "w3:-1",
+            "w4:9",
+            "w4-cubes:9",
+            "",
+            "w1:5:5",
+        ] {
+            assert_eq!(Workload::from_name(bad, kd), None, "{bad}");
+        }
+    }
+
     #[test]
     fn w3_is_uniform_and_seeded() {
         let a = Workload::W3 { n: 10_000 }.points(500.0);
@@ -247,6 +390,11 @@ mod tests {
         assert_eq!(Workload::W1.name(), "W1");
         assert_eq!(Workload::W1n { n: 9 }.name(), "W1 (N = 9)");
         assert_eq!(Workload::W3 { n: 7 }.name(), "W3 (N = 7)");
+        assert_eq!(Workload::W2n { n: 9, refine: 10 }.name(), "W2 (n = 9)");
+        assert_eq!(
+            Workload::W2n { n: 9, refine: 100 }.name(),
+            "W2 (n = 9, cap × 100)"
+        );
         let w4 = Workload::W4 {
             distribution: Distribution::Plummer,
             n: 100_000,

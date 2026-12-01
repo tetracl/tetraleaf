@@ -357,7 +357,7 @@ fn the_default_is_ch4_3c3s_rule_with_one_degree_after_the_cap() {
         }
     );
     assert_eq!(rule.margin, 0);
-    assert_eq!(DegreeRule::CALIBRATED, DegreeRule { margin: 1, ..rule });
+    assert_eq!(DegreeRule::CH4_8B, DegreeRule { margin: 1, ..rule });
     for k in 0..=160 {
         let x = 2f64.powf(f64::from(k) / 16.0 - 1.0);
         for j in 30..=80 {
@@ -593,9 +593,10 @@ fn resolve() {
     }
 }
 
-/// The rules without a Yukawa term (every rule but CH2.3d1's) give Yukawa the plateau, as
-/// before, and real and complex k their degree at Re(k) a; CH2.3d1's rule is the default for real
-/// and complex k (Helmholtz CH2.3d1).
+/// The rules without a Yukawa term (every rule before CH2.3d1's; `CH4_8B` the default before
+/// CH2.3d2) give Yukawa the plateau, as before, and real and complex k their degree at Re(k) a; the
+/// default and CH2.3d1's rule give real and complex k the default's degrees before CH2.3d2 (Helmholtz
+/// CH2.3d1, CH2.3d2).
 #[test]
 fn rules_without_a_yukawa_term_are_unchanged() {
     let kinds = [
@@ -604,7 +605,7 @@ fn rules_without_a_yukawa_term_are_unchanged() {
         Wavenumber::new(40.0, 4.0).unwrap(),
     ];
     for rule in [
-        DegreeRule::CALIBRATED,
+        DegreeRule::CH4_8B,
         DegreeRule::CH4_3C3,
         DegreeRule::CH4_3C2,
         DegreeRule::CH3_3,
@@ -624,13 +625,43 @@ fn rules_without_a_yukawa_term_are_unchanged() {
     for k in &kinds[1..] {
         for a in [1e-3, 0.05, 0.2, 0.8] {
             for epsilon in EPSILONS {
+                let before = DegreeRule::CH4_8B.degree(k.re() * a, epsilon);
+                for rule in [DegreeRule::CALIBRATED, DegreeRule::CH2_3D1] {
+                    assert_eq!(rule.degree_for(k, a, 8.0 * a, epsilon), before);
+                    assert_eq!(rule.degree(k.re() * a, epsilon), before);
+                }
+                assert_eq!(degree(k, a, epsilon), before);
+            }
+        }
+    }
+}
+
+/// The default carries CH2.3d1's Yukawa term since CH2.3d2 (`CALIBRATED` is `CH2_3D1`), and
+/// `CH4_8B`, the default before, is the default without it: the same constants, Yukawa on the
+/// plateau (Helmholtz CH2.3d2).
+#[test]
+fn the_default_carries_the_yukawa_term() {
+    assert_eq!(DegreeRule::CALIBRATED, DegreeRule::CH2_3D1);
+    assert_eq!(DegreeRule::CALIBRATED.yukawa, Some(CH2_3D1_YUKAWA));
+    assert_eq!(
+        DegreeRule::CH4_8B,
+        DegreeRule {
+            yukawa: None,
+            ..DegreeRule::CALIBRATED
+        }
+    );
+    let k = Wavenumber::new(0.0, 1.0).unwrap();
+    for kappa_a0 in [0.5, 2.0, 30.0, 300.0, 3000.0] {
+        for kappa_a in [0.0, 0.1, 1.0, 8.0, 30.0] {
+            for epsilon in EPSILONS {
                 assert_eq!(
-                    DegreeRule::CH2_3D1.degree_for(k, a, 8.0 * a, epsilon),
-                    DegreeRule::CALIBRATED.degree(k.re() * a, epsilon)
+                    DegreeRule::CH4_8B.degree_for(&k, kappa_a, kappa_a0, epsilon),
+                    DegreeRule::CH4_8B.plateau(epsilon)
                 );
+                let term = CH2_3D1_YUKAWA.tolerance(kappa_a, kappa_a0, epsilon);
                 assert_eq!(
-                    degree(k, a, epsilon),
-                    DegreeRule::CALIBRATED.degree(k.re() * a, epsilon)
+                    DegreeRule::CALIBRATED.degree_for(&k, kappa_a, kappa_a0, epsilon),
+                    DegreeRule::CALIBRATED.plateau(term)
                 );
             }
         }
@@ -731,11 +762,17 @@ fn ch2_3d1_reads_the_domains_circumradius() {
     assert_eq!(resolve(40.0, 1.0), [0, 0, 18, 19, 20, 20, 20]);
     assert_eq!(resolve(10.0, 4.0), [0, 0, 18, 19, 20, 20, 20]);
     assert_eq!(resolve(1.0, 1.0), [0, 0, 15, 15, 15, 15, 15]);
-    // The default leaves Yukawa on the plateau.
+    // The default is the rule since CH2.3d2; the default before left Yukawa on the plateau.
     let k = Wavenumber::new(0.0, 40.0).unwrap();
     let domain = Domain::new(&PhysicalBox::new([0.0, 0.0, 0.0, 1.0, 1.0, 1.0])).unwrap();
     assert_eq!(
         Degrees::Tolerance(1e-6).resolve(&k, &domain, 7).unwrap(),
+        [0, 0, 18, 19, 20, 20, 20]
+    );
+    assert_eq!(
+        Degrees::Tolerance(1e-6)
+            .resolve_with(&DegreeRule::CH4_8B, &k, &domain, 7)
+            .unwrap(),
         [0, 0, 15, 15, 15, 15, 15]
     );
 }
@@ -810,13 +847,13 @@ const MEASURED_YUKAWA: [(f64, f64, f64, usize); 63] = [
     (13.5317, 866.032, 1e-04, 11),
 ];
 
-/// CH2.3d1's rule covers every degree of [`MEASURED_YUKAWA`].
+/// CH2.3d1's rule, the default since CH2.3d2, covers every degree of [`MEASURED_YUKAWA`].
 #[test]
 fn ch2_3d1_covers_the_measured_yukawa_degrees() {
     let k = Wavenumber::new(0.0, 1.0).unwrap();
     for (kappa_a, kappa_a0, epsilon, measured) in MEASURED_YUKAWA {
         assert!(measured > DegreeRule::CALIBRATED.plateau(epsilon));
-        let p = DegreeRule::CH2_3D1.degree_for(&k, kappa_a, kappa_a0, epsilon);
+        let p = DegreeRule::CALIBRATED.degree_for(&k, kappa_a, kappa_a0, epsilon);
         assert!(
             p >= measured,
             "κ a = {kappa_a}, κ a₀ = {kappa_a0}, ε = {epsilon:e}: {p} < {measured}"

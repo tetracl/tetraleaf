@@ -14,8 +14,9 @@
 //! Options (each value may be a comma-separated list where marked):
 //!
 //! - `--workload w`: `w1` (default), `w1:<n>` (W1's sphere at n points, for Yukawa: Helmholtz
-//!   CH2.1b), `w2`, `w3` (ten points per wavelength), `w3:<n>`,
-//!   `w4-<cube|sphere|plummer|clusters>:<n>`;
+//!   CH2.1b), `w2`, `w2:<n>` and `w2:<n>x<r>` (W2's sphere at n points, the cap at 10 or r times
+//!   the density, for Yukawa: Helmholtz CH2.3d2), `w3` (ten points per wavelength), `w3:<n>`,
+//!   `w4-<cube|sphere|plummer|clusters>:<n>` (`Workload::from_name`);
 //! - `--kd x,…`: Re kD (default 10); `--kim y,…`: Im kD (default 0; a list since Helmholtz
 //!   CH2.2a, each kD with each Im kD in turn, for a Yukawa sweep `--kd 0 --kim κ,…`);
 //! - `--eps e,…`: the tolerances (default 1e-3); `--degree p` names p on every level
@@ -27,7 +28,7 @@
 //!   named in a line under the machine's;
 //! - `--threads t,…` (default 1), `--oracle-threads t` (default the largest of
 //!   `--threads`);
-//! - `--rule calibrated|ch3-3|ch4-3c2|ch4-3c3|ch2-3d1|s7` (default `calibrated`, Helmholtz CH3.3): with `s7`, a
+//! - `--rule calibrated|ch3-3|ch4-3c2|ch4-3c3|ch4-8b|ch2-3d1|s7` (default `calibrated`, Helmholtz CH3.3): with `s7`, a
 //!   tolerance gives S7's closed form (`s7_degree`) per level in place of the default rule,
 //!   through one run at degree 1 for the levels' circumradii (the times before CH3.3's rule);
 //!   with `ch3-3` (Helmholtz CH4.3c2) the tolerance stays one, under CH3.3's rule
@@ -38,7 +39,9 @@
 //!   the default before CH4.3c3's refit); `ch4-3c3` (Helmholtz CH4.8b) under CH4.3c3's rule
 //!   (`DegreeRule::CH4_3C3`, the default before CH4.8b's margin); `ch2-3d1` (Helmholtz CH2.3d1)
 //!   under the default with Yukawa's term (`DegreeRule::CH2_3D1`; real and complex k as the
-//!   default);
+//!   default; the default itself since Helmholtz CH2.3d2); `ch4-8b` (Helmholtz CH2.3d2) under
+//!   CH4.8b's rule (`DegreeRule::CH4_8B`, the default before CH2.3d2: Yukawa on the plateau, real
+//!   and complex k as the default);
 //! - `--p2p auto|reference|<isa>,…` (default `auto`): the P2P kernels (Helmholtz CH3.4c),
 //!   each case run with each in turn; an ISA this machine lacks is refused before MPI
 //!   starts. The kernel also chooses P2M and L2P (Helmholtz CH4.9a2b, CH4.9b2): the batched
@@ -297,7 +300,6 @@ use tetraleaf_math::Complex;
 use tetraleaf_tables::helmholtz::plane_wave::Precision;
 use tetraleaf_tables::helmholtz::plane_wave::quadrature::{RHO_MAX, domain_of};
 use tetraleaf_validate::bench::{cores, cpu_model, target};
-use tetraleaf_validate::fmm_accuracy::Distribution;
 use tetraleaf_validate::helmholtz_accuracy::{
     BUILD_PARTS, Case, Density, FORM_COSTS, Oracle, Problem, RCR_COSTS, Row, complex_k, run,
     sweep_crossovers,
@@ -390,25 +392,6 @@ fn list<T: std::str::FromStr>(value: &str) -> Option<Vec<T>> {
     value.split(',').map(|v| v.parse().ok()).collect()
 }
 
-/// The workload of a name at kD (W1 and W3 resolved depend on it).
-fn workload(name: &str, kd: f64) -> Option<Workload> {
-    let count = |n: &str| n.parse::<usize>().ok().filter(|&n| n > 0);
-    match name.split_once(':') {
-        None => match name {
-            "w1" => Some(Workload::W1),
-            "w2" => Some(Workload::W2),
-            "w3" => Some(Workload::w3_resolved(kd)),
-            _ => None,
-        },
-        Some(("w1", n)) => Some(Workload::W1n { n: count(n)? }),
-        Some(("w3", n)) => Some(Workload::W3 { n: count(n)? }),
-        Some((w4, n)) => Some(Workload::W4 {
-            distribution: Distribution::from_name(w4.strip_prefix("w4-")?)?,
-            n: count(n)?,
-        }),
-    }
-}
-
 /// A `--phi-step` entry: `product`, or `rustfft` in a build with the feature `rustfft` (`None`
 /// otherwise, so that the option is refused before MPI starts).
 fn phi_step(name: &str) -> Option<HelmholtzPhiStep> {
@@ -436,10 +419,10 @@ fn arguments() -> Arguments {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let usage = || -> ! {
         eprintln!(
-            "usage: helmholtz_accuracy [--workload w1|w1:<n>|w2|w3|w3:<n>|w4-<distribution>:<n>] \
+            "usage: helmholtz_accuracy [--workload w1|w1:<n>|w2|w2:<n>[x<r>]|w3|w3:<n>|w4-<distribution>:<n>] \
              [--kd x,…] [--kim y,…] [--eps e,…|--degree p] [--charges real|complex] \
              [--density random|planewave|constant] [--vectors m] [--samples n] [--no-gradients] [--threads t,…] \
-             [--oracle-threads t] [--rule calibrated|ch3-3|ch4-3c2|ch4-3c3|ch2-3d1|s7] [--p2p auto|reference|<isa>,…] [--leaves kernel|reference] \
+             [--oracle-threads t] [--rule calibrated|ch3-3|ch4-3c2|ch4-3c3|ch4-8b|ch2-3d1|s7] [--p2p auto|reference|<isa>,…] [--leaves kernel|reference] \
              [--m2l rotation|dense|classes|batched|batched-fused|auto|auto:<d>|auto-pw|\
              auto-pw:<d>|sweep|\
              planewave|planewave:<1|2|3>|planewave-scan|planewave-scan:<1|2|3>,…] \
@@ -513,7 +496,7 @@ fn arguments() -> Arguments {
                 let ok = match flag.as_str() {
                     "--workload" => {
                         parsed.workload = value.clone();
-                        workload(value, 1.0).is_some()
+                        Workload::from_name(value, 1.0).is_some()
                     }
                     "--kd" => list(value).map(|v| parsed.kds = v).is_some(),
                     "--kim" => list(value).map(|v| parsed.kims = v).is_some(),
@@ -842,6 +825,7 @@ fn arguments() -> Arguments {
                         "ch3-3" => Some((false, Some(DegreeRule::CH3_3))),
                         "ch4-3c2" => Some((false, Some(DegreeRule::CH4_3C2))),
                         "ch4-3c3" => Some((false, Some(DegreeRule::CH4_3C3))),
+                        "ch4-8b" => Some((false, Some(DegreeRule::CH4_8B))),
                         "ch2-3d1" => Some((false, Some(DegreeRule::CH2_3D1))),
                         "s7" => Some((true, None)),
                         _ => None,
@@ -1281,7 +1265,7 @@ fn main() {
         .flat_map(|&kd| arguments.kims.iter().map(move |&kim| (kd, kim)))
         .collect();
     for (kd, kim) in pairs {
-        let workload = workload(&arguments.workload, kd).expect("checked");
+        let workload = Workload::from_name(&arguments.workload, kd).expect("checked");
         for degrees in &arguments.degrees {
             let mut case = Case::new(workload, (kd, kim), degrees.clone());
             case.table_store = stores.clone();

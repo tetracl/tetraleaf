@@ -48,7 +48,8 @@
 //! (`Case::new`), so that every level is measured.
 //!
 //! Options of the scans: `--workload w` (as `helmholtz_accuracy`: `w1`, `w1:<n>` (W1's sphere at
-//! a fixed N, Helmholtz CH2.3d1), `w2`, `w3`, `w3:<n>`, `w4-<distribution>:<n>`), `--leaf-size n`
+//! a fixed N, Helmholtz CH2.3d1), `w2`, `w2:<n>[x<r>]` (W2's sphere at a fixed n, the cap at 10 or
+//! r times the density, Helmholtz CH2.3d2), `w3`, `w3:<n>`, `w4-<distribution>:<n>`), `--leaf-size n`
 //! (the points per leaf, `Case::max_points_per_leaf`; the workload field of the `point:` lines
 //! then ends `@n<n>`; Helmholtz CH2.3d1), `--density random|planewave|constant` (Helmholtz
 //! CH4.3c3: the charges, `Case::density`; §9.1's random charges by default, the plane wave's
@@ -72,7 +73,6 @@ use mpi::Threading;
 use mpi::traits::*;
 use tetraleaf_exec::helmholtz::{ChargeKind, DegreeRule, Degrees, Wavenumber, s7_degree};
 use tetraleaf_validate::bench::{cores, cpu_model, target};
-use tetraleaf_validate::fmm_accuracy::Distribution;
 use tetraleaf_validate::helmholtz_accuracy::{Case, Density, Oracle, Problem, complex_k, run};
 use tetraleaf_validate::helmholtz_calibration::{
     BranchForm, CH3_3_LEVELS, Curve, Point, PointLine, ch3_3_level_points, covers, fit, fit_branch,
@@ -123,25 +123,6 @@ fn list<T: std::str::FromStr>(value: &str) -> Option<Vec<T>> {
     value.split(',').map(|v| v.parse().ok()).collect()
 }
 
-/// The workload of a name at kD (W1 and W3 resolved depend on it), as `helmholtz_accuracy`.
-fn workload(name: &str, kd: f64) -> Option<Workload> {
-    let count = |n: &str| n.parse::<usize>().ok().filter(|&n| n > 0);
-    match name.split_once(':') {
-        None => match name {
-            "w1" => Some(Workload::W1),
-            "w2" => Some(Workload::W2),
-            "w3" => Some(Workload::w3_resolved(kd)),
-            _ => None,
-        },
-        Some(("w1", n)) => Some(Workload::W1n { n: count(n)? }),
-        Some(("w3", n)) => Some(Workload::W3 { n: count(n)? }),
-        Some((w4, n)) => Some(Workload::W4 {
-            distribution: Distribution::from_name(w4.strip_prefix("w4-")?)?,
-            n: count(n)?,
-        }),
-    }
-}
-
 /// Parses the options of the scans; exits with a message on anything else.
 fn arguments(args: &[String]) -> Arguments {
     let usage = || -> ! {
@@ -179,7 +160,7 @@ fn arguments(args: &[String]) -> Arguments {
         let ok = match flag.as_str() {
             "--workload" => {
                 parsed.workload = value.clone();
-                workload(value, 1.0).is_some()
+                Workload::from_name(value, 1.0).is_some()
             }
             "--density" => Density::from_name(value)
                 .map(|d| parsed.density = d)
@@ -336,7 +317,7 @@ fn scans(arguments: &Arguments) {
         }
     }
     for &kd in &arguments.kds {
-        let workload = workload(&arguments.workload, kd).expect("checked");
+        let workload = Workload::from_name(&arguments.workload, kd).expect("checked");
         let k = Wavenumber::new(kd, arguments.kim).expect("a valid wavenumber");
         let mut case = Case::new(workload, (kd, arguments.kim), Degrees::PerLevel(vec![]));
         case.charges = arguments.charges;
