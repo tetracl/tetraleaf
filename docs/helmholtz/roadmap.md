@@ -9,9 +9,9 @@ Progress is logged in `docs/helmholtz/progress.md`; each task's plan is
 
 Status (2026-12-01, after CH2.3d1): **H1, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`, 2026-11-19;
 `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H6.md`, 2026-11-12). Item 15, Yukawa on
-the host: CH2.1, CH2.1e, CH2.2, CH2.2c and CH2.3a–c done; CH2.3d1 in its PR (Yukawa's misses are the
-constant density's field norm; `DegreeRule::CH2_3D1`, opt-in, within ε on 164 cases where the plateau
-missed five; its sign-off pending); next CH2.3d2 (the worst cases and the default), then CH2.1d. Eight
+the host: CH2.1, CH2.1e, CH2.2, CH2.2c and CH2.3a–c done; CH2.3d1 signed off in #286 (Yukawa's misses are
+the constant density's field norm; `DegreeRule::CH2_3D1`, opt-in, within ε on 164 cases where the
+plateau missed five; proposal §3.5 and §5.5 amended); next CH2.3d2 (the worst cases and the default), then CH2.1d. Eight
 H4 tasks stay open off the list, and so does CH4.9c. The project was renamed tetraleaf on 2026-11-21. HR, H0, H2,
 H5, H7, H8 and H9 are open; of H0, CH0.4, CH0.6 and CH0.9 are done, and of H7, CH7.5a–c. The history of this line until H6.G is in
 `progress.md` and in this file's history (`git show 4b5b37f:docs/helmholtz/roadmap.md`); until H1.G
@@ -469,7 +469,9 @@ history (`git show 8475009:docs/helmholtz/roadmap.md`).
   ε min(1, e^{0.15 κ a} / max(1, 0.5 κ a₀)), covers all 1,763 scanned degrees but the plateau's own two;
   under it the 164 verified cases (CH2.1b's trees, the record's misses) lie within ε (≤ 0.31 ε), the
   default missing five (≤ 2.94 ε). Report `tetraleaf-validate/results/helmholtz-ch2-3d1.md`; record
-  `docs/helmholtz/tasks/CH2.3d1.md`. Sign-off pending (#286, questions 1–4).
+  `docs/helmholtz/tasks/CH2.3d1.md`. Signed off 2026-12-01 (#286, questions 1–4, the user, "Q1-4 as
+  recommended"): the rule opt-in until CH2.3d2, the FMM binding over the pairs, the cost on random
+  charges accepted, proposal §3.5 and §5.5 amended for κ a₀.
 - [ ] **CH2.3d2 Yukawa's degrees on the worst cases, and the default.** *Done when:* CH2.3d's Alsos
   run under CH2.3d1's rule (the constant density beside the random charges; a fixed-N W2 beside W1,
   W3, W4; all six ε; the box measure beside ℓ2; the constant density on a tree with more plateau

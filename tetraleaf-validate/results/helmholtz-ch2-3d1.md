@@ -231,3 +231,5 @@ binds.
    band". On Yukawa the rule also reads κ a₀ (κ times the domain's circumradius, (√3/2) κD),
    since the misses come from the field's norm, which depends on the domain. Amend §3.5 (and §5.5's
    degrees) to say so, within constraint 9 (k, the domain and ε)?
+
+Signed off 2026-12-01 by the user (PR #286): "Q1-4 as recommended". Proposal §3.5 and §5.5 are amended.

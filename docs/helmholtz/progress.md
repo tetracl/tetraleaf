@@ -6106,8 +6106,9 @@ request, using this template:
     lower), the dropped tests unrecorded, the mechanism stated too strongly, the pairs' role, 9–15
     (9–18), wording: fixed; a `resolve_with` test on Yukawa added. Left for CH2.3d2: depth against κ a₀;
     the plateau's own +1 on W1@16's level 6.
-- Decisions: pending, the PR's questions 1–4 (the rule's form and constants; the FMM binding over the
-  pairs; the cost on random charges; proposal §3.5's (k a_l, ε) amended for κ a₀ on Yukawa).
+- Decisions: the PR's questions 1–4, signed off 2026-12-01 by the user, "Q1-4 as recommended": the
+  rule's form and constants (c = 0.5, c₂ = 0.15; opt-in until CH2.3d2); the FMM binding over the pairs;
+  the cost on random charges accepted; proposal §3.5 and §5.5 amended for κ a₀ on Yukawa (Appendix A).
 - Laplace: not touched (`tetraleaf-exec`'s `helmholtz::degree`, the harness, `tools/helmholtz/`).
 - Follow-ups: CH2.3d2's new Also (a large named domain; the pairs at κ a = 16–32; the cost against the
   plateau). CH2.3d2 is next on the list.

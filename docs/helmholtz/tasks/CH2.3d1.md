@@ -210,3 +210,6 @@ For sign-off (the report's §6): 1. the rule's form and constants (c = 0.5, c₂
 CH2.3d2; 2. the FMM's level scans binding where the pair evidence asks more (κ a = 16–32); 3. random
 charges paying 1.09–1.22× (geometric means) at κD ≥ 10; 4. proposal §3.5's "(k a_l, ε) … not per kD band" amended for
 κ a₀ on Yukawa.
+
+Signed off 2026-12-01 by the user (#286): "Q1-4 as recommended". Proposal §3.5 and §5.5 amended,
+with a line in Appendix A.
