@@ -469,7 +469,7 @@ history (`git show 8475009:docs/helmholtz/roadmap.md`).
   ε min(1, e^{0.15 κ a} / max(1, 0.5 κ a₀)), covers all 1,763 scanned degrees but the plateau's own two;
   under it the 164 verified cases (CH2.1b's trees, the record's misses) lie within ε (≤ 0.31 ε), the
   default missing five (≤ 2.94 ε). Report `tetraleaf-validate/results/helmholtz-ch2-3d1.md`; record
-  `docs/helmholtz/tasks/CH2.3d1.md`. Sign-off: PENDING.
+  `docs/helmholtz/tasks/CH2.3d1.md`. Sign-off pending (#286, questions 1–4).
 - [ ] **CH2.3d2 Yukawa's degrees on the worst cases, and the default.** *Done when:* CH2.3d's Alsos
   run under CH2.3d1's rule (the constant density beside the random charges; a fixed-N W2 beside W1,
   W3, W4; all six ε; the box measure beside ℓ2; the constant density on a tree with more plateau
