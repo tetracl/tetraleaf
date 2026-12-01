@@ -4031,20 +4031,21 @@ fn check_errors(comm: &SimpleCommunicator) {
     let ok = builder(scenario);
     let rank = comm.rank();
 
-    // Yukawa (CH2.1b) with an M2L that has no Yukawa tables (Batched and Classes have, since
-    // CH2.1d1).
-    for m2l in [HelmholtzM2l::PlaneWave] {
-        let yukawa =
-            HelmholtzFmmBuilder::new(Wavenumber::new(0.0, 5.0).unwrap(), Degrees::Tolerance(1e-3))
-                .m2l(m2l);
-        let error = yukawa
-            .build::<f64, _>(&inputs.sources, &inputs.targets, comm)
-            .err();
-        assert!(
-            matches!(error, Some(HelmholtzFmmError::YukawaM2l(named)) if named == m2l),
-            "rank {rank}: Yukawa under {m2l:?}: {error:?}"
-        );
-    }
+    // Yukawa (CH2.1b) with the M2L that has no Yukawa tables, the exponential M2L (Batched and
+    // Classes have them since CH2.1d1).
+    let yukawa =
+        HelmholtzFmmBuilder::new(Wavenumber::new(0.0, 5.0).unwrap(), Degrees::Tolerance(1e-3))
+            .m2l(HelmholtzM2l::PlaneWave);
+    let error = yukawa
+        .build::<f64, _>(&inputs.sources, &inputs.targets, comm)
+        .err();
+    assert!(
+        matches!(
+            error,
+            Some(HelmholtzFmmError::YukawaM2l(HelmholtzM2l::PlaneWave))
+        ),
+        "rank {rank}: Yukawa under PlaneWave: {error:?}"
+    );
 
     let k = Wavenumber::new(1.0, 0.0).unwrap();
     let error = HelmholtzFmmBuilder::new(k, Degrees::Tolerance(2.0))
