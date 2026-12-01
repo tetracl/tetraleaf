@@ -907,6 +907,21 @@ evaluation, the errors), and to `helmholtz_boxes` `--pruning` and `--workload w1
 `time`, `ranks`), `ch2-3c-tables.py` makes the report's tables. Its report is
 `results/helmholtz-ch2-3c.md`.
 
+Helmholtz CH2.3d1 (Yukawa's degrees measured, and a rule; docs/helmholtz/tasks/CH2.3d1.md) added
+`helmholtz_yukawa_pairs` (MPI-free: S7's chains C1 and C2 on `tetraleaf_ref`'s Yukawa operators over
+the 16 V classes, two placements and two draws, in three scales: near, the same sources' field at the
+targets moved into the face-adjacent box; kernel, √n_t ‖q‖₂ K at a box width; own, S7's norm; with
+`curves` on `helmholtz_calibration::Curve`) and its example (`--ka`, `--eps`, `--chain`,
+`--max-degree`, `--threads`; `pair:` lines), and to `helmholtz_calibrate` Yukawa's level scans (x =
+κ a, from degree 1, the `point:` kind `yukawa`, which `fit` and `refit` leave out), `--workload
+w1:<n>` and `--leaf-size n` (the workload field ending `@n<n>`); `--rule ch2-3d1`
+(`DegreeRule::CH2_3D1`) in `helmholtz_accuracy` and `helmholtz_boxes`. `tests/helmholtz_accuracy.rs`
+(`check_yukawa_rule`) runs W1 at 3,000 points, κD = 30, 10⁻⁶, 16-point leaves: the default on the
+plateau, the rule's `degree_for` per level, some level above the plateau, within ε.
+`tools/helmholtz/ch2-3d1-runs.sh` runs the task's stages (`smoke`, `scans` with `SCAN_ARGS`,
+`verify`), `ch2-3d1-tables.py` makes the report's tables and fits the term (`scans`, `fit`, `levels`,
+`pairs`, `verify`). Its report is `results/helmholtz-ch2-3d1.md`.
+
 Since Phase 3, building this crate, and so `cargo test -p tetraleaf-validate`, needs an MPI
 installation. Tests that run an FMM initialise MPI, at most one test per test
 executable (`tests/fmm_accuracy.rs`; `tests/helmholtz_accuracy.rs`; `tests/scaling.rs`, the smoke run of the `scaling`

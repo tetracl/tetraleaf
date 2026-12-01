@@ -82,6 +82,18 @@
 //! Complex k takes Re(k) a, provisionally: S7 found η = Im k / Re k = 0.1 within 10 degrees
 //! of real k, and the damping-dependent rule is CH5.2's.
 //!
+//! Yukawa (k = iκ) has Re(k) a = 0, so every rule puts it on the plateau on every level. That
+//! misses on the constant density (CH2.1b, CH2.1c: W1's ∇φ up to 2.84 ε at N = 10⁵ with 16 points
+//! per leaf): the plateau was calibrated where the constant density's field is the coherent sum
+//! over the whole domain, and under damping it is the sum over a ball of radius about 1/κ, so a
+//! level's contributions weigh about κ a₀ more against it (a₀ the domain's circumradius). The
+//! level scans of Helmholtz CH2.3d1 (`tetraleaf-validate/results/helmholtz-ch2-3d1.md`; 1,763
+//! points over six trees, κD 10⁻²–10³) show it: on W1 with 16-point leaves the deepest level needs
+//! +2, +3, +5, +8 over the plateau at 10⁻⁶ as κD grows 10, 30, 100, 300, while random charges stay
+//! within +1 everywhere. [`DegreeRule::CH2_3D1`] (opt-in until CH2.3d2) adds the
+//! [`YukawaTerm`]: on Yukawa the plateau at ε min(1, exp(c₂ κ a) / max(1, c κ a₀)), c = 0.5,
+//! c₂ = 0.15, which covers every scanned degree but the plateau's own two at c κ a₀ ≤ 1.
+//!
 //! Levels 0 and 1 get degree 0 under the rule: no V list lies above level 2, no X list
 //! reaches a box on them and no W list holds one, so nothing reads their expansions; their
 //! multipoles are only formed by M2M and their locals only passed down by L2L, as zeros.

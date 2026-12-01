@@ -160,6 +160,33 @@ helmholtz degree`.
 - Risk: the term raises degrees where pruning already removes the levels (κ w ≫ 1): the term's fall
   in κ a is fitted on the scans, where a pruned level is no point at all.
 
+## As built (2026-12-01)
+
+Where the work departed from the plan, and why:
+
+- **The term's form.** The scans (Kathleen jobs 677775–677776 and 677975–677978; 1,763 points, six
+  trees, both densities, κD 10⁻²–10³) put every excess above +1 on the constant density, and on one
+  level it grows with κD, not with κ a: W1 with 16-point leaves, level 6, needs +0, +2, +3, +5, +5, +8
+  over the plateau at 10⁻⁶ at κD 3, 10, 30, 50, 100, 300 (κ a from 0.04 to 4.1), +3 already at
+  κ a = 0.4, where damping does nothing. A table in (κ a, ε), the plan's candidate, zigzags (+8 in
+  (4, 6], −1 in (6, 8]) since one tree's deep levels fall into bands. The mechanism: ε is relative to
+  the field's norm, and the constant density's field shrinks from the domain's coherent sum to a sum
+  over a ball of radius about 1/κ, by about κ a₀ (a₀ the domain's circumradius); random charges, whose
+  far field cancels with or without damping, show at most +1. The term is therefore two constants: the
+  plateau at ε_l = ε min(1, exp(c₂ κ a) / max(1, c κ a₀)), c = 0.5, c₂ = 0.15, the least c without a
+  miss of its own and at it the largest c₂ (`ch2-3d1-tables.py fit`). It covers every point but the
+  plateau's own two (+1 at 10⁻⁶, random charges, κ a₀ = 0.009 and 0.87, where c κ a₀ ≤ 1 and the term
+  is the plateau). `degree_for` takes the domain's circumradius; constraint 9 holds (k, the domain, ε).
+- **The pair evidence** measures a pair against its own near scale, which has no domain in it, so it
+  cannot show the norm's effect; it shows the rise with κ a that the term's damping side bounds. Where
+  the two disagree (the pairs ask up to +5 at κ a = 16–32 and 10⁻⁸; the FMM's level scans 9–15 below
+  the rule there), the FMM's measure binds: it is ε's. A sign-off question.
+- **W3 with 16-point leaves** was scanned again (jobs 677975–677978) with the other levels held at the
+  plateau at 10⁻¹⁰ (36) instead of S7's 10⁻⁸ degree (46), levels with κ a < 0.25 skipped and every
+  scan from degree 3 (`SCAN_ARGS`), after the first jobs ran out of time on it (an hour a launch). The
+  cheaper hold reproduced W1@16's κD = 30 constant scan point for point (29 of 29; the 30th, degree 3 at
+  10⁻³, lies below the new first degree).
+
 ## Pending runs
 
 ## Open questions
