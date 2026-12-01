@@ -1040,7 +1040,9 @@ below in "The table store").
   `tests/helmholtz_fmm.rs` (`check_tables` under Classes and Batched on the κD = 0.01 cube, Batched
   on the κD = 30 clusters: Rotation within `DENSE_TOLERANCE`, Batched Dense's output bit for bit, 2
   threads, the pair body and the one-rank FMM; `check_errors` PlaneWave alone refused).
-  `helmholtz_fmm` at one rank, opt-level 1: 98 s on the M6 at load 5.
+  `yukawa_under_strong_damping` (κ = 20 from zero locals: Dense and Batched within `DENSE_BOUND`,
+  Classes within `CLASSES_BOUND`, Batched Dense's bits). `helmholtz_fmm` at one rank, opt-level 1:
+  98 s on the M6 at load 5; at opt-level 0 1,506 s at load 2–5 (CH2.3c 1,364 s).
 - The table store (Helmholtz CH2.2a; the `helmholtz::operator` module docs, "The table store";
   docs/helmholtz/tasks/CH2.2a.md; tetraleaf-validate/results/helmholtz-ch2-2a.md):
   `HelmholtzOperator::{with_table_store, with_table_store_option, table_store, table_build}`,

@@ -6173,3 +6173,50 @@ request, using this template:
 - Follow-ups: none new. CH2.3e (the pruned levels' zeros in the exchanges) stays off the list.
 - Laplace: not touched (`tetraleaf-exec`'s `helmholtz::degree` and Helmholtz tests, the harness,
   `tools/helmholtz/`).
+
+## 2026-12-01: CH2.1d1 Yukawa's Batched and Classes M2L
+- Done:
+  - CH2.1d split into CH2.1d1–d3 by `/next-task`'s size rule (the one-plane tables and level calls;
+    the exponential M2L for k = iκ; Auto's rule with runs on Kathleen and locust and its sign-off).
+  - `tetraleaf_tables::helmholtz::batched`: Yukawa's tables, Dense's one-plane n × n matrix per offset
+    as it lies (`local_planes`, `matrix`, `level_bytes_for`, `select_within_for`; `planes` refuses
+    one plane). `helmholtz::classes`: the 16 one-plane class matrices with the same transforms
+    (`local_planes`, `level_bytes_for`, `select_for`), `m2l` from one real plane into one. The
+    two-plane functions unchanged.
+  - `tetraleaf-exec`: the batched block's `local_planes` (one call L += A M per offset), its column
+    lists sized by the charge columns (2m on Yukawa with complex charges); `yukawa_serves` refuses
+    PlaneWave alone; `select_tables` chooses Classes' and Batched's levels by the one-plane bytes;
+    Auto on Yukawa stays Rotation.
+  - Record `docs/helmholtz/tasks/CH2.1d1.md`; no report (no machine run).
+- Tests:
+  - `tetraleaf-tables` `tests/helmholtz/yukawa.rs`: `yukawa_batched_is_dense` (every offset of levels
+    2–4 bit for bit Dense's, κ̂₀ 0.01, 2, 40; f32; bytes; selection), `yukawa_classes_match_dense_and_rotation`
+    (representatives bit for bit; 316 offsets × two vectors within `BOUND` × the conditioning, at most
+    3.4e-15 on the M6), the refusals; `m2l_store.rs` both families on Yukawa (f64, f32; cold on the
+    reversed three-thread map, warm, k̂ doubled). The tests of the old refusals removed.
+    `print_the_hashes`: every hash `main`'s (real and complex k unchanged).
+  - `tetraleaf-exec` `tests/helmholtz/dense.rs`: Yukawa at κ = 2 and 0.5 in the per-pair tests (Batched
+    Dense bit for bit, fused, every ISA; Classes within `CLASSES_BOUND`), `yukawa_under_strong_damping`
+    (κ = 20 from zero locals: Dense and Batched 6.7e-16 of Rotation, Classes 6.8e-15, Batched Dense's
+    bits), `yukawa_levels_by_the_one_plane_bytes`; `tests/helmholtz/operator.rs` PlaneWave alone refused;
+    `tests/helmholtz_fmm.rs` `check_tables` under Classes and Batched on the κD = 0.01 cube and Batched
+    on the κD = 30 clusters (Rotation within `DENSE_TOLERANCE`, Batched Dense's output bit for bit, 2
+    threads, the pair body, two vectors, fused, the one-rank FMM), `check_errors` PlaneWave alone.
+- Checks: `/verify` on the M6.
+  - fmt; Clippy default, examples, workspace (also `+stable`); docs (`-D warnings`): passed.
+  - At opt-level 1, `cargo test` and `cargo test --workspace` passed (before the self-review's fixes);
+    on the final code `cargo test -p tetraleaf-tables -p tetraleaf-exec` and the MPI list at 2 and 4
+    ranks passed (`helmholtz_fmm` 80.8 s and 79.1 s; at one rank 98 s at load 5).
+  - Opt-level 0, `helmholtz_fmm` at one rank: 1,506 s at load 2–5 (CH2.3c 1,364 s at load 2–5.5;
+    +10 %, over the crate's one-minute budget, as before).
+  - `print_the_hashes` (release): every table hash `main`'s.
+  - A self-review by a subagent, nothing blocking: the batched block's column lists sized by m on
+    Yukawa's 2m complex columns (fixed: by the charge columns); the stated reason for κ = 2 wrong
+    (the order-one start swamps the damped increment; fixed: `yukawa_under_strong_damping` from zero
+    locals at κ = 20); an f32 Batched store case added; doc nits fixed. The plan's `parts.rs` case is
+    `m2l_store.rs`' cold build on the same map (the plan's As built).
+- Decisions: none; no sign-off.
+- Laplace: not touched (the Helmholtz modules of `tetraleaf-tables` and `tetraleaf-exec` only; the
+  two-plane table functions unchanged, their hashes `main`'s).
+- Follow-ups: CH2.1d2 (the exponential M2L for k = iκ) and CH2.1d3 (Auto on Yukawa, the near rules'
+  costs, the runs and the sign-off), both on the roadmap. CH2.1d2 is next on the list.

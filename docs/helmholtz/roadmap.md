@@ -7,12 +7,12 @@ Progress is logged in `docs/helmholtz/progress.md`; each task's plan is
 `docs/helmholtz/tasks/<ID>.md`; each milestone's gate report is
 `docs/helmholtz/gates/<milestone>.md`.
 
-Status (2026-12-01, after CH2.3d2): **H1, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`, 2026-11-19;
+Status (2026-12-01, after CH2.1d1): **H1, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`, 2026-11-19;
 `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H6.md`, 2026-11-12). Item 15, Yukawa on
-the host: CH2.1, CH2.1e, CH2.2, CH2.2c and CH2.3 done; CH2.3d2 (signed off, its PR ready) makes
-Yukawa's degree term the default with c₂ = 0.10, within ε and §9.1's box bound on the worst cases,
-1.16× on random charges. Next CH2.1d, then CH2.5 and H2.G. Eight H4 tasks stay open off the list,
-and so does CH4.9c. The project was renamed tetraleaf on 2026-11-21. HR, H0, H2,
+the host: CH2.1, CH2.1e, CH2.2, CH2.2c and CH2.3 done; CH2.1d split into d1–d3, and CH2.1d1 (its PR
+ready) runs Yukawa's Batched and Classes M2L on one-plane tables, Batched Dense's bits. Next CH2.1d2
+(the exponential M2L for k = iκ), CH2.1d3 (Auto on Yukawa), then CH2.5 and H2.G. Eight H4 tasks stay
+open off the list, and so does CH4.9c. The project was renamed tetraleaf on 2026-11-21. HR, H0, H2,
 H5, H7, H8 and H9 are open; of H0, CH0.4, CH0.6 and CH0.9 are done, and of H7, CH7.5a–c. The history of this line until H6.G is in
 `progress.md` and in this file's history (`git show 4b5b37f:docs/helmholtz/roadmap.md`); until H1.G
 in `git show 8475009:docs/helmholtz/roadmap.md`; until the H4 gate in `git show
@@ -371,13 +371,11 @@ history (`git show 8475009:docs/helmholtz/roadmap.md`).
   Split on 2026-12-01 into CH2.1d1–d3 by `/next-task`'s size rule (the one-plane tables and level
   calls; the exponential M2L for k = iκ; Auto's rule with runs on two machines and the sign-off);
   CH2.1d is done when all three are:
-- [ ] **CH2.1d1 Yukawa's Batched and Classes M2L.** One-plane `BatchedM2l` (Dense's n × n matrix per
-  offset) and `ClassM2l` (16 one-plane class matrices, the transforms unchanged) for Yukawa, run under
-  the named `HelmholtzM2l::Batched` and `Classes`; Auto unchanged. *Done when:* Batched's matrices
-  Dense's bit for bit and its FMM Dense's output bit for bit; Classes within the tables' measure of
-  Dense and Rotation on the 316 offsets; the FMM under each against Rotation within `DENSE_TOLERANCE`,
-  2 threads, the pair body and the one-rank FMM bit for bit; store and parts bit for bit; real and
-  complex k unchanged. *Needs:* CH2.1b, CH2.3.
+- [x] **CH2.1d1 Yukawa's Batched and Classes M2L.** One-plane `BatchedM2l` (Dense's n × n matrix) and
+  `ClassM2l` (16 one-plane class matrices, the same transforms) run under the named settings: Batched
+  Dense's bits (tables, pairs, FMM), Classes within 6.8e-15 of Dense and Rotation per pair (κ = 20
+  included, from zero locals); real and complex k's tables `main`'s hashes; Auto unchanged. Record
+  `docs/helmholtz/tasks/CH2.1d1.md`. No sign-off.
 - [ ] **CH2.1d2 The exponential M2L for k = iκ.** *Done when:* the quadratures for κ_l = iκ̂ w_l on
   the levels Yukawa keeps after pruning (FMM3D's tables where `domain_of` covers the imaginary axis,
   CH1.4's R12 on FMM3D's imaginary zk read first) and a one-plane real path of the pair chain, each
