@@ -6333,7 +6333,10 @@ request, using this template:
     `wave_levels_are_the_operators` and `helmholtz`'s plane-wave tests passed, and `helmholtz_fmm` at 2
     and 4 ranks (152.6 s and 119.1 s).
   - `print_the_hashes` (release): ran; no table code changed.
-  - Opt-level 0 at one rank (code before the self-review's added V-rule run): DEBUG.
+  - Opt-level 0 at one rank (the test code before the self-review's added V-rule run): `helmholtz_fmm`
+    2,352 s at load 4–14 (CH2.1d2 2,177 s at load 2–16: +8 %, not comparable at these loads; over the
+    crate's one-minute budget, as before); `tetraleaf-validate`'s `helmholtz_accuracy` 520 s at load 2–4
+    (CH2.1d2 550.5 s).
   - A self-review by a subagent. Blocking: the report asserted the cause of two worst-case misses;
     each case's levels now derived and tabulated (§4: nine all iprec 2, one with level 5 at iprec 2).
     Fixed: the diagonal branch's p_w by the level's tolerance; the builder's p_w tested (per-box V
