@@ -2,7 +2,9 @@
 //! and L2L on the 8 octants and M2L on the 316 offsets against
 //! `tetraleaf_ref::helmholtz::rcr`'s `_yukawa` forms, rectangular and raised degrees, from
 //! κ̂ a ≈ 10⁻³ to strong damping; Dense against Rotation; vectors, stored blocks,
-//! contributions and the build in parts bit for bit; the refusals.
+//! contributions and the build in parts bit for bit; the refusals. Batched and Classes on
+//! Yukawa (Helmholtz CH2.1d1): Batched Dense's matrices bit for bit, Classes against Dense and
+//! Rotation.
 //!
 //! Error measure: the FMM-weighted error of `main.rs` (`compare`, `weights`), each one-plane
 //! expansion widened by a zero imaginary plane; |M̂^Y_n| = |M̂_n| and |L̂^Y_n| = |L̂_n| (CONVENTIONS
@@ -479,16 +481,183 @@ fn yukawa_dense_m2l_of_two_planes_is_refused() {
     dense.m2l(2, 0, &vec![0.0; 2 * n], 2, &mut local, 1);
 }
 
+/// Yukawa's Batched tables (Helmholtz CH2.1d1): one real n × n matrix per offset, Dense's
+/// matrix bit for bit on every offset of levels 2–4; one local plane; f32 the f64 matrices
+/// rounded; the bytes and the selection with one local plane.
 #[test]
-#[should_panic(expected = "Yukawa")]
-fn batched_refuses_yukawa() {
-    let _ = BatchedM2l::<f64>::build(yukawa(2.0), &[0, 0, 3], &[false, false, true]);
+fn yukawa_batched_is_dense() {
+    let degrees = [0, 0, 7, 6, 5];
+    let levels = [false, false, true, true, true];
+    for kappa in KAPPA_ROOTS {
+        let k = yukawa(kappa);
+        let dense = DenseM2l::<f64>::build(k, &degrees, &levels);
+        let batched = BatchedM2l::<f64>::build(k, &degrees, &levels);
+        let batched32 = BatchedM2l::<f32>::build(k, &degrees, &levels);
+        assert_eq!(batched.local_planes(), 1);
+        assert_eq!(batched.bytes(), dense.bytes());
+        for (level, &p) in degrees.iter().enumerate().skip(2) {
+            assert!(batched.is_batched(level));
+            let n = Layout::new(p).len();
+            for d in 0..M2L_OFFSET_COUNT {
+                let a = batched.matrix(level, d);
+                assert_eq!(a.len(), n * n);
+                assert_same(a, dense.matrix(level, d), "Batched against Dense");
+                let rounded: Vec<f32> = a.iter().map(|&v| v as f32).collect();
+                assert!(
+                    rounded == batched32.matrix(level, d),
+                    "f32, level {level}, {d}"
+                );
+            }
+        }
+    }
+    for p in [0, 5, 12] {
+        assert_eq!(
+            BatchedM2l::<f64>::level_bytes_for(p, 1),
+            DenseM2l::<f64>::level_bytes_for(p, 1)
+        );
+        assert_eq!(
+            BatchedM2l::<f64>::level_bytes_for(p, 2),
+            BatchedM2l::<f64>::level_bytes(p)
+        );
+    }
+    // Two one-plane levels fit where one two-plane level does; a crossover below a level's
+    // degree leaves it out.
+    let degrees = [0, 0, 4, 4, 4];
+    let budget = BatchedM2l::<f64>::level_bytes(4);
+    assert_eq!(
+        BatchedM2l::<f64>::select_within_for(&degrees, budget, 4, 1),
+        [false, false, false, true, true]
+    );
+    assert_eq!(
+        BatchedM2l::<f64>::select_within_for(&degrees, budget, 4, 2),
+        BatchedM2l::<f64>::select_within(&degrees, budget, 4)
+    );
+    assert_eq!(
+        BatchedM2l::<f64>::select_within_for(&degrees, budget, 3, 1),
+        [false; 5]
+    );
 }
 
 #[test]
-#[should_panic(expected = "Yukawa")]
-fn classes_refuse_yukawa() {
-    let _ = ClassM2l::<f64>::build(yukawa(2.0), &[0, 0, 3], &[false, false, true]);
+#[should_panic(expected = "two local planes")]
+fn yukawa_batched_has_no_split_planes() {
+    let batched = BatchedM2l::<f64>::build(yukawa(2.0), &[0, 0, 3], &[false, false, true]);
+    let _ = batched.planes(2, 0);
+}
+
+/// Yukawa's Classes (Helmholtz CH2.1d1): the 16 one-plane class matrices Dense's of the
+/// representatives bit for bit, a representative into a zero local Dense bit for bit, every
+/// offset of levels 2–4 against Dense and Rotation within [`BOUND`] times the conditioning
+/// (two vectors, each the one-vector call bit for bit), f32 the f64 matrices rounded, the
+/// bytes and the selection with one local plane.
+#[test]
+fn yukawa_classes_match_dense_and_rotation() {
+    use tetraleaf_tables::helmholtz::classes::CubeTransforms;
+    use tetraleaf_tables::symmetry::{SignedPermutation, class_representatives};
+
+    let degrees = [0, 0, 7, 6, 5];
+    let levels = [false, false, true, true, true];
+    for kappa in KAPPA_ROOTS {
+        let k = yukawa(kappa);
+        let tables = HelmholtzTables::<f64>::build(k, &degrees, DEFAULT_BLOCK_BUDGET);
+        let dense = DenseM2l::<f64>::build(k, &degrees, &levels);
+        let classes = ClassM2l::<f64>::build(k, &degrees, &levels);
+        let classes32 = ClassM2l::<f32>::build(k, &degrees, &levels);
+        assert_eq!(classes.local_planes(), 1);
+        assert_eq!(
+            classes.bytes(),
+            (2..5)
+                .map(|l| ClassM2l::<f64>::level_bytes_for(degrees[l], 1))
+                .sum::<usize>()
+                + CubeTransforms::<f64>::bytes_for(7)
+        );
+        let mut scratch = classes.scratch();
+        let mut rotation_scratch = tables.scratch();
+        let (mut against_dense, mut against_rotation) = (0.0f64, 0.0f64);
+        for (level, &p) in degrees.iter().enumerate().skip(2) {
+            let n = Layout::new(p).len();
+            let w = weights(&Level::new(tables.k_hat(level), 1.0), false, p);
+            let conditioning = conditioning(&tables, level);
+            for (class, d0) in class_representatives().into_iter().enumerate() {
+                let d = tetraleaf_tables::geometry::m2l_offset_index(d0).unwrap();
+                let a = classes.matrix(level, class);
+                assert_eq!(a.len(), n * n);
+                assert_same(a, dense.matrix(level, d), "class matrix");
+                let rounded: Vec<f32> = a.iter().map(|&v| v as f32).collect();
+                assert!(
+                    rounded == classes32.matrix(level, class),
+                    "f32, level {level}"
+                );
+                assert_eq!(classes.class_of(d), (class, SignedPermutation::IDENTITY));
+                let x = input(p, 1, d as u64);
+                let (mut got, mut expected) = (vec![0.0; n], vec![0.0; n]);
+                classes.m2l(level, d, &x, 1, &mut got, 1, &mut scratch);
+                dense.m2l(level, d, &x, 1, &mut expected, 1);
+                assert_same(&got, &expected, "a representative into a zero local");
+            }
+            for d in 0..M2L_OFFSET_COUNT {
+                let x = [input(p, 1, 7 * d as u64 + 1), input(p, 1, 7 * d as u64 + 2)].concat();
+                let mut got = vec![0.5; 2 * n];
+                classes.m2l(level, d, &x, 1, &mut got, 2, &mut scratch);
+                for v in 0..2 {
+                    let x = &x[v * n..][..n];
+                    let mut one = vec![0.5; n];
+                    classes.m2l(level, d, x, 1, &mut one, 1, &mut scratch);
+                    assert_same(&got[v * n..][..n], &one, "Classes, vector of two");
+                    let mut by_dense = vec![0.5; n];
+                    dense.m2l(level, d, x, 1, &mut by_dense, 1);
+                    let mut by_rotation = vec![0.5; n];
+                    tables.m2l(level, d, x, 1, &mut by_rotation, 1, &mut rotation_scratch);
+                    let one = widened(&one);
+                    against_dense = against_dense
+                        .max(compare(&one, &widened(&by_dense), 0.5, &w) / conditioning);
+                    against_rotation = against_rotation
+                        .max(compare(&one, &widened(&by_rotation), 0.5, &w) / conditioning);
+                }
+            }
+        }
+        println!(
+            "κ̂₀ = {kappa}: Yukawa Classes against Dense, worst {against_dense:.2e}; against \
+             Rotation {against_rotation:.2e}"
+        );
+        assert!(against_dense <= BOUND, "κ̂₀ = {kappa}: {against_dense:e}");
+        assert!(
+            against_rotation <= BOUND,
+            "κ̂₀ = {kappa}: {against_rotation:e}"
+        );
+    }
+
+    // The bytes and the selection: one local plane halves a level's matrices.
+    for p in [0, 5, 12] {
+        assert_eq!(
+            2 * ClassM2l::<f64>::level_bytes_for(p, 1),
+            ClassM2l::<f64>::level_bytes(p)
+        );
+        assert_eq!(
+            ClassM2l::<f64>::level_bytes_for(p, 2),
+            ClassM2l::<f64>::level_bytes(p)
+        );
+    }
+    let degrees = [0, 0, 4, 4, 4];
+    let budget = ClassM2l::<f64>::level_bytes(4) + CubeTransforms::<f64>::bytes_for(4);
+    assert_eq!(
+        ClassM2l::<f64>::select_for(&degrees, budget, 1),
+        [false, false, false, true, true]
+    );
+    assert_eq!(
+        ClassM2l::<f64>::select_for(&degrees, budget, 2),
+        ClassM2l::<f64>::select(&degrees, budget)
+    );
+}
+
+#[test]
+#[should_panic(expected = "one multipole plane")]
+fn yukawa_classes_m2l_of_two_planes_is_refused() {
+    let classes = ClassM2l::<f64>::build(yukawa(2.0), &[0, 0, 3], &[false, false, true]);
+    let n = Layout::new(3).len();
+    let mut scratch = classes.scratch();
+    let mut local = vec![0.0; 2 * n];
+    classes.m2l(2, 0, &vec![0.0; 2 * n], 2, &mut local, 1, &mut scratch);
 }
 
 /// The wavenumbers `build` still refuses, each by its guard on k̂₀ (the payload's message), in

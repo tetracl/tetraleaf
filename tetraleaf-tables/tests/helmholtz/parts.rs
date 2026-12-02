@@ -137,9 +137,8 @@ pub(super) fn matrices(
     for level in (0..levels.len()).filter(|&l| levels[l]) {
         for d in 0..M2L_OFFSET_COUNT {
             out.extend_from_slice(dense.matrix(level, d));
-            let (a_r, a_i) = batched.planes(level, d);
-            out.extend_from_slice(a_r);
-            out.extend_from_slice(a_i);
+            // A_r then A_i (Yukawa's one plane: A).
+            out.extend_from_slice(batched.matrix(level, d));
         }
         for class in 0..16 {
             out.extend_from_slice(classes.matrix(level, class));

@@ -1020,8 +1020,8 @@ below in "The table store").
   `Densities`' reference calls (P2M the batched kernel since CH2.1c, L2P since CH2.1e, above). M2L: Rotation and Dense (`DenseM2l::select_for` with one local
   plane); `Auto` runs Rotation on every level (`max_degree` and `plane_wave_min_degree` `None`), no
   level takes the waves (`wave_levels` gives none for Re k = 0) or the diagonal form, whatever
-  `HelmholtzDiagonal` says (proposal §5.5); Batched, Classes and PlaneWave panic in `with_m2l` and
-  are `HelmholtzFmmError::YukawaM2l` from the builder (their one-plane tables are CH2.1d's).
+  `HelmholtzDiagonal` says (proposal §5.5); PlaneWave panics in `with_m2l` and is
+  `HelmholtzFmmError::YukawaM2l` from the builder (Batched and Classes until CH2.1d1, below).
   The kind is read per level call or leaf body, never in an inner loop (D4). Tests:
   `tests/helmholtz/operator.rs` (the chains against the direct sum at κD = 0.01–100, the far chain
   at κD = 100 held to its round-off, `STRONG_DAMPING`, RCR's own loss under strong damping, CH2.3;
@@ -1030,6 +1030,19 @@ below in "The table store").
   (every ISA within CH3.4b's bounds), `tests/helmholtz_fmm.rs` (`yukawa_scenarios`, `check_yukawa`:
   `check` and `check_vectors` on three scenarios, Auto Rotation's bits, the library's defaults,
   complex charges as two real vectors, the P2P kernels, Dense, the refused M2L).
+  Since Helmholtz CH2.1d1 (docs/helmholtz/tasks/CH2.1d1.md) Yukawa runs Classes and Batched too, on
+  `tetraleaf_tables`' one-plane tables, their levels by the one-plane bytes (`select_for`,
+  `select_within_for`); Batched's block takes `local_planes` (one call L += A M per offset, Dense's
+  chain bit for bit in the separate mode); `yukawa_serves` refuses PlaneWave alone; Auto stays
+  Rotation (CH2.1d3 decides its rule). `tests/helmholtz/dense.rs` (Yukawa at κ = 2 and 0.5: Batched
+  Dense bit for bit, fused and on every ISA, Classes within `CLASSES_BOUND`; strong damping held in
+  `tetraleaf-tables`' measure relative to the input; `yukawa_levels_by_the_one_plane_bytes`);
+  `tests/helmholtz_fmm.rs` (`check_tables` under Classes and Batched on the κD = 0.01 cube, Batched
+  on the κD = 30 clusters: Rotation within `DENSE_TOLERANCE`, Batched Dense's output bit for bit, 2
+  threads, the pair body and the one-rank FMM; `check_errors` PlaneWave alone refused).
+  `yukawa_under_strong_damping` (κ = 20 from zero locals: Dense and Batched within `DENSE_BOUND`,
+  Classes within `CLASSES_BOUND`, Batched Dense's bits). `helmholtz_fmm` at one rank, opt-level 1:
+  98 s on the M6 at load 5; at opt-level 0 1,506 s at load 2–5 (CH2.3c 1,364 s).
 - The table store (Helmholtz CH2.2a; the `helmholtz::operator` module docs, "The table store";
   docs/helmholtz/tasks/CH2.2a.md; tetraleaf-validate/results/helmholtz-ch2-2a.md):
   `HelmholtzOperator::{with_table_store, with_table_store_option, table_store, table_build}`,
