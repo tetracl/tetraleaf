@@ -27,26 +27,29 @@ plane-wave level call on Yukawa's charge columns. Raw outputs are in
 - **FMM evidence: within ε everywhere; within 1.1× Rotation's errors on 87 of 102.** On CH2.1b's 114
   cases (Kathleen, the library's degrees and pruning) PlaneWave takes waves on 102 (the other 12 have
   every level beyond the tables) and errs at most 0.23 ε (W4's clusters at κD = 1, 10⁻⁶, ∇φ; Rotation's
-  largest 0.27 ε); its errors are 0.37× Rotation's by
-  geometric mean (at 10⁻⁸, where the rule raises the levels to iprec 3 at max(p_l, 32), 0.01–0.04×
-  in the near-Laplace range). Above PLANE_WAVE_RATIO = 1.1 on 15 cases (§3):
+  largest 0.27 ε); its errors are 0.37× Rotation's by geometric mean (at 10⁻⁸ 0.01–0.04× in the
+  near-Laplace range). Not like for like: under PlaneWave the levels with waves run raised degrees
+  below 10⁻⁶ (max(p_l, 32) at 10⁻⁸, against Rotation's p_l) and the V rule prices their pairs at the
+  waves' cost, so the two settings run different degrees and plans; much of the gain at 10⁻⁸ is the
+  degree. Above PLANE_WAVE_RATIO = 1.1 on 15 cases (§3):
   - 1.107–1.156 at 10⁻⁶ for κD ≤ 1 on W1 and W4's clusters, the existing rule's own (iprec 2 at the
     level's degree): real k at kD = 0.01 on the same tree gives 1.047/1.130, Yukawa at κD = 0.01
     1.046/1.130 (the M6);
-  - up to 16.1× under strong damping (κD ≥ 10 on the clustered and Plummer trees, κD = 100 on W1 at
-    10⁻³), where PlaneWave errs at most 0.034 ε and Rotation less still: the damped levels' V
+  - up to 16.1× under damping (κD ≥ 10 on the clustered and Plummer trees; W1 at κD = 10, 10⁻⁶, and
+    κD = 100, 10⁻³), where PlaneWave errs at most 0.034 ε and Rotation less still: the damped levels' V
     field is a vanishing part of the output (§3.2).
 - **The worst cases.** The constant density on W1 with 16-point leaves and on W2 with its cap at 10×
   and 100× (CH2.3d2's), κD 3–1000, 10⁻⁶ and 10⁻⁸: PlaneWave within ε on all 30 (at most 0.12 ε) and
   within §9.1's box bound (its worst box 6.2 ε, the defaults' 70.5 ε); at 10⁻⁸ 0.002–0.79× the
-  defaults' errors but for three, at 10⁻⁶ up to 461× (both far below ε) (§4).
-- **One cause.** The rule picks each level's precision from ε (iprec 2 at 10⁻⁶) while Yukawa's degree
+  defaults' errors but for two, at 10⁻⁶ from 0.004× to 461× (both far below ε) (§4).
+- **The main cause.** The rule picks each level's precision from ε (iprec 2 at 10⁻⁶) while Yukawa's degree
   term raises the degrees to the tighter ε_l = ε min(1, e^{c₂ κ a}/max(1, c κ a₀)) (CH2.3d1). Rotation
   then converges to about ε_l and the waves stop at iprec 2's quadrature error. Named iprec 3 at the
   same degrees (the M6): the constant density at κD = 3 and 30, 41.8× and 35.3× → 1.000× and 0.99×;
   W4's Plummer sphere at κD = 10, 100, 1000, 1.78×, 3.75×, 2.54× → 0.96/1.05×, 0.86/1.04×, 0.37/0.83×;
-  the clusters at κD = 100, 4.05× → 0.98/1.08×; at κD = 1000 7.46/1.54× → 0.84/1.88× (∇φ at 10⁻³ ε)
-  (§3.3). Question 2 proposes the precision (and the resolving degree) from ε_l on Yukawa as a task of
+  the clusters at κD = 100, 4.05× → 0.98/1.08×; at κD = 1000 7.46/1.54× → 0.84/1.88× (∇φ worse, at
+  10⁻³ ε) (§3.3). The near-Laplace misses are not of this cause (the term does not tighten there), and
+  §3.3 ran on the M6's trees (NEON's 128-point leaves), the 114 cases on Kathleen's (256). Question 2 proposes the precision (and the resolving degree) from ε_l on Yukawa as a task of
   its own.
 
 ## 1. Setup
@@ -159,10 +162,10 @@ Every case of the 114 is within ε under PlaneWave (at most 0.23 ε: W4's cluste
 Two kinds:
 
 - **Near Laplace (κD ≤ 1, 10⁻⁶), 1.107–1.156.** The rule's iprec 2 at the level's degree (CH6.1e) on
-  these trees. Real k gives the same: W1 at 10⁵, 10⁻⁶ on the M6, real k at kD = 0.01 1.047/1.130,
-  Yukawa at κD = 0.01 1.046/1.130, Rotation's errors the same digits for both. CH6.1e measured the
-  rule within 1.070× on CH3.1c's cases; W1 at 10⁵ and the clusters with the library's leaf sizes
-  (256 on x86, 128 on NEON) lie above that on either path. Not Yukawa's (question 4).
+  these trees. Real k gives the same on W1 (the one tree compared): W1 at 10⁵, 10⁻⁶ on the M6, real k
+  at kD = 0.01 1.047/1.130, Yukawa at κD = 0.01 1.046/1.130, Rotation's errors the same digits for
+  both. CH6.1e measured the rule within 1.070× on CH3.1c's cases; W1 at 10⁵ with the library's leaf
+  size lies above that on either path (W4's clusters on real k not run). Not Yukawa's (question 4).
 - **Under damping (κD ≥ 10 on the clustered and Plummer trees; W1 at κD = 10 and 100), 1.13–16.1.**
   Both errors are far below ε (PlaneWave at most 0.034 ε, Rotation less still), and Yukawa's levels
   there are resolved for a field the damping shrinks: the degree rule keeps ε against the constant
@@ -238,14 +241,16 @@ PlaneWave is within ε on every case (at most 1.22·10⁻⁷ at 10⁻⁶: W1@16 
 box bound everywhere (at most 6.2 ε: W1@16 at κD = 300, 10⁻⁸, where the defaults' worst box is
 70.5 ε). At 10⁻⁸, where the rule takes iprec 3 at the raised degree, its errors are 0.002–0.79× the
 defaults' but for W1@16 at κD = 300 (1.49/1.28) and W2 at 100× at κD = 1000 (4.40/0.57, at
-3·10⁻⁶ ε). At 10⁻⁶ the constant density's φ error is 1.6–461× the defaults', the cause of §3.3: the
-term tightens ε_l by up to c κ a₀ (500× at κD = 1000), and the defaults' φ error falls with it.
+3·10⁻⁶ ε). At 10⁻⁶ the constant density's φ error is 1.6–461× the defaults' on 13 of the 15 cases
+(W1@16 at κD = 100 1.07×, at κD = 1000 0.004×; W2 at 10× at κD = 1000 461×), the cause of §3.3: the
+term tightens ε_l by up to c κ a₀ (about 430× at κD = 1000), and the defaults' φ error falls with it.
+The same caveat as §0's: the two settings run different degrees and plans below 10⁻⁶.
 
 ## 5. Questions for sign-off
 
 1. **Adopt Yukawa's exponential M2L as built**, a named setting (`HelmholtzM2l::PlaneWave`), Auto on
    Yukawa still Rotation (recommended): the pairs within the stated error on every domain the levels
-   reach, the FMM within ε on all 114 cases, 0.37× Rotation's errors by geometric mean. Or leave it
+   reach, the FMM within ε on all 114 cases and the 30 worst cases, within the box bound. Or leave it
    out (the roadmap's alternative), Yukawa's PlaneWave refused again.
 2. **The ratio on Yukawa: the precision by the term's tolerance, a task of its own.** The acceptance asks
    for PlaneWave within 1.1× Rotation's error; 15 of 102 cases are above (§3.2) and most of the
@@ -260,5 +265,5 @@ term tightens ε_l by up to c κ a₀ (500× at κD = 1000), and the defaults' �
    halve them where Nₖ is even, as §3.14 halves Laplace's): recommended to leave to CH2.1d3, which
    builds it only if Auto would take the waves on Yukawa.
 4. **The rule's 1.107–1.156 near Laplace at 10⁻⁶** is real k's too on these trees (§3.2), above
-   CH6.1e's 1.070 on CH3.1c's cases. Recommended: a finding recorded in the roadmap's CH2.1d3 line
-   (its Auto measurements include the real path's ratio on the same trees), no task of its own.
+   CH6.1e's 1.070 on CH3.1c's cases. Recommended: a finding recorded in the roadmap's CH2.1d2b line
+   (its runs include the real path's ratio on the same trees), no task of its own.

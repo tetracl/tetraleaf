@@ -126,9 +126,40 @@ with the case that misses. Times are not taken (CH2.1d3's).
 - Risk (R12): FMM3D's own FMM misses at κD 50–300, ε ≤ 10⁻⁹. Our ε stops at 10⁻⁸, and the `worst`
   stage runs κD to 1000 at 10⁻⁸.
 
+## As built
+- Tables, operator and harness as planned. Not built as listed:
+  - `yukawa_waves_are_the_complex_chain_folded`: the complex chain refuses Re k̂ = 0, so there is no
+    unfolded Yukawa level to compare with. `yukawa_waves_represent_the_multipole` checks the folded
+    waves against `m2p_yukawa` instead (within 3× the stated error). The discarded imaginary part of the
+    local is never formed, so nothing checks that it is round-off; the pair test against RCR and the
+    direct sum bounds the real part.
+  - The FMM's "complex charges as two real vectors" under PlaneWave: the pair body per column
+    (`the_pair_body_is_the_pair_translation`) and `check_plane_wave` on the clusters with complex
+    charges (two vectors each the one-vector FMM) cover it; `check_yukawa`'s bit test runs Rotation.
+  - The trusted path of the pair test: RCR, or the direct sum where RCR itself errs beyond the stated
+    error (24 of 171 points of the ignored sweep; the report's §2).
+  - The strongly damped cube of the FMM test: κD = 150 at 10⁻⁶ (its level 2 has waves, which
+    `check_plane_wave`'s split check needs); κD = 300 at 10⁻⁶ errs 9.7× Rotation's (both 10⁵ below ε)
+    and is the report's finding, not a check. `check_plane_wave`'s reach-4 check asks for fewer waves
+    only where a level with waves has Im κ_l < π/2 (at most the corner's everywhere; a stricter
+    "the corner's exactly" elsewhere, tried after the self-review, failed on the clusters at κD = 30,
+    which save waves at Im κ_l ≥ π/2).
+- After the self-review: no waves and no raised degree on pruned levels (`level_degrees`; the plan's
+  "levels Yukawa keeps after pruning"); the pair scratch's bytes by the local's planes; a refusal test
+  of k̂ = 0; `helmholtz_boxes --m2l planewave` (for the worst cases' box measure).
+- `print_the_hashes` (release): every hash `main`'s (10 lines, the plane-wave tables included), run on
+  `main` and the branch on the M6.
+
+## Results
+Report `tetraleaf-validate/results/helmholtz-ch2-1d2.md`. Kathleen jobs 686893 (`accuracy`) and 686894
+(`worst`), node-c11a-083, 1 × 40. Pairs within 0.98 of the stated error on every domain; the FMM within
+ε on all 114 cases and 30 worst cases, within the box bound; above 1.1× Rotation's errors on 15 of 102
+cases with waves and on most constant-density cases at 10⁻⁶, mostly because the precision follows ε
+while Yukawa's degree term raises the degrees (iprec 3 named mends 6 of 7 on the M6): CH2.1d2b.
+
 ## Pending runs
-<filled in step 6>
+None.
 
 ## Open questions
-1. The waves stay complex (not halved by their conjugate symmetry). Whether to halve them is a cost
-   question for CH2.1d3 (only if Auto would take the waves on Yukawa).
+The PR's questions 1–4 (the report's §5): adopt; the ratio to CH2.1d2b; the waves not halved (CH2.1d3);
+the near-Laplace 1.107–1.156 of the real path too.

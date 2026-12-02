@@ -379,9 +379,11 @@ history (`git show 8475009:docs/helmholtz/roadmap.md`).
   `docs/helmholtz/tasks/CH2.1d1.md`. No sign-off.
 - [x] **CH2.1d2 The exponential M2L for k = iκ.** Report: `tetraleaf-validate/results/helmholtz-ch2-1d2.md`.
   FMM3D's quadratures on the imaginary axis, iⁿ folded into the level's tables, a real multipole in and
-  a real local out; pairs within 0.98 of the stated error on all 19 domains at iprec 1–3; the FMM
-  within ε on CH2.1b's 114 cases and the constant density's worst cases, above 1.1× Rotation's errors
-  on 15 of 102 (the precision from ε under the term's raised degrees). Sign-off: the PR's questions 1–4.
+  a real local out; pairs within 0.98 of the stated error on all 19 domains at iprec 1–3 (24 of 171
+  points held to the direct sum, where RCR errs beyond it); the FMM within ε on CH2.1b's 114 cases and
+  the constant density's worst cases, but the ratio not met: above 1.1× Rotation's errors on 15 of 102
+  (mostly the precision from ε under the term's raised degrees: CH2.1d2b). Sign-off: the PR's
+  questions 1–4.
 - [ ] **CH2.1d2b Yukawa's precision by the term's tolerance.** *Done when:* on Yukawa each level with
   waves takes its precision and resolving degree from the Yukawa term's ε_l (`YukawaTerm::tolerance`,
   kept at 10⁻⁸ or above) in place of ε, the same in the builder's and the operator's `wave_levels`

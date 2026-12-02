@@ -1651,19 +1651,15 @@ fn check_plane_wave(scenario: &Scenario, bounds: bool, comm: &SimpleCommunicator
         .map(|l| fmm.operator().plane_wave_waves(l))
         .collect();
     drop(fmm);
-    // Reach 4 saves waves where Im κ_l < π/2 (CH6.2e); a tree whose levels with waves are all
-    // more damped (Yukawa's κD = 150 cube, CH2.1d2: one node, one value per level) keeps them.
+    // Reach 4 saves waves where Im κ_l < π/2 (CH6.2e), and on some more damped levels (Yukawa's
+    // clusters at κD = 30, CH2.1d2); a tree whose levels with waves are all strongly damped may keep
+    // every one (Yukawa's κD = 150 cube: one node, one value per level).
     let saves = rule.iter().enumerate().any(|(l, precision)| {
         precision.is_some()
             && (k_root * 2.0 * 0.5f64.powi(l as i32)).im < core::f64::consts::FRAC_PI_2
     });
     assert!(
-        waves.iter().zip(&corner_waves).all(|(a, b)| a <= b)
-            && if saves {
-                waves != corner_waves
-            } else {
-                waves == corner_waves
-            },
+        waves.iter().zip(&corner_waves).all(|(a, b)| a <= b) && (waves != corner_waves || !saves),
         "{name}: waves at reach 4 {waves:?}, at the corner {corner_waves:?}"
     );
     assert!(

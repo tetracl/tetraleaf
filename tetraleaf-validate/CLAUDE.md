@@ -937,6 +937,14 @@ default's) and `CH4_8B` on the plateau.
 `time`), `ch2-3d2-tables.py` makes the report's tables (`verify`, `boxes`, `scans`, `wide`, `cost`,
 `time`). Its report is `results/helmholtz-ch2-3d2.md`.
 
+Helmholtz CH2.1d2 (Yukawa's exponential M2L; docs/helmholtz/tasks/CH2.1d2.md) added `planewave` to
+`helmholtz_boxes --m2l` (`Case::defaults` under `HelmholtzM2l::PlaneWave`, every other setting the
+library's) and `check_yukawa_plane_wave` to `tests/helmholtz_accuracy.rs` (W1 at 3,000 points, κD = 30,
+10⁻⁶: the rule's precision, a level with waves, the errors within 1.1× Rotation's and ε); Yukawa runs
+under `helmholtz_accuracy --m2l planewave` with no other change. `tools/helmholtz/ch2-1d2-runs.sh` runs
+the task's stages (`smoke`, `accuracy`, `worst`), `ch2-1d2-tables.py` makes the report's tables
+(`accuracy`, `summary`, `worst`). Its report is `results/helmholtz-ch2-1d2.md`.
+
 Since Phase 3, building this crate, and so `cargo test -p tetraleaf-validate`, needs an MPI
 installation. Tests that run an FMM initialise MPI, at most one test per test
 executable (`tests/fmm_accuracy.rs`; `tests/helmholtz_accuracy.rs`; `tests/scaling.rs`, the smoke run of the `scaling`
