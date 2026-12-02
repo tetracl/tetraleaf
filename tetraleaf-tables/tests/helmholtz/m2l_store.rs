@@ -295,6 +295,32 @@ fn wave_case(degrees: &[usize]) -> Vec<Option<Precision>> {
         .collect()
 }
 
+/// Yukawa's waves (Helmholtz CH2.1d2) in a store, cold on the reversed three-thread map and
+/// warm, against `build_with_reach_on` serial (the `Debug` text), every level reused warm.
+#[test]
+fn yukawas_waves_in_a_store_are_its_build_without_one() {
+    let k = C::new(0.0, 30.0);
+    let degrees = [0, 0, 12, 10, 8, 6];
+    let precisions = wave_case(&degrees);
+    let plain =
+        PlaneWaveM2l::<f64>::build_with_reach_on(k, &degrees, &precisions, RHO_MAX, &Serial);
+    let parts = (0..degrees.len())
+        .filter(|&l| plain.level(l).is_some())
+        .count();
+    assert_eq!(parts, 4);
+    let store = TableStore::<f64>::unbounded();
+    let cold =
+        PlaneWaveM2l::build_with_reach_in(k, &degrees, &precisions, RHO_MAX, &Threads, &store);
+    let warm =
+        PlaneWaveM2l::build_with_reach_in(k, &degrees, &precisions, RHO_MAX, &Serial, &store);
+    assert_eq!(format!("{cold:?}"), format!("{plain:?}"), "cold");
+    assert_eq!(format!("{warm:?}"), format!("{plain:?}"), "warm");
+    assert_eq!(
+        (warm.build_report().built(), warm.build_report().reused()),
+        (0, parts)
+    );
+}
+
 /// `PlaneWaveM2l::build_with_reach_in` cold and warm against `build_with_reach_on`, the
 /// octave, another precision, reach and degree at one store, and the reports.
 #[test]

@@ -884,8 +884,8 @@ fn yukawa_complex_charges_are_two_real_vectors() {
 
 /// Yukawa's Dense M2L (CH2.1a's one-plane matrices) against Rotation in the far and v4
 /// chains, at the named degrees [0, 0, 8, 6, 5] (so every level fits the dense budget): the
-/// target outputs within 1e-14 relative L2 of each other; and the one M2L the operator refuses
-/// on Yukawa, the exponential M2L (it runs Batched and Classes since Helmholtz CH2.1d1).
+/// target outputs within 1e-14 relative L2 of each other. (Yukawa runs every M2L setting since
+/// Helmholtz CH2.1d2: Batched and Classes since CH2.1d1, the exponential M2L since CH2.1d2.)
 #[test]
 fn yukawa_dense_against_rotation() {
     use tetraleaf_exec::helmholtz::{DEFAULT_DENSE_BUDGET, HelmholtzM2l};
@@ -931,25 +931,6 @@ fn yukawa_dense_against_rotation() {
             }
         }
     }
-    // Batched and Classes run on Yukawa since CH2.1d1; the exponential M2L is refused.
-    let refused = std::panic::catch_unwind(|| {
-        let k = Wavenumber::new(0.0, 5.0).unwrap();
-        Problem::new(k, ChargeKind::Real, 1, 1e-6)
-            .op
-            .with_m2l(HelmholtzM2l::PlaneWave, DEFAULT_DENSE_BUDGET)
-    });
-    let message = refused.err().map(|e| {
-        e.downcast_ref::<String>()
-            .cloned()
-            .or_else(|| e.downcast_ref::<&str>().map(|s| s.to_string()))
-            .unwrap_or_default()
-    });
-    assert!(
-        message
-            .as_deref()
-            .is_some_and(|m| m.contains("Yukawa") && m.contains("PlaneWave")),
-        "PlaneWave: {message:?}"
-    );
 }
 
 /// Yukawa's operator at named low degrees against the same chains of `tetraleaf_ref`'s

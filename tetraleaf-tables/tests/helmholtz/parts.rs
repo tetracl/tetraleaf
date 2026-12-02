@@ -316,8 +316,11 @@ type PlaneWaveCase = ((f64, f64), [usize; 6], f64, f64);
 /// tolerance and the reach. At 10⁻³ and 10⁻⁶ the rule takes iprec 2 at the level's degree, at
 /// 10⁻⁸ iprec 3 at the raised degree max(p_l, 32) (`plane_wave_degree`), as the operator
 /// builds them; [`plane_wave_cases`] adds iprec 1, named.
-const PLANE_WAVE_CASES: [PlaneWaveCase; 5] = [
+const PLANE_WAVE_CASES: [PlaneWaveCase; 7] = [
     ((20.0, 2.0), [0, 0, 20, 12, 9, 7], 1e-6, RHO_MAX),
+    // Yukawa (Helmholtz CH2.1d2): κ₂ = 15i, one real local plane.
+    ((0.0, 30.0), [0, 0, 12, 10, 8, 6], 1e-6, RHO_MAX),
+    ((0.0, 30.0), [0, 0, 12, 10, 8, 6], 1e-8, RHO_MAX),
     ((40.0, 0.0), [0, 0, 30, 20, 12, 9], 1e-3, RHO_MAX),
     ((40.0, 0.0), [0, 0, 30, 20, 12, 9], 1e-8, RHO_MAX),
     ((6.0, 0.5), [0, 0, 9, 8, 7, 6], 1e-6, 4.0),

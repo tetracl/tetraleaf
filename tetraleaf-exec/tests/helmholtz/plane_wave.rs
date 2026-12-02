@@ -3,8 +3,9 @@
 //! `tetraleaf_tables::helmholtz::plane_wave` along the direction merge and shift gives the
 //! pair, for one and two multipole planes and two vectors; the split's setting (Helmholtz
 //! CH6.2f); Auto's levels with waves (Helmholtz CH6.2h); the raised degrees (Helmholtz
-//! CH6.1g) and where they apply (Helmholtz CH6.1h). The level call by merge and shift
-//! is tested with the FMM in `tests/helmholtz_fmm.rs`.
+//! CH6.1g) and where they apply (Helmholtz CH6.1h); Yukawa's levels and pair body (Helmholtz
+//! CH2.1d2: one real plane per charge column in, one real local plane out). The level call by
+//! merge and shift is tested with the FMM in `tests/helmholtz_fmm.rs`.
 
 use tetraleaf_exec::geometry::Domain;
 use tetraleaf_exec::helmholtz::{
@@ -91,6 +92,77 @@ fn the_rule_chooses_each_levels_precision() {
         .with_m2l(HelmholtzM2l::Rotation, 0);
     assert_eq!(precisions(&rotation), [None; 6]);
     assert_eq!(rotation.plane_wave_bytes(), 0);
+}
+
+/// Yukawa (Helmholtz CH2.1d2): under PlaneWave the levels with waves by the same rule as for
+/// real k (κ_l = iκ̂ w_l on the imaginary axis), a level of κ_l beyond Im κ = 12π on Rotation;
+/// Auto on Yukawa runs Rotation on every level (CH2.1d3 decides its rule).
+#[test]
+fn yukawas_levels_with_waves() {
+    let iprec2 = Some(Iprec2);
+    // κ̂₀ = κ r₀ = 10: κ_l = 20i · 2⁻ˡ in the tables on every level.
+    let k = Wavenumber::new(0.0, 20.0).unwrap();
+    for kind in [ChargeKind::Real, ChargeKind::Complex] {
+        let op = operator(k, kind, 1, PlaneWavePrecision::Rule);
+        assert_eq!(
+            precisions(&op),
+            [None, None, iprec2, iprec2, iprec2, None],
+            "{kind:?}"
+        );
+        assert_eq!(
+            precisions(&op),
+            select(Complex::new(0.0, 10.0), &DEGREES, None)
+        );
+        assert_eq!(op.m2l_on(2), HelmholtzM2l::PlaneWave);
+        assert!(op.plane_wave_bytes() > 0);
+    }
+    // κ̂₀ = 100: κ₂ = 50i lies beyond the tables (Rotation), κ₃ = 25i in them.
+    let strong = operator(
+        Wavenumber::new(0.0, 200.0).unwrap(),
+        ChargeKind::Real,
+        1,
+        PlaneWavePrecision::Rule,
+    );
+    assert_eq!(
+        precisions(&strong),
+        [None, None, None, iprec2, iprec2, None]
+    );
+    assert_eq!(strong.m2l_on(2), HelmholtzM2l::Rotation);
+    // Auto: no waves on Yukawa.
+    let densities = Densities::new(k.kind(), ChargeKind::Real, 1);
+    let auto = HelmholtzOperator::<f64>::new(k, densities, &domain(), &DEGREES, false, 8)
+        .unwrap()
+        .with_plane_wave_tolerance(Some(1e-6))
+        .with_m2l(HelmholtzM2l::Auto, 0);
+    assert_eq!(precisions(&auto), [None; 6]);
+    assert_eq!(auto.plane_wave_bytes(), 0);
+    // Pruned levels take no waves (their M2L never runs), and no raised degree: levels 0–2
+    // pruned, at 10⁻⁷, where the rule raises the levels with waves to max(p_l, 28).
+    let raised = |pruned: usize| {
+        let densities = Densities::new(k.kind(), ChargeKind::Real, 1);
+        HelmholtzOperator::<f64>::new(k, densities, &domain(), &DEGREES, false, 8)
+            .unwrap()
+            .with_plane_wave_tolerance(Some(1e-7))
+            .with_pruned_levels(pruned)
+            .with_m2l(HelmholtzM2l::PlaneWave, 0)
+    };
+    let (whole, pruned) = (raised(0), raised(3));
+    let iprec3 = Some(Iprec3);
+    assert_eq!(
+        precisions(&whole),
+        [None, None, iprec3, iprec3, iprec3, iprec3]
+    );
+    assert_eq!(
+        precisions(&pruned),
+        [None, None, None, iprec3, iprec3, iprec3]
+    );
+    assert_eq!(whole.degree(2), 28);
+    assert_eq!(pruned.degree(2), DEGREES[2]);
+    assert_eq!(
+        (3..6).map(|l| pruned.degree(l)).collect::<Vec<_>>(),
+        (3..6).map(|l| whole.degree(l)).collect::<Vec<_>>()
+    );
+    assert!(pruned.plane_wave_bytes() < whole.plane_wave_bytes());
 }
 
 /// The waves buffer (CH6.2a): sized from the plan's boxes per level and the bound, at least
@@ -669,15 +741,24 @@ fn the_split_is_a_setting() {
 #[test]
 fn the_pair_body_is_the_pair_translation() {
     let geometry = MergeGeometry::new();
-    // One plane (real k, real charges) and two (complex k).
+    // One plane (real k, real charges) and two (complex k); Yukawa (CH2.1d2) one real plane
+    // per charge column, real and complex charges (2m columns), one real local plane each.
     for (re, im, kind) in [
         (20.0, 0.0, ChargeKind::Real),
         (20.0, 3.0, ChargeKind::Complex),
+        (0.0, 20.0, ChargeKind::Real),
+        (0.0, 20.0, ChargeKind::Complex),
     ] {
         let k = Wavenumber::new(re, im).unwrap();
-        let m = 2;
-        let mut op = operator(k, kind, m, PlaneWavePrecision::Rule);
-        let planes = op.densities().multipole_planes();
+        let mut op = operator(k, kind, 2, PlaneWavePrecision::Rule);
+        let yukawa = re == 0.0;
+        let densities = op.densities();
+        // The tables' planes and vectors, and the local's planes.
+        let (planes, m, local_planes) = if yukawa {
+            (1, densities.columns(), 1)
+        } else {
+            (densities.multipole_planes(), densities.vectors(), 2)
+        };
         let mut rng = Rng(7);
         for (level, &p) in DEGREES.iter().enumerate().take(5).skip(2) {
             let n = Layout::new(p).len();
@@ -706,7 +787,7 @@ fn the_pair_body_is_the_pair_translation() {
                         direction,
                         &multipole[v * planes * n..(v + 1) * planes * n],
                         planes,
-                        &mut want[v * 2 * n..(v + 1) * 2 * n],
+                        &mut want[v * local_planes * n..(v + 1) * local_planes * n],
                         &mut scratch,
                     );
                 }

@@ -183,14 +183,17 @@ pub fn precision_for_degree(p: usize) -> Option<Precision> {
 /// below [`PLANE_WAVE_MIN_TOLERANCE`] holds at [`plane_wave_degree`] only), or
 /// without one [`precision_for_degree`] of p_l, on the levels l ≥ 2 whose
 /// κ_l = 2 k̂₀ 2⁻ˡ lies in the tables ([`domain_of`]), `None` on levels 0 and 1 (no V list)
-/// and on the others. `None` everywhere unless Re k̂₀ > 0 and Im k̂₀ ≥ 0 are finite.
+/// and on the others. `None` everywhere unless k̂₀ is finite with Re k̂₀ > 0 and Im k̂₀ ≥ 0,
+/// or is Yukawa's iκ̂₀ with κ̂₀ > 0 (Helmholtz CH2.1d2).
 pub fn select(
     k_root: Complex<f64>,
     degrees: &[usize],
     tolerance: Option<f64>,
 ) -> Vec<Option<Precision>> {
-    let valid =
-        k_root.re > 0.0 && k_root.im >= 0.0 && k_root.re.is_finite() && k_root.im.is_finite();
+    // Real and complex k, and Yukawa's k = iκ (Helmholtz CH2.1d2, `pair`'s "Yukawa").
+    let valid = k_root.re.is_finite()
+        && k_root.im.is_finite()
+        && ((k_root.re > 0.0 && k_root.im >= 0.0) || (k_root.re == 0.0 && k_root.im > 0.0));
     degrees
         .iter()
         .enumerate()

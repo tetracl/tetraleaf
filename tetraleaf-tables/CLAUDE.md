@@ -32,7 +32,8 @@ per level in a store shared by builds); Helmholtz CH2.2b2 (the diagonal form's t
 Helmholtz CH2.2b3a (Dense's, Batched's, Classes' and the exponential M2L's tables in that store);
 Helmholtz CH2.2c (`TableStore::begin_build`, one store build over several `build_in` calls);
 Helmholtz CH2.3b (`helmholtz::range`, the f64 range of the RCR tables); Helmholtz CH2.1d1 (Yukawa's
-one-plane Batched and Classes tables).
+one-plane Batched and Classes tables); Helmholtz CH2.1d2 (`helmholtz::plane_wave::{pair, merge}` on
+Yukawa, the exponential M2L for k = iκ).
 
 ## Rules
 - Read docs/CONVENTIONS.md before changing any formula; never change a convention here.
@@ -244,8 +245,19 @@ one-plane Batched and Classes tables).
   quadrature (CH6.1a's `Quadrature`, or any `Nodes`, `tetraleaf_ref`'s generated ones
   included) and rounded to T; the steps of CONVENTIONS §3.15 "Exponential M2L" and the
   pair `m2l` in `HelmholtzTables`' units and slices (one or two multipole planes, two
-  local planes). Real and complex k only (Yukawa's real path is refused, as
-  `HelmholtzTables`). The trusted path is RCR: `tests/helmholtz/plane_wave_pair.rs`
+  local planes). Since Helmholtz CH2.1d2 (docs/helmholtz/tasks/CH2.1d2.md; the module docs, "Yukawa")
+  also Yukawa's real path, k̂ = iκ̂: κ on the imaginary axis (FMM3D's first column of domains, every
+  node real), iⁿ folded into both factor tables (cancelling Pₖ's i⁻ⁿ exactly, so no rounding added;
+  `is_yukawa`), one multipole plane (two refused), one real local plane (`local_planes` 1, the real
+  part in `add_local_from_sums`), the waves complex as for real k (not halved by their conjugate
+  symmetry); k̂ = 0 refused. Real and complex k's tables `main`'s (`print_the_hashes` unchanged).
+  `tests/helmholtz/plane_wave_yukawa.rs` holds it to Yukawa's RCR within `CHAIN_BOUND` × the stated
+  error, or to the direct sum where RCR itself errs beyond the stated error (the strongly damped
+  domains at iprec 1's and 2's degrees), `pair_error`'s measure with `p2m_yukawa`/`l2p_yukawa`; its
+  ignored `yukawa_against_rcr_on_every_domain` runs all 19 imaginary-axis domains at iprec 1–3 (about
+  40 s in release on the M6; worst 0.90, 0.75, 0.98 of the stated error), and
+  `yukawa_waves_represent_the_multipole` the waves against `m2p_yukawa`; `m2l_store.rs` (Yukawa's waves
+  cold, warm, threaded) and `parts.rs` (two Yukawa cases of `PLANE_WAVE_CASES`). The trusted path is RCR: `tests/helmholtz/plane_wave_pair.rs`
   checks every V offset along every direction merge and shift gives it within 3× the
   stated error (FMM3D's) or 3ε (generated), at degrees that resolve the multipoles of
   in-box charges (`resolved`: base 20, 36, 60 for iprec 1–3, plus ⌈0.9 |κ|⌉); below
@@ -267,7 +279,7 @@ one-plane Batched and Classes tables).
   `shift_factors`' 2W reals; `PlaneWaveM2l`, a tree's levels; `shift` and `add`, the
   merge's complex steps (rounded apart, `shift` is `shift_add` from zero bit for bit but
   for the sign of a zero);
-  `precision_for_tolerance`, `precision_for_degree` and `select`, each level's precision
+  `precision_for_tolerance`, `precision_for_degree` and `select` (Yukawa's k̂₀ = iκ̂₀ too since Helmholtz CH2.1d2, a level of κ_l beyond Im κ = 12π none), each level's precision
   where κ_l lies in the tables (a function of k, w_l, p_l and ε: constraint 9), measured
   in the FMM by Helmholtz CH6.1e (tetraleaf-validate/results/helmholtz-ch6-1e.md): iprec 2 at
   the FMM's tolerance ε ≥ `PLANE_WAVE_MIN_TOLERANCE` (10⁻⁶) at the level's degree; below,

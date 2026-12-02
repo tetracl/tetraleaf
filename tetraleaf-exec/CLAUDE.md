@@ -1020,8 +1020,9 @@ below in "The table store").
   `Densities`' reference calls (P2M the batched kernel since CH2.1c, L2P since CH2.1e, above). M2L: Rotation and Dense (`DenseM2l::select_for` with one local
   plane); `Auto` runs Rotation on every level (`max_degree` and `plane_wave_min_degree` `None`), no
   level takes the waves (`wave_levels` gives none for Re k = 0) or the diagonal form, whatever
-  `HelmholtzDiagonal` says (proposal §5.5); PlaneWave panics in `with_m2l` and is
-  `HelmholtzFmmError::YukawaM2l` from the builder (Batched and Classes until CH2.1d1, below).
+  `HelmholtzDiagonal` says (proposal §5.5); PlaneWave panicked in `with_m2l` and was
+  `HelmholtzFmmError::YukawaM2l` from the builder until CH2.1d2 (Batched and Classes until CH2.1d1,
+  below).
   The kind is read per level call or leaf body, never in an inner loop (D4). Tests:
   `tests/helmholtz/operator.rs` (the chains against the direct sum at κD = 0.01–100, the far chain
   at κD = 100 held to its round-off, `STRONG_DAMPING`, RCR's own loss under strong damping, CH2.3;
@@ -1043,6 +1044,26 @@ below in "The table store").
   `yukawa_under_strong_damping` (κ = 20 from zero locals: Dense and Batched within `DENSE_BOUND`,
   Classes within `CLASSES_BOUND`, Batched Dense's bits). `helmholtz_fmm` at one rank, opt-level 1:
   98 s on the M6 at load 5; at opt-level 0 1,506 s at load 2–5 (CH2.3c 1,364 s).
+  Since Helmholtz CH2.1d2 (docs/helmholtz/tasks/CH2.1d2.md; tetraleaf-validate/results/helmholtz-ch2-1d2.md)
+  Yukawa runs `HelmholtzM2l::PlaneWave` too, on `tetraleaf_tables`' Yukawa levels (`pair`'s "Yukawa":
+  a real multipole per charge column in, a real local out): `wave_levels` gives Yukawa its levels
+  under PlaneWave alone (Auto on Yukawa stays Rotation until CH2.1d3), by the same rule as real k
+  (a level of κ_l beyond Im κ = 12π on RCR); `yukawa_serves` and `HelmholtzFmmError::YukawaM2l` are
+  gone (every setting serves Yukawa); the level call and the pair body take `multipole_columns` and
+  size the locals by `PlaneWaveLevel::local_planes`; no level from 0 to the pruned count takes waves
+  or a raised degree (`level_degrees`: their M2L never runs). `tests/helmholtz/plane_wave.rs`
+  (`yukawas_levels_with_waves`: the rule's levels, beyond the tables, Auto none, pruned levels none
+  and unraised; `the_pair_body_is_the_pair_translation` on Yukawa with real and complex charges, one
+  plane per column); `tests/helmholtz_fmm.rs` (`yukawa_plane_wave_scenarios` through
+  `check_plane_wave`: Yukawa's three scenarios, the cube at κD = 150, 10⁻⁶, whose levels with waves
+  are strongly damped (κ₂ = 37.5i), and the clusters at κD = 30, 10⁻⁷, raised; within
+  `PLANE_WAVE_RATIO` of Rotation's errors there). `check_plane_wave`'s reach 4 has at most the corner's
+  waves on every level, and fewer on some level where a level with waves has Im κ_l < π/2 (CH6.2e;
+  on more damped levels it may or may not: fewer on the clusters at κD = 30, the same on the cube at
+  κD = 150). A
+  cube at κD = 300 whose one level with waves is its leaf level at κ₃ = 37.5i errs 9–10× Rotation's
+  at 10⁻⁶ and 10⁻³ (both errors 10⁵–10⁸ below ε) and is left out of the check (the report's §3.2).
+  `helmholtz_fmm` at one rank, opt-level 1: 118.7 s on the M6.
 - The table store (Helmholtz CH2.2a; the `helmholtz::operator` module docs, "The table store";
   docs/helmholtz/tasks/CH2.2a.md; tetraleaf-validate/results/helmholtz-ch2-2a.md):
   `HelmholtzOperator::{with_table_store, with_table_store_option, table_store, table_build}`,

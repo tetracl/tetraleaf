@@ -6220,3 +6220,76 @@ request, using this template:
   two-plane table functions unchanged, their hashes `main`'s).
 - Follow-ups: CH2.1d2 (the exponential M2L for k = iκ) and CH2.1d3 (Auto on Yukawa, the near rules'
   costs, the runs and the sign-off), both on the roadmap. CH2.1d2 is next on the list.
+
+## 2026-12-02: CH2.1d2 The exponential M2L for k = iκ
+- Done:
+  - `tetraleaf_tables::helmholtz::plane_wave::pair` serves Yukawa's k̂ = iκ̂: κ on the imaginary axis
+    (FMM3D's first column of domains, every node real), iⁿ folded into both factor tables (Pₖ's i⁻ⁿ
+    cancels exactly), one real multipole plane in, the local's real part out (`is_yukawa`,
+    `local_planes`); `merge::select` serves it. The waves stay complex (not halved).
+  - `tetraleaf-exec`: `wave_levels` gives Yukawa its levels under PlaneWave (Auto stays Rotation); the
+    level call and pair body on Yukawa's charge columns; `yukawa_serves` and
+    `HelmholtzFmmError::YukawaM2l` removed; no waves or raised degree on pruned levels.
+  - The harness: `helmholtz_boxes --m2l planewave`; `tools/helmholtz/ch2-1d2-runs.sh` and
+    `ch2-1d2-tables.py` (on `common.py`).
+  - Report `tetraleaf-validate/results/helmholtz-ch2-1d2.md`; record `docs/helmholtz/tasks/CH2.1d2.md`.
+- Results (pairs on the M6; Kathleen jobs 686893 and 686894, node-c11a-083, 1 × 40):
+  - **Pairs**: all 19 imaginary-axis domains at iprec 1–3, every offset and direction, within 0.90,
+    0.75 and 0.98 of the stated error. On 24 of 171 points (from Im κ = 7π at iprec 1's and 2's
+    degrees) RCR itself errs beyond the stated error, and the waves are held to the direct sum.
+  - **FMM, CH2.1b's 114 cases**: within ε on all (at most 0.23 ε), 102 with waves, 0.37× Rotation's
+    errors by geometric mean (different degrees and plans below 10⁻⁶: not like for like). Above
+    1.1× Rotation's on 15:
+    - 1.107–1.156 near Laplace at 10⁻⁶, which real k shows too on W1 (1.047/1.130 against Yukawa's
+      1.046/1.130 at kD = 0.01);
+    - up to 16× under damping, with both errors far below ε.
+  - **Worst cases** (the constant density, CH2.3d2's trees, κD 3–1000, 10⁻⁶ and 10⁻⁸): within ε
+    (0.12 ε) and the box bound (6.2 ε against the defaults' 70.5 ε); at 10⁻⁶ the φ error up to 461×
+    the defaults'.
+  - **The main cause**: the precision follows ε while Yukawa's degree term raises the degrees to a
+    tighter ε_l. Named iprec 3 at the same degrees mends 6 of 7 such cases on the M6 (41.8× → 1.000×
+    on the constant density at κD = 3). The exception is W4's clusters at κD = 1000 (∇φ 1.54 → 1.88).
+  - A cube at κD = 300 whose one level with waves is its leaf level (κ₃ = 37.5i) errs 9.7×
+    Rotation's at 10⁻⁶, with both errors 10⁵ below ε. It is recorded in the report, not a check.
+- Tests:
+  - `tetraleaf-tables` `tests/helmholtz/plane_wave_yukawa.rs`:
+    - against RCR or the direct sum: five points in debug; every domain ignored (40 s in release);
+    - the waves against `m2p_yukawa`;
+    - the local planes by kind;
+    - the refusals (two multipole planes, a two-plane local, k̂ = 0).
+  - Also in `tetraleaf-tables`: `plane_wave_merge.rs`' `select` on Yukawa; `m2l_store.rs`' Yukawa
+    waves cold and warm; `parts.rs`' two Yukawa cases.
+  - `tetraleaf-exec`:
+    - `tests/helmholtz/plane_wave.rs`: `yukawas_levels_with_waves`, with pruned levels (no waves, no
+      raised degree); the pair body on Yukawa with real and complex charges;
+    - `tests/helmholtz/operator.rs`: the refusal removed;
+    - `tests/helmholtz_fmm.rs`: `yukawa_plane_wave_scenarios` through `check_plane_wave` (Yukawa's
+      three scenarios, the cube at κD = 150, the clusters at 10⁻⁷); `check_errors`' Yukawa refusal
+      removed.
+  - `tetraleaf-validate` `tests/helmholtz_accuracy.rs`: `check_yukawa_plane_wave` (0.96× Rotation's).
+- Checks: `/verify` on the M6.
+  - fmt; Clippy default, examples, workspace (also `+stable`); docs (`-D warnings`): passed.
+  - At opt-level 1:
+    - `cargo test --workspace --no-fail-fast` passed (77 test binaries, 399 s; before the self-review's
+      fixes);
+    - after the fixes, `tetraleaf-tables`' `plane_wave_yukawa` and `tetraleaf-exec`'s `helmholtz` passed;
+    - the MPI list passed at 2 and 4 ranks, except `helmholtz_fmm`, which failed on a reach assertion I
+      had tightened after the self-review (it was wrong, and is reverted);
+    - after the fix, `helmholtz_fmm` passed at 1, 2 and 4 ranks (151.4, 126.0 and 183.2 s).
+  - `print_the_hashes` (release): every hash `main`'s.
+  - Opt-level 0, at one rank:
+    - `helmholtz_fmm` 2,176.6 s at load 2–16 (CH2.1d1 1,506 s at load 2–5): +45 %, flagged; the five
+      Yukawa `check_plane_wave` runs;
+    - `tetraleaf-validate`'s `helmholtz_accuracy` 550.5 s at load up to 19 (CH2.3d2 468.7 s at load
+      2–4.5).
+  - A self-review by a subagent, nothing blocking. Fixed: no waves on pruned levels; the pair scratch's
+    bytes; a refusal test; a misplaced doc comment; the report's figures and its not-like-for-like
+    caveat; the records. The suggested stricter reach assertion failed at 2 ranks and was reverted.
+- Decisions: questions 1–4 (the report's §5) signed off 2026-12-02, "Q1-4 as recommended": adopt the
+  setting (Auto on Yukawa still Rotation); the ratio to CH2.1d2b; the waves not halved (CH2.1d3); the
+  near-Laplace ratio as a finding (CH2.1d2b's Also).
+- Laplace: not touched (the Helmholtz modules of `tetraleaf-tables` and `tetraleaf-exec`, the harness,
+  `tools/helmholtz/`); real and complex k's tables `main`'s by hash.
+- Follow-ups: CH2.1d2b (Yukawa's precision by the term's tolerance, on the list before CH2.1d3, its
+  Done when in the roadmap); CH2.1d3's Also (the waves' halving). CH2.1d2b is next on the list
+  (question 2 signed off as recommended).

@@ -230,14 +230,25 @@ fn select_applies_the_rule_where_the_tables_reach() {
         &[Some(Precision::Iprec3); 6]
     );
     assert_eq!(&select(k_root, &degrees, Some(1e-9))[3..], &[None; 6]);
-    // Complex k; and k̂₀ with Re k̂₀ = 0 (Yukawa) or Im k̂₀ < 0, none.
+    // Complex k; Yukawa's k̂₀ = iκ̂₀ (Helmholtz CH2.1d2) by the same rule, a level of κ_l beyond
+    // Im κ = 12π none; Im k̂₀ < 0 and k̂₀ = 0, none.
     assert_eq!(
         select(C::new(3.0, 1.0), &[8, 8, 8, 8], None),
         [None, None, iprec2, iprec2]
     );
+    assert_eq!(
+        select(C::new(0.0, 3.0), &[8; 4], Some(1e-6)),
+        [None, None, iprec2, iprec2]
+    );
+    // κ₂ = 2 · 100/4 = 50 > 12π: level 2 on RCR, level 3 (κ = 25) with waves.
+    assert_eq!(
+        select(C::new(0.0, 100.0), &[8; 4], None),
+        [None, None, None, iprec2]
+    );
     for tolerance in [None, Some(1e-6)] {
-        assert_eq!(select(C::new(0.0, 3.0), &[8; 4], tolerance), [None; 4]);
         assert_eq!(select(C::new(3.0, -1.0), &[8; 4], tolerance), [None; 4]);
+        assert_eq!(select(C::new(0.0, 0.0), &[8; 4], tolerance), [None; 4]);
+        assert_eq!(select(C::new(0.0, -3.0), &[8; 4], tolerance), [None; 4]);
     }
 }
 
