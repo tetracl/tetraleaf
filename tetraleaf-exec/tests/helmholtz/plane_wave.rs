@@ -198,8 +198,9 @@ fn yukawas_levels_by_the_terms_tolerance() {
         let k = Wavenumber::new(0.0, 30.0).unwrap();
         let op = build(k, Some(epsilon), true, PlaneWaveRaise::Rule);
         let plain = build(k, Some(epsilon), false, PlaneWaveRaise::Rule);
+        let level = build(k, Some(epsilon), true, PlaneWaveRaise::Level);
         assert_eq!(op.plane_wave_term(), Some(term));
-        for l in 2..degrees.len() {
+        for (l, &p_l) in degrees.iter().enumerate().skip(2) {
             let tolerance = by_hand(30.0, l, epsilon);
             assert!(
                 tolerance < epsilon || epsilon <= 1e-8,
@@ -217,17 +218,16 @@ fn yukawas_levels_by_the_terms_tolerance() {
                 plain.plane_wave_precision(l),
                 precision_for_tolerance(epsilon)
             );
-            let p_w = plane_wave_degree(degrees[l], tolerance);
+            let p_w = plane_wave_degree(p_l, tolerance);
             assert_eq!(op.degree(l), p_w, "ε {epsilon}, level {l}");
             assert_eq!(
                 plain.degree(l),
-                plane_wave_degree(degrees[l], epsilon),
+                plane_wave_degree(p_l, epsilon),
                 "ε {epsilon}, level {l}"
             );
             // The rule's raise form at the level's tolerance: the translations at p_l under
             // `M2l` (10⁻⁷ ≤ ε_l < 10⁻⁶) and `Leaves` (below); `Level` names them at p_w.
-            assert_eq!(op.translation_degree(l), degrees[l], "ε {epsilon}, l {l}");
-            let level = build(k, Some(epsilon), true, PlaneWaveRaise::Level);
+            assert_eq!(op.translation_degree(l), p_l, "ε {epsilon}, l {l}");
             assert_eq!(level.translation_degree(l), p_w, "ε {epsilon}, level {l}");
         }
         // At 10⁻³ the term's ε_l ≥ 10⁻⁶ keeps iprec 2 at p_l; at 10⁻⁶ it takes iprec 3, raised.
