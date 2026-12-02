@@ -271,3 +271,17 @@ fn a_two_plane_local_on_yukawa_is_refused() {
     let len = Layout::new(4).len();
     waves.add_local_from_frame(1, &vec![0.0; 2 * len], &mut vec![0.0; 2 * len]);
 }
+
+#[test]
+#[should_panic(expected = "Yukawa's Re = 0 and Im > 0")]
+fn a_zero_k_is_refused() {
+    let q = Quadrature::new(C::new(0.0, 2.0), Precision::Iprec1).expect("κ in the tables");
+    let nodes = tetraleaf_tables::helmholtz::plane_wave::pair::Nodes {
+        lambda: q.lambda(),
+        t: q.t(),
+        weights: q.weights(),
+        alpha: q.alpha_counts(),
+        fourier: q.fourier_counts(),
+    };
+    let _ = PlaneWaveLevel::<f64>::from_nodes(C::new(0.0, 0.0), 4, nodes);
+}

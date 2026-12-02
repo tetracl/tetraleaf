@@ -460,8 +460,9 @@
 //! multipoles or locals, so they keep the evaluator's zeros, and an L2L out of a pruned level
 //! would add those zeros. The pair bodies (`PairOperator`) skip the same pairs, from the keys'
 //! levels, so the pair path stays the level calls' bit for bit. No RCR M2L table or block, and no
-//! Dense, Classes or Batched table, is built for a pruned level (the waves and the diagonal form
-//! read the setting alone; the builder prunes Yukawa only, which takes neither). The plan and its
+//! Dense, Classes or Batched table, and no exponential M2L's level (Helmholtz CH2.1d2: Yukawa under
+//! PlaneWave; neither its waves nor its raised degree), is built for a pruned level (the diagonal
+//! form reads the setting alone; the builder prunes Yukawa only, which never takes it). The plan and its
 //! exchanges are unchanged; [`m2l_on`](HelmholtzOperator::m2l_on) reports the M2L a pruned level
 //! would run. The rule leaves no occupied leaf on a pruned level, so the leaves' own calls there
 //! hold no point; with a level named by hand that holds one, that leaf's targets lose their far
@@ -2849,6 +2850,13 @@ impl<T: SimdScalar> Kernel<T> {
             k_root,
             &base,
         );
+        // No waves on a pruned level, whose M2L never runs (Helmholtz CH2.1d2: Yukawa under
+        // PlaneWave; module documentation, "Pruning").
+        if let Some(levels) = precisions.as_mut() {
+            for precision in levels.iter_mut().take(kernel.pruned) {
+                *precision = None;
+            }
+        }
         // Under the time rule (Helmholtz CH4.3b1, CH4.3b2a) a level with waves in its range
         // keeps the waves unless the form beats them, then runs the cheaper of the form and RCR
         // (`wave_level_choice`), at its resolving degree p_w, which it keeps whatever M2L runs

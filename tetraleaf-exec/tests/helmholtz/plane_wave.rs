@@ -136,6 +136,33 @@ fn yukawas_levels_with_waves() {
         .with_m2l(HelmholtzM2l::Auto, 0);
     assert_eq!(precisions(&auto), [None; 6]);
     assert_eq!(auto.plane_wave_bytes(), 0);
+    // Pruned levels take no waves (their M2L never runs), and no raised degree: levels 0–2
+    // pruned, at 10⁻⁷, where the rule raises the levels with waves to max(p_l, 28).
+    let raised = |pruned: usize| {
+        let densities = Densities::new(k.kind(), ChargeKind::Real, 1);
+        HelmholtzOperator::<f64>::new(k, densities, &domain(), &DEGREES, false, 8)
+            .unwrap()
+            .with_plane_wave_tolerance(Some(1e-7))
+            .with_pruned_levels(pruned)
+            .with_m2l(HelmholtzM2l::PlaneWave, 0)
+    };
+    let (whole, pruned) = (raised(0), raised(3));
+    let iprec3 = Some(Iprec3);
+    assert_eq!(
+        precisions(&whole),
+        [None, None, iprec3, iprec3, iprec3, iprec3]
+    );
+    assert_eq!(
+        precisions(&pruned),
+        [None, None, None, iprec3, iprec3, iprec3]
+    );
+    assert_eq!(whole.degree(2), 28);
+    assert_eq!(pruned.degree(2), DEGREES[2]);
+    assert_eq!(
+        (3..6).map(|l| pruned.degree(l)).collect::<Vec<_>>(),
+        (3..6).map(|l| whole.degree(l)).collect::<Vec<_>>()
+    );
+    assert!(pruned.plane_wave_bytes() < whole.plane_wave_bytes());
 }
 
 /// The waves buffer (CH6.2a): sized from the plan's boxes per level and the bound, at least

@@ -2008,12 +2008,6 @@ fn check_pruning(world: &SimpleCommunicator) {
     assert_eq!(a.checksum, b.checksum, "real k unchanged");
 }
 
-/// Helmholtz CH2.3d1 and CH2.3d2: the library's default rule carries a Yukawa term since CH2.3d2
-/// (CH2.3d1's with c₂ = 0.10). On W1 at 3,000 points, κD = 30, 10⁻⁶ and 16 points per leaf, every
-/// level's degree is the rule's `degree_for` at the level's and the domain's circumradii (κ a,
-/// κ a₀), at least the plateau, above it on some level, within ε; `DegreeRule::CH2_3D1` named gives
-/// its own `degree_for`, at most the default's; `DegreeRule::CH4_8B` (the default before) gives the
-/// plateau on every level.
 /// Yukawa's exponential M2L (Helmholtz CH2.1d2) through the harness: W1 at 3,000 points, κD = 30,
 /// ε = 10⁻⁶, real charges, under PlaneWave: the rule's precision on every level with waves (κ_l on
 /// the imaginary axis), some level with waves, the errors within [`PLANE_WAVE_RATIO`] of
@@ -2057,6 +2051,12 @@ fn check_yukawa_plane_wave(world: &SimpleCommunicator) {
     }
 }
 
+/// Helmholtz CH2.3d1 and CH2.3d2: the library's default rule carries a Yukawa term since CH2.3d2
+/// (CH2.3d1's with c₂ = 0.10). On W1 at 3,000 points, κD = 30, 10⁻⁶ and 16 points per leaf, every
+/// level's degree is the rule's `degree_for` at the level's and the domain's circumradii (κ a,
+/// κ a₀), at least the plateau, above it on some level, within ε; `DegreeRule::CH2_3D1` named gives
+/// its own `degree_for`, at most the default's; `DegreeRule::CH4_8B` (the default before) gives the
+/// plateau on every level.
 fn check_yukawa_rule(world: &SimpleCommunicator) {
     use tetraleaf_exec::helmholtz::DegreeRule;
 

@@ -1658,7 +1658,12 @@ fn check_plane_wave(scenario: &Scenario, bounds: bool, comm: &SimpleCommunicator
             && (k_root * 2.0 * 0.5f64.powi(l as i32)).im < core::f64::consts::FRAC_PI_2
     });
     assert!(
-        waves.iter().zip(&corner_waves).all(|(a, b)| a <= b) && (waves != corner_waves || !saves),
+        waves.iter().zip(&corner_waves).all(|(a, b)| a <= b)
+            && if saves {
+                waves != corner_waves
+            } else {
+                waves == corner_waves
+            },
         "{name}: waves at reach 4 {waves:?}, at the corner {corner_waves:?}"
     );
     assert!(

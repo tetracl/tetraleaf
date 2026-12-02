@@ -41,7 +41,8 @@ const NO_BOX: u32 = u32::MAX;
 /// pair translation's scratch (the pair body). Sized at construction for the largest
 /// level: 4n + M + S + (a + 16) W values and 216 slots, with n = (p + 1)², M and S the
 /// modes and sums, W the reals of one direction's waves and a the most accumulators of a
-/// direction; and per level with waves its own 4n + M + S + 4W.
+/// direction; and per level with waves its own (2 + l) n + M + S + 4W, l its local's planes (one
+/// on Yukawa).
 pub(super) struct PlaneScratch<T> {
     rotated: Vec<T>,
     modes: Vec<T>,
@@ -95,7 +96,10 @@ impl<T: SimdScalar> PlaneScratch<T> {
             // down and incoming waves and the factors, the sums.
             pair_values: levels()
                 .map(|t| {
-                    4 * Layout::new(t.p()).len() + t.mode_len() + 4 * t.wave_len() + t.sum_len()
+                    (2 + t.local_planes()) * Layout::new(t.p()).len()
+                        + t.mode_len()
+                        + 4 * t.wave_len()
+                        + t.sum_len()
                 })
                 .sum(),
             parts: Parts::default(),
