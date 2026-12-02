@@ -206,7 +206,7 @@ fn plateau(epsilon: f64) -> usize {
 /// the waves within RCR's own error plus [`CHAIN_BOUND`] times the stated error (the quadrature
 /// adds at most that to the truncation both share). Beside it, the choice by ε (CH2.1d2's: ε's
 /// precision at `plane_wave_degree(p_l, ε)`), printed with each chain's error over RCR's at its
-/// degree and over ε_l (the tolerance the level's degree meets). Release, about two minutes.
+/// degree and over ε_l (the tolerance the level's degree meets). Release, about 35 s on the M6.
 #[test]
 #[ignore = "release: every level the default rule gives waves on the unit cube, κD 10⁻²–10³, six ε"]
 fn yukawa_pairs_at_the_fmms_degrees() {

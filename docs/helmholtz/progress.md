@@ -6293,3 +6293,53 @@ request, using this template:
 - Follow-ups: CH2.1d2b (Yukawa's precision by the term's tolerance, on the list before CH2.1d3, its
   Done when in the roadmap); CH2.1d3's Also (the waves' halving). CH2.1d2b is next on the list
   (question 2 signed off as recommended).
+
+## 2026-12-02: CH2.1d2b Yukawa's precision by the term's tolerance
+- Done:
+  - `tetraleaf-exec`: `wave_tolerance` (ε_l^w = max(ε_l, min(ε, 10⁻⁸)), the degree rule's Yukawa term at
+    κ a = √3 κ̂₀ 2⁻ˡ and κ a₀ = √3 κ̂₀; ε for real and complex k, without a term or a tolerance), read
+    through `WaveSettings::yukawa` by the builder's and the operator's `wave_levels`, so each Yukawa level's
+    precision, resolving degree and raise form follow its tolerance; the builder's V rule's p_w and the
+    diagonal branch's too. `HelmholtzOperator::{with_plane_wave_term, plane_wave_term,
+    plane_wave_tolerance}`; the builder passes its `degree_rule`'s term. Module docs and caveats.
+  - `tetraleaf-validate`: `Row::plane_wave_tolerances`, `--levels`' last column "waves ε".
+  - `tools/helmholtz/ch2-1d2-runs.sh` stage `real`; `ch2-1d2-tables.py compare`.
+  - Report `tetraleaf-validate/results/helmholtz-ch2-1d2b.md`; record `docs/helmholtz/tasks/CH2.1d2b.md`.
+- Results (pairs on the M6; Kathleen jobs 686999, 687000, 687001, 1 × 40, at a36a4856):
+  - **Pairs**: 462 levels the default rule gives waves on the unit cube (κD 10⁻²–10³, D1's six ε), 133
+    moved by the term; the waves within RCR's own error from the direct sum + 0.03× the stated error.
+  - **FMM, CH2.1b's 114 cases**: within ε; above 1.1× Rotation's on 9 of 102 (CH2.1d2: 15), largest 2.16×
+    (16.1×), geometric mean 0.21× (0.37×). Every damped miss of CH2.1d2 mended (16.1× → 0.021×). Left,
+    each named: six near Laplace (the real path's 1.109–1.156 too, job 687001); two at 10⁻³ (ε_l ≥ 10⁻⁶,
+    iprec 2); W4's clusters at κD = 1000, 10⁻⁸ (the clamp).
+  - **The constant density** on CH2.3d2's trees at D1's six ε: within ε (0.31 ε) and the box bound
+    (10.2 ε; the defaults' 70.5 ε); at 10⁻⁶ at most 0.495× the defaults' (CH2.1d2: up to 461×); above
+    1.1 on 12 of 90 (ten at 10⁻³–10⁻⁵ on levels with ε_l ≥ 10⁻⁶ at iprec 2, two at the clamp).
+- Tests:
+  - `tetraleaf-exec`: `tests/helmholtz/plane_wave.rs` `yukawas_levels_by_the_terms_tolerance` (ε_l by hand,
+    precisions, degrees, translation degrees, the clamp, near Laplace, real and complex k, named degrees);
+    `wave_levels_are_the_operators` on Yukawa with the term (the levels' tolerances the same);
+    `tests/helmholtz_fmm.rs` `check_yukawa_term_waves` on `yukawa_term_scenarios` (the levels by hand,
+    within the bound and 1.1× Rotation's, 2 threads, the one-rank FMM, and the builder's raised levels
+    under the per-box V price the operator's).
+  - `tetraleaf-tables`: the ignored `yukawa_pairs_at_the_fmms_degrees` (release, 34 s).
+  - `tetraleaf-validate`: `check_yukawa_plane_wave` by the levels' tolerances, and the constant density on
+    W1@16 at κD = 3 (ε's precision 16.8× Rotation's φ error, the term's 0.55×; printed).
+- Checks: `/verify` on the M6.
+  - fmt; Clippy default, examples, workspace (also `+stable`); docs (`-D warnings`): passed.
+  - At opt-level 1: `cargo test --workspace --no-fail-fast` passed (77 binaries, 667 s, before the
+    self-review's fixes); the MPI list at 2 and 4 ranks passed (`helmholtz_fmm` 159.7 s and 144.5 s);
+    after the fixes `helmholtz_fmm` at one rank, the operator's unit and `helmholtz` tests: FIXES.
+  - `print_the_hashes` (release): ran; no table code changed.
+  - Opt-level 0 at one rank (code before the self-review's added V-rule run): DEBUG.
+  - A self-review by a subagent. Blocking: the report asserted the cause of two worst-case misses;
+    each case's levels now derived and tabulated (§4: nine all iprec 2, one with level 5 at iprec 2).
+    Fixed: the diagonal branch's p_w by the level's tolerance; the builder's p_w tested (per-box V
+    price on Yukawa); doc caveats where ε became the level's tolerance; wording and figures. Left: the
+    per-level raise form not asserted (`leaf_degree` private; the translation degrees are);
+    `with_plane_wave_tolerance` sets ε while `plane_wave_tolerance(level)` reads ε_l^w (a naming nit).
+- Decisions: questions 1–3 (the report's §5) for sign-off: adopt; the remaining misses accepted as
+  named; CH6.1i off the list.
+- Laplace: not touched (the Helmholtz modules of `tetraleaf-exec`, tests, the harness, `tools/helmholtz/`).
+- Follow-ups: CH2.1d3's Also (the raised degrees' cost and the named misses); CH6.1i (the near-Laplace
+  ratio on both paths), off the list, both in the roadmap. CH2.1d3 is next on the list.

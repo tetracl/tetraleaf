@@ -5122,8 +5122,8 @@ fn yukawa_scenarios() -> Vec<Scenario> {
 
 /// Yukawa's scenarios of `check_yukawa_term_waves` (Helmholtz CH2.1d2b): the cube at κD = 1 (c κ a₀
 /// ≤ 1: the term leaves ε), the clusters at κD = 30, 10⁻⁶ (the term tightens every level with waves
-/// to iprec 3, raised), and the sphere of 16-point leaves at κD = 30, 10⁻⁶ with real charges and
-/// gradients (CH2.1d2's worst kind, on W1's surface).
+/// to iprec 3, raised), and a sphere of 2,000 points at κD = 30, 10⁻⁶ with real charges and
+/// gradients (`default_builder`'s 32-point leaves).
 fn yukawa_term_scenarios() -> Vec<Scenario> {
     let scenarios = yukawa_scenarios();
     vec![
@@ -5155,7 +5155,9 @@ fn yukawa_term_scenarios() -> Vec<Scenario> {
 /// min(1, e^{c₂ κ a}/max(1, c κ a₀)) at κ a = √3 κ̂₀ 2⁻ˡ and κ a₀ = √3 κ̂₀ (κ̂₀ = κ/2 on the unit
 /// cube), kept at min(ε, 10⁻⁸) or above; the precision and the degree of each level with waves
 /// from it; the errors against the direct sum within the bound and within `PLANE_WAVE_RATIO` of
-/// Rotation's under the same rule; 2 threads and the one-rank FMM bit for bit. Prints the errors of
+/// Rotation's under the same rule; 2 threads and the one-rank FMM bit for bit; under the V rule of the
+/// cost model with the per-box price, the builder's raised levels (`raised_v_shapes`) the operator's,
+/// within the bound. Prints the errors of
 /// the precision ε gives (named, at the degrees given: CH2.1d2's rule at ε ≥ 10⁻⁶), the cause this
 /// task removes. Returns whether a level's tolerance lay below ε.
 fn check_yukawa_term_waves(scenario: &Scenario, comm: &SimpleCommunicator) -> bool {
@@ -5207,7 +5209,44 @@ fn check_yukawa_term_waves(scenario: &Scenario, comm: &SimpleCommunicator) -> bo
         precisions.iter().any(Option::is_some),
         "{name}: a level with waves"
     );
+    let degrees = fmm.degrees().to_vec();
+    let raised: Vec<bool> = (0..base.len()).map(|l| degrees[l] > base[l]).collect();
     drop(fmm);
+    // The builder's raised levels, the V rule's per-box price's (CH4.3b2d), read the same tolerance
+    // (its `wave_degree`): counted exactly on the operator's raised levels, none counted where none
+    // is raised. NEON's costs named, so the plan is the same on every machine class.
+    let priced = tables
+        .clone()
+        .near_v(VNear::CostModel)
+        .v_costs(Some(V_COSTS_NEON))
+        .v_raised_price(VRaisedPrice::PerBox);
+    let (fmm, near) = run(&priced, &inputs, kind, comm);
+    assert_eq!(
+        fmm.degrees(),
+        &degrees[..],
+        "{name}: the degrees under the V rule"
+    );
+    match fmm.raised_v_shapes() {
+        None => assert!(
+            !raised.contains(&true),
+            "{name}: raised {raised:?}, nothing counted"
+        ),
+        Some(shapes) => {
+            assert!(raised.contains(&true), "{name}: counted, nothing raised");
+            for (l, shape) in shapes.iter().enumerate() {
+                assert!(
+                    raised[l] || *shape == LeafVShape::default(),
+                    "{name}: level {l} counted, not raised"
+                );
+            }
+        }
+    }
+    drop(fmm);
+    let (near_phi, near_grad) = errors(scenario, &inputs, &near, 0, comm);
+    assert!(
+        near_phi < scenario.bound && near_grad < scenario.bound,
+        "{name}, the V rule: φ {near_phi:.2e}, ∇φ {near_grad:.2e}"
+    );
     let (error_phi, error_grad) = errors(scenario, &inputs, &output, 0, comm);
     let (rotation_phi, rotation_grad) = errors(scenario, &inputs, &rotation, 0, comm);
     // ε's precision on every level with waves, at the degrees given: CH2.1d2's rule at ε ≥ 10⁻⁶.

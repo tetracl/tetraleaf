@@ -694,8 +694,10 @@ pub enum PlaneWavePrecision {
     /// `precision_for_degree` gives the level's degree (measured in the FMM, Helmholtz
     /// CH6.1e), none elsewhere. Below a tolerance of 10⁻⁶ each level with a precision runs
     /// at the raised degree `plane_wave_degree` gives (Helmholtz CH6.1g; module
-    /// documentation, "M2L"). A function of k, the level's width, its degree and the
-    /// tolerance only (proposal §2, constraint 9).
+    /// documentation, "M2L"). On Yukawa with the degree rule's term each level reads the
+    /// term's tolerance in place of the FMM's, and is raised where that lies below 10⁻⁶
+    /// (Helmholtz CH2.1d2b; [`HelmholtzOperator::plane_wave_tolerance`]). A function of k, the
+    /// level's width, its degree and the tolerance only (proposal §2, constraint 9).
     #[default]
     Rule,
     /// The precision of each level by index, `None` for RCR, for the measurements and the
@@ -733,7 +735,8 @@ pub enum PlaneWaveRaise {
 }
 
 impl PlaneWaveRaise {
-    /// The form that runs at the FMM's tolerance: [`Self::Rule`]'s choice, [`Self::M2l`]
+    /// The form that runs at a tolerance (the FMM's, or on Yukawa a level's: Helmholtz CH2.1d2b,
+    /// [`HelmholtzOperator::plane_wave_tolerance`]): [`Self::Rule`]'s choice, [`Self::M2l`]
     /// for ε ≥ 10⁻⁷ (`RESOLVING_STEP_TOLERANCE`; also without a tolerance, where nothing is
     /// raised) and [`Self::Leaves`] below; a named form as named.
     pub fn resolved(self, tolerance: Option<f64>) -> Self {
@@ -2812,7 +2815,8 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
     /// operators but under [`PlaneWaveRaise::M2l`], [`translation_degree`](Self::translation_degree)):
     /// the degree given, or the raised degree of a level with waves under
     /// [`HelmholtzM2l::PlaneWave`]'s rule below ε = 10⁻⁶ and under [`HelmholtzM2l::Auto`] at
-    /// 10⁻⁸ ≤ ε < 10⁻⁷ (Helmholtz CH6.1g; module documentation, "M2L").
+    /// 10⁻⁸ ≤ ε < 10⁻⁷ (Helmholtz CH6.1g; module documentation, "M2L"); on Yukawa with the degree
+    /// rule's term where the level's tolerance lies below 10⁻⁶ (Helmholtz CH2.1d2b).
     pub fn degree(&self, level: usize) -> usize {
         self.kernel.tables.m2l_degree(level)
     }
@@ -2982,7 +2986,9 @@ impl<T: SimdScalar> Kernel<T> {
                 if !diagonal_auto_in_range(k_hat) {
                     continue;
                 }
-                let p_w = plane_wave_degree(base[l], epsilon);
+                // The waves' degree at the level's tolerance (Helmholtz CH2.1d2b; ε here: Auto takes no
+                // waves on Yukawa), the form's classes at the FMM's ε.
+                let p_w = plane_wave_degree(base[l], kernel.wave_tolerance(l).unwrap_or(epsilon));
                 let classes =
                     if kernel
                         .diagonal_settings

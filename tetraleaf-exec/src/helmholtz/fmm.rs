@@ -328,8 +328,8 @@ impl std::fmt::Display for VAfterPlan {
 }
 
 /// How [`VNear::CostModel`] prices a V pair before the plan on a level whose exponential M2L
-/// runs at a raised degree p_w above the degree given (ε < 10⁻⁶, CH6.1g's resolving degree;
-/// Helmholtz CH4.3b2d; [`HelmholtzFmmBuilder::v_raised_price`]). Every other level keeps
+/// runs at a raised degree p_w above the degree given (ε < 10⁻⁶, CH6.1g's resolving degree; on
+/// Yukawa the level's tolerance below 10⁻⁶, Helmholtz CH2.1d2b; Helmholtz CH4.3b2d; [`HelmholtzFmmBuilder::v_raised_price`]). Every other level keeps
 /// CH4.0d2's crossover.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum VRaisedPrice {
@@ -879,8 +879,8 @@ impl HelmholtzFmmBuilder {
 
     /// Which operators of a level the rule raises to the resolving degree run at it (default
     /// [`PlaneWaveRaise::Rule`]: the M2L alone at 10⁻⁷ ≤ ε < 10⁻⁶, also the leaves at
-    /// 10⁻⁸ ≤ ε < 10⁻⁷; `HelmholtzOperator::with_plane_wave_raise`; Helmholtz CH6.1h, signed
-    /// off 2026-11-11). [`PlaneWaveRaise::Level`] raises every operator (CH6.1g's form),
+    /// 10⁻⁸ ≤ ε < 10⁻⁷, on Yukawa by each level's tolerance, Helmholtz CH2.1d2b;
+    /// `HelmholtzOperator::with_plane_wave_raise`; Helmholtz CH6.1h, signed off 2026-11-11). [`PlaneWaveRaise::Level`] raises every operator (CH6.1g's form),
     /// [`PlaneWaveRaise::Leaves`] all but the translations to and from the parent,
     /// [`PlaneWaveRaise::M2l`] the M2L alone. The same on every rank.
     pub fn plane_wave_raise(mut self, raise: PlaneWaveRaise) -> Self {

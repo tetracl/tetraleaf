@@ -37,8 +37,8 @@ and `compare`, added).
 - **The worst cases** (Kathleen 687000; the constant density on CH2.3d2's trees, κD 3–1000, now at
   D1's six ε): within ε (at most 0.31 ε) and the box bound (worst box 10.2 ε, the defaults' 70.5 ε) on
   all 90; at 10⁻⁶, where CH2.1d2 had 13 of 15 cases at 1.6–461× the defaults' φ error, all at or below
-  0.495×. Above 1.1 on 12 of 90: two at 10⁻⁸ (CH2.1d2's, the clamp) and ten at 10⁻³–10⁻⁵ where ε_l
-  stays ≥ 10⁻⁶ and iprec 2 holds, at 10⁻²–10⁻⁴ ε (§4).
+  0.495×. Above 1.1 on 12 of 90: two at 10⁻⁸ (CH2.1d2's, the clamp) and ten at 10⁻³–10⁻⁵ whose levels
+  with ε_l ≥ 10⁻⁶ keep iprec 2 (every level in nine, level 5 of six in the tenth), at 10⁻²–10⁻⁴ ε (§4).
 
 ## 1. Setup
 
@@ -204,6 +204,10 @@ On the M6 (NEON's leaves; ε's precision named at the degrees given stands in fo
 | W1 at 3,000 points, 16-point leaves, constant density, κD = 3, 10⁻⁶ | 0.55/0.94 | **16.8**/1.10 |
 | the clusters, κD = 30, 10⁻⁶, complex charges (`check_yukawa_term_waves`) | 0.25/– | 0.67/– |
 | the sphere, κD = 30, 10⁻⁶, 2,000 points | 1.03/1.04 | 0.96/0.86 |
+
+On the sphere the term's waves (iprec 3 at 28 on levels 2–3) err 1.03/1.04× Rotation's, above ε's
+precision at the degrees given (0.96/0.86×), both within 1.1×; not diagnosed (a small tree, 2,000
+points; Rotation runs the degrees given, the waves the raised ones).
 | the cube, κD = 1, 10⁻³ (ε_l = ε) | 1.000/1.000 | – |
 
 ## 4. The worst cases
@@ -229,13 +233,32 @@ same) and within the box bound (its worst box 10.2 ε; the defaults' 70.5 ε). A
 found 13 of 15 cases at 1.6–461× the defaults' φ error, every case now lies at or below 0.495×: the
 levels take iprec 3 at 28 or 32, so below 10⁻⁶ PlaneWave runs higher degrees than the defaults' and errs
 far less (not like for like; CH2.1d3 weighs the cost). At 10⁻⁸ the two cases above 1.1 are CH2.1d2's,
-unchanged (the clamp: W1@16 at κD = 300, 1.49/1.28; W2 at 100× at κD = 1000, 4.40/0.57, at 3·10⁻⁶ ε).
-The ten at 10⁻³–10⁻⁵ (1.10–1.94) are levels whose ε_l stays ≥ 10⁻⁶, so the rule keeps iprec 2 at the
-level's degree, on the constant density's errors of 10⁻²–10⁻⁴ ε, among them W1@16 at κD = 3, 10⁻⁵ (φ 5.65·10⁻⁸
-against 2.91·10⁻⁸, 5.7·10⁻³ ε), W2 at 10× at κD = 100, 10⁻⁴ (∇φ 1.49×, 1.8·10⁻² ε), at κD = 300, 10⁻³
-and 10⁻⁴ (1.36×, 1.32×), W2 at 100× at κD = 3, 10⁻⁵ (1.43×), W1@16 at κD = 1000, 10⁻⁴ (1.30×, at
-2·10⁻⁴ ε). They are iprec 2's own error showing where the constant density's field meets it: the same
-kind as §3.2's two at 10⁻³.
+unchanged (the clamp: W1@16 at κD = 300, 1.49/1.28; W2 at 100× at κD = 1000, 4.40/0.57, PlaneWave's φ
+1.38·10⁻¹³, 1.4·10⁻⁵ ε).
+The ten at 10⁻³–10⁻⁵ (1.10–1.94) have levels whose ε_l stays ≥ 10⁻⁶, so the rule keeps iprec 2 at the
+level's degree, on the constant density's errors of 10⁻²–10⁻⁴ ε. Each case's levels with waves (not
+pruned), from the term's ε_l (κ a₀ = √3 κ/2; the plateau at ε_l reproduces every degree the launch
+printed, so the formula and the domain are the FMM's), as `level:precision@degree (ε_l^w)`:
+
+| launch | ε | ÷ defaults | levels with waves |
+| --- | --- | --- | --- |
+| worst-w1-100000-n16-3 | 1e-5 | 1.942/1.020 | 2–6: i2@12 (8.2·10⁻⁶ to 7.7·10⁻⁶) |
+| worst-w1-100000-n16-1000 | 1e-4 | 1.300/1.240 | 5: i2@13 (3.5·10⁻⁶); 6: i3@28 (8.9·10⁻⁷) |
+| worst-w2-100000x10-3 | 1e-4 | 0.993/1.124 | 2–6: i2@9 (8.2·10⁻⁵ to 7.7·10⁻⁵) |
+| worst-w2-100000x10-3 | 1e-5 | 1.446/1.062 | 2–6: i2@12 (8.2·10⁻⁶ to 7.7·10⁻⁶) |
+| worst-w2-100000x10-30 | 1e-3 | 1.008/1.190 | 2: i2@8; 3–6: i2@9 (1.5·10⁻⁴ to 8.0·10⁻⁵) |
+| worst-w2-100000x10-100 | 1e-3 | 1.082/1.102 | 3: i2@9; 4, 5: i2@10; 6: i2@11 (6.8·10⁻⁵ to 2.6·10⁻⁵) |
+| worst-w2-100000x10-100 | 1e-4 | 1.051/1.492 | 2: i2@11; 3: i2@12; 4: i2@13; 5, 6: i2@14 (2.0·10⁻⁵ to 2.6·10⁻⁶) |
+| worst-w2-100000x10-300 | 1e-3 | 1.152/1.356 | 3: i2@8; 4: i2@10; 5: i2@11; 6: i2@12 (2.0·10⁻⁴ to 1.2·10⁻⁵) |
+| worst-w2-100000x10-300 | 1e-4 | 0.980/1.323 | 3: i2@11; 4: i2@13; 5: i2@14; 6: i2@15 (2.0·10⁻⁵ to 1.2·10⁻⁶) |
+| worst-w2-100000x100-3 | 1e-5 | 1.433/1.005 | 2–7: i2@12 (8.2·10⁻⁶ to 7.7·10⁻⁶) |
+
+Nine have every level with waves at iprec 2; W1@16 at κD = 1000, 10⁻⁴ has its level 5 there (ε_l =
+3.5·10⁻⁶, κ₅ = 31.25i) beside level 6 at iprec 3, raised. The φ errors lie at 10⁻²–10⁻⁴ ε (W1@16 at κD =
+3, 10⁻⁵: 5.65·10⁻⁸ against the defaults' 2.91·10⁻⁸, 5.7·10⁻³ ε): iprec 2's own error showing where the
+constant density's field meets it, the same kind as §3.2's two at 10⁻³ (whose levels: W1 at κD = 100,
+levels 3 and 4 at ε_l 6.8·10⁻⁵ and 4.0·10⁻⁵; W4's Plummer sphere at κD = 1000, levels 5–7 at iprec 2,
+`ch2-1d2-tables.py` reads them from the launch's M2L cell).
 
 Every launch, φ/∇φ (`ch2-1d2-tables.py worst`):
 
