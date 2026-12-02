@@ -2,13 +2,17 @@
 //! docs/helmholtz/tasks/CH4.0b.md). Prints Markdown on stdout.
 //!
 //! ```text
-//! helmholtz_boxes [CASE] [--eps e,…] [--m2l rotation|default|defaults,…]
+//! helmholtz_boxes [CASE] [--eps e,…] [--m2l rotation|default|defaults|planewave,…]
 //!     [--study single|levels|m2l|levels,m2l] [--class-runs] [--refine n] [--raise-by d,…]
 //!     [--raise-levels l,…] [--margin m] [--offset x,y,z] [--leaf-size n] [--raise-factor f]
 //!     [--worst n] [--per-box s] [--full-max n]
 //!     [--rule calibrated|ch3-3|ch4-3c2|ch4-3c3|ch4-8b|ch2-3d1|γ,α,β,C,a,b,d[,cap[,margin]]] [--threads t]
 //!     [--pruning off|default|θ,…] [--yukawa c,c₂]
 //! ```
+//!
+//! Helmholtz CH2.1d2: `--m2l planewave` runs `Case::defaults` with `HelmholtzM2l::PlaneWave` in
+//! place of Auto (the exponential M2L by its rule, Yukawa's too), every other setting the
+//! library's; the level study's raises are CH4.0b's named degrees there, as under `rotation`.
 //!
 //! Helmholtz CH4.4b (the crosscheck mapped to levels and classes): `--m2l defaults` runs
 //! `Case::defaults`, every setting the library's (the diagonal form's time rule, the waves, the
@@ -168,6 +172,8 @@ enum Setting {
     Default,
     /// `Case::defaults`: every setting the library's (Helmholtz CH4.4b).
     Defaults,
+    /// `Case::defaults` under `HelmholtzM2l::PlaneWave` (Helmholtz CH2.1d2).
+    PlaneWave,
 }
 
 impl Setting {
@@ -176,6 +182,7 @@ impl Setting {
             Setting::Rotation => "Rotation",
             Setting::Default => "default",
             Setting::Defaults => "defaults",
+            Setting::PlaneWave => "PlaneWave",
         }
     }
 }
@@ -187,7 +194,7 @@ fn arguments() -> Arguments {
         eprintln!(
             "usage: helmholtz_boxes [--workload w] [--kd x] [--kim y] \
              [--density random|planewave|constant] [--charges real|complex] [--eps e] \
-             [--m2l rotation|default|defaults] [--study single|levels|m2l|levels,m2l] \
+             [--m2l rotation|default|defaults|planewave] [--study single|levels|m2l|levels,m2l] \
              [--class-runs] [--refine n] [--refine-faces] [--refine-cells i,j,k;…] \
              [--all-levels] [--raise-by d,…] \
              [--raise-levels l,…|v] [--raise-together] \
@@ -279,6 +286,7 @@ fn arguments() -> Arguments {
                     "rotation" => Some(Setting::Rotation),
                     "default" => Some(Setting::Default),
                     "defaults" => Some(Setting::Defaults),
+                    "planewave" => Some(Setting::PlaneWave),
                     _ => None,
                 })
                 .collect::<Option<Vec<Setting>>>()
@@ -890,6 +898,10 @@ fn main() {
                 ..Case::new(workload, (args.kd, args.kim), degrees)
             },
             Setting::Defaults => Case::defaults(workload, (args.kd, args.kim), degrees),
+            Setting::PlaneWave => Case {
+                m2l: HelmholtzM2l::PlaneWave,
+                ..Case::defaults(workload, (args.kd, args.kim), degrees)
+            },
         };
         case.charges = args.charges;
         case.density = args.density;
