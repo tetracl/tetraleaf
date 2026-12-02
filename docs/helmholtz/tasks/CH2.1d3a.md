@@ -144,7 +144,20 @@ These decide the constants and the sign-off. Kathleen jobs in `singlenode`
 - Risk: Kathleen's run-order drift (one setting per launch, ABBA).
 
 ## Pending runs
-None yet.
+- Done: Kathleen 687035 (node-c11b-015: `levels` with `--p2p avx2`, `levels1`), 687034 (node-c11a-091:
+  `pairs` AVX-512 and AVX2, `levels` AVX-512); locust batch 1 (`pairs`, `levels`, `levels1`; quiet, others
+  ≤ 4 % of a core).
+- Running (2026-12-02 22:47): Kathleen 687063 (`pairs-high`; `levels-large` AVX-512 at ε 10⁻³–10⁻⁶),
+  687064 (`levels-large` AVX2 at ε 10⁻³–10⁻⁶; `levels1` at 10⁻³ on W1, the cube and the clusters, κD 1,
+  10, 100); locust batches 2–4 (`pairs-high`, `levels-large` at 10⁻³, 10⁻⁶, 10⁻⁸; `levels1` at 10⁻³;
+  `levels-large` at 10⁻⁴, 10⁻⁵), outputs in /data/ucahtbe/runs/ch2-1d3a.
+- Then: `sweep`, `accuracy`, `time`, `worst` with the fitted constants.
 
 ## Open questions
-None yet.
+- The margin by thread count (for the PR). CH4.0 set m* at one thread's margins (1.15–1.45) and
+  accepted Batched's loss at many threads. On Yukawa the loss at full threads is large: at 1 × 40
+  (Kathleen, AVX-512 and AVX2) and 1 × 72 (locust) Batched loses every level of p ≥ 15 (0.05–0.76×
+  Rotation) where at one thread it wins the cube's level 3 at p = 15 and 18 (1.88×, 1.28×) and the pairs
+  predict 2–3× at 16+ columns. The rule cannot read the threads (constraint 9 as amended at H6.G), so
+  the crossover is chosen where the full-thread levels still win, and the one-thread loss below it is
+  stated.
