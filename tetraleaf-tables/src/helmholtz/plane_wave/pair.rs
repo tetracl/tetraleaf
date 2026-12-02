@@ -41,6 +41,21 @@
 //! complex values per direction, stored as the real parts, then the imaginary parts,
 //! node k's from [`NodeBlock::start`].
 //!
+//! # Yukawa
+//!
+//! For k = iκ (Helmholtz CH2.1d2) κ = 2k̂ lies on the imaginary axis, in FMM3D's first column
+//! of domains, and every node is real: type 1 λ = √(x² + |κ|²), t = x; type 2 (Re κ = 0, no
+//! bend) λ = 100x + |κ|, t = √(λ² − |κ|²); the weights real. Then (s/κ) iλ is real and
+//! (s/κ) t imaginary, so Pₖ(n, m) = i⁻ⁿ (−i)ᵐ × real. Yukawa's real form (CONVENTIONS §3.15)
+//! stores M̂^Y = i⁻ⁿ M̂ and L̂^Y = iⁿ L̂ of the same field, so the chain above at k = iκ takes
+//! M̂ = iⁿ M̂^Y and gives L̂^Y = iⁿ L̂: the level folds iⁿ into both factor tables (Pₖ's i⁻ⁿ
+//! cancels exactly, so the factors are cₙₘ 𝒫̄ₙᵐ times the weights, no rounding added) and
+//! keeps the real part of the local ([`PlaneWaveLevel::local_planes`] is 1). One real
+//! multipole plane in (each real charge column its own), one real local plane out; the
+//! modes, waves, shifts and sums stay complex. The waves of a real multipole are
+//! conjugate-symmetric in α (X(α + π) = X̄(α)), which could halve them where Nₖ is even, as
+//! §3.14 halves Laplace's; they are not halved here.
+//!
 //! # Directions and frames
 //!
 //! The six directions and their frames are §3.14's ([`Direction`], [`FRAMES`]). The
@@ -242,6 +257,19 @@ fn frame_element(frame: usize) -> SignedPermutation {
         .expect("each frame's rotation is a cube element")
 }
 
+/// Whether the level's k̂ is one this module serves: finite with Re k̂ > 0 and Im k̂ ≥ 0, or
+/// Yukawa's k̂ = iκ̂ with κ̂ > 0.
+fn served(k_hat: C) -> bool {
+    k_hat.re.is_finite()
+        && k_hat.im.is_finite()
+        && ((k_hat.re > 0.0 && k_hat.im >= 0.0) || is_yukawa(k_hat))
+}
+
+/// Whether k̂ = iκ̂ with κ̂ > 0, Yukawa's real path (CONVENTIONS §3.15, "Yukawa's real form").
+fn is_yukawa(k_hat: C) -> bool {
+    k_hat.re == 0.0 && k_hat.im > 0.0
+}
+
 /// iⁿ for an integer n.
 fn i_pow(n: i64) -> C {
     match n.rem_euclid(4) {
@@ -288,8 +316,8 @@ impl<'a> LevelLayout<'a> {
     /// As [`PlaneWaveLevel::from_nodes`].
     pub(crate) fn new(k_hat: Complex<f64>, p: usize, nodes: Nodes<'a>) -> Self {
         assert!(
-            k_hat.re.is_finite() && k_hat.im.is_finite() && k_hat.re > 0.0 && k_hat.im >= 0.0,
-            "k̂ must be finite with Re > 0 and Im ≥ 0 (Yukawa's real path is not served)"
+            served(k_hat),
+            "k̂ must be finite with Re > 0 and Im ≥ 0, or Yukawa's Re = 0 and Im > 0"
         );
         let s = nodes.lambda.len();
         assert!(
@@ -412,9 +440,17 @@ impl<'a> LevelLayout<'a> {
         harmonic_factors(p, z, rho, r2, &mut harmonic);
         let outgoing = self.nodes.weights[k] * (TAU * growth / b.len as f64);
         let incoming = 4.0 * PI * growth;
+        // Yukawa's real form (CONVENTIONS §3.15) stores M̂^Y = i⁻ⁿ M̂ and L̂^Y = iⁿ L̂: iⁿ folded
+        // into both factors cancels Pₖ's i⁻ⁿ exactly (the module documentation, "Yukawa").
+        let yukawa = is_yukawa(self.k_hat);
         for m in 0..b.orders {
             for n in m..=p {
-                let pnm = i_pow(-(n as i64)) * harmonic[n * (n + 1) / 2 + m];
+                let harmonic = harmonic[n * (n + 1) / 2 + m];
+                let pnm = if yukawa {
+                    harmonic
+                } else {
+                    i_pow(-(n as i64)) * harmonic
+                };
                 let o = outgoing * pnm;
                 let sign = if n % 2 == 0 { 1.0 } else { -1.0 };
                 let i = pnm * (incoming * sign);
@@ -513,8 +549,8 @@ impl<T: RealScalar> PlaneWaveLevel<T> {
     ///
     /// # Panics
     ///
-    /// Unless k̂ is finite with Re k̂ > 0 and Im k̂ ≥ 0 (Yukawa's real path, Re k = 0, is not
-    /// served here), the node slices have one length, and every Nₖ ≥ 1.
+    /// Unless k̂ is finite with Re k̂ > 0 and Im k̂ ≥ 0, or Yukawa's k̂ = iκ̂ with κ̂ > 0, the node
+    /// slices have one length, and every Nₖ ≥ 1.
     pub fn from_nodes(k_hat: Complex<f64>, p: usize, nodes: Nodes<'_>) -> Self {
         let layout = LevelLayout::new(k_hat, p, nodes);
         let parts = (0..layout.parts()).map(|i| layout.part::<T>(i)).collect();
@@ -529,6 +565,17 @@ impl<T: RealScalar> PlaneWaveLevel<T> {
     /// The degree p.
     pub fn p(&self) -> usize {
         self.p
+    }
+
+    /// Whether the level is Yukawa's real path, k̂ = iκ̂ (the [module documentation](self),
+    /// "Yukawa"): one real multipole plane in, one real local plane out.
+    pub fn is_yukawa(&self) -> bool {
+        is_yukawa(self.k_hat)
+    }
+
+    /// The planes of a local, 1 on Yukawa's real path, else 2.
+    pub fn local_planes(&self) -> usize {
+        if self.is_yukawa() { 1 } else { 2 }
     }
 
     /// The nodes' blocks.
@@ -570,7 +617,8 @@ impl<T: RealScalar> PlaneWaveLevel<T> {
 
     /// The scratch of [`m2l`](Self::m2l) and [`waves_of`](Self::waves_of).
     pub fn scratch(&self) -> PlaneWaveLevelScratch<T> {
-        let (n, w) = (2 * Layout::new(self.p).len(), self.wave_len());
+        let (len, w) = (Layout::new(self.p).len(), self.wave_len());
+        let n = 2 * len;
         PlaneWaveLevelScratch {
             frame: vec![T::zero(); n],
             modes: vec![T::zero(); self.mode_len()],
@@ -579,7 +627,7 @@ impl<T: RealScalar> PlaneWaveLevel<T> {
             incoming: vec![T::zero(); w],
             factors: vec![T::zero(); w],
             sums: vec![T::zero(); self.sum_len()],
-            local: vec![T::zero(); n],
+            local: vec![T::zero(); self.local_planes() * len],
         }
     }
 
@@ -589,12 +637,12 @@ impl<T: RealScalar> PlaneWaveLevel<T> {
     ///
     /// # Panics
     ///
-    /// If `frame` ≥ 3, `planes` is not 1 or 2, `multipole` does not hold `planes` planes
-    /// or `out` fewer.
+    /// If `frame` ≥ 3, `planes` is not 1 or 2 (1 on Yukawa), `multipole` does not hold
+    /// `planes` planes or `out` fewer.
     pub fn rotate_multipole(&self, frame: usize, multipole: &[T], planes: usize, out: &mut [T]) {
         assert!(frame < 3, "frame {frame}");
         let len = Layout::new(self.p).len();
-        assert!(matches!(planes, 1 | 2), "{planes} planes");
+        self.check_multipole_planes(planes);
         assert_eq!(multipole.len(), planes * len, "multipole length");
         assert!(out.len() >= planes * len, "rotated multipole length");
         if frame == 0 {
@@ -620,18 +668,19 @@ impl<T: RealScalar> PlaneWaveLevel<T> {
         }
     }
 
-    /// `out` += the local `local` (two planes, in `frame`) rotated back to the box's frame:
-    /// per plane and degree Oⁿ(Q)ᵀ L, slot j the sum over the slots i ascending, then added
-    /// (frame 0 adds `local`).
+    /// `out` += the local `local` ([`local_planes`](Self::local_planes) planes, in `frame`)
+    /// rotated back to the box's frame: per plane and degree Oⁿ(Q)ᵀ L, slot j the sum over
+    /// the slots i ascending, then added (frame 0 adds `local`).
     ///
     /// # Panics
     ///
-    /// If `frame` ≥ 3 or a slice does not hold two planes.
+    /// If `frame` ≥ 3 or a slice does not hold the local's planes.
     pub fn add_local_from_frame(&self, frame: usize, local: &[T], out: &mut [T]) {
         assert!(frame < 3, "frame {frame}");
         let len = Layout::new(self.p).len();
+        let planes = self.local_planes();
         assert!(
-            local.len() == 2 * len && out.len() == 2 * len,
+            local.len() == planes * len && out.len() == planes * len,
             "local lengths"
         );
         if frame == 0 {
@@ -641,7 +690,7 @@ impl<T: RealScalar> PlaneWaveLevel<T> {
             return;
         }
         let blocks = &self.frames[frame - 1];
-        for plane in 0..2 {
+        for plane in 0..planes {
             let (x, y) = (&local[plane * len..], &mut out[plane * len..]);
             let mut at = 0;
             for n in 0..=self.p {
@@ -667,11 +716,11 @@ impl<T: RealScalar> PlaneWaveLevel<T> {
     ///
     /// # Panics
     ///
-    /// If `planes` is not 1 or 2, `multipole` has fewer than `planes` planes or `modes`
-    /// does not hold [`mode_len`](Self::mode_len) values.
+    /// If `planes` is not 1 or 2 (1 on Yukawa), `multipole` has fewer than `planes` planes
+    /// or `modes` does not hold [`mode_len`](Self::mode_len) values.
     pub fn outgoing_modes(&self, multipole: &[T], planes: usize, modes: &mut [T]) {
         let len = Layout::new(self.p).len();
-        assert!(matches!(planes, 1 | 2), "{planes} planes");
+        self.check_multipole_planes(planes);
         assert!(multipole.len() >= planes * len, "multipole length");
         assert_eq!(modes.len(), self.mode_len(), "mode length");
         let (re, im) = (&multipole[..len], &multipole[len.min(multipole.len())..]);
@@ -795,10 +844,11 @@ impl<T: RealScalar> PlaneWaveLevel<T> {
         }
     }
 
-    /// `local` (two planes, in the frame) += the local of the sums of
-    /// [`sums_from_waves`](Self::sums_from_waves) of up (`up`) or down waves: per node k,
-    /// order m and degree n ≥ m ascending, slot +m += Q Σ V cos and slot −m += Q Σ V sin,
-    /// Q = 4π e^β (−1)ⁿ Pₖ(n, m) (times (−1)ⁿ⁻ᵐ for down waves), complex.
+    /// `local` ([`local_planes`](Self::local_planes) planes, in the frame) += the local of
+    /// the sums of [`sums_from_waves`](Self::sums_from_waves) of up (`up`) or down waves: per
+    /// node k, order m and degree n ≥ m ascending, slot +m += Q Σ V cos and slot −m +=
+    /// Q Σ V sin, Q = 4π e^β (−1)ⁿ Pₖ(n, m) (times (−1)ⁿ⁻ᵐ for down waves), complex; on
+    /// Yukawa iⁿ Q and the real part alone (the [module documentation](self), "Yukawa").
     ///
     /// # Panics
     ///
@@ -806,8 +856,12 @@ impl<T: RealScalar> PlaneWaveLevel<T> {
     pub fn add_local_from_sums(&self, sums: &[T], up: bool, local: &mut [T]) {
         let len = Layout::new(self.p).len();
         assert_eq!(sums.len(), self.sum_len(), "sum length");
-        assert_eq!(local.len(), 2 * len, "local length");
+        assert_eq!(local.len(), self.local_planes() * len, "local length");
         let layout = Layout::new(self.p);
+        if self.is_yukawa() {
+            self.add_real_local_from_sums(sums, up, local);
+            return;
+        }
         let (re, im) = local.split_at_mut(len);
         for b in &self.blocks {
             let mut f = b.factor;
@@ -830,6 +884,45 @@ impl<T: RealScalar> PlaneWaveLevel<T> {
                 }
             }
         }
+    }
+
+    /// [`add_local_from_sums`](Self::add_local_from_sums) on Yukawa's one real local plane:
+    /// the real parts of its complex terms, in the same order.
+    fn add_real_local_from_sums(&self, sums: &[T], up: bool, re: &mut [T]) {
+        let layout = Layout::new(self.p);
+        for b in &self.blocks {
+            let mut f = b.factor;
+            for m in 0..b.orders {
+                let g = &sums[4 * (b.mode_start + m)..4 * (b.mode_start + m + 1)];
+                for n in m..=self.p {
+                    let (mut qr, mut qi) = (self.in_re[f], self.in_im[f]);
+                    f += 1;
+                    if !up && (n - m) % 2 == 1 {
+                        (qr, qi) = (-qr, -qi);
+                    }
+                    let i = layout.idx(n, m as isize);
+                    re[i] = re[i] + (qr * g[0] - qi * g[1]);
+                    if m > 0 {
+                        let i = layout.idx(n, -(m as isize));
+                        re[i] = re[i] + (qr * g[2] - qi * g[3]);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Panics unless a multipole of `planes` planes is one this level takes: 1 or 2, and 1
+    /// on Yukawa (each real charge column its own real multipole).
+    fn check_multipole_planes(&self, planes: usize) {
+        assert!(
+            if self.is_yukawa() {
+                planes == 1
+            } else {
+                matches!(planes, 1 | 2)
+            },
+            "{planes} multipole planes{}",
+            if self.is_yukawa() { " on Yukawa" } else { "" }
+        );
     }
 
     /// Writes the up and down waves (2W reals each) of a stored multipole of `planes`
@@ -877,7 +970,8 @@ impl<T: RealScalar> PlaneWaveLevel<T> {
 
     /// Adds the exponential M2L of the V pair with offset index `offset_index` (§3.12)
     /// along `direction` from `multipole` (`multipole_planes` planes: 2, or 1 for real k and
-    /// real charges) to `local` (two planes), in the level's units: the source's waves in
+    /// real charges and on Yukawa) to `local` ([`local_planes`](Self::local_planes) planes),
+    /// in the level's units: the source's waves in
     /// the direction's frame, one shift by the pair's offset, the local, and back to the
     /// box's frame. The trusted slower path of merge and shift; any direction along which
     /// the offset is 2 or 3 boxes lies in the quadrature's region. Allocates nothing.

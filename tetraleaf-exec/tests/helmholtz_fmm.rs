@@ -1651,8 +1651,14 @@ fn check_plane_wave(scenario: &Scenario, bounds: bool, comm: &SimpleCommunicator
         .map(|l| fmm.operator().plane_wave_waves(l))
         .collect();
     drop(fmm);
+    // Reach 4 saves waves where Im κ_l < π/2 (CH6.2e); a tree whose levels with waves are all
+    // more damped (Yukawa's κD = 150 cube, CH2.1d2: one node, one value per level) keeps them.
+    let saves = rule.iter().enumerate().any(|(l, precision)| {
+        precision.is_some()
+            && (k_root * 2.0 * 0.5f64.powi(l as i32)).im < core::f64::consts::FRAC_PI_2
+    });
     assert!(
-        waves.iter().zip(&corner_waves).all(|(a, b)| a <= b) && waves != corner_waves,
+        waves.iter().zip(&corner_waves).all(|(a, b)| a <= b) && (waves != corner_waves || !saves),
         "{name}: waves at reach 4 {waves:?}, at the corner {corner_waves:?}"
     );
     assert!(
@@ -4031,22 +4037,6 @@ fn check_errors(comm: &SimpleCommunicator) {
     let ok = builder(scenario);
     let rank = comm.rank();
 
-    // Yukawa (CH2.1b) with the M2L that has no Yukawa tables, the exponential M2L (Batched and
-    // Classes have them since CH2.1d1).
-    let yukawa =
-        HelmholtzFmmBuilder::new(Wavenumber::new(0.0, 5.0).unwrap(), Degrees::Tolerance(1e-3))
-            .m2l(HelmholtzM2l::PlaneWave);
-    let error = yukawa
-        .build::<f64, _>(&inputs.sources, &inputs.targets, comm)
-        .err();
-    assert!(
-        matches!(
-            error,
-            Some(HelmholtzFmmError::YukawaM2l(HelmholtzM2l::PlaneWave))
-        ),
-        "rank {rank}: Yukawa under PlaneWave: {error:?}"
-    );
-
     let k = Wavenumber::new(1.0, 0.0).unwrap();
     let error = HelmholtzFmmBuilder::new(k, Degrees::Tolerance(2.0))
         .build::<f64, _>(&inputs.sources, &inputs.targets, comm)
@@ -5127,6 +5117,43 @@ fn yukawa_scenarios() -> Vec<Scenario> {
     ]
 }
 
+/// Yukawa's scenarios of `check_plane_wave` (Helmholtz CH2.1d2): [`yukawa_scenarios`], a strongly
+/// damped cube at κD = 150 and ε = 10⁻⁶ (κ₂ = 37.5i in FMM3D's last row of domains, κ₃ = 18.75i;
+/// pruning off as `default_builder` names it; 0.33× Rotation's errors on the M6), and the clusters
+/// at κD = 30 at ε = 10⁻⁷, where the rule raises the levels with waves to iprec 3 at max(p_l, 28).
+/// A cube at κD = 300, whose one level with waves is its leaf level at κ₃ = 37.5i, errs 9–10×
+/// Rotation's at 10⁻⁶ and 10⁻³ (the level's own degree), both errors 10⁵–10⁸ below ε, the level's
+/// V field about e⁻⁷⁵ of its near field (0.003× at 10⁻⁸, raised): the record's finding (CH2.1d2's
+/// report), not a check here.
+fn yukawa_plane_wave_scenarios() -> Vec<Scenario> {
+    let mut scenarios = yukawa_scenarios();
+    scenarios.push(Scenario {
+        name: "Yukawa, cube, κD = 150, ε = 1e-6, real charges, gradients",
+        layout: Layout::Cube,
+        n: (2000, None),
+        k: (0.0, 150.0),
+        degrees: Degrees::Tolerance(1e-6),
+        bound: ERROR_FACTOR * 1e-6,
+        charges: ChargeKind::Real,
+        gradients: true,
+        debug: true,
+        empty_rank0: false,
+    });
+    scenarios.push(Scenario {
+        name: "Yukawa, clusters, κD = 30, ε = 1e-7, real charges, gradients",
+        layout: Layout::Clusters,
+        n: (1000, None),
+        k: (0.0, 30.0),
+        degrees: Degrees::Tolerance(1e-7),
+        bound: ERROR_FACTOR * 1e-7,
+        charges: ChargeKind::Real,
+        gradients: true,
+        debug: true,
+        empty_rank0: false,
+    });
+    scenarios
+}
+
 /// Yukawa's own checks (Helmholtz CH2.1b) beside `check` and `check_vectors`: the library's
 /// Auto (diagonal form off, as `default_builder` names it) Rotation's output bit for bit and
 /// Rotation on every level; the library's defaults (the leaf size, c_leaf, the near rules and
@@ -5940,6 +5967,11 @@ fn helmholtz_fmm() {
         &comm,
     );
     check_rcr_split(&yukawa_scenarios()[1], &comm);
+    // Yukawa's exponential M2L (CH2.1d2): `check_plane_wave` on Yukawa's scenarios, a strongly
+    // damped cube and the clusters at 10⁻⁷ (raised levels).
+    for scenario in yukawa_plane_wave_scenarios() {
+        check_plane_wave(&scenario, false, &comm);
+    }
     // The pruning of Yukawa's coarse levels (CH2.3a); real and complex k prune nothing.
     let mut differs = false;
     for scenario in pruning_scenarios() {

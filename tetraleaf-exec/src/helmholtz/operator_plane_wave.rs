@@ -134,8 +134,10 @@ impl<T: SimdScalar> Kernel<T> {
         s: &mut Scratch<T>,
     ) {
         let tables = merge.tables();
-        let planes = self.densities.multipole_planes();
+        // One plane per real charge column on Yukawa (module documentation, "Yukawa").
+        let planes = self.multipole_columns().0;
         let n = Layout::new(tables.p()).len();
+        let local_len = tables.local_planes() * n;
         let direction = PlaneWaveTables::<T>::pair_direction(d, child);
         let scratch = s
             .plane
@@ -143,7 +145,7 @@ impl<T: SimdScalar> Kernel<T> {
             .and_then(|plane| plane.pairs[level].as_mut())
             .expect("a level with waves has its pair scratch");
         let multipoles = multipole.chunks_exact(planes * n);
-        for (x, y) in multipoles.zip(local.chunks_exact_mut(2 * n)) {
+        for (x, y) in multipoles.zip(local.chunks_exact_mut(local_len)) {
             tables.m2l(d, direction, x, planes, y, scratch);
         }
     }
@@ -372,10 +374,8 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
             input: multipoles,
         };
         let tables = merge.tables();
-        let (planes, m) = (
-            kernel.densities.multipole_planes(),
-            kernel.densities.vectors(),
-        );
+        // The tables' planes and vectors: one plane per real charge column on Yukawa.
+        let (planes, m) = kernel.multipole_columns();
         let n = Layout::new(tables.p()).len();
         let box_waves = 2 * tables.wave_len();
         let boxes = multipoles.as_slice().len() / (m * planes * n);
@@ -682,7 +682,8 @@ fn parent_call<T: SimdScalar>(
         if !has[0] && !has[1] {
             continue;
         }
-        let frame_local = &mut s.frame[..2 * n];
+        let local_len = tables.local_planes() * n;
+        let frame_local = &mut s.frame[..local_len];
         frame_local.fill(T::zero());
         let sums = &mut s.sums[..tables.sum_len()];
         for (half, &has) in has.iter().enumerate() {
@@ -692,8 +693,8 @@ fn parent_call<T: SimdScalar>(
                 tables.add_local_from_sums(sums, half == 0, frame_local);
             }
         }
-        let at = (boxes[o] - first) * size + v * 2 * n;
-        tables.add_local_from_frame(frame, frame_local, &mut locals[at..at + 2 * n]);
+        let at = (boxes[o] - first) * size + v * local_len;
+        tables.add_local_from_frame(frame, frame_local, &mut locals[at..at + local_len]);
     }
     s.parts.conversions += clock.elapsed();
 }

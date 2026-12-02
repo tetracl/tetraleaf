@@ -441,9 +441,12 @@
 //! or since Helmholtz CH2.1d1 [`HelmholtzM2l::Classes`] (16 one-plane class matrices, the same
 //! transforms) and [`HelmholtzM2l::Batched`] (Dense's one matrix per offset, one column-kernel call
 //! per offset, Dense's chain bit for bit), their levels chosen by the one-plane bytes;
+//! and since Helmholtz CH2.1d2 [`HelmholtzM2l::PlaneWave`] (FMM3D's quadratures at κ_l = iκ̂ w_l on
+//! the imaginary axis, a real multipole plane in and a real local plane out through the complex
+//! waves, `tetraleaf_tables::helmholtz::plane_wave::pair`'s "Yukawa"; its levels by the same rule
+//! as for real k, a level with κ_l beyond the tables on RCR);
 //! [`HelmholtzM2l::Auto`] runs Rotation on every level (CH2.1d3 decides its rule), and no level
-//! takes the diagonal form, since the high-frequency regime does not occur. The exponential M2L
-//! has no Yukawa tables: [`with_m2l`](HelmholtzOperator::with_m2l) panics on it. The kind is a
+//! takes the diagonal form, since the high-frequency regime does not occur. The kind is a
 //! field of the operator, read per level call or leaf body, never in an inner loop
 //! (decision D4).
 //!
@@ -819,8 +822,9 @@ pub(crate) fn wave_levels<T>(
     k_root: Complex<f64>,
     base: &[usize],
 ) -> Option<Vec<Option<Precision>>> {
-    // Yukawa (Re k = 0) has no exponential M2L (module documentation, "Yukawa").
-    if k_root.re == 0.0 {
+    // Yukawa (Re k = 0) takes the waves under PlaneWave alone (Helmholtz CH2.1d2): its Auto is
+    // Rotation (module documentation, "Yukawa").
+    if k_root.re == 0.0 && settings.m2l != HelmholtzM2l::PlaneWave {
         return None;
     }
     // `HelmholtzTables`' k̂_l, doubled, as `PlaneWaveM2l` forms it.
@@ -851,19 +855,6 @@ pub(crate) fn wave_levels<T>(
         ),
         _ => None,
     }
-}
-
-/// Whether Yukawa runs the M2L `choice` (module documentation, "Yukawa"): every setting but the
-/// exponential M2L (Classes and Batched since Helmholtz CH2.1d1; Auto as Rotation).
-pub(crate) fn yukawa_serves(choice: HelmholtzM2l) -> bool {
-    matches!(
-        choice,
-        HelmholtzM2l::Rotation
-            | HelmholtzM2l::Dense
-            | HelmholtzM2l::Classes
-            | HelmholtzM2l::Batched
-            | HelmholtzM2l::Auto
-    )
 }
 
 /// Whether the setting is [`HelmholtzM2l::Auto`] with the exponential M2L, which runs in f64
@@ -1436,17 +1427,7 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
     /// O(p⁵) per offset and level (16 offsets a level for Classes, 316 for Dense), on the
     /// pool's threads if [`with_pool`](Self::with_pool) came first (module documentation,
     /// "The tables' build").
-    ///
-    /// # Panics
-    ///
-    /// On Yukawa under [`HelmholtzM2l::PlaneWave`], which has no Yukawa tables (module
-    /// documentation, "Yukawa").
     pub fn with_m2l(mut self, choice: HelmholtzM2l, dense_budget: usize) -> Self {
-        assert!(
-            !self.kernel.yukawa() || yukawa_serves(choice),
-            "Yukawa runs Rotation, Dense, Classes and Batched M2L (Auto as Rotation), not \
-             {choice:?} (Helmholtz CH2.1d1)"
-        );
         self.kernel.m2l = choice;
         self.kernel.dense_budget = dense_budget;
         let mul_add = self.kernel.mul_add_for(self.kernel.matrix.isa());

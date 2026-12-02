@@ -28,7 +28,7 @@ type C = Complex<f64>;
 
 /// The bound of the chain against RCR, in units of the quadrature's error (the module
 /// documentation): CH6.1a's bound of the point-to-point chain.
-const CHAIN_BOUND: f64 = 3.0;
+pub(super) const CHAIN_BOUND: f64 = 3.0;
 
 /// A seeded generator of uniform values in [−½, ½).
 struct Seeded(u64);
@@ -48,7 +48,7 @@ impl Seeded {
 
 /// The sources (level units, half-width 1, the source box at the origin): the corners, the
 /// centre and four seeded points; seeded charges, real if `real`, with Σ|q| = 1.
-fn sources(real: bool, seed: u64) -> (Vec<[f64; 3]>, Vec<C>) {
+pub(super) fn sources(real: bool, seed: u64) -> (Vec<[f64; 3]>, Vec<C>) {
     let mut rng = Seeded::new(seed);
     let mut points: Vec<[f64; 3]> = (0..8)
         .map(|c| [c & 4, c & 2, c & 1].map(|b| if b == 0 { -1.0 } else { 1.0 }))
@@ -72,7 +72,7 @@ fn sources(real: bool, seed: u64) -> (Vec<[f64; 3]>, Vec<C>) {
 }
 
 /// The 27 targets of the box at the offset `d` (level units).
-fn targets(d: [i64; 3]) -> Vec<[f64; 3]> {
+pub(super) fn targets(d: [i64; 3]) -> Vec<[f64; 3]> {
     (0..27)
         .map(|i| {
             let e = [i / 9, (i / 3) % 3, i % 3];
@@ -83,7 +83,7 @@ fn targets(d: [i64; 3]) -> Vec<[f64; 3]> {
 
 /// The directions of the pair at the offset index `index`: [`Direction::of`] its offset
 /// and those that merge and shift gives it at any child ([`Direction::for_slot`]).
-fn directions(index: usize) -> Vec<Direction> {
+pub(super) fn directions(index: usize) -> Vec<Direction> {
     let d = m2l_offsets()[index];
     let mut out = vec![Direction::of(d).expect("a V offset has a direction")];
     for child in 0..8 {
@@ -328,7 +328,7 @@ fn against_rcr_with_degree_matched_quadratures_at_the_fmms_degrees() {
 const K_ROOTS: [(f64, f64); 3] = [(80.0, 0.0), (80.0, 12.0), (20.0, 40.0)];
 
 /// The precisions of FMM3D held here with the base of [`resolved`].
-const PRECISIONS: [(Precision, usize); 3] = [
+pub(super) const PRECISIONS: [(Precision, usize); 3] = [
     (Precision::Iprec1, 20),
     (Precision::Iprec2, 36),
     (Precision::Iprec3, 60),
@@ -338,7 +338,7 @@ const PRECISIONS: [(Precision, usize); 3] = [
 /// precision's `base` (its degree at low κ), base + ⌈0.9 |κ|⌉, so that the chain's
 /// difference from RCR is the quadrature's error alone: below it the difference also holds
 /// the quadrature's error on the truncated multipole's tail ([`degree_study`]).
-fn resolved(base: usize, kappa: C) -> usize {
+pub(super) fn resolved(base: usize, kappa: C) -> usize {
     base + (0.9 * kappa.norm()).ceil() as usize
 }
 
