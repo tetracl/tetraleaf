@@ -728,6 +728,7 @@ fn helmholtz_accuracy_harness() {
     check_defaults(&world);
     check_pruning(&world);
     check_yukawa_rule(&world);
+    check_yukawa_plane_wave(&world);
 }
 
 /// Helmholtz CH4.4a: [`Case::defaults`] runs the library's defaults. On W1 at kD = 30 and
@@ -2013,6 +2014,49 @@ fn check_pruning(world: &SimpleCommunicator) {
 /// κ a₀), at least the plateau, above it on some level, within ε; `DegreeRule::CH2_3D1` named gives
 /// its own `degree_for`, at most the default's; `DegreeRule::CH4_8B` (the default before) gives the
 /// plateau on every level.
+/// Yukawa's exponential M2L (Helmholtz CH2.1d2) through the harness: W1 at 3,000 points, κD = 30,
+/// ε = 10⁻⁶, real charges, under PlaneWave: the rule's precision on every level with waves (κ_l on
+/// the imaginary axis), some level with waves, the errors within [`PLANE_WAVE_RATIO`] of
+/// Rotation's and within ε.
+fn check_yukawa_plane_wave(world: &SimpleCommunicator) {
+    let mut case = Case {
+        charges: ChargeKind::Real,
+        ..case(
+            Workload::W1n { n: 3000 },
+            (0.0, 30.0),
+            Degrees::Tolerance(1e-6),
+        )
+    };
+    let problem = Problem::new(&case);
+    let oracle = Oracle::sharded(complex_k(&case), &problem, case.gradients, 2, world);
+    let rotation = run(&case, &problem, &oracle, 1, world).expect("the FMM runs");
+    case.m2l = HelmholtzM2l::PlaneWave;
+    let row = run(&case, &problem, &oracle, 1, world).expect("the FMM runs");
+    assert_eq!(row.m2l, HelmholtzM2l::PlaneWave);
+    check_levels(&row);
+    assert!(
+        row.plane_wave.iter().any(Option::is_some),
+        "a level with waves: {:?}",
+        row.plane_wave
+    );
+    let want = precision_for_tolerance(1e-6).expect("a precision at 10⁻⁶");
+    assert!(row.plane_wave.iter().flatten().all(|&q| q == want));
+    let (all, reference) = (row.errors.last().unwrap(), rotation.errors.last().unwrap());
+    if world.rank() == 0 {
+        println!(
+            "Yukawa W1 at κD = 30, 10⁻⁶ under PlaneWave {:?}: errors {all:?} against Rotation's \
+             {reference:?}",
+            row.plane_wave
+        );
+    }
+    for j in 0..2 {
+        assert!(
+            all[j] <= PLANE_WAVE_RATIO * reference[j] && all[j] <= 1e-6,
+            "{all:?}"
+        );
+    }
+}
+
 fn check_yukawa_rule(world: &SimpleCommunicator) {
     use tetraleaf_exec::helmholtz::DegreeRule;
 
