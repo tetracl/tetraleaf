@@ -137,8 +137,9 @@ use super::{
     HelmholtzDiagonal, HelmholtzM2l, HelmholtzOperator, HelmholtzPhiStep, LevelShape, M2lOverride,
     OperatorError, Output, OverrideError, PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit,
     Pruning, PruningError, RcrSplit, TableTimings, TransferBuild, Wavenumber, WavenumberKind,
-    auto_batched_max_degree, auto_batched_min_columns, auto_plane_wave_min_degree, diagonal_costs,
-    min_leaf_level, offset_class, pruned_levels,
+    auto_batched_max_degree, auto_batched_min_columns, auto_plane_wave_min_degree,
+    auto_yukawa_batched_max_degree, auto_yukawa_batched_min_columns,
+    auto_yukawa_plane_wave_min_degree, diagonal_costs, min_leaf_level, offset_class, pruned_levels,
 };
 use crate::fmm::{FmmError, PointSet, SettingsError};
 use crate::geometry::{Domain, radius};
@@ -1306,17 +1307,25 @@ impl HelmholtzFmmBuilder {
         }
         // Auto's crossover, agreed over the ranks (constraints 2 and 9): the smallest of
         // every rank's, which differ only where the ranks' ISAs do.
-        let local = self
-            .m2l_max_degree
-            .unwrap_or_else(|| auto_batched_max_degree(isa, densities.multipole_planes()))
-            as u64;
+        // Yukawa's constants are a class of their own (Helmholtz CH2.1d3a).
+        let yukawa = self.k.kind() == WavenumberKind::Yukawa;
+        let local = self.m2l_max_degree.unwrap_or_else(|| {
+            if yukawa {
+                auto_yukawa_batched_max_degree(isa)
+            } else {
+                auto_batched_max_degree(isa, densities.multipole_planes())
+            }
+        }) as u64;
         let mut max_degree = 0u64;
         comm.all_reduce_into(&local, &mut max_degree, SystemOperation::min());
         // And the smallest degree of Auto's exponential M2L, agreed alike (Helmholtz CH6.2h).
-        let local = self
-            .m2l_plane_wave_min_degree
-            .unwrap_or_else(|| auto_plane_wave_min_degree(isa, densities.multipole_planes()))
-            as u64;
+        let local = self.m2l_plane_wave_min_degree.unwrap_or_else(|| {
+            if yukawa {
+                auto_yukawa_plane_wave_min_degree(isa)
+            } else {
+                auto_plane_wave_min_degree(isa, densities.multipole_planes())
+            }
+        }) as u64;
         let mut plane_wave_min_degree = 0u64;
         comm.all_reduce_into(&local, &mut plane_wave_min_degree, SystemOperation::min());
         // The levels whose M2L is the exponential one: the operator's choice from the same
@@ -1425,10 +1434,7 @@ impl HelmholtzFmmBuilder {
                         (HelmholtzM2l::PlaneWave, wave_degree(l))
                     } else {
                         let cheapest = match self.m2l {
-                            // Yukawa's Auto is Rotation (Helmholtz CH2.1b).
-                            HelmholtzM2l::Auto if self.k.kind() == WavenumberKind::Yukawa => {
-                                HelmholtzM2l::Rotation
-                            }
+                            // Yukawa's crossover its own (Helmholtz CH2.1d3a).
                             HelmholtzM2l::Auto if p <= max_degree as usize => HelmholtzM2l::Batched,
                             HelmholtzM2l::Auto | HelmholtzM2l::PlaneWave => HelmholtzM2l::Rotation,
                             m2l => m2l,
@@ -1559,7 +1565,13 @@ impl HelmholtzFmmBuilder {
         // And m* by degree, agreed alike (the largest), so that ranks of different ISAs
         // choose the same levels (constraints 2 and 9).
         let local: Vec<f64> = (0..=MAX_TERM_DEGREE)
-            .map(|p| auto_batched_min_columns(isa, densities.multipole_planes(), p))
+            .map(|p| {
+                if self.k.kind() == WavenumberKind::Yukawa {
+                    auto_yukawa_batched_min_columns(isa, p)
+                } else {
+                    auto_batched_min_columns(isa, densities.multipole_planes(), p)
+                }
+            })
             .collect();
         let mut min_columns = vec![0.0f64; local.len()];
         comm.all_reduce_into(&local[..], &mut min_columns[..], SystemOperation::max());
@@ -2678,9 +2690,8 @@ where
     }
 
     /// The agreed crossover degree under [`HelmholtzM2l::Auto`]
-    /// ([`HelmholtzFmmBuilder::m2l_max_degree`]), `None` under the other settings and on
-    /// Yukawa, whose Auto is Rotation (Helmholtz CH2.1b); the operator's `m2l_on` gives each
-    /// level's M2L.
+    /// ([`HelmholtzFmmBuilder::m2l_max_degree`]; on Yukawa its own class's, Helmholtz CH2.1d3a),
+    /// `None` under the other settings; the operator's `m2l_on` gives each level's M2L.
     pub fn m2l_max_degree(&self) -> Option<usize> {
         self.operator().max_degree()
     }

@@ -788,6 +788,32 @@ pub fn auto_plane_wave_min_degree(isa: Isa, planes: usize) -> usize {
     }
 }
 
+/// Yukawa's crossover degree of [`HelmholtzM2l::Auto`] (Helmholtz CH2.1d3a; the operator module
+/// documentation, "Yukawa"): the largest p_l at which the rule runs the fused Batched M2L on
+/// Yukawa, for the column kernel's ISA. Yukawa's tables take one plane in and one out whatever
+/// the charges (one call L += A M per offset, half the one-plane class's arithmetic), and RCR runs
+/// on real rotations, so its costs are a class of their own beside [`auto_batched_max_degree`]'s.
+/// A function of the ISA alone (proposal §2, constraint 9). Set from the pair and level
+/// measurements of tetraleaf-validate/results/helmholtz-ch2-1d3a.md.
+pub fn auto_yukawa_batched_max_degree(isa: Isa) -> usize {
+    match isa {
+        Isa::Avx512 => 18,
+        Isa::Avx2 => 15,
+        Isa::Scalar => 10,
+        // NEON (and any later ISA until measured).
+        _ => 15,
+    }
+}
+
+/// Yukawa's smallest degree at which [`HelmholtzM2l::Auto`] with the exponential M2L takes it
+/// (Helmholtz CH2.1d3a), for the column kernel's ISA: the waves stay complex on Yukawa (twice a
+/// real path's arithmetic), so the degree is Yukawa's own. A function of the ISA alone (proposal
+/// §2, constraint 9). Set from the FMM's per-level times of
+/// tetraleaf-validate/results/helmholtz-ch2-1d3a.md.
+pub fn auto_yukawa_plane_wave_min_degree(isa: Isa) -> usize {
+    auto_yukawa_batched_max_degree(isa) + 1
+}
+
 /// The bound on Im κ_l, κ_l = k w_l the level's wavenumber in box widths, below which
 /// [`HelmholtzM2l::Auto`] with the exponential M2L takes it (Helmholtz CH6.2h): 5π, the
 /// domains whose default counts tetraleaf-exec's `tests/helmholtz/plane_wave_reach.rs` guards.
@@ -898,11 +924,8 @@ pub(crate) fn wave_levels<T>(
     k_root: Complex<f64>,
     base: &[usize],
 ) -> Option<Vec<Option<Precision>>> {
-    // Yukawa (Re k = 0) takes the waves under PlaneWave alone (Helmholtz CH2.1d2): its Auto is
-    // Rotation (module documentation, "Yukawa").
-    if k_root.re == 0.0 && settings.m2l != HelmholtzM2l::PlaneWave {
-        return None;
-    }
+    // Yukawa (Re k = 0) takes the waves under PlaneWave (Helmholtz CH2.1d2) and under Auto by
+    // its own smallest degree (Helmholtz CH2.1d3a; module documentation, "Yukawa").
     // `HelmholtzTables`' k̂_l, doubled, as `PlaneWaveM2l` forms it.
     let kappa = |l: usize| k_root * (0.5f64).powi(l as i32) * 2.0;
     match settings.m2l {
@@ -1036,6 +1059,32 @@ pub fn auto_batched_min_columns(isa: Isa, planes: usize, p: usize) -> f64 {
     table.get(p).copied().unwrap_or(M2L_BLOCK_TARGETS as f64)
 }
 
+/// Yukawa's m*, the fewest columns per table read at which [`HelmholtzM2l::Auto`] runs Batched
+/// on a Yukawa level of degree p (Helmholtz CH2.1d3a), for the column kernel's ISA: the pair fit
+/// a/c + b of CH4.0's method on Yukawa's one-plane tables at the class's margin; never falling as
+/// p grows; 64 where Batched never reaches the margin and beyond the table. A function of the
+/// machine class and p alone (proposal §2, constraint 9). Set from
+/// tetraleaf-validate/results/helmholtz-ch2-1d3a.md.
+pub fn auto_yukawa_batched_min_columns(isa: Isa, p: usize) -> f64 {
+    const AVX512: [f64; 19] = [
+        0.4, 0.4, 0.4, 0.4, 0.6, 0.8, 0.9, 1.1, 1.6, 2.5, 3.1, 3.8, 4.6, 5.4, 9.1, 11.8, 15.0,
+        20.0, 25.0,
+    ];
+    const AVX2: [f64; 16] = [
+        0.3, 0.3, 0.3, 0.3, 0.5, 0.7, 0.9, 1.2, 1.9, 3.1, 3.9, 10.6, 14.5, 16.3, 32.3, 41.3,
+    ];
+    const NEON: [f64; 16] = [
+        0.3, 0.3, 0.3, 0.3, 0.6, 0.8, 1.3, 2.1, 3.2, 8.0, 13.7, 13.7, 20.0, 25.0, 30.0, 40.0,
+    ];
+    let table: &[f64] = match isa {
+        Isa::Avx512 => &AVX512,
+        Isa::Avx2 => &AVX2,
+        // NEON, the scalar kernel (unmeasured) and any later ISA until measured.
+        _ => &NEON,
+    };
+    table.get(p).copied().unwrap_or(M2L_BLOCK_TARGETS as f64)
+}
+
 /// The narrowest block of Batched's level call under the split of
 /// [`batched_block_targets`] (Helmholtz CH4.0).
 pub const M2L_MIN_BLOCK_TARGETS: usize = 8;
@@ -1130,7 +1179,7 @@ impl Parts for PoolParts<'_> {
 
 /// The degrees and M2L choices of an operator's settings ([`Kernel::level_degrees`]).
 struct LevelDegrees {
-    /// The M2L setting, Yukawa's Auto as Rotation.
+    /// The M2L setting.
     choice: HelmholtzM2l,
     /// The levels an override puts on RCR.
     forced_rcr: Vec<bool>,
@@ -1531,11 +1580,11 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
     }
 
     /// The crossover degree under [`HelmholtzM2l::Auto`]: the named one, else the rule's for
-    /// the column kernel's ISA and the multipole planes; `None` under the other settings and on
-    /// Yukawa, whose Auto is Rotation (module documentation, "Yukawa").
+    /// the column kernel's ISA and the multipole planes (on Yukawa
+    /// [`auto_yukawa_batched_max_degree`] of the ISA, Helmholtz CH2.1d3a); `None` under the
+    /// other settings.
     pub fn max_degree(&self) -> Option<usize> {
-        (self.kernel.m2l == HelmholtzM2l::Auto && !self.kernel.yukawa())
-            .then(|| self.kernel.auto_max_degree())
+        (self.kernel.m2l == HelmholtzM2l::Auto).then(|| self.kernel.auto_max_degree())
     }
 
     /// Gives [`HelmholtzM2l::Auto`] the levels' V lists over the whole tree, one
@@ -1904,8 +1953,8 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
         let parts = PoolParts(self.execution.pool.as_deref());
         let kernel = &mut self.kernel;
         let timings = &mut self.table_timings;
-        // Yukawa's Auto is Rotation on every level, the degrees as run and the levels with waves
-        // (`level_degrees`).
+        // The degrees as run and the levels with waves (`level_degrees`; Yukawa's Auto by its own
+        // constants since Helmholtz CH2.1d3a).
         let yukawa = kernel.yukawa();
         let LevelDegrees {
             choice,
@@ -2916,12 +2965,9 @@ impl<T: SimdScalar> Kernel<T> {
     /// them before any table is built).
     fn level_degrees(&self) -> LevelDegrees {
         let kernel = self;
-        // Yukawa's Auto is Rotation on every level (module documentation, "Yukawa").
-        let yukawa = kernel.yukawa();
-        let choice = match kernel.m2l {
-            HelmholtzM2l::Auto if yukawa => HelmholtzM2l::Rotation,
-            m2l => m2l,
-        };
+        // Yukawa's Auto by its own constants since Helmholtz CH2.1d3a (module documentation,
+        // "Yukawa").
+        let choice = kernel.m2l;
         // The degrees given, with an override's in their place (Helmholtz CH4.4b): every rule
         // below reads them as it reads the degrees given.
         let mut base = kernel.base_degrees.clone();
@@ -2986,8 +3032,8 @@ impl<T: SimdScalar> Kernel<T> {
                 if !diagonal_auto_in_range(k_hat) {
                     continue;
                 }
-                // The waves' degree at the level's tolerance (Helmholtz CH2.1d2b; ε here: Auto takes no
-                // waves on Yukawa), the form's classes at the FMM's ε.
+                // The waves' degree at the level's tolerance (Helmholtz CH2.1d2b; ε here: no level of
+                // Yukawa is in the form's range), the form's classes at the FMM's ε.
                 let p_w = plane_wave_degree(base[l], kernel.wave_tolerance(l).unwrap_or(epsilon));
                 let classes =
                     if kernel
@@ -3144,15 +3190,21 @@ impl<T: SimdScalar> Kernel<T> {
     /// The crossover of [`HelmholtzM2l::Auto`]: the named one, else the rule's.
     fn auto_max_degree(&self) -> usize {
         self.max_degree.unwrap_or_else(|| {
-            auto_batched_max_degree(self.matrix.isa(), self.densities.multipole_planes())
+            if self.yukawa() {
+                auto_yukawa_batched_max_degree(self.matrix.isa())
+            } else {
+                auto_batched_max_degree(self.matrix.isa(), self.densities.multipole_planes())
+            }
         })
     }
 
     /// m* of degree p under [`HelmholtzM2l::Auto`]'s term: the named table's (64 beyond it),
-    /// else [`auto_batched_min_columns`] of the column kernel's ISA and the planes.
+    /// else [`auto_batched_min_columns`] of the column kernel's ISA and the planes
+    /// ([`auto_yukawa_batched_min_columns`] of the ISA on Yukawa).
     fn auto_min_columns(&self, p: usize) -> f64 {
         match &self.min_columns {
             Some(table) => table.get(p).copied().unwrap_or(M2L_BLOCK_TARGETS as f64),
+            None if self.yukawa() => auto_yukawa_batched_min_columns(self.matrix.isa(), p),
             None => {
                 auto_batched_min_columns(self.matrix.isa(), self.densities.multipole_planes(), p)
             }
@@ -3172,14 +3224,19 @@ impl<T: SimdScalar> Kernel<T> {
     /// named one, else the rule's.
     fn auto_plane_wave_min_degree(&self) -> usize {
         self.plane_wave_min_degree.unwrap_or_else(|| {
-            auto_plane_wave_min_degree(self.matrix.isa(), self.densities.multipole_planes())
+            if self.yukawa() {
+                auto_yukawa_plane_wave_min_degree(self.matrix.isa())
+            } else {
+                auto_plane_wave_min_degree(self.matrix.isa(), self.densities.multipole_planes())
+            }
         })
     }
 
     /// Whether the setting is [`HelmholtzM2l::Auto`] with the exponential M2L, which runs in
-    /// f64 only (CONVENTIONS §3.15, "Precision and range"), and never on Yukawa.
+    /// f64 only (CONVENTIONS §3.15, "Precision and range"); on Yukawa too since Helmholtz
+    /// CH2.1d3a.
     fn auto_takes_plane_waves(&self) -> bool {
-        !self.yukawa() && auto_takes_plane_waves::<T>(self.m2l, self.auto_plane_wave)
+        auto_takes_plane_waves::<T>(self.m2l, self.auto_plane_wave)
     }
 
     /// The tolerance the waves of `level` are chosen for ([`wave_tolerance`]; Helmholtz

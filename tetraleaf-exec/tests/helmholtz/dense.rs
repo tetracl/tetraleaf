@@ -10,7 +10,8 @@
 //! CH4.0): a sparse level Rotation, a dense one Batched, the estimate of the columns per
 //! table read on hand shapes, and the block widths of the split. Yukawa (Helmholtz CH2.1d1):
 //! Classes and Batched with one real plane, Batched Dense bit for bit in the separate mode,
-//! fused and on every ISA as for real k, the levels by the one-plane bytes. Yukawa's cases with
+//! fused and on every ISA as for real k, the levels by the one-plane bytes; Auto on Yukawa by its
+//! own crossover and m* (Helmholtz CH2.1d3a). Yukawa's cases with
 //! locals started at random values of order one run at κ = 2 and 0.5 (κ a ≤ 0.25 on level 2):
 //! under strong damping an M2L adds e^{−κ(|t| − 2a)} times its input, and the start's rounding
 //! swamps the increment (κ = 20: 3e-10 relative to it); `yukawa_under_strong_damping` holds
@@ -21,7 +22,8 @@ use tetraleaf_exec::geometry::Domain;
 use tetraleaf_exec::helmholtz::{
     ChargeKind, DEFAULT_DENSE_BUDGET, Densities, HelmholtzM2l, HelmholtzOperator, LevelShape,
     M2L_MIN_BLOCK_TARGETS, Wavenumber, auto_batched_max_degree, auto_batched_min_columns,
-    auto_m2l_mul_add, batched_block_targets,
+    auto_m2l_mul_add, auto_yukawa_batched_max_degree, auto_yukawa_batched_min_columns,
+    auto_yukawa_plane_wave_min_degree, batched_block_targets,
 };
 use tetraleaf_exec::operator::{Isa, MulAdd, P2pChoice};
 use tetraleaf_octree::{MortonKey, PhysicalBox, morton};
@@ -456,7 +458,7 @@ fn the_budget_chooses_the_batched_levels() {
 
 /// Yukawa's Batched and Classes levels by their one-plane bytes (CH2.1d1): a budget that holds
 /// levels 4 and 2 at one plane each, not the middle one, chooses them as the tables' own
-/// selection does; Auto stays Rotation on every level (CH2.1d3 decides it).
+/// selection does (Auto's levels on Yukawa: `yukawa_auto_by_the_rule`).
 #[test]
 fn yukawa_levels_by_the_one_plane_bytes() {
     let k = Wavenumber::new(0.0, 20.0).unwrap();
@@ -489,15 +491,133 @@ fn yukawa_levels_by_the_one_plane_bytes() {
         assert_eq!(op.m2l_on(level), want, "Classes, level {level}");
     }
     assert_eq!(op.class_bytes(), budget);
+}
 
-    let auto = operator(k, ChargeKind::Real, 1, HelmholtzM2l::Auto, usize::MAX);
-    assert_eq!(auto.batched_bytes(), 0);
-    for level in 0..LEVELS {
+/// Auto on Yukawa (Helmholtz CH2.1d3a): Yukawa's own crossover and m* of the column kernel's
+/// ISA, whatever the charges (one real plane per charge column in and out), in either order of
+/// the calls: fused Batched bit for bit on the levels of degree at most the crossover, at its
+/// one-plane bytes, Rotation bit for bit above (a named crossover), and on a sparse level (the
+/// term, with Yukawa's m*).
+#[test]
+fn yukawa_auto_by_the_rule() {
+    let k = Wavenumber::new(0.0, 2.0).unwrap();
+    let degrees = degrees(&k);
+    for kind in [ChargeKind::Real, ChargeKind::Complex] {
+        let choices = Isa::all()
+            .filter(|isa| isa.is_available())
+            .map(P2pChoice::Isa)
+            .chain([P2pChoice::Reference]);
+        for choice in choices {
+            let isa = match choice {
+                P2pChoice::Isa(isa) => isa,
+                _ => Isa::Scalar,
+            };
+            let rule = auto_yukawa_batched_max_degree(isa);
+            let mut after = operator(k, kind, 2, HelmholtzM2l::Auto, usize::MAX)
+                .with_p2p(choice)
+                .unwrap();
+            let densities = Densities::new(k.kind(), kind, 2);
+            let mut before = HelmholtzOperator::new(k, densities, &domain(), &degrees, false, 8)
+                .unwrap()
+                .with_p2p(choice)
+                .unwrap()
+                .with_auto_plane_wave(false)
+                .with_m2l(HelmholtzM2l::Auto, usize::MAX);
+            let mut fused = operator(k, kind, 2, HelmholtzM2l::Batched, usize::MAX)
+                .with_m2l_mul_add(auto_m2l_mul_add(isa))
+                .with_p2p(choice)
+                .unwrap();
+            let case = format!("{kind:?}, {choice}");
+            assert_eq!(after.max_degree(), Some(rule), "{case}");
+            assert_eq!(before.max_degree(), Some(rule), "{case}");
+            assert_eq!(
+                after.m2l_min_columns(8),
+                auto_yukawa_batched_min_columns(isa, 8),
+                "{case}"
+            );
+            let chosen = BatchedM2l::<f64>::select_within_for(&degrees, usize::MAX, rule, 1);
+            let bytes: usize = (2..LEVELS)
+                .filter(|&l| chosen[l])
+                .map(|l| BatchedM2l::<f64>::level_bytes_for(degrees[l], 1))
+                .sum();
+            assert_eq!(after.batched_bytes(), bytes, "{case}");
+            for (level, &on) in chosen.iter().enumerate().skip(2) {
+                let want = if on {
+                    HelmholtzM2l::Batched
+                } else {
+                    HelmholtzM2l::Rotation
+                };
+                assert_eq!(after.m2l_on(level), want, "{case}, level {level}");
+                assert_eq!(before.m2l_on(level), want, "{case}, level {level}");
+                if on {
+                    assert!(
+                        same_on(&mut after, &mut fused, level),
+                        "{case}, level {level}"
+                    );
+                }
+            }
+            assert!(compare(&mut after, &mut before).1, "{case}");
+        }
+        // A named crossover splits the levels (degrees 6, 8, 5): fused Batched's bits on levels
+        // 2 and 4, Rotation's on level 3.
+        let reference = |m2l| {
+            operator(k, kind, 1, m2l, usize::MAX)
+                .with_p2p(P2pChoice::Reference)
+                .unwrap()
+        };
+        let mut split = reference(HelmholtzM2l::Auto).with_m2l_max_degree(Some(6));
+        let mut fused =
+            reference(HelmholtzM2l::Batched).with_m2l_mul_add(auto_m2l_mul_add(Isa::Scalar));
+        let mut rotation = reference(HelmholtzM2l::Rotation);
         assert_eq!(
-            auto.m2l_on(level),
-            HelmholtzM2l::Rotation,
-            "Auto, level {level}"
+            split.batched_bytes(),
+            BatchedM2l::<f64>::level_bytes_for(degrees[2], 1)
+                + BatchedM2l::<f64>::level_bytes_for(degrees[4], 1)
         );
+        assert!(same_on(&mut split, &mut fused, 2), "{kind:?}");
+        assert_eq!(split.m2l_on(3), HelmholtzM2l::Rotation);
+        assert!(same_on(&mut split, &mut rotation, 3), "{kind:?}");
+        assert!(same_on(&mut split, &mut fused, 4), "{kind:?}");
+        // The term with Yukawa's m*: level 2 a single box with one pair, levels 3 and 4 full.
+        let shapes = vec![
+            LevelShape::default(),
+            LevelShape::default(),
+            shape(1, 1),
+            shape(512, 189),
+            shape(4096, 189),
+        ];
+        for (level, &p) in degrees.iter().enumerate().skip(2) {
+            let (m, need) = (
+                shapes[level].batched_columns(),
+                auto_yukawa_batched_min_columns(Isa::Scalar, p),
+            );
+            assert_eq!(m < need, level == 2, "level {level}: m̂ {m}, m* {need}");
+        }
+        let mut sparse = reference(HelmholtzM2l::Auto)
+            .with_m2l_max_degree(Some(usize::MAX))
+            .with_level_shapes(Some(shapes));
+        assert_eq!(sparse.m2l_on(2), HelmholtzM2l::Rotation);
+        assert!(same_on(&mut sparse, &mut rotation, 2), "{kind:?}");
+        assert!(same_on(&mut sparse, &mut fused, 3), "{kind:?}");
+    }
+}
+
+/// Yukawa's constants (Helmholtz CH2.1d3a): m* positive, finite and not falling as p grows; the
+/// waves' smallest degree above the crossover; the crossover at least the one-plane class's (a
+/// Yukawa pair is one product per offset, half the one-plane class's two), the scalar kernel's
+/// the smallest.
+#[test]
+fn yukawas_constants_are_ordered() {
+    for isa in Isa::all() {
+        let m: Vec<f64> = (0..=24)
+            .map(|p| auto_yukawa_batched_min_columns(isa, p))
+            .collect();
+        assert!(m.iter().all(|x| x.is_finite() && *x > 0.0), "{isa}");
+        assert!(m.windows(2).all(|w| w[0] <= w[1]), "{isa}: {m:?}");
+        let d_b = auto_yukawa_batched_max_degree(isa);
+        assert!(auto_yukawa_plane_wave_min_degree(isa) > d_b, "{isa}");
+        assert!(d_b >= auto_batched_max_degree(isa, 1), "{isa}");
+        assert!(auto_yukawa_batched_max_degree(Isa::Scalar) <= d_b, "{isa}");
     }
 }
 
