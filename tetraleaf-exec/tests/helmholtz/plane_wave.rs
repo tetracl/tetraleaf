@@ -98,8 +98,8 @@ fn the_rule_chooses_each_levels_precision() {
 
 /// Yukawa (Helmholtz CH2.1d2): under PlaneWave the levels with waves by the same rule as for
 /// real k (κ_l = iκ̂ w_l on the imaginary axis), a level of κ_l beyond Im κ = 12π on Rotation;
-/// Auto on Yukawa from the smallest degree 0 takes the same levels (Helmholtz CH2.1d3a; its rule:
-/// `yukawas_auto_levels`).
+/// Auto on Yukawa takes no waves, even from a smallest degree of 0 (it runs Batched or Rotation,
+/// Helmholtz CH2.1d3a; its waves are CH2.1d3b's).
 #[test]
 fn yukawas_levels_with_waves() {
     let iprec2 = Some(Iprec2);
@@ -131,18 +131,16 @@ fn yukawas_levels_with_waves() {
         [None, None, None, iprec2, iprec2, None]
     );
     assert_eq!(strong.m2l_on(2), HelmholtzM2l::Rotation);
-    // Auto from degree 0: PlaneWave's levels at the same tolerance (Im κ_l ≤ 5 < 5π).
+    // Auto: no waves on Yukawa, even from degree 0.
     let densities = Densities::new(k.kind(), ChargeKind::Real, 1);
     let auto = HelmholtzOperator::<f64>::new(k, densities, &domain(), &DEGREES, false, 8)
         .unwrap()
         .with_plane_wave_tolerance(Some(1e-6))
         .with_m2l_plane_wave_min_degree(Some(0))
         .with_m2l(HelmholtzM2l::Auto, 0);
-    assert_eq!(
-        precisions(&auto),
-        select(Complex::new(0.0, 10.0), &DEGREES, Some(1e-6))
-    );
-    assert!(auto.plane_wave_bytes() > 0);
+    assert_eq!(precisions(&auto), [None; 6]);
+    assert_eq!(auto.plane_wave_bytes(), 0);
+    assert_eq!(auto.plane_wave_min_degree(), None);
     // Pruned levels take no waves (their M2L never runs), and no raised degree: levels 0–2
     // pruned, at 10⁻⁷, where the rule raises the levels with waves to max(p_l, 28).
     let raised = |pruned: usize| {

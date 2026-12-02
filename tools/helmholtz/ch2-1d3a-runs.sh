@@ -24,9 +24,14 @@
 #             (default rotation batched-fused classes planewave) in a launch of its own, `--levels
 #             --evaluations 2`, one rank × THREADS (default every core), the P2P kernel (and Batched's
 #             column kernel) P2P (default auto)
+#   pairs-high  `pairs` at the degrees PS_HIGH (default 22,24,26,28: the Yukawa term's degrees reach
+#             15–32), `--max-mb 4096`
+#   levels-large  `levels` on LARGE_TREES (default W1, W3 and W4's cube and clusters at 10⁶: the 10⁵
+#             trees evaluate in 0.1–0.4 s at 1 × 40, their levels in ms)
 #   levels1   the same at one thread on LEVEL1_TREES (default W1 and the cube) at κD = 1, 10 and 10⁻⁶
-#   sweep     (after the rule) the levels' cases under `auto` (the rule), `auto-pw` and `sweep` (Auto at
-#             every crossover that chooses differently), one setting per launch
+#   sweep     (after the rule) the levels' cases (TREES, default LEVEL_TREES) under SWEEP_METHODS
+#             (default `auto`, the rule, and `sweep`, Auto at every crossover that chooses
+#             differently), one setting per launch
 #   accuracy  CH2.1b's 114 cases under `--m2l rotation,auto` (errors only: one launch per (workload, κD)
 #             with ε = 10⁻³, 10⁻⁶, 10⁻⁸; W3 at 10⁶ at 10⁻⁶ one launch per κD), `--levels`
 #   time      the 114 cases' evaluation and build under `auto` and `rotation`, one setting and ε per
@@ -67,14 +72,17 @@ else
     PAIR_ISAS=${PAIR_ISAS:-neon}
 fi
 PS=${PS:-3,4,5,6,7,8,9,10,11,12,13,14,15,16,18,20}
+PS_HIGH=${PS_HIGH:-22,24,26,28}
 COLUMNS=${COLUMNS:-1 2 4 8 16 32 64}
 N=100000
 LEVEL_TREES=${LEVEL_TREES:-w1:$N w3:$N w4-cube:$N w4-clusters:$N}
 LEVEL_KAPPAS=${LEVEL_KAPPAS:-1 10 100}
 LEVEL_EPS=${LEVEL_EPS:-1e-3 1e-6 1e-8}
 LEVEL1_TREES=${LEVEL1_TREES:-w1:$N w4-cube:$N}
+LARGE_TREES=${LARGE_TREES:-w1:1000000 w3:1000000 w4-cube:1000000 w4-clusters:1000000}
 METHODS=${METHODS:-rotation batched-fused classes planewave}
-SWEEP_METHODS=${SWEEP_METHODS:-auto auto-pw sweep}
+SWEEP_METHODS=${SWEEP_METHODS:-auto sweep}
+TREES=${TREES:-$LEVEL_TREES}
 KAPPAS=${KAPPAS:-0.01 0.1 1 10 100 1000}
 W4S="cube sphere plummer clusters"
 WORST_TREES=${WORST_TREES:-w1:$N@16 w2:${N}x10 w2:${N}x100}
@@ -210,15 +218,30 @@ for stage in "$@"; do
             done
         done
         ;;
+    pairs-high)
+        descending=$(echo "$COLUMNS" | tr ' ' '\n' | sort -rn | tr '\n' ' ')
+        for isa in $PAIR_ISAS; do
+            for c in $COLUMNS; do
+                record "pairs-$isa-c$c-a" "$M" --ps "$PS_HIGH" --k 0+1 --columns "$c" --isa "$isa" \
+                    --max-mb 4096
+            done
+            for c in $descending; do
+                record "pairs-$isa-c$c-b" "$M" --ps "$PS_HIGH" --k 0+1 --columns "$c" --isa "$isa" \
+                    --max-mb 4096
+            done
+        done
+        ;;
     levels)
         per_setting "levels-$P2P" "$THREADS" "$LEVEL_TREES" "$LEVEL_KAPPAS" "$LEVEL_EPS" "$METHODS"
+        ;;
+    levels-large)
+        per_setting "levels-$P2P" "$THREADS" "$LARGE_TREES" "$LEVEL_KAPPAS" "$LEVEL_EPS" "$METHODS"
         ;;
     levels1)
         per_setting "levels1-$P2P" 1 "$LEVEL1_TREES" "1 10" 1e-6 "$METHODS"
         ;;
     sweep)
-        per_setting "sweep-$P2P" "$THREADS" "$LEVEL_TREES" "$LEVEL_KAPPAS" "$LEVEL_EPS" \
-            "$SWEEP_METHODS"
+        per_setting "sweep-$P2P" "$THREADS" "$TREES" "$LEVEL_KAPPAS" "$LEVEL_EPS" "$SWEEP_METHODS"
         ;;
     accuracy)
         for kappa in $KAPPAS; do

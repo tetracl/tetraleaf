@@ -23,7 +23,7 @@ use tetraleaf_exec::helmholtz::{
     ChargeKind, DEFAULT_DENSE_BUDGET, Densities, HelmholtzM2l, HelmholtzOperator, LevelShape,
     M2L_MIN_BLOCK_TARGETS, Wavenumber, auto_batched_max_degree, auto_batched_min_columns,
     auto_m2l_mul_add, auto_yukawa_batched_max_degree, auto_yukawa_batched_min_columns,
-    auto_yukawa_plane_wave_min_degree, batched_block_targets,
+    batched_block_targets,
 };
 use tetraleaf_exec::operator::{Isa, MulAdd, P2pChoice};
 use tetraleaf_octree::{MortonKey, PhysicalBox, morton};
@@ -603,9 +603,7 @@ fn yukawa_auto_by_the_rule() {
 }
 
 /// Yukawa's constants (Helmholtz CH2.1d3a): m* positive, finite and not falling as p grows; the
-/// waves' smallest degree above the crossover; the crossover at least the one-plane class's (a
-/// Yukawa pair is one product per offset, half the one-plane class's two), the scalar kernel's
-/// the smallest.
+/// scalar kernel's crossover the smallest.
 #[test]
 fn yukawas_constants_are_ordered() {
     for isa in Isa::all() {
@@ -615,8 +613,6 @@ fn yukawas_constants_are_ordered() {
         assert!(m.iter().all(|x| x.is_finite() && *x > 0.0), "{isa}");
         assert!(m.windows(2).all(|w| w[0] <= w[1]), "{isa}: {m:?}");
         let d_b = auto_yukawa_batched_max_degree(isa);
-        assert!(auto_yukawa_plane_wave_min_degree(isa) > d_b, "{isa}");
-        assert!(d_b >= auto_batched_max_degree(isa, 1), "{isa}");
         assert!(auto_yukawa_batched_max_degree(Isa::Scalar) <= d_b, "{isa}");
     }
 }
