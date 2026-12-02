@@ -6329,7 +6329,9 @@ request, using this template:
   - fmt; Clippy default, examples, workspace (also `+stable`); docs (`-D warnings`): passed.
   - At opt-level 1: `cargo test --workspace --no-fail-fast` passed (77 binaries, 667 s, before the
     self-review's fixes); the MPI list at 2 and 4 ranks passed (`helmholtz_fmm` 159.7 s and 144.5 s);
-    after the fixes `helmholtz_fmm` at one rank, the operator's unit and `helmholtz` tests: FIXES.
+    after the fixes `helmholtz_fmm` at one rank (168.2 s at load about 10), the operator's
+    `wave_levels_are_the_operators` and `helmholtz`'s plane-wave tests passed, and `helmholtz_fmm` at 2
+    and 4 ranks (152.6 s and 119.1 s).
   - `print_the_hashes` (release): ran; no table code changed.
   - Opt-level 0 at one rank (code before the self-review's added V-rule run): DEBUG.
   - A self-review by a subagent. Blocking: the report asserted the cause of two worst-case misses;
