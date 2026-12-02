@@ -281,12 +281,12 @@ def levels(arguments):
 
 # Mirrors of tetraleaf_exec::helmholtz::{auto_yukawa_batched_max_degree,
 # auto_yukawa_batched_min_columns}: the ISA's crossover and m* by degree (64 beyond the table).
-CROSSOVER = {"avx512": 18, "avx2": 15, "neon": 15, "scalar": 10}
+CROSSOVER = {"avx512": 18, "avx2": 15, "neon": 12, "scalar": 10}
 MIN_COLUMNS = {
     "avx512": [0.4, 0.4, 0.4, 0.4, 0.6, 0.8, 0.9, 1.1, 1.6, 2.5, 3.1, 3.8, 4.6, 5.4, 9.1, 11.8,
                15.0, 20.0, 25.0],
     "avx2": [0.3, 0.3, 0.3, 0.3, 0.5, 0.7, 0.9, 1.2, 1.9, 3.1, 3.9, 10.6, 14.5, 16.3, 32.3, 41.3],
-    "neon": [0.3, 0.3, 0.3, 0.3, 0.6, 0.8, 1.3, 2.1, 3.2, 8.0, 13.7, 13.7, 20.0, 25.0, 30.0, 40.0],
+    "neon": [0.2, 0.2, 0.2, 0.2, 0.4, 0.5, 0.7, 0.9, 1.6, 2.0, 2.8, 4.1, 8.0, 24.0],
 }
 
 

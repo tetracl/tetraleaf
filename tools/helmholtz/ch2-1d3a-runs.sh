@@ -28,7 +28,10 @@
 #             15–32), `--max-mb 4096`
 #   levels-large  `levels` on LARGE_TREES (default W1, W3 and W4's cube and clusters at 10⁶: the 10⁵
 #             trees evaluate in 0.1–0.4 s at 1 × 40, their levels in ms)
-#   levels1   the same at one thread on LEVEL1_TREES (default W1 and the cube) at κD = 1, 10 and 10⁻⁶
+#   levels1   the same at one thread on LEVEL1_TREES (default W1 and the cube) at κD = LEVEL1_KAPPAS
+#             (default 1 10) and ε = LEVEL1_EPS (default 1e-6); the margins' run at 10⁻³ (p = 7–10):
+#             LEVEL1_TREES="w1:100000 w4-cube:100000 w4-clusters:100000" LEVEL1_KAPPAS="1 10 100"
+#             LEVEL1_EPS=1e-3
 #   sweep     (after the rule) the levels' cases (TREES, default LEVEL_TREES) under SWEEP_METHODS
 #             (default `auto`, the rule, and `sweep`, Auto at every crossover that chooses
 #             differently), one setting per launch
@@ -79,6 +82,8 @@ LEVEL_TREES=${LEVEL_TREES:-w1:$N w3:$N w4-cube:$N w4-clusters:$N}
 LEVEL_KAPPAS=${LEVEL_KAPPAS:-1 10 100}
 LEVEL_EPS=${LEVEL_EPS:-1e-3 1e-6 1e-8}
 LEVEL1_TREES=${LEVEL1_TREES:-w1:$N w4-cube:$N}
+LEVEL1_KAPPAS=${LEVEL1_KAPPAS:-1 10}
+LEVEL1_EPS=${LEVEL1_EPS:-1e-6}
 LARGE_TREES=${LARGE_TREES:-w1:1000000 w3:1000000 w4-cube:1000000 w4-clusters:1000000}
 METHODS=${METHODS:-rotation batched-fused classes planewave}
 SWEEP_METHODS=${SWEEP_METHODS:-auto sweep}
@@ -238,7 +243,7 @@ for stage in "$@"; do
         per_setting "levels-$P2P" "$THREADS" "$LARGE_TREES" "$LEVEL_KAPPAS" "$LEVEL_EPS" "$METHODS"
         ;;
     levels1)
-        per_setting "levels1-$P2P" 1 "$LEVEL1_TREES" "1 10" 1e-6 "$METHODS"
+        per_setting "levels1-$P2P" 1 "$LEVEL1_TREES" "$LEVEL1_KAPPAS" "$LEVEL1_EPS" "$METHODS"
         ;;
     sweep)
         per_setting "sweep-$P2P" "$THREADS" "$TREES" "$LEVEL_KAPPAS" "$LEVEL_EPS" "$SWEEP_METHODS"
