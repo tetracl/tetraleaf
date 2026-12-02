@@ -180,4 +180,4 @@ None.
 
 ## Open questions
 The PR's questions 1–3 (the report's §5): adopt; the remaining misses accepted as named; CH6.1i (the
-near-Laplace ratio on both paths) off the priority list.
+near-Laplace ratio on both paths) off the priority list. Signed off 2026-12-02: "Q1-3 as recommended".

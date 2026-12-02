@@ -6343,8 +6343,8 @@ request, using this template:
     price on Yukawa); doc caveats where ε became the level's tolerance; wording and figures. Left: the
     per-level raise form not asserted (`leaf_degree` private; the translation degrees are);
     `with_plane_wave_tolerance` sets ε while `plane_wave_tolerance(level)` reads ε_l^w (a naming nit).
-- Decisions: questions 1–3 (the report's §5) for sign-off: adopt; the remaining misses accepted as
-  named; CH6.1i off the list.
+- Decisions: questions 1–3 (the report's §5) signed off 2026-12-02: "Q1-3 as recommended" (adopt;
+  the remaining misses accepted as named; CH6.1i off the list).
 - Laplace: not touched (the Helmholtz modules of `tetraleaf-exec`, tests, the harness, `tools/helmholtz/`).
 - Follow-ups: CH2.1d3's Also (the raised degrees' cost and the named misses); CH6.1i (the near-Laplace
   ratio on both paths), off the list, both in the roadmap. CH2.1d3 is next on the list.

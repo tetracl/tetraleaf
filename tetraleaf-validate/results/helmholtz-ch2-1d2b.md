@@ -357,6 +357,8 @@ Every launch, φ/∇φ (`ch2-1d2-tables.py worst`):
 
 ## 5. Questions for sign-off
 
+Signed off 2026-12-02: "Q1-3 as recommended".
+
 1. **Adopt the waves' tolerance by the term on Yukawa as built** (recommended): each Yukawa level's
    precision, resolving degree and raise form from ε_l^w = max(ε_l, min(ε, 10⁻⁸)); the 114 cases'
    misses 15 → 9 (largest 16.1× → 2.16×), the constant density at 10⁻⁶ from up to 461× to at most
