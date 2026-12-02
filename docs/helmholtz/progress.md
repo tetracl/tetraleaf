@@ -6267,3 +6267,28 @@ request, using this template:
       three scenarios, the cube at κD = 150, the clusters at 10⁻⁷); `check_errors`' Yukawa refusal
       removed.
   - `tetraleaf-validate` `tests/helmholtz_accuracy.rs`: `check_yukawa_plane_wave` (0.96× Rotation's).
+- Checks: `/verify` on the M6.
+  - fmt; Clippy default, examples, workspace (also `+stable`); docs (`-D warnings`): passed.
+  - At opt-level 1:
+    - `cargo test --workspace --no-fail-fast` passed (77 test binaries, 399 s; before the self-review's
+      fixes);
+    - after the fixes, `tetraleaf-tables`' `plane_wave_yukawa` and `tetraleaf-exec`'s `helmholtz` passed;
+    - the MPI list passed at 2 and 4 ranks, except `helmholtz_fmm`, which failed on a reach assertion I
+      had tightened after the self-review (it was wrong, and is reverted);
+    - after the fix, `helmholtz_fmm` passed at 1, 2 and 4 ranks (151.4, 126.0 and 183.2 s).
+  - `print_the_hashes` (release): every hash `main`'s.
+  - Opt-level 0, at one rank:
+    - `helmholtz_fmm` 2,176.6 s at load 2–16 (CH2.1d1 1,506 s at load 2–5): +45 %, flagged; the five
+      Yukawa `check_plane_wave` runs;
+    - `tetraleaf-validate`'s `helmholtz_accuracy` 550.5 s at load up to 19 (CH2.3d2 468.7 s at load
+      2–4.5).
+  - A self-review by a subagent, nothing blocking. Fixed: no waves on pruned levels; the pair scratch's
+    bytes; a refusal test; a misplaced doc comment; the report's figures and its not-like-for-like
+    caveat; the records. The suggested stricter reach assertion failed at 2 ranks and was reverted.
+- Decisions: none yet. The PR's questions 1–4 (the report's §5): adopt the setting; the ratio to
+  CH2.1d2b; the waves not halved (CH2.1d3); the near-Laplace ratio as a finding.
+- Laplace: not touched (the Helmholtz modules of `tetraleaf-tables` and `tetraleaf-exec`, the harness,
+  `tools/helmholtz/`); real and complex k's tables `main`'s by hash.
+- Follow-ups: CH2.1d2b (Yukawa's precision by the term's tolerance, on the list before CH2.1d3, its
+  Done when in the roadmap); CH2.1d3's Also (the waves' halving). CH2.1d2b is next on the list if
+  question 2 is signed off as recommended.
