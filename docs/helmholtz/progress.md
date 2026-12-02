@@ -6285,10 +6285,11 @@ request, using this template:
   - A self-review by a subagent, nothing blocking. Fixed: no waves on pruned levels; the pair scratch's
     bytes; a refusal test; a misplaced doc comment; the report's figures and its not-like-for-like
     caveat; the records. The suggested stricter reach assertion failed at 2 ranks and was reverted.
-- Decisions: none yet. The PR's questions 1–4 (the report's §5): adopt the setting; the ratio to
-  CH2.1d2b; the waves not halved (CH2.1d3); the near-Laplace ratio as a finding.
+- Decisions: questions 1–4 (the report's §5) signed off 2026-12-02, "Q1-4 as recommended": adopt the
+  setting (Auto on Yukawa still Rotation); the ratio to CH2.1d2b; the waves not halved (CH2.1d3); the
+  near-Laplace ratio as a finding (CH2.1d2b's Also).
 - Laplace: not touched (the Helmholtz modules of `tetraleaf-tables` and `tetraleaf-exec`, the harness,
   `tools/helmholtz/`); real and complex k's tables `main`'s by hash.
 - Follow-ups: CH2.1d2b (Yukawa's precision by the term's tolerance, on the list before CH2.1d3, its
-  Done when in the roadmap); CH2.1d3's Also (the waves' halving). CH2.1d2b is next on the list if
-  question 2 is signed off as recommended.
+  Done when in the roadmap); CH2.1d3's Also (the waves' halving). CH2.1d2b is next on the list
+  (question 2 signed off as recommended).

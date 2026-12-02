@@ -9,8 +9,8 @@ Progress is logged in `docs/helmholtz/progress.md`; each task's plan is
 
 Status (2026-12-02, after CH2.1d2): **H1, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`, 2026-11-19;
 `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H6.md`, 2026-11-12). Item 15, Yukawa on
-the host: CH2.1, CH2.1e, CH2.2, CH2.2c, CH2.3 and CH2.1d1 done; CH2.1d2 (its PR ready, with questions)
-runs Yukawa's exponential M2L under PlaneWave, within ε on every case, above 1.1× Rotation's errors
+the host: CH2.1, CH2.1e, CH2.2, CH2.2c, CH2.3 and CH2.1d1 done; CH2.1d2 (its PR ready, questions 1–4 signed off
+as recommended) runs Yukawa's exponential M2L under PlaneWave, within ε on every case, above 1.1× Rotation's errors
 where the precision lags the Yukawa term's tolerance. Next CH2.1d2b (that precision, added at CH2.1d2),
 CH2.1d3 (Auto on Yukawa), then CH2.5 and H2.G. Eight H4 tasks stay
 open off the list, and so does CH4.9c. The project was renamed tetraleaf on 2026-11-21. HR, H0, H2,
@@ -382,8 +382,9 @@ history (`git show 8475009:docs/helmholtz/roadmap.md`).
   a real local out; pairs within 0.98 of the stated error on all 19 domains at iprec 1–3 (24 of 171
   points held to the direct sum, where RCR errs beyond it); the FMM within ε on CH2.1b's 114 cases and
   the constant density's worst cases, but the ratio not met: above 1.1× Rotation's errors on 15 of 102
-  (mostly the precision from ε under the term's raised degrees: CH2.1d2b). Sign-off: the PR's
-  questions 1–4.
+  (mostly the precision from ε under the term's raised degrees: CH2.1d2b). Questions 1–4 signed off
+  2026-12-02: "Q1-4 as recommended" (adopted as a named setting, Auto still Rotation; the ratio to
+  CH2.1d2b; the halving to CH2.1d3; the near-Laplace ratio a finding).
 - [ ] **CH2.1d2b Yukawa's precision by the term's tolerance.** *Done when:* on Yukawa each level with
   waves takes its precision and resolving degree from the Yukawa term's ε_l (`YukawaTerm::tolerance`,
   kept at 10⁻⁸ or above) in place of ε, the same in the builder's and the operator's `wave_levels`

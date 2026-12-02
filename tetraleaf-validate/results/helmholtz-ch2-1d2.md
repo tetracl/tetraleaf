@@ -248,6 +248,8 @@ The same caveat as §0's: the two settings run different degrees and plans below
 
 ## 5. Questions for sign-off
 
+Signed off 2026-12-02: "Q1-4 as recommended".
+
 1. **Adopt Yukawa's exponential M2L as built**, a named setting (`HelmholtzM2l::PlaneWave`), Auto on
    Yukawa still Rotation (recommended): the pairs within the stated error on every domain the levels
    reach, the FMM within ε on all 114 cases and the 30 worst cases, within the box bound. Or leave it

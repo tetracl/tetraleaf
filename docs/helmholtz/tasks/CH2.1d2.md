@@ -162,4 +162,4 @@ None.
 
 ## Open questions
 The PR's questions 1–4 (the report's §5): adopt; the ratio to CH2.1d2b; the waves not halved (CH2.1d3);
-the near-Laplace 1.107–1.156 of the real path too.
+the near-Laplace 1.107–1.156 of the real path too. Signed off 2026-12-02: "Q1-4 as recommended".
