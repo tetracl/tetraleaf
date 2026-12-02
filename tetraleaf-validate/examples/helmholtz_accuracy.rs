@@ -166,8 +166,10 @@
 //!   table read that Auto's term reads (`Row::batched_columns`), Batched's (block, offset)
 //!   visits at blocks of 64 summed over the ranks (`Row::block_visits`) and the V pairs over
 //!   them, the exact columns per read on one rank, and (Helmholtz CH4.0e) whether the
-//!   level's rotation blocks are stored or formed per V pair (`Row::m2l_blocks_stored`);
-//!   then a row `Σ` with the levels' seconds summed and the evaluation's (with several
+//!   level's rotation blocks are stored or formed per V pair (`Row::m2l_blocks_stored`),
+//!   and (Helmholtz CH2.1d2b) on a level with waves the tolerance its precision and resolving
+//!   degree read (`Row::plane_wave_tolerances`: on Yukawa the degree rule's term's, else ε;
+//!   `–` without waves); then a row `Σ` with the levels' seconds summed and the evaluation's (with several
 //!   evaluations also the first's).
 //!   Then (Helmholtz CH4.1b) a table "Diagonal-form scratch", a row per run and level with V
 //!   pairs: the diagonal form's scratch as if every V pair of the level ran it
@@ -1409,9 +1411,13 @@ fn main() {
                         } else {
                             "– | – | – | – | –".into()
                         };
+                        let tolerance = match (row.plane_wave[l], row.plane_wave_tolerances[l]) {
+                            (Some(_), Some(epsilon)) => format!("{epsilon:.2e}"),
+                            _ => "–".into(),
+                        };
                         format!(
                             "{head} | {l} | {} | {} | {} | {:.6} | {:.0} | {passes} | {waves} \
-                             | {parts} | {} | {:.2} | {} | {:.2} | {} |",
+                             | {parts} | {} | {:.2} | {} | {:.2} | {} | {tolerance} |",
                             row.degrees[l],
                             level_m2l(row, l),
                             row.v_pairs[l],
@@ -1439,7 +1445,7 @@ fn main() {
                 };
                 lines.push(format!(
                     "{head} | Σ | – | {evaluate} | {} | {:.6} | – | {:.6} | {:.6} | {} | {:.6} \
-                     | {:.6} | {:.6} | {:.6} | – | – | – | – | – | – |",
+                     | {:.6} | {:.6} | {:.6} | – | – | – | – | – | – | – |",
                     row.v_pairs.iter().sum::<usize>(),
                     row.m2l_seconds.iter().sum::<f64>(),
                     row.plane_wave_seconds.iter().map(|p| p[0]).sum::<f64>(),
@@ -2271,11 +2277,12 @@ fn main() {
             "| Workload | N | kD | degrees | M2L | ranks × threads | level | p | ran | V pairs \
              | M2L s | ns per pair | waves s | merge and shift s | waves | busy s | shifts s \
              | children s | conversions s | threads busy | boxes | m̂ | visits | columns per read \
-             | blocks |"
+             | blocks | waves ε |"
         );
         println!(
             "| --- | ---: | --- | --- | --- | --- | --- | ---: | --- | ---: | ---: | ---: | ---: \
-             | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |"
+             | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- \
+             | ---: |"
         );
         for line in &levels {
             println!("{line}");

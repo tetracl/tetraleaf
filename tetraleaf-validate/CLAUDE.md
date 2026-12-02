@@ -945,6 +945,15 @@ under `helmholtz_accuracy --m2l planewave` with no other change. `tools/helmholt
 the task's stages (`smoke`, `accuracy`, `worst`), `ch2-1d2-tables.py` makes the report's tables
 (`accuracy`, `summary`, `worst`). Its report is `results/helmholtz-ch2-1d2.md`.
 
+Helmholtz CH2.1d2b (Yukawa's waves by the degree rule's term's tolerance; docs/helmholtz/tasks/CH2.1d2b.md)
+added `helmholtz_accuracy::Row::plane_wave_tolerances` (per level the tolerance its waves read,
+`HelmholtzOperator::plane_wave_tolerance`) and a last column "waves ε" of `--levels`' table, and to
+`check_yukawa_plane_wave` the constant density on W1 at 3,000 points with 16-point leaves at κD = 3
+(each level's precision by its tolerance; ε's precision named printed beside: 16.8× Rotation's φ error on
+the M6, the term's 0.55×). `tools/helmholtz/ch2-1d2-runs.sh` gained the stage `real` (the near-Laplace
+trees on real k); CH2.1d2b reran its `accuracy`, `worst` (at D1's six ε) and `real` on the branch, and
+`ch2-1d2-tables.py` makes the tables. Its report is `results/helmholtz-ch2-1d2b.md`.
+
 Since Phase 3, building this crate, and so `cargo test -p tetraleaf-validate`, needs an MPI
 installation. Tests that run an FMM initialise MPI, at most one test per test
 executable (`tests/fmm_accuracy.rs`; `tests/helmholtz_accuracy.rs`; `tests/scaling.rs`, the smoke run of the `scaling`

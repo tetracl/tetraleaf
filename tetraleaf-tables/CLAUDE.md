@@ -257,7 +257,12 @@ Yukawa, the exponential M2L for k = iκ).
   ignored `yukawa_against_rcr_on_every_domain` runs all 19 imaginary-axis domains at iprec 1–3 (about
   40 s in release on the M6; worst 0.90, 0.75, 0.98 of the stated error), and
   `yukawa_waves_represent_the_multipole` the waves against `m2p_yukawa`; `m2l_store.rs` (Yukawa's waves
-  cold, warm, threaded) and `parts.rs` (two Yukawa cases of `PLANE_WAVE_CASES`). The trusted path is RCR: `tests/helmholtz/plane_wave_pair.rs`
+  cold, warm, threaded) and `parts.rs` (two Yukawa cases of `PLANE_WAVE_CASES`). `plane_wave_yukawa.rs`'
+  ignored `yukawa_pairs_at_the_fmms_degrees` (Helmholtz CH2.1d2b, about 35 s in release) runs every (κ_l,
+  degree, precision) that tetraleaf-exec's default rule gives a Yukawa level with waves on the unit cube
+  (κD 10⁻²–10³, D1's six ε, levels 2–10; the rule's Yukawa term and plateau restated, as CH4.3a restates
+  the calibrated degree), the waves against the direct sum within RCR's own error at the same degree
+  plus `CHAIN_BOUND` × the stated error (0.03 × measured), and prints the choice by ε beside. The trusted path is RCR: `tests/helmholtz/plane_wave_pair.rs`
   checks every V offset along every direction merge and shift gives it within 3× the
   stated error (FMM3D's) or 3ε (generated), at degrees that resolve the multipoles of
   in-box charges (`resolved`: base 20, 36, 60 for iprec 1–3, plus ⌈0.9 |κ|⌉); below

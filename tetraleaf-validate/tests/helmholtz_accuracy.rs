@@ -2009,11 +2009,15 @@ fn check_pruning(world: &SimpleCommunicator) {
 }
 
 /// Yukawa's exponential M2L (Helmholtz CH2.1d2) through the harness: W1 at 3,000 points, κD = 30,
-/// ε = 10⁻⁶, real charges, under PlaneWave: the rule's precision on every level with waves (κ_l on
-/// the imaginary axis), some level with waves, the errors within [`PLANE_WAVE_RATIO`] of
-/// Rotation's and within ε.
+/// ε = 10⁻⁶, real charges, and (Helmholtz CH2.1d2b) the constant density on W1 at 3,000 points with
+/// 16-point leaves at κD = 3 (CH2.1d2's worst kind, 41.8× Rotation's at 10⁵), under PlaneWave: the
+/// rule's precision on every level with waves (κ_l on the imaginary axis), since Helmholtz CH2.1d2b
+/// by the degree rule's term's tolerance (below ε on every level with waves here, iprec 3 where ε
+/// gave iprec 2), some level with waves, the errors within [`PLANE_WAVE_RATIO`] of Rotation's and
+/// within ε. ε's precision named on the same levels at the degrees given (CH2.1d2's rule) is
+/// printed beside, the cause CH2.1d2b removes.
 fn check_yukawa_plane_wave(world: &SimpleCommunicator) {
-    let mut case = Case {
+    let random = Case {
         charges: ChargeKind::Real,
         ..case(
             Workload::W1n { n: 3000 },
@@ -2021,33 +2025,67 @@ fn check_yukawa_plane_wave(world: &SimpleCommunicator) {
             Degrees::Tolerance(1e-6),
         )
     };
-    let problem = Problem::new(&case);
-    let oracle = Oracle::sharded(complex_k(&case), &problem, case.gradients, 2, world);
-    let rotation = run(&case, &problem, &oracle, 1, world).expect("the FMM runs");
-    case.m2l = HelmholtzM2l::PlaneWave;
-    let row = run(&case, &problem, &oracle, 1, world).expect("the FMM runs");
-    assert_eq!(row.m2l, HelmholtzM2l::PlaneWave);
-    check_levels(&row);
-    assert!(
-        row.plane_wave.iter().any(Option::is_some),
-        "a level with waves: {:?}",
-        row.plane_wave
-    );
-    let want = precision_for_tolerance(1e-6).expect("a precision at 10⁻⁶");
-    assert!(row.plane_wave.iter().flatten().all(|&q| q == want));
-    let (all, reference) = (row.errors.last().unwrap(), rotation.errors.last().unwrap());
-    if world.rank() == 0 {
-        println!(
-            "Yukawa W1 at κD = 30, 10⁻⁶ under PlaneWave {:?}: errors {all:?} against Rotation's \
-             {reference:?}",
+    let constant = Case {
+        density: Density::Constant,
+        max_points_per_leaf: Some(16),
+        ..case(
+            Workload::W1n { n: 3000 },
+            (0.0, 3.0),
+            Degrees::Tolerance(1e-6),
+        )
+    };
+    for mut case in [random, constant] {
+        case.charges = ChargeKind::Real;
+        let problem = Problem::new(&case);
+        let oracle = Oracle::sharded(complex_k(&case), &problem, case.gradients, 2, world);
+        let rotation = run(&case, &problem, &oracle, 1, world).expect("the FMM runs");
+        case.m2l = HelmholtzM2l::PlaneWave;
+        let row = run(&case, &problem, &oracle, 1, world).expect("the FMM runs");
+        assert_eq!(row.m2l, HelmholtzM2l::PlaneWave);
+        check_levels(&row);
+        assert!(
+            row.plane_wave.iter().any(Option::is_some),
+            "a level with waves: {:?}",
             row.plane_wave
         );
-    }
-    for j in 0..2 {
-        assert!(
-            all[j] <= PLANE_WAVE_RATIO * reference[j] && all[j] <= 1e-6,
-            "{all:?}"
+        // Each level's precision by its waves' tolerance, the degree rule's term's (Helmholtz
+        // CH2.1d2b): below ε on every level with waves here (c κ a₀ = 13 and 1.3).
+        for (l, precision) in row.plane_wave.iter().enumerate() {
+            if precision.is_some() {
+                let tolerance = row.plane_wave_tolerances[l].expect("a tolerance");
+                assert!(tolerance < 1e-6, "level {l}: {tolerance:e}");
+                assert_eq!(*precision, precision_for_tolerance(tolerance), "level {l}");
+            }
+        }
+        // ε's precision on the same levels at the degrees given: CH2.1d2's rule.
+        let mut before = case.clone();
+        before.plane_wave = PlaneWavePrecision::PerLevel(
+            row.plane_wave
+                .iter()
+                .map(|q| q.and(precision_for_tolerance(1e-6)))
+                .collect(),
         );
+        let before = run(&before, &problem, &oracle, 1, world).expect("the FMM runs");
+        let (all, reference) = (row.errors.last().unwrap(), rotation.errors.last().unwrap());
+        let earlier = before.errors.last().unwrap();
+        if world.rank() == 0 {
+            println!(
+                "Yukawa {} at κD = {}, 10⁻⁶ under PlaneWave {:?} (tolerances {:?}): errors {all:?} \
+                 against Rotation's {reference:?}; ε's precision {earlier:?}, {:.3}× and {:.3}×",
+                case.workload.name(),
+                case.k.1,
+                row.plane_wave,
+                row.plane_wave_tolerances,
+                earlier[0] / reference[0],
+                earlier[1] / reference[1],
+            );
+        }
+        for j in 0..2 {
+            assert!(
+                all[j] <= PLANE_WAVE_RATIO * reference[j] && all[j] <= 1e-6,
+                "{all:?}"
+            );
+        }
     }
 }
 

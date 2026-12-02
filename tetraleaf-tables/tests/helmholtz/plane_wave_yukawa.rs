@@ -182,6 +182,105 @@ fn yukawa_against_rcr_on_every_domain() {
     println!("the worst ratio per precision (iprec 1–3): {worst:.2?}");
 }
 
+/// The Yukawa term of tetraleaf-exec's default degree rule (`CH2_3D2_YUKAWA`: c = 0.5, c₂ = 0.10),
+/// restated: this crate cannot depend on tetraleaf-exec, whose `tests/helmholtz_fmm.rs`
+/// (`check_yukawa_term_waves`) and `tests/helmholtz/plane_wave.rs` hold the operator to the same
+/// formula. A level's tolerance ε_l = ε min(1, e^{c₂ κ a}/max(1, c κ a₀)); its degree the plateau
+/// ⌈0.30 L² + 0.25 L + 2.60⌉ at L = log₁₀(1/ε_l) (Helmholtz CH2.3d1, CH2.3d2).
+fn term_tolerance(kappa_a: f64, kappa_a0: f64, epsilon: f64) -> f64 {
+    epsilon * ((0.10 * kappa_a).exp() / (0.5 * kappa_a0).max(1.0)).min(1.0)
+}
+
+/// The calibrated plateau at ε (tetraleaf-exec's `DegreeRule::plateau`, restated).
+fn plateau(epsilon: f64) -> usize {
+    let l = (1.0 / epsilon).log10();
+    ((0.30 * l + 0.25) * l + 2.60 - 1e-9).ceil() as usize
+}
+
+/// The pair evidence of Helmholtz CH2.1d2b: each (κ_l, degree, precision) that the FMM's default
+/// rule gives a Yukawa level with waves, on the unit cube (D = 1, r₀ = ½, so κ_l = 2k̂_l = κ 2⁻ˡ,
+/// κ a = √3 κ 2⁻ˡ⁻¹, κ a₀ = √3 κ/2) at κD 10⁻²–10³ and D1's six ε, levels 2–10 in the tables: the
+/// level's degree p_l at its term's ε_l, the waves' tolerance ε_l^w = max(ε_l, min(ε, 10⁻⁸)), the
+/// precision and resolving degree p_w from it (`precision_for_tolerance`, `plane_wave_degree`).
+/// Both chains at p_w against the direct sum in the module's measure, every offset and direction:
+/// the waves within RCR's own error plus [`CHAIN_BOUND`] times the stated error (the quadrature
+/// adds at most that to the truncation both share). Beside it, the choice by ε (CH2.1d2's: ε's
+/// precision at `plane_wave_degree(p_l, ε)`), printed with each chain's error over RCR's at its
+/// degree and over ε_l (the tolerance the level's degree meets). Release, about 35 s on the M6.
+#[test]
+#[ignore = "release: every level the default rule gives waves on the unit cube, κD 10⁻²–10³, six ε"]
+fn yukawa_pairs_at_the_fmms_degrees() {
+    use std::collections::BTreeMap;
+    use tetraleaf_tables::helmholtz::plane_wave::merge::{
+        plane_wave_degree, precision_for_tolerance,
+    };
+    let sqrt3 = 3f64.sqrt();
+    // (κ_l bits, p, precision) → the errors, computed once.
+    let mut computed: BTreeMap<(u64, usize, usize), Errors> = BTreeMap::new();
+    let mut error_of = |kappa: f64, precision: Precision, p: usize| {
+        *computed
+            .entry((kappa.to_bits(), p, precision.iprec()))
+            .or_insert_with(|| yukawa_pair_error(kappa, precision, p, 1))
+    };
+    let (mut worst, mut points) = (0.0f64, 0usize);
+    println!(
+        "| κD | ε | l | κ_l | ε_l | ε_l^w | p_l | rule | p | waves | RCR | ÷ RCR | ÷ ε_l | stated \
+         | by ε | p | waves | RCR | ÷ RCR | ÷ ε_l |"
+    );
+    for kappa_d in [0.01, 0.1, 1.0, 3.0, 10.0, 30.0, 100.0, 300.0, 1000.0] {
+        let kappa_a0 = sqrt3 * kappa_d / 2.0;
+        for epsilon in [1e-3, 1e-4, 1e-5, 1e-6, 1e-7, 1e-8] {
+            for l in 2..=10 {
+                let kappa = kappa_d / f64::from(1u32 << l);
+                if domain_of(C::new(0.0, kappa)).is_none() {
+                    continue;
+                }
+                let tolerance = term_tolerance(kappa_a0 / f64::from(1u32 << l), kappa_a0, epsilon);
+                let p_l = plateau(tolerance);
+                let waves_tolerance = tolerance.max(epsilon.min(1e-8));
+                let precision = precision_for_tolerance(waves_tolerance).expect("ε ≥ 10⁻⁸");
+                let p = plane_wave_degree(p_l, waves_tolerance);
+                let e = error_of(kappa, precision, p);
+                let old_precision = precision_for_tolerance(epsilon).expect("ε ≥ 10⁻⁸");
+                let old_p = plane_wave_degree(p_l, epsilon);
+                let old = error_of(kappa, old_precision, old_p);
+                let ratio = |e: &Errors| if e.rcr > 0.0 { e.waves / e.rcr } else { 0.0 };
+                println!(
+                    "| {kappa_d} | {epsilon:.0e} | {l} | {kappa:.4}i | {tolerance:.2e} \
+                     | {waves_tolerance:.2e} | {p_l} | i{} | {p} | {:.2e} | {:.2e} | {:.2} | {:.2e} \
+                     | {:.1e} | i{} | {old_p} | {:.2e} | {:.2e} | {:.2} | {:.2e} |",
+                    precision.iprec(),
+                    e.waves,
+                    e.rcr,
+                    ratio(&e),
+                    e.waves / tolerance,
+                    e.stated,
+                    old_precision.iprec(),
+                    old.waves,
+                    old.rcr,
+                    ratio(&old),
+                    old.waves / tolerance,
+                );
+                let added = (e.waves - e.rcr) / e.stated;
+                worst = worst.max(added);
+                points += 1;
+                assert!(
+                    e.waves <= e.rcr + CHAIN_BOUND * e.stated,
+                    "κD {kappa_d}, ε {epsilon:e}, level {l}: waves {:.2e}, RCR {:.2e}, stated {:.1e}",
+                    e.waves,
+                    e.rcr,
+                    e.stated
+                );
+            }
+        }
+    }
+    println!(
+        "{points} levels, {} distinct chains; the waves add at most {worst:.2} × the stated error \
+         to RCR's own",
+        computed.len()
+    );
+}
+
 /// The up and down waves of a Yukawa multipole represent its field above and below the box:
 /// against `m2p_yukawa` at points two to three boxes away, within [`CHAIN_BOUND`] times the
 /// stated error.

@@ -444,7 +444,15 @@
 //! and since Helmholtz CH2.1d2 [`HelmholtzM2l::PlaneWave`] (FMM3D's quadratures at κ_l = iκ̂ w_l on
 //! the imaginary axis, a real multipole plane in and a real local plane out through the complex
 //! waves, `tetraleaf_tables::helmholtz::plane_wave::pair`'s "Yukawa"; its levels by the same rule
-//! as for real k, a level with κ_l beyond the tables on RCR);
+//! as for real k, a level with κ_l beyond the tables on RCR). Since Helmholtz CH2.1d2b, with a
+//! tolerance and the degree rule's Yukawa term
+//! ([`with_plane_wave_term`](HelmholtzOperator::with_plane_wave_term), the builder's
+//! `degree_rule`'s), each level's precision, resolving degree and raise form read the term's
+//! ε_l = ε min(1, e^{c₂ κ a}/max(1, c κ a₀)), the tolerance its degree meets, kept at min(ε, 10⁻⁸)
+//! or above, in place of ε ([`plane_wave_tolerance`](HelmholtzOperator::plane_wave_tolerance)):
+//! read from ε, the waves stopped at the quadrature's error while Rotation at the same degrees
+//! converged to ε_l (up to 41.8× Rotation's error at 10⁻⁶ on the constant density,
+//! tetraleaf-validate/results/helmholtz-ch2-1d2.md §3.3);
 //! [`HelmholtzM2l::Auto`] runs Rotation on every level (CH2.1d3 decides its rule), and no level
 //! takes the diagonal form, since the high-frequency regime does not occur. The kind is a
 //! field of the operator, read per level call or leaf body, never in an inner loop
@@ -493,7 +501,8 @@ use tetraleaf_tables::helmholtz::dense::DenseM2l;
 use tetraleaf_tables::helmholtz::diagonal::Conversions;
 use tetraleaf_tables::helmholtz::plane_wave::Precision;
 use tetraleaf_tables::helmholtz::plane_wave::merge::{
-    PlaneWaveM2l, RESOLVING_STEP_TOLERANCE, plane_wave_degree, select,
+    PlaneWaveM2l, RESOLVING_MIN_TOLERANCE, RESOLVING_STEP_TOLERANCE, plane_wave_degree,
+    precision_for_tolerance, select,
 };
 use tetraleaf_tables::helmholtz::plane_wave::quadrature::{RHO_MAX, assert_reach, domain_of};
 use tetraleaf_tables::helmholtz::range;
@@ -506,6 +515,7 @@ use tetraleaf_tables::parts::Parts;
 use thiserror::Error;
 
 use super::batched::Batched;
+use super::degree::YukawaTerm;
 use super::{Densities, LeafScratch, Wavenumber, WavenumberKind};
 use crate::driver::{self, Columns, Execution, HostKernel, debug_check_octant, offset_index};
 use crate::geometry::{Domain, radius, relative_frame};
@@ -684,8 +694,10 @@ pub enum PlaneWavePrecision {
     /// `precision_for_degree` gives the level's degree (measured in the FMM, Helmholtz
     /// CH6.1e), none elsewhere. Below a tolerance of 10⁻⁶ each level with a precision runs
     /// at the raised degree `plane_wave_degree` gives (Helmholtz CH6.1g; module
-    /// documentation, "M2L"). A function of k, the level's width, its degree and the
-    /// tolerance only (proposal §2, constraint 9).
+    /// documentation, "M2L"). On Yukawa with the degree rule's term each level reads the
+    /// term's tolerance in place of the FMM's, and is raised where that lies below 10⁻⁶
+    /// (Helmholtz CH2.1d2b; [`HelmholtzOperator::plane_wave_tolerance`]). A function of k, the
+    /// level's width, its degree and the tolerance only (proposal §2, constraint 9).
     #[default]
     Rule,
     /// The precision of each level by index, `None` for RCR, for the measurements and the
@@ -723,7 +735,8 @@ pub enum PlaneWaveRaise {
 }
 
 impl PlaneWaveRaise {
-    /// The form that runs at the FMM's tolerance: [`Self::Rule`]'s choice, [`Self::M2l`]
+    /// The form that runs at a tolerance (the FMM's, or on Yukawa a level's: Helmholtz CH2.1d2b,
+    /// [`HelmholtzOperator::plane_wave_tolerance`]): [`Self::Rule`]'s choice, [`Self::M2l`]
     /// for ε ≥ 10⁻⁷ (`RESOLVING_STEP_TOLERANCE`; also without a tolerance, where nothing is
     /// raised) and [`Self::Leaves`] below; a named form as named.
     pub fn resolved(self, tolerance: Option<f64>) -> Self {
@@ -802,6 +815,68 @@ pub(crate) struct WaveSettings<'a> {
     /// The FMM's tolerance, if it has one
     /// ([`HelmholtzOperator::with_plane_wave_tolerance`]).
     pub(crate) tolerance: Option<f64>,
+    /// The degree rule's Yukawa term, if it has one
+    /// ([`HelmholtzOperator::with_plane_wave_term`]; Helmholtz CH2.1d2b): on Yukawa each
+    /// level's waves then take [`wave_tolerance`]'s tolerance in place of ε.
+    pub(crate) yukawa: Option<YukawaTerm>,
+}
+
+impl WaveSettings<'_> {
+    /// The tolerance the waves of `level` are chosen for ([`wave_tolerance`]).
+    pub(crate) fn level_tolerance(&self, k_root: Complex<f64>, level: usize) -> Option<f64> {
+        wave_tolerance(self.tolerance, self.yukawa.as_ref(), k_root, level)
+    }
+}
+
+/// The tolerance the exponential M2L of `level` is chosen for (Helmholtz CH2.1d2b; module
+/// documentation, "Yukawa"): on Yukawa (k̂_0 = iκ̂_0) with the FMM's tolerance ε and the degree
+/// rule's Yukawa term, the term's ε_l = ε min(1, e^{c₂ κ a} / max(1, c κ a₀)) at the level's
+/// κ a = √3 κ̂_0 2⁻ˡ and the domain's κ a₀ = √3 κ̂_0 (`DegreeRule::degree_for`'s arguments: the
+/// tolerance the level's degree meets), kept at min(ε, `RESOLVING_MIN_TOLERANCE`) or above, so
+/// within the quadratures' range wherever ε is; ε itself for real and complex k and without a
+/// term; `None` without a tolerance (named degrees). A function of k, the level and ε alone
+/// (proposal §2, constraint 9): the precision, the resolving degree and the raise form of the
+/// level read it.
+pub(crate) fn wave_tolerance(
+    tolerance: Option<f64>,
+    yukawa: Option<&YukawaTerm>,
+    k_root: Complex<f64>,
+    level: usize,
+) -> Option<f64> {
+    let epsilon = tolerance?;
+    Some(match yukawa {
+        Some(term) if k_root.re == 0.0 && k_root.im > 0.0 => {
+            let kappa_a0 = 3f64.sqrt() * k_root.im;
+            let kappa_a = kappa_a0 * (0.5f64).powi(level as i32);
+            term.tolerance(kappa_a, kappa_a0, epsilon)
+                .max(epsilon.min(RESOLVING_MIN_TOLERANCE))
+        }
+        _ => epsilon,
+    })
+}
+
+/// `merge::select`'s precisions, each level's from its [`wave_tolerance`] (Helmholtz
+/// CH2.1d2b): `select` with the FMM's tolerance on real and complex k, a tighter precision on
+/// Yukawa's levels whose term tightens it.
+fn rule_precisions(
+    settings: &WaveSettings<'_>,
+    k_root: Complex<f64>,
+    base: &[usize],
+) -> Vec<Option<Precision>> {
+    select(k_root, base, settings.tolerance)
+        .into_iter()
+        .enumerate()
+        .map(|(l, precision)| {
+            let precision = precision?;
+            // `select` gives one only where ε ≥ 10⁻⁸, so the level's tolerance has one too.
+            Some(
+                settings
+                    .level_tolerance(k_root, l)
+                    .and_then(precision_for_tolerance)
+                    .unwrap_or(precision),
+            )
+        })
+        .collect()
 }
 
 /// The levels whose M2L is the exponential one, each with its quadrature's precision (`None`
@@ -832,7 +907,7 @@ pub(crate) fn wave_levels<T>(
     let kappa = |l: usize| k_root * (0.5f64).powi(l as i32) * 2.0;
     match settings.m2l {
         HelmholtzM2l::PlaneWave => Some(match settings.precision {
-            PlaneWavePrecision::Rule => select(k_root, base, settings.tolerance),
+            PlaneWavePrecision::Rule => rule_precisions(settings, k_root, base),
             PlaneWavePrecision::PerLevel(named) => (0..base.len())
                 .map(|l| {
                     named
@@ -844,7 +919,7 @@ pub(crate) fn wave_levels<T>(
                 .collect(),
         }),
         m2l if auto_takes_plane_waves::<T>(m2l, settings.auto_plane_wave) => Some(
-            select(k_root, base, settings.tolerance)
+            rule_precisions(settings, k_root, base)
                 .into_iter()
                 .enumerate()
                 .map(|(l, precision)| {
@@ -1131,6 +1206,9 @@ struct Kernel<T: SimdScalar> {
     plane_wave_precision: PlaneWavePrecision,
     /// The FMM's tolerance, which [`PlaneWavePrecision::Rule`] reads, if it has one.
     plane_wave_tolerance: Option<f64>,
+    /// The degree rule's Yukawa term, which the waves' tolerance on Yukawa reads
+    /// ([`wave_tolerance`]; Helmholtz CH2.1d2b).
+    plane_wave_term: Option<YukawaTerm>,
     /// The lateral reach of the quadratures' α counts (`RHO_MAX`, the region's corner,
     /// unless named; Helmholtz CH6.2e).
     plane_wave_reach: f64,
@@ -1341,6 +1419,7 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
             batched: None,
             plane_wave_precision: PlaneWavePrecision::Rule,
             plane_wave_tolerance: None,
+            plane_wave_term: None,
             plane_wave_reach: RHO_MAX,
             plane_wave_raise: PlaneWaveRaise::Rule,
             plane_waves: None,
@@ -1612,6 +1691,34 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
             self.select_tables();
         }
         self
+    }
+
+    /// Gives the waves' tolerance on Yukawa the degree rule's Yukawa term (`None`, the default:
+    /// the FMM's ε on every level; Helmholtz CH2.1d2b), before or after
+    /// [`with_m2l`](Self::with_m2l): with a tolerance each level's precision, resolving degree
+    /// and raise form are then those of the term's ε_l ([`plane_wave_tolerance`](Self::plane_wave_tolerance)),
+    /// the tolerance the level's degree meets. Real and complex k ignore it.
+    /// `HelmholtzFmmBuilder` passes its `degree_rule`'s term. Under PlaneWave and Auto with
+    /// waves the levels' tables are built again.
+    pub fn with_plane_wave_term(mut self, term: Option<YukawaTerm>) -> Self {
+        self.kernel.plane_wave_term = term;
+        if self.kernel.m2l == HelmholtzM2l::PlaneWave || self.kernel.auto_takes_plane_waves() {
+            self.select_tables();
+        }
+        self
+    }
+
+    /// The degree rule's Yukawa term the waves read
+    /// ([`with_plane_wave_term`](Self::with_plane_wave_term)).
+    pub fn plane_wave_term(&self) -> Option<YukawaTerm> {
+        self.kernel.plane_wave_term
+    }
+
+    /// The tolerance by which `level`'s waves take their precision, resolving degree and raise
+    /// form (Helmholtz CH2.1d2b): on Yukawa with the term ε_l, kept at min(ε, 10⁻⁸) or above;
+    /// else the FMM's ε; `None` without a tolerance. Defined on every level, with waves or not.
+    pub fn plane_wave_tolerance(&self, level: usize) -> Option<f64> {
+        self.kernel.wave_tolerance(level)
     }
 
     /// Takes the α counts of every level's quadrature under [`HelmholtzM2l::PlaneWave`] for
@@ -2708,7 +2815,8 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
     /// operators but under [`PlaneWaveRaise::M2l`], [`translation_degree`](Self::translation_degree)):
     /// the degree given, or the raised degree of a level with waves under
     /// [`HelmholtzM2l::PlaneWave`]'s rule below ε = 10⁻⁶ and under [`HelmholtzM2l::Auto`] at
-    /// 10⁻⁸ ≤ ε < 10⁻⁷ (Helmholtz CH6.1g; module documentation, "M2L").
+    /// 10⁻⁸ ≤ ε < 10⁻⁷ (Helmholtz CH6.1g; module documentation, "M2L"); on Yukawa with the degree
+    /// rule's term where the level's tolerance lies below 10⁻⁶ (Helmholtz CH2.1d2b).
     pub fn degree(&self, level: usize) -> usize {
         self.kernel.tables.m2l_degree(level)
     }
@@ -2846,6 +2954,7 @@ impl<T: SimdScalar> Kernel<T> {
                 auto_plane_wave: kernel.auto_plane_wave,
                 min_degree: kernel.auto_plane_wave_min_degree(),
                 tolerance,
+                yukawa: kernel.plane_wave_term,
             },
             k_root,
             &base,
@@ -2877,7 +2986,9 @@ impl<T: SimdScalar> Kernel<T> {
                 if !diagonal_auto_in_range(k_hat) {
                     continue;
                 }
-                let p_w = plane_wave_degree(base[l], epsilon);
+                // The waves' degree at the level's tolerance (Helmholtz CH2.1d2b; ε here: Auto takes no
+                // waves on Yukawa), the form's classes at the FMM's ε.
+                let p_w = plane_wave_degree(base[l], kernel.wave_tolerance(l).unwrap_or(epsilon));
                 let classes =
                     if kernel
                         .diagonal_settings
@@ -2907,18 +3018,22 @@ impl<T: SimdScalar> Kernel<T> {
         let by_rule = choice == HelmholtzM2l::Auto
             || (choice == HelmholtzM2l::PlaneWave
                 && kernel.plane_wave_precision == PlaneWavePrecision::Rule);
+        // Each level's resolving degree by its waves' tolerance (Helmholtz CH2.1d2b: on Yukawa
+        // the term's, `wave_tolerance`; ε elsewhere).
         let mut degrees: Vec<usize> = match (tolerance, &precisions) {
-            (Some(epsilon), Some(precisions)) if by_rule => base
+            (Some(_), Some(precisions)) if by_rule => base
                 .iter()
                 .zip(precisions)
                 .zip(&from_waves)
-                .map(|((&p, precision), &taken)| {
-                    if precision.is_some() || taken {
-                        plane_wave_degree(p, epsilon)
-                    } else {
-                        p
-                    }
-                })
+                .enumerate()
+                .map(
+                    |(l, ((&p, precision), &taken))| match kernel.wave_tolerance(l) {
+                        Some(epsilon) if precision.is_some() || taken => {
+                            plane_wave_degree(p, epsilon)
+                        }
+                        _ => p,
+                    },
+                )
                 .collect(),
             _ => base.clone(),
         };
@@ -2937,10 +3052,16 @@ impl<T: SimdScalar> Kernel<T> {
                 degrees[l] = base[l];
             }
         }
-        let translation = match kernel.plane_wave_raise.resolved(tolerance) {
-            PlaneWaveRaise::Rule | PlaneWaveRaise::Level => degrees.clone(),
-            PlaneWaveRaise::Leaves | PlaneWaveRaise::M2l => base,
-        };
+        // Each level's translations by its raise form at its waves' tolerance (Helmholtz
+        // CH2.1d2b).
+        let translation = (0..degrees.len())
+            .map(
+                |l| match kernel.plane_wave_raise.resolved(kernel.wave_tolerance(l)) {
+                    PlaneWaveRaise::Rule | PlaneWaveRaise::Level => degrees[l],
+                    PlaneWaveRaise::Leaves | PlaneWaveRaise::M2l => base[l],
+                },
+            )
+            .collect();
         LevelDegrees {
             choice,
             forced_rcr,
@@ -3061,6 +3182,17 @@ impl<T: SimdScalar> Kernel<T> {
         !self.yukawa() && auto_takes_plane_waves::<T>(self.m2l, self.auto_plane_wave)
     }
 
+    /// The tolerance the waves of `level` are chosen for ([`wave_tolerance`]; Helmholtz
+    /// CH2.1d2b).
+    fn wave_tolerance(&self, level: usize) -> Option<f64> {
+        wave_tolerance(
+            self.plane_wave_tolerance,
+            self.plane_wave_term.as_ref(),
+            self.tables.k_hat(0),
+            level,
+        )
+    }
+
     /// The degree of `level`'s expansions and M2L.
     fn p(&self, level: usize) -> usize {
         self.tables.m2l_degree(level)
@@ -3070,7 +3202,7 @@ impl<T: SimdScalar> Kernel<T> {
     /// its expansions' unless [`PlaneWaveRaise::M2l`] keeps a raised level's at its
     /// translation degree (Helmholtz CH6.1h).
     fn leaf_degree(&self, level: usize) -> usize {
-        match self.plane_wave_raise.resolved(self.plane_wave_tolerance) {
+        match self.plane_wave_raise.resolved(self.wave_tolerance(level)) {
             PlaneWaveRaise::M2l => self.tables.degree(level),
             PlaneWaveRaise::Rule | PlaneWaveRaise::Level | PlaneWaveRaise::Leaves => {
                 self.tables.m2l_degree(level)
@@ -4037,7 +4169,7 @@ mod tests {
         PlaneWavePrecision, WaveSettings, wave_levels,
     };
     use crate::geometry::{Domain, radius};
-    use crate::helmholtz::{ChargeKind, Densities, Wavenumber};
+    use crate::helmholtz::{CH2_3D2_YUKAWA, ChargeKind, Densities, Wavenumber};
     use crate::operator::SimdScalar;
 
     /// Small degrees (the tables dominate the test's time), each with waves under the rule.
@@ -4062,6 +4194,7 @@ mod tests {
             )
             .unwrap()
             .with_plane_wave_tolerance(settings.tolerance)
+            .with_plane_wave_term(settings.yukawa)
             .with_m2l_plane_wave_min_degree(Some(settings.min_degree))
             .with_auto_plane_wave(settings.auto_plane_wave)
             .with_plane_wave_precision(settings.precision.clone())
@@ -4091,9 +4224,18 @@ mod tests {
             let waves = free.plane_wave_precision(l);
             assert!(waves.is_none() || waves == *chosen, "{case}, level {l}");
         }
-        // `None` exactly where the setting runs no exponential M2L.
+        // The levels' tolerances the same (Helmholtz CH2.1d2b).
+        for l in 0..DEGREES.len() {
+            assert_eq!(
+                settings.level_tolerance(k_root, l),
+                op.plane_wave_tolerance(l),
+                "{case}, level {l}"
+            );
+        }
+        // `None` exactly where the setting runs no exponential M2L (on Yukawa PlaneWave alone).
         let runs = settings.m2l == HelmholtzM2l::PlaneWave
-            || (settings.m2l == HelmholtzM2l::Auto
+            || (k.re() > 0.0
+                && settings.m2l == HelmholtzM2l::Auto
                 && settings.auto_plane_wave
                 && std::mem::size_of::<T>() == std::mem::size_of::<f64>());
         assert_eq!(levels.is_some(), runs, "{case}");
@@ -4112,6 +4254,7 @@ mod tests {
             auto_plane_wave: false,
             min_degree: 0,
             tolerance,
+            yukawa: None,
         });
         let auto =
             [(true, 0), (true, 6), (false, 0)].map(|(auto_plane_wave, min_degree)| WaveSettings {
@@ -4120,6 +4263,7 @@ mod tests {
                 auto_plane_wave,
                 min_degree,
                 tolerance,
+                yukawa: None,
             });
         let rotation = WaveSettings {
             m2l: HelmholtzM2l::Rotation,
@@ -4127,6 +4271,7 @@ mod tests {
             auto_plane_wave: true,
             min_degree: 0,
             tolerance,
+            yukawa: None,
         };
         plane_wave
             .into_iter()
@@ -4189,6 +4334,20 @@ mod tests {
             for tolerance in [None, Some(1e-6)] {
                 for settings in &settings(tolerance, [&rule, &named, &mixed])[..4] {
                     check::<f64>(k, settings);
+                }
+            }
+        }
+        // Yukawa with the degree rule's term (Helmholtz CH2.1d2b), whose levels take tighter
+        // precisions and degrees than ε's at κ = 30 (c κ a₀ = 13), and none under Auto; and the
+        // term on real k, which ignores it.
+        for k in [
+            Wavenumber::new(0.0, 30.0).unwrap(),
+            Wavenumber::new(20.0, 0.0).unwrap(),
+        ] {
+            for tolerance in [None, Some(1e-3), Some(1e-6), Some(1e-8)] {
+                for mut settings in settings(tolerance, [&rule, &named, &mixed]) {
+                    settings.yukawa = Some(CH2_3D2_YUKAWA);
+                    check::<f64>(k, &settings);
                 }
             }
         }

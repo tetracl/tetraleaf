@@ -5,6 +5,7 @@ M2L (docs/helmholtz/tasks/CH2.1d2.md), from the outputs of `tools/helmholtz/ch2-
     python3 tools/helmholtz/ch2-1d2-tables.py accuracy <dir>   # the 114 cases, PlaneWave ÷ Rotation
     python3 tools/helmholtz/ch2-1d2-tables.py summary <dir>    # the ratios' counts and the misses
     python3 tools/helmholtz/ch2-1d2-tables.py worst <dir>      # the worst cases' errors and box bound
+    python3 tools/helmholtz/ch2-1d2-tables.py compare <before> <after>   # CH2.1d2b: the ratios before and after
     python3 tools/helmholtz/ch2-1d2-tables.py selftest
 
 `accuracy` and `summary` read the `acc-*.md` launches (`helmholtz_accuracy --m2l rotation,planewave`:
@@ -111,6 +112,28 @@ def worst(directory):
                   f"{fmt(p.s91[0])}, {fmt(p.s91[1])} | {common.bold(f'{wp:.1f}', wp > BOX_BOUND)} | {r} |")
 
 
+def ratios(directory):
+    """{(launch, ε): (waves, ratio [φ, ∇φ])} of the cases with waves."""
+    return {(c[0], c[1]): (c[4], c[7]) for c in cases(directory) if c[4] != "–"}
+
+
+def compare(before, after):
+    """Helmholtz CH2.1d2b: each case above RATIO before or after, its levels with waves and ratio
+    in each (the same launches of `accuracy`, before and after a change)."""
+    a, b = ratios(before), ratios(after)
+    print("| launch | ε | before: levels with waves | ÷ Rotation | after: levels with waves | ÷ Rotation |")
+    print("| --- | --- | --- | --- | --- | --- |")
+    worst = lambda r: max(x for x in r if x is not None)
+    for key in sorted(set(a) | set(b)):
+        ra, rb = a.get(key), b.get(key)
+        if not any(r is not None and worst(r[1]) > RATIO for r in (ra, rb)):
+            continue
+        cell = lambda r: ("–", "–") if r is None else (r[0], "/".join(
+            common.bold(fmt(x, ".3f"), x is not None and x > RATIO) for x in r[1]))
+        (wa, xa), (wb, xb) = cell(ra), cell(rb)
+        print(f"| {key[0]} | {key[1]} | {wa} | {xa} | {wb} | {xb} |")
+
+
 def selftest():
     assert waves("planewave 2:i2,3:i2 (126 MB; …)/vcost") == "2:i2,3:i2"
     assert waves("rotation/vcost") == "–"
@@ -121,6 +144,9 @@ def selftest():
 def main():
     if len(sys.argv) == 2 and sys.argv[1] == "selftest":
         selftest()
+        return
+    if len(sys.argv) == 4 and sys.argv[1] == "compare":
+        compare(sys.argv[2], sys.argv[3])
         return
     if len(sys.argv) != 3 or sys.argv[1] not in ("accuracy", "summary", "worst"):
         sys.exit(__doc__)

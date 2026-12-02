@@ -7,13 +7,12 @@ Progress is logged in `docs/helmholtz/progress.md`; each task's plan is
 `docs/helmholtz/tasks/<ID>.md`; each milestone's gate report is
 `docs/helmholtz/gates/<milestone>.md`.
 
-Status (2026-12-02, after CH2.1d2): **H1, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`, 2026-11-19;
+Status (2026-12-02, after CH2.1d2b): **H1, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`, 2026-11-19;
 `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H6.md`, 2026-11-12). Item 15, Yukawa on
-the host: CH2.1, CH2.1e, CH2.2, CH2.2c, CH2.3 and CH2.1d1 done; CH2.1d2 (its PR ready, questions 1–4 signed off
-as recommended) runs Yukawa's exponential M2L under PlaneWave, within ε on every case, above 1.1× Rotation's errors
-where the precision lags the Yukawa term's tolerance. Next CH2.1d2b (that precision, added at CH2.1d2),
-CH2.1d3 (Auto on Yukawa), then CH2.5 and H2.G. Eight H4 tasks stay
-open off the list, and so does CH4.9c. The project was renamed tetraleaf on 2026-11-21. HR, H0, H2,
+the host: CH2.1, CH2.1e, CH2.2, CH2.2c, CH2.3, CH2.1d1 and CH2.1d2 done; CH2.1d2b (questions
+1–3 signed off) gives Yukawa's waves the term's tolerance per level: the 114 cases' misses 15 → 9, each named. Next
+CH2.1d3 (Auto on Yukawa), then CH2.5 and H2.G. Eight H4 tasks stay open off the list, and so do CH4.9c
+and CH6.1i (added at CH2.1d2b). The project was renamed tetraleaf on 2026-11-21. HR, H0, H2,
 H5, H7, H8 and H9 are open; of H0, CH0.4, CH0.6 and CH0.9 are done, and of H7, CH7.5a–c. The history of this line until H6.G is in
 `progress.md` and in this file's history (`git show 4b5b37f:docs/helmholtz/roadmap.md`); until H1.G
 in `git show 8475009:docs/helmholtz/roadmap.md`; until the H4 gate in `git show
@@ -26,7 +25,7 @@ until CH4.9a2b in `git show 9401720:docs/helmholtz/roadmap.md`; until CH4.9b1 in
 c2ccf51:docs/helmholtz/roadmap.md`; until CH4.9b2 in `git show 2a65aa1:docs/helmholtz/roadmap.md`;
 until CH2.1a in `git show 72bcf40:docs/helmholtz/roadmap.md`; until CH2.1b in `git show
 2413c5b:docs/helmholtz/roadmap.md`; until CH2.1c in `git show b8d37fc:docs/helmholtz/roadmap.md`; until CH2.1e in `git show
-4f8027d:docs/helmholtz/roadmap.md`; until CH2.2a in `git show 49208e4:docs/helmholtz/roadmap.md`; until CH2.2b1 in `git show 63a7a4f:docs/helmholtz/roadmap.md`; until CH2.2b2 in `git show f47d676:docs/helmholtz/roadmap.md`; until CH2.2b3a in `git show 98ca266:docs/helmholtz/roadmap.md`; until CH2.2b3b in `git show 40814db:docs/helmholtz/roadmap.md`; until CH2.2c in `git show 394d928:docs/helmholtz/roadmap.md`; until CH2.3a in `git show 147fb28:docs/helmholtz/roadmap.md`; until CH2.3b in `git show 2f38ccf:docs/helmholtz/roadmap.md`.
+4f8027d:docs/helmholtz/roadmap.md`; until CH2.2a in `git show 49208e4:docs/helmholtz/roadmap.md`; until CH2.2b1 in `git show 63a7a4f:docs/helmholtz/roadmap.md`; until CH2.2b2 in `git show f47d676:docs/helmholtz/roadmap.md`; until CH2.2b3a in `git show 98ca266:docs/helmholtz/roadmap.md`; until CH2.2b3b in `git show 40814db:docs/helmholtz/roadmap.md`; until CH2.2c in `git show 394d928:docs/helmholtz/roadmap.md`; until CH2.3a in `git show 147fb28:docs/helmholtz/roadmap.md`; until CH2.3b in `git show 2f38ccf:docs/helmholtz/roadmap.md`; until CH2.1d2 in `git show db87412:docs/helmholtz/roadmap.md`.
 
 ## How `/next-task` reads this file
 
@@ -131,7 +130,7 @@ CH4.7 (added at CH4.5, its question 4; the user on #257, 2026-11-24: "Accept all
 CH4.0k (added at CH4.0h; the user, 2026-11-16, on #221: off the list; kept off at CH4.0j, on
 #223); CH4.0l (added at CH4.0i;
 the user, 2026-11-16, on #222: off the list);
-CH4.0g (after CH4.0d1, through its *Needs*); HR.G; H7 (CH7.5d now has D8 and waits for CH7.1; CH7.5f before CH7.5e), H8, H9 (CH9.1,
+CH4.0g (after CH4.0d1, through its *Needs*); CH6.1i (added at CH2.1d2b, its question 3); HR.G; H7 (CH7.5d now has D8 and waits for CH7.1; CH7.5f before CH7.5e), H8, H9 (CH9.1,
 after every other milestone; CH9.0, the dipoles, added at the H1 gate); CHA.4 to CHA.10, CHA.12,
 CHA.13 and CHA.14 (CHA.7 before CH8.1, through its *Needs*, its first letter CHA.7a before H8 by the H4
 gate; CHA.6 recommended before CH7.5d).
@@ -385,21 +384,23 @@ history (`git show 8475009:docs/helmholtz/roadmap.md`).
   (mostly the precision from ε under the term's raised degrees: CH2.1d2b). Questions 1–4 signed off
   2026-12-02: "Q1-4 as recommended" (adopted as a named setting, Auto still Rotation; the ratio to
   CH2.1d2b; the halving to CH2.1d3; the near-Laplace ratio a finding).
-- [ ] **CH2.1d2b Yukawa's precision by the term's tolerance.** *Done when:* on Yukawa each level with
-  waves takes its precision and resolving degree from the Yukawa term's ε_l (`YukawaTerm::tolerance`,
-  kept at 10⁻⁸ or above) in place of ε, the same in the builder's and the operator's `wave_levels`
-  (constraint 9); the pair evidence at the new degrees; the FMM under `PlaneWave` within
-  `PLANE_WAVE_RATIO` of Rotation's errors on CH2.1d2's cases (the 114 and the constant density's worst
-  cases), or each case above it named with its cause. *Needs:* CH2.1d2. Added at CH2.1d2 (its question
-  2; report §3.3: iprec 3 named mends 6 of 7 misses there). Also: the near-Laplace 1.107–1.156 at 10⁻⁶,
-  the real path's too (question 4).
+- [x] **CH2.1d2b Yukawa's precision by the term's tolerance.** Report:
+  `tetraleaf-validate/results/helmholtz-ch2-1d2b.md`. Each Yukawa level's waves read the term's ε_l
+  (kept at min(ε, 10⁻⁸) or above) for precision, resolving degree and raise form, builder and operator
+  alike; pairs within RCR's error + 0.03× stated; the 114 cases' misses 15 → 9 (16.1× → 2.16×), the
+  constant density at 10⁻⁶ ≤ 0.495× the defaults' (461×), within ε and the box bound, each miss named.
+  Questions 1–3 signed off 2026-12-02: "Q1-3 as recommended" (adopted; the remaining misses
+  accepted as named; CH6.1i off the list).
 - [ ] **CH2.1d3 Auto on Yukawa, and the near rules' costs.** *Done when:* Auto's choice per level
   among Rotation, Batched, Classes and CH2.1d2's waves a function of the degrees, κ and the machine
   class (constraint 9), its crossovers measured per machine class; the V, W and X rules' costs on
   Yukawa's path; the FMM's errors and times against Rotation alone on CH2.1b's cases. *Needs:*
   CH2.1d1, CH2.1d2, CH2.1d2b. *Machines:* Kathleen, locust. *Sign-off:* Auto on Yukawa. Also (from
   CH2.1d2): the waves stay complex, twice a real path's arithmetic (their conjugate symmetry could halve
-  them); halve them here only if Auto takes the waves on Yukawa.
+  them); halve them here only if Auto takes the waves on Yukawa. Also (from CH2.1d2b): where the term
+  tightens ε_l below 10⁻⁶ the waves run iprec 3 at 28 or 32 (from ε = 10⁻⁴ on damped trees, at every
+  level from ε = 10⁻⁶ at κD ≥ 3), higher than Rotation's degrees: their cost against Rotation's is this
+  task's to weigh, and so are the misses CH2.1d2b named (iprec 2 where ε_l ≥ 10⁻⁶, the 10⁻⁸ clamp).
 - [x] **CH2.1c Yukawa's batched P2M.** Report: `tetraleaf-validate/results/helmholtz-ch2-1c.md`.
   `LeafP2m` restates `p2m_yukawa` (îₙ per lane, e per lane, flushed below τ); within its contract
   (0.80 of C = 10 in f64, 1.54 in f32); the FMM's errors 1.0000× the per-point path's on CH2.1b's 114
@@ -647,6 +648,13 @@ task's full line is in its record or report and its progress entry
 - [x] **CH6.2i Laplace's plane-wave M2L on the coarse levels.** Report:
   `tetraleaf-validate/results/helmholtz-ch6-2i.md`. The split by child in Laplace's level call, bit
   for bit, D9 on three machines; signed off 2026-11-09 ("ok, 1–3 as recommended").
+- [ ] **CH6.1i The rule's iprec 2 near Laplace at 10⁻⁶.** *Done when:* CH6.1e's precision at
+  ε ≥ 10⁻⁶ (iprec 2 at the level's degree) re-checked on W1 and W4's clusters at 10⁵ points at kD and
+  κD ≤ 1, where the FMM errs 1.107–1.156× Rotation's on both paths (CH2.1d2b's report §3.3; CH6.1e
+  measured at most 1.070 on CH3.1c's cases), with the pair evidence and the FMM's (the H6 gate's §7);
+  the rule kept with the ratio stated, or changed, for sign-off (Auto takes these waves by default, D8).
+  *Needs:* CH6.1e. Added at CH2.1d2b (its question 3, signed off 2026-12-02: "Q1-3 as
+  recommended"), off the priority list.
 - [x] **H6.G Gate.** `/milestone-gate H6`. Report: `docs/helmholtz/gates/H6.md`. Closed
   2026-11-12 (the user: "Run first, then close (Recommended)", then all as recommended): the
   large cases at 10⁻⁷ and 10⁻⁸ verified (Kathleen job 633000: errors 0.45–0.84× Rotation's,
