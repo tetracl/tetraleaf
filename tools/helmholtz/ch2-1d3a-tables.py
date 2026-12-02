@@ -4,6 +4,7 @@ Yukawa (docs/helmholtz/tasks/CH2.1d3a.md), from the outputs of tools/helmholtz/c
 
     tools/helmholtz/ch2-1d3a-tables.py pairs <machine>=<out-dir> [...]
     tools/helmholtz/ch2-1d3a-tables.py levels <machine>=<out-dir> [...]
+    tools/helmholtz/ch2-1d3a-tables.py rule <machine>:<isa>=<out-dir> [...]
 
 `pairs` reads every `pairs-<isa>-c<c>-<a|b>.md` (`helmholtz_m2l --k 0+1` at c pairs per offset) and
 prints, per machine and ISA, Rotation's time per pair over fused Batched's at each column count (the
@@ -20,6 +21,13 @@ largest spread between a setting's launches. Then a summary over every case's le
 per method that ran, the levels it is fastest on, by degree, and, on the levels whose waves are
 raised (the planewave run's degree above Rotation's), the waves at p_w against Rotation and Batched at
 p_l.
+
+`rule` evaluates Yukawa's Batched rule at the constants of `CROSSOVER` and `MIN_COLUMNS` (which
+mirror `tetraleaf_exec::helmholtz::{auto_yukawa_batched_max_degree, auto_yukawa_batched_min_columns}`;
+`D_B=d` overrides the crossover) on each case's measured per-level times: a level runs Batched where
+p ≤ d_b, m̂ ≥ m*(p) and Batched ran there in some launch, else Rotation; its M2L sum against the
+per-level best of Rotation and Batched and against Rotation on every level, and the evaluation with
+Rotation's M2L replaced by the rule's; the largest ratio to the best over the cases.
 
 Python 3.9 standard library only; reads through `tools/helmholtz/common.py` (`tables`, `number`).
 """
@@ -271,11 +279,75 @@ def levels(arguments):
         print()
 
 
+# Mirrors of tetraleaf_exec::helmholtz::{auto_yukawa_batched_max_degree,
+# auto_yukawa_batched_min_columns}: the ISA's crossover and m* by degree (64 beyond the table).
+CROSSOVER = {"avx512": 18, "avx2": 15, "neon": 15, "scalar": 10}
+MIN_COLUMNS = {
+    "avx512": [0.4, 0.4, 0.4, 0.4, 0.6, 0.8, 0.9, 1.1, 1.6, 2.5, 3.1, 3.8, 4.6, 5.4, 9.1, 11.8,
+               15.0, 20.0, 25.0],
+    "avx2": [0.3, 0.3, 0.3, 0.3, 0.5, 0.7, 0.9, 1.2, 1.9, 3.1, 3.9, 10.6, 14.5, 16.3, 32.3, 41.3],
+    "neon": [0.3, 0.3, 0.3, 0.3, 0.6, 0.8, 1.3, 2.1, 3.2, 8.0, 13.7, 13.7, 20.0, 25.0, 30.0, 40.0],
+}
+
+
+def min_columns(isa, p):
+    table = MIN_COLUMNS.get(isa, MIN_COLUMNS["neon"])
+    return table[p] if p < len(table) else 64.0
+
+
+def rule(arguments):
+    worst = []
+    for a in arguments:
+        head, _, directory = a.partition("=")
+        machine, _, isa = head.partition(":")
+        if not directory or not isa:
+            sys.exit(f"expected <machine>:<isa>=<out-dir>, got {a}")
+        d_b = int(os.environ.get("D_B", CROSSOVER.get(isa, CROSSOVER["neon"])))
+        cases = collect(directory)
+        print(f"## {machine}, {isa}: d_b = {d_b}")
+        print()
+        print("| case | levels (rule) | rule M2L ms | best M2L ms | Rotation M2L ms | rule ÷ best "
+              "| Rotation ÷ rule | evaluation: rule ÷ Rotation |")
+        print("| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |")
+        for key in sorted(cases, key=lambda k: (k[0], k[2], float(k[3]), float(k[4]))):
+            stage, p2p, tree, kappa, eps = key
+            settings = cases[key]
+            if "rotation" not in settings:
+                continue
+            times = level_times(settings)
+            chosen, rule_sum, best_sum, rot_sum = [], 0.0, 0.0, 0.0
+            for level in sorted(times):
+                by = times[level]
+                if "rotation" not in by:
+                    continue
+                p, rot, columns = by["rotation"]
+                bat = by.get("batched")
+                take = (bat is not None and p <= d_b and columns is not None
+                        and columns >= min_columns(isa, p))
+                chosen.append(f"{level}:{'B' if take else 'R'}{p}")
+                rule_sum += bat[1] if take else rot
+                best_sum += min(rot, bat[1]) if bat else rot
+                rot_sum += rot
+            ev = [x["evaluate"] for x in settings["rotation"] if x["evaluate"]]
+            rot_ev = sum(ev) / len(ev)
+            rule_ev = rot_ev - rot_sum + rule_sum
+            ratio = rule_sum / best_sum if best_sum else 1.0
+            worst.append((ratio, machine, isa, tree, kappa, eps))
+            print(f"| {tree}, κD = {kappa}, ε = {eps} ({stage}) | {' '.join(chosen)} | "
+                  f"{rule_sum * 1e3:.2f} | {best_sum * 1e3:.2f} | {rot_sum * 1e3:.2f} | "
+                  f"{common.bold(f'{ratio:.3f}', ratio > 1.10)} | {rot_sum / rule_sum:.3f} | "
+                  f"{rule_ev / rot_ev:.3f} |")
+        print()
+    if worst:
+        ratio, machine, isa, tree, kappa, eps = max(worst)
+        print(f"Largest rule ÷ best: {ratio:.3f} ({machine}, {isa}, {tree}, κD = {kappa}, ε = {eps}).")
+
+
 def main():
     if len(sys.argv) < 3:
         sys.exit(__doc__)
     mode, arguments = sys.argv[1], sys.argv[2:]
-    {"pairs": pairs, "levels": levels}.get(mode, lambda _: sys.exit(__doc__))(arguments)
+    {"pairs": pairs, "levels": levels, "rule": rule}.get(mode, lambda _: sys.exit(__doc__))(arguments)
 
 
 if __name__ == "__main__":

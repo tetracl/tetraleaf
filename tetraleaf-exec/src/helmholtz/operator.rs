@@ -453,7 +453,15 @@
 //! read from ε, the waves stopped at the quadrature's error while Rotation at the same degrees
 //! converged to ε_l (up to 41.8× Rotation's error at 10⁻⁶ on the constant density,
 //! tetraleaf-validate/results/helmholtz-ch2-1d2.md §3.3);
-//! [`HelmholtzM2l::Auto`] runs Rotation on every level (CH2.1d3 decides its rule), and no level
+//! [`HelmholtzM2l::Auto`] (Helmholtz CH2.1d3a; Rotation on every level before) runs Batched or
+//! Rotation by Yukawa's own constants: Yukawa's tables take one plane in and one out whatever the
+//! charges (one call L += A M per offset, half the one-plane class's arithmetic) and RCR runs on
+//! real rotations, so its costs are a class of their own, [`auto_yukawa_batched_max_degree`] and
+//! [`auto_yukawa_batched_min_columns`] of the column kernel's ISA in place of the real classes'
+//! crossover and m* (the same term on the levels' V lists, the same budget), agreed over the ranks
+//! by `HelmholtzFmmBuilder` as theirs are. Auto takes no waves on Yukawa
+//! ([`plane_wave_min_degree`](HelmholtzOperator::plane_wave_min_degree) `None`): their cost follows
+//! the quadrature's wave count, which damping cuts (CH2.1d3b). No level
 //! takes the diagonal form, since the high-frequency regime does not occur. The kind is a
 //! field of the operator, read per level call or leaf body, never in an inner loop
 //! (decision D4).

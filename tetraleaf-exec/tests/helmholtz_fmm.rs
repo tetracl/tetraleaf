@@ -130,9 +130,11 @@
 //! Yukawa (Helmholtz CH2.1b, `yukawa_scenarios`, `check_yukawa`): the cube at κD = 1 (real
 //! charges, gradients, rank 0 empty) and κD = 0.01 (degree 8, the Laplace limit) and the
 //! clusters at κD = 30 (complex charges, separate targets), each with `check`'s and
-//! `check_vectors`' checks; the library's Auto Rotation's bits, Rotation on every level; the
-//! library's defaults Rotation on every level with no diagonal class, within the bound and on P
-//! ranks the one-rank FMM; complex charges bit for bit the real path's two real vectors; the
+//! `check_vectors`' checks; the library's Auto by Yukawa's Batched rule (Helmholtz CH2.1d3a: its
+//! own crossover and m*, agreed; Batched exactly where the rule says, Rotation elsewhere, no waves;
+//! within `DENSE_TOLERANCE` of Rotation); the library's defaults by the same rule with no diagonal
+//! class, within the bound and on P ranks the one-rank FMM; `check_auto` on the κD = 0.01 cube and
+//! `check_batched_term` on the κD = 1 cube with Yukawa's constants; complex charges bit for bit the real path's two real vectors; the
 //! P2P kernels on the κD = 1 cube; Dense within `DENSE_TOLERANCE` of Rotation on the κD = 0.01
 //! cube, and Classes and Batched there (Helmholtz CH2.1d1; Batched Dense's output bit for bit,
 //! one plane), Dense and Batched on the clusters; RCR by pairs (`check_rcr_split`) on the
@@ -164,7 +166,8 @@ use tetraleaf_exec::helmholtz::{
     PlaneWaveSplit, PlaneWaveTimes, Pruning, RCR_PAIR_FEW_DEGREE, RangeLimit, RcrSplit,
     TableStores, TransferBuild, V_COSTS_NEON, VAfterPlan, VNear, VRaisedPrice, Wavenumber, WxNear,
     auto_batched_max_degree, auto_batched_min_columns, auto_m2l_mul_add,
-    auto_plane_wave_min_degree, default_max_points_per_leaf, pruned_levels, raised_crossover,
+    auto_plane_wave_min_degree, auto_yukawa_batched_max_degree, auto_yukawa_batched_min_columns,
+    default_max_points_per_leaf, pruned_levels, raised_crossover,
 };
 use tetraleaf_exec::operator::{Isa, MulAdd, P2pChoice};
 use tetraleaf_math::Complex;
@@ -1118,13 +1121,19 @@ fn check_auto(scenario: &Scenario, comm: &SimpleCommunicator) {
         (true, ChargeKind::Real) => 1,
         _ => 2,
     };
+    // Yukawa's crossover is its own class's whatever the charges (Helmholtz CH2.1d3a).
+    let yukawa = scenario.k.0 == 0.0;
     let rule = default_builder(scenario)
         .dense_budget(0)
         .m2l_mul_add(MulAdd::Separate);
     let fmm = rule
         .build::<f64, _>(&inputs.sources, &inputs.targets, comm)
         .unwrap_or_else(|error| panic!("rank {rank}: the build: {error}"));
-    let own = auto_batched_max_degree(Isa::detect(), planes);
+    let own = if yukawa {
+        auto_yukawa_batched_max_degree(Isa::detect())
+    } else {
+        auto_batched_max_degree(Isa::detect(), planes)
+    };
     let agreed = fmm.m2l_max_degree().expect("Auto has a crossover");
     let mut smallest = 0u64;
     comm.all_reduce_into(&(own as u64), &mut smallest, SystemOperation::min());
@@ -1138,7 +1147,12 @@ fn check_auto(scenario: &Scenario, comm: &SimpleCommunicator) {
     assert_eq!(fmm.operator().batched_bytes(), 0);
     if rank == 0 {
         println!(
-            "{name}: the rule's crossover {agreed} ({planes} planes); checks passed in {:.1?}",
+            "{name}: the rule's crossover {agreed} ({}); checks passed in {:.1?}",
+            if yukawa {
+                "Yukawa".to_string()
+            } else {
+                format!("{planes} planes")
+            },
             start.elapsed()
         );
     }
@@ -1184,6 +1198,8 @@ fn check_batched_term(scenario: &Scenario, comm: &SimpleCommunicator) -> bool {
         .to_vec();
     assert_eq!(shapes.len(), degrees.len());
     let planes = fmm.densities().multipole_planes();
+    // Yukawa's m* is its own class's whatever the charges (Helmholtz CH2.1d3a).
+    let yukawa = scenario.k.0 == 0.0;
     // The column kernel runs on the P2P kernel's ISA, the scalar one for the reference.
     let isa = match fmm.operator().p2p_kernel() {
         P2pChoice::Isa(isa) => isa,
@@ -1191,7 +1207,13 @@ fn check_batched_term(scenario: &Scenario, comm: &SimpleCommunicator) -> bool {
     };
     // m*: the largest of every rank's table, which one machine class makes its own.
     let local: Vec<f64> = (0..=20)
-        .map(|p| auto_batched_min_columns(isa, planes, p))
+        .map(|p| {
+            if yukawa {
+                auto_yukawa_batched_min_columns(isa, p)
+            } else {
+                auto_batched_min_columns(isa, planes, p)
+            }
+        })
         .collect();
     let mut agreed = vec![0.0f64; local.len()];
     comm.all_reduce_into(&local[..], &mut agreed[..], SystemOperation::max());
@@ -5339,6 +5361,31 @@ fn yukawa_plane_wave_scenarios() -> Vec<Scenario> {
 /// the diagonal form's time rule) Rotation on every level with no diagonal class, within the
 /// scenario's bound of the direct sum, and on P ranks the one-rank FMM bit for bit; complex
 /// charges q the real path's FMM of the two real vectors Re q and Im q, bit for bit.
+/// Auto's level on Yukawa by its Batched rule (Helmholtz CH2.1d3a), from the FMM's degrees, agreed
+/// crossover and m*, and level shapes: Batched on an unpruned level from 2 of degree at most the
+/// crossover whose estimate of the columns per read reaches m* of its degree (the budget holds them
+/// all here), Rotation elsewhere, never the waves. Returns each level's method.
+fn check_yukawa_auto_levels(name: &str, fmm: &HelmholtzFmm<'_, f64>) -> Vec<HelmholtzM2l> {
+    let op = fmm.operator();
+    let crossover = fmm.m2l_max_degree().expect("Auto has a crossover");
+    let shapes = fmm.level_shapes().expect("the term is on by default");
+    let levels: Vec<HelmholtzM2l> = (0..fmm.nlevels()).map(|l| op.m2l_on(l)).collect();
+    for (level, &m2l) in levels.iter().enumerate() {
+        let p = fmm.degrees()[level];
+        let batched = level >= 2
+            && level >= fmm.pruned_levels()
+            && p <= crossover
+            && shapes[level].batched_columns() >= op.m2l_min_columns(p);
+        let want = if batched {
+            HelmholtzM2l::Batched
+        } else {
+            HelmholtzM2l::Rotation
+        };
+        assert_eq!(m2l, want, "{name}, level {level} (p = {p})");
+    }
+    levels
+}
+
 fn check_yukawa(scenario: &Scenario, comm: &SimpleCommunicator) {
     let rank = comm.rank();
     let kind = scenario.charges;
@@ -5346,21 +5393,30 @@ fn check_yukawa(scenario: &Scenario, comm: &SimpleCommunicator) {
     let (_, rotation) = run(&builder(scenario), &inputs, kind, comm);
     let (fmm, auto) = run(&default_builder(scenario), &inputs, kind, comm);
     assert_eq!(fmm.operator().m2l_choice(), HelmholtzM2l::Auto);
-    assert_eq!(fmm.m2l_max_degree(), None, "no Batched crossover on Yukawa");
-    assert_eq!(fmm.m2l_plane_wave_min_degree(), None, "no waves on Yukawa");
-    for level in 0..fmm.nlevels() {
-        assert_eq!(
-            fmm.operator().m2l_on(level),
-            HelmholtzM2l::Rotation,
-            "level {level}"
+    // Yukawa's Batched rule (Helmholtz CH2.1d3a): its own crossover and m*, agreed over the
+    // ranks; no waves under Auto.
+    let own = auto_yukawa_batched_max_degree(Isa::detect()) as u64;
+    let mut agreed = 0u64;
+    comm.all_reduce_into(&own, &mut agreed, SystemOperation::min());
+    assert_eq!(
+        fmm.m2l_max_degree(),
+        Some(agreed as usize),
+        "Yukawa's crossover"
+    );
+    assert_eq!(fmm.m2l_plane_wave_min_degree(), None, "no waves under Auto");
+    let levels = check_yukawa_auto_levels(&scenario.name, &fmm);
+    drop(fmm);
+    let (phi, grad) = difference(&auto, &rotation, comm);
+    if rank == 0 {
+        println!(
+            "{}: Auto's levels {levels:?}, against Rotation φ {phi:.2e}, ∇φ {grad:.2e}",
+            scenario.name
         );
     }
-    drop(fmm);
-    assert_same(
-        &format!("{}: Auto against Rotation", scenario.name),
-        &auto,
-        &rotation,
-        comm,
+    assert!(
+        phi <= DENSE_TOLERANCE && grad <= DENSE_TOLERANCE,
+        "{}: Auto against Rotation: φ {phi:e}, ∇φ {grad:e}",
+        scenario.name
     );
 
     let k = Wavenumber::new(scenario.k.0, scenario.k.1).unwrap();
@@ -5370,10 +5426,12 @@ fn check_yukawa(scenario: &Scenario, comm: &SimpleCommunicator) {
         .domain(PhysicalBox::new([0.0, 0.0, 0.0, 1.0, 1.0, 1.0]));
     let (fmm, output) = run(&defaults, &inputs, kind, comm);
     assert_eq!(fmm.operator().diagonal(), HelmholtzDiagonal::Auto);
+    check_yukawa_auto_levels(&format!("{}: the defaults", scenario.name), &fmm);
     for level in 0..fmm.nlevels() {
-        let op = fmm.operator();
-        assert_eq!(op.m2l_on(level), HelmholtzM2l::Rotation, "level {level}");
-        assert!(op.diagonal_classes(level).is_none(), "level {level}");
+        assert!(
+            fmm.operator().diagonal_classes(level).is_none(),
+            "level {level}"
+        );
     }
     // Pruning by default on Yukawa with a tolerance (Helmholtz CH2.3c): the default threshold,
     // the levels its rule gives from the agreed coarsest occupied leaf level.
@@ -6128,6 +6186,10 @@ fn helmholtz_fmm() {
         check_yukawa(&scenario, &comm);
         check_leaf_kernel(&scenario, &comm);
     }
+    // Auto's Batched rule on Yukawa (CH2.1d3a): the split by degree on the κD = 0.01 cube (levels
+    // 2 and 3 with M2L), the term on the κD = 1 cube with rank 0 empty.
+    check_auto(&yukawa_scenarios()[2], &comm);
+    check_batched_term(&yukawa_scenarios()[0], &comm);
     check_kernels(&yukawa_scenarios()[0], &comm);
     let dense = check_tables(&yukawa_scenarios()[2], HelmholtzM2l::Dense, None, &comm);
     // Yukawa's Classes and Batched (CH2.1d1): Batched Dense's output bit for bit (one plane).

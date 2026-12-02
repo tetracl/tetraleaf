@@ -1080,6 +1080,19 @@ below in "The table store").
   levels by hand, within the bound and `PLANE_WAVE_RATIO` of Rotation's under the same rule, 2 threads
   and the one-rank FMM bit for bit; ε's precision named printed beside). `helmholtz_fmm` at one rank,
   opt-level 1: 135 s on the M6.
+  Since Helmholtz CH2.1d3a (docs/helmholtz/tasks/CH2.1d3a.md; tetraleaf-validate/results/helmholtz-ch2-1d3a.md)
+  `HelmholtzM2l::Auto` on Yukawa runs Batched or Rotation (Rotation on every level before) by Yukawa's
+  own constants, `auto_yukawa_batched_max_degree(isa)` and `auto_yukawa_batched_min_columns(isa, p)`
+  (one plane in and out whatever the charges: a class beside the real classes' planes), read by k's kind
+  in the kernel (`auto_max_degree`, `auto_min_columns`) and the builder (agreed over the ranks as the
+  real classes' are; the V rule's cheapest M2L under Auto Batched to that crossover); no waves under Auto
+  on Yukawa (`wave_levels` none, `plane_wave_min_degree` `None`: CH2.1d3b). `tests/helmholtz/dense.rs`
+  (`yukawa_auto_by_the_rule`: every ISA and the reference, real and complex charges, either order of the
+  calls, fused Batched's bits at most the crossover, Rotation's above and on a sparse level;
+  `yukawas_constants_are_ordered`); `tests/helmholtz/plane_wave.rs` (`yukawas_levels_with_waves`: Auto no
+  waves from degree 0); `tests/helmholtz_fmm.rs` (`check_yukawa`'s Auto and defaults by the rule,
+  `check_yukawa_auto_levels`, within `DENSE_TOLERANCE` of Rotation; `check_auto` and `check_batched_term`
+  on Yukawa's κD = 1 cube with Yukawa's constants).
 - The table store (Helmholtz CH2.2a; the `helmholtz::operator` module docs, "The table store";
   docs/helmholtz/tasks/CH2.2a.md; tetraleaf-validate/results/helmholtz-ch2-2a.md):
   `HelmholtzOperator::{with_table_store, with_table_store_option, table_store, table_build}`,
