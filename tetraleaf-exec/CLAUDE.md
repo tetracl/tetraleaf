@@ -1064,6 +1064,22 @@ below in "The table store").
   cube at κD = 300 whose one level with waves is its leaf level at κ₃ = 37.5i errs 9–10× Rotation's
   at 10⁻⁶ and 10⁻³ (both errors 10⁵–10⁸ below ε) and is left out of the check (the report's §3.2).
   `helmholtz_fmm` at one rank, opt-level 1: 118.7 s on the M6.
+  Since Helmholtz CH2.1d2b (docs/helmholtz/tasks/CH2.1d2b.md; tetraleaf-validate/results/helmholtz-ch2-1d2b.md)
+  each Yukawa level's waves take their precision, resolving degree and raise form from the degree
+  rule's term's ε_l (`YukawaTerm::tolerance` at κ a = √3 κ̂₀ 2⁻ˡ and κ a₀ = √3 κ̂₀, kept at
+  min(ε, 10⁻⁸) or above) in place of ε (`wave_tolerance`, through `WaveSettings::yukawa`, so the
+  builder's and the operator's `wave_levels` read one function): `HelmholtzOperator::{with_plane_wave_term,
+  plane_wave_term, plane_wave_tolerance}`; the builder passes its `degree_rule`'s term, and its V rule's
+  p_w reads the level's tolerance. Read from ε, the waves stopped at the quadrature's error while
+  Rotation at the term's degrees converged to ε_l (41.8× Rotation's error on the constant density,
+  CH2.1d2's report §3.3). Real and complex k, named degrees and rules without a term read ε as before.
+  `tests/helmholtz/plane_wave.rs` (`yukawas_levels_by_the_terms_tolerance`: ε_l by hand, the precisions,
+  degrees and translation degrees per level, the clamp, near Laplace, real and complex k and named
+  degrees as before); the unit test `wave_levels_are_the_operators` on Yukawa with the term;
+  `check_yukawa_term_waves` in `tests/helmholtz_fmm.rs` (`yukawa_term_scenarios`, the default rule: the
+  levels by hand, within the bound and `PLANE_WAVE_RATIO` of Rotation's under the same rule, 2 threads
+  and the one-rank FMM bit for bit; ε's precision named printed beside). `helmholtz_fmm` at one rank,
+  opt-level 1: 135 s on the M6.
 - The table store (Helmholtz CH2.2a; the `helmholtz::operator` module docs, "The table store";
   docs/helmholtz/tasks/CH2.2a.md; tetraleaf-validate/results/helmholtz-ch2-2a.md):
   `HelmholtzOperator::{with_table_store, with_table_store_option, table_store, table_build}`,
