@@ -917,6 +917,11 @@ pub struct Row {
     /// [`PlaneWaveRaise::Leaves`] and [`PlaneWaveRaise::M2l`] keep at the degree given
     /// (Helmholtz CH6.1h).
     pub translation_degrees: Vec<usize>,
+    /// Per level, the tolerance by which its waves take their precision, resolving degree and
+    /// raise form (`HelmholtzOperator::plane_wave_tolerance`; Helmholtz CH2.1d2b): on Yukawa the
+    /// degree rule's term's ε_l, kept at min(ε, 10⁻⁸) or above, else ε; `None` with named
+    /// degrees. Defined on every level, with waves or not.
+    pub plane_wave_tolerances: Vec<Option<f64>>,
     /// Per level, its waves per direction Σₖ Nₖ under [`HelmholtzM2l::PlaneWave`], 0 where
     /// it ran RCR (and under every other setting; Helmholtz CH6.2e).
     pub plane_wave_waves: Vec<usize>,
@@ -1791,6 +1796,9 @@ pub fn run_output<C: CommunicatorCollectives>(
         plane_wave_raise: fmm.operator().plane_wave_raise(),
         translation_degrees: (0..fmm.nlevels())
             .map(|l| fmm.operator().translation_degree(l))
+            .collect(),
+        plane_wave_tolerances: (0..fmm.nlevels())
+            .map(|l| fmm.operator().plane_wave_tolerance(l))
             .collect(),
         plane_wave_waves: (0..fmm.nlevels())
             .map(|l| fmm.operator().plane_wave_waves(l))

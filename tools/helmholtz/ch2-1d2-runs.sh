@@ -24,6 +24,11 @@
 #             WORST_TREES (default W1 at 10⁵ with 16 points per leaf, W2 at n = 10⁵ with the cap at
 #             10x and at 100x), κD = WORST_KAPPAS (default 3 30 100 300 1000), the constant density,
 #             ε = WORST_EPS (default 1e-6,1e-8): the errors and §9.1's box measure
+#   real      (Helmholtz CH2.1d2b) the near-Laplace ratio's trees on the real path: W1 at 10⁵ and
+#             W4's clusters at 10⁵, real kD = REAL_KDS (default 0.01 0.1 1), 10⁻⁶, Rotation and
+#             PlaneWave
+# Helmholtz CH2.1d2b reran `accuracy` and `worst` on its branch, `worst` at D1's six ε
+# (WORST_EPS=1e-3,1e-4,1e-5,1e-6,1e-7,1e-8), and `real`.
 # TIMEOUT per launch (default 3600 s), ONLY (a regular expression on the launch names), DRY_RUN
 # (print the launches only). Each launch writes <out-dir>/<name>.md and .err and a line in
 # <out-dir>/runs.log. No run on the M6 without the user's go-ahead.
@@ -51,6 +56,7 @@ W4S="cube sphere plummer clusters"
 WORST_TREES=${WORST_TREES:-w1:$N@16 w2:${N}x10 w2:${N}x100}
 WORST_KAPPAS=${WORST_KAPPAS:-3 30 100 300 1000}
 WORST_EPS=${WORST_EPS:-1e-6,1e-8}
+REAL_KDS=${REAL_KDS:-0.01 0.1 1}
 COMMON=(--near-v cost --near-wx cost --pruning default --charges real --threads "$cores")
 
 # `mpi <ranks>`: the launcher of r ranks of cores/r threads each.
@@ -132,6 +138,16 @@ for stage in "$@"; do
                 record "worst-$(tag "$t")-$kappa" $(mpi 1) "$X" $(tree_args "$t") --kd 0 \
                     --kim "$kappa" --eps "$WORST_EPS" --density constant --charges real \
                     --m2l defaults,planewave --pruning default --threads "$cores"
+            done
+        done
+        ;;
+    real)
+        for kd in $REAL_KDS; do
+            for w in "w1:$N" "w4-clusters:$N"; do
+                # shellcheck disable=SC2046
+                record "acc-real-$(tag "$w")-$kd" $(mpi 1) "$B" "${COMMON[@]}" \
+                    --m2l rotation,planewave --levels --workload "$w" --kd "$kd" --kim 0 \
+                    --eps 1e-6
             done
         done
         ;;

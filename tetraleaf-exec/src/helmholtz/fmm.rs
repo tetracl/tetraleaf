@@ -1338,17 +1338,17 @@ impl HelmholtzFmmBuilder {
         let mut agreed = [0.0f64; DIAGONAL_COST_CONSTANTS];
         comm.all_reduce_into(&local[..], &mut agreed[..], SystemOperation::max());
         let costs = DiagonalCosts::from_array(agreed);
-        let waves: Vec<bool> = match wave_levels::<T>(
-            &WaveSettings {
-                m2l: self.m2l,
-                precision: &self.plane_wave_precision,
-                auto_plane_wave: self.auto_plane_wave,
-                min_degree: usize::try_from(plane_wave_min_degree).unwrap_or(usize::MAX),
-                tolerance,
-            },
-            k_root,
-            &degrees,
-        ) {
+        // On Yukawa each level's waves read the degree rule's term (Helmholtz CH2.1d2b), as the
+        // operator's do (`with_plane_wave_term`).
+        let wave_settings = WaveSettings {
+            m2l: self.m2l,
+            precision: &self.plane_wave_precision,
+            auto_plane_wave: self.auto_plane_wave,
+            min_degree: usize::try_from(plane_wave_min_degree).unwrap_or(usize::MAX),
+            tolerance,
+            yukawa: self.degree_rule.yukawa,
+        };
+        let waves: Vec<bool> = match wave_levels::<T>(&wave_settings, k_root, &degrees) {
             Some(levels) => levels.iter().map(Option::is_some).collect(),
             None => vec![false; degrees.len()],
         };
@@ -1393,9 +1393,9 @@ impl HelmholtzFmmBuilder {
                 target, targets, ..
             } => (targets as f64) < wx[2 * morton::level(target) + 1],
         };
-        // The degree of each level's waves where predicted (p_w, CH6.1g; the degree given
-        // elsewhere).
-        let wave_degree = |l: usize| match tolerance {
+        // The degree of each level's waves where predicted (p_w, CH6.1g, at the level's waves'
+        // tolerance, CH2.1d2b; the degree given elsewhere).
+        let wave_degree = |l: usize| match wave_settings.level_tolerance(k_root, l) {
             Some(epsilon) if waves[l] => plane_wave_degree(degrees[l], epsilon),
             _ => degrees[l],
         };
@@ -1684,6 +1684,7 @@ impl HelmholtzFmmBuilder {
             Degrees::Tolerance(epsilon) => Some(epsilon),
             Degrees::PerLevel(_) => None,
         })
+        .with_plane_wave_term(self.degree_rule.yukawa)
         .with_plane_wave_reach(self.plane_wave_reach)
         .with_plane_wave_split(self.plane_wave_split)
         .with_plane_wave_raise(self.plane_wave_raise)

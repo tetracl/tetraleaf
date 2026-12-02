@@ -9,7 +9,7 @@
 
 use tetraleaf_exec::geometry::Domain;
 use tetraleaf_exec::helmholtz::{
-    AUTO_PLANE_WAVE_MAX_IM_KAPPA, ChargeKind, DegreeRule, Densities, HelmholtzM2l,
+    AUTO_PLANE_WAVE_MAX_IM_KAPPA, CH2_3D2_YUKAWA, ChargeKind, DegreeRule, Densities, HelmholtzM2l,
     HelmholtzOperator, MIN_BUFFER_BOXES, PlaneWaveCounts, PlaneWavePrecision, PlaneWaveRaise,
     PlaneWaveSplit, Wavenumber, auto_batched_max_degree, auto_plane_wave_min_degree,
 };
@@ -21,7 +21,9 @@ use tetraleaf_simd::Isa;
 use tetraleaf_tables::PlaneWaveTables;
 use tetraleaf_tables::geometry::{M2L_OFFSET_COUNT, m2l_offsets};
 use tetraleaf_tables::helmholtz::plane_wave::Precision;
-use tetraleaf_tables::helmholtz::plane_wave::merge::{MergeLevel, PlaneWaveM2l, select};
+use tetraleaf_tables::helmholtz::plane_wave::merge::{
+    MergeLevel, PlaneWaveM2l, plane_wave_degree, precision_for_tolerance, select,
+};
 use tetraleaf_tables::plane_wave::MergeGeometry;
 
 use super::common::Rng;
@@ -163,6 +165,121 @@ fn yukawas_levels_with_waves() {
         (3..6).map(|l| whole.degree(l)).collect::<Vec<_>>()
     );
     assert!(pruned.plane_wave_bytes() < whole.plane_wave_bytes());
+}
+
+/// Yukawa's waves by the degree rule's term (Helmholtz CH2.1d2b): with the term each level's
+/// precision, resolving degree and raise form follow ε_l = ε min(1, e^{c₂ κ a}/max(1, c κ a₀)) at
+/// the level's κ a = √3 κ̂₀ 2⁻ˡ and the domain's κ a₀ = √3 κ̂₀ (`DegreeRule::degree_for`'s
+/// arguments), kept at min(ε, 10⁻⁸) or above, here by hand from `YukawaTerm::tolerance`; without
+/// the term, near Laplace (c κ a₀ ≤ 1), for real and complex k and with named degrees the FMM's ε,
+/// as before.
+#[test]
+fn yukawas_levels_by_the_terms_tolerance() {
+    let term = CH2_3D2_YUKAWA;
+    let degrees = [0, 0, 6, 8, 10, 12];
+    let build = |k: Wavenumber, epsilon: Option<f64>, with_term: bool, raise: PlaneWaveRaise| {
+        let densities = Densities::new(k.kind(), ChargeKind::Real, 1);
+        HelmholtzOperator::<f64>::new(k, densities, &domain(), &degrees, false, 8)
+            .unwrap()
+            .with_plane_wave_tolerance(epsilon)
+            .with_plane_wave_term(with_term.then_some(term))
+            .with_plane_wave_raise(raise)
+            .with_m2l(HelmholtzM2l::PlaneWave, 0)
+    };
+    // ε_l^w by hand: r₀ = ½, so κ̂₀ = κ/2.
+    let by_hand = |kappa: f64, l: usize, epsilon: f64| {
+        let kappa_a0 = 3f64.sqrt() * kappa / 2.0;
+        let kappa_a = kappa_a0 / f64::from(1u32 << l);
+        term.tolerance(kappa_a, kappa_a0, epsilon)
+            .max(epsilon.min(1e-8))
+    };
+    // κ = 30 (κ̂₀ = 15, c κ a₀ = 13): the term tightens every level, by 0.15 to 0.08.
+    for epsilon in [1e-3, 1e-6, 1e-7, 1e-8] {
+        let k = Wavenumber::new(0.0, 30.0).unwrap();
+        let op = build(k, Some(epsilon), true, PlaneWaveRaise::Rule);
+        let plain = build(k, Some(epsilon), false, PlaneWaveRaise::Rule);
+        assert_eq!(op.plane_wave_term(), Some(term));
+        for l in 2..degrees.len() {
+            let tolerance = by_hand(30.0, l, epsilon);
+            assert!(
+                tolerance < epsilon || epsilon <= 1e-8,
+                "ε {epsilon}, level {l}"
+            );
+            assert_eq!(
+                op.plane_wave_tolerance(l),
+                Some(tolerance),
+                "ε {epsilon}, l {l}"
+            );
+            assert_eq!(plain.plane_wave_tolerance(l), Some(epsilon));
+            let want = precision_for_tolerance(tolerance);
+            assert_eq!(op.plane_wave_precision(l), want, "ε {epsilon}, level {l}");
+            assert_eq!(
+                plain.plane_wave_precision(l),
+                precision_for_tolerance(epsilon)
+            );
+            let p_w = plane_wave_degree(degrees[l], tolerance);
+            assert_eq!(op.degree(l), p_w, "ε {epsilon}, level {l}");
+            assert_eq!(
+                plain.degree(l),
+                plane_wave_degree(degrees[l], epsilon),
+                "ε {epsilon}, level {l}"
+            );
+            // The rule's raise form at the level's tolerance: the translations at p_l under
+            // `M2l` (10⁻⁷ ≤ ε_l < 10⁻⁶) and `Leaves` (below); `Level` names them at p_w.
+            assert_eq!(op.translation_degree(l), degrees[l], "ε {epsilon}, l {l}");
+            let level = build(k, Some(epsilon), true, PlaneWaveRaise::Level);
+            assert_eq!(level.translation_degree(l), p_w, "ε {epsilon}, level {l}");
+        }
+        // At 10⁻³ the term's ε_l ≥ 10⁻⁶ keeps iprec 2 at p_l; at 10⁻⁶ it takes iprec 3, raised.
+        if epsilon == 1e-3 {
+            assert_eq!(op.plane_wave_precision(2), Some(Iprec2));
+            assert_eq!(plain.plane_wave_precision(2), Some(Iprec2));
+            assert_eq!(op.plane_wave_precision(5), Some(Iprec2));
+            assert_eq!(op.degree(5), degrees[5]);
+        }
+        if epsilon == 1e-6 {
+            assert_eq!(op.plane_wave_precision(2), Some(Iprec3));
+            assert_eq!(plain.plane_wave_precision(2), Some(Iprec2));
+            assert_eq!(op.degree(2), 28);
+            assert_eq!(op.degree(4), 32);
+            assert_eq!(plain.degree(2), degrees[2]);
+        }
+        // At 10⁻⁸ the clamp keeps every level at 10⁻⁸: the plain rule's levels and degrees.
+        if epsilon == 1e-8 {
+            for l in 0..degrees.len() {
+                assert_eq!(op.plane_wave_precision(l), plain.plane_wave_precision(l));
+                assert_eq!(op.degree(l), plain.degree(l));
+            }
+        }
+    }
+    // Below 10⁻⁸ no level has waves, with the term or without.
+    let below = build(
+        Wavenumber::new(0.0, 30.0).unwrap(),
+        Some(1e-9),
+        true,
+        PlaneWaveRaise::Rule,
+    );
+    assert!((0..degrees.len()).all(|l| below.plane_wave_precision(l).is_none()));
+    // Near Laplace (κ = 0.5, c κ a₀ = 0.22 ≤ 1) ε_l = ε: the plain rule's levels and degrees.
+    // Real and complex k and named degrees (no tolerance) read ε, or none, whatever the term.
+    for (k, epsilon) in [
+        (Wavenumber::new(0.0, 0.5).unwrap(), Some(1e-6)),
+        (Wavenumber::new(20.0, 0.0).unwrap(), Some(1e-6)),
+        (Wavenumber::new(20.0, 2.0).unwrap(), Some(1e-7)),
+        (Wavenumber::new(0.0, 30.0).unwrap(), None),
+    ] {
+        let (op, plain) = (
+            build(k, epsilon, true, PlaneWaveRaise::Rule),
+            build(k, epsilon, false, PlaneWaveRaise::Rule),
+        );
+        for l in 0..degrees.len() {
+            assert_eq!(op.plane_wave_tolerance(l), epsilon, "{k:?}, level {l}");
+            assert_eq!(op.plane_wave_precision(l), plain.plane_wave_precision(l));
+            assert_eq!(op.degree(l), plain.degree(l), "{k:?}, level {l}");
+            assert_eq!(op.translation_degree(l), plain.translation_degree(l));
+        }
+        assert_eq!(op.plane_wave_bytes(), plain.plane_wave_bytes(), "{k:?}");
+    }
 }
 
 /// The waves buffer (CH6.2a): sized from the plan's boxes per level and the bound, at least
