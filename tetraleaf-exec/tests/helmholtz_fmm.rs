@@ -164,11 +164,12 @@ use tetraleaf_exec::helmholtz::{
     HelmholtzFmmError, HelmholtzM2l, LeafVShape, M2lOverride, MIN_BUFFER_BOXES, OperatorError,
     Output, OverrideError, OverrideM2l, PlaneWaveCounts, PlaneWavePrecision, PlaneWaveRaise,
     PlaneWaveSplit, PlaneWaveTimes, Pruning, RCR_PAIR_FEW_DEGREE, RangeLimit, RcrSplit,
-    TableStores, TransferBuild, V_COSTS_NEON, VAfterPlan, VNear, VRaisedPrice, Wavenumber, WxNear,
-    YUKAWA_M2L_COST_CONSTANTS, YukawaLevelShape, YukawaM2lCosts, auto_batched_max_degree,
-    auto_batched_min_columns, auto_m2l_mul_add, auto_plane_wave_min_degree,
-    auto_yukawa_batched_max_degree, auto_yukawa_batched_min_columns, default_max_points_per_leaf,
-    pruned_levels, raised_crossover, v_crossover, yukawa_m2l_costs, yukawa_wave_choice,
+    TableStores, TransferBuild, V_COSTS_NEON, VAfterPlan, VCosts, VNear, VRaisedPrice, Wavenumber,
+    WavenumberKind, WxCosts, WxNear, YUKAWA_M2L_COST_CONSTANTS, YukawaLevelShape, YukawaM2lCosts,
+    auto_batched_max_degree, auto_batched_min_columns, auto_m2l_mul_add,
+    auto_plane_wave_min_degree, auto_yukawa_batched_max_degree, auto_yukawa_batched_min_columns,
+    default_max_points_per_leaf, pruned_levels, raised_crossover, v_costs, v_costs_for,
+    v_crossover, wx_costs, wx_costs_for, wx_crossovers, yukawa_m2l_costs, yukawa_wave_choice,
 };
 use tetraleaf_exec::operator::{Isa, MulAdd, P2pChoice};
 use tetraleaf_math::Complex;
@@ -5100,6 +5101,157 @@ fn sphere_scenario() -> Scenario {
     }
 }
 
+/// Yukawa's near-rule constants (Helmholtz CH2.1d3c1) on `scenario`, a Yukawa scenario, under
+/// `default_builder`'s M2L with the V, W and X rules of the cost model: the library's constants
+/// are `v_costs_for` and `wx_costs_for` Yukawa and the machine class (named, the same crossovers
+/// and output bit for bit), the W and X crossovers per level `wx_crossovers` of them at the
+/// level's degree, the complex path's named give their own W and X crossovers (and different V or
+/// W and X crossovers where the constants differ); under both the errors within
+/// [`NEAR_ERROR_BOUND`] of the rules off, 2 threads and on P ranks the one-rank FMM bit for bit.
+/// Returns the V, W and X pairs converted under Yukawa's constants, over every rank.
+fn check_yukawa_near_costs(scenario: &Scenario, comm: &SimpleCommunicator) -> usize {
+    assert_eq!(scenario.k.0, 0.0, "a Yukawa scenario");
+    let inputs = Inputs::new(scenario, 1, comm);
+    let kind = scenario.charges;
+    let isa = Isa::detect();
+    let off = default_builder(scenario);
+    let (fmm_off, output_off) = run(&off, &inputs, kind, comm);
+    let (phi_off, grad_off) = errors(scenario, &inputs, &output_off, 0, comm);
+    drop(fmm_off);
+    let on = off
+        .clone()
+        .near_v(VNear::CostModel)
+        .near_wx(WxNear::CostModel);
+    let (fmm, output) = run(&on, &inputs, kind, comm);
+    let degrees = fmm.degrees().to_vec();
+    let crossovers = fmm.v_crossovers().to_vec();
+    let wx = fmm.wx_crossovers().to_vec();
+    let pairs = fmm.plan().near_pairs();
+    let local = [pairs.v_converted + pairs.w_converted + pairs.x_converted];
+    let mut converted = [0usize];
+    comm.all_reduce_into(&local[..], &mut converted[..], SystemOperation::sum());
+    drop(fmm);
+    let yukawa = (
+        v_costs_for(WavenumberKind::Yukawa, isa),
+        wx_costs_for(WavenumberKind::Yukawa, isa),
+    );
+    let complex = (v_costs(isa), wx_costs(isa));
+    // The W and X crossovers of each level by hand from the constants at its degree.
+    let by_hand = |costs: &(VCosts, WxCosts)| -> Vec<[f64; 2]> {
+        degrees
+            .iter()
+            .map(|&p| wx_crossovers(&costs.1, &costs.0, p))
+            .collect()
+    };
+    assert_eq!(
+        wx,
+        by_hand(&yukawa),
+        "{}: Yukawa's W and X crossovers",
+        scenario.name
+    );
+    // Yukawa's constants named: the same crossovers and output.
+    let named = on.clone().v_costs(Some(yukawa.0)).wx_costs(Some(yukawa.1));
+    let (fmm_named, output_named) = run(&named, &inputs, kind, comm);
+    assert_eq!(
+        fmm_named.v_crossovers(),
+        &crossovers[..],
+        "{}",
+        scenario.name
+    );
+    assert_eq!(fmm_named.wx_crossovers(), &wx[..], "{}", scenario.name);
+    drop(fmm_named);
+    assert_same(
+        &format!("{}: Yukawa's constants named", scenario.name),
+        &output_named,
+        &output,
+        comm,
+    );
+    // The complex path's constants named.
+    let complex_builder = on
+        .clone()
+        .v_costs(Some(complex.0))
+        .wx_costs(Some(complex.1));
+    let (fmm_complex, output_complex) = run(&complex_builder, &inputs, kind, comm);
+    assert_eq!(
+        fmm_complex.wx_crossovers(),
+        &by_hand(&complex)[..],
+        "{}: the complex path's W and X crossovers",
+        scenario.name
+    );
+    if yukawa != complex {
+        assert!(
+            fmm_complex.v_crossovers() != &crossovers[..] || fmm_complex.wx_crossovers() != &wx[..],
+            "{}: the complex path's constants give Yukawa's crossovers",
+            scenario.name
+        );
+    }
+    drop(fmm_complex);
+    for (setting, builder, output) in [
+        ("Yukawa's constants", &on, &output),
+        (
+            "the complex path's constants",
+            &complex_builder,
+            &output_complex,
+        ),
+    ] {
+        let name = &format!("{}, near rules by {setting}", scenario.name);
+        let (phi, grad) = errors(scenario, &inputs, output, 0, comm);
+        if comm.rank() == 0 {
+            println!(
+                "{name}: relative L2 φ {phi:.3e} (off {phi_off:.3e}), ∇φ {grad:.3e} \
+                 (off {grad_off:.3e})"
+            );
+        }
+        assert!(
+            phi <= NEAR_ERROR_BOUND * phi_off && grad <= NEAR_ERROR_BOUND * grad_off,
+            "{name}: φ {phi:.3e}, ∇φ {grad:.3e} against the rules off's {phi_off:.3e}, \
+             {grad_off:.3e}"
+        );
+        let (_, threaded) = run(&builder.clone().threads(2), &inputs, kind, comm);
+        assert_same(&format!("{name}: 2 threads"), &threaded, output, comm);
+        check_one_rank(name, builder, &inputs, kind, output, comm);
+    }
+    converted[0]
+}
+
+/// Real and complex k keep the complex path's near-rule constants (Helmholtz CH2.1d3c1):
+/// `scenario`'s crossovers under the cost model's rules those of `v_costs` and `wx_costs` named,
+/// and its output bit for bit.
+fn check_complex_near_costs(scenario: &Scenario, comm: &SimpleCommunicator) {
+    assert_ne!(scenario.k.0, 0.0, "real or complex k");
+    let inputs = Inputs::new(scenario, 1, comm);
+    let kind = scenario.charges;
+    let isa = Isa::detect();
+    let on = default_builder(scenario)
+        .near_v(VNear::CostModel)
+        .near_wx(WxNear::CostModel);
+    let (fmm, output) = run(&on, &inputs, kind, comm);
+    let named = on
+        .clone()
+        .v_costs(Some(v_costs(isa)))
+        .wx_costs(Some(wx_costs(isa)));
+    let (fmm_named, output_named) = run(&named, &inputs, kind, comm);
+    assert_eq!(
+        fmm.v_crossovers(),
+        fmm_named.v_crossovers(),
+        "{}",
+        scenario.name
+    );
+    assert_eq!(
+        fmm.wx_crossovers(),
+        fmm_named.wx_crossovers(),
+        "{}",
+        scenario.name
+    );
+    drop((fmm, fmm_named));
+    assert_same(
+        &format!("{}: the complex path's near-rule constants", scenario.name),
+        &output_named,
+        &output,
+        comm,
+    );
+}
+
 /// Yukawa's scenarios (Helmholtz CH2.1b): the Laplace limit at κD = 0.01 with degree 8, κD = 1
 /// with real charges and rank 0 empty, and κD = 30 on the clusters with complex charges and
 /// separate targets.
@@ -6514,6 +6666,15 @@ fn helmholtz_fmm() {
         same |= s;
     }
     assert!(same, "free waves ran PlaneWave's levels on no scenario");
+    // Yukawa's near-rule constants (CH2.1d3c1) on the cube at κD = 1 (gradients, rank 0 empty)
+    // and the clusters at κD = 30 (complex charges, no gradients); real and complex k keep the
+    // complex path's.
+    let mut converted = 0;
+    for scenario in &yukawa_scenarios()[..2] {
+        converted += check_yukawa_near_costs(scenario, &comm);
+    }
+    assert!(converted > 0, "Yukawa's near rules converted no pair");
+    check_complex_near_costs(&scenarios()[0], &comm);
     if comm.rank() == 0 {
         println!(
             "Auto's waves on Yukawa at the machine's costs: kept some {kept}, left some {left}"
