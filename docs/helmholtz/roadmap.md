@@ -10,7 +10,7 @@ Progress is logged in `docs/helmholtz/progress.md`; each task's plan is
 Status (2026-12-03, after CH2.1d3c1): **H1, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`, 2026-11-19;
 `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H6.md`, 2026-11-12). Item 15, Yukawa on
 the host: CH2.1, CH2.1e, CH2.2, CH2.2c, CH2.3, CH2.1d1, CH2.1d2, CH2.1d2b, CH2.1d3a and CH2.1d3b done;
-CH2.1d3c split into c1 and c2; CH2.1d3c1 (for sign-off) gives Yukawa's near rules its own constants per
+CH2.1d3c split into c1 and c2; CH2.1d3c1 (signed off) gives Yukawa's near rules their own constants per
 class, neutral in time (0.99×) and within ε. Next CH2.1d3c2 (the V rule priced by the M2L the operator
 runs), then CH2.5 and H2.G. Eight H4 tasks stay open off the list, and so do CH4.9c, CH6.1i and
 CH2.1d3d. The project was
@@ -448,7 +448,8 @@ history (`git show 8475009:docs/helmholtz/roadmap.md`).
   The V, W and X rules on Yukawa read Yukawa's own constants per class (`v_costs_for`, `wx_costs_for`; P2P
   4.4 and 9.0 ns, each class's potential share), real and complex k unchanged; 0.992× (x86) and 0.990×
   (NEON) the complex path's constants on 147 cases, within ε, the worst box unchanged. Questions 1–2 of the
-  report's §6 for sign-off.
+  report's §6 signed off 2026-12-03, "Q1-2 as recommended" (adopted; the cases above 1.1× the rules off to
+  CH2.1d3c2).
 - [ ] **CH2.1d3c2 The V rule on Yukawa priced by the M2L the operator runs.** *Done when:* the two Alsos
   above (CH2.1d3a's §7.2: a level priced at Batched's cost where Auto then runs Rotation; CH2.1d3b's §4.3:
   wave candidates priced as the Batched rule's M2L and grouped per (parent, source) where the model then

@@ -6519,8 +6519,9 @@ request, using this template:
     the FMM check, the harness's ISA for `--near-costs complex`, timings to the ms, the scripts' within-ε
     checks, shared helpers into `common.py`, wording. Left: `raised_crossover` under named PlaneWave on
     Yukawa mixes the complex path's wave cost with Yukawa's P2P (CH2.1d3c2's Also).
-- Decisions: questions 1–2 of the report's §6 for sign-off (adopt Yukawa's constants; accept the cases above
-  1.1× the rules off as named, their comparison to CH2.1d3c2).
+- Decisions: questions 1–2 of the report's §6 signed off 2026-12-03, "Q1-2 as recommended": Yukawa's
+  constants adopted; the cases above 1.1× the rules off accepted as named, their comparison to CH2.1d3c2. No
+  proposal text changes.
 - Laplace: not touched (the Helmholtz builder, the harness, `tools/helmholtz/`).
 - Follow-ups: CH2.1d3c2's two new Alsos (the comparison at a fixed M2L; `raised_crossover`'s mixed
   constants), in the roadmap. CH2.1d3c2 is next on the list.

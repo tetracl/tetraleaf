@@ -156,7 +156,7 @@ db7b055a stopped and set aside). Raw outputs: `~/projects/fmm-archive/{kathleen,
 
 ## Open questions
 
-The report's §6, for sign-off:
+The report's §6, signed off 2026-12-03, the user on #293: "Q1-2 as recommended":
 1. Adopt Yukawa's constants (recommended), or keep the complex path's on Yukawa.
 2. Accept the cases above 1.1× the rules off as named, with their comparison an Also of CH2.1d3c2
    (recommended).

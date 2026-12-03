@@ -282,6 +282,9 @@ the report's wording. Left: `raised_crossover` on Yukawa under named PlaneWave d
 
 ## 6. Questions for sign-off
 
+Signed off 2026-12-03, the user on #293: "Q1-2 as recommended". No proposal text changes (the proposal
+states no near-rule constants for Yukawa).
+
 1. **Adopt Yukawa's constants** (§2: `YUKAWA_V_COSTS_*`, `YUKAWA_WX_COSTS_*`, each class's potential
    share) as the near rules' on Yukawa, the complex path's unchanged on real and complex k? Recommended:
    yes (measured on the path they price; time 0.992× on x86 and 0.990× on NEON, within ε, the worst box
