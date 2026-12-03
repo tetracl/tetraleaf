@@ -172,8 +172,8 @@ These decide the constants, the bound on Im κ_l and the sign-off.
 
 ## Pending runs
 - locust (`/data/ucahtbe/logs/ch2-1d3b/verify.sh`, PID 3497093, at 179752a4; outputs
-  `/data/ucahtbe/runs/ch2-1d3b/{sweep-large,time}`): NEON's 10⁶ sweep (done, 216 launches) and `time` on
-  the 114 cases (running). They decide the report's NEON rows of §4.1 and §4.2.
+  `/data/ucahtbe/runs/ch2-1d3b/{sweep-large,time}`): `time` on the 114 cases (running; its 10⁶ sweep is
+  done and in the report's §4.2). It decides the report's NEON row of §4.1.
 
 Done: Kathleen 687116 (node-c11a-076: `levels`, AVX-512 and AVX2), 687121 (node-c11a-076: `sweep`,
 `sweep-large`, `accuracy`, `time`, `worst`), 687122 (node-c11a-078: `sweep`, `sweep-large` with

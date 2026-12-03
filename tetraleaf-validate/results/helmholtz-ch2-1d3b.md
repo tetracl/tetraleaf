@@ -31,11 +31,11 @@ levels), the tables `tools/helmholtz/ch2-1d3b-tables.py`'s (`fit`, `choice`, `sw
   1.742× and 1.703×. A fit on CH2.1d3a's levels alone, checked on this task's new levels (held out:
   κD 3, 30, 300 and ε 10⁻⁴, 10⁻⁵, 10⁻⁷), gives 1.039×, 1.022× and 1.013× there, against 1.534×,
   1.495× and 1.322× for Auto without waves.
-- **Time** (§4, one setting per launch, A B B A). Against Auto without waves:
+- **Time** (§4, one setting per launch, A B B A; NEON's 114 cases pending). Against Auto without waves:
   - CH2.1b's 114 cases on Kathleen (AVX-512, 1 × 40): 0.945× by geometric mean (0.973 at 10⁻³, 0.990 at
     10⁻⁶, 0.869 at 10⁻⁸), at most 1.139.
   - At 10⁵ over κD 1–300: 0.891× (AVX-512), 0.922× (AVX2), 0.949× (NEON, 1 × 72).
-  - At 10⁶: 0.895× and 0.922× (§4.2; NEON pending).
+  - At 10⁶: 0.895× (AVX-512), 0.922× (AVX2), 0.902× (NEON).
   - Against the best of the rule, Auto without waves and PlaneWave per case: 1.023×, 1.036×, 1.045× at
     10⁵.
   - The cases above 1.10 are named; most come from the plan the V rule makes on the candidate levels
@@ -149,7 +149,7 @@ and W3 at κD = 100, 10⁻⁸: 0.399, 0.406, where the damped levels keep cheap 
 | NEON, 10⁵ | 72 | 1.045, 1.664 | 0.949, 0.531–1.198 | 7 | 0.15, 0.30 |
 | AVX-512, 10⁶ | 36 | 1.019, 1.118 | 0.895, 0.449–1.113 | 2 | 0.33, 0.43 |
 | AVX2, 10⁶ | 36 | 1.032, 1.298 | 0.922, 0.539–1.142 | 3 | 0.22, 0.34 |
-| NEON, 10⁶ | 36 | pending | pending | – | – |
+| NEON, 10⁶ | 36 | 1.032, 1.254 | 0.902, 0.585–1.086 | 4 | 0.11, 0.44 |
 
 ### 4.3 The V rule on candidate levels
 
@@ -252,7 +252,7 @@ choice saves over Auto without waves, and 103 of 4,080 ms on NEON. The accuracy 
 
 ## 9. Pending
 
-locust's `sweep-large` (10⁶) and `time` (the 114 cases) on NEON.
+locust's `time` (the 114 cases on NEON, `auto-pw` against `auto`; its `sweep-large` is in §4.2).
 
 ## 10. Questions for sign-off
 
