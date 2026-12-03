@@ -122,8 +122,9 @@
 //! - `--near-costs machine|complex,…` (Helmholtz CH2.1d3c1, `HelmholtzFmmBuilder::{v_costs,
 //!   wx_costs}`): the near rules' constants, `machine` the machine class's for k's kind (the
 //!   default, the library's: Yukawa's own on Yukawa), `complex` the complex path's of the machine
-//!   class of `Isa::detect` (`v_costs`, `wx_costs`) named, for Yukawa's comparison; each run at each
-//!   in turn, innermost beside `--pruning`; the column "M2L" of a row with named constants ends with
+//!   class the builder reads (`v_costs`, `wx_costs` of the resolved P2P kernel's ISA, the scalar one
+//!   for the reference) named, for Yukawa's comparison; each run at each in turn, innermost beside
+//!   `--pruning`; the column "M2L" of a row with named constants ends with
 //!   `/nearcx`.
 //! - `--leaf-size auto|n,…` and `--c-leaf auto|c,…` (Helmholtz CH4.0d3,
 //!   `HelmholtzFmmBuilder::{max_points_per_leaf, c_leaf}`): the octree's points per leaf and
@@ -2091,9 +2092,6 @@ fn main() {
                 (v_raised_price, v_after_plan, pruning, complex_costs),
             ) in rules
             {
-                let isa = Isa::detect();
-                case.v_costs = complex_costs.then(|| v_costs(isa));
-                case.wx_costs = complex_costs.then(|| wx_costs(isa));
                 case.pruning = pruning;
                 case.v_raised_price = v_raised_price;
                 case.v_after_plan = v_after_plan;
@@ -2135,6 +2133,16 @@ fn main() {
                         for &p2p in &arguments.p2p {
                             for &threads in &arguments.threads {
                                 case.p2p = p2p;
+                                // `--near-costs complex`: the complex path's constants of the
+                                // class the builder reads, the resolved P2P kernel's ISA (scalar
+                                // for the reference), so that `complex` and `machine` name one
+                                // class.
+                                let isa = match p2p.resolve() {
+                                    Ok(P2pChoice::Isa(isa)) => isa,
+                                    _ => Isa::Scalar,
+                                };
+                                case.v_costs = complex_costs.then(|| v_costs(isa));
+                                case.wx_costs = complex_costs.then(|| wx_costs(isa));
                                 case.reference_leaves = arguments.reference_leaves;
                                 // The runs of the entry: (setting, mode, crossover, precisions,
                                 // reach), one (the exponential M2L's at each reach), or the sweep's

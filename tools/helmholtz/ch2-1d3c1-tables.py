@@ -9,7 +9,8 @@ constants; docs/helmholtz/tasks/CH2.1d3c1.md), from the outputs of `ch2-1d3c1-ru
     python3 tools/helmholtz/ch2-1d3c1-tables.py accuracy <dir>
     python3 tools/helmholtz/ch2-1d3c1-tables.py worst <before-dir> <dir>
 
-- `fit` (the `calibrate` stage): CH4.0d2's and CH4.0d3's methods on Yukawa. Per (tree, κD, ε, M2L,
+- `fit` (the `calibrate` stage): CH4.0d2's and CH4.0d3's methods on Yukawa (the W and X constants from
+  the Rotation and Batched launches alone: a raised wave level runs its leaf operators below its p_w). Per (tree, κD, ε, M2L,
   order), the launch with every V pair between leaves converted (`inf`) against the rule off (`off`),
   level by level ("Near pairs"): the M2L's thread time saved per V pair removed and the P2P's thread time
   per near interaction added (seconds × threads over the counts), the medians over the levels with at
@@ -83,20 +84,6 @@ def launches(directory, stages):
     return out
 
 
-def machine_class(path):
-    """`neon` on aarch64, `x86` otherwise, from the output's "Machine:" line."""
-    for line in path.read_text(encoding="utf-8").splitlines():
-        if line.startswith("Machine:"):
-            return "neon" if "aarch64" in line else "x86"
-    return "x86"
-
-
-def threads(row):
-    """ranks × threads of a row."""
-    r, t = (int(x) for x in row["ranks × threads"].split("×"))
-    return r * t
-
-
 def level_rows(found, heading):
     """A table's per-level rows (not Σ) by level."""
     t = common.find_table(found, heading=heading)
@@ -146,7 +133,7 @@ def fit(directory):
     for m, path in launches(directory, {"cal"}):
         m2l, near = m["setting"].rsplit("-", 1)
         pairs[(m["tree"], m["kappa"], m["eps"], m2l, m["order"])][near] = path
-        klass = klass or machine_class(path)
+        klass = klass or common.machine_class(path)
     saved = defaultdict(list)  # (m2l, p) -> µs saved per pair removed
     whole = defaultdict(list)  # waves: levels whose pairs all converted
     p2p_added = []
@@ -161,7 +148,7 @@ def fit(directory):
             b = near_on.get(level)
             if b is None:
                 continue
-            t = threads(a)
+            t = common.rank_threads(a)
             removed = common.number(a["V pairs"], 0) - common.number(b["V pairs"], 0)
             added = common.number(b["near interactions"], 0) - common.number(a["near interactions"], 0)
             if added >= MIN_INTERACTIONS:
@@ -195,8 +182,12 @@ def fit(directory):
     waves = fit_scale(waves_points or medians("planewave"), 2)
     p2p = statistics.median(p2p_added) if p2p_added else None
     # The W and X rule's constants from "Leaf operators" (every launch: the W and X rule off).
+    # Not the waves' launches: a raised level reports p_w while its M2P and P2L run on the first p_l
+    # degrees (`PlaneWaveRaise::Rule`), so its rows would be keyed by the wrong degree.
     per = {"P2L": defaultdict(list), "M2P": defaultdict(list), "P2P": defaultdict(list)}
-    for runs in pairs.values():
+    for (_, _, _, m2l, _), runs in pairs.items():
+        if m2l == "planewave":
+            continue
         for path in runs.values():
             for r in level_rows(common.tables(path), "Leaf operators").values():
                 p = common.number(r.get("p"))
@@ -271,9 +262,10 @@ def potential(directory):
 
 
 def run_times(path):
-    """(evaluate s, build s, V/W/X pairs converted, φ, ∇φ, ε) of a launch's one run."""
-    rows = common.accuracy_rows(path)
-    if not rows:
+    """(evaluate s, build s, V/W/X pairs converted, φ, ∇φ, ε) of a launch's one run: the times from the
+    "Build" table (to the ms; the run row rounds them to 10 ms)."""
+    rows, build = common.accuracy_rows(path), common.build_rows(path)
+    if not rows or not build:
         return None
     r = rows[0]
     found = common.tables(path)
@@ -281,7 +273,7 @@ def run_times(path):
     ops = sum_row(found, "Leaf operators")
     converted = (common.number(near["converted"], 0) if near else 0) + (
         common.number(ops.get("converted"), 0) + common.number(ops.get("converted (2)"), 0) if ops else 0)
-    return (common.number(r["evaluate s"]), common.number(r["build s"]), converted,
+    return (common.number(build[0]["evaluate s"]), common.number(build[0]["build s"]), converted,
             common.number(r["φ"]), common.number(r["∇φ"]), float(r["ε"]))
 
 
@@ -313,13 +305,15 @@ def time(directory):
         if by["machine"] and by["complex"]:
             a, b = by["machine"][0], by["complex"][0]
             ratios_e = [x / y for x, y in ((a[3], b[3]), (a[4], b[4])) if x is not None and y]
-            errors.append((max(ratios_e), tree, kappa, eps, max(x for x in a[3:5] if x is not None) / a[5]))
+            worst_over_eps = max(x for x in (*a[3:5], *b[3:5]) if x is not None) / a[5]
+            errors.append((max(ratios_e), tree, kappa, eps, worst_over_eps))
     errors.sort(reverse=True)
     print()
     print("Errors under Yukawa's constants over the complex path's (the larger of φ and ∇φ): largest " +
-          "; ".join(f"{t} κD = {k:g} ε = {e}: {r:.3f} ({w:.2e} ε)" for r, t, k, e, w in errors[:5]) +
+          "; ".join(f"{t} κD = {k:g} ε = {e}: {r:.3f}" for r, t, k, e, w in errors[:5]) +
           f"; geometric mean {common.gmean([e[0] for e in errors]):.3f}; within ε under both: "
-          f"{all(e[4] <= 1 for e in errors)}.")
+          f"{all(e[4] <= 1 for e in errors)} (the largest error over ε of either "
+          f"{max(e[4] for e in errors):.3f}).")
     print()
     print("Geometric means of the evaluation's ratio: " + ", ".join(
         f"ε = {e}: {common.gmean(v):.3f} ({len(v)})" for e, v in sorted(by_eps.items())) +
@@ -377,7 +371,7 @@ def worst(before, after):
     """`worst`: the box measure before and after."""
     print("| case | ε | before: φ ÷ ε, worst box ÷ ε | after |")
     print("| --- | --- | --- | --- |")
-    largest = [0.0, 0.0]
+    largest, over_eps = [0.0, 0.0], 0.0
     for path in sorted(Path(after).glob("worst-*.md")):
         prior = Path(before) / path.name
         runs_after = common.boxes_runs(path)
@@ -385,13 +379,15 @@ def worst(before, after):
         for r in runs_after:
             b = runs_before.get(r.eps)
             largest[1] = max(largest[1], max(r.worst))
+            over_eps = max(over_eps, max(r.s91) / float(r.eps))
             if b:
                 largest[0] = max(largest[0], max(b.worst))
             cell = lambda x: "–" if x is None else (  # noqa: E731
                 f"{max(x.s91) / float(x.eps):.3f}, {max(x.worst):.2f}")
             print(f"| {path.stem[6:]} | {r.eps} | {cell(b)} | {cell(r)} |")
     print()
-    print(f"The worst box over ε: before {largest[0]:.2f}, after {largest[1]:.2f}.")
+    print(f"The worst box over ε: before {largest[0]:.2f}, after {largest[1]:.2f}; §9.1's largest error "
+          f"after {over_eps:.3f} ε (within ε: {over_eps <= 1}).")
 
 
 def main(argv):

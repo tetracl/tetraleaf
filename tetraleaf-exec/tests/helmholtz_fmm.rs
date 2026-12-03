@@ -6674,7 +6674,9 @@ fn helmholtz_fmm() {
         converted += check_yukawa_near_costs(scenario, &comm);
     }
     assert!(converted > 0, "Yukawa's near rules converted no pair");
+    // Complex k (the cube at kD = 20 + 2i) and real k (the cube at kD = 1).
     check_complex_near_costs(&scenarios()[0], &comm);
+    check_complex_near_costs(&scenarios()[1], &comm);
     if comm.rank() == 0 {
         println!(
             "Auto's waves on Yukawa at the machine's costs: kept some {kept}, left some {left}"

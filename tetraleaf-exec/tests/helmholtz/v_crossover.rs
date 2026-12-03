@@ -263,7 +263,7 @@ fn yukawas_constants_by_kind_and_class() {
         (1_500.0..1_850.0).contains(&w) && (500.0..610.0).contains(&x),
         "{w}, {x}"
     );
-    // On NEON (locust): Rotation's near 700, Batched's near 430, W's near 400, X's near 140 (the
+    // On NEON (locust): Rotation's near 700, Batched's near 430, W's near 430, X's near 140 (the
     // complex path's 770, 330, 370 and 110).
     let v = YUKAWA_V_COSTS_NEON;
     assert!((620.0..780.0).contains(&v_crossover(&v, HelmholtzM2l::Rotation, 15, true)));
