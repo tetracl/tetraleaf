@@ -120,7 +120,7 @@ on the diagonal levels).
 14. CH4.9a (CH4.9a1, CH4.9a2a, CH4.9a2b; split on 2026-11-26 and 2026-11-27), CH4.9b (CH4.9b1, CH4.9b2; split on 2026-11-27) The Helmholtz leaf expansions P2M and
     L2P by SIMD kernels (added on 2026-11-26 after CH4.6a2, the user: "Yes. Add P2M and L2P to the
     priority list as tasks")
-15. CH2.1 (CH2.1a–c; split on 2026-11-28), CH2.1e, CH2.2 (CH2.2a, CH2.2b1–b3, CH2.2b3a–b; split on 2026-11-28), CH2.2c, CH2.3 (CH2.3a–d, CH2.3d as CH2.3d1–d2; split on 2026-11-29 and 2026-11-30), CH2.1d (CH2.1d1–d3; split on 2026-12-01; CH2.1d2b added at CH2.1d2, its question 2; CH2.1d3 as CH2.1d3a–c, split on 2026-12-02), CH2.5 and H2.G Yukawa on the
+15. CH2.1 (CH2.1a–c; split on 2026-11-28), CH2.1e, CH2.2 (CH2.2a, CH2.2b1–b3, CH2.2b3a–b; split on 2026-11-28), CH2.2c, CH2.3 (CH2.3a–d, CH2.3d as CH2.3d1–d2; split on 2026-11-29 and 2026-11-30), CH2.1d (CH2.1d1–d3; split on 2026-12-01; CH2.1d2b added at CH2.1d2, its question 2; CH2.1d3 as CH2.1d3a–c, split on 2026-12-02; CH2.1d3c as CH2.1d3c1–c2, split on 2026-12-03), CH2.5 and H2.G Yukawa on the
     host (added on 2026-11-24 at the H4 gate; D4 signed off at CH2.1b; CH2.1d added at CH2.1b, after
     CH2.3, the user on #274, 2026-11-28: "Q1 and Q2 as recommended"; CH2.1e added at CH2.1c, after
     it, the user on #275, 2026-11-28: "Q1 and Q2 as recommended"; CH2.2c added at CH2.2b3b, before
@@ -426,7 +426,7 @@ history (`git show 8475009:docs/helmholtz/roadmap.md`).
   where Auto keeps waves (their share of the evaluation a median 0.15–0.33, at most 0.48: CH2.1d3b §6).
   *Needs:* CH2.1d3b. *Machines:* Kathleen, locust. Off the priority list (CH2.1d3b's question 3, signed
   off 2026-12-03: "Q1-4 as recommended").
-- [ ] **CH2.1d3c The near rules' costs on Yukawa.** *Done when:* `VCosts` and `WxCosts` for Yukawa
+- CH2.1d3c The near rules' costs on Yukawa. *Done when:* `VCosts` and `WxCosts` for Yukawa
   per machine class (its P2P per interaction, M2P and P2L per point, and the M2L per pair of the M2L
   that CH2.1d3a's and CH2.1d3b's Auto runs), fitted as CH4.0d2 and CH4.0d3 fitted the complex path's,
   on Kathleen and locust; the V, W and X rules on Yukawa read them; the FMM's times under the defaults
@@ -441,6 +441,24 @@ history (`git show 8475009:docs/helmholtz/roadmap.md`).
   cases above 1.10; ∇φ 1.265× on the clusters near Laplace at 10⁻⁸); price each level by the M2L the operator
   runs (a second plan, `VAfterPlan`'s) or accept it here.
   *Needs:* CH2.1d3b. *Machines:* Kathleen, locust. *Sign-off:* the constants.
+  Split on 2026-12-03 into CH2.1d3c1–c2 by `/next-task`'s size rule (the constants, fitted with runs on two
+  machines and the sign-off; then the V rule priced by the M2L the operator runs, a change to the build's
+  plan, with its own runs and sign-off); CH2.1d3c is done when both are:
+- [ ] **CH2.1d3c1 Yukawa's near-rule constants.** *Done when:* `VCosts` and `WxCosts` for Yukawa per
+  machine class (x86 on Kathleen, NEON on locust; the P2P per interaction, M2P and P2L per point, the M2L
+  per pair of Rotation, Batched and the waves on Yukawa's one-plane path), fitted as CH4.0d2 and CH4.0d3
+  fitted the complex path's; the V, W and X rules on Yukawa read them (real and complex k unchanged, bit for
+  bit); the FMM's times under the defaults against the complex path's constants on CH2.1b's cases (one
+  setting per launch, ABBA), the errors within `NEAR_ERROR_BOUND` of the rules off, and the constant
+  density's worst cases within ε and the box bound. *Needs:* CH2.1d3b. *Machines:* Kathleen, locust.
+  *Sign-off:* the constants.
+- [ ] **CH2.1d3c2 The V rule on Yukawa priced by the M2L the operator runs.** *Done when:* the two Alsos
+  above (CH2.1d3a's §7.2: a level priced at Batched's cost where Auto then runs Rotation; CH2.1d3b's §4.3:
+  wave candidates priced as the Batched rule's M2L and grouped per (parent, source) where the model then
+  drops them) priced by the M2L the operator runs (a second plan, as `VAfterPlan`'s, or a rule the plan can
+  read) or accepted with their measured cost; the FMM's times against CH2.1d3c1's on CH2.1b's cases and
+  CH2.1d3b's sweep (the 1.22× case, NEON's 0.60× PlaneWave cases), the errors within `NEAR_ERROR_BOUND`,
+  the one-rank FMM bit for bit. *Needs:* CH2.1d3c1. *Machines:* Kathleen, locust. *Sign-off:* the pricing.
 - [x] **CH2.1c Yukawa's batched P2M.** Report: `tetraleaf-validate/results/helmholtz-ch2-1c.md`.
   `LeafP2m` restates `p2m_yukawa` (îₙ per lane, e per lane, flushed below τ); within its contract
   (0.80 of C = 10 in f64, 1.54 in f32); the FMM's errors 1.0000× the per-point path's on CH2.1b's 114
