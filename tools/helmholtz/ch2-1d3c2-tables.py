@@ -23,7 +23,7 @@ priced by the M2L the operator runs; docs/helmholtz/tasks/CH2.1d3c2.md), from th
   the rules off: within ε, the ratio of the errors (φ and ∇φ), whether the M2L per level is the rules
   off's, above `NEAR_ERROR_BOUND` named.
 - `fixed`: the same under named Rotation and PlaneWave (the M2L per level fixed): the rules on against
-  off.
+  off. A PlaneWave run without a level with waves (κD = 1000) reports Rotation and counts once.
 - `worst`: `helmholtz_boxes --m2l defaults` before (an earlier task's `worst`) and after (`--yukawa-v
   chosen`): the errors over ε and the worst box.
 
@@ -172,6 +172,12 @@ def sweep(directory):
                   f"{times['chosen'] / times['before']:.3f} | {listed} | {'yes' if again else '–'} |")
 
 
+def m2l_levels(m2l):
+    """The M2L per level of a row's "M2L" column: before the rules' suffixes and the waves' sizes
+    and counts (which the near rules change)."""
+    return m2l.split("/")[0].split(" (")[0]
+
+
 def pairs_by_eps(path, keep):
     """The rows of a launch by ε and kind: `off` (no near rule), and the rows `keep` names."""
     by = defaultdict(dict)
@@ -180,11 +186,11 @@ def pairs_by_eps(path, keep):
         on = "/vcost" in m2l and "/wxcost" in m2l
         off = "/v" not in m2l.replace("/vafter", "") and "/wx" not in m2l
         if off:
-            by[(r["ε"], m2l.split(":")[0])]["off"] = r
+            by[(r["ε"], m2l_levels(m2l).split(":")[0].split(" ")[0])]["off"] = r
         elif on:
             kind = keep(m2l)
             if kind:
-                by[(r["ε"], m2l.split(":")[0])][kind] = r
+                by[(r["ε"], m2l_levels(m2l).split(":")[0].split(" ")[0])][kind] = r
     return by
 
 
@@ -217,7 +223,7 @@ def compare(directory, prefix, kinds, keep):
                     cells.append("–")
                     continue
                 r_phi, r_grad, ratio, phi, grad = ratio_of(pair[k], off)
-                same = pair[k]["M2L"].split("/")[0] == off["M2L"].split("/")[0]
+                same = m2l_levels(pair[k]["M2L"]) == m2l_levels(off["M2L"])
                 s = summary[k]
                 s["n"] += 1
                 s["within"] &= phi <= e and (grad is None or grad <= e)
