@@ -6408,3 +6408,65 @@ request, using this template:
   `tools/helmholtz/`).
 - Follow-ups: CH2.1d3c's Also (the V rule's price under Auto on Yukawa), in the roadmap. CH2.1d3b is next
   on the list.
+
+## 2026-12-03: CH2.1d3b Auto's waves on Yukawa
+- Done:
+  - `tetraleaf-exec`: `operator_yukawa.rs` (`YukawaM2lCosts`, `YUKAWA_M2L_COSTS_{AVX512,AVX2,NEON}`,
+    `yukawa_m2l_costs(isa)`, `YukawaLevelShape`, `YukawaWaveChoice`, `yukawa_wave_choice`); `wave_levels` gives
+    Yukawa's candidates under Auto (PlaneWave's rule, no smallest degree, no 5π bound); `level_degrees` keeps a
+    candidate's waves where the model puts them at most the Batched rule's M2L, on the agreed diagonal and level
+    shapes, and the level has V pairs, else that M2L at p_l, not raised; the wave counts cached, computed on the
+    pool; `HelmholtzOperator::{with_yukawa_m2l_costs, yukawa_m2l_costs, yukawa_wave_choice}`,
+    `HelmholtzFmmBuilder::yukawa_m2l_costs` (agreed, max); the V rule prices candidates as the Batched rule's
+    M2L; `plane_wave_min_degree` stays `None` on Yukawa. Module docs, crate notes.
+  - `tetraleaf-validate`: `Row::yukawa_waves`, the table "Yukawa's waves" of `--levels`.
+  - `tools/helmholtz/ch2-1d3b-runs.sh` (levels, sweep, sweep-large, accuracy, time, worst) and
+    `ch2-1d3b-tables.py` (fit with held-out directories, choice, sweep, time, accuracy, worst; on `common.py`).
+  - Report `tetraleaf-validate/results/helmholtz-ch2-1d3b.md`; record `docs/helmholtz/tasks/CH2.1d3b.md`.
+- Results (Kathleen 687116, 687121, 687122, 1 × 40; locust, 1 × 72):
+  - **The model** (thread-ns of a level call): the waves t (a q³ + b W q) + c P W at p_w, Rotation
+    t a q² + P (b + c q³), Batched q⁴ (P (a + b/max(m̂, ½)) + c t + 316 d), per class, fitted on 528–557
+    levels (CH2.1d3a's and this task's).
+  - **The choice on the measured levels**: 1.017×, 1.013×, 1.007× the per-level best (AVX-512, AVX2, NEON),
+    Auto without waves 1.259×, 1.244×, 1.766×. Held out (fitted on CH2.1d3a's levels): 1.039×, 1.022×,
+    1.013× against 1.534×, 1.495×, 1.322×.
+  - **Time**: the 114 cases 0.945× Auto without waves (AVX-512; at most 1.139); the 10⁵ sweep 0.891×,
+    0.922×, 0.949×, the 10⁶ 0.895×, 0.922× (x86); NEON's 10⁶ 0.902×; NEON's 114 cases 0.977× (at most 1.168, near Laplace at 10⁻⁶,
+    the V rule's plan on candidates).
+  - **Accuracy**: the 114 cases within ε (0.219 ε), 0.645× Rotation's errors, nine above 1.1 named (five of
+    CH2.1d2b's causes; three from the V rule's grouping on dropped candidates, ∇φ 1.265× at 0.066 ε); the
+    constant density's 90 worst cases within ε, worst box 70.51 → 36.05 ε.
+  - **The V rule on candidates**: priced as waves (first round) or at the cheaper of the two (second) it lost
+    up to 1.555× and 1.41× where the waves were dropped; priced as the Batched rule's M2L (adopted) the loss is
+    the grouping's on candidates the model leaves (up to 1.22×, 15 of 324 sweep cases above 1.10), and where waves are kept PlaneWave's plan can be faster (NEON 0.60× on W3 at
+    κD = 1, 10⁻⁶): CH2.1d3c's Also.
+- Tests:
+  - `operator_yukawa.rs`' unit tests (the levels by hand, the choice); `wave_levels_are_the_operators` (Yukawa
+    under Auto: the operator's levels at free waves, a subset at the machine's costs; 43.5 → 56 s in debug).
+  - `tests/helmholtz/plane_wave.rs` `yukawas_auto_waves_by_the_model` (free and dear waves, a split by hand,
+    the unraised degree where a level is left, either order, pruned, f32, real k).
+  - `tests/helmholtz_fmm.rs` `check_yukawa_auto_waves` (the term's scenarios and the cube at κD = 150: the
+    agreed costs, each choice by hand on the FMM's shapes, within the bound and `PLANE_WAVE_RATIO` of
+    Rotation's, 2 threads and the one-rank FMM, free waves PlaneWave's levels and bits, dear waves Auto
+    without waves' bits, the V rule's crossovers); `default_builder` names Auto's waves off on Yukawa;
+    `check_yukawa_auto_levels` reads the choice.
+- Checks: `/verify` on the M6.
+  - fmt; Clippy default, examples, workspace (also `+stable`); docs (`-D warnings`): passed.
+  - At opt-level 1: `cargo test` (1,561) and `--workspace` (1,605) passed at 3dbd2b37; after the V rule's
+    last change `-p tetraleaf-exec -p tetraleaf-validate` (b0b4e836) and `helmholtz_fmm` (179752a4, 131 s)
+    passed; the MPI list at 2 and 4 ranks passed (b0b4e836; `helmholtz_fmm` 105.3 s and 99.6 s).
+  - Opt-level 0, one rank: `helmholtz_fmm` 2,003 s at load 2.2–4.6 (b0b4e836; CH2.1d3a 2,577 s at load
+    10–14; over the crate's one-minute budget, as before).
+  - A self-review by a subagent: no blocking code defect. Blocking in the report, fixed: the grouping's
+    bound (1.22×, not 1.14×), the sweeps' cases above 1.10 unnamed (now each by cause), §3's miss kinds and
+    Batched's bias; Clippy's `type_complexity` (found by `/verify` at HEAD). Fixed besides: a split by
+    named costs in the FMM test, PlaneWave's bits asserted, real k and a sparse level in the operator test,
+    the override's choice, stale notes; the cancelled rounds archived.
+  - `/verify` at d9e0af7f: fmt, docs, `cargo test` (1,561) and `--workspace` (1,605) at opt-level 1, the MPI
+    list at 2 and 4 ranks (`helmholtz_fmm` 233.3 s and 209.7 s) passed; Clippy after the alias (314430e6).
+- Decisions: questions 1–4 of the report's §10 signed off 2026-12-03, "Q1-4 as recommended": the rule as
+  Auto's default on Yukawa with its constants; no 5π bound on Yukawa; the halving CH2.1d3d off the list; the
+  V rule's pricing as built, its pricing by the M2L run left to CH2.1d3c. Proposal §5.5 amended (Appendix A).
+- Laplace: not touched (the Helmholtz modules of `tetraleaf-exec`, the harness, `tools/helmholtz/`).
+- Follow-ups: CH2.1d3c's Also (the V rule's price and grouping on wave candidates); CH2.1d3d (the waves'
+  halving, off the list). CH2.1d3c is next on the list.

@@ -865,7 +865,14 @@ runs Batched on a Yukawa level where p_l is at most Yukawa's crossover (14 on AV
 NEON, 10 on the scalar kernel) and the level's mean columns reach Yukawa's m*(p) (CH4.0's fit at a
 margin of 1.2 on x86 and 1.45 on NEON), else Rotation; the crossover sits below the pairs' because
 levels at full threads lose from p = 15, and the rule reads no thread count (constraint 9). No waves
-under Auto on Yukawa until CH2.1d3b (`tetraleaf-validate/results/helmholtz-ch2-1d3a.md`).
+under Auto on Yukawa until CH2.1d3b (`tetraleaf-validate/results/helmholtz-ch2-1d3a.md`). Since CH2.1d3b
+(amended at CH2.1d3b) Auto on Yukawa also takes the exponential M2L by a cost model rather than a degree:
+every level PlaneWave's rule gives a quadrature is a candidate (no bound on Im κ_l, unlike D8's 5π for
+real and complex k), and after the plan a candidate keeps its waves where the model of the machine class
+(thread-ns of a level call, the waves on their count W per direction, which damping cuts, at p_w; Rotation
+and Batched on the level's V lists) puts them at most the Batched rule's M2L at p_l; the V rule prices
+candidates as that M2L. Their conjugate symmetry is left to a task off the priority list
+(`tetraleaf-validate/results/helmholtz-ch2-1d3b.md`).
 
 ### 5.6 Complex wavenumber
 
@@ -2213,6 +2220,11 @@ these.
   on Yukawa by its own Batched rule: crossover 14 x86, 12 NEON, 10 scalar; m* at μ = 1.2 x86, 1.45
   NEON; no waves until CH2.1d3b). The sweep's misses against 1.10 accepted as named and the V rule's
   price under Auto left to CH2.1d3c need no proposal text.
+- **Amended at CH2.1d3b, 2026-12-03** (`tetraleaf-validate/results/helmholtz-ch2-1d3b.md`; PR #292, its
+  questions 1–4, signed off by the user, "Q1-4 as recommended"): Section 5.5, the last paragraph (Auto on
+  Yukawa takes the waves by a cost model per machine class on the wave count, after the plan; no 5π bound
+  on Yukawa; the V rule prices candidates as the Batched rule's M2L; the halving off the list). The V
+  rule's pricing by the M2L the operator runs, left to CH2.1d3c, needs no proposal text.
 
 ## Appendix B. The stability check behind Section 3.6
 

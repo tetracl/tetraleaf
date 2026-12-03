@@ -137,9 +137,9 @@ use super::{
     HelmholtzDiagonal, HelmholtzM2l, HelmholtzOperator, HelmholtzPhiStep, LevelShape, M2lOverride,
     OperatorError, Output, OverrideError, PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit,
     Pruning, PruningError, RcrSplit, TableTimings, TransferBuild, Wavenumber, WavenumberKind,
-    auto_batched_max_degree, auto_batched_min_columns, auto_plane_wave_min_degree,
-    auto_yukawa_batched_max_degree, auto_yukawa_batched_min_columns, diagonal_costs,
-    min_leaf_level, offset_class, pruned_levels,
+    YUKAWA_M2L_COST_CONSTANTS, YukawaM2lCosts, auto_batched_max_degree, auto_batched_min_columns,
+    auto_plane_wave_min_degree, auto_yukawa_batched_max_degree, auto_yukawa_batched_min_columns,
+    diagonal_costs, min_leaf_level, offset_class, pruned_levels, yukawa_m2l_costs,
 };
 use crate::fmm::{FmmError, PointSet, SettingsError};
 use crate::geometry::{Domain, radius};
@@ -510,6 +510,7 @@ pub struct HelmholtzFmmBuilder {
     diagonal: HelmholtzDiagonal,
     diagonal_build: TransferBuild,
     diagonal_costs: Option<DiagonalCosts>,
+    yukawa_m2l_costs: Option<YukawaM2lCosts>,
     v_costs: Option<VCosts>,
     diagonal_budget: usize,
     diagonal_chunk: Option<usize>,
@@ -579,6 +580,7 @@ impl HelmholtzFmmBuilder {
             diagonal: HelmholtzDiagonal::Auto,
             diagonal_build: DEFAULT_DIAGONAL_BUILD,
             diagonal_costs: None,
+            yukawa_m2l_costs: None,
             v_costs: None,
             diagonal_budget: DEFAULT_SIGNATURE_NODE_BUDGET,
             diagonal_chunk: None,
@@ -973,6 +975,15 @@ impl HelmholtzFmmBuilder {
         self
     }
 
+    /// The cost model of [`HelmholtzM2l::Auto`]'s waves on Yukawa (Helmholtz CH2.1d3b; default
+    /// `None`: `yukawa_m2l_costs` of the P2P kernel's ISA), agreed over the ranks (the largest of
+    /// each constant), for the measurements and the tests
+    /// (`HelmholtzOperator::with_yukawa_m2l_costs`). Real and complex k ignore it.
+    pub fn yukawa_m2l_costs(mut self, costs: Option<YukawaM2lCosts>) -> Self {
+        self.yukawa_m2l_costs = costs;
+        self
+    }
+
     /// The bytes per node of a diagonal level call's scratch (default
     /// [`DEFAULT_SIGNATURE_NODE_BUDGET`]; proposal §2, constraint 7; Helmholtz CH4.2b1): each
     /// rank's share is the budget over the ranks per node, and a level takes the diagonal form
@@ -1344,6 +1355,14 @@ impl HelmholtzFmmBuilder {
         let mut agreed = [0.0f64; DIAGONAL_COST_CONSTANTS];
         comm.all_reduce_into(&local[..], &mut agreed[..], SystemOperation::max());
         let costs = DiagonalCosts::from_array(agreed);
+        // The cost model of Auto's waves on Yukawa (Helmholtz CH2.1d3b), agreed alike.
+        let local = self
+            .yukawa_m2l_costs
+            .unwrap_or_else(|| yukawa_m2l_costs(isa))
+            .to_array();
+        let mut agreed = [0.0f64; YUKAWA_M2L_COST_CONSTANTS];
+        comm.all_reduce_into(&local[..], &mut agreed[..], SystemOperation::max());
+        let yukawa_costs = YukawaM2lCosts::from_array(agreed);
         // On Yukawa each level's waves read the degree rule's term (Helmholtz CH2.1d2b), as the
         // operator's do (`with_plane_wave_term`).
         let wave_settings = WaveSettings {
@@ -1410,10 +1429,16 @@ impl HelmholtzFmmBuilder {
         let raised_waves: Vec<bool> = (0..degrees.len())
             .map(|l| waves[l] && wave_degree(l) > degrees[l])
             .collect();
+        // On Yukawa under Auto the levels with waves are candidates, which the operator's cost
+        // model may give to Batched or Rotation after the plan (Helmholtz CH2.1d3b): priced as
+        // the Batched rule's M2L, as Auto without waves prices them (Yukawa's own V costs are
+        // CH2.1d3c's), never as the waves; their V pairs still convert per (parent, source).
+        let yukawa_auto = yukawa && self.m2l == HelmholtzM2l::Auto;
         let raised_levels: Vec<bool> = raised_waves
             .iter()
             .map(|&raised| {
                 raised
+                    && !yukawa_auto
                     && self.near_v == VNear::CostModel
                     && self.v_raised_price == VRaisedPrice::PerBox
             })
@@ -1427,18 +1452,25 @@ impl HelmholtzFmmBuilder {
                 VNear::Crossover(n) => n,
                 VNear::CostModel => {
                     let p = degrees[l];
-                    let (m2l, p) = if waves[l] {
-                        (HelmholtzM2l::PlaneWave, wave_degree(l))
-                    } else {
-                        let cheapest = match self.m2l {
-                            // Yukawa's crossover its own (Helmholtz CH2.1d3a).
-                            HelmholtzM2l::Auto if p <= max_degree as usize => HelmholtzM2l::Batched,
-                            HelmholtzM2l::Auto | HelmholtzM2l::PlaneWave => HelmholtzM2l::Rotation,
-                            m2l => m2l,
-                        };
-                        (cheapest, p)
+                    let cheapest = match self.m2l {
+                        // Yukawa's crossover its own (Helmholtz CH2.1d3a).
+                        HelmholtzM2l::Auto if p <= max_degree as usize => HelmholtzM2l::Batched,
+                        HelmholtzM2l::Auto | HelmholtzM2l::PlaneWave => HelmholtzM2l::Rotation,
+                        m2l => m2l,
                     };
-                    v_crossover(&v_cost_model, m2l, p, self.gradients)
+                    let other = v_crossover(&v_cost_model, cheapest, p, self.gradients);
+                    if !waves[l] {
+                        other
+                    } else {
+                        let waves = v_crossover(
+                            &v_cost_model,
+                            HelmholtzM2l::PlaneWave,
+                            wave_degree(l),
+                            self.gradients,
+                        );
+                        // A Yukawa candidate: the Batched rule's M2L (Helmholtz CH2.1d3b).
+                        if yukawa_auto { other } else { waves }
+                    }
                 }
             })
             .collect();
@@ -1716,6 +1748,7 @@ impl HelmholtzFmmBuilder {
         .with_diagonal_sources(Some(diagonal_sources))
         .with_diagonal_costs(Some(costs))
         .with_diagonal_shapes(Some(diagonal_shapes))
+        .with_yukawa_m2l_costs(Some(yukawa_costs))
         .with_diagonal_chunk(self.diagonal_chunk)
         .with_diagonal_build(self.diagonal_build)
         .with_diagonal(self.diagonal)

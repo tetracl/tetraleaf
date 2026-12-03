@@ -1019,7 +1019,7 @@ below in "The table store").
   `P2pKernel::evaluate_yukawa` per column (`p2p::p2p_yukawa` under `Reference`), P2M and L2P
   `Densities`' reference calls (P2M the batched kernel since CH2.1c, L2P since CH2.1e, above). M2L: Rotation and Dense (`DenseM2l::select_for` with one local
   plane); `Auto` ran Rotation on every level until CH2.1d3a (`max_degree` and `plane_wave_min_degree` `None`; below), no
-  level takes the waves (`wave_levels` gives none for Re k = 0) or the diagonal form, whatever
+  level took the waves (`wave_levels` gave none for Re k = 0) until CH2.1d2 and CH2.1d3b (below), and none takes the diagonal form, whatever
   `HelmholtzDiagonal` says (proposal §5.5); PlaneWave panicked in `with_m2l` and was
   `HelmholtzFmmError::YukawaM2l` from the builder until CH2.1d2 (Batched and Classes until CH2.1d1,
   below).
@@ -1047,7 +1047,7 @@ below in "The table store").
   Since Helmholtz CH2.1d2 (docs/helmholtz/tasks/CH2.1d2.md; tetraleaf-validate/results/helmholtz-ch2-1d2.md)
   Yukawa runs `HelmholtzM2l::PlaneWave` too, on `tetraleaf_tables`' Yukawa levels (`pair`'s "Yukawa":
   a real multipole per charge column in, a real local out): `wave_levels` gives Yukawa its levels
-  under PlaneWave alone (Auto on Yukawa takes no waves: CH2.1d3a below, CH2.1d3b), by the same rule as real k
+  under PlaneWave alone (Auto on Yukawa took none until CH2.1d3b, below), by the same rule as real k
   (a level of κ_l beyond Im κ = 12π on RCR); `yukawa_serves` and `HelmholtzFmmError::YukawaM2l` are
   gone (every setting serves Yukawa); the level call and the pair body take `multipole_columns` and
   size the locals by `PlaneWaveLevel::local_planes`; no level from 0 to the pruned count takes waves
@@ -1086,7 +1086,7 @@ below in "The table store").
   (one plane in and out whatever the charges: a class beside the real classes' planes), read by k's kind
   in the kernel (`auto_max_degree`, `auto_min_columns`) and the builder (agreed over the ranks as the
   real classes' are; the V rule's cheapest M2L under Auto Batched to that crossover); no waves under Auto
-  on Yukawa (`wave_levels` none, `plane_wave_min_degree` `None`: CH2.1d3b). `tests/helmholtz/dense.rs`
+  on Yukawa until CH2.1d3b (below; `plane_wave_min_degree` stays `None`). `tests/helmholtz/dense.rs`
   (`yukawa_auto_by_the_rule`: every ISA and the reference, real and complex charges, either order of the
   calls, fused Batched's bits at most the crossover, Rotation's above and on a sparse level;
   `yukawas_constants_are_ordered`); `tests/helmholtz/plane_wave.rs` (`yukawas_levels_with_waves`: Auto no
@@ -1096,6 +1096,33 @@ below in "The table store").
   (x86: crossover 14, m* at μ = 1.2; NEON: 12, μ = 1.45; scalar 10 with NEON's table) are the pair fits
   of CH4.0's method cut where the levels at full threads still win (the report's §4); the rule reads no
   thread count, so on one thread it leaves some p = 15–18 levels' gains to Rotation.
+  Since Helmholtz CH2.1d3b (docs/helmholtz/tasks/CH2.1d3b.md; tetraleaf-validate/results/helmholtz-ch2-1d3b.md)
+  Auto with its waves (`auto_plane_wave`, the default; f64) also takes the exponential M2L on Yukawa, by a
+  cost model, no degree: `wave_levels` gives every level PlaneWave's rule gives a quadrature as a
+  candidate (no smallest degree, no 5π bound; the builder's V rule reads them before the plan), and
+  `level_degrees` keeps a candidate's waves where `YukawaM2lCosts` of the column kernel's ISA
+  (`yukawa_m2l_costs`: `YUKAWA_M2L_COSTS_AVX512`, `_AVX2`, `_NEON`, the M6 and the scalar kernel
+  NEON's; thread-ns of a level call, the waves t (a q³ + b W q) + c P W at p_w with W the quadrature's
+  `wave_count`, Rotation t a q² + P (b + c q³), Batched q⁴ (P (a + b/max(m̂, ½)) + c t + 316 d)) puts the
+  waves at most the level of the M2L the Batched rule gives at p_l, on the agreed diagonal shapes (t, P)
+  and level shapes (m̂), and the level has V pairs (`yukawa_wave_choice`); else that M2L at p_l, not
+  raised. `with_yukawa_m2l_costs`, `yukawa_m2l_costs`, `yukawa_wave_choice(level)` (the report per
+  candidate); `HelmholtzFmmBuilder::yukawa_m2l_costs` (agreed over the ranks, max). `plane_wave_min_degree`
+  stays `None` on Yukawa. `tests/helmholtz_fmm.rs`'s `default_builder` names Auto's waves off on Yukawa
+  (the settings before; real and complex k keep D8's), and `check_yukawa_auto_levels` reads the choice.
+  Tests: the unit tests of `operator_yukawa.rs` (the levels by hand, the choice) and
+  `wave_levels_are_the_operators` (Yukawa's candidates, the operator's levels at free waves, a subset at the
+  machine's costs; 43.5 → 56 s in debug on the M6); `tests/helmholtz/plane_wave.rs`
+  (`yukawas_auto_waves_by_the_model`: free waves PlaneWave's levels, degrees and translation degrees, dear
+  ones Auto without waves, named costs that split the levels by their wave counts by hand, the unraised
+  degree where the model leaves a level, either order, pruned, f32, real k); `check_yukawa_auto_waves` in
+  `tests/helmholtz_fmm.rs` (`yukawa_term_scenarios` and the cube at κD = 150: the agreed costs, each
+  candidate's choice by hand on the FMM's shapes, within the bound and `PLANE_WAVE_RATIO` of Rotation's, 2
+  threads and the one-rank FMM bit for bit, free waves PlaneWave's levels and bits, dear waves Auto without
+  waves bit for bit, the V rule's crossovers the Batched rule's M2L's; named costs that split the candidates
+  by their wave counts on every machine: the levels kept where W ≤ R, within the bound and the ratio, the
+  one-rank FMM; free waves PlaneWave's bits asserted on some scenario). `helmholtz_fmm` at one rank, opt-level 1:
+  126 s on the M6.
 - The table store (Helmholtz CH2.2a; the `helmholtz::operator` module docs, "The table store";
   docs/helmholtz/tasks/CH2.2a.md; tetraleaf-validate/results/helmholtz-ch2-2a.md):
   `HelmholtzOperator::{with_table_store, with_table_store_option, table_store, table_build}`,

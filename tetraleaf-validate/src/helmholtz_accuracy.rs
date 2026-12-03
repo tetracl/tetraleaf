@@ -102,7 +102,7 @@ use tetraleaf_exec::helmholtz::{
     HelmholtzFmmBuilder, HelmholtzFmmError, HelmholtzM2l, HelmholtzPhiStep, LevelShape,
     M2lOverride, Output, PlaneWaveCounts, PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit,
     PlaneWaveTimes, Pruning, RcrSplit, TableStores, TransferBuild, VAfterPlan, VCosts, VNear,
-    VRaisedPrice, Wavenumber, WxNear, diagonal_rule_classes,
+    VRaisedPrice, Wavenumber, WxNear, YukawaWaveChoice, diagonal_rule_classes,
 };
 use tetraleaf_exec::operator::{M2L_BLOCK_TARGETS, MulAdd, P2pChoice};
 use tetraleaf_math::Complex;
@@ -925,6 +925,11 @@ pub struct Row {
     /// Per level, its waves per direction Σₖ Nₖ under [`HelmholtzM2l::PlaneWave`], 0 where
     /// it ran RCR (and under every other setting; Helmholtz CH6.2e).
     pub plane_wave_waves: Vec<usize>,
+    /// Per level, Auto's choice on Yukawa where the level was a candidate for the waves
+    /// (`HelmholtzOperator::yukawa_wave_choice`, Helmholtz CH2.1d3b: the wave count, the waves'
+    /// degree, the cost model's waves and other M2L in thread-ns, and whether it kept the waves),
+    /// `None` elsewhere and under every other setting.
+    pub yukawa_waves: Vec<Option<YukawaWaveChoice>>,
     /// The ranks.
     pub ranks: usize,
     /// The levels of the tree.
@@ -1802,6 +1807,9 @@ pub fn run_output<C: CommunicatorCollectives>(
             .collect(),
         plane_wave_waves: (0..fmm.nlevels())
             .map(|l| fmm.operator().plane_wave_waves(l))
+            .collect(),
+        yukawa_waves: (0..fmm.nlevels())
+            .map(|l| fmm.operator().yukawa_wave_choice(l))
             .collect(),
         ranks: size,
         levels: fmm.nlevels(),

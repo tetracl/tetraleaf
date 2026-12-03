@@ -63,7 +63,9 @@
 //!   (`auto ≤ d`). Also (Helmholtz CH6.2h) `auto-pw`, Auto with the exponential M2L from the
 //!   rule's smallest degree (`HelmholtzFmmBuilder::auto_plane_wave`), and `auto-pw:<e>` from
 //!   degree e, each at each split of `--split`; the column `auto ≤ d, pw ≥ e: …`; `auto`
-//!   names the setting off whatever the library's default. Also (Helmholtz CH6.1e) `planewave`, the exponential M2L with each level's
+//!   names the setting off whatever the library's default. On Yukawa `auto` is so Helmholtz
+//!   CH2.1d3a's rule (Batched or Rotation), and `auto-pw` Auto with its waves by the cost model of
+//!   Helmholtz CH2.1d3b, the library's default since, which reads no smallest degree. Also (Helmholtz CH6.1e) `planewave`, the exponential M2L with each level's
 //!   quadrature by the rule, `planewave:<1|2|3>`, that iprec on every level whose κ_l = k w_l
 //!   lies in the quadrature's tables, and `planewave-scan`: Rotation, then each such level
 //!   ≥ 2 at iprec 1, 2 and 3 alone, the other levels Rotation; the column names the levels
@@ -207,7 +209,10 @@
 //!   without it. A table "Time rule" (Helmholtz CH4.3b1, `Row::diagonal_model`) before it has a
 //!   row per run with the form and level with V pairs: k a, the bound's classes, the classes
 //!   taken, the M2L that ran and its seconds, and the time rule's model of the level by the
-//!   form, by RCR and by the waves (seconds over ranks × threads) with its choice.
+//!   form, by RCR and by the waves (seconds over ranks × threads) with its choice. A table
+//!   "Yukawa's waves" (Helmholtz CH2.1d3b, `Row::yukawa_waves`) has a row per run and candidate
+//!   level of Auto on Yukawa: the degrees, the wave count, the V pairs, the cost model's waves and
+//!   other M2L (seconds over ranks × threads), its choice, the M2L that ran and its seconds.
 //! - `--diagonal-build direct|interpolated,…` (Helmholtz CH4.2c2,
 //!   `HelmholtzFmmBuilder::diagonal_build`): the diagonal M2L's transfer functions per sample
 //!   (`direct`, the harness's default, so that CH4.2b2's runs repeat) or interpolated in ŝ · t̂
@@ -1251,6 +1256,7 @@ fn main() {
     let mut family_rows: Vec<String> = Vec::new();
     let mut diagonal_rows: Vec<String> = Vec::new();
     let mut time_rows: Vec<String> = Vec::new();
+    let mut yukawa_rows: Vec<String> = Vec::new();
     let mut leaf_operators: Vec<String> = Vec::new();
     let mut kind_rows: Vec<String> = Vec::new();
     // Whether `--leaf-size` and `--c-leaf` named a value (Helmholtz CH4.0d3): the column
@@ -1575,6 +1581,38 @@ fn main() {
                     })
                     .collect()
                 };
+            // `--levels`: the rows of the table "Yukawa's waves" (Helmholtz CH2.1d3b), a row per
+            // candidate level of Auto on Yukawa.
+            let yukawa_lines = |row: &Row| -> Vec<String> {
+                let scale = 1e9 * (row.ranks * row.threads) as f64;
+                (0..row.levels)
+                    .filter_map(|l| row.yukawa_waves[l].map(|c| (l, c)))
+                    .map(|(l, c)| {
+                        let other = match c.other {
+                            HelmholtzM2l::Batched => "batched",
+                            _ => "rotation",
+                        };
+                        format!(
+                            "| {} | {} | {kd_string} | {degrees_name} | {} | {} × {} | {l} | {} \
+                             | {} | {} | {} | {other} | {:.6} | {:.6} | {} | {} | {:.6} |",
+                            workload.name(),
+                            problem.len(),
+                            setting_name(row),
+                            row.ranks,
+                            row.threads,
+                            if c.taken { c.degree } else { row.degrees[l] },
+                            c.degree,
+                            c.waves,
+                            row.v_pairs[l],
+                            c.waves_cost / scale,
+                            c.other_cost / scale,
+                            if c.taken { "waves" } else { other },
+                            level_m2l(row, l),
+                            row.m2l_seconds[l],
+                        )
+                    })
+                    .collect()
+            };
             // The row of the table "Empty boxes" (Helmholtz CH4.0d1).
             let left_out_line = |row: &Row| -> String {
                 let [boxes, v, x, w, l2l, v_sources, w_sources, m2m] = row.left_out;
@@ -2182,6 +2220,7 @@ fn main() {
                                                     scratch_rows.extend(scratch_lines(&row));
                                                     diagonal_rows.extend(diagonal_lines(&row));
                                                     time_rows.extend(time_lines(&row));
+                                                    yukawa_rows.extend(yukawa_lines(&row));
                                                     kind_rows.extend(kind_lines(&row));
                                                 }
                                                 left_out.push(left_out_line(&row));
@@ -2354,6 +2393,31 @@ fn main() {
                  | ---: | ---: | ---: | ---: | ---: | --- |"
             );
             for line in &time_rows {
+                println!("{line}");
+            }
+            println!();
+        }
+        if !yukawa_rows.is_empty() {
+            println!("## Yukawa's waves");
+            println!();
+            println!(
+                "Per candidate level of Auto on Yukawa (Helmholtz CH2.1d3b, \
+                 `HelmholtzOperator::yukawa_wave_choice`): the degree run, the waves' degree p_w, \
+                 their count per direction W, the V pairs, the M2L the level runs without them \
+                 (Yukawa's Batched rule at the degree given), the cost model's waves and that \
+                 M2L (seconds: thread-ns over ranks × threads, on the agreed shape), the model's \
+                 choice, the M2L that ran and its seconds."
+            );
+            println!();
+            println!(
+                "| Workload | N | kD | degrees | M2L | ranks × threads | level | p | p_w | W \
+                 | V pairs | other | model waves s | model other s | choice | ran | M2L s |"
+            );
+            println!(
+                "| --- | ---: | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | --- \
+                 | ---: | ---: | --- | --- | ---: |"
+            );
+            for line in &yukawa_rows {
                 println!("{line}");
             }
             println!();

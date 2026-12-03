@@ -10,8 +10,9 @@
 use tetraleaf_exec::geometry::Domain;
 use tetraleaf_exec::helmholtz::{
     AUTO_PLANE_WAVE_MAX_IM_KAPPA, CH2_3D2_YUKAWA, ChargeKind, DegreeRule, Densities, HelmholtzM2l,
-    HelmholtzOperator, MIN_BUFFER_BOXES, PlaneWaveCounts, PlaneWavePrecision, PlaneWaveRaise,
-    PlaneWaveSplit, Wavenumber, auto_batched_max_degree, auto_plane_wave_min_degree,
+    HelmholtzOperator, LevelShape, MIN_BUFFER_BOXES, PlaneWaveCounts, PlaneWavePrecision,
+    PlaneWaveRaise, PlaneWaveSplit, Wavenumber, YukawaM2lCosts, auto_batched_max_degree,
+    auto_plane_wave_min_degree, auto_yukawa_batched_max_degree,
 };
 use tetraleaf_exec::operator::P2pChoice;
 use tetraleaf_math::{Complex, Layout};
@@ -98,8 +99,9 @@ fn the_rule_chooses_each_levels_precision() {
 
 /// Yukawa (Helmholtz CH2.1d2): under PlaneWave the levels with waves by the same rule as for
 /// real k (κ_l = iκ̂ w_l on the imaginary axis), a level of κ_l beyond Im κ = 12π on Rotation;
-/// Auto on Yukawa takes no waves, even from a smallest degree of 0 (it runs Batched or Rotation,
-/// Helmholtz CH2.1d3a; its waves are CH2.1d3b's).
+/// Auto on Yukawa with the waves too dear takes none, even from a smallest degree of 0 (it runs
+/// Batched or Rotation, Helmholtz CH2.1d3a; its waves by the cost model since CH2.1d3b,
+/// `yukawas_auto_waves_by_the_model`).
 #[test]
 fn yukawas_levels_with_waves() {
     let iprec2 = Some(Iprec2);
@@ -131,12 +133,13 @@ fn yukawas_levels_with_waves() {
         [None, None, None, iprec2, iprec2, None]
     );
     assert_eq!(strong.m2l_on(2), HelmholtzM2l::Rotation);
-    // Auto: no waves on Yukawa, even from degree 0.
+    // Auto with the waves too dear: no waves on Yukawa, even from degree 0.
     let densities = Densities::new(k.kind(), ChargeKind::Real, 1);
     let auto = HelmholtzOperator::<f64>::new(k, densities, &domain(), &DEGREES, false, 8)
         .unwrap()
         .with_plane_wave_tolerance(Some(1e-6))
         .with_m2l_plane_wave_min_degree(Some(0))
+        .with_yukawa_m2l_costs(Some(DEAR_WAVES))
         .with_m2l(HelmholtzM2l::Auto, 0);
     assert_eq!(precisions(&auto), [None; 6]);
     assert_eq!(auto.plane_wave_bytes(), 0);
@@ -168,6 +171,188 @@ fn yukawas_levels_with_waves() {
         (3..6).map(|l| whole.degree(l)).collect::<Vec<_>>()
     );
     assert!(pruned.plane_wave_bytes() < whole.plane_wave_bytes());
+}
+
+/// Costs under which Auto's cost model on Yukawa keeps every candidate level's waves.
+const FREE_WAVES: YukawaM2lCosts = YukawaM2lCosts {
+    waves: [0.0; 3],
+    rotation: [1.0; 3],
+    batched: [1.0; 4],
+};
+
+/// Costs under which it keeps none.
+const DEAR_WAVES: YukawaM2lCosts = YukawaM2lCosts {
+    waves: [1e9; 3],
+    rotation: [1.0; 3],
+    batched: [1.0; 4],
+};
+
+/// Auto's waves on Yukawa by the cost model (Helmholtz CH2.1d3b): the candidates are PlaneWave's
+/// rule's levels (precisions, raised degrees and translation degrees), every one kept at free
+/// waves and none at dear ones (then CH2.1d3a's levels and degrees, those of Auto without waves);
+/// named costs that split the levels by their wave counts, the model by hand on the operator's
+/// shape (the uniform level's without the builder's), the waves' count each level's quadrature's;
+/// the other M2L Batched to Yukawa's crossover, Rotation above it and on a sparse level (named
+/// level shapes); either order of the setters; pruned levels none; f32 none; real k, real and
+/// complex charges, no choice and the same levels under free and dear costs.
+#[test]
+fn yukawas_auto_waves_by_the_model() {
+    // κ̂₀ = 10: κ_l = 20i · 2⁻ˡ in the tables on levels 2–5.
+    let k = Wavenumber::new(0.0, 20.0).unwrap();
+    let degrees = [0, 0, 6, 10, 15, 22];
+    let build = |m2l: HelmholtzM2l, epsilon: f64, costs: Option<YukawaM2lCosts>| {
+        let densities = Densities::new(k.kind(), ChargeKind::Real, 1);
+        HelmholtzOperator::<f64>::new(k, densities, &domain(), &degrees, false, 8)
+            .unwrap()
+            .with_plane_wave_tolerance(Some(epsilon))
+            .with_yukawa_m2l_costs(costs)
+            .with_m2l(m2l, 0)
+    };
+    let levels = |op: &HelmholtzOperator<f64>| {
+        (0..op.nlevels())
+            .map(|l| (op.m2l_on(l), op.degree(l), op.translation_degree(l)))
+            .collect::<Vec<_>>()
+    };
+    for epsilon in [1e-6, 1e-7] {
+        let plane_wave = build(HelmholtzM2l::PlaneWave, epsilon, None);
+        let free = build(HelmholtzM2l::Auto, epsilon, Some(FREE_WAVES));
+        let candidates: Vec<usize> = (2..6)
+            .filter(|&l| plane_wave.plane_wave_precision(l).is_some())
+            .collect();
+        assert!(candidates.len() >= 3, "{epsilon:e}: {candidates:?}");
+        assert_eq!(precisions(&free), precisions(&plane_wave), "{epsilon:e}");
+        assert_eq!(levels(&free), levels(&plane_wave), "{epsilon:e}");
+        // At 10⁻⁷ the waves are raised to 28 or more.
+        if epsilon < 1e-6 {
+            assert!(candidates.iter().all(|&l| free.degree(l) >= 28));
+        }
+        for (l, &degree) in degrees.iter().enumerate() {
+            let choice = free.yukawa_wave_choice(l);
+            assert_eq!(choice.is_some(), candidates.contains(&l), "level {l}");
+            if let Some(c) = choice {
+                assert!(c.taken);
+                assert_eq!(c.waves, plane_wave.plane_wave_waves(l), "level {l}");
+                assert_eq!(c.degree, plane_wave.degree(l));
+                let other = if degree <= auto_yukawa_batched_max_degree(Isa::detect()) {
+                    HelmholtzM2l::Batched
+                } else {
+                    HelmholtzM2l::Rotation
+                };
+                assert_eq!(c.other, other, "level {l}");
+            }
+        }
+        // Dear waves: Auto without waves, level for level and degree for degree.
+        let dear = build(HelmholtzM2l::Auto, epsilon, Some(DEAR_WAVES));
+        let without = build(HelmholtzM2l::Auto, epsilon, None).with_auto_plane_wave(false);
+        assert_eq!(precisions(&dear), [None; 6]);
+        assert_eq!(levels(&dear), levels(&without), "{epsilon:e}");
+        assert_eq!(dear.plane_wave_bytes(), 0);
+        assert!(
+            candidates
+                .iter()
+                .all(|&l| dear.yukawa_wave_choice(l).is_some_and(|c| !c.taken))
+        );
+        assert!(without.yukawa_wave_choice(2).is_none());
+        // Either order of the setters.
+        let after =
+            build(HelmholtzM2l::Auto, epsilon, None).with_yukawa_m2l_costs(Some(FREE_WAVES));
+        assert_eq!(levels(&after), levels(&free));
+        assert_eq!(after.yukawa_m2l_costs(), FREE_WAVES);
+    }
+    // Named costs that split the candidates by their wave counts: the waves at c P W, Rotation
+    // at P R (the crossover named 0, so Rotation everywhere), R between two levels' counts; at
+    // 10⁻⁷ a level the model leaves runs at the degree given, not raised.
+    for epsilon in [1e-6, 1e-7] {
+        let base = build(HelmholtzM2l::Auto, epsilon, Some(FREE_WAVES));
+        let mut counts: Vec<(usize, usize)> = (2..6)
+            .filter_map(|l| base.yukawa_wave_choice(l).map(|c| (c.waves, l)))
+            .collect();
+        counts.sort();
+        let (low, high) = (counts[0], counts[counts.len() - 1]);
+        assert!(low.0 < high.0, "{epsilon:e}: {counts:?}");
+        let split = YukawaM2lCosts {
+            waves: [0.0, 0.0, 1.0],
+            rotation: [0.0, (low.0 + high.0) as f64 / 2.0, 0.0],
+            batched: [0.0; 4],
+        };
+        let named = build(HelmholtzM2l::Auto, epsilon, Some(split)).with_m2l_max_degree(Some(0));
+        for &(waves, l) in &counts {
+            let c = named.yukawa_wave_choice(l).unwrap();
+            assert_eq!(c.other, HelmholtzM2l::Rotation);
+            // The uniform level's shape: 8 targets, 1,512 pairs.
+            assert_eq!(c.waves_cost, 1512.0 * waves as f64, "level {l}");
+            assert_eq!(c.other_cost, 1512.0 * split.rotation[1], "level {l}");
+            assert_eq!(c.taken, 2 * waves <= low.0 + high.0, "level {l}");
+            assert_eq!(
+                named.plane_wave_precision(l).is_some(),
+                c.taken,
+                "level {l}"
+            );
+            let degree = if c.taken { base.degree(l) } else { degrees[l] };
+            assert_eq!(named.degree(l), degree, "{epsilon:e}, level {l}");
+        }
+        assert!(named.plane_wave_precision(low.1).is_some());
+        assert!(named.plane_wave_precision(high.1).is_none());
+        if epsilon < 1e-6 {
+            assert!(named.degree(low.1) >= 28);
+            assert!(base.degree(high.1) > degrees[high.1]);
+        }
+    }
+    // Pruned levels are no candidates.
+    let pruned = build(HelmholtzM2l::Auto, 1e-6, Some(FREE_WAVES)).with_pruned_levels(3);
+    assert!((0..3).all(|l| pruned.yukawa_wave_choice(l).is_none()));
+    assert!(pruned.yukawa_wave_choice(3).is_some_and(|c| c.taken));
+    // f32: no waves.
+    let densities = Densities::new(k.kind(), ChargeKind::Real, 1);
+    let single = HelmholtzOperator::<f32>::new(k, densities, &domain(), &degrees, false, 8)
+        .unwrap()
+        .with_plane_wave_tolerance(Some(1e-6))
+        .with_yukawa_m2l_costs(Some(FREE_WAVES))
+        .with_m2l(HelmholtzM2l::Auto, 0);
+    assert!((0..6).all(|l| single.plane_wave_precision(l).is_none()));
+    assert!((0..6).all(|l| single.yukawa_wave_choice(l).is_none()));
+    // A sparse level (CH4.0's term: m̂ below m*) is Rotation's within the crossover. A shape of
+    // one pair has m̂ ≈ 1, below m* from p = 9 on every class (1.5 and more; at p ≤ 8 x86's m* is
+    // below 1.1), so the check reads the candidates of degree 9 to the crossover.
+    let sparse = build(HelmholtzM2l::Auto, 1e-6, Some(DEAR_WAVES)).with_level_shapes(Some(vec![
+            LevelShape {
+                pairs: 1,
+                targets: 64
+            };
+            6
+        ]));
+    let within: Vec<usize> = (2..6)
+        .filter(|&l| (9..=auto_yukawa_batched_max_degree(Isa::detect())).contains(&degrees[l]))
+        .filter(|&l| sparse.yukawa_wave_choice(l).is_some())
+        .collect();
+    assert!(
+        !within.is_empty(),
+        "a candidate of degree 9 to the crossover"
+    );
+    for &l in &within {
+        let c = sparse.yukawa_wave_choice(l).unwrap();
+        assert_eq!(c.other, HelmholtzM2l::Rotation, "level {l}");
+    }
+    // Real k, real and complex charges: no choice of this model, and the same levels and degrees
+    // under free and dear costs.
+    let real_k = Wavenumber::new(20.0, 0.0).unwrap();
+    for kind in [ChargeKind::Real, ChargeKind::Complex] {
+        let real = |costs: YukawaM2lCosts| {
+            let densities = Densities::new(real_k.kind(), kind, 1);
+            HelmholtzOperator::<f64>::new(real_k, densities, &domain(), &degrees, false, 8)
+                .unwrap()
+                .with_plane_wave_tolerance(Some(1e-6))
+                .with_yukawa_m2l_costs(Some(costs))
+                .with_m2l(HelmholtzM2l::Auto, 0)
+        };
+        let (free, dear) = (real(FREE_WAVES), real(DEAR_WAVES));
+        assert!(
+            (0..6).all(|l| free.yukawa_wave_choice(l).is_none()),
+            "{kind:?}"
+        );
+        assert_eq!(precisions(&free), precisions(&dear), "{kind:?}");
+        assert_eq!(levels(&free), levels(&dear), "{kind:?}");
+    }
 }
 
 /// Yukawa's waves by the degree rule's term (Helmholtz CH2.1d2b): with the term each level's

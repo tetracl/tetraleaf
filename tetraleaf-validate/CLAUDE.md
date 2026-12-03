@@ -965,6 +965,16 @@ mirror on the levels; `sweep`, Auto's levels against the mirror and the levels' 
 Rotation launch by launch; `accuracy`; `worst`, against an earlier run's `defaults` rows). Its report is
 `results/helmholtz-ch2-1d3a.md`.
 
+Helmholtz CH2.1d3b (Auto's waves on Yukawa by a cost model; docs/helmholtz/tasks/CH2.1d3b.md) added
+`helmholtz_accuracy::Row::yukawa_waves` (per level Auto's choice on Yukawa, `yukawa_wave_choice`) and a
+table "Yukawa's waves" in `--levels` (per candidate level: the degrees, the wave count, the V pairs, the
+cost model's waves and other M2L in seconds over ranks × threads, its choice, the M2L that ran and its
+seconds). On Yukawa the example's `auto` is CH2.1d3a's rule (the waves named off) and `auto-pw` the cost
+model (the library's default). `tools/helmholtz/ch2-1d3b-runs.sh` runs the task's stages (`levels`,
+`sweep`, `sweep-large`, `accuracy`, `time`, `worst`), `ch2-1d3b-tables.py` fits the model (`fit`, with
+held-out directories) and makes the report's tables (`choice`, `sweep`, `time`, `accuracy`, `worst`). Its
+report is `results/helmholtz-ch2-1d3b.md`.
+
 Since Phase 3, building this crate, and so `cargo test -p tetraleaf-validate`, needs an MPI
 installation. Tests that run an FMM initialise MPI, at most one test per test
 executable (`tests/fmm_accuracy.rs`; `tests/helmholtz_accuracy.rs`; `tests/scaling.rs`, the smoke run of the `scaling`
