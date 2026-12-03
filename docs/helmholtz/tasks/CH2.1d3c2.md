@@ -179,14 +179,13 @@ under Auto on Yukawa (question 2).
 
 ## Pending runs
 
-- locust round 2 (c5ae09d6, after the wave counts' fix): `GATE=1 tools/helmholtz/ch2-1d3c2-runs.sh
-  /data/ucahtbe/logs/ch2-1d3c2/neon-r2 time sweep sweep-large`, started 2026-12-03 16:50 (pid file
-  `/data/ucahtbe/logs/ch2-1d3c2/run2.pid`). It decides NEON's build figures (round 1's carry the serial wave
-  counts); NEON's evaluations and errors are round 1's (the fix changes no bit).
+None. locust round 2 (c5ae09d6, after the wave counts' fix: `GATE=1 tools/helmholtz/ch2-1d3c2-runs.sh
+/data/ucahtbe/logs/ch2-1d3c2/neon-r2 time sweep sweep-large`, 2026-12-03 16:50–18:30, 1,176 launches, none
+failed) gave NEON's build figures (report §2.3).
 
 Done: Kathleen 687210 (`accuracy`, `fixed`, `time`, `sweep-large`, `worst`, `sweep`), 687209 (AVX2 sweeps),
 687224 (`raised`, `main` 78368d28 against the branch), 687225 and 687226 (the timings again after c5ae09d6);
-locust round 1 (`accuracy`, `time`, `sweep`, `sweep-large`, `fixed`). Raw outputs:
+locust rounds 1 (`accuracy`, `time`, `sweep`, `sweep-large`, `fixed`) and 2. Raw outputs:
 `~/projects/fmm-archive/{kathleen,locust}/runs/ch2-1d3c2/`.
 
 ## Results
@@ -194,7 +193,8 @@ locust round 1 (`accuracy`, `time`, `sweep`, `sweep-large`, `fixed`). Raw output
 The report, `tetraleaf-validate/results/helmholtz-ch2-1d3c2.md`:
 - `Chosen` evaluates 0.97–0.98× `Before` on every class (NEON's named cases 0.68–0.70×, AVX2's 0.81×) and is
   far less often above 1.10× the best setting; its second plan costs one plan build (build 1.20–1.32× on
-  x86, build plus one evaluation 1.08–1.15×).
+  x86 and 1.36–1.42× on NEON, build plus one evaluation 1.08–1.15× and 1.23–1.28×; repaid after a median
+  3.5–7 evaluations on x86, 19–36 on NEON).
 - Within ε everywhere; the near rules within 1.060× (x86) and 1.034× (NEON) the rules off at a fixed M2L per
   level; tighter than `Before` at the rules off's M2L under Auto; the cases above 1.1× change some level's M2L.
 - Yukawa's own per-box price under named PlaneWave: evaluation 0.968× `main`'s, errors at most 1.006×.

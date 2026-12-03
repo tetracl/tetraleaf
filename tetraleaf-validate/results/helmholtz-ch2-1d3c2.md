@@ -42,9 +42,10 @@ launches are `tools/helmholtz/ch2-1d3c2-runs.sh`'s, the tables `tools/helmholtz/
   without waves and PlaneWave on 6, 3 and 5 of the 72 sweep cases (AVX-512, AVX2, NEON) against 18, 14 and
   8 for `Before`.
 - **Build: the cost.** The second plan costs about one plan build, a quarter to a third of the build: on
-  Kathleen the build is 1.20× (10⁵) and 1.32× (10⁶) `Before`'s, the build plus one evaluation 1.08–1.15×
-  (§2.3); NEON's NEON's is pending (locust round 2; round 1, with the serial wave counts, 1.45×). Where `Chosen` evaluates faster it repays its build after a median of 3.5–7
-  evaluations on x86; on about 40 % of the cases it evaluates no faster (within the launches' noise).
+  Kathleen the build is 1.20× (10⁵) and 1.32× (10⁶) `Before`'s, the build plus one evaluation 1.08–1.15×;
+  on locust, whose plan is a larger part of its build, 1.36× and 1.42×, and 1.23–1.28× (§2.3). Where
+  `Chosen` evaluates faster it repays its build after a median of 3.5–7 evaluations on x86 and 19–36 on
+  NEON; on about 40 % of the cases it evaluates no faster (within the launches' noise).
   Every case built the second plan.
 - **Accuracy** (§3). Within ε on all 114 cases on both machines (at most 0.24 ε). Where the M2L per level
   is the rules off's, the rules on err at most 1.038× (AVX-512; 88 cases) and 1.024× (NEON; 97) the rules
@@ -55,7 +56,7 @@ launches are `tools/helmholtz/ch2-1d3c2-runs.sh`'s, the tables `tools/helmholtz/
 - **The fourth Also** (§4): named PlaneWave on Yukawa at 10⁻⁷ and 10⁻⁸ against `main`: the output changes
   on 10 of 48 cases, their evaluation 0.968× (0.893–1.038) and errors at most 1.006× `main`'s.
 - **Recommendation** (§6): keep `Before` the default and `Chosen` opt-in (its gain is a few per cent per
-  evaluation, its second plan a fifth to a third of the build), with a follow-up off the list to price by
+  evaluation, its second plan a fifth to two fifths of the build), with a follow-up off the list to price by
   the M2L run in one plan; read `NEAR_ERROR_BOUND` at a fixed M2L per level; adopt Yukawa's per-box price.
 
 ## 1. Setup
@@ -69,7 +70,8 @@ launches are `tools/helmholtz/ch2-1d3c2-runs.sh`'s, the tables `tools/helmholtz/
 - locust: Neoverse-V2, 1 rank × 72 threads, NEON, behind the quiet gate (`GATE=1`; its first start counted
   Open MPI 5's ranks as contention and was restarted with the gate fixed). Round 1 (d2a0fa67 plus the
   occupied-level fix, the same library code as 50d4bf8d): `accuracy`, `time`, `sweep`, `sweep-large`,
-  `fixed`; round 2 (c5ae09d6): `time`, `sweep`, `sweep-large`.
+  `fixed`; round 2 (c5ae09d6; 1,176 launches, none failed or repeated): `time`, `sweep`, `sweep-large`.
+  NEON's builds in §2 are round 2's, its evaluations and errors round 1's (round 2's agree: §2.1).
 - Every launch one rank, Yukawa as `--kd 0 --kim κ` (D = 1), real charges, gradients, §9.1's samples, the
   library's degrees and pruning, the near rules of the cost model (Yukawa's constants, CH2.1d3c1); times
   from launches of one setting, A B B A, `--evaluations 2` (the last evaluation's time).
@@ -90,7 +92,8 @@ largest 1.125), build plus one evaluation 1.108 (largest 1.358). With a second p
 0.821–1.125); without one 1.011 (12, 0.892–1.114: the launches' noise). The first job: 0.984 and 1.129.
 
 NEON (round 1): evaluation 0.971 (1.007, 0.941, 0.970; largest 1.125), with a second plan 0.968 (142,
-0.650–1.118), without 1.013 (8). Round 2 (the build after the fix): pending.
+0.650–1.118), without 1.013 (8). Round 2 (after the fix): evaluation 0.964 (0.990, 0.938, 0.969; largest
+1.118), build plus one evaluation 1.241 (largest 1.475); the sweeps 0.964 (10⁵) and 0.980 (10⁶).
 
 The errors under `Chosen` against `Before` (AVX-512's first job): geometric mean 1.010, largest 1.649 (W4's
 sphere at κD = 10, 10⁻⁸; both within ε, the largest error of either 0.237 ε).
@@ -134,12 +137,17 @@ second plan, §2.1), so a single case above 1.10 by less than that is not separa
 | AVX-512, 10⁶ (36) | 1.323 (1.218–1.446) | 1.154 (1.014–1.335) | 0.256 |
 | AVX2, 10⁵ (72) | 1.196 (1.072–1.397) | 1.079 (0.995–1.219) | 0.308 |
 | AVX2, 10⁶ (36) | 1.322 (1.221–1.443) | 1.129 (0.983–1.320) | 0.256 |
-| NEON | pending (locust round 2) | | |
+| NEON, 10⁵ (72; round 2) | 1.364 (1.068–1.569) | 1.245 (1.007–1.508) | 0.358 |
+| NEON, 10⁶ (36; round 2) | 1.421 (1.205–1.543) | 1.275 (1.048–1.475) | 0.301 |
 
 The second plan costs one plan build on a fresh `BoxIndex` (W1 at 10⁶, κD = 10, 10⁻⁶, AVX2: plan 0.522 s,
 replan 0.524 s, build 1.636 s against `Before`'s 1.144). Evaluations needed to repay it, on the cases where
 `Chosen` evaluates faster (the build's difference over the evaluation's): median 3.5 (114 cases, AVX-512;
-quartiles 1.7–11), 5.5 (10⁵ sweep), 7.4 (10⁶); AVX2 3.5 and 5.5. Every case built the second plan: the
+quartiles 1.7–11), 5.5 (10⁵ sweep), 7.4 (10⁶); AVX2 3.5 and 5.5; NEON 19 (114 cases; quartiles 4.3–34),
+21 (10⁵ sweep) and 36 (10⁶). On locust the second plan is as dear as on Kathleen in seconds (W1 at 10⁶,
+κD = 10, 10⁻⁶: plan 0.425 s, replan 0.437 s, build 1.313 s against `Before`'s 0.888), but the evaluation
+at 72 threads is a third of the build, so it repays later. Round 1's builds were 1.45× (114 cases), 1.47×
+and 1.45×; the wave counts' fix took 0.03–0.1 off. Every case built the second plan: the
 pricing before the plan almost never matches the operator's choice on a level with leaves (a level within
 Batched's crossover that the sparse-level term gives Rotation, or a candidate's grouping).
 
@@ -217,9 +225,10 @@ unchanged, named PlaneWave's raised levels by `yukawa_raised_crossover`), `check
 
 1. **The pricing.** `Chosen` prices each level by the M2L the operator runs (both Alsos), within ε and
    tighter against the rules off, and evaluates 0.97–0.98× `Before` (NEON's named cases 0.68–0.70×,
-   AVX2's 0.81×), but its second plan makes the build 1.20–1.32× (x86) (NEON pending) and the build plus one
-   evaluation 1.08–1.15×. Recommended: keep `Before` the default and `Chosen` opt-in, the Alsos accepted
-   with their measured cost under the default (`Before` ÷ best 1.046–1.051 on the 10⁵ sweeps, at most
+   AVX2's 0.81×), but its second plan makes the build 1.20–1.32× (x86) and 1.36–1.42× (NEON), and the build
+   plus one evaluation 1.08–1.15× and 1.23–1.28× (repaid after a median 3.5–7 evaluations on x86, 19–36 on
+   NEON). Recommended: keep `Before` the default and `Chosen` opt-in, the Alsos accepted with their measured
+   cost under the default (`Before` ÷ best 1.046–1.051 on the 10⁵ sweeps, at most
    1.47), and a follow-up off the priority list (CH2.1d3c3: the operator's choice predicted before the plan
    from the octree's keys, as CH4.3b2d's `PerBox` counts a raised level's V lists, so that one plan prices
    by the M2L run). Alternatives: adopt `Chosen` as the default now (for FMMs evaluated more than a few

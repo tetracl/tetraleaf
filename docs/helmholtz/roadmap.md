@@ -10,7 +10,7 @@ Progress is logged in `docs/helmholtz/progress.md`; each task's plan is
 Status (2026-12-03, after CH2.1d3c2): **H1, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`, 2026-11-19;
 `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H6.md`, 2026-11-12). Item 15, Yukawa on
 the host: CH2.1 (with CH2.1d), CH2.1e, CH2.2, CH2.2c and CH2.3 done; CH2.1d3c2 prices Yukawa's V rule by the
-M2L the operator runs in an opt-in second plan (evaluation 0.97–0.98×, build 1.20–1.32×), its questions
+M2L the operator runs in an opt-in second plan (evaluation 0.97–0.98×, build 1.20–1.42×), its questions
 waiting for sign-off (recommended: `Before` stays the default, the one-plan pricing CH2.1d3c3 off the list).
 Next CH2.5, then H2.G. Eight H4 tasks stay open off the list, and so do CH4.9c, CH6.1i, CH2.1d3d and
 CH2.1d3c3. The project was
@@ -455,8 +455,8 @@ history (`git show 8475009:docs/helmholtz/roadmap.md`).
   `tetraleaf-validate/results/helmholtz-ch2-1d3c2.md`. `YukawaVPrice::Chosen` (opt-in) prices each level by
   the operator's M2L planned on the first plan (`planned_m2l`) and builds a second plan before the operator:
   evaluation 0.97–0.98× `Before` (NEON's 0.60× cases 0.68–0.70×, AVX2's 1.22× case 0.81×), build 1.20–1.32×
-  (x86); within ε, the rules within 1.060× the rules off at a fixed M2L per level; Yukawa's own per-box
-  price under named PlaneWave (`yukawa_raised_crossover`). Questions 1–3 of the report's §6 for sign-off.
+  (x86) and 1.36–1.42× (NEON); within ε, the rules within 1.060× the rules off at a fixed M2L per level;
+  Yukawa's own per-box price under named PlaneWave (`yukawa_raised_crossover`). Questions 1–3 of the report's §6 for sign-off.
 - [ ] **CH2.1d3c3 The V rule on Yukawa priced by the M2L run, in one plan.** *Done when:* the operator's
   choice per level on Yukawa under Auto predicted before the plan (its level and diagonal shapes counted
   from the octree's keys and the point counts, as CH4.3b2d's `leaf_v_shapes` counts a raised level's V

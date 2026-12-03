@@ -6550,8 +6550,8 @@ request, using this template:
     time), AVX2's W1 at κD = 30, 10⁻⁶ 0.81×; above 1.10× the best on 6, 3, 5 of 72 sweep cases (`Before` 18,
     14, 8).
   - **Build**: the second plan costs one plan build; build 1.20× (10⁵) and 1.32× (10⁶) on x86, build plus
-    one evaluation 1.08–1.15×; NEON pending (locust round 2). Every case built the second plan; repaid after a
-    median 3.5–7 evaluations on x86 where `Chosen` is faster.
+    one evaluation 1.08–1.15×; on NEON (locust round 2) 1.36× and 1.42×, and 1.23–1.28×. Every case built the
+    second plan; repaid after a median 3.5–7 evaluations on x86 and 19–36 on NEON where `Chosen` is faster.
   - **Accuracy**: within ε on all 114 cases (at most 0.24 ε); at the rules off's M2L per level within 1.038×
     (AVX-512) and 1.024× (NEON) the rules off (`Before` 1.063, 1.057); at a fixed M2L (named Rotation and
     PlaneWave) within 1.060× and 1.034×; the cases above 1.1 (10 and 8) each with another M2L on some level;
