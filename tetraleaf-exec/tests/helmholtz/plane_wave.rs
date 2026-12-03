@@ -311,7 +311,9 @@ fn yukawas_auto_waves_by_the_model() {
         .with_m2l(HelmholtzM2l::Auto, 0);
     assert!((0..6).all(|l| single.plane_wave_precision(l).is_none()));
     assert!((0..6).all(|l| single.yukawa_wave_choice(l).is_none()));
-    // A sparse level (CH4.0's term: m̂ far below m*) is Rotation's, whatever its degree.
+    // A sparse level (CH4.0's term: m̂ below m*) is Rotation's within the crossover. A shape of
+    // one pair has m̂ ≈ 1, below m* from p = 9 on every class (1.5 and more; at p ≤ 8 x86's m* is
+    // below 1.1), so the check reads the candidates of degree 9 to the crossover.
     let sparse = build(HelmholtzM2l::Auto, 1e-6, Some(DEAR_WAVES)).with_level_shapes(Some(vec![
             LevelShape {
                 pairs: 1,
@@ -319,15 +321,17 @@ fn yukawas_auto_waves_by_the_model() {
             };
             6
         ]));
-    let low = (2..6)
-        .filter(|&l| degrees[l] <= auto_yukawa_batched_max_degree(Isa::detect()))
+    let within: Vec<usize> = (2..6)
+        .filter(|&l| (9..=auto_yukawa_batched_max_degree(Isa::detect())).contains(&degrees[l]))
         .filter(|&l| sparse.yukawa_wave_choice(l).is_some())
-        .count();
-    assert!(low > 0, "a candidate within the crossover");
-    for l in 2..6 {
-        if let Some(c) = sparse.yukawa_wave_choice(l) {
-            assert_eq!(c.other, HelmholtzM2l::Rotation, "level {l}");
-        }
+        .collect();
+    assert!(
+        !within.is_empty(),
+        "a candidate of degree 9 to the crossover"
+    );
+    for &l in &within {
+        let c = sparse.yukawa_wave_choice(l).unwrap();
+        assert_eq!(c.other, HelmholtzM2l::Rotation, "level {l}");
     }
     // Real k, real and complex charges: no choice of this model, and the same levels and degrees
     // under free and dear costs.
