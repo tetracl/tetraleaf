@@ -187,6 +187,10 @@ commits (outputs set aside in `runs/ch2-1d3b-old*`, `old*`).
   (the operator's build grew 0.014 → 0.178 s on the clusters at κD = 300 before).
 - No `auto-nopw` harness entry: on Yukawa `auto` already names the waves off (CH2.1d3a's rule) and
   `auto-pw` is the cost model.
+- `check_yukawa`'s library defaults are held to the direct sum's bound only (their tree and near rules
+  are the library's, so Rotation's run of `builder` is not their reference); `check_yukawa_auto_waves`
+  holds the rule to `PLANE_WAVE_RATIO` of Rotation on the same settings, and adds a split by named costs
+  (some candidates kept, some left, on every machine).
 - The raise's own cost (translations and leaves at p_w) is not in the model: the sweeps' evaluation
   times include it, and the choice's misses (report §3) are not of that kind.
 

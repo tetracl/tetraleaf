@@ -5424,7 +5424,7 @@ const DEAR_YUKAWA_WAVES: YukawaM2lCosts = YukawaM2lCosts {
 /// and the one-rank FMM bit for bit; at free waves PlaneWave's levels with waves, and its output bit
 /// for bit where Auto runs no level Batched; at dear waves Auto without waves bit for bit. Returns
 /// whether the machine's costs kept some level's waves and left some candidate.
-fn check_yukawa_auto_waves(scenario: &Scenario, comm: &SimpleCommunicator) -> (bool, bool) {
+fn check_yukawa_auto_waves(scenario: &Scenario, comm: &SimpleCommunicator) -> (bool, bool, bool) {
     let rank = comm.rank();
     let name = format!("{}: Auto's waves", scenario.name);
     let inputs = Inputs::new(scenario, 1, comm);
@@ -5508,6 +5508,12 @@ fn check_yukawa_auto_waves(scenario: &Scenario, comm: &SimpleCommunicator) -> (b
     // PlaneWave's.
     let free = auto.clone().yukawa_m2l_costs(Some(FREE_YUKAWA_WAVES));
     let (fmm, free_output) = run(&free, &inputs, kind, comm);
+    // The candidates' wave counts, for the split below.
+    let mut counts: Vec<(usize, usize)> = (0..fmm.nlevels())
+        .filter_map(|l| fmm.operator().yukawa_wave_choice(l).map(|c| (c.waves, l)))
+        .filter(|&(_, l)| fmm.operator().m2l_on(l) == HelmholtzM2l::PlaneWave)
+        .collect();
+    counts.sort();
     let shapes = fmm
         .operator()
         .diagonal_shapes()
@@ -5593,6 +5599,62 @@ fn check_yukawa_auto_waves(scenario: &Scenario, comm: &SimpleCommunicator) -> (b
         near_phi < scenario.bound && near_grad < scenario.bound,
         "{name}, the V rule: φ {near_phi:.2e}, ∇φ {near_grad:.2e}"
     );
+    // Named costs that split the candidates with V pairs by their wave counts, whatever the
+    // machine: the waves at P W, Rotation (the crossover named 0) at P R, R between two counts;
+    // the levels kept exactly where W ≤ R, within the bound and `PLANE_WAVE_RATIO` of Rotation's,
+    // the one-rank FMM bit for bit.
+    let split = match (counts.first(), counts.last()) {
+        (Some(&(low, _)), Some(&(high, _))) if low < high => Some((low + high) as f64 / 2.0),
+        _ => None,
+    };
+    if let Some(r) = split {
+        let named = auto
+            .clone()
+            .m2l_max_degree(0)
+            .yukawa_m2l_costs(Some(YukawaM2lCosts {
+                waves: [0.0, 0.0, 1.0],
+                rotation: [0.0, r, 0.0],
+                batched: [0.0; 4],
+            }));
+        let (fmm, output) = run(&named, &inputs, kind, comm);
+        let (mut some_kept, mut some_left) = (false, false);
+        for &(waves, level) in &counts {
+            let kept = fmm.operator().m2l_on(level) == HelmholtzM2l::PlaneWave;
+            assert_eq!(
+                kept,
+                waves as f64 <= r,
+                "{name}, split at {r}, level {level}"
+            );
+            some_kept |= kept;
+            some_left |= !kept;
+        }
+        assert!(
+            some_kept && some_left,
+            "{name}: the split keeps some and leaves some"
+        );
+        drop(fmm);
+        let (phi, grad) = errors(scenario, &inputs, &output, 0, comm);
+        assert!(
+            phi < scenario.bound && grad < scenario.bound,
+            "{name}, split: φ {phi:.2e}, ∇φ {grad:.2e}"
+        );
+        assert!(
+            phi <= PLANE_WAVE_RATIO * rotation_phi && grad <= PLANE_WAVE_RATIO * rotation_grad,
+            "{name}, split: φ {phi:.2e}, ∇φ {grad:.2e} against Rotation's {rotation_phi:.2e}, \
+             {rotation_grad:.2e}"
+        );
+        check_one_rank(
+            &format!("{name}, split"),
+            &named,
+            &inputs,
+            kind,
+            &output,
+            comm,
+        );
+        if rank == 0 {
+            println!("{name}: split at {r} waves per direction, levels {counts:?}");
+        }
+    }
     // Dear waves: Auto without waves.
     let (_, dear) = run(
         &auto.clone().yukawa_m2l_costs(Some(DEAR_YUKAWA_WAVES)),
@@ -5602,7 +5664,7 @@ fn check_yukawa_auto_waves(scenario: &Scenario, comm: &SimpleCommunicator) -> (b
     );
     let (_, without) = run(&rule, &inputs, kind, comm);
     assert_same(&format!("{name}, dear waves"), &dear, &without, comm);
-    (kept, left)
+    (kept, left, same)
 }
 
 fn check_yukawa(scenario: &Scenario, comm: &SimpleCommunicator) {
@@ -6441,15 +6503,17 @@ fn helmholtz_fmm() {
     assert!(tightened, "no level's waves took a tolerance below ε");
     // Auto's waves on Yukawa by the cost model (CH2.1d3b): the term's scenarios and the strongly
     // damped cube at κD = 150.
-    let (mut kept, mut left) = (false, false);
+    let (mut kept, mut left, mut same) = (false, false, false);
     for scenario in yukawa_term_scenarios()
         .into_iter()
         .chain([yukawa_plane_wave_scenarios()[3].clone()])
     {
-        let (k, l) = check_yukawa_auto_waves(&scenario, &comm);
+        let (k, l, s) = check_yukawa_auto_waves(&scenario, &comm);
         kept |= k;
         left |= l;
+        same |= s;
     }
+    assert!(same, "free waves ran PlaneWave's levels on no scenario");
     if comm.rank() == 0 {
         println!(
             "Auto's waves on Yukawa at the machine's costs: kept some {kept}, left some {left}"

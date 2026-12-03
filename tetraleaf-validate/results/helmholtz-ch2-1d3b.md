@@ -38,8 +38,12 @@ levels), the tables `tools/helmholtz/ch2-1d3b-tables.py`'s (`fit`, `choice`, `sw
   - At 10⁶: 0.895× (AVX-512), 0.922× (AVX2), 0.902× (NEON).
   - Against the best of the rule, Auto without waves and PlaneWave per case: 1.023×, 1.036×, 1.045× at
     10⁵.
-  - The cases above 1.10 are named; most come from the plan the V rule makes on the candidate levels
-    (§4.3).
+  - The 30 sweep cases above 1.10 (of 324) are named in §4.3:
+    - 15 from the V rule's grouping per (parent, source) on candidate levels the model then leaves (up
+      to 1.22×, AVX2);
+    - 7 from the V rule's price where every candidate keeps its waves (NEON, up to 1.66× PlaneWave);
+    - 7 where PlaneWave was faster on levels the model left;
+    - 1 launch drift.
 - **Accuracy** (§5): CH2.1b's 114 cases within ε (at most 0.219 ε), 0.645× Rotation's errors by
   geometric mean, above 1.1× on 9 (at most 2.03×), each named. The constant density's 90 worst cases
   on CH2.3d2's trees are within ε (at most 0.312 ε), and the worst box falls from 70.51 ε to 36.05 ε.
@@ -93,8 +97,11 @@ Prediction over measurement, 10th, 50th and 90th percentile:
 | NEON | 0.11, 0.79, 1.25 | 0.18, 0.93, 1.16 | 0.17, 0.58, 1.24 |
 
 The models fit the large levels within about ±25 % and under-predict the few-box levels at full
-threads, where a level call cannot use every thread (CH2.1d3a §3.1). Every model shares that bias, so
-the ratios that decide hold better than the absolute times. Forms with fewer terms were tried on
+threads, where a level call cannot use every thread (CH2.1d3a §3.1). The waves and Rotation are
+centred near 1 (medians 0.79–0.89 and 0.93–0.96). Batched is centred at 0.52–0.58: its form fits the
+large Batched levels but under-predicts the many few-box and mid-size levels at full threads by about
+1.6× relative to the waves. So against Batched the model keeps the waves too rarely, which gives §3's
+largest x86 misses (levels 2 and 3 left to Batched at 10⁻⁵). Forms with fewer terms were tried on
 CH2.1d3a's levels: t (a q³ + b W q) alone left the waves 0.42–2.15× off on levels of few or many pairs
 per box, which the P W term (merge and shift's sums over slots) mends. The model reads no thread count
 (constraint 9); the scalar kernel and the M6 take NEON's constants, unmeasured. Batched's dense budget is
@@ -116,16 +123,23 @@ a level whose chosen M2L takes over 1.1× and 0.2 ms more than the better of the
 | AVX2, held out | 203 | 39 | 53 | 1.022 | 1.495 | 1.618 | 11 |
 | NEON, held out | 243 | 57 | 65 | 1.013 | 1.322 | 1.612 | 13 |
 
-The misses (the full lists in `choice`'s output) are of three kinds:
+The misses (the full lists in `choice`'s output), by kind:
 
-- **Level 2 left to Batched** (64 boxes; x86 at p = 12–14 and ε = 10⁻⁵, up to 4.88× the waves; NEON at
-  p 9–11): CH2.1d3a's few-box residual. Batched loses at full threads on a level of one block, and its
-  model, fitted mostly on larger levels, under-predicts it there. These are the largest ratios but
-  2–10 ms each.
-- **Damped few-pair levels given the waves** (the clusters at κD 100–300: 4–70 V pairs, W ≈ 94–1,028):
-  0.2–1.2 ms. The fixed per-box cost of the raised degree is under-predicted at few boxes.
-- **Raised undamped levels left to Rotation** (κD ≤ 3, 10⁻⁷–10⁻⁸, level 2 or the clusters' fine levels:
-  1.1–1.8×): the waves at p_w = 32 against Rotation at p_l = 24–25, near the model's crossing.
+- **Levels left to Batched** (x86 at ε = 10⁻⁴–10⁻⁵, p 9–14; NEON at p 9–10). The largest are on
+  AVX-512:
+  - level 3 of the cube and W3 (512 boxes, 53,352 pairs) at κD = 10, 10⁻⁵: 1.62–1.97×, 10–15 ms each,
+    the largest absolute losses after the clusters' level 8 below;
+  - level 2 (64 boxes): 2.0–4.9×, 2–9 ms each.
+
+  This is Batched's model bias (§2) on top of CH2.1d3a's few-box residual.
+- **Undamped raised levels left to Rotation, near the crossing** (κD ≤ 100, 10⁻⁵–10⁻⁸, the waves at
+  p_w = 28–32 against Rotation at p_l = 17–29): 1.10–1.8×. The largest absolute loss of all is 40–43 ms
+  (1.13–1.14×) on the clusters' level 8 at 10⁶ (7,370 boxes, 309,284 pairs).
+- **Waves kept that lose:**
+  - damped few-pair levels: the clusters at κD 10–300, 4–836 V pairs, up to 5.66× on NEON at level 9
+    (4 pairs, W = 2,844, 1.28 ms lost). The per-box term under-predicts the waves at few boxes;
+  - undamped many-pair levels on NEON: W1 at κD = 1, 10⁻⁶, level 4 (53,289 pairs, p = 15), 1.42–1.69×,
+    2–3 ms.
 
 ## 4. Time
 
@@ -151,11 +165,12 @@ and W3 at κD = 100, 10⁻⁸: 0.399, 0.406, where the damped levels keep cheap 
 | AVX2, 10⁶ | 36 | 1.032, 1.298 | 0.922, 0.539–1.142 | 3 | 0.22, 0.34 |
 | NEON, 10⁶ | 36 | 1.032, 1.254 | 0.902, 0.585–1.086 | 4 | 0.11, 0.44 |
 
-### 4.3 The V rule on candidate levels
+### 4.3 The V rule on candidate levels, and the cases above 1.10
 
 The builder's V rule decides before the plan which V pairs between leaves convert to P2P. It reads the
 levels with waves from `wave_levels`, which on Yukawa are now the candidates; the operator's choice
-comes after the plan. Three pricings were run:
+comes after the plan. Three pricings were run (the cancelled rounds' outputs are archived in
+`~/projects/fmm-archive/{kathleen,locust}/runs/ch2-1d3b-old` and `-old2`):
 
 1. **As waves at p_w** (as for real k; the per-box price on raised levels), the first verification round
    at f8216424: wherever the operator then dropped the waves, the plan had converted far more pairs
@@ -164,22 +179,61 @@ comes after the plan. Three pricings were run:
 2. **At the cheaper of the waves and the Batched rule's M2L** (b0b4e836): the real path's waves price
    in `VCosts` lies below Yukawa's Rotation, so the plan converted fewer pairs than Auto's (the clusters at
    κD = 300, 10⁻⁶: 99,541 against 146,834; M2L 0.205 s against 0.094 s), up to 1.41×.
-3. **As the Batched rule's M2L** (179752a4, adopted): Auto without waves' price, so where the model
-   drops every candidate the plan differs from Auto's only by the V rule's grouping per (parent,
-   source) on the candidate levels, which merge and shift needs wherever waves may run. That grouping
-   converts fewer pairs than Auto's per-pair rule. On the clusters at κD = 3 the plan holds 61,924 V
-   pairs against 43,240, which costs 1.109–1.136× (AVX-512, 10⁻⁶ and 10⁻⁸) and gives the 1.265×
-   ∇φ ratio of §5.
+3. **As the Batched rule's M2L** (179752a4, adopted): Auto without waves' price. Where the model drops
+   candidates, the plan still differs from Auto's by the V rule's grouping per (parent, source) on the
+   candidate levels, which merge and shift needs wherever waves may run. The grouping converts other
+   pairs than Auto's per-pair rule, fewer or more: on the clusters at κD = 3 the plan holds 61,924 V
+   pairs against 43,240 (∇φ 1.265× Rotation's, §5); on W1 at κD = 300, 10⁻⁶ (AVX2) it converts 35,671
+   against 30,782 on the dropped leaf level 4, and P2P takes 0.088 s against 0.055 s while the level with
+   waves gains 7 ms.
 
-Where the model keeps every candidate, pricing as Rotation converts pairs that the waves would have
-taken cheaper. W3 and W4's cube at κD = 1, 10⁻⁶ on NEON: PlaneWave's plan converts none, the rule's 467,038,
-and PlaneWave runs 0.60× the rule (the NEON 10⁵ sweep's 1.65–1.66 against the best). Pricing each level
-by the M2L the operator runs needs the operator's choice before the plan, or a second plan
-(`VAfterPlan`'s); that is CH2.1d3c's (its Also, extended in the roadmap). Question 4.
+Where the model keeps every candidate, pricing as the Batched rule's M2L converts pairs that the waves
+would take cheaper. W3 and W4's cube at κD = 1, 10⁻⁶ on NEON: PlaneWave's plan converts none, the rule's
+467,038, and PlaneWave runs 0.60× the rule. Pricing each level by the M2L the operator runs needs the
+operator's choice before the plan, or a second plan (`VAfterPlan`'s); that is CH2.1d3c's (its Also,
+extended in the roadmap). Question 4.
 
-The other cases above 1.10 with no waves kept and the same checksum as Auto without waves (W4's cube at
-κD = 10, 10⁻⁶ on AVX-512: 0.10 and 0.11 s against 0.09 and 0.10 s) are the harness's 10 ms resolution and
-Kathleen's launch-to-launch drift (CH2.1d3a: 0.82–1.15×).
+Every sweep case above 1.10 against the best of the three, with its cause (`sweep`'s last column, from
+the levels kept, the plan's conversions and the checksums against Auto without waves):
+
+| class, N | case | rule ÷ best | rule ÷ Auto without waves | kept | cause |
+| --- | --- | ---: | ---: | --- | --- |
+| AVX-512, 10⁵ | W1, κD = 100, 10⁻⁶ | 1.110 | 1.110 | 1/3 | grouping on the levels left |
+| | W3, κD = 1, 10⁻⁸ | 1.103 | 0.873 | 1/2 | PlaneWave faster on a level left |
+| | clusters, κD = 3, 10⁻⁸ | 1.136 | 1.136 | 0/6 | grouping |
+| | clusters, κD = 3, 10⁻⁶ | 1.109 | 1.109 | 0/6 | grouping |
+| | clusters, κD = 10, 10⁻⁸ | 1.118 | 1.118 | 1/6 | grouping on the levels left |
+| | cube, κD = 10, 10⁻⁶ | 1.120 | 1.120 | 0/2 | drift (Auto without waves' output) |
+| AVX2, 10⁵ | W1, κD = 1, 10⁻⁸ | 1.162 | 1.162 | 0/3 | grouping |
+| | W1, κD = 1, 10⁻⁶ | 1.105 | 1.105 | 1/3 | grouping on the levels left |
+| | W1, κD = 3, 10⁻⁸ | 1.203 | 1.203 | 0/3 | grouping |
+| | W1, κD = 10, 10⁻⁶ | 1.122 | 1.122 | 0/3 | grouping |
+| | W1, κD = 30, 10⁻⁶ | 1.219 | 1.219 | 0/3 | grouping |
+| | W1, κD = 100, 10⁻⁶ | 1.186 | 1.186 | 1/3 | grouping on the levels left |
+| | W1, κD = 300, 10⁻⁶ | 1.217 | 1.217 | 1/2 | grouping on the levels left |
+| | clusters, κD = 3, 10⁻⁸ | 1.127 | 1.127 | 0/6 | grouping |
+| NEON, 10⁵ | W1, κD = 1, 10⁻⁶ | 1.198 | 1.198 | 3/4 | grouping on the levels left |
+| | W1, κD = 100, 10⁻⁸ | 1.194 | 0.959 | 3/3 | the V rule's price |
+| | W1, κD = 300, 10⁻⁸ | 1.364 | 0.877 | 2/2 | the V rule's price |
+| | W3, κD = 1, 10⁻⁶ | 1.653 | 1.106 | 3/3 | the V rule's price |
+| | clusters, κD = 100, 10⁻⁸ | 1.104 | 0.854 | 3/6 | PlaneWave faster on a level left |
+| | clusters, κD = 300, 10⁻⁸ | 1.162 | 0.812 | 5/5 | the V rule's price |
+| | cube, κD = 1, 10⁻⁶ | 1.664 | 1.101 | 3/3 | the V rule's price |
+| AVX-512, 10⁶ | W1, κD = 1, 10⁻⁸ | 1.113 | 1.113 | 0/5 | grouping |
+| | clusters, κD = 1, 10⁻⁶ | 1.118 | 0.871 | 3/7 | PlaneWave faster on a level left |
+| AVX2, 10⁶ | W1, κD = 1, 10⁻⁶ | 1.142 | 1.142 | 1/5 | grouping on the levels left |
+| | clusters, κD = 1, 10⁻⁶ | 1.187 | 0.870 | 3/7 | PlaneWave faster on a level left |
+| | clusters, κD = 100, 10⁻⁸ | 1.298 | 0.805 | 3/7 | PlaneWave faster on a level left |
+| NEON, 10⁶ | W3, κD = 1, 10⁻⁶ | 1.165 | 0.586 | 4/4 | the V rule's price |
+| | clusters, κD = 10, 10⁻⁸ | 1.110 | 0.728 | 4/7 | PlaneWave faster on a level left |
+| | clusters, κD = 100, 10⁻⁸ | 1.254 | 0.654 | 5/7 | PlaneWave faster on a level left |
+| | cube, κD = 1, 10⁻⁶ | 1.164 | 0.585 | 4/4 | the V rule's price |
+
+Against Auto without waves, then, the rule is at most 1.219× (AVX2, W1 at κD = 30, 10⁻⁶). Of the cases
+above 1.10 there, all but three come from the grouping: NEON's W3 and cube at κD = 1, 10⁻⁶ (1.106, 1.101)
+come from the V rule's price, and one is drift. Where PlaneWave's levels are faster, the rule loses only
+against PlaneWave. The drift case gives Auto without waves' checksum (0.10 and 0.11 s against 0.09 and 0.10 s: the harness's
+10 ms resolution and Kathleen's launch-to-launch drift, CH2.1d3a's 0.82–1.15×).
 
 ## 5. Accuracy
 
@@ -201,8 +255,8 @@ All within ε, the largest error 0.219 ε. The rule's errors over Rotation's are
 | W4 clusters, κD = 1000 | 10⁻⁸ | 2.031 / 1.072 | 1.000 / 1.000 | the 10⁻⁸ clamp (CH2.1d2b's named: 2.161 under PlaneWave) |
 | W4 Plummer, κD = 1000 | 10⁻³ | 1.413 / 1.581 | 1.116 / 1.205 | ε_l ≥ 10⁻⁶ at iprec 2 (CH2.1d2b's named); errors below 10⁻⁴ ε |
 
-The rest of CH2.1d2b's named misses (W1 at κD = 1, 10⁻⁶, and the clusters near Laplace at 10⁻⁶) fall
-below 1.1 here, where the model gives their levels to Batched or Rotation.
+The rest of CH2.1d2b's named misses fall below 1.1 here: W1 at κD = 1, 10⁻⁶ (1.025/1.096), and the
+clusters near Laplace at 10⁻⁶ (1.008/0.965, the model keeping one level's waves of six).
 
 ### 5.2 The worst cases (Kathleen; `worst`: `helmholtz_boxes --m2l defaults`)
 
@@ -250,6 +304,9 @@ choice saves over Auto without waves, and 103 of 4,080 ms on NEON. The accuracy 
   b0b4e836; over the crate's one-minute budget, as before.
 - `wave_levels_are_the_operators` (debug): 56 s, 43.5 s before (Yukawa's candidates under Auto).
 
+Out of scope: the constant density's worst cases are run for accuracy only (§5.2), not timed; the time
+runs are CH2.1b's 114 cases and the sweeps.
+
 ## 9. Pending
 
 locust's `time` (the 114 cases on NEON, `auto-pw` against `auto`; its `sweep-large` is in §4.2).
@@ -263,6 +320,7 @@ locust's `time` (the 114 cases on NEON, `auto-pw` against `auto`; its `sweep-lar
    no bound (17 % of the gain on x86, within ε, the pairs within the stated error to 12π).
 3. **The waves' halving**: a task of its own off the priority list (CH2.1d3d), or on it? Recommended:
    off (at most about a quarter of an evaluation where the waves are kept).
-4. **The V rule on candidate levels**: price them as the Batched rule's M2L (adopted; at most 1.14×
-   Auto without waves where no waves are kept, from the grouping) and leave pricing by the M2L the
-   operator runs, and the grouping on dropped candidates, to CH2.1d3c? Recommended: yes.
+4. **The V rule on candidate levels**: price them as the Batched rule's M2L (adopted; the grouping on
+   candidates the model leaves costs up to 1.22× Auto without waves, 15 of 324 sweep cases above
+   1.10) and leave pricing by the M2L the operator runs, and the grouping on dropped candidates, to
+   CH2.1d3c? Recommended: yes.

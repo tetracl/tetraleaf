@@ -6431,13 +6431,13 @@ request, using this template:
     Auto without waves 1.259×, 1.244×, 1.766×. Held out (fitted on CH2.1d3a's levels): 1.039×, 1.022×,
     1.013× against 1.534×, 1.495×, 1.322×.
   - **Time**: the 114 cases 0.945× Auto without waves (AVX-512; at most 1.139); the 10⁵ sweep 0.891×,
-    0.922×, 0.949×, the 10⁶ 0.895×, 0.922× (x86); NEON's 114 cases and 10⁶ pending at the time of writing.
+    0.922×, 0.949×, the 10⁶ 0.895×, 0.922× (x86); NEON's 10⁶ 0.902×; NEON's 114 cases pending at the time of writing.
   - **Accuracy**: the 114 cases within ε (0.219 ε), 0.645× Rotation's errors, nine above 1.1 named (five of
     CH2.1d2b's causes; three from the V rule's grouping on dropped candidates, ∇φ 1.265× at 0.066 ε); the
     constant density's 90 worst cases within ε, worst box 70.51 → 36.05 ε.
   - **The V rule on candidates**: priced as waves (first round) or at the cheaper of the two (second) it lost
     up to 1.555× and 1.41× where the waves were dropped; priced as the Batched rule's M2L (adopted) the loss is
-    the grouping's (≤ 1.14×), and where waves are kept PlaneWave's plan can be faster (NEON 0.60× on W3 at
+    the grouping's on candidates the model leaves (up to 1.22×, 15 of 324 sweep cases above 1.10), and where waves are kept PlaneWave's plan can be faster (NEON 0.60× on W3 at
     κD = 1, 10⁻⁶): CH2.1d3c's Also.
 - Tests:
   - `operator_yukawa.rs`' unit tests (the levels by hand, the choice); `wave_levels_are_the_operators` (Yukawa

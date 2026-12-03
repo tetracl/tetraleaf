@@ -2542,7 +2542,8 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
     /// The choice of [`HelmholtzM2l::Auto`] on Yukawa for `level` where the level was a
     /// candidate for the waves (Helmholtz CH2.1d3b; module documentation, "Yukawa"): the wave
     /// count, the waves' degree, the model's waves and the other M2L with their costs, and
-    /// whether the level kept the waves; `None` on every other level and setting.
+    /// whether the level kept the waves (not where an [`M2lOverride`] puts it on RCR); `None` on
+    /// every other level and setting.
     pub fn yukawa_wave_choice(&self, level: usize) -> Option<YukawaWaveChoice> {
         self.kernel.yukawa_choices.get(level).copied().flatten()
     }
@@ -3128,6 +3129,9 @@ impl<T: SimdScalar> Kernel<T> {
                     |shapes| shapes[l],
                 );
                 let columns = level.batched_columns();
+                // The rule's Batched by degree and m̂; the dense budget, which `select_tables`
+                // walks from the finest level up, is not modelled (a level it refuses runs
+                // Rotation, whose model is the larger: the waves are then judged against Batched).
                 let batched = p <= kernel.auto_max_degree()
                     && (kernel.shapes.is_none() || columns >= kernel.auto_min_columns(p));
                 let shape = YukawaLevelShape {
@@ -3220,6 +3224,10 @@ impl<T: SimdScalar> Kernel<T> {
                 levels[l] = None;
             }
             from_waves[l] = false;
+            // Yukawa's choice reports the override's RCR (Helmholtz CH2.1d3b).
+            if let Some(choice) = yukawa_choices[l].as_mut() {
+                choice.taken = false;
+            }
             if kernel
                 .overrides
                 .iter()
@@ -3275,7 +3283,10 @@ impl<T: SimdScalar> Kernel<T> {
             .collect();
         let counts = parts.map(missing.len(), &|i| {
             let (kappa, (.., q, _)) = missing[i];
-            Quadrature::with_reach(kappa, q, reach).map_or(0, |q| q.wave_count())
+            // A candidate's κ_l lies in the tables (`select` gives a precision only there).
+            Quadrature::with_reach(kappa, q, reach)
+                .expect("a candidate level has a quadrature")
+                .wave_count()
         });
         for ((_, k), count) in missing.into_iter().zip(counts) {
             cache.insert(k, count);

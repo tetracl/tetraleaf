@@ -10,8 +10,8 @@
 use tetraleaf_exec::geometry::Domain;
 use tetraleaf_exec::helmholtz::{
     AUTO_PLANE_WAVE_MAX_IM_KAPPA, CH2_3D2_YUKAWA, ChargeKind, DegreeRule, Densities, HelmholtzM2l,
-    HelmholtzOperator, MIN_BUFFER_BOXES, PlaneWaveCounts, PlaneWavePrecision, PlaneWaveRaise,
-    PlaneWaveSplit, Wavenumber, YukawaM2lCosts, auto_batched_max_degree,
+    HelmholtzOperator, LevelShape, MIN_BUFFER_BOXES, PlaneWaveCounts, PlaneWavePrecision,
+    PlaneWaveRaise, PlaneWaveSplit, Wavenumber, YukawaM2lCosts, auto_batched_max_degree,
     auto_plane_wave_min_degree, auto_yukawa_batched_max_degree,
 };
 use tetraleaf_exec::operator::P2pChoice;
@@ -192,8 +192,9 @@ const DEAR_WAVES: YukawaM2lCosts = YukawaM2lCosts {
 /// waves and none at dear ones (then CH2.1d3a's levels and degrees, those of Auto without waves);
 /// named costs that split the levels by their wave counts, the model by hand on the operator's
 /// shape (the uniform level's without the builder's), the waves' count each level's quadrature's;
-/// the other M2L Batched to Yukawa's crossover, Rotation above it and on a sparse level; either
-/// order of the setters; pruned levels none; f32 none; real k no choice.
+/// the other M2L Batched to Yukawa's crossover, Rotation above it and on a sparse level (named
+/// level shapes); either order of the setters; pruned levels none; f32 none; real k, real and
+/// complex charges, no choice and the same levels under free and dear costs.
 #[test]
 fn yukawas_auto_waves_by_the_model() {
     // κ̂₀ = 10: κ_l = 20i · 2⁻ˡ in the tables on levels 2–5.
@@ -310,25 +311,44 @@ fn yukawas_auto_waves_by_the_model() {
         .with_m2l(HelmholtzM2l::Auto, 0);
     assert!((0..6).all(|l| single.plane_wave_precision(l).is_none()));
     assert!((0..6).all(|l| single.yukawa_wave_choice(l).is_none()));
-    // Real k: no choice of this model.
-    let densities = Densities::new(
-        Wavenumber::new(20.0, 0.0).unwrap().kind(),
-        ChargeKind::Real,
-        1,
-    );
-    let real = HelmholtzOperator::<f64>::new(
-        Wavenumber::new(20.0, 0.0).unwrap(),
-        densities,
-        &domain(),
-        &degrees,
-        false,
-        8,
-    )
-    .unwrap()
-    .with_plane_wave_tolerance(Some(1e-6))
-    .with_yukawa_m2l_costs(Some(FREE_WAVES))
-    .with_m2l(HelmholtzM2l::Auto, 0);
-    assert!((0..6).all(|l| real.yukawa_wave_choice(l).is_none()));
+    // A sparse level (CH4.0's term: m̂ far below m*) is Rotation's, whatever its degree.
+    let sparse = build(HelmholtzM2l::Auto, 1e-6, Some(DEAR_WAVES)).with_level_shapes(Some(vec![
+            LevelShape {
+                pairs: 1,
+                targets: 64
+            };
+            6
+        ]));
+    let low = (2..6)
+        .filter(|&l| degrees[l] <= auto_yukawa_batched_max_degree(Isa::detect()))
+        .filter(|&l| sparse.yukawa_wave_choice(l).is_some())
+        .count();
+    assert!(low > 0, "a candidate within the crossover");
+    for l in 2..6 {
+        if let Some(c) = sparse.yukawa_wave_choice(l) {
+            assert_eq!(c.other, HelmholtzM2l::Rotation, "level {l}");
+        }
+    }
+    // Real k, real and complex charges: no choice of this model, and the same levels and degrees
+    // under free and dear costs.
+    let real_k = Wavenumber::new(20.0, 0.0).unwrap();
+    for kind in [ChargeKind::Real, ChargeKind::Complex] {
+        let real = |costs: YukawaM2lCosts| {
+            let densities = Densities::new(real_k.kind(), kind, 1);
+            HelmholtzOperator::<f64>::new(real_k, densities, &domain(), &degrees, false, 8)
+                .unwrap()
+                .with_plane_wave_tolerance(Some(1e-6))
+                .with_yukawa_m2l_costs(Some(costs))
+                .with_m2l(HelmholtzM2l::Auto, 0)
+        };
+        let (free, dear) = (real(FREE_WAVES), real(DEAR_WAVES));
+        assert!(
+            (0..6).all(|l| free.yukawa_wave_choice(l).is_none()),
+            "{kind:?}"
+        );
+        assert_eq!(precisions(&free), precisions(&dear), "{kind:?}");
+        assert_eq!(levels(&free), levels(&dear), "{kind:?}");
+    }
 }
 
 /// Yukawa's waves by the degree rule's term (Helmholtz CH2.1d2b): with the term each level's

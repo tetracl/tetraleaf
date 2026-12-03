@@ -418,8 +418,8 @@ history (`git show 8475009:docs/helmholtz/roadmap.md`).
   on Yukawa keeps a candidate level's waves (PlaneWave's rule, no 5π bound) where `YukawaM2lCosts` per class
   (AVX-512, AVX2, NEON; on the wave count) puts them at most the Batched rule's M2L, after the plan: chosen
   levels 1.007–1.017× the per-level best (Auto without waves 1.24–1.77×); 0.945× Auto without waves on the
-  114 cases, within ε (0.645× Rotation's errors, nine named), worst box 70.51 → 36.05 ε. Questions 1–4 of the
-  report's §10 for sign-off.
+  114 cases (AVX-512; NEON's pending), within ε (0.645× Rotation's errors, nine named), worst box 70.51 →
+  36.05 ε. Questions 1–4 of the report's §10 for sign-off.
 - [ ] **CH2.1d3d The waves' halving on Yukawa.** *Done when:* the exponential M2L on Yukawa's real path uses
   the waves' conjugate symmetry (half the outgoing waves, merge and shift and conversions), bit-identity of
   the level call kept across threads and ranks, the FMM's errors within 1.01× and times against CH2.1d3b's
@@ -437,8 +437,9 @@ history (`git show 8475009:docs/helmholtz/roadmap.md`).
   CH2.1d3b, its §4.3): the V rule prices Yukawa's wave candidates as the Batched rule's M2L, so where the
   model keeps the waves it converts pairs the waves would take cheaper (NEON: PlaneWave 0.60× the rule on
   W3 and the cube at κD = 1, 10⁻⁶), and its grouping per (parent, source) on candidates the model then
-  drops converts fewer pairs than Auto without waves (up to 1.14×, ∇φ 1.265× on the clusters near Laplace
-  at 10⁻⁸); price each level by the M2L the operator runs (a second plan, `VAfterPlan`'s) or accept it here.
+  drops converts other pairs than Auto without waves (up to 1.22×, AVX2, W1 at κD = 30, 10⁻⁶; 15 of 324 sweep
+  cases above 1.10; ∇φ 1.265× on the clusters near Laplace at 10⁻⁸); price each level by the M2L the operator
+  runs (a second plan, `VAfterPlan`'s) or accept it here.
   *Needs:* CH2.1d3b. *Machines:* Kathleen, locust. *Sign-off:* the constants.
 - [x] **CH2.1c Yukawa's batched P2M.** Report: `tetraleaf-validate/results/helmholtz-ch2-1c.md`.
   `LeafP2m` restates `p2m_yukawa` (îₙ per lane, e per lane, flushed below τ); within its contract

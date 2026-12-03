@@ -105,6 +105,9 @@ def read_levels(path):
     scratch = common.find_table(found, heading="Diagonal-form scratch")
     targets = {int(r["level"]): int(r["targets"]) for r in scratch.rows} if scratch else {}
     yukawa = common.find_table(found, heading="Yukawa's waves")
+    near = common.find_table(found, heading="Near pairs")
+    total = next((r for r in near.rows if r["level"] == "Σ"), None) if near else None
+    converted = total["converted"] if total else None
     choices = {int(r["level"]): r for r in yukawa.rows} if yukawa else {}
     threads = main.rows[0]["ranks × threads"]
     ranks, _, per = threads.partition("×")
@@ -133,6 +136,7 @@ def read_levels(path):
     return {
         "levels": levels,
         "choices": choices,
+        "converted": converted,
         "evaluate": evaluate if evaluate is not None else common.number(row["evaluate s"]),
         "build": common.number(row["build s"]),
         "phi": common.number(row["φ"]),
@@ -357,8 +361,8 @@ def sweep(arguments):
         print()
         print("| tree | κD | ε | rule s | Auto without waves s | PlaneWave s | rule ÷ best | "
               "rule ÷ Auto without waves | levels kept / candidates | waves' share of M2L | of the "
-              "evaluation |")
-        print("| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: |")
+              "evaluation | cause above 1.10 |")
+        print("| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: | --- |")
         ratios, against, misses, shares = [], [], [], []
         for key in sorted(cases, key=lambda k: (k[0], float(k[1]), float(k[2]))):
             settings = cases[key]
@@ -379,13 +383,26 @@ def sweep(arguments):
                 shares.append(of_evaluation)
             ratios.append(rule / best)
             against.append(rule / without)
+            cause = ""
+            if rule > MISS_RATIO * best:
+                same = settings["auto-pw"][0]["checksum"] == settings["auto"][0]["checksum"]
+                regrouped = settings["auto-pw"][0]["converted"] != settings["auto"][0]["converted"]
+                if kept == 0 and same:
+                    cause = "drift (Auto without waves' output)"
+                elif best == plane:
+                    cause = ("the V rule's price (waves on every candidate)"
+                             if kept == len(choices) else "the model left waves PlaneWave gains on")
+                elif regrouped:
+                    cause = "the V rule's grouping on the levels left (P2P)"
+                else:
+                    cause = "the model kept waves that lose"
             if rule > MISS_RATIO * best:
                 misses.append(key)
             tree, kappa, eps = key
             print(f"| {tree} | {kappa} | {eps} | {rule:.4f} | {without:.4f} | {plane:.4f} | "
                   f"{common.bold(f'{rule / best:.3f}', rule > MISS_RATIO * best)} | "
                   f"{rule / without:.3f} | {kept}/{len(choices)} | {share:.2f} | "
-                  f"{of_evaluation:.2f} |")
+                  f"{of_evaluation:.2f} | {cause} |")
         print()
         if ratios:
             print(f"Cases {len(ratios)}: rule ÷ best geometric mean {common.gmean(ratios):.3f}, "
