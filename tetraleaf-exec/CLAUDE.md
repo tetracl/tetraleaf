@@ -1091,8 +1091,11 @@ below in "The table store").
   calls, fused Batched's bits at most the crossover, Rotation's above and on a sparse level;
   `yukawas_constants_are_ordered`); `tests/helmholtz/plane_wave.rs` (`yukawas_levels_with_waves`: Auto no
   waves from degree 0); `tests/helmholtz_fmm.rs` (`check_yukawa`'s Auto and defaults by the rule,
-  `check_yukawa_auto_levels`, within `DENSE_TOLERANCE` of Rotation; `check_auto` and `check_batched_term`
-  on Yukawa's κD = 1 cube with Yukawa's constants).
+  `check_yukawa_auto_levels`, within `DENSE_TOLERANCE` of Rotation; `check_auto` on Yukawa's κD = 0.01
+  cube at p = 8 and `check_batched_term` on its κD = 1 cube, with Yukawa's constants). The constants
+  (x86: crossover 14, m* at μ = 1.2; NEON: 12, μ = 1.45; scalar 10 with NEON's table) are the pair fits
+  of CH4.0's method cut where the levels at full threads still win (the report's §4); the rule reads no
+  thread count, so on one thread it leaves some p = 15–18 levels' gains to Rotation.
 - The table store (Helmholtz CH2.2a; the `helmholtz::operator` module docs, "The table store";
   docs/helmholtz/tasks/CH2.2a.md; tetraleaf-validate/results/helmholtz-ch2-2a.md):
   `HelmholtzOperator::{with_table_store, with_table_store_option, table_store, table_build}`,

@@ -960,7 +960,9 @@ per offset, the transforms on one plane each; Dense's bytes by `level_bytes_for`
 `tools/helmholtz/ch2-1d3a-runs.sh` runs the task's stages (`pairs`, `pairs-high`, `levels`,
 `levels-large`, `levels1`, `sweep`, `accuracy`, `time`, `worst`; one M2L setting per launch for every
 time read, A B B A; `GATE=1` the quiet gate on locust), `ch2-1d3a-tables.py` makes the report's tables
-(on `common.py`: `pairs`, the fit of m*; `levels`, each level's fastest method). Its report is
+(on `common.py`: `pairs`, the fit of m*; `levels`, each level's fastest method; `rule`, the constants'
+mirror on the levels; `sweep`, Auto's levels against the mirror and the levels' best; `time`, Auto over
+Rotation launch by launch; `accuracy`; `worst`, against an earlier run's `defaults` rows). Its report is
 `results/helmholtz-ch2-1d3a.md`.
 
 Since Phase 3, building this crate, and so `cargo test -p tetraleaf-validate`, needs an MPI
