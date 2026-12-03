@@ -2173,8 +2173,15 @@ pub const YUKAWA_V_COSTS_X86: VCosts = VCosts {
 };
 
 /// [`VCosts`] of Yukawa's path on NEON (Helmholtz CH2.1d3c1; measured on locust, Neoverse-V2, one rank
-/// × 72 threads; the M6 takes them unmeasured), as [`YUKAWA_V_COSTS_X86`].
-pub const YUKAWA_V_COSTS_NEON: VCosts = V_COSTS_NEON;
+/// × 72 threads, 1,168 launches; the M6 takes them unmeasured), as [`YUKAWA_V_COSTS_X86`] (0.76 of the P2P
+/// without gradients).
+pub const YUKAWA_V_COSTS_NEON: VCosts = VCosts {
+    p2p: 9.0,
+    p2p_potential_share: 0.76,
+    rotation: [270.0, 1.46],
+    batched: 0.059,
+    plane_wave: 15.0,
+};
 
 /// [`WxCosts`] of Yukawa's path on x86 (Helmholtz CH2.1d3c1; Kathleen, one rank × 40 threads, job
 /// 687127): M2P per target point and P2L per source point (`leaf::m2p_yukawa`, `leaf::p2l_yukawa`,
@@ -2186,7 +2193,10 @@ pub const YUKAWA_WX_COSTS_X86: WxCosts = WxCosts {
 
 /// [`WxCosts`] of Yukawa's path on NEON (Helmholtz CH2.1d3c1; locust, one rank × 72 threads; the M6
 /// takes them unmeasured), as [`YUKAWA_WX_COSTS_X86`].
-pub const YUKAWA_WX_COSTS_NEON: WxCosts = WX_COSTS_NEON;
+pub const YUKAWA_WX_COSTS_NEON: WxCosts = WxCosts {
+    m2p: [30.0, 14.2],
+    p2l: [80.0, 4.7],
+};
 
 /// The [`VCosts`] of the machine class of `isa` for k's `kind` (Helmholtz CH2.1d3c1): Yukawa's own
 /// ([`YUKAWA_V_COSTS_X86`], [`YUKAWA_V_COSTS_NEON`]) on Yukawa, [`v_costs`] (the complex path's,
