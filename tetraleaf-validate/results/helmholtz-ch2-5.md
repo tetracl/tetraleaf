@@ -402,6 +402,9 @@ Kathleen (Open MPI 4.1.6) every table is whole.
    region and reported outside it, the crosscheck read only where the reference is below ε/100, times at
    the same requested ε. Recommendation: accept; CH2.5 is done and H2.G follows.
 
+Signed off 2026-12-03 by the user, "Q1 and 2 as recommended": the proposal's R12 row, §9.1 and §9.2 ("Limits"
+and the H5 row) amended at CH2.5; the acceptance as read.
+
 ## 8. Reproduce
 
 ```sh

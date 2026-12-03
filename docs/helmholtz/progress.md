@@ -6618,9 +6618,9 @@ request, using this template:
   about 2; not comparable). The MPI list not run (no tetraleaf-octree, -plan or -exec file changed). A
   self-review by a subagent: nothing blocking; fixed the κD = 1000 finding's wording, CH2.1d3b's record, the
   reference's limit, question 1's reasoning, `run.sh`'s guard, the records.
-- Decisions: questions for sign-off in the report's §7: 1. amend the proposal's R12 row, §9.2's limits and
-  §9.1's "∇φ is the safer measure" for cancelling fields and κD = 1000 (a correction, not applied); 2. the
-  acceptance as read.
+- Decisions: the report's §7, signed off 2026-12-03 by the user, "Q1 and 2 as recommended": 1. the proposal's
+  R12 row, §9.1 (which of φ and ∇φ is the safer measure depends on the field) and §9.2 ("Limits", the H5 row)
+  amended for the constant density's ∇φ misses and κD = 1000, Appendix A's line; 2. the acceptance as read.
 - Laplace: not touched (`run.sh`'s Laplace steps unchanged; tetraleaf-validate's Helmholtz harness).
 - Follow-ups: none new; H2.G is next (`/milestone-gate H2`), with CH2.3e, CH2.1d3d and CH2.1d3c3 open off the
   list.

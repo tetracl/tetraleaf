@@ -151,4 +151,5 @@ its six findings fixed (d350dc0a, the records).
 ## Open questions
 
 The report's §7: 1. R12's row and §9.2 amended for cancelling fields (a proposal correction, for sign-off);
-2. the acceptance as read.
+2. the acceptance as read. Signed off 2026-12-03 by the user, "Q1 and 2 as recommended": the proposal's R12
+row, §9.1, §9.2 ("Limits" and the H5 row) amended inline "(amended at CH2.5)", with Appendix A's line.

@@ -582,8 +582,10 @@ history (`git show 8475009:docs/helmholtz/roadmap.md`).
   0.1–1000, 10⁻³/10⁻⁶/10⁻⁸; 69 of 69 with W1@16's constant density and complex charges); FMM3D in R12's
   region within 2× eps on random charges, but its ∇φ misses inside it on the constant density (up to 33×);
   the crosscheck reproduces our box measure (36.05 ε); CH2.3d2's 86.5 ε superseded (0.22 ε today). Report
-  `tetraleaf-validate/results/helmholtz-ch2-5.md`; record `docs/helmholtz/tasks/CH2.5.md`. *Sign-off:* the
-  report's §7.
+  `tetraleaf-validate/results/helmholtz-ch2-5.md`; record `docs/helmholtz/tasks/CH2.5.md`. Signed off
+  2026-12-03 (#295, questions 1–2, the user, "Q1 and 2 as recommended"): proposal R12, §9.1 and §9.2 amended
+  (FMM3D's limits measured on random charges; which of φ and ∇φ is safer depends on the field); the
+  acceptance as read.
 - [ ] **H2.G Gate.** `/milestone-gate H2`. *Needs:* every task above.
 
 ## H3: Helmholtz on the host, RCR on every level
