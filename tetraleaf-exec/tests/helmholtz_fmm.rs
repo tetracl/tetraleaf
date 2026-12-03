@@ -168,7 +168,7 @@ use tetraleaf_exec::helmholtz::{
     YUKAWA_M2L_COST_CONSTANTS, YukawaLevelShape, YukawaM2lCosts, auto_batched_max_degree,
     auto_batched_min_columns, auto_m2l_mul_add, auto_plane_wave_min_degree,
     auto_yukawa_batched_max_degree, auto_yukawa_batched_min_columns, default_max_points_per_leaf,
-    pruned_levels, raised_crossover, yukawa_m2l_costs, yukawa_wave_choice,
+    pruned_levels, raised_crossover, v_crossover, yukawa_m2l_costs, yukawa_wave_choice,
 };
 use tetraleaf_exec::operator::{Isa, MulAdd, P2pChoice};
 use tetraleaf_math::Complex;
@@ -5557,6 +5557,53 @@ fn check_yukawa_auto_waves(scenario: &Scenario, comm: &SimpleCommunicator) -> (b
     if rank == 0 {
         println!("{name}: free waves PlaneWave's levels; its bits checked: {same}");
     }
+    // The V rule of the cost model (NEON's costs named, so the plan is the same on every machine
+    // class) prices a candidate per pair at the cheaper of its waves at p_w and the rule's M2L at
+    // p_l, never per box at p_w; within the bound.
+    let priced = auto
+        .clone()
+        .near_v(VNear::CostModel)
+        .v_costs(Some(V_COSTS_NEON))
+        .v_raised_price(VRaisedPrice::PerBox);
+    let (fmm, near) = run(&priced, &inputs, kind, comm);
+    assert!(
+        fmm.raised_v_shapes().is_none(),
+        "{name}: nothing priced per box"
+    );
+    let crossover = fmm.m2l_max_degree().expect("Auto has a crossover");
+    for level in 2..fmm.nlevels() {
+        let op = fmm.operator();
+        let p = op.base_degree(level);
+        let rule = if p <= crossover {
+            HelmholtzM2l::Batched
+        } else {
+            HelmholtzM2l::Rotation
+        };
+        let other = v_crossover(&V_COSTS_NEON, rule, p, scenario.gradients);
+        let want = match op.yukawa_wave_choice(level) {
+            Some(choice) => {
+                let waves = v_crossover(
+                    &V_COSTS_NEON,
+                    HelmholtzM2l::PlaneWave,
+                    choice.degree,
+                    scenario.gradients,
+                );
+                waves.min(other)
+            }
+            None => other,
+        };
+        assert_eq!(
+            fmm.v_crossovers()[level],
+            want,
+            "{name}: the V rule, level {level}"
+        );
+    }
+    drop(fmm);
+    let (near_phi, near_grad) = errors(scenario, &inputs, &near, 0, comm);
+    assert!(
+        near_phi < scenario.bound && near_grad < scenario.bound,
+        "{name}, the V rule: φ {near_phi:.2e}, ∇φ {near_grad:.2e}"
+    );
     // Dear waves: Auto without waves.
     let (_, dear) = run(
         &auto.clone().yukawa_m2l_costs(Some(DEAR_YUKAWA_WAVES)),

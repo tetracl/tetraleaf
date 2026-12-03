@@ -1429,10 +1429,15 @@ impl HelmholtzFmmBuilder {
         let raised_waves: Vec<bool> = (0..degrees.len())
             .map(|l| waves[l] && wave_degree(l) > degrees[l])
             .collect();
+        // On Yukawa under Auto the levels with waves are candidates, which the operator's cost
+        // model may give to Batched or Rotation after the plan (Helmholtz CH2.1d3b): priced per
+        // pair at the cheaper of the two below, never per box at p_w.
+        let yukawa_auto = yukawa && self.m2l == HelmholtzM2l::Auto;
         let raised_levels: Vec<bool> = raised_waves
             .iter()
             .map(|&raised| {
                 raised
+                    && !yukawa_auto
                     && self.near_v == VNear::CostModel
                     && self.v_raised_price == VRaisedPrice::PerBox
             })
@@ -1446,18 +1451,25 @@ impl HelmholtzFmmBuilder {
                 VNear::Crossover(n) => n,
                 VNear::CostModel => {
                     let p = degrees[l];
-                    let (m2l, p) = if waves[l] {
-                        (HelmholtzM2l::PlaneWave, wave_degree(l))
-                    } else {
-                        let cheapest = match self.m2l {
-                            // Yukawa's crossover its own (Helmholtz CH2.1d3a).
-                            HelmholtzM2l::Auto if p <= max_degree as usize => HelmholtzM2l::Batched,
-                            HelmholtzM2l::Auto | HelmholtzM2l::PlaneWave => HelmholtzM2l::Rotation,
-                            m2l => m2l,
-                        };
-                        (cheapest, p)
+                    let cheapest = match self.m2l {
+                        // Yukawa's crossover its own (Helmholtz CH2.1d3a).
+                        HelmholtzM2l::Auto if p <= max_degree as usize => HelmholtzM2l::Batched,
+                        HelmholtzM2l::Auto | HelmholtzM2l::PlaneWave => HelmholtzM2l::Rotation,
+                        m2l => m2l,
                     };
-                    v_crossover(&v_cost_model, m2l, p, self.gradients)
+                    let other = v_crossover(&v_cost_model, cheapest, p, self.gradients);
+                    if !waves[l] {
+                        other
+                    } else {
+                        let waves = v_crossover(
+                            &v_cost_model,
+                            HelmholtzM2l::PlaneWave,
+                            wave_degree(l),
+                            self.gradients,
+                        );
+                        // A Yukawa candidate may run either (Helmholtz CH2.1d3b).
+                        if yukawa_auto { waves.min(other) } else { waves }
+                    }
                 }
             })
             .collect();
