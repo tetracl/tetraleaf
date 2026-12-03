@@ -270,7 +270,7 @@ def potential(directory):
 
 
 def run_times(path):
-    """(evaluate s, build s, V/W/X pairs converted) of a launch's one run."""
+    """(evaluate s, build s, V/W/X pairs converted, φ, ∇φ, ε) of a launch's one run."""
     rows = common.accuracy_rows(path)
     if not rows:
         return None
@@ -280,7 +280,8 @@ def run_times(path):
     ops = sum_row(found, "Leaf operators")
     converted = (common.number(near["converted"], 0) if near else 0) + (
         common.number(ops.get("converted"), 0) + common.number(ops.get("converted (2)"), 0) if ops else 0)
-    return common.number(r["evaluate s"]), common.number(r["build s"]), converted
+    return (common.number(r["evaluate s"]), common.number(r["build s"]), converted,
+            common.number(r["φ"]), common.number(r["∇φ"]), float(r["ε"]))
 
 
 def time(directory):
@@ -305,6 +306,18 @@ def time(directory):
         totals.append(total)
         print(f"| {tree} | {kappa:g} | {eps} | {e_m:.4f} | {e_c:.4f} | {common.bold(f'{ratio:.3f}', ratio > TIME_NAMED)} "
               f"| {total:.3f} | {n_m:.0f}, {n_c:.0f} |")
+    errors = []
+    for (tree, kappa, eps), by in sorted(cases.items()):
+        if by["machine"] and by["complex"]:
+            a, b = by["machine"][0], by["complex"][0]
+            ratios_e = [x / y for x, y in ((a[3], b[3]), (a[4], b[4])) if x is not None and y]
+            errors.append((max(ratios_e), tree, kappa, eps, max(x for x in a[3:5] if x is not None) / a[5]))
+    errors.sort(reverse=True)
+    print()
+    print("Errors under Yukawa's constants over the complex path's (the larger of φ and ∇φ): largest " +
+          "; ".join(f"{t} κD = {k:g} ε = {e}: {r:.3f} ({w:.2e} ε)" for r, t, k, e, w in errors[:5]) +
+          f"; geometric mean {common.gmean([e[0] for e in errors]):.3f}; within ε under both: "
+          f"{all(e[4] <= 1 for e in errors)}.")
     print()
     print("Geometric means of the evaluation's ratio: " + ", ".join(
         f"ε = {e}: {common.gmean(v):.3f} ({len(v)})" for e, v in sorted(by_eps.items())) +
@@ -314,9 +327,10 @@ def time(directory):
 
 def accuracy(directory):
     """`accuracy`: the cost model's near rules against the rules off, per case."""
-    print("| tree | κD | ε | φ ÷ ε (rules on) | ∇φ ÷ ε | φ ratio | ∇φ ratio |")
-    print("| --- | ---: | --- | ---: | ---: | ---: | ---: |")
+    print("| tree | κD | ε | φ ÷ ε (rules on) | ∇φ ÷ ε | φ ratio | ∇φ ratio | M2L per level |")
+    print("| --- | ---: | --- | ---: | ---: | ---: | ---: | --- |")
     worst, above, within, n = 0.0, [], True, 0
+    same_worst, same_n = 0.0, 0
     for path in sorted(Path(directory).glob("acc-*.md")):
         m = re.fullmatch(r"acc-(?P<tree>.+)-(?P<kappa>[0-9.]+)\.md", path.name)
         by = defaultdict(dict)
@@ -338,13 +352,19 @@ def accuracy(directory):
             within &= phi <= e and (grad is None or grad <= e)
             ratio = max(x for x in (r_phi, r_grad) if x is not None)
             worst = max(worst, ratio)
+            # The M2L per level as run: the column before the rules' suffixes.
+            same = on["M2L"].split("/")[0] == off["M2L"].split("/")[0]
+            if same:
+                same_worst, same_n = max(same_worst, ratio), same_n + 1
             if ratio > NEAR_ERROR_BOUND:
-                above.append(f"{m['tree']} κD = {m['kappa']} ε = {eps}: {ratio:.3f}")
-            print(f"| {m['tree']} | {m['kappa']} | {eps} | {phi / e:.3f} | "
-                  f"{'–' if grad is None else f'{grad / e:.3f}'} | {r_phi:.3f} | "
-                  f"{'–' if r_grad is None else f'{r_grad:.3f}'} |")
+                above.append(f"{m['tree']} κD = {m['kappa']} ε = {eps}: {ratio:.3f}"
+                             + ("" if same else " (M2L differs)"))
+            print(f"| {m['tree']} | {m['kappa']} | {eps} | {phi / e:.2e} | "
+                  f"{'–' if grad is None else f'{grad / e:.2e}'} | {r_phi:.3f} | "
+                  f"{'–' if r_grad is None else f'{r_grad:.3f}'} | {'same' if same else 'differs'} |")
     print()
-    print(f"{n} cases; within ε: {within}; the largest ratio {worst:.3f}; above {NEAR_ERROR_BOUND}: "
+    print(f"{n} cases; within ε: {within}; the largest ratio {worst:.3f}; on the {same_n} cases whose M2L per "
+          f"level is the rules off's {same_worst:.3f}; above {NEAR_ERROR_BOUND}: "
           f"{len(above)}" + ("" if not above else " (" + "; ".join(above) + ")"))
 
 
@@ -359,10 +379,11 @@ def worst(before, after):
         runs_before = {r.eps: r for r in common.boxes_runs(prior)} if prior.exists() else {}
         for r in runs_after:
             b = runs_before.get(r.eps)
-            largest[1] = max(largest[1], r.worst_box)
+            largest[1] = max(largest[1], max(r.worst))
             if b:
-                largest[0] = max(largest[0], b.worst_box)
-            cell = lambda x: "–" if x is None else f"{x.phi:.3f}, {x.worst_box:.2f}"  # noqa: E731
+                largest[0] = max(largest[0], max(b.worst))
+            cell = lambda x: "–" if x is None else (  # noqa: E731
+                f"{max(x.s91) / float(x.eps):.3f}, {max(x.worst):.2f}")
             print(f"| {path.stem[6:]} | {r.eps} | {cell(b)} | {cell(r)} |")
     print()
     print(f"The worst box over ε: before {largest[0]:.2f}, after {largest[1]:.2f}.")
