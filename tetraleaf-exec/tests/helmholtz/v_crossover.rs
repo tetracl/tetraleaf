@@ -5,14 +5,17 @@
 //! (Helmholtz CH4.3b2b): `v_after_plan_crossover` against its closed form; and the raised
 //! levels' crossover before the plan (Helmholtz CH4.3b2d): `raised_crossover` against its
 //! closed form and against the after-plan crossover of the same counts; and Yukawa's own constants
-//! (Helmholtz CH2.1d3c1): the classes by kind and ISA, the closed forms on them.
+//! (Helmholtz CH2.1d3c1): the classes by kind and ISA, the closed forms on them; and Yukawa's raised
+//! levels' crossover (Helmholtz CH2.1d3c2): `yukawa_raised_crossover` against its closed form from
+//! `YukawaM2lCosts`' per-box part.
 
 use tetraleaf_exec::helmholtz::{
     DIAGONAL_COSTS_NEON, DIAGONAL_COSTS_X86, DiagonalCosts, DiagonalShape, HelmholtzM2l,
     LeafVShape, V_COSTS_NEON, V_COSTS_X86, V_P2P_POTENTIAL_SHARE, VLevelM2l, WX_COSTS_NEON,
-    WX_COSTS_X86, WavenumberKind, YUKAWA_V_COSTS_NEON, YUKAWA_V_COSTS_X86, YUKAWA_WX_COSTS_NEON,
+    WX_COSTS_X86, WavenumberKind, YUKAWA_M2L_COSTS_AVX2, YUKAWA_M2L_COSTS_AVX512,
+    YUKAWA_M2L_COSTS_NEON, YUKAWA_V_COSTS_NEON, YUKAWA_V_COSTS_X86, YUKAWA_WX_COSTS_NEON,
     YUKAWA_WX_COSTS_X86, raised_crossover, v_after_plan_crossover, v_costs, v_costs_for,
-    v_crossover, wx_costs, wx_costs_for, wx_crossovers,
+    v_crossover, wx_costs, wx_costs_for, wx_crossovers, yukawa_raised_crossover,
 };
 use tetraleaf_exec::operator::Isa;
 
@@ -273,4 +276,49 @@ fn yukawas_constants_by_kind_and_class() {
         (360.0..450.0).contains(&w) && (125.0..155.0).contains(&x),
         "{w}, {x}"
     );
+}
+
+/// Yukawa's raised levels' crossover (Helmholtz CH2.1d3c2): `YukawaM2lCosts`' waves per box at
+/// p_w, a q³ + b W q, times the leaves over their entries, over Yukawa's P2P (with and without
+/// gradients); 0 without entries; rising with the wave count; not the complex path's per-box cost.
+#[test]
+fn yukawas_raised_crossover_is_its_own_waves_per_box() {
+    let close = |a: f64, b: f64| (a - b).abs() <= 1e-12 * b;
+    for (v, costs) in [
+        (YUKAWA_V_COSTS_X86, YUKAWA_M2L_COSTS_AVX512),
+        (YUKAWA_V_COSTS_X86, YUKAWA_M2L_COSTS_AVX2),
+        (YUKAWA_V_COSTS_NEON, YUKAWA_M2L_COSTS_NEON),
+    ] {
+        for (p_w, waves) in [(28usize, 4usize), (32, 120), (28, 2_900)] {
+            let q = (p_w + 1) as f64;
+            let per_box = costs.waves[0] * q.powi(3) + costs.waves[1] * waves as f64 * q;
+            let shape = LeafVShape {
+                leaves: 1_000,
+                pairs: 16_000,
+            };
+            let at = |gradients| yukawa_raised_crossover(&v, &costs, p_w, waves, shape, gradients);
+            assert!(close(at(true), per_box / 16.0 / v.p2p), "p_w = {p_w}");
+            assert!(close(
+                at(false),
+                per_box / 16.0 / (v.p2p * v.p2p_potential_share)
+            ));
+            let empty = LeafVShape {
+                leaves: 0,
+                pairs: 0,
+            };
+            assert_eq!(
+                yukawa_raised_crossover(&v, &costs, p_w, waves, empty, true),
+                0.0
+            );
+            assert!(
+                yukawa_raised_crossover(&v, &costs, p_w, waves + 1, shape, true) > at(true),
+                "rises with W"
+            );
+            // The complex path's per-box cost differs (CH2.1d3c1's self-review).
+            assert_ne!(
+                at(true),
+                raised_crossover(&v, &DIAGONAL_COSTS_X86, p_w, shape, true)
+            );
+        }
+    }
 }

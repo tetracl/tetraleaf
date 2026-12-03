@@ -935,6 +935,30 @@ fn rule_precisions(
         .collect()
 }
 
+/// κ_l = 2 k̂_l, the box-width wavenumber of level `l` that the exponential M2L's quadratures
+/// are keyed by, from k̂₀ (`Kernel::wave_counts`).
+fn level_kappa(k_root: Complex<f64>, level: usize) -> Complex<f64> {
+    k_root * (0.5f64).powi(level as i32) * 2.0
+}
+
+/// The waves per direction of level `level`'s quadrature at `precision` and `reach`
+/// (`Quadrature::wave_count`), as the operator counts them for Yukawa's cost model (Helmholtz
+/// CH2.1d3b), for the builder's V rule before the operator exists (Helmholtz CH2.1d3c2).
+///
+/// # Panics
+///
+/// If κ_l lies outside the quadratures' tables: `wave_levels` gives a precision only inside.
+pub(crate) fn level_wave_count(
+    k_root: Complex<f64>,
+    level: usize,
+    precision: Precision,
+    reach: f64,
+) -> usize {
+    Quadrature::with_reach(level_kappa(k_root, level), precision, reach)
+        .expect("a level with a precision has a quadrature")
+        .wave_count()
+}
+
 /// The levels whose M2L is the exponential one, each with its quadrature's precision (`None`
 /// on the others), or `None` where the setting runs no exponential M2L on any level (Helmholtz
 /// CHA.11): under [`HelmholtzM2l::PlaneWave`] the rule's (`merge::select` of k̂_0 = k r_0, the
@@ -1222,8 +1246,6 @@ type WaveKey = (u64, u64, Precision, u64);
 
 /// The degrees and M2L choices of an operator's settings ([`Kernel::level_degrees`]).
 struct LevelDegrees {
-    /// The M2L setting.
-    choice: HelmholtzM2l,
     /// The levels an override puts on RCR.
     forced_rcr: Vec<bool>,
     /// The diagonal classes an override takes off a level.
@@ -1238,6 +1260,17 @@ struct LevelDegrees {
     degrees: Vec<usize>,
     /// The translations' degrees p_l.
     translation: Vec<usize>,
+}
+
+/// The levels of each M2L matrix family under the setting (`Kernel::matrix_levels`): `None` for
+/// a family the setting does not build.
+struct MatrixLevels {
+    /// Dense's levels.
+    dense: Option<Vec<bool>>,
+    /// Classes' levels.
+    classes: Option<Vec<bool>>,
+    /// Batched's levels (also under Auto).
+    batched: Option<Vec<bool>>,
 }
 
 /// What the bodies read: the path, the levels and the tables.
@@ -2016,7 +2049,6 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
         // constants since Helmholtz CH2.1d3a).
         let yukawa = kernel.yukawa();
         let LevelDegrees {
-            choice,
             forced_rcr,
             mut classes_off,
             precisions,
@@ -2024,9 +2056,9 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
             yukawa_choices,
             degrees,
             translation,
+            ..
         } = kernel.level_degrees(&parts);
         let translation = &translation;
-        let dense_budget = kernel.dense_budget;
         let k_root = kernel.tables.k_hat(0);
         let tolerance = kernel.plane_wave_tolerance;
         let costs = kernel.diagonal_costs();
@@ -2075,84 +2107,23 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
             .filter(|m2l| (0..m2l.nlevels()).any(|l| m2l.level(l).is_some()));
         timings.plane_waves += clock.elapsed();
         let clock = Instant::now();
-        // An override's RCR takes a level's tables away (Helmholtz CH4.4b), and so does pruning
-        // (Helmholtz CH2.3a): the families choose from the finest level up, so a pruned level, a
-        // coarse one, leaves every finer level's choice as it was.
-        let pruned = kernel.pruned;
-        let unforced = |mut levels: Vec<bool>| {
-            for (l, (chosen, &forced)) in levels.iter_mut().zip(&forced_rcr).enumerate() {
-                *chosen &= !forced && l >= pruned;
-            }
-            levels
-        };
-        // Yukawa's matrices have one local plane (Helmholtz CH2.1a, CH2.1d1).
-        let local_planes = if yukawa { 1 } else { 2 };
-        kernel.dense = (choice == HelmholtzM2l::Dense).then(|| {
-            let levels = unforced(DenseM2l::<T>::select_for(
-                &degrees,
-                dense_budget,
-                local_planes,
-            ));
-            match store {
-                Some(store) => DenseM2l::build_in(k_root, &degrees, &levels, &parts, store),
-                None => DenseM2l::build_on(k_root, &degrees, &levels, &parts),
-            }
+        // Each family's levels (`matrix_levels`, shared with `planned_m2l`).
+        let MatrixLevels {
+            dense: dense_levels,
+            classes: class_levels,
+            batched: batched_levels,
+        } = kernel.matrix_levels(&degrees, &precisions, &from_waves, &forced_rcr);
+        kernel.dense = dense_levels.map(|levels| match store {
+            Some(store) => DenseM2l::build_in(k_root, &degrees, &levels, &parts, store),
+            None => DenseM2l::build_on(k_root, &degrees, &levels, &parts),
         });
-        kernel.classes = (choice == HelmholtzM2l::Classes).then(|| {
-            let levels = unforced(ClassM2l::<T>::select_for(
-                &degrees,
-                dense_budget,
-                local_planes,
-            ));
-            match store {
-                Some(store) => ClassM2l::build_in(k_root, &degrees, &levels, &parts, store),
-                None => ClassM2l::build_on(k_root, &degrees, &levels, &parts),
-            }
+        kernel.classes = class_levels.map(|levels| match store {
+            Some(store) => ClassM2l::build_in(k_root, &degrees, &levels, &parts, store),
+            None => ClassM2l::build_on(k_root, &degrees, &levels, &parts),
         });
-        let max_degree = match choice {
-            HelmholtzM2l::Batched => Some(usize::MAX),
-            HelmholtzM2l::Auto => Some(kernel.auto_max_degree()),
-            _ => None,
-        };
-        kernel.batched = max_degree.map(|max_degree| {
-            let levels = if choice == HelmholtzM2l::Auto {
-                // `select_within`'s choice with the levels that have waves, and those whose
-                // tables would be read for too few columns (Helmholtz CH4.0), left out: they
-                // take no batched tables and spend none of the budget.
-                let mut chosen = vec![false; degrees.len()];
-                let mut left = dense_budget;
-                for (l, &p) in degrees.iter().enumerate().skip(2).rev() {
-                    // A level the diagonal form took from the waves stays the form's.
-                    let waves =
-                        precisions.as_ref().is_some_and(|w| w[l].is_some()) || from_waves[l];
-                    let sparse = kernel.shapes.as_ref().is_some_and(|shapes| {
-                        shapes[l].batched_columns() < kernel.auto_min_columns(p)
-                    });
-                    if waves || sparse || p > max_degree {
-                        continue;
-                    }
-                    let bytes = BatchedM2l::<T>::level_bytes_for(p, local_planes);
-                    if bytes <= left {
-                        left -= bytes;
-                        // An override's RCR (Helmholtz CH4.4b) and pruning (Helmholtz CH2.3a)
-                        // keep the budget spent, so that every other level's choice stays the
-                        // setting's.
-                        chosen[l] = !forced_rcr[l] && l >= pruned;
-                    }
-                }
-                chosen
-            } else {
-                unforced(BatchedM2l::<T>::select_within_for(
-                    &degrees,
-                    dense_budget,
-                    max_degree,
-                    local_planes,
-                ))
-            };
-            match store {
-                Some(store) => BatchedM2l::build_in(k_root, &degrees, &levels, &parts, store),
-                None => BatchedM2l::build_on(k_root, &degrees, &levels, &parts),
-            }
+        kernel.batched = batched_levels.map(|levels| match store {
+            Some(store) => BatchedM2l::build_in(k_root, &degrees, &levels, &parts, store),
+            None => BatchedM2l::build_on(k_root, &degrees, &levels, &parts),
         });
         timings.matrices += clock.elapsed();
         // One family at most builds matrices under a setting; their sum per level.
@@ -2750,6 +2721,44 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
         }
     }
 
+    /// The M2L each level runs under the settings, as [`m2l_on`](Self::m2l_on) reports it once
+    /// the tables are built, without building them (Helmholtz CH2.1d3c2): from the same
+    /// choices `select_tables` builds from (the levels with waves, the time rule's, each matrix
+    /// family's levels), so on an [`unbuilt`](Self::unbuilt) operator too. The builder prices
+    /// the V rule on Yukawa by it ([`YukawaVPrice::Chosen`](super::YukawaVPrice::Chosen)).
+    pub fn planned_m2l(&self) -> Vec<HelmholtzM2l> {
+        let kernel = &self.kernel;
+        let LevelDegrees {
+            forced_rcr,
+            precisions,
+            from_waves,
+            degrees,
+            ..
+        } = kernel.level_degrees(&PoolParts(self.execution.pool.as_deref()));
+        let MatrixLevels {
+            dense,
+            classes,
+            batched,
+        } = kernel.matrix_levels(&degrees, &precisions, &from_waves, &forced_rcr);
+        let on =
+            |levels: &Option<Vec<bool>>, l: usize| levels.as_ref().is_some_and(|levels| levels[l]);
+        (0..degrees.len())
+            .map(|l| {
+                if precisions.as_ref().is_some_and(|w| w[l].is_some()) {
+                    HelmholtzM2l::PlaneWave
+                } else if on(&dense, l) {
+                    HelmholtzM2l::Dense
+                } else if on(&classes, l) {
+                    HelmholtzM2l::Classes
+                } else if on(&batched, l) {
+                    HelmholtzM2l::Batched
+                } else {
+                    HelmholtzM2l::Rotation
+                }
+            })
+            .collect()
+    }
+
     /// The bytes of the dense M2L tables (0 unless [`HelmholtzM2l::Dense`]).
     pub fn dense_bytes(&self) -> usize {
         self.kernel.dense.as_ref().map_or(0, DenseM2l::bytes)
@@ -3052,6 +3061,94 @@ impl<T: SimdScalar> Scratch<T> {
 }
 
 impl<T: SimdScalar> Kernel<T> {
+    /// The levels of each matrix family under the setting, at the degrees as run, from
+    /// [`level_degrees`](Self::level_degrees)' levels with waves, the levels the time rule took
+    /// from them and the override's RCR levels: `select_tables` builds these, and `planned_m2l`
+    /// reports them without tables (Helmholtz CH2.1d3c2). An override's RCR takes a level's
+    /// tables away (Helmholtz CH4.4b), and so does pruning (Helmholtz CH2.3a): the families
+    /// choose from the finest level up, so a pruned level, a coarse one, leaves every finer
+    /// level's choice as it was.
+    fn matrix_levels(
+        &self,
+        degrees: &[usize],
+        precisions: &Option<Vec<Option<Precision>>>,
+        from_waves: &[bool],
+        forced_rcr: &[bool],
+    ) -> MatrixLevels {
+        let kernel = self;
+        let choice = kernel.m2l;
+        let dense_budget = kernel.dense_budget;
+        let pruned = kernel.pruned;
+        let unforced = |mut levels: Vec<bool>| {
+            for (l, (chosen, &forced)) in levels.iter_mut().zip(forced_rcr).enumerate() {
+                *chosen &= !forced && l >= pruned;
+            }
+            levels
+        };
+        // Yukawa's matrices have one local plane (Helmholtz CH2.1a, CH2.1d1).
+        let local_planes = if kernel.yukawa() { 1 } else { 2 };
+        let dense = (choice == HelmholtzM2l::Dense).then(|| {
+            unforced(DenseM2l::<T>::select_for(
+                degrees,
+                dense_budget,
+                local_planes,
+            ))
+        });
+        let classes = (choice == HelmholtzM2l::Classes).then(|| {
+            unforced(ClassM2l::<T>::select_for(
+                degrees,
+                dense_budget,
+                local_planes,
+            ))
+        });
+        let max_degree = match choice {
+            HelmholtzM2l::Batched => Some(usize::MAX),
+            HelmholtzM2l::Auto => Some(kernel.auto_max_degree()),
+            _ => None,
+        };
+        let batched = max_degree.map(|max_degree| {
+            if choice == HelmholtzM2l::Auto {
+                // `select_within`'s choice with the levels that have waves, and those whose
+                // tables would be read for too few columns (Helmholtz CH4.0), left out: they
+                // take no batched tables and spend none of the budget.
+                let mut chosen = vec![false; degrees.len()];
+                let mut left = dense_budget;
+                for (l, &p) in degrees.iter().enumerate().skip(2).rev() {
+                    // A level the diagonal form took from the waves stays the form's.
+                    let waves =
+                        precisions.as_ref().is_some_and(|w| w[l].is_some()) || from_waves[l];
+                    let sparse = kernel.shapes.as_ref().is_some_and(|shapes| {
+                        shapes[l].batched_columns() < kernel.auto_min_columns(p)
+                    });
+                    if waves || sparse || p > max_degree {
+                        continue;
+                    }
+                    let bytes = BatchedM2l::<T>::level_bytes_for(p, local_planes);
+                    if bytes <= left {
+                        left -= bytes;
+                        // An override's RCR (Helmholtz CH4.4b) and pruning (Helmholtz CH2.3a)
+                        // keep the budget spent, so that every other level's choice stays the
+                        // setting's.
+                        chosen[l] = !forced_rcr[l] && l >= pruned;
+                    }
+                }
+                chosen
+            } else {
+                unforced(BatchedM2l::<T>::select_within_for(
+                    degrees,
+                    dense_budget,
+                    max_degree,
+                    local_planes,
+                ))
+            }
+        });
+        MatrixLevels {
+            dense,
+            classes,
+            batched,
+        }
+    }
+
     /// The degrees and M2L choices of the settings, which `select_tables` builds from
     /// (Helmholtz CH2.3b: factored out of it, the same values, so that the range check reads
     /// them before any table is built).
@@ -3251,7 +3348,6 @@ impl<T: SimdScalar> Kernel<T> {
             )
             .collect();
         LevelDegrees {
-            choice,
             forced_rcr,
             classes_off,
             precisions,
@@ -3272,7 +3368,7 @@ impl<T: SimdScalar> Kernel<T> {
     ) -> Vec<usize> {
         let reach = self.plane_wave_reach;
         let key = |l: usize, q: Precision| {
-            let kappa = k_root * (0.5f64).powi(l as i32) * 2.0;
+            let kappa = level_kappa(k_root, l);
             (
                 kappa,
                 (kappa.re.to_bits(), kappa.im.to_bits(), q, reach.to_bits()),

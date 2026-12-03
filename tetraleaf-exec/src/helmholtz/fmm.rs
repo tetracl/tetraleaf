@@ -143,7 +143,7 @@ use super::{
 };
 use crate::fmm::{FmmError, PointSet, SettingsError};
 use crate::geometry::{Domain, radius};
-use crate::helmholtz::operator::{WaveSettings, wave_levels};
+use crate::helmholtz::operator::{WaveSettings, level_wave_count, wave_levels};
 use crate::operator::{Isa, MulAdd, P2pChoice, SimdScalar};
 use crate::pipeline::{
     self, Points, check_finite, gather_output, load_source_charges, pack_charges,
@@ -359,6 +359,39 @@ impl std::fmt::Display for VRaisedPrice {
     }
 }
 
+/// How [`VNear::CostModel`] prices the V pairs on Yukawa under [`HelmholtzM2l::Auto`]
+/// (Helmholtz CH2.1d3c2; [`HelmholtzFmmBuilder::yukawa_v_price`]). Auto on Yukawa chooses each
+/// level's M2L after the plan, from its V lists: Batched or Rotation by the columns per table
+/// read (CH2.1d3a), and on a wave candidate the waves or that M2L by `YukawaM2lCosts`
+/// (CH2.1d3b). Real and complex k, the named M2L settings and the other [`VNear`] ignore it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum YukawaVPrice {
+    /// Before the plan, each level by the cheapest M2L Auto may run there: Batched's pair to its
+    /// crossover degree, Rotation's above; a wave candidate as the Batched rule's M2L, grouped
+    /// per (parent, source) (CH2.1d3b's and CH2.1d3c1's; the default).
+    #[default]
+    Before,
+    /// By the M2L the operator runs: the first plan as [`Before`](Self::Before); its V lists
+    /// give the operator's choice per level ([`HelmholtzOperator::planned_m2l`]); each level is
+    /// then priced as the setting that runs its M2L prices it (the waves as under
+    /// [`HelmholtzM2l::PlaneWave`], per pair at their degree p_w, per box on a raised level by
+    /// [`VRaisedPrice`], grouped per (parent, source); Batched's and Rotation's pair at the
+    /// degree given, per pair), and where a level's price or grouping changed the plan is built
+    /// again before the operator, which keeps the first plan's choice (its level and diagonal
+    /// shapes) and sizes its buffers from the second plan
+    /// ([`HelmholtzFmm::yukawa_replanned`]; its time in [`HelmholtzBuildTimings::replan`]).
+    Chosen,
+}
+
+impl std::fmt::Display for YukawaVPrice {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Before => write!(f, "before"),
+            Self::Chosen => write!(f, "chosen"),
+        }
+    }
+}
+
 /// The V lists of a level's leaves as counted before the plan (Helmholtz CH4.3b2d,
 /// [`VRaisedPrice::PerBox`]), summed over the ranks: the leaves (each counted by the rank
 /// that holds it as a local leaf) with a V entry left, and those entries, by the per-key
@@ -530,6 +563,7 @@ pub struct HelmholtzFmmBuilder {
     near_wx: WxNear,
     v_after_plan: VAfterPlan,
     v_raised_price: VRaisedPrice,
+    yukawa_v_price: YukawaVPrice,
     m2l_overrides: Vec<M2lOverride>,
     pruning: Pruning,
     pair_calls: bool,
@@ -601,6 +635,7 @@ impl HelmholtzFmmBuilder {
             near_wx: WxNear::CostModel,
             v_after_plan: VAfterPlan::Off,
             v_raised_price: VRaisedPrice::PerBox,
+            yukawa_v_price: YukawaVPrice::Before,
             m2l_overrides: Vec::new(),
             pruning: Pruning::default(),
             pair_calls: false,
@@ -790,6 +825,17 @@ impl HelmholtzFmmBuilder {
     /// for bit. One plan; nothing changes under another [`VNear`] or without a raised level.
     pub fn v_raised_price(mut self, price: VRaisedPrice) -> Self {
         self.v_raised_price = price;
+        self
+    }
+
+    /// How [`VNear::CostModel`] prices the V pairs on Yukawa under [`HelmholtzM2l::Auto`]
+    /// (Helmholtz CH2.1d3c2, [`YukawaVPrice`]; default [`YukawaVPrice::Before`]). `Chosen` asks
+    /// the operator for its M2L per level on the first plan's V lists (summed over the ranks)
+    /// and builds the plan again where that changes a level's price, so every rank decides
+    /// alike and the output on P ranks is the one-rank FMM's of the same setting bit for bit.
+    /// Nothing changes on real or complex k, under a named M2L or another [`VNear`].
+    pub fn yukawa_v_price(mut self, price: YukawaVPrice) -> Self {
+        self.yukawa_v_price = price;
         self
     }
 
@@ -1389,9 +1435,18 @@ impl HelmholtzFmmBuilder {
             tolerance,
             yukawa: self.degree_rule.yukawa,
         };
-        let waves: Vec<bool> = match wave_levels::<T>(&wave_settings, k_root, &degrees) {
+        let wave_precisions = wave_levels::<T>(&wave_settings, k_root, &degrees);
+        let waves: Vec<bool> = match &wave_precisions {
             Some(levels) => levels.iter().map(Option::is_some).collect(),
             None => vec![false; degrees.len()],
+        };
+        // The waves per direction of a level with waves (Yukawa's per-box price of the waves,
+        // Helmholtz CH2.1d3c2), as the operator counts them.
+        let wave_count = |l: usize| {
+            wave_precisions
+                .as_ref()
+                .and_then(|levels| levels[l])
+                .map_or(0, |q| level_wave_count(k_root, l, q, self.plane_wave_reach))
         };
         // The plan, once, on the index: with the empty-box rule and the V pairs' near rule
         // (Helmholtz CH4.0d2) from the routes' points per local leaf. Every plan of the
@@ -1507,6 +1562,23 @@ impl HelmholtzFmmBuilder {
         // crossover the higher of the per-pair one and the waves' cost per box over those
         // entries per leaf, agreed alike. The settings and the waves are every rank's, so
         // every rank takes part (constraints 2 and 9).
+        // The per-box price of a raised level: on Yukawa (named PlaneWave here; Auto's levels
+        // under `YukawaVPrice::Chosen`, below) Yukawa's own model of the waves per box (Helmholtz
+        // CH2.1d3c2), else the complex path's time-rule costs.
+        let raised_price = |l: usize, shape: LeafVShape| {
+            if yukawa {
+                yukawa_raised_crossover(
+                    &v_cost_model,
+                    &yukawa_costs,
+                    wave_degree(l),
+                    wave_count(l),
+                    shape,
+                    self.gradients,
+                )
+            } else {
+                raised_crossover(&v_cost_model, &costs, wave_degree(l), shape, self.gradients)
+            }
+        };
         let raised_v_shapes = if raised_levels.contains(&true) {
             let local = leaf_v_shapes(
                 octree.all_keys(),
@@ -1538,13 +1610,7 @@ impl HelmholtzFmmBuilder {
                 let local: Vec<f64> = (0..crossovers.len())
                     .map(|l| {
                         if raised_levels[l] {
-                            crossovers[l].max(raised_crossover(
-                                &v_cost_model,
-                                &costs,
-                                wave_degree(l),
-                                shapes[l],
-                                self.gradients,
-                            ))
+                            crossovers[l].max(raised_price(l, shapes[l]))
                         } else {
                             crossovers[l]
                         }
@@ -1559,14 +1625,13 @@ impl HelmholtzFmmBuilder {
         let all_keys = octree.all_keys();
         let parent = Cell::new(None);
         let v_pairs = |pair: VPair| {
-            let level = morton::level(pair.target);
-            if waves[level] {
-                counts.as_ref().is_some_and(|counts| {
-                    v_group(pair, crossovers[level], (all_keys, counts), &parent)
-                })
-            } else {
-                ((pair.sources * pair.targets) as f64) < crossovers[level]
-            }
+            v_rule(
+                pair,
+                &crossovers,
+                &waves,
+                (all_keys, counts.as_ref()),
+                &parent,
+            )
         };
         let near = match (&counts, self.near_v, self.near_wx) {
             (Some(counts), VNear::Crossover(_) | VNear::CostModel, _) => {
@@ -1631,47 +1696,8 @@ impl HelmholtzFmmBuilder {
         let dense_budget = self
             .dense_budget
             .min(self.dense_node_budget / ranks_per_node);
-        // Under `PlaneWave` the level call's buffers, for each level's boxes, own and ghost,
-        // and the waves within the node budget's share of this rank.
-        let level_boxes: Vec<usize> = (0..plan.index().nlevels())
-            .map(|level| plan.index().len(level))
-            .collect();
-        // The Rotation M2L's buffer by pairs, for each level's V pairs and targets with a V
-        // row on this rank (Helmholtz CH4.0i).
-        let rcr_levels: Vec<(usize, usize)> = (0..plan.nlevels())
-            .map(|l| {
-                let v = plan.level(l).v();
-                let targets = v.row_offsets().windows(2).filter(|w| w[1] > w[0]).count();
-                (v.len(), targets)
-            })
-            .collect();
-        // The diagonal M2L's fallback (Helmholtz CH4.2b1): each level's distinct V sources on
-        // this rank, own and ghost, the largest count over the ranks, so that every rank
-        // takes the same levels (constraints 2 and 9). Counted on every rank, whatever the
-        // setting, so that every rank reaches the all-reduce.
-        let local: Vec<u64> = (0..plan.nlevels())
-            .map(|l| {
-                let v = plan.level(l).v();
-                let mut seen = vec![false; plan.index().len(l)];
-                let mut count = 0u64;
-                for &s in v.sources() {
-                    let seen = &mut seen[s as usize];
-                    count += u64::from(!*seen);
-                    *seen = true;
-                }
-                count
-            })
-            .collect();
-        let mut diagonal_sources = vec![0u64; local.len()];
-        comm.all_reduce_into(
-            &local[..],
-            &mut diagonal_sources[..],
-            SystemOperation::max(),
-        );
-        let diagonal_sources: Vec<usize> = diagonal_sources
-            .iter()
-            .map(|&c| usize::try_from(c).unwrap_or(usize::MAX))
-            .collect();
+        // The operator's buffers from the plan (`PlanBuffers`), counted on every rank.
+        let buffers = PlanBuffers::of(&plan, comm);
         // The time rule's V lists (Helmholtz CH4.3b1): per level the boxes with a V row and the
         // pairs per offset class, each box counted by the rank that computes it, summed over
         // the ranks. Counted on every rank, whatever the setting.
@@ -1760,14 +1786,14 @@ impl HelmholtzFmmBuilder {
         .with_plane_wave_buffer(
             (self.plane_wave_budget != usize::MAX).then(|| self.plane_wave_budget / ranks_per_node),
         )
-        .with_plane_wave_boxes(&level_boxes)
+        .with_plane_wave_boxes(&buffers.level_boxes)
         .with_rcr_split(self.rcr_split)
         .with_rcr_buffer((self.rcr_budget != usize::MAX).then(|| self.rcr_budget / ranks_per_node))
-        .with_rcr_levels(&rcr_levels)
+        .with_rcr_levels(&buffers.rcr_levels)
         .with_diagonal_budget(
             (self.diagonal_budget != usize::MAX).then(|| self.diagonal_budget / ranks_per_node),
         )
-        .with_diagonal_sources(Some(diagonal_sources))
+        .with_diagonal_sources(Some(buffers.diagonal_sources.clone()))
         .with_diagonal_costs(Some(costs))
         .with_diagonal_shapes(Some(diagonal_shapes))
         .with_yukawa_m2l_costs(Some(yukawa_costs))
@@ -1783,6 +1809,139 @@ impl HelmholtzFmmBuilder {
         if let Some(pool) = &pool {
             operator = operator.with_pool(Arc::clone(pool));
         }
+        // Yukawa's V rule by the M2L the operator runs (Helmholtz CH2.1d3c2,
+        // `YukawaVPrice::Chosen`): the operator's choice per level on the first plan's V lists
+        // (its settings, costs and shapes, every one agreed), each level priced as the setting
+        // that runs its M2L prices it (the waves as under PlaneWave, grouped per (parent,
+        // source); Batched's and Rotation's pair per pair), and the plan built again where a level
+        // that holds leaves changed its price or grouping. The operator keeps the first plan's
+        // shapes, so it runs the choice priced; its buffers take the second plan's counts. Every
+        // input is agreed, so every rank builds the second plan or none (constraints 2 and 9).
+        let operator_settings = lap(&mut clock);
+        let chosen_on = yukawa_auto
+            && self.near_v == VNear::CostModel
+            && self.yukawa_v_price == YukawaVPrice::Chosen;
+        let mut yukawa_planned_m2l = None;
+        let mut yukawa_replanned = false;
+        let mut chosen_v_shapes = None;
+        let (plan, crossovers, grouped) = if chosen_on {
+            let planned = operator.planned_m2l();
+            let runs_waves: Vec<bool> = planned
+                .iter()
+                .map(|&m2l| m2l == HelmholtzM2l::PlaneWave)
+                .collect();
+            let local: Vec<f64> = (0..degrees.len())
+                .map(|l| match planned[l] {
+                    HelmholtzM2l::PlaneWave => v_crossover(
+                        &v_cost_model,
+                        HelmholtzM2l::PlaneWave,
+                        wave_degree(l),
+                        self.gradients,
+                    ),
+                    m2l => v_crossover(&v_cost_model, m2l, degrees[l], self.gradients),
+                })
+                .collect();
+            let mut per_pair = vec![0.0f64; local.len()];
+            comm.all_reduce_into(&local[..], &mut per_pair[..], SystemOperation::min());
+            // The levels whose kept waves run raised: per box under `PerBox`, as under PlaneWave
+            // (Helmholtz CH4.3b2d), from Yukawa's own model of the waves per box.
+            let raised: Vec<bool> = (0..degrees.len())
+                .map(|l| {
+                    runs_waves[l]
+                        && wave_degree(l) > degrees[l]
+                        && self.v_raised_price == VRaisedPrice::PerBox
+                })
+                .collect();
+            let chosen_crossovers = if raised.contains(&true) {
+                let local = leaf_v_shapes(
+                    all_keys,
+                    counts.as_ref(),
+                    self.empty_boxes,
+                    &raised,
+                    &per_pair,
+                    pool.as_deref(),
+                );
+                let local: Vec<u64> = local.iter().flat_map(|s| [s.leaves, s.pairs]).collect();
+                let mut summed = vec![0u64; local.len()];
+                comm.all_reduce_into(&local[..], &mut summed[..], SystemOperation::sum());
+                let shapes: Vec<LeafVShape> = summed
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .map(|c| LeafVShape {
+                        leaves: c[0],
+                        pairs: c[1],
+                    })
+                    .collect();
+                let local: Vec<f64> = (0..degrees.len())
+                    .map(|l| {
+                        if raised[l] {
+                            per_pair[l].max(raised_price(l, shapes[l]))
+                        } else {
+                            per_pair[l]
+                        }
+                    })
+                    .collect();
+                chosen_v_shapes = Some(shapes);
+                let mut agreed = vec![0.0f64; local.len()];
+                comm.all_reduce_into(&local[..], &mut agreed[..], SystemOperation::min());
+                agreed
+            } else {
+                per_pair
+            };
+            // The levels that hold a leaf on some rank: only a V pair between two leaves converts.
+            let leaves = plan.index().leaves();
+            let mut local = vec![0u8; degrees.len()];
+            for j in 0..points.source_leaves.counts.len() {
+                if let Some(slot) = local.get_mut(leaves.level(j)) {
+                    *slot = 1;
+                }
+            }
+            let mut has_leaves = vec![0u8; local.len()];
+            comm.all_reduce_into(&local[..], &mut has_leaves[..], SystemOperation::max());
+            let changed = (0..degrees.len()).any(|l| {
+                has_leaves[l] != 0
+                    && (chosen_crossovers[l] != crossovers[l] || runs_waves[l] != waves[l])
+            });
+            let plan = if changed {
+                // The first plan goes before the second is built (constraint 7); its index has
+                // the ghost leaves numbered, so the second takes a fresh index of the octree.
+                drop(plan);
+                let index = BoxIndex::of_octree(&octree).map_err(FmmError::Plan)?;
+                let parent = Cell::new(None);
+                let v_pairs = |pair: VPair| {
+                    v_rule(
+                        pair,
+                        &chosen_crossovers,
+                        &runs_waves,
+                        (all_keys, counts.as_ref()),
+                        &parent,
+                    )
+                };
+                let near = counts
+                    .as_ref()
+                    .map(|counts| NearRule::new(counts, &leaf_pairs).with_v_pairs(&v_pairs));
+                let rules = PlanRules {
+                    near: near.as_ref(),
+                    empty_boxes: counts.as_ref().filter(|_| self.empty_boxes),
+                };
+                let plan = Plan::with_rules_on(&octree, index, &rules).map_err(FmmError::Plan)?;
+                let buffers = PlanBuffers::of(&plan, comm);
+                operator = operator
+                    .with_plane_wave_boxes(&buffers.level_boxes)
+                    .with_rcr_levels(&buffers.rcr_levels)
+                    .with_diagonal_sources(Some(buffers.diagonal_sources));
+                yukawa_replanned = true;
+                plan
+            } else {
+                plan
+            };
+            yukawa_planned_m2l = Some(planned);
+            (plan, chosen_crossovers, runs_waves)
+        } else {
+            (plan, crossovers.clone(), waves.clone())
+        };
+        timings.replan = lap(&mut clock);
         // The f64 range of the RCR tables (Helmholtz CH2.3b; review 2026-11-19, M13), before any
         // table is built. Its inputs (k, the domain, the degrees, the M2L settings and the pruned
         // levels) are agreed, so every rank answers the same; the one all-reduce makes a refusal
@@ -1813,7 +1972,7 @@ impl HelmholtzFmmBuilder {
         // The degrees the operator runs at (raised on the levels with waves below 10⁻⁶).
         let degrees: Vec<usize> = (0..degrees.len()).map(|l| operator.degree(l)).collect();
         timings.tables = operator.table_timings();
-        timings.operator = lap(&mut clock);
+        timings.operator = operator_settings + lap(&mut clock);
         // The V rule after the plan (Helmholtz CH4.3b2b): each level `v_after_plan` names gets
         // the crossover of the M2L the operator runs there where that is higher, from the agreed
         // costs and V lists alone, so every rank raises the same levels and builds the second
@@ -1899,6 +2058,17 @@ impl HelmholtzFmmBuilder {
             None => vec![false; crossovers.len()],
         };
         let replanned = raised.contains(&true);
+        // The V rule the plan was built on (the first plan's, or `YukawaVPrice::Chosen`'s).
+        let final_parent = Cell::new(None);
+        let v_final = |pair: VPair| {
+            v_rule(
+                pair,
+                &crossovers,
+                &grouped,
+                (all_keys, counts.as_ref()),
+                &final_parent,
+            )
+        };
         let plan = if replanned {
             // The first plan goes before the second is built (constraint 7). Its index has the
             // ghost leaves numbered, so the second plan takes a fresh index of the octree.
@@ -1915,13 +2085,13 @@ impl HelmholtzFmmBuilder {
             let v_pairs_after = |pair: VPair| {
                 let level = morton::level(pair.target);
                 if !raised[level] {
-                    v_pairs(pair)
+                    v_final(pair)
                 } else if runs_waves[level] {
                     counts.as_ref().is_some_and(|counts| {
                         v_group(pair, after[level], (all_keys, counts), &parent)
                     })
                 } else {
-                    v_pairs(pair) || ((pair.sources * pair.targets) as f64) < after[level]
+                    v_final(pair) || ((pair.sources * pair.targets) as f64) < after[level]
                 }
             };
             let near_after = counts
@@ -1935,7 +2105,7 @@ impl HelmholtzFmmBuilder {
         } else {
             plan
         };
-        timings.replan = lap(&mut clock);
+        timings.replan += lap(&mut clock);
         let calls = if self.pair_calls {
             Calls::Pairs(PerPair(operator))
         } else {
@@ -1980,11 +2150,14 @@ impl HelmholtzFmmBuilder {
             near_wx: self.near_wx,
             v_after_plan: self.v_after_plan,
             v_raised_price: self.v_raised_price,
-            raised_v_shapes,
+            raised_v_shapes: chosen_v_shapes.or(raised_v_shapes),
             v_crossovers: crossovers,
             wx_crossovers: wx.as_chunks::<2>().0.to_vec(),
             v_crossovers_after: after,
             replanned,
+            yukawa_v_price: self.yukawa_v_price,
+            yukawa_planned_m2l,
+            yukawa_replanned,
             pruning: self.pruning,
             build_timings: timings,
         })
@@ -2408,7 +2581,9 @@ fn leaf_v_shapes(
 /// at p_w ([`DiagonalCosts::plane_wave`]) times the level's leaves with a V entry over their
 /// entries (the mean per pair, as [`v_after_plan_crossover`] prices a level that keeps its
 /// waves after the plan), over the P2P's per interaction, with or without gradients; 0 on a
-/// level without entries. A function of its arguments alone (constraint 9).
+/// level without entries. The complex path's per-box cost: on Yukawa
+/// [`yukawa_raised_crossover`] (Helmholtz CH2.1d3c2). A function of its arguments alone
+/// (constraint 9).
 pub fn raised_crossover(
     v: &VCosts,
     diagonal: &DiagonalCosts,
@@ -2416,17 +2591,118 @@ pub fn raised_crossover(
     shape: LeafVShape,
     gradients: bool,
 ) -> f64 {
+    per_box_crossover(
+        v,
+        DiagonalCosts::unit(diagonal.plane_wave, p_w),
+        shape,
+        gradients,
+    )
+}
+
+/// [`raised_crossover`] on Yukawa (Helmholtz CH2.1d3c2): the waves' cost per box with a V row
+/// from Yukawa's own model, `YukawaM2lCosts`' per-box part a (p_w + 1)³ + b W (p_w + 1) at
+/// `waves` waves per direction (the operator's model of the waves on Yukawa, CH2.1d3b), in
+/// place of the complex path's [`DiagonalCosts::plane_wave`], which CH2.1d3c1 divided by
+/// Yukawa's P2P. A function of its arguments alone (constraint 9).
+pub fn yukawa_raised_crossover(
+    v: &VCosts,
+    costs: &YukawaM2lCosts,
+    p_w: usize,
+    waves: usize,
+    shape: LeafVShape,
+    gradients: bool,
+) -> f64 {
+    let q = (p_w + 1) as f64;
+    let [a, b, _] = costs.waves;
+    per_box_crossover(v, a * q * q * q + b * waves as f64 * q, shape, gradients)
+}
+
+/// `per_box` thread-ns times the leaves over their V entries, over the P2P's per interaction;
+/// 0 without entries.
+fn per_box_crossover(v: &VCosts, per_box: f64, shape: LeafVShape, gradients: bool) -> f64 {
     if shape.pairs == 0 {
         return 0.0;
     }
-    let pair =
-        DiagonalCosts::unit(diagonal.plane_wave, p_w) * shape.leaves as f64 / shape.pairs as f64;
+    let pair = per_box * shape.leaves as f64 / shape.pairs as f64;
     let p2p = if gradients {
         v.p2p
     } else {
         v.p2p * v.p2p_potential_share
     };
     pair / p2p
+}
+
+/// The sizes the operator's buffers take from a plan (Helmholtz CH2.1d3c2: from the second plan
+/// where [`YukawaVPrice::Chosen`] builds one).
+struct PlanBuffers {
+    /// Under `PlaneWave` the level call's buffers, for each level's boxes, own and ghost.
+    level_boxes: Vec<usize>,
+    /// The Rotation M2L's buffer by pairs, for each level's V pairs and targets with a V row on
+    /// this rank (Helmholtz CH4.0i).
+    rcr_levels: Vec<(usize, usize)>,
+    /// The diagonal M2L's fallback (Helmholtz CH4.2b1): each level's distinct V sources on this
+    /// rank, own and ghost, the largest count over the ranks.
+    diagonal_sources: Vec<usize>,
+}
+
+impl PlanBuffers {
+    /// The counts of `plan`, with one all-reduce on `comm` (every rank calls it alike, whatever
+    /// the setting, so that the diagonal M2L's levels are the same on every rank: constraints 2
+    /// and 9).
+    fn of<C: CommunicatorCollectives>(plan: &Plan, comm: &C) -> Self {
+        let level_boxes: Vec<usize> = (0..plan.index().nlevels())
+            .map(|level| plan.index().len(level))
+            .collect();
+        let rcr_levels: Vec<(usize, usize)> = (0..plan.nlevels())
+            .map(|l| {
+                let v = plan.level(l).v();
+                let targets = v.row_offsets().windows(2).filter(|w| w[1] > w[0]).count();
+                (v.len(), targets)
+            })
+            .collect();
+        let local: Vec<u64> = (0..plan.nlevels())
+            .map(|l| {
+                let v = plan.level(l).v();
+                let mut seen = vec![false; plan.index().len(l)];
+                let mut count = 0u64;
+                for &s in v.sources() {
+                    let seen = &mut seen[s as usize];
+                    count += u64::from(!*seen);
+                    *seen = true;
+                }
+                count
+            })
+            .collect();
+        let mut summed = vec![0u64; local.len()];
+        comm.all_reduce_into(&local[..], &mut summed[..], SystemOperation::max());
+        let diagonal_sources: Vec<usize> = summed
+            .iter()
+            .map(|&c| usize::try_from(c).unwrap_or(usize::MAX))
+            .collect();
+        Self {
+            level_boxes,
+            rcr_levels,
+            diagonal_sources,
+        }
+    }
+}
+
+/// The V rule's decision for `pair` (Helmholtz CH4.0d2): on a level that `grouped` names (one
+/// whose M2L may be or is the exponential one) per (parent, source) by [`v_group`] at the
+/// level's crossover, without counts never; elsewhere per pair, n_s n_t below the crossover.
+fn v_rule(
+    pair: VPair,
+    crossovers: &[f64],
+    grouped: &[bool],
+    (keys, counts): (&HashMap<MortonKey, KeyType>, Option<&LeafCounts>),
+    parent: &Cell<Option<(MortonKey, u8, Option<usize>)>>,
+) -> bool {
+    let level = morton::level(pair.target);
+    if grouped[level] {
+        counts.is_some_and(|counts| v_group(pair, crossovers[level], (keys, counts), parent))
+    } else {
+        ((pair.sources * pair.targets) as f64) < crossovers[level]
+    }
 }
 
 /// The V rule's decision for `pair` on a level with waves (Helmholtz CH4.0d2): the
@@ -2628,6 +2904,13 @@ where
     v_crossovers_after: Option<Vec<f64>>,
     /// Whether a crossover rose after the plan, so the plan was built again.
     replanned: bool,
+    /// The V rule's price on Yukawa under Auto as built (Helmholtz CH2.1d3c2).
+    yukawa_v_price: YukawaVPrice,
+    /// The operator's M2L per level on the first plan, by which [`YukawaVPrice::Chosen`] priced
+    /// the V rule, where it applied.
+    yukawa_planned_m2l: Option<Vec<HelmholtzM2l>>,
+    /// Whether [`YukawaVPrice::Chosen`] built the plan again.
+    yukawa_replanned: bool,
     /// The pruning as built (Helmholtz CH2.3a).
     pruning: Pruning,
     /// The build's wall time by step (Helmholtz CH4.0h).
@@ -3000,6 +3283,26 @@ where
     /// shapes it reports, are then those of the first plan, which decided them.
     pub fn replanned(&self) -> bool {
         self.replanned
+    }
+
+    /// The V rule's price on Yukawa under Auto as built
+    /// ([`HelmholtzFmmBuilder::yukawa_v_price`]).
+    pub fn yukawa_v_price(&self) -> YukawaVPrice {
+        self.yukawa_v_price
+    }
+
+    /// The operator's M2L per level on the first plan's V lists, by which
+    /// [`YukawaVPrice::Chosen`] priced each level (`None` where it did not apply: another
+    /// price, k not Yukawa, a named M2L or another [`VNear`]). The operator runs it: it keeps
+    /// the first plan's level and diagonal shapes.
+    pub fn yukawa_planned_m2l(&self) -> Option<&[HelmholtzM2l]> {
+        self.yukawa_planned_m2l.as_deref()
+    }
+
+    /// Whether [`YukawaVPrice::Chosen`] built the plan again, before the operator (some level's
+    /// price or grouping changed on a level with leaves; [`HelmholtzBuildTimings::replan`]).
+    pub fn yukawa_replanned(&self) -> bool {
+        self.yukawa_replanned
     }
 
     /// The domain.
