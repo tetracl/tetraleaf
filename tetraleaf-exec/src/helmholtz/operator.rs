@@ -173,7 +173,9 @@
 //! A function of k, the levels' widths and degrees, the tolerance and the machine class
 //! (constraint 9); each level runs PlaneWave's, Batched's or Rotation's level call
 //! unchanged, so the output is deterministic and rank-invariant as theirs.
-//! `HelmholtzFmmBuilder` agrees the smallest degree over the ranks.
+//! `HelmholtzFmmBuilder` agrees the smallest degree over the ranks. On Yukawa Auto takes the
+//! waves by a cost model instead, with no smallest degree and no bound on Im κ_l (Helmholtz
+//! CH2.1d3b; below, "Yukawa").
 //!
 //! Under [`HelmholtzM2l::PlaneWave`] (Helmholtz CH6.1d; opt-in; CONVENTIONS §3.14, "Merge
 //! and shift", with the conversions and shifts of §3.15, "Exponential M2L") a level runs the
@@ -459,9 +461,24 @@
 //! real rotations, so its costs are a class of their own, [`auto_yukawa_batched_max_degree`] and
 //! [`auto_yukawa_batched_min_columns`] of the column kernel's ISA in place of the real classes'
 //! crossover and m* (the same term on the levels' V lists, the same budget), agreed over the ranks
-//! by `HelmholtzFmmBuilder` as theirs are. Auto takes no waves on Yukawa
-//! ([`plane_wave_min_degree`](HelmholtzOperator::plane_wave_min_degree) `None`): their cost follows
-//! the quadrature's wave count, which damping cuts (CH2.1d3b). No level
+//! by `HelmholtzFmmBuilder` as theirs are. Since Helmholtz CH2.1d3b Auto with its waves
+//! ([`with_auto_plane_wave`](HelmholtzOperator::with_auto_plane_wave), the default) also takes
+//! the exponential M2L on Yukawa, by a cost model rather than a degree
+//! ([`plane_wave_min_degree`](HelmholtzOperator::plane_wave_min_degree) `None`): the waves' cost
+//! follows the quadrature's wave count, which damping cuts (4 waves per direction at κ_l = 25i,
+//! about 1,200–2,900 undamped), and the raised degree p_w their tolerance gives them, so no degree
+//! separates the levels where they win. Every level PlaneWave's rule gives a quadrature is a
+//! candidate (`wave_levels`, before the plan; at every degree and Im κ_l in the tables, without
+//! real k's bound [`AUTO_PLANE_WAVE_MAX_IM_KAPPA`]); after the plan a candidate keeps its waves
+//! where [`YukawaM2lCosts`] of the machine class ([`yukawa_m2l_costs`] of the column kernel's ISA,
+//! or named by [`with_yukawa_m2l_costs`](HelmholtzOperator::with_yukawa_m2l_costs), which the
+//! builder agrees over the ranks) puts the waves' level at p_w at most the level of the M2L the
+//! Batched rule above gives it at p_l, each on the level's agreed V lists (the diagonal shapes'
+//! boxes with a V row and pairs, the level shapes' m̂; [`yukawa_wave_choice`]), and has V pairs;
+//! else that M2L at p_l, without the raise. [`yukawa_wave_choice`](HelmholtzOperator::yukawa_wave_choice)
+//! reports each candidate's. A function of k, the levels' widths and degrees, ε, the machine
+//! class and the global tree (constraint 9); each level runs PlaneWave's, Batched's or Rotation's
+//! level call unchanged, so the output stays deterministic and rank-invariant. No level
 //! takes the diagonal form, since the high-frequency regime does not occur. The kind is a
 //! field of the operator, read per level call or leaf body, never in an inner loop
 //! (decision D4).
@@ -512,7 +529,9 @@ use tetraleaf_tables::helmholtz::plane_wave::merge::{
     PlaneWaveM2l, RESOLVING_MIN_TOLERANCE, RESOLVING_STEP_TOLERANCE, plane_wave_degree,
     precision_for_tolerance, select,
 };
-use tetraleaf_tables::helmholtz::plane_wave::quadrature::{RHO_MAX, assert_reach, domain_of};
+use tetraleaf_tables::helmholtz::plane_wave::quadrature::{
+    Quadrature, RHO_MAX, assert_reach, domain_of,
+};
 use tetraleaf_tables::helmholtz::range;
 pub use tetraleaf_tables::helmholtz::range::{RangeError, RangeLimit};
 use tetraleaf_tables::helmholtz::store::{TableBuild, TableStore};
@@ -537,6 +556,8 @@ mod phi;
 mod plane_wave;
 #[path = "operator_rcr.rs"]
 mod rcr;
+#[path = "operator_yukawa.rs"]
+mod yukawa;
 
 pub use diagonal::{
     DEFAULT_DIAGONAL_BUILD, DIAGONAL_AUTO_MIN_KA, DIAGONAL_COST_CONSTANTS, DIAGONAL_COSTS_NEON,
@@ -555,6 +576,11 @@ pub use rcr::{
     RcrSplit, rcr_by_pairs,
 };
 pub use tetraleaf_tables::helmholtz::diagonal::TransferBuild;
+pub use yukawa::{
+    YUKAWA_M2L_COST_CONSTANTS, YUKAWA_M2L_COSTS_AVX2, YUKAWA_M2L_COSTS_AVX512,
+    YUKAWA_M2L_COSTS_NEON, YukawaLevelShape, YukawaM2lCosts, YukawaWaveChoice, yukawa_m2l_costs,
+    yukawa_wave_choice,
+};
 
 /// One level's degree or M2L in place of the setting's, a measurement setting (Helmholtz
 /// CH4.4b: the box errors mapped to levels and classes; `HelmholtzFmmBuilder::m2l_overrides`,
@@ -915,11 +941,13 @@ fn rule_precisions(
 /// levels from 2 whose κ_l = 2 k̂_0 / 2^l lies in the tables (`domain_of`; the tables build
 /// none elsewhere); under [`HelmholtzM2l::Auto`] with waves, in f64 only, the rule's on the
 /// levels of degree at least the smallest with Im κ_l < [`AUTO_PLANE_WAVE_MAX_IM_KAPPA`]
-/// (Helmholtz CH6.2h, D8). A function of the settings and the degrees alone:
+/// (Helmholtz CH6.2h, D8), and on Yukawa every level of the rule's, the candidates of its cost
+/// model (Helmholtz CH2.1d3b). A function of the settings and the degrees alone:
 /// `HelmholtzFmmBuilder` reads these levels before the plan for the V rule (Helmholtz
 /// CH4.0d2), and the operator builds their tables, less, under [`HelmholtzDiagonal::Auto`],
-/// those the diagonal form's time rule takes after the plan (Helmholtz CH4.3b1): the
-/// operator's levels with waves are these or fewer, never more. The V rule's grouping per
+/// those the diagonal form's time rule takes after the plan (Helmholtz CH4.3b1), and on
+/// Yukawa those its cost model gives to Batched or Rotation after the plan: the operator's
+/// levels with waves are these or fewer, never more. The V rule's grouping per
 /// (parent, source) converts exact pairs under every M2L, so a level the form takes keeps
 /// an exact plan.
 pub(crate) fn wave_levels<T>(
@@ -927,12 +955,11 @@ pub(crate) fn wave_levels<T>(
     k_root: Complex<f64>,
     base: &[usize],
 ) -> Option<Vec<Option<Precision>>> {
-    // Yukawa (Re k = 0) takes the waves under PlaneWave alone (Helmholtz CH2.1d2): its Auto runs
-    // Batched or Rotation (Helmholtz CH2.1d3a; its waves are CH2.1d3b's; module documentation,
-    // "Yukawa").
-    if k_root.re == 0.0 && settings.m2l != HelmholtzM2l::PlaneWave {
-        return None;
-    }
+    // Yukawa (Re k = 0) under Auto: every level the rule gives a quadrature is a candidate, at
+    // every degree and Im κ_l in the tables (Helmholtz CH2.1d3b): the operator keeps a
+    // candidate's waves after the plan where its cost model puts them below the level's
+    // Batched or Rotation (`yukawa_wave_choice`; module documentation, "Yukawa").
+    let yukawa = k_root.re == 0.0;
     // `HelmholtzTables`' k̂_l, doubled, as `PlaneWaveM2l` forms it.
     let kappa = |l: usize| k_root * (0.5f64).powi(l as i32) * 2.0;
     match settings.m2l {
@@ -954,7 +981,9 @@ pub(crate) fn wave_levels<T>(
                 .enumerate()
                 .map(|(l, precision)| {
                     precision.filter(|_| {
-                        base[l] >= settings.min_degree && kappa(l).im < AUTO_PLANE_WAVE_MAX_IM_KAPPA
+                        yukawa
+                            || (base[l] >= settings.min_degree
+                                && kappa(l).im < AUTO_PLANE_WAVE_MAX_IM_KAPPA)
                     })
                 })
                 .collect(),
@@ -1198,6 +1227,8 @@ struct LevelDegrees {
     precisions: Option<Vec<Option<Precision>>>,
     /// The levels the time rule took from the waves.
     from_waves: Vec<bool>,
+    /// Yukawa's candidate levels' choices under Auto (Helmholtz CH2.1d3b), per level.
+    yukawa_choices: Vec<Option<YukawaWaveChoice>>,
     /// The degrees as run (the M2L degrees q_l).
     degrees: Vec<usize>,
     /// The translations' degrees p_l.
@@ -1281,6 +1312,11 @@ struct Kernel<T: SimdScalar> {
     diagonal: Vec<Option<DiagonalLevel<T>>>,
     /// The levels the time rule took from the waves (Helmholtz CH4.3b2a), per level.
     from_waves: Vec<bool>,
+    /// The cost model of Auto's waves on Yukawa, if named (Helmholtz CH2.1d3b; else the column
+    /// kernel's ISA's, [`yukawa_m2l_costs`]).
+    yukawa_costs: Option<YukawaM2lCosts>,
+    /// Yukawa's candidate levels' choices under Auto (Helmholtz CH2.1d3b), per level.
+    yukawa_choices: Vec<Option<YukawaWaveChoice>>,
     /// The levels' degrees or M2L in place of the setting's (Helmholtz CH4.4b), a
     /// measurement setting; empty by default.
     overrides: Vec<M2lOverride>,
@@ -1484,6 +1520,8 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
             diagonal_settings: DiagonalSettings::default(),
             diagonal: Vec::new(),
             from_waves: Vec::new(),
+            yukawa_costs: None,
+            yukawa_choices: Vec::new(),
             overrides: Vec::new(),
             matrix: MatrixKernel::detect(MulAdd::Separate),
             p2p: Some(P2pKernel::detect()),
@@ -1716,10 +1754,10 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
 
     /// The smallest degree at which [`HelmholtzM2l::Auto`] takes the exponential M2L: the
     /// named one, else the rule's; `None` unless Auto with
-    /// [`with_auto_plane_wave`](Self::with_auto_plane_wave).
+    /// [`with_auto_plane_wave`](Self::with_auto_plane_wave), and on Yukawa, whose Auto chooses
+    /// its levels with waves by a cost model and no degree (Helmholtz CH2.1d3b).
     pub fn plane_wave_min_degree(&self) -> Option<usize> {
-        self.kernel
-            .auto_takes_plane_waves()
+        (self.kernel.auto_takes_plane_waves() && !self.kernel.yukawa())
             .then(|| self.kernel.auto_plane_wave_min_degree())
     }
 
@@ -1971,6 +2009,7 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
             mut classes_off,
             precisions,
             from_waves,
+            yukawa_choices,
             degrees,
             translation,
         } = kernel.level_degrees();
@@ -2124,6 +2163,7 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
         }
         kernel.matrix_report = matrix_report;
         kernel.from_waves = from_waves;
+        kernel.yukawa_choices = yukawa_choices;
         // The levels whose M2L is RCR's under the setting.
         let rcr: Vec<bool> = (0..degrees.len())
             .map(|l| {
@@ -2467,6 +2507,36 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
     /// ([`with_diagonal_costs`](Self::with_diagonal_costs)).
     pub fn diagonal_costs(&self) -> DiagonalCosts {
         self.kernel.diagonal_costs()
+    }
+
+    /// Names the cost model of [`HelmholtzM2l::Auto`]'s waves on Yukawa (Helmholtz CH2.1d3b;
+    /// `None`, the default: [`yukawa_m2l_costs`] of the column kernel's ISA), for an agreement
+    /// over ranks (`HelmholtzFmmBuilder::build` names the largest of each constant) and the
+    /// tests. The tables are chosen again under Auto; real and complex k ignore it.
+    pub fn with_yukawa_m2l_costs(mut self, costs: Option<YukawaM2lCosts>) -> Self {
+        let before = self.kernel.yukawa_m2l_costs();
+        self.kernel.yukawa_costs = costs;
+        if self.kernel.yukawa()
+            && self.kernel.m2l == HelmholtzM2l::Auto
+            && self.kernel.yukawa_m2l_costs() != before
+        {
+            self.select_tables();
+        }
+        self
+    }
+
+    /// The cost model of Auto's waves on Yukawa as the operator reads it
+    /// ([`with_yukawa_m2l_costs`](Self::with_yukawa_m2l_costs)).
+    pub fn yukawa_m2l_costs(&self) -> YukawaM2lCosts {
+        self.kernel.yukawa_m2l_costs()
+    }
+
+    /// The choice of [`HelmholtzM2l::Auto`] on Yukawa for `level` where the level was a
+    /// candidate for the waves (Helmholtz CH2.1d3b; module documentation, "Yukawa"): the wave
+    /// count, the waves' degree, the model's waves and the other M2L with their costs, and
+    /// whether the level kept the waves; `None` on every other level and setting.
+    pub fn yukawa_wave_choice(&self, level: usize) -> Option<YukawaWaveChoice> {
+        self.kernel.yukawa_choices.get(level).copied().flatten()
     }
 
     /// Gives the time rule each level's V lists ([`DiagonalShape`]: the boxes with a V row
@@ -2974,8 +3044,8 @@ impl<T: SimdScalar> Kernel<T> {
     /// them before any table is built).
     fn level_degrees(&self) -> LevelDegrees {
         let kernel = self;
-        // Yukawa's Auto runs Batched or Rotation by its own constants since Helmholtz CH2.1d3a, no
-        // waves (`wave_levels`; module documentation, "Yukawa").
+        // Yukawa's Auto runs Batched or Rotation by its own constants since Helmholtz CH2.1d3a, and
+        // the waves by its cost model since CH2.1d3b (below; module documentation, "Yukawa").
         let choice = kernel.m2l;
         // The degrees given, with an override's in their place (Helmholtz CH4.4b): every rule
         // below reads them as it reads the degrees given.
@@ -3019,6 +3089,50 @@ impl<T: SimdScalar> Kernel<T> {
         if let Some(levels) = precisions.as_mut() {
             for precision in levels.iter_mut().take(kernel.pruned) {
                 *precision = None;
+            }
+        }
+        // On Yukawa under Auto (Helmholtz CH2.1d3b) a candidate level keeps its waves where the
+        // cost model of the machine class puts the waves at their degree p_w below the M2L that
+        // Yukawa's Batched rule gives the level at its degree (Helmholtz CH2.1d3a), each on the
+        // level's agreed V lists; else that M2L at the degree given (no raise). The diagonal
+        // form takes no level of Yukawa.
+        let mut yukawa_choices = vec![None; base.len()];
+        if let (true, HelmholtzM2l::Auto, Some(levels)) =
+            (kernel.yukawa(), choice, precisions.as_mut())
+        {
+            let costs = kernel.yukawa_m2l_costs();
+            for (l, precision) in levels.iter_mut().enumerate() {
+                let Some(q) = *precision else {
+                    continue;
+                };
+                let p = base[l];
+                let p_w = kernel
+                    .wave_tolerance(l)
+                    .map_or(p, |epsilon| plane_wave_degree(p, epsilon));
+                let kappa = k_root * (0.5f64).powi(l as i32) * 2.0;
+                let waves = Quadrature::with_reach(kappa, q, kernel.plane_wave_reach)
+                    .map_or(0, |q| q.wave_count());
+                let diagonal = kernel.diagonal_settings.shape(l);
+                let level = kernel.shapes.as_ref().map_or(
+                    LevelShape {
+                        pairs: diagonal.pairs(),
+                        targets: diagonal.targets,
+                    },
+                    |shapes| shapes[l],
+                );
+                let columns = level.batched_columns();
+                let batched = p <= kernel.auto_max_degree()
+                    && (kernel.shapes.is_none() || columns >= kernel.auto_min_columns(p));
+                let shape = YukawaLevelShape {
+                    targets: diagonal.targets,
+                    pairs: diagonal.pairs(),
+                    columns,
+                };
+                let chosen = yukawa_wave_choice(&costs, p, p_w, waves, batched, &shape);
+                if !chosen.taken {
+                    *precision = None;
+                }
+                yukawa_choices[l] = Some(chosen);
             }
         }
         // Under the time rule (Helmholtz CH4.3b1, CH4.3b2a) a level with waves in its range
@@ -3123,6 +3237,7 @@ impl<T: SimdScalar> Kernel<T> {
             classes_off,
             precisions,
             from_waves,
+            yukawa_choices,
             degrees,
             translation,
         }
@@ -3238,10 +3353,18 @@ impl<T: SimdScalar> Kernel<T> {
     }
 
     /// Whether the setting is [`HelmholtzM2l::Auto`] with the exponential M2L, which runs in
-    /// f64 only (CONVENTIONS §3.15, "Precision and range"), and not on Yukawa (whose Auto runs
-    /// Batched or Rotation, Helmholtz CH2.1d3a; its waves are CH2.1d3b's).
+    /// f64 only (CONVENTIONS §3.15, "Precision and range"); on Yukawa by its cost model
+    /// (Helmholtz CH2.1d3b).
     fn auto_takes_plane_waves(&self) -> bool {
-        !self.yukawa() && auto_takes_plane_waves::<T>(self.m2l, self.auto_plane_wave)
+        auto_takes_plane_waves::<T>(self.m2l, self.auto_plane_wave)
+    }
+
+    /// The cost model of Auto's waves on Yukawa: named
+    /// ([`with_yukawa_m2l_costs`](HelmholtzOperator::with_yukawa_m2l_costs)), else that of the
+    /// column kernel's ISA (Helmholtz CH2.1d3b).
+    fn yukawa_m2l_costs(&self) -> YukawaM2lCosts {
+        self.yukawa_costs
+            .unwrap_or_else(|| yukawa_m2l_costs(self.matrix.isa()))
     }
 
     /// The tolerance the waves of `level` are chosen for ([`wave_tolerance`]; Helmholtz
@@ -4228,7 +4351,7 @@ mod tests {
 
     use super::{
         DEFAULT_BLOCK_BUDGET, DiagonalCosts, HelmholtzDiagonal, HelmholtzM2l, HelmholtzOperator,
-        PlaneWavePrecision, WaveSettings, wave_levels,
+        PlaneWavePrecision, WaveSettings, YukawaM2lCosts, wave_levels,
     };
     use crate::geometry::{Domain, radius};
     use crate::helmholtz::{CH2_3D2_YUKAWA, ChargeKind, Densities, Wavenumber};
@@ -4260,9 +4383,14 @@ mod tests {
             .with_m2l_plane_wave_min_degree(Some(settings.min_degree))
             .with_auto_plane_wave(settings.auto_plane_wave)
             .with_plane_wave_precision(settings.precision.clone())
+            // On Yukawa under Auto free waves keep every candidate (Helmholtz CH2.1d3b); the
+            // machine's costs, below, keep some.
+            .with_yukawa_m2l_costs(Some(FREE_YUKAWA))
             .with_m2l(settings.m2l, 0)
         };
         let op = unbuilt().build_tables();
+        let machine = (k.re() == 0.0 && settings.m2l == HelmholtzM2l::Auto)
+            .then(|| unbuilt().with_yukawa_m2l_costs(None).build_tables());
         // The diagonal form's time rule at free costs takes levels from the waves after the
         // plan (Helmholtz CH4.3b1): the operator's levels with waves then lie within the
         // function's.
@@ -4283,8 +4411,15 @@ mod tests {
         let case = format!("k {k:?}, {settings:?}, {}", std::any::type_name::<T>());
         assert_eq!(chosen, operator, "{case}");
         for (l, chosen) in chosen.iter().enumerate() {
-            let waves = free.plane_wave_precision(l);
-            assert!(waves.is_none() || waves == *chosen, "{case}, level {l}");
+            for waves in [
+                Some(free.plane_wave_precision(l)),
+                machine.as_ref().map(|m| m.plane_wave_precision(l)),
+            ]
+            .into_iter()
+            .flatten()
+            {
+                assert!(waves.is_none() || waves == *chosen, "{case}, level {l}");
+            }
         }
         // The levels' tolerances the same (Helmholtz CH2.1d2b).
         for l in 0..DEGREES.len() {
@@ -4294,10 +4429,10 @@ mod tests {
                 "{case}, level {l}"
             );
         }
-        // `None` exactly where the setting runs no exponential M2L (on Yukawa PlaneWave alone).
+        // `None` exactly where the setting runs no exponential M2L (on Yukawa under Auto since
+        // Helmholtz CH2.1d3b, with its candidates).
         let runs = settings.m2l == HelmholtzM2l::PlaneWave
-            || (k.re() > 0.0
-                && settings.m2l == HelmholtzM2l::Auto
+            || (settings.m2l == HelmholtzM2l::Auto
                 && settings.auto_plane_wave
                 && std::mem::size_of::<T>() == std::mem::size_of::<f64>());
         assert_eq!(levels.is_some(), runs, "{case}");
@@ -4342,6 +4477,13 @@ mod tests {
             .collect()
     }
 
+    /// Costs under which Auto on Yukawa keeps every candidate level's waves.
+    const FREE_YUKAWA: YukawaM2lCosts = YukawaM2lCosts {
+        waves: [0.0; 3],
+        rotation: [1.0; 3],
+        batched: [1.0; 4],
+    };
+
     /// Costs under which the diagonal form beats every other M2L wherever a class passes.
     const FREE_DIAGONAL: DiagonalCosts = DiagonalCosts {
         s2f: [0.0, 0.0],
@@ -4357,7 +4499,9 @@ mod tests {
     /// and by its imaginary part, so that named precisions take no waves there (the builder
     /// assumed they did before CHA.11). The operator calls `wave_levels` itself, so the test
     /// guards the levels its tables build against the function; Auto's and the rule's choice
-    /// are checked against their definitions in `tests/helmholtz/plane_wave.rs`.
+    /// are checked against their definitions in `tests/helmholtz/plane_wave.rs`. On Yukawa under
+    /// Auto (Helmholtz CH2.1d3b) the function's levels are the candidates: the operator's at
+    /// free waves, a subset at the machine's costs.
     #[test]
     fn wave_levels_are_the_operators() {
         use Precision::{Iprec1, Iprec2, Iprec3};
@@ -4400,8 +4544,8 @@ mod tests {
             }
         }
         // Yukawa with the degree rule's term (Helmholtz CH2.1d2b), whose levels take tighter
-        // precisions and degrees than ε's at κ = 30 (c κ a₀ = 13), and none under Auto; and the
-        // term on real k, which ignores it.
+        // precisions and degrees than ε's at κ = 30 (c κ a₀ = 13), under Auto the candidates of
+        // its cost model (Helmholtz CH2.1d3b); and the term on real k, which ignores it.
         for k in [
             Wavenumber::new(0.0, 30.0).unwrap(),
             Wavenumber::new(20.0, 0.0).unwrap(),

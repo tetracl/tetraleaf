@@ -165,9 +165,10 @@ use tetraleaf_exec::helmholtz::{
     Output, OverrideError, OverrideM2l, PlaneWaveCounts, PlaneWavePrecision, PlaneWaveRaise,
     PlaneWaveSplit, PlaneWaveTimes, Pruning, RCR_PAIR_FEW_DEGREE, RangeLimit, RcrSplit,
     TableStores, TransferBuild, V_COSTS_NEON, VAfterPlan, VNear, VRaisedPrice, Wavenumber, WxNear,
-    auto_batched_max_degree, auto_batched_min_columns, auto_m2l_mul_add,
-    auto_plane_wave_min_degree, auto_yukawa_batched_max_degree, auto_yukawa_batched_min_columns,
-    default_max_points_per_leaf, pruned_levels, raised_crossover,
+    YUKAWA_M2L_COST_CONSTANTS, YukawaLevelShape, YukawaM2lCosts, auto_batched_max_degree,
+    auto_batched_min_columns, auto_m2l_mul_add, auto_plane_wave_min_degree,
+    auto_yukawa_batched_max_degree, auto_yukawa_batched_min_columns, default_max_points_per_leaf,
+    pruned_levels, raised_crossover, yukawa_m2l_costs, yukawa_wave_choice,
 };
 use tetraleaf_exec::operator::{Isa, MulAdd, P2pChoice};
 use tetraleaf_math::Complex;
@@ -519,8 +520,9 @@ fn builder(scenario: &Scenario) -> HelmholtzFmmBuilder {
 /// c_leaf, the V, W and X rules off), and the M2L that before Helmholtz CH4.3b2c's default
 /// (the diagonal form off), pruning off as before Helmholtz CH2.3c's default, and the degree rule
 /// before Helmholtz CH2.3d2's (`DegreeRule::CH4_8B`: Yukawa on the plateau; real and complex k
-/// the default's degrees), which the checks name where they vary them; `check_defaults` and
-/// `check_yukawa` check the library's.
+/// the default's degrees), and on Yukawa Auto without waves, as before Helmholtz CH2.1d3b's
+/// default (real and complex k keep D8's), which the checks name where they vary them;
+/// `check_defaults`, `check_yukawa` and `check_yukawa_auto_waves` check the library's.
 fn default_builder(scenario: &Scenario) -> HelmholtzFmmBuilder {
     let k = Wavenumber::new(scenario.k.0, scenario.k.1).unwrap();
     HelmholtzFmmBuilder::new(k, scenario.degrees.clone())
@@ -534,6 +536,7 @@ fn default_builder(scenario: &Scenario) -> HelmholtzFmmBuilder {
         .diagonal(HelmholtzDiagonal::Off)
         .pruning(Pruning::Off)
         .degree_rule(DegreeRule::CH4_8B)
+        .auto_plane_wave(scenario.k.0 != 0.0)
 }
 
 /// Builds and evaluates; panics on an error.
@@ -5364,26 +5367,206 @@ fn yukawa_plane_wave_scenarios() -> Vec<Scenario> {
 /// Auto's level on Yukawa by its Batched rule (Helmholtz CH2.1d3a), from the FMM's degrees, agreed
 /// crossover and m*, and level shapes: Batched on an unpruned level from 2 of degree at most the
 /// crossover whose estimate of the columns per read reaches m* of its degree (the budget holds them
-/// all here), Rotation elsewhere, never the waves. Returns each level's method.
+/// all here), Rotation elsewhere; the waves exactly where the cost model kept a candidate's
+/// (Helmholtz CH2.1d3b), whose other M2L is the rule's. Returns each level's method.
 fn check_yukawa_auto_levels(name: &str, fmm: &HelmholtzFmm<'_, f64>) -> Vec<HelmholtzM2l> {
     let op = fmm.operator();
     let crossover = fmm.m2l_max_degree().expect("Auto has a crossover");
     let shapes = fmm.level_shapes().expect("the term is on by default");
     let levels: Vec<HelmholtzM2l> = (0..fmm.nlevels()).map(|l| op.m2l_on(l)).collect();
     for (level, &m2l) in levels.iter().enumerate() {
-        let p = fmm.degrees()[level];
+        let p = op.base_degree(level);
         let batched = level >= 2
             && level >= fmm.pruned_levels()
             && p <= crossover
             && shapes[level].batched_columns() >= op.m2l_min_columns(p);
-        let want = if batched {
+        let rule = if batched {
             HelmholtzM2l::Batched
         } else {
             HelmholtzM2l::Rotation
         };
+        let want = match op.yukawa_wave_choice(level) {
+            Some(choice) => {
+                assert_eq!(choice.other, rule, "{name}, level {level} (p = {p})");
+                if choice.taken {
+                    HelmholtzM2l::PlaneWave
+                } else {
+                    rule
+                }
+            }
+            None => rule,
+        };
         assert_eq!(m2l, want, "{name}, level {level} (p = {p})");
     }
     levels
+}
+
+/// Costs under which Auto's cost model on Yukawa keeps every candidate level's waves.
+const FREE_YUKAWA_WAVES: YukawaM2lCosts = YukawaM2lCosts {
+    waves: [0.0; 3],
+    rotation: [1.0; 3],
+    batched: [1.0; 4],
+};
+
+/// Costs under which it keeps none.
+const DEAR_YUKAWA_WAVES: YukawaM2lCosts = YukawaM2lCosts {
+    waves: [1e9; 3],
+    rotation: [1.0; 3],
+    batched: [1.0; 4],
+};
+
+/// Auto's waves on Yukawa by the cost model (Helmholtz CH2.1d3b) on `scenario` under the default
+/// degree rule (its Yukawa term) with Auto's waves on: the machine's costs agreed over the ranks
+/// (the largest of each constant); each candidate's choice the model's by hand on the FMM's agreed
+/// shapes, the quadrature's wave count and the degrees; the waves exactly where it kept them, the
+/// rule's Batched or Rotation elsewhere (`check_yukawa_auto_levels`); the errors against the direct
+/// sum within the bound and within `PLANE_WAVE_RATIO` of Rotation's under the same rule; 2 threads
+/// and the one-rank FMM bit for bit; at free waves PlaneWave's levels with waves, and its output bit
+/// for bit where Auto runs no level Batched; at dear waves Auto without waves bit for bit. Returns
+/// whether the machine's costs kept some level's waves and left some candidate.
+fn check_yukawa_auto_waves(scenario: &Scenario, comm: &SimpleCommunicator) -> (bool, bool) {
+    let rank = comm.rank();
+    let name = format!("{}: Auto's waves", scenario.name);
+    let inputs = Inputs::new(scenario, 1, comm);
+    let kind = scenario.charges;
+    let rule = default_builder(scenario).degree_rule(DegreeRule::CALIBRATED);
+    let auto = rule.clone().auto_plane_wave(true);
+    let (_, rotation) = run(
+        &rule.clone().m2l(HelmholtzM2l::Rotation),
+        &inputs,
+        kind,
+        comm,
+    );
+    let (fmm, output) = run(&auto, &inputs, kind, comm);
+    let op = fmm.operator();
+    // The machine's costs, agreed.
+    let local = yukawa_m2l_costs(Isa::detect()).to_array();
+    let mut agreed = [0.0f64; YUKAWA_M2L_COST_CONSTANTS];
+    comm.all_reduce_into(&local[..], &mut agreed[..], SystemOperation::max());
+    let costs = YukawaM2lCosts::from_array(agreed);
+    assert_eq!(op.yukawa_m2l_costs(), costs, "{name}");
+    // Each candidate's choice by hand on the agreed shapes.
+    let diagonal = op.diagonal_shapes().expect("the builder's shapes");
+    let shapes = fmm.level_shapes().expect("the term is on by default");
+    let crossover = fmm.m2l_max_degree().expect("Auto has a crossover");
+    let (mut kept, mut left) = (false, false);
+    for level in 0..fmm.nlevels() {
+        let Some(choice) = op.yukawa_wave_choice(level) else {
+            continue;
+        };
+        let p = op.base_degree(level);
+        let columns = shapes[level].batched_columns();
+        let batched = p <= crossover && columns >= op.m2l_min_columns(p);
+        let shape = YukawaLevelShape {
+            targets: diagonal[level].targets,
+            pairs: diagonal[level].pairs(),
+            columns,
+        };
+        let want = yukawa_wave_choice(&costs, p, choice.degree, choice.waves, batched, &shape);
+        assert_eq!(choice, want, "{name}, level {level}");
+        if choice.taken {
+            assert_eq!(fmm.degrees()[level], choice.degree, "{name}, level {level}");
+            assert_eq!(
+                op.plane_wave_waves(level),
+                choice.waves,
+                "{name}, level {level}"
+            );
+        } else {
+            assert_eq!(fmm.degrees()[level], p, "{name}, level {level}");
+        }
+        kept |= choice.taken;
+        left |= !choice.taken && shape.pairs > 0;
+    }
+    let levels = check_yukawa_auto_levels(&name, &fmm);
+    drop(fmm);
+    let (error_phi, error_grad) = errors(scenario, &inputs, &output, 0, comm);
+    let (rotation_phi, rotation_grad) = errors(scenario, &inputs, &rotation, 0, comm);
+    if rank == 0 {
+        let ratio = |a: f64, b: f64| if b > 0.0 { a / b } else { 0.0 };
+        println!(
+            "{name} (levels {levels:?}): φ {error_phi:.2e}, ∇φ {error_grad:.2e}, {:.3}× and \
+             {:.3}× Rotation's",
+            ratio(error_phi, rotation_phi),
+            ratio(error_grad, rotation_grad),
+        );
+    }
+    assert!(
+        error_phi < scenario.bound && error_grad < scenario.bound,
+        "{name}: φ {error_phi:.2e}, ∇φ {error_grad:.2e} against the direct sum"
+    );
+    assert!(
+        error_phi <= PLANE_WAVE_RATIO * rotation_phi
+            && error_grad <= PLANE_WAVE_RATIO * rotation_grad,
+        "{name}: φ {error_phi:.2e}, ∇φ {error_grad:.2e} against Rotation's {rotation_phi:.2e}, \
+         {rotation_grad:.2e}"
+    );
+    let (_, threaded) = run(&auto.clone().threads(2), &inputs, kind, comm);
+    assert_same(&format!("{name}, 2 threads"), &threaded, &output, comm);
+    check_one_rank(&name, &auto, &inputs, kind, &output, comm);
+    // Free waves: PlaneWave's levels with waves and their degrees, on the levels with V pairs (a
+    // level without them takes no waves and no raise), its output where every level runs as
+    // PlaneWave's.
+    let free = auto.clone().yukawa_m2l_costs(Some(FREE_YUKAWA_WAVES));
+    let (fmm, free_output) = run(&free, &inputs, kind, comm);
+    let shapes = fmm
+        .operator()
+        .diagonal_shapes()
+        .expect("the builder's shapes");
+    let free_levels: Vec<(HelmholtzM2l, usize, bool)> = (0..fmm.nlevels())
+        .map(|l| {
+            (
+                fmm.operator().m2l_on(l),
+                fmm.degrees()[l],
+                shapes[l].pairs() > 0,
+            )
+        })
+        .collect();
+    drop(fmm);
+    let (fmm, plane_wave) = run(
+        &rule.clone().m2l(HelmholtzM2l::PlaneWave),
+        &inputs,
+        kind,
+        comm,
+    );
+    let mut same = true;
+    for (level, &(m2l, degree, pairs)) in free_levels.iter().enumerate() {
+        let waves = fmm.operator().m2l_on(level) == HelmholtzM2l::PlaneWave;
+        assert_eq!(
+            m2l == HelmholtzM2l::PlaneWave,
+            waves && pairs,
+            "{name}, free waves, level {level}"
+        );
+        if waves && pairs {
+            assert_eq!(
+                degree,
+                fmm.degrees()[level],
+                "{name}, free waves, level {level}"
+            );
+        }
+        same &= m2l == fmm.operator().m2l_on(level) && degree == fmm.degrees()[level];
+    }
+    drop(fmm);
+    if same {
+        assert_same(
+            &format!("{name}, free waves"),
+            &free_output,
+            &plane_wave,
+            comm,
+        );
+    }
+    if rank == 0 {
+        println!("{name}: free waves PlaneWave's levels; its bits checked: {same}");
+    }
+    // Dear waves: Auto without waves.
+    let (_, dear) = run(
+        &auto.clone().yukawa_m2l_costs(Some(DEAR_YUKAWA_WAVES)),
+        &inputs,
+        kind,
+        comm,
+    );
+    let (_, without) = run(&rule, &inputs, kind, comm);
+    assert_same(&format!("{name}, dear waves"), &dear, &without, comm);
+    (kept, left)
 }
 
 fn check_yukawa(scenario: &Scenario, comm: &SimpleCommunicator) {
@@ -6220,6 +6403,22 @@ fn helmholtz_fmm() {
         tightened |= check_yukawa_term_waves(&scenario, &comm);
     }
     assert!(tightened, "no level's waves took a tolerance below ε");
+    // Auto's waves on Yukawa by the cost model (CH2.1d3b): the term's scenarios and the strongly
+    // damped cube at κD = 150.
+    let (mut kept, mut left) = (false, false);
+    for scenario in yukawa_term_scenarios()
+        .into_iter()
+        .chain([yukawa_plane_wave_scenarios()[3].clone()])
+    {
+        let (k, l) = check_yukawa_auto_waves(&scenario, &comm);
+        kept |= k;
+        left |= l;
+    }
+    if comm.rank() == 0 {
+        println!(
+            "Auto's waves on Yukawa at the machine's costs: kept some {kept}, left some {left}"
+        );
+    }
     // The pruning of Yukawa's coarse levels (CH2.3a); real and complex k prune nothing.
     let mut differs = false;
     for scenario in pruning_scenarios() {
