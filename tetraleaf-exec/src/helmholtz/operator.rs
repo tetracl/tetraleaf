@@ -1216,6 +1216,10 @@ impl Parts for PoolParts<'_> {
     }
 }
 
+/// A quadrature's key in the wave counts' cache: κ_l's real and imaginary bits, the precision,
+/// the reach's bits (Helmholtz CH2.1d3b).
+type WaveKey = (u64, u64, Precision, u64);
+
 /// The degrees and M2L choices of an operator's settings ([`Kernel::level_degrees`]).
 struct LevelDegrees {
     /// The M2L setting.
@@ -1321,7 +1325,7 @@ struct Kernel<T: SimdScalar> {
     /// The quadratures' wave counts the cost model read, by (κ_l's bits, the precision, the
     /// reach's bits): each computed once, the candidates of a call on the pool (Helmholtz
     /// CH2.1d3b; about 20 ms each at iprec 3).
-    wave_counts: Mutex<HashMap<(u64, u64, Precision, u64), usize>>,
+    wave_counts: Mutex<HashMap<WaveKey, usize>>,
     /// The levels' degrees or M2L in place of the setting's (Helmholtz CH4.4b), a
     /// measurement setting; empty by default.
     overrides: Vec<M2lOverride>,
@@ -3275,7 +3279,7 @@ impl<T: SimdScalar> Kernel<T> {
             )
         };
         let mut cache = self.wave_counts.lock().expect("the wave counts' lock");
-        let missing: Vec<(Complex<f64>, (u64, u64, Precision, u64))> = precisions
+        let missing: Vec<(Complex<f64>, WaveKey)> = precisions
             .iter()
             .enumerate()
             .filter_map(|(l, q)| q.map(|q| key(l, q)))
