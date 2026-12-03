@@ -322,6 +322,8 @@ None.
 
 ## 10. Questions for sign-off
 
+Signed off 2026-12-03, the user on #292: "Q1-4 as recommended".
+
 1. **Adopt the rule** as Auto's default on Yukawa, with the constants of §2 per class (AVX-512, AVX2,
    NEON; the scalar kernel and the M6 NEON's)? Recommended: yes (0.945× on the 114 cases, 0.89–0.95× on
    the sweeps; within ε, 0.645× Rotation's errors).

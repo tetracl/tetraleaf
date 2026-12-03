@@ -9,8 +9,8 @@ Progress is logged in `docs/helmholtz/progress.md`; each task's plan is
 
 Status (2026-12-03, after CH2.1d3b): **H1, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`, 2026-11-19;
 `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H6.md`, 2026-11-12). Item 15, Yukawa on
-the host: CH2.1, CH2.1e, CH2.2, CH2.2c, CH2.3, CH2.1d1, CH2.1d2, CH2.1d2b and CH2.1d3a done; CH2.1d3b (for
-sign-off) gives Auto on Yukawa the waves by a cost model on the wave count: 0.945× Auto without waves on
+the host: CH2.1, CH2.1e, CH2.2, CH2.2c, CH2.3, CH2.1d1, CH2.1d2, CH2.1d2b and CH2.1d3a done; CH2.1d3b (signed
+off) gives Auto on Yukawa the waves by a cost model on the wave count: 0.945× Auto without waves on
 the 114 cases, within ε. Next CH2.1d3c (the near rules' costs on Yukawa, the V rule's price on wave
 candidates), then CH2.5 and H2.G. Eight H4 tasks stay open off the list, and so do CH4.9c, CH6.1i and
 CH2.1d3d. The project was
@@ -419,13 +419,13 @@ history (`git show 8475009:docs/helmholtz/roadmap.md`).
   (AVX-512, AVX2, NEON; on the wave count) puts them at most the Batched rule's M2L, after the plan: chosen
   levels 1.007–1.017× the per-level best (Auto without waves 1.24–1.77×); 0.945× Auto without waves on the
   114 cases (AVX-512; NEON 0.977×), within ε (0.645× Rotation's errors, nine named), worst box 70.51 →
-  36.05 ε. Questions 1–4 of the report's §10 for sign-off.
+  36.05 ε. Questions 1–4 of the report's §10 signed off 2026-12-03, "Q1-4 as recommended"; §5.5 amended.
 - [ ] **CH2.1d3d The waves' halving on Yukawa.** *Done when:* the exponential M2L on Yukawa's real path uses
   the waves' conjugate symmetry (half the outgoing waves, merge and shift and conversions), bit-identity of
   the level call kept across threads and ranks, the FMM's errors within 1.01× and times against CH2.1d3b's
   where Auto keeps waves (their share of the evaluation a median 0.15–0.33, at most 0.48: CH2.1d3b §6).
-  *Needs:* CH2.1d3b. *Machines:* Kathleen, locust. Off the priority list (CH2.1d3b's question 3, as
-  recommended pending the sign-off).
+  *Needs:* CH2.1d3b. *Machines:* Kathleen, locust. Off the priority list (CH2.1d3b's question 3, signed
+  off 2026-12-03: "Q1-4 as recommended").
 - [ ] **CH2.1d3c The near rules' costs on Yukawa.** *Done when:* `VCosts` and `WxCosts` for Yukawa
   per machine class (its P2P per interaction, M2P and P2L per point, and the M2L per pair of the M2L
   that CH2.1d3a's and CH2.1d3b's Auto runs), fitted as CH4.0d2 and CH4.0d3 fitted the complex path's,

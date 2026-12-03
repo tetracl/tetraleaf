@@ -195,4 +195,5 @@ commits (outputs set aside in `runs/ch2-1d3b-old*`, `old*`).
   times include it, and the choice's misses (report §3) are not of that kind.
 
 ## Open questions
-The report's §10, questions 1–4.
+None. The report's §10, questions 1–4, signed off 2026-12-03: "Q1-4 as recommended" (proposal §5.5
+amended).

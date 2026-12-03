@@ -6464,8 +6464,9 @@ request, using this template:
     the override's choice, stale notes; the cancelled rounds archived.
   - `/verify` at d9e0af7f: fmt, docs, `cargo test` (1,561) and `--workspace` (1,605) at opt-level 1, the MPI
     list at 2 and 4 ranks (`helmholtz_fmm` 233.3 s and 209.7 s) passed; Clippy after the alias (314430e6).
-- Decisions: questions 1–4 of the report's §10 wait for the sign-off (the rule as default; no 5π bound on
-  Yukawa; the halving off the list; the V rule's pricing left to CH2.1d3c).
+- Decisions: questions 1–4 of the report's §10 signed off 2026-12-03, "Q1-4 as recommended": the rule as
+  Auto's default on Yukawa with its constants; no 5π bound on Yukawa; the halving CH2.1d3d off the list; the
+  V rule's pricing as built, its pricing by the M2L run left to CH2.1d3c. Proposal §5.5 amended (Appendix A).
 - Laplace: not touched (the Helmholtz modules of `tetraleaf-exec`, the harness, `tools/helmholtz/`).
 - Follow-ups: CH2.1d3c's Also (the V rule's price and grouping on wave candidates); CH2.1d3d (the waves'
   halving, off the list). CH2.1d3c is next on the list.
