@@ -11,7 +11,7 @@ Status (2026-12-03, after CH2.1d3c2): **H1, H3, H4 and H6 closed** (`docs/helmho
 `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H6.md`, 2026-11-12). Item 15, Yukawa on
 the host: CH2.1 (with CH2.1d), CH2.1e, CH2.2, CH2.2c and CH2.3 done; CH2.1d3c2 prices Yukawa's V rule by the
 M2L the operator runs in an opt-in second plan (evaluation 0.97–0.98×, build 1.20–1.42×), its questions
-waiting for sign-off (recommended: `Before` stays the default, the one-plan pricing CH2.1d3c3 off the list).
+signed off as recommended (`Before` stays the default, the one-plan pricing CH2.1d3c3 off the list).
 Next CH2.5, then H2.G. Eight H4 tasks stay open off the list, and so do CH4.9c, CH6.1i, CH2.1d3d and
 CH2.1d3c3. The project was
 renamed tetraleaf on 2026-11-21. HR, H0, H2, H5, H7, H8 and H9 are open; of H0, CH0.4, CH0.6 and CH0.9
@@ -133,7 +133,7 @@ CH4.0k (added at CH4.0h; the user, 2026-11-16, on #221: off the list; kept off a
 #223); CH4.0l (added at CH4.0i;
 the user, 2026-11-16, on #222: off the list);
 CH4.0g (after CH4.0d1, through its *Needs*); CH6.1i (added at CH2.1d2b, its question 3); CH2.1d3d (added at
-CH2.1d3b, its question 3); CH2.1d3c3 (added at CH2.1d3c2, its question 1, pending); HR.G; H7 (CH7.5d now has D8 and waits for CH7.1; CH7.5f before CH7.5e), H8, H9 (CH9.1,
+CH2.1d3b, its question 3); CH2.1d3c3 (added at CH2.1d3c2, its question 1, signed off 2026-12-03); HR.G; H7 (CH7.5d now has D8 and waits for CH7.1; CH7.5f before CH7.5e), H8, H9 (CH9.1,
 after every other milestone; CH9.0, the dipoles, added at the H1 gate); CHA.4 to CHA.10, CHA.12,
 CHA.13 and CHA.14 (CHA.7 before CH8.1, through its *Needs*, its first letter CHA.7a before H8 by the H4
 gate; CHA.6 recommended before CH7.5d).
@@ -456,7 +456,9 @@ history (`git show 8475009:docs/helmholtz/roadmap.md`).
   the operator's M2L planned on the first plan (`planned_m2l`) and builds a second plan before the operator:
   evaluation 0.97–0.98× `Before` (NEON's 0.60× cases 0.68–0.70×, AVX2's 1.22× case 0.81×), build 1.20–1.32×
   (x86) and 1.36–1.42× (NEON); within ε, the rules within 1.060× the rules off at a fixed M2L per level;
-  Yukawa's own per-box price under named PlaneWave (`yukawa_raised_crossover`). Questions 1–3 of the report's §6 for sign-off.
+  Yukawa's own per-box price under named PlaneWave (`yukawa_raised_crossover`). The report's §6 questions 1–3
+  signed off 2026-12-03, "Q1–3 as recommended": `Before` stays the default and `Chosen` opt-in, CH2.1d3c3 off the list;
+  `NEAR_ERROR_BOUND` read at a fixed M2L per level; Yukawa's per-box price adopted.
 - [ ] **CH2.1d3c3 The V rule on Yukawa priced by the M2L run, in one plan.** *Done when:* the operator's
   choice per level on Yukawa under Auto predicted before the plan (its level and diagonal shapes counted
   from the octree's keys and the point counts, as CH4.3b2d's `leaf_v_shapes` counts a raised level's V
@@ -464,7 +466,7 @@ history (`git show 8475009:docs/helmholtz/roadmap.md`).
   prediction (levels that differ, named), the FMM's errors within ε and `NEAR_ERROR_BOUND` at a fixed M2L
   per level, the evaluation against `YukawaVPrice::Chosen` and the build against `Before` on CH2.1b's cases
   and CH2.1d3b's sweep. *Needs:* CH2.1d3c2. *Machines:* Kathleen, locust. Added at CH2.1d3c2 (its
-  question 1, recommended off the priority list).
+  question 1, signed off 2026-12-03 as recommended: off the priority list).
 - [x] **CH2.1c Yukawa's batched P2M.** Report: `tetraleaf-validate/results/helmholtz-ch2-1c.md`.
   `LeafP2m` restates `p2m_yukawa` (îₙ per lane, e per lane, flushed below τ); within its contract
   (0.80 of C = 10 in f64, 1.54 in f32); the FMM's errors 1.0000× the per-point path's on CH2.1b's 114

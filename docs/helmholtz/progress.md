@@ -6579,7 +6579,11 @@ request, using this template:
     plan's text (the waves priced as under PlaneWave), `replan`'s docs, the `fixed` stage's duplicate runs, the
     tables' guards, five test gaps (buffers, `VAfterPlan`, named PlaneWave, real k, one plan). Found by the
     runs: the serial wave counts (timings rerun), the tables' pairing of the rules off and on.
-- Decisions: questions 1–3 of the report's §6 waiting for sign-off.
+- Decisions: questions 1–3 of the report's §6 signed off 2026-12-03, "Q1–3 as recommended": `Before` stays the default and
+  `Chosen` opt-in, the Alsos accepted with their measured cost, CH2.1d3c3 off the list; `NEAR_ERROR_BOUND`
+  read at a fixed M2L per level, the cases where Auto's choice changes a level's M2L accepted as named;
+  Yukawa's per-box price under named PlaneWave adopted. No proposal text changes (§5.5's default pricing
+  stands).
 - Laplace: not touched (the Helmholtz builder and operator, the harness, `tools/helmholtz/`).
-- Follow-ups: CH2.1d3c3 (the one-plan pricing, off the list, subject to question 1), in the roadmap. CH2.5 is
+- Follow-ups: CH2.1d3c3 (the one-plan pricing, off the list by question 1), in the roadmap. CH2.5 is
   next on the list.

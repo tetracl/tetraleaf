@@ -241,3 +241,5 @@ unchanged, named PlaneWave's raised levels by `yukawa_raised_crossover`), `check
    (`Chosen` removes three of NEON's eleven and none of AVX-512's ten).
 3. **Yukawa's per-box price under named PlaneWave** (the fourth Also): adopt as built (evaluation 0.968×,
    errors at most 1.006× `main`'s on the cases it changes). Alternative: keep the complex path's.
+
+Signed off 2026-12-03 by the user, "Q1–3 as recommended".

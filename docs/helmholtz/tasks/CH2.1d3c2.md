@@ -206,4 +206,4 @@ The report, `tetraleaf-validate/results/helmholtz-ch2-1d3c2.md`:
 
 The report's §6: (1) the pricing: `Chosen` opt-in with CH2.1d3c3 off the list (recommended), or the default;
 (2) `NEAR_ERROR_BOUND` read at a fixed M2L per level (recommended); (3) Yukawa's per-box price under named
-PlaneWave adopted (recommended).
+PlaneWave adopted (recommended). Signed off 2026-12-03 by the user, "Q1–3 as recommended".
