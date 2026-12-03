@@ -356,9 +356,10 @@ def sweep(arguments):
         print(f"## {isa}")
         print()
         print("| tree | κD | ε | rule s | Auto without waves s | PlaneWave s | rule ÷ best | "
-              "rule ÷ Auto without waves | levels kept / candidates | waves' share of M2L |")
-        print("| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | --- | ---: |")
-        ratios, against, misses = [], [], []
+              "rule ÷ Auto without waves | levels kept / candidates | waves' share of M2L | of the "
+              "evaluation |")
+        print("| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: |")
+        ratios, against, misses, shares = [], [], [], []
         for key in sorted(cases, key=lambda k: (k[0], float(k[1]), float(k[2]))):
             settings = cases[key]
             if not {"auto-pw", "auto"} <= settings.keys():
@@ -373,6 +374,9 @@ def sweep(arguments):
             m2l = sum(r["seconds"] for r in levels.values())
             waves = sum(r["seconds"] for r in levels.values() if r["ran"].startswith("planewave"))
             share = waves / m2l if m2l > 0 else 0.0
+            of_evaluation = waves / rule if rule > 0 else 0.0
+            if kept:
+                shares.append(of_evaluation)
             ratios.append(rule / best)
             against.append(rule / without)
             if rule > MISS_RATIO * best:
@@ -380,13 +384,16 @@ def sweep(arguments):
             tree, kappa, eps = key
             print(f"| {tree} | {kappa} | {eps} | {rule:.4f} | {without:.4f} | {plane:.4f} | "
                   f"{common.bold(f'{rule / best:.3f}', rule > MISS_RATIO * best)} | "
-                  f"{rule / without:.3f} | {kept}/{len(choices)} | {share:.2f} |")
+                  f"{rule / without:.3f} | {kept}/{len(choices)} | {share:.2f} | "
+                  f"{of_evaluation:.2f} |")
         print()
         if ratios:
             print(f"Cases {len(ratios)}: rule ÷ best geometric mean {common.gmean(ratios):.3f}, "
                   f"largest {max(ratios):.3f}; rule ÷ Auto without waves geometric mean "
                   f"{common.gmean(against):.3f} (min {min(against):.3f}, max {max(against):.3f}); "
-                  f"above {MISS_RATIO}: {len(misses)}.")
+                  f"above {MISS_RATIO}: {len(misses)}. Where waves are kept ({len(shares)} cases) "
+                  f"their share of the evaluation: median {percentile(shares, 50):.2f}, largest "
+                  f"{max(shares, default=0.0):.2f}.")
             print()
 
 
@@ -428,12 +435,13 @@ def accuracy(arguments):
             continue
         for r in common.accuracy_rows(os.path.join(directory, name)):
             rows.append((name[4:-3], r))
+    # Each launch runs `--m2l rotation,auto,auto-pw` at each ε in that order; on Yukawa the column
+    # "M2L" names `auto` and `auto-pw` alike (no smallest degree), so the order tells them apart.
     groups = defaultdict(dict)
+    order = ("rotation", "auto", "auto-pw")
     for case, r in rows:
-        m2l = r["M2L"]
-        setting = ("auto-pw" if "pw ≥" in m2l else "auto" if m2l.startswith("auto") else
-                   "rotation" if m2l.startswith("rotation") else m2l)
-        groups[(case, r["ε"])][setting] = r
+        group = groups[(case, r["ε"])]
+        group[order[len(group)]] = r
     print("| case | ε | rule φ ÷ ε | rule ∇φ ÷ ε | rule ÷ Rotation φ | ∇φ | Auto without waves ÷ "
           "Rotation φ | ∇φ |")
     print("| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |")
@@ -460,21 +468,24 @@ def accuracy(arguments):
 
 def worst(arguments):
     before, after = arguments
-    print("| tree | κD | ε | φ ÷ ε before | after | worst box ÷ ε before | after |")
+    print("| tree | κD | ε | §9.1 error ÷ ε before | after | worst box ÷ ε before | after |")
     print("| --- | ---: | --- | ---: | ---: | ---: | ---: |")
     largest = 0.0
     for name in sorted(os.listdir(after)):
         if not (name.startswith("worst-") and name.endswith(".md")):
             continue
-        new = {r.epsilon: r for r in common.boxes_runs(os.path.join(after, name))}
+        new = {r.eps: r for r in common.boxes_runs(os.path.join(after, name))}
         path = os.path.join(before, name)
-        old = {r.epsilon: r for r in common.boxes_runs(path)} if os.path.exists(path) else {}
-        for eps, r in sorted(new.items(), reverse=True):
+        old = {r.eps: r for r in common.boxes_runs(path)} if os.path.exists(path) else {}
+        tree, _, kappa = name[6:-3].rpartition("-")
+        for eps, r in sorted(new.items(), key=lambda t: -float(t[0])):
             o = old.get(eps)
-            largest = max(largest, r.worst_box)
-            print(f"| {name[6:-3]} | | {eps:g} | {o.phi / eps if o else float('nan'):.3f} | "
-                  f"{r.phi / eps:.3f} | {o.worst_box if o else float('nan'):.2f} | "
-                  f"{r.worst_box:.2f} |")
+            e = float(eps)
+            worst_now = max(r.worst)
+            largest = max(largest, worst_now)
+            over = lambda run: max(run.s91) / e if run else float("nan")  # noqa: E731
+            print(f"| {tree} | {kappa} | {eps} | {over(o):.3f} | {over(r):.3f} | "
+                  f"{max(o.worst) if o else float('nan'):.2f} | {worst_now:.2f} |")
     print()
     print(f"Largest worst box after: {largest:.2f} ε.")
 

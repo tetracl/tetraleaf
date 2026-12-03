@@ -171,7 +171,24 @@ These decide the constants, the bound on Im κ_l and the sign-off.
   extended to the waves).
 
 ## Pending runs
-None yet.
+- locust (`/data/ucahtbe/logs/ch2-1d3b/verify.sh`, PID 3497093, at 179752a4; outputs
+  `/data/ucahtbe/runs/ch2-1d3b/{sweep-large,time}`): NEON's 10⁶ sweep (done, 216 launches) and `time` on
+  the 114 cases (running). They decide the report's NEON rows of §4.1 and §4.2.
+
+Done: Kathleen 687116 (node-c11a-076: `levels`, AVX-512 and AVX2), 687121 (node-c11a-076: `sweep`,
+`sweep-large`, `accuracy`, `time`, `worst`), 687122 (node-c11a-078: `sweep`, `sweep-large` with
+`--p2p avx2`); locust `levels` and `sweep`. Cancelled (the V rule's earlier pricings, report §4.3):
+687117, 687118 (at f8216424), 687119, 687120 (at b0b4e836), and locust's two verify runs at the same
+commits (outputs set aside in `runs/ch2-1d3b-old*`, `old*`).
+
+## As built (departures from the plan above)
+- The V rule prices a candidate as the Batched rule's M2L, not as its waves (report §4.3; question 4).
+- The wave counts are computed once per (κ_l, precision, reach), on the operator's pool, and cached
+  (the operator's build grew 0.014 → 0.178 s on the clusters at κD = 300 before).
+- No `auto-nopw` harness entry: on Yukawa `auto` already names the waves off (CH2.1d3a's rule) and
+  `auto-pw` is the cost model.
+- The raise's own cost (translations and leaves at p_w) is not in the model: the sweeps' evaluation
+  times include it, and the choice's misses (report §3) are not of that kind.
 
 ## Open questions
-None yet.
+The report's §10, questions 1–4.
