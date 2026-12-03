@@ -342,11 +342,202 @@ def rule(arguments):
         print(f"Largest rule ÷ best: {ratio:.3f} ({machine}, {isa}, {tree}, κD = {kappa}, ε = {eps}).")
 
 
+def setting_levels(launches):
+    """{level: (p, method, mean seconds, m̂)} of one setting's launches (levels with pairs)."""
+    seen = defaultdict(list)
+    for launch in launches:
+        for lv in launch["levels"]:
+            # Pruned levels (no call, 0 s) and levels without pairs, as in `level_times`.
+            if lv["pairs"] == 0 or not lv["seconds"]:
+                continue
+            seen[lv["level"]].append(lv)
+    return {level: (rows[0]["p"], rows[0]["method"],
+                    sum(r["seconds"] for r in rows) / len(rows), rows[0]["columns"])
+            for level, rows in seen.items()}
+
+
+def sweep(arguments):
+    worst = []
+    for a in arguments:
+        head, _, directories = a.partition("=")
+        machine, _, isa = head.partition(":")
+        directory, _, level_dirs = directories.partition("+")
+        if not directory or not isa or not level_dirs:
+            sys.exit(f"expected <machine>:<isa>=<sweep-dir>+<levels-dir>[,…], got {a}")
+        d_b = CROSSOVER.get(isa, CROSSOVER["neon"])
+        reference = {}
+        for d in level_dirs.split(","):
+            for (stage, *rest), settings in collect(d).items():
+                reference[tuple(rest)] = settings
+        cases = collect(directory)
+        print(f"## {machine}, {isa}: d_b = {d_b}")
+        print()
+        print("| case | levels (Auto) | as the mirror | Auto M2L ms | best M2L ms | Auto ÷ best "
+              "| Rotation ÷ Auto | auto ≤ ∞ ÷ Auto | Auto's evaluation ÷ Rotation's |")
+        print("| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |")
+        for key in sorted(cases, key=lambda k: (k[2], float(k[3]), float(k[4]))):
+            stage, p2p, tree, kappa, eps = key
+            settings = cases[key]
+            ref = reference.get((p2p, tree, kappa, eps))
+            if "auto" not in settings or ref is None or "rotation" not in ref:
+                continue
+            auto = setting_levels(settings["auto"])
+            unbounded = setting_levels(settings.get("sweep", []))
+            times = level_times(ref)
+            chosen, mismatches, auto_sum, best_sum, rot_sum = [], 0, 0.0, 0.0, 0.0
+            for level in sorted(auto):
+                p, ran, seconds, columns = auto[level]
+                mirror = ("batched" if p <= d_b and columns is not None
+                          and columns >= min_columns(isa, p) else "rotation")
+                mismatches += ran != mirror
+                chosen.append(f"{level}:{'B' if ran == 'batched' else 'R'}{p}")
+                auto_sum += seconds
+                by = times.get(level, {})
+                rot = by["rotation"][1] if "rotation" in by else seconds
+                bat = by["batched"][1] if "batched" in by else rot
+                best_sum += min(rot, bat)
+                rot_sum += rot
+            unbounded_sum = sum(v[2] for v in unbounded.values())
+            ev = [x["evaluate"] for x in settings["auto"] if x["evaluate"]]
+            rot_ev = [x["evaluate"] for x in ref["rotation"] if x["evaluate"]]
+            ratio = auto_sum / best_sum if best_sum else 1.0
+            worst.append((ratio, machine, isa, tree, kappa, eps))
+            print(f"| {tree}, κD = {kappa}, ε = {eps} | {' '.join(chosen)} | "
+                  f"{'yes' if not mismatches else f'{mismatches} differ'} | {auto_sum * 1e3:.2f} | "
+                  f"{best_sum * 1e3:.2f} | {common.bold(f'{ratio:.3f}', ratio > 1.10)} | "
+                  f"{rot_sum / auto_sum:.3f} | "
+                  f"{f'{unbounded_sum / auto_sum:.3f}' if unbounded else '–'} | "
+                  f"{(sum(ev) / len(ev)) / (sum(rot_ev) / len(rot_ev)):.3f} |")
+        print()
+    if worst:
+        over = sum(1 for w in worst if w[0] > 1.10)
+        ratio, machine, isa, tree, kappa, eps = max(worst)
+        print(f"Largest Auto ÷ best: {ratio:.3f} ({machine}, {isa}, {tree}, κD = {kappa}, ε = {eps}); "
+              f"above 1.10 on {over} of {len(worst)}.")
+
+
+def time(arguments):
+    for machine, directory in machines(arguments):
+        cases = collect(directory)
+        print(f"## {machine}")
+        print()
+        print("| case | Auto's levels | Auto evaluate s | Rotation evaluate s | Auto ÷ Rotation "
+              "| build ÷ Rotation's | largest spread |")
+        print("| --- | --- | ---: | ---: | ---: | ---: | ---: |")
+        ratios, by_eps = [], defaultdict(list)
+        for key in sorted(cases, key=lambda k: (k[2], float(k[3]), float(k[4]))):
+            stage, p2p, tree, kappa, eps = key
+            settings = cases[key]
+            if "auto" not in settings or "rotation" not in settings:
+                continue
+            mean = {}
+            spread = 1.0
+            for s in ("auto", "rotation"):
+                ev = [x["evaluate"] for x in settings[s] if x["evaluate"]]
+                bu = [x["build"] for x in settings[s] if x["build"]]
+                mean[s] = (sum(ev) / len(ev), sum(bu) / len(bu))
+                spread = max(spread, max(ev) / min(ev))
+            auto = setting_levels(settings["auto"])
+            batched = [str(level) for level in sorted(auto) if auto[level][1] == "batched"]
+            r = mean["auto"][0] / mean["rotation"][0]
+            ratios.append((r, tree, kappa, eps))
+            by_eps[eps].append(r)
+            print(f"| {tree}, κD = {kappa}, ε = {eps} | "
+                  f"{'Batched on ' + ','.join(batched) if batched else 'Rotation'} | "
+                  f"{mean['auto'][0]:.4f} | {mean['rotation'][0]:.4f} | "
+                  f"{common.bold(f'{r:.3f}', r > 1.05)} | {mean['auto'][1] / mean['rotation'][1]:.3f} | "
+                  f"{spread:.2f} |")
+        print()
+        if ratios:
+            values = [r[0] for r in ratios]
+            print(f"Auto ÷ Rotation over {len(values)} cases: geometric mean "
+                  f"{common.gmean(values):.3f}, {min(values):.3f}–{max(values):.3f}; above 1.05 on "
+                  f"{sum(v > 1.05 for v in values)}; by ε: " + ", ".join(
+                      f"{e} {common.gmean(v):.3f} ({min(v):.3f}–{max(v):.3f})"
+                      for e, v in sorted(by_eps.items(), key=lambda kv: -float(kv[0]))) + ".")
+            print()
+
+
+def accuracy(arguments):
+    for machine, directory in machines(arguments):
+        rows = []
+        for name in sorted(os.listdir(directory)):
+            if not name.endswith(".md"):
+                continue
+            by_eps = defaultdict(dict)
+            for r in common.accuracy_rows(os.path.join(directory, name)):
+                kind = "auto" if r["M2L"].startswith("auto") else "rotation"
+                by_eps[r["ε"]][kind] = r
+            for eps, kinds in by_eps.items():
+                if set(kinds) != {"auto", "rotation"}:
+                    continue
+                a, rot = kinds["auto"], kinds["rotation"]
+                e = float(eps)
+                err = max(common.number(a["φ"]), common.number(a["∇φ"])) / e
+                ratio = max(common.number(a["φ"]) / common.number(rot["φ"]),
+                            common.number(a["∇φ"]) / common.number(rot["∇φ"]))
+                batched = "batched" in a["M2L"].split("/")[0]
+                rows.append((name[:-3], eps, err, ratio, a["checksum"] == rot["checksum"],
+                             batched))
+        print(f"## {machine}")
+        print()
+        within = sum(r[2] <= 1.0 for r in rows)
+        same = sum(r[4] for r in rows)
+        with_b = [r for r in rows if r[5]]
+        print(f"{len(rows)} cases: within ε on {within}; Auto's largest error {max(r[2] for r in rows):.3f} ε; "
+              f"Batched on some level in {len(with_b)}; the checksum Rotation's on {same} "
+              f"(every case without Batched: {all(r[4] for r in rows if not r[5])}); Auto's error over "
+              f"Rotation's {min(r[3] for r in rows):.4f}–{max(r[3] for r in rows):.4f} "
+              f"({min(r[3] for r in with_b):.4f}–{max(r[3] for r in with_b):.4f} with Batched).")
+        print()
+        print("| case | ε | Auto's error ÷ ε | Auto ÷ Rotation (φ, ∇φ larger) | Batched |")
+        print("| --- | --- | ---: | ---: | --- |")
+        for name, eps, err, ratio, same_sum, batched in sorted(rows, key=lambda r: -abs(r[3] - 1))[:12]:
+            print(f"| {name} | {eps} | {err:.3f} | {ratio:.4f} | {'yes' if batched else 'no'} |")
+        print()
+
+
+def worst(arguments):
+    """`worst <after-dir> <before-dir>`: helmholtz_boxes' runs, now and CH2.1d2b's defaults."""
+    after, before = arguments[0], arguments[1]
+    print("| tree, κD | ε | p by level | §9.1 φ, ∇φ ÷ ε | worst box ÷ ε | before: worst box ÷ ε "
+          "| φ, ∇φ ÷ before |")
+    print("| --- | --- | --- | ---: | ---: | ---: | ---: |")
+    largest, over, cases, moved = 0.0, 0, 0, []
+    for name in sorted(os.listdir(after)):
+        if not name.endswith(".md"):
+            continue
+        runs = common.boxes_runs(os.path.join(after, name))
+        prior = {r.eps: r for r in common.boxes_runs(os.path.join(before, name))
+                 if "defaults" in r.label} \
+            if os.path.exists(os.path.join(before, name)) else {}
+        for r in runs:
+            e = float(r.eps)
+            cases += 1
+            s91 = max(r.s91) / e
+            box = max(r.worst)
+            largest = max(largest, box)
+            over += s91 > 1.0
+            b = prior.get(r.eps)
+            change = max(r.s91[0] / b.s91[0], r.s91[1] / b.s91[1]) if b else None
+            if change is not None and abs(change - 1) > 0.01:
+                moved.append((change, name[:-3], r.eps))
+            print(f"| {name[6:-3]} | {r.eps} | {r.p} | {s91:.3f} | {box:.2f} | "
+                  f"{f'{max(b.worst):.2f}' if b else '–'} | "
+                  f"{f'{change:.3f}' if change is not None else '–'} |")
+    print()
+    print(f"{cases} cases: above ε (§9.1) on {over}; the largest worst box {largest:.2f} ε; "
+          f"§9.1's error moved by more than 1 % from the before on {len(moved)}"
+          + (f" ({min(moved)[0]:.3f}–{max(moved)[0]:.3f})" if moved else "") + ".")
+
+
 def main():
     if len(sys.argv) < 3:
         sys.exit(__doc__)
     mode, arguments = sys.argv[1], sys.argv[2:]
-    {"pairs": pairs, "levels": levels, "rule": rule}.get(mode, lambda _: sys.exit(__doc__))(arguments)
+    modes = {"pairs": pairs, "levels": levels, "rule": rule, "sweep": sweep, "time": time,
+             "accuracy": accuracy, "worst": worst}
+    modes.get(mode, lambda _: sys.exit(__doc__))(arguments)
 
 
 if __name__ == "__main__":
