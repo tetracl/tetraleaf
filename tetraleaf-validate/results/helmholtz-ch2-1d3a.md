@@ -327,6 +327,8 @@ locust batch 6): W1, W3, W4's cube and clusters at 10⁶, κD = 1, 10, 100, ε =
 
 ## 8. Questions for sign-off
 
+Signed off by the user on 2026-12-03, "Q1-3 as recommended" (PR #291).
+
 1. **Adopt Auto's Batched rule on Yukawa with these constants** (§4): crossover 14 (AVX-512, AVX2) at
    m* from the pairs at μ = 1.2, 12 (NEON) at μ = 1.45, 10 (scalar, NEON's table); no waves under Auto
    on Yukawa until CH2.1d3b. Recommended: yes. It departs from CH4.0's method in two places, both from

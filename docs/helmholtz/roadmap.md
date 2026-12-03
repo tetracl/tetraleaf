@@ -9,8 +9,8 @@ Progress is logged in `docs/helmholtz/progress.md`; each task's plan is
 
 Status (2026-12-03, after CH2.1d3a): **H1, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`, 2026-11-19;
 `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H6.md`, 2026-11-12). Item 15, Yukawa on
-the host: CH2.1, CH2.1e, CH2.2, CH2.2c, CH2.3, CH2.1d1, CH2.1d2 and CH2.1d2b done; CH2.1d3a (questions
-1–3 for sign-off) gives Auto on Yukawa its Batched rule by its own constants, cut where full-thread
+the host: CH2.1, CH2.1e, CH2.2, CH2.2c, CH2.3, CH2.1d1, CH2.1d2 and CH2.1d2b done; CH2.1d3a (signed off)
+gives Auto on Yukawa its Batched rule by its own constants, cut where full-thread
 levels still win: 0.87–0.95× Rotation at 10⁶. Next CH2.1d3b (Auto's waves on Yukawa), CH2.1d3c, then
 CH2.5 and H2.G. Eight H4 tasks stay open off the list, and so do CH4.9c and CH6.1i. The project was
 renamed tetraleaf on 2026-11-21. HR, H0, H2, H5, H7, H8 and H9 are open; of H0, CH0.4, CH0.6 and CH0.9
@@ -410,7 +410,8 @@ history (`git show 8475009:docs/helmholtz/roadmap.md`).
   `tetraleaf-validate/results/helmholtz-ch2-1d3a.md`. Auto on Yukawa runs Batched where p_l ≤ 14 (x86,
   m* at μ = 1.2) or 12 (NEON, μ = 1.45) and m̂ ≥ m*(p), else Rotation; the crossover below the pairs'
   where full-thread levels lose. Auto ÷ Rotation at 10⁶ 0.869× (AVX-512), 0.945× (AVX2), 0.885× (NEON);
-  within ε; real and complex k `main`'s. Sign-off: questions 1–3 of the report's §8, pending.
+  within ε; real and complex k `main`'s. Questions 1–3 of the report's §8 signed off 2026-12-03, "Q1-3 as
+  recommended"; §5.5 amended.
 - [ ] **CH2.1d3b Auto's waves on Yukawa.** *Done when:* Auto takes CH2.1d2's waves (CH2.1d2b's
   tolerance and raised degrees) on a Yukawa level where a cost model per machine class, on the level's
   agreed V shape and the quadrature's wave count (`Quadrature::wave_count`, which damping cuts), puts

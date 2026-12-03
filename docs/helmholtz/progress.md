@@ -6401,8 +6401,9 @@ request, using this template:
     modelled evaluation, NEON's wins at p 12–14, p ≥ 22); the m* rounding; the AVX2 case count; stale
     crate notes; the m* tables asserted to end at the crossovers. Left: no Yukawa default scenario asserts
     that a level ran Batched (the levels depend on the ISA; `check_auto` and `check_batched_term` run it).
-- Decisions: questions 1–3 (the report's §8) for sign-off: the constants (crossover below the pairs',
-  NEON's margin 1.45); the sweep's 1.10 misses as named; the V rule under Auto to CH2.1d3c.
+- Decisions: questions 1–3 (the report's §8) signed off 2026-12-03, "Q1-3 as recommended": the
+  constants (crossover below the pairs', NEON's margin 1.45); the sweep's 1.10 misses accepted as named;
+  the V rule under Auto left to CH2.1d3c. Proposal §5.5 amended (Appendix A).
 - Laplace: not touched (the Helmholtz modules of `tetraleaf-exec`, tests, `helmholtz_m2l`,
   `tools/helmholtz/`).
 - Follow-ups: CH2.1d3c's Also (the V rule's price under Auto on Yukawa), in the roadmap. CH2.1d3b is next

@@ -860,7 +860,12 @@ Whether Yukawa is its own operator type or the wavenumber kind is a type paramet
 operator is decision D4 (Section 6.3). Signed off at CH2.1b (amended at CH2.1b): one operator, the
 kind a field resolved at build. As built there, Yukawa's M2L is Rotation or Dense on one-plane
 tables, Auto runs Rotation on every level, and Batched, Classes and the exponential M2L wait for
-CH2.1d (`tetraleaf-validate/results/helmholtz-ch2-1b.md`).
+CH2.1d (`tetraleaf-validate/results/helmholtz-ch2-1b.md`). Since CH2.1d3a (amended at CH2.1d3a) Auto
+runs Batched on a Yukawa level where p_l is at most Yukawa's crossover (14 on AVX-512 and AVX2, 12 on
+NEON, 10 on the scalar kernel) and the level's mean columns reach Yukawa's m*(p) (CH4.0's fit at a
+margin of 1.2 on x86 and 1.45 on NEON), else Rotation; the crossover sits below the pairs' because
+levels at full threads lose from p = 15, and the rule reads no thread count (constraint 9). No waves
+under Auto on Yukawa until CH2.1d3b (`tetraleaf-validate/results/helmholtz-ch2-1d3a.md`).
 
 ### 5.6 Complex wavenumber
 
@@ -2202,6 +2207,12 @@ these.
   Yukawa term the default, its damping constant 0.10 for CH2.3d1's 0.15); Section 5.5, "Degrees"
   (`DegreeRule::CALIBRATED` the default). The cost on random charges (1.16× by geometric mean) and
   the plateau's own +1 left unamended need no proposal text.
+
+- **Amended at CH2.1d3a, 2026-12-03** (`tetraleaf-validate/results/helmholtz-ch2-1d3a.md`; PR #291, its
+  questions 1–3, signed off by the user, "Q1-3 as recommended"): Section 5.5, the last paragraph (Auto
+  on Yukawa by its own Batched rule: crossover 14 x86, 12 NEON, 10 scalar; m* at μ = 1.2 x86, 1.45
+  NEON; no waves until CH2.1d3b). The sweep's misses against 1.10 accepted as named and the V rule's
+  price under Auto left to CH2.1d3c need no proposal text.
 
 ## Appendix B. The stability check behind Section 3.6
 

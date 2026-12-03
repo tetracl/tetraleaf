@@ -165,4 +165,7 @@ None. Done:
   the crossover is chosen where the full-thread levels still win, and the one-thread loss below it is
   stated.
 - Answered in the report (§3, §4): the crossover is cut where the full-thread levels still win (x86 14,
-  NEON 12), NEON's margin raised to 1.45; the report's question 1 asks for the sign-off.
+  NEON 12), NEON's margin raised to 1.45; the report's question 1 asked for the sign-off.
+- Signed off 2026-12-03, the report's questions 1–3: "Q1-3 as recommended" (the constants adopted;
+  the sweep's misses accepted as named; the V rule's price under Auto left to CH2.1d3c). Proposal §5.5
+  amended.
