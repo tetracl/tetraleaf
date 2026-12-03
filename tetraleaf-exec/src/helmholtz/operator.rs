@@ -802,14 +802,18 @@ pub fn auto_plane_wave_min_degree(isa: Isa, planes: usize) -> usize {
 /// the charges (one call L += A M per offset, half the one-plane class's arithmetic), and RCR runs
 /// on real rotations, so its costs are a class of their own beside [`auto_batched_max_degree`]'s.
 /// A function of the ISA alone (proposal §2, constraint 9). Set from the pair and level
-/// measurements of tetraleaf-validate/results/helmholtz-ch2-1d3a.md.
+/// measurements of tetraleaf-validate/results/helmholtz-ch2-1d3a.md: per pair Batched wins to
+/// p ≈ 18 on AVX-512 and p ≈ 13 on NEON, but at full threads (1 × 40 on Kathleen, 1 × 72 on
+/// locust) it loses most levels above 14 (x86) and 12 (NEON), so the crossover sits where the
+/// full-thread levels still win; on one thread that leaves some p = 15–18 levels' gains to
+/// Rotation (up to 1.8×), the price of a rule that reads no thread count.
 pub fn auto_yukawa_batched_max_degree(isa: Isa) -> usize {
     match isa {
-        Isa::Avx512 => 18,
-        Isa::Avx2 => 15,
+        Isa::Avx512 | Isa::Avx2 => 14,
+        // The scalar kernel: unmeasured, kept below every measured class.
         Isa::Scalar => 10,
         // NEON (and any later ISA until measured).
-        _ => 15,
+        _ => 12,
     }
 }
 
@@ -1064,20 +1068,22 @@ pub fn auto_batched_min_columns(isa: Isa, planes: usize, p: usize) -> f64 {
 
 /// Yukawa's m*, the fewest columns per table read at which [`HelmholtzM2l::Auto`] runs Batched
 /// on a Yukawa level of degree p (Helmholtz CH2.1d3a), for the column kernel's ISA: the pair fit
-/// a/c + b of CH4.0's method on Yukawa's one-plane tables at the class's margin; never falling as
-/// p grows; 64 where Batched never reaches the margin and beyond the table. A function of the
+/// a/c + b of CH4.0's method on Yukawa's one-plane tables (`helmholtz_m2l --k 0+1`, 1 to 64
+/// columns), m* = a/(1/μ − b) at μ = 1.2 on x86 (CH4.0's one-plane x86 margin) and μ = 1.45 on
+/// NEON (above CH4.0's 1.15: at 72 threads the few-box levels of p 9–10 lose where 1.15 takes
+/// them), rounded up to 0.1; never falling as p grows; 64 beyond the table, whose last entry is
+/// [`auto_yukawa_batched_max_degree`]'s. A function of the
 /// machine class and p alone (proposal §2, constraint 9). Set from
 /// tetraleaf-validate/results/helmholtz-ch2-1d3a.md.
 pub fn auto_yukawa_batched_min_columns(isa: Isa, p: usize) -> f64 {
-    const AVX512: [f64; 19] = [
-        0.4, 0.4, 0.4, 0.4, 0.6, 0.8, 0.9, 1.1, 1.6, 2.5, 3.1, 3.8, 4.6, 5.4, 9.1, 11.8, 15.0,
-        20.0, 25.0,
+    const AVX512: [f64; 15] = [
+        0.3, 0.3, 0.3, 0.3, 0.5, 0.7, 0.8, 0.9, 1.2, 1.5, 2.1, 2.9, 3.7, 4.6, 7.9,
     ];
-    const AVX2: [f64; 16] = [
-        0.3, 0.3, 0.3, 0.3, 0.5, 0.7, 0.9, 1.2, 1.9, 3.1, 3.9, 10.6, 14.5, 16.3, 32.3, 41.3,
+    const AVX2: [f64; 15] = [
+        0.2, 0.2, 0.2, 0.2, 0.4, 0.6, 0.8, 1.0, 1.1, 1.5, 2.6, 8.0, 11.5, 13.4, 26.5,
     ];
-    const NEON: [f64; 16] = [
-        0.3, 0.3, 0.3, 0.3, 0.6, 0.8, 1.3, 2.1, 3.2, 8.0, 13.7, 13.7, 20.0, 25.0, 30.0, 40.0,
+    const NEON: [f64; 13] = [
+        0.3, 0.3, 0.3, 0.3, 0.5, 0.7, 1.1, 1.3, 2.4, 3.0, 4.4, 7.0, 21.7,
     ];
     let table: &[f64] = match isa {
         Isa::Avx512 => &AVX512,
