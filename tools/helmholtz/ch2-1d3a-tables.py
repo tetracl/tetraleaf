@@ -5,6 +5,10 @@ Yukawa (docs/helmholtz/tasks/CH2.1d3a.md), from the outputs of tools/helmholtz/c
     tools/helmholtz/ch2-1d3a-tables.py pairs <machine>=<out-dir> [...]
     tools/helmholtz/ch2-1d3a-tables.py levels <machine>=<out-dir> [...]
     tools/helmholtz/ch2-1d3a-tables.py rule <machine>:<isa>=<out-dir> [...]
+    tools/helmholtz/ch2-1d3a-tables.py sweep <machine>:<isa>=<sweep-dir>+<levels-dir>[,…] [...]
+    tools/helmholtz/ch2-1d3a-tables.py time <machine>=<out-dir> [...]
+    tools/helmholtz/ch2-1d3a-tables.py accuracy <machine>=<out-dir> [...]
+    tools/helmholtz/ch2-1d3a-tables.py worst <after-dir> <before-dir>
 
 `pairs` reads every `pairs-<isa>-c<c>-<a|b>.md` (`helmholtz_m2l --k 0+1` at c pairs per offset) and
 prints, per machine and ISA, Rotation's time per pair over fused Batched's at each column count (the
@@ -28,6 +32,26 @@ mirror `tetraleaf_exec::helmholtz::{auto_yukawa_batched_max_degree, auto_yukawa_
 p ≤ d_b, m̂ ≥ m*(p) and Batched ran there in some launch, else Rotation; its M2L sum against the
 per-level best of Rotation and Batched and against Rotation on every level, and the evaluation with
 Rotation's M2L replaced by the rule's; the largest ratio to the best over the cases.
+
+`sweep` reads the `sweep` stage's launches (`auto`, and `sweep`, Auto with no crossover) and, per case,
+the levels Auto ran, whether each is the mirror's choice, Auto's M2L sum against the per-level best of
+Rotation and Batched from the `levels` outputs of the same case (other launches, so their noise enters),
+against Rotation's there and against Auto ≤ ∞'s, and Auto's evaluation over Rotation's. Pruned levels
+(no call) are left out.
+
+`time` reads launches of the settings `auto` and `rotation` (one per launch, forward then reversed;
+the `time` stage, or `sweep` with `SWEEP_METHODS="auto rotation"`) and prints, per case, the levels Auto
+ran Batched on, both evaluations (means), Auto over Rotation, the builds' ratio and the largest spread
+between a setting's launches; then the geometric mean, range and the cases above 1.05, by ε.
+
+`accuracy` reads the `accuracy` stage (`--m2l rotation,auto` in one launch) and prints the cases within
+ε, Auto's largest error over ε, the cases with Batched on some level, those whose checksum is
+Rotation's, and Auto's error over Rotation's (the larger of φ's and ∇φ's), with the twelve furthest
+from 1.
+
+`worst` reads `helmholtz_boxes`' runs of the `worst` stage and the same files of an earlier run (its
+`defaults` rows; CH2.1d2b's) and prints per case and ε the degrees, §9.1's error over ε, the worst box
+over ε, the before's worst box and §9.1's error over the before's.
 
 Python 3.9 standard library only; reads through `tools/helmholtz/common.py` (`tables`, `number`).
 """
