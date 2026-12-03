@@ -5404,7 +5404,7 @@ fn check_yukawa(scenario: &Scenario, comm: &SimpleCommunicator) {
         "Yukawa's crossover"
     );
     assert_eq!(fmm.m2l_plane_wave_min_degree(), None, "no waves under Auto");
-    let levels = check_yukawa_auto_levels(&scenario.name, &fmm);
+    let levels = check_yukawa_auto_levels(scenario.name, &fmm);
     drop(fmm);
     let (phi, grad) = difference(&auto, &rotation, comm);
     if rank == 0 {
