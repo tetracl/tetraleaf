@@ -179,4 +179,31 @@ under Auto on Yukawa (question 2).
 
 ## Pending runs
 
+- locust round 2 (c5ae09d6, after the wave counts' fix): `GATE=1 tools/helmholtz/ch2-1d3c2-runs.sh
+  /data/ucahtbe/logs/ch2-1d3c2/neon-r2 time sweep sweep-large`, started 2026-12-03 16:50 (pid file
+  `/data/ucahtbe/logs/ch2-1d3c2/run2.pid`). It decides NEON's build figures (round 1's carry the serial wave
+  counts); NEON's evaluations and errors are round 1's (the fix changes no bit).
+
+Done: Kathleen 687210 (`accuracy`, `fixed`, `time`, `sweep-large`, `worst`, `sweep`), 687209 (AVX2 sweeps),
+687224 (`raised`, `main` 78368d28 against the branch), 687225 and 687226 (the timings again after c5ae09d6);
+locust round 1 (`accuracy`, `time`, `sweep`, `sweep-large`, `fixed`). Raw outputs:
+`~/projects/fmm-archive/{kathleen,locust}/runs/ch2-1d3c2/`.
+
+## Results
+
+The report, `tetraleaf-validate/results/helmholtz-ch2-1d3c2.md`:
+- `Chosen` evaluates 0.97–0.98× `Before` on every class (NEON's named cases 0.68–0.70×, AVX2's 0.81×) and is
+  far less often above 1.10× the best setting; its second plan costs one plan build (build 1.20–1.32× on
+  x86, build plus one evaluation 1.08–1.15×).
+- Within ε everywhere; the near rules within 1.060× (x86) and 1.034× (NEON) the rules off at a fixed M2L per
+  level; tighter than `Before` at the rules off's M2L under Auto; the cases above 1.1× change some level's M2L.
+- Yukawa's own per-box price under named PlaneWave: evaluation 0.968× `main`'s, errors at most 1.006×.
+- The first round built raised levels' quadratures serially for their wave counts (named PlaneWave's
+  "counts" 0.136 s against 0.010 s on `main`; inside `Chosen`'s "replan"): c5ae09d6 counts them on the pool
+  or reads the operator's cache, and the timings were run again.
+
 ## Open questions
+
+The report's §6: (1) the pricing: `Chosen` opt-in with CH2.1d3c3 off the list (recommended), or the default;
+(2) `NEAR_ERROR_BOUND` read at a fixed M2L per level (recommended); (3) Yukawa's per-box price under named
+PlaneWave adopted (recommended).
