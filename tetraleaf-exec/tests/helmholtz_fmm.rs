@@ -5558,8 +5558,8 @@ fn check_yukawa_auto_waves(scenario: &Scenario, comm: &SimpleCommunicator) -> (b
         println!("{name}: free waves PlaneWave's levels; its bits checked: {same}");
     }
     // The V rule of the cost model (NEON's costs named, so the plan is the same on every machine
-    // class) prices a candidate per pair at the cheaper of its waves at p_w and the rule's M2L at
-    // p_l, never per box at p_w; within the bound.
+    // class) prices a candidate as the rule's M2L at p_l, as Auto without waves does, never as the
+    // waves (per pair or per box at p_w); within the bound.
     let priced = auto
         .clone()
         .near_v(VNear::CostModel)
@@ -5579,19 +5579,8 @@ fn check_yukawa_auto_waves(scenario: &Scenario, comm: &SimpleCommunicator) -> (b
         } else {
             HelmholtzM2l::Rotation
         };
-        let other = v_crossover(&V_COSTS_NEON, rule, p, scenario.gradients);
-        let want = match op.yukawa_wave_choice(level) {
-            Some(choice) => {
-                let waves = v_crossover(
-                    &V_COSTS_NEON,
-                    HelmholtzM2l::PlaneWave,
-                    choice.degree,
-                    scenario.gradients,
-                );
-                waves.min(other)
-            }
-            None => other,
-        };
+        // A candidate or not: the rule's M2L.
+        let want = v_crossover(&V_COSTS_NEON, rule, p, scenario.gradients);
         assert_eq!(
             fmm.v_crossovers()[level],
             want,

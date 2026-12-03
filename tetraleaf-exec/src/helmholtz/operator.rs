@@ -501,6 +501,7 @@
 //! hold no point; with a level named by hand that holds one, that leaf's targets lose their far
 //! field and its sources drop out of every other box's (its P2M is skipped too).
 
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -1317,6 +1318,10 @@ struct Kernel<T: SimdScalar> {
     yukawa_costs: Option<YukawaM2lCosts>,
     /// Yukawa's candidate levels' choices under Auto (Helmholtz CH2.1d3b), per level.
     yukawa_choices: Vec<Option<YukawaWaveChoice>>,
+    /// The quadratures' wave counts the cost model read, by (κ_l's bits, the precision, the
+    /// reach's bits): each computed once, the candidates of a call on the pool (Helmholtz
+    /// CH2.1d3b; about 20 ms each at iprec 3).
+    wave_counts: Mutex<HashMap<(u64, u64, Precision, u64), usize>>,
     /// The levels' degrees or M2L in place of the setting's (Helmholtz CH4.4b), a
     /// measurement setting; empty by default.
     overrides: Vec<M2lOverride>,
@@ -1439,7 +1444,9 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
             degrees,
             precisions,
             ..
-        } = self.kernel.level_degrees();
+        } = self
+            .kernel
+            .level_degrees(&PoolParts(self.execution.pool.as_deref()));
         Ok(self.kernel.range(&degrees, &precisions)?)
     }
 
@@ -1522,6 +1529,7 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
             from_waves: Vec::new(),
             yukawa_costs: None,
             yukawa_choices: Vec::new(),
+            wave_counts: Mutex::new(HashMap::new()),
             overrides: Vec::new(),
             matrix: MatrixKernel::detect(MulAdd::Separate),
             p2p: Some(P2pKernel::detect()),
@@ -2012,7 +2020,7 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
             yukawa_choices,
             degrees,
             translation,
-        } = kernel.level_degrees();
+        } = kernel.level_degrees(&parts);
         let translation = &translation;
         let dense_budget = kernel.dense_budget;
         let k_root = kernel.tables.k_hat(0);
@@ -3042,7 +3050,7 @@ impl<T: SimdScalar> Kernel<T> {
     /// The degrees and M2L choices of the settings, which `select_tables` builds from
     /// (Helmholtz CH2.3b: factored out of it, the same values, so that the range check reads
     /// them before any table is built).
-    fn level_degrees(&self) -> LevelDegrees {
+    fn level_degrees(&self, parts: &PoolParts<'_>) -> LevelDegrees {
         let kernel = self;
         // Yukawa's Auto runs Batched or Rotation by its own constants since Helmholtz CH2.1d3a, and
         // the waves by its cost model since CH2.1d3b (below; module documentation, "Yukawa").
@@ -3101,17 +3109,16 @@ impl<T: SimdScalar> Kernel<T> {
             (kernel.yukawa(), choice, precisions.as_mut())
         {
             let costs = kernel.yukawa_m2l_costs();
+            let waves = kernel.wave_counts(k_root, levels, parts);
             for (l, precision) in levels.iter_mut().enumerate() {
-                let Some(q) = *precision else {
+                if precision.is_none() {
                     continue;
-                };
+                }
                 let p = base[l];
                 let p_w = kernel
                     .wave_tolerance(l)
                     .map_or(p, |epsilon| plane_wave_degree(p, epsilon));
-                let kappa = k_root * (0.5f64).powi(l as i32) * 2.0;
-                let waves = Quadrature::with_reach(kappa, q, kernel.plane_wave_reach)
-                    .map_or(0, |q| q.wave_count());
+                let waves = waves[l];
                 let diagonal = kernel.diagonal_settings.shape(l);
                 let level = kernel.shapes.as_ref().map_or(
                     LevelShape {
@@ -3241,6 +3248,43 @@ impl<T: SimdScalar> Kernel<T> {
             degrees,
             translation,
         }
+    }
+
+    /// The wave count per direction of each level's quadrature at its precision (0 where it has
+    /// none), from the cache, the missing ones computed on `parts` and kept (Helmholtz CH2.1d3b).
+    fn wave_counts(
+        &self,
+        k_root: Complex<f64>,
+        precisions: &[Option<Precision>],
+        parts: &PoolParts<'_>,
+    ) -> Vec<usize> {
+        let reach = self.plane_wave_reach;
+        let key = |l: usize, q: Precision| {
+            let kappa = k_root * (0.5f64).powi(l as i32) * 2.0;
+            (
+                kappa,
+                (kappa.re.to_bits(), kappa.im.to_bits(), q, reach.to_bits()),
+            )
+        };
+        let mut cache = self.wave_counts.lock().expect("the wave counts' lock");
+        let missing: Vec<(Complex<f64>, (u64, u64, Precision, u64))> = precisions
+            .iter()
+            .enumerate()
+            .filter_map(|(l, q)| q.map(|q| key(l, q)))
+            .filter(|(_, k)| !cache.contains_key(k))
+            .collect();
+        let counts = parts.map(missing.len(), &|i| {
+            let (kappa, (.., q, _)) = missing[i];
+            Quadrature::with_reach(kappa, q, reach).map_or(0, |q| q.wave_count())
+        });
+        for ((_, k), count) in missing.into_iter().zip(counts) {
+            cache.insert(k, count);
+        }
+        precisions
+            .iter()
+            .enumerate()
+            .map(|(l, q)| q.map_or(0, |q| cache[&key(l, q).1]))
+            .collect()
     }
 
     /// The f64 range of the RCR tables that `select_tables` would build at `degrees` (Helmholtz

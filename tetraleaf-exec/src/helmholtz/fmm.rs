@@ -1430,8 +1430,9 @@ impl HelmholtzFmmBuilder {
             .map(|l| waves[l] && wave_degree(l) > degrees[l])
             .collect();
         // On Yukawa under Auto the levels with waves are candidates, which the operator's cost
-        // model may give to Batched or Rotation after the plan (Helmholtz CH2.1d3b): priced per
-        // pair at the cheaper of the two below, never per box at p_w.
+        // model may give to Batched or Rotation after the plan (Helmholtz CH2.1d3b): priced as
+        // the Batched rule's M2L, as Auto without waves prices them (Yukawa's own V costs are
+        // CH2.1d3c's), never as the waves; their V pairs still convert per (parent, source).
         let yukawa_auto = yukawa && self.m2l == HelmholtzM2l::Auto;
         let raised_levels: Vec<bool> = raised_waves
             .iter()
@@ -1467,8 +1468,8 @@ impl HelmholtzFmmBuilder {
                             wave_degree(l),
                             self.gradients,
                         );
-                        // A Yukawa candidate may run either (Helmholtz CH2.1d3b).
-                        if yukawa_auto { waves.min(other) } else { waves }
+                        // A Yukawa candidate: the Batched rule's M2L (Helmholtz CH2.1d3b).
+                        if yukawa_auto { other } else { waves }
                     }
                 }
             })

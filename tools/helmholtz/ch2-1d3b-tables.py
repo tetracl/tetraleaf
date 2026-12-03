@@ -269,6 +269,9 @@ def choose(isa, cases, constants, label):
     chosen_sum = best_sum = other_sum = waves_sum = 0.0
     taken = faster = 0
     misses = []
+    # The kept levels at Im κ_l ≥ 5π (D8's bound for real and complex k; κ_l = κD 2⁻ˡ on the unit
+    # cube): their count and the time the waves save there over the rule's other M2L.
+    beyond, beyond_saved = 0, 0.0
     for key, level, w, other, o in levels:
         model_w = model(cw, waves_x, w)
         model_o = model(cr, rotation_x, o) if other == "rotation" else model(cb, batched_x, o)
@@ -281,6 +284,9 @@ def choose(isa, cases, constants, label):
         waves_sum += w["seconds"]
         taken += take
         faster += w["seconds"] < o["seconds"]
+        if take and float(key[1]) / 2 ** level >= 5 * math.pi:
+            beyond += 1
+            beyond_saved += o["seconds"] - w["seconds"]
         if chosen > MISS_RATIO * best and chosen - best > MISS_SECONDS:
             misses.append((chosen / best, key, level, o["p"], w["p"], w["waves"], o["targets"],
                            w["pairs"], other, "waves" if take else other, chosen, best))
@@ -292,6 +298,9 @@ def choose(isa, cases, constants, label):
     if best_sum > 0:
         print(f"| {len(levels)} | {taken} | {faster} | {chosen_sum / best_sum:.3f} | "
               f"{other_sum / best_sum:.3f} | {waves_sum / best_sum:.3f} | {len(misses)} |")
+    print()
+    print(f"Kept at Im κ_l ≥ 5π: {beyond} levels, saving {beyond_saved * 1e3:.1f} ms of "
+          f"{(other_sum - chosen_sum) * 1e3:.1f} ms that the choice saves over Auto without waves.")
     print()
     if misses:
         print("| chosen ÷ best | tree | κD | ε | level | p | p_w | W | boxes with a V row | V pairs "
