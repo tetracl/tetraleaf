@@ -98,17 +98,17 @@ impl YukawaM2lCosts {
 /// [`YukawaM2lCosts`] of AVX-512 (measured on Kathleen, Xeon Gold 6248, one rank × 40 threads,
 /// with Batched's column kernel on AVX-512).
 pub const YUKAWA_M2L_COSTS_AVX512: YukawaM2lCosts = YukawaM2lCosts {
-    waves: [14.16, 42.6, 2.061],
-    rotation: [310.2, 1229.0, 4.47],
-    batched: [0.1205, 0.6856, 1.264, 1.156],
+    waves: [12.13, 39.98, 2.673],
+    rotation: [426.9, 1257.0, 4.391],
+    batched: [0.1277, 0.7409, 1.885, 1.439],
 };
 
 /// [`YukawaM2lCosts`] of AVX2 (measured on Kathleen as AVX-512's, Batched's column kernel on
 /// AVX2).
 pub const YUKAWA_M2L_COSTS_AVX2: YukawaM2lCosts = YukawaM2lCosts {
-    waves: [15.42, 42.83, 2.006],
-    rotation: [326.0, 1089.0, 4.393],
-    batched: [0.1684, 0.5972, 2.239, 0.9896],
+    waves: [12.54, 39.27, 2.784],
+    rotation: [441.5, 1117.0, 4.347],
+    batched: [0.1775, 0.6561, 3.064, 1.289],
 };
 
 /// [`YukawaM2lCosts`] of NEON (measured on locust, Neoverse-V2, one rank × 72 threads; the M6
