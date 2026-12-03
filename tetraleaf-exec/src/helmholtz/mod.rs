@@ -91,9 +91,10 @@ pub use operator::{
     PlaneWaveTimes, RCR_PAIR_FEW_DEGREE, RCR_PAIR_MIN_DEGREE, RCR_PAIR_SHARE, RUSTFFT_VERSION,
     RangeError, RangeLimit, RcrCounts, RcrSplit, TIMED_KINDS, TableTimings, TransferBuild,
     WaveLevelChoice, auto_batched_max_degree, auto_batched_min_columns, auto_m2l_mul_add,
-    auto_plane_wave_min_degree, batched_block_targets, diagonal_auto_in_range,
-    diagonal_beats_plane_waves, diagonal_beats_rcr, diagonal_chunk_targets, diagonal_costs,
-    diagonal_rule_classes, offset_class, rcr_by_pairs, rustfft_cpu_features, wave_level_choice,
+    auto_plane_wave_min_degree, auto_yukawa_batched_max_degree, auto_yukawa_batched_min_columns,
+    batched_block_targets, diagonal_auto_in_range, diagonal_beats_plane_waves, diagonal_beats_rcr,
+    diagonal_chunk_targets, diagonal_costs, diagonal_rule_classes, offset_class, rcr_by_pairs,
+    rustfft_cpu_features, wave_level_choice,
 };
 pub use pruning::{DEFAULT_PRUNING_THRESHOLD, Pruning, PruningError, pruned_levels};
 

@@ -954,6 +954,17 @@ the M6, the term's 0.55×). `tools/helmholtz/ch2-1d2-runs.sh` gained the stage `
 trees on real k); CH2.1d2b reran its `accuracy`, `worst` (at D1's six ε) and `real` on the branch, and
 `ch2-1d2-tables.py` makes the tables. Its report is `results/helmholtz-ch2-1d2b.md`.
 
+Helmholtz CH2.1d3a (Auto's Batched rule on Yukawa; docs/helmholtz/tasks/CH2.1d3a.md) added Yukawa to
+`helmholtz_m2l` (`--k 0+κ̂`, k̂ = iκ̂: one real plane in and one real local out, Batched one call L += A M
+per offset, the transforms on one plane each; Dense's bytes by `level_bytes_for` one local plane).
+`tools/helmholtz/ch2-1d3a-runs.sh` runs the task's stages (`pairs`, `pairs-high`, `levels`,
+`levels-large`, `levels1`, `sweep`, `accuracy`, `time`, `worst`; one M2L setting per launch for every
+time read, A B B A; `GATE=1` the quiet gate on locust), `ch2-1d3a-tables.py` makes the report's tables
+(on `common.py`: `pairs`, the fit of m*; `levels`, each level's fastest method; `rule`, the constants'
+mirror on the levels; `sweep`, Auto's levels against the mirror and the levels' best; `time`, Auto over
+Rotation launch by launch; `accuracy`; `worst`, against an earlier run's `defaults` rows). Its report is
+`results/helmholtz-ch2-1d3a.md`.
+
 Since Phase 3, building this crate, and so `cargo test -p tetraleaf-validate`, needs an MPI
 installation. Tests that run an FMM initialise MPI, at most one test per test
 executable (`tests/fmm_accuracy.rs`; `tests/helmholtz_accuracy.rs`; `tests/scaling.rs`, the smoke run of the `scaling`

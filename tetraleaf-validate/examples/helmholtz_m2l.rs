@@ -31,13 +31,16 @@
 //! the time per pair is the median over 15 batches of passes
 //! (`bench::median_time_per_call`), on one thread. Per
 //! real k the real multipoles of real charges (one plane) and complex ones (two planes); per
-//! complex k two planes. Before timing, Dense's and Classes' locals of one pass are compared
+//! complex k two planes; per Yukawa k̂ = iκ̂ (`--k 0+κ̂`; Helmholtz CH2.1d3a) one real plane in and
+//! one real local out, Batched one call L += A M per offset (the operator's "Yukawa"), the
+//! transforms O(Pᵀ) and O(P) on one plane each. Before timing, Dense's and Classes' locals of one pass are compared
 //! with Rotation's (the largest relative L2 of a local), and Batched's block with Dense's
 //! applied pair by pair to the same pairs, so that a timed row is a correct one. The cost
 //! per pair does not depend on k (the tables' size and the operations are p's); k only
 //! changes the values.
 //!
-//! Options: `--ps p,…`, `--k re[+im],…` (k̂ on the level, e.g. `1,1+0.1`), `--vectors m`,
+//! Options: `--ps p,…`, `--k re[+im],…` (k̂ on the level, e.g. `1,1+0.1`, or Yukawa's `0+1`: Re k̂ > 0
+//! and Im k̂ ≥ 0, or Re k̂ = 0 and Im k̂ > 0), `--vectors m`,
 //! `--columns c` (Batched's pairs per offset), `--max-mb MB` (skip Dense and Batched above
 //! this many MB of tables per level; default 2048), `--isa name` (Batched's column kernel
 //! on a named ISA this machine runs, `scalar`, `neon`, `avx2` or `avx512`, in place of the
@@ -114,7 +117,10 @@ fn arguments() -> Arguments {
                 .split(',')
                 .map(k)
                 .collect::<Option<Vec<_>>>()
-                .filter(|ks| ks.iter().all(|k| k.re > 0.0 && k.im >= 0.0))
+                .filter(|ks| {
+                    ks.iter()
+                        .all(|k| (k.re > 0.0 && k.im >= 0.0) || (k.re == 0.0 && k.im > 0.0))
+                })
                 .map(|v| parsed.ks = v)
                 .is_some(),
             "--vectors" => value
@@ -174,7 +180,8 @@ fn worst_difference(got: &[Vec<f64>], reference: &[Vec<f64>]) -> f64 {
 
 /// The Helmholtz operator's batched M2L of one offset (its module docs, "M2L"), restated:
 /// the planes (A_r, A_i) on the columns whose real planes start at `sources` in
-/// `multipoles` and at `targets` in `locals`.
+/// `multipoles` and at `targets` in `locals`; on Yukawa (`planes` 0 here: A_i empty) the one
+/// matrix A, L += A M (the operator's "Yukawa").
 #[expect(
     clippy::too_many_arguments,
     reason = "the kernel, the planes, two column lists over two slices, and the packing buffer"
@@ -198,6 +205,9 @@ fn batched_apply(
         }
     };
     matrix.accumulate_columns(n, a_r, multipoles, sources, locals, targets, pack);
+    if planes == 0 {
+        return;
+    }
     if planes == 1 {
         matrix.accumulate_columns(n, a_i, multipoles, sources, &mut locals[n..], targets, pack);
         return;
@@ -284,7 +294,10 @@ fn main() {
             let degrees = [0, 0, p];
             let levels = [false, false, true];
             let tables = HelmholtzTables::<f64>::build(k_root, &degrees, DEFAULT_BLOCK_BUDGET);
-            let bytes = DenseM2l::<f64>::level_bytes(p);
+            // Yukawa's matrices have one local plane (Helmholtz CH2.1a, CH2.1d1).
+            let yukawa = k_level.re == 0.0;
+            let local_planes = if yukawa { 1 } else { 2 };
+            let bytes = DenseM2l::<f64>::level_bytes_for(p, local_planes);
             let dense = (bytes <= arguments.max_bytes).then(|| {
                 let start = Instant::now();
                 let dense = DenseM2l::<f64>::build(k_root, &degrees, &levels);
@@ -300,10 +313,16 @@ fn main() {
             let classes_build = start.elapsed().as_secs_f64();
             let transforms = classes.transforms().expect("level 2 has classes");
             let n = Layout::new(p).len();
-            let plane_counts: &[usize] = if k_level.im == 0.0 { &[1, 2] } else { &[2] };
+            let plane_counts: &[usize] = if yukawa {
+                &[1]
+            } else if k_level.im == 0.0 {
+                &[1, 2]
+            } else {
+                &[2]
+            };
             for &planes in plane_counts {
                 let inputs = multipoles(m * planes * n, p as u64);
-                let mut locals = vec![vec![0.0; m * 2 * n]; M2L_OFFSET_COUNT];
+                let mut locals = vec![vec![0.0; m * local_planes * n]; M2L_OFFSET_COUNT];
                 let mut scratch = tables.scratch();
                 let mut rotation_pass = |locals: &mut [Vec<f64>]| {
                     for (d, (x, y)) in inputs.iter().zip(locals.iter_mut()).enumerate() {
@@ -335,8 +354,8 @@ fn main() {
                 let classes_moving = ns_per_pair(others.len(), || {
                     classes_pass(&others, black_box(&mut locals))
                 });
-                // The transforms alone: O(Pᵀ) on each multipole plane, O(P) on both local
-                // planes (here the multipole's first plane twice), per vector.
+                // The transforms alone: O(Pᵀ) on each multipole plane, O(P) on each local
+                // plane (here the multipole's first plane twice, once on Yukawa), per vector.
                 let mut rotated = vec![0.0; n];
                 let transforms_only = ns_per_pair(M2L_OFFSET_COUNT, || {
                     for (&(element, transpose), x) in elements.iter().zip(&inputs) {
@@ -344,7 +363,7 @@ fn main() {
                             for plane in v.chunks_exact(n) {
                                 transforms.apply(transpose, plane, &mut rotated);
                             }
-                            for _ in 0..2 {
+                            for _ in 0..local_planes {
                                 transforms.apply(element, &v[..n], &mut rotated);
                             }
                         }
@@ -388,21 +407,26 @@ fn main() {
                     .zip(batched.as_ref())
                     .map(|(dense, batched)| {
                         let (dense, (batched, build)) = (&dense.0, batched);
-                        let (input_len, local_len) = (m * planes * n, m * 2 * n);
+                        let (input_len, local_len) = (m * planes * n, m * local_planes * n);
                         let block_inputs: Vec<f64> = (0..c)
                             .flat_map(|j| inputs[j % M2L_OFFSET_COUNT].iter().copied())
                             .collect();
                         let sources: Vec<usize> = (0..c * m).map(|i| i * planes * n).collect();
-                        let targets: Vec<usize> = (0..c * m).map(|i| i * 2 * n).collect();
+                        let targets: Vec<usize> =
+                            (0..c * m).map(|i| i * local_planes * n).collect();
                         let mut block = vec![0.0; c * local_len];
                         let mut pack = vec![0.0; MatrixKernel::<f64>::pack_len(n)];
                         let mut batched_pass = |matrix: &MatrixKernel<f64>, block: &mut [f64]| {
                             for d in 0..M2L_OFFSET_COUNT {
-                                let planes_d = batched.planes(LEVEL, d);
+                                let (planes_d, call_planes) = if yukawa {
+                                    ((batched.matrix(LEVEL, d), &[][..]), 0)
+                                } else {
+                                    (batched.planes(LEVEL, d), planes)
+                                };
                                 batched_apply(
                                     matrix,
                                     n,
-                                    planes,
+                                    call_planes,
                                     planes_d,
                                     &block_inputs,
                                     &sources,

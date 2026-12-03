@@ -7,13 +7,14 @@ Progress is logged in `docs/helmholtz/progress.md`; each task's plan is
 `docs/helmholtz/tasks/<ID>.md`; each milestone's gate report is
 `docs/helmholtz/gates/<milestone>.md`.
 
-Status (2026-12-02, after CH2.1d2b): **H1, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`, 2026-11-19;
+Status (2026-12-03, after CH2.1d3a): **H1, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`, 2026-11-19;
 `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H6.md`, 2026-11-12). Item 15, Yukawa on
-the host: CH2.1, CH2.1e, CH2.2, CH2.2c, CH2.3, CH2.1d1 and CH2.1d2 done; CH2.1d2b (questions
-1–3 signed off) gives Yukawa's waves the term's tolerance per level: the 114 cases' misses 15 → 9, each named. Next
-CH2.1d3 (Auto on Yukawa), then CH2.5 and H2.G. Eight H4 tasks stay open off the list, and so do CH4.9c
-and CH6.1i (added at CH2.1d2b). The project was renamed tetraleaf on 2026-11-21. HR, H0, H2,
-H5, H7, H8 and H9 are open; of H0, CH0.4, CH0.6 and CH0.9 are done, and of H7, CH7.5a–c. The history of this line until H6.G is in
+the host: CH2.1, CH2.1e, CH2.2, CH2.2c, CH2.3, CH2.1d1, CH2.1d2 and CH2.1d2b done; CH2.1d3a (signed off)
+gives Auto on Yukawa its Batched rule by its own constants, cut where full-thread
+levels still win: 0.87–0.95× Rotation at 10⁶. Next CH2.1d3b (Auto's waves on Yukawa), CH2.1d3c, then
+CH2.5 and H2.G. Eight H4 tasks stay open off the list, and so do CH4.9c and CH6.1i. The project was
+renamed tetraleaf on 2026-11-21. HR, H0, H2, H5, H7, H8 and H9 are open; of H0, CH0.4, CH0.6 and CH0.9
+are done, and of H7, CH7.5a–c. The history of this line until H6.G is in
 `progress.md` and in this file's history (`git show 4b5b37f:docs/helmholtz/roadmap.md`); until H1.G
 in `git show 8475009:docs/helmholtz/roadmap.md`; until the H4 gate in `git show
 4d28d41:docs/helmholtz/roadmap.md`; until its second run in `git show 03bc2bd:docs/helmholtz/roadmap.md`;
@@ -118,7 +119,7 @@ on the diagonal levels).
 14. CH4.9a (CH4.9a1, CH4.9a2a, CH4.9a2b; split on 2026-11-26 and 2026-11-27), CH4.9b (CH4.9b1, CH4.9b2; split on 2026-11-27) The Helmholtz leaf expansions P2M and
     L2P by SIMD kernels (added on 2026-11-26 after CH4.6a2, the user: "Yes. Add P2M and L2P to the
     priority list as tasks")
-15. CH2.1 (CH2.1a–c; split on 2026-11-28), CH2.1e, CH2.2 (CH2.2a, CH2.2b1–b3, CH2.2b3a–b; split on 2026-11-28), CH2.2c, CH2.3 (CH2.3a–d, CH2.3d as CH2.3d1–d2; split on 2026-11-29 and 2026-11-30), CH2.1d (CH2.1d1–d3; split on 2026-12-01; CH2.1d2b added at CH2.1d2, its question 2), CH2.5 and H2.G Yukawa on the
+15. CH2.1 (CH2.1a–c; split on 2026-11-28), CH2.1e, CH2.2 (CH2.2a, CH2.2b1–b3, CH2.2b3a–b; split on 2026-11-28), CH2.2c, CH2.3 (CH2.3a–d, CH2.3d as CH2.3d1–d2; split on 2026-11-29 and 2026-11-30), CH2.1d (CH2.1d1–d3; split on 2026-12-01; CH2.1d2b added at CH2.1d2, its question 2; CH2.1d3 as CH2.1d3a–c, split on 2026-12-02), CH2.5 and H2.G Yukawa on the
     host (added on 2026-11-24 at the H4 gate; D4 signed off at CH2.1b; CH2.1d added at CH2.1b, after
     CH2.3, the user on #274, 2026-11-28: "Q1 and Q2 as recommended"; CH2.1e added at CH2.1c, after
     it, the user on #275, 2026-11-28: "Q1 and Q2 as recommended"; CH2.2c added at CH2.2b3b, before
@@ -370,7 +371,7 @@ history (`git show 8475009:docs/helmholtz/roadmap.md`).
   in item 15 after CH2.3 (its question 2; the user on #274, 2026-11-28: "Q1 and Q2 as recommended").
   Split on 2026-12-01 into CH2.1d1–d3 by `/next-task`'s size rule (the one-plane tables and level
   calls; the exponential M2L for k = iκ; Auto's rule with runs on two machines and the sign-off);
-  CH2.1d is done when all three are (and CH2.1d2b, added at CH2.1d2):
+  CH2.1d is done when all three are (and CH2.1d2b, added at CH2.1d2; CH2.1d3 as CH2.1d3a–c):
 - [x] **CH2.1d1 Yukawa's Batched and Classes M2L.** One-plane `BatchedM2l` (Dense's n × n matrix) and
   `ClassM2l` (16 one-plane class matrices, the same transforms) run under the named settings: Batched
   Dense's bits (tables, pairs, FMM), Classes within 6.8e-15 of Dense and Rotation per pair (κ = 20
@@ -401,6 +402,37 @@ history (`git show 8475009:docs/helmholtz/roadmap.md`).
   tightens ε_l below 10⁻⁶ the waves run iprec 3 at 28 or 32 (from ε = 10⁻⁴ on damped trees, at every
   level from ε = 10⁻⁶ at κD ≥ 3), higher than Rotation's degrees: their cost against Rotation's is this
   task's to weigh, and so are the misses CH2.1d2b named (iprec 2 where ε_l ≥ 10⁻⁶, the 10⁻⁸ clamp).
+  Split on 2026-12-02 into CH2.1d3a–c by `/next-task`'s size rule (Auto's Batched rule with its pair
+  and level measurements on two machines and the sign-off; Auto's waves by a cost model on the wave
+  count, which damping cuts; then the near rules' constants, fitted under that rule); CH2.1d3 is done
+  when all three are:
+- [x] **CH2.1d3a Auto's Batched rule on Yukawa.** Report:
+  `tetraleaf-validate/results/helmholtz-ch2-1d3a.md`. Auto on Yukawa runs Batched where p_l ≤ 14 (x86,
+  m* at μ = 1.2) or 12 (NEON, μ = 1.45) and m̂ ≥ m*(p), else Rotation; the crossover below the pairs'
+  where full-thread levels lose. Auto ÷ Rotation at 10⁶ 0.869× (AVX-512), 0.945× (AVX2), 0.885× (NEON);
+  within ε; real and complex k `main`'s. Questions 1–3 of the report's §8 signed off 2026-12-03, "Q1-3 as
+  recommended"; §5.5 amended.
+- [ ] **CH2.1d3b Auto's waves on Yukawa.** *Done when:* Auto takes CH2.1d2's waves (CH2.1d2b's
+  tolerance and raised degrees) on a Yukawa level where a cost model per machine class, on the level's
+  agreed V shape and the quadrature's wave count (`Quadrature::wave_count`, which damping cuts), puts
+  them below the level's Batched or Rotation: CH2.1d3a's levels measured the raised waves at 0.06–11×
+  Rotation's level time on Kathleen (AVX2, 1 × 40, 10⁵ points), faster on strongly damped levels
+  (κD = 100) and slower on the clusters and at κD ≤ 10, so no degree threshold separates them; fitted
+  on Kathleen and locust from the FMM's per-level times; the FMM's errors (within ε and 1.1×
+  Rotation's, or each miss named) and times against CH2.1d3a's Auto on CH2.1b's 114 cases and the
+  constant density's worst cases (CH2.3d2's trees, D1's six ε). Also CH2.1d3's: CH2.1d2b's named
+  misses weighed here; the waves' halving (conjugate symmetry) decided from their share of the
+  evaluation where Auto takes them, a task of its own if adopted. *Needs:* CH2.1d3a. *Machines:*
+  Kathleen, locust. *Sign-off:* Auto's waves on Yukawa.
+- [ ] **CH2.1d3c The near rules' costs on Yukawa.** *Done when:* `VCosts` and `WxCosts` for Yukawa
+  per machine class (its P2P per interaction, M2P and P2L per point, and the M2L per pair of the M2L
+  that CH2.1d3a's and CH2.1d3b's Auto runs), fitted as CH4.0d2 and CH4.0d3 fitted the complex path's,
+  on Kathleen and locust; the V, W and X rules on Yukawa read them; the FMM's times under the defaults
+  against the complex path's constants on CH2.1b's cases, the errors within `NEAR_ERROR_BOUND` of the
+  rules off. Also (from CH2.1d3a, its §7.2): under Auto the V rule prices a level within the crossover at
+  Batched's cost even where Auto then runs Rotation (m̂ after the plan below m*), up to 1.048× Rotation's
+  evaluation on cases where Auto runs only Rotation; price by the M2L Auto runs or accept it here.
+  *Needs:* CH2.1d3b. *Machines:* Kathleen, locust. *Sign-off:* the constants.
 - [x] **CH2.1c Yukawa's batched P2M.** Report: `tetraleaf-validate/results/helmholtz-ch2-1c.md`.
   `LeafP2m` restates `p2m_yukawa` (îₙ per lane, e per lane, flushed below τ); within its contract
   (0.80 of C = 10 in f64, 1.54 in f32); the FMM's errors 1.0000× the per-point path's on CH2.1b's 114

@@ -6348,3 +6348,63 @@ request, using this template:
 - Laplace: not touched (the Helmholtz modules of `tetraleaf-exec`, tests, the harness, `tools/helmholtz/`).
 - Follow-ups: CH2.1d3's Also (the raised degrees' cost and the named misses); CH6.1i (the near-Laplace
   ratio on both paths), off the list, both in the roadmap. CH2.1d3 is next on the list.
+
+## 2026-12-03: CH2.1d3a Auto's Batched rule on Yukawa
+- Done:
+  - CH2.1d3 split into CH2.1d3a–c (2026-12-02, the size rule: the Batched rule; the waves by a cost model
+    on the wave count, which damping cuts; the near rules' costs).
+  - `tetraleaf-exec`: `auto_yukawa_batched_max_degree(isa)` (AVX-512, AVX2 14; NEON 12; scalar 10) and
+    `auto_yukawa_batched_min_columns(isa, p)` (m* from the pair fits at μ = 1.2 x86, 1.45 NEON); the
+    kernel's `auto_max_degree`/`auto_min_columns` and the builder (agreed over the ranks; the V rule's
+    cheapest M2L) read them on Yukawa; Auto on Yukawa no longer forced to Rotation; no waves under Auto
+    on Yukawa (CH2.1d3b). Module docs.
+  - `tetraleaf-validate`: `helmholtz_m2l --k 0+κ̂` (Yukawa's one-plane pairs, Batched one call per offset).
+  - `tools/helmholtz/ch2-1d3a-runs.sh` (pairs, pairs-high, levels, levels-large, levels1, sweep, accuracy,
+    time, worst) and `ch2-1d3a-tables.py` (pairs, levels, rule, sweep, time, accuracy, worst).
+  - Report `tetraleaf-validate/results/helmholtz-ch2-1d3a.md`; record `docs/helmholtz/tasks/CH2.1d3a.md`.
+- Results (Kathleen 687034, 687035, 687063, 687064, 687088, 687089, 687098, 1 × 40; locust batches 1–6,
+  1 × 72):
+  - **Pairs**: Batched ≥ 1.2× Rotation at 64 columns to p = 20 (AVX-512), 16 (AVX2), 15 (NEON).
+  - **Levels at full threads**: Batched wins half to two thirds of p 7–13 (x86), 7–11 (NEON), up to
+    7.1×; from p = 15 8, 4 and 0 of 78–83 levels. At one thread it wins the cube's p = 15 and 18 levels
+    (1.88×, 1.28×) that it loses at 40 threads: the crossover sits below the pairs' (the rule reads no
+    thread count). Classes the fastest on 4–17 of 261–290 levels, 3–5× the best in total.
+  - **The rule on the levels**: M2L 0.79× (AVX-512), 0.84× (AVX2), 0.91× (NEON) Rotation's; worst
+    against the per-level best 1.867, 1.267, 1.184, each named.
+  - **Time** (Auto against Rotation, one job, ABBA): at 10⁶, ε 10⁻³–10⁻⁵, 0.869×, 0.945×, 0.885×
+    (at most 1.059, AVX2, Batched on a 64-box level 2 only); CH2.1b's 114 cases 0.983× (Kathleen),
+    0.972× (locust).
+  - **Accuracy**: the 114 cases within ε (0.267 ε Kathleen, 0.274 ε locust); the constant density's 90
+    worst cases within ε, worst box 70.51 ε (as before); real and complex k `main`'s checksums on 24 runs.
+- Tests:
+  - `tetraleaf-exec`: `tests/helmholtz/dense.rs` `yukawa_auto_by_the_rule` (every ISA and the reference,
+    real and complex charges, either call order; fused Batched bit for bit to the crossover, Rotation
+    above and on a sparse level), `yukawas_constants_are_ordered` (m* non-decreasing, the tables end at
+    the crossovers, scalar the lowest); `yukawa_levels_by_the_one_plane_bytes` and
+    `tests/helmholtz/plane_wave.rs` `yukawas_levels_with_waves` updated (Auto no longer Rotation, no
+    waves); `tests/helmholtz_fmm.rs` `check_yukawa` (Auto and the defaults by the rule within
+    `DENSE_TOLERANCE` of Rotation), `check_yukawa_auto_levels`, `check_auto` and `check_batched_term` on
+    Yukawa's cubes with Yukawa's constants.
+- Checks: `/verify` on the M6.
+  - fmt; Clippy default, examples, workspace (also `+stable`; one needless borrow fixed); docs
+    (`-D warnings`): passed.
+  - At opt-level 1: `cargo test` (1,558 passed) and `cargo test --workspace` (1,602 passed); the MPI list
+    at 2 and 4 ranks passed (`helmholtz_fmm` 132.3 s and 135.1 s); after the self-review's test change
+    `helmholtz`'s Yukawa tests passed.
+  - Opt-level 0 at one rank: `helmholtz_fmm` 2,577 s at load 10–14 (CH2.1d2b 2,352 s at load 4–14: +10 %,
+    the added Yukawa `check_auto` and `check_batched_term` runs; over the crate's one-minute budget, as
+    before).
+  - No table code changed (`print_the_hashes` not needed); real and complex k by the harness's checksums
+    against `main` (report §6.3).
+  - A self-review by a subagent. Blocking: Classes' per-level times missing from the report (the Done
+    when names them): added (§3.1). Fixed: NEON's and AVX2's errors reported; summary wording (the
+    modelled evaluation, NEON's wins at p 12–14, p ≥ 22); the m* rounding; the AVX2 case count; stale
+    crate notes; the m* tables asserted to end at the crossovers. Left: no Yukawa default scenario asserts
+    that a level ran Batched (the levels depend on the ISA; `check_auto` and `check_batched_term` run it).
+- Decisions: questions 1–3 (the report's §8) signed off 2026-12-03, "Q1-3 as recommended": the
+  constants (crossover below the pairs', NEON's margin 1.45); the sweep's 1.10 misses accepted as named;
+  the V rule under Auto left to CH2.1d3c. Proposal §5.5 amended (Appendix A).
+- Laplace: not touched (the Helmholtz modules of `tetraleaf-exec`, tests, `helmholtz_m2l`,
+  `tools/helmholtz/`).
+- Follow-ups: CH2.1d3c's Also (the V rule's price under Auto on Yukawa), in the roadmap. CH2.1d3b is next
+  on the list.
