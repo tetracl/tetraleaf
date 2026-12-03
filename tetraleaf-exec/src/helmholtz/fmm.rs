@@ -36,7 +36,10 @@
 //!    Under [`HelmholtzM2l::PlaneWave`]'s rule below ε = 10⁻⁶, and under the default
 //!    [`HelmholtzM2l::Auto`] at 10⁻⁸ ≤ ε < 10⁻⁷, the operator raises the
 //!    degree of each level with waves to the resolving degree (Helmholtz CH6.1g), and
-//!    [`HelmholtzFmm::degrees`] reports the degrees it runs at;
+//!    [`HelmholtzFmm::degrees`] reports the degrees it runs at. Under
+//!    [`YukawaVPrice::Chosen`] (Helmholtz CH2.1d3c2) on Yukawa under Auto, before the tables,
+//!    the operator's M2L per level on the plan's V lists prices the V rule
+//!    ([`HelmholtzOperator::planned_m2l`]), and the plan is built again where a price changed;
 //! 8. the leaf-scaled coordinates (CONVENTIONS §3.13).
 //!
 //! The degrees, the leaf level and the tables depend on k, the domain, ε and c_leaf only, and

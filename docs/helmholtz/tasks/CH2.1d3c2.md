@@ -75,10 +75,17 @@ path changes.
      per level: an unbuilt operator with every setting, asked for its M2L per level without tables
      (`HelmholtzOperator::planned_m2l`, new, doc-hidden or public: `Kernel::level_degrees` plus the
      Batched selection `select_tables` makes, factored so that both read one function);
-  3. each level's crossover from that choice: the waves' mean per pair of `YukawaM2lCosts::waves_level`
-     at p_w on the first plan's shape (grouped per (parent, source)), Batched's and Rotation's per pair
-     from Yukawa's `VCosts` (`v_crossover`, per pair); agreed over the ranks (min);
-  4. where any level's price or grouping differs from the first plan's, a second plan on a fresh
+  3. each level's crossover from that choice, as the setting that runs its M2L prices it: a level that
+     keeps its waves as under named PlaneWave (the waves' per-pair constant at p_w, `v_crossover`, and on
+     a raised level under `VRaisedPrice::PerBox` at least the per-box price of the counted leaves from
+     Yukawa's own model, `yukawa_raised_crossover`; grouped per (parent, source)), Batched's and
+     Rotation's pair at the degree given from Yukawa's `VCosts` (per pair); agreed over the ranks (min).
+     (As built; the plan first named the waves' mean per pair of `YukawaM2lCosts::waves_level`, which
+     prices unraised levels' per-box part too. Named PlaneWave's pricing was kept so that a level with
+     waves is priced alike under either setting; the report says what it leaves out.)
+  4. where any level's price or grouping differs from the first plan's on a level that holds an occupied
+     leaf on some rank and is not pruned (self-review: empty and pruned levels made needless second
+     plans), a second plan on a fresh
      `BoxIndex::of_octree`, and the plan-dependent counts (level boxes, RCR levels, diagonal sources,
      the leaf-pair counts of `VAfterPlan`) from it; every rank builds it or none;
   5. the operator built with the first plan's shapes (so its choice is the one priced) and the second
@@ -88,7 +95,8 @@ path changes.
   bit). `VAfterPlan` still applies on top (opt-in).
 - The fourth Also: on Yukawa `raised_crossover`'s per-box waves cost is `YukawaM2lCosts`' per-box part
   at p_w (a q³ + b W q, W the level's wave count) in place of the complex path's
-  `DiagonalCosts::plane_wave`; the same for `v_after_plan_crossover`'s `Waves` on Yukawa. Changes the
+  `DiagonalCosts::plane_wave`. (`v_after_plan_crossover`'s `Waves`, of the opt-in `VAfterPlan`, keeps
+  the complex path's per-box cost on Yukawa: a measurement tool, left as it is.) Changes the
   plan of Yukawa under named PlaneWave below 10⁻⁶ (`VRaisedPrice::PerBox`), nothing else; the report
   measures it.
 - Docs: the `fmm` module's V-rule paragraphs, crate `CLAUDE.md`.
@@ -125,8 +133,9 @@ Conventions: none. Dependencies: none. `tetraleaf-plan`: used, not changed.
     everywhere;
   - 2 threads and the one-rank FMM bit for bit;
   - real and complex k (`check_complex_near_costs`'s cube) the setting's output unchanged, bit for bit.
-- `tetraleaf-validate`'s `check_near_costs` extended: `--yukawa-v chosen` on Yukawa's clusters within 1.1×
-  the rules off.
+- `tetraleaf-validate`'s `check_near_costs` extended: `--yukawa-v chosen` on Yukawa's clusters, its M2L
+  per level reported, `Before`'s checksum without a second plan, within ε (the rules off may run another
+  M2L per level, so the 1.1× bound is the FMM test's, where the M2L per level is the same).
 
 ## Checks
 
