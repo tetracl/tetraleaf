@@ -6470,3 +6470,57 @@ request, using this template:
 - Laplace: not touched (the Helmholtz modules of `tetraleaf-exec`, the harness, `tools/helmholtz/`).
 - Follow-ups: CH2.1d3c's Also (the V rule's price and grouping on wave candidates); CH2.1d3d (the waves'
   halving, off the list). CH2.1d3c is next on the list.
+
+## 2026-12-03: CH2.1d3c1 Yukawa's near-rule constants
+- Done:
+  - CH2.1d3c split into CH2.1d3c1 (the constants) and CH2.1d3c2 (the V rule priced by the M2L the operator
+    runs), the size rule.
+  - `tetraleaf-exec`: `YUKAWA_V_COSTS_{X86,NEON}`, `YUKAWA_WX_COSTS_{X86,NEON}`, `v_costs_for(kind, isa)`,
+    `wx_costs_for(kind, isa)` (Yukawa's on Yukawa, the complex path's on real and complex k);
+    `VCosts::p2p_potential_share` (the complex path's 0.67, Yukawa's measured); the builder reads them by
+    k's kind; `HelmholtzFmmBuilder::wx_costs`, `HelmholtzFmm::wx_crossovers`. Docs, crate notes.
+  - `tetraleaf-validate`: `Case::wx_costs`, `Row::{wx_crossovers, near_costs_named}`, the example's
+    `--near-costs machine|complex` (`/nearcx`).
+  - `tools/helmholtz/ch2-1d3c1-runs.sh` (calibrate, potential, accuracy, time, large, worst) and
+    `ch2-1d3c1-tables.py` (fit, potential, time, accuracy, worst); `common.py` gained `machine_class` and
+    `rank_threads`.
+  - Report `tetraleaf-validate/results/helmholtz-ch2-1d3c1.md`; record `docs/helmholtz/tasks/CH2.1d3c1.md`.
+- Results (Kathleen 687127, 687188, 1 × 40; locust, 1 × 72):
+  - **Constants** (CH4.0d2's and CH4.0d3's methods, 1,168 launches per machine): Yukawa's P2P 4.4 ns (x86)
+    and 9.0 (NEON) against the complex path's 6.5 and 14.0; the M2L per pair close (x86 Rotation 1700 +
+    4.2 q³, Batched 0.16 q⁴; NEON 270 + 1.46 q³, 0.059 q⁴); M2P and P2L per point near the complex path's;
+    the P2P's share without gradients 0.79 and 0.76. At p = 15 the crossovers move 0.9–1.6×.
+  - **Time** against the complex path's constants on 147 cases (CH2.1b's 114 and 36 at 10⁶), ABBA: 0.992×
+    Kathleen, 0.990× locust (the uniform trees at 10⁻⁶, κD ≤ 1 0.91–0.93× there); the launches' noise spans
+    the differences.
+  - **Accuracy:** within ε everywhere; the errors within 1.034× the complex constants' on x86 (NEON up to
+    3.2× at 4·10⁻⁵ ε, 1.12× at 0.217 ε); against the rules off within 1.063× (x86) and 1.020× (NEON) at the
+    same M2L per level, ten and eleven cases above 1.1 where Auto's choice after the plan changes the M2L
+    (above 1.1 under the complex constants too); the worst box 36.05 ε, unchanged.
+- Tests:
+  - `tests/helmholtz/v_crossover.rs` `yukawas_constants_by_kind_and_class` (the classes by kind and ISA, the
+    closed forms, the potential share, the fit's points at p = 15 on both classes).
+  - `tests/helmholtz_fmm.rs` `check_yukawa_near_costs` (Yukawa's cube at κD = 1 and clusters at κD = 30:
+    Yukawa's constants named bit for bit, W and X crossovers by hand, the complex path's named, both within
+    `NEAR_ERROR_BOUND` of the rules off, 2 threads and the one-rank FMM) and `check_complex_near_costs`
+    (real and complex k's crossovers and output the complex path's).
+  - `tetraleaf-validate`'s `check_near_costs` (Yukawa's clusters at κD = 10 under the defaults: the W and X
+    crossovers of both constants by hand, within 1.1× the rules off).
+- Checks: `/verify` on the M6.
+  - fmt; Clippy default, examples, workspace (also `+stable`); docs (`-D warnings`): passed.
+  - At opt-level 1: `cargo test` (1,562) and `--workspace` (1,606) passed; after the self-review's fixes
+    `-p tetraleaf-exec -p tetraleaf-validate` (343) passed; the MPI list at 2 and 4 ranks passed
+    (`helmholtz_fmm` 106.4 s and 106.3 s; after the fixes 105.8 s and 100.8 s).
+  - Opt-level 0, one rank: `helmholtz_fmm` 2,009 s at load 2–4.8 (CH2.1d3b 2,003 s; over the crate's
+    one-minute budget, as before).
+  - Real and complex k: `main`'s checksums on 12 `helmholtz_accuracy` runs.
+  - A self-review by a subagent. Blocking, fixed: the W and X fit read the raised wave levels' leaf
+    operators at p_w (M2P biased low; refit, both machines' verification rerun). Fixed besides: real k in
+    the FMM check, the harness's ISA for `--near-costs complex`, timings to the ms, the scripts' within-ε
+    checks, shared helpers into `common.py`, wording. Left: `raised_crossover` under named PlaneWave on
+    Yukawa mixes the complex path's wave cost with Yukawa's P2P (CH2.1d3c2's Also).
+- Decisions: questions 1–2 of the report's §6 for sign-off (adopt Yukawa's constants; accept the cases above
+  1.1× the rules off as named, their comparison to CH2.1d3c2).
+- Laplace: not touched (the Helmholtz builder, the harness, `tools/helmholtz/`).
+- Follow-ups: CH2.1d3c2's two new Alsos (the comparison at a fixed M2L; `raised_crossover`'s mixed
+  constants), in the roadmap. CH2.1d3c2 is next on the list.

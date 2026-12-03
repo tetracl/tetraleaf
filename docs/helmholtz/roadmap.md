@@ -7,12 +7,12 @@ Progress is logged in `docs/helmholtz/progress.md`; each task's plan is
 `docs/helmholtz/tasks/<ID>.md`; each milestone's gate report is
 `docs/helmholtz/gates/<milestone>.md`.
 
-Status (2026-12-03, after CH2.1d3b): **H1, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`, 2026-11-19;
+Status (2026-12-03, after CH2.1d3c1): **H1, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`, 2026-11-19;
 `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H6.md`, 2026-11-12). Item 15, Yukawa on
-the host: CH2.1, CH2.1e, CH2.2, CH2.2c, CH2.3, CH2.1d1, CH2.1d2, CH2.1d2b and CH2.1d3a done; CH2.1d3b (signed
-off) gives Auto on Yukawa the waves by a cost model on the wave count: 0.945× Auto without waves on
-the 114 cases, within ε. Next CH2.1d3c (the near rules' costs on Yukawa, the V rule's price on wave
-candidates), then CH2.5 and H2.G. Eight H4 tasks stay open off the list, and so do CH4.9c, CH6.1i and
+the host: CH2.1, CH2.1e, CH2.2, CH2.2c, CH2.3, CH2.1d1, CH2.1d2, CH2.1d2b, CH2.1d3a and CH2.1d3b done;
+CH2.1d3c split into c1 and c2; CH2.1d3c1 (for sign-off) gives Yukawa's near rules its own constants per
+class, neutral in time (0.99×) and within ε. Next CH2.1d3c2 (the V rule priced by the M2L the operator
+runs), then CH2.5 and H2.G. Eight H4 tasks stay open off the list, and so do CH4.9c, CH6.1i and
 CH2.1d3d. The project was
 renamed tetraleaf on 2026-11-21. HR, H0, H2, H5, H7, H8 and H9 are open; of H0, CH0.4, CH0.6 and CH0.9
 are done, and of H7, CH7.5a–c. The history of this line until H6.G is in
@@ -27,7 +27,7 @@ until CH4.9a2b in `git show 9401720:docs/helmholtz/roadmap.md`; until CH4.9b1 in
 c2ccf51:docs/helmholtz/roadmap.md`; until CH4.9b2 in `git show 2a65aa1:docs/helmholtz/roadmap.md`;
 until CH2.1a in `git show 72bcf40:docs/helmholtz/roadmap.md`; until CH2.1b in `git show
 2413c5b:docs/helmholtz/roadmap.md`; until CH2.1c in `git show b8d37fc:docs/helmholtz/roadmap.md`; until CH2.1e in `git show
-4f8027d:docs/helmholtz/roadmap.md`; until CH2.2a in `git show 49208e4:docs/helmholtz/roadmap.md`; until CH2.2b1 in `git show 63a7a4f:docs/helmholtz/roadmap.md`; until CH2.2b2 in `git show f47d676:docs/helmholtz/roadmap.md`; until CH2.2b3a in `git show 98ca266:docs/helmholtz/roadmap.md`; until CH2.2b3b in `git show 40814db:docs/helmholtz/roadmap.md`; until CH2.2c in `git show 394d928:docs/helmholtz/roadmap.md`; until CH2.3a in `git show 147fb28:docs/helmholtz/roadmap.md`; until CH2.3b in `git show 2f38ccf:docs/helmholtz/roadmap.md`; until CH2.1d2 in `git show db87412:docs/helmholtz/roadmap.md`; until CH2.1d3b in `git show 2d79dff:docs/helmholtz/roadmap.md`.
+4f8027d:docs/helmholtz/roadmap.md`; until CH2.2a in `git show 49208e4:docs/helmholtz/roadmap.md`; until CH2.2b1 in `git show 63a7a4f:docs/helmholtz/roadmap.md`; until CH2.2b2 in `git show f47d676:docs/helmholtz/roadmap.md`; until CH2.2b3a in `git show 98ca266:docs/helmholtz/roadmap.md`; until CH2.2b3b in `git show 40814db:docs/helmholtz/roadmap.md`; until CH2.2c in `git show 394d928:docs/helmholtz/roadmap.md`; until CH2.3a in `git show 147fb28:docs/helmholtz/roadmap.md`; until CH2.3b in `git show 2f38ccf:docs/helmholtz/roadmap.md`; until CH2.1d2 in `git show db87412:docs/helmholtz/roadmap.md`; until CH2.1d3b in `git show 2d79dff:docs/helmholtz/roadmap.md`; until CH2.1d3c1 in `git show 81bd0c6:docs/helmholtz/roadmap.md`.
 
 ## How `/next-task` reads this file
 
@@ -444,21 +444,24 @@ history (`git show 8475009:docs/helmholtz/roadmap.md`).
   Split on 2026-12-03 into CH2.1d3c1–c2 by `/next-task`'s size rule (the constants, fitted with runs on two
   machines and the sign-off; then the V rule priced by the M2L the operator runs, a change to the build's
   plan, with its own runs and sign-off); CH2.1d3c is done when both are:
-- [ ] **CH2.1d3c1 Yukawa's near-rule constants.** *Done when:* `VCosts` and `WxCosts` for Yukawa per
-  machine class (x86 on Kathleen, NEON on locust; the P2P per interaction, M2P and P2L per point, the M2L
-  per pair of Rotation, Batched and the waves on Yukawa's one-plane path), fitted as CH4.0d2 and CH4.0d3
-  fitted the complex path's; the V, W and X rules on Yukawa read them (real and complex k unchanged, bit for
-  bit); the FMM's times under the defaults against the complex path's constants on CH2.1b's cases (one
-  setting per launch, ABBA), the errors within `NEAR_ERROR_BOUND` of the rules off, and the constant
-  density's worst cases within ε and the box bound. *Needs:* CH2.1d3b. *Machines:* Kathleen, locust.
-  *Sign-off:* the constants.
+- [x] **CH2.1d3c1 Yukawa's near-rule constants.** Report: `tetraleaf-validate/results/helmholtz-ch2-1d3c1.md`.
+  The V, W and X rules on Yukawa read Yukawa's own constants per class (`v_costs_for`, `wx_costs_for`; P2P
+  4.4 and 9.0 ns, each class's potential share), real and complex k unchanged; 0.992× (x86) and 0.990×
+  (NEON) the complex path's constants on 147 cases, within ε, the worst box unchanged. Questions 1–2 of the
+  report's §6 for sign-off.
 - [ ] **CH2.1d3c2 The V rule on Yukawa priced by the M2L the operator runs.** *Done when:* the two Alsos
   above (CH2.1d3a's §7.2: a level priced at Batched's cost where Auto then runs Rotation; CH2.1d3b's §4.3:
   wave candidates priced as the Batched rule's M2L and grouped per (parent, source) where the model then
   drops them) priced by the M2L the operator runs (a second plan, as `VAfterPlan`'s, or a rule the plan can
   read) or accepted with their measured cost; the FMM's times against CH2.1d3c1's on CH2.1b's cases and
   CH2.1d3b's sweep (the 1.22× case, NEON's 0.60× PlaneWave cases), the errors within `NEAR_ERROR_BOUND`,
-  the one-rank FMM bit for bit. *Needs:* CH2.1d3c1. *Machines:* Kathleen, locust. *Sign-off:* the pricing.
+  the one-rank FMM bit for bit. Also (from CH2.1d3c1, its §4.2): ten cases on x86 and eleven on NEON of
+  CH2.1b's 114 err above 1.1× the rules off, within ε (at most 0.22 ε), each where Auto's choice after the
+  plan takes another M2L on some level (waves dropped for Rotation at p_l) once the V rule removed pairs:
+  compare at the same M2L per level, or price so that the choice holds. Also (from CH2.1d3c1's
+  self-review): `raised_crossover` on Yukawa under named PlaneWave divides the complex path's
+  `DiagonalCosts::plane_wave` by Yukawa's P2P. *Needs:* CH2.1d3c1. *Machines:* Kathleen, locust.
+  *Sign-off:* the pricing.
 - [x] **CH2.1c Yukawa's batched P2M.** Report: `tetraleaf-validate/results/helmholtz-ch2-1c.md`.
   `LeafP2m` restates `p2m_yukawa` (îₙ per lane, e per lane, flushed below τ); within its contract
   (0.80 of C = 10 in f64, 1.54 in f32); the FMM's errors 1.0000× the per-point path's on CH2.1b's 114

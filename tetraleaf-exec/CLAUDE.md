@@ -1135,8 +1135,9 @@ below in "The table store").
   and clusters at κD = 30, the cost model's rules: the default's constants Yukawa's named bit for bit, the W
   and X crossovers by hand, the complex path's named their own crossovers; both within `NEAR_ERROR_BOUND` of
   the rules off, 2 threads and the one-rank FMM bit for bit) and `check_complex_near_costs` (real and complex
-  k's crossovers and output those of the complex path's constants named). `helmholtz_fmm` at one rank,
-  opt-level 1: 122 s on the M6.
+  k's crossovers and output those of the complex path's constants named; the cube at kD = 20 + 2i and at
+  kD = 1). `helmholtz_fmm` at one rank, opt-level 1: 120 s on the M6; at opt-level 0 2,009 s at load 2–4.8
+  (CH2.1d3b 2,003 s at load 2.2–4.6; over the crate's one-minute budget, as before).
 - The table store (Helmholtz CH2.2a; the `helmholtz::operator` module docs, "The table store";
   docs/helmholtz/tasks/CH2.2a.md; tetraleaf-validate/results/helmholtz-ch2-2a.md):
   `HelmholtzOperator::{with_table_store, with_table_store_option, table_store, table_build}`,

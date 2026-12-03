@@ -106,12 +106,12 @@ at the root's `runs/ch2-1d3c1/` (outside the synced tree); on locust behind the 
   `batched-fused` (and `planewave` at 10⁻⁶ and 10⁻⁸), `--levels --evaluations 2`; a subset with
   `--no-gradients` (the P2P's potential share). Fits: P2P ns per interaction, M2L µs saved per V pair
   removed per (method, p), P2L and M2P ns per point a + b (p + 1)².
-- `accuracy` (Kathleen; errors, may share launches): CH2.1b's 114 cases under the defaults with
+- `accuracy` (Kathleen, and locust after the self-review; errors, may share launches): CH2.1b's 114 cases under the defaults with
   `--near-v off,cost --near-wx off,cost` (rules off against Yukawa's): within ε, within 1.1× the rules
   off's or each miss named.
 - `time` (Kathleen and locust, after the constants): the 114 cases under the defaults, `--near-costs
   machine` against `complex`, one setting and ε per launch, A B B A, `--evaluations 2`; and `large` (W1,
-  W3, the cube and the clusters at 10⁶, κD = 1, 10, 100, ε = 10⁻³, 10⁻⁶, 10⁻⁸) the same on Kathleen.
+  W3, the cube and the clusters at 10⁶, κD = 1, 10, 100, ε = 10⁻³, 10⁻⁶, 10⁻⁸) the same (run on both).
 - `worst` (Kathleen; accuracy): `helmholtz_boxes --m2l defaults` on CH2.3d2's trees (W1 at 10⁵ with 16
   points per leaf, W2 at n = 10⁵ with the cap at 10× and 100×), κD = 3, 30, 100, 300, 1000, the constant
   density, D1's six ε: within ε and the box bound (36.05 ε at CH2.1d3b).
@@ -137,8 +137,26 @@ against the complex path's on the 114 cases and at 10⁶, within the errors' bou
 
 ## Pending runs
 
-(filled at step 6)
+None. Done (report §1): Kathleen 687127 (`calibrate`, `potential`), 687188 (`accuracy`, `time`, `large`,
+`worst` at the constants as built; 687159 ran them with the first W and X fit, set aside); locust
+`calibrate`, `potential` (d5c0f619), `time`, `large` and `accuracy` (abd9917f; a first `time` round at
+db7b055a stopped and set aside). Raw outputs: `~/projects/fmm-archive/{kathleen,locust}/runs/ch2-1d3c1/`.
+
+## Results
+
+- Constants (thread-ns, q = p + 1): x86 P2P 4.4 (share without gradients 0.79), Rotation 1700 + 4.2 q³,
+  Batched 0.16 q⁴, waves 50 q_w², M2P 580 + 27.3 q², P2L 330 + 8.2 q²; NEON P2P 9.0 (0.76), Rotation 270 +
+  1.46 q³, Batched 0.059 q⁴, waves 15 q_w², M2P 15.0 q², P2L 75 + 4.7 q².
+- Time against the complex path's constants (147 cases, ABBA): 0.992× Kathleen, 0.990× locust.
+- Accuracy: within ε everywhere; errors within 1.034× the complex constants' on x86, NEON up to 3.2× at
+  4·10⁻⁵ ε; against the rules off 1.063× (x86) and 1.020× (NEON) at the same M2L per level, ten and eleven
+  cases above 1.1 where Auto's choice after the plan changes the M2L (above 1.1 under the complex constants
+  too); the worst box 36.05 ε, unchanged.
+- Real and complex k: `main`'s checksums on 12 runs.
 
 ## Open questions
 
-(none yet)
+The report's §6, for sign-off:
+1. Adopt Yukawa's constants (recommended), or keep the complex path's on Yukawa.
+2. Accept the cases above 1.1× the rules off as named, with their comparison an Also of CH2.1d3c2
+   (recommended).
