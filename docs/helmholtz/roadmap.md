@@ -7,13 +7,12 @@ Progress is logged in `docs/helmholtz/progress.md`; each task's plan is
 `docs/helmholtz/tasks/<ID>.md`; each milestone's gate report is
 `docs/helmholtz/gates/<milestone>.md`.
 
-Status (2026-12-03, after CH2.1d3c2): **H1, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`, 2026-11-19;
+Status (2026-12-03, after CH2.5): **H1, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`, 2026-11-19;
 `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H6.md`, 2026-11-12). Item 15, Yukawa on
-the host: CH2.1 (with CH2.1d), CH2.1e, CH2.2, CH2.2c and CH2.3 done; CH2.1d3c2 prices Yukawa's V rule by the
-M2L the operator runs in an opt-in second plan (evaluation 0.97–0.98×, build 1.20–1.42×), its questions
-signed off as recommended (`Before` stays the default, the one-plan pricing CH2.1d3c3 off the list).
-Next CH2.5, then H2.G. Eight H4 tasks stay open off the list, and so do CH4.9c, CH6.1i, CH2.1d3d and
-CH2.1d3c3. The project was
+the host: every task on the list done; CH2.5, the gate against FMM3D, finds ours within ε on W1 and W3 at
+10⁶ over κD 0.1–1000 and FMM3D within R12's region on random charges, with a proposal correction for R12 on
+cancelling fields for sign-off. Next H2.G, then item 16 (H5). Eight H4 tasks stay open off the list, and so do CH4.9c, CH6.1i, CH2.3e, CH2.1d3d
+and CH2.1d3c3. The project was
 renamed tetraleaf on 2026-11-21. HR, H0, H2, H5, H7, H8 and H9 are open; of H0, CH0.4, CH0.6 and CH0.9
 are done, and of H7, CH7.5a–c. The history of this line until H6.G is in
 `progress.md` and in this file's history (`git show 4b5b37f:docs/helmholtz/roadmap.md`); until H1.G
@@ -27,7 +26,7 @@ until CH4.9a2b in `git show 9401720:docs/helmholtz/roadmap.md`; until CH4.9b1 in
 c2ccf51:docs/helmholtz/roadmap.md`; until CH4.9b2 in `git show 2a65aa1:docs/helmholtz/roadmap.md`;
 until CH2.1a in `git show 72bcf40:docs/helmholtz/roadmap.md`; until CH2.1b in `git show
 2413c5b:docs/helmholtz/roadmap.md`; until CH2.1c in `git show b8d37fc:docs/helmholtz/roadmap.md`; until CH2.1e in `git show
-4f8027d:docs/helmholtz/roadmap.md`; until CH2.2a in `git show 49208e4:docs/helmholtz/roadmap.md`; until CH2.2b1 in `git show 63a7a4f:docs/helmholtz/roadmap.md`; until CH2.2b2 in `git show f47d676:docs/helmholtz/roadmap.md`; until CH2.2b3a in `git show 98ca266:docs/helmholtz/roadmap.md`; until CH2.2b3b in `git show 40814db:docs/helmholtz/roadmap.md`; until CH2.2c in `git show 394d928:docs/helmholtz/roadmap.md`; until CH2.3a in `git show 147fb28:docs/helmholtz/roadmap.md`; until CH2.3b in `git show 2f38ccf:docs/helmholtz/roadmap.md`; until CH2.1d2 in `git show db87412:docs/helmholtz/roadmap.md`; until CH2.1d3b in `git show 2d79dff:docs/helmholtz/roadmap.md`; until CH2.1d3c1 in `git show 81bd0c6:docs/helmholtz/roadmap.md`; until CH2.1d3c2 in `git show 78368d2:docs/helmholtz/roadmap.md`.
+4f8027d:docs/helmholtz/roadmap.md`; until CH2.2a in `git show 49208e4:docs/helmholtz/roadmap.md`; until CH2.2b1 in `git show 63a7a4f:docs/helmholtz/roadmap.md`; until CH2.2b2 in `git show f47d676:docs/helmholtz/roadmap.md`; until CH2.2b3a in `git show 98ca266:docs/helmholtz/roadmap.md`; until CH2.2b3b in `git show 40814db:docs/helmholtz/roadmap.md`; until CH2.2c in `git show 394d928:docs/helmholtz/roadmap.md`; until CH2.3a in `git show 147fb28:docs/helmholtz/roadmap.md`; until CH2.3b in `git show 2f38ccf:docs/helmholtz/roadmap.md`; until CH2.1d2 in `git show db87412:docs/helmholtz/roadmap.md`; until CH2.1d3b in `git show 2d79dff:docs/helmholtz/roadmap.md`; until CH2.1d3c1 in `git show 81bd0c6:docs/helmholtz/roadmap.md`; until CH2.1d3c2 in `git show 78368d2:docs/helmholtz/roadmap.md`; until CH2.5 in `git show 3991d9d5:docs/helmholtz/roadmap.md`.
 
 ## How `/next-task` reads this file
 
@@ -579,12 +578,12 @@ history (`git show 8475009:docs/helmholtz/roadmap.md`).
   Report `tetraleaf-validate/results/helmholtz-ch2-3d2.md`, record `docs/helmholtz/tasks/CH2.3d2.md`.
   Signed off 2026-12-01 (#287, questions 1–4, the user, "Q1-4 as recommended"): c₂ = 0.10 in the
   default, the cost on random charges accepted, the plateau's own +1 left, proposal §3.5 and §5.5 amended.
-- [ ] **CH2.5 Gate: Yukawa against FMM3D.** *Done when:* both codes against the same sampled
-  direct sum over κD on W1 and W3, and the full-target crosscheck. CH1.4's R12 found FMM3D
-  reliable for imaginary zk only in part. Signed off 2026-10-28 (CH1.4 report §5,
-  question 2): the comparison with FMM3D is limited to where it met its eps, κD ≤ 30 at
-  every eps and eps ≥ 10⁻⁶ (up to 2×) beyond; the sampled direct sum is the measure, and
-  CH2.5 is not skipped. *Needs:* CH2.3, CH1.4. *Machines:* Kathleen.
+- [x] **CH2.5 Gate: Yukawa against FMM3D.** Ours within ε at all 48 gate points (W1 and W3 at 10⁶, κD
+  0.1–1000, 10⁻³/10⁻⁶/10⁻⁸; 69 of 69 with W1@16's constant density and complex charges); FMM3D in R12's
+  region within 2× eps on random charges, but its ∇φ misses inside it on the constant density (up to 33×);
+  the crosscheck reproduces our box measure (36.05 ε); CH2.3d2's 86.5 ε superseded (0.22 ε today). Report
+  `tetraleaf-validate/results/helmholtz-ch2-5.md`; record `docs/helmholtz/tasks/CH2.5.md`. *Sign-off:* the
+  report's §7.
 - [ ] **H2.G Gate.** `/milestone-gate H2`. *Needs:* every task above.
 
 ## H3: Helmholtz on the host, RCR on every level

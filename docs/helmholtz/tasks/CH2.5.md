@@ -137,6 +137,17 @@ the reference is accurate; at 10⁻⁸ and κD ≥ 100 the reference limits it. 
 0.22 ε under today's defaults, on both machines. Times at the same requested ε: ours 0.11–0.72× FMM3D default
 and 0.27–0.78× fastker at 10⁶.
 
+## Checks run
+
+On the M6 (`/verify`): `cargo fmt --all -- --check`; `cargo clippy -- -D warnings`, `--examples`,
+`--workspace --all-targets` (also `cargo +stable`); `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps`: passed.
+At opt-level 1: `cargo test` (1,564) and `cargo test --workspace` (1,608) passed; `helmholtz_accuracy` at 2
+ranks passed (28.1 s). Opt-level 0, one rank: `helmholtz_accuracy` 676 s at load 11–15 (the crate's record
+385 s at load about 2; not comparable, the added Yukawa case not separated). shellcheck: `ch2-5-runs.sh`
+clean, `run.sh` the findings of `main`'s copy; `DRY_RUN` of every stage. The MPI list (`run-mpi-tests.sh`)
+not run: no file of tetraleaf-octree, -plan or -exec changed. A self-review by a subagent: nothing blocking;
+its six findings fixed (d350dc0a, the records).
+
 ## Open questions
 
 The report's §7: 1. R12's row and §9.2 amended for cancelling fields (a proposal correction, for sign-off);
