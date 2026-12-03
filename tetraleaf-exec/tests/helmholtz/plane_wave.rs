@@ -4,15 +4,16 @@
 //! pair, for one and two multipole planes and two vectors; the split's setting (Helmholtz
 //! CH6.2f); Auto's levels with waves (Helmholtz CH6.2h); the raised degrees (Helmholtz
 //! CH6.1g) and where they apply (Helmholtz CH6.1h); Yukawa's levels and pair body (Helmholtz
-//! CH2.1d2: one real plane per charge column in, one real local plane out). The level call by
-//! merge and shift is tested with the FMM in `tests/helmholtz_fmm.rs`.
+//! CH2.1d2: one real plane per charge column in, one real local plane out); the M2L per level
+//! before the tables (Helmholtz CH2.1d3c2, `planned_m2l`). The level call by merge and shift is
+//! tested with the FMM in `tests/helmholtz_fmm.rs`.
 
 use tetraleaf_exec::geometry::Domain;
 use tetraleaf_exec::helmholtz::{
-    AUTO_PLANE_WAVE_MAX_IM_KAPPA, CH2_3D2_YUKAWA, ChargeKind, DegreeRule, Densities, HelmholtzM2l,
-    HelmholtzOperator, LevelShape, MIN_BUFFER_BOXES, PlaneWaveCounts, PlaneWavePrecision,
-    PlaneWaveRaise, PlaneWaveSplit, Wavenumber, YukawaM2lCosts, auto_batched_max_degree,
-    auto_plane_wave_min_degree, auto_yukawa_batched_max_degree,
+    AUTO_PLANE_WAVE_MAX_IM_KAPPA, CH2_3D2_YUKAWA, ChargeKind, DEFAULT_DENSE_BUDGET, DegreeRule,
+    Densities, HelmholtzM2l, HelmholtzOperator, LevelShape, MIN_BUFFER_BOXES, PlaneWaveCounts,
+    PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit, Wavenumber, YukawaM2lCosts,
+    auto_batched_max_degree, auto_plane_wave_min_degree, auto_yukawa_batched_max_degree,
 };
 use tetraleaf_exec::operator::P2pChoice;
 use tetraleaf_math::{Complex, Layout};
@@ -21,6 +22,7 @@ use tetraleaf_plan::operator::{FmmSizes, PairOperator};
 use tetraleaf_simd::Isa;
 use tetraleaf_tables::PlaneWaveTables;
 use tetraleaf_tables::geometry::{M2L_OFFSET_COUNT, m2l_offsets};
+use tetraleaf_tables::helmholtz::DEFAULT_BLOCK_BUDGET;
 use tetraleaf_tables::helmholtz::plane_wave::Precision;
 use tetraleaf_tables::helmholtz::plane_wave::merge::{
     MergeLevel, PlaneWaveM2l, plane_wave_degree, precision_for_tolerance, select,
@@ -1281,5 +1283,105 @@ fn the_plane_wave_degrees_follow_the_crossovers() {
             assert_eq!(auto_plane_wave_min_degree(isa, planes), want, "{isa:?}");
             assert!(want <= auto_batched_max_degree(isa, planes) + 1);
         }
+    }
+}
+
+/// The M2L per level before the tables (Helmholtz CH2.1d3c2): `planned_m2l` on an unbuilt operator
+/// is `m2l_on` after `build_tables`, level for level, and the built operator's own `planned_m2l`
+/// too: on Yukawa under Auto (10⁻⁶ and 10⁻⁷; the machine's, free and dear waves and a split by
+/// wave count; a sparse level that Batched's term leaves to Rotation; a dense budget of 0) and on
+/// real k under Auto, PlaneWave, Batched and Rotation. Some Yukawa level runs each of the waves, Batched and Rotation.
+#[test]
+fn the_planned_m2l_is_the_m2l_run() {
+    let unbuilt = |k: Wavenumber| {
+        let densities = Densities::new(k.kind(), ChargeKind::Real, 1);
+        HelmholtzOperator::<f64>::unbuilt(
+            k,
+            densities,
+            &domain(),
+            &DEGREES,
+            false,
+            8,
+            DEFAULT_BLOCK_BUDGET,
+        )
+        .unwrap()
+    };
+    let check = |name: &str, op: HelmholtzOperator<f64>| {
+        let planned = op.planned_m2l();
+        let op = op.build_tables();
+        let run: Vec<HelmholtzM2l> = (0..op.nlevels()).map(|l| op.m2l_on(l)).collect();
+        assert_eq!(planned, run, "{name}");
+        assert_eq!(op.planned_m2l(), run, "{name}, built");
+        run
+    };
+    // Level 3 sparse (one pair per box), the others dense.
+    let shapes: Vec<LevelShape> = (0..DEGREES.len())
+        .map(|l| match l {
+            3 => LevelShape {
+                pairs: 64,
+                targets: 64,
+            },
+            _ => LevelShape {
+                pairs: 512 * 189,
+                targets: 512,
+            },
+        })
+        .collect();
+    let yukawa = Wavenumber::new(0.0, 20.0).unwrap();
+    let split = YukawaM2lCosts {
+        waves: [0.0, 0.0, 1.0],
+        rotation: [0.0, 100.0, 0.0],
+        batched: [0.0; 4],
+    };
+    // Every cost at 10⁻⁶ with and without the sparse level; at 10⁻⁷ (raised waves) the machine's
+    // and free waves; the budget of 0 at the machine's costs (each build costs seconds in debug).
+    let mut cases: Vec<(f64, Option<YukawaM2lCosts>, &str, usize, bool)> = Vec::new();
+    for (costs, name) in [
+        (None, "machine"),
+        (Some(FREE_WAVES), "free"),
+        (Some(DEAR_WAVES), "dear"),
+        (Some(split), "split"),
+    ] {
+        for sparse in [false, true] {
+            cases.push((1e-6, costs, name, DEFAULT_DENSE_BUDGET, sparse));
+        }
+    }
+    cases.push((1e-6, None, "machine", 0, true));
+    cases.push((1e-7, None, "machine", DEFAULT_DENSE_BUDGET, true));
+    cases.push((1e-7, Some(FREE_WAVES), "free", DEFAULT_DENSE_BUDGET, true));
+    let mut seen = Vec::new();
+    for (epsilon, costs, name, budget, sparse) in cases {
+        let op = unbuilt(yukawa)
+            .with_plane_wave_tolerance(Some(epsilon))
+            .with_yukawa_m2l_costs(costs)
+            .with_level_shapes(sparse.then(|| shapes.clone()))
+            .with_m2l(HelmholtzM2l::Auto, budget);
+        seen.extend(check(
+            &format!("Yukawa, {epsilon:e}, {name}, budget {budget}, sparse {sparse}"),
+            op,
+        ));
+    }
+    for m2l in [
+        HelmholtzM2l::PlaneWave,
+        HelmholtzM2l::Batched,
+        HelmholtzM2l::Rotation,
+    ] {
+        assert!(seen.contains(&m2l), "no Yukawa level ran {m2l:?}");
+    }
+    let real = Wavenumber::new(40.0, 0.0).unwrap();
+    // Real k: every setting but Dense and Classes, whose levels `select_for` gives alike, at 10⁻⁴,
+    // and Auto at 10⁻⁷ (raised waves).
+    for (m2l, epsilon) in [
+        (HelmholtzM2l::Auto, 1e-4),
+        (HelmholtzM2l::Auto, 1e-7),
+        (HelmholtzM2l::PlaneWave, 1e-4),
+        (HelmholtzM2l::Batched, 1e-4),
+        (HelmholtzM2l::Rotation, 1e-4),
+    ] {
+        let op = unbuilt(real)
+            .with_plane_wave_tolerance(Some(epsilon))
+            .with_level_shapes(Some(shapes.clone()))
+            .with_m2l(m2l, DEFAULT_DENSE_BUDGET);
+        check(&format!("real k, {m2l:?}, {epsilon:e}"), op);
     }
 }

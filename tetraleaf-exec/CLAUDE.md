@@ -1138,6 +1138,30 @@ below in "The table store").
   k's crossovers and output those of the complex path's constants named; the cube at kD = 20 + 2i and at
   kD = 1). `helmholtz_fmm` at one rank, opt-level 1: 120 s on the M6; at opt-level 0 2,009 s at load 2–4.8
   (CH2.1d3b 2,003 s at load 2.2–4.6; over the crate's one-minute budget, as before).
+  Since Helmholtz CH2.1d3c2 (docs/helmholtz/tasks/CH2.1d3c2.md; tetraleaf-validate/results/helmholtz-ch2-1d3c2.md)
+  `HelmholtzFmmBuilder::yukawa_v_price` (`YukawaVPrice`: `Before`, CH2.1d3b's and CH2.1d3c1's pricing, the
+  default until its sign-off; `Chosen`) prices the V rule on Yukawa under Auto with `VNear::CostModel` by the
+  M2L the operator runs: the first plan as `Before`; its agreed shapes give an unbuilt operator's choice per
+  level (`HelmholtzOperator::planned_m2l`, the same choices `select_tables` builds from: `level_degrees` and
+  `Kernel::matrix_levels`, factored out of `select_tables` with the same values, so `m2l_on` after the build
+  equals it on every setting); each level priced as the setting that runs its M2L prices it (the waves per
+  pair at p_w, a raised level per box under `VRaisedPrice::PerBox` from Yukawa's own per-box model, grouped per
+  (parent, source); Batched's and Rotation's pair at p_l, per pair), agreed (min); where a level holding
+  leaves (on some rank) changed its price or grouping, a second plan before the operator (`PlanBuffers` of it
+  resize the waves, RCR and diagonal buffers; the operator keeps the first plan's level and diagonal shapes,
+  so it runs the choice priced); `HelmholtzFmm::{yukawa_v_price, yukawa_planned_m2l, yukawa_replanned}`, the
+  time in `HelmholtzBuildTimings::replan` (with `VAfterPlan`'s). `yukawa_raised_crossover` replaces
+  `raised_crossover`'s complex per-box cost on Yukawa (named PlaneWave below 10⁻⁶; CH2.1d3c1's self-review).
+  Real and complex k, named M2L settings and the other `VNear` ignore it. Tests: `tests/helmholtz/plane_wave.rs`
+  (`the_planned_m2l_is_the_m2l_run`: unbuilt against built, Yukawa under Auto at the machine's, free, dear and
+  split costs, a sparse level, a zero budget, real k under four settings; 26 s in debug on the M6),
+  `tests/helmholtz/v_crossover.rs` (`yukawas_raised_crossover_is_its_own_waves_per_box`), `check_yukawa_v_chosen`
+  in `tests/helmholtz_fmm.rs` (the term's scenarios and the cube at κD = 150, NEON's V costs named, at the
+  machine's, free and dear waves: the operator's M2L the planned one, each crossover by hand, a second plan only
+  with a changed price or grouping and `Before`'s bits without one, within the bound, `NEAR_ERROR_BOUND` of
+  the rules off where their M2L per level is the same, 2 threads, the one-rank FMM, named Rotation unchanged;
+  Batched's term and the waves off: one plan, `Before`'s bits) and `check_yukawa_v_price_ignored` (complex k).
+  `helmholtz_fmm` at one rank, opt-level 1: 130 s on the M6 (CH2.1d3c1 120 s).
 - The table store (Helmholtz CH2.2a; the `helmholtz::operator` module docs, "The table store";
   docs/helmholtz/tasks/CH2.2a.md; tetraleaf-validate/results/helmholtz-ch2-2a.md):
   `HelmholtzOperator::{with_table_store, with_table_store_option, table_store, table_build}`,

@@ -87,7 +87,9 @@
 //!   [`Row::replanned`] whether the plan was built again (the build part "replan").
 //!   [`Case::v_raised_price`] (Helmholtz CH4.3b2d) how the V rule prices a pair before the plan
 //!   on a level whose waves are raised; [`Row::raised_v_shapes`] the leaves and V entries it
-//!   counted there.
+//!   counted there. [`Case::yukawa_v_price`] (Helmholtz CH2.1d3c2) how the V rule prices Yukawa's
+//!   levels under Auto; [`Row::yukawa_replanned`] whether `Chosen` built a second plan and
+//!   [`Row::yukawa_planned_m2l`] the M2L per level it priced.
 
 use std::ops::Range;
 use std::thread;
@@ -102,7 +104,8 @@ use tetraleaf_exec::helmholtz::{
     HelmholtzFmmBuilder, HelmholtzFmmError, HelmholtzM2l, HelmholtzPhiStep, LevelShape,
     M2lOverride, Output, PlaneWaveCounts, PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit,
     PlaneWaveTimes, Pruning, RcrSplit, TableStores, TransferBuild, VAfterPlan, VCosts, VNear,
-    VRaisedPrice, Wavenumber, WxCosts, WxNear, YukawaWaveChoice, diagonal_rule_classes,
+    VRaisedPrice, Wavenumber, WxCosts, WxNear, YukawaVPrice, YukawaWaveChoice,
+    diagonal_rule_classes,
 };
 use tetraleaf_exec::operator::{M2L_BLOCK_TARGETS, MulAdd, P2pChoice};
 use tetraleaf_math::Complex;
@@ -263,6 +266,9 @@ pub struct Case {
     /// (`HelmholtzFmmBuilder::v_raised_price`, Helmholtz CH4.3b2d; `None` in [`Case::new`], the
     /// library's).
     pub v_raised_price: Option<VRaisedPrice>,
+    /// How the V rule prices Yukawa's levels under Auto (`HelmholtzFmmBuilder::yukawa_v_price`,
+    /// Helmholtz CH2.1d3c2; `None` in [`Case::new`] and [`Case::defaults`], the library's).
+    pub yukawa_v_price: Option<YukawaVPrice>,
     /// The stores of the RCR tables' parts, since Helmholtz CH2.2b2 the diagonal form's and since
     /// CH2.2b3a the exponential M2L's and the matrices' of Dense, Classes and Batched
     /// (`HelmholtzFmmBuilder::table_store`, Helmholtz CH2.2a; `None` in [`Case::new`] and
@@ -347,6 +353,7 @@ impl Case {
             v_costs: None,
             wx_costs: None,
             v_raised_price: None,
+            yukawa_v_price: None,
             table_store: None,
             pruning: Some(Pruning::Off),
         }
@@ -1121,6 +1128,14 @@ pub struct Row {
     /// The V rule's price on raised levels as built (`HelmholtzFmm::v_raised_price`; Helmholtz
     /// CH4.3b2d).
     pub v_raised_price: VRaisedPrice,
+    /// The V rule's price on Yukawa under Auto as built (`HelmholtzFmm::yukawa_v_price`; Helmholtz
+    /// CH2.1d3c2).
+    pub yukawa_v_price: YukawaVPrice,
+    /// Whether `YukawaVPrice::Chosen` built a second plan (`HelmholtzFmm::yukawa_replanned`).
+    pub yukawa_replanned: bool,
+    /// The M2L per level `YukawaVPrice::Chosen` priced the V rule by
+    /// (`HelmholtzFmm::yukawa_planned_m2l`); empty where it did not apply.
+    pub yukawa_planned_m2l: Vec<HelmholtzM2l>,
     /// The pruning as built (`HelmholtzFmm::pruning`; Helmholtz CH2.3c).
     pub pruning: Pruning,
     /// The number n of pruned levels, levels 0..n, the same on every rank
@@ -1502,6 +1517,9 @@ pub fn run_output<C: CommunicatorCollectives>(
     }
     if let Some(price) = case.v_raised_price {
         builder = builder.v_raised_price(price);
+    }
+    if let Some(price) = case.yukawa_v_price {
+        builder = builder.yukawa_v_price(price);
     }
     if let Some(raise) = case.plane_wave_raise {
         builder = builder.plane_wave_raise(raise);
@@ -1903,6 +1921,9 @@ pub fn run_output<C: CommunicatorCollectives>(
         near_costs_named: case.v_costs.is_some() || case.wx_costs.is_some(),
         replanned: fmm.replanned(),
         v_raised_price: fmm.v_raised_price(),
+        yukawa_v_price: fmm.yukawa_v_price(),
+        yukawa_replanned: fmm.yukawa_replanned(),
+        yukawa_planned_m2l: fmm.yukawa_planned_m2l().unwrap_or_default().to_vec(),
         pruning: fmm.pruning(),
         pruned_levels: fmm.pruned_levels(),
         raised_v_shapes: fmm

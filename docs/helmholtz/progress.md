@@ -6525,3 +6525,65 @@ request, using this template:
 - Laplace: not touched (the Helmholtz builder, the harness, `tools/helmholtz/`).
 - Follow-ups: CH2.1d3c2's two new Alsos (the comparison at a fixed M2L; `raised_crossover`'s mixed
   constants), in the roadmap. CH2.1d3c2 is next on the list.
+
+## 2026-12-03: CH2.1d3c2 Yukawa's V rule priced by the M2L the operator runs
+- Done:
+  - `tetraleaf-exec`: `YukawaVPrice::{Before, Chosen}` (`HelmholtzFmmBuilder::yukawa_v_price`, `Before` the
+    default); under `Chosen` on Yukawa under Auto with the cost model's V rule the first plan's agreed shapes
+    give an unbuilt operator's M2L per level (`HelmholtzOperator::planned_m2l`, on `Kernel::matrix_levels`,
+    factored out of `select_tables` with the same values), each level priced as the setting that runs its M2L
+    prices it, and a second plan before the operator where a price or grouping changed on an occupied,
+    unpruned level (`PlanBuffers` of it; the operator keeps the first plan's shapes);
+    `HelmholtzFmm::{yukawa_v_price, yukawa_planned_m2l, yukawa_replanned}`; `yukawa_raised_crossover`
+    (Yukawa's own per-box waves price under named PlaneWave; the wave counts once per level on the pool, or
+    from the operator's cache). Docs, crate notes.
+  - `tetraleaf-validate`: `Case::yukawa_v_price`, `Row::{yukawa_v_price, yukawa_replanned,
+    yukawa_planned_m2l}`, `--yukawa-v` in `helmholtz_accuracy` (`/vchosen`, `/vchosen2`) and
+    `helmholtz_boxes`.
+  - `tools/helmholtz/ch2-1d3c2-runs.sh` (accuracy, fixed, time, sweep, sweep-large, raised, worst; its gate
+    leaves out the user's FMM launches, which Open MPI 5's `prterun` starts outside the launch's group) and
+    `ch2-1d3c2-tables.py` (time, sweep, accuracy, fixed, raised, worst).
+  - Report `tetraleaf-validate/results/helmholtz-ch2-1d3c2.md`; record `docs/helmholtz/tasks/CH2.1d3c2.md`.
+- Results (Kathleen 687209, 687210, 687224, 687225, 687226, 1 × 40; locust rounds 1 and 2, 1 × 72):
+  - **Evaluation**, `Chosen` over `Before`: AVX-512 0.981 (150 cases), sweeps 0.979 (10⁵ and 10⁶); AVX2
+    0.974 and 0.991; NEON 0.971, 0.978, 0.981. NEON's W3 and cube at κD = 1, 10⁻⁶ 0.68× and 0.70× (PlaneWave's
+    time), AVX2's W1 at κD = 30, 10⁻⁶ 0.81×; above 1.10× the best on 6, 3, 5 of 72 sweep cases (`Before` 18,
+    14, 8).
+  - **Build**: the second plan costs one plan build; build 1.20× (10⁵) and 1.32× (10⁶) on x86, build plus
+    one evaluation 1.08–1.15×; on NEON (locust round 2) 1.36× and 1.42×, and 1.23–1.28×. Every case built the
+    second plan; repaid after a median 3.5–7 evaluations on x86 and 19–36 on NEON where `Chosen` is faster.
+  - **Accuracy**: within ε on all 114 cases (at most 0.24 ε); at the rules off's M2L per level within 1.038×
+    (AVX-512) and 1.024× (NEON) the rules off (`Before` 1.063, 1.057); at a fixed M2L (named Rotation and
+    PlaneWave) within 1.060× and 1.034×; the cases above 1.1 (10 and 8) each with another M2L on some level;
+    worst box 36.05 ε, unchanged.
+  - **Named PlaneWave's per-box price** against `main`: 10 of 48 raised cases change, evaluation 0.968×,
+    errors at most 1.006×.
+- Tests:
+  - `tests/helmholtz/plane_wave.rs` `the_planned_m2l_is_the_m2l_run`; `tests/helmholtz/v_crossover.rs`
+    `yukawas_raised_crossover_is_its_own_waves_per_box`.
+  - `tests/helmholtz_fmm.rs` `check_yukawa_v_chosen` (the term's scenarios and the cube at κD = 150, three
+    costs: the planned M2L run, crossovers by hand, a second plan only with a change and `Before`'s bits
+    without one, the buffers not grown, within the bound and `NEAR_ERROR_BOUND` at the rules off's M2L, 2
+    threads, the one-rank FMM, `VAfterPlan` on top, named Rotation unchanged, named PlaneWave's raised
+    crossovers by `yukawa_raised_crossover`; Batched's term and the waves off: one plan) and
+    `check_yukawa_v_price_ignored` (real and complex k).
+  - `tetraleaf-validate`'s `check_near_costs` (`Chosen` reported, within ε).
+- Checks: `/verify` on the M6.
+  - fmt; Clippy default, examples, workspace (also `+stable`); docs (`-D warnings`): passed.
+  - At opt-level 1 (50d4bf8d): `cargo test` (1,564) and `--workspace` (1,608) passed; the MPI list at 2 and 4
+    ranks passed (`helmholtz_fmm` 114.9 s and 106.7 s); after the wave counts' fix (c5ae09d6) `helmholtz_fmm`
+    (129.2 s) and `helmholtz` (143) passed.
+  - Opt-level 0, one rank: `helmholtz_fmm` 2,138.5 s at load 2.1–4.8 (CH2.1d3c1 2,009 s; over the crate's
+    one-minute budget, as before).
+  - A self-review by a subagent: nothing blocking. Fixed: needless second plans on empty and pruned levels, the
+    plan's text (the waves priced as under PlaneWave), `replan`'s docs, the `fixed` stage's duplicate runs, the
+    tables' guards, five test gaps (buffers, `VAfterPlan`, named PlaneWave, real k, one plan). Found by the
+    runs: the serial wave counts (timings rerun), the tables' pairing of the rules off and on.
+- Decisions: questions 1–3 of the report's §6 signed off 2026-12-03, "Q1–3 as recommended": `Before` stays the default and
+  `Chosen` opt-in, the Alsos accepted with their measured cost, CH2.1d3c3 off the list; `NEAR_ERROR_BOUND`
+  read at a fixed M2L per level, the cases where Auto's choice changes a level's M2L accepted as named;
+  Yukawa's per-box price under named PlaneWave adopted. No proposal text changes (§5.5's default pricing
+  stands).
+- Laplace: not touched (the Helmholtz builder and operator, the harness, `tools/helmholtz/`).
+- Follow-ups: CH2.1d3c3 (the one-plan pricing, off the list by question 1), in the roadmap. CH2.5 is
+  next on the list.

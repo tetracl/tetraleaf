@@ -987,6 +987,18 @@ constants and from the complex path's named, both within 1.1× the rules off's e
 `large`, `worst`), `ch2-1d3c1-tables.py` fits the constants (`fit`, `potential`) and makes the report's
 tables (`time`, `accuracy`, `worst`). Its report is `results/helmholtz-ch2-1d3c1.md`.
 
+Helmholtz CH2.1d3c2 (the V rule on Yukawa priced by the M2L run; docs/helmholtz/tasks/CH2.1d3c2.md) added
+`helmholtz_accuracy::Case::yukawa_v_price` (`HelmholtzFmmBuilder::yukawa_v_price`, `None` in `Case::new` and
+`Case::defaults`, the library's) and `Row::{yukawa_v_price, yukawa_replanned, yukawa_planned_m2l}`, to the
+`helmholtz_accuracy` example `--yukawa-v before|chosen,…` (each `--near-v cost` run at each, innermost; the
+column "M2L" ending `/vchosen`, `/vchosen2` with the second plan) and to `helmholtz_boxes` `--yukawa-v
+before|chosen` (every run). `tests/helmholtz_accuracy.rs` (`check_near_costs`) checks `Before` by default and
+`Chosen` on Yukawa's clusters at κD = 10 (its M2L per level reported, `Before`'s checksum without a second
+plan, within ε). `tools/helmholtz/ch2-1d3c2-runs.sh` runs the task's stages (`accuracy`, `fixed`, `time`,
+`sweep`, `sweep-large`, `worst`; its gate leaves out this user's FMM launches, which Open MPI 5's `prterun`
+starts outside the launch's process group), `ch2-1d3c2-tables.py` makes the report's tables (`time`, `sweep`,
+`accuracy`, `fixed`, `worst`). Its report is `results/helmholtz-ch2-1d3c2.md`.
+
 Since Phase 3, building this crate, and so `cargo test -p tetraleaf-validate`, needs an MPI
 installation. Tests that run an FMM initialise MPI, at most one test per test
 executable (`tests/fmm_accuracy.rs`; `tests/helmholtz_accuracy.rs`; `tests/scaling.rs`, the smoke run of the `scaling`
