@@ -54,7 +54,8 @@ Read as (CH3.6's reading, which the user accepted on 2026-11-02, carried over to
    `0 κD`, `problem` and `compare` `--kd 0 --kim κD`, the names `kdi<κD>`); `H_CHARGES` (`complex`,
    CH3.6's and the default, or `real`, Yukawa's path: §9.1's real charges), passed to `problem` and
    `compare`, the problem's and the case's names ending `-real`; `H_LEAF_SIZE` (empty, the library's,
-   or n, `compare --leaf-size`, names ending `-n<n>`). Every earlier case's commands unchanged.
+   or n, `compare --leaf-size`, names ending `-n<n>`). Every earlier case keeps its problem file, names and
+   results (its commands gain `--kim 0 --charges complex`, the example's defaults).
    `tools/fmm3d/README.md` documents them.
 2. `helmholtz_fmm3d compare --leaf-size n` (`Case::max_points_per_leaf`), named in the header.
 3. `tests/helmholtz_accuracy.rs` `check_fmm3d_measures`: a Yukawa case (W1 at 2,000 points, κD = 30,
@@ -118,8 +119,25 @@ reported but no decision rests on them.
 
 ## Pending runs
 
-(filled in step 6)
+None. Kathleen, from 7778e3d9 (`tools/kathleen/sync.sh`), 2026-12-03, all finished, no launch failed:
+- 687283 `run.sbatch` `ch2-5-runs.sh … gate-w1`, node-c11a-041, 456 s;
+- 687284 `run.sbatch` `ch2-5-runs.sh … gate-w3`, node-c11a-042, 413 s;
+- 687286 `run.sbatch` `worst` and `controls`, node-c11a-042, 45 + 104 s.
+Outputs fetched to `fmm-archive/kathleen/ch2-5/`. The M6: the `smoke` stage, and `helmholtz_boxes` on
+W1@16's constant density at κD = 300 and 500 (our own direct sum at every point, §4 of the report).
+
+## Results
+
+`tetraleaf-validate/results/helmholtz-ch2-5.md`. Ours within ε at all 48 gate points (W1 and W3 at 10⁶, κD
+0.1–1000, three ε), the largest 0.123 ε, and at all 69 with the worst-case and control stages (0.191 ε).
+FMM3D in R12's region within 2× eps on all 84 gate points (1.17× at most); outside it up to 15.6× at 10⁻⁸.
+New: on W1's constant density FMM3D's ∇φ misses inside R12's region (up to 33× at κD = 100, 10⁻⁶; φ within
+eps). The crosscheck reproduces our own box measure (36.05 ε at κD = 300, 10⁻⁶, CH2.1d3c2's job 687210) where
+the reference is accurate; at 10⁻⁸ and κD ≥ 100 the reference limits it. CH2.3d2's 86.5 ε (κD = 500, 10⁻⁸) is
+0.22 ε under today's defaults, on both machines. Times at the same requested ε: ours 0.11–0.72× FMM3D default
+and 0.27–0.78× fastker at 10⁶.
 
 ## Open questions
 
-(filled when they arise)
+The report's §7: 1. R12's row and §9.2 amended for cancelling fields (a proposal correction, for sign-off);
+2. the acceptance as read.

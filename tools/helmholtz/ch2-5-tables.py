@@ -12,7 +12,7 @@ Tables:
            reported only; a last line with the counts and the largest ratios
   cross    per case and ε: the full-target crosscheck against FMM3D's first variant at 10⁻¹², with
            the reference's own error at the samples: the all-target ℓ2 errors over ε and the worst
-           box over ε, ours and FMM3D's; "ref-limited" where the reference's sampled error is above
+           box over ε, ours and FMM3D default's (fastker's are in the case files); "ref-limited" where the reference's sampled error is above
            ε/100 (a worst box stands 10–60× above the ℓ2 error, so such a reference can put about ε
            into a box), so that the crosscheck shows the reference rather than the run
   time     per case and ε: our build, evaluation and both, FMM3D's call per variant (seconds), at
@@ -139,27 +139,36 @@ def split_pair(text):
 
 
 def cross(dirs):
-    print("| workload | κD | ε | reference φ, ∇φ | code | all φ / ε | all ∇φ / ε | worst box φ / ε | "
-          "worst box ∇φ / ε | read |")
-    print("| --- | ---: | --- | --- | --- | ---: | ---: | ---: | ---: | --- |")
-    ours_max = 0.0
+    print("| workload | κD | ε | reference φ, ∇φ | ours all φ, ∇φ / ε | ours worst box φ, ∇φ / ε "
+          "| FMM3D default all φ, ∇φ / eps | FMM3D default worst box / eps | read |")
+    print("| --- | ---: | --- | --- | --- | --- | --- | --- | --- |")
+    ours_max = fmm3d_max = 0.0
     for case, rows, reference, _ in cases(dirs):
         name, kappa = label(case)
         if reference is None:
             continue
         ref = max(reference[1], reference[2])
-        for r in rows:
-            eps = float(r.eps)
-            all_phi, all_grad = common.number(r.row.get("all φ")), common.number(r.row.get("all ∇φ"))
-            box = split_pair(r.row.get("worst box φ / ε, ∇φ / ε"))
+        for token, group in by_eps(rows).items():
+            eps = float(token)
             limited = ref > eps / 100
-            if r.code.startswith("ours") and not limited:
-                ours_max = max(ours_max, *(b for b in box if b is not None))
-            print(f"| {name} | {kappa} | {r.eps} | {reference[1]:.2e}, {reference[2]:.2e} | {r.code} "
-                  f"| {ratio(all_phi, eps)} | {ratio(all_grad, eps)} | {box[0] if box[0] is not None else '–'} "
-                  f"| {box[1] if box[1] is not None else '–'} | {'ref-limited' if limited else 'run'} |")
+            cells = {}
+            for r in group:
+                code = "ours" if r.code.startswith("ours") else r.code.split()[-1]
+                all_phi, all_grad = common.number(r.row.get("all φ")), common.number(r.row.get("all ∇φ"))
+                box = split_pair(r.row.get("worst box φ / ε, ∇φ / ε"))
+                if not limited and None not in box:
+                    if code == "ours":
+                        ours_max = max(ours_max, *box)
+                    elif code == "default":
+                        fmm3d_max = max(fmm3d_max, *box)
+                cells[code] = (f"{ratio(all_phi, eps)}, {ratio(all_grad, eps)}",
+                               ", ".join("–" if b is None else f"{b:g}" for b in box))
+            ours, default = cells.get("ours", ("–", "–")), cells.get("default", ("–", "–"))
+            print(f"| {name} | {kappa} | {token} | {reference[1]:.2e}, {reference[2]:.2e} | {ours[0]} | {ours[1]} "
+                  f"| {default[0]} | {default[1]} | {'ref-limited' if limited else 'run'} |")
     print()
-    print(f"Ours, worst box over ε where the reference is not limiting: at most {ours_max:.3g} ε.")
+    print(f"Where the reference is not limiting, the worst box: ours at most {ours_max:.3g} ε, FMM3D default at "
+          f"most {fmm3d_max:.3g} eps.")
 
 
 def time(dirs):
