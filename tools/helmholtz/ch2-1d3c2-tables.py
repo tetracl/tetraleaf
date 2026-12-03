@@ -16,7 +16,8 @@ priced by the M2L the operator runs; docs/helmholtz/tasks/CH2.1d3c2.md), from th
   `chosen` over `before`.
 - `sweep` (the `sweep` stage, and `sweep-large` where its launches are in the directory): per case each
   setting's evaluation (the mean of a and b) over the best of the settings run; `chosen` over `before`
-  and over Auto without waves (`auto`); every case where `chosen` lies above `SWEEP_NAMED` the best,
+  and over Auto without waves (`auto`), the evaluation, the build and the build plus one evaluation, and
+  `chosen`'s part "replan" over its build; every case where `chosen` lies above `SWEEP_NAMED` the best,
   named with the settings' times; geometric means per stage.
 - `accuracy`: CH2.1b's 114 cases, the near rules of the cost model under `before` and `chosen` against
   the rules off: within ε, the ratio of the errors (φ and ∇φ), whether the M2L per level is the rules
@@ -68,7 +69,7 @@ def run_times(path):
     if not rows or not build:
         return None
     r = rows[0]
-    replan = common.number(build[0].get("replan"), 0.0)
+    replan = common.number(build[0].get("replan s"), 0.0)
     return (common.number(build[0]["evaluate s"]), common.number(build[0]["build s"]), replan,
             "/vchosen2" in r["M2L"], common.number(r["φ"]), common.number(r["∇φ"]), float(r["ε"]))
 
@@ -141,6 +142,12 @@ def sweep(directory):
         for s, t in times.items():
             stats[stage][f"{s} ÷ best"].append(t / best)
         stats[stage]["chosen ÷ before"].append(times["chosen"] / times["before"])
+        builds = {k: mean([t[1] for t in v]) for k, v in by.items() if v}
+        replans = mean([t[2] for t in by["chosen"]])
+        stats[stage]["chosen ÷ before (build)"].append(builds["chosen"] / builds["before"])
+        stats[stage]["chosen ÷ before (build + evaluate)"].append(
+            (builds["chosen"] + times["chosen"]) / (builds["before"] + times["before"]))
+        stats[stage]["chosen's replan ÷ its build"].append(replans / builds["chosen"])
         if "auto" in times:
             stats[stage]["chosen ÷ auto"].append(times["chosen"] / times["auto"])
         if times["chosen"] / best > SWEEP_NAMED:
