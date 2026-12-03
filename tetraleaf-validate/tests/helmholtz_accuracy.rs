@@ -37,8 +37,8 @@ use tetraleaf_exec::helmholtz::{
     HelmholtzDiagonal, HelmholtzFmmBuilder, HelmholtzM2l, HelmholtzPhiStep, LevelShape,
     M2lOverride, Output, OverrideM2l, PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit, RcrSplit,
     TableStores, TransferBuild, V_COSTS_NEON, VAfterPlan, VNear, VRaisedPrice, Wavenumber,
-    WavenumberKind, WxNear, auto_m2l_mul_add, s7_degree, v_costs, v_costs_for, wx_costs,
-    wx_costs_for, wx_crossovers,
+    WavenumberKind, WxNear, YukawaVPrice, auto_m2l_mul_add, s7_degree, v_costs, v_costs_for,
+    wx_costs, wx_costs_for, wx_crossovers,
 };
 use tetraleaf_exec::operator::Isa;
 use tetraleaf_tables::helmholtz::plane_wave::merge::{plane_wave_degree, precision_for_tolerance};
@@ -1013,7 +1013,9 @@ fn check_near_wx(world: &SimpleCommunicator) {
 /// for Yukawa (`v_costs_for`, `wx_costs_for`; the W and X crossovers per level by hand at the
 /// degrees as run); the complex path's named (`Case::{v_costs, wx_costs}`, the example's
 /// `--near-costs complex`) reported as named, with their own crossovers; both within 1.1× the
-/// errors of the rules off.
+/// errors of the rules off. And `YukawaVPrice` (Helmholtz CH2.1d3c2): `Before` by default,
+/// `Chosen` named reported with its M2L per level, `Before`'s checksum where it built no second
+/// plan, within ε.
 fn check_near_costs(world: &SimpleCommunicator) {
     let isa = Isa::detect();
     let workload = Workload::W4 {
@@ -1058,6 +1060,30 @@ fn check_near_costs(world: &SimpleCommunicator) {
             assert!(
                 on[0] <= 1.1 * off[0] && on[1] <= 1.1 * off[1],
                 "named {named}: {on:?}, {off:?}"
+            );
+        }
+    }
+    // The V rule priced by the M2L run (Helmholtz CH2.1d3c2): the default `Before` reports no
+    // planned M2L; `Chosen` one per level, `Before`'s checksum without a second plan, within ε.
+    let before = run(&defaults, &problem, &oracle, 1, world).expect("the FMM runs");
+    assert_eq!(before.yukawa_v_price, YukawaVPrice::Before);
+    assert!(before.yukawa_planned_m2l.is_empty() && !before.yukawa_replanned);
+    let chosen = Case {
+        yukawa_v_price: Some(YukawaVPrice::Chosen),
+        ..defaults.clone()
+    };
+    let row = run(&chosen, &problem, &oracle, 1, world).expect("the FMM runs");
+    assert_eq!(row.yukawa_v_price, YukawaVPrice::Chosen);
+    assert_eq!(row.yukawa_planned_m2l.len(), row.degrees.len());
+    if !row.yukawa_replanned {
+        assert_eq!(row.checksum, before.checksum, "one plan: Before's output");
+    }
+    for (on, off) in row.errors.iter().zip(&row_off.errors) {
+        assert!(on[0] < 1e-3 && on[1] < 1e-3, "chosen: {on:?}");
+        if world.rank() == 0 {
+            println!(
+                "Yukawa's V rule by the M2L run (second plan {}): {on:?}, the rules off {off:?}",
+                row.yukawa_replanned
             );
         }
     }

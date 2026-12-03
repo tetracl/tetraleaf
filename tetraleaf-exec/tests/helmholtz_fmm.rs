@@ -166,10 +166,11 @@ use tetraleaf_exec::helmholtz::{
     PlaneWaveSplit, PlaneWaveTimes, Pruning, RCR_PAIR_FEW_DEGREE, RangeLimit, RcrSplit,
     TableStores, TransferBuild, V_COSTS_NEON, VAfterPlan, VCosts, VNear, VRaisedPrice, Wavenumber,
     WavenumberKind, WxCosts, WxNear, YUKAWA_M2L_COST_CONSTANTS, YukawaLevelShape, YukawaM2lCosts,
-    auto_batched_max_degree, auto_batched_min_columns, auto_m2l_mul_add,
+    YukawaVPrice, auto_batched_max_degree, auto_batched_min_columns, auto_m2l_mul_add,
     auto_plane_wave_min_degree, auto_yukawa_batched_max_degree, auto_yukawa_batched_min_columns,
     default_max_points_per_leaf, pruned_levels, raised_crossover, v_costs, v_costs_for,
-    v_crossover, wx_costs, wx_costs_for, wx_crossovers, yukawa_m2l_costs, yukawa_wave_choice,
+    v_crossover, wx_costs, wx_costs_for, wx_crossovers, yukawa_m2l_costs, yukawa_raised_crossover,
+    yukawa_wave_choice,
 };
 use tetraleaf_exec::operator::{Isa, MulAdd, P2pChoice};
 use tetraleaf_math::Complex;
@@ -5214,6 +5215,193 @@ fn check_yukawa_near_costs(scenario: &Scenario, comm: &SimpleCommunicator) -> us
     converted[0]
 }
 
+/// The V rule on Yukawa priced by the M2L the operator runs (Helmholtz CH2.1d3c2,
+/// `YukawaVPrice::Chosen`) on `scenario`, under the default degree rule (its Yukawa term), Auto's
+/// waves and the cost model's V rule with NEON's V costs named (so the plan does not depend on the
+/// machine class), at the machine's, free and dear waves: the operator runs the M2L per level the
+/// crossovers were priced on (`yukawa_planned_m2l`); each level's crossover by hand from it (the
+/// waves per pair at p_w, on a raised level at least Yukawa's per-box price of the counted leaves,
+/// Batched's and Rotation's pair at the degree given); without a second plan the output is
+/// `YukawaVPrice::Before`'s bit for bit, with one some level changed its price or grouping; within
+/// the bound; where the rules off run the same M2L and degree on every level, the errors within
+/// `NEAR_ERROR_BOUND` of theirs; at the machine's costs 2 threads and the one-rank FMM bit for bit,
+/// and named Rotation `Before`'s bits; with Batched's sparse-level term and Auto's waves off (Batched
+/// to the crossover, Rotation above: `Before`'s prices) one plan and `Before`'s bits. Returns whether
+/// some run built a second plan and whether some run was compared with the rules off.
+fn check_yukawa_v_chosen(scenario: &Scenario, comm: &SimpleCommunicator) -> (bool, bool) {
+    assert_eq!(scenario.k.0, 0.0, "a Yukawa scenario");
+    let inputs = Inputs::new(scenario, 1, comm);
+    let kind = scenario.charges;
+    let gradients = scenario.gradients;
+    let base = default_builder(scenario)
+        .degree_rule(DegreeRule::CALIBRATED)
+        .auto_plane_wave(true)
+        .near_v(VNear::CostModel)
+        .v_costs(Some(V_COSTS_NEON))
+        .v_raised_price(VRaisedPrice::PerBox);
+    let (mut replanned, mut compared) = (false, false);
+    // Batched's term and Auto's waves off: the operator runs the M2L `Before` prices by, so one
+    // plan and `Before`'s bits.
+    let plain = base.clone().batched_term(false).auto_plane_wave(false);
+    let (fmm, plain_chosen) = run(
+        &plain.clone().yukawa_v_price(YukawaVPrice::Chosen),
+        &inputs,
+        kind,
+        comm,
+    );
+    assert!(
+        !fmm.yukawa_replanned(),
+        "{}: a second plan under Before's prices",
+        scenario.name
+    );
+    drop(fmm);
+    let (_, plain_before) = run(&plain, &inputs, kind, comm);
+    assert_same(
+        &format!("{}: one plan under Before's prices", scenario.name),
+        &plain_chosen,
+        &plain_before,
+        comm,
+    );
+    for (costs_name, costs) in [
+        ("the machine's", None),
+        ("free", Some(FREE_YUKAWA_WAVES)),
+        ("dear", Some(DEAR_YUKAWA_WAVES)),
+    ] {
+        let name = format!(
+            "{}: the V rule by the M2L run, {costs_name} waves",
+            scenario.name
+        );
+        let before = base.clone().yukawa_m2l_costs(costs);
+        let chosen = before.clone().yukawa_v_price(YukawaVPrice::Chosen);
+        let (fmm_before, output_before) = run(&before, &inputs, kind, comm);
+        assert_eq!(fmm_before.yukawa_v_price(), YukawaVPrice::Before, "{name}");
+        assert!(fmm_before.yukawa_planned_m2l().is_none(), "{name}");
+        assert!(!fmm_before.yukawa_replanned(), "{name}");
+        let crossovers_before = fmm_before.v_crossovers().to_vec();
+        let candidates: Vec<bool> = (0..fmm_before.nlevels())
+            .map(|l| fmm_before.operator().yukawa_wave_choice(l).is_some())
+            .collect();
+        drop(fmm_before);
+        let (fmm, output) = run(&chosen, &inputs, kind, comm);
+        let op = fmm.operator();
+        let planned = fmm
+            .yukawa_planned_m2l()
+            .expect("Chosen applies on Yukawa under Auto")
+            .to_vec();
+        let degrees = fmm.degrees().to_vec();
+        for (level, &m2l) in planned.iter().enumerate() {
+            assert_eq!(op.m2l_on(level), m2l, "{name}, level {level}");
+            let p = op.base_degree(level);
+            let per_pair = if m2l == HelmholtzM2l::PlaneWave {
+                v_crossover(&V_COSTS_NEON, m2l, degrees[level], gradients)
+            } else {
+                v_crossover(&V_COSTS_NEON, m2l, p, gradients)
+            };
+            let want = if m2l == HelmholtzM2l::PlaneWave && degrees[level] > p {
+                let shapes = fmm.raised_v_shapes().expect("a raised level counted");
+                per_pair.max(yukawa_raised_crossover(
+                    &V_COSTS_NEON,
+                    &op.yukawa_m2l_costs(),
+                    degrees[level],
+                    op.plane_wave_waves(level),
+                    shapes[level],
+                    gradients,
+                ))
+            } else {
+                per_pair
+            };
+            assert_eq!(
+                fmm.v_crossovers()[level],
+                want,
+                "{name}: the crossover, level {level}"
+            );
+        }
+        let again = fmm.yukawa_replanned();
+        replanned |= again;
+        if again {
+            assert!(
+                (0..planned.len()).any(|l| fmm.v_crossovers()[l] != crossovers_before[l]
+                    || (planned[l] == HelmholtzM2l::PlaneWave) != candidates[l]),
+                "{name}: a second plan with every price and grouping unchanged"
+            );
+        }
+        drop(fmm);
+        if !again {
+            assert_same(
+                &format!("{name}: one plan, Before's"),
+                &output,
+                &output_before,
+                comm,
+            );
+        }
+        let (phi, grad) = errors(scenario, &inputs, &output, 0, comm);
+        assert!(
+            phi < scenario.bound && grad < scenario.bound,
+            "{name}: φ {phi:.2e}, ∇φ {grad:.2e} against the direct sum"
+        );
+        // The rules off: compared where they run the same M2L and degree on every level.
+        let (fmm_off, output_off) = run(&before.clone().near_v(VNear::Off), &inputs, kind, comm);
+        let same = (0..planned.len()).all(|l| {
+            fmm_off.operator().m2l_on(l) == planned[l] && fmm_off.degrees()[l] == degrees[l]
+        });
+        drop(fmm_off);
+        let (phi_off, grad_off) = errors(scenario, &inputs, &output_off, 0, comm);
+        if comm.rank() == 0 {
+            println!(
+                "{name} (second plan {again}, the rules off's M2L {same}): φ {phi:.3e} (off \
+                 {phi_off:.3e}), ∇φ {grad:.3e} (off {grad_off:.3e})"
+            );
+        }
+        if same {
+            compared = true;
+            assert!(
+                phi <= NEAR_ERROR_BOUND * phi_off && grad <= NEAR_ERROR_BOUND * grad_off,
+                "{name}: φ {phi:.3e}, ∇φ {grad:.3e} against the rules off's {phi_off:.3e}, \
+                 {grad_off:.3e}"
+            );
+        }
+        if costs.is_none() {
+            let (_, threaded) = run(&chosen.clone().threads(2), &inputs, kind, comm);
+            assert_same(&format!("{name}, 2 threads"), &threaded, &output, comm);
+            check_one_rank(&name, &chosen, &inputs, kind, &output, comm);
+            // A named M2L ignores the setting.
+            let rotation = |b: &HelmholtzFmmBuilder| b.clone().m2l(HelmholtzM2l::Rotation);
+            let (fmm_rotation, rotation_chosen) = run(&rotation(&chosen), &inputs, kind, comm);
+            assert!(fmm_rotation.yukawa_planned_m2l().is_none(), "{name}");
+            drop(fmm_rotation);
+            let (_, rotation_before) = run(&rotation(&before), &inputs, kind, comm);
+            assert_same(
+                &format!("{name}, Rotation named"),
+                &rotation_chosen,
+                &rotation_before,
+                comm,
+            );
+        }
+    }
+    (replanned, compared)
+}
+
+/// Real and complex k ignore `YukawaVPrice` (Helmholtz CH2.1d3c2): `scenario` under the cost
+/// model's V rule with `Chosen` named, `Before`'s output bit for bit, no planned M2L, one plan.
+fn check_yukawa_v_price_ignored(scenario: &Scenario, comm: &SimpleCommunicator) {
+    assert_ne!(scenario.k.0, 0.0, "real or complex k");
+    let inputs = Inputs::new(scenario, 1, comm);
+    let kind = scenario.charges;
+    let before = default_builder(scenario).near_v(VNear::CostModel);
+    let chosen = before.clone().yukawa_v_price(YukawaVPrice::Chosen);
+    let (fmm, output) = run(&chosen, &inputs, kind, comm);
+    assert!(fmm.yukawa_planned_m2l().is_none(), "{}", scenario.name);
+    assert!(!fmm.yukawa_replanned(), "{}", scenario.name);
+    drop(fmm);
+    let (_, output_before) = run(&before, &inputs, kind, comm);
+    assert_same(
+        &format!("{}: YukawaVPrice ignored", scenario.name),
+        &output,
+        &output_before,
+        comm,
+    );
+}
+
 /// Real and complex k keep the complex path's near-rule constants (Helmholtz CH2.1d3c1):
 /// `scenario`'s crossovers under the cost model's rules those of `v_costs` and `wx_costs` named,
 /// and its output bit for bit.
@@ -6674,6 +6862,20 @@ fn helmholtz_fmm() {
         converted += check_yukawa_near_costs(scenario, &comm);
     }
     assert!(converted > 0, "Yukawa's near rules converted no pair");
+    // The V rule on Yukawa priced by the M2L run (CH2.1d3c2): the term's scenarios and the
+    // strongly damped cube at κD = 150; real and complex k ignore it.
+    let (mut replanned, mut compared) = (false, false);
+    for scenario in yukawa_term_scenarios()
+        .into_iter()
+        .chain([yukawa_plane_wave_scenarios()[3].clone()])
+    {
+        let (r, c) = check_yukawa_v_chosen(&scenario, &comm);
+        replanned |= r;
+        compared |= c;
+    }
+    assert!(replanned, "Chosen built no second plan");
+    assert!(compared, "no Chosen run had the rules off's M2L per level");
+    check_yukawa_v_price_ignored(&scenarios()[0], &comm);
     // Complex k (the cube at kD = 20 + 2i) and real k (the cube at kD = 1).
     check_complex_near_costs(&scenarios()[0], &comm);
     check_complex_near_costs(&scenarios()[1], &comm);

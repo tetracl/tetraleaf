@@ -7,7 +7,7 @@
 //!     [--raise-levels l,…] [--margin m] [--offset x,y,z] [--leaf-size n] [--raise-factor f]
 //!     [--worst n] [--per-box s] [--full-max n]
 //!     [--rule calibrated|ch3-3|ch4-3c2|ch4-3c3|ch4-8b|ch2-3d1|γ,α,β,C,a,b,d[,cap[,margin]]] [--threads t]
-//!     [--pruning off|default|θ,…] [--yukawa c,c₂]
+//!     [--pruning off|default|θ,…] [--yukawa c,c₂] [--yukawa-v before|chosen]
 //! ```
 //!
 //! Helmholtz CH2.1d2: `--m2l planewave` runs `Case::defaults` with `HelmholtzM2l::PlaneWave` in
@@ -43,6 +43,10 @@
 //! `--workload w1:<n>` (Helmholtz CH2.3c) is W1's sphere at n points, for Yukawa; `w2:<n>` and
 //! `w2:<n>x<r>` (Helmholtz CH2.3d2) W2's sphere at n points with the cap at 10 or r times the
 //! density (`Workload::from_name`).
+//!
+//! `--yukawa-v before|chosen` (Helmholtz CH2.1d3c2; `HelmholtzFmmBuilder::yukawa_v_price`): how the
+//! cost model's V rule prices Yukawa's levels under Auto, for every run (unnamed, the library's);
+//! the column "run" ends `, V by the M2L run` under `chosen`.
 //!
 //! `--rule ch3-3` (Helmholtz CH4.3c2) runs CH3.3's degree rule (`DegreeRule::CH3_3`) in place
 //! of the library's default under the same tolerance, for the errors before the refit;
@@ -96,7 +100,7 @@ use mpi::Threading;
 use mpi::traits::*;
 use tetraleaf_exec::helmholtz::{
     ChargeKind, DegreeRule, Degrees, HelmholtzM2l, M2lOverride, OverrideM2l, Pruning, Wavenumber,
-    YukawaTerm,
+    YukawaTerm, YukawaVPrice,
 };
 use tetraleaf_math::Complex;
 use tetraleaf_validate::bench::{cores, cpu_model};
@@ -161,6 +165,9 @@ struct Arguments {
     /// `--pruning off|default|θ,…` (Helmholtz CH2.3c): the pruning of Yukawa's coarse levels,
     /// `None` the library's default.
     prunings: Vec<Option<Pruning>>,
+    /// `--yukawa-v before|chosen` (Helmholtz CH2.1d3c2): the V rule's price on Yukawa under Auto,
+    /// `None` the library's.
+    yukawa_v: Option<YukawaVPrice>,
 }
 
 /// The FMM's settings of a run (`--m2l`).
@@ -202,7 +209,7 @@ fn arguments() -> Arguments {
              [--offset x,y,z] [--leaf-size n|uniform] [--raise-factor f] [--worst n] \
              [--per-box s] [--full-max n] \
              [--rule calibrated|ch3-3|ch4-3c2|ch4-3c3|ch4-8b|ch2-3d1|γ,α,β,C,a,b,d[,cap[,margin]]] [--threads t] \
-             [--pruning off|default|θ,…] [--yukawa c,c₂]; got {args:?}"
+             [--pruning off|default|θ,…] [--yukawa c,c₂] [--yukawa-v before|chosen]; got {args:?}"
         );
         std::process::exit(2);
     };
@@ -236,6 +243,7 @@ fn arguments() -> Arguments {
         degree_rule: None,
         yukawa: None,
         prunings: vec![Some(Pruning::Off)],
+        yukawa_v: None,
     };
     let mut rest = &args[..];
     loop {
@@ -362,6 +370,13 @@ fn arguments() -> Arguments {
                 .is_some(),
             "--worst" => value.parse().map(|v| parsed.worst = v).is_ok(),
             "--per-box" => value.parse().map(|v| parsed.per_box = v).is_ok(),
+            "--yukawa-v" => match value.as_str() {
+                "before" => Some(YukawaVPrice::Before),
+                "chosen" => Some(YukawaVPrice::Chosen),
+                _ => None,
+            }
+            .map(|v| parsed.yukawa_v = Some(v))
+            .is_some(),
             "--pruning" => value
                 .split(',')
                 .map(|v| match v {
@@ -888,7 +903,11 @@ fn main() {
             Some(Pruning::Threshold(theta)) => format!(", θ_D = {theta:e}"),
             None => ", pruning default".to_string(),
         };
-        format!("ε = {eps:e}, {}{prune}", setting.name())
+        let price = match args.yukawa_v {
+            Some(YukawaVPrice::Chosen) => ", V by the M2L run",
+            _ => "",
+        };
+        format!("ε = {eps:e}, {}{prune}{price}", setting.name())
     };
     let case_of = |setting: Setting, degrees: Degrees, pruning: Option<Pruning>| {
         let mut case = match setting {
@@ -907,6 +926,7 @@ fn main() {
         case.density = args.density;
         case.degree_rule = args.degree_rule;
         case.pruning = pruning;
+        case.yukawa_v_price = args.yukawa_v;
         case
     };
     let mut case = case_of(setting, Degrees::Tolerance(eps), pruning);

@@ -126,6 +126,12 @@
 //!   for the reference) named, for Yukawa's comparison; each run at each in turn, innermost beside
 //!   `--pruning`; the column "M2L" of a row with named constants ends with
 //!   `/nearcx`.
+//! - `--yukawa-v before|chosen,…` (Helmholtz CH2.1d3c2, `HelmholtzFmmBuilder::yukawa_v_price`): how the
+//!   cost model's V rule prices Yukawa's levels under Auto, `before` by the cheapest M2L Auto may run
+//!   (the library's default until the sign-off), `chosen` by the M2L the operator runs on the first
+//!   plan's V lists with a second plan where that changes a price; each `--near-v cost` run at each in
+//!   turn, innermost; the column "M2L" of a `chosen` row ends with `/vchosen` (`/vchosen2` where it
+//!   built the second plan).
 //! - `--leaf-size auto|n,…` and `--c-leaf auto|c,…` (Helmholtz CH4.0d3,
 //!   `HelmholtzFmmBuilder::{max_points_per_leaf, c_leaf}`): the octree's points per leaf and
 //!   the maximum leaf width in wavelengths (`auto`, the default, the library's), every run at
@@ -307,7 +313,8 @@ use tetraleaf_exec::helmholtz::{
     ChargeKind, DEFAULT_DENSE_BUDGET, DIAGONAL_AUTO_MIN_KA, DegreeRule, Degrees, DiagonalCosts,
     HelmholtzDiagonal, HelmholtzM2l, HelmholtzPhiStep, PlaneWavePrecision, PlaneWaveRaise,
     PlaneWaveSplit, Pruning, RUSTFFT_VERSION, RcrSplit, TableStores, TransferBuild, VAfterPlan,
-    VNear, VRaisedPrice, Wavenumber, WxNear, rustfft_cpu_features, s7_degree, v_costs, wx_costs,
+    VNear, VRaisedPrice, Wavenumber, WxNear, YukawaVPrice, rustfft_cpu_features, s7_degree,
+    v_costs, wx_costs,
 };
 use tetraleaf_exec::operator::{Isa, MulAdd, P2pChoice};
 use tetraleaf_math::Complex;
@@ -353,6 +360,8 @@ struct Arguments {
     diagonal_costs: Vec<Option<DiagonalCosts>>,
     /// `--near-costs`: whether each run names the complex path's near-rule constants.
     near_costs: Vec<bool>,
+    /// `--yukawa-v` (Helmholtz CH2.1d3c2): `None` the library's.
+    yukawa_v: Vec<Option<YukawaVPrice>>,
     raises: Vec<Option<PlaneWaveRaise>>,
     terms: Vec<bool>,
     blocks: Vec<Option<usize>>,
@@ -480,6 +489,7 @@ fn arguments() -> Arguments {
         phi_steps: vec![HelmholtzPhiStep::Product],
         diagonal_costs: vec![None],
         near_costs: vec![false],
+        yukawa_v: vec![None],
         raises: vec![None],
         terms: vec![true],
         blocks: vec![None],
@@ -723,6 +733,16 @@ fn arguments() -> Arguments {
                         })
                         .collect::<Option<Vec<_>>>()
                         .map(|c| parsed.near_costs = c)
+                        .is_some(),
+                    "--yukawa-v" => value
+                        .split(',')
+                        .map(|v| match v {
+                            "before" => Some(Some(YukawaVPrice::Before)),
+                            "chosen" => Some(Some(YukawaVPrice::Chosen)),
+                            _ => None,
+                        })
+                        .collect::<Option<Vec<_>>>()
+                        .map(|v| parsed.yukawa_v = v)
                         .is_some(),
                     "--diagonal-costs" => value
                         .split(',')
@@ -991,7 +1011,15 @@ fn empty_suffix(row: &Row) -> String {
         _ => "",
     };
     let costs = if row.near_costs_named { "/nearcx" } else { "" };
-    format!("{full}{v}{wx}{raised}{after}{costs}{}", prune_suffix(row))
+    let yukawa = match (row.yukawa_v_price, row.yukawa_replanned) {
+        (YukawaVPrice::Chosen, false) => "/vchosen",
+        (YukawaVPrice::Chosen, true) => "/vchosen2",
+        (YukawaVPrice::Before, _) => "",
+    };
+    format!(
+        "{full}{v}{wx}{raised}{after}{costs}{yukawa}{}",
+        prune_suffix(row)
+    )
 }
 
 /// For a row whose Yukawa levels may be pruned `/prune θ:n`, θ_D and the levels pruned
@@ -2064,15 +2092,23 @@ fn main() {
                                     // `--near-costs` inside it (Helmholtz CH2.1d3c1).
                                     for &pruning in &arguments.prunings {
                                         for &complex in &arguments.near_costs {
-                                            runs_by_rule.push((
-                                                diagonal,
-                                                (build, phi),
-                                                costs,
-                                                rcr,
-                                                tree,
-                                                rule,
-                                                (price, after, pruning, complex),
-                                            ));
+                                            // `--yukawa-v` innermost (Helmholtz CH2.1d3c2).
+                                            let yukawa_prices = if rule.1 == VNear::CostModel {
+                                                arguments.yukawa_v.clone()
+                                            } else {
+                                                vec![None]
+                                            };
+                                            for &yukawa in &yukawa_prices {
+                                                runs_by_rule.push((
+                                                    diagonal,
+                                                    (build, phi),
+                                                    costs,
+                                                    rcr,
+                                                    tree,
+                                                    rule,
+                                                    (price, after, pruning, (complex, yukawa)),
+                                                ));
+                                            }
                                         }
                                     }
                                 }
@@ -2089,11 +2125,12 @@ fn main() {
                 rcr_split,
                 (leaf_size, c_leaf),
                 (empty_boxes, near_v, near_wx),
-                (v_raised_price, v_after_plan, pruning, complex_costs),
+                (v_raised_price, v_after_plan, pruning, (complex_costs, yukawa_v_price)),
             ) in rules
             {
                 case.pruning = pruning;
                 case.v_raised_price = v_raised_price;
+                case.yukawa_v_price = yukawa_v_price;
                 case.v_after_plan = v_after_plan;
                 case.diagonal = diagonal;
                 case.diagonal_build = diagonal_build;
