@@ -5227,8 +5227,11 @@ fn check_yukawa_near_costs(scenario: &Scenario, comm: &SimpleCommunicator) -> us
 /// `NEAR_ERROR_BOUND` of theirs; at the machine's costs 2 threads and the one-rank FMM bit for bit,
 /// and named Rotation `Before`'s bits; with Batched's sparse-level term and Auto's waves off (Batched
 /// to the crossover, Rotation above: `Before`'s prices) one plan and `Before`'s bits. Returns whether
-/// some run built a second plan and whether some run was compared with the rules off.
-fn check_yukawa_v_chosen(scenario: &Scenario, comm: &SimpleCommunicator) -> (bool, bool) {
+/// some run built a second plan and whether some run was compared with the rules off. Also: the
+/// buffers sized from the plan evaluated (the evaluation grew none); at the machine's costs
+/// `VAfterPlan::AllLevels` on top within the bound and the one-rank FMM; named PlaneWave's raised
+/// levels priced per box by `yukawa_raised_crossover` (the third value returned: some level was).
+fn check_yukawa_v_chosen(scenario: &Scenario, comm: &SimpleCommunicator) -> (bool, bool, bool) {
     assert_eq!(scenario.k.0, 0.0, "a Yukawa scenario");
     let inputs = Inputs::new(scenario, 1, comm);
     let kind = scenario.charges;
@@ -5239,7 +5242,7 @@ fn check_yukawa_v_chosen(scenario: &Scenario, comm: &SimpleCommunicator) -> (boo
         .near_v(VNear::CostModel)
         .v_costs(Some(V_COSTS_NEON))
         .v_raised_price(VRaisedPrice::PerBox);
-    let (mut replanned, mut compared) = (false, false);
+    let (mut replanned, mut compared, mut raised_named) = (false, false, false);
     // Batched's term and Auto's waves off: the operator runs the M2L `Before` prices by, so one
     // plan and `Before`'s bits.
     let plain = base.clone().batched_term(false).auto_plane_wave(false);
@@ -5325,6 +5328,17 @@ fn check_yukawa_v_chosen(scenario: &Scenario, comm: &SimpleCommunicator) -> (boo
                 "{name}: a second plan with every price and grouping unchanged"
             );
         }
+        // The buffers sized from the plan evaluated: the evaluation grew none of them.
+        assert_eq!(
+            op.plane_wave_buffer_peak_bytes(),
+            op.plane_wave_buffer_bytes(),
+            "{name}: the waves buffer"
+        );
+        assert_eq!(
+            op.rcr_buffer_peak_bytes(),
+            op.rcr_buffer_bytes(),
+            "{name}: the RCR buffer"
+        );
         drop(fmm);
         if !again {
             assert_same(
@@ -5364,6 +5378,22 @@ fn check_yukawa_v_chosen(scenario: &Scenario, comm: &SimpleCommunicator) -> (boo
             let (_, threaded) = run(&chosen.clone().threads(2), &inputs, kind, comm);
             assert_same(&format!("{name}, 2 threads"), &threaded, &output, comm);
             check_one_rank(&name, &chosen, &inputs, kind, &output, comm);
+            // With the V rule after the plan on top (its second plan from `Chosen`'s rule).
+            let after = chosen.clone().v_after_plan(VAfterPlan::AllLevels);
+            let (_, output_after) = run(&after, &inputs, kind, comm);
+            let (phi_after, grad_after) = errors(scenario, &inputs, &output_after, 0, comm);
+            assert!(
+                phi_after < scenario.bound && grad_after < scenario.bound,
+                "{name}, VAfterPlan: φ {phi_after:.2e}, ∇φ {grad_after:.2e}"
+            );
+            check_one_rank(
+                &format!("{name}, VAfterPlan"),
+                &after,
+                &inputs,
+                kind,
+                &output_after,
+                comm,
+            );
             // A named M2L ignores the setting.
             let rotation = |b: &HelmholtzFmmBuilder| b.clone().m2l(HelmholtzM2l::Rotation);
             let (fmm_rotation, rotation_chosen) = run(&rotation(&chosen), &inputs, kind, comm);
@@ -5378,7 +5408,41 @@ fn check_yukawa_v_chosen(scenario: &Scenario, comm: &SimpleCommunicator) -> (boo
             );
         }
     }
-    (replanned, compared)
+    // Named PlaneWave on Yukawa: a raised level's crossover per box from Yukawa's own model of the
+    // waves (`yukawa_raised_crossover`), not the complex path's.
+    let (fmm, _) = run(
+        &base.clone().m2l(HelmholtzM2l::PlaneWave),
+        &inputs,
+        kind,
+        comm,
+    );
+    let op = fmm.operator();
+    for level in 0..fmm.nlevels() {
+        let (p_w, p) = (fmm.degrees()[level], op.base_degree(level));
+        if op.m2l_on(level) != HelmholtzM2l::PlaneWave || p_w <= p {
+            continue;
+        }
+        raised_named = true;
+        let shapes = fmm.raised_v_shapes().expect("a raised level counted");
+        let want = v_crossover(&V_COSTS_NEON, HelmholtzM2l::PlaneWave, p_w, gradients).max(
+            yukawa_raised_crossover(
+                &V_COSTS_NEON,
+                &op.yukawa_m2l_costs(),
+                p_w,
+                op.plane_wave_waves(level),
+                shapes[level],
+                gradients,
+            ),
+        );
+        assert_eq!(
+            fmm.v_crossovers()[level],
+            want,
+            "{}: named PlaneWave, level {level}",
+            scenario.name
+        );
+    }
+    drop(fmm);
+    (replanned, compared, raised_named)
 }
 
 /// Real and complex k ignore `YukawaVPrice` (Helmholtz CH2.1d3c2): `scenario` under the cost
@@ -6864,18 +6928,21 @@ fn helmholtz_fmm() {
     assert!(converted > 0, "Yukawa's near rules converted no pair");
     // The V rule on Yukawa priced by the M2L run (CH2.1d3c2): the term's scenarios and the
     // strongly damped cube at κD = 150; real and complex k ignore it.
-    let (mut replanned, mut compared) = (false, false);
+    let (mut replanned, mut compared, mut raised_named) = (false, false, false);
     for scenario in yukawa_term_scenarios()
         .into_iter()
         .chain([yukawa_plane_wave_scenarios()[3].clone()])
     {
-        let (r, c) = check_yukawa_v_chosen(&scenario, &comm);
+        let (r, c, n) = check_yukawa_v_chosen(&scenario, &comm);
         replanned |= r;
         compared |= c;
+        raised_named |= n;
     }
     assert!(replanned, "Chosen built no second plan");
+    assert!(raised_named, "named PlaneWave raised no Yukawa level");
     assert!(compared, "no Chosen run had the rules off's M2L per level");
     check_yukawa_v_price_ignored(&scenarios()[0], &comm);
+    check_yukawa_v_price_ignored(&scenarios()[1], &comm);
     // Complex k (the cube at kD = 20 + 2i) and real k (the cube at kD = 1).
     check_complex_near_costs(&scenarios()[0], &comm);
     check_complex_near_costs(&scenarios()[1], &comm);

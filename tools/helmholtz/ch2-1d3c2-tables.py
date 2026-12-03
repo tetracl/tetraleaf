@@ -187,7 +187,8 @@ def ratio_of(on, off):
     off_phi, off_grad = common.number(off["φ"]), common.number(off["∇φ"])
     r_phi = phi / off_phi if off_phi else None
     r_grad = grad / off_grad if grad and off_grad else None
-    return r_phi, r_grad, max(x for x in (r_phi, r_grad) if x is not None), phi, grad
+    known = [x for x in (r_phi, r_grad) if x is not None]
+    return r_phi, r_grad, max(known) if known else 1.0, phi, grad
 
 
 def compare(directory, prefix, kinds, keep):
@@ -198,6 +199,8 @@ def compare(directory, prefix, kinds, keep):
     summary = {k: dict(n=0, worst=0.0, same_n=0, same_worst=0.0, within=True, above=[]) for k in kinds}
     for path in sorted(Path(directory).glob(f"{prefix}-*.md")):
         m = re.fullmatch(prefix + r"-(?P<tree>.+)-(?P<kappa>[0-9.]+)\.md", path.name)
+        if not m:
+            continue
         for (eps, setting), pair in sorted(pairs_by_eps(path, keep).items()):
             if "off" not in pair:
                 continue
@@ -218,7 +221,8 @@ def compare(directory, prefix, kinds, keep):
                 if ratio > NEAR_ERROR_BOUND:
                     s["above"].append(f"{m['tree']} κD = {m['kappa']} ε = {eps} {setting}: {ratio:.3f} "
                                       f"({max(phi, grad or 0.0) / e:.2e} ε)" + ("" if same else ", M2L differs"))
-                cells.append(f"{r_phi:.3f}, {'–' if r_grad is None else f'{r_grad:.3f}'}, "
+                cells.append(f"{'–' if r_phi is None else f'{r_phi:.3f}'}, "
+                             f"{'–' if r_grad is None else f'{r_grad:.3f}'}, "
                              f"{'same' if same else 'differs'}")
             print(f"| {m['tree']} | {m['kappa']} | {eps} | {setting} | " + " | ".join(cells) + " |")
     print()

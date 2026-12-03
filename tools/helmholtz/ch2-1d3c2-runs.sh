@@ -97,7 +97,9 @@ mpi() {
 # The CPU percentage of every process but ps itself outside this script's process group and the
 # launch's (`others <pid>`), and but this user's FMM examples and Open MPI 5's launcher daemons: under
 # Open MPI 5 `prterun` starts the ranks outside the launch's process group, so the launch counted as
-# contention (locust, CH2.1d3c2's first round).
+# contention (locust, CH2.1d3c2's first round). It hides this user's other FMM runs too, and on macOS,
+# where `comm` is the executable's path, it matches nothing: a gated run on the M6 under Open MPI 5
+# counts its own ranks.
 group=$(ps -o pgid= -p $$ | tr -d ' ')
 others() {
     ps -A -o %cpu=,pgid=,user=,comm= | awk -v me="$group" -v launch="${1:-0}" -v user="$(id -un)" \
@@ -212,7 +214,8 @@ per_setting() {
     done
 }
 
-# `errors <prefix> <m2l…>`: the 114 cases' errors under `--m2l <m2l>` with the near rules off and on.
+# `errors <prefix> <arguments…>`: the 114 cases' errors under the arguments (the M2L, and under Auto
+# `--yukawa-v`) with the near rules off and on.
 errors() {
     local prefix=$1
     shift
@@ -221,21 +224,21 @@ errors() {
             # shellcheck disable=SC2046
             record "$prefix-$(tag "$w")-$kappa" $(mpi 1) "$B" "${COMMON[@]}" --workload "$w" \
                 --kim "$kappa" --eps 1e-3,1e-6,1e-8 "$@" --near-v off,cost --near-wx off,cost \
-                --yukawa-v before,chosen --levels --threads "$THREADS"
+                --levels --threads "$THREADS"
         done
     done
     for kappa in $KAPPAS; do
         # shellcheck disable=SC2046
         record "$prefix-w3-1000000-$kappa" $(mpi 1) "$B" "${COMMON[@]}" --workload w3:1000000 \
             --kim "$kappa" --eps 1e-6 "$@" --near-v off,cost --near-wx off,cost \
-            --yukawa-v before,chosen --levels --threads "$THREADS"
+            --levels --threads "$THREADS"
     done
 }
 
 for stage in "$@"; do
     case $stage in
     accuracy)
-        errors acc --m2l auto-pw
+        errors acc --m2l auto-pw --yukawa-v before,chosen
         ;;
     fixed)
         errors fixed --m2l rotation,planewave

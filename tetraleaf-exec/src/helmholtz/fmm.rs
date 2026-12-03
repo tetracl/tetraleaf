@@ -1889,17 +1889,20 @@ impl HelmholtzFmmBuilder {
             } else {
                 per_pair
             };
-            // The levels that hold a leaf on some rank: only a V pair between two leaves converts.
+            // The levels that hold an occupied leaf on some rank and are not pruned: only a V pair
+            // between two leaves with points converts, and a pruned level runs no M2L, so a price
+            // changed elsewhere changes no plan.
             let leaves = plan.index().leaves();
             let mut local = vec![0u8; degrees.len()];
             for j in 0..points.source_leaves.counts.len() {
-                if let Some(slot) = local.get_mut(leaves.level(j)) {
+                let occupied = points.source_leaves.counts[j] + points.target_leaves.counts[j] > 0;
+                if let Some(slot) = local.get_mut(leaves.level(j)).filter(|_| occupied) {
                     *slot = 1;
                 }
             }
             let mut has_leaves = vec![0u8; local.len()];
             comm.all_reduce_into(&local[..], &mut has_leaves[..], SystemOperation::max());
-            let changed = (0..degrees.len()).any(|l| {
+            let changed = (pruned..degrees.len()).any(|l| {
                 has_leaves[l] != 0
                     && (chosen_crossovers[l] != crossovers[l] || runs_waves[l] != waves[l])
             });
@@ -2197,8 +2200,11 @@ pub struct HelmholtzBuildTimings {
     pub operator: Duration,
     /// The operator's tables by part (within [`operator`](Self::operator)).
     pub tables: TableTimings,
-    /// The V rule after the plan (Helmholtz CH4.3b2b): its crossovers (an all-reduce) and
-    /// the second plan, where one is built.
+    /// The V rule decided again: after the plan (Helmholtz CH4.3b2b), its crossovers (an
+    /// all-reduce) and the second plan, where one is built; and under
+    /// [`YukawaVPrice::Chosen`] (Helmholtz CH2.1d3c2) the operator's choice per level on the
+    /// first plan (its wave counts, which the operator's build then finds cached), the
+    /// crossovers and the second plan with its buffer counts, where one is built.
     pub replan: Duration,
     /// The evaluator: the stores and the exchanges.
     pub evaluator: Duration,
