@@ -25,8 +25,9 @@ constants; docs/helmholtz/tasks/CH2.1d3c1.md), from the outputs of `ch2-1d3c1-ru
   interaction without gradients over with them, per case.
 - `time`: per case, the defaults with Yukawa's constants (`machine`) over the complex path's (`complex`):
   the evaluation and the build plus one evaluation, each the mean of the a and b launches; geometric
-  means by ε and in all; the largest; the cases above `TIME_NAMED` named, with the near pairs converted
-  under each.
+  means by ε and in all, and apart where the pairs converted differ and where they are the same (whose
+  spread is the launches' noise); the largest; the cases above `TIME_NAMED` in bold, with the near pairs
+  converted under each; then the errors under Yukawa's constants over the complex path's.
 - `accuracy`: CH2.1b's 114 cases, the near rules of the cost model (`/vcost/wxcost`) against the rules
   off: within ε, the ratio of the errors (φ and ∇φ), above `NEAR_ERROR_BOUND` named.
 - `worst`: `helmholtz_boxes --m2l defaults` before (an earlier task's `worst`) and after: the errors over
@@ -293,7 +294,7 @@ def time(directory):
             cases[(m["tree"], float(m["kappa"]), m["eps"])][m["setting"]].append(t)
     print("| tree | κD | ε | evaluate s (Yukawa's) | (complex's) | ratio | build + evaluate ratio | converted (Yukawa's, complex's) |")
     print("| --- | ---: | --- | ---: | ---: | ---: | ---: | --- |")
-    by_eps, ratios, totals = defaultdict(list), [], []
+    by_eps, ratios, totals, moved, unmoved = defaultdict(list), [], [], [], []
     for (tree, kappa, eps), by in sorted(cases.items()):
         if not by["machine"] or not by["complex"]:
             continue
@@ -301,6 +302,7 @@ def time(directory):
         b_m, b_c = mean([t[1] for t in by["machine"]]), mean([t[1] for t in by["complex"]])
         n_m, n_c = by["machine"][0][2], by["complex"][0][2]
         ratio, total = e_m / e_c, (b_m + e_m) / (b_c + e_c)
+        (moved if n_m != n_c else unmoved).append(ratio)
         by_eps[eps].append(ratio)
         ratios.append(ratio)
         totals.append(total)
@@ -322,7 +324,10 @@ def time(directory):
     print("Geometric means of the evaluation's ratio: " + ", ".join(
         f"ε = {e}: {common.gmean(v):.3f} ({len(v)})" for e, v in sorted(by_eps.items())) +
           f"; all {common.gmean(ratios):.3f} ({len(ratios)}), largest {max(ratios):.3f}; "
-          f"build plus evaluation {common.gmean(totals):.3f}, largest {max(totals):.3f}.")
+          f"build plus evaluation {common.gmean(totals):.3f}, largest {max(totals):.3f}. Where the pairs "
+          f"converted differ: {common.gmean(moved):.3f} ({len(moved)}, {min(moved):.3f}–{max(moved):.3f}); "
+          f"where they are the same (the plans' noise): {common.gmean(unmoved):.3f} ({len(unmoved)}, "
+          f"{min(unmoved):.3f}–{max(unmoved):.3f}).")
 
 
 def accuracy(directory):
