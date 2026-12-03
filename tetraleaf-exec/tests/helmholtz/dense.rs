@@ -25,7 +25,7 @@ use tetraleaf_exec::helmholtz::{
     auto_m2l_mul_add, auto_yukawa_batched_max_degree, auto_yukawa_batched_min_columns,
     batched_block_targets,
 };
-use tetraleaf_exec::operator::{Isa, MulAdd, P2pChoice};
+use tetraleaf_exec::operator::{Isa, M2L_BLOCK_TARGETS, MulAdd, P2pChoice};
 use tetraleaf_octree::{MortonKey, PhysicalBox, morton};
 use tetraleaf_plan::operator::{FmmSizes, PairOperator};
 use tetraleaf_tables::geometry::{M2L_OFFSET_COUNT, m2l_offsets};
@@ -614,6 +614,13 @@ fn yukawas_constants_are_ordered() {
         assert!(m.windows(2).all(|w| w[0] <= w[1]), "{isa}: {m:?}");
         let d_b = auto_yukawa_batched_max_degree(isa);
         assert!(auto_yukawa_batched_max_degree(Isa::Scalar) <= d_b, "{isa}");
+        // A measured class's table ends at its crossover: m* below the block's width there,
+        // the block's width beyond (the scalar kernel reads NEON's table to its lower crossover).
+        let full = M2L_BLOCK_TARGETS as f64;
+        if isa != Isa::Scalar {
+            assert!(m[d_b] < full, "{isa}: m*({d_b}) = {}", m[d_b]);
+            assert!(m[d_b + 1..].iter().all(|&x| x == full), "{isa}: {m:?}");
+        }
     }
 }
 

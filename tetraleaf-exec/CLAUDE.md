@@ -1018,7 +1018,7 @@ below in "The table store").
   as before); P2L `leaf::p2l_yukawa` and M2P `leaf::m2p_yukawa` per column, P2P
   `P2pKernel::evaluate_yukawa` per column (`p2p::p2p_yukawa` under `Reference`), P2M and L2P
   `Densities`' reference calls (P2M the batched kernel since CH2.1c, L2P since CH2.1e, above). M2L: Rotation and Dense (`DenseM2l::select_for` with one local
-  plane); `Auto` runs Rotation on every level (`max_degree` and `plane_wave_min_degree` `None`), no
+  plane); `Auto` ran Rotation on every level until CH2.1d3a (`max_degree` and `plane_wave_min_degree` `None`; below), no
   level takes the waves (`wave_levels` gives none for Re k = 0) or the diagonal form, whatever
   `HelmholtzDiagonal` says (proposal §5.5); PlaneWave panicked in `with_m2l` and was
   `HelmholtzFmmError::YukawaM2l` from the builder until CH2.1d2 (Batched and Classes until CH2.1d1,
@@ -1047,7 +1047,7 @@ below in "The table store").
   Since Helmholtz CH2.1d2 (docs/helmholtz/tasks/CH2.1d2.md; tetraleaf-validate/results/helmholtz-ch2-1d2.md)
   Yukawa runs `HelmholtzM2l::PlaneWave` too, on `tetraleaf_tables`' Yukawa levels (`pair`'s "Yukawa":
   a real multipole per charge column in, a real local out): `wave_levels` gives Yukawa its levels
-  under PlaneWave alone (Auto on Yukawa stays Rotation until CH2.1d3), by the same rule as real k
+  under PlaneWave alone (Auto on Yukawa takes no waves: CH2.1d3a below, CH2.1d3b), by the same rule as real k
   (a level of κ_l beyond Im κ = 12π on RCR); `yukawa_serves` and `HelmholtzFmmError::YukawaM2l` are
   gone (every setting serves Yukawa); the level call and the pair body take `multipole_columns` and
   size the locals by `PlaneWaveLevel::local_planes`; no level from 0 to the pruned count takes waves

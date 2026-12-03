@@ -16,15 +16,18 @@ launches are `tools/helmholtz/ch2-1d3a-runs.sh`'s, the tables `tools/helmholtz/c
   real classes' are: crossover 14 on AVX-512 and AVX2 with m* at μ = 1.2 (CH4.0's one-plane x86
   margin), 12 on NEON at μ = 1.45 (above CH4.0's 1.15), 10 for the scalar kernel with NEON's table.
 - **Pair evidence** (§2): per pair Batched beats Rotation by 1.2× at 64 columns to p = 20 (AVX-512), 16
-  (AVX2), 15 (NEON); from p 22 it loses at every column count (0.34–1.03×).
+  (AVX2), 15 (NEON); at p 22–28 it reaches at most 1.03× at 64 columns (AVX-512) and 0.34–0.61× on AVX2
+  and NEON.
 - **Level evidence at full threads** (§3, 1 × 40 and 1 × 72, 10⁵ and 10⁶ points): Batched wins half to
-  two thirds of the levels at p 7–13 (x86) and 7–11 (NEON), up to 7.1×, and almost none above p = 14 (x86)
-  and 11 (NEON). The pairs' crossover would take p = 15–18 levels that lose at 40 threads (one case's
+  two thirds of the levels at p 7–13 (x86) and 7–11 (NEON), up to 7.1×; on NEON 13 of 59 at p 12–14 (at
+  most 1.63×); from p = 15 8 of 78 (AVX-512), 4 of 78 (AVX2), none of 83 (NEON). Classes is the fastest
+  on 4–17 of 261–290 levels and 3.0–5.0× the per-level best of the other two in total, and stays out. The pairs' crossover would take p = 15–18 levels that lose at 40 threads (one case's
   evaluation 1.151× Rotation's), so the crossover sits below the pairs': **a departure from CH4.0's
   one-thread method** (question 1), since the rule reads no thread count; on one thread it leaves some
   p = 15–18 levels' gains to Rotation (up to 1.8× on those levels).
 - **The rule on the measured levels** (§4): total M2L 0.788× Rotation's (AVX-512), 0.842× (AVX2), 0.905×
-  (NEON); every case's evaluation within 1.02× of Rotation's; against the per-level best of Rotation
+  (NEON); every case's evaluation within 1.02× of Rotation's (modelled: Rotation's evaluation with its
+  M2L sum replaced by the rule's); against the per-level best of Rotation
   and Batched above 1.10 on cases named there (largest 1.867, 1.267, 1.184: the p = 15 level left to
   Rotation, levels below m*, and the few-box levels m̂ does not separate).
 - **Times** (§7, Auto against Rotation in one job, ABBA): at 10⁶ points where Batched runs, geometric
@@ -68,7 +71,8 @@ launches are `tools/helmholtz/ch2-1d3a-runs.sh`'s, the tables `tools/helmholtz/c
 
 Rotation's time per pair over fused Batched's, the fit of Batched ÷ Rotation as a/c + b (CH4.0 §1's
 method) and m* = a/(1/μ − b) at CH4.0's margins (μ = 1.15 NEON, 1.2 one plane x86, 1.45 two planes x86).
-p 3–20 from `pairs`, p 22–28 from `pairs-high`.
+p 3–20 from `pairs`, p 22–28 from `pairs-high`. The m* columns are rounded to the nearest 0.1; the adopted
+tables (§4) round up, so they differ by 0.1 at some p.
 
 Rotation ÷ Batched per pair at c = 1 and c = 64 columns per offset (the mean of the two launches),
 and m* at the margins considered (the full tables, with the fit's a and b and every c, from `pairs`).
@@ -130,6 +134,12 @@ AVX2 96 of 170; up to 7.1× on the clusters' fine levels, 2.8–3.9× at p 11–
   of the two are close; the difference is the level call's split at 40 threads (⌈512/40⌉ = 13 targets
   per block: the blocks' columns per table read fall far below m̂). The rule reads no thread count
   (constraint 9).
+
+Classes (16 one-plane class matrices and the transforms, CH2.1d1) ran in the same cases: it is the
+fastest of the three on 10 of 261 levels (AVX-512), 17 of 261 (AVX2) and 4 of 290 (NEON), nearly all at
+p = 7 on few-box levels, and in total 3.68×, 3.04× and 4.99× the per-level best of Rotation and Batched
+(Classes over Batched per level 0.16–5.9×). Auto on Yukawa, as on real and complex k since CH4.0,
+chooses between Batched and Rotation only.
 
 ### 3.2 One thread
 
@@ -213,7 +223,8 @@ table. The scalar kernel is unmeasured and kept below every measured crossover.
 launches of its own, forward and reversed; `ch2-1d3a-tables.py sweep` against the `levels` outputs of
 the same cases.
 
-- **Auto runs the rule.** On every level with V pairs of the 216 cases (84 AVX-512, 48 AVX2, 84 NEON)
+- **Auto runs the rule.** On every level with V pairs of the 216 cases (84 AVX-512: 36 at 10⁵ and 48 at
+  10⁶; 48 AVX2, the 10⁶ grid only, `--p2p avx2` having run no 10⁵ sweep; 84 NEON)
   the M2L Auto ran is the tables script's mirror of the constants (p ≤ d_b and m̂ ≥ m*(p)); level 2 at
   κD = 100 is pruned (no call) and left out.
 - **Against the per-level best of other launches.** Auto's M2L sum over the per-level best of Rotation
@@ -247,6 +258,10 @@ the same cases.
   below ε (W4's Plummer sphere at κD = 1000, 10⁻³: Auto's error below 10⁻³ ε), every case above 1.03 at
   ≤ 0.02 ε. Batched is Dense to rounding (CH2.1d1), so the errors move by the rounding at the level of
   the pairs that run there.
+
+On the other classes, from the timing launches (§5, §7): NEON's 114 cases (locust `time`) within ε, at
+most 0.274 ε, Auto's error 1.000–1.244× Rotation's; at 10⁶ NEON at most 0.247 ε (1.000–1.068×) and
+AVX2 at most 0.212 ε (1.000–1.121×).
 
 ### 6.2 The worst cases
 

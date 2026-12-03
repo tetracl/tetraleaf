@@ -144,14 +144,17 @@ These decide the constants and the sign-off. Kathleen jobs in `singlenode`
 - Risk: Kathleen's run-order drift (one setting per launch, ABBA).
 
 ## Pending runs
-- Done: Kathleen 687035 (node-c11b-015: `levels` with `--p2p avx2`, `levels1`), 687034 (node-c11a-091:
-  `pairs` AVX-512 and AVX2, `levels` AVX-512); locust batch 1 (`pairs`, `levels`, `levels1`; quiet, others
-  ≤ 4 % of a core).
-- Running (2026-12-02 22:47): Kathleen 687063 (`pairs-high`; `levels-large` AVX-512 at ε 10⁻³–10⁻⁶),
-  687064 (`levels-large` AVX2 at ε 10⁻³–10⁻⁶; `levels1` at 10⁻³ on W1, the cube and the clusters, κD 1,
-  10, 100); locust batches 2–4 (`pairs-high`, `levels-large` at 10⁻³, 10⁻⁶, 10⁻⁸; `levels1` at 10⁻³;
-  `levels-large` at 10⁻⁴, 10⁻⁵), outputs in /data/ucahtbe/runs/ch2-1d3a.
-- Then: `sweep`, `accuracy`, `time`, `worst` with the fitted constants.
+None. Done:
+- Kathleen 687034 (node-c11a-091: `pairs` AVX-512 and AVX2, `levels` AVX-512), 687035 (node-c11b-015:
+  `levels` with `--p2p avx2`, `levels1`), 687063 (node-c11a-091: `pairs-high`, `levels-large` AVX-512 at
+  ε 10⁻³–10⁻⁶), 687064 (node-c11a-142: `levels-large` AVX2, `levels1` at 10⁻³), 687088 (node-c11a-091:
+  `sweep` at 10⁵ and 10⁶ with AVX-512 and AVX2, `accuracy`), 687089 (node-c11b-003: `time`, `worst`),
+  687098 (node-c11a-053: Auto against Rotation at 10⁶, ε 10⁻³–10⁻⁵, AVX-512 and AVX2, ABBA).
+- locust batches 1–6 (quiet gate; others ≤ 4 % of a core): `pairs`, `pairs-high`, `levels`,
+  `levels-large` (10⁻³, 10⁻⁴, 10⁻⁵, 10⁻⁶, 10⁻⁸), `levels1`, `sweep` (10⁵, 10⁶), `time`, Auto against
+  Rotation at 10⁶.
+- Added beyond the plan: the 10⁶ ABBA time (`time` at 10⁵ runs Auto as Rotation at 10⁻⁶ and 10⁻⁸, so
+  it says little about Batched); real and complex k against `main` by checksum on the M6 (report §6.3).
 
 ## Open questions
 - The margin by thread count (for the PR). CH4.0 set m* at one thread's margins (1.15–1.45) and
@@ -161,3 +164,5 @@ These decide the constants and the sign-off. Kathleen jobs in `singlenode`
   predict 2–3× at 16+ columns. The rule cannot read the threads (constraint 9 as amended at H6.G), so
   the crossover is chosen where the full-thread levels still win, and the one-thread loss below it is
   stated.
+- Answered in the report (§3, §4): the crossover is cut where the full-thread levels still win (x86 14,
+  NEON 12), NEON's margin raised to 1.45; the report's question 1 asks for the sign-off.
