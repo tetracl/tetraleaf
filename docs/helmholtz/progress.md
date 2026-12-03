@@ -6431,7 +6431,8 @@ request, using this template:
     Auto without waves 1.259×, 1.244×, 1.766×. Held out (fitted on CH2.1d3a's levels): 1.039×, 1.022×,
     1.013× against 1.534×, 1.495×, 1.322×.
   - **Time**: the 114 cases 0.945× Auto without waves (AVX-512; at most 1.139); the 10⁵ sweep 0.891×,
-    0.922×, 0.949×, the 10⁶ 0.895×, 0.922× (x86); NEON's 10⁶ 0.902×; NEON's 114 cases pending at the time of writing.
+    0.922×, 0.949×, the 10⁶ 0.895×, 0.922× (x86); NEON's 10⁶ 0.902×; NEON's 114 cases 0.977× (at most 1.168, near Laplace at 10⁻⁶,
+    the V rule's plan on candidates).
   - **Accuracy**: the 114 cases within ε (0.219 ε), 0.645× Rotation's errors, nine above 1.1 named (five of
     CH2.1d2b's causes; three from the V rule's grouping on dropped candidates, ∇φ 1.265× at 0.066 ε); the
     constant density's 90 worst cases within ε, worst box 70.51 → 36.05 ε.
@@ -6456,7 +6457,13 @@ request, using this template:
     passed; the MPI list at 2 and 4 ranks passed (b0b4e836; `helmholtz_fmm` 105.3 s and 99.6 s).
   - Opt-level 0, one rank: `helmholtz_fmm` 2,003 s at load 2.2–4.6 (b0b4e836; CH2.1d3a 2,577 s at load
     10–14; over the crate's one-minute budget, as before).
-  - A self-review by a subagent: see the PR.
+  - A self-review by a subagent: no blocking code defect. Blocking in the report, fixed: the grouping's
+    bound (1.22×, not 1.14×), the sweeps' cases above 1.10 unnamed (now each by cause), §3's miss kinds and
+    Batched's bias; Clippy's `type_complexity` (found by `/verify` at HEAD). Fixed besides: a split by
+    named costs in the FMM test, PlaneWave's bits asserted, real k and a sparse level in the operator test,
+    the override's choice, stale notes; the cancelled rounds archived.
+  - `/verify` at d9e0af7f: fmt, docs, `cargo test` (1,561) and `--workspace` (1,605) at opt-level 1, the MPI
+    list at 2 and 4 ranks (`helmholtz_fmm` 233.3 s and 209.7 s) passed; Clippy after the alias (314430e6).
 - Decisions: questions 1–4 of the report's §10 wait for the sign-off (the rule as default; no 5π bound on
   Yukawa; the halving off the list; the V rule's pricing left to CH2.1d3c).
 - Laplace: not touched (the Helmholtz modules of `tetraleaf-exec`, the harness, `tools/helmholtz/`).

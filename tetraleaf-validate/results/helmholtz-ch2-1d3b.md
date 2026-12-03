@@ -31,9 +31,10 @@ levels), the tables `tools/helmholtz/ch2-1d3b-tables.py`'s (`fit`, `choice`, `sw
   1.742× and 1.703×. A fit on CH2.1d3a's levels alone, checked on this task's new levels (held out:
   κD 3, 30, 300 and ε 10⁻⁴, 10⁻⁵, 10⁻⁷), gives 1.039×, 1.022× and 1.013× there, against 1.534×,
   1.495× and 1.322× for Auto without waves.
-- **Time** (§4, one setting per launch, A B B A; NEON's 114 cases pending). Against Auto without waves:
+- **Time** (§4, one setting per launch, A B B A). Against Auto without waves:
   - CH2.1b's 114 cases on Kathleen (AVX-512, 1 × 40): 0.945× by geometric mean (0.973 at 10⁻³, 0.990 at
     10⁻⁶, 0.869 at 10⁻⁸), at most 1.139.
+  - On locust (NEON, 1 × 72): 0.977× (0.995, 0.993, 0.941), at most 1.168.
   - At 10⁵ over κD 1–300: 0.891× (AVX-512), 0.922× (AVX2), 0.949× (NEON, 1 × 72).
   - At 10⁶: 0.895× (AVX-512), 0.922× (AVX2), 0.902× (NEON).
   - Against the best of the rule, Auto without waves and PlaneWave per case: 1.023×, 1.036×, 1.045× at
@@ -149,7 +150,15 @@ The misses (the full lists in `choice`'s output), by kind:
 ε per launch, A B B A, the mean of the two launches each. Geometric mean 0.945, min 0.399 (W4's cube
 and W3 at κD = 100, 10⁻⁸: 0.399, 0.406, where the damped levels keep cheap waves), max 1.139; by ε 0.973
 (10⁻³), 0.990 (10⁻⁶), 0.869 (10⁻⁸). Above 1.10: W4's sphere at κD = 10, 10⁻⁶ (1.139), the clusters at
-κD = 1000 and at κD 0.01, 0.1 and 10, 10⁻⁶ and 10⁻⁸ (1.103–1.134). locust: pending (§9).
+κD = 1000 and at κD 0.01, 0.1 and 10, 10⁻⁶ and 10⁻⁸ (1.103–1.134).
+
+On locust (NEON, 1 × 72; three contended launches repeated by the gate) the geometric mean is 0.977, min
+0.588, max 1.168; by ε 0.995 (10⁻³), 0.993 (10⁻⁶), 0.941 (10⁻⁸). The ten cases above 1.10 are all at
+10⁻⁶, and every one has a plan whose conversions differ from Auto without waves' (§4.3):
+- near Laplace, W1 and W4's sphere at κD 0.01–1 (1.149–1.168), 3 of 4 candidates kept: the V rule's price
+  on the kept levels and its grouping on the one left;
+- W3 and W4's cube at κD 0.01–1 (1.105–1.109), every candidate kept: the V rule's price;
+- W4's Plummer sphere at κD = 100 (1.113), 3 of 6 kept.
 
 ### 4.2 The sweep: the rule against Auto without waves and PlaneWave
 
@@ -309,7 +318,7 @@ runs are CH2.1b's 114 cases and the sweeps.
 
 ## 9. Pending
 
-locust's `time` (the 114 cases on NEON, `auto-pw` against `auto`; its `sweep-large` is in §4.2).
+None.
 
 ## 10. Questions for sign-off
 

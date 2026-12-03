@@ -418,7 +418,7 @@ history (`git show 8475009:docs/helmholtz/roadmap.md`).
   on Yukawa keeps a candidate level's waves (PlaneWave's rule, no 5π bound) where `YukawaM2lCosts` per class
   (AVX-512, AVX2, NEON; on the wave count) puts them at most the Batched rule's M2L, after the plan: chosen
   levels 1.007–1.017× the per-level best (Auto without waves 1.24–1.77×); 0.945× Auto without waves on the
-  114 cases (AVX-512; NEON's pending), within ε (0.645× Rotation's errors, nine named), worst box 70.51 →
+  114 cases (AVX-512; NEON 0.977×), within ε (0.645× Rotation's errors, nine named), worst box 70.51 →
   36.05 ε. Questions 1–4 of the report's §10 for sign-off.
 - [ ] **CH2.1d3d The waves' halving on Yukawa.** *Done when:* the exponential M2L on Yukawa's real path uses
   the waves' conjugate symmetry (half the outgoing waves, merge and shift and conversions), bit-identity of
