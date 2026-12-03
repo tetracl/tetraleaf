@@ -1443,13 +1443,21 @@ impl HelmholtzFmmBuilder {
             Some(levels) => levels.iter().map(Option::is_some).collect(),
             None => vec![false; degrees.len()],
         };
-        // The waves per direction of a level with waves (Yukawa's per-box price of the waves,
-        // Helmholtz CH2.1d3c2), as the operator counts them.
-        let wave_count = |l: usize| {
-            wave_precisions
-                .as_ref()
-                .and_then(|levels| levels[l])
-                .map_or(0, |q| level_wave_count(k_root, l, q, self.plane_wave_reach))
+        // The waves per direction of the levels `mask` names with waves (Yukawa's per-box price of
+        // the waves, Helmholtz CH2.1d3c2), as the operator counts them: each level's quadrature
+        // once, on the pool (0 elsewhere).
+        let wave_counts_of = |mask: &[bool]| -> Vec<usize> {
+            let count = |l: usize| {
+                wave_precisions
+                    .as_ref()
+                    .and_then(|levels| levels[l])
+                    .filter(|_| mask[l])
+                    .map_or(0, |q| level_wave_count(k_root, l, q, self.plane_wave_reach))
+            };
+            match pool.as_deref() {
+                Some(pool) => pool.install(|| (0..mask.len()).into_par_iter().map(count).collect()),
+                None => (0..mask.len()).map(count).collect(),
+            }
         };
         // The plan, once, on the index: with the empty-box rule and the V pairs' near rule
         // (Helmholtz CH4.0d2) from the routes' points per local leaf. Every plan of the
@@ -1568,13 +1576,13 @@ impl HelmholtzFmmBuilder {
         // The per-box price of a raised level: on Yukawa (named PlaneWave here; Auto's levels
         // under `YukawaVPrice::Chosen`, below) Yukawa's own model of the waves per box (Helmholtz
         // CH2.1d3c2), else the complex path's time-rule costs.
-        let raised_price = |l: usize, shape: LeafVShape| {
+        let raised_price = |l: usize, shape: LeafVShape, waves: usize| {
             if yukawa {
                 yukawa_raised_crossover(
                     &v_cost_model,
                     &yukawa_costs,
                     wave_degree(l),
-                    wave_count(l),
+                    waves,
                     shape,
                     self.gradients,
                 )
@@ -1610,10 +1618,15 @@ impl HelmholtzFmmBuilder {
         };
         let crossovers = match &raised_v_shapes {
             Some(shapes) => {
+                let waves = if yukawa {
+                    wave_counts_of(&raised_levels)
+                } else {
+                    vec![0; raised_levels.len()]
+                };
                 let local: Vec<f64> = (0..crossovers.len())
                     .map(|l| {
                         if raised_levels[l] {
-                            crossovers[l].max(raised_price(l, shapes[l]))
+                            crossovers[l].max(raised_price(l, shapes[l], waves[l]))
                         } else {
                             crossovers[l]
                         }
@@ -1856,6 +1869,9 @@ impl HelmholtzFmmBuilder {
                 })
                 .collect();
             let chosen_crossovers = if raised.contains(&true) {
+                // The kept levels' waves per direction, from the operator's cache, which
+                // `planned_m2l` filled.
+                let waves = operator.planned_wave_counts();
                 let local = leaf_v_shapes(
                     all_keys,
                     counts.as_ref(),
@@ -1879,7 +1895,7 @@ impl HelmholtzFmmBuilder {
                 let local: Vec<f64> = (0..degrees.len())
                     .map(|l| {
                         if raised[l] {
-                            per_pair[l].max(raised_price(l, shapes[l]))
+                            per_pair[l].max(raised_price(l, shapes[l], waves[l]))
                         } else {
                             per_pair[l]
                         }

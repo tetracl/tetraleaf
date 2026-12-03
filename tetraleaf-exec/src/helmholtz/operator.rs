@@ -2759,6 +2759,23 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
             .collect()
     }
 
+    /// The waves per direction of each level that runs waves under the settings (0 elsewhere), as
+    /// [`planned_m2l`](Self::planned_m2l) counts them for Yukawa's cost model: from the operator's
+    /// cache of wave counts, which `planned_m2l` and the build fill (Helmholtz CH2.1d3c2).
+    pub(crate) fn planned_wave_counts(&self) -> Vec<usize> {
+        let kernel = &self.kernel;
+        let parts = PoolParts(self.execution.pool.as_deref());
+        let LevelDegrees {
+            precisions,
+            degrees,
+            ..
+        } = kernel.level_degrees(&parts);
+        match precisions {
+            Some(levels) => kernel.wave_counts(kernel.tables.k_hat(0), &levels, &parts),
+            None => vec![0; degrees.len()],
+        }
+    }
+
     /// The bytes of the dense M2L tables (0 unless [`HelmholtzM2l::Dense`]).
     pub fn dense_bytes(&self) -> usize {
         self.kernel.dense.as_ref().map_or(0, DenseM2l::bytes)
