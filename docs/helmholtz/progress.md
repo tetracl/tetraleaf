@@ -6587,3 +6587,40 @@ request, using this template:
 - Laplace: not touched (the Helmholtz builder and operator, the harness, `tools/helmholtz/`).
 - Follow-ups: CH2.1d3c3 (the one-plan pricing, off the list by question 1), in the roadmap. CH2.5 is
   next on the list.
+
+## 2026-12-03: CH2.5 Gate: Yukawa against FMM3D
+- Done:
+  - `tools/fmm3d/run.sh helmholtz`: a purely imaginary kD (`<workload>@i<κD>`: the driver's k `0 κD`, ours
+    `--kd 0 --kim κD`, names `kdi<κD>`; W1–W3 only at a fixed N, else refused), `H_CHARGES` (`real` for
+    Yukawa's path), `H_LEAF_SIZE`; earlier cases keep their problem files, names and results.
+  - `tetraleaf-validate`: `helmholtz_fmm3d compare --leaf-size n`; `check_fmm3d_measures` gained a Yukawa case
+    (W1 at 2,000 points, κD = 30, real charges, `Case::defaults`, 10⁻⁶).
+  - `tools/helmholtz/ch2-5-runs.sh` (`smoke`, `gate-w1`, `gate-w3`, `worst`, `controls`) and `ch2-5-tables.py`
+    (`gate`, `cross`, `time`, on `common.py`).
+  - Report `tetraleaf-validate/results/helmholtz-ch2-5.md`; record `docs/helmholtz/tasks/CH2.5.md`.
+- Results (Kathleen 687283, 687284, 687286; ours 4 × 10, FMM3D 40 threads; the defaults):
+  - **Ours** within ε at all 48 gate points (W1 and W3 at 10⁶, κD 0.1–1000, 10⁻³, 10⁻⁶, 10⁻⁸; at most 0.123 ε)
+    and at all 69 with W1@16's constant density (κD 30–1000) and complex charges (at most 0.191 ε).
+  - **FMM3D** in R12's region within 2× eps on all 84 gate points (at most 1.17×); outside it at 10⁻⁸ up to
+    15.6× (κD 100, 300, as R12 predicted) and 1.56× at κD = 1000 (new). On the constant density its ∇φ misses
+    inside the region, up to 33× (κD = 100, 10⁻⁶), φ within eps: R12 was measured on random charges.
+  - **Crosscheck:** where the 10⁻¹² reference is accurate, our worst box at most 15 ε on random charges and
+    36.05 ε on the constant density, the latter equal to our own box measure (CH2.1d3c2, job 687210); at 10⁻⁸
+    and κD ≥ 100 the reference limits it. CH2.3d2's 86.5 ε (κD = 500, 10⁻⁸) is 0.22 ε under today's defaults
+    (Kathleen's crosscheck and the M6's `helmholtz_boxes`), as CH2.1d3b's record of the drop to 36.05 ε implies.
+  - **Times** at the same requested ε (not matched): ours 0.11–0.72× FMM3D default and 0.27–0.78× fastker at
+    10⁶; at 10⁵ our build dominates (up to 4.2× and 5.5×).
+- Tests: `check_fmm3d_measures`'s Yukawa case (the problem file's charges real; the crosscheck against the
+  direct sum at every point equal to our errors over all targets).
+- Checks: `/verify` on the M6: fmt; Clippy default, examples, workspace (also `+stable`); docs (`-D warnings`):
+  passed. At opt-level 1 `cargo test` (1,564) and `--workspace` (1,608) passed; `helmholtz_accuracy` at 2 ranks
+  passed (28.1 s). Opt-level 0, one rank: `helmholtz_accuracy` 676 s at load 11–15 (CH2.2b3b's 385 s at load
+  about 2; not comparable). The MPI list not run (no tetraleaf-octree, -plan or -exec file changed). A
+  self-review by a subagent: nothing blocking; fixed the κD = 1000 finding's wording, CH2.1d3b's record, the
+  reference's limit, question 1's reasoning, `run.sh`'s guard, the records.
+- Decisions: the report's §7, signed off 2026-12-03 by the user, "Q1 and 2 as recommended": 1. the proposal's
+  R12 row, §9.1 (which of φ and ∇φ is the safer measure depends on the field) and §9.2 ("Limits", the H5 row)
+  amended for the constant density's ∇φ misses and κD = 1000, Appendix A's line; 2. the acceptance as read.
+- Laplace: not touched (`run.sh`'s Laplace steps unchanged; tetraleaf-validate's Helmholtz harness).
+- Follow-ups: none new; H2.G is next (`/milestone-gate H2`), with CH2.3e, CH2.1d3d and CH2.1d3c3 open off the
+  list.

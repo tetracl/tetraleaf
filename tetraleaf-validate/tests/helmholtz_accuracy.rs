@@ -53,9 +53,9 @@ use tetraleaf_validate::helmholtz_boxes::{Errors, Reference, box_sample};
 use tetraleaf_validate::helmholtz_calibration::Curve;
 use tetraleaf_validate::helmholtz_fmm3d::{
     Grid, Values, crosscheck, crosscheck_values, full_bytes, parse_full, parse_sampled,
-    sample_errors, sampled_bytes,
+    problem_bytes, sample_errors, sampled_bytes,
 };
-use tetraleaf_validate::helmholtz_workloads::Workload;
+use tetraleaf_validate::helmholtz_workloads::{SEED, Workload};
 use tetraleaf_validate::{SplitMix64, points};
 
 /// An output of `n` targets, 2 complex vectors with gradients, filled with random values.
@@ -604,13 +604,41 @@ fn check_calibration_scan(world: &SimpleCommunicator) {
 }
 
 /// The FMM3D comparison's measures on W1 at kD = 10 with every point sampled, the
-/// direct sum standing in for FMM3D's output (module documentation).
+/// direct sum standing in for FMM3D's output (module documentation). Helmholtz CH2.5: the same
+/// on Yukawa as CH2.5 runs it, W1's sphere at 2,000 points at κD = 30 (k = 30i) with real charges
+/// under the library's defaults at 10⁻⁶, the problem file's charges real.
 fn check_fmm3d_measures(world: &SimpleCommunicator) {
-    let mut case = case(Workload::W1, (10.0, 0.0), Degrees::Tolerance(1e-3));
-    case.samples = usize::MAX;
-    let problem = Problem::new(&case);
+    let mut helmholtz = case(Workload::W1, (10.0, 0.0), Degrees::Tolerance(1e-3));
+    helmholtz.samples = usize::MAX;
+    fmm3d_measures(world, &helmholtz, 1e-3);
+    let mut yukawa = Case::defaults(
+        Workload::W1n { n: 2000 },
+        (0.0, 30.0),
+        Degrees::Tolerance(1e-6),
+    );
+    yukawa.charges = ChargeKind::Real;
+    yukawa.samples = usize::MAX;
+    let problem = Problem::new(&yukawa);
+    assert!(problem.complex_charges(0).iter().all(|q| q.im == 0.0));
+    let bytes = problem_bytes(&problem, 0, SEED);
+    let charges = &bytes[bytes.len() - 16 * problem.len() - 8 * problem.sample.len()..];
+    assert!(
+        charges
+            .as_chunks::<16>()
+            .0
+            .iter()
+            .take(problem.len())
+            .all(|q| q[8..] == 0.0f64.to_le_bytes()),
+        "a real charge's imaginary part in the problem file is not 0"
+    );
+    fmm3d_measures(world, &yukawa, 1e-6);
+}
+
+/// [`check_fmm3d_measures`] on one case, every point sampled, our errors within `epsilon`.
+fn fmm3d_measures(world: &SimpleCommunicator, case: &Case, epsilon: f64) {
+    let problem = Problem::new(case);
     assert_eq!(problem.sample.len(), problem.len());
-    let oracle = Oracle::sharded(complex_k(&case), &problem, true, 2, world);
+    let oracle = Oracle::sharded(complex_k(case), &problem, true, 2, world);
     // The direct sum at every point, in point order (the samples are a permutation).
     let zero = tetraleaf_math::Complex::new(0.0, 0.0);
     let mut direct = Values {
@@ -627,7 +655,7 @@ fn check_fmm3d_measures(world: &SimpleCommunicator) {
     assert_eq!(full, direct);
     assert_eq!(sample_errors(&sampled, &oracle, 0), [0.0, 0.0]);
 
-    let ours = run_output(&case, &problem, &oracle, 2, world).expect("the FMM runs");
+    let ours = run_output(case, &problem, &oracle, 2, world).expect("the FMM runs");
     let grid = Grid {
         domain: ours.domain,
         level: ours.row.levels - 1,
@@ -641,7 +669,7 @@ fn check_fmm3d_measures(world: &SimpleCommunicator) {
             "{:?} against {at_samples:?}",
             check.errors
         );
-        assert!(check.errors[j] > 0.0 && check.errors[j] <= 1e-3);
+        assert!(check.errors[j] > 0.0 && check.errors[j] <= epsilon);
     }
     // One entry per box that holds a point; the worst at least the ℓ2 error.
     let mut occupied: Vec<u64> = problem.points.iter().map(|&x| grid.box_of(x)).collect();
@@ -657,7 +685,7 @@ fn check_fmm3d_measures(world: &SimpleCommunicator) {
     );
     if world.size() > 1 {
         let one = SimpleCommunicator::self_comm();
-        let single = run_output(&case, &problem, &oracle, 2, &one).expect("the one-rank FMM runs");
+        let single = run_output(case, &problem, &oracle, 2, &one).expect("the one-rank FMM runs");
         let all = 0..problem.len();
         let alone = crosscheck(&single.output, 0, &problem, &all, &full, &grid, &one);
         assert_eq!(alone.boxes, check.boxes, "ranks change the box errors");

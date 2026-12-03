@@ -999,6 +999,15 @@ plan, within ε). `tools/helmholtz/ch2-1d3c2-runs.sh` runs the task's stages (`a
 starts outside the launch's process group), `ch2-1d3c2-tables.py` makes the report's tables (`time`, `sweep`,
 `accuracy`, `fixed`, `worst`). Its report is `results/helmholtz-ch2-1d3c2.md`.
 
+Helmholtz CH2.5 (Yukawa beside FMM3D; docs/helmholtz/tasks/CH2.5.md) added `--leaf-size n` to
+`helmholtz_fmm3d compare` (`Case::max_points_per_leaf`, a line "Leaf size:" under the header) and a
+Yukawa case to `check_fmm3d_measures` (W1's sphere at 2,000 points, κD = 30, real charges,
+`Case::defaults` at 10⁻⁶: the problem file's charges real, the crosscheck against the direct sum at
+every point equal to our errors). `tools/fmm3d/run.sh helmholtz` takes a purely imaginary kD
+(`<workload>@i<κD>`), `H_CHARGES` and `H_LEAF_SIZE`; `tools/helmholtz/ch2-5-runs.sh` runs the task's
+stages (`smoke`, `gate-w1`, `gate-w3`, `worst`, `controls`), `ch2-5-tables.py` makes the report's
+tables (`gate`, `cross`, `time`). Its report is `results/helmholtz-ch2-5.md`.
+
 Since Phase 3, building this crate, and so `cargo test -p tetraleaf-validate`, needs an MPI
 installation. Tests that run an FMM initialise MPI, at most one test per test
 executable (`tests/fmm_accuracy.rs`; `tests/helmholtz_accuracy.rs`; `tests/scaling.rs`, the smoke run of the `scaling`

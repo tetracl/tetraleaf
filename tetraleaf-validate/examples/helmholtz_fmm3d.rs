@@ -77,6 +77,10 @@
 //! through `Case::degree_rule`, the tolerance and every other setting unchanged), named in the
 //! header's settings.
 //!
+//! Helmholtz CH2.5 added to `compare` `--leaf-size n` (`Case::max_points_per_leaf`; the library's
+//! when absent), named in a line "Leaf size:" under the header; Yukawa runs as `--kd 0 --kim κD`
+//! (with `--charges real`, its real path), as it did before.
+//!
 //! Run in release mode, on any number of ranks for `compare` (each rank passes a
 //! contiguous block of the points, rank 0 prints), with one BLAS thread. One charge
 //! vector, gradients on. Timings are wall times on this machine: ours the build and the
@@ -120,6 +124,7 @@ struct Arguments {
     p2p: P2pChoice,
     evaluations: usize,
     c_leaf: Option<f64>,
+    leaf_size: Option<usize>,
     degree_rule: Option<DegreeRule>,
 }
 
@@ -133,7 +138,7 @@ fn arguments() -> Arguments {
              [--settings harness|defaults] [--samples n] [--out FILE] \
              [--eps e,…] [--fmm3d label=PREFIX,…] [--reference e] [--problem FILE] \
              [--threads t] [--oracle-threads t] [--p2p auto|reference|<isa>] \
-             [--evaluations n] [--c-leaf c] [--rule calibrated|ch4-3c3]; got {args:?}"
+             [--evaluations n] [--c-leaf c] [--leaf-size n] [--rule calibrated|ch4-3c3]; got {args:?}"
         );
         std::process::exit(2);
     };
@@ -159,6 +164,7 @@ fn arguments() -> Arguments {
         p2p: P2pChoice::Auto,
         evaluations: 1,
         c_leaf: None,
+        leaf_size: None,
         degree_rule: None,
     };
     while let [flag, value, tail @ ..] = rest {
@@ -234,6 +240,12 @@ fn arguments() -> Arguments {
                 .ok()
                 .filter(|c| c.is_finite() && *c > 0.0)
                 .map(|c| parsed.c_leaf = Some(c))
+                .is_some(),
+            "--leaf-size" => value
+                .parse::<usize>()
+                .ok()
+                .filter(|&n| n > 0)
+                .map(|n| parsed.leaf_size = Some(n))
                 .is_some(),
             "--rule" => match value.as_str() {
                 "calibrated" => Some(None),
@@ -598,6 +610,7 @@ fn main() {
     case.evaluations = arguments.evaluations;
     case.c_leaf = arguments.c_leaf.or(case.c_leaf);
     case.degree_rule = arguments.degree_rule;
+    case.max_points_per_leaf = arguments.leaf_size.or(case.max_points_per_leaf);
     let problem = Problem::new(&case);
     let bytes = problem_bytes(&problem, 0, SEED);
     if arguments.step == "problem" {
@@ -701,6 +714,9 @@ fn main() {
                 ""
             },
         );
+        if let Some(n) = arguments.leaf_size {
+            println!("Leaf size: {n} points per leaf (`--leaf-size`)");
+        }
         if let Some((token, run)) = &reference {
             let e = sample_errors(&run.sampled, &oracle, 0);
             let time = run

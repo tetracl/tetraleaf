@@ -1535,7 +1535,7 @@ octave's warm build saves 6–12 % of their time; the same k again saves them wh
 | R9 | f32 | phases and high degrees out of f32's range; the bound of Section 3.6 5·10⁸ times larger | f64 first; f32 only by measurement (S6, D3) |
 | R10 | Table build time in frequency sweeps | build dominates short solves | build cost reported per k; per-level cache keys so octave sweeps rebuild one level; interpolated transfer functions if S6 allows |
 | R11 | Laplace code made generic for sharing | a lost bit or a slower Laplace path; re-verification on three machines | constraint 1 of Section 2, shown in the pull request; extraction only with a second user (Section 6.2); copies as the fallback |
-| R12 | FMM3D for purely imaginary zk | an unreliable reference for Yukawa | checked in CH1.4 against our direct sum: reliable for κD ≤ 30 at every eps and for eps ≥ 10⁻⁶ at larger κD (to 1.7×); misses by up to 12,000× at κD 50–300 with eps 10⁻⁹ and 10⁻¹² (N = 10⁶); CH2.5 and CH5.3 compare only where it met its eps (amended at H1.G) |
+| R12 | FMM3D for purely imaginary zk | an unreliable reference for Yukawa | checked in CH1.4 against our direct sum: reliable for κD ≤ 30 at every eps and for eps ≥ 10⁻⁶ at larger κD (to 1.7×); misses by up to 12,000× at κD 50–300 with eps 10⁻⁹ and 10⁻¹² (N = 10⁶); CH2.5 and CH5.3 compare only where it met its eps (amended at H1.G); measured on random charges: on W1's constant density, whose ∇φ is small at the targets, its ∇φ misses inside that region (up to 33× at κD = 100 and 10⁻⁶, φ within eps), and at κD = 1000 and 10⁻⁸, where CH1.4 found every eps met, it misses by 1.56× (CH2.5; amended at CH2.5) |
 | R13 | FMM3D's Helmholtz normalisation or sign convention differs from §3.15 | false failures, or a wrong convention adopted to match | identified on two points in CH1.4 before §3.15 is signed off; the driver scales by what it finds and stops on anything else, as T9's |
 | R14 | cubek-fft's limits: powers of two only, twiddles by cos and sin in every butterfly, f64 complex untested upstream | padding costs memory and M2L time; in f64 the twiddles may cancel the gain; unknown f64 accuracy | spike S5; upstream contributions (twiddle tables, radix 3 and 5); the transform as a GEMM as the fallback |
 | R15 | FFT plans and determinism | plans that depend on batch shape, `Measure` or `Patient` plans, alignment-dependent plans, FFTW's threads, wisdom planned or imported by an embedding application on some ranks, or ranks with different FFTW builds or SIMD support change bits between runs, ranks or thread counts | per-box plans (Section 6.7); `Rigor::Estimate` and no wisdom; aligned buffers in class 0; no FFTW threads; plan fingerprints all-gathered at build, with the product on every rank where they differ; one FFTW build per machine (CHR.4); S9; RLST's determinism tests |
@@ -1614,7 +1614,9 @@ most 76.3 ε, W2 with the constant density at kD = 500 and 10⁻⁷, on both mac
 tetraleaf-validate/results/helmholtz-ch4-8b.md §1 and docs/helmholtz/gates/H4.md §0.3; each the
 largest at the reference's targets, a sample maximum). ε is relative to ‖φ_ref‖, so a field that
 cancels at the targets (W1's constant density near kD = 2πn, where the single layer vanishes on the
-sphere) raises φ's relative error; ∇φ is the safer measure there. ε stays the relative ℓ2 tolerance, on which
+sphere) raises φ's relative error, and ∇φ is the safer measure there; which of φ and ∇φ is the safer
+measure depends on the field: under Yukawa, on the same density, it is φ, whose ‖∇φ‖ is small at the
+targets (CH2.5: FMM3D's ∇φ misses its eps by up to 33×, its φ within; amended at CH2.5). ε stays the relative ℓ2 tolerance, on which
 the degree rule is calibrated; pointwise the errors reach 10–60 ε near box corners, where the
 truncation is largest (tetraleaf-validate/results/helmholtz-ch4-0b.md), and a worst box above
 100 ε within D1 is a finding as an ℓ2 miss is. CH4.4's "no error concentrated at a class
@@ -1668,7 +1670,11 @@ looser of the two accuracies, and the sampled direct sum stays the primary measu
 boxes of 8 wavelengths (amended at CH0.4; 32 by its documentation) FMM3D uses point and
 shoot, slower but still accurate. For purely imaginary zk (the Yukawa case) CH1.4 found it
 accurate at κD ≤ 30 for every eps and at eps ≥ 10⁻⁶ beyond (to 1.7×), and not at κD 50–300
-with eps 10⁻⁹ and 10⁻¹² (risk R12; amended at H1.G). At eps = 10⁻³
+with eps 10⁻⁹ and 10⁻¹² (risk R12; amended at H1.G). CH1.4 measured random charges: on W1's
+constant density, whose ∇φ is small at the targets, FMM3D's ∇φ misses inside that region (up to
+33× at κD = 100 and 10⁻⁶, its φ within eps), and at κD = 1000 and 10⁻⁸ it misses by 1.56×, where
+CH1.4 found every eps met (CH2.5, tetraleaf-validate/results/helmholtz-ch2-5.md §2, §4; amended at
+CH2.5). At eps = 10⁻³
 (its iprec 1) FMM3D missed ε on three cases at kD = 100, W1, W3 and the W4 cube
 (1.23–2.03·10⁻³; CH6.2d), so comparisons of time are at matched accuracy, FMM3D's eps chosen
 by its error, not at the same requested eps (amended at H6.G).
@@ -1682,7 +1688,7 @@ by its error, not at the same requested eps (amended at H6.G).
 | H3 (CH3.6) | RCR on every level: W1, W3 and W4 for kD ≤ 100, and W1 at kD = 500 | real |
 | H6 (CH6.2) | the exponential M2L against `hfmm3d`'s, which uses the same M2L up to boxes of 8 wavelengths (amended at CH0.4): per-level accuracy and time; met at 10⁻³ and 10⁻⁶ (CH6.2d), 10⁻⁷ and 10⁻⁸ in CH9.1 (amended at H6.G) | real |
 | H4 (CH4.4, CH4.5) | W1 to kD = 1000, W2 to 500, W3 to 200, with the levels and classes mapped; then matched accuracy | real |
-| H5 (CH5.3) | the (Re kD, Im kD) grid on W1 | complex |
+| H5 (CH5.3) | the (Re kD, Im kD) grid on W1, φ and ∇φ both read, since which is the safer measure depends on the field (amended at CH2.5) | complex |
 | H7 (CH7.6) | the device path at matched accuracy | real, complex |
 
 ## 10. Phased plan
@@ -2225,6 +2231,12 @@ these.
   Yukawa takes the waves by a cost model per machine class on the wave count, after the plan; no 5π bound
   on Yukawa; the V rule prices candidates as the Batched rule's M2L; the halving off the list). The V
   rule's pricing by the M2L the operator runs, left to CH2.1d3c, needs no proposal text.
+- **Amended at CH2.5, 2026-12-03** (`tetraleaf-validate/results/helmholtz-ch2-5.md` §7; PR #295, its
+  questions 1 and 2, signed off by the user, "Q1 and 2 as recommended"): Section 8, R12 (measured on
+  random charges; on W1's constant density FMM3D's ∇φ misses inside the reliable region, up to 33×;
+  at κD = 1000 and 10⁻⁸ a 1.56× miss); Section 9.1, which of φ and ∇φ is the safer measure depends on
+  the field (φ under Yukawa on that density); Section 9.2, "Limits" and the H5 row (CH5.3 reads both).
+  Question 2 (the acceptance as read) needs no proposal text.
 
 ## Appendix B. The stability check behind Section 3.6
 
