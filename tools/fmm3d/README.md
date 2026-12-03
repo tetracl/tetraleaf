@@ -193,6 +193,20 @@ Helmholtz CH4.4a (docs/helmholtz/tasks/CH4.4a.md) added:
 `tools/helmholtz/ch4-4a-runs.sh` runs CH4.4a's stages through this step, and
 `tools/helmholtz/ch4-4a-tables.py` makes its report's tables.
 
+Helmholtz CH2.5 (docs/helmholtz/tasks/CH2.5.md; report
+`tetraleaf-validate/results/helmholtz-ch2-5.md`), Yukawa beside FMM3D, added:
+
+- a purely imaginary k: a case's kD `i<x>` is k = i x (`w1:1000000@i30`): the driver gets
+  `ZK_RE ZK_IM` = `0 x`, `problem` and `compare` `--kd 0 --kim x`, the names `kdi<x>`
+  (`h-w1-n1000000-kdi30-real.bin`); every other kD as before;
+- `H_CHARGES`: `complex` (the default, §9.1's and CH3.6's) or `real` (Yukawa's real path), to
+  `problem` and `compare`, the problem's and the case's names ending in `-real`;
+- `H_LEAF_SIZE`: our points per leaf (`compare --leaf-size n`; empty, the library's, by
+  default), the case's names ending in `-n<n>` (the problem file is the same).
+
+`tools/helmholtz/ch2-5-runs.sh` runs CH2.5's stages through this step, and
+`tools/helmholtz/ch2-5-tables.py` makes its report's tables.
+
 ```sh
 FMM3D_ROOT=... tools/fmm3d/build.sh driver          # relink for the driver's FULL output
 FMM3D_ROOT=... H_CASES='w1@10 w1@30' tools/fmm3d/run.sh helmholtz

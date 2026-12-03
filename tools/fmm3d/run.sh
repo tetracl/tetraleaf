@@ -59,7 +59,10 @@
 #             in /<density> (random, planewave or constant: helmholtz_fmm3d's --density,
 #             in the problem file and the names); the driver runs once per eps under
 #             tools/fmm3d/maxrss.py, which appends `maxrss: token=<eps> kb=<n>` to its
-#             log, FMM3D's peak memory at that eps (H_MAXRSS=0: one launch, no memory)
+#             log, FMM3D's peak memory at that eps (H_MAXRSS=0: one launch, no memory).
+#             Helmholtz CH2.5: a kD i<x> is purely imaginary, k = i x (Yukawa; the driver's
+#             k is 0 x, ours --kd 0 --kim x, the names kdi<x>); H_CHARGES and H_LEAF_SIZE
+#             below
 #
 # Every launch's file starts with the command, the machine (CPU, the variant's
 # build-info.txt) and, under Slurm, the job, or elsewhere the load before; macOS waits for
@@ -105,6 +108,10 @@
 #               defaults (the library's every default; Helmholtz CH4.4a)
 #   H_MAXRSS    1 (default): the driver once per eps under tools/fmm3d/maxrss.py; 0: once
 #               at every eps, no memory (CH3.6's)
+#   H_CHARGES   complex (default, §9.1's and CH3.6's) or real (Yukawa's real path; the
+#               problem's and the case's names end in -real), to problem and compare
+#   H_LEAF_SIZE ours: points per leaf (compare --leaf-size; default empty, the library's;
+#               the case's names end in -n<n>, the problem's do not)
 #   DRY_RUN     if set, print the commands only
 
 set -eu
@@ -150,6 +157,8 @@ H_REFERENCE=${H_REFERENCE:-1e-12}
 H_P2P=${H_P2P:-auto}
 H_SETTINGS=${H_SETTINGS:-harness}
 H_MAXRSS=${H_MAXRSS:-1}
+H_CHARGES=${H_CHARGES:-complex}
+H_LEAF_SIZE=${H_LEAF_SIZE:-}
 TIMEOUT=${TIMEOUT:-7200}
 QUIET=${QUIET:-200}
 case "$(uname -s)" in
@@ -341,16 +350,26 @@ helmholtz_case() {
     case "$kd" in
     */*) density=${kd#*/} kd=${kd%/*} dtag=-$density ;;
     esac
-    name=$(echo "$workload" | sed 's/:/-n/')-kd$kd$dtag$suffix
+    # Helmholtz CH2.5: kD i<x> is k = i x; ktag keeps the case's kD as written in the names.
+    ktag=$kd kre=$kd kim=0
+    case "$kd" in
+    i*) kre=0 kim=${kd#i} ;;
+    esac
+    ctag='' ltag='' leaf=''
+    if [ "$H_CHARGES" = real ]; then ctag=-real; fi
+    if [ -n "$H_LEAF_SIZE" ]; then ltag=-n$H_LEAF_SIZE leaf="--leaf-size $H_LEAF_SIZE"; fi
+    qtag=$dtag$ctag
+    name=$(echo "$workload" | sed 's/:/-n/')-kd$ktag$qtag$ltag$suffix
     ranks=${split%x*} threads=${split#*x}
-    prob=$PROBLEMS/h-$(echo "$workload" | sed 's/:/-n/')-kd$kd$dtag.bin
+    prob=$PROBLEMS/h-$(echo "$workload" | sed 's/:/-n/')-kd$ktag$qtag.bin
     mkdir -p "$OUT/h"
     if [ -n "${DRY_RUN:-}" ]; then
-        echo "helmholtz $name: $prob, ours $ranks x $threads, FMM3D on $fthreads threads"
+        echo "helmholtz $name: $prob, k = $kre + ${kim}i, $H_CHARGES charges${leaf:+, $leaf}, ours $ranks x $threads, FMM3D on $fthreads threads"
         return
     fi
     if [ ! -f "$prob" ]; then
-        "$hexe" problem --workload "$workload" --kd "$kd" --density "$density" --out "$prob" |
+        "$hexe" problem --workload "$workload" --kd "$kre" --kim "$kim" --density "$density" \
+            --charges "$H_CHARGES" --out "$prob" |
             tee -a "$OUT/problems.txt"
     fi
     labels= first=1
@@ -361,9 +380,9 @@ helmholtz_case() {
         driver=$FMM3D_ROOT/$variant/bin/fmm3d_driver
         if [ "$H_MAXRSS" = 1 ]; then
             command="for t in ${tokens//,/ }: OMP_NUM_THREADS=$fthreads $limit python3 \
-tools/fmm3d/maxrss.py $pre.log token=\$t -- $driver helmholtz $prob $pre $kd 0 \$t 1 1"
+tools/fmm3d/maxrss.py $pre.log token=\$t -- $driver helmholtz $prob $pre $kre $kim \$t 1 1"
         else
-            command="OMP_NUM_THREADS=$fthreads $limit $driver helmholtz $prob $pre $kd 0 $tokens 1 1"
+            command="OMP_NUM_THREADS=$fthreads $limit $driver helmholtz $prob $pre $kre $kim $tokens 1 1"
         fi
         echo "[$(date '+%H:%M:%S')] $name: $command"
         header "$pre.log" "$variant" "$command"
@@ -373,13 +392,13 @@ tools/fmm3d/maxrss.py $pre.log token=\$t -- $driver helmholtz $prob $pre $kd 0 \
                 rm -f "$pre-$t.out" "$pre-$t.full.out"
                 # shellcheck disable=SC2086 # $limit is a command and its argument, or empty
                 OMP_NUM_THREADS=$fthreads $limit python3 tools/fmm3d/maxrss.py "$pre.log" "token=$t" -- \
-                    "$driver" helmholtz "$prob" "$pre" "$kd" 0 "$t" 1 1 >>"$pre.log" 2>&1 ||
+                    "$driver" helmholtz "$prob" "$pre" "$kre" "$kim" "$t" 1 1 >>"$pre.log" 2>&1 ||
                     echo "FAILED: FMM3D $variant at $t" | tee -a "$pre.log"
             done
         else
             for t in ${tokens//,/ }; do rm -f "$pre-$t.out" "$pre-$t.full.out"; done
             # shellcheck disable=SC2086 # $limit is a command and its argument, or empty
-            OMP_NUM_THREADS=$fthreads $limit "$driver" helmholtz "$prob" "$pre" "$kd" 0 "$tokens" 1 1 \
+            OMP_NUM_THREADS=$fthreads $limit "$driver" helmholtz "$prob" "$pre" "$kre" "$kim" "$tokens" 1 1 \
                 >>"$pre.log" 2>&1 || echo "FAILED: FMM3D $variant" | tee -a "$pre.log"
         fi
         labels="$labels,$variant=$pre"
@@ -396,15 +415,16 @@ tools/fmm3d/maxrss.py $pre.log token=\$t -- $driver helmholtz $prob $pre $kd 0 \
     ref=
     if [ "$withref" = 1 ]; then ref="--reference $H_REFERENCE"; fi
     file=$OUT/helmholtz-$name.md
-    command="$limit mpirun $flags -n $ranks $hexe compare --workload $workload --kd $kd \
---density $density --settings $H_SETTINGS --eps $H_EPS --fmm3d ${labels#,} $ref --problem $prob \
---threads $threads --p2p $H_P2P"
+    command="$limit mpirun $flags -n $ranks $hexe compare --workload $workload --kd $kre --kim $kim \
+--density $density --charges $H_CHARGES --settings $H_SETTINGS --eps $H_EPS --fmm3d ${labels#,} \
+$ref $leaf --problem $prob --threads $threads --p2p $H_P2P"
     echo "[$(date '+%H:%M:%S')] $name: $command"
     header "$OUT/helmholtz-$name.log" "${VARIANTS%% *}" "$command"
-    # shellcheck disable=SC2086 # the flags and $ref are words, $limit a command or empty
-    $limit mpirun $flags -n "$ranks" "$hexe" compare --workload "$workload" --kd "$kd" \
-        --density "$density" --settings "$H_SETTINGS" --eps "$H_EPS" --fmm3d "${labels#,}" $ref \
-        --problem "$prob" --threads "$threads" --p2p "$H_P2P" >"$file" 2>>"$OUT/helmholtz-$name.log" ||
+    # shellcheck disable=SC2086 # the flags, $ref and $leaf are words, $limit a command or empty
+    $limit mpirun $flags -n "$ranks" "$hexe" compare --workload "$workload" --kd "$kre" --kim "$kim" \
+        --density "$density" --charges "$H_CHARGES" --settings "$H_SETTINGS" --eps "$H_EPS" \
+        --fmm3d "${labels#,}" $ref $leaf --problem "$prob" --threads "$threads" --p2p "$H_P2P" \
+        >"$file" 2>>"$OUT/helmholtz-$name.log" ||
         echo "FAILED: ours (exit $?)" | tee -a "$file"
     if [ "$os" != slurm ]; then
         echo "load after ($(date '+%Y-%m-%d %H:%M:%S')): $(uptime)" >>"$OUT/helmholtz-$name.log"
