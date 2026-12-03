@@ -198,7 +198,8 @@ Helmholtz CH2.5 (docs/helmholtz/tasks/CH2.5.md; report
 
 - a purely imaginary k: a case's kD `i<x>` is k = i x (`w1:1000000@i30`): the driver gets
   `ZK_RE ZK_IM` = `0 x`, `problem` and `compare` `--kd 0 --kim x`, the names `kdi<x>`
-  (`h-w1-n1000000-kdi30-real.bin`); every other kD as before;
+  (`h-w1-n1000000-kdi30-real.bin`); W1, W2 and W3 only at a fixed N (`w1:<n>`: they take N from Re kD,
+  and a case without one is refused); every other kD as before;
 - `H_CHARGES`: `complex` (the default, §9.1's and CH3.6's) or `real` (Yukawa's real path), to
   `problem` and `compare`, the problem's and the case's names ending in `-real`;
 - `H_LEAF_SIZE`: our points per leaf (`compare --leaf-size n`; empty, the library's, by

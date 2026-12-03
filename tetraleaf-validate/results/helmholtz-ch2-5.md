@@ -19,7 +19,8 @@ with k = iκ (`<workload>@i<κD>`), a release build, rustc 1.99.0 and BLAS threa
 (CH3.6's split) under the library's defaults (`--settings defaults`: Yukawa's degree rule with CH2.3d2's
 term, pruning at θ_D = 0.01, Auto's Yukawa M2L, the V, W and X rules of the cost model), FMM3D on 40
 OpenMP threads. Charges are real (Yukawa's real path, §9.1) but in `controls`, which has §9.1's complex
-charges. Raw outputs: `fmm-archive/kathleen/ch2-5/` beside the repository (never in it).
+charges. Raw outputs: `fmm-archive/kathleen/ch2-5/` beside the repository (never in it); the M6's smoke run and
+`helmholtz_boxes` runs in `fmm-archive/m6/ch2-5/`.
 
 ## Summary
 
@@ -31,8 +32,10 @@ charges. Raw outputs: `fmm-archive/kathleen/ch2-5/` beside the repository (never
   the same sampled direct sum over κ D on W1 and W3, and the full-target crosscheck".
 - **FMM3D in R12's region.** CH1.4's sign-off limits the comparison to κD ≤ 30 at every eps and eps ≥ 10⁻⁶
   beyond. There FMM3D meets 2× its eps at all 84 gate points (random charges), the largest 1.17× (W3 at
-  κD = 100, 10⁻⁶), as R12 found (1.68× at most). Outside it, at 10⁻⁸ and κD = 100–1000, it misses its eps
-  seven times, up to 15.6× (W3 at κD = 100), as R12 predicted.
+  κD = 100, 10⁻⁶), as R12 found (1.68× at most). Outside it, at 10⁻⁸, it misses its eps seven times: at
+  κD = 100 and 300 as R12 predicted (up to 15.6×, W3 at κD = 100), and at κD = 1000 on W1 (default, 1.56 eps,
+  its worst box 530 eps against an accurate reference), where R12 found every eps met (random complex
+  charges at 10⁻⁹ and 10⁻¹²): new, outside the compared region (question 1).
 - **New: FMM3D misses inside R12's region on the constant density.** On W1's constant density at 10⁵ points
   (CH2.3d2's worst-box case), FMM3D's ∇φ misses its eps at κD = 30 (4.75× default, 3.07× fastker at 10⁻³)
   and at κD = 100 (5.07× and 4.20× at 10⁻³, 29.1× and 32.7× at 10⁻⁶); its φ stays within eps (at most
@@ -46,8 +49,9 @@ charges. Raw outputs: `fmm-archive/kathleen/ch2-5/` beside the repository (never
   5.5·10⁻⁹, R12) limits the crosscheck, and it is read as the reference's.
 - **CH2.3d2's worst box is not reproduced under today's defaults.** CH2.3d2 recorded 86.5 ε on W1@16's
   constant density at κD = 500, 10⁻⁸. Today's defaults give 0.22 ε there, in the crosscheck on Kathleen
-  and in our own box measure on the M6 (the same degrees on both). The defaults' M2L on Yukawa changed
-  since (CH2.1d2–CH2.1d3c2); the cause was not isolated (§4).
+  and in our own box measure on the M6 (the same degrees on both). CH2.1d3b's report already records the
+  worst box on these trees falling from 70.51 ε to 36.05 ε when Auto took waves on Yukawa; CH2.3d2's
+  "at most 86.5 ε" is superseded under today's defaults (§4).
 - **Times, at the same requested ε** (not matched accuracy; §9.2 asks that only of CH4.5 and CH7.6): on
   the gate's 10⁶ points ours (build plus one evaluation) takes 0.60–2.13 s, 0.11–0.72× FMM3D default's call
   and 0.27–0.78× fastker's. On the worst-box case's 10⁵ points our build (0.23–0.38 s) dominates, and ours
@@ -73,10 +77,13 @@ As CH3.6 ([helmholtz-ch3-6.md](helmholtz-ch3-6.md) §1), at k = iκ:
 - **Gated:** ours within ε at the samples. **Compared:** FMM3D in R12's region (CH1.4 report §5, question 2,
   signed off 2026-10-28), within 2× its eps. **Reported:** FMM3D outside the region, both codes' times.
 - **The reference's limit.** At κD 50–300, FMM3D's 10⁻¹² is about 10⁻⁸ (R12). The tables mark a case × ε
-  "ref-limited" where the reference's own error at the samples exceeds ε/100: a worst box stands 10–60×
-  above the ℓ2 error, so such a reference can put about ε into a box. On the one case checked both ways
-  (W1@16 at κD = 300, §4) the mark is right: at 10⁻⁶ ("run") the crosscheck gives our own measure's 36.05
-  ε, at 10⁻⁸ ("ref-limited") 44.1 ε against our own measure's 6.20 ε.
+  "ref-limited" where the reference's own error at the samples exceeds ε/100: a worst box stands up to
+  about 200× above the ℓ2 error here (ours 195× on W1@16 at κD = 300, 10⁻⁶), so such a reference can put
+  ε or more into a box. Where the mark is set, two runs more accurate than the reference show the
+  reference itself: on W1@16 at κD = 300, ours at 10⁻⁸ and FMM3D fastker at 10⁻⁶ and 10⁻⁸ have the same
+  all-target ∇φ (1.14·10⁻⁸) and worst box (44.10 and 44.11 ε at 10⁻⁸), and our own measure gives 6.20 ε
+  there. Where it is not set, the same case at 10⁻⁶ gives our own measure's 36.05 ε to the digit; that
+  case passes the threshold by 1.26× only (the reference's ∇φ error 7.9·10⁻⁹ against 10⁻⁸).
 
 ## 2. Within ε: the gate
 
@@ -263,10 +270,11 @@ Where the reference is not limiting, the worst box: ours at most 36 ε, FMM3D de
   R12's region at 1.77 eps (real charges: 2.01).
 - **FMM3D on the constant density** misses its eps in ∇φ at κD = 30 and 100 inside R12's region (bold in the
   table; φ within eps), its all-target ∇φ up to 32.3 eps and its worst box up to 602 eps (κD = 100, 10⁻⁶).
-  W1's constant density makes ∇φ cancel on the sphere (as for Laplace, the single layer's field is nearly
-  constant inside), so §9.1's relative norm divides by a small ‖∇φ‖. Ours meets ε in that norm everywhere
-  (at most 0.191 ε). R12's region was found on random charges (CH1.4 §4); this density lies
-  outside what it covered.
+  On this density ‖∇φ‖ is small at the targets against ‖φ‖ (FMM3D's own 10⁻¹² output errs 45× more in ∇φ
+  than in φ at κD = 100), so §9.1's relative norm divides by a small ‖∇φ‖; the miss grows with κD. Ours
+  meets ε in that norm everywhere (at most 0.191 ε). R12's region was found on random charges (CH1.4 §4);
+  this density lies outside what it covered. FMM3D did not run this density at real k, so the miss is not
+  shown to be particular to imaginary zk.
 - **Our worst box against our own direct sum.** On Kathleen, CH2.1d3c2's `worst` stage (job 687210,
   `helmholtz_boxes --m2l defaults`, the direct sum at every point, 1 × 40, the same degrees by level) gave
   0.13 / 36.05 ε at κD = 300, 10⁻⁶; the crosscheck here gives the same 0.13 / 36.05 ε, against an independent
@@ -274,9 +282,10 @@ Where the reference is not limiting, the worst box: ours at most 36 ε, FMM3D de
 - **κD = 500, 10⁻⁸.** CH2.3d2's 86.5 ε (job 686506, the defaults of 2026-12-01) is not reproduced: the
   crosscheck gives 0.22 ε, and so does `helmholtz_boxes` with our direct sum at every point on the M6 under
   today's defaults (1 × 6, degrees 0×2, 24×2, 32, 34, 36, the same as Kathleen's; 10⁻⁶ and 10⁻⁷ 0.00 and
-  0.03 ε). Between the two, the defaults' M2L on Yukawa changed (CH2.1d2–CH2.1d3c2: waves, Batched, the near
-  rules); this task did not isolate which change moved the box. CH2.3d2's other cells of W1@16 (70.5 ε at
-  κD = 300) are likewise below their record (36.05 ε at 10⁻⁶ under today's defaults on Kathleen).
+  0.03 ε). CH2.1d3b's report (§0) records the worst box on these trees (κD 3–1000 without 400 and 500)
+  falling from 70.51 ε (CH2.1d3a, unchanged from CH2.3d2) to 36.05 ε once Auto took waves on Yukawa; κD = 500
+  follows it. CH2.3d2's "at most 86.5 ε" is superseded: under today's defaults the worst box of W1@16 is
+  36.05 ε (κD = 300, 10⁻⁶, AVX-512).
 - **The machine class moves a level's M2L.** On the M6 (NEON) the same W1@16 case at κD = 300, 10⁻⁶ runs
   level 5 on waves at p_w = 32 (degrees 0×2, 15, 18, 32×2, 24), Kathleen (AVX-512) on RCR at 23: the worst box
   is 0.32 ε on the M6 and 36.05 ε on Kathleen. Auto's Yukawa wave choice reads the machine class's costs
@@ -378,12 +387,16 @@ Kathleen (Open MPI 4.1.6) every table is whole.
 
 ## 7. Questions for sign-off
 
-1. **R12 on cancelling fields.** CH1.4 found FMM3D reliable for imaginary zk at κD ≤ 30 and at eps ≥ 10⁻⁶
-   beyond, on random charges. On W1's constant density its ∇φ misses inside that region by up to 33× (§4);
-   its φ stays within eps. Recommendation: amend the proposal's R12 row and §9.2's limits with this ("on
-   random charges; on a field that cancels at the targets, W1's constant density, FMM3D's ∇φ misses
-   inside the region, up to 33× at κD = 100"), with the same note for CH5.3's grid; ours is gated on the
-   direct sum alone, so no rule changes. Alternative: leave the proposal and keep the finding in this report.
+1. **R12 on cancelling fields, and at κD = 1000.** CH1.4 found FMM3D reliable for imaginary zk at κD ≤ 30
+   and at eps ≥ 10⁻⁶ beyond, on random charges. On W1's constant density its ∇φ misses inside that region
+   by up to 33× (§4); its φ stays within eps. Beyond the region, W1 at κD = 1000 and 10⁻⁸ misses (1.56 eps,
+   §2), where CH1.4 found every eps met. Recommendation: amend the proposal's R12 row and §9.2's limits
+   ("measured on random charges; on a field whose ∇φ is small at the targets, W1's constant density,
+   FMM3D's ∇φ misses inside the region, up to 33× at κD = 100; at κD = 1000 and 10⁻⁸ it misses by 1.56×"),
+   and §9.1's sentence "∇φ is the safer measure there" (W1's constant density at real k, where φ cancels)
+   with "which of φ and ∇φ is the safer measure depends on the field: under Yukawa it is φ (CH2.5)", with
+   the same note for CH5.3's grid. Ours is gated on the direct sum alone, so no rule changes. Alternative:
+   leave the proposal and keep the findings in this report.
 2. **The acceptance as read** (CH3.6's reading, carried to k = iκ): both codes at the same requested ε,
    ours gated within ε at the samples (48 of 48, and 69 of 69 with the extra stages), FMM3D compared in R12's
    region and reported outside it, the crosscheck read only where the reference is below ε/100, times at

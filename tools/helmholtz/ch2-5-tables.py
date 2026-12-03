@@ -13,8 +13,8 @@ Tables:
   cross    per case and ε: the full-target crosscheck against FMM3D's first variant at 10⁻¹², with
            the reference's own error at the samples: the all-target ℓ2 errors over ε and the worst
            box over ε, ours and FMM3D default's (fastker's are in the case files); "ref-limited" where the reference's sampled error is above
-           ε/100 (a worst box stands 10–60× above the ℓ2 error, so such a reference can put about ε
-           into a box), so that the crosscheck shows the reference rather than the run
+           ε/100 (a worst box stands up to about 200× above the ℓ2 error, so such a reference can put
+           ε or more into a box), so that the crosscheck shows the reference rather than the run
   time     per case and ε: our build, evaluation and both, FMM3D's call per variant (seconds), at
            the same requested ε (not matched accuracy)
 Python 3.9 standard library only.

@@ -61,8 +61,8 @@
 #             tools/fmm3d/maxrss.py, which appends `maxrss: token=<eps> kb=<n>` to its
 #             log, FMM3D's peak memory at that eps (H_MAXRSS=0: one launch, no memory).
 #             Helmholtz CH2.5: a kD i<x> is purely imaginary, k = i x (Yukawa; the driver's
-#             k is 0 x, ours --kd 0 --kim x, the names kdi<x>); H_CHARGES and H_LEAF_SIZE
-#             below
+#             k is 0 x, ours --kd 0 --kim x, the names kdi<x>; W1, W2 and W3 only at a
+#             fixed N, w1:<n>, since they take N from Re kD); H_CHARGES and H_LEAF_SIZE below
 #
 # Every launch's file starts with the command, the machine (CPU, the variant's
 # build-info.txt) and, under Slurm, the job, or elsewhere the load before; macOS waits for
@@ -354,6 +354,13 @@ helmholtz_case() {
     ktag=$kd kre=$kd kim=0
     case "$kd" in
     i*) kre=0 kim=${kd#i} ;;
+    esac
+    # W1, W2 and W3 take their N from Re kD, which is 0 here: an imaginary kD needs a fixed N.
+    case "$kd:$workload" in
+    i*:w1 | i*:w2 | i*:w3)
+        echo "run.sh: $1: an imaginary kD needs a fixed N ($workload:<n>)" >&2
+        return 1
+        ;;
     esac
     ctag='' ltag='' leaf=''
     if [ "$H_CHARGES" = real ]; then ctag=-real; fi
