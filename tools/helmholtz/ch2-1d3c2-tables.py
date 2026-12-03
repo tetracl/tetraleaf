@@ -7,6 +7,7 @@ priced by the M2L the operator runs; docs/helmholtz/tasks/CH2.1d3c2.md), from th
     python3 tools/helmholtz/ch2-1d3c2-tables.py sweep <dir>
     python3 tools/helmholtz/ch2-1d3c2-tables.py accuracy <dir>
     python3 tools/helmholtz/ch2-1d3c2-tables.py fixed <dir>
+    python3 tools/helmholtz/ch2-1d3c2-tables.py raised <dir>
     python3 tools/helmholtz/ch2-1d3c2-tables.py worst <before-dir> <dir>
 
 - `time` (the `time` and `sweep-large` stages): per case `chosen` over `before`, the evaluation and the
@@ -24,6 +25,10 @@ priced by the M2L the operator runs; docs/helmholtz/tasks/CH2.1d3c2.md), from th
   off's, above `NEAR_ERROR_BOUND` named.
 - `fixed`: the same under named Rotation and PlaneWave (the M2L per level fixed): the rules on against
   off. A PlaneWave run without a level with waves (κD = 1000) reports Rotation and counts once.
+- `raised` (the `raised` stage): named PlaneWave on Yukawa below 10⁻⁶, this branch (`planewave`: the
+  raised levels priced per box by Yukawa's own model) over `main` (`pwmain`: the complex path's per-box
+  cost): the evaluation and the build plus one evaluation, whether the output differs (checksums), the
+  errors' ratio.
 - `worst`: `helmholtz_boxes --m2l defaults` before (an earlier task's `worst`) and after (`--yukawa-v
   chosen`): the errors over ε and the worst box.
 
@@ -39,8 +44,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import common  # noqa: E402
 
 LAUNCH = re.compile(
-    r"(?P<stage>time|sweep|large)-(?P<p2p>[a-z0-9]+)-(?P<tree>.+)-(?P<kappa>[0-9.]+)-(?P<eps>1e-\d+)-"
-    r"(?P<setting>chosen|before|auto|planewave)-(?P<order>[ab])\.md"
+    r"(?P<stage>time|sweep|large|raised)-(?P<p2p>[a-z0-9]+)-(?P<tree>.+)-(?P<kappa>[0-9.]+)-(?P<eps>1e-\d+)-"
+    r"(?P<setting>chosen|before|auto|planewave|pwmain)-(?P<order>[ab])\.md"
 )
 
 TIME_NAMED = 1.05
@@ -178,6 +183,40 @@ def m2l_levels(m2l):
     return m2l.split("/")[0].split(" (")[0]
 
 
+def raised(directory):
+    """`raised`: named PlaneWave, this branch over `main`, per case."""
+    cases = defaultdict(lambda: defaultdict(list))
+    for m, path in launches(directory, {"raised"}):
+        rows = common.accuracy_rows(path)
+        t = run_times(path)
+        if t and rows:
+            cases[(m["tree"], float(m["kappa"]), m["eps"])][m["setting"]].append((t, rows[0]["checksum"]))
+    print("| tree | κD | ε | evaluate s (branch) | (main) | ratio | build + evaluate ratio | output | error ratio |")
+    print("| --- | ---: | --- | ---: | ---: | ---: | ---: | --- | ---: |")
+    changed, unchanged, errors = [], [], []
+    for (tree, kappa, eps), by in sorted(cases.items()):
+        if not by["planewave"] or not by["pwmain"]:
+            continue
+        b, m = [x[0] for x in by["planewave"]], [x[0] for x in by["pwmain"]]
+        e_b, e_m = mean([x[0] for x in b]), mean([x[0] for x in m])
+        total = (e_b + mean([x[1] for x in b])) / (e_m + mean([x[1] for x in m]))
+        same = by["planewave"][0][1] == by["pwmain"][0][1]
+        ratio = e_b / e_m
+        err = [x / y for x, y in ((b[0][4], m[0][4]), (b[0][5], m[0][5])) if x is not None and y]
+        (unchanged if same else changed).append(ratio)
+        if not same and err:
+            errors.append(max(err))
+        print(f"| {tree} | {kappa:g} | {eps} | {e_b:.4f} | {e_m:.4f} | {ratio:.3f} | {total:.3f} | "
+              f"{'same' if same else 'differs'} | {max(err) if err else 1.0:.3f} |")
+    print()
+    if changed:
+        print(f"Where the output differs ({len(changed)}): evaluation {common.gmean(changed):.3f} "
+              f"({min(changed):.3f}–{max(changed):.3f}), errors at most {max(errors):.3f}× main's.")
+    if unchanged:
+        print(f"Where it is the same ({len(unchanged)}, the launches' noise): {common.gmean(unchanged):.3f} "
+              f"({min(unchanged):.3f}–{max(unchanged):.3f}).")
+
+
 def pairs_by_eps(path, keep):
     """The rows of a launch by ε and kind: `off` (no near rule), and the rows `keep` names."""
     by = defaultdict(dict)
@@ -283,7 +322,7 @@ def worst(before, after):
 
 
 def main(argv):
-    commands = {"time": time, "sweep": sweep, "accuracy": accuracy, "fixed": fixed}
+    commands = {"time": time, "sweep": sweep, "accuracy": accuracy, "fixed": fixed, "raised": raised}
     if argv and argv[0] in commands and len(argv) == 2:
         commands[argv[0]](argv[1])
     elif argv and argv[0] == "worst" and len(argv) == 3:

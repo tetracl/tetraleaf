@@ -19,6 +19,8 @@
 #   chosen     `--m2l auto-pw --yukawa-v chosen`: this task's
 #   auto       `--m2l auto`: Auto without waves (CH2.1d3a's rule), the V rule the library's
 #   planewave  `--m2l planewave`: the waves on every level of PlaneWave's rule
+#   pwmain     `planewave` by MAIN's binary (MAIN: a build of `main`'s tree, its
+#              target/release/examples/helmholtz_accuracy), for `raised`
 # `tools/helmholtz/ch2-1d3c2-tables.py` makes the report's tables. Stages:
 #   accuracy  CH2.1b's 114 cases under `auto-pw` with the near rules off and on (`--near-v off,cost
 #             --near-wx off,cost --yukawa-v before,chosen`; errors only, one launch per (workload, κD)
@@ -33,6 +35,9 @@
 #             (and Batched's column kernel) P2P (default auto)
 #   sweep-large  LARGE_TREES (default the same at 10⁶) at κD = LARGE_KAPPAS (default 1 10 100) and
 #             ε = LARGE_EPS (default 1e-3 1e-6 1e-8) under LARGE_SETTINGS (default `chosen before`)
+#   raised    SWEEP_TREES at κD = SWEEP_KAPPAS and ε = RAISED_EPS (default 1e-7 1e-8: Yukawa's raised
+#             levels) under `planewave` and `pwmain`, A B B A: named PlaneWave's V rule priced per box
+#             by Yukawa's own model (this branch) against the complex path's (`main`)
 #   worst     `helmholtz_boxes --m2l defaults --yukawa-v chosen` on WORST_TREES (default W1 at 10⁵ with
 #             16 points per leaf, W2 at n = 10⁵ with the cap at 10× and 100×), κD = WORST_KAPPAS (default
 #             3 30 100 300 1000), the constant density, ε = WORST_EPS (default D1's six): errors and the
@@ -74,6 +79,8 @@ LARGE_TREES=${LARGE_TREES:-w1:1000000 w3:1000000 w4-cube:1000000 w4-clusters:100
 LARGE_KAPPAS=${LARGE_KAPPAS:-1 10 100}
 LARGE_EPS=${LARGE_EPS:-1e-3 1e-6 1e-8}
 LARGE_SETTINGS=${LARGE_SETTINGS:-chosen before}
+RAISED_EPS=${RAISED_EPS:-1e-7 1e-8}
+MAIN=${MAIN:-}
 WORST_TREES=${WORST_TREES:-w1:$N@16 w2:${N}x10 w2:${N}x100}
 WORST_KAPPAS=${WORST_KAPPAS:-3 30 100 300 1000}
 WORST_EPS=${WORST_EPS:-1e-3,1e-4,1e-5,1e-6,1e-7,1e-8}
@@ -181,7 +188,7 @@ setting_args() {
     before) echo "--m2l auto-pw $near --yukawa-v before" ;;
     chosen) echo "--m2l auto-pw $near --yukawa-v chosen" ;;
     auto) echo "--m2l auto $near" ;;
-    planewave) echo "--m2l planewave $near" ;;
+    planewave | pwmain) echo "--m2l planewave $near" ;;
     *)
         echo "ch2-1d3c2-runs.sh: unknown setting $1" >&2
         exit 2
@@ -203,8 +210,10 @@ per_setting() {
                     local list=$settings
                     [ "$o" = b ] && list=$backward
                     for s in $list; do
+                        local bin=$B
+                        [ "$s" = pwmain ] && bin=$MAIN/target/release/examples/helmholtz_accuracy
                         # shellcheck disable=SC2046
-                        record "$prefix-$(tag "$t")-$kappa-$e-$s-$o" $(mpi 1) "$B" "${COMMON[@]}" \
+                        record "$prefix-$(tag "$t")-$kappa-$e-$s-$o" $(mpi 1) "$bin" "${COMMON[@]}" \
                             $(tree_args "$t") --kim "$kappa" --eps "$e" $(setting_args "$s") \
                             --p2p "$P2P" --levels --evaluations 2 --threads "$THREADS"
                     done
@@ -249,6 +258,13 @@ for stage in "$@"; do
         ;;
     sweep)
         per_setting "sweep-$P2P" "$SWEEP_TREES" "$SWEEP_KAPPAS" "$SWEEP_EPS" "$SWEEP_SETTINGS"
+        ;;
+    raised)
+        [ -x "$MAIN/target/release/examples/helmholtz_accuracy" ] || {
+            echo "ch2-1d3c2-runs.sh: raised needs MAIN, a release build of main's tree" >&2
+            exit 2
+        }
+        per_setting "raised-$P2P" "$SWEEP_TREES" "$SWEEP_KAPPAS" "$RAISED_EPS" "planewave pwmain"
         ;;
     sweep-large)
         per_setting "large-$P2P" "$LARGE_TREES" "$LARGE_KAPPAS" "$LARGE_EPS" "$LARGE_SETTINGS"
