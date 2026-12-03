@@ -95,11 +95,14 @@ mpi() {
 }
 
 # The CPU percentage of every process but ps itself outside this script's process group and the
-# launch's (`others <pid>`).
+# launch's (`others <pid>`), and but this user's FMM examples and Open MPI 5's launcher daemons: under
+# Open MPI 5 `prterun` starts the ranks outside the launch's process group, so the launch counted as
+# contention (locust, CH2.1d3c2's first round).
 group=$(ps -o pgid= -p $$ | tr -d ' ')
 others() {
-    ps -A -o %cpu=,pgid=,comm= | awk -v me="$group" -v launch="${1:-0}" \
-        '$2 != me && $2 != launch && $3 !~ /(^| |\/)ps$/ { s += $1 } END { printf "%d", s }'
+    ps -A -o %cpu=,pgid=,user=,comm= | awk -v me="$group" -v launch="${1:-0}" -v user="$(id -un)" \
+        '$2 != me && $2 != launch && $4 !~ /(^| |\/)ps$/ &&
+         !($3 == user && $4 ~ /^(helmholtz_|prterun|prted)/) { s += $1 } END { printf "%d", s }'
 }
 
 # `record <name> <command…>`: one launch under the timeout (and the gate), its output in <name>.md
