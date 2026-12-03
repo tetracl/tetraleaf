@@ -241,6 +241,26 @@ fn yukawas_constants_by_kind_and_class() {
             let now = [rotation, batched, w, x];
             assert!(now.iter().zip(&last).all(|(n, l)| n > l), "p = {p}: rising");
             last = now;
+            // Without gradients the P2P is charged Yukawa's own share.
+            assert!(close(
+                v_crossover(&v, HelmholtzM2l::Rotation, p, false),
+                rotation / v.p2p_potential_share
+            ));
         }
     }
+    // The complex path keeps CH3.4b's share.
+    for v in [V_COSTS_X86, V_COSTS_NEON] {
+        assert_eq!(v.p2p_potential_share, V_P2P_POTENTIAL_SHARE);
+    }
+    // The fit's points on x86 (tetraleaf-validate/results/helmholtz-ch2-1d3c1.md, Kathleen job
+    // 687127): at p = 15 Rotation's crossover near 4,300, Batched's near 2,400, W's near 1,700 and
+    // X's near 550 (the complex path's 3,900, 2,500, 1,100 and 360).
+    let v = YUKAWA_V_COSTS_X86;
+    assert!((3_900.0..4_700.0).contains(&v_crossover(&v, HelmholtzM2l::Rotation, 15, true)));
+    assert!((2_100.0..2_700.0).contains(&v_crossover(&v, HelmholtzM2l::Batched, 15, true)));
+    let [w, x] = wx_crossovers(&YUKAWA_WX_COSTS_X86, &v, 15);
+    assert!(
+        (1_500.0..1_850.0).contains(&w) && (500.0..610.0).contains(&x),
+        "{w}, {x}"
+    );
 }

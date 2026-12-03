@@ -1123,6 +1123,20 @@ below in "The table store").
   by their wave counts on every machine: the levels kept where W ≤ R, within the bound and the ratio, the
   one-rank FMM; free waves PlaneWave's bits asserted on some scenario). `helmholtz_fmm` at one rank, opt-level 1:
   126 s on the M6.
+  Since Helmholtz CH2.1d3c1 (docs/helmholtz/tasks/CH2.1d3c1.md; tetraleaf-validate/results/helmholtz-ch2-1d3c1.md)
+  the near rules read Yukawa's own constants on Yukawa: `YUKAWA_V_COSTS_X86`, `_NEON` (`VCosts`: the P2P per
+  interaction of `evaluate_yukawa`, the M2L per pair of Rotation, Batched and the waves on the one-plane
+  tables) and `YUKAWA_WX_COSTS_X86`, `_NEON` (`WxCosts`: `m2p_yukawa` and `p2l_yukawa` per point), fitted as
+  CH4.0d2's and CH4.0d3's, by `v_costs_for(kind, isa)` and `wx_costs_for(kind, isa)` (the complex path's
+  `v_costs`, `wx_costs` on real and complex k, unchanged); `HelmholtzFmmBuilder::wx_costs` names the W and X
+  rule's beside `v_costs`, `HelmholtzFmm::wx_crossovers` reports the agreed [N_W, N_X] per level. Tests:
+  `tests/helmholtz/v_crossover.rs` (`yukawas_constants_by_kind_and_class`: the classes by kind and ISA, the
+  closed forms rising with p); `check_yukawa_near_costs` in `tests/helmholtz_fmm.rs` (Yukawa's cube at κD = 1
+  and clusters at κD = 30, the cost model's rules: the default's constants Yukawa's named bit for bit, the W
+  and X crossovers by hand, the complex path's named their own crossovers; both within `NEAR_ERROR_BOUND` of
+  the rules off, 2 threads and the one-rank FMM bit for bit) and `check_complex_near_costs` (real and complex
+  k's crossovers and output those of the complex path's constants named). `helmholtz_fmm` at one rank,
+  opt-level 1: 122 s on the M6.
 - The table store (Helmholtz CH2.2a; the `helmholtz::operator` module docs, "The table store";
   docs/helmholtz/tasks/CH2.2a.md; tetraleaf-validate/results/helmholtz-ch2-2a.md):
   `HelmholtzOperator::{with_table_store, with_table_store_option, table_store, table_build}`,

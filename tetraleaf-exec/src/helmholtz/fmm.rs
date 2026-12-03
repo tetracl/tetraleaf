@@ -2056,11 +2056,15 @@ impl HelmholtzBuildTimings {
 /// the exponential M2L's b (p_w + 1)² at the degree its level runs. Fitted from the P2P and
 /// M2L times per level that the converted pairs added and saved
 /// (tetraleaf-validate/results/helmholtz-ch4-0d2.md); the waves' constant from levels whose pairs
-/// all converted, where the level's waves go too.
+/// all converted, where the level's waves go too. Without gradients the P2P is charged its
+/// potential share (Helmholtz CH2.1d3c1: a field, Yukawa's measured apart).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct VCosts {
     /// The P2P per interaction, with gradients.
     pub p2p: f64,
+    /// The share of [`p2p`](Self::p2p) a P2P interaction takes without gradients
+    /// ([`V_P2P_POTENTIAL_SHARE`] on the complex path).
+    pub p2p_potential_share: f64,
     /// Rotation per pair, [a, b] of a + b (p + 1)³.
     pub rotation: [f64; 2],
     /// Batched per pair, b of b (p + 1)⁴.
@@ -2073,6 +2077,7 @@ pub struct VCosts {
 /// 40 threads).
 pub const V_COSTS_X86: VCosts = VCosts {
     p2p: 6.5,
+    p2p_potential_share: V_P2P_POTENTIAL_SHARE,
     rotation: [800.0, 6.0],
     batched: 0.25,
     plane_wave: 30.0,
@@ -2082,6 +2087,7 @@ pub const V_COSTS_X86: VCosts = VCosts {
 /// them unmeasured).
 pub const V_COSTS_NEON: VCosts = VCosts {
     p2p: 14.0,
+    p2p_potential_share: V_P2P_POTENTIAL_SHARE,
     rotation: [600.0, 2.5],
     batched: 0.07,
     plane_wave: 6.0,
@@ -2137,7 +2143,8 @@ pub fn wx_crossovers(costs: &WxCosts, v_costs: &VCosts, p: usize) -> [f64; 2] {
     ]
 }
 
-/// The share of the P2P's time per interaction without gradients: the P2P kernel's
+/// The share of the P2P's time per interaction without gradients on the complex path
+/// ([`VCosts::p2p_potential_share`] of [`V_COSTS_X86`] and [`V_COSTS_NEON`]): the P2P kernel's
 /// potential over its potential and gradient (Helmholtz CH3.4b, Laplace's AVX-512 f64 0.40
 /// against 0.60 ns).
 pub const V_P2P_POTENTIAL_SHARE: f64 = 0.67;
@@ -2151,21 +2158,31 @@ pub fn v_costs(isa: Isa) -> VCosts {
 }
 
 /// [`VCosts`] of Yukawa's path on x86 (Helmholtz CH2.1d3c1; AVX-512 and AVX2, measured on Kathleen,
-/// Xeon Gold 6248, one rank × 40 threads): its P2P per interaction (`evaluate_yukawa`, one real
-/// charge column with gradients, f64) and its M2L per V pair on one plane in and out (Rotation,
-/// Batched and the waves on Yukawa's tables), fitted as [`V_COSTS_X86`] was
+/// Xeon Gold 6248, one rank × 40 threads, job 687127): its P2P per interaction (`evaluate_yukawa`, one
+/// real charge column with gradients, f64; 0.79 of it without gradients) and its M2L per V pair on one
+/// plane in and out (Rotation, Batched and the waves on Yukawa's tables), fitted as [`V_COSTS_X86`]
+/// was, from the time saved per V pair removed and added per P2P interaction on 1,416 levels
 /// (tetraleaf-validate/results/helmholtz-ch2-1d3c1.md). With complex charges every term counts two
 /// columns, so the crossovers are the real charges'.
-pub const YUKAWA_V_COSTS_X86: VCosts = V_COSTS_X86;
+pub const YUKAWA_V_COSTS_X86: VCosts = VCosts {
+    p2p: 4.4,
+    p2p_potential_share: 0.79,
+    rotation: [1700.0, 4.2],
+    batched: 0.16,
+    plane_wave: 50.0,
+};
 
 /// [`VCosts`] of Yukawa's path on NEON (Helmholtz CH2.1d3c1; measured on locust, Neoverse-V2, one rank
 /// × 72 threads; the M6 takes them unmeasured), as [`YUKAWA_V_COSTS_X86`].
 pub const YUKAWA_V_COSTS_NEON: VCosts = V_COSTS_NEON;
 
-/// [`WxCosts`] of Yukawa's path on x86 (Helmholtz CH2.1d3c1; Kathleen, one rank × 40 threads): M2P
-/// per target point and P2L per source point (`leaf::m2p_yukawa`, `leaf::p2l_yukawa`, one real
-/// column with gradients, f64), fitted as [`WX_COSTS_X86`] was.
-pub const YUKAWA_WX_COSTS_X86: WxCosts = WX_COSTS_X86;
+/// [`WxCosts`] of Yukawa's path on x86 (Helmholtz CH2.1d3c1; Kathleen, one rank × 40 threads, job
+/// 687127): M2P per target point and P2L per source point (`leaf::m2p_yukawa`, `leaf::p2l_yukawa`,
+/// one real column with gradients, f64), fitted as [`WX_COSTS_X86`] was, at p = 7 to 33.
+pub const YUKAWA_WX_COSTS_X86: WxCosts = WxCosts {
+    m2p: [730.0, 25.8],
+    p2l: [330.0, 8.2],
+};
 
 /// [`WxCosts`] of Yukawa's path on NEON (Helmholtz CH2.1d3c1; locust, one rank × 72 threads; the M6
 /// takes them unmeasured), as [`YUKAWA_WX_COSTS_X86`].
@@ -2206,7 +2223,7 @@ pub fn v_crossover(costs: &VCosts, m2l: HelmholtzM2l, p: usize, gradients: bool)
     let p2p = if gradients {
         costs.p2p
     } else {
-        costs.p2p * V_P2P_POTENTIAL_SHARE
+        costs.p2p * costs.p2p_potential_share
     };
     m2l / p2p
 }
@@ -2239,7 +2256,7 @@ pub fn v_after_plan_crossover(
     let p2p = if gradients {
         v.p2p
     } else {
-        v.p2p * V_P2P_POTENTIAL_SHARE
+        v.p2p * v.p2p_potential_share
     };
     pair / p2p
 }
@@ -2395,7 +2412,7 @@ pub fn raised_crossover(
     let p2p = if gradients {
         v.p2p
     } else {
-        v.p2p * V_P2P_POTENTIAL_SHARE
+        v.p2p * v.p2p_potential_share
     };
     pair / p2p
 }
