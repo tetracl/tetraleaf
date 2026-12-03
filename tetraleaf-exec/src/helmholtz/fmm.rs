@@ -273,7 +273,8 @@ pub enum VNear {
     Crossover(f64),
     /// The crossover of each level from the cost model ([`v_crossover`]): the thread time a
     /// V pair's M2L takes on the level, under the cheapest M2L the setting may run there,
-    /// over the P2P's per interaction.
+    /// over the P2P's per interaction, from the [`VCosts`] of the machine class and k's kind
+    /// ([`v_costs_for`]: Yukawa's own since Helmholtz CH2.1d3c1).
     CostModel,
 }
 
@@ -408,7 +409,9 @@ pub enum WxNear {
         x: f64,
     },
     /// The crossovers of each level from the cost model ([`wx_crossovers`]): the thread time
-    /// of an M2P (P2L) per point at the finer leaf's degree over the P2P's per interaction.
+    /// of an M2P (P2L) per point at the finer leaf's degree over the P2P's per interaction,
+    /// from the [`WxCosts`] and [`VCosts`] of the machine class and k's kind ([`wx_costs_for`],
+    /// [`v_costs_for`]: Yukawa's own since Helmholtz CH2.1d3c1).
     CostModel,
 }
 
@@ -512,6 +515,7 @@ pub struct HelmholtzFmmBuilder {
     diagonal_costs: Option<DiagonalCosts>,
     yukawa_m2l_costs: Option<YukawaM2lCosts>,
     v_costs: Option<VCosts>,
+    wx_costs: Option<WxCosts>,
     diagonal_budget: usize,
     diagonal_chunk: Option<usize>,
     phi_step: HelmholtzPhiStep,
@@ -582,6 +586,7 @@ impl HelmholtzFmmBuilder {
             diagonal_costs: None,
             yukawa_m2l_costs: None,
             v_costs: None,
+            wx_costs: None,
             diagonal_budget: DEFAULT_SIGNATURE_NODE_BUDGET,
             diagonal_chunk: None,
             phi_step: HelmholtzPhiStep::Product,
@@ -790,11 +795,22 @@ impl HelmholtzFmmBuilder {
 
     /// The cost model of the near rules' crossovers ([`VNear::CostModel`], the planned and the
     /// after-plan crossovers, and [`WxNear::CostModel`]'s P2P per interaction; Helmholtz
-    /// CH4.3b2b; default `None`: [`v_costs`] of the P2P kernel's ISA), for the tests, whose
-    /// plans then do not depend on the machine class. The crossovers it gives are agreed over
-    /// the ranks as the default's.
+    /// CH4.3b2b; default `None`: [`v_costs_for`] k's kind and the P2P kernel's ISA, Yukawa's own
+    /// constants since Helmholtz CH2.1d3c1), for the tests, whose plans then do not depend on the
+    /// machine class, and the measurements. The crossovers it gives are agreed over the ranks as
+    /// the default's.
     pub fn v_costs(mut self, costs: Option<VCosts>) -> Self {
         self.v_costs = costs;
+        self
+    }
+
+    /// The cost model of the W and X rule's crossovers ([`WxNear::CostModel`]: M2P and P2L per
+    /// point; its P2P per interaction is [`v_costs`](Self::v_costs)'; Helmholtz CH2.1d3c1;
+    /// default `None`: [`wx_costs_for`] k's kind and the P2P kernel's ISA), for the tests and the
+    /// measurements (the complex path's constants named on Yukawa). The crossovers it gives are
+    /// agreed over the ranks as the default's; [`HelmholtzFmm::wx_crossovers`] reports them.
+    pub fn wx_costs(mut self, costs: Option<WxCosts>) -> Self {
+        self.wx_costs = costs;
         self
     }
 
@@ -1396,8 +1412,14 @@ impl HelmholtzFmmBuilder {
         };
         // The W and X crossovers of each level (Helmholtz CH4.0d3), by the finer leaf's
         // level: named, or the cost model's at the level's degree; agreed over the ranks.
-        // The near rules' cost model: named, or the machine class's.
-        let v_cost_model = self.v_costs.unwrap_or_else(|| v_costs(isa));
+        // The near rules' cost model: named, or the machine class's for k's kind.
+        // Yukawa's own since Helmholtz CH2.1d3c1.
+        let v_cost_model = self
+            .v_costs
+            .unwrap_or_else(|| v_costs_for(self.k.kind(), isa));
+        let wx_cost_model = self
+            .wx_costs
+            .unwrap_or_else(|| wx_costs_for(self.k.kind(), isa));
         // The degrees are those given, before the exponential M2L's raise: where a raised
         // level runs M2P and P2L at p_w (`PlaneWaveRaise::Level`, `Leaves`), the crossovers
         // are low, which converts fewer pairs, never a wrong one.
@@ -1405,7 +1427,7 @@ impl HelmholtzFmmBuilder {
             .flat_map(|l| match self.near_wx {
                 WxNear::Off => [0.0, 0.0],
                 WxNear::Crossovers { w, x } => [w, x],
-                WxNear::CostModel => wx_crossovers(&wx_costs(isa), &v_cost_model, degrees[l]),
+                WxNear::CostModel => wx_crossovers(&wx_cost_model, &v_cost_model, degrees[l]),
             })
             .collect();
         let mut wx = vec![0.0f64; local.len()];
@@ -1960,6 +1982,7 @@ impl HelmholtzFmmBuilder {
             v_raised_price: self.v_raised_price,
             raised_v_shapes,
             v_crossovers: crossovers,
+            wx_crossovers: wx.as_chunks::<2>().0.to_vec(),
             v_crossovers_after: after,
             replanned,
             pruning: self.pruning,
@@ -2033,11 +2056,15 @@ impl HelmholtzBuildTimings {
 /// the exponential M2L's b (p_w + 1)² at the degree its level runs. Fitted from the P2P and
 /// M2L times per level that the converted pairs added and saved
 /// (tetraleaf-validate/results/helmholtz-ch4-0d2.md); the waves' constant from levels whose pairs
-/// all converted, where the level's waves go too.
+/// all converted, where the level's waves go too. Without gradients the P2P is charged its
+/// potential share (Helmholtz CH2.1d3c1: a field, Yukawa's measured apart).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct VCosts {
     /// The P2P per interaction, with gradients.
     pub p2p: f64,
+    /// The share of [`p2p`](Self::p2p) a P2P interaction takes without gradients
+    /// ([`V_P2P_POTENTIAL_SHARE`] on the complex path).
+    pub p2p_potential_share: f64,
     /// Rotation per pair, [a, b] of a + b (p + 1)³.
     pub rotation: [f64; 2],
     /// Batched per pair, b of b (p + 1)⁴.
@@ -2050,6 +2077,7 @@ pub struct VCosts {
 /// 40 threads).
 pub const V_COSTS_X86: VCosts = VCosts {
     p2p: 6.5,
+    p2p_potential_share: V_P2P_POTENTIAL_SHARE,
     rotation: [800.0, 6.0],
     batched: 0.25,
     plane_wave: 30.0,
@@ -2059,6 +2087,7 @@ pub const V_COSTS_X86: VCosts = VCosts {
 /// them unmeasured).
 pub const V_COSTS_NEON: VCosts = VCosts {
     p2p: 14.0,
+    p2p_potential_share: V_P2P_POTENTIAL_SHARE,
     rotation: [600.0, 2.5],
     batched: 0.07,
     plane_wave: 6.0,
@@ -2114,7 +2143,8 @@ pub fn wx_crossovers(costs: &WxCosts, v_costs: &VCosts, p: usize) -> [f64; 2] {
     ]
 }
 
-/// The share of the P2P's time per interaction without gradients: the P2P kernel's
+/// The share of the P2P's time per interaction without gradients on the complex path
+/// ([`VCosts::p2p_potential_share`] of [`V_COSTS_X86`] and [`V_COSTS_NEON`]): the P2P kernel's
 /// potential over its potential and gradient (Helmholtz CH3.4b, Laplace's AVX-512 f64 0.40
 /// against 0.60 ns).
 pub const V_P2P_POTENTIAL_SHARE: f64 = 0.67;
@@ -2124,6 +2154,70 @@ pub fn v_costs(isa: Isa) -> VCosts {
     match isa {
         Isa::Neon => V_COSTS_NEON,
         _ => V_COSTS_X86,
+    }
+}
+
+/// [`VCosts`] of Yukawa's path on x86 (Helmholtz CH2.1d3c1; AVX-512 and AVX2, measured on AVX-512 on
+/// Kathleen, Xeon Gold 6248, one rank × 40 threads, job 687127, 1,168 launches): its P2P per interaction
+/// (`evaluate_yukawa`, one real charge column with gradients, f64; 0.79 of it without gradients) and
+/// its M2L per V pair on one plane in and out (Rotation, Batched and the waves on Yukawa's tables),
+/// fitted as [`V_COSTS_X86`] was, from the time saved per V pair removed and added per P2P interaction
+/// on 1,416 levels (tetraleaf-validate/results/helmholtz-ch2-1d3c1.md). With complex charges every term counts two
+/// columns, so the crossovers are the real charges'.
+pub const YUKAWA_V_COSTS_X86: VCosts = VCosts {
+    p2p: 4.4,
+    p2p_potential_share: 0.79,
+    rotation: [1700.0, 4.2],
+    batched: 0.16,
+    plane_wave: 50.0,
+};
+
+/// [`VCosts`] of Yukawa's path on NEON (Helmholtz CH2.1d3c1; measured on locust, Neoverse-V2, one rank
+/// × 72 threads, 1,168 launches, 1,458 levels; the M6 takes them unmeasured), as [`YUKAWA_V_COSTS_X86`]
+/// (0.76 of the P2P without gradients).
+pub const YUKAWA_V_COSTS_NEON: VCosts = VCosts {
+    p2p: 9.0,
+    p2p_potential_share: 0.76,
+    rotation: [270.0, 1.46],
+    batched: 0.059,
+    plane_wave: 15.0,
+};
+
+/// [`WxCosts`] of Yukawa's path on x86 (Helmholtz CH2.1d3c1; AVX-512 on Kathleen, one rank × 40 threads,
+/// job 687127): M2P per target point and P2L per source point (`leaf::m2p_yukawa`, `leaf::p2l_yukawa`,
+/// one real column with gradients, f64), fitted as [`WX_COSTS_X86`] was, at p = 7 to 33, on the levels
+/// of the Rotation and Batched launches (a raised wave level runs them below its p_w).
+pub const YUKAWA_WX_COSTS_X86: WxCosts = WxCosts {
+    m2p: [580.0, 27.3],
+    p2l: [330.0, 8.2],
+};
+
+/// [`WxCosts`] of Yukawa's path on NEON (Helmholtz CH2.1d3c1; locust, one rank × 72 threads; the fitted
+/// M2P constant term, −47 ns, set to 0, as [`WX_COSTS_NEON`]'s; the M6 takes them unmeasured), as
+/// [`YUKAWA_WX_COSTS_X86`].
+pub const YUKAWA_WX_COSTS_NEON: WxCosts = WxCosts {
+    m2p: [0.0, 15.0],
+    p2l: [75.0, 4.7],
+};
+
+/// The [`VCosts`] of the machine class of `isa` for k's `kind` (Helmholtz CH2.1d3c1): Yukawa's own
+/// ([`YUKAWA_V_COSTS_X86`], [`YUKAWA_V_COSTS_NEON`]) on Yukawa, [`v_costs`] (the complex path's,
+/// CH4.0d2) on real and complex k.
+pub fn v_costs_for(kind: WavenumberKind, isa: Isa) -> VCosts {
+    match (kind, isa) {
+        (WavenumberKind::Yukawa, Isa::Neon) => YUKAWA_V_COSTS_NEON,
+        (WavenumberKind::Yukawa, _) => YUKAWA_V_COSTS_X86,
+        _ => v_costs(isa),
+    }
+}
+
+/// The [`WxCosts`] of the machine class of `isa` for k's `kind` (Helmholtz CH2.1d3c1): Yukawa's own
+/// on Yukawa, [`wx_costs`] (the complex path's, CH4.0d3) on real and complex k.
+pub fn wx_costs_for(kind: WavenumberKind, isa: Isa) -> WxCosts {
+    match (kind, isa) {
+        (WavenumberKind::Yukawa, Isa::Neon) => YUKAWA_WX_COSTS_NEON,
+        (WavenumberKind::Yukawa, _) => YUKAWA_WX_COSTS_X86,
+        _ => wx_costs(isa),
     }
 }
 
@@ -2141,7 +2235,7 @@ pub fn v_crossover(costs: &VCosts, m2l: HelmholtzM2l, p: usize, gradients: bool)
     let p2p = if gradients {
         costs.p2p
     } else {
-        costs.p2p * V_P2P_POTENTIAL_SHARE
+        costs.p2p * costs.p2p_potential_share
     };
     m2l / p2p
 }
@@ -2174,7 +2268,7 @@ pub fn v_after_plan_crossover(
     let p2p = if gradients {
         v.p2p
     } else {
-        v.p2p * V_P2P_POTENTIAL_SHARE
+        v.p2p * v.p2p_potential_share
     };
     pair / p2p
 }
@@ -2330,7 +2424,7 @@ pub fn raised_crossover(
     let p2p = if gradients {
         v.p2p
     } else {
-        v.p2p * V_P2P_POTENTIAL_SHARE
+        v.p2p * v.p2p_potential_share
     };
     pair / p2p
 }
@@ -2528,6 +2622,8 @@ where
     raised_v_shapes: Option<Vec<LeafVShape>>,
     /// The V rule's crossover of each level before the plan, agreed.
     v_crossovers: Vec<f64>,
+    /// The W and X rule's crossovers [W, X] of each level, agreed.
+    wx_crossovers: Vec<[f64; 2]>,
     /// The crossovers after the plan, agreed, under [`VAfterPlan`] with the cost model.
     v_crossovers_after: Option<Vec<f64>>,
     /// Whether a crossover rose after the plan, so the plan was built again.
@@ -2882,6 +2978,14 @@ where
     /// with the rule off, the named one under [`VNear::Crossover`].
     pub fn v_crossovers(&self) -> &[f64] {
         &self.v_crossovers
+    }
+
+    /// The W and X rule's crossovers [N_W, N_X] of each level (by the finer leaf's level), agreed
+    /// over the ranks (Helmholtz CH2.1d3c1): a W pair converts below N_W source points of its W
+    /// leaf, an X pair below N_X target points of its X leaf; 0 with the rule off, the named ones
+    /// under [`WxNear::Crossovers`].
+    pub fn wx_crossovers(&self) -> &[[f64; 2]] {
+        &self.wx_crossovers
     }
 
     /// The crossovers after the plan ([`HelmholtzFmmBuilder::v_after_plan`]; `None` with it

@@ -26,7 +26,9 @@ What it reads (one launch per file, the harness examples of tetraleaf-validate):
   Helmholtz CH2.3d2);
 - `helmholtz_calibrate`'s Yukawa level scans: `yukawa_points` (the `point: yukawa` lines), with
   `plateau` (the default rule's) and `yukawa_degree` (the plateau under the Yukawa term,
-  `DegreeRule::degree_for`; Helmholtz CH2.3d1, CH2.3d2).
+  `DegreeRule::degree_for`; Helmholtz CH2.3d1, CH2.3d2);
+- every output: `machine_class` (`neon` or `x86` from its "Machine:" line) and `rank_threads` (a
+  row's `ranks × threads` as one count; Helmholtz CH2.1d3c1).
 
 Cells are split on every `|`: a cell that holds one (`helmholtz_boxes`' worst-box tables have
 `|v| / r` in their header) shifts the columns after it in `tables`' row dicts. A header name that
@@ -281,6 +283,20 @@ def compare_rows(path) -> List[CompareRow]:
     return rows
 
 
+def machine_class(path):
+    """`neon` where the output's "Machine:" line names aarch64, else `x86` (also without the line)."""
+    for line in Path(path).read_text(encoding="utf-8").splitlines():
+        if line.startswith("Machine:"):
+            return "neon" if "aarch64" in line else "x86"
+    return "x86"
+
+
+def rank_threads(row):
+    """A row's `ranks × threads` cell as their product (`1 × 40` gives 40)."""
+    ranks, threads = (int(x) for x in row["ranks × threads"].split("×"))
+    return ranks * threads
+
+
 def selftest():
     """The parsers on lines of each format; raises AssertionError on a failure."""
     import tempfile
@@ -373,6 +389,17 @@ def selftest():
     assert yukawa_degree(1.0, 20.0, 1e-6) == 19 and yukawa_degree(0.0, 20.0, 1e-6) == 20
     assert yukawa_degree(10.0, 20.0, 1e-8) == 26 and yukawa_degree(16.0, 20.0, 1e-8) == 24
     assert yukawa_degree(1.0, 2.0, 1e-6) == 15
+
+    # The machine class and the threads of a row.
+    assert rank_threads({"ranks × threads": "1 × 40"}) == 40
+    assert rank_threads({"ranks × threads": "4 × 18"}) == 72
+    with tempfile.TemporaryDirectory() as d:
+        for line, klass in (("Machine: Neoverse-V2, 72 physical, aarch64-linux, release build", "neon"),
+                            ("Machine: Intel(R) Xeon(R) Gold 6248, x86_64-linux, release build", "x86"),
+                            ("no machine line", "x86")):
+            out = Path(d) / "out.md"
+            out.write_text(f"# A launch\n\n{line}\n", encoding="utf-8")
+            assert machine_class(out) == klass, line
 
 
 if __name__ == "__main__":

@@ -102,7 +102,7 @@ use tetraleaf_exec::helmholtz::{
     HelmholtzFmmBuilder, HelmholtzFmmError, HelmholtzM2l, HelmholtzPhiStep, LevelShape,
     M2lOverride, Output, PlaneWaveCounts, PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit,
     PlaneWaveTimes, Pruning, RcrSplit, TableStores, TransferBuild, VAfterPlan, VCosts, VNear,
-    VRaisedPrice, Wavenumber, WxNear, YukawaWaveChoice, diagonal_rule_classes,
+    VRaisedPrice, Wavenumber, WxCosts, WxNear, YukawaWaveChoice, diagonal_rule_classes,
 };
 use tetraleaf_exec::operator::{M2L_BLOCK_TARGETS, MulAdd, P2pChoice};
 use tetraleaf_math::Complex;
@@ -255,6 +255,10 @@ pub struct Case {
     /// The near rules' costs (`HelmholtzFmmBuilder::v_costs`, Helmholtz CH4.3b2b; `None` in
     /// [`Case::new`], the machine class's), for tests whose plans must not depend on it.
     pub v_costs: Option<VCosts>,
+    /// The W and X rule's costs (`HelmholtzFmmBuilder::wx_costs`, Helmholtz CH2.1d3c1; `None` in
+    /// [`Case::new`] and [`Case::defaults`], the machine class's for k's kind), for the comparison of
+    /// Yukawa's constants with the complex path's.
+    pub wx_costs: Option<WxCosts>,
     /// How the V rule prices a pair before the plan on a level whose waves are raised
     /// (`HelmholtzFmmBuilder::v_raised_price`, Helmholtz CH4.3b2d; `None` in [`Case::new`], the
     /// library's).
@@ -341,6 +345,7 @@ impl Case {
             diagonal_costs: None,
             v_after_plan: VAfterPlan::Off,
             v_costs: None,
+            wx_costs: None,
             v_raised_price: None,
             table_store: None,
             pruning: Some(Pruning::Off),
@@ -1104,6 +1109,12 @@ pub struct Row {
     /// v_crossovers` and `v_crossovers_after_plan`, the second the first where nothing was
     /// decided after the plan), agreed over the ranks.
     pub v_crossovers: Vec<[f64; 2]>,
+    /// Per level, the W and X rule's crossovers [N_W, N_X] (`HelmholtzFmm::wx_crossovers`,
+    /// Helmholtz CH2.1d3c1), agreed over the ranks.
+    pub wx_crossovers: Vec<[f64; 2]>,
+    /// Whether the near rules' constants were named ([`Case::v_costs`] or [`Case::wx_costs`];
+    /// Helmholtz CH2.1d3c1), not the machine class's.
+    pub near_costs_named: bool,
     /// Whether a crossover rose after the plan, so that the plan was built again
     /// (`HelmholtzFmm::replanned`).
     pub replanned: bool,
@@ -1481,7 +1492,8 @@ pub fn run_output<C: CommunicatorCollectives>(
         .phi_step(case.phi_step)
         .diagonal_costs(case.diagonal_costs)
         .v_after_plan(case.v_after_plan)
-        .v_costs(case.v_costs);
+        .v_costs(case.v_costs)
+        .wx_costs(case.wx_costs);
     if let Some(stores) = &case.table_store {
         builder = builder.table_store(stores.clone());
     }
@@ -1887,6 +1899,8 @@ pub fn run_output<C: CommunicatorCollectives>(
             let after = fmm.v_crossovers_after_plan().unwrap_or(before);
             before.iter().zip(after).map(|(&b, &a)| [b, a]).collect()
         },
+        wx_crossovers: fmm.wx_crossovers().to_vec(),
+        near_costs_named: case.v_costs.is_some() || case.wx_costs.is_some(),
         replanned: fmm.replanned(),
         v_raised_price: fmm.v_raised_price(),
         pruning: fmm.pruning(),

@@ -119,6 +119,13 @@
 //!   `--v-after-plan`'s loop (unnamed, the library's); the column "M2L" of a row with the cost
 //!   model's V rule priced per box ends with `/vbox`. The last column of "Near pairs" gives per
 //!   level the leaves and V entries counted before the plan (`Row::raised_v_shapes`).
+//! - `--near-costs machine|complex,…` (Helmholtz CH2.1d3c1, `HelmholtzFmmBuilder::{v_costs,
+//!   wx_costs}`): the near rules' constants, `machine` the machine class's for k's kind (the
+//!   default, the library's: Yukawa's own on Yukawa), `complex` the complex path's of the machine
+//!   class the builder reads (`v_costs`, `wx_costs` of the resolved P2P kernel's ISA, the scalar one
+//!   for the reference) named, for Yukawa's comparison; each run at each in turn, innermost beside
+//!   `--pruning`; the column "M2L" of a row with named constants ends with
+//!   `/nearcx`.
 //! - `--leaf-size auto|n,…` and `--c-leaf auto|c,…` (Helmholtz CH4.0d3,
 //!   `HelmholtzFmmBuilder::{max_points_per_leaf, c_leaf}`): the octree's points per leaf and
 //!   the maximum leaf width in wavelengths (`auto`, the default, the library's), every run at
@@ -300,9 +307,9 @@ use tetraleaf_exec::helmholtz::{
     ChargeKind, DEFAULT_DENSE_BUDGET, DIAGONAL_AUTO_MIN_KA, DegreeRule, Degrees, DiagonalCosts,
     HelmholtzDiagonal, HelmholtzM2l, HelmholtzPhiStep, PlaneWavePrecision, PlaneWaveRaise,
     PlaneWaveSplit, Pruning, RUSTFFT_VERSION, RcrSplit, TableStores, TransferBuild, VAfterPlan,
-    VNear, VRaisedPrice, Wavenumber, WxNear, rustfft_cpu_features, s7_degree,
+    VNear, VRaisedPrice, Wavenumber, WxNear, rustfft_cpu_features, s7_degree, v_costs, wx_costs,
 };
-use tetraleaf_exec::operator::{MulAdd, P2pChoice};
+use tetraleaf_exec::operator::{Isa, MulAdd, P2pChoice};
 use tetraleaf_math::Complex;
 use tetraleaf_tables::helmholtz::plane_wave::Precision;
 use tetraleaf_tables::helmholtz::plane_wave::quadrature::{RHO_MAX, domain_of};
@@ -344,6 +351,8 @@ struct Arguments {
     /// `--phi-step` (Helmholtz CH4.6a2).
     phi_steps: Vec<HelmholtzPhiStep>,
     diagonal_costs: Vec<Option<DiagonalCosts>>,
+    /// `--near-costs`: whether each run names the complex path's near-rule constants.
+    near_costs: Vec<bool>,
     raises: Vec<Option<PlaneWaveRaise>>,
     terms: Vec<bool>,
     blocks: Vec<Option<usize>>,
@@ -470,6 +479,7 @@ fn arguments() -> Arguments {
         diagonal_builds: vec![TransferBuild::Direct],
         phi_steps: vec![HelmholtzPhiStep::Product],
         diagonal_costs: vec![None],
+        near_costs: vec![false],
         raises: vec![None],
         terms: vec![true],
         blocks: vec![None],
@@ -703,6 +713,16 @@ fn arguments() -> Arguments {
                         })
                         .collect::<Option<Vec<_>>>()
                         .map(|v| parsed.v_raised = v)
+                        .is_some(),
+                    "--near-costs" => value
+                        .split(',')
+                        .map(|v| match v {
+                            "machine" => Some(false),
+                            "complex" => Some(true),
+                            _ => None,
+                        })
+                        .collect::<Option<Vec<_>>>()
+                        .map(|c| parsed.near_costs = c)
                         .is_some(),
                     "--diagonal-costs" => value
                         .split(',')
@@ -946,8 +966,9 @@ fn m2l_string(row: &Row) -> String {
 
 /// For a row with the empty-box rule off `/full` (Helmholtz CH4.0d1), with V pairs as
 /// near pairs `/v<n>` (Helmholtz CH4.0d2), with W and X pairs as near pairs `/wx<n>`
-/// (Helmholtz CH4.0d3) and with the V rule after the plan `/vafter` or `/vafterall`
-/// (Helmholtz CH4.3b2b); else empty.
+/// (Helmholtz CH4.0d3), with the V rule after the plan `/vafter` or `/vafterall`
+/// (Helmholtz CH4.3b2b) and with the near rules' constants named `/nearcx` (Helmholtz CH2.1d3c1:
+/// the example names only the complex path's); else empty.
 fn empty_suffix(row: &Row) -> String {
     let full = if row.empty_boxes { "" } else { "/full" };
     let v = match row.near_v {
@@ -969,7 +990,8 @@ fn empty_suffix(row: &Row) -> String {
         (VNear::CostModel, VRaisedPrice::PerBox) => "/vbox",
         _ => "",
     };
-    format!("{full}{v}{wx}{raised}{after}{}", prune_suffix(row))
+    let costs = if row.near_costs_named { "/nearcx" } else { "" };
+    format!("{full}{v}{wx}{raised}{after}{costs}{}", prune_suffix(row))
 }
 
 /// For a row whose Yukawa levels may be pruned `/prune θ:n`, θ_D and the levels pruned
@@ -2038,17 +2060,20 @@ fn main() {
                             };
                             for &price in &prices {
                                 for &after in &afters {
-                                    // `--pruning` innermost (Helmholtz CH2.3c).
+                                    // `--pruning` innermost (Helmholtz CH2.3c), with
+                                    // `--near-costs` inside it (Helmholtz CH2.1d3c1).
                                     for &pruning in &arguments.prunings {
-                                        runs_by_rule.push((
-                                            diagonal,
-                                            (build, phi),
-                                            costs,
-                                            rcr,
-                                            tree,
-                                            rule,
-                                            (price, after, pruning),
-                                        ));
+                                        for &complex in &arguments.near_costs {
+                                            runs_by_rule.push((
+                                                diagonal,
+                                                (build, phi),
+                                                costs,
+                                                rcr,
+                                                tree,
+                                                rule,
+                                                (price, after, pruning, complex),
+                                            ));
+                                        }
                                     }
                                 }
                             }
@@ -2064,7 +2089,7 @@ fn main() {
                 rcr_split,
                 (leaf_size, c_leaf),
                 (empty_boxes, near_v, near_wx),
-                (v_raised_price, v_after_plan, pruning),
+                (v_raised_price, v_after_plan, pruning, complex_costs),
             ) in rules
             {
                 case.pruning = pruning;
@@ -2108,6 +2133,16 @@ fn main() {
                         for &p2p in &arguments.p2p {
                             for &threads in &arguments.threads {
                                 case.p2p = p2p;
+                                // `--near-costs complex`: the complex path's constants of the
+                                // class the builder reads, the resolved P2P kernel's ISA (scalar
+                                // for the reference), so that `complex` and `machine` name one
+                                // class.
+                                let isa = match p2p.resolve() {
+                                    Ok(P2pChoice::Isa(isa)) => isa,
+                                    _ => Isa::Scalar,
+                                };
+                                case.v_costs = complex_costs.then(|| v_costs(isa));
+                                case.wx_costs = complex_costs.then(|| wx_costs(isa));
                                 case.reference_leaves = arguments.reference_leaves;
                                 // The runs of the entry: (setting, mode, crossover, precisions,
                                 // reach), one (the exponential M2L's at each reach), or the sweep's

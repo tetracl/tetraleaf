@@ -4,13 +4,15 @@
 //! its closed form and the report's values at p = 15; and the crossover after the plan
 //! (Helmholtz CH4.3b2b): `v_after_plan_crossover` against its closed form; and the raised
 //! levels' crossover before the plan (Helmholtz CH4.3b2d): `raised_crossover` against its
-//! closed form and against the after-plan crossover of the same counts.
+//! closed form and against the after-plan crossover of the same counts; and Yukawa's own constants
+//! (Helmholtz CH2.1d3c1): the classes by kind and ISA, the closed forms on them.
 
 use tetraleaf_exec::helmholtz::{
     DIAGONAL_COSTS_NEON, DIAGONAL_COSTS_X86, DiagonalCosts, DiagonalShape, HelmholtzM2l,
     LeafVShape, V_COSTS_NEON, V_COSTS_X86, V_P2P_POTENTIAL_SHARE, VLevelM2l, WX_COSTS_NEON,
-    WX_COSTS_X86, raised_crossover, v_after_plan_crossover, v_costs, v_crossover, wx_costs,
-    wx_crossovers,
+    WX_COSTS_X86, WavenumberKind, YUKAWA_V_COSTS_NEON, YUKAWA_V_COSTS_X86, YUKAWA_WX_COSTS_NEON,
+    YUKAWA_WX_COSTS_X86, raised_crossover, v_after_plan_crossover, v_costs, v_costs_for,
+    v_crossover, wx_costs, wx_costs_for, wx_crossovers,
 };
 use tetraleaf_exec::operator::Isa;
 
@@ -196,4 +198,79 @@ fn the_raised_crossover_is_the_waves_cost_per_box_over_the_pairs_per_leaf() {
         true,
     );
     assert!((70_000.0..90_000.0).contains(&x86), "{x86}");
+}
+
+/// Yukawa's near-rule constants (Helmholtz CH2.1d3c1): `v_costs_for` and `wx_costs_for` give
+/// Yukawa's per machine class on Yukawa and the complex path's (`v_costs`, `wx_costs`) on real and
+/// complex k; on Yukawa's constants every crossover is its closed form, rising with p, positive.
+#[test]
+fn yukawas_constants_by_kind_and_class() {
+    for isa in [Isa::Scalar, Isa::Avx2, Isa::Avx512, Isa::Neon] {
+        let (v, wx) = match isa {
+            Isa::Neon => (YUKAWA_V_COSTS_NEON, YUKAWA_WX_COSTS_NEON),
+            _ => (YUKAWA_V_COSTS_X86, YUKAWA_WX_COSTS_X86),
+        };
+        assert_eq!(v_costs_for(WavenumberKind::Yukawa, isa), v, "{isa:?}");
+        assert_eq!(wx_costs_for(WavenumberKind::Yukawa, isa), wx, "{isa:?}");
+        for kind in [WavenumberKind::Real, WavenumberKind::Complex] {
+            assert_eq!(v_costs_for(kind, isa), v_costs(isa), "{kind:?}, {isa:?}");
+            assert_eq!(wx_costs_for(kind, isa), wx_costs(isa), "{kind:?}, {isa:?}");
+        }
+    }
+    for (v, wx) in [
+        (YUKAWA_V_COSTS_X86, YUKAWA_WX_COSTS_X86),
+        (YUKAWA_V_COSTS_NEON, YUKAWA_WX_COSTS_NEON),
+    ] {
+        assert!(v.p2p > 0.0 && v.batched > 0.0 && v.plane_wave > 0.0);
+        assert!(v.rotation[0] >= 0.0 && v.rotation[1] > 0.0);
+        assert!(wx.m2p.iter().chain(&wx.p2l).all(|&c| c >= 0.0));
+        let mut last = [0.0; 4];
+        for p in [3usize, 7, 11, 15, 24, 32] {
+            let q = (p + 1) as f64;
+            let close = |a: f64, b: f64| (a - b).abs() <= 1e-12 * b;
+            let rotation = v_crossover(&v, HelmholtzM2l::Rotation, p, true);
+            let batched = v_crossover(&v, HelmholtzM2l::Batched, p, true);
+            assert!(close(
+                rotation,
+                (v.rotation[0] + v.rotation[1] * q.powi(3)) / v.p2p
+            ));
+            assert!(close(batched, v.batched * q.powi(4) / v.p2p));
+            let [w, x] = wx_crossovers(&wx, &v, p);
+            assert!(close(w, (wx.m2p[0] + wx.m2p[1] * q * q) / v.p2p), "p = {p}");
+            assert!(close(x, (wx.p2l[0] + wx.p2l[1] * q * q) / v.p2p), "p = {p}");
+            let now = [rotation, batched, w, x];
+            assert!(now.iter().zip(&last).all(|(n, l)| n > l), "p = {p}: rising");
+            last = now;
+            // Without gradients the P2P is charged Yukawa's own share.
+            assert!(close(
+                v_crossover(&v, HelmholtzM2l::Rotation, p, false),
+                rotation / v.p2p_potential_share
+            ));
+        }
+    }
+    // The complex path keeps CH3.4b's share.
+    for v in [V_COSTS_X86, V_COSTS_NEON] {
+        assert_eq!(v.p2p_potential_share, V_P2P_POTENTIAL_SHARE);
+    }
+    // The fit's points on x86 (tetraleaf-validate/results/helmholtz-ch2-1d3c1.md, Kathleen job
+    // 687127): at p = 15 Rotation's crossover near 4,300, Batched's near 2,400, W's near 1,700 and
+    // X's near 550 (the complex path's 3,900, 2,500, 1,100 and 360).
+    let v = YUKAWA_V_COSTS_X86;
+    assert!((3_900.0..4_700.0).contains(&v_crossover(&v, HelmholtzM2l::Rotation, 15, true)));
+    assert!((2_100.0..2_700.0).contains(&v_crossover(&v, HelmholtzM2l::Batched, 15, true)));
+    let [w, x] = wx_crossovers(&YUKAWA_WX_COSTS_X86, &v, 15);
+    assert!(
+        (1_500.0..1_850.0).contains(&w) && (500.0..610.0).contains(&x),
+        "{w}, {x}"
+    );
+    // On NEON (locust): Rotation's near 700, Batched's near 430, W's near 430, X's near 140 (the
+    // complex path's 770, 330, 370 and 110).
+    let v = YUKAWA_V_COSTS_NEON;
+    assert!((620.0..780.0).contains(&v_crossover(&v, HelmholtzM2l::Rotation, 15, true)));
+    assert!((380.0..480.0).contains(&v_crossover(&v, HelmholtzM2l::Batched, 15, true)));
+    let [w, x] = wx_crossovers(&YUKAWA_WX_COSTS_NEON, &v, 15);
+    assert!(
+        (360.0..450.0).contains(&w) && (125.0..155.0).contains(&x),
+        "{w}, {x}"
+    );
 }

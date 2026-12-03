@@ -975,6 +975,18 @@ model (the library's default). `tools/helmholtz/ch2-1d3b-runs.sh` runs the task'
 held-out directories) and makes the report's tables (`choice`, `sweep`, `time`, `accuracy`, `worst`). Its
 report is `results/helmholtz-ch2-1d3b.md`.
 
+Helmholtz CH2.1d3c1 (Yukawa's near-rule constants; docs/helmholtz/tasks/CH2.1d3c1.md) added
+`helmholtz_accuracy::Case::wx_costs` (`HelmholtzFmmBuilder::wx_costs`, `None` in `Case::new` and
+`Case::defaults`, the machine class's for k's kind) and `Row::{wx_crossovers, near_costs_named}` (the
+agreed W and X crossovers per level; whether `Case::v_costs` or `wx_costs` was named), and to the example
+`--near-costs machine|complex,…` (the complex path's constants of `Isa::detect`'s class named; innermost,
+beside `--pruning`; the column "M2L" ending `/nearcx`). `tests/helmholtz_accuracy.rs` (`check_near_costs`)
+runs Yukawa's W4 clusters at κD = 10 under the defaults: the W and X crossovers by hand from Yukawa's
+constants and from the complex path's named, both within 1.1× the rules off's errors.
+`tools/helmholtz/ch2-1d3c1-runs.sh` runs the task's stages (`calibrate`, `potential`, `accuracy`, `time`,
+`large`, `worst`), `ch2-1d3c1-tables.py` fits the constants (`fit`, `potential`) and makes the report's
+tables (`time`, `accuracy`, `worst`). Its report is `results/helmholtz-ch2-1d3c1.md`.
+
 Since Phase 3, building this crate, and so `cargo test -p tetraleaf-validate`, needs an MPI
 installation. Tests that run an FMM initialise MPI, at most one test per test
 executable (`tests/fmm_accuracy.rs`; `tests/helmholtz_accuracy.rs`; `tests/scaling.rs`, the smoke run of the `scaling`

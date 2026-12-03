@@ -37,7 +37,8 @@ use tetraleaf_exec::helmholtz::{
     HelmholtzDiagonal, HelmholtzFmmBuilder, HelmholtzM2l, HelmholtzPhiStep, LevelShape,
     M2lOverride, Output, OverrideM2l, PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit, RcrSplit,
     TableStores, TransferBuild, V_COSTS_NEON, VAfterPlan, VNear, VRaisedPrice, Wavenumber,
-    WavenumberKind, WxNear, auto_m2l_mul_add, s7_degree,
+    WavenumberKind, WxNear, auto_m2l_mul_add, s7_degree, v_costs, v_costs_for, wx_costs,
+    wx_costs_for, wx_crossovers,
 };
 use tetraleaf_exec::operator::Isa;
 use tetraleaf_tables::helmholtz::plane_wave::merge::{plane_wave_degree, precision_for_tolerance};
@@ -720,6 +721,7 @@ fn helmholtz_accuracy_harness() {
     check_near_v(&world);
     check_leaves(&world);
     check_near_wx(&world);
+    check_near_costs(&world);
     check_block_budget(&world);
     check_table_store(&world);
     check_family_tables(&world);
@@ -1003,6 +1005,61 @@ fn check_near_wx(world: &SimpleCommunicator) {
             on[0] <= 1.1 * off[0] && on[1] <= 1.1 * off[1],
             "{on:?}, {off:?}"
         );
+    }
+}
+
+/// The near rules' constants (Helmholtz CH2.1d3c1) on Yukawa's W4 clusters at κD = 10, 10⁻³, under
+/// the library's defaults (the V, W and X rules of the cost model): unnamed, the machine class's
+/// for Yukawa (`v_costs_for`, `wx_costs_for`; the W and X crossovers per level by hand at the
+/// degrees as run); the complex path's named (`Case::{v_costs, wx_costs}`, the example's
+/// `--near-costs complex`) reported as named, with their own crossovers; both within 1.1× the
+/// errors of the rules off.
+fn check_near_costs(world: &SimpleCommunicator) {
+    let isa = Isa::detect();
+    let workload = Workload::W4 {
+        distribution: Distribution::Clusters,
+        n: 2000,
+    };
+    let defaults = Case::defaults(workload, (0.0, 10.0), Degrees::Tolerance(1e-3));
+    assert_eq!((defaults.v_costs, defaults.wx_costs), (None, None));
+    let off = Case {
+        near_v: VNear::Off,
+        near_wx: WxNear::Off,
+        ..defaults.clone()
+    };
+    let complex = Case {
+        v_costs: Some(v_costs(isa)),
+        wx_costs: Some(wx_costs(isa)),
+        ..defaults.clone()
+    };
+    let problem = Problem::new(&defaults);
+    let oracle = Oracle::sharded(complex_k(&defaults), &problem, defaults.gradients, 2, world);
+    let row_off = run(&off, &problem, &oracle, 1, world).expect("the FMM runs");
+    for (case, costs, named) in [
+        (
+            &defaults,
+            (
+                v_costs_for(WavenumberKind::Yukawa, isa),
+                wx_costs_for(WavenumberKind::Yukawa, isa),
+            ),
+            false,
+        ),
+        (&complex, (v_costs(isa), wx_costs(isa)), true),
+    ] {
+        let row = run(case, &problem, &oracle, 1, world).expect("the FMM runs");
+        assert_eq!(row.near_costs_named, named);
+        let by_hand: Vec<[f64; 2]> = row
+            .degrees
+            .iter()
+            .map(|&p| wx_crossovers(&costs.1, &costs.0, p))
+            .collect();
+        assert_eq!(row.wx_crossovers, by_hand, "named {named}");
+        for (on, off) in row.errors.iter().zip(&row_off.errors) {
+            assert!(
+                on[0] <= 1.1 * off[0] && on[1] <= 1.1 * off[1],
+                "named {named}: {on:?}, {off:?}"
+            );
+        }
     }
 }
 
