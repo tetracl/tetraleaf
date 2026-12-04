@@ -405,14 +405,14 @@ jobs:
       - name: The φ step's unit tests
         run: cargo test -p tetraleaf-exec --features rustfft --lib phi -- --show-output
 
-      - name: Build the Helmholtz FMM test with the feature
+      - name: Build the Helmholtz FMM tests with the feature
         timeout-minutes: 20
         env:
-          MPI_TESTS_ONLY: helmholtz_fmm
+          MPI_TESTS_ONLY: helmholtz_fmm helmholtz_m2l helmholtz_near helmholtz_yukawa
           MPI_TESTS_FEATURES: rustfft
         run: .github/scripts/run-mpi-tests.sh build "$RUNNER_TEMP/rustfft-executables.txt"
 
-      - name: Run it at 1 and 2 ranks
+      - name: Run them at 1 and 2 ranks
         timeout-minutes: 25
         env:
           OMPI_MCA_rmaps_base_oversubscribe: "1"
