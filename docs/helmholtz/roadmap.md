@@ -7,13 +7,12 @@ Progress is logged in `docs/helmholtz/progress.md`; each task's plan is
 `docs/helmholtz/tasks/<ID>.md`; each milestone's gate report is
 `docs/helmholtz/gates/<milestone>.md`.
 
-Status (2026-12-04, after H2.G): **H1, H2, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`,
+Status (2026-12-04, after CHA.9a1): **H1, H2, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`,
 2026-11-19; `gates/H2.md`, 2026-12-04; `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H6.md`,
-2026-11-12). H2's gate found Yukawa within ε against FMM3D and within §9.1's bound on AVX-512 and NEON, and
-its review that Yukawa's degree term was calibrated before Auto took the waves (CH2.3f). Next on the list:
-item 16, CHA.9a (the crate CLAUDE.md files cut to their rules) and CHA.8a (`tests/helmholtz_fmm.rs` split),
-then item 17, CH2.3f, then item 18 (H5). Eight H4 tasks stay open off the list, and so do CH4.9c, CH6.1i,
-CH2.3e, CH2.3g, CH2.1d3d and CH2.1d3c3. The project was renamed tetraleaf on 2026-11-21. HR, H0, H5, H7, H8
+2026-11-12). CHA.9a1 cut `tetraleaf-exec/CLAUDE.md` to its rules (356 lines, inside what the harness
+loads). Next on the list: item 16, CHA.9a2 and CHA.9a3 (tetraleaf-validate's and tetraleaf-tables'
+CLAUDE.md) and CHA.8a (`tests/helmholtz_fmm.rs` split), then item 17, CH2.3f, then item 18 (H5). Eight H4
+tasks stay open off the list, and so do CH4.9c, CH6.1i, CH2.3e, CH2.3g, CH2.1d3d and CH2.1d3c3. The project was renamed tetraleaf on 2026-11-21. HR, H0, H5, H7, H8
 and H9 are open; of H0, CH0.4, CH0.6 and CH0.9
 are done, and of H7, CH7.5a–c. The history of this line until H6.G is in
 `progress.md` and in this file's history (`git show 4b5b37f:docs/helmholtz/roadmap.md`); until H1.G
@@ -27,7 +26,7 @@ until CH4.9a2b in `git show 9401720:docs/helmholtz/roadmap.md`; until CH4.9b1 in
 c2ccf51:docs/helmholtz/roadmap.md`; until CH4.9b2 in `git show 2a65aa1:docs/helmholtz/roadmap.md`;
 until CH2.1a in `git show 72bcf40:docs/helmholtz/roadmap.md`; until CH2.1b in `git show
 2413c5b:docs/helmholtz/roadmap.md`; until CH2.1c in `git show b8d37fc:docs/helmholtz/roadmap.md`; until CH2.1e in `git show
-4f8027d:docs/helmholtz/roadmap.md`; until CH2.2a in `git show 49208e4:docs/helmholtz/roadmap.md`; until CH2.2b1 in `git show 63a7a4f:docs/helmholtz/roadmap.md`; until CH2.2b2 in `git show f47d676:docs/helmholtz/roadmap.md`; until CH2.2b3a in `git show 98ca266:docs/helmholtz/roadmap.md`; until CH2.2b3b in `git show 40814db:docs/helmholtz/roadmap.md`; until CH2.2c in `git show 394d928:docs/helmholtz/roadmap.md`; until CH2.3a in `git show 147fb28:docs/helmholtz/roadmap.md`; until CH2.3b in `git show 2f38ccf:docs/helmholtz/roadmap.md`; until CH2.1d2 in `git show db87412:docs/helmholtz/roadmap.md`; until CH2.1d3b in `git show 2d79dff:docs/helmholtz/roadmap.md`; until CH2.1d3c1 in `git show 81bd0c6:docs/helmholtz/roadmap.md`; until CH2.1d3c2 in `git show 78368d2:docs/helmholtz/roadmap.md`; until CH2.5 in `git show 3991d9d5:docs/helmholtz/roadmap.md`; until H2.G in `git show 719be362:docs/helmholtz/roadmap.md`.
+4f8027d:docs/helmholtz/roadmap.md`; until CH2.2a in `git show 49208e4:docs/helmholtz/roadmap.md`; until CH2.2b1 in `git show 63a7a4f:docs/helmholtz/roadmap.md`; until CH2.2b2 in `git show f47d676:docs/helmholtz/roadmap.md`; until CH2.2b3a in `git show 98ca266:docs/helmholtz/roadmap.md`; until CH2.2b3b in `git show 40814db:docs/helmholtz/roadmap.md`; until CH2.2c in `git show 394d928:docs/helmholtz/roadmap.md`; until CH2.3a in `git show 147fb28:docs/helmholtz/roadmap.md`; until CH2.3b in `git show 2f38ccf:docs/helmholtz/roadmap.md`; until CH2.1d2 in `git show db87412:docs/helmholtz/roadmap.md`; until CH2.1d3b in `git show 2d79dff:docs/helmholtz/roadmap.md`; until CH2.1d3c1 in `git show 81bd0c6:docs/helmholtz/roadmap.md`; until CH2.1d3c2 in `git show 78368d2:docs/helmholtz/roadmap.md`; until CH2.5 in `git show 3991d9d5:docs/helmholtz/roadmap.md`; until H2.G in `git show 719be362:docs/helmholtz/roadmap.md`; until CHA.9a1 in `git show 31163a28:docs/helmholtz/roadmap.md`.
 
 ## How `/next-task` reads this file
 
@@ -127,7 +126,7 @@ as item 16 and CH2.3f as item 17, before H5 (item 18); CH2.3g off the list.
     CH2.3, the user on #274, 2026-11-28: "Q1 and Q2 as recommended"; CH2.1e added at CH2.1c, after
     it, the user on #275, 2026-11-28: "Q1 and Q2 as recommended"; CH2.2c added at CH2.2b3b, before
     CH2.3, the user on #281, 2026-11-29: "Q1 as recommended"); done, H2.G closed 2026-12-04
-16. CHA.9a The crate CLAUDE.md files cut to their rules (tetraleaf-exec's is cut off by the harness at
+16. CHA.9a (CHA.9a1–a3; split on 2026-12-04) The crate CLAUDE.md files cut to their rules (tetraleaf-exec's is cut off by the harness at
     line 1,703); CHA.8a `tests/helmholtz_fmm.rs` split into several MPI executables (added on 2026-12-04
     at the H2 gate; review 2026-12-03, K11 and T2)
 17. CH2.3f Yukawa's degree term under the M2L Auto runs (added on 2026-12-04 at the H2 gate; review
@@ -1310,7 +1309,16 @@ item is removed only where the task names it.
   with one line per feature naming its module docs and task record, the history in the task records and
   `progress.md`; tetraleaf-exec's first, then -validate's and -tables'; no rule lost (each removed
   paragraph's rule kept or named in the PR); documents only, one crate per PR. Added at H2.G (the user,
-  2026-12-04: "As above + CHA.8a"), on the priority list next.
+  2026-12-04: "As above + CHA.8a"), on the priority list next. Split on 2026-12-04 into CHA.9a1–a3, one
+  crate each, in that order.
+- [x] **CHA.9a1 tetraleaf-exec's CLAUDE.md.** Record: `docs/helmholtz/tasks/CHA.9a1.md`. 1,915 lines
+  (167 KB) to 356 (29 KB): the rules by path, one line per feature (module docs, record, checks), the
+  full text at `git show 31163a28:tetraleaf-exec/CLAUDE.md`; the PR's table traces every paragraph, one
+  obsolete rule dropped (the old tetraleaf-plan API).
+- [ ] **CHA.9a2 tetraleaf-validate's CLAUDE.md.** *Done when:* the same for
+  `tetraleaf-validate/CLAUDE.md` (1,027 lines). *Needs:* CHA.9a1 (its form).
+- [ ] **CHA.9a3 tetraleaf-tables' CLAUDE.md.** *Done when:* the same for `tetraleaf-tables/CLAUDE.md`
+  (522 lines). *Needs:* CHA.9a1.
 - [ ] **CHA.10 Housekeeping.** Review K2, U3. *Done when:* the one-off scripts of
   `tools/helmholtz/` and the task-named cases of `tools/scaling/run.sh` are apart from the
   living tools, each report's reproduction line still valid; `tetraleaf-octree/Cargo.toml` takes its

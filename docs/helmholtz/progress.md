@@ -6672,3 +6672,30 @@ request, using this template:
     task's default change touches and say whether each still binds (A14); run a class-reading rule's worst
     cases on every class of record or name the classes not run (A16); the history to the task record, a rule
     to the crate CLAUDE.md (K11); a large new check into its family's test executable (T2).
+
+## 2026-12-04: CHA.9a1 tetraleaf-exec's CLAUDE.md cut to its rules
+- Done:
+  - CHA.9a split into CHA.9a1–a3 (exec, validate, tables; its *Done when* asks one crate per PR).
+  - `tetraleaf-exec/CLAUDE.md` rewritten: 1,915 lines (167 KB) to 356 (29 KB), inside what the harness
+    loads (it showed the old file to line 1,703). Sections: purpose (both families), a module map, rules
+    for every path (with the determinism guarantee stated once), Laplace's paths (constraint 1), Helmholtz's
+    paths, one line per feature (module docs, record, checks), threads and BLAS, tests and MPI, the device
+    path, the checks before finishing, CUDA, dependencies, the test oracle (with Helmholtz's oracles). The
+    full text before the cut: `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
+  - The PR's table traces each old paragraph to where its rule went (kept, module docs, record).
+    Dropped as obsolete: "written only against the new tetraleaf-plan API" (the old API went in Phase 3
+    T7). Corrected while moving: `dipoles.rs` initialises MPI at `Funneled`; Batched is Dense's bits in
+    its separate mode (the default is fused from p = 6); the machine of record for D9 the M6.
+- Tests: none (documents).
+- Checks: `cargo fmt --all -- --check` passed; Clippy, docs and tests not run (no Rust, manifest or
+  rustdoc change). Every path and item the new file names checked against the tree by script. A
+  self-review by a subagent (old file against the new one and the module docs): no technical rule lost;
+  fixed its findings (large ignored tests in their own executable; what a machine-independent test names;
+  `default_builder` names most, not all, earlier defaults; the pair bodies to rounding under the waves and
+  the form; the diagonal signature buffer's one growth; `phi_tests`' module; "or a new executable of the
+  family").
+- Decisions: none.
+- Laplace: not touched (documents).
+- Follow-ups: CHA.9a2 and CHA.9a3 next on the list, then CHA.8a. Seen while reading, left to CHA.9 (its
+  rustdoc part): `helmholtz/fmm.rs`'s build step 4 still says the Helmholtz FMM has no near rule (the V
+  and W/X rules exist since CH4.0d2–d3).
