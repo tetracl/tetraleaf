@@ -66,5 +66,13 @@ None.
 ## Pending runs
 None.
 
+## Results
+- `tetraleaf-validate/CLAUDE.md`: 194 lines, 14966 bytes (from 1,027 lines, 81347 bytes).
+- `/verify`: `cargo fmt --all -- --check` passed; nothing else due (no Rust, manifest or rustdoc change).
+- The path check: every path and item the file names exists (by script).
+- The self-review (a subagent, the old file at 340c8665 against the new one, the module docs and the
+  code): no claim false after its fixes; thirteen findings, all applied (the progress entry lists them).
+  Its trace table is the PR's.
+
 ## Open questions
 None.

@@ -6699,3 +6699,33 @@ request, using this template:
 - Follow-ups: CHA.9a2 and CHA.9a3 next on the list, then CHA.8a. Seen while reading, left to CHA.9 (its
   rustdoc part): `helmholtz/fmm.rs`'s build step 4 still says the Helmholtz FMM has no near rule (the V
   and W/X rules exist since CH4.0d2–d3).
+
+## 2026-12-04: CHA.9a2 tetraleaf-validate's CLAUDE.md cut to its rules
+- Done:
+  - `tetraleaf-validate/CLAUDE.md` rewritten in CHA.9a1's form: 1,027 lines (about 80 KB, one paragraph
+    per task from Phase 5 T6 to CH2.5) to 194 (about 16 KB). Sections: purpose, a map of the modules and
+    examples (MPI, MPI-free, `gpu`), rules (the crate's place, MPI and ranks, the Helmholtz harness,
+    reports and scripts, the dependent spikes), one line per feature (module docs, record, checks),
+    tests, the checks before finishing, dependencies, the test oracle. The full text before the cut:
+    `git show 340c8665:tetraleaf-validate/CLAUDE.md`.
+  - Rules that lived inside task paragraphs, stated once: `Case::new` keeps its named settings so that
+    earlier reports' runs repeat, `Case::defaults` the library's (held by `check_defaults`); new `Row`
+    fields and columns after the old ones, `point:` lines readable in every form; refusals before MPI or
+    on every rank before any collective; what a row's time, count and memory mean across ranks; the
+    memory column a lower bound; the Helmholtz oracle's 1/(4π).
+  - The PR's table traces each old paragraph to where its rule went (kept, module or example docs,
+    history only).
+- Tests: none (documents).
+- Checks: `cargo fmt --all -- --check` passed; Clippy, docs and tests not run (no Rust, manifest or
+  rustdoc change). Every path and item the file names checked by script. Self-review by a subagent
+  (old file against the new one, the module docs and the code); its findings applied: tetraleaf-bench
+  named as the one workspace crate depending on this one (the old "no library crate" held, but missed
+  it), and `spikes/device-arith` and `spikes/download-path` beside p2p-simd and census (missing in the
+  old file too); the rank-count rule held to work counts (traffic and `left_out` vary); "any number of
+  ranks" limited to the harnesses that run on several; Yukawa on any workload, a fixed N on W1 and W2;
+  plan-asserting tests name the near-rule costs; the quiet gate's Open MPI 5 exclusion and A B B A order;
+  timing examples not registered; why not tetraleaf-plan; CI's coverage stated exactly; the test times'
+  tasks; `auto_plane_wave` in `Case::new`'s list; `RUST_MIN_STACK` on the device test.
+- Decisions: none.
+- Laplace: not touched (documents).
+- Follow-ups: CHA.9a3 next on the list, then CHA.8a, then CH2.3f.

@@ -12,7 +12,7 @@ added, in the task record that added it and in its report under `results/` (Lapl
 ## Map
 - Shared: `points`, `metrics`, `SplitMix64` (no `rand`), `bench` (timing helpers, the machine line).
 - Laplace: `accuracy` (single translations), `fmm_accuracy` (the complete FMM), `calibration` (p and
-  the leaf size), `p2p_kernels` and `p2p_device` (feature `gpu`), `device_fmm` (feature `gpu`), `peaks`
+  the leaf size), `p2p_kernels`, `p2p_device` and `device_fmm` (both feature `gpu`), `peaks`
   (per-device peaks), `scaling` (the distributed FMM at scale).
 - Helmholtz: `helmholtz_workloads` (W1–W4 of proposal §9.1), `helmholtz_accuracy` (the FMM against the
   sampled direct sum), `helmholtz_boxes` (the box measure and the level study), `helmholtz_calibration`
@@ -28,7 +28,10 @@ added, in the task record that added it and in its report under `results/` (Lapl
 
 ## Rules
 - `publish = false`. No library crate depends on this crate, not even as a dev-dependency (it depends
-  on tetraleaf-exec: a cycle); crates keep their own small test helpers.
+  on tetraleaf-exec: a cycle); crates keep their own small test helpers. The one workspace crate that
+  does is the tool tetraleaf-bench (a default member: `fmm_accuracy`'s `Oracle` and `Distribution`,
+  `calibration::Precision`, `metrics`, `points`, `SplitMix64`, `scaling::Workload`, and the device
+  features passed through): a change to those keeps it building.
 - Examples measure and report; nothing asserts a timing. Tests cover the metrics, the distributions and
   the harness's columns, and run small smoke cases only.
 - Seeded and deterministic apart from timings: every point, charge and sample from a named seed (in
@@ -39,8 +42,8 @@ added, in the task record that added it and in its report under `results/` (Lapl
 - `unsafe_code = "forbid"` (`Cargo.toml`).
 
 ### MPI and ranks
-- The root rules apply ("MPI"). Every harness that runs an FMM runs on any number of ranks: each rank
-  passes its share of the points, the oracle is computed once and sharded over the ranks
+- The root rules apply ("MPI"). Every harness that runs an FMM on several ranks (the Map says which run on
+  one) works on any number of them: each rank passes its share of the points, the oracle is computed once and sharded over the ranks
   (`Oracle::sharded`, `calibration::Reference::sharded`, `helmholtz_accuracy`'s `Oracle`), errors,
   trees and timings are reduced over the ranks, and rank 0 prints.
 - A setting the run cannot honour is refused before MPI starts (an ISA the machine lacks, `--phi-step
@@ -48,14 +51,16 @@ added, in the task record that added it and in its report under `results/` (Lapl
   `--reference` above `REFERENCE_MAX_POINTS`, a factor that does not divide the ranks, several vectors
   with errors or invariance). Input files (`helmholtz_fmm3d compare`) are read on every rank before the
   first collective. A failed check exits 1 on every rank (`scaling --invariance`).
-- What a row reports across ranks: a time is the slowest rank's; a count is summed over the ranks, each
-  item counted once by its owner, so that it is the same on every rank count; a size or memory is the
-  largest rank's unless named a sum.
+- What a row reports across ranks: a time is the slowest rank's; a count is summed over the ranks. A
+  work count (`v_pairs`, interactions, Batched's visits) is counted once by its owner, so it is the
+  same on every rank count; traffic counts (`remote_multipoles`, `source_points`) and `left_out` (a
+  `Global` box on each rank) vary with the ranks. A size or memory is the largest rank's unless named
+  a sum.
 
 ### The Helmholtz harness
 - `helmholtz_accuracy::Case::new` names each setting it has always named (Rotation, the diagonal form
-  off, `TransferBuild::Direct`, `VNear::Off`, `WxNear::Off`, `Pruning::Off`, the empty-box rule and
-  Batched's term on, the product φ step) so that the earlier reports' runs repeat whatever the library's
+  off, `TransferBuild::Direct`, `VNear::Off`, `WxNear::Off`, `Pruning::Off`, the empty-box rule,
+  Batched's term and Auto's waves on, the product φ step) so that the earlier reports' runs repeat whatever the library's
   default; `Case::defaults` is every setting the library's, and `check_defaults` holds it bit for bit to
   `HelmholtzFmmBuilder::new` with nothing else set. A changed library default updates `Case::defaults`
   and leaves `Case::new`; the examples' own defaults stay as they are for the same reason (their docs
@@ -67,8 +72,8 @@ added, in the task record that added it and in its report under `results/` (Lapl
   meaning, so that the earlier reports' scripts read old and new outputs alike. `helmholtz_calibrate`'s
   `point:` lines stay readable by `fit` and `refit` in every earlier form.
 - The oracle is `tetraleaf_ref::helmholtz::p2p::direct_sum` in f64, which leaves out 1/(4π): `Oracle`
-  applies it. Yukawa runs as `--kd 0 --kim κ` (k = iκ), on W1's and W2's spheres at a fixed N
-  (`w1:<n>`, `w2:<n>[x<r>]`: Yukawa has no wavelength). Workload names are parsed in one place,
+  applies it. Yukawa runs as `--kd 0 --kim κ` (k = iκ) on any workload; W1 and W2,
+  whose N comes from the wavelength, take a fixed N there (`w1:<n>`, `w2:<n>[x<r>]`). Workload names are parsed in one place,
   `Workload::from_name`.
 - `Row::memory` (Linux only; `None` on macOS) is the resident growth over the build and evaluations after
   a peak reset: a lower bound, since an FMM after other work in one process may reuse pages (even 0).
@@ -82,20 +87,25 @@ added, in the task record that added it and in its report under `results/` (Lapl
   (`results/phase4-m3max.md`, `phase5-*.md`, `phase5n-kathleen.md`, `phase5s-<task>.md`, `phase6-*.md`).
   Never CSV or raw output in the repo (`.gitignore` does not cover `*.csv`); raw outputs go under
   `~/projects/fmm-archive/<machine>/`.
+- An example that times or runs for minutes is not registered for `run-examples`; its `Cargo.toml`
+  entry says why.
 - Each measuring task's runs are a script: `tools/helmholtz/<id>-runs.sh` (stages; the quiet gate on
   macOS, `GATE=1` elsewhere) and `<id>-tables.py` on `tools/helmholtz/common.py`; Laplace's sweeps are
   cases of `tools/scaling/run.sh` (`ONLY`, the per-machine constants such as `BUDGET`, the quiet gate
   `QUIET_*`), under Slurm through `tools/kathleen/jobs/sweep.sbatch`; FMM3D's side is `tools/fmm3d/`.
   A report's reproduction line names the script and stage.
 - Timed launches: release builds, the BLAS thread variables at 1, ranks × threads named, one setting per
-  launch where a decision rests on a time. Every `scaling` report names where its ranks ran
+  launch where a decision rests on a time, in A B B A order. A quiet gate leaves out this user's own
+  launches (`prterun`, `prted`, the example's processes: Open MPI 5 starts the ranks outside the
+  launch's process group); copy it from `tools/helmholtz/ch2-1d3c2-runs.sh`, not from an older script. Every `scaling` report names where its ranks ran
   (`Placement`, `SlurmJob`); Kathleen jobs run with `PSM2_TID=0` (`tools/kathleen/env.sh`).
 - `scaling` takes the library's defaults where a setting is `None` (Phase 6 T11, decision 7), measures
   one configuration per launch, and moves outputs back by index for invariance, never gathered.
 
 ### Spikes that depend on this crate
-`spikes/p2p-simd` (the inputs of its green-kernels comparison; green-kernels never enters here) and
-`spikes/census` (W4's distributions, the workloads' check). Both build in the spikes' workspace, not
+`spikes/p2p-simd` (the inputs of its green-kernels comparison; green-kernels never enters here),
+`spikes/census` (W4's distributions, the workloads' check), `spikes/device-arith` and
+`spikes/download-path` (`spikes/README.md`'s table). All build in the spikes' workspace, not
 the root's: a change they cite is checked by hand from `spikes/` (`spikes/README.md`).
 
 ## Features
@@ -146,19 +156,23 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`, reports `results/helmholtz-<i
   per executable: `tests/fmm_accuracy.rs`, `helmholtz_accuracy.rs` and `scaling.rs` (at `Funneled`;
   `scaling.rs`'s other tests need no MPI), `helmholtz_leaves.rs`, the ignored `helmholtz_leaves_sweep.rs`,
   and `device_fmm.rs` (feature `cpu`). `tests/accuracy.rs` and `p2p_kernels.rs` need no MPI.
-- CI runs them at one rank (`run-tests`; Clippy also with `--features rustfft`); `fmm_accuracy` and
-  `scaling` pass at 1 and 2 ranks, by hand under an external timeout.
-- `tests/helmholtz_accuracy.rs` is the largest (one `#[test]`; about 16 s at opt-level 1, 385 s at
-  opt-level 0 on the M6 at CH2.2b3b): a new check takes a small case (W1 at about 3,000 points), and its
-  task record notes the cost.
+- CI's `run-tests` runs the default ones at one rank; `run-tests-rustfft` runs Clippy with `--features
+  rustfft`; no CI job runs `tests/device_fmm.rs`, the ignored sweep or `check_rustfft`, and
+  `run-tests-mpi` runs no executable of this crate. `fmm_accuracy` and `scaling` pass at 1 and 2 ranks,
+  by hand under an external timeout.
+- `tests/helmholtz_accuracy.rs` is the largest (one `#[test]`; about 16 s at opt-level 1 at CH4.4a,
+  385 s at opt-level 0 on the M6 at CH2.2b3b): a new check takes a small case (W1 at about 3,000
+  points), and its task record notes the cost.
+- A test that asserts a plan or the levels names the near-rule costs (`Case::v_costs`, `wx_costs`): the
+  machine class's differ between x86 and NEON.
 
 ## Before finishing
 - `cargo clippy -p tetraleaf-validate --all-targets -- -D warnings` and
   `RUST_MIN_STACK=8388608 cargo test -p tetraleaf-validate`.
 - With `--features rustfft` where the φ step's option is touched (CI's `run-tests-rustfft` runs Clippy
   with it); with `--features cpu` for a `gpu` module or example (`cargo clippy -p tetraleaf-validate
-  --all-targets --features cpu -- -D warnings`, `cargo test -p tetraleaf-validate --features cpu
-  --test device_fmm`).
+  --all-targets --features cpu -- -D warnings`, `RUST_MIN_STACK=8388608 cargo test -p tetraleaf-validate
+  --features cpu --test device_fmm`).
 - A change to `fmm_accuracy` or `scaling`: their tests at 2 ranks by hand. A change to
   `helmholtz_workloads`: the census spike's check from `spikes/`.
 
@@ -166,8 +180,9 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`, reports `results/helmholtz-<i
 tetraleaf-math, tetraleaf-ref, tetraleaf-tables, tetraleaf-exec (and so `mpi`), tetraleaf-simd,
 tetraleaf-octree (the leaf rule's trees), tetraleaf-kernels (optional, feature `gpu`), all through
 [workspace.dependencies]; the features `gpu`, `cpu`, `metal`, `cuda` and `rustfft` pass through to
-tetraleaf-exec and tetraleaf-kernels, so the default graph holds no rustfft. Anything else (criterion,
-rand, plotting) needs a note in the PR.
+tetraleaf-exec and tetraleaf-kernels, so the default graph holds no rustfft. Not tetraleaf-plan: `Row::left_out`
+follows `EmptyBoxes`' field order without naming the type. Anything else (a crate a later task
+validates; criterion, rand, plotting) needs a note in the PR.
 
 ## Test oracle
 - `tetraleaf_ref::p2p::direct_sum` (with `direct_sum_dipoles`) for every Laplace accuracy figure;

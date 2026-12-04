@@ -7,11 +7,12 @@ Progress is logged in `docs/helmholtz/progress.md`; each task's plan is
 `docs/helmholtz/tasks/<ID>.md`; each milestone's gate report is
 `docs/helmholtz/gates/<milestone>.md`.
 
-Status (2026-12-04, after CHA.9a1): **H1, H2, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`,
+Status (2026-12-04, after CHA.9a2): **H1, H2, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`,
 2026-11-19; `gates/H2.md`, 2026-12-04; `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H6.md`,
-2026-11-12). CHA.9a1 cut `tetraleaf-exec/CLAUDE.md` to its rules (356 lines, inside what the harness
-loads). Next on the list: item 16, CHA.9a2 and CHA.9a3 (tetraleaf-validate's and tetraleaf-tables'
-CLAUDE.md) and CHA.8a (`tests/helmholtz_fmm.rs` split), then item 17, CH2.3f, then item 18 (H5). Eight H4
+2026-11-12). CHA.9a1 and CHA.9a2 cut `tetraleaf-exec/CLAUDE.md` (356 lines) and
+`tetraleaf-validate/CLAUDE.md` (194 lines) to their rules. Next on the list: item 16, CHA.9a3
+(tetraleaf-tables' CLAUDE.md) and CHA.8a (`tests/helmholtz_fmm.rs` split), then item 17, CH2.3f, then
+item 18 (H5). Eight H4
 tasks stay open off the list, and so do CH4.9c, CH6.1i, CH2.3e, CH2.3g, CH2.1d3d and CH2.1d3c3. The project was renamed tetraleaf on 2026-11-21. HR, H0, H5, H7, H8
 and H9 are open; of H0, CH0.4, CH0.6 and CH0.9
 are done, and of H7, CH7.5a–c. The history of this line until H6.G is in
@@ -26,7 +27,7 @@ until CH4.9a2b in `git show 9401720:docs/helmholtz/roadmap.md`; until CH4.9b1 in
 c2ccf51:docs/helmholtz/roadmap.md`; until CH4.9b2 in `git show 2a65aa1:docs/helmholtz/roadmap.md`;
 until CH2.1a in `git show 72bcf40:docs/helmholtz/roadmap.md`; until CH2.1b in `git show
 2413c5b:docs/helmholtz/roadmap.md`; until CH2.1c in `git show b8d37fc:docs/helmholtz/roadmap.md`; until CH2.1e in `git show
-4f8027d:docs/helmholtz/roadmap.md`; until CH2.2a in `git show 49208e4:docs/helmholtz/roadmap.md`; until CH2.2b1 in `git show 63a7a4f:docs/helmholtz/roadmap.md`; until CH2.2b2 in `git show f47d676:docs/helmholtz/roadmap.md`; until CH2.2b3a in `git show 98ca266:docs/helmholtz/roadmap.md`; until CH2.2b3b in `git show 40814db:docs/helmholtz/roadmap.md`; until CH2.2c in `git show 394d928:docs/helmholtz/roadmap.md`; until CH2.3a in `git show 147fb28:docs/helmholtz/roadmap.md`; until CH2.3b in `git show 2f38ccf:docs/helmholtz/roadmap.md`; until CH2.1d2 in `git show db87412:docs/helmholtz/roadmap.md`; until CH2.1d3b in `git show 2d79dff:docs/helmholtz/roadmap.md`; until CH2.1d3c1 in `git show 81bd0c6:docs/helmholtz/roadmap.md`; until CH2.1d3c2 in `git show 78368d2:docs/helmholtz/roadmap.md`; until CH2.5 in `git show 3991d9d5:docs/helmholtz/roadmap.md`; until H2.G in `git show 719be362:docs/helmholtz/roadmap.md`; until CHA.9a1 in `git show 31163a28:docs/helmholtz/roadmap.md`.
+4f8027d:docs/helmholtz/roadmap.md`; until CH2.2a in `git show 49208e4:docs/helmholtz/roadmap.md`; until CH2.2b1 in `git show 63a7a4f:docs/helmholtz/roadmap.md`; until CH2.2b2 in `git show f47d676:docs/helmholtz/roadmap.md`; until CH2.2b3a in `git show 98ca266:docs/helmholtz/roadmap.md`; until CH2.2b3b in `git show 40814db:docs/helmholtz/roadmap.md`; until CH2.2c in `git show 394d928:docs/helmholtz/roadmap.md`; until CH2.3a in `git show 147fb28:docs/helmholtz/roadmap.md`; until CH2.3b in `git show 2f38ccf:docs/helmholtz/roadmap.md`; until CH2.1d2 in `git show db87412:docs/helmholtz/roadmap.md`; until CH2.1d3b in `git show 2d79dff:docs/helmholtz/roadmap.md`; until CH2.1d3c1 in `git show 81bd0c6:docs/helmholtz/roadmap.md`; until CH2.1d3c2 in `git show 78368d2:docs/helmholtz/roadmap.md`; until CH2.5 in `git show 3991d9d5:docs/helmholtz/roadmap.md`; until H2.G in `git show 719be362:docs/helmholtz/roadmap.md`; until CHA.9a1 in `git show 31163a28:docs/helmholtz/roadmap.md`; until CHA.9a2 in `git show 340c8665:docs/helmholtz/roadmap.md`.
 
 ## How `/next-task` reads this file
 
@@ -1315,8 +1316,10 @@ item is removed only where the task names it.
   (167 KB) to 356 (29 KB): the rules by path, one line per feature (module docs, record, checks), the
   full text at `git show 31163a28:tetraleaf-exec/CLAUDE.md`; the PR's table traces every paragraph, one
   obsolete rule dropped (the old tetraleaf-plan API).
-- [ ] **CHA.9a2 tetraleaf-validate's CLAUDE.md.** *Done when:* the same for
-  `tetraleaf-validate/CLAUDE.md` (1,027 lines). *Needs:* CHA.9a1 (its form).
+- [x] **CHA.9a2 tetraleaf-validate's CLAUDE.md.** Record: `docs/helmholtz/tasks/CHA.9a2.md`. 1,027
+  lines (about 80 KB) to 194 (15 KB): the rules (ranks, the Helmholtz harness's `Case::new` and
+  `Case::defaults`, reports and scripts), one line per feature; the full text at `git show
+  340c8665:tetraleaf-validate/CLAUDE.md`; the PR's table traces every paragraph.
 - [ ] **CHA.9a3 tetraleaf-tables' CLAUDE.md.** *Done when:* the same for `tetraleaf-tables/CLAUDE.md`
   (522 lines). *Needs:* CHA.9a1.
 - [ ] **CHA.10 Housekeeping.** Review K2, U3. *Done when:* the one-off scripts of
