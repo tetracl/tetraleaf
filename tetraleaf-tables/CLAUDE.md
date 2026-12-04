@@ -20,13 +20,14 @@ was added and what was measured, in the task record that added it (Laplace: `doc
 - `parts` (Helmholtz CH4.0h): a build's parts on a caller's map.
 - `helmholtz` (CONVENTIONS §3.15): `HelmholtzTables` (RCR, per level; Yukawa's real tables), `store`
   (`TableStore`), `range` (the f64 limits), `dense`, `batched`, `classes` (the matrix M2L families),
-  `plane_wave::{quadrature, pair, merge}` (the exponential M2L), `diagonal::{mod, level, transfer,
-  symmetry}` (the diagonal form), `leaf` (`LeafP2m`, `LeafL2p`).
+  `plane_wave` (with `quadrature`, `pair`, `merge`: the exponential M2L), `diagonal` (with `level`,
+  `transfer`, `symmetry`: the diagonal form), `leaf` (`LeafP2m`, `LeafL2p`).
 
 ## Rules
 - Conventions: read docs/CONVENTIONS.md before changing any formula, cite it as `CONVENTIONS §3.x`, and
   never change a convention here. Geometry, table layout and symmetry follow §3.12; the Laplace
-  translations are those of §3.11, reached only through tetraleaf-ref; the Helmholtz family's are §3.15's.
+  translations are those of §3.11, reached only through tetraleaf-ref; the Helmholtz family's are
+  §3.15's.
 - `unsafe_code = "forbid"` (`Cargo.toml`). Generic over `T: RealScalar`. Allocate only in builders and
   constructors, never in applications: their temporaries come from caller-owned scratch
   (`M2lScratch`, `RotationScratch`, `HelmholtzScratch`, `P2mScratch`, `L2pScratch`, the diagonal
@@ -72,10 +73,9 @@ was added and what was measured, in the task record that added it (Laplace: `doc
   same function of its key wherever it is built, so a build with a store is the build without one bit
   for bit. Keep every key holding every input of its part: a new input of a part goes into its key
   (`store`'s module docs, "Keys"). The store tests check every input of a key (a part built with one
-  input changed is not reused); a key without one of its inputs fails them, which each store task
-  showed by hand. New
-  `PartKey` variants go after the old, so the eviction's ties keep their order; `Stored::bytes` counts
-  a new part's bytes.
+  input changed is not reused); a key without one of its inputs fails them, which CH2.2a, CH2.2b2 and
+  CH2.2b3a showed by hand (their records). New `PartKey` variants go after the old, so the eviction's
+  ties keep their order; `Stored::bytes` counts a new part's bytes.
 - Eviction: least recently used by build, ties in key order, down to a byte cap. Without a guard each
   `build_in` call is one build; `TableStore::begin_build`'s `StoreBuild` guard makes every `build_in`
   while it is open (on any thread) one build, inserts evict nothing, and the outermost guard's drop
@@ -93,31 +93,37 @@ was added and what was measured, in the task record that added it (Laplace: `doc
   the build's inputs and its number alone, the results put together in part order, so the tables are
   the serial build's bit for bit on any map (`tests/helmholtz/parts.rs`, a reversed three-thread map).
 - `mul_add` only where a `tetraleaf-simd` kernel restates the chain: Laplace `plane_wave`'s
-  `waves_from_modes`, `sums_from_waves`, `shift_add`, `shift` and `add` define `WaveKernel`'s chains
-  with `mul_add` (keep the two in step); everything else rounds products and sums apart (an x86_64
-  build without `fma` makes `mul_add` a library call). The Helmholtz exponential M2L, the diagonal form
-  and the leaf operators use none.
+  `waves_from_modes`, `sums_from_waves`, `shift_add` and `shift` use `mul_add`, and `add` is the plain
+  sum; they define `WaveKernel`'s chains (keep the two in step); everything else rounds products and sums
+  apart (an x86_64 build without `fma` makes `mul_add` a library call). The Helmholtz exponential M2L,
+  the diagonal form and the leaf operators use none.
 - The diagonal form's products are one column kernel (`gemm_acc`: each element its chain over the inner
   index ascending), so a box's bits never depend on its batch, position, `BLOCK_BOXES` or `RING_BLOCK`:
-  no `mul_add`, no reassociation, no sum across boxes. Its level driver (`m2l_level`) fixes the order
-  of each target's pairs, and tetraleaf-exec's threaded level call keeps it. The leaf operators: no lane
-  reads another, so a point's values depend on its own inputs and the coefficients alone; vector v is
-  the one-vector call's bits.
-- The orders that must agree bit for bit, and say so when they do not: Dense's application chain is
-  what Batched must equal (one plane bit for bit; two planes to rounding, said); a class's
-  representative into a zero local is Dense's bits; `m2l_contribution` then `add_m2l_contribution` is
-  `m2l`; `build` is `build_with_m2l_degrees` at q = p; the exponential M2L's `shift` is `shift_add`
-  from zero but for the sign of a zero; the diagonal form's halves (`s2f_modes`, `f2r_modes`) share
-  `s2f` and `f2r`'s code; the potentials with gradients are those without.
+  no `mul_add`, no reassociation, no sum across boxes. Its level driver (`m2l_level`) fixes the order of
+  each target's pairs, and tetraleaf-exec's threaded level call keeps it. The leaf operators: `LeafP2m`
+  sums the lanes pairwise in a fixed order, so a leaf's multipole depends on its points and charges in
+  their order alone; in `LeafL2p` no lane reads another, so a target's outputs depend on its offset and
+  the locals alone. In both, vector v is the one-vector call's bits.
+- The orders that must agree bit for bit, and say so when they do not: Dense's application chain is what
+  Batched must equal (one plane bit for bit; two planes to rounding, said); a class's representative into
+  a zero local is Dense's bits; `m2l_contribution` then `add_m2l_contribution` is `m2l`; `build` is
+  `build_with_m2l_degrees` at q = p; the exponential M2L's `shift` is `shift_add` from zero but for the
+  sign of a zero; the gather, Legendre steps and scatter of `s2f_modes` and `f2r_modes` are `s2f`'s and
+  `f2r`'s code, bit for bit (the φ step between differs, to rounding); the potentials with gradients are
+  those without.
 - The interpolated diagonal tables call libm (`atan2`, `sin`, `exp`): the same on every thread and rank
   of a run, not bit for bit between libms.
 - A change meant to keep the tables' bits shows it: `tests/helmholtz/parts.rs`'s ignored
   `print_the_hashes` before and after, the result in the task record.
 
 ### Layout
-- Matrices are column-major with output = A · input, except the diagonal form's (row-major, the
-  products' natural form). Every application accumulates (+=), except the diagonal form's `s2f`, which
-  overwrites its signatures as the reference does. No table holds 1/(4π) (§3.1).
+- The translation matrices (`MatrixSet`'s families; Dense's, Batched's and Classes' matrices) are
+  column-major with output = A · input. The per-degree blocks (rotation, coaxial, y-blocks, Oⁿ) and the
+  diagonal form's product tables are row-major, as their module docs state.
+- Every operator application (M2M, L2L, M2L, F → R, P2M, L2P) accumulates (+=). The ones that write
+  their output say so in their docs: the diagonal form's S → F (`s2f` and its `_into`, `_strides` and
+  `_modes` forms, as the reference does), `m2l_contribution`, and the plane-wave steps. No table holds
+  1/(4π) (§3.1).
 - The signature buffers' layout (`diagonal::level`: each box's first sample on a 64-byte line, aligned
   in safe Rust) is the crate's, not a convention.
 - The octant and offset order are restated here from §3.12, not imported from tetraleaf-octree or
@@ -130,12 +136,16 @@ was added and what was measured, in the task record that added it (Laplace: `doc
   A change to it changes the FMM's errors: rerun `tools/helmholtz/ch6-1e-runs.sh verify` and
   tetraleaf-exec's `tests/helmholtz_fmm.rs`.
 - The quadratures' counts (Helmholtz: a Bessel bound per node, not FMM3D's; the corner's reach the
-  default, CH6.2g; Laplace: `nodes_for_degree`, the study of the ignored `level_every_degree`) change
-  the waves of every level: rerun the ignored `the_counts_on_every_domain` (or `level_every_degree`),
-  `spikes/pw-quadrature`'s `examples/counts.rs` (Helmholtz; the wave counts against FMM3D's) and tetraleaf-exec's gates.
-- Tests that restate tetraleaf-exec's degree rule follow it: `diagonal_transfer.rs`'
-  `calibrated_degree` (`DegreeRule::CALIBRATED`) and `plane_wave_yukawa.rs`' `term_tolerance` and
-  `plateau` (the Yukawa term). A change to the rule's constants changes them too.
+  default, CH6.2g; Laplace: `nodes_for_degree`, the study of the ignored `level_every_degree`) change the
+  waves of every level: rerun the ignored `the_counts_on_every_domain` (or `level_every_degree`),
+  `spikes/pw-quadrature`'s `examples/counts.rs` (Helmholtz; the wave counts against FMM3D's) and
+  tetraleaf-exec's gates.
+- Tests that restate tetraleaf-exec's degree rule (this crate cannot depend on it):
+  `plane_wave_yukawa.rs`' `term_tolerance` and `plateau` (the Yukawa term, `DegreeRule::plateau`) and
+  `plane_wave_merge.rs`' `the_rule_pairs_degrees_with_precisions` (`MAX_PLANE_WAVE_DEGREE`, the
+  calibrated plateau at `PLANE_WAVE_MIN_TOLERANCE`) follow the default rule; a change to its constants
+  changes them too. `diagonal_transfer.rs`' and `plane_wave_pair.rs`' `calibrated_degree` restate
+  `DegreeRule::CH3_3`, frozen for their studies (CH4.3a, CH6.1f), and do not follow it.
 - `diagonal::transfer`'s `class_bounds` is the diagonal rule's input, not the rule (tetraleaf-exec's).
 
 ## Features
@@ -171,9 +181,9 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`; tests in `tests/helmholtz/`):
 - Diagonal form: conversions (CH4.1a; modes CH4.6a1), `diagonal`, `diagonal.rs` (256 u),
   `diagonal_modes.rs`; the level's buffers and driver (CH4.1b; strides and relayout CH4.2b1),
   `diagonal::level`, `diagonal_level.rs`; the classes as O_h elements (CH4.1b, review 2026-11-19, C5),
-  `diagonal::symmetry`; transfer functions (CH4.2a; interpolated build and build by ring CH4.2c1;
-  bound on the FMM's levels CH4.3a), `diagonal::transfer`, `diagonal_transfer.rs` (within 2E of RCR;
-  ignored large degrees, `time_one_class`, `the_bound_on_the_fmms_levels`, 9–15 min).
+  `diagonal::symmetry`, `diagonal_level.rs`; transfer functions (CH4.2a; interpolated build and build by
+  ring CH4.2c1; bound on the FMM's levels CH4.3a), `diagonal::transfer`, `diagonal_transfer.rs` (within
+  2E of RCR; ignored large degrees, `time_one_class`, `the_bound_on_the_fmms_levels`, 9–15 min).
 - Leaf P2M and L2P (CH4.9a2b, CH4.9b2; Yukawa CH2.1c, CH2.1e): `leaf`; `leaf.rs`, `l2p.rs`,
   `leaf_yukawa.rs`, `l2p_yukawa.rs` (the module docs' contracts, C = 10).
 
@@ -192,7 +202,7 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`; tests in `tests/helmholtz/`):
   (or the named ones; the longest take 35 minutes).
 - A change to a restated application: the consumer's checks too (tetraleaf-exec's, and
   `cargo clippy -p tetraleaf-simd --all-targets -- -D warnings` with its tests for `WaveKernel`'s
-  chains).
+  chains; for the device arrays (`arrays_match_the_steps`) tetraleaf-kernels' checks, root CLAUDE.md).
 
 ## Allowed dependencies
 tetraleaf-math, tetraleaf-ref, num-traits, thiserror (the cache's errors); dev-dependencies: proptest.
