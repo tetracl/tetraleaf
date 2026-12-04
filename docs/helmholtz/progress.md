@@ -6764,3 +6764,34 @@ request, using this template:
 - Follow-ups: CHA.9's line gains `tetraleaf-tables/src/lib.rs`'s rustdoc (its "Contents" without the
   Helmholtz submodules, "bit for bit" for RCR where the module says to rounding, "Serial and
   deterministic" before the builds in parts). CHA.9a done; CHA.8a next on the list, then CH2.3f.
+
+## 2026-12-04: CHA.8a `tests/helmholtz_fmm.rs` split
+- Done:
+  - tetraleaf-exec's `tests/helmholtz_fmm.rs` (6,979 lines, one `#[test]` calling 49 checks) split into
+    four MPI executables by family: `helmholtz_fmm.rs` the core (the direct sum, kernels, leaf
+    operators, empty boxes, leaf sizes, defaults, vectors, real charges, errors; 648 lines),
+    `helmholtz_m2l.rs` (Dense, Classes, Batched, Auto, the waves, the resolving degree, RCR by pairs,
+    the diagonal form, the overrides, the stores; 1,994), `helmholtz_near.rs` (V, W/X, the V rule after
+    the plan and raised; 857), `helmholtz_yukawa.rs` (1,490), over `tests/helmholtz_common/` (`mod.rs`:
+    tolerances, scenarios, inputs, builders, comparisons; `checks.rs` and `m2l.rs`: the checks Yukawa
+    repeats). Each declares `mod helmholtz_common;` with `#[allow(dead_code, reason = …)]`, each using a
+    part of it.
+  - Moves only: every item's text unchanged but for `pub`; the old test's statements split among the four
+    in their order, every cross-check assertion with its checks; the module docs' paragraphs with the
+    checks they describe. `tools/helmholtz/cha-8a-check.py` checks both and compares the printed output.
+  - CI: `run-mpi-tests.sh`'s list and `run-tests-rustfft`'s `MPI_TESTS_ONLY` name the four; root and
+    exec `CLAUDE.md` (the executables, where a new check goes, the times), tetraleaf-tables' CLAUDE.md
+    pointer and a test comment to the moved checks.
+- Tests: no new test. `cha-8a-check.py moves`: 101 items and 75 statements each way, none lost, changed or
+  added; `cha-8a-check.py output`: the old executable and the four print the same 282 lines at one rank
+  (durations masked). The four pass at 1, 2 and 4 ranks (opt-level 1, the M6): core 9.3/7.8/8.2 s, M2L
+  65.6/50.6/48.9 s, near 12.6/6.2/5.9 s, Yukawa 64.3/50.9/44.8 s (the one-rank run loaded by Clippy builds).
+- Checks: ran `cargo fmt --all -- --check`, Clippy (workspace, all targets; also on stable 1.100; exec
+  with `--features rustfft`), the docs with `-D warnings`, `run-mpi-tests.sh` for the four at 1, 2 and 4
+  ranks, `cargo test --workspace` at opt-level 1. The jobs' times against their limits come from the PR's
+  CI run. A self-review by a subagent: one blocking finding (the time rule, already fixed), its
+  non-blocking documentation findings applied.
+- Decisions: none; question 1 of the PR (narrow `run-tests-rustfft` to `helmholtz_m2l`).
+- Laplace: not touched (Helmholtz tests, CI wiring and documents).
+- Follow-ups: CH2.3f next on the list (item 17), then H5. The rest of CHA.8 (`device.rs`, `fmm.rs`,
+  `tests/mpi_exec.rs`, `mpi_regressions.rs`) stays off the list.

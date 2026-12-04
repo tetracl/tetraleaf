@@ -102,8 +102,30 @@ None (moves only; CI's runners give the jobs' times).
 - Risk: dead-code warnings from the shared module. Handled by the scoped `allow` above, stated in the PR.
 - Build time: three more test executables compile the shared module (about 2,400 lines); measured in CI.
 
+## Results
+- Split (moves only): the core `helmholtz_fmm.rs` 648 lines, `helmholtz_m2l.rs` 1,994,
+  `helmholtz_near.rs` 857, `helmholtz_yukawa.rs` 1,490, over `helmholtz_common/mod.rs` 684, `checks.rs`
+  287 and `m2l.rs` 1,214.
+- `tools/helmholtz/cha-8a-check.py moves` against `git show f36be06c:tetraleaf-exec/tests/helmholtz_fmm.rs`:
+  101 items each way, each once and equal but for `pub`, 0 problems; 75 test statements each way, none
+  lost or added. The self-review checked further by hand: every item byte-identical but for a leading
+  `pub`; each new test's statements in the old order; every cross-check assertion with its checks.
+- Output: the old executable (opt-level 1, one rank, the M6) and the four new ones print the same 282
+  lines (`cha-8a-check.py output`, durations masked).
+- Runs (`run-mpi-tests.sh`, opt-level 1, the M6, `HWLOC_COMPONENTS=-darwin`), all passed; seconds per
+  launch (the one-rank run beside Clippy builds, so loaded; the old file took 122 s quiet there):
+
+  | executable | 1 rank | 2 ranks | 4 ranks |
+  |---|---|---|---|
+  | `helmholtz_fmm` (core) | 9.3 | 7.8 | 8.2 |
+  | `helmholtz_m2l` | 65.6 | 50.6 | 48.9 |
+  | `helmholtz_near` | 12.6 | 6.2 | 5.9 |
+  | `helmholtz_yukawa` | 64.3 | 50.9 | 44.8 |
+
+- The jobs' times against their limits: from the PR's CI run (below, filled when it finishes).
+
 ## Pending runs
-None.
+The PR's CI run: the jobs' times against their `timeout-minutes` (the *Done when*'s last item).
 
 ## Open questions
 1. `run-tests-rustfft` runs all four executables under the feature (the same coverage as before). Only
