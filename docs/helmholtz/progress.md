@@ -6624,3 +6624,51 @@ request, using this template:
 - Laplace: not touched (`run.sh`'s Laplace steps unchanged; tetraleaf-validate's Helmholtz harness).
 - Follow-ups: none new; H2.G is next (`/milestone-gate H2`), with CH2.3e, CH2.1d3d and CH2.1d3c3 open off the
   list.
+
+## 2026-12-04: H2.G Gate (H2 closed)
+- Done:
+  - `/milestone-gate H2` on `main` at 719be362 (#295, CH2.5). The report `docs/helmholtz/gates/H2.md`:
+    - the gate condition met: CH2.5 (ours within ε at all 48 gate points and 69 with W1@16's constant
+      density and complex charges; FMM3D within 2× eps in R12's region on random charges; the crosscheck
+      reproduces our own box measure, 36.05 ε);
+    - all 26 tasks merged (#153, #155, #156, #273–#295), each with its report or record, progress entry
+      and sign-off, nothing pending; CH2.1d3d, CH2.1d3c3 and CH2.3e open off the list;
+    - Laplace touched only by CH2.0 and CH2.4a–b, bit for bit and within D9;
+    - CI on `main` from #262 to #295: 34 `run-tests` runs, one failure (the `growth_max > 0` flake on #268,
+      fixed by #270), every job within its limit (`run-tests-simd (x86_64)` 7.2 of 10 min);
+    - the spikes: `cargo check --all-targets` from `spikes/` at 719be362, no warning;
+    - measured against the proposal (§5.5's pruning still exchanges zeros, C1; D8's row and Yukawa's waves,
+      C2), corrections C1–C4, recommendations, a retrospective.
+  - The project review, `docs/reviews/2026-12-03-H2.md`: two read-only passes on Fable at medium effort over
+    719be362. Checked by the driver: M24, A14, A15, A16, B19, B20, L1, K11, K12, T2, C12, P9 and the stale
+    "Not yet" line. New findings M24–M27, A14–A17, B19–B23, C12, C13, L10, L11, P14, P15, K11, K12, T7; the
+    status of every earlier finding (L7 resolved, M13 in code, M18 for Yukawa, A12 for H2; L3 and A13 no
+    longer apply).
+  - The gate's runs on the M6 (accuracy only, `tools/helmholtz/ch2-3d2-runs.sh boxes` at 6 threads, today's
+    defaults, D1's six ε; raw outputs `~/projects/fmm-archive/m6/h2-gate/`):
+    - W3 and W4's sphere, Plummer sphere and clusters at 10⁵, both densities, κD 3–1000 (last run at CH2.3d2,
+      before Auto's waves on Yukawa): 40 launches, ℓ2 ≤ 0.261 ε, worst box ≤ 8.6 ε;
+    - CH2.3d2's worst trees (W1@16, W2 at 10× and 100×), the constant density, κD 3–1000 with 400 and 500,
+      under NEON's class (review A16): 21 launches, ℓ2 ≤ 0.357 ε, worst box ≤ 24.0 ε (W1@16, κD = 100,
+      10⁻⁶). With AVX-512's 36.05 ε (CH2.1d3c2, CH2.5), the bound under the defaults per class; AVX2 not run.
+  - Roadmap: H2.G ticked; H2's ticked lines condensed (in full at 719be362); CH2.3f and CH2.3g added (H2),
+    CHA.9a and CHA.8a (HA); the review's Alsos on CH5.1, CH5.2, CH9.1, CH2.1d3c3, CHA.5, CHA.7, CHA.7a,
+    CHA.8, CHA.9, CHA.10 and CHA.13; D8's row (C2); the priority list: CHA.9a and CHA.8a (item 16), CH2.3f
+    (17), H5 (18), CH2.3g off; the status line.
+  - Proposal (draft 0.8 kept): §3.5 and §5.5 (C3), §5.5 (C1), §9.1 (C4), §12 D8 (C2), with their Appendix A
+    line.
+  - The stray tracked `helmholtz_fmm` at the root (a `run-mpi-tests.sh` list with local paths, from
+    9dd54fbf) deleted (review K12).
+- Tests: none (documents; one stray file removed).
+- Checks: none of cargo's on the product (no Rust or manifest change); `cargo check --all-targets` in
+  `spikes/`; `tools/roadmap/sync_issues.py --check` reads the roadmap (H2's issue #142 to close).
+- Decisions: the gate's questions signed off by the user in the session, 2026-12-04: "Close, accept all
+  (Recommended)" (the gate, C1–C4); "Accept all (Recommended)" (the triage); "Accept, AVX2 in CH2.3f
+  (Recommended)" (the bound per class); "As above + CHA.8a" (the priority list).
+- Laplace: not touched (documents).
+- Follow-ups:
+  - CHA.9a (item 16), then CHA.8a, then CH2.3f (item 17), then H5 (item 18).
+  - The retrospective's changes to `/next-task`, for the user (`.claude/skills/`): list the calibrations a
+    task's default change touches and say whether each still binds (A14); run a class-reading rule's worst
+    cases on every class of record or name the classes not run (A16); the history to the task record, a rule
+    to the crate CLAUDE.md (K11); a large new check into its family's test executable (T2).
