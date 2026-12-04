@@ -183,7 +183,7 @@ fn yukawa_against_rcr_on_every_domain() {
 }
 
 /// The Yukawa term of tetraleaf-exec's default degree rule (`CH2_3D2_YUKAWA`: c = 0.5, c₂ = 0.10),
-/// restated: this crate cannot depend on tetraleaf-exec, whose `tests/helmholtz_fmm.rs`
+/// restated: this crate cannot depend on tetraleaf-exec, whose `tests/helmholtz_yukawa.rs`
 /// (`check_yukawa_term_waves`) and `tests/helmholtz/plane_wave.rs` hold the operator to the same
 /// formula. A level's tolerance ε_l = ε min(1, e^{c₂ κ a}/max(1, c κ a₀)); its degree the plateau
 /// ⌈0.30 L² + 0.25 L + 2.60⌉ at L = log₁₀(1/ε_l) (Helmholtz CH2.3d1, CH2.3d2).

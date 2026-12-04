@@ -1215,7 +1215,7 @@ item is removed only where the task names it.
   K9, T1): the device examples' shared helpers (`time` and `warm_up`, byte-identical in three and four
   of `m2l_kernels.rs`, `rotation_kernels.rs`, `gemm_variants.rs`, `translation_kernels.rs`; the spike
   reference constants; `relative_l2`) in one `gpu`-gated module of tetraleaf-validate; the MPI tests'
-  `union`, `share` and `union_points` (`mpi_exec.rs`, `helmholtz_fmm.rs`, `multi_rank.rs`,
+  `union`, `share` and `union_points` (`mpi_exec.rs`, `helmholtz_common/mod.rs`, `multi_rank.rs`,
   `device_ranks.rs`) in one place.
 - [ ] **CHA.5 The Helmholtz builder's measurement settings apart.** Review P2, P5. *Done
   when:* `HelmholtzFmmBuilder` shows the user's settings; the measurement settings

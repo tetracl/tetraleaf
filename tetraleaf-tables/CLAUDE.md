@@ -134,7 +134,8 @@ was added and what was measured, in the task record that added it (Laplace: `doc
   `precision_for_degree`; the thresholds `PLANE_WAVE_MIN_TOLERANCE`, `RESOLVING_STEP_TOLERANCE`,
   `RESOLVING_MIN_TOLERANCE`, `MAX_PLANE_WAVE_DEGREE`) is a function of k, w_l, p_l and ε (constraint 9).
   A change to it changes the FMM's errors: rerun `tools/helmholtz/ch6-1e-runs.sh verify` and
-  tetraleaf-exec's `tests/helmholtz_fmm.rs`.
+  tetraleaf-exec's `tests/helmholtz_m2l.rs` and `tests/helmholtz_yukawa.rs` (split from `helmholtz_fmm.rs`
+  at Helmholtz CHA.8a).
 - The quadratures' counts (Helmholtz: a Bessel bound per node, not FMM3D's; the corner's reach the
   default, CH6.2g; Laplace: `nodes_for_degree`, the study of the ignored `level_every_degree`) change the
   waves of every level: rerun the ignored `the_counts_on_every_domain` (or `level_every_degree`),

@@ -13,8 +13,9 @@
 //! P2P kernels on the κD = 1 cube; Dense within `DENSE_TOLERANCE` of Rotation on the κD = 0.01
 //! cube, and Classes and Batched there (Helmholtz CH2.1d1; Batched Dense's output bit for bit,
 //! one plane), Dense and Batched on the clusters; RCR by pairs (`check_rcr_split`) on the
-//! clusters with complex charges; `check_errors` the M2L without Yukawa tables (the exponential
-//! M2L) refused.
+//! clusters with complex charges; on each scenario the batched P2M and L2P (`check_leaf_kernel`,
+//! as `helmholtz_fmm.rs`'s module docs say). The M2L without Yukawa tables (the exponential M2L)
+//! refused: `check_errors` in the core (`helmholtz_fmm.rs`).
 //!
 //! Yukawa's waves by the degree rule's term (Helmholtz CH2.1d2b, `check_yukawa_term_waves`),
 //! Auto's waves by the cost model (Helmholtz CH2.1d3b, `check_yukawa_auto_waves`), the near rules'
