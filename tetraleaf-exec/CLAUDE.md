@@ -260,8 +260,10 @@ The root rules apply ("MPI").
 - Tests name their error measure (docs/phase1/README.md, "Error measures"; docs/phase3/README.md).
   Operators are compared with tetraleaf-ref in a dyadic domain for tight tolerances.
 - Keep the debug-mode test run under a minute; large-N checks go into `#[ignore]` tests or
-  tetraleaf-validate examples. `helmholtz_fmm` exceeds it (about 2,100 s at one rank, opt-level 0, on
-  the M6; about 130 s at opt-level 1): record its time at each change in the task record.
+  tetraleaf-validate examples. The Helmholtz FMM's executables exceed it (together about 2,100 s at
+  one rank, opt-level 0, on the M6 before CHA.8a; at opt-level 1 at CHA.8a, on a loaded M6: the core
+  9 s, `helmholtz_m2l` 66 s, `helmholtz_near` 13 s, `helmholtz_yukawa` 64 s): record their times at each
+  change in the task record.
 
 ## The device path
 Features `gpu` (`tetraleaf-kernels`) and `cpu`, `metal`, `cuda`, each enabling `gpu` and its backend;
