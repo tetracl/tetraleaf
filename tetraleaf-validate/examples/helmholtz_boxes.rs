@@ -17,7 +17,8 @@
 //! there; an ISA the machine lacks is refused before MPI starts; unnamed, the library's (`auto`).
 //! `--m2l-off l,…` leaves out the M2L of these levels (at least 2) in every run
 //! (`OverrideM2l::Off`, a measurement setting: no M2L on the level, its tables as under RCR), beside
-//! a study's overrides on other levels; the column "run" ends `, M2L off on l,…` and `, P2P <isa>`
+//! the raises' overrides on other levels (refused with `--study`, and a level named twice, before MPI
+//! starts); the column "run" ends `, M2L off on l,…` and `, P2P <isa>`
 //! where named.
 //!
 //! Helmholtz CH2.1d2: `--m2l planewave` runs `Case::defaults` with `HelmholtzM2l::PlaneWave` in
@@ -490,10 +491,12 @@ fn arguments() -> Arguments {
                 .filter(|c| c.resolve().is_ok())
                 .map(|c| parsed.p2p = Some(c))
                 .is_some(),
+            // Levels from 2, each once: refused here, before MPI starts.
             "--m2l-off" => value
                 .split(',')
                 .map(|l| l.parse::<usize>().ok().filter(|&l| l >= 2))
                 .collect::<Option<Vec<_>>>()
+                .filter(|v| v.iter().enumerate().all(|(i, l)| !v[..i].contains(l)))
                 .map(|v| parsed.m2l_off = v)
                 .is_some(),
             "--threads" => value.parse().map(|v| parsed.threads = v).is_ok(),
@@ -506,6 +509,11 @@ fn arguments() -> Arguments {
     }
     if !rest.is_empty() || parsed.threads == 0 {
         usage();
+    }
+    // The level study's runs replace the run's overrides with their own (Helmholtz CH2.3f1).
+    if !parsed.m2l_off.is_empty() && (parsed.levels || parsed.m2l_study) {
+        eprintln!("helmholtz_boxes: --m2l-off with --study levels or m2l is not supported");
+        std::process::exit(2);
     }
     if parsed.density == Density::PlaneWave && parsed.charges == ChargeKind::Real {
         eprintln!("helmholtz_boxes: a plane wave's trace needs complex charges");

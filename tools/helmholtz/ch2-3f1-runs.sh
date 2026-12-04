@@ -37,6 +37,11 @@
 #            levels` and the level of the largest share raised by RAISE_BY under Auto's M2L
 #            (`OverrideM2l::Setting`), on RESCAN_CASES (default W1@16 at κD 100 300 500 1000;
 #            `<tree>:<κ>` items)
+#   rescan2  the same per case at the ε where the plateau missed most (the self-review's widening:
+#            every plateau miss of `classes`), RESCAN2_CASES of `<tree>/<κ>/<ε>[/<levels>]` items
+#            (default: NEON's misses, W1@16, W2 and W2 at 100x); with <levels> (e.g. `4,5`) those
+#            levels raised together (`--raise-levels … --raise-together`) instead of the binding one;
+#            and Rotation on the plateau with level 5 alone raised at κD = 300, 10⁻⁸ (M24's third run)
 # TIMEOUT per launch (default 3600 s), ONLY (a regular expression on the launch names), DRY_RUN
 # (print the launches only). Each launch writes <out-dir>/<name>.md and .err and a line in
 # <out-dir>/runs.log. Nothing here is timed for a decision.
@@ -68,6 +73,11 @@ CLASS_TREES=${CLASS_TREES:-$W1 w2:$N w2:${N}x100}
 CLASS_KAPPAS=${CLASS_KAPPAS:-3 30 100 300 400 500 1000}
 RESCAN_CASES=${RESCAN_CASES:-$W1:100 $W1:300 $W1:500 $W1:1000}
 RESCAN_EPS=${RESCAN_EPS:-1e-8 1e-6}
+W2=w2:$N
+W2C=w2:${N}x100
+RESCAN2_CASES=${RESCAN2_CASES:-$W1/30/1e-4 $W1/30/1e-8 $W1/100/1e-6/4,5 $W1/300/1e-7 $W1/400/1e-7 \
+$W1/500/1e-4 $W1/500/1e-7 $W1/1000/1e-4 $W2/100/1e-8 $W2/300/1e-8 $W2/400/1e-8 $W2/500/1e-8 \
+$W2C/100/1e-4 $W2C/300/1e-4 $W2C/400/1e-4 $W2C/500/1e-6}
 EPS=${EPS:-1e-3,1e-4,1e-5,1e-6,1e-7,1e-8}
 COMMON=(--kd 0 --charges real --density constant --pruning default --threads "$cores")
 if [ -n "$P2P" ]; then
@@ -185,6 +195,25 @@ for stage in "$@"; do
                     --study levels --raise-by "$RAISE_BY"
             done
         done
+        ;;
+    rescan2)
+        for c in $RESCAN2_CASES; do
+            IFS=/ read -r t kappa e levels <<< "$c"
+            raise=()
+            name="rescan2-$(tag "$t")-$kappa-$e"
+            if [ -n "$levels" ]; then
+                raise=(--raise-levels "$levels" --raise-together)
+                name="$name-l${levels//,/-}"
+            fi
+            # shellcheck disable=SC2046
+            record "$name-$CLASS" $(mpi 1) "$X" $(tree_args "$t") --kim "$kappa" --eps "$e" \
+                "${COMMON[@]}" --m2l defaults --rule ch4-8b --study levels --raise-by "$RAISE_BY" \
+                ${raise[@]+"${raise[@]}"}
+        done
+        # shellcheck disable=SC2046
+        record "rescan2-m24-300-rot-plateau-raise5-$CLASS" $(mpi 1) "$X" $(tree_args "$W1") \
+            --kim 300 --eps 1e-8 "${COMMON[@]}" --m2l rotation --rule ch4-8b --raise-levels 5 \
+            --raise-by "$RAISE_BY"
         ;;
     *)
         echo "ch2-3f1-runs.sh: unknown stage $stage" >&2
