@@ -125,8 +125,9 @@ fixtures, the one-rank run), with the tolerance or bit identity, threads and ran
 <filled when they arise>
 ```
 
-Three rules for "Tests that prove it" and "Machine runs" (the first two from the H6 gate,
-`docs/helmholtz/gates/H6.md` §7, the third from the H4 gate, `gates/H4.md` §8):
+Five rules for "Tests that prove it" and "Machine runs" (the first two from the H6 gate,
+`docs/helmholtz/gates/H6.md` §7, the third from the H4 gate, `gates/H4.md` §8, the last two from the
+H2 gate, `gates/H2.md` §8):
 - **A wider scope widens the verification set.** If the task lifts a bound, widens a default
   or moves a rule's range (a tolerance, a degree, a κ limit, a machine class), list the cases
   that earlier sign-offs or reports left out for the old scope ("left to Rotation", "not
@@ -146,6 +147,23 @@ Three rules for "Tests that prove it" and "Machine runs" (the first two from the
   it did not run them. CH4.3c3 named the constant density the worst; CH4.4a and CH4.4b ran it
   only to kD = 100 and stated the worst box within D1 without it; the H4 gate's run found W2
   with it outside ε at kD = 500 (review 2026-11-24, M15).
+- **A default that changes re-opens the calibrations made under it.** If the task changes a
+  default (an M2L choice, a cost model, a rule), list in the plan the calibrations whose
+  fitted constants were measured under the old default (a degree rule fitted under one M2L, the
+  near rules' constants under one cost model, a crossover at one degree), and say in the report
+  whether each still binds. If one may not, the PR asks whether to recalibrate, as a question
+  for sign-off, or the roadmap gets the task. CH2.3d1 and CH2.3d2 fitted Yukawa's degree term
+  with RCR on every level; two days later CH2.1d3b put the waves on its binding levels, the
+  worst-case stage showed the improvement (86.5 → 0.22 ε at the same degrees), and nobody asked
+  whether the term still had to cost 1.16× (review 2026-12-03, A14; CH2.3f).
+- **A rule that reads the machine class runs its worst cases on every class.** Where a
+  default's choice depends on `Isa` (Batched's crossover, the time rule, the waves' cost model,
+  the near rules' constants), the errors depend on the class too, not only the times. The
+  worst-case runs go on each class of record: AVX-512 (Kathleen), NEON (locust; the M6 takes
+  NEON's constants) and AVX2 (Kathleen, with the harness naming the ISA). Where one cannot run,
+  the report names it and its bound is stated per class. The same W1@16 case gave 36.05 ε on
+  AVX-512 and 0.32 ε on NEON, and AVX2's choices never ran on the worst trees (review
+  2026-12-03, A16; review 2026-11-25, M19 at the H4 gate).
 
 Stop and ask, with the plan, before going on if the plan:
 - changes code on Laplace's paths (constraint 1 of proposal §2: the host drivers, tables and
@@ -172,6 +190,17 @@ Otherwise go on without asking.
 - Root `CLAUDE.md`'s working rules: `cargo fmt --all` after every Rust edit; numeric code
   generic over `T: RealScalar`; no allocation in hot loops; `unsafe` only where allowed;
   every public item documented; crate `CLAUDE.md` tables updated.
+- A crate `CLAUDE.md` gains a rule, a check or a one-line pointer (the module docs, the task
+  record), never the task's narrative: the history goes to `docs/helmholtz/tasks/<ID>.md` and
+  the progress entry. The harness loads only the first part of a long file: at the H2 gate
+  `tetraleaf-exec/CLAUDE.md` (1,915 lines) was cut at line 1,703, past its "Before finishing"
+  checks and "Test oracle" (review 2026-12-03, K11; CHA.9a). When a file is shown truncated,
+  read the rest with an offset before relying on it.
+- A new test that runs more than a few seconds goes into the test executable of its
+  family, or a new executable of the family, not the largest one. `tests/helmholtz_fmm.rs`
+  reached 6,979 lines behind one `#[test]` (130 s at opt-level 1), where a failure hides every
+  later check (review 2026-12-03, T2; CHA.8a). A new MPI executable is registered in
+  `.github/scripts/run-mpi-tests.sh`'s list, CI's MPI jobs and the root `CLAUDE.md`.
 - Small steps that build, each committed as `Helmholtz <ID>: <what>`.
 - Spikes (H0) go in `spikes/<name>/` with a `SPIKE_REPORT.md`, as members of the spikes'
   workspace (`spikes/Cargo.toml`, `spikes/README.md`), never of the root's; S9 has a
