@@ -379,10 +379,10 @@ fn the_diagonal_form_and_the_regimes_on_pruned_levels() {
             .collect::<Vec<_>>()
     );
     let op = build(4);
-    for l in 0..degrees.len() {
+    for (l, &unpruned) in taken.iter().enumerate() {
         assert_eq!(
             op.diagonal_classes(l).is_some(),
-            l >= 4 && taken[l],
+            l >= 4 && unpruned,
             "level {l}: the form on a pruned level, or a choice changed"
         );
     }
