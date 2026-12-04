@@ -6788,8 +6788,10 @@ request, using this template:
   65.6/50.6/48.9 s, near 12.6/6.2/5.9 s, Yukawa 64.3/50.9/44.8 s (the one-rank run loaded by Clippy builds).
 - Checks: ran `cargo fmt --all -- --check`, Clippy (workspace, all targets; also on stable 1.100; exec
   with `--features rustfft`), the docs with `-D warnings`, `run-mpi-tests.sh` for the four at 1, 2 and 4
-  ranks, `cargo test --workspace` at opt-level 1. The jobs' times against their limits come from the PR's
-  CI run. A self-review by a subagent: one blocking finding (the time rule, already fixed), its
+  ranks, `cargo test --workspace` at opt-level 1. CI on the PR (run 47385338735): every job passed;
+  the longest launch 175 s (`helmholtz_m2l` at 4 ranks; the old file's 461 s) against 900 s, run-tests-mpi's
+  run steps 3.7 and 7.5 min (limit 25), run-tests-rustfft's 9.3 (25), run-tests' job 13.2 (45): every
+  time below a third of its limit. A self-review by a subagent: one blocking finding (the time rule, already fixed), its
   non-blocking documentation findings applied.
 - Decisions: none; question 1 of the PR (narrow `run-tests-rustfft` to `helmholtz_m2l`).
 - Laplace: not touched (Helmholtz tests, CI wiring and documents).

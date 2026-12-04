@@ -122,10 +122,25 @@ None (moves only; CI's runners give the jobs' times).
   | `helmholtz_near` | 12.6 | 6.2 | 5.9 |
   | `helmholtz_yukawa` | 64.3 | 50.9 | 44.8 |
 
-- The jobs' times against their limits: from the PR's CI run (below, filled when it finishes).
+- The jobs' times against their limits, from the PR's CI run 47385338735 (all passed). Seconds per launch,
+  against 900 s a launch:
+
+  | executable | run-tests-mpi 2 ranks | 4 ranks | run-tests-rustfft 1 rank | 2 ranks | run-tests (1 rank) |
+  |---|---|---|---|---|---|
+  | `helmholtz_fmm` | 13.9 | 31.6 | 16.5 | 19.4 | 12.2 |
+  | `helmholtz_m2l` | 78.4 | 174.8 | 110.6 | 115.5 | 80.4 |
+  | `helmholtz_near` | 15.6 | 32.8 | 18.6 | 20.5 | 15.3 |
+  | `helmholtz_yukawa` | 83.9 | 153.7 | 138.3 | 116.7 | 109.9 |
+  | sum | 192 | 393 | 284 | 272 | 218 |
+  | the old `helmholtz_fmm` on `main` (run 47324121517) | 199 | 461 | 366 | 348 | |
+
+  Steps against their limits: run-tests-mpi's build 1.5 and 1.8 min (limit 20), its run 3.7 min at 2 ranks
+  and 7.5 at 4 (25); run-tests-rustfft's build 1.6 min (20), its run 9.3 (25); run-tests' test step 12.0
+  min, the job 13.2 (45); run-tests-mpi's jobs 5.8 and 9.8 min (60), run-tests-rustfft 12.1 (45). The
+  longest launch is now 175 s against 461 s before; every time is below a third of its limit.
 
 ## Pending runs
-The PR's CI run: the jobs' times against their `timeout-minutes` (the *Done when*'s last item).
+None.
 
 ## Open questions
 1. `run-tests-rustfft` runs all four executables under the feature (the same coverage as before). Only
