@@ -61,5 +61,14 @@ None.
 ## Pending runs
 None.
 
+## Results
+- `tetraleaf-tables/CLAUDE.md`: 223 lines, 17,793 bytes (from 522 lines, about 45 KB).
+- `/verify`: `cargo fmt --all -- --check` passed; nothing else due (no Rust, manifest or rustdoc change).
+- The path check: every item, test, file and script the file names exists (by script and by the
+  self-review).
+- The self-review (a subagent, the old file at c5331c30 against the new one, the module docs and the
+  code): no rule lost; ten findings, nine applied in the file (the progress entry lists them), the tenth
+  (`lib.rs`'s rustdoc) added to CHA.9's line. Its trace table is the PR's.
+
 ## Open questions
 None.
