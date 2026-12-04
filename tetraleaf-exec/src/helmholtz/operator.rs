@@ -615,6 +615,15 @@ pub enum OverrideM2l {
     /// level the diagonal form: the classes are chosen first (the bound, the time rule), then
     /// these taken off; with none left the level runs RCR.
     RcrClasses(Vec<usize>),
+    /// No M2L on the level (Helmholtz CH2.3f1: the part of a level's M2L in the error, where the
+    /// pruning rule cannot prune the level, the coarsest occupied leaf level among them): its M2L
+    /// level call returns at once, so the level's V pairs add nothing to its locals; its tables are
+    /// chosen as under [`Rcr`](Self::Rcr) (no waves, diagonal form or matrix tables), which
+    /// [`HelmholtzOperator::m2l_on`] reports as Rotation; every other call of the level (P2M,
+    /// M2M, P2L, M2P, L2L, L2P, P2P) and every other level as the setting gives it. The V pairs a
+    /// near rule converts still run, as near pairs. The level's degree is the one named, else the
+    /// one given.
+    Off,
 }
 
 /// Why an [`M2lOverride`] is refused.
@@ -3188,7 +3197,7 @@ impl<T: SimdScalar> Kernel<T> {
         for o in kernel.overrides.iter().filter(|o| o.level < base.len()) {
             match &o.m2l {
                 OverrideM2l::Setting => {}
-                OverrideM2l::Rcr => forced_rcr[o.level] = true,
+                OverrideM2l::Rcr | OverrideM2l::Off => forced_rcr[o.level] = true,
                 OverrideM2l::RcrClasses(classes) => classes_off[o.level] = Some(classes.clone()),
             }
         }
@@ -3442,6 +3451,13 @@ impl<T: SimdScalar> Kernel<T> {
     /// Whether `level` is pruned (module documentation, "Pruning").
     fn pruned(&self, level: usize) -> bool {
         level < self.pruned
+    }
+
+    /// Whether an override leaves out `level`'s M2L ([`OverrideM2l::Off`], Helmholtz CH2.3f1).
+    fn m2l_off(&self, level: usize) -> bool {
+        self.overrides
+            .iter()
+            .any(|o| o.level == level && o.m2l == OverrideM2l::Off)
     }
 
     /// Whether k is Yukawa's (module documentation, "Yukawa").
@@ -4291,7 +4307,8 @@ impl<T: SimdScalar + Equivalence + Default> FmmOperator for HelmholtzOperator<T>
     /// Each call's wall time is added to its level's [`m2l_times`](Self::m2l_times).
     fn m2l(&mut self, batch: M2l<'_, T>) {
         let level = batch.level;
-        if self.kernel.pruned(level) {
+        // A pruned level, or one whose M2L an override leaves out (Helmholtz CH2.3f1).
+        if self.kernel.pruned(level) || self.kernel.m2l_off(level) {
             return;
         }
         let start = Instant::now();
