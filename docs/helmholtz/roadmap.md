@@ -133,7 +133,7 @@ as item 16 and CH2.3f as item 17, before H5 (item 18); CH2.3g off the list.
 17. CH2.3f (CH2.3f1, CH2.3f2; split on 2026-12-04) Yukawa's degree term under the M2L Auto runs (added on 2026-12-04 at the H2 gate; review
     2026-12-03, M24 and A14; before H5, whose CH5.1 reuses the rule); done, CH2.3f2 closed at CH2.3f1's
     sign-off
-18. CH5.1, CH5.2, CH5.3 and H5.G Complex wavenumber (added on 2026-11-24 at the H4 gate)
+18. CH5.1 (CH5.1a–c; split on 2026-12-04), CH5.2, CH5.3 and H5.G Complex wavenumber (added on 2026-11-24 at the H4 gate)
 
 Off the list, in file order: CH0.8b, CH0.5 and H0.G; CHR.3 and CH4.6b (moved off at CH0.9 by D7, the user on #264, 2026-11-26: "Q1-3 as recommended"); CH4.0f (the user, 2026-11-12, on #211);
 CH4.7 (added at CH4.5, its question 4; the user on #257, 2026-11-24: "Accept all 4 decisions as recommended."); CH4.3f (added at CH4.3b2c, off the list until CH4.5, kept off at CH4.5, its question 3, by the user on #257, 2026-11-24: "Accept all 4 decisions as recommended."; the user on #251, 2026-11-22: "Q1-5 as recommended"); CH4.2d (added at CH4.2b2, off the list until CH4.5, kept off at CH4.5, its question 2, by the user on #257, 2026-11-24: "Accept all 4 decisions as recommended."; the user on #239, 2026-11-20: "All 4 questions as recommended.");
@@ -949,12 +949,36 @@ CH4.8a, CH4.8b and H4.G condensed at its second run (2026-11-25), in full in `gi
 **Gate:** CH5.3, complex k against FMM3D.
 
 - [ ] **CH5.1 Classifier and pruning for Im k > 0.** *Done when:* regimes as §3.6 with S6's
-  damped results; the error within target over a grid of (Re kD, Im kD) on W1. Also (CH4.3a's
-  report §5, its question 2, signed off 2026-11-20): a damping factor of the bound fitted
-  in the input-relative measure (CH1.3c's weighting; with e^{Im(k)(|t| + 2a)} E over-predicts by
-  up to 10¹⁴ at η = 0.1 and 10²⁵ at η = 1, without it E under-predicts by up to 3.4·10⁶),
-  confirmed in the FMM on damped W1. Also (the H2 gate's triage, the user, 2026-12-04: "Accept all (Recommended)"; review 2026-12-03, A15): the pruning for Im k reads CH2.3g's clause where CH2.3g is done, and Yukawa's degree term as CH2.3f leaves it. Also (CH2.3f1, its question 2, the user on #302, 2026-12-04: "Q1-4 as recommended"): Yukawa's term compensates mostly the truncated (S|R) M2L's error under damping (proposal §3.5 as amended at CH2.3f1), so where Im k reuses it, its fit is checked under the M2L Auto runs on each level, the waves included, on AVX-512, AVX2 and NEON. *Needs:*
-  CH2.3, CH4.3.
+  damped results; the error within target over a grid of (Re kD, Im kD) on W1. Done with CH5.1a–c (split
+  on 2026-12-04: the pruning and the regimes, the degree term under damping, the bound's damping factor).
+  Also (CH4.3a's report §5, its question 2, signed off 2026-11-20): the bound's damping factor fitted in
+  the input-relative measure, confirmed in the FMM on damped W1 (CH5.1c). Also (the H2 gate's triage, the
+  user, 2026-12-04: "Accept all (Recommended)"; review 2026-12-03, A15): the pruning for Im k reads
+  CH2.3g's clause where CH2.3g is done (CH5.1a), and Yukawa's degree term as CH2.3f leaves it (CH5.1b).
+  Also (CH2.3f1, its question 2, the user on #302, 2026-12-04: "Q1-4 as recommended"): where Im k reuses
+  Yukawa's term, its fit is checked under the M2L Auto runs on each level, the waves included, on
+  AVX-512, AVX2 and NEON (CH5.1b). *Needs:* CH2.3, CH4.3.
+- [ ] **CH5.1a The pruning and the regimes for Im k > 0.** *Done when:* proposal §5.5's pruning test
+  with κ = Im k prunes complex k's coarse levels by default (§5.6), the diagonal form takes no pruned
+  level, and the FMM reports each level's regime of §3.6 (D, L, H); the FMM tests show it (the pruned
+  levels the rule's, their expansions zero, within the bound of the direct sum, 2 threads, the pair
+  calls and the one-rank FMM bit for bit); the grid of (Re kD, Im kD) on W1 (random charges and the
+  constant density, D1's six ε, pruning on and off) on Kathleen: within ε and the worst box ≤ 100 ε, or
+  the misses named per case and routed to CH5.1b. CH2.3g is not done, so its clause is not read.
+  *Needs:* CH2.3, CH4.3. *Machines:* Kathleen.
+- [ ] **CH5.1b The degree term under damping for complex k.** *Done when:* the constant density on
+  W1@16 and W2 (cap 10× and 100×) over a grid of (Re kD, Im kD), D1's six ε, under the defaults on
+  AVX-512, AVX2 (Kathleen) and NEON (locust): whether complex k at Re(k) a (the default) stays within ε
+  and the bound, against Yukawa's term at κ = Im k and the larger of the two; a degree rule for complex
+  k for sign-off if the default misses, with pair evidence (per level, CH2.3d1's scans) and FMM
+  evidence; CH5.1a's grid within target under the result on the three classes. *Needs:* CH5.1a.
+  *Machines:* Kathleen, locust. *Sign-off.*
+- [ ] **CH5.1c The bound's damping factor in the input-relative measure.** *Done when:* a factor
+  e^{β Im(k)(|t| + 2a)} (or a form in between CH4.3a's E and E′) fitted per pair over S6's damped units
+  so that the input-relative rounding stays within 2E, with the classes it takes; confirmed in the FMM
+  on damped W1 (the errors within the 1.1 ratio of RCR's, within ε and the bound) on each machine class
+  whose time rule reads it; for sign-off as the default. *Needs:* CH5.1a. *Machines:* Kathleen, locust.
+  *Sign-off.*
 - [ ] **CH5.2 Damping-dependent truncation and bound.** *Done when:* the error within target
   for weakly damped cases. Also (the H4 gate's second run, the user on #262, 2026-11-25: "Accept all (Recommended)"; review 2026-11-25, A12): checked with the
   constant density beside the random charges, on W2, at all six ε of D1, with the box measure beside
