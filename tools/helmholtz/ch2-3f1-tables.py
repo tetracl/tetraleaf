@@ -5,19 +5,23 @@ levels under Auto per machine class, from the outputs of tools/helmholtz/ch2-3f1
 directory per class, its launch names ending with the class):
 
     python3 tools/helmholtz/ch2-3f1-tables.py m24 <dir>
-    python3 tools/helmholtz/ch2-3f1-tables.py study <dir> [m24|rescan]
+    python3 tools/helmholtz/ch2-3f1-tables.py study <dir> [m24|rescan|rescan2]
     python3 tools/helmholtz/ch2-3f1-tables.py classes <dir>…
+    python3 tools/helmholtz/ch2-3f1-tables.py rescans <dir>…
     python3 tools/helmholtz/ch2-3f1-tables.py selftest
 
 - `m24`: per κD and ε, the worst box of ∇φ over ε and the relative ℓ2 of ∇φ over every target over
   ε, for each M24 setting (Rotation, PlaneWave and Auto under the plateau and the default; the
   plateau with a level's M2L left out, where the ℓ2 is that level's part of the field, the run's
   error less the plateau's being negligible beside it).
-- `study`: the launches with `--study levels` and `--raise-by` (`m24-*-raise-*` or `rescan-*`):
+- `study`: the launches with `--study levels` and `--raise-by` (`m24-*-raise-*`, `rescan-*` or
+  `rescan2-*`):
   per launch each level's share of ∇φ's Σ|e|², and the run rows (each level raised to the rule's
   degree at ε/1000, every level raised, the binding level raised by d), with their degrees, worst
   ∇φ box and ℓ2 over ε; and the smallest raise d that brings the worst box within 100 ε and the ℓ2
   within ε.
+- `rescans`: the rescans (`rescan-*`, `rescan2-*`) side by side, one column per directory (class): per
+  case the run's worst ∇φ box and ℓ2 over ε, the binding level and its M2L, the smallest raise.
 - `classes`: per tree, κD and rule, over the six ε, the largest worst box and ℓ2 of ∇φ over ε (each
   with its ε) and of φ (review 2026-12-03, A17: potentials only), one column group per directory (class); the cases
   above ε or, at κD ≤ 500, above §9.1's bound of 100 ε.
@@ -45,7 +49,7 @@ def run_rows(path):
         if not line.startswith("| "):
             continue
         c = common.cells(line)
-        if len(c) != 9 or not re.match(r"(ε = |level \d+ at |every level)", c[0]):
+        if len(c) != 9 or not re.match(r"(ε = |levels? \[?[0-9, ]+\]? at |every level)", c[0]):
             continue
         try:
             s91 = [float(v) for v in c[3].split(",")]
@@ -125,7 +129,7 @@ def shares(path):
 
 def study(directory, kind="rescan"):
     d = Path(directory)
-    pattern = "rescan-*.md" if kind == "rescan" else "m24-*-raise-*.md"
+    pattern = {"rescan": "rescan-*.md", "rescan2": "rescan2-*.md"}.get(kind, "m24-*-raise-*.md")
     for f in sorted(d.glob(pattern)):
         rows = run_rows(f)
         if not rows:
@@ -135,7 +139,9 @@ def study(directory, kind="rescan"):
         w0, l0, _ = over(base)
         print(f"\n{f.name}: {base['label']}, p {base['p']}: worst {fmt(w0)} ε, ℓ2 {fmt(l0)} ε")
         s = shares(f)
-        if s:
+        if s and w0 < 1.0 and l0 < 0.05:
+            print("shares of ∇φ: not meaningful (the run's error is near rounding)")
+        elif s:
             print("shares of ∇φ: " + ", ".join(f"{lv} ({m2l} p {p}): {sh}"
                                                for lv, (p, m2l, sh) in s.items()))
         print("\n| run | p by level | worst ∇φ / ε | ℓ2 ∇φ / ε |\n| --- | --- | ---: | ---: |")
@@ -143,9 +149,9 @@ def study(directory, kind="rescan"):
         for r in rows[1:]:
             w, l2, _ = over(r, e)
             print(f"| {r['label']} | {r['p']} | {fmt(w)} | {fmt(l2)} |")
-            m = re.search(r"\(\+(\d+)\)", r["label"])
+            m = re.search(r"\(\+(\d+)\)|at \+(\d+)", r["label"])
             if m and first_ok is None and w <= BOUND and l2 <= 1.0:
-                first_ok = int(m.group(1))
+                first_ok = int(m.group(1) or m.group(2))
         if w0 <= BOUND and l0 <= 1.0:
             verdict = "none needed (the run is within)"
         elif first_ok is not None:
@@ -153,6 +159,64 @@ def study(directory, kind="rescan"):
         else:
             verdict = "none of the raises"
         print(f"\nsmallest raise within ε and the bound: {verdict}")
+
+
+def rescan_verdict(path):
+    """(the run's worst ∇φ / ε, ℓ2 / ε, the binding level and its M2L (largest share of ∇φ), the
+    smallest raise within ε and the bound: 0 when the run is within, None when no raise is) of a
+    rescan launch."""
+    rows = run_rows(path)
+    if not rows:
+        return None
+    base = rows[0]
+    w0, l0, _ = over(base)
+    level = ""
+    s = shares(path)
+    ranked = sorted(((common.number(sh, 0.0), lv, m2l) for lv, (_, m2l, sh) in s.items()
+                     if lv != "rest"), reverse=True)
+    if ranked and ranked[0][0] > 0 and not (w0 < 1.0 and l0 < 0.05):
+        level = f"{ranked[0][1]} {ranked[0][2]}"
+    if w0 <= BOUND and l0 <= 1.0:
+        return w0, l0, level, 0
+    for r in rows[1:]:
+        m = re.search(r"\(\+(\d+)\)|at \+(\d+)", r["label"])
+        w, l2, _ = over(r, base["eps"])
+        if m and w <= BOUND and l2 <= 1.0:
+            return w0, l0, level, int(m.group(1) or m.group(2))
+    return w0, l0, level, None
+
+
+def rescans(directories):
+    data = {}
+    names = []
+    for directory in directories:
+        d = Path(directory)
+        names.append(d.name)
+        for f in sorted(d.glob("rescan*-w*.md")):
+            m = re.match(r"rescan2?-(.*)-(\d+)-(1e-\d)(-l[\d-]+)?-[^-]+\.md$", f.name)
+            if not m:
+                continue
+            v = rescan_verdict(f)
+            if v is not None:
+                data[(m.group(1), int(m.group(2)), m.group(3), m.group(4) or "", d.name)] = v
+    keys = sorted({k[:4] for k in data}, key=lambda k: (k[0], k[1], -float(k[2]), k[3]))
+    print("Per case and class, under the defaults on the plateau: the worst ∇φ box / ε, ℓ2 / ε; the "
+          "binding level and its M2L; the smallest raise within ε and the bound (`within`: none "
+          "needed; `–`: none of +1…+8).\n")
+    print("| tree | κD | ε | raised | " + " | ".join(names) + " |")
+    print("| --- | ---: | --- | --- |" + " --- |" * len(names))
+    for t, k, e, together in keys:
+        out = []
+        for cls in names:
+            v = data.get((t, k, e, together, cls))
+            if v is None:
+                out.append("")
+                continue
+            w, l2, level, raise_by = v
+            verdict = "within" if raise_by == 0 else ("–" if raise_by is None else f"+{raise_by}")
+            out.append(f"{fmt(w)}, {fmt(l2)}; {level}; {verdict}")
+        raised = "levels " + together[2:].replace("-", ",") if together else "binding"
+        print(f"| {t} | {k} | {e} | {raised} | " + " | ".join(out) + " |")
 
 
 def classes(directories):
@@ -196,6 +260,22 @@ def classes(directories):
             out.append(common.bold(f"{fmt(w)} ({we}), ℓ2 {fmt(l2)} ({le}); φ {fmt(ph)}, ℓ2 {fmt(pl2)}",
                                    bad))
         print(f"| {t} | {r} | {k} | " + " | ".join(out) + " |")
+    print("\nPer tree and rule, the largest over κD ≤ 500 (κD = 1000 apart) and the six ε: ∇φ's worst "
+          "box / ε, ∇φ's ℓ2 / ε, φ's worst box / ε, φ's ℓ2 / ε.\n")
+    print("| tree | rule | κD | " + " | ".join(names) + " |")
+    print("| --- | --- | --- |" + " --- |" * len(names))
+    trees = sorted({(t, r) for t, _, r in keys}, key=lambda x: (x[1], x[0]))
+    for t, r in trees:
+        for band, inside in (("≤ 500", lambda k: k <= 500), ("1000", lambda k: k > 500)):
+            out = []
+            for cls in names:
+                vs = [v for (tt, k, rr, cc), v in data.items()
+                      if tt == t and rr == r and cc == cls and inside(k)]
+                if not vs:
+                    out.append("")
+                    continue
+                out.append(" \\| ".join(fmt(max(v[i] for v in vs)) for i in (0, 4, 2, 6)))
+            print(f"| {t} | {r} | {band} | " + " | ".join(out) + " |")
     print("\nAbove ε, or above the bound at κD ≤ 500:")
     for t, r, k, cls, w, we, l2, le in misses:
         print(f"- {t}, {r}, κD = {k}, {cls}: worst {fmt(w)} ε at {we}, ℓ2 {fmt(l2)} ε at {le}")
@@ -234,6 +314,8 @@ def main(argv):
         m24(argv[2])
     elif cmd == "study":
         study(argv[2], argv[3] if len(argv) > 3 else "rescan")
+    elif cmd == "rescans":
+        rescans(argv[2:])
     elif cmd == "classes":
         classes(argv[2:])
     elif cmd == "selftest":

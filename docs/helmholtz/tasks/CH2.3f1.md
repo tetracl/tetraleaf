@@ -51,8 +51,8 @@ occupied leaves, so the rule never prunes it (A15). Hence the override.
 - **tetraleaf-exec** (Helmholtz only): `OverrideM2l::Off`, a measurement setting like the others (no
   default sets one): the level's M2L level call does nothing, its tables are RCR's (as `Rcr`, so no waves,
   diagonal form or matrix tables are built for it), every other call of the level as the setting gives it
-  (P2L, M2P, the translations). Documented in `OverrideM2l` and the module's "Pruning"/overrides text;
-  `m2l_on` reports the level's M2L as RCR. No change on Laplace's paths, `tetraleaf-plan` or any default.
+  (P2L, M2P, the translations). Documented in `OverrideM2l` and on `HelmholtzFmmBuilder::m2l_overrides`
+  (the operator's module docs have no overrides section); `m2l_on` reports the level's M2L as RCR. No change on Laplace's paths, `tetraleaf-plan` or any default.
 - **tetraleaf-validate**: `helmholtz_boxes --p2p auto|reference|<isa>` (`Case::p2p`; the machine class the
   library's rules read, refused before MPI if the machine lacks the ISA, as `helmholtz_accuracy` does), and
   `--m2l-off l,…` (one `OverrideM2l::Off` per level, beside the run's other overrides), named in the column
@@ -127,11 +127,24 @@ All accuracy only (the times reported, never decided on); one rank, 1 × cores, 
 
 ## Pending runs
 
-- Kathleen 687908 (AVX-512, node-c11a-093) and 687909 (AVX2 through `--p2p avx2`, node-c11a-095):
-  `run.sbatch` building `helmholtz_boxes`, then `ch2-3f1-runs.sh runs/ch2-3f1/<class> smoke m24
-  classes rescan`; they decide the bound per x86 class and whether M24's findings hold there.
-- locust (NEON): done 2026-12-04 20:13–20:46, outputs in
-  `~/projects/fmm-archive/locust/ch2-3f1/neon/`.
+None. Done on 2026-12-04:
+- locust (NEON), by hand: `smoke m24 classes rescan` 20:13–20:46, level 6 left out (`OFF_LEVELS=6`) at
+  20:46, `rescan2` 21:11–21:17; outputs `~/projects/fmm-archive/locust/ch2-3f1/neon/`.
+- Kathleen 687908 (AVX-512, node-c11a-093, 58:46) and 687909 (AVX2, node-c11a-095, 1:00:50): `smoke m24
+  classes rescan`; 687920 (`rescan2`, both classes, 29:59) and 687921 (`rescan2`'s x86-only cases,
+  21:39); every launch exit 0; outputs `~/projects/fmm-archive/kathleen/runs/ch2-3f1/{avx512,avx2}/`.
+
+## Checks run
+
+`cargo fmt --all -- --check`; Clippy default, `--examples`, `--workspace --all-targets` (also on stable);
+`RUSTDOCFLAGS="-D warnings" cargo doc --no-deps`; at opt-level 1 `cargo test` (1,567) and `--workspace`
+(1,611) passed; `.github/scripts/run-mpi-tests.sh` over every MPI executable at 2 and 4 ranks (30
+launches) passed. `helmholtz_m2l` at one rank, opt-level 1, the M6: 70.4 s at load about 3 (CHA.8a's
+65.6 s; the new check adds a few seconds); at 2 and 4 ranks 70.7 and 64.0 s on a loaded M6. A self-review
+by a subagent: two blocking findings (a misread cell, PlaneWave at κD = 500, 10⁻⁷; the rescan too narrow),
+both fixed (the report; the stage `rescan2` over every plateau miss on each class); its non-blocking ones
+applied (the report's wording, `--m2l-off` refused with a study or a repeated level before MPI, the
+exec CLAUDE.md line, this record, the tables' shares near rounding).
 
 ## Findings that changed the plan
 

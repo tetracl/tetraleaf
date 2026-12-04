@@ -198,7 +198,8 @@ module docs `helmholtz::operator` unless named):
   `check_diagonal_auto`, `check_time_rule_raised`), `check_form_leaves`.
 - V rule after the plan, raised price (CH4.3b2b, b2d): `tests/helmholtz/v_crossover.rs`,
   `check_v_after_plan`, `check_v_raised`.
-- M2L overrides (CH4.4b): `tests/helmholtz/m2l_override.rs`, `check_m2l_override`.
+- M2L overrides (CH4.4b; `OverrideM2l::Off`, a level's M2L left out, CH2.3f1): `tests/helmholtz/m2l_override.rs`,
+  `check_m2l_override`, `check_m2l_off`.
 - φ step (CH4.6a1, CH4.6a2): `operator_phi.rs`; `operator_diagonal.rs`'s `phi_tests`, `check_phi_step` (CI's
   `run-tests-rustfft`).
 - Leaf kernels (CH4.9a2b, CH4.9b2, CH2.1c, CH2.1e): "Leaf kernels"; `check_leaf_kernel`.
