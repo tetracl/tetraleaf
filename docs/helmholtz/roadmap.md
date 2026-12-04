@@ -129,7 +129,7 @@ as item 16 and CH2.3f as item 17, before H5 (item 18); CH2.3g off the list.
 16. CHA.9a (CHA.9a1–a3; split on 2026-12-04) The crate CLAUDE.md files cut to their rules (tetraleaf-exec's is cut off by the harness at
     line 1,703); CHA.8a `tests/helmholtz_fmm.rs` split into several MPI executables (added on 2026-12-04
     at the H2 gate; review 2026-12-03, K11 and T2)
-17. CH2.3f Yukawa's degree term under the M2L Auto runs (added on 2026-12-04 at the H2 gate; review
+17. CH2.3f (CH2.3f1, CH2.3f2; split on 2026-12-04) Yukawa's degree term under the M2L Auto runs (added on 2026-12-04 at the H2 gate; review
     2026-12-03, M24 and A14; before H5, whose CH5.1 reuses the rule)
 18. CH5.1, CH5.2, CH5.3 and H5.G Complex wavenumber (added on 2026-11-24 at the H4 gate)
 
@@ -423,7 +423,9 @@ lines were condensed at H2.G; each task's full line is in its record or report a
 - [x] **CH2.3d2 Yukawa's degrees on the worst cases, and the default.** Report:
   `tetraleaf-validate/results/helmholtz-ch2-3d2.md`. The term the default with c₂ = 0.10; random charges
   1.16×. Signed off on #287: §3.5 and §5.5 amended.
-- [ ] **CH2.3f Yukawa's degree term under the M2L Auto runs.** Review 2026-12-03, M24 and A14. The term
+- CH2.3f Yukawa's degree term under the M2L Auto runs. Split on 2026-12-04 into CH2.3f1 (what the term
+  compensates, the levels under Auto per class, the remedy for sign-off) and CH2.3f2 (the remedy). The line as
+  added at H2.G: Review 2026-12-03, M24 and A14. The term
   was calibrated with RCR on every level (CH2.3d1, CH2.3d2) before Auto took waves on Yukawa (CH2.1d3b), and
   at the same degrees the constant density's worst box at κD = 500, 10⁻⁸ fell from 86.5 ε to 0.22 ε once the
   waves ran (CH2.5 §4). *Done when:* what the term compensates measured on W1@16's constant density at
@@ -437,6 +439,25 @@ lines were condensed at H2.G; each task's full line is in its record or report a
   Also (review 2026-12-03, A17): with potentials only, whether the term is needed (φ's worst box 0.13 ε
   where ∇φ's is 36.05 ε). *Needs:* CH2.5. *Machines:* Kathleen, locust. *Sign-off:* the term. Added at H2.G
   (the user, 2026-12-04: "Accept all (Recommended)"), on the priority list after CHA.9a and CHA.8a.
+- [ ] **CH2.3f1 What Yukawa's degree term compensates, and the levels under Auto per class.** *Done when:*
+  M24's three runs on W1@16's constant density at κD = 300, 500 and 1000, D1's six ε (`helmholtz_boxes`: named
+  PlaneWave under the plateau, `ch4-8b`, and under the default; Rotation under the plateau with level 5's M2L
+  left out, a measurement override `OverrideM2l::Off`, since the pruning rule cannot prune the coarsest occupied
+  leaf level, A15; level 5's M2L alone raised); the plateau and the default under the library's defaults on
+  CH2.3d2's worst trees (W1@16, W2 at 10× and 100×; constant density, κD 3–1000 with 400 and 500), per machine
+  class (AVX-512 and AVX2 on Kathleen, AVX2 through a `--p2p` setting of `helmholtz_boxes`; NEON on locust), each
+  level that binds under the plateau rescanned (raised from the plateau under Auto's M2L until within ε and the
+  bound); φ's worst box beside ∇φ's (A17); a report recommending the remedy for sign-off (the term kept, relaxed
+  on the levels that run waves, or Auto preferring the waves or pruning where the term raises the degree), and
+  the term's cause in proposal §3.5 and §5.5 stated as measured. *Needs:* CH2.5. *Machines:* Kathleen, locust.
+  *Sign-off:* the remedy.
+- [ ] **CH2.3f2 Yukawa's degree term as signed off at CH2.3f1.** *Done when:* the remedy CH2.3f1's sign-off
+  names, within ε and §9.1's bound on CH2.3d2's worst trees and CH2.1b's cases on every class of record
+  (AVX-512, AVX2, NEON), its cost on random charges (W1 and W3 at 10⁶, Kathleen, A B B A) against today's
+  1.16×; the calibrations measured under the term's degrees (Yukawa's Batched rule, CH2.1d3a; the waves' cost
+  model, CH2.1d3b; the near rules' constants, CH2.1d3c1) stated still binding or re-opened; proposal §3.5 and
+  §5.5 as measured. If the sign-off keeps the term as it is, this task closes with the proposal's statement.
+  *Needs:* CH2.3f1. *Machines:* Kathleen, locust. *Sign-off:* the default.
 - [ ] **CH2.3g Pruning by the points' spacing.** Review 2026-12-03, A15. The rule's
   e^{−κ (w_l − w_leaf)} w_leaf / w_l is 1 at the coarsest occupied leaf level for every κ, so at large
   κ w_leaf a far field that carries nothing is computed (W3 at 10⁶, κD = 1000: errors at P2P's floor at
