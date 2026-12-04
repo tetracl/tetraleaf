@@ -91,6 +91,13 @@
 //! FMM (`Degrees::PerLevel`) bit for bit; 2 threads and the one-rank FMM bit for bit; a level
 //! below 2 refused on every rank.
 //!
+//! An M2L left out (Helmholtz CH2.3f1, `check_m2l_off`; `OverrideM2l::Off`, a measurement setting):
+//! on the cube at kD = 60 and at κD = 60 (Yukawa), 10⁻⁶, gradients, under Rotation with every leaf on
+//! one level (the leaf rule's; on Yukawa level 3, named): every level's M2L left out the near field (the direct sum over each
+//! target's leaf and its neighbours) within 10⁻¹² relative ℓ2; the near field plus each level's part
+//! the output within 10⁻¹², every part above 10⁻¹⁰; a level beyond the tree the output bit for bit;
+//! the one-rank FMM bit for bit.
+//!
 //! The diagonal form's time rule on raised levels (Helmholtz CH4.3b2a, `check_time_rule_raised`),
 //! leaves on the form's levels (Helmholtz CH4.3e, `check_form_leaves`), the RCR tables in a store
 //! (Helmholtz CH2.2a, `check_table_store`) and the M2L families in a store (Helmholtz CH2.2b3a,
@@ -113,6 +120,7 @@ use tetraleaf_exec::helmholtz::{
 };
 use tetraleaf_exec::operator::Isa;
 use tetraleaf_octree::PhysicalBox;
+use tetraleaf_ref::helmholtz::p2p;
 use tetraleaf_tables::helmholtz::plane_wave::merge::{plane_wave_degree, select};
 
 #[allow(
@@ -742,6 +750,196 @@ fn check_m2l_override(scenario: &Scenario, comm: &SimpleCommunicator) -> usize {
         "level 1 refused"
     );
     checked
+}
+
+/// The scenarios of [`check_m2l_off`]: k = 60 and Yukawa at κD = 60 on the cube, gradients.
+fn m2l_off_scenarios() -> Vec<Scenario> {
+    let scenario = |name, k, charges| Scenario {
+        name,
+        layout: Layout::Cube,
+        n: (1500, None),
+        k,
+        degrees: Degrees::Tolerance(1e-6),
+        bound: ERROR_FACTOR * 1e-6,
+        charges,
+        gradients: true,
+        debug: true,
+        empty_rank0: false,
+    };
+    vec![
+        scenario(
+            "cube, kD = 60, ε = 1e-6, complex charges, uniform leaves",
+            (60.0, 0.0),
+            ChargeKind::Complex,
+        ),
+        scenario(
+            "Yukawa, cube, κD = 60, ε = 1e-6, real charges, uniform leaves",
+            (0.0, 60.0),
+            ChargeKind::Real,
+        ),
+    ]
+}
+
+/// The relative L2 errors of φ and ∇φ of `output` against the near field at the targets: the
+/// direct sum over the sources in the target's leaf and its neighbours on `level` of the unit
+/// cube (the domain `default_builder` names), over every rank's sources, summed over the ranks.
+fn near_field_errors(
+    scenario: &Scenario,
+    inputs: &Inputs,
+    output: &Output<f64>,
+    level: usize,
+    comm: &SimpleCommunicator,
+) -> (f64, f64) {
+    let k = C::new(scenario.k.0, scenario.k.1);
+    let (sources, _) = union_points(&inputs.sources, comm);
+    let (re, im) = &inputs.charges[0];
+    let (re, _) = union(re, comm);
+    let (im, _) = union(im, comm);
+    let side = 1u64 << level;
+    let cell = |x: &[f64; 3]| x.map(|c| ((c * side as f64) as u64).min(side - 1) as i64);
+    let cells: Vec<[i64; 3]> = sources.iter().map(cell).collect();
+    let zero = C::new(0.0, 0.0);
+    let scale = 1.0 / (4.0 * std::f64::consts::PI);
+    let potential = output.potential_of(0);
+    let gradient = output.gradient_of(0).expect("gradients");
+    let mut sums = [0.0f64; 4];
+    for (i, target) in inputs.targets.iter().enumerate() {
+        let at = cell(target);
+        let near: Vec<usize> = (0..sources.len())
+            .filter(|&j| (0..3).all(|a| (cells[j][a] - at[a]).abs() <= 1))
+            .collect();
+        let points: Vec<[f64; 3]> = near.iter().map(|&j| sources[j]).collect();
+        let charges: Vec<C> = near.iter().map(|&j| C::new(re[j], im[j])).collect();
+        let (mut phi, mut grad) = ([zero], [[zero; 3]]);
+        p2p::direct_sum(k, &points, &charges, &[*target], &mut phi, Some(&mut grad));
+        let got = C::new(potential.re[i], potential.im.map_or(0.0, |im| im[i]));
+        sums[0] += (got - phi[0] * scale).norm_sqr();
+        sums[1] += (phi[0] * scale).norm_sqr();
+        for a in 0..3 {
+            let got = C::new(gradient.re[i][a], gradient.im.map_or(0.0, |im| im[i][a]));
+            sums[2] += (got - grad[0][a] * scale).norm_sqr();
+            sums[3] += (grad[0][a] * scale).norm_sqr();
+        }
+    }
+    let sums = sums.map(|s| global_sum(s, comm));
+    ((sums[0] / sums[1]).sqrt(), (sums[2] / sums[3]).sqrt())
+}
+
+/// An M2L left out (Helmholtz CH2.3f1; [`OverrideM2l::Off`]) on `scenario` under Rotation, its
+/// leaves all on one level (N + 1 points per leaf on the leaf rule's level; on Yukawa, whose rule
+/// bounds no width, level 3 named with 4 points per leaf: no W or X list): every level's M2L
+/// left out gives the near field (the direct sum over each target's leaf and its neighbours) to
+/// rounding; the near field plus each level's part (the full output less the output with that
+/// level left out) gives the full output to rounding, every part nonzero; a level beyond the tree
+/// changes no bit; on several ranks the one-rank FMM bit for bit. Returns the levels left out.
+fn check_m2l_off(scenario: &Scenario, comm: &SimpleCommunicator) -> usize {
+    let kind = scenario.charges;
+    let inputs = Inputs::new(scenario, 1, comm);
+    // Yukawa's leaf rule bounds no leaf width: level 3 named, every level-2 box (about 23
+    // points) refined.
+    let uniform = if scenario.k.0 == 0.0 {
+        builder(scenario).max_level(3).max_points_per_leaf(4)
+    } else {
+        builder(scenario).max_points_per_leaf(scenario.n.0 + 1)
+    };
+    let (fmm, full) = run(&uniform, &inputs, kind, comm);
+    let nlevels = fmm.degrees().len();
+    drop(fmm);
+    assert!(
+        nlevels >= 4,
+        "{}: {nlevels} levels, too few for two levels with V pairs",
+        scenario.name
+    );
+    let off = |levels: std::ops::Range<usize>| {
+        uniform.clone().m2l_overrides(
+            levels
+                .map(|level| M2lOverride {
+                    level,
+                    degree: None,
+                    m2l: OverrideM2l::Off,
+                })
+                .collect(),
+        )
+    };
+    // Every level left out: the near field.
+    let all_off = off(2..nlevels);
+    let (fmm, near) = run(&all_off, &inputs, kind, comm);
+    for l in 2..nlevels {
+        assert_eq!(
+            fmm.operator().m2l_on(l),
+            HelmholtzM2l::Rotation,
+            "{}: level {l}",
+            scenario.name
+        );
+    }
+    drop(fmm);
+    let (phi, grad) = near_field_errors(scenario, &inputs, &near, nlevels - 1, comm);
+    if comm.rank() == 0 {
+        println!(
+            "{}: every M2L left out, against the near field: φ {phi:.2e}, ∇φ {grad:.2e}",
+            scenario.name
+        );
+    }
+    assert!(
+        phi <= 1e-12 && grad <= 1e-12,
+        "{}: every M2L left out is not the near field: φ {phi:e}, ∇φ {grad:e}",
+        scenario.name
+    );
+    check_one_rank(
+        &format!("{}: every M2L left out", scenario.name),
+        &all_off,
+        &inputs,
+        kind,
+        &near,
+        comm,
+    );
+    // Each level's part, and their sum with the near field.
+    let mut sum = near.clone();
+    for l in 2..nlevels {
+        let (_, without) = run(&off(l..l + 1), &inputs, kind, comm);
+        let (phi, grad) = difference(&without, &full, comm);
+        if comm.rank() == 0 {
+            println!(
+                "{}: level {l} left out, its part: φ {phi:.2e}, ∇φ {grad:.2e}",
+                scenario.name
+            );
+        }
+        assert!(
+            phi > 1e-10 && grad > 1e-10,
+            "{}: level {l}'s M2L has no part: φ {phi:e}, ∇φ {grad:e}",
+            scenario.name
+        );
+        for (s, (f, w)) in sum
+            .potential
+            .iter_mut()
+            .zip(full.potential.iter().zip(&without.potential))
+        {
+            *s += f - w;
+        }
+        let (sum_g, full_g, without_g) = (
+            sum.gradient.as_mut().unwrap().as_flattened_mut(),
+            full.gradient.as_ref().unwrap().as_flattened(),
+            without.gradient.as_ref().unwrap().as_flattened(),
+        );
+        for (s, (f, w)) in sum_g.iter_mut().zip(full_g.iter().zip(without_g)) {
+            *s += f - w;
+        }
+    }
+    let (phi, grad) = difference(&sum, &full, comm);
+    assert!(
+        phi <= 1e-12 && grad <= 1e-12,
+        "{}: the near field and the levels' parts are not the output: φ {phi:e}, ∇φ {grad:e}",
+        scenario.name
+    );
+    // A level beyond the tree is ignored.
+    let (_, beyond) = run(&off(nlevels..nlevels + 1), &inputs, kind, comm);
+    assert_same(
+        &format!("{}: a level beyond the tree left out", scenario.name),
+        &beyond,
+        &full,
+        comm,
+    );
+    nlevels - 2
 }
 
 /// The scenario of [`check_time_rule_raised`] whose raised level passes classes at p_w: the
@@ -1976,6 +2174,10 @@ fn helmholtz_m2l() {
     assert!(classes > 0, "no raised level took the form");
     // The M2L overrides (CH4.4b), a measurement setting, on the same scenario.
     check_m2l_override(&time_rule_scenario(), &comm);
+    // An M2L left out (CH2.3f1), a measurement setting: real k and Yukawa.
+    for scenario in m2l_off_scenarios() {
+        check_m2l_off(&scenario, &comm);
+    }
     // Leaves on the form's levels under the default c_leaf (CH4.3e): occupied, and touched by
     // M2P and by P2L (level 3 on the M6: 84 leaves, 7,660 point interactions each way).
     let [occupied, m2p, p2l] = check_form_leaves(&form_leaves_scenario(), &comm);

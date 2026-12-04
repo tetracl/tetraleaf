@@ -7,12 +7,13 @@ Progress is logged in `docs/helmholtz/progress.md`; each task's plan is
 `docs/helmholtz/tasks/<ID>.md`; each milestone's gate report is
 `docs/helmholtz/gates/<milestone>.md`.
 
-Status (2026-12-04, after CHA.8a): **H1, H2, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`,
+Status (2026-12-04, after CH2.3f1): **H1, H2, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`,
 2026-11-19; `gates/H2.md`, 2026-12-04; `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H6.md`,
-2026-11-12). Item 16 done: CHA.9a cut the crate CLAUDE.md files to their rules, and CHA.8a split
-`tests/helmholtz_fmm.rs` into four MPI executables (the core, `helmholtz_m2l`, `helmholtz_near`,
-`helmholtz_yukawa`) over `tests/helmholtz_common/`. Next on the list: item 17, CH2.3f, then item 18 (H5).
-Eight H4 tasks stay open off the list, and so do CH4.9c, CH6.1i, CH2.3e, CH2.3g, CH2.1d3d and CH2.1d3c3. The project was renamed tetraleaf on 2026-11-21. HR, H0, H5, H7, H8
+2026-11-12). Item 17, CH2.3f, is done: CH2.3f1 measured that Yukawa's degree term compensates mostly the
+truncated (S|R) M2L under damping and that the default stays within ε and the bound on all three machine
+classes; signed off on #302, the term is kept, proposal §3.5 and §5.5 amended, and CH2.3f2 closed with it.
+Next is item 18 (H5), CH5.1 first.
+Eight H4 tasks stay open off the list, and so do CH4.9c, CH6.1i, CH2.3e, CH2.3g, CH2.3h, CH2.1d3d and CH2.1d3c3. The project was renamed tetraleaf on 2026-11-21. HR, H0, H5, H7, H8
 and H9 are open; of H0, CH0.4, CH0.6 and CH0.9
 are done, and of H7, CH7.5a–c. The history of this line until H6.G is in
 `progress.md` and in this file's history (`git show 4b5b37f:docs/helmholtz/roadmap.md`); until H1.G
@@ -26,7 +27,7 @@ until CH4.9a2b in `git show 9401720:docs/helmholtz/roadmap.md`; until CH4.9b1 in
 c2ccf51:docs/helmholtz/roadmap.md`; until CH4.9b2 in `git show 2a65aa1:docs/helmholtz/roadmap.md`;
 until CH2.1a in `git show 72bcf40:docs/helmholtz/roadmap.md`; until CH2.1b in `git show
 2413c5b:docs/helmholtz/roadmap.md`; until CH2.1c in `git show b8d37fc:docs/helmholtz/roadmap.md`; until CH2.1e in `git show
-4f8027d:docs/helmholtz/roadmap.md`; until CH2.2a in `git show 49208e4:docs/helmholtz/roadmap.md`; until CH2.2b1 in `git show 63a7a4f:docs/helmholtz/roadmap.md`; until CH2.2b2 in `git show f47d676:docs/helmholtz/roadmap.md`; until CH2.2b3a in `git show 98ca266:docs/helmholtz/roadmap.md`; until CH2.2b3b in `git show 40814db:docs/helmholtz/roadmap.md`; until CH2.2c in `git show 394d928:docs/helmholtz/roadmap.md`; until CH2.3a in `git show 147fb28:docs/helmholtz/roadmap.md`; until CH2.3b in `git show 2f38ccf:docs/helmholtz/roadmap.md`; until CH2.1d2 in `git show db87412:docs/helmholtz/roadmap.md`; until CH2.1d3b in `git show 2d79dff:docs/helmholtz/roadmap.md`; until CH2.1d3c1 in `git show 81bd0c6:docs/helmholtz/roadmap.md`; until CH2.1d3c2 in `git show 78368d2:docs/helmholtz/roadmap.md`; until CH2.5 in `git show 3991d9d5:docs/helmholtz/roadmap.md`; until H2.G in `git show 719be362:docs/helmholtz/roadmap.md`; until CHA.9a1 in `git show 31163a28:docs/helmholtz/roadmap.md`; until CHA.9a2 in `git show 340c8665:docs/helmholtz/roadmap.md`; until CHA.9a3 in `git show c5331c30:docs/helmholtz/roadmap.md`; until CHA.8a in `git show f36be06c:docs/helmholtz/roadmap.md`.
+4f8027d:docs/helmholtz/roadmap.md`; until CH2.2a in `git show 49208e4:docs/helmholtz/roadmap.md`; until CH2.2b1 in `git show 63a7a4f:docs/helmholtz/roadmap.md`; until CH2.2b2 in `git show f47d676:docs/helmholtz/roadmap.md`; until CH2.2b3a in `git show 98ca266:docs/helmholtz/roadmap.md`; until CH2.2b3b in `git show 40814db:docs/helmholtz/roadmap.md`; until CH2.2c in `git show 394d928:docs/helmholtz/roadmap.md`; until CH2.3a in `git show 147fb28:docs/helmholtz/roadmap.md`; until CH2.3b in `git show 2f38ccf:docs/helmholtz/roadmap.md`; until CH2.1d2 in `git show db87412:docs/helmholtz/roadmap.md`; until CH2.1d3b in `git show 2d79dff:docs/helmholtz/roadmap.md`; until CH2.1d3c1 in `git show 81bd0c6:docs/helmholtz/roadmap.md`; until CH2.1d3c2 in `git show 78368d2:docs/helmholtz/roadmap.md`; until CH2.5 in `git show 3991d9d5:docs/helmholtz/roadmap.md`; until H2.G in `git show 719be362:docs/helmholtz/roadmap.md`; until CHA.9a1 in `git show 31163a28:docs/helmholtz/roadmap.md`; until CHA.9a2 in `git show 340c8665:docs/helmholtz/roadmap.md`; until CHA.9a3 in `git show c5331c30:docs/helmholtz/roadmap.md`; until CHA.8a in `git show f36be06c:docs/helmholtz/roadmap.md`; until CH2.3f1 in `git show 7b0c8156:docs/helmholtz/roadmap.md`.
 
 ## How `/next-task` reads this file
 
@@ -129,8 +130,9 @@ as item 16 and CH2.3f as item 17, before H5 (item 18); CH2.3g off the list.
 16. CHA.9a (CHA.9a1–a3; split on 2026-12-04) The crate CLAUDE.md files cut to their rules (tetraleaf-exec's is cut off by the harness at
     line 1,703); CHA.8a `tests/helmholtz_fmm.rs` split into several MPI executables (added on 2026-12-04
     at the H2 gate; review 2026-12-03, K11 and T2)
-17. CH2.3f Yukawa's degree term under the M2L Auto runs (added on 2026-12-04 at the H2 gate; review
-    2026-12-03, M24 and A14; before H5, whose CH5.1 reuses the rule)
+17. CH2.3f (CH2.3f1, CH2.3f2; split on 2026-12-04) Yukawa's degree term under the M2L Auto runs (added on 2026-12-04 at the H2 gate; review
+    2026-12-03, M24 and A14; before H5, whose CH5.1 reuses the rule); done, CH2.3f2 closed at CH2.3f1's
+    sign-off
 18. CH5.1, CH5.2, CH5.3 and H5.G Complex wavenumber (added on 2026-11-24 at the H4 gate)
 
 Off the list, in file order: CH0.8b, CH0.5 and H0.G; CHR.3 and CH4.6b (moved off at CH0.9 by D7, the user on #264, 2026-11-26: "Q1-3 as recommended"); CH4.0f (the user, 2026-11-12, on #211);
@@ -140,7 +142,7 @@ CH4.0k (added at CH4.0h; the user, 2026-11-16, on #221: off the list; kept off a
 the user, 2026-11-16, on #222: off the list);
 CH4.0g (after CH4.0d1, through its *Needs*); CH6.1i (added at CH2.1d2b, its question 3); CH2.1d3d (added at
 CH2.1d3b, its question 3); CH2.1d3c3 (added at CH2.1d3c2, its question 1, signed off 2026-12-03); CH2.3g
-(added at the H2 gate, 2026-12-04); HR.G; H7 (CH7.5d now has D8 and waits for CH7.1; CH7.5f before CH7.5e), H8, H9 (CH9.1,
+(added at the H2 gate, 2026-12-04); CH2.3h (added at CH2.3f1, its question 3, the user on #302, 2026-12-04: "Q1-4 as recommended"); HR.G; H7 (CH7.5d now has D8 and waits for CH7.1; CH7.5f before CH7.5e), H8, H9 (CH9.1,
 after every other milestone; CH9.0, the dipoles, added at the H1 gate); CHA.4 to CHA.10, CHA.12,
 CHA.13 and CHA.14 (CHA.7 before CH8.1, through its *Needs*, its first letter CHA.7a before H8 by the H4
 gate; CHA.6 recommended before CH7.5d).
@@ -423,7 +425,9 @@ lines were condensed at H2.G; each task's full line is in its record or report a
 - [x] **CH2.3d2 Yukawa's degrees on the worst cases, and the default.** Report:
   `tetraleaf-validate/results/helmholtz-ch2-3d2.md`. The term the default with c₂ = 0.10; random charges
   1.16×. Signed off on #287: §3.5 and §5.5 amended.
-- [ ] **CH2.3f Yukawa's degree term under the M2L Auto runs.** Review 2026-12-03, M24 and A14. The term
+- CH2.3f Yukawa's degree term under the M2L Auto runs. Split on 2026-12-04 into CH2.3f1 (what the term
+  compensates, the levels under Auto per class, the remedy for sign-off) and CH2.3f2 (the remedy). The line as
+  added at H2.G: Review 2026-12-03, M24 and A14. The term
   was calibrated with RCR on every level (CH2.3d1, CH2.3d2) before Auto took waves on Yukawa (CH2.1d3b), and
   at the same degrees the constant density's worst box at κD = 500, 10⁻⁸ fell from 86.5 ε to 0.22 ε once the
   waves ran (CH2.5 §4). *Done when:* what the term compensates measured on W1@16's constant density at
@@ -437,6 +441,15 @@ lines were condensed at H2.G; each task's full line is in its record or report a
   Also (review 2026-12-03, A17): with potentials only, whether the term is needed (φ's worst box 0.13 ε
   where ∇φ's is 36.05 ε). *Needs:* CH2.5. *Machines:* Kathleen, locust. *Sign-off:* the term. Added at H2.G
   (the user, 2026-12-04: "Accept all (Recommended)"), on the priority list after CHA.9a and CHA.8a.
+- [x] **CH2.3f1 What Yukawa's degree term compensates, and the levels under Auto per class.** Report:
+  `tetraleaf-validate/results/helmholtz-ch2-3f1.md`. The term compensates mostly the truncated (S|R) M2L under
+  damping (and a residual the waves share at κD 100–300); the default within ε and the bound on NEON, AVX-512
+  and AVX2 (at most 37.5 ε). Signed off on #302 (the user on #302, 2026-12-04: "Q1-4 as recommended"): the term kept; §3.5
+  and §5.5 amended; CH5.1's Also; CH2.3h off the list; CH2.3f2 closed.
+- [x] **CH2.3f2 Yukawa's degree term as signed off at CH2.3f1.** Closed on #302 by CH2.3f1's question 4
+  (the user on #302, 2026-12-04: "Q1-4 as recommended"): the term kept, so no default changes and the calibrations made under its degrees (CH2.1d3a,
+  CH2.1d3b, CH2.1d3c1) still bind; proposal §3.5 and §5.5 as measured, named Rotation with the near rules
+  off stated as outside the term's cover.
 - [ ] **CH2.3g Pruning by the points' spacing.** Review 2026-12-03, A15. The rule's
   e^{−κ (w_l − w_leaf)} w_leaf / w_l is 1 at the coarsest occupied leaf level for every κ, so at large
   κ w_leaf a far field that carries nothing is computed (W3 at 10⁶, κD = 1000: errors at P2P's floor at
@@ -445,6 +458,14 @@ lines were condensed at H2.G; each task's full line is in its record or report a
   occupied leaf, all-reduced; constraint 9), the same levels on every rank; within ε on CH2.3c's 1,128
   cases and trees of sparse leaves; the evaluation against today's. *Needs:* CH2.3c. *Machines:* Kathleen.
   Added at H2.G (the user, 2026-12-04: "Accept all (Recommended)"), off the priority list.
+- [ ] **CH2.3h Yukawa's plateau when no gradients are asked.** CH2.3f1 (review 2026-12-03, A17): on the
+  plateau φ is within ε and §9.1's bound on CH2.3d2's worst trees on every class (ℓ2 at most 0.05 ε, worst
+  box at most 10.6 ε); the term serves ∇φ. *Done when:* Yukawa's degree rule takes the plateau where the
+  build asks for no gradients, the same on every rank (constraint 9); within ε and the bound in φ on
+  CH2.3d2's worst trees and CH2.1b's cases on AVX-512, AVX2 and NEON; its time against the term on random
+  charges (W1 and W3 at 10⁶, Kathleen, A B B A); the calibrations made under the term's degrees (CH2.1d3a,
+  CH2.1d3b, CH2.1d3c1) stated still binding or re-opened. *Needs:* CH2.3f1. *Machines:* Kathleen, locust.
+  *Sign-off:* the default. Added at CH2.3f1 (its question 3, the user on #302, 2026-12-04: "Q1-4 as recommended"), off the priority list.
 - [x] **CH2.5 Gate: Yukawa against FMM3D.** Report: `tetraleaf-validate/results/helmholtz-ch2-5.md`. Ours
   within ε at all 48 gate points and 69 with the worst density; FMM3D within 2× eps in R12's region on random
   charges, its ∇φ missing inside it on the constant density. Signed off on #295: R12, §9.1, §9.2 amended.
@@ -932,7 +953,7 @@ CH4.8a, CH4.8b and H4.G condensed at its second run (2026-11-25), in full in `gi
   report §5, its question 2, signed off 2026-11-20): a damping factor of the bound fitted
   in the input-relative measure (CH1.3c's weighting; with e^{Im(k)(|t| + 2a)} E over-predicts by
   up to 10¹⁴ at η = 0.1 and 10²⁵ at η = 1, without it E under-predicts by up to 3.4·10⁶),
-  confirmed in the FMM on damped W1. Also (the H2 gate's triage, the user, 2026-12-04: "Accept all (Recommended)"; review 2026-12-03, A15): the pruning for Im k reads CH2.3g's clause where CH2.3g is done, and Yukawa's degree term as CH2.3f leaves it. *Needs:*
+  confirmed in the FMM on damped W1. Also (the H2 gate's triage, the user, 2026-12-04: "Accept all (Recommended)"; review 2026-12-03, A15): the pruning for Im k reads CH2.3g's clause where CH2.3g is done, and Yukawa's degree term as CH2.3f leaves it. Also (CH2.3f1, its question 2, the user on #302, 2026-12-04: "Q1-4 as recommended"): Yukawa's term compensates mostly the truncated (S|R) M2L's error under damping (proposal §3.5 as amended at CH2.3f1), so where Im k reuses it, its fit is checked under the M2L Auto runs on each level, the waves included, on AVX-512, AVX2 and NEON. *Needs:*
   CH2.3, CH4.3.
 - [ ] **CH5.2 Damping-dependent truncation and bound.** *Done when:* the error within target
   for weakly damped cases. Also (the H4 gate's second run, the user on #262, 2026-11-25: "Accept all (Recommended)"; review 2026-11-25, A12): checked with the

@@ -1156,7 +1156,8 @@ impl HelmholtzFmmBuilder {
     /// Runs the levels the overrides name at their degree or M2L in place of the setting's
     /// (Helmholtz CH4.4b; [`M2lOverride`]; default none), a measurement setting: the box
     /// errors split by level (a level raised and run by RCR, the others as the setting gives
-    /// them) and by the diagonal form's classes (a level's classes, or some, run by RCR).
+    /// them) and by the diagonal form's classes (a level's classes, or some, run by RCR), and a
+    /// level's M2L left out (Helmholtz CH2.3f1, [`OverrideM2l::Off`](super::OverrideM2l::Off)).
     /// An override's degree replaces the rule's before the plan, so the near rules and the
     /// waves' levels read it as they read the rule's; its M2L acts in the operator alone, so
     /// the plan is the setting's at that degree. A level beyond the tree is ignored. The output

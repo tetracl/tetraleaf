@@ -8,7 +8,18 @@
 //!     [--worst n] [--per-box s] [--full-max n]
 //!     [--rule calibrated|ch3-3|ch4-3c2|ch4-3c3|ch4-8b|ch2-3d1|γ,α,β,C,a,b,d[,cap[,margin]]] [--threads t]
 //!     [--pruning off|default|θ,…] [--yukawa c,c₂] [--yukawa-v before|chosen]
+//!     [--p2p auto|reference|<isa>] [--m2l-off l,…]
 //! ```
+//!
+//! Helmholtz CH2.3f1: `--p2p auto|reference|<isa>` (`Case::p2p`) names the P2P kernel and with it
+//! the machine class whose constants the library's rules read (Batched's crossover, the waves' and
+//! the near rules' costs, Yukawa's M2L costs): `--p2p avx2` on an AVX-512 machine runs AVX2's class
+//! there; an ISA the machine lacks is refused before MPI starts; unnamed, the library's (`auto`).
+//! `--m2l-off l,…` leaves out the M2L of these levels (at least 2) in every run
+//! (`OverrideM2l::Off`, a measurement setting: no M2L on the level, its tables as under RCR), beside
+//! the raises' overrides on other levels (refused with `--study`, and a level named twice, before MPI
+//! starts); the column "run" ends `, M2L off on l,…` and `, P2P <isa>`
+//! where named.
 //!
 //! Helmholtz CH2.1d2: `--m2l planewave` runs `Case::defaults` with `HelmholtzM2l::PlaneWave` in
 //! place of Auto (the exponential M2L by its rule, Yukawa's too), every other setting the
@@ -102,6 +113,7 @@ use tetraleaf_exec::helmholtz::{
     ChargeKind, DegreeRule, Degrees, HelmholtzM2l, M2lOverride, OverrideM2l, Pruning, Wavenumber,
     YukawaTerm, YukawaVPrice,
 };
+use tetraleaf_exec::operator::P2pChoice;
 use tetraleaf_math::Complex;
 use tetraleaf_validate::bench::{cores, cpu_model};
 use tetraleaf_validate::helmholtz_accuracy::{
@@ -168,6 +180,12 @@ struct Arguments {
     /// `--yukawa-v before|chosen` (Helmholtz CH2.1d3c2): the V rule's price on Yukawa under Auto,
     /// `None` the library's.
     yukawa_v: Option<YukawaVPrice>,
+    /// `--p2p auto|reference|<isa>` (Helmholtz CH2.3f1): the P2P kernel, and with it the machine
+    /// class the library's rules read; `None` the library's (`auto`).
+    p2p: Option<P2pChoice>,
+    /// `--m2l-off l,…` (Helmholtz CH2.3f1): the levels whose M2L every run leaves out
+    /// (`OverrideM2l::Off`).
+    m2l_off: Vec<usize>,
 }
 
 /// The FMM's settings of a run (`--m2l`).
@@ -209,7 +227,8 @@ fn arguments() -> Arguments {
              [--offset x,y,z] [--leaf-size n|uniform] [--raise-factor f] [--worst n] \
              [--per-box s] [--full-max n] \
              [--rule calibrated|ch3-3|ch4-3c2|ch4-3c3|ch4-8b|ch2-3d1|γ,α,β,C,a,b,d[,cap[,margin]]] [--threads t] \
-             [--pruning off|default|θ,…] [--yukawa c,c₂] [--yukawa-v before|chosen]; got {args:?}"
+             [--pruning off|default|θ,…] [--yukawa c,c₂] [--yukawa-v before|chosen] \
+             [--p2p auto|reference|<isa>] [--m2l-off l,…]; got {args:?}"
         );
         std::process::exit(2);
     };
@@ -244,6 +263,8 @@ fn arguments() -> Arguments {
         yukawa: None,
         prunings: vec![Some(Pruning::Off)],
         yukawa_v: None,
+        p2p: None,
+        m2l_off: Vec::new(),
     };
     let mut rest = &args[..];
     loop {
@@ -463,6 +484,21 @@ fn arguments() -> Arguments {
                 _ => false,
             },
             "--full-max" => value.parse().map(|v| parsed.full_max = v).is_ok(),
+            // The ISA must be this machine's: refused before MPI starts.
+            "--p2p" => value
+                .parse::<P2pChoice>()
+                .ok()
+                .filter(|c| c.resolve().is_ok())
+                .map(|c| parsed.p2p = Some(c))
+                .is_some(),
+            // Levels from 2, each once: refused here, before MPI starts.
+            "--m2l-off" => value
+                .split(',')
+                .map(|l| l.parse::<usize>().ok().filter(|&l| l >= 2))
+                .collect::<Option<Vec<_>>>()
+                .filter(|v| v.iter().enumerate().all(|(i, l)| !v[..i].contains(l)))
+                .map(|v| parsed.m2l_off = v)
+                .is_some(),
             "--threads" => value.parse().map(|v| parsed.threads = v).is_ok(),
             _ => false,
         };
@@ -473,6 +509,11 @@ fn arguments() -> Arguments {
     }
     if !rest.is_empty() || parsed.threads == 0 {
         usage();
+    }
+    // The level study's runs replace the run's overrides with their own (Helmholtz CH2.3f1).
+    if !parsed.m2l_off.is_empty() && (parsed.levels || parsed.m2l_study) {
+        eprintln!("helmholtz_boxes: --m2l-off with --study levels or m2l is not supported");
+        std::process::exit(2);
     }
     if parsed.density == Density::PlaneWave && parsed.charges == ChargeKind::Real {
         eprintln!("helmholtz_boxes: a plane wave's trace needs complex charges");
@@ -907,7 +948,32 @@ fn main() {
             Some(YukawaVPrice::Chosen) => ", V by the M2L run",
             _ => "",
         };
-        format!("ε = {eps:e}, {}{prune}{price}", setting.name())
+        // Helmholtz CH2.3f1: the levels left out and the P2P kernel, where named.
+        let off = match args.m2l_off.as_slice() {
+            [] => String::new(),
+            levels => format!(
+                ", M2L off on {}",
+                levels
+                    .iter()
+                    .map(|l| l.to_string())
+                    .collect::<Vec<_>>()
+                    .join(",")
+            ),
+        };
+        let p2p = args.p2p.map_or(String::new(), |c| format!(", P2P {c}"));
+        format!("ε = {eps:e}, {}{prune}{price}{off}{p2p}", setting.name())
+    };
+    // `--m2l-off`'s overrides (Helmholtz CH2.3f1), but on the levels in `named`.
+    let off_overrides = |named: &[usize]| -> Vec<M2lOverride> {
+        args.m2l_off
+            .iter()
+            .filter(|l| !named.contains(l))
+            .map(|&level| M2lOverride {
+                level,
+                degree: None,
+                m2l: OverrideM2l::Off,
+            })
+            .collect()
     };
     let case_of = |setting: Setting, degrees: Degrees, pruning: Option<Pruning>| {
         let mut case = match setting {
@@ -927,6 +993,10 @@ fn main() {
         case.degree_rule = args.degree_rule;
         case.pruning = pruning;
         case.yukawa_v_price = args.yukawa_v;
+        if let Some(p2p) = args.p2p {
+            case.p2p = p2p;
+        }
+        case.m2l_overrides = off_overrides(&[]);
         case
     };
     let mut case = case_of(setting, Degrees::Tolerance(eps), pruning);
@@ -1147,9 +1217,15 @@ fn main() {
             &world,
         )
     };
-    let with_overrides = |overrides: Vec<M2lOverride>| Case {
-        m2l_overrides: overrides,
-        ..case.clone()
+    // A study's overrides, with `--m2l-off`'s on the levels the study does not name.
+    let with_overrides = |overrides: Vec<M2lOverride>| {
+        let named: Vec<usize> = overrides.iter().map(|o| o.level).collect();
+        let mut overrides = overrides;
+        overrides.extend(off_overrides(&named));
+        Case {
+            m2l_overrides: overrides,
+            ..case.clone()
+        }
     };
 
     let mut runs = Vec::new();

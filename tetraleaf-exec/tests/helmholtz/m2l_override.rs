@@ -4,8 +4,9 @@
 //! costs, k = 40 on the unit cube, at 10⁻⁴, 10⁻⁷ and 10⁻⁸ (levels with waves, levels the form
 //! took from them, raised levels): RCR on each level (no waves, no form, no batched tables, the
 //! degree as run), its classes off (all, or some), a degree with the setting's M2L (the operator
-//! given that degree), and a degree with RCR; the overrides refused. The FMM with overrides is
-//! tested in `tests/helmholtz_fmm.rs` (`check_m2l_override`).
+//! given that degree), and a degree with RCR; the M2L left out (Helmholtz CH2.3f1: the level's
+//! tables as under RCR); the overrides refused. The FMM with overrides is
+//! tested in `tests/helmholtz_m2l.rs` (`check_m2l_override`, `check_m2l_off`).
 
 use tetraleaf_exec::geometry::{Domain, radius};
 use tetraleaf_exec::helmholtz::{
@@ -113,6 +114,20 @@ fn the_overrides_per_level() {
             );
             assert!(rcr.plane_wave_precision(l).is_none(), "{what}: RCR");
             same_elsewhere(&format!("{what}: RCR"), &rcr, l);
+            // The M2L left out (Helmholtz CH2.3f1): the level's tables chosen as under RCR.
+            let off = operator(
+                k,
+                &p,
+                epsilon,
+                vec![M2lOverride {
+                    level: l,
+                    degree: None,
+                    m2l: OverrideM2l::Off,
+                }],
+            );
+            assert_eq!(level_of(&off, l), level_of(&rcr, l), "{what}: off");
+            assert!(off.plane_wave_precision(l).is_none(), "{what}: off");
+            same_elsewhere(&format!("{what}: off"), &off, l);
             // Every class off: RCR's tables; some classes off: the rest.
             let all = operator(
                 k,
