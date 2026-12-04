@@ -442,7 +442,7 @@ lines were condensed at H2.G; each task's full line is in its record or report a
 - [x] **CH2.3f1 What Yukawa's degree term compensates, and the levels under Auto per class.** Report:
   `tetraleaf-validate/results/helmholtz-ch2-3f1.md`. The term compensates mostly the truncated (S|R) M2L under
   damping (and a residual the waves share at κD 100–300); the default within ε and the bound on NEON, AVX-512
-  and AVX2 (at most 37.5 ε). Sign-off on #PR: pending.
+  and AVX2 (at most 37.5 ε). Sign-off on #302: pending.
 - [ ] **CH2.3f2 Yukawa's degree term as signed off at CH2.3f1.** *Done when:* the remedy CH2.3f1's sign-off
   names, within ε and §9.1's bound on CH2.3d2's worst trees and CH2.1b's cases on every class of record
   (AVX-512, AVX2, NEON), its cost on random charges (W1 and W3 at 10⁶, Kathleen, A B B A) against today's
