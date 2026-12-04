@@ -7,11 +7,11 @@ Progress is logged in `docs/helmholtz/progress.md`; each task's plan is
 `docs/helmholtz/tasks/<ID>.md`; each milestone's gate report is
 `docs/helmholtz/gates/<milestone>.md`.
 
-Status (2026-12-04, after CHA.8a): **H1, H2, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`,
+Status (2026-12-04, after CH2.3f1): **H1, H2, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`,
 2026-11-19; `gates/H2.md`, 2026-12-04; `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H6.md`,
-2026-11-12). Item 16 done: CHA.9a cut the crate CLAUDE.md files to their rules, and CHA.8a split
-`tests/helmholtz_fmm.rs` into four MPI executables (the core, `helmholtz_m2l`, `helmholtz_near`,
-`helmholtz_yukawa`) over `tests/helmholtz_common/`. Next on the list: item 17, CH2.3f, then item 18 (H5).
+2026-11-12). Item 17, CH2.3f, split into CH2.3f1 and CH2.3f2: CH2.3f1 measured that Yukawa's degree term
+compensates mostly the truncated (S|R) M2L under damping, and that the default stays within ε and the bound
+on all three machine classes; its sign-off decides CH2.3f2, then item 18 (H5).
 Eight H4 tasks stay open off the list, and so do CH4.9c, CH6.1i, CH2.3e, CH2.3g, CH2.1d3d and CH2.1d3c3. The project was renamed tetraleaf on 2026-11-21. HR, H0, H5, H7, H8
 and H9 are open; of H0, CH0.4, CH0.6 and CH0.9
 are done, and of H7, CH7.5a–c. The history of this line until H6.G is in
@@ -26,7 +26,7 @@ until CH4.9a2b in `git show 9401720:docs/helmholtz/roadmap.md`; until CH4.9b1 in
 c2ccf51:docs/helmholtz/roadmap.md`; until CH4.9b2 in `git show 2a65aa1:docs/helmholtz/roadmap.md`;
 until CH2.1a in `git show 72bcf40:docs/helmholtz/roadmap.md`; until CH2.1b in `git show
 2413c5b:docs/helmholtz/roadmap.md`; until CH2.1c in `git show b8d37fc:docs/helmholtz/roadmap.md`; until CH2.1e in `git show
-4f8027d:docs/helmholtz/roadmap.md`; until CH2.2a in `git show 49208e4:docs/helmholtz/roadmap.md`; until CH2.2b1 in `git show 63a7a4f:docs/helmholtz/roadmap.md`; until CH2.2b2 in `git show f47d676:docs/helmholtz/roadmap.md`; until CH2.2b3a in `git show 98ca266:docs/helmholtz/roadmap.md`; until CH2.2b3b in `git show 40814db:docs/helmholtz/roadmap.md`; until CH2.2c in `git show 394d928:docs/helmholtz/roadmap.md`; until CH2.3a in `git show 147fb28:docs/helmholtz/roadmap.md`; until CH2.3b in `git show 2f38ccf:docs/helmholtz/roadmap.md`; until CH2.1d2 in `git show db87412:docs/helmholtz/roadmap.md`; until CH2.1d3b in `git show 2d79dff:docs/helmholtz/roadmap.md`; until CH2.1d3c1 in `git show 81bd0c6:docs/helmholtz/roadmap.md`; until CH2.1d3c2 in `git show 78368d2:docs/helmholtz/roadmap.md`; until CH2.5 in `git show 3991d9d5:docs/helmholtz/roadmap.md`; until H2.G in `git show 719be362:docs/helmholtz/roadmap.md`; until CHA.9a1 in `git show 31163a28:docs/helmholtz/roadmap.md`; until CHA.9a2 in `git show 340c8665:docs/helmholtz/roadmap.md`; until CHA.9a3 in `git show c5331c30:docs/helmholtz/roadmap.md`; until CHA.8a in `git show f36be06c:docs/helmholtz/roadmap.md`.
+4f8027d:docs/helmholtz/roadmap.md`; until CH2.2a in `git show 49208e4:docs/helmholtz/roadmap.md`; until CH2.2b1 in `git show 63a7a4f:docs/helmholtz/roadmap.md`; until CH2.2b2 in `git show f47d676:docs/helmholtz/roadmap.md`; until CH2.2b3a in `git show 98ca266:docs/helmholtz/roadmap.md`; until CH2.2b3b in `git show 40814db:docs/helmholtz/roadmap.md`; until CH2.2c in `git show 394d928:docs/helmholtz/roadmap.md`; until CH2.3a in `git show 147fb28:docs/helmholtz/roadmap.md`; until CH2.3b in `git show 2f38ccf:docs/helmholtz/roadmap.md`; until CH2.1d2 in `git show db87412:docs/helmholtz/roadmap.md`; until CH2.1d3b in `git show 2d79dff:docs/helmholtz/roadmap.md`; until CH2.1d3c1 in `git show 81bd0c6:docs/helmholtz/roadmap.md`; until CH2.1d3c2 in `git show 78368d2:docs/helmholtz/roadmap.md`; until CH2.5 in `git show 3991d9d5:docs/helmholtz/roadmap.md`; until H2.G in `git show 719be362:docs/helmholtz/roadmap.md`; until CHA.9a1 in `git show 31163a28:docs/helmholtz/roadmap.md`; until CHA.9a2 in `git show 340c8665:docs/helmholtz/roadmap.md`; until CHA.9a3 in `git show c5331c30:docs/helmholtz/roadmap.md`; until CHA.8a in `git show f36be06c:docs/helmholtz/roadmap.md`; until CH2.3f1 in `git show 7b0c8156:docs/helmholtz/roadmap.md`.
 
 ## How `/next-task` reads this file
 
@@ -439,18 +439,10 @@ lines were condensed at H2.G; each task's full line is in its record or report a
   Also (review 2026-12-03, A17): with potentials only, whether the term is needed (φ's worst box 0.13 ε
   where ∇φ's is 36.05 ε). *Needs:* CH2.5. *Machines:* Kathleen, locust. *Sign-off:* the term. Added at H2.G
   (the user, 2026-12-04: "Accept all (Recommended)"), on the priority list after CHA.9a and CHA.8a.
-- [ ] **CH2.3f1 What Yukawa's degree term compensates, and the levels under Auto per class.** *Done when:*
-  M24's three runs on W1@16's constant density at κD = 300, 500 and 1000, D1's six ε (`helmholtz_boxes`: named
-  PlaneWave under the plateau, `ch4-8b`, and under the default; Rotation under the plateau with level 5's M2L
-  left out, a measurement override `OverrideM2l::Off`, since the pruning rule cannot prune the coarsest occupied
-  leaf level, A15; level 5's M2L alone raised); the plateau and the default under the library's defaults on
-  CH2.3d2's worst trees (W1@16, W2 at 10× and 100×; constant density, κD 3–1000 with 400 and 500), per machine
-  class (AVX-512 and AVX2 on Kathleen, AVX2 through a `--p2p` setting of `helmholtz_boxes`; NEON on locust), each
-  level that binds under the plateau rescanned (raised from the plateau under Auto's M2L until within ε and the
-  bound); φ's worst box beside ∇φ's (A17); a report recommending the remedy for sign-off (the term kept, relaxed
-  on the levels that run waves, or Auto preferring the waves or pruning where the term raises the degree), and
-  the term's cause in proposal §3.5 and §5.5 stated as measured. *Needs:* CH2.5. *Machines:* Kathleen, locust.
-  *Sign-off:* the remedy.
+- [x] **CH2.3f1 What Yukawa's degree term compensates, and the levels under Auto per class.** Report:
+  `tetraleaf-validate/results/helmholtz-ch2-3f1.md`. The term compensates mostly the truncated (S|R) M2L under
+  damping (and a residual the waves share at κD 100–300); the default within ε and the bound on NEON, AVX-512
+  and AVX2 (at most 37.5 ε). Sign-off on #PR: pending.
 - [ ] **CH2.3f2 Yukawa's degree term as signed off at CH2.3f1.** *Done when:* the remedy CH2.3f1's sign-off
   names, within ε and §9.1's bound on CH2.3d2's worst trees and CH2.1b's cases on every class of record
   (AVX-512, AVX2, NEON), its cost on random charges (W1 and W3 at 10⁶, Kathleen, A B B A) against today's

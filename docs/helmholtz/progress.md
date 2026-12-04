@@ -6799,3 +6799,40 @@ request, using this template:
 - Laplace: not touched (Helmholtz tests, CI wiring and documents).
 - Follow-ups: CH2.3f next on the list (item 17), then H5. The rest of CHA.8 (`device.rs`, `fmm.rs`,
   `tests/mpi_exec.rs`, `mpi_regressions.rs`) stays off the list.
+
+## 2026-12-04: CH2.3f1 What Yukawa's degree term compensates, and the levels under Auto per class
+- Done:
+  - CH2.3f split into CH2.3f1 (the measurement, the remedy for sign-off) and CH2.3f2 (the remedy).
+  - tetraleaf-exec: `OverrideM2l::Off`, a measurement setting (a level's M2L left out; its tables as under
+    RCR), since the pruning rule cannot prune the coarsest occupied leaf level (A15).
+  - tetraleaf-validate: `helmholtz_boxes --p2p auto|reference|<isa>` (the machine class the rules read:
+    AVX2's on Kathleen) and `--m2l-off l,…`.
+  - `tools/helmholtz/ch2-3f1-runs.sh` (`smoke`, `m24`, `classes`, `rescan`, `rescan2`) and
+    `ch2-3f1-tables.py` (`m24`, `study`, `classes`, `rescans`, on `common.py`).
+  - Report `tetraleaf-validate/results/helmholtz-ch2-3f1.md`; record `docs/helmholtz/tasks/CH2.3f1.md`.
+- Results (locust NEON 1 × 72; Kathleen 687908, 687909, 687920, 687921, AVX-512 and AVX2 1 × 40; W1@16
+  and W2 at 10× and 100×, constant density, κD 3–1000, D1's six ε):
+  - **M24.** Named PlaneWave on the plateau meets ε and the bound at κD = 1000 at every ε and at κD = 500
+    but 10⁻⁷ (180 ε). Rotation on the plateau misses by up to 29,591 ε. At κD = 1000 RCR errs by 2–14× the
+    whole part of the level it translates (level 6, κ a = 13.5): the truncated (S|R) M2L under damping is
+    the term's main cause. At κD 100–300 a residual remains that the waves share (396 ε at κD = 300,
+    10⁻⁶; +3 degrees on level 5 mend it).
+  - **Under Auto, per class.** On the plateau the defaults miss on every class (up to 1,015 ε NEON, 2,648 ε
+    x86). The binding level runs the (S|R) family in 15 of NEON's 18 misses and 18 of x86's 19, and one
+    level raised by +1 to +6 mends 13 and 15. Under the default every case is within ε and the bound:
+    NEON 24.0 ε, AVX-512 and AVX2 37.5 ε (the two x86 classes make the same choices on these trees).
+  - **A17.** On the plateau φ stays within ε (ℓ2 ≤ 0.05 ε) and the bound (≤ 10.6 ε) on every case: the term
+    serves ∇φ alone.
+- Tests: `check_m2l_off` (`helmholtz_m2l`): every M2L left out the near field (direct sum over neighbour
+  leaves) within 5.6·10⁻¹⁶; the near field plus each level's part the output; on real k and Yukawa, the
+  one-rank FMM bit for bit. `the_overrides_per_level`: `Off` chooses RCR's tables.
+- Checks: fmt; Clippy default, examples, workspace all targets (also stable); docs `-D warnings`; at
+  opt-level 1 `cargo test` (1,567) and `--workspace` (1,611); every MPI executable at 2 and 4 ranks: passed.
+  `helmholtz_m2l` one rank 70.4 s (CHA.8a 65.6 s). A self-review by a subagent: two blocking findings (a
+  misread cell; the rescan too narrow), both fixed with the stage `rescan2`; its other findings applied.
+- Decisions: the report's §7, pending the user's sign-off: keep the term; amend proposal §3.5 and §5.5 to
+  the measured cause with an Also on CH5.1; CH2.3h (the plateau under potentials only) off the list; CH2.3f2
+  closes with the amendment, named Rotation with the near rules off a stated limit.
+- Laplace: not touched (a Helmholtz measurement setting, a harness example, scripts and documents).
+- Follow-ups: on sign-off, the proposal's amendment, CH5.1's Also and CH2.3h's line in this PR; then
+  CH2.3f2, then H5.
