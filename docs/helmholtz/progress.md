@@ -6703,7 +6703,7 @@ request, using this template:
 ## 2026-12-04: CHA.9a2 tetraleaf-validate's CLAUDE.md cut to its rules
 - Done:
   - `tetraleaf-validate/CLAUDE.md` rewritten in CHA.9a1's form: 1,027 lines (about 80 KB, one paragraph
-    per task from Phase 5 T6 to CH2.5) to 194 (about 16 KB). Sections: purpose, a map of the modules and
+    per task from Phase 5 T6 to CH2.5) to 194 (15 KB). Sections: purpose, a map of the modules and
     examples (MPI, MPI-free, `gpu`), rules (the crate's place, MPI and ranks, the Helmholtz harness,
     reports and scripts, the dependent spikes), one line per feature (module docs, record, checks),
     tests, the checks before finishing, dependencies, the test oracle. The full text before the cut:
