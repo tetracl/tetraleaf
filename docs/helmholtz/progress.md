@@ -6779,7 +6779,8 @@ request, using this template:
   - Moves only: every item's text unchanged but for `pub`; the old test's statements split among the four
     in their order, every cross-check assertion with its checks; the module docs' paragraphs with the
     checks they describe. `tools/helmholtz/cha-8a-check.py` checks both and compares the printed output.
-  - CI: `run-mpi-tests.sh`'s list and `run-tests-rustfft`'s `MPI_TESTS_ONLY` name the four; root and
+  - CI: `run-mpi-tests.sh`'s list names the four, `run-tests-rustfft`'s `MPI_TESTS_ONLY` `helmholtz_m2l`
+    alone (question 1); root and
     exec `CLAUDE.md` (the executables, where a new check goes, the times), tetraleaf-tables' CLAUDE.md
     pointer and a test comment to the moved checks.
 - Tests: no new test. `cha-8a-check.py moves`: 101 items and 75 statements each way, none lost, changed or
@@ -6793,7 +6794,8 @@ request, using this template:
   run steps 3.7 and 7.5 min (limit 25), run-tests-rustfft's 9.3 (25), run-tests' job 13.2 (45): every
   time below a third of its limit. A self-review by a subagent: one blocking finding (the time rule, already fixed), its
   non-blocking documentation findings applied.
-- Decisions: none; question 1 of the PR (narrow `run-tests-rustfft` to `helmholtz_m2l`).
+- Decisions: question 1 of the PR, signed off 2026-12-04 (the user: "Q1 as recommended"):
+  `run-tests-rustfft` runs `helmholtz_m2l` alone, the one executable with code under the feature.
 - Laplace: not touched (Helmholtz tests, CI wiring and documents).
 - Follow-ups: CH2.3f next on the list (item 17), then H5. The rest of CHA.8 (`device.rs`, `fmm.rs`,
   `tests/mpi_exec.rs`, `mpi_regressions.rs`) stays off the list.

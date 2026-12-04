@@ -138,6 +138,8 @@ None (moves only; CI's runners give the jobs' times).
   and 7.5 at 4 (25); run-tests-rustfft's build 1.6 min (20), its run 9.3 (25); run-tests' test step 12.0
   min, the job 13.2 (45); run-tests-mpi's jobs 5.8 and 9.8 min (60), run-tests-rustfft 12.1 (45). The
   longest launch is now 175 s against 461 s before; every time is below a third of its limit.
+- After question 1's sign-off, `run-tests-rustfft` builds and runs `helmholtz_m2l` alone (111 and 116 s
+  at 1 and 2 ranks above, against the four's 284 and 272 s).
 
 ## Pending runs
 None.
@@ -146,3 +148,7 @@ None.
 1. `run-tests-rustfft` runs all four executables under the feature (the same coverage as before). Only
    `helmholtz_m2l` holds the φ step's rustfft check (`check_phi_step`); narrowing to it would cut the job's
    run by about two thirds. Recommended: narrow, in this PR after sign-off, or leave as is.
+   **Signed off 2026-12-04, the user: "Q1 as recommended".** `run-tests-rustfft`'s `MPI_TESTS_ONLY` is
+   `helmholtz_m2l` alone (its step "Build the Helmholtz M2L tests with the feature"); root and exec
+   `CLAUDE.md` say so. The other three executables hold no code under the feature, so no check leaves
+   the job: they still run without it in run-tests-mpi and run-tests.

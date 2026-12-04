@@ -243,8 +243,8 @@ The root rules apply ("MPI").
   operators, empty boxes, leaf sizes, defaults, vectors, errors), the M2L families (`helmholtz_m2l.rs`),
   the near rules (`helmholtz_near.rs`), Yukawa (`helmholtz_yukawa.rs`); a check two of them run goes
   into `helmholtz_common/`. A new MPI executable is registered in `.github/scripts/run-mpi-tests.sh`'s
-  list, CI's MPI jobs (and `run-tests-rustfft`'s list where it is a Helmholtz FMM executable) and the
-  root `CLAUDE.md`.
+  list, CI's MPI jobs (and `run-tests-rustfft`'s `MPI_TESTS_ONLY`, now `helmholtz_m2l` alone, when it
+  holds a check under the feature `rustfft`) and the root `CLAUDE.md`.
 - Every scenario runs on every rank count, each rank passing its share (`share`, `distribute`). A test
   that needs a rank count says so on every rank and returns before any collective. Every error that
   depends on one rank's input is agreed by all ranks before the next collective. Write a multi-rank check

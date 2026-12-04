@@ -236,10 +236,10 @@ Run it locally after any manifest change.
 A sixth job, `run-tests-rustfft` (Helmholtz CH4.6a1), builds tetraleaf-exec with its optional
 feature `rustfft` (the diagonal form's φ step by rustfft, pinned `=6.4.1`): Clippy with the
 feature (also of tetraleaf-validate, whose feature `rustfft` passes it through for the harness's
-`--phi-step`, Helmholtz CH4.6a2), the φ step's unit tests, and the Helmholtz FMM's four MPI executables built by `run-mpi-tests.sh`
-with `MPI_TESTS_ONLY="helmholtz_fmm helmholtz_m2l helmholtz_near helmholtz_yukawa"
-MPI_TESTS_FEATURES=rustfft` and run at 1 and 2 ranks (the fingerprints' agreement, in
-`helmholtz_m2l`). `run-licence-check` also fails if `cargo tree --workspace -e normal -i
+`--phi-step`, Helmholtz CH4.6a2), the φ step's unit tests, and `helmholtz_m2l`, the one Helmholtz
+FMM executable with a check under the feature (`check_phi_step`), built by `run-mpi-tests.sh` with
+`MPI_TESTS_ONLY=helmholtz_m2l MPI_TESTS_FEATURES=rustfft` and run at 1 and 2 ranks (the
+fingerprints' agreement; Helmholtz CHA.8a's question 1). `run-licence-check` also fails if `cargo tree --workspace -e normal -i
 rustfft` finds rustfft in the default graph.
 
 A separate workflow, `fftw-probe` (Helmholtz CHR.4), runs `tools/fftw/probe.sh` (the
