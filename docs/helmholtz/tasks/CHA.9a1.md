@@ -81,5 +81,13 @@ None.
 ## Pending runs
 None.
 
+## Results
+- `tetraleaf-exec/CLAUDE.md`: 356 lines, 28,548 bytes (from 1,915 and 167,471). Above CHA.9a's "about
+  150–250" by the feature list (about 45 lines) and the device path's checks, kept whole.
+- `/verify`: `cargo fmt --all -- --check` passed; nothing else due (no Rust, manifest or rustdoc change).
+- The path check: every path the file names exists (four templates or globs, each resolving).
+- The self-review (a subagent, the old file at 31163a28 against the new one and the module docs): no
+  technical rule lost; nine findings, all fixed or named in the PR (the progress entry lists them).
+
 ## Open questions
-None yet.
+None.
