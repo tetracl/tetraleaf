@@ -73,12 +73,17 @@ occupied leaves, so the rule never prunes it (A15). Hence the override.
     Rotation, the near field (every level `Off`) plus Σ_l (the full output − the output with level l
     `Off`) equals the full output to rounding, and each level with V pairs contributes a nonzero part;
   - at 1, 2 and 4 ranks (the MPI executable), bit for bit across ranks.
-- tetraleaf-validate, `tests/helmholtz_accuracy.rs`: `check_box_study` gains the override (`m2l_off`) on a
-  small Yukawa case, its row naming it and its error at least the setting's where the level has V pairs.
-- The class setting: `--p2p` reaches `Case::p2p` (the library's rules read it); a check that a Yukawa case
-  run with `P2pChoice::Isa(Isa::Scalar)` and with the machine's ISA reports each level's choice as
-  `yukawa_wave_choice` of that class (on the M6, NEON against the scalar class's NEON tables: same; the
-  test asserts the parsed choice only, the class's effect is in the runs).
+- tetraleaf-exec, `tests/helmholtz/m2l_override.rs` (`the_overrides_per_level`): `Off` on each level
+  chooses the level's tables as `Rcr` does (Rotation, no waves, no classes, the degree as run), every
+  other level the setting's.
+- tetraleaf-validate: no new test (no new column or `Row` field). The two options are exercised by the
+  runs script's `smoke` stage on each machine (the row names `M2L off on 4` and the class; `--p2p avx2`
+  refused before MPI on the M6), and `--m2l-off` by every `m24` launch.
+
+As built (2026-12-04): the FMM check is `check_m2l_off` on the cube at kD = 60 and at κD = 60 (Yukawa);
+the uniform tree at kD = 20 had three levels only, and Yukawa's leaf rule bounds no width, so its tree
+is level 3 named with 4 points per leaf. Every M2L left out: the near field within 5.6·10⁻¹⁶; each
+level's part 0.45–0.55 (real k), 1.6·10⁻⁸ and 6.7·10⁻⁵ (Yukawa, levels 2 and 3).
 
 ## Checks
 
@@ -122,7 +127,18 @@ All accuracy only (the times reported, never decided on); one rank, 1 × cores, 
 
 ## Pending runs
 
-(filled in step 6)
+- Kathleen 687908 (AVX-512, node-c11a-093) and 687909 (AVX2 through `--p2p avx2`, node-c11a-095):
+  `run.sbatch` building `helmholtz_boxes`, then `ch2-3f1-runs.sh runs/ch2-3f1/<class> smoke m24
+  classes rescan`; they decide the bound per x86 class and whether M24's findings hold there.
+- locust (NEON): done 2026-12-04 20:13–20:46, outputs in
+  `~/projects/fmm-archive/locust/ch2-3f1/neon/`.
+
+## Findings that changed the plan
+
+- On the plateau under RCR the binding level at κD = 300 and 500, 10⁻⁸, is the deepest (level 6: 92 %
+  and 97 % of ∇φ's Σ|e|²), not level 5 as under CH2.3d2's term, which had raised level 6 already. Level 5
+  binds under the defaults, where the V rule makes level 6's V pairs near pairs (exact; 0 V pairs left there). The `m24` stage's `--raise-by` raises the level
+  of the largest share (6 there); the `rescan` stage reads level 5 under Auto.
 
 ## Open questions
 

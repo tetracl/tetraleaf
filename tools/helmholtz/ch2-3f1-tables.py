@@ -18,8 +18,8 @@ directory per class, its launch names ending with the class):
   degree at ε/1000, every level raised, the binding level raised by d), with their degrees, worst
   ∇φ box and ℓ2 over ε; and the smallest raise d that brings the worst box within 100 ε and the ℓ2
   within ε.
-- `classes`: per tree, κD and rule, over the six ε, the largest worst box of ∇φ and of φ over ε and
-  the largest ℓ2 of ∇φ over ε (each with its ε), one column group per directory (class); the cases
+- `classes`: per tree, κD and rule, over the six ε, the largest worst box and ℓ2 of ∇φ over ε (each
+  with its ε) and of φ (review 2026-12-03, A17: potentials only), one column group per directory (class); the cases
   above ε or, at κD ≤ 500, above §9.1's bound of 100 ε.
 
 Python 3.9 standard library only; on tools/helmholtz/common.py.
@@ -65,6 +65,12 @@ def over(row, eps=None):
     e = float(eps or row["eps"])
     l2 = row["all"][1] if row["all"][1] is not None else row["s91"][1]
     return row["worst"][1], l2 / e, row["worst"][0]
+
+
+def phi_over(row):
+    """φ's relative ℓ2 over every target (the samples' where not printed) over ε."""
+    l2 = row["all"][0] if row["all"][0] is not None else row["s91"][0]
+    return l2 / float(row["eps"])
 
 
 def fmt(x):
@@ -140,8 +146,13 @@ def study(directory, kind="rescan"):
             m = re.search(r"\(\+(\d+)\)", r["label"])
             if m and first_ok is None and w <= BOUND and l2 <= 1.0:
                 first_ok = int(m.group(1))
-        print(f"\nsmallest raise within ε and the bound: "
-              f"{'+' + str(first_ok) if first_ok is not None else 'none of the raises'}")
+        if w0 <= BOUND and l0 <= 1.0:
+            verdict = "none needed (the run is within)"
+        elif first_ok is not None:
+            verdict = f"+{first_ok}"
+        else:
+            verdict = "none of the raises"
+        print(f"\nsmallest raise within ε and the bound: {verdict}")
 
 
 def classes(directories):
@@ -162,11 +173,12 @@ def classes(directories):
             worst = max(rows, key=lambda r: over(r)[0])
             phi = max(rows, key=lambda r: over(r)[2])
             l2 = max(rows, key=lambda r: over(r)[1])
+            phi_l2 = max(phi_over(r) for r in rows)
             data[(tree, kappa, rule, cls)] = (over(worst)[0], worst["eps"], over(phi)[2], phi["eps"],
-                                               over(l2)[1], l2["eps"])
+                                               over(l2)[1], l2["eps"], phi_l2)
     keys = sorted({(t, k, r) for t, k, r, _ in data}, key=lambda x: (x[0], x[2], x[1]))
-    print("Per tree, κD and rule, the largest over the six ε: worst ∇φ box / ε (its ε), "
-          "worst φ box / ε, ℓ2 ∇φ / ε (its ε); one group per class.\n")
+    print("Per tree, κD and rule, the largest over the six ε: ∇φ's worst box / ε (its ε) and ℓ2 / ε "
+          "(its ε); φ's worst box / ε and ℓ2 / ε; one group per class.\n")
     print("| tree | rule | κD | " + " | ".join(names) + " |")
     print("| --- | --- | ---: |" + " --- |" * len(names))
     misses = []
@@ -177,11 +189,12 @@ def classes(directories):
             if v is None:
                 out.append("–")
                 continue
-            w, we, ph, _, l2, le = v
+            w, we, ph, _, l2, le, pl2 = v
             bad = (k <= 500 and w > BOUND) or l2 > 1.0
             if bad:
                 misses.append((t, r, k, cls, w, we, l2, le))
-            out.append(common.bold(f"{fmt(w)} ({we}), φ {fmt(ph)}, ℓ2 {fmt(l2)} ({le})", bad))
+            out.append(common.bold(f"{fmt(w)} ({we}), ℓ2 {fmt(l2)} ({le}); φ {fmt(ph)}, ℓ2 {fmt(pl2)}",
+                                   bad))
         print(f"| {t} | {r} | {k} | " + " | ".join(out) + " |")
     print("\nAbove ε, or above the bound at κD ≤ 500:")
     for t, r, k, cls, w, we, l2, le in misses:
