@@ -1,13 +1,15 @@
 //! The pruning of Yukawa's coarse levels (Helmholtz CH2.3a; docs/design/helmholtz-fmm-proposal.md
 //! §5.5): `pruned_levels` against its closed form by hand, monotone in κ and in θ_D ε, never the
-//! coarsest occupied leaf's level or beyond, nothing for real and complex k; `Pruning`'s refusals;
-//! and the operator's pair bodies on pruned levels doing nothing (M2L, M2M, L2L, P2M, L2P, P2L,
-//! M2P), on the others the unpruned operator's bits, with no M2L table on a pruned level.
+//! coarsest occupied leaf's level or beyond, on complex k the same levels as on Yukawa at κ = Im k
+//! (Helmholtz CH5.1a), nothing for real k; `Pruning`'s refusals; the operator's pair bodies on
+//! pruned levels doing nothing (M2L, M2M, L2L, P2M, L2P, P2L, M2P), on the others the unpruned
+//! operator's bits, with no M2L table on a pruned level; on complex k no diagonal level on a pruned
+//! level, and each level's regime (Helmholtz CH5.1a).
 
 use tetraleaf_exec::geometry::{Domain, radius};
 use tetraleaf_exec::helmholtz::{
-    ChargeKind, DEFAULT_PRUNING_THRESHOLD, Densities, HelmholtzM2l, HelmholtzOperator, Pruning,
-    PruningError, Wavenumber, pruned_levels,
+    ChargeKind, DEFAULT_PRUNING_THRESHOLD, Densities, HelmholtzDiagonal, HelmholtzM2l,
+    HelmholtzOperator, Pruning, PruningError, Regime, Wavenumber, pruned_levels,
 };
 use tetraleaf_octree::{MortonKey, PhysicalBox, morton};
 use tetraleaf_plan::operator::{FmmSizes, PairOperator};
@@ -88,18 +90,36 @@ fn the_rule_is_monotone_and_stays_above_the_leaves() {
 }
 
 #[test]
-fn only_yukawa_prunes() {
-    for (re, im) in [(100.0, 0.0), (100.0, 50.0), (1000.0, 1000.0)] {
-        let k = Wavenumber::new(re, im).unwrap();
-        assert_eq!(
-            pruned_levels(&k, &domain(), 1e-3, 1e10, 8),
-            0,
-            "k {re} + {im}i"
-        );
+fn every_decaying_k_prunes_by_its_imaginary_part() {
+    // Complex k (Helmholtz CH5.1a; proposal §5.6): the rule with κ = Im k, so Re k changes nothing.
+    for leaf_level in [3, 4, 6, 8] {
+        for epsilon in [1e-3, 1e-6, 1e-8] {
+            for kappa in [0.1, 10.0, 30.0, 100.0, 300.0, 1000.0] {
+                let want = pruned_levels(&yukawa(kappa), &domain(), epsilon, 1.0, leaf_level);
+                for re in [1.0, 30.0, 500.0, 1e4] {
+                    let k = Wavenumber::new(re, kappa).unwrap();
+                    assert_eq!(
+                        pruned_levels(&k, &domain(), epsilon, 1.0, leaf_level),
+                        want,
+                        "k {re} + {kappa}i, leaf level {leaf_level}, ε {epsilon}"
+                    );
+                }
+            }
+        }
+    }
+    // κD = 100 on a complex k: the same three levels as Yukawa's by hand above.
+    let k = Wavenumber::new(30.0, 100.0).unwrap();
+    assert_eq!(pruned_levels(&k, &domain(), 1e-6, 1.0, 4), 3);
+    // Real k does not decay: nothing, whatever the threshold.
+    for re in [1.0, 100.0, 1000.0] {
+        let k = Wavenumber::new(re, 0.0).unwrap();
+        assert_eq!(pruned_levels(&k, &domain(), 1e-3, 1e10, 8), 0, "k {re}");
     }
     // A threshold small enough prunes nothing; a leaf on level 0 leaves nothing above it.
     assert_eq!(pruned_levels(&yukawa(100.0), &domain(), 1e-6, 1e-200, 4), 0);
     assert_eq!(pruned_levels(&yukawa(1e4), &domain(), 1e-3, 1.0, 0), 0);
+    let k = Wavenumber::new(100.0, 1e4).unwrap();
+    assert_eq!(pruned_levels(&k, &domain(), 1e-3, 1.0, 0), 0);
 }
 
 #[test]
@@ -316,4 +336,88 @@ fn the_leaf_pair_bodies_skip_the_pruned_levels() {
             );
         }
     }
+}
+
+/// Complex k (Helmholtz CH5.1a): under `HelmholtzDiagonal::Rule` the diagonal form takes a coarse
+/// level unpruned; pruned, it takes no pruned level (no diagonal level, so no transfer functions or
+/// signatures there) and keeps the unpruned levels' choice; the regimes are `Decaying` on the
+/// pruned levels, `High` where the form takes a class, `Low` elsewhere. Yukawa: no level `High`.
+#[test]
+fn the_diagonal_form_and_the_regimes_on_pruned_levels() {
+    // Re kD = 200, Im kD = 20: the damped bound sends level 2 to RCR (CH4.3a §5) and takes
+    // levels 3 and 4.
+    let k = Wavenumber::new(200.0, 20.0).unwrap();
+    let degrees = [0, 0, 120, 70, 45, 30];
+    let densities = Densities::new(k.kind(), ChargeKind::Complex, 1);
+    let build = |pruned: usize| {
+        HelmholtzOperator::<f64>::unbuilt(
+            k,
+            densities,
+            &domain(),
+            &degrees,
+            false,
+            8,
+            DEFAULT_BLOCK_BUDGET,
+        )
+        .unwrap()
+        .with_diagonal(HelmholtzDiagonal::Tolerance(1e-3))
+        .with_pruned_levels(pruned)
+        .build_tables()
+    };
+    let full = build(0);
+    let taken: Vec<bool> = (0..degrees.len())
+        .map(|l| full.diagonal_classes(l).is_some())
+        .collect();
+    assert!(
+        taken[3] && taken[4],
+        "unpruned, the form takes levels 3 and 4: {taken:?}"
+    );
+    assert_eq!(
+        full.regimes(),
+        (0..degrees.len())
+            .map(|l| if taken[l] { Regime::High } else { Regime::Low })
+            .collect::<Vec<_>>()
+    );
+    let op = build(4);
+    for l in 0..degrees.len() {
+        assert_eq!(
+            op.diagonal_classes(l).is_some(),
+            l >= 4 && taken[l],
+            "level {l}: the form on a pruned level, or a choice changed"
+        );
+    }
+    let want: Vec<Regime> = (0..degrees.len())
+        .map(|l| match l {
+            _ if l < 4 => Regime::Decaying,
+            _ if taken[l] => Regime::High,
+            _ => Regime::Low,
+        })
+        .collect();
+    assert_eq!(op.regimes(), want);
+    // Yukawa takes no diagonal level: Decaying or Low.
+    let yukawa_k = yukawa(100.0);
+    let op = HelmholtzOperator::<f64>::unbuilt(
+        yukawa_k,
+        Densities::new(yukawa_k.kind(), ChargeKind::Real, 1),
+        &domain(),
+        &[0, 0, 6, 6, 5, 4],
+        false,
+        8,
+        DEFAULT_BLOCK_BUDGET,
+    )
+    .unwrap()
+    .with_diagonal(HelmholtzDiagonal::Tolerance(1e-3))
+    .with_pruned_levels(3)
+    .build_tables();
+    assert_eq!(
+        op.regimes(),
+        [
+            Regime::Decaying,
+            Regime::Decaying,
+            Regime::Decaying,
+            Regime::Low,
+            Regime::Low,
+            Regime::Low
+        ]
+    );
 }

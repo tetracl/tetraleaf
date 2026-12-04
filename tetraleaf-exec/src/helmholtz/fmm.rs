@@ -32,7 +32,8 @@
 //! 7. the degree of every level ([`Degrees::resolve`]), the [`HelmholtzOperator`] with its
 //!    tables, on the pool, and the evaluator; the largest leaf is agreed on every rank, and so
 //!    is the coarsest level holding an occupied leaf, from which [`HelmholtzFmmBuilder::pruning`]
-//!    prunes Yukawa's coarse levels (Helmholtz CH2.3a, [`pruning`](super::pruning)).
+//!    prunes the coarse levels of Yukawa and complex k (Helmholtz CH2.3a, CH5.1a,
+//!    [`pruning`](super::pruning)).
 //!    Under [`HelmholtzM2l::PlaneWave`]'s rule below ε = 10⁻⁶, and under the default
 //!    [`HelmholtzM2l::Auto`] at 10⁻⁸ ≤ ε < 10⁻⁷, the operator raises the
 //!    degree of each level with waves to the resolving degree (Helmholtz CH6.1g), and
@@ -139,10 +140,11 @@ use super::{
     DegreeError, DegreeRule, Degrees, Densities, DensityError, DiagonalCosts, DiagonalShape,
     HelmholtzDiagonal, HelmholtzM2l, HelmholtzOperator, HelmholtzPhiStep, LevelShape, M2lOverride,
     OperatorError, Output, OverrideError, PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit,
-    Pruning, PruningError, RcrSplit, TableTimings, TransferBuild, Wavenumber, WavenumberKind,
-    YUKAWA_M2L_COST_CONSTANTS, YukawaM2lCosts, auto_batched_max_degree, auto_batched_min_columns,
-    auto_plane_wave_min_degree, auto_yukawa_batched_max_degree, auto_yukawa_batched_min_columns,
-    diagonal_costs, min_leaf_level, offset_class, pruned_levels, yukawa_m2l_costs,
+    Pruning, PruningError, RcrSplit, Regime, TableTimings, TransferBuild, Wavenumber,
+    WavenumberKind, YUKAWA_M2L_COST_CONSTANTS, YukawaM2lCosts, auto_batched_max_degree,
+    auto_batched_min_columns, auto_plane_wave_min_degree, auto_yukawa_batched_max_degree,
+    auto_yukawa_batched_min_columns, diagonal_costs, min_leaf_level, offset_class, pruned_levels,
+    yukawa_m2l_costs,
 };
 use crate::fmm::{FmmError, PointSet, SettingsError};
 use crate::geometry::{Domain, radius};
@@ -1167,13 +1169,14 @@ impl HelmholtzFmmBuilder {
         self
     }
 
-    /// Prunes Yukawa's coarse levels ([`pruning`](super::pruning); Helmholtz CH2.3a; default
+    /// Prunes the coarse levels of Yukawa and complex k ([`pruning`](super::pruning); Helmholtz
+    /// CH2.3a, complex k since Helmholtz CH5.1a; default
     /// [`Pruning::default`], `Threshold(DEFAULT_PRUNING_THRESHOLD)` since Helmholtz CH2.3c,
     /// [`Pruning::Off`] before): with [`Pruning::Threshold`] and a tolerance, the levels
     /// [`pruned_levels`] gives from k, the domain, ε, θ_D and the coarsest level holding an
     /// occupied leaf (agreed over the ranks) do no far-field work and keep zero expansions
-    /// ([`HelmholtzOperator::with_pruned_levels`]). Nothing is pruned for real or complex k or
-    /// with named degrees. [`HelmholtzFmm::pruned_levels`] reports the levels. A θ_D that is not
+    /// ([`HelmholtzOperator::with_pruned_levels`]), and the diagonal form takes none of them.
+    /// Nothing is pruned for real k or with named degrees. [`HelmholtzFmm::pruned_levels`] reports the levels. A θ_D that is not
     /// finite and positive is refused by the build ([`HelmholtzFmmError::Pruning`]).
     pub fn pruning(mut self, pruning: Pruning) -> Self {
         self.pruning = pruning;
@@ -3368,6 +3371,12 @@ where
     /// ([`HelmholtzFmmBuilder::pruning`]; [`HelmholtzOperator::pruned_levels`]).
     pub fn pruned_levels(&self) -> usize {
         self.operator().pruned_levels()
+    }
+
+    /// Each level's regime of proposal §3.6 (D, L, H), the same on every rank (Helmholtz CH5.1a;
+    /// [`HelmholtzOperator::regimes`]).
+    pub fn regimes(&self) -> Vec<Regime> {
+        self.operator().regimes()
     }
 
     /// For tests: the multipoles and the locals of `level` after the last evaluation, box after
