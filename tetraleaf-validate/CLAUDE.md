@@ -1,1027 +1,179 @@
 # tetraleaf-validate
 
-Purpose: error metrics, point distributions, accuracy sweeps and benchmarks for the
-tetraleaf-* crates; development tooling, never a dependency of a library crate.
-Phase and components: created in Phase 1 (task T7 in docs/phase1/); grows in every
-later phase (C3.2–C3.4 calibration, Phase 4 benchmarks).
+Purpose: error metrics, point distributions, accuracy sweeps, calibrations and timing reports for the
+tetraleaf-* crates, Laplace and the Helmholtz family; development tooling, never a dependency of a
+library crate. This file holds the crate's rules and checks. What each module and example measures and
+every option it takes are in its docs (`lib.rs`, "Contents"; each example's `//!` header); why it was
+added, in the task record that added it and in its report under `results/` (Laplace: the phase briefs,
+`docs/phase1/` to `docs/phase6/`; Helmholtz: `docs/helmholtz/tasks/<ID>.md` and
+`docs/helmholtz/progress.md`). The full file before it was cut to its rules (Helmholtz CHA.9a2):
+`git show 340c8665:tetraleaf-validate/CLAUDE.md`.
+
+## Map
+- Shared: `points`, `metrics`, `SplitMix64` (no `rand`), `bench` (timing helpers, the machine line).
+- Laplace: `accuracy` (single translations), `fmm_accuracy` (the complete FMM), `calibration` (p and
+  the leaf size), `p2p_kernels` and `p2p_device` (feature `gpu`), `device_fmm` (feature `gpu`), `peaks`
+  (per-device peaks), `scaling` (the distributed FMM at scale).
+- Helmholtz: `helmholtz_workloads` (W1–W4 of proposal §9.1), `helmholtz_accuracy` (the FMM against the
+  sampled direct sum), `helmholtz_boxes` (the box measure and the level study), `helmholtz_calibration`
+  (the degree rule's fits), `helmholtz_fmm3d` (FMM3D's files and the crosscheck),
+  `helmholtz_yukawa_pairs` (Yukawa's truncation per pair).
+- Examples on MPI, any number of ranks unless their docs say one: `fmm_accuracy`, `calibrate`,
+  `p2p_fmm`, `p2p_kernels`, `scaling`, `node_tables`, `collectives`, `dipole_cost`,
+  `helmholtz_accuracy`, `helmholtz_boxes` (one rank), `helmholtz_calibrate`, `helmholtz_fmm3d`, and the
+  device examples (feature `gpu`, one rank): `device_fallback`, `leaf_kernels`, `translation_kernels`,
+  `m2l_kernels`, `rotation_kernels`, `autotune`, `device_fmm`, `gemm_variants`, `layout_sweep`.
+- MPI-free examples: `accuracy`, `timing`, `tables`, `plane_wave_parts`, `helmholtz_m2l`,
+  `helmholtz_rcr_pair`, `helmholtz_conversions`, `helmholtz_leaf`, `helmholtz_yukawa_pairs`.
 
 ## Rules
-- `publish = false`.
-- No library crate depends on this crate, not even as a dev-dependency: that would
-  create dependency cycles once it depends on tetraleaf-exec. Crates keep their own small
-  test helpers.
-- Examples measure and report; they never assert timings. Tests cover the metrics and
-  distributions themselves and run small smoke sweeps only.
-- Seeded and deterministic, apart from timings. Do not commit CSV or other output
-  (`.gitignore` does not cover `*.csv`).
-- Before finishing: `cargo clippy -p tetraleaf-validate --all-targets -- -D warnings`
-  and `cargo test -p tetraleaf-validate` must pass.
+- `publish = false`. No library crate depends on this crate, not even as a dev-dependency (it depends
+  on tetraleaf-exec: a cycle); crates keep their own small test helpers.
+- Examples measure and report; nothing asserts a timing. Tests cover the metrics, the distributions and
+  the harness's columns, and run small smoke cases only.
+- Seeded and deterministic apart from timings: every point, charge and sample from a named seed (in
+  `scaling` every point and charge by its index, `Workload`).
+- Every accuracy figure names its measure (`metrics`; docs/phase1/README.md, "Error measures";
+  proposal §9.1 for Helmholtz: relative ℓ2 of φ and of ∇φ at the samples, and the box measure).
+- Conventions: docs/CONVENTIONS.md, cited as `CONVENTIONS §3.x`; never change one here.
+- `unsafe_code = "forbid"` (`Cargo.toml`).
+
+### MPI and ranks
+- The root rules apply ("MPI"). Every harness that runs an FMM runs on any number of ranks: each rank
+  passes its share of the points, the oracle is computed once and sharded over the ranks
+  (`Oracle::sharded`, `calibration::Reference::sharded`, `helmholtz_accuracy`'s `Oracle`), errors,
+  trees and timings are reduced over the ranks, and rank 0 prints.
+- A setting the run cannot honour is refused before MPI starts (an ISA the machine lacks, `--phi-step
+  rustfft` without the feature) or, once it has, on every rank before any collective (`HarnessError`:
+  `--reference` above `REFERENCE_MAX_POINTS`, a factor that does not divide the ranks, several vectors
+  with errors or invariance). Input files (`helmholtz_fmm3d compare`) are read on every rank before the
+  first collective. A failed check exits 1 on every rank (`scaling --invariance`).
+- What a row reports across ranks: a time is the slowest rank's; a count is summed over the ranks, each
+  item counted once by its owner, so that it is the same on every rank count; a size or memory is the
+  largest rank's unless named a sum.
+
+### The Helmholtz harness
+- `helmholtz_accuracy::Case::new` names each setting it has always named (Rotation, the diagonal form
+  off, `TransferBuild::Direct`, `VNear::Off`, `WxNear::Off`, `Pruning::Off`, the empty-box rule and
+  Batched's term on, the product φ step) so that the earlier reports' runs repeat whatever the library's
+  default; `Case::defaults` is every setting the library's, and `check_defaults` holds it bit for bit to
+  `HelmholtzFmmBuilder::new` with nothing else set. A changed library default updates `Case::defaults`
+  and leaves `Case::new`; the examples' own defaults stay as they are for the same reason (their docs
+  name them).
+- A new builder setting gets a `Case` field (`None` the library's, or the old value named in
+  `Case::new`) and, where a run varies it, an example option; a measurement setting of the library
+  (`M2lOverride`, the reach, `reference_leaves`, …) is empty or off in both constructors.
+- New `Row` fields, table columns and summary keys go after the existing ones, which keep their order and
+  meaning, so that the earlier reports' scripts read old and new outputs alike. `helmholtz_calibrate`'s
+  `point:` lines stay readable by `fit` and `refit` in every earlier form.
+- The oracle is `tetraleaf_ref::helmholtz::p2p::direct_sum` in f64, which leaves out 1/(4π): `Oracle`
+  applies it. Yukawa runs as `--kd 0 --kim κ` (k = iκ), on W1's and W2's spheres at a fixed N
+  (`w1:<n>`, `w2:<n>[x<r>]`: Yukawa has no wavelength). Workload names are parsed in one place,
+  `Workload::from_name`.
+- `Row::memory` (Linux only; `None` on macOS) is the resident growth over the build and evaluations after
+  a peak reset: a lower bound, since an FMM after other work in one process may reuse pages (even 0).
+  Tests hold its columns to consistency and the peak itself to a probe (`check_peak_probe`), never
+  `growth > 0`.
+- `helmholtz_workloads` is ported point for point from the census spike; `spikes/census`'s
+  `tests/ported_workloads.rs` checks it, so a change here is checked by hand from `spikes/`.
+
+### Reports and scripts
+- A task's report is one Markdown file: `results/helmholtz-<id>.md`, or the phase's
+  (`results/phase4-m3max.md`, `phase5-*.md`, `phase5n-kathleen.md`, `phase5s-<task>.md`, `phase6-*.md`).
+  Never CSV or raw output in the repo (`.gitignore` does not cover `*.csv`); raw outputs go under
+  `~/projects/fmm-archive/<machine>/`.
+- Each measuring task's runs are a script: `tools/helmholtz/<id>-runs.sh` (stages; the quiet gate on
+  macOS, `GATE=1` elsewhere) and `<id>-tables.py` on `tools/helmholtz/common.py`; Laplace's sweeps are
+  cases of `tools/scaling/run.sh` (`ONLY`, the per-machine constants such as `BUDGET`, the quiet gate
+  `QUIET_*`), under Slurm through `tools/kathleen/jobs/sweep.sbatch`; FMM3D's side is `tools/fmm3d/`.
+  A report's reproduction line names the script and stage.
+- Timed launches: release builds, the BLAS thread variables at 1, ranks × threads named, one setting per
+  launch where a decision rests on a time. Every `scaling` report names where its ranks ran
+  (`Placement`, `SlurmJob`); Kathleen jobs run with `PSM2_TID=0` (`tools/kathleen/env.sh`).
+- `scaling` takes the library's defaults where a setting is `None` (Phase 6 T11, decision 7), measures
+  one configuration per launch, and moves outputs back by index for invariance, never gathered.
+
+### Spikes that depend on this crate
+`spikes/p2p-simd` (the inputs of its green-kernels comparison; green-kernels never enters here) and
+`spikes/census` (W4's distributions, the workloads' check). Both build in the spikes' workspace, not
+the root's: a change they cite is checked by hand from `spikes/` (`spikes/README.md`).
+
+## Features
+One line each: the module or example docs, the record or report, the checks.
+Laplace (records in `docs/phaseN/`, reports in `results/`):
+- Operator accuracy (Phase 1 T7, Phase 2): `accuracy`, `metrics`; examples `accuracy`, `timing`,
+  `tables`; `tests/accuracy.rs`.
+- FMM accuracy, uniform and adaptive (C3.2, C3.3; ranks Phase 5 T6): `fmm_accuracy`; example
+  `fmm_accuracy` (the one example registered for the weekly `run-examples`, 3 ranks);
+  `tests/fmm_accuracy.rs`.
+- Calibration of p and the leaf size (C3.4; leaf rule Phase 3S T7): `calibration`; `calibrate`,
+  `p2p_fmm`.
+- P2P kernels (Phase 3S C3S.6; device rows Phase 4 T6; `--isa` Phase 6 T6): `p2p_kernels`,
+  `p2p_device`; `tests/p2p_kernels.rs`.
+- Device kernels and the device FMM (Phase 4 T5–T13, Phase 4S T7, Phase 6 T7; `results/phase4-m3max.md`,
+  docs/design/device-path.md §18): `device_fmm`, `peaks`; the device examples; `tests/device_fmm.rs`
+  (feature `cpu`). Helmholtz CH7.5c: `layout_sweep`'s part `planewave`.
+- Scaling and the distributed FMM (Phase 5 T10; 5N T2–T4; 5S T0–T9; Phase 6 T2, T5, T6, T7, T11–T13;
+  Helmholtz CH6.2i): `scaling` (the workload, inputs, errors, the one-rank reference, invariance);
+  examples `scaling`, `node_tables`, `collectives`, `plane_wave_parts`; `tools/scaling/run.sh`,
+  `tools/kathleen/jobs/correctness.sbatch`; `tests/scaling.rs`.
+- Dipoles (Phase 6 T8, T8d): `accuracy::sweep_sources`; `dipole_cost`; `results/phase6-dipoles.md`.
+- FMM3D, Laplace (Phase 6 T9): `fmm_accuracy::Oracle::of_targets`; `tools/fmm3d/`;
+  `results/phase6-fmm3d.md`.
+
+Helmholtz (records `docs/helmholtz/tasks/<ID>.md`, reports `results/helmholtz-<id>.md`; checks in
+`tests/helmholtz_accuracy.rs` unless named):
+- Workloads and the leaf rule's trees (CH3.0b; `W1n` CH2.1b, `W2n` CH2.3d2): `helmholtz_workloads`;
+  `tests/helmholtz_leaves.rs`, the ignored `tests/helmholtz_leaves_sweep.rs`.
+- The accuracy harness (CH3.1c, then every task that measured the FMM; each `Case` field and option names
+  its task): `helmholtz_accuracy`; example `helmholtz_accuracy` (`--levels` and its tables);
+  `check_harness`, `check_fmm`, `check_levels`, `check_defaults` and one check per feature.
+- Degree calibration (CH3.3, CH4.3c2, CH4.3c3, CH2.3d1, CH2.3d2): `helmholtz_calibration`;
+  `helmholtz_calibrate` (`fit`, `refit`); `check_calibration_scan`, `check_yukawa_rule`.
+- FMM3D comparison (CH3.6, CH6.2d, CH4.4a, CH4.5, CH2.5): `helmholtz_fmm3d`; `helmholtz_fmm3d`
+  (`problem`, `compare`, `errors`), `tools/fmm3d/run.sh helmholtz`; `check_fmm3d_measures`.
+- Box measure and level study (CH4.0b, CH4.4b, CH4.8a): `helmholtz_boxes`; `helmholtz_boxes`;
+  `check_box_study` (against `helmholtz_fmm3d`'s crosscheck, bit for bit).
+- Yukawa pairs (CH2.3d1): `helmholtz_yukawa_pairs`; its example.
+- Per-pair and per-point timings, MPI-free: `helmholtz_m2l` (CH3.2a–c, CH2.1d3a), `helmholtz_rcr_pair`
+  (CH4.0i), `helmholtz_conversions` (CH4.1a), `helmholtz_leaf` (CH4.9a1, a2a, a2b, b1, b2, CH2.1e); all
+  but `helmholtz_rcr_pair` check their fast paths against the reference before timing.
+- The φ step's rustfft (CH4.6a2): feature `rustfft`, passed to tetraleaf-exec; `check_rustfft` (with the
+  feature), `check_phi_steps`.
+
+## Tests
+- Building this crate, and so `cargo test -p tetraleaf-validate`, needs MPI. One MPI-initialising test
+  per executable: `tests/fmm_accuracy.rs`, `helmholtz_accuracy.rs` and `scaling.rs` (at `Funneled`;
+  `scaling.rs`'s other tests need no MPI), `helmholtz_leaves.rs`, the ignored `helmholtz_leaves_sweep.rs`,
+  and `device_fmm.rs` (feature `cpu`). `tests/accuracy.rs` and `p2p_kernels.rs` need no MPI.
+- CI runs them at one rank (`run-tests`; Clippy also with `--features rustfft`); `fmm_accuracy` and
+  `scaling` pass at 1 and 2 ranks, by hand under an external timeout.
+- `tests/helmholtz_accuracy.rs` is the largest (one `#[test]`; about 16 s at opt-level 1, 385 s at
+  opt-level 0 on the M6 at CH2.2b3b): a new check takes a small case (W1 at about 3,000 points), and its
+  task record notes the cost.
+
+## Before finishing
+- `cargo clippy -p tetraleaf-validate --all-targets -- -D warnings` and
+  `RUST_MIN_STACK=8388608 cargo test -p tetraleaf-validate`.
+- With `--features rustfft` where the φ step's option is touched (CI's `run-tests-rustfft` runs Clippy
+  with it); with `--features cpu` for a `gpu` module or example (`cargo clippy -p tetraleaf-validate
+  --all-targets --features cpu -- -D warnings`, `cargo test -p tetraleaf-validate --features cpu
+  --test device_fmm`).
+- A change to `fmm_accuracy` or `scaling`: their tests at 2 ranks by hand. A change to
+  `helmholtz_workloads`: the census spike's check from `spikes/`.
 
 ## Allowed dependencies
-Phase 1: tetraleaf-math, tetraleaf-ref. Phase 2: tetraleaf-tables. Phase 3: tetraleaf-exec (and so
-MPI: `mpi` from [workspace.dependencies]). Phase 3S: tetraleaf-simd. Phase 4: tetraleaf-kernels
-(optional, feature `gpu`, from T6: the device P2P rows of `p2p_kernels`; T7: the
-`leaf_kernels` example, the device leaf operators per level against the host
-operator; T8: the `translation_kernels` example, the M2M and L2L GEMM per level against
-the peak and the GEMM spike, with the gather and the accumulation; T9: the `m2l_kernels`
-example, the dense M2L per level, stage by stage, against the spike, structure (A) and
-the host operator, the C4.5 gate on the spike's shapes and the scratch-budget sweep;
-T10: the `rotation_kernels` example, the device rotation M2L against the dense M2L per
-pair across p, its efficiency against the spike's break-even values, the M2L stage
-against the host rotation at 1 and 12 threads, and the rotation layouts; T11: `--backend
-host|cpu|metal|cuda` of the `fmm_accuracy` example, with every kind on the device, the
-device report, the transfers, launches, syncs and timing windows per evaluation and the
-device stage times, through `fmm_accuracy::Execution::backend` and `Run::device`; T12:
-the `autotune` example, the tuning tables per problem and degree with a rebuild from the
-cache and the evaluation time tuned against the static rule, and `m2l_kernels
---orientation`, the coefficient-major layout against the box-major one per V level;
-T13: the `device_fmm` module and example, the device FMM against the host path at 1 and
-n threads stage by stage (synchronous stages), with its build, transfers, launches,
-syncs and errors, under the tuned and every fixed strategy, and the device leaf-size
-study and rule, with `fmm_accuracy::{builder, measure}`; Phase 4S T7: the `peaks` module,
-the per-device peaks and P2P model of the kernel examples keyed by the GPU's
-`DeviceInfo::name`, with "unknown peak" elsewhere (the CPU runtime included) and the M3
-Max's Metal output unchanged; `--precision`, `--n` and `--degrees` in `m2l_kernels`,
-`translation_kernels` and `rotation_kernels`, `--gemm` in the first two, CUDA layouts
-and f64 rows in `p2p_kernels`; the `layout_sweep` example, every layout candidate of the device kernels
-on the FMM's own level calls through the tuner's hook and the per-kind timings, the
-chunk budgets, and the launch, sync and elementwise costs). Helmholtz CH3.0b: tetraleaf-octree
-(the trees of the leaf rule on the reference workloads, `tests/helmholtz_leaves*.rs`).
-Later phases add the crates they validate.
-
-The only crates that depend on this one are the spikes `spikes/p2p-simd` (Phase 3S T7),
-for the inputs of its green-kernels comparison (green-kernels itself never enters here),
-and `spikes/census` (Helmholtz CH0.8a), for W4's distributions and, since CH3.0b, the
-check that `helmholtz_workloads` equals its workloads.
-Both build in the spikes' own workspace (`spikes/Cargo.toml`, Helmholtz CHA.1), not in the
-root's: a change here that a spike cites is checked by hand from `spikes/` (`spikes/README.md`).
-
-Since Phase 5 T6, `fmm_accuracy::{run, measure}` and the `fmm_accuracy` and `calibrate`
-examples run on any number of ranks: each rank passes its share of the points
-(`Problem::share`), the errors, the tree and the timings are reduced over the ranks, the
-oracle is computed once (`Oracle::sharded`, `calibration::Reference::sharded`), and rank 0
-prints. `tests/fmm_accuracy.rs` passes at 1 and 2 ranks; `fmm_accuracy` is registered for
-the weekly `run-examples` job (3 ranks).
-
-Since Phase 5 T10 (C5.3), `scaling` and the `scaling` example measure the distributed host
-FMM on any number of ranks, one configuration per launch: every point and charge
-generated by index (`Workload`), the input on rank 0, as a random share or on the owners
-(`Input`), overlap off, on or both from one build; per rank the work, the build by part,
-the evaluation stage by stage, the traffic per exchange, the memory (design §9.2 as a
-*model*, and the resident size: `VmHWM` on Linux, `ps` on macOS); reduced over the ranks
-with the compute stages' imbalance; optionally the errors against the direct sum and the
-one-rank reference. `tools/scaling/run.sh` runs the sweeps of the T10 brief under `mpirun`
-and a timeout (on macOS with the loopback flags and a gate that waits for a quiet
-machine). The example times, so it is not registered for `run-examples`; its smoke run
-`tests/scaling.rs` passes at 1 and 2 ranks. The reports are `results/phase5-m3max.md` and
-`results/phase5-gh200.md`. Since Phase 5N T2 every report also names where its ranks ran
-(`scaling::Placement`: nodes and ranks per node from one `split_shared`, each rank's host
-and `Cpus_allowed_list`, the MPI library, and under Slurm the job, QoS, node list and
-binding, `SlurmJob`), and `tools/scaling/run.sh` runs the sweeps inside a Slurm allocation
-(`tools/kathleen/jobs/sweep.sbatch`; the Kathleen sweeps `host`, `nodes-strong`,
-`nodes-weak`, `nodes-check`). The Kathleen report, one node at 1–40 ranks, 1 and 2 nodes
-and the x86 P2P profile, is `results/phase5n-kathleen.md`.
-
-Phase 5N T3 (the M2L study on a node, docs/design/node-m2l.md) added: `scaling`'s
-`Settings::kinds` (`--kinds`: every level call timed by operator kind with
-`KindTiming::Synchronous`, the M2M, M2L and L2L parts per rank, and the M2L and downward
-time per V pair of the slowest rank in the report and the summary) and
-`Settings::reference_strategy` (`--reference-strategy`: the one-rank reference with another
-strategy, the difference between strategies); the `tables` example's `--ps`, `--parts`,
-`--cache-ps` and `--cache-dir` (a cache on a cluster's file system); and the
-`node_tables` example (not registered; it times): `split_shared` and the agreement of the
-ranks per node, every rank building the tables, storing them into one `TableCache`
-directory at once or one rank per node first, the check bit for bit and the warm loads, on
-any number of ranks. `tests/scaling.rs` covers the kind timings and the reference of
-another strategy.
-
-Phase 5N T4 (the strategy rule on the node) added `Settings::dense_node_budget`
-(`--budget MB`, the node budget of `Auto`; removed with `budget_mb` in Helmholtz CHA.3, since
-Phase 6 T11's rule does not read it), the reference of the resolved strategy by
-default (`Fmm::strategy`; under `Auto` a one-rank `Fmm` may resolve another), the
-summary's `requested`, `budget_mb`, `dense_rank_mb` and `dense_node_mb` (the reason is in
-the threading line), and in `tools/scaling/run.sh` the budget per machine class
-(`BUDGET`: 56 on the M3 Max, set by the user after T4's runs, and kept for the M6 after
-its crossover sweep, tools/m6/machine.md; 96 on locust and Kathleen) and the sweeps
-`node-rule` (T3's grid, `auto` against the other strategy, the cap and the errors) and `crossover`. The
-before/after report is in `results/phase5n-kathleen.md`, "Phase 5N, T4".
-
-Phase 5S T0 (the code at 1, 2 and 4 Kathleen nodes) added to `tools/scaling/run.sh` the
-sweep `nodes-large` (N = 10⁸, the cube and the Plummer sphere, f64 p = 3 and 8 under
-`auto`, two timed evaluations, the errors of one charge vector, no one-rank reference)
-and `ONLY` (a regular expression on launch names, for repeats and subsets); no library or
-harness code changed. Its report is the part "Phase 5S, T0: four nodes" of
-`results/phase5n-kathleen.md`: strong scaling at 1, 2 and 4 nodes, N = 10⁸, weak scaling,
-per run at 4 nodes, the replicated part against P to 160 ranks, the errors at 4 nodes,
-repeats, the 4-node queue, and the PSM2 defect (wrong data between nodes through PSM2's
-TID path; every Kathleen job runs with `PSM2_TID=0`, `tools/kathleen/env.sh`).
-
-Phase 5S T2 (validation at scale, C5S.1; docs/design/scale-out.md §5) added to `scaling`:
-`invariance` and the example's `--invariance k[,k…]` (rank-count invariance: the run on P
-ranks against P/k ranks for each k in one launch, the small runs on a split of the world
-with the large run's strategy named, the outputs moved back by index point to point and
-never gathered, the values that differ per check reduced; the example exits 1 on every
-rank if any differs; not registered, it times); `Input::Ranges` (`--input ranges`,
-contiguous index ranges in O(N/P) time) and `input_by_index`; `HarnessError` (`run` and
-`invariance` return a `Result`): `--reference` refused above `REFERENCE_MAX_POINTS` =
-2 × 10⁷ points, a factor that does not divide the ranks, the owners' input for invariance,
-each on every rank before any collective; `Errors::{direct_pairs, direct_seconds}` (the
-direct sum's O(N/P) part per rank) and `RankRow::resident_input` (the harness's own
-memory after the input). `tests/scaling.rs` covers them at 1 and 2 ranks.
-`tools/kathleen/jobs/correctness.sbatch` runs the invariance at scale and the harness at
-N = 10⁸. Its report is `results/phase5s-t2.md`. The test of the same check at N = 10⁴,
-in CI at 1, 2 and 4 ranks, is `tetraleaf-exec`'s `tests/invariance.rs`.
-
-Phase 5S T4 (the plan over the locally essential set) split `scaling`'s held boxes
-(`RankRow::held`, `HELD_PARTS`) into own, halo, shared ancestors, the other top-tree keys
-of the octree's locally essential set H, and the keys held outside H (since T4 the
-top-tree keys the coarse gather and the global pass still need); the first four sum to
-|H|. `RankRow::plan_bytes` counts the plan's arrays from their lengths (box index, leaf
-numbering, every view with its row offsets and batches). Its report is
-`results/phase5s-t4.md`.
-
-Phase 5S T5 (the owned top tree in `tetraleaf-plan`) retargeted `scaling`'s coarse-gather
-columns to the replicated top (`RankTraffic::{top_sent, top_received, top_boxes}`,
-`MemoryModel::top`, the stage "top all-gather" from `OverlapTimes::top_gather`) and added
-`RankRow::top_tree` (`TopTreeRow`): the global M2M pairs of the owned `Global` boxes, the
-upward reduction summed and per level (`TOP_TREE_LEVELS`), the multipole exchange's
-neighbours (also those on other nodes, the other nodes, the messages sent to them, by
-`Placement::node`), the largest fan-out of a box and R's readers' threshold, and what Phase
-5's global pass (8 (B − 1)/7 pairs for B blocks) and coarse gather received on the same
-tree; the report has their reduced lines and a table of the
-reduction per level, the summary line their maxima. Its report is `results/phase5s-t5.md`.
-
-Phase 5S T6 (the owned top tree in `tetraleaf-exec`) put the upward reduction and the
-replicated top into `scaling`'s stages: `STAGES` (`NSTAGES` = 17; `DOWNWARD`, `TOTAL`)
-has "upward reduction" and "replicated top" as parts of "upward global" from
-`StageTimings::{reduction, replicated_top}`, timed in both paths (the row "top all-gather",
-timed only overlapped, is gone; the summary keys `reduction_max_ms` and
-`replicated_top_max_ms` replace `top_gather_max_ms`), and the C5.2 line reports the
-reduction beside the criterion. `RankTraffic::reduction` holds the reduction's messages
-and values summed over the levels (moved from `TopTreeRow`, which keeps them per level),
-with columns in the per-rank traffic table. `MemoryModel::partition` is the partition map
-of docs/design/scale-out.md §8.2 (8 B + B/8 + 8 (P + 1)) in place of the bounds' 8 P.
-Its report is `results/phase5s-t6.md`.
-
-Phase 5S T7 (the work-weighted cut, docs/design/scale-out.md §6) added to `scaling`:
-`Settings::{work_cut, cost_model}` (`--cut work|points`, the library's second cut on or
-off; `--alpha` eight constants in ns, `FmmBuilder::cost_model`), the build part "second
-cut" (`BUILD_PARTS`, `NBUILD` = 10, from `BuildTimings::cut`), `RankRow::{kind_counts,
-modelled}` (the work by kind from `Fmm::kind_counts` and the modelled cost with the run's
-constants, `Report::cost_model`), and `PathTimes::fit` (`ModelFit`: with `--kinds` the
-constants fitted to the kind times, Σ_r time over Σ_r count per kind, and how the model
-reproduces each rank's sum of kind times), `Report::recut` (`Fmm::recut`); the summary's
-`cut`, `recut`, `modelled_*`,
-`*_imbalance`, `cut_build_ms` and, with `--kinds`, `alpha_ns`, `model_error_max`,
-`kinds_imbalance` and `fit_imbalance`. `tools/scaling/run.sh` has the sweeps
-`calibrate`, `cut` and `cut-counts` (oversubscribed under Slurm with PSM2's shared
-contexts) and `ALPHA`. `tests/scaling.rs` covers them at 1 and 2 ranks. Its report is
-`results/phase5s-t7.md`.
-
-Phase 5S T8s (the forwarding tree, S8) added `Settings::routing` (`--routing
-direct|tree|treeF`, `FmmBuilder::multipole_routing`; the library's default tree with fan-out
-8, `treeF` another fan-out, `direct` the oracle), `TopTreeRow::{multipole_depth,
-multipole_forwarded}` and the summary's `routing`, `multipole_depth_max` and
-`multipole_forwarded_max` (`multipole_messages_sent_max` and `multipole_fan_out_max` count
-every stage of the tree), with two lines of the report and the routing in its header.
-Its report is `results/phase5s-t8s.md`.
-
-Phase 5S T9 (the scaling report, C5S.6) added the `collectives` example (not registered;
-it times): `MPI_Allgatherv` of a buffer of the replicated top's size (`--bytes`, default
-R's cap at f32 p = 3 and f64 p = 8) split evenly over the ranks, flat, in two levels (a
-gather-v to each node's first rank, the leaders' all-gather-v, a broadcast on each node)
-and hierarchically (an all-gather-v on each node, the slices across the nodes, an
-all-gather-v of the slices on each node), each part timed, every value checked;
-`--node-size k` makes up nodes of k ranks. `scaling` reports the overlapped path's
-`test` calls per exchange, its final wait for the sends and its wait per level
-(`PathTimes::overlap`, `OVERLAP_PARTS`, `NOVERLAP`; a table of the report and the
-summary's `multipoles_progress_max_ms`, `multipoles_sends_wait_max_ms`,
-`level_wait_max_ms`, `level_wait_max_level`); `tests/scaling.rs` covers them.
-`tools/scaling/run.sh` has the sweeps `t9-strong`, `t9-weak`, `t9-model` and `t9-counts`.
-Its report is `results/phase5s-kathleen.md`.
-
-Phase 6 T2 (the host batched M2L, C6.6) added `Settings::m2l_mul_add` (`--mul-add
-separate|fused`, `FmmBuilder::m2l_mul_add`; the summary's `mul_add`), `batched` in
-`--strategy` and `--reference-strategy`, and in `tools/scaling/run.sh` the sweeps
-`t2-host` and `t2-node` (`T2_SPLITS`) and `batched` in `strategy`. Its report is
-`results/phase6-m2l.md`.
-
-Phase 6 T5 (several charge vectors, C6.3) added `Settings::{rhs, backend}` (`--rhs m`:
-the FMM built for m vectors, `FmmBuilder::vectors`, and timed through
-`Fmm::evaluate_many`, refused with `--errors`, `--reference` and `--invariance`,
-`HarnessError::SeveralVectors`; `--backend host|cpu|metal|cuda`, `FmmBuilder::backend`,
-with the example built with the device's feature), the summary's `rhs` and `backend`, the
-traffic and the memory model with m values per source and box, and in
-`tools/scaling/run.sh` the sweeps `t5-host`, `t5-threads`, `t5-device` and `t5-nodes`
-(`T5_RHS`, `DEVICE`, `FEATURES`). Its report is `results/phase6-rhs.md`.
-
-Phase 6 T6 (AVX-512, C6.7) added `Settings::p2p` (`--p2p` with `auto`, `reference` or an
-ISA name such as `avx512`; `FmmBuilder::p2p_kernel`, which on the host also sets the
-batched M2L's kernel; an ISA the machine lacks is refused by the example before MPI starts), `Report::p2p` (the
-resolved kernel, the report's "P2P kernel" and the summary's `p2p`), covered in
-`tests/scaling.rs`; `p2p_kernels --isa name` (the reference and one ISA, for one copy per
-core of a node) and the AVX-512 row of `p2p_kernels::model`; in `tools/scaling/run.sh` the
-sweeps `t6-fmm` and `t6-m2l` (each configuration with every ISA of `T6_ISAS`, default
-"avx2 avx512"), and the step `p2p-node` of `tools/kathleen/jobs/sweep.sbatch`. Its report
-is `results/phase6-avx512.md`.
-
-Phase 6 T7 (the device GEMM work, C6.1) added the `gemm_variants` example (feature `gpu`,
-not registered; it times): every M2L, M2M and L2L level call of an FMM's plan with the
-hand-written GEMM under Phase 4S's code (`phase4s`: the walking reduction, the separate
-gather) and T7's variants (`by-chunk`, `fused`, `shared`, `shared-fused`), each level
-call's result compared bit for bit, the stages of `phase4s` and `fused`, the efficiency
-against `peaks`; `--vectors m` builds the views with m columns per box. `scaling` gained
-`Settings::{device_scratch, device_gemm, device_gather, device_reduction}` (`--device-scratch
-MB`, `--device-gemm`, `--device-gather`, `--device-reduction`) and `Report::device_scratch_bytes`
-(the summary's `device_*` fields), and `tools/scaling/run.sh` the sweep `t7-device` (the
-reduction by chunk and walking, each with the per-vector and the one-vector chunk budget,
-at every m of `T5_RHS`). Its report is `results/phase6-device.md`.
-
-Phase 6 T8 (dipole sources, C6.4) added `accuracy::sweep_sources` (`sweep` for a
-`SourceType`: moments uniform in [−1, 1)³ from the seed `^ MOMENT_SEED`, the dipole P2M and
-P2L after the charges', against `direct_sum` plus `direct_sum_dipoles`; `sweep` is its charge
-case value for value) and `--sources charges|dipoles|charges+dipoles` of the `accuracy`
-example, the dipole predictions of the gate in `tetraleaf-exec`'s `tests/dipoles.rs`; and the
-`dipole_cost` example (not registered; it times): charges, dipoles and both on one tree,
-stage by stage, and on a device the share of the host fallback of P2M, P2L and P2P. Its
-report is `results/phase6-dipoles.md`. Phase 6 T8d (the dipole kinds on the device) added
-`--dipole-fallback none|p2m,p2l,p2p` (the named kinds on the host fallback for the source
-types with dipoles only), so that one binary measures T8's placement, P2P alone on the
-device and every kind on the device; the report's part "Phase 6 T8d".
-
-Phase 6 T9 (the FMM3D comparison, C6.8) made `fmm_accuracy::Oracle::of_targets` public
-(the oracle at any targets, for `tetraleaf-bench --write-problem`, which splits the sampled
-targets over threads) and added to `tools/scaling/run.sh` the sweeps `t9-fmm3d` (our side:
-the cube and the Plummer sphere at N = 10⁵–10⁷, f64 p = 3, 6, 8, 12, Batched separate and
-fused, at 1 × 1 and at Phase 5N's split with the errors of 8 vectors and `--rhs 8`;
-`T9_NS`, `T9_PS`, `T9_SPLIT`, `T9_P2P`, `T9_LARGE_EVALS`) and `t9-device` (the same on
-CUDA). FMM3D's side is `tools/fmm3d/`; the report is `results/phase6-fmm3d.md`.
-
-Phase 6 T12 (the near rule, C6.9) added `Settings::near_rule` (`--near off|cost|W,X`,
-`FmmBuilder::near_rule`), `RankRow::near_pairs` (the W and X pairs between leaves and
-those converted, `Fmm::near_rule`), `RankRow::w_entries` (the local leaves' W entries by
-`W_ENTRY_BINS`: interior boxes, leaves by source points, other ranks' leaves),
-`Report::near_crossovers`, two report lines and the summary's `near`, `near_crossovers`,
-`w_leaf_pairs`, `w_converted`, `x_leaf_pairs`, `x_converted` and `w_entries`
-(`tests/scaling.rs` covers them), and in `tools/scaling/run.sh` the sweeps `t12-near` and
-`t12-weak` (`T12_EVALS`). Its report is `results/phase6-near.md`.
-
-Phase 6 T13 (the plane-wave M2L, C6.5) added `planewave` to `scaling`'s `--strategy` and
-`--reference-strategy`, `MemoryModel::plane_waves` (`LaplaceOperator::plane_wave_bytes`:
-the waves of one frame of the largest level and every thread's scratch; a line of the
-report), the `plane_wave_parts` example (not registered; it times): every step of the
-plane-wave M2L per box on synthetic data, per ISA (`--isa`), degree (`--ps`) and precision,
-and in `tools/scaling/run.sh` the sweeps `t13-host`, `t13-node`, `t13-calibrate` and
-`t13-cut` (`T13_ISAS`, `T13_NS`). Its report is `results/phase6-planewave.md`.
-
-Phase 6 T11 (the final benchmarks and the defaults) added `Settings::max_points_per_leaf`
-(`--leaf-size n`, the summary's `leaf`), and the harness now takes the library's defaults
-(decision 7: `Settings::m2l_mul_add` and `max_points_per_leaf` are `Option`s, `None` the
-library's `fmm::default_m2l_mul_add` and `default_max_points_per_leaf`, `--mul-add auto`;
-the near rule `CostModel`); `tools/scaling/run.sh` has the sweeps `t11-host`, `t11-leaf`,
-`t11-calibrate` and `t11-device` (`T11_*`; `default` names the defaults before T11), and its
-quiet gate runs on locust (`QUIET_LINUX`, `QUIET_GPU`) and samples the other processes
-during each launch (`QUIET_DURING`, `QUIET_RETRIES`: a contended launch is repeated). Its
-report is `results/phase6.md`.
-
-Helmholtz CH3.0b (the builder's leaf rule; docs/helmholtz/tasks/CH3.0b.md) added
-`helmholtz_workloads`: the reference workloads W1–W4 of
-docs/design/helmholtz-fmm-proposal.md §9.1 in the root cube [0, 1]³ (D = 1, so kD is k),
-ported point for point from the census spike (`spikes/census/tests/ported_workloads.rs`
-checks it), points only. `tests/helmholtz_leaves.rs` (one MPI test, about 10 s in debug)
-builds `Fmm`'s tree of each workload with `OctreeOptions::with_min_leaf_level` of
-`tetraleaf_exec::helmholtz::min_leaf_level` and checks that no leaf holding a point is wider
-than c_leaf λ (empty leaves may be wider: §3.7's rule is on boxes that hold points),
-complex k at the rule of Re k, and Yukawa's tree `Fmm`'s key for key; each
-rank checks whole trees on `self_comm`, so it passes on any number of ranks. The ignored
-`tests/helmholtz_leaves_sweep.rs` runs D1's full range in release (7 s on the M6) and
-prints the table, with the widest empty leaf.
-
-Helmholtz CH3.1c (the acceptance runs of CH3.1; docs/helmholtz/tasks/CH3.1c.md) added
-`helmholtz_accuracy`: the Helmholtz FMM (`tetraleaf_exec::helmholtz::HelmholtzFmm`) against
-the direct sum in f64 at sampled targets (`tetraleaf_ref::helmholtz::p2p::direct_sum`, which
-leaves out 1/(4π): the oracle applies it) on the workloads of `helmholtz_workloads`, with
-§9.1's charges and norms, each rank passing a contiguous block, the oracle sharded over
-ranks and threads; and a rank-invariant checksum of the whole output (a wrapping sum of
-mixed (position, slot, bits), summed over the ranks) for determinism across thread and
-rank counts. The `helmholtz_accuracy` example (not registered: it runs for minutes) prints
-one Markdown row per case and thread count; `tests/helmholtz_accuracy.rs` (one MPI test)
-checks the harness and small cases. Its report is `results/helmholtz-ch3-1c.md`.
-
-Helmholtz CH3.4c (the operator's P2P) added `Case::p2p` and `Row::p2p` (the FMM's P2P
-kernel, `HelmholtzFmmBuilder::p2p_kernel`, default `Auto`, and the kernel that ran) and the
-example's `--p2p auto|reference|<isa>,…` (each case with each kernel in turn; a column
-"P2P"), for the times before and after the vectorised kernel
-(docs/helmholtz/tasks/CH3.4c.md, "Results").
-
-Helmholtz CH3.3 (the calibration of p_l; docs/helmholtz/tasks/CH3.3.md) added
-`helmholtz_calibration` (MPI-free: `Curve`, the errors at consecutive degrees and the
-smallest degree whose larger error meets a target at three degrees in a row; `Point`;
-`fit_plateau`, `fit_high`, `fit` and `covers` for `tetraleaf_exec::helmholtz::DegreeRule`),
-`helmholtz_accuracy::Row::circumradii` (the levels' √3 r_l in the FMM's domain), the
-`helmholtz_calibrate` example (not registered: hours at kD ≥ 200; plateau scans, level
-scans with the other levels held, `point:` lines, and `fit <files…>`) and
-`helmholtz_accuracy --rule s7` (S7's degrees per level through a run at degree 1, for the
-times before). `tests/helmholtz_accuracy.rs` runs a plateau scan on W1 at kD = 10 and
-checks the default rule at most S7's. Its report is `results/helmholtz-ch3-3.md`.
-
-Helmholtz CH3.6 (the gate against FMM3D; docs/helmholtz/tasks/CH3.6.md) added
-`helmholtz_fmm3d`: the files of `tools/fmm3d/driver.f90`'s `helmholtz` mode (the problem
-file `NDFMMHP1` written from a `helmholtz_accuracy::Problem`, one charge vector; the outputs
-`NDFMMHO1` at the samples and `NDFMMHF1` at every point read; the driver's seconds),
-FMM3D's errors at the samples against our `Oracle`, and the full-target crosscheck against
-a reference at every point (`crosscheck` of our distributed output, the sums all-reduced
-and the box maxima all-gathered; `crosscheck_values` of FMM3D's): the relative ℓ2 errors
-over all targets and per box of a level of the FMM's domain (`Grid`) the largest error at
-a target over the RMS of the reference. `helmholtz_accuracy::run_output` returns the
-output and the domain with the row. The `helmholtz_fmm3d` example (not registered: it
-times and needs FMM3D's files) has the steps `problem` and `compare`;
-`tools/fmm3d/run.sh helmholtz` runs them around the driver. `tests/helmholtz_accuracy.rs`
-checks the measures with the direct sum standing in for FMM3D. Its report is
-`results/helmholtz-ch3-6.md`.
-
-Helmholtz CH3.2a (the Dense M2L; docs/helmholtz/tasks/CH3.2a.md) added
-`helmholtz_accuracy::Case::{m2l, dense_budget}` and `Row::{dense_levels, dense_bytes}`, the
-example's `--m2l rotation|dense,…` and `--dense-budget MB` (a column "M2L"), and the
-`helmholtz_m2l` example (MPI-free, not registered; it times): per degree the M2L per pair
-under Rotation and Dense on one level, the 316 offsets per pass, one and two multipole
-planes, Dense's bytes and build time, Dense's locals checked against Rotation's first. Its
-report is `results/helmholtz-ch3-2a.md`.
-
-Helmholtz CH3.2b (the Classes M2L; docs/helmholtz/tasks/CH3.2b.md) added `classes` to the
-example's `--m2l` and `Row::m2l` (the setting; `dense_levels` and `dense_bytes` cover Dense
-and Classes), and Classes to `helmholtz_m2l`: per pair over all 316 offsets, over the
-offsets whose element fixes the z-axis and over the others, its two transforms alone, its
-bytes (the transforms included) and build time, its locals checked against Rotation's
-first. Its report is `results/helmholtz-ch3-2b.md`.
-
-Helmholtz CH3.2c (the Batched M2L; docs/helmholtz/tasks/CH3.2c.md) added `batched` and
-`batched-fused` to the example's `--m2l` (`Case::m2l_mul_add`, `Row::m2l_mul_add`), and
-Batched to `helmholtz_m2l`: the operator's call sequence restated on a block of `--columns`
-pairs per offset (default 32), in the separate and the fused mode, each checked against
-Dense applied pair by pair to the same pairs first, with its build time. Its report is
-`results/helmholtz-ch3-2c.md`.
-
-Helmholtz CH3.2d (the M2L rule per level; docs/helmholtz/tasks/CH3.2d.md) added
-`Case::m2l_max_degree` (Auto's crossover named, `None` the rule's), `Case::m2l_mul_add` as
-an `Option` (`None` the library's default for the setting), `Row::m2l_max_degree` (the
-agreed crossover), and to the example's `--m2l` the entries `auto`, `auto:<d>` and `sweep`
-(Auto at every crossover that chooses differently, from ∞ down to one below the smallest
-degree, the crossovers after the first from its degrees; the column "M2L" prefixed
-`auto ≤ d`); `helmholtz_m2l --isa` (Batched's column kernel on a named ISA).
-`tests/helmholtz_accuracy.rs` checks Auto below every degree Rotation's checksum and above
-every degree Batched on every level. `Case::new` keeps Rotation named although Auto is the
-library's default since CH3.2d's sign-off, so that the earlier reports' runs repeat. `tools/helmholtz/ch3-2d-runs.sh` runs the task's
-measurements (gated on macOS). Its report is `results/helmholtz-ch3-2d.md`.
-
-Helmholtz CH6.1e (the quadrature per level; docs/helmholtz/tasks/CH6.1e.md) added
-`helmholtz_accuracy::Case::plane_wave` (a `PlaneWavePrecision`) and `Row::plane_wave` (each
-level's precision as built), and to the example's `--m2l` the entries `planewave` (the
-rule), `planewave:<1|2|3>` (one precision on every level with a quadrature) and
-`planewave-scan` (Rotation, then each level with a quadrature at each precision alone),
-with a last column "÷ Rotation" (the row's errors over the case's Rotation row).
-`tests/helmholtz_accuracy.rs` checks the rule within 1.1× Rotation's on small cases.
-`tools/helmholtz/ch6-1e-runs.sh` runs the task's scan and verification. Its report is
-`results/helmholtz-ch6-1e.md`.
-
-Helmholtz CH6.2b (the M2L timed per level; docs/helmholtz/tasks/CH6.2b.md) added
-`helmholtz_accuracy::Row::{m2l_seconds, v_pairs, first_evaluate}` (per level the M2L's
-seconds of the last evaluation, the slowest rank's, from `HelmholtzOperator::m2l_times`;
-the V pairs, each target counted by its owner, so the same at every rank count) and
-`Case::evaluations` (several evaluations of one build, the row the last one's), and to the
-example `--levels` (a second table, a row per run and level with V pairs: degree, the M2L
-that ran, pairs, seconds, ns per pair, and Σ) and `--evaluations n`.
-`tests/helmholtz_accuracy.rs` checks the columns, the pairs against one rank and two
-evaluations against one. `tools/helmholtz/ch6-2b-runs.sh` runs the task's measurements
-(ABBA, the macOS gate). Its report is `results/helmholtz-ch6-2b.md`.
-
-Helmholtz CH7.5c (the device's plane-wave M2L measured; docs/helmholtz/tasks/CH7.5c.md)
-added to `layout_sweep` the part `planewave` (only when named: the device's dense M2L
-against merge and shift, `DevicePlaneWave::Kernels`, at the default and each cube layout of
-32–1,024 units, `device_plane_wave_layout`, and each chunk budget of 128 MB–4 GB, M2L by
-the part **kinds**'s timing and the evaluation, then M2L per level with each plane-wave
-level call's chunks and items) and `--dist cube|plummer` (the C3.3 Plummer sphere); the
-ratio column of **kinds** is headed "/ first row". Its report is
-`results/helmholtz-ch7-5c.md`.
-
-Helmholtz CH6.2d (FMM3D's exponential M2L per level; docs/helmholtz/tasks/CH6.2d.md) added
-the step `errors` to the `helmholtz_fmm3d` example: FMM3D's outputs alone (`--fmm3d
-label=PREFIX,…`, each at every token of `--eps`) against the case's oracle at the samples,
-without our FMM, with each run's errors over the first run's (the scan's point-and-shoot
-reference); its numbers are `sample_errors` of the module, which `tests/helmholtz_accuracy.rs`
-covers. It also added `helmholtz_accuracy::Row::plane_wave_seconds` (per level the exponential
-M2L's two passes, [waves, merge and shift], each the slowest rank's, from
-`HelmholtzOperator::plane_wave_times`) and two columns of the example's `--levels` table
-(waves s, merge and shift s; CH6.2b's twelve columns unchanged before them), checked by
-`check_levels`. `tools/helmholtz/ch6-2d-runs.sh` runs it beside the patched FMM3D builds of
-`tools/fmm3d/` (README.md there, "Per level (CH6.2d)"), `tools/helmholtz/ch6-2d-tables.py`
-makes the report's tables. Its report is `results/helmholtz-ch6-2d.md`.
-
-Helmholtz CH6.2e (the counts' reach; docs/helmholtz/tasks/CH6.2e.md) added
-`helmholtz_accuracy::Case::plane_wave_reach` (`HelmholtzFmmBuilder::plane_wave_reach`;
-`None` the library's corner) and `Row::{plane_wave_reach, plane_wave_waves}` (the reach as
-built, each level's waves per direction Σₖ Nₖ), and to the example `--reach corner|r,…`
-(each exponential-M2L run at each reach, the column "M2L" ending ` ρ r` off the corner),
-`planewave-scan:<1|2|3>` (the scan at one precision) and a last column "waves" in
-`--levels`' table. `tests/helmholtz_accuracy.rs` checks reach 4 with fewer waves within 1.1×
-Rotation's on W1. `tools/helmholtz/ch6-2e-runs.sh` runs the task's verification, scan and
-times. Its report is `results/helmholtz-ch6-2e.md`.
-
-Helmholtz CH6.2f (the coarse levels' merge and shift; docs/helmholtz/tasks/CH6.2f.md) added
-`helmholtz_accuracy::Case::plane_wave_split` (`HelmholtzFmmBuilder::plane_wave_split`; `None`
-the library's `Auto`) and `Row::{plane_wave_split, plane_wave_parts}` (per level merge and
-shift's thread-seconds [busy, shifts, children, conversions], each the slowest rank's), and
-to the example `--split auto|parents|children,…` (each exponential-M2L run at each split, the
-column "M2L" ending `/parents` or `/children` where named) and five columns of `--levels`
-(the four parts and the threads busy, busy over merge and shift's seconds).
-`tests/helmholtz_accuracy.rs` checks the parts and the split by child's checksum.
-`tools/helmholtz/ch6-2f-runs.sh` runs the task's measurements. Its report is
-`results/helmholtz-ch6-2f.md`.
-
-Helmholtz CH6.2h (D8, the exponential M2L under Auto; docs/helmholtz/tasks/CH6.2h.md) added
-`helmholtz_accuracy::Case::{auto_plane_wave, m2l_plane_wave_min_degree}` (`true` in
-`Case::new`, the library's default since D8; named always, so that the example's `auto` runs
-CH3.2d's rule whatever the default) and `Row::m2l_plane_wave_min_degree`,
-and to the example's `--m2l` the entries `auto-pw` (Auto with the exponential M2L from the
-rule's smallest degree) and `auto-pw:<e>` (from degree e), the column "M2L" `auto ≤ d, pw ≥ e:
-…`. `tests/helmholtz_accuracy.rs` checks Auto with waves from degree 0 and no Batched level
-against PlaneWave's checksum. `tools/helmholtz/ch6-2h-runs.sh` runs the task's measurements,
-`ch6-2h-tables.py` makes the report's tables. Its report is `results/helmholtz-ch6-2h.md`.
-
-Helmholtz CH6.2i (Laplace's plane-wave M2L on the coarse levels; docs/helmholtz/tasks/CH6.2i.md)
-added to `scaling`: with `--kinds` the M2L per level (`PathTimes::m2l_levels`, the median per
-rank of `KindTime::levels`; `PathTimes::m2l_level`), each level's boxes, boxes with a V row and
-pieces of merge and shift's split by parents (`Report::m2l_levels`, `M2lLevel`,
-`m2l_level_rows`; `parent_pieces` restates the driver's halving, `PARENT_GRAIN`), a table of
-the report and the summary's `m2l_level_ms` and `m2l_level_pieces`; `Settings::plane_wave_split`
-(`--split auto|parents|children`, `FmmBuilder::plane_wave_split`; the summary's `split`).
-`tests/scaling.rs` covers the levels; `tools/scaling/run.sh` has the sweep `ch6-2i`
-(`CH6_2I_SPLITS`). Its report is `results/helmholtz-ch6-2i.md`.
-
-Helmholtz CH6.1h (the resolving degree on the M2L alone; docs/helmholtz/tasks/CH6.1h.md) added
-`helmholtz_accuracy::Case::plane_wave_raise` (`HelmholtzFmmBuilder::plane_wave_raise`; `None`
-the library's) and `Row::{plane_wave_raise, translation_degrees}`, and to the example
-`--raise rule|level|leaves|m2l,…` (each exponential-M2L run in each form, `rule` the library's
-default, the column "M2L" ending `/level`, `/leaves` or `/m2l` where named). `tests/helmholtz_accuracy.rs` checks the default and the named forms on W1 at 10⁻⁸ (the
-rule's form the default's checksum, `Level` within 1.1× Rotation's, `M2l` printed). `tools/helmholtz/ch6-1h-runs.sh` runs the task's measurements,
-`ch6-1h-tables.py` makes the report's tables. Its report is `results/helmholtz-ch6-1h.md`.
-
-Helmholtz CH4.0 (the M2L rule's sparse-level term; docs/helmholtz/tasks/CH4.0.md) added
-`helmholtz_accuracy::Case::{batched_term, m2l_block_targets}` (`HelmholtzFmmBuilder::batched_term`,
-`true` in `Case::new` and named always; `m2l_block_targets`, `None` the library's split) and
-`Row::{v_targets, batched_columns, block_visits, batched_term, m2l_block_targets}` (per level
-the boxes, m̂ of the level's `LevelShape`, and Batched's (block, offset) visits at blocks of
-64 counted per rank over its own targets and summed: on one rank the level call's count, so
-`v_pairs` over it is the exact columns per read), and to the example `--term on|off,…` and
-`--block auto|w,…` (each Auto or Batched run at each; the column "M2L" ending `/no-term` or
-`/wN`) and four last columns of `--levels` (boxes, m̂, visits, columns per read).
-`tests/helmholtz_accuracy.rs` checks the columns' bounds, the term reported and a named width
-the same checksum. `tools/helmholtz/ch4-0-runs.sh` runs the task's pair and FMM measurements
-(gated on macOS, and with `GATE=1` elsewhere), `ch4-0-tables.py` makes the report's tables. Its
-report is `results/helmholtz-ch4-0.md`.
-
-Helmholtz CH4.0b (the worst-box concentration; docs/helmholtz/tasks/CH4.0b.md) added
-`helmholtz_accuracy::Density` and `Case::{density, domain, max_points_per_leaf}` (§9.1's random
-charges by default, every earlier bit unchanged; the trace of a plane wave along
-`PLANE_WAVE_DIRECTION`, complex charges only, or a constant; the FMM's domain and leaf size
-named) and `helmholtz_boxes` (MPI-free): the direct sum at every point or at §9.1's samples
-plus s targets per box (`Reference`, `box_sample`), the box measure of §9.1 (`Errors::boxes`,
-CH3.6's `crosscheck` against the same reference bit for bit), a target's offsets from its box
-centres per level (`offsets`), and each level's part of the error from runs with one level's
-degree raised (`level_shares`, `level_parts_at`). The `helmholtz_boxes` example (one rank, not
-registered) prints the runs at each ε and M2L, the worst boxes with their place, the errors by
-the levels on a face and, with `--study levels`, the levels' parts by the target's distance
-from its box centre. `tests/helmholtz_accuracy.rs` checks the densities, a named domain and
-leaf size, and the box study against `crosscheck` (about 15 % more on its one-rank debug run,
-83–87 → 95–99 s on a loaded M6). `tools/helmholtz/ch4-0b-runs.sh` runs the task's stages.
-Its report is `results/helmholtz-ch4-0b.md`.
-
-Helmholtz CH4.0d1 (the empty-box rule; docs/helmholtz/tasks/CH4.0d1.md) added
-`helmholtz_accuracy::Case::empty_boxes` (`HelmholtzFmmBuilder::empty_boxes`, `true` in
-`Case::new` and named always) and `Row::{empty_boxes, left_out, remote_multipoles}` (what
-the rule left out, summed over the ranks, in `EmptyBoxes`' field order without naming the
-type, so no `tetraleaf-plan` dependency; the distinct multipoles each rank's V and W rows read
-from other ranks, summed), and to the example `--empty-boxes on|off,…` (the outermost run
-loop; the column "M2L" ending `/full` with the rule off) and a last table "Empty boxes".
-`tools/helmholtz/ch4-0d1-runs.sh` runs the task's measurements. Its report is
-`results/helmholtz-ch4-0d1.md`.
-
-Helmholtz CH4.0d1b (the rule's plan built once; docs/helmholtz/tasks/CH4.0d1b.md) changed no
-harness code: `tools/helmholtz/ch4-0d1b-runs.sh` reruns CH4.0d1's `large`, `w3` (10⁻⁶ only,
-both orders) and `traffic`, and `ch4-0d1b-tables.py` compares the builds and checksums with
-CH4.0d1's launches. Its report is `results/helmholtz-ch4-0d1b.md`.
-
-Helmholtz CH4.0d2 (V pairs between leaves as near pairs; docs/helmholtz/tasks/CH4.0d2.md)
-added `helmholtz_accuracy::Case::near_v` (`HelmholtzFmmBuilder::near_v`, `VNear::Off` in
-`Case::new`) and `Row::{near_v, v_near, source_points, p2p_seconds, near_interactions}` (the V
-pairs offered and converted and the source points sent and received, summed over the ranks;
-per level the P2P's seconds, the slowest rank's, and its near interactions, summed), and to the
-example `--near-v off|n|inf,…` (inside `--empty-boxes`' loop; the column "M2L" ending `/v<n>`)
-and a last table "Near pairs" (with `--levels` a row per level with P2P: thread-nanoseconds per
-interaction). `tests/helmholtz_accuracy.rs` (`check_near_v`) checks the columns on W1 at
-kD = 30. `tools/helmholtz/ch4-0d2-runs.sh` runs the task's sweeps.
-
-Helmholtz CH4.0d3 (the leaf size, c_leaf and W and X pairs as near pairs;
-docs/helmholtz/tasks/CH4.0d3.md) added `helmholtz_accuracy::Case::{c_leaf, near_wx}`
-(`HelmholtzFmmBuilder::{c_leaf, near_wx}`; `None` and `WxNear::Off` in `Case::new`) and
-`Row::{max_points_per_leaf, c_leaf, leaves_by_level, kind_seconds, far_leaf_entries,
-far_interactions, near_wx, wx_near}` (the tree's settings as built; per level the leaves and
-occupied leaves, the six other kinds' seconds, the slowest rank's, the X and W entries and
-point interactions, summed; the W and X pairs offered and converted) with
-`Row::{widest_occupied_leaf, phase_bound}`, and to the example `--leaf-size auto|n,…` and
-`--c-leaf auto|c,…` (outermost loops: each changes the tree; the column "M2L" ending `/n<n>`,
-`/c<c>`), `--near-wx off|cost|n|inf,…` (inside `--near-v`'s loop; `/wx<n>`, `/wxcost`), and
-the tables "Leaves" (a row per run) and "Leaf operators" (with `--levels` a row per level:
-thread-nanoseconds per P2P, P2L and M2P interaction). `tests/helmholtz_accuracy.rs`
-(`check_leaves`, `check_near_wx`) checks the columns on W1 at kD = 100 and W4's clusters.
-`tools/helmholtz/ch4-0d3-runs.sh` runs the task's sweeps and the W and X calibration,
-`ch4-0d3-tables.py` makes the report's tables and fits `WxCosts` (`wx`).
-
-Helmholtz CH4.0e (the comparison with FMM3D under the defaults, and H4's expected gain;
-docs/helmholtz/tasks/CH4.0e.md) added `helmholtz_accuracy::Case::block_budget`
-(`HelmholtzFmmBuilder::block_budget`; `None` the library's 512 MiB) and
-`Row::m2l_blocks_stored` (per level whether the M2L's rotation blocks are stored or formed per
-V pair), the example's `--block-budget MB` and a last column "blocks" of `--levels`.
-`tests/helmholtz_accuracy.rs` (`check_block_budget`) holds blocks formed per pair to the stored
-ones bit for bit on W1 at kD = 30. `tools/helmholtz/ch4-0e-runs.sh` runs our side at the
-defaults on every split and FMM3D over an eps grid (`helmholtz_fmm3d errors` against the same
-oracle), `ch4-0e-tables.py` makes the report's tables (best split, matched accuracy, the H4
-estimate). Its report is `results/helmholtz-ch4-0e.md`. The one-rank debug run of
-`tests/helmholtz_accuracy.rs` took 246 s on the M6 at load 2–3 (241 s without the new check).
-
-Helmholtz CH4.0h (the build by part, and parallel; docs/helmholtz/tasks/CH4.0h.md) added
-`helmholtz_accuracy::Row::build_parts` (the build by part, each the slowest rank's, in the
-order of `BUILD_PARTS`: `HelmholtzFmm::build_timings`' steps and the operator's tables by
-part) and a last table "Build" in the example's output (a row per run: the build, its parts,
-the evaluation and the checksum). `tools/helmholtz/ch4-0h-runs.sh` runs W1 at kD = 500 on one
-core and every split (`build`) and CH3.6's matrix on two splits (`matrix`) at the defaults.
-Its report is `results/helmholtz-ch4-0h.md`.
-
-Helmholtz CH4.0i (the coarse RCR levels; docs/helmholtz/tasks/CH4.0i.md) added
-`helmholtz_accuracy::Case::rcr_split` (`HelmholtzFmmBuilder::rcr_split`; `None` the library's
-`Auto`) and `Row::{rcr_split, rcr_by_pairs}` (the setting as built; per level whether a level
-call of the last evaluation ran by pairs on some rank), the example's `--rcr-split
-auto|boxes|pairs,…` (the outermost loop; the column "M2L" ending `/rcr-boxes` or
-`/rcr-pairs`, `--levels`' "ran" `rotation by pairs`), and the `helmholtz_rcr_pair` example
-(MPI-free, not registered; it times): the RCR pair on one core at p = 72 and 131, its blocks
-stored, formed per call and formed per call in the pair split's order, and `y_blocks` alone.
-`tests/helmholtz_accuracy.rs` (`check_rcr_split`) holds `pairs` and `auto` to `boxes`' checksum
-and errors on W1 at kD = 30. `tools/helmholtz/ch4-0i-runs.sh` runs the task's stages. Its
-report is `results/helmholtz-ch4-0i.md`.
-
-Helmholtz CH4.0j (the exponential M2L's tables within a level in parts;
-docs/helmholtz/tasks/CH4.0j.md) changed no harness code: `tools/helmholtz/ch4-0j-runs.sh` runs
-`tetraleaf-tables`' ignored `time_a_levels_parts` (`parts`) and CH3.6's matrix at one rank per
-node, `main` and the branch in turn (`matrix`, `MAIN`), and `ch4-0j-tables.py` compares the
-builds, their plane-wave tables and the checksums with CH4.0h's launches. Its report is
-`results/helmholtz-ch4-0j.md`.
-
-Helmholtz CH4.1a (the product conversions, measured; docs/helmholtz/tasks/CH4.1a.md) added the
-`helmholtz_conversions` example (MPI-free, not registered; it times): per `p@k̂:boxes:pairs`
-on one core, `tetraleaf_tables::helmholtz::diagonal::Conversions`' S → F and F → R per box over a
-batch (checked against `tetraleaf_ref`'s first), the RCR pair of `helmholtz_rcr_pair`'s "pairs"
-(one and two multipole planes), a stand-in of CH4.2's diagonal pair (the transfer function read
-through a class permutation), and the level modelled from them: RCR against the diagonal form
-with every pair diagonal, and with the φ step free (an FFT's ceiling). Its report is
-`results/helmholtz-ch4-1a.md`.
-
-Helmholtz CH4.1b (the signature buffers and the level's scratch; docs/helmholtz/tasks/CH4.1b.md)
-added `helmholtz_accuracy::{Row::signature_scratch, SignatureScratch}` (per level, as if every
-V pair ran the diagonal form: per rank the boxes with a V row it holds, the replicated top's
-on every rank that holds them, and the distinct sources of their rows, ghosts included, and `tetraleaf_tables::helmholtz::diagonal::scratch_shape`
-of them at the level's degree and the run's threads under `DEFAULT_SIGNATURE_NODE_BUDGET` over
-`HelmholtzFmm::ranks_per_node`; the largest over the ranks and the ranks over the budget) and,
-with the example's `--levels`, a table "Diagonal-form scratch". `tools/helmholtz/ch4-1b-runs.sh`
-runs the task's memory baseline and census. Its report is `results/helmholtz-ch4-1b.md`.
-
-Helmholtz CH4.2b2 (the diagonal M2L on W1, measured; docs/helmholtz/tasks/CH4.2b2.md) added
-`helmholtz_accuracy::Case::diagonal` (`HelmholtzFmmBuilder::diagonal`, `HelmholtzDiagonal::Off` in
-`Case::new`, named always) and `Row::{diagonal, diagonal_classes, diagonal_pairs,
-diagonal_conversions, diagonal_seconds, diagonal_build, diagonal_multiply_adds}` (per level the
-classes, the pairs on each form and the conversions of the last evaluation summed over the ranks,
-the passes' and parts' seconds and the tables' build the slowest rank's), the part "diagonal
-tables" of `BUILD_PARTS`, and to the example `--diagonal off|rule|<ε>,…` (outside `--rcr-split`'s
-loop; the column "M2L" listing `; diagonal l:c,…` and ending `/diag`, `--levels`' "ran"
-`diagonal c/34`; "÷ Rotation" on a Rotation row with the form) and, with `--levels`, a table
-"Diagonal M2L" (the parts and the conversions' GF/s per thread). `tests/helmholtz_accuracy.rs`
-(`check_diagonal`) checks the columns on W1 at kD = 30, 10⁻⁴. `tools/helmholtz/ch4-2b2-runs.sh`
-runs the task's stages, `ch4-2b2-tables.py` makes the report's tables. Its report is
-`results/helmholtz-ch4-2b2.md`.
-
-Helmholtz CH4.2c2 (the interpolated transfer build in the operator; docs/helmholtz/tasks/CH4.2c2.md)
-added `helmholtz_accuracy::Case::diagonal_build` (`HelmholtzFmmBuilder::diagonal_build`,
-`TransferBuild::Direct` in `Case::new`, named always, although the library's default is
-`Interpolated` since CH4.2c2's sign-off) and `Row::diagonal_build_kind` (as built),
-and to the example `--diagonal-build direct|interpolated,…` (each `--diagonal` run but `off` with
-each build; the column "M2L" ending `/interp`). `tests/helmholtz_accuracy.rs` (`check_diagonal`)
-checks the interpolated row on W1 at kD = 30. `tools/helmholtz/ch4-2c2-runs.sh` runs the task's
-stages, `ch4-2c2-tables.py` makes the report's tables. Its report is
-`results/helmholtz-ch4-2c2.md`.
-
-Helmholtz CH4.3a (the diagonal form's bound constants in the full FMM; docs/helmholtz/tasks/CH4.3a.md)
-added the example's `--density random|planewave|constant` (`Case::density`, CH4.0b's; a plane
-wave's trace needs complex charges; a line "Density:" under the machine's). `tools/helmholtz/ch4-3a-runs.sh`
-runs the task's stages (the rule at s ε through `--diagonal <s ε>`, with `--diagonal-build
-interpolated` named: the example's own default build is the direct one), `ch4-3a-tables.py` makes the
-report's tables (the acceptance at s = 1, the margin by s). Its report is
-`results/helmholtz-ch4-3a.md`.
-
-Helmholtz CH4.3b1 (the diagonal form's time rule; docs/helmholtz/tasks/CH4.3b1.md) added
-`helmholtz_accuracy::Case::diagonal_costs` (`HelmholtzFmmBuilder::diagonal_costs`, `None` in
-`Case::new`) and `Row::diagonal_model` (per level k a, the bound's classes, and the rule's modelled
-seconds of the level by the form, by RCR and by the waves on the agreed shape), and to the example
-`--diagonal auto` (the column "M2L" ending `/diagauto`) and, with `--levels`, a table "Time rule".
-`tests/helmholtz_accuracy.rs` (`check_diagonal`) checks an `auto` row on W1 at kD = 30.
-`tools/helmholtz/ch4-3b1-runs.sh` runs the task's stages, `ch4-3b1-fit.py` fits the costs. Its
-report is `results/helmholtz-ch4-3b1.md`.
-
-Helmholtz CH4.3b2a (the time rule at matched accuracy; docs/helmholtz/tasks/CH4.3b2a.md) added
-`helmholtz_accuracy::{FORM_COSTS, RCR_COSTS}` (time-rule costs that force the form and RCR on
-every level the rule reaches where a class passes) and `Row::{diagonal_costs,
-taken_from_waves}`, `Row::diagonal_model` at the degree as run (a raised level's p_w), and to the
-example `--diagonal-costs machine|form|rcr,…` (each `auto` run with each; the column "M2L" ending
-`/diagauto:form` or `/diagauto:rcr`) and the choice on a level with waves in the table "Time
-rule".
-`tests/helmholtz_accuracy.rs` (`check_diagonal`) checks both forced costs under Auto at 10⁻⁷ on W1
-at kD = 30. `tools/helmholtz/ch4-3b2a-runs.sh` runs the task's stages, `ch4-3b2a-tables.py`
-makes the report's tables. Its report is `results/helmholtz-ch4-3b2a.md`.
-
-Helmholtz CH4.3b2b (the V rule after the plan; docs/helmholtz/tasks/CH4.3b2b.md) added
-`helmholtz_accuracy::Case::v_after_plan` (`HelmholtzFmmBuilder::v_after_plan`, `VAfterPlan::Off` in
-`Case::new`) and `Row::{v_after_plan, v_crossovers, replanned}` (per level the V crossover before
-and after the plan; whether the plan was built again), the build part "replan", and to the example
-`--v-after-plan off|taken|all,…` (each `--near-v cost` run at each, `taken` only with `--diagonal
-auto`; the column "M2L" ending `/vafter` or `/vafterall`) and two last columns of "Near pairs" (the
-crossovers per level; "replanned" on the run's row). `tests/helmholtz_accuracy.rs` (`check_diagonal`)
-checks `AllLevels` under the defaults at 10⁻⁷ on W1 at kD = 30, with NEON's V costs named
-(`Case::v_costs`, `HelmholtzFmmBuilder::v_costs`; on x86's the first plan leaves nothing to raise). `tools/helmholtz/ch4-3b2b-runs.sh`
-runs the task's stages (`errors`, `w1`, `w3`, `reverse`), `ch4-3b2b-tables.py` makes the report's
-tables. Its report is `results/helmholtz-ch4-3b2b.md`.
-
-Helmholtz CH4.3b2d (the V rule's price per box on raised levels; docs/helmholtz/tasks/CH4.3b2d.md)
-added `helmholtz_accuracy::Case::v_raised_price` (`HelmholtzFmmBuilder::v_raised_price`, `None` in
-`Case::new`, the library's) and `Row::{v_raised_price, raised_v_shapes}` (as built; per level the
-leaves and V entries counted before the plan), and to the example `--v-raised pair|box,…` (each
-`--near-v cost` run at each, outside `--v-after-plan`'s loop; the column "M2L" ending `/vbox` per
-box), `--v-after-plan raised` (`/vafterraised`) and a last column of "Near pairs" (the counts per
-level). `tests/helmholtz_accuracy.rs` (`check_diagonal`) checks `PerBox` under the defaults at 10⁻⁷
-on W1 at kD = 30 (one plan, counts only on raised levels, a crossover risen, the errors within
-1.1×, the library's default `PerBox`'s output); CH4.3b2b's `AllLevels` check there names
-`PerPair`. `tools/helmholtz/ch4-3b2d-runs.sh` runs the task's stages (`smoke`, `w1`, `w3`, `reverse`),
-`ch4-3b2d-tables.py` makes the report's tables (`runs`, `levels`, `summary`). Its report is
-`results/helmholtz-ch4-3b2d.md`.
-
-Helmholtz CH4.3c2 (the high-frequency degrees refitted; docs/helmholtz/tasks/CH4.3c2.md) added
-to `helmholtz_calibration` CH3.3's level scans as data (`CH3_3_LEVELS`, `ch3_3_level_points`),
-`BranchForm` (`Linear`, `LinearOffset`, `Full`: the excess over x per x^{1/3} linear in L, with an
-offset d, and with C (ln 1/ε)^{2/3} beside), `cap_grid` and `fit_branch` (the least total excess
-that covers the points, optionally at most a cap's rule on `cap_grid`); `Case::degree_rule`
-(`HelmholtzFmmBuilder::degree_rule`, `None` in `Case::new`, the library's); to `helmholtz_calibrate`
-the mode `refit <files…>` (CH3.3's points and the files' `point: level` lines with x > 4, every
-form and the capped ones, a table of constants and one of the points); and `--rule
-calibrated|ch3-3` to `helmholtz_accuracy` (beside `s7`) and `helmholtz_boxes` (the degrees "CH3.3
-ε = …"; there also `--rule γ,α,β,C,a,b,d[,cap]`, a rule by its constants). `tools/helmholtz/ch4-3c2-runs.sh`
-runs the task's scans and verifications, `ch4-3c2-pairs.py` the pair evidence from spike S7's
-curves, `ch4-3c2-tables.py` the report's tables. Its report is `results/helmholtz-ch4-3c2.md`.
-
-Helmholtz CH4.3c3 (the constant density in the calibration; docs/helmholtz/tasks/CH4.3c3.md)
-added `helmholtz_calibrate --density random|planewave|constant` (`Case::density`; the header's
-"Density:" line), `helmholtz_calibration::{point_workload, PointLine}` (a `point:` line's workload
-field carries a density other than the random charges as `W1/constant`, so `fit` and `refit` read
-old and new files alike; unit-tested), and to `refit` CH4.3c2's fit and rule (`DegreeRule::CH4_3C2`)
-and the default as rules, the refit under the least raised cap (CH3.3's branch with its coefficient
-raised by 0.01 from 0.80 to the first that admits a covering fit, at most `MAX_CAP` 1.20) and a
-margin table of the points of another density; `--rule ch4-3c2` in `helmholtz_accuracy` and
-`helmholtz_boxes`. `tools/helmholtz/ch4-3c3-runs.sh` runs the task's scans (`scans`, `scans-low`)
-and verifications (`verify-w1`, `verify-matrix`, `verify-w1-all`, `times`), `ch4-3c3-tables.py`
-makes the report's tables (`scans`, `margin`, `matrix`). Its report is
-`results/helmholtz-ch4-3c3.md`.
-
-Helmholtz CH4.3b2c (the diagonal form's time rule by default; docs/helmholtz/tasks/CH4.3b2c.md)
-changed no harness code: the library's default is `HelmholtzDiagonal::Auto` since, and
-`Case::new` and the example's `--diagonal` keep `off` named, so that the earlier reports' runs
-repeat. `tools/helmholtz/ch4-3b2c-runs.sh` runs the task's stages (`w1`, `w3`, `reverse`, `repeat`,
-`ranks`), `ch4-3b2c-tables.py` makes the report's tables (CH4.3b2a's `errors`, `choices` and
-`summary`, and `build`, `repeat`, `order`). Its report is `results/helmholtz-ch4-3b2c.md`.
-
-Helmholtz CH4.3e (c_leaf re-decided with the time rule; docs/helmholtz/tasks/CH4.3e.md) changed
-no harness code: `tools/helmholtz/ch4-3e-runs.sh` runs W1–W3 under the library's defaults named
-(`--diagonal auto --diagonal-build interpolated`) at `--c-leaf 1,2,4,8` and reversed (`fwd-*`,
-`rev-*`; stages `w1`, `w2`, `w3`, `large`), and `ch4-3e-tables.py` makes the report's tables
-(`census`: the occupied leaves on the levels whose M2L is the form or RCR at k a ≥ 2.8, from the
-column "M2L" and the tables "Time rule", "Leaves" and "Leaf operators", with the W and X
-interactions touching them; `summary`, `cases`, `errors`). Its report is
-`results/helmholtz-ch4-3e.md`.
-
-Helmholtz CH4.4a (the kD sweep beside FMM3D; docs/helmholtz/tasks/CH4.4a.md) added
-`helmholtz_accuracy::Case::defaults` (every setting the library's default: `HelmholtzM2l::Auto`,
-`HelmholtzDiagonal::Auto` with `DEFAULT_DIAGONAL_BUILD`, the V, W and X rules of the cost model;
-`Case::new` keeps its named settings), `Row::memory` (`Memory`: the FMM's resident growth over its
-build and evaluations, per rank the peak `VmHWM` after `reset_peak_resident` wrote `5` to
-`/proc/self/clear_refs` less `VmRSS` then, the largest rank's and the sums; `None` on macOS) and
-`helmholtz_fmm3d::maxrss` (FMM3D's peak per eps from the driver's log); to the `helmholtz_fmm3d`
-example `--settings harness|defaults`, `--density`, a last column "memory GB", a table "Build",
-the levels in the log and a failed FMM3D run (no output file) reported as a row; the
-`helmholtz_accuracy` example's last line says on Linux that the peak is reset before each build. `tests/helmholtz_accuracy.rs` (`check_defaults`) holds `Case::defaults` to an
-FMM built by `HelmholtzFmmBuilder::new` with nothing else set, bit for bit. `tools/fmm3d/run.sh
-helmholtz` takes `<workload>@<kD>/<density>`, `H_SETTINGS` and FMM3D's memory per eps (`tools/fmm3d/maxrss.py`);
-`tools/helmholtz/ch4-4a-runs.sh` runs the task's stages, `ch4-4a-tables.py` makes the report's
-tables. Its report is `results/helmholtz-ch4-4a.md`. The one-rank debug run of
-`tests/helmholtz_accuracy.rs` took 437.8 s on the M6 at load 19–24 (16 s at opt-level 1), not
-comparable with CH4.0e's 246 s at load 2–3. The growth counts only pages the process did not
-hold at the reset, so an FMM after other work in one process (the test's later checks, the
-example's second ε) can reuse pages the allocator kept and grow less, even 0: since
-2026-11-27 (a flake of `growth_max > 0` on main's CI) `check_defaults` holds the FMM's columns
-to consistency and the peak itself to a 128 MiB probe (`check_peak_probe`).
-
-Helmholtz CH4.4b (the crosscheck mapped to levels and classes; docs/helmholtz/tasks/CH4.4b.md)
-added `helmholtz_accuracy::Case::m2l_overrides` (`HelmholtzFmmBuilder::m2l_overrides`, empty in
-`Case::new` and `Case::defaults`), `helmholtz_boxes::{Reference::extend, class_ratios,
-threshold_decade}` (unit-tested: `extend` bit for bit `Reference::at` of the union, the ratios'
-passing classes `diagonal_rule_classes`'), and to the `helmholtz_boxes` example `--m2l defaults`
-(`Case::defaults`), `--study levels` under it by overrides (one level raised and on RCR, every
-other level the defaults'; CH4.0b's named degrees under `rotation` and `default`), `--study m2l`
-(each level whose M2L is not RCR on RCR at its degree as run, the form's classes by decade of
-E/(θ ε) on RCR, `--class-runs` each class of the first decade), `--refine n` (every point of the
-n worst boxes in the reference), `--refine-faces` (every point of the boxes at the centres of the
-domain's faces, W1's tangent points), `--refine-cells i,j,k;…` (of named boxes), `--all-levels`
-(the level study raises the levels without V pairs too), `--raise-by d,…`, `--raise-levels l,…|v`
-and `--raise-together` (levels' degrees raised under the defaults' M2L, one at a time or at once),
-`--reference-cache dir` (the sampled reference shared by a case's ε),
-and the tables "Levels as run", "The M2L's parts" and an M2L-parts column of the worst boxes.
-`tools/helmholtz/ch4-4b-runs.sh` runs the task's stages, `ch4-4b-tables.py` makes the report's
-tables. Its report is `results/helmholtz-ch4-4b.md`.
-
-Helmholtz CH4.5 (host performance against FMM3D at matched accuracy;
-docs/helmholtz/tasks/CH4.5.md) added `helmholtz_fmm3d::tree_seconds` (FMM3D's setup, timed
-apart by the driver: the `tree_s=` field of its `helmholtz:` line; unit-tested beside
-`seconds`), to the `helmholtz_fmm3d` example `compare --evaluations n` (`Case::evaluations`, the
-row the last evaluation's, the first's in the log and in a last column "first evaluation" of
-"Build") and `--c-leaf c` (`Case::c_leaf`), our times to the millisecond (0.1 ms in "Build"),
-and to `errors` a failed run as a row and the columns "tree s" and "memory GB".
-`tools/helmholtz/ch4-5-runs.sh` runs the task's stages (`grid`, `ours`, `cleaf`, `time`,
-`bind`), `ch4-5-tables.py` makes the matches (closest and one-sided), the eps lists and the
-report's tables. Its report is `results/helmholtz-ch4-5.md`.
-
-Helmholtz CH4.8a (the constant density on W2, mapped; docs/helmholtz/tasks/CH4.8a.md) changed no
-harness code: `tools/helmholtz/ch4-8a-runs.sh` runs `helmholtz_boxes` under the defaults and
-candidate rules (`--rule γ,…`), `ch4-8a-tables.py` makes the report's tables. Its report is
-`results/helmholtz-ch4-8a.md`. Helmholtz CH4.8b (its remedy the default;
-docs/helmholtz/tasks/CH4.8b.md) added `--rule ch4-3c3` (`DegreeRule::CH4_3C3`, the default before
-CH4.8b's margin) to `helmholtz_accuracy` and `helmholtz_boxes` (whose `--rule γ,…` takes a ninth
-constant, the margin, 0 unless named) and `--rule calibrated|ch4-3c3` to `helmholtz_fmm3d compare`
-(`Case::degree_rule`, named in the header). `tools/helmholtz/ch4-8b-runs.sh` runs the task's
-stages, `ch4-8b-tables.py` makes the report's tables. Its report is `results/helmholtz-ch4-8b.md`.
-
-Helmholtz CH4.6a2 (the φ step's time per level; docs/helmholtz/tasks/CH4.6a2.md) added the
-feature `rustfft` (passes tetraleaf-exec's through; off by default, so the default graph holds no
-rustfft; CI's `run-tests-rustfft` runs Clippy with it), `helmholtz_accuracy::Case::phi_step`
-(`HelmholtzFmmBuilder::phi_step`, `HelmholtzPhiStep::Product` in `Case::new` and
-`Case::defaults`, named always) and `Row::{phi_step, phi_steps}` (the setting as built; per level
-the step that ran, `HelmholtzOperator::phi_step_on`), and to the example `--phi-step
-product|rustfft,…` (each `--diagonal` run but `off` with each, inside `--diagonal-build`'s loop;
-`rustfft` refused before MPI starts without the feature; the column "M2L" ending `/rustfft`), a
-line "φ step:" under the machine's (rustfft's version and the CPU features it dispatches on) and a
-last column "φ" of "Diagonal M2L". `tests/helmholtz_accuracy.rs` (`check_diagonal`) checks the
-steps as built, and with the feature rustfft on every diagonal level with the product's classes
-and pairs, errors within 1.01× and threads bit for bit. `tools/helmholtz/ch4-6a2-runs.sh` runs
-the task's stages (`smoke`, `levels`, `waves`, `ffts`: spike S9's `times` at the levels' degrees),
-`ch4-6a2-tables.py` makes the report's tables (`runs`, `levels`, `smooth`, `rule`). Its report is
-`results/helmholtz-ch4-6a2.md`.
-
-Helmholtz CH4.9a1 (a leaf point's P2M and L2P time by part; docs/helmholtz/tasks/CH4.9a1.md)
-added to `helmholtz_accuracy --levels` a table "Translations and leaf expansions" (per level P2M,
-M2M, L2L and L2P from `Row::kind_seconds`, already collected since CH4.0d3; `check_leaves` asserts
-P2M and L2P on every level with occupied leaves and M2M and L2L somewhere), and the
-`helmholtz_leaf` example (MPI-free, not registered; it times): per degree and k̂ on one thread,
-`tetraleaf_ref::helmholtz::leaf::{p2m, l2p}` per point in the leaf frame `Densities` uses, and their
-parts apart (`bessel_j`, `harmonics`, the factor's `exp`, the sum; `bessel_j` with derivatives and
-`harmonics_derivatives` for L2P with gradients), the parts checked to reassemble the reference's
-multipole bit for bit before any timing. `tools/helmholtz/ch4-9a1-runs.sh` runs it (`smoke`,
-`parts`), `ch4-9a1-tables.py` makes the report's tables (`shares`, `summary`). Its report is
-`results/helmholtz-ch4-9a1.md`.
-
-Helmholtz CH4.9a2a (the leaf harmonics and the real radial functions; docs/helmholtz/tasks/CH4.9a2a.md)
-added to `helmholtz_leaf` `--lanes 1|4|8|16` and, per case, `tetraleaf_math::orthonormal::LeafHarmonics`
-(`values` and `columns`) and `radial::bessel_j_real` over the same points B at a time, checked first
-(the radial values `bessel_j`'s bits but for flushed ones, the harmonics' largest difference in the
-contract's units), the reference's sum loop on the routines' own values of 16 points, and the
-projected P2M per point; the new
-columns follow CH4.9a1's. `tools/helmholtz/ch4-9a2a-runs.sh` runs it (`smoke`, `parts`, `lanes`),
-`ch4-9a2a-tables.py` makes the report's tables (`summary`, `cases`, `lanes`). Its report is
-`results/helmholtz-ch4-9a2a.md`.
-
-Helmholtz CH4.9a2b (P2M by the batched kernel; docs/helmholtz/tasks/CH4.9a2b.md) added
-`helmholtz_accuracy::Case::reference_leaves` (`HelmholtzFmmBuilder::reference_leaves`, `false` in
-`Case::new` and `Case::defaults`) and `Row::p2m_batched`, the example's `--leaves kernel|reference`
-(the column "P2P" ending `/ref-p2m` where an ISA's P2P ran with the reference's P2M), and to
-`helmholtz_leaf` the kernel per point over the batch as one leaf (`tetraleaf_tables::helmholtz::leaf::
-LeafP2m`, checked against the reference first; its ratio to the reference and the projection, and
-its sum's part). `tools/helmholtz/ch4-9a2b-runs.sh` runs the task's stages (`smoke`, `levels`,
-`worst`, `parts`), `ch4-9a2b-tables.py` makes the report's tables (`runs`, `levels`, `worst`,
-`parts`). Its report is `results/helmholtz-ch4-9a2b.md`.
-
-Helmholtz CH4.9b2 (L2P with gradients by the batched kernel; docs/helmholtz/tasks/CH4.9b2.md) renamed
-`Row::p2m_batched` to `Row::leaves_batched` (`reference_leaves` now gives the reference's P2M and L2P;
-the column "P2P" ends `/ref-leaves`, `/ref-p2m` before) and added to `helmholtz_leaf` the L2P kernel
-per point without and with gradients over the batch as one leaf (`LeafL2p`, checked against the
-reference first, "L2P kernel check"), its ratios to the reference and the projection, and "∇ kernel
-sum" (the kernel with gradients less its routines' parts) in ns per term and GFLOP/s by the sum's
-(p + 1) (12.5 p + 8) operations (`l2p_sum_flops`). `tools/helmholtz/ch4-9b2-runs.sh` runs the task's
-stages (`smoke`, `levels`, `worst`, `parts`, `native`: `parts` from a `-C target-cpu=native` build),
-`ch4-9b2-tables.py` makes the report's tables (`runs`, `levels`, `worst`, `parts`, `native`). Its
-report is `results/helmholtz-ch4-9b2.md`.
-
-Helmholtz CH4.9b1 (the leaf harmonics' and the real radial functions' derivatives;
-docs/helmholtz/tasks/CH4.9b1.md) added to `helmholtz_leaf`, per case, `LeafHarmonics::derivative_columns`
-and `radial::bessel_j_real_derivatives` over the batch, checked first (the derivatives against
-`harmonics_derivatives` in the contract's units, the radial derivatives against `bessel_j`'s bits but
-beside flushed values), the reference's L2P sum with gradients on their values of 16 points, and the
-projected L2P with gradients per point. `tools/helmholtz/ch4-9b1-runs.sh` runs it (`smoke`, `parts`),
-`ch4-9b1-tables.py` makes the report's tables (`summary`, `cases`). Its report is
-`results/helmholtz-ch4-9b1.md`.
-
-Helmholtz CH2.1b (the Yukawa operator and FMM; docs/helmholtz/tasks/CH2.1b.md) added
-`helmholtz_workloads::Workload::W1n` (W1's sphere at a fixed N, the example's `w1:<n>`: Yukawa has
-no wavelength to set W1's N; at N = `w1_count(kd)` W1's points); Yukawa runs through the harness
-as `--kd 0 --kim κ` with no other change (the oracle's `direct_sum` at k = iκ is Yukawa's).
-`tests/helmholtz_accuracy.rs` runs `check_fmm` on two Yukawa cases. `tools/helmholtz/ch2-1b-runs.sh`
-runs the task's stages (`smoke`, `accuracy`, `determinism`, `dense`, `complex`, `checksums`,
-`time`), `ch2-1b-tables.py` makes the report's tables. Its report is `results/helmholtz-ch2-1b.md`.
-
-Helmholtz CH2.1e (Yukawa's batched L2P; docs/helmholtz/tasks/CH2.1e.md) changed no harness code
-(`helmholtz_leaf` names `LeafOutput::planes`, 2): `--leaves kernel|reference` now runs both leaf
-kernels or both references on Yukawa too. `tools/helmholtz/ch2-1e-runs.sh` runs the task's stages
-(CH2.1c's: `smoke`, `accuracy`, `worst`, `levels`), `ch2-1e-tables.py` makes the report's tables
-(`accuracy`, `worst`, `runs`, `levels`: L2P per level beside P2M). Its report is
-`results/helmholtz-ch2-1e.md`.
-
-Helmholtz CH2.2a (the RCR tables per level in a store; docs/helmholtz/tasks/CH2.2a.md) added
-`helmholtz_accuracy::Case::table_store` (`HelmholtzFmmBuilder::table_store`, `None` in `Case::new`
-and `Case::defaults`), `Row::{table_levels, table_store_bytes}` (`TableLevel`: per level k̂_l, p_l,
-q_l, the parts built and reused, their thread-seconds and the level's bytes, the largest rank's;
-the store's bytes), and to the example `--table-store MB` (one store for the launch, shared by the
-runs in order), `--kim` as a list (each kD with each Im kD) and a table "RCR tables by level" (with
-`--table-store` or `--levels`). `tests/helmholtz_accuracy.rs` (`check_table_store`) runs W1 at
-3,000 points, kD = 15 then 30, under Rotation and the defaults, each sharing a store: the
-storeless checksums and errors, and under Rotation every part of levels ≥ 3 reused at kD = 30.
-`tools/helmholtz/ch2-2a-runs.sh` runs the task's sweeps with and without a store
-(`smoke`, `real`, `rotation`, `yukawa`), `ch2-2a-tables.py` makes the report's tables (`sweep`,
-`levels`). Its report is `results/helmholtz-ch2-2a.md`.
-
-Helmholtz CH2.2b3b (every table family in the store, reported; docs/helmholtz/tasks/CH2.2b3b.md)
-added `helmholtz_accuracy::{TableFamily, FamilyTables}` and `Row::family_tables` (the waves', the
-matrices' and the diagonal form's builds per level, `HelmholtzFmm::{plane_wave_table_build,
-matrix_table_build, diagonal_table_build}` reduced over the ranks as `Row::table_levels` is, each
-with the store's bytes after that family's build), and to the example a table "M2L tables by level"
-(with `--table-store` or `--levels`: a row per run, family and level with a part; k̂_l, p and q the
-level's) and the docs of `--table-store` (every family counts against its cap, in the builds' LRU
-order). `tests/helmholtz_accuracy.rs` (`check_family_tables`) runs W1 at 3,000 points under
-Batched, PlaneWave and Rotation with the form, each sharing a store over kD = 15, 30, 30: the parts
-exactly on the levels each family's M2L runs on, the storeless parts and bytes, the octave and the
-same k again from the store, the storeless checksums. `tools/helmholtz/ch2-2b3b-runs.sh` runs the
-task's sweeps (`smoke`, `real`, `repeat`, `families`, `capped`), `ch2-2b3b-tables.py` makes the
-report's tables (`sweep`, `levels`, `families`, `capped`). Its report is
-`results/helmholtz-ch2-2b3b.md`. The one-rank debug run of `tests/helmholtz_accuracy.rs` at opt-level 0
-took 385 s on the M6 at load about 2, against `main`'s 337 s at load 2–4.5 (Batched within 128 MiB and
-one oracle per kD keep the check's cost there).
-
-Helmholtz CH2.2c (one store build per operator; docs/helmholtz/tasks/CH2.2c.md) took
-`Row::table_store_bytes` from `HelmholtzFmm::table_store_bytes` (the store after the operator's one
-store build, with its eviction; the largest rank's), so the "RCR tables by level" table's "store MB"
-is the store after the run under a cap too, and the families' "store MB" are inside the build;
-`check_family_tables` holds it to this rank's store. `tools/helmholtz/ch2-2b3b-runs.sh real capped`
-reruns CH2.2b3b's sweeps; the report is `results/helmholtz-ch2-2c.md`.
-
-Helmholtz CH2.3c (θ_D calibrated and pruning by default; docs/helmholtz/tasks/CH2.3c.md) added
-`helmholtz_accuracy::Case::pruning` (`Some(Pruning::Off)` in `Case::new`, named so that the earlier
-Yukawa runs repeat; `None` in `Case::defaults`, the library's) and `Row::{pruning, pruned_levels,
-remote_multipoles_by_level}` (as built; the multipoles each rank reads from other ranks by level,
-summed: on pruned levels the zeros the exchanges still move), to the `helmholtz_accuracy` example
-`--pruning off|default|θ,…` (the innermost setting loop; the column "M2L" ending `/prune θ:n`) and a
-table "Pruning" (with `--pruning` named: θ_D, the coarsest occupied leaf level, the levels pruned,
-the remote multipoles and those on pruned levels, the pruned levels' RCR tables, the build, the
-evaluation, the errors), and to `helmholtz_boxes` `--pruning` and `--workload w1:<n>`.
-`tests/helmholtz_accuracy.rs` (`check_pruning`) checks the columns on W3 at 3,000 points, κD = 300.
-`tools/helmholtz/ch2-3c-runs.sh` runs the task's stages (`smoke`, `theta`, `large`, `deep`, `boxes`,
-`time`, `ranks`), `ch2-3c-tables.py` makes the report's tables. Its report is
-`results/helmholtz-ch2-3c.md`.
-
-Helmholtz CH2.3d1 (Yukawa's degrees measured, and a rule; docs/helmholtz/tasks/CH2.3d1.md) added
-`helmholtz_yukawa_pairs` (MPI-free: S7's chains C1 and C2 on `tetraleaf_ref`'s Yukawa operators over
-the 16 V classes, two placements and two draws, in three scales: near, the same sources' field at the
-targets moved into the face-adjacent box; kernel, √n_t ‖q‖₂ K at a box width; own, S7's norm; with
-`curves` on `helmholtz_calibration::Curve`) and its example (`--ka`, `--eps`, `--chain`,
-`--max-degree`, `--threads`; `pair:` lines), and to `helmholtz_calibrate` Yukawa's level scans (x =
-κ a, from degree 1, the `point:` kind `yukawa`, which `fit` and `refit` leave out), `--workload
-w1:<n>` and `--leaf-size n` (the workload field ending `@n<n>`); `--rule ch2-3d1`
-(`DegreeRule::CH2_3D1`) in `helmholtz_accuracy` and `helmholtz_boxes`. `tests/helmholtz_accuracy.rs`
-(`check_yukawa_rule`) runs W1 at 3,000 points, κD = 30, 10⁻⁶, 16-point leaves: the default on the
-plateau, the rule's `degree_for` per level, some level above the plateau, within ε.
-`tools/helmholtz/ch2-3d1-runs.sh` runs the task's stages (`smoke`, `scans` with `SCAN_ARGS`,
-`verify`), `ch2-3d1-tables.py` makes the report's tables and fits the term (`scans`, `fit`, `levels`,
-`pairs`, `verify`, `cost`). Its report is `results/helmholtz-ch2-3d1.md`.
-
-Helmholtz CH2.3d2 (Yukawa's degrees on the worst cases, and the default; docs/helmholtz/tasks/CH2.3d2.md)
-added `helmholtz_workloads::Workload::W2n` (W2's sphere at a fixed n, the cap at `refine` times the
-density: Yukawa has no wavelength to set W2's N; at n = `w1_count(kd)` and refine 10 W2's points) and
-`Workload::from_name` (the examples' `--workload` names in one place, replacing the four examples'
-copies; `w2:<n>` and `w2:<n>x<r>` added), and `--rule ch4-8b` (`DegreeRule::CH4_8B`, the default before
-CH2.3d2: Yukawa on the plateau) to `helmholtz_accuracy` and `helmholtz_boxes`; the library's default
-carries a Yukawa term since (CH2.3d1's, c₂ lowered from 0.15 to 0.10 for the box bound). `tests/helmholtz_accuracy.rs`
-(`check_yukawa_rule`) checks the default's degrees per level, `CH2_3D1` named its own (at most the
-default's) and `CH4_8B` on the plateau.
-`tools/helmholtz/common.py` gained `accuracy_worst`, `plateau`, `yukawa_degree` and `yukawa_points`
-(`ch2-3d1-tables.py` reads the last two from it, its tables byte-identical);
-`tools/helmholtz/ch2-3d2-runs.sh` runs the task's stages (`smoke`, `verify`, `boxes`, `scans`, `domain`,
-`time`), `ch2-3d2-tables.py` makes the report's tables (`verify`, `boxes`, `scans`, `wide`, `cost`,
-`time`). Its report is `results/helmholtz-ch2-3d2.md`.
-
-Helmholtz CH2.1d2 (Yukawa's exponential M2L; docs/helmholtz/tasks/CH2.1d2.md) added `planewave` to
-`helmholtz_boxes --m2l` (`Case::defaults` under `HelmholtzM2l::PlaneWave`, every other setting the
-library's) and `check_yukawa_plane_wave` to `tests/helmholtz_accuracy.rs` (W1 at 3,000 points, κD = 30,
-10⁻⁶: the rule's precision, a level with waves, the errors within 1.1× Rotation's and ε); Yukawa runs
-under `helmholtz_accuracy --m2l planewave` with no other change. `tools/helmholtz/ch2-1d2-runs.sh` runs
-the task's stages (`smoke`, `accuracy`, `worst`), `ch2-1d2-tables.py` makes the report's tables
-(`accuracy`, `summary`, `worst`). Its report is `results/helmholtz-ch2-1d2.md`.
-
-Helmholtz CH2.1d2b (Yukawa's waves by the degree rule's term's tolerance; docs/helmholtz/tasks/CH2.1d2b.md)
-added `helmholtz_accuracy::Row::plane_wave_tolerances` (per level the tolerance its waves read,
-`HelmholtzOperator::plane_wave_tolerance`) and a last column "waves ε" of `--levels`' table, and to
-`check_yukawa_plane_wave` the constant density on W1 at 3,000 points with 16-point leaves at κD = 3
-(each level's precision by its tolerance; ε's precision named printed beside: 16.8× Rotation's φ error on
-the M6, the term's 0.55×). `tools/helmholtz/ch2-1d2-runs.sh` gained the stage `real` (the near-Laplace
-trees on real k); CH2.1d2b reran its `accuracy`, `worst` (at D1's six ε) and `real` on the branch, and
-`ch2-1d2-tables.py` makes the tables. Its report is `results/helmholtz-ch2-1d2b.md`.
-
-Helmholtz CH2.1d3a (Auto's Batched rule on Yukawa; docs/helmholtz/tasks/CH2.1d3a.md) added Yukawa to
-`helmholtz_m2l` (`--k 0+κ̂`, k̂ = iκ̂: one real plane in and one real local out, Batched one call L += A M
-per offset, the transforms on one plane each; Dense's bytes by `level_bytes_for` one local plane).
-`tools/helmholtz/ch2-1d3a-runs.sh` runs the task's stages (`pairs`, `pairs-high`, `levels`,
-`levels-large`, `levels1`, `sweep`, `accuracy`, `time`, `worst`; one M2L setting per launch for every
-time read, A B B A; `GATE=1` the quiet gate on locust), `ch2-1d3a-tables.py` makes the report's tables
-(on `common.py`: `pairs`, the fit of m*; `levels`, each level's fastest method; `rule`, the constants'
-mirror on the levels; `sweep`, Auto's levels against the mirror and the levels' best; `time`, Auto over
-Rotation launch by launch; `accuracy`; `worst`, against an earlier run's `defaults` rows). Its report is
-`results/helmholtz-ch2-1d3a.md`.
-
-Helmholtz CH2.1d3b (Auto's waves on Yukawa by a cost model; docs/helmholtz/tasks/CH2.1d3b.md) added
-`helmholtz_accuracy::Row::yukawa_waves` (per level Auto's choice on Yukawa, `yukawa_wave_choice`) and a
-table "Yukawa's waves" in `--levels` (per candidate level: the degrees, the wave count, the V pairs, the
-cost model's waves and other M2L in seconds over ranks × threads, its choice, the M2L that ran and its
-seconds). On Yukawa the example's `auto` is CH2.1d3a's rule (the waves named off) and `auto-pw` the cost
-model (the library's default). `tools/helmholtz/ch2-1d3b-runs.sh` runs the task's stages (`levels`,
-`sweep`, `sweep-large`, `accuracy`, `time`, `worst`), `ch2-1d3b-tables.py` fits the model (`fit`, with
-held-out directories) and makes the report's tables (`choice`, `sweep`, `time`, `accuracy`, `worst`). Its
-report is `results/helmholtz-ch2-1d3b.md`.
-
-Helmholtz CH2.1d3c1 (Yukawa's near-rule constants; docs/helmholtz/tasks/CH2.1d3c1.md) added
-`helmholtz_accuracy::Case::wx_costs` (`HelmholtzFmmBuilder::wx_costs`, `None` in `Case::new` and
-`Case::defaults`, the machine class's for k's kind) and `Row::{wx_crossovers, near_costs_named}` (the
-agreed W and X crossovers per level; whether `Case::v_costs` or `wx_costs` was named), and to the example
-`--near-costs machine|complex,…` (the complex path's constants of `Isa::detect`'s class named; innermost,
-beside `--pruning`; the column "M2L" ending `/nearcx`). `tests/helmholtz_accuracy.rs` (`check_near_costs`)
-runs Yukawa's W4 clusters at κD = 10 under the defaults: the W and X crossovers by hand from Yukawa's
-constants and from the complex path's named, both within 1.1× the rules off's errors.
-`tools/helmholtz/ch2-1d3c1-runs.sh` runs the task's stages (`calibrate`, `potential`, `accuracy`, `time`,
-`large`, `worst`), `ch2-1d3c1-tables.py` fits the constants (`fit`, `potential`) and makes the report's
-tables (`time`, `accuracy`, `worst`). Its report is `results/helmholtz-ch2-1d3c1.md`.
-
-Helmholtz CH2.1d3c2 (the V rule on Yukawa priced by the M2L run; docs/helmholtz/tasks/CH2.1d3c2.md) added
-`helmholtz_accuracy::Case::yukawa_v_price` (`HelmholtzFmmBuilder::yukawa_v_price`, `None` in `Case::new` and
-`Case::defaults`, the library's) and `Row::{yukawa_v_price, yukawa_replanned, yukawa_planned_m2l}`, to the
-`helmholtz_accuracy` example `--yukawa-v before|chosen,…` (each `--near-v cost` run at each, innermost; the
-column "M2L" ending `/vchosen`, `/vchosen2` with the second plan) and to `helmholtz_boxes` `--yukawa-v
-before|chosen` (every run). `tests/helmholtz_accuracy.rs` (`check_near_costs`) checks `Before` by default and
-`Chosen` on Yukawa's clusters at κD = 10 (its M2L per level reported, `Before`'s checksum without a second
-plan, within ε). `tools/helmholtz/ch2-1d3c2-runs.sh` runs the task's stages (`accuracy`, `fixed`, `time`,
-`sweep`, `sweep-large`, `worst`; its gate leaves out this user's FMM launches, which Open MPI 5's `prterun`
-starts outside the launch's process group), `ch2-1d3c2-tables.py` makes the report's tables (`time`, `sweep`,
-`accuracy`, `fixed`, `worst`). Its report is `results/helmholtz-ch2-1d3c2.md`.
-
-Helmholtz CH2.5 (Yukawa beside FMM3D; docs/helmholtz/tasks/CH2.5.md) added `--leaf-size n` to
-`helmholtz_fmm3d compare` (`Case::max_points_per_leaf`, a line "Leaf size:" under the header) and a
-Yukawa case to `check_fmm3d_measures` (W1's sphere at 2,000 points, κD = 30, real charges,
-`Case::defaults` at 10⁻⁶: the problem file's charges real, the crosscheck against the direct sum at
-every point equal to our errors). `tools/fmm3d/run.sh helmholtz` takes a purely imaginary kD
-(`<workload>@i<κD>`), `H_CHARGES` and `H_LEAF_SIZE`; `tools/helmholtz/ch2-5-runs.sh` runs the task's
-stages (`smoke`, `gate-w1`, `gate-w3`, `worst`, `controls`), `ch2-5-tables.py` makes the report's
-tables (`gate`, `cross`, `time`). Its report is `results/helmholtz-ch2-5.md`.
-
-Since Phase 3, building this crate, and so `cargo test -p tetraleaf-validate`, needs an MPI
-installation. Tests that run an FMM initialise MPI, at most one test per test
-executable (`tests/fmm_accuracy.rs`; `tests/helmholtz_accuracy.rs`; `tests/scaling.rs`, the smoke run of the `scaling`
-core; `tests/device_fmm.rs`, feature `cpu`, the smoke run of the `device_fmm` core on the
-CPU runtime). Tests that run P2P kernels only
-(`tests/p2p_kernels.rs`) need no MPI initialisation. Device results of a phase are kept
-as one Markdown report under `results/` (Phase 4: `results/phase4-m3max.md`; Phase 5:
-`results/phase5-m3max.md` and `results/phase5-gh200.md`; Phase 5N:
-`results/phase5n-kathleen.md`; Phase 5S: one per task, `results/phase5s-<task>.md`), never
-as CSV or raw output
-beside it.
-
-Anything else (criterion, rand, plotting) needs a note in the PR.
+tetraleaf-math, tetraleaf-ref, tetraleaf-tables, tetraleaf-exec (and so `mpi`), tetraleaf-simd,
+tetraleaf-octree (the leaf rule's trees), tetraleaf-kernels (optional, feature `gpu`), all through
+[workspace.dependencies]; the features `gpu`, `cpu`, `metal`, `cuda` and `rustfft` pass through to
+tetraleaf-exec and tetraleaf-kernels, so the default graph holds no rustfft. Anything else (criterion,
+rand, plotting) needs a note in the PR.
 
 ## Test oracle
-`tetraleaf_ref::p2p::direct_sum` for every accuracy figure; hand-made examples for the
-metrics.
+- `tetraleaf_ref::p2p::direct_sum` (with `direct_sum_dipoles`) for every Laplace accuracy figure;
+  `tetraleaf_ref::helmholtz::p2p::direct_sum` in f64 for every Helmholtz one.
+- Hand-made examples for the metrics.
+- For determinism, the rank-invariant checksum (`helmholtz_accuracy::checksum`) across thread and rank
+  counts, and the one-rank reference (`scaling`); for `helmholtz_boxes`, `helmholtz_fmm3d`'s crosscheck.
+- In the per-pair and per-point examples, `tetraleaf_ref`'s operators (or Rotation, in
+  `helmholtz_m2l`), checked before any timing.
