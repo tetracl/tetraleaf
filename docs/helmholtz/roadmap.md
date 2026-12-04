@@ -7,12 +7,12 @@ Progress is logged in `docs/helmholtz/progress.md`; each task's plan is
 `docs/helmholtz/tasks/<ID>.md`; each milestone's gate report is
 `docs/helmholtz/gates/<milestone>.md`.
 
-Status (2026-12-04, after CHA.9a3): **H1, H2, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`,
+Status (2026-12-04, after CHA.8a): **H1, H2, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`,
 2026-11-19; `gates/H2.md`, 2026-12-04; `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H6.md`,
-2026-11-12). CHA.9a done: CHA.9a1–a3 cut `tetraleaf-exec/CLAUDE.md` (356 lines),
-`tetraleaf-validate/CLAUDE.md` (194) and `tetraleaf-tables/CLAUDE.md` (223) to their rules. Next on the
-list: item 16's CHA.8a (`tests/helmholtz_fmm.rs` split), then item 17, CH2.3f, then item 18 (H5). Eight H4
-tasks stay open off the list, and so do CH4.9c, CH6.1i, CH2.3e, CH2.3g, CH2.1d3d and CH2.1d3c3. The project was renamed tetraleaf on 2026-11-21. HR, H0, H5, H7, H8
+2026-11-12). Item 16 done: CHA.9a cut the crate CLAUDE.md files to their rules, and CHA.8a split
+`tests/helmholtz_fmm.rs` into four MPI executables (the core, `helmholtz_m2l`, `helmholtz_near`,
+`helmholtz_yukawa`) over `tests/helmholtz_common/`. Next on the list: item 17, CH2.3f, then item 18 (H5).
+Eight H4 tasks stay open off the list, and so do CH4.9c, CH6.1i, CH2.3e, CH2.3g, CH2.1d3d and CH2.1d3c3. The project was renamed tetraleaf on 2026-11-21. HR, H0, H5, H7, H8
 and H9 are open; of H0, CH0.4, CH0.6 and CH0.9
 are done, and of H7, CH7.5a–c. The history of this line until H6.G is in
 `progress.md` and in this file's history (`git show 4b5b37f:docs/helmholtz/roadmap.md`); until H1.G
@@ -26,7 +26,7 @@ until CH4.9a2b in `git show 9401720:docs/helmholtz/roadmap.md`; until CH4.9b1 in
 c2ccf51:docs/helmholtz/roadmap.md`; until CH4.9b2 in `git show 2a65aa1:docs/helmholtz/roadmap.md`;
 until CH2.1a in `git show 72bcf40:docs/helmholtz/roadmap.md`; until CH2.1b in `git show
 2413c5b:docs/helmholtz/roadmap.md`; until CH2.1c in `git show b8d37fc:docs/helmholtz/roadmap.md`; until CH2.1e in `git show
-4f8027d:docs/helmholtz/roadmap.md`; until CH2.2a in `git show 49208e4:docs/helmholtz/roadmap.md`; until CH2.2b1 in `git show 63a7a4f:docs/helmholtz/roadmap.md`; until CH2.2b2 in `git show f47d676:docs/helmholtz/roadmap.md`; until CH2.2b3a in `git show 98ca266:docs/helmholtz/roadmap.md`; until CH2.2b3b in `git show 40814db:docs/helmholtz/roadmap.md`; until CH2.2c in `git show 394d928:docs/helmholtz/roadmap.md`; until CH2.3a in `git show 147fb28:docs/helmholtz/roadmap.md`; until CH2.3b in `git show 2f38ccf:docs/helmholtz/roadmap.md`; until CH2.1d2 in `git show db87412:docs/helmholtz/roadmap.md`; until CH2.1d3b in `git show 2d79dff:docs/helmholtz/roadmap.md`; until CH2.1d3c1 in `git show 81bd0c6:docs/helmholtz/roadmap.md`; until CH2.1d3c2 in `git show 78368d2:docs/helmholtz/roadmap.md`; until CH2.5 in `git show 3991d9d5:docs/helmholtz/roadmap.md`; until H2.G in `git show 719be362:docs/helmholtz/roadmap.md`; until CHA.9a1 in `git show 31163a28:docs/helmholtz/roadmap.md`; until CHA.9a2 in `git show 340c8665:docs/helmholtz/roadmap.md`; until CHA.9a3 in `git show c5331c30:docs/helmholtz/roadmap.md`.
+4f8027d:docs/helmholtz/roadmap.md`; until CH2.2a in `git show 49208e4:docs/helmholtz/roadmap.md`; until CH2.2b1 in `git show 63a7a4f:docs/helmholtz/roadmap.md`; until CH2.2b2 in `git show f47d676:docs/helmholtz/roadmap.md`; until CH2.2b3a in `git show 98ca266:docs/helmholtz/roadmap.md`; until CH2.2b3b in `git show 40814db:docs/helmholtz/roadmap.md`; until CH2.2c in `git show 394d928:docs/helmholtz/roadmap.md`; until CH2.3a in `git show 147fb28:docs/helmholtz/roadmap.md`; until CH2.3b in `git show 2f38ccf:docs/helmholtz/roadmap.md`; until CH2.1d2 in `git show db87412:docs/helmholtz/roadmap.md`; until CH2.1d3b in `git show 2d79dff:docs/helmholtz/roadmap.md`; until CH2.1d3c1 in `git show 81bd0c6:docs/helmholtz/roadmap.md`; until CH2.1d3c2 in `git show 78368d2:docs/helmholtz/roadmap.md`; until CH2.5 in `git show 3991d9d5:docs/helmholtz/roadmap.md`; until H2.G in `git show 719be362:docs/helmholtz/roadmap.md`; until CHA.9a1 in `git show 31163a28:docs/helmholtz/roadmap.md`; until CHA.9a2 in `git show 340c8665:docs/helmholtz/roadmap.md`; until CHA.9a3 in `git show c5331c30:docs/helmholtz/roadmap.md`; until CHA.8a in `git show f36be06c:docs/helmholtz/roadmap.md`.
 
 ## How `/next-task` reads this file
 
@@ -1215,7 +1215,7 @@ item is removed only where the task names it.
   K9, T1): the device examples' shared helpers (`time` and `warm_up`, byte-identical in three and four
   of `m2l_kernels.rs`, `rotation_kernels.rs`, `gemm_variants.rs`, `translation_kernels.rs`; the spike
   reference constants; `relative_l2`) in one `gpu`-gated module of tetraleaf-validate; the MPI tests'
-  `union`, `share` and `union_points` (`mpi_exec.rs`, `helmholtz_fmm.rs`, `multi_rank.rs`,
+  `union`, `share` and `union_points` (`mpi_exec.rs`, `helmholtz_common/mod.rs`, `multi_rank.rs`,
   `device_ranks.rs`) in one place.
 - [ ] **CHA.5 The Helmholtz builder's measurement settings apart.** Review P2, P5. *Done
   when:* `HelmholtzFmmBuilder` shows the user's settings; the measurement settings
@@ -1281,13 +1281,11 @@ item is removed only where the task names it.
   (review 2026-11-24, T2: 4,826 lines, one `#[test]`). Moves only. *Done when:* bit for bit; within D9 with the
   placement checked (`-align-loops=64` where a time moves); one PR per file.
   *Machines:* locust, Kathleen. Also (the H2 gate's triage, the user, 2026-12-04: "Accept all (Recommended)"; review 2026-12-03, T2): `helmholtz_fmm.rs` split off as CHA.8a (6,979 lines at H2.G).
-- [ ] **CHA.8a `tests/helmholtz_fmm.rs` split.** Review 2026-12-03, T2 (CHA.8's first file, split
-  off). 6,979 lines behind one `#[test]` calling 49 checks, 130 s at one rank at opt-level 1 on the M6; a
-  failure hides the rest, and H5 adds checks. *Done when:* three or four MPI-owning executables (the
-  core, the M2L families, the near rules, Yukawa) over a shared `tests/helmholtz_common/`, each in
-  `run-mpi-tests.sh`'s list, CI's MPI jobs and `run-tests-rustfft` where it runs `helmholtz_fmm`, and the
-  root and crate CLAUDE.md files; every check kept, moves only; the jobs' times against their limits.
-  Added at H2.G (the user, 2026-12-04: "As above + CHA.8a"), on the priority list after CHA.9a.
+- [x] **CHA.8a `tests/helmholtz_fmm.rs` split.** Review 2026-12-03, T2. Record: `docs/helmholtz/tasks/CHA.8a.md`.
+  6,979 lines in one `#[test]` to four MPI executables (core 648 lines, M2L 1,994, near 857, Yukawa 1,490)
+  over `tests/helmholtz_common/` (2,185); moves only (`tools/helmholtz/cha-8a-check.py`: 101 items, 75
+  statements, the same 282 printed lines); in the MPI list and the CLAUDE.md files. Q1 (the user,
+  2026-12-04: "Q1 as recommended"): `run-tests-rustfft` runs `helmholtz_m2l` alone, the one with `check_phi_step`.
 - [ ] **CHA.9 Documentation of what is, not of how it came.** Review K1, L4. *Done when:*
   the rustdoc of public items says what the item does and why its default is what it is,
   the history in `progress.md` and the phase documents; each crate CLAUDE.md cut to its

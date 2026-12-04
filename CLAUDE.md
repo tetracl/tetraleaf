@@ -210,7 +210,9 @@ runner exceeded with `mpi_exec` at 4 ranks), the tests with `--test-threads=1 --
 `RUST_MIN_STACK=8388608` and the BLAS thread variables at 1; the run steps have their own
 `timeout-minutes`. It covers `tetraleaf-plan`'s `mpi_regressions`, `tetraleaf-exec`'s
 `mpi_exec`, `mpi_threading`, `invariance` (rank-count invariance, Phase 5S T2) and
-`helmholtz_fmm` (the Helmholtz FMM, Helmholtz CH3.1b), and the
+the Helmholtz FMM's four (Helmholtz CHA.8a: `helmholtz_fmm`, the core of Helmholtz CH3.1b;
+`helmholtz_m2l`, the M2L families; `helmholtz_near`, the near rules; `helmholtz_yukawa`, Yukawa;
+over `tetraleaf-exec/tests/helmholtz_common/`), and the
 seven registered tetraleaf-octree examples (`test_mpi_locally_essential` since Phase 5S T3). The runner's 4 vCPUs are 2 cores, so the ranks
 oversubscribe (`OMPI_MCA_rmaps_base_oversubscribe=1` for Open MPI 4,
 `PRTE_MCA_rmaps_default_mapping_policy=:oversubscribe` for Open MPI 5, which
@@ -234,9 +236,10 @@ Run it locally after any manifest change.
 A sixth job, `run-tests-rustfft` (Helmholtz CH4.6a1), builds tetraleaf-exec with its optional
 feature `rustfft` (the diagonal form's φ step by rustfft, pinned `=6.4.1`): Clippy with the
 feature (also of tetraleaf-validate, whose feature `rustfft` passes it through for the harness's
-`--phi-step`, Helmholtz CH4.6a2), the φ step's unit tests, and `helmholtz_fmm` built by `run-mpi-tests.sh` with
-`MPI_TESTS_ONLY=helmholtz_fmm MPI_TESTS_FEATURES=rustfft` and run at 1 and 2 ranks (the
-fingerprints' agreement). `run-licence-check` also fails if `cargo tree --workspace -e normal -i
+`--phi-step`, Helmholtz CH4.6a2), the φ step's unit tests, and `helmholtz_m2l`, the one Helmholtz
+FMM executable with a check under the feature (`check_phi_step`), built by `run-mpi-tests.sh` with
+`MPI_TESTS_ONLY=helmholtz_m2l MPI_TESTS_FEATURES=rustfft` and run at 1 and 2 ranks (the
+fingerprints' agreement; Helmholtz CHA.8a's question 1). `run-licence-check` also fails if `cargo tree --workspace -e normal -i
 rustfft` finds rustfft in the default graph.
 
 A separate workflow, `fftw-probe` (Helmholtz CHR.4), runs `tools/fftw/probe.sh` (the

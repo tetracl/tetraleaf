@@ -54,12 +54,17 @@ fi
 # T2 (P ranks against P/k for every divisor k, bit for bit; docs/design/scale-out.md
 # §5.1, §9.2); test_mpi_locally_essential the held keys and the partition map of T3
 # against brute force (§9.1); helmholtz_fmm the Helmholtz FMM of Helmholtz CH3.1b (the
-# direct sum, threads, PerPair and the one-rank FMM, bit for bit).
+# direct sum, threads, PerPair and the one-rank FMM, bit for bit), its core since Helmholtz
+# CHA.8a split it into four over tetraleaf-exec/tests/helmholtz_common/: helmholtz_m2l (the
+# M2L families), helmholtz_near (the near rules) and helmholtz_yukawa (Yukawa).
 TARGETS="test tetraleaf-plan mpi_regressions
 test tetraleaf-exec mpi_exec
 test tetraleaf-exec mpi_threading
 test tetraleaf-exec invariance
 test tetraleaf-exec helmholtz_fmm
+test tetraleaf-exec helmholtz_m2l
+test tetraleaf-exec helmholtz_near
+test tetraleaf-exec helmholtz_yukawa
 example tetraleaf-octree test_mpi_complete_tree
 example tetraleaf-octree test_mpi_global_bounding_box
 example tetraleaf-octree test_mpi_leaf_lookup

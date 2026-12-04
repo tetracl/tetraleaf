@@ -105,7 +105,7 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
   D8's waves, `HelmholtzDiagonal::Auto`, `DegreeRule::CALIBRATED` with Yukawa's term, pruning on Yukawa,
   the empty-box rule, `VNear::CostModel`, `WxNear::CostModel`, `VRaisedPrice::PerBox`,
   `DEFAULT_C_LEAF` (4) and `default_max_points_per_leaf(tolerance, isa)`; the operator's own defaults
-  before a setter are `Rotation` and the form `Off`. `tests/helmholtz_fmm.rs`'s `default_builder` names
+  before a setter are `Rotation` and the form `Off`. `tests/helmholtz_common/`'s `default_builder` names
   the settings before most default changes (the tree, the near rules, the form, pruning, the degree rule,
   Yukawa's waves), so that every check keeps its reference; other checks name the old setting where they
   need it (`check_plane_wave` the empty-box rule off, `check_v_after_plan` `PerPair`). `check_defaults`
@@ -152,7 +152,9 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
   `diagonal_times`) are clock reads only. Laplace's `KindTiming` is untouched by them.
 
 ## Features
-One line each: the module docs, the record, the main checks (in `tests/helmholtz_fmm.rs` unless named).
+One line each: the module docs, the record, the main checks (in the Helmholtz FMM's MPI executables
+unless named: `tests/helmholtz_fmm.rs`, `helmholtz_m2l.rs`, `helmholtz_near.rs`, `helmholtz_yukawa.rs`,
+or `helmholtz_common/` where two run it).
 Laplace (records in `docs/phaseN/`, reports in `tetraleaf-validate/results/`):
 - Threads (Phase 3 T10, C3.5): `operator`, "Threads"; `threading`.
 - Several ranks (Phase 5 T6, C5.1): `fmm`, "Several ranks"; `tests/mpi_exec.rs`, `tests/multi_rank.rs`.
@@ -223,19 +225,26 @@ The root rules apply ("MPI").
 - One MPI-initialising test per executable. At `Threading::Funneled`: `tests/mpi_exec.rs` (the
   scenario list), `accuracy.rs` (ignored C3.2 gate), `adaptive.rs` (ignored C3.3), `device_metal.rs`,
   `device_cuda.rs` (ignored), `multi_rank.rs` (ignored C5.1 host gate), `device_ranks.rs` (ignored C5.1
-  device gate), `invariance.rs`, `helmholtz_fmm.rs`, `dipoles.rs` (ignored); at `Single`:
+  device gate), `invariance.rs`, the Helmholtz FMM's four (`helmholtz_fmm.rs`, the core;
+  `helmholtz_m2l.rs`, `helmholtz_near.rs`, `helmholtz_yukawa.rs`), `dipoles.rs` (ignored); at `Single`:
   `mpi_threading.rs` (the error path of `threads`); at the default level: `device_fmm.rs` (ignored C4.8
   gate), `device_tune.rs`. Shared helpers: `tests/device_common/`, `tune_common/`, `shadow/`,
-  `kind_common/` (with `windows.rs`), `output_common/`. Operator and geometry tests
-  (`tests/operator/`, `tests/geometry/`, `tests/helmholtz/`) do not initialise MPI.
+  `kind_common/` (with `windows.rs`), `output_common/`, `helmholtz_common/` (the Helmholtz FMM's
+  scenarios, builders, comparisons, and in `checks.rs` and `m2l.rs` the checks two of its
+  executables run; declared with a scoped `allow(dead_code)`, each executable using a part). Operator
+  and geometry tests (`tests/operator/`, `tests/geometry/`, `tests/helmholtz/`) do not initialise MPI.
 - Laplace scenarios go into `tests/mpi_exec.rs`'s `cases`, not new `#[test]`s, and evaluate through
   `evaluate_threaded` (2, 4 and 8 threads bit for bit) or, for small ones only, `evaluate_every_kernel`
   (every ISA against `Reference`). Debug runs skip what exceeds `DEBUG_PLANE_BUDGET` and
   `DEBUG_VECTORS_BUDGET` (0.5 s, agreed) and name it; the release runs check it.
 - Large ignored tests get their own executable. A new Helmholtz check that runs more than a few seconds
-  goes into the test executable of its family, or a new executable of the family, not the largest one; `tests/helmholtz_fmm.rs` is one `#[test]` of about 7,000 lines and is being split
-  (CHA.8a). A new MPI executable is registered in `.github/scripts/run-mpi-tests.sh`'s list, CI's MPI
-  jobs and the root `CLAUDE.md`.
+  goes into the test executable of its family, or a new executable of the family, not the largest one.
+  The Helmholtz FMM's families (CHA.8a): the core (`helmholtz_fmm.rs`: the direct sum, kernels, leaf
+  operators, empty boxes, leaf sizes, defaults, vectors, errors), the M2L families (`helmholtz_m2l.rs`),
+  the near rules (`helmholtz_near.rs`), Yukawa (`helmholtz_yukawa.rs`); a check two of them run goes
+  into `helmholtz_common/`. A new MPI executable is registered in `.github/scripts/run-mpi-tests.sh`'s
+  list, CI's MPI jobs (and `run-tests-rustfft`'s `MPI_TESTS_ONLY`, now `helmholtz_m2l` alone, when it
+  holds a check under the feature `rustfft`) and the root `CLAUDE.md`.
 - Every scenario runs on every rank count, each rank passing its share (`share`, `distribute`). A test
   that needs a rank count says so on every rank and returns before any collective. Every error that
   depends on one rank's input is agreed by all ranks before the next collective. Write a multi-rank check
@@ -245,14 +254,16 @@ The root rules apply ("MPI").
   100 u_T relative L2, not bit for bit.
 - `tests/invariance.rs` (P ranks against P/k bit for bit) stays passing in every structural task: it is
   the oracle where no one-rank run fits; its at-scale form is `tetraleaf_validate::scaling::invariance`.
-- CI runs `mpi_exec`, `mpi_threading`, `invariance` and `helmholtz_fmm` at 2 and 4 ranks
-  (`run-tests-mpi`). 8 ranks and the ignored tests run by hand, under an external timeout
+- CI runs `mpi_exec`, `mpi_threading`, `invariance` and the four Helmholtz FMM executables at 2 and 4
+  ranks (`run-tests-mpi`). 8 ranks and the ignored tests run by hand, under an external timeout
   (`multi_rank` at 1, 2, 4 and 8 ranks in release; its module docs give the command).
 - Tests name their error measure (docs/phase1/README.md, "Error measures"; docs/phase3/README.md).
   Operators are compared with tetraleaf-ref in a dyadic domain for tight tolerances.
 - Keep the debug-mode test run under a minute; large-N checks go into `#[ignore]` tests or
-  tetraleaf-validate examples. `helmholtz_fmm` exceeds it (about 2,100 s at one rank, opt-level 0, on
-  the M6; about 130 s at opt-level 1): record its time at each change in the task record.
+  tetraleaf-validate examples. The Helmholtz FMM's executables exceed it (together about 2,100 s at
+  one rank, opt-level 0, on the M6 before CHA.8a; at opt-level 1 at CHA.8a, on a loaded M6: the core
+  9 s, `helmholtz_m2l` 66 s, `helmholtz_near` 13 s, `helmholtz_yukawa` 64 s): record their times at each
+  change in the task record.
 
 ## The device path
 Features `gpu` (`tetraleaf-kernels`) and `cpu`, `metal`, `cuda`, each enabling `gpu` and its backend;
@@ -290,7 +301,7 @@ and runs unchanged. Requirements 3–9 of docs/phase4/README.md; design docs/des
   `RUST_MIN_STACK=8388608 cargo test -p tetraleaf-exec --release -- --ignored`.
 - A change to `Fmm`, the moves or the evaluator: `tests/mpi_exec.rs` at 2, 4 and 8 ranks and the
   ignored `tests/multi_rank.rs` at 2, 4 and 8 in release, by hand under an external timeout.
-- A change to the Helmholtz FMM: `tests/helmholtz_fmm.rs` at 2 and 4 ranks (`run-mpi-tests.sh`), and
+- A change to the Helmholtz FMM: its four MPI executables at 2 and 4 ranks (`run-mpi-tests.sh`), and
   with `--features rustfft` where the φ step is touched (CI's `run-tests-rustfft`).
 - A change to the device path also:
   - `cargo clippy -p tetraleaf-exec --all-targets --features cpu,metal -- -D warnings`;

@@ -337,9 +337,10 @@ jobs:
   # the ranks talk over shared memory on the one node.
   # The diagonal form's φ step by rustfft, tetraleaf-exec's optional feature `rustfft`
   # (Helmholtz CH4.6a1; proposal §6.7, D7): Clippy with the feature, its unit tests (rustfft
-  # against the product, a box's bits in every batch and thread) and the Helmholtz FMM test
-  # with it at one rank and at 2 ranks (the agreement of the ranks' fingerprints: one rank's
-  # salted, every level on the product). The default jobs build without the feature.
+  # against the product, a box's bits in every batch and thread) and `helmholtz_m2l`, the one
+  # Helmholtz FMM test executable with a check under the feature (`check_phi_step`; Helmholtz
+  # CHA.8a), with it at one rank and at 2 ranks (the agreement of the ranks' fingerprints: one
+  # rank's salted, every level on the product). The default jobs build without the feature.
   run-tests-rustfft:
     name: run-tests-rustfft
     runs-on: ubuntu-latest
@@ -405,14 +406,14 @@ jobs:
       - name: The φ step's unit tests
         run: cargo test -p tetraleaf-exec --features rustfft --lib phi -- --show-output
 
-      - name: Build the Helmholtz FMM test with the feature
+      - name: Build the Helmholtz M2L tests with the feature
         timeout-minutes: 20
         env:
-          MPI_TESTS_ONLY: helmholtz_fmm
+          MPI_TESTS_ONLY: helmholtz_m2l
           MPI_TESTS_FEATURES: rustfft
         run: .github/scripts/run-mpi-tests.sh build "$RUNNER_TEMP/rustfft-executables.txt"
 
-      - name: Run it at 1 and 2 ranks
+      - name: Run them at 1 and 2 ranks
         timeout-minutes: 25
         env:
           OMPI_MCA_rmaps_base_oversubscribe: "1"
