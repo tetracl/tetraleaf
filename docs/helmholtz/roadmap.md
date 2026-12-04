@@ -127,7 +127,7 @@ as item 16 and CH2.3f as item 17, before H5 (item 18); CH2.3g off the list.
     CH2.3, the user on #274, 2026-11-28: "Q1 and Q2 as recommended"; CH2.1e added at CH2.1c, after
     it, the user on #275, 2026-11-28: "Q1 and Q2 as recommended"; CH2.2c added at CH2.2b3b, before
     CH2.3, the user on #281, 2026-11-29: "Q1 as recommended"); done, H2.G closed 2026-12-04
-16. CHA.9a The crate CLAUDE.md files cut to their rules (tetraleaf-exec's is cut off by the harness at
+16. CHA.9a (CHA.9a1–a3; split on 2026-12-04) The crate CLAUDE.md files cut to their rules (tetraleaf-exec's is cut off by the harness at
     line 1,703); CHA.8a `tests/helmholtz_fmm.rs` split into several MPI executables (added on 2026-12-04
     at the H2 gate; review 2026-12-03, K11 and T2)
 17. CH2.3f Yukawa's degree term under the M2L Auto runs (added on 2026-12-04 at the H2 gate; review
@@ -1310,7 +1310,15 @@ item is removed only where the task names it.
   with one line per feature naming its module docs and task record, the history in the task records and
   `progress.md`; tetraleaf-exec's first, then -validate's and -tables'; no rule lost (each removed
   paragraph's rule kept or named in the PR); documents only, one crate per PR. Added at H2.G (the user,
-  2026-12-04: "As above + CHA.8a"), on the priority list next.
+  2026-12-04: "As above + CHA.8a"), on the priority list next. Split on 2026-12-04 into CHA.9a1–a3, one
+  crate each, in that order.
+- [ ] **CHA.9a1 tetraleaf-exec's CLAUDE.md.** *Done when:* CHA.9a's *Done when* for
+  `tetraleaf-exec/CLAUDE.md` (1,915 lines): its rules and checks, one line per feature, the whole file
+  inside what the harness loads; each removed paragraph's rule kept or named in the PR. *Needs:* none.
+- [ ] **CHA.9a2 tetraleaf-validate's CLAUDE.md.** *Done when:* the same for
+  `tetraleaf-validate/CLAUDE.md` (1,027 lines). *Needs:* CHA.9a1 (its form).
+- [ ] **CHA.9a3 tetraleaf-tables' CLAUDE.md.** *Done when:* the same for `tetraleaf-tables/CLAUDE.md`
+  (522 lines). *Needs:* CHA.9a1.
 - [ ] **CHA.10 Housekeeping.** Review K2, U3. *Done when:* the one-off scripts of
   `tools/helmholtz/` and the task-named cases of `tools/scaling/run.sh` are apart from the
   living tools, each report's reproduction line still valid; `tetraleaf-octree/Cargo.toml` takes its
