@@ -304,14 +304,22 @@ at 10⁻⁶ with φ and ∇φ both within ε/2, consistent with Laplace: the gra
 degree.
 
 So p_l is calibrated empirically, as in C3.4, as a function of (k a_l, ε) and the operator,
-not per kD band: levels at kD and at 2kD then share one calibration. On Yukawa the rule also
+not per kD band: levels at kD and at 2kD then share one calibration (on Yukawa the term below
+also reads κ a₀, which scales with κD). On Yukawa the rule also
 reads κ a₀, κ times the domain's circumradius ((√3/2) κD): the misses there track the constant
 density's field norm, which damping shrinks by about κ a₀, not κ a_l. The default rule takes the
 plateau at ε_l = ε min(1, e^{0.10 κ a_l} / max(1, 0.5 κ a₀)), still a function of k, the domain
 and ε only (constraint 9), and the FMM's level scans bind over the pair evidence (amended at
 CH2.3d1, `tetraleaf-validate/results/helmholtz-ch2-3d1.md`, with e^{0.15 κ a_l}; amended at CH2.3d2,
 `tetraleaf-validate/results/helmholtz-ch2-3d2.md`: the default, with the damping's constant lowered
-to 0.10 to keep the constant density's worst box within Section 9.1's bound at κD 300–500). Spike S7 produces the
+to 0.10 to keep the constant density's worst box within Section 9.1's bound at κD 300–500). The term was
+calibrated with RCR's M2L on every level (CH2.3d1, CH2.3d2), before Auto took the exponential M2L on
+Yukawa (CH2.1d3b); the field-norm cause is our explanation, not measured, and RCR's own error under
+strong damping is a measured alternative (its error at κ = 22i exceeds the field it translates,
+`tetraleaf-validate/results/helmholtz-ch2-1d2.md` §2; at the same degrees the constant density's worst
+box at κD = 500 and 10⁻⁸ fell from 86.5 ε to 0.22 ε once the waves ran, `helmholtz-ch2-5.md` §4). a₀ is
+the circumradius of the FMM's domain, not of the points, so a larger named domain tightens the degrees
+(CH2.3d2 §7). CH2.3f rechecks the term under the M2L Auto runs (amended at H2.G). Spike S7 produces the
 first tables under realistic geometry; CH2.3, CH3.3 and CH4.3 confirm them in the full FMM.
 Calibration matters twice: it lowers the cost of the low-frequency levels, and on
 high-frequency levels a smaller P shortens the transfer functions and widens the range in
@@ -845,8 +853,11 @@ The Yukawa operator is the real case of the same code: real coefficients, real t
   and X lists are all dropped (empty M2L, M2P and P2L calls), the M2M and L2L calls above
   them are skipped, and the multipole and local buffers of those levels are zeroed, never
   read uninitialised. The test uses only κ, the widths and ε (constraint 9), so every rank
-  prunes the same levels. For large κ the coarse levels disappear, and with them the
-  replicated top's all-gather, the one term of the Phase 5S model that grows with P.
+  prunes the same levels. For large κ the coarse levels' calls, translations and tables
+  disappear; the plan and the exchanges still move their multipoles as zeros (8–33 % of the
+  remote multipoles on W3 at 10⁶ points and 40 ranks, `tetraleaf-validate/results/helmholtz-ch2-3c.md`
+  §5), so the replicated top's all-gather, the one term of the Phase 5S model that grows with P,
+  shrinks only once CH2.3e leaves them out (amended at H2.G).
 - **Real M2L**: every strategy of Section 5.3 applies in real arithmetic; the
   high-frequency regime does not occur.
 - **Scaling** above κ r_l ≈ 1 as in Section 3.4.
@@ -854,7 +865,8 @@ The Yukawa operator is the real case of the same code: real coefficients, real t
   κ a₀ and relaxed again on strongly damped levels, since ε is relative to the field's norm,
   which damping shrinks by about κ a₀ for the constant density (`DegreeRule::CALIBRATED`, the
   default since CH2.3d2, with c₂ = 0.10; CH2.3d1's c₂ = 0.15 kept as `DegreeRule::CH2_3D1`; amended
-  at CH2.3d1 and at CH2.3d2).
+  at CH2.3d1 and at CH2.3d2). Calibrated with RCR on every level; the cause is not measured, and RCR's
+  error under damping may be what the term compensates (Section 3.5; CH2.3f; amended at H2.G).
 
 Whether Yukawa is its own operator type or the wavenumber kind is a type parameter of one
 operator is decision D4 (Section 6.3). Signed off at CH2.1b (amended at CH2.1b): one operator, the
@@ -1615,8 +1627,11 @@ tetraleaf-validate/results/helmholtz-ch4-8b.md §1 and docs/helmholtz/gates/H4.m
 largest at the reference's targets, a sample maximum). ε is relative to ‖φ_ref‖, so a field that
 cancels at the targets (W1's constant density near kD = 2πn, where the single layer vanishes on the
 sphere) raises φ's relative error, and ∇φ is the safer measure there; which of φ and ∇φ is the safer
-measure depends on the field: under Yukawa, on the same density, it is φ, whose ‖∇φ‖ is small at the
-targets (CH2.5: FMM3D's ∇φ misses its eps by up to 33×, its φ within; amended at CH2.5). ε stays the relative ℓ2 tolerance, on which
+measure depends on the field: under Yukawa, on the same density, φ is the safer measure, since ‖∇φ‖ is
+small at the targets (CH2.5: FMM3D's ∇φ misses its eps by up to 33×, its φ within; amended at CH2.5;
+reworded at H2.G). Where the error lies in few boxes the sampled norm can sit an order below the
+all-target one (W1 at 10⁵ points with 16 per leaf, the constant density at κD = 300 and 10⁻⁶ under
+Yukawa: 0.0213 ε at the samples, 0.198 ε over all targets, `helmholtz-ch2-5.md` §4; amended at H2.G). ε stays the relative ℓ2 tolerance, on which
 the degree rule is calibrated; pointwise the errors reach 10–60 ε near box corners, where the
 truncation is largest (tetraleaf-validate/results/helmholtz-ch4-0b.md), and a worst box above
 100 ε within D1 is a finding as an ℓ2 miss is. CH4.4's "no error concentrated at a class
@@ -1845,7 +1860,7 @@ these.
 | D5 | Source types in the first release | charges, real and complex, with potentials and gradients; dipoles when C6.4 exists for Laplace |
 | D6 | Order of H4 and H6 | H6 first by default (Sections 7 and 10); H4 first only if D1 puts most of the work at kD of several hundred or more and loose tolerances |
 | D7 | Host back ends for the φ step | the product as the default and reference; FFTW through RLST 0.12 behind the optional `fftw` feature (CH4.6), with the GPL warning; rustfft as a fast default without FFTW if S9 shows it deterministic per box and faster than the product, decided per machine (Homebrew's FFTW on the M3 Max has no SIMD); all behind a trait internal to `tetraleaf-exec`, since RLST provides none (its DF4). Signed off at CH0.9 (2026-11-26, amended at CH0.9; Section 6.7): the product the default and reference on every machine; rustfft the one optional FFT back end (CH4.6a), with a check across ranks and the M6's times; FFTW (CHR.3, CH4.6b) kept, off the priority list. Amended at CH4.6a2 (2026-11-26): the M6's times not taken (the user: "Skip the M6"); rustfft on the product's grid; the time rule's costs the product's under either φ step |
-| D8 | Whether the exponential M2L may become a default on low-frequency levels | after CH6.2, as Laplace's T11 decides for `PlaneWave`. Signed off at CH6.2h (2026-11-08), amended at CH6.1g and CH6.1h (2026-11-11): `Auto` takes it by the rule of Section 5.3; amended at CH4.3b2c (2026-11-22): unless the diagonal form's time rule, the default since, moves the level (Sections 5.3, 6.4) |
+| D8 | Whether the exponential M2L may become a default on low-frequency levels | after CH6.2, as Laplace's T11 decides for `PlaneWave`. Signed off at CH6.2h (2026-11-08), amended at CH6.1g and CH6.1h (2026-11-11): `Auto` takes it by the rule of Section 5.3; amended at CH4.3b2c (2026-11-22): unless the diagonal form's time rule, the default since, moves the level (Sections 5.3, 6.4); on real and complex k; on Yukawa by Section 5.5's cost model per machine class (CH2.1d3b), without the 5π bound (amended at H2.G) |
 | D9 | What "within noise" means in constraint 1 of Section 2 | the run-to-run spread of the Laplace baseline, repeated on each machine of record before the change, per benchmark; plus the C3S.4 throughput gate |
 | D10 | cubek-fft on the device | after S5 (CH0.5): adopt it (a new dependency, and the cubecl pin moved to the current 0.11.x, 0.11.3 on 2026-10-22, if 0.3.1 is needed), contribute twiddle tables and radix 3 and 5 upstream first, or keep the transform as a GEMM |
 | D11 | The maximum leaf width c_leaf (Section 3.7) | from S8: the largest c_leaf at which P2P and leaf costs stay within 10 % of their best on W1 and W3, expected between 0.5 and 1 |
@@ -2237,6 +2252,14 @@ these.
   at κD = 1000 and 10⁻⁸ a 1.56× miss); Section 9.1, which of φ and ∇φ is the safer measure depends on
   the field (φ under Yukawa on that density); Section 9.2, "Limits" and the H5 row (CH5.3 reads both).
   Question 2 (the acceptance as read) needs no proposal text.
+- **Amended at H2.G, 2026-12-04** (`docs/helmholtz/gates/H2.md` §4; review
+  `docs/reviews/2026-12-03-H2.md`, M24, A14, M25, M27, B19; signed off by the user, "Close, accept all"):
+  Section 3.5, "Truncation" (C3: the Yukawa term calibrated with RCR on every level, its field-norm
+  cause not measured, RCR's error under damping a measured alternative, a₀ the domain's circumradius,
+  CH2.3f to recheck it; "not per kD band" qualified for κ a₀); Section 5.5, "Pruning" (C1: the pruned
+  levels' multipoles still exchanged as zeros until CH2.3e) and "Degrees" (C3); Section 9.1 (C4: the
+  sentence on φ and ∇φ reworded; the sampled norm against the all-target one); Section 12, D8 (C2: on
+  Yukawa Auto takes waves by Section 5.5's cost model).
 
 ## Appendix B. The stability check behind Section 3.6
 

@@ -7,13 +7,14 @@ Progress is logged in `docs/helmholtz/progress.md`; each task's plan is
 `docs/helmholtz/tasks/<ID>.md`; each milestone's gate report is
 `docs/helmholtz/gates/<milestone>.md`.
 
-Status (2026-12-03, after CH2.5): **H1, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`, 2026-11-19;
-`gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H6.md`, 2026-11-12). Item 15, Yukawa on
-the host: every task on the list done; CH2.5, the gate against FMM3D, finds ours within ε on W1 and W3 at
-10⁶ over κD 0.1–1000 and FMM3D within R12's region on random charges, with a proposal correction for R12 on
-cancelling fields for sign-off. Next H2.G, then item 16 (H5). Eight H4 tasks stay open off the list, and so do CH4.9c, CH6.1i, CH2.3e, CH2.1d3d
-and CH2.1d3c3. The project was
-renamed tetraleaf on 2026-11-21. HR, H0, H2, H5, H7, H8 and H9 are open; of H0, CH0.4, CH0.6 and CH0.9
+Status (2026-12-04, after H2.G): **H1, H2, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`,
+2026-11-19; `gates/H2.md`, 2026-12-04; `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H6.md`,
+2026-11-12). H2's gate found Yukawa within ε against FMM3D and within §9.1's bound on AVX-512 and NEON, and
+its review that Yukawa's degree term was calibrated before Auto took the waves (CH2.3f). Next on the list:
+item 16, CHA.9a (the crate CLAUDE.md files cut to their rules) and CHA.8a (`tests/helmholtz_fmm.rs` split),
+then item 17, CH2.3f, then item 18 (H5). Eight H4 tasks stay open off the list, and so do CH4.9c, CH6.1i,
+CH2.3e, CH2.3g, CH2.1d3d and CH2.1d3c3. The project was renamed tetraleaf on 2026-11-21. HR, H0, H5, H7, H8
+and H9 are open; of H0, CH0.4, CH0.6 and CH0.9
 are done, and of H7, CH7.5a–c. The history of this line until H6.G is in
 `progress.md` and in this file's history (`git show 4b5b37f:docs/helmholtz/roadmap.md`); until H1.G
 in `git show 8475009:docs/helmholtz/roadmap.md`; until the H4 gate in `git show
@@ -26,7 +27,7 @@ until CH4.9a2b in `git show 9401720:docs/helmholtz/roadmap.md`; until CH4.9b1 in
 c2ccf51:docs/helmholtz/roadmap.md`; until CH4.9b2 in `git show 2a65aa1:docs/helmholtz/roadmap.md`;
 until CH2.1a in `git show 72bcf40:docs/helmholtz/roadmap.md`; until CH2.1b in `git show
 2413c5b:docs/helmholtz/roadmap.md`; until CH2.1c in `git show b8d37fc:docs/helmholtz/roadmap.md`; until CH2.1e in `git show
-4f8027d:docs/helmholtz/roadmap.md`; until CH2.2a in `git show 49208e4:docs/helmholtz/roadmap.md`; until CH2.2b1 in `git show 63a7a4f:docs/helmholtz/roadmap.md`; until CH2.2b2 in `git show f47d676:docs/helmholtz/roadmap.md`; until CH2.2b3a in `git show 98ca266:docs/helmholtz/roadmap.md`; until CH2.2b3b in `git show 40814db:docs/helmholtz/roadmap.md`; until CH2.2c in `git show 394d928:docs/helmholtz/roadmap.md`; until CH2.3a in `git show 147fb28:docs/helmholtz/roadmap.md`; until CH2.3b in `git show 2f38ccf:docs/helmholtz/roadmap.md`; until CH2.1d2 in `git show db87412:docs/helmholtz/roadmap.md`; until CH2.1d3b in `git show 2d79dff:docs/helmholtz/roadmap.md`; until CH2.1d3c1 in `git show 81bd0c6:docs/helmholtz/roadmap.md`; until CH2.1d3c2 in `git show 78368d2:docs/helmholtz/roadmap.md`; until CH2.5 in `git show 3991d9d5:docs/helmholtz/roadmap.md`.
+4f8027d:docs/helmholtz/roadmap.md`; until CH2.2a in `git show 49208e4:docs/helmholtz/roadmap.md`; until CH2.2b1 in `git show 63a7a4f:docs/helmholtz/roadmap.md`; until CH2.2b2 in `git show f47d676:docs/helmholtz/roadmap.md`; until CH2.2b3a in `git show 98ca266:docs/helmholtz/roadmap.md`; until CH2.2b3b in `git show 40814db:docs/helmholtz/roadmap.md`; until CH2.2c in `git show 394d928:docs/helmholtz/roadmap.md`; until CH2.3a in `git show 147fb28:docs/helmholtz/roadmap.md`; until CH2.3b in `git show 2f38ccf:docs/helmholtz/roadmap.md`; until CH2.1d2 in `git show db87412:docs/helmholtz/roadmap.md`; until CH2.1d3b in `git show 2d79dff:docs/helmholtz/roadmap.md`; until CH2.1d3c1 in `git show 81bd0c6:docs/helmholtz/roadmap.md`; until CH2.1d3c2 in `git show 78368d2:docs/helmholtz/roadmap.md`; until CH2.5 in `git show 3991d9d5:docs/helmholtz/roadmap.md`; until H2.G in `git show 719be362:docs/helmholtz/roadmap.md`.
 
 ## How `/next-task` reads this file
 
@@ -87,7 +88,9 @@ H4.G as item 11, before the FFT track. Amended on 2026-11-25 at the H4 gate's se
 CHA.10a as item 12, before the FFT track. Amended on 2026-11-26 after CH4.6a2 (the user: "Yes. Add P2M
 and L2P to the priority list as tasks"): CH4.9a and CH4.9b as item 14, before H2 (P2M and L2P were
 13–31 % of an evaluation under the defaults on Kathleen, job 673083, against 8–17 % for M2M and L2L
-on the diagonal levels).
+on the diagonal levels). Amended on 2026-12-04 at the H2 gate (`docs/helmholtz/gates/H2.md` §7, questions
+3 and 5; the user: "Accept all (Recommended)", "As above + CHA.8a"): with item 15 done, CHA.9a and CHA.8a
+as item 16 and CH2.3f as item 17, before H5 (item 18); CH2.3g off the list.
 
 1. CH4.0 The M2L rule's sparse-level term
 2. CH4.0b The worst-box concentration
@@ -123,8 +126,13 @@ on the diagonal levels).
     host (added on 2026-11-24 at the H4 gate; D4 signed off at CH2.1b; CH2.1d added at CH2.1b, after
     CH2.3, the user on #274, 2026-11-28: "Q1 and Q2 as recommended"; CH2.1e added at CH2.1c, after
     it, the user on #275, 2026-11-28: "Q1 and Q2 as recommended"; CH2.2c added at CH2.2b3b, before
-    CH2.3, the user on #281, 2026-11-29: "Q1 as recommended")
-16. CH5.1, CH5.2, CH5.3 and H5.G Complex wavenumber (added on 2026-11-24 at the H4 gate)
+    CH2.3, the user on #281, 2026-11-29: "Q1 as recommended"); done, H2.G closed 2026-12-04
+16. CHA.9a The crate CLAUDE.md files cut to their rules (tetraleaf-exec's is cut off by the harness at
+    line 1,703); CHA.8a `tests/helmholtz_fmm.rs` split into several MPI executables (added on 2026-12-04
+    at the H2 gate; review 2026-12-03, K11 and T2)
+17. CH2.3f Yukawa's degree term under the M2L Auto runs (added on 2026-12-04 at the H2 gate; review
+    2026-12-03, M24 and A14; before H5, whose CH5.1 reuses the rule)
+18. CH5.1, CH5.2, CH5.3 and H5.G Complex wavenumber (added on 2026-11-24 at the H4 gate)
 
 Off the list, in file order: CH0.8b, CH0.5 and H0.G; CHR.3 and CH4.6b (moved off at CH0.9 by D7, the user on #264, 2026-11-26: "Q1-3 as recommended"); CH4.0f (the user, 2026-11-12, on #211);
 CH4.7 (added at CH4.5, its question 4; the user on #257, 2026-11-24: "Accept all 4 decisions as recommended."); CH4.3f (added at CH4.3b2c, off the list until CH4.5, kept off at CH4.5, its question 3, by the user on #257, 2026-11-24: "Accept all 4 decisions as recommended."; the user on #251, 2026-11-22: "Q1-5 as recommended"); CH4.2d (added at CH4.2b2, off the list until CH4.5, kept off at CH4.5, its question 2, by the user on #257, 2026-11-24: "Accept all 4 decisions as recommended."; the user on #239, 2026-11-20: "All 4 questions as recommended.");
@@ -132,7 +140,8 @@ CH4.0k (added at CH4.0h; the user, 2026-11-16, on #221: off the list; kept off a
 #223); CH4.0l (added at CH4.0i;
 the user, 2026-11-16, on #222: off the list);
 CH4.0g (after CH4.0d1, through its *Needs*); CH6.1i (added at CH2.1d2b, its question 3); CH2.1d3d (added at
-CH2.1d3b, its question 3); CH2.1d3c3 (added at CH2.1d3c2, its question 1, signed off 2026-12-03); HR.G; H7 (CH7.5d now has D8 and waits for CH7.1; CH7.5f before CH7.5e), H8, H9 (CH9.1,
+CH2.1d3b, its question 3); CH2.1d3c3 (added at CH2.1d3c2, its question 1, signed off 2026-12-03); CH2.3g
+(added at the H2 gate, 2026-12-04); HR.G; H7 (CH7.5d now has D8 and waits for CH7.1; CH7.5f before CH7.5e), H8, H9 (CH9.1,
 after every other milestone; CH9.0, the dipoles, added at the H1 gate); CHA.4 to CHA.10, CHA.12,
 CHA.13 and CHA.14 (CHA.7 before CH8.1, through its *Needs*, its first letter CHA.7a before H8 by the H4
 gate; CHA.6 recommended before CH7.5d).
@@ -152,7 +161,7 @@ The proposal's Section 12, plus D0. A decision is recorded here when the user ta
 | D5 | Source types of the first release | real and complex charges, potentials and gradients; dipoles once C6.4 exists for Laplace (note: Laplace dipoles were merged in Phase 6 T8 and T8d, so the condition is met) | – | CH1.1 | signed off 2026-10-29: charges now, dipoles later; §3.15 fixes real and complex charges with potentials and gradients, and dipoles get a later, separate task; that task is CH9.0, added at the H1 gate (the user, 2026-11-19, on #230: "Add CH9.0 (Recommended)") |
 | D6 | Order of H4 and H6 | H6 first | H3.G | CH6.1, CH4.1 | signed off 2026-11-02 (H3 gate, question 2): "i agree with the recommendations", H6 first, as recommended; on the gate report's reason (§3.3): the calibrated degrees cut the low-frequency share of the far field at kD = 500 to about half (an estimate), and the FMM is slowest against FMM3D on low-frequency trees at tight ε, which H6 targets |
 | D7 | Host back ends of the φ step | the product as default and reference; FFTW behind the optional `fftw` feature; rustfft if S9 finds it deterministic per box and faster, decided per machine | CH0.9 | CH4.6a, CHR.3, CH4.6b | signed off 2026-11-26: "Q1-3 as recommended" (#264; `spikes/fft-plans/SPIKE_REPORT.md` §6): the product the default and reference on every machine; rustfft the one optional FFT back end (CH4.6a), with a check across ranks and the M6's times; FFTW (CHR.3, CH4.6b) off the priority list, kept in the roadmap. Amended 2026-11-26 (CH4.6a2, questions 1–3; the user on #266: "Q1-3 as recommended"): rustfft on the product's grid (CH4.6a3 closed unrun), the time rule's costs the product's under either φ step, the M6's times not taken (the user: "Skip the M6"); proposal §6.7, §10 and §12 amended |
-| D8 | Exponential M2L as a default on low-frequency levels | after CH6.2 | CH6.2h | CH7.5d | signed off 2026-11-08 (CH6.2h, questions 1–5; the user: "1–5 as recommended"): `Auto` takes the exponential M2L by default where p_l ≥ d_pw (Batched's crossover + 1; 12 on AVX-512 with two planes), CH6.1e's rule gives a quadrature (ε ≥ 10⁻⁶) and Im κ_l < 5π, f64 only; no boxes term (Batched's few-box levels to CH4.0); proposal §5.3 and §6.4 amended. Amended 2026-11-11 (CH6.1g, question 2; the user: "Lift for 10⁻⁸–10⁻⁷ only (Recommended)"): `Auto` also takes it at 10⁻⁸ ≤ ε < 10⁻⁷, where the rule runs iprec 3 at the raised degree max(p_l, 32), and not at 10⁻⁷ ≤ ε < 10⁻⁶ until CH6.1h; proposal §5.3 amended. Amended 2026-11-11 (CH6.1h, question 2; the user: "Lift it (Recommended)"): `Auto` also takes it at 10⁻⁷ ≤ ε < 10⁻⁶, with the raised degree on the M2L alone there (`PlaneWaveRaise::Rule`); proposal §5.3 amended. Amended 2026-11-22 (CH4.3b2c, question 3; the user on #251, 2026-11-22: "Q1-5 as recommended"): with the diagonal form's time rule the builder's default, a level of D8's rule in its range (k a ≥ 2.8) keeps the waves unless the form beats them at the level's resolving degree, then runs the cheaper of the form and RCR; proposal §5.3, §6.4 and §12 amended |
+| D8 | Exponential M2L as a default on low-frequency levels | after CH6.2 | CH6.2h | CH7.5d | signed off 2026-11-08 (CH6.2h, questions 1–5; the user: "1–5 as recommended"): `Auto` takes the exponential M2L by default where p_l ≥ d_pw (Batched's crossover + 1; 12 on AVX-512 with two planes), CH6.1e's rule gives a quadrature (ε ≥ 10⁻⁶) and Im κ_l < 5π, f64 only; no boxes term (Batched's few-box levels to CH4.0); proposal §5.3 and §6.4 amended. Amended 2026-11-11 (CH6.1g, question 2; the user: "Lift for 10⁻⁸–10⁻⁷ only (Recommended)"): `Auto` also takes it at 10⁻⁸ ≤ ε < 10⁻⁷, where the rule runs iprec 3 at the raised degree max(p_l, 32), and not at 10⁻⁷ ≤ ε < 10⁻⁶ until CH6.1h; proposal §5.3 amended. Amended 2026-11-11 (CH6.1h, question 2; the user: "Lift it (Recommended)"): `Auto` also takes it at 10⁻⁷ ≤ ε < 10⁻⁶, with the raised degree on the M2L alone there (`PlaneWaveRaise::Rule`); proposal §5.3 amended. Amended 2026-11-22 (CH4.3b2c, question 3; the user on #251, 2026-11-22: "Q1-5 as recommended"): with the diagonal form's time rule the builder's default, a level of D8's rule in its range (k a ≥ 2.8) keeps the waves unless the form beats them at the level's resolving degree, then runs the cheaper of the form and RCR; proposal §5.3, §6.4 and §12 amended. Amended at H2.G (2026-12-04, C2; the user: "Close, accept all"): on real and complex k; on Yukawa Auto takes the waves by proposal §5.5's cost model per machine class (CH2.1d3b), without the 5π bound |
 | D9 | What "within noise" means for Laplace's benchmarks (constraint 1) | the run-to-run spread of the Laplace baseline, repeated on each machine before the change, per benchmark; plus the C3S.4 throughput gate | – | CHR.2, CH2.0 | signed off 2026-10-26: as recommended, the measured spread of the baseline per benchmark and machine, plus the C3S.4 gate. Clarified 2026-10-26 (CHR.2): one-sided, slower than `main` by more than the spread fails, faster passes when the outputs are bit for bit identical; from CH2.0 on five runs per side in the order A B B A A B B A A B, the spread max − min of `main`'s five run medians, never pooled with the branch's. Amended 2026-10-31 (CH2.0, the user: "as recommended"): a failing row may be repeated once and the repeat counts, with both results reported. Amended 2026-10-31 (the machine move, the user: "Amend: M6 replaces M3 Max"): the M6 (`tools/m6/machine.md`) replaces the M3 Max as a machine of record, its C3S.4 reference `spikes/p2p-simd/results-m6.md` |
 | D10 | cubek-fft on the device | after S5: adopt, contribute upstream first, or keep the transform as a GEMM | CH0.5 | CH7.4 | open |
 | D11 | Maximum leaf width c_leaf | from S8: the largest c_leaf with P2P and leaf costs within 10 % of their best on W1 and W3 (expected 0.5 to 1) | CH0.8a | CH3.0 | signed off 2026-10-28: as recommended (CH0.8a report §9, question 1), c_leaf = 1 by the revised rule, the largest c_leaf with no high-frequency leaf on any workload at 10⁻⁶ and 10⁻⁸, replacing the rule of this row, which is degenerate; a first-pass value that CH0.8b may revise with S6's constants and S7's p; amended at CH4.0d3 (the user on #219, 2026-11-14: "I agree with the recommendation"): the builder's default c_leaf = 2 (`DEFAULT_C_LEAF`), `C_LEAF` = 1 stays the leaf rule's constant, CH4.3 re-decides; amended 2026-11-22 at CH4.3e (the user on #253: "Q1-3 as recommended"): the builder's default c_leaf = 4, leaves on levels of k a ≥ 2.8 accepted (the leaf operators independent of the regime; proposal §3.7, §5.1, §5.7) |
@@ -315,231 +324,92 @@ history (`git show 8475009:docs/helmholtz/roadmap.md`).
 
 **Gate:** CH2.5, Yukawa against FMM3D (or skipped with its reason).
 
+Closed 2026-12-04 (`docs/helmholtz/gates/H2.md`; review `docs/reviews/2026-12-03-H2.md`). Its ticked
+lines were condensed at H2.G; each task's full line is in its record or report and its progress entry
+(`docs/helmholtz/progress.md`), and in this file's history (`git show 719be362:docs/helmholtz/roadmap.md`).
+
 - [x] **CH2.0 Laplace's real host drivers made generic over the kernel.** Report:
-  `tetraleaf-validate/results/helmholtz-ch2-0.md`; the drivers `tetraleaf-exec/src/driver.rs`. Dense, Classes,
-  Rotation, Batched (§6.2). *Done when:* constraint 1 of §2: no new dispatch below the level
-  call, layouts and tables unchanged, Laplace bit for bit, its benchmarks within noise on the
-  three machines; the PR states how p reaches Laplace's inner loops. Else dropped, and Yukawa
-  gets copies. *Needs:* CH1.3a–c, CHR.2, D9. *Machines:* locust, Kathleen.
-- CH2.4 Yukawa P2P in `tetraleaf-simd`. On a loop skeleton shared with Laplace if
-  constraint 1 holds. *Done when:* an accuracy contract like simd-p2p.md's; cost per pair
-  against Laplace; Laplace's P2P bit for bit and at least 90 % of the spike (C3S.4).
-  *Needs:* CH1.2. *Machines:* locust, Kathleen. Split on 2026-10-31 into two sub-tasks,
-  as Phase 3S split the inverse square root (T4) from the kernel (T5) (the user, "Split
-  a/b"); CH2.4 is done when both are:
-- [x] **CH2.4a The vectorised exponential.** Report: `tetraleaf-validate/results/helmholtz-ch2-4a.md`;
-  design `docs/design/simd-p2p.md` §4.9. `tetraleaf_simd::exp` (`exp_slice`), the vector
-  layer's `max` and `scale_pow2`, and `arch::exp` (Cody–Waite reduction and a polynomial), for
-  x ≤ 0, f32 and f64, every ISA. *Done when:* within 4 u_T relative on [x_min, 0] (normal
-  results), f32 exhaustively and f64 on 10⁷ samples against double-double, on every ISA a
-  machine offers; below x_min the value at x_min; position and length invariance;
-  no call in the inner loop; the existing entry points' inner loops unchanged instruction
-  for instruction. *Needs:* CH1.2. *Machines:* Kathleen (AVX-512, the contract).
-- [x] **CH2.4b Yukawa P2P on a shared skeleton.** Report: `tetraleaf-validate/results/helmholtz-ch2-4b.md`;
-  design `docs/design/simd-p2p.md` §4.10. `P2pKernel::evaluate_yukawa`; the P2P
-  loop skeleton generic over the pair arithmetic, Laplace's the first. *Done when:*
-  CH2.4's: an accuracy contract like simd-p2p.md's (§4.9 onwards) on every ISA; cost per
-  pair against Laplace on the three machines, beside green-kernels' modified Helmholtz;
-  Laplace's P2P bit for bit, its benchmarks within noise (D9), the plane-wave M2L steps
-  (`plane_wave_parts`) on locust included (CH2.4a's question 2, signed off 2026-10-31), and
-  at least 90 % of the spike (C3S.4). *Needs:* CH2.4a. *Machines:* locust, Kathleen.
-- [x] **CH2.1 The real `HelmholtzOperator` path.** Done with CH2.1a–c (below). On CH2.0's drivers (or copies), Rotation
-  and Dense M2L. *Done when:* the FMM against the direct sum on W1, W3 and W4 for κD from
-  10⁻² to 10³; deterministic. Also (from CH4.9a2b): Yukawa's leaf P2M by a batched kernel,
-  `p2m_yukawa` restated as `tetraleaf_tables::helmholtz::leaf::LeafP2m` restates `p2m` (`LeafP2m`
-  refuses Yukawa; `Densities::p2m_kernel` keeps the per-point `p2m_yukawa` there), with its contract
-  and the FMM's errors within 1.01× the per-point path's. *Needs:* CH2.0, D12. *Sign-off:* D4.
-  Split on 2026-11-28 into CH2.1a–c by `/next-task`'s size rule (tables in `tetraleaf-tables`, the
-  operator and FMM in `tetraleaf-exec` with runs on three workloads, and the batched P2M);
-  CH2.1 is done when all three are:
-- [x] **CH2.1a Yukawa's RCR and dense M2L tables.** Record: `docs/helmholtz/tasks/CH2.1a.md`.
-  `HelmholtzTables` and `DenseM2l` build Yukawa's real tables (one plane); against `rcr`'s `_yukawa`
-  forms within 6.7e-15 per unit of conditioning (bound 2e-13), κ̂ a 10⁻³ to 173; real and complex
-  tables `main`'s hashes. No sign-off.
-- [x] **CH2.1b The Yukawa operator and FMM.** Report: `tetraleaf-validate/results/helmholtz-ch2-1b.md`.
-  Yukawa in `HelmholtzOperator` and the builder (Rotation and Dense; Auto as Rotation); within ε in
-  all 114 cases (W1, W3, W4, κD 10⁻²–10³, 10⁻³–10⁻⁸; at most 0.27 ε); real and complex k bit for bit;
-  the complex path's time unchanged within spread. Signed off on #274 ("Q1 and Q2 as recommended"):
-  D4 one operator, the kind a field resolved at build; CH2.1d on the list after CH2.3.
-- [x] **CH2.1d Yukawa's Batched, Classes and exponential M2L, and Auto.** Done with CH2.1d1–d3 and CH2.1d2b
-  (below). Proposal §5.5 ("every
-  strategy of Section 5.3 applies in real arithmetic"): one-plane `BatchedM2l` and `ClassM2l` tables
-  for Yukawa (CH2.1a refuses them), the exponential M2L for k = iκ (its quadratures for imaginary κ,
-  or the reason to leave it out), and Auto's choice among them on Yukawa (Rotation on every level
-  since CH2.1b); the near rules' costs on Yukawa (the real and complex paths' constants since
-  CH2.1b). *Done when:* each against Dense and Rotation as for real k; Auto's choice per level a
-  function of the degrees, κ and the machine class (constraint 9); the FMM's errors and times against
-  Rotation alone on CH2.1b's cases. *Needs:* CH2.1b, CH2.3. Added at CH2.1b; on the priority list
-  in item 15 after CH2.3 (its question 2; the user on #274, 2026-11-28: "Q1 and Q2 as recommended").
-  Split on 2026-12-01 into CH2.1d1–d3 by `/next-task`'s size rule (the one-plane tables and level
-  calls; the exponential M2L for k = iκ; Auto's rule with runs on two machines and the sign-off);
-  CH2.1d is done when all three are (and CH2.1d2b, added at CH2.1d2; CH2.1d3 as CH2.1d3a–c):
-- [x] **CH2.1d1 Yukawa's Batched and Classes M2L.** One-plane `BatchedM2l` (Dense's n × n matrix) and
-  `ClassM2l` (16 one-plane class matrices, the same transforms) run under the named settings: Batched
-  Dense's bits (tables, pairs, FMM), Classes within 6.8e-15 of Dense and Rotation per pair (κ = 20
-  included, from zero locals); real and complex k's tables `main`'s hashes; Auto unchanged. Record
-  `docs/helmholtz/tasks/CH2.1d1.md`. No sign-off.
+  `tetraleaf-validate/results/helmholtz-ch2-0.md`. `src/driver.rs` over `HostKernel`; Laplace bit for bit on
+  three machines, within D9 but two Kathleen rows (code placement, accepted).
+- CH2.4 Yukawa P2P in `tetraleaf-simd`. Split on 2026-10-31 into CH2.4a and CH2.4b (the user, "Split a/b").
+- [x] **CH2.4a The vectorised exponential.** Report: `tetraleaf-validate/results/helmholtz-ch2-4a.md`.
+  `tetraleaf_simd::exp`, within 4 u_T on every ISA; the existing entry points instruction for instruction.
+- [x] **CH2.4b Yukawa P2P on a shared skeleton.** Report: `tetraleaf-validate/results/helmholtz-ch2-4b.md`.
+  `P2pKernel::evaluate_yukawa` on Laplace's skeleton; 2.3–4.5× Laplace's per pair, faster than
+  green-kernels'; Laplace's P2P instruction for instruction, C3S.4 95–101 %.
+- [x] **CH2.1 The real `HelmholtzOperator` path.** Done with CH2.1a–c and e. Split on 2026-11-28.
+- [x] **CH2.1a Yukawa's RCR and dense M2L tables.** Record: `docs/helmholtz/tasks/CH2.1a.md`. One-plane real
+  tables against `rcr`'s `_yukawa` forms within 6.7e-15 per unit of conditioning.
+- [x] **CH2.1b The Yukawa operator and FMM.** Report: `tetraleaf-validate/results/helmholtz-ch2-1b.md`. 114
+  cases within ε (W1, W3, W4, κD 10⁻²–10³); real and complex k bit for bit. Signed off on #274: D4 one
+  operator; CH2.1d added.
+- [x] **CH2.1c Yukawa's batched P2M.** Report: `tetraleaf-validate/results/helmholtz-ch2-1c.md`. 1.0000× the
+  per-point path's errors, P2M 0.29–0.34×. Signed off on #275: CH2.1e added.
+- [x] **CH2.1e Yukawa's batched L2P.** Report: `tetraleaf-validate/results/helmholtz-ch2-1e.md`. 1.0000× the
+  reference leaves' errors, L2P 0.21–0.28×.
+- [x] **CH2.1d Yukawa's Batched, Classes and exponential M2L, and Auto.** Done with CH2.1d1–d3 and CH2.1d2b.
+  Split on 2026-12-01.
+- [x] **CH2.1d1 Yukawa's Batched and Classes M2L.** Record: `docs/helmholtz/tasks/CH2.1d1.md`. One-plane
+  tables; Batched Dense's bits, Classes within 6.8e-15.
 - [x] **CH2.1d2 The exponential M2L for k = iκ.** Report: `tetraleaf-validate/results/helmholtz-ch2-1d2.md`.
-  FMM3D's quadratures on the imaginary axis, iⁿ folded into the level's tables, a real multipole in and
-  a real local out; pairs within 0.98 of the stated error on all 19 domains at iprec 1–3 (24 of 171
-  points held to the direct sum, where RCR errs beyond it); the FMM within ε on CH2.1b's 114 cases and
-  the constant density's worst cases, but the ratio not met: above 1.1× Rotation's errors on 15 of 102
-  (mostly the precision from ε under the term's raised degrees: CH2.1d2b). Questions 1–4 signed off
-  2026-12-02: "Q1-4 as recommended" (adopted as a named setting, Auto still Rotation; the ratio to
-  CH2.1d2b; the halving to CH2.1d3; the near-Laplace ratio a finding).
+  FMM3D's quadratures on the imaginary axis, a named setting; within ε, the 1.1× ratio missed on 15 of 102.
+  Signed off 2026-12-02 ("Q1-4 as recommended"): CH2.1d2b added.
 - [x] **CH2.1d2b Yukawa's precision by the term's tolerance.** Report:
-  `tetraleaf-validate/results/helmholtz-ch2-1d2b.md`. Each Yukawa level's waves read the term's ε_l
-  (kept at min(ε, 10⁻⁸) or above) for precision, resolving degree and raise form, builder and operator
-  alike; pairs within RCR's error + 0.03× stated; the 114 cases' misses 15 → 9 (16.1× → 2.16×), the
-  constant density at 10⁻⁶ ≤ 0.495× the defaults' (461×), within ε and the box bound, each miss named.
-  Questions 1–3 signed off 2026-12-02: "Q1-3 as recommended" (adopted; the remaining misses
-  accepted as named; CH6.1i off the list).
-- [x] **CH2.1d3 Auto on Yukawa, and the near rules' costs.** Done with CH2.1d3a–c (below). *Done when:* Auto's choice per level
-  among Rotation, Batched, Classes and CH2.1d2's waves a function of the degrees, κ and the machine
-  class (constraint 9), its crossovers measured per machine class; the V, W and X rules' costs on
-  Yukawa's path; the FMM's errors and times against Rotation alone on CH2.1b's cases. *Needs:*
-  CH2.1d1, CH2.1d2, CH2.1d2b. *Machines:* Kathleen, locust. *Sign-off:* Auto on Yukawa. Also (from
-  CH2.1d2): the waves stay complex, twice a real path's arithmetic (their conjugate symmetry could halve
-  them); halve them here only if Auto takes the waves on Yukawa. Also (from CH2.1d2b): where the term
-  tightens ε_l below 10⁻⁶ the waves run iprec 3 at 28 or 32 (from ε = 10⁻⁴ on damped trees, at every
-  level from ε = 10⁻⁶ at κD ≥ 3), higher than Rotation's degrees: their cost against Rotation's is this
-  task's to weigh, and so are the misses CH2.1d2b named (iprec 2 where ε_l ≥ 10⁻⁶, the 10⁻⁸ clamp).
-  Split on 2026-12-02 into CH2.1d3a–c by `/next-task`'s size rule (Auto's Batched rule with its pair
-  and level measurements on two machines and the sign-off; Auto's waves by a cost model on the wave
-  count, which damping cuts; then the near rules' constants, fitted under that rule); CH2.1d3 is done
-  when all three are:
-- [x] **CH2.1d3a Auto's Batched rule on Yukawa.** Report:
-  `tetraleaf-validate/results/helmholtz-ch2-1d3a.md`. Auto on Yukawa runs Batched where p_l ≤ 14 (x86,
-  m* at μ = 1.2) or 12 (NEON, μ = 1.45) and m̂ ≥ m*(p), else Rotation; the crossover below the pairs'
-  where full-thread levels lose. Auto ÷ Rotation at 10⁶ 0.869× (AVX-512), 0.945× (AVX2), 0.885× (NEON);
-  within ε; real and complex k `main`'s. Questions 1–3 of the report's §8 signed off 2026-12-03, "Q1-3 as
-  recommended"; §5.5 amended.
-- [x] **CH2.1d3b Auto's waves on Yukawa.** Report: `tetraleaf-validate/results/helmholtz-ch2-1d3b.md`. Auto
-  on Yukawa keeps a candidate level's waves (PlaneWave's rule, no 5π bound) where `YukawaM2lCosts` per class
-  (AVX-512, AVX2, NEON; on the wave count) puts them at most the Batched rule's M2L, after the plan: chosen
-  levels 1.007–1.017× the per-level best (Auto without waves 1.24–1.77×); 0.945× Auto without waves on the
-  114 cases (AVX-512; NEON 0.977×), within ε (0.645× Rotation's errors, nine named), worst box 70.51 →
-  36.05 ε. Questions 1–4 of the report's §10 signed off 2026-12-03, "Q1-4 as recommended"; §5.5 amended.
+  `tetraleaf-validate/results/helmholtz-ch2-1d2b.md`. The waves read ε_l; misses 15 → 9, each named. Signed
+  off 2026-12-02 ("Q1-3 as recommended"): CH6.1i off the list.
+- [x] **CH2.1d3 Auto on Yukawa, and the near rules' costs.** Done with CH2.1d3a–c. Split on 2026-12-02.
+- [x] **CH2.1d3a Auto's Batched rule on Yukawa.** Report: `tetraleaf-validate/results/helmholtz-ch2-1d3a.md`.
+  Batched where p_l ≤ 14 (x86) or 12 (NEON) and m̂ ≥ m*; 0.869–0.945× Rotation at 10⁶. Signed off
+  2026-12-03 ("Q1-3 as recommended"); §5.5 amended.
+- [x] **CH2.1d3b Auto's waves on Yukawa.** Report: `tetraleaf-validate/results/helmholtz-ch2-1d3b.md`. The
+  waves by a cost model per class; 0.945× (AVX-512) Auto without waves, worst box 70.51 → 36.05 ε. Signed
+  off 2026-12-03 ("Q1-4 as recommended"); §5.5 amended; CH2.1d3d off the list.
 - [ ] **CH2.1d3d The waves' halving on Yukawa.** *Done when:* the exponential M2L on Yukawa's real path uses
   the waves' conjugate symmetry (half the outgoing waves, merge and shift and conversions), bit-identity of
   the level call kept across threads and ranks, the FMM's errors within 1.01× and times against CH2.1d3b's
   where Auto keeps waves (their share of the evaluation a median 0.15–0.33, at most 0.48: CH2.1d3b §6).
   *Needs:* CH2.1d3b. *Machines:* Kathleen, locust. Off the priority list (CH2.1d3b's question 3, signed
   off 2026-12-03: "Q1-4 as recommended").
-- CH2.1d3c The near rules' costs on Yukawa. *Done when:* `VCosts` and `WxCosts` for Yukawa
-  per machine class (its P2P per interaction, M2P and P2L per point, and the M2L per pair of the M2L
-  that CH2.1d3a's and CH2.1d3b's Auto runs), fitted as CH4.0d2 and CH4.0d3 fitted the complex path's,
-  on Kathleen and locust; the V, W and X rules on Yukawa read them; the FMM's times under the defaults
-  against the complex path's constants on CH2.1b's cases, the errors within `NEAR_ERROR_BOUND` of the
-  rules off. Also (from CH2.1d3a, its §7.2): under Auto the V rule prices a level within the crossover at
-  Batched's cost even where Auto then runs Rotation (m̂ after the plan below m*), up to 1.048× Rotation's
-  evaluation on cases where Auto runs only Rotation; price by the M2L Auto runs or accept it here. Also (from
-  CH2.1d3b, its §4.3): the V rule prices Yukawa's wave candidates as the Batched rule's M2L, so where the
-  model keeps the waves it converts pairs the waves would take cheaper (NEON: PlaneWave 0.60× the rule on
-  W3 and the cube at κD = 1, 10⁻⁶), and its grouping per (parent, source) on candidates the model then
-  drops converts other pairs than Auto without waves (up to 1.22×, AVX2, W1 at κD = 30, 10⁻⁶; 15 of 324 sweep
-  cases above 1.10; ∇φ 1.265× on the clusters near Laplace at 10⁻⁸); price each level by the M2L the operator
-  runs (a second plan, `VAfterPlan`'s) or accept it here.
-  *Needs:* CH2.1d3b. *Machines:* Kathleen, locust. *Sign-off:* the constants.
-  Split on 2026-12-03 into CH2.1d3c1–c2 by `/next-task`'s size rule (the constants, fitted with runs on two
-  machines and the sign-off; then the V rule priced by the M2L the operator runs, a change to the build's
-  plan, with its own runs and sign-off); CH2.1d3c is done when both are:
+- CH2.1d3c The near rules' costs on Yukawa. Split on 2026-12-03 into CH2.1d3c1–c2.
 - [x] **CH2.1d3c1 Yukawa's near-rule constants.** Report: `tetraleaf-validate/results/helmholtz-ch2-1d3c1.md`.
-  The V, W and X rules on Yukawa read Yukawa's own constants per class (`v_costs_for`, `wx_costs_for`; P2P
-  4.4 and 9.0 ns, each class's potential share), real and complex k unchanged; 0.992× (x86) and 0.990×
-  (NEON) the complex path's constants on 147 cases, within ε, the worst box unchanged. Questions 1–2 of the
-  report's §6 signed off 2026-12-03, "Q1-2 as recommended" (adopted; the cases above 1.1× the rules off to
-  CH2.1d3c2).
+  Yukawa's own `VCosts` and `WxCosts` per class; 0.99× the complex path's constants, within ε. Signed off
+  2026-12-03 ("Q1-2 as recommended").
 - [x] **CH2.1d3c2 The V rule on Yukawa priced by the M2L the operator runs.** Report:
-  `tetraleaf-validate/results/helmholtz-ch2-1d3c2.md`. `YukawaVPrice::Chosen` (opt-in) prices each level by
-  the operator's M2L planned on the first plan (`planned_m2l`) and builds a second plan before the operator:
-  evaluation 0.97–0.98× `Before` (NEON's 0.60× cases 0.68–0.70×, AVX2's 1.22× case 0.81×), build 1.20–1.32×
-  (x86) and 1.36–1.42× (NEON); within ε, the rules within 1.060× the rules off at a fixed M2L per level;
-  Yukawa's own per-box price under named PlaneWave (`yukawa_raised_crossover`). The report's §6 questions 1–3
-  signed off 2026-12-03, "Q1–3 as recommended": `Before` stays the default and `Chosen` opt-in, CH2.1d3c3 off the list;
-  `NEAR_ERROR_BOUND` read at a fixed M2L per level; Yukawa's per-box price adopted.
+  `tetraleaf-validate/results/helmholtz-ch2-1d3c2.md`. `YukawaVPrice::Chosen` opt-in (evaluation
+  0.97–0.98×, build 1.20–1.42×). Signed off 2026-12-03 ("Q1–3 as recommended"): `Before` stays, CH2.1d3c3
+  off the list.
 - [ ] **CH2.1d3c3 The V rule on Yukawa priced by the M2L run, in one plan.** *Done when:* the operator's
   choice per level on Yukawa under Auto predicted before the plan (its level and diagonal shapes counted
   from the octree's keys and the point counts, as CH4.3b2d's `leaf_v_shapes` counts a raised level's V
   lists, at `Before`'s rule), the plan built once priced by it; the choice after the plan against the
   prediction (levels that differ, named), the FMM's errors within ε and `NEAR_ERROR_BOUND` at a fixed M2L
   per level, the evaluation against `YukawaVPrice::Chosen` and the build against `Before` on CH2.1b's cases
-  and CH2.1d3b's sweep. *Needs:* CH2.1d3c2. *Machines:* Kathleen, locust. Added at CH2.1d3c2 (its
+  and CH2.1d3b's sweep. Also (the H2 gate's triage, the user, 2026-12-04: "Accept all (Recommended)"; review 2026-12-03, B23): Yukawa's Rotation per pair refitted with its intercept bounded by the complex path's (x86: 1700 + 4.2 q³ ns against 800 + 6.0 q³; at p = 7 the intercept is 44 % of the price). *Needs:* CH2.1d3c2. *Machines:* Kathleen, locust. Added at CH2.1d3c2 (its
   question 1, signed off 2026-12-03 as recommended: off the priority list).
-- [x] **CH2.1c Yukawa's batched P2M.** Report: `tetraleaf-validate/results/helmholtz-ch2-1c.md`.
-  `LeafP2m` restates `p2m_yukawa` (îₙ per lane, e per lane, flushed below τ); within its contract
-  (0.80 of C = 10 in f64, 1.54 in f32); the FMM's errors 1.0000× the per-point path's on CH2.1b's 114
-  cases and the constant density, within ε; P2M 0.29–0.34× on Kathleen. Signed off on #275 ("Q1 and
-  Q2 as recommended"): CH2.1e (Yukawa's L2P) on the list next; the constant density's ∇φ to CH2.3.
-- [x] **CH2.1e Yukawa's batched L2P.** Report: `tetraleaf-validate/results/helmholtz-ch2-1e.md`.
-  `LeafL2p` restates `l2p_yukawa` (`LeafOutput::planes`); within CH4.9b2's contract with e's condition
-  (1.94 of C = 10 in f64, 0.64 in f32); the FMM's errors 1.0000× the reference leaves' on CH2.1b's 114
-  cases, within ε; L2P 0.21–0.28× per level on Kathleen. No sign-off.
-- [x] **CH2.2 Per-level tables with per-level cache keys.** Done with CH2.2a and CH2.2b (below): every
-  table family per level in an in-memory store, its build and memory reported per family and level,
-  levels reused across an octave sweep (`tetraleaf-validate/results/helmholtz-ch2-2a.md`,
-  `helmholtz-ch2-2b3b.md`). *Done when:* build cost and memory reported; levels reused across an
-  octave sweep. *Needs:* CH2.1, D4. Split on 2026-11-28 into CH2.2a and CH2.2b:
+- [x] **CH2.2 Per-level tables with per-level cache keys.** Done with CH2.2a, CH2.2b (b1–b3, b3a–b) and
+  CH2.2c. Split on 2026-11-28.
 - [x] **CH2.2a The RCR tables per level in a store.** Report: `tetraleaf-validate/results/helmholtz-ch2-2a.md`.
-  `tetraleaf_tables::helmholtz::store`, `HelmholtzFmmBuilder::table_store`; tables and outputs with a
-  store bit for bit without; an octave on W1 (10⁶) reuses every RCR part of levels 3–6, 0.88–0.94× the
-  RCR tables' time at kD 500–1000 (the new level 2 dominates); the same k again 0.66× the build.
-  Signed off on #277 ("Q1 and Q2 as recommended"): no on-disk store, §6.3 and §7 amended; the
-  unread RCR M2L tables an Also on CH2.2b.
-- [x] **CH2.2b The M2L tables per level in the store.** Done with CH2.2b1–b3 (below): Dense,
-  Classes, Batched, the exponential M2L's and the diagonal form's tables keyed per level in CH2.2a's
-  store, bit for bit. *Needs:* CH2.2a. Split on 2026-11-28 into CH2.2b1–b3:
+  `TableStore`; an octave reuses levels 3–6. Signed off on #277: no on-disk store, §6.3 and §7 amended.
+- [x] **CH2.2b The M2L tables per level in the store.** Done with CH2.2b1–b3. Split on 2026-11-28.
 - [x] **CH2.2b1 The RCR M2L tables only where an RCR pair reads them.** Report:
-  `tetraleaf-validate/results/helmholtz-ch2-2b1.md`. Every level's M2L chosen first, RCR's M2L tables
-  and blocks only on levels with an RCR pair; outputs bit for bit (tests; Kathleen checksums `main`'s);
-  under the defaults the RCR tables 0.24–0.27× (W1 kD 250–1000, W3 kD 500), the build 0.76× at W1
-  kD = 1000, 1,842 → 363 MB. No sign-off.
-- [x] **CH2.2b2 The diagonal form's tables per level in the store.** Record:
-  `docs/helmholtz/tasks/CH2.2b2.md`. Each class's transfer functions per (k̂_l, p, class, build) and
-  the conversions per (p, s) in the store, held by `Arc`; tables and outputs bit for bit, cold, warm
-  and at k doubled with every diagonal level from 3 reused (tests). No sign-off.
-- [x] **CH2.2b3 Dense, Classes, Batched and the exponential M2L in the store, and the sweep.** Done
-  with CH2.2b3a and CH2.2b3b (below). *Needs:* CH2.2b2. *Machines:* Kathleen. Split on 2026-11-28
-  into CH2.2b3a and CH2.2b3b:
+  `tetraleaf-validate/results/helmholtz-ch2-2b1.md`. RCR tables 0.24–0.27× under the defaults.
+- [x] **CH2.2b2 The diagonal form's tables per level in the store.** Record: `docs/helmholtz/tasks/CH2.2b2.md`.
+- [x] **CH2.2b3 Dense, Classes, Batched and the exponential M2L in the store, and the sweep.** Done with
+  CH2.2b3a and CH2.2b3b. Split on 2026-11-28.
 - [x] **CH2.2b3a Dense, Classes, Batched and the exponential M2L in the store.** Record:
-  `docs/helmholtz/tasks/CH2.2b3a.md`. Each level's matrices per (family, k̂_l, p_l), Classes'
-  transforms per degree, a wave level per (k̂_l, p, precision, reach), held by `Arc`; tables and
-  outputs bit for bit, cold, warm and at k doubled with the levels from 3 reused (tests);
-  `HelmholtzFmm::{matrix_table_build, plane_wave_table_build}`. No sign-off.
+  `docs/helmholtz/tasks/CH2.2b3a.md`.
 - [x] **CH2.2b3b The harness's table reports and the sweep.** Report:
-  `tetraleaf-validate/results/helmholtz-ch2-2b3b.md`. `helmholtz_accuracy`'s "M2L tables by level"
-  (`Row::family_tables`); W1 at 10⁶, kD 62.5–1000 under the defaults (Kathleen 677476): warm tables
-  0.67–0.81× cold, level 2's diagonal parts 70 % at kD = 1000; the same k again 0.11×; every family
-  named reuses its levels from 3; checksums the storeless ones. A cap below one operator's tables
-  (256 MiB) loses the octave → CH2.2c, on the list before CH2.3 (the user on #281: "Q1 as
-  recommended").
-- [x] **CH2.2c One store build per operator.** Report: `tetraleaf-validate/results/helmholtz-ch2-2c.md`.
-  `TableStore::begin_build` (eviction at the build's end), one store build per `select_tables`; the
-  capped sweep at 256 MiB (Kathleen 677498) reuses at every kD what the uncapped store reuses (kD = 1000:
-  43 built, 156 reused; CH2.2b3b 197 and 2), checksums the cold launch's. No sign-off.
-- [x] **CH2.3 Pruning and the calibration of p_l.** Done when CH2.3a–d are (below; done at CH2.3d2, CH2.3e off the list). *Done when:* the
-  relative error within target for κD from 10⁻² to 10³; on pruned levels the V, W and X lists empty
-  and the buffers zeroed; the same levels pruned on both ranks of a two-rank run; θ_D set. *Needs:*
-  CH2.1, CH0.7. Split on 2026-11-29 into CH2.3a–d by `/next-task`'s size rule (the pruning's level
-  calls, the f64 range refused, θ_D and the default, the degrees with the worst cases):
-- [x] **CH2.3a The pruning rule and its level calls.** Record: `docs/helmholtz/tasks/CH2.3a.md`.
-  `Pruning` (opt-in, θ_D named), `pruned_levels` (w_leaf the coarsest occupied leaf level, agreed;
-  Yukawa only); on pruned levels no far-field call, no M2M in or L2L out, no M2L table, zero
-  expansions; same levels on every rank, one-rank FMM bit for bit, within ε (tests). No sign-off.
+  `tetraleaf-validate/results/helmholtz-ch2-2b3b.md`. Warm tables 0.67–0.81× cold; CH2.2c added (#281).
+- [x] **CH2.2c One store build per operator.** Report: `tetraleaf-validate/results/helmholtz-ch2-2c.md`. The
+  capped sweep reuses what the uncapped one does.
+- [x] **CH2.3 Pruning and the calibration of p_l.** Done with CH2.3a–d (CH2.3d as d1–d2). Split on
+  2026-11-29.
+- [x] **CH2.3a The pruning rule and its level calls.** Record: `docs/helmholtz/tasks/CH2.3a.md`. `Pruning`,
+  `pruned_levels`; the same levels on every rank.
 - [x] **CH2.3b The f64 range of RCR's translations refused.** Record: `docs/helmholtz/tasks/CH2.3b.md`
-  (review 2026-11-19, M13). `tetraleaf_tables::helmholtz::range` (M2M's and L2L's factor s_P^{−q_l},
-  q_l log₁₀(1/s_P) ≲ 308; the (S|R) recursion's start column and entries, 2 q_l ≈ 174 at t = 4 when
-  s < 1), refused by `HelmholtzOperator::check_range` and the builder before any table (tests at the
-  limit and one above); CH2.1b's matrix in range. The §3.15 statement with CH7.1's version bump
-  (#284's question 1, the user, 2026-11-29: "Q1 as recommended").
-- [x] **CH2.3c θ_D calibrated, and pruning by default.** θ_D = 0.01: 0.1, the largest passing all
-  1,128 cases (W1, W3, W4 at 10⁵, W3 at 10⁶, deeper trees; κD 10⁻²–10³ with the transition 35–80; six ε;
-  both densities), spent up to 0.083 ε of its 0.1 ε on the constant density at 10⁶; 0.01 adds at most
-  0.0043 ε and prunes the same levels in 1,004 cases; the box measure unchanged; pruning the default on
-  Yukawa with a tolerance; the pruned levels' tables kept (≤ 0.93 MB); G3 shown. Report
-  `tetraleaf-validate/results/helmholtz-ch2-3c.md`, record `docs/helmholtz/tasks/CH2.3c.md`. Signed off
-  (the user on #285, 2026-11-30: "Q1-3 as recommended", then "Switch to 0.01 as recommended"): θ_D =
-  0.01, pruning the default, CH2.3e off the list; §5.5 amended.
+  (review 2026-11-19, M13). The §3.15 statement with CH7.1's version bump (#284).
+- [x] **CH2.3c θ_D calibrated, and pruning by default.** Report: `tetraleaf-validate/results/helmholtz-ch2-3c.md`.
+  θ_D = 0.01 on 1,128 cases. Signed off on #285: pruning the default, §5.5 amended, CH2.3e off the list.
 - [ ] **CH2.3e The pruned levels' zeros left out of the exchanges.** *Done when:* the multipole
   exchanges and the replicated top's all-gather move no multipole of a pruned level, the outputs bit
   for bit those before at 1–80 ranks, and the evaluation at 40 and 160 ranks timed against them.
@@ -547,46 +417,44 @@ history (`git show 8475009:docs/helmholtz/roadmap.md`).
   10⁻⁶; report §5) with the evaluation already 0.96–0.99× the off run's. `tetraleaf-plan`'s
   interface (its exchange lists by level). *Needs:* CH2.3c. *Machines:* Kathleen. Added at CH2.3c
   (its question 3; the user on #285, 2026-11-30: "Q1-3 as recommended"), off the priority list.
-- CH2.3d The calibration of p_l on Yukawa, on the worst cases. *Done when:* the relative
-  error within target for κD from 10⁻² to 10³ under the degrees as calibrated (a Yukawa rule in κ a,
-  or the plateau kept, for sign-off), on the pair evidence and the FMM's. Also (the H4 gate's second run, the user on #262, 2026-11-25: "Accept all (Recommended)"; review 2026-11-25, A12 and M18): the FMM checked
-  with the constant density beside the random charges, on W2 beside W1, W3 and W4, at all six ε of D1, with the
-  box measure beside ℓ2; and the constant density on a tree with more plateau levels than W1–W4 have
-  (a cap or surface refined 100×, or 30–40 points per wavelength), where the plateau's levels may
-  stack as W2's cap stacked on the high-frequency branch (CH4.8a). Also (CH2.1c, report §3): the
-  constant density on W1 at 10⁶ points, κD = 100, 10⁻⁶ misses ε on the gradient (∇φ 2.6 ε, the same
-  under either P2M; here by #275's question 2, the user, 2026-11-28: "Q1 and Q2 as recommended"); and (CH2.3c, report §2 and §3) with pruning off, W1's constant density misses ε on ∇φ at 10⁵
-  points: 1.83 ε, 2.84 ε and 1.68 ε at κD = 30, 100, 300 with 16 points per leaf, 1.01 ε at κD = 30
-  on the default tree, and the worst box 134 ε at κD = 100, 10⁻⁸ (φ within ε throughout); and W2 has no Yukawa form (its cap is refined by Re k, so on Yukawa it holds no
-  point, as W1's default does): a fixed-N W2 for the check above. *Needs:* CH2.3c. *Machines:*
-  Kathleen. *Sign-off:* the degrees. Split on 2026-11-30 into CH2.3d1 and
-  CH2.3d2 by `/next-task`'s size rule (a pair measure, Yukawa's level scans on Kathleen and a rule term;
-  then the worst cases and the default); CH2.3d is done when both are:
-- [x] **CH2.3d1 Yukawa's degrees measured, and a rule in κ a.** The misses are the constant density's
-  field norm (smaller by about κ a₀ under damping), not κ a: `DegreeRule::CH2_3D1` (opt-in), the plateau at
-  ε min(1, e^{0.15 κ a} / max(1, 0.5 κ a₀)), covers all 1,763 scanned degrees but the plateau's own two;
-  under it the 164 verified cases (CH2.1b's trees, the record's misses) lie within ε (≤ 0.31 ε), the
-  default missing five (≤ 2.94 ε). Report `tetraleaf-validate/results/helmholtz-ch2-3d1.md`; record
-  `docs/helmholtz/tasks/CH2.3d1.md`. Signed off 2026-12-01 (#286, questions 1–4, the user, "Q1-4 as
-  recommended"): the rule opt-in until CH2.3d2, the FMM binding over the pairs, the cost on random
-  charges accepted, proposal §3.5 and §5.5 amended for κ a₀.
-- [x] **CH2.3d2 Yukawa's degrees on the worst cases, and the default.** The term is the default with
-  c₂ lowered to 0.10 (`CH2_3D2_YUKAWA`; CH2.3d1's c₂ = 0.15 left W1@16's worst box at 103.5–122 ε at
-  κD = 300–500). Under it W2 at a fixed N, CH2.3d1's 164 cases, the box measure (κD 3–1000, W1@16, W2,
-  W3, W4; at most 86.5 ε) and a 4× named domain all lie within ε and the bound. The refined tree
-  separates depth from κ a₀; random charges pay 1.16× (geometric mean, ABBA at 10⁶, at most 1.48×).
-  Report `tetraleaf-validate/results/helmholtz-ch2-3d2.md`, record `docs/helmholtz/tasks/CH2.3d2.md`.
-  Signed off 2026-12-01 (#287, questions 1–4, the user, "Q1-4 as recommended"): c₂ = 0.10 in the
-  default, the cost on random charges accepted, the plateau's own +1 left, proposal §3.5 and §5.5 amended.
-- [x] **CH2.5 Gate: Yukawa against FMM3D.** Ours within ε at all 48 gate points (W1 and W3 at 10⁶, κD
-  0.1–1000, 10⁻³/10⁻⁶/10⁻⁸; 69 of 69 with W1@16's constant density and complex charges); FMM3D in R12's
-  region within 2× eps on random charges, but its ∇φ misses inside it on the constant density (up to 33×);
-  the crosscheck reproduces our box measure (36.05 ε); CH2.3d2's 86.5 ε superseded (0.22 ε today). Report
-  `tetraleaf-validate/results/helmholtz-ch2-5.md`; record `docs/helmholtz/tasks/CH2.5.md`. Signed off
-  2026-12-03 (#295, questions 1–2, the user, "Q1 and 2 as recommended"): proposal R12, §9.1 and §9.2 amended
-  (FMM3D's limits measured on random charges; which of φ and ∇φ is safer depends on the field); the
-  acceptance as read.
-- [ ] **H2.G Gate.** `/milestone-gate H2`. *Needs:* every task above.
+- CH2.3d The calibration of p_l on Yukawa, on the worst cases. Split on 2026-11-30 into CH2.3d1–d2.
+- [x] **CH2.3d1 Yukawa's degrees measured, and a rule in κ a₀.** Report:
+  `tetraleaf-validate/results/helmholtz-ch2-3d1.md`. The plateau at a tolerance by κ a₀ (`CH2_3D1`). Signed
+  off on #286: §3.5 and §5.5 amended.
+- [x] **CH2.3d2 Yukawa's degrees on the worst cases, and the default.** Report:
+  `tetraleaf-validate/results/helmholtz-ch2-3d2.md`. The term the default with c₂ = 0.10; random charges
+  1.16×. Signed off on #287: §3.5 and §5.5 amended.
+- [ ] **CH2.3f Yukawa's degree term under the M2L Auto runs.** Review 2026-12-03, M24 and A14. The term
+  was calibrated with RCR on every level (CH2.3d1, CH2.3d2) before Auto took waves on Yukawa (CH2.1d3b), and
+  at the same degrees the constant density's worst box at κD = 500, 10⁻⁸ fell from 86.5 ε to 0.22 ε once the
+  waves ran (CH2.5 §4). *Done when:* what the term compensates measured on W1@16's constant density at
+  κD = 300, 500 and 1000, 10⁻⁸ (`helmholtz_boxes`: named PlaneWave under the plateau, `ch4-8b`, and under the
+  default; Rotation with level 5 pruned; level 5's M2L alone raised); the levels rescanned under the M2L Auto
+  runs, per machine class; the term kept, relaxed on the levels that run waves, or Auto preferring the waves
+  or pruning where the term raises the degree, within ε and §9.1's bound on CH2.3d2's worst trees and
+  CH2.1b's cases, its cost on random charges against today's 1.16×; proposal §3.5 and §5.5 stated as
+  measured. Also (review 2026-12-03, A16): the worst trees under AVX2's class (an ISA setting of
+  `helmholtz_boxes`, on Kathleen); the gate measured AVX-512 (36.05 ε) and NEON (24.0 ε; `gates/H2.md` §1.7).
+  Also (review 2026-12-03, A17): with potentials only, whether the term is needed (φ's worst box 0.13 ε
+  where ∇φ's is 36.05 ε). *Needs:* CH2.5. *Machines:* Kathleen, locust. *Sign-off:* the term. Added at H2.G
+  (the user, 2026-12-04: "Accept all (Recommended)"), on the priority list after CHA.9a and CHA.8a.
+- [ ] **CH2.3g Pruning by the points' spacing.** Review 2026-12-03, A15. The rule's
+  e^{−κ (w_l − w_leaf)} w_leaf / w_l is 1 at the coarsest occupied leaf level for every κ, so at large
+  κ w_leaf a far field that carries nothing is computed (W3 at 10⁶, κD = 1000: errors at P2P's floor at
+  every ε, the evaluation 0.52–1.91 s). *Done when:* a second clause prunes a level, the leaf level
+  included, where e^{−κ w_l} lies below θ_D ε of the kernel at an agreed spacing (from the mean points per
+  occupied leaf, all-reduced; constraint 9), the same levels on every rank; within ε on CH2.3c's 1,128
+  cases and trees of sparse leaves; the evaluation against today's. *Needs:* CH2.3c. *Machines:* Kathleen.
+  Added at H2.G (the user, 2026-12-04: "Accept all (Recommended)"), off the priority list.
+- [x] **CH2.5 Gate: Yukawa against FMM3D.** Report: `tetraleaf-validate/results/helmholtz-ch2-5.md`. Ours
+  within ε at all 48 gate points and 69 with the worst density; FMM3D within 2× eps in R12's region on random
+  charges, its ∇φ missing inside it on the constant density. Signed off on #295: R12, §9.1, §9.2 amended.
+- [x] **H2.G Gate.** `/milestone-gate H2`. Report: `docs/helmholtz/gates/H2.md`; review
+  `docs/reviews/2026-12-03-H2.md`. Closed 2026-12-04 (the user, every question as recommended but the
+  priority list, "As above + CHA.8a"): the proposal amended (C1–C4, its Appendix A); the gate's runs on the
+  M6 (W3, W4 and the worst trees under NEON's class, within ε and the bound); the review's triage applied
+  (CH2.3f, CH2.3g, CHA.9a, CHA.8a and the "Also" lines); CHA.9a, CHA.8a and CH2.3f on the priority list
+  before H5. *Needs:* every task above.
 
 ## H3: Helmholtz on the host, RCR on every level
 
@@ -1065,12 +933,12 @@ CH4.8a, CH4.8b and H4.G condensed at its second run (2026-11-25), in full in `gi
   report §5, its question 2, signed off 2026-11-20): a damping factor of the bound fitted
   in the input-relative measure (CH1.3c's weighting; with e^{Im(k)(|t| + 2a)} E over-predicts by
   up to 10¹⁴ at η = 0.1 and 10²⁵ at η = 1, without it E under-predicts by up to 3.4·10⁶),
-  confirmed in the FMM on damped W1. *Needs:*
+  confirmed in the FMM on damped W1. Also (the H2 gate's triage, the user, 2026-12-04: "Accept all (Recommended)"; review 2026-12-03, A15): the pruning for Im k reads CH2.3g's clause where CH2.3g is done, and Yukawa's degree term as CH2.3f leaves it. *Needs:*
   CH2.3, CH4.3.
 - [ ] **CH5.2 Damping-dependent truncation and bound.** *Done when:* the error within target
   for weakly damped cases. Also (the H4 gate's second run, the user on #262, 2026-11-25: "Accept all (Recommended)"; review 2026-11-25, A12): checked with the
   constant density beside the random charges, on W2, at all six ε of D1, with the box measure beside
-  ℓ2. *Needs:* CH5.1, CH0.6.
+  ℓ2. Also (the H2 gate's triage, the user, 2026-12-04: "Accept all (Recommended)"; review 2026-12-03, B19): the constant density's all-target ℓ2 beside the samples (on W1@16 at κD = 300 the samples read 0.0213 ε where all targets give 0.198 ε). *Needs:* CH5.1, CH0.6.
 - [ ] **CH5.3 Gate: complex k against FMM3D.** *Done when:* both codes against the same
   sampled direct sum over the (Re kD, Im kD) grid, and the full-target crosscheck. The
   comparison with FMM3D is limited for Im kD ≳ 50 as in CH2.5 (CH1.4 report §5,
@@ -1302,7 +1170,7 @@ CH4.8a, CH4.8b and H4.G condensed at its second run (2026-11-25), in full in `gi
   1000 with the box measure, where the worst box's growth with kD (29–76 ε from kD = 175 to 500)
   may pass 100 ε (M21); W1 with the constant density at kD = 100.53 and 502.65, near the single
   layer's zeros kD = 2πn (M22); CH4.5's comparison and CH4.4b's mapping by level and class under
-  the default, which CH4.8b raised by one degree after the cap (B16; the gate's §0.4). *Needs:* H4.G, H5.G,
+  the default, which CH4.8b raised by one degree after the cap (B16; the gate's §0.4). Also (the H2 gate's triage, the user, 2026-12-04: "Accept all (Recommended)"; review 2026-12-03, B19, M26, L8): the constant density's all-target ℓ2 beside the samples; one regular volume grid with the constant density (a field that cancels in the interior), on Yukawa and real k; Helmholtz and Yukawa in tetraleaf-bench, or a recorded no (`helmholtz_accuracy` the Helmholtz benchmark). *Needs:* H4.G, H5.G,
   H6.G, H7.G, H8.G, CH9.0. *Machines:* locust, Kathleen, the M6.
 - [ ] **H9.G Gate.** `/milestone-gate H9`. *Needs:* every task above.
 
@@ -1373,7 +1241,7 @@ item is removed only where the task names it.
   superseded degree rules (`DegreeRule::CH3_3`, `CH4_3C2`, `CH4_3C3`), used by no library path of
   tetraleaf-exec, and one rule-name parse (now copied in three examples) moved to
   `tetraleaf_validate::helmholtz_calibration`; exec keeps `CALIBRATED` and `gd`. *Sign-off:* the settings
-  removed.
+  removed. Also (the H2 gate's triage, the user, 2026-12-04: "Accept all (Recommended)"; review 2026-12-03, P9, P12, P14, P15, K6): a decision per measurement setting (`VAfterPlan`, not adopted, a removal candidate: about 270 lines of `build` with `Chosen`, and `check_v_after_plan`; `YukawaVPrice::Chosen` kept until CH2.1d3c3 decides); `DegreeRule::CH4_8B` and `CH2_3D1` with the historical rules, the `--rule` parse once; a `helmholtz::rules` submodule for the constants and rule functions (126 flat re-exports); `FromStr` on the setting enums and one settings parser for the harness examples (`helmholtz_accuracy`'s `main` 1,445 lines, 42 flags).
 - [ ] **CHA.6 One plane-wave M2L traversal.** Review L2. The slot table, the parent runs
   and the split by child of `operator_plane_wave.rs` and
   `helmholtz/operator_plane_wave.rs` in `driver.rs`, generic over a small kernel trait
@@ -1397,7 +1265,7 @@ item is removed only where the task names it.
   `kind_times`' literal indices replaced by an operator kind. Split into lettered sub-tasks
   before it starts. Also (review 2026-11-24, L1): since H4 `HelmholtzFmmBuilder::build` is 680
   lines with 17 collectives, builds its plan once on a shared index with the empty-box, V and
-  W/X rules, where Laplace builds it up to three times without them. *Machines:* locust, Kathleen.
+  W/X rules, where Laplace builds it up to three times without them. *Machines:* locust, Kathleen. Also (the H2 gate's triage, the user, 2026-12-04: "Accept all (Recommended)"; review 2026-12-03, L11): one per-(level, kind) timing wrapper over any `FmmOperator`, Helmholtz's first (its `kind_times` by literal index, `m2l_times`, `p2p_times`, `plane_wave_times`, `diagonal_times`), Laplace's `KindTiming` untouched.
 - [ ] **CHA.7a The Helmholtz build's steps named.** Added at the H4 gate (the user on #258, 2026-11-24: "Accept all (Recommended)";
   review 2026-11-24, L1), CHA.7's first letter, before H8. The agreements and steps of
   `HelmholtzFmmBuilder::build` as named crate-private steps of `pipeline.rs` (the settings'
@@ -1405,7 +1273,7 @@ item is removed only where the task names it.
   evaluator), the facades not yet merged; the copies of `agree`, `Calls` and `delegate!` one.
   *Done when:* every Helmholtz output bit for bit (the MPI list at 2 and 4 ranks, `invariance`,
   a `helmholtz_accuracy` matrix by checksum); Laplace untouched; `build` under 200 lines.
-  *Machines:* Kathleen (the checksums at 40 × 1 and 1 × 40).
+  *Machines:* Kathleen (the checksums at 40 × 1 and 1 × 40). Also (the H2 gate's triage, the user, 2026-12-04: "Accept all (Recommended)"; review 2026-12-03, L1, C12): `build` is 918 lines at H2.G; first `helmholtz/costs.rs` (the cost structs and crossovers) and `helmholtz/near.rs` (`leaf_v_shapes`, `v_group`, `PlanBuffers`) out of `helmholtz/fmm.rs` as pure moves.
 - [ ] **CHA.8 The large files of tetraleaf-exec split.** Review C2, K4, T2, U2. `device.rs`
   into modules and `DeviceOperator::new` into staged constructors; `fmm.rs`'s option enums
   and report types into submodules; `tests/mpi_exec.rs` into `tests/mpi_exec/main.rs` with
@@ -1413,7 +1281,14 @@ item is removed only where the task names it.
   `tetraleaf-plan/tests/mpi_regressions.rs` (review 2026-11-19, T2), `helmholtz_fmm.rs` first
   (review 2026-11-24, T2: 4,826 lines, one `#[test]`). Moves only. *Done when:* bit for bit; within D9 with the
   placement checked (`-align-loops=64` where a time moves); one PR per file.
-  *Machines:* locust, Kathleen.
+  *Machines:* locust, Kathleen. Also (the H2 gate's triage, the user, 2026-12-04: "Accept all (Recommended)"; review 2026-12-03, T2): `helmholtz_fmm.rs` split off as CHA.8a (6,979 lines at H2.G).
+- [ ] **CHA.8a `tests/helmholtz_fmm.rs` split.** Review 2026-12-03, T2 (CHA.8's first file, split
+  off). 6,979 lines behind one `#[test]` calling 49 checks, 130 s at one rank at opt-level 1 on the M6; a
+  failure hides the rest, and H5 adds checks. *Done when:* three or four MPI-owning executables (the
+  core, the M2L families, the near rules, Yukawa) over a shared `tests/helmholtz_common/`, each in
+  `run-mpi-tests.sh`'s list, CI's MPI jobs and `run-tests-rustfft` where it runs `helmholtz_fmm`, and the
+  root and crate CLAUDE.md files; every check kept, moves only; the jobs' times against their limits.
+  Added at H2.G (the user, 2026-12-04: "As above + CHA.8a"), on the priority list after CHA.9a.
 - [ ] **CHA.9 Documentation of what is, not of how it came.** Review K1, L4. *Done when:*
   the rustdoc of public items says what the item does and why its default is what it is,
   the history in `progress.md` and the phase documents; each crate CLAUDE.md cut to its
@@ -1427,7 +1302,15 @@ item is removed only where the task names it.
   M17): tetraleaf-exec first (its CLAUDE.md of 1,538 lines, `lib.rs`'s "the Laplace FMM");
   `workspace-structure.md`'s graph with the exec → ref and exec → math edges; the device path's
   downcast (`device.rs`, `Box<dyn Any>`) recorded as the one place; the proposal's §3.6 table
-  with §3.5's current degrees (128, 70, 40). Comments and documents only, one crate per PR.
+  with §3.5's current degrees (128, 70, 40). Comments and documents only, one crate per PR. Also (the H2 gate's triage, the user, 2026-12-04: "Accept all (Recommended)"; review 2026-12-03, K11, C9, C13): the CLAUDE.md part split off as CHA.9a, on the priority list; the φ step's `TypeId` downcast (`operator_phi.rs`) recorded beside the device's; the manifests' descriptions of tables, exec and ref naming Helmholtz; `helmholtz/fmm.rs`'s "Not yet: … the near rule … and table caches" corrected.
+- [ ] **CHA.9a The crate CLAUDE.md files cut to their rules.** Review 2026-12-03, K11 (CHA.9's
+  CLAUDE.md part, split off). tetraleaf-exec's is 1,915 lines (167 KB) and the harness loads it only to
+  line 1,703, past which lie its "Before finishing" checks, "CUDA (Phase 4S)", "Allowed dependencies"
+  and "Test oracle". *Done when:* each crate CLAUDE.md holds its rules and checks (about 150–250 lines),
+  with one line per feature naming its module docs and task record, the history in the task records and
+  `progress.md`; tetraleaf-exec's first, then -validate's and -tables'; no rule lost (each removed
+  paragraph's rule kept or named in the PR); documents only, one crate per PR. Added at H2.G (the user,
+  2026-12-04: "As above + CHA.8a"), on the priority list next.
 - [ ] **CHA.10 Housekeeping.** Review K2, U3. *Done when:* the one-off scripts of
   `tools/helmholtz/` and the task-named cases of `tools/scaling/run.sh` are apart from the
   living tools, each report's reproduction line still valid; `tetraleaf-octree/Cargo.toml` takes its
@@ -1447,7 +1330,7 @@ item is removed only where the task names it.
   `rand` and `rand_chacha`) behind `cfg(test)` or a feature; `Plan`'s constructors cut to `new`,
   `with_rules`, `with_rules_on` and `from_key_types_with_rules` (beside CHA.5's fold);
   `run-dependency-checks.yml` given a `timeout-minutes`, `submodules: "true"` dropped from it and
-  `run-examples.yml` (no `.gitmodules`), `run-examples.yml` installing through `apt-install.sh`.
+  `run-examples.yml` (no `.gitmodules`), `run-examples.yml` installing through `apt-install.sh`. Also (the H2 gate's triage, the user, 2026-12-04: "Accept all (Recommended)"; review 2026-12-03, K12): `run-mpi-tests.sh build <list>` refuses a list path outside `target/` (a list with local paths was committed at the root by CH4.9b2 and deleted at H2.G).
 - [x] **CHA.10a The report scripts' shared module.** Review 2026-11-25, K2. Record:
   `docs/helmholtz/tasks/CHA.10a.md`. `tools/helmholtz/common.py` (`cells`, `tables`, the parsers of
   `helmholtz_accuracy`, `helmholtz_boxes` and `helmholtz_fmm3d compare`, `gmean`; a `selftest`),
@@ -1472,7 +1355,7 @@ item is removed only where the task names it.
   `default_max_points_per_leaf`'s choice) in one crate-private `machine` module of
   `helmholtz/` with one `MachineClass::of(isa)`, moved, not changed; Laplace's `CALIBRATIONS`
   (`cost.rs`) named beside it. *Done when:* every output bit for bit on both architectures (CI's
-  x86_64 and arm64 jobs and the MPI list); Laplace untouched.
+  x86_64 and arm64 jobs and the MPI list); Laplace untouched. Also (the H2 gate's triage, the user, 2026-12-04: "Accept all (Recommended)"; review 2026-12-03, C8, L10): Yukawa's three-class partition (`YUKAWA_M2L_COSTS` by AVX-512, AVX2, NEON) in the one `MachineClass`; the constants shaped per kind so that a later work cut (H8) can read them; `wx_crossovers` on `near_crossovers`' ratio.
 - [ ] **CHA.14 The octree's neighbour map built on first use.** Added at the H4 gate's second run
   (the user on #262, 2026-11-25: "Accept all (Recommended)"; review 2026-11-25, C10).
   `Octree::new` and `repartition` (`tetraleaf-octree/src/octree.rs:629`, `:797`) build
