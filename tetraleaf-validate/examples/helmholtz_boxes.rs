@@ -81,7 +81,8 @@
 //! relative ℓ2 errors at the 1,000 samples, the relative ℓ2 errors over the reference's
 //! targets, the box measure of the deepest level (the largest error at one of a box's targets
 //! over the reference's RMS) over the run's ε and over the ℓ2 error, the boxes above ε, the
-//! build and the evaluation. For the first run: the `--worst` worst boxes of ∇φ and of φ
+//! build and the evaluation; below the table each run's regimes by level (proposal §3.6: D pruned,
+//! L, H the diagonal form; `- regimes, <run>: DDLLHH`, Helmholtz CH5.1a). For the first run: the `--worst` worst boxes of ∇φ and of φ
 //! with their place (the box's cell and centre, whether it touches the domain's boundary, its
 //! worst target's distance from its box's centre on every level from 2 in units of the
 //! half-width, √3 at a corner), and the errors by the number of levels on which a target lies
@@ -1423,6 +1424,12 @@ fn main() {
     run_row(&base, &reference);
     for m in runs.iter().chain(&m2l_runs) {
         run_row(m, &reference);
+    }
+    // Each run's regimes (Helmholtz CH5.1a), a line each below the table.
+    println!();
+    for m in std::iter::once(&base).chain(&runs).chain(&m2l_runs) {
+        let letters: String = m.run.row.regimes.iter().map(|r| r.letter()).collect();
+        println!("- regimes, {}: {letters}", m.label);
     }
 
     // The levels as run (Helmholtz CH4.4b).

@@ -19,7 +19,8 @@ What it reads (one launch per file, the harness examples of tetraleaf-validate):
 - `helmholtz_accuracy`: `accuracy_rows` (its first table, one row per run, the ε added) and
   `build_rows` (its "Build" table, one row per run: several runs may share an ε);
 - `helmholtz_boxes`: `boxes_runs` and `boxes_run` (the run rows: degrees, §9.1's ℓ2 errors, the
-  worst box over ε, the build and the evaluation);
+  worst box over ε, the build and the evaluation) and `boxes_regimes` (each run's regimes by level,
+  the `- regimes, <run>: …` lines; Helmholtz CH5.1a);
 - `helmholtz_fmm3d compare`: `compare_rows` (one row per ε and code, ours and FMM3D's variants)
   and `build_rows` (its "Build" table, one row per ε);
 - `helmholtz_accuracy`, over its runs: `accuracy_worst` (the largest error over ε, φ or ∇φ;
@@ -247,6 +248,17 @@ def boxes_runs(path) -> List[BoxesRun]:
     return runs
 
 
+def boxes_regimes(path) -> Dict[str, str]:
+    """`helmholtz_boxes`' regimes by level per run label (`- regimes, ε = 1e-6, defaults: DDLLH`,
+    proposal §3.6's letters; Helmholtz CH5.1a): {label: letters}; empty for outputs before CH5.1a."""
+    out = {}
+    for line in Path(path).read_text(encoding="utf-8").splitlines():
+        if line.startswith("- regimes, "):
+            label, _, letters = line[len("- regimes, "):].rpartition(": ")
+            out[label] = letters.strip()
+    return out
+
+
 def boxes_run(path) -> Optional[BoxesRun]:
     """`helmholtz_boxes`' first run row, or None."""
     runs = boxes_runs(path)
@@ -318,11 +330,15 @@ def selftest():
             "| ε = 1e-8, defaults | 0×2, 30 | 232 | –, – | –, – | –, – | –, – | – | 0.04, 0.05 |\n"
             "\n| # | cell | centre | error / ε | targets | boundary | |v| / r, levels 2–1 | level parts | M2L parts |\n"
             "| ---: | --- | --- | ---: | ---: | --- | --- | --- | --- |\n"
-            "| 1 | (1, 1, 1) | (0.750, 0.750, 0.750) | 7.14 | 99 | yes |  |  |  |\n", encoding="utf-8")
+            "| 1 | (1, 1, 1) | (0.750, 0.750, 0.750) | 7.14 | 99 | yes |  |  |  |\n"
+            "\n- regimes, ε = 1e-6, defaults: DDDLLH\n- regimes, ε = 1e-6, defaults (3 pruned): DDDLH\n",
+            encoding="utf-8")
         run = boxes_run(boxes)
         assert run == BoxesRun("ε = 1e-6, defaults", "1e-6", "0×2, 17, 15×2", 232.0, [1.65e-8, 1.38e-7],
                                [1.74e-8, 1.70e-7], [0.46, 7.14], 0.04, 0.05), run
         assert len(boxes_runs(boxes)) == 1  # the row without errors is left out
+        assert boxes_regimes(boxes) == {"ε = 1e-6, defaults": "DDDLLH",
+                                        "ε = 1e-6, defaults (3 pruned)": "DDDLH"}, boxes_regimes(boxes)
         found = tables(boxes)
         assert [len(t.rows) for t in found] == [2, 1] and found[1].header[:2] == ["#", "cell"]
         assert found[1].rows[0]["error / ε"] == "7.14"  # before the `|v|` cell, unshifted

@@ -103,8 +103,8 @@ use tetraleaf_exec::helmholtz::{
     DiagonalCosts, DiagonalCounts, DiagonalTimes, HelmholtzDiagonal, HelmholtzFmm,
     HelmholtzFmmBuilder, HelmholtzFmmError, HelmholtzM2l, HelmholtzPhiStep, LevelShape,
     M2lOverride, Output, PlaneWaveCounts, PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit,
-    PlaneWaveTimes, Pruning, RcrSplit, TableStores, TransferBuild, VAfterPlan, VCosts, VNear,
-    VRaisedPrice, Wavenumber, WxCosts, WxNear, YukawaVPrice, YukawaWaveChoice,
+    PlaneWaveTimes, Pruning, RcrSplit, Regime, TableStores, TransferBuild, VAfterPlan, VCosts,
+    VNear, VRaisedPrice, Wavenumber, WxCosts, WxNear, YukawaVPrice, YukawaWaveChoice,
     diagonal_rule_classes,
 };
 use tetraleaf_exec::operator::{M2L_BLOCK_TARGETS, MulAdd, P2pChoice};
@@ -1162,6 +1162,9 @@ pub struct Row {
     pub errors: Vec<[f64; 2]>,
     /// The checksum of the whole output.
     pub checksum: u64,
+    /// Each level's regime of proposal §3.6, D, L or H (`HelmholtzFmm::regimes`; Helmholtz
+    /// CH5.1a).
+    pub regimes: Vec<Regime>,
 }
 
 impl Row {
@@ -1936,6 +1939,7 @@ pub fn run_output<C: CommunicatorCollectives>(
         memory,
         errors,
         checksum,
+        regimes: fmm.regimes(),
     };
     Ok(Run {
         row,
