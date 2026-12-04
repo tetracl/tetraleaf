@@ -155,4 +155,9 @@ exec CLAUDE.md line, this record, the tables' shares near rounding).
 
 ## Open questions
 
-(filled when they arise)
+The report's §7, questions 1–4, signed off on #302 (the user on #302, 2026-12-04: "Q1-4 as recommended"):
+1. the term kept as it is;
+2. proposal §3.5 and §5.5 amended to the measured cause, with an Also on CH5.1;
+3. CH2.3h (the plateau when no gradients are asked) added off the priority list;
+4. CH2.3f2 closed with question 2's amendment and no change to the rule; named Rotation with the near rules
+   off stated in §5.5 as outside the term's cover.

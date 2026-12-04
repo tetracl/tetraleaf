@@ -328,6 +328,8 @@ The term serves ∇φ alone, as CH2.5 found (φ's worst box 0.13 ε where ∇φ'
 
 ## 7. Questions for sign-off
 
+Signed off on #302 (the user, 2026-12-04: "Q1-4 as recommended"): all four as recommended below.
+
 1. **Keep Yukawa's term as it is** (`DegreeRule::CALIBRATED`, c = 0.5, c₂ = 0.10) under the M2L Auto
    runs?
    - It meets ε and §9.1's bound on CH2.3d2's worst trees under all three classes, at most 37.5 ε (§4).

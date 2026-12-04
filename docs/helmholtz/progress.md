@@ -6830,9 +6830,10 @@ request, using this template:
   opt-level 1 `cargo test` (1,567) and `--workspace` (1,611); every MPI executable at 2 and 4 ranks: passed.
   `helmholtz_m2l` one rank 70.4 s (CHA.8a 65.6 s). A self-review by a subagent: two blocking findings (a
   misread cell; the rescan too narrow), both fixed with the stage `rescan2`; its other findings applied.
-- Decisions: the report's §7, pending the user's sign-off: keep the term; amend proposal §3.5 and §5.5 to
-  the measured cause with an Also on CH5.1; CH2.3h (the plateau under potentials only) off the list; CH2.3f2
-  closes with the amendment, named Rotation with the near rules off a stated limit.
+- Decisions: the report's §7, signed off on #302 (the user on #302, 2026-12-04: "Q1-4 as recommended"): the term kept; proposal §3.5 and
+  §5.5 amended to the measured cause (Appendix A), with an Also on CH5.1; CH2.3h (the plateau under potentials
+  only) off the list; CH2.3f2 closed with the amendment, named Rotation with the near rules off a stated
+  limit.
 - Laplace: not touched (a Helmholtz measurement setting, a harness example, scripts and documents).
-- Follow-ups: on sign-off, the proposal's amendment, CH5.1's Also and CH2.3h's line in this PR; then
-  CH2.3f2, then H5.
+- Follow-ups: CH5.1's Also (Im k reuses the term) and CH2.3h's line (off the list), both in this PR; next
+  H5 (item 18), CH5.1 first.

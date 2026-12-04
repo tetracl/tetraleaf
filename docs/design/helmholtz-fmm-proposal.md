@@ -306,20 +306,31 @@ degree.
 So p_l is calibrated empirically, as in C3.4, as a function of (k a_l, ε) and the operator,
 not per kD band: levels at kD and at 2kD then share one calibration (on Yukawa the term below
 also reads κ a₀, which scales with κD). On Yukawa the rule also
-reads κ a₀, κ times the domain's circumradius ((√3/2) κD): the misses there track the constant
-density's field norm, which damping shrinks by about κ a₀, not κ a_l. The default rule takes the
+reads κ a₀, κ times the domain's circumradius ((√3/2) κD). The default rule takes the
 plateau at ε_l = ε min(1, e^{0.10 κ a_l} / max(1, 0.5 κ a₀)), still a function of k, the domain
 and ε only (constraint 9), and the FMM's level scans bind over the pair evidence (amended at
 CH2.3d1, `tetraleaf-validate/results/helmholtz-ch2-3d1.md`, with e^{0.15 κ a_l}; amended at CH2.3d2,
 `tetraleaf-validate/results/helmholtz-ch2-3d2.md`: the default, with the damping's constant lowered
 to 0.10 to keep the constant density's worst box within Section 9.1's bound at κD 300–500). The term was
 calibrated with RCR's M2L on every level (CH2.3d1, CH2.3d2), before Auto took the exponential M2L on
-Yukawa (CH2.1d3b); the field-norm cause is our explanation, not measured, and RCR's own error under
-strong damping is a measured alternative (its error at κ = 22i exceeds the field it translates,
-`tetraleaf-validate/results/helmholtz-ch2-1d2.md` §2; at the same degrees the constant density's worst
-box at κD = 500 and 10⁻⁸ fell from 86.5 ε to 0.22 ε once the waves ran, `helmholtz-ch2-5.md` §4). a₀ is
+Yukawa (CH2.1d3b). What it compensates was measured at CH2.3f1 on W1@16's constant density
+(`tetraleaf-validate/results/helmholtz-ch2-3f1.md`; amended at CH2.3f1, replacing the field-norm
+explanation stated at CH2.3d1 and qualified at H2.G):
+- mostly the error of the truncated (S|R) M2L under damping (RCR's, and Batched's and Dense's, which apply
+  the same translation). Relative to the part of the field a level translates it grows with κ a_l: at
+  κD = 1000 RCR on the plateau errs by 2–14× that whole part, while the exponential M2L at the same degree
+  meets ε and Section 9.1's bound at every ε (also `helmholtz-ch2-1d2.md` §2, `helmholtz-ch2-5.md` §4);
+- at κD 100–300, a residual the waves share (396 ε at κD = 300 and 10⁻⁶; three degrees more on the binding
+  level mend it), which these runs do not assign between the degree-p expansions' truncation under damping
+  and the field norm, which damping shrinks by about κ a₀. At κD ≥ 500 the field norm is not the binding
+  cause.
+
+The term stays the default under the M2L Auto runs: with it every worst tree of CH2.3d2 is within ε and the
+bound on AVX-512, AVX2 and NEON (at most 37.5 ε), where Auto on the plateau misses by up to 2,648 ε (amended
+at CH2.3f1). It is needed for ∇φ; φ alone meets ε and the bound on the plateau there (CH2.3h, off the
+priority list, measures that case). a₀ is
 the circumradius of the FMM's domain, not of the points, so a larger named domain tightens the degrees
-(CH2.3d2 §7). CH2.3f rechecks the term under the M2L Auto runs (amended at H2.G). Spike S7 produces the
+(CH2.3d2 §7). Spike S7 produces the
 first tables under realistic geometry; CH2.3, CH3.3 and CH4.3 confirm them in the full FMM.
 Calibration matters twice: it lowers the cost of the low-frequency levels, and on
 high-frequency levels a smaller P shortens the transfer functions and widens the range in
@@ -862,11 +873,15 @@ The Yukawa operator is the real case of the same code: real coefficients, real t
   high-frequency regime does not occur.
 - **Scaling** above κ r_l ≈ 1 as in Section 3.4.
 - **Degrees** by κ a_l and κ a₀ (Section 3.5): the plateau at a tolerance tightened by about
-  κ a₀ and relaxed again on strongly damped levels, since ε is relative to the field's norm,
-  which damping shrinks by about κ a₀ for the constant density (`DegreeRule::CALIBRATED`, the
+  κ a₀ and relaxed again on strongly damped levels (`DegreeRule::CALIBRATED`, the
   default since CH2.3d2, with c₂ = 0.10; CH2.3d1's c₂ = 0.15 kept as `DegreeRule::CH2_3D1`; amended
-  at CH2.3d1 and at CH2.3d2). Calibrated with RCR on every level; the cause is not measured, and RCR's
-  error under damping may be what the term compensates (Section 3.5; CH2.3f; amended at H2.G).
+  at CH2.3d1 and at CH2.3d2). Calibrated with RCR on every level, it compensates mostly the truncated
+  (S|R) M2L's error under damping, and at κD 100–300 a residual the waves share; it is kept as the default
+  under the M2L Auto runs, within ε and the bound on every machine class (Section 3.5; amended at CH2.3f1).
+  The term covers the defaults and the M2L families named with the defaults' near rules. A caller who
+  names Rotation and turns the near rules off is outside it: the deepest level's V pairs then run through
+  the truncated M2L, and W1@16's constant density misses by up to 444 ε at κD = 1000 under the term
+  (`tetraleaf-validate/results/helmholtz-ch2-3f1.md` §2.1; amended at CH2.3f1).
 
 Whether Yukawa is its own operator type or the wavenumber kind is a type parameter of one
 operator is decision D4 (Section 6.3). Signed off at CH2.1b (amended at CH2.1b): one operator, the
@@ -2260,6 +2275,14 @@ these.
   levels' multipoles still exchanged as zeros until CH2.3e) and "Degrees" (C3); Section 9.1 (C4: the
   sentence on φ and ∇φ reworded; the sampled norm against the all-target one); Section 12, D8 (C2: on
   Yukawa Auto takes waves by Section 5.5's cost model).
+- **Amended at CH2.3f1, 2026-12-04** (`tetraleaf-validate/results/helmholtz-ch2-3f1.md` §7; PR #302, its
+  questions 1–4, signed off by the user, "Q1-4 as recommended"): Section 3.5, "Truncation" (what the
+  Yukawa term compensates as measured: mostly the truncated (S|R) M2L's error under damping, at κD 100–300
+  a residual the waves share, the field norm not the binding cause at κD ≥ 500; the term kept as the
+  default, within ε and the bound on AVX-512, AVX2 and NEON); Section 5.5, "Degrees" (the same, and named
+  Rotation with the near rules off stated as outside the term's cover, up to 444 ε at κD = 1000).
+  Question 1 (the term kept) changes no rule; question 3 (CH2.3h, the plateau without gradients, off the
+  priority list) and question 4 (CH2.3f2 closed with this amendment) are on the roadmap.
 
 ## Appendix B. The stability check behind Section 3.6
 
