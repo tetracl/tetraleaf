@@ -6729,3 +6729,38 @@ request, using this template:
 - Decisions: none.
 - Laplace: not touched (documents).
 - Follow-ups: CHA.9a3 next on the list, then CHA.8a, then CH2.3f.
+
+## 2026-12-04: CHA.9a3 tetraleaf-tables' CLAUDE.md cut to its rules
+- Done:
+  - `tetraleaf-tables/CLAUDE.md` rewritten in CHA.9a1's form: 522 lines (about 45 KB; a purpose paragraph
+    listing 24 tasks, then "Rules" of 464 lines, most of them "Since Helmholtz CHx.y" paragraphs inside
+    four exceptions) to 223 (18 KB). Sections: purpose, a map of the modules, rules (built from the oracle
+    and the four exceptions, each stated once; keys, the store and the range; order of operations and
+    bits; layout; rules that restate a rule of another crate), one line per feature (module docs, record,
+    tests), tests, the checks before finishing, dependencies, the test oracle (with Helmholtz's). The full
+    text before the cut: `git show c5331c30:tetraleaf-tables/CLAUDE.md`.
+  - Rules stated once that lived inside task paragraphs: `mul_add` only where a `tetraleaf-simd` kernel
+    restates the chain (Laplace `plane_wave`), none in the Helmholtz exponential M2L, the diagonal form or
+    the leaf operators; the bit-for-bit equalities a change must keep or name; a change meant to keep the
+    bits shown by `print_the_hashes`; new `PartKey` variants after the old.
+  - Corrected while moving: the rlst line (foreseen for C6.2's SVD compression, which was dropped at
+    Phase 6 T1); the restated degree rules (`diagonal_transfer.rs`' and `plane_wave_pair.rs`'
+    `calibrated_degree` restate the frozen `DegreeRule::CH3_3` since CH4.3c2, and do not follow the
+    default; `plane_wave_yukawa.rs`' Yukawa term and `plane_wave_merge.rs`' plateau do); "column-major
+    except the diagonal form" and "every application accumulates except `s2f`" narrowed to what holds
+    (the per-degree blocks are row-major; `m2l_contribution`, the S → F forms and the plane-wave steps
+    write their output).
+- Tests: none (documents).
+- Checks: `cargo fmt --all -- --check` passed; Clippy, docs and tests not run (no Rust, manifest or
+  rustdoc change). Every item, test, file and script the file names checked against the tree by script.
+  A self-review by a subagent (old file against the new one, the module docs and the code): no rule
+  lost; its findings applied: the two false statements above (the restated degree rules; P2M's lanes,
+  whose sums make a leaf's multipole depend on its points in their order, where only L2P's lanes are
+  independent), the layout and accumulation exceptions, `add` without `mul_add`, the modes' halves bit
+  for bit but for the φ step, the records that showed the store keys by hand, `diagonal::symmetry`'s
+  test, tetraleaf-kernels among the device arrays' consumers, the map's module paths.
+- Decisions: none.
+- Laplace: not touched (documents).
+- Follow-ups: CHA.9's line gains `tetraleaf-tables/src/lib.rs`'s rustdoc (its "Contents" without the
+  Helmholtz submodules, "bit for bit" for RCR where the module says to rounding, "Serial and
+  deterministic" before the builds in parts). CHA.9a done; CHA.8a next on the list, then CH2.3f.
