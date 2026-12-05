@@ -948,7 +948,7 @@ CH4.8a, CH4.8b and H4.G condensed at its second run (2026-11-25), in full in `gi
 
 **Gate:** CH5.3, complex k against FMM3D.
 
-- [ ] **CH5.1 Classifier and pruning for Im k > 0.** *Done when:* regimes as §3.6 with S6's
+- [x] **CH5.1 Classifier and pruning for Im k > 0.** (Ticked at CH5.2's plan: CH5.1a–c done.) *Done when:* regimes as §3.6 with S6's
   damped results; the error within target over a grid of (Re kD, Im kD) on W1. Done with CH5.1a–c (split
   on 2026-12-04: the pruning and the regimes, the degree term under damping, the bound's damping factor).
   Also (CH4.3a's report §5, its question 2, signed off 2026-11-20): the bound's damping factor fitted in
