@@ -1,6 +1,6 @@
 # CH5.1a The pruning and the regimes for Im k > 0
 
-Started 2026-12-04 on `tbetcke/h-ch5-1a`. Roadmap: "CH5.1a The pruning and the regimes for Im k > 0"
+Started 2026-12-04 on `tbetcke/h-ch5-1a` (#303). Roadmap: "CH5.1a The pruning and the regimes for Im k > 0"
 (CH5.1 split into a–c on 2026-12-04). Proposal: §10 CH5.1; §3.6 ("Complex k", "Regimes"), §5.5
 ("Pruning"), §5.6, §9.1, §2.
 
