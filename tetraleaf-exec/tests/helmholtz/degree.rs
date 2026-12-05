@@ -10,8 +10,8 @@
 
 use tetraleaf_exec::geometry::{Domain, radius};
 use tetraleaf_exec::helmholtz::{
-    CH2_3D1_YUKAWA, CH2_3D2_YUKAWA, DegreeError, DegreeRule, Degrees, Wavenumber, YukawaTerm,
-    degree, s7_degree,
+    CH2_3D1_YUKAWA, CH2_3D2_YUKAWA, ComplexDegrees, DegreeError, DegreeRule, Degrees, Wavenumber,
+    YukawaTerm, degree, s7_degree,
 };
 use tetraleaf_octree::PhysicalBox;
 
@@ -915,4 +915,110 @@ fn ch2_3d1_covers_the_measured_yukawa_degrees() {
             );
         }
     }
+}
+
+/// Complex k's degrees by [`ComplexDegrees`] (Helmholtz CH5.1b): every rule before it and the
+/// default read Re(k) a (`RealPart`); `Larger` is the larger of that and Yukawa's degree at κ = Im k,
+/// `Tightened` the rule at Yukawa's tolerance; on real k and on Yukawa all three are the same; with
+/// no Yukawa term all three are `RealPart`; `Tightened` ≥ `Larger` ≥ `RealPart`, and none falls as
+/// ε falls.
+#[test]
+fn complex_degrees_by_rule() {
+    for rule in [
+        DegreeRule::CH3_3,
+        DegreeRule::CH4_3C2,
+        DegreeRule::CH4_3C3,
+        DegreeRule::CH4_8B,
+        DegreeRule::CH2_3D1,
+        DegreeRule::CALIBRATED,
+    ] {
+        assert_eq!(rule.complex, ComplexDegrees::RealPart);
+    }
+    assert_eq!(ComplexDegrees::default(), ComplexDegrees::RealPart);
+    let with = |complex| DegreeRule {
+        complex,
+        ..DegreeRule::CALIBRATED
+    };
+    let (real_part, larger, tightened) = (
+        DegreeRule::CALIBRATED,
+        with(ComplexDegrees::Larger),
+        with(ComplexDegrees::Tightened),
+    );
+    let term = CH2_3D2_YUKAWA;
+    for (re, im) in [(1.0, 0.0), (0.0, 1.0)] {
+        let k = Wavenumber::new(re, im).unwrap();
+        for a0 in [0.5, 30.0, 500.0] {
+            for a in [0.0, 0.3, 4.0, 60.0] {
+                for epsilon in EPSILONS {
+                    let p = real_part.degree_for(&k, a, a0, epsilon);
+                    assert_eq!(larger.degree_for(&k, a, a0, epsilon), p);
+                    assert_eq!(tightened.degree_for(&k, a, a0, epsilon), p);
+                }
+            }
+        }
+    }
+    for (re, im) in [(1.0, 0.02), (1.0, 0.1), (1.0, 0.6), (1.0, 3.0)] {
+        let k = Wavenumber::new(re, im).unwrap();
+        for a0 in [0.5, 30.0, 500.0] {
+            for a in [0.01, 0.3, 4.0, 60.0] {
+                let mut previous = [0; 3];
+                for d in 0..=50 {
+                    let epsilon = 1e-3 * 10f64.powf(-(d as f64) / 10.0);
+                    let at = format!("k = {re} + {im}i, a = {a}, a₀ = {a0}, ε = {epsilon:e}");
+                    let tolerance = term.tolerance(im * a, im * a0, epsilon);
+                    let p = [
+                        real_part.degree_for(&k, a, a0, epsilon),
+                        larger.degree_for(&k, a, a0, epsilon),
+                        tightened.degree_for(&k, a, a0, epsilon),
+                    ];
+                    assert_eq!(p[0], real_part.degree(re * a, epsilon), "{at}");
+                    assert_eq!(p[1], p[0].max(real_part.plateau(tolerance)), "{at}");
+                    assert_eq!(p[2], real_part.degree(re * a, tolerance), "{at}");
+                    assert!(p[2] >= p[1] && p[1] >= p[0], "{at}: {p:?}");
+                    for i in 0..3 {
+                        assert!(p[i] >= previous[i], "{at}: {p:?} after {previous:?}");
+                    }
+                    previous = p;
+                    let no_term = |complex| DegreeRule {
+                        complex,
+                        ..DegreeRule::CH4_8B
+                    };
+                    for complex in [ComplexDegrees::Larger, ComplexDegrees::Tightened] {
+                        assert_eq!(no_term(complex).degree_for(&k, a, a0, epsilon), p[0]);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Complex k's degrees by hand (Helmholtz CH5.1b): k = 100 + 10i on the unit cube's level 3
+/// (a = √3/16, Re(k) a ≈ 10.83, Im(k) a ≈ 1.083; a₀ = √3/2, Im(k) a₀ ≈ 8.66) at ε = 10⁻⁶: ε_l =
+/// 10⁻⁶ e^{0.1083} / 4.330 ≈ 2.57·10⁻⁷. Re(k) a gives 22 (the module's example); Yukawa's plateau at
+/// ε_l ⌈0.30 · 6.59² + 0.25 · 6.59 + 2.60⌉ = 18, so `Larger` 22; the branch at ε_l, ⌈21.62⌉ + 1 =
+/// 23, `Tightened`. Through `Degrees::resolve_with`, which reads a₀ from the domain.
+#[test]
+fn complex_degrees_by_hand() {
+    let k = Wavenumber::new(100.0, 10.0).unwrap();
+    let domain = Domain::new(&PhysicalBox::new([0.0, 0.0, 0.0, 1.0, 1.0, 1.0])).unwrap();
+    let resolve = |complex| {
+        Degrees::Tolerance(1e-6)
+            .resolve_with(
+                &DegreeRule {
+                    complex,
+                    ..DegreeRule::CALIBRATED
+                },
+                &k,
+                &domain,
+                4,
+            )
+            .unwrap()
+    };
+    assert_eq!(resolve(ComplexDegrees::RealPart)[3], 22);
+    assert_eq!(resolve(ComplexDegrees::Larger)[3], 22);
+    assert_eq!(resolve(ComplexDegrees::Tightened)[3], 23);
+    assert_eq!(
+        Degrees::Tolerance(1e-6).resolve(&k, &domain, 4).unwrap(),
+        resolve(ComplexDegrees::RealPart)
+    );
 }
