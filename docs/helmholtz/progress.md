@@ -6935,3 +6935,44 @@ request, using this template:
   `helmholtz_yukawa` 51.0 / 44.8 s.
 - Laplace: not touched (the Helmholtz degree, operator and FMM modules, their tests, the Helmholtz harness).
 - Follow-ups: CH5.1c's Also (under `CH5_1B_COMPLEX`; the f = 1000 non-monotonicity). Next CH5.1c.
+
+## 2026-12-05: CH5.1c1 The damping factor's fit per pair in the input-relative measure
+- Done:
+  - CH5.1c split into CH5.1c1 (the pair fit, this) and CH5.1c2 (the factor in the FMM on three classes, the
+    sign-off).
+  - tetraleaf-validate: `helmholtz_diagonal_pairs` (module, MPI-free example, `tests/helmholtz_diagonal_pairs.rs`):
+    the diagonal form against RCR per class, per pair and input-relative (over the undamped field; near E's floor
+    against ref's chain in double-double), over S6's damped units (η 0.1 and 1, k a 2.83–128, the default rule's
+    degrees at ε/f) and the FMM's levels on CH5.1a's damped W1 grid at CH5.1b's degrees (pruned levels out, the
+    leaves one level below), both builds, placements `Uniform` (CH4.3a's) and `Far` (clusters at the farthest
+    corners); each row keeps E′ − C₀u and the exponents, so any factor e^{Im(k)(β_t|t| + β_a 2a)} is formed after.
+  - `tools/helmholtz/ch5-1c1-runs.sh` (smoke, pairs), `ch5-1c1-tables.py` (check, fit, classes, worst); report
+    `tetraleaf-validate/results/helmholtz-ch5-1c1.md`; record `docs/helmholtz/tasks/CH5.1c1.md`.
+- Results (Kathleen job 688123, 1 × 40 threads, 173 s; 896 units, 121,856 rows, none non-finite):
+  - The radii's factor fits: with every input-relative error within 2 c E_d (c = 1.25, below) the least β_a is 0.898
+    at β_t = 0, falling about 1.15 per unit of β_t; the binding rows are damped (η 0.2–10). The model behind it
+    (signatures and waves of complex k grow by e^{Im(k) a} on each side) gives e^{Im(k) 2a}, the form (0, 1).
+  - Classes on the 741 W1 origins (interpolated): within ε 16,669; S6's factor 11,291, the model 15,734, the fit's
+    (0, 0.90) 15,858, none above ε; E′ 16,495 with 238 above ε. From Im kD = 30 at 10⁻⁶ and 10⁻⁸ S6's factor takes
+    almost none.
+  - Finding: in the `Far` placement S6's factor misses its own per-pair norm by up to 2.5·10⁵ (per pair grows like
+    e^{Im(k)(|t| + 4a)}); 4,487 such rows have E ≤ θ·10⁻³. Proposal §3.6 says it covers every placement (question 3).
+  - Undamped excess of `Far` (S6's factor ≤ e^{0.5}): 2.33 E′ (C_T about 1.17×, direct build) and 605 u at E's floor
+    (C₀ about 1.5×), real k as much as damped: the allowance c = 1.25 (at c = 1 one floor row at x_a = 0.43 asks
+    β_a = 2.24). `Uniform` within 0.90 × 2E′, and per pair within 2E but 62 rows at E's floor (RCR's rounding).
+- Tests: `the_factor_arithmetic` (E_d against ref's `bound`, E′'s term against a direct maximum by `hankel_h`, the
+  least exponent), `the_units` (the pruning against `pruned_levels`, the degrees against `degree_for`), `the_placements`,
+  `the_harness_against_ch4_3a` (per pair within 2E under S6's factor at k a 8, η 0.1; real k's forms equal); 1.5 s at
+  opt-level 0, no MPI.
+- Checks (the M6): fmt; Clippy default, `--examples`, workspace all targets (also stable 1.100); docs `-D warnings`;
+  at opt-level 1 `cargo test` (1,576) and `--workspace` (1,620), before the self-review's fixes, the new test again
+  after them (4 passed) with fmt, Clippy and docs; `common.py selftest`. No MPI executable changed (validate only, its
+  module and test need no MPI), so the MPI script was not run. A self-review by a subagent: one blocking finding
+  (the allowance c, outside the plan's "within 2E", not asked), applied as question 1 and recorded in the plan; its
+  notes applied (figures, docs, a test that could not fail, the crate's CLAUDE.md).
+- Decisions: signed off 2026-12-05 on #305, "Q1-4 as rexommended" (the report's §8, every question as recommended):
+  (1) "within 2E" read as within 2 c E_d, c = 1.25; (2) CH5.1c2 confirms e^{Im(k) 2a}; (3) proposal §3.6 "Complex k"
+  amended in this PR, with its Appendix A line; (4) no change to C_T, C₀ (CH5.1c2 runs the real-k cases).
+- Laplace: not touched (a validate module, its example and test, scripts, documents).
+- Follow-ups: CH5.1c2 (its line: the factor as signed off, the FMM on three classes, the real-k cases beside the
+  damped for question 4, CH5.1c's second Also). Next CH5.1c2.

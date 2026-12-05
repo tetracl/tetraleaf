@@ -17,14 +17,16 @@ added, in the task record that added it and in its report under `results/` (Lapl
 - Helmholtz: `helmholtz_workloads` (W1–W4 of proposal §9.1), `helmholtz_accuracy` (the FMM against the
   sampled direct sum), `helmholtz_boxes` (the box measure and the level study), `helmholtz_calibration`
   (the degree rule's fits), `helmholtz_fmm3d` (FMM3D's files and the crosscheck),
-  `helmholtz_yukawa_pairs` (Yukawa's truncation per pair).
+  `helmholtz_yukawa_pairs` (Yukawa's truncation per pair), `helmholtz_diagonal_pairs` (the diagonal form's
+  rounding per pair under damping).
 - Examples on MPI, any number of ranks unless their docs say one: `fmm_accuracy`, `calibrate`,
   `p2p_fmm`, `p2p_kernels`, `scaling`, `node_tables`, `collectives`, `dipole_cost`,
   `helmholtz_accuracy`, `helmholtz_boxes` (one rank), `helmholtz_calibrate`, `helmholtz_fmm3d`, and the
   device examples (feature `gpu`, one rank): `device_fallback`, `leaf_kernels`, `translation_kernels`,
   `m2l_kernels`, `rotation_kernels`, `autotune`, `device_fmm`, `gemm_variants`, `layout_sweep`.
 - MPI-free examples: `accuracy`, `timing`, `tables`, `plane_wave_parts`, `helmholtz_m2l`,
-  `helmholtz_rcr_pair`, `helmholtz_conversions`, `helmholtz_leaf`, `helmholtz_yukawa_pairs`.
+  `helmholtz_rcr_pair`, `helmholtz_conversions`, `helmholtz_leaf`, `helmholtz_yukawa_pairs`,
+  `helmholtz_diagonal_pairs`.
 
 ## Rules
 - `publish = false`. No library crate depends on this crate, not even as a dev-dependency (it depends
@@ -145,6 +147,8 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`, reports `results/helmholtz-<i
 - Box measure and level study (CH4.0b, CH4.4b, CH4.8a; the regimes' lines CH5.1a): `helmholtz_boxes`;
   `helmholtz_boxes`; `check_box_study` (against `helmholtz_fmm3d`'s crosscheck, bit for bit).
 - Yukawa pairs (CH2.3d1): `helmholtz_yukawa_pairs`; its example.
+- The diagonal form's damping factor per pair (CH5.1c1): `helmholtz_diagonal_pairs`; its example
+  (`tools/helmholtz/ch5-1c1-runs.sh`); `tests/helmholtz_diagonal_pairs.rs` (no MPI).
 - Per-pair and per-point timings, MPI-free: `helmholtz_m2l` (CH3.2a–c, CH2.1d3a), `helmholtz_rcr_pair`
   (CH4.0i), `helmholtz_conversions` (CH4.1a), `helmholtz_leaf` (CH4.9a1, a2a, a2b, b1, b2, CH2.1e); all
   but `helmholtz_rcr_pair` check their fast paths against the reference before timing.
@@ -155,7 +159,8 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`, reports `results/helmholtz-<i
 - Building this crate, and so `cargo test -p tetraleaf-validate`, needs MPI. One MPI-initialising test
   per executable: `tests/fmm_accuracy.rs`, `helmholtz_accuracy.rs` and `scaling.rs` (at `Funneled`;
   `scaling.rs`'s other tests need no MPI), `helmholtz_leaves.rs`, the ignored `helmholtz_leaves_sweep.rs`,
-  and `device_fmm.rs` (feature `cpu`). `tests/accuracy.rs` and `p2p_kernels.rs` need no MPI.
+  and `device_fmm.rs` (feature `cpu`). `tests/accuracy.rs`, `p2p_kernels.rs` and
+  `helmholtz_diagonal_pairs.rs` need no MPI.
 - CI's `run-tests` runs the default ones at one rank; `run-tests-rustfft` runs Clippy with `--features
   rustfft`; no CI job runs `tests/device_fmm.rs`, the ignored sweep or `check_rustfft`, and
   `run-tests-mpi` runs no executable of this crate. `fmm_accuracy` and `scaling` pass at 1 and 2 ranks,
