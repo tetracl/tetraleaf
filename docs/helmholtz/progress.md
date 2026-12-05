@@ -7011,8 +7011,8 @@ request, using this template:
   executable at 2 and 4 ranks (passed): `helmholtz_fmm` 17.7 / 17.6 s, `helmholtz_m2l` 84.7 / 83.6 s,
   `helmholtz_near` 9.6 / 9.8 s, `helmholtz_yukawa` 78.0 / 57.9 s, with `mpi_exec`, `invariance` and the octree
   examples.
-- Decisions: pending (the report's §10): (1) S6's factor stays the default, the factor an f64 option, proposal §3.6
+- Decisions: signed off 2026-12-05, "Q1-4 as recommended" (the report's §10; proposal §3.6, §9.1 amended): (1) S6's factor stays the default, the factor an f64 option, proposal §3.6
   amended; (2) the 1.1 ratio, for complex k and for real k (9 real-k runs up to 1.31×, φ at 0.02 ε, on trees CH4.3b2c
   did not run); (3) C_T and C₀ kept; (4) the second Also closed.
 - Laplace: not touched (the Helmholtz modules of ref, tables and exec, the validate harness, scripts, documents).
-- Follow-ups: none before the sign-off (question 1's and 2's alternatives would each add a task). Next CH5.2.
+- Follow-ups: none (the recommended answers add no task). Next CH5.2.

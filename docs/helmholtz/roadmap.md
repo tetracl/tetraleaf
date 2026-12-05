@@ -11,8 +11,8 @@ Status (2026-12-05, after CH5.1c2): **H1, H2, H3, H4 and H6 closed** (`docs/helm
 2026-11-19; `gates/H2.md`, 2026-12-04; `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H6.md`,
 2026-11-12). Item 18 (H5) is under way: CH5.1a prunes complex k by Im k; CH5.1b made a complex-k degree term
 the default; CH5.1c fitted the diagonal form's damping factor per pair (CH5.1c1) and tried it in the FMM on
-three classes (CH5.1c2): the radii's factor misses ε there, so S6's factor stays the default (sign-off
-pending on CH5.1c2's PR). Next is CH5.2.
+three classes (CH5.1c2): the radii's factor misses ε there, so S6's factor stays the default (signed off
+2026-12-05). Next is CH5.2.
 Eight H4 tasks stay open off the list, and so do CH4.9c, CH6.1i, CH2.3e, CH2.3g, CH2.3h, CH2.1d3d and CH2.1d3c3. The project was renamed tetraleaf on 2026-11-21. HR, H0, H5, H7, H8
 and H9 are open; of H0, CH0.4, CH0.6 and CH0.9
 are done, and of H7, CH7.5a–c. The history of this line until H6.G is in
@@ -983,7 +983,9 @@ CH4.8a, CH4.8b and H4.G condensed at its second run (2026-11-25), in full in `gi
   `tetraleaf-validate/results/helmholtz-ch5-1c2.md`. The factor an f64 option (`DampingFactor`, S6's the default).
   Neither the radii's factor nor e^{Im(k)(0.5|t| + 2a)} is within target (W1 500 + 10i, 10⁻⁵: 1.58 ε on every class;
   a 317 ε box on x86); S6's factor within target everywhere but above the strict 1.1 ratio in 187 of 2,520 runs
-  (≤ 0.088 ε added), the real-k default in 9 (≤ 1.31×). Sign-off pending (the report's §10). Record: `docs/helmholtz/tasks/CH5.1c2.md`.
+  (≤ 0.088 ε added), the real-k default in 9 (≤ 1.31×). Signed off 2026-12-05, "Q1-4 as recommended": S6's factor stays the
+  default, the factor an f64 option; `DIAGONAL_RATIO` read against RCR on the form's levels with the added error
+  (≤ 0.1 ε), real and complex k; C_T and C₀ kept; the second Also closed; proposal §3.6, §9.1 amended. Record: `docs/helmholtz/tasks/CH5.1c2.md`.
 - [ ] **CH5.2 Damping-dependent truncation and bound.** *Done when:* the error within target
   for weakly damped cases. Also (the H4 gate's second run, the user on #262, 2026-11-25: "Accept all (Recommended)"; review 2026-11-25, A12): checked with the
   constant density beside the random charges, on W2, at all six ε of D1, with the box measure beside

@@ -361,3 +361,6 @@ unaffected by the factor.
 4. **CH5.1c's second Also closed without a follow-up** (§8): the binding source at ε/1000 is the waves'
    precision in the factor stage's setting; the defaults are at 0.025 ε. Recommended: closed. Alternative:
    a task on the waves' precision under the factor stage's tightened degrees, off the list.
+
+Signed off 2026-12-05 by the user, "Q1-4 as recommended": questions 1–4 as recommended; proposal §3.6 and §9.1
+amended (Appendix A).

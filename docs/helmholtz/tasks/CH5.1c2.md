@@ -162,7 +162,8 @@ form off. CH5.1c's second Also: the waves' precision under the factor stage's ti
 degree.
 
 ## Open questions
-The report's §10, for sign-off: (1) S6's factor stays the default, the factor an f64 option, proposal §3.6
+Signed off 2026-12-05 by the user, "Q1-4 as recommended" (all four as the report's §10 recommends;
+proposal §3.6 and §9.1 amended, Appendix A). The questions were the report's §10: (1) S6's factor stays the default, the factor an f64 option, proposal §3.6
 amended; (2) the 1.1 ratio for complex k (against RCR on the form's levels, read with the added error);
 (3) C_T and C₀ kept; (4) the second Also closed without a follow-up. Question 2 covers real k too (the
 self-review): the real-k default exceeds the strict ratio in 9 runs (up to 1.31×, φ at 0.02 ε) on W1@16, W2 and
