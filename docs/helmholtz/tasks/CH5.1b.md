@@ -41,17 +41,25 @@ both are Yukawa's degree, unchanged. `Tightened` ≥ `Larger` ≥ the default on
   levels`, `--kim`), `tools/helmholtz/ch2-3f1-runs.sh`, `ch5-1a-runs.sh`, `common.py`.
 
 ## Changes
-- tetraleaf-exec `helmholtz::degree`: a public `ComplexDegrees { RealPart, Larger, Tightened }` and a
-  field `DegreeRule::complex` (after `yukawa`), read by `degree_for` on complex k only (Im k > 0 and
-  Re k > 0) with the rule's Yukawa term at κ = Im k (no term: `RealPart`). Every existing rule keeps
-  `RealPart`, so no default changes in this PR unless signed off. Docs: the complex-k paragraph.
-- tetraleaf-validate `helmholtz_boxes`: `--complex real|larger|tightened` (the rule's `complex`; unnamed
-  the library's), named in the column "run"; `helmholtz_calibrate`: complex k's `point:` lines get the
-  kind `complex` (as Yukawa's `yukawa`), which `fit` and `refit` leave out.
-- `tools/helmholtz/ch5-1b-runs.sh` and `ch5-1b-tables.py` on `common.py`.
+- tetraleaf-exec `helmholtz::degree`: a public `ComplexDegrees { RealPart, Larger, Tightened,
+  Scaled(ComplexTerm) }` and a field `DegreeRule::complex` (after `yukawa`), read by `degree_for` on
+  complex k only (Im k > 0 and Re k > 0). `Larger` and `Tightened` use the rule's Yukawa term at κ = Im k;
+  `Scaled` its own `ComplexTerm { scale, damping, cap }`: ε_l = ε min(1, e^{damping Im(k) a} / min(cap,
+  max(1, scale Im(k) a₀))), the whole rule at ε_l (added at the factor stage, below). Every existing rule
+  keeps `RealPart`, so no default changes in this PR unless signed off. Docs: the complex-k paragraph.
+- tetraleaf-exec `helmholtz::operator` and `fmm`: the waves' quadrature tolerance on complex k reads the
+  `ComplexTerm`'s ε_l, clamped at min(ε, 10⁻⁸) as Yukawa's (`wave_tolerance`, `WaveSettings::complex`,
+  `HelmholtzOperator::with_plane_wave_complex_term`, set by the FMM from `DegreeRule::complex.term()`;
+  CH2.1d2b's precedent). None without a `Scaled` rule: bit for bit as before.
+- tetraleaf-validate `helmholtz_boxes`: `--complex real|larger|tightened|scaled:c,c₂,F` (the rule's
+  `complex`; unnamed the library's), named in the column "run"; `helmholtz_calibrate`: complex k's
+  `point:` lines get the kind `complex` (as Yukawa's `yukawa`), which `fit` and `refit` leave out.
+- `tools/helmholtz/ch5-1b-runs.sh` (stages smoke, study, scans, grid, factor, w1) and `ch5-1b-tables.py`
+  (summary, grid, misses, degrees, factor, cost) on `common.py`.
 - Report `tetraleaf-validate/results/helmholtz-ch5-1b.md`.
 - If a rule is signed off as the default: `DegreeRule::CALIBRATED` takes it (in a later commit of this
-  PR, after the sign-off), proposal §3.5 amended, `tests/helmholtz/degree.rs` and the doctest updated.
+  PR, after the sign-off), proposal §3.5/§5.5 amended with Appendix A, `tests/helmholtz/degree.rs` and the
+  doctest updated.
 - Conventions: none. Dependencies: none. tetraleaf-plan: untouched.
 
 ## Tests that prove it
@@ -111,6 +119,32 @@ of the degrees is reported from the build and evaluation columns, not timed for 
   a family's error (the diagonal form or the waves under damping), the remedy is not the degrees: the
   report says so and the PR asks where it goes (CH5.1c for the form's bound).
 
+## Deviations
+- **A third rule shape, `Scaled`.** The study and the factor stage (a stage added for it: every level at
+  ε/f, f ∈ {10, 100, 1000}) showed that the miss needs 10–100× in ε from Im kD ≈ 10 on, not growing with
+  Im k, which neither `Larger` nor `Tightened` gives. `ComplexTerm` (c = 12, c₂ = 0.10, cap 100) is fitted
+  to that table and is the candidate for sign-off.
+- **The waves read the term.** With the term on the degrees alone NEON kept one miss (W1@16 300 + 10i,
+  10⁻⁶, 1.72 ε) on a wave level resolved at ε; the operator change above mends it.
+- **The scans ran on NEON**, not AVX-512 (the degrees and Rotation read no class).
+- **The first x86 grid** (jobs 687991–687998) ran partly on a binary without `Scaled` or the waves'
+  term: only its `real`, `larger` and `tightened` launches are used; the candidate's are the `v2` runs
+  (688015–688018).
+
+## Checks run
+`/verify` on the M6 (2026-12-05): `cargo fmt --all -- --check`; Clippy default, `--examples`,
+`--workspace --all-targets`, `cargo +stable clippy --workspace --all-targets`, exec and validate with
+`--features rustfft`: clean; `cargo doc --no-deps`: no warnings; at opt-level 1 `cargo test` 1,572
+passed, `--workspace` 1,616 passed; `run-mpi-tests.sh` at 2 and 4 ranks: all 15 passed. New tests about
+4 s at opt-level 0 (`tests/helmholtz`, no MPI). Laplace: not touched.
+
+Machine runs: all finished (report §1 names the jobs and launches). Raw outputs archived to
+`~/projects/fmm-archive/{kathleen,locust}/runs/ch5-1b/`.
+
 ## Pending runs
+None. The default changes only after the sign-off (questions below), in a later commit.
 
 ## Open questions
+The report's §10, for sign-off: (1) `Scaled(12, 0.10, 100)` with the waves at ε_l as complex k's
+default; (2) c₂ = 0.10 rather than 0; (3) the ramp at Im kD ≈ 1 kept; (4) two notes for CH5.1c (f = 1000
+worse than 100; the damped bound under the new degrees).

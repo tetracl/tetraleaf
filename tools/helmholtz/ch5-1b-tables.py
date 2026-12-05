@@ -7,6 +7,7 @@
     python3 tools/helmholtz/ch5-1b-tables.py misses <dir…>   # every run outside ε or the 100 ε box
     python3 tools/helmholtz/ch5-1b-tables.py degrees <dir>   # the degrees of each rule per case, at 10⁻⁶
     python3 tools/helmholtz/ch5-1b-tables.py factor <dir>    # per case and ε: the tightening it needs
+    python3 tools/helmholtz/ch5-1b-tables.py cost <base> <rule> <dir…>  # build + evaluate, rule / base
 
 Each <dir> holds one machine class's outputs and is named after it (`avx512`, `avx2`, `neon`: the
 root's `runs/ch5-1b/<class>` and its archive copy). Launches `grid-<tree>-<re>-<im>-<rule>-<class>` (the stage `grid`) and
@@ -174,8 +175,41 @@ def factor(dirs):
                   + f" | {ok[0] if ok else '> ' + str(facs[-1])} |")
 
 
+def cost(args):
+    """Per class and tree: the build plus one evaluation under <rule> over <base> (launch-name rule
+    parts, e.g. `real` and `scaled_12_0.1_100`), per (case, ε) present under both: the geometric
+    mean and the largest ratio, the Im kD = 1 cases apart. Wall times of accuracy launches (one
+    rank, every core), reported, never a decision's."""
+    base, rule, dirs = args[0], args[1], args[2:]
+    times = {}
+    for d in dirs:
+        cls = class_of(d)
+        for f in sorted(Path(d).glob("*.md")):
+            m = _GRID.match(f.stem) or _W1.match(f.stem)
+            if not m:
+                continue
+            if m.re is _GRID:
+                tree, re_, im, r, density = TREES[m.group(1)], m.group(2), m.group(3), m.group(4), "constant"
+            else:
+                tree, re_, im, density, r = "W1", m.group(1), m.group(2), m.group(3), m.group(4)
+            if r not in (base, rule):
+                continue
+            for run in common.boxes_runs(f):
+                times.setdefault((cls, tree, density, re_, im, run.eps), {})[r] = run.build + run.evaluate
+    groups = {}
+    for (cls, tree, density, re_, im, e), by in times.items():
+        if base in by and rule in by and by[base] > 0:
+            key = (cls, tree, density, "Im kD = 1" if float(im) == 1 else "Im kD ≥ 3")
+            groups.setdefault(key, []).append(by[rule] / by[base])
+    print(f"| class | tree | density | cases | runs | {rule} / {base}: geometric mean | largest |")
+    print("| --- | --- | --- | --- | ---: | ---: | ---: |")
+    for (cls, tree, density, which), ratios in sorted(groups.items()):
+        print(f"| {cls} | {tree} | {density} | {which} | {len(ratios)} | {common.gmean(ratios):.2f} | "
+              f"{max(ratios):.2f} |")
+
+
 if __name__ == "__main__":
-    modes = {"factor": factor, "summary": summary, "grid": grid, "misses": misses, "degrees": degrees}
+    modes = {"cost": cost, "factor": factor, "summary": summary, "grid": grid, "misses": misses, "degrees": degrees}
     if len(sys.argv) < 3 or sys.argv[1] not in modes:
         sys.exit(__doc__)
     modes[sys.argv[1]](sys.argv[2:])
