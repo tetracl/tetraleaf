@@ -144,7 +144,8 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`, reports `results/helmholtz-<i
   `helmholtz_calibrate` (`fit`, `refit`); `check_calibration_scan`, `check_yukawa_rule`.
 - FMM3D comparison (CH3.6, CH6.2d, CH4.4a, CH4.5, CH2.5): `helmholtz_fmm3d`; `helmholtz_fmm3d`
   (`problem`, `compare`, `errors`), `tools/fmm3d/run.sh helmholtz`; `check_fmm3d_measures`.
-- Box measure and level study (CH4.0b, CH4.4b, CH4.8a; the regimes' lines CH5.1a): `helmholtz_boxes`;
+- Box measure and level study (CH4.0b, CH4.4b, CH4.8a; the regimes' lines CH5.1a; `--diagonal` and the
+  classes' lines CH5.1c2): `helmholtz_boxes`;
   `helmholtz_boxes`; `check_box_study` (against `helmholtz_fmm3d`'s crosscheck, bit for bit).
 - Yukawa pairs (CH2.3d1): `helmholtz_yukawa_pairs`; its example.
 - The diagonal form's damping factor per pair (CH5.1c1): `helmholtz_diagonal_pairs`; its example

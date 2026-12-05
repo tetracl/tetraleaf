@@ -138,13 +138,30 @@ The plan's rules (next-task §3):
   classes; the second Also may point at the waves rather than the form (then a follow-up on the waves' line).
 
 ## Pending runs
-- Kathleen job 688137 (build, smoke on AVX-512 and AVX2): passed, node-c11a-090.
-- Kathleen jobs 688138 (AVX-512: w1, also), 688139 (AVX2: w1, also), 688140 (AVX-512: grid, real), 688141
-  (AVX2: grid, real); `run.sbatch` with `tools/helmholtz/ch5-1c2-runs.sh ../../runs/ch5-1c2/<class> …`, slow
-  nodes excluded, 5 h each, two at a time. They decide the x86 classes' rows.
-- locust: `tools/helmholtz/ch5-1c2-runs.sh ../../runs/ch5-1c2/neon w1 grid real also`, detached, from
-  2026-12-05 14:24 (smoke passed before). It decides NEON's rows.
-- `times`: after the w1 stage chooses its cases.
+None. Done (every launch exited 0; outputs archived at `~/projects/fmm-archive/kathleen/runs/ch5-1c2/` and
+`~/projects/fmm-archive/locust/runs/ch5-1c2/`):
+- Kathleen 688137 (build, smoke), 688138 (AVX-512: w1, also), 688139 (AVX2: w1, also), 688140 (AVX-512: grid,
+  real), 688141 (AVX2: grid, real), 688173 (AVX-512: times); node-c11a-090 and node-c11b-041.
+- locust: `w1 grid real also` from 2026-12-05 14:24 to 16:51; `times` at 18:27.
+- Departures from the plan: (1) the times stage's cases. The plan named 10⁻⁶ and 10⁻⁸; a first stage there
+  (W1 500 + 300i, 500 + 100i at 10⁻⁶, 300 + 300i at 10⁻⁸, W1@16 500 + 300i at 10⁻⁶; locust only) took the same
+  classes under both factors or none, 2–8 s a launch, and was discarded (`neon/first-times/`). The cases run are
+  the four with the most classes gained at one ε: W1 500 + 100i at 10⁻⁵ and 10⁻⁷, W1 300 + 30i at 10⁻⁷, W2 500 +
+  100i at 10⁻⁵. (2) Two M2L studies added on locust (`--study m2l`, form off and S6's factor: W2 500 + 100i at
+  10⁻⁸, W1 500 + 3i at 10⁻⁵, the constant density; `neon/diag/`), for the sources of S6's ratio misses.
+
+## Results
+Report `tetraleaf-validate/results/helmholtz-ch5-1c2.md`. Neither the radii's factor nor the intermediate one
+is within target: W1 500 + 10i at 10⁻⁵ (constant) ∇φ 1.58–1.60 ε on every class (two more classes on level 5),
+and W1@16 500 + 300i at 10⁻⁸ a 317 ε box on AVX-512 and AVX2 under the radii's. S6's factor is within ε and
+the box everywhere, but misses the strict 1.1 ratio against the form off in 187 of 2,520 runs (up to 6.32×,
+added ≤ 0.088 ε): partly the reference (the form off runs D8's waves where Auto with the form on puts RCR),
+partly S6's own classes where RCR's error is far below ε. The radii's factor would take 1.37–1.52× S6's
+classes and 0.63–0.99× the time on the cases that differ most. Real k: within target, the form 0.94–1.31× the
+form off. CH5.1c's second Also: the waves' precision under the factor stage's tightened degrees, not the
+degree.
 
 ## Open questions
-None yet.
+The report's §10, for sign-off: (1) S6's factor stays the default, the factor an f64 option, proposal §3.6
+amended; (2) the 1.1 ratio for complex k (against RCR on the form's levels, read with the added error);
+(3) C_T and C₀ kept; (4) the second Also closed without a follow-up.

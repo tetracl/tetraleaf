@@ -6976,3 +6976,42 @@ request, using this template:
 - Laplace: not touched (a validate module, its example and test, scripts, documents).
 - Follow-ups: CH5.1c2 (its line: the factor as signed off, the FMM on three classes, the real-k cases beside the
   damped for question 4, CH5.1c's second Also). Next CH5.1c2.
+
+## 2026-12-05: CH5.1c2 The damping factor in the FMM, and the sign-off
+- Done:
+  - tetraleaf-ref: `DampingFactor { distance, radii }` (the exponents of e^{Im(k)(β_t|t| + β_a 2a)}; `S6`, `RADII`),
+    `bound_damped`; `bound` is S6's (the same bits). tetraleaf-tables: `class_bounds_damped`.
+  - tetraleaf-exec: `diagonal_rule_classes` takes the factor (f32 always S6's, D3); `DiagonalSettings::damping`,
+    `HelmholtzOperator::with_diagonal_damping`, `diagonal_damping`; `HelmholtzFmmBuilder::diagonal_damping`;
+    `DEFAULT_DIAGONAL_DAMPING` = S6's; the time rule's two readers (`select`, the waves' level choice) read it.
+  - tetraleaf-validate: `Case::diagonal_damping`, `Row::diagonal_damping`; `helmholtz_boxes --diagonal
+    off|default|s6|radii|β_t:β_a,…` and a classes line per run; `class_ratios` with the factor.
+  - `tools/helmholtz/common.py` `boxes_classes`; `tools/helmholtz/ch5-1c2-runs.sh`, `ch5-1c2-tables.py`; report
+    `tetraleaf-validate/results/helmholtz-ch5-1c2.md`; record `docs/helmholtz/tasks/CH5.1c2.md`.
+- Results (Kathleen 688137–688141, 688173, 1 × 40, AVX-512 and `--p2p avx2`; locust 1 × 72; 2,520 runs per
+  setting over the three classes, every launch exit 0):
+  - The radii's factor and the intermediate e^{Im(k)(0.5|t| + 2a)} miss: W1 500 + 10i, 10⁻⁵, constant, ∇φ 1.58 ε
+    (x86) and 1.60 ε (NEON) against 0.10 ε (two more classes on level 5, k a 13.5, p 28); W1@16 500 + 300i, 10⁻⁸, a
+    317 ε box under the radii's on AVX-512 and AVX2. S6's factor and the form off are within target everywhere.
+  - The strict 1.1 ratio against the form off: S6's factor (today's default) above it in 187 runs (≤ 6.32×, ≤ 0.088 ε
+    added); the radii's in 473 (≤ 45.4×). Two M2L studies (locust): W2 500 + 100i at 10⁻⁸, the form off runs level 5
+    on the waves, the form on (no class) on RCR, 6× less accurate there (0.015 ε); W1 500 + 3i at 10⁻⁵, level 5's
+    classes under S6's factor carry the excess (φ 5×, 0.005 ε).
+  - Classes: the radii's 1.37–1.52× S6's per tree, 1.16–1.18× at 10⁻³ to 1.77–1.82× at 10⁻⁸. Times (one setting a
+    launch, the four cases that differ most): sum 0.63–0.99× S6's (evaluation 0.47–0.94×, build 1.03–1.42×).
+  - Real k: within target on every class; the form 0.94–1.31× the form off (one run per tree and class above 1.1×).
+  - CH5.1c's second Also (W1 500 + 10i, 10⁻⁶, ε/100 against ε/1000): the waves' precision under the factor stage's
+    tightened degrees binds (levels 4–6 off; level 6, 99 % of the error, with the form); the defaults 0.025 ε.
+- Tests: `damping_factors` (ref), `class_bounds_under_a_damping_factor` (tables), `the_damping_factor_of_the_rule`
+  (exec, no MPI), `check_diagonal_damping` (`helmholtz_m2l`: radii's classes a superset, more on a level, within
+  `DIAGONAL_RATIO` of the form off, 2 threads and P ranks bit for bit), `check_diagonal_damping` (validate,
+  `helmholtz_accuracy`), `class_ratios`' case, `common.py selftest`.
+- Checks (the M6): fmt; Clippy default, workspace all targets, also `cargo +stable` (1.100) and `--features
+  rustfft`; docs `-D warnings`; at opt-level 1 `cargo test` (1,580) and `--workspace` (1,624); every MPI
+  executable at 2 and 4 ranks (passed): `helmholtz_fmm` 17.7 / 17.6 s, `helmholtz_m2l` 84.7 / 83.6 s,
+  `helmholtz_near` 9.6 / 9.8 s, `helmholtz_yukawa` 78.0 / 57.9 s, with `mpi_exec`, `invariance` and the octree
+  examples.
+- Decisions: pending (the report's §10): (1) S6's factor stays the default, the factor an f64 option, proposal §3.6
+  amended; (2) the 1.1 ratio for complex k; (3) C_T and C₀ kept; (4) the second Also closed.
+- Laplace: not touched (the Helmholtz modules of ref, tables and exec, the validate harness, scripts, documents).
+- Follow-ups: none before the sign-off (question 1's and 2's alternatives would each add a task). Next CH5.2.
