@@ -13,8 +13,8 @@
 # library's defaults (`--m2l defaults`: CH5.1b's complex-k degrees, pruning on, Auto with the waves and
 # the diagonal form's time rule), D1's six ε, the box measure of the deepest level against the direct
 # sum (at every point for N ≤ 200,000, else §9.1's samples and two targets per box). The diagonal
-# settings of FORMS (default off,s6,radii: the form off, S6's factor, the factor of the radii) run in
-# one launch (`--diagonal`), accuracy and classes only. W1@16 is W1's sphere at 10⁵ points with 16 per
+# settings of FORMS (default off,s6,0.5:1,radii: the form off, S6's factor, e^{Im(k)(0.5|t| + 2a)}, the
+# factor of the radii) run in one launch (`--diagonal`), accuracy and classes only. W1@16 is W1's sphere at 10⁵ points with 16 per
 # leaf, W2 W2's sphere at 10⁵ points with the cap at 10×. P2P names the P2P kernel and with it the
 # machine class (`--p2p`; empty: the machine's own); the launch names end with CLASS (default: P2P, or
 # `native`). The references are cached per case in <out-dir>/cache (`--reference-cache`). Stages:
@@ -30,7 +30,7 @@
 #          density, every level's degree at ε/f for f in ALSO_FACTORS (default 100 1000) (`--complex
 #          tightened --yukawa c,0`, c = f / (Im kD √3/2), CH5.1b's factor stage) under FORMS; then at the
 #          last f and under the defaults' own degrees `--study levels,m2l` with the form off and with
-#          each factor (s6, radii), one launch each
+#          each factor (s6, 0.5:1, radii), one launch each
 #   times  one setting per launch for the times the factor gains: TIME_CASES (`<tree>/<re>/<im>/<ε>`;
 #          default chosen after the w1 stage), the random density, `--diagonal s6`, `radii`, `radii`,
 #          `s6` (A B B A), one ε each
@@ -59,7 +59,7 @@ W1=w1:$N@16
 W2=w2:$N
 P2P=${P2P:-}
 CLASS=${CLASS:-${P2P:-native}}
-FORMS=${FORMS:-off,s6,radii}
+FORMS=${FORMS:-off,s6,0.5:1,radii}
 W1_RE=${W1_RE:-10 30 100 300 500}
 W1_IM=${W1_IM:-1 3 10 30 100 300}
 GRID_TREES=${GRID_TREES:-$W1 $W2}
@@ -190,14 +190,14 @@ for stage in "$@"; do
                 --eps "$e" --density constant "${COMMON[@]}" $(cache w1 "$re" "$im" constant) \
                 --complex tightened --yukawa "$c,0" --diagonal "$FORMS"
         done
-        for form in off s6 radii; do
+        for form in off s6 0.5:1 radii; do
             # shellcheck disable=SC2046
-            record "also-study-w1-$re-$im-$e-f${ALSO_FACTORS##* }-$form-$CLASS" $(mpi 1) "$X" --workload w1 \
+            record "also-study-w1-$re-$im-$e-f${ALSO_FACTORS##* }-${form/:/_}-$CLASS" $(mpi 1) "$X" --workload w1 \
                 --kd "$re" --kim "$im" --eps "$e" --density constant "${COMMON[@]}" \
                 $(cache w1 "$re" "$im" constant) --complex tightened --yukawa "$last,0" \
                 --diagonal "$form" --study levels,m2l
             # shellcheck disable=SC2046
-            record "also-study-w1-$re-$im-$e-defaults-$form-$CLASS" $(mpi 1) "$X" --workload w1 \
+            record "also-study-w1-$re-$im-$e-defaults-${form/:/_}-$CLASS" $(mpi 1) "$X" --workload w1 \
                 --kd "$re" --kim "$im" --eps "$e" --density constant "${COMMON[@]}" \
                 $(cache w1 "$re" "$im" constant) --diagonal "$form" --study levels,m2l
         done

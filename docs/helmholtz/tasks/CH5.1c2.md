@@ -24,9 +24,14 @@ measure."
 
 Read as: "within ε" is the target of every earlier H5 task (§9.1's sampled ℓ2 of φ and ∇φ within ε, the
 worst box within 100 ε, `helmholtz_boxes`); the 1.1 ratio is the FMM's ℓ2 under the factor over the same
-FMM with the form off (`DIAGONAL_RATIO`), per (case, ε, class), read where the form-off error is above
-the floor at which a ratio means something (CH4.3b2c's reading: both below ε/10 is not a miss of the ratio,
-reported apart).
+FMM with the form off (`DIAGONAL_RATIO`), per (case, ε, class), read strictly, as CH4.3b2c read it
+("within 1.1× everywhere", its §3: no exemption where both errors lie far below ε). Correction made
+before the runs (2026-12-05): the first draft of this plan said CH4.3b2c exempted errors below ε/10; it
+did not. NEON's smoke run (W1@16 at 100 + 10i, 10⁻⁶) gave ∇φ 1.58× the form off under the factor of the
+radii (3.11·10⁻⁹ against 1.97·10⁻⁹, 320× inside ε), S6's 1.00×: so the report gives each run's ratio and
+also the form's added error over ε, (e_form − e_off)/ε, and the runs carry an intermediate factor
+e^{Im(k)(0.5|t| + 2a)} (`--diagonal 0.5:1`) beside S6's and the radii's, so that the sign-off has the
+classes and ratios of a factor in between.
 
 ## Read first
 - `tetraleaf-validate/results/helmholtz-ch5-1c1.md` (§0, §5, §7, §8), `docs/helmholtz/tasks/CH5.1c1.md`.
@@ -84,7 +89,8 @@ Helmholtz MPI executables at 2 and 4 ranks; `cargo deny` not needed, no manifest
 
 ## Machine runs
 All `helmholtz_boxes` on one rank with every core, complex charges, `--m2l defaults` (every setting the
-library's: `CH5_1B_COMPLEX`, pruning on, Auto with the waves and the time rule), `--diagonal off,s6,radii`,
+library's: `CH5_1B_COMPLEX`, pruning on, Auto with the waves and the time rule), `--diagonal
+off,s6,0.5:1,radii` (the intermediate factor added after the smoke run, above),
 D1's six ε, references cached per case. Accuracy and classes share launches (allowed: nothing in them is a
 time a decision rests on). Script `tools/helmholtz/ch5-1c2-runs.sh <out> <stage…>`:
 - `smoke`: W1@16 at 100 + 10i, 10⁻⁶, the three settings (a check of the script).
