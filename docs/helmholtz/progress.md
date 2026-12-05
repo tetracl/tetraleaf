@@ -6876,3 +6876,45 @@ request, using this template:
 - Decisions: none.
 - Laplace: not touched (the Helmholtz module, its tests, the Helmholtz harness, scripts and documents).
 - Follow-ups: CH5.1b's Also (the grid's misses, its worst cases first); CH5.1c unchanged. Next CH5.1b.
+
+## 2026-12-05: CH5.1b The degree term under damping for complex k
+- Done:
+  - tetraleaf-exec: `ComplexDegrees { RealPart, Larger, Tightened, Scaled(ComplexTerm) }` and
+    `DegreeRule::complex` (every rule `RealPart`: no default changed); `ComplexTerm { scale, damping, cap }`,
+    ε_l = ε min(1, e^{damping Im(k) a} / min(cap, max(1, scale Im(k) a₀))); the waves' quadrature on complex k
+    at the term's ε_l, clamped at min(ε, 10⁻⁸) (`wave_tolerance`, `with_plane_wave_complex_term`, set by the
+    FMM from the rule; CH2.1d2b's precedent).
+  - tetraleaf-validate: `helmholtz_boxes --complex real|larger|tightened|scaled:c,c₂,F`; `helmholtz_calibrate`'s
+    complex `point:` kind, left out of `fit`/`refit`.
+  - `tools/helmholtz/ch5-1b-runs.sh` (smoke, study, scans, grid, factor, w1), `ch5-1b-tables.py` (summary, grid,
+    misses, degrees, factor, cost); report `tetraleaf-validate/results/helmholtz-ch5-1b.md`; record
+    `docs/helmholtz/tasks/CH5.1b.md`.
+- Results (Kathleen AVX-512 and AVX2, 1 × 40, jobs 687987–688003 and 688015–688018; locust NEON, 1 × 72; the
+  defaults, the constant density, D1's six ε):
+  - The default misses on every tree and class: W1@16 67 (x86) and 76 (NEON) of 120 runs, up to 20.6 ε and a
+    2,830 ε box; W2 14–23, W2x100 25–39; CH5.1a's W1 grid 47 (AVX2) and 63 (NEON), up to 49.8 ε and 3,310 ε. All
+    ∇φ, Im kD ≥ 3. `Tightened` (Yukawa's term) 12–14 misses on W1@16, `Larger` 32–34.
+  - The study: the binding level is a fine one at k a ≲ 16 (level 6 at 500 + 10i, level 5 at 300 + 30i); each
+    level on RCR leaves the error unchanged, Rotation at the rule's degrees misses, raising the degree mends it:
+    the truncation. The factor stage: 10–100× in ε from Im kD ≈ 10, not growing with Im k.
+  - The scans (NEON, W1@16, 4 cases, levels 2–6): the default short of the least degree within ε on 41 of 110
+    points (by up to 6), the candidate on none.
+  - The candidate `Scaled(12, 0.10, 100)` with the waves at ε_l: 0 of 1,860 runs outside on the three classes
+    (the grid's trees and CH5.1a's W1 grid, both densities), worst 0.733 ε and a 57.7 ε box. Without the waves'
+    term NEON kept one miss (1.72 ε). Cost 1.10–1.15× on NEON (largest 1.58×), 1.14–1.38× on x86 across jobs
+    (indicative). c₂ = 0 gives the same errors at 1.00–1.02× the time.
+  - CH2.3f1's Also on CH5.1 (Yukawa's term reused by Im k checked under Auto with the waves, on three classes):
+    the grid runs Auto with the waves on AVX-512, AVX2 and NEON; Yukawa's term itself does not suffice there
+    (`Tightened`), the candidate is a term of its own.
+- Tests: `complex_degrees_by_rule`, `complex_degrees_by_hand`, `a_complex_term_by_hand` (`tests/helmholtz/
+  degree.rs`); `complex_levels_by_the_complex_terms_tolerance` (`tests/helmholtz/plane_wave.rs`); about 4 s at
+  opt-level 0, no MPI.
+- Checks: fmt; Clippy default, `--examples`, workspace all targets (also stable), exec and validate with
+  `--features rustfft`; docs no warnings; at opt-level 1 `cargo test` (1,572) and `--workspace` (1,616); every
+  MPI executable at 2 and 4 ranks (15, passed): `helmholtz_fmm` 11.1 / 10.6 s, `helmholtz_m2l` 57.0 / 57.2 s,
+  `helmholtz_near` 6.8 / 6.7 s, `helmholtz_yukawa` 52.4 / 45.5 s. A self-review by a subagent.
+- Decisions: for sign-off (the report's §10): the candidate as complex k's default; c₂ = 0.10; the ramp at
+  Im kD ≈ 1 kept; two notes for CH5.1c.
+- Laplace: not touched (the Helmholtz degree, operator and FMM modules, their tests, the Helmholtz harness).
+- Follow-ups: CH5.1c's Also (under the signed-off degrees; the f = 1000 non-monotonicity). After the sign-off,
+  a commit on this PR sets `DegreeRule::CALIBRATED` and amends proposal §3.5/§5.5 and Appendix A. Next CH5.1c.

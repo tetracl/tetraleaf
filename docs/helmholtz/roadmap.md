@@ -7,12 +7,13 @@ Progress is logged in `docs/helmholtz/progress.md`; each task's plan is
 `docs/helmholtz/tasks/<ID>.md`; each milestone's gate report is
 `docs/helmholtz/gates/<milestone>.md`.
 
-Status (2026-12-05, after CH5.1a): **H1, H2, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`,
+Status (2026-12-05, after CH5.1b): **H1, H2, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`,
 2026-11-19; `gates/H2.md`, 2026-12-04; `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H6.md`,
-2026-11-12). Item 18 (H5) has begun: CH5.1 is split into CH5.1a–c, and CH5.1a prunes complex k by Im k by
-default and reports each level's regime; its grid of (Re kD, Im kD) on W1 found the constant density's ∇φ
-outside ε and the bound at Re kD ≥ 100, Im kD ≥ 10 (up to 25.1 ε, worst box 2,880 ε), the degrees' and not
-the pruning's. Next is CH5.1b, the degree term under damping for complex k.
+2026-11-12). Item 18 (H5) is under way: CH5.1a prunes complex k by Im k and reports the regimes; CH5.1b
+found complex k's default degrees (Re(k) a) outside ε on the constant density under damping on all three
+classes and puts a complex-k term (`ComplexDegrees::Scaled`, c = 12, c₂ = 0.10, cap 100, the waves at its
+ε_l) up for sign-off as the default, within target in all 1,860 runs. Next is CH5.1c, the bound's damping
+factor, under the degrees CH5.1b's sign-off gives.
 Eight H4 tasks stay open off the list, and so do CH4.9c, CH6.1i, CH2.3e, CH2.3g, CH2.3h, CH2.1d3d and CH2.1d3c3. The project was renamed tetraleaf on 2026-11-21. HR, H0, H5, H7, H8
 and H9 are open; of H0, CH0.4, CH0.6 and CH0.9
 are done, and of H7, CH7.5a–c. The history of this line until H6.G is in
@@ -962,22 +963,21 @@ CH4.8a, CH4.8b and H4.G condensed at its second run (2026-11-25), in full in `gi
   Complex k pruned by §5.5's test at κ = Im k by default, no diagonal level pruned, the regimes D, L, H
   reported; over the grid pruning changes no printed error (330 runs). The constant density misses at
   Re kD ≥ 100, Im kD ≥ 10 (the degrees; CH5.1b). Record: `docs/helmholtz/tasks/CH5.1a.md`.
-- [ ] **CH5.1b The degree term under damping for complex k.** *Done when:* the constant density on
-  W1@16 and W2 (cap 10× and 100×) over a grid of (Re kD, Im kD), D1's six ε, under the defaults on
-  AVX-512, AVX2 (Kathleen) and NEON (locust): whether complex k at Re(k) a (the default) stays within ε
-  and the bound, against Yukawa's term at κ = Im k and the larger of the two; a degree rule for complex
-  k for sign-off if the default misses, with pair evidence (per level, CH2.3d1's scans) and FMM
-  evidence; CH5.1a's grid within target under the result on the three classes. Also (CH5.1a's report
-  §3.1): the default misses on the constant density in 49 of CH5.1a's 330 runs on AVX-512, all ∇φ, at
-  Re kD ≥ 100 and Im kD ≥ 10 over D1's six ε (W1 up to 25.1 ε in ℓ2 at 500 + 10i, 10⁻⁶, and 2,880 ε worst
-  box at 300 + 30i, 10⁻⁷; W2 1.36 ε at 100 + 10i), within target at Im kD = 1 and at Re kD ≤ 30; its
-  worst cases start the level scans. *Needs:* CH5.1a.
-  *Machines:* Kathleen, locust. *Sign-off.*
+- [x] **CH5.1b The degree term under damping for complex k.** Report: `tetraleaf-validate/results/helmholtz-ch5-1b.md`.
+  The default (Re(k) a) misses on the constant density on every tree and class (W1@16 67–76 of 120 runs,
+  up to 20.6 ε and a 2,830 ε box; CH5.1a's W1 up to 49.8 ε on NEON): the fine levels' degrees, by 10–100× in
+  ε, not growing with Im k; Yukawa's term (`Tightened`) and the larger of the two (`Larger`) miss too. The
+  candidate `ComplexDegrees::Scaled(ComplexTerm { 12, 0.10, 100 })`, with the waves at its ε_l, is within
+  target in all 1,860 runs on AVX-512, AVX2 and NEON and short of no scanned level; opt-in, the default for
+  sign-off (questions 1–4). Record: `docs/helmholtz/tasks/CH5.1b.md`.
 - [ ] **CH5.1c The bound's damping factor in the input-relative measure.** *Done when:* a factor
   e^{β Im(k)(|t| + 2a)} (or a form in between CH4.3a's E and E′) fitted per pair over S6's damped units
   so that the input-relative rounding stays within 2E, with the classes it takes; confirmed in the FMM
   on damped W1 (the errors within the 1.1 ratio of RCR's, within ε and the bound) on each machine class
-  whose time rule reads it; for sign-off as the default. *Needs:* CH5.1a. *Machines:* Kathleen, locust.
+  whose time rule reads it; for sign-off as the default. Also (CH5.1b's report §5 and §9, its question 4):
+  under the complex-k degrees that CH5.1b's sign-off gives; and where every level's degree at ε/1000 does
+  worse than at ε/100 (W1 500 + 10i, 10⁻⁶: 2.04 against 0.696 ε), the error source that binds at the
+  finest tolerances. *Needs:* CH5.1a. *Machines:* Kathleen, locust.
   *Sign-off.*
 - [ ] **CH5.2 Damping-dependent truncation and bound.** *Done when:* the error within target
   for weakly damped cases. Also (the H4 gate's second run, the user on #262, 2026-11-25: "Accept all (Recommended)"; review 2026-11-25, A12): checked with the
