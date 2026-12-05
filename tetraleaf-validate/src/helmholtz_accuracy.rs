@@ -103,8 +103,8 @@ use tetraleaf_exec::helmholtz::{
     DiagonalCosts, DiagonalCounts, DiagonalTimes, HelmholtzDiagonal, HelmholtzFmm,
     HelmholtzFmmBuilder, HelmholtzFmmError, HelmholtzM2l, HelmholtzPhiStep, LevelShape,
     M2lOverride, Output, PlaneWaveCounts, PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit,
-    PlaneWaveTimes, Pruning, RcrSplit, TableStores, TransferBuild, VAfterPlan, VCosts, VNear,
-    VRaisedPrice, Wavenumber, WxCosts, WxNear, YukawaVPrice, YukawaWaveChoice,
+    PlaneWaveTimes, Pruning, RcrSplit, Regime, TableStores, TransferBuild, VAfterPlan, VCosts,
+    VNear, VRaisedPrice, Wavenumber, WxCosts, WxNear, YukawaVPrice, YukawaWaveChoice,
     diagonal_rule_classes,
 };
 use tetraleaf_exec::operator::{M2L_BLOCK_TARGETS, MulAdd, P2pChoice};
@@ -275,9 +275,10 @@ pub struct Case {
     /// [`Case::defaults`]: every part built for the case alone). Cases that share the stores
     /// share the parts of their levels; every family counts against the store's cap.
     pub table_store: Option<TableStores>,
-    /// The pruning of Yukawa's coarse levels (`HelmholtzFmmBuilder::pruning`, Helmholtz CH2.3c;
-    /// `Some(Pruning::Off)` in [`Case::new`], named so that the earlier reports' Yukawa runs
-    /// repeat; `None` in [`Case::defaults`], the library's default).
+    /// The pruning of the coarse levels of Yukawa and, since Helmholtz CH5.1a, complex k
+    /// (`HelmholtzFmmBuilder::pruning`, Helmholtz CH2.3c; `Some(Pruning::Off)` in [`Case::new`],
+    /// named so that the earlier reports' runs repeat; `None` in [`Case::defaults`], the library's
+    /// default).
     pub pruning: Option<Pruning>,
 }
 
@@ -1162,6 +1163,9 @@ pub struct Row {
     pub errors: Vec<[f64; 2]>,
     /// The checksum of the whole output.
     pub checksum: u64,
+    /// Each level's regime of proposal §3.6, D, L or H (`HelmholtzFmm::regimes`; Helmholtz
+    /// CH5.1a).
+    pub regimes: Vec<Regime>,
 }
 
 impl Row {
@@ -1936,6 +1940,7 @@ pub fn run_output<C: CommunicatorCollectives>(
         memory,
         errors,
         checksum,
+        regimes: fmm.regimes(),
     };
     Ok(Run {
         row,

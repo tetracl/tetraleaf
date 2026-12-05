@@ -35,8 +35,10 @@
 //! rank 0 without points.
 //!
 //! The empty-box rule (Helmholtz CH4.0d1, `check_empty_boxes`), the leaf size and c_leaf
-//! (Helmholtz CH4.0d3, `check_leaf_sizes`) and the library's defaults (Helmholtz CH4.0d3,
-//! `check_defaults`, with the build's timings): each function's docs say what it checks.
+//! (Helmholtz CH4.0d3, `check_leaf_sizes`), the library's defaults (Helmholtz CH4.0d3,
+//! `check_defaults`, with the build's timings) and complex k's pruning and regimes (Helmholtz
+//! CH5.1a: `check_pruning` of `helmholtz_common/checks.rs` at θ_D = 1, and
+//! `check_complex_pruning_default`): each function's docs say what it checks.
 //!
 //! Every comparison is agreed by an all-reduce, so a failure fails every rank. Run by hand
 //! at several ranks under a timeout, e.g. on macOS
@@ -53,9 +55,10 @@ use mpi::topology::SimpleCommunicator;
 use mpi::traits::{Communicator, CommunicatorCollectives};
 use tetraleaf_exec::fmm::{FmmError, SettingsError};
 use tetraleaf_exec::helmholtz::{
-    ChargeKind, Charges, DEFAULT_C_LEAF, Degrees, DensityError, HelmholtzDiagonal, HelmholtzFmm,
-    HelmholtzFmmBuilder, HelmholtzFmmError, HelmholtzM2l, OperatorError, Output, Pruning,
-    RangeLimit, VNear, VRaisedPrice, Wavenumber, WxNear, default_max_points_per_leaf,
+    ChargeKind, Charges, DEFAULT_C_LEAF, DEFAULT_PRUNING_THRESHOLD, Degrees, DensityError,
+    HelmholtzDiagonal, HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzFmmError, HelmholtzM2l,
+    OperatorError, Output, Pruning, RangeLimit, Regime, VNear, VRaisedPrice, Wavenumber,
+    WavenumberKind, WxNear, default_max_points_per_leaf, pruned_levels,
 };
 use tetraleaf_exec::operator::{Isa, P2pChoice};
 use tetraleaf_octree::PhysicalBox;
@@ -534,13 +537,136 @@ fn check_defaults(scenario: &Scenario, comm: &SimpleCommunicator) {
         .near_v(VNear::CostModel)
         .v_raised_price(VRaisedPrice::PerBox)
         .near_wx(WxNear::CostModel)
-        .diagonal(HelmholtzDiagonal::Auto);
+        .diagonal(HelmholtzDiagonal::Auto)
+        .pruning(Pruning::default());
     let (_, output_named) = run(&named, &inputs, kind, comm);
     assert_same(&format!("{name}: named"), &output_named, &output, comm);
     let (_, threaded) = run(&defaults.clone().threads(2), &inputs, kind, comm);
     assert_same(&format!("{name}: 2 threads"), &threaded, &output, comm);
     check_one_rank(name, &defaults, &inputs, kind, &output, comm);
 }
+
+/// Complex k with strong damping (Helmholtz CH5.1a): the cube at kD = 30 + 300i, ε = 10⁻⁶, which
+/// `check_pruning` prunes at θ_D = 1 and the library's default at θ_D = 0.01.
+fn complex_pruning_scenario() -> Scenario {
+    Scenario {
+        name: "cube, kD = 30 + 300i, ε = 1e-6, complex charges, gradients",
+        layout: Layout::Cube,
+        n: (4000, None),
+        k: (30.0, 300.0),
+        degrees: Degrees::Tolerance(1e-6),
+        bound: ERROR_FACTOR * 1e-6,
+        charges: ChargeKind::Complex,
+        gradients: true,
+        debug: true,
+        empty_rank0: false,
+    }
+}
+
+/// The library's defaults on complex k (Helmholtz CH5.1a), the tree named (32 points per leaf, so
+/// that the coarse levels hold V pairs; the defaults' leaves put 4,000 points on level 2): pruning
+/// on (`Pruning::default()`), the pruned levels `pruned_levels`' at `DEFAULT_PRUNING_THRESHOLD`
+/// from the coarsest occupied leaf level over every rank, more than levels 0 and 1, the same on
+/// every rank; each
+/// level's regime `Decaying` where pruned, `High` where the diagonal form takes a class (none on a
+/// pruned level), `Low` elsewhere, the same on every rank; within the scenario's bound of the
+/// direct sum, and within `PRUNING_RATIO` of the errors of the same settings with `Pruning::Off`,
+/// which prunes nothing and has no level `Decaying`. On every rank or none.
+fn check_complex_pruning_default(scenario: &Scenario, comm: &SimpleCommunicator) {
+    let inputs = Inputs::new(scenario, 1, comm);
+    let kind = scenario.charges;
+    let name = &format!("{}, the defaults' pruning", scenario.name);
+    let k = Wavenumber::new(scenario.k.0, scenario.k.1).unwrap();
+    assert_eq!(k.kind(), WavenumberKind::Complex, "{name}");
+    let Degrees::Tolerance(epsilon) = scenario.degrees else {
+        panic!("{name}: pruning needs a tolerance")
+    };
+    let defaults = HelmholtzFmmBuilder::new(k, scenario.degrees.clone())
+        .charges(scenario.charges)
+        .gradients(scenario.gradients)
+        .domain(PhysicalBox::new([0.0, 0.0, 0.0, 1.0, 1.0, 1.0]))
+        .max_points_per_leaf(32);
+    let (fmm, output) = run(&defaults, &inputs, kind, comm);
+    assert_eq!(fmm.pruning(), Pruning::default(), "{name}");
+    let n = fmm.pruned_levels();
+    let local: Vec<u64> = fmm
+        .leaves_by_level()
+        .iter()
+        .map(|counts| counts[1] as u64)
+        .collect();
+    let mut occupied = vec![0u64; local.len()];
+    comm.all_reduce_into(&local[..], &mut occupied[..], SystemOperation::sum());
+    let leaf_level = occupied
+        .iter()
+        .position(|&c| c > 0)
+        .expect("a leaf holds a point");
+    let rule = pruned_levels(
+        &k,
+        fmm.domain(),
+        epsilon,
+        DEFAULT_PRUNING_THRESHOLD,
+        leaf_level,
+    );
+    let regimes = fmm.regimes();
+    let op = fmm.operator();
+    let consistent = regimes.len() == fmm.nlevels()
+        && regimes.iter().enumerate().all(|(l, &r)| {
+            let high = op.diagonal_classes(l).is_some();
+            r == match () {
+                _ if l < n => Regime::Decaying,
+                _ if high => Regime::High,
+                _ => Regime::Low,
+            } && !(l < n && high)
+        });
+    let letters: String = regimes.iter().map(|r| r.letter()).collect();
+    // The regimes as a number per level (0, 1, 2), agreed over the ranks.
+    let local_regimes: Vec<u64> = regimes.iter().map(|&r| r as u64).collect();
+    let (mut low, mut high) = (
+        vec![0u64; local_regimes.len()],
+        vec![0u64; local_regimes.len()],
+    );
+    comm.all_reduce_into(&local_regimes[..], &mut low[..], SystemOperation::min());
+    comm.all_reduce_into(&local_regimes[..], &mut high[..], SystemOperation::max());
+    let ok = n == rule && n > 2 && consistent && low == high;
+    assert!(
+        everywhere(ok, comm),
+        "{name}: {n} levels pruned (the rule's {rule}, occupied leaves from level {leaf_level}), \
+         regimes {letters} (consistent {consistent}, the same on every rank {}; rank {})",
+        low == high,
+        comm.rank()
+    );
+    drop(fmm);
+    let (phi, grad) = errors(scenario, &inputs, &output, 0, comm);
+    let (fmm_off, unpruned) = run(&defaults.clone().pruning(Pruning::Off), &inputs, kind, comm);
+    assert_eq!(fmm_off.pruned_levels(), 0, "{name}: off");
+    assert!(
+        !fmm_off.regimes().contains(&Regime::Decaying),
+        "{name}: off, a level Decaying"
+    );
+    drop(fmm_off);
+    let (off_phi, off_grad) = errors(scenario, &inputs, &unpruned, 0, comm);
+    if comm.rank() == 0 {
+        println!(
+            "{name}: levels 0–{} pruned (occupied leaves from level {leaf_level}), regimes \
+             {letters}: φ {phi:.2e}, ∇φ {grad:.2e} (unpruned {off_phi:.2e}, {off_grad:.2e})",
+            n - 1
+        );
+    }
+    assert!(
+        phi < scenario.bound && grad < scenario.bound,
+        "{name}: φ {phi:.2e}, ∇φ {grad:.2e}, bound {:.1e}",
+        scenario.bound
+    );
+    assert!(
+        phi <= PRUNING_RATIO * off_phi && grad <= PRUNING_RATIO * off_grad,
+        "{name}: φ {phi:.2e}, ∇φ {grad:.2e} against {off_phi:.2e}, {off_grad:.2e} unpruned"
+    );
+    check_one_rank(name, &defaults, &inputs, kind, &output, comm);
+}
+
+/// The default pruning's errors over the unpruned FMM's (Helmholtz CH5.1a): θ_D = 0.01 leaves out
+/// contributions below a hundredth of ε, so the errors stay within this ratio.
+const PRUNING_RATIO: f64 = 1.1;
 
 /// The build by part (Helmholtz CH4.0h; `HelmholtzFmm::build_timings`) of `builder`, built
 /// once more under a wall clock: the octree, the routes, the plan, the operator and its RCR
@@ -641,6 +767,9 @@ fn helmholtz_fmm() {
     check_vectors(&scenarios()[2], &comm);
     check_real_charges(&scenarios()[2], &comm);
     check_real_charges(&scenarios()[3], &comm);
+    // Complex k's pruning (CH5.1a): the rule at θ_D = 1 and the library's default.
+    check_pruning(&complex_pruning_scenario(), &comm);
+    check_complex_pruning_default(&complex_pruning_scenario(), &comm);
     check_errors(&comm);
     if comm.rank() == 0 {
         println!(

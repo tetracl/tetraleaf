@@ -6837,3 +6837,42 @@ request, using this template:
 - Laplace: not touched (a Helmholtz measurement setting, a harness example, scripts and documents).
 - Follow-ups: CH5.1's Also (Im k reuses the term) and CH2.3h's line (off the list), both in this PR; next
   H5 (item 18), CH5.1 first.
+
+## 2026-12-05: CH5.1a The pruning and the regimes for Im k > 0
+- Done:
+  - CH5.1 split into CH5.1a (pruning, the regimes, the grid), CH5.1b (the degree term under damping for
+    complex k, three machine classes, sign-off) and CH5.1c (the bound's damping factor in the
+    input-relative measure, sign-off).
+  - tetraleaf-exec: `pruned_levels` prunes every k with Im k > 0 (κ = Im k), so complex k is pruned by
+    default with a tolerance (proposal §5.6); the diagonal form takes no pruned level (`select_tables`);
+    `Regime` (D, L, H of §3.6) and `regimes()` on the operator and the FMM.
+  - tetraleaf-validate: `Row::regimes`; `helmholtz_boxes` prints each run's regimes below its runs table;
+    `common.py`'s `boxes_regimes` (with a selftest case).
+  - `tools/helmholtz/ch5-1a-runs.sh` (`smoke`, `grid`, `w2`) and `ch5-1a-tables.py` (`grid`, `misses`,
+    `pruning`); report `tetraleaf-validate/results/helmholtz-ch5-1a.md`; record `docs/helmholtz/tasks/CH5.1a.md`.
+- Results (Kathleen AVX-512, 1 × 40; jobs 687933–687936; W1 at Re kD 10–500 × Im kD 1–300, random and
+  constant densities, W2 constant at Re kD = 100; D1's six ε; the defaults, pruning on and off):
+  - Pruning: all 330 runs print the same errors on and off (69 with a level holding V pairs pruned, up to
+    four levels at Im kD = 300); the regimes D exactly on the pruned levels. No pruned level was H with
+    pruning off: the damped bound had sent those levels to RCR already.
+  - The random charges within ε (0.31 ε) and the 100 ε box (12.0 ε) on the whole grid.
+  - The constant density misses in 49 runs (47 W1, 2 W2), all ∇φ, at Re kD ≥ 100 and Im kD ≥ 10: up to
+    25.1 ε ℓ2 (W1 500 + 10i, 10⁻⁶) and 2,880 ε worst box (W1 300 + 30i, 10⁻⁷); within target at Im kD = 1
+    and at Re kD ≤ 30. The same with pruning off: not the pruning, most likely the degrees (Re(k) a,
+    never calibrated under damping); routed to CH5.1b.
+- Tests: `every_decaying_k_prunes_by_its_imaginary_part`, `the_diagonal_form_and_the_regimes_on_pruned_levels`
+  (fails with the fix reverted); `check_pruning` moved to `helmholtz_common/checks.rs` and run on complex k
+  (30 + 300i) in the core; `check_complex_pruning_default`; `check_no_pruning` on real k only; validate's
+  `check_pruning` with complex k.
+- Checks: fmt; Clippy default, `--examples`, workspace all targets (also stable 1.100), exec and validate
+  with `--features rustfft`; docs `-D warnings`; at opt-level 1 `cargo test` (1,568) and `--workspace`
+  (1,612); every MPI executable at 2 and 4 ranks (15 executables, passed): `helmholtz_fmm` 13.0 / 11.9 s,
+  `helmholtz_m2l` 66.2 / 65.9 s, `helmholtz_near` 7.2 / 6.4 s, `helmholtz_yukawa` 57.0 / 55.7 s; one rank
+  `helmholtz_fmm` 13.3 s, `helmholtz_yukawa` 78.3 s (opt-level 1, the M6, loaded). Debug time (opt-level 0,
+  one rank, back to back at load 11–12): `helmholtz_fmm` 215 s on `main`, 317 s on the branch (+47 %, the
+  two complex-k pruning checks; above the crate's minute like the other three). A self-review by a
+  subagent: one blocking finding (this entry missing), its non-blocking ones applied (the record's tests,
+  the report's wording, stale docs, line wraps).
+- Decisions: none.
+- Laplace: not touched (the Helmholtz module, its tests, the Helmholtz harness, scripts and documents).
+- Follow-ups: CH5.1b's Also (the grid's misses, its worst cases first); CH5.1c unchanged. Next CH5.1b.

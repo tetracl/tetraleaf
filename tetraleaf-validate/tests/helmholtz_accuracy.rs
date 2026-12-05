@@ -2042,10 +2042,11 @@ fn check_table_store(world: &SimpleCommunicator) {
 /// pruned level 2 that holds V pairs, and `check_fmm` (within ε, 1 and 2 threads, the one-rank
 /// FMM). The multipoles read from other ranks by level sum to their total. `Case::defaults`
 /// prunes as the library's default. Real k with θ_D named prunes nothing, the setting off's
-/// checksum.
+/// checksum; complex k at kD = 30 + 300i prunes the levels of κD = 300, the regimes D there
+/// (Helmholtz CH5.1a).
 fn check_pruning(world: &SimpleCommunicator) {
-    use tetraleaf_exec::helmholtz::Pruning;
     use tetraleaf_exec::helmholtz::pruning::pruned_levels;
+    use tetraleaf_exec::helmholtz::{Pruning, Regime};
 
     let off = Case {
         charges: ChargeKind::Real,
@@ -2117,6 +2118,33 @@ fn check_pruning(world: &SimpleCommunicator) {
     let b = run(&real_on, &problem, &oracle, 1, world).expect("the FMM runs");
     assert_eq!(b.pruned_levels, 0, "real k is not pruned");
     assert_eq!(a.checksum, b.checksum, "real k unchanged");
+    assert!(!b.regimes.contains(&Regime::Decaying));
+
+    // Complex k (Helmholtz CH5.1a): the rule at κ = Im k, so kD = 30 + 300i prunes Yukawa's levels
+    // at κD = 300, and the regimes say so (D on levels 0–2).
+    let complex_on = Case {
+        k: (30.0, 300.0),
+        ..on.clone()
+    };
+    let problem = Problem::new(&complex_on);
+    let oracle = Oracle::sharded(complex_k(&complex_on), &problem, true, 2, world);
+    let c = run(&complex_on, &problem, &oracle, 1, world).expect("the FMM runs");
+    assert_eq!(c.pruned_levels, 3, "complex k: levels 0–2 pruned");
+    assert_eq!(c.regimes.len(), c.levels);
+    for (l, r) in c.regimes.iter().enumerate() {
+        assert_eq!(
+            *r == Regime::Decaying,
+            l < 3,
+            "complex k: level {l}'s regime {r:?}"
+        );
+    }
+    // A smoke bound (10 ε, the MPI tests' `ERROR_FACTOR`); the accuracy is the grid's (CH5.1a's
+    // report).
+    assert!(
+        c.errors.iter().all(|e| e[0] < 1e-5 && e[1] < 1e-5),
+        "{:?}",
+        c.errors
+    );
 }
 
 /// Yukawa's exponential M2L (Helmholtz CH2.1d2) through the harness: W1 at 3,000 points, κD = 30,

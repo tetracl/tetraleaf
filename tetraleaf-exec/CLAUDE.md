@@ -102,8 +102,8 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
   `helmholtz`. The Helmholtz FMM has no work cut, overlap, device path or table cache; its near rules,
   empty-box rule and table store are its own.
 - The builder's defaults differ from the operator's own: the builder takes `HelmholtzM2l::Auto` with
-  D8's waves, `HelmholtzDiagonal::Auto`, `DegreeRule::CALIBRATED` with Yukawa's term, pruning on Yukawa,
-  the empty-box rule, `VNear::CostModel`, `WxNear::CostModel`, `VRaisedPrice::PerBox`,
+  D8's waves, `HelmholtzDiagonal::Auto`, `DegreeRule::CALIBRATED` with Yukawa's term, pruning on Yukawa
+  and complex k, the empty-box rule, `VNear::CostModel`, `WxNear::CostModel`, `VRaisedPrice::PerBox`,
   `DEFAULT_C_LEAF` (4) and `default_max_points_per_leaf(tolerance, isa)`; the operator's own defaults
   before a setter are `Rotation` and the form `Off`. `tests/helmholtz_common/`'s `default_builder` names
   the settings before most default changes (the tree, the near rules, the form, pruning, the degree rule,
@@ -147,7 +147,8 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
 - The φ step: `HelmholtzPhiStep::Product` is the default and the reference, always built; rustfft only
   with the optional feature `rustfft`; a level whose fingerprints differ over the ranks runs the product
   on every rank. The time rule's costs are the product's.
-- Pruning is Yukawa's only; the plan and the exchanges are unchanged (they move the zeros).
+- Pruning is Yukawa's and complex k's (κ = Im k, CH5.1a), never real k's; the diagonal form takes no
+  pruned level; the plan and the exchanges are unchanged (they move the zeros).
 - The operator's timings (`m2l_times`, `p2p_times`, `kind_times`, `plane_wave_times`,
   `diagonal_times`) are clock reads only. Laplace's `KindTiming` is untouched by them.
 
@@ -208,8 +209,9 @@ module docs `helmholtz::operator` unless named):
   `check_yukawa_auto_waves`, `check_yukawa_near_costs`, `check_yukawa_v_chosen`.
 - Table store (CH2.2a, b1, b2, b3a, CH2.2c): "The table store"; `tests/helmholtz/build.rs`,
   `check_table_store`, `check_m2l_tables`, `check_diagonal_store`, `check_m2l_store`.
-- Pruning (CH2.3a, CH2.3c): "Pruning"; `helmholtz::pruning`; `tests/helmholtz/pruning.rs`,
-  `check_pruning`.
+- Pruning and the regimes D, L, H (CH2.3a, CH2.3c; complex k CH5.1a): "Pruning"; `helmholtz::pruning`;
+  `tests/helmholtz/pruning.rs`, `check_pruning` (`helmholtz_common/checks.rs`: Yukawa's and complex k's),
+  `check_complex_pruning_default`.
 - f64 range (CH2.3b): `tests/helmholtz/range.rs`, `check_errors`.
 
 ## Threads and BLAS

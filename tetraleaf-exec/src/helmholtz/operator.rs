@@ -487,15 +487,16 @@
 //!
 //! [`with_pruned_levels`](HelmholtzOperator::with_pruned_levels)`(n)` prunes the levels 0..n
 //! (Helmholtz CH2.3a; proposal §5.5 and §6.3; the rule is [`crate::helmholtz::pruning`], which
-//! the builder applies to Yukawa): on a pruned level the M2L, P2L and M2P level calls, and P2M
-//! and L2P, return at once, without reading the clock; the M2M call whose parents lie on a
+//! the builder applies to Yukawa and, since Helmholtz CH5.1a, complex k): on a pruned level the
+//! M2L, P2L and M2P level calls, and P2M and L2P, return at once, without reading the clock; the M2M call whose parents lie on a
 //! pruned level and the L2L call whose parents do return too. No call writes a pruned level's
 //! multipoles or locals, so they keep the evaluator's zeros, and an L2L out of a pruned level
 //! would add those zeros. The pair bodies (`PairOperator`) skip the same pairs, from the keys'
 //! levels, so the pair path stays the level calls' bit for bit. No RCR M2L table or block, and no
 //! Dense, Classes or Batched table, and no exponential M2L's level (Helmholtz CH2.1d2: Yukawa under
-//! PlaneWave; neither its waves nor its raised degree), is built for a pruned level (the diagonal
-//! form reads the setting alone; the builder prunes Yukawa only, which never takes it). The plan and its
+//! PlaneWave; neither its waves nor its raised degree), and the diagonal form takes no pruned level
+//! (Helmholtz CH5.1a: no transfer functions, signatures or buffer there). A pruned level is the
+//! regime D of proposal §3.6 ([`regimes`](HelmholtzOperator::regimes)). The plan and its
 //! exchanges are unchanged; [`m2l_on`](HelmholtzOperator::m2l_on) reports the M2L a pruned level
 //! would run. The rule leaves no occupied leaf on a pruned level, so the leaves' own calls there
 //! hold no point; with a level named by hand that holds one, that leaf's targets lose their far
@@ -689,6 +690,29 @@ pub enum OperatorError {
     /// [`HelmholtzOperator::check_range`]).
     #[error("the RCR tables: {0}")]
     Range(#[from] RangeError),
+}
+
+/// A level's regime (proposal §3.6, "Regimes"; Helmholtz CH5.1a; [`HelmholtzOperator::regimes`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Regime {
+    /// D, decaying: the level is pruned (proposal §5.5; Yukawa and complex k), no M2L, P2L or M2P.
+    Decaying,
+    /// L, low frequency: no class takes the diagonal form, or the form does not pay; a
+    /// low-frequency M2L (Rotation, Dense, Classes, Batched, the exponential M2L) or RCR.
+    Low,
+    /// H, high frequency: the diagonal form on the classes it takes, RCR on the rest.
+    High,
+}
+
+impl Regime {
+    /// The regime's letter in proposal §3.6: `D`, `L` or `H`.
+    pub fn letter(self) -> char {
+        match self {
+            Self::Decaying => 'D',
+            Self::Low => 'L',
+            Self::High => 'H',
+        }
+    }
 }
 
 /// The M2L of the Helmholtz operator's levels (module documentation, "M2L"; proposal §5.3).
@@ -2176,14 +2200,20 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
             classes_off[l] = Some(all.clone());
         }
         // No level of Yukawa takes the diagonal form: its high-frequency regime does not occur
-        // (proposal §5.5).
+        // (proposal §5.5). Nor does a pruned level, whose M2L never runs (complex k, Helmholtz
+        // CH5.1a): no transfer functions, signatures or buffer for it.
+        let unpruned_rcr: Vec<bool> = rcr
+            .iter()
+            .enumerate()
+            .map(|(l, &r)| r && !kernel.pruned(l))
+            .collect();
         kernel.diagonal = if yukawa {
             (0..degrees.len()).map(|_| None).collect()
         } else {
             diagonal::select::<T>(
                 &kernel.diagonal_settings,
                 tolerance,
-                &rcr,
+                &unpruned_rcr,
                 &classes_off,
                 &costs,
                 &degrees,
@@ -2562,6 +2592,26 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
         self.kernel
             .diagonal_level(level)
             .map(|d| d.m2l.stored_classes())
+    }
+
+    /// Each level's regime of proposal §3.6 (Helmholtz CH5.1a; [`Regime`]): [`Regime::Decaying`] on
+    /// a pruned level ([`with_pruned_levels`](Self::with_pruned_levels)), [`Regime::High`] where
+    /// the diagonal form takes some class ([`diagonal_classes`](Self::diagonal_classes)),
+    /// [`Regime::Low`] on every other level, levels 0 and 1 (no V list) included. A function of
+    /// the pruning and the diagonal form's choice, both the same on every rank (proposal §2,
+    /// constraint 9).
+    pub fn regimes(&self) -> Vec<Regime> {
+        (0..self.nlevels())
+            .map(|l| {
+                if self.kernel.pruned(l) {
+                    Regime::Decaying
+                } else if self.kernel.diagonal_level(l).is_some() {
+                    Regime::High
+                } else {
+                    Regime::Low
+                }
+            })
+            .collect()
     }
 
     /// Runs the diagonal form's φ step by `step` (Helmholtz CH4.6a1; module documentation,
