@@ -8,14 +8,15 @@
 //!     [--worst n] [--per-box s] [--full-max n]
 //!     [--rule calibrated|ch3-3|ch4-3c2|ch4-3c3|ch4-8b|ch2-3d1|γ,α,β,C,a,b,d[,cap[,margin]]] [--threads t]
 //!     [--pruning off|default|θ,…] [--yukawa c,c₂] [--yukawa-v before|chosen]
-//!     [--p2p auto|reference|<isa>] [--m2l-off l,…] [--complex real|larger|tightened]
+//!     [--p2p auto|reference|<isa>] [--m2l-off l,…] [--complex real|larger|tightened|scaled:c,c₂,F]
 //! ```
 //!
 //! Helmholtz CH5.1b: `--complex real|larger|tightened` runs `--rule`'s rule (default: the default's)
 //! with complex k's degrees read as named (`DegreeRule::complex`: `real` p(Re(k) a, ε), every rule's
 //! before CH5.1b; `larger` the larger of it and Yukawa's degree at κ = Im k; `tightened` the rule at
-//! Yukawa's tolerance ε_l), for every run; the column "run" ends `, complex <name>`. Real k and
-//! Yukawa are the same under each.
+//! Yukawa's tolerance ε_l; `scaled:c,c₂,F` the rule at the tolerance of a complex-k term of those
+//! constants, `ComplexTerm`), for every run; the column "run" ends `, complex <name>` (`, complex
+//! scaled c,c₂,F`). Real k and Yukawa are the same under each.
 //!
 //! Helmholtz CH2.3f1: `--p2p auto|reference|<isa>` (`Case::p2p`) names the P2P kernel and with it
 //! the machine class whose constants the library's rules read (Batched's crossover, the waves' and
@@ -117,8 +118,8 @@ use std::time::Instant;
 use mpi::Threading;
 use mpi::traits::*;
 use tetraleaf_exec::helmholtz::{
-    ChargeKind, ComplexDegrees, DegreeRule, Degrees, HelmholtzM2l, M2lOverride, OverrideM2l,
-    Pruning, Wavenumber, YukawaTerm, YukawaVPrice,
+    ChargeKind, ComplexDegrees, ComplexTerm, DegreeRule, Degrees, HelmholtzM2l, M2lOverride,
+    OverrideM2l, Pruning, Wavenumber, YukawaTerm, YukawaVPrice,
 };
 use tetraleaf_exec::operator::P2pChoice;
 use tetraleaf_math::Complex;
@@ -238,7 +239,7 @@ fn arguments() -> Arguments {
              [--per-box s] [--full-max n] \
              [--rule calibrated|ch3-3|ch4-3c2|ch4-3c3|ch4-8b|ch2-3d1|γ,α,β,C,a,b,d[,cap[,margin]]] [--threads t] \
              [--pruning off|default|θ,…] [--yukawa c,c₂] [--yukawa-v before|chosen] \
-             [--p2p auto|reference|<isa>] [--m2l-off l,…] [--complex real|larger|tightened]; got {args:?}"
+             [--p2p auto|reference|<isa>] [--m2l-off l,…] [--complex real|larger|tightened|scaled:c,c₂,F]; got {args:?}"
         );
         std::process::exit(2);
     };
@@ -501,7 +502,25 @@ fn arguments() -> Arguments {
                 "real" => Some(ComplexDegrees::RealPart),
                 "larger" => Some(ComplexDegrees::Larger),
                 "tightened" => Some(ComplexDegrees::Tightened),
-                _ => None,
+                scaled => scaled.strip_prefix("scaled:").and_then(|constants| {
+                    match constants
+                        .split(',')
+                        .map(|v| v.parse::<f64>().ok())
+                        .collect::<Option<Vec<f64>>>()
+                        .as_deref()
+                    {
+                        Some(&[scale, damping, cap])
+                            if scale > 0.0 && damping >= 0.0 && cap >= 1.0 =>
+                        {
+                            Some(ComplexDegrees::Scaled(ComplexTerm {
+                                scale,
+                                damping,
+                                cap,
+                            }))
+                        }
+                        _ => None,
+                    }
+                }),
             }
             .map(|c| parsed.complex = Some(c))
             .is_some(),
@@ -991,10 +1010,13 @@ fn main() {
         let p2p = args.p2p.map_or(String::new(), |c| format!(", P2P {c}"));
         // Helmholtz CH5.1b: complex k's degrees, where named.
         let complex = match args.complex {
-            None => "",
-            Some(ComplexDegrees::RealPart) => ", complex real",
-            Some(ComplexDegrees::Larger) => ", complex larger",
-            Some(ComplexDegrees::Tightened) => ", complex tightened",
+            None => String::new(),
+            Some(ComplexDegrees::RealPart) => ", complex real".into(),
+            Some(ComplexDegrees::Larger) => ", complex larger".into(),
+            Some(ComplexDegrees::Tightened) => ", complex tightened".into(),
+            Some(ComplexDegrees::Scaled(t)) => {
+                format!(", complex scaled {},{},{}", t.scale, t.damping, t.cap)
+            }
         };
         format!(
             "ε = {eps:e}, {}{prune}{price}{off}{p2p}{complex}",

@@ -10,8 +10,8 @@
 
 use tetraleaf_exec::geometry::{Domain, radius};
 use tetraleaf_exec::helmholtz::{
-    CH2_3D1_YUKAWA, CH2_3D2_YUKAWA, ComplexDegrees, DegreeError, DegreeRule, Degrees, Wavenumber,
-    YukawaTerm, degree, s7_degree,
+    CH2_3D1_YUKAWA, CH2_3D2_YUKAWA, ComplexDegrees, ComplexTerm, DegreeError, DegreeRule, Degrees,
+    Wavenumber, YukawaTerm, degree, s7_degree,
 };
 use tetraleaf_octree::PhysicalBox;
 
@@ -1021,4 +1021,73 @@ fn complex_degrees_by_hand() {
         Degrees::Tolerance(1e-6).resolve(&k, &domain, 4).unwrap(),
         resolve(ComplexDegrees::RealPart)
     );
+}
+
+/// A complex-k term by hand and `ComplexDegrees::Scaled` (Helmholtz CH5.1b): ε_l = ε min(1,
+/// exp(c₂ Im(k) a) / min(F, max(1, c Im(k) a₀))); the rule at ε_l on complex k, with or without the
+/// rule's Yukawa term; real k and Yukawa unchanged; the degree never falls as ε falls.
+#[test]
+fn a_complex_term_by_hand() {
+    let term = ComplexTerm {
+        scale: 10.0,
+        damping: 0.1,
+        cap: 100.0,
+    };
+    let close = |a: f64, b: f64| (a - b).abs() <= 1e-15 * b;
+    // c Im(k) a₀ ≤ 1: ε; 5: ε / 5; 50: ε / 50; 500, capped: ε / 100.
+    assert_eq!(term.tolerance(0.0, 0.1, 1e-6), 1e-6);
+    assert!(close(term.tolerance(0.0, 0.5, 1e-6), 2e-7));
+    assert!(close(term.tolerance(0.0, 5.0, 1e-6), 2e-8));
+    assert!(close(term.tolerance(0.0, 50.0, 1e-6), 1e-8));
+    // The level's damping loosens it: e^{0.1 · 10} / 100.
+    assert!(close(term.tolerance(10.0, 50.0, 1e-6), 1e-8 * 1f64.exp()));
+    assert_eq!(term.tolerance(50.0, 50.0, 1e-6), 1e-6);
+    for yukawa in [None, Some(CH2_3D2_YUKAWA)] {
+        let rule = DegreeRule {
+            yukawa,
+            complex: ComplexDegrees::Scaled(term),
+            ..DegreeRule::CALIBRATED
+        };
+        let base = DegreeRule {
+            yukawa,
+            ..DegreeRule::CALIBRATED
+        };
+        // k = 100 + 10i on the unit cube's level 3 (Re(k) a ≈ 10.83, Im(k) a ≈ 1.083, Im(k) a₀ ≈
+        // 8.66, capped at 100 → 86.6): ε_l = 10⁻⁶ e^{0.1083} / 86.6 ≈ 1.29·10⁻⁸.
+        let k = Wavenumber::new(100.0, 10.0).unwrap();
+        let (a, a0) = (3f64.sqrt() / 16.0, 3f64.sqrt() / 2.0);
+        let tolerance = term.tolerance(10.0 * a, 10.0 * a0, 1e-6);
+        assert!(close(
+            tolerance,
+            1e-6 * (0.1 * 10.0 * a).exp() / (100.0 * a0)
+        ));
+        assert_eq!(
+            rule.degree_for(&k, a, a0, 1e-6),
+            base.degree(100.0 * a, tolerance)
+        );
+        assert!(rule.degree_for(&k, a, a0, 1e-6) > base.degree_for(&k, a, a0, 1e-6));
+        for (re, im) in [(1.0, 0.0), (0.0, 1.0)] {
+            let k = Wavenumber::new(re, im).unwrap();
+            for epsilon in EPSILONS {
+                for (a, a0) in [(0.3, 30.0), (4.0, 500.0)] {
+                    assert_eq!(
+                        rule.degree_for(&k, a, a0, epsilon),
+                        base.degree_for(&k, a, a0, epsilon)
+                    );
+                }
+            }
+        }
+        for im in [0.01, 0.1, 1.0, 3.0] {
+            let k = Wavenumber::new(1.0, im).unwrap();
+            for (a, a0) in [(0.3, 30.0), (4.0, 500.0), (60.0, 500.0)] {
+                let mut previous = 0;
+                for d in 0..=50 {
+                    let epsilon = 1e-3 * 10f64.powf(-(d as f64) / 10.0);
+                    let p = rule.degree_for(&k, a, a0, epsilon);
+                    assert!(p >= previous && p >= base.degree_for(&k, a, a0, epsilon));
+                    previous = p;
+                }
+            }
+        }
+    }
 }

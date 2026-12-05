@@ -80,7 +80,11 @@
 //! there; at the levels of CH4.8a's trees the two never differ.
 //!
 //! Complex k takes Re(k) a, provisionally: S7 found η = Im k / Re k = 0.1 within 10 degrees
-//! of real k, and the damping-dependent rule is CH5.2's.
+//! of real k, and the damping-dependent rule is CH5.2's. Helmholtz CH5.1b
+//! (`tetraleaf-validate/results/helmholtz-ch5-1b.md`) found the constant density's ∇φ outside ε
+//! under damping (Re kD ≥ 100, Im kD ≥ 10), from the deep low-frequency levels' degrees, and measures
+//! [`ComplexDegrees`]: the rule's Yukawa term read at κ = Im k on complex k, opt-in
+//! ([`DegreeRule::complex`]).
 //!
 //! Yukawa (k = iκ) has Re(k) a = 0, so a rule without a Yukawa term puts it on the plateau on
 //! every level ([`DegreeRule::CH4_8B`], the default until Helmholtz CH2.3d2). That
@@ -290,7 +294,7 @@ pub struct DegreeRule {
 /// docs/helmholtz/tasks/CH5.1b.md): the rule p(x, ε) at x = Re(k) a, and the rule's Yukawa term
 /// ([`YukawaTerm`]) at κ = Im k, ε_l = ε min(1, exp(c₂ Im(k) a) / max(1, c Im(k) a₀)). Real k
 /// (ε_l = ε) and Yukawa (its own term) are the same under every choice.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum ComplexDegrees {
     /// p(Re(k) a, ε): the damping not read (every rule before Helmholtz CH5.1b).
     #[default]
@@ -300,6 +304,37 @@ pub enum ComplexDegrees {
     /// p(Re(k) a, ε_l): the whole rule at Yukawa's tolerance, its term applied to complex k; at
     /// least [`ComplexDegrees::Larger`]'s, since the rule never falls as ε falls.
     Tightened,
+    /// p(Re(k) a, ε_l) at a complex-k term's own tolerance ([`ComplexTerm`]), with or without the
+    /// rule's Yukawa term (which then serves Yukawa alone).
+    Scaled(ComplexTerm),
+}
+
+/// A complex-k degree term (Helmholtz CH5.1b): the tolerance
+///
+/// ```text
+/// ε_l = ε min(1, exp(c₂ Im(k) a) / min(F, max(1, c Im(k) a₀))),
+/// ```
+///
+/// Yukawa's form ([`YukawaTerm`]) at κ = Im k with the field's scale capped at F: CH5.1b's level
+/// studies found the constant density's ∇φ needing about the same tightening at every Im kD from 10 to
+/// 300 on W1, where Yukawa's scale grows with Im k. ε_l ≤ ε, ε_l = ε at Im k = 0, and ε_l is ε
+/// times a factor of k and the radii, so the degree never falls as ε falls.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ComplexTerm {
+    /// c, the field's scale per Im(k) a₀.
+    pub scale: f64,
+    /// c₂, a level's damping per Im(k) a.
+    pub damping: f64,
+    /// F, the largest scale.
+    pub cap: f64,
+}
+
+impl ComplexTerm {
+    /// ε_l at Im(k) a (the level's), Im(k) a₀ (the domain's) and ε (the type's documentation).
+    pub fn tolerance(&self, im_a: f64, im_a0: f64, epsilon: f64) -> f64 {
+        let scale = (self.scale * im_a0).max(1.0).min(self.cap.max(1.0));
+        epsilon * ((self.damping * im_a).exp() / scale).min(1.0)
+    }
 }
 
 /// CH2.3d1's Yukawa term ([`DegreeRule::CH2_3D1`]; its report): c = 0.5, c₂ = 0.15, fitted to
@@ -487,11 +522,14 @@ impl DegreeRule {
         epsilon: f64,
     ) -> usize {
         let x = k.re() * circumradius;
+        let (im_a, im_a0) = (k.im() * circumradius, k.im() * domain_circumradius);
+        if let (WavenumberKind::Complex, ComplexDegrees::Scaled(term)) = (k.kind(), self.complex) {
+            return self.degree(x, term.tolerance(im_a, im_a0, epsilon));
+        }
         let Some(term) = &self.yukawa else {
             return self.degree(x, epsilon);
         };
-        let tolerance =
-            || term.tolerance(k.im() * circumradius, k.im() * domain_circumradius, epsilon);
+        let tolerance = || term.tolerance(im_a, im_a0, epsilon);
         match (k.kind(), self.complex) {
             (WavenumberKind::Yukawa, _) => self.plateau(tolerance()),
             (WavenumberKind::Complex, ComplexDegrees::Larger) => {

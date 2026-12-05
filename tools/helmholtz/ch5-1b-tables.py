@@ -6,6 +6,7 @@
     python3 tools/helmholtz/ch5-1b-tables.py grid <dir…>     # per case: each rule's worst, per class
     python3 tools/helmholtz/ch5-1b-tables.py misses <dir…>   # every run outside ε or the 100 ε box
     python3 tools/helmholtz/ch5-1b-tables.py degrees <dir>   # the degrees of each rule per case, at 10⁻⁶
+    python3 tools/helmholtz/ch5-1b-tables.py factor <dir>    # per case and ε: the tightening it needs
 
 Each <dir> holds one machine class's outputs and is named after it (`avx512`, `avx2`, `neon`: the
 root's `runs/ch5-1b/<class>` and its archive copy). Launches `grid-<tree>-<re>-<im>-<rule>-<class>` (the stage `grid`) and
@@ -22,8 +23,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import common  # noqa: E402
 
 _GRID = re.compile(r"^grid-(w1-100000-n16|w2-100000x100|w2-100000)-([0-9.]+)-([0-9.]+)-(real|larger|tightened[^-]*)-(.+)$")
+_FACTOR = re.compile(r"^factor-(w1-100000-n16|w1)-([0-9.]+)-([0-9.]+)-f([0-9]+)-(.+)$")
 _W1 = re.compile(r"^w1-([0-9.]+)-([0-9.]+)-(random|constant)-(real|larger|tightened[^-]*)-(.+)$")
-TREES = {"w1-100000-n16": "W1@16", "w2-100000": "W2", "w2-100000x100": "W2x100"}
+TREES = {"w1": "W1", "w1-100000-n16": "W1@16", "w2-100000": "W2", "w2-100000x100": "W2x100"}
 RULES = ["real", "larger", "tightened"]
 EPS = ["1e-3", "1e-4", "1e-5", "1e-6", "1e-7", "1e-8"]
 
@@ -136,8 +138,44 @@ def degrees(dirs):
         print(f"| {tree} | {density} | {re_:g} | {im:g} | " + " | ".join(by.get(r, "–") for r in rules) + " |")
 
 
+def factor(dirs):
+    """Per case and ε: ∇φ's ℓ2 / ε and box / ε at f = 1 (the grid's `real`, or CH5.1a's W1 run where
+    the directory holds none) and each f of the stage, and the least f within target."""
+    cases = {}
+    for d in dirs:
+        for f in sorted(Path(d).glob("*.md")):
+            m = _FACTOR.match(f.stem)
+            g = _GRID.match(f.stem)
+            if m:
+                key, fac = (TREES[m.group(1)], float(m.group(2)), float(m.group(3))), int(m.group(4))
+            elif g and g.group(4) == "real" and g.group(1) == "w1-100000-n16":
+                key, fac = (TREES[g.group(1)], float(g.group(2)), float(g.group(3))), 1
+            else:
+                continue
+            for e, v in runs(f).items():
+                cases.setdefault(key, {}).setdefault(e, {})[fac] = v
+    facs = sorted({fac for c in cases.values() for by in c.values() for fac in by})
+    print("| tree | Re kD | Im kD | ε | " + " | ".join(f"f = {x}: ∇φ ℓ2, box / ε" for x in facs)
+          + " | least f within |")
+    print("| --- | ---: | ---: | --- | " + " | ".join("---" for _ in facs) + " | ---: |")
+    for (tree, re_, im), by_eps in sorted(cases.items()):
+        for e in EPS:
+            by = by_eps.get(e)
+            if not by:
+                continue
+            ok = [x for x in facs if x in by and max(by[x][:2]) <= 1 and max(by[x][2:4]) <= 100]
+            row = []
+            for x in facs:
+                v = by.get(x)
+                row.append("–" if v is None else
+                           f"{common.bold(f'{max(v[0], v[1]):.3g}', max(v[0], v[1]) > 1)}, "
+                           f"{common.bold(f'{max(v[2], v[3]):.3g}', max(v[2], v[3]) > 100)}")
+            print(f"| {tree} | {re_:g} | {im:g} | {e} | " + " | ".join(row)
+                  + f" | {ok[0] if ok else '> ' + str(facs[-1])} |")
+
+
 if __name__ == "__main__":
-    modes = {"summary": summary, "grid": grid, "misses": misses, "degrees": degrees}
+    modes = {"factor": factor, "summary": summary, "grid": grid, "misses": misses, "degrees": degrees}
     if len(sys.argv) < 3 or sys.argv[1] not in modes:
         sys.exit(__doc__)
     modes[sys.argv[1]](sys.argv[2:])
