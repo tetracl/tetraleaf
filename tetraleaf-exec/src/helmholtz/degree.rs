@@ -309,6 +309,17 @@ pub enum ComplexDegrees {
     Scaled(ComplexTerm),
 }
 
+impl ComplexDegrees {
+    /// The complex-k term of [`ComplexDegrees::Scaled`], which the waves' tolerance reads too
+    /// (`HelmholtzOperator::with_plane_wave_complex_term`); `None` for the others.
+    pub fn term(&self) -> Option<ComplexTerm> {
+        match self {
+            Self::Scaled(term) => Some(*term),
+            _ => None,
+        }
+    }
+}
+
 /// A complex-k degree term (Helmholtz CH5.1b): the tolerance
 ///
 /// ```text

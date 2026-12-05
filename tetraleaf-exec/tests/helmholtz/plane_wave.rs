@@ -10,10 +10,11 @@
 
 use tetraleaf_exec::geometry::Domain;
 use tetraleaf_exec::helmholtz::{
-    AUTO_PLANE_WAVE_MAX_IM_KAPPA, CH2_3D2_YUKAWA, ChargeKind, DEFAULT_DENSE_BUDGET, DegreeRule,
-    Densities, HelmholtzM2l, HelmholtzOperator, LevelShape, MIN_BUFFER_BOXES, PlaneWaveCounts,
-    PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit, Wavenumber, YukawaM2lCosts,
-    auto_batched_max_degree, auto_plane_wave_min_degree, auto_yukawa_batched_max_degree,
+    AUTO_PLANE_WAVE_MAX_IM_KAPPA, CH2_3D2_YUKAWA, ChargeKind, ComplexTerm, DEFAULT_DENSE_BUDGET,
+    DegreeRule, Densities, HelmholtzM2l, HelmholtzOperator, LevelShape, MIN_BUFFER_BOXES,
+    PlaneWaveCounts, PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit, Wavenumber,
+    YukawaM2lCosts, auto_batched_max_degree, auto_plane_wave_min_degree,
+    auto_yukawa_batched_max_degree,
 };
 use tetraleaf_exec::operator::P2pChoice;
 use tetraleaf_math::{Complex, Layout};
@@ -469,6 +470,78 @@ fn yukawas_levels_by_the_terms_tolerance() {
             assert_eq!(op.translation_degree(l), plain.translation_degree(l));
         }
         assert_eq!(op.plane_wave_bytes(), plain.plane_wave_bytes(), "{k:?}");
+    }
+}
+
+/// Complex k's waves by the degree rule's complex-k term (Helmholtz CH5.1b), as Yukawa's by its
+/// term: with the term each level's precision, resolving degree and raise form follow ε_l = ε
+/// min(1, e^{c₂ Im(k) a}/min(F, max(1, c Im(k) a₀))) at the level's Im(k) a = √3 Im k̂₀ 2⁻ˡ and the
+/// domain's Im(k) a₀ = √3 Im k̂₀, kept at min(ε, 10⁻⁸) or above, here by hand from
+/// `ComplexTerm::tolerance`; without the term, and for real k and Yukawa with it, the FMM's ε.
+#[test]
+fn complex_levels_by_the_complex_terms_tolerance() {
+    let term = ComplexTerm {
+        scale: 12.0,
+        damping: 0.1,
+        cap: 100.0,
+    };
+    let degrees = [0, 0, 16, 12, 10, 10];
+    let build = |k: Wavenumber, epsilon: Option<f64>, with_term: bool| {
+        let densities = Densities::new(k.kind(), ChargeKind::Complex, 1);
+        HelmholtzOperator::<f64>::new(k, densities, &domain(), &degrees, false, 8)
+            .unwrap()
+            .with_plane_wave_tolerance(epsilon)
+            .with_plane_wave_complex_term(with_term.then_some(term))
+            .with_m2l(HelmholtzM2l::PlaneWave, 0)
+    };
+    // r₀ = ½, so Im k̂₀ = Im k / 2: k = 20 + 10i gives Im(k) a₀ = 8.66, the scale capped at 100.
+    let by_hand = |im: f64, l: usize, epsilon: f64| {
+        let im_a0 = 3f64.sqrt() * im / 2.0;
+        let im_a = im_a0 / f64::from(1u32 << l);
+        term.tolerance(im_a, im_a0, epsilon).max(epsilon.min(1e-8))
+    };
+    let k = Wavenumber::new(20.0, 10.0).unwrap();
+    for epsilon in [1e-3, 1e-6, 1e-8] {
+        let (op, plain) = (
+            build(k, Some(epsilon), true),
+            build(k, Some(epsilon), false),
+        );
+        assert_eq!(op.plane_wave_complex_term(), Some(term));
+        assert_eq!(plain.plane_wave_complex_term(), None);
+        for (l, &p_l) in degrees.iter().enumerate().skip(2) {
+            let tolerance = by_hand(10.0, l, epsilon);
+            assert!(tolerance < epsilon || epsilon <= 1e-8, "ε {epsilon}, l {l}");
+            assert_eq!(
+                op.plane_wave_tolerance(l),
+                Some(tolerance),
+                "ε {epsilon}, l {l}"
+            );
+            assert_eq!(plain.plane_wave_tolerance(l), Some(epsilon));
+            assert_eq!(
+                op.plane_wave_precision(l),
+                precision_for_tolerance(tolerance),
+                "ε {epsilon}, l {l}"
+            );
+            if op.plane_wave_precision(l).is_some() {
+                assert_eq!(
+                    op.degree(l),
+                    plane_wave_degree(p_l, tolerance),
+                    "ε {epsilon}, l {l}"
+                );
+            }
+        }
+    }
+    // Real k and Yukawa (without a Yukawa term) read ε whatever the complex-k term.
+    for k in [
+        Wavenumber::new(20.0, 0.0).unwrap(),
+        Wavenumber::new(0.0, 30.0).unwrap(),
+    ] {
+        let (op, plain) = (build(k, Some(1e-6), true), build(k, Some(1e-6), false));
+        for l in 0..degrees.len() {
+            assert_eq!(op.plane_wave_tolerance(l), Some(1e-6), "{k:?}, level {l}");
+            assert_eq!(op.plane_wave_precision(l), plain.plane_wave_precision(l));
+            assert_eq!(op.degree(l), plain.degree(l), "{k:?}, level {l}");
+        }
     }
 }
 
