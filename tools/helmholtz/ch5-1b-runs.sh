@@ -28,6 +28,11 @@
 #   grid   GRID_TREES (default W1@16, W2, W2x100) at Re kD in GRID_RE (default 30 100 300 500) × Im kD
 #          in GRID_IM (default 1 10 30 100 300), D1's six ε, under each rule of RULES (default real
 #          larger tightened; `--complex`), one launch per tree, k and rule
+#   factor the tightening each miss needs: FACTOR_TREES (default W1, W1@16) at Re kD in FACTOR_RE
+#          (default 100 300 500) × Im kD in FACTOR_IM (default 10 30 100 300), D1's six ε, under
+#          `--complex tightened --yukawa c,0` with c = f / (Im kD · √3/2) for f in FACTORS (default
+#          10 100 1000): every level's degree at ε / f (W1's domain about the unit cube, a₀ = √3/2;
+#          c₂ = 0, no loosening), one launch per tree, k and f
 #   w1     CH5.1a's grid: W1 (§9.1's N from Re kD) at Re kD in W1_RE (default 10 30 100 300 500) × Im
 #          kD in GRID_IM, the densities of DENSITIES (default random constant), under each rule of
 #          W1_RULES (default real)
@@ -65,6 +70,10 @@ GRID_TREES=${GRID_TREES:-$W1 $W2 $W2C}
 GRID_RE=${GRID_RE:-30 100 300 500}
 GRID_IM=${GRID_IM:-1 10 30 100 300}
 RULES=${RULES:-real larger tightened}
+FACTOR_TREES=${FACTOR_TREES:-w1 $W1}
+FACTOR_RE=${FACTOR_RE:-100 300 500}
+FACTOR_IM=${FACTOR_IM:-10 30 100 300}
+FACTORS=${FACTORS:-10 100 1000}
 W1_RE=${W1_RE:-10 30 100 300 500}
 W1_RULES=${W1_RULES:-real}
 DENSITIES=${DENSITIES:-random constant}
@@ -174,6 +183,22 @@ for stage in "$@"; do
                         record "grid-$(tag "$t")-$re-$im-$r-$CLASS" $(mpi 1) "$X" $(tree_args "$t") \
                             --kd "$re" --kim "$im" --eps "$EPS" --density constant "${COMMON[@]}" \
                             $(cache "$t" "$re" "$im" constant) --m2l defaults --complex "$r"
+                    done
+                done
+            done
+        done
+        ;;
+    factor)
+        for t in $FACTOR_TREES; do
+            for re in $FACTOR_RE; do
+                for im in $FACTOR_IM; do
+                    for f in $FACTORS; do
+                        c=$(awk -v f="$f" -v im="$im" 'BEGIN { printf "%.6g", f / (im * sqrt(3) / 2) }')
+                        # shellcheck disable=SC2046
+                        record "factor-$(tag "$t")-$re-$im-f$f-$CLASS" $(mpi 1) "$X" $(tree_args "$t") \
+                            --kd "$re" --kim "$im" --eps "$EPS" --density constant "${COMMON[@]}" \
+                            $(cache "$t" "$re" "$im" constant) --m2l defaults --complex tightened \
+                            --yukawa "$c,0"
                     done
                 done
             done
