@@ -1,0 +1,143 @@
+#!/usr/bin/env python3
+"""tools/helmholtz/ch5-1b-tables.py: the tables of Helmholtz CH5.1b's report
+(tetraleaf-validate/results/helmholtz-ch5-1b.md) from the outputs of tools/helmholtz/ch5-1b-runs.sh.
+
+    python3 tools/helmholtz/ch5-1b-tables.py summary <dir…>  # per class and rule: misses, worst ℓ2, box
+    python3 tools/helmholtz/ch5-1b-tables.py grid <dir…>     # per case: each rule's worst, per class
+    python3 tools/helmholtz/ch5-1b-tables.py misses <dir…>   # every run outside ε or the 100 ε box
+    python3 tools/helmholtz/ch5-1b-tables.py degrees <dir>   # the degrees of each rule per case, at 10⁻⁶
+
+Each <dir> holds one machine class's outputs and is named after it (`avx512`, `avx2`, `neon`: the
+root's `runs/ch5-1b/<class>` and its archive copy). Launches `grid-<tree>-<re>-<im>-<rule>-<class>` (the stage `grid`) and
+`w1-<re>-<im>-<density>-<rule>-<class>` (the stage `w1`) are read; ℓ2 is §9.1's relative ℓ2 at the
+samples over ε, the box the worst box of the deepest level over ε (`helmholtz_boxes`). Within target:
+ℓ2 ≤ 1 and box ≤ 100 (proposal §9.1, D1's range). Python 3.9 standard library only.
+"""
+
+import re
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import common  # noqa: E402
+
+_GRID = re.compile(r"^grid-(w1-100000-n16|w2-100000x100|w2-100000)-([0-9.]+)-([0-9.]+)-(real|larger|tightened[^-]*)-(.+)$")
+_W1 = re.compile(r"^w1-([0-9.]+)-([0-9.]+)-(random|constant)-(real|larger|tightened[^-]*)-(.+)$")
+TREES = {"w1-100000-n16": "W1@16", "w2-100000": "W2", "w2-100000x100": "W2x100"}
+RULES = ["real", "larger", "tightened"]
+EPS = ["1e-3", "1e-4", "1e-5", "1e-6", "1e-7", "1e-8"]
+
+
+def class_of(d):
+    """The class of a directory, from its name (`runs/ch5-1b/<class>`: `avx512`, `avx2`, `neon`)."""
+    return {"avx512": "AVX-512", "avx2": "AVX2", "neon": "NEON"}.get(Path(d).name, Path(d).name)
+
+
+def launches(dirs):
+    """[(class, tree, density, re, im, rule, path)]."""
+    out = []
+    for d in dirs:
+        cls = class_of(d)
+        for f in sorted(Path(d).glob("*.md")):
+            m = _GRID.match(f.stem)
+            if m:
+                out.append((cls, TREES[m.group(1)], "constant", float(m.group(2)), float(m.group(3)),
+                            m.group(4), f))
+                continue
+            m = _W1.match(f.stem)
+            if m:
+                out.append((cls, "W1", m.group(3), float(m.group(1)), float(m.group(2)), m.group(4), f))
+    order = {r: i for i, r in enumerate(RULES)}
+    return sorted(out, key=lambda c: (c[0], c[1], c[2], c[3], c[4], order.get(c[5], 9), c[5]))
+
+
+def runs(path):
+    """{ε: (ℓ2 φ / ε, ℓ2 ∇φ / ε, box φ / ε, box ∇φ / ε, degrees, regimes)} of one launch."""
+    regimes = common.boxes_regimes(path)
+    out = {}
+    for r in common.boxes_runs(path):
+        e = float(r.eps)
+        key = re.sub(r" \(\d+ pruned\)", "", r.label)
+        out[r.eps] = (r.s91[0] / e, r.s91[1] / e, r.worst[0], r.worst[1], r.p, regimes.get(key, "?"))
+    return out
+
+
+def worst(rs):
+    """(ℓ2, box, the ε of the largest of ℓ2 and box / 100) over a launch's runs, or None."""
+    if not rs:
+        return None
+    l2 = max(max(v[0], v[1]) for v in rs.values())
+    bx = max(max(v[2], v[3]) for v in rs.values())
+    at = max(rs, key=lambda e: max(rs[e][0], rs[e][1], rs[e][2] / 100, rs[e][3] / 100))
+    return l2, bx, at
+
+
+def cell(w):
+    if w is None:
+        return "–"
+    l2, bx, at = w
+    return f"{common.bold(f'{l2:.3g}', l2 > 1)}, {common.bold(f'{bx:.3g}', bx > 100)} ({at})"
+
+
+def summary(dirs):
+    print("| class | tree | density | rule | launches | runs | runs outside | worst ℓ2 / ε | worst box / ε |")
+    print("| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |")
+    groups = {}
+    for cls, tree, density, re_, im, rule, f in launches(dirs):
+        g = groups.setdefault((cls, tree, density, rule), [0, 0, 0, 0.0, 0.0])
+        rs = runs(f)
+        g[0] += 1
+        g[1] += len(rs)
+        for v in rs.values():
+            g[2] += max(v[0], v[1]) > 1 or max(v[2], v[3]) > 100
+            g[3] = max(g[3], v[0], v[1])
+            g[4] = max(g[4], v[2], v[3])
+    for (cls, tree, density, rule), g in groups.items():
+        print(f"| {cls} | {tree} | {density} | {rule} | {g[0]} | {g[1]} | {g[2]} | "
+              f"{common.bold(f'{g[3]:.3g}', g[3] > 1)} | {common.bold(f'{g[4]:.3g}', g[4] > 100)} |")
+
+
+def grid(dirs):
+    cases = {}
+    rules = []
+    for cls, tree, density, re_, im, rule, f in launches(dirs):
+        cases.setdefault((cls, tree, density, re_, im), {})[rule] = worst(runs(f))
+        if rule not in rules:
+            rules.append(rule)
+    print("| class | tree | density | Re kD | Im kD | " + " | ".join(f"{r}: ℓ2, box / ε (at ε)" for r in rules) + " |")
+    print("| --- | --- | --- | ---: | ---: | " + " | ".join("---" for _ in rules) + " |")
+    for (cls, tree, density, re_, im), by in cases.items():
+        print(f"| {cls} | {tree} | {density} | {re_:g} | {im:g} | "
+              + " | ".join(cell(by.get(r)) for r in rules) + " |")
+
+
+def misses(dirs):
+    print("| class | tree | density | Re kD | Im kD | rule | ε | degrees | regimes | ℓ2 / ε φ, ∇φ | box / ε φ, ∇φ |")
+    print("| --- | --- | --- | ---: | ---: | --- | --- | --- | --- | --- | --- |")
+    for cls, tree, density, re_, im, rule, f in launches(dirs):
+        for e, v in sorted(runs(f).items(), key=lambda x: -float(x[0])):
+            if max(v[0], v[1]) > 1 or max(v[2], v[3]) > 100:
+                print(f"| {cls} | {tree} | {density} | {re_:g} | {im:g} | {rule} | {e} | {v[4]} | {v[5]} "
+                      f"| {v[0]:.3g}, {v[1]:.3g} | {v[2]:.3g}, {v[3]:.3g} |")
+
+
+def degrees(dirs):
+    cases = {}
+    rules = []
+    for cls, tree, density, re_, im, rule, f in launches(dirs):
+        rs = runs(f)
+        if "1e-6" in rs:
+            cases.setdefault((tree, density, re_, im), {})[rule] = rs["1e-6"][4]
+        if rule not in rules:
+            rules.append(rule)
+    print("| tree | density | Re kD | Im kD | " + " | ".join(rules) + " |")
+    print("| --- | --- | ---: | ---: | " + " | ".join("---" for _ in rules) + " |")
+    for (tree, density, re_, im), by in cases.items():
+        print(f"| {tree} | {density} | {re_:g} | {im:g} | " + " | ".join(by.get(r, "–") for r in rules) + " |")
+
+
+if __name__ == "__main__":
+    modes = {"summary": summary, "grid": grid, "misses": misses, "degrees": degrees}
+    if len(sys.argv) < 3 or sys.argv[1] not in modes:
+        sys.exit(__doc__)
+    modes[sys.argv[1]](sys.argv[2:])
