@@ -1913,7 +1913,8 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
     /// [`with_plane_wave_term`](Self::with_plane_wave_term) does on Yukawa: with a tolerance each
     /// level's precision, resolving degree and raise form are then those of the term's ε_l, the
     /// tolerance the level's degree meets under `ComplexDegrees::Scaled`. Real k and Yukawa ignore
-    /// it. `HelmholtzFmmBuilder` passes its `degree_rule`'s ([`ComplexDegrees::term`](super::ComplexDegrees::term)). Under
+    /// it. `HelmholtzFmmBuilder` passes its `degree_rule`'s (the default's `CH5_1B_COMPLEX` since
+    /// CH5.1b) ([`ComplexDegrees::term`](super::ComplexDegrees::term)). Under
     /// PlaneWave and Auto with waves the levels' tables are built again.
     pub fn with_plane_wave_complex_term(mut self, term: Option<ComplexTerm>) -> Self {
         self.kernel.plane_wave_complex_term = term;

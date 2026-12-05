@@ -59,7 +59,9 @@ both are Yukawa's degree, unchanged. `Tightened` ≥ `Larger` ≥ the default on
 - Report `tetraleaf-validate/results/helmholtz-ch5-1b.md`.
 - If a rule is signed off as the default: `DegreeRule::CALIBRATED` takes it (in a later commit of this
   PR, after the sign-off), proposal §3.5/§5.5 amended with Appendix A, `tests/helmholtz/degree.rs` and the
-  doctest updated.
+  doctest updated. As done (sign-off below): `CH5_1B_COMPLEX` and `DegreeRule::CH2_3D2` (the default before,
+  kept) added, `CALIBRATED` = `CH2_3D2` with `Scaled(CH5_1B_COMPLEX)`; proposal §3.5 and §5.6 (complex k's
+  section, not §5.5, Yukawa's) amended with Appendix A; the doctest (real k) needed no change.
 - Conventions: none. Dependencies: none. tetraleaf-plan: untouched.
 
 ## Tests that prove it
@@ -141,10 +143,24 @@ passed, `--workspace` 1,616 passed; `run-mpi-tests.sh` at 2 and 4 ranks: all 15 
 Machine runs: all finished (report §1 names the jobs and launches). Raw outputs archived to
 `~/projects/fmm-archive/{kathleen,locust}/runs/ch5-1b/`.
 
+After the sign-off commit (M6, 2026-12-05): fmt; Clippy default, `--examples`, workspace all targets,
+`+stable`, exec and validate with `--features rustfft`: clean; docs: no warnings; at opt-level 1 `cargo test`
+1,572 and `--workspace` 1,616 passed (`--no-fail-fast`; the first run failed in `check_diagonal_store`,
+fixed by naming `CH2_3D2` there); `run-mpi-tests.sh` at 2 and 4 ranks: all passed.
+
 ## Pending runs
-None. The default changes only after the sign-off (questions below), in a later commit.
+None.
 
 ## Open questions
 The report's §10, for sign-off: (1) `Scaled(12, 0.10, 100)` with the waves at ε_l as complex k's
 default; (2) c₂ = 0.10 rather than 0; (3) the ramp at Im kD ≈ 1 kept; (4) two notes for CH5.1c (f = 1000
 worse than 100; the damped bound under the new degrees).
+
+Signed off 2026-12-05, the user's answer "Sign off Q1–4, then merge (Recommended)": questions 1–4 as
+recommended. Applied in the commit "the sign-off": `CH5_1B_COMPLEX` the default's complex-k term
+(`DegreeRule::CALIBRATED`), the waves at its ε_l through the builder; `tests/helmholtz/degree.rs` (the
+constants, the default's degree at 100 + 10i by hand, `CH2_3D2` where a test meant Re(k) a) and
+`check_complex_pruning_default` (the default's degrees and the waves' term, in `helmholtz_fmm`);
+`check_diagonal_store` names `CH2_3D2` (the term reads Im(k) a₀, so k doubled no longer moves complex k's
+degrees one level down, as on Yukawa); proposal
+§3.5, §5.6 and Appendix A; question 4 is CH5.1c's Also on the roadmap.

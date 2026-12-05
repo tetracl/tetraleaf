@@ -315,10 +315,11 @@ pub fn builder(scenario: &Scenario) -> HelmholtzFmmBuilder {
 /// the near pairs stay those before Helmholtz CH4.0d3's defaults (32 points per leaf, D11's
 /// c_leaf, the V, W and X rules off), and the M2L that before Helmholtz CH4.3b2c's default
 /// (the diagonal form off), pruning off as before Helmholtz CH2.3c's default, and the degree rule
-/// before Helmholtz CH2.3d2's (`DegreeRule::CH4_8B`: Yukawa on the plateau; real and complex k
-/// the default's degrees), and on Yukawa Auto without waves, as before Helmholtz CH2.1d3b's
+/// before Helmholtz CH2.3d2's (`DegreeRule::CH4_8B`: Yukawa on the plateau; real k the default's
+/// degrees, complex k those before Helmholtz CH5.1b's default, at Re(k) a), and on Yukawa Auto without waves, as before Helmholtz CH2.1d3b's
 /// default (real and complex k keep D8's), which the checks name where they vary them;
-/// `check_defaults`, `check_yukawa` and `check_yukawa_auto_waves` check the library's.
+/// `check_defaults`, `check_yukawa`, `check_yukawa_auto_waves` and `check_complex_pruning_default`
+/// check the library's.
 pub fn default_builder(scenario: &Scenario) -> HelmholtzFmmBuilder {
     let k = Wavenumber::new(scenario.k.0, scenario.k.1).unwrap();
     HelmholtzFmmBuilder::new(k, scenario.degrees.clone())

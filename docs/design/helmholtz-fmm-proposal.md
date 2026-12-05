@@ -305,7 +305,8 @@ degree.
 
 So p_l is calibrated empirically, as in C3.4, as a function of (k a_l, ε) and the operator,
 not per kD band: levels at kD and at 2kD then share one calibration (on Yukawa the term below
-also reads κ a₀, which scales with κD). On Yukawa the rule also
+also reads κ a₀, which scales with κD, and on complex k the complex-k term reads Im(k) a₀; amended
+at CH5.1b). On Yukawa the rule also
 reads κ a₀, κ times the domain's circumradius ((√3/2) κD). The default rule takes the
 plateau at ε_l = ε min(1, e^{0.10 κ a_l} / max(1, 0.5 κ a₀)), still a function of k, the domain
 and ε only (constraint 9), and the FMM's level scans bind over the pair evidence (amended at
@@ -377,6 +378,21 @@ p(x, \varepsilon) = \max\!\left(\lceil 0.30 L^2 + 0.25 L + 2.60 \rceil,\;
 x + 0.82 (\ln\tfrac{1}{\varepsilon})^{2/3} x^{1/3}\right) \right\rceil + 1\right),
 \quad e(\varepsilon) = 2.00 (\ln\tfrac{1}{\varepsilon})^{2/3} - 0.55 L - 4.66
 ```
+
+(amended at CH5.1b) On complex k every level takes the rule at x = Re(k) a and at a tolerance of its
+own, ε_l = ε min(1, e^{0.10 Im(k) a_l} / min(100, max(1, 12 Im(k) a₀))) (`CH5_1B_COMPLEX`,
+`ComplexDegrees::Scaled`), and the exponential M2L's quadrature on those levels reads the same ε_l
+(clamped at min(ε, 10⁻⁸), as on Yukawa since CH2.1d2b). At Re(k) a and ε alone, the rule until CH5.1b
+(`DegreeRule::CH2_3D2`, kept), the constant density's ∇φ missed ε under damping on every tree and machine
+class (W1@16 up to 20.6 ε and a 2,830 ε worst box; CH5.1a's W1 grid up to 49.8 ε and 3,310 ε), from the
+truncation on the fine, low-frequency levels (k a ≲ 16; an M2L by RCR there leaves the error unchanged).
+Those levels need about 10× in ε at Im kD ≈ 1–3 and about 100× from Im kD ≈ 10, a need that does not grow
+with Im k, so Yukawa's term at κ = Im k, whose scale grows with Im k, misses as well (12–14 misses on
+W1@16, and 32–34 for the larger of its degree and Re(k) a's). Under the term no run of the grid (W1@16, W2
+with caps 10× and 100×, CH5.1a's W1, both densities, D1's six ε) is outside target on AVX-512, AVX2 or
+NEON (1,980 runs; worst 0.733 ε and a 57.7 ε box), and in the per-level scans it is short of no level
+(`tetraleaf-validate/results/helmholtz-ch5-1b.md`). It costs 1.10–1.15× in build and evaluation on NEON
+and 1.14–1.38× on x86, indicative (§7 there).
 
 (amended at CH4.8b) The high-frequency branch carries one degree of margin after its cap and
 ceiling (`DegreeRule::margin`), the plateau unchanged; without it the rule is CH4.3c3's
@@ -911,7 +927,11 @@ size, so p_l, the grid and the bound of Section 3.6 need a damping-dependent rul
 Chaillat, Bonnet and Semblat (2012) give one, tuned empirically for visco-elastodynamics,
 and S6 measured it here (the bound's factor e^{Im(k)(|t| + 2a)}, Section 3.6; amended at
 CH0.6). In practice strongly damped cases are pruned before they reach the
-high-frequency levels; only weakly damped ones use them.
+high-frequency levels; only weakly damped ones use them. The degrees read the damping through a
+complex-k term of their own (Section 3.5; `DegreeRule::CALIBRATED`, the default since CH5.1b): every
+level at Re(k) a_l and a tolerance tightened by up to 100× from Im kD ≈ 1 and loosened by e^{0.10 Im(k) a_l},
+which the exponential M2L's quadrature reads too (amended at CH5.1b). Whether the diagonal form's damped
+bound still binds under these degrees is CH5.1c's.
 
 ### 5.7 P2P
 
@@ -2283,6 +2303,13 @@ these.
   Rotation with the near rules off stated as outside the term's cover, up to 444 ε at κD = 1000).
   Question 1 (the term kept) changes no rule; question 3 (CH2.3h, the plateau without gradients, off the
   priority list) and question 4 (CH2.3f2 closed with this amendment) are on the roadmap.
+- **Amended at CH5.1b, 2026-12-05** (`tetraleaf-validate/results/helmholtz-ch5-1b.md` §10; PR #304, its
+  questions 1–4, signed off by the user, "Sign off Q1–4, then merge (Recommended)"): Section 3.5,
+  "Calibrated" (complex k's degrees at Re(k) a and the tolerance of the complex-k term c = 12, c₂ = 0.10,
+  F = 100, the waves at the same ε_l, "not per kD band" qualified for Im(k) a₀; why Re(k) a alone and Yukawa's term at κ = Im k miss; the evidence on
+  three machine classes and the cost); Section 5.6 (the degrees read the damping through that term; the
+  damped bound under them CH5.1c's). Questions 2 (c₂ = 0.10) and 3 (the term's tightening kept at
+  Im kD ≈ 1) are in the term's constants; question 4 (two notes for CH5.1c) is on the roadmap.
 
 ## Appendix B. The stability check behind Section 3.6
 

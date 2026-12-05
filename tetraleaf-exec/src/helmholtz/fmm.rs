@@ -1098,7 +1098,8 @@ impl HelmholtzFmmBuilder {
         self
     }
 
-    /// The degree rule under [`Degrees::Tolerance`] (default [`DegreeRule::CALIBRATED`];
+    /// The degree rule under [`Degrees::Tolerance`] (default [`DegreeRule::CALIBRATED`], with
+    /// Yukawa's term and, since Helmholtz CH5.1b, complex k's, whose ε_l the waves read too;
     /// Helmholtz CH4.3c2, for measuring one rule against another, such as
     /// [`DegreeRule::CH3_3`]). Named degrees ignore it. The rule reads x and ε only, so the
     /// degrees still depend on k, the domain and ε alone (constraint 9).

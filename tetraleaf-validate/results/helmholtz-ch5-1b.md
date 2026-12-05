@@ -49,7 +49,7 @@ the factor stage; `v2/avx512`, `v2/avx2`: the candidate) and `~/projects/fmm-arc
   default, is 1.10–1.15× in geometric mean on NEON (largest 1.58×) over the cases Im kD ≥ 10. On x86 it is 1.14–1.38× (largest
   2.18×), but those launches ran on different nodes and in different jobs, so the x86 ratio is the
   looser one (§7). Real k and Yukawa are unchanged bit for bit (§8).
-- **For sign-off (§10):** the candidate as complex k's default; c₂ = 0.10 rather than 0 (the same errors,
+- **Signed off 2026-12-05 as recommended (§10), now the default:** the candidate as complex k's default; c₂ = 0.10 rather than 0 (the same errors,
   0.98–1.00× the time); the ramp at Im kD ≈ 1 (1.10–1.31×; it removes the default's marginal misses
   there); and two notes for CH5.1c.
 
@@ -335,7 +335,7 @@ there (§3: up to 1.23 ε), at the 1.10–1.31× of the first column (question 3
   unchanged bit for bit (`complex_degrees_by_rule`; every MPI executable passes unchanged).
 - **Yukawa:** Re k = 0 takes Yukawa's own term, both for the degrees and for the waves.
 - **Laplace:** no Laplace path is touched (constraint 1).
-- **The library's default:** still `RealPart` in this PR. `Scaled` is opt-in until the sign-off.
+- **The library's default:** `RealPart` until the sign-off; since it (2026-12-05, below §10) `Scaled(CH5_1B_COMPLEX)`.
 
 ## 9. The calibrations a changed default re-opens
 
@@ -375,3 +375,9 @@ the coarse ones (`ch5-1b-tables.py degrees`), and its waves tighten. What was fi
    - f = 1000 is sometimes worse than f = 100 (§5), so another error source binds at the finest
      tolerances;
    - the diagonal form's damped bound is to be refitted under the signed-off degrees.
+
+**Signed off 2026-12-05** (PR #304; the user's answer "Sign off Q1–4, then merge (Recommended)"):
+questions 1–4 as recommended. `CH5_1B_COMPLEX` (c = 12, c₂ = 0.10, F = 100) is complex k's term in the
+default rule (`DegreeRule::CALIBRATED`; the rule before kept as `DegreeRule::CH2_3D2`), and the builder's
+default waves read its ε_l; proposal §3.5 ("Calibrated") and §5.6 (complex k's section; §5.5 is Yukawa's)
+amended, with Appendix A. Question 4 is on CH5.1c's roadmap line.

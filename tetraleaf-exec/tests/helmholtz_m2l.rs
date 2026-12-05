@@ -1819,7 +1819,9 @@ fn check_table_store(scenario: &Scenario, comm: &SimpleCommunicator) {
 /// (the conversions of one degree), warm every part taken from the store, on every rank; at k
 /// doubled with the same points (the degrees a tolerance, so one level down), the storeless output
 /// at 2k bit for bit, every diagonal level from 3 taken from the store whole, and at least one
-/// such level.
+/// such level. The degree rule is named CH2.3d2's (complex k at Re(k) a): the default's complex-k
+/// term (Helmholtz CH5.1b) reads Im(k) a₀, which doubling k doubles, so under it the degrees at 2k
+/// are not those of k one level down, as Yukawa's term's are not.
 fn check_diagonal_store(
     what: &str,
     scenario: &Scenario,
@@ -1838,6 +1840,7 @@ fn check_diagonal_store(
             .c_leaf(C_LEAF)
             .near_v(VNear::Off)
             .near_wx(WxNear::Off)
+            .degree_rule(DegreeRule::CH2_3D2)
             .m2l(HelmholtzM2l::Rotation)
             .diagonal(HelmholtzDiagonal::Rule)
             .diagonal_build(build)

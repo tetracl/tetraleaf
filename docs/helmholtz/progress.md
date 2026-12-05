@@ -6917,8 +6917,21 @@ request, using this template:
   and the run count, 1,980 not 1,860); its notes applied (stale docs of `DegreeRule::complex`,
   `ComplexDegrees`, `plane_wave_tolerance` and `--complex`; a `scans` mode; the factor stage's overrides
   named). After the doc edits: fmt, Clippy (default, `--examples`, workspace all targets) and the docs re-run.
-- Decisions: for sign-off (the report's §10): the candidate as complex k's default; c₂ = 0.10; the ramp at
-  Im kD ≈ 1 kept; two notes for CH5.1c.
+- Decisions: signed off 2026-12-05, "Sign off Q1–4, then merge (Recommended)" (the report's §10, Q1–4 as
+  recommended): the candidate as complex k's default; c₂ = 0.10; the ramp at Im kD ≈ 1 kept; two notes for
+  CH5.1c. Applied on this PR: `CH5_1B_COMPLEX` (c = 12, c₂ = 0.10, F = 100) and `DegreeRule::CALIBRATED` =
+  `CH2_3D2` (the default before, kept) with `complex: Scaled(CH5_1B_COMPLEX)`, so the builder's default waves
+  read its ε_l too; tests: the rule's constants and the default's level-3 degree by hand (25 at 100 + 10i,
+  10⁻⁶; 22 at Re(k) a), the default's degrees and waves' term in `check_complex_pruning_default`
+  (`helmholtz_fmm`); `default_builder` keeps `CH4_8B` (complex k at Re(k) a), so the other checks keep their
+  references; `check_diagonal_store` (`helmholtz_m2l`, cube at 40 + 2i) names `CH2_3D2`, since the term
+  reads Im(k) a₀, which doubling k doubles, so the octave no longer moves complex k's degrees one level
+  down (as Yukawa's term already did; the first full run failed there). Proposal §3.5 ("Calibrated"; "not
+  per kD band" qualified for Im(k) a₀), §5.6 and Appendix A amended.
+  Checks after the sign-off commit (M6): fmt; Clippy default, `--examples`, workspace all targets (also
+  stable), exec and validate with `--features rustfft`; docs no warnings; at opt-level 1 `cargo test` (1,572)
+  and `--workspace` (1,616), `--no-fail-fast`; every MPI executable at 2 and 4 ranks (passed):
+  `helmholtz_fmm` 11.1 / 10.5 s, `helmholtz_m2l` 56.9 / 57.2 s, `helmholtz_near` 6.2 / 6.0 s,
+  `helmholtz_yukawa` 51.0 / 44.8 s.
 - Laplace: not touched (the Helmholtz degree, operator and FMM modules, their tests, the Helmholtz harness).
-- Follow-ups: CH5.1c's Also (under the signed-off degrees; the f = 1000 non-monotonicity). After the sign-off,
-  a commit on this PR sets `DegreeRule::CALIBRATED` and amends proposal §3.5/§5.5 and Appendix A. Next CH5.1c.
+- Follow-ups: CH5.1c's Also (under `CH5_1B_COMPLEX`; the f = 1000 non-monotonicity). Next CH5.1c.
