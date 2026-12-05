@@ -128,7 +128,13 @@ The plan's rules (next-task §3):
   about 5 min each, so the full-N job is the longest (estimated 4–5 h per class).
 
 ## Pending runs
-<filled in step 6>
+- Kathleen 688205 (build, smoke; node-c11b-017): done, both steps passed.
+- Kathleen `weak` (submitted 2026-12-05, `run.sbatch`, 6 h, slow nodes excluded; outputs
+  `runs/ch5-2/<class>` at the root): 688212 AVX-512 W1 and W2 at §9.1's N; 688213 AVX2 the same
+  (`P2P=avx2`); 688214 AVX-512 W1@16, W2 at 10⁵, W3 at 10⁶; 688215 AVX2 the same. Kathleen `all`: 688216
+  (AVX-512). Decides: within target on every weak case per x86 class; the all-target ℓ2.
+- locust (NEON, 1 × 72): `smoke weak all` detached from 2026-12-05 22:20 (PID 2174926), outputs
+  `/data/ucahtbe/fmm/runs/ch5-2/neon`, log `neon.log` beside it.
 
 ## Open questions
 <filled when they arise>
