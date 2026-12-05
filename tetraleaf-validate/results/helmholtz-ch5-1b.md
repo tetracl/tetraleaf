@@ -16,7 +16,9 @@ the factor stage; `v2/avx512`, `v2/avx2`: the candidate) and `~/projects/fmm-arc
   density misses on every tree and every class of the grid (§3). On W1@16 it misses 67 of 120 runs on
   x86 and 76 on NEON, with worst 20.6 ε in ℓ2 and a 2,830 ε box. W2 misses 14–23 runs (worst 1.95 ε)
   and W2x100 25–39 runs (worst 1.69 ε, box 174 ε). On CH5.1a's W1 grid it misses 47 runs on AVX2 and 63
-  on NEON (worst 49.8 ε, box 3,310 ε). Every miss is in ∇φ, at Im kD ≥ 3.
+  on NEON (worst 49.8 ε, box 3,310 ε). Every miss is in ∇φ. At Im kD = 1 the misses are marginal: 3 runs per
+  x86 class and 8 on NEON, on W2, W2x100 and NEON's W1 at Re kD ≥ 100, up to 1.23 ε, every box within
+  100 ε. From Im kD = 10 they are large.
 - **The cause is the degrees of the deep levels (§2).** On CH5.1a's two worst cases, the binding
   level is a fine one at small k a: level 6 (k a 6.8) at 500 + 10i, and level 5 (k a 8.1) at 300 + 30i.
   The miss is the truncation, not an M2L family:
@@ -37,19 +39,19 @@ the factor stage; `v2/avx512`, `v2/avx2`: the candidate) and `~/projects/fmm-arc
   ε_l = ε · min(1, e^{0.10 Im(k) a} / min(100, max(1, 12 Im(k) a₀))),
 
   and the waves' quadrature on complex k reads the same ε_l (as Yukawa's does since CH2.1d2b). The
-  grid's three trees and CH5.1a's W1 grid (both densities) were run on AVX-512, AVX2 and NEON: 1,860
+  grid's three trees and CH5.1a's W1 grid (both densities) were run on AVX-512, AVX2 and NEON: 1,980
   runs in all, **0 outside**. The worst is 0.733 ε in ℓ2 (NEON, W1 constant) and a 57.7 ε box. On the
   pair side the candidate is short of no scanned level at ε (§4).
 - **The waves needed the term too.** With the term on the degrees alone, NEON kept one miss: W1@16 at
   300 + 10i, 10⁻⁶, 1.72 ε. That level's waves were resolved at ε. With the quadrature at ε_l the miss
   goes (§6.1).
 - **Cost (indicative, accuracy launches).** The build plus one evaluation under the candidate, over the
-  default, is 1.10–1.15× in geometric mean on NEON (largest 1.58×). On x86 it is 1.14–1.38× (largest
+  default, is 1.10–1.15× in geometric mean on NEON (largest 1.58×) over the cases Im kD ≥ 10. On x86 it is 1.14–1.38× (largest
   2.18×), but those launches ran on different nodes and in different jobs, so the x86 ratio is the
   looser one (§7). Real k and Yukawa are unchanged bit for bit (§8).
 - **For sign-off (§10):** the candidate as complex k's default; c₂ = 0.10 rather than 0 (the same errors,
-  0.98–0.99× the time); the ramp at Im kD ≈ 1 (1.10–1.22×, where the default was already within
-  target); and two notes for CH5.1c.
+  0.98–1.00× the time); the ramp at Im kD ≈ 1 (1.10–1.31×; it removes the default's marginal misses
+  there); and two notes for CH5.1c.
 
 ## 1. Setup
 
@@ -93,7 +95,8 @@ All four equal the default when Im k = 0. On Yukawa (Re k = 0) every rule gives 
 ## 2. Which level binds (stage `study`)
 
 `--study levels,m2l` on CH5.1a's two worst cases, run on AVX-512 and on NEON with the same results to
-the printed digits on W1@16. Columns:
+the printed digits on W1@16. It did not run on AVX2. That class's M2L choices on these trees match
+AVX-512's (§3), and the grid runs Auto with the waves on all three classes. Columns:
 - **share:** the binding level's part of ∇φ's error;
 - **raised:** that level's degree raised until ℓ2 ≤ ε;
 - **RCR:** every M2L family on RCR;
@@ -152,8 +155,16 @@ Constant density, D1's six ε, 20 cases per tree, 120 runs per tree and rule
 | NEON | W2x100 | tightened | 5 | **1.23** | 55.9 |
 
 On x86, AVX2 gives AVX-512's errors to the printed digits on every grid launch: the M2L choices agree
-on these trees, and the P2P differs only in rounding (§6). At Im kD = 1 every rule is within target, as
-CH5.1a found for the default.
+on these trees, and the P2P differs only in rounding (§6).
+
+At Im kD = 1 the default misses marginally, in ∇φ's ℓ2 only (every box ≤ 56 ε):
+- x86, 3 runs per class: W2 100 + 1i at 10⁻⁶ (1.04 ε), W2x100 100 + 1i at 10⁻⁶ (1.10 ε) and 300 + 1i at
+  10⁻⁵ (1.12 ε);
+- NEON, 8 runs: W2 100 + 1i and 300 + 1i (up to 1.08 ε), W2x100 at Re kD 100–500 (up to 1.23 ε), and
+  W1 100 + 1i at 10⁻⁶ (1.05 ε, §6; CH5.1a's AVX-512 W1 had none).
+
+`Larger` and `Tightened` miss the same runs there, since Yukawa's term barely moves the degrees at
+Im kD = 1. The candidate has no miss at Im kD = 1 (§6).
 
 So the default misses, and neither reading of the roadmap's alternatives mends it. `Tightened` raises
 the deep levels by 1–3 (Yukawa's ε_l at c = 0.5 is about ε/4 at Im kD = 10), where the study and the
@@ -168,7 +179,8 @@ with the others at S7 at 10⁻⁸ (CH2.3d1's form). It ran on W1@16 at 500 + 10i
 The plan named AVX-512 for this stage; it ran on NEON (locust, 72 threads). The degrees and Rotation
 read no class, so the needed degrees are the class's errors only in rounding.
 
-Each point gives the least degree within ε. Below, that degree is set against each rule's degree on the
+Table: `ch5-1b-tables.py scans scaled_12_0.1_100 <neon> <v2/neon>`. Each point gives the least degree
+within ε. Below, that degree is set against each rule's degree on the
 same level, from the grid launch of the same case and class. Shortfall = needed − rule's; worst over
 the six ε; positive means the rule is short:
 
@@ -215,13 +227,18 @@ within target over the six ε (`ch5-1b-tables.py factor`):
 | W1@16 (Re kD 100, 300, 500) | 1 | 10 | 100 | 100 (500: 1000) | 10–100 | 10–100 |
 | W1@16 (Re kD 30) | 1 | 10 | 10 | 10 | 10 | 10 |
 
-The need rises from none at Im kD = 1 to about 100 from Im kD ≈ 10, and does not grow beyond. Yukawa's
+On W1@16 the need rises from none at Im kD = 1 to about 100 from Im kD ≈ 10, and does not grow beyond. Yukawa's
 term instead tightens by c κ a₀ without a cap: about 4× at Im kD = 10 and 130× at 300. That fixes the
 candidate's shape:
 - c = 12, so that 12 · Im kD · √3/2 ≈ 10 at Im kD = 1 and reaches the cap near Im kD = 10;
 - the cap F = 100;
 - the loosening e^{c₂ Im(k) a} kept from Yukawa's term, for the coarse levels where damping does the
   work.
+
+The table reads the stage's defaults plus extra launches by overrides: W1@16 at Re kD = 30 and at
+Im kD = 3 (`FACTOR_RE`, `FACTOR_IM`), with f = 1 at Im kD = 3 (`FACTORS`). Elsewhere W1@16's f = 1 is
+the grid's `real` launch, and W1's f = 1 is not in the stage ("–"). The W1@16 grid does not miss at
+Im kD = 1, so f = 1 suffices there; W2's marginal misses at Im kD = 1 (§3) need a little.
 
 One case needed f = 1000 with the degrees alone: W1@16 at 500 + 30i, 10⁻⁷, box 103 ε at f = 100. With
 the waves at ε_l it is within target (§6).
@@ -270,7 +287,9 @@ few V pairs, where the P2P's rounding moves the third digit (e.g. 2.32e-15 again
 ### 6.1 Why the waves read ε_l
 
 The candidate on the degrees alone (`neon2.sh`; `scaled:12,0.1,100` and `scaled:12,0,100` before the
-waves' term) left one miss of 120 on NEON's W1@16: 300 + 10i at 10⁻⁶, 1.72 ε. Its binding level was a
+waves' term) left one miss of 120 on NEON's W1@16: 300 + 10i at 10⁻⁶, 1.72 ε. On x86, the first grid's `scaled` launches (partly on
+a binary with the term on the degrees alone; the plan's "Deviations") had one: AVX2 W1@16 at 500 + 30i, 10⁻⁷, a 103 ε box,
+the case of §5 that needed f = 1000 with the degrees alone. Its binding level was a
 wave level whose quadrature was resolved at ε while the level's degree was set at ε_l. That follows
 CH2.1d2b's precedent for Yukawa: the waves' tolerance on complex k now takes the term's ε_l, clamped
 at min(ε, 10⁻⁸) as Yukawa's is (`wave_tolerance`; the operator's `with_plane_wave_complex_term`, which
@@ -307,8 +326,8 @@ AVX-512's W1 default is CH5.1a's, from another job, so it is not compared here.
 c₂ = 0.10 against c₂ = 0, on NEON (both on the degrees alone, `neon2.sh`): the same misses and worst
 errors on all three trees, at 0.98–1.00× the time in geometric mean.
 
-At Im kD = 1 the candidate tightens by about 10× (12 · √3/2) where the default was already within target
-(CH5.1a: ≤ 0.92 ε, box ≤ 51.7 ε). That is the 1.10–1.31× of the first column (question 3).
+At Im kD = 1 the candidate tightens by about 10× (12 · √3/2). That removes the default's marginal misses
+there (§3: up to 1.23 ε), at the 1.10–1.31× of the first column (question 3).
 
 ## 8. What does not change
 
@@ -340,7 +359,7 @@ the coarse ones (`ch5-1b-tables.py degrees`), and its waves tighten. What was fi
 
 1. **Adopt the candidate as complex k's default?** Recommended: yes,
    `ComplexDegrees::Scaled(ComplexTerm { scale: 12, damping: 0.10, cap: 100 })`, with the waves reading
-   the term's ε_l. It gives 0 misses in 1,860 runs on three classes, and no scanned level is short. If
+   the term's ε_l. It gives 0 misses in 1,980 runs on three classes, and no scanned level is short. If
    signed off, a later commit of this PR will:
    - set `DegreeRule::CALIBRATED`'s `complex`;
    - amend proposal §3.5 and §5.5 ("Complex k") and Appendix A;
@@ -349,9 +368,9 @@ the coarse ones (`ch5-1b-tables.py degrees`), and its waves tighten. What was fi
    Alternatives: `Tightened` (12–14 misses on W1@16), `Larger` (32–34 misses), or keep the default
    (67–76).
 2. **c₂ = 0.10 or 0?** Recommended: 0.10, Yukawa's, for the same errors at 0.98–1.00× the time.
-3. **The ramp at small Im kD.** The term already tightens by about 10× at Im kD = 1, where nothing
-   needed it (1.10–1.31× there). Recommended: keep it. The rule stays one monotone expression, and
-   Im kD = 3 already needs 10×.
+3. **The ramp at small Im kD.** The term already tightens by about 10× at Im kD = 1, at 1.10–1.31×.
+   Recommended: keep it. The default misses marginally there (3 runs per x86 class, 8 on NEON, up to
+   1.23 ε), Im kD = 3 already needs 10× (§5), and the rule stays one monotone expression.
 4. **Two notes for CH5.1c**, as an "Also" on its line:
    - f = 1000 is sometimes worse than f = 100 (§5), so another error source binds at the finest
      tolerances;

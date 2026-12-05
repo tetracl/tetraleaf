@@ -189,7 +189,8 @@ module docs `helmholtz::operator` unless named):
 - Exponential M2L, chunks, timings, reach, split, Auto's waves, raised degrees (CH6.1d, CH6.1e,
   CH6.2a–i, CH6.1g, CH6.1h): "M2L"; `tests/helmholtz/plane_wave.rs`, `plane_wave_reach.rs`,
   `check_plane_wave`, `check_auto_plane_wave`, `check_resolving_degree`, `check_m2l_raise`.
-- Degree rule (CH3.3, CH4.3c3, CH4.8b, CH2.3d1–d2): `helmholtz::degree`; `tests/helmholtz/degree.rs`.
+- Degree rule (CH3.3, CH4.3c3, CH4.8b, CH2.3d1–d2; complex k's `ComplexDegrees` and the waves' complex-k
+  term CH5.1b): `helmholtz::degree`; `tests/helmholtz/degree.rs`.
 - P2P kernel (CH3.4c): "P2P kernel"; `tests/helmholtz/p2p.rs`, `check_kernels`.
 - Empty boxes, V and W/X near rules, defaults (CH4.0d1, d1b, d2, d3): `helmholtz::fmm`;
   `check_empty_boxes`, `check_near_v`, `check_near_wx`, `check_leaf_sizes`, `check_defaults`.

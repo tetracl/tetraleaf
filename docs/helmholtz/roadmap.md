@@ -12,7 +12,7 @@ Status (2026-12-05, after CH5.1b): **H1, H2, H3, H4 and H6 closed** (`docs/helmh
 2026-11-12). Item 18 (H5) is under way: CH5.1a prunes complex k by Im k and reports the regimes; CH5.1b
 found complex k's default degrees (Re(k) a) outside ε on the constant density under damping on all three
 classes and puts a complex-k term (`ComplexDegrees::Scaled`, c = 12, c₂ = 0.10, cap 100, the waves at its
-ε_l) up for sign-off as the default, within target in all 1,860 runs. Next is CH5.1c, the bound's damping
+ε_l) up for sign-off as the default, within target in all 1,980 runs. Next is CH5.1c, the bound's damping
 factor, under the degrees CH5.1b's sign-off gives.
 Eight H4 tasks stay open off the list, and so do CH4.9c, CH6.1i, CH2.3e, CH2.3g, CH2.3h, CH2.1d3d and CH2.1d3c3. The project was renamed tetraleaf on 2026-11-21. HR, H0, H5, H7, H8
 and H9 are open; of H0, CH0.4, CH0.6 and CH0.9
@@ -968,7 +968,7 @@ CH4.8a, CH4.8b and H4.G condensed at its second run (2026-11-25), in full in `gi
   up to 20.6 ε and a 2,830 ε box; CH5.1a's W1 up to 49.8 ε on NEON): the fine levels' degrees, by 10–100× in
   ε, not growing with Im k; Yukawa's term (`Tightened`) and the larger of the two (`Larger`) miss too. The
   candidate `ComplexDegrees::Scaled(ComplexTerm { 12, 0.10, 100 })`, with the waves at its ε_l, is within
-  target in all 1,860 runs on AVX-512, AVX2 and NEON and short of no scanned level; opt-in, the default for
+  target in all 1,980 runs on AVX-512, AVX2 and NEON and short of no scanned level; opt-in, the default for
   sign-off (questions 1–4). Record: `docs/helmholtz/tasks/CH5.1b.md`.
 - [ ] **CH5.1c The bound's damping factor in the input-relative measure.** *Done when:* a factor
   e^{β Im(k)(|t| + 2a)} (or a form in between CH4.3a's E and E′) fitted per pair over S6's damped units

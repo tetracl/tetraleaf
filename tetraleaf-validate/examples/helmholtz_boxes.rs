@@ -11,11 +11,11 @@
 //!     [--p2p auto|reference|<isa>] [--m2l-off l,…] [--complex real|larger|tightened|scaled:c,c₂,F]
 //! ```
 //!
-//! Helmholtz CH5.1b: `--complex real|larger|tightened` runs `--rule`'s rule (default: the default's)
-//! with complex k's degrees read as named (`DegreeRule::complex`: `real` p(Re(k) a, ε), every rule's
-//! before CH5.1b; `larger` the larger of it and Yukawa's degree at κ = Im k; `tightened` the rule at
-//! Yukawa's tolerance ε_l; `scaled:c,c₂,F` the rule at the tolerance of a complex-k term of those
-//! constants, `ComplexTerm`), for every run; the column "run" ends `, complex <name>` (`, complex
+//! Helmholtz CH5.1b: `--complex real|larger|tightened|scaled:c,c₂,F` runs `--rule`'s rule (default:
+//! the default's) with complex k's degrees read as named (`DegreeRule::complex`: `real` p(Re(k) a, ε),
+//! every rule's before CH5.1b; `larger` the larger of it and Yukawa's degree at κ = Im k;
+//! `tightened` the rule at Yukawa's tolerance ε_l; `scaled:c,c₂,F` the rule at the tolerance of a
+//! complex-k term of those constants, `ComplexTerm`, the waves at it too), for every run; the column "run" ends `, complex <name>` (`, complex
 //! scaled c,c₂,F`). Real k and Yukawa are the same under each.
 //!
 //! Helmholtz CH2.3f1: `--p2p auto|reference|<isa>` (`Case::p2p`) names the P2P kernel and with it
@@ -182,8 +182,8 @@ struct Arguments {
     /// `--yukawa c,c₂` (Helmholtz CH2.3d2): the Yukawa term of the rule run (`--rule`'s, or the
     /// default's), its constants named; `None` the rule's own.
     yukawa: Option<YukawaTerm>,
-    /// `--complex real|larger|tightened` (Helmholtz CH5.1b): how the rule run (`--rule`'s, or the
-    /// default's) reads complex k's damping; `None` the rule's own.
+    /// `--complex real|larger|tightened|scaled:c,c₂,F` (Helmholtz CH5.1b): how the rule run
+    /// (`--rule`'s, or the default's) reads complex k's damping; `None` the rule's own.
     complex: Option<ComplexDegrees>,
     /// `--pruning off|default|θ,…` (Helmholtz CH2.3c): the pruning of the coarse levels of Yukawa
     /// and, since Helmholtz CH5.1a, complex k; `None` the library's default.

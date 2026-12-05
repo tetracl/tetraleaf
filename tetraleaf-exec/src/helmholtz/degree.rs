@@ -82,9 +82,9 @@
 //! Complex k takes Re(k) a, provisionally: S7 found η = Im k / Re k = 0.1 within 10 degrees
 //! of real k, and the damping-dependent rule is CH5.2's. Helmholtz CH5.1b
 //! (`tetraleaf-validate/results/helmholtz-ch5-1b.md`) found the constant density's ∇φ outside ε
-//! under damping (Re kD ≥ 100, Im kD ≥ 10), from the deep low-frequency levels' degrees, and measures
-//! [`ComplexDegrees`]: the rule's Yukawa term read at κ = Im k on complex k, opt-in
-//! ([`DegreeRule::complex`]).
+//! under damping, from the fine low-frequency levels' degrees, and measures [`ComplexDegrees`],
+//! opt-in ([`DegreeRule::complex`]): the rule's Yukawa term read at κ = Im k on complex k, and a
+//! complex-k term of its own ([`ComplexTerm`], `Scaled`), which the waves read too.
 //!
 //! Yukawa (k = iκ) has Re(k) a = 0, so a rule without a Yukawa term puts it on the plateau on
 //! every level ([`DegreeRule::CH4_8B`], the default until Helmholtz CH2.3d2). That
@@ -283,17 +283,20 @@ pub struct DegreeRule {
     /// the default before CH2.3d2) leaves Yukawa on the plateau. The default has
     /// [`CH2_3D2_YUKAWA`] since Helmholtz CH2.3d2.
     pub yukawa: Option<YukawaTerm>,
-    /// How complex k's degrees read the damping (Helmholtz CH5.1b, [`ComplexDegrees`]), with the
-    /// rule's Yukawa term at κ = Im k: [`ComplexDegrees::RealPart`] (the degrees at Re(k) a, every
-    /// rule's before CH5.1b) unless named; without a Yukawa term complex k takes Re(k) a whatever
-    /// this says.
+    /// How complex k's degrees read the damping (Helmholtz CH5.1b, [`ComplexDegrees`]):
+    /// [`ComplexDegrees::RealPart`] (the degrees at Re(k) a, every rule's before CH5.1b) unless
+    /// named. [`ComplexDegrees::Larger`] and [`ComplexDegrees::Tightened`] read the rule's Yukawa
+    /// term at κ = Im k, and without one take Re(k) a; [`ComplexDegrees::Scaled`] carries its own
+    /// term.
     pub complex: ComplexDegrees,
 }
 
 /// How a rule's degrees read complex k's damping (Helmholtz CH5.1b,
-/// docs/helmholtz/tasks/CH5.1b.md): the rule p(x, ε) at x = Re(k) a, and the rule's Yukawa term
-/// ([`YukawaTerm`]) at κ = Im k, ε_l = ε min(1, exp(c₂ Im(k) a) / max(1, c Im(k) a₀)). Real k
-/// (ε_l = ε) and Yukawa (its own term) are the same under every choice.
+/// docs/helmholtz/tasks/CH5.1b.md): the rule p(x, ε) at x = Re(k) a, at ε or at a level's
+/// tolerance ε_l. `Larger` and `Tightened` take ε_l from the rule's Yukawa term ([`YukawaTerm`])
+/// at κ = Im k, ε_l = ε min(1, exp(c₂ Im(k) a) / max(1, c Im(k) a₀)); `Scaled` from its own
+/// [`ComplexTerm`], which the waves' quadrature then reads too. Real k (ε_l = ε) and Yukawa (its
+/// own term) are the same under every choice.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum ComplexDegrees {
     /// p(Re(k) a, ε): the damping not read (every rule before Helmholtz CH5.1b).

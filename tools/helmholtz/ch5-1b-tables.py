@@ -8,6 +8,7 @@
     python3 tools/helmholtz/ch5-1b-tables.py degrees <dir>   # the degrees of each rule per case, at 10⁻⁶
     python3 tools/helmholtz/ch5-1b-tables.py factor <dir>    # per case and ε: the tightening it needs
     python3 tools/helmholtz/ch5-1b-tables.py cost <base> <rule> <dir…>  # build + evaluate, rule / base
+    python3 tools/helmholtz/ch5-1b-tables.py scans <rule> <dir…>  # the scans' needed degrees per level
 
 Each <dir> holds one machine class's outputs and is named after it (`avx512`, `avx2`, `neon`: the
 root's `runs/ch5-1b/<class>` and its archive copy). Launches `grid-<tree>-<re>-<im>-<rule>-<class>` (the stage `grid`) and
@@ -140,8 +141,8 @@ def degrees(dirs):
 
 
 def factor(dirs):
-    """Per case and ε: ∇φ's ℓ2 / ε and box / ε at f = 1 (the grid's `real`, or CH5.1a's W1 run where
-    the directory holds none) and each f of the stage, and the least f within target."""
+    """Per case and ε: ∇φ's ℓ2 / ε and box / ε at f = 1 (W1@16: the grid's `real` launch in the same
+    directory; W1: none, "–") and each f of the stage, and the least f within target."""
     cases = {}
     for d in dirs:
         for f in sorted(Path(d).glob("*.md")):
@@ -208,8 +209,68 @@ def cost(args):
               f"{max(ratios):.2f} |")
 
 
+def _expand(cells):
+    """`0×2, 35, 22` → [0, 0, 35, 22] (the column "p by level")."""
+    out = []
+    for t in cells.split(","):
+        m = re.match(r"\s*(\d+)×(\d+)\s*$", t)
+        out += [int(m.group(1))] * int(m.group(2)) if m else [int(t)]
+    return out
+
+
+def _levels(path):
+    """{ε: [p of level 0, 1, …]} of one `helmholtz_boxes` launch."""
+    out = {}
+    for line in open(path):
+        m = re.match(r"\| ε = (1e-\d)[^|]*\| ([^|]+) \|", line)
+        if m:
+            out[m.group(1)] = _expand(m.group(2))
+    return out
+
+
+def scans(args):
+    """The stage `scans` (`helmholtz_calibrate --scan levels`, W1@16): per case and level the least
+    degree within ε against the default's (`real`) and <rule>'s degree on that level, from the grid
+    launch of the same case (the last of the directories holding it), as needed − the rule's, worst over
+    the six ε (positive: the rule is short), then the counts short at ε and at ε/2."""
+    rule, dirs = args[0], args[1:]
+    grids = {}
+    for d in dirs:
+        for f in sorted(Path(d).glob("grid-w1-100000-n16-*.md")):
+            m = _GRID.match(f.stem)
+            if m:
+                grids[(m.group(2), m.group(3), m.group(4))] = f
+    rows, short = {}, {"real": [0, 0], rule: [0, 0]}
+    total = 0
+    for d in dirs:
+        for f in sorted(Path(d).glob("scans-w1-100000-n16-*.md")):
+            re_, im = re.match(r"scans-w1-100000-n16-([0-9.]+)-([0-9.]+)-", f.name).groups()
+            by = {r: _levels(grids[(re_, im, r)]) for r in ("real", rule) if (re_, im, r) in grids}
+            for line in open(f):
+                if not line.startswith("point:"):
+                    continue
+                p = line.split()
+                level, x, e, at_half, at_eps = int(p[4]), float(p[5]), p[6], int(p[7]), int(p[8])
+                total += 1
+                for r, levels in by.items():
+                    q = levels[e][level]
+                    short[r][0] += q < at_eps
+                    short[r][1] += q < at_half
+                    key = (float(re_), float(im), level)
+                    row = rows.setdefault(key, {"x": x})
+                    row[r] = max(row.get(r, -99), at_eps - q)
+    print(f"| Re kD | Im kD | level | k a | real: needed − p | {rule}: needed − p |")
+    print("| ---: | ---: | ---: | ---: | ---: | ---: |")
+    for (re_, im, level), row in sorted(rows.items(), key=lambda c: (-c[0][0], c[0][1], c[0][2])):
+        cells = [common.bold(f"{row[r]:+d}", row[r] > 0) if r in row else "–" for r in ("real", rule)]
+        print(f"| {re_:g} | {im:g} | {level} | {row['x']:.3g} | " + " | ".join(cells) + " |")
+    print()
+    for r, (at_eps, at_half) in short.items():
+        print(f"- {r}: short at ε on {at_eps} of {total} (level, ε) points, at ε/2 on {at_half}")
+
+
 if __name__ == "__main__":
-    modes = {"cost": cost, "factor": factor, "summary": summary, "grid": grid, "misses": misses, "degrees": degrees}
+    modes = {"scans": scans, "cost": cost, "factor": factor, "summary": summary, "grid": grid, "misses": misses, "degrees": degrees}
     if len(sys.argv) < 3 or sys.argv[1] not in modes:
         sys.exit(__doc__)
     modes[sys.argv[1]](sys.argv[2:])

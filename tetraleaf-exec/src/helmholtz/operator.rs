@@ -1930,8 +1930,9 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
     }
 
     /// The tolerance by which `level`'s waves take their precision, resolving degree and raise
-    /// form (Helmholtz CH2.1d2b): on Yukawa with the term ε_l, kept at min(ε, 10⁻⁸) or above;
-    /// else the FMM's ε; `None` without a tolerance. Defined on every level, with waves or not.
+    /// form (Helmholtz CH2.1d2b): on Yukawa with the term ε_l, and on complex k with the
+    /// complex-k term ε_l (Helmholtz CH5.1b), each kept at min(ε, 10⁻⁸) or above; else the FMM's
+    /// ε; `None` without a tolerance. Defined on every level, with waves or not.
     pub fn plane_wave_tolerance(&self, level: usize) -> Option<f64> {
         self.kernel.wave_tolerance(level)
     }
