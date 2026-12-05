@@ -134,7 +134,7 @@ as item 16 and CH2.3f as item 17, before H5 (item 18); CH2.3g off the list.
 17. CH2.3f (CH2.3f1, CH2.3f2; split on 2026-12-04) Yukawa's degree term under the M2L Auto runs (added on 2026-12-04 at the H2 gate; review
     2026-12-03, M24 and A14; before H5, whose CH5.1 reuses the rule); done, CH2.3f2 closed at CH2.3f1's
     sign-off
-18. CH5.1 (CH5.1a–c; split on 2026-12-04), CH5.2, CH5.3 and H5.G Complex wavenumber (added on 2026-11-24 at the H4 gate)
+18. CH5.1 (CH5.1a–c; split on 2026-12-04; CH5.1c as CH5.1c1–c2, split on 2026-12-05), CH5.2, CH5.3 and H5.G Complex wavenumber (added on 2026-11-24 at the H4 gate)
 
 Off the list, in file order: CH0.8b, CH0.5 and H0.G; CHR.3 and CH4.6b (moved off at CH0.9 by D7, the user on #264, 2026-11-26: "Q1-3 as recommended"); CH4.0f (the user, 2026-11-12, on #211);
 CH4.7 (added at CH4.5, its question 4; the user on #257, 2026-11-24: "Accept all 4 decisions as recommended."); CH4.3f (added at CH4.3b2c, off the list until CH4.5, kept off at CH4.5, its question 3, by the user on #257, 2026-11-24: "Accept all 4 decisions as recommended."; the user on #251, 2026-11-22: "Q1-5 as recommended"); CH4.2d (added at CH4.2b2, off the list until CH4.5, kept off at CH4.5, its question 2, by the user on #257, 2026-11-24: "Accept all 4 decisions as recommended."; the user on #239, 2026-11-20: "All 4 questions as recommended.");
@@ -979,7 +979,21 @@ CH4.8a, CH4.8b and H4.G condensed at its second run (2026-11-25), in full in `gi
   under CH5.1b's complex-k degrees (`CH5_1B_COMPLEX`, the default since 2026-12-05); and where every level's degree at ε/1000 does
   worse than at ε/100 (W1 500 + 10i, 10⁻⁶: 2.04 against 0.696 ε), the error source that binds at the
   finest tolerances. *Needs:* CH5.1a. *Machines:* Kathleen, locust.
-  *Sign-off.*
+  *Sign-off.* Done with CH5.1c1–c2 (split on 2026-12-05: the pair fit, then the FMM's confirmation and the
+  sign-off).
+- [ ] **CH5.1c1 The damping factor's fit per pair in the input-relative measure.** *Done when:* the
+  input-relative rounding of the diagonal form against RCR measured per class over S6's damped units
+  (η = 0.1 and 1, k a 2.83–128) and over the FMM's levels on CH5.1a's damped W1 grid at CH5.1b's degrees,
+  both builds, two placements; a factor e^{Im(k)(β_t|t| + β_a 2a)} fitted so that every point stays within
+  2E, with the classes it takes against S6's factor and E′; recommended for CH5.1c2 (pair evidence only, no
+  default). *Needs:* CH5.1b. *Machines:* Kathleen.
+- [ ] **CH5.1c2 The damping factor in the FMM, and the sign-off.** *Done when:* CH5.1c1's factor an option
+  of the diagonal rule (f64; f32 keeps S6's factor), confirmed in the FMM on damped W1, W1@16 and W2 (both
+  densities, D1's six ε): the errors within the 1.1 ratio of RCR's (the form off), within ε and the 100 ε box,
+  on AVX-512, AVX2 (Kathleen) and NEON (locust), whose time rule reads it; the classes and times it gains;
+  for sign-off as the default. Also CH5.1c's second Also (where every level's degree at ε/1000 does worse than
+  at ε/100, W1 500 + 10i at 10⁻⁶: the error source that binds at the finest tolerances). *Needs:* CH5.1c1.
+  *Machines:* Kathleen, locust. *Sign-off.*
 - [ ] **CH5.2 Damping-dependent truncation and bound.** *Done when:* the error within target
   for weakly damped cases. Also (the H4 gate's second run, the user on #262, 2026-11-25: "Accept all (Recommended)"; review 2026-11-25, A12): checked with the
   constant density beside the random charges, on W2, at all six ε of D1, with the box measure beside
