@@ -22,9 +22,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import common  # noqa: E402
 
-_GRID = re.compile(r"^grid-(w1-100000-n16|w2-100000x100|w2-100000)-([0-9.]+)-([0-9.]+)-(real|larger|tightened[^-]*)-(.+)$")
+_GRID = re.compile(r"^grid-(w1-100000-n16|w2-100000x100|w2-100000)-([0-9.]+)-([0-9.]+)-(real|larger|tightened|scaled_[0-9._]+)-(.+)$")
 _FACTOR = re.compile(r"^factor-(w1-100000-n16|w1)-([0-9.]+)-([0-9.]+)-f([0-9]+)-(.+)$")
-_W1 = re.compile(r"^w1-([0-9.]+)-([0-9.]+)-(random|constant)-(real|larger|tightened[^-]*)-(.+)$")
+_W1 = re.compile(r"^w1-([0-9.]+)-([0-9.]+)-(random|constant)-(real|larger|tightened|scaled_[0-9._]+)-(.+)$")
 TREES = {"w1": "W1", "w1-100000-n16": "W1@16", "w2-100000": "W2", "w2-100000x100": "W2x100"}
 RULES = ["real", "larger", "tightened"]
 EPS = ["1e-3", "1e-4", "1e-5", "1e-6", "1e-7", "1e-8"]

@@ -27,7 +27,8 @@
 #          a level named scans that level alone)
 #   grid   GRID_TREES (default W1@16, W2, W2x100) at Re kD in GRID_RE (default 30 100 300 500) × Im kD
 #          in GRID_IM (default 1 10 30 100 300), D1's six ε, under each rule of RULES (default real
-#          larger tightened; `--complex`), one launch per tree, k and rule
+#          larger tightened; `--complex`, `scaled:c,c₂,F` a complex-k term, named `scaled_c_c₂_F`),
+#          one launch per tree, k and rule
 #   factor the tightening each miss needs: FACTOR_TREES (default W1, W1@16) at Re kD in FACTOR_RE
 #          (default 100 300 500) × Im kD in FACTOR_IM (default 10 30 100 300), D1's six ε, under
 #          `--complex tightened --yukawa c,0` with c = f / (Im kD · √3/2) for f in FACTORS (default
@@ -128,6 +129,12 @@ tag() {
     echo "$1" | sed -e 's/:/-/' -e 's/@/-n/'
 }
 
+# `rule_tag <rule>`: a launch name's part for a `--complex` rule (`scaled:12,0.1,100` →
+# `scaled_12_0.1_100`).
+rule_tag() {
+    echo "$1" | tr ':,' '__'
+}
+
 # `cache <tree> <re> <im> <density>`: the reference cache of a case (one directory per case, so that
 # a launch of another case never reads it).
 cache() {
@@ -180,7 +187,7 @@ for stage in "$@"; do
                 for im in $GRID_IM; do
                     for r in $RULES; do
                         # shellcheck disable=SC2046
-                        record "grid-$(tag "$t")-$re-$im-$r-$CLASS" $(mpi 1) "$X" $(tree_args "$t") \
+                        record "grid-$(tag "$t")-$re-$im-$(rule_tag "$r")-$CLASS" $(mpi 1) "$X" $(tree_args "$t") \
                             --kd "$re" --kim "$im" --eps "$EPS" --density constant "${COMMON[@]}" \
                             $(cache "$t" "$re" "$im" constant) --m2l defaults --complex "$r"
                     done
@@ -210,7 +217,7 @@ for stage in "$@"; do
                 for d in $DENSITIES; do
                     for r in $W1_RULES; do
                         # shellcheck disable=SC2046
-                        record "w1-$re-$im-$d-$r-$CLASS" $(mpi 1) "$X" --workload w1 --kd "$re" \
+                        record "w1-$re-$im-$d-$(rule_tag "$r")-$CLASS" $(mpi 1) "$X" --workload w1 --kd "$re" \
                             --kim "$im" --eps "$EPS" --density "$d" "${COMMON[@]}" \
                             $(cache w1 "$re" "$im" "$d") --m2l defaults --complex "$r"
                     done
