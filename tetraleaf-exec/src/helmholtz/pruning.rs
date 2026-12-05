@@ -8,8 +8,8 @@
 //! e^{−κ (w_l − w_leaf)} · w_leaf / w_l ≤ θ_D ε,
 //! ```
 //!
-//! with κ = Im k (Yukawa's κ for k = iκ; complex k's decay rate, proposal §5.6), w_l = 2 r_l the width of level l's boxes in the units of k, ε the FMM's
-//! tolerance and θ_D the threshold of [`Pruning::Threshold`]. w_leaf is the width of the
+//! with κ = Im k (Yukawa's κ for k = iκ; complex k's decay rate, proposal §5.6), w_l = 2 r_l
+//! the width of level l's boxes in the units of k, ε the FMM's tolerance and θ_D the threshold of [`Pruning::Threshold`]. w_leaf is the width of the
 //! coarsest level that holds an occupied leaf (a leaf with a source or a target point), over
 //! the whole tree: proposal §5.5 says "the kernel at a leaf width", and the coarsest occupied
 //! leaf is its conservative reading. A target in a leaf of width w has near sources as far as
@@ -24,8 +24,8 @@
 //! occupied leaf level only (proposal §2, constraint 9), so every rank prunes the same levels.
 //! Yukawa and complex k prune (complex k since Helmholtz CH5.1a: |e^{ikr}/r| = e^{−Im(k) r}/r, so
 //! the ratio is Yukawa's at κ = Im k, and Re k changes nothing); real k does not decay. A pruned
-//! level is the regime D of proposal §3.6 (`helmholtz::Regime`). On pruned levels the operator's M2L, P2L and M2P calls are empty,
-//! the M2M calls into them and the L2L calls out of them are skipped, and their multipoles and
+//! level is the regime D of proposal §3.6 (`helmholtz::Regime`). On pruned levels the operator's
+//! M2L, P2L and M2P calls are empty, the M2M calls into them and the L2L calls out of them are skipped, and their multipoles and
 //! locals stay zero (`HelmholtzOperator::with_pruned_levels`); the plan is unchanged.
 //!
 //! θ_D is [`DEFAULT_PRUNING_THRESHOLD`] by default since Helmholtz CH2.3c, which calibrated it on

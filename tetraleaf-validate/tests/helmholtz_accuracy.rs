@@ -2138,6 +2138,8 @@ fn check_pruning(world: &SimpleCommunicator) {
             "complex k: level {l}'s regime {r:?}"
         );
     }
+    // A smoke bound (10 ε, the MPI tests' `ERROR_FACTOR`); the accuracy is the grid's (CH5.1a's
+    // report).
     assert!(
         c.errors.iter().all(|e| e[0] < 1e-5 && e[1] < 1e-5),
         "{:?}",

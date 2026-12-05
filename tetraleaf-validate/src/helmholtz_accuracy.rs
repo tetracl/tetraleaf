@@ -275,9 +275,10 @@ pub struct Case {
     /// [`Case::defaults`]: every part built for the case alone). Cases that share the stores
     /// share the parts of their levels; every family counts against the store's cap.
     pub table_store: Option<TableStores>,
-    /// The pruning of Yukawa's coarse levels (`HelmholtzFmmBuilder::pruning`, Helmholtz CH2.3c;
-    /// `Some(Pruning::Off)` in [`Case::new`], named so that the earlier reports' Yukawa runs
-    /// repeat; `None` in [`Case::defaults`], the library's default).
+    /// The pruning of the coarse levels of Yukawa and, since Helmholtz CH5.1a, complex k
+    /// (`HelmholtzFmmBuilder::pruning`, Helmholtz CH2.3c; `Some(Pruning::Off)` in [`Case::new`],
+    /// named so that the earlier reports' runs repeat; `None` in [`Case::defaults`], the library's
+    /// default).
     pub pruning: Option<Pruning>,
 }
 

@@ -487,8 +487,8 @@
 //!
 //! [`with_pruned_levels`](HelmholtzOperator::with_pruned_levels)`(n)` prunes the levels 0..n
 //! (Helmholtz CH2.3a; proposal §5.5 and §6.3; the rule is [`crate::helmholtz::pruning`], which
-//! the builder applies to Yukawa and, since Helmholtz CH5.1a, complex k): on a pruned level the M2L, P2L and M2P level calls, and P2M
-//! and L2P, return at once, without reading the clock; the M2M call whose parents lie on a
+//! the builder applies to Yukawa and, since Helmholtz CH5.1a, complex k): on a pruned level the
+//! M2L, P2L and M2P level calls, and P2M and L2P, return at once, without reading the clock; the M2M call whose parents lie on a
 //! pruned level and the L2L call whose parents do return too. No call writes a pruned level's
 //! multipoles or locals, so they keep the evaluator's zeros, and an L2L out of a pruned level
 //! would add those zeros. The pair bodies (`PairOperator`) skip the same pairs, from the keys'

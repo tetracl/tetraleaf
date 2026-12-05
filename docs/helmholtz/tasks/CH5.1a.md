@@ -50,24 +50,28 @@ the worst box ≤ 100 ε within D1 (kD ≤ 500).
 - Conventions: none. Dependencies: none. tetraleaf-plan: untouched.
 
 ## Tests that prove it
-- `tests/helmholtz/pruning.rs` (no MPI): `pruned_levels` on complex k equals Yukawa's at the same Im k
-  (the rule reads κ = Im k alone), 0 for real k, monotone in Im k.
-- `check_pruning` (moved to `helmholtz_common/checks.rs`) on a complex-k scenario (W1-like sphere, Re kD
-  30, Im kD 100, random charges, ε = 10⁻⁶) in `helmholtz_fmm.rs`: the rule's levels, the same on every
-  rank, more than levels 0 and 1; zero expansions and no level call on pruned levels; within the
-  scenario's bound of the direct sum (f64 `direct_sum`); 2 threads and the pair calls bit for bit; on P
-  ranks the one-rank FMM bit for bit; `Pruning::Off` and a θ_D that prunes nothing the unpruned output
-  bit for bit. Yukawa's call in `helmholtz_yukawa.rs` unchanged.
-- `check_complex_pruning_default` (`helmholtz_m2l.rs`, beside the diagonal checks): under the defaults
-  (`HelmholtzFmmBuilder::new` with a tolerance) on a complex k whose coarse level the diagonal form
-  takes with pruning off (under `HelmholtzDiagonal::Rule`), the pruned levels are the rule's at θ_D =
-  0.01, no pruned level has a diagonal level or diagonal tables, the regimes are D on the pruned levels,
-  H where `diagonal_level` is some, L elsewhere; within the bound of the direct sum and within 1.1× of
-  pruning off's error; real k unchanged (no level pruned; output bit for bit `Pruning::Off`'s).
-- `check_defaults` keeps holding the defaults; `default_builder` already names `Pruning::Off`, so every
-  other check keeps its reference.
-- tetraleaf-validate `check_defaults` (bit for bit `HelmholtzFmmBuilder::new`), and a small check of the
-  regimes' field (W1 at about 3,000 points, complex k).
+As built (the plan's first draft differed; see "Deviations"):
+- `tests/helmholtz/pruning.rs` (no MPI): `every_decaying_k_prunes_by_its_imaginary_part` (complex k's
+  levels Yukawa's at κ = Im k for every Re k, 0 for real k); `the_diagonal_form_and_the_regimes_on_pruned_levels`
+  (kD = 200 + 20i under `HelmholtzDiagonal::Tolerance(1e-3)`: the form takes levels 3 and 4 unpruned and
+  only level 4 with levels 0–3 pruned; regimes D, L, H; Yukawa D and L only). It fails with the fix
+  reverted ("level 3: the form on a pruned level").
+- `check_pruning`, moved to `tests/helmholtz_common/checks.rs`, on the cube at kD = 30 + 300i, 10⁻⁶,
+  complex charges, gradients, in the core `helmholtz_fmm.rs` (Yukawa's call in `helmholtz_yukawa.rs`
+  unchanged): the rule's levels at θ_D = 1 the same on every rank, more than levels 0 and 1, zero
+  expansions and no call on them, within the bound of the direct sum, 2 threads, the pair calls and the
+  one-rank FMM bit for bit, `Pruning::Off` and a θ_D that prunes nothing the unpruned output bit for bit,
+  the regimes D exactly on the pruned levels.
+- `check_complex_pruning_default` (`helmholtz_fmm.rs`): `HelmholtzFmmBuilder::new` with 32 points per leaf
+  named on the same cube: pruning `Pruning::default()`, the rule's levels at θ_D = 0.01 (levels 0–2), the
+  regimes consistent (D, H where the form takes a class and never on a pruned level, L) and the same on
+  every rank, within the bound and within 1.1× of pruning off's errors, the one-rank FMM bit for bit. At
+  Re kD = 30 no level is H, so its "no H on a pruned level" term is the operator test's to show.
+- `check_no_pruning` (`helmholtz_yukawa.rs`) on real k only now (complex k prunes).
+- `check_defaults` (core) names `Pruning::default()` in its named builder; `default_builder` names
+  `Pruning::Off`, so every other check keeps its reference.
+- tetraleaf-validate `check_pruning`: kD = 30 + 300i through the harness (W3 at 3,000 points, real
+  charges, 8-point leaves): levels 0–2 pruned, the regimes D there, errors within 10 ε.
 
 ## Checks
 `/verify` (fmt, Clippy default and workspace all targets, also `cargo +stable clippy`; docs with
@@ -107,7 +111,35 @@ default,off`, D1's six ε, the box measure (`helmholtz_boxes`):
 - Laplace: not touched.
 
 ## Pending runs
-(filled in step 6)
+
+None. Done on 2026-12-04 and 05 (Kathleen, AVX-512, one rank × 40 threads, `singlenode`, slow nodes
+c11b-004 and c11b-013 excluded; accuracy only): build job; 687934 (node-c11b-005, 6:13: `smoke`, `grid` at
+Re kD 10, 30, 100, `w2`), 687935 (node-c11b-005, 14:49: Re kD 300), 687933 (node-c11b-002, 20:48: Re kD
+500, random), 687936 (node-c11a-143, 20:30: Re kD 500, constant). All 56 launches exit 0; outputs
+`~/projects/fmm-archive/kathleen/runs/ch5-1a/avx512/`.
+
+## Results
+
+- Pruning: 330 runs, every printed error the same with pruning on and off (69 with a level holding V
+  pairs pruned); the regimes D exactly on the pruned levels.
+- The grid: the random charges within ε (0.31 ε) and the box (12.0 ε) everywhere; the constant density
+  misses in 49 runs (47 W1, 2 W2), all ∇φ, at Re kD ≥ 100 and Im kD ≥ 10, up to 25.1 ε and 2,880 ε, the
+  same with pruning off: the degrees, routed to CH5.1b (its Also in the roadmap).
+- Report `tetraleaf-validate/results/helmholtz-ch5-1a.md`.
+
+## Checks run
+
+See the progress entry of 2026-12-05 (CH5.1a).
+
+## Deviations from the plan
+
+- `check_complex_pruning_default` runs in the core executable (defaults), not `helmholtz_m2l.rs`, on the
+  cube at 30 + 300i, not a case whose coarse level the form takes: such a case (Re kD ≈ 200) is too large
+  for the debug test budget, and the operator test covers the exclusion. Real k's bit-for-bit part is
+  `check_no_pruning`'s.
+- The validate check runs on the existing pruning case (W3, real charges), not W1 with complex charges.
+- The grid's misses (constant density) are not pruning's; routed to CH5.1b as its *Done when* allows.
 
 ## Open questions
-(none yet)
+
+None for sign-off (report §6).

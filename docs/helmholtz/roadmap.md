@@ -7,12 +7,12 @@ Progress is logged in `docs/helmholtz/progress.md`; each task's plan is
 `docs/helmholtz/tasks/<ID>.md`; each milestone's gate report is
 `docs/helmholtz/gates/<milestone>.md`.
 
-Status (2026-12-04, after CH2.3f1): **H1, H2, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`,
+Status (2026-12-05, after CH5.1a): **H1, H2, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`,
 2026-11-19; `gates/H2.md`, 2026-12-04; `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H6.md`,
-2026-11-12). Item 17, CH2.3f, is done: CH2.3f1 measured that Yukawa's degree term compensates mostly the
-truncated (S|R) M2L under damping and that the default stays within ε and the bound on all three machine
-classes; signed off on #302, the term is kept, proposal §3.5 and §5.5 amended, and CH2.3f2 closed with it.
-Next is item 18 (H5), CH5.1 first.
+2026-11-12). Item 18 (H5) has begun: CH5.1 is split into CH5.1a–c, and CH5.1a prunes complex k by Im k by
+default and reports each level's regime; its grid of (Re kD, Im kD) on W1 found the constant density's ∇φ
+outside ε and the bound at Re kD ≥ 100, Im kD ≥ 10 (up to 25.1 ε, worst box 2,880 ε), the degrees' and not
+the pruning's. Next is CH5.1b, the degree term under damping for complex k.
 Eight H4 tasks stay open off the list, and so do CH4.9c, CH6.1i, CH2.3e, CH2.3g, CH2.3h, CH2.1d3d and CH2.1d3c3. The project was renamed tetraleaf on 2026-11-21. HR, H0, H5, H7, H8
 and H9 are open; of H0, CH0.4, CH0.6 and CH0.9
 are done, and of H7, CH7.5a–c. The history of this line until H6.G is in
@@ -27,7 +27,7 @@ until CH4.9a2b in `git show 9401720:docs/helmholtz/roadmap.md`; until CH4.9b1 in
 c2ccf51:docs/helmholtz/roadmap.md`; until CH4.9b2 in `git show 2a65aa1:docs/helmholtz/roadmap.md`;
 until CH2.1a in `git show 72bcf40:docs/helmholtz/roadmap.md`; until CH2.1b in `git show
 2413c5b:docs/helmholtz/roadmap.md`; until CH2.1c in `git show b8d37fc:docs/helmholtz/roadmap.md`; until CH2.1e in `git show
-4f8027d:docs/helmholtz/roadmap.md`; until CH2.2a in `git show 49208e4:docs/helmholtz/roadmap.md`; until CH2.2b1 in `git show 63a7a4f:docs/helmholtz/roadmap.md`; until CH2.2b2 in `git show f47d676:docs/helmholtz/roadmap.md`; until CH2.2b3a in `git show 98ca266:docs/helmholtz/roadmap.md`; until CH2.2b3b in `git show 40814db:docs/helmholtz/roadmap.md`; until CH2.2c in `git show 394d928:docs/helmholtz/roadmap.md`; until CH2.3a in `git show 147fb28:docs/helmholtz/roadmap.md`; until CH2.3b in `git show 2f38ccf:docs/helmholtz/roadmap.md`; until CH2.1d2 in `git show db87412:docs/helmholtz/roadmap.md`; until CH2.1d3b in `git show 2d79dff:docs/helmholtz/roadmap.md`; until CH2.1d3c1 in `git show 81bd0c6:docs/helmholtz/roadmap.md`; until CH2.1d3c2 in `git show 78368d2:docs/helmholtz/roadmap.md`; until CH2.5 in `git show 3991d9d5:docs/helmholtz/roadmap.md`; until H2.G in `git show 719be362:docs/helmholtz/roadmap.md`; until CHA.9a1 in `git show 31163a28:docs/helmholtz/roadmap.md`; until CHA.9a2 in `git show 340c8665:docs/helmholtz/roadmap.md`; until CHA.9a3 in `git show c5331c30:docs/helmholtz/roadmap.md`; until CHA.8a in `git show f36be06c:docs/helmholtz/roadmap.md`; until CH2.3f1 in `git show 7b0c8156:docs/helmholtz/roadmap.md`.
+4f8027d:docs/helmholtz/roadmap.md`; until CH2.2a in `git show 49208e4:docs/helmholtz/roadmap.md`; until CH2.2b1 in `git show 63a7a4f:docs/helmholtz/roadmap.md`; until CH2.2b2 in `git show f47d676:docs/helmholtz/roadmap.md`; until CH2.2b3a in `git show 98ca266:docs/helmholtz/roadmap.md`; until CH2.2b3b in `git show 40814db:docs/helmholtz/roadmap.md`; until CH2.2c in `git show 394d928:docs/helmholtz/roadmap.md`; until CH2.3a in `git show 147fb28:docs/helmholtz/roadmap.md`; until CH2.3b in `git show 2f38ccf:docs/helmholtz/roadmap.md`; until CH2.1d2 in `git show db87412:docs/helmholtz/roadmap.md`; until CH2.1d3b in `git show 2d79dff:docs/helmholtz/roadmap.md`; until CH2.1d3c1 in `git show 81bd0c6:docs/helmholtz/roadmap.md`; until CH2.1d3c2 in `git show 78368d2:docs/helmholtz/roadmap.md`; until CH2.5 in `git show 3991d9d5:docs/helmholtz/roadmap.md`; until H2.G in `git show 719be362:docs/helmholtz/roadmap.md`; until CHA.9a1 in `git show 31163a28:docs/helmholtz/roadmap.md`; until CHA.9a2 in `git show 340c8665:docs/helmholtz/roadmap.md`; until CHA.9a3 in `git show c5331c30:docs/helmholtz/roadmap.md`; until CHA.8a in `git show f36be06c:docs/helmholtz/roadmap.md`; until CH2.3f1 in `git show 7b0c8156:docs/helmholtz/roadmap.md`; until CH5.1a in `git show 6fa469bf:docs/helmholtz/roadmap.md`.
 
 ## How `/next-task` reads this file
 
@@ -958,20 +958,20 @@ CH4.8a, CH4.8b and H4.G condensed at its second run (2026-11-25), in full in `gi
   Also (CH2.3f1, its question 2, the user on #302, 2026-12-04: "Q1-4 as recommended"): where Im k reuses
   Yukawa's term, its fit is checked under the M2L Auto runs on each level, the waves included, on
   AVX-512, AVX2 and NEON (CH5.1b). *Needs:* CH2.3, CH4.3.
-- [ ] **CH5.1a The pruning and the regimes for Im k > 0.** *Done when:* proposal §5.5's pruning test
-  with κ = Im k prunes complex k's coarse levels by default (§5.6), the diagonal form takes no pruned
-  level, and the FMM reports each level's regime of §3.6 (D, L, H); the FMM tests show it (the pruned
-  levels the rule's, their expansions zero, within the bound of the direct sum, 2 threads, the pair
-  calls and the one-rank FMM bit for bit); the grid of (Re kD, Im kD) on W1 (random charges and the
-  constant density, D1's six ε, pruning on and off) on Kathleen: within ε and the worst box ≤ 100 ε, or
-  the misses named per case and routed to CH5.1b. CH2.3g is not done, so its clause is not read.
-  *Needs:* CH2.3, CH4.3. *Machines:* Kathleen.
+- [x] **CH5.1a The pruning and the regimes for Im k > 0.** Report: `tetraleaf-validate/results/helmholtz-ch5-1a.md`.
+  Complex k pruned by §5.5's test at κ = Im k by default, no diagonal level pruned, the regimes D, L, H
+  reported; over the grid pruning changes no printed error (330 runs). The constant density misses at
+  Re kD ≥ 100, Im kD ≥ 10 (the degrees; CH5.1b). Record: `docs/helmholtz/tasks/CH5.1a.md`.
 - [ ] **CH5.1b The degree term under damping for complex k.** *Done when:* the constant density on
   W1@16 and W2 (cap 10× and 100×) over a grid of (Re kD, Im kD), D1's six ε, under the defaults on
   AVX-512, AVX2 (Kathleen) and NEON (locust): whether complex k at Re(k) a (the default) stays within ε
   and the bound, against Yukawa's term at κ = Im k and the larger of the two; a degree rule for complex
   k for sign-off if the default misses, with pair evidence (per level, CH2.3d1's scans) and FMM
-  evidence; CH5.1a's grid within target under the result on the three classes. *Needs:* CH5.1a.
+  evidence; CH5.1a's grid within target under the result on the three classes. Also (CH5.1a's report
+  §3.1): the default misses on the constant density in 49 of CH5.1a's 330 runs on AVX-512, all ∇φ, at
+  Re kD ≥ 100 and Im kD ≥ 10 over D1's six ε (W1 up to 25.1 ε in ℓ2 at 500 + 10i, 10⁻⁶, and 2,880 ε worst
+  box at 300 + 30i, 10⁻⁷; W2 1.36 ε at 100 + 10i), within target at Im kD = 1 and at Re kD ≤ 30; its
+  worst cases start the level scans. *Needs:* CH5.1a.
   *Machines:* Kathleen, locust. *Sign-off.*
 - [ ] **CH5.1c The bound's damping factor in the input-relative measure.** *Done when:* a factor
   e^{β Im(k)(|t| + 2a)} (or a form in between CH4.3a's E and E′) fitted per pair over S6's damped units

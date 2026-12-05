@@ -1176,8 +1176,9 @@ impl HelmholtzFmmBuilder {
     /// [`pruned_levels`] gives from k, the domain, ε, θ_D and the coarsest level holding an
     /// occupied leaf (agreed over the ranks) do no far-field work and keep zero expansions
     /// ([`HelmholtzOperator::with_pruned_levels`]), and the diagonal form takes none of them.
-    /// Nothing is pruned for real k or with named degrees. [`HelmholtzFmm::pruned_levels`] reports the levels. A θ_D that is not
-    /// finite and positive is refused by the build ([`HelmholtzFmmError::Pruning`]).
+    /// Nothing is pruned for real k or with named degrees. [`HelmholtzFmm::pruned_levels`]
+    /// reports the levels. A θ_D that is not finite and positive is refused by the build
+    /// ([`HelmholtzFmmError::Pruning`]).
     pub fn pruning(mut self, pruning: Pruning) -> Self {
         self.pruning = pruning;
         self

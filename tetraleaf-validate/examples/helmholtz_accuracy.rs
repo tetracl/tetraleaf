@@ -253,10 +253,11 @@
 //!   row's evaluation time, errors, checksum and M2L times are the last one's (the first
 //!   touches the buffers, which on a large exponential M2L's waves costs seconds).
 //! - `--pruning off|default|θ,…` (Helmholtz CH2.3c, `HelmholtzFmmBuilder::pruning`): the pruning
-//!   of Yukawa's coarse levels (`off`, the default here, as before CH2.3c; `default` the
-//!   library's; θ a threshold θ_D, finite and positive), each run at each in turn, the innermost
-//!   of the setting loops; the column "M2L" of a row with a threshold ends with `/prune θ:n`, θ_D
-//!   and the levels pruned (0 for real and complex k). With `--pruning` named, a table
+//!   of the coarse levels of Yukawa and complex k (`off`, the default here, as before CH2.3c;
+//!   `default` the library's; θ a threshold θ_D, finite and positive), each run at each in turn,
+//!   the innermost of the setting loops; the column "M2L" of a row with a threshold ends with
+//!   `/prune θ:n`, θ_D and the levels pruned (0 for real k; complex k pruned since Helmholtz
+//!   CH5.1a). With `--pruning` named, a table
 //!   "Pruning" has a row per run: θ_D, the coarsest occupied leaf level (from `Row::leaves_by_level`),
 //!   the levels pruned, the multipoles read from other ranks and those on pruned levels
 //!   (`Row::remote_multipoles_by_level`: the zeros the exchanges still move) with their share,
