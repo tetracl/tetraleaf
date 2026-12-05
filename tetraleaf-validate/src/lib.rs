@@ -68,6 +68,9 @@
 //! - [`helmholtz_fmm3d`] (Helmholtz CH3.6): FMM3D's `hfmm3d` beside it, through the files
 //!   of `tools/fmm3d/driver.f90`: both codes against the same sampled direct sum, and the
 //!   full-target crosscheck with its errors per box; run by the `helmholtz_fmm3d` example.
+//! - [`helmholtz_diagonal_pairs`] (Helmholtz CH5.1c1): the diagonal form's rounding per pair
+//!   under damping in the input-relative measure, the pair evidence for the bound's damping
+//!   factor; run by the MPI-free `helmholtz_diagonal_pairs` example.
 //! - [`scaling`] (Phase 5 T10, C5.3): the distributed host FMM on any number of ranks,
 //!   per rank and reduced over the ranks: the work, the build by part, the evaluation
 //!   stage by stage with the load imbalance, the traffic per exchange, the memory per
@@ -113,6 +116,7 @@ pub mod fmm_accuracy;
 pub mod helmholtz_accuracy;
 pub mod helmholtz_boxes;
 pub mod helmholtz_calibration;
+pub mod helmholtz_diagonal_pairs;
 pub mod helmholtz_fmm3d;
 pub mod helmholtz_workloads;
 pub mod helmholtz_yukawa_pairs;

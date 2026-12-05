@@ -73,6 +73,12 @@ name = "helmholtz_fmm3d"
 [[example]]
 name = "helmholtz_yukawa_pairs"
 
+# The diagonal form's rounding per pair under damping (Helmholtz CH5.1c1): MPI-free, an hour on a
+# node over its units, so not registered with templated-examples; run by
+# `tools/helmholtz/ch5-1c1-runs.sh`.
+[[example]]
+name = "helmholtz_diagonal_pairs"
+
 # The Helmholtz M2L per pair, Dense against Rotation per degree (Helmholtz CH3.2a): a
 # timing example without MPI, so not registered with templated-examples; run by hand.
 [[example]]
