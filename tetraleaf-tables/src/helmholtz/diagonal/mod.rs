@@ -136,7 +136,7 @@ pub use level::{
 pub use symmetry::signed_permutation;
 pub use transfer::{
     CLASS_COUNT, DiagonalM2l, INTERPOLATION_OVERSAMPLING, INTERPOLATION_TERMS, OffsetMap,
-    TransferBuild, class_bounds, interpolation_steps,
+    TransferBuild, class_bounds, class_bounds_damped, interpolation_steps,
 };
 
 /// The number of boxes converted together: the columns of the Legendre product are the four

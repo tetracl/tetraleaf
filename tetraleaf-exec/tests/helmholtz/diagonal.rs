@@ -8,10 +8,11 @@
 
 use tetraleaf_exec::geometry::{self, Domain, radius};
 use tetraleaf_exec::helmholtz::{
-    ChargeKind, Charges, DEFAULT_DIAGONAL_BUILD, DIAGONAL_F32_MIN_TOLERANCE, Densities,
-    DiagonalCosts, DiagonalShape, HelmholtzDiagonal, HelmholtzM2l, HelmholtzOperator,
-    TransferBuild, Wavenumber, degree, diagonal_auto_in_range, diagonal_beats_rcr,
-    diagonal_chunk_targets, diagonal_rule_classes, s7_degree,
+    ChargeKind, Charges, DEFAULT_DIAGONAL_BUILD, DEFAULT_DIAGONAL_DAMPING,
+    DIAGONAL_F32_MIN_TOLERANCE, DampingFactor, Densities, DiagonalCosts, DiagonalShape,
+    HelmholtzDiagonal, HelmholtzM2l, HelmholtzOperator, TransferBuild, Wavenumber, degree,
+    diagonal_auto_in_range, diagonal_beats_rcr, diagonal_chunk_targets, diagonal_rule_classes,
+    s7_degree,
 };
 use tetraleaf_math::Complex;
 use tetraleaf_octree::{MortonKey, PhysicalBox, morton};
@@ -19,7 +20,7 @@ use tetraleaf_plan::operator::{FmmSizes, PairOperator};
 use tetraleaf_ref::helmholtz::diagonal::{BoundConstants, THETA, class_of, classes};
 use tetraleaf_tables::geometry::{M2L_OFFSET_COUNT, m2l_offsets};
 use tetraleaf_tables::helmholtz::classes::{ClassM2l as Classes, CubeTransforms};
-use tetraleaf_tables::helmholtz::diagonal::{BLOCK_BOXES, class_bounds};
+use tetraleaf_tables::helmholtz::diagonal::{BLOCK_BOXES, class_bounds, class_bounds_damped};
 
 use super::common::Rng;
 
@@ -105,7 +106,13 @@ fn the_rule_takes_the_classes_within_the_bound() {
                 };
                 if l >= 2 {
                     assert_eq!(
-                        diagonal_rule_classes::<f64>(p_l, k_hat(&k, l), EPSILON, build),
+                        diagonal_rule_classes::<f64>(
+                            p_l,
+                            k_hat(&k, l),
+                            EPSILON,
+                            build,
+                            DampingFactor::S6
+                        ),
                         expected
                     );
                 }
@@ -142,6 +149,83 @@ fn the_rule_takes_the_classes_within_the_bound() {
     );
     let level3 = op.diagonal_classes(3).expect("level 3 is diagonal");
     assert!(!level3.contains(&0) && level3.len() < 34, "{level3:?}");
+}
+
+/// The bound's damping factor (Helmholtz CH5.1c2): under `DampingFactor::RADII` the rule takes the
+/// classes of `class_bounds_damped` at that factor, a superset of S6's on every level and more on some
+/// damped level; for real k the same classes; in f32 S6's whatever is named; the operator's default
+/// S6's.
+#[test]
+fn the_damping_factor_of_the_rule() {
+    let mut more = 0;
+    for (re, im) in [(40.0, 0.0), (40.0, 4.0), (40.0, 12.0)] {
+        let k = Wavenumber::new(re, im).unwrap();
+        let p = degrees(&k, EPSILON);
+        for build in [TransferBuild::Direct, TransferBuild::Interpolated] {
+            let named = || {
+                operator::<f64>(
+                    k,
+                    ChargeKind::Complex,
+                    1,
+                    HelmholtzDiagonal::Tolerance(EPSILON),
+                )
+                .with_diagonal_build(build)
+            };
+            let s6 = named();
+            assert_eq!(s6.diagonal_damping(), DEFAULT_DIAGONAL_DAMPING);
+            assert_eq!(DEFAULT_DIAGONAL_DAMPING, DampingFactor::S6);
+            let radii = named().with_diagonal_damping(DampingFactor::RADII);
+            assert_eq!(radii.diagonal_damping(), DampingFactor::RADII);
+            for (l, &p_l) in p.iter().enumerate().skip(2) {
+                let k_l = k_hat(&k, l);
+                let expected: Vec<usize> = class_bounds_damped(
+                    p_l,
+                    k_l,
+                    build.bound_constants(false),
+                    DampingFactor::RADII,
+                )
+                .iter()
+                .enumerate()
+                .filter(|&(_, &e)| e <= THETA * EPSILON)
+                .map(|(c, _)| c)
+                .collect();
+                assert_eq!(
+                    diagonal_rule_classes::<f64>(p_l, k_l, EPSILON, build, DampingFactor::RADII),
+                    expected
+                );
+                let got = radii.diagonal_classes(l).unwrap_or_default();
+                let before = s6.diagonal_classes(l).unwrap_or_default();
+                println!(
+                    "k = {re} + {im}i, {build:?}, level {l}, p {p_l}: S6 {} classes, radii {}",
+                    before.len(),
+                    got.len()
+                );
+                assert_eq!(got, expected, "{build:?}, level {l}");
+                assert!(before.iter().all(|c| got.contains(c)), "level {l}");
+                if im == 0.0 {
+                    assert_eq!(got, before, "real k, level {l}");
+                }
+                more += usize::from(got.len() > before.len());
+                // f32 reads S6's factor whatever is named (decision D3).
+                for f32_eps in [1e-3, 1e-4] {
+                    assert_eq!(
+                        diagonal_rule_classes::<f32>(
+                            p_l,
+                            k_l,
+                            f32_eps,
+                            build,
+                            DampingFactor::RADII
+                        ),
+                        diagonal_rule_classes::<f32>(p_l, k_l, f32_eps, build, DampingFactor::S6),
+                    );
+                }
+            }
+        }
+    }
+    assert!(
+        more > 0,
+        "the factor of the radii took more classes on no level"
+    );
 }
 
 #[test]
@@ -189,7 +273,10 @@ fn no_level_where_the_rule_does_not_apply() {
     );
     assert!((0..LEVELS).all(|l| below.diagonal_classes(l).is_none()));
     for build in [TransferBuild::Direct, TransferBuild::Interpolated] {
-        assert!(diagonal_rule_classes::<f32>(20, k_hat(&k, 2), 5e-5, build).is_empty());
+        assert!(
+            diagonal_rule_classes::<f32>(20, k_hat(&k, 2), 5e-5, build, DampingFactor::S6)
+                .is_empty()
+        );
     }
     let f32_op = operator::<f32>(
         k,
@@ -208,7 +295,13 @@ fn no_level_where_the_rule_does_not_apply() {
         assert_eq!(f32_op.diagonal_classes(l).unwrap_or_default(), expected);
         // f32 tables are the f64 tables rounded: F32's constants by either build.
         assert_eq!(
-            diagonal_rule_classes::<f32>(p_l, k_hat(&k, l), 1e-3, TransferBuild::Interpolated),
+            diagonal_rule_classes::<f32>(
+                p_l,
+                k_hat(&k, l),
+                1e-3,
+                TransferBuild::Interpolated,
+                DampingFactor::S6
+            ),
             expected
         );
     }
@@ -374,8 +467,13 @@ fn the_time_rule_against_the_waves() {
         for (l, &p_l) in p.iter().enumerate().skip(2) {
             let waves = off.m2l_on(l) == HelmholtzM2l::PlaneWave;
             let p_w = off.degree(l);
-            let classes =
-                diagonal_rule_classes::<f64>(p_w, k_hat(&k, l), epsilon, DEFAULT_DIAGONAL_BUILD);
+            let classes = diagonal_rule_classes::<f64>(
+                p_w,
+                k_hat(&k, l),
+                epsilon,
+                DEFAULT_DIAGONAL_BUILD,
+                DEFAULT_DIAGONAL_DAMPING,
+            );
             println!(
                 "ε {epsilon:e}, level {l}, p {p_l} (run {p_w}): waves {waves}, classes at p_w \
                  {classes:?}"
@@ -401,8 +499,13 @@ fn the_time_rule_against_the_waves() {
             assert_eq!(dear.m2l_on(l), off.m2l_on(l), "level {l}");
             assert!(dear.diagonal_classes(l).is_none() || !waves, "level {l}");
             let in_range = diagonal_auto_in_range(k_hat(&k, l));
-            let classes_at_p =
-                diagonal_rule_classes::<f64>(p_l, k_hat(&k, l), epsilon, DEFAULT_DIAGONAL_BUILD);
+            let classes_at_p = diagonal_rule_classes::<f64>(
+                p_l,
+                k_hat(&k, l),
+                epsilon,
+                DEFAULT_DIAGONAL_BUILD,
+                DEFAULT_DIAGONAL_DAMPING,
+            );
             below |= !in_range && !classes_at_p.is_empty();
             if !waves {
                 // An RCR or Batched level: the time rule on the RCR levels

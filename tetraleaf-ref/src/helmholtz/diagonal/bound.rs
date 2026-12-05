@@ -40,6 +40,33 @@ impl BoundConstants {
     };
 }
 
+/// The damping factor of the bound, e^{Im(k)(β_t |t| + β_a 2a)}, by its two exponents (proposal §3.6,
+/// "Complex k"; Helmholtz CH5.1c1, CH5.1c2). For real k every factor is 1.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DampingFactor {
+    /// β_t, the exponent of the offset's length |t|.
+    pub distance: f64,
+    /// β_a, the exponent of the two radii 2a.
+    pub radii: f64,
+}
+
+impl DampingFactor {
+    /// S6's factor e^{Im(k)(|t| + 2a)}, fitted in the per-pair relative norm (spike S6, amended at
+    /// CH0.6): [`bound`]'s.
+    pub const S6: Self = Self {
+        distance: 1.0,
+        radii: 1.0,
+    };
+    /// The factor of the radii alone, e^{Im(k) 2a}, fitted in the input-relative measure per pair
+    /// (Helmholtz CH5.1c1, tetraleaf-validate/results/helmholtz-ch5-1c1.md: the least exponent
+    /// 0.898 × Im(k) 2a over S6's damped units and the FMM's levels on damped W1, within 2 c E,
+    /// c = 1.25; signed off 2026-12-05 for CH5.1c2's confirmation in the FMM).
+    pub const RADII: Self = Self {
+        distance: 0.0,
+        radii: 1.0,
+    };
+}
+
 /// θ of the rule of proposal §3.6: an offset class takes the diagonal form where
 /// E ≤ θ ε. S6 fitted C_T so that the measured rounding stays within 2E = E/θ.
 pub const THETA: f64 = 0.5;
@@ -75,11 +102,46 @@ pub fn bound(
     p: usize,
     constants: BoundConstants,
 ) -> f64 {
+    bound_damped(k, distance, circumradius, p, constants, DampingFactor::S6)
+}
+
+/// The bound of [`bound`] with the damping factor `factor` in place of S6's (Helmholtz CH5.1c2):
+///
+/// ```text
+/// E = C_T |k||t| u max_{j ≤ 2p} (2j + 1)|hⱼ(k|t|)| e^{Im(k)(β_t |t| + β_a 2a)} + C₀ u
+/// ```
+///
+/// At [`DampingFactor::S6`] it is [`bound`], bit for bit; for real k every factor gives the same
+/// bits. A function of k, the level, p, the class and the factor alone (constraint 9).
+///
+/// ```
+/// use tetraleaf_math::Complex;
+/// use tetraleaf_ref::helmholtz::diagonal::{BoundConstants, DampingFactor, bound, bound_damped};
+///
+/// // A damped class: the factor of the radii alone lies below S6's.
+/// let k = Complex::new(8.0, 0.8);
+/// let (t, a) = (6.0, 3f64.sqrt());
+/// let s6 = bound(k, t, a, 16, BoundConstants::F64);
+/// let radii = bound_damped(k, t, a, 16, BoundConstants::F64, DampingFactor::RADII);
+/// assert!(radii < s6);
+/// ```
+///
+/// # Panics
+///
+/// If |t| ≤ 0 or k = 0.
+pub fn bound_damped(
+    k: Complex<f64>,
+    distance: f64,
+    circumradius: f64,
+    p: usize,
+    constants: BoundConstants,
+    factor: DampingFactor,
+) -> f64 {
     assert!(distance > 0.0, "the offset must have a positive length");
     assert!(k.norm() > 0.0, "the wavenumber must be nonzero");
     let z = k * distance;
-    let log10 = log10_hankel_term(z, 2 * p)
-        + (k.im * (distance + 2.0 * circumradius)) * core::f64::consts::LOG10_E;
+    let exponent = factor.distance * distance + factor.radii * (2.0 * circumradius);
+    let log10 = log10_hankel_term(z, 2 * p) + (k.im * exponent) * core::f64::consts::LOG10_E;
     constants.c_t * constants.unit_roundoff * 10f64.powf(log10)
         + constants.c_0 * constants.unit_roundoff
 }
@@ -135,5 +197,54 @@ mod tests {
         );
         let far = log10_hankel_term(Complex::new(5.0, 0.0), 600);
         assert!(far.is_finite() && far > 400.0);
+    }
+
+    /// S6's factor is `bound`'s, the S6 form before Helmholtz CH5.1c2 bit for bit; the factor of the
+    /// radii is the Hankel term times e^{Im(k) 2a} plus the floor; for real k every factor is 1.
+    #[test]
+    fn damping_factors() {
+        let c = BoundConstants::F64;
+        let a = 3f64.sqrt();
+        let before = |k: Complex<f64>, t: f64, p: usize| {
+            // The S6 form as written before CH5.1c2.
+            let log10 = log10_hankel_term(k * t, 2 * p)
+                + (k.im * (t + 2.0 * a)) * core::f64::consts::LOG10_E;
+            c.c_t * c.unit_roundoff * 10f64.powf(log10) + c.c_0 * c.unit_roundoff
+        };
+        let other = DampingFactor {
+            distance: 0.5,
+            radii: 0.35,
+        };
+        for &(re, im) in &[
+            (8.0, 0.0),
+            (8.0, 0.8),
+            (30.0, 3.0),
+            (3.0, 30.0),
+            (60.0, 0.12),
+        ] {
+            let k = Complex::new(re, im);
+            for &(t, p) in &[(4.0, 12), (6.0, 20), (2.0 * 3f64.sqrt() * 2.0, 40)] {
+                let s6 = bound_damped(k, t, a, p, c, DampingFactor::S6);
+                assert_eq!(s6.to_bits(), bound(k, t, a, p, c).to_bits());
+                assert_eq!(s6.to_bits(), before(k, t, p).to_bits());
+                let radii = bound_damped(k, t, a, p, c, DampingFactor::RADII);
+                let term = 10f64.powf(log10_hankel_term(k * t, 2 * p))
+                    * c.c_t
+                    * c.unit_roundoff
+                    * (im * 2.0 * a).exp();
+                let expected = term + c.c_0 * c.unit_roundoff;
+                assert!(
+                    (radii - expected).abs() <= 1e-12 * expected,
+                    "{radii} {expected}"
+                );
+                let partial = bound_damped(k, t, a, p, c, other);
+                if im == 0.0 {
+                    assert_eq!(radii.to_bits(), s6.to_bits());
+                    assert_eq!(partial.to_bits(), s6.to_bits());
+                } else {
+                    assert!(radii < s6 && partial < s6, "{k} {t} {p}");
+                }
+            }
+        }
     }
 }

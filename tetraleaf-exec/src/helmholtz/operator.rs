@@ -562,11 +562,11 @@ mod rcr;
 mod yukawa;
 
 pub use diagonal::{
-    DEFAULT_DIAGONAL_BUILD, DIAGONAL_AUTO_MIN_KA, DIAGONAL_COST_CONSTANTS, DIAGONAL_COSTS_NEON,
-    DIAGONAL_COSTS_X86, DIAGONAL_F32_MIN_TOLERANCE, DiagonalCosts, DiagonalCounts, DiagonalShape,
-    DiagonalTimes, HelmholtzDiagonal, WaveLevelChoice, diagonal_auto_in_range,
-    diagonal_beats_plane_waves, diagonal_beats_rcr, diagonal_chunk_targets, diagonal_costs,
-    diagonal_rule_classes, offset_class, wave_level_choice,
+    DEFAULT_DIAGONAL_BUILD, DEFAULT_DIAGONAL_DAMPING, DIAGONAL_AUTO_MIN_KA,
+    DIAGONAL_COST_CONSTANTS, DIAGONAL_COSTS_NEON, DIAGONAL_COSTS_X86, DIAGONAL_F32_MIN_TOLERANCE,
+    DiagonalCosts, DiagonalCounts, DiagonalShape, DiagonalTimes, HelmholtzDiagonal,
+    WaveLevelChoice, diagonal_auto_in_range, diagonal_beats_plane_waves, diagonal_beats_rcr,
+    diagonal_chunk_targets, diagonal_costs, diagonal_rule_classes, offset_class, wave_level_choice,
 };
 use diagonal::{DiagonalBuffer, DiagonalLevel, DiagonalScratch, DiagonalSettings};
 pub use phi::{HelmholtzPhiStep, RUSTFFT_VERSION, rustfft_cpu_features};
@@ -577,6 +577,7 @@ pub use rcr::{
     DEFAULT_RCR_BUFFER, RCR_PAIR_FEW_DEGREE, RCR_PAIR_MIN_DEGREE, RCR_PAIR_SHARE, RcrCounts,
     RcrSplit, rcr_by_pairs,
 };
+pub use tetraleaf_ref::helmholtz::diagonal::DampingFactor;
 pub use tetraleaf_tables::helmholtz::diagonal::TransferBuild;
 pub use yukawa::{
     YUKAWA_M2L_COST_CONSTANTS, YUKAWA_M2L_COSTS_AVX2, YUKAWA_M2L_COSTS_AVX512,
@@ -2514,6 +2515,23 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
         self.kernel.diagonal_settings.build
     }
 
+    /// Reads the diagonal form's bound in f64 with the damping factor `damping` (Helmholtz CH5.1c2;
+    /// default [`DEFAULT_DIAGONAL_DAMPING`], S6's e^{Im(k)(|t| + 2a)}): the rule's classes are those of
+    /// [`diagonal_rule_classes`] with it, so `DampingFactor::RADII` (e^{Im(k) 2a}) may take more classes
+    /// on a damped level; f32 reads S6's whatever is named, and real k is the same under every factor.
+    /// The tables are chosen again.
+    pub fn with_diagonal_damping(mut self, damping: DampingFactor) -> Self {
+        self.kernel.diagonal_settings.damping = damping;
+        self.select_tables();
+        self
+    }
+
+    /// The diagonal form's damping factor in f64
+    /// ([`with_diagonal_damping`](Self::with_diagonal_damping)).
+    pub fn diagonal_damping(&self) -> DampingFactor {
+        self.kernel.diagonal_settings.damping
+    }
+
     /// Bounds the scratch of a diagonal level call on this rank at `bytes` (`None`, the
     /// operator's default: no bound): a level takes the diagonal form only where
     /// `tetraleaf_tables::helmholtz::diagonal::scratch_shape` of its degree, its sources'
@@ -3400,6 +3418,7 @@ impl<T: SimdScalar> Kernel<T> {
                             k_hat,
                             epsilon,
                             kernel.diagonal_settings.build,
+                            kernel.diagonal_settings.damping,
                         )
                     } else {
                         Vec::new()

@@ -121,7 +121,8 @@ use tetraleaf_math::{Complex, RealScalar};
 use tetraleaf_ref::Frame;
 use tetraleaf_ref::helmholtz::Level;
 use tetraleaf_ref::helmholtz::diagonal::{
-    AngleTable, BoundConstants, Grid, Transfer, azimuth_count, bound, class_of, classes,
+    AngleTable, BoundConstants, DampingFactor, Grid, Transfer, azimuth_count, bound_damped,
+    class_of, classes,
 };
 
 use std::sync::Arc;
@@ -718,8 +719,24 @@ fn add<'a, T: RealScalar + 'a>(
 ///
 /// If k̂ = 0.
 pub fn class_bounds(p: usize, k_hat: Complex<f64>, constants: BoundConstants) -> Vec<f64> {
+    class_bounds_damped(p, k_hat, constants, DampingFactor::S6)
+}
+
+/// [`class_bounds`] with the damping factor `factor` in place of S6's
+/// (`tetraleaf_ref::helmholtz::diagonal::bound_damped`; Helmholtz CH5.1c2): at
+/// `DampingFactor::S6` the same bits as `class_bounds`, and for real k under every factor.
+///
+/// # Panics
+///
+/// If k̂ = 0.
+pub fn class_bounds_damped(
+    p: usize,
+    k_hat: Complex<f64>,
+    constants: BoundConstants,
+    factor: DampingFactor,
+) -> Vec<f64> {
     let a = level(k_hat).circumradius();
     (0..CLASS_COUNT)
-        .map(|c| bound(k_hat, distance(c), a, p, constants))
+        .map(|c| bound_damped(k_hat, distance(c), a, p, constants, factor))
         .collect()
 }
