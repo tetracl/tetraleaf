@@ -120,7 +120,7 @@ mod grid;
 mod transfer;
 
 pub use angles::AngleTable;
-pub use bound::{BoundConstants, THETA, bound};
+pub use bound::{BoundConstants, DampingFactor, THETA, bound, bound_damped};
 pub use classes::{Class, Symmetry, class_of, classes, offsets};
 pub use extended::{ExtendedLocal, ExtendedM2l, ExtendedTransfer};
 pub use grid::{Grid, azimuth_count};

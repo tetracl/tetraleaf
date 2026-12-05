@@ -98,6 +98,12 @@
 //! the output within 10⁻¹², every part above 10⁻¹⁰; a level beyond the tree the output bit for bit;
 //! the one-rank FMM bit for bit.
 //!
+//! The bound's damping factor (Helmholtz CH5.1c2, `check_diagonal_damping`): on the cube at kD = 40 +
+//! 30i, 10⁻⁴, under Rotation with the rule (the direct build) and under the library's Auto at free form
+//! costs, `DampingFactor::RADII` takes every class S6's factor takes and more on some level, the errors
+//! against the direct sum within `DIAGONAL_RATIO` of the form off, 2 threads and the one-rank FMM bit
+//! for bit; S6's factor named is the default's bits.
+//!
 //! The diagonal form's time rule on raised levels (Helmholtz CH4.3b2a, `check_time_rule_raised`),
 //! leaves on the form's levels (Helmholtz CH4.3e, `check_form_leaves`), the RCR tables in a store
 //! (Helmholtz CH2.2a, `check_table_store`) and the M2L families in a store (Helmholtz CH2.2b3a,
@@ -113,10 +119,10 @@ use mpi::collective::SystemOperation;
 use mpi::topology::SimpleCommunicator;
 use mpi::traits::{Communicator, CommunicatorCollectives};
 use tetraleaf_exec::helmholtz::{
-    C_LEAF, ChargeKind, DEFAULT_C_LEAF, DEFAULT_DIAGONAL_BUILD, DegreeRule, Degrees, DiagonalTimes,
-    HelmholtzDiagonal, HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzFmmError, HelmholtzM2l,
-    M2lOverride, Output, OverrideError, OverrideM2l, TableStores, TransferBuild, VNear, Wavenumber,
-    WxNear, auto_plane_wave_min_degree,
+    C_LEAF, ChargeKind, DEFAULT_C_LEAF, DEFAULT_DIAGONAL_BUILD, DampingFactor, DegreeRule, Degrees,
+    DiagonalCosts, DiagonalTimes, HelmholtzDiagonal, HelmholtzFmm, HelmholtzFmmBuilder,
+    HelmholtzFmmError, HelmholtzM2l, M2lOverride, Output, OverrideError, OverrideM2l, TableStores,
+    TransferBuild, VNear, Wavenumber, WxNear, auto_plane_wave_min_degree,
 };
 use tetraleaf_exec::operator::Isa;
 use tetraleaf_octree::PhysicalBox;
@@ -1688,6 +1694,95 @@ fn check_diagonal_times(
     );
 }
 
+/// The bound's damping factor (Helmholtz CH5.1c2; module documentation): under each setting (Rotation
+/// with the rule and the direct build; the library's Auto with the waves at free form costs) the
+/// factor of the radii takes a superset of S6's classes on every level, more on some, the errors within
+/// `DIAGONAL_RATIO` of the form off, 2 threads and the one-rank FMM bit for bit. Returns the levels on
+/// which it took more classes.
+fn check_diagonal_damping(scenario: &Scenario, comm: &SimpleCommunicator) -> usize {
+    let kind = scenario.charges;
+    let inputs = Inputs::new(scenario, 1, comm);
+    let free = DiagonalCosts {
+        s2f: [0.0, 0.0],
+        f2r: [0.0, 0.0],
+        pair: [0.0, 0.0],
+        rotation: [1.0, 1.0],
+        plane_wave: [1e12, 1e12],
+    };
+    let mut more = 0;
+    for (setting, base, form) in [
+        ("Rotation", builder(scenario), HelmholtzDiagonal::Rule),
+        (
+            "Auto",
+            default_builder(scenario).diagonal_costs(Some(free)),
+            HelmholtzDiagonal::Auto,
+        ),
+    ] {
+        let what = format!("{}, {setting}, the damping factor", scenario.name);
+        let (fmm, plain) = run(&base, &inputs, kind, comm);
+        drop(fmm);
+        let plain_errors = errors(scenario, &inputs, &plain, 0, comm);
+        let ruled = base
+            .clone()
+            .diagonal(form)
+            .diagonal_build(TransferBuild::Direct);
+        let (fmm, s6) = run(&ruled, &inputs, kind, comm);
+        let s6_classes: Vec<Vec<usize>> = (0..fmm.nlevels())
+            .map(|l| fmm.operator().diagonal_classes(l).unwrap_or_default())
+            .collect();
+        drop(fmm);
+        // S6's factor named: the default's bits.
+        let (fmm, named) = run(
+            &ruled.clone().diagonal_damping(DampingFactor::S6),
+            &inputs,
+            kind,
+            comm,
+        );
+        drop(fmm);
+        assert_same(&format!("{what}: S6's named"), &named, &s6, comm);
+        let radii = ruled.clone().diagonal_damping(DampingFactor::RADII);
+        let (fmm, want) = run(&radii, &inputs, kind, comm);
+        assert_eq!(fmm.operator().diagonal_damping(), DampingFactor::RADII);
+        let radii_classes: Vec<Vec<usize>> = (0..fmm.nlevels())
+            .map(|l| fmm.operator().diagonal_classes(l).unwrap_or_default())
+            .collect();
+        drop(fmm);
+        let mut levels_more = 0;
+        for (l, (before, after)) in s6_classes.iter().zip(&radii_classes).enumerate() {
+            assert!(
+                before.iter().all(|c| after.contains(c)),
+                "{what}: level {l}: {before:?} not within {after:?}"
+            );
+            levels_more += usize::from(after.len() > before.len());
+        }
+        let got = errors(scenario, &inputs, &want, 0, comm);
+        if comm.rank() == 0 {
+            println!(
+                "{what}: classes by level S6 {:?}, radii {:?}; φ {:.3e} against {:.3e} the form \
+                 off ({:.3}×), ∇φ {:.3e} against {:.3e}",
+                s6_classes.iter().map(Vec::len).collect::<Vec<_>>(),
+                radii_classes.iter().map(Vec::len).collect::<Vec<_>>(),
+                got.0,
+                plain_errors.0,
+                got.0 / plain_errors.0,
+                got.1,
+                plain_errors.1,
+            );
+        }
+        assert!(
+            got.0 <= DIAGONAL_RATIO * plain_errors.0 && got.1 <= DIAGONAL_RATIO * plain_errors.1,
+            "{what}: errors {got:?} against {plain_errors:?} with the form off"
+        );
+        let (fmm, threaded) = run(&radii.clone().threads(2), &inputs, kind, comm);
+        drop(fmm);
+        assert_same(&format!("{what} at 2 threads"), &threaded, &want, comm);
+        check_one_rank(&what, &radii, &inputs, kind, &want, comm);
+        assert!(levels_more > 0, "{what}: no level took more classes");
+        more += levels_more;
+    }
+    more
+}
+
 /// The scenarios of [`check_diagonal`], at ε = 10⁻⁴: the cube at complex k, whose levels 2 and
 /// 3 (k a 8.7 and 4.3) take every class, and the clusters at kD = 20, whose level 4 (k a 1.1)
 /// leaves the nearest classes on RCR.
@@ -1718,6 +1813,23 @@ fn diagonal_scenarios() -> Vec<Scenario> {
             empty_rank0: false,
         },
     ]
+}
+
+/// The scenario of [`check_diagonal_damping`]: the cube at kD = 40 + 30i, ε = 10⁻⁴, whose level 2
+/// (k a 8.7) takes 29 classes under S6's factor and all 34 under the factor of the radii.
+fn damping_scenario() -> Scenario {
+    Scenario {
+        name: "cube, kD = 40 + 30i, ε = 1e-4, complex charges, gradients",
+        layout: Layout::Cube,
+        n: (1500, None),
+        k: (40.0, 30.0),
+        degrees: Degrees::Tolerance(1e-4),
+        bound: ERROR_FACTOR * 1e-4,
+        charges: ChargeKind::Complex,
+        gradients: true,
+        debug: true,
+        empty_rank0: false,
+    }
 }
 
 /// The RCR tables in a store (Helmholtz CH2.2a; `HelmholtzFmmBuilder::table_store`): under the
@@ -2172,6 +2284,12 @@ fn helmholtz_m2l() {
         .map(|scenario| check_diagonal(scenario, &comm))
         .sum();
     assert!(mixed > 0, "no level mixed the diagonal form and RCR");
+    // The bound's damping factor (CH5.1c2): the factor of the radii takes more classes.
+    let more = check_diagonal_damping(&damping_scenario(), &comm);
+    assert!(
+        more > 0,
+        "the factor of the radii took more classes on no level"
+    );
     // The time rule at matched accuracy (CH4.3b2a): the form on a raised level.
     let classes = check_time_rule_raised(&time_rule_scenario(), &comm);
     assert!(classes > 0, "no raised level took the form");

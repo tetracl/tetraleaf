@@ -24,11 +24,11 @@
 use std::collections::HashMap;
 use std::thread;
 
-use tetraleaf_exec::helmholtz::{Output, TransferBuild};
+use tetraleaf_exec::helmholtz::{DampingFactor, Output, TransferBuild};
 use tetraleaf_math::Complex;
 use tetraleaf_ref::helmholtz::diagonal::THETA;
 use tetraleaf_ref::helmholtz::p2p::direct_sum;
-use tetraleaf_tables::helmholtz::diagonal::class_bounds;
+use tetraleaf_tables::helmholtz::diagonal::class_bounds_damped;
 
 use crate::SplitMix64;
 use crate::helmholtz_accuracy::Problem;
@@ -290,11 +290,18 @@ pub fn worst_boxes(boxes: &[BoxError], field: usize, count: usize) -> Vec<BoxErr
 
 /// Each diagonal class's bound over the rule's threshold, E(l, c)/(θ ε), on a level of degree
 /// `p` and wavenumber `k_hat` in its units (k r_l) at tolerance `epsilon` with the transfer
-/// functions of `build` in f64 (Helmholtz CH4.4b): `tetraleaf_tables`' `class_bounds` with the
-/// build's constants, by class index (`tetraleaf_ref::helmholtz::diagonal::classes()`). A
-/// class passes the rule where the ratio is at most 1 (`diagonal_rule_classes`).
-pub fn class_ratios(p: usize, k_hat: Complex<f64>, epsilon: f64, build: TransferBuild) -> Vec<f64> {
-    class_bounds(p, k_hat, build.bound_constants(false))
+/// functions of `build` and the bound's damping factor `damping` in f64 (Helmholtz CH4.4b; the factor
+/// Helmholtz CH5.1c2): `tetraleaf_tables`' `class_bounds_damped` with the build's constants, by class
+/// index (`tetraleaf_ref::helmholtz::diagonal::classes()`). A class passes the rule where the ratio
+/// is at most 1 (`diagonal_rule_classes`).
+pub fn class_ratios(
+    p: usize,
+    k_hat: Complex<f64>,
+    epsilon: f64,
+    build: TransferBuild,
+    damping: DampingFactor,
+) -> Vec<f64> {
+    class_bounds_damped(p, k_hat, build.bound_constants(false), damping)
         .into_iter()
         .map(|e| e / (THETA * epsilon))
         .collect()
@@ -537,16 +544,19 @@ mod tests {
             (32, Complex::new(7.8, 0.0), 1e-8),
             (44, Complex::new(15.6, 0.0), 1e-8),
             (20, Complex::new(5.0, 0.2), 1e-6),
+            (20, Complex::new(5.0, 2.0), 1e-4),
         ] {
             for build in [TransferBuild::Direct, TransferBuild::Interpolated] {
-                let ratios = class_ratios(p, k_hat, epsilon, build);
-                assert_eq!(ratios.len(), 34);
-                let passing: Vec<usize> = (0..34).filter(|&c| ratios[c] <= 1.0).collect();
-                assert_eq!(
-                    passing,
-                    diagonal_rule_classes::<f64>(p, k_hat, epsilon, build),
-                    "p {p}, k̂ {k_hat:?}, ε {epsilon:e}, {build:?}"
-                );
+                for damping in [DampingFactor::S6, DampingFactor::RADII] {
+                    let ratios = class_ratios(p, k_hat, epsilon, build, damping);
+                    assert_eq!(ratios.len(), 34);
+                    let passing: Vec<usize> = (0..34).filter(|&c| ratios[c] <= 1.0).collect();
+                    assert_eq!(
+                        passing,
+                        diagonal_rule_classes::<f64>(p, k_hat, epsilon, build, damping),
+                        "p {p}, k̂ {k_hat:?}, ε {epsilon:e}, {build:?}, {damping:?}"
+                    );
+                }
             }
         }
         assert_eq!(threshold_decade(1.5), None);

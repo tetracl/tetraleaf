@@ -615,8 +615,12 @@ e^{Im(k)(|t| + 4a)} and S6's factor falls short of its own per-pair norm by up t
 input-relative measure per pair (the difference over the charges' undamped field, CH1.3c's
 weighting) and by the FMM's errors: in the first the factor of the radii alone, e^{Im(k) 2a},
 covers every damped pair over S6's damped units and the FMM's levels on damped W1 (fitted
-exponent 0.90 × Im(k) 2a) and takes about 40 % more classes than S6's factor, none above ε;
-CH5.1c2 confirms it in the FMM before it replaces S6's factor. The farthest corners also ask
+exponent 0.90 × Im(k) 2a) and takes about 40 % more classes than S6's factor, none above ε.
+The FMM refuted it as a default (amended at CH5.1c2): on damped W1 at 10⁻⁵ (the constant density, ∇φ) the radii's factor takes two more
+classes on a level at k a = 13.5 and gives 1.58–1.60 ε on every machine class, and a worst box of 317 ε on W1@16
+at 10⁻⁸ on x86, where S6's factor is within ε and the box everywhere
+(`tetraleaf-validate/results/helmholtz-ch5-1c2.md` §3). S6's factor stays the default; the radii's is an f64
+option for studies (`DampingFactor`). The farthest corners also ask
 C_T about 1.17× and C₀ about 1.5× S6's without damping, within the FMM's margin of 16 (CH4.3a);
 the constants stay.
 
@@ -1683,7 +1687,12 @@ truncation is largest (tetraleaf-validate/results/helmholtz-ch4-0b.md), and a wo
 100 ε within D1 is a finding as an ℓ2 miss is. CH4.4's "no error concentrated at a class
 boundary" is read with it: on each level the default's worst box and ℓ2 at most 1.1× those of
 the level run by RCR at its degree, the form's classes beside the bound's threshold included
-(amended at CH4.4b; one-sided, since the waves may err less than RCR at their degree).
+(amended at CH4.4b; one-sided, since the waves may err less than RCR at their degree). The diagonal
+form's 1.1× against the form off (`DIAGONAL_RATIO`) is read the same way, against RCR on the levels the
+form takes, together with the error it adds, at most 0.1 ε, for real and complex k: the form off runs D8's
+waves on levels where Auto with the form on runs RCR, 6× less accurate there on W2 at 10⁻⁸, and the
+default's runs above 1.1× add at most 0.088 ε (`tetraleaf-validate/results/helmholtz-ch5-1c2.md` §4, §7;
+amended at CH5.1c2).
 
 ### 9.2 FMM3D as an independent reference
 
@@ -2328,6 +2337,12 @@ these.
   radii's factor e^{Im(k) 2a} fitted there, CH5.1c2 to confirm it; C_T and C₀ kept). Question 1 (within 2E
   read as within 2 c E_d, c = 1.25) and question 2 (CH5.1c2 confirms e^{Im(k) 2a}) are on the roadmap's
   CH5.1c2; question 4 (C_T and C₀ unchanged, the real-k cases in CH5.1c2) too.
+- **Amended at CH5.1c2, 2026-12-05** (`tetraleaf-validate/results/helmholtz-ch5-1c2.md` §10; PR #306, its
+  questions 1–4, signed off by the user, "Q1-4 as recommended"): Section 3.6, "Complex k" (the FMM refuted the
+  radii's factor as a default: 1.58–1.60 ε on damped W1 at 10⁻⁵ on every class, a 317 ε box on W1@16 at 10⁻⁸;
+  S6's factor stays the default, the radii's an f64 option); Section 9.1 (the diagonal form's 1.1× against
+  the form off read against RCR on the form's levels with the added error, at most 0.1 ε, for real and
+  complex k). Question 3 (C_T and C₀ kept) and question 4 (CH5.1c's second Also closed) change no section.
 
 ## Appendix B. The stability check behind Section 3.6
 

@@ -10,7 +10,9 @@
 //! diagonal form, by [`diagonal_rule_classes`]: S6's constants of the setting's build of the
 //! transfer functions in f64 ([`TransferBuild::Direct`]'s C_T = 0.15, `Interpolated`'s 0.23,
 //! the default [`DEFAULT_DIAGONAL_BUILD`]; Helmholtz CH4.2c2), or of f32 at ε ≥ [`DIAGONAL_F32_MIN_TOLERANCE`] only (decision D3) by
-//! either build. Every other class stays on RCR. A level holds
+//! either build. The bound's damping factor is the setting's in f64 ([`DEFAULT_DIAGONAL_DAMPING`], S6's;
+//! `DampingFactor::RADII` the factor of Helmholtz CH5.1c1 and CH5.1c2), S6's in f32. Every other class
+//! stays on RCR. A level holds
 //! the transfer functions of its classes (`DiagonalM2l::build_by` of the setting's build, one
 //! part per (class, ring) on the pool)
 //! and its conversions (`Conversions`) only where some class passes and its scratch fits the
@@ -70,11 +72,11 @@ use std::time::{Duration, Instant};
 use tetraleaf_math::{Complex, Layout};
 use tetraleaf_plan::operator::M2l;
 use tetraleaf_ref::helmholtz::Level;
-use tetraleaf_ref::helmholtz::diagonal::{THETA, class_of, classes};
+use tetraleaf_ref::helmholtz::diagonal::{DampingFactor, THETA, class_of, classes};
 use tetraleaf_tables::geometry::{M2L_OFFSET_COUNT, m2l_offsets};
 use tetraleaf_tables::helmholtz::diagonal::{
     BLOCK_BOXES, CLASS_COUNT, ConversionScratch, Conversions, DiagonalM2l, Signatures,
-    TransferBuild, class_bounds, scratch_shape,
+    TransferBuild, class_bounds_damped, scratch_shape,
 };
 use tetraleaf_tables::helmholtz::store::{LevelBuild, TableStore};
 use tetraleaf_tables::parts::Parts;
@@ -133,22 +135,26 @@ pub const DIAGONAL_F32_MIN_TOLERANCE: f64 = 1e-4;
 
 /// The offset classes (indices into `tetraleaf_ref::helmholtz::diagonal::classes()`) that take the
 /// diagonal form on a level of degree p and wavenumber k̂ in its units at tolerance ε, in `T`,
-/// with transfer functions of `build`: those with E(l, c) ≤ θ ε (`class_bounds` with
-/// [`TransferBuild::bound_constants`]: `BoundConstants::F64` direct, `F64_INTERPOLATED`
-/// interpolated (Helmholtz CH4.2c2), or `F32` for a 4-byte `T` by either build, where none below
-/// [`DIAGONAL_F32_MIN_TOLERANCE`]). A function of its arguments alone (proposal §2,
-/// constraint 9).
+/// with transfer functions of `build` and the bound's damping factor `damping`: those with
+/// E(l, c) ≤ θ ε (`class_bounds_damped` with [`TransferBuild::bound_constants`]: `BoundConstants::F64`
+/// direct, `F64_INTERPOLATED` interpolated (Helmholtz CH4.2c2), or `F32` for a 4-byte `T` by either
+/// build, where none below [`DIAGONAL_F32_MIN_TOLERANCE`]). `damping` is f64's (Helmholtz CH5.1c2;
+/// [`DEFAULT_DIAGONAL_DAMPING`] S6's): a 4-byte `T` reads S6's factor whatever it names (decision D3:
+/// f32 measured for real k and weak damping only). For real k every factor is 1. A function of its
+/// arguments alone (proposal §2, constraint 9).
 pub fn diagonal_rule_classes<T: SimdScalar>(
     p: usize,
     k_hat: Complex<f64>,
     epsilon: f64,
     build: TransferBuild,
+    damping: DampingFactor,
 ) -> Vec<usize> {
     let single = size_of::<T>() == 4;
     if single && epsilon < DIAGONAL_F32_MIN_TOLERANCE {
         return Vec::new();
     }
-    class_bounds(p, k_hat, build.bound_constants(single))
+    let damping = if single { DampingFactor::S6 } else { damping };
+    class_bounds_damped(p, k_hat, build.bound_constants(single), damping)
         .into_iter()
         .enumerate()
         .filter(|&(_, e)| e <= THETA * epsilon)
@@ -517,12 +523,21 @@ impl DiagonalTimes {
 /// [`TransferBuild::Direct`] stays a named setting and the tests' trusted path.
 pub const DEFAULT_DIAGONAL_BUILD: TransferBuild = TransferBuild::Interpolated;
 
+/// The default damping factor of the diagonal form's bound in f64: S6's, e^{Im(k)(|t| + 2a)}
+/// (proposal §3.6, "Complex k"). Helmholtz CH5.1c2 ran CH5.1c1's [`DampingFactor::RADII`],
+/// e^{Im(k) 2a}, in the FMM on three machine classes: it takes cases outside ε and the 100 ε
+/// box that S6's factor keeps within them, so S6's stays the default
+/// (tetraleaf-validate/results/helmholtz-ch5-1c2.md §3).
+pub const DEFAULT_DIAGONAL_DAMPING: DampingFactor = DampingFactor::S6;
+
 /// The diagonal settings of the operator (module documentation, "The rule").
 #[derive(Clone, Debug)]
 pub(super) struct DiagonalSettings {
     pub(super) choice: HelmholtzDiagonal,
     /// The transfer functions' build (Helmholtz CH4.2c2), which the rule's constants follow.
     pub(super) build: TransferBuild,
+    /// The bound's damping factor in f64 (Helmholtz CH5.1c2).
+    pub(super) damping: DampingFactor,
     /// The byte budget of a level's scratch on this rank, or `None` for no bound.
     pub(super) budget: Option<usize>,
     /// Each level's distinct V sources, the largest count over the ranks, if known.
@@ -543,12 +558,14 @@ pub(super) struct DiagonalSettings {
 }
 
 impl Default for DiagonalSettings {
-    /// Off (the operator's own default, not the enum's), [`DEFAULT_DIAGONAL_BUILD`], no
+    /// Off (the operator's own default, not the enum's), [`DEFAULT_DIAGONAL_BUILD`],
+    /// [`DEFAULT_DIAGONAL_DAMPING`], no
     /// budget, no source counts, the chunk width by rule, the costs of the ISA and no shapes.
     fn default() -> Self {
         Self {
             choice: HelmholtzDiagonal::Off,
             build: DEFAULT_DIAGONAL_BUILD,
+            damping: DEFAULT_DIAGONAL_DAMPING,
             budget: None,
             sources: None,
             chunk: None,
@@ -783,7 +800,8 @@ pub(super) fn select<T: SimdScalar>(
                 return None;
             }
             let k = k_hat(l);
-            let classes = diagonal_rule_classes::<T>(p, k, epsilon, settings.build);
+            let classes =
+                diagonal_rule_classes::<T>(p, k, epsilon, settings.build, settings.damping);
             if classes.is_empty() {
                 return None;
             }

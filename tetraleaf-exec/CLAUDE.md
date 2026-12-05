@@ -199,6 +199,8 @@ module docs `helmholtz::operator` unless named):
 - Diagonal form, its build, time rule and timings (CH4.2b1, b2, CH4.2c2, CH4.3b1, b2a, b2c):
   "M2L"; `tests/helmholtz/diagonal.rs`, `check_diagonal` (with `check_interpolated`,
   `check_diagonal_auto`, `check_time_rule_raised`), `check_form_leaves`.
+- The rule's damping factor (CH5.1c2; `DampingFactor`, `DEFAULT_DIAGONAL_DAMPING` S6's, f32 always S6's):
+  `operator_diagonal.rs`; `the_damping_factor_of_the_rule`, `check_diagonal_damping` (`helmholtz_m2l`).
 - V rule after the plan, raised price (CH4.3b2b, b2d): `tests/helmholtz/v_crossover.rs`,
   `check_v_after_plan`, `check_v_raised`.
 - M2L overrides (CH4.4b; `OverrideM2l::Off`, a level's M2L left out, CH2.3f1): `tests/helmholtz/m2l_override.rs`,

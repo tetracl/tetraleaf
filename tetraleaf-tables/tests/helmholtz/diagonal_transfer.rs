@@ -21,14 +21,14 @@
 use tetraleaf_math::{Complex, RealScalar};
 use tetraleaf_ref::Frame;
 use tetraleaf_ref::helmholtz::diagonal::{
-    self as ref_diagonal, BoundConstants, ExtendedLocal, ExtendedM2l, Grid, SignatureWorkspace,
-    THETA, Transfer, class_of, classes,
+    self as ref_diagonal, BoundConstants, DampingFactor, ExtendedLocal, ExtendedM2l, Grid,
+    SignatureWorkspace, THETA, Transfer, class_of, classes,
 };
 use tetraleaf_ref::helmholtz::{Level, Workspace, leaf, rcr};
 use tetraleaf_tables::geometry::{M2L_OFFSET_COUNT, m2l_offset_index, m2l_offsets};
 use tetraleaf_tables::helmholtz::diagonal::{
     CLASS_COUNT, Conversions, DiagonalM2l, LevelBuffers, TransferBuild, class_bounds,
-    interpolation_steps, m2l_level,
+    class_bounds_damped, interpolation_steps, m2l_level,
 };
 use tetraleaf_tables::helmholtz::{DEFAULT_BLOCK_BUDGET, HelmholtzTables};
 use tetraleaf_tables::parts::Serial;
@@ -287,6 +287,36 @@ fn the_build_in_parts_the_bytes_and_the_bounds() {
     }
     // The nearest classes bound the farthest.
     assert!(bounds[0] > bounds[CLASS_COUNT - 1]);
+}
+
+/// The bounds under a damping factor (Helmholtz CH5.1c2): S6's factor is `class_bounds` bit for bit,
+/// each class's bound under the factor of the radii is ref's `bound_damped` and at most S6's (below it
+/// for complex k), and for real k every factor gives the same bits.
+#[test]
+fn class_bounds_under_a_damping_factor() {
+    let a = 3f64.sqrt();
+    for (k, p) in [
+        (C::new(8.0, 0.0), 14),
+        (C::new(8.0, 0.8), 14),
+        (C::new(20.0, 6.0), 30),
+    ] {
+        for constants in [BoundConstants::F64, BoundConstants::F64_INTERPOLATED] {
+            let s6 = class_bounds(p, k, constants);
+            let damped = class_bounds_damped(p, k, constants, DampingFactor::S6);
+            let radii = class_bounds_damped(p, k, constants, DampingFactor::RADII);
+            for (c, class) in classes().iter().enumerate() {
+                assert_eq!(s6[c].to_bits(), damped[c].to_bits(), "class {c}");
+                let t = 2.0 * f64::from(class.squared_distance).sqrt();
+                let e = ref_diagonal::bound_damped(k, t, a, p, constants, DampingFactor::RADII);
+                assert_eq!(radii[c].to_bits(), e.to_bits(), "class {c}");
+                if k.im == 0.0 {
+                    assert_eq!(radii[c].to_bits(), s6[c].to_bits(), "class {c}");
+                } else {
+                    assert!(radii[c] < s6[c], "class {c}");
+                }
+            }
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------------------

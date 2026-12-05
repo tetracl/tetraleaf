@@ -136,15 +136,15 @@ use tetraleaf_tables::helmholtz::store::{TableBuild, TableStore};
 use thiserror::Error;
 
 use super::{
-    ChargeKind, Charges, DEFAULT_DENSE_BUDGET, DEFAULT_DIAGONAL_BUILD, DIAGONAL_COST_CONSTANTS,
-    DegreeError, DegreeRule, Degrees, Densities, DensityError, DiagonalCosts, DiagonalShape,
-    HelmholtzDiagonal, HelmholtzM2l, HelmholtzOperator, HelmholtzPhiStep, LevelShape, M2lOverride,
-    OperatorError, Output, OverrideError, PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit,
-    Pruning, PruningError, RcrSplit, Regime, TableTimings, TransferBuild, Wavenumber,
-    WavenumberKind, YUKAWA_M2L_COST_CONSTANTS, YukawaM2lCosts, auto_batched_max_degree,
-    auto_batched_min_columns, auto_plane_wave_min_degree, auto_yukawa_batched_max_degree,
-    auto_yukawa_batched_min_columns, diagonal_costs, min_leaf_level, offset_class, pruned_levels,
-    yukawa_m2l_costs,
+    ChargeKind, Charges, DEFAULT_DENSE_BUDGET, DEFAULT_DIAGONAL_BUILD, DEFAULT_DIAGONAL_DAMPING,
+    DIAGONAL_COST_CONSTANTS, DampingFactor, DegreeError, DegreeRule, Degrees, Densities,
+    DensityError, DiagonalCosts, DiagonalShape, HelmholtzDiagonal, HelmholtzM2l, HelmholtzOperator,
+    HelmholtzPhiStep, LevelShape, M2lOverride, OperatorError, Output, OverrideError,
+    PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit, Pruning, PruningError, RcrSplit, Regime,
+    TableTimings, TransferBuild, Wavenumber, WavenumberKind, YUKAWA_M2L_COST_CONSTANTS,
+    YukawaM2lCosts, auto_batched_max_degree, auto_batched_min_columns, auto_plane_wave_min_degree,
+    auto_yukawa_batched_max_degree, auto_yukawa_batched_min_columns, diagonal_costs,
+    min_leaf_level, offset_class, pruned_levels, yukawa_m2l_costs,
 };
 use crate::fmm::{FmmError, PointSet, SettingsError};
 use crate::geometry::{Domain, radius};
@@ -550,6 +550,7 @@ pub struct HelmholtzFmmBuilder {
     rcr_budget: usize,
     diagonal: HelmholtzDiagonal,
     diagonal_build: TransferBuild,
+    diagonal_damping: DampingFactor,
     diagonal_costs: Option<DiagonalCosts>,
     yukawa_m2l_costs: Option<YukawaM2lCosts>,
     v_costs: Option<VCosts>,
@@ -622,6 +623,7 @@ impl HelmholtzFmmBuilder {
             rcr_budget: DEFAULT_RCR_NODE_BUDGET,
             diagonal: HelmholtzDiagonal::Auto,
             diagonal_build: DEFAULT_DIAGONAL_BUILD,
+            diagonal_damping: DEFAULT_DIAGONAL_DAMPING,
             diagonal_costs: None,
             yukawa_m2l_costs: None,
             v_costs: None,
@@ -1030,6 +1032,16 @@ impl HelmholtzFmmBuilder {
     /// the build's constants.
     pub fn diagonal_build(mut self, build: TransferBuild) -> Self {
         self.diagonal_build = build;
+        self
+    }
+
+    /// The damping factor of the diagonal form's bound in f64 (default [`DEFAULT_DIAGONAL_DAMPING`],
+    /// S6's e^{Im(k)(|t| + 2a)}; Helmholtz CH5.1c2; `HelmholtzOperator::with_diagonal_damping`):
+    /// `DampingFactor::RADII`, e^{Im(k) 2a} (CH5.1c1's fit in the input-relative measure), takes more
+    /// classes on damped levels. A constant of the build, the same on every rank; f32 reads S6's, and
+    /// real k is the same under every factor.
+    pub fn diagonal_damping(mut self, damping: DampingFactor) -> Self {
+        self.diagonal_damping = damping;
         self
     }
 
@@ -1824,6 +1836,7 @@ impl HelmholtzFmmBuilder {
         .with_yukawa_m2l_costs(Some(yukawa_costs))
         .with_diagonal_chunk(self.diagonal_chunk)
         .with_diagonal_build(self.diagonal_build)
+        .with_diagonal_damping(self.diagonal_damping)
         .with_diagonal(self.diagonal)
         .with_phi_step(self.phi_step)
         .with_m2l_overrides(self.m2l_overrides.clone())
