@@ -249,6 +249,9 @@ the full table from `ch5-1c1-tables.py worst`):
 
 ## 8. Questions for sign-off
 
+Signed off 2026-12-05 on #305: "Q1-4 as rexommended" (every question as recommended). Question 3 is applied in
+the same PR (proposal §3.6 "Complex k", Appendix A); questions 1, 2 and 4 are on the roadmap's CH5.1c2.
+
 1. **The reading of "within 2E".** The roadmap's CH5.1c1 and the plan ask every point within 2E; at c = 1 the
    fit is bound by the farthest corners' undamped rows (β_a = 2.24 at β_t = 0, from one floor row at x_a = 0.43),
    which no damping factor mends (§3). *Recommended*: read it as within 2 c E_d with c = 1.25, the near-real

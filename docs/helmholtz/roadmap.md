@@ -985,15 +985,18 @@ CH4.8a, CH4.8b and H4.G condensed at its second run (2026-11-25), in full in `gi
   `tetraleaf-validate/results/helmholtz-ch5-1c1.md`. Over 896 damped units (S6's and the damped W1 grid's levels at
   CH5.1b's degrees) the radii's factor e^{Im(k) 2a} fits (β_a 0.898 at β_t = 0) and takes 15,734 classes against S6's
   11,291 (16,669 within ε), none above ε; S6's factor misses the farthest corners in its per-pair norm by up to
-  2.5·10⁵. Recommended for CH5.1c2: (0, 1). Record: `docs/helmholtz/tasks/CH5.1c1.md`.
-- [ ] **CH5.1c2 The damping factor in the FMM, and the sign-off.** *Done when:* CH5.1c1's factor an option
+  2.5·10⁵. Signed off 2026-12-05, "Q1-4 as rexommended": within 2E read as 2 c E_d (c = 1.25), CH5.1c2 confirms
+  e^{Im(k) 2a}, proposal §3.6 amended, C_T and C₀ kept. Record: `docs/helmholtz/tasks/CH5.1c1.md`.
+- [ ] **CH5.1c2 The damping factor in the FMM, and the sign-off.** *Done when:* CH5.1c1's factor e^{Im(k) 2a}
+  (signed off 2026-12-05 for confirmation, #305's question 2; the pair reading within 2 c E_d, c = 1.25, its
+  question 1) an option
   of the diagonal rule (f64; f32 keeps S6's factor), confirmed in the FMM on damped W1, W1@16 and W2 (both
   densities, D1's six ε): the errors within the 1.1 ratio of RCR's (the form off), within ε and the 100 ε box,
   on AVX-512, AVX2 (Kathleen) and NEON (locust), whose time rule reads it; the classes and times it gains;
   for sign-off as the default. Also CH5.1c's second Also (where every level's degree at ε/1000 does worse than
   at ε/100, W1 500 + 10i at 10⁻⁶: the error source that binds at the finest tolerances). Also (CH5.1c1's report
-  §3 and §7): the real-k cases beside the damped ones, for the farthest corners' undamped excess (C_T and C₀ about
-  1.17× S6's per pair) in the FMM's measure. *Needs:* CH5.1c1.
+  §3 and §7; #305's question 4, C_T and C₀ kept): the real-k cases beside the damped ones, for the farthest
+  corners' undamped excess (C_T about 1.17× and C₀ about 1.5× S6's per pair) in the FMM's measure. *Needs:* CH5.1c1.
   *Machines:* Kathleen, locust. *Sign-off.*
 - [ ] **CH5.2 Damping-dependent truncation and bound.** *Done when:* the error within target
   for weakly damped cases. Also (the H4 gate's second run, the user on #262, 2026-11-25: "Accept all (Recommended)"; review 2026-11-25, A12): checked with the

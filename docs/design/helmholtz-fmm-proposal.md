@@ -605,9 +605,20 @@ and the low-frequency levels are CH7.1's.
 **Complex k.** For Im k > 0 the plane waves and the transfer function grow with Im k times
 the box size (Section 5.6). S6 (amended at CH0.6): the per-pair relative error grows like
 e^{Im(k) d} over the pair's source–target distances d, which the bound's factor
-e^{Im(k)(|t| + 2a)} covers at every placement; at η = 1 the bound sends every class to RCR
-from k a = 8 at the calibrated p while the measurement fails few, and such levels are pruned
-at 10⁻³ and 10⁻⁴ (Section 5.5).
+e^{Im(k)(|t| + 2a)} covers at S6's placements (uniform, corners, W1 patches); at η = 1 the bound
+sends every class to RCR from k a = 8 at the calibrated p while the measurement fails few, and
+such levels are pruned at 10⁻³ and 10⁻⁴ (Section 5.5). (Amended at CH5.1c1.) With the sources
+and the targets in clusters at their boxes' farthest corners the signature and the target's
+waves grow by e^{Im(k) a} each in the same direction, so the per-pair rounding grows like
+e^{Im(k)(|t| + 4a)} and S6's factor falls short of its own per-pair norm by up to 2.5·10⁵
+(`tetraleaf-validate/results/helmholtz-ch5-1c1.md` §2). The rule is judged instead by the
+input-relative measure per pair (the difference over the charges' undamped field, CH1.3c's
+weighting) and by the FMM's errors: in the first the factor of the radii alone, e^{Im(k) 2a},
+covers every damped pair over S6's damped units and the FMM's levels on damped W1 (fitted
+exponent 0.90 × Im(k) 2a) and takes about 40 % more classes than S6's factor, none above ε;
+CH5.1c2 confirms it in the FMM before it replaces S6's factor. The farthest corners also ask
+C_T about 1.17× and C₀ about 1.5× S6's without damping, within the FMM's margin of 16 (CH4.3a);
+the constants stay.
 
 **Regimes.** Per level the classifier assigns one regime from (κ_r(l), κ_i(l)), the
 tolerance and the calibration:
@@ -2310,6 +2321,13 @@ these.
   three machine classes and the cost); Section 5.6 (the degrees read the damping through that term; the
   damped bound under them CH5.1c's). Questions 2 (c₂ = 0.10) and 3 (the term's tightening kept at
   Im kD ≈ 1) are in the term's constants; question 4 (two notes for CH5.1c) is on the roadmap.
+- **Amended at CH5.1c1, 2026-12-05** (`tetraleaf-validate/results/helmholtz-ch5-1c1.md` §8; PR #305, its
+  questions 1–4, signed off by the user, "Q1-4 as rexommended"): Section 3.6, "Complex k" (S6's factor
+  covers S6's placements, not clusters at the farthest corners, where the per-pair rounding grows like
+  e^{Im(k)(|t| + 4a)}; the rule judged by the input-relative measure per pair and the FMM's errors; the
+  radii's factor e^{Im(k) 2a} fitted there, CH5.1c2 to confirm it; C_T and C₀ kept). Question 1 (within 2E
+  read as within 2 c E_d, c = 1.25) and question 2 (CH5.1c2 confirms e^{Im(k) 2a}) are on the roadmap's
+  CH5.1c2; question 4 (C_T and C₀ unchanged, the real-k cases in CH5.1c2) too.
 
 ## Appendix B. The stability check behind Section 3.6
 

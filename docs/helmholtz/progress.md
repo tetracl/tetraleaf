@@ -6970,8 +6970,9 @@ request, using this template:
   module and test need no MPI), so the MPI script was not run. A self-review by a subagent: one blocking finding
   (the allowance c, outside the plan's "within 2E", not asked), applied as question 1 and recorded in the plan; its
   notes applied (figures, docs, a test that could not fail, the crate's CLAUDE.md).
-- Decisions: none taken; questions for sign-off in the report's §8: (1) "within 2E" read as within 2 c E_d, c = 1.25;
-  (2) the factor CH5.1c2 confirms, recommended e^{Im(k) 2a}; (3) amend proposal §3.6 now; (4) no change to C_T, C₀.
+- Decisions: signed off 2026-12-05 on #305, "Q1-4 as rexommended" (the report's §8, every question as recommended):
+  (1) "within 2E" read as within 2 c E_d, c = 1.25; (2) CH5.1c2 confirms e^{Im(k) 2a}; (3) proposal §3.6 "Complex k"
+  amended in this PR, with its Appendix A line; (4) no change to C_T, C₀ (CH5.1c2 runs the real-k cases).
 - Laplace: not touched (a validate module, its example and test, scripts, documents).
 - Follow-ups: CH5.1c2 (its line: the factor as signed off, the FMM on three classes, the real-k cases beside the
   damped for question 4, CH5.1c's second Also). Next CH5.1c2.

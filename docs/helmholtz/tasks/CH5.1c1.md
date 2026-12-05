@@ -124,6 +124,10 @@ The report's §8, for sign-off: (1) the reading of "within 2E" as within 2 c E_d
 confirms (recommended the model's e^{Im(k) 2a}); (3) amending proposal §3.6's "covers at every placement"; (4) the
 farthest corners' undamped excess (no change recommended, CH5.1c2's real-k cases).
 
+Signed off 2026-12-05 on #305, the user: "Q1-4 as rexommended". Applied: proposal §3.6 "Complex k" amended
+and its Appendix A line (question 3); CH5.1c2's roadmap line names the factor e^{Im(k) 2a} (question 2), the
+reading within 2 c E_d, c = 1.25 (question 1) and the real-k cases with C_T and C₀ unchanged (question 4).
+
 ## Self-review
 A subagent (plan, proposal §2 and §10, the branch): one blocking finding, applied (the allowance c and the
 model-over-fit choice recorded here and made question 1 and 2's text); its notes applied: the report's degree
