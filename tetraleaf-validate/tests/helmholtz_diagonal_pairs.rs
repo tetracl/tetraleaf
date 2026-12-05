@@ -1,7 +1,9 @@
 //! The pair study of the diagonal form's damping factor (Helmholtz CH5.1c1,
 //! `tetraleaf_validate::helmholtz_diagonal_pairs`; docs/helmholtz/tasks/CH5.1c1.md). No MPI.
 //!
-//! Error measures: the factor's arithmetic against ref's `bound` to 10⁻¹⁰ relative (the exponent e^x rounds); the harness
+//! Error measures: the factor's arithmetic against ref's `bound` to 10⁻¹⁰ relative (the exponent e^x rounds),
+//! and the Hankel term without the factor against its direct maximum by `tetraleaf_math::radial::hankel_h` to
+//! 10⁻¹⁰ relative; the harness
 //! against CH4.3a's pair study: per pair within 2E of S6's factor (the larger of the relative ℓ2
 //! errors of φ̃ and ∇φ̃ against RCR, `PairRow::per_pair`); the input-relative error of real k equal
 //! to the per-pair one up to the ratio of RCR's field to the direct sum's (within 10 %).
@@ -11,6 +13,7 @@ use tetraleaf_exec::helmholtz::{
     DEFAULT_PRUNING_THRESHOLD, DegreeRule, TransferBuild, Wavenumber, pruned_levels,
 };
 use tetraleaf_math::Complex;
+use tetraleaf_math::radial::hankel_h;
 use tetraleaf_octree::PhysicalBox;
 use tetraleaf_ref::helmholtz::diagonal::{BoundConstants, bound, classes};
 use tetraleaf_validate::helmholtz_diagonal_pairs::{
@@ -18,8 +21,22 @@ use tetraleaf_validate::helmholtz_diagonal_pairs::{
     measure, pruned, s6_units, undamped_term, units, w1_units,
 };
 
-/// The factor's arithmetic: E_d at (1, 1) is ref's bound, at (0, 0) E′; real k leaves every form
-/// equal; the least exponent makes the measured value 2 E_d where it binds.
+/// C_T u |z| max_{j ≤ 2p} (2j + 1)|h_j(z)| directly: the Hankel term of the bound without its damping
+/// factor (CH4.3a's E′ − C₀ u), by `hankel_h` (scaled by e^{Im z}, undone here).
+fn direct_term(z: Complex<f64>, p: usize, c_t: f64, u: f64) -> f64 {
+    let mut h = vec![Complex::new(0.0, 0.0); 2 * p + 1];
+    hankel_h(z, 1.0, &mut h, None);
+    let undo = (-z.im).exp();
+    let max = h
+        .iter()
+        .enumerate()
+        .map(|(j, v)| (2 * j + 1) as f64 * v.norm() * undo)
+        .fold(0.0, f64::max);
+    c_t * u * z.norm() * max
+}
+
+/// The factor's arithmetic: E_d at (1, 1) is ref's bound, at (0, 0) E′ (its Hankel term against the
+/// direct maximum); the least exponent makes the measured value 2 E_d where it binds.
 #[test]
 fn the_factor_arithmetic() {
     let constants = BoundConstants::F64_INTERPOLATED;
@@ -35,8 +52,9 @@ fn the_factor_arithmetic() {
             let (x_t, x_a) = (k.im * t, k.im * 2.0 * a);
             let tau = undamped_term(e, floor, x_t + x_a);
             let e_u = tau + floor;
-            let real = bound(Complex::new(k.re, 0.0), t, a, p, constants);
             assert!(tau > 0.0 && tau.is_finite());
+            let direct = direct_term(k * t, p, constants.c_t, constants.unit_roundoff);
+            assert!((tau / direct - 1.0).abs() < 1e-10, "{tau} {direct}");
             let row = PairRow {
                 class: 0,
                 distance: t,
@@ -55,8 +73,6 @@ fn the_factor_arithmetic() {
             );
             assert_eq!(row.bound(0.0, 0.0), e_u);
             assert!(row.bound(0.5, 0.5) <= e && row.bound(0.5, 0.5) >= e_u);
-            // The damped Hankel term is not the real one: the undamped bound is not real k's.
-            assert!(real > floor);
             // Binding: measured = 2 E_d at the least exponent.
             let measured = 10.0 * e_u;
             let y = least_radii_exponent(measured, tau, floor, 0.3 * x_t, x_a);
@@ -202,7 +218,10 @@ fn the_harness_against_ch4_3a() {
     };
     for (_, _, row) in measure(real, &builds[1..], &placements[..1], 11) {
         assert!(row.per_pair <= 2.0 * row.bound(1.0, 1.0));
-        assert_eq!(row.x_radii, 0.0);
+        // Real k: no exponent, so every form is the same bound, S6's real-k E.
+        assert_eq!((row.x_distance, row.x_radii), (0.0, 0.0));
+        assert_eq!(row.bound(0.0, 0.0), row.bound(1.0, 1.0));
+        assert_eq!(row.bound(0.3, 2.0), row.bound(1.0, 1.0));
         let ratio = row.input / row.per_pair;
         assert!(row.extended || (0.9..1.1).contains(&ratio), "{row:?}");
     }

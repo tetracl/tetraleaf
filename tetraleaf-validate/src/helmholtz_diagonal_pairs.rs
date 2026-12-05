@@ -341,7 +341,7 @@ impl Placement {
             ),
             Self::Far => {
                 // The source corner away from t, the target corner beyond it; a zero component
-                // takes −1 at the source and +1 at the target, so the two are 2 apart there.
+                // takes +1 at the source and −1 at the target, so the two are 2 apart there.
                 let away: [f64; 3] = core::array::from_fn(|i| if t[i] > 0.0 { -1.0 } else { 1.0 });
                 let source_corner = away;
                 let target_corner: [f64; 3] = core::array::from_fn(|i| t[i] - away[i]);
@@ -396,7 +396,9 @@ pub struct PairRow {
     /// |t| in half-widths.
     pub distance: f64,
     /// E′ − C₀ u: the bound's Hankel term of the build's constants without the damping factor and
-    /// without the floor (kept apart from the floor, so that no difference of the two rounds it away).
+    /// without the floor, kept apart from the floor so that the rows never form E′ − C₀ u from E′ (it is
+    /// formed once, as (E − C₀ u) e^{−x}, which rounds only where the term with S6's factor lies below
+    /// about u C₀ u).
     pub term: f64,
     /// The floor C₀ u.
     pub floor: f64,

@@ -42,6 +42,13 @@ A pair study recommends; the FMM confirms before a PR asks to adopt a rule (the 
   (a margin in the exponent). Also reported: the per-pair relative error within 2E under S6's factor (the
   check that the harness reproduces CH4.3a), and the classes each form takes against the classes whose
   input-relative error is within ε (CH4.3a §5's columns).
+- **As run (after the results; the report §3, §4, questions 1 and 2).** Two departures from the above. (1) The
+  `Far` placement shows rounding no damping factor answers for: where S6's factor is near 1 it measures up to
+  2.33 E′ (C_T about 1.17×) and 605 u at E's floor (C₀ about 1.5×), real k as much as damped; at c = 1 one floor row
+  at x_a = 0.43 asks β_a = 2.24. The fit therefore allows measured ≤ 2 c E_d with c = 1.25 (the near-real excess
+  rounded up to 0.25), for sign-off as the reading of "within 2E" (question 1). (2) The candidates are rounded up
+  to 0.05, not 0.1, and the report recommends the model's (0, 1) over the candidate that takes the most classes
+  ((0, 0.90), 0.8 % more) for its margin (question 2).
 
 ## The units
 - **S6's damped units** (`spikes/diagonal/SPIKE_REPORT.md` §1.4): η = Im k / Re k = 0.1 and 1, k a = 2^{j/2}
@@ -109,7 +116,20 @@ docs; validate's own checks). No MPI executable changes (the module and example 
   finding the fit must not cover. The double-double re-read near E's floor is slow at large p.
 
 ## Pending runs
-(filled at step 6)
+None. Kathleen job 688123 (node-c11a-019, 2026-12-05 10:04–10:07, 173 s, 40 threads; `2bcbe48d`): `smoke` and
+`pairs`, 896 units, 121,856 rows, none non-finite. Raw output in `~/projects/fmm-archive/kathleen/runs/ch5-1c1/`.
 
 ## Open questions
-(filled when they arise)
+The report's §8, for sign-off: (1) the reading of "within 2E" as within 2 c E_d, c = 1.25; (2) the factor CH5.1c2
+confirms (recommended the model's e^{Im(k) 2a}); (3) amending proposal §3.6's "covers at every placement"; (4) the
+farthest corners' undamped excess (no change recommended, CH5.1c2's real-k cases).
+
+## Self-review
+A subagent (plan, proposal §2 and §10, the branch): one blocking finding, applied (the allowance c and the
+model-over-fit choice recorded here and made question 1 and 2's text); its notes applied: the report's degree
+ranges, E′'s worst under-prediction (2.5·10¹⁴), the 62 `Uniform` rows (11 read in double-double, all within 2E
+input-relative), the binding rows' order and the floor-level binding row, the floor row's exponent (1.33), C₀'s 1.5×
+apart from C_T's 1.17×, the margin's wording, "origins" for levels, the `Far` rows the rule would take (4,487 at
+E ≤ θ·10⁻³); the module's comment on `Far`'s zero components and `term`'s docs; the test's E′ against a direct
+maximum by `hankel_h` and real k's forms; the example's Cargo.toml comment; `tetraleaf-validate/CLAUDE.md`'s Map,
+example list, Features and Tests lines.
