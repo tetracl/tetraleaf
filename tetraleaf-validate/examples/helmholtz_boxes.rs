@@ -9,7 +9,17 @@
 //!     [--rule calibrated|ch3-3|ch4-3c2|ch4-3c3|ch4-8b|ch2-3d1|γ,α,β,C,a,b,d[,cap[,margin]]] [--threads t]
 //!     [--pruning off|default|θ,…] [--yukawa c,c₂] [--yukawa-v before|chosen]
 //!     [--p2p auto|reference|<isa>] [--m2l-off l,…] [--complex real|larger|tightened|scaled:c,c₂,F]
+//!     [--diagonal off|default|s6|radii|β_t:β_a,…]
 //! ```
+//!
+//! Helmholtz CH5.1c2: `--diagonal off|default|s6|radii|β_t:β_a,…` runs every ε, M2L and pruning under
+//! each diagonal setting in turn, the first first (as `--pruning`): `off` the diagonal form off
+//! (`HelmholtzDiagonal::Off`: its levels on RCR, the 1.1 ratio's reference), `default` the setting's own
+//! (unnamed, the only one), `s6`, `radii` and `β_t:β_a` the setting's form with the bound's damping factor
+//! e^{Im(k)(β_t |t| + β_a 2a)} (`DampingFactor::S6`, `RADII`, or the exponents named;
+//! `HelmholtzFmmBuilder::diagonal_damping`); the column "run" ends `, form off`, `, form s6`, `, form
+//! radii` or `, form β_t:β_a`. Below the table each run's diagonal classes by level (`- classes, <run>:
+//! c₂ c₃ …`, from level 0, `Row::diagonal_classes`), beside its regimes.
 //!
 //! Helmholtz CH5.1b: `--complex real|larger|tightened|scaled:c,c₂,F` runs `--rule`'s rule (default:
 //! the default's) with complex k's degrees read as named (`DegreeRule::complex`: `real` p(Re(k) a, ε),
@@ -118,8 +128,8 @@ use std::time::Instant;
 use mpi::Threading;
 use mpi::traits::*;
 use tetraleaf_exec::helmholtz::{
-    ChargeKind, ComplexDegrees, ComplexTerm, DegreeRule, Degrees, HelmholtzM2l, M2lOverride,
-    OverrideM2l, Pruning, Wavenumber, YukawaTerm, YukawaVPrice,
+    ChargeKind, ComplexDegrees, ComplexTerm, DampingFactor, DegreeRule, Degrees, HelmholtzDiagonal,
+    HelmholtzM2l, M2lOverride, OverrideM2l, Pruning, Wavenumber, YukawaTerm, YukawaVPrice,
 };
 use tetraleaf_exec::operator::P2pChoice;
 use tetraleaf_math::Complex;
@@ -197,6 +207,33 @@ struct Arguments {
     /// `--m2l-off l,…` (Helmholtz CH2.3f1): the levels whose M2L every run leaves out
     /// (`OverrideM2l::Off`).
     m2l_off: Vec<usize>,
+    /// `--diagonal off|default|s6|radii|β_t:β_a,…` (Helmholtz CH5.1c2): the diagonal settings, each
+    /// run in turn.
+    forms: Vec<Form>,
+}
+
+/// A diagonal setting of a run (`--diagonal`, Helmholtz CH5.1c2).
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Form {
+    /// The setting's own (`Case::new`'s or `Case::defaults`').
+    Default,
+    /// The diagonal form off.
+    Off,
+    /// The setting's form with this damping factor.
+    Damping(DampingFactor),
+}
+
+impl Form {
+    /// The label's part: empty for the default.
+    fn label(self) -> String {
+        match self {
+            Form::Default => String::new(),
+            Form::Off => ", form off".into(),
+            Form::Damping(DampingFactor::S6) => ", form s6".into(),
+            Form::Damping(DampingFactor::RADII) => ", form radii".into(),
+            Form::Damping(d) => format!(", form {}:{}", d.distance, d.radii),
+        }
+    }
 }
 
 /// The FMM's settings of a run (`--m2l`).
@@ -239,7 +276,8 @@ fn arguments() -> Arguments {
              [--per-box s] [--full-max n] \
              [--rule calibrated|ch3-3|ch4-3c2|ch4-3c3|ch4-8b|ch2-3d1|γ,α,β,C,a,b,d[,cap[,margin]]] [--threads t] \
              [--pruning off|default|θ,…] [--yukawa c,c₂] [--yukawa-v before|chosen] \
-             [--p2p auto|reference|<isa>] [--m2l-off l,…] [--complex real|larger|tightened|scaled:c,c₂,F]; got {args:?}"
+             [--p2p auto|reference|<isa>] [--m2l-off l,…] [--complex real|larger|tightened|scaled:c,c₂,F] \
+             [--diagonal off|default|s6|radii|β_t:β_a,…]; got {args:?}"
         );
         std::process::exit(2);
     };
@@ -277,6 +315,7 @@ fn arguments() -> Arguments {
         yukawa_v: None,
         p2p: None,
         m2l_off: Vec::new(),
+        forms: vec![Form::Default],
     };
     let mut rest = &args[..];
     loop {
@@ -541,6 +580,34 @@ fn arguments() -> Arguments {
                 .map(|v| parsed.m2l_off = v)
                 .is_some(),
             "--threads" => value.parse().map(|v| parsed.threads = v).is_ok(),
+            "--diagonal" => value
+                .split(',')
+                .map(|v| match v {
+                    "off" => Some(Form::Off),
+                    "default" => Some(Form::Default),
+                    "s6" => Some(Form::Damping(DampingFactor::S6)),
+                    "radii" => Some(Form::Damping(DampingFactor::RADII)),
+                    exponents => match exponents
+                        .split(':')
+                        .map(|x| x.parse::<f64>().ok().filter(|x| x.is_finite()))
+                        .collect::<Option<Vec<f64>>>()
+                        .as_deref()
+                    {
+                        Some(&[distance, radii]) => {
+                            Some(Form::Damping(DampingFactor { distance, radii }))
+                        }
+                        _ => None,
+                    },
+                })
+                .collect::<Option<Vec<_>>>()
+                .filter(|forms| {
+                    forms
+                        .iter()
+                        .enumerate()
+                        .all(|(i, f)| !forms[..i].contains(f))
+                })
+                .map(|forms| parsed.forms = forms)
+                .is_some(),
             _ => false,
         };
         if !ok {
@@ -933,6 +1000,7 @@ fn class_decades(
         k_hat(row, k, l),
         eps,
         row.diagonal_build_kind,
+        row.diagonal_damping,
     );
     let mut decades: [Vec<usize>; 3] = Default::default();
     let mut failing = 0;
@@ -983,9 +1051,10 @@ fn main() {
         std::process::exit(2);
     }
     let workload = Workload::from_name(&args.workload, args.kd).expect("checked");
-    let (eps, setting, pruning) = (args.eps[0], args.m2l[0], args.prunings[0]);
-    // A run's label: ε, the setting and, where named, the pruning (Helmholtz CH2.3c).
-    let label = |eps: f64, setting: Setting, pruning: Option<Pruning>| {
+    let (eps, setting, pruning, form) = (args.eps[0], args.m2l[0], args.prunings[0], args.forms[0]);
+    // A run's label: ε, the setting and, where named, the pruning (Helmholtz CH2.3c) and the diagonal
+    // setting (Helmholtz CH5.1c2).
+    let label = |eps: f64, setting: Setting, pruning: Option<Pruning>, form: Form| {
         let prune = match pruning {
             Some(Pruning::Off) => String::new(),
             Some(Pruning::Threshold(theta)) => format!(", θ_D = {theta:e}"),
@@ -1019,8 +1088,9 @@ fn main() {
             }
         };
         format!(
-            "ε = {eps:e}, {}{prune}{price}{off}{p2p}{complex}",
-            setting.name()
+            "ε = {eps:e}, {}{prune}{price}{off}{p2p}{complex}{}",
+            setting.name(),
+            form.label()
         )
     };
     // `--m2l-off`'s overrides (Helmholtz CH2.3f1), but on the levels in `named`.
@@ -1035,7 +1105,7 @@ fn main() {
             })
             .collect()
     };
-    let case_of = |setting: Setting, degrees: Degrees, pruning: Option<Pruning>| {
+    let case_of = |setting: Setting, degrees: Degrees, pruning: Option<Pruning>, form: Form| {
         let mut case = match setting {
             Setting::Rotation => Case::new(workload, (args.kd, args.kim), degrees),
             Setting::Default => Case {
@@ -1057,9 +1127,14 @@ fn main() {
             case.p2p = p2p;
         }
         case.m2l_overrides = off_overrides(&[]);
+        match form {
+            Form::Default => {}
+            Form::Off => case.diagonal = HelmholtzDiagonal::Off,
+            Form::Damping(damping) => case.diagonal_damping = Some(damping),
+        }
         case
     };
-    let mut case = case_of(setting, Degrees::Tolerance(eps), pruning);
+    let mut case = case_of(setting, Degrees::Tolerance(eps), pruning, form);
     let setup = Instant::now();
     let problem = Problem::new(&case);
     let n = problem.len();
@@ -1114,7 +1189,7 @@ fn main() {
 
     // The first run fixes the grid of the box measure, and so the per-box sample.
     let first = measure(
-        label(eps, setting, pruning),
+        label(eps, setting, pruning, form),
         eps,
         &case,
         &problem,
@@ -1292,25 +1367,34 @@ fn main() {
     for &other_eps in &args.eps {
         for &other in &args.m2l {
             for &other_pruning in &args.prunings {
-                if (other_eps, other, other_pruning) == (eps, setting, pruning) {
-                    continue;
+                for &other_form in &args.forms {
+                    if (other_eps, other, other_pruning, other_form)
+                        == (eps, setting, pruning, form)
+                    {
+                        continue;
+                    }
+                    let other_case = Case {
+                        domain: case.domain,
+                        max_points_per_leaf: case.max_points_per_leaf,
+                        ..case_of(
+                            other,
+                            Degrees::Tolerance(other_eps),
+                            other_pruning,
+                            other_form,
+                        )
+                    };
+                    runs.push(measure(
+                        label(other_eps, other, other_pruning, other_form),
+                        other_eps,
+                        &other_case,
+                        &problem,
+                        &oracle,
+                        &reference,
+                        Some(&grid),
+                        args.threads,
+                        &world,
+                    ));
                 }
-                let other_case = Case {
-                    domain: case.domain,
-                    max_points_per_leaf: case.max_points_per_leaf,
-                    ..case_of(other, Degrees::Tolerance(other_eps), other_pruning)
-                };
-                runs.push(measure(
-                    label(other_eps, other, other_pruning),
-                    other_eps,
-                    &other_case,
-                    &problem,
-                    &oracle,
-                    &reference,
-                    Some(&grid),
-                    args.threads,
-                    &world,
-                ));
             }
         }
     }
@@ -1489,6 +1573,17 @@ fn main() {
     for m in std::iter::once(&base).chain(&runs).chain(&m2l_runs) {
         let letters: String = m.run.row.regimes.iter().map(|r| r.letter()).collect();
         println!("- regimes, {}: {letters}", m.label);
+    }
+    // Each run's diagonal classes by level (Helmholtz CH5.1c2), a line each below the regimes.
+    for m in std::iter::once(&base).chain(&runs).chain(&m2l_runs) {
+        let classes: Vec<String> = m
+            .run
+            .row
+            .diagonal_classes
+            .iter()
+            .map(|c| c.to_string())
+            .collect();
+        println!("- classes, {}: {}", m.label, classes.join(" "));
     }
 
     // The levels as run (Helmholtz CH4.4b).

@@ -99,8 +99,8 @@ use mpi::collective::SystemOperation;
 use mpi::traits::CommunicatorCollectives;
 use tetraleaf_exec::geometry::{Domain, radius};
 use tetraleaf_exec::helmholtz::{
-    ChargeKind, Charges, DEFAULT_DENSE_BUDGET, DEFAULT_DIAGONAL_BUILD, DegreeRule, Degrees,
-    DiagonalCosts, DiagonalCounts, DiagonalTimes, HelmholtzDiagonal, HelmholtzFmm,
+    ChargeKind, Charges, DEFAULT_DENSE_BUDGET, DEFAULT_DIAGONAL_BUILD, DampingFactor, DegreeRule,
+    Degrees, DiagonalCosts, DiagonalCounts, DiagonalTimes, HelmholtzDiagonal, HelmholtzFmm,
     HelmholtzFmmBuilder, HelmholtzFmmError, HelmholtzM2l, HelmholtzPhiStep, LevelShape,
     M2lOverride, Output, PlaneWaveCounts, PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit,
     PlaneWaveTimes, Pruning, RcrSplit, Regime, TableStores, TransferBuild, VAfterPlan, VCosts,
@@ -243,6 +243,10 @@ pub struct Case {
     /// Helmholtz CH4.2c2; [`TransferBuild::Direct`] in [`Case::new`], named always, so that
     /// CH4.2b2's runs repeat; the library's default is interpolated since CH4.2c2's sign-off).
     pub diagonal_build: TransferBuild,
+    /// The damping factor of the diagonal form's bound in f64 (`HelmholtzFmmBuilder::diagonal_damping`,
+    /// Helmholtz CH5.1c2; [`DampingFactor::S6`] in [`Case::new`], named so that the earlier reports'
+    /// runs repeat whatever the library's default; `None` the library's, in [`Case::defaults`]).
+    pub diagonal_damping: Option<DampingFactor>,
     /// The φ step of the diagonal form's conversions (`HelmholtzFmmBuilder::phi_step`, Helmholtz
     /// CH4.6a2; [`HelmholtzPhiStep::Product`] in [`Case::new`] and [`Case::defaults`], the
     /// library's default, named always; `RustFft` with the feature `rustfft`).
@@ -348,6 +352,7 @@ impl Case {
             rcr_split: None,
             diagonal: HelmholtzDiagonal::Off,
             diagonal_build: TransferBuild::Direct,
+            diagonal_damping: Some(DampingFactor::S6),
             phi_step: HelmholtzPhiStep::Product,
             diagonal_costs: None,
             v_after_plan: VAfterPlan::Off,
@@ -363,7 +368,7 @@ impl Case {
     /// A case of [`Case::new`]'s charges, samples and seed under the library's defaults, every
     /// setting `HelmholtzFmmBuilder::new`'s (Helmholtz CH4.4a): M2L by [`HelmholtzM2l::Auto`],
     /// the diagonal form's time rule ([`HelmholtzDiagonal::Auto`]) with the library's
-    /// [`DEFAULT_DIAGONAL_BUILD`], the V, W and X rules of the cost model; every other setting
+    /// [`DEFAULT_DIAGONAL_BUILD`] and damping factor, the V, W and X rules of the cost model; every other setting
     /// is already the library's in [`Case::new`] (`None`, or the builder's own value).
     /// [`Case::new`] keeps its named settings so that the earlier reports' runs repeat.
     pub fn defaults(workload: Workload, k: (f64, f64), degrees: Degrees) -> Self {
@@ -371,6 +376,7 @@ impl Case {
             m2l: HelmholtzM2l::Auto,
             diagonal: HelmholtzDiagonal::Auto,
             diagonal_build: DEFAULT_DIAGONAL_BUILD,
+            diagonal_damping: None,
             near_v: VNear::CostModel,
             near_wx: WxNear::CostModel,
             pruning: None,
@@ -1166,6 +1172,9 @@ pub struct Row {
     /// Each level's regime of proposal §3.6, D, L or H (`HelmholtzFmm::regimes`; Helmholtz
     /// CH5.1a).
     pub regimes: Vec<Regime>,
+    /// The diagonal form's bound's damping factor as built (Helmholtz CH5.1c2;
+    /// `HelmholtzOperator::diagonal_damping`).
+    pub diagonal_damping: DampingFactor,
 }
 
 impl Row {
@@ -1504,6 +1513,9 @@ pub fn run_output<C: CommunicatorCollectives>(
     }
     if let Some(split) = case.rcr_split {
         builder = builder.rcr_split(split);
+    }
+    if let Some(damping) = case.diagonal_damping {
+        builder = builder.diagonal_damping(damping);
     }
     builder = builder
         .diagonal(case.diagonal)
@@ -1941,6 +1953,7 @@ pub fn run_output<C: CommunicatorCollectives>(
         errors,
         checksum,
         regimes: fmm.regimes(),
+        diagonal_damping: fmm.operator().diagonal_damping(),
     };
     Ok(Run {
         row,
@@ -1976,9 +1989,13 @@ fn diagonal_model<C: CommunicatorCollectives>(
             let base = op.base_degree(l);
             let shape = shapes.get(l).copied().unwrap_or_default();
             let classes = match epsilon {
-                Some(epsilon) if l >= 2 => {
-                    diagonal_rule_classes::<f64>(p, k_hat, epsilon, op.diagonal_build())
-                }
+                Some(epsilon) if l >= 2 => diagonal_rule_classes::<f64>(
+                    p,
+                    k_hat,
+                    epsilon,
+                    op.diagonal_build(),
+                    op.diagonal_damping(),
+                ),
                 _ => Vec::new(),
             };
             let p_w = match epsilon {

@@ -33,12 +33,12 @@ use mpi::Threading;
 use mpi::topology::SimpleCommunicator;
 use mpi::traits::Communicator;
 use tetraleaf_exec::helmholtz::{
-    ChargeKind, Charges, DEFAULT_C_LEAF, DEFAULT_DIAGONAL_BUILD, Degrees, Densities,
-    HelmholtzDiagonal, HelmholtzFmmBuilder, HelmholtzM2l, HelmholtzPhiStep, LevelShape,
-    M2lOverride, Output, OverrideM2l, PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit, RcrSplit,
-    TableStores, TransferBuild, V_COSTS_NEON, VAfterPlan, VNear, VRaisedPrice, Wavenumber,
-    WavenumberKind, WxNear, YukawaVPrice, auto_m2l_mul_add, s7_degree, v_costs, v_costs_for,
-    wx_costs, wx_costs_for, wx_crossovers,
+    ChargeKind, Charges, DEFAULT_C_LEAF, DEFAULT_DIAGONAL_BUILD, DEFAULT_DIAGONAL_DAMPING,
+    DampingFactor, Degrees, Densities, HelmholtzDiagonal, HelmholtzFmmBuilder, HelmholtzM2l,
+    HelmholtzPhiStep, LevelShape, M2lOverride, Output, OverrideM2l, PlaneWavePrecision,
+    PlaneWaveRaise, PlaneWaveSplit, RcrSplit, TableStores, TransferBuild, V_COSTS_NEON, VAfterPlan,
+    VNear, VRaisedPrice, Wavenumber, WavenumberKind, WxNear, YukawaVPrice, auto_m2l_mul_add,
+    s7_degree, v_costs, v_costs_for, wx_costs, wx_costs_for, wx_crossovers,
 };
 use tetraleaf_exec::operator::Isa;
 use tetraleaf_tables::helmholtz::plane_wave::merge::{plane_wave_degree, precision_for_tolerance};
@@ -755,10 +755,70 @@ fn helmholtz_accuracy_harness() {
     check_family_tables(&world);
     check_rcr_split(&world);
     check_diagonal(&world);
+    check_diagonal_damping(&world);
     check_defaults(&world);
     check_pruning(&world);
     check_yukawa_rule(&world);
     check_yukawa_plane_wave(&world);
+}
+
+/// The bound's damping factor (Helmholtz CH5.1c2; `Case::diagonal_damping`) on W1 at 4,000 points, kD =
+/// 60 + 30i, ε = 10⁻⁴, under the rule: S6's in `Case::new`, as built; the factor of the radii as built,
+/// each level's classes at least S6's and more on level 2, the errors within 1.1× the form off's, the
+/// same checksum at 1 and 2 threads.
+fn check_diagonal_damping(world: &SimpleCommunicator) {
+    let off = case(
+        Workload::W1n { n: 4000 },
+        (60.0, 30.0),
+        Degrees::Tolerance(1e-4),
+    );
+    assert_eq!(off.diagonal_damping, Some(DampingFactor::S6), "Case::new's");
+    let s6 = Case {
+        diagonal: HelmholtzDiagonal::Rule,
+        ..off.clone()
+    };
+    let radii = Case {
+        diagonal_damping: Some(DampingFactor::RADII),
+        ..s6.clone()
+    };
+    let problem = Problem::new(&off);
+    let oracle = Oracle::sharded(complex_k(&off), &problem, off.gradients, 2, world);
+    let row_off = run(&off, &problem, &oracle, 1, world).expect("the FMM runs");
+    let row_s6 = run(&s6, &problem, &oracle, 1, world).expect("the FMM runs");
+    let row_radii = run(&radii, &problem, &oracle, 1, world).expect("the FMM runs");
+    let row_two = run(&radii, &problem, &oracle, 2, world).expect("the FMM runs");
+    assert_eq!(row_s6.diagonal_damping, DampingFactor::S6);
+    assert_eq!(row_radii.diagonal_damping, DampingFactor::RADII);
+    assert!(
+        row_s6
+            .diagonal_classes
+            .iter()
+            .zip(&row_radii.diagonal_classes)
+            .all(|(s6, radii)| s6 <= radii),
+        "{:?} against {:?}",
+        row_s6.diagonal_classes,
+        row_radii.diagonal_classes
+    );
+    assert!(
+        row_radii.diagonal_classes[2] > row_s6.diagonal_classes[2],
+        "level 2: {:?} against {:?}",
+        row_radii.diagonal_classes,
+        row_s6.diagonal_classes
+    );
+    for (got, want) in row_radii.errors.iter().zip(&row_off.errors) {
+        assert!(
+            got[0] <= 1.1 * want[0] && got[1] <= 1.1 * want[1],
+            "{got:?} against {want:?}"
+        );
+    }
+    assert_eq!(row_two.checksum, row_radii.checksum);
+    if world.rank() == 0 {
+        println!(
+            "the damping factor on W1 (4,000 points) at 60 + 30i, 1e-4: classes S6 {:?}, radii {:?}, \
+             errors {:?} against {:?} with the form off",
+            row_s6.diagonal_classes, row_radii.diagonal_classes, row_radii.errors, row_off.errors
+        );
+    }
 }
 
 /// Helmholtz CH4.4a: [`Case::defaults`] runs the library's defaults. On W1 at kD = 30 and
@@ -783,6 +843,8 @@ fn check_defaults(world: &SimpleCommunicator) {
     assert_eq!(row.m2l, HelmholtzM2l::Auto);
     assert_eq!(row.diagonal, HelmholtzDiagonal::Auto);
     assert_eq!(row.diagonal_build_kind, DEFAULT_DIAGONAL_BUILD);
+    assert_eq!(defaults.diagonal_damping, None);
+    assert_eq!(row.diagonal_damping, DEFAULT_DIAGONAL_DAMPING);
     assert_eq!(row.near_v, VNear::CostModel);
     assert_eq!(row.near_wx, WxNear::CostModel);
     assert_eq!(row.c_leaf, DEFAULT_C_LEAF);
