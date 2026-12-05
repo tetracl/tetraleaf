@@ -27,7 +27,7 @@
 #          a level named scans that level alone)
 #   grid   GRID_TREES (default W1@16, W2, W2x100) at Re kD in GRID_RE (default 30 100 300 500) × Im kD
 #          in GRID_IM (default 1 10 30 100 300), D1's six ε, under each rule of RULES (default real
-#          larger tightened; `--complex`, `scaled:c,c₂,F` a complex-k term, named `scaled_c_c₂_F`),
+#          larger tightened scaled:12,0.1,100 scaled:12,0,100; `--complex`, `scaled:c,c₂,F` a complex-k term, named `scaled_c_c₂_F`),
 #          one launch per tree, k and rule
 #   factor the tightening each miss needs: FACTOR_TREES (default W1, W1@16) at Re kD in FACTOR_RE
 #          (default 100 300 500) × Im kD in FACTOR_IM (default 10 30 100 300), D1's six ε, under
@@ -70,7 +70,7 @@ SCAN_CASES=${SCAN_CASES:-500/10 300/30 100/10 100/100}
 GRID_TREES=${GRID_TREES:-$W1 $W2 $W2C}
 GRID_RE=${GRID_RE:-30 100 300 500}
 GRID_IM=${GRID_IM:-1 10 30 100 300}
-RULES=${RULES:-real larger tightened}
+RULES=${RULES:-real larger tightened scaled:12,0.1,100 scaled:12,0,100}
 FACTOR_TREES=${FACTOR_TREES:-w1 $W1}
 FACTOR_RE=${FACTOR_RE:-100 300 500}
 FACTOR_IM=${FACTOR_IM:-10 30 100 300}
