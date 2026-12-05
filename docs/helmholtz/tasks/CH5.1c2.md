@@ -138,7 +138,13 @@ The plan's rules (next-task §3):
   classes; the second Also may point at the waves rather than the form (then a follow-up on the waves' line).
 
 ## Pending runs
-None yet.
+- Kathleen job 688137 (build, smoke on AVX-512 and AVX2): passed, node-c11a-090.
+- Kathleen jobs 688138 (AVX-512: w1, also), 688139 (AVX2: w1, also), 688140 (AVX-512: grid, real), 688141
+  (AVX2: grid, real); `run.sbatch` with `tools/helmholtz/ch5-1c2-runs.sh ../../runs/ch5-1c2/<class> …`, slow
+  nodes excluded, 5 h each, two at a time. They decide the x86 classes' rows.
+- locust: `tools/helmholtz/ch5-1c2-runs.sh ../../runs/ch5-1c2/neon w1 grid real also`, detached, from
+  2026-12-05 14:24 (smoke passed before). It decides NEON's rows.
+- `times`: after the w1 stage chooses its cases.
 
 ## Open questions
 None yet.
