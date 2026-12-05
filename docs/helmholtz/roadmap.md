@@ -7,13 +7,13 @@ Progress is logged in `docs/helmholtz/progress.md`; each task's plan is
 `docs/helmholtz/tasks/<ID>.md`; each milestone's gate report is
 `docs/helmholtz/gates/<milestone>.md`.
 
-Status (2026-12-05, after CH5.1b): **H1, H2, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`,
+Status (2026-12-05, after CH5.1c1): **H1, H2, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`,
 2026-11-19; `gates/H2.md`, 2026-12-04; `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H6.md`,
-2026-11-12). Item 18 (H5) is under way: CH5.1a prunes complex k by Im k and reports the regimes; CH5.1b
-found complex k's degrees at Re(k) a outside ε on the constant density under damping on all three
-classes and made a complex-k term the default (`CH5_1B_COMPLEX`: c = 12, c₂ = 0.10, cap 100, the waves at
-its ε_l; signed off 2026-12-05, proposal §3.5 and §5.6 amended), within target in all 1,980 runs. Next is
-CH5.1c, the bound's damping factor, under those degrees.
+2026-11-12). Item 18 (H5) is under way: CH5.1a prunes complex k by Im k; CH5.1b made a complex-k degree term
+the default; CH5.1c1 (CH5.1c split into c1 and c2) fitted the diagonal form's damping factor per pair in the
+input-relative measure: the radii's factor e^{Im(k) 2a} in place of S6's e^{Im(k)(|t| + 2a)}, about 40 % more
+classes on damped W1's levels, none above ε. Next is CH5.1c2, that factor confirmed in the FMM on three classes
+and signed off.
 Eight H4 tasks stay open off the list, and so do CH4.9c, CH6.1i, CH2.3e, CH2.3g, CH2.3h, CH2.1d3d and CH2.1d3c3. The project was renamed tetraleaf on 2026-11-21. HR, H0, H5, H7, H8
 and H9 are open; of H0, CH0.4, CH0.6 and CH0.9
 are done, and of H7, CH7.5a–c. The history of this line until H6.G is in
@@ -28,7 +28,7 @@ until CH4.9a2b in `git show 9401720:docs/helmholtz/roadmap.md`; until CH4.9b1 in
 c2ccf51:docs/helmholtz/roadmap.md`; until CH4.9b2 in `git show 2a65aa1:docs/helmholtz/roadmap.md`;
 until CH2.1a in `git show 72bcf40:docs/helmholtz/roadmap.md`; until CH2.1b in `git show
 2413c5b:docs/helmholtz/roadmap.md`; until CH2.1c in `git show b8d37fc:docs/helmholtz/roadmap.md`; until CH2.1e in `git show
-4f8027d:docs/helmholtz/roadmap.md`; until CH2.2a in `git show 49208e4:docs/helmholtz/roadmap.md`; until CH2.2b1 in `git show 63a7a4f:docs/helmholtz/roadmap.md`; until CH2.2b2 in `git show f47d676:docs/helmholtz/roadmap.md`; until CH2.2b3a in `git show 98ca266:docs/helmholtz/roadmap.md`; until CH2.2b3b in `git show 40814db:docs/helmholtz/roadmap.md`; until CH2.2c in `git show 394d928:docs/helmholtz/roadmap.md`; until CH2.3a in `git show 147fb28:docs/helmholtz/roadmap.md`; until CH2.3b in `git show 2f38ccf:docs/helmholtz/roadmap.md`; until CH2.1d2 in `git show db87412:docs/helmholtz/roadmap.md`; until CH2.1d3b in `git show 2d79dff:docs/helmholtz/roadmap.md`; until CH2.1d3c1 in `git show 81bd0c6:docs/helmholtz/roadmap.md`; until CH2.1d3c2 in `git show 78368d2:docs/helmholtz/roadmap.md`; until CH2.5 in `git show 3991d9d5:docs/helmholtz/roadmap.md`; until H2.G in `git show 719be362:docs/helmholtz/roadmap.md`; until CHA.9a1 in `git show 31163a28:docs/helmholtz/roadmap.md`; until CHA.9a2 in `git show 340c8665:docs/helmholtz/roadmap.md`; until CHA.9a3 in `git show c5331c30:docs/helmholtz/roadmap.md`; until CHA.8a in `git show f36be06c:docs/helmholtz/roadmap.md`; until CH2.3f1 in `git show 7b0c8156:docs/helmholtz/roadmap.md`; until CH5.1a in `git show 6fa469bf:docs/helmholtz/roadmap.md`.
+4f8027d:docs/helmholtz/roadmap.md`; until CH2.2a in `git show 49208e4:docs/helmholtz/roadmap.md`; until CH2.2b1 in `git show 63a7a4f:docs/helmholtz/roadmap.md`; until CH2.2b2 in `git show f47d676:docs/helmholtz/roadmap.md`; until CH2.2b3a in `git show 98ca266:docs/helmholtz/roadmap.md`; until CH2.2b3b in `git show 40814db:docs/helmholtz/roadmap.md`; until CH2.2c in `git show 394d928:docs/helmholtz/roadmap.md`; until CH2.3a in `git show 147fb28:docs/helmholtz/roadmap.md`; until CH2.3b in `git show 2f38ccf:docs/helmholtz/roadmap.md`; until CH2.1d2 in `git show db87412:docs/helmholtz/roadmap.md`; until CH2.1d3b in `git show 2d79dff:docs/helmholtz/roadmap.md`; until CH2.1d3c1 in `git show 81bd0c6:docs/helmholtz/roadmap.md`; until CH2.1d3c2 in `git show 78368d2:docs/helmholtz/roadmap.md`; until CH2.5 in `git show 3991d9d5:docs/helmholtz/roadmap.md`; until H2.G in `git show 719be362:docs/helmholtz/roadmap.md`; until CHA.9a1 in `git show 31163a28:docs/helmholtz/roadmap.md`; until CHA.9a2 in `git show 340c8665:docs/helmholtz/roadmap.md`; until CHA.9a3 in `git show c5331c30:docs/helmholtz/roadmap.md`; until CHA.8a in `git show f36be06c:docs/helmholtz/roadmap.md`; until CH2.3f1 in `git show 7b0c8156:docs/helmholtz/roadmap.md`; until CH5.1a in `git show 6fa469bf:docs/helmholtz/roadmap.md`; until CH5.1c1 in `git show 49ca355b:docs/helmholtz/roadmap.md`.
 
 ## How `/next-task` reads this file
 
@@ -981,18 +981,19 @@ CH4.8a, CH4.8b and H4.G condensed at its second run (2026-11-25), in full in `gi
   finest tolerances. *Needs:* CH5.1a. *Machines:* Kathleen, locust.
   *Sign-off.* Done with CH5.1c1–c2 (split on 2026-12-05: the pair fit, then the FMM's confirmation and the
   sign-off).
-- [ ] **CH5.1c1 The damping factor's fit per pair in the input-relative measure.** *Done when:* the
-  input-relative rounding of the diagonal form against RCR measured per class over S6's damped units
-  (η = 0.1 and 1, k a 2.83–128) and over the FMM's levels on CH5.1a's damped W1 grid at CH5.1b's degrees,
-  both builds, two placements; a factor e^{Im(k)(β_t|t| + β_a 2a)} fitted so that every point stays within
-  2E, with the classes it takes against S6's factor and E′; recommended for CH5.1c2 (pair evidence only, no
-  default). *Needs:* CH5.1b. *Machines:* Kathleen.
+- [x] **CH5.1c1 The damping factor's fit per pair in the input-relative measure.** Report:
+  `tetraleaf-validate/results/helmholtz-ch5-1c1.md`. Over 896 damped units (S6's and the damped W1 grid's levels at
+  CH5.1b's degrees) the radii's factor e^{Im(k) 2a} fits (β_a 0.898 at β_t = 0) and takes 15,734 classes against S6's
+  11,291 (16,669 within ε), none above ε; S6's factor misses the farthest corners in its per-pair norm by up to
+  2.5·10⁵. Recommended for CH5.1c2: (0, 1). Record: `docs/helmholtz/tasks/CH5.1c1.md`.
 - [ ] **CH5.1c2 The damping factor in the FMM, and the sign-off.** *Done when:* CH5.1c1's factor an option
   of the diagonal rule (f64; f32 keeps S6's factor), confirmed in the FMM on damped W1, W1@16 and W2 (both
   densities, D1's six ε): the errors within the 1.1 ratio of RCR's (the form off), within ε and the 100 ε box,
   on AVX-512, AVX2 (Kathleen) and NEON (locust), whose time rule reads it; the classes and times it gains;
   for sign-off as the default. Also CH5.1c's second Also (where every level's degree at ε/1000 does worse than
-  at ε/100, W1 500 + 10i at 10⁻⁶: the error source that binds at the finest tolerances). *Needs:* CH5.1c1.
+  at ε/100, W1 500 + 10i at 10⁻⁶: the error source that binds at the finest tolerances). Also (CH5.1c1's report
+  §3 and §7): the real-k cases beside the damped ones, for the farthest corners' undamped excess (C_T and C₀ about
+  1.17× S6's per pair) in the FMM's measure. *Needs:* CH5.1c1.
   *Machines:* Kathleen, locust. *Sign-off.*
 - [ ] **CH5.2 Damping-dependent truncation and bound.** *Done when:* the error within target
   for weakly damped cases. Also (the H4 gate's second run, the user on #262, 2026-11-25: "Accept all (Recommended)"; review 2026-11-25, A12): checked with the
