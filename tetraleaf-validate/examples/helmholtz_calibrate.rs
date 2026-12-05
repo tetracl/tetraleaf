@@ -44,7 +44,9 @@
 //! On Yukawa (`--kd 0 --kim κ`; Helmholtz CH2.3d1) a level's x is κ a_l, not Re(k) a_l = 0: the
 //! level scans start at degree 1 (unless `--first` names one), their `point:` lines have the kind
 //! `yukawa` (which `fit` and `refit` leave out: they fit the real-k rule), and the held levels stay
-//! at the real-k degrees (S7's or `--hold`'s at Re(k) a = 0, the plateau). Pruning is off
+//! at the real-k degrees (S7's or `--hold`'s at Re(k) a = 0, the plateau). On complex k (`--kd x
+//! --kim y`, both positive; Helmholtz CH5.1b) x is Re(k) a_l as on real k, and the level scans'
+//! `point:` lines have the kind `complex`, which `fit` and `refit` leave out too. Pruning is off
 //! (`Case::new`), so that every level is measured.
 //!
 //! Options of the scans: `--workload w` (as `helmholtz_accuracy`: `w1`, `w1:<n>` (W1's sphere at
@@ -419,6 +421,8 @@ fn scans(arguments: &Arguments) {
             let scanned = Scanned {
                 kind: match (arguments.scan, yukawa) {
                     (Scan::Plateau, _) => "plateau",
+                    // Helmholtz CH5.1b: complex k's level points, apart from real k's.
+                    (Scan::Levels, false) if k.im() > 0.0 => "complex",
                     (Scan::Levels, false) => "level",
                     (Scan::Levels, true) => "yukawa",
                 },
@@ -510,7 +514,7 @@ fn fit_files(files: &[String]) {
         let text = std::fs::read_to_string(file).unwrap_or_else(|e| panic!("{file}: {e}"));
         for line in point_lines(file, &text)
             .into_iter()
-            .filter(|l| l.kind != "yukawa")
+            .filter(|l| l.kind != "yukawa" && l.kind != "complex")
         {
             let point = line.point;
             if point.x <= PLATEAU_X {

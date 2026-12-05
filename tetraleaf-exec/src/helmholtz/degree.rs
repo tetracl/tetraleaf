@@ -79,8 +79,17 @@
 //! tests' grid four points, x = 8.7–11.3), by one degree, below the waves' resolving degree p_w
 //! there; at the levels of CH4.8a's trees the two never differ.
 //!
-//! Complex k takes Re(k) a, provisionally: S7 found η = Im k / Re k = 0.1 within 10 degrees
-//! of real k, and the damping-dependent rule is CH5.2's.
+//! Complex k took Re(k) a until Helmholtz CH5.1b ([`DegreeRule::CH2_3D2`]), provisionally: S7
+//! found η = Im k / Re k = 0.1 within 10 degrees of real k. CH5.1b
+//! (`tetraleaf-validate/results/helmholtz-ch5-1b.md`) found the constant density's ∇φ outside ε
+//! under damping on every tree and machine class (up to 49.8 ε and a 3,310 ε box), from the fine
+//! low-frequency levels' degrees (k a ≲ 16), which need 10–100× in ε from Im kD ≈ 10 on, a need
+//! that does not grow with Im k. The default ([`DegreeRule::CALIBRATED`], signed off at CH5.1b)
+//! takes every complex-k level at the rule p(Re(k) a, ε_l) at the tolerance of its own complex-k
+//! term [`CH5_1B_COMPLEX`] (c = 12, c₂ = 0.10, F = 100; [`ComplexTerm`], [`ComplexDegrees::Scaled`]),
+//! which the waves' quadrature reads too: 0 of 1,980 runs outside target on AVX-512, AVX2 and NEON.
+//! [`ComplexDegrees`] keeps the alternatives CH5.1b measured: the rule's Yukawa term read at
+//! κ = Im k (`Larger`, `Tightened`), both short of target.
 //!
 //! Yukawa (k = iκ) has Re(k) a = 0, so a rule without a Yukawa term puts it on the plateau on
 //! every level ([`DegreeRule::CH4_8B`], the default until Helmholtz CH2.3d2). That
@@ -216,7 +225,8 @@ impl Degrees {
 
 /// The default rule (module documentation), [`DegreeRule::CALIBRATED`] at x = Re(k) a, a
 /// the circumradius of the level's boxes in the units of k. It has no domain, so on Yukawa it is
-/// the plateau, without the default's Yukawa term ([`DegreeRule::degree_for`] reads it).
+/// the plateau, without the default's Yukawa term, and on complex k the degree at ε, without the
+/// default's complex-k term ([`DegreeRule::degree_for`] reads both).
 ///
 /// # Panics
 ///
@@ -279,6 +289,73 @@ pub struct DegreeRule {
     /// the default before CH2.3d2) leaves Yukawa on the plateau. The default has
     /// [`CH2_3D2_YUKAWA`] since Helmholtz CH2.3d2.
     pub yukawa: Option<YukawaTerm>,
+    /// How complex k's degrees read the damping (Helmholtz CH5.1b, [`ComplexDegrees`]):
+    /// [`ComplexDegrees::RealPart`] (the degrees at Re(k) a, every rule's before CH5.1b) unless
+    /// named; the default has `Scaled(`[`CH5_1B_COMPLEX`]`)` since CH5.1b.
+    /// [`ComplexDegrees::Larger`] and [`ComplexDegrees::Tightened`] read the rule's Yukawa
+    /// term at κ = Im k, and without one take Re(k) a; [`ComplexDegrees::Scaled`] carries its own
+    /// term.
+    pub complex: ComplexDegrees,
+}
+
+/// How a rule's degrees read complex k's damping (Helmholtz CH5.1b,
+/// docs/helmholtz/tasks/CH5.1b.md): the rule p(x, ε) at x = Re(k) a, at ε or at a level's
+/// tolerance ε_l. `Larger` and `Tightened` take ε_l from the rule's Yukawa term ([`YukawaTerm`])
+/// at κ = Im k, ε_l = ε min(1, exp(c₂ Im(k) a) / max(1, c Im(k) a₀)); `Scaled` from its own
+/// [`ComplexTerm`], which the waves' quadrature then reads too. Real k (ε_l = ε) and Yukawa (its
+/// own term) are the same under every choice.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum ComplexDegrees {
+    /// p(Re(k) a, ε): the damping not read (every rule before Helmholtz CH5.1b).
+    #[default]
+    RealPart,
+    /// max(p(Re(k) a, ε), plateau(ε_l)): the larger of the real-k degree and Yukawa's at κ = Im k.
+    Larger,
+    /// p(Re(k) a, ε_l): the whole rule at Yukawa's tolerance, its term applied to complex k; at
+    /// least [`ComplexDegrees::Larger`]'s, since the rule never falls as ε falls.
+    Tightened,
+    /// p(Re(k) a, ε_l) at a complex-k term's own tolerance ([`ComplexTerm`]), with or without the
+    /// rule's Yukawa term (which then serves Yukawa alone).
+    Scaled(ComplexTerm),
+}
+
+impl ComplexDegrees {
+    /// The complex-k term of [`ComplexDegrees::Scaled`], which the waves' tolerance reads too
+    /// (`HelmholtzOperator::with_plane_wave_complex_term`); `None` for the others.
+    pub fn term(&self) -> Option<ComplexTerm> {
+        match self {
+            Self::Scaled(term) => Some(*term),
+            _ => None,
+        }
+    }
+}
+
+/// A complex-k degree term (Helmholtz CH5.1b): the tolerance
+///
+/// ```text
+/// ε_l = ε min(1, exp(c₂ Im(k) a) / min(F, max(1, c Im(k) a₀))),
+/// ```
+///
+/// Yukawa's form ([`YukawaTerm`]) at κ = Im k with the field's scale capped at F: CH5.1b's level
+/// studies found the constant density's ∇φ needing about the same tightening at every Im kD from 10 to
+/// 300 on W1, where Yukawa's scale grows with Im k. ε_l ≤ ε, ε_l = ε at Im k = 0, and ε_l is ε
+/// times a factor of k and the radii, so the degree never falls as ε falls.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ComplexTerm {
+    /// c, the field's scale per Im(k) a₀.
+    pub scale: f64,
+    /// c₂, a level's damping per Im(k) a.
+    pub damping: f64,
+    /// F, the largest scale.
+    pub cap: f64,
+}
+
+impl ComplexTerm {
+    /// ε_l at Im(k) a (the level's), Im(k) a₀ (the domain's) and ε (the type's documentation).
+    pub fn tolerance(&self, im_a: f64, im_a0: f64, epsilon: f64) -> f64 {
+        let scale = (self.scale * im_a0).max(1.0).min(self.cap.max(1.0));
+        epsilon * ((self.damping * im_a).exp() / scale).min(1.0)
+    }
 }
 
 /// CH2.3d1's Yukawa term ([`DegreeRule::CH2_3D1`]; its report): c = 0.5, c₂ = 0.15, fitted to
@@ -303,6 +380,22 @@ pub const CH2_3D1_YUKAWA: YukawaTerm = YukawaTerm {
 pub const CH2_3D2_YUKAWA: YukawaTerm = YukawaTerm {
     scale: 0.5,
     damping: 0.10,
+};
+
+/// CH5.1b's complex-k term, the default's ([`DegreeRule::CALIBRATED`], `ComplexDegrees::Scaled`;
+/// Helmholtz CH5.1b, `tetraleaf-validate/results/helmholtz-ch5-1b.md`, signed off 2026-12-05): c = 12,
+/// c₂ = 0.10, F = 100. Its shape is the report's factor stage (§5): W1@16's levels need about 10×
+/// in ε at Im kD ≈ 1–3 and about 100× from Im kD ≈ 10, not growing with Im k, so c = 12 puts
+/// c Im(k) a₀ ≈ 10 at Im kD = 1 and at the cap F = 100 near Im kD = 10; c₂ is Yukawa's (CH2.3d2;
+/// the same errors as c₂ = 0 at 0.98–1.00× the time). It is short of no level of the per-level scans
+/// (§4; the Re(k) a degrees short on 41 of 110 points) and kept every run of the grid and of
+/// CH5.1a's W1 grid within target on AVX-512, AVX2 and NEON (§6; 1,980 runs, worst 0.733 ε and a
+/// 57.7 ε box). The waves read the term's ε_l too (clamped at min(ε, 10⁻⁸), CH2.1d2b's precedent):
+/// without it NEON's W1@16 at 300 + 10i and 10⁻⁶ missed (1.72 ε, §6.1).
+pub const CH5_1B_COMPLEX: ComplexTerm = ComplexTerm {
+    scale: 12.0,
+    damping: 0.10,
+    cap: 100.0,
 };
 
 /// Yukawa's degrees (k = iκ; Helmholtz CH2.3d1, docs/helmholtz/tasks/CH2.3d1.md): a level's
@@ -358,6 +451,7 @@ impl DegreeRule {
         cap: Some(0.80),
         margin: 0,
         yukawa: None,
+        complex: ComplexDegrees::RealPart,
     };
 
     /// CH4.3c3's rule (Helmholtz CH4.3c3, `tetraleaf-validate/results/helmholtz-ch4-3c3.md`):
@@ -375,24 +469,35 @@ impl DegreeRule {
         cap: Some(0.82),
         margin: 0,
         yukawa: None,
+        complex: ComplexDegrees::RealPart,
     };
 
     /// CH4.8b's rule (Helmholtz CH4.8b, CH4.8a's `h1`, `tetraleaf-validate/results/helmholtz-ch4-8a.md`
     /// and `helmholtz-ch4-8b.md`): [`DegreeRule::CH4_3C3`] with one degree added to the
     /// high-frequency branch after its cap, the plateau unchanged, and no Yukawa term (Yukawa on the
-    /// plateau); the default until CH2.3d2, and the default's degrees for real and complex k.
+    /// plateau); the default until CH2.3d2, and the default's degrees for real k (and for complex k
+    /// until CH5.1b).
     pub const CH4_8B: Self = Self {
         margin: 1,
         ..Self::CH4_3C3
     };
 
-    /// The default rule, calibrated in the full FMM (module documentation): [`DegreeRule::CH4_8B`]
-    /// for real and complex k, and on Yukawa the plateau with [`CH2_3D2_YUKAWA`] (Helmholtz CH2.3d1's
-    /// term, `tetraleaf-validate/results/helmholtz-ch2-3d1.md`, with c₂ lowered and made the default
-    /// in CH2.3d2, `tetraleaf-validate/results/helmholtz-ch2-3d2.md`).
-    pub const CALIBRATED: Self = Self {
+    /// CH2.3d2's rule: [`DegreeRule::CH4_8B`] for real and complex k (complex k at Re(k) a), and on
+    /// Yukawa the plateau with [`CH2_3D2_YUKAWA`] (Helmholtz CH2.3d1's term,
+    /// `tetraleaf-validate/results/helmholtz-ch2-3d1.md`, with c₂ lowered and made the default in
+    /// CH2.3d2, `tetraleaf-validate/results/helmholtz-ch2-3d2.md`); the default until CH5.1b.
+    pub const CH2_3D2: Self = Self {
         yukawa: Some(CH2_3D2_YUKAWA),
         ..Self::CH4_8B
+    };
+
+    /// The default rule, calibrated in the full FMM (module documentation): [`DegreeRule::CH4_8B`]
+    /// for real k, on Yukawa the plateau with [`CH2_3D2_YUKAWA`] ([`DegreeRule::CH2_3D2`]), and on
+    /// complex k the rule at the tolerance of [`CH5_1B_COMPLEX`] (`ComplexDegrees::Scaled`; Helmholtz
+    /// CH5.1b, `tetraleaf-validate/results/helmholtz-ch5-1b.md`).
+    pub const CALIBRATED: Self = Self {
+        complex: ComplexDegrees::Scaled(CH5_1B_COMPLEX),
+        ..Self::CH2_3D2
     };
 
     /// CH2.3d1's rule (Helmholtz CH2.3d1, `tetraleaf-validate/results/helmholtz-ch2-3d1.md`):
@@ -418,6 +523,7 @@ impl DegreeRule {
             cap: None,
             margin: 0,
             yukawa: None,
+            complex: ComplexDegrees::RealPart,
         }
     }
 
@@ -452,7 +558,8 @@ impl DegreeRule {
     }
 
     /// A level's degree for k: on Yukawa with a term, [`DegreeRule::plateau`] at the term's
-    /// [`YukawaTerm::tolerance`]; else [`DegreeRule::degree`] at x = Re(k) a. `circumradius` is a,
+    /// [`YukawaTerm::tolerance`]; on complex k with a term, by [`DegreeRule::complex`] (Helmholtz
+    /// CH5.1b); else [`DegreeRule::degree`] at x = Re(k) a. `circumradius` is a,
     /// the level's, and `domain_circumradius` a₀, the domain's (level 0's), in the units of k.
     pub fn degree_for(
         &self,
@@ -461,13 +568,22 @@ impl DegreeRule {
         domain_circumradius: f64,
         epsilon: f64,
     ) -> usize {
-        match (k.kind(), &self.yukawa) {
-            (WavenumberKind::Yukawa, Some(term)) => self.plateau(term.tolerance(
-                k.im() * circumradius,
-                k.im() * domain_circumradius,
-                epsilon,
-            )),
-            _ => self.degree(k.re() * circumradius, epsilon),
+        let x = k.re() * circumradius;
+        let (im_a, im_a0) = (k.im() * circumradius, k.im() * domain_circumradius);
+        if let (WavenumberKind::Complex, ComplexDegrees::Scaled(term)) = (k.kind(), self.complex) {
+            return self.degree(x, term.tolerance(im_a, im_a0, epsilon));
+        }
+        let Some(term) = &self.yukawa else {
+            return self.degree(x, epsilon);
+        };
+        let tolerance = || term.tolerance(im_a, im_a0, epsilon);
+        match (k.kind(), self.complex) {
+            (WavenumberKind::Yukawa, _) => self.plateau(tolerance()),
+            (WavenumberKind::Complex, ComplexDegrees::Larger) => {
+                self.degree(x, epsilon).max(self.plateau(tolerance()))
+            }
+            (WavenumberKind::Complex, ComplexDegrees::Tightened) => self.degree(x, tolerance()),
+            _ => self.degree(x, epsilon),
         }
     }
 }

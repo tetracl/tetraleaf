@@ -70,7 +70,8 @@ use thiserror::Error;
 use crate::geometry::Domain;
 
 pub use degree::{
-    CH2_3D1_YUKAWA, CH2_3D2_YUKAWA, DegreeError, DegreeRule, Degrees, YukawaTerm, degree, s7_degree,
+    CH2_3D1_YUKAWA, CH2_3D2_YUKAWA, CH5_1B_COMPLEX, ComplexDegrees, ComplexTerm, DegreeError,
+    DegreeRule, Degrees, YukawaTerm, degree, s7_degree,
 };
 pub use densities::{ChargeKind, Charges, Densities, DensityError, LeafScratch, Output, Split};
 pub use fmm::{

@@ -1098,7 +1098,8 @@ impl HelmholtzFmmBuilder {
         self
     }
 
-    /// The degree rule under [`Degrees::Tolerance`] (default [`DegreeRule::CALIBRATED`];
+    /// The degree rule under [`Degrees::Tolerance`] (default [`DegreeRule::CALIBRATED`], with
+    /// Yukawa's term and, since Helmholtz CH5.1b, complex k's, whose ε_l the waves read too;
     /// Helmholtz CH4.3c2, for measuring one rule against another, such as
     /// [`DegreeRule::CH3_3`]). Named degrees ignore it. The rule reads x and ε only, so the
     /// degrees still depend on k, the domain and ε alone (constraint 9).
@@ -1433,8 +1434,9 @@ impl HelmholtzFmmBuilder {
         let mut agreed = [0.0f64; YUKAWA_M2L_COST_CONSTANTS];
         comm.all_reduce_into(&local[..], &mut agreed[..], SystemOperation::max());
         let yukawa_costs = YukawaM2lCosts::from_array(agreed);
-        // On Yukawa each level's waves read the degree rule's term (Helmholtz CH2.1d2b), as the
-        // operator's do (`with_plane_wave_term`).
+        // On Yukawa each level's waves read the degree rule's term (Helmholtz CH2.1d2b), on complex
+        // k its complex-k term (CH5.1b), as the operator's do (`with_plane_wave_term`,
+        // `with_plane_wave_complex_term`).
         let wave_settings = WaveSettings {
             m2l: self.m2l,
             precision: &self.plane_wave_precision,
@@ -1442,6 +1444,7 @@ impl HelmholtzFmmBuilder {
             min_degree: usize::try_from(plane_wave_min_degree).unwrap_or(usize::MAX),
             tolerance,
             yukawa: self.degree_rule.yukawa,
+            complex: self.degree_rule.complex.term(),
         };
         let wave_precisions = wave_levels::<T>(&wave_settings, k_root, &degrees);
         let waves: Vec<bool> = match &wave_precisions {
@@ -1795,6 +1798,7 @@ impl HelmholtzFmmBuilder {
             Degrees::PerLevel(_) => None,
         })
         .with_plane_wave_term(self.degree_rule.yukawa)
+        .with_plane_wave_complex_term(self.degree_rule.complex.term())
         .with_plane_wave_reach(self.plane_wave_reach)
         .with_plane_wave_split(self.plane_wave_split)
         .with_plane_wave_raise(self.plane_wave_raise)

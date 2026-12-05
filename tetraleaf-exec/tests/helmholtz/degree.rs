@@ -10,8 +10,8 @@
 
 use tetraleaf_exec::geometry::{Domain, radius};
 use tetraleaf_exec::helmholtz::{
-    CH2_3D1_YUKAWA, CH2_3D2_YUKAWA, DegreeError, DegreeRule, Degrees, Wavenumber, YukawaTerm,
-    degree, s7_degree,
+    CH2_3D1_YUKAWA, CH2_3D2_YUKAWA, CH5_1B_COMPLEX, ComplexDegrees, ComplexTerm, DegreeError,
+    DegreeRule, Degrees, Wavenumber, YukawaTerm, degree, s7_degree,
 };
 use tetraleaf_octree::PhysicalBox;
 
@@ -595,9 +595,10 @@ fn resolve() {
 }
 
 /// The rules without a Yukawa term (every rule before CH2.3d1's; `CH4_8B` the default before
-/// CH2.3d2) give Yukawa the plateau, as before, and real and complex k their degree at Re(k) a; the
-/// default and CH2.3d1's rule give real and complex k the default's degrees before CH2.3d2 (Helmholtz
-/// CH2.3d1, CH2.3d2).
+/// CH2.3d2) give Yukawa the plateau, as before, and real and complex k their degree at Re(k) a;
+/// CH2.3d2's and CH2.3d1's rules give real and complex k the default's degrees before CH2.3d2
+/// (Helmholtz CH2.3d1, CH2.3d2), and the default gives them to real k (complex k reads its own
+/// term since CH5.1b, [`complex_degrees_by_rule`]).
 #[test]
 fn rules_without_a_yukawa_term_are_unchanged() {
     let kinds = [
@@ -627,20 +628,28 @@ fn rules_without_a_yukawa_term_are_unchanged() {
         for a in [1e-3, 0.05, 0.2, 0.8] {
             for epsilon in EPSILONS {
                 let before = DegreeRule::CH4_8B.degree(k.re() * a, epsilon);
-                for rule in [DegreeRule::CALIBRATED, DegreeRule::CH2_3D1] {
+                for rule in [DegreeRule::CH2_3D2, DegreeRule::CH2_3D1] {
                     assert_eq!(rule.degree_for(k, a, 8.0 * a, epsilon), before);
                     assert_eq!(rule.degree(k.re() * a, epsilon), before);
                 }
+                if k.im() == 0.0 {
+                    assert_eq!(
+                        DegreeRule::CALIBRATED.degree_for(k, a, 8.0 * a, epsilon),
+                        before
+                    );
+                }
+                assert_eq!(DegreeRule::CALIBRATED.degree(k.re() * a, epsilon), before);
                 assert_eq!(degree(k, a, epsilon), before);
             }
         }
     }
 }
 
-/// The default carries CH2.3d2's Yukawa term (CH2.3d1's with c₂ lowered from 0.15 to 0.10),
-/// `CH2_3D1` the default with CH2.3d1's, and `CH4_8B`, the default before, the default without a
-/// term: the same constants, Yukawa on the plateau (Helmholtz CH2.3d2). The default's Yukawa
-/// degrees are never below `CH2_3D1`'s, so every point CH2.3d1's term covered stays covered.
+/// The default carries CH2.3d2's Yukawa term (CH2.3d1's with c₂ lowered from 0.15 to 0.10), as
+/// `CH2_3D2` does, the default without CH5.1b's complex-k term; `CH2_3D1` is `CH2_3D2` with
+/// CH2.3d1's term, and `CH4_8B`, the default before CH2.3d2, `CH2_3D2` without a term, Yukawa on
+/// the plateau (Helmholtz CH2.3d2). The default's Yukawa degrees are never below `CH2_3D1`'s, so
+/// every point CH2.3d1's term covered stays covered.
 #[test]
 fn the_default_carries_the_yukawa_term() {
     assert_eq!(DegreeRule::CALIBRATED.yukawa, Some(CH2_3D2_YUKAWA));
@@ -651,18 +660,19 @@ fn the_default_carries_the_yukawa_term() {
             ..CH2_3D1_YUKAWA
         }
     );
+    assert_eq!(DegreeRule::CH2_3D2.yukawa, Some(CH2_3D2_YUKAWA));
     assert_eq!(
         DegreeRule::CH2_3D1,
         DegreeRule {
             yukawa: Some(CH2_3D1_YUKAWA),
-            ..DegreeRule::CALIBRATED
+            ..DegreeRule::CH2_3D2
         }
     );
     assert_eq!(
         DegreeRule::CH4_8B,
         DegreeRule {
             yukawa: None,
-            ..DegreeRule::CALIBRATED
+            ..DegreeRule::CH2_3D2
         }
     );
     let k = Wavenumber::new(0.0, 1.0).unwrap();
@@ -913,6 +923,203 @@ fn ch2_3d1_covers_the_measured_yukawa_degrees() {
                 p >= measured,
                 "{rule:?}: κ a = {kappa_a}, κ a₀ = {kappa_a0}, ε = {epsilon:e}: {p} < {measured}"
             );
+        }
+    }
+}
+
+/// Complex k's degrees by [`ComplexDegrees`] (Helmholtz CH5.1b): every rule before it reads Re(k) a
+/// (`RealPart`), and the default is CH2.3d2's rule with `Scaled(CH5_1B_COMPLEX)`; `Larger` is the larger of that and Yukawa's degree at κ = Im k,
+/// `Tightened` the rule at Yukawa's tolerance; on real k and on Yukawa all three are the same; with
+/// no Yukawa term all three are `RealPart`; `Tightened` ≥ `Larger` ≥ `RealPart`, and none falls as
+/// ε falls.
+#[test]
+fn complex_degrees_by_rule() {
+    for rule in [
+        DegreeRule::CH3_3,
+        DegreeRule::CH4_3C2,
+        DegreeRule::CH4_3C3,
+        DegreeRule::CH4_8B,
+        DegreeRule::CH2_3D1,
+        DegreeRule::CH2_3D2,
+    ] {
+        assert_eq!(rule.complex, ComplexDegrees::RealPart);
+    }
+    assert_eq!(ComplexDegrees::default(), ComplexDegrees::RealPart);
+    assert_eq!(
+        DegreeRule::CALIBRATED,
+        DegreeRule {
+            complex: ComplexDegrees::Scaled(CH5_1B_COMPLEX),
+            ..DegreeRule::CH2_3D2
+        }
+    );
+    assert_eq!(
+        CH5_1B_COMPLEX,
+        ComplexTerm {
+            scale: 12.0,
+            damping: 0.10,
+            cap: 100.0,
+        }
+    );
+    assert_eq!(DegreeRule::CALIBRATED.complex.term(), Some(CH5_1B_COMPLEX));
+    let with = |complex| DegreeRule {
+        complex,
+        ..DegreeRule::CH2_3D2
+    };
+    let (real_part, larger, tightened) = (
+        DegreeRule::CH2_3D2,
+        with(ComplexDegrees::Larger),
+        with(ComplexDegrees::Tightened),
+    );
+    let term = CH2_3D2_YUKAWA;
+    for (re, im) in [(1.0, 0.0), (0.0, 1.0)] {
+        let k = Wavenumber::new(re, im).unwrap();
+        for a0 in [0.5, 30.0, 500.0] {
+            for a in [0.0, 0.3, 4.0, 60.0] {
+                for epsilon in EPSILONS {
+                    let p = real_part.degree_for(&k, a, a0, epsilon);
+                    assert_eq!(larger.degree_for(&k, a, a0, epsilon), p);
+                    assert_eq!(tightened.degree_for(&k, a, a0, epsilon), p);
+                }
+            }
+        }
+    }
+    for (re, im) in [(1.0, 0.02), (1.0, 0.1), (1.0, 0.6), (1.0, 3.0)] {
+        let k = Wavenumber::new(re, im).unwrap();
+        for a0 in [0.5, 30.0, 500.0] {
+            for a in [0.01, 0.3, 4.0, 60.0] {
+                let mut previous = [0; 3];
+                for d in 0..=50 {
+                    let epsilon = 1e-3 * 10f64.powf(-(d as f64) / 10.0);
+                    let at = format!("k = {re} + {im}i, a = {a}, a₀ = {a0}, ε = {epsilon:e}");
+                    let tolerance = term.tolerance(im * a, im * a0, epsilon);
+                    let p = [
+                        real_part.degree_for(&k, a, a0, epsilon),
+                        larger.degree_for(&k, a, a0, epsilon),
+                        tightened.degree_for(&k, a, a0, epsilon),
+                    ];
+                    assert_eq!(p[0], real_part.degree(re * a, epsilon), "{at}");
+                    assert_eq!(p[1], p[0].max(real_part.plateau(tolerance)), "{at}");
+                    assert_eq!(p[2], real_part.degree(re * a, tolerance), "{at}");
+                    assert!(p[2] >= p[1] && p[1] >= p[0], "{at}: {p:?}");
+                    for i in 0..3 {
+                        assert!(p[i] >= previous[i], "{at}: {p:?} after {previous:?}");
+                    }
+                    previous = p;
+                    let no_term = |complex| DegreeRule {
+                        complex,
+                        ..DegreeRule::CH4_8B
+                    };
+                    for complex in [ComplexDegrees::Larger, ComplexDegrees::Tightened] {
+                        assert_eq!(no_term(complex).degree_for(&k, a, a0, epsilon), p[0]);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Complex k's degrees by hand (Helmholtz CH5.1b): k = 100 + 10i on the unit cube's level 3
+/// (a = √3/16, Re(k) a ≈ 10.83, Im(k) a ≈ 1.083; a₀ = √3/2, Im(k) a₀ ≈ 8.66) at ε = 10⁻⁶: ε_l =
+/// 10⁻⁶ e^{0.1083} / 4.330 ≈ 2.57·10⁻⁷. Re(k) a gives 22 (the module's example); Yukawa's plateau at
+/// ε_l ⌈0.30 · 6.59² + 0.25 · 6.59 + 2.60⌉ = 18, so `Larger` 22; the branch at ε_l, ⌈21.62⌉ + 1 =
+/// 23, `Tightened`; the default's term, 25. Through `Degrees::resolve_with`, which reads a₀ from
+/// the domain.
+#[test]
+fn complex_degrees_by_hand() {
+    let k = Wavenumber::new(100.0, 10.0).unwrap();
+    let domain = Domain::new(&PhysicalBox::new([0.0, 0.0, 0.0, 1.0, 1.0, 1.0])).unwrap();
+    let resolve = |complex| {
+        Degrees::Tolerance(1e-6)
+            .resolve_with(
+                &DegreeRule {
+                    complex,
+                    ..DegreeRule::CALIBRATED
+                },
+                &k,
+                &domain,
+                4,
+            )
+            .unwrap()
+    };
+    assert_eq!(resolve(ComplexDegrees::RealPart)[3], 22);
+    assert_eq!(resolve(ComplexDegrees::Larger)[3], 22);
+    assert_eq!(resolve(ComplexDegrees::Tightened)[3], 23);
+    // The default (CH5.1b): c Im(k) a₀ = 12 · 8.66 ≈ 103.9, capped at 100, so ε_l = 10⁻⁶ e^{0.1083} /
+    // 100 ≈ 1.114·10⁻⁸: the plateau ⌈0.30 · 7.953² + 0.25 · 7.953 + 2.60⌉ = ⌈23.56⌉ = 24, the
+    // branch capped ⌈10.83 + 0.82 (ln 1/ε_l)^{2/3} 10.83^{1/3}⌉ + 1 = ⌈23.43⌉ + 1 = 25.
+    let scaled = resolve(ComplexDegrees::Scaled(CH5_1B_COMPLEX));
+    assert_eq!(scaled[3], 25);
+    assert_eq!(
+        Degrees::Tolerance(1e-6).resolve(&k, &domain, 4).unwrap(),
+        scaled
+    );
+}
+
+/// A complex-k term by hand and `ComplexDegrees::Scaled` (Helmholtz CH5.1b): ε_l = ε min(1,
+/// exp(c₂ Im(k) a) / min(F, max(1, c Im(k) a₀))); the rule at ε_l on complex k, with or without the
+/// rule's Yukawa term; real k and Yukawa unchanged; the degree never falls as ε falls.
+#[test]
+fn a_complex_term_by_hand() {
+    let term = ComplexTerm {
+        scale: 10.0,
+        damping: 0.1,
+        cap: 100.0,
+    };
+    let close = |a: f64, b: f64| (a - b).abs() <= 1e-15 * b;
+    // c Im(k) a₀ ≤ 1: ε; 5: ε / 5; 50: ε / 50; 500, capped: ε / 100.
+    assert_eq!(term.tolerance(0.0, 0.1, 1e-6), 1e-6);
+    assert!(close(term.tolerance(0.0, 0.5, 1e-6), 2e-7));
+    assert!(close(term.tolerance(0.0, 5.0, 1e-6), 2e-8));
+    assert!(close(term.tolerance(0.0, 50.0, 1e-6), 1e-8));
+    // The level's damping loosens it: e^{0.1 · 10} / 100.
+    assert!(close(term.tolerance(10.0, 50.0, 1e-6), 1e-8 * 1f64.exp()));
+    assert_eq!(term.tolerance(50.0, 50.0, 1e-6), 1e-6);
+    for yukawa in [None, Some(CH2_3D2_YUKAWA)] {
+        let rule = DegreeRule {
+            yukawa,
+            complex: ComplexDegrees::Scaled(term),
+            ..DegreeRule::CALIBRATED
+        };
+        let base = DegreeRule {
+            yukawa,
+            ..DegreeRule::CH2_3D2
+        };
+        // k = 100 + 10i on the unit cube's level 3 (Re(k) a ≈ 10.83, Im(k) a ≈ 1.083, Im(k) a₀ ≈
+        // 8.66, capped at 100 → 86.6): ε_l = 10⁻⁶ e^{0.1083} / 86.6 ≈ 1.29·10⁻⁸.
+        let k = Wavenumber::new(100.0, 10.0).unwrap();
+        let (a, a0) = (3f64.sqrt() / 16.0, 3f64.sqrt() / 2.0);
+        let tolerance = term.tolerance(10.0 * a, 10.0 * a0, 1e-6);
+        assert!(close(
+            tolerance,
+            1e-6 * (0.1 * 10.0 * a).exp() / (100.0 * a0)
+        ));
+        assert_eq!(
+            rule.degree_for(&k, a, a0, 1e-6),
+            base.degree(100.0 * a, tolerance)
+        );
+        assert!(rule.degree_for(&k, a, a0, 1e-6) > base.degree_for(&k, a, a0, 1e-6));
+        for (re, im) in [(1.0, 0.0), (0.0, 1.0)] {
+            let k = Wavenumber::new(re, im).unwrap();
+            for epsilon in EPSILONS {
+                for (a, a0) in [(0.3, 30.0), (4.0, 500.0)] {
+                    assert_eq!(
+                        rule.degree_for(&k, a, a0, epsilon),
+                        base.degree_for(&k, a, a0, epsilon)
+                    );
+                }
+            }
+        }
+        for im in [0.01, 0.1, 1.0, 3.0] {
+            let k = Wavenumber::new(1.0, im).unwrap();
+            for (a, a0) in [(0.3, 30.0), (4.0, 500.0), (60.0, 500.0)] {
+                let mut previous = 0;
+                for d in 0..=50 {
+                    let epsilon = 1e-3 * 10f64.powf(-(d as f64) / 10.0);
+                    let p = rule.degree_for(&k, a, a0, epsilon);
+                    assert!(p >= previous && p >= base.degree_for(&k, a, a0, epsilon));
+                    previous = p;
+                }
+            }
         }
     }
 }

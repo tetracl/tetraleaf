@@ -8,8 +8,15 @@
 //!     [--worst n] [--per-box s] [--full-max n]
 //!     [--rule calibrated|ch3-3|ch4-3c2|ch4-3c3|ch4-8b|ch2-3d1|γ,α,β,C,a,b,d[,cap[,margin]]] [--threads t]
 //!     [--pruning off|default|θ,…] [--yukawa c,c₂] [--yukawa-v before|chosen]
-//!     [--p2p auto|reference|<isa>] [--m2l-off l,…]
+//!     [--p2p auto|reference|<isa>] [--m2l-off l,…] [--complex real|larger|tightened|scaled:c,c₂,F]
 //! ```
+//!
+//! Helmholtz CH5.1b: `--complex real|larger|tightened|scaled:c,c₂,F` runs `--rule`'s rule (default:
+//! the default's) with complex k's degrees read as named (`DegreeRule::complex`: `real` p(Re(k) a, ε),
+//! every rule's before CH5.1b; `larger` the larger of it and Yukawa's degree at κ = Im k;
+//! `tightened` the rule at Yukawa's tolerance ε_l; `scaled:c,c₂,F` the rule at the tolerance of a
+//! complex-k term of those constants, `ComplexTerm`, the waves at it too), for every run; the column "run" ends `, complex <name>` (`, complex
+//! scaled c,c₂,F`). Real k and Yukawa are the same under each.
 //!
 //! Helmholtz CH2.3f1: `--p2p auto|reference|<isa>` (`Case::p2p`) names the P2P kernel and with it
 //! the machine class whose constants the library's rules read (Batched's crossover, the waves' and
@@ -111,8 +118,8 @@ use std::time::Instant;
 use mpi::Threading;
 use mpi::traits::*;
 use tetraleaf_exec::helmholtz::{
-    ChargeKind, DegreeRule, Degrees, HelmholtzM2l, M2lOverride, OverrideM2l, Pruning, Wavenumber,
-    YukawaTerm, YukawaVPrice,
+    ChargeKind, ComplexDegrees, ComplexTerm, DegreeRule, Degrees, HelmholtzM2l, M2lOverride,
+    OverrideM2l, Pruning, Wavenumber, YukawaTerm, YukawaVPrice,
 };
 use tetraleaf_exec::operator::P2pChoice;
 use tetraleaf_math::Complex;
@@ -175,6 +182,9 @@ struct Arguments {
     /// `--yukawa c,c₂` (Helmholtz CH2.3d2): the Yukawa term of the rule run (`--rule`'s, or the
     /// default's), its constants named; `None` the rule's own.
     yukawa: Option<YukawaTerm>,
+    /// `--complex real|larger|tightened|scaled:c,c₂,F` (Helmholtz CH5.1b): how the rule run
+    /// (`--rule`'s, or the default's) reads complex k's damping; `None` the rule's own.
+    complex: Option<ComplexDegrees>,
     /// `--pruning off|default|θ,…` (Helmholtz CH2.3c): the pruning of the coarse levels of Yukawa
     /// and, since Helmholtz CH5.1a, complex k; `None` the library's default.
     prunings: Vec<Option<Pruning>>,
@@ -229,7 +239,7 @@ fn arguments() -> Arguments {
              [--per-box s] [--full-max n] \
              [--rule calibrated|ch3-3|ch4-3c2|ch4-3c3|ch4-8b|ch2-3d1|γ,α,β,C,a,b,d[,cap[,margin]]] [--threads t] \
              [--pruning off|default|θ,…] [--yukawa c,c₂] [--yukawa-v before|chosen] \
-             [--p2p auto|reference|<isa>] [--m2l-off l,…]; got {args:?}"
+             [--p2p auto|reference|<isa>] [--m2l-off l,…] [--complex real|larger|tightened|scaled:c,c₂,F]; got {args:?}"
         );
         std::process::exit(2);
     };
@@ -262,6 +272,7 @@ fn arguments() -> Arguments {
         threads: 1,
         degree_rule: None,
         yukawa: None,
+        complex: None,
         prunings: vec![Some(Pruning::Off)],
         yukawa_v: None,
         p2p: None,
@@ -438,6 +449,7 @@ fn arguments() -> Arguments {
                         cap: None,
                         margin: 0,
                         yukawa: None,
+                        complex: ComplexDegrees::RealPart,
                     })),
                     Some(&[gamma, alpha, beta, c, a, b, d, cap]) => Some(Some(DegreeRule {
                         gamma,
@@ -450,6 +462,7 @@ fn arguments() -> Arguments {
                         cap: Some(cap),
                         margin: 0,
                         yukawa: None,
+                        complex: ComplexDegrees::RealPart,
                     })),
                     Some(&[gamma, alpha, beta, c, a, b, d, cap, margin])
                         if margin >= 0.0 && margin.fract() == 0.0 =>
@@ -465,6 +478,7 @@ fn arguments() -> Arguments {
                             cap: Some(cap),
                             margin: margin as usize,
                             yukawa: None,
+                            complex: ComplexDegrees::RealPart,
                         }))
                     }
                     _ => None,
@@ -484,6 +498,32 @@ fn arguments() -> Arguments {
                 }
                 _ => false,
             },
+            "--complex" => match value.as_str() {
+                "real" => Some(ComplexDegrees::RealPart),
+                "larger" => Some(ComplexDegrees::Larger),
+                "tightened" => Some(ComplexDegrees::Tightened),
+                scaled => scaled.strip_prefix("scaled:").and_then(|constants| {
+                    match constants
+                        .split(',')
+                        .map(|v| v.parse::<f64>().ok())
+                        .collect::<Option<Vec<f64>>>()
+                        .as_deref()
+                    {
+                        Some(&[scale, damping, cap])
+                            if scale > 0.0 && damping >= 0.0 && cap >= 1.0 =>
+                        {
+                            Some(ComplexDegrees::Scaled(ComplexTerm {
+                                scale,
+                                damping,
+                                cap,
+                            }))
+                        }
+                        _ => None,
+                    }
+                }),
+            }
+            .map(|c| parsed.complex = Some(c))
+            .is_some(),
             "--full-max" => value.parse().map(|v| parsed.full_max = v).is_ok(),
             // The ISA must be this machine's: refused before MPI starts.
             "--p2p" => value
@@ -523,6 +563,12 @@ fn arguments() -> Arguments {
     if let Some(term) = parsed.yukawa {
         parsed.degree_rule = Some(DegreeRule {
             yukawa: Some(term),
+            ..parsed.degree_rule.unwrap_or(DegreeRule::CALIBRATED)
+        });
+    }
+    if let Some(complex) = parsed.complex {
+        parsed.degree_rule = Some(DegreeRule {
+            complex,
             ..parsed.degree_rule.unwrap_or(DegreeRule::CALIBRATED)
         });
     }
@@ -962,7 +1008,20 @@ fn main() {
             ),
         };
         let p2p = args.p2p.map_or(String::new(), |c| format!(", P2P {c}"));
-        format!("ε = {eps:e}, {}{prune}{price}{off}{p2p}", setting.name())
+        // Helmholtz CH5.1b: complex k's degrees, where named.
+        let complex = match args.complex {
+            None => String::new(),
+            Some(ComplexDegrees::RealPart) => ", complex real".into(),
+            Some(ComplexDegrees::Larger) => ", complex larger".into(),
+            Some(ComplexDegrees::Tightened) => ", complex tightened".into(),
+            Some(ComplexDegrees::Scaled(t)) => {
+                format!(", complex scaled {},{},{}", t.scale, t.damping, t.cap)
+            }
+        };
+        format!(
+            "ε = {eps:e}, {}{prune}{price}{off}{p2p}{complex}",
+            setting.name()
+        )
     };
     // `--m2l-off`'s overrides (Helmholtz CH2.3f1), but on the levels in `named`.
     let off_overrides = |named: &[usize]| -> Vec<M2lOverride> {

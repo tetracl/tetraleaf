@@ -55,10 +55,10 @@ use mpi::topology::SimpleCommunicator;
 use mpi::traits::{Communicator, CommunicatorCollectives};
 use tetraleaf_exec::fmm::{FmmError, SettingsError};
 use tetraleaf_exec::helmholtz::{
-    ChargeKind, Charges, DEFAULT_C_LEAF, DEFAULT_PRUNING_THRESHOLD, Degrees, DensityError,
-    HelmholtzDiagonal, HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzFmmError, HelmholtzM2l,
-    OperatorError, Output, Pruning, RangeLimit, Regime, VNear, VRaisedPrice, Wavenumber,
-    WavenumberKind, WxNear, default_max_points_per_leaf, pruned_levels,
+    CH5_1B_COMPLEX, ChargeKind, Charges, DEFAULT_C_LEAF, DEFAULT_PRUNING_THRESHOLD, DegreeRule,
+    Degrees, DensityError, HelmholtzDiagonal, HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzFmmError,
+    HelmholtzM2l, OperatorError, Output, Pruning, RangeLimit, Regime, VNear, VRaisedPrice,
+    Wavenumber, WavenumberKind, WxNear, default_max_points_per_leaf, pruned_levels,
 };
 use tetraleaf_exec::operator::{Isa, P2pChoice};
 use tetraleaf_octree::PhysicalBox;
@@ -571,7 +571,9 @@ fn complex_pruning_scenario() -> Scenario {
 /// level's regime `Decaying` where pruned, `High` where the diagonal form takes a class (none on a
 /// pruned level), `Low` elsewhere, the same on every rank; within the scenario's bound of the
 /// direct sum, and within `PRUNING_RATIO` of the errors of the same settings with `Pruning::Off`,
-/// which prunes nothing and has no level `Decaying`. On every rank or none.
+/// which prunes nothing and has no level `Decaying`. Since Helmholtz CH5.1b also the default degree
+/// rule's complex-k term: the degrees `DegreeRule::CALIBRATED`'s (`Scaled(CH5_1B_COMPLEX)`), above
+/// CH2.3d2's at Re(k) a on some level, and the waves at the same term. On every rank or none.
 fn check_complex_pruning_default(scenario: &Scenario, comm: &SimpleCommunicator) {
     let inputs = Inputs::new(scenario, 1, comm);
     let kind = scenario.charges;
@@ -588,6 +590,26 @@ fn check_complex_pruning_default(scenario: &Scenario, comm: &SimpleCommunicator)
         .max_points_per_leaf(32);
     let (fmm, output) = run(&defaults, &inputs, kind, comm);
     assert_eq!(fmm.pruning(), Pruning::default(), "{name}");
+    let resolve = |rule: &DegreeRule| {
+        scenario
+            .degrees
+            .resolve_with(rule, &k, fmm.domain(), fmm.nlevels())
+            .unwrap()
+    };
+    let (scaled, real_part) = (
+        resolve(&DegreeRule::CALIBRATED),
+        resolve(&DegreeRule::CH2_3D2),
+    );
+    assert_eq!(fmm.degrees(), &scaled[..], "{name}: the default's degrees");
+    assert!(
+        scaled.iter().zip(&real_part).all(|(s, r)| s >= r) && scaled != real_part,
+        "{name}: the complex-k term's degrees {scaled:?}, at Re(k) a {real_part:?}"
+    );
+    assert_eq!(
+        fmm.operator().plane_wave_complex_term(),
+        Some(CH5_1B_COMPLEX),
+        "{name}: the waves' complex-k term"
+    );
     let n = fmm.pruned_levels();
     let local: Vec<u64> = fmm
         .leaves_by_level()

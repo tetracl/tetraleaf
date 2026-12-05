@@ -102,8 +102,8 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
   `helmholtz`. The Helmholtz FMM has no work cut, overlap, device path or table cache; its near rules,
   empty-box rule and table store are its own.
 - The builder's defaults differ from the operator's own: the builder takes `HelmholtzM2l::Auto` with
-  D8's waves, `HelmholtzDiagonal::Auto`, `DegreeRule::CALIBRATED` with Yukawa's term, pruning on Yukawa
-  and complex k, the empty-box rule, `VNear::CostModel`, `WxNear::CostModel`, `VRaisedPrice::PerBox`,
+  D8's waves, `HelmholtzDiagonal::Auto`, `DegreeRule::CALIBRATED` with Yukawa's term and complex k's
+  (CH5.1b, the waves at its ε_l), pruning on Yukawa and complex k, the empty-box rule, `VNear::CostModel`, `WxNear::CostModel`, `VRaisedPrice::PerBox`,
   `DEFAULT_C_LEAF` (4) and `default_max_points_per_leaf(tolerance, isa)`; the operator's own defaults
   before a setter are `Rotation` and the form `Off`. `tests/helmholtz_common/`'s `default_builder` names
   the settings before most default changes (the tree, the near rules, the form, pruning, the degree rule,
@@ -137,8 +137,8 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
 - The degree rule: a change of its constants is a recalibration (rerun `tetraleaf-validate`'s
   `helmholtz_calibrate` and the report's verification, update `tests/helmholtz/degree.rs`'s `MEASURED`
   tables). Tests of single pairs or chains take `s7_degree`, tests of the whole FMM the default. The
-  superseded rules (`CH3_3`, `CH4_3C2`, `CH4_3C3`, `CH4_8B`, `CH2_3D1`) stay for the runs before and
-  after. The free `degree` has no domain and is the plateau on Yukawa.
+  superseded rules (`CH3_3`, `CH4_3C2`, `CH4_3C3`, `CH4_8B`, `CH2_3D1`, `CH2_3D2`) stay for the runs
+  before and after. The free `degree` has no domain: the plateau on Yukawa, Re(k) a at ε on complex k.
 - The f64 range of the RCR tables is checked before any table is built (`check_range`, agreed over the
   ranks in `build`); `select_tables` panics on it.
 - Leaf kernels: the batched P2M and L2P run under every ISA; `P2pChoice::Reference` and
@@ -189,7 +189,9 @@ module docs `helmholtz::operator` unless named):
 - Exponential M2L, chunks, timings, reach, split, Auto's waves, raised degrees (CH6.1d, CH6.1e,
   CH6.2a–i, CH6.1g, CH6.1h): "M2L"; `tests/helmholtz/plane_wave.rs`, `plane_wave_reach.rs`,
   `check_plane_wave`, `check_auto_plane_wave`, `check_resolving_degree`, `check_m2l_raise`.
-- Degree rule (CH3.3, CH4.3c3, CH4.8b, CH2.3d1–d2): `helmholtz::degree`; `tests/helmholtz/degree.rs`.
+- Degree rule (CH3.3, CH4.3c3, CH4.8b, CH2.3d1–d2; complex k's `ComplexDegrees`, the default's
+  `CH5_1B_COMPLEX` and the waves' complex-k term CH5.1b): `helmholtz::degree`; `tests/helmholtz/degree.rs`,
+  `check_complex_pruning_default`.
 - P2P kernel (CH3.4c): "P2P kernel"; `tests/helmholtz/p2p.rs`, `check_kernels`.
 - Empty boxes, V and W/X near rules, defaults (CH4.0d1, d1b, d2, d3): `helmholtz::fmm`;
   `check_empty_boxes`, `check_near_v`, `check_near_wx`, `check_leaf_sizes`, `check_defaults`.
