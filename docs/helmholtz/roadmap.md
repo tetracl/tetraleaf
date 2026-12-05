@@ -983,7 +983,7 @@ CH4.8a, CH4.8b and H4.G condensed at its second run (2026-11-25), in full in `gi
   `tetraleaf-validate/results/helmholtz-ch5-1c2.md`. The factor an f64 option (`DampingFactor`, S6's the default).
   Neither the radii's factor nor e^{Im(k)(0.5|t| + 2a)} is within target (W1 500 + 10i, 10⁻⁵: 1.58 ε on every class;
   a 317 ε box on x86); S6's factor within target everywhere but above the strict 1.1 ratio in 187 of 2,520 runs
-  (≤ 0.088 ε added). Sign-off pending (the report's §10). Record: `docs/helmholtz/tasks/CH5.1c2.md`.
+  (≤ 0.088 ε added), the real-k default in 9 (≤ 1.31×). Sign-off pending (the report's §10). Record: `docs/helmholtz/tasks/CH5.1c2.md`.
 - [ ] **CH5.2 Damping-dependent truncation and bound.** *Done when:* the error within target
   for weakly damped cases. Also (the H4 gate's second run, the user on #262, 2026-11-25: "Accept all (Recommended)"; review 2026-11-25, A12): checked with the
   constant density beside the random charges, on W2, at all six ε of D1, with the box measure beside

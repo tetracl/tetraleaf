@@ -524,9 +524,10 @@ impl DiagonalTimes {
 pub const DEFAULT_DIAGONAL_BUILD: TransferBuild = TransferBuild::Interpolated;
 
 /// The default damping factor of the diagonal form's bound in f64: S6's, e^{Im(k)(|t| + 2a)}
-/// (proposal §3.6, "Complex k"). Helmholtz CH5.1c2 confirms CH5.1c1's
-/// [`DampingFactor::RADII`], e^{Im(k) 2a}, in the FMM, for sign-off as the default
-/// (tetraleaf-validate/results/helmholtz-ch5-1c2.md).
+/// (proposal §3.6, "Complex k"). Helmholtz CH5.1c2 ran CH5.1c1's [`DampingFactor::RADII`],
+/// e^{Im(k) 2a}, in the FMM on three machine classes: it takes cases outside ε and the 100 ε
+/// box that S6's factor keeps within them, so S6's stays the default
+/// (tetraleaf-validate/results/helmholtz-ch5-1c2.md §3).
 pub const DEFAULT_DIAGONAL_DAMPING: DampingFactor = DampingFactor::S6;
 
 /// The diagonal settings of the operator (module documentation, "The rule").

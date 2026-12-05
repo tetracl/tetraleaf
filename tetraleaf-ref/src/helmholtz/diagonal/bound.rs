@@ -60,7 +60,9 @@ impl DampingFactor {
     /// The factor of the radii alone, e^{Im(k) 2a}, fitted in the input-relative measure per pair
     /// (Helmholtz CH5.1c1, tetraleaf-validate/results/helmholtz-ch5-1c1.md: the least exponent
     /// 0.898 × Im(k) 2a over S6's damped units and the FMM's levels on damped W1, within 2 c E,
-    /// c = 1.25; signed off 2026-12-05 for CH5.1c2's confirmation in the FMM).
+    /// c = 1.25). The FMM refuted it as a default (Helmholtz CH5.1c2,
+    /// tetraleaf-validate/results/helmholtz-ch5-1c2.md §3: outside ε where S6's factor is
+    /// within it); an option for studies.
     pub const RADII: Self = Self {
         distance: 0.0,
         radii: 1.0,

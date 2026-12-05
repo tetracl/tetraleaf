@@ -164,4 +164,19 @@ degree.
 ## Open questions
 The report's §10, for sign-off: (1) S6's factor stays the default, the factor an f64 option, proposal §3.6
 amended; (2) the 1.1 ratio for complex k (against RCR on the form's levels, read with the added error);
-(3) C_T and C₀ kept; (4) the second Also closed without a follow-up.
+(3) C_T and C₀ kept; (4) the second Also closed without a follow-up. Question 2 covers real k too (the
+self-review): the real-k default exceeds the strict ratio in 9 runs (up to 1.31×, φ at 0.02 ε) on W1@16, W2 and
+the constant density, which CH4.3b2c's strict reading (21 cases on W1 and W3) did not run.
+
+## Self-review
+A subagent (plan, proposal §10 and §2, the branch). Blocking, fixed: question 2 and the report's §0, §4 and §7
+said the strict ratio was new for complex k, but the real-k runs miss it too; the docs of
+`DEFAULT_DIAGONAL_DAMPING` and `DampingFactor::RADII` still said CH5.1c2 confirms the radii's factor.
+Non-blocking, fixed in the report: a doubled phrase, the times' class range (0–54 against 58–96), the W1 500 + 3i
+attribution measured on NEON only, the studies' output files named, the locust times ungated. Recorded, not
+changed: validate's `check_diagonal_damping` asserts a superset with more classes on level 2, not the exact
+classes of `diagonal_rule_classes` at `RADII` as the plan said (the exec test checks the exact classes); its
+cost was not timed separately; `helmholtz_boxes --diagonal s6|radii` under `--m2l rotation` runs the form off
+under the factor's label; the builder's factor is not agreed over the ranks (a constant of the caller's, like
+the other settings, not a measured cost).
+

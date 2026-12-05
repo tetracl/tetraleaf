@@ -23,7 +23,7 @@ input-relative measure (pair evidence); this report is the FMM's evidence on thr
    default.** Both take W1 500 + 10i at 10⁻⁵ (constant density) outside ε on every class: ∇φ 1.58 ε (AVX-512, AVX2) and 1.60 ε (NEON)
    against 0.10 ε for the form off and for S6's factor. The cause is the two classes of level 5 (k a 13.5,
    p 28) that S6's factor leaves on RCR (34 of 34 against 32). The radii's factor also takes W1@16 500 +
-   300i at 10⁻⁸ to a worst box of 317 ε on AVX-512 and AVX2 on AVX-512 (55 ε off, the
+   300i at 10⁻⁸ to a worst box of 317 ε on AVX-512 and AVX2 (55 ε off, the
    27 + 25 classes of levels 4 and 5 that S6's factor does not take) (§3). S6's factor is within ε and the
    100 ε box in every run on every class.
 2. **What the radii's factor would have gained.** 1.37–1.52× S6's classes over the trees, more at the
@@ -37,11 +37,13 @@ input-relative measure (pair evidence); this report is the FMM's evidence on thr
    is less accurate than the waves there (W2 500 + 100i at 10⁻⁸: 5.8–6.2× with no class taken; the whole
    difference is level 5's M2L); (b) S6's own classes where RCR's error lies far below ε (W1 500 + 3i at
    10⁻⁵: level 5's classes carry the 5× in φ, 0.005 ε). The rule targets θ ε, not 1.1× of an error 10³×
-   below it. CH4.3b2c read the ratio strictly for real k; this is new for complex k (question 2).
+   below it. Real k misses it too, mildly (item 4): CH4.3b2c's strict reading for real k rested on 21
+   cases on W1 and W3, without W1@16, W2 or the constant density (question 2).
 4. **Real k (the undamped excess, C_T and C₀ kept):** every run within ε and the box; the form's ratio
-   against the form off 0.94–1.31× (one run per tree and class above 1.1×), the same as S6's
-   damped runs; no sign in the FMM's measure that the farthest corners' per-pair excess (CH5.1c1 §3) needs
-   C_T or C₀ raised (§7).
+   against the form off 0.94–1.31×: 9 runs above 1.1× (one per tree and class; φ at kD = 30, 10⁻⁵, the
+   constant density, 1.21–1.31× at 0.02 ε, ∇φ unchanged; and W1 500 at 10⁻⁶, 1.111×), far milder than the
+   damped runs' 6.32× but outside the strict reading; no sign in the FMM's measure that the farthest
+   corners' per-pair excess (CH5.1c1 §3) needs C_T or C₀ raised (§7).
 5. **CH5.1c's second Also is the waves, not the degrees** (§8). At ε/1000 every level's degree tightens, but
    with the form off levels 4–6 run on the waves at the precision of ε (∇φ 2.0–2.4 ε under the factors,
    3.2–3.4 ε off), and at ε/100 the level choice differs. Under the library's own degrees the case is at
@@ -80,7 +82,8 @@ Machines (classes of record, constraint 9; the time rule reads `Isa`):
 Kathleen jobs 688137 (build, smoke), 688138 (AVX-512: `w1`, `also`), 688139 (AVX2: `w1`, `also`), 688140
 (AVX-512: `grid`, `real`), 688141 (AVX2: `grid`, `real`) and 688173 (AVX-512: `times`), on node-c11a-090
 and node-c11b-041 (the slow c11b-004 and -013 excluded). locust: `w1 grid real also` detached from
-2026-12-05 14:24, `times` at 18:27 (load 1.4, GPU idle). Every launch exited 0.
+2026-12-05 14:24, `times` at 18:27 (load 1.4, GPU idle; the script records `uptime` only, no quiet gate:
+the locust times ran ungated on a shared node). Every launch exited 0.
 
 ## 2. The errors per class, tree and factor
 
@@ -182,7 +185,8 @@ S6's factor is today's default, so its rows are what `main` does. Its largest:
 | AVX2 | W2 | random | 500 | 100 | 1e-8 | s6 | 0.000587, 0.00245 | 0.000192, 0.000469 | 5.224 | 0.002 | 0 0 0 0 0 0 0 |
 | NEON | W2 | random | 500 | 100 | 1e-8 | s6 | 0.000589, 0.00245 | 0.000197, 0.000469 | 5.224 | 0.002 | 0 0 0 0 0 0 0 |
 
-Two M2L studies on locust (`--study m2l`, NEON) separate the sources:
+Two M2L studies on locust (`--study m2l`, NEON; outputs `neon/diag/w2-500-100-1e-8-{off,s6}.md` and
+`neon/diag/w1-500-3-1e-5-{off,s6}.md` in the locust archive) separate the sources:
 
 - **W2 500 + 100i, 10⁻⁸, constant (5.84× on NEON, 6.17× on AVX-512; no class taken by S6's factor).**
   With the form off, levels 4, 5 and 6 run D8's waves. With the form on, Auto keeps 4 and 6 on the waves
@@ -190,14 +194,16 @@ Two M2L studies on locust (`--study m2l`, NEON) separate the sources:
   exactly the form-on run's errors (3.53·10⁻¹², 1.46·10⁻¹⁰): RCR at p 35 is 6× less accurate than the
   waves there, both far inside ε (0.015 ε). The ratio compares RCR with the waves, not the form with RCR.
   The roadmap's "RCR's (the form off)" holds only where the form off runs RCR.
-- **W1 500 + 3i, 10⁻⁵, constant (4.99× NEON, 6.32× AVX-512).** Levels 2–5 take all 34 classes under S6's
+- **W1 500 + 3i, 10⁻⁵, constant (4.99× NEON, 6.32× AVX-512; the attribution measured on NEON only, where
+  AVX-512's ∇φ is 3.8× the form off's against NEON's 1.44×).** Levels 2–5 take all 34 classes under S6's
   factor. Putting level 5 back on RCR gives the form off's errors (9.71·10⁻⁹, 1.10·10⁻⁶); levels 2–4
   contribute nothing. Level 5's classes carry 5× in φ (0.005 ε) and 1.44× in ∇φ (0.16 ε against 0.11 ε):
   within θ ε, as the rule intends, but not within 1.1× of an error far below ε.
 
-So the strict ratio, which CH4.3b2c met for real k with C_T's margin of 16, is not met by S6's factor for
-complex k, and cannot be met by any factor that admits more classes. Every run of S6's factor is within ε
-and the box; its added error is at most 0.088 ε.
+So the strict ratio is not met by S6's factor for complex k, and cannot be met by any factor that admits
+more classes. Nor is it met strictly for real k on this task's trees (§7: 9 runs, up to 1.31× at 0.02 ε);
+CH4.3b2c's "within 1.1× everywhere" (its §3) came from 21 cases on W1 and W3, without W1@16, W2 or the
+constant density. Every run of S6's factor is within ε and the box; its added error is at most 0.088 ε.
 
 ## 5. The classes
 
@@ -238,7 +244,7 @@ tree.
 
 One setting per launch, S6, radii, radii, S6, the random density, the defaults otherwise; each time is the
 mean of the two launches of a setting. Cases: the four with the most classes gained at one ε by the `w1` and
-`grid` stages (0–56 under S6's factor against 85–96 under the radii's). The plan said 10⁻⁶ and 10⁻⁸; a
+`grid` stages (0–54 under S6's factor against 58–96 under the radii's). The plan said 10⁻⁶ and 10⁻⁸; a
 first times stage there (W1 500 + 300i and 500 + 100i at 10⁻⁶, 300 + 300i at 10⁻⁸, W1@16 500 + 300i at
 10⁻⁶) took the same classes under both factors or none (the time rule picks RCR or the waves there), its
 launches 2–8 s, and was discarded (`first-times/`).
@@ -275,7 +281,11 @@ radii's could still gain.
 
 Every factor is 1 for real k, so the form's rule is the same under every factor; "above 1.1× off" is the form
 (S6's rule) against the form off, the property that `check_diagonal` gates on its cases. One run per tree and
-class exceeds 1.1×; all are within ε and the box. CH5.1c1's undamped excess (C_T about 1.17× and C₀ about
+class exceeds 1.1×, all within ε and the box: φ at kD = 30, 10⁻⁵, the constant density on W1@16 and W2
+(every class; 1.28–1.31×, 0.018–0.023 ε against 0.014–0.018 ε; ∇φ equal) and on NEON's W1 (1.21×), and W1
+at kD = 500, 10⁻⁶, the random density on x86 (∇φ 1.111×, 0.120 against 0.108 ε). Levels 2 and 3 take all 34
+classes there. These cases lie outside CH4.3b2c's strict reading, whose cases were W1 and W3 only
+(question 2). CH5.1c1's undamped excess (C_T about 1.17× and C₀ about
 1.5× S6's per pair at the farthest corners) does not show as an FMM miss: C_T and C₀ stay (#305's question 4).
 
 ## 8. CH5.1c's second Also: W1 500 + 10i at 10⁻⁶
@@ -312,7 +322,8 @@ Every level at ε/f (CH5.1b's factor stage: `--complex tightened --yukawa c,0`),
 At f = 1000, ∇φ is 2.0–2.4 ε under the three factors and 3.2–3.4 ε with the form off; at f = 100 it is
 0.7–2.4 ε under the factors (0.7–0.8 ε on x86, 2.4 ε on NEON, where level 6 takes no class of the form against 16 on x86) and 3.3–3.4 ε
 off. The roadmap's "ε/1000 does worse than ε/100" holds under the form on x86 (2.04 against 0.70 ε) and
-not off or on NEON (equal within 3 %). The M2L studies (`--study levels,m2l`, AVX-512) give the source: at f = 1000 with the form off,
+not off or on NEON (equal within 3 %). The M2L studies (`--study levels,m2l`, AVX-512; outputs `avx512/also-study-w1-500-10-1e-6-*.md` in the
+Kathleen archive) give the source: at f = 1000 with the form off,
 levels 4–6 run D8's waves, and the waves carry the error (each level's part 0.24–0.48 of Σ|e|², the ∇φ
 error flat over |v| / r at 1.6–2.1 ε per level: the waves' precision, which the factor stage's tightening
 of the degrees does not reach). With the form on, levels 2–5 take the form and level 6 stays on the waves,
@@ -338,11 +349,12 @@ unaffected by the factor.
    default. Alternatives: adopt the radii's factor regardless (rejected: outside ε); fit a factor between
    S6's and the intermediate one with the FMM as the measure (a new task, off the list; the gains of §5–6
    bound what it could bring).
-2. **The 1.1 ratio for complex k.** S6's factor, today's default, misses the strict 1.1 ratio against the
-   form off in 187 runs (up to 6.32×, added error ≤ 0.088 ε, all within ε and the box; §4).
-   Part of it is the reference: the form off runs D8's waves, not RCR. Recommended: record that for
-   damped k the ratio holds against RCR on the levels the form takes and is read with the added error
-   (≤ 0.1 ε); no default changes. Alternatives: keep the strict reading and open a task to make the rule
+2. **The 1.1 ratio, complex and real k.** S6's factor, today's default, misses the strict 1.1 ratio
+   against the form off in 187 damped runs (up to 6.32×, added error ≤ 0.088 ε, all within ε and the box;
+   §4), and the real-k default in 9 runs (up to 1.31×, φ at 0.02 ε; §7), on trees CH4.3b2c's strict
+   reading did not run. Part of it is the reference: the form off runs D8's waves, not RCR. Recommended:
+   record that the ratio (`DIAGONAL_RATIO`) holds against RCR on the levels the form takes and is read
+   with the added error (≤ 0.1 ε), for real and complex k; no default changes. Alternatives: keep the strict reading and open a task to make the rule
    meet it for complex k (a margin on E for Im k > 0, losing classes); or measure the ratio against RCR
    on every level (the harness's `--m2l` with the waves off) before deciding.
 3. **Real k: C_T and C₀ kept** (§7; #305's question 4 confirmed in the FMM's measure). Recommended: kept.
