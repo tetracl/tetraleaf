@@ -106,7 +106,7 @@ use tetraleaf_validate::helmholtz_workloads::{SEED, Workload};
 
 /// `eprintln!` in one write (Helmholtz CH5.3): `eprintln!` writes a line in several pieces, and
 /// Open MPI 5's output forwarding put some of those pieces into the launch's stdout, the table
-/// (in 2 of 4 launches on the M6, in every launch of the `worst` stage on locust); a line written
+/// (in 3 of 6 launches on the M6, in every launch of the `worst` stage on locust); a line written
 /// whole stays on stderr.
 macro_rules! log_line {
     ($($arg:tt)*) => {{
