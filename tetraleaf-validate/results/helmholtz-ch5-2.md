@@ -269,6 +269,8 @@ and S6's factor run as signed off at CH5.1b and CH5.1c2.
 
 ## 9. Questions for sign-off
 
+Signed off 2026-12-06 by the user, "Q1-3 as recommended".
+
 1. **Close CH5.2 as within target on weakly damped cases, with no rule changed.** Recommended: yes. The
    proposal's §5.6 ends "Whether the diagonal form's damped bound still binds under these degrees is CH5.1c's."
    Amend it to: S6's factor stays the bound's under these degrees (CH5.1c2), and the FMM is within target on

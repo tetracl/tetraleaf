@@ -945,8 +945,10 @@ CH0.6). In practice strongly damped cases are pruned before they reach the
 high-frequency levels; only weakly damped ones use them. The degrees read the damping through a
 complex-k term of their own (Section 3.5; `DegreeRule::CALIBRATED`, the default since CH5.1b): every
 level at Re(k) a_l and a tolerance tightened by up to 100× from Im kD ≈ 1 and loosened by e^{0.10 Im(k) a_l},
-which the exponential M2L's quadrature reads too (amended at CH5.1b). Whether the diagonal form's damped
-bound still binds under these degrees is CH5.1c's.
+which the exponential M2L's quadrature reads too (amended at CH5.1b). S6's factor stays the bound's under
+these degrees (CH5.1c2), and the FMM is within target on weakly damped cases (η = Im k / Re k ≤ 0.1; Re kD
+30–500, Im kD 0.1–50; W1, W2, W3; both densities; D1's six ε; three machine classes) with no rule changed
+(amended at CH5.2).
 
 ### 5.7 P2P
 
@@ -2343,6 +2345,11 @@ these.
   S6's factor stays the default, the radii's an f64 option); Section 9.1 (the diagonal form's 1.1× against
   the form off read against RCR on the form's levels with the added error, at most 0.1 ε, for real and
   complex k). Question 3 (C_T and C₀ kept) and question 4 (CH5.1c's second Also closed) change no section.
+- **Amended at CH5.2, 2026-12-06** (`tetraleaf-validate/results/helmholtz-ch5-2.md` §9; PR #307, its
+  questions 1–3, signed off by the user, "Q1-3 as recommended"): Section 5.6 (its last sentence: S6's factor
+  stays the bound's under the complex-k degrees, and the FMM is within target on weakly damped cases with no
+  rule changed). Question 2 (the references shared across machine classes accepted) and question 3 (the
+  all-target ℓ2 reported beside the samples, not gated) change no section.
 
 ## Appendix B. The stability check behind Section 3.6
 

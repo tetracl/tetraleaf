@@ -987,11 +987,14 @@ CH4.8a, CH4.8b and H4.G condensed at its second run (2026-11-25), in full in `gi
   (≤ 0.1 ε), real and complex k; C_T and C₀ kept; the second Also closed; proposal §3.6, §9.1 amended. Record: `docs/helmholtz/tasks/CH5.1c2.md`.
 - [x] **CH5.2 Damping-dependent truncation and bound.** Today's defaults within target on every weakly damped case
   (η ≤ 0.1, Re kD to 500; W1–W3, both densities, six ε, three classes; worst ℓ2 0.733 ε, box 65.5 ε, all-target ℓ2
-  ≤ 0.547 ε; A12, B19 done); no rule changed. Report `tetraleaf-validate/results/helmholtz-ch5-2.md`.
+  ≤ 0.547 ε; A12, B19 done); no rule changed. Signed off 2026-12-06, "Q1-3 as recommended": closed, §5.6 amended;
+  shared references accepted; all-target ℓ2 reported, not gated. Report `tetraleaf-validate/results/helmholtz-ch5-2.md`.
 - [ ] **CH5.3 Gate: complex k against FMM3D.** *Done when:* both codes against the same
   sampled direct sum over the (Re kD, Im kD) grid, and the full-target crosscheck. The
   comparison with FMM3D is limited for Im kD ≳ 50 as in CH2.5 (CH1.4 report §5,
-  question 2, signed off 2026-10-28). *Needs:* CH5.2, CH1.4. *Machines:* Kathleen.
+  question 2, signed off 2026-10-28). Also (CH5.2's question 3, signed off 2026-12-06): the all-target ℓ2
+  reported beside the samples where the reference covers every point, not gated. *Needs:* CH5.2, CH1.4.
+  *Machines:* Kathleen.
 - [ ] **H5.G Gate.** `/milestone-gate H5`. *Needs:* every task above.
 
 ## H7: Device path

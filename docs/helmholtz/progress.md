@@ -7041,8 +7041,8 @@ request, using this template:
   `+stable`), `cargo doc --no-deps`, passed; at opt-level 1 `cargo test` (1,580) and `cargo test --workspace` (1,624,
   113 ignored), passed; `bash -n`, shellcheck and a dry run (226 launches) of the runs script, `common.py selftest`,
   passed. No MPI script or Laplace runs: no Rust changed.
-- Decisions: none signed off yet; questions for sign-off in the report's §9: (1) close CH5.2 with no rule changed and
-  amend proposal §5.6's last sentence; (2) accept the references shared across classes; (3) the all-target ℓ2
-  reported beside the samples, not gated.
+- Decisions: the report's §9 questions 1–3 signed off 2026-12-06, "Q1-3 as recommended": (1) CH5.2 closed with no
+  rule changed, proposal §5.6's last sentence amended (Appendix A line); (2) the references shared across classes
+  accepted; (3) the all-target ℓ2 reported beside the samples, not gated (an Also on CH5.3).
 - Laplace: not touched (scripts, a report, records).
-- Follow-ups: none. Next CH5.3.
+- Follow-ups: CH5.3's Also (question 3). Next CH5.3.

@@ -158,5 +158,6 @@ Report `tetraleaf-validate/results/helmholtz-ch5-2.md`: within ε and the 100 ε
 class with their cases), which the report needed.
 
 ## Open questions
+Signed off 2026-12-06, "Q1-3 as recommended" (proposal §5.6 amended, CH5.3's Also added).
 The report's §9, for sign-off: (1) close CH5.2 with no rule changed, proposal §5.6's last sentence amended;
 (2) the references shared across classes accepted; (3) the all-target ℓ2 reported beside the samples, not gated.
