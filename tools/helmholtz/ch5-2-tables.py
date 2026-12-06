@@ -7,6 +7,7 @@
     python3 tools/helmholtz/ch5-2-tables.py ramp <dir…>     # the worst per Im kD (the term's ramp)
     python3 tools/helmholtz/ch5-2-tables.py density <dir…>  # the worst per tree and density, φ and ∇φ
     python3 tools/helmholtz/ch5-2-tables.py misses <dir…>   # every run outside ε or the 100 ε box
+    python3 tools/helmholtz/ch5-2-tables.py worst <dir…>    # per class the three worst by ℓ2 and by box
     python3 tools/helmholtz/ch5-2-tables.py ratios <dir…>   # every run above the 1.1 ratio
     python3 tools/helmholtz/ch5-2-tables.py regimes <dir…>  # per case: the H levels and the classes
     python3 tools/helmholtz/ch5-2-tables.py all <dir…>      # the all-target ℓ2 beside the samples
@@ -240,6 +241,22 @@ def misses(dirs):
     print(f"\n{n} runs outside target")
 
 
+def worst(dirs, top=3):
+    """Per class the default's `top` worst runs by ℓ2 and by box, over every tree, k, density and ε."""
+    rows = defaultdict(list)
+    for x in launches(dirs):
+        for (eps, form), run in x.runs.items():
+            if form == "default":
+                rows[x.cls].append((x, eps, run))
+    print("| class | by | tree | k | density | ε | ℓ2 / ε (φ, ∇φ) | box / ε (φ, ∇φ) | regimes |")
+    print("| --- | --- | --- | --- | --- | --- | --- | --- | --- |")
+    for cls in sorted(rows, key=lambda c: CLASS_ORDER.index(c) if c in CLASS_ORDER else 9):
+        for by, key in (("ℓ2", lambda t: max(t[2].l2)), ("box", lambda t: max(t[2].box))):
+            for x, eps, run in sorted(rows[cls], key=key, reverse=True)[:top]:
+                print(f"| {cls} | {by} | {x.tree} | {x.k()} | {x.density} | {eps} "
+                      f"| {run.l2[0]:.3g}, {run.l2[1]:.3g} | {run.box[0]:.3g}, {run.box[1]:.3g} | {run.regimes} |")
+
+
 def ratios(dirs):
     print("| class | tree | k | density | ε | ratio | added / ε | ℓ2 / ε | off ℓ2 / ε | classes |")
     print("| --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |")
@@ -303,8 +320,8 @@ def all_targets(dirs):
         print(f"| {key[0]} | {key[1]} | {w[0]:.3g} | {w[1]:.3g} | {w[2]:.2f} |")
 
 
-MODES = {"summary": summary, "ramp": ramp, "density": density, "misses": misses, "ratios": ratios,
-         "regimes": regimes, "all": all_targets}
+MODES = {"summary": summary, "ramp": ramp, "density": density, "misses": misses, "worst": worst,
+         "ratios": ratios, "regimes": regimes, "all": all_targets}
 
 
 def main(argv):
