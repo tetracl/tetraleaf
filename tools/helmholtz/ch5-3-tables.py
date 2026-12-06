@@ -145,7 +145,7 @@ def gate(dirs):
     print("| --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | --- |")
     ours_n = ours_ok = in_n = in_ok = 0
     ours_max = in_max = out_max = const_max = 0.0
-    out_miss, const_miss = [], []
+    out_miss, const_miss, failed = [], [], []
     for case, rows, _, _ in cases(dirs):
         name, kd, density = label(case)
         klass = isa(rows)
@@ -165,6 +165,10 @@ def gate(dirs):
                     continue
                 variant = r.code.split()[-1]
                 where = f"{name} {kd} {density} {token} {variant} {ratio(e, eps)}×"
+                if e is None:
+                    failed.append(f"{name} {kd} {density} {klass} {token} {variant}")
+                    cells[variant] = "failed"
+                    continue
                 if region and case.density == "random":
                     in_n += 1
                     if e is not None and e <= 2 * eps:
@@ -193,7 +197,7 @@ def gate(dirs):
           f"density in the region the largest {const_max:.3g}× eps, above eps: {len(const_miss)}"
           + (f" ({'; '.join(const_miss)})" if const_miss else "") + f". Outside the region the largest "
           f"{out_max:.3g}× eps, above eps: {len(out_miss)}" + (f" ({'; '.join(out_miss)})" if out_miss else "")
-          + ".")
+          + "." + (f" FMM3D failed (no output): {len(failed)} ({'; '.join(failed)})." if failed else ""))
 
 
 def split_pair(text):
