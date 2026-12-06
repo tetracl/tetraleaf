@@ -7,12 +7,11 @@ Progress is logged in `docs/helmholtz/progress.md`; each task's plan is
 `docs/helmholtz/tasks/<ID>.md`; each milestone's gate report is
 `docs/helmholtz/gates/<milestone>.md`.
 
-Status (2026-12-05, after CH5.1c2): **H1, H2, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`,
+Status (2026-12-06, after CH5.2): **H1, H2, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`,
 2026-11-19; `gates/H2.md`, 2026-12-04; `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H6.md`,
-2026-11-12). Item 18 (H5) is under way: CH5.1a prunes complex k by Im k; CH5.1b made a complex-k degree term
-the default; CH5.1c fitted the diagonal form's damping factor per pair (CH5.1c1) and tried it in the FMM on
-three classes (CH5.1c2): the radii's factor misses ε there, so S6's factor stays the default (signed off
-2026-12-05). Next is CH5.2.
+2026-11-12). Item 18 (H5) is under way: CH5.1 prunes complex k by Im k, reads the damping in the degrees (CH5.1b's
+term) and keeps S6's factor in the diagonal form's bound (CH5.1c2); CH5.2 found today's defaults within target on
+every weakly damped case on three classes, with no rule changed. Next is CH5.3 (complex k against FMM3D, Kathleen).
 Eight H4 tasks stay open off the list, and so do CH4.9c, CH6.1i, CH2.3e, CH2.3g, CH2.3h, CH2.1d3d and CH2.1d3c3. The project was renamed tetraleaf on 2026-11-21. HR, H0, H5, H7, H8
 and H9 are open; of H0, CH0.4, CH0.6 and CH0.9
 are done, and of H7, CH7.5a–c. The history of this line until H6.G is in
@@ -948,7 +947,7 @@ CH4.8a, CH4.8b and H4.G condensed at its second run (2026-11-25), in full in `gi
 
 **Gate:** CH5.3, complex k against FMM3D.
 
-- [ ] **CH5.1 Classifier and pruning for Im k > 0.** *Done when:* regimes as §3.6 with S6's
+- [x] **CH5.1 Classifier and pruning for Im k > 0.** (Ticked at CH5.2's plan: CH5.1a–c done.) *Done when:* regimes as §3.6 with S6's
   damped results; the error within target over a grid of (Re kD, Im kD) on W1. Done with CH5.1a–c (split
   on 2026-12-04: the pruning and the regimes, the degree term under damping, the bound's damping factor).
   Also (CH4.3a's report §5, its question 2, signed off 2026-11-20): the bound's damping factor fitted in
@@ -986,14 +985,16 @@ CH4.8a, CH4.8b and H4.G condensed at its second run (2026-11-25), in full in `gi
   (≤ 0.088 ε added), the real-k default in 9 (≤ 1.31×). Signed off 2026-12-05, "Q1-4 as recommended": S6's factor stays the
   default, the factor an f64 option; `DIAGONAL_RATIO` read against RCR on the form's levels with the added error
   (≤ 0.1 ε), real and complex k; C_T and C₀ kept; the second Also closed; proposal §3.6, §9.1 amended. Record: `docs/helmholtz/tasks/CH5.1c2.md`.
-- [ ] **CH5.2 Damping-dependent truncation and bound.** *Done when:* the error within target
-  for weakly damped cases. Also (the H4 gate's second run, the user on #262, 2026-11-25: "Accept all (Recommended)"; review 2026-11-25, A12): checked with the
-  constant density beside the random charges, on W2, at all six ε of D1, with the box measure beside
-  ℓ2. Also (the H2 gate's triage, the user, 2026-12-04: "Accept all (Recommended)"; review 2026-12-03, B19): the constant density's all-target ℓ2 beside the samples (on W1@16 at κD = 300 the samples read 0.0213 ε where all targets give 0.198 ε). *Needs:* CH5.1, CH0.6.
+- [x] **CH5.2 Damping-dependent truncation and bound.** Today's defaults within target on every weakly damped case
+  (η ≤ 0.1, Re kD to 500; W1–W3, both densities, six ε, three classes; worst ℓ2 0.733 ε, box 65.5 ε, all-target ℓ2
+  ≤ 0.547 ε; A12, B19 done); no rule changed. Signed off 2026-12-06, "Q1-3 as recommended": closed, §5.6 amended;
+  shared references accepted; all-target ℓ2 reported, not gated. Report `tetraleaf-validate/results/helmholtz-ch5-2.md`.
 - [ ] **CH5.3 Gate: complex k against FMM3D.** *Done when:* both codes against the same
   sampled direct sum over the (Re kD, Im kD) grid, and the full-target crosscheck. The
   comparison with FMM3D is limited for Im kD ≳ 50 as in CH2.5 (CH1.4 report §5,
-  question 2, signed off 2026-10-28). *Needs:* CH5.2, CH1.4. *Machines:* Kathleen.
+  question 2, signed off 2026-10-28). Also (CH5.2's question 3, signed off 2026-12-06): the all-target ℓ2
+  reported beside the samples where the reference covers every point, not gated. *Needs:* CH5.2, CH1.4.
+  *Machines:* Kathleen.
 - [ ] **H5.G Gate.** `/milestone-gate H5`. *Needs:* every task above.
 
 ## H7: Device path

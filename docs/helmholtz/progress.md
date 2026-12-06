@@ -7016,3 +7016,33 @@ request, using this template:
   did not run); (3) C_T and C₀ kept; (4) the second Also closed.
 - Laplace: not touched (the Helmholtz modules of ref, tables and exec, the validate harness, scripts, documents).
 - Follow-ups: none (the recommended answers add no task). Next CH5.2.
+
+## 2026-12-06: CH5.2 Damping-dependent truncation and bound
+- Done: `tools/helmholtz/ch5-2-runs.sh` (stages `smoke`, `weak`, `all`), `ch5-2-tables.py` on `common.py`; report
+  `tetraleaf-validate/results/helmholtz-ch5-2.md`; record `docs/helmholtz/tasks/CH5.2.md`. No library change.
+- Results (Kathleen 688205, 688212–688216, 688323, 688325, 1 × 40, AVX-512 and `--p2p avx2`; locust 1 × 72 NEON;
+  every launch exit 0): today's defaults (CH5.1b's term, S6's factor) within ε and the 100 ε box in all 3,960 runs
+  (22 values of k with η ≤ 0.1, Re kD 30–500, Im kD 0.1–50; W1 and W2 at §9.1's N, W1@16, W2 at 10⁵, W3 at 10⁶; both
+  densities; D1's six ε), the form off too. Worst ℓ2 0.565 ε (x86) and 0.733 ε (NEON), box 65.5 ε (x86) and 61.6 ε
+  (NEON); 222–234 of each tree's 264 runs per class with a level in regime H.
+  - The ramp's weak end (Im kD 0.1, 0.3; tightening 1.04×, 3.1×): worst 0.37–0.61 ε, the level of real k; at Im kD
+    = 1 (CH5.1b's miss without the ramp, 1.23 ε) 0.10–0.11 ε.
+  - A12: W2 at §9.1's N, both densities, six ε, within target, worst box 61.6 ε (the H4 gate's real k: 76.3 ε).
+  - B19: the constant density's all-target ℓ2 ≤ 0.547 ε in 1,176 runs, 0.58–4.59× the samples' (∇φ; above 2× in 103
+    runs, all ≤ 0.359 ε, mostly the 10⁵-point trees; largest W1@16 500 + 50i, x86).
+  - W3 under complex k (first run): worst ℓ2 0.225 ε, box 7.82 ε.
+  - The 1.1 ratio (CH5.1c2's reading): above 1.1× in 140, 140 and 116 of 1,320 runs per class (≤ 8.63×), added ≤
+    0.088 ε; none above both.
+  - W2's references at Re kD = 500 take 3,377 s on Kathleen: 688212 and 688213 reached the 6 h limit; the 11 W2
+    launches left per class read NEON's cached references of the same case and grid (10⁻¹⁵ apart).
+- Tests: no Rust change; the runs against the f64 direct sum; `ch5-2-tables.py check` (every launch's twelve runs and
+  reference line).
+- Checks (M6): `cargo fmt --all -- --check`, Clippy (default, `--examples`, `--workspace --all-targets`,
+  `+stable`), `cargo doc --no-deps`, passed; at opt-level 1 `cargo test` (1,580) and `cargo test --workspace` (1,624,
+  113 ignored), passed; `bash -n`, shellcheck and a dry run (226 launches) of the runs script, `common.py selftest`,
+  passed. No MPI script or Laplace runs: no Rust changed.
+- Decisions: the report's §9 questions 1–3 signed off 2026-12-06, "Q1-3 as recommended": (1) CH5.2 closed with no
+  rule changed, proposal §5.6's last sentence amended (Appendix A line); (2) the references shared across classes
+  accepted; (3) the all-target ℓ2 reported beside the samples, not gated (an Also on CH5.3).
+- Laplace: not touched (scripts, a report, records).
+- Follow-ups: CH5.3's Also (question 3). Next CH5.3.
