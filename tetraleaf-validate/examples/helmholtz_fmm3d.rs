@@ -104,6 +104,18 @@ use tetraleaf_validate::helmholtz_fmm3d::{
 };
 use tetraleaf_validate::helmholtz_workloads::{SEED, Workload};
 
+/// `eprintln!` in one write (Helmholtz CH5.3): `eprintln!` writes a line in several pieces, and
+/// Open MPI 5's output forwarding put some of those pieces into the launch's stdout, the table
+/// (in 2 of 4 launches on the M6, in every launch of the `worst` stage on locust); a line written
+/// whole stays on stderr.
+macro_rules! log_line {
+    ($($arg:tt)*) => {{
+        use std::io::Write as _;
+        let line = format!("{}\n", format_args!($($arg)*));
+        let _ = std::io::stderr().lock().write_all(line.as_bytes());
+    }};
+}
+
 /// The command line.
 struct Arguments {
     step: String,
@@ -767,7 +779,7 @@ fn main() {
         }
         if let Some(c) = &check {
             for (j, field) in ["φ", "∇φ"].into_iter().enumerate() {
-                eprintln!(
+                log_line!(
                     "{} kD = {kd} ε = {token}: ours, worst boxes of {field} (box, error over the ℓ2 error): {}",
                     workload.name(),
                     worst_boxes(c, j, 5)
@@ -829,7 +841,7 @@ fn main() {
             };
             if let Some(c) = &check {
                 for (j, field) in ["φ", "∇φ"].into_iter().enumerate() {
-                    eprintln!(
+                    log_line!(
                         "{} kD = {kd} ε = {token}: FMM3D {label}, worst boxes of {field}: {}",
                         workload.name(),
                         worst_boxes(c, j, 5)
@@ -849,7 +861,7 @@ fn main() {
                 run.memory.map_or("–".into(), gigabytes),
             );
         }
-        eprintln!(
+        log_line!(
             "{} kD = {kd} ε = {token}: levels {}, leaf level {}, {} leaves, boxes of level {} for the crosscheck",
             workload.name(),
             row.levels,
@@ -857,7 +869,7 @@ fn main() {
             row.leaves,
             grid.level
         );
-        eprintln!(
+        log_line!(
             "{} kD = {kd} ε = {token}: leaf size {}, c_leaf {}; {} evaluations, the first {:.3} s, the \
              row's the last",
             workload.name(),
@@ -866,7 +878,7 @@ fn main() {
             case.evaluations,
             row.first_evaluate,
         );
-        eprintln!(
+        log_line!(
             "{} kD = {kd} ε = {token}: by level, {}",
             workload.name(),
             levels_log(row, arguments.kd, &ours.domain)
