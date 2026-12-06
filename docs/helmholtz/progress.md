@@ -7046,3 +7046,42 @@ request, using this template:
   accepted; (3) the all-target ℓ2 reported beside the samples, not gated (an Also on CH5.3).
 - Laplace: not touched (scripts, a report, records).
 - Follow-ups: CH5.3's Also (question 3). Next CH5.3.
+
+## 2026-12-06: CH5.3 Gate: complex k against FMM3D
+- Done:
+  - `tools/fmm3d/run.sh helmholtz`: a complex kD `<x>+<y>i` (the driver's k `x y`, `--kd x --kim y`, names
+    `kd<x>+<y>i`); earlier cases' commands unchanged (`DRY_RUN`). `tools/fmm3d/README.md`.
+  - `tools/helmholtz/common.py`: `compare_case` (a case from run.sh's file name: real, imaginary, complex kD) and
+    `compare_reference` (the crosscheck's reference line), with selftest cases.
+  - `tools/helmholtz/ch5-3-runs.sh` (`smoke`, `grid-low`, `grid-300`, `grid-500`, `worst`, `worst-w2`),
+    `ch5-3-tables.py` (`check`, `gate`, `cross`, `time`); report `tetraleaf-validate/results/helmholtz-ch5-3.md`;
+    record `docs/helmholtz/tasks/CH5.3.md`.
+  - `helmholtz_fmm3d` (example): its log lines through `log_line!`, one write each. Under Open MPI 5 (the M6, locust)
+    `eprintln!`'s pieces reached the launch's stdout and cut the table short (3 of 6 M6 launches, every first `worst`
+    launch on locust); after the change 6 of 6 clean on locust. `check` reads each case's ε and codes from its log's
+    command and flags spliced lines.
+- Results (Kathleen 688595–688599, 688655, 688656, AVX-512 and AVX2, ours 4 × 10, FMM3D 40 threads; locust NEON 1 × 72;
+  the library's defaults, complex charges and the constant density):
+  - The grid (W1 at Re kD 10–500 × Im kD 1–300, three ε): ours within ε in 150 of 150, φ and ∇φ (largest 0.284 ε).
+  - FMM3D, R12's region read by Im k: random charges within 2× eps in 130 of 130 (1.13×), outside it up to 4.32×; on
+    the constant density its ∇φ misses inside the region in 56 of 130 (up to 62.6×, mostly Re kD ≥ 100), φ within
+    2.03×, as under Yukawa (CH2.5).
+  - Crosscheck (FMM3D default at 10⁻¹²): 139 of 150 grid case × ε read, all-target ℓ2 ≤ 0.308 ε, worst box ≤ 37.8 ε;
+    11 reference-limited, all at Im kD ≥ 100.
+  - CH5.2's five worst cases at six ε on three classes: 90 of 90 within ε (0.733 ε NEON, 0.565 ε x86, CH5.2's own
+    figures), all-target ℓ2 ≤ 0.687 ε, worst box 86.3 ε over every point (W2 500 + 0.1i, 10⁻⁷; CH5.2's sample-based
+    measure 61.6 ε). FMM3D `default` at 10⁻³ on W2 500 + 0.1i killed for memory on Kathleen (188 GB).
+  - Times at the same requested ε: ours 0.17× FMM3D default and 0.35× fastker at Re kD = 500 (geometric means).
+- Tests: `check_fmm3d_measures` gains complex k (W1 at 2,000 points, 30 + 10i, constant density, defaults, 10⁻⁶):
+  the crosscheck equals our all-target error, within ε, ranks' boxes equal. `common.py selftest`.
+- Checks (M6): fmt; Clippy default, `--examples`, workspace all targets, `+stable`; docs no warnings; at opt-level 1
+  `cargo test` (1,580) and `--workspace` (1,624); after the `log_line!` change Clippy, docs and
+  `cargo test -p tetraleaf-validate` (104) again; `helmholtz_accuracy` at 2 ranks (30 s); opt-level 0 one rank 845 s at
+  load 20–23 (not comparable with the record). No MPI list: no octree, plan or exec file changed. A self-review by a
+  subagent: nothing blocking; its six notes applied (wording, the box measure named, `worst-w2` run, records, docs).
+- Decisions: the report's §7, signed off 2026-12-06, "Q1-3 as recommended": (1) the proposal's R12 row and §9.2
+  ("Limits", the H5 row) amended for complex k (FMM3D's ∇φ on the constant density); (2) §9.1's record of the worst
+  box under complex k, its measure named; (3) the acceptance as read. Appendix A's line added.
+- Laplace: not touched (`run.sh`'s Laplace steps unchanged; a validate example's logging, a test case, scripts,
+  documents).
+- Follow-ups: none new; H5.G after the sign-off and merge.

@@ -606,7 +606,9 @@ fn check_calibration_scan(world: &SimpleCommunicator) {
 /// The FMM3D comparison's measures on W1 at kD = 10 with every point sampled, the
 /// direct sum standing in for FMM3D's output (module documentation). Helmholtz CH2.5: the same
 /// on Yukawa as CH2.5 runs it, W1's sphere at 2,000 points at κD = 30 (k = 30i) with real charges
-/// under the library's defaults at 10⁻⁶, the problem file's charges real.
+/// under the library's defaults at 10⁻⁶, the problem file's charges real. Helmholtz CH5.3: complex k
+/// as CH5.3 runs it, W1 at 2,000 points at 30 + 10i with the constant density under the library's
+/// defaults at 10⁻⁶.
 fn check_fmm3d_measures(world: &SimpleCommunicator) {
     let mut helmholtz = case(Workload::W1, (10.0, 0.0), Degrees::Tolerance(1e-3));
     helmholtz.samples = usize::MAX;
@@ -632,6 +634,16 @@ fn check_fmm3d_measures(world: &SimpleCommunicator) {
         "a real charge's imaginary part in the problem file is not 0"
     );
     fmm3d_measures(world, &yukawa, 1e-6);
+    // Helmholtz CH5.3: complex k under the library's defaults (CH5.1b's complex degree term,
+    // pruning by Im k), the constant density, complex charges.
+    let mut damped = Case::defaults(
+        Workload::W1n { n: 2000 },
+        (30.0, 10.0),
+        Degrees::Tolerance(1e-6),
+    );
+    damped.density = Density::Constant;
+    damped.samples = usize::MAX;
+    fmm3d_measures(world, &damped, 1e-6);
 }
 
 /// [`check_fmm3d_measures`] on one case, every point sampled, our errors within `epsilon`.
