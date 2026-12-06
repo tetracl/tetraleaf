@@ -128,6 +128,9 @@ The plan's rules (next-task §3):
   about 5 min each, so the full-N job is the longest (estimated 4–5 h per class).
 
 ## Pending runs
+None: every run below finished (2026-12-06 12:15, 688216 last); outputs archived under
+`~/projects/fmm-archive/kathleen/runs/ch5-2/` and `~/projects/fmm-archive/locust/runs/ch5-2/`.
+
 - Kathleen 688205 (build, smoke; node-c11b-017): done, both steps passed.
 - Kathleen `weak` (submitted 2026-12-05, `run.sbatch`, 6 h, slow nodes excluded; outputs
   `runs/ch5-2/<class>` at the root): 688212 AVX-512 W1 and W2 at §9.1's N; 688213 AVX2 the same
@@ -143,5 +146,17 @@ The plan's rules (next-task §3):
 - locust (NEON, 1 × 72): `smoke weak all` detached from 2026-12-05 22:20 (PID 2174926), outputs
   `/data/ucahtbe/fmm/runs/ch5-2/neon`, log `neon.log` beside it.
 
+- Done 2026-12-06: 688214 (node-c11a-061), 688215 (-077), 688323, 688325 (-077) passed; locust's run passed (226
+  launches, every one exit 0). `all` on AVX-512: 688216 (node-c11a-061); W1 at 300 read NEON's references, W1
+  500 + 10i and W2 300 + 3i computed their own (the x86 trees are one level shallower there, so the header's
+  level differs).
+
+## Results
+Report `tetraleaf-validate/results/helmholtz-ch5-2.md`: within ε and the 100 ε box in all 3,960 runs of the defaults
+(and the form off), worst ℓ2 0.733 ε, box 65.5 ε; the ramp's weak end at the level of real k; A12 and B19 done; the
+1.1 ratio as read at CH5.1c2 holds. No rule changed. The tables script gained a `worst` mode (the worst runs per
+class with their cases), which the report needed.
+
 ## Open questions
-<filled when they arise>
+The report's §9, for sign-off: (1) close CH5.2 with no rule changed, proposal §5.6's last sentence amended;
+(2) the references shared across classes accepted; (3) the all-target ℓ2 reported beside the samples, not gated.
