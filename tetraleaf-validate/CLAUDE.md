@@ -142,8 +142,9 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`, reports `results/helmholtz-<i
   `check_harness`, `check_fmm`, `check_levels`, `check_defaults` and one check per feature.
 - Degree calibration (CH3.3, CH4.3c2, CH4.3c3, CH2.3d1, CH2.3d2): `helmholtz_calibration`;
   `helmholtz_calibrate` (`fit`, `refit`); `check_calibration_scan`, `check_yukawa_rule`.
-- FMM3D comparison (CH3.6, CH6.2d, CH4.4a, CH4.5, CH2.5): `helmholtz_fmm3d`; `helmholtz_fmm3d`
-  (`problem`, `compare`, `errors`), `tools/fmm3d/run.sh helmholtz`; `check_fmm3d_measures`.
+- FMM3D comparison (CH3.6, CH6.2d, CH4.4a, CH4.5, CH2.5, CH5.3): `helmholtz_fmm3d`; `helmholtz_fmm3d`
+  (`problem`, `compare`, `errors`), `tools/fmm3d/run.sh helmholtz`; `check_fmm3d_measures`. The example
+  writes each log line in one write (`log_line!`): Open MPI 5 split `eprintln!`'s pieces into the table.
 - Box measure and level study (CH4.0b, CH4.4b, CH4.8a; the regimes' lines CH5.1a; `--diagonal` and the
   classes' lines CH5.1c2): `helmholtz_boxes`;
   `helmholtz_boxes`; `check_box_study` (against `helmholtz_fmm3d`'s crosscheck, bit for bit).

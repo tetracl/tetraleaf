@@ -38,10 +38,12 @@ smoke runs in `fmm-archive/m6/runs/ch5-3/`.
 2. **FMM3D in R12's region, read by Im k:** on the random charges 130 of 130 within 2× its eps, the largest 1.13×
    (100 + 1i at 10⁻³, its known iprec-1 miss near kD = 100, CH6.2d). Outside the region (Im kD ≥ 100 at 10⁻⁸) it
    misses on the random charges by up to 4.32×, as R12 predicts (§2).
-3. **On W1's constant density FMM3D's ∇φ misses inside the region**, by up to 62.6× (300 + 10i at 10⁻³) and in 56 of
-   its 130 in-region runs, from Re kD = 100 and mostly from Im kD = 10; its φ stays within 2.03× (the iprec-1 case).
-   Outside the region, up to 336×. CH2.5 found the same under Yukawa (33×); at real k on the same density FMM3D is
-   within its eps but for its iprec-1 miss at kD = 100 and 10⁻³ (CH4.4a). This is FMM3D's finding, not ours; question 1 asks to record it in the proposal (§2).
+3. **On W1's constant density FMM3D's ∇φ misses inside the region**, in 56 of its 130 in-region runs and by up to
+   62.6× (300 + 10i at 10⁻³): at Re kD ≥ 100 at every Im kD, the largest from Im kD = 10 (at Im kD = 1 up to 4.86×, and
+   2.02× at 10⁻⁶), and once below (10 + 30i at 10⁻³, 1.18×). Its φ stays within 2.03× (100 + 1i at 10⁻³, the iprec-1
+   case). Outside the region, up to 336×. CH2.5 found the same under Yukawa (33×); at real k on the same density FMM3D
+   is within its eps but for its iprec-1 miss at kD = 100 and 10⁻³ (CH4.4a). This is FMM3D's finding, not ours;
+   question 1 asks to record it in the proposal (§2).
 4. **The full-target crosscheck** (against FMM3D `default` at 10⁻¹²): in 139 of the grid's 150 case × ε the reference
    does not limit, and there our all-target ℓ2 is at most 0.308 ε and our worst box at most 37.8 ε. The 11 limited
    ones all lie at Im kD ≥ 100 and ε ≤ 10⁻⁶ (R12's region of FMM3D's misses at 10⁻¹²). On the worst cases, where the
@@ -143,14 +145,15 @@ depends on the field, and §9.2's "Limits" give CH2.5's Yukawa case; question 1 
 ## 3. The full-target crosscheck
 
 `ch5-3-tables.py cross grid-low grid-300 grid-500`. The reference is FMM3D `default` at 10⁻¹² (its own errors at the
-samples in the case files' "Reference:" lines: 10⁻¹⁴ to 10⁻¹³ at Im kD ≤ 30, up to 1.2·10⁻⁷ in ∇φ on the constant
-density at Im kD = 300).
+samples in the case files' "Reference:" lines: 1.3·10⁻¹⁵ to 1.4·10⁻¹¹ at Im kD ≤ 30, the largest the constant density's
+∇φ at Re kD 300 and 500 with Im kD = 10; up to 1.2·10⁻⁷ in ∇φ on the constant density at Im kD = 300).
 
 - **Read (139 of 150 case × ε):** our all-target ℓ2 at most 0.308 ε (∇φ, constant, 300 + 10i at 10⁻⁸, against 0.183 ε
   at the samples), our worst box at most 37.8 ε (the same run). FMM3D `default`'s worst box at most 1.23·10⁴ eps (the
   constant density's ∇φ, §2).
-- **Ref-limited (11):** every one at Im kD ≥ 100, the constant density at 10⁻⁸ (and at 10⁻⁶ for Im kD = 300) and three
-  random cases at 10⁻⁸ (Re 30, 300, 500 at Im 100 or 300). There the crosscheck reads the reference's error:
+- **Ref-limited (11):** every one at Im kD ≥ 100: the constant density at 30, 100, 300 and 500 + 100i and at 300 and
+  500 + 300i at 10⁻⁸, the last two also at 10⁻⁶ (10 + 100i, 10 + 300i, 30 + 300i and 100 + 300i are not limited), and
+  three random cases at 10⁻⁸ (30 + 100i, 300 + 300i, 500 + 300i). There the crosscheck reads the reference's error:
 
 | k D | density | ε | reference φ, ∇φ | ours all φ, ∇φ / ε | ours worst box φ, ∇φ / ε | ours at the samples, ∇φ / ε |
 | --- | --- | --- | --- | --- | --- | ---: |
@@ -223,7 +226,8 @@ ours at most 0.0215 ε, FMM3D within eps (its constant-density ∇φ at 0.805 ep
    of 130), and misses outside it as R12 says (up to 4.32× at 10⁻⁸). On W1's constant density its ∇φ misses inside
    the region by up to 62.6× (φ within 2.03×), as CH2.5 found under Yukawa. Recommendation: amend the proposal's R12
    row and §9.2's "Limits" with the complex-k case ("for complex k R12's region is read by Im k; on W1's constant
-   density FMM3D's ∇φ misses inside it by up to 62.6× from Re kD = 100 and Im kD = 10, its φ within 2.03×; CH5.3"),
+   density FMM3D's ∇φ misses inside it, by up to 62.6×, mostly at Re kD ≥ 100 and at every Im kD, its φ within
+   2.03×; CH5.3"),
    and the H5 row of §9.2's table with what CH5.3 compared. Ours is gated on the direct sum alone, so no rule
    changes. Alternative: leave the proposal and keep the finding in this report.
 2. **The box measure over every point under complex k.** Recommendation: add to §9.1's record of the worst box within
