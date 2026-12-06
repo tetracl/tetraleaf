@@ -1599,7 +1599,7 @@ octave's warm build saves 6–12 % of their time; the same k again saves them wh
 | R9 | f32 | phases and high degrees out of f32's range; the bound of Section 3.6 5·10⁸ times larger | f64 first; f32 only by measurement (S6, D3) |
 | R10 | Table build time in frequency sweeps | build dominates short solves | build cost reported per k; per-level cache keys so octave sweeps rebuild one level; interpolated transfer functions if S6 allows |
 | R11 | Laplace code made generic for sharing | a lost bit or a slower Laplace path; re-verification on three machines | constraint 1 of Section 2, shown in the pull request; extraction only with a second user (Section 6.2); copies as the fallback |
-| R12 | FMM3D for purely imaginary zk | an unreliable reference for Yukawa | checked in CH1.4 against our direct sum: reliable for κD ≤ 30 at every eps and for eps ≥ 10⁻⁶ at larger κD (to 1.7×); misses by up to 12,000× at κD 50–300 with eps 10⁻⁹ and 10⁻¹² (N = 10⁶); CH2.5 and CH5.3 compare only where it met its eps (amended at H1.G); measured on random charges: on W1's constant density, whose ∇φ is small at the targets, its ∇φ misses inside that region (up to 33× at κD = 100 and 10⁻⁶, φ within eps), and at κD = 1000 and 10⁻⁸, where CH1.4 found every eps met, it misses by 1.56× (CH2.5; amended at CH2.5) |
+| R12 | FMM3D for purely imaginary zk | an unreliable reference for Yukawa | checked in CH1.4 against our direct sum: reliable for κD ≤ 30 at every eps and for eps ≥ 10⁻⁶ at larger κD (to 1.7×); misses by up to 12,000× at κD 50–300 with eps 10⁻⁹ and 10⁻¹² (N = 10⁶); CH2.5 and CH5.3 compare only where it met its eps (amended at H1.G); measured on random charges: on W1's constant density, whose ∇φ is small at the targets, its ∇φ misses inside that region (up to 33× at κD = 100 and 10⁻⁶, φ within eps), and at κD = 1000 and 10⁻⁸, where CH1.4 found every eps met, it misses by 1.56× (CH2.5; amended at CH2.5); for complex k the region is read by Im k, where FMM3D meets 2× its eps on random charges (130 of 130 on W1's grid, Re kD 10–500, Im kD 1–300) and misses outside it (up to 4.32× at 10⁻⁸), and on W1's constant density its ∇φ misses inside it by up to 62.6×, mostly at Re kD ≥ 100 and at every Im kD, its φ within 2.03× (CH5.3; amended at CH5.3) |
 | R13 | FMM3D's Helmholtz normalisation or sign convention differs from §3.15 | false failures, or a wrong convention adopted to match | identified on two points in CH1.4 before §3.15 is signed off; the driver scales by what it finds and stops on anything else, as T9's |
 | R14 | cubek-fft's limits: powers of two only, twiddles by cos and sin in every butterfly, f64 complex untested upstream | padding costs memory and M2L time; in f64 the twiddles may cancel the gain; unknown f64 accuracy | spike S5; upstream contributions (twiddle tables, radix 3 and 5); the transform as a GEMM as the fallback |
 | R15 | FFT plans and determinism | plans that depend on batch shape, `Measure` or `Patient` plans, alignment-dependent plans, FFTW's threads, wisdom planned or imported by an embedding application on some ranks, or ranks with different FFTW builds or SIMD support change bits between runs, ranks or thread counts | per-box plans (Section 6.7); `Rigor::Estimate` and no wisdom; aligned buffers in class 0; no FFTW threads; plan fingerprints all-gathered at build, with the product on every rank where they differ; one FFTW build per machine (CHR.4); S9; RLST's determinism tests |
@@ -1676,7 +1676,11 @@ with the plane wave's trace at kD = 1000 and 10⁻⁸ under CH4.3c3's rule,
 tetraleaf-validate/results/helmholtz-ch4-4b.md §5; amended at H4.G: within D1 under the default at
 most 76.3 ε, W2 with the constant density at kD = 500 and 10⁻⁷, on both machine classes' trees,
 tetraleaf-validate/results/helmholtz-ch4-8b.md §1 and docs/helmholtz/gates/H4.md §0.3; each the
-largest at the reference's targets, a sample maximum). ε is relative to ‖φ_ref‖, so a field that
+largest at the reference's targets, a sample maximum; under complex k at most 86.3 ε, W2 500 + 0.1i
+with the constant density at 10⁻⁷ on all three machine classes, in the full-target crosscheck: every
+point against FMM3D at 10⁻¹², over the RMS of all targets, where `helmholtz_boxes`' measure over the
+samples and two targets per box against our direct sum gives 61.6 ε on the same run;
+tetraleaf-validate/results/helmholtz-ch5-3.md §4, helmholtz-ch5-2.md §2; amended at CH5.3). ε is relative to ‖φ_ref‖, so a field that
 cancels at the targets (W1's constant density near kD = 2πn, where the single layer vanishes on the
 sphere) raises φ's relative error, and ∇φ is the safer measure there; which of φ and ∇φ is the safer
 measure depends on the field: under Yukawa, on the same density, φ is the safer measure, since ‖∇φ‖ is
@@ -1746,7 +1750,10 @@ with eps 10⁻⁹ and 10⁻¹² (risk R12; amended at H1.G). CH1.4 measured rand
 constant density, whose ∇φ is small at the targets, FMM3D's ∇φ misses inside that region (up to
 33× at κD = 100 and 10⁻⁶, its φ within eps), and at κD = 1000 and 10⁻⁸ it misses by 1.56×, where
 CH1.4 found every eps met (CH2.5, tetraleaf-validate/results/helmholtz-ch2-5.md §2, §4; amended at
-CH2.5). At eps = 10⁻³
+CH2.5). For complex k the region is read by Im k (CH1.4's diagnostic: the misses follow Im k): on
+random charges FMM3D meets 2× its eps inside it and misses outside it (up to 4.32× at 10⁻⁸), and on W1's
+constant density its ∇φ misses inside it by up to 62.6×, mostly at Re kD ≥ 100 and at every Im kD, its φ
+within 2.03× (CH5.3, tetraleaf-validate/results/helmholtz-ch5-3.md §2; amended at CH5.3). At eps = 10⁻³
 (its iprec 1) FMM3D missed ε on three cases at kD = 100, W1, W3 and the W4 cube
 (1.23–2.03·10⁻³; CH6.2d), so comparisons of time are at matched accuracy, FMM3D's eps chosen
 by its error, not at the same requested eps (amended at H6.G).
@@ -1760,7 +1767,7 @@ by its error, not at the same requested eps (amended at H6.G).
 | H3 (CH3.6) | RCR on every level: W1, W3 and W4 for kD ≤ 100, and W1 at kD = 500 | real |
 | H6 (CH6.2) | the exponential M2L against `hfmm3d`'s, which uses the same M2L up to boxes of 8 wavelengths (amended at CH0.4): per-level accuracy and time; met at 10⁻³ and 10⁻⁶ (CH6.2d), 10⁻⁷ and 10⁻⁸ in CH9.1 (amended at H6.G) | real |
 | H4 (CH4.4, CH4.5) | W1 to kD = 1000, W2 to 500, W3 to 200, with the levels and classes mapped; then matched accuracy | real |
-| H5 (CH5.3) | the (Re kD, Im kD) grid on W1, φ and ∇φ both read, since which is the safer measure depends on the field (amended at CH2.5) | complex |
+| H5 (CH5.3) | the (Re kD, Im kD) grid on W1, φ and ∇φ both read, since which is the safer measure depends on the field (amended at CH2.5); done at CH5.3: Re kD 10–500 × Im kD 1–300, random charges and the constant density, FMM3D compared on the random charges in R12's region read by Im k, the full-target crosscheck, and CH5.2's worst cases on three machine classes (amended at CH5.3) | complex |
 | H7 (CH7.6) | the device path at matched accuracy | real, complex |
 
 ## 10. Phased plan
@@ -2350,6 +2357,12 @@ these.
   stays the bound's under the complex-k degrees, and the FMM is within target on weakly damped cases with no
   rule changed). Question 2 (the references shared across machine classes accepted) and question 3 (the
   all-target ℓ2 reported beside the samples, not gated) change no section.
+- **Amended at CH5.3, 2026-12-06** (`tetraleaf-validate/results/helmholtz-ch5-3.md` §7; PR #308, its
+  questions 1–3, signed off by the user, "Q1-3 as recommended"): Section 8 (R12's row: for complex k the region
+  read by Im k, FMM3D's ∇φ on W1's constant density missing inside it by up to 62.6×), Section 9.1 (the worst box
+  under complex k, 86.3 ε in the full-target crosscheck, its measure named beside `helmholtz_boxes`' 61.6 ε),
+  Section 9.2 ("Limits" for complex k; the H5 row, what CH5.3 compared). Question 3 (the acceptance as read)
+  changes no section.
 
 ## Appendix B. The stability check behind Section 3.6
 

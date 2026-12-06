@@ -252,6 +252,10 @@ ours at most 0.0215 ε, FMM3D within eps (its constant-density ∇φ at 0.805 ep
    with CH5.1b's three-class grid behind it, times at the same requested ε. Recommendation: accept; CH5.3 is done and
    H5.G follows.
 
+Signed off 2026-12-06 by the user, "Q1-3 as recommended": the proposal's R12 row, §9.1 (the worst box under complex k,
+its measure named) and §9.2 ("Limits" and the H5 row) amended at CH5.3, with Appendix A's line; the acceptance as
+read.
+
 ## 8. Reproduce
 
 ```sh

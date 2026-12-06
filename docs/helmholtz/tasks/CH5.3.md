@@ -169,3 +169,5 @@ at §9.1's N run as `worst-w2`, the records, the crate's CLAUDE.md and the test'
 
 The report's §7, for sign-off: 1. R12 and §9.2 under complex k (FMM3D's ∇φ on the constant density); 2. §9.1's
 record of the worst box under complex k, with its measure named; 3. the acceptance as read.
+Signed off 2026-12-06 by the user, "Q1-3 as recommended": the proposal's R12 row, §9.1 and §9.2 ("Limits" and the
+H5 row) amended inline "(amended at CH5.3)", with Appendix A's line; the acceptance as read.

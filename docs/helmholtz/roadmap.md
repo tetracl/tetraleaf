@@ -11,8 +11,8 @@ Status (2026-12-06, after CH5.3): **H1, H2, H3, H4 and H6 closed** (`docs/helmho
 2026-11-19; `gates/H2.md`, 2026-12-04; `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H6.md`,
 2026-11-12). Item 18 (H5) has its tasks done: CH5.1 (pruning, the complex degree term, S6's factor kept), CH5.2 (weak
 damping within target, no rule changed) and CH5.3 (complex k against FMM3D: ours within ε on the grid and the worst
-cases, three classes; FMM3D's ∇φ misses on the constant density). Next is H5.G (`/milestone-gate H5`) once CH5.3's
-questions are signed off and its PR merged.
+cases, three classes; FMM3D's ∇φ misses on the constant density; signed off 2026-12-06). Next is H5.G
+(`/milestone-gate H5`) once CH5.3's PR is merged.
 Eight H4 tasks stay open off the list, and so do CH4.9c, CH6.1i, CH2.3e, CH2.3g, CH2.3h, CH2.1d3d and CH2.1d3c3. The project was renamed tetraleaf on 2026-11-21. HR, H0, H5, H7, H8
 and H9 are open; of H0, CH0.4, CH0.6 and CH0.9
 are done, and of H7, CH7.5a–c. The history of this line until H6.G is in
@@ -993,7 +993,8 @@ CH4.8a, CH4.8b and H4.G condensed at its second run (2026-11-25), in full in `gi
 - [x] **CH5.3 Gate: complex k against FMM3D.** Ours within ε in all 150 runs of CH5.1a's W1 grid (both densities, three
   ε; 0.284 ε) and all 90 of CH5.2's worst cases on three classes (0.733 ε); FMM3D within 2× eps in R12's region read by
   Im k on the random charges (130 of 130), its ∇φ on the constant density up to 62.6×; all-target ℓ2 ≤ 0.687 ε (the
-  Also), worst box 86.3 ε. Questions for sign-off: the report's §7. Report `tetraleaf-validate/results/helmholtz-ch5-3.md`.
+  Also), worst box 86.3 ε. Signed off 2026-12-06, "Q1-3 as recommended": R12, §9.1, §9.2 amended; the acceptance as
+  read. Report `tetraleaf-validate/results/helmholtz-ch5-3.md`.
 - [ ] **H5.G Gate.** `/milestone-gate H5`. *Needs:* every task above.
 
 ## H7: Device path

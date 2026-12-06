@@ -7079,8 +7079,9 @@ request, using this template:
   `cargo test -p tetraleaf-validate` (104) again; `helmholtz_accuracy` at 2 ranks (30 s); opt-level 0 one rank 845 s at
   load 20–23 (not comparable with the record). No MPI list: no octree, plan or exec file changed. A self-review by a
   subagent: nothing blocking; its six notes applied (wording, the box measure named, `worst-w2` run, records, docs).
-- Decisions: the report's §7 for sign-off: (1) R12 and §9.2 amended for complex k (FMM3D's ∇φ on the constant
-  density); (2) §9.1's record of the worst box under complex k, its measure named; (3) the acceptance as read.
+- Decisions: the report's §7, signed off 2026-12-06, "Q1-3 as recommended": (1) the proposal's R12 row and §9.2
+  ("Limits", the H5 row) amended for complex k (FMM3D's ∇φ on the constant density); (2) §9.1's record of the worst
+  box under complex k, its measure named; (3) the acceptance as read. Appendix A's line added.
 - Laplace: not touched (`run.sh`'s Laplace steps unchanged; a validate example's logging, a test case, scripts,
   documents).
 - Follow-ups: none new; H5.G after the sign-off and merge.
