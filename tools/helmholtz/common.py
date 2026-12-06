@@ -23,7 +23,9 @@ What it reads (one launch per file, the harness examples of tetraleaf-validate):
   the `- regimes, <run>: …` lines; Helmholtz CH5.1a) and `boxes_classes` (each run's diagonal classes
   by level, the `- classes, <run>: …` lines; Helmholtz CH5.1c2);
 - `helmholtz_fmm3d compare`: `compare_rows` (one row per ε and code, ours and FMM3D's variants)
-  and `build_rows` (its "Build" table, one row per ε);
+  and `build_rows` (its "Build" table, one row per ε); `compare_reference` (the crosscheck's
+  reference line) and `compare_case` (the case from `tools/fmm3d/run.sh`'s file name: real,
+  imaginary or complex kD; Helmholtz CH5.3);
 - `helmholtz_accuracy`, over its runs: `accuracy_worst` (the largest error over ε, φ or ∇φ;
   Helmholtz CH2.3d2);
 - `helmholtz_calibrate`'s Yukawa level scans: `yukawa_points` (the `point: yukawa` lines), with
@@ -308,6 +310,56 @@ def compare_rows(path) -> List[CompareRow]:
     return rows
 
 
+class CompareCase(NamedTuple):
+    """A case of `tools/fmm3d/run.sh helmholtz`, from its file's name (Helmholtz CH5.3)."""
+
+    workload: str  # as run.sh got it: "w1", "w1:100000", "w2:100000x100"
+    kre: float  # Re kD
+    kim: float  # Im kD
+    density: str  # "random", "planewave", "constant"
+    charges: str  # "complex" or "real"
+    leaf: Optional[int]  # our points per leaf (`H_LEAF_SIZE`), None for the library's
+    t1: bool  # one of `H_T1_CASES`' one-thread launches
+
+
+_COMPARE_CASE = re.compile(
+    r"^helmholtz-(?P<workload>.+?)-kd(?P<kd>i[0-9.]+|[0-9.]+(?:\+[0-9.]+i)?)"
+    r"(?:-(?P<density>random|planewave|constant))?(?P<real>-real)?(?:-n(?P<leaf>\d+))?(?P<t1>-t1)?\.md$")
+_COMPARE_REFERENCE = re.compile(
+    r"^Reference: FMM3D (\S+) at eps = (\S+), .*?φ ([0-9.e+-]+), ∇φ ([0-9.e+-]+); ([0-9.]+) s")
+
+
+def compare_case(path) -> Optional[CompareCase]:
+    """The case of a `helmholtz-<case>.md` that `tools/fmm3d/run.sh helmholtz` wrote, from its name:
+    a real kD (`kd500`), an imaginary one (`kdi30`, Helmholtz CH2.5) or a complex one (`kd500+10i`,
+    Helmholtz CH5.3); None for any other file."""
+    m = _COMPARE_CASE.match(Path(path).name)
+    if not m:
+        return None
+    kd = m.group("kd")
+    if kd.startswith("i"):
+        kre, kim = 0.0, float(kd[1:])
+    elif "+" in kd:
+        kre, kim = (float(x) for x in kd[:-1].split("+"))
+    else:
+        kre, kim = float(kd), 0.0
+    workload = re.sub(r"-n(\d+(?:x\d+)?)$", r":\1", m.group("workload"))
+    leaf = m.group("leaf")
+    return CompareCase(workload, kre, kim, m.group("density") or "random",
+                       "real" if m.group("real") else "complex", int(leaf) if leaf else None,
+                       bool(m.group("t1")))
+
+
+def compare_reference(path):
+    """`helmholtz_fmm3d compare`'s crosscheck reference, its "Reference:" line: (variant, eps as
+    printed, its relative ℓ2 error of φ and of ∇φ at the samples, its seconds), or None."""
+    for line in Path(path).read_text(encoding="utf-8").splitlines():
+        m = _COMPARE_REFERENCE.match(line)
+        if m:
+            return m.group(1), m.group(2), float(m.group(3)), float(m.group(4)), float(m.group(5))
+    return None
+
+
 def machine_class(path):
     """`neon` where the output's "Machine:" line names aarch64, else `x86` (also without the line)."""
     for line in Path(path).read_text(encoding="utf-8").splitlines():
@@ -401,6 +453,12 @@ def selftest():
         assert compare_rows(compare)[2].row["run s"] == "failed (no output)"
         assert [(r["ε"], r["first evaluation"]) for r in build_rows(compare)] == [("1e-3", "0.0935")]
         assert compare_rows(boxes) == [] and build_rows(boxes) == []
+        assert compare_reference(compare) is None and compare_reference(boxes) is None
+        referenced = Path(d) / "helmholtz-w1-kd500+10i-constant-n16.md"
+        referenced.write_text(
+            "# Helmholtz FMM beside FMM3D\n\nReference: FMM3D default at eps = 1e-12, against the direct sum "
+            "at the samples: φ 4.06e-11, ∇φ 8.88e-12; 10.91 s on 40 threads\n", encoding="utf-8")
+        assert compare_reference(referenced) == ("default", "1e-12", 4.06e-11, 8.88e-12, 10.91)
 
         worst = accuracy_worst(accuracy)  # ∇φ at 1e-6: 0.309 ε
         assert worst[1] == "1e-6" and abs(worst[0] - 0.309) < 1e-12 and abs(worst[2] - 0.126) < 1e-12, worst
@@ -415,6 +473,19 @@ def selftest():
         assert [(q["workload"], q["density"], q["level"], q["half"]) for q in pts] == [
             ("W2 (n = 30000, cap × 100)@n16", "constant", 6, 20), ("W1 (N = 100000)", "random", 2, 7)], pts
         assert abs(pts[0]["ka0"] - 1.3532 * 64) < 1e-9 and pts[1]["eps"] == 1e-3
+
+    # The cases of run.sh's names: real, imaginary and complex kD (Helmholtz CH5.3).
+    assert compare_case("helmholtz-w1-kd500.md") == ("w1", 500.0, 0.0, "random", "complex", None, False)
+    assert compare_case("x/helmholtz-w1-n1000000-kdi30-real.md") == (
+        "w1:1000000", 0.0, 30.0, "random", "real", None, False)
+    assert compare_case("helmholtz-w1-n100000-kdi300-constant-real-n16.md") == (
+        "w1:100000", 0.0, 300.0, "constant", "real", 16, False)
+    assert compare_case("helmholtz-w1-kd100-t1.md") == ("w1", 100.0, 0.0, "random", "complex", None, True)
+    assert compare_case("helmholtz-w1-kd500+10i-constant-n16.md") == (
+        "w1", 500.0, 10.0, "constant", "complex", 16, False)
+    assert compare_case("helmholtz-w2-n100000x100-kd300+0.1i-constant.md") == (
+        "w2:100000x100", 300.0, 0.1, "constant", "complex", None, False)
+    assert compare_case("helmholtz-w1-kd500.log") is None and compare_case("runs.md") is None
 
     # The plateau and the term by hand (tests/helmholtz/degree.rs' `a_yukawa_term_by_hand`).
     assert plateau(1e-6) == 15 and plateau(1e-3) == 7 and plateau(1e-8) == 24

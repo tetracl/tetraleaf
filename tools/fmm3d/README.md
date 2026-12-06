@@ -208,6 +208,13 @@ Helmholtz CH2.5 (docs/helmholtz/tasks/CH2.5.md; report
 `tools/helmholtz/ch2-5-runs.sh` runs CH2.5's stages through this step, and
 `tools/helmholtz/ch2-5-tables.py` makes its report's tables.
 
+Helmholtz CH5.3 (docs/helmholtz/tasks/CH5.3.md; report
+`tetraleaf-validate/results/helmholtz-ch5-3.md`), complex k beside FMM3D, added a complex k: a case's
+kD `<x>+<y>i` is k = x + i y (`w1@500+10i/constant`): the driver gets `ZK_RE ZK_IM` = `x y`, `problem`
+and `compare` `--kd x --kim y`, the names `kd<x>+<y>i` (`h-w1-kd500+10i-constant.bin`); W1, W2 and W3
+take N from x, as for a real kD. `tools/helmholtz/ch5-3-runs.sh` runs CH5.3's stages through this
+step, and `tools/helmholtz/ch5-3-tables.py` makes its report's tables.
+
 ```sh
 FMM3D_ROOT=... tools/fmm3d/build.sh driver          # relink for the driver's FULL output
 FMM3D_ROOT=... H_CASES='w1@10 w1@30' tools/fmm3d/run.sh helmholtz

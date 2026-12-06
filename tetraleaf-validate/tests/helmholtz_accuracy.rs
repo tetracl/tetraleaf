@@ -632,6 +632,16 @@ fn check_fmm3d_measures(world: &SimpleCommunicator) {
         "a real charge's imaginary part in the problem file is not 0"
     );
     fmm3d_measures(world, &yukawa, 1e-6);
+    // Helmholtz CH5.3: complex k under the library's defaults (CH5.1b's complex degree term,
+    // pruning by Im k), the constant density, complex charges.
+    let mut damped = Case::defaults(
+        Workload::W1n { n: 2000 },
+        (30.0, 10.0),
+        Degrees::Tolerance(1e-6),
+    );
+    damped.density = Density::Constant;
+    damped.samples = usize::MAX;
+    fmm3d_measures(world, &damped, 1e-6);
 }
 
 /// [`check_fmm3d_measures`] on one case, every point sampled, our errors within `epsilon`.
