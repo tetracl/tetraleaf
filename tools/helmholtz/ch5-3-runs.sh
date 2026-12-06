@@ -29,6 +29,8 @@
 #   worst     CH5.2's worst cases (its report §2), the constant density, D1's six ε, FMM3D default: W1 at
 #             10⁵ points with 16 per leaf at 500 + 3i; W1 at 500 + 30i; W2 (§9.1's N) at 500 + 0.1i; W2 at
 #             10⁵ points at 300 + 0.1i
+#   worst-w2  CH5.2's x86 ℓ2 worst at §9.1's N, W2 at 300 + 0.1i (about 1.15·10⁶ points), as `worst` (added after
+#             the self-review: `worst` had run its 10⁵-point twin only)
 # DRY_RUN (print the cases only) and TIMEOUT (per launch, run.sh's, default 7200 s) pass through.
 # shellcheck disable=SC2046 # grid's output is a list of words by design
 set -eu
@@ -66,8 +68,9 @@ for stage in "$@"; do
         cases $six default 16 w1:100000@500+3i/constant
         cases $six default '' w1@500+30i/constant w2:100000@300+0.1i/constant w2@500+0.1i/constant
         ;;
+    worst-w2) cases $six default '' w2@300+0.1i/constant ;;
     *)
-        echo "ch5-3-runs.sh: unknown stage $stage (smoke, grid-low, grid-300, grid-500, worst)" >&2
+        echo "ch5-3-runs.sh: unknown stage $stage (smoke, grid-low, grid-300, grid-500, worst, worst-w2)" >&2
         exit 2
         ;;
     esac
