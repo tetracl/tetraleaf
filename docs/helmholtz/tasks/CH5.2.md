@@ -133,6 +133,13 @@ The plan's rules (next-task §3):
   `runs/ch5-2/<class>` at the root): 688212 AVX-512 W1 and W2 at §9.1's N; 688213 AVX2 the same
   (`P2P=avx2`); 688214 AVX-512 W1@16, W2 at 10⁵, W3 at 10⁶; 688215 AVX2 the same. Kathleen `all`: 688216
   (AVX-512). Decides: within target on every weak case per x86 class; the all-target ℓ2.
+- 688212 and 688213 reached the 6 h limit with 33 of W2's 44 launches done (all exit 0): W2's reference at
+  Re kD = 500 (526,251 of 3,188,840 targets) takes 3,377 s on 40 Cascade Lake cores, about 3,530 s a launch
+  (NEON: 1,056 s a launch). The 11 left per class (500 + 0.3i constant, 500 + {1, 3, 10, 30, 50}i) rerun
+  in 688323 (AVX-512) and 688325 (AVX2), `--time=02:00:00`, `TIMEOUT=5400`, reading NEON's references:
+  the cache's header names the case, not the machine class, and the copy matches it. NEON's and
+  AVX-512's references of 500 + 0.1i (random) differ by 1.2·10⁻¹⁵ (φ) and 4.6·10⁻¹⁵ (∇φ) in relative ℓ2,
+  far below 10⁻⁸.
 - locust (NEON, 1 × 72): `smoke weak all` detached from 2026-12-05 22:20 (PID 2174926), outputs
   `/data/ucahtbe/fmm/runs/ch5-2/neon`, log `neon.log` beside it.
 
