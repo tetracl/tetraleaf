@@ -7,11 +7,12 @@ Progress is logged in `docs/helmholtz/progress.md`; each task's plan is
 `docs/helmholtz/tasks/<ID>.md`; each milestone's gate report is
 `docs/helmholtz/gates/<milestone>.md`.
 
-Status (2026-12-06, after CH5.2): **H1, H2, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`,
+Status (2026-12-06, after CH5.3): **H1, H2, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`,
 2026-11-19; `gates/H2.md`, 2026-12-04; `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H6.md`,
-2026-11-12). Item 18 (H5) is under way: CH5.1 prunes complex k by Im k, reads the damping in the degrees (CH5.1b's
-term) and keeps S6's factor in the diagonal form's bound (CH5.1c2); CH5.2 found today's defaults within target on
-every weakly damped case on three classes, with no rule changed. Next is CH5.3 (complex k against FMM3D, Kathleen).
+2026-11-12). Item 18 (H5) has its tasks done: CH5.1 (pruning, the complex degree term, S6's factor kept), CH5.2 (weak
+damping within target, no rule changed) and CH5.3 (complex k against FMM3D: ours within ε on the grid and the worst
+cases, three classes; FMM3D's ∇φ misses on the constant density). Next is H5.G (`/milestone-gate H5`) once CH5.3's
+questions are signed off and its PR merged.
 Eight H4 tasks stay open off the list, and so do CH4.9c, CH6.1i, CH2.3e, CH2.3g, CH2.3h, CH2.1d3d and CH2.1d3c3. The project was renamed tetraleaf on 2026-11-21. HR, H0, H5, H7, H8
 and H9 are open; of H0, CH0.4, CH0.6 and CH0.9
 are done, and of H7, CH7.5a–c. The history of this line until H6.G is in
@@ -26,7 +27,7 @@ until CH4.9a2b in `git show 9401720:docs/helmholtz/roadmap.md`; until CH4.9b1 in
 c2ccf51:docs/helmholtz/roadmap.md`; until CH4.9b2 in `git show 2a65aa1:docs/helmholtz/roadmap.md`;
 until CH2.1a in `git show 72bcf40:docs/helmholtz/roadmap.md`; until CH2.1b in `git show
 2413c5b:docs/helmholtz/roadmap.md`; until CH2.1c in `git show b8d37fc:docs/helmholtz/roadmap.md`; until CH2.1e in `git show
-4f8027d:docs/helmholtz/roadmap.md`; until CH2.2a in `git show 49208e4:docs/helmholtz/roadmap.md`; until CH2.2b1 in `git show 63a7a4f:docs/helmholtz/roadmap.md`; until CH2.2b2 in `git show f47d676:docs/helmholtz/roadmap.md`; until CH2.2b3a in `git show 98ca266:docs/helmholtz/roadmap.md`; until CH2.2b3b in `git show 40814db:docs/helmholtz/roadmap.md`; until CH2.2c in `git show 394d928:docs/helmholtz/roadmap.md`; until CH2.3a in `git show 147fb28:docs/helmholtz/roadmap.md`; until CH2.3b in `git show 2f38ccf:docs/helmholtz/roadmap.md`; until CH2.1d2 in `git show db87412:docs/helmholtz/roadmap.md`; until CH2.1d3b in `git show 2d79dff:docs/helmholtz/roadmap.md`; until CH2.1d3c1 in `git show 81bd0c6:docs/helmholtz/roadmap.md`; until CH2.1d3c2 in `git show 78368d2:docs/helmholtz/roadmap.md`; until CH2.5 in `git show 3991d9d5:docs/helmholtz/roadmap.md`; until H2.G in `git show 719be362:docs/helmholtz/roadmap.md`; until CHA.9a1 in `git show 31163a28:docs/helmholtz/roadmap.md`; until CHA.9a2 in `git show 340c8665:docs/helmholtz/roadmap.md`; until CHA.9a3 in `git show c5331c30:docs/helmholtz/roadmap.md`; until CHA.8a in `git show f36be06c:docs/helmholtz/roadmap.md`; until CH2.3f1 in `git show 7b0c8156:docs/helmholtz/roadmap.md`; until CH5.1a in `git show 6fa469bf:docs/helmholtz/roadmap.md`; until CH5.1c1 in `git show 49ca355b:docs/helmholtz/roadmap.md`; until CH5.1c2 in `git show 1b4208ab:docs/helmholtz/roadmap.md`.
+4f8027d:docs/helmholtz/roadmap.md`; until CH2.2a in `git show 49208e4:docs/helmholtz/roadmap.md`; until CH2.2b1 in `git show 63a7a4f:docs/helmholtz/roadmap.md`; until CH2.2b2 in `git show f47d676:docs/helmholtz/roadmap.md`; until CH2.2b3a in `git show 98ca266:docs/helmholtz/roadmap.md`; until CH2.2b3b in `git show 40814db:docs/helmholtz/roadmap.md`; until CH2.2c in `git show 394d928:docs/helmholtz/roadmap.md`; until CH2.3a in `git show 147fb28:docs/helmholtz/roadmap.md`; until CH2.3b in `git show 2f38ccf:docs/helmholtz/roadmap.md`; until CH2.1d2 in `git show db87412:docs/helmholtz/roadmap.md`; until CH2.1d3b in `git show 2d79dff:docs/helmholtz/roadmap.md`; until CH2.1d3c1 in `git show 81bd0c6:docs/helmholtz/roadmap.md`; until CH2.1d3c2 in `git show 78368d2:docs/helmholtz/roadmap.md`; until CH2.5 in `git show 3991d9d5:docs/helmholtz/roadmap.md`; until H2.G in `git show 719be362:docs/helmholtz/roadmap.md`; until CHA.9a1 in `git show 31163a28:docs/helmholtz/roadmap.md`; until CHA.9a2 in `git show 340c8665:docs/helmholtz/roadmap.md`; until CHA.9a3 in `git show c5331c30:docs/helmholtz/roadmap.md`; until CHA.8a in `git show f36be06c:docs/helmholtz/roadmap.md`; until CH2.3f1 in `git show 7b0c8156:docs/helmholtz/roadmap.md`; until CH5.1a in `git show 6fa469bf:docs/helmholtz/roadmap.md`; until CH5.1c1 in `git show 49ca355b:docs/helmholtz/roadmap.md`; until CH5.1c2 in `git show 1b4208ab:docs/helmholtz/roadmap.md`; until CH5.3 in `git show c4b8e7d2:docs/helmholtz/roadmap.md`.
 
 ## How `/next-task` reads this file
 
@@ -989,12 +990,10 @@ CH4.8a, CH4.8b and H4.G condensed at its second run (2026-11-25), in full in `gi
   (η ≤ 0.1, Re kD to 500; W1–W3, both densities, six ε, three classes; worst ℓ2 0.733 ε, box 65.5 ε, all-target ℓ2
   ≤ 0.547 ε; A12, B19 done); no rule changed. Signed off 2026-12-06, "Q1-3 as recommended": closed, §5.6 amended;
   shared references accepted; all-target ℓ2 reported, not gated. Report `tetraleaf-validate/results/helmholtz-ch5-2.md`.
-- [ ] **CH5.3 Gate: complex k against FMM3D.** *Done when:* both codes against the same
-  sampled direct sum over the (Re kD, Im kD) grid, and the full-target crosscheck. The
-  comparison with FMM3D is limited for Im kD ≳ 50 as in CH2.5 (CH1.4 report §5,
-  question 2, signed off 2026-10-28). Also (CH5.2's question 3, signed off 2026-12-06): the all-target ℓ2
-  reported beside the samples where the reference covers every point, not gated. *Needs:* CH5.2, CH1.4.
-  *Machines:* Kathleen.
+- [x] **CH5.3 Gate: complex k against FMM3D.** Ours within ε in all 150 runs of CH5.1a's W1 grid (both densities, three
+  ε; 0.284 ε) and all 90 of CH5.2's worst cases on three classes (0.733 ε); FMM3D within 2× eps in R12's region read by
+  Im k on the random charges (130 of 130), its ∇φ on the constant density up to 62.6×; all-target ℓ2 ≤ 0.687 ε (the
+  Also), worst box 86.3 ε. Questions for sign-off: the report's §7. Report `tetraleaf-validate/results/helmholtz-ch5-3.md`.
 - [ ] **H5.G Gate.** `/milestone-gate H5`. *Needs:* every task above.
 
 ## H7: Device path

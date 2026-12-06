@@ -127,8 +127,45 @@ times are reported, no decision rests on them.
 
 ## Pending runs
 
-(Filled in when the jobs are submitted.)
+None. All finished on 2026-12-06; outputs under `~/projects/fmm-archive/kathleen/runs/ch5-3/`,
+`~/projects/fmm-archive/locust/runs/ch5-3/` and `~/projects/fmm-archive/m6/runs/ch5-3/`:
+- Kathleen, `run.sbatch`, 6 h (3 h for `worst-w2`), slow nodes excluded, outputs `runs/ch5-3/<stage>` at the root:
+  688595 `grid-low` (node-c11a-141, 198 s), 688596 `grid-300` (node-c11b-036, 845 s), 688597 `grid-500`
+  (node-c11a-141, 3,003 s), 688598 `worst` AVX-512 (node-c11b-036, 1,442 s), 688599 `worst` AVX2 (node-c11a-071,
+  1,525 s), 688655 and 688656 `worst-w2` AVX-512 and AVX2 (node-c11a-067, 297 and 215 s). 688598 and 688599 end
+  OUT_OF_MEMORY: FMM3D `default` at 10⁻³ on W2 500 + 0.1i was killed (188 GB peak); every other launch of both jobs,
+  ours included, ran (the report's §4).
+- locust (NEON, 1 × 72): `worst` from 18:25 (spliced outputs, Open MPI 5; kept as `neon-spliced`), again after the
+  fix from 19:35 to 19:45 (PID 389111), `worst-w2` at 19:56 (PID 789959); load 15–33 from other users.
+- The M6: `smoke`, three times (two spliced, kept as `smoke-spliced*`).
+
+## Results
+
+`tetraleaf-validate/results/helmholtz-ch5-3.md`. Ours within ε in all 150 grid runs (W1, Re kD 10–500 × Im kD 1–300,
+both densities, three ε; largest 0.284 ε) and in all 90 runs of CH5.2's five worst cases at six ε on AVX-512, AVX2 and
+NEON (largest 0.733 ε, NEON). FMM3D on the random charges in R12's region (read by Im k) within 2× eps in 130 of 130
+(1.13×); its ∇φ on the constant density misses inside the region up to 62.6× (φ within 2.03×), as under Yukawa
+(CH2.5). The crosscheck, where the reference does not limit (139 of 150 grid case × ε; every worst-case run): our
+all-target ℓ2 at most 0.687 ε, our worst box at most 86.3 ε (W2 500 + 0.1i at 10⁻⁷, every class). Times at the same
+requested ε 0.17× FMM3D default and 0.35× fastker at Re kD = 500 (geometric means). Found and fixed: Open MPI 5 spliced
+`eprintln!`'s pieces into `compare`'s table (`log_line!`; `check` flags it).
+
+## Checks run
+
+On the M6 (`/verify`): `cargo fmt --all -- --check`; `cargo clippy -- -D warnings`, `--examples`,
+`--workspace --all-targets` (also `cargo +stable`); `cargo doc --no-deps` (no warnings): passed. At opt-level 1:
+`cargo test` (1,580) and `cargo test --workspace` (1,624, 113 ignored) passed; after the `log_line!` change fmt, Clippy
+(examples, workspace, `+stable`), `RUSTDOCFLAGS="-D warnings" cargo doc` and `cargo test -p tetraleaf-validate` (104)
+again, passed. `helmholtz_accuracy` at 2 ranks (opt-level 1) passed, 30 s. Opt-level 0, one rank: `helmholtz_accuracy`
+845 s at load 20–23 (the crate's record 385 s at load about 2, CH2.5's 676 s at 11–15; not comparable, the added
+2,000-point case not timed apart). `bash -n` and shellcheck of `ch5-3-runs.sh` (clean); `run.sh` `DRY_RUN` on real,
+imaginary and density cases identical to `main`; `common.py selftest`; `ch5-3-tables.py check` on every output
+directory. The MPI list (`run-mpi-tests.sh`) not run: no file of tetraleaf-octree, -plan or -exec changed. A
+self-review by a subagent: nothing blocking, every spot-checked number matched; its six notes applied (the wording of
+FMM3D's misses and of the reference's errors, the box measure's definition in §4 and question 2, CH5.2's W2 300 + 0.1i
+at §9.1's N run as `worst-w2`, the records, the crate's CLAUDE.md and the test's docs).
 
 ## Open questions
 
-None yet.
+The report's §7, for sign-off: 1. R12 and §9.2 under complex k (FMM3D's ∇φ on the constant density); 2. §9.1's
+record of the worst box under complex k, with its measure named; 3. the acceptance as read.
