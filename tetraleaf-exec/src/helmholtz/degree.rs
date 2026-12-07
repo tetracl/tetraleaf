@@ -90,6 +90,11 @@
 //! which the waves' quadrature reads too: 0 of 1,980 runs outside target on AVX-512, AVX2 and NEON.
 //! [`ComplexDegrees`] keeps the alternatives CH5.1b measured: the rule's Yukawa term read at
 //! κ = Im k (`Larger`, `Tightened`), both short of target.
+//! The H5 gate found the term's linear ramp short of the need between its fit points Im kD 3 and 10
+//! (W1's constant density at 500 + 7i, ∇φ at 10⁻⁵: 1.10 ε on AVX-512, 1.29 ε on NEON; review
+//! 2026-12-06, M28). Helmholtz CH5.4a adds an opt-in field-norm part to [`ComplexTerm`]
+//! ([`FieldNorm`]: the scale at least min(e^{s Im(k) a₀}, n |k| a₀), the model's need
+//! min(e^{Im kD}, |k|D/2)); the default is unchanged until its sign-off.
 //!
 //! Yukawa (k = iκ) has Re(k) a = 0, so a rule without a Yukawa term puts it on the plateau on
 //! every level ([`DegreeRule::CH4_8B`], the default until Helmholtz CH2.3d2). That
@@ -330,31 +335,77 @@ impl ComplexDegrees {
     }
 }
 
-/// A complex-k degree term (Helmholtz CH5.1b): the tolerance
+/// A complex-k degree term (Helmholtz CH5.1b; its field-norm part Helmholtz CH5.4a): the tolerance
 ///
 /// ```text
-/// ε_l = ε min(1, exp(c₂ Im(k) a) / min(F, max(1, c Im(k) a₀))),
+/// ε_l = ε min(1, exp(c₂ Im(k) a) / S),
+/// S   = max(min(F, max(1, c Im(k) a₀)), min(exp(s Im(k) a₀), n |k| a₀)),
 /// ```
 ///
-/// Yukawa's form ([`YukawaTerm`]) at κ = Im k with the field's scale capped at F: CH5.1b's level
-/// studies found the constant density's ∇φ needing about the same tightening at every Im kD from 10 to
-/// 300 on W1, where Yukawa's scale grows with Im k. ε_l ≤ ε, ε_l = ε at Im k = 0, and ε_l is ε
-/// times a factor of k and the radii, so the degree never falls as ε falls.
+/// the second term of S only with a [`FieldNorm`] (`norm`). Without it this is Yukawa's form
+/// ([`YukawaTerm`]) at κ = Im k with the field's scale capped at F, CH5.1b's ramp: its level
+/// studies found the constant density's ∇φ needing about the same tightening at every Im kD from 10
+/// to 300 on W1, where Yukawa's scale grows with Im k. The ramp is linear in Im kD where the need is
+/// exponential up to a cap that grows with |k|D, and left the H5 gate's window (Im kD ≈ 5–9 at
+/// Re kD ≥ 300) outside ε (review 2026-12-06, M28); the field-norm part follows the need,
+/// [`FieldNorm`]'s model. ε_l ≤ ε, ε_l = ε at Im k = 0, and ε_l is ε times a factor of k and the
+/// radii, so the degree never falls as ε falls; a field-norm part only lowers ε_l.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ComplexTerm {
     /// c, the field's scale per Im(k) a₀.
     pub scale: f64,
     /// c₂, a level's damping per Im(k) a.
     pub damping: f64,
-    /// F, the largest scale.
+    /// F, the largest scale of the ramp.
     pub cap: f64,
+    /// The field-norm part of the scale (Helmholtz CH5.4a), `None` for the ramp alone
+    /// ([`CH5_1B_COMPLEX`]).
+    pub norm: Option<FieldNorm>,
 }
 
 impl ComplexTerm {
-    /// ε_l at Im(k) a (the level's), Im(k) a₀ (the domain's) and ε (the type's documentation).
-    pub fn tolerance(&self, im_a: f64, im_a0: f64, epsilon: f64) -> f64 {
-        let scale = (self.scale * im_a0).max(1.0).min(self.cap.max(1.0));
-        epsilon * ((self.damping * im_a).exp() / scale).min(1.0)
+    /// The scale S at Im(k) a₀ and |k| a₀ (the domain's; the type's documentation).
+    pub fn scale_at(&self, im_a0: f64, abs_a0: f64) -> f64 {
+        let ramp = (self.scale * im_a0).max(1.0).min(self.cap.max(1.0));
+        match &self.norm {
+            Some(norm) => ramp.max(norm.scale_at(im_a0, abs_a0)),
+            None => ramp,
+        }
+    }
+
+    /// ε_l at Im(k) a (the level's), Im(k) a₀ and |k| a₀ (the domain's) and ε (the type's
+    /// documentation).
+    pub fn tolerance(&self, im_a: f64, im_a0: f64, abs_a0: f64, epsilon: f64) -> f64 {
+        epsilon * ((self.damping * im_a).exp() / self.scale_at(im_a0, abs_a0)).min(1.0)
+    }
+}
+
+/// The field-norm part of a complex-k term (Helmholtz CH5.4a, docs/helmholtz/tasks/CH5.4a.md):
+/// min(exp(s Im(k) a₀), n |k| a₀). The model (review 2026-12-06, M28; proposal §3.5): for the unit
+/// density on a sphere of radius R = D/2 the mean normal ∇φ at the surface is e^{2ix}/2 −
+/// sin x e^{ix}/x at x = kR, about 1/2 for real k and about e^{−Im kD}/2 plus a floor 1/(|k|D) under
+/// damping, so an unchanged absolute truncation error needs ε tightened by about min(e^{Im kD},
+/// |k|D/2). With a₀ = D √3/2, the domain's circumradius, that is s = 2/√3 and n = 1/√3
+/// ([`FieldNorm::MODEL`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FieldNorm {
+    /// s, the exponential's rate per Im(k) a₀.
+    pub rate: f64,
+    /// n, the largest scale per |k| a₀.
+    pub size: f64,
+}
+
+impl FieldNorm {
+    /// The model's constants, s = 2/√3 and n = 1/√3: min(e^{Im kD}, |k|D/2) with D the side of the
+    /// domain's cube.
+    pub const MODEL: Self = Self {
+        rate: 1.154_700_538_379_251_5,
+        size: 0.577_350_269_189_625_8,
+    };
+
+    /// min(exp(s Im(k) a₀), n |k| a₀), at least 1.
+    pub fn scale_at(&self, im_a0: f64, abs_a0: f64) -> f64 {
+        (self.rate * im_a0).exp().min(self.size * abs_a0).max(1.0)
     }
 }
 
@@ -396,6 +447,7 @@ pub const CH5_1B_COMPLEX: ComplexTerm = ComplexTerm {
     scale: 12.0,
     damping: 0.10,
     cap: 100.0,
+    norm: None,
 };
 
 /// Yukawa's degrees (k = iκ; Helmholtz CH2.3d1, docs/helmholtz/tasks/CH2.3d1.md): a level's
@@ -571,7 +623,8 @@ impl DegreeRule {
         let x = k.re() * circumradius;
         let (im_a, im_a0) = (k.im() * circumradius, k.im() * domain_circumradius);
         if let (WavenumberKind::Complex, ComplexDegrees::Scaled(term)) = (k.kind(), self.complex) {
-            return self.degree(x, term.tolerance(im_a, im_a0, epsilon));
+            let abs_a0 = k.re().hypot(k.im()) * domain_circumradius;
+            return self.degree(x, term.tolerance(im_a, im_a0, abs_a0, epsilon));
         }
         let Some(term) = &self.yukawa else {
             return self.degree(x, epsilon);

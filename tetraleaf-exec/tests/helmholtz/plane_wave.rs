@@ -11,9 +11,9 @@
 use tetraleaf_exec::geometry::Domain;
 use tetraleaf_exec::helmholtz::{
     AUTO_PLANE_WAVE_MAX_IM_KAPPA, CH2_3D2_YUKAWA, ChargeKind, ComplexTerm, DEFAULT_DENSE_BUDGET,
-    DegreeRule, Densities, HelmholtzM2l, HelmholtzOperator, LevelShape, MIN_BUFFER_BOXES,
-    PlaneWaveCounts, PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit, Wavenumber,
-    YukawaM2lCosts, auto_batched_max_degree, auto_plane_wave_min_degree,
+    DegreeRule, Densities, FieldNorm, HelmholtzM2l, HelmholtzOperator, LevelShape,
+    MIN_BUFFER_BOXES, PlaneWaveCounts, PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit,
+    Wavenumber, YukawaM2lCosts, auto_batched_max_degree, auto_plane_wave_min_degree,
     auto_yukawa_batched_max_degree,
 };
 use tetraleaf_exec::operator::P2pChoice;
@@ -484,6 +484,7 @@ fn complex_levels_by_the_complex_terms_tolerance() {
         scale: 12.0,
         damping: 0.1,
         cap: 100.0,
+        norm: None,
     };
     let degrees = [0, 0, 16, 12, 10, 10];
     let build = |k: Wavenumber, epsilon: Option<f64>, with_term: bool| {
@@ -498,7 +499,8 @@ fn complex_levels_by_the_complex_terms_tolerance() {
     let by_hand = |im: f64, l: usize, epsilon: f64| {
         let im_a0 = 3f64.sqrt() * im / 2.0;
         let im_a = im_a0 / f64::from(1u32 << l);
-        term.tolerance(im_a, im_a0, epsilon).max(epsilon.min(1e-8))
+        term.tolerance(im_a, im_a0, 0.0, epsilon)
+            .max(epsilon.min(1e-8))
     };
     let k = Wavenumber::new(20.0, 10.0).unwrap();
     for epsilon in [1e-3, 1e-6, 1e-8] {
@@ -541,6 +543,52 @@ fn complex_levels_by_the_complex_terms_tolerance() {
             assert_eq!(op.plane_wave_tolerance(l), Some(1e-6), "{k:?}, level {l}");
             assert_eq!(op.plane_wave_precision(l), plain.plane_wave_precision(l));
             assert_eq!(op.degree(l), plain.degree(l), "{k:?}, level {l}");
+        }
+    }
+}
+
+/// Complex k's waves under a term with the field-norm part (Helmholtz CH5.4a): each level's tolerance
+/// the term's ε_l at the level's Im(k) a, the domain's Im(k) a₀ and |k| a₀ = √3 |k̂₀|, kept at
+/// min(ε, 10⁻⁸) or above. k = 200 + 4i on r₀ = ½: Im(k) a₀ = 3.46, the ramp 41.6, the field norm
+/// min(e^{4}, 100.01) = 54.6, so the norm binds and the levels are tighter than under the ramp alone.
+#[test]
+fn complex_levels_by_the_field_norm() {
+    let ramp = ComplexTerm {
+        scale: 12.0,
+        damping: 0.1,
+        cap: 100.0,
+        norm: None,
+    };
+    let term = ComplexTerm {
+        norm: Some(FieldNorm::MODEL),
+        ..ramp
+    };
+    let degrees = [0, 0, 16, 12, 10, 10];
+    let k = Wavenumber::new(200.0, 4.0).unwrap();
+    let build = |term: ComplexTerm, epsilon: f64| {
+        let densities = Densities::new(k.kind(), ChargeKind::Complex, 1);
+        HelmholtzOperator::<f64>::new(k, densities, &domain(), &degrees, false, 8)
+            .unwrap()
+            .with_plane_wave_tolerance(Some(epsilon))
+            .with_plane_wave_complex_term(Some(term))
+            .with_m2l(HelmholtzM2l::PlaneWave, 0)
+    };
+    let im_a0 = 3f64.sqrt() * 4.0 / 2.0;
+    let abs_a0 = 3f64.sqrt() * 200f64.hypot(4.0) / 2.0;
+    for epsilon in [1e-3, 1e-5, 1e-8] {
+        let (op, plain) = (build(term, epsilon), build(ramp, epsilon));
+        for l in 2..degrees.len() {
+            let im_a = im_a0 / f64::from(1u32 << l);
+            let floor = epsilon.min(1e-8);
+            let tolerance = term.tolerance(im_a, im_a0, abs_a0, epsilon).max(floor);
+            assert_eq!(
+                op.plane_wave_tolerance(l),
+                Some(tolerance),
+                "ε {epsilon}, l {l}"
+            );
+            let by_ramp = ramp.tolerance(im_a, im_a0, abs_a0, epsilon).max(floor);
+            assert_eq!(plain.plane_wave_tolerance(l), Some(by_ramp));
+            assert!(tolerance < by_ramp || epsilon <= 1e-8, "ε {epsilon}, l {l}");
         }
     }
 }
