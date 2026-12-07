@@ -12,6 +12,7 @@
     python3 tools/helmholtz/ch5-4-tables.py form <dir…>      # the diagonal form's added error (CH5.4b1)
     python3 tools/helmholtz/ch5-4-tables.py classes <dir…>   # the form's classes by level, at ε and ε_l
     python3 tools/helmholtz/ch5-4-tables.py alltargets <dir…>  # ℓ2 over all the reference's targets
+    python3 tools/helmholtz/ch5-4-tables.py formcost <dir…>  # build + evaluate, the form on over off
 
 Helmholtz CH5.4b1: a launch name may end its rule part with the form's runs (`-level`: the form's classes
 at ε_l; `-off_level`: the form off, then at ε_l; `-offon`: the form off, then the setting's own, at ε), and
@@ -414,6 +415,32 @@ def alltargets(dirs):
               f"{common.bold(f'{g[2]:.3g}', g[2] > 1)} | {g[3]} | {g[4]} |")
 
 
+def formcost(dirs):
+    """Per stage, class, tree, rule and form on (`eps` or `level`): the build plus one evaluation with the
+    form on over the form off, per run pair of one launch (`offon`, `off_level`): the geometric mean and
+    the range. Wall times of accuracy launches, both runs in one process (the second may run faster or
+    slower: CH4.3b2c's run-order drift), never a decision's."""
+    groups = {}
+    for d in dirs:
+        cls = class_of(d)
+        for f in sorted(Path(d).glob("*.md")):
+            m = _LAUNCH.match(f.stem)
+            if not m or m.group(6) not in ("offon", "off_level"):
+                continue
+            on = "level" if m.group(6) == "off_level" else "eps"
+            t = {}
+            for r in common.boxes_runs(f):
+                t.setdefault(r.eps, {})[form_of(r.label)] = r.build + r.evaluate
+            g = groups.setdefault((m.group(1), cls, TREES[m.group(2)], m.group(5), on), [])
+            g += [v[on] / v["off"] for v in t.values() if "off" in v and on in v and v["off"] > 0]
+    print("| stage | class | tree | rule | form on | runs | on / off: geometric mean | smallest | largest |")
+    print("| --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: |")
+    for (stage, cls, tree, rule, on), g in sorted(groups.items()):
+        if g:
+            print(f"| {stage} | {cls} | {tree} | {rule} | {'at ε_l' if on == 'level' else 'at ε'} | {len(g)} | "
+                  f"{common.gmean(g):.2f} | {min(g):.2f} | {max(g):.2f} |")
+
+
 def selftest():
     """The rule parsers and scales on known values; raises AssertionError on a failure."""
     assert _LAUNCH.match("need-w1-100000-n16-500-7-f100-native").groups() == (
@@ -439,7 +466,8 @@ def selftest():
 
 if __name__ == "__main__":
     modes = {"need": need, "summary": summary, "window": window, "misses": misses, "degrees": degrees,
-             "scans": scans, "cost": cost, "form": form, "classes": classes, "alltargets": alltargets}
+             "scans": scans, "cost": cost, "form": form, "classes": classes, "alltargets": alltargets,
+             "formcost": formcost}
     argv = sys.argv[1:]
     if "--form" in argv:
         i = argv.index("--form")
