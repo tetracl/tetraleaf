@@ -100,12 +100,12 @@ use mpi::traits::CommunicatorCollectives;
 use tetraleaf_exec::geometry::{Domain, radius};
 use tetraleaf_exec::helmholtz::{
     ChargeKind, Charges, DEFAULT_DENSE_BUDGET, DEFAULT_DIAGONAL_BUILD, DampingFactor, DegreeRule,
-    Degrees, DiagonalCosts, DiagonalCounts, DiagonalTimes, HelmholtzDiagonal, HelmholtzFmm,
-    HelmholtzFmmBuilder, HelmholtzFmmError, HelmholtzM2l, HelmholtzPhiStep, LevelShape,
-    M2lOverride, Output, PlaneWaveCounts, PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit,
-    PlaneWaveTimes, Pruning, RcrSplit, Regime, TableStores, TransferBuild, VAfterPlan, VCosts,
-    VNear, VRaisedPrice, Wavenumber, WxCosts, WxNear, YukawaVPrice, YukawaWaveChoice,
-    diagonal_rule_classes,
+    Degrees, DiagonalCosts, DiagonalCounts, DiagonalTimes, DiagonalTolerance, HelmholtzDiagonal,
+    HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzFmmError, HelmholtzM2l, HelmholtzPhiStep,
+    LevelShape, M2lOverride, Output, PlaneWaveCounts, PlaneWavePrecision, PlaneWaveRaise,
+    PlaneWaveSplit, PlaneWaveTimes, Pruning, RcrSplit, Regime, TableStores, TransferBuild,
+    VAfterPlan, VCosts, VNear, VRaisedPrice, Wavenumber, WxCosts, WxNear, YukawaVPrice,
+    YukawaWaveChoice, diagonal_rule_classes,
 };
 use tetraleaf_exec::operator::{M2L_BLOCK_TARGETS, MulAdd, P2pChoice};
 use tetraleaf_math::Complex;
@@ -247,6 +247,11 @@ pub struct Case {
     /// Helmholtz CH5.1c2; [`DampingFactor::S6`] in [`Case::new`], named so that the earlier reports'
     /// runs repeat whatever the library's default; `None` the library's, in [`Case::defaults`]).
     pub diagonal_damping: Option<DampingFactor>,
+    /// The tolerance the diagonal form's classes are tested at per level
+    /// (`HelmholtzFmmBuilder::diagonal_tolerance`, Helmholtz CH5.4b; [`DiagonalTolerance::Fmm`] in
+    /// [`Case::new`], named so that the earlier reports' runs repeat whatever the library's default;
+    /// `None` the library's, in [`Case::defaults`]).
+    pub diagonal_tolerance: Option<DiagonalTolerance>,
     /// The φ step of the diagonal form's conversions (`HelmholtzFmmBuilder::phi_step`, Helmholtz
     /// CH4.6a2; [`HelmholtzPhiStep::Product`] in [`Case::new`] and [`Case::defaults`], the
     /// library's default, named always; `RustFft` with the feature `rustfft`).
@@ -353,6 +358,7 @@ impl Case {
             diagonal: HelmholtzDiagonal::Off,
             diagonal_build: TransferBuild::Direct,
             diagonal_damping: Some(DampingFactor::S6),
+            diagonal_tolerance: Some(DiagonalTolerance::Fmm),
             phi_step: HelmholtzPhiStep::Product,
             diagonal_costs: None,
             v_after_plan: VAfterPlan::Off,
@@ -377,6 +383,7 @@ impl Case {
             diagonal: HelmholtzDiagonal::Auto,
             diagonal_build: DEFAULT_DIAGONAL_BUILD,
             diagonal_damping: None,
+            diagonal_tolerance: None,
             near_v: VNear::CostModel,
             near_wx: WxNear::CostModel,
             pruning: None,
@@ -1516,6 +1523,9 @@ pub fn run_output<C: CommunicatorCollectives>(
     }
     if let Some(damping) = case.diagonal_damping {
         builder = builder.diagonal_damping(damping);
+    }
+    if let Some(tolerance) = case.diagonal_tolerance {
+        builder = builder.diagonal_tolerance(tolerance);
     }
     builder = builder
         .diagonal(case.diagonal)

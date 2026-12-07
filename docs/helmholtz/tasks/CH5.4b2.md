@@ -1,10 +1,23 @@
-# CH5.4b The term's verification and the default
+# CH5.4b2 The term's verification and the default
 
-Started 2026-12-07 on `tbetcke/h-ch5-4b`. Roadmap: "CH5.4b The term's verification and the default" (CH5.4,
-"Complex k's degree term by the field's norm", added at the H5 gate, split into CH5.4a and CH5.4b on
-2026-12-07). Proposal: §10 CH5.1 (the acceptance complex k's degrees serve); §3.5 ("Complex k"), §5.6, §9.1, §2.
-Gate `docs/helmholtz/gates/H5.md` §1.8, §2; review `docs/reviews/2026-12-06-H5.md` M28, M29, A18, A19, B26.
-Builds on CH5.4a (`docs/helmholtz/tasks/CH5.4a.md`, report `tetraleaf-validate/results/helmholtz-ch5-4a.md`).
+Drafted on 2026-12-07 as CH5.4b's plan, on `tbetcke/h-ch5-4b` (renamed `tbetcke/h-ch5-4b1`). CH5.4b was split
+the same day into CH5.4b1 and CH5.4b2 (the user: "Split: b1 form, b2 verify (Recommended)") after its first
+stage found the diagonal form's classes tested at ε adding about ε under damping (`docs/helmholtz/tasks/CH5.4b1.md`,
+"How this task came about"). CH5.4b2 takes this plan up from `main` once CH5.4b1 is merged, on its own branch
+`tbetcke/h-ch5-4b2`, under CH5.4b1's signed-off candidate (the term's constants and the form at ε_l); every stage
+below then runs with `--diagonal level` (or the library's default, once switched), and "the candidate" reads
+as that. The code of the default switch drafted here (`CH5_4B_COMPLEX`, `DegreeRule::CH5_1B`, `--rule ch5-1b`
+in `helmholtz_accuracy` and `helmholtz_boxes`, and their tests) is kept on the local branch
+`tbetcke/h-ch5-4b2-wip` until then; its constants follow CH5.4b1's sign-off.
+
+Roadmap: "CH5.4b2 The term's verification and the default". Proposal: §10 CH5.1; §3.5 ("Complex k"), §5.6,
+§9.1, §2. Gate `docs/helmholtz/gates/H5.md` §1.8, §2; review `docs/reviews/2026-12-06-H5.md` M28, M29, A18, A19,
+B26.
+
+Runs started under this plan before the split (CH5.4b's binary at d1bc8f50, the form at ε), kept as CH5.4b1's
+evidence or cancelled: Kathleen 689049 (AVX-512 `form`, `weak`; finished), 689048 (AVX-512 `ends`, `random`;
+cancelled after a part), 689050–689055 (cancelled); locust NEON `f1000` and `form` (the chain stopped after
+`form`). Outputs at `runs/ch5-4b/<class>` on each machine.
 
 ## Goal
 Verify CH5.4a's signed-off candidate (`FieldNorm { rate: √3, size: √3/2 }` on CH5.1b's ramp, i.e.

@@ -564,9 +564,10 @@ mod yukawa;
 pub use diagonal::{
     DEFAULT_DIAGONAL_BUILD, DEFAULT_DIAGONAL_DAMPING, DIAGONAL_AUTO_MIN_KA,
     DIAGONAL_COST_CONSTANTS, DIAGONAL_COSTS_NEON, DIAGONAL_COSTS_X86, DIAGONAL_F32_MIN_TOLERANCE,
-    DiagonalCosts, DiagonalCounts, DiagonalShape, DiagonalTimes, HelmholtzDiagonal,
-    WaveLevelChoice, diagonal_auto_in_range, diagonal_beats_plane_waves, diagonal_beats_rcr,
-    diagonal_chunk_targets, diagonal_costs, diagonal_rule_classes, offset_class, wave_level_choice,
+    DiagonalCosts, DiagonalCounts, DiagonalShape, DiagonalTimes, DiagonalTolerance,
+    HelmholtzDiagonal, WaveLevelChoice, diagonal_auto_in_range, diagonal_beats_plane_waves,
+    diagonal_beats_rcr, diagonal_chunk_targets, diagonal_costs, diagonal_rule_classes,
+    offset_class, wave_level_choice,
 };
 use diagonal::{DiagonalBuffer, DiagonalLevel, DiagonalScratch, DiagonalSettings};
 pub use phi::{HelmholtzPhiStep, RUSTFFT_VERSION, rustfft_cpu_features};
@@ -1920,7 +1921,12 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
     /// PlaneWave and Auto with waves the levels' tables are built again.
     pub fn with_plane_wave_complex_term(mut self, term: Option<ComplexTerm>) -> Self {
         self.kernel.plane_wave_complex_term = term;
-        if self.kernel.m2l == HelmholtzM2l::PlaneWave || self.kernel.auto_takes_plane_waves() {
+        let form_reads_it = self.kernel.diagonal_settings.tolerance == DiagonalTolerance::Level
+            && self.kernel.diagonal_settings.choice != HelmholtzDiagonal::Off;
+        if self.kernel.m2l == HelmholtzM2l::PlaneWave
+            || self.kernel.auto_takes_plane_waves()
+            || form_reads_it
+        {
             self.select_tables();
         }
         self
@@ -2252,12 +2258,16 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
             .enumerate()
             .map(|(l, &r)| r && !kernel.pruned(l))
             .collect();
+        let wave_tolerances: Vec<Option<f64>> = (0..degrees.len())
+            .map(|l| kernel.wave_tolerance(l))
+            .collect();
         kernel.diagonal = if yukawa {
             (0..degrees.len()).map(|_| None).collect()
         } else {
             diagonal::select::<T>(
                 &kernel.diagonal_settings,
                 tolerance,
+                &wave_tolerances,
                 &unpruned_rcr,
                 &classes_off,
                 &costs,
@@ -2531,6 +2541,23 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
     /// ([`with_diagonal_damping`](Self::with_diagonal_damping)).
     pub fn diagonal_damping(&self) -> DampingFactor {
         self.kernel.diagonal_settings.damping
+    }
+
+    /// Tests the diagonal form's classes on each level at `tolerance` (Helmholtz CH5.4b;
+    /// [`DiagonalTolerance`]; default [`DiagonalTolerance::Fmm`], the FMM's ε on every level):
+    /// under [`DiagonalTolerance::Level`] at the level's tolerance of the waves, on complex k the
+    /// complex-k term's ε_l, so a damped level may take fewer classes. Real k is the same under
+    /// both. The tables are chosen again.
+    pub fn with_diagonal_tolerance(mut self, tolerance: DiagonalTolerance) -> Self {
+        self.kernel.diagonal_settings.tolerance = tolerance;
+        self.select_tables();
+        self
+    }
+
+    /// The tolerance the diagonal form's classes are tested at
+    /// ([`with_diagonal_tolerance`](Self::with_diagonal_tolerance)).
+    pub fn diagonal_tolerance(&self) -> DiagonalTolerance {
+        self.kernel.diagonal_settings.tolerance
     }
 
     /// Bounds the scratch of a diagonal level call on this rank at `bytes` (`None`, the
@@ -3407,8 +3434,11 @@ impl<T: SimdScalar> Kernel<T> {
                     continue;
                 }
                 // The waves' degree at the level's tolerance (Helmholtz CH2.1d2b; ε here: no level of
-                // Yukawa is in the form's range), the form's classes at the FMM's ε.
-                let p_w = plane_wave_degree(base[l], kernel.wave_tolerance(l).unwrap_or(epsilon));
+                // Yukawa is in the form's range), the form's classes at the FMM's ε or, under
+                // `DiagonalTolerance::Level`, at the same level's tolerance (Helmholtz CH5.4b).
+                let wave = kernel.wave_tolerance(l);
+                let p_w = plane_wave_degree(base[l], wave.unwrap_or(epsilon));
+                let epsilon = kernel.diagonal_settings.level_tolerance(epsilon, wave);
                 let classes =
                     if kernel
                         .diagonal_settings

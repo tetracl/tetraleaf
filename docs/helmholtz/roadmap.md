@@ -138,7 +138,7 @@ gate (`docs/helmholtz/gates/H5.md` §7, questions 1, 3 and 4; the user: "Keep op
     2026-12-03, M24 and A14; before H5, whose CH5.1 reuses the rule); done, CH2.3f2 closed at CH2.3f1's
     sign-off
 18. CH5.1 (CH5.1a–c; split on 2026-12-04; CH5.1c as CH5.1c1–c2, split on 2026-12-05), CH5.2, CH5.3 and H5.G Complex wavenumber (added on 2026-11-24 at the H4 gate);
-    CH5.4 (CH5.4a, CH5.4b; split on 2026-12-07) and CH5.5, then H5.G again (added on 2026-12-07 at the H5 gate)
+    CH5.4 (CH5.4a, CH5.4b; split on 2026-12-07; CH5.4b as CH5.4b1–b2, split on 2026-12-07) and CH5.5, then H5.G again (added on 2026-12-07 at the H5 gate)
 19. CHA.7a The Helmholtz build's steps named (review 2026-12-06, L1: `build` 922 lines; before H8 and H7, which
     both edit it)
 20. CH8.0, CHA.7, CH8.1, CH8.2 and H8.G The distributed path (H8 has no open decision; CH8.0 removes the node
@@ -995,19 +995,33 @@ its progress entry (`docs/helmholtz/progress.md`), and in this file's history (`
   reported (review A19); CH5.1b's runs repeated under the new term; its cost against `CH5_1B_COMPLEX` on random
   charges timed A B B A (B26); the verified range stated, the scan reaching Im kD = 1,000 (M29); proposal §3.5 and
   §5.6 amended. *Needs:* CH5.3. *Machines:* Kathleen, locust. *Sign-off:* the term. Split on 2026-12-07 into
-  CH5.4a and CH5.4b (two machines' need scan, then the verification on three classes and the default).
+  CH5.4a and CH5.4b (two machines' need scan, then the verification on three classes and the default), and CH5.4b
+  into CH5.4b1 and CH5.4b2 (the diagonal form at the level's tolerance and the need again; then the verification).
 - [x] **CH5.4a The need over the window, and the term's form.** Least f within target 10–300 (grows with Re kD,
   flat from Im kD ≈ 7), above the model at 500 + 4i and 500 + 7i. The opt-in `FieldNorm` with s = √3, n = √3/2
   (the model × 1.5: S = max(ramp, min(e^{1.5 Im kD}, 0.75 |k|D))) is within target on all 960 window runs on
   AVX-512 and NEON (the default misses 4). Default unchanged. `tetraleaf-validate/results/helmholtz-ch5-4a.md`.
   *Sign-off* (2026-12-07, the report's §10): "Q1–3 as recommended": √3, √3/2 CH5.4b's candidate; the 10⁻³
   margin to CH5.4b's A19 item; the default unchanged here.
-- [ ] **CH5.4b The term's verification and the default.** *Done when:* the rest of CH5.4's *Done when* under
-  CH5.4a's signed-off candidate: AVX2 added on the window; the ramp's ends; the random charges; the error the
-  diagonal form adds (review A19), from CH5.4a §8's margin at 10⁻³ (NEON W1, Re kD 500: f = 1000 misses where
-  f = 300 passes); CH5.1b's runs repeated; the cost against `CH5_1B_COMPLEX` A B B A on random
-  charges (B26); the scan to Im kD = 1,000 (M29) and the verified range stated; the candidate the default,
-  proposal §3.5 and §5.6 amended. *Needs:* CH5.4a. *Machines:* Kathleen, locust. *Sign-off:* the default.
+- [ ] **CH5.4b The term's verification and the default.** Split on 2026-12-07 into CH5.4b1 and CH5.4b2 (the user:
+  "Split: b1 form, b2 verify (Recommended)"), after its first stage found the diagonal form's classes, tested at
+  the FMM's ε while the degrees and waves meet the term's ε_l, adding about ε under damping (W1 500 + 7i, 10⁻⁵:
+  ∇φ 1.29 ε under the default, 0.67 ε with the form at ε_l; `docs/helmholtz/tasks/CH5.4b1.md`).
+- [ ] **CH5.4b1 The diagonal form at the level's tolerance, and the term's constants again.** *Done when:* the
+  form's classes on complex k tested at the level's tolerance of the degree term (opt-in `DiagonalTolerance::Level`;
+  real k and Yukawa unchanged bit for bit), unit-tested against `diagonal_rule_classes` at ε_l; the form's added
+  error under the form at ε reported on the window (A19); CH5.4a's need stage repeated with the form at ε_l on
+  AVX-512 and NEON; the term's constants re-chosen by CH5.4a's rule under it, within target on the window (Re kD
+  100–500 × Im kD 3–10, W1 and W1@16, D1's six ε) on both classes with the form's added error reported; the
+  default unchanged. *Needs:* CH5.4a. *Machines:* Kathleen, locust. *Sign-off:* the candidate (the constants and
+  the form at ε_l).
+- [ ] **CH5.4b2 The term's verification and the default.** *Done when:* the rest of CH5.4's *Done when* under
+  CH5.4b1's signed-off candidate (the term and the form at ε_l): AVX2 added on the window; the ramp's ends; the
+  random charges; the error the diagonal form adds (review A19); CH5.1b's runs repeated; the cost against
+  `CH5_1B_COMPLEX` with the form at ε A B B A on random charges (B26); the scan to Im kD = 1,000 (M29) and the
+  verified range stated; the candidate the default (the term and the form's tolerance), proposal §3.5, §3.6 and
+  §5.6 amended. *Needs:* CH5.4b1. *Machines:* Kathleen, locust. *Sign-off:* the default. Plan drafted:
+  `docs/helmholtz/tasks/CH5.4b2.md`.
 - [ ] **CH5.5 Complex k's f64 range on the diagonal form's levels.** Added on 2026-12-07 at the H5 gate (its finding
   G1, `gates/H5.md` §1.8; the user: "Accept all (Recommended)"). With pruning off (`Pruning::Off`, or a larger θ_D)
   W1@16 with the constant density at 30 + 800i and 30 + 1000i returns NaN at every ε, silently: the diagonal form
