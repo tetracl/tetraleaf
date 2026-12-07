@@ -137,7 +137,7 @@ gate (`docs/helmholtz/gates/H5.md` §7, questions 1, 3 and 4; the user: "Keep op
     2026-12-03, M24 and A14; before H5, whose CH5.1 reuses the rule); done, CH2.3f2 closed at CH2.3f1's
     sign-off
 18. CH5.1 (CH5.1a–c; split on 2026-12-04; CH5.1c as CH5.1c1–c2, split on 2026-12-05), CH5.2, CH5.3 and H5.G Complex wavenumber (added on 2026-11-24 at the H4 gate);
-    CH5.4 and CH5.5, then H5.G again (added on 2026-12-07 at the H5 gate)
+    CH5.4 (CH5.4a, CH5.4b; split on 2026-12-07) and CH5.5, then H5.G again (added on 2026-12-07 at the H5 gate)
 19. CHA.7a The Helmholtz build's steps named (review 2026-12-06, L1: `build` 922 lines; before H8 and H7, which
     both edit it)
 20. CH8.0, CHA.7, CH8.1, CH8.2 and H8.G The distributed path (H8 has no open decision; CH8.0 removes the node
@@ -993,7 +993,21 @@ its progress entry (`docs/helmholtz/progress.md`), and in this file's history (`
   AVX-512, AVX2 and NEON) within ε in ℓ2 and within §9.1's box bound, with the error the diagonal form adds
   reported (review A19); CH5.1b's runs repeated under the new term; its cost against `CH5_1B_COMPLEX` on random
   charges timed A B B A (B26); the verified range stated, the scan reaching Im kD = 1,000 (M29); proposal §3.5 and
-  §5.6 amended. *Needs:* CH5.3. *Machines:* Kathleen, locust. *Sign-off:* the term.
+  §5.6 amended. *Needs:* CH5.3. *Machines:* Kathleen, locust. *Sign-off:* the term. Split on 2026-12-07 into
+  CH5.4a and CH5.4b (two machines' need scan, then the verification on three classes and the default).
+- [ ] **CH5.4a The need over the window, and the term's form.** *Done when:* the least tightening f (every level
+  and the waves at ε/f, f ∈ {10, 30, 100, 300, 1000}) within target measured on W1 at §9.1's N and on W1@16, the
+  constant density, at Re kD 100, 300, 500 × Im kD 3–8 and 10, D1's six ε, on AVX-512 (Kathleen) and NEON
+  (locust); per-level scans (pair evidence) at the window's worst cases; an opt-in complex-k term of the need's
+  form (proposal §3.5's min(e^{Im kD}, |k|D/2), `ComplexTerm`'s field-norm part), its constants the least that
+  cover every measured need, within target on the window (Re kD 100–500 in steps of 100, Im kD 3–10) on both
+  classes; the default unchanged. *Needs:* CH5.3. *Machines:* Kathleen, locust. *Sign-off:* the form and its
+  constants as CH5.4b's candidate.
+- [ ] **CH5.4b The term's verification and the default.** *Done when:* the rest of CH5.4's *Done when* under
+  CH5.4a's signed-off candidate: AVX2 added on the window; the ramp's ends; the random charges; the error the
+  diagonal form adds (review A19); CH5.1b's runs repeated; the cost against `CH5_1B_COMPLEX` A B B A on random
+  charges (B26); the scan to Im kD = 1,000 (M29) and the verified range stated; the candidate the default,
+  proposal §3.5 and §5.6 amended. *Needs:* CH5.4a. *Machines:* Kathleen, locust. *Sign-off:* the default.
 - [ ] **CH5.5 Complex k's f64 range on the diagonal form's levels.** Added on 2026-12-07 at the H5 gate (its finding
   G1, `gates/H5.md` §1.8; the user: "Accept all (Recommended)"). With pruning off (`Pruning::Off`, or a larger θ_D)
   W1@16 with the constant density at 30 + 800i and 30 + 1000i returns NaN at every ε, silently: the diagonal form
