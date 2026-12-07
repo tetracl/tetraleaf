@@ -45,6 +45,10 @@
 #   time   W1 with random charges at TIME_CASES (default 100/5 300/5 500/5 500/10 500/30 500/100 30/300)
 #          × ε in TIME_EPS (default 1e-3 1e-5 1e-8), OLD against CANDIDATE, one rule and ε per launch in
 #          the order A B B A per case (OLD, CANDIDATE, CANDIDATE, OLD; the launch names end `-a`/`-b`)
+# Helmholtz CH5.4b1 (docs/helmholtz/tasks/CH5.4b1.md): FORM (default empty) runs `need` and `window` with
+# `--diagonal FORM` (`level`: the diagonal form's classes at each level's ε_l, `DiagonalTolerance::Level`;
+# `off,level`: the form off, then at ε_l, its added error in one launch), the launch names' rule part
+# ending `-FORM` with `,` as `_`.
 # GATE=1 waits for a quiet machine before each launch and repeats a contended one (QUIET, DURING,
 # RETRIES in % of a core, default 150, 200, 2; tools/helmholtz/ch2-1d3c2-runs.sh's gate): for `time` on
 # locust.
@@ -226,6 +230,20 @@ boxes() {
         --m2l defaults $(rule_args "$r") "$@"
 }
 
+# `form_boxes <stage> <tree> <re> <im> <rule>`: `boxes` with FORM's `--diagonal`, where FORM is set.
+form_boxes() {
+    if [ -n "${FORM:-}" ]; then
+        boxes "$@" "$EPS" constant "-$(echo "$FORM" | tr ',' '_')" --diagonal "$FORM"
+    else
+        boxes "$@"
+    fi
+}
+
+# `form_tag`: the name's suffix FORM gives (empty without it).
+form_tag() {
+    [ -n "${FORM:-}" ] && echo "-$(echo "$FORM" | tr ',' '_')"
+}
+
 # `ends_cases`: the ends' cases, `<re>/<im>` per line.
 ends_cases() {
     for re in $ENDS_LOW_RE; do for im in $ENDS_LOW_IM; do echo "$re/$im"; done; done
@@ -249,7 +267,7 @@ for stage in "$@"; do
             for re in $NEED_RE; do
                 for im in $NEED_IM; do
                     for r in default $(for f in $FACTORS; do echo "f$f"; done); do
-                        boxes need "$t" "$re" "$im" "$r"
+                        form_boxes need "$t" "$re" "$im" "$r"
                     done
                 done
             done
@@ -276,10 +294,10 @@ for stage in "$@"; do
                 for im in $WINDOW_IM; do
                     for r in $WINDOW_RULES; do
                         # The need stage's `default` launch of the same case serves here.
-                        if [ "$r" = default ] && [ -s "$out/need-$(tag "$t")-$re-$im-default-$CLASS.md" ]; then
+                        if [ "$r" = default ] && [ -s "$out/need-$(tag "$t")-$re-$im-default$(form_tag)-$CLASS.md" ]; then
                             continue
                         fi
-                        SKIP_DONE=1 boxes window "$t" "$re" "$im" "$r"
+                        SKIP_DONE=1 form_boxes window "$t" "$re" "$im" "$r"
                     done
                 done
             done
