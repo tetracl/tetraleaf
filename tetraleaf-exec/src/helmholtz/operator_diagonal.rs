@@ -134,20 +134,22 @@ impl HelmholtzDiagonal {
 /// tolerance on every level whatever this says.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum DiagonalTolerance {
-    /// ε_form the FMM's tolerance ε on every level (every release before Helmholtz CH5.4b1). On
+    /// ε_form the FMM's tolerance ε on every level (every release before Helmholtz CH5.4b1; the
+    /// operator's own default, and `HelmholtzFmmBuilder`'s until Helmholtz CH5.4b2). On
     /// complex k the degrees and the waves read the complex-k term's tighter ε_l (Helmholtz
     /// CH5.1b), so the form's error stays at the scale of ε where the truncation's falls below it:
     /// on W1's constant density at 500 + 7i and 10⁻³ the form adds 0.54 ε under CH5.4a's candidate
     /// term (CH5.4b1's report).
     #[default]
     Fmm,
-    /// ε_form the level's tolerance of the degree rule's term (`operator::term_tolerance`, the
+    /// ε_form the level's tolerance of the degree rule's term (`HelmholtzFmmBuilder`'s default
+    /// since Helmholtz CH5.4b2, with [`CH5_4B_COMPLEX`](super::CH5_4B_COMPLEX); `operator::term_tolerance`, the
     /// tolerance the level's degree meets): on complex k the complex-k term's ε_l, without the
     /// waves' floor at min(ε, 10⁻⁸) (the bound has no quadrature's range to keep within, and a
     /// smaller ε_form only moves classes to RCR); on real k (and Yukawa, which takes no form) ε. A
     /// function of k, the domain and ε alone (constraint 9). In f32 D3's floor
     /// ([`DIAGONAL_F32_MIN_TOLERANCE`]) applies to ε_form, so a damped level whose ε_l lies below
-    /// 10⁻⁴ takes no form in f32 (not measured; CH5.4b2's).
+    /// 10⁻⁴ takes no form in f32 (its pairs on RCR; `the_form_in_f32_at_the_levels_tolerance`).
     Level,
 }
 
