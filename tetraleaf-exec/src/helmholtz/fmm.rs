@@ -1048,9 +1048,9 @@ impl HelmholtzFmmBuilder {
     }
 
     /// The tolerance the diagonal form's classes are tested at on each level (default
-    /// [`DiagonalTolerance::Fmm`], the FMM's ε; Helmholtz CH5.4b;
+    /// [`DiagonalTolerance::Fmm`], the FMM's ε; Helmholtz CH5.4b1;
     /// `HelmholtzOperator::with_diagonal_tolerance`): [`DiagonalTolerance::Level`] tests them on
-    /// complex k at the complex-k term's ε_l, as the degrees and the waves read it, so a damped
+    /// complex k at the complex-k term's ε_l, the tolerance the degrees meet, so a damped
     /// level may take fewer classes. A function of k, the domain and ε, the same on every rank;
     /// real k is the same under both.
     pub fn diagonal_tolerance(mut self, tolerance: DiagonalTolerance) -> Self {

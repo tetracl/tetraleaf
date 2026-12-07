@@ -128,22 +128,24 @@ impl HelmholtzDiagonal {
     }
 }
 
-/// The tolerance the diagonal form's classes are tested at on each level (Helmholtz CH5.4b,
-/// docs/helmholtz/tasks/CH5.4b.md): the rule takes the classes with E(l, c) ≤ θ ε_form
+/// The tolerance the diagonal form's classes are tested at on each level (Helmholtz CH5.4b1,
+/// docs/helmholtz/tasks/CH5.4b1.md): the rule takes the classes with E(l, c) ≤ θ ε_form
 /// ([`diagonal_rule_classes`]). Under a named [`HelmholtzDiagonal::Tolerance`] ε_form is the named
 /// tolerance on every level whatever this says.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum DiagonalTolerance {
-    /// ε_form the FMM's tolerance ε on every level (every release before Helmholtz CH5.4b). On
+    /// ε_form the FMM's tolerance ε on every level (every release before Helmholtz CH5.4b1). On
     /// complex k the degrees and the waves read the complex-k term's tighter ε_l (Helmholtz
     /// CH5.1b), so the form's error stays at the scale of ε where the truncation's falls below it:
     /// on W1's constant density at 500 + 7i and 10⁻³ the form adds 0.54 ε under CH5.4a's candidate
-    /// term (CH5.4b's report).
+    /// term (CH5.4b1's report).
     #[default]
     Fmm,
-    /// ε_form the level's tolerance of the waves (`operator::wave_tolerance`): on complex k the
-    /// complex-k term's ε_l, clamped at min(ε, 10⁻⁸), as the waves' quadrature reads it; on real k
-    /// (and Yukawa, which takes no form) ε. A function of k, the domain and ε alone (constraint 9).
+    /// ε_form the level's tolerance of the degree rule's term (`operator::term_tolerance`, the
+    /// tolerance the level's degree meets): on complex k the complex-k term's ε_l, without the
+    /// waves' floor at min(ε, 10⁻⁸) (the bound has no quadrature's range to keep within, and a
+    /// smaller ε_form only moves classes to RCR); on real k (and Yukawa, which takes no form) ε. A
+    /// function of k, the domain and ε alone (constraint 9).
     Level,
 }
 
@@ -557,7 +559,7 @@ pub(super) struct DiagonalSettings {
     pub(super) build: TransferBuild,
     /// The bound's damping factor in f64 (Helmholtz CH5.1c2).
     pub(super) damping: DampingFactor,
-    /// The tolerance the classes are tested at per level (Helmholtz CH5.4b).
+    /// The tolerance the classes are tested at per level (Helmholtz CH5.4b1).
     pub(super) tolerance: DiagonalTolerance,
     /// The byte budget of a level's scratch on this rank, or `None` for no bound.
     pub(super) budget: Option<usize>,
@@ -601,11 +603,11 @@ impl Default for DiagonalSettings {
 
 impl DiagonalSettings {
     /// The tolerance level l's classes are tested at ([`DiagonalTolerance`]), given the rule's
-    /// ε (the FMM's, or a named [`HelmholtzDiagonal::Tolerance`]) and the level's wave tolerance.
-    pub(super) fn level_tolerance(&self, epsilon: f64, wave: Option<f64>) -> f64 {
+    /// ε (the FMM's, or a named [`HelmholtzDiagonal::Tolerance`]) and the level's term tolerance.
+    pub(super) fn level_tolerance(&self, epsilon: f64, term: Option<f64>) -> f64 {
         match (self.choice, self.tolerance) {
             (HelmholtzDiagonal::Tolerance(_), _) | (_, DiagonalTolerance::Fmm) => epsilon,
-            (_, DiagonalTolerance::Level) => wave.unwrap_or(epsilon),
+            (_, DiagonalTolerance::Level) => term.unwrap_or(epsilon),
         }
     }
 
@@ -795,7 +797,7 @@ fn f2r_by<T: SimdScalar>(
 /// The levels that take the diagonal form and their tables (module documentation, "The
 /// rule"): for each level l ≥ 2 with `rcr[l]` (its M2L RCR's), degree `degrees[l]` and
 /// wavenumber `k_hat(l)` in its units, the classes of [`diagonal_rule_classes`] at the
-/// setting's tolerance (per level by [`DiagonalTolerance`], from `wave_tolerances[l]`) and build, where some class passes and the scratch fits the budget,
+/// setting's tolerance (per level by [`DiagonalTolerance`], from `term_tolerances[l]`) and build, where some class passes and the scratch fits the budget,
 /// and under [`HelmholtzDiagonal::Auto`] where [`diagonal_beats_rcr`] by `costs` and the
 /// level's shape (on a level whose exponential M2L [`wave_level_choice`] gave up as on the
 /// others, at its resolving degree in `degrees`, so that it runs the cheaper of the form and
@@ -809,7 +811,7 @@ fn f2r_by<T: SimdScalar>(
 pub(super) fn select<T: SimdScalar>(
     settings: &DiagonalSettings,
     fmm_tolerance: Option<f64>,
-    wave_tolerances: &[Option<f64>],
+    term_tolerances: &[Option<f64>],
     rcr: &[bool],
     classes_off: &[Option<Vec<usize>>],
     costs: &DiagonalCosts,
@@ -833,7 +835,7 @@ pub(super) fn select<T: SimdScalar>(
             }
             let k = k_hat(l);
             let epsilon =
-                settings.level_tolerance(epsilon, wave_tolerances.get(l).copied().flatten());
+                settings.level_tolerance(epsilon, term_tolerances.get(l).copied().flatten());
             let classes =
                 diagonal_rule_classes::<T>(p, k, epsilon, settings.build, settings.damping);
             if classes.is_empty() {

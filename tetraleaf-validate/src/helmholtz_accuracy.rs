@@ -248,7 +248,7 @@ pub struct Case {
     /// runs repeat whatever the library's default; `None` the library's, in [`Case::defaults`]).
     pub diagonal_damping: Option<DampingFactor>,
     /// The tolerance the diagonal form's classes are tested at per level
-    /// (`HelmholtzFmmBuilder::diagonal_tolerance`, Helmholtz CH5.4b; [`DiagonalTolerance::Fmm`] in
+    /// (`HelmholtzFmmBuilder::diagonal_tolerance`, Helmholtz CH5.4b1; [`DiagonalTolerance::Fmm`] in
     /// [`Case::new`], named so that the earlier reports' runs repeat whatever the library's default;
     /// `None` the library's, in [`Case::defaults`]).
     pub diagonal_tolerance: Option<DiagonalTolerance>,

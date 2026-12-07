@@ -8,11 +8,11 @@
 
 use tetraleaf_exec::geometry::{self, Domain, radius};
 use tetraleaf_exec::helmholtz::{
-    CH5_4B_COMPLEX, ChargeKind, Charges, DEFAULT_DIAGONAL_BUILD, DEFAULT_DIAGONAL_DAMPING,
-    DIAGONAL_F32_MIN_TOLERANCE, DampingFactor, Densities, DiagonalCosts, DiagonalShape,
-    DiagonalTolerance, HelmholtzDiagonal, HelmholtzM2l, HelmholtzOperator, TransferBuild,
-    Wavenumber, degree, diagonal_auto_in_range, diagonal_beats_rcr, diagonal_chunk_targets,
-    diagonal_rule_classes, s7_degree,
+    CH5_1B_COMPLEX, ChargeKind, Charges, ComplexTerm, DEFAULT_DIAGONAL_BUILD,
+    DEFAULT_DIAGONAL_DAMPING, DIAGONAL_F32_MIN_TOLERANCE, DampingFactor, Densities, DiagonalCosts,
+    DiagonalShape, DiagonalTolerance, FieldNorm, HelmholtzDiagonal, HelmholtzM2l,
+    HelmholtzOperator, TransferBuild, Wavenumber, degree, diagonal_auto_in_range,
+    diagonal_beats_rcr, diagonal_chunk_targets, diagonal_rule_classes, s7_degree,
 };
 use tetraleaf_math::Complex;
 use tetraleaf_octree::{MortonKey, PhysicalBox, morton};
@@ -151,14 +151,21 @@ fn the_rule_takes_the_classes_within_the_bound() {
     assert!(!level3.contains(&0) && level3.len() < 34, "{level3:?}");
 }
 
-/// The form's classes at each level's tolerance (Helmholtz CH5.4b, `DiagonalTolerance::Level`): on
+/// The form's classes at each level's tolerance (Helmholtz CH5.4b1, `DiagonalTolerance::Level`): on
 /// complex k under a complex-k term the rule takes on level l the classes of `diagonal_rule_classes`
-/// at the term's ε_l (clamped at min(ε, 10⁻⁸)), a subset of those at ε on every level and fewer on
+/// at the term's ε_l (without the waves' floor), a subset of those at ε on every level and fewer on
 /// some damped level; for real k the same classes; a named `HelmholtzDiagonal::Tolerance` reads its
 /// ε whatever is set; the operator's default `Fmm`, and the term set after the setting re-chooses.
 #[test]
 fn the_form_at_the_levels_tolerance() {
-    let term = CH5_4B_COMPLEX;
+    // CH5.4a's signed-off candidate (CH5.1b's ramp with the field-norm part s = √3, n = √3/2).
+    let term = ComplexTerm {
+        norm: Some(FieldNorm {
+            rate: 1.7320508,
+            size: 0.8660254,
+        }),
+        ..CH5_1B_COMPLEX
+    };
     let mut fewer = 0;
     for (re, im) in [(40.0, 0.0), (40.0, 4.0), (40.0, 12.0)] {
         let k = Wavenumber::new(re, im).unwrap();
@@ -198,7 +205,6 @@ fn the_form_at_the_levels_tolerance() {
             let epsilon_l = if im > 0.0 {
                 let im_a = im_a0 * 0.5f64.powi(l as i32);
                 term.tolerance(im_a, im_a0, abs_a0, EPSILON)
-                    .max(EPSILON.min(1e-8))
             } else {
                 EPSILON
             };
