@@ -7,13 +7,13 @@ Progress is logged in `docs/helmholtz/progress.md`; each task's plan is
 `docs/helmholtz/tasks/<ID>.md`; each milestone's gate report is
 `docs/helmholtz/gates/<milestone>.md`.
 
-Status (2026-12-06, after CH5.3): **H1, H2, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`,
+Status (2026-12-07, after the H5 gate): **H1, H2, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`,
 2026-11-19; `gates/H2.md`, 2026-12-04; `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H6.md`,
-2026-11-12). Item 18 (H5) has its tasks done: CH5.1 (pruning, the complex degree term, S6's factor kept), CH5.2 (weak
-damping within target, no rule changed) and CH5.3 (complex k against FMM3D: ours within ε on the grid and the worst
-cases, three classes; FMM3D's ∇φ misses on the constant density; signed off 2026-12-06). Next is H5.G
-(`/milestone-gate H5`) once CH5.3's PR is merged.
-Eight H4 tasks stay open off the list, and so do CH4.9c, CH6.1i, CH2.3e, CH2.3g, CH2.3h, CH2.1d3d and CH2.1d3c3. The project was renamed tetraleaf on 2026-11-21. HR, H0, H5, H7, H8
+2026-11-12). **H5's gate ran and H5 stays open** (`gates/H5.md`, review `docs/reviews/2026-12-06-H5.md`, #309):
+CH5.1–CH5.3 are merged and CH5.3's condition is met, but complex k's default misses ε on W1's constant density at
+Im kD ≈ 6–7 (∇φ at 10⁻⁵: 1.10 ε on AVX-512, 1.29 ε on NEON), and with pruning off the form returns NaN at
+Im kD ≥ 800. Next: CH5.4 and CH5.5 (item 18), then H5.G again; then CHA.7a (item 19), H8 (item 20) and H7
+(item 21). Eight H4 tasks stay open off the list, and so do CH4.9c, CH6.1i, CH2.3e, CH2.3g, CH2.3h, CH2.1d3d and CH2.1d3c3. The project was renamed tetraleaf on 2026-11-21. HR, H0, H5, H7, H8
 and H9 are open; of H0, CH0.4, CH0.6 and CH0.9
 are done, and of H7, CH7.5a–c. The history of this line until H6.G is in
 `progress.md` and in this file's history (`git show 4b5b37f:docs/helmholtz/roadmap.md`); until H1.G
@@ -27,7 +27,7 @@ until CH4.9a2b in `git show 9401720:docs/helmholtz/roadmap.md`; until CH4.9b1 in
 c2ccf51:docs/helmholtz/roadmap.md`; until CH4.9b2 in `git show 2a65aa1:docs/helmholtz/roadmap.md`;
 until CH2.1a in `git show 72bcf40:docs/helmholtz/roadmap.md`; until CH2.1b in `git show
 2413c5b:docs/helmholtz/roadmap.md`; until CH2.1c in `git show b8d37fc:docs/helmholtz/roadmap.md`; until CH2.1e in `git show
-4f8027d:docs/helmholtz/roadmap.md`; until CH2.2a in `git show 49208e4:docs/helmholtz/roadmap.md`; until CH2.2b1 in `git show 63a7a4f:docs/helmholtz/roadmap.md`; until CH2.2b2 in `git show f47d676:docs/helmholtz/roadmap.md`; until CH2.2b3a in `git show 98ca266:docs/helmholtz/roadmap.md`; until CH2.2b3b in `git show 40814db:docs/helmholtz/roadmap.md`; until CH2.2c in `git show 394d928:docs/helmholtz/roadmap.md`; until CH2.3a in `git show 147fb28:docs/helmholtz/roadmap.md`; until CH2.3b in `git show 2f38ccf:docs/helmholtz/roadmap.md`; until CH2.1d2 in `git show db87412:docs/helmholtz/roadmap.md`; until CH2.1d3b in `git show 2d79dff:docs/helmholtz/roadmap.md`; until CH2.1d3c1 in `git show 81bd0c6:docs/helmholtz/roadmap.md`; until CH2.1d3c2 in `git show 78368d2:docs/helmholtz/roadmap.md`; until CH2.5 in `git show 3991d9d5:docs/helmholtz/roadmap.md`; until H2.G in `git show 719be362:docs/helmholtz/roadmap.md`; until CHA.9a1 in `git show 31163a28:docs/helmholtz/roadmap.md`; until CHA.9a2 in `git show 340c8665:docs/helmholtz/roadmap.md`; until CHA.9a3 in `git show c5331c30:docs/helmholtz/roadmap.md`; until CHA.8a in `git show f36be06c:docs/helmholtz/roadmap.md`; until CH2.3f1 in `git show 7b0c8156:docs/helmholtz/roadmap.md`; until CH5.1a in `git show 6fa469bf:docs/helmholtz/roadmap.md`; until CH5.1c1 in `git show 49ca355b:docs/helmholtz/roadmap.md`; until CH5.1c2 in `git show 1b4208ab:docs/helmholtz/roadmap.md`; until CH5.3 in `git show c4b8e7d2:docs/helmholtz/roadmap.md`.
+4f8027d:docs/helmholtz/roadmap.md`; until CH2.2a in `git show 49208e4:docs/helmholtz/roadmap.md`; until CH2.2b1 in `git show 63a7a4f:docs/helmholtz/roadmap.md`; until CH2.2b2 in `git show f47d676:docs/helmholtz/roadmap.md`; until CH2.2b3a in `git show 98ca266:docs/helmholtz/roadmap.md`; until CH2.2b3b in `git show 40814db:docs/helmholtz/roadmap.md`; until CH2.2c in `git show 394d928:docs/helmholtz/roadmap.md`; until CH2.3a in `git show 147fb28:docs/helmholtz/roadmap.md`; until CH2.3b in `git show 2f38ccf:docs/helmholtz/roadmap.md`; until CH2.1d2 in `git show db87412:docs/helmholtz/roadmap.md`; until CH2.1d3b in `git show 2d79dff:docs/helmholtz/roadmap.md`; until CH2.1d3c1 in `git show 81bd0c6:docs/helmholtz/roadmap.md`; until CH2.1d3c2 in `git show 78368d2:docs/helmholtz/roadmap.md`; until CH2.5 in `git show 3991d9d5:docs/helmholtz/roadmap.md`; until H2.G in `git show 719be362:docs/helmholtz/roadmap.md`; until CHA.9a1 in `git show 31163a28:docs/helmholtz/roadmap.md`; until CHA.9a2 in `git show 340c8665:docs/helmholtz/roadmap.md`; until CHA.9a3 in `git show c5331c30:docs/helmholtz/roadmap.md`; until CHA.8a in `git show f36be06c:docs/helmholtz/roadmap.md`; until CH2.3f1 in `git show 7b0c8156:docs/helmholtz/roadmap.md`; until CH5.1a in `git show 6fa469bf:docs/helmholtz/roadmap.md`; until CH5.1c1 in `git show 49ca355b:docs/helmholtz/roadmap.md`; until CH5.1c2 in `git show 1b4208ab:docs/helmholtz/roadmap.md`; until CH5.3 in `git show c4b8e7d2:docs/helmholtz/roadmap.md`; until the H5 gate in `git show 4c1d3422:docs/helmholtz/roadmap.md`.
 
 ## How `/next-task` reads this file
 
@@ -58,7 +58,7 @@ until CH2.1a in `git show 72bcf40:docs/helmholtz/roadmap.md`; until CH2.1b in `g
   review are the section "HA" at the end of this file, with IDs CHA.<n>; it is not a
   milestone, has no gate and no issue, so a CHA task's PR has no `Part of` line.
 
-## Priority list: the path to H4, then H2 and H5
+## Priority list: the path to H4, then H2, H5, H8 and H7
 
 Set by the user on 2026-11-12 at the H6 gate ("As proposed (Recommended)";
 `docs/helmholtz/gates/H6.md` §5 and question 4), D6's order: with the low-frequency M2L done,
@@ -90,7 +90,10 @@ and L2P to the priority list as tasks"): CH4.9a and CH4.9b as item 14, before H2
 13–31 % of an evaluation under the defaults on Kathleen, job 673083, against 8–17 % for M2M and L2L
 on the diagonal levels). Amended on 2026-12-04 at the H2 gate (`docs/helmholtz/gates/H2.md` §7, questions
 3 and 5; the user: "Accept all (Recommended)", "As above + CHA.8a"): with item 15 done, CHA.9a and CHA.8a
-as item 16 and CH2.3f as item 17, before H5 (item 18); CH2.3g off the list.
+as item 16 and CH2.3f as item 17, before H5 (item 18); CH2.3g off the list. Amended on 2026-12-07 at the H5
+gate (`docs/helmholtz/gates/H5.md` §7, questions 1, 3 and 4; the user: "Keep open (Recommended)", "Accept all
+(Recommended)", "CHA.7a, H8, H7 (Recommended)"): CH5.4 and CH5.5 in item 18, before H5.G again; then CHA.7a
+(item 19), H8 (item 20) and H7 (item 21).
 
 1. CH4.0 The M2L rule's sparse-level term
 2. CH4.0b The worst-box concentration
@@ -133,7 +136,14 @@ as item 16 and CH2.3f as item 17, before H5 (item 18); CH2.3g off the list.
 17. CH2.3f (CH2.3f1, CH2.3f2; split on 2026-12-04) Yukawa's degree term under the M2L Auto runs (added on 2026-12-04 at the H2 gate; review
     2026-12-03, M24 and A14; before H5, whose CH5.1 reuses the rule); done, CH2.3f2 closed at CH2.3f1's
     sign-off
-18. CH5.1 (CH5.1a–c; split on 2026-12-04; CH5.1c as CH5.1c1–c2, split on 2026-12-05), CH5.2, CH5.3 and H5.G Complex wavenumber (added on 2026-11-24 at the H4 gate)
+18. CH5.1 (CH5.1a–c; split on 2026-12-04; CH5.1c as CH5.1c1–c2, split on 2026-12-05), CH5.2, CH5.3 and H5.G Complex wavenumber (added on 2026-11-24 at the H4 gate);
+    CH5.4 and CH5.5, then H5.G again (added on 2026-12-07 at the H5 gate)
+19. CHA.7a The Helmholtz build's steps named (review 2026-12-06, L1: `build` 922 lines; before H8 and H7, which
+    both edit it)
+20. CH8.0, CHA.7, CH8.1, CH8.2 and H8.G The distributed path (H8 has no open decision; CH8.0 removes the node
+    budget's push to Rotation at 40 ranks per node)
+21. CH7.5f, then CH7.1–CH7.4, CH7.5d, CH7.5e, CH7.6 and H7.G The device path (CH7.4 waits for D10, which the
+    spike CH0.5 prepares)
 
 Off the list, in file order: CH0.8b, CH0.5 and H0.G; CHR.3 and CH4.6b (moved off at CH0.9 by D7, the user on #264, 2026-11-26: "Q1-3 as recommended"); CH4.0f (the user, 2026-11-12, on #211);
 CH4.7 (added at CH4.5, its question 4; the user on #257, 2026-11-24: "Accept all 4 decisions as recommended."); CH4.3f (added at CH4.3b2c, off the list until CH4.5, kept off at CH4.5, its question 3, by the user on #257, 2026-11-24: "Accept all 4 decisions as recommended."; the user on #251, 2026-11-22: "Q1-5 as recommended"); CH4.2d (added at CH4.2b2, off the list until CH4.5, kept off at CH4.5, its question 2, by the user on #257, 2026-11-24: "Accept all 4 decisions as recommended."; the user on #239, 2026-11-20: "All 4 questions as recommended.");
@@ -142,10 +152,9 @@ CH4.0k (added at CH4.0h; the user, 2026-11-16, on #221: off the list; kept off a
 the user, 2026-11-16, on #222: off the list);
 CH4.0g (after CH4.0d1, through its *Needs*); CH6.1i (added at CH2.1d2b, its question 3); CH2.1d3d (added at
 CH2.1d3b, its question 3); CH2.1d3c3 (added at CH2.1d3c2, its question 1, signed off 2026-12-03); CH2.3g
-(added at the H2 gate, 2026-12-04); CH2.3h (added at CH2.3f1, its question 3, the user on #302, 2026-12-04: "Q1-4 as recommended"); HR.G; H7 (CH7.5d now has D8 and waits for CH7.1; CH7.5f before CH7.5e), H8, H9 (CH9.1,
-after every other milestone; CH9.0, the dipoles, added at the H1 gate); CHA.4 to CHA.10, CHA.12,
-CHA.13 and CHA.14 (CHA.7 before CH8.1, through its *Needs*, its first letter CHA.7a before H8 by the H4
-gate; CHA.6 recommended before CH7.5d).
+(added at the H2 gate, 2026-12-04); CH2.3h (added at CH2.3f1, its question 3, the user on #302, 2026-12-04: "Q1-4 as recommended"); HR.G; H9 (CH9.1,
+after every other milestone; CH9.0, the dipoles, added at the H1 gate); CHA.4 to CHA.6, CHA.8 to CHA.10, CHA.12,
+CHA.13 and CHA.14 (CHA.6 recommended before CH7.5d).
 
 ## Decisions
 
@@ -464,7 +473,9 @@ lines were condensed at H2.G; each task's full line is in its record or report a
   build asks for no gradients, the same on every rank (constraint 9); within ε and the bound in φ on
   CH2.3d2's worst trees and CH2.1b's cases on AVX-512, AVX2 and NEON; its time against the term on random
   charges (W1 and W3 at 10⁶, Kathleen, A B B A); the calibrations made under the term's degrees (CH2.1d3a,
-  CH2.1d3b, CH2.1d3c1) stated still binding or re-opened. *Needs:* CH2.3f1. *Machines:* Kathleen, locust.
+  CH2.1d3b, CH2.1d3c1) stated still binding or re-opened. Also (the H5 gate's triage, the user, 2026-12-07: "Accept all (Recommended)"; review 2026-12-06, A18): complex k
+  too, whose term over-solves densities whose field does not cancel by 10²–10³× in ε (random charges at Re kD ≥ 100,
+  CH5.3 §2); the plateau, or the term by the field's norm of CH5.4, where no gradients are asked. *Needs:* CH2.3f1. *Machines:* Kathleen, locust.
   *Sign-off:* the default. Added at CH2.3f1 (its question 3, the user on #302, 2026-12-04: "Q1-4 as recommended"), off the priority list.
 - [x] **CH2.5 Gate: Yukawa against FMM3D.** Report: `tetraleaf-validate/results/helmholtz-ch2-5.md`. Ours
   within ε at all 48 gate points and 69 with the worst density; FMM3D within 2× eps in R12's region on random
@@ -948,54 +959,53 @@ CH4.8a, CH4.8b and H4.G condensed at its second run (2026-11-25), in full in `gi
 
 **Gate:** CH5.3, complex k against FMM3D.
 
-- [x] **CH5.1 Classifier and pruning for Im k > 0.** (Ticked at CH5.2's plan: CH5.1a–c done.) *Done when:* regimes as §3.6 with S6's
-  damped results; the error within target over a grid of (Re kD, Im kD) on W1. Done with CH5.1a–c (split
-  on 2026-12-04: the pruning and the regimes, the degree term under damping, the bound's damping factor).
-  Also (CH4.3a's report §5, its question 2, signed off 2026-11-20): the bound's damping factor fitted in
-  the input-relative measure, confirmed in the FMM on damped W1 (CH5.1c). Also (the H2 gate's triage, the
-  user, 2026-12-04: "Accept all (Recommended)"; review 2026-12-03, A15): the pruning for Im k reads
-  CH2.3g's clause where CH2.3g is done (CH5.1a), and Yukawa's degree term as CH2.3f leaves it (CH5.1b).
-  Also (CH2.3f1, its question 2, the user on #302, 2026-12-04: "Q1-4 as recommended"): where Im k reuses
-  Yukawa's term, its fit is checked under the M2L Auto runs on each level, the waves included, on
-  AVX-512, AVX2 and NEON (CH5.1b). *Needs:* CH2.3, CH4.3.
+The done lines were condensed at the H5 gate (2026-12-07); each task's full line is in its record or report and
+its progress entry (`docs/helmholtz/progress.md`), and in this file's history (`git show 4c1d3422:docs/helmholtz/roadmap.md`).
+
+- [x] **CH5.1 Classifier and pruning for Im k > 0.** Done with CH5.1a–c (split on 2026-12-04). Records:
+  `docs/helmholtz/tasks/CH5.1a.md`, `CH5.1b.md`, `CH5.1c1.md`, `CH5.1c2.md`.
 - [x] **CH5.1a The pruning and the regimes for Im k > 0.** Report: `tetraleaf-validate/results/helmholtz-ch5-1a.md`.
-  Complex k pruned by §5.5's test at κ = Im k by default, no diagonal level pruned, the regimes D, L, H
-  reported; over the grid pruning changes no printed error (330 runs). The constant density misses at
-  Re kD ≥ 100, Im kD ≥ 10 (the degrees; CH5.1b). Record: `docs/helmholtz/tasks/CH5.1a.md`.
+  Complex k pruned by §5.5's test at κ = Im k by default, the regimes D, L, H reported; the constant density's
+  misses at Re kD ≥ 100, Im kD ≥ 10 left to CH5.1b.
 - [x] **CH5.1b The degree term under damping for complex k.** Report: `tetraleaf-validate/results/helmholtz-ch5-1b.md`.
-  The default (Re(k) a) misses on the constant density on every tree and class (W1@16 67–76 of 120 runs,
-  up to 20.6 ε and a 2,830 ε box; CH5.1a's W1 up to 49.8 ε on NEON): the fine levels' degrees, by 10–100× in
-  ε, not growing with Im k; Yukawa's term (`Tightened`) and the larger of the two (`Larger`) miss too. The
-  term `CH5_1B_COMPLEX` (`ComplexDegrees::Scaled`, c = 12, c₂ = 0.10, cap 100), with the waves at its ε_l, is
-  within target in all 1,980 runs on AVX-512, AVX2 and NEON and short of no scanned level; the default
-  (`DegreeRule::CALIBRATED`; the rule before kept as `CH2_3D2`), signed off 2026-12-05, "Sign off Q1–4, then
-  merge (Recommended)": Q1–4 as recommended; proposal §3.5, §5.6 amended. Record: `docs/helmholtz/tasks/CH5.1b.md`.
-- [x] **CH5.1c The bound's damping factor in the input-relative measure.** Done as CH5.1c1 (the pair fit) and
-  CH5.1c2 (the FMM's confirmation, which refuted the fitted factor as a default; S6's kept). Records:
-  `docs/helmholtz/tasks/CH5.1c1.md`, `CH5.1c2.md`.
+  `CH5_1B_COMPLEX` (c = 12, c₂ = 0.10, cap 100; the waves at its ε_l) the default, within target in 1,980 runs on
+  three classes; signed off 2026-12-05, "Sign off Q1–4, then merge (Recommended)"; §3.5, §5.6 amended.
+- [x] **CH5.1c The bound's damping factor in the input-relative measure.** Done as CH5.1c1 and CH5.1c2.
 - [x] **CH5.1c1 The damping factor's fit per pair in the input-relative measure.** Report:
-  `tetraleaf-validate/results/helmholtz-ch5-1c1.md`. Over 896 damped units (S6's and the damped W1 grid's levels at
-  CH5.1b's degrees) the radii's factor e^{Im(k) 2a} fits (β_a 0.898 at β_t = 0) and takes 15,734 classes against S6's
-  11,291 (16,669 within ε), none above ε; S6's factor misses the farthest corners in its per-pair norm by up to
-  2.5·10⁵. Signed off 2026-12-05, "Q1-4 as rexommended": within 2E read as 2 c E_d (c = 1.25), CH5.1c2 confirms
-  e^{Im(k) 2a}, proposal §3.6 amended, C_T and C₀ kept. Record: `docs/helmholtz/tasks/CH5.1c1.md`.
+  `tetraleaf-validate/results/helmholtz-ch5-1c1.md`. The radii's factor e^{Im(k) 2a} fits per pair; signed off
+  2026-12-05, "Q1-4 as rexommended": within 2E read as 2 c E_d (c = 1.25), §3.6 amended.
 - [x] **CH5.1c2 The damping factor in the FMM, and the sign-off.** Report:
-  `tetraleaf-validate/results/helmholtz-ch5-1c2.md`. The factor an f64 option (`DampingFactor`, S6's the default).
-  Neither the radii's factor nor e^{Im(k)(0.5|t| + 2a)} is within target (W1 500 + 10i, 10⁻⁵: 1.58 ε on every class;
-  a 317 ε box on x86); S6's factor within target everywhere but above the strict 1.1 ratio in 187 of 2,520 runs
-  (≤ 0.088 ε added), the real-k default in 9 (≤ 1.31×). Signed off 2026-12-05, "Q1-4 as recommended": S6's factor stays the
-  default, the factor an f64 option; `DIAGONAL_RATIO` read against RCR on the form's levels with the added error
-  (≤ 0.1 ε), real and complex k; C_T and C₀ kept; the second Also closed; proposal §3.6, §9.1 amended. Record: `docs/helmholtz/tasks/CH5.1c2.md`.
-- [x] **CH5.2 Damping-dependent truncation and bound.** Today's defaults within target on every weakly damped case
-  (η ≤ 0.1, Re kD to 500; W1–W3, both densities, six ε, three classes; worst ℓ2 0.733 ε, box 65.5 ε, all-target ℓ2
-  ≤ 0.547 ε; A12, B19 done); no rule changed. Signed off 2026-12-06, "Q1-3 as recommended": closed, §5.6 amended;
-  shared references accepted; all-target ℓ2 reported, not gated. Report `tetraleaf-validate/results/helmholtz-ch5-2.md`.
-- [x] **CH5.3 Gate: complex k against FMM3D.** Ours within ε in all 150 runs of CH5.1a's W1 grid (both densities, three
-  ε; 0.284 ε) and all 90 of CH5.2's worst cases on three classes (0.733 ε); FMM3D within 2× eps in R12's region read by
-  Im k on the random charges (130 of 130), its ∇φ on the constant density up to 62.6×; all-target ℓ2 ≤ 0.687 ε (the
-  Also), worst box 86.3 ε. Signed off 2026-12-06, "Q1-3 as recommended": R12, §9.1, §9.2 amended; the acceptance as
-  read. Report `tetraleaf-validate/results/helmholtz-ch5-3.md`.
-- [ ] **H5.G Gate.** `/milestone-gate H5`. *Needs:* every task above.
+  `tetraleaf-validate/results/helmholtz-ch5-1c2.md`. The FMM refuted the radii's factor (1.58 ε on every class); S6's
+  stays the default, `DampingFactor` an f64 option; signed off 2026-12-05, "Q1-4 as recommended"; §3.6, §9.1 amended.
+- [x] **CH5.2 Damping-dependent truncation and bound.** Report `tetraleaf-validate/results/helmholtz-ch5-2.md`. The
+  defaults within target on every weakly damped case of its grid (worst 0.733 ε, box 65.5 ε), no rule changed;
+  signed off 2026-12-06, "Q1-3 as recommended"; §5.6 amended.
+- [x] **CH5.3 Gate: complex k against FMM3D.** Report `tetraleaf-validate/results/helmholtz-ch5-3.md`. Ours within ε
+  in all 240 runs (0.733 ε, worst box 86.3 ε); FMM3D within 2× eps in R12's region on random charges, its ∇φ missing
+  on the constant density; signed off 2026-12-06, "Q1-3 as recommended"; R12, §9.1, §9.2 amended.
+- [ ] **CH5.4 Complex k's degree term by the field's norm.** Added on 2026-12-07 at the H5 gate (`docs/helmholtz/gates/H5.md`
+  §1.8, §2; review 2026-12-06, M28, M29, B26; the user: "Keep open (Recommended)", "Accept all (Recommended)"). Under
+  the defaults W1's constant density at §9.1's N misses ε at Im kD ≈ 6–7 (∇φ at 10⁻⁵: 1.10 ε at 500 + 7i on AVX-512,
+  Kathleen job 688695; 1.09 and 1.29 ε at 500 + 6i and 7i on NEON): the term's ramp (10.4 Im kD, capped at 100)
+  falls short of the need min(e^{Im kD}, |k|D/2) (proposal §3.5) between its fit points Im kD 3 and 10. *Done when:*
+  the term follows the need (the model or a fit of it, its constants stated); a rescan of the window Im kD 3–10 at
+  Re kD 100–500 and of the ramp's ends (W1 at §9.1's N, the constant density and random charges, D1's six ε,
+  AVX-512, AVX2 and NEON) within ε in ℓ2 and within §9.1's box bound, with the error the diagonal form adds
+  reported (review A19); CH5.1b's runs repeated under the new term; its cost against `CH5_1B_COMPLEX` on random
+  charges timed A B B A (B26); the verified range stated, the scan reaching Im kD = 1,000 (M29); proposal §3.5 and
+  §5.6 amended. *Needs:* CH5.3. *Machines:* Kathleen, locust. *Sign-off:* the term.
+- [ ] **CH5.5 Complex k's f64 range on the diagonal form's levels.** Added on 2026-12-07 at the H5 gate (its finding
+  G1, `gates/H5.md` §1.8; the user: "Accept all (Recommended)"). With pruning off (`Pruning::Off`, or a larger θ_D)
+  W1@16 with the constant density at 30 + 800i and 30 + 1000i returns NaN at every ε, silently: the diagonal form
+  on level 2 under strong damping; with the form off, or at 30 + 700i, it is within target. Unreachable under the
+  defaults. *Done when:* no NaN at Im kD up to 1,000 with pruning off: such levels refused before the build, as
+  CH2.3b's `range` refuses Yukawa's f64 range, or sent to RCR; a test at the range's edge (finite output, or the
+  refusal); the same answer on every rank, checked at 2 and 4 ranks (constraint 9). *Needs:* CH5.1a.
+  *Machines:* the M6.
+- [ ] **H5.G Gate.** `/milestone-gate H5`. *Needs:* every task above, CH5.4 and CH5.5 included. Ran on 2026-12-07
+  (`docs/helmholtz/gates/H5.md`, review `docs/reviews/2026-12-06-H5.md`, #309): CH5.3's condition met, H5 kept open
+  for CH5.4 and CH5.5 (the user: "Keep open (Recommended)"); corrections C1–C5 (proposal Appendix A) and the
+  review's triage applied; the list after H5 CHA.7a, H8, H7 (the user: "CHA.7a, H8, H7 (Recommended)").
 
 ## H7: Device path
 
@@ -1014,7 +1024,9 @@ CH4.8a, CH4.8b and H4.G condensed at its second run (2026-11-25), in full in `gi
   #284's question 1, the user, 2026-11-29: "Q1 as recommended"): §3.15 "Precision and range" states
   the f64 limits of CH2.3b's record (its wording in #284) with this task's version bump. Also (the H4 gate's triage, the user on #258, 2026-11-24: "Accept all (Recommended)"; review
   2026-11-24, L9): new kernels in the single-body `#[comptime]` form of
-  `tetraleaf_kernels::plane_wave`, not per-layout pairs. *Needs:* CH3.1, D3. *Machines:* locust.
+  `tetraleaf_kernels::plane_wave`, not per-layout pairs. Also (the H5 gate's triage, the user, 2026-12-07: "Accept all (Recommended)"; review 2026-12-06, M30 and
+  risk 1): the f32 identity tests do not take the `Far` placement at 2E (up to 2.3 E in f64, CH5.1c1 §3); f32 on
+  complex k under the complex-k term, whose ε_l reaches ε/100. *Needs:* CH3.1, D3. *Machines:* locust.
 - [ ] **CH7.2 Device P2P for Helmholtz and Yukawa.** *Done when:* an accuracy contract as the
   host's; cost per pair against the host and Laplace's device P2P. Also (review 2026-11-19,
   A7; corrected at the H4 gate for c_leaf 4, review 2026-11-24, M17): in f32 the phase bound at
@@ -1222,7 +1234,7 @@ CH4.8a, CH4.8b and H4.G condensed at its second run (2026-11-25), in full in `gi
   1000 with the box measure, where the worst box's growth with kD (29–76 ε from kD = 175 to 500)
   may pass 100 ε (M21); W1 with the constant density at kD = 100.53 and 502.65, near the single
   layer's zeros kD = 2πn (M22); CH4.5's comparison and CH4.4b's mapping by level and class under
-  the default, which CH4.8b raised by one degree after the cap (B16; the gate's §0.4). Also (the H2 gate's triage, the user, 2026-12-04: "Accept all (Recommended)"; review 2026-12-03, B19, M26, L8): the constant density's all-target ℓ2 beside the samples; one regular volume grid with the constant density (a field that cancels in the interior), on Yukawa and real k; Helmholtz and Yukawa in tetraleaf-bench, or a recorded no (`helmholtz_accuracy` the Helmholtz benchmark). *Needs:* H4.G, H5.G,
+  the default, which CH4.8b raised by one degree after the cap (B16; the gate's §0.4). Also (the H2 gate's triage, the user, 2026-12-04: "Accept all (Recommended)"; review 2026-12-03, B19, M26, L8): the constant density's all-target ℓ2 beside the samples; one regular volume grid with the constant density (a field that cancels in the interior), on Yukawa and real k; Helmholtz and Yukawa in tetraleaf-bench, or a recorded no (`helmholtz_accuracy` the Helmholtz benchmark). Also (the H5 gate's triage, the user, 2026-12-07: "Accept all (Recommended)"; review 2026-12-06, A18, A20, B24): the matched accuracy names its density (on random charges under complex k ours at 10⁻³ may match FMM3D at 10⁻⁶); the φ step it ran stated, the rustfft build beside the default; M21's worst box read in §9.1's measure as defined (every target against FMM3D at 10⁻¹²). *Needs:* H4.G, H5.G,
   H6.G, H7.G, H8.G, CH9.0. *Machines:* locust, Kathleen, the M6.
 - [ ] **H9.G Gate.** `/milestone-gate H9`. *Needs:* every task above.
 
@@ -1293,7 +1305,7 @@ item is removed only where the task names it.
   superseded degree rules (`DegreeRule::CH3_3`, `CH4_3C2`, `CH4_3C3`), used by no library path of
   tetraleaf-exec, and one rule-name parse (now copied in three examples) moved to
   `tetraleaf_validate::helmholtz_calibration`; exec keeps `CALIBRATED` and `gd`. *Sign-off:* the settings
-  removed. Also (the H2 gate's triage, the user, 2026-12-04: "Accept all (Recommended)"; review 2026-12-03, P9, P12, P14, P15, K6): a decision per measurement setting (`VAfterPlan`, not adopted, a removal candidate: about 270 lines of `build` with `Chosen`, and `check_v_after_plan`; `YukawaVPrice::Chosen` kept until CH2.1d3c3 decides); `DegreeRule::CH4_8B` and `CH2_3D1` with the historical rules, the `--rule` parse once; a `helmholtz::rules` submodule for the constants and rule functions (126 flat re-exports); `FromStr` on the setting enums and one settings parser for the harness examples (`helmholtz_accuracy`'s `main` 1,445 lines, 42 flags).
+  removed. Also (the H2 gate's triage, the user, 2026-12-04: "Accept all (Recommended)"; review 2026-12-03, P9, P12, P14, P15, K6): a decision per measurement setting (`VAfterPlan`, not adopted, a removal candidate: about 270 lines of `build` with `Chosen`, and `check_v_after_plan`; `YukawaVPrice::Chosen` kept until CH2.1d3c3 decides); `DegreeRule::CH4_8B` and `CH2_3D1` with the historical rules, the `--rule` parse once; a `helmholtz::rules` submodule for the constants and rule functions (126 flat re-exports); `FromStr` on the setting enums and one settings parser for the harness examples (`helmholtz_accuracy`'s `main` 1,445 lines, 42 flags). Also (the H5 gate's triage, the user, 2026-12-07: "Accept all (Recommended)"; review 2026-12-06, P16, G2): a decision per setting H5 left public (`DampingFactor::RADII`, refuted as a default at CH5.1c2; `ComplexDegrees::{Larger, Tightened}`); `helmholtz_boxes --settings defaults`, the library's every setting as `helmholtz_fmm3d`'s (its pruning is off unless told, the gate's G2).
 - [ ] **CHA.6 One plane-wave M2L traversal.** Review L2. The slot table, the parent runs
   and the split by child of `operator_plane_wave.rs` and
   `helmholtz/operator_plane_wave.rs` in `driver.rs`, generic over a small kernel trait
@@ -1303,7 +1315,8 @@ item is removed only where the task names it.
   measurement. Recommended before CH7.5d, which restates the traversal on the device
   either way. Also (the H4 gate's triage, the user on #258, 2026-11-24: "Accept all (Recommended)"; review 2026-11-24, L2): one
   slot map (the level's distinct sources to slots) and one chunk budget (bound, peak) for the
-  three chunked Helmholtz M2L buffers (`PlaneBuffer`, `RcrBuffer`, `DiagonalBuffer`).
+  three chunked Helmholtz M2L buffers (`PlaneBuffer`, `RcrBuffer`, `DiagonalBuffer`). Also (the H5 gate's triage, the user, 2026-12-07: "Accept all (Recommended)";
+  review 2026-12-06, L2): the third traversal, `device.rs`'s `plane_wave_parents`.
   *Machines:* locust, Kathleen.
 - [ ] **CHA.7 One distributed build for both facades.** Review L1, L3. The steps of
   `FmmBuilder::build` (the settings' agreement, the node split, the plan, the near rule and
@@ -1333,7 +1346,7 @@ item is removed only where the task names it.
   `tetraleaf-plan/tests/mpi_regressions.rs` (review 2026-11-19, T2), `helmholtz_fmm.rs` first
   (review 2026-11-24, T2: 4,826 lines, one `#[test]`). Moves only. *Done when:* bit for bit; within D9 with the
   placement checked (`-align-loops=64` where a time moves); one PR per file.
-  *Machines:* locust, Kathleen. Also (the H2 gate's triage, the user, 2026-12-04: "Accept all (Recommended)"; review 2026-12-03, T2): `helmholtz_fmm.rs` split off as CHA.8a (6,979 lines at H2.G).
+  *Machines:* locust, Kathleen. Also (the H2 gate's triage, the user, 2026-12-04: "Accept all (Recommended)"; review 2026-12-03, T2): `helmholtz_fmm.rs` split off as CHA.8a (6,979 lines at H2.G). Also (the H5 gate's triage, the user, 2026-12-07: "Accept all (Recommended)"; review 2026-12-06, C2, K4): `DeviceOperator::new` in two phases; `mpi_exec.rs` and `mpi_regressions.rs` on CHA.8a's pattern, with one `Tally` for the scenarios' counts.
 - [x] **CHA.8a `tests/helmholtz_fmm.rs` split.** Review 2026-12-03, T2. Record: `docs/helmholtz/tasks/CHA.8a.md`.
   6,979 lines in one `#[test]` to four MPI executables (core 648 lines, M2L 1,994, near 857, Yukawa 1,490)
   over `tests/helmholtz_common/` (2,185); moves only (`tools/helmholtz/cha-8a-check.py`: 101 items, 75
@@ -1356,7 +1369,11 @@ item is removed only where the task names it.
   self-review): `tetraleaf-tables/src/lib.rs` names the Helmholtz submodules in "Contents" (store,
   range, dense, batched, classes, diagonal, leaf, plane_wave), its `helmholtz` entry says "to rounding"
   for RCR (not "bit for bit", `helmholtz.rs`'s module docs), and its "Serial and deterministic" names
-  the builds in parts (CH4.0h).
+  the builds in parts (CH4.0h). Also (the H5 gate's triage, the user, 2026-12-07: "Accept all (Recommended)"; review 2026-12-06, C9, P17, K13, M31, G3): C9's third
+  instance (`TableStores::of`) and one private helper for the three; `lib.rs` documents the two facades' shapes,
+  the API decision with CH9.1; tetraleaf-ref's and tetraleaf-kernels' CLAUDE.md cut to their rules; the proposal's
+  §3.6 table (p_l 131, 72, 41, 25) against §3.5's (129, 71, 41, 26); `helmholtz/fmm.rs`'s build step 4 (lines
+  20–21, "no near rule") restated to what holds (CHA.9a1's follow-up).
 - [x] **CHA.9a The crate CLAUDE.md files cut to their rules.** Done with CHA.9a1–a3 (review 2026-12-03,
   K11: exec's, validate's and tables' files, each its rules and checks, every old paragraph traced in its
   PR). Added at H2.G (the user, 2026-12-04: "As above + CHA.8a"); split on 2026-12-04.
@@ -1391,7 +1408,7 @@ item is removed only where the task names it.
   `rand` and `rand_chacha`) behind `cfg(test)` or a feature; `Plan`'s constructors cut to `new`,
   `with_rules`, `with_rules_on` and `from_key_types_with_rules` (beside CHA.5's fold);
   `run-dependency-checks.yml` given a `timeout-minutes`, `submodules: "true"` dropped from it and
-  `run-examples.yml` (no `.gitmodules`), `run-examples.yml` installing through `apt-install.sh`. Also (the H2 gate's triage, the user, 2026-12-04: "Accept all (Recommended)"; review 2026-12-03, K12): `run-mpi-tests.sh build <list>` refuses a list path outside `target/` (a list with local paths was committed at the root by CH4.9b2 and deleted at H2.G).
+  `run-examples.yml` (no `.gitmodules`), `run-examples.yml` installing through `apt-install.sh`. Also (the H2 gate's triage, the user, 2026-12-04: "Accept all (Recommended)"; review 2026-12-03, K12): `run-mpi-tests.sh build <list>` refuses a list path outside `target/` (a list with local paths was committed at the root by CH4.9b2 and deleted at H2.G). Also (the H5 gate's triage, the user, 2026-12-07: "Accept all (Recommended)"; review 2026-12-06, P10, U8): `ComplexDegrees`' default variant (`RealPart`, while the builder's rule is `Scaled`); `helmholtz::C_LEAF` renamed or made the tests'; the device graph's licences (tetraleaf-kernels, which `deny.toml` excludes) checked or stated unchecked.
 - [x] **CHA.10a The report scripts' shared module.** Review 2026-11-25, K2. Record:
   `docs/helmholtz/tasks/CHA.10a.md`. `tools/helmholtz/common.py` (`cells`, `tables`, the parsers of
   `helmholtz_accuracy`, `helmholtz_boxes` and `helmholtz_fmm3d compare`, `gmean`; a `selftest`),
