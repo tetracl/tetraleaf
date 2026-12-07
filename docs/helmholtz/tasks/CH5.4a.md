@@ -127,7 +127,27 @@ report says so.
   the least f, not the least error.
 
 ## Pending runs
-(filled in step 6)
+None. Every stage ran: 746 launches (376 NEON, 370 AVX-512), all exit 0. Kathleen jobs 688898, 688899 (need) and 688916, 688917
+(window), on nodes c11a-132, c11a-133 and c11a-032. locust: smoke, need and scans in one detached run, then the
+window, plus one cause check (`rotation-w1-500-7-default-native`: W1 500 + 7i, 10⁻³ and 10⁻⁵, `--m2l
+rotation`). Raw outputs are in `~/projects/fmm-archive/{kathleen,locust}/runs/ch5-4a/`. Report
+`tetraleaf-validate/results/helmholtz-ch5-4a.md`.
+
+## Deviations
+- "Tests that prove it" named a small unit test of the `--complex norm:` parse in the example. The example has
+  no unit tests (none of its options has one), so none was added. Checked by hand instead (M6, the release
+  build at a3fceee4): `norm:` with s = −1, n = 0, four values, s = inf or s = NaN, and `scaled:` with five
+  values each print the usage and run nothing; `norm:12,0.1,100,1.7320508,0.8660254` runs. The smoke stage
+  and every window launch exercised the accepted form.
+- The candidate rule raised both n and s by 1.5. 500 + 7i (|k|D/2 binds) needs n, and 500 + 4i
+  (e^{Im kD} binds, AVX-512 W1@16's 10⁻⁸ box) needs s; n alone could not reach it. The report says so
+  (§5).
+- One extra run outside the plan: the Rotation check of §4 (one launch, accuracy only).
+
+## Record
+- Debug test time (opt-level 0, M6, load about 5): `tetraleaf-exec`'s `helmholtz` test executable 166 s;
+  the new tests 8 s together.
 
 ## Open questions
-(filled when they arise)
+The report's §10: (1) the form and constants √3, √3/2 as CH5.4b's candidate; (2) the 10⁻³ margin and
+f = 1000's misses to CH5.4b's A19 item; (3) the default unchanged here.

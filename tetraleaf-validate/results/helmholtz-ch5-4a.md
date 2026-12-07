@@ -8,7 +8,11 @@ by the field's norm", added at the H5 gate, split into CH5.4a and CH5.4b on 2026
 Runs: `tools/helmholtz/ch5-4-runs.sh`, stages `smoke`, `need`, `scans`, `window`. Tables:
 `tools/helmholtz/ch5-4-tables.py`, modes `need`, `summary`, `window`, `misses`, `degrees`, `scans`, `cost`. Raw
 outputs: `~/projects/fmm-archive/kathleen/runs/ch5-4a/avx512/` and `~/projects/fmm-archive/locust/runs/ch5-4a/neon/`
-(also `rotation-w1-500-7-default-native.*`, §4's check).
+(also `rotation-w1-500-7-default-native.*`, §4's check). The window ran with
+`CANDIDATE=norm:12,0.1,100,1.7320508,0.8660254 tools/helmholtz/ch5-4-runs.sh <out> window` (the script's
+default `CANDIDATE` is the model). §4's Rotation check is one launch outside the stages: `helmholtz_boxes
+--workload w1 --kd 500 --kim 7 --eps 1e-3,1e-5 --density constant --charges complex --pruning default --m2l
+rotation` on locust (one rank, 72 threads).
 
 ## 0. Summary
 
@@ -16,8 +20,9 @@ outputs: `~/projects/fmm-archive/kathleen/runs/ch5-4a/avx512/` and `~/projects/f
   10–30 at Re kD = 100, 10–100 at 300 and 10–300 at 500, on W1 at §9.1's N and W1@16, the constant density,
   AVX-512 and NEON (504 launches, 3,024 runs). It grows with Re kD and, at fixed Re kD, with Im kD until
   about Im kD = 7, then stays flat. That is the shape of the model N = min(e^{Im kD}, |k|D/2) (review M28).
-  `CH5_1B_COMPLEX`'s ramp (S = min(100, 10.4 Im kD)) lies below the need at 500 + 4i (AVX-512 W1@16: the
-  10⁻⁸ box) and 500 + 7i (both classes).
+  `CH5_1B_COMPLEX`'s ramp (S = min(100, 10.4 Im kD)) lies below the largest least f at 300 + 7i, 300 + 8i and
+  500 + 4i to + 8i. The model lies below it at 500 + 4i (AVX-512 W1@16: the 10⁻⁸ box) and 500 + 7i (both
+  classes).
 - **What binds (§3, §4).** The pair scans (NEON, W1@16, 500 + 6i, 500 + 7i, 300 + 7i, Rotation) find the
   default's per-level degrees short at ε on none of 90 (level, ε) points. Level 6 (k a 6.8) sits at exactly
   the needed degree, and the default is short at ε/2 on 2 points. The FMM's miss is the fine levels'
@@ -58,7 +63,8 @@ outputs: `~/projects/fmm-archive/kathleen/runs/ch5-4a/avx512/` and `~/projects/f
   part). The waves read the term's ε_l, clamped at min(ε, 10⁻⁸).
 - Jobs: Kathleen 688898 (need, W1; node-c11a-132), 688899 (need, W1@16; node-c11a-133), 688916 (window, W1;
   node-c11a-132), 688917 (window, W1@16; node-c11a-032). locust: the smoke, need and scans stages in one detached
-  run (load average 1.6 at the window's start), then the window. 858 launches, every one exit 0.
+  run (load average 1.6 at the window's start), then the window. 746 launches (376 NEON, 370 AVX-512) and §4's
+  Rotation check, every one exit 0.
 - Smoke (NEON, W1@16 500 + 7i, 10⁻⁵): default ∇φ 0.83 ε; f = 100 0.80 ε; the model (S = 250) 0.14 ε (degrees
   133, 75, 44, 32×2 against the default's 131, 73, 43, 28×2).
 
@@ -100,7 +106,7 @@ Readings:
   e^{Im kD} binds at small Im kD and |k|D/2 at large Im kD. At Re kD = 100 the measured need (≤ 30) stays
   below the model (50), and the default's ramp covers it everywhere.
 - The two cases above the model are 500 + 4i (AVX-512 W1@16: the worst box at 10⁻⁸, 113 ε under the default,
-  176–179 ε at f = 10 and 30, 17.9 ε at f = 100) and 500 + 7i (NEON W1: ∇φ 1.15 ε at f = 100 and
+  179 and 176 ε at f = 10 and 30, 2.09 ε at f = 100) and 500 + 7i (NEON W1: ∇φ 1.15 ε at f = 100 and
   0.52 ε at f = 300, both at 10⁻⁵ and 10⁻³; AVX-512 W1 1.12 ε at f = 100). Every other case lies at or below
   the model.
 - Classes differ: W1@16's need at Re kD = 500 is 100 on AVX-512 and 10 on NEON (the trees differ in depth),
@@ -165,8 +171,9 @@ W1 500 + 7i on NEON at 10⁻⁵ (the gate's worst, 1.29 ε), ∇φ at §9.1's sa
 Under Rotation (the levels' own degrees, without the waves' raise to 28 on levels 5–7) the case still misses
 over all targets, so the waves are not the cause on their own. Raising the degree of the three coarse levels
 by 1 (f = 100) does not help. The fine levels' 28 → 32 does. On those levels the degree
-is the waves' resolving degree (28 at iprec 3 for 10⁻⁷ ≤ ε_l < 10⁻⁶, 32 below 10⁻⁷, CH6.1g), so the need there is a step: ε_l < 10⁻⁷ at ε = 10⁻⁵, f > 100. The 10⁻⁸ box at AVX-512 W1@16 500 + 4i is
-of the same kind: f = 100 brings it from 113 to 17.9 ε.
+is the waves' resolving degree (28 at iprec 3 for 10⁻⁷ ≤ ε_l < 10⁻⁶, 32 below 10⁻⁷, CH6.1g), so the need there is a step: ε_l < 10⁻⁷ at ε = 10⁻⁵, f > 100. The 10⁻⁸ box at AVX-512 W1@16 500 + 4i also
+falls with the fine levels' degree: f = 100 raises them from 33 to 36 and the box from 113 to 2.09 ε. At 10⁻⁸
+the waves sit at their 10⁻⁸ floor, so there it is the degree, not the waves' 28 → 32.
 
 ## 5. The term's form and its constants
 
@@ -279,6 +286,10 @@ the work. At Re kD = 500 the geometric means are 1.06–1.09 and the largest is 
 - **AVX2** has not run (CH5.4b's first item). The trees' depth reads the class, and W1@16's need at Re kD = 500
   is 100 on AVX-512 and 10 on NEON.
 - **The ε/2 margin** is not covered at 7 of 21 cases (§2). The plan's rule reads the least f within ε.
+  Margins are thin in places: NEON W1 500 + 6i passes at f = 100 with 0.999 ε. The factor on s rests on one
+  case, AVX-512 W1@16's 10⁻⁸ box at 500 + 4i, and no pair scan covers 500 + 4i (the scans ran 500 + 6i,
+  500 + 7i and 300 + 7i on NEON). A covering S is not itself evidence (f = 1000 misses at 10⁻³); the window
+  runs are.
 - **The calibrations a changed default re-opens** (the five rules' fourth, for CH5.4b when it switches the
   default): CH5.1b §9's list. That is complex k's degrees under `CH5_1B_COMPLEX`, and the waves' and the
   form's choices measured under it (CH5.1c1–c2's radii and `DIAGONAL_RATIO`, CH5.2's weak damping, CH5.3's

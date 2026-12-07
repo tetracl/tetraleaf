@@ -7,12 +7,13 @@ Progress is logged in `docs/helmholtz/progress.md`; each task's plan is
 `docs/helmholtz/tasks/<ID>.md`; each milestone's gate report is
 `docs/helmholtz/gates/<milestone>.md`.
 
-Status (2026-12-07, after the H5 gate): **H1, H2, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`,
+Status (2026-12-07, after CH5.4a): **H1, H2, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`,
 2026-11-19; `gates/H2.md`, 2026-12-04; `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H6.md`,
 2026-11-12). **H5's gate ran and H5 stays open** (`gates/H5.md`, review `docs/reviews/2026-12-06-H5.md`, #309):
 CH5.1–CH5.3 are merged and CH5.3's condition is met, but complex k's default misses ε on W1's constant density at
 Im kD ≈ 6–7 (∇φ at 10⁻⁵: 1.10 ε on AVX-512, 1.29 ε on NEON), and with pruning off the form returns NaN at
-Im kD ≥ 800. Next: CH5.4 and CH5.5 (item 18), then H5.G again; then CHA.7a (item 19), H8 (item 20) and H7
+Im kD ≥ 800. CH5.4a (2026-12-07) measured the need over the window and gives an opt-in term within target there
+on AVX-512 and NEON (its sign-off pending). Next: CH5.4b, CH5.5 (item 18), then H5.G again; then CHA.7a (item 19), H8 (item 20) and H7
 (item 21). Eight H4 tasks stay open off the list, and so do CH4.9c, CH6.1i, CH2.3e, CH2.3g, CH2.3h, CH2.1d3d and CH2.1d3c3. The project was renamed tetraleaf on 2026-11-21. HR, H0, H5, H7, H8
 and H9 are open; of H0, CH0.4, CH0.6 and CH0.9
 are done, and of H7, CH7.5a–c. The history of this line until H6.G is in
@@ -995,17 +996,15 @@ its progress entry (`docs/helmholtz/progress.md`), and in this file's history (`
   charges timed A B B A (B26); the verified range stated, the scan reaching Im kD = 1,000 (M29); proposal §3.5 and
   §5.6 amended. *Needs:* CH5.3. *Machines:* Kathleen, locust. *Sign-off:* the term. Split on 2026-12-07 into
   CH5.4a and CH5.4b (two machines' need scan, then the verification on three classes and the default).
-- [ ] **CH5.4a The need over the window, and the term's form.** *Done when:* the least tightening f (every level
-  and the waves at ε/f, f ∈ {10, 30, 100, 300, 1000}) within target measured on W1 at §9.1's N and on W1@16, the
-  constant density, at Re kD 100, 300, 500 × Im kD 3–8 and 10, D1's six ε, on AVX-512 (Kathleen) and NEON
-  (locust); per-level scans (pair evidence) at the window's worst cases; an opt-in complex-k term of the need's
-  form (proposal §3.5's min(e^{Im kD}, |k|D/2), `ComplexTerm`'s field-norm part), its constants the least that
-  cover every measured need, within target on the window (Re kD 100–500 in steps of 100, Im kD 3–10) on both
-  classes; the default unchanged. *Needs:* CH5.3. *Machines:* Kathleen, locust. *Sign-off:* the form and its
-  constants as CH5.4b's candidate.
+- [x] **CH5.4a The need over the window, and the term's form.** Least f within target 10–300 (grows with Re kD,
+  flat from Im kD ≈ 7), above the model at 500 + 4i and 500 + 7i. The opt-in `FieldNorm` with s = √3, n = √3/2
+  (the model × 1.5: S = max(ramp, min(e^{1.5 Im kD}, 0.75 |k|D))) is within target on all 960 window runs on
+  AVX-512 and NEON (the default misses 4). Default unchanged. `tetraleaf-validate/results/helmholtz-ch5-4a.md`.
+  *Sign-off:* pending (the report's §10).
 - [ ] **CH5.4b The term's verification and the default.** *Done when:* the rest of CH5.4's *Done when* under
   CH5.4a's signed-off candidate: AVX2 added on the window; the ramp's ends; the random charges; the error the
-  diagonal form adds (review A19); CH5.1b's runs repeated; the cost against `CH5_1B_COMPLEX` A B B A on random
+  diagonal form adds (review A19), from CH5.4a §8's margin at 10⁻³ (NEON W1, Re kD 500: f = 1000 misses where
+  f = 300 passes); CH5.1b's runs repeated; the cost against `CH5_1B_COMPLEX` A B B A on random
   charges (B26); the scan to Im kD = 1,000 (M29) and the verified range stated; the candidate the default,
   proposal §3.5 and §5.6 amended. *Needs:* CH5.4a. *Machines:* Kathleen, locust. *Sign-off:* the default.
 - [ ] **CH5.5 Complex k's f64 range on the diagonal form's levels.** Added on 2026-12-07 at the H5 gate (its finding
