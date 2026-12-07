@@ -126,7 +126,25 @@ CH5.4b2's, under this task's signed-off candidate.
   in CH5.4b2).
 
 ## Pending runs
-(filled in step 6)
+None. Every stage ran, all exit 0. Kathleen (AVX-512): 689074 and 689075 (need, W1 and W1@16; node-c11a-032,
+node-c11a-039), 689088 (form; node-c11a-014), 689112 (window; node-c11a-032). locust (NEON): `f1000`, `form` and
+the prototype on CH5.4b's tree before the split; need and window on this branch, one detached chain each. Raw
+outputs in `~/projects/fmm-archive/{kathleen,locust}/runs/ch5-4b1/` and `~/projects/fmm-archive/locust/runs/ch5-4b/`.
+Report `tetraleaf-validate/results/helmholtz-ch5-4b1.md`.
+
+## Deviations
+- Stage 1 on AVX-512 ran on this branch (job 689088) after the first job (689048, `form` and `weak` on CH5.4b's tree)
+  was cancelled by mistake after 5 `form` launches at the split, together with 689049 (`ends` and `random`,
+  CH5.4b2's). The default `Fmm` gives the same bits
+  on both trees.
+- Stage 4 ran the model (`norm:12,0.1,100,1.1547005,0.57735027`), since stage 3's rule chose it (the model covers
+  every case under the form at ε_l).
+- Tables gained `formcost` (the form on over off, indicative) beside the planned modes.
+
+## Record
+- Debug test time (opt-level 0, M6, load about 5): `tetraleaf-exec`'s `helmholtz` test executable 165 s (153
+  passed); the new test about 10 s.
 
 ## Open questions
-(filled when they arise)
+The report's §11: (1) the model with the form at ε_l as CH5.4b2's candidate (or CH5.4a's × 1.5 for margin over
+all targets); (2) the form's tolerance part of the candidate; (3) the default unchanged here.
