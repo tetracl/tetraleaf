@@ -7163,7 +7163,7 @@ request, using this template:
   - Window, the model with the form off and at ε_l: 960 of 960 runs within target (worst ℓ2 0.316 ε, box
     65.5 ε at AVX-512 W1@16 500 + 3i, 10⁻⁸: 12.5 ε with the form off); the form at ε_l adds ≤ 0.004 ε.
   - Over all targets (not gated): the model 1.05–1.09 ε in 3 NEON W1 runs at 300 + 8–10i, 10⁻³ (degrees, the
-    same with the form off); `CH5_1B_COMPLEX` up to 2.07 ε; CH5.4a's × 1.5 ≤ 0.44 ε at 1.01–1.06× the cost.
+    same with the form off); `CH5_1B_COMPLEX` up to 2.07 ε; CH5.4a's × 1.5 ≤ 0.44 ε at 1.01–1.06× the cost (indicative).
   - The form at ε_l over the form off: 0.82–0.95× build and evaluation (indicative).
 - Tests: `tests/helmholtz/diagonal.rs` `the_form_at_the_levels_tolerance` (classes against
   `diagonal_rule_classes` at ε_l; subset of those at ε; fewer on a damped level; real k, a named tolerance and

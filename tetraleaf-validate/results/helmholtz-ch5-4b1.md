@@ -20,7 +20,7 @@ and, for the stages run before the split, `~/projects/fmm-archive/locust/runs/ch
   term's ε_l. The default (`Fmm`) is every earlier output bit for bit, and so are real k and Yukawa under
   `Level`.
 - **The form's added error at ε (A19, §3).** With CH5.4a's candidate on the window (80 cases per class and tree,
-  six ε), the form at ε adds up to 0.216 ε on AVX-512 and 0.542 ε on NEON (W1, 10⁻³ at Re kD = 500). It is
+  six ε), the form at ε adds up to 0.216 ε on AVX-512 (10⁻⁵) and 0.542 ε on NEON (W1, 10⁻³ at Re kD = 500). It is
   above both readings of `DIAGONAL_RATIO` (1.1× the form off and 0.1 ε) in 19 of 480 runs on AVX-512 and 22 of
   480 on NEON, mostly at 10⁻⁵. With f = 1000 (every level at ε/1000) it adds 1.0–1.4 ε, which was f = 1000's
   "miss" in CH5.4a. With the form at ε_l the added error in the window is at most 0.008 ε (§6).
@@ -33,9 +33,9 @@ and, for the stages run before the split, `~/projects/fmm-archive/locust/runs/ch
 - **The constants (§5).** By CH5.4a's rule the model comes first, and it covers the need: the candidate is
   `norm:12,0.1,100,1.1547005,0.57735027` with `DiagonalTolerance::Level`.
 - **The window (§6).** The model with the form at ε_l, beside the default's term, on W1 and W1@16, Re kD
-  100–500 × Im kD 3–10, D1's six ε: 480 of 480 runs within target on
-  AVX-512 (worst ℓ2 0.308 ε, worst box 65.5 ε) and 480 of 480 on NEON (0.316 ε, 27.4 ε), with the form off and at
-  ε_l. The form at ε_l adds at most 0.004 ε to ℓ2 (ratio ≤ 1.08); its one large effect is a box at 10⁻⁸ (AVX-512
+  100–500 × Im kD 3–10, D1's six ε, the form off and at ε_l: 960 of 960 runs within target on
+  AVX-512 and 960 of 960 on NEON (with the form at ε_l worst ℓ2 0.308 ε and 0.316 ε, worst box 65.5 ε and 27.4 ε;
+  with it off 0.315 ε and 0.316 ε). The form at ε_l adds at most 0.004 ε to ℓ2 (ratio ≤ 1.08); its one large effect is a box at 10⁻⁸ (AVX-512
   W1@16 500 + 3i: 12.5 ε with the form off, 65.5 ε at ε_l, within the 100 ε bound).
 - **Over all targets (§7; B19: reported, not gated).** The model reads above ε over all targets in 3 NEON runs
   (W1, 300 + 8i to + 10i, 10⁻³: ∇φ 1.05–1.09 ε, 0.27–0.28 ε at the samples, the same with the form off).
@@ -136,7 +136,7 @@ CH5.4a's need stage (W1 and W1@16, Re kD 100, 300, 500 × Im kD 3–8, 10; the d
 1000}; six ε) with `--diagonal level`. AVX-512 (jobs 689074, 689075) and NEON: 504 launches, 3,024 runs, all
 exit 0. Over classes and trees (the per-case table is `ch5-4-tables.py --form level need`):
 
-| Re kD | Im kD | largest least f | within ε/2 | largest least S (the default counted) | default S | model S | model covers |
+| Re kD | Im kD | largest least f | within ε/2 | largest least S (the default counted) | default S | model's norm part | model covers |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
 | 100 | 3 | 10 | 30 | 10 | 31.2 | 20.1 | yes |
 | 100 | 4 | 30 | 30 | 30 | 41.6 | 50 | yes |
@@ -160,7 +160,9 @@ exit 0. Over classes and trees (the per-case table is `ch5-4-tables.py --form le
 | 500 | 8 | 100 | 100 | 83.1 | 83.1 | 250 | yes |
 | 500 | 10 | 100 | 100 | 100 | 100 | 250 | yes |
 
-"Least S (the default counted)": the least S that passes, where a passing default counts at its own S. The
+"Within ε/2": the least f with every run within ε/2 and the box within 50 ε (a margin, not used by the rule). "The
+model's norm part": min(e^{Im kD}, |k|D/2); the model's S is the larger of it and the ramp (default S). "Least S
+(the default counted)": the least S that passes, where a passing default counts at its own S. The
 term's S applies per level with its own ramp, while f applies one factor to every level, so the default can
 pass where an f of the same size does not (500 + 4i: the default, S = 41.6, passes; f = 30 misses AVX-512
 W1@16's 10⁻⁸ box at 176 ε). Under the form at ε CH5.4a's largest least f reached 300 at 500 + 7i. With the form
@@ -173,8 +175,11 @@ W1 500 + 7i; worst box 65.5 ε, AVX-512 W1@16 500 + 3i at 10⁻⁸). Over all ta
 ## 5. The constants
 
 CH5.4a's rule: the model (s = 2/√3, n = 1/√3) first; where a measured least f exceeds its S, n (then s) by the
-least multiple in {1.5, 2, 3} covering every case on both classes. The model covers every case (§4), so the
-candidate is the model with the form at ε_l:
+least multiple in {1.5, 2, 3} covering every case on both classes. Here the need is read as the largest least S
+with the default counted (§4): at 500 + 4i the least f is 100, above the model's 54.6, but the default passes at
+S = 41.6, since its S acts per level with the ramp while f is one factor on every level. The model's S is at least
+the default's on every level, and the window (§6) runs 500 + 4i under it. Read so, the model covers every case,
+and the candidate is the model with the form at ε_l:
 
     S = max(min(100, max(1, 12 Im(k) a₀)), min(e^{(2/√3) Im(k) a₀}, |k| a₀/√3)),   ε_l = ε min(1, e^{0.10 Im(k) a}/S),
 
@@ -266,9 +271,8 @@ process, so CH4.3b2c's run-order drift applies; no decision rests on these):
 `CH5_1B_COMPLEX` at ε_l: 0.86, 0.82, 0.95, 0.89 in the same order.
 
 The model against CH5.4a's × 1.5, both with the form off (different launches and stages on the same machine):
-× 1.5 / model 1.063 (W1) and 1.014 (W1@16) on NEON, 1.04 on AVX-512 W1 in geometric mean. The × 1.5 term's
-degrees are 0–2 higher on most levels, and 11–14 higher on one level in 20 of 480 NEON runs and 10 of 222 AVX-512
-runs. CH5.4b2 times
+× 1.5 / model 1.063 (W1) and 1.014 (W1@16) on NEON, 1.038 and 1.049 on AVX-512, in geometric mean. The × 1.5 term's
+degrees are 0–2 higher on most levels, and 11–14 higher on one level in 20 of 480 runs on each class. CH5.4b2 times
 the chosen term A B B A.
 
 ## 9. For CH5.4b2
@@ -289,8 +293,9 @@ the chosen term A B B A.
 ## 10. What does not change
 
 The default (`DiagonalTolerance::Fmm`, `ComplexDegrees::Scaled(CH5_1B_COMPLEX)`): every output bit for bit;
-every earlier Helmholtz test passes unchanged. Real k and Yukawa under `Level` give the same classes (the test,
-§2). No Laplace path is touched.
+every earlier Helmholtz test passes unchanged. Real k under `Level` gives the same classes (the test, §2); Yukawa
+takes no diagonal form (`select` is not called for it, and its imaginary k̂ is outside Auto's range), so `Level`
+cannot change it. No Laplace path is touched.
 
 ## 11. Questions for sign-off
 

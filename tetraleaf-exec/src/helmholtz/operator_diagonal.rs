@@ -145,7 +145,9 @@ pub enum DiagonalTolerance {
     /// tolerance the level's degree meets): on complex k the complex-k term's ε_l, without the
     /// waves' floor at min(ε, 10⁻⁸) (the bound has no quadrature's range to keep within, and a
     /// smaller ε_form only moves classes to RCR); on real k (and Yukawa, which takes no form) ε. A
-    /// function of k, the domain and ε alone (constraint 9).
+    /// function of k, the domain and ε alone (constraint 9). In f32 D3's floor
+    /// ([`DIAGONAL_F32_MIN_TOLERANCE`]) applies to ε_form, so a damped level whose ε_l lies below
+    /// 10⁻⁴ takes no form in f32 (not measured; CH5.4b2's).
     Level,
 }
 

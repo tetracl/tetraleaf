@@ -22,7 +22,9 @@ stopped after `form`). Outputs at `runs/ch5-4b/<class>` on each machine.
 
 CH5.4b1's report (`tetraleaf-validate/results/helmholtz-ch5-4b1.md` §11) proposes the model's constants
 (`FieldNorm::MODEL`, s = 2/√3, n = 1/√3) with `DiagonalTolerance::Level` as the candidate, in place of CH5.4a's
-× 1.5 below; the stages take whichever is signed off, and report the all-target ℓ2 beside the samples' (its §9).
+× 1.5 below; the stages take whichever is signed off, and report the all-target ℓ2 beside the samples' (its §9). A unit
+test of Auto's wave-level choice under `Level`, and f32 under `Level` (D3's floor then reads ε_l), are CH5.4b2's
+before the default switches (CH5.4b1's self-review).
 
 ## Goal
 Verify CH5.4a's signed-off candidate (`FieldNorm { rate: √3, size: √3/2 }` on CH5.1b's ramp, i.e.

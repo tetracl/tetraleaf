@@ -139,6 +139,12 @@ Report `tetraleaf-validate/results/helmholtz-ch5-4b1.md`.
   on both trees.
 - Stage 4 ran the model (`norm:12,0.1,100,1.1547005,0.57735027`), since stage 3's rule chose it (the model covers
   every case under the form at ε_l).
+- Stage 3 read the need as the largest least S with the default counted (the report §4, §5): at 500 + 4i the
+  least f (100) lies above the model's S (54.6), but the default passes at its own S (41.6), which acts per level
+  with the ramp. The window runs 500 + 4i under the model.
+- Self-review by a subagent: nothing blocking; its notes applied (the §4 columns defined, the reading of the
+  rule stated in §5, Yukawa's claim cited to the code, the summary's figures, the f32 floor under `Level` in
+  the docs, an Auto case under `Level` for CH5.4b2).
 - Tables gained `formcost` (the form on over off, indicative) beside the planned modes.
 
 ## Record
