@@ -1,0 +1,309 @@
+#!/usr/bin/env python3
+"""tools/helmholtz/ch5-4-tables.py: the tables of Helmholtz CH5.4's reports
+(tetraleaf-validate/results/helmholtz-ch5-4a.md) from the outputs of tools/helmholtz/ch5-4-runs.sh.
+
+    python3 tools/helmholtz/ch5-4-tables.py need [--candidate <rule>] <dir…>  # least f per case
+    python3 tools/helmholtz/ch5-4-tables.py summary <dir…>   # per class, tree and rule: misses, worst
+    python3 tools/helmholtz/ch5-4-tables.py window <rule> <dir…>  # per case: the default and <rule>
+    python3 tools/helmholtz/ch5-4-tables.py misses <dir…>    # every run outside ε or the 100 ε box
+    python3 tools/helmholtz/ch5-4-tables.py degrees <rule> <dir…>  # degrees at 10⁻⁵, default and <rule>
+    python3 tools/helmholtz/ch5-4-tables.py scans <rule> <dir…>    # the scans' needed − p per level
+    python3 tools/helmholtz/ch5-4-tables.py cost <base> <rule> <dir…>  # build + evaluate, indicative
+
+Each <dir> holds one machine class's outputs and is named after it (`avx512`, `avx2`, `neon`). Launches
+are `<stage>-<tree>-<re>-<im>-<rule>-<class>`: the rule `default`, `f<f>` (every level and the waves at
+ε / f) or a `--complex` value with `:` and `,` as `_` (`norm_12_0.1_100_1.1547005_0.57735027`). ℓ2 is
+§9.1's relative ℓ2 at the samples over ε (the larger of φ's and ∇φ's), the box the worst box of the
+deepest level over ε. Within target: ℓ2 ≤ 1 and box ≤ 100 (proposal §9.1, D1's range). <rule> is a
+launch-name rule part. Python 3.9 standard library only.
+"""
+
+import math
+import re
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import common  # noqa: E402
+
+_LAUNCH = re.compile(r"^(need|window|smoke)-(w1-100000-n16|w1)-([0-9.]+)-([0-9.]+)-([^-]+)-([^-]+)$")
+_SCAN = re.compile(r"^scans-w1-100000-n16-([0-9.]+)-([0-9.]+)-")
+TREES = {"w1": "W1", "w1-100000-n16": "W1@16"}
+EPS = ["1e-3", "1e-4", "1e-5", "1e-6", "1e-7", "1e-8"]
+A0 = math.sqrt(3) / 2  # a₀ / D: the domain's circumradius over its side
+
+
+def class_of(d):
+    """The class of a directory, from its name (`avx512`, `avx2`, `neon`)."""
+    return {"avx512": "AVX-512", "avx2": "AVX2", "neon": "NEON"}.get(Path(d).name, Path(d).name)
+
+
+def scale(rule, re_kd, im_kd):
+    """The tightening S of a rule at (Re kD, Im kD), on the coarsest damping (c₂ not applied): the
+    default's ramp min(100, max(1, 12 Im(k) a₀)), f for `f<f>`, and `ComplexTerm::scale_at` for a
+    `scaled_…` or `norm_…` rule."""
+    im_a0, abs_a0 = im_kd * A0, math.hypot(re_kd, im_kd) * A0
+    if rule == "default":
+        c, cap, norm = 12.0, 100.0, None
+    elif rule.startswith("f"):
+        return float(rule[1:])
+    else:
+        kind, *v = rule.split("_")
+        v = [float(x) for x in v]
+        c, cap = v[0], v[2]
+        norm = (v[3], v[4]) if kind == "norm" else None
+    s = min(max(1.0, c * im_a0), max(cap, 1.0))
+    if norm:
+        s = max(s, max(1.0, min(math.exp(norm[0] * im_a0), norm[1] * abs_a0)))
+    return s
+
+
+def model(re_kd, im_kd):
+    """The model's need min(e^{Im kD}, |k|D/2) (review 2026-12-06, M28)."""
+    return min(math.exp(im_kd), math.hypot(re_kd, im_kd) / 2)
+
+
+def launches(dirs, stages=("need", "window")):
+    """[(class, tree, re, im, rule, path)]: every launch of the stages in the directories."""
+    out = []
+    for d in dirs:
+        cls = class_of(d)
+        for f in sorted(Path(d).glob("*.md")):
+            m = _LAUNCH.match(f.stem)
+            if m and m.group(1) in stages:
+                out.append((cls, TREES[m.group(2)], float(m.group(3)), float(m.group(4)), m.group(5), f))
+    return out
+
+
+def runs(path):
+    """{ε: (ℓ2 φ / ε, ℓ2 ∇φ / ε, box φ / ε, box ∇φ / ε, degrees, label)} of one launch."""
+    out = {}
+    for r in common.boxes_runs(path):
+        e = float(r.eps)
+        out[r.eps] = (r.s91[0] / e, r.s91[1] / e, r.worst[0], r.worst[1], r.p, r.label)
+    return out
+
+
+def within(v):
+    return max(v[0], v[1]) <= 1 and max(v[2], v[3]) <= 100
+
+
+def worst(rs):
+    """(ℓ2, box, the ε of the largest of ℓ2 and box / 100) over a launch's runs, or None."""
+    if not rs:
+        return None
+    l2 = max(max(v[0], v[1]) for v in rs.values())
+    bx = max(max(v[2], v[3]) for v in rs.values())
+    at = max(rs, key=lambda e: max(rs[e][0], rs[e][1], rs[e][2] / 100, rs[e][3] / 100))
+    return l2, bx, at, len(rs)
+
+
+def cell(w):
+    if w is None:
+        return "–"
+    l2, bx, at, n = w
+    short = "" if n == len(EPS) else f" [{n} ε]"
+    return f"{common.bold(f'{l2:.3g}', l2 > 1)}, {common.bold(f'{bx:.3g}', bx > 100)} ({at}){short}"
+
+
+def need(args):
+    """Per class, tree and case: the worst ℓ2 / ε and box / ε under the default and each f, the least f
+    within target at every ε, against the default's S, the model's need and a candidate's S; then per
+    case over every class and tree the largest least f, and whether the candidate covers it."""
+    candidate = None
+    if args and args[0] == "--candidate":
+        candidate, args = args[1], args[2:]
+    cases = {}
+    for cls, tree, re_, im, rule, f in launches(args, ("need",)):
+        cases.setdefault((cls, tree, re_, im), {})[rule] = runs(f)
+    facs = sorted({int(r[1:]) for c in cases.values() for r in c if r.startswith("f")})
+    head = ["default"] + [f"f{x}" for x in facs]
+    print("| class | tree | Re kD | Im kD | " + " | ".join(f"{h}: ℓ2, box / ε (at ε)" for h in head)
+          + " | least f | default S | model | " + ("candidate S |" if candidate else ""))
+    print("| --- | --- | ---: | ---: | " + " | ".join("---" for _ in head) + " | ---: | ---: | ---: | "
+          + ("---: |" if candidate else ""))
+    least = {}
+    for (cls, tree, re_, im), by in sorted(cases.items()):
+        ok = [x for x in facs if f"f{x}" in by and len(by[f"f{x}"]) == len(EPS)
+              and all(within(v) for v in by[f"f{x}"].values())]
+        lf = ok[0] if ok else None
+        key = (re_, im)
+        prev = least.get(key, (0, []))
+        least[key] = (max(prev[0], lf if lf else math.inf), prev[1] + [f"{cls} {tree}"])
+        row = [cell(worst(by.get(h))) for h in head]
+        tail = f" {scale(candidate, re_, im):.3g} |" if candidate else ""
+        print(f"| {cls} | {tree} | {re_:g} | {im:g} | " + " | ".join(row)
+              + f" | {lf if lf else '> ' + str(facs[-1])} | {scale('default', re_, im):.3g} | "
+              f"{model(re_, im):.3g} |" + tail)
+    print()
+    print("| Re kD | Im kD | largest least f (over classes and trees) | default S | model | "
+          + ("candidate S | covered |" if candidate else ""))
+    print("| ---: | ---: | ---: | ---: | ---: | " + ("---: | --- |" if candidate else ""))
+    for (re_, im), (lf, _) in sorted(least.items()):
+        tail = ""
+        if candidate:
+            s = scale(candidate, re_, im)
+            tail = f" {s:.3g} | {'yes' if s >= lf else common.bold('no', True)} |"
+        lf_cell = "> " + str(facs[-1]) if math.isinf(lf) else f"{lf:g}"
+        print(f"| {re_:g} | {im:g} | {lf_cell} | {scale('default', re_, im):.3g} | {model(re_, im):.3g} |"
+              + tail)
+
+
+def summary(dirs):
+    print("| class | tree | rule | launches | runs | runs outside | worst ℓ2 / ε | worst box / ε |")
+    print("| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |")
+    groups = {}
+    for cls, tree, re_, im, rule, f in launches(dirs):
+        if rule.startswith("f"):
+            continue
+        g = groups.setdefault((cls, tree, rule), [0, 0, 0, 0.0, 0.0])
+        rs = runs(f)
+        g[0] += 1
+        g[1] += len(rs)
+        for v in rs.values():
+            g[2] += not within(v)
+            g[3] = max(g[3], v[0], v[1])
+            g[4] = max(g[4], v[2], v[3])
+    for (cls, tree, rule), g in sorted(groups.items()):
+        print(f"| {cls} | {tree} | {rule} | {g[0]} | {g[1]} | {g[2]} | "
+              f"{common.bold(f'{g[3]:.3g}', g[3] > 1)} | {common.bold(f'{g[4]:.3g}', g[4] > 100)} |")
+
+
+def window(args):
+    rule, dirs = args[0], args[1:]
+    cases = {}
+    for cls, tree, re_, im, r, f in launches(dirs):
+        if r in ("default", rule):
+            cases.setdefault((cls, tree, re_, im), {})[r] = worst(runs(f))
+    print(f"| class | tree | Re kD | Im kD | default: ℓ2, box / ε (at ε) | {rule}: ℓ2, box / ε (at ε) | "
+          f"default S | candidate S |")
+    print("| --- | --- | ---: | ---: | --- | --- | ---: | ---: |")
+    for (cls, tree, re_, im), by in sorted(cases.items()):
+        print(f"| {cls} | {tree} | {re_:g} | {im:g} | {cell(by.get('default'))} | {cell(by.get(rule))} | "
+              f"{scale('default', re_, im):.3g} | {scale(rule, re_, im):.3g} |")
+
+
+def misses(dirs):
+    print("| class | tree | Re kD | Im kD | rule | ε | degrees | ℓ2 / ε φ, ∇φ | box / ε φ, ∇φ |")
+    print("| --- | --- | ---: | ---: | --- | --- | --- | --- | --- |")
+    for cls, tree, re_, im, rule, f in sorted(launches(dirs), key=lambda c: c[:5]):
+        if rule.startswith("f"):
+            continue
+        for e, v in sorted(runs(f).items(), key=lambda x: -float(x[0])):
+            if not within(v):
+                print(f"| {cls} | {tree} | {re_:g} | {im:g} | {rule} | {e} | {v[4]} "
+                      f"| {v[0]:.3g}, {v[1]:.3g} | {v[2]:.3g}, {v[3]:.3g} |")
+
+
+def _expand(cells):
+    """`0×2, 35, 22` → [0, 0, 35, 22] (the column "p by level")."""
+    out = []
+    for t in cells.split(","):
+        m = re.match(r"\s*(\d+)×(\d+)\s*$", t)
+        out += [int(m.group(1))] * int(m.group(2)) if m else [int(t)]
+    return out
+
+
+def _degrees(path):
+    """{ε: [p of level 0, 1, …]} of one launch."""
+    return {e: _expand(v[4]) for e, v in runs(path).items()}
+
+
+def degrees(args):
+    rule, dirs = args[0], args[1:]
+    cases = {}
+    for cls, tree, re_, im, r, f in launches(dirs):
+        if r in ("default", rule):
+            d = _degrees(f).get("1e-5")
+            if d:
+                cases.setdefault((tree, re_, im), {})[r] = d
+    print(f"| tree | Re kD | Im kD | default at 10⁻⁵ | {rule} at 10⁻⁵ |")
+    print("| --- | ---: | ---: | --- | --- |")
+    for (tree, re_, im), by in sorted(cases.items()):
+        cells = [", ".join(map(str, by[r])) if r in by else "–" for r in ("default", rule)]
+        print(f"| {tree} | {re_:g} | {im:g} | " + " | ".join(cells) + " |")
+
+
+def scans(args):
+    """The stage `scans` (`helmholtz_calibrate --scan levels`, W1@16): per case and level the least
+    degree within ε against the default's and <rule>'s degree on that level (from a need or window launch
+    of the same case and directory), as needed − the rule's, worst over the six ε (positive: short), then
+    the counts short at ε and at ε/2."""
+    rule, dirs = args[0], args[1:]
+    rows, short, total = {}, {"default": [0, 0], rule: [0, 0]}, 0
+    for d in dirs:
+        launch = {}
+        for cls, tree, re_, im, r, f in launches([d]):
+            if tree == "W1@16" and r in ("default", rule):
+                launch[(re_, im, r)] = _degrees(f)
+        for f in sorted(Path(d).glob("scans-w1-100000-n16-*.md")):
+            re_, im = (float(x) for x in _SCAN.match(f.name).groups())
+            by = {r: launch[(re_, im, r)] for r in ("default", rule) if (re_, im, r) in launch}
+            for line in open(f):
+                if not line.startswith("point:"):
+                    continue
+                p = line.split()
+                level, x, e, at_half, at_eps = int(p[4]), float(p[5]), p[6], int(p[7]), int(p[8])
+                total += 1
+                for r, levels in by.items():
+                    q = levels[e][level]
+                    short[r][0] += q < at_eps
+                    short[r][1] += q < at_half
+                    row = rows.setdefault((re_, im, level), {"x": x})
+                    row[r] = max(row.get(r, -99), at_eps - q)
+    print(f"| Re kD | Im kD | level | k a | default: needed − p | {rule}: needed − p |")
+    print("| ---: | ---: | ---: | ---: | ---: | ---: |")
+    for (re_, im, level), row in sorted(rows.items(), key=lambda c: (-c[0][0], c[0][1], c[0][2])):
+        cells = [common.bold(f"{row[r]:+d}", row[r] > 0) if r in row else "–" for r in ("default", rule)]
+        print(f"| {re_:g} | {im:g} | {level} | {row['x']:.3g} | " + " | ".join(cells) + " |")
+    print()
+    for r, (at_eps, at_half) in short.items():
+        print(f"- {r}: short at ε on {at_eps} of {total} (level, ε) points, at ε/2 on {at_half}")
+
+
+def cost(args):
+    """Per class and tree: the build plus one evaluation under <rule> over <base>, per (case, ε) present
+    under both: the geometric mean and the largest ratio. Wall times of accuracy launches, never a
+    decision's (CH5.4b times the term A B B A)."""
+    base, rule, dirs = args[0], args[1], args[2:]
+    times = {}
+    for cls, tree, re_, im, r, f in launches(dirs):
+        if r in (base, rule):
+            for run in common.boxes_runs(f):
+                times.setdefault((cls, tree, re_, im, run.eps), {})[r] = run.build + run.evaluate
+    groups = {}
+    for (cls, tree, re_, im, e), by in times.items():
+        if base in by and rule in by and by[base] > 0:
+            groups.setdefault((cls, tree), []).append(by[rule] / by[base])
+    print(f"| class | tree | runs | {rule} / {base}: geometric mean | largest |")
+    print("| --- | --- | ---: | ---: | ---: |")
+    for (cls, tree), ratios in sorted(groups.items()):
+        print(f"| {cls} | {tree} | {len(ratios)} | {common.gmean(ratios):.2f} | {max(ratios):.2f} |")
+
+
+def selftest():
+    """The rule parsers and scales on known values; raises AssertionError on a failure."""
+    assert _LAUNCH.match("need-w1-100000-n16-500-7-f100-native").groups() == (
+        "need", "w1-100000-n16", "500", "7", "f100", "native")
+    m = _LAUNCH.match("window-w1-300-4-norm_12_0.1_100_1.1547005_0.57735027-avx2")
+    assert m and m.group(5) == "norm_12_0.1_100_1.1547005_0.57735027" and m.group(6) == "avx2"
+    assert abs(scale("default", 500, 7) - 12 * 7 * A0) < 1e-9
+    assert scale("default", 500, 10) == 100
+    assert scale("f300", 500, 7) == 300
+    s = scale("norm_12_0.1_100_1.1547005_0.57735027", 500, 7)
+    assert abs(s - math.hypot(500, 7) / 2) < 1e-4 * s, s
+    assert abs(scale("norm_12_0.1_100_1.1547005_0.57735027", 500, 4) - math.exp(4)) < 1e-4 * math.exp(4)
+    assert scale("scaled_12_0.1_100", 500, 7) == scale("default", 500, 7)
+    assert abs(model(500, 7) - math.hypot(500, 7) / 2) < 1e-12
+
+
+if __name__ == "__main__":
+    modes = {"need": need, "summary": summary, "window": window, "misses": misses, "degrees": degrees,
+             "scans": scans, "cost": cost}
+    if len(sys.argv) == 2 and sys.argv[1] == "selftest":
+        selftest()
+        print("selftest passed")
+    elif len(sys.argv) < 3 or sys.argv[1] not in modes:
+        sys.exit(__doc__)
+    else:
+        modes[sys.argv[1]](sys.argv[2:])
