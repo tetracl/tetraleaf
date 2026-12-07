@@ -15,9 +15,10 @@ Roadmap: "CH5.4b2 The term's verification and the default". Proposal: §10 CH5.1
 B26.
 
 Runs started under this plan before the split (CH5.4b's binary at d1bc8f50, the form at ε), kept as CH5.4b1's
-evidence or cancelled: Kathleen 689049 (AVX-512 `form`, `weak`; finished), 689048 (AVX-512 `ends`, `random`;
-cancelled after a part), 689050–689055 (cancelled); locust NEON `f1000` and `form` (the chain stopped after
-`form`). Outputs at `runs/ch5-4b/<class>` on each machine.
+evidence or cancelled: Kathleen 689048 (AVX-512 `form`, `weak`; cancelled by mistake after 5 `form` launches, the
+stage run again under CH5.4b1), 689049 (AVX-512 `ends`, `random`; cancelled after `ends` and part of `random`),
+689050–689055 (cancelled before or just after starting); locust NEON `f1000`, `form` and one `ends` launch (the chain
+stopped after `form`). Outputs at `runs/ch5-4b/<class>` on each machine.
 
 ## Goal
 Verify CH5.4a's signed-off candidate (`FieldNorm { rate: √3, size: √3/2 }` on CH5.1b's ramp, i.e.

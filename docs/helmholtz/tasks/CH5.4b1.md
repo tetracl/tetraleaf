@@ -94,9 +94,9 @@ Accuracy only, `helmholtz_boxes`, one rank with every core, complex charges, gra
 `--m2l defaults --pruning default`, D1's six ε, references cached (CH5.4b's caches). Kathleen `singlenode`
 1 × 40 AVX-512 (c11b-004, -013 excluded); locust 1 × 72 NEON. Outputs `runs/ch5-4b1/<class>` (and CH5.4b's
 `runs/ch5-4b/<class>` for the stages run before the split), archived to `~/projects/fmm-archive/<machine>/runs/`.
-1. Before the split (CH5.4b's branch, the binary at d1bc8f50): `f1000` (NEON) and `form` (AVX-512 job 689049
-   and NEON), the candidate with `--diagonal off,default`: the form's added error at ε over the window (A19).
-   AVX-512's job also ran `weak` (W2 at §9.1's N and W3, CH5.2's k with Im kD ≥ 3, the form off and on).
+1. `f1000` (NEON) and `form` (NEON; AVX-512 job 689088 on this branch, the default `Fmm` the same bits as
+   before), the candidate with `--diagonal off,default`: the form's added error at ε over the window (A19).
+   NEON's ran on CH5.4b's branch before the split (the binary at d1bc8f50).
 2. `need` with `FORM=level` (AVX-512, NEON): CH5.4a's need stage (W1 and W1@16, Re kD 100, 300, 500 × Im kD
    3–8, 10; the default and f ∈ {10, 30, 100, 300, 1000}) with the form at ε_l: 252 launches per class.
    Decides: the least f per case under the form at ε_l, and whether the default's term (`CH5_1B_COMPLEX`) with

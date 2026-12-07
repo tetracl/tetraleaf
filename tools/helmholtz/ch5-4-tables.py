@@ -11,6 +11,7 @@
     python3 tools/helmholtz/ch5-4-tables.py cost <base> <rule> <dir…>  # build + evaluate, indicative
     python3 tools/helmholtz/ch5-4-tables.py form <dir…>      # the diagonal form's added error (CH5.4b1)
     python3 tools/helmholtz/ch5-4-tables.py classes <dir…>   # the form's classes by level, at ε and ε_l
+    python3 tools/helmholtz/ch5-4-tables.py alltargets <dir…>  # ℓ2 over all the reference's targets
 
 Helmholtz CH5.4b1: a launch name may end its rule part with the form's runs (`-level`: the form's classes
 at ε_l; `-off_level`: the form off, then at ε_l; `-offon`: the form off, then the setting's own, at ε), and
@@ -160,26 +161,34 @@ def need(args):
             return ok[0] if ok else math.inf
 
         lf, lf_half = least_f(1.0), least_f(0.5)
+        # The least scale within target counting the default at its own S (CH5.4b1): where the default
+        # passes below the least f, the need lies at or below its S.
+        d_ok = "default" in by and len(by["default"]) == len(EPS) and all(
+            within(v) for v in by["default"].values())
+        ls = min(lf, scale("default", re_, im)) if d_ok else lf
         key = (re_, im)
-        prev = least.get(key, (0, 0))
-        least[key] = (max(prev[0], lf), max(prev[1], lf_half))
+        prev = least.get(key, (0, 0, 0))
+        least[key] = (max(prev[0], lf), max(prev[1], lf_half), max(prev[2], ls))
         row = [cell(worst(by.get(h))) for h in head]
         tail = f" {scale(candidate, re_, im):.3g} |" if candidate else ""
         print(f"| {cls} | {tree} | {re_:g} | {im:g} | " + " | ".join(row)
               + f" | {_f(lf, facs)} | {_f(lf_half, facs)} | {scale('default', re_, im):.3g} | "
               f"{model(re_, im):.3g} |" + tail)
     print()
-    print("| Re kD | Im kD | largest least f (over classes and trees) | the same within ε/2 | default S | "
-          "model | " + ("candidate S | covers least f | covers ε/2's |" if candidate else ""))
-    print("| ---: | ---: | ---: | ---: | ---: | ---: | " + ("---: | --- | --- |" if candidate else ""))
-    for (re_, im), (lf, lf_half) in sorted(least.items()):
+    print("| Re kD | Im kD | largest least f (over classes and trees) | the same within ε/2 | largest least S "
+          "(the default counted) | default S | model | model covers | "
+          + ("candidate S | covers least f | covers ε/2's |" if candidate else ""))
+    print("| ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | " + ("---: | --- | --- |" if candidate else ""))
+    for (re_, im), (lf, lf_half, ls) in sorted(least.items()):
         tail = ""
         if candidate:
             s = scale(candidate, re_, im)
             tail = (f" {s:.3g} | {'yes' if s >= lf else common.bold('no', True)} | "
                     f"{'yes' if s >= lf_half else common.bold('no', True)} |")
-        print(f"| {re_:g} | {im:g} | {_f(lf, facs)} | {_f(lf_half, facs)} | {scale('default', re_, im):.3g} | "
-              f"{model(re_, im):.3g} |" + tail)
+        m = model(re_, im)
+        print(f"| {re_:g} | {im:g} | {_f(lf, facs)} | {_f(lf_half, facs)} | "
+              f"{'> ' + str(facs[-1]) if math.isinf(ls) else f'{ls:.3g}'} | {scale('default', re_, im):.3g} | "
+              f"{m:.3g} | {'yes' if m >= ls else common.bold('no', True)} |" + tail)
 
 
 def _f(lf, facs):
@@ -380,6 +389,31 @@ def classes(dirs):
                       f"{m.group(5)} | {e} | {form_of(label)} | {' '.join(map(str, counts))} |")
 
 
+def alltargets(dirs):
+    """Per class, tree and rule (of FORM's rows): the worst ℓ2 / ε at §9.1's samples and over all the
+    reference's targets (every point where N ≤ 200,000, else the samples and two targets per box; B19's
+    measure, reported, not gated), the runs whose all-target ℓ2 exceeds ε, and the worst such case."""
+    groups = {}
+    for cls, tree, re_, im, rule, f in launches(dirs):
+        g = groups.setdefault((cls, tree, rule), [0, 0.0, 0.0, 0, None])
+        for r in common.boxes_runs(f):
+            if form_of(r.label) != FORM or r.eps is None:
+                continue
+            e = float(r.eps)
+            g[0] += 1
+            g[1] = max(g[1], max(r.s91) / e)
+            a = max(x for x in r.all if x is not None) / e
+            if a > g[2]:
+                g[2], g[4] = a, f"{re_:g} + {im:g}i, {r.eps}"
+            g[3] += a > 1
+    print("| class | tree | rule | runs | worst ℓ2 / ε, samples | worst ℓ2 / ε, all targets | all targets > ε | "
+          "at |")
+    print("| --- | --- | --- | ---: | ---: | ---: | ---: | --- |")
+    for (cls, tree, rule), g in sorted(groups.items()):
+        print(f"| {cls} | {tree} | {rule} | {g[0]} | {common.bold(f'{g[1]:.3g}', g[1] > 1)} | "
+              f"{common.bold(f'{g[2]:.3g}', g[2] > 1)} | {g[3]} | {g[4]} |")
+
+
 def selftest():
     """The rule parsers and scales on known values; raises AssertionError on a failure."""
     assert _LAUNCH.match("need-w1-100000-n16-500-7-f100-native").groups() == (
@@ -405,7 +439,7 @@ def selftest():
 
 if __name__ == "__main__":
     modes = {"need": need, "summary": summary, "window": window, "misses": misses, "degrees": degrees,
-             "scans": scans, "cost": cost, "form": form, "classes": classes}
+             "scans": scans, "cost": cost, "form": form, "classes": classes, "alltargets": alltargets}
     argv = sys.argv[1:]
     if "--form" in argv:
         i = argv.index("--form")
