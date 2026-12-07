@@ -226,4 +226,9 @@ default switch waits for it.
 (filled in step 6)
 
 ## Open questions
-(filled when they arise)
+- **Finding (2026-12-07, the first NEON `ends` launches): CH5.5's NaN is reachable under the defaults.** W1 at
+  §9.1's N (7,162 points) at 30 + 1000i returns NaN at every ε under OLD and CAND alike: levels 0–1 pruned, the
+  leaves on level 3, level 2 (k a = 6.49) on the diagonal form. With `--diagonal off` it is 2·10⁻¹³ (M6, the
+  same binary). The H5 gate (G1) found it on W1@16 with pruning off and called it unreachable under the defaults;
+  the leaf level stops the pruning here. Not this task's change (OLD has it); CH5.5's roadmap line takes the case,
+  and the verified range this report states leaves it out.
