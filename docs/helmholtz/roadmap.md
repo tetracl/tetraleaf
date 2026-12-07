@@ -7,13 +7,15 @@ Progress is logged in `docs/helmholtz/progress.md`; each task's plan is
 `docs/helmholtz/tasks/<ID>.md`; each milestone's gate report is
 `docs/helmholtz/gates/<milestone>.md`.
 
-Status (2026-12-07, after CH5.4a): **H1, H2, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`,
+Status (2026-12-07, after CH5.4b1): **H1, H2, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`,
 2026-11-19; `gates/H2.md`, 2026-12-04; `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H6.md`,
 2026-11-12). **H5's gate ran and H5 stays open** (`gates/H5.md`, review `docs/reviews/2026-12-06-H5.md`, #309):
 CH5.1–CH5.3 are merged and CH5.3's condition is met, but complex k's default misses ε on W1's constant density at
 Im kD ≈ 6–7 (∇φ at 10⁻⁵: 1.10 ε on AVX-512, 1.29 ε on NEON), and with pruning off the form returns NaN at
-Im kD ≥ 800. CH5.4a (2026-12-07) measured the need over the window and gives an opt-in term within target there
-on AVX-512 and NEON (signed off as recommended: CH5.4b's candidate). Next: CH5.4b, CH5.5 (item 18), then H5.G again; then CHA.7a (item 19), H8 (item 20) and H7
+Im kD ≥ 800. CH5.4a (2026-12-07) measured the need over the window and gave an opt-in term within target there.
+CH5.4b1 (2026-12-07) found about half of the miss to be the diagonal form's (its classes tested at ε, not the
+term's ε_l), added the form at ε_l (opt-in) and, under it, proposes the model's constants as CH5.4b2's candidate
+(within target on all 960 window runs; sign-off pending). Next: CH5.4b2, CH5.5 (item 18), then H5.G again; then CHA.7a (item 19), H8 (item 20) and H7
 (item 21). Eight H4 tasks stay open off the list, and so do CH4.9c, CH6.1i, CH2.3e, CH2.3g, CH2.3h, CH2.1d3d and CH2.1d3c3. The project was renamed tetraleaf on 2026-11-21. HR, H0, H5, H7, H8
 and H9 are open; of H0, CH0.4, CH0.6 and CH0.9
 are done, and of H7, CH7.5a–c. The history of this line until H6.G is in
@@ -1007,14 +1009,12 @@ its progress entry (`docs/helmholtz/progress.md`), and in this file's history (`
   "Split: b1 form, b2 verify (Recommended)"), after its first stage found the diagonal form's classes, tested at
   the FMM's ε while the degrees and waves meet the term's ε_l, adding about ε under damping (W1 500 + 7i, 10⁻⁵:
   ∇φ 1.29 ε under the default, 0.67 ε with the form at ε_l; `docs/helmholtz/tasks/CH5.4b1.md`).
-- [ ] **CH5.4b1 The diagonal form at the level's tolerance, and the term's constants again.** *Done when:* the
-  form's classes on complex k tested at the level's tolerance of the degree term (opt-in `DiagonalTolerance::Level`;
-  real k and Yukawa unchanged bit for bit), unit-tested against `diagonal_rule_classes` at ε_l; the form's added
-  error under the form at ε reported on the window (A19); CH5.4a's need stage repeated with the form at ε_l on
-  AVX-512 and NEON; the term's constants re-chosen by CH5.4a's rule under it, within target on the window (Re kD
-  100–500 × Im kD 3–10, W1 and W1@16, D1's six ε) on both classes with the form's added error reported; the
-  default unchanged. *Needs:* CH5.4a. *Machines:* Kathleen, locust. *Sign-off:* the candidate (the constants and
-  the form at ε_l).
+- [x] **CH5.4b1 The diagonal form at the level's tolerance, and the term's constants again.** Opt-in
+  `DiagonalTolerance::Level` (the form's classes at the term's ε_l); the form at ε added up to 0.54 ε (A19), at ε_l
+  at most 0.008 ε. With it the need is 10–100 and the model (s = 2/√3, n = 1/√3) covers it: within target on all 960
+  window runs on AVX-512 and NEON (over all targets 1.09 ε in 3 NEON runs at 10⁻³, not gated). Default unchanged.
+  `tetraleaf-validate/results/helmholtz-ch5-4b1.md`. *Sign-off:* pending (the report's §11: the model with the
+  form at ε_l as CH5.4b2's candidate).
 - [ ] **CH5.4b2 The term's verification and the default.** *Done when:* the rest of CH5.4's *Done when* under
   CH5.4b1's signed-off candidate (the term and the form at ε_l): AVX2 added on the window; the ramp's ends; the
   random charges; the error the diagonal form adds (review A19); CH5.1b's runs repeated; the cost against
