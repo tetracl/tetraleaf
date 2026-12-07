@@ -138,13 +138,13 @@ use thiserror::Error;
 use super::{
     ChargeKind, Charges, DEFAULT_DENSE_BUDGET, DEFAULT_DIAGONAL_BUILD, DEFAULT_DIAGONAL_DAMPING,
     DIAGONAL_COST_CONSTANTS, DampingFactor, DegreeError, DegreeRule, Degrees, Densities,
-    DensityError, DiagonalCosts, DiagonalShape, HelmholtzDiagonal, HelmholtzM2l, HelmholtzOperator,
-    HelmholtzPhiStep, LevelShape, M2lOverride, OperatorError, Output, OverrideError,
-    PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit, Pruning, PruningError, RcrSplit, Regime,
-    TableTimings, TransferBuild, Wavenumber, WavenumberKind, YUKAWA_M2L_COST_CONSTANTS,
-    YukawaM2lCosts, auto_batched_max_degree, auto_batched_min_columns, auto_plane_wave_min_degree,
-    auto_yukawa_batched_max_degree, auto_yukawa_batched_min_columns, diagonal_costs,
-    min_leaf_level, offset_class, pruned_levels, yukawa_m2l_costs,
+    DensityError, DiagonalCosts, DiagonalShape, DiagonalTolerance, HelmholtzDiagonal, HelmholtzM2l,
+    HelmholtzOperator, HelmholtzPhiStep, LevelShape, M2lOverride, OperatorError, Output,
+    OverrideError, PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit, Pruning, PruningError,
+    RcrSplit, Regime, TableTimings, TransferBuild, Wavenumber, WavenumberKind,
+    YUKAWA_M2L_COST_CONSTANTS, YukawaM2lCosts, auto_batched_max_degree, auto_batched_min_columns,
+    auto_plane_wave_min_degree, auto_yukawa_batched_max_degree, auto_yukawa_batched_min_columns,
+    diagonal_costs, min_leaf_level, offset_class, pruned_levels, yukawa_m2l_costs,
 };
 use crate::fmm::{FmmError, PointSet, SettingsError};
 use crate::geometry::{Domain, radius};
@@ -551,6 +551,7 @@ pub struct HelmholtzFmmBuilder {
     diagonal: HelmholtzDiagonal,
     diagonal_build: TransferBuild,
     diagonal_damping: DampingFactor,
+    diagonal_tolerance: DiagonalTolerance,
     diagonal_costs: Option<DiagonalCosts>,
     yukawa_m2l_costs: Option<YukawaM2lCosts>,
     v_costs: Option<VCosts>,
@@ -624,6 +625,7 @@ impl HelmholtzFmmBuilder {
             diagonal: HelmholtzDiagonal::Auto,
             diagonal_build: DEFAULT_DIAGONAL_BUILD,
             diagonal_damping: DEFAULT_DIAGONAL_DAMPING,
+            diagonal_tolerance: DiagonalTolerance::Fmm,
             diagonal_costs: None,
             yukawa_m2l_costs: None,
             v_costs: None,
@@ -1042,6 +1044,17 @@ impl HelmholtzFmmBuilder {
     /// real k is the same under every factor.
     pub fn diagonal_damping(mut self, damping: DampingFactor) -> Self {
         self.diagonal_damping = damping;
+        self
+    }
+
+    /// The tolerance the diagonal form's classes are tested at on each level (default
+    /// [`DiagonalTolerance::Fmm`], the FMM's ε; Helmholtz CH5.4b1;
+    /// `HelmholtzOperator::with_diagonal_tolerance`): [`DiagonalTolerance::Level`] tests them on
+    /// complex k at the complex-k term's ε_l, the tolerance the degrees meet, so a damped
+    /// level may take fewer classes. A function of k, the domain and ε, the same on every rank;
+    /// real k is the same under both.
+    pub fn diagonal_tolerance(mut self, tolerance: DiagonalTolerance) -> Self {
+        self.diagonal_tolerance = tolerance;
         self
     }
 
@@ -1837,6 +1850,7 @@ impl HelmholtzFmmBuilder {
         .with_diagonal_chunk(self.diagonal_chunk)
         .with_diagonal_build(self.diagonal_build)
         .with_diagonal_damping(self.diagonal_damping)
+        .with_diagonal_tolerance(self.diagonal_tolerance)
         .with_diagonal(self.diagonal)
         .with_phi_step(self.phi_step)
         .with_m2l_overrides(self.m2l_overrides.clone())

@@ -9,7 +9,7 @@
 //!     [--rule calibrated|ch3-3|ch4-3c2|ch4-3c3|ch4-8b|ch2-3d1|γ,α,β,C,a,b,d[,cap[,margin]]] [--threads t]
 //!     [--pruning off|default|θ,…] [--yukawa c,c₂] [--yukawa-v before|chosen]
 //!     [--p2p auto|reference|<isa>] [--m2l-off l,…] [--complex real|larger|tightened|scaled:c,c₂,F|norm:c,c₂,F,s,n]
-//!     [--diagonal off|default|s6|radii|β_t:β_a,…]
+//!     [--diagonal off|default|s6|radii|level|β_t:β_a,…]
 //! ```
 //!
 //! Helmholtz CH5.1c2: `--diagonal off|default|s6|radii|β_t:β_a,…` runs every ε, M2L and pruning under
@@ -18,7 +18,9 @@
 //! (unnamed, the only one), `s6`, `radii` and `β_t:β_a` the setting's form with the bound's damping factor
 //! e^{Im(k)(β_t |t| + β_a 2a)} (`DampingFactor::S6`, `RADII`, or the exponents named;
 //! `HelmholtzFmmBuilder::diagonal_damping`); the column "run" ends `, form off`, `, form s6`, `, form
-//! radii` or `, form β_t:β_a`. Below the table each run's diagonal classes by level (`- classes, <run>:
+//! radii` or `, form β_t:β_a`. Helmholtz CH5.4b1: `level` the setting's form with its classes tested at
+//! each level's tolerance of the degree term (`DiagonalTolerance::Level`; on complex k the complex-k term's
+//! ε_l), the column "run" ending `, form level`. Below the table each run's diagonal classes by level (`- classes, <run>:
 //! c₂ c₃ …`, from level 0, `Row::diagonal_classes`), beside its regimes.
 //!
 //! Helmholtz CH5.1b: `--complex real|larger|tightened|scaled:c,c₂,F` runs `--rule`'s rule (default:
@@ -130,9 +132,9 @@ use std::time::Instant;
 use mpi::Threading;
 use mpi::traits::*;
 use tetraleaf_exec::helmholtz::{
-    ChargeKind, ComplexDegrees, ComplexTerm, DampingFactor, DegreeRule, Degrees, FieldNorm,
-    HelmholtzDiagonal, HelmholtzM2l, M2lOverride, OverrideM2l, Pruning, Wavenumber, YukawaTerm,
-    YukawaVPrice,
+    ChargeKind, ComplexDegrees, ComplexTerm, DampingFactor, DegreeRule, Degrees, DiagonalTolerance,
+    FieldNorm, HelmholtzDiagonal, HelmholtzM2l, M2lOverride, OverrideM2l, Pruning, Wavenumber,
+    YukawaTerm, YukawaVPrice,
 };
 use tetraleaf_exec::operator::P2pChoice;
 use tetraleaf_math::Complex;
@@ -224,6 +226,8 @@ enum Form {
     Off,
     /// The setting's form with this damping factor.
     Damping(DampingFactor),
+    /// The setting's form with its classes at the level's tolerance (Helmholtz CH5.4b1).
+    Level,
 }
 
 impl Form {
@@ -235,6 +239,7 @@ impl Form {
             Form::Damping(DampingFactor::S6) => ", form s6".into(),
             Form::Damping(DampingFactor::RADII) => ", form radii".into(),
             Form::Damping(d) => format!(", form {}:{}", d.distance, d.radii),
+            Form::Level => ", form level".into(),
         }
     }
 }
@@ -280,7 +285,7 @@ fn arguments() -> Arguments {
              [--rule calibrated|ch3-3|ch4-3c2|ch4-3c3|ch4-8b|ch2-3d1|γ,α,β,C,a,b,d[,cap[,margin]]] [--threads t] \
              [--pruning off|default|θ,…] [--yukawa c,c₂] [--yukawa-v before|chosen] \
              [--p2p auto|reference|<isa>] [--m2l-off l,…] [--complex real|larger|tightened|scaled:c,c₂,F|norm:c,c₂,F,s,n] \
-             [--diagonal off|default|s6|radii|β_t:β_a,…]; got {args:?}"
+             [--diagonal off|default|s6|radii|level|β_t:β_a,…]; got {args:?}"
         );
         std::process::exit(2);
     };
@@ -602,6 +607,7 @@ fn arguments() -> Arguments {
                     "default" => Some(Form::Default),
                     "s6" => Some(Form::Damping(DampingFactor::S6)),
                     "radii" => Some(Form::Damping(DampingFactor::RADII)),
+                    "level" => Some(Form::Level),
                     exponents => match exponents
                         .split(':')
                         .map(|x| x.parse::<f64>().ok().filter(|x| x.is_finite()))
@@ -1150,6 +1156,7 @@ fn main() {
             Form::Default => {}
             Form::Off => case.diagonal = HelmholtzDiagonal::Off,
             Form::Damping(damping) => case.diagonal_damping = Some(damping),
+            Form::Level => case.diagonal_tolerance = Some(DiagonalTolerance::Level),
         }
         case
     };

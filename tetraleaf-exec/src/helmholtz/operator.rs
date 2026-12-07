@@ -564,9 +564,10 @@ mod yukawa;
 pub use diagonal::{
     DEFAULT_DIAGONAL_BUILD, DEFAULT_DIAGONAL_DAMPING, DIAGONAL_AUTO_MIN_KA,
     DIAGONAL_COST_CONSTANTS, DIAGONAL_COSTS_NEON, DIAGONAL_COSTS_X86, DIAGONAL_F32_MIN_TOLERANCE,
-    DiagonalCosts, DiagonalCounts, DiagonalShape, DiagonalTimes, HelmholtzDiagonal,
-    WaveLevelChoice, diagonal_auto_in_range, diagonal_beats_plane_waves, diagonal_beats_rcr,
-    diagonal_chunk_targets, diagonal_costs, diagonal_rule_classes, offset_class, wave_level_choice,
+    DiagonalCosts, DiagonalCounts, DiagonalShape, DiagonalTimes, DiagonalTolerance,
+    HelmholtzDiagonal, WaveLevelChoice, diagonal_auto_in_range, diagonal_beats_plane_waves,
+    diagonal_beats_rcr, diagonal_chunk_targets, diagonal_costs, diagonal_rule_classes,
+    offset_class, wave_level_choice,
 };
 use diagonal::{DiagonalBuffer, DiagonalLevel, DiagonalScratch, DiagonalSettings};
 pub use phi::{HelmholtzPhiStep, RUSTFFT_VERSION, rustfft_cpu_features};
@@ -947,16 +948,32 @@ pub(crate) fn wave_tolerance(
     level: usize,
 ) -> Option<f64> {
     let epsilon = tolerance?;
+    let floor = epsilon.min(RESOLVING_MIN_TOLERANCE);
+    term_tolerance(tolerance, yukawa, complex, k_root, level).map(|e| e.max(floor))
+}
+
+/// [`wave_tolerance`] before its floor: the degree rule's term's ε_l of `level` itself (the
+/// tolerance the level's degree meets), ε for real k and without a term, `None` without a
+/// tolerance. The diagonal form's classes read it under `DiagonalTolerance::Level` (Helmholtz
+/// CH5.4b1): the bound has no quadrature's range to keep within, and a smaller ε_l only moves
+/// classes to RCR.
+pub(crate) fn term_tolerance(
+    tolerance: Option<f64>,
+    yukawa: Option<&YukawaTerm>,
+    complex: Option<&ComplexTerm>,
+    k_root: Complex<f64>,
+    level: usize,
+) -> Option<f64> {
+    let epsilon = tolerance?;
     let im_a0 = 3f64.sqrt() * k_root.im;
     let im_a = im_a0 * (0.5f64).powi(level as i32);
-    let floor = epsilon.min(RESOLVING_MIN_TOLERANCE);
     Some(match (yukawa, complex) {
         (Some(term), _) if k_root.re == 0.0 && k_root.im > 0.0 => {
-            term.tolerance(im_a, im_a0, epsilon).max(floor)
+            term.tolerance(im_a, im_a0, epsilon)
         }
         (_, Some(term)) if k_root.re > 0.0 && k_root.im > 0.0 => {
             let abs_a0 = 3f64.sqrt() * k_root.re.hypot(k_root.im);
-            term.tolerance(im_a, im_a0, abs_a0, epsilon).max(floor)
+            term.tolerance(im_a, im_a0, abs_a0, epsilon)
         }
         _ => epsilon,
     })
@@ -1920,7 +1937,12 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
     /// PlaneWave and Auto with waves the levels' tables are built again.
     pub fn with_plane_wave_complex_term(mut self, term: Option<ComplexTerm>) -> Self {
         self.kernel.plane_wave_complex_term = term;
-        if self.kernel.m2l == HelmholtzM2l::PlaneWave || self.kernel.auto_takes_plane_waves() {
+        let form_reads_it = self.kernel.diagonal_settings.tolerance == DiagonalTolerance::Level
+            && self.kernel.diagonal_settings.choice != HelmholtzDiagonal::Off;
+        if self.kernel.m2l == HelmholtzM2l::PlaneWave
+            || self.kernel.auto_takes_plane_waves()
+            || form_reads_it
+        {
             self.select_tables();
         }
         self
@@ -2252,12 +2274,16 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
             .enumerate()
             .map(|(l, &r)| r && !kernel.pruned(l))
             .collect();
+        let term_tolerances: Vec<Option<f64>> = (0..degrees.len())
+            .map(|l| kernel.term_tolerance(l))
+            .collect();
         kernel.diagonal = if yukawa {
             (0..degrees.len()).map(|_| None).collect()
         } else {
             diagonal::select::<T>(
                 &kernel.diagonal_settings,
                 tolerance,
+                &term_tolerances,
                 &unpruned_rcr,
                 &classes_off,
                 &costs,
@@ -2531,6 +2557,24 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
     /// ([`with_diagonal_damping`](Self::with_diagonal_damping)).
     pub fn diagonal_damping(&self) -> DampingFactor {
         self.kernel.diagonal_settings.damping
+    }
+
+    /// Tests the diagonal form's classes on each level at `tolerance` (Helmholtz CH5.4b1;
+    /// [`DiagonalTolerance`]; default [`DiagonalTolerance::Fmm`], the FMM's ε on every level):
+    /// under [`DiagonalTolerance::Level`] at the level's tolerance of the degree rule's term (the
+    /// waves' before their floor), on complex k the
+    /// complex-k term's ε_l, so a damped level may take fewer classes. Real k is the same under
+    /// both. The tables are chosen again.
+    pub fn with_diagonal_tolerance(mut self, tolerance: DiagonalTolerance) -> Self {
+        self.kernel.diagonal_settings.tolerance = tolerance;
+        self.select_tables();
+        self
+    }
+
+    /// The tolerance the diagonal form's classes are tested at
+    /// ([`with_diagonal_tolerance`](Self::with_diagonal_tolerance)).
+    pub fn diagonal_tolerance(&self) -> DiagonalTolerance {
+        self.kernel.diagonal_settings.tolerance
     }
 
     /// Bounds the scratch of a diagonal level call on this rank at `bytes` (`None`, the
@@ -3407,8 +3451,12 @@ impl<T: SimdScalar> Kernel<T> {
                     continue;
                 }
                 // The waves' degree at the level's tolerance (Helmholtz CH2.1d2b; ε here: no level of
-                // Yukawa is in the form's range), the form's classes at the FMM's ε.
+                // Yukawa is in the form's range), the form's classes at the FMM's ε or, under
+                // `DiagonalTolerance::Level`, at the same level's tolerance (Helmholtz CH5.4b1).
                 let p_w = plane_wave_degree(base[l], kernel.wave_tolerance(l).unwrap_or(epsilon));
+                let epsilon = kernel
+                    .diagonal_settings
+                    .level_tolerance(epsilon, kernel.term_tolerance(l));
                 let classes =
                     if kernel
                         .diagonal_settings
@@ -3673,6 +3721,19 @@ impl<T: SimdScalar> Kernel<T> {
     /// CH2.1d2b).
     fn wave_tolerance(&self, level: usize) -> Option<f64> {
         wave_tolerance(
+            self.plane_wave_tolerance,
+            self.plane_wave_term.as_ref(),
+            self.plane_wave_complex_term.as_ref(),
+            self.tables.k_hat(0),
+            level,
+        )
+    }
+
+    /// The degree rule's term's tolerance of `level` ([`term_tolerance`]: the waves' before their
+    /// floor), which the diagonal form's classes read under `DiagonalTolerance::Level`
+    /// (Helmholtz CH5.4b1).
+    fn term_tolerance(&self, level: usize) -> Option<f64> {
+        term_tolerance(
             self.plane_wave_tolerance,
             self.plane_wave_term.as_ref(),
             self.plane_wave_complex_term.as_ref(),

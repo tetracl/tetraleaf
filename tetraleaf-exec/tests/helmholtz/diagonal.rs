@@ -8,11 +8,11 @@
 
 use tetraleaf_exec::geometry::{self, Domain, radius};
 use tetraleaf_exec::helmholtz::{
-    ChargeKind, Charges, DEFAULT_DIAGONAL_BUILD, DEFAULT_DIAGONAL_DAMPING,
-    DIAGONAL_F32_MIN_TOLERANCE, DampingFactor, Densities, DiagonalCosts, DiagonalShape,
-    HelmholtzDiagonal, HelmholtzM2l, HelmholtzOperator, TransferBuild, Wavenumber, degree,
-    diagonal_auto_in_range, diagonal_beats_rcr, diagonal_chunk_targets, diagonal_rule_classes,
-    s7_degree,
+    CH5_1B_COMPLEX, ChargeKind, Charges, ComplexTerm, DEFAULT_DIAGONAL_BUILD,
+    DEFAULT_DIAGONAL_DAMPING, DIAGONAL_F32_MIN_TOLERANCE, DampingFactor, Densities, DiagonalCosts,
+    DiagonalShape, DiagonalTolerance, FieldNorm, HelmholtzDiagonal, HelmholtzM2l,
+    HelmholtzOperator, TransferBuild, Wavenumber, degree, diagonal_auto_in_range,
+    diagonal_beats_rcr, diagonal_chunk_targets, diagonal_rule_classes, s7_degree,
 };
 use tetraleaf_math::Complex;
 use tetraleaf_octree::{MortonKey, PhysicalBox, morton};
@@ -149,6 +149,86 @@ fn the_rule_takes_the_classes_within_the_bound() {
     );
     let level3 = op.diagonal_classes(3).expect("level 3 is diagonal");
     assert!(!level3.contains(&0) && level3.len() < 34, "{level3:?}");
+}
+
+/// The form's classes at each level's tolerance (Helmholtz CH5.4b1, `DiagonalTolerance::Level`): on
+/// complex k under a complex-k term the rule takes on level l the classes of `diagonal_rule_classes`
+/// at the term's ε_l (without the waves' floor), a subset of those at ε on every level and fewer on
+/// some damped level; for real k the same classes; a named `HelmholtzDiagonal::Tolerance` reads its
+/// ε whatever is set; the operator's default `Fmm`, and the term set after the setting re-chooses.
+#[test]
+fn the_form_at_the_levels_tolerance() {
+    // CH5.4a's signed-off candidate (CH5.1b's ramp with the field-norm part s = √3, n = √3/2).
+    let term = ComplexTerm {
+        norm: Some(FieldNorm {
+            rate: 1.7320508,
+            size: 0.8660254,
+        }),
+        ..CH5_1B_COMPLEX
+    };
+    let mut fewer = 0;
+    for (re, im) in [(40.0, 0.0), (40.0, 4.0), (40.0, 12.0)] {
+        let k = Wavenumber::new(re, im).unwrap();
+        let p = degrees(&k, EPSILON);
+        let rule = || {
+            operator::<f64>(k, ChargeKind::Complex, 1, HelmholtzDiagonal::Rule)
+                .with_plane_wave_tolerance(Some(EPSILON))
+        };
+        let fmm = rule().with_plane_wave_complex_term(Some(term));
+        assert_eq!(fmm.diagonal_tolerance(), DiagonalTolerance::Fmm);
+        // The term after the setting and before it give the same classes.
+        let level = rule()
+            .with_diagonal_tolerance(DiagonalTolerance::Level)
+            .with_plane_wave_complex_term(Some(term));
+        let level_first = rule()
+            .with_plane_wave_complex_term(Some(term))
+            .with_diagonal_tolerance(DiagonalTolerance::Level);
+        assert_eq!(level.diagonal_tolerance(), DiagonalTolerance::Level);
+        let named = || {
+            operator::<f64>(
+                k,
+                ChargeKind::Complex,
+                1,
+                HelmholtzDiagonal::Tolerance(EPSILON),
+            )
+            .with_plane_wave_tolerance(Some(EPSILON))
+            .with_plane_wave_complex_term(Some(term))
+        };
+        let (named, named_level) = (
+            named(),
+            named().with_diagonal_tolerance(DiagonalTolerance::Level),
+        );
+        let k0 = k_hat(&k, 0);
+        let (im_a0, abs_a0) = (3f64.sqrt() * k0.im, 3f64.sqrt() * k0.norm());
+        for (l, &p_l) in p.iter().enumerate().skip(2) {
+            let k_l = k_hat(&k, l);
+            let epsilon_l = if im > 0.0 {
+                let im_a = im_a0 * 0.5f64.powi(l as i32);
+                term.tolerance(im_a, im_a0, abs_a0, EPSILON)
+            } else {
+                EPSILON
+            };
+            let build = DEFAULT_DIAGONAL_BUILD;
+            let expected =
+                diagonal_rule_classes::<f64>(p_l, k_l, epsilon_l, build, DEFAULT_DIAGONAL_DAMPING);
+            let got = level.diagonal_classes(l).unwrap_or_default();
+            let at_eps = fmm.diagonal_classes(l).unwrap_or_default();
+            println!(
+                "k = {re} + {im}i, level {l}, p {p_l}, ε_l {epsilon_l:.3e}: at ε {} classes, at ε_l {}",
+                at_eps.len(),
+                got.len()
+            );
+            assert_eq!(got, expected, "k = {re} + {im}i, level {l}");
+            assert_eq!(level_first.diagonal_classes(l), level.diagonal_classes(l));
+            assert!(got.iter().all(|c| at_eps.contains(c)), "level {l}");
+            if im == 0.0 {
+                assert_eq!(got, at_eps, "real k, level {l}");
+            }
+            assert_eq!(named_level.diagonal_classes(l), named.diagonal_classes(l));
+            fewer += usize::from(got.len() < at_eps.len());
+        }
+    }
+    assert!(fewer > 0, "no damped level took fewer classes");
 }
 
 /// The bound's damping factor (Helmholtz CH5.1c2): under `DampingFactor::RADII` the rule takes the

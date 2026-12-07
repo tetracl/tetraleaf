@@ -9,6 +9,17 @@
     python3 tools/helmholtz/ch5-4-tables.py degrees <rule> <dir…>  # degrees at 10⁻⁵, default and <rule>
     python3 tools/helmholtz/ch5-4-tables.py scans <rule> <dir…>    # the scans' needed − p per level
     python3 tools/helmholtz/ch5-4-tables.py cost <base> <rule> <dir…>  # build + evaluate, indicative
+    python3 tools/helmholtz/ch5-4-tables.py form <dir…>      # the diagonal form's added error (CH5.4b1)
+    python3 tools/helmholtz/ch5-4-tables.py classes <dir…>   # the form's classes by level, at ε and ε_l
+    python3 tools/helmholtz/ch5-4-tables.py alltargets <dir…>  # ℓ2 over all the reference's targets
+    python3 tools/helmholtz/ch5-4-tables.py formcost <dir…>  # build + evaluate, the form on over off
+
+Helmholtz CH5.4b1: a launch name may end its rule part with the form's runs (`-level`: the form's classes
+at ε_l; `-off_level`: the form off, then at ε_l; `-offon`: the form off, then the setting's own, at ε), and
+the stages `form` and `f1000` are read too. Each run row is one form: `off` (", form off" in its label),
+`level` (", form level") or `eps` (neither: the classes at the FMM's ε). `--form off|eps|level` before the
+directories (default `eps`) makes `need`, `summary`, `window`, `misses`, `degrees` and `cost` read that form's
+rows only, from the launches that ran it.
 
 Each <dir> holds one machine class's outputs and is named after it (`avx512`, `avx2`, `neon`). Launches
 are `<stage>-<tree>-<re>-<im>-<rule>-<class>`: the rule `default`, `f<f>` (every level and the waves at
@@ -26,7 +37,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import common  # noqa: E402
 
-_LAUNCH = re.compile(r"^(need|window|smoke)-(w1-100000-n16|w1)-([0-9.]+)-([0-9.]+)-([^-]+)-([^-]+)$")
+_LAUNCH = re.compile(r"^(need|window|smoke|form|f1000)-(w1-100000-n16|w1)-([0-9.]+)-([0-9.]+)-([^-]+)"
+                     r"(?:-(level|off_level|offon))?-([^-]+)$")
+FORMS = {None: ("eps",), "level": ("level",), "off_level": ("off", "level"), "offon": ("off", "eps")}
 _SCAN = re.compile(r"^scans-w1-100000-n16-([0-9.]+)-([0-9.]+)-")
 TREES = {"w1": "W1", "w1-100000-n16": "W1@16"}
 EPS = ["1e-3", "1e-4", "1e-5", "1e-6", "1e-7", "1e-8"]
@@ -63,22 +76,40 @@ def model(re_kd, im_kd):
     return min(math.exp(im_kd), math.hypot(re_kd, im_kd) / 2)
 
 
-def launches(dirs, stages=("need", "window")):
-    """[(class, tree, re, im, rule, path)]: every launch of the stages in the directories."""
+FORM = "eps"  # the form whose rows the modes read (`--form`)
+
+
+def form_of(label):
+    """The form of a run row from its label: `off`, `level` or `eps`."""
+    if ", form off" in label:
+        return "off"
+    if ", form level" in label:
+        return "level"
+    return "eps"
+
+
+def launches(dirs, stages=("need", "window"), form=None):
+    """[(class, tree, re, im, rule, path)]: every launch of the stages in the directories that ran
+    `form`'s rows (default FORM)."""
+    form = form or FORM
     out = []
     for d in dirs:
         cls = class_of(d)
         for f in sorted(Path(d).glob("*.md")):
             m = _LAUNCH.match(f.stem)
-            if m and m.group(1) in stages:
+            if m and m.group(1) in stages and form in FORMS[m.group(6)]:
                 out.append((cls, TREES[m.group(2)], float(m.group(3)), float(m.group(4)), m.group(5), f))
     return out
 
 
-def runs(path):
-    """{ε: (ℓ2 φ / ε, ℓ2 ∇φ / ε, box φ / ε, box ∇φ / ε, degrees, label)} of one launch."""
+def runs(path, form=None):
+    """{ε: (ℓ2 φ / ε, ℓ2 ∇φ / ε, box φ / ε, box ∇φ / ε, degrees, label)} of one launch's rows of `form`
+    (default FORM)."""
+    form = form or FORM
     out = {}
     for r in common.boxes_runs(path):
+        if form_of(r.label) != form:
+            continue
         e = float(r.eps)
         out[r.eps] = (r.s91[0] / e, r.s91[1] / e, r.worst[0], r.worst[1], r.p, r.label)
     return out
@@ -131,26 +162,34 @@ def need(args):
             return ok[0] if ok else math.inf
 
         lf, lf_half = least_f(1.0), least_f(0.5)
+        # The least scale within target counting the default at its own S (CH5.4b1): where the default
+        # passes below the least f, the need lies at or below its S.
+        d_ok = "default" in by and len(by["default"]) == len(EPS) and all(
+            within(v) for v in by["default"].values())
+        ls = min(lf, scale("default", re_, im)) if d_ok else lf
         key = (re_, im)
-        prev = least.get(key, (0, 0))
-        least[key] = (max(prev[0], lf), max(prev[1], lf_half))
+        prev = least.get(key, (0, 0, 0))
+        least[key] = (max(prev[0], lf), max(prev[1], lf_half), max(prev[2], ls))
         row = [cell(worst(by.get(h))) for h in head]
         tail = f" {scale(candidate, re_, im):.3g} |" if candidate else ""
         print(f"| {cls} | {tree} | {re_:g} | {im:g} | " + " | ".join(row)
               + f" | {_f(lf, facs)} | {_f(lf_half, facs)} | {scale('default', re_, im):.3g} | "
               f"{model(re_, im):.3g} |" + tail)
     print()
-    print("| Re kD | Im kD | largest least f (over classes and trees) | the same within ε/2 | default S | "
-          "model | " + ("candidate S | covers least f | covers ε/2's |" if candidate else ""))
-    print("| ---: | ---: | ---: | ---: | ---: | ---: | " + ("---: | --- | --- |" if candidate else ""))
-    for (re_, im), (lf, lf_half) in sorted(least.items()):
+    print("| Re kD | Im kD | largest least f (over classes and trees) | the same within ε/2 | largest least S "
+          "(the default counted) | default S | model | model covers | "
+          + ("candidate S | covers least f | covers ε/2's |" if candidate else ""))
+    print("| ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | " + ("---: | --- | --- |" if candidate else ""))
+    for (re_, im), (lf, lf_half, ls) in sorted(least.items()):
         tail = ""
         if candidate:
             s = scale(candidate, re_, im)
             tail = (f" {s:.3g} | {'yes' if s >= lf else common.bold('no', True)} | "
                     f"{'yes' if s >= lf_half else common.bold('no', True)} |")
-        print(f"| {re_:g} | {im:g} | {_f(lf, facs)} | {_f(lf_half, facs)} | {scale('default', re_, im):.3g} | "
-              f"{model(re_, im):.3g} |" + tail)
+        m = model(re_, im)
+        print(f"| {re_:g} | {im:g} | {_f(lf, facs)} | {_f(lf_half, facs)} | "
+              f"{'> ' + str(facs[-1]) if math.isinf(ls) else f'{ls:.3g}'} | {scale('default', re_, im):.3g} | "
+              f"{m:.3g} | {'yes' if m >= ls else common.bold('no', True)} |" + tail)
 
 
 def _f(lf, facs):
@@ -279,7 +318,8 @@ def cost(args):
     for cls, tree, re_, im, r, f in launches(dirs):
         if r in (base, rule):
             for run in common.boxes_runs(f):
-                times.setdefault((cls, tree, re_, im, run.eps), {})[r] = run.build + run.evaluate
+                if form_of(run.label) == FORM:
+                    times.setdefault((cls, tree, re_, im, run.eps), {})[r] = run.build + run.evaluate
     groups = {}
     for (cls, tree, re_, im, e), by in times.items():
         if base in by and rule in by and by[base] > 0:
@@ -290,12 +330,130 @@ def cost(args):
         print(f"| {cls} | {tree} | {len(ratios)} | {common.gmean(ratios):.2f} | {max(ratios):.2f} |")
 
 
+def form(dirs):
+    """The diagonal form's added error (Helmholtz CH5.4b1; review A19): per launch that ran the form off
+    and on (stages `form`, `f1000`, `window` with `off,level`), per ε the larger of φ's and ∇φ's ℓ2 / ε
+    with the form on less the form off (the added error) and their ratio. First per class, tree, rule and
+    form on (`eps` or `level`): the runs, those above both of CH5.1c2's readings of the 1.1 ratio (ratio
+    > 1.1 and added > 0.1 ε), the worst added error and ratio; then each such run."""
+    groups, rows = {}, []
+    for d in dirs:
+        cls = class_of(d)
+        for f in sorted(Path(d).glob("*.md")):
+            m = _LAUNCH.match(f.stem)
+            if not m or m.group(6) not in ("offon", "off_level"):
+                continue
+            tree, re_, im, rule = TREES[m.group(2)], float(m.group(3)), float(m.group(4)), m.group(5)
+            stage = m.group(1)
+            on = "level" if m.group(6) == "off_level" else "eps"
+            off, at = runs(f, "off"), runs(f, on)
+            for e in sorted(set(off) & set(at), key=lambda x: -float(x)):
+                l_off = max(off[e][0], off[e][1])
+                l_on = max(at[e][0], at[e][1])
+                added, ratio = l_on - l_off, (l_on / l_off if l_off > 0 else math.inf)
+                g = groups.setdefault((stage, cls, tree, rule, on), [0, 0, -math.inf, 0.0])
+                g[0] += 1
+                over = ratio > 1.1 and added > 0.1
+                g[1] += over
+                g[2] = max(g[2], added)
+                g[3] = max(g[3], ratio)
+                if over:
+                    rows.append((stage, cls, tree, re_, im, rule, on, e, l_off, l_on, ratio))
+    print("| stage | class | tree | rule | form on | runs | above 1.1× and 0.1 ε | worst added / ε | worst ratio |")
+    print("| --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: |")
+    for (stage, cls, tree, rule, on), g in sorted(groups.items()):
+        print(f"| {stage} | {cls} | {tree} | {rule} | {'at ε_l' if on == 'level' else 'at ε'} | {g[0]} | {g[1]} | "
+              f"{common.bold(f'{g[2]:.3g}', g[2] > 0.1)} | {g[3]:.3g} |")
+    if rows:
+        print()
+        print("| stage | class | tree | Re kD | Im kD | rule | form on | ε | ℓ2 / ε form off | form on | ratio |")
+        print("| --- | --- | --- | ---: | ---: | --- | --- | --- | ---: | ---: | ---: |")
+        for stage, cls, tree, re_, im, rule, on, e, l_off, l_on, ratio in sorted(rows):
+            print(f"| {stage} | {cls} | {tree} | {re_:g} | {im:g} | {rule} | {'at ε_l' if on == 'level' else 'at ε'} | "
+                  f"{e} | {l_off:.3g} | {common.bold(f'{l_on:.3g}', l_on > 1)} | {ratio:.3g} |")
+
+
+def classes(dirs):
+    """The diagonal form's classes by level (`- classes, …` lines, Helmholtz CH5.1c2) of each launch that
+    ran the form both at ε and at ε_l or off (stages `form`, `f1000`, `window`), per ε and form."""
+    print("| class | tree | Re kD | Im kD | rule | ε | form | classes by level |")
+    print("| --- | --- | ---: | ---: | --- | --- | --- | --- |")
+    for d in dirs:
+        cls = class_of(d)
+        for f in sorted(Path(d).glob("*.md")):
+            m = _LAUNCH.match(f.stem)
+            if not m or m.group(6) is None:
+                continue
+            for label, counts in common.boxes_classes(f).items():
+                e = common.eps_token(label)
+                print(f"| {cls} | {TREES[m.group(2)]} | {float(m.group(3)):g} | {float(m.group(4)):g} | "
+                      f"{m.group(5)} | {e} | {form_of(label)} | {' '.join(map(str, counts))} |")
+
+
+def alltargets(dirs):
+    """Per class, tree and rule (of FORM's rows): the worst ℓ2 / ε at §9.1's samples and over all the
+    reference's targets (every point where N ≤ 200,000, else the samples and two targets per box; B19's
+    measure, reported, not gated), the runs whose all-target ℓ2 exceeds ε, and the worst such case."""
+    groups = {}
+    for cls, tree, re_, im, rule, f in launches(dirs):
+        g = groups.setdefault((cls, tree, rule), [0, 0.0, 0.0, 0, None])
+        for r in common.boxes_runs(f):
+            if form_of(r.label) != FORM or r.eps is None:
+                continue
+            e = float(r.eps)
+            g[0] += 1
+            g[1] = max(g[1], max(r.s91) / e)
+            a = max(x for x in r.all if x is not None) / e
+            if a > g[2]:
+                g[2], g[4] = a, f"{re_:g} + {im:g}i, {r.eps}"
+            g[3] += a > 1
+    print("| class | tree | rule | runs | worst ℓ2 / ε, samples | worst ℓ2 / ε, all targets | all targets > ε | "
+          "at |")
+    print("| --- | --- | --- | ---: | ---: | ---: | ---: | --- |")
+    for (cls, tree, rule), g in sorted(groups.items()):
+        print(f"| {cls} | {tree} | {rule} | {g[0]} | {common.bold(f'{g[1]:.3g}', g[1] > 1)} | "
+              f"{common.bold(f'{g[2]:.3g}', g[2] > 1)} | {g[3]} | {g[4]} |")
+
+
+def formcost(dirs):
+    """Per stage, class, tree, rule and form on (`eps` or `level`): the build plus one evaluation with the
+    form on over the form off, per run pair of one launch (`offon`, `off_level`): the geometric mean and
+    the range. Wall times of accuracy launches, both runs in one process (the second may run faster or
+    slower: CH4.3b2c's run-order drift), never a decision's."""
+    groups = {}
+    for d in dirs:
+        cls = class_of(d)
+        for f in sorted(Path(d).glob("*.md")):
+            m = _LAUNCH.match(f.stem)
+            if not m or m.group(6) not in ("offon", "off_level"):
+                continue
+            on = "level" if m.group(6) == "off_level" else "eps"
+            t = {}
+            for r in common.boxes_runs(f):
+                t.setdefault(r.eps, {})[form_of(r.label)] = r.build + r.evaluate
+            g = groups.setdefault((m.group(1), cls, TREES[m.group(2)], m.group(5), on), [])
+            g += [v[on] / v["off"] for v in t.values() if "off" in v and on in v and v["off"] > 0]
+    print("| stage | class | tree | rule | form on | runs | on / off: geometric mean | smallest | largest |")
+    print("| --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: |")
+    for (stage, cls, tree, rule, on), g in sorted(groups.items()):
+        if g:
+            print(f"| {stage} | {cls} | {tree} | {rule} | {'at ε_l' if on == 'level' else 'at ε'} | {len(g)} | "
+                  f"{common.gmean(g):.2f} | {min(g):.2f} | {max(g):.2f} |")
+
+
 def selftest():
     """The rule parsers and scales on known values; raises AssertionError on a failure."""
     assert _LAUNCH.match("need-w1-100000-n16-500-7-f100-native").groups() == (
-        "need", "w1-100000-n16", "500", "7", "f100", "native")
+        "need", "w1-100000-n16", "500", "7", "f100", None, "native")
     m = _LAUNCH.match("window-w1-300-4-norm_12_0.1_100_1.1547005_0.57735027-avx2")
-    assert m and m.group(5) == "norm_12_0.1_100_1.1547005_0.57735027" and m.group(6) == "avx2"
+    assert m and m.group(5) == "norm_12_0.1_100_1.1547005_0.57735027" and m.group(7) == "avx2"
+    assert _LAUNCH.match("need-w1-500-2.5-default-level-neon").group(6, 7) == ("level", "neon")
+    m = _LAUNCH.match("window-w1-100000-n16-500-7-norm_12_0.1_100_1.7320508_0.8660254-off_level-avx512")
+    assert m and m.group(5).startswith("norm_") and m.group(6) == "off_level" and m.group(7) == "avx512"
+    assert _LAUNCH.match("f1000-w1-500-6-f1000-offon-neon").group(1, 5, 6) == ("f1000", "f1000", "offon")
+    assert form_of("ε = 1e-3, defaults, pruning default, complex scaled 1,0,1000, form off") == "off"
+    assert form_of("ε = 1e-3, defaults, pruning default, complex scaled 1,0,1000, form level") == "level"
+    assert form_of("ε = 1e-3, defaults, pruning default, complex scaled 1,0,1000") == "eps"
     assert abs(scale("default", 500, 7) - 12 * 7 * A0) < 1e-9
     assert scale("default", 500, 10) == 100
     assert scale("f300", 500, 7) == 300
@@ -308,11 +466,19 @@ def selftest():
 
 if __name__ == "__main__":
     modes = {"need": need, "summary": summary, "window": window, "misses": misses, "degrees": degrees,
-             "scans": scans, "cost": cost}
-    if len(sys.argv) == 2 and sys.argv[1] == "selftest":
+             "scans": scans, "cost": cost, "form": form, "classes": classes, "alltargets": alltargets,
+             "formcost": formcost}
+    argv = sys.argv[1:]
+    if "--form" in argv:
+        i = argv.index("--form")
+        FORM = argv[i + 1]
+        if FORM not in ("off", "eps", "level"):
+            sys.exit(__doc__)
+        del argv[i:i + 2]
+    if argv == ["selftest"]:
         selftest()
         print("selftest passed")
-    elif len(sys.argv) < 3 or sys.argv[1] not in modes:
+    elif len(argv) < 2 or argv[0] not in modes:
         sys.exit(__doc__)
     else:
-        modes[sys.argv[1]](sys.argv[2:])
+        modes[argv[0]](argv[1:])

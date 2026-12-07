@@ -7144,3 +7144,38 @@ request, using this template:
   CH5.4b's A19 item; (3) the default unchanged here.
 - Laplace: not touched (the Helmholtz degree module, the wave tolerance, the harness, scripts).
 - Follow-ups: CH5.4b's line names CH5.4a §8's 10⁻³ margin under its A19 item.
+
+## 2026-12-07: CH5.4b1 The diagonal form at the level's tolerance, and the term's constants again
+- Done: CH5.4b split into CH5.4b1 and CH5.4b2 (the user: "Split: b1 form, b2 verify (Recommended)") after
+  CH5.4b's first stage found the diagonal form's classes tested at the FMM's ε while the degrees and waves meet
+  the complex-k term's ε_l. New, opt-in: `DiagonalTolerance { Fmm, Level }` (`operator_diagonal`,
+  `DiagonalSettings::tolerance`); under `Level` `select` and Auto's wave-level choice read `term_tolerance(l)`
+  (the waves' tolerance before its 10⁻⁸ floor). The operator's `with_diagonal_tolerance`, the builder's
+  `diagonal_tolerance`, `Case::diagonal_tolerance`, `helmholtz_boxes --diagonal level`. `ch5-4-runs.sh` `FORM`;
+  `ch5-4-tables.py` modes `form`, `classes`, `alltargets`, `formcost`. Report
+  `tetraleaf-validate/results/helmholtz-ch5-4b1.md`.
+- Results (Kathleen 689074, 689075, 689088, 689112, AVX-512; locust, NEON; all launches exit 0):
+  - A19: with CH5.4a's × 1.5 term the form at ε adds up to 0.216 ε (AVX-512) and 0.542 ε (NEON) over the
+    window, above 1.1× and 0.1 ε in 19 and 22 of 480 runs; with f = 1000 1.0–1.4 ε (CH5.4a's f = 1000 miss).
+    About half of H5.G's 1.29 ε was the form's.
+  - Need with the form at ε_l (504 launches): least f 10–100 (CH5.4a, form at ε: 10–300). The model covers every
+    case; `CH5_1B_COMPLEX` alone passes every need run at the samples.
+  - Window, the model with the form off and at ε_l: 960 of 960 runs within target (worst ℓ2 0.316 ε, box
+    65.5 ε at AVX-512 W1@16 500 + 3i, 10⁻⁸: 12.5 ε with the form off); the form at ε_l adds ≤ 0.004 ε.
+  - Over all targets (not gated): the model 1.05–1.09 ε in 3 NEON W1 runs at 300 + 8–10i, 10⁻³ (degrees, the
+    same with the form off); `CH5_1B_COMPLEX` up to 2.07 ε; CH5.4a's × 1.5 ≤ 0.44 ε at 1.01–1.06× the cost (indicative).
+  - The form at ε_l over the form off: 0.82–0.95× build and evaluation (indicative).
+- Tests: `tests/helmholtz/diagonal.rs` `the_form_at_the_levels_tolerance` (classes against
+  `diagonal_rule_classes` at ε_l; subset of those at ε; fewer on a damped level; real k, a named tolerance and
+  the setter order unchanged).
+- Checks (M6): fmt; Clippy default, `--examples`, workspace all targets, `+stable`, `--features rustfft`; docs
+  `-D warnings`; at opt-level 1 `cargo test` (1,584 passed) and `--workspace` (1,628); the Helmholtz MPI
+  executables and `mpi_exec`, `mpi_threading`, `invariance` at 2 and 4 ranks; tetraleaf-exec's `helmholtz`
+  executable at opt-level 0 165 s (load about 5; CH5.4a 166 s), the new test about 10 s; `ch5-4-tables.py
+  selftest`; `shellcheck`.
+- Decisions: questions for sign-off in the report's §11: (1) the model with the form at ε_l as CH5.4b2's
+  candidate (or CH5.4a's × 1.5); (2) the form's tolerance part of the candidate; (3) the default unchanged here. Signed off 2026-12-07, the
+  user: "Q1-3 as recommended".
+- Laplace: not touched (the Helmholtz diagonal form and operator, the harness, scripts).
+- Follow-ups: CH5.4b2 (its line names the candidate and the form at ε_l; plan `docs/helmholtz/tasks/CH5.4b2.md`,
+  the wip branch `tbetcke/h-ch5-4b2-wip` takes the signed-off constants); the all-target ℓ2 reported on its stages.
