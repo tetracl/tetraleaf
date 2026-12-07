@@ -26,6 +26,28 @@
 #   window WINDOW_TREES (default W1, W1@16) at Re kD in WINDOW_RE (default 100 200 300 400 500) × Im kD
 #          in WINDOW_IM (default 3 4 5 6 7 8 9 10) under each of WINDOW_RULES (default: `default` and
 #          CANDIDATE); a launch whose output exists is skipped (the need stage's `default` launches)
+# Helmholtz CH5.4b (docs/helmholtz/tasks/CH5.4b.md, "Machine runs") names every rule, so that no launch
+# reads the binary's default: OLD (default `scaled:12,0.1,100`, CH5_1B_COMPLEX, the default before CH5.4b)
+# and CANDIDATE (CH5.4b's `norm:12,0.1,100,1.7320508,0.8660254`, set by the caller). Its stages:
+#   ends   ENDS_TREES (default W1, W1@16) at Re kD in ENDS_LOW_RE (default 100 200 300 400 500) × Im kD
+#          in ENDS_LOW_IM (default 2.5) and Re kD in ENDS_HIGH_RE (default 30 100 300 500) × Im kD in
+#          ENDS_HIGH_IM (default 500 1000), under OLD and CANDIDATE
+#   random W1 with random charges at the window's cases and the ends', under OLD and CANDIDATE
+#   form   WINDOW_TREES at the window's cases under CANDIDATE, the diagonal form off and on (`--diagonal
+#          off,default`: the form's levels on RCR, then the default), its added error in one launch
+#          (the window's CANDIDATE launches repeat the second run)
+#   f1000  W1 at 500 + {F1000_IM}i (default 6 7 8), ε = 10⁻³, under f1000, f300 and CANDIDATE, each with
+#          `--diagonal off,default`, and at 500 + 7i under f1000 with `--study m2l`
+#   weak   CH5.2's WEAK_TREES (default W2 at §9.1's N and W3 at 10⁶) at its weakly damped k with
+#          Im kD ≥ 3 (WEAK_CASES, default 30/3 100/3 100/10 300/3 300/10 300/30 500/3 500/10 500/30
+#          500/50), both densities, under CANDIDATE, `--diagonal off,default` (CH5.2's launch); its
+#          references cached as CH5.2's (`<tree>-<re>-<im>-<density>`)
+#   time   W1 with random charges at TIME_CASES (default 100/5 300/5 500/5 500/10 500/30 500/100 30/300)
+#          × ε in TIME_EPS (default 1e-3 1e-5 1e-8), OLD against CANDIDATE, one rule and ε per launch in
+#          the order A B B A per case (OLD, CANDIDATE, CANDIDATE, OLD; the launch names end `-a`/`-b`)
+# GATE=1 waits for a quiet machine before each launch and repeats a contended one (QUIET, DURING,
+# RETRIES in % of a core, default 150, 200, 2; tools/helmholtz/ch2-1d3c2-runs.sh's gate): for `time` on
+# locust.
 # CANDIDATE (default the model, `norm:12,0.1,100,1.1547005,0.57735027`: CH5.1b's ramp with
 # FieldNorm::MODEL). TIMEOUT per launch (default 3600 s), ONLY (a regular expression on the launch names),
 # DRY_RUN (print the launches only). Each launch writes <out-dir>/<name>.md and .err and a line in
@@ -62,6 +84,22 @@ WINDOW_RE=${WINDOW_RE:-100 200 300 400 500}
 WINDOW_IM=${WINDOW_IM:-3 4 5 6 7 8 9 10}
 WINDOW_RULES=${WINDOW_RULES:-default $CANDIDATE}
 EPS=${EPS:-1e-3,1e-4,1e-5,1e-6,1e-7,1e-8}
+OLD=${OLD:-scaled:12,0.1,100}
+ENDS_TREES=${ENDS_TREES:-w1 $W16}
+ENDS_LOW_RE=${ENDS_LOW_RE:-100 200 300 400 500}
+ENDS_LOW_IM=${ENDS_LOW_IM:-2.5}
+ENDS_HIGH_RE=${ENDS_HIGH_RE:-30 100 300 500}
+ENDS_HIGH_IM=${ENDS_HIGH_IM:-500 1000}
+F1000_IM=${F1000_IM:-6 7 8}
+WEAK_TREES=${WEAK_TREES:-w2 w3:1000000}
+WEAK_CASES=${WEAK_CASES:-30/3 100/3 100/10 300/3 300/10 300/30 500/3 500/10 500/30 500/50}
+TIME_CASES=${TIME_CASES:-100/5 300/5 500/5 500/10 500/30 500/100 30/300}
+TIME_EPS=${TIME_EPS:-1e-3 1e-5 1e-8}
+QUIET=${QUIET:-150}
+DURING=${DURING:-200}
+RETRIES=${RETRIES:-2}
+gate=false
+[ "${GATE:-0}" = 1 ] && gate=true
 COMMON=(--charges complex --pruning default --threads "$cores")
 if [ -n "$P2P" ]; then
     COMMON+=(--p2p "$P2P")
@@ -77,8 +115,18 @@ mpi() {
     fi
 }
 
-# `record <name> <command…>`: one launch under the timeout, its output in <name>.md and .err; skipped
-# where <name>.md exists and SKIP_DONE is set.
+# The CPU percentage of every process but ps itself outside this script's process group and the
+# launch's (`others <pid>`), and but this user's FMM examples and Open MPI 5's launcher daemons
+# (tools/helmholtz/ch2-1d3c2-runs.sh's gate, unchanged).
+group=$(ps -o pgid= -p $$ | tr -d ' ')
+others() {
+    ps -A -o %cpu=,pgid=,user=,comm= | awk -v me="$group" -v launch="${1:-0}" -v user="$(id -un)" \
+        '$2 != me && $2 != launch && $4 !~ /(^| |\/)ps$/ &&
+         !($3 == user && $4 ~ /^(helmholtz_|prterun|prted)/) { s += $1 } END { printf "%d", s }'
+}
+
+# `record <name> <command…>`: one launch under the timeout (and the gate), its output in <name>.md and
+# .err; skipped where <name>.md exists and SKIP_DONE is set.
 record() {
     local n=$1
     shift
@@ -90,15 +138,39 @@ record() {
         echo "$n: $*"
         return 0
     fi
-    local start=$SECONDS
-    {
-        echo "# $(date '+%Y-%m-%d %H:%M:%S') $(hostname) job ${SLURM_JOB_ID:-none}"
-        echo "# load: $(uptime)"
-        echo "# $*"
-    } > "$out/$n.err"
-    timeout "$TIMEOUT" "$@" < /dev/null > "$out/$n.md" 2>> "$out/$n.err"
-    local status=$?
-    echo "$n: exit $status, $((SECONDS - start)) s, $(date +%T)" | tee -a "$out/runs.log"
+    local attempt=0
+    while :; do
+        if $gate; then
+            while [ "$(others)" -gt "$QUIET" ]; do sleep 10; done
+        fi
+        local start=$SECONDS before
+        before=$($gate && others || echo -)
+        {
+            echo "# $(date '+%Y-%m-%d %H:%M:%S') $(hostname) job ${SLURM_JOB_ID:-none}"
+            echo "# load: $(uptime)"
+            echo "# $*"
+        } > "$out/$n.err"
+        timeout "$TIMEOUT" "$@" < /dev/null > "$out/$n.md" 2>> "$out/$n.err" &
+        local pid=$! peak=0
+        if $gate; then
+            while kill -0 "$pid" 2> /dev/null; do
+                sleep 5
+                local now
+                now=$(others "$pid")
+                [ "$now" -gt "$peak" ] && peak=$now
+            done
+        fi
+        wait "$pid"
+        local status=$?
+        echo "$n: exit $status, $((SECONDS - start)) s, others ${before}% before, ${peak}% peak" \
+            "during, $(date +%T)" | tee -a "$out/runs.log"
+        if $gate && [ "$peak" -gt "$DURING" ] && [ "$attempt" -lt "$RETRIES" ]; then
+            attempt=$((attempt + 1))
+            echo "$n: contended, repeat $attempt" | tee -a "$out/runs.log"
+            continue
+        fi
+        return
+    done
 }
 
 # `tree_args <tree>`: the workload and, if named, the leaf size of `<workload>[@<leaf>]`.
@@ -130,21 +202,39 @@ rule_tag() {
     echo "$1" | tr ':,' '__'
 }
 
-# `cache <tree> <re> <im>`: the reference cache of a case (one directory per case).
+# `cache <tree> <re> <im> [<density>]`: the reference cache of a case (one directory per case and
+# density, named as CH5.1b's and CH5.2's, so that their caches seed these).
 cache() {
     local d
-    d="$out/cache/$(tag "$1")-$2-$3-constant"
+    d="$out/cache/$(tag "$1")-$2-$3-${4:-constant}"
     mkdir -p "$d"
     echo "--reference-cache $d"
 }
 
-# `boxes <stage> <tree> <re> <im> <rule> [<eps>]`: one `helmholtz_boxes` launch.
+# `boxes <stage> <tree> <re> <im> <rule> [<eps> [<density> [<suffix> [<extra>…]]]]`: one
+# `helmholtz_boxes` launch; the suffix (with its leading `-`) ends the rule's part of the name, the extra
+# arguments follow the rule's.
 boxes() {
-    local stage=$1 t=$2 re=$3 im=$4 r=$5 e=${6:-$EPS}
+    local stage=$1 t=$2 re=$3 im=$4 r=$5 e=${6:-$EPS} d=${7:-constant} sfx=${8:-}
+    shift 5
+    shift $(($# < 3 ? $# : 3))
+    local dn=""
+    [ "$d" = constant ] || dn="-$d"
     # shellcheck disable=SC2046
-    record "$stage-$(tag "$t")-$re-$im-$(rule_tag "$r")-$CLASS" $(mpi 1) "$X" $(tree_args "$t") \
-        --kd "$re" --kim "$im" --eps "$e" --density constant "${COMMON[@]}" $(cache "$t" "$re" "$im") \
-        --m2l defaults $(rule_args "$r")
+    record "$stage-$(tag "$t")-$re-$im$dn-$(rule_tag "$r")$sfx-$CLASS" $(mpi 1) "$X" $(tree_args "$t") \
+        --kd "$re" --kim "$im" --eps "$e" --density "$d" "${COMMON[@]}" $(cache "$t" "$re" "$im" "$d") \
+        --m2l defaults $(rule_args "$r") "$@"
+}
+
+# `ends_cases`: the ends' cases, `<re>/<im>` per line.
+ends_cases() {
+    for re in $ENDS_LOW_RE; do for im in $ENDS_LOW_IM; do echo "$re/$im"; done; done
+    for re in $ENDS_HIGH_RE; do for im in $ENDS_HIGH_IM; do echo "$re/$im"; done; done
+}
+
+# `window_cases`: the window's cases, `<re>/<im>` per line.
+window_cases() {
+    for re in $WINDOW_RE; do for im in $WINDOW_IM; do echo "$re/$im"; done; done
 }
 
 for stage in "$@"; do
@@ -192,6 +282,57 @@ for stage in "$@"; do
                         SKIP_DONE=1 boxes window "$t" "$re" "$im" "$r"
                     done
                 done
+            done
+        done
+        ;;
+    ends)
+        for t in $ENDS_TREES; do
+            for c in $(ends_cases); do
+                for r in $OLD $CANDIDATE; do
+                    boxes ends "$t" "${c%/*}" "${c#*/}" "$r"
+                done
+            done
+        done
+        ;;
+    random)
+        for c in $(window_cases) $(ends_cases); do
+            for r in $OLD $CANDIDATE; do
+                boxes random w1 "${c%/*}" "${c#*/}" "$r" "$EPS" random
+            done
+        done
+        ;;
+    form)
+        for t in $WINDOW_TREES; do
+            for c in $(window_cases); do
+                boxes form "$t" "${c%/*}" "${c#*/}" "$CANDIDATE" "$EPS" constant -offon --diagonal off,default
+            done
+        done
+        ;;
+    f1000)
+        for im in $F1000_IM; do
+            for r in f1000 f300 $CANDIDATE; do
+                boxes f1000 w1 500 "$im" "$r" 1e-3 constant -offon --diagonal off,default
+            done
+        done
+        boxes f1000 w1 500 7 f1000 1e-3 constant -study --study m2l
+        ;;
+    weak)
+        for t in $WEAK_TREES; do
+            for c in $WEAK_CASES; do
+                for d in random constant; do
+                    boxes weak "$t" "${c%/*}" "${c#*/}" "$CANDIDATE" "$EPS" "$d" -offon \
+                        --diagonal off,default
+                done
+            done
+        done
+        ;;
+    time)
+        for c in $TIME_CASES; do
+            for e in $TIME_EPS; do
+                boxes time w1 "${c%/*}" "${c#*/}" "$OLD" "$e" random "-$e-a"
+                boxes time w1 "${c%/*}" "${c#*/}" "$CANDIDATE" "$e" random "-$e-a"
+                boxes time w1 "${c%/*}" "${c#*/}" "$CANDIDATE" "$e" random "-$e-b"
+                boxes time w1 "${c%/*}" "${c#*/}" "$OLD" "$e" random "-$e-b"
             done
         done
         ;;
