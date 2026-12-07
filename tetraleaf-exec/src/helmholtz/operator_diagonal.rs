@@ -143,7 +143,7 @@ pub enum DiagonalTolerance {
     #[default]
     Fmm,
     /// ε_form the level's tolerance of the degree rule's term (`HelmholtzFmmBuilder`'s default
-    /// since Helmholtz CH5.4b2, with [`CH5_4B_COMPLEX`](super::CH5_4B_COMPLEX); `operator::term_tolerance`, the
+    /// since Helmholtz CH5.4b2, with [`CH5_4B_COMPLEX`](crate::helmholtz::CH5_4B_COMPLEX); `operator::term_tolerance`, the
     /// tolerance the level's degree meets): on complex k the complex-k term's ε_l, without the
     /// waves' floor at min(ε, 10⁻⁸) (the bound has no quadrature's range to keep within, and a
     /// smaller ε_form only moves classes to RCR); on real k (and Yukawa, which takes no form) ε. A
