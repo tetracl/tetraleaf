@@ -7112,3 +7112,35 @@ request, using this template:
 - Laplace: not touched (documents).
 - Follow-ups: CH5.4, then CH5.5, then H5.G again; the retrospective's changes to `/next-task` and `/milestone-gate`
   (the gate report §8) for the user.
+
+## 2026-12-07: CH5.4a The need over the window, and the term's form
+- Done: `ComplexTerm` gains an opt-in field-norm part, `FieldNorm { rate, size }` (s per Im(k) a₀, n per |k| a₀;
+  `FieldNorm::MODEL` = 2/√3, 1/√3). S = max(ramp, min(e^{s Im(k) a₀}, n |k| a₀)); `tolerance` takes |k| a₀
+  (`degree_for`, `operator::wave_tolerance`). `CH5_1B_COMPLEX` keeps `norm: None`, bit for bit.
+  `helmholtz_boxes --complex norm:c,c₂,F,s,n`. `tools/helmholtz/ch5-4-runs.sh` (smoke, need, scans, window) and
+  `ch5-4-tables.py` on `common.py`. Report `tetraleaf-validate/results/helmholtz-ch5-4a.md`. CH5.4 was split into
+  CH5.4a and CH5.4b.
+- Results (Kathleen jobs 688898, 688899, 688916, 688917, AVX-512; locust, NEON; 746 launches, all exit 0):
+  - Need (W1 at §9.1's N and W1@16, constant density, Re kD 100/300/500 × Im kD 3–8, 10, six ε): least f 10–30,
+    10–100 and 10–300 by Re kD. It follows min(e^{Im kD}, |k|D/2) except at 500 + 4i (100, AVX-512 W1@16's 10⁻⁸ box)
+    and 500 + 7i (300, both classes).
+  - Scans (NEON W1@16, Rotation): the default short at ε on 0 of 90 (level, ε) points, the deepest level at +0. In
+    the FMM the fine levels add up: W1 500 + 7i at 10⁻⁵ under Rotation reads 0.79 ε at the samples and 1.78 ε over
+    all targets. The waves' 28 → 32 on the fine levels (ε_l < 10⁻⁷) brings it to 0.21 ε.
+  - Candidate: the model × 1.5 by the plan's rule (s = √3, n = √3/2). Window (Re kD 100–500 × Im kD 3–10, two
+    trees, six ε, two classes): 960 of 960 runs within target (worst 0.674 ε, box 27.1 ε); the default 4 misses
+    (∇φ up to 1.29 ε, a 113 ε box at 10⁻⁸). Build plus evaluation 1.05–1.07× (indicative).
+  - f = 1000 misses at 10⁻³ on NEON W1 Re kD 500, Im kD 6–8 (1.02–1.43 ε) where f = 300 passes. The deepest
+    level's diagonal form is involved, which goes to CH5.4b (A19).
+- Tests: `tests/helmholtz/degree.rs` (`a_field_norm_term_by_hand`, `complex_degrees_with_the_field_norm`; the
+  by-hand complex test over |k| a₀); `tests/helmholtz/plane_wave.rs` (`complex_levels_by_the_field_norm`).
+- Checks (M6): fmt; Clippy default, `--examples`, workspace all targets, `+stable`, `--features rustfft`; docs
+  `-D warnings`; at opt-level 1 `cargo test` and `--workspace`; the four Helmholtz MPI executables at 2 and 4
+  ranks; tetraleaf-exec's `helmholtz` executable at opt-level 0 166 s (load about 5), the new tests 8 s;
+  `ch5-4-tables.py selftest`; `shellcheck`; the `--complex norm:` parse's refusals by hand. A self-review by
+  a subagent: nothing blocking; its notes applied (the launch count, the 10⁻⁸ box at f = 100, the summary's
+  reading, the reproduction lines, the thin margins).
+- Decisions: signed off 2026-12-07, "Q1–3 as recommended" (the report's §10): (1) the form and constants as CH5.4b's candidate; (2) the 10⁻³ margin to
+  CH5.4b's A19 item; (3) the default unchanged here.
+- Laplace: not touched (the Helmholtz degree module, the wave tolerance, the harness, scripts).
+- Follow-ups: CH5.4b's line names CH5.4a §8's 10⁻³ margin under its A19 item.

@@ -936,8 +936,8 @@ impl WaveSettings<'_> {
 /// within the quadratures' range wherever ε is; ε itself for real and complex k and without a
 /// term; `None` without a tolerance (named degrees). On complex k (Re k̂_0 > 0, Im k̂_0 > 0) with the
 /// degree rule's complex-k term ([`ComplexTerm`], `ComplexDegrees::Scaled`; Helmholtz CH5.1b) the
-/// same with the term's ε_l at Im(k) a and Im(k) a₀: the waves' error, like the truncation's, is
-/// measured against the damped field. A function of k, the level and ε alone (proposal §2,
+/// same with the term's ε_l at Im(k) a, Im(k) a₀ and |k| a₀ (its field-norm part, Helmholtz CH5.4a):
+/// the waves' error, like the truncation's, is measured against the damped field. A function of k, the level and ε alone (proposal §2,
 /// constraint 9): the precision, the resolving degree and the raise form of the level read it.
 pub(crate) fn wave_tolerance(
     tolerance: Option<f64>,
@@ -955,7 +955,8 @@ pub(crate) fn wave_tolerance(
             term.tolerance(im_a, im_a0, epsilon).max(floor)
         }
         (_, Some(term)) if k_root.re > 0.0 && k_root.im > 0.0 => {
-            term.tolerance(im_a, im_a0, epsilon).max(floor)
+            let abs_a0 = 3f64.sqrt() * k_root.re.hypot(k_root.im);
+            term.tolerance(im_a, im_a0, abs_a0, epsilon).max(floor)
         }
         _ => epsilon,
     })

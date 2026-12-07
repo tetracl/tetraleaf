@@ -8,7 +8,7 @@
 //!     [--worst n] [--per-box s] [--full-max n]
 //!     [--rule calibrated|ch3-3|ch4-3c2|ch4-3c3|ch4-8b|ch2-3d1|γ,α,β,C,a,b,d[,cap[,margin]]] [--threads t]
 //!     [--pruning off|default|θ,…] [--yukawa c,c₂] [--yukawa-v before|chosen]
-//!     [--p2p auto|reference|<isa>] [--m2l-off l,…] [--complex real|larger|tightened|scaled:c,c₂,F]
+//!     [--p2p auto|reference|<isa>] [--m2l-off l,…] [--complex real|larger|tightened|scaled:c,c₂,F|norm:c,c₂,F,s,n]
 //!     [--diagonal off|default|s6|radii|β_t:β_a,…]
 //! ```
 //!
@@ -26,7 +26,9 @@
 //! every rule's before CH5.1b; `larger` the larger of it and Yukawa's degree at κ = Im k;
 //! `tightened` the rule at Yukawa's tolerance ε_l; `scaled:c,c₂,F` the rule at the tolerance of a
 //! complex-k term of those constants, `ComplexTerm`, the waves at it too), for every run; the column "run" ends `, complex <name>` (`, complex
-//! scaled c,c₂,F`). Real k and Yukawa are the same under each.
+//! scaled c,c₂,F`). Real k and Yukawa are the same under each. Helmholtz CH5.4a: `norm:c,c₂,F,s,n`
+//! the same term with the field-norm part `FieldNorm { rate: s, size: n }` (the scale at least
+//! min(e^{s Im(k) a₀}, n |k| a₀)); the column "run" ends `, complex norm c,c₂,F,s,n`.
 //!
 //! Helmholtz CH2.3f1: `--p2p auto|reference|<isa>` (`Case::p2p`) names the P2P kernel and with it
 //! the machine class whose constants the library's rules read (Batched's crossover, the waves' and
@@ -128,8 +130,9 @@ use std::time::Instant;
 use mpi::Threading;
 use mpi::traits::*;
 use tetraleaf_exec::helmholtz::{
-    ChargeKind, ComplexDegrees, ComplexTerm, DampingFactor, DegreeRule, Degrees, HelmholtzDiagonal,
-    HelmholtzM2l, M2lOverride, OverrideM2l, Pruning, Wavenumber, YukawaTerm, YukawaVPrice,
+    ChargeKind, ComplexDegrees, ComplexTerm, DampingFactor, DegreeRule, Degrees, FieldNorm,
+    HelmholtzDiagonal, HelmholtzM2l, M2lOverride, OverrideM2l, Pruning, Wavenumber, YukawaTerm,
+    YukawaVPrice,
 };
 use tetraleaf_exec::operator::P2pChoice;
 use tetraleaf_math::Complex;
@@ -192,7 +195,7 @@ struct Arguments {
     /// `--yukawa c,c₂` (Helmholtz CH2.3d2): the Yukawa term of the rule run (`--rule`'s, or the
     /// default's), its constants named; `None` the rule's own.
     yukawa: Option<YukawaTerm>,
-    /// `--complex real|larger|tightened|scaled:c,c₂,F` (Helmholtz CH5.1b): how the rule run
+    /// `--complex real|larger|tightened|scaled:c,c₂,F|norm:c,c₂,F,s,n` (Helmholtz CH5.1b, CH5.4a): how the rule run
     /// (`--rule`'s, or the default's) reads complex k's damping; `None` the rule's own.
     complex: Option<ComplexDegrees>,
     /// `--pruning off|default|θ,…` (Helmholtz CH2.3c): the pruning of the coarse levels of Yukawa
@@ -276,7 +279,7 @@ fn arguments() -> Arguments {
              [--per-box s] [--full-max n] \
              [--rule calibrated|ch3-3|ch4-3c2|ch4-3c3|ch4-8b|ch2-3d1|γ,α,β,C,a,b,d[,cap[,margin]]] [--threads t] \
              [--pruning off|default|θ,…] [--yukawa c,c₂] [--yukawa-v before|chosen] \
-             [--p2p auto|reference|<isa>] [--m2l-off l,…] [--complex real|larger|tightened|scaled:c,c₂,F] \
+             [--p2p auto|reference|<isa>] [--m2l-off l,…] [--complex real|larger|tightened|scaled:c,c₂,F|norm:c,c₂,F,s,n] \
              [--diagonal off|default|s6|radii|β_t:β_a,…]; got {args:?}"
         );
         std::process::exit(2);
@@ -541,25 +544,37 @@ fn arguments() -> Arguments {
                 "real" => Some(ComplexDegrees::RealPart),
                 "larger" => Some(ComplexDegrees::Larger),
                 "tightened" => Some(ComplexDegrees::Tightened),
-                scaled => scaled.strip_prefix("scaled:").and_then(|constants| {
-                    match constants
-                        .split(',')
-                        .map(|v| v.parse::<f64>().ok())
-                        .collect::<Option<Vec<f64>>>()
-                        .as_deref()
-                    {
-                        Some(&[scale, damping, cap])
-                            if scale > 0.0 && damping >= 0.0 && cap >= 1.0 =>
-                        {
-                            Some(ComplexDegrees::Scaled(ComplexTerm {
+                term => {
+                    // `scaled:c,c₂,F` (CH5.1b) or `norm:c,c₂,F,s,n` (CH5.4a, with the field norm).
+                    let (constants, with_norm) = match term.strip_prefix("scaled:") {
+                        Some(c) => (Some(c), false),
+                        None => (term.strip_prefix("norm:"), true),
+                    };
+                    constants.and_then(|constants| {
+                        let values = constants
+                            .split(',')
+                            .map(|v| v.parse::<f64>().ok())
+                            .collect::<Option<Vec<f64>>>()?;
+                        let positive = |v: f64| v.is_finite() && v > 0.0;
+                        let (scale, damping, cap, norm) = match (values.as_slice(), with_norm) {
+                            (&[scale, damping, cap], false) => (scale, damping, cap, None),
+                            (&[scale, damping, cap, rate, size], true)
+                                if positive(rate) && positive(size) =>
+                            {
+                                (scale, damping, cap, Some(FieldNorm { rate, size }))
+                            }
+                            _ => return None,
+                        };
+                        (positive(scale) && damping >= 0.0 && cap >= 1.0).then_some(
+                            ComplexDegrees::Scaled(ComplexTerm {
                                 scale,
                                 damping,
                                 cap,
-                            }))
-                        }
-                        _ => None,
-                    }
-                }),
+                                norm,
+                            }),
+                        )
+                    })
+                }
             }
             .map(|c| parsed.complex = Some(c))
             .is_some(),
@@ -1083,9 +1098,13 @@ fn main() {
             Some(ComplexDegrees::RealPart) => ", complex real".into(),
             Some(ComplexDegrees::Larger) => ", complex larger".into(),
             Some(ComplexDegrees::Tightened) => ", complex tightened".into(),
-            Some(ComplexDegrees::Scaled(t)) => {
-                format!(", complex scaled {},{},{}", t.scale, t.damping, t.cap)
-            }
+            Some(ComplexDegrees::Scaled(t)) => match t.norm {
+                None => format!(", complex scaled {},{},{}", t.scale, t.damping, t.cap),
+                Some(n) => format!(
+                    ", complex norm {},{},{},{},{}",
+                    t.scale, t.damping, t.cap, n.rate, n.size
+                ),
+            },
         };
         format!(
             "ε = {eps:e}, {}{prune}{price}{off}{p2p}{complex}{}",

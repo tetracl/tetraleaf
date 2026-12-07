@@ -11,7 +11,7 @@
 use tetraleaf_exec::geometry::{Domain, radius};
 use tetraleaf_exec::helmholtz::{
     CH2_3D1_YUKAWA, CH2_3D2_YUKAWA, CH5_1B_COMPLEX, ComplexDegrees, ComplexTerm, DegreeError,
-    DegreeRule, Degrees, Wavenumber, YukawaTerm, degree, s7_degree,
+    DegreeRule, Degrees, FieldNorm, Wavenumber, YukawaTerm, degree, s7_degree,
 };
 use tetraleaf_octree::PhysicalBox;
 
@@ -958,6 +958,7 @@ fn complex_degrees_by_rule() {
             scale: 12.0,
             damping: 0.10,
             cap: 100.0,
+            norm: None,
         }
     );
     assert_eq!(DegreeRule::CALIBRATED.complex.term(), Some(CH5_1B_COMPLEX));
@@ -1064,16 +1065,22 @@ fn a_complex_term_by_hand() {
         scale: 10.0,
         damping: 0.1,
         cap: 100.0,
+        norm: None,
     };
     let close = |a: f64, b: f64| (a - b).abs() <= 1e-15 * b;
-    // c Im(k) a₀ ≤ 1: ε; 5: ε / 5; 50: ε / 50; 500, capped: ε / 100.
-    assert_eq!(term.tolerance(0.0, 0.1, 1e-6), 1e-6);
-    assert!(close(term.tolerance(0.0, 0.5, 1e-6), 2e-7));
-    assert!(close(term.tolerance(0.0, 5.0, 1e-6), 2e-8));
-    assert!(close(term.tolerance(0.0, 50.0, 1e-6), 1e-8));
-    // The level's damping loosens it: e^{0.1 · 10} / 100.
-    assert!(close(term.tolerance(10.0, 50.0, 1e-6), 1e-8 * 1f64.exp()));
-    assert_eq!(term.tolerance(50.0, 50.0, 1e-6), 1e-6);
+    // c Im(k) a₀ ≤ 1: ε; 5: ε / 5; 50: ε / 50; 500, capped: ε / 100; |k| a₀ not read.
+    for abs_a0 in [0.1, 1e3, 1e6] {
+        assert_eq!(term.tolerance(0.0, 0.1, abs_a0, 1e-6), 1e-6);
+        assert!(close(term.tolerance(0.0, 0.5, abs_a0, 1e-6), 2e-7));
+        assert!(close(term.tolerance(0.0, 5.0, abs_a0, 1e-6), 2e-8));
+        assert!(close(term.tolerance(0.0, 50.0, abs_a0, 1e-6), 1e-8));
+        // The level's damping loosens it: e^{0.1 · 10} / 100.
+        assert!(close(
+            term.tolerance(10.0, 50.0, abs_a0, 1e-6),
+            1e-8 * 1f64.exp()
+        ));
+        assert_eq!(term.tolerance(50.0, 50.0, abs_a0, 1e-6), 1e-6);
+    }
     for yukawa in [None, Some(CH2_3D2_YUKAWA)] {
         let rule = DegreeRule {
             yukawa,
@@ -1088,7 +1095,7 @@ fn a_complex_term_by_hand() {
         // 8.66, capped at 100 → 86.6): ε_l = 10⁻⁶ e^{0.1083} / 86.6 ≈ 1.29·10⁻⁸.
         let k = Wavenumber::new(100.0, 10.0).unwrap();
         let (a, a0) = (3f64.sqrt() / 16.0, 3f64.sqrt() / 2.0);
-        let tolerance = term.tolerance(10.0 * a, 10.0 * a0, 1e-6);
+        let tolerance = term.tolerance(10.0 * a, 10.0 * a0, 101f64.sqrt() * 10.0 * a0, 1e-6);
         assert!(close(
             tolerance,
             1e-6 * (0.1 * 10.0 * a).exp() / (100.0 * a0)
@@ -1122,4 +1129,135 @@ fn a_complex_term_by_hand() {
             }
         }
     }
+}
+
+/// The field-norm part of a complex-k term by hand (Helmholtz CH5.4a): S = max(ramp, min(e^{s Im(k) a₀},
+/// n |k| a₀)), at least 1; [`FieldNorm::MODEL`] is min(e^{Im kD}, |k|D/2) with a₀ = D √3/2.
+#[test]
+fn a_field_norm_term_by_hand() {
+    let close = |a: f64, b: f64| (a - b).abs() <= 1e-14 * b;
+    let (s, n) = (2.0 / 3f64.sqrt(), 1.0 / 3f64.sqrt());
+    assert!(close(FieldNorm::MODEL.rate, s) && close(FieldNorm::MODEL.size, n));
+    let norm = FieldNorm::MODEL;
+    let a0 = 3f64.sqrt() / 2.0;
+    // The model in kD: Im kD = 7, Re kD = 500 → min(e^7, |k|D/2) = min(1096.6, 250.02) = 250.02;
+    // Im kD = 3 → e^3 = 20.09; Im kD = 0.1 at Re kD = 1 → 1 (floored).
+    let at = |re_kd: f64, im_kd: f64| norm.scale_at(im_kd * a0, re_kd.hypot(im_kd) * a0);
+    assert!(close(at(500.0, 7.0), 500f64.hypot(7.0) / 2.0));
+    assert!(close(at(500.0, 3.0), 3f64.exp()));
+    assert!(close(at(30.0, 10.0), 30f64.hypot(10.0) / 2.0));
+    assert_eq!(at(1.0, 0.0), 1.0);
+    assert_eq!(at(1.0, 1e-3), 1.0);
+    // With the ramp min(100, 12 Im(k) a₀): S the larger.
+    let term = ComplexTerm {
+        norm: Some(norm),
+        ..CH5_1B_COMPLEX
+    };
+    let ramp = |im_kd: f64| (12.0 * im_kd * a0).clamp(1.0, 100.0);
+    for (re_kd, im_kd) in [
+        (500.0, 1.0),
+        (500.0, 3.0),
+        (500.0, 4.0),
+        (500.0, 7.0),
+        (500.0, 10.0),
+        (500.0, 300.0),
+        (100.0, 7.0),
+        (100.0, 10.0),
+        (30.0, 1000.0),
+    ] {
+        let (im_a0, abs_a0) = (im_kd * a0, f64::hypot(re_kd, im_kd) * a0);
+        let expected = ramp(im_kd).max(at(re_kd, im_kd));
+        assert!(
+            close(term.scale_at(im_a0, abs_a0), expected),
+            "{re_kd} + {im_kd}i"
+        );
+        assert!(close(CH5_1B_COMPLEX.scale_at(im_a0, abs_a0), ramp(im_kd)));
+        for im_a in [0.0, 0.5 * im_a0, im_a0] {
+            let tolerance = term.tolerance(im_a, im_a0, abs_a0, 1e-6);
+            assert!(close(
+                tolerance,
+                1e-6 * ((0.1 * im_a).exp() / expected).min(1.0)
+            ));
+            assert!(tolerance <= CH5_1B_COMPLEX.tolerance(im_a, im_a0, abs_a0, 1e-6));
+        }
+    }
+    // Which part binds: the ramp at Im kD = 1 (10.4 against e = 2.72), the exponential at Im kD = 4
+    // and Re kD = 500 (54.6 against 41.6), |k|D/2 at Im kD = 7 (250 against the ramp's 72.7), the ramp
+    // at Im kD = 10 and Re kD = 100 (100 against 50.2).
+    assert!(close(term.scale_at(a0, 500f64.hypot(1.0) * a0), 12.0 * a0));
+    assert!(close(
+        term.scale_at(4.0 * a0, 500f64.hypot(4.0) * a0),
+        4f64.exp()
+    ));
+    assert!(close(
+        term.scale_at(7.0 * a0, 500f64.hypot(7.0) * a0),
+        500f64.hypot(7.0) / 2.0
+    ));
+    assert!(close(
+        term.scale_at(10.0 * a0, 100f64.hypot(10.0) * a0),
+        100.0
+    ));
+}
+
+/// Complex k's degrees under a term with the field-norm part (Helmholtz CH5.4a): at least
+/// `CH5_1B_COMPLEX`'s on every level, ε and k; equal on real k and on Yukawa; never falling as ε falls;
+/// and through `Degrees::resolve_with` on the unit cube, k = 500 + 7i, ε = 10⁻⁵, by hand on level 4.
+#[test]
+fn complex_degrees_with_the_field_norm() {
+    let norm = DegreeRule {
+        complex: ComplexDegrees::Scaled(ComplexTerm {
+            norm: Some(FieldNorm::MODEL),
+            ..CH5_1B_COMPLEX
+        }),
+        ..DegreeRule::CALIBRATED
+    };
+    let ramp = DegreeRule::CALIBRATED;
+    for (re, im) in [(1.0, 0.0), (0.0, 1.0), (0.0, 30.0)] {
+        let k = Wavenumber::new(re, im).unwrap();
+        for (a, a0) in [(0.3, 30.0), (4.0, 500.0), (60.0, 500.0)] {
+            for epsilon in EPSILONS {
+                assert_eq!(
+                    norm.degree_for(&k, a, a0, epsilon),
+                    ramp.degree_for(&k, a, a0, epsilon)
+                );
+            }
+        }
+    }
+    for (re, im) in [
+        (1.0, 0.003),
+        (1.0, 0.01),
+        (1.0, 0.02),
+        (1.0, 0.1),
+        (0.1, 2.0),
+    ] {
+        let k = Wavenumber::new(re, im).unwrap();
+        for a0 in [0.5, 30.0, 500.0] {
+            for a in [a0 / 64.0, a0 / 8.0, a0 / 4.0] {
+                let mut previous = 0;
+                for d in 0..=50 {
+                    let epsilon = 1e-3 * 10f64.powf(-(d as f64) / 10.0);
+                    let p = norm.degree_for(&k, a, a0, epsilon);
+                    let at = format!("k = {re} + {im}i, a = {a}, a₀ = {a0}, ε = {epsilon:e}");
+                    assert!(p >= ramp.degree_for(&k, a, a0, epsilon), "{at}");
+                    assert!(p >= previous, "{at}: {p} after {previous}");
+                    previous = p;
+                }
+            }
+        }
+    }
+    // k = 500 + 7i on the unit cube (a₀ = √3/2): S = |k|D/2 = 250.02 (the ramp's 72.75); level 4,
+    // a = √3/32, Re(k) a ≈ 27.06, Im(k) a ≈ 0.3789, ε_l = 10⁻⁵ e^{0.03789} / 250.02 ≈ 4.155·10⁻⁸.
+    let k = Wavenumber::new(500.0, 7.0).unwrap();
+    let domain = Domain::new(&PhysicalBox::new([0.0, 0.0, 0.0, 1.0, 1.0, 1.0])).unwrap();
+    let (a, a0) = (3f64.sqrt() / 32.0, 3f64.sqrt() / 2.0);
+    let epsilon_l = 1e-5 * (0.1 * 7.0 * a).exp() / (500f64.hypot(7.0) / 2.0);
+    let by_hand = DegreeRule::CH4_8B.degree(500.0 * a, epsilon_l);
+    let degrees = Degrees::Tolerance(1e-5)
+        .resolve_with(&norm, &k, &domain, 6)
+        .unwrap();
+    assert_eq!(degrees[4], by_hand);
+    assert_eq!(norm.degree_for(&k, a, a0, 1e-5), by_hand);
+    let defaults = Degrees::Tolerance(1e-5).resolve(&k, &domain, 6).unwrap();
+    assert!(degrees.iter().zip(&defaults).all(|(p, q)| p >= q));
+    assert!(degrees[4] > defaults[4]);
 }
