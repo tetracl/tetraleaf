@@ -450,6 +450,19 @@ pub const CH5_1B_COMPLEX: ComplexTerm = ComplexTerm {
     norm: None,
 };
 
+/// CH5.4b2's complex-k term (Helmholtz CH5.4a, CH5.4b1 and CH5.4b2,
+/// `tetraleaf-validate/results/helmholtz-ch5-4b1.md` and `helmholtz-ch5-4b2.md`): [`CH5_1B_COMPLEX`]'s
+/// ramp with the model's field-norm part [`FieldNorm::MODEL`] (s = 2/√3, n = 1/√3), so the scale is
+/// S = max(min(100, 10.4 Im kD), min(e^{Im kD}, |k|D/2)) on a domain of side D. It covered the need
+/// CH5.4b1 measured with the diagonal form's classes at ε_l (`DiagonalTolerance::Level`; least
+/// factor 10–100 over the window Im kD 3–10, Re kD 100–500), and is the candidate signed off there
+/// (2026-12-07) together with the form at ε_l. Below Im kD ≈ 3.65 the ramp is the larger, and the term
+/// gives [`CH5_1B_COMPLEX`]'s tolerances.
+pub const CH5_4B_COMPLEX: ComplexTerm = ComplexTerm {
+    norm: Some(FieldNorm::MODEL),
+    ..CH5_1B_COMPLEX
+};
+
 /// Yukawa's degrees (k = iκ; Helmholtz CH2.3d1, docs/helmholtz/tasks/CH2.3d1.md): a level's
 /// degree is the plateau at a tolerance tightened by the field's scale and loosened by the level's
 /// damping,
@@ -541,6 +554,14 @@ impl DegreeRule {
     pub const CH2_3D2: Self = Self {
         yukawa: Some(CH2_3D2_YUKAWA),
         ..Self::CH4_8B
+    };
+
+    /// CH5.1b's rule: [`DegreeRule::CH2_3D2`] with complex k at the tolerance of
+    /// [`CH5_1B_COMPLEX`] (`ComplexDegrees::Scaled`; Helmholtz CH5.1b,
+    /// `tetraleaf-validate/results/helmholtz-ch5-1b.md`); the default's until CH5.4b2.
+    pub const CH5_1B: Self = Self {
+        complex: ComplexDegrees::Scaled(CH5_1B_COMPLEX),
+        ..Self::CH2_3D2
     };
 
     /// The default rule, calibrated in the full FMM (module documentation): [`DegreeRule::CH4_8B`]
