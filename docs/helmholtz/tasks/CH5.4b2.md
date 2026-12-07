@@ -222,8 +222,31 @@ default switch waits for it.
 - Risk: f = 1000's misses at 10⁻³ (CH5.4a §8) mean a tighter ε_l is not always more accurate; stage 5.
 - Risk: the size term's cost at strong damping (S up to 750); stage 8 times 30 + 300i and 500 + 100i.
 
+## Checks run (2026-12-07, M6, load 10–34 from other work)
+- `cargo fmt --all -- --check`; `cargo clippy -- -D warnings`; `--examples`; `--workspace --all-targets`;
+  `cargo +stable clippy --workspace --all-targets` (exit 0; new cargo's "unused workspace dependency" warnings,
+  not this change's); `cargo clippy -p tetraleaf-exec -p tetraleaf-validate --all-targets --features rustfft`;
+  `RUSTDOCFLAGS=-Dwarnings cargo doc --no-deps` (after fixing one link): all pass.
+- At opt-level 1 (`target/opt1`): `cargo test` 1,587 passed, `cargo test --workspace` 1,631 passed, none failed
+  (CH5.4b1: 1,584 and 1,628; three new tests).
+- `.github/scripts/run-mpi-tests.sh` at 2 and 4 ranks, opt-level 1: every executable and example passed
+  (`helmholtz_fmm` 21.9 / 43.5 s, `helmholtz_m2l` 156.8 / 114.5, `helmholtz_near` 17.4 / 12.2, `helmholtz_yukawa`
+  88.5 / 63.8, `mpi_exec`, `mpi_threading`, `invariance`, `mpi_regressions`, the octree examples).
+- Debug time: tetraleaf-exec's `helmholtz` executable at opt-level 0 204 s at load 11–15 (CH5.4b1: 165 s at about
+  5); the new and changed degree and diagonal tests about 18 s together.
+- `ch5-4b2-tables.py selftest`; `shellcheck tools/helmholtz/ch5-4-runs.sh`; `DRY_RUN` of every stage (M6 and
+  Kathleen's login node; counts as the table above).
+- Laplace protection: no Laplace path touched (`tetraleaf-exec`'s `helmholtz` module and tests, `tetraleaf-validate`,
+  scripts); `mpi_exec`, `mpi_threading` and `invariance` pass at 2 and 4 ranks.
+
 ## Pending runs
-(filled in step 6)
+- Kathleen 689337 (`ch54b2-avx512`, `singlenode`, 6 h): `ends`, `random`, `ch51b`, `weak` on AVX-512.
+- Kathleen 689336 (`ch54b2-avx2`, `singlenode`, 6 h): `window` (`FORM=off,level`), `ends`, `random`, `ch51b` on
+  AVX2; resubmitted with `SKIP_DONE` if it reaches its limit.
+- Kathleen, after those: `time` on AVX-512 and on AVX2 (one job each).
+- locust, detached chain `runs/ch5-4b2/neon.sh`: `ends`, `random`, `ch51b`, `weak`, then `time` with `GATE=1`.
+All with the binary and script frozen at 61b2bccd in `runs/ch5-4b2/bin/`; they decide every acceptance item
+but the tests.
 
 ## Open questions
 - **Finding (2026-12-07, the first NEON `ends` launches): CH5.5's NaN is reachable under the defaults.** W1 at
