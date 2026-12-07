@@ -27,6 +27,65 @@ the text below names × 1.5 (√3, √3/2), and report the all-target ℓ2 besid
 test of Auto's wave-level choice under `Level`, and f32 under `Level` (D3's floor then reads ε_l), are CH5.4b2's
 before the default switches (CH5.4b1's self-review).
 
+## Taken up (2026-12-07)
+Taken up from `main` at c7aa99d8 on `tbetcke/h-ch5-4b2`, after CH5.4b1 (#311). The candidate is CH5.4b1's
+signed-off one: the model's constants (`FieldNorm::MODEL`, s = 2/√3, n = 1/√3, on CH5.1b's ramp:
+S = max(min(100, 10.4 Im kD), min(e^{Im kD}, |k|D/2))) with the form's classes at ε_l
+(`DiagonalTolerance::Level`). In the runs: CAND = `--complex norm:12,0.1,100,1.1547005,0.57735027
+--diagonal level`; OLD = `--complex scaled:12,0.1,100 --diagonal fmm` (`CH5_1B_COMPLEX` with the form at ε,
+the default before this task, named so that no launch reads the binary's default). The sections below
+replace the draft's where they differ; the draft's text above is kept as written.
+
+What CH5.4b1 already settled, so that this plan drops it:
+- The draft's stage 4 (`form`, A19) on AVX-512 and NEON: CH5.4b1's window ran the model with `--diagonal
+  off,level` on both classes (the form at ε_l adds ≤ 0.004 ε, ratio ≤ 1.08; its §6). AVX2's comes from
+  stage 1 below, which runs the same way.
+- The draft's stage 5 (`f1000`): CH5.4b1 §3 found f = 1000's 10⁻³ misses to be the form at ε (1.0–1.4 ε
+  added), gone with the form at ε_l. Not run again.
+- The wip branch's `DiagonalTolerance` code: on `main` since CH5.4b1. Only its default switch, `--rule
+  ch5-1b` and their tests are taken, with the model's constants.
+
+Where the model departs from CH5.1b's ramp: e^{Im kD} > 10.4 Im kD from Im kD ≈ 3.65 (not the × 1.5's
+2.05), and |k|D/2 passes the ramp's cap from |k|D = 200 (S = 500 at 30 + 1000i). Below Im kD ≈ 3.65 the
+degrees and waves are the old default's and the change is the form at ε_l alone, which tests every damped
+level's classes at a tighter tolerance; so the low end of "the ramp's ends" is Im kD 1 and 2.5 (W1 trees)
+and CH5.2's weak cases from Im kD 0.1 (W2, W3).
+
+### Changes (as taken up)
+- tetraleaf-exec `helmholtz::degree`: `CH5_4B_COMPLEX` (`CH5_1B_COMPLEX` with `norm: Some(FieldNorm::MODEL)`)
+  and `DegreeRule::CH5_1B` (today's `CALIBRATED`). After the runs, for sign-off: `CALIBRATED` takes
+  `Scaled(CH5_4B_COMPLEX)` and `HelmholtzFmmBuilder`'s `diagonal_tolerance` defaults to `Level`;
+  `Case::defaults` follows (`None`), `Case::new` keeps `Fmm`; `default_builder` in `tests/helmholtz_common/`
+  names the old settings where a check's reference needs them.
+- Tests (CH5.4b1's self-review): Auto's wave-level choice under `Level` (a unit test against the choice
+  at ε where a damped level's ε_l moves it); f32 under `Level` (D3's floor read on ε_l: a damped level with
+  ε_l < 10⁻⁴ takes no form in f32, and its FMM stays within its bound).
+- tetraleaf-validate: `--diagonal fmm` (`DiagonalTolerance::Fmm` named) in `helmholtz_boxes`; `--rule ch5-1b`
+  in `helmholtz_boxes` and `helmholtz_accuracy`.
+- `tools/helmholtz/ch5-4-runs.sh`: CAND_FORM and OLD_FORM; `ends`, `random`, `time` name each rule's form;
+  `weak` the candidate with `--diagonal off,level` on CH5.2's 22 cases; new stage `ch51b` (CH5.1b's `grid` and
+  `w1` under the candidate). `ch5-4-tables.py` modes as the report needs.
+- Report `tetraleaf-validate/results/helmholtz-ch5-4b2.md`.
+
+### Machine runs (as taken up)
+`CANDIDATE=norm:12,0.1,100,1.1547005383792515,0.5773502691896258` (MODEL's digits, so the default after the
+switch is these runs' rule bit for bit), CAND_FORM `level`, OLD `scaled:12,0.1,100` with OLD_FORM `fmm`.
+Outputs at the root's `runs/ch5-4b2/<class>` (Kathleen `/scratch/scratch/ucahtbe/fmm/runs/…`, locust outside
+the synced tree), archived to `~/projects/fmm-archive/<machine>/runs/ch5-4b2/`. Launches per class:
+
+| stage | what | AVX-512 | AVX2 | NEON | decides |
+| --- | --- | ---: | ---: | ---: | --- |
+| `window` (`FORM=off,level`, rules OLD and CAND) | W1, W1@16, Re kD 100–500 × Im kD 3–10 | (CH5.4b1) | 160 | (CH5.4b1) | the window and A19 on the third class |
+| `ends` | W1, W1@16 at Re kD 100–500 × Im kD 1, 2.5 and Re kD 30–500 × Im kD 500, 1,000; OLD, CAND | 72 | 72 | 72 | the ends, M29's scan, the verified range |
+| `random` | W1 random charges, the window's and the ends' cases; OLD, CAND | 116 | 116 | 116 | random charges (A18) |
+| `ch51b` | CH5.1b's grid (W1@16, W2, W2x100) and W1 grid (both densities); CAND | 110 | 110 | 110 | CH5.1b's acceptance under the candidate |
+| `weak` | W2 at §9.1's N, W3 at 10⁶, CH5.2's 22 weak k, both densities; CAND form off and at ε_l | 88 | – | 88 | CH5.2 under the candidate, the 1.1 ratio |
+| `time` | W1 random charges, 7 k × 3 ε, OLD vs CAND, A B B A, one setting per launch | 84 | 84 | 84 (GATE=1) | the cost (B26) |
+
+Kathleen: `singlenode` 1 × 40, c11b-004 and c11b-013 excluded, AVX2 as `P2P=avx2 CLASS=avx2`, one job per
+stage and class (each within 6 h; two run at a time). locust: one detached chain per class, `uptime` first,
+`time` last with the quiet gate. AVX2 has no `weak` (the plan's stage 7, named in the report).
+
 ## Goal
 Verify CH5.4a's signed-off candidate (`FieldNorm { rate: √3, size: √3/2 }` on CH5.1b's ramp, i.e.
 S = max(min(100, 10.4 Im kD), min(e^{1.5 Im kD}, 0.75 |k|D))) on everything CH5.4's *Done when* names beyond
