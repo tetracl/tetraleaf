@@ -304,6 +304,8 @@ plane-wave test). Real k and Yukawa are untouched (the degrees are equal at Im k
 
 ## 10. Questions for sign-off
 
+Signed off 2026-12-07, the user: "Q1–3 as recommended".
+
 1. **The form and its constants as CH5.4b's candidate.** `FieldNorm { rate: √3, size: √3/2 }` with
    CH5.1b's ramp (c = 12, c₂ = 0.10, F = 100), i.e. S = max(ramp, min(e^{1.5 Im kD}, 0.75 |k|D)). These are
    the model's constants × 1.5, set by 500 + 4i (AVX-512 W1@16) and 500 + 7i (both classes). Recommended:

@@ -151,3 +151,5 @@ rotation`). Raw outputs are in `~/projects/fmm-archive/{kathleen,locust}/runs/ch
 ## Open questions
 The report's §10: (1) the form and constants √3, √3/2 as CH5.4b's candidate; (2) the 10⁻³ margin and
 f = 1000's misses to CH5.4b's A19 item; (3) the default unchanged here.
+
+Signed off 2026-12-07, the user: "Q1–3 as recommended".

@@ -7140,7 +7140,7 @@ request, using this template:
   `ch5-4-tables.py selftest`; `shellcheck`; the `--complex norm:` parse's refusals by hand. A self-review by
   a subagent: nothing blocking; its notes applied (the launch count, the 10⁻⁸ box at f = 100, the summary's
   reading, the reproduction lines, the thin margins).
-- Decisions: pending, the report's §10: (1) the form and constants as CH5.4b's candidate; (2) the 10⁻³ margin to
+- Decisions: signed off 2026-12-07, "Q1–3 as recommended" (the report's §10): (1) the form and constants as CH5.4b's candidate; (2) the 10⁻³ margin to
   CH5.4b's A19 item; (3) the default unchanged here.
 - Laplace: not touched (the Helmholtz degree module, the wave tolerance, the harness, scripts).
 - Follow-ups: CH5.4b's line names CH5.4a §8's 10⁻³ margin under its A19 item.
