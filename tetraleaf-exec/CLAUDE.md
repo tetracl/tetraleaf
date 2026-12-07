@@ -102,8 +102,9 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
   `helmholtz`. The Helmholtz FMM has no work cut, overlap, device path or table cache; its near rules,
   empty-box rule and table store are its own.
 - The builder's defaults differ from the operator's own: the builder takes `HelmholtzM2l::Auto` with
-  D8's waves, `HelmholtzDiagonal::Auto`, `DegreeRule::CALIBRATED` with Yukawa's term and complex k's
-  (CH5.1b, the waves at its ε_l), pruning on Yukawa and complex k, the empty-box rule, `VNear::CostModel`, `WxNear::CostModel`, `VRaisedPrice::PerBox`,
+  D8's waves, `HelmholtzDiagonal::Auto` with its classes at the complex-k term's ε_l
+  (`DiagonalTolerance::Level`, CH5.4b2), `DegreeRule::CALIBRATED` with Yukawa's term and complex k's
+  (CH5.1b; `CH5_4B_COMPLEX` since CH5.4b2; the waves at its ε_l), pruning on Yukawa and complex k, the empty-box rule, `VNear::CostModel`, `WxNear::CostModel`, `VRaisedPrice::PerBox`,
   `DEFAULT_C_LEAF` (4) and `default_max_points_per_leaf(tolerance, isa)`; the operator's own defaults
   before a setter are `Rotation` and the form `Off`. `tests/helmholtz_common/`'s `default_builder` names
   the settings before most default changes (the tree, the near rules, the form, pruning, the degree rule,
@@ -190,7 +191,8 @@ module docs `helmholtz::operator` unless named):
   CH6.2a–i, CH6.1g, CH6.1h): "M2L"; `tests/helmholtz/plane_wave.rs`, `plane_wave_reach.rs`,
   `check_plane_wave`, `check_auto_plane_wave`, `check_resolving_degree`, `check_m2l_raise`.
 - Degree rule (CH3.3, CH4.3c3, CH4.8b, CH2.3d1–d2; complex k's `ComplexDegrees`, the default's
-  `CH5_1B_COMPLEX` and the waves' complex-k term CH5.1b): `helmholtz::degree`; `tests/helmholtz/degree.rs`,
+  `CH5_1B_COMPLEX` and the waves' complex-k term CH5.1b; `CH5_4B_COMPLEX`, the model's field norm, the default's
+  since CH5.4b2, `DegreeRule::CH5_1B` the rule before): `helmholtz::degree`; `tests/helmholtz/degree.rs`,
   `check_complex_pruning_default`.
 - P2P kernel (CH3.4c): "P2P kernel"; `tests/helmholtz/p2p.rs`, `check_kernels`.
 - Empty boxes, V and W/X near rules, defaults (CH4.0d1, d1b, d2, d3): `helmholtz::fmm`;
@@ -201,9 +203,10 @@ module docs `helmholtz::operator` unless named):
   `check_diagonal_auto`, `check_time_rule_raised`), `check_form_leaves`.
 - The rule's damping factor (CH5.1c2; `DampingFactor`, `DEFAULT_DIAGONAL_DAMPING` S6's, f32 always S6's):
   `operator_diagonal.rs`; `the_damping_factor_of_the_rule`, `check_diagonal_damping` (`helmholtz_m2l`).
-- The form's classes at the level's tolerance (CH5.4b1; `DiagonalTolerance`, default `Fmm`, `Level` the
-  degree term's ε_l without the waves' floor, `operator::term_tolerance`): `operator_diagonal.rs`;
-  `the_form_at_the_levels_tolerance`.
+- The form's classes at the level's tolerance (CH5.4b1; `DiagonalTolerance`, the operator's default `Fmm`,
+  the builder's `Level` since CH5.4b2, the degree term's ε_l without the waves' floor,
+  `operator::term_tolerance`): `operator_diagonal.rs`; `the_form_at_the_levels_tolerance`,
+  `the_time_rule_at_the_levels_tolerance`, `the_form_in_f32_at_the_levels_tolerance`.
 - V rule after the plan, raised price (CH4.3b2b, b2d): `tests/helmholtz/v_crossover.rs`,
   `check_v_after_plan`, `check_v_raised`.
 - M2L overrides (CH4.4b; `OverrideM2l::Off`, a level's M2L left out, CH2.3f1): `tests/helmholtz/m2l_override.rs`,
