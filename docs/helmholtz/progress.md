@@ -7085,3 +7085,30 @@ request, using this template:
 - Laplace: not touched (`run.sh`'s Laplace steps unchanged; a validate example's logging, a test case, scripts,
   documents).
 - Follow-ups: none new; H5.G after the sign-off and merge.
+
+## 2026-12-07: H5.G Gate (run; H5 kept open for CH5.4 and CH5.5)
+- Done: the gate report `docs/helmholtz/gates/H5.md`; the review `docs/reviews/2026-12-06-H5.md` (two read-only passes
+  on Fable at medium effort, their high and medium findings checked against the tree and the records, M28 by runs);
+  the proposal's corrections C1–C5 (Sections 3.5, 3.6, 5.6, 8, 9, 9.1; Appendix A); the roadmap: CH5.4 and CH5.5
+  added, the triage's "Also" lines (CH2.3h, CH7.1, CH9.1, CHA.5, CHA.6, CHA.8, CHA.9, CHA.10), items 18–21 of the
+  priority list, the status line, H5's done lines condensed (in full in `git show 4c1d3422:docs/helmholtz/roadmap.md`);
+  `tools/roadmap/sync_issues.py` parses it (dry run: H2, H5, H7, H9 to edit).
+- Evidence: CH5.1a–c, CH5.2 and CH5.3 merged (#303–#308), each with its report and sign-off; CH5.3's condition met;
+  13 `run-tests` runs on `main` since the H2 gate, all green (slowest 20.2 of 45 min); the spikes' `cargo check
+  --all-targets` clean at 4c1d3422; Laplace not touched by any H5 task.
+- Results (the gate's runs, raw outputs in `fmm-archive/{kathleen,locust,m6}/…/h5-gate*`):
+  - M28: W1 at §9.1's N, the constant density, ∇φ at 10⁻⁵ outside ε at Im kD ≈ 6–7: 500 + 7i 1.10 ε on AVX-512
+    (Kathleen job 688695), 500 + 6i 1.09 ε and 500 + 7i 1.29 ε on NEON (locust); Re kD 300 within (0.91 ε); W2 and
+    W1@16 at 10⁵ points within (0.03 and 0.81 ε).
+  - B24: real k's W2 at kD = 500, 10⁻⁷ reads 86.5 ε in §9.1's box measure as defined (Kathleen job 688696, locust).
+  - G1: with pruning off W1@16 at 30 + 800i and 30 + 1000i returns NaN (the form on level 2); under the defaults
+    30 + 1000i within target (box 12.3 ε).
+  - W3 and W4 (sphere, Plummer, clusters) under complex k at 10⁵ points on the M6, `--pruning default`, both
+    densities, six ε: 732 runs within ε (ℓ2 ≤ 0.019 ε over all targets, worst box 1.58 ε). A first pass ran with
+    `helmholtz_boxes`' pruning off (G2) and was repeated.
+- Checks: documents only; no cargo run beyond the spikes' check.
+- Decisions: the report's §7, signed off 2026-12-07, every question as recommended: (1) "Keep open (Recommended)";
+  (2) "Accept all C1–C5 (Recommended)"; (3) "Accept all (Recommended)"; (4) "CHA.7a, H8, H7 (Recommended)".
+- Laplace: not touched (documents).
+- Follow-ups: CH5.4, then CH5.5, then H5.G again; the retrospective's changes to `/next-task` and `/milestone-gate`
+  (the gate report §8) for the user.
