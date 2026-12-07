@@ -7174,7 +7174,8 @@ request, using this template:
   executable at opt-level 0 165 s (load about 5; CH5.4a 166 s), the new test about 10 s; `ch5-4-tables.py
   selftest`; `shellcheck`.
 - Decisions: questions for sign-off in the report's §11: (1) the model with the form at ε_l as CH5.4b2's
-  candidate (or CH5.4a's × 1.5); (2) the form's tolerance part of the candidate; (3) the default unchanged here.
+  candidate (or CH5.4a's × 1.5); (2) the form's tolerance part of the candidate; (3) the default unchanged here. Signed off 2026-12-07, the
+  user: "Q1-3 as recommended".
 - Laplace: not touched (the Helmholtz diagonal form and operator, the harness, scripts).
 - Follow-ups: CH5.4b2 (its line names the candidate and the form at ε_l; plan `docs/helmholtz/tasks/CH5.4b2.md`,
   the wip branch `tbetcke/h-ch5-4b2-wip` takes the signed-off constants); the all-target ℓ2 reported on its stages.

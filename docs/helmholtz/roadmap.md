@@ -14,8 +14,8 @@ CH5.1–CH5.3 are merged and CH5.3's condition is met, but complex k's default m
 Im kD ≈ 6–7 (∇φ at 10⁻⁵: 1.10 ε on AVX-512, 1.29 ε on NEON), and with pruning off the form returns NaN at
 Im kD ≥ 800. CH5.4a (2026-12-07) measured the need over the window and gave an opt-in term within target there.
 CH5.4b1 (2026-12-07) found about half of the miss to be the diagonal form's (its classes tested at ε, not the
-term's ε_l), added the form at ε_l (opt-in) and, under it, proposes the model's constants as CH5.4b2's candidate
-(within target on all 960 window runs; sign-off pending). Next: CH5.4b2, CH5.5 (item 18), then H5.G again; then CHA.7a (item 19), H8 (item 20) and H7
+term's ε_l), added the form at ε_l (opt-in) and, under it, the model's constants became CH5.4b2's candidate with the
+form at ε_l (within target on all 960 window runs; Q1–3 signed off as recommended). Next: CH5.4b2, CH5.5 (item 18), then H5.G again; then CHA.7a (item 19), H8 (item 20) and H7
 (item 21). Eight H4 tasks stay open off the list, and so do CH4.9c, CH6.1i, CH2.3e, CH2.3g, CH2.3h, CH2.1d3d and CH2.1d3c3. The project was renamed tetraleaf on 2026-11-21. HR, H0, H5, H7, H8
 and H9 are open; of H0, CH0.4, CH0.6 and CH0.9
 are done, and of H7, CH7.5a–c. The history of this line until H6.G is in
@@ -1013,10 +1013,10 @@ its progress entry (`docs/helmholtz/progress.md`), and in this file's history (`
   `DiagonalTolerance::Level` (the form's classes at the term's ε_l); the form at ε added up to 0.54 ε (A19), at ε_l
   at most 0.008 ε. With it the need is 10–100 and the model (s = 2/√3, n = 1/√3) covers it: within target on all 960
   window runs on AVX-512 and NEON (over all targets 1.09 ε in 3 NEON runs at 10⁻³, not gated). Default unchanged.
-  `tetraleaf-validate/results/helmholtz-ch5-4b1.md`. *Sign-off:* pending (the report's §11: the model with the
-  form at ε_l as CH5.4b2's candidate).
+  `tetraleaf-validate/results/helmholtz-ch5-4b1.md`. *Sign-off:* signed off 2026-12-07: "Q1-3 as recommended" (the model with the form at ε_l
+  CH5.4b2's candidate, the form's tolerance part of it, the default unchanged here).
 - [ ] **CH5.4b2 The term's verification and the default.** *Done when:* the rest of CH5.4's *Done when* under
-  CH5.4b1's signed-off candidate (the term and the form at ε_l): AVX2 added on the window; the ramp's ends; the
+  CH5.4b1's signed-off candidate (the model, `FieldNorm::MODEL`, and the form at ε_l): AVX2 added on the window; the ramp's ends; the
   random charges; the error the diagonal form adds (review A19); CH5.1b's runs repeated; the cost against
   `CH5_1B_COMPLEX` with the form at ε A B B A on random charges (B26); the scan to Im kD = 1,000 (M29) and the
   verified range stated; the candidate the default (the term and the form's tolerance), proposal §3.5, §3.6 and

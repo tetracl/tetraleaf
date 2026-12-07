@@ -153,4 +153,5 @@ Report `tetraleaf-validate/results/helmholtz-ch5-4b1.md`.
 
 ## Open questions
 The report's §11: (1) the model with the form at ε_l as CH5.4b2's candidate (or CH5.4a's × 1.5 for margin over
-all targets); (2) the form's tolerance part of the candidate; (3) the default unchanged here.
+all targets); (2) the form's tolerance part of the candidate; (3) the default unchanged here. Signed off
+2026-12-07, the user: "Q1-3 as recommended".

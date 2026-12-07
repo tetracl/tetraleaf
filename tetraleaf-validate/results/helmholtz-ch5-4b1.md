@@ -308,3 +308,6 @@ cannot change it. No Laplace path is touched.
 2. **The form's tolerance is part of the candidate.** CH5.4b2 verifies and makes the default the term and
    `DiagonalTolerance::Level` together (the roadmap's CH5.4b2 line already says so). Recommended: yes.
 3. **The default stays unchanged in CH5.4b1** (as planned). Recommended: yes.
+
+Signed off 2026-12-07, the user: "Q1-3 as recommended". CH5.4b2's candidate is the model with the form at ε_l,
+the form's tolerance part of it; the default is unchanged here.
