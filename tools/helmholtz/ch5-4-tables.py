@@ -84,8 +84,9 @@ def runs(path):
     return out
 
 
-def within(v):
-    return max(v[0], v[1]) <= 1 and max(v[2], v[3]) <= 100
+def within(v, margin=1.0):
+    """Within target (ℓ2 ≤ 1, box ≤ 100), or within `margin` of it (ℓ2 ≤ margin, box ≤ 100 margin)."""
+    return max(v[0], v[1]) <= margin and max(v[2], v[3]) <= 100 * margin
 
 
 def worst(rs):
@@ -119,34 +120,42 @@ def need(args):
     facs = sorted({int(r[1:]) for c in cases.values() for r in c if r.startswith("f")})
     head = ["default"] + [f"f{x}" for x in facs]
     print("| class | tree | Re kD | Im kD | " + " | ".join(f"{h}: ℓ2, box / ε (at ε)" for h in head)
-          + " | least f | default S | model | " + ("candidate S |" if candidate else ""))
-    print("| --- | --- | ---: | ---: | " + " | ".join("---" for _ in head) + " | ---: | ---: | ---: | "
+          + " | least f | least f, ε/2 | default S | model | " + ("candidate S |" if candidate else ""))
+    print("| --- | --- | ---: | ---: | " + " | ".join("---" for _ in head) + " | ---: | ---: | ---: | ---: | "
           + ("---: |" if candidate else ""))
     least = {}
     for (cls, tree, re_, im), by in sorted(cases.items()):
-        ok = [x for x in facs if f"f{x}" in by and len(by[f"f{x}"]) == len(EPS)
-              and all(within(v) for v in by[f"f{x}"].values())]
-        lf = ok[0] if ok else None
+        def least_f(margin):
+            ok = [x for x in facs if f"f{x}" in by and len(by[f"f{x}"]) == len(EPS)
+                  and all(within(v, margin) for v in by[f"f{x}"].values())]
+            return ok[0] if ok else math.inf
+
+        lf, lf_half = least_f(1.0), least_f(0.5)
         key = (re_, im)
-        prev = least.get(key, (0, []))
-        least[key] = (max(prev[0], lf if lf else math.inf), prev[1] + [f"{cls} {tree}"])
+        prev = least.get(key, (0, 0))
+        least[key] = (max(prev[0], lf), max(prev[1], lf_half))
         row = [cell(worst(by.get(h))) for h in head]
         tail = f" {scale(candidate, re_, im):.3g} |" if candidate else ""
         print(f"| {cls} | {tree} | {re_:g} | {im:g} | " + " | ".join(row)
-              + f" | {lf if lf else '> ' + str(facs[-1])} | {scale('default', re_, im):.3g} | "
+              + f" | {_f(lf, facs)} | {_f(lf_half, facs)} | {scale('default', re_, im):.3g} | "
               f"{model(re_, im):.3g} |" + tail)
     print()
-    print("| Re kD | Im kD | largest least f (over classes and trees) | default S | model | "
-          + ("candidate S | covered |" if candidate else ""))
-    print("| ---: | ---: | ---: | ---: | ---: | " + ("---: | --- |" if candidate else ""))
-    for (re_, im), (lf, _) in sorted(least.items()):
+    print("| Re kD | Im kD | largest least f (over classes and trees) | the same within ε/2 | default S | "
+          "model | " + ("candidate S | covers least f | covers ε/2's |" if candidate else ""))
+    print("| ---: | ---: | ---: | ---: | ---: | ---: | " + ("---: | --- | --- |" if candidate else ""))
+    for (re_, im), (lf, lf_half) in sorted(least.items()):
         tail = ""
         if candidate:
             s = scale(candidate, re_, im)
-            tail = f" {s:.3g} | {'yes' if s >= lf else common.bold('no', True)} |"
-        lf_cell = "> " + str(facs[-1]) if math.isinf(lf) else f"{lf:g}"
-        print(f"| {re_:g} | {im:g} | {lf_cell} | {scale('default', re_, im):.3g} | {model(re_, im):.3g} |"
-              + tail)
+            tail = (f" {s:.3g} | {'yes' if s >= lf else common.bold('no', True)} | "
+                    f"{'yes' if s >= lf_half else common.bold('no', True)} |")
+        print(f"| {re_:g} | {im:g} | {_f(lf, facs)} | {_f(lf_half, facs)} | {scale('default', re_, im):.3g} | "
+              f"{model(re_, im):.3g} |" + tail)
+
+
+def _f(lf, facs):
+    """A least f's cell: `> <largest f>` where none is within."""
+    return "> " + str(facs[-1]) if math.isinf(lf) else f"{lf:g}"
 
 
 def summary(dirs):
