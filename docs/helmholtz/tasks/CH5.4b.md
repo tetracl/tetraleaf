@@ -1,0 +1,149 @@
+# CH5.4b The term's verification and the default
+
+Started 2026-12-07 on `tbetcke/h-ch5-4b`. Roadmap: "CH5.4b The term's verification and the default" (CH5.4,
+"Complex k's degree term by the field's norm", added at the H5 gate, split into CH5.4a and CH5.4b on
+2026-12-07). Proposal: §10 CH5.1 (the acceptance complex k's degrees serve); §3.5 ("Complex k"), §5.6, §9.1, §2.
+Gate `docs/helmholtz/gates/H5.md` §1.8, §2; review `docs/reviews/2026-12-06-H5.md` M28, M29, A18, A19, B26.
+Builds on CH5.4a (`docs/helmholtz/tasks/CH5.4a.md`, report `tetraleaf-validate/results/helmholtz-ch5-4a.md`).
+
+## Goal
+Verify CH5.4a's signed-off candidate (`FieldNorm { rate: √3, size: √3/2 }` on CH5.1b's ramp, i.e.
+S = max(min(100, 10.4 Im kD), min(e^{1.5 Im kD}, 0.75 |k|D))) on everything CH5.4's *Done when* names beyond
+CH5.4a, time it against `CH5_1B_COMPLEX`, and make it complex k's default.
+
+## Acceptance (roadmap *Done when*)
+"the rest of CH5.4's *Done when* under CH5.4a's signed-off candidate: AVX2 added on the window; the ramp's
+ends; the random charges; the error the diagonal form adds (review A19), from CH5.4a §8's margin at 10⁻³
+(NEON W1, Re kD 500: f = 1000 misses where f = 300 passes); CH5.1b's runs repeated; the cost against
+`CH5_1B_COMPLEX` A B B A on random charges (B26); the scan to Im kD = 1,000 (M29) and the verified range
+stated; the candidate the default, proposal §3.5 and §5.6 amended."
+
+CH5.4's *Done when* for the parts named: "a rescan of the window Im kD 3–10 at Re kD 100–500 and of the
+ramp's ends (W1 at §9.1's N, the constant density and random charges, D1's six ε, AVX-512, AVX2 and NEON)
+within ε in ℓ2 and within §9.1's box bound, with the error the diagonal form adds reported (review A19)".
+
+Within target (§9.1, D1's range): relative ℓ2 of φ and ∇φ at the samples ≤ ε and the worst box ≤ 100 ε
+(`helmholtz_boxes`' measure). The diagonal form's added error is read against CH5.1c2's signed-off reading of
+`DIAGONAL_RATIO` (1.1× the form off, or the added error at most 0.1 ε).
+
+## Reading of "the ramp's ends"
+The candidate equals the default wherever the ramp is the larger: e^{1.5 Im kD} < 10.4 Im kD up to
+Im kD ≈ 2.05, so below that every output is the default's bit for bit (CH5.2 covered Im kD 0.1–1 under it,
+CH5.4a the window from 3). The ends are therefore where the candidate departs from the ramp, Im kD ≈ 2–3
+(run at 2.5), and where its size term passes the ramp's cap and keeps growing, Im kD ≥ 10 (CH5.1b's grid at
+10, 30, 100, 300, repeated here, and M29's 500 and 1,000).
+
+## Read first
+- `tetraleaf-validate/results/helmholtz-ch5-4a.md` §2, §5–§8; `docs/helmholtz/tasks/CH5.4a.md`.
+- `tetraleaf-validate/results/helmholtz-ch5-1b.md` §1, §6, §9; `tools/helmholtz/ch5-1b-runs.sh` (`grid`, `w1`).
+- `tetraleaf-validate/results/helmholtz-ch5-1c2.md` (the 1.1 ratio's reading), `helmholtz-ch5-2.md` §2 (the
+  weak cases), `tools/helmholtz/ch5-2-runs.sh` (`weak`).
+- `tetraleaf-exec/src/helmholtz/degree.rs` (`ComplexTerm`, `FieldNorm`, `CH5_1B_COMPLEX`, `DegreeRule`),
+  `tests/helmholtz/degree.rs`, `tests/helmholtz_fmm.rs` (`check_complex_pruning_default`).
+- `tools/helmholtz/ch5-4-runs.sh`, `ch5-4-tables.py`; `tools/helmholtz/ch2-1d3c2-runs.sh` (the A B B A order,
+  the quiet gate).
+
+## Changes
+- tetraleaf-exec `helmholtz::degree`: `CH5_4B_COMPLEX` (`CH5_1B_COMPLEX` with `norm: Some(FieldNorm
+  { rate: √3, size: √3/2 })`) and `FieldNorm::CH5_4B`; `DegreeRule::CH5_1B` (today's `CALIBRATED`, kept for
+  the runs before and after); `DegreeRule::CALIBRATED` takes `Scaled(CH5_4B_COMPLEX)`. Real k and Yukawa
+  unchanged bit for bit; complex k's outputs change only where Im kD > about 2.05. Module and item docs.
+  Public API: two constants and one rule constant added.
+- tetraleaf-exec `tests/helmholtz_fmm.rs` `check_complex_pruning_default`: the waves' term is
+  `CH5_4B_COMPLEX`, and the default's degrees at least `CH5_1B`'s.
+- tetraleaf-validate `helmholtz_accuracy`, `helmholtz_boxes`, `helmholtz_fmm3d`: `--rule ch5-1b`
+  (`DegreeRule::CH5_1B`, the default before CH5.4b), as the earlier rules are named. `Case::new` and
+  `Case::defaults` unchanged (the degree rule is `None` in both: the library's).
+- tetraleaf-exec `CLAUDE.md`: the builder's defaults line and the degree rule's feature line name
+  `CH5_4B_COMPLEX`.
+- `tools/helmholtz/ch5-4-runs.sh`: an `OLD` rule (`scaled:12,0.1,100`, `CH5_1B_COMPLEX` named, so that no
+  launch depends on the binary's default) and stages `ends`, `random`, `form`, `f1000`, `weak`, `time` (below);
+  `window` already takes `WINDOW_RULES`. `tools/helmholtz/ch5-4-tables.py` gains the modes the report needs
+  (the form's added error, the cost A B B A), on `common.py`.
+- Report `tetraleaf-validate/results/helmholtz-ch5-4b.md`.
+- After the sign-off: proposal §3.5 ("Complex k") and §5.6 amended inline "(amended at CH5.4b)", with an
+  Appendix A line.
+- No tetraleaf-plan change, no convention, no dependency.
+
+## Tests that prove it
+- `tests/helmholtz/degree.rs`: `CALIBRATED.complex` is `Scaled(CH5_4B_COMPLEX)`; `CH5_1B` is the old
+  `CALIBRATED` field for field; `CH5_4B_COMPLEX`'s S at points either side of its crossings, by hand
+  (Im kD 2 and 2.1, the size term at Re kD 30 + 300i); the default's degrees ≥ `CH5_1B`'s on the existing
+  grid of (Re kD, Im kD, ε, level), equal where Im kD ≤ 2, at Im k = 0 and on Yukawa.
+- `tests/helmholtz_fmm.rs` `check_complex_pruning_default` (2 and 4 ranks): the default's degrees and the
+  waves' term are the new term's, within the scenario's bound of the direct sum, the same on every rank.
+- tetraleaf-validate `tests/helmholtz_accuracy.rs` `check_defaults` unchanged (Case::defaults is the builder's).
+- The four Helmholtz MPI executables at 2 and 4 ranks; the rest of the suite unchanged.
+- FMM evidence (the trusted path the f64 direct sum, `helmholtz_boxes`): the machine runs below.
+- Pair evidence: CH5.4a's scans showed the candidate short of no level at ε or ε/2 on the window's worst
+  cases; `f1000` adds the deepest level's form at 10⁻³. The candidate only tightens ε_l, so its per-level
+  degrees are at least the default's everywhere (the degree test above).
+
+## Checks
+`/verify` (fmt; Clippy default, workspace all targets, `cargo +stable clippy`, `--features rustfft`; docs
+`-D warnings`; `cargo test` and `--workspace` at opt-level 1; the four Helmholtz MPI executables at 2 and 4
+ranks). Laplace protection: no Laplace path touched. `ch5-4-tables.py selftest`, `common.py selftest` if it
+changes, `shellcheck` and a `DRY_RUN` of every stage.
+
+## Machine runs
+Every launch `helmholtz_boxes`, one rank with every core, complex charges, gradients, `--m2l defaults
+--pruning default`, D1's six ε unless named, references cached per case (seeded from Kathleen's
+`runs/ch5-1b`, `ch5-2`, `ch5-4a` caches: the references read no class). Rules always named: OLD
+(`scaled:12,0.1,100`) and CAND (`norm:12,0.1,100,1.7320508,0.8660254`). Classes: AVX-512 (Kathleen
+`singlenode` 1 × 40, native; c11b-004, c11b-013 excluded), AVX2 (the same nodes, `P2P=avx2 CLASS=avx2`),
+NEON (locust 1 × 72, `uptime` first). Outputs at the root's `runs/ch5-4b/<class>`, archived to
+`~/projects/fmm-archive/<machine>/runs/ch5-4b/`.
+1. `window` (AVX2 only; AVX-512 and NEON ran in CH5.4a): W1 and W1@16, Re kD 100–500 × Im kD 3–10, OLD
+   and CAND. Decides: the window on the third class.
+2. `ends` (three classes): W1 and W1@16, the constant density, at Re kD 100–500 × Im kD 2.5 and Re kD 30,
+   100, 300, 500 × Im kD 500, 1,000 (M29), OLD and CAND. Decides: the ends and the verified range.
+3. `random` (three classes): W1, random charges, the window's and the ends' cases, OLD and CAND (A18's
+   over-solve under both). Decides: the random charges within target.
+4. `form` (three classes): W1 and W1@16 at the window's cases, CAND with `--diagonal off` (the form's
+   levels on RCR), beside the window's CAND runs (CH5.4a's for AVX-512 and NEON, stage 1's for AVX2).
+   Decides: the error the form adds, per class, against the 1.1 ratio's reading (A19).
+5. `f1000` (NEON): W1 at 500 + 6i, 7i, 8i, 10⁻³, under f = 1000, f = 300 and CAND, each with the form off
+   and on; and `--study m2l` at 500 + 7i under f = 1000. Decides: why a tighter ε_l gave a larger error
+   (CH5.4a §8), and whether the candidate needs a cap of S at large ε.
+6. CH5.1b's runs repeated (three classes): `RULES=CAND W1_RULES=CAND tools/helmholtz/ch5-1b-runs.sh <out>
+   grid w1` (W1@16, W2 and W2x100 at 10⁵ at Re kD 30–500 × Im kD 1–300; CH5.1a's W1 grid Re kD 10–500, both
+   densities): 110 launches per class. Decides: CH5.1b's acceptance under the new term.
+7. `weak` (AVX-512 and NEON): CH5.2's trees it alone ran under complex k, W2 at §9.1's N and W3 at 10⁶, at
+   its weakly damped k where the candidate departs from the default (Im kD ≥ 3: 30 + 3i, 100 + 3i, 100 + 10i,
+   300 + {3, 10, 30}i, 500 + {3, 10, 30, 50}i), both densities, CAND, `--diagonal off,default`. Decides:
+   CH5.2's verification (and the 1.1 ratio) under the new default on its own trees. AVX2 not run there; the
+   report says so.
+8. `time` (three classes; Kathleen one setting per launch, A B B A; locust with the quiet gate): W1 at §9.1's
+   N, random charges, at 100 + 5i, 300 + 5i, 500 + 5i, 500 + 10i, 500 + 30i, 500 + 100i, 30 + 300i ×
+   ε ∈ {10⁻³, 10⁻⁵, 10⁻⁸}, OLD against CAND, build plus one evaluation. Decides: the cost (B26).
+
+If stage 5 shows the form's error grows with the degree at small k a and the candidate's margin at 10⁻³
+rests on it, the report proposes a remedy for sign-off (a cap of S, or the form's own rule), and the
+default switch waits for it.
+
+## Constraints and risks
+- Constraint 1 (Laplace): no Laplace path. Constraint 2 (determinism) and 9 (a function of k, the domain
+  and ε, agreed over ranks): the term reads k and the radii only; checked at 2 and 4 ranks.
+- The five rules:
+  - Wider scope: the term tightens wherever S grows, beyond CH5.1b's cap from Im kD ≈ 10 (0.75 |k|D, 750 at
+    30 + 1000i). The cases earlier reports left out: the window on AVX2, the ends' Im kD 500–1,000 (M29),
+    W2 at §9.1's N and W3 under the new term (CH5.2's own trees). All in the runs.
+  - Pair and FMM evidence: CH5.4a's scans and stage 5 (pair side), stages 1–7 (FMM side).
+  - The worst case the record names: the constant density on W1's sphere (CH5.4a); W2 500 + 0.1i at 10⁻⁷
+    for the box (CH5.3; Im kD 0.1, below the crossover, unchanged bit for bit).
+  - A changed default re-opens calibrations (CH5.1b §9's list, CH5.4a §8): D8's waves and the raise (read
+    p_l and ε_l, unchanged in form; errors in stages 1–7); the diagonal form's time rule and the waves' cost
+    model (take p_l as input, not refitted; their errors in stage 4); CH5.1c2's damping factor and the 1.1
+    ratio (stages 4 and 7); CH5.2's weak-damping verification (stage 7); CH5.3's FMM3D comparison (ours
+    re-measured on CH5.1a's W1 grid in stage 6; FMM3D's side unchanged; the time ratio scaled by stage 8).
+    The report says for each whether it still binds.
+  - The machine class: the term reads no `Isa`, the tree depth and the form's time rule do; stages 1–4 and 6
+    on all three classes, stage 7 on two (named).
+- Risk: f = 1000's misses at 10⁻³ (CH5.4a §8) mean a tighter ε_l is not always more accurate; stage 5.
+- Risk: the size term's cost at strong damping (S up to 750); stage 8 times 30 + 300i and 500 + 100i.
+
+## Pending runs
+(filled in step 6)
+
+## Open questions
+(filled when they arise)
