@@ -7,15 +7,15 @@ Progress is logged in `docs/helmholtz/progress.md`; each task's plan is
 `docs/helmholtz/tasks/<ID>.md`; each milestone's gate report is
 `docs/helmholtz/gates/<milestone>.md`.
 
-Status (2026-12-08, CH5.4b2 in review): **H1, H2, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`,
+Status (2026-12-08, CH5.4b2 signed off): **H1, H2, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`,
 2026-11-19; `gates/H2.md`, 2026-12-04; `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H6.md`,
 2026-11-12). **H5's gate ran and H5 stays open** (`gates/H5.md`, review `docs/reviews/2026-12-06-H5.md`, #309):
 CH5.1–CH5.3 are merged and CH5.3's condition is met, but complex k's default misses ε on W1's constant density at
 Im kD ≈ 6–7 (∇φ at 10⁻⁵: 1.10 ε on AVX-512, 1.29 ε on NEON), and with pruning off the form returns NaN at
 Im kD ≥ 800. CH5.4a and CH5.4b1 (2026-12-07) measured the need, put the diagonal form's classes at the term's ε_l
-and chose the model's constants. CH5.4b2 (#312, 2026-12-08, draft for the sign-off on the default) verified them on
+and chose the model's constants. CH5.4b2 (#312, 2026-12-08, signed off) verified them on
 AVX-512, AVX2 and NEON (within target but for W1 at 30 + 1000i, NaN under both defaults, CH5.5's) at 1.00–1.10×
-the old default's cost, and makes them complex k's default. Next: CH5.4b2's sign-off, CH5.5 (item 18), then H5.G again; then CHA.7a (item 19), H8 (item 20) and H7
+the old default's cost, and makes them complex k's default (proposal §3.5, §3.6, §5.6 amended). Next: CH5.5 (item 18), then H5.G again; then CHA.7a (item 19), H8 (item 20) and H7
 (item 21). Eight H4 tasks stay open off the list, and so do CH4.9c, CH6.1i, CH2.3e, CH2.3g, CH2.3h, CH2.1d3d and CH2.1d3c3. The project was renamed tetraleaf on 2026-11-21. HR, H0, H5, H7, H8
 and H9 are open; of H0, CH0.4, CH0.6 and CH0.9
 are done, and of H7, CH7.5a–c. The history of this line until H6.G is in
@@ -1019,8 +1019,8 @@ its progress entry (`docs/helmholtz/progress.md`), and in this file's history (`
   (`DiagonalTolerance::Level`) the default: within target on AVX-512, AVX2 and NEON (window on AVX2, ends to
   Im kD 1,000, random charges, CH5.1b's and CH5.2's runs; the form adds ≤ 0.006 ε) but W1 at 30 + 1000i (NaN under
   both defaults, CH5.5); the old default's 145 ε box at Im kD 1,000, 10⁻⁸ gone; 1.00–1.10× the cost.
-  `tetraleaf-validate/results/helmholtz-ch5-4b2.md`. *Sign-off:* pending (the report's §12: the default, §3.5,
-  §3.6 and §5.6 amended, the verified range).
+  `tetraleaf-validate/results/helmholtz-ch5-4b2.md`. *Sign-off:* signed off 2026-12-08: "Q1-3 as recommended" (the
+  default; proposal §3.5, §3.6 and §5.6 amended; the verified range, W1 at 30 + 1000i to CH5.5).
 - [ ] **CH5.5 Complex k's f64 range on the diagonal form's levels.** Added on 2026-12-07 at the H5 gate (its finding
   G1, `gates/H5.md` §1.8; the user: "Accept all (Recommended)"). With pruning off (`Pruning::Off`, or a larger θ_D)
   W1@16 with the constant density at 30 + 800i and 30 + 1000i returns NaN at every ε, silently: the diagonal form

@@ -402,6 +402,18 @@ gives 52–73 where the model asks 125–250, and W1's constant density misses �
 500 + 7i on AVX-512, 1.09 and 1.29 ε at 500 + 6i and 7i on NEON; `docs/helmholtz/gates/H5.md` §1.8), which
 CH5.4 is to mend. The verified range is Re kD ≤ 500 with Im kD to 300 on the grids, and Im kD = 1,000 on W1@16 at
 Re kD = 30 with pruning on (the default).
+(Amended at CH5.4b2.) The default since CH5.4b2 (`CH5_4B_COMPLEX`, `FieldNorm::MODEL`) takes the field's norm
+into S: ε_l = ε min(1, e^{0.10 Im(k) a_l} / S), S = max(min(100, max(1, 12 Im(k) a₀)), min(e^{Im kD}, |k|D/2)),
+with D the side of the domain's cube. S is CH5.1b's ramp up to Im kD ≈ 3.65 and the larger of the ramp and the
+norm's factor beyond it (the ramp's cap stays the larger wherever |k|D < 200); `DegreeRule::CH5_1B` keeps CH5.1b's
+term. With the diagonal form's classes at the same ε_l (Section 3.6) it is within target on AVX-512, AVX2 and NEON
+on the window that CH5.1b's ramp missed (Re kD 100–500 × Im kD 1–10, W1 and W1@16, both densities, D1's six ε;
+CH5.4a, CH5.4b1), at the ends to Im kD = 1,000, on random charges and on CH5.1b's and CH5.2's runs; it removes
+the old term's worst box of 130–145 ε on W1@16 at Im kD = 1,000 and 10⁻⁸ (62 ε), and costs 1.00–1.10× the old
+default in build and one evaluation (geometric mean per ε and machine class; at most 1.21× on one case;
+`tetraleaf-validate/results/helmholtz-ch5-4b2.md`). The verified range is Re kD ≤ 500 with Im kD to 300 on the
+grids and to 1,000 on W1 (§9.1's N) and W1@16 with pruning on, except W1 at 30 + 1000i, where level 2 takes the
+diagonal form under strong damping and returns NaN under the old and the new term alike (CH5.5's).
 On densities whose field does not cancel (random charges) the term over-solves by 10²–10³× in ε (review
 2026-12-06, A18); `DegreeRule::CH2_3D2` is the opt-out.
 
@@ -582,7 +594,12 @@ bandwidth stays 2P − 2.
 
 - class c on level l uses the diagonal form if E(l, c) ≤ θ ε and the diagonal form is
   faster than RCR for that class on that level (CH4.3). θ = 1/2 and C_T, C₀ as above
-  (S6; CH4.3 confirms them in the full FMM).
+  (S6; CH4.3 confirms them in the full FMM). On complex k the class is tested at θ ε_l, the
+  level's tolerance of the degrees' complex-k term (Section 3.5; `DiagonalTolerance::Level`, the
+  default since CH5.4b2, `Fmm` the test at θ ε): tested at ε, the form added up to 0.216 ε on
+  AVX-512 and 0.542 ε on NEON in the window CH5.4 mended (`helmholtz-ch5-4b1.md` §3), at ε_l at
+  most 0.006 ε on every machine class (`tetraleaf-validate/results/helmholtz-ch5-4b2.md` §6;
+  amended at CH5.4b2).
 - every other class uses RCR, which is correct on every level;
 - a level converts to signatures only if some class passes and the level is faster that way,
   conversions included, with its signature scratch within the node budget (Section 7);
@@ -967,7 +984,11 @@ these degrees (CH5.1c2), and the FMM is within target on weakly damped cases (η
 30–500, Im kD 0.1–50; W1, W2, W3; both densities; D1's six ε; three machine classes) with no rule changed
 (amended at CH5.2), except W1's constant density at Im kD ≈ 6–7 (Re kD = 500, ∇φ at 10⁻⁵: 1.10 ε on AVX-512,
 1.29 ε on NEON), which no grid ran and CH5.4 is to mend; with pruning off (a public setting) the form can reach a
-strongly damped level and return NaN at Im kD ≥ 800 (CH5.5; amended at the H5 gate).
+strongly damped level and return NaN at Im kD ≥ 800 (CH5.5; amended at the H5 gate). Since CH5.4b2 the term's
+tolerance also reads the field's norm, min(e^{Im kD}, |k|D/2), and the diagonal form's classes are tested at the
+same ε_l (Sections 3.5 and 3.6): the window's misses are mended on three machine classes. The NaN is reachable
+under the defaults too, on W1 at 30 + 1000i (§9.1's N), where the leaves stop the pruning at level 2; CH5.5
+guards such levels (amended at CH5.4b2).
 
 ### 5.7 P2P
 
@@ -2398,6 +2419,13 @@ these.
   and `CH2_3D2` the opt-out); Section 3.6, "The bound", and Section 9, item 2 (C4: ≤ 2E on S6's placements, up
   to about 2.3 E at the farthest corners); Section 9.1 (C5: the two box measures named, a gate reads the one it
   names, real k's W2 at 86.5 ε in the measure as defined).
+- **Amended at CH5.4b2, 2026-12-08** (`tetraleaf-validate/results/helmholtz-ch5-4b2.md` §12; PR #312, its
+  questions 1–3, signed off by the user, "Q1-3 as recommended"): Section 3.5, "Calibrated" (the default's
+  complex-k term with the field's norm in S, `CH5_4B_COMPLEX`; the evidence on three machine classes, the cost and
+  the verified range, W1 at 30 + 1000i left to CH5.5); Section 3.6, "The rule" (on complex k a class is tested at
+  θ ε_l, `DiagonalTolerance::Level`); Section 5.6 (the window's misses mended; the NaN reachable under the
+  defaults, CH5.5's). Question 1 (the default) is the code of PR #312; question 3 (the verified range) is in
+  Section 3.5.
 
 ## Appendix B. The stability check behind Section 3.6
 

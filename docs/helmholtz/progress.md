@@ -7206,10 +7206,10 @@ request, using this template:
   `-D warnings`; at opt-level 1 `cargo test` (1,587 passed) and `--workspace` (1,631); `run-mpi-tests.sh` at 2 and 4
   ranks; tetraleaf-exec's `helmholtz` executable at opt-level 0 204 s (load 11–15); `ch5-4b2-tables.py selftest`;
   `shellcheck`. CI green. Self-review: nothing blocking; minor findings fixed (plan, "Open questions").
-- Decisions: questions for sign-off in the report's §12: (1) the default (the term and `Level`); (2) proposal §3.5,
-  §3.6 and §5.6 amended; (3) the verified range, W1 at 30 + 1000i left to CH5.5.
+- Decisions: the report's §12 signed off 2026-12-08, "Q1-3 as recommended": (1) the default (the term and
+  `Level`); (2) proposal §3.5, §3.6 and §5.6 amended inline, Appendix A's line; (3) the verified range, W1 at
+  30 + 1000i left to CH5.5.
 - Laplace: not touched (tetraleaf-exec's `helmholtz` module and tests, tetraleaf-validate, scripts); `mpi_exec`,
   `mpi_threading`, `invariance` pass at 2 and 4 ranks.
-- Follow-ups: CH5.5 (its line's Also: the NaN under the defaults at W1 30 + 1000i); the proposal's amendments after
-  the sign-off. `helmholtz_accuracy` (form's tolerance) and `helmholtz_fmm3d` (rule) cannot name the old default:
+- Follow-ups: CH5.5 (its line's Also: the NaN under the defaults at W1 30 + 1000i). `helmholtz_accuracy` (form's tolerance) and `helmholtz_fmm3d` (rule) cannot name the old default:
   added by the first task that needs it (report §11).

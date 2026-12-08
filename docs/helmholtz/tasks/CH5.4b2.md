@@ -264,7 +264,8 @@ All with the binary and script frozen at 61b2bccd in `runs/ch5-4b2/bin/`; every 
   AVX-512 then AVX2, node-c11a-115; locust with `GATE=1`), the form's tolerance alone (the report's §8).
 
 ## Open questions
-- **For sign-off (the report's §12):** (1) the default: `CH5_4B_COMPLEX` with `DiagonalTolerance::Level`
+- **Signed off 2026-12-08** (the user: "Q1-3 as recommended"); proposal §3.5, §3.6 and §5.6 amended with
+  Appendix A's line. The questions were (the report's §12): (1) the default: `CH5_4B_COMPLEX` with `DiagonalTolerance::Level`
   (recommended), or the old default kept; (2) the proposal's amendments of §3.5, §3.6 and §5.6 (recommended);
   (3) the verified range of the report's §9, W1 at 30 + 1000i (NaN, silently, under both defaults) left to CH5.5
   (recommended).

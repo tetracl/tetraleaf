@@ -346,6 +346,8 @@ the leaf level stops the pruning here. It is not this task's change; CH5.5's roa
 
 ## 12. Questions for sign-off
 
+Signed off 2026-12-08 (the user: "Q1-3 as recommended"); the proposal is amended (§3.5, §3.6, §5.6, Appendix A).
+
 1. **The default.** Complex k's default becomes `CH5_4B_COMPLEX` with `DiagonalTolerance::Level` (this branch).
    Recommended: yes. Alternative: keep `CH5_1B_COMPLEX` with the form at ε (the old default; its ends miss the box at
    Im kD 1,000, §3, and the window at 500 + 6i–7i, the H5 gate).
