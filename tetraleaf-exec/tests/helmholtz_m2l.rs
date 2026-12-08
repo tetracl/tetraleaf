@@ -1784,13 +1784,17 @@ fn check_diagonal_damping(scenario: &Scenario, comm: &SimpleCommunicator) -> usi
 }
 
 /// Complex k's f64 range on the form's levels (Helmholtz CH5.5, the H5 gate's G1), on
-/// [`range_scenario`] (level 2: k̂ = 3.75 + 125i, where e^{ik̂|t|} underflows on 25 classes): under
-/// the library's defaults (and with the time rule at free form costs), under Rotation with pruning off and the form by the rule (S6's factor, the
-/// default) and the same under the factor of the radii, every output finite and within the
-/// scenario's bound of the direct sum, 2 threads and the one-rank FMM bit for bit. S6's factor takes
-/// no class on any level (before CH5.5 the bound read its floor C₀ u there and the output was NaN); the
-/// radii's takes some on a level of the tree (the transfer functions finite since CH5.5; NaN before).
-/// Returns the levels on the form under the radii's factor, summed over the settings that take it.
+/// [`range_scenario`] (level 2: k̂ = 3.75 + 125i, where e^{ik̂|t|} underflows on 25 classes), four
+/// settings: the library's defaults; the defaults with the time rule at free form costs (the
+/// defaults' route to the form wherever the bound allows it); Rotation with pruning off and the form
+/// by the rule under S6's factor (the default); the same under the factor of the radii. Each: level 2
+/// in the tree and not pruned (the rule judges it), every output finite, φ and ∇φ within the
+/// scenario's bound in relative ℓ2 against the direct sum over every rank's sources, 2 threads and
+/// the one-rank FMM bit for bit. S6's factor takes no class on any level; the radii's takes level 2
+/// with its farthest class (|t| = 2√27, Im k̂|t| = 1,299: its table from the series formed without
+/// e^{Im z}). Before CH5.5 the second, third and fourth settings returned NaN (the bound at its floor
+/// C₀ u, the tables 0 · ∞); the first keeps level 2 on RCR by the time rule with or without CH5.5.
+/// Returns the levels on the form under the radii's factor.
 fn check_diagonal_range(scenario: &Scenario, comm: &SimpleCommunicator) -> usize {
     let kind = scenario.charges;
     let inputs = Inputs::new(scenario, 1, comm);
@@ -1799,8 +1803,8 @@ fn check_diagonal_range(scenario: &Scenario, comm: &SimpleCommunicator) -> usize
         .charges(scenario.charges)
         .gradients(scenario.gradients)
         .domain(PhysicalBox::new([0.0, 0.0, 0.0, 1.0, 1.0, 1.0]));
-    // The time rule at free form costs: the defaults' route to the form wherever the bound allows it
-    // (W1 at §9.1's N took level 2 so under the defaults, CH5.4b2; this smaller tree keeps it on RCR).
+    // The time rule at free form costs: W1 at §9.1's N (7,162 points) took level 2 to the form under
+    // the defaults (CH5.4b2); on this smaller tree the time rule keeps it on RCR at the default costs.
     let free = defaults.clone().diagonal_costs(Some(DiagonalCosts {
         s2f: [0.0, 0.0],
         f2r: [0.0, 0.0],
@@ -1829,6 +1833,12 @@ fn check_diagonal_range(scenario: &Scenario, comm: &SimpleCommunicator) -> usize
             .map(|l| fmm.operator().diagonal_classes(l).map_or(0, |c| c.len()))
             .collect();
         let pruned = fmm.pruned_levels();
+        let level_2 = fmm.operator().diagonal_classes(2).unwrap_or_default();
+        assert!(
+            fmm.nlevels() > 2 && pruned <= 2,
+            "{what}: level 2 not judged by the rule ({} levels, {pruned} pruned)",
+            fmm.nlevels()
+        );
         drop(fmm);
         let finite = bits(&output)
             .into_iter()
@@ -1852,6 +1862,11 @@ fn check_diagonal_range(scenario: &Scenario, comm: &SimpleCommunicator) -> usize
                 "{what}: S6's factor took classes {form:?}"
             );
         } else {
+            let farthest = tetraleaf_ref::helmholtz::diagonal::classes().len() - 1;
+            assert!(
+                level_2.contains(&farthest),
+                "{what}: level 2's classes {level_2:?} without the farthest"
+            );
             levels_on_the_form += form.iter().filter(|&&c| c > 0).count();
         }
         let (fmm, threaded) = run(&settings.clone().threads(2), &inputs, kind, comm);

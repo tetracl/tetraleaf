@@ -311,7 +311,7 @@ mod tests {
     /// Helmholtz CH5.5, the H5 gate's G1: the transfer function of the farthest class at k̂ = 3.75 +
     /// 125i (W1's level 2 at kD = 30 + 1000i), p = 15, |t| = 2√27 (Im z = 1299), is finite at every
     /// sample (NaN before CH5.5) and equals Σ (2l + 1) iˡ ĥₗ Pₗ(ŝ · t̂) from `tetraleaf_math`'s
-    /// ĥₗ = e^{Im z} hₗ (an independent f64 implementation) within 10⁻¹² of Σ |cₗ|; so does the
+    /// ĥₗ = e^{Im z} hₗ (an independent f64 implementation) within 10⁻¹² of max |cₗ|; so does the
     /// nearest class's (|t| = 4, Im z = 500, below the threshold, the form before CH5.5).
     #[test]
     fn the_transfer_function_at_strong_damping() {
@@ -334,7 +334,7 @@ mod tests {
             let c: Vec<Complex<f64>> = (0..=2 * p)
                 .map(|l| h[l] * i_pow[l % 4] * (2 * l + 1) as f64)
                 .collect();
-            let scale: f64 = c.iter().map(|c| c.norm()).sum();
+            let scale = c.iter().map(|c| c.norm()).fold(0.0, f64::max);
             let n = grid.azimuths();
             for (index, got) in transfer.samples().iter().enumerate() {
                 let s = grid.direction_dd(index / n, index % n);
