@@ -33,7 +33,11 @@ jobs:
       # cargo-upgrades builds its HTTP client with TLS only on aarch64 macOS; without
       # `native-tls` every crates.io lookup fails on Linux ("scheme is not http").
       - name: Install cargo-upgrades
-        run: cargo install cargo-upgrades --locked --features native-tls
+        # Pinned (Helmholtz CHA.15): the toolchain is rust-toolchain.toml's, and a newer
+        # release could need a newer compiler.
+        run: cargo install cargo-upgrades --version "$CARGO_UPGRADES_VERSION" --locked --features native-tls
+        env:
+          CARGO_UPGRADES_VERSION: "3.1.0"
 
       - name: Check if dependencies are up-to-date
         run: .github/scripts/dependency-check.sh
