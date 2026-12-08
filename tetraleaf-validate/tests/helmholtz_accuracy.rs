@@ -937,20 +937,22 @@ fn check_defaults(world: &SimpleCommunicator) {
 /// [`check_defaults`] where real k cannot see half of what [`Case::defaults`] sets (Helmholtz
 /// CHA.15; review 2026-12-08, T9): `pruning: None` (the library prunes complex k by Im k and
 /// Yukawa by κ) and `diagonal_tolerance: None` (the level's tolerance, which also sets complex k's
-/// degree term) give the same bits as `Case::new`'s named settings at 30 + 0i. Three cases, each
-/// the smallest the task's sweep found to reach its setting on the M6 (`docs/helmholtz/tasks/CHA.15.md`),
-/// hold [`Case::defaults`] bit for bit to `HelmholtzFmmBuilder::new` with nothing else set, within
-/// ε of the direct sum, and show that `Case::new`'s value of the setting gives other bits: the
-/// form tolerance on W1 at 3,000 points at 60 + 20i; the pruning on W1 at kD = 60 + 300i and on
-/// Yukawa at 50,000 points at κD = 300, each pruning a level that holds V pairs. Each takes its
+/// degree term) give the same bits as `Case::new`'s named settings at 30 + 0i. Three cases hold
+/// [`Case::defaults`] bit for bit to `HelmholtzFmmBuilder::new` with nothing else set, within ε of
+/// the direct sum, and show that `Case::new`'s value of the setting gives other bits: the form
+/// tolerance on W1's sphere at 20,000 points at kD = 100 + 10i; the pruning at 50,000 points at
+/// 60 + 300i and on Yukawa at κD = 300, each pruning a level that holds V pairs. The task's sweep
+/// (`docs/helmholtz/tasks/CHA.15.md`, "Results") chose them to reach their settings on NEON and
+/// under x86's leaf size and costs (the library's leaf size, V, W, X and form costs depend on the
+/// machine class; smaller trees reached them on NEON only). Each takes its
 /// degree term (complex k's, Yukawa's) by the library's rule. The damping factor's default is
 /// `Case::new`'s S6, held by [`check_defaults`]' assertion on the row, not by bits.
 fn check_defaults_damped(world: &SimpleCommunicator) {
     use tetraleaf_exec::helmholtz::{DiagonalTolerance, Pruning};
     let (epsilon, threads) = (1e-6, 2);
     let tolerance = Case::defaults(
-        Workload::W1n { n: 3000 },
-        (60.0, 20.0),
+        Workload::W1n { n: 20000 },
+        (100.0, 10.0),
         Degrees::Tolerance(epsilon),
     );
     let row = defaults_identity(&tolerance, epsilon, threads, world);
@@ -971,7 +973,11 @@ fn check_defaults_damped(world: &SimpleCommunicator) {
     );
     yukawa.charges = ChargeKind::Real;
     for pruned in [
-        Case::defaults(Workload::W1, (60.0, 300.0), Degrees::Tolerance(epsilon)),
+        Case::defaults(
+            Workload::W1n { n: 50000 },
+            (60.0, 300.0),
+            Degrees::Tolerance(epsilon),
+        ),
         yukawa,
     ] {
         let row = defaults_identity(&pruned, epsilon, threads, world);
@@ -1004,9 +1010,17 @@ fn changes_bits(case: &Case, defaults: &Row, threads: usize, world: &SimpleCommu
     let oracle = Oracle::sharded(complex_k(case), &problem, true, threads, world);
     let row = run(case, &problem, &oracle, threads, world).expect("the FMM runs");
     assert_ne!(
-        row.checksum, defaults.checksum,
-        "at k = {:?} pruning {:?}, form tolerance {:?} change no bit",
-        case.k, case.pruning, case.diagonal_tolerance
+        row.checksum,
+        defaults.checksum,
+        "at k = {:?} pruning {:?}, form tolerance {:?} change no bit (ISA {:?}; pruned {}, form \
+         classes {:?}, V pairs {:?})",
+        case.k,
+        case.pruning,
+        case.diagonal_tolerance,
+        Isa::detect(),
+        defaults.pruned_levels,
+        defaults.diagonal_classes,
+        defaults.v_pairs
     );
 }
 
