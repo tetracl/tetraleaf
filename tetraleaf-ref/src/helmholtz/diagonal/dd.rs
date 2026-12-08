@@ -373,10 +373,22 @@ impl Div for Cdd {
 /// hₗ₊₁ = (2l + 1)/z hₗ − hₗ₋₁ from h₀ = −i e^{iz}/z and h₁ = −e^{iz}(z + i)/z², stable for
 /// the dominant solution (S7's `radial::hankel` without its power scale).
 pub(crate) fn hankel(z: Cdd, out: &mut [Cdd]) {
+    hankel_from((Cdd::I * z).exp(), z, out);
+}
+
+/// e^{Im z} hₗ(z) for l = 0..out.len(): [`hankel`]'s recursion from e^{i Re z} in place of e^{iz}
+/// (hₗ(z) is e^{iz} times a polynomial in 1/z, so the common factor's modulus e^{−Im z} drops
+/// out; Helmholtz CH5.5). Finite where e^{iz} underflows (Im z ≳ 745) and where its low part
+/// leaves the normal range first (Im z ≳ 634, double-double's precision lost).
+pub(crate) fn hankel_damped(z: Cdd, out: &mut [Cdd]) {
+    hankel_from((Cdd::I * Cdd::new(z.re, Dd::ZERO)).exp(), z, out);
+}
+
+/// [`hankel`]'s recursion with e in place of e^{iz}.
+fn hankel_from(e: Cdd, z: Cdd, out: &mut [Cdd]) {
     if out.is_empty() {
         return;
     }
-    let e = (Cdd::I * z).exp();
     out[0] = -(Cdd::I * e) / z;
     if out.len() == 1 {
         return;

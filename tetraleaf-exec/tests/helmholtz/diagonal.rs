@@ -458,6 +458,53 @@ fn the_damping_factor_of_the_rule() {
     );
 }
 
+/// Strong damping (Helmholtz CH5.5, the H5 gate's G1): at kD = 30 + 1000i on the unit cube (level 2:
+/// k̂ = 3.75 + 125i) the rule under S6's factor takes no class on any level at any of D1's
+/// tolerances, by either build, and the operator holds no level of the form; before CH5.5 the bound
+/// underflowed to its floor on level 2's 25 classes with Im k̂|t| > 745 and the rule took them (NaN
+/// in the FMM). Under the factor of the radii the far classes pass, by finite bounds.
+#[test]
+fn the_rule_at_strong_damping() {
+    let k = Wavenumber::new(30.0, 1000.0).unwrap();
+    let p = degrees(&k, EPSILON);
+    assert_eq!(k_hat(&k, 2), Complex::new(3.75, 125.0));
+    for build in [TransferBuild::Direct, TransferBuild::Interpolated] {
+        for (l, &p_l) in p.iter().enumerate().skip(2) {
+            let k_l = k_hat(&k, l);
+            for epsilon in [1e-3, 1e-4, 1e-5, 1e-6, 1e-7, 1e-8] {
+                let s6 = diagonal_rule_classes::<f64>(p_l, k_l, epsilon, build, DampingFactor::S6);
+                assert!(s6.is_empty(), "{build:?}, level {l}, ε {epsilon}: {s6:?}");
+                let radii =
+                    diagonal_rule_classes::<f64>(p_l, k_l, epsilon, build, DampingFactor::RADII);
+                assert!(
+                    l != 2 || radii.contains(&(classes().len() - 1)),
+                    "{build:?}, level {l}, ε {epsilon}: {radii:?}"
+                );
+            }
+            let bounds =
+                class_bounds_damped(p_l, k_l, build.bound_constants(false), DampingFactor::RADII);
+            assert!(
+                bounds.iter().all(|e| e.is_finite()),
+                "level {l}: {bounds:?}"
+            );
+        }
+        let op = operator::<f64>(
+            k,
+            ChargeKind::Complex,
+            1,
+            HelmholtzDiagonal::Tolerance(EPSILON),
+        )
+        .with_diagonal_build(build);
+        for l in 0..LEVELS {
+            assert!(
+                op.diagonal_classes(l).is_none_or(|c| c.is_empty()),
+                "{build:?}, level {l}: {:?}",
+                op.diagonal_classes(l)
+            );
+        }
+    }
+}
+
 #[test]
 fn no_level_where_the_rule_does_not_apply() {
     let k = Wavenumber::new(40.0, 0.0).unwrap();

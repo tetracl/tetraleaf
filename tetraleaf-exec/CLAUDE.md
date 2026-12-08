@@ -222,7 +222,9 @@ module docs `helmholtz::operator` unless named):
 - Pruning and the regimes D, L, H (CH2.3a, CH2.3c; complex k CH5.1a): "Pruning"; `helmholtz::pruning`;
   `tests/helmholtz/pruning.rs`, `check_pruning` (`helmholtz_common/checks.rs`: Yukawa's and complex k's),
   `check_complex_pruning_default`.
-- f64 range (CH2.3b): `tests/helmholtz/range.rs`, `check_errors`.
+- f64 range (CH2.3b): `tests/helmholtz/range.rs`, `check_errors`. The diagonal form under strong damping
+  (CH5.5; the bound and transfer series in `tetraleaf_ref::helmholtz::diagonal`): `the_rule_at_strong_damping`,
+  `check_diagonal_range` (`helmholtz_m2l`).
 
 ## Threads and BLAS
 - rayon over the targets of a level call, in a pool owned by the FMM, opt-in (`threads`, default 1);

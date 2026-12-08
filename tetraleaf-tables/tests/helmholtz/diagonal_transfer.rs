@@ -319,6 +319,34 @@ fn class_bounds_under_a_damping_factor() {
     }
 }
 
+/// Strong damping (Helmholtz CH5.5, the H5 gate's G1: W1's level 2 at kD = 30 + 1000i, k̂ = 3.75 +
+/// 125i, p = 15): under S6's factor no class passes the rule at any of D1's tolerances (every bound
+/// above 10⁻³, none NaN; before CH5.5 the 25 classes with Im k̂|t| > 745 read the floor C₀ u), and
+/// the tables of all 34 classes, direct and interpolated, are finite at every sample (NaN before), the
+/// factor of the radii taking the far classes legitimately.
+#[test]
+fn the_bounds_and_tables_at_strong_damping() {
+    let (p, k) = (15, C::new(3.75, 125.0));
+    for constants in [BoundConstants::F64, BoundConstants::F64_INTERPOLATED] {
+        for (c, e) in class_bounds(p, k, constants).into_iter().enumerate() {
+            assert!(!e.is_nan() && e > 1e-3, "class {c}: E = {e}");
+        }
+        let radii = class_bounds_damped(p, k, constants, DampingFactor::RADII);
+        assert!(radii.iter().all(|e| e.is_finite()), "{radii:?}");
+        assert!(radii[CLASS_COUNT - 1] <= THETA * 1e-8, "{radii:?}");
+    }
+    for build in [TransferBuild::Direct, TransferBuild::Interpolated] {
+        let tables = DiagonalM2l::<f64>::build_by(p, k, &ALL, build, &Serial);
+        for c in 0..CLASS_COUNT {
+            let samples = tables.class_samples(c).unwrap();
+            assert!(
+                samples.iter().all(|w| w.re.is_finite() && w.im.is_finite()),
+                "{build:?}, class {c}"
+            );
+        }
+    }
+}
+
 // ---------------------------------------------------------------------------------------
 // The acceptance: against RCR on the same class within E(l, c).
 

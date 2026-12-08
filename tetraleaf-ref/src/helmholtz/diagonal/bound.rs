@@ -2,6 +2,8 @@
 
 use tetraleaf_math::Complex;
 
+use super::DAMPING_FACTORED_FROM;
+
 /// The constants of the bound E of proposal §3.6 for one way of building T and one
 /// working precision (spike S6, `spikes/diagonal/SPIKE_REPORT.md` §3, §5 and §7; signed off
 /// at CH0.6).
@@ -82,7 +84,10 @@ pub const THETA: f64 = 0.5;
 ///
 /// The Hankel term is formed in log space (S6's `log10_term`: the upward recursion in f64,
 /// rescaled by 10⁻²⁰⁰ when it grows), so E is finite, or +∞, where hⱼ leaves the exponent
-/// range. It depends on k, the level, p and the class alone (constraint 9).
+/// range; from Im(k)|t| = 600 the modulus e^{−Im(k)|t|} of hⱼ's common factor e^{ik|t|} is kept in
+/// log space too (Helmholtz CH5.5), so a strongly damped class's E is its true size, far above any
+/// tolerance under S6's factor, where e^{ik|t|} underflowed before and E read its floor C₀ u. It
+/// depends on k, the level, p and the class alone (constraint 9).
 ///
 /// ```
 /// use tetraleaf_math::Complex;
@@ -148,10 +153,19 @@ pub fn bound_damped(
         + constants.c_0 * constants.unit_roundoff
 }
 
-/// log₁₀ of |z| max_{j ≤ l_max} (2j + 1)|hⱼ(z)|.
+/// log₁₀ of |z| max_{j ≤ l_max} (2j + 1)|hⱼ(z)|, finite for every finite z ≠ 0 (hⱼ(z) is e^{iz}
+/// times a polynomial in 1/z, so the upward recursion from h₀ and h₁ carries e^{iz} as a common
+/// factor; from [`DAMPING_FACTORED_FROM`] its modulus is kept in log space).
 fn log10_hankel_term(z: Complex<f64>, l_max: usize) -> f64 {
     let i = Complex::new(0.0, 1.0);
-    let e = (i * z).exp();
+    let (e, damping) = if z.im < DAMPING_FACTORED_FROM {
+        ((i * z).exp(), 0.0)
+    } else {
+        (
+            Complex::new(0.0, z.re).exp(),
+            -z.im * core::f64::consts::LOG10_E,
+        )
+    };
     let mut h0 = -(i * e) / z;
     let mut h1 = -(e * (z + i)) / (z * z);
     let mut offset = 0.0f64; // the h are 10^offset times the values kept
@@ -170,7 +184,7 @@ fn log10_hankel_term(z: Complex<f64>, l_max: usize) -> f64 {
             offset += 200.0;
         }
     }
-    best + z.norm().log10()
+    best + z.norm().log10() + damping
 }
 
 #[cfg(test)]
@@ -199,6 +213,125 @@ mod tests {
         );
         let far = log10_hankel_term(Complex::new(5.0, 0.0), 600);
         assert!(far.is_finite() && far > 400.0);
+    }
+
+    /// log₁₀ of |z| max (2j + 1)|hⱼ(z)| from `tetraleaf_math`'s ĥⱼ = e^{Im z} hⱼ (an independent f64
+    /// implementation, finite at any damping), the modulus e^{−Im z} added in log space.
+    fn log10_term_from_math(z: Complex<f64>, l_max: usize) -> f64 {
+        let mut h = vec![Complex::new(0.0, 0.0); l_max + 1];
+        tetraleaf_math::radial::hankel_h(z, 1.0, &mut h, None);
+        let best = (0..=l_max)
+            .map(|j| ((2 * j + 1) as f64 * h[j].norm()).log10())
+            .fold(f64::NEG_INFINITY, f64::max);
+        best + z.norm().log10() - z.im * core::f64::consts::LOG10_E
+    }
+
+    /// The term as formed before Helmholtz CH5.5, from e^{iz} whole at every z.
+    fn log10_term_before(z: Complex<f64>, l_max: usize) -> f64 {
+        let i = Complex::new(0.0, 1.0);
+        let e = (i * z).exp();
+        let mut h0 = -(i * e) / z;
+        let mut h1 = -(e * (z + i)) / (z * z);
+        let mut offset = 0.0f64;
+        let mut best = h0.norm().log10();
+        if l_max >= 1 {
+            best = best.max((3.0 * h1.norm()).log10());
+        }
+        for l in 1..l_max {
+            let h2 = h1 * (2 * l + 1) as f64 / z - h0;
+            h0 = h1;
+            h1 = h2;
+            best = best.max(((2 * l + 3) as f64 * h1.norm()).log10() + offset);
+            if h1.norm() > 1e200 {
+                h0 *= 1e-200;
+                h1 *= 1e-200;
+                offset += 200.0;
+            }
+        }
+        best + z.norm().log10()
+    }
+
+    /// Helmholtz CH5.5: below `DAMPING_FACTORED_FROM` the term is the form before CH5.5 bit for bit;
+    /// from it the term is finite at any damping and agrees with `tetraleaf_math`'s Hankel functions
+    /// (where the old form underflowed to −∞ from Im z ≈ 745), and the two forms agree at the
+    /// threshold, where both are finite.
+    #[test]
+    fn the_hankel_term_at_strong_damping() {
+        for &z in &[
+            Complex::new(7.5, 0.3),
+            Complex::new(15.0, 500.0),
+            Complex::new(30.0, 599.0),
+        ] {
+            for l_max in [0, 1, 30] {
+                assert_eq!(
+                    log10_hankel_term(z, l_max).to_bits(),
+                    log10_term_before(z, l_max).to_bits(),
+                    "{z} {l_max}"
+                );
+            }
+        }
+        for &(re, im) in &[
+            (3.0, 600.0),
+            (30.0, 600.0),
+            (15.0, 750.0),
+            (39.0, 1300.0),
+            (3.75, 3000.0),
+        ] {
+            let z = Complex::new(re, im);
+            for l_max in [0, 1, 30] {
+                let got = log10_hankel_term(z, l_max);
+                let want = log10_term_from_math(z, l_max);
+                assert!(
+                    got.is_finite() && (got - want).abs() < 1e-12,
+                    "{z} {l_max}: {got} against {want}"
+                );
+            }
+        }
+        for l_max in [0, 1, 30] {
+            let z = Complex::new(30.0, DAMPING_FACTORED_FROM);
+            let (new, old) = (log10_hankel_term(z, l_max), log10_term_before(z, l_max));
+            assert!((new - old).abs() < 1e-12, "{l_max}: {new} {old}");
+        }
+        // The old form's underflow: −∞ where e^{iz} is zero.
+        assert_eq!(
+            log10_term_before(Complex::new(15.0, 750.0), 30),
+            f64::NEG_INFINITY
+        );
+    }
+
+    /// Helmholtz CH5.5, the H5 gate's G1 (W1 at kD = 30 + 1000i, level 2 in its units k̂ = 3.75 + 125i,
+    /// p = 15): S6's bound of every class lies far above any tolerance (each class's E ≈ e^{Im k̂ 2a}
+    /// times the Hankel term's polynomial), where the old term gave the floor C₀ u to every class with
+    /// |t| > 5.96, Im z > 745. Under the factor of the radii E is finite and small on the far classes.
+    #[test]
+    fn the_bound_at_strong_damping() {
+        let k = Complex::new(3.75, 125.0);
+        let a = 3f64.sqrt();
+        let c = BoundConstants::F64;
+        let floor = c.c_0 * c.unit_roundoff;
+        let mut underflowed = 0;
+        for class in super::super::classes() {
+            let t = 2.0 * f64::from(class.squared_distance).sqrt();
+            let e = bound(k, t, a, 15, c);
+            assert!(!e.is_nan() && e > 1.0, "|t| = {t}: E = {e}");
+            let before = c.c_t
+                * c.unit_roundoff
+                * 10f64.powf(
+                    log10_term_before(k * t, 30)
+                        + (k.im * (t + 2.0 * a)) * core::f64::consts::LOG10_E,
+                )
+                + c.c_0 * c.unit_roundoff;
+            if t > 745.0 / 125.0 {
+                assert_eq!(before, floor, "|t| = {t}: the old form's floor");
+                underflowed += 1;
+            }
+            let radii = bound_damped(k, t, a, 15, c, DampingFactor::RADII);
+            assert!(radii.is_finite() && radii >= floor, "|t| = {t}: {radii}");
+            if t > 8.0 {
+                assert_eq!(radii, floor, "|t| = {t}: the radii's E at its floor");
+            }
+        }
+        assert_eq!(underflowed, 25, "the classes of the H5 gate's G1");
     }
 
     /// S6's factor is `bound`'s, the S6 form before Helmholtz CH5.1c2 bit for bit; the factor of the

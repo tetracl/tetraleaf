@@ -3,7 +3,8 @@
 
 use tetraleaf_math::{Complex, RealScalar};
 
-use super::dd::{Cdd, Dd, hankel};
+use super::DAMPING_FACTORED_FROM;
+use super::dd::{Cdd, Dd, hankel, hankel_damped};
 use super::{Grid, Symmetry};
 use crate::Frame;
 use crate::helmholtz::Level;
@@ -27,7 +28,10 @@ use crate::helmholtz::leaf::check_frame;
 /// It does not record k: one built for another wavenumber gives a wrong result without a
 /// panic. Where hₗ(k|t|) leaves the f64 range (k|t| small against the bandwidth 2p, far
 /// outside the diagonal form's regime, proposal §3.6), the samples are not finite; the
-/// bound E ([`bound`](super::bound)) is then +∞ or far above any tolerance.
+/// bound E ([`bound`](super::bound)) is then +∞ or far above any tolerance. Under strong damping
+/// they are finite: from Im z = 600 the coefficients e^{Im z} hₗ(z) come from e^{i Re z} without the
+/// factor e^{Im z} (Helmholtz CH5.5; before it e^{iz} underflowed and e^{Im z} overflowed, 0 · ∞ =
+/// NaN from Im z ≈ 745), and below it as before, bit for bit.
 #[derive(Clone, Debug)]
 pub struct Transfer<T> {
     p: usize,
@@ -161,8 +165,15 @@ impl Series {
         let t_hat = tv.map(|x| x / r);
         let z = k.scale(r);
         let mut h = vec![Cdd::ZERO; l_max + 1];
-        hankel(z, &mut h);
-        let damping = z.im.exp();
+        // e^{Im z} hₗ(z): from DAMPING_FACTORED_FROM formed without the modulus of e^{iz}, which
+        // underflows where e^{Im z} overflows (0 · ∞ = NaN; Helmholtz CH5.5); below it as before.
+        let damping = if z.im.hi < DAMPING_FACTORED_FROM {
+            hankel(z, &mut h);
+            z.im.exp()
+        } else {
+            hankel_damped(z, &mut h);
+            Dd::ONE
+        };
         let coeffs = h
             .iter()
             .enumerate()
@@ -260,6 +271,85 @@ mod tests {
                     bits(&part),
                     bits(&whole.samples()[ring * n..(ring + 1) * n]),
                     "ring {ring}"
+                );
+            }
+        }
+    }
+
+    /// |a − b| / |b| of two double-double complex values, in f64.
+    fn relative(a: Cdd, b: Cdd) -> f64 {
+        let d = a - b;
+        d.re.to_f64().hypot(d.im.to_f64()) / b.re.to_f64().hypot(b.im.to_f64())
+    }
+
+    /// Helmholtz CH5.5: the coefficients e^{Im z} hₗ(z) by `hankel_damped` are the form before CH5.5
+    /// (`hankel`, then e^{Im z}) to double-double's rounding at the threshold, where both are finite;
+    /// beyond e^{iz}'s underflow the old form is NaN and the new one finite.
+    #[test]
+    fn the_damped_hankel_functions_at_the_threshold() {
+        let l_max = 30;
+        let z = Cdd::from_f64(30.0, DAMPING_FACTORED_FROM);
+        let (mut old, mut new) = (vec![Cdd::ZERO; l_max + 1], vec![Cdd::ZERO; l_max + 1]);
+        hankel(z, &mut old);
+        hankel_damped(z, &mut new);
+        let damping = z.im.exp();
+        for l in 0..=l_max {
+            let before = old[l].scale(damping);
+            assert!(relative(new[l], before) < 1e-28, "l = {l}");
+        }
+        let z = Cdd::from_f64(15.0, 1300.0);
+        hankel(z, &mut old);
+        hankel_damped(z, &mut new);
+        let before = old[0].scale(z.im.exp());
+        assert!(before.re.to_f64().is_nan(), "the old form at Im z = 1300");
+        assert!(
+            new.iter()
+                .all(|h| h.re.to_f64().is_finite() && h.im.to_f64().is_finite())
+        );
+    }
+
+    /// Helmholtz CH5.5, the H5 gate's G1: the transfer function of the farthest class at k̂ = 3.75 +
+    /// 125i (W1's level 2 at kD = 30 + 1000i), p = 15, |t| = 2√27 (Im z = 1299), is finite at every
+    /// sample (NaN before CH5.5) and equals Σ (2l + 1) iˡ ĥₗ Pₗ(ŝ · t̂) from `tetraleaf_math`'s
+    /// ĥₗ = e^{Im z} hₗ (an independent f64 implementation) within 10⁻¹² of max |cₗ|; so does the
+    /// nearest class's (|t| = 4, Im z = 500, below the threshold, the form before CH5.5).
+    #[test]
+    fn the_transfer_function_at_strong_damping() {
+        let p = 15;
+        let grid = Grid::<f64>::new(p);
+        let k = Complex::new(3.75, 125.0);
+        let level = Level::new(k, 1.0);
+        let from = Frame::new([0.0; 3], 1.0);
+        for to in [[6.0, 6.0, 6.0], [0.0, 0.0, 4.0]] {
+            let transfer = Transfer::new(&grid, &level, &from, &Frame::new(to, 1.0));
+            let r = (to[0] * to[0] + to[1] * to[1] + to[2] * to[2]).sqrt();
+            let mut h = vec![Complex::new(0.0, 0.0); 2 * p + 1];
+            tetraleaf_math::radial::hankel_h(k * r, 1.0, &mut h, None);
+            let i_pow = [
+                Complex::new(1.0, 0.0),
+                Complex::new(0.0, 1.0),
+                Complex::new(-1.0, 0.0),
+                Complex::new(0.0, -1.0),
+            ];
+            let c: Vec<Complex<f64>> = (0..=2 * p)
+                .map(|l| h[l] * i_pow[l % 4] * (2 * l + 1) as f64)
+                .collect();
+            let scale = c.iter().map(|c| c.norm()).fold(0.0, f64::max);
+            let n = grid.azimuths();
+            for (index, got) in transfer.samples().iter().enumerate() {
+                let s = grid.direction_dd(index / n, index % n);
+                let mu = (0..3).map(|a| s[a].to_f64() * to[a] / r).sum::<f64>();
+                let (mut p0, mut p1) = (1.0, mu);
+                let mut want = c[0] + c[1] * mu;
+                for l in 1..2 * p {
+                    let p2 = ((2 * l + 1) as f64 * mu * p1 - l as f64 * p0) / (l + 1) as f64;
+                    p0 = p1;
+                    p1 = p2;
+                    want += c[l + 1] * p1;
+                }
+                assert!(
+                    got.re.is_finite() && got.im.is_finite() && (got - want).norm() < 1e-12 * scale,
+                    "{to:?}, sample {index}: {got} against {want}"
                 );
             }
         }

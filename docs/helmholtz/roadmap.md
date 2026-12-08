@@ -7,16 +7,14 @@ Progress is logged in `docs/helmholtz/progress.md`; each task's plan is
 `docs/helmholtz/tasks/<ID>.md`; each milestone's gate report is
 `docs/helmholtz/gates/<milestone>.md`.
 
-Status (2026-12-08, CH5.4b2 signed off): **H1, H2, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`,
+Status (2026-12-08, CH5.5 signed off): **H1, H2, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`,
 2026-11-19; `gates/H2.md`, 2026-12-04; `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H6.md`,
-2026-11-12). **H5's gate ran and H5 stays open** (`gates/H5.md`, review `docs/reviews/2026-12-06-H5.md`, #309):
-CH5.1–CH5.3 are merged and CH5.3's condition is met, but complex k's default misses ε on W1's constant density at
-Im kD ≈ 6–7 (∇φ at 10⁻⁵: 1.10 ε on AVX-512, 1.29 ε on NEON), and with pruning off the form returns NaN at
-Im kD ≥ 800. CH5.4a and CH5.4b1 (2026-12-07) measured the need, put the diagonal form's classes at the term's ε_l
-and chose the model's constants. CH5.4b2 (#312, 2026-12-08, signed off) verified them on
-AVX-512, AVX2 and NEON (within target but for W1 at 30 + 1000i, NaN under both defaults, CH5.5's) at 1.00–1.10×
-the old default's cost, and makes them complex k's default (proposal §3.5, §3.6, §5.6 amended). Next: CH5.5 (item 18), then H5.G again; then CHA.7a (item 19), H8 (item 20) and H7
-(item 21). Eight H4 tasks stay open off the list, and so do CH4.9c, CH6.1i, CH2.3e, CH2.3g, CH2.3h, CH2.1d3d and CH2.1d3c3. The project was renamed tetraleaf on 2026-11-21. HR, H0, H5, H7, H8
+2026-11-12). **H5's gate ran and H5 stays open** (`gates/H5.md`, review `docs/reviews/2026-12-06-H5.md`, #309) for
+CH5.4 and CH5.5: CH5.4 (CH5.4a, CH5.4b1, CH5.4b2, #310–#312) made the field's norm complex k's degree term and mended
+the window's misses on three classes. CH5.5 (#313, 2026-12-08, signed off) mends the NaN under strong damping
+(the bound and the transfer series of the diagonal form kept within f64's range; such classes on RCR). Next: H5.G
+again (item 18); then CHA.7a (item 19), H8 (item 20) and H7 (item 21). Eight H4 tasks stay open off the list, and so
+do CH4.9c, CH6.1i, CH2.3e, CH2.3g, CH2.3h, CH2.1d3d and CH2.1d3c3. The project was renamed tetraleaf on 2026-11-21. HR, H0, H5, H7, H8
 and H9 are open; of H0, CH0.4, CH0.6 and CH0.9
 are done, and of H7, CH7.5a–c. The history of this line until H6.G is in
 `progress.md` and in this file's history (`git show 4b5b37f:docs/helmholtz/roadmap.md`); until H1.G
@@ -30,7 +28,7 @@ until CH4.9a2b in `git show 9401720:docs/helmholtz/roadmap.md`; until CH4.9b1 in
 c2ccf51:docs/helmholtz/roadmap.md`; until CH4.9b2 in `git show 2a65aa1:docs/helmholtz/roadmap.md`;
 until CH2.1a in `git show 72bcf40:docs/helmholtz/roadmap.md`; until CH2.1b in `git show
 2413c5b:docs/helmholtz/roadmap.md`; until CH2.1c in `git show b8d37fc:docs/helmholtz/roadmap.md`; until CH2.1e in `git show
-4f8027d:docs/helmholtz/roadmap.md`; until CH2.2a in `git show 49208e4:docs/helmholtz/roadmap.md`; until CH2.2b1 in `git show 63a7a4f:docs/helmholtz/roadmap.md`; until CH2.2b2 in `git show f47d676:docs/helmholtz/roadmap.md`; until CH2.2b3a in `git show 98ca266:docs/helmholtz/roadmap.md`; until CH2.2b3b in `git show 40814db:docs/helmholtz/roadmap.md`; until CH2.2c in `git show 394d928:docs/helmholtz/roadmap.md`; until CH2.3a in `git show 147fb28:docs/helmholtz/roadmap.md`; until CH2.3b in `git show 2f38ccf:docs/helmholtz/roadmap.md`; until CH2.1d2 in `git show db87412:docs/helmholtz/roadmap.md`; until CH2.1d3b in `git show 2d79dff:docs/helmholtz/roadmap.md`; until CH2.1d3c1 in `git show 81bd0c6:docs/helmholtz/roadmap.md`; until CH2.1d3c2 in `git show 78368d2:docs/helmholtz/roadmap.md`; until CH2.5 in `git show 3991d9d5:docs/helmholtz/roadmap.md`; until H2.G in `git show 719be362:docs/helmholtz/roadmap.md`; until CHA.9a1 in `git show 31163a28:docs/helmholtz/roadmap.md`; until CHA.9a2 in `git show 340c8665:docs/helmholtz/roadmap.md`; until CHA.9a3 in `git show c5331c30:docs/helmholtz/roadmap.md`; until CHA.8a in `git show f36be06c:docs/helmholtz/roadmap.md`; until CH2.3f1 in `git show 7b0c8156:docs/helmholtz/roadmap.md`; until CH5.1a in `git show 6fa469bf:docs/helmholtz/roadmap.md`; until CH5.1c1 in `git show 49ca355b:docs/helmholtz/roadmap.md`; until CH5.1c2 in `git show 1b4208ab:docs/helmholtz/roadmap.md`; until CH5.3 in `git show c4b8e7d2:docs/helmholtz/roadmap.md`; until the H5 gate in `git show 4c1d3422:docs/helmholtz/roadmap.md`.
+4f8027d:docs/helmholtz/roadmap.md`; until CH2.2a in `git show 49208e4:docs/helmholtz/roadmap.md`; until CH2.2b1 in `git show 63a7a4f:docs/helmholtz/roadmap.md`; until CH2.2b2 in `git show f47d676:docs/helmholtz/roadmap.md`; until CH2.2b3a in `git show 98ca266:docs/helmholtz/roadmap.md`; until CH2.2b3b in `git show 40814db:docs/helmholtz/roadmap.md`; until CH2.2c in `git show 394d928:docs/helmholtz/roadmap.md`; until CH2.3a in `git show 147fb28:docs/helmholtz/roadmap.md`; until CH2.3b in `git show 2f38ccf:docs/helmholtz/roadmap.md`; until CH2.1d2 in `git show db87412:docs/helmholtz/roadmap.md`; until CH2.1d3b in `git show 2d79dff:docs/helmholtz/roadmap.md`; until CH2.1d3c1 in `git show 81bd0c6:docs/helmholtz/roadmap.md`; until CH2.1d3c2 in `git show 78368d2:docs/helmholtz/roadmap.md`; until CH2.5 in `git show 3991d9d5:docs/helmholtz/roadmap.md`; until H2.G in `git show 719be362:docs/helmholtz/roadmap.md`; until CHA.9a1 in `git show 31163a28:docs/helmholtz/roadmap.md`; until CHA.9a2 in `git show 340c8665:docs/helmholtz/roadmap.md`; until CHA.9a3 in `git show c5331c30:docs/helmholtz/roadmap.md`; until CHA.8a in `git show f36be06c:docs/helmholtz/roadmap.md`; until CH2.3f1 in `git show 7b0c8156:docs/helmholtz/roadmap.md`; until CH5.1a in `git show 6fa469bf:docs/helmholtz/roadmap.md`; until CH5.1c1 in `git show 49ca355b:docs/helmholtz/roadmap.md`; until CH5.1c2 in `git show 1b4208ab:docs/helmholtz/roadmap.md`; until CH5.3 in `git show c4b8e7d2:docs/helmholtz/roadmap.md`; until the H5 gate in `git show 4c1d3422:docs/helmholtz/roadmap.md`; until CH5.4b2 in `git show 989f3bb1:docs/helmholtz/roadmap.md`.
 
 ## How `/next-task` reads this file
 
@@ -1021,17 +1019,13 @@ its progress entry (`docs/helmholtz/progress.md`), and in this file's history (`
   both defaults, CH5.5); the old default's 145 ε box at Im kD 1,000, 10⁻⁸ gone; 1.00–1.10× the cost.
   `tetraleaf-validate/results/helmholtz-ch5-4b2.md`. *Sign-off:* signed off 2026-12-08: "Q1-3 as recommended" (the
   default; proposal §3.5, §3.6 and §5.6 amended; the verified range, W1 at 30 + 1000i to CH5.5).
-- [ ] **CH5.5 Complex k's f64 range on the diagonal form's levels.** Added on 2026-12-07 at the H5 gate (its finding
-  G1, `gates/H5.md` §1.8; the user: "Accept all (Recommended)"). With pruning off (`Pruning::Off`, or a larger θ_D)
-  W1@16 with the constant density at 30 + 800i and 30 + 1000i returns NaN at every ε, silently: the diagonal form
-  on level 2 under strong damping; with the form off, or at 30 + 700i, it is within target. Unreachable under the
-  defaults. *Done when:* no NaN at Im kD up to 1,000 with pruning off: such levels refused before the build, as
-  CH2.3b's `range` refuses Yukawa's f64 range, or sent to RCR; a test at the range's edge (finite output, or the
-  refusal); the same answer on every rank, checked at 2 and 4 ranks (constraint 9). *Needs:* CH5.1a.
-  *Machines:* the M6. Also (CH5.4b2, 2026-12-07): reachable under the defaults, so not only with pruning off: W1
-  at §9.1's N (7,162 points) at 30 + 1000i returns NaN at every ε under the old and the new default (levels 0–1
-  pruned, the leaves on level 2 or 3, the form on level 2 at k a = 6.49; with `--diagonal off` 2·10⁻¹³); the test
-  takes this case too.
+- [x] **CH5.5 Complex k's f64 range on the diagonal form's levels.** Added on 2026-12-07 at the H5 gate (G1). The NaN
+  was e^{ik̂|t|} underflowing in `tetraleaf_ref`'s bound (E at its floor, 25 classes taken) and transfer series (0 · ∞);
+  from Im k̂|t| = 600 neither forms it (bits unchanged below): S6's factor sends such classes to RCR, no NaN at Im kD
+  ≤ 1,000 with pruning on or off (G1's 54 runs, CH5.4b2's ends; W1 at 30 + 1000i within target), `check_diagonal_range`
+  at 1, 2, 4 ranks (`tetraleaf-validate/results/helmholtz-ch5-5.md`; `docs/helmholtz/tasks/CH5.5.md`). *Sign-off*
+  (2026-12-08, the report's §8): "Q1-2 as recommended": proposal §3.5, §3.6, §5.6 amended; sent to RCR, not
+  refused, and the Also's W1 at §9.1's N by the M6 run.
 - [ ] **H5.G Gate.** `/milestone-gate H5`. *Needs:* every task above, CH5.4 and CH5.5 included. Ran on 2026-12-07
   (`docs/helmholtz/gates/H5.md`, review `docs/reviews/2026-12-06-H5.md`, #309): CH5.3's condition met, H5 kept open
   for CH5.4 and CH5.5 (the user: "Keep open (Recommended)"); corrections C1–C5 (proposal Appendix A) and the

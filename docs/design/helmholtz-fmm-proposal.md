@@ -412,8 +412,9 @@ CH5.4a, CH5.4b1), at the ends to Im kD = 1,000, on random charges and on CH5.1b'
 the old term's worst box of 130–145 ε on W1@16 at Im kD = 1,000 and 10⁻⁸ (62 ε), and costs 1.00–1.10× the old
 default in build and one evaluation (geometric mean per ε and machine class; at most 1.21× on one case;
 `tetraleaf-validate/results/helmholtz-ch5-4b2.md`). The verified range is Re kD ≤ 500 with Im kD to 300 on the
-grids and to 1,000 on W1 (§9.1's N) and W1@16 with pruning on, except W1 at 30 + 1000i, where level 2 takes the
-diagonal form under strong damping and returns NaN under the old and the new term alike (CH5.5's).
+grids and to 1,000 on W1 (§9.1's N) and W1@16 with pruning on, W1 at 30 + 1000i included since CH5.5 (amended at
+CH5.5: before it level 2 took the diagonal form under strong damping there and returned NaN; Section 3.6, "Complex
+k"; `tetraleaf-validate/results/helmholtz-ch5-5.md`, within target at D1's six ε).
 On densities whose field does not cancel (random charges) the term over-solves by 10²–10³× in ε (review
 2026-12-06, A18); `DegreeRule::CH2_3D2` is the opt-out.
 
@@ -653,7 +654,13 @@ at 10⁻⁸ on x86, where S6's factor is within ε and the box everywhere
 (`tetraleaf-validate/results/helmholtz-ch5-1c2.md` §3). S6's factor stays the default; the radii's is an f64
 option for studies (`DampingFactor`). The farthest corners also ask
 C_T about 1.17× and C₀ about 1.5× S6's without damping, within the FMM's margin of 16 (CH4.3a);
-the constants stay.
+the constants stay. (Amended at CH5.5.) Where Im(k)|t| ≥ 600 the bound's Hankel term keeps e^{−Im(k)|t|} in
+log space and the transfer function's coefficients e^{Im z}(2l + 1) iˡ hₗ(z) are formed without it (from e^{i Re z});
+below 600 both are formed as before, bit for bit. Before CH5.5 e^{ik|t|} underflowed from Im(k)|t| ≈ 745: E read its
+floor C₀ u, the rule took such classes and their samples were 0 · ∞, NaN in every output (the H5 gate's G1). S6's
+factor now sends every such class to RCR (true E ≈ e^{Im(k) 2a}, far above any tolerance); a factor that lets one
+pass gets finite tables. No class is refused before the build. Verified on W1@16 at 30 + 700i to 1000i with pruning
+off and on W1 at 30 + 1000i under the defaults (`tetraleaf-validate/results/helmholtz-ch5-5.md`).
 
 **Regimes.** Per level the classifier assigns one regime from (κ_r(l), κ_i(l)), the
 tolerance and the calibration:
@@ -983,12 +990,14 @@ which the exponential M2L's quadrature reads too (amended at CH5.1b). S6's facto
 these degrees (CH5.1c2), and the FMM is within target on weakly damped cases (η = Im k / Re k ≤ 0.1; Re kD
 30–500, Im kD 0.1–50; W1, W2, W3; both densities; D1's six ε; three machine classes) with no rule changed
 (amended at CH5.2), except W1's constant density at Im kD ≈ 6–7 (Re kD = 500, ∇φ at 10⁻⁵: 1.10 ε on AVX-512,
-1.29 ε on NEON), which no grid ran and CH5.4 is to mend; with pruning off (a public setting) the form can reach a
-strongly damped level and return NaN at Im kD ≥ 800 (CH5.5; amended at the H5 gate). Since CH5.4b2 the term's
+1.29 ε on NEON), which no grid ran and CH5.4 is to mend; with pruning off (a public setting) the form could reach a
+strongly damped level and return NaN at Im kD ≥ 800 (amended at the H5 gate). Since CH5.4b2 the term's
 tolerance also reads the field's norm, min(e^{Im kD}, |k|D/2), and the diagonal form's classes are tested at the
-same ε_l (Sections 3.5 and 3.6): the window's misses are mended on three machine classes. The NaN is reachable
-under the defaults too, on W1 at 30 + 1000i (§9.1's N), where the leaves stop the pruning at level 2; CH5.5
-guards such levels (amended at CH5.4b2).
+same ε_l (Sections 3.5 and 3.6): the window's misses are mended on three machine classes. The NaN was reachable
+under the defaults too, on W1 at 30 + 1000i (§9.1's N), where the leaves stop the pruning at level 2 (amended at
+CH5.4b2). Since CH5.5 the bound and the transfer function stay within f64's range under strong damping and S6's
+factor sends such classes to RCR: no NaN at Im kD up to 1,000 with pruning on or off (Section 3.6, "Complex k";
+amended at CH5.5).
 
 ### 5.7 P2P
 
@@ -2426,6 +2435,11 @@ these.
   θ ε_l, `DiagonalTolerance::Level`); Section 5.6 (the window's misses mended; the NaN reachable under the
   defaults, CH5.5's). Question 1 (the default) is the code of PR #312; question 3 (the verified range) is in
   Section 3.5.
+- **Amended at CH5.5, 2026-12-08** (`tetraleaf-validate/results/helmholtz-ch5-5.md` §8; PR #313, its questions 1–2,
+  signed off by the user, "Q1-2 as recommended"): Section 3.6, "Complex k" (the bound and the transfer function
+  under strong damping, Im(k)|t| ≥ 600; such classes on RCR under S6's factor, none refused; the H5 gate's G1);
+  Section 3.5, "Calibrated" (the verified range includes W1 at 30 + 1000i); Section 5.6 (the NaN mended). Question 2
+  ("sent to RCR", and CH5.4b2's Also by the M6 run) is in the roadmap's CH5.5 line.
 
 ## Appendix B. The stability check behind Section 3.6
 
