@@ -1,0 +1,9 @@
+# The one Rust toolchain of the project (Helmholtz CHA.15; review 2026-12-08, U9): CI reads the
+# channel from here (each job's "Toolchain pin" step), tools/kathleen/env.sh and tools/gh200/env.sh
+# read it for their RUSTUP_TOOLCHAIN and setup.sh, and rustup reads the file on the development Mac.
+# Bump it deliberately (root CLAUDE.md, "Build environment"): change the version here, run setup.sh
+# on Kathleen and locust, and name both versions in any timing compared across the bump.
+[toolchain]
+channel = "1.99.0"
+components = ["clippy", "rustfmt"]
+profile = "minimal"

@@ -109,7 +109,12 @@ Slash commands in `.claude/skills/`, for the Helmholtz work:
 - `.gitignore` covers `target/` but not VTK output or `*.csv`; keep those out by hand.
 
 ## Build environment
-Stable Rust with Rust 2024, plus `rustfmt` and `clippy`. Native prerequisites, as
+Rust 1.99.0 (Rust 2024), plus `rustfmt` and `clippy`, pinned in the root `rust-toolchain.toml`
+(Helmholtz CHA.15): rustup reads it on the development Mac, every CI job installs its channel (a
+"Toolchain pin" step), and `tools/kathleen/env.sh` and `tools/gh200/env.sh` take their
+`RUSTUP_TOOLCHAIN` from it. Bump it deliberately, in a PR of its own: edit the file, fix what the
+new Clippy finds, run `setup.sh` on Kathleen and locust, and name both versions in any timing
+compared across the bump (code placement moves host times). Native prerequisites, as
 installed in Linux CI: `libclang-dev libfftw3-dev libopenblas-dev openmpi-bin
 libopenmpi-dev`. No crate needs `cmake` since Helmholtz CHR.2 (rlst 0.10.2 declared it
 but never ran it; a build with a failing `cmake` first on `PATH`, Kathleen job 608744).
@@ -119,7 +124,7 @@ build failure is far more often a missing native library than a defect in a crat
 locust (`ssh locust`, an NVIDIA GH200: 72 Grace cores, one H100) builds and runs in an
 environment made by `tools/gh200/` (README.md there): a pinned spack environment
 (`spack.yaml`, `spack.lock`) with Open MPI, OpenBLAS, FFTW, cmake, pkgconf and CUDA
-12.6, plus rustup with the toolchain pinned in `env.sh`. Everything on locust lives
+12.6, plus rustup with the toolchain of `rust-toolchain.toml`. Everything on locust lives
 under `/data/ucahtbe`, never in the home directory; `env.sh` moves `HOME` and every
 cache there, and `check-home.sh` verifies it. It also links with rust-lld: GNU ld
 cannot link CubeCL's LLVM on aarch64 Linux (README.md there). A session on the
@@ -132,7 +137,7 @@ pushes; it is a shared node, so check `nvidia-smi` and `uptime` before timing an
 Kathleen (`ssh kathleen`, UCL's Slurm cluster: diskless nodes of 2 × 20 Cascade Lake
 cores, Omni-Path; Phase 5N) builds and runs in an environment made by `tools/kathleen/`
 (README.md there): the pinned modules of `env.sh` (gcc 12.3.0, Open MPI 4.1.6, llvm
-17.0.6 for libclang, …) plus rustup with the toolchain pinned there. Everything lives
+17.0.6 for libclang, …) plus rustup with the toolchain of `rust-toolchain.toml`. Everything lives
 under `/scratch/scratch/ucahtbe/fmm` (`check-root.sh` verifies it), inside the 250 GB
 quota that home and Scratch share (`lquota`). The login node takes only short, light
 commands (syncing, `sbatch`, `squeue`, `sacct`, reading output, `cargo fmt`); every
@@ -185,6 +190,7 @@ installs MPI and libclang, and its tests still run without MPI:
 cargo clippy -p tetraleaf-kernels --all-targets --features cpu -- -D warnings
 cargo check -p tetraleaf-kernels --features cuda
 cargo check -p tetraleaf-exec --features cuda
+cargo check -p tetraleaf-validate -p tetraleaf-bench --all-targets --features cpu
 cargo test -p tetraleaf-exec --features cpu --release --no-run
 cargo test -p tetraleaf-kernels --features cpu --release -- --show-output
 RUST_MIN_STACK=8388608 cargo test -p tetraleaf-exec --features cpu --release --test operator device_

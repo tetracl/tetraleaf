@@ -930,6 +930,138 @@ fn check_defaults(world: &SimpleCommunicator) {
     }
     let errors = other.errors.last().expect("over all vectors");
     assert!(errors[0] <= epsilon && errors[1] <= epsilon, "{errors:?}");
+
+    check_defaults_damped(world);
+}
+
+/// [`check_defaults`] where real k cannot see half of what [`Case::defaults`] sets (Helmholtz
+/// CHA.15; review 2026-12-08, T9): `pruning: None` (the library prunes complex k by Im k and
+/// Yukawa by κ) and `diagonal_tolerance: None` (the level's tolerance, which also sets complex k's
+/// degree term) give the same bits as `Case::new`'s named settings at 30 + 0i. Three cases hold
+/// [`Case::defaults`] bit for bit to `HelmholtzFmmBuilder::new` with nothing else set, within ε of
+/// the direct sum, and show that `Case::new`'s value of the setting gives other bits: the form
+/// tolerance on W1's sphere at 20,000 points at kD = 100 + 10i; the pruning at 50,000 points at
+/// 60 + 300i and on Yukawa at κD = 300, each pruning a level that holds V pairs. The task's sweep
+/// (`docs/helmholtz/tasks/CHA.15.md`, "Results") chose them to reach their settings on NEON and
+/// under x86's leaf size and costs (the library's leaf size, V, W, X and form costs depend on the
+/// machine class; smaller trees reached them on NEON only). Each takes its
+/// degree term (complex k's, Yukawa's) by the library's rule. The damping factor's default is
+/// `Case::new`'s S6, held by [`check_defaults`]' assertion on the row, not by bits.
+fn check_defaults_damped(world: &SimpleCommunicator) {
+    use tetraleaf_exec::helmholtz::{DiagonalTolerance, Pruning};
+    let (epsilon, threads) = (1e-6, 2);
+    // 200 samples, and no gradients but on Yukawa: the oracle at 1,000 samples and the gradients'
+    // near field at 50,000 points made the check +27 % of the executable's time at opt-level 0. On
+    // Yukawa at κD = 300 the pruned levels change the gradients' bits but not the potentials'
+    // (CHA.15's record).
+    let defaults = |workload, k| Case {
+        samples: 200,
+        gradients: false,
+        ..Case::defaults(workload, k, Degrees::Tolerance(epsilon))
+    };
+    let tolerance = defaults(Workload::W1n { n: 20000 }, (100.0, 10.0));
+    defaults_identity(
+        &tolerance,
+        &Case {
+            diagonal_tolerance: Some(DiagonalTolerance::Fmm),
+            ..tolerance.clone()
+        },
+        epsilon,
+        threads,
+        world,
+    );
+
+    let yukawa = Case {
+        charges: ChargeKind::Real,
+        gradients: true,
+        ..defaults(Workload::W1n { n: 50000 }, (0.0, 300.0))
+    };
+    for pruned in [defaults(Workload::W1n { n: 50000 }, (60.0, 300.0)), yukawa] {
+        let row = defaults_identity(
+            &pruned,
+            &Case {
+                pruning: Some(Pruning::Off),
+                ..pruned.clone()
+            },
+            epsilon,
+            threads,
+            world,
+        );
+        assert!(
+            (0..row.pruned_levels).any(|l| row.v_pairs[l] > 0),
+            "k = {:?} prunes no level with V pairs (ISA {:?}, {} levels): pruned {}, V pairs {:?}",
+            pruned.k,
+            Isa::detect(),
+            row.levels,
+            row.pruned_levels,
+            row.v_pairs
+        );
+    }
+}
+
+/// Runs `case`, a [`Case::defaults`] with one charge vector, and the library's
+/// `HelmholtzFmmBuilder::new` on the same points and charges with only the charge kind, the
+/// gradients and the threads set; asserts the two checksums equal and the case's errors within
+/// `epsilon`. Then runs `changed`, the case with one setting at `Case::new`'s value, and asserts
+/// that it gives other bits: the identity can fail for that setting. Returns the case's row.
+fn defaults_identity(
+    case: &Case,
+    changed: &Case,
+    epsilon: f64,
+    threads: usize,
+    world: &SimpleCommunicator,
+) -> Row {
+    let problem = Problem::new(case);
+    let oracle = Oracle::sharded(complex_k(case), &problem, case.gradients, threads, world);
+    let row = run(case, &problem, &oracle, threads, world).expect("the FMM runs");
+    let errors = row.errors.last().expect("over all vectors");
+    assert!(errors.iter().all(|&e| e <= epsilon), "{errors:?}");
+
+    let block = problem.block(world.rank() as usize, world.size() as usize);
+    let points = &problem.points[block.clone()];
+    let mut fmm = HelmholtzFmmBuilder::new(
+        Wavenumber::new(case.k.0, case.k.1).expect("a wavenumber"),
+        Degrees::Tolerance(epsilon),
+    )
+    .charges(case.charges)
+    .gradients(case.gradients)
+    .threads(threads)
+    .build(points, points, world)
+    .expect("the library's defaults build");
+    let re = &problem.re[0][block.clone()];
+    let charges = match case.charges {
+        ChargeKind::Real => Charges::Real(re),
+        ChargeKind::Complex => Charges::Complex {
+            re,
+            im: &problem.im[0][block.clone()],
+        },
+    };
+    let output = fmm
+        .evaluate(&[charges])
+        .expect("the library's defaults evaluate");
+    assert_eq!(
+        reduce_checksum(checksum(&output, block.start), world),
+        row.checksum,
+        "Case::defaults is not the library's defaults at k = {:?}",
+        case.k
+    );
+
+    // The same points, charges and samples: only the setting differs.
+    let other = run(changed, &problem, &oracle, threads, world).expect("the FMM runs");
+    assert_ne!(
+        other.checksum,
+        row.checksum,
+        "at k = {:?} pruning {:?}, form tolerance {:?} change no bit (ISA {:?}; pruned {}, form \
+         classes {:?}, V pairs {:?})",
+        changed.k,
+        changed.pruning,
+        changed.diagonal_tolerance,
+        Isa::detect(),
+        row.pruned_levels,
+        row.diagonal_classes,
+        row.v_pairs
+    );
+    row
 }
 
 /// The peak that `Row::memory` reads, on Linux: 128 MiB written and freed between

@@ -32,13 +32,16 @@ The scripts are POSIX `sh`, apart from `setup.sh` (bash).
 | spack | v1.2.2 (`3e19345b`) | `setup.sh` |
 | package repository | spack/spack-packages `d4f7c711` (`releases/v2026.06`, tag v2026.06.0) | `setup.sh`, `spack.yaml` (`repos:`), checked to agree |
 | every package | hashes | `spack.lock` |
-| Rust | 1.99.0 with rustfmt and clippy, through rustup | `env.sh` (`TETRALEAF_GH200_RUST`, exported as `RUSTUP_TOOLCHAIN`) |
+| Rust | 1.99.0 with rustfmt and clippy, through rustup | the root `rust-toolchain.toml` (Helmholtz CHA.15), read by `env.sh` (`TETRALEAF_GH200_RUST`, exported as `RUSTUP_TOOLCHAIN`) |
 | target | `neoverse_v2` (gcc 11.4.1 has `-mcpu=neoverse-v2`) | `spack.yaml` |
 
 Rust comes from rustup, not spack (Phase 4S decision 1): at the pinned package
 repository spack's newest `rust` is 1.96.0 (1.97.1 on `develop`), and the current stable
-was 1.99.0. There is no `rust-toolchain.toml` in the repository: CI floats on stable.
-When CI's stable moves, change `TETRALEAF_GH200_RUST` and rerun `setup.sh`.
+was 1.99.0. The version is the root `rust-toolchain.toml`'s, which CI, Kathleen and the
+development Mac read too (Helmholtz CHA.15): `env.sh` refuses to load without it, so source
+it in the repository root (the scripts that source it from elsewhere pass
+`TETRALEAF_REPO_ROOT`). To bump it, change the file (root `CLAUDE.md`, "Build environment")
+and rerun `setup.sh`.
 
 ## The linker
 

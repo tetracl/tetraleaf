@@ -362,7 +362,7 @@ cd "$root"
 
 if [ -z "${TETRALEAF_GH200_ENV:-}" ] && [ -d /data/ucahtbe/envs/fmm-gh200 ]; then
     set +u
-    . "$root/tools/gh200/env.sh"
+    TETRALEAF_REPO_ROOT=$root . "$root/tools/gh200/env.sh" || exit 1
     set -u
 fi
 

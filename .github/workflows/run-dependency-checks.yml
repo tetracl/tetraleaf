@@ -13,17 +13,31 @@ jobs:
     name: run-dependency-checks
     runs-on: ubuntu-latest
     steps:
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
-
       - uses: actions/checkout@v6
         with:
           submodules: "true"
 
+      - name: Toolchain pin (rust-toolchain.toml)
+        id: pin
+        run: |
+          channel=$(sed -n 's/^channel *= *"\([^"]*\)".*/\1/p' rust-toolchain.toml)
+          test -n "$channel"
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.pin.outputs.channel }}
+          components: clippy, rustfmt
+
       # cargo-upgrades builds its HTTP client with TLS only on aarch64 macOS; without
       # `native-tls` every crates.io lookup fails on Linux ("scheme is not http").
       - name: Install cargo-upgrades
-        run: cargo install cargo-upgrades --locked --features native-tls
+        # Pinned (Helmholtz CHA.15): the toolchain is rust-toolchain.toml's, and a newer
+        # release could need a newer compiler.
+        run: cargo install cargo-upgrades --version "$CARGO_UPGRADES_VERSION" --locked --features native-tls
+        env:
+          CARGO_UPGRADES_VERSION: "3.1.0"
 
       - name: Check if dependencies are up-to-date
         run: .github/scripts/dependency-check.sh

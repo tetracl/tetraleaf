@@ -81,7 +81,8 @@ output (`StageTimings::download`). They come from the kind-timed evaluations.
 
 ## Rules
 - `publish = false`. A timing tool: never registered with templated-examples or CI, and
-  nothing asserts a timing. Tests check the parsing, the Markdown writer (a golden
+  nothing asserts a timing (CI builds it as a default member, and `run-tests-kernels` type-checks it
+  with `--features cpu`, Helmholtz CHA.15). Tests check the parsing, the Markdown writer (a golden
   string) and a smoke run's structure only.
 - It measures through the public API of `tetraleaf-exec` and changes nothing in it or in
   `tetraleaf-validate`. A helper it needs from `tetraleaf-validate` may be made public there,

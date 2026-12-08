@@ -20,6 +20,10 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# The toolchain (Helmholtz CHA.15; review 2026-12-08, U9): every job installs the channel of the
+# root rust-toolchain.toml (its "Toolchain pin" step), the one pin of CI, Kathleen, locust and the
+# development Mac, so a new stable release changes nothing here until the file is bumped.
+
 # Caches (actions/cache, first-party only; Phase 4S decision 13):
 # - cargo: keyed on the job, the rustc version (dtolnay/rust-toolchain's `cachekey`) and
 #   Cargo.lock; a changed Cargo.lock restores the newest cache of the same job and rustc
@@ -64,15 +68,23 @@ jobs:
     env:
       APT_PACKAGES: libclang-dev libfftw3-dev libopenblas-dev openmpi-bin libopenmpi-dev
     steps:
-      - name: Install Rust
-        id: toolchain
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy, rustfmt
-
       - uses: actions/checkout@v6
         with:
           submodules: "true"
+
+      - name: Toolchain pin (rust-toolchain.toml)
+        id: pin
+        run: |
+          channel=$(sed -n 's/^channel *= *"\([^"]*\)".*/\1/p' rust-toolchain.toml)
+          test -n "$channel"
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
+
+      - name: Install Rust
+        id: toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.pin.outputs.channel }}
+          components: clippy, rustfmt
 
       - name: Cache the cargo registry and the target directory
         uses: actions/cache@v4
@@ -136,10 +148,20 @@ jobs:
     env:
       CARGO_DENY_VERSION: "0.20.2"
     steps:
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
-
       - uses: actions/checkout@v6
+
+      - name: Toolchain pin (rust-toolchain.toml)
+        id: pin
+        run: |
+          channel=$(sed -n 's/^channel *= *"\([^"]*\)".*/\1/p' rust-toolchain.toml)
+          test -n "$channel"
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.pin.outputs.channel }}
+          components: clippy, rustfmt
 
       - name: Cache cargo-deny
         id: deny-cache
@@ -188,12 +210,20 @@ jobs:
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
     steps:
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy
-
       - uses: actions/checkout@v6
+
+      - name: Toolchain pin (rust-toolchain.toml)
+        id: pin
+        run: |
+          channel=$(sed -n 's/^channel *= *"\([^"]*\)".*/\1/p' rust-toolchain.toml)
+          test -n "$channel"
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.pin.outputs.channel }}
+          components: clippy, rustfmt
 
       - name: CPU and toolchain
         run: |
@@ -229,13 +259,21 @@ jobs:
     env:
       APT_PACKAGES: libclang-dev openmpi-bin libopenmpi-dev
     steps:
+      - uses: actions/checkout@v6
+
+      - name: Toolchain pin (rust-toolchain.toml)
+        id: pin
+        run: |
+          channel=$(sed -n 's/^channel *= *"\([^"]*\)".*/\1/p' rust-toolchain.toml)
+          test -n "$channel"
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
+
       - name: Install Rust
         id: toolchain
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@master
         with:
-          components: clippy
-
-      - uses: actions/checkout@v6
+          toolchain: ${{ steps.pin.outputs.channel }}
+          components: clippy, rustfmt
 
       - name: Cache the cargo registry, the target directory and the tracel-llvm bundle
         uses: actions/cache@v4
@@ -286,6 +324,12 @@ jobs:
 
       - name: Type-check tetraleaf-exec with CUDA
         run: cargo check -p tetraleaf-exec --features cuda
+
+      # The device harnesses (Helmholtz CHA.15; review 2026-12-08, U10): validate's `gpu`
+      # modules, examples and tests and bench's `cfg(feature)` blocks, type-checked on the CPU
+      # runtime; no other job compiles them.
+      - name: Type-check tetraleaf-validate and tetraleaf-bench with the CPU runtime
+        run: cargo check -p tetraleaf-validate -p tetraleaf-bench --all-targets --features cpu
 
       - name: Build tetraleaf-exec's tests on the CPU runtime
         run: cargo test -p tetraleaf-exec --features cpu --release --no-run
@@ -353,13 +397,21 @@ jobs:
       OMP_NUM_THREADS: "1"
       RUN_TIMEOUT: "900"
     steps:
+      - uses: actions/checkout@v6
+
+      - name: Toolchain pin (rust-toolchain.toml)
+        id: pin
+        run: |
+          channel=$(sed -n 's/^channel *= *"\([^"]*\)".*/\1/p' rust-toolchain.toml)
+          test -n "$channel"
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
+
       - name: Install Rust
         id: toolchain
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@master
         with:
-          components: clippy
-
-      - uses: actions/checkout@v6
+          toolchain: ${{ steps.pin.outputs.channel }}
+          components: clippy, rustfmt
 
       - name: Cache the cargo registry and the target directory
         uses: actions/cache@v4
@@ -441,11 +493,21 @@ jobs:
       # about 9 % (224 → 244 s at 4 ranks on the M3 Max).
       RUN_TIMEOUT: "900"
     steps:
+      - uses: actions/checkout@v6
+
+      - name: Toolchain pin (rust-toolchain.toml)
+        id: pin
+        run: |
+          channel=$(sed -n 's/^channel *= *"\([^"]*\)".*/\1/p' rust-toolchain.toml)
+          test -n "$channel"
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
+
       - name: Install Rust
         id: toolchain
-        uses: dtolnay/rust-toolchain@stable
-
-      - uses: actions/checkout@v6
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.pin.outputs.channel }}
+          components: clippy, rustfmt
 
       - name: Cache the cargo registry and the target directory
         uses: actions/cache@v4

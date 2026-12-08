@@ -64,7 +64,8 @@ added, in the task record that added it and in its report under `results/` (Lapl
   off, `TransferBuild::Direct`, `VNear::Off`, `WxNear::Off`, `Pruning::Off`, the empty-box rule,
   Batched's term and Auto's waves on, the product φ step) so that the earlier reports' runs repeat whatever the library's
   default; `Case::defaults` is every setting the library's, and `check_defaults` holds it bit for bit to
-  `HelmholtzFmmBuilder::new` with nothing else set. A changed library default updates `Case::defaults`
+  `HelmholtzFmmBuilder::new` with nothing else set, at real and complex k and on Yukawa, each case
+  shown to reach the settings it holds (Helmholtz CHA.15). A changed library default updates `Case::defaults`
   and leaves `Case::new`; the examples' own defaults stay as they are for the same reason (their docs
   name them).
 - A new builder setting gets a `Case` field (`None` the library's, or the old value named in
@@ -165,7 +166,8 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`, reports `results/helmholtz-<i
   and `device_fmm.rs` (feature `cpu`). `tests/accuracy.rs`, `p2p_kernels.rs` and
   `helmholtz_diagonal_pairs.rs` need no MPI.
 - CI's `run-tests` runs the default ones at one rank; `run-tests-rustfft` runs Clippy with `--features
-  rustfft`; no CI job runs `tests/device_fmm.rs`, the ignored sweep or `check_rustfft`, and
+  rustfft`; `run-tests-kernels` type-checks every target with `--features cpu` (`cargo check`, with
+  tetraleaf-bench; Helmholtz CHA.15); no CI job runs `tests/device_fmm.rs`, the ignored sweep or `check_rustfft`, and
   `run-tests-mpi` runs no executable of this crate. `fmm_accuracy` and `scaling` pass at 1 and 2 ranks,
   by hand under an external timeout.
 - `tests/helmholtz_accuracy.rs` is the largest (one `#[test]`; about 16 s at opt-level 1 at CH4.4a,
