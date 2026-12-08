@@ -7305,3 +7305,27 @@ request, using this template:
 - Decisions: the pinned version signed off at the plan, 2026-12-08 (the user: "1.99.0 (Recommended)").
 - Laplace: not touched (CI files, scripts, docs, one Helmholtz validate test); no timed machine's compiler changes.
 - Follow-ups: none. With the pin, the M6's `cargo +stable clippy` before a push is no longer CI's check.
+
+## 2026-12-08: CHA.7a1 The Helmholtz cost models and V rule out of `helmholtz/fmm.rs`
+- Done: CHA.7a split into CHA.7a1 (these moves) and CHA.7a2 (`build` in named steps). The near rules' cost
+  models (`VCosts`, `WxCosts`, their eight constants, `V_P2P_POTENTIAL_SHARE` and the nine cost and crossover
+  functions, `per_box_crossover`) moved to `helmholtz/costs.rs`, the V rule's counting (`leaf_v_shapes`,
+  `PlanBuffers`, `v_rule`, `v_group`) to `helmholtz/near.rs`: 551 lines, the items' text unchanged but for
+  `pub(super)` on the private ones and eight reference-style link definitions (`/// [`X`]: super::X`) where a
+  link needs a path from the new module; the public items re-exported from `helmholtz::fmm`, so every path
+  stays (rustdoc's item lists of `helmholtz` and `helmholtz::fmm` the same, but for redirect pages).
+  `helmholtz/fmm.rs` 3,472 → 2,927 lines. `tools/helmholtz/cha-7a1-check.py` checks the move. Review
+  2026-12-03, C12.
+- Tests: none new (moves). The check script passes on the branch and fails on each of six mutations
+  (a changed constant, a dropped and a duplicated item, an added statement, a further `pub use`, a missing
+  re-export).
+- Checks (the M6, load 2–3): fmt; Clippy default, `--examples`, workspace all targets, tetraleaf-exec all
+  targets with `rustfft`; docs `-D warnings`; at opt-level 1 `cargo test` (1,593 passed) and `--workspace`
+  (1,637); `run-mpi-tests.sh` at 2 and 4 ranks (15 executables, the four Helmholtz FMM
+  executables and `invariance` among them; `helmholtz_m2l` 92 and 110 s), all passed; the check script. No test added, so no debug-time figure. Self-review by a subagent: nothing
+  blocking; its three holes in the check script closed.
+- Decisions: at the plan, 2026-12-08, for CHA.7a2: the steps in `helmholtz/fmm/build.rs`, not `pipeline.rs`
+  (the user: "helmholtz/fmm/build.rs (Recommended)"); the merge of `agree`, `Calls` and `delegate!` with
+  Laplace's moved to CHA.7 (the user: "Defer the merge to CHA.7 (Recommended)"), an Also on CHA.7.
+- Laplace: not touched (no Laplace file in the diff).
+- Follow-ups: CHA.7a2 (roadmap), next.

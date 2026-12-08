@@ -81,3 +81,16 @@ None.
 
 ## Open questions
 None.
+
+## Results
+- Moves: `tools/helmholtz/cha-7a1-check.py <a158ea44's fmm.rs> tetraleaf-exec/src/helmholtz/{fmm,costs,near}.rs`:
+  "551 lines moved, 279 + 273 in costs.rs and near.rs (normalised), 9 lines added to fmm.rs", ok. Eight link
+  definitions, each `super::X` for `[`X`]`. The three crossovers of the second run
+  (`raised_crossover`, `yukawa_raised_crossover`, `per_box_crossover`) now follow `v_after_plan_crossover`
+  in `costs.rs`; on `main` they stood between `leaf_v_shapes` and `PlanBuffers`.
+- Public API: rustdoc's item lists of `helmholtz::fmm` (39) and `helmholtz` the same as `main`'s; the one new
+  directory, `helmholtz/costs/`, holds rustdoc's redirect pages to `helmholtz::fmm`'s items.
+- Self-review (a subagent on the plan, the roadmap line, §2 and the branch): nothing blocking; it found three
+  holes in the check script (an added indented line, a further `pub use`, its docstring's "in order"), closed
+  in 8974f8bf and each shown to fail now.
+- Checks: in the progress entry.
