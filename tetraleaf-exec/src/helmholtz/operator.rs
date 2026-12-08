@@ -1933,7 +1933,7 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
     /// level's precision, resolving degree and raise form are then those of the term's ε_l, the
     /// tolerance the level's degree meets under `ComplexDegrees::Scaled`. Real k and Yukawa ignore
     /// it. `HelmholtzFmmBuilder` passes its `degree_rule`'s (the default's `CH5_1B_COMPLEX` since
-    /// CH5.1b) ([`ComplexDegrees::term`](super::ComplexDegrees::term)). Under
+    /// CH5.1b, `CH5_4B_COMPLEX` since CH5.4b2) ([`ComplexDegrees::term`](super::ComplexDegrees::term)). Under
     /// PlaneWave and Auto with waves the levels' tables are built again.
     pub fn with_plane_wave_complex_term(mut self, term: Option<ComplexTerm>) -> Self {
         self.kernel.plane_wave_complex_term = term;
@@ -2560,7 +2560,8 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
     }
 
     /// Tests the diagonal form's classes on each level at `tolerance` (Helmholtz CH5.4b1;
-    /// [`DiagonalTolerance`]; default [`DiagonalTolerance::Fmm`], the FMM's ε on every level):
+    /// [`DiagonalTolerance`]; the operator's default [`DiagonalTolerance::Fmm`], the FMM's ε on every
+    /// level; `HelmholtzFmmBuilder`'s [`DiagonalTolerance::Level`] since Helmholtz CH5.4b2):
     /// under [`DiagonalTolerance::Level`] at the level's tolerance of the degree rule's term (the
     /// waves' before their floor), on complex k the
     /// complex-k term's ε_l, so a damped level may take fewer classes. Real k is the same under

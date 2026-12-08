@@ -49,6 +49,17 @@
 # `--diagonal FORM` (`level`: the diagonal form's classes at each level's ε_l, `DiagonalTolerance::Level`;
 # `off,level`: the form off, then at ε_l, its added error in one launch), the launch names' rule part
 # ending `-FORM` with `,` as `_`.
+# Helmholtz CH5.4b2 (docs/helmholtz/tasks/CH5.4b2.md, "Taken up") runs CH5.4b1's signed-off candidate, the
+# model with the form at ε_l: CANDIDATE named with FieldNorm::MODEL's digits by the caller
+# (`norm:12,0.1,100,1.1547005383792515,0.5773502691896258`), and each rule's diagonal form named too:
+# CAND_FORM (default `level`) for CANDIDATE and OLD_FORM (default `fmm`, the form at ε, the default
+# before CH5.4b2) for OLD, in `ends`, `random`, `time` (the launch names' rule part ending `-<form>`) and
+# `ch51b`; `weak` runs CANDIDATE with `--diagonal off,CAND_FORM`. Its defaults: ENDS_LOW_IM `1 2.5` (the
+# model departs from the ramp only from Im kD ≈ 3.65; below it the form at ε_l is the change), WEAK_CASES
+# CH5.2's 22 (Re kD 30–500 × Im kD 0.1–50 with Im kD ≤ Re kD / 10). Its stage:
+#   ch51b  CH5.1b's runs under CANDIDATE: its `grid` (CH51B_TREES, default W1@16, W2 and W2x100 at 10⁵,
+#          at Re kD 30 100 300 500 × Im kD 1 10 30 100 300, the constant density) and its `w1` (W1 at
+#          §9.1's N at Re kD 10 30 100 300 500 × the same Im kD, random and constant densities)
 # GATE=1 waits for a quiet machine before each launch and repeats a contended one (QUIET, DURING,
 # RETRIES in % of a core, default 150, 200, 2; tools/helmholtz/ch2-1d3c2-runs.sh's gate): for `time` on
 # locust.
@@ -91,12 +102,18 @@ EPS=${EPS:-1e-3,1e-4,1e-5,1e-6,1e-7,1e-8}
 OLD=${OLD:-scaled:12,0.1,100}
 ENDS_TREES=${ENDS_TREES:-w1 $W16}
 ENDS_LOW_RE=${ENDS_LOW_RE:-100 200 300 400 500}
-ENDS_LOW_IM=${ENDS_LOW_IM:-2.5}
+ENDS_LOW_IM=${ENDS_LOW_IM:-1 2.5}
 ENDS_HIGH_RE=${ENDS_HIGH_RE:-30 100 300 500}
 ENDS_HIGH_IM=${ENDS_HIGH_IM:-500 1000}
 F1000_IM=${F1000_IM:-6 7 8}
 WEAK_TREES=${WEAK_TREES:-w2 w3:1000000}
-WEAK_CASES=${WEAK_CASES:-30/3 100/3 100/10 300/3 300/10 300/30 500/3 500/10 500/30 500/50}
+WEAK_CASES=${WEAK_CASES:-30/0.1 30/0.3 30/1 30/3 100/0.1 100/0.3 100/1 100/3 100/10 300/0.1 300/0.3 300/1 300/3 300/10 300/30 500/0.1 500/0.3 500/1 500/3 500/10 500/30 500/50}
+CAND_FORM=${CAND_FORM:-level}
+OLD_FORM=${OLD_FORM:-fmm}
+CH51B_TREES=${CH51B_TREES:-w1:100000@16 w2:100000 w2:100000x100}
+CH51B_RE=${CH51B_RE:-30 100 300 500}
+CH51B_W1_RE=${CH51B_W1_RE:-10 30 100 300 500}
+CH51B_IM=${CH51B_IM:-1 10 30 100 300}
 TIME_CASES=${TIME_CASES:-100/5 300/5 500/5 500/10 500/30 500/100 30/300}
 TIME_EPS=${TIME_EPS:-1e-3 1e-5 1e-8}
 QUIET=${QUIET:-150}
@@ -244,6 +261,20 @@ form_tag() {
     [ -n "${FORM:-}" ] && echo "-$(echo "$FORM" | tr ',' '_')"
 }
 
+# `rule_boxes <stage> <tree> <re> <im> <rule> [<eps> [<density> [<suffix>]]]`: `boxes` with the rule's
+# diagonal form (CAND_FORM for CANDIDATE, OLD_FORM for OLD, none otherwise), the form ending the name's
+# rule part before the suffix.
+rule_boxes() {
+    local f=""
+    [ "$5" = "$CANDIDATE" ] && f=$CAND_FORM
+    [ "$5" = "$OLD" ] && f=$OLD_FORM
+    if [ -n "$f" ]; then
+        boxes "$1" "$2" "$3" "$4" "$5" "${6:-$EPS}" "${7:-constant}" "-$f${8:-}" --diagonal "$f"
+    else
+        boxes "$@"
+    fi
+}
+
 # `ends_cases`: the ends' cases, `<re>/<im>` per line.
 ends_cases() {
     for re in $ENDS_LOW_RE; do for im in $ENDS_LOW_IM; do echo "$re/$im"; done; done
@@ -307,7 +338,7 @@ for stage in "$@"; do
         for t in $ENDS_TREES; do
             for c in $(ends_cases); do
                 for r in $OLD $CANDIDATE; do
-                    boxes ends "$t" "${c%/*}" "${c#*/}" "$r"
+                    rule_boxes ends "$t" "${c%/*}" "${c#*/}" "$r"
                 done
             done
         done
@@ -315,7 +346,7 @@ for stage in "$@"; do
     random)
         for c in $(window_cases) $(ends_cases); do
             for r in $OLD $CANDIDATE; do
-                boxes random w1 "${c%/*}" "${c#*/}" "$r" "$EPS" random
+                rule_boxes random w1 "${c%/*}" "${c#*/}" "$r" "$EPS" random
             done
         done
         ;;
@@ -338,8 +369,8 @@ for stage in "$@"; do
         for t in $WEAK_TREES; do
             for c in $WEAK_CASES; do
                 for d in random constant; do
-                    boxes weak "$t" "${c%/*}" "${c#*/}" "$CANDIDATE" "$EPS" "$d" -offon \
-                        --diagonal off,default
+                    boxes weak "$t" "${c%/*}" "${c#*/}" "$CANDIDATE" "$EPS" "$d" "-off_$CAND_FORM" \
+                        --diagonal "off,$CAND_FORM"
                 done
             done
         done
@@ -347,10 +378,26 @@ for stage in "$@"; do
     time)
         for c in $TIME_CASES; do
             for e in $TIME_EPS; do
-                boxes time w1 "${c%/*}" "${c#*/}" "$OLD" "$e" random "-$e-a"
-                boxes time w1 "${c%/*}" "${c#*/}" "$CANDIDATE" "$e" random "-$e-a"
-                boxes time w1 "${c%/*}" "${c#*/}" "$CANDIDATE" "$e" random "-$e-b"
-                boxes time w1 "${c%/*}" "${c#*/}" "$OLD" "$e" random "-$e-b"
+                rule_boxes time w1 "${c%/*}" "${c#*/}" "$OLD" "$e" random "-$e-a"
+                rule_boxes time w1 "${c%/*}" "${c#*/}" "$CANDIDATE" "$e" random "-$e-a"
+                rule_boxes time w1 "${c%/*}" "${c#*/}" "$CANDIDATE" "$e" random "-$e-b"
+                rule_boxes time w1 "${c%/*}" "${c#*/}" "$OLD" "$e" random "-$e-b"
+            done
+        done
+        ;;
+    ch51b)
+        for t in $CH51B_TREES; do
+            for re in $CH51B_RE; do
+                for im in $CH51B_IM; do
+                    rule_boxes ch51b "$t" "$re" "$im" "$CANDIDATE"
+                done
+            done
+        done
+        for re in $CH51B_W1_RE; do
+            for im in $CH51B_IM; do
+                for d in random constant; do
+                    rule_boxes ch51b w1 "$re" "$im" "$CANDIDATE" "$EPS" "$d"
+                done
             done
         done
         ;;

@@ -139,7 +139,7 @@ fn the_units() {
         };
         let a = 3f64.sqrt() / f64::from(1u32 << (level + 1));
         let k = Wavenumber::new(re_kd, im_kd).unwrap();
-        assert_eq!(unit.p, rule.degree_for(&k, a, a0, epsilon));
+        assert_eq!(unit.p, DegreeRule::CH5_1B.degree_for(&k, a, a0, epsilon));
         assert!((unit.ka - re_kd * a).abs() < 1e-12 && unit.ka >= 1.35);
         assert!(pruned_levels(&k, &domain, epsilon, DEFAULT_PRUNING_THRESHOLD, level + 1) <= level);
     }

@@ -8,7 +8,7 @@
 
 use tetraleaf_exec::geometry::{self, Domain, radius};
 use tetraleaf_exec::helmholtz::{
-    CH5_1B_COMPLEX, ChargeKind, Charges, ComplexTerm, DEFAULT_DIAGONAL_BUILD,
+    CH5_1B_COMPLEX, CH5_4B_COMPLEX, ChargeKind, Charges, ComplexTerm, DEFAULT_DIAGONAL_BUILD,
     DEFAULT_DIAGONAL_DAMPING, DIAGONAL_F32_MIN_TOLERANCE, DampingFactor, Densities, DiagonalCosts,
     DiagonalShape, DiagonalTolerance, FieldNorm, HelmholtzDiagonal, HelmholtzM2l,
     HelmholtzOperator, TransferBuild, Wavenumber, degree, diagonal_auto_in_range,
@@ -229,6 +229,156 @@ fn the_form_at_the_levels_tolerance() {
         }
     }
     assert!(fewer > 0, "no damped level took fewer classes");
+}
+
+/// ε_l of the complex-k term on `level` of the tests' unit cube at k (ε for real k), without the
+/// waves' floor: the tolerance `DiagonalTolerance::Level` tests the form's classes at.
+fn level_tolerance(term: &ComplexTerm, k: &Wavenumber, level: usize, epsilon: f64) -> f64 {
+    if k.im() == 0.0 {
+        return epsilon;
+    }
+    let k0 = k_hat(k, 0);
+    let (im_a0, abs_a0) = (3f64.sqrt() * k0.im, 3f64.sqrt() * k0.norm());
+    term.tolerance(im_a0 * 0.5f64.powi(level as i32), im_a0, abs_a0, epsilon)
+}
+
+/// Auto's choice between the waves and the form under `DiagonalTolerance::Level` (Helmholtz CH5.4b2,
+/// from CH5.4b1's self-review): with the waves at the complex-k term's ε_l (here CH5.4b2's term,
+/// `CH5_4B_COMPLEX`) and the form's costs free, a level with waves in the form's range takes the form
+/// with the bound's classes at its resolving degree p_w and at ε_l where any class passes there, and
+/// keeps the waves where none does; under `Fmm` the same with the classes at ε. The degrees and the
+/// waves are the same under both. Real k is the same under both; some damped level takes fewer
+/// classes under `Level`, and some keeps its waves there that takes the form under `Fmm`.
+#[test]
+fn the_time_rule_at_the_levels_tolerance() {
+    let term = CH5_4B_COMPLEX;
+    let (mut fewer, mut switched, mut checked) = (0, 0, 0);
+    for (re, im) in [(40.0, 0.0), (40.0, 4.0), (40.0, 12.0)] {
+        let k = Wavenumber::new(re, im).unwrap();
+        let p = degrees(&k, EPSILON);
+        let densities = Densities::new(k.kind(), ChargeKind::Complex, 1);
+        let auto = |diagonal: HelmholtzDiagonal, tolerance: DiagonalTolerance| {
+            HelmholtzOperator::<f64>::new(k, densities, &domain(), &p, false, 64)
+                .unwrap()
+                .with_plane_wave_tolerance(Some(EPSILON))
+                .with_m2l_plane_wave_min_degree(Some(0))
+                .with_m2l(HelmholtzM2l::Auto, 0)
+                .with_diagonal_costs(Some(FREE))
+                .with_diagonal_tolerance(tolerance)
+                .with_plane_wave_complex_term(Some(term))
+                .with_diagonal(diagonal)
+        };
+        let off = auto(HelmholtzDiagonal::Off, DiagonalTolerance::Level);
+        let fmm = auto(HelmholtzDiagonal::Auto, DiagonalTolerance::Fmm);
+        let level = auto(HelmholtzDiagonal::Auto, DiagonalTolerance::Level);
+        for l in 2..LEVELS {
+            let k_l = k_hat(&k, l);
+            let p_w = off.degree(l);
+            assert_eq!(fmm.degree(l), p_w, "{re} + {im}i, level {l}");
+            assert_eq!(level.degree(l), p_w, "{re} + {im}i, level {l}");
+            if off.m2l_on(l) != HelmholtzM2l::PlaneWave || !diagonal_auto_in_range(k_l) {
+                continue;
+            }
+            checked += 1;
+            let classes = |epsilon| {
+                diagonal_rule_classes::<f64>(
+                    p_w,
+                    k_l,
+                    epsilon,
+                    DEFAULT_DIAGONAL_BUILD,
+                    DEFAULT_DIAGONAL_DAMPING,
+                )
+            };
+            let epsilon_l = level_tolerance(&term, &k, l, EPSILON);
+            let (at_eps, at_level) = (classes(EPSILON), classes(epsilon_l));
+            println!(
+                "k = {re} + {im}i, level {l}, p_w {p_w}, ε_l {epsilon_l:.3e}: at ε {} classes, at ε_l {}",
+                at_eps.len(),
+                at_level.len()
+            );
+            for (name, op, expected) in [("fmm", &fmm, &at_eps), ("level", &level, &at_level)] {
+                if expected.is_empty() {
+                    assert_eq!(op.m2l_on(l), HelmholtzM2l::PlaneWave, "{name}, level {l}");
+                    assert!(op.diagonal_classes(l).is_none(), "{name}, level {l}");
+                } else {
+                    assert_eq!(op.m2l_on(l), HelmholtzM2l::Rotation, "{name}, level {l}");
+                    assert_eq!(
+                        op.diagonal_classes(l).as_ref(),
+                        Some(expected),
+                        "{name}, level {l}"
+                    );
+                }
+            }
+            assert!(at_level.iter().all(|c| at_eps.contains(c)), "level {l}");
+            if im == 0.0 {
+                assert_eq!(at_level, at_eps, "real k, level {l}");
+            }
+            fewer += usize::from(at_level.len() < at_eps.len());
+            // A level the form takes at ε that keeps its waves at ε_l (40 + 12i, level 3).
+            switched += usize::from(!at_eps.is_empty() && at_level.is_empty());
+        }
+    }
+    assert!(checked > 0, "no level with waves in the form's range");
+    assert!(fewer > 0, "no damped level took fewer classes");
+    assert!(switched > 0, "no damped level kept its waves under Level");
+}
+
+/// The form in f32 under `DiagonalTolerance::Level` (Helmholtz CH5.4b2, from CH5.4b1's self-review):
+/// D3's floor (`DIAGONAL_F32_MIN_TOLERANCE`) reads the level's ε_l, so at an FMM ε at or above the floor
+/// a damped level whose ε_l lies below it takes no form in f32 (its pairs on RCR), and one whose ε_l
+/// does not takes the classes at ε_l; in f64 the classes at ε_l on every level.
+#[test]
+fn the_form_in_f32_at_the_levels_tolerance() {
+    let term = CH5_4B_COMPLEX;
+    let epsilon = 4.0 * DIAGONAL_F32_MIN_TOLERANCE;
+    let (mut below, mut above) = (0, 0);
+    for (re, im) in [(40.0, 0.0), (40.0, 1.0), (40.0, 4.0), (40.0, 12.0)] {
+        let k = Wavenumber::new(re, im).unwrap();
+        let p = degrees(&k, epsilon);
+        let densities = Densities::new(k.kind(), ChargeKind::Complex, 1);
+        let rule = |tolerance: DiagonalTolerance| {
+            HelmholtzOperator::<f32>::new(k, densities, &domain(), &p, false, 64)
+                .unwrap()
+                .with_m2l(HelmholtzM2l::Rotation, 0)
+                .with_plane_wave_tolerance(Some(epsilon))
+                .with_diagonal_tolerance(tolerance)
+                .with_plane_wave_complex_term(Some(term))
+                .with_diagonal(HelmholtzDiagonal::Rule)
+        };
+        let (fmm, level) = (rule(DiagonalTolerance::Fmm), rule(DiagonalTolerance::Level));
+        for (l, &p_l) in p.iter().enumerate().skip(2) {
+            let k_l = k_hat(&k, l);
+            let epsilon_l = level_tolerance(&term, &k, l, epsilon);
+            let expected = |e| {
+                diagonal_rule_classes::<f32>(
+                    p_l,
+                    k_l,
+                    e,
+                    DEFAULT_DIAGONAL_BUILD,
+                    DEFAULT_DIAGONAL_DAMPING,
+                )
+            };
+            assert_eq!(
+                fmm.diagonal_classes(l).unwrap_or_default(),
+                expected(epsilon),
+                "{re} + {im}i, level {l}"
+            );
+            let got = level.diagonal_classes(l).unwrap_or_default();
+            assert_eq!(got, expected(epsilon_l), "{re} + {im}i, level {l}");
+            if epsilon_l < DIAGONAL_F32_MIN_TOLERANCE {
+                assert!(got.is_empty(), "{re} + {im}i, level {l}: ε_l {epsilon_l:e}");
+                below += usize::from(!expected(epsilon).is_empty());
+            } else {
+                above += usize::from(!got.is_empty());
+            }
+        }
+    }
+    // Some level loses the form in f32 under `Level` alone, and some keeps it.
+    assert!(
+        below > 0,
+        "no damped level below the floor that had the form at ε"
+    );
+    assert!(above > 0, "no level with the form at ε_l in f32");
 }
 
 /// The bound's damping factor (Helmholtz CH5.1c2): under `DampingFactor::RADII` the rule takes the

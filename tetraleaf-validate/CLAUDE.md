@@ -146,7 +146,8 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`, reports `results/helmholtz-<i
   (`problem`, `compare`, `errors`), `tools/fmm3d/run.sh helmholtz`; `check_fmm3d_measures`. The example
   writes each log line in one write (`log_line!`): Open MPI 5 split `eprintln!`'s pieces into the table.
 - Box measure and level study (CH4.0b, CH4.4b, CH4.8a; the regimes' lines CH5.1a; `--diagonal` and the
-  classes' lines CH5.1c2; `--diagonal level`, `Case::diagonal_tolerance` CH5.4b1): `helmholtz_boxes`;
+  classes' lines CH5.1c2; `--diagonal level`, `Case::diagonal_tolerance` CH5.4b1; `--diagonal fmm`,
+  `--rule ch5-1b` CH5.4b2): `helmholtz_boxes`;
   `helmholtz_boxes`; `check_box_study` (against `helmholtz_fmm3d`'s crosscheck, bit for bit).
 - Yukawa pairs (CH2.3d1): `helmholtz_yukawa_pairs`; its example.
 - The diagonal form's damping factor per pair (CH5.1c1): `helmholtz_diagonal_pairs`; its example

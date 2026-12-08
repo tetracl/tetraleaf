@@ -625,7 +625,7 @@ impl HelmholtzFmmBuilder {
             diagonal: HelmholtzDiagonal::Auto,
             diagonal_build: DEFAULT_DIAGONAL_BUILD,
             diagonal_damping: DEFAULT_DIAGONAL_DAMPING,
-            diagonal_tolerance: DiagonalTolerance::Fmm,
+            diagonal_tolerance: DiagonalTolerance::Level,
             diagonal_costs: None,
             yukawa_m2l_costs: None,
             v_costs: None,
@@ -1047,11 +1047,11 @@ impl HelmholtzFmmBuilder {
         self
     }
 
-    /// The tolerance the diagonal form's classes are tested at on each level (default
-    /// [`DiagonalTolerance::Fmm`], the FMM's ε; Helmholtz CH5.4b1;
-    /// `HelmholtzOperator::with_diagonal_tolerance`): [`DiagonalTolerance::Level`] tests them on
-    /// complex k at the complex-k term's ε_l, the tolerance the degrees meet, so a damped
-    /// level may take fewer classes. A function of k, the domain and ε, the same on every rank;
+    /// The tolerance the diagonal form's classes are tested at on each level (Helmholtz CH5.4b1;
+    /// `HelmholtzOperator::with_diagonal_tolerance`; default [`DiagonalTolerance::Level`] since
+    /// Helmholtz CH5.4b2, [`DiagonalTolerance::Fmm`] before): `Level` tests them on complex k at the
+    /// complex-k term's ε_l, the tolerance the degrees meet, so a damped level may take fewer
+    /// classes; `Fmm` at the FMM's ε on every level. A function of k, the domain and ε, the same on every rank;
     /// real k is the same under both.
     pub fn diagonal_tolerance(mut self, tolerance: DiagonalTolerance) -> Self {
         self.diagonal_tolerance = tolerance;
@@ -1124,7 +1124,8 @@ impl HelmholtzFmmBuilder {
     }
 
     /// The degree rule under [`Degrees::Tolerance`] (default [`DegreeRule::CALIBRATED`], with
-    /// Yukawa's term and, since Helmholtz CH5.1b, complex k's, whose ε_l the waves read too;
+    /// Yukawa's term and, since Helmholtz CH5.1b, complex k's, whose ε_l the waves and, under the
+    /// default [`DiagonalTolerance::Level`] (Helmholtz CH5.4b2), the diagonal form read too;
     /// Helmholtz CH4.3c2, for measuring one rule against another, such as
     /// [`DegreeRule::CH3_3`]). Named degrees ignore it. The rule reads x and ε only, so the
     /// degrees still depend on k, the domain and ε alone (constraint 9).

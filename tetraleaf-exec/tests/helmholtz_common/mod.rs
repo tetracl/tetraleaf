@@ -21,8 +21,9 @@ use mpi::datatype::PartitionMut;
 use mpi::topology::SimpleCommunicator;
 use mpi::traits::{Communicator, CommunicatorCollectives, Equivalence};
 use tetraleaf_exec::helmholtz::{
-    C_LEAF, ChargeKind, Charges, DegreeRule, Degrees, DiagonalCosts, HelmholtzDiagonal,
-    HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzM2l, Output, Pruning, VNear, Wavenumber, WxNear,
+    C_LEAF, ChargeKind, Charges, DegreeRule, Degrees, DiagonalCosts, DiagonalTolerance,
+    HelmholtzDiagonal, HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzM2l, Output, Pruning, VNear,
+    Wavenumber, WxNear,
 };
 use tetraleaf_math::Complex;
 use tetraleaf_octree::PhysicalBox;
@@ -317,7 +318,8 @@ pub fn builder(scenario: &Scenario) -> HelmholtzFmmBuilder {
 /// (the diagonal form off), pruning off as before Helmholtz CH2.3c's default, and the degree rule
 /// before Helmholtz CH2.3d2's (`DegreeRule::CH4_8B`: Yukawa on the plateau; real k the default's
 /// degrees, complex k those before Helmholtz CH5.1b's default, at Re(k) a), and on Yukawa Auto without waves, as before Helmholtz CH2.1d3b's
-/// default (real and complex k keep D8's), which the checks name where they vary them;
+/// default (real and complex k keep D8's), and the form's classes at the FMM's ε
+/// (`DiagonalTolerance::Fmm`, before Helmholtz CH5.4b2's default), which the checks name where they vary them;
 /// `check_defaults`, `check_yukawa`, `check_yukawa_auto_waves` and `check_complex_pruning_default`
 /// check the library's.
 pub fn default_builder(scenario: &Scenario) -> HelmholtzFmmBuilder {
@@ -331,6 +333,7 @@ pub fn default_builder(scenario: &Scenario) -> HelmholtzFmmBuilder {
         .near_v(VNear::Off)
         .near_wx(WxNear::Off)
         .diagonal(HelmholtzDiagonal::Off)
+        .diagonal_tolerance(DiagonalTolerance::Fmm)
         .pruning(Pruning::Off)
         .degree_rule(DegreeRule::CH4_8B)
         .auto_plane_wave(scenario.k.0 != 0.0)

@@ -7,15 +7,15 @@ Progress is logged in `docs/helmholtz/progress.md`; each task's plan is
 `docs/helmholtz/tasks/<ID>.md`; each milestone's gate report is
 `docs/helmholtz/gates/<milestone>.md`.
 
-Status (2026-12-07, after CH5.4b1): **H1, H2, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`,
+Status (2026-12-08, CH5.4b2 signed off): **H1, H2, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`,
 2026-11-19; `gates/H2.md`, 2026-12-04; `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H6.md`,
 2026-11-12). **H5's gate ran and H5 stays open** (`gates/H5.md`, review `docs/reviews/2026-12-06-H5.md`, #309):
 CH5.1–CH5.3 are merged and CH5.3's condition is met, but complex k's default misses ε on W1's constant density at
 Im kD ≈ 6–7 (∇φ at 10⁻⁵: 1.10 ε on AVX-512, 1.29 ε on NEON), and with pruning off the form returns NaN at
-Im kD ≥ 800. CH5.4a (2026-12-07) measured the need over the window and gave an opt-in term within target there.
-CH5.4b1 (2026-12-07) found about half of the miss to be the diagonal form's (its classes tested at ε, not the
-term's ε_l), added the form at ε_l (opt-in) and, under it, the model's constants became CH5.4b2's candidate with the
-form at ε_l (within target on all 960 window runs; Q1–3 signed off as recommended). Next: CH5.4b2, CH5.5 (item 18), then H5.G again; then CHA.7a (item 19), H8 (item 20) and H7
+Im kD ≥ 800. CH5.4a and CH5.4b1 (2026-12-07) measured the need, put the diagonal form's classes at the term's ε_l
+and chose the model's constants. CH5.4b2 (#312, 2026-12-08, signed off) verified them on
+AVX-512, AVX2 and NEON (within target but for W1 at 30 + 1000i, NaN under both defaults, CH5.5's) at 1.00–1.10×
+the old default's cost, and makes them complex k's default (proposal §3.5, §3.6, §5.6 amended). Next: CH5.5 (item 18), then H5.G again; then CHA.7a (item 19), H8 (item 20) and H7
 (item 21). Eight H4 tasks stay open off the list, and so do CH4.9c, CH6.1i, CH2.3e, CH2.3g, CH2.3h, CH2.1d3d and CH2.1d3c3. The project was renamed tetraleaf on 2026-11-21. HR, H0, H5, H7, H8
 and H9 are open; of H0, CH0.4, CH0.6 and CH0.9
 are done, and of H7, CH7.5a–c. The history of this line until H6.G is in
@@ -986,7 +986,7 @@ its progress entry (`docs/helmholtz/progress.md`), and in this file's history (`
 - [x] **CH5.3 Gate: complex k against FMM3D.** Report `tetraleaf-validate/results/helmholtz-ch5-3.md`. Ours within ε
   in all 240 runs (0.733 ε, worst box 86.3 ε); FMM3D within 2× eps in R12's region on random charges, its ∇φ missing
   on the constant density; signed off 2026-12-06, "Q1-3 as recommended"; R12, §9.1, §9.2 amended.
-- [ ] **CH5.4 Complex k's degree term by the field's norm.** Added on 2026-12-07 at the H5 gate (`docs/helmholtz/gates/H5.md`
+- [x] **CH5.4 Complex k's degree term by the field's norm.** Done in CH5.4a, CH5.4b1 and CH5.4b2 (2026-12-08). Added on 2026-12-07 at the H5 gate (`docs/helmholtz/gates/H5.md`
   §1.8, §2; review 2026-12-06, M28, M29, B26; the user: "Keep open (Recommended)", "Accept all (Recommended)"). Under
   the defaults W1's constant density at §9.1's N misses ε at Im kD ≈ 6–7 (∇φ at 10⁻⁵: 1.10 ε at 500 + 7i on AVX-512,
   Kathleen job 688695; 1.09 and 1.29 ε at 500 + 6i and 7i on NEON): the term's ramp (10.4 Im kD, capped at 100)
@@ -1005,7 +1005,7 @@ its progress entry (`docs/helmholtz/progress.md`), and in this file's history (`
   AVX-512 and NEON (the default misses 4). Default unchanged. `tetraleaf-validate/results/helmholtz-ch5-4a.md`.
   *Sign-off* (2026-12-07, the report's §10): "Q1–3 as recommended": √3, √3/2 CH5.4b's candidate; the 10⁻³
   margin to CH5.4b's A19 item; the default unchanged here.
-- [ ] **CH5.4b The term's verification and the default.** Split on 2026-12-07 into CH5.4b1 and CH5.4b2 (the user:
+- [x] **CH5.4b The term's verification and the default.** Done in CH5.4b1 and CH5.4b2. Split on 2026-12-07 into CH5.4b1 and CH5.4b2 (the user:
   "Split: b1 form, b2 verify (Recommended)"), after its first stage found the diagonal form's classes, tested at
   the FMM's ε while the degrees and waves meet the term's ε_l, adding about ε under damping (W1 500 + 7i, 10⁻⁵:
   ∇φ 1.29 ε under the default, 0.67 ε with the form at ε_l; `docs/helmholtz/tasks/CH5.4b1.md`).
@@ -1015,13 +1015,12 @@ its progress entry (`docs/helmholtz/progress.md`), and in this file's history (`
   window runs on AVX-512 and NEON (over all targets 1.09 ε in 3 NEON runs at 10⁻³, not gated). Default unchanged.
   `tetraleaf-validate/results/helmholtz-ch5-4b1.md`. *Sign-off:* signed off 2026-12-07: "Q1-3 as recommended" (the model with the form at ε_l
   CH5.4b2's candidate, the form's tolerance part of it, the default unchanged here).
-- [ ] **CH5.4b2 The term's verification and the default.** *Done when:* the rest of CH5.4's *Done when* under
-  CH5.4b1's signed-off candidate (the model, `FieldNorm::MODEL`, and the form at ε_l): AVX2 added on the window; the ramp's ends; the
-  random charges; the error the diagonal form adds (review A19); CH5.1b's runs repeated; the cost against
-  `CH5_1B_COMPLEX` with the form at ε A B B A on random charges (B26); the scan to Im kD = 1,000 (M29) and the
-  verified range stated; the candidate the default (the term and the form's tolerance), proposal §3.5, §3.6 and
-  §5.6 amended. *Needs:* CH5.4b1. *Machines:* Kathleen, locust. *Sign-off:* the default. Plan drafted:
-  `docs/helmholtz/tasks/CH5.4b2.md`.
+- [x] **CH5.4b2 The term's verification and the default.** The model (`CH5_4B_COMPLEX`) with the form at ε_l
+  (`DiagonalTolerance::Level`) the default: within target on AVX-512, AVX2 and NEON (window on AVX2, ends to
+  Im kD 1,000, random charges, CH5.1b's and CH5.2's runs; the form adds ≤ 0.006 ε) but W1 at 30 + 1000i (NaN under
+  both defaults, CH5.5); the old default's 145 ε box at Im kD 1,000, 10⁻⁸ gone; 1.00–1.10× the cost.
+  `tetraleaf-validate/results/helmholtz-ch5-4b2.md`. *Sign-off:* signed off 2026-12-08: "Q1-3 as recommended" (the
+  default; proposal §3.5, §3.6 and §5.6 amended; the verified range, W1 at 30 + 1000i to CH5.5).
 - [ ] **CH5.5 Complex k's f64 range on the diagonal form's levels.** Added on 2026-12-07 at the H5 gate (its finding
   G1, `gates/H5.md` §1.8; the user: "Accept all (Recommended)"). With pruning off (`Pruning::Off`, or a larger θ_D)
   W1@16 with the constant density at 30 + 800i and 30 + 1000i returns NaN at every ε, silently: the diagonal form
@@ -1029,7 +1028,10 @@ its progress entry (`docs/helmholtz/progress.md`), and in this file's history (`
   defaults. *Done when:* no NaN at Im kD up to 1,000 with pruning off: such levels refused before the build, as
   CH2.3b's `range` refuses Yukawa's f64 range, or sent to RCR; a test at the range's edge (finite output, or the
   refusal); the same answer on every rank, checked at 2 and 4 ranks (constraint 9). *Needs:* CH5.1a.
-  *Machines:* the M6.
+  *Machines:* the M6. Also (CH5.4b2, 2026-12-07): reachable under the defaults, so not only with pruning off: W1
+  at §9.1's N (7,162 points) at 30 + 1000i returns NaN at every ε under the old and the new default (levels 0–1
+  pruned, the leaves on level 2 or 3, the form on level 2 at k a = 6.49; with `--diagonal off` 2·10⁻¹³); the test
+  takes this case too.
 - [ ] **H5.G Gate.** `/milestone-gate H5`. *Needs:* every task above, CH5.4 and CH5.5 included. Ran on 2026-12-07
   (`docs/helmholtz/gates/H5.md`, review `docs/reviews/2026-12-06-H5.md`, #309): CH5.3's condition met, H5 kept open
   for CH5.4 and CH5.5 (the user: "Keep open (Recommended)"); corrections C1–C5 (proposal Appendix A) and the

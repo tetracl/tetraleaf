@@ -28,7 +28,7 @@
 //!   named in a line under the machine's;
 //! - `--threads t,…` (default 1), `--oracle-threads t` (default the largest of
 //!   `--threads`);
-//! - `--rule calibrated|ch3-3|ch4-3c2|ch4-3c3|ch4-8b|ch2-3d1|s7` (default `calibrated`, Helmholtz CH3.3): with `s7`, a
+//! - `--rule calibrated|ch3-3|ch4-3c2|ch4-3c3|ch4-8b|ch2-3d1|ch5-1b|s7` (default `calibrated`, Helmholtz CH3.3): with `s7`, a
 //!   tolerance gives S7's closed form (`s7_degree`) per level in place of the default rule,
 //!   through one run at degree 1 for the levels' circumradii (the times before CH3.3's rule);
 //!   with `ch3-3` (Helmholtz CH4.3c2) the tolerance stays one, under CH3.3's rule
@@ -41,7 +41,8 @@
 //!   under CH2.3d1's rule (`DegreeRule::CH2_3D1`: its Yukawa term, c₂ = 0.15; real and complex k
 //!   as the default; the default's term since Helmholtz CH2.3d2 has c₂ = 0.10); `ch4-8b` (Helmholtz CH2.3d2) under
 //!   CH4.8b's rule (`DegreeRule::CH4_8B`, the default before CH2.3d2: Yukawa on the plateau, real
-//!   and complex k as the default);
+//!   and complex k as the default); `ch5-1b` (Helmholtz CH5.4b2) under CH5.1b's rule
+//!   (`DegreeRule::CH5_1B`, the default before CH5.4b2: complex k at `CH5_1B_COMPLEX`'s tolerance);
 //! - `--p2p auto|reference|<isa>,…` (default `auto`): the P2P kernels (Helmholtz CH3.4c),
 //!   each case run with each in turn; an ISA this machine lacks is refused before MPI
 //!   starts. The kernel also chooses P2M and L2P (Helmholtz CH4.9a2b, CH4.9b2): the batched
@@ -448,7 +449,7 @@ fn arguments() -> Arguments {
             "usage: helmholtz_accuracy [--workload w1|w1:<n>|w2|w2:<n>[x<r>]|w3|w3:<n>|w4-<distribution>:<n>] \
              [--kd x,…] [--kim y,…] [--eps e,…|--degree p] [--charges real|complex] \
              [--density random|planewave|constant] [--vectors m] [--samples n] [--no-gradients] [--threads t,…] \
-             [--oracle-threads t] [--rule calibrated|ch3-3|ch4-3c2|ch4-3c3|ch4-8b|ch2-3d1|s7] [--p2p auto|reference|<isa>,…] [--leaves kernel|reference] \
+             [--oracle-threads t] [--rule calibrated|ch3-3|ch4-3c2|ch4-3c3|ch4-8b|ch2-3d1|ch5-1b|s7] [--p2p auto|reference|<isa>,…] [--leaves kernel|reference] \
              [--m2l rotation|dense|classes|batched|batched-fused|auto|auto:<d>|auto-pw|\
              auto-pw:<d>|sweep|\
              planewave|planewave:<1|2|3>|planewave-scan|planewave-scan:<1|2|3>,…] \
@@ -875,6 +876,7 @@ fn arguments() -> Arguments {
                         "ch4-3c3" => Some((false, Some(DegreeRule::CH4_3C3))),
                         "ch4-8b" => Some((false, Some(DegreeRule::CH4_8B))),
                         "ch2-3d1" => Some((false, Some(DegreeRule::CH2_3D1))),
+                        "ch5-1b" => Some((false, Some(DegreeRule::CH5_1B))),
                         "s7" => Some((true, None)),
                         _ => None,
                     }
