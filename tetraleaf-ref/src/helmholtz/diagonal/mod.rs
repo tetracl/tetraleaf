@@ -133,6 +133,16 @@ use super::Level;
 use super::leaf::{check_coefficients, check_frame, four_pi_ik};
 use crate::Frame;
 
+/// The Im z (z = k|t|) from which the bound's Hankel term ([`bound`]) and the transfer function's
+/// coefficients e^{Im z} (2l + 1) iˡ hₗ(z) ([`Transfer`], [`AngleTable`]) are formed without the
+/// modulus e^{−Im z} of the common factor e^{iz} (Helmholtz CH5.5, the H5 gate's G1): the bound adds
+/// −Im z log₁₀ e in log space, the coefficients drop it against e^{Im z}. Below it both are formed as
+/// before CH5.5, bit for bit. In f64 e^{iz} underflows to zero from Im z ≈ 745 (the term read −∞, so
+/// E its floor C₀ u, and the coefficients 0 · ∞ = NaN: a strongly damped class taken to the form,
+/// NaN in the FMM's output), and in double-double its low part leaves the normal range from about
+/// 634; e^{−600} = 2.6·10⁻²⁶¹, so the two forms agree to rounding at the threshold.
+pub(crate) const DAMPING_FACTORED_FROM: f64 = 600.0;
+
 /// Scratch memory of the diagonal form for degree p: one signature ((2p + 1) N_φ complex
 /// values, 2.2 MB at p = 131 in f64), a complex accumulator of (p + 1)² and the per-ring
 /// sums, 2(p + 1) complex values. A workspace of degree p serves the operators of degree p
