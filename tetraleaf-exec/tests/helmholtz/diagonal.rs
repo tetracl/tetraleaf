@@ -248,11 +248,11 @@ fn level_tolerance(term: &ComplexTerm, k: &Wavenumber, level: usize, epsilon: f6
 /// with the bound's classes at its resolving degree p_w and at ε_l where any class passes there, and
 /// keeps the waves where none does; under `Fmm` the same with the classes at ε. The degrees and the
 /// waves are the same under both. Real k is the same under both; some damped level takes fewer
-/// classes under `Level`, and some keeps its waves there that takes the form under `Fmm`, or takes fewer.
+/// classes under `Level`, and some keeps its waves there that takes the form under `Fmm`.
 #[test]
 fn the_time_rule_at_the_levels_tolerance() {
     let term = CH5_4B_COMPLEX;
-    let (mut fewer, mut checked) = (0, 0);
+    let (mut fewer, mut switched, mut checked) = (0, 0, 0);
     for (re, im) in [(40.0, 0.0), (40.0, 4.0), (40.0, 12.0)] {
         let k = Wavenumber::new(re, im).unwrap();
         let p = degrees(&k, EPSILON);
@@ -314,10 +314,13 @@ fn the_time_rule_at_the_levels_tolerance() {
                 assert_eq!(at_level, at_eps, "real k, level {l}");
             }
             fewer += usize::from(at_level.len() < at_eps.len());
+            // A level the form takes at ε that keeps its waves at ε_l (40 + 12i, level 3).
+            switched += usize::from(!at_eps.is_empty() && at_level.is_empty());
         }
     }
     assert!(checked > 0, "no level with waves in the form's range");
     assert!(fewer > 0, "no damped level took fewer classes");
+    assert!(switched > 0, "no damped level kept its waves under Level");
 }
 
 /// The form in f32 under `DiagonalTolerance::Level` (Helmholtz CH5.4b2, from CH5.4b1's self-review):

@@ -7179,3 +7179,37 @@ request, using this template:
 - Laplace: not touched (the Helmholtz diagonal form and operator, the harness, scripts).
 - Follow-ups: CH5.4b2 (its line names the candidate and the form at ε_l; plan `docs/helmholtz/tasks/CH5.4b2.md`,
   the wip branch `tbetcke/h-ch5-4b2-wip` takes the signed-off constants); the all-target ℓ2 reported on its stages.
+
+## 2026-12-08: CH5.4b2 The term's verification and the default
+- Done: CH5.4b1's signed-off candidate made complex k's default: `CH5_4B_COMPLEX` (CH5.1b's ramp with
+  `FieldNorm::MODEL`) as `DegreeRule::CALIBRATED`'s complex term, `HelmholtzFmmBuilder`'s `diagonal_tolerance`
+  `Level`; `DegreeRule::CH5_1B` keeps the old rule; `helmholtz_boxes --diagonal fmm`, `--rule ch5-1b` in
+  `helmholtz_boxes` and `helmholtz_accuracy`; `default_builder` names `Fmm`; CH5.1c1's pair units pinned to
+  `CH5_1B`. `ch5-4-runs.sh` stages `ends`, `random`, `ch51b`, `weak`, `time` with each rule's form named;
+  `tools/helmholtz/ch5-4b2-tables.py` on `common.py`. Report `tetraleaf-validate/results/helmholtz-ch5-4b2.md`.
+- Results (Kathleen 689337, 689411, 689336, 689431, 689445; locust; binary frozen at 61b2bccd; every launch exit 0):
+  - Within target on AVX-512, AVX2 and NEON: the window on AVX2 (480 of 480), the ends (Im kD 1, 2.5, 500,
+    1,000), random charges, CH5.1b's runs (660 of 660 per class), CH5.2's weak cases (AVX-512, NEON), but W1 at
+    30 + 1000i: NaN under the old and the new default (the form on level 2 at k a = 6.49), CH5.5's.
+  - The candidate nowhere worse than the old default (5 boxes +0.01 ε); the old default's W1@16 box at Im kD
+    1,000, 10⁻⁸ is 130–145 ε (outside 100 ε; the H5 gate ran 10⁻⁶ only), the candidate's 62 ε.
+  - A19: the form at ε_l adds ≤ 0.006 ε on every class and stage. Over all targets (not gated): the candidate
+    1.01–1.09 ε in 3 NEON runs, the old default up to 1.80 ε (10 runs on the same grid).
+  - Cost (B26, A B B A, random charges): 1.00–1.10× in geometric mean per ε and class (per case ≤ 1.21×), in the
+    evaluation; below the crossover (the form's tolerance alone, 100 + 2.5i and 500 + 2.5i) 0.98–1.06×.
+- Tests: `tests/helmholtz/degree.rs` `the_default_complex_term` (crossings at Im kD 3.6/3.7, 500 + 5i/6i, 30 + 1000i/
+  100i; equal to `CH5_1B` below), `complex_degrees_*` on the new default; `tests/helmholtz/diagonal.rs`
+  `the_time_rule_at_the_levels_tolerance` (Auto's choice under `Level`; a level that keeps its waves under `Level`
+  and takes the form under `Fmm`) and `the_form_in_f32_at_the_levels_tolerance` (D3's floor read on ε_l);
+  `check_complex_pruning_default` (2 and 4 ranks) on the new term and `Level`.
+- Checks (M6): fmt; Clippy default, `--examples`, workspace all targets, `+stable`, `--features rustfft`; docs
+  `-D warnings`; at opt-level 1 `cargo test` (1,587 passed) and `--workspace` (1,631); `run-mpi-tests.sh` at 2 and 4
+  ranks; tetraleaf-exec's `helmholtz` executable at opt-level 0 204 s (load 11–15); `ch5-4b2-tables.py selftest`;
+  `shellcheck`. CI green. Self-review: nothing blocking; minor findings fixed (plan, "Open questions").
+- Decisions: questions for sign-off in the report's §12: (1) the default (the term and `Level`); (2) proposal §3.5,
+  §3.6 and §5.6 amended; (3) the verified range, W1 at 30 + 1000i left to CH5.5.
+- Laplace: not touched (tetraleaf-exec's `helmholtz` module and tests, tetraleaf-validate, scripts); `mpi_exec`,
+  `mpi_threading`, `invariance` pass at 2 and 4 ranks.
+- Follow-ups: CH5.5 (its line's Also: the NaN under the defaults at W1 30 + 1000i); the proposal's amendments after
+  the sign-off. `helmholtz_accuracy` (form's tolerance) and `helmholtz_fmm3d` (rule) cannot name the old default:
+  added by the first task that needs it (report §11).

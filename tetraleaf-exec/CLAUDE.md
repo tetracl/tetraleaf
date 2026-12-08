@@ -138,7 +138,7 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
 - The degree rule: a change of its constants is a recalibration (rerun `tetraleaf-validate`'s
   `helmholtz_calibrate` and the report's verification, update `tests/helmholtz/degree.rs`'s `MEASURED`
   tables). Tests of single pairs or chains take `s7_degree`, tests of the whole FMM the default. The
-  superseded rules (`CH3_3`, `CH4_3C2`, `CH4_3C3`, `CH4_8B`, `CH2_3D1`, `CH2_3D2`) stay for the runs
+  superseded rules (`CH3_3`, `CH4_3C2`, `CH4_3C3`, `CH4_8B`, `CH2_3D1`, `CH2_3D2`, `CH5_1B`) stay for the runs
   before and after. The free `degree` has no domain: the plateau on Yukawa, Re(k) a at ε on complex k.
 - The f64 range of the RCR tables is checked before any table is built (`check_range`, agreed over the
   ranks in `build`); `select_tables` panics on it.

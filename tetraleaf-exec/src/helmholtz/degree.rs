@@ -84,8 +84,8 @@
 //! (`tetraleaf-validate/results/helmholtz-ch5-1b.md`) found the constant density's ∇φ outside ε
 //! under damping on every tree and machine class (up to 49.8 ε and a 3,310 ε box), from the fine
 //! low-frequency levels' degrees (k a ≲ 16), which need 10–100× in ε from Im kD ≈ 10 on, a need
-//! that does not grow with Im k. The default ([`DegreeRule::CALIBRATED`], signed off at CH5.1b)
-//! takes every complex-k level at the rule p(Re(k) a, ε_l) at the tolerance of its own complex-k
+//! that does not grow with Im k. CH5.1b's default (signed off at CH5.1b, [`DegreeRule::CH5_1B`]
+//! since CH5.4b2) takes every complex-k level at the rule p(Re(k) a, ε_l) at the tolerance of its own complex-k
 //! term [`CH5_1B_COMPLEX`] (c = 12, c₂ = 0.10, F = 100; [`ComplexTerm`], [`ComplexDegrees::Scaled`]),
 //! which the waves' quadrature reads too: 0 of 1,980 runs outside target on AVX-512, AVX2 and NEON.
 //! [`ComplexDegrees`] keeps the alternatives CH5.1b measured: the rule's Yukawa term read at

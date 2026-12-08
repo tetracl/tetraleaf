@@ -59,7 +59,7 @@ and CH5.2's weak cases from Im kD 0.1 (W2, W3).
   names the old settings where a check's reference needs them.
 - Tests (CH5.4b1's self-review): Auto's wave-level choice under `Level` (a unit test against the choice
   at ε where a damped level's ε_l moves it); f32 under `Level` (D3's floor read on ε_l: a damped level with
-  ε_l < 10⁻⁴ takes no form in f32, and its FMM stays within its bound).
+  ε_l < 10⁻⁴ takes no form in f32; as built the test checks the classes per level, not an f32 FMM's error).
 - tetraleaf-validate: `--diagonal fmm` (`DiagonalTolerance::Fmm` named) in `helmholtz_boxes`; `--rule ch5-1b`
   in `helmholtz_boxes` and `helmholtz_accuracy`.
 - `tools/helmholtz/ch5-4-runs.sh`: CAND_FORM and OLD_FORM; `ends`, `random`, `time` name each rule's form;
@@ -87,6 +87,8 @@ stage and class (each within 6 h; two run at a time). locust: one detached chain
 `time` last with the quiet gate. AVX2 has no `weak` (the plan's stage 7, named in the report).
 
 ## Goal
+*(Draft of 2026-12-07 for CH5.4a's × 1.5 candidate, kept as written; superseded where "Taken up" above differs: the model's constants, the crossover at Im kD ≈ 3.65, no `form`/`f1000` stages, no `helmholtz_fmm3d` option, report `helmholtz-ch5-4b2.md`, proposal §3.5, §3.6 and §5.6.)*
+
 Verify CH5.4a's signed-off candidate (`FieldNorm { rate: √3, size: √3/2 }` on CH5.1b's ramp, i.e.
 S = max(min(100, 10.4 Im kD), min(e^{1.5 Im kD}, 0.75 |k|D))) on everything CH5.4's *Done when* names beyond
 CH5.4a, time it against `CH5_1B_COMPLEX`, and make it complex k's default.
@@ -107,6 +109,8 @@ Within target (§9.1, D1's range): relative ℓ2 of φ and ∇φ at the samples 
 `DIAGONAL_RATIO` (1.1× the form off, or the added error at most 0.1 ε).
 
 ## Reading of "the ramp's ends"
+*(Draft of 2026-12-07 for CH5.4a's × 1.5 candidate, kept as written; superseded where "Taken up" above differs: the model's constants, the crossover at Im kD ≈ 3.65, no `form`/`f1000` stages, no `helmholtz_fmm3d` option, report `helmholtz-ch5-4b2.md`, proposal §3.5, §3.6 and §5.6.)*
+
 The candidate equals the default wherever the ramp is the larger: e^{1.5 Im kD} < 10.4 Im kD up to
 Im kD ≈ 2.05, so below that every output is the default's bit for bit (CH5.2 covered Im kD 0.1–1 under it,
 CH5.4a the window from 3). The ends are therefore where the candidate departs from the ramp, Im kD ≈ 2–3
@@ -124,6 +128,8 @@ CH5.4a the window from 3). The ends are therefore where the candidate departs fr
   the quiet gate).
 
 ## Changes
+*(Draft of 2026-12-07 for CH5.4a's × 1.5 candidate, kept as written; superseded where "Taken up" above differs: the model's constants, the crossover at Im kD ≈ 3.65, no `form`/`f1000` stages, no `helmholtz_fmm3d` option, report `helmholtz-ch5-4b2.md`, proposal §3.5, §3.6 and §5.6.)*
+
 - tetraleaf-exec `helmholtz::degree`: `CH5_4B_COMPLEX` (`CH5_1B_COMPLEX` with `norm: Some(FieldNorm
   { rate: √3, size: √3/2 })`) and `FieldNorm::CH5_4B`; `DegreeRule::CH5_1B` (today's `CALIBRATED`, kept for
   the runs before and after); `DegreeRule::CALIBRATED` takes `Scaled(CH5_4B_COMPLEX)`. Real k and Yukawa
@@ -146,6 +152,8 @@ CH5.4a the window from 3). The ends are therefore where the candidate departs fr
 - No tetraleaf-plan change, no convention, no dependency.
 
 ## Tests that prove it
+*(Draft of 2026-12-07 for CH5.4a's × 1.5 candidate, kept as written; superseded where "Taken up" above differs: the model's constants, the crossover at Im kD ≈ 3.65, no `form`/`f1000` stages, no `helmholtz_fmm3d` option, report `helmholtz-ch5-4b2.md`, proposal §3.5, §3.6 and §5.6.)*
+
 - `tests/helmholtz/degree.rs`: `CALIBRATED.complex` is `Scaled(CH5_4B_COMPLEX)`; `CH5_1B` is the old
   `CALIBRATED` field for field; `CH5_4B_COMPLEX`'s S at points either side of its crossings, by hand
   (Im kD 2 and 2.1, the size term at Re kD 30 + 300i); the default's degrees ≥ `CH5_1B`'s on the existing
@@ -166,6 +174,8 @@ ranks). Laplace protection: no Laplace path touched. `ch5-4-tables.py selftest`,
 changes, `shellcheck` and a `DRY_RUN` of every stage.
 
 ## Machine runs
+*(Draft of 2026-12-07 for CH5.4a's × 1.5 candidate, kept as written; superseded where "Taken up" above differs: the model's constants, the crossover at Im kD ≈ 3.65, no `form`/`f1000` stages, no `helmholtz_fmm3d` option, report `helmholtz-ch5-4b2.md`, proposal §3.5, §3.6 and §5.6.)*
+
 Every launch `helmholtz_boxes`, one rank with every core, complex charges, gradients, `--m2l defaults
 --pruning default`, D1's six ε unless named, references cached per case (seeded from Kathleen's
 `runs/ch5-1b`, `ch5-2`, `ch5-4a` caches: the references read no class). Rules always named: OLD
@@ -250,8 +260,19 @@ All with the binary and script frozen at 61b2bccd in `runs/ch5-4b2/bin/`; every 
 - locust: `neon.sh` (`ends`, `random`, `ch51b`, `weak`, `time` with `GATE=1`; 470 launches, 2026-12-07 21:34 to
   2026-12-08 01:02), then the old rule on CH5.1a's W1 grid (`CANDIDATE=scaled:12,0.1,100 CH51B_TREES=" "`, 50
   launches) for the report's §7 comparison over all targets.
+- After the self-review: `time` with `TIME_CASES="100/2.5 500/2.5"` on all three classes (Kathleen 689445,
+  AVX-512 then AVX2, node-c11a-115; locust with `GATE=1`), the form's tolerance alone (the report's §8).
 
 ## Open questions
+- **For sign-off (the report's §12):** (1) the default: `CH5_4B_COMPLEX` with `DiagonalTolerance::Level`
+  (recommended), or the old default kept; (2) the proposal's amendments of §3.5, §3.6 and §5.6 (recommended);
+  (3) the verified range of the report's §9, W1 at 30 + 1000i (NaN, silently, under both defaults) left to CH5.5
+  (recommended).
+- **Self-review (2026-12-08):** nothing blocking; the minor findings fixed in the report and docs (the S range at
+  Im kD 1,000, the weak stage's run count, the crossover's wording, "nowhere worse" to rounding, the cost estimate
+  for CH5.3, the reach of the old default by name in the harnesses, the f = 1000 item of A19, the stale module docs
+  and CLAUDE.md line, a `switched` assertion in `the_time_rule_at_the_levels_tolerance`), and the form's tolerance
+  alone timed below the crossover (100 + 2.5i, 500 + 2.5i; the report's §8).
 - **Finding (2026-12-07, the first NEON `ends` launches): CH5.5's NaN is reachable under the defaults.** W1 at
   §9.1's N (7,162 points) at 30 + 1000i returns NaN at every ε under OLD and CAND alike: levels 0–1 pruned, the
   leaves on level 3 (level 2 on AVX-512 and AVX2 at some ε), level 2 (k a = 6.49) on the diagonal form. With `--diagonal off` it is 2·10⁻¹³ (M6, the
