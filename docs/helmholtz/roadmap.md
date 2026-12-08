@@ -7,11 +7,11 @@ Progress is logged in `docs/helmholtz/progress.md`; each task's plan is
 `docs/helmholtz/tasks/<ID>.md`; each milestone's gate report is
 `docs/helmholtz/gates/<milestone>.md`.
 
-Status (2026-12-08, H5.G): **H1, H2, H3, H4, H5 and H6 closed** (`docs/helmholtz/gates/H1.md`,
+Status (2026-12-08, CHA.15): **H1, H2, H3, H4, H5 and H6 closed** (`docs/helmholtz/gates/H1.md`,
 2026-11-19; `gates/H2.md`, 2026-12-04; `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H5.md`,
-2026-12-08, review `docs/reviews/2026-12-08-H5.md`; `gates/H6.md`, 2026-11-12). H5 closed at its gate's second run,
-after CH5.4 (complex k's degree term by the field's norm, the diagonal form at the level's tolerance) and CH5.5 (the
-form's f64 range under strong damping). Next: CHA.15 (item 19), then CHA.7a (item 20), H8 (item 21) and H7 (item 22).
+2026-12-08, review `docs/reviews/2026-12-08-H5.md`; `gates/H6.md`, 2026-11-12). CHA.15 (item 19) done: one toolchain
+(`rust-toolchain.toml`, 1.99.0) for CI and every machine, validate and bench type-checked with `cpu` in CI, `check_defaults`
+held under damping and on Yukawa. Next: CHA.7a (item 20), then H8 (item 21) and H7 (item 22).
 Eight H4 tasks stay open off the list, and so do CH4.9c, CH6.1i, CH2.3e, CH2.3g, CH2.3h, CH2.1d3d and CH2.1d3c3. The project was renamed tetraleaf on 2026-11-21. HR, H0, H7, H8
 and H9 are open; of H0, CH0.4, CH0.6 and CH0.9
 are done, and of H7, CH7.5a–c. The history of this line until H6.G is in
@@ -26,7 +26,7 @@ until CH4.9a2b in `git show 9401720:docs/helmholtz/roadmap.md`; until CH4.9b1 in
 c2ccf51:docs/helmholtz/roadmap.md`; until CH4.9b2 in `git show 2a65aa1:docs/helmholtz/roadmap.md`;
 until CH2.1a in `git show 72bcf40:docs/helmholtz/roadmap.md`; until CH2.1b in `git show
 2413c5b:docs/helmholtz/roadmap.md`; until CH2.1c in `git show b8d37fc:docs/helmholtz/roadmap.md`; until CH2.1e in `git show
-4f8027d:docs/helmholtz/roadmap.md`; until CH2.2a in `git show 49208e4:docs/helmholtz/roadmap.md`; until CH2.2b1 in `git show 63a7a4f:docs/helmholtz/roadmap.md`; until CH2.2b2 in `git show f47d676:docs/helmholtz/roadmap.md`; until CH2.2b3a in `git show 98ca266:docs/helmholtz/roadmap.md`; until CH2.2b3b in `git show 40814db:docs/helmholtz/roadmap.md`; until CH2.2c in `git show 394d928:docs/helmholtz/roadmap.md`; until CH2.3a in `git show 147fb28:docs/helmholtz/roadmap.md`; until CH2.3b in `git show 2f38ccf:docs/helmholtz/roadmap.md`; until CH2.1d2 in `git show db87412:docs/helmholtz/roadmap.md`; until CH2.1d3b in `git show 2d79dff:docs/helmholtz/roadmap.md`; until CH2.1d3c1 in `git show 81bd0c6:docs/helmholtz/roadmap.md`; until CH2.1d3c2 in `git show 78368d2:docs/helmholtz/roadmap.md`; until CH2.5 in `git show 3991d9d5:docs/helmholtz/roadmap.md`; until H2.G in `git show 719be362:docs/helmholtz/roadmap.md`; until CHA.9a1 in `git show 31163a28:docs/helmholtz/roadmap.md`; until CHA.9a2 in `git show 340c8665:docs/helmholtz/roadmap.md`; until CHA.9a3 in `git show c5331c30:docs/helmholtz/roadmap.md`; until CHA.8a in `git show f36be06c:docs/helmholtz/roadmap.md`; until CH2.3f1 in `git show 7b0c8156:docs/helmholtz/roadmap.md`; until CH5.1a in `git show 6fa469bf:docs/helmholtz/roadmap.md`; until CH5.1c1 in `git show 49ca355b:docs/helmholtz/roadmap.md`; until CH5.1c2 in `git show 1b4208ab:docs/helmholtz/roadmap.md`; until CH5.3 in `git show c4b8e7d2:docs/helmholtz/roadmap.md`; until the H5 gate in `git show 4c1d3422:docs/helmholtz/roadmap.md`; until CH5.4b2 in `git show 989f3bb1:docs/helmholtz/roadmap.md`; until the H5 gate's second run in `git show 3b4a1554:docs/helmholtz/roadmap.md`.
+4f8027d:docs/helmholtz/roadmap.md`; until CH2.2a in `git show 49208e4:docs/helmholtz/roadmap.md`; until CH2.2b1 in `git show 63a7a4f:docs/helmholtz/roadmap.md`; until CH2.2b2 in `git show f47d676:docs/helmholtz/roadmap.md`; until CH2.2b3a in `git show 98ca266:docs/helmholtz/roadmap.md`; until CH2.2b3b in `git show 40814db:docs/helmholtz/roadmap.md`; until CH2.2c in `git show 394d928:docs/helmholtz/roadmap.md`; until CH2.3a in `git show 147fb28:docs/helmholtz/roadmap.md`; until CH2.3b in `git show 2f38ccf:docs/helmholtz/roadmap.md`; until CH2.1d2 in `git show db87412:docs/helmholtz/roadmap.md`; until CH2.1d3b in `git show 2d79dff:docs/helmholtz/roadmap.md`; until CH2.1d3c1 in `git show 81bd0c6:docs/helmholtz/roadmap.md`; until CH2.1d3c2 in `git show 78368d2:docs/helmholtz/roadmap.md`; until CH2.5 in `git show 3991d9d5:docs/helmholtz/roadmap.md`; until H2.G in `git show 719be362:docs/helmholtz/roadmap.md`; until CHA.9a1 in `git show 31163a28:docs/helmholtz/roadmap.md`; until CHA.9a2 in `git show 340c8665:docs/helmholtz/roadmap.md`; until CHA.9a3 in `git show c5331c30:docs/helmholtz/roadmap.md`; until CHA.8a in `git show f36be06c:docs/helmholtz/roadmap.md`; until CH2.3f1 in `git show 7b0c8156:docs/helmholtz/roadmap.md`; until CH5.1a in `git show 6fa469bf:docs/helmholtz/roadmap.md`; until CH5.1c1 in `git show 49ca355b:docs/helmholtz/roadmap.md`; until CH5.1c2 in `git show 1b4208ab:docs/helmholtz/roadmap.md`; until CH5.3 in `git show c4b8e7d2:docs/helmholtz/roadmap.md`; until the H5 gate in `git show 4c1d3422:docs/helmholtz/roadmap.md`; until CH5.4b2 in `git show 989f3bb1:docs/helmholtz/roadmap.md`; until the H5 gate's second run in `git show 3b4a1554:docs/helmholtz/roadmap.md`; until CHA.15 in `git show 6b26aff1:docs/helmholtz/roadmap.md`.
 
 ## How `/next-task` reads this file
 
@@ -141,7 +141,7 @@ CHA.15 as item 19, before CHA.7a (item 20), H8 (item 21) and H7 (item 22).
     CH5.4 (CH5.4a, CH5.4b; split on 2026-12-07; CH5.4b as CH5.4b1–b2, split on 2026-12-07) and CH5.5, then H5.G again (added on 2026-12-07 at the H5 gate);
     done, H5 closed at the gate's second run on 2026-12-08
 19. CHA.15 One toolchain, the device harnesses type-checked, the harness defaults held under damping (added on
-    2026-12-08 at the H5 gate's second run; review 2026-12-08, U9, U10, T9; before H8, whose runs claim the defaults)
+    2026-12-08 at the H5 gate's second run; review 2026-12-08, U9, U10, T9; before H8, whose runs claim the defaults); done
 20. CHA.7a The Helmholtz build's steps named (review 2026-12-06, L1: `build` 922 lines; before H8 and H7, which
     both edit it)
 21. CH8.0, CHA.7, CH8.1, CH8.2 and H8.G The distributed path (H8 has no open decision; CH8.0 removes the node
@@ -1446,15 +1446,8 @@ item is removed only where the task names it.
   measurement reported; if changed, Laplace's and Helmholtz's outputs bit for bit on host and P ranks
   (constraint 1) and the octree's examples and tests unchanged in what they check. *Needs:* none.
   *Machines:* Kathleen.
-- [ ] **CHA.15 One toolchain, the device harnesses type-checked, the harness defaults held under damping.** Added at
-  the H5 gate's second run (`docs/helmholtz/gates/H5.md` §0.8, question 4; the user, 2026-12-08: "CHA.15 pin+checks
-  first (Recommended)"; review 2026-12-08, U9, U10, T9). (1) A root `rust-toolchain.toml` that CI
-  (`dtolnay/rust-toolchain`) and both `env.sh` (`tools/kathleen/`, `tools/gh200/`) read, bumped deliberately, the
-  development Mac on it too: CI floats on stable while Kathleen pins 1.99.0, and new Clippy releases turned `main` red
-  twice (#212, #277). (2) `cargo check -p tetraleaf-validate -p tetraleaf-bench --all-targets --features cpu` in
-  `run-tests-kernels` (its CubeCL build cached): nine `gpu` examples, `device_fmm.rs`, `p2p_device.rs` and bench's
-  `cfg(feature)` blocks are compiled on no pull request today; the job's time against its limit. (3) validate's
-  `check_defaults` also at one complex k (for example 30 + 3i) and one Yukawa case on its tree, where pruning, the
-  form's tolerance, the damping factor and the complex and Yukawa terms change bits (G2 was a slip of this kind).
-  *Done when:* the three in, CI green on the pinned version, Laplace untouched (constraint 1). *Needs:* none.
-  *Machines:* the M6, CI; Kathleen and locust build on the pin.
+- [x] **CHA.15 One toolchain, the device harnesses type-checked, the harness defaults held under damping.** Review
+  2026-12-08, U9, U10, T9. Record: `docs/helmholtz/tasks/CHA.15.md`. A root `rust-toolchain.toml` at 1.99.0 that every CI job,
+  both `env.sh` and the M6 read (bump procedure in root `CLAUDE.md`); `run-tests-kernels` type-checks validate and bench with
+  `cpu`; `check_defaults` also at 100 + 10i, 60 + 300i and Yukawa κD = 300, each shown to reach its setting on NEON and under
+  x86's leaf size and costs. Signed off 2026-12-08 at the plan (the user: "1.99.0 (Recommended)").

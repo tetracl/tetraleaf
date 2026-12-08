@@ -7278,3 +7278,30 @@ request, using this template:
   (Recommended)".
 - Laplace: not touched (documents, a script).
 - Follow-ups: the skills PR (both runs' retrospectives, `gates/H5.md` §8 and §0.9); then `/next-task` → CHA.15.
+
+## 2026-12-08: CHA.15 One toolchain, the device harnesses type-checked, the harness defaults held under damping
+- Done: (1) a root `rust-toolchain.toml` (1.99.0, clippy, rustfmt) that every CI job reads (a "Toolchain pin" step
+  before `dtolnay/rust-toolchain@master`, nine jobs in four workflows), `tools/kathleen/env.sh` and `tools/gh200/env.sh`
+  read for `RUSTUP_TOOLCHAIN` (no fallback version; `setup.sh` and the scripts that source them from elsewhere pass
+  `TETRALEAF_REPO_ROOT`), and rustup reads on the M6; the bump procedure in root `CLAUDE.md`; `cargo-upgrades` pinned
+  at 3.1.0 in the weekly check. (2) `cargo check -p tetraleaf-validate -p tetraleaf-bench --all-targets --features cpu`
+  in `run-tests-kernels`. (3) `check_defaults_damped` in `tests/helmholtz_accuracy.rs`: `Case::defaults` bit for bit
+  against `HelmholtzFmmBuilder::new` at W1n 20,000, 100 + 10i (the form tolerance), W1n 50,000, 60 + 300i and Yukawa
+  W1n 50,000, κD = 300 (the pruning; Yukawa with gradients, whose bits alone the pruning changes there), each with
+  `Case::new`'s value of its setting shown to give other bits. Record
+  `docs/helmholtz/tasks/CHA.15.md` ("Results").
+- Tests: the new check, within ε of the direct sum; two slips of G2's kind (`Case::defaults` with `Case::new`'s
+  pruning, or its form tolerance) each fail it. The roadmap's 30 + 3i reaches neither setting. The first cases chosen on
+  the M6 failed under x86's 256-point leaves and costs, emulated on the M6 (self-review); the final ones reach their
+  settings on NEON and under AVX-512's and AVX2's emulation. Cost: +4.2 s at opt-level 1 (CI). At opt-level 0, +136 s
+  (+23 %) for a version that still ran gradients on all three cases; the final one was not timed cleanly (the M6's
+  load rose to 26 during its run).
+- Checks (the M6, load 2–3): fmt; Clippy default, `--examples`, workspace all targets, validate with `--features cpu`;
+  docs `-D warnings`; the new type-check; at opt-level 1 `cargo test` (1,593 passed) and `--workspace` (1,637);
+  `shellcheck` on every changed script (no new finding); both `env.sh` sourced from the root, through `setup.sh`'s path,
+  under POSIX sh and from another directory (fails as meant). Kathleen and locust: `sync.sh`, then `remote.sh` gives
+  rustc 1.99.0 through the pin. Pending: CI on the PR (every job on 1.99.0, the kernels job's time, the check on x86).
+  Self-review by a subagent: two blocking findings (x86 reach, the record) and the env.sh callers fixed.
+- Decisions: the pinned version signed off at the plan, 2026-12-08 (the user: "1.99.0 (Recommended)").
+- Laplace: not touched (CI files, scripts, docs, one Helmholtz validate test); no timed machine's compiler changes.
+- Follow-ups: none. With the pin, the M6's `cargo +stable clippy` before a push is no longer CI's check.
