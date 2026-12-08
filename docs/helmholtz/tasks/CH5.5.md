@@ -123,9 +123,36 @@ Rule 5's runs on AVX-512, AVX2 and NEON are therefore not repeated; the report s
 - Constraint 6: the new paths are checked against `tetraleaf_math`'s f64 Hankel functions (independent) and the old
   forms where both are finite.
 - Risk: double-double's low part degrades from Im z ≈ 634; the threshold 600 lies below it.
-- A default changes? No: under the defaults only the NaN cases change (bits below the threshold, and above it every
-  class failed before and fails now). No calibration reopened.
+- A default changes? No: under the defaults (S6's factor) only the NaN cases change (bits below the threshold, and
+  above it every class failed before and fails now). No calibration reopened. Under the radii's factor (an option for
+  studies) a class with Im z between 600 and 745 kept a finite table before and now takes the new series' (the same
+  value; the old one's double-double low part degraded from Im z ≈ 634): on level 2 from Im kD ≈ 462; no run on
+  record took the radii's factor there (CH5.1c2's reached Im kD 300).
+
+## Record (2026-12-08)
+
+- **The test fails before the fix** (shown by hand: `git checkout main -- tetraleaf-ref/src`, the test run at
+  opt-level 1, one rank, then `git checkout HEAD -- tetraleaf-ref/src`): "Rotation, pruning off, the rule: an output is
+  not finite" (the first run, before the free-cost setting existed) and, with it added, "the defaults, free form
+  costs: an output is not finite". The library's defaults on this 1,500-point tree keep level 2 on RCR by the time rule
+  with or without the fix (W1 at §9.1's N, 7,162 points, took it under the defaults: the `ends` runs).
+- **Self-review** (a subagent on the plan, the roadmap's *Done when*, §2 and the branch): nothing blocking; applied:
+  level 2 in the tree and not pruned asserted for every setting, the farthest class (Im z = 1,299) asserted on level
+  2 under the radii's factor, the transfer test against max |cₗ| (the plan's measure; Σ |cₗ| before), the check's
+  doc comment, the radii caveat above. Its Q2: no other place of the form's pipeline (the tables' factor
+  e^{2β − Im k̂|t|}, `AngleTable`, `ExtendedTransfer`, `operator_diagonal`) forms e^{iz} or e^{Im z} so that it
+  can reach NaN at Im kD ≤ 1,000 under any public factor (the factor's exponent is negative, it underflows to 0).
+- **Checks (the M6, load 18–30 from other jobs)**: fmt; Clippy default, `--examples`, workspace all targets,
+  `+stable`; docs `-D warnings`; at opt-level 1 `cargo test` (1,593 passed) and `--workspace` (1,637);
+  `run-mpi-tests.sh` at 2 and 4 ranks, all 15 executables passed (`helmholtz_m2l` 150 s and 182 s); the
+  `print_the_hashes` of `main` and the branch the same; the ignored `the_bound_on_the_fmms_levels` (54 s);
+  `ch5-5-tables.py selftest`; `shellcheck`. Debug times at opt-level 0, one rank: `helmholtz` 279 s (CH5.4b2: 204
+  s at load 11–15; here 22–30), `helmholtz_m2l` 1,762 s (no opt-level 0 figure on record; at opt-level 1, one rank,
+  83 s against CHA.8a's 66 s; 77 s with the check's first three settings; `main`'s not re-timed under this load).
+- **Runs**: `~/projects/fmm-archive/m6/runs/ch5-5/` (`main`, `branch`; the binaries copied beside them).
 
 ## Pending runs
+
+None.
 
 ## Open questions

@@ -7213,3 +7213,37 @@ request, using this template:
   `mpi_threading`, `invariance` pass at 2 and 4 ranks.
 - Follow-ups: CH5.5 (its line's Also: the NaN under the defaults at W1 30 + 1000i). `helmholtz_accuracy` (form's tolerance) and `helmholtz_fmm3d` (rule) cannot name the old default:
   added by the first task that needs it (report §11).
+
+## 2026-12-08: CH5.5 Complex k's f64 range on the diagonal form's levels
+- Done: the H5 gate's G1 (and CH5.4b2's Also, W1 at 30 + 1000i under the defaults) traced to two underflows of
+  e^{iz}, z = k̂|t|, in `tetraleaf_ref::helmholtz::diagonal`: the bound's Hankel term read −∞, so E its floor C₀ u and
+  the rule took the 25 classes of level 2 with Im z > 745 (true E ≈ 10¹⁸⁸); the transfer series formed hₗ from e^{iz}
+  (0) times e^{Im z} (∞), NaN. From Im z = 600 (`DAMPING_FACTORED_FROM`) the bound keeps e^{−Im z} in log space and
+  the series starts from e^{i Re z} (`dd::hankel_damped`); below it both as before, bit for bit. No API, default,
+  convention or Laplace path changed. `tools/helmholtz/ch5-5-runs.sh` (`g1`, `ends`), `ch5-5-tables.py` (`runs`,
+  `same`) on `common.py`. Report `tetraleaf-validate/results/helmholtz-ch5-5.md`.
+- Results (the M6, `main`'s and the branch's `helmholtz_boxes`, accuracy only):
+  - G1 (W1@16, 30 + 700i, 800i, 1000i, pruning off, the form by default, the radii's factor, off; six ε): 54 of 54
+    within target on the branch (worst ℓ2 0.028 ε, box 71 ε), 29 NaN on `main`; S6's factor takes no class, the
+    radii's all 34 on levels 2–3 with the form-off errors.
+  - CH5.4b2's ends at Im kD 500 and 1,000 (W1, W1@16, Re kD 30–500, the defaults; every run on record that can reach
+    Im z ≥ 600): 15 of 16 launches the same as `main` in every cell but times; W1 at 30 + 1000i NaN on `main`, within
+    target now (2.9·10⁻⁵ ε); every run within target (worst ℓ2 0.114 ε, box 62 ε).
+- Tests: tetraleaf-ref `bound.rs` (`the_hankel_term_at_strong_damping`, `the_bound_at_strong_damping`, against
+  `tetraleaf_math::radial::hankel_h`), `transfer.rs` (`the_damped_hankel_functions_at_the_threshold`,
+  `the_transfer_function_at_strong_damping`); tetraleaf-tables `the_bounds_and_tables_at_strong_damping`; tetraleaf-exec
+  `the_rule_at_strong_damping`, `helmholtz_m2l`'s `check_diagonal_range` (kD = 30 + 1000i on the sphere, four settings,
+  finite and within 10 ε of the direct sum, 2 threads and one rank bit for bit; NaN before the fix under pruning off
+  and the defaults' route at free form costs, shown by hand).
+- Checks (the M6, load 18–30): fmt; Clippy default, `--examples`, workspace all targets, `+stable`; docs
+  `-D warnings`; at opt-level 1 `cargo test` (1,593 passed) and `--workspace` (1,637); `run-mpi-tests.sh` at 2 and 4
+  ranks (15 executables); `print_the_hashes` the same on `main`; the ignored `the_bound_on_the_fmms_levels`;
+  `ch5-5-tables.py selftest`; `shellcheck`. Opt-level 0, one rank: `helmholtz` 279 s (CH5.4b2 204 s at load 11–15),
+  `helmholtz_m2l` 1,762 s (opt-level 1: 83 s). Self-review by a subagent: nothing blocking; its findings applied (the
+  check's level 2 and farthest class asserted, the transfer test at max |cₗ|, the radii caveat, the record).
+- Decisions: questions for sign-off in the report's §8: (1) the proposal's §3.6 "Complex k", §3.5 and §5.6 sentences
+  and Appendix A amended to the fix; (2) "sent to RCR" (nothing refused) and the Also's W1 at §9.1's N by the M6 run,
+  the test taking the defaults' route on a smaller tree.
+- Laplace: not touched (`tetraleaf-ref`'s Helmholtz diagonal module; tests; scripts); `mpi_exec`, `mpi_threading`,
+  `invariance` pass at 2 and 4 ranks.
+- Follow-ups: none; H5.G again next.
