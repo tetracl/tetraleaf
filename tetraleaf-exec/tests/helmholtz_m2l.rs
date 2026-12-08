@@ -121,8 +121,8 @@ use mpi::traits::{Communicator, CommunicatorCollectives};
 use tetraleaf_exec::helmholtz::{
     C_LEAF, ChargeKind, DEFAULT_C_LEAF, DEFAULT_DIAGONAL_BUILD, DampingFactor, DegreeRule, Degrees,
     DiagonalCosts, DiagonalTimes, HelmholtzDiagonal, HelmholtzFmm, HelmholtzFmmBuilder,
-    HelmholtzFmmError, HelmholtzM2l, M2lOverride, Output, OverrideError, OverrideM2l, TableStores,
-    TransferBuild, VNear, Wavenumber, WxNear, auto_plane_wave_min_degree,
+    HelmholtzFmmError, HelmholtzM2l, M2lOverride, Output, OverrideError, OverrideM2l, Pruning,
+    TableStores, TransferBuild, VNear, Wavenumber, WxNear, auto_plane_wave_min_degree,
 };
 use tetraleaf_exec::operator::Isa;
 use tetraleaf_octree::PhysicalBox;
@@ -1783,6 +1783,102 @@ fn check_diagonal_damping(scenario: &Scenario, comm: &SimpleCommunicator) -> usi
     more
 }
 
+/// Complex k's f64 range on the form's levels (Helmholtz CH5.5, the H5 gate's G1), on
+/// [`range_scenario`] (level 2: k̂ = 3.75 + 125i, where e^{ik̂|t|} underflows on 25 classes): under
+/// the library's defaults (and with the time rule at free form costs), under Rotation with pruning off and the form by the rule (S6's factor, the
+/// default) and the same under the factor of the radii, every output finite and within the
+/// scenario's bound of the direct sum, 2 threads and the one-rank FMM bit for bit. S6's factor takes
+/// no class on any level (before CH5.5 the bound read its floor C₀ u there and the output was NaN); the
+/// radii's takes some on a level of the tree (the transfer functions finite since CH5.5; NaN before).
+/// Returns the levels on the form under the radii's factor, summed over the settings that take it.
+fn check_diagonal_range(scenario: &Scenario, comm: &SimpleCommunicator) -> usize {
+    let kind = scenario.charges;
+    let inputs = Inputs::new(scenario, 1, comm);
+    let k = Wavenumber::new(scenario.k.0, scenario.k.1).unwrap();
+    let defaults = HelmholtzFmmBuilder::new(k, scenario.degrees.clone())
+        .charges(scenario.charges)
+        .gradients(scenario.gradients)
+        .domain(PhysicalBox::new([0.0, 0.0, 0.0, 1.0, 1.0, 1.0]));
+    // The time rule at free form costs: the defaults' route to the form wherever the bound allows it
+    // (W1 at §9.1's N took level 2 so under the defaults, CH5.4b2; this smaller tree keeps it on RCR).
+    let free = defaults.clone().diagonal_costs(Some(DiagonalCosts {
+        s2f: [0.0, 0.0],
+        f2r: [0.0, 0.0],
+        pair: [0.0, 0.0],
+        rotation: [1.0, 1.0],
+        plane_wave: [1e12, 1e12],
+    }));
+    let off = builder(scenario)
+        .pruning(Pruning::Off)
+        .diagonal(HelmholtzDiagonal::Rule);
+    let radii = off.clone().diagonal_damping(DampingFactor::RADII);
+    let mut levels_on_the_form = 0;
+    for (setting, settings, s6) in [
+        ("the defaults", &defaults, true),
+        ("the defaults, free form costs", &free, true),
+        ("Rotation, pruning off, the rule", &off, true),
+        (
+            "Rotation, pruning off, the rule, the radii's factor",
+            &radii,
+            false,
+        ),
+    ] {
+        let what = format!("{}, {setting}", scenario.name);
+        let (fmm, output) = run(settings, &inputs, kind, comm);
+        let form: Vec<usize> = (0..fmm.nlevels())
+            .map(|l| fmm.operator().diagonal_classes(l).map_or(0, |c| c.len()))
+            .collect();
+        let pruned = fmm.pruned_levels();
+        drop(fmm);
+        let finite = bits(&output)
+            .into_iter()
+            .all(|b| f64::from_bits(b).is_finite());
+        assert!(everywhere(finite, comm), "{what}: an output is not finite");
+        let (phi, grad) = errors(scenario, &inputs, &output, 0, comm);
+        if comm.rank() == 0 {
+            println!(
+                "{what}: levels pruned {pruned}, classes on the form by level {form:?}; φ {phi:.3e}, \
+                 ∇φ {grad:.3e}"
+            );
+        }
+        assert!(
+            phi <= scenario.bound && grad <= scenario.bound,
+            "{what}: errors φ {phi:e}, ∇φ {grad:e} above {:e}",
+            scenario.bound
+        );
+        if s6 {
+            assert!(
+                form.iter().all(|&c| c == 0),
+                "{what}: S6's factor took classes {form:?}"
+            );
+        } else {
+            levels_on_the_form += form.iter().filter(|&&c| c > 0).count();
+        }
+        let (fmm, threaded) = run(&settings.clone().threads(2), &inputs, kind, comm);
+        drop(fmm);
+        assert_same(&format!("{what} at 2 threads"), &threaded, &output, comm);
+        check_one_rank(&what, settings, &inputs, kind, &output, comm);
+    }
+    levels_on_the_form
+}
+
+/// The scenario of [`check_diagonal_range`]: points on the sphere (W1's shape) at kD = 30 + 1000i,
+/// ε = 10⁻⁶, whose level 2 (k a 6.5) took 25 classes by the bound's underflow before Helmholtz CH5.5.
+fn range_scenario() -> Scenario {
+    Scenario {
+        name: "sphere, kD = 30 + 1000i, ε = 1e-6, complex charges, gradients",
+        layout: Layout::Sphere,
+        n: (1500, None),
+        k: (30.0, 1000.0),
+        degrees: Degrees::Tolerance(1e-6),
+        bound: ERROR_FACTOR * 1e-6,
+        charges: ChargeKind::Complex,
+        gradients: true,
+        debug: true,
+        empty_rank0: false,
+    }
+}
+
 /// The scenarios of [`check_diagonal`], at ε = 10⁻⁴: the cube at complex k, whose levels 2 and
 /// 3 (k a 8.7 and 4.3) take every class, and the clusters at kD = 20, whose level 4 (k a 1.1)
 /// leaves the nearest classes on RCR.
@@ -2289,6 +2385,12 @@ fn helmholtz_m2l() {
     assert!(
         more > 0,
         "the factor of the radii took more classes on no level"
+    );
+    // Complex k's f64 range on the form's levels (CH5.5): no NaN at kD = 30 + 1000i.
+    let on_the_form = check_diagonal_range(&range_scenario(), &comm);
+    assert!(
+        on_the_form > 0,
+        "the factor of the radii took no level at kD = 30 + 1000i"
     );
     // The time rule at matched accuracy (CH4.3b2a): the form on a raised level.
     let classes = check_time_rule_raised(&time_rule_scenario(), &comm);
