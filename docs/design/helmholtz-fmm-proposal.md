@@ -379,44 +379,39 @@ x + 0.82 (\ln\tfrac{1}{\varepsilon})^{2/3} x^{1/3}\right) \right\rceil + 1\right
 \quad e(\varepsilon) = 2.00 (\ln\tfrac{1}{\varepsilon})^{2/3} - 0.55 L - 4.66
 ```
 
-(amended at CH5.1b) On complex k every level takes the rule at x = Re(k) a and at a tolerance of its
-own, ε_l = ε min(1, e^{0.10 Im(k) a_l} / min(100, max(1, 12 Im(k) a₀))) (`CH5_1B_COMPLEX`,
-`ComplexDegrees::Scaled`), and the exponential M2L's quadrature on those levels reads the same ε_l
-(clamped at min(ε, 10⁻⁸), as on Yukawa since CH2.1d2b). At Re(k) a and ε alone, the rule until CH5.1b
-(`DegreeRule::CH2_3D2`, kept), the constant density's ∇φ missed ε under damping on every tree and machine
-class (W1@16 up to 20.6 ε and a 2,830 ε worst box; CH5.1a's W1 grid up to 49.8 ε and 3,310 ε), from the
-truncation on the fine, low-frequency levels (k a ≲ 16; an M2L by RCR there leaves the error unchanged).
-Those levels need about 1× in ε at Im kD = 1, 10× at 3 and about 100× from Im kD ≈ 10 (amended at the H5
-gate). The cause has a closed form (the H5 gate; review 2026-12-06, M28): the constant density's ∇φ on the
-sphere is the mean of its interior and exterior normal derivatives, e^{2ix}/2 − sin x e^{ix}/x at x = kD/2,
-about 1/2 for real k and e^{−Im kD}/2 plus a floor 1/(|k|D) under damping, so the norm ε is relative to
-shrinks by about min(e^{Im kD}, |k|D/2) and an unchanged absolute truncation error needs that factor in ε.
-Yukawa's term at κ = Im k, whose scale reads Im k and not |k|, misses as well (12–14 misses on
-W1@16, and 32–34 for the larger of its degree and Re(k) a's). Under the term no run of the grid (W1@16, W2
-with caps 10× and 100×, CH5.1a's W1, both densities, D1's six ε) is outside target on AVX-512, AVX2 or
-NEON (1,980 runs; worst 0.733 ε and a 57.7 ε box), and in the per-level scans it is short of no level
-(`tetraleaf-validate/results/helmholtz-ch5-1b.md`). It costs 1.10–1.15× in build and evaluation on NEON
-and 1.14–1.38× on x86, indicative (§7 there). (Amended at the H5 gate.) The term's ramp is linear in Im kD
-(10.4 Im kD) and capped at 100, where the need is exponential up to its cap: at Re kD = 500 and Im kD 5–7 it
-gives 52–73 where the model asks 125–250, and W1's constant density misses ε there (∇φ at 10⁻⁵: 1.10 ε at
-500 + 7i on AVX-512, 1.09 and 1.29 ε at 500 + 6i and 7i on NEON; `docs/helmholtz/gates/H5.md` §1.8), which
-CH5.4 is to mend. The verified range is Re kD ≤ 500 with Im kD to 300 on the grids, and Im kD = 1,000 on W1@16 at
-Re kD = 30 with pruning on (the default).
-(Amended at CH5.4b2.) The default since CH5.4b2 (`CH5_4B_COMPLEX`, `FieldNorm::MODEL`) takes the field's norm
-into S: ε_l = ε min(1, e^{0.10 Im(k) a_l} / S), S = max(min(100, max(1, 12 Im(k) a₀)), min(e^{Im kD}, |k|D/2)),
-with D the side of the domain's cube. S is CH5.1b's ramp up to Im kD ≈ 3.65 and the larger of the ramp and the
-norm's factor beyond it (the ramp's cap stays the larger wherever |k|D < 200); `DegreeRule::CH5_1B` keeps CH5.1b's
-term. With the diagonal form's classes at the same ε_l (Section 3.6) it is within target on AVX-512, AVX2 and NEON
-on the window that CH5.1b's ramp missed (Re kD 100–500 × Im kD 1–10, W1 and W1@16, both densities, D1's six ε;
-CH5.4a, CH5.4b1), at the ends to Im kD = 1,000, on random charges and on CH5.1b's and CH5.2's runs; it removes
-the old term's worst box of 130–145 ε on W1@16 at Im kD = 1,000 and 10⁻⁸ (62 ε), and costs 1.00–1.10× the old
-default in build and one evaluation (geometric mean per ε and machine class; at most 1.21× on one case;
-`tetraleaf-validate/results/helmholtz-ch5-4b2.md`). The verified range is Re kD ≤ 500 with Im kD to 300 on the
-grids and to 1,000 on W1 (§9.1's N) and W1@16 with pruning on, W1 at 30 + 1000i included since CH5.5 (amended at
-CH5.5: before it level 2 took the diagonal form under strong damping there and returned NaN; Section 3.6, "Complex
-k"; `tetraleaf-validate/results/helmholtz-ch5-5.md`, within target at D1's six ε).
-On densities whose field does not cancel (random charges) the term over-solves by 10²–10³× in ε (review
-2026-12-06, A18); `DegreeRule::CH2_3D2` is the opt-out.
+(amended at CH5.1b, CH5.4b2 and CH5.5; rewritten to the default as it stands at the H5 gate's second run, the
+history in Appendix A) On complex k every level takes the rule at x = Re(k) a and at a tolerance of its own
+(`DegreeRule::CALIBRATED`'s complex term `CH5_4B_COMPLEX`, `ComplexDegrees::Scaled`, the default since CH5.4b2):
+
+ε_l = ε min(1, e^{0.10 Im(k) a_l} / S),  S = max(min(100, max(1, 12 Im(k) a₀)), min(e^{Im kD}, |k|D/2)),
+
+with D the side of the domain's cube and a₀ = D√3/2 its circumradius. The first part of S is CH5.1b's ramp
+(10.4 Im kD, capped at 100), the second the field's norm: S is the ramp up to Im kD ≈ 3.65 and the larger of the
+two beyond it (the ramp's cap stays the larger wherever |k|D < 200), up to |k|D/2 = 250 at kD = 500. The
+exponential M2L's quadrature reads the same ε_l, clamped at min(ε, 10⁻⁸) as on Yukawa since CH2.1d2b; that floor,
+up to 250× above ε_l at ε = 10⁻⁸, does not bind: the degree, not the quadrature, sets the 10⁻⁸ box
+(`tetraleaf-validate/results/helmholtz-ch5-4a.md` §4: 113 → 2.09 ε with the degree raised and the waves at their
+floor; review 2026-12-08, M32). The diagonal form's classes are tested at the same ε_l
+(`DiagonalTolerance::Level`, Section 3.6). The cause is the field's norm (review 2026-12-06, M28): the constant
+density's ∇φ on the sphere is the mean of its interior and exterior normal derivatives, e^{2ix}/2 − sin x e^{ix}/x
+at x = kD/2, about 1/2 for real k and e^{−Im kD}/2 plus a floor 1/(|k|D) under damping, so the norm ε is relative to
+shrinks by about min(e^{Im kD}, |k|D/2) and an unchanged absolute truncation error needs that factor in ε; |φ| does
+not shrink. At Re(k) a and ε alone (`DegreeRule::CH2_3D2`, kept) the constant density's ∇φ missed ε under damping
+on every tree and machine class (CH5.1a's W1 grid up to 49.8 ε and a 3,310 ε box), from the truncation on the fine,
+low-frequency levels; CH5.1b's ramp alone (`DegreeRule::CH5_1B`, kept) left a window of misses at Im kD ≈ 6–7 (Re kD
+= 500, ∇φ at 10⁻⁵: 1.10 ε on AVX-512, 1.29 ε on NEON; the H5 gate's first run), about half of it the form's,
+tested at ε rather than ε_l (CH5.4b1). Under the default the FMM is within target (ℓ2 within ε at the samples, the
+worst box within Section 9.1's 100 ε) on AVX-512, AVX2 and NEON: on the window Re kD 100–500 × Im kD 3–10 (W1 at
+Section 9.1's N and W1@16, the constant density; CH5.4a, CH5.4b1, CH5.4b2); at Im kD 1, 2.5, 500 and 1,000 for Re kD
+30–500 (W1 and W1@16, the constant density, and random charges on W1; W1 at 30 + 1000i since CH5.5); on CH5.1b's
+grid and CH5.1a's W1 grid (Re kD 10–500 × Im kD 1–300); on CH5.2's weak cases (Re kD 30–500 × Im kD 0.1–50, W2 at
+Section 9.1's N and W3 at 10⁶; AVX-512 and NEON); on W3 and W4 at 10⁵ points (Re kD 10–500 × Im kD 1–300 and Re kD
+3–100 × Im kD 1–100; NEON); and against FMM3D at 10⁻¹² over every point, at 4 × 10 ranks on AVX-512 (the H5 gate's
+second run, `docs/helmholtz/gates/H5.md` §0.3). AVX2 ran on AVX-512's trees with the ISA named, so its agreement
+checks the dispatch, not a third tree. The term costs 1.00–1.10× CH5.1b's in build and one evaluation (geometric
+mean per ε and class, at most 1.21× on one case; `tetraleaf-validate/results/helmholtz-ch5-4b2.md` §8). On
+densities whose field does not cancel (random charges) it over-solves by 10²–10³× in ε (review 2026-12-06, A18);
+`DegreeRule::CH2_3D2` is the opt-out.
 
 (amended at CH4.8b) The high-frequency branch carries one degree of margin after its cap and
 ceiling (`DegreeRule::margin`), the plateau unchanged; without it the rule is CH4.3c3's
@@ -983,21 +978,15 @@ Chaillat, Bonnet and Semblat (2012) give one, tuned empirically for visco-elasto
 and S6 measured it here (the bound's factor e^{Im(k)(|t| + 2a)}, Section 3.6; amended at
 CH0.6). In practice strongly damped cases are pruned before they reach the
 high-frequency levels; only weakly damped ones use them. The degrees read the damping through a
-complex-k term of their own (Section 3.5; `DegreeRule::CALIBRATED`, the default since CH5.1b): every
-level at Re(k) a_l and a tolerance tightened by about 10× at Im kD = 1, up to 100× from Im kD ≈ 9.6
-(amended at the H5 gate), and loosened by e^{0.10 Im(k) a_l},
-which the exponential M2L's quadrature reads too (amended at CH5.1b). S6's factor stays the bound's under
-these degrees (CH5.1c2), and the FMM is within target on weakly damped cases (η = Im k / Re k ≤ 0.1; Re kD
-30–500, Im kD 0.1–50; W1, W2, W3; both densities; D1's six ε; three machine classes) with no rule changed
-(amended at CH5.2), except W1's constant density at Im kD ≈ 6–7 (Re kD = 500, ∇φ at 10⁻⁵: 1.10 ε on AVX-512,
-1.29 ε on NEON), which no grid ran and CH5.4 is to mend; with pruning off (a public setting) the form could reach a
-strongly damped level and return NaN at Im kD ≥ 800 (amended at the H5 gate). Since CH5.4b2 the term's
-tolerance also reads the field's norm, min(e^{Im kD}, |k|D/2), and the diagonal form's classes are tested at the
-same ε_l (Sections 3.5 and 3.6): the window's misses are mended on three machine classes. The NaN was reachable
-under the defaults too, on W1 at 30 + 1000i (§9.1's N), where the leaves stop the pruning at level 2 (amended at
-CH5.4b2). Since CH5.5 the bound and the transfer function stay within f64's range under strong damping and S6's
-factor sends such classes to RCR: no NaN at Im kD up to 1,000 with pruning on or off (Section 3.6, "Complex k";
-amended at CH5.5).
+complex-k term of their own (Section 3.5; `DegreeRule::CALIBRATED`): every level at Re(k) a_l and a tolerance
+tightened by the larger of CH5.1b's ramp (about 10× at Im kD = 1, up to 100×) and the field's norm
+min(e^{Im kD}, |k|D/2) (up to 250 at kD = 500), and loosened by e^{0.10 Im(k) a_l}; the exponential M2L's quadrature
+and the diagonal form's classes read the same ε_l (amended at CH5.1b and CH5.4b2). S6's factor stays the bound's
+(CH5.1c2); under strong damping the bound and the transfer function stay within f64's range and S6's factor sends
+such classes to RCR (Section 3.6, "Complex k"; amended at CH5.5). The FMM is within target over Section 3.5's
+verified range, weakly damped cases (η = Im k / Re k ≤ 0.1) included, with no NaN at Im kD up to 1,000 with pruning
+on or off. Rewritten to the default as it stands at the H5 gate's second run; the history (the window of misses at
+Im kD ≈ 6–7 under CH5.1b's term, mended at CH5.4b2; the NaN at Im kD ≥ 800, mended at CH5.5) is in Appendix A.
 
 ### 5.7 P2P
 
@@ -1736,7 +1725,12 @@ measures differ in their targets and their denominator: `helmholtz_boxes`' takes
 per box against our direct sum, the measure as defined here every target against an independent reference
 (FMM3D at 10⁻¹²); a gate reads the one it names. In the measure as defined real k's W2 at kD = 500 and 10⁻⁷
 reads 86.5 ε on AVX-512 (Kathleen job 688696) and NEON, where H4.G's 76.3 ε is `helmholtz_boxes`'
-(`docs/helmholtz/gates/H5.md` §1.8; review 2026-12-06, B24; amended at the H5 gate). ε is relative to ‖φ_ref‖, so a field that
+(`docs/helmholtz/gates/H5.md` §1.8; review 2026-12-06, B24; amended at the H5 gate). A third measure (amended at the H5
+gate's second run; review 2026-12-08, B27): `helmholtz_boxes`' "all targets" above its `--full-max` (200,000 points)
+is the samples plus two random targets per box of the deepest level, which over-weights sparsely filled boxes and
+reads above every point (NEON W1 500 + 7i at 10⁻⁵ under CH5.1b's term: 1.93 ε against 1.21 ε over every point; three
+NEON cases of CH5.4b2 §7 at 1.01–1.09 ε there and 0.35–0.37 ε over every point, `docs/helmholtz/gates/H5.md` §0.3);
+a gate reads every point. ε is relative to ‖φ_ref‖, so a field that
 cancels at the targets (W1's constant density near kD = 2πn, where the single layer vanishes on the
 sphere) raises φ's relative error, and ∇φ is the safer measure there; which of φ and ∇φ is the safer
 measure depends on the field: under Yukawa, on the same density, φ is the safer measure, since ‖∇φ‖ is
@@ -2440,6 +2434,14 @@ these.
   under strong damping, Im(k)|t| ≥ 600; such classes on RCR under S6's factor, none refused; the H5 gate's G1);
   Section 3.5, "Calibrated" (the verified range includes W1 at 30 + 1000i); Section 5.6 (the NaN mended). Question 2
   ("sent to RCR", and CH5.4b2's Also by the M6 run) is in the roadmap's CH5.5 line.
+- **Amended at the H5 gate's second run, 2026-12-08** (`docs/helmholtz/gates/H5.md` §0.5; review
+  `docs/reviews/2026-12-08-H5.md`; questions 1–3, signed off by the user: "Close H5 (Recommended)", "Accept all
+  (Recommended)"): Section 3.5, "Calibrated" (C6: the complex-k paragraph rewritten to the default as it stands, its
+  history being CH5.1b's ramp `CH5_1B_COMPLEX`, the first run's window of misses at Im kD ≈ 6–7 with about half of it
+  the form's, CH5.4b2's term with the form at ε_l, CH5.5's range; the verified range with the gate's runs; the waves'
+  10⁻⁸ floor not binding, M32; the windows as run, M34); Section 5.6 (C6: the same, the tightening up to
+  min(e^{Im kD}, |k|D/2), 250 at kD = 500); Section 9.1 (C7: the third measure, B27). The triage (question 3) and
+  CHA.15 (question 4) are in the roadmap.
 
 ## Appendix B. The stability check behind Section 3.6
 
