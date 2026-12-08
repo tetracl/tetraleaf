@@ -1,0 +1,296 @@
+//! The V rule's counting of the Helmholtz FMM's build (Helmholtz CH4.0d2, CH4.3b2d,
+//! CH2.1d3c2): the decision per V pair or per (parent, source) ([`v_rule`], [`v_group`]),
+//! the leaves and V entries of the raised levels before the plan ([`leaf_v_shapes`]) and the
+//! operator's buffer sizes from a plan ([`PlanBuffers`]). Crate-private; moved out of the `fmm`
+//! module at Helmholtz CHA.7a1 (review 2026-12-03, C12), unchanged.
+
+use std::cell::Cell;
+use std::collections::HashMap;
+
+use mpi::collective::SystemOperation;
+use mpi::traits::CommunicatorCollectives;
+use rayon::ThreadPool;
+use rayon::prelude::*;
+use tetraleaf_octree::octree::KeyType;
+use tetraleaf_octree::{MortonKey, morton};
+use tetraleaf_plan::near::{LeafCounts, VPair};
+use tetraleaf_plan::plan::Plan;
+
+use super::LeafVShape;
+
+/// The leaves and V entries of each level `levels` names (Helmholtz CH4.3b2d,
+/// [`VRaisedPrice::PerBox`]), on this rank, as [`LeafVShape`] counts them: per local leaf t,
+/// its V entries by the per-key rule of `tetraleaf_plan::interaction_manager`, the children of
+/// the interior same-level neighbours of t's parent P that are not adjacent to t; under the
+/// empty-box rule none for a t without target points, and none for a source box without
+/// source points; less the entries between two leaves that `first` converts (the V rule at
+/// the per-pair crossover), so the entries a plan of that rule leaves in t's row, and t
+/// counted only with one left (`first`: [`v_group`] at the agreed per-pair `crossovers` on a
+/// level with waves, the plan's decision). From keys and counts by key, so summed over the
+/// ranks it is the one-rank count. The leaves in chunks on `pool` (serially without one),
+/// each chunk's candidates found once per parent and filtered per child.
+///
+/// [`VRaisedPrice::PerBox`]: super::VRaisedPrice::PerBox
+pub(super) fn leaf_v_shapes(
+    keys: &HashMap<MortonKey, KeyType>,
+    counts: Option<&LeafCounts>,
+    empty_boxes: bool,
+    levels: &[bool],
+    crossovers: &[f64],
+    pool: Option<&ThreadPool>,
+) -> Vec<LeafVShape> {
+    let interior = |key: &MortonKey| {
+        matches!(
+            keys.get(key),
+            Some(KeyType::LocalInterior | KeyType::GhostInterior(_) | KeyType::Global)
+        )
+    };
+    let empty = counts.filter(|_| empty_boxes);
+    let has_sources =
+        |key: MortonKey| empty.is_none_or(|counts| counts.box_sources(key).is_none_or(|n| n > 0));
+    let has_targets =
+        |key: MortonKey| empty.is_none_or(|counts| counts.box_targets(key).is_none_or(|n| n > 0));
+    let is_leaf = |key: &MortonKey| {
+        matches!(
+            keys.get(key),
+            Some(KeyType::LocalLeaf | KeyType::GhostLeaf(_))
+        )
+    };
+    let mut leaves: Vec<MortonKey> = keys
+        .iter()
+        .filter(|(key, kind)| {
+            **kind == KeyType::LocalLeaf && levels.get(morton::level(**key)) == Some(&true)
+        })
+        .map(|(key, _)| *key)
+        .collect();
+    // By level, then key: a level's siblings come together, so each parent's candidates once
+    // (but at a chunk's start).
+    leaves.sort_unstable_by_key(|&key| (morton::level(key), key));
+    // One chunk of leaves: its own candidates and its own cache of `v_group`'s parent.
+    let chunk = |leaves: &[MortonKey]| -> Vec<LeafVShape> {
+        let mut shapes = vec![LeafVShape::default(); levels.len()];
+        let mut candidates: Vec<(MortonKey, [usize; 3])> = Vec::new();
+        let mut current = None;
+        let parent_cache = Cell::new(None);
+        // The V rule at the per-pair crossover, as the plan would decide the pair.
+        let first = |pair: VPair| {
+            counts.is_some_and(|counts| {
+                v_group(
+                    pair,
+                    crossovers[morton::level(pair.target)],
+                    (keys, counts),
+                    &parent_cache,
+                )
+            })
+        };
+        for &leaf in leaves {
+            let Some(parent) = morton::parent(leaf) else {
+                continue;
+            };
+            if current != Some(parent) {
+                current = Some(parent);
+                candidates.clear();
+                for neighbour in morton::neighbours(parent)
+                    .into_iter()
+                    .filter(|&n| morton::is_valid(n) && interior(&n))
+                {
+                    let Some(children) = morton::children(neighbour) else {
+                        continue;
+                    };
+                    candidates.extend(
+                        children
+                            .into_iter()
+                            .filter(|&c| has_sources(c))
+                            .map(|c| (c, morton::decode(c).1)),
+                    );
+                }
+            }
+            if !has_targets(leaf) {
+                continue;
+            }
+            let (level, t) = morton::decode(leaf);
+            let targets = counts.and_then(|counts| counts.targets(leaf));
+            let pairs = candidates
+                .iter()
+                .filter(|(_, c)| (0..3).any(|i| c[i].abs_diff(t[i]) > 1))
+                .filter(|(source, _)| {
+                    // A pair between two leaves that the first rule converts leaves the row.
+                    let sources = counts.and_then(|counts| counts.sources(*source));
+                    match (is_leaf(source), sources, targets) {
+                        (true, Some(sources), Some(targets)) => !first(VPair {
+                            target: leaf,
+                            source: *source,
+                            sources,
+                            targets,
+                        }),
+                        _ => true,
+                    }
+                })
+                .count() as u64;
+            if pairs > 0 {
+                shapes[level].leaves += 1;
+                shapes[level].pairs += pairs;
+            }
+        }
+        shapes
+    };
+    // Chunks of leaves on the pool: sums of integers, so the counts are the serial ones.
+    const CHUNK: usize = 1024;
+    let sum = |mut a: Vec<LeafVShape>, b: Vec<LeafVShape>| {
+        for (a, b) in a.iter_mut().zip(b) {
+            a.leaves += b.leaves;
+            a.pairs += b.pairs;
+        }
+        a
+    };
+    let zero = || vec![LeafVShape::default(); levels.len()];
+    match pool {
+        Some(pool) => pool.install(|| leaves.par_chunks(CHUNK).map(chunk).reduce(zero, sum)),
+        None => leaves.chunks(CHUNK).map(chunk).fold(zero(), sum),
+    }
+}
+
+/// The sizes the operator's buffers take from a plan (Helmholtz CH2.1d3c2: from the second plan
+/// where [`YukawaVPrice::Chosen`] builds one).
+///
+/// [`YukawaVPrice::Chosen`]: super::YukawaVPrice::Chosen
+pub(super) struct PlanBuffers {
+    /// Under `PlaneWave` the level call's buffers, for each level's boxes, own and ghost.
+    pub(super) level_boxes: Vec<usize>,
+    /// The Rotation M2L's buffer by pairs, for each level's V pairs and targets with a V row on
+    /// this rank (Helmholtz CH4.0i).
+    pub(super) rcr_levels: Vec<(usize, usize)>,
+    /// The diagonal M2L's fallback (Helmholtz CH4.2b1): each level's distinct V sources on this
+    /// rank, own and ghost, the largest count over the ranks.
+    pub(super) diagonal_sources: Vec<usize>,
+}
+
+impl PlanBuffers {
+    /// The counts of `plan`, with one all-reduce on `comm` (every rank calls it alike, whatever
+    /// the setting, so that the diagonal M2L's levels are the same on every rank: constraints 2
+    /// and 9).
+    pub(super) fn of<C: CommunicatorCollectives>(plan: &Plan, comm: &C) -> Self {
+        let level_boxes: Vec<usize> = (0..plan.index().nlevels())
+            .map(|level| plan.index().len(level))
+            .collect();
+        let rcr_levels: Vec<(usize, usize)> = (0..plan.nlevels())
+            .map(|l| {
+                let v = plan.level(l).v();
+                let targets = v.row_offsets().windows(2).filter(|w| w[1] > w[0]).count();
+                (v.len(), targets)
+            })
+            .collect();
+        let local: Vec<u64> = (0..plan.nlevels())
+            .map(|l| {
+                let v = plan.level(l).v();
+                let mut seen = vec![false; plan.index().len(l)];
+                let mut count = 0u64;
+                for &s in v.sources() {
+                    let seen = &mut seen[s as usize];
+                    count += u64::from(!*seen);
+                    *seen = true;
+                }
+                count
+            })
+            .collect();
+        let mut summed = vec![0u64; local.len()];
+        comm.all_reduce_into(&local[..], &mut summed[..], SystemOperation::max());
+        let diagonal_sources: Vec<usize> = summed
+            .iter()
+            .map(|&c| usize::try_from(c).unwrap_or(usize::MAX))
+            .collect();
+        Self {
+            level_boxes,
+            rcr_levels,
+            diagonal_sources,
+        }
+    }
+}
+
+/// The V rule's decision for `pair` (Helmholtz CH4.0d2): on a level that `grouped` names (one
+/// whose M2L may be or is the exponential one) per (parent, source) by [`v_group`] at the
+/// level's crossover, without counts never; elsewhere per pair, n_s n_t below the crossover.
+pub(super) fn v_rule(
+    pair: VPair,
+    crossovers: &[f64],
+    grouped: &[bool],
+    (keys, counts): (&HashMap<MortonKey, KeyType>, Option<&LeafCounts>),
+    parent: &Cell<Option<(MortonKey, u8, Option<usize>)>>,
+) -> bool {
+    let level = morton::level(pair.target);
+    if grouped[level] {
+        counts.is_some_and(|counts| v_group(pair, crossovers[level], (keys, counts), parent))
+    } else {
+        ((pair.sources * pair.targets) as f64) < crossovers[level]
+    }
+}
+
+/// The V rule's decision for `pair` on a level with waves (Helmholtz CH4.0d2): the
+/// exponential M2L's merge and shift serves each source s of a parent P's slots to every
+/// child of P whose V list holds it (geometric masks), so a pair cannot convert alone. The
+/// decision is once per (P, s), the same for each child t of P that reads s: they convert
+/// if every such child is a leaf and n_s n_P < `crossover` m_s, with n_P the target points
+/// of P's subtree and m_s the children reading s (n_P / m_s bounds the mean target count
+/// of those children). From keys and counts by key, so every rank decides as one rank.
+/// `parent` caches P's leaf mask and n_P for the next pair: the plan offers a target's V
+/// entries, and the targets of a level, in key order, so siblings come together.
+pub(super) fn v_group(
+    pair: VPair,
+    crossover: f64,
+    (keys, counts): (&HashMap<MortonKey, KeyType>, &LeafCounts),
+    parent: &Cell<Option<(MortonKey, u8, Option<usize>)>>,
+) -> bool {
+    let Some(p) = morton::parent(pair.target) else {
+        return false;
+    };
+    let (leaves, targets) =
+        match parent.get() {
+            Some((key, leaves, targets)) if key == p => (leaves, targets),
+            _ => {
+                let Some(children) = morton::children(p) else {
+                    return false;
+                };
+                // Every sibling of a local leaf is held (it touches the leaf), and so are P's
+                // counts (P is local or a top-tree key): a gap would decide unlike one rank.
+                debug_assert!(
+                    children.iter().all(|child| keys.contains_key(child)),
+                    "the siblings of a local leaf are held"
+                );
+                let leaves = children.iter().enumerate().fold(0u8, |mask, (o, child)| {
+                    match keys.get(child) {
+                        Some(KeyType::LocalLeaf | KeyType::GhostLeaf(_)) => mask | (1 << o),
+                        _ => mask,
+                    }
+                });
+                let targets = counts.box_targets(p);
+                debug_assert!(
+                    targets.is_some(),
+                    "the target count of a local leaf's parent"
+                );
+                parent.set(Some((p, leaves, targets)));
+                (leaves, targets)
+            }
+        };
+    let Some(targets) = targets else {
+        return false;
+    };
+    // The cheap bound first: at most eight children read s.
+    let n = (pair.sources * targets) as f64;
+    if n >= 8.0 * crossover {
+        return false;
+    }
+    // s's parent is a neighbour of P, so s is in the V list of every child of P it does
+    // not touch.
+    let (_, s) = morton::decode(pair.source);
+    let Some(children) = morton::children(p) else {
+        return false;
+    };
+    let mut readers = 0u8;
+    for (o, &child) in children.iter().enumerate() {
+        let (_, c) = morton::decode(child);
+        if (0..3).any(|i| c[i].abs_diff(s[i]) > 1) {
+            readers |= 1 << o;
+        }
+    }
+    readers & !leaves == 0 && n < crossover * f64::from(readers.count_ones())
+}

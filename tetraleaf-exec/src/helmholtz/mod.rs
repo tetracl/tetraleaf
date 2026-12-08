@@ -56,9 +56,11 @@
 //! ```
 
 mod batched;
+mod costs;
 pub mod degree;
 pub mod densities;
 pub mod fmm;
+mod near;
 pub mod operator;
 pub mod pruning;
 
