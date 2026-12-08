@@ -7,15 +7,18 @@ harness's rows, so it needs nothing of tools/helmholtz/common.py.
 
 The old file: `git show a158ea44:tetraleaf-exec/src/helmholtz/fmm.rs`. It checks that
 
-- the old file is the new one plus the moved lines: every line the new file drops is a moved line,
-  and the new file adds only `use` lines (the re-exports and imports of the moved items);
-- the moved lines, in order, are exactly the bodies of costs.rs and near.rs after their module
+- the old file is the new one plus the moved lines: every line the new file drops is a moved line
+  (or an import of only the moved items), and the new file adds only whole `use` statements: one
+  `pub use super::costs::{…}` naming exactly costs.rs's public items, and `use super::near::…`;
+- the moved lines, as a multiset of items (an item: a blank line, then a line at column 0; the
+  move reorders three of them), are exactly the bodies of costs.rs and near.rs after their module
   docs and imports, but for `pub(super) ` before a private item, its fields and `fn of`, and the
   reference-style link definitions (a `///` line, then `/// [`X`]: super::X` lines) that let a
   link resolve from the new module;
 - every link definition names the same item as the link it serves (`super::X` for `[`X`]`).
 
-Exit status 0 and "ok" when every check holds.
+Exit status 0 and "ok" when every check holds. Not covered (the compiler covers them): the
+module docs and imports of costs.rs and near.rs, and the old file's import lines it drops.
 """
 import difflib
 import re
@@ -61,9 +64,48 @@ def main(old, new, costs, near):
             removed.append(old_lines[i1:i2])
         if tag in ('insert', 'replace'):
             added += new_lines[j1:j2]
+    # The added lines are whole `use` statements and blank lines only: each statement starts at
+    # column 0 with `use ` or `pub use ` and ends at the first line ending in `;`.
+    statements = []
+    current = None
     for line in added:
-        if line and not re.match(r'^(pub )?use |^    [A-Za-z_0-9, ]+,?$|^\};$|^    [A-Z_a-z0-9]', line):
-            errors.append(f'new fmm.rs adds a line that is not part of a use: {line!r}')
+        if current is None:
+            if line == '':
+                continue
+            if not re.match(r'^(pub )?use ', line):
+                errors.append(f'new fmm.rs adds a line outside a use statement: {line!r}')
+                continue
+            current = line
+        else:
+            current += '\n' + line
+        if current.endswith(';'):
+            statements.append(current)
+            current = None
+    if current is not None:
+        errors.append(f'new fmm.rs adds an unfinished use statement: {current!r}')
+    # The one `pub use` re-exports exactly the public items of costs.rs, and every other
+    # added `use` is private and of super::near.
+    public = set(re.findall(r'^pub (?:struct|enum|const|fn|static|type) ([A-Za-z_0-9]+)',
+                            open(costs).read(), re.M))
+    reexports = [st for st in statements if st.startswith('pub use ')]
+    if len(reexports) != 1 or not reexports[0].startswith('pub use super::costs::{'):
+        errors.append(f'expected one `pub use super::costs::{{…}}`, found {reexports!r}')
+    else:
+        names = set(re.findall(r'[A-Za-z_0-9]+', reexports[0][len('pub use super::costs::{'):]))
+        if names != public:
+            errors.append(f're-exports {sorted(names ^ public)} differ from costs.rs\'s public items')
+    # Any other added `use` is an old import with names dropped (those of the moved items).
+    removed_uses = [l for run in removed for l in run if l.startswith('use ')]
+    def split_use(st):
+        m = re.match(r'^use ([A-Za-z_0-9:]+)::\{([^}]*)\};$', st.replace('\n', ' '))
+        return (m.group(1), set(re.findall(r'[A-Za-z_0-9]+', m.group(2)))) if m else (st, set())
+    for st in statements:
+        if not st.startswith('use ') or st.startswith('use super::near::'):
+            continue
+        path, names = split_use(st)
+        if not any(split_use(old)[0] == path and names < split_use(old)[1]
+                   for old in removed_uses):
+            errors.append(f'new fmm.rs adds an unexpected use: {st!r}')
     # The moved runs, less the old use lines the new file trimmed (HashMap, MortonKey).
     moved = []
     for run in removed:
