@@ -12,7 +12,7 @@
 #   4. creates the environment envs/fmm-gh200 from spack.yaml and spack.lock and
 #      installs it (with --update-lock: concretises afresh, writes the new lock to
 #      envs/fmm-gh200/spack.lock, to be copied into the repository by hand);
-#   5. installs rustup and the toolchain pinned in env.sh, with rustfmt and clippy;
+#   5. installs rustup and the toolchain of rust-toolchain.toml (read by env.sh), with rustfmt and clippy;
 #   6. clones the repository (public, https, read-only) into fmm/repo.
 # Every step is skipped when already done, so a second run only checks.
 #
@@ -61,7 +61,7 @@ grep -q "commit: $SPACK_PACKAGES_COMMIT" "$here/spack.yaml" ||
 
 # The variables only: HOME, TMPDIR, CARGO_HOME, SPACK_* and the rest point under $root.
 export TETRALEAF_GH200_ROOT=$root
-TETRALEAF_GH200_SETUP=1 . "$here/env.sh"
+TETRALEAF_REPO_ROOT="$here/../.." TETRALEAF_GH200_SETUP=1 . "$here/env.sh"
 source_cache=${TETRALEAF_GH200_SOURCE_CACHE:-$root/spack-sources}
 spack=$SPACK_ROOT/bin/spack
 

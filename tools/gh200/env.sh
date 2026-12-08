@@ -16,9 +16,19 @@
 
 # --- Pins -----------------------------------------------------------------------
 # The Rust toolchain (decision 1: rustup, because spack's newest `rust` was older than
-# the current stable). Keep it at the development machine's (the M6's) `rustc --version`
-# and CI's stable.
-TETRALEAF_GH200_RUST=1.99.0
+# the current stable): the channel of the repository's rust-toolchain.toml, the one pin
+# of CI, Kathleen, locust and the development Mac (Helmholtz CHA.15). It is read from the
+# repository root, where this file is sourced (setup.sh passes TETRALEAF_REPO_ROOT); a missing
+# file or channel is an error, with no fallback version.
+_tetraleaf_toolchain="${TETRALEAF_REPO_ROOT:-.}/rust-toolchain.toml"
+TETRALEAF_GH200_RUST=$(sed -n 's/^channel *= *"\([^"]*\)".*/\1/p' "$_tetraleaf_toolchain" 2>/dev/null)
+if [ -z "$TETRALEAF_GH200_RUST" ]; then
+    printf 'tetraleaf-gh200: no channel in %s; source this file in the repository root\n' \
+        "$_tetraleaf_toolchain" >&2
+    unset _tetraleaf_toolchain
+    return 1
+fi
+unset _tetraleaf_toolchain
 
 # --- Layout ---------------------------------------------------------------------
 TETRALEAF_GH200_ROOT=${TETRALEAF_GH200_ROOT:-/data/ucahtbe}

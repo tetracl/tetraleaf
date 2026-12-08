@@ -11,7 +11,7 @@ with the facts of the move; other tasks add theirs.
 | GPU | Apple M6, 12 cores, Metal 4 | `system_profiler SPDisplaysDataType` |
 | OS | macOS 27.2 (26B123), Darwin 27.2.0, arm64 | `sw_vers`, `uname -srm` |
 | SIMD | NEON (also SME, SME2, FP16, BF16; unused) | `sysctl hw.optional.neon hw.optional.arm.FEAT_SME …` (denied inside Claude Code's sandbox) |
-| Toolchain | rustc 1.99.0 (b940084d7 2026-09-28), as locust and Kathleen | `rustc -V` |
+| Toolchain | rustc 1.99.0 (b940084d7 2026-09-28), the root `rust-toolchain.toml` (Helmholtz CHA.15), as locust, Kathleen and CI | `rustc -V` in the tree |
 | MPI | Homebrew's Open MPI 5.0.11, PMIx 6.1.0, hwloc 2.15.0 | `mpirun --version`, `brew list --versions` |
 
 ## hwloc and MPI

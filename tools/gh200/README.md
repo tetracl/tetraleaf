@@ -32,7 +32,7 @@ The scripts are POSIX `sh`, apart from `setup.sh` (bash).
 | spack | v1.2.2 (`3e19345b`) | `setup.sh` |
 | package repository | spack/spack-packages `d4f7c711` (`releases/v2026.06`, tag v2026.06.0) | `setup.sh`, `spack.yaml` (`repos:`), checked to agree |
 | every package | hashes | `spack.lock` |
-| Rust | 1.99.0 with rustfmt and clippy, through rustup | `env.sh` (`TETRALEAF_GH200_RUST`, exported as `RUSTUP_TOOLCHAIN`) |
+| Rust | 1.99.0 with rustfmt and clippy, through rustup | the root `rust-toolchain.toml` (Helmholtz CHA.15), read by `env.sh` (`TETRALEAF_GH200_RUST`, exported as `RUSTUP_TOOLCHAIN`) |
 | target | `neoverse_v2` (gcc 11.4.1 has `-mcpu=neoverse-v2`) | `spack.yaml` |
 
 Rust comes from rustup, not spack (Phase 4S decision 1): at the pinned package

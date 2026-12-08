@@ -11,7 +11,7 @@
 #      README.md, "Layout");
 #   2. writes the marker that check-root.sh compares against (first run only);
 #   3. checks that every pinned module of env.sh loads;
-#   4. installs rustup and the toolchain pinned in env.sh, with rustfmt and clippy.
+#   4. installs rustup and the toolchain of rust-toolchain.toml (read by env.sh), with rustfmt and clippy.
 # Every step is skipped when already done, so a second run only checks.
 #
 # It refuses to run unless TETRALEAF_KATHLEEN_ROOT is below /scratch/scratch/ucahtbe, and it
@@ -40,7 +40,7 @@ esac
 # The variables only: HOME, TMPDIR, CARGO_HOME, RUSTUP_HOME and the rest point under $root.
 export TETRALEAF_KATHLEEN_ROOT=$root
 # shellcheck source=tools/kathleen/env.sh
-TETRALEAF_KATHLEEN_SETUP=1 . "$here/env.sh"
+TETRALEAF_REPO_ROOT="$here/../.." TETRALEAF_KATHLEEN_SETUP=1 . "$here/env.sh"
 
 step "layout under $root"
 mkdir -p "$root" "$HOME" "$XDG_CACHE_HOME" "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" \

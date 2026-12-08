@@ -24,9 +24,19 @@
 # TETRALEAF_KATHLEEN_SETUP=1, which sets the variables only: no modules, no summary.
 
 # --- Pins -----------------------------------------------------------------------
-# The Rust toolchain, through rustup. Keep it at the development machine's (the M6's)
-# `rustc --version` and CI's stable, as tools/gh200/env.sh does.
-TETRALEAF_KATHLEEN_RUST=1.99.0
+# The Rust toolchain, through rustup: the channel of the repository's rust-toolchain.toml, the one pin
+# of CI, Kathleen, locust and the development Mac (Helmholtz CHA.15). It is read from the
+# repository root, where this file is sourced (setup.sh passes TETRALEAF_REPO_ROOT); a missing
+# file or channel is an error, with no fallback version.
+_tetraleaf_toolchain="${TETRALEAF_REPO_ROOT:-.}/rust-toolchain.toml"
+TETRALEAF_KATHLEEN_RUST=$(sed -n 's/^channel *= *"\([^"]*\)".*/\1/p' "$_tetraleaf_toolchain" 2>/dev/null)
+if [ -z "$TETRALEAF_KATHLEEN_RUST" ]; then
+    printf 'tetraleaf-kathleen: no channel in %s; source this file in the repository root\n' \
+        "$_tetraleaf_toolchain" >&2
+    unset _tetraleaf_toolchain
+    return 1
+fi
+unset _tetraleaf_toolchain
 # The modules, with full versions, from the ucl-stack/2026-03 stack (machine.md).
 # Open MPI's own requirements (numactl) and cmake's and llvm's (curl, xz, pcre2) load
 # with them; userscripts is UCL's, for `lquota`.

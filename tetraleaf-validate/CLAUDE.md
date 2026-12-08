@@ -165,7 +165,8 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`, reports `results/helmholtz-<i
   and `device_fmm.rs` (feature `cpu`). `tests/accuracy.rs`, `p2p_kernels.rs` and
   `helmholtz_diagonal_pairs.rs` need no MPI.
 - CI's `run-tests` runs the default ones at one rank; `run-tests-rustfft` runs Clippy with `--features
-  rustfft`; no CI job runs `tests/device_fmm.rs`, the ignored sweep or `check_rustfft`, and
+  rustfft`; `run-tests-kernels` type-checks every target with `--features cpu` (`cargo check`, with
+  tetraleaf-bench; Helmholtz CHA.15); no CI job runs `tests/device_fmm.rs`, the ignored sweep or `check_rustfft`, and
   `run-tests-mpi` runs no executable of this crate. `fmm_accuracy` and `scaling` pass at 1 and 2 ranks,
   by hand under an external timeout.
 - `tests/helmholtz_accuracy.rs` is the largest (one `#[test]`; about 16 s at opt-level 1 at CH4.4a,

@@ -24,10 +24,20 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
-
       - uses: actions/checkout@v6
+
+      - name: Toolchain pin (rust-toolchain.toml)
+        id: pin
+        run: |
+          channel=$(sed -n 's/^channel *= *"\([^"]*\)".*/\1/p' rust-toolchain.toml)
+          test -n "$channel"
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.pin.outputs.channel }}
+          components: clippy, rustfmt
 
       # RLST's Linux dev-dependencies link the system OpenBLAS.
       - name: Install FFTW, BLAS and pkg-config
