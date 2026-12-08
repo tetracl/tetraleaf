@@ -72,7 +72,11 @@
 //! floor readings above are the f64 references' rounding
 //! (`tetraleaf-validate/results/helmholtz-ch4-3c1.md`). Complex k
 //! beyond weak damping and Yukawa are not tested: the diagonal form serves the
-//! high-frequency levels of real and weakly damped k (proposal §3.6, "Regimes").
+//! high-frequency levels of real and weakly damped k (proposal §3.6, "Regimes"). Under strong
+//! damping (Im z = Im(k)|t| ≥ 600; Helmholtz CH5.5) the bound and the
+//! transfer function are finite, the bound checked against `tetraleaf_math`'s Hankel functions to
+//! Im z = 3,000 and the transfer function's samples against their series at Im z = 1,299: S6's
+//! bound then sends every class to RCR; a factor that lets one pass gets finite tables.
 //!
 //! # Panics
 //!

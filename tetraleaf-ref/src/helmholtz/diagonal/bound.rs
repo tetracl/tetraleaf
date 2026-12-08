@@ -84,7 +84,10 @@ pub const THETA: f64 = 0.5;
 ///
 /// The Hankel term is formed in log space (S6's `log10_term`: the upward recursion in f64,
 /// rescaled by 10⁻²⁰⁰ when it grows), so E is finite, or +∞, where hⱼ leaves the exponent
-/// range. It depends on k, the level, p and the class alone (constraint 9).
+/// range; from Im(k)|t| = 600 the modulus e^{−Im(k)|t|} of hⱼ's common factor e^{ik|t|} is kept in
+/// log space too (Helmholtz CH5.5), so a strongly damped class's E is its true size, far above any
+/// tolerance under S6's factor, where e^{ik|t|} underflowed before and E read its floor C₀ u. It
+/// depends on k, the level, p and the class alone (constraint 9).
 ///
 /// ```
 /// use tetraleaf_math::Complex;

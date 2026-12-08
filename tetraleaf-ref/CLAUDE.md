@@ -74,6 +74,11 @@ the interpolation itself sums in f64 and lives there. `Transfer::ring_samples`, 
 the same bits before and after, checked by hash against `main`). Unit tests in `angles.rs` and
 `transfer.rs`.
 
+Helmholtz CH5.5: `diagonal`'s bound and transfer series under strong damping: from Im z = Im(k)|t| ≥ 600
+(`DAMPING_FACTORED_FROM`) e^{−Im z} is kept in log space (the bound) or dropped against e^{Im z} (the
+series, `dd::hankel_damped`), so neither underflows (the H5 gate's G1: E at its floor, the samples NaN);
+below 600 both are the forms before, bit for bit. Checked against `tetraleaf_math::radial::hankel_h`.
+
 ## Rules
 - Read docs/CONVENTIONS.md before changing any formula; never change a convention here.
   Translations implement §3.11; leaf operators implement §3.6 and §3.7. The Helmholtz
