@@ -7249,3 +7249,32 @@ request, using this template:
 - Laplace: not touched (`tetraleaf-ref`'s Helmholtz diagonal module; tests; scripts); `mpi_exec`, `mpi_threading`,
   `invariance` pass at 2 and 4 ranks.
 - Follow-ups: none; H5.G again next.
+
+## 2026-12-08: H5.G Gate (second run; H5 closed)
+- Done: the gate report's §0 (`docs/helmholtz/gates/H5.md`, the first run's §1–§8 unchanged); the review
+  `docs/reviews/2026-12-08-H5.md` (two read-only passes on Fable at medium effort; every medium and medium-low finding
+  checked against the tree, the records, the archived outputs or a run); the proposal's corrections C6 (Sections 3.5
+  and 5.6 rewritten to the default as it stands) and C7 (Section 9.1's third measure), with one Appendix A line; the
+  roadmap: H5.G ticked, CHA.15 added (item 19), the triage's "Also" lines (CH9.1, CH6.1i, CH2.3h, CH7.1, CHA.5–CHA.10),
+  items 19–22 of the priority list, the status line, H5's CH5.4–H5.G lines condensed (in full in `git show
+  3b4a1554:docs/helmholtz/roadmap.md`); `tools/roadmap/sync_issues.py --check` parses it (H5 to edit and close, H7 and
+  H9 to edit). `tools/helmholtz/h5-gate2-runs.sh` (stages `fmm3d-neon`, `fmm3d-x86`, `boxes`).
+- Evidence: CH5.4a, CH5.4b1, CH5.4b2 and CH5.5 merged (#310–#313), each with its report and sign-off; five `run-tests`
+  runs on `main` since the first run, all green (slowest 20.6 of 45 min); the spikes' `cargo check --all-targets`
+  clean at 3b4a1554; Laplace not touched by any H5 task.
+- Results (accuracy only; raw outputs in `fmm-archive/{locust,kathleen}/runs/h5-gate2/` and `fmm-archive/m6/h5-gate2/`):
+  - FMM3D beside ours under the library's defaults (every point against FMM3D at 10⁻¹², six ε, the constant density):
+    NEON (locust, 1 × 72) on W1 500 + 7i, 300 + 10i, 300 + 30i, 500 + 100i and W2 500 + 0.1i; AVX-512 (Kathleen job
+    689590, node-c11a-050, 4 × 10) on W2 500 + 0.1i, W1 500 + 7i and W1 30 + 1000i. Every case within ε: at most
+    0.55 ε over every point, worst box 86.3 ε (W2 500 + 0.1i, 10⁻⁷, CH5.3's); the first run's W1 500 + 7i at 10⁻⁵
+    0.007 ε (was 1.10 and 1.29 ε); W1 at 30 + 1000i finite on x86 (B29); CH5.4b2's NEON "all targets" 1.01–1.09 ε
+    read 0.35–0.37 ε over every point (B27). FMM3D default at 10⁻³ on W2 500 + 0.1i (about 189 GB) was OOM-killed on
+    Kathleen's 192 GB node; it ran on locust.
+  - W3 and W4 under complex k at 10⁵ points on the M6 (the first run's matrix, `--pruning default`): 732 of 732 runs
+    within ε (ℓ2 ≤ 0.019 ε over every point, box ≤ 1.20 ε), none worse than under the old default, 623 identical.
+- Checks: documents and one shell script (`shellcheck` clean); the spikes' check; no other cargo run.
+- Decisions: the report's §0.8, signed off 2026-12-08, every question as recommended: (1) "Close H5 (Recommended)";
+  (2, 3) "Accept all (Recommended)"; (4) "CHA.15 pin+checks first (Recommended)"; (5) "Yes, separate PR
+  (Recommended)".
+- Laplace: not touched (documents, a script).
+- Follow-ups: the skills PR (both runs' retrospectives, `gates/H5.md` §8 and §0.9); then `/next-task` → CHA.15.
