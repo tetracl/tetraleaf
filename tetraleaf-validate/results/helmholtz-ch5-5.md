@@ -83,15 +83,16 @@ the low part of a double-double normal too, so both forms agree to rounding at t
 | tetraleaf-exec | `helmholtz_m2l`'s `check_diagonal_range` | kD = 30 + 1000i on the sphere, ε = 10⁻⁶, four settings (below) |
 
 `check_diagonal_range` (1,500 points on W1's sphere, the unit domain, complex charges, gradients): the library's
-defaults; the defaults with the time rule at free form costs; Rotation, pruning off, the form by the rule (S6);
+defaults with 32 points per leaf named (the library's leaf size reads the machine class: on x86 this tree has no
+level 2); the defaults with the time rule at free form costs; Rotation, pruning off, the form by the rule (S6);
 the same under the radii's factor. Each: level 2 in the tree and not pruned, every output finite, φ and ∇φ within 10 ε
 in relative ℓ2 of the direct sum, 2 threads and (on several ranks) the one-rank FMM bit for bit; S6's settings take no
 class, the radii's takes level 2 with its farthest class. Results (identical errors on 1, 2 and 4 ranks to the printed
 digits but ∇φ's last ones): φ 2.8·10⁻¹⁶, ∇φ 1.2–1.5·10⁻¹⁶ in every setting; the radii's factor takes all 34 classes on
-levels 2 and 3. Before the fix (`main`'s `tetraleaf-ref` sources, by hand): NaN under "pruning off, the rule" and under
-"the defaults, free form costs"; the library's defaults keep level 2 on RCR on this tree by the time rule, with or
-without the fix. The roadmap's Also (W1 at §9.1's N, 7,162 points, under the defaults) is too large for the debug test
-run; it is run on the M6 (§5) and the test takes the defaults' route on the smaller tree (question 2).
+levels 2 and 3. Before the fix (`main`'s `tetraleaf-ref` sources, by hand, NEON): NaN under the defaults (with the
+leaf size named), under "the defaults, free form costs" and under "pruning off, the rule". The roadmap's Also (W1 at
+§9.1's N, 7,162 points, under the defaults) is run on the M6 (§5); the test takes the defaults on the smaller tree
+(question 2). The free form costs keep the defaults' route on the form on x86, whose time rule reads other costs.
 
 ## 4. G1's cases (the H5 gate's): W1@16 with pruning off
 

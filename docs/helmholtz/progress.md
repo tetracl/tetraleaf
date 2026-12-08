@@ -7233,8 +7233,9 @@ request, using this template:
   `tetraleaf_math::radial::hankel_h`), `transfer.rs` (`the_damped_hankel_functions_at_the_threshold`,
   `the_transfer_function_at_strong_damping`); tetraleaf-tables `the_bounds_and_tables_at_strong_damping`; tetraleaf-exec
   `the_rule_at_strong_damping`, `helmholtz_m2l`'s `check_diagonal_range` (kD = 30 + 1000i on the sphere, four settings,
-  finite and within 10 ε of the direct sum, 2 threads and one rank bit for bit; NaN before the fix under pruning off
-  and the defaults' route at free form costs, shown by hand).
+  finite and within 10 ε of the direct sum, 2 threads and one rank bit for bit; NaN before the fix under the defaults
+  with 32 points per leaf named, at free form costs and with pruning off, shown by hand). CI's first run failed on x86
+  (the library's leaf size gave no level 2); the leaf size is named since.
 - Checks (the M6, load 18–30): fmt; Clippy default, `--examples`, workspace all targets, `+stable`; docs
   `-D warnings`; at opt-level 1 `cargo test` (1,593 passed) and `--workspace` (1,637); `run-mpi-tests.sh` at 2 and 4
   ranks (15 executables); `print_the_hashes` the same on `main`; the ignored `the_bound_on_the_fmms_levels`;

@@ -1785,7 +1785,8 @@ fn check_diagonal_damping(scenario: &Scenario, comm: &SimpleCommunicator) -> usi
 
 /// Complex k's f64 range on the form's levels (Helmholtz CH5.5, the H5 gate's G1), on
 /// [`range_scenario`] (level 2: k̂ = 3.75 + 125i, where e^{ik̂|t|} underflows on 25 classes), four
-/// settings: the library's defaults; the defaults with the time rule at free form costs (the
+/// settings: the library's defaults (with 32 points per leaf, so that the tree does not depend on the
+/// machine class); the defaults with the time rule at free form costs (the
 /// defaults' route to the form wherever the bound allows it); Rotation with pruning off and the form
 /// by the rule under S6's factor (the default); the same under the factor of the radii. Each: level 2
 /// in the tree and not pruned (the rule judges it), every output finite, φ and ∇φ within the
@@ -1799,10 +1800,12 @@ fn check_diagonal_range(scenario: &Scenario, comm: &SimpleCommunicator) -> usize
     let kind = scenario.charges;
     let inputs = Inputs::new(scenario, 1, comm);
     let k = Wavenumber::new(scenario.k.0, scenario.k.1).unwrap();
+    // The leaf size named: the library's reads the machine class (on x86 this tree has no level 2).
     let defaults = HelmholtzFmmBuilder::new(k, scenario.degrees.clone())
         .charges(scenario.charges)
         .gradients(scenario.gradients)
-        .domain(PhysicalBox::new([0.0, 0.0, 0.0, 1.0, 1.0, 1.0]));
+        .domain(PhysicalBox::new([0.0, 0.0, 0.0, 1.0, 1.0, 1.0]))
+        .max_points_per_leaf(32);
     // The time rule at free form costs: W1 at §9.1's N (7,162 points) took level 2 to the form under
     // the defaults (CH5.4b2); on this smaller tree the time rule keeps it on RCR at the default costs.
     let free = defaults.clone().diagonal_costs(Some(DiagonalCosts {

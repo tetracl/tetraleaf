@@ -149,6 +149,13 @@ Rule 5's runs on AVX-512, AVX2 and NEON are therefore not repeated; the report s
   `ch5-5-tables.py selftest`; `shellcheck`. Debug times at opt-level 0, one rank: `helmholtz` 279 s (CH5.4b2: 204
   s at load 11–15; here 22–30), `helmholtz_m2l` 1,762 s (no opt-level 0 figure on record; at opt-level 1, one rank,
   83 s against CHA.8a's 66 s; 77 s with the check's first three settings; `main`'s not re-timed under this load).
+- **CI on the first push** (run 48042771066): `helmholtz_m2l` failed in `run-tests`, both MPI jobs and
+  `run-tests-rustfft` on the self-review's new assert: on x86 the library's leaf size (it reads the machine class)
+  gives the 1,500-point sphere two levels, no level 2. Fixed by naming 32 points per leaf on the two defaults settings
+  (the crate's rule for tests whose levels must not depend on the machine). With it the plain defaults setting also
+  returns NaN before the fix (on NEON: `main`'s `tetraleaf-ref` by hand, "the defaults: an output is not finite"), so
+  the test takes the Also's defaults case directly. After it: one rank 182 s at opt-level 1, 2 ranks 257 s, 4 ranks
+  276 s (`RUN_TIMEOUT=900`, CI's; the script's local default 300 s timed out at load 30), the M6.
 - **Runs**: `~/projects/fmm-archive/m6/runs/ch5-5/` (`main`, `branch`; the binaries copied beside them).
 
 ## Pending runs
