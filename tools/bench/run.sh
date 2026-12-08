@@ -24,7 +24,7 @@ root=$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd)
 if [ -z "${TETRALEAF_GH200_ENV:-}" ] && [ -d /data/ucahtbe/envs/fmm-gh200 ]; then
     # env.sh and spack's activation are not written for `set -u`.
     set +u
-    . "$root/tools/gh200/env.sh"
+    TETRALEAF_REPO_ROOT=$root . "$root/tools/gh200/env.sh" || exit 1
     set -u
 fi
 

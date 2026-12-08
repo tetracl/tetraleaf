@@ -46,8 +46,10 @@ The scripts run by `sh` are POSIX `sh`; `setup.sh`, `env.sh` and the job scripts
 | Rust | 1.99.0 with rustfmt and clippy, through rustup | the root `rust-toolchain.toml` (Helmholtz CHA.15), read by `env.sh` (`TETRALEAF_KATHLEEN_RUST`, exported as `RUSTUP_TOOLCHAIN`) |
 | modules | `ucl-stack/2026-03`, `compilers/gcc/12.3.0/gcc-12.3.0`, `mpi/openmpi/4.1.6/gcc-12.3.0`, `openblas/0.3.28/gcc-12.3.0`, `fftw/3.3.10/gcc-12.3.0`, `cmake/3.30.5/gcc-12.3.0`, `llvm/17.0.6/gcc-12.3.0-zzkohqr` (hidden; `module avail --all`), `userscripts/2026-03` (UCL's, for `lquota`) | `env.sh` (`TETRALEAF_KATHLEEN_MODULES`) |
 
-There is no `rust-toolchain.toml` in the repository: CI floats on stable. When CI's
-stable moves, change `TETRALEAF_KATHLEEN_RUST` and rerun `setup.sh`. The stack also has
+The version is the root `rust-toolchain.toml`'s, which CI, locust and the development Mac
+read too (Helmholtz CHA.15): `env.sh` refuses to load without it, so source it in the
+repository root. To bump it, change the file (root `CLAUDE.md`, "Build environment") and
+rerun `setup.sh`. The stack also has
 `rust/1.81.0`, too old for Rust 2024 and the workspace; it is not used.
 
 What the build needs from the modules: Open MPI (rsmpi's `mpi-sys` finds it through

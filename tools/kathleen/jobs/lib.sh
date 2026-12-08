@@ -26,7 +26,7 @@
 
 set -uo pipefail
 
-. tools/kathleen/env.sh
+. tools/kathleen/env.sh || exit 1
 
 _tetraleaf_job_start=$(date +%s)
 _tetraleaf_job_steps=

@@ -37,8 +37,11 @@ The scripts are POSIX `sh`, apart from `setup.sh` (bash).
 
 Rust comes from rustup, not spack (Phase 4S decision 1): at the pinned package
 repository spack's newest `rust` is 1.96.0 (1.97.1 on `develop`), and the current stable
-was 1.99.0. There is no `rust-toolchain.toml` in the repository: CI floats on stable.
-When CI's stable moves, change `TETRALEAF_GH200_RUST` and rerun `setup.sh`.
+was 1.99.0. The version is the root `rust-toolchain.toml`'s, which CI, Kathleen and the
+development Mac read too (Helmholtz CHA.15): `env.sh` refuses to load without it, so source
+it in the repository root (the scripts that source it from elsewhere pass
+`TETRALEAF_REPO_ROOT`). To bump it, change the file (root `CLAUDE.md`, "Build environment")
+and rerun `setup.sh`.
 
 ## The linker
 
