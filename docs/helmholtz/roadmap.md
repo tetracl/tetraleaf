@@ -1031,7 +1031,7 @@ its progress entry (`docs/helmholtz/progress.md`), and in this file's history (`
   refusal); the same answer on every rank, checked at 2 and 4 ranks (constraint 9). *Needs:* CH5.1a.
   *Machines:* the M6. Also (CH5.4b2, 2026-12-07): reachable under the defaults, so not only with pruning off: W1
   at §9.1's N (7,162 points) at 30 + 1000i returns NaN at every ε under the old and the new default (levels 0–1
-  pruned, the leaves on level 3, the form on level 2 at k a = 6.49; with `--diagonal off` 2·10⁻¹³); the test
+  pruned, the leaves on level 2 or 3, the form on level 2 at k a = 6.49; with `--diagonal off` 2·10⁻¹³); the test
   takes this case too.
 - [ ] **H5.G Gate.** `/milestone-gate H5`. *Needs:* every task above, CH5.4 and CH5.5 included. Ran on 2026-12-07
   (`docs/helmholtz/gates/H5.md`, review `docs/reviews/2026-12-06-H5.md`, #309): CH5.3's condition met, H5 kept open

@@ -239,19 +239,22 @@ default switch waits for it.
 - Laplace protection: no Laplace path touched (`tetraleaf-exec`'s `helmholtz` module and tests, `tetraleaf-validate`,
   scripts); `mpi_exec`, `mpi_threading` and `invariance` pass at 2 and 4 ranks.
 
-## Pending runs
-- Kathleen 689337 (`ch54b2-avx512`, `singlenode`, 6 h): `ends`, `random`, `ch51b`, `weak` on AVX-512.
-- Kathleen 689336 (`ch54b2-avx2`, `singlenode`, 6 h): `window` (`FORM=off,level`), `ends`, `random`, `ch51b` on
-  AVX2; resubmitted with `SKIP_DONE` if it reaches its limit.
-- Kathleen, after those: `time` on AVX-512 and on AVX2 (one job each).
-- locust, detached chain `runs/ch5-4b2/neon.sh`: `ends`, `random`, `ch51b`, `weak`, then `time` with `GATE=1`.
-All with the binary and script frozen at 61b2bccd in `runs/ch5-4b2/bin/`; they decide every acceptance item
-but the tests.
+## Runs (done 2026-12-08)
+All with the binary and script frozen at 61b2bccd in `runs/ch5-4b2/bin/`; every launch exit 0. Report
+`tetraleaf-validate/results/helmholtz-ch5-4b2.md` §1; outputs archived to
+`~/projects/fmm-archive/{kathleen,locust}/runs/ch5-4b2/`.
+- Kathleen 689337 (AVX-512 `ends`, `random`, `ch51b`, `weak`; node-c11b-030, 4 h 33 min); 689411 (AVX-512 `time`;
+  node-c11a-025, 15 min).
+- Kathleen 689336 (AVX2 `window`, `ends`, `random`, 107 of 110 `ch51b`; node-c11a-115; cut at 6 h inside one launch,
+  its partial output removed); 689431 (AVX2, the last 3 `ch51b` with `SKIP_DONE`, then `time`; node-c11a-115, 24 min).
+- locust: `neon.sh` (`ends`, `random`, `ch51b`, `weak`, `time` with `GATE=1`; 470 launches, 2026-12-07 21:34 to
+  2026-12-08 01:02), then the old rule on CH5.1a's W1 grid (`CANDIDATE=scaled:12,0.1,100 CH51B_TREES=" "`, 50
+  launches) for the report's §7 comparison over all targets.
 
 ## Open questions
 - **Finding (2026-12-07, the first NEON `ends` launches): CH5.5's NaN is reachable under the defaults.** W1 at
   §9.1's N (7,162 points) at 30 + 1000i returns NaN at every ε under OLD and CAND alike: levels 0–1 pruned, the
-  leaves on level 3, level 2 (k a = 6.49) on the diagonal form. With `--diagonal off` it is 2·10⁻¹³ (M6, the
+  leaves on level 3 (level 2 on AVX-512 and AVX2 at some ε), level 2 (k a = 6.49) on the diagonal form. With `--diagonal off` it is 2·10⁻¹³ (M6, the
   same binary). The H5 gate (G1) found it on W1@16 with pruning off and called it unreachable under the defaults;
   the leaf level stops the pruning here. Not this task's change (OLD has it); CH5.5's roadmap line takes the case,
   and the verified range this report states leaves it out.

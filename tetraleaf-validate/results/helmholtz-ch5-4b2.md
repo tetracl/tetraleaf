@@ -11,42 +11,44 @@ binary and the script frozen at 61b2bccd in `runs/ch5-4b2/bin/` on each machine.
 outputs: `~/projects/fmm-archive/kathleen/runs/ch5-4b2/{avx512,avx2}/` and
 `~/projects/fmm-archive/locust/runs/ch5-4b2/neon/`.
 
-PENDING-AVX2: this draft has AVX-512 and NEON; AVX2 and Kathleen's times are filled in when their jobs end.
-
 ## 0. Summary
 
 - **The candidate, now the default.** `CH5_4B_COMPLEX` (CH5.1b's ramp with `FieldNorm::MODEL`, s = 2/√3,
   n = 1/√3) as `DegreeRule::CALIBRATED`'s complex-k term, and `DiagonalTolerance::Level` (the diagonal form's
   classes tested at the term's ε_l) as `HelmholtzFmmBuilder`'s default. The level tolerance is
 
-  ε_l = ε · min(1, e^{0.10 Im(k) a_l} / S), S = max(min(100, 12 Im(k) a₀), min(e^{Im kD}, |k|D/2)),
+  ε_l = ε · min(1, e^{0.10 Im(k) a_l} / S), S = max(min(100, max(1, 12 Im(k) a₀)), min(e^{Im kD}, |k|D/2)),
 
-  with D = 2√3 a₀ the domain's diameter: S is CH5.1b's ramp up to Im kD ≈ 3.65 and the field's norm beyond
+  with D the side of the domain's cube and a₀ = D√3/2 its circumradius (the ramp is 10.4 Im kD): S is CH5.1b's ramp up to Im kD ≈ 3.65 and the field's norm beyond
   it. Below the crossover the degrees and waves are the old default's, and the change is the form's tolerance
   alone. `DegreeRule::CH5_1B` and `--rule ch5-1b` keep the old term; real k and Yukawa are unchanged bit for
-  bit (§10).
-- **Within target everywhere but one known case.** On AVX-512 and NEON, every stage's candidate run is within
-  ε at the samples and within the 100 ε box, except W1 at 30 + 1000i (§9.1's N), which returns NaN under the old
-  default and the candidate alike: the leaves on level 2 at k a = 6.49 take the diagonal form, CH5.5's defect, which the
-  H5 gate thought unreachable under the defaults (§9). PENDING-AVX2.
+  bit (§11).
+- **Within target everywhere but one known case.** On AVX-512, AVX2 and NEON, every stage's candidate run is
+  within ε at the samples and within the 100 ε box, except W1 at 30 + 1000i (§9.1's N), which returns NaN under the
+  old default and the candidate alike: level 2 (k a = 6.49) takes the diagonal form under strong damping, CH5.5's
+  defect, which the H5 gate thought unreachable under the defaults (§9).
+- **AVX2 on the window (§2).** 480 runs of the candidate, the form at ε_l: 0 outside, worst 0.308 ε and a 65.5 ε box,
+  none above ε over all targets; the form adds at most 0.004 ε. CH5.4b1's 960 of 960 on AVX-512 and NEON, now on
+  the third class.
 - **The ends and the scan to Im kD = 1,000 (§3, M29).** The candidate is never worse than the old default on the
   same case and class (`pairs`), and at the strong end it removes the old default's only box misses: W1@16 at
   Re kD 30–500 + 1000i, 10⁻⁸, worst box 130–145 ε under the old default, 62 ε under the candidate. On NEON's W1
   ends the worst ℓ2 falls from 0.451 ε to 0.126 ε.
 - **Random charges (§4, A18).** 116 launches per class, OLD and CAND: within target but for the NaN case; worst
-  0.0124 ε (AVX-512) and 0.0298 ε (NEON). The over-solve on random charges stays as A18 found it.
-- **CH5.1b's runs repeated (§5).** 110 launches (660 runs) per class: 0 outside. Worst 0.278 ε (AVX-512) and
-  0.323 ε (NEON), boxes ≤ 19.8 ε and 29.6 ε; CH5.1b's own worst under its term was 0.733 ε and 57.7 ε.
+  0.0124 ε (AVX-512, AVX2) and 0.0298 ε (NEON). The over-solve on random charges stays as A18 found it.
+- **CH5.1b's runs repeated (§5).** 110 launches (660 runs) per class: 0 outside on all three. Worst 0.278 ε (AVX-512,
+  AVX2) and 0.323 ε (NEON), boxes ≤ 19.8 ε and 29.6 ε; CH5.1b's own worst under its term was 0.733 ε and 57.7 ε.
 - **CH5.2's weak cases (§6).** W2 at §9.1's N and W3 at 10⁶, CH5.2's 22 values of k, both densities, the form
   off and at ε_l: 0 outside; worst 0.565 ε (AVX-512) and 0.605 ε (NEON), CH5.2's own figures (the worst is at
   Im kD 0.1, below the crossover). The form at ε_l adds at most 0.0057 ε (A19's reading: above 1.1× and 0.1 ε in
   no run).
-- **Over all targets (§7, B19, reported).** 3 NEON runs above ε over all targets (1.01–1.09 ε; 0.28–0.32 ε at
+- **Over all targets (§7, B19, reported).** None on AVX-512 or AVX2; 3 NEON runs above ε over all targets (1.01–1.09 ε; 0.28–0.32 ε at
   the samples), CH5.4b1's known 300 + 10i, plus 300 + 30i and 500 + 100i. The old default on the same W1 grid is above ε in 10
   runs, up to 1.80 ε; at 300 + 10i and 300 + 30i (10⁻³) the two rules give the same digits.
 - **Cost (§8, B26).** A B B A, build plus one evaluation, candidate over the old default on random charges:
-  on NEON 1.015×, 1.046× and 1.031× in geometric mean at 10⁻³, 10⁻⁵, 10⁻⁸ (largest 1.112×, 500 + 10i at 10⁻⁸).
-  PENDING-KATHLEEN-TIME.
+  1.00–1.10× in geometric mean per ε on AVX-512, 1.06–1.10× on AVX2 and 1.02–1.05× on NEON; per case at most
+  1.16× (AVX-512, 500 + 30i at 10⁻⁵), 1.21× (AVX2, 300 + 5i at 10⁻⁸) and 1.11× (NEON). The evaluation carries it
+  (1.05–1.16× in geometric mean); the build is 0.96–1.00× but for one millisecond-scale case.
 - **The verified range (§9).** Re kD ≤ 500 and Im kD ≤ 1,000 on W1 and W1@16 (constant density, random
   charges), Im kD ≤ 300 on CH5.1b's grid, Im kD ≤ 50 on CH5.2's weak cases; D1's six ε; AVX-512, AVX2 and NEON.
   Outside it: W1 at Re kD 30 + 1000i (NaN, CH5.5).
@@ -68,23 +70,49 @@ PENDING-AVX2: this draft has AVX-512 and NEON; AVX2 and Kathleen's times are fil
 - Trees: W1 at §9.1's N (the sphere, N grows with Re kD), W1@16 (10⁵, leaf size 16), W2 and W2x100 at 10⁵
   (CH5.1b's grid), W2 at §9.1's N and W3 at 10⁶ (CH5.2's).
 - Jobs: Kathleen 689337 (AVX-512 `ends`, `random`, `ch51b`, `weak`; node-c11b-030, 4 h 33 min); 689336 (AVX2
-  `window`, `ends`, `random`, `ch51b`; node-c11a-115) PENDING-AVX2; 689411 (AVX-512 `time`) PENDING; AVX2 `time`
-  PENDING. locust: one detached chain (`ends`, `random`, `ch51b`, `weak`, then `time` with the quiet gate; 470
+  `window`, `ends`, `random` and 107 of `ch51b`'s 110 launches; node-c11a-115, cut at its 6 h limit inside one launch,
+  whose partial output was removed); 689431 (AVX2, the last 3 `ch51b` launches with `SKIP_DONE`, then `time`;
+  node-c11a-115, 24 min); 689411 (AVX-512 `time`; node-c11a-025, 15 min). locust: one detached chain (`ends`, `random`, `ch51b`, `weak`, then `time` with the quiet gate; 470
   launches, 21:34–01:02 on 2026-12-07/08, others' load ≤ 3 % during `time`), and the old rule on CH5.1b's W1 grid
   (50 launches, §7). Every launch exit 0.
 
 | stage | what | AVX-512 | AVX2 | NEON |
 | --- | --- | ---: | ---: | ---: |
-| `window` | W1, W1@16, Re kD 100–500 × Im kD 3–10, OLD and CAND, the form off and on | (CH5.4b1) | PENDING | (CH5.4b1) |
-| `ends` | W1, W1@16: Re kD 100–500 × Im kD 1, 2.5; Re kD 30–500 × Im kD 500, 1,000; OLD and CAND | 72 | PENDING | 72 |
-| `random` | W1 random charges, the window's and the ends' cases; OLD and CAND | 116 | PENDING | 116 |
-| `ch51b` | CH5.1b's grid (W1@16, W2, W2x100 at 10⁵) and W1 grid (both densities); CAND | 110 | PENDING | 110 |
+| `window` | W1, W1@16, Re kD 100–500 × Im kD 3–10, OLD's degrees and CAND's, the form off and at ε_l | (CH5.4b1) | 160 | (CH5.4b1) |
+| `ends` | W1, W1@16: Re kD 100–500 × Im kD 1, 2.5; Re kD 30–500 × Im kD 500, 1,000; OLD and CAND | 72 | 72 | 72 |
+| `random` | W1 random charges, the window's and the ends' cases; OLD and CAND | 116 | 116 | 116 |
+| `ch51b` | CH5.1b's grid (W1@16, W2, W2x100 at 10⁵) and W1 grid (both densities); CAND | 110 | 110 | 110 (+50 OLD) |
 | `weak` | W2 at §9.1's N, W3 at 10⁶, CH5.2's 22 k, both densities; CAND, the form off and at ε_l | 88 | – | 88 |
-| `time` | W1 random charges, 7 k × 3 ε, OLD and CAND, A B B A, one setting per launch | PENDING | PENDING | 84 |
+| `time` | W1 random charges, 7 k × 3 ε, OLD and CAND, A B B A, one setting per launch | 84 | 84 | 84 |
+
+Every launch exited 0: 470 + 50 on NEON, 470 on AVX-512, 542 on AVX2.
 
 ## 2. AVX2 on the window (A19 on the third class)
 
-PENDING-AVX2.
+`window` with `FORM=off,level`, as CH5.4b1 §6 ran it on AVX-512 and NEON: W1 and W1@16, the constant density, Re kD
+100–500 × Im kD 3–10, D1's six ε; OLD's degrees (`scaled:12,0.1,100`) and the candidate's, each with the form off and
+at ε_l in one launch (so OLD's rows here are its degrees with the form at ε_l, not the old default).
+
+| tree | degrees | form | runs | outside | worst ℓ2 / ε | worst box / ε | worst all / ε | all > ε |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| W1 | CAND | at ε_l | 240 | 0 | 0.308 | 12 | 0.961 | 0 |
+| W1 | CAND | off | 240 | 0 | 0.315 | 12 | 0.959 | 0 |
+| W1 | OLD | at ε_l | 240 | 0 | 0.422 | 52.1 | **2.07** | 17 |
+| W1 | OLD | off | 240 | 0 | 0.417 | 52.2 | **2.07** | 17 |
+| W1@16 | CAND | at ε_l | 240 | 0 | 0.252 | 65.5 | 0.412 | 0 |
+| W1@16 | CAND | off | 240 | 0 | 0.252 | 26.8 | 0.408 | 0 |
+| W1@16 | OLD | at ε_l | 240 | 0 | 0.252 | 65.5 | 0.5 | 0 |
+| W1@16 | OLD | off | 240 | 0 | 0.252 | 28.3 | 0.408 | 0 |
+
+AVX2 matches AVX-512 to the digits shown on every row that CH5.4b1 §6 and §7 report (worst ℓ2 0.308 ε, the 65.5 ε box at
+W1@16 500 + 3i, 10⁻⁸, all-target 0.961 ε; OLD's degrees 2.07 ε over all targets). The form's added error (`form`):
+
+| tree | degrees | runs | above 1.1× and 0.1 ε | worst added / ε | worst ratio |
+| --- | --- | ---: | ---: | ---: | ---: |
+| W1 | CAND | 240 | 0 | 0.002 | 1.05 |
+| W1 | OLD | 240 | 0 | 0.006 | 1.05 |
+| W1@16 | CAND | 240 | 0 | 0.0039 | 1.08 |
+| W1@16 | OLD | 240 | 0 | 0.0033 | 1.07 |
 
 ## 3. The ends and the scan to Im kD = 1,000 (M29)
 
@@ -97,18 +125,22 @@ PENDING-AVX2.
 | AVX-512 | W1 | CAND | 108 | 5 (NaN) | 0.099 | 5.36 | 0.297 |
 | AVX-512 | W1@16 | OLD | 108 | **4** | 0.0907 | **145** | 0.664 |
 | AVX-512 | W1@16 | CAND | 108 | 0 | 0.0866 | 62 | 0.283 |
+| AVX2 | W1 | OLD | 108 | 6 (NaN) | 0.099 | 6.67 | 0.297 |
+| AVX2 | W1 | CAND | 108 | 6 (NaN) | 0.099 | 5.36 | 0.297 |
+| AVX2 | W1@16 | OLD | 108 | **4** | 0.0907 | **145** | 0.664 |
+| AVX2 | W1@16 | CAND | 108 | 0 | 0.0866 | 62 | 0.283 |
 | NEON | W1 | OLD | 108 | 6 (NaN) | 0.451 | 27 | 0.989 |
 | NEON | W1 | CAND | 108 | 6 (NaN) | 0.126 | 12.2 | 0.289 |
 | NEON | W1@16 | OLD | 108 | **4** | 0.14 | **145** | 0.664 |
 | NEON | W1@16 | CAND | 108 | 0 | 0.0903 | 62 | 0.283 |
 
 - **The old default's box misses at Im kD = 1,000.** W1@16 at 30, 100, 300 and 500 + 1000i at 10⁻⁸: ℓ2 0.007–0.011 ε but
-  the worst box 130–145 ε, on both classes (the same digits: the levels there are all RCR or waves, which read no
+  the worst box 130–145 ε, on every class (the same digits: the levels there are all RCR or waves, which read no
   `Isa`). The candidate's S there is 500–1,000 against the ramp's 100; its worst box at Im kD 1,000 is 62 ε. The H5 gate
   (M29) checked W1@16 at 30 + 1000i at 10⁻⁶ only (worst box 12.3 ε), and the proposal states Im kD 1,000 verified
   there; at 10⁻⁸ the old default misses the box bound, at every Re kD of the scan.
-- **The NaN (§9).** W1 at 30 + 1000i, every ε on NEON (six) and 10⁻⁴ … 10⁻⁸ on AVX-512 (five; at 10⁻³ AVX-512's
-  leaf rule puts the leaves on level 2 without the form, and the run is 2·10⁻¹³). OLD and CAND alike.
+- **The NaN (§9).** W1 at 30 + 1000i, every ε on NEON and AVX2 (six) and 10⁻⁴ … 10⁻⁸ on AVX-512 (five; at 10⁻³
+  AVX-512's level 2 takes no form class, and the run is 2·10⁻¹³). OLD and CAND alike.
 - **Below the crossover** (Im kD 1 and 2.5) the two rules take the same degrees and waves; the differences are the
   form's tolerance alone: NEON's W1 worst 0.451 ε (OLD, the form at ε) against 0.126 ε (CAND).
 - `pairs`: on no case and class is the candidate's worst ℓ2 or box larger than the old default's.
@@ -122,6 +154,8 @@ and CAND: 58 cases per rule and class.
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
 | AVX-512 | OLD | 348 | 5 (NaN) | 0.0124 | 1.47 | 0.015 |
 | AVX-512 | CAND | 348 | 5 (NaN) | 0.0124 | 1.47 | 0.0149 |
+| AVX2 | OLD | 348 | 6 (NaN) | 0.0124 | 1.47 | 0.015 |
+| AVX2 | CAND | 348 | 6 (NaN) | 0.0124 | 1.47 | 0.0149 |
 | NEON | OLD | 348 | 6 (NaN) | 0.0298 | 1.48 | 0.0368 |
 | NEON | CAND | 348 | 6 (NaN) | 0.0298 | 1.2 | 0.0368 |
 
@@ -141,6 +175,11 @@ launches, 660 runs per class.
 | AVX-512 | W1@16 | constant | 120 | 0 | 0.162 | 19.8 | 0.195 | 0 |
 | AVX-512 | W2 10⁵ | constant | 120 | 0 | 0.0967 | 6.94 | 0.0756 | 0 |
 | AVX-512 | W2x100 10⁵ | constant | 120 | 0 | 0.112 | 5.66 | 0.156 | 0 |
+| AVX2 | W1 | constant | 150 | 0 | 0.278 | 9.67 | 0.457 | 0 |
+| AVX2 | W1 | random | 150 | 0 | 0.00838 | 1.47 | 0.0149 | 0 |
+| AVX2 | W1@16 | constant | 120 | 0 | 0.162 | 19.8 | 0.195 | 0 |
+| AVX2 | W2 10⁵ | constant | 120 | 0 | 0.0967 | 6.94 | 0.0756 | 0 |
+| AVX2 | W2x100 10⁵ | constant | 120 | 0 | 0.112 | 5.66 | 0.156 | 0 |
 | NEON | W1 | constant | 150 | 0 | 0.323 | 29.6 | **1.09** | 3 |
 | NEON | W1 | random | 150 | 0 | 0.0242 | 1.2 | 0.0349 | 0 |
 | NEON | W1@16 | constant | 120 | 0 | 0.206 | 19.8 | 0.197 | 0 |
@@ -178,12 +217,13 @@ counts if its ℓ2 with the form is above 1.1× the form off and the added error
 | NEON | W2 | 264 | 0 | 0.004 | 1.08 |
 | NEON | W3 10⁶ | 264 | 0 | 0.0002 | 1.03 |
 
-(The 1.43 ratio is at an ℓ2 of about 0.01 ε.) With CH5.4b1's window (AVX-512 and NEON, ≤ 0.004 ε) and §2 (AVX2), the
-form at ε_l adds at most PENDING ε on every class: A19 is closed.
+(The 1.43 ratio is at an ℓ2 of about 0.01 ε.) With CH5.4b1's window (AVX-512 and NEON, ≤ 0.004 ε) and §2 (AVX2,
+≤ 0.004 ε with the candidate's degrees), the form at ε_l adds at most 0.006 ε on every class and stage, above
+1.1× and 0.1 ε in no run: A19 is closed.
 
 ## 7. Over all targets (B19, reported, not gated)
 
-Over every stage, the candidate is above ε over all targets in 3 NEON runs and none on AVX-512 (PENDING-AVX2):
+Over every stage, the candidate is above ε over all targets in 3 NEON runs and none on AVX-512 or AVX2:
 
 | class | stage | tree | k | ε | ℓ2 / ε, samples | box / ε | all / ε |
 | --- | --- | --- | --- | --- | ---: | ---: | ---: |
@@ -210,29 +250,40 @@ a subset of the old default's cases. The random charges are far within over all 
 
 `time`: W1 at §9.1's N, random charges, 100 + 5i, 300 + 5i, 500 + {5, 10, 30, 100}i, 30 + 300i × ε ∈ {10⁻³,
 10⁻⁵, 10⁻⁸}; OLD and CAND, one setting per launch, in the order A B B A (OLD, CAND, CAND, OLD); build plus one
-evaluation, the mean of each rule's two launches. NEON with the quiet gate (others ≤ 3 %).
+evaluation, the mean of each rule's two launches. NEON with the quiet gate (others ≤ 3 %); Kathleen one node per
+class, exclusive.
 
 | class | ε | cases | CAND / OLD: geometric mean | smallest | largest | build | evaluate |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| AVX-512 | 10⁻³ | 7 | 1.004 | 0.882 | 1.084 | 0.961 | 1.058 |
+| AVX-512 | 10⁻⁵ | 7 | 1.097 | 1.000 | 1.160 | 0.975 | 1.163 |
+| AVX-512 | 10⁻⁸ | 7 | 1.050 | 0.990 | 1.108 | 0.980 | 1.075 |
+| AVX2 | 10⁻³ | 7 | 1.098 | 1.002 | 1.600 | 1.107 | 1.089 |
+| AVX2 | 10⁻⁵ | 7 | 1.059 | 0.978 | 1.118 | 0.988 | 1.092 |
+| AVX2 | 10⁻⁸ | 7 | 1.085 | 1.026 | 1.208 | 0.995 | 1.133 |
 | NEON | 10⁻³ | 7 | 1.015 | 1.000 | 1.041 | 1.002 | 1.050 |
 | NEON | 10⁻⁵ | 7 | 1.046 | 1.000 | 1.086 | 0.999 | 1.112 |
 | NEON | 10⁻⁸ | 7 | 1.031 | 0.971 | 1.112 | 0.992 | 1.056 |
 
-PENDING-KATHLEEN-TIME. The cost is in the evaluation (the higher degrees on the damped levels beyond the
-crossover); the build is unchanged (the tables are built per level's degree, and few change). At 30 + 300i every
-level is pruned or near and both rules take 0.01 s.
+AVX-512: Kathleen 689411 (node-c11a-025); AVX2: 689431 (node-c11a-115). 30 + 300i takes 0.01–0.03 s under both
+rules, at the harness's two-digit resolution, so its ratios (1.000–1.600) are rounding: AVX2's 1.600 at 10⁻³ is
+0.02 s against 0.01 s in build and evaluation alike. Without it, the geometric means per ε are 1.005–1.114
+(AVX-512), 1.031–1.078 (AVX2) and 1.017–1.054 (NEON). Per case the largest are 500 + 30i at 10⁻⁵ (1.160× on AVX-512,
+1.086× NEON), 300 + 5i at 10⁻⁸ (1.208× AVX2) and 500 + 10i at 10⁻⁸ (1.112× NEON); the smallest (0.882×, AVX-512 100 + 5i
+at 10⁻³) is a 0.25 s case. The cost is in the evaluation, from the higher degrees on the damped levels beyond the
+crossover (Im kD 5–100 here); the build does not move beyond the noise.
 
 ## 9. The verified range
 
-PENDING-AVX2 for AVX2's rows. Under the new default, within target on AVX-512 and NEON:
+Under the new default, within target on AVX-512, AVX2 and NEON (CH5.2's weak cases on AVX-512 and NEON, §10):
 - W1 at §9.1's N and W1@16, the constant density and random charges: Re kD 100–500 × Im kD 1–10 (CH5.4b1's window
   and the ends' low end) and Re kD 30–500 × Im kD 500 and 1,000, except W1 at 30 + 1000i.
 - CH5.1b's grid and CH5.1a's W1 grid: Re kD 10–500 × Im kD 1–300.
 - CH5.2's weak cases: Re kD 30–500 × Im kD 0.1–50 on W2 at §9.1's N and W3 at 10⁶.
 - D1's six ε throughout.
 
-**The NaN case.** W1 at 30 + 1000i (7,162 points): levels 0–1 pruned, the leaves on level 2 or 3, and level 2
-(k a = 6.49, Im(k) a ≈ 216) on the diagonal form: NaN at every ε, under OLD and CAND alike; with `--diagonal off`
+**The NaN case.** W1 at 30 + 1000i (7,162 points): levels 0–1 pruned, the leaves on level 2 or 3 (by class and ε),
+and level 2 (k a = 6.49) on the diagonal form: NaN at every ε, under OLD and CAND alike; with `--diagonal off`
 2·10⁻¹³. The H5 gate (G1) found the NaN on W1@16 with pruning off and judged it unreachable under the defaults;
 the leaf level stops the pruning here. It is not this task's change; CH5.5's roadmap line takes the case
 (CH5.5 guards the form on strongly damped levels), and the range above leaves it out until CH5.5.
@@ -251,8 +302,8 @@ the leaf level stops the pruning here. It is not this task's change; CH5.5's roa
 - **CH5.2's weak-damping verification:** repeated in §6 on its own trees, AVX-512 and NEON; AVX2 not run (the plan's
   choice; CH5.2's AVX2 runs were within target and below the crossover the only change is the form's tolerance).
 - **CH5.3's FMM3D comparison:** our errors there under the new default are §5's (CH5.1a's W1 grid, within ε);
-  FMM3D's side is unchanged; our times scale by §8's 1.02–1.05×, which moves CH5.3's 0.17–0.40× over FMM3D
-  default to about 0.17–0.42×. Still holds; no rerun needed.
+  FMM3D's side is unchanged; our times scale by §8's 1.00–1.10× (geometric means per ε and class), which moves CH5.3's
+  0.17–0.40× over FMM3D default (Kathleen) to about 0.17–0.44× at most. Still holds; no rerun needed.
 - **f32 (D3's floor):** read on ε_l under `Level`: a damped level with ε_l < 10⁻⁴ takes no form in f32 (the unit
   test `the_form_in_f32_at_the_levels_tolerance`).
 
