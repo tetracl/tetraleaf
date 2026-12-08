@@ -142,7 +142,7 @@ CHA.15 as item 19, before CHA.7a (item 20), H8 (item 21) and H7 (item 22).
     done, H5 closed at the gate's second run on 2026-12-08
 19. CHA.15 One toolchain, the device harnesses type-checked, the harness defaults held under damping (added on
     2026-12-08 at the H5 gate's second run; review 2026-12-08, U9, U10, T9; before H8, whose runs claim the defaults); done
-20. CHA.7a The Helmholtz build's steps named (review 2026-12-06, L1: `build` 922 lines; before H8 and H7, which
+20. CHA.7a (CHA.7a1, CHA.7a2; split on 2026-12-08) The Helmholtz build's steps named (review 2026-12-06, L1: `build` 922 lines; before H8 and H7, which
     both edit it)
 21. CH8.0, CHA.7, CH8.1, CH8.2 and H8.G The distributed path (H8 has no open decision; CH8.0 removes the node
     budget's push to Rotation at 40 ranks per node)
@@ -1332,15 +1332,30 @@ item is removed only where the task names it.
   `kind_times`' literal indices replaced by an operator kind. Split into lettered sub-tasks
   before it starts. Also (review 2026-11-24, L1): since H4 `HelmholtzFmmBuilder::build` is 680
   lines with 17 collectives, builds its plan once on a shared index with the empty-box, V and
-  W/X rules, where Laplace builds it up to three times without them. *Machines:* locust, Kathleen. Also (the H2 gate's triage, the user, 2026-12-04: "Accept all (Recommended)"; review 2026-12-03, L11): one per-(level, kind) timing wrapper over any `FmmOperator`, Helmholtz's first (its `kind_times` by literal index, `m2l_times`, `p2p_times`, `plane_wave_times`, `diagonal_times`), Laplace's `KindTiming` untouched. Also (the H5 gate's second run, its triage, the user, 2026-12-08: "Accept all (Recommended)"; review 2026-12-08, L12): the level tolerance ε_l computed once (`Degrees::resolve_with` returns it with the degrees) and handed to the operator in one setter, in place of `degree_for`'s and `operator::term_tolerance`'s two derivations; until then a test holds the two equal.
+  W/X rules, where Laplace builds it up to three times without them. *Machines:* locust, Kathleen. Also (the H2 gate's triage, the user, 2026-12-04: "Accept all (Recommended)"; review 2026-12-03, L11): one per-(level, kind) timing wrapper over any `FmmOperator`, Helmholtz's first (its `kind_times` by literal index, `m2l_times`, `p2p_times`, `plane_wave_times`, `diagonal_times`), Laplace's `KindTiming` untouched. Also (the H5 gate's second run, its triage, the user, 2026-12-08: "Accept all (Recommended)"; review 2026-12-08, L12): the level tolerance ε_l computed once (`Degrees::resolve_with` returns it with the degrees) and handed to the operator in one setter, in place of `degree_for`'s and `operator::term_tolerance`'s two derivations; until then a test holds the two equal. Also (CHA.7a's plan, the user, 2026-12-08: "Defer the merge to CHA.7 (Recommended)"): `pipeline::agree` and the Helmholtz builder's `agree` one (generic over the error), and the Helmholtz `Calls` and its `delegate!` merged with `ExecOperator`'s, under constraint 1 with D9's runs.
 - [ ] **CHA.7a The Helmholtz build's steps named.** Added at the H4 gate (the user on #258, 2026-11-24: "Accept all (Recommended)";
-  review 2026-11-24, L1), CHA.7's first letter, before H8. The agreements and steps of
-  `HelmholtzFmmBuilder::build` as named crate-private steps of `pipeline.rs` (the settings'
+  review 2026-11-24, L1), CHA.7's first letter, before H8. Split on 2026-12-08 into CHA.7a1 and CHA.7a2 (one
+  reviewable PR each). The agreements and steps of
+  `HelmholtzFmmBuilder::build` as named crate-private steps (in `helmholtz/fmm/build.rs`, not `pipeline.rs`: the
+  user, 2026-12-08, "helmholtz/fmm/build.rs (Recommended)"; `pipeline.rs` stays operator-independent and Laplace's) (the settings'
   agreement, the node split, the tree, the plan with its rules, the operator's tables, the
-  evaluator), the facades not yet merged; the copies of `agree`, `Calls` and `delegate!` one.
+  evaluator), the facades not yet merged; the merge of `agree`, `Calls` and `delegate!` with Laplace's
+  moved to CHA.7 (the user, 2026-12-08: "Defer the merge to CHA.7 (Recommended)": Helmholtz holds one copy of each,
+  the others are Laplace's, and CHA.7a leaves Laplace's files untouched).
   *Done when:* every Helmholtz output bit for bit (the MPI list at 2 and 4 ranks, `invariance`,
   a `helmholtz_accuracy` matrix by checksum); Laplace untouched; `build` under 200 lines.
   *Machines:* Kathleen (the checksums at 40 × 1 and 1 × 40). Also (the H2 gate's triage, the user, 2026-12-04: "Accept all (Recommended)"; review 2026-12-03, L1, C12): `build` is 918 lines at H2.G; first `helmholtz/costs.rs` (the cost structs and crossovers) and `helmholtz/near.rs` (`leaf_v_shapes`, `v_group`, `PlanBuffers`) out of `helmholtz/fmm.rs` as pure moves.
+- [ ] **CHA.7a1 The Helmholtz cost models and V rule out of `helmholtz/fmm.rs`.** Review 2026-12-03, C12.
+  `helmholtz/costs.rs` (the near rules' cost structs, constants and crossovers) and `helmholtz/near.rs`
+  (`leaf_v_shapes`, `PlanBuffers`, `v_rule`, `v_group`) as pure moves; the public paths kept by re-export.
+  *Done when:* moves only (each moved item's body unchanged, checked by script); every Helmholtz output bit
+  for bit (CI's MPI list at 2 and 4 ranks, `invariance`); Laplace's files untouched; the public API the same
+  (`cargo doc`, the re-exports). *Needs:* –.
+- [ ] **CHA.7a2 `HelmholtzFmmBuilder::build` in named steps.** CHA.7a's *Done when* in
+  `helmholtz/fmm/build.rs`: every Helmholtz output bit for bit (the MPI list at 2 and 4 ranks, `invariance`,
+  a `helmholtz_accuracy` matrix by checksum against `main`'s binary, covering Yukawa's `Chosen` replan, the V
+  rule after the plan and pruning); Laplace untouched; `build` under 200 lines. *Needs:* CHA.7a1.
+  *Machines:* Kathleen (the checksums at 40 × 1 and 1 × 40).
 - [ ] **CHA.8 The large files of tetraleaf-exec split.** Review C2, K4, T2, U2. `device.rs`
   into modules and `DeviceOperator::new` into staged constructors; `fmm.rs`'s option enums
   and report types into submodules; `tests/mpi_exec.rs` into `tests/mpi_exec/main.rs` with
