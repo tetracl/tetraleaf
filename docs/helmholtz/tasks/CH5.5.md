@@ -156,3 +156,7 @@ Rule 5's runs on AVX-512, AVX2 and NEON are therefore not repeated; the report s
 None.
 
 ## Open questions
+
+The report's §8, signed off 2026-12-08, the user: "Q1-2 as recommended": (1) proposal §3.6 "Complex k", §3.5 and
+§5.6 amended to the fix, Appendix A's line; (2) the classes sent to RCR, nothing refused, and CH5.4b2's Also (W1 at
+§9.1's N) shown by the M6 run, the test taking the defaults' route on a 1,500-point tree.

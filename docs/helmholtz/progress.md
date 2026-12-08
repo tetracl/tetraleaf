@@ -7243,7 +7243,8 @@ request, using this template:
   check's level 2 and farthest class asserted, the transfer test at max |cₗ|, the radii caveat, the record).
 - Decisions: questions for sign-off in the report's §8: (1) the proposal's §3.6 "Complex k", §3.5 and §5.6 sentences
   and Appendix A amended to the fix; (2) "sent to RCR" (nothing refused) and the Also's W1 at §9.1's N by the M6 run,
-  the test taking the defaults' route on a smaller tree.
+  the test taking the defaults' route on a smaller tree. Signed off 2026-12-08, the user: "Q1-2 as recommended";
+  proposal §3.5, §3.6 and §5.6 amended inline, Appendix A's line.
 - Laplace: not touched (`tetraleaf-ref`'s Helmholtz diagonal module; tests; scripts); `mpi_exec`, `mpi_threading`,
   `invariance` pass at 2 and 4 ranks.
 - Follow-ups: none; H5.G again next.

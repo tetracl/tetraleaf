@@ -7,11 +7,11 @@ Progress is logged in `docs/helmholtz/progress.md`; each task's plan is
 `docs/helmholtz/tasks/<ID>.md`; each milestone's gate report is
 `docs/helmholtz/gates/<milestone>.md`.
 
-Status (2026-12-08, CH5.5 in review): **H1, H2, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`,
+Status (2026-12-08, CH5.5 signed off): **H1, H2, H3, H4 and H6 closed** (`docs/helmholtz/gates/H1.md`,
 2026-11-19; `gates/H2.md`, 2026-12-04; `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H6.md`,
 2026-11-12). **H5's gate ran and H5 stays open** (`gates/H5.md`, review `docs/reviews/2026-12-06-H5.md`, #309) for
 CH5.4 and CH5.5: CH5.4 (CH5.4a, CH5.4b1, CH5.4b2, #310–#312) made the field's norm complex k's degree term and mended
-the window's misses on three classes. CH5.5 (2026-12-08, its PR awaiting sign-off) mends the NaN under strong damping
+the window's misses on three classes. CH5.5 (#313, 2026-12-08, signed off) mends the NaN under strong damping
 (the bound and the transfer series of the diagonal form kept within f64's range; such classes on RCR). Next: H5.G
 again (item 18); then CHA.7a (item 19), H8 (item 20) and H7 (item 21). Eight H4 tasks stay open off the list, and so
 do CH4.9c, CH6.1i, CH2.3e, CH2.3g, CH2.3h, CH2.1d3d and CH2.1d3c3. The project was renamed tetraleaf on 2026-11-21. HR, H0, H5, H7, H8
@@ -1023,8 +1023,9 @@ its progress entry (`docs/helmholtz/progress.md`), and in this file's history (`
   was e^{ik̂|t|} underflowing in `tetraleaf_ref`'s bound (E at its floor, 25 classes taken) and transfer series (0 · ∞);
   from Im k̂|t| = 600 neither forms it (bits unchanged below): S6's factor sends such classes to RCR, no NaN at Im kD
   ≤ 1,000 with pruning on or off (G1's 54 runs, CH5.4b2's ends; W1 at 30 + 1000i within target), `check_diagonal_range`
-  at 1, 2, 4 ranks (`tetraleaf-validate/results/helmholtz-ch5-5.md`; `docs/helmholtz/tasks/CH5.5.md`). *Sign-off*: the
-  report's §8 (the proposal's sentences; "sent to RCR" and the Also by the M6 run).
+  at 1, 2, 4 ranks (`tetraleaf-validate/results/helmholtz-ch5-5.md`; `docs/helmholtz/tasks/CH5.5.md`). *Sign-off*
+  (2026-12-08, the report's §8): "Q1-2 as recommended": proposal §3.5, §3.6, §5.6 amended; sent to RCR, not
+  refused, and the Also's W1 at §9.1's N by the M6 run.
 - [ ] **H5.G Gate.** `/milestone-gate H5`. *Needs:* every task above, CH5.4 and CH5.5 included. Ran on 2026-12-07
   (`docs/helmholtz/gates/H5.md`, review `docs/reviews/2026-12-06-H5.md`, #309): CH5.3's condition met, H5 kept open
   for CH5.4 and CH5.5 (the user: "Keep open (Recommended)"); corrections C1–C5 (proposal Appendix A) and the

@@ -170,6 +170,9 @@ On the M6 (load 18–30 from other jobs): fmt; Clippy default, `--examples`, wor
 
 ## 8. Questions for sign-off
 
+Signed off 2026-12-08, the user: "Q1-2 as recommended". Question 1 is applied in the proposal (§3.5, §3.6 "Complex k",
+§5.6, Appendix A); question 2 in the roadmap's CH5.5 line.
+
 1. **The proposal amended to the fix.** §3.6 "Complex k" gains: "(Amended at CH5.5.) Where Im(k)|t| ≥ 600 the bound's
    Hankel term keeps e^{−Im(k)|t|} in log space and the transfer function's coefficients are formed without it (before
    CH5.5 e^{ik|t|} underflowed: E read its floor C₀ u and the samples 0 · ∞; the H5 gate's G1); S6's factor then sends
