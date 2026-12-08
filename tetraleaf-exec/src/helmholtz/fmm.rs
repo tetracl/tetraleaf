@@ -15,7 +15,7 @@
 //! 3. the domain, the supplied one or the bounding box of every rank's points, with every
 //!    point strictly inside it;
 //! 4. the octree of every point, with the leaf rule (proposal §3.7):
-//!    [`min_leaf_level`] of k, the domain and c_leaf passed to
+//!    [`min_leaf_level`](super::min_leaf_level) of k, the domain and c_leaf passed to
 //!    `OctreeOptions::with_min_leaf_level`, so that no leaf holding a point is wider than
 //!    c_leaf λ; and its box index (`tetraleaf_plan::index::BoxIndex::of_octree`). There is no
 //!    near rule and no work cut: both weigh the work with Laplace's cost model;
@@ -1058,7 +1058,7 @@ impl HelmholtzFmmBuilder {
     }
 
     /// The costs of the diagonal form's time rule ([`HelmholtzDiagonal::Auto`]; Helmholtz
-    /// CH4.3b1; default `None`: [`diagonal_costs`] of the P2P kernel's
+    /// CH4.3b1; default `None`: [`diagonal_costs`](super::diagonal_costs) of the P2P kernel's
     /// ISA), agreed over the ranks (the largest of each constant), for the measurements and
     /// the tests.
     pub fn diagonal_costs(mut self, costs: Option<DiagonalCosts>) -> Self {
@@ -1199,8 +1199,9 @@ impl HelmholtzFmmBuilder {
     /// CH2.3a, complex k since Helmholtz CH5.1a; default
     /// [`Pruning::default`], `Threshold(DEFAULT_PRUNING_THRESHOLD)` since Helmholtz CH2.3c,
     /// [`Pruning::Off`] before): with [`Pruning::Threshold`] and a tolerance, the levels
-    /// [`pruned_levels`] gives from k, the domain, ε, θ_D and the coarsest level holding an
-    /// occupied leaf (agreed over the ranks) do no far-field work and keep zero expansions
+    /// [`pruned_levels`](super::pruned_levels) gives from k, the domain, ε, θ_D and the
+    /// coarsest level holding an occupied leaf (agreed over the ranks) do no far-field work
+    /// and keep zero expansions
     /// ([`HelmholtzOperator::with_pruned_levels`]), and the diagonal form takes none of them.
     /// Nothing is pruned for real k or with named degrees. [`HelmholtzFmm::pruned_levels`]
     /// reports the levels. A θ_D that is not finite and positive is refused by the build
