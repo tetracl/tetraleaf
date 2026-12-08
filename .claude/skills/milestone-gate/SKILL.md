@@ -37,6 +37,11 @@ with seven tasks off the list and CH4.6 open, and the user chose to run it).
   sign-off or report left out under an earlier scope ("left to Rotation", "not run"), check
   that a later task ran it once a default reached it. If none did, run it on the gate branch
   before closing, or ask (the H6 gate's §2 and §8: Kathleen job 633000).
+- For every default changed since the last gate run, the cases that run ran under the old
+  default (its "defaults on the cases" and its own runs) rerun under the new one by a task, or on
+  the gate branch; and the gate's components (proposal §10) under the default the milestone closes
+  with, in the measure they name (the H5 gate's second run, §0.3: CH5.3's FMM3D crosscheck and the
+  first run's W3 and W4 matrix, both last run under CH5.1b's term).
 - Every inline "amended at <ID>" of the proposal has its Appendix A line.
 - Nothing signed off is left without an owner (the H1 gate's G1–G3):
   - every change to the proposal that a task's sign-off asked for is in the proposal;
