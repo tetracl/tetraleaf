@@ -950,37 +950,43 @@ fn check_defaults(world: &SimpleCommunicator) {
 fn check_defaults_damped(world: &SimpleCommunicator) {
     use tetraleaf_exec::helmholtz::{DiagonalTolerance, Pruning};
     let (epsilon, threads) = (1e-6, 2);
-    let tolerance = Case::defaults(
-        Workload::W1n { n: 20000 },
-        (100.0, 10.0),
-        Degrees::Tolerance(epsilon),
-    );
-    let row = defaults_identity(&tolerance, epsilon, threads, world);
-    changes_bits(
+    // 200 samples, and no gradients but on Yukawa: the oracle at 1,000 samples and the gradients'
+    // near field at 50,000 points made the check +27 % of the executable's time at opt-level 0. On
+    // Yukawa at κD = 300 the pruned levels change the gradients' bits but not the potentials'
+    // (CHA.15's record).
+    let defaults = |workload, k| Case {
+        samples: 200,
+        gradients: false,
+        ..Case::defaults(workload, k, Degrees::Tolerance(epsilon))
+    };
+    let tolerance = defaults(Workload::W1n { n: 20000 }, (100.0, 10.0));
+    defaults_identity(
+        &tolerance,
         &Case {
             diagonal_tolerance: Some(DiagonalTolerance::Fmm),
-            ..tolerance
+            ..tolerance.clone()
         },
-        &row,
+        epsilon,
         threads,
         world,
     );
 
-    let mut yukawa = Case::defaults(
-        Workload::W1n { n: 50000 },
-        (0.0, 300.0),
-        Degrees::Tolerance(epsilon),
-    );
-    yukawa.charges = ChargeKind::Real;
-    for pruned in [
-        Case::defaults(
-            Workload::W1n { n: 50000 },
-            (60.0, 300.0),
-            Degrees::Tolerance(epsilon),
-        ),
-        yukawa,
-    ] {
-        let row = defaults_identity(&pruned, epsilon, threads, world);
+    let yukawa = Case {
+        charges: ChargeKind::Real,
+        gradients: true,
+        ..defaults(Workload::W1n { n: 50000 }, (0.0, 300.0))
+    };
+    for pruned in [defaults(Workload::W1n { n: 50000 }, (60.0, 300.0)), yukawa] {
+        let row = defaults_identity(
+            &pruned,
+            &Case {
+                pruning: Some(Pruning::Off),
+                ..pruned.clone()
+            },
+            epsilon,
+            threads,
+            world,
+        );
         assert!(
             (0..row.pruned_levels).any(|l| row.v_pairs[l] > 0),
             "k = {:?} prunes no level with V pairs (ISA {:?}, {} levels): pruned {}, V pairs {:?}",
@@ -990,51 +996,26 @@ fn check_defaults_damped(world: &SimpleCommunicator) {
             row.pruned_levels,
             row.v_pairs
         );
-        changes_bits(
-            &Case {
-                pruning: Some(Pruning::Off),
-                ..pruned
-            },
-            &row,
-            threads,
-            world,
-        );
     }
 }
 
-/// Asserts that `case`, a [`Case::defaults`] with one setting at `Case::new`'s value, gives other
-/// bits than `defaults`, the row of the case without it: the check of [`defaults_identity`] can fail
-/// for that setting.
-fn changes_bits(case: &Case, defaults: &Row, threads: usize, world: &SimpleCommunicator) {
-    let problem = Problem::new(case);
-    let oracle = Oracle::sharded(complex_k(case), &problem, true, threads, world);
-    let row = run(case, &problem, &oracle, threads, world).expect("the FMM runs");
-    assert_ne!(
-        row.checksum,
-        defaults.checksum,
-        "at k = {:?} pruning {:?}, form tolerance {:?} change no bit (ISA {:?}; pruned {}, form \
-         classes {:?}, V pairs {:?})",
-        case.k,
-        case.pruning,
-        case.diagonal_tolerance,
-        Isa::detect(),
-        defaults.pruned_levels,
-        defaults.diagonal_classes,
-        defaults.v_pairs
-    );
-}
-
-/// Runs `case`, a [`Case::defaults`], with gradients and one charge vector, and the library's
+/// Runs `case`, a [`Case::defaults`] with one charge vector, and the library's
 /// `HelmholtzFmmBuilder::new` on the same points and charges with only the charge kind, the
 /// gradients and the threads set; asserts the two checksums equal and the case's errors within
-/// `epsilon`, and returns the case's row.
-fn defaults_identity(case: &Case, epsilon: f64, threads: usize, world: &SimpleCommunicator) -> Row {
-    assert!(case.gradients);
+/// `epsilon`. Then runs `changed`, the case with one setting at `Case::new`'s value, and asserts
+/// that it gives other bits: the identity can fail for that setting. Returns the case's row.
+fn defaults_identity(
+    case: &Case,
+    changed: &Case,
+    epsilon: f64,
+    threads: usize,
+    world: &SimpleCommunicator,
+) -> Row {
     let problem = Problem::new(case);
-    let oracle = Oracle::sharded(complex_k(case), &problem, true, threads, world);
+    let oracle = Oracle::sharded(complex_k(case), &problem, case.gradients, threads, world);
     let row = run(case, &problem, &oracle, threads, world).expect("the FMM runs");
     let errors = row.errors.last().expect("over all vectors");
-    assert!(errors[0] <= epsilon && errors[1] <= epsilon, "{errors:?}");
+    assert!(errors.iter().all(|&e| e <= epsilon), "{errors:?}");
 
     let block = problem.block(world.rank() as usize, world.size() as usize);
     let points = &problem.points[block.clone()];
@@ -1043,7 +1024,7 @@ fn defaults_identity(case: &Case, epsilon: f64, threads: usize, world: &SimpleCo
         Degrees::Tolerance(epsilon),
     )
     .charges(case.charges)
-    .gradients(true)
+    .gradients(case.gradients)
     .threads(threads)
     .build(points, points, world)
     .expect("the library's defaults build");
@@ -1063,6 +1044,22 @@ fn defaults_identity(case: &Case, epsilon: f64, threads: usize, world: &SimpleCo
         row.checksum,
         "Case::defaults is not the library's defaults at k = {:?}",
         case.k
+    );
+
+    // The same points, charges and samples: only the setting differs.
+    let other = run(changed, &problem, &oracle, threads, world).expect("the FMM runs");
+    assert_ne!(
+        other.checksum,
+        row.checksum,
+        "at k = {:?} pruning {:?}, form tolerance {:?} change no bit (ISA {:?}; pruned {}, form \
+         classes {:?}, V pairs {:?})",
+        changed.k,
+        changed.pruning,
+        changed.diagonal_tolerance,
+        Isa::detect(),
+        row.pruned_levels,
+        row.diagonal_classes,
+        row.v_pairs
     );
     row
 }
