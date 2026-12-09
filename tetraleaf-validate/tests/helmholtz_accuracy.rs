@@ -35,7 +35,7 @@ use mpi::traits::Communicator;
 use tetraleaf_exec::helmholtz::{
     ChargeKind, Charges, DEFAULT_C_LEAF, DEFAULT_DIAGONAL_BUILD, DEFAULT_DIAGONAL_DAMPING,
     DampingFactor, Degrees, Densities, HelmholtzDiagonal, HelmholtzFmmBuilder, HelmholtzM2l,
-    HelmholtzPhiStep, LevelShape, M2lOverride, Output, OverrideM2l, PlaneWavePrecision,
+    HelmholtzPhiStep, LevelShape, M2lOverride, NodeTables, Output, OverrideM2l, PlaneWavePrecision,
     PlaneWaveRaise, PlaneWaveSplit, RcrSplit, TableStores, TransferBuild, V_COSTS_NEON, VAfterPlan,
     VNear, VRaisedPrice, Wavenumber, WavenumberKind, WxNear, YukawaVPrice, auto_m2l_mul_add,
     s7_degree, v_costs, v_costs_for, wx_costs, wx_costs_for, wx_crossovers,
@@ -763,6 +763,7 @@ fn helmholtz_accuracy_harness() {
     check_near_wx(&world);
     check_near_costs(&world);
     check_block_budget(&world);
+    check_node_tables(&world);
     check_table_store(&world);
     check_family_tables(&world);
     check_rcr_split(&world);
@@ -1148,6 +1149,41 @@ fn check_block_budget(world: &SimpleCommunicator) {
             row_stored.build
         );
     }
+}
+
+/// The matrix families' tables per node (Helmholtz CH8.0b) on W1 at kD = 10 under Dense: `PerRank`
+/// and no node budget in both constructors; with the node budget off, `PerNode` gives the per-rank
+/// run's checksum and errors and levels, reports the setting, and its largest rank's bytes of the
+/// tables are the tables' (a node's leader holds them; one rank in CI).
+fn check_node_tables(world: &SimpleCommunicator) {
+    let defaults = Case::defaults(Workload::W1, (10.0, 0.0), Degrees::Tolerance(1e-3));
+    assert_eq!(defaults.node_tables, NodeTables::PerRank, "Case::defaults'");
+    assert_eq!(defaults.dense_node_budget, None, "Case::defaults'");
+    let per_rank = Case {
+        m2l: HelmholtzM2l::Dense,
+        dense_node_budget: Some(usize::MAX),
+        ..case(Workload::W1, (10.0, 0.0), Degrees::Tolerance(1e-3))
+    };
+    assert_eq!(per_rank.node_tables, NodeTables::PerRank, "Case::new's");
+    let per_node = Case {
+        node_tables: NodeTables::PerNode,
+        ..per_rank.clone()
+    };
+    let problem = Problem::new(&per_rank);
+    let oracle = Oracle::sharded(complex_k(&per_rank), &problem, per_rank.gradients, 1, world);
+    let row_rank = run(&per_rank, &problem, &oracle, 1, world).expect("the FMM runs");
+    let row_node = run(&per_node, &problem, &oracle, 1, world).expect("the FMM runs");
+    assert!(
+        row_rank.dense_levels.contains(&true),
+        "some level runs Dense"
+    );
+    assert_eq!(row_node.dense_levels, row_rank.dense_levels);
+    assert_eq!(row_node.checksum, row_rank.checksum);
+    assert_eq!(row_node.errors, row_rank.errors);
+    assert_eq!(row_rank.node_tables, NodeTables::PerRank);
+    assert_eq!(row_node.node_tables, NodeTables::PerNode);
+    assert_eq!(row_rank.matrix_bytes_on_rank, row_rank.dense_bytes);
+    assert_eq!(row_node.matrix_bytes_on_rank, row_rank.dense_bytes);
 }
 
 /// The Rotation M2L by pairs (Helmholtz CH4.0i) on W1 at kD = 30: `None` in `Case::new` (the

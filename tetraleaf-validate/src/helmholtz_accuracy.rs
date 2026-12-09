@@ -102,10 +102,10 @@ use tetraleaf_exec::helmholtz::{
     ChargeKind, Charges, DEFAULT_DENSE_BUDGET, DEFAULT_DIAGONAL_BUILD, DampingFactor, DegreeRule,
     Degrees, DiagonalCosts, DiagonalCounts, DiagonalTimes, DiagonalTolerance, HelmholtzDiagonal,
     HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzFmmError, HelmholtzM2l, HelmholtzPhiStep,
-    LevelShape, M2lOverride, Output, PlaneWaveCounts, PlaneWavePrecision, PlaneWaveRaise,
-    PlaneWaveSplit, PlaneWaveTimes, Pruning, RcrSplit, Regime, TableStores, TransferBuild,
-    VAfterPlan, VCosts, VNear, VRaisedPrice, Wavenumber, WxCosts, WxNear, YukawaVPrice,
-    YukawaWaveChoice, diagonal_rule_classes,
+    LevelShape, M2lOverride, NodeTables, Output, PlaneWaveCounts, PlaneWavePrecision,
+    PlaneWaveRaise, PlaneWaveSplit, PlaneWaveTimes, Pruning, RcrSplit, Regime, TableStores,
+    TransferBuild, VAfterPlan, VCosts, VNear, VRaisedPrice, Wavenumber, WxCosts, WxNear,
+    YukawaVPrice, YukawaWaveChoice, diagonal_rule_classes,
 };
 use tetraleaf_exec::operator::{M2L_BLOCK_TARGETS, MulAdd, P2pChoice};
 use tetraleaf_math::Complex;
@@ -289,6 +289,13 @@ pub struct Case {
     /// named so that the earlier reports' runs repeat; `None` in [`Case::defaults`], the library's
     /// default).
     pub pruning: Option<Pruning>,
+    /// The dense, class and batched tables' bytes per node (`HelmholtzFmmBuilder::dense_node_budget`;
+    /// `None` the library's [`DEFAULT_DENSE_NODE_BUDGET`](tetraleaf_exec::helmholtz::DEFAULT_DENSE_NODE_BUDGET),
+    /// in both constructors; Helmholtz CH8.0b).
+    pub dense_node_budget: Option<usize>,
+    /// Where the matrix M2L families' tables live (`HelmholtzFmmBuilder::node_tables`; Helmholtz
+    /// CH8.0b): [`NodeTables::PerRank`], the library's default, in both constructors.
+    pub node_tables: NodeTables,
 }
 
 /// Time-rule costs under which the diagonal form beats every other M2L wherever a class passes
@@ -368,6 +375,8 @@ impl Case {
             yukawa_v_price: None,
             table_store: None,
             pruning: Some(Pruning::Off),
+            dense_node_budget: None,
+            node_tables: NodeTables::PerRank,
         }
     }
 
@@ -1182,6 +1191,12 @@ pub struct Row {
     /// The diagonal form's bound's damping factor as built (Helmholtz CH5.1c2;
     /// `HelmholtzOperator::diagonal_damping`).
     pub diagonal_damping: DampingFactor,
+    /// Where the matrix M2L families' tables lived (`HelmholtzFmm::node_tables`; Helmholtz CH8.0b).
+    pub node_tables: NodeTables,
+    /// The dense, class and batched tables' bytes that a rank allocated, the largest rank's
+    /// (`HelmholtzOperator::matrix_bytes_on_rank`; Helmholtz CH8.0b): under
+    /// [`NodeTables::PerNode`] a node leader's copy.
+    pub matrix_bytes_on_rank: usize,
 }
 
 impl Row {
@@ -1488,12 +1503,16 @@ pub fn run_output<C: CommunicatorCollectives>(
         .reference_leaves(case.reference_leaves)
         .m2l(case.m2l)
         .dense_budget(case.dense_budget)
+        .node_tables(case.node_tables)
         .auto_plane_wave(case.auto_plane_wave)
         .batched_term(case.batched_term)
         .empty_boxes(case.empty_boxes)
         .near_v(case.near_v)
         .near_wx(case.near_wx)
         .plane_wave_precision(case.plane_wave.clone());
+    if let Some(bytes) = case.dense_node_budget {
+        builder = builder.dense_node_budget(bytes);
+    }
     if let Some(width) = case.m2l_block_targets {
         builder = builder.m2l_block_targets(width);
     }
@@ -1964,6 +1983,13 @@ pub fn run_output<C: CommunicatorCollectives>(
         checksum,
         regimes: fmm.regimes(),
         diagonal_damping: fmm.operator().diagonal_damping(),
+        node_tables: fmm.node_tables(),
+        matrix_bytes_on_rank: {
+            let local = fmm.operator().matrix_bytes_on_rank() as u64;
+            let mut largest = 0u64;
+            comm.all_reduce_into(&local, &mut largest, SystemOperation::max());
+            largest as usize
+        },
     };
     Ok(Run {
         row,
