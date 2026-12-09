@@ -17,10 +17,14 @@ use tetraleaf_exec::helmholtz::{
 use tetraleaf_math::Complex;
 use tetraleaf_octree::{MortonKey, PhysicalBox, morton};
 use tetraleaf_plan::operator::{FmmSizes, PairOperator};
+use tetraleaf_ref::helmholtz::diagonal::azimuth_count;
 use tetraleaf_ref::helmholtz::diagonal::{BoundConstants, THETA, class_of, classes};
 use tetraleaf_tables::geometry::{M2L_OFFSET_COUNT, m2l_offsets};
 use tetraleaf_tables::helmholtz::classes::{ClassM2l as Classes, CubeTransforms};
-use tetraleaf_tables::helmholtz::diagonal::{BLOCK_BOXES, class_bounds, class_bounds_damped};
+use tetraleaf_tables::helmholtz::diagonal::{
+    BLOCK_BOXES, Conversions, Signatures, class_bounds, class_bounds_damped,
+    scratch_shape_without_tables,
+};
 
 use super::common::Rng;
 
@@ -877,6 +881,61 @@ fn the_budget_falls_back_to_rcr_by_whole_levels() {
     assert!((0..LEVELS).all(|l| empty.diagonal_classes(l).is_none()));
     assert_eq!(empty.diagonal_bytes(), 0);
     assert!(fits.diagonal_bytes() > 0);
+}
+
+/// The conversions once per node (Helmholtz CH8.0c1; `with_diagonal_tables_budget`): at a rank's
+/// budget that holds level 2's scratch without its conversions, at the floor of accumulators, the level
+/// takes the form only where the conversions are counted once per node and fit that budget.
+#[test]
+fn the_conversions_once_per_node() {
+    let k = Wavenumber::new(40.0, 0.0).unwrap();
+    let m = 2;
+    let sources = vec![0, 0, 64, 512, 4096];
+    let with = |budget: Option<usize>, tables: Option<usize>| {
+        operator::<f64>(
+            k,
+            ChargeKind::Complex,
+            m,
+            HelmholtzDiagonal::Tolerance(EPSILON),
+        )
+        .with_diagonal_sources(Some(sources.clone()))
+        .with_diagonal_budget(budget)
+        .with_diagonal_tables_budget(tables)
+    };
+    let unbounded = with(None, None);
+    let classes = unbounded.diagonal_classes(2);
+    assert!(classes.is_some());
+    let p = unbounded.degree(2);
+    // The rank's part at the floor: the threads', the sources' signatures and BLOCK_BOXES
+    // accumulators, without the conversions.
+    let shape =
+        scratch_shape_without_tables::<f64>(p, 64 * m, BLOCK_BOXES * m, 1, usize::MAX).unwrap();
+    let samples = (2 * p + 1) * azimuth_count(p);
+    let rank = shape.threads + shape.sources + Signatures::<f64>::bytes_for(samples, BLOCK_BOXES);
+    let tables = Conversions::<f64>::bytes_for(p);
+    assert_eq!(shape.tables, 0);
+    // Per rank the conversions count in the rank's budget: the level falls back.
+    assert!(with(Some(rank), None).diagonal_classes(2).is_none());
+    assert_eq!(
+        with(Some(rank + tables), None).diagonal_classes(2),
+        classes,
+        "with the conversions in the rank's budget it fits"
+    );
+    // Once per node: the conversions against the node's bytes, the rest against the rank's.
+    assert_eq!(with(Some(rank), Some(tables)).diagonal_classes(2), classes);
+    assert!(
+        with(Some(rank), Some(tables - 1))
+            .diagonal_classes(2)
+            .is_none()
+    );
+    assert!(
+        with(Some(rank - 1), Some(usize::MAX))
+            .diagonal_classes(2)
+            .is_none()
+    );
+    // No rank's budget: no bound, whatever the node's.
+    assert_eq!(with(None, Some(0)).diagonal_classes(2), classes);
+    assert_eq!(with(None, Some(0)).diagonal_tables_budget(), Some(0));
 }
 
 #[test]

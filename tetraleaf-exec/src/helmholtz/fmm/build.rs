@@ -907,6 +907,12 @@ impl HelmholtzFmmBuilder {
         .with_diagonal_budget(
             (self.diagonal_budget != usize::MAX).then(|| self.diagonal_budget / ranks_per_node),
         )
+        // One copy of the conversions per node under `NodeTables::PerNode` (Helmholtz CH8.0c1):
+        // counted once per node, against the node's budget undivided.
+        .with_diagonal_tables_budget(
+            (self.node_tables == NodeTables::PerNode && self.diagonal_budget != usize::MAX)
+                .then_some(self.diagonal_budget),
+        )
         .with_diagonal_sources(Some(buffers.diagonal_sources.clone()))
         .with_diagonal_costs(Some(levels.costs))
         .with_diagonal_shapes(Some(shapes.diagonal_shapes))
