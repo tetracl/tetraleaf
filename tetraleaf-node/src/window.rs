@@ -64,7 +64,9 @@ mod sealed {
 
 /// The values a [`NodeWindow`] holds: plain numbers without padding, for which the bit pattern of
 /// all zeros is a value and every bit pattern MPI's memory can hold after a write of one is that
-/// value. Sealed: implemented for `f32`, `f64`, `u8`, `u32`, `u64`, `i32`, `i64` and `usize`.
+/// value. Sealed: implemented for `f32`, `f64`, `u8`, `u32`, `u64`, `i32`, `i64` and `usize`, and for
+/// `num_complex::Complex<f32>` and `Complex<f64>` (`#[repr(C)]`: two floats, no padding; Helmholtz
+/// CH8.0c1, the diagonal form's transfer functions).
 pub trait Plain: Copy + Send + Sync + 'static + sealed::Sealed {}
 
 macro_rules! plain {
@@ -76,7 +78,18 @@ macro_rules! plain {
     };
 }
 
-plain!(f32, f64, u8, u32, u64, i32, i64, usize);
+plain!(
+    f32,
+    f64,
+    u8,
+    u32,
+    u64,
+    i32,
+    i64,
+    usize,
+    num_complex::Complex<f32>,
+    num_complex::Complex<f64>
+);
 
 /// Why a window was not made ([`Node::window`](crate::Node::window)); every rank of the node returns
 /// the same error.

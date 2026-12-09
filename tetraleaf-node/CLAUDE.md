@@ -25,14 +25,16 @@ for the FMM tables (CH8.0b–d) in `docs/design/node-tables.md`; the record `doc
   padding.
 - Every check that one rank makes is agreed over the node before it returns, so an error is every
   rank's or none's.
-- Dependencies: `mpi` and `thiserror`, through `[workspace.dependencies]`. This crate depends on no
+- Dependencies: `mpi`, `thiserror` and `num-complex` (`Plain` for `Complex<f32>` and `Complex<f64>`,
+  Helmholtz CH8.0c1: the user at its plan, 2026-12-09, "node depends on num-complex (Recommended)"),
+  through `[workspace.dependencies]`. This crate depends on no
   other tetraleaf crate, and tetraleaf-math, -ref and -tables never depend on it (they stay free of
   MPI): a table holds a window through an owner trait of its own crate.
 
 ## Tests and checks
 - One MPI-initialising test, `tests/node_window.rs`: every type and length against a private copy bit
   for bit, `fill` once per node, several windows at once, the agreed errors, readers on threads, a read
-  after finalisation (a panic), the owned guard (CH8.0b). It fails on every rank or none. In CI at 1 rank (`cargo test`) and at 2
+  after finalisation (a panic), the owned guard (CH8.0b), the complex types (CH8.0c1). It fails on every rank or none. In CI at 1 rank (`cargo test`) and at 2
   and 4 (`run-tests-mpi`, the list of `.github/scripts/run-mpi-tests.sh`); by hand at 6 on the M6 and
   across 2 nodes on Kathleen (`tools/kathleen/submit.sh --qos=test --nodes=2
   --export=ALL,MPI_TESTS_ONLY=node_window -- mpi.sbatch 80`).
