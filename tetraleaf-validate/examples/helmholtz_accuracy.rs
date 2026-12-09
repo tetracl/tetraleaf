@@ -60,8 +60,8 @@
 //!   `max` none; Helmholtz CH8.0b) and `--node-tables rank|node` where they live (default `rank`,
 //!   the library's; `node` one copy per node of these tables and, since Helmholtz CH8.0c1, of the
 //!   diagonal form's, the column "M2L" then ending `/node <MB>` with the largest rank's bytes of
-//!   them). The column "M2L" names the levels with tables and their MB, and ends with
-//!   `; diagonal <MB> MB` (and `/node <MB>`) where the diagonal form holds tables.
+//!   them). The column "M2L" names the levels with tables and their MB, then
+//!   `; diagonal tables <MB> MB` (and `/node <MB>`) where the diagonal form holds tables.
 //!   `--diagonal-budget MB|max` (Helmholtz CH8.0c1): the diagonal form's scratch per node (default the
 //!   library's 8 GiB; `max` none), each rank's share over the ranks per node, the conversions counted
 //!   once per node under `--node-tables node`. Also (Helmholtz
@@ -966,7 +966,7 @@ fn arguments() -> Arguments {
 /// Auto prefixed with `auto ≤ d: ` (`∞` for no bound; `auto ≤ d, pw ≥ e: ` with waves,
 /// whose levels follow as `; planewave l:iq…` with the waves buffer's MB, chunks, level calls
 /// and waves computed); `planewave l:iq…` with each level's precision, its MB, and the same. A
-/// row with the diagonal form's tables ends with `; diagonal <MB> MB` (Helmholtz CH8.0c1), and
+/// row with the diagonal form's tables carries `; diagonal tables <MB> MB` (Helmholtz CH8.0c1), and
 /// under `--node-tables node` with `/node <MB>`, the largest rank's bytes of them.
 fn m2l_string(row: &Row) -> String {
     let tables = m2l_tables_string(row);
@@ -978,7 +978,7 @@ fn m2l_string(row: &Row) -> String {
         NodeTables::PerNode => format!("/node {:.0}", row.diagonal_bytes_on_rank as f64 / 1e6),
     };
     format!(
-        "{tables}; diagonal {:.0} MB{node}",
+        "{tables}; diagonal tables {:.0} MB{node}",
         row.diagonal_table_bytes as f64 / 1e6
     )
 }
