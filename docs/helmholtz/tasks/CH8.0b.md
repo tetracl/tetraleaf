@@ -136,8 +136,41 @@ levels admitted" is reported, not gated.
   a table store also the store's parts within its cap. CH8.0d measures; a fill computed into the window is a later
   option.
 
+## As built (where the plan's names changed)
+- tetraleaf-tables: `SharedValues` and `ValuesHolder` in `helmholtz::shared`; each family gets `level_len_for(p,
+  planes)`, `level_values(level)`, `from_shared(k̂₀, degrees, values, report)` (a constructor, not `with_shared`: the
+  non-leaders have no built table to transform) and `bytes_on_rank()`. Class transforms built on every rank.
+- tetraleaf-node: `NodeWindow::read_arc` and `SharedRead` as planned; both guards' slices from one private
+  `counted_values` (the one `unsafe` block, moved, its `// SAFETY:` extended). From the self-review: a window dropped
+  while its thread panics aborts the process with a message, rather than wait in `MPI_Win_free` for ranks that may
+  never come (`finalize_guard`'s fourth child).
+- tetraleaf-exec: `HelmholtzOperator::build_tables_on_node(node)` (planned as `build_tables_on`), one
+  `matrix_bytes_on_rank()` (planned per family), the private module `helmholtz/node_tables.rs` (`per_node`, the window
+  holder, the f32/f64 dispatch), `NodeTables` re-exported from `helmholtz`. From the self-review: `node_tables` agreed in
+  the build's step 2 (`HelmholtzFmmError::NodeTables` on every rank where ranks differ), and the leader's level lengths
+  agreed over the node before the window, so that its `fill` cannot panic.
+- tetraleaf-validate: `Case::{dense_node_budget, node_tables}`, `Row::{node_tables, matrix_bytes_on_rank}` (the largest
+  rank's), the example's `--dense-node-budget MB|max` and `--node-tables rank|node`, the column "M2L" ending
+  `/node <MB>`; `check_node_tables`.
+
+## Results
+Report: `tetraleaf-validate/results/helmholtz-ch8-0b.md`.
+- Bit for bit, per node against per rank at the same levels, every case of `helmholtz_node` (Dense, Classes, Batched,
+  f32, 2 threads, Auto, Yukawa; the one-rank FMM too): the M6 at 1, 2, 4, 6 ranks; Kathleen at 2 nodes × 40 (job
+  689973, node-c11a-[013,023], the final code; 689961 before the self-review's fixes). The budget per node keeps the
+  finest level where per rank sends it to Rotation from 2 ranks per node on (40 on Kathleen).
+- Kathleen 40 × 1 and 1 × 40 (job 689972, node-c11a-046, the final code; 689962 and 689968 before, the same
+  checksums): under `--m2l batched` W1's finest Batched level (331 MB at kD = 100, 531 MB at kD = 500, ε = 10⁻⁶) goes to
+  Rotation per rank at 40 × 1 (205 MiB a rank) and stays Batched per node, as at 1 × 40, bit for bit 1 × 40's output;
+  with the node budget off per rank and per node agree bit for bit at 40 × 1. Under the defaults W1 runs no matrix level
+  at ε = 10⁻³, 10⁻⁶, 10⁻⁸ (kD = 100, 500; AVX-512): no window, the same bits. A follow-up on CH8.0d (roadmap).
+- Kathleen's first jobs built nothing new: rsync keeps the local mtimes, older than the previous job's build, so cargo
+  took the old library as fresh (job 689969's test build failed on the new variant, its run reused the old executable).
+  The sources were touched on Kathleen and 689972 and 689973 compiled `tetraleaf-exec` (in their logs).
+- Debug time (opt-level 0, one rank, the M6): see "Checks".
+
 ## Pending runs
-(filled in step 6)
+None.
 
 ## Open questions
 None open (the four of the plan signed off above).
