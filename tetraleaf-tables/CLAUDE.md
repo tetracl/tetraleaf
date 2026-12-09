@@ -20,6 +20,7 @@ was added and what was measured, in the task record that added it (Laplace: `doc
 - `parts` (Helmholtz CH4.0h): a build's parts on a caller's map.
 - `helmholtz` (CONVENTIONS §3.15): `HelmholtzTables` (RCR, per level; Yukawa's real tables), `store`
   (`TableStore`), `range` (the f64 limits), `dense`, `batched`, `classes` (the matrix M2L families),
+  `shared` (their values owned or held by a caller, CH8.0b),
   `plane_wave` (with `quadrature`, `pair`, `merge`: the exponential M2L), `diagonal` (with `level`,
   `transfer`, `symmetry`: the diagonal form), `leaf` (`LeafP2m`, `LeafL2p`).
 
@@ -166,6 +167,8 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`; tests in `tests/helmholtz/`):
 - Yukawa's tables (CH2.1a; Batched and Classes CH2.1d1): `helmholtz`, "Yukawa"; `yukawa.rs`.
 - Dense, Batched, Classes (CH3.2a, CH3.2c, CH3.2b; `select_within` CH3.2d): `dense`, `batched`,
   `classes`; `dense.rs`, `batched.rs`, `classes.rs`.
+- Their values held by a caller (CH8.0b; `from_shared`, `level_values`): `shared`; `shared.rs` (the
+  built tables bit for bit). The crate never sees MPI: tetraleaf-exec's holder reads a node window.
 - Builds in parts (CH4.0h; the exponential M2L within a level CH4.0j): `parts`, `merge` "The build in
   parts"; `parts.rs` (ignored `print_the_hashes`, `time_a_levels_parts`).
 - The store (CH2.2a RCR, CH2.2b2 diagonal, CH2.2b3a M2L families, CH2.2c `begin_build`): `store`;

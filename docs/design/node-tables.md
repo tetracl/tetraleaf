@@ -10,9 +10,13 @@ that made it; Laplace's tables left out (§8).
 
 Every rank of a Helmholtz FMM builds and holds its own copy of tables that are the same on every rank: the dense,
 class and Batched M2L tables per level, the exponential M2L's per level, the RCR tables, and the diagonal form's
-transfer functions and conversions. Four node budgets bound them (`tetraleaf-exec`'s `helmholtz::fmm`:
-`DEFAULT_DENSE_NODE_BUDGET` and `DEFAULT_PLANE_WAVE_NODE_BUDGET` 8 GiB, `DEFAULT_RCR_NODE_BUDGET` 1 GiB,
-`DEFAULT_SIGNATURE_NODE_BUDGET`), each divided by the ranks per node (`fmm/build.rs`). At 40 ranks per node on
+transfer functions and conversions. Four node budgets are divided by the ranks per node (`fmm/build.rs`;
+`tetraleaf-exec`'s `helmholtz::fmm`): `DEFAULT_DENSE_NODE_BUDGET` (8 GiB) bounds the dense, class and batched
+tables; `DEFAULT_PLANE_WAVE_NODE_BUDGET` (8 GiB), `DEFAULT_RCR_NODE_BUDGET` (1 GiB) and
+`DEFAULT_SIGNATURE_NODE_BUDGET` bound each rank's own evaluation buffers (the waves of its boxes, the RCR
+contributions by pairs, the signatures), which differ from rank to rank and stay per rank (corrected at
+CH8.0b's plan, 2026-12-09, the user: "Per rank, correct (Recommended)"; this paragraph listed all four as
+table budgets before). At 40 ranks per node on
 Kathleen a rank gets 205 MiB of the dense budget, and the levels beyond it run Rotation (CH4.0); the diagonal form's
 signature budget keeps it off W1 at kD = 1000's levels 2–3 at 40 × 1 and off W3 at kD = 500's level 5
 (`tetraleaf-validate/results/helmholtz-ch4-3b2c.md` §7, §8), and its transfer functions take about 10 s per rank to
@@ -72,12 +76,14 @@ table then holds `(Arc<NodeWindow<T>>, offset, len)` for each level it reads.
 
 How the tables hold a part without depending on MPI: `tetraleaf-tables` stays free of MPI (root `CLAUDE.md`,
 "MPI"), so it gets an owner type of its own, a slice of shared values that is either an `Arc<Vec<T>>` (as now) or
-an `Arc` of a `Send + Sync` owner of `tetraleaf-exec`'s that holds a `NodeWindow` range. A window's values are read
-only through a guard whose slice borrows it (§3), so the owner cannot hand out a bare `&[T]`: a level call takes the
-part's guard (or reads inside a closure the owner calls) once, at its start, and reads `&[T]` from it in its loops
-as now; no inner loop changes. CH8.0b states the type: an object-safe owner trait whose read takes a
-`&mut dyn FnMut(&[T])`, or a guard type of tetraleaf-tables' own; the guard costs two atomic operations per level
-call.
+an `Arc` of a `Send + Sync` owner of `tetraleaf-exec`'s that holds a `NodeWindow` range. As built at CH8.0b (the user at its plan,
+2026-12-09: "Owned guard + dependency (Recommended)"): `tetraleaf_tables::helmholtz::shared::SharedValues<T>`
+is either an `Arc<Vec<T>>` or an `Arc<dyn ValuesHolder<T>>` (`Send + Sync`, `values() -> &[T]`), and
+tetraleaf-exec's holder is a range of a window read through the owned guard `tetraleaf_node::SharedRead`
+(`NodeWindow::read_arc`), which a family's window keeps for as long as its tables live. So a table reads `&[T]`
+through `Deref` as before, with no guard per call and no inner loop changed; the guard counts as live for the
+tables' whole life, so a finalisation with them alive aborts the process. The per-call guard or closure that this
+paragraph weighed before was not taken: it would have restructured every reader of the three families.
 
 ## 6. Bit identity
 
@@ -87,8 +93,10 @@ CH8.0b and CH8.0c test it at 1, 2 and 4 ranks (CI) and at 40 ranks per node on K
 
 ## 7. Memory accounting, and the signatures
 
-With the window on, a budget counts a window's bytes once per node: a level fits if the node's copy fits the
-node's budget, not if a rank's copy fits the budget over the ranks per node. The levels the budgets admit then no
+With the window on, the dense budget counts a window's bytes once per node: a level fits if the node's copy fits
+`min(dense_budget, dense_node_budget)`, undivided (the user at CH8.0b's plan, 2026-12-09: "min(per-rank, node),
+undivided (Recommended)"), not if a rank's copy fits the node budget over the ranks per node. The buffer budgets
+of §1 stay divided. The levels the budgets admit then no
 longer depend on the ranks per node. `NodeWindow::bytes_on_rank` reports the leader's bytes and 0 elsewhere, for the
 resident memory per rank; CH8.0d measures the resident memory per node (the shared segment counted once).
 

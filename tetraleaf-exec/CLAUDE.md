@@ -23,7 +23,7 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
   autotuner and its cache.
 - `helmholtz`: `Wavenumber` and the leaf rule (`mod.rs`), `degree`, `densities`, `operator` (with the
   private `operator_plane_wave.rs`, `operator_rcr.rs`, `operator_diagonal.rs`, `operator_phi.rs`,
-  `operator_yukawa.rs`, `batched.rs`), `fmm` (with the private `costs.rs`, the near rules' cost models and
+  `operator_yukawa.rs`, `batched.rs`), `node_tables` (private: the tables per node, CH8.0b), `fmm` (with the private `costs.rs`, the near rules' cost models and
   crossovers, re-exported, and `near.rs`, the V rule's counting; CHA.7a1; and `fmm/build.rs`, the steps
   of `HelmholtzFmmBuilder::build`, CHA.7a2), `pruning`.
 
@@ -120,7 +120,15 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
   what reads it: the costs (`v_costs`, `wx_costs`, `diagonal_costs`, `yukawa_m2l_costs`), Batched's
   crossover and term (`m2l_max_degree`, `m2l_min_columns`, or `batched_term(false)` for CH3.2d's rule)
   and the waves' smallest degree (`m2l_plane_wave_min_degree`). Per-node budgets (dense,
-  waves, RCR, signatures) are divided by the ranks per node, so the levels may depend on it.
+  waves, RCR, signatures) are divided by the ranks per node, so the levels may depend on it;
+  under `NodeTables::PerNode` the dense budget is not (one copy per node), the others still are
+  (they bound each rank's own buffers; CH8.0b).
+- Tables per node (CH8.0b, `node_tables.rs`; `docs/design/node-tables.md`): under
+  `NodeTables::PerNode` the matrix families' tables are built by the node's leader alone and read
+  from `tetraleaf-node` windows, the per-rank build's bits; every window is made on every rank of
+  the node in one order (the levels agreed), held through an owned read guard for the tables' life,
+  and freed when the FMM drops (a collective over the node). Never clone a table into a rayon worker
+  (its drop could free a window off the MPI thread), and keep the shared parts out of the table store.
 - Every Helmholtz level call keeps the crate's determinism: Rotation by boxes or by pairs, Batched,
   Dense, Classes, the waves at every buffer bound and split, the diagonal form at every chunk width. The
   table builds on the pool are the serial build's bits; the table store's output is the storeless one's;
@@ -221,6 +229,8 @@ module docs `helmholtz::operator` unless named):
   `check_yukawa_auto_waves`, `check_yukawa_near_costs`, `check_yukawa_v_chosen`.
 - Table store (CH2.2a, b1, b2, b3a, CH2.2c): "The table store"; `tests/helmholtz/build.rs`,
   `check_table_store`, `check_m2l_tables`, `check_diagonal_store`, `check_m2l_store`.
+- Tables per node (CH8.0b): `helmholtz::fmm`, "Tables per node"; `node_tables.rs`;
+  `tests/helmholtz_node.rs` (its own MPI executable).
 - Pruning and the regimes D, L, H (CH2.3a, CH2.3c; complex k CH5.1a): "Pruning"; `helmholtz::pruning`;
   `tests/helmholtz/pruning.rs`, `check_pruning` (`helmholtz_common/checks.rs`: Yukawa's and complex k's),
   `check_complex_pruning_default`.
@@ -243,7 +253,8 @@ The root rules apply ("MPI").
   scenario list), `accuracy.rs` (ignored C3.2 gate), `adaptive.rs` (ignored C3.3), `device_metal.rs`,
   `device_cuda.rs` (ignored), `multi_rank.rs` (ignored C5.1 host gate), `device_ranks.rs` (ignored C5.1
   device gate), `invariance.rs`, the Helmholtz FMM's four (`helmholtz_fmm.rs`, the core;
-  `helmholtz_m2l.rs`, `helmholtz_near.rs`, `helmholtz_yukawa.rs`), `dipoles.rs` (ignored); at `Single`:
+  `helmholtz_m2l.rs`, `helmholtz_near.rs`, `helmholtz_yukawa.rs`), `helmholtz_node.rs` (the tables per
+  node, CH8.0b), `dipoles.rs` (ignored); at `Single`:
   `mpi_threading.rs` (the error path of `threads`); at the default level: `device_fmm.rs` (ignored C4.8
   gate), `device_tune.rs`. Shared helpers: `tests/device_common/`, `tune_common/`, `shadow/`,
   `kind_common/` (with `windows.rs`), `output_common/`, `helmholtz_common/` (the Helmholtz FMM's
@@ -271,8 +282,8 @@ The root rules apply ("MPI").
   100 u_T relative L2, not bit for bit.
 - `tests/invariance.rs` (P ranks against P/k bit for bit) stays passing in every structural task: it is
   the oracle where no one-rank run fits; its at-scale form is `tetraleaf_validate::scaling::invariance`.
-- CI runs `mpi_exec`, `mpi_threading`, `invariance` and the four Helmholtz FMM executables at 2 and 4
-  ranks (`run-tests-mpi`). 8 ranks and the ignored tests run by hand, under an external timeout
+- CI runs `mpi_exec`, `mpi_threading`, `invariance`, the four Helmholtz FMM executables and
+  `helmholtz_node` at 2 and 4 ranks (`run-tests-mpi`). 8 ranks and the ignored tests run by hand, under an external timeout
   (`multi_rank` at 1, 2, 4 and 8 ranks in release; its module docs give the command).
 - Tests name their error measure (docs/phase1/README.md, "Error measures"; docs/phase3/README.md).
   Operators are compared with tetraleaf-ref in a dyadic domain for tight tolerances.
@@ -356,8 +367,9 @@ Measured on locust's H100 in Phase 4S (docs/design/device-path.md §18; `tetrale
   scratch, a GEMM decision skips it, and a budget the builder names holds for every level call.
 
 ## Allowed dependencies
-tetraleaf-math, tetraleaf-ref, tetraleaf-tables, tetraleaf-plan, tetraleaf-simd, tetraleaf-octree, mpi,
-rlst, thiserror, rayon (no other crate gets it), tetraleaf-kernels (optional, feature `gpu`), and rustfft
+tetraleaf-math, tetraleaf-ref, tetraleaf-tables, tetraleaf-plan, tetraleaf-simd, tetraleaf-octree,
+tetraleaf-node (the tables per node, CH8.0b: the user at its plan, 2026-12-09), mpi, rlst, thiserror,
+rayon (no other crate gets it), tetraleaf-kernels (optional, feature `gpu`), and rustfft
 (optional, feature `rustfft`, pinned `=6.4.1`), all through [workspace.dependencies]; dev-dependencies:
 proptest. Not allowed:
 - CubeCL directly (only through tetraleaf-kernels);
