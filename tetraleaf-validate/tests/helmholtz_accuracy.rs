@@ -1225,6 +1225,21 @@ fn check_node_tables(world: &SimpleCommunicator) {
         row_node.diagonal_bytes_on_rank,
         row_rank.diagonal_table_bytes
     );
+    // The source signatures per node (Helmholtz CH8.0c2a): the node's buffer and its segments
+    // reported, none per rank nor under `signatures_per_rank`, the same checksum under each.
+    assert!(!defaults.signatures_per_rank && !per_rank.signatures_per_rank);
+    let [node, segment] = row_node.node_signature_bytes;
+    assert!(node > 0 && segment > 0 && segment <= node);
+    assert_eq!(row_rank.node_signature_bytes, [0, 0]);
+    assert!(row_node.diagonal_barriers.iter().all(|&s| s >= 0.0));
+    let signatures_per_rank = Case {
+        signatures_per_rank: true,
+        ..per_node.clone()
+    };
+    let row = run(&signatures_per_rank, &problem, &oracle, 1, world).expect("the FMM runs");
+    assert_eq!(row.node_signature_bytes, [0, 0]);
+    assert_eq!(row.checksum, row_rank.checksum);
+    assert_eq!(row.diagonal_classes, row_rank.diagonal_classes);
 }
 
 /// The Rotation M2L by pairs (Helmholtz CH4.0i) on W1 at kD = 30: `None` in `Case::new` (the
