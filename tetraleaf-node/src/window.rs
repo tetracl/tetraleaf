@@ -108,8 +108,9 @@ const SEPARATE: u32 = 4;
 /// Dereferences to `&[T]`; the values never change. Dropping it is collective over the node
 /// ([crate documentation](crate), "Collectives"): every rank of the node drops its windows in the
 /// same order, on a thread that may call MPI (the main thread, or any under `Threading::Multiple`;
-/// the drop panics before calling MPI otherwise). A window dropped after `MPI_Finalize` frees
-/// nothing (finalisation has).
+/// the drop panics before calling MPI otherwise). Drop every window before the MPI universe
+/// (`MPI_Finalize` frees the windows left): a window read after finalisation panics, and one
+/// dropped after it frees nothing.
 pub struct NodeWindow<T: Plain> {
     /// The window's handle, `MPI_WIN_NULL` once freed.
     win: ffi::MPI_Win,
@@ -156,15 +157,26 @@ impl<T: Plain> NodeWindow<T> {
 impl<T: Plain> Deref for NodeWindow<T> {
     type Target = [T];
 
+    /// The window's values. Panics after `MPI_Finalize`, which frees every window left (one call of
+    /// `MPI_Finalized`, which any thread may make: take the slice once per level call, not per value).
     fn deref(&self) -> &[T] {
         if self.len == 0 {
             return &[];
         }
+        assert!(
+            !is_finalized(),
+            "a NodeWindow is read after MPI_Finalize, which freed its memory; drop the windows \
+             before the MPI universe"
+        );
         // SAFETY: `base` is the leader's memory, mapped into this process by MPI and checked in
         // `allocate` (step 3) to hold `len * size_of::<T>()` bytes, aligned for `T`; every value was
         // written before the barrier of step 4 (zeros, then `fill`) and nothing writes it after, so
         // the slice is initialised and never aliased by a `&mut`. The memory stays mapped until
-        // `MPI_Win_free` in `drop`, which takes `&mut self` and so ends every borrow first.
+        // `MPI_Win_free` in `drop`, which takes `&mut self` and so ends every borrow first, or until
+        // `MPI_Finalize`, which frees windows left: checked just above. A finalisation on another
+        // thread while this borrow lives is not excluded by the types (rsmpi's `Universe` does not
+        // bound a `NodeWindow`'s lifetime); the crate's documentation, "Collectives", requires the
+        // windows dropped before the universe, as every MPI object.
         unsafe { std::slice::from_raw_parts(self.base, self.len) }
     }
 }

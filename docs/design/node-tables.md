@@ -42,7 +42,14 @@ store's reuse across octaves (CH2.2c) stays for the private parts and for the le
 collective eviction was considered and not taken (CH8.0a's plan).
 
 With the window on, dropping a `HelmholtzFmm` becomes a collective; its documentation says so, and the option is
-off by default until CH8.0d proposes otherwise.
+off by default until CH8.0d proposes otherwise. Only `&` references to a window (or to the tables) cross into the
+rayon workers, never an `Arc` clone: a worker holding the last clone would run the drop on a thread that may not
+call MPI under `Threading::Funneled`, which panics there and leaves the node's other ranks in `MPI_Win_free`. And
+every window is dropped before the MPI universe: `MPI_Finalize` frees the windows left, so a window read after it
+panics (`NodeWindow`'s `Deref` checks `MPI_Finalized`). A finalisation on one thread while another reads a window is
+not excluded by the types, since rsmpi's `Universe` bounds no lifetime; a `NodeWindow` borrowing the universe would
+exclude it, at the price of a lifetime on every type that holds one (the FMM's), the alternative put to the
+sign-off of CH8.0a's question 1.
 
 ## 4. Protocol
 
@@ -83,7 +90,9 @@ The diagonal form's source signatures of a coarse level (CH4.1b's question 1) ar
 evaluation. Shared per node they need a second window type that the node's ranks write in disjoint ranges during an
 evaluation, each followed by `MPI_Win_sync` and the node's barrier before any rank reads, every evaluation. CH8.0c
 adds it to `tetraleaf-node` (its own `unsafe` block and test, under the same exception) or, if the per-evaluation
-barrier costs more than the budget saves, records why the signatures stay per rank.
+barrier costs more than the budget saves, records why the signatures stay per rank. The levels that the signature
+budget keeps from the form at 40 × 1 (W1 at kD = 1000's levels 2–3) are bound by these signatures' scratch, not by
+the tables, so only the shared signatures bring the form back there.
 
 ## 8. Laplace
 

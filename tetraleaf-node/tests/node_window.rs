@@ -5,8 +5,8 @@
 //! Run by CI at 1 rank (`cargo test`) and at 2 and 4 (`run-tests-mpi`); by hand at any count:
 //!
 //! ```sh
-//! .github/scripts/run-mpi-tests.sh build node_window   # with MPI_TESTS_ONLY=node_window
-//! MPI_TESTS_ONLY=node_window .github/scripts/run-mpi-tests.sh run 2 4 6
+//! MPI_TESTS_ONLY=node_window .github/scripts/run-mpi-tests.sh build <list>
+//! .github/scripts/run-mpi-tests.sh run <list> 2 4 6
 //! ```
 
 use mpi::collective::SystemOperation;
@@ -75,6 +75,24 @@ impl Pattern for u64 {
         self
     }
 }
+
+/// The other `Plain` types, by the low bits of the mix.
+macro_rules! pattern {
+    ($($t:ty),*) => {
+        $(
+            impl Pattern for $t {
+                fn of(i: usize, salt: u64) -> Self {
+                    mix(i, salt) as $t
+                }
+                fn bits(self) -> u64 {
+                    self as u64
+                }
+            }
+        )*
+    };
+}
+
+pattern!(u8, i32, i64, usize);
 
 /// Collects the failures of this rank.
 struct Checks {
@@ -235,6 +253,19 @@ fn node_window() {
         ));
     }
 
+    // The other `Plain` types.
+    drop(window_of::<u8>(&world, &node, nodes, 1001, 5, &mut checks));
+    drop(window_of::<i32>(&world, &node, nodes, 1001, 6, &mut checks));
+    drop(window_of::<i64>(&world, &node, nodes, 1001, 7, &mut checks));
+    drop(window_of::<usize>(
+        &world,
+        &node,
+        nodes,
+        1001,
+        8,
+        &mut checks,
+    ));
+
     // Several windows alive at once, read interleaved, dropped in creation order and in reverse.
     {
         let a = window_of::<f64>(&world, &node, nodes, 5000, 11, &mut checks);
@@ -300,12 +331,24 @@ fn node_window() {
     });
     drop(window);
 
+    // A window kept past the universe: MPI_Finalize frees it, so reading it panics, and its drop
+    // frees nothing. The same on every rank (no communication after the finalisation).
+    let kept = window_of::<f64>(&world, &node, nodes, 10, 41, &mut checks);
+
     // Every rank fails or none does.
     let failures = sum(&world, checks.failures.len() as u64);
     drop(node);
+    drop(world);
+    drop(universe);
+    let read = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| kept[0]));
+    drop(kept);
     assert_eq!(
         failures, 0,
         "{failures} failed checks over the ranks; this rank's: {:?}",
         checks.failures
+    );
+    assert!(
+        read.is_err(),
+        "reading a window after MPI_Finalize returned {read:?}, not a panic"
     );
 }

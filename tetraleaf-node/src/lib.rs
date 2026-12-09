@@ -32,7 +32,9 @@
 //! of a [`NodeWindow`] are collective over the node: every rank of the node calls them in the same
 //! order, as every other collective. A window that one rank drops and another keeps leaves the first
 //! blocked in `MPI_Win_free`. The windows of an FMM therefore live as long as the FMM, which every
-//! rank drops at the same point (`docs/design/node-tables.md`, "Lifetime").
+//! rank drops at the same point (`docs/design/node-tables.md`, "Lifetime"). Every window is dropped
+//! before the MPI universe, whose drop (`MPI_Finalize`) frees the windows left: reading one after
+//! it panics.
 //!
 //! # `unsafe`
 //!
