@@ -56,7 +56,8 @@ fi
 # against brute force (§9.1); helmholtz_fmm the Helmholtz FMM of Helmholtz CH3.1b (the
 # direct sum, threads, PerPair and the one-rank FMM, bit for bit), its core since Helmholtz
 # CHA.8a split it into four over tetraleaf-exec/tests/helmholtz_common/: helmholtz_m2l (the
-# M2L families), helmholtz_near (the near rules) and helmholtz_yukawa (Yukawa).
+# M2L families), helmholtz_near (the near rules) and helmholtz_yukawa (Yukawa); node_window
+# the window of one copy per node of Helmholtz CH8.0a (tetraleaf-node, against private copies).
 TARGETS="test tetraleaf-plan mpi_regressions
 test tetraleaf-exec mpi_exec
 test tetraleaf-exec mpi_threading
@@ -65,6 +66,7 @@ test tetraleaf-exec helmholtz_fmm
 test tetraleaf-exec helmholtz_m2l
 test tetraleaf-exec helmholtz_near
 test tetraleaf-exec helmholtz_yukawa
+test tetraleaf-node node_window
 example tetraleaf-octree test_mpi_complete_tree
 example tetraleaf-octree test_mpi_global_bounding_box
 example tetraleaf-octree test_mpi_leaf_lookup
