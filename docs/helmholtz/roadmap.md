@@ -1192,8 +1192,9 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   "Leave out, with reason (Recommended)").
 - [x] **CH8.0a The node window.** Record: `docs/helmholtz/tasks/CH8.0a.md`; design of CH8.0b–d:
   `docs/design/node-tables.md`. A crate `tetraleaf-node` (`Node`, `NodeWindow<T>`; `unsafe` in `src/window.rs` alone,
-  root `CLAUDE.md`'s rule amended); `node_window` bit for bit against private copies at 1, 2, 4 and 6 ranks on the M6
-  and at 2 nodes × 40 on Kathleen (jobs 689832, 689842). *Sign-off:* the `unsafe` exception (the PR's question 1).
+  root `CLAUDE.md`'s rule amended; reads through a guard, `MPI_Finalize` with one alive aborts: the user, 2026-12-09,
+  "Yes, add the runtime guard to #319"); `node_window` bit for bit against private copies at 1, 2, 4 and 6 ranks on the M6
+  and at 2 nodes × 40 on Kathleen (jobs 689832, 689842, 689910 with the guard; `finalize_guard` job 689909). *Sign-off:* the `unsafe` exception (the PR's question 1).
 - [ ] **CH8.0b The M2L families' tables per node.** Dense, Batched, Classes and the exponential M2L's tables of a
   Helmholtz build in node windows behind a builder option; the dense, waves' budgets counted once per node.
   *Done when:* the outputs bit for bit the private tables' at 1, 2 and 4 ranks (CI) and at 40 ranks per node on

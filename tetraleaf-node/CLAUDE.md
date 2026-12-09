@@ -13,8 +13,12 @@ for the FMM tables (CH8.0b–d) in `docs/design/node-tables.md`; the record `doc
 - `Node::split`, `Node::window` and the drop of a `NodeWindow` are collectives: every rank of the node
   calls them in the same order. A window lives as long as the FMM build that made it; never hold one in
   a process-wide cache that ranks may evict at different times.
-- The window is written once, by the leader, inside `Node::window`, and never after: hand out `&[T]`
-  only. New element types go into `Plain` only if the bit pattern of zeros is a value and they have no
+- The window is written once, by the leader, inside `Node::window`, and never after. Its values are
+  read only through a guard (`NodeWindow::read`, `WindowRead`), whose slice borrows the guard: never
+  give `NodeWindow` a `Deref` or any other path to its memory that bypasses the guard's count, which
+  is what makes `MPI_Finalize` with a read alive abort rather than free memory a slice still reads
+  (`src/window.rs`, "Finalisation"). Take a guard per level call, not per value.
+- New element types go into `Plain` only if the bit pattern of zeros is a value and they have no
   padding.
 - Every check that one rank makes is agreed over the node before it returns, so an error is every
   rank's or none's.
@@ -24,11 +28,15 @@ for the FMM tables (CH8.0b–d) in `docs/design/node-tables.md`; the record `doc
 
 ## Tests and checks
 - One MPI-initialising test, `tests/node_window.rs`: every type and length against a private copy bit
-  for bit, `fill` once per node, several windows at once, the agreed errors, readers on threads. It
-  fails on every rank or none. In CI at 1 rank (`cargo test`) and at 2 and 4 (`run-tests-mpi`, the list
-  of `.github/scripts/run-mpi-tests.sh`); by hand at 6 on the M6 and across 2 nodes on Kathleen
-  (`tools/kathleen/submit.sh --qos=test --nodes=2 --export=ALL,MPI_TESTS_ONLY=node_window --
-  mpi.sbatch 80`).
+  for bit, `fill` once per node, several windows at once, the agreed errors, readers on threads, a read
+  after finalisation (a panic). It fails on every rank or none. In CI at 1 rank (`cargo test`) and at 2
+  and 4 (`run-tests-mpi`, the list of `.github/scripts/run-mpi-tests.sh`); by hand at 6 on the M6 and
+  across 2 nodes on Kathleen (`tools/kathleen/submit.sh --qos=test --nodes=2
+  --export=ALL,MPI_TESTS_ONLY=node_window -- mpi.sbatch 80`).
+- `tests/finalize_guard.rs`: the parent never initialises MPI and runs itself twice as a child (a
+  singleton): with a guard alive at `MPI_Finalize` the child dies of `SIGABRT` with the guard's
+  message, with the guard dropped first it exits cleanly. Under `cargo test` only (it skips under
+  `mpirun`); not in the MPI list.
 - Before finishing: `cargo clippy -p tetraleaf-node --all-targets -- -D warnings`,
   `RUST_MIN_STACK=8388608 cargo test -p tetraleaf-node`, and the MPI test at 2, 4 and 6 ranks
   (`MPI_TESTS_ONLY=node_window .github/scripts/run-mpi-tests.sh build <list>`, then `run <list> 2 4 6`).

@@ -147,6 +147,25 @@ backing store on a diskless node). Correctness only, no timing.
   the untested `Plain` types, CH8.0c's *Done when* against the note's §7 (the signatures' scratch binds W1 at
   kD = 1000's levels 2–3), the note's rule that only `&` references reach the rayon workers. Not changed: the size
   check stays `==` (MPI-3.1 §11.2.3: `MPI_Win_shared_query` returns the size given at allocation).
+- The run-time guard (the user, 2026-12-09, on #319, after the residue of the self-review's finding was put to them:
+  "Yes, add the runtime guard to #319"). A deviation from "Changes" item 1: `NodeWindow` no longer dereferences to
+  `&[T]`; `NodeWindow::read` returns a `WindowRead` guard, counted in a process-wide reader count, whose slice
+  borrows it. Before the first window, `allocate` puts an attribute on `MPI_COMM_SELF` (`MPI_Comm_create_keyval`,
+  `MPI_Comm_set_attr`) whose delete callback `MPI_Finalize` calls first (MPI-3.1 §8.7.1): it marks the process
+  finalising and aborts it if any guard is alive; a read begun after the mark panics. Counter and mark sequentially
+  consistent, so a concurrent read and finalisation cannot both miss each other. The alternative, a `NodeWindow`
+  borrowing rsmpi's `Universe`, not taken (a lifetime on every holder, no `Universe` when MPI is initialised outside
+  rsmpi, no FMM stored beside its universe).
+  - `tests/finalize_guard.rs` (not an MPI-list test: the parent never initialises MPI and runs itself as a singleton
+    child twice): a guard alive at `MPI_Finalize` kills the child by `SIGABRT` with the guard's message; the guard
+    dropped first lets it exit cleanly. Passed on the M6. A mutation (the callback not aborting) failed it, and the
+    child then read `-3.6e-…` from freed memory where it had written 2.0: the hole the guard closes, shown. On
+    Kathleen (Open MPI 4.1.6), job 689909 (node-c11b-004, `cargo test -p tetraleaf-node` at e1ca94d1): passed, with
+    `node_window` at one rank.
+  - `node_window` reads through guards (4 threads each taking one); passed at 1, 2, 4 and 6 ranks on the M6 and on
+    Kathleen, job 689910 (node-c11a-[053,056]), at 80 ranks on 2 nodes, 40 per node (6.1 s), and at 2 (0.9 s).
+  - The tables' owner type of CH8.0b must hand out a guard or call a closure, not a bare `&[T]`
+    (`docs/design/node-tables.md` §5).
 
 ## Pending runs
 None. The 2-node job again after the self-review's changes to the test: job 689842 (nodes node-c11a-[082,088],
@@ -155,8 +174,7 @@ the read after Open MPI 4.1.6's finalisation a panic on every rank.
 
 ## Open questions
 1. The `unsafe` exception (sign-off): `tetraleaf-node/src/window.rs` as the one module with `unsafe` outside
-   tetraleaf-simd, tetraleaf-kernels and spikes/, root `CLAUDE.md`'s rule amended. With it, whether the residue of
-   the self-review's finding is accepted as documented (drop every window before the universe; a read after
-   finalisation panics; a finalisation concurrent with a read on another thread not excluded by the types, as for
-   every rsmpi object), or `NodeWindow` borrows the universe (`NodeWindow<'u, T>`), which puts a lifetime on every type
-   that holds one, the `HelmholtzFmm` among them, in CH8.0b.
+   tetraleaf-simd, tetraleaf-kernels and spikes/, root `CLAUDE.md`'s rule amended: the shared window's FFI, the read
+   guard's slice, and the finalisation watch (two `extern "C"` callbacks on `MPI_COMM_SELF`). The residue of the
+   self-review's finding is closed by the run-time guard (the user, 2026-12-09: "Yes, add the runtime guard to
+   #319").

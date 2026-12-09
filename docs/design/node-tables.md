@@ -45,11 +45,13 @@ With the window on, dropping a `HelmholtzFmm` becomes a collective; its document
 off by default until CH8.0d proposes otherwise. Only `&` references to a window (or to the tables) cross into the
 rayon workers, never an `Arc` clone: a worker holding the last clone would run the drop on a thread that may not
 call MPI under `Threading::Funneled`, which panics there and leaves the node's other ranks in `MPI_Win_free`. And
-every window is dropped before the MPI universe: `MPI_Finalize` frees the windows left, so a window read after it
-panics (`NodeWindow`'s `Deref` checks `MPI_Finalized`). A finalisation on one thread while another reads a window is
-not excluded by the types, since rsmpi's `Universe` bounds no lifetime; a `NodeWindow` borrowing the universe would
-exclude it, at the price of a lifetime on every type that holds one (the FMM's), the alternative put to the
-sign-off of CH8.0a's question 1.
+every window is dropped before the MPI universe: `MPI_Finalize` frees the windows left. rsmpi's `Universe` bounds no
+lifetime, so the types cannot keep a read from outliving that; a run-time guard does (the user, 2026-12-09, on #319:
+"Yes, add the runtime guard to #319"). Every read goes through `NodeWindow::read`, a guard counted process-wide,
+whose slice borrows it; a delete callback on `MPI_COMM_SELF`, which `MPI_Finalize` calls first, marks the process
+finalising and aborts it if any guard is alive, and a read begun after the mark panics (`tetraleaf-node/src/window.rs`,
+"Finalisation"). A `NodeWindow` borrowing the universe was the alternative, not taken: it puts a lifetime on every
+type that holds one, and a program whose MPI was initialised outside rsmpi has no `Universe` to borrow.
 
 ## 4. Protocol
 
@@ -70,8 +72,12 @@ table then holds `(Arc<NodeWindow<T>>, offset, len)` for each level it reads.
 
 How the tables hold a part without depending on MPI: `tetraleaf-tables` stays free of MPI (root `CLAUDE.md`,
 "MPI"), so it gets an owner type of its own, a slice of shared values that is either an `Arc<Vec<T>>` (as now) or
-an `Arc` of any `Send + Sync` owner that derefs to `[T]`, and `tetraleaf-exec` passes `NodeWindow` ranges as that
-owner. The level calls read `&[T]` as now; no inner loop changes (CH8.0b states the type).
+an `Arc` of a `Send + Sync` owner of `tetraleaf-exec`'s that holds a `NodeWindow` range. A window's values are read
+only through a guard whose slice borrows it (§3), so the owner cannot hand out a bare `&[T]`: a level call takes the
+part's guard (or reads inside a closure the owner calls) once, at its start, and reads `&[T]` from it in its loops
+as now; no inner loop changes. CH8.0b states the type: an object-safe owner trait whose read takes a
+`&mut dyn FnMut(&[T])`, or a guard type of tetraleaf-tables' own; the guard costs two atomic operations per level
+call.
 
 ## 6. Bit identity
 
