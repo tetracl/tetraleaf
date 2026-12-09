@@ -37,9 +37,10 @@ for the FMM tables (CH8.0b–d) in `docs/design/node-tables.md`; the record `doc
   across 2 nodes on Kathleen (`tools/kathleen/submit.sh --qos=test --nodes=2
   --export=ALL,MPI_TESTS_ONLY=node_window -- mpi.sbatch 80`).
 - `tests/finalize_guard.rs`: the parent never initialises MPI and runs itself as a child (a
-  singleton), three times: with a guard alive at `MPI_Finalize` the child dies of `SIGABRT` with the guard's
+  singleton), four times: with a guard alive at `MPI_Finalize` the child dies of `SIGABRT` with the guard's
   message (and with an owned guard alone holding the window, CH8.0b), with the guard dropped first it
-  exits cleanly. Under `cargo test` only (it skips under
+  exits cleanly; a child that panics with a window alive dies of `SIGABRT` in the window's drop (CH8.0b:
+  a drop while panicking aborts rather than wait in `MPI_Win_free`). Under `cargo test` only (it skips under
   `mpirun`); not in the MPI list.
 - Before finishing: `cargo clippy -p tetraleaf-node --all-targets -- -D warnings`,
   `RUST_MIN_STACK=8388608 cargo test -p tetraleaf-node`, and the MPI test at 2, 4 and 6 ranks

@@ -21,7 +21,7 @@
 //! Rotation's M2L of the unit multipoles in f64, rounded to T) and re-lays them offset by
 //! offset. [`BatchedM2l::build_in`] (Helmholtz CH2.2b3a) takes each chosen level's tables from a
 //! [`TableStore`] where it holds them, keyed by (k̂_l, p_l) apart from Dense's, as
-//! [`DenseM2l::build_in`] does: [`BatchedM2l::build_on`]'s tables bit for bit, held by [`Arc`];
+//! [`DenseM2l::build_in`] does: [`BatchedM2l::build_on`]'s tables bit for bit, held by [`Arc`](std::sync::Arc);
 //! [`BatchedM2l::build_report`] is the build per level. [`BatchedM2l::select`] and
 //! [`BatchedM2l::level_bytes`] are Dense's: the levels
 //! within a byte budget from the finest up, a function of the degrees and the budget only
@@ -138,7 +138,7 @@ impl<T: RealScalar> BatchedM2l<T> {
 
     /// As [`build_on`](Self::build_on), each chosen level's tables taken from `store` where it
     /// holds them and put into it where built (Helmholtz CH2.2b3a; module documentation, "Build
-    /// and levels"): `build_on`'s tables bit for bit, held by [`Arc`] with the store. One call is
+    /// and levels"): `build_on`'s tables bit for bit, held by [`Arc`](std::sync::Arc) with the store. One call is
     /// one build of the store's least-recently-used order.
     /// An open store build ([`TableStore::begin_build`](crate::helmholtz::store::TableStore::begin_build))
     /// makes it part of that build instead (Helmholtz CH2.2c).

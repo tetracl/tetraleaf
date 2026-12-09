@@ -126,7 +126,8 @@ const SEPARATE: u32 = 4;
 /// Its values are read through a guard, [`read`](Self::read); they never change. Dropping it is collective over the node
 /// ([crate documentation](crate), "Collectives"): every rank of the node drops its windows in the
 /// same order, on a thread that may call MPI (the main thread, or any under `Threading::Multiple`;
-/// the drop panics before calling MPI otherwise). Drop every window before the MPI universe
+/// the drop panics before calling MPI otherwise). A window dropped while its thread panics aborts
+/// the process rather than wait in `MPI_Win_free` for ranks that may never come (Helmholtz CH8.0b). Drop every window before the MPI universe
 /// (`MPI_Finalize` frees the windows left): a read begun after finalisation panics, a finalisation
 /// with a read guard alive aborts the process (module documentation, "Finalisation"), and a window
 /// dropped after finalisation frees nothing.
@@ -387,6 +388,17 @@ impl<T: Plain> Drop for NodeWindow<T> {
     fn drop(&mut self) {
         if is_finalized() {
             return;
+        }
+        // A window dropped while this thread unwinds from a panic (Helmholtz CH8.0b): the panic is
+        // most likely this rank's alone, so `MPI_Win_free` would wait for the node's other ranks
+        // for ever, and they for this one in whatever collective they reached. Abort instead, so
+        // that the launcher ends the job with this panic's message above.
+        if std::thread::panicking() {
+            eprintln!(
+                "tetraleaf-node: a NodeWindow is dropped while its thread panics; aborting rather \
+                 than wait in MPI_Win_free, a collective the node's other ranks may never reach"
+            );
+            std::process::abort();
         }
         assert!(
             may_call_mpi(),

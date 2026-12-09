@@ -140,9 +140,25 @@ pub(super) fn per_node<T: SimdScalar, F: Family<T>>(
         .collect();
     agree_lens(node, F::NAME, &lens);
     let built = node.is_leader().then(build);
+    // The leader's levels against the lengths, agreed over the node before the window: a defect
+    // panics on every rank alike here, never inside the window's `fill`, which must not panic
+    // (the node's other ranks would wait for the leader in its barrier).
+    let matches = built.as_ref().is_none_or(|table| {
+        lens.iter()
+            .enumerate()
+            .all(|(l, &len)| table.level_values(l).map_or(0, <[T]>::len) == len)
+    });
+    let mut all = false;
+    node.communicator()
+        .all_reduce_into(&matches, &mut all, SystemOperation::logical_and());
+    assert!(
+        all,
+        "the leader's {} tables differ from their levels' lengths {lens:?}",
+        F::NAME
+    );
     let leader = built
         .as_ref()
-        .map(|table| move |l: usize| table.level_values(l).expect("a chosen level's values"));
+        .map(|table| move |l: usize| table.level_values(l).unwrap_or(&[]));
     let values = if lens.iter().all(|&len| len == 0) {
         vec![None; lens.len()]
     } else if TypeId::of::<T>() == TypeId::of::<f64>() {
@@ -189,15 +205,16 @@ fn shared_as<'a, T: SimdScalar, P: Plain>(
     let total: usize = lens.iter().sum();
     let window = node
         .window::<P>(total, |values| {
-            let leader = leader.expect("the leader builds the tables");
-            let mut at = 0;
-            for (l, &len) in lens.iter().enumerate().filter(|&(_, &len)| len > 0) {
-                let level = leader(l);
-                assert_eq!(level.len(), len, "the leader's level {l}");
-                for (out, &v) in values[at..at + len].iter_mut().zip(level) {
-                    *out = to(v);
+            // Only the leader fills, and its lengths are the agreed ones (`per_node`): nothing
+            // here panics.
+            if let Some(leader) = leader {
+                let mut at = 0;
+                for (l, &len) in lens.iter().enumerate().filter(|&(_, &len)| len > 0) {
+                    for (out, &v) in values[at..at + len].iter_mut().zip(leader(l)) {
+                        *out = to(v);
+                    }
+                    at += len;
                 }
-                at += len;
             }
         })
         .unwrap_or_else(|error| panic!("a window of the node's tables: {error}"));

@@ -5,7 +5,9 @@
 //! Each case builds the same FMM twice, with `NodeTables::PerRank` and with `NodeTables::PerNode`, at
 //! the same levels (the node budget `usize::MAX`, so that the per-rank budget alone chooses them), and
 //! checks every output bit for bit (potentials and gradients, through f64 bits; two vectors), the same
-//! M2L on every level, that some level runs the case's family (so the check is not vacuous), the bytes
+//! M2L on every level, that at least a given number of levels run the case's family (two on the cube
+//! for Dense, Classes and Batched, so that a window holds levels at offsets; so the check is not
+//! vacuous), the bytes
 //! on each rank (the node's copy on its leader alone; the class transforms on every rank), and the
 //! one-rank FMM (`check_one_rank`) for the per-node f64 runs. The cases: Dense, Classes and Batched on
 //! the cube at kD = 1 (complex charges, gradients; two levels of tables, so a window holds levels at
@@ -17,6 +19,9 @@
 //! per-node run keeps that level at every number of ranks per node (the levels of the undivided
 //! budget), while the per-rank run, which divides the node budget by the ranks per node, sends it to
 //! Rotation from two ranks per node on.
+//!
+//! Ranks that set `node_tables` differently all fail the build with `HelmholtzFmmError::NodeTables`
+//! (`check_disagreement`).
 //!
 //! Every comparison is agreed by an all-reduce, so a failure fails every rank. Run by hand:
 //! `.github/scripts/run-mpi-tests.sh build helmholtz_node`, then `run helmholtz_node 2 4 6`; on
@@ -30,7 +35,7 @@ use mpi::datatype::Equivalence;
 use mpi::topology::SimpleCommunicator;
 use mpi::traits::Communicator;
 use tetraleaf_exec::helmholtz::{
-    ChargeKind, Charges, HelmholtzFmmBuilder, HelmholtzM2l, NodeTables, Output,
+    ChargeKind, Charges, HelmholtzFmmBuilder, HelmholtzFmmError, HelmholtzM2l, NodeTables, Output,
 };
 use tetraleaf_exec::operator::SimdScalar;
 use tetraleaf_math::RealScalar;
@@ -143,6 +148,7 @@ fn check_case<T: SimdScalar + Equivalence + Default>(
     scenario: &Scenario,
     builder: HelmholtzFmmBuilder,
     family: &[HelmholtzM2l],
+    min_levels: usize,
     node: &Node,
     comm: &SimpleCommunicator,
 ) {
@@ -153,7 +159,8 @@ fn check_case<T: SimdScalar + Equivalence + Default>(
     let private = run_at::<T>(&same_levels, &inputs, kind, comm);
     let shared_builder = same_levels.node_tables(NodeTables::PerNode);
     let shared = run_at::<T>(&shared_builder, &inputs, kind, comm);
-    let ran = private.m2l.iter().any(|m| family.contains(m));
+    // At least `min_levels` levels run the family: with two, a window holds levels at offsets.
+    let ran = private.m2l.iter().filter(|m| family.contains(m)).count() >= min_levels;
     let bits = shared.bits == private.bits;
     let levels = shared.m2l == private.m2l && shared.degrees == private.degrees;
     let reported = shared.node_tables == NodeTables::PerNode
@@ -256,6 +263,40 @@ fn check_budget(scenario: &Scenario, comm: &SimpleCommunicator) {
     }
 }
 
+/// Ranks that set `node_tables` differently fail the build on every rank with
+/// `HelmholtzFmmError::NodeTables`, before any collective of the tables (one rank: nothing differs).
+fn check_disagreement(scenario: &Scenario, comm: &SimpleCommunicator) {
+    let inputs = Inputs::new(scenario, 1, comm);
+    let tables = if comm.rank() == 0 {
+        NodeTables::PerNode
+    } else {
+        NodeTables::PerRank
+    };
+    let result = builder(scenario).node_tables(tables).build::<f64, _>(
+        &inputs.sources,
+        &inputs.targets,
+        comm,
+    );
+    let ok = match (&result, comm.size()) {
+        (Ok(_), 1) => true,
+        (Err(HelmholtzFmmError::NodeTables), size) => size > 1,
+        _ => false,
+    };
+    if !ok {
+        eprintln!(
+            "rank {}: node_tables {tables:?} on {} ranks gave {:?}",
+            comm.rank(),
+            comm.size(),
+            result.as_ref().err()
+        );
+    }
+    drop(result);
+    assert!(
+        everywhere(ok, comm),
+        "ranks that differ in node_tables did not all fail with NodeTables"
+    );
+}
+
 #[test]
 fn helmholtz_node() {
     let (universe, provided) = mpi::initialize_with_threading(Threading::Funneled)
@@ -279,13 +320,22 @@ fn helmholtz_node() {
     use HelmholtzM2l::{Batched, Classes, Dense};
     for m2l in [Dense, Classes, Batched] {
         let name = format!("cube kD = 1, {m2l:?}");
-        check_case::<f64>(&name, &cube, builder(&cube).m2l(m2l), &[m2l], &node, &comm);
+        check_case::<f64>(
+            &name,
+            &cube,
+            builder(&cube).m2l(m2l),
+            &[m2l],
+            2,
+            &node,
+            &comm,
+        );
     }
     check_case::<f32>(
         "cube kD = 1, Dense, f32",
         &cube,
         builder(&cube).m2l(Dense),
         &[Dense],
+        2,
         &node,
         &comm,
     );
@@ -294,6 +344,7 @@ fn helmholtz_node() {
         &cube,
         builder(&cube).m2l(Dense).threads(2),
         &[Dense],
+        2,
         &node,
         &comm,
     );
@@ -302,6 +353,7 @@ fn helmholtz_node() {
         &cube,
         default_builder(&cube),
         &[Batched],
+        1,
         &node,
         &comm,
     );
@@ -311,6 +363,7 @@ fn helmholtz_node() {
         &sphere,
         default_builder(&sphere),
         &[HelmholtzM2l::PlaneWave],
+        1,
         &node,
         &comm,
     );
@@ -321,11 +374,13 @@ fn helmholtz_node() {
             &yukawa,
             builder(&yukawa).m2l(m2l),
             &[m2l],
+            1,
             &node,
             &comm,
         );
     }
     check_budget(&cube, &comm);
+    check_disagreement(&cube, &comm);
     if comm.rank() == 0 {
         println!(
             "helmholtz_node: {} ranks, {:.1} s",

@@ -332,12 +332,20 @@ impl HelmholtzFmmBuilder {
         let max_points_per_leaf = self
             .max_points_per_leaf
             .unwrap_or_else(|| super::default_max_points_per_leaf(tolerance, isa));
+        // The same all-reduce agrees the tables per node (Helmholtz CH8.0b): `PerNode` changes which
+        // collectives the build runs, so a rank that differs fails every rank here, before them.
+        let per_node = u64::from(self.node_tables == NodeTables::PerNode);
         let local = [
             (sources.len() + targets.len()) as u64,
             node.size() as u64,
             max_points_per_leaf as u64,
+            per_node,
+            1 - per_node,
         ];
         let agreed = reduced(comm, &local, SystemOperation::max());
+        if agreed[3] == 1 && agreed[4] == 1 {
+            return Err(HelmholtzFmmError::NodeTables);
+        }
         if agreed[0] == 0 {
             return Err(FmmError::NoPoints.into());
         }

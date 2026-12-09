@@ -61,6 +61,19 @@ fn child(live: bool, owned: bool) {
     eprintln!("child: finalised with a guard alive, {}", guard[0]);
 }
 
+/// The child that panics with a window alive (Helmholtz CH8.0b): the window's drop, during the
+/// unwinding, aborts the process rather than wait in `MPI_Win_free`.
+fn panicking_child() {
+    let universe = mpi::initialize().expect("the child initialises MPI once");
+    let node = Node::split(&universe.world());
+    let window = node
+        .window::<f64>(16, |values| values.fill(2.0))
+        .expect("a window of one rank");
+    eprintln!("child: window made, panicking");
+    let _kept = (&universe, &node, &window);
+    panic!("child: a panic with a window alive");
+}
+
 /// Runs this executable as a child of the scenario, at most two minutes; its exit status and stderr.
 fn run_child(scenario: &str) -> (std::process::ExitStatus, String) {
     let exe = std::env::current_exe().expect("the test executable");
@@ -103,6 +116,7 @@ fn finalize_guard() {
         Ok("live") => return child(true, false),
         Ok("dropped") => return child(false, false),
         Ok("owned") => return child(true, true),
+        Ok("panicking") => return panicking_child(),
         _ => {}
     }
     if std::env::var_os("OMPI_COMM_WORLD_SIZE").is_some() || std::env::var_os("PMIX_RANK").is_some()
@@ -138,5 +152,22 @@ fn finalize_guard() {
                 "the {scenario} child with a guard alive died of {status}, not SIGABRT\n{stderr}"
             );
         }
+    }
+    let (status, stderr) = run_child("panicking");
+    assert!(
+        !status.success()
+            && stderr.contains("window made, panicking")
+            && stderr.contains("dropped while its thread panics"),
+        "the child that panics with a window alive did not abort in the window's drop: \
+         {status}\n{stderr}"
+    );
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::ExitStatusExt;
+        assert_eq!(
+            status.signal(),
+            Some(6),
+            "the panicking child died of {status}, not SIGABRT\n{stderr}"
+        );
     }
 }

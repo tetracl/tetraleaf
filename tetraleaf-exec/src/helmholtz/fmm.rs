@@ -232,7 +232,7 @@ pub const DEFAULT_RCR_NODE_BUDGET: usize = 1 << 30;
 /// The default bytes per node of the dense, class and batched M2L tables, 8 GiB
 /// ([`HelmholtzFmmBuilder::dense_node_budget`]; Helmholtz CH4.0, proposal §2, constraint 7):
 /// each rank's budget is the smaller of [`HelmholtzFmmBuilder::dense_budget`] and this over
-/// the ranks per node.
+/// the ranks per node, or under [`NodeTables::PerNode`] (Helmholtz CH8.0b) and this, undivided.
 pub const DEFAULT_DENSE_NODE_BUDGET: usize = 8 << 30;
 
 /// The degrees of the m* table that `build` agrees over the ranks (Helmholtz CH4.0): 0 to
@@ -273,6 +273,10 @@ pub enum HelmholtzFmmError {
     /// The input is invalid on another rank.
     #[error("the input is invalid on another rank")]
     OtherRank,
+    /// The ranks differ in [`HelmholtzFmmBuilder::node_tables`] (Helmholtz CH8.0b), which every rank
+    /// must set alike: returned on every rank.
+    #[error("the tables per node differ over the ranks: set node_tables alike on every rank")]
+    NodeTables,
 }
 
 /// Which V pairs between two leaves the plan makes near pairs (Helmholtz CH4.0d2;
@@ -746,8 +750,9 @@ impl HelmholtzFmmBuilder {
     /// [`HelmholtzM2l::Batched`] (the same tables in split planes), and of the class tables
     /// with their transforms under [`HelmholtzM2l::Classes`] (default
     /// [`DEFAULT_DENSE_BUDGET`]), at most the node budget's share
-    /// ([`dense_node_budget`](Self::dense_node_budget)): the levels that fit, from the finest
-    /// level up, run the setting, the others RCR.
+    /// ([`dense_node_budget`](Self::dense_node_budget)), or under [`NodeTables::PerNode`] the
+    /// node's one copy at most the node budget (Helmholtz CH8.0b): the levels that fit, from the
+    /// finest level up, run the setting, the others RCR.
     pub fn dense_budget(mut self, bytes: usize) -> Self {
         self.dense_budget = bytes;
         self
@@ -758,10 +763,12 @@ impl HelmholtzFmmBuilder {
     /// takes at most this over the largest number of ranks on one node, agreed at
     /// [`build`](Self::build), so the levels a rank's tables cover may depend on the ranks
     /// per node (as Laplace's node rule, Phase 5N T4); [`HelmholtzFmm::dense_budget`]
-    /// reports the budget per rank. `usize::MAX`: the per-rank budget alone. Every rank holds
-    /// its own copy of the tables, which its threads share: on a node of many cores, run a
-    /// few ranks with threads each (on a 40-core node 4 × 10 keeps 1 GiB per rank under the
-    /// default, where 40 × 1 leaves 205 MB a rank).
+    /// reports the budget per rank. `usize::MAX`: the per-rank budget alone. Under the default
+    /// [`NodeTables::PerRank`] every rank holds its own copy of the tables, which its threads
+    /// share: on a node of many cores, run a few ranks with threads each (on a 40-core node
+    /// 4 × 10 keeps 1 GiB per rank under the default, where 40 × 1 leaves 205 MB a rank), or
+    /// take [`node_tables`](Self::node_tables)`(`[`NodeTables::PerNode`]`)`: one copy per node,
+    /// within this budget undivided (Helmholtz CH8.0b).
     pub fn dense_node_budget(mut self, bytes: usize) -> Self {
         self.dense_node_budget = bytes;
         self
