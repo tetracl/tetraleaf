@@ -222,8 +222,8 @@ runner exceeded with `mpi_exec` at 4 ranks), the tests with `--test-threads=1 --
 `mpi_exec`, `mpi_threading`, `invariance` (rank-count invariance, Phase 5S T2) and
 the Helmholtz FMM's four (Helmholtz CHA.8a: `helmholtz_fmm`, the core of Helmholtz CH3.1b;
 `helmholtz_m2l`, the M2L families; `helmholtz_near`, the near rules; `helmholtz_yukawa`, Yukawa;
-over `tetraleaf-exec/tests/helmholtz_common/`), `tetraleaf-node`'s `node_window` (Helmholtz
-CH8.0a), and the
+over `tetraleaf-exec/tests/helmholtz_common/`), `helmholtz_node` (the M2L families' tables per
+node, Helmholtz CH8.0b), `tetraleaf-node`'s `node_window` (Helmholtz CH8.0a), and the
 seven registered tetraleaf-octree examples (`test_mpi_locally_essential` since Phase 5S T3). The runner's 4 vCPUs are 2 cores, so the ranks
 oversubscribe (`OMPI_MCA_rmaps_base_oversubscribe=1` for Open MPI 4,
 `PRTE_MCA_rmaps_default_mapping_policy=:oversubscribe` for Open MPI 5, which

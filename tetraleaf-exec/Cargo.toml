@@ -34,6 +34,7 @@ tetraleaf-tables = { workspace = true }
 tetraleaf-plan = { workspace = true }
 tetraleaf-simd = { workspace = true }
 tetraleaf-octree = { workspace = true }
+tetraleaf-node = { workspace = true }
 mpi = { workspace = true }
 rlst = { workspace = true }
 rayon = { workspace = true }

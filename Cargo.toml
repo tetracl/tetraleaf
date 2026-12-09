@@ -39,6 +39,9 @@ cubek-std = { version = "=0.3.0", default-features = false }
 tetraleaf-math = { path = "tetraleaf-math" }
 tetraleaf-ref = { path = "tetraleaf-ref" }
 tetraleaf-tables = { path = "tetraleaf-tables" }
+# Helmholtz CH8.0a–b: read-only buffers shared by a node's ranks (MPI's shared windows);
+# tetraleaf-exec's tables per node (CH8.0b).
+tetraleaf-node = { path = "tetraleaf-node" }
 # Phase 4: every CubeCL kernel. A member, not a default member (signed off with T4).
 tetraleaf-kernels = { path = "tetraleaf-kernels" }
 # Phase 3, at the versions tetraleaf-octree/ uses. rlst is never given the "mpi" feature here;

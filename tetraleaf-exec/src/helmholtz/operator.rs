@@ -510,6 +510,7 @@ use mpi::traits::Equivalence;
 use rayon::ThreadPool;
 use rayon::prelude::*;
 use tetraleaf_math::{Complex, Layout};
+use tetraleaf_node::Node;
 use tetraleaf_octree::{MortonKey, morton};
 use tetraleaf_plan::lists::NOFFSETS;
 use tetraleaf_plan::operator::{
@@ -525,6 +526,8 @@ use tetraleaf_tables::geometry::M2L_OFFSET_COUNT;
 use tetraleaf_tables::helmholtz::batched::BatchedM2l;
 use tetraleaf_tables::helmholtz::classes::{ClassM2l, ClassScratch};
 use tetraleaf_tables::helmholtz::dense::DenseM2l;
+
+use super::node_tables;
 use tetraleaf_tables::helmholtz::diagonal::Conversions;
 use tetraleaf_tables::helmholtz::plane_wave::Precision;
 use tetraleaf_tables::helmholtz::plane_wave::merge::{
@@ -1686,6 +1689,28 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
         self
     }
 
+    /// As [`build_tables`](Self::build_tables), with the tables of the matrix M2L families (Dense,
+    /// Batched, Classes) one copy per node (Helmholtz CH8.0b; `NodeTables::PerNode`): `node`'s leader
+    /// builds them, in one window of MPI's shared memory per family, and every rank of the node reads
+    /// them. The tables are the private build's bit for bit, so is every output. Collective over
+    /// `node`: every rank of the node calls it with the same settings. The operator's drop is then
+    /// collective over the node too (it frees the windows), on the thread that calls MPI; drop it
+    /// before the MPI universe (with the operator alive, `MPI_Finalize` aborts the process). A
+    /// setter that changes the tables later builds them on each rank again, privately, and drops the
+    /// shared ones: on every rank of the node alike.
+    ///
+    /// # Panics
+    ///
+    /// As [`build_tables`](Self::build_tables), and on every rank of the node if a window cannot be
+    /// made.
+    pub fn build_tables_on_node(mut self, node: &Node) -> Self {
+        if self.unbuilt {
+            self.unbuilt = false;
+            self.select_tables_on(Some(node));
+        }
+        self
+    }
+
     /// Runs every level call in `pool`, each target on one of its threads, with one
     /// scratch set per thread. The output is bit for bit the serial operator's.
     pub fn with_pool(mut self, pool: Arc<ThreadPool>) -> Self {
@@ -2139,6 +2164,12 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
     /// rule took from them (Helmholtz CH4.3b2a), or again at the degrees given where an earlier
     /// setting raised them.
     fn select_tables(&mut self) {
+        self.select_tables_on(None);
+    }
+
+    /// [`select_tables`](Self::select_tables), with the matrix families' tables one copy per node
+    /// where `node` is given (Helmholtz CH8.0b; `node_tables`): collective over the node.
+    fn select_tables_on(&mut self, node: Option<&Node>) {
         if self.unbuilt {
             return;
         }
@@ -2213,17 +2244,38 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
             classes: class_levels,
             batched: batched_levels,
         } = kernel.matrix_levels(&degrees, &precisions, &from_waves, &forced_rcr);
-        kernel.dense = dense_levels.map(|levels| match store {
-            Some(store) => DenseM2l::build_in(k_root, &degrees, &levels, &parts, store),
-            None => DenseM2l::build_on(k_root, &degrees, &levels, &parts),
+        // Under `NodeTables::PerNode` the node's leader builds each family and every rank of the
+        // node reads it (Helmholtz CH8.0b); the levels are agreed, so every rank makes the same
+        // windows in this order.
+        kernel.dense = dense_levels.map(|levels| {
+            let build = || match store {
+                Some(store) => DenseM2l::build_in(k_root, &degrees, &levels, &parts, store),
+                None => DenseM2l::build_on(k_root, &degrees, &levels, &parts),
+            };
+            match node {
+                Some(node) => node_tables::per_node(node, k_root, &degrees, &levels, build),
+                None => build(),
+            }
         });
-        kernel.classes = class_levels.map(|levels| match store {
-            Some(store) => ClassM2l::build_in(k_root, &degrees, &levels, &parts, store),
-            None => ClassM2l::build_on(k_root, &degrees, &levels, &parts),
+        kernel.classes = class_levels.map(|levels| {
+            let build = || match store {
+                Some(store) => ClassM2l::build_in(k_root, &degrees, &levels, &parts, store),
+                None => ClassM2l::build_on(k_root, &degrees, &levels, &parts),
+            };
+            match node {
+                Some(node) => node_tables::per_node(node, k_root, &degrees, &levels, build),
+                None => build(),
+            }
         });
-        kernel.batched = batched_levels.map(|levels| match store {
-            Some(store) => BatchedM2l::build_in(k_root, &degrees, &levels, &parts, store),
-            None => BatchedM2l::build_on(k_root, &degrees, &levels, &parts),
+        kernel.batched = batched_levels.map(|levels| {
+            let build = || match store {
+                Some(store) => BatchedM2l::build_in(k_root, &degrees, &levels, &parts, store),
+                None => BatchedM2l::build_on(k_root, &degrees, &levels, &parts),
+            };
+            match node {
+                Some(node) => node_tables::per_node(node, k_root, &degrees, &levels, build),
+                None => build(),
+            }
         });
         timings.matrices += clock.elapsed();
         // One family at most builds matrices under a setting; their sum per level.
@@ -2957,6 +3009,28 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
     /// [`HelmholtzM2l::Auto`]).
     pub fn batched_bytes(&self) -> usize {
         self.kernel.batched.as_ref().map_or(0, BatchedM2l::bytes)
+    }
+
+    /// The bytes of the dense, class and batched M2L tables that this rank allocated (Helmholtz
+    /// CH8.0b): the sum of [`dense_bytes`](Self::dense_bytes), [`class_bytes`](Self::class_bytes) and
+    /// [`batched_bytes`](Self::batched_bytes) for tables per rank; for tables per node
+    /// ([`build_tables_on_node`](Self::build_tables_on_node)) the node's copy on its leader, nothing
+    /// on the other ranks but the class transforms.
+    pub fn matrix_bytes_on_rank(&self) -> usize {
+        self.kernel
+            .dense
+            .as_ref()
+            .map_or(0, DenseM2l::bytes_on_rank)
+            + self
+                .kernel
+                .classes
+                .as_ref()
+                .map_or(0, ClassM2l::bytes_on_rank)
+            + self
+                .kernel
+                .batched
+                .as_ref()
+                .map_or(0, BatchedM2l::bytes_on_rank)
     }
 
     /// Runs P2P with the kernel of `choice` (module documentation, "P2P kernel"), and the
