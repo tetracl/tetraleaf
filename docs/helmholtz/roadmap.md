@@ -145,7 +145,7 @@ CHA.15 as item 19, before CHA.7a (item 20), H8 (item 21) and H7 (item 22).
     2026-12-08 at the H5 gate's second run; review 2026-12-08, U9, U10, T9; before H8, whose runs claim the defaults); done
 20. CHA.7a (CHA.7a1, CHA.7a2; split on 2026-12-08) The Helmholtz build's steps named (review 2026-12-06, L1: `build` 922 lines; before H8 and H7, which
     both edit it); done
-21. CH8.0 (CH8.0a–d; split on 2026-12-09; CH8.0c as CH8.0c1–c3, split on 2026-12-09), CHA.7, CH8.1, CH8.2 and H8.G The distributed path (H8 has no open decision; CH8.0 removes the node
+21. CH8.0 (CH8.0a–d; split on 2026-12-09; CH8.0c as CH8.0c1–c3, split on 2026-12-09; CH8.0c2 as CH8.0c2a–b, split on 2026-12-09), CHA.7, CH8.1, CH8.2 and H8.G The distributed path (H8 has no open decision; CH8.0 removes the node
     budget's push to Rotation at 40 ranks per node)
 22. CH7.5f, then CH7.1–CH7.4, CH7.5d, CH7.5e, CH7.6 and H7.G The device path (CH7.4 waits for D10, which the
     spike CH0.5 prepares)
@@ -1207,15 +1207,23 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   levels 2–3 bound by the signatures (CH8.0c2). Report `tetraleaf-validate/results/helmholtz-ch8-0c1.md`; record
   `docs/helmholtz/tasks/CH8.0c1.md`. Split from CH8.0c on 2026-12-09 (the user: "c1 diag, c2 sigs, c3 RCR (Recommended)");
   signed off at its plan: "node depends on num-complex (Recommended)", "Once per node (Recommended)".
-- [ ] **CH8.0c2 The coarse levels' signatures per node.** A coarse level's source signatures of the diagonal form
-  formed once per node (CH4.1b's question 1), in a window the node's ranks write in disjoint ranges at every
-  evaluation (`docs/design/node-tables.md` §7: a second window type in `tetraleaf-node`, each rank's share then
-  `MPI_Win_sync` and the node's barrier before any rank reads), the signature budget per node for them. *Done when:*
-  as CH8.0b's, and the form kept on W1 at kD = 1000's levels 2–3 at 40 × 1 (bound by the signatures' scratch), or the
-  report shows the per-evaluation barrier costs more than the form saves there and the signatures stay per rank, as
-  a question for sign-off. Also: with the same window, the diagonal tables of CH8.0c1 filled by the node's ranks in
-  parallel (each a share of the (class, ring) parts; the leader alone builds them serially, about 10 s at 40 × 1 on
-  Kathleen, CH4.3b2c §8), measured, adopted or left with the reason. *Needs:* CH8.0c1. *Machines:* Kathleen, locust.
+- [ ] **CH8.0c2a The coarse levels' signatures per node.** Split from CH8.0c2 on 2026-12-09 (the user: "c2a sigs, c2b
+  fill (Recommended)"). Under `NodeTables::PerNode` every diagonal level's source signatures formed once per node: the
+  node's union of the sources with a diagonal pair, by key, each formed by one rank of the node that holds its multipole
+  (balanced by count, fixed at build from the final plan), in a writable window of `tetraleaf-node` (`NodeBuffer`: each
+  rank's own segment, a collective write of two barriers, reads through a borrowed counted guard; the user: "NodeBuffer as
+  proposed (Recommended)"), a doc-hidden setting keeping them per rank for the measurement (the user: "Every diag level,
+  balanced (Recommended)"); a level takes the form where its conversions and the node's signatures fit the signature budget
+  per node undivided and the rank's own scratch its share (the user: "Conversions + sigs per node (Recommended)").
+  *Done when:* as CH8.0b's (bit for bit at 1, 2 and 4 ranks in CI and at 40 ranks per node on Kathleen), and the form kept
+  on W1 at kD = 1000's levels 2–3 at 40 × 1 (bound by the signatures' scratch), or the report shows the per-evaluation
+  barrier costs more than the form saves there and the signatures stay per rank, as a question for sign-off.
+  *Needs:* CH8.0c1. *Machines:* Kathleen.
+- [ ] **CH8.0c2b The diagonal tables filled in parallel on the node.** The diagonal tables of CH8.0c1 filled by the
+  node's ranks in parallel with CH8.0c2a's window type (each a share of the (class, ring) parts; the leader alone builds
+  them serially, about 10 s at 40 × 1 on Kathleen, CH4.3b2c §8), measured, adopted or left with the reason. *Done when:*
+  the tables bit for bit the leader's build at 1, 2 and 4 ranks (CI) and at 40 ranks per node on Kathleen; the build's
+  seconds at 40 × 1 against the leader's. *Needs:* CH8.0c2a. *Machines:* Kathleen.
 - [ ] **CH8.0c3 The RCR tables per node.** The RCR tables (the translations, the M2L tables, the octants' and M2L's
   y-blocks) in node windows under the same option, the block budget per node; their bytes per level at 40 × 1 measured
   first, and the task closed with the measurement as the reason if they are small (as CH8.0b left the exponential
@@ -1230,7 +1238,7 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   settings and cases where they bind (`--m2l batched` and `dense`, W3, and Auto where it takes Batched, as the sphere at
   kD = 30 on AVX-512), and the default proposed weighs each family's window by where the defaults run it. Also (CH8.0c1):
   with a table store the leader keeps its private diagonal tables in the store beside the window (about twice the bytes it
-  reports); the resident memory shows it. *Needs:* CH8.0c1, CH8.0c2, CH8.0c3. *Machines:* Kathleen, locust. *Sign-off:* the default.
+  reports); the resident memory shows it. *Needs:* CH8.0c1, CH8.0c2a, CH8.0c2b, CH8.0c3. *Machines:* Kathleen, locust. *Sign-off:* the default.
 - [ ] **CH8.1 Byte cap for the replicated top; exchange of the high-frequency levels.**
   *Done when:* bit for bit the one-rank output on P ranks; memory per rank and per node
   bounded. *Needs:* CH4.4, CHA.7. *Machines:* Kathleen.
