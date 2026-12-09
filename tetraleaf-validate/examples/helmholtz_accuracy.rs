@@ -58,8 +58,10 @@
 //!   `--dense-budget MB` the dense, class or batched tables' bytes per rank (default
 //!   1024 MiB); `--dense-node-budget MB|max` their bytes per node (default the library's 8 GiB,
 //!   `max` none; Helmholtz CH8.0b) and `--node-tables rank|node` where they live (default `rank`,
-//!   the library's; `node` one copy per node, the column "M2L" then ending `/node <MB>` with the
-//!   largest rank's bytes of them). The column "M2L" names the levels with tables and their MB. Also (Helmholtz
+//!   the library's; `node` one copy per node of these tables and, since Helmholtz CH8.0c1, of the
+//!   diagonal form's, the column "M2L" then ending `/node <MB>` with the largest rank's bytes of
+//!   them). The column "M2L" names the levels with tables and their MB, and ends with
+//!   `; diagonal <MB> MB` (and `/node <MB>`) where the diagonal form holds tables. Also (Helmholtz
 //!   CH3.2d) `auto`, the rule per level at the rule's crossover, `auto:<d>` at the crossover
 //!   d, and `sweep`: Auto at every crossover that chooses differently, from Batched on every
 //!   level that fits (crossover ∞) down to Rotation on every level (one below the smallest
@@ -947,8 +949,26 @@ fn arguments() -> Arguments {
 /// `batched-fused l…` with the levels that ran the setting's tables and their MB; under
 /// Auto prefixed with `auto ≤ d: ` (`∞` for no bound; `auto ≤ d, pw ≥ e: ` with waves,
 /// whose levels follow as `; planewave l:iq…` with the waves buffer's MB, chunks, level calls
-/// and waves computed); `planewave l:iq…` with each level's precision, its MB, and the same.
+/// and waves computed); `planewave l:iq…` with each level's precision, its MB, and the same. A
+/// row with the diagonal form's tables ends with `; diagonal <MB> MB` (Helmholtz CH8.0c1), and
+/// under `--node-tables node` with `/node <MB>`, the largest rank's bytes of them.
 fn m2l_string(row: &Row) -> String {
+    let tables = m2l_tables_string(row);
+    if row.diagonal_table_bytes == 0 {
+        return tables;
+    }
+    let node = match row.node_tables {
+        NodeTables::PerRank => String::new(),
+        NodeTables::PerNode => format!("/node {:.0}", row.diagonal_bytes_on_rank as f64 / 1e6),
+    };
+    format!(
+        "{tables}; diagonal {:.0} MB{node}",
+        row.diagonal_table_bytes as f64 / 1e6
+    )
+}
+
+/// [`m2l_string`] without the diagonal form's tables.
+fn m2l_tables_string(row: &Row) -> String {
     if row.m2l == HelmholtzM2l::PlaneWave {
         let levels: Vec<String> = (0..row.plane_wave.len())
             .filter_map(|l| Some(format!("{l}:i{}", row.plane_wave[l]?.iprec())))

@@ -1197,6 +1197,13 @@ pub struct Row {
     /// (`HelmholtzOperator::matrix_bytes_on_rank`; Helmholtz CH8.0b): under
     /// [`NodeTables::PerNode`] a node leader's copy.
     pub matrix_bytes_on_rank: usize,
+    /// The diagonal form's tables' bytes (its transfer functions and conversions), the largest
+    /// rank's (`HelmholtzOperator::diagonal_table_bytes`; Helmholtz CH8.0c1).
+    pub diagonal_table_bytes: usize,
+    /// The diagonal form's tables' bytes that a rank allocated, the largest rank's
+    /// (`HelmholtzOperator::diagonal_bytes_on_rank`; Helmholtz CH8.0c1): under
+    /// [`NodeTables::PerNode`] a node leader's copy.
+    pub diagonal_bytes_on_rank: usize,
 }
 
 impl Row {
@@ -1986,6 +1993,18 @@ pub fn run_output<C: CommunicatorCollectives>(
         node_tables: fmm.node_tables(),
         matrix_bytes_on_rank: {
             let local = fmm.operator().matrix_bytes_on_rank() as u64;
+            let mut largest = 0u64;
+            comm.all_reduce_into(&local, &mut largest, SystemOperation::max());
+            largest as usize
+        },
+        diagonal_table_bytes: {
+            let local = fmm.operator().diagonal_table_bytes() as u64;
+            let mut largest = 0u64;
+            comm.all_reduce_into(&local, &mut largest, SystemOperation::max());
+            largest as usize
+        },
+        diagonal_bytes_on_rank: {
+            let local = fmm.operator().diagonal_bytes_on_rank() as u64;
             let mut largest = 0u64;
             comm.all_reduce_into(&local, &mut largest, SystemOperation::max());
             largest as usize
