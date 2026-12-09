@@ -142,8 +142,48 @@ old mtimes, CH8.0b):
   distinct ones share one range.
 - Leader memory: its private copy and the windows during the fill (one family at a time); CH8.0d measures.
 
+## As built (where the plan's names changed)
+- tetraleaf-tables: `DiagonalM2l::{class_len_for, from_shared, bytes_on_rank}`; `Conversions::{values_len_for,
+  from_shared, legendre_values, phi_values, bytes_on_rank}`, its layout made by a private `ConversionLayout` that `new`
+  checks its own offsets against (`debug_assert_eq!`); `scratch_shape_without_tables` (planned as a form of
+  `scratch_shape`). `print_the_hashes` gained the diagonal form's tables (both builds, S → F and F → R), committed first,
+  so its before and after run on the branch.
+- tetraleaf-exec: `diagonal::select` replaced by `choose` (the levels and classes, `ChosenLevel`) and `build_level` /
+  `build_levels` (the tables), its only caller `select_tables_on`; `DiagonalLevel::from_tables`; the operator's
+  `with_diagonal_tables_budget`, `diagonal_tables_budget`, `diagonal_bytes_on_rank`, `diagonal_table_bytes`; the
+  module `operator_diagonal` (`diagonal`) visible to the `helmholtz` module for `node_tables`.
+- tetraleaf-validate: also `Case::diagonal_budget` and `--diagonal-budget MB|max` (the runs' `bits` stages need the
+  budget off on both sides; the harness had no option), `Row::{diagonal_table_bytes, diagonal_bytes_on_rank}`, the
+  column "M2L" carrying `; diagonal tables <MB> MB[/node <MB>]`, and the "Diagonal-form scratch" table following the
+  FMM's budget and, under `--node-tables node`, the rule per node (from the self-review: it counted the conversions per
+  rank under both settings).
+- The plan's MPI `check_diagonal_budget` became two checks: the rule itself in the operator test
+  `the_conversions_once_per_node` (exact sizes, no MPI: the budget at the floor without the conversions, with them, the
+  node's bytes one byte short) and the builder's wiring in `helmholtz_node`'s `check_diagonal_wiring` (the conversions'
+  budget passed under `PerNode` alone, undivided; the share over the ranks per node in both). An MPI check of the
+  levels at several ranks per node would need the agreed source counts, which the builder does not expose.
+
+## Results
+Report: `tetraleaf-validate/results/helmholtz-ch8-0c1.md`.
+- Bit for bit, per node against per rank at the same levels: `helmholtz_node` on the M6 at 1, 2, 4, 6 ranks and on
+  Kathleen at 2 nodes × 40 (job 690065, node-c11a-[064,112]; 690030 before failed the defaults case, vacuous on AVX-512,
+  fixed by naming the leaf size and the costs); a mutation (no transfer functions copied) failed both ranks.
+  `print_the_hashes` the same before and after (the diagonal form's two cases included).
+- Kathleen 40 × 1 and 1 × 40 (job 690029, node-c11a-112), W1 at kD = 500 and 1000, 10⁻⁶, the defaults: per node and
+  per rank take the same levels and give the same checksums at 40 × 1, with and without the signature budget, and
+  equal 1 × 40's where they take its levels. The diagonal tables: 130 MB per rank at kD = 500 (5.2 GB per node at
+  40 × 1, 130 MB with the tables per node), 38 MB at kD = 1000 under the budget, 499 MB without it (20.0 GB per node against
+  499 MB). The conversions once per node change no level there: kD = 1000's levels 2 and 3 stay off the form at 40 × 1,
+  bound by their source signatures (224 MiB and 400 MiB a rank against 205 MiB), not the conversions; the plan's
+  "Sizes" expected level 3 might come back (it estimated 7 ranks over from CH4.3b2c at p = 128; these runs measure 15 of
+  40 at p = 129). CH8.0c2's signatures are what binds; without the budget the evaluation at kD = 1000 took 18.0 s
+  against 49.9 s (single launches).
+- The diagonal tables' build: the leader alone builds them serially, as every rank did: 9.5 s per node against 9.9 s
+  per rank at kD = 500, 40 × 1 (single launches); the parallel fill is CH8.0c2's Also.
+- Checks: see the progress entry and the PR.
+
 ## Pending runs
-(filled at step 6)
+None.
 
 ## Open questions
 None open (the three of the plan signed off above).
