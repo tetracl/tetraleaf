@@ -48,7 +48,7 @@ mod window;
 use mpi::topology::SimpleCommunicator;
 use mpi::traits::Communicator;
 
-pub use window::{NodeWindow, Plain, WindowError, WindowRead};
+pub use window::{NodeWindow, Plain, SharedRead, WindowError, WindowRead};
 
 /// The ranks of one node: the communicator of `MPI_Comm_split_type(MPI_COMM_TYPE_SHARED)`
 /// (rsmpi's `split_shared`), whose ranks can share memory. Its ranks are ordered as in the

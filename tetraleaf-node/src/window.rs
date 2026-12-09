@@ -18,8 +18,9 @@
 //!    barrier, `MPI_Win_sync`: the leader's stores reach the memory before the barrier, and the other
 //!    ranks' loads after it see them (MPI-3.1 §11.7, the unified model's example of a shared window);
 //!    `MPI_Win_unlock_all`, so that no epoch stays open (`MPI_Finalize` never meets one).
-//! 5. Reads only, each through a guard ([`NodeWindow::read`], [`WindowRead`]) that hands out `&[T]`
-//!    for as long as it lives; nothing writes the window again.
+//! 5. Reads only, each through a guard ([`NodeWindow::read`], [`WindowRead`]; or the owned
+//!    [`NodeWindow::read_arc`], [`SharedRead`], Helmholtz CH8.0b) that hands out `&[T]` for as long as
+//!    it lives; nothing writes the window again.
 //! 6. The drop: `MPI_Win_free`, collective over the node, which returns on no rank before every rank
 //!    of the node has called it (MPI-3.1 §11.2.5), so the leader's memory outlives every reader's
 //!    slice, each of which borrows its own rank's window.
@@ -45,8 +46,8 @@ use std::fmt;
 use std::mem::{align_of, size_of};
 use std::ops::Deref;
 use std::ptr;
-use std::sync::Once;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Once};
 
 use mpi::collective::SystemOperation;
 use mpi::environment::{Threading, is_finalized, threading_support};
@@ -179,15 +180,54 @@ impl<T: Plain> NodeWindow<T> {
     /// aborts the process (module documentation, "Finalisation"): drop the guards, and the windows,
     /// before the MPI universe.
     pub fn read(&self) -> WindowRead<'_, T> {
-        READERS.fetch_add(1, Ordering::SeqCst);
-        if FINALISING.load(Ordering::SeqCst) {
-            READERS.fetch_sub(1, Ordering::SeqCst);
-            panic!(
-                "a NodeWindow is read after MPI_Finalize began, which frees its memory; drop the \
-                 windows before the MPI universe"
-            );
-        }
+        begin_read();
         WindowRead { window: self }
+    }
+
+    /// An owned guard: [`read`](Self::read)'s, holding the window by `Arc` rather than borrowing it,
+    /// so that a table can hold its values for as long as the table lives and read them with no
+    /// guard per call (Helmholtz CH8.0b). It counts as a live guard for its whole life: drop it, and
+    /// whatever holds it, before the MPI universe, or the finalisation aborts the process. The last
+    /// `Arc` of the window may be the guard's: dropping the guard then drops the window, a collective
+    /// over the node, on a thread that may call MPI.
+    ///
+    /// Panics if `MPI_Finalize` has begun.
+    pub fn read_arc(self: &Arc<Self>) -> SharedRead<T> {
+        begin_read();
+        SharedRead {
+            window: Arc::clone(self),
+        }
+    }
+
+    /// The window's values, for a guard's `deref` alone: the caller holds one count in [`READERS`]
+    /// taken by [`begin_read`] for at least as long as the slice lives.
+    fn counted_values(&self) -> &[T] {
+        if self.len == 0 {
+            return &[];
+        }
+        // SAFETY: `base` is the leader's memory, mapped into this process by MPI and checked in
+        // `allocate` (step 3) to hold `len * size_of::<T>()` bytes, aligned for `T`; every value was
+        // written before the barrier of step 4 (zeros, then `fill`) and nothing writes it after, so
+        // the slice is initialised and never aliased by a `&mut`. The two callers are the guards'
+        // `deref`s, whose slices borrow the guard: a `WindowRead` borrows the window, a `SharedRead`
+        // holds an `Arc` of it, so either way the slice ends before `MPI_Win_free` in the window's
+        // drop, and before any `MPI_Finalize`: the guard is counted in `READERS` and saw `FINALISING`
+        // unset after counting itself, so a finalisation begun since aborts the process in
+        // `on_finalize` before MPI frees the memory (module documentation, "Finalisation").
+        unsafe { std::slice::from_raw_parts(self.base, self.len) }
+    }
+}
+
+/// Counts a new guard in [`READERS`], then panics if the process is finalising (module
+/// documentation, "Finalisation"), uncounting it first.
+fn begin_read() {
+    READERS.fetch_add(1, Ordering::SeqCst);
+    if FINALISING.load(Ordering::SeqCst) {
+        READERS.fetch_sub(1, Ordering::SeqCst);
+        panic!(
+            "a NodeWindow is read after MPI_Finalize began, which frees its memory; drop the \
+             windows before the MPI universe"
+        );
     }
 }
 
@@ -201,19 +241,7 @@ impl<T: Plain> Deref for WindowRead<'_, T> {
     type Target = [T];
 
     fn deref(&self) -> &[T] {
-        let window = self.window;
-        if window.len == 0 {
-            return &[];
-        }
-        // SAFETY: `base` is the leader's memory, mapped into this process by MPI and checked in
-        // `allocate` (step 3) to hold `len * size_of::<T>()` bytes, aligned for `T`; every value was
-        // written before the barrier of step 4 (zeros, then `fill`) and nothing writes it after, so
-        // the slice is initialised and never aliased by a `&mut`. The slice borrows this guard, which
-        // borrows the window, so it ends before `MPI_Win_free` in the window's drop (which takes it
-        // mutably), and before any `MPI_Finalize`: the guard is counted in `READERS` and saw
-        // `FINALISING` unset after counting itself, so a finalisation begun since aborts the process
-        // in `on_finalize` before MPI frees the memory (module documentation, "Finalisation").
-        unsafe { std::slice::from_raw_parts(window.base, window.len) }
+        self.window.counted_values()
     }
 }
 
@@ -231,7 +259,44 @@ impl<T: Plain> fmt::Debug for WindowRead<'_, T> {
     }
 }
 
-/// The live [`WindowRead`] guards of the process.
+/// An owned read of a [`NodeWindow`] ([`NodeWindow::read_arc`]): its values as `&[T]` for as long as
+/// it lives, the window held by `Arc`. While one lives, `MPI_Finalize` aborts the process rather than
+/// free the window's memory.
+pub struct SharedRead<T: Plain> {
+    window: Arc<NodeWindow<T>>,
+}
+
+impl<T: Plain> SharedRead<T> {
+    /// The window it reads.
+    pub fn window(&self) -> &NodeWindow<T> {
+        &self.window
+    }
+}
+
+impl<T: Plain> Deref for SharedRead<T> {
+    type Target = [T];
+
+    fn deref(&self) -> &[T] {
+        self.window.counted_values()
+    }
+}
+
+impl<T: Plain> Drop for SharedRead<T> {
+    fn drop(&mut self) {
+        // Uncounted before the field's `Arc` drops, which may free the window.
+        READERS.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+impl<T: Plain> fmt::Debug for SharedRead<T> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SharedRead")
+            .field("window", &*self.window)
+            .finish()
+    }
+}
+
+/// The live guards of the process ([`WindowRead`] and [`SharedRead`]).
 static READERS: AtomicUsize = AtomicUsize::new(0);
 /// Set by [`on_finalize`] when `MPI_Finalize` begins.
 static FINALISING: AtomicBool = AtomicBool::new(false);
