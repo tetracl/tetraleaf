@@ -21,7 +21,8 @@
 //! levels): on the cube at kD = 40 + 2i, ε = 10⁻⁴ (rank 0 empty), Rotation with
 //! `HelmholtzDiagonal::Rule` by the direct and the interpolated build (two levels with the form, so
 //! the windows hold levels at offsets), in f32, at two threads, and the library's defaults (one
-//! level by the time rule): the same classes per level, every output bit for bit, the diagonal tables'
+//! level by the time rule; the leaf size and the rule's costs named, which read the machine class): the
+//! same classes per level, every output bit for bit, the diagonal tables'
 //! bytes, on a non-leader under a tenth of them (the offsets' maps and the conversions' layouts).
 //!
 //! The budget (`check_budget`): with a node budget that holds the finest level's tables once, the
@@ -44,8 +45,8 @@ use mpi::datatype::Equivalence;
 use mpi::topology::SimpleCommunicator;
 use mpi::traits::Communicator;
 use tetraleaf_exec::helmholtz::{
-    ChargeKind, Charges, Degrees, HelmholtzDiagonal, HelmholtzFmmBuilder, HelmholtzFmmError,
-    HelmholtzM2l, NodeTables, Output, Wavenumber,
+    ChargeKind, Charges, DIAGONAL_COSTS_NEON, Degrees, HelmholtzDiagonal, HelmholtzFmmBuilder,
+    HelmholtzFmmError, HelmholtzM2l, NodeTables, Output, Wavenumber,
 };
 use tetraleaf_exec::operator::SimdScalar;
 use tetraleaf_math::RealScalar;
@@ -104,14 +105,18 @@ fn diagonal_scenario() -> Scenario {
     }
 }
 
-/// The library's defaults for `scenario` (its wavenumber, tolerance, charges, gradients and domain
-/// alone).
+/// The library's defaults for `scenario` (its wavenumber, tolerance, charges, gradients and domain),
+/// with what reads the machine class named, so that the levels are the same on every machine: 32
+/// points per leaf (AVX-512's default leaves left this cube two levels at 80 ranks on Kathleen, job
+/// 690030, and no level with the form) and the form's time rule by NEON's costs.
 fn library_builder(scenario: &Scenario) -> HelmholtzFmmBuilder {
     let k = Wavenumber::new(scenario.k.0, scenario.k.1).unwrap();
     HelmholtzFmmBuilder::new(k, scenario.degrees.clone())
         .charges(scenario.charges)
         .gradients(scenario.gradients)
         .domain(PhysicalBox::new([0.0, 0.0, 0.0, 1.0, 1.0, 1.0]))
+        .max_points_per_leaf(32)
+        .diagonal_costs(Some(DIAGONAL_COSTS_NEON))
 }
 
 /// Builds and evaluates at T, the charges rounded to T.

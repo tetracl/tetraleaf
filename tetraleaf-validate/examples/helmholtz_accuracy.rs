@@ -2477,9 +2477,11 @@ fn main() {
             "Per level with V pairs, as if every V pair ran the diagonal form (Helmholtz CH4.1b; \
              `scratch_shape` in f64 at the level's degree and the run's threads): the most \
              targets with a V row and distinct V sources on one rank, the rank's budget (8 GiB \
-             per node over the ranks per node), the most MiB of a rank's source signatures and \
-             of its whole scratch (among the ranks that fit), the fewest targets per chunk, the \
-             most chunks, and the ranks whose scratch does not fit (RCR there)."
+             per node over the ranks per node by default, `--diagonal-budget`), the most MiB of a \
+             rank's source signatures and of its whole scratch (among the ranks that fit; under \
+             `--node-tables node` without the conversions, which count once per node, Helmholtz \
+             CH8.0c1), the fewest targets per chunk, the most chunks, and the ranks whose scratch \
+             does not fit (RCR there)."
         );
         println!();
         println!(
