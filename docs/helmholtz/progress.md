@@ -7329,3 +7329,29 @@ request, using this template:
   Laplace's moved to CHA.7 (the user: "Defer the merge to CHA.7 (Recommended)"), an Also on CHA.7.
 - Laplace: not touched (no Laplace file in the diff).
 - Follow-ups: CHA.7a2 (roadmap), next.
+
+## 2026-12-09: CHA.7a2 `HelmholtzFmmBuilder::build` in named steps
+- Done: `build` (923 lines) cut into eleven crate-private steps in `helmholtz/fmm/build.rs`, in its order:
+  `agree_settings`, `tree`, `routes`, `levels`, `near_prices`, `first_plan` (on `plan_on`, which both second plans
+  share), `plan_shapes`, `operator`, `yukawa_chosen`, `tables`, `replan_after`; `build` now 129 lines (the clock,
+  the steps, the evaluator, the coordinates, the `HelmholtzFmm`). Statements kept as written, each collective in
+  its order on every rank; the closures became step fields and methods (`wave_degree` a vector, computed once);
+  two helpers (`reduced`, `summed_v_shapes`). No public item changed. Review 2026-11-24, L1; CHA.7a done.
+  Record `docs/helmholtz/tasks/CHA.7a2.md` ("Results").
+- Tests: none new (no value changes). `helmholtz_accuracy`'s checksums against `main`'s binary
+  (`tools/helmholtz/cha-7a2-runs.sh`, `cha-7a2-compare.py`; W1 real k under the defaults and the near rules
+  off and on, the V rule after the plan, Yukawa with Chosen and pruning, complex k, W2 constant and W3):
+  every cell but the times and memory equal, the M6 at 1 and 2 ranks × 1 and 2 threads (18 outputs, 78,246
+  cells) and Kathleen at 1 × 40 and 40 × 1 (job 689757, 18 outputs, 39,140 cells), with both second plans and
+  the pruning firing on each machine.
+- Checks (the M6, load 20–42 from these runs and other work): fmt; Clippy default, `--examples`, workspace all
+  targets, tetraleaf-exec all targets with `rustfft`; docs `-D warnings`; at opt-level 1 `cargo test` (1,593
+  passed) and `--workspace` (1,637); `run-mpi-tests.sh` at 2 and 4 ranks, every executable passed (`mpi_exec`,
+  `helmholtz_m2l` and `helmholtz_yukawa` at 4 ranks timed out at the script's default 300 s under that load and
+  passed on a rerun with `RUN_TIMEOUT=1800`: 168, 157 and 142 s); `shellcheck` on the runs script. No test
+  added, so no debug-time figure. Self-review by a subagent: no bit difference; the comparison's two gaps
+  (Chosen's second plans uncounted, the cost models' columns skipped) closed.
+- Decisions: none (the file and the deferral to CHA.7 signed off at CHA.7a1's plan).
+- Laplace: not touched (no Laplace file in the diff).
+- Follow-ups: an Also on CHA.10 (`helmholtz_accuracy`'s oracle lines in one write: Open MPI 5 spliced them
+  into 7 of 18 outputs on the M6). Next: H8 (item 21), CH8.0 first.

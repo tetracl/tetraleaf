@@ -48,19 +48,24 @@ behaviour or default changes, no public item removed.
   5. `near_prices` (before the plan): the leaf counts' exchange, the cost models, the W/X crossovers, the
      raised levels, the V crossovers and, under `PerBox`, the raised levels' shapes and crossovers;
      returns `NearPrices` (with `leaf_pair` and the V rule's closures as methods);
-  6. `plan_on` (free function): `Plan::with_rules_on` with the near rule and empty-box rule built from
-     its inputs, used by the first plan and both second plans (three copies today);
+  6. `first_plan`, on `plan_on` (a free function): `Plan::with_rules_on` with the near rule and
+     empty-box rule built from its inputs, used by the first plan and both second plans (three copies
+     until now);
   7. `plan_shapes` (after the plan): Auto's level shapes, m*, the dense budget, `PlanBuffers`, the
      diagonal shapes, the occupied level and the pruned levels;
   8. `operator` (the operator's settings, the long setter chain);
-  9. `yukawa_chosen` (`YukawaVPrice::Chosen`'s replan);
+  9. `yukawa_chosen` (`YukawaVPrice::Chosen`'s replan; returns the operator, the plan and `Chosen`, the
+     crossovers and grouping the plan was built on);
   10. `tables` (the range check, `build_tables`, the φ step's agreement, the degrees run at);
-  11. `v_after_plan` (the V rule after the plan and its second plan);
+  11. `replan_after` (the V rule after the plan and its second plan; named so, not `v_after_plan`,
+      which is the builder's setter);
   12. `build` itself in `fmm.rs`: the steps in order, the clock and timings, the evaluator, the load and
       the `HelmholtzFmm`.
   The closures `wave_degree`, `leaf_pairs`, `raised_price`, `wave_counts_of` become fields or methods of
   the step structs (`wave_degree` a `Vec` computed once: it is a pure function of the agreed settings, and
-  `build` already evaluates it on every level).
+  `build` already evaluates it on every level). Two helpers: `reduced` (an element-wise all-reduce into a
+  new vector, the pattern `build` repeated a dozen times) and `summed_v_shapes` (the raised levels'
+  shapes summed, twice in `build`).
 - `fmm.rs`: `build` under 200 lines; `lap` and `agree` stay (both used by the steps, through `super::`);
   module docs "Build": one sentence naming `build.rs` as where the steps live (plain text: private).
 - `tetraleaf-exec/CLAUDE.md`'s map: `fmm/build.rs`.
@@ -79,17 +84,19 @@ No new test: the change moves statements between functions, no value. The proof:
   built into its own target directory): `helmholtz_accuracy` in release, the same launches on both
   binaries, every table cell but the times and memory compared by `tools/helmholtz/cha-7a2-compare.py`
   (on `common.py`'s `tables`). Stages:
-  - `real`: W1 at kD 30, 100, 300, ε 10⁻³, 10⁻⁶, 10⁻⁸, under the library's defaults named (`DEFAULTS`:
-    `--m2l auto-pw --diagonal auto --diagonal-build interpolated --near-v cost --near-wx cost --pruning
-    default`, as `tools/helmholtz/ch2-2b3b-runs.sh` names them; `PerBox`: raised levels at 10⁻⁸), and
-    `--m2l rotation,auto` with `--near-v off,cost --near-wx off,cost --empty-boxes off,on`;
+  - `real` and `real300`: W1 at kD 30, 100 and at 300, ε 10⁻³, 10⁻⁶, 10⁻⁸, under the library's defaults
+    named (`DEFAULTS`: `--m2l auto-pw --diagonal auto --diagonal-build interpolated --near-v cost
+    --near-wx cost --pruning default`, as `tools/helmholtz/ch2-2b3b-runs.sh` names them; `PerBox`: raised
+    levels at 10⁻⁸); `rules`: W1 at kD 30, 100, `--m2l rotation,auto` with `--near-v off,cost
+    --near-wx off,cost --empty-boxes off,on`;
   - `after`: W1 at kD 100, 300 under the defaults with `--v-after-plan off,taken,all` and
     `--v-raised pair,box` (the after-plan second plan);
-  - `yukawa`: Yukawa (`--kd 0 --kim 30,100,300`), the defaults with `--yukawa-v before,chosen` and
+  - `yukawa`: Yukawa (`--kd 0 --kim 30,100,300` on `w1:100000`, real charges), the defaults with `--yukawa-v before,chosen` and
     `--pruning off,default` (Chosen's replan, pruning);
-  - `complex`: complex k (kD 100 with Im kD 10, 100; kD 300 with Im kD 30), the defaults with
-    `--pruning off,default`;
-  - `trees`: W2 (`w2:20000`, constant density) and W3 (`w3:20000`) at kD 100, 300 under the defaults.
+  - `complex` (`complex` and `complex300`): complex k on `w1:100000` (kD 100 with Im kD 10, 100; kD 300
+    with Im kD 30), the defaults with `--pruning off,default`;
+  - `trees` (`w2` and `w3`): W2 (`w2:20000`, constant density) and W3 (`w3:20000`) at kD 100, 300 under
+    the defaults, ε 10⁻³, 10⁻⁶.
   On the M6 at 1 and 2 ranks × 1 and 2 threads (not a timing run); on Kathleen (AVX-512, x86's 256-point
   leaves and costs) at 1 × 40 and 40 × 1 in one `run.sbatch` job each for `main` and the branch.
   Each stage's rows show that its setting fired (the "replanned", Chosen and pruned columns), or the
@@ -122,7 +129,35 @@ script; `common.py selftest`.
   moves only (expressions kept as written), the checksums, the MPI list.
 
 ## Pending runs
-None yet.
+None.
 
 ## Open questions
 None.
+
+## Results
+- `build`: 923 → 129 lines (`helmholtz/fmm.rs` 2,927 → 2,129); `helmholtz/fmm/build.rs` 1,279 lines (the eleven
+  steps, five structs and three helpers, formatted). No public item changed; the three intra-doc links of
+  `fmm.rs` that resolved through imports the steps took (`min_leaf_level`, `diagonal_costs`, `pruned_levels`)
+  name their items by path. One difference in memory, not in values: the first plan's `PlanBuffers` is dropped
+  when the operator has its settings, not when `build` returns.
+- Checksums (`tools/helmholtz/cha-7a2-runs.sh`, `cha-7a2-compare.py`; `main` at 5374aed2 against the branch, its
+  code at 614bea74, unchanged since but for doc comments):
+  - The M6 (NEON), 1 rank and 2 ranks, threads 1 and 2 in each launch: 18 outputs of 18 equal, 4,962 rows, 78,246
+    cells; the V rule after the plan replanned in 48 cells (`after`), Chosen's second plan in 432 rows
+    (`/vchosen2`, `yukawa`); pruning pruned a level in 36 of 72 Yukawa rows and 14 of 36 complex-k rows per
+    rank count. Raw outputs `~/projects/fmm-archive/m6/cha-7a2/` (`compare.txt`).
+  - Kathleen (AVX-512, job 689757, node-c11a-033, 14.5 min; both binaries built in the job), 1 × 40 and 40 × 1:
+    18 of 18 equal, 2,482 rows, 39,140 cells; 22 cells replanned after the plan, 216 rows of Chosen's second
+    plan; pruning in 18 of 36 Yukawa and 6 of 18 complex-k rows per rank count. Raw outputs
+    `~/projects/fmm-archive/kathleen/runs/cha-7a2/`.
+  - On the M6, 7 of the first 18 output pairs did not compare: Open MPI 5's launcher spliced the oracle's
+    `eprintln!` line into a stdout table (CH5.3's defect, in `helmholtz_accuracy`), at 1 rank under `mpirun`
+    and at 2. Their intact rows were equal. The script now runs one rank as a singleton and has several
+    ranks write their stderr to the `.err` file themselves; the ten launches of the affected stages were
+    rerun on both binaries (the spliced files kept in `spliced/`). The harness's fix: an Also on CHA.10.
+- Self-review (a subagent on the plan, the roadmap line, §2 and the branch): no bit difference found
+  (every collective, early return, parent cache, plan drop and stored field checked against `main`'s
+  `build`); its two blocking points were the runs (then pending) and that the comparison did not count
+  Chosen's second plans (it now counts `/vchosen2` cells, and the cost models' `model … s` columns are
+  compared, no longer skipped as times).
+- Checks: in the progress entry.
