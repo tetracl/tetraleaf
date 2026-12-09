@@ -12,7 +12,8 @@
 //! one-rank FMM (`check_one_rank`) for the per-node f64 runs. The cases: Dense, Classes and Batched on
 //! the cube at kD = 1 (complex charges, gradients; two levels of tables, so a window holds levels at
 //! offsets), Dense at f32 there, Dense at two threads, the library's Auto (`default_builder`) on that
-//! cube (a Batched level) and on the sphere at kD = 30 (the waves and no matrix level: no window), and
+//! cube (a Batched level) and on the sphere at kD = 30 (the waves; on NEON no matrix level, so no window,
+//! on AVX-512 also a Batched level), and
 //! Yukawa's one-plane tables (Dense and Batched on the κD = 1 cube, rank 0 empty).
 //!
 //! The budget (`check_budget`): with a node budget that holds the finest level's tables once, the
@@ -357,9 +358,9 @@ fn helmholtz_node() {
         &node,
         &comm,
     );
-    // The waves alone, no level of a matrix family: no window, every rank alike.
+    // The waves (and on AVX-512 a Batched level, by its crossover; on NEON none, so no window).
     check_case::<f64>(
-        "sphere kD = 30, the library's Auto (the waves, no window)",
+        "sphere kD = 30, the library's Auto (the waves)",
         &sphere,
         default_builder(&sphere),
         &[HelmholtzM2l::PlaneWave],

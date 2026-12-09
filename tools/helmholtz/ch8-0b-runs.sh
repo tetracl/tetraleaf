@@ -14,6 +14,11 @@
 #   bits-rank     per rank with `--dense-node-budget max`: the per-rank budget alone, the levels of
 #                 levels-node
 #   bits-node     per node with `--dense-node-budget max`: bit for bit bits-rank (and levels-node)
+#   eps-rank, eps-node   the defaults at ε 10⁻³ and 10⁻⁸ per rank and per node: where Auto takes matrix
+#                 levels (at 10⁻⁶ on AVX-512 it took none, job 689962)
+#   batched-levels-rank, batched-levels-node, batched-bits-rank, batched-bits-node
+#                 as the four above with `--m2l batched` (Batched on every level its budget admits, the
+#                 others RCR with the diagonal form): the windows exercised and the budget binding
 # TIMEOUT per launch (default 3600 s), DRY_RUN (print the launches only).
 set -u
 bin=$1
@@ -48,6 +53,10 @@ DEFAULTS=(--near-v cost --near-wx cost --m2l auto-pw --diagonal auto --diagonal-
     --pruning default)
 # shellcheck disable=SC2054 # the commas are the binary's list separators
 CASE=(--workload w1 --kd 100,500 --eps 1e-6)
+# shellcheck disable=SC2054 # the commas are the binary's list separators
+EPS=(--workload w1 --kd 100,500 --eps 1e-3,1e-8)
+BATCHED=(--near-v cost --near-wx cost --m2l batched --diagonal auto --diagonal-build interpolated
+    --pruning default)
 
 # `record <stage> <arguments…>`: one launch of the binary under the timeout.
 record() {
@@ -76,6 +85,16 @@ for stage in "$@"; do
             ;;
         bits-node)
             record "$stage" "${CASE[@]}" "${DEFAULTS[@]}" --dense-node-budget max --node-tables node
+            ;;
+        eps-rank) record "$stage" "${EPS[@]}" "${DEFAULTS[@]}" --node-tables rank ;;
+        eps-node) record "$stage" "${EPS[@]}" "${DEFAULTS[@]}" --node-tables node ;;
+        batched-levels-rank) record "$stage" "${CASE[@]}" "${BATCHED[@]}" --node-tables rank ;;
+        batched-levels-node) record "$stage" "${CASE[@]}" "${BATCHED[@]}" --node-tables node ;;
+        batched-bits-rank)
+            record "$stage" "${CASE[@]}" "${BATCHED[@]}" --dense-node-budget max --node-tables rank
+            ;;
+        batched-bits-node)
+            record "$stage" "${CASE[@]}" "${BATCHED[@]}" --dense-node-budget max --node-tables node
             ;;
         *)
             echo "unknown stage $stage" >&2
