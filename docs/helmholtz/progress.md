@@ -7444,7 +7444,12 @@ request, using this template:
   copied, both ranks fail. Kathleen 40 × 1 and 1 × 40 on W1 at kD = 500, 1000, 10⁻⁶ (job 690029): per node = per rank
   = 1 × 40 bit for bit at the same levels; 130 MB and 499 MB per node against 5.2 and 20.0 GB; no level changed (kD =
   1000's levels 2–3 bound by their signatures, 224 and 400 MiB a rank against 205 MiB).
-- Checks: CHECKS
+- Checks: the M6 (load 2–4): fmt; Clippy default, `--examples`, workspace all targets; docs `-D warnings`;
+  `cargo deny --locked check licenses`; no `fftw-sys` or rustfft in the default graph; at opt-level 1 `cargo test` (1,608
+  passed) and `--workspace` (1,652); `run-mpi-tests.sh` at 2 and 4 ranks, all 17 executables passed (`helmholtz_node` 6.9
+  and 4.5 s); `helmholtz_node` and `node_window` at 1, 2, 4, 6; `print_the_hashes` equal before and after. Debug time of
+  `helmholtz_node` at one rank, opt-level 0: 70.4 s (load 3–4), above tetraleaf-exec's minute (CH8.0b: 42.4 s), flagged
+  in the PR. Self-review by a subagent: no code defect; the builder's wiring check added, stale docs fixed.
 - Decisions: at the plan, 2026-12-09, all as recommended: the split; tetraleaf-node depends on num-complex (the user:
   "node depends on num-complex (Recommended)"); the conversions once per node (the user: "Once per node
   (Recommended)"). No question for sign-off.

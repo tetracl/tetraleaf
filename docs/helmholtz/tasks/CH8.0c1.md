@@ -180,7 +180,12 @@ Report: `tetraleaf-validate/results/helmholtz-ch8-0c1.md`.
   against 49.9 s (single launches).
 - The diagonal tables' build: the leader alone builds them serially, as every rank did: 9.5 s per node against 9.9 s
   per rank at kD = 500, 40 × 1 (single launches); the parallel fill is CH8.0c2's Also.
-- Checks: see the progress entry and the PR.
+- Checks: the M6 (load 2–4): fmt; Clippy default, `--examples`, workspace all targets; docs `-D warnings`;
+  `cargo deny --locked check licenses`; no `fftw-sys` or rustfft in the default graph; at opt-level 1 `cargo test` (1,608
+  passed) and `--workspace` (1,652); `run-mpi-tests.sh` at 2 and 4 ranks, all 17 executables passed (`helmholtz_node` 6.9
+  and 4.5 s); `helmholtz_node` and `node_window` at 1, 2, 4, 6; `print_the_hashes` equal before and after. Debug time of
+  `helmholtz_node` at one rank, opt-level 0: 70.4 s (load 3–4), above tetraleaf-exec's minute (CH8.0b: 42.4 s), flagged
+  in the PR. Self-review by a subagent: no code defect; the builder's wiring check added, stale docs fixed.
 
 ## Pending runs
 None.
