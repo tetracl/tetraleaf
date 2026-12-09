@@ -24,7 +24,8 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
 - `helmholtz`: `Wavenumber` and the leaf rule (`mod.rs`), `degree`, `densities`, `operator` (with the
   private `operator_plane_wave.rs`, `operator_rcr.rs`, `operator_diagonal.rs`, `operator_phi.rs`,
   `operator_yukawa.rs`, `batched.rs`), `fmm` (with the private `costs.rs`, the near rules' cost models and
-  crossovers, re-exported, and `near.rs`, the V rule's counting; CHA.7a1), `pruning`.
+  crossovers, re-exported, and `near.rs`, the V rule's counting; CHA.7a1; and `fmm/build.rs`, the steps
+  of `HelmholtzFmmBuilder::build`, CHA.7a2), `pruning`.
 
 ## Rules for every path
 - Read docs/CONVENTIONS.md before changing any formula; never change a convention here. Box geometry

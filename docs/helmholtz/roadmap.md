@@ -7,11 +7,11 @@ Progress is logged in `docs/helmholtz/progress.md`; each task's plan is
 `docs/helmholtz/tasks/<ID>.md`; each milestone's gate report is
 `docs/helmholtz/gates/<milestone>.md`.
 
-Status (2026-12-08, CHA.7a1): **H1, H2, H3, H4, H5 and H6 closed** (`docs/helmholtz/gates/H1.md`,
+Status (2026-12-09, CHA.7a2): **H1, H2, H3, H4, H5 and H6 closed** (`docs/helmholtz/gates/H1.md`,
 2026-11-19; `gates/H2.md`, 2026-12-04; `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H5.md`,
-2026-12-08, review `docs/reviews/2026-12-08-H5.md`; `gates/H6.md`, 2026-11-12). CHA.15 (item 19) done; CHA.7a (item 20)
-split into CHA.7a1 and CHA.7a2, and CHA.7a1 done: the near rules' cost models and the V rule's counting out of
-`helmholtz/fmm.rs` as pure moves. Next: CHA.7a2 (`build` in named steps), then H8 (item 21) and H7 (item 22).
+2026-12-08, review `docs/reviews/2026-12-08-H5.md`; `gates/H6.md`, 2026-11-12). CHA.15 (item 19) and CHA.7a (item 20,
+CHA.7a1 and CHA.7a2) done: `HelmholtzFmmBuilder::build` in named steps in `helmholtz/fmm/build.rs` (923 → 129
+lines), every output bit for bit on the M6 and Kathleen. Next: H8 (item 21, CH8.0 first), then H7 (item 22).
 Eight H4 tasks stay open off the list, and so do CH4.9c, CH6.1i, CH2.3e, CH2.3g, CH2.3h, CH2.1d3d and CH2.1d3c3. The project was renamed tetraleaf on 2026-11-21. HR, H0, H7, H8
 and H9 are open; of H0, CH0.4, CH0.6 and CH0.9
 are done, and of H7, CH7.5a–c. The history of this line until H6.G is in
@@ -26,7 +26,7 @@ until CH4.9a2b in `git show 9401720:docs/helmholtz/roadmap.md`; until CH4.9b1 in
 c2ccf51:docs/helmholtz/roadmap.md`; until CH4.9b2 in `git show 2a65aa1:docs/helmholtz/roadmap.md`;
 until CH2.1a in `git show 72bcf40:docs/helmholtz/roadmap.md`; until CH2.1b in `git show
 2413c5b:docs/helmholtz/roadmap.md`; until CH2.1c in `git show b8d37fc:docs/helmholtz/roadmap.md`; until CH2.1e in `git show
-4f8027d:docs/helmholtz/roadmap.md`; until CH2.2a in `git show 49208e4:docs/helmholtz/roadmap.md`; until CH2.2b1 in `git show 63a7a4f:docs/helmholtz/roadmap.md`; until CH2.2b2 in `git show f47d676:docs/helmholtz/roadmap.md`; until CH2.2b3a in `git show 98ca266:docs/helmholtz/roadmap.md`; until CH2.2b3b in `git show 40814db:docs/helmholtz/roadmap.md`; until CH2.2c in `git show 394d928:docs/helmholtz/roadmap.md`; until CH2.3a in `git show 147fb28:docs/helmholtz/roadmap.md`; until CH2.3b in `git show 2f38ccf:docs/helmholtz/roadmap.md`; until CH2.1d2 in `git show db87412:docs/helmholtz/roadmap.md`; until CH2.1d3b in `git show 2d79dff:docs/helmholtz/roadmap.md`; until CH2.1d3c1 in `git show 81bd0c6:docs/helmholtz/roadmap.md`; until CH2.1d3c2 in `git show 78368d2:docs/helmholtz/roadmap.md`; until CH2.5 in `git show 3991d9d5:docs/helmholtz/roadmap.md`; until H2.G in `git show 719be362:docs/helmholtz/roadmap.md`; until CHA.9a1 in `git show 31163a28:docs/helmholtz/roadmap.md`; until CHA.9a2 in `git show 340c8665:docs/helmholtz/roadmap.md`; until CHA.9a3 in `git show c5331c30:docs/helmholtz/roadmap.md`; until CHA.8a in `git show f36be06c:docs/helmholtz/roadmap.md`; until CH2.3f1 in `git show 7b0c8156:docs/helmholtz/roadmap.md`; until CH5.1a in `git show 6fa469bf:docs/helmholtz/roadmap.md`; until CH5.1c1 in `git show 49ca355b:docs/helmholtz/roadmap.md`; until CH5.1c2 in `git show 1b4208ab:docs/helmholtz/roadmap.md`; until CH5.3 in `git show c4b8e7d2:docs/helmholtz/roadmap.md`; until the H5 gate in `git show 4c1d3422:docs/helmholtz/roadmap.md`; until CH5.4b2 in `git show 989f3bb1:docs/helmholtz/roadmap.md`; until the H5 gate's second run in `git show 3b4a1554:docs/helmholtz/roadmap.md`; until CHA.15 in `git show 6b26aff1:docs/helmholtz/roadmap.md`; until CHA.7a1 in `git show a158ea44:docs/helmholtz/roadmap.md`.
+4f8027d:docs/helmholtz/roadmap.md`; until CH2.2a in `git show 49208e4:docs/helmholtz/roadmap.md`; until CH2.2b1 in `git show 63a7a4f:docs/helmholtz/roadmap.md`; until CH2.2b2 in `git show f47d676:docs/helmholtz/roadmap.md`; until CH2.2b3a in `git show 98ca266:docs/helmholtz/roadmap.md`; until CH2.2b3b in `git show 40814db:docs/helmholtz/roadmap.md`; until CH2.2c in `git show 394d928:docs/helmholtz/roadmap.md`; until CH2.3a in `git show 147fb28:docs/helmholtz/roadmap.md`; until CH2.3b in `git show 2f38ccf:docs/helmholtz/roadmap.md`; until CH2.1d2 in `git show db87412:docs/helmholtz/roadmap.md`; until CH2.1d3b in `git show 2d79dff:docs/helmholtz/roadmap.md`; until CH2.1d3c1 in `git show 81bd0c6:docs/helmholtz/roadmap.md`; until CH2.1d3c2 in `git show 78368d2:docs/helmholtz/roadmap.md`; until CH2.5 in `git show 3991d9d5:docs/helmholtz/roadmap.md`; until H2.G in `git show 719be362:docs/helmholtz/roadmap.md`; until CHA.9a1 in `git show 31163a28:docs/helmholtz/roadmap.md`; until CHA.9a2 in `git show 340c8665:docs/helmholtz/roadmap.md`; until CHA.9a3 in `git show c5331c30:docs/helmholtz/roadmap.md`; until CHA.8a in `git show f36be06c:docs/helmholtz/roadmap.md`; until CH2.3f1 in `git show 7b0c8156:docs/helmholtz/roadmap.md`; until CH5.1a in `git show 6fa469bf:docs/helmholtz/roadmap.md`; until CH5.1c1 in `git show 49ca355b:docs/helmholtz/roadmap.md`; until CH5.1c2 in `git show 1b4208ab:docs/helmholtz/roadmap.md`; until CH5.3 in `git show c4b8e7d2:docs/helmholtz/roadmap.md`; until the H5 gate in `git show 4c1d3422:docs/helmholtz/roadmap.md`; until CH5.4b2 in `git show 989f3bb1:docs/helmholtz/roadmap.md`; until the H5 gate's second run in `git show 3b4a1554:docs/helmholtz/roadmap.md`; until CHA.15 in `git show 6b26aff1:docs/helmholtz/roadmap.md`; until CHA.7a1 in `git show a158ea44:docs/helmholtz/roadmap.md`; until CHA.7a2 in `git show 5374aed2:docs/helmholtz/roadmap.md`.
 
 ## How `/next-task` reads this file
 
@@ -143,7 +143,7 @@ CHA.15 as item 19, before CHA.7a (item 20), H8 (item 21) and H7 (item 22).
 19. CHA.15 One toolchain, the device harnesses type-checked, the harness defaults held under damping (added on
     2026-12-08 at the H5 gate's second run; review 2026-12-08, U9, U10, T9; before H8, whose runs claim the defaults); done
 20. CHA.7a (CHA.7a1, CHA.7a2; split on 2026-12-08) The Helmholtz build's steps named (review 2026-12-06, L1: `build` 922 lines; before H8 and H7, which
-    both edit it)
+    both edit it); done
 21. CH8.0, CHA.7, CH8.1, CH8.2 and H8.G The distributed path (H8 has no open decision; CH8.0 removes the node
     budget's push to Rotation at 40 ranks per node)
 22. CH7.5f, then CH7.1–CH7.4, CH7.5d, CH7.5e, CH7.6 and H7.G The device path (CH7.4 waits for D10, which the
@@ -1333,27 +1333,17 @@ item is removed only where the task names it.
   before it starts. Also (review 2026-11-24, L1): since H4 `HelmholtzFmmBuilder::build` is 680
   lines with 17 collectives, builds its plan once on a shared index with the empty-box, V and
   W/X rules, where Laplace builds it up to three times without them. *Machines:* locust, Kathleen. Also (the H2 gate's triage, the user, 2026-12-04: "Accept all (Recommended)"; review 2026-12-03, L11): one per-(level, kind) timing wrapper over any `FmmOperator`, Helmholtz's first (its `kind_times` by literal index, `m2l_times`, `p2p_times`, `plane_wave_times`, `diagonal_times`), Laplace's `KindTiming` untouched. Also (the H5 gate's second run, its triage, the user, 2026-12-08: "Accept all (Recommended)"; review 2026-12-08, L12): the level tolerance ε_l computed once (`Degrees::resolve_with` returns it with the degrees) and handed to the operator in one setter, in place of `degree_for`'s and `operator::term_tolerance`'s two derivations; until then a test holds the two equal. Also (CHA.7a's plan, the user, 2026-12-08: "Defer the merge to CHA.7 (Recommended)"): `pipeline::agree` and the Helmholtz builder's `agree` one (generic over the error), and the Helmholtz `Calls` and its `delegate!` merged with `ExecOperator`'s, under constraint 1 with D9's runs.
-- [ ] **CHA.7a The Helmholtz build's steps named.** Added at the H4 gate (the user on #258, 2026-11-24: "Accept all (Recommended)";
-  review 2026-11-24, L1), CHA.7's first letter, before H8. Split on 2026-12-08 into CHA.7a1 and CHA.7a2 (one
-  reviewable PR each). The agreements and steps of
-  `HelmholtzFmmBuilder::build` as named crate-private steps (in `helmholtz/fmm/build.rs`, not `pipeline.rs`: the
-  user, 2026-12-08, "helmholtz/fmm/build.rs (Recommended)"; `pipeline.rs` stays operator-independent and Laplace's) (the settings'
-  agreement, the node split, the tree, the plan with its rules, the operator's tables, the
-  evaluator), the facades not yet merged; the merge of `agree`, `Calls` and `delegate!` with Laplace's
-  moved to CHA.7 (the user, 2026-12-08: "Defer the merge to CHA.7 (Recommended)": Helmholtz holds one copy of each,
-  the others are Laplace's, and CHA.7a leaves Laplace's files untouched).
-  *Done when:* every Helmholtz output bit for bit (the MPI list at 2 and 4 ranks, `invariance`,
-  a `helmholtz_accuracy` matrix by checksum); Laplace untouched; `build` under 200 lines.
-  *Machines:* Kathleen (the checksums at 40 × 1 and 1 × 40). Also (the H2 gate's triage, the user, 2026-12-04: "Accept all (Recommended)"; review 2026-12-03, L1, C12): `build` is 918 lines at H2.G; first `helmholtz/costs.rs` (the cost structs and crossovers) and `helmholtz/near.rs` (`leaf_v_shapes`, `v_group`, `PlanBuffers`) out of `helmholtz/fmm.rs` as pure moves.
+- [x] **CHA.7a The Helmholtz build's steps named.** Review 2026-11-24, L1; 2026-12-03, L1, C12. Done as CHA.7a1
+  (the cost models and the V rule moved out) and CHA.7a2 (`build`'s steps in `helmholtz/fmm/build.rs`, not
+  `pipeline.rs`: the user, 2026-12-08, "helmholtz/fmm/build.rs (Recommended)"); the merge of `agree`, `Calls` and
+  `delegate!` with Laplace's is CHA.7's (the user, 2026-12-08: "Defer the merge to CHA.7 (Recommended)").
 - [x] **CHA.7a1 The Helmholtz cost models and V rule out of `helmholtz/fmm.rs`.** Review 2026-12-03, C12.
   Record: `docs/helmholtz/tasks/CHA.7a1.md`. 551 lines moved to `helmholtz/costs.rs` (the cost structs,
   constants and crossovers, re-exported) and `helmholtz/near.rs` (`leaf_v_shapes`, `PlanBuffers`, `v_rule`,
   `v_group`), text unchanged (`tools/helmholtz/cha-7a1-check.py`); `fmm.rs` 3,472 → 2,927 lines; rustdoc's items the same.
-- [ ] **CHA.7a2 `HelmholtzFmmBuilder::build` in named steps.** CHA.7a's *Done when* in
-  `helmholtz/fmm/build.rs`: every Helmholtz output bit for bit (the MPI list at 2 and 4 ranks, `invariance`,
-  a `helmholtz_accuracy` matrix by checksum against `main`'s binary, covering Yukawa's `Chosen` replan, the V
-  rule after the plan and pruning); Laplace untouched; `build` under 200 lines. *Needs:* CHA.7a1.
-  *Machines:* Kathleen (the checksums at 40 × 1 and 1 × 40).
+- [x] **CHA.7a2 `HelmholtzFmmBuilder::build` in named steps.** Record: `docs/helmholtz/tasks/CHA.7a2.md`. Eleven
+  crate-private steps in `helmholtz/fmm/build.rs`, `build` 923 → 129 lines; every Helmholtz output bit for bit (the
+  MPI list at 2 and 4 ranks; `helmholtz_accuracy`'s checksums against `main`'s binary on the M6 and Kathleen, job 689757).
 - [ ] **CHA.8 The large files of tetraleaf-exec split.** Review C2, K4, T2, U2. `device.rs`
   into modules and `DeviceOperator::new` into staged constructors; `fmm.rs`'s option enums
   and report types into submodules; `tests/mpi_exec.rs` into `tests/mpi_exec/main.rs` with
@@ -1423,7 +1413,7 @@ item is removed only where the task names it.
   `rand` and `rand_chacha`) behind `cfg(test)` or a feature; `Plan`'s constructors cut to `new`,
   `with_rules`, `with_rules_on` and `from_key_types_with_rules` (beside CHA.5's fold);
   `run-dependency-checks.yml` given a `timeout-minutes`, `submodules: "true"` dropped from it and
-  `run-examples.yml` (no `.gitmodules`), `run-examples.yml` installing through `apt-install.sh`. Also (the H2 gate's triage, the user, 2026-12-04: "Accept all (Recommended)"; review 2026-12-03, K12): `run-mpi-tests.sh build <list>` refuses a list path outside `target/` (a list with local paths was committed at the root by CH4.9b2 and deleted at H2.G). Also (the H5 gate's triage, the user, 2026-12-07: "Accept all (Recommended)"; review 2026-12-06, P10, U8): `ComplexDegrees`' default variant (`RealPart`, while the builder's rule is `Scaled`); `helmholtz::C_LEAF` renamed or made the tests'; the device graph's licences (tetraleaf-kernels, which `deny.toml` excludes) checked or stated unchecked. Also (the H5 gate's second run, its triage, the user, 2026-12-08: "Accept all (Recommended)"; review 2026-12-08, B27, K14, U11): the tables scripts (`tools/helmholtz/common.py`) name each "all targets" column's reference (every point, or above `--full-max` the samples plus two random targets per box); `tetraleaf-octree/find_examples.py`, the four tracked CSV files of `spikes/truncation/results/`, `workspace-structure.md` §5.2 and §6; `submodules: "true"` in `run-tests.yml` (no `.gitmodules`) and one composite action for the four jobs' package steps.
+  `run-examples.yml` (no `.gitmodules`), `run-examples.yml` installing through `apt-install.sh`. Also (the H2 gate's triage, the user, 2026-12-04: "Accept all (Recommended)"; review 2026-12-03, K12): `run-mpi-tests.sh build <list>` refuses a list path outside `target/` (a list with local paths was committed at the root by CH4.9b2 and deleted at H2.G). Also (the H5 gate's triage, the user, 2026-12-07: "Accept all (Recommended)"; review 2026-12-06, P10, U8): `ComplexDegrees`' default variant (`RealPart`, while the builder's rule is `Scaled`); `helmholtz::C_LEAF` renamed or made the tests'; the device graph's licences (tetraleaf-kernels, which `deny.toml` excludes) checked or stated unchecked. Also (the H5 gate's second run, its triage, the user, 2026-12-08: "Accept all (Recommended)"; review 2026-12-08, B27, K14, U11): the tables scripts (`tools/helmholtz/common.py`) name each "all targets" column's reference (every point, or above `--full-max` the samples plus two random targets per box); `tetraleaf-octree/find_examples.py`, the four tracked CSV files of `spikes/truncation/results/`, `workspace-structure.md` §5.2 and §6; `submodules: "true"` in `run-tests.yml` (no `.gitmodules`) and one composite action for the four jobs' package steps. Also (CHA.7a2): `helmholtz_accuracy`'s oracle lines (`eprintln!`) each in one write, as `helmholtz_fmm3d`'s `log_line!` (CH5.3): Open MPI 5's launcher on the M6 spliced them into stdout's tables in 7 of the 18 outputs CHA.7a2's checksum runs compared on the M6 (`tools/helmholtz/cha-7a2-runs.sh` keeps the ranks' stderr apart meanwhile).
 - [x] **CHA.10a The report scripts' shared module.** Review 2026-11-25, K2. Record:
   `docs/helmholtz/tasks/CHA.10a.md`. `tools/helmholtz/common.py` (`cells`, `tables`, the parsers of
   `helmholtz_accuracy`, `helmholtz_boxes` and `helmholtz_fmm3d compare`, `gmean`; a `selftest`),
