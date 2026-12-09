@@ -7355,3 +7355,40 @@ request, using this template:
 - Laplace: not touched (no Laplace file in the diff).
 - Follow-ups: an Also on CHA.10 (`helmholtz_accuracy`'s oracle lines in one write: Open MPI 5 spliced them
   into 7 of 18 outputs on the M6). Next: H8 (item 21), CH8.0 first.
+
+## 2026-12-09: CH8.0a The node window
+- Done: CH8.0 split into CH8.0a–d (the user: "a–d as proposed (Recommended)"). A crate `tetraleaf-node`: `Node` (the
+  communicator of `split_shared`) and `NodeWindow<T>`, `len` values of a sealed `Plain` type in one
+  `MPI_Win_allocate_shared` window, zeroed and filled by the node's leader, read by every rank as `&[T]` after
+  `MPI_Win_sync`, the node's barrier and `MPI_Win_sync` in a passive epoch, freed by `MPI_Win_free` in `Drop` (a
+  collective over the node; it checks finalisation and the calling thread first); the length, the leader's size,
+  alignment and the unified memory model agreed over the node, so an error is every rank's or none's. Reads go
+  through a guard (`NodeWindow::read`, `WindowRead`) counted process-wide; a delete callback on `MPI_COMM_SELF`,
+  which `MPI_Finalize` calls first, aborts the process if a guard is alive, and a read begun after it panics (the
+  user, on #319: "Yes, add the runtime guard to #319"; a `Universe`-borrowing window not taken). FFI through rsmpi's `mpi::ffi` (no new dependency), `unsafe` in `src/window.rs` alone
+  (`deny` in the package), root `CLAUDE.md`'s rule amended. The design of CH8.0b–d in `docs/design/node-tables.md`
+  (lifetime per build, protocol, packing per family, the tables' owner type, memory per node, the signatures'
+  writable window for CH8.0c, Laplace left out with the reason). Record `docs/helmholtz/tasks/CH8.0a.md`.
+- Tests: `tetraleaf-node/tests/node_window.rs` (one MPI test; failures agreed): every `Plain` type, lengths 0, 1,
+  1,000, 2²⁰ + 3 against private copies bit for bit (NaNs and signed zeros by bits), `fill` once per node, several
+  windows at once in both drop orders, the agreed errors, readers on 4 threads, the read after finalisation.
+  `tests/finalize_guard.rs`: a singleton child with a guard alive at `MPI_Finalize` dies by `SIGABRT`, one without
+  exits cleanly; a mutation (no abort) failed it, the child reading freed memory. The M6 at
+  1, 2, 4, 6 ranks; Kathleen 80 ranks on 2 nodes, 40 per node (jobs 689832, node-c11b-[035,042]; 689842,
+  node-c11a-[082,088], after the self-review's changes; 689910, node-c11a-[053,056], with the guard) and at 2;
+  `finalize_guard` on Kathleen's Open MPI 4.1.6, job 689909. A mutation (no `fill`) failed on both ranks.
+  Debug time: 3.8 s at one rank, opt-level 0 (the M6, load 5–7).
+- Checks (the M6, load 5–7): fmt; Clippy default, `--examples`, workspace all targets (again after the self-review);
+  docs `-D warnings`; at opt-level 1 `cargo test` (1,595 passed) and `--workspace` (1,639), on the test before the
+  self-review's additions, which ran at 1, 2, 4 and 6 ranks after it; `run-mpi-tests.sh` for `node_window` at 2, 4,
+  6; `cargo deny --locked check licenses`; no `fftw-sys` in the default graph. Self-review by a subagent: one blocking
+  finding (a read after `MPI_Finalize` reached freed memory from safe code), fixed and tested, its residue (a
+  finalisation concurrent with a read) closed by the run-time guard; five non-blocking findings fixed or answered.
+- Decisions: at the plan, 2026-12-09: the FFI in a new crate (the user: "New crate (Recommended)"), a window per FMM
+  build freed when the FMM drops (the user: "Per FMM build (Recommended)"), Laplace's tables left out (the user:
+  "Leave out, with reason (Recommended)"). On #319, 2026-12-09: the run-time guard (the user: "Yes, add the runtime
+  guard to #319"). The `unsafe` exception (question 1), signed off 2026-12-09 on #319 as recommended (the user:
+  "Q1 signed off as recommended, merge when green").
+- Laplace: not touched (a new crate nothing depends on; the root manifest's member lists).
+- Follow-ups: CH8.0b (roadmap), next; CH8.0c's *Done when* now names the signatures' writable window and its
+  alternative.

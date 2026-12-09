@@ -1,8 +1,9 @@
 # tetraleaf (tetracl/tetraleaf)
 
 Fast multipole methods in Rust. Workspace crates: tetraleaf-octree (distributed octree),
-tetraleaf-plan, the tetraleaf-* transfer-operator crates, and tetraleaf-bench (the
-one-command benchmark; Phase 4S T6). Each crate has its own CLAUDE.md for crate-specific
+tetraleaf-plan, the tetraleaf-* transfer-operator crates, tetraleaf-node (buffers shared by
+a node's ranks; Helmholtz CH8.0a), and tetraleaf-bench (the one-command benchmark; Phase 4S
+T6). Each crate has its own CLAUDE.md for crate-specific
 rules; everything here applies to all of them. The project was nd-project/fmm with crates
 nd-fmm-* and nd-octree in directories fmm-* and octree/ until 2026-11-21; the records
 (progress log, task plans, reports, reviews, phase briefs) keep those names
@@ -81,13 +82,16 @@ Slash commands in `.claude/skills/`, for the Helmholtz work:
   T1s) after the pre-release `=0.11.0-pre.4` chosen on 2026-10-03 for f64 on CUDA; see
   spikes/cubecl-gemm/SPIKE_REPORT.md.
 - `unsafe` only in tetraleaf-simd's `arch` modules and its ISA dispatch, in
-  tetraleaf-kernels, and in spikes/. Every block carries a `// SAFETY:` comment and
+  tetraleaf-kernels, in tetraleaf-node's `window` module (the FFI of MPI's shared windows
+  through rsmpi's `mpi::ffi`; Helmholtz CH8.0a, under the user's permission of 2026-10-10,
+  docs/design/node-m2l.md §6), and in spikes/. Every block carries a `// SAFETY:` comment and
   every public function stays safe; all other crates, tetraleaf-exec included, are free
   of `unsafe` but for the one exception below (docs/design/simd-p2p.md §5.4). The
   compiler enforces it (Helmholtz CHA.2): `[lints.rust] unsafe_code = "forbid"` in the
   `Cargo.toml` of tetraleaf-octree, tetraleaf-math, -ref, -tables, -exec, -validate and -bench,
-  `"deny"` in tetraleaf-plan's, every target of the package. The one exception, `#[allow(unsafe_code)]` in its file with its reason: the
-  counting allocator of `tetraleaf-plan/examples/plan_build_cost.rs`. A new crate free of `unsafe`
+  `"deny"` in tetraleaf-plan's and tetraleaf-node's, every target of the package. The exceptions, each
+  `#[allow(unsafe_code)]` in its file with its reason: the counting allocator of
+  `tetraleaf-plan/examples/plan_build_cost.rs`, and `tetraleaf-node/src/window.rs`. A new crate free of `unsafe`
   gets the `forbid` table; an exception in a `forbid` crate means moving it to `deny`.
 - Document every public item; follow the crate's existing rustdoc style.
 
@@ -218,7 +222,8 @@ runner exceeded with `mpi_exec` at 4 ranks), the tests with `--test-threads=1 --
 `mpi_exec`, `mpi_threading`, `invariance` (rank-count invariance, Phase 5S T2) and
 the Helmholtz FMM's four (Helmholtz CHA.8a: `helmholtz_fmm`, the core of Helmholtz CH3.1b;
 `helmholtz_m2l`, the M2L families; `helmholtz_near`, the near rules; `helmholtz_yukawa`, Yukawa;
-over `tetraleaf-exec/tests/helmholtz_common/`), and the
+over `tetraleaf-exec/tests/helmholtz_common/`), `tetraleaf-node`'s `node_window` (Helmholtz
+CH8.0a), and the
 seven registered tetraleaf-octree examples (`test_mpi_locally_essential` since Phase 5S T3). The runner's 4 vCPUs are 2 cores, so the ranks
 oversubscribe (`OMPI_MCA_rmaps_base_oversubscribe=1` for Open MPI 4,
 `PRTE_MCA_rmaps_default_mapping_policy=:oversubscribe` for Open MPI 5, which
@@ -332,6 +337,7 @@ which fails on a lookup error and lists the exact (`=`) pins' upgrades without f
 ## MPI
 - MPI is a required dependency of tetraleaf-octree and tetraleaf-plan, also for one-rank runs.
   tetraleaf-math, tetraleaf-ref and tetraleaf-tables stay free of MPI and the octree.
+  tetraleaf-node (MPI's shared windows) depends on `mpi` alone.
 - Every rank must reach every collective in the same order, including ranks with empty
   input. Never put communication inside a branch only some ranks take.
 - Keep MPI initialisation to a single test per test executable: MPI cannot be

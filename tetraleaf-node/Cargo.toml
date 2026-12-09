@@ -1,0 +1,21 @@
+[package]
+name = "tetraleaf-node"
+version = "0.1.0-dev"
+description = "Read-only buffers shared by the MPI ranks of one node for the tetraleaf FMM."
+readme = "README.md"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+name = "tetraleaf_node"
+
+[dependencies]
+mpi = { workspace = true }
+thiserror = { workspace = true }
+
+# `unsafe` only in the module `window`, which allows it in its file: the FFI of MPI's shared
+# windows through rsmpi's `mpi::ffi` (Helmholtz CH8.0a; root CLAUDE.md, "Working rules").
+# Every other module and target of the package is denied it.
+[lints.rust]
+unsafe_code = "deny"

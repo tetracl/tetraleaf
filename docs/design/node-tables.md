@@ -1,0 +1,125 @@
+# One copy of the tables per node: design for Helmholtz CH8.0
+
+Helmholtz CH8.0a, 2026-12-09. The roadmap's CH8.0 (`docs/helmholtz/roadmap.md`, H8), split into CH8.0a (the
+window, this note), CH8.0b (the M2L families' tables), CH8.0c (RCR, the diagonal form, the coarse levels'
+signatures) and CH8.0d (the measurements and the default). Decisions signed off at CH8.0a's plan
+(`docs/helmholtz/tasks/CH8.0a.md`): the FFI in the crate `tetraleaf-node`; a window lives as long as the FMM build
+that made it; Laplace's tables left out (§8).
+
+## 1. The problem
+
+Every rank of a Helmholtz FMM builds and holds its own copy of tables that are the same on every rank: the dense,
+class and Batched M2L tables per level, the exponential M2L's per level, the RCR tables, and the diagonal form's
+transfer functions and conversions. Four node budgets bound them (`tetraleaf-exec`'s `helmholtz::fmm`:
+`DEFAULT_DENSE_NODE_BUDGET` and `DEFAULT_PLANE_WAVE_NODE_BUDGET` 8 GiB, `DEFAULT_RCR_NODE_BUDGET` 1 GiB,
+`DEFAULT_SIGNATURE_NODE_BUDGET`), each divided by the ranks per node (`fmm/build.rs`). At 40 ranks per node on
+Kathleen a rank gets 205 MiB of the dense budget, and the levels beyond it run Rotation (CH4.0); the diagonal form's
+signature budget keeps it off W1 at kD = 1000's levels 2–3 at 40 × 1 and off W3 at kD = 500's level 5
+(`tetraleaf-validate/results/helmholtz-ch4-3b2c.md` §7, §8), and its transfer functions take about 10 s per rank to
+build at 40 × 1. Threads per rank are today's remedy (node-m2l.md §7).
+
+## 2. The window (CH8.0a)
+
+`tetraleaf_node::Node` is the communicator of `split_shared`; `Node::window::<T>(len, fill)` makes a
+`NodeWindow<T>`: `len` values in one `MPI_Win_allocate_shared` window, allocated and zeroed by the node's leader
+(its rank 0), filled by the leader's `fill`, read by every rank of the node as `&[T]` after a barrier, and never
+written again. The steps, the synchronisation (a passive epoch, `MPI_Win_sync`, the barrier) and the checks (size,
+alignment, the unified memory model, each agreed over the node) are `tetraleaf-node/src/window.rs`'s module
+documentation. The FFI is rsmpi's `mpi::ffi` (mpi-sys 0.2.4): no new dependency.
+
+## 3. Lifetime
+
+`MPI_Win_free` is collective over the node, and it is the window's `Drop`. So a window lives exactly as long as
+something every rank drops at the same point: the FMM build that made it. The tables of one build hold their
+windows by `Arc`, the operator holds the tables, the `HelmholtzFmm` holds the operator; dropping the FMM, which
+every rank does at the same point of an SPMD program, frees its windows in the same order on every rank.
+
+Shared parts never enter the process table store (`tetraleaf_tables::helmholtz::store`): its eviction is per
+process, after each build, and a window evicted on one rank and kept on another would block the first. The store
+keeps its private parts across builds as now; the leader may take a part from its store to fill a window (the same
+bits, §6). A sweep over k with the window on therefore rebuilds the shared parts of every build on the leader; the
+store's reuse across octaves (CH2.2c) stays for the private parts and for the leader's fill. A node-level store with
+collective eviction was considered and not taken (CH8.0a's plan).
+
+With the window on, dropping a `HelmholtzFmm` becomes a collective; its documentation says so, and the option is
+off by default until CH8.0d proposes otherwise. Only `&` references to a window (or to the tables) cross into the
+rayon workers, never an `Arc` clone: a worker holding the last clone would run the drop on a thread that may not
+call MPI under `Threading::Funneled`, which panics there and leaves the node's other ranks in `MPI_Win_free`. And
+every window is dropped before the MPI universe: `MPI_Finalize` frees the windows left. rsmpi's `Universe` bounds no
+lifetime, so the types cannot keep a read from outliving that; a run-time guard does (the user, 2026-12-09, on #319:
+"Yes, add the runtime guard to #319"). Every read goes through `NodeWindow::read`, a guard counted process-wide,
+whose slice borrows it; a delete callback on `MPI_COMM_SELF`, which `MPI_Finalize` calls first, marks the process
+finalising and aborts it if any guard is alive, and a read begun after the mark panics (`tetraleaf-node/src/window.rs`,
+"Finalisation"). A `NodeWindow` borrowing the universe was the alternative, not taken: it puts a lifetime on every
+type that holds one, and a program whose MPI was initialised outside rsmpi has no `Universe` to borrow.
+
+## 4. Protocol
+
+Every rank knows every shared part's key and length before any is built: the keys follow from the agreed settings
+and levels (the build's steps agree them over the ranks), and each length from the key (a level's 316 dense
+matrices of (p_l + 1)² × (p_l + 1)² complex values, …). So the protocol is one call of `Node::window` per window, on
+every rank, with the leader's `fill` computing (or taking from its store) each part into its range. The other ranks
+compute nothing for a shared part.
+
+A parallel fill (each rank of the node computing a disjoint share of the parts, as the build's rayon pool does
+within a rank) is a later option: it needs a window that several ranks write before the barrier, the extension of §7.
+
+## 5. Packing
+
+One window per family and build (all levels' dense matrices in one window, at offsets), not one per part: each
+window is a shared segment with a backing file (Open MPI's `osc` component), and a build has hundreds of parts. A
+table then holds `(Arc<NodeWindow<T>>, offset, len)` for each level it reads.
+
+How the tables hold a part without depending on MPI: `tetraleaf-tables` stays free of MPI (root `CLAUDE.md`,
+"MPI"), so it gets an owner type of its own, a slice of shared values that is either an `Arc<Vec<T>>` (as now) or
+an `Arc` of a `Send + Sync` owner of `tetraleaf-exec`'s that holds a `NodeWindow` range. A window's values are read
+only through a guard whose slice borrows it (§3), so the owner cannot hand out a bare `&[T]`: a level call takes the
+part's guard (or reads inside a closure the owner calls) once, at its start, and reads `&[T]` from it in its loops
+as now; no inner loop changes. CH8.0b states the type: an object-safe owner trait whose read takes a
+`&mut dyn FnMut(&[T])`, or a guard type of tetraleaf-tables' own; the guard costs two atomic operations per level
+call.
+
+## 6. Bit identity
+
+A shared part is the part the private build computes from the same key: the same function on the leader, written
+into the window, read by every rank. The outputs are therefore the private tables' bit for bit at every rank count;
+CH8.0b and CH8.0c test it at 1, 2 and 4 ranks (CI) and at 40 ranks per node on Kathleen, against the option off.
+
+## 7. Memory accounting, and the signatures
+
+With the window on, a budget counts a window's bytes once per node: a level fits if the node's copy fits the
+node's budget, not if a rank's copy fits the budget over the ranks per node. The levels the budgets admit then no
+longer depend on the ranks per node. `NodeWindow::bytes_on_rank` reports the leader's bytes and 0 elsewhere, for the
+resident memory per rank; CH8.0d measures the resident memory per node (the shared segment counted once).
+
+The diagonal form's source signatures of a coarse level (CH4.1b's question 1) are not tables: they change at every
+evaluation. Shared per node they need a second window type that the node's ranks write in disjoint ranges during an
+evaluation, each followed by `MPI_Win_sync` and the node's barrier before any rank reads, every evaluation. CH8.0c
+adds it to `tetraleaf-node` (its own `unsafe` block and test, under the same exception) or, if the per-evaluation
+barrier costs more than the budget saves, records why the signatures stay per rank. The levels that the signature
+budget keeps from the form at 40 × 1 (W1 at kD = 1000's levels 2–3) are bound by these signatures' scratch, not by
+the tables, so only the shared signatures bring the form back there.
+
+## 8. Laplace
+
+Left out (the user, 2026-12-09: "Leave out, with reason (Recommended)"). Laplace's tables do not depend on the level
+(scale invariance): one set for every level, about 17 MB per rank at f64 p = 8 (316 matrices of 81 × 81), 0.7 GB
+per node at 40 ranks, against Helmholtz's tables per level. Phase 5N's spike measured what a window gives Laplace's
+Dense (node-m2l.md §2.6): 2.4–5.8× below private copies at one rank per core, but Rotation stayed faster at f64
+p = 8, and ranks × threads gave the same per-pair cost; Laplace's default since Phase 6 T11 is Batched or the
+plane-wave M2L, not Dense. Sharing them would touch Laplace's paths (constraint 1, D9's runs) for no measured gain.
+
+## 9. Placement and failure modes
+
+- First touch: the leader zeroes and fills the window, so its pages sit on the leader's socket. Phase 5N's spike found
+  a window per socket no better than one per node (node-m2l.md §2.6, within 12 % on Kathleen); CH8.0d measures the
+  evaluation at 40 × 1 with the window against private copies.
+- The backing store: on Linux Open MPI backs the segment by a file in memory (`/dev/shm` or its session directory);
+  on Kathleen's diskless nodes that is RAM, counted against the node's 192 GB with the rest. CH8.0a's 2-node run
+  made windows on Kathleen's compute nodes; CH8.0d records the backing directory and its size on Kathleen and
+  locust.
+- A panic in `fill` leaves the node's other ranks in the barrier, as any one-rank panic in a collective; the fills
+  are table builds that do not panic on agreed settings (the f64 range is checked before any table is built,
+  CH2.3b).
+- A window dropped on a thread that may not call MPI panics before calling MPI; one dropped after `MPI_Finalize`
+  frees nothing.
