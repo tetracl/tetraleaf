@@ -11,6 +11,9 @@ use tetraleaf_tables::geometry::{M2L_OFFSET_COUNT, OCTANT_COUNT};
 use tetraleaf_tables::helmholtz::batched::BatchedM2l;
 use tetraleaf_tables::helmholtz::classes::ClassM2l;
 use tetraleaf_tables::helmholtz::dense::DenseM2l;
+use tetraleaf_tables::helmholtz::diagonal::{
+    CLASS_COUNT, ConversionScratch, Conversions, DiagonalM2l, TransferBuild,
+};
 
 use tetraleaf_tables::helmholtz::plane_wave::merge::{
     MergeLevel, PlaneWaveM2l, plane_wave_degree, select,
@@ -587,5 +590,38 @@ fn print_the_hashes() {
                 text.len()
             );
         }
+    }
+    // The diagonal form's tables (Helmholtz CH8.0c1): every class's transfer functions by both
+    // builds, and S → F then F → R of two boxes through the conversions.
+    for (k, p) in [((60.0, 0.0), 24), ((40.0, 2.0), 17)] {
+        let k = Complex::new(k.0, k.1);
+        let classes: Vec<usize> = (0..CLASS_COUNT).collect();
+        let mut values = Vec::new();
+        for build in [TransferBuild::Direct, TransferBuild::Interpolated] {
+            let m2l = DiagonalM2l::<f64>::build_by(p, k, &classes, build, &Serial);
+            for &c in &classes {
+                let samples = m2l.class_samples(c).expect("every class stored");
+                values.extend(samples.iter().flat_map(|s| [s.re, s.im]));
+            }
+        }
+        let conversions = Conversions::<f64>::new(p, 1.0);
+        let mut scratch = ConversionScratch::new(&conversions);
+        let boxes = 2;
+        let multipoles: Vec<f64> = (0..boxes * conversions.expansion_len())
+            .map(|i| ((i * 7919) % 1009) as f64 / 1009.0 - 0.5)
+            .collect();
+        let mut signatures = vec![Complex::new(0.0, 0.0); boxes * conversions.samples()];
+        conversions.s2f(&multipoles, &mut signatures, &mut scratch);
+        let mut locals = vec![0.0; multipoles.len()];
+        conversions.f2r(&signatures, &mut locals, &mut scratch);
+        values.extend(signatures.iter().flat_map(|s| [s.re, s.im]));
+        values.extend(locals);
+        println!(
+            "diagonal k̂ = {} + {}i, p = {p}: {:016x} ({} values)",
+            k.re,
+            k.im,
+            hash(&values),
+            values.len()
+        );
     }
 }
