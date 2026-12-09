@@ -783,9 +783,10 @@ impl HelmholtzFmmBuilder {
     /// module documentation, "Tables per node"): every rank's own copy, or under
     /// [`NodeTables::PerNode`] one copy per node that every rank of the node reads, with the dense
     /// budget counted once per node; the same for the diagonal form's tables, whose conversions are
-    /// then counted once per node in its scratch check (Helmholtz CH8.0c1). The output is bit for bit
-    /// the per-rank tables' of the same levels. Under `PerNode` the [`HelmholtzFmm`]'s drop is collective over the node: drop it on
-    /// every rank at the same point, on the thread that calls MPI, and before the MPI universe.
+    /// then counted once per node in its scratch check (Helmholtz CH8.0c1). The output is bit for
+    /// bit the per-rank tables' of the same levels. Under `PerNode` the [`HelmholtzFmm`]'s drop is
+    /// collective over the node: drop it on every rank at the same point, on the thread that calls
+    /// MPI, and before the MPI universe.
     pub fn node_tables(mut self, tables: NodeTables) -> Self {
         self.node_tables = tables;
         self
@@ -1050,7 +1051,9 @@ impl HelmholtzFmmBuilder {
     /// level either. The output is deterministic, and on P ranks the one-rank FMM's bit for bit
     /// where every level runs the same M2L: the form's scratch budget is per node over the ranks
     /// per node ([`diagonal_budget`](Self::diagonal_budget)), so where it binds the levels that
-    /// take the form depend on the ranks per node, as the dense tables' do. Under the default the
+    /// take the form depend on the ranks per node (under [`NodeTables::PerNode`] through the
+    /// sources' signatures alone, the conversions counted once per node; Helmholtz CH8.0c1). Under
+    /// the default the
     /// levels also depend on the machine class of the costs, as Batched's crossover and the near
     /// rules' do.
     ///

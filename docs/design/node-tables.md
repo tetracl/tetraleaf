@@ -111,7 +111,9 @@ longer depend on the ranks per node. The diagonal form's conversions likewise (C
 node (Recommended)"): under `PerNode` a level takes the form where its conversions fit the signature budget per node,
 undivided, and the rest of its scratch (the threads', the sources' signatures, the floor of accumulators) fits the rank's
 share (`HelmholtzOperator::with_diagonal_tables_budget`, `scratch_shape_without_tables`); the signatures still depend on
-the ranks per node until CH8.0c2. `NodeWindow::bytes_on_rank` reports the leader's bytes and 0 elsewhere, for the
+the ranks per node until CH8.0c2. At one rank per node this rule is looser than the per-rank check (the conversions
+and the rest each within a budget, not their sum), so the node may hold up to the conversions plus a whole budget.
+`NodeWindow::bytes_on_rank` reports the leader's bytes and 0 elsewhere, for the
 resident memory per rank; CH8.0d measures the resident memory per node (the shared segment counted once).
 
 The diagonal form's source signatures of a coarse level (CH4.1b's question 1) are not tables: they change at every

@@ -30,6 +30,10 @@
 //! budget), while the per-rank run, which divides the node budget by the ranks per node, sends it to
 //! Rotation from two ranks per node on.
 //!
+//! The conversions' budget (`check_diagonal_wiring`, Helmholtz CH8.0c1): the builder passes the operator
+//! the signature budget undivided for the conversions under `PerNode` alone, and the rank's share in
+//! both.
+//!
 //! Ranks that set `node_tables` differently all fail the build with `HelmholtzFmmError::NodeTables`
 //! (`check_disagreement`).
 //!
@@ -349,6 +353,55 @@ fn check_budget(scenario: &Scenario, comm: &SimpleCommunicator) {
     }
 }
 
+/// The builder's wiring of the conversions' budget (Helmholtz CH8.0c1): under `PerNode` the operator
+/// counts a diagonal level's conversions once per node against the signature budget undivided
+/// (`diagonal_tables_budget`), under `PerRank` and with no budget not at all; the rank's share is the
+/// budget over the ranks per node in both. (`tests/helmholtz/diagonal.rs`' `the_conversions_once_per_node`
+/// checks the rule itself.)
+fn check_diagonal_wiring(scenario: &Scenario, comm: &SimpleCommunicator) {
+    let inputs = Inputs::new(scenario, 1, comm);
+    let budget = 3 << 30;
+    let base = builder(scenario)
+        .diagonal(HelmholtzDiagonal::Rule)
+        .diagonal_budget(budget);
+    let wiring = |b: HelmholtzFmmBuilder| {
+        let fmm = b
+            .build::<f64, _>(&inputs.sources, &inputs.targets, comm)
+            .unwrap_or_else(|error| panic!("rank {}: the build: {error}", comm.rank()));
+        let op = fmm.operator();
+        let got = (
+            op.diagonal_budget(),
+            op.diagonal_tables_budget(),
+            fmm.ranks_per_node(),
+        );
+        drop(fmm);
+        got
+    };
+    let (rank_share, rank_tables, per) = wiring(base.clone());
+    let (node_share, node_tables, _) = wiring(base.clone().node_tables(NodeTables::PerNode));
+    let (_, open_tables, _) = wiring(
+        base.diagonal_budget(usize::MAX)
+            .node_tables(NodeTables::PerNode),
+    );
+    let ok = rank_share == Some(budget / per)
+        && node_share == rank_share
+        && rank_tables.is_none()
+        && node_tables == Some(budget)
+        && open_tables.is_none();
+    if !ok {
+        eprintln!(
+            "rank {}: the conversions' budget: per rank ({rank_share:?}, {rank_tables:?}), per node \
+             ({node_share:?}, {node_tables:?}), per node without a budget {open_tables:?}, {per} ranks \
+             per node",
+            comm.rank()
+        );
+    }
+    assert!(
+        everywhere(ok, comm),
+        "the builder's wiring of the conversions' budget per node"
+    );
+}
+
 /// Ranks that set `node_tables` differently fail the build on every rank with
 /// `HelmholtzFmmError::NodeTables`, before any collective of the tables (one rank: nothing differs).
 fn check_disagreement(scenario: &Scenario, comm: &SimpleCommunicator) {
@@ -514,6 +567,7 @@ fn helmholtz_node() {
         &node,
         &comm,
     );
+    check_diagonal_wiring(&cube, &comm);
     check_budget(&cube, &comm);
     check_disagreement(&cube, &comm);
     if comm.rank() == 0 {

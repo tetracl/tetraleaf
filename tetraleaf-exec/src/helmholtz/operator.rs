@@ -2167,8 +2167,9 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
         self.select_tables_on(None);
     }
 
-    /// [`select_tables`](Self::select_tables), with the matrix families' tables one copy per node
-    /// where `node` is given (Helmholtz CH8.0b; `node_tables`): collective over the node.
+    /// [`select_tables`](Self::select_tables), with the matrix families' tables (Helmholtz CH8.0b)
+    /// and the diagonal form's (Helmholtz CH8.0c1) one copy per node where `node` is given
+    /// (`node_tables`): collective over the node.
     fn select_tables_on(&mut self, node: Option<&Node>) {
         if self.unbuilt {
             return;
@@ -2664,7 +2665,10 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
     /// sources' signatures, a chunk of accumulators) fits the rank's bound. `HelmholtzFmmBuilder`
     /// passes the signature budget per node, undivided, under `NodeTables::PerNode`, whose tables
     /// hold the conversions once per node ([`build_tables_on_node`](Self::build_tables_on_node)).
-    /// The tables are chosen again.
+    /// Set it only for tables built per node: with [`build_tables`](Self::build_tables) every rank
+    /// holds its own conversions, which the setting would leave uncounted. At one rank per node the
+    /// rule is looser than the per-rank check (the conversions and the rest each within a budget,
+    /// not their sum), as signed off at Helmholtz CH8.0c1's plan. The tables are chosen again.
     pub fn with_diagonal_tables_budget(mut self, bytes: Option<usize>) -> Self {
         self.kernel.diagonal_settings.tables_budget = bytes;
         self.select_tables();

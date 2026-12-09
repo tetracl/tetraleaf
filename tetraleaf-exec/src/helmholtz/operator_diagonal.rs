@@ -20,7 +20,10 @@
 //! for every charge vector and a chunk of accumulators (`scratch_shape`), the sources counted as
 //! the largest count over the ranks ([`with_diagonal_sources`]), so that every rank takes the same
 //! levels (constraints 2, 7 and 9). A function of k, the level's width, its degree, ε and T,
-//! and of the agreed count.
+//! and of the agreed count. With the conversions one copy per node (`NodeTables::PerNode`,
+//! Helmholtz CH8.0c1; `with_diagonal_tables_budget`) they count once per node, against the node's
+//! budget, and the rest of the scratch against the rank's ([`DiagonalSettings::fits`]); the
+//! choice ([`choose`]) is then built on the node's leader alone (`node_tables`).
 //!
 //! # The level call
 //!
@@ -48,9 +51,10 @@
 //! level call of the largest level grows the buffer once.
 //!
 //! The levels depend on the budget per rank, the node's over the ranks per node, as the dense
-//! tables' do: where the budget binds, a level may take the diagonal form at one rank per node
-//! and not at many, so the output on P ranks is the one-rank FMM's bit for bit where the levels
-//! taken agree (always, where no level falls back).
+//! tables' did before Helmholtz CH8.0b (under `NodeTables::PerNode` the conversions' part no
+//! longer does, CH8.0c1; the signatures' still does): where the budget binds, a level may take
+//! the diagonal form at one rank per node and not at many, so the output on P ranks is the
+//! one-rank FMM's bit for bit where the levels taken agree (always, where no level falls back).
 //!
 //! The pair body ([`PairOperator`](tetraleaf_plan::operator::PairOperator)) takes a diagonal
 //! offset by S → F of the source, the pair and F → R of the pair alone: the level call to
