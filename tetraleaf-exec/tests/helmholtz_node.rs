@@ -19,11 +19,12 @@
 //!
 //! The diagonal form's tables (Helmholtz CH8.0c1), with the signature budget off too (so the same
 //! levels): on the cube at kD = 40 + 2i, ε = 10⁻⁴ (rank 0 empty), Rotation with
-//! `HelmholtzDiagonal::Rule` by the direct and the interpolated build (two levels with the form, so
-//! the windows hold levels at offsets), in f32, at two threads, and the library's defaults (one
-//! level by the time rule; the leaf size and the rule's costs named, which read the machine class): the
-//! same classes per level, every output bit for bit, the diagonal tables'
-//! bytes, on a non-leader under a tenth of them (the offsets' maps and the conversions' layouts).
+//! `HelmholtzDiagonal::Rule` by the direct build (two levels with the form, so the windows hold
+//! levels at offsets), by the library's interpolated build in f32 and at two threads, and the
+//! library's defaults (one level by the time rule; the leaf size and the rule's costs named, which
+//! read the machine class): the same classes per level, every output bit for bit, the diagonal
+//! tables' bytes, on a non-leader under a tenth of them (the offsets' maps and the conversions'
+//! layouts).
 //!
 //! The budget (`check_budget`): with a node budget that holds the finest level's tables once, the
 //! per-node run keeps that level at every number of ranks per node (the levels of the undivided
@@ -518,23 +519,15 @@ fn helmholtz_node() {
             &comm,
         );
     }
-    // The diagonal form's tables (Helmholtz CH8.0c1): Rotation with the rule, by both builds, f32
-    // (D3: ε ≥ 10⁻⁴), two threads, and the library's defaults (its time rule).
+    // The diagonal form's tables (Helmholtz CH8.0c1): Rotation with the rule by the direct build,
+    // then by the library's interpolated build in f32 (D3: ε ≥ 10⁻⁴) and at two threads, and the
+    // library's defaults (its time rule).
     let high = diagonal_scenario();
     let ruled = builder(&high).diagonal(HelmholtzDiagonal::Rule);
     check_case::<f64>(
         "cube kD = 40 + 2i, the diagonal form, direct",
         &high,
         ruled.clone().diagonal_build(TransferBuild::Direct),
-        &[],
-        2,
-        &node,
-        &comm,
-    );
-    check_case::<f64>(
-        "cube kD = 40 + 2i, the diagonal form, interpolated",
-        &high,
-        ruled.clone().diagonal_build(TransferBuild::Interpolated),
         &[],
         2,
         &node,

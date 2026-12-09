@@ -22,9 +22,11 @@ the rank's share (`with_diagonal_tables_budget`, `scratch_shape_without_tables`)
 ## 2. Bit identity
 
 `tetraleaf-exec/tests/helmholtz_node.rs` (CH8.0b's executable) gains the diagonal form: on the cube at kD = 40 + 2i,
-ε = 10⁻⁴ (rank 0 empty), Rotation with the rule by the direct and the interpolated build (levels 2 and 3, 34 classes
-each), in f32 (27 and 18 classes; D3), at two threads, and the library's defaults with the leaf size and the time rule's
-costs named (level 2 by the time rule). Per node against per rank with the signature budget off (the same levels):
+ε = 10⁻⁴ (rank 0 empty), Rotation with the rule by the direct build (levels 2 and 3, 34 classes each), by the
+library's interpolated build in f32 (27 and 18 classes; D3) and at two threads, and the library's defaults with the
+leaf size and the time rule's costs named (level 2 by the time rule). (A case with the interpolated build in f64 at one
+thread ran in the M6's runs and in job 690065 and was then dropped, the f32 and two-thread cases covering that build,
+to keep the executable's debug run near a minute.) Per node against per rank with the signature budget off (the same levels):
 every output's bits, the classes per level, the tables' bytes, the node's copy on its leader alone (a non-leader holds
 the offsets' maps and the conversions' layouts, under a tenth), and the one-rank FMM.
 
