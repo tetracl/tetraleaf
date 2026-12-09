@@ -1,4 +1,5 @@
-//! The matrix M2L families' tables one copy per node (Helmholtz CH8.0b; `docs/design/node-tables.md`):
+//! The matrix M2L families' tables (Helmholtz CH8.0b) and the diagonal form's (CH8.0c1) one copy per
+//! node (`docs/design/node-tables.md`):
 //! its own executable, small enough to run at 40 ranks per node on Kathleen, whose one test
 //! initialises MPI at `Threading::Funneled`, over the scenarios of `helmholtz_common/`.
 //!
@@ -15,6 +16,13 @@
 //! cube (a Batched level) and on the sphere at kD = 30 (the waves; on NEON no matrix level, so no window,
 //! on AVX-512 also a Batched level), and
 //! Yukawa's one-plane tables (Dense and Batched on the κD = 1 cube, rank 0 empty).
+//!
+//! The diagonal form's tables (Helmholtz CH8.0c1), with the signature budget off too (so the same
+//! levels): on the cube at kD = 40 + 2i, ε = 10⁻⁴ (rank 0 empty), Rotation with
+//! `HelmholtzDiagonal::Rule` by the direct and the interpolated build (two levels with the form, so
+//! the windows hold levels at offsets), in f32, at two threads, and the library's defaults (one
+//! level by the time rule): the same classes per level, every output bit for bit, the diagonal tables'
+//! bytes, on a non-leader under a tenth of them (the offsets' maps and the conversions' layouts).
 //!
 //! The budget (`check_budget`): with a node budget that holds the finest level's tables once, the
 //! per-node run keeps that level at every number of ranks per node (the levels of the undivided

@@ -20,7 +20,9 @@ table budgets before). At 40 ranks per node on
 Kathleen a rank gets 205 MiB of the dense budget, and the levels beyond it run Rotation (CH4.0); the diagonal form's
 signature budget keeps it off W1 at kD = 1000's levels 2–3 at 40 × 1 and off W3 at kD = 500's level 5
 (`tetraleaf-validate/results/helmholtz-ch4-3b2c.md` §7, §8), and its transfer functions take about 10 s per rank to
-build at 40 × 1. Threads per rank are today's remedy (node-m2l.md §7).
+build at 40 × 1. Threads per rank are today's remedy (node-m2l.md §7). As built: the matrix families' tables per node at
+CH8.0b, the diagonal form's transfer functions and conversions at CH8.0c1; the coarse signatures are CH8.0c2's, the RCR
+tables CH8.0c3's.
 
 ## 2. The window (CH8.0a)
 
@@ -85,6 +87,14 @@ through `Deref` as before, with no guard per call and no inner loop changed; the
 tables' whole life, so a finalisation with them alive aborts the process. The per-call guard or closure that this
 paragraph weighed before was not taken: it would have restructured every reader of the three families.
 
+The diagonal form (CH8.0c1): `DiagonalM2l` holds each class's transfer functions and `Conversions` its Legendre and φ
+tables as `SharedValues`, and each has a `from_shared` (the offsets' maps and the conversions' layout are made on every
+rank from the degree, cheaply). Every rank chooses the levels and classes alike (`diagonal::choose`, agreed inputs); the
+leader builds them; one window of `Complex<T>` holds every chosen level's classes at offsets and one of `T` the distinct
+conversions (keyed by degree and power scale) once each, so two windows per build at most. Complex values enter a window
+through `tetraleaf-node`'s `Plain` for `num_complex::Complex<f32>` and `Complex<f64>` (`#[repr(C)]`; the user at
+CH8.0c1's plan: "node depends on num-complex (Recommended)"). The φ step's plans stay per rank.
+
 ## 6. Bit identity
 
 A shared part is the part the private build computes from the same key: the same function on the leader, written
@@ -97,7 +107,11 @@ With the window on, the dense budget counts a window's bytes once per node: a le
 `min(dense_budget, dense_node_budget)`, undivided (the user at CH8.0b's plan, 2026-12-09: "min(per-rank, node),
 undivided (Recommended)"), not if a rank's copy fits the node budget over the ranks per node. The buffer budgets
 of §1 stay divided. The levels the budgets admit then no
-longer depend on the ranks per node. `NodeWindow::bytes_on_rank` reports the leader's bytes and 0 elsewhere, for the
+longer depend on the ranks per node. The diagonal form's conversions likewise (CH8.0c1; the user at its plan: "Once per
+node (Recommended)"): under `PerNode` a level takes the form where its conversions fit the signature budget per node,
+undivided, and the rest of its scratch (the threads', the sources' signatures, the floor of accumulators) fits the rank's
+share (`HelmholtzOperator::with_diagonal_tables_budget`, `scratch_shape_without_tables`); the signatures still depend on
+the ranks per node until CH8.0c2. `NodeWindow::bytes_on_rank` reports the leader's bytes and 0 elsewhere, for the
 resident memory per rank; CH8.0d measures the resident memory per node (the shared segment counted once).
 
 The diagonal form's source signatures of a coarse level (CH4.1b's question 1) are not tables: they change at every
