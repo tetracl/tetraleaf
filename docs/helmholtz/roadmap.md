@@ -1184,6 +1184,31 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   (every rank's V rows on levels 2–3 need nearly every source: 413–433 MiB per rank at
   kD = 1000), so that the diagonal form keeps those levels at many ranks per node. *Needs:*
   CH4.0. *Machines:* Kathleen, locust. *Sign-off:* the `unsafe` exception and the default.
+  Split on 2026-12-09 into CH8.0a–d (the user: "a–d as proposed (Recommended)"); signed off at CH8.0a's plan,
+  2026-12-09: the FFI in a new crate `tetraleaf-node` (the user: "New crate (Recommended)"), a window living as long
+  as the FMM build that made it, freed collectively when the FMM drops, outside the process table store (the user:
+  "Per FMM build (Recommended)"), Laplace's tables left out, with the reason in CH8.0a's design note (the user:
+  "Leave out, with reason (Recommended)").
+- [ ] **CH8.0a The node window.** A crate `tetraleaf-node` (`unsafe_code = "deny"`, `#[allow]` on its one module
+  `window`): `Node` (the `split_shared` communicator) and `NodeWindow<T>`, a safe read-only slice in an
+  `MPI_Win_allocate_shared` window that the node's first rank fills, freed collectively on drop; the design of CH8.0b–d
+  in `docs/design/node-tables.md` (lifetime, protocol, packing, memory accounting, Laplace left out). *Done when:* the
+  window's MPI test bit for bit against private copies at 1, 2 and 4 ranks (CI) and at 2 nodes × 40 ranks on Kathleen;
+  every public function safe, a `// SAFETY:` comment on every block, root `CLAUDE.md`'s `unsafe` rule amended;
+  no Laplace or Helmholtz path changed. *Needs:* CH4.0. *Machines:* Kathleen. *Sign-off:* the `unsafe` exception.
+- [ ] **CH8.0b The M2L families' tables per node.** Dense, Batched, Classes and the exponential M2L's tables of a
+  Helmholtz build in node windows behind a builder option; the dense, waves' budgets counted once per node.
+  *Done when:* the outputs bit for bit the private tables' at 1, 2 and 4 ranks (CI) and at 40 ranks per node on
+  Kathleen; the levels the budgets admit at 40 × 1 reported against private copies. *Needs:* CH8.0a. *Machines:*
+  Kathleen.
+- [ ] **CH8.0c The RCR and diagonal form's tables per node.** The RCR tables, the diagonal form's transfer functions
+  and conversions in node windows under the same option, the RCR and signature budgets per node; a coarse level's
+  source signatures formed once per node (CH4.1b's question 1). *Done when:* as CH8.0b's, and the form kept on
+  W1 at kD = 1000's levels 2–3 at 40 × 1. *Needs:* CH8.0b. *Machines:* Kathleen, locust.
+- [ ] **CH8.0d The window's measurements and default.** *Done when:* the resident memory per node at 40 × 1,
+  10 × 4 and 1 × 40 against private copies; the evaluation at 40 × 1 against 4 × 10 and 1 × 40 on W1 at kD = 100
+  and 500 at 10⁻⁶, on Kathleen and locust (72 × 1); a default proposed (the window on or off, the budgets with
+  it). *Needs:* CH8.0c. *Machines:* Kathleen, locust. *Sign-off:* the default.
 - [ ] **CH8.1 Byte cap for the replicated top; exchange of the high-frequency levels.**
   *Done when:* bit for bit the one-rank output on P ranks; memory per rank and per node
   bounded. *Needs:* CH4.4, CHA.7. *Machines:* Kathleen.
