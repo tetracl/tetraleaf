@@ -123,6 +123,7 @@ use tetraleaf_math::orthonormal::legendre;
 use tetraleaf_math::{Complex, RealScalar};
 use tetraleaf_ref::helmholtz::diagonal::{Grid, azimuth_count};
 
+use super::shared::SharedValues;
 use super::store::{LevelBuild, PartKey, Stored, TableStore};
 
 pub mod level;
@@ -131,7 +132,7 @@ pub mod transfer;
 
 pub use level::{
     DEFAULT_SIGNATURE_NODE_BUDGET, LevelBuffers, SIGNATURE_ALIGN, ScratchShape, Signatures,
-    m2l_level, scratch_shape,
+    m2l_level, scratch_shape, scratch_shape_without_tables,
 };
 pub use symmetry::signed_permutation;
 pub use transfer::{
@@ -155,20 +156,93 @@ const TILE_COLUMNS: usize = 8;
 /// `tetraleaf_ref::helmholtz::diagonal::Grid` (module documentation). Immutable once built; one
 /// [`ConversionScratch`] per thread.
 #[derive(Clone, Debug)]
-pub struct Conversions<T> {
+pub struct Conversions<T: 'static> {
     p: usize,
     azimuths: usize,
     /// The base azimuths 0 ≤ j ≤ N_φ/8.
     bases: usize,
     /// Per order μ the offsets in `legendre` of [S → F even, S → F odd, F → R even, F → R odd].
     legendre_at: Vec<[usize; 4]>,
-    legendre: Vec<T>,
+    /// Owned, or held by a caller's holder ([`from_shared`](Self::from_shared), Helmholtz CH8.0c1).
+    legendre: SharedValues<T>,
     /// Per residue the offsets in `phi` of the forward table (2 bases × orders, row-major)
     /// and the transposed one (orders × 2 bases).
     phi_at: [[usize; 2]; 4],
-    phi: Vec<T>,
+    /// As `legendre`.
+    phi: SharedValues<T>,
     /// Per azimuth J: its base, whether it is reflected (σ = −1) and its quarter q.
     map: Vec<Azimuth>,
+}
+
+/// The layout of the conversions of degree p: everything but their values (Helmholtz CH8.0c1),
+/// a function of p alone, which [`Conversions::new`] fills and [`Conversions::from_shared`] reads.
+struct ConversionLayout {
+    azimuths: usize,
+    bases: usize,
+    legendre_at: Vec<[usize; 4]>,
+    legendre_len: usize,
+    phi_at: [[usize; 2]; 4],
+    phi_len: usize,
+    map: Vec<Azimuth>,
+}
+
+impl ConversionLayout {
+    /// The layout at degree p: the offsets as `new` appends the values, block after block.
+    fn new(p: usize) -> Self {
+        let azimuths = azimuth_count(p);
+        let bases = azimuths / 8 + 1;
+        let half = p + 1;
+        let terms = |mu: usize, parity: usize| (mu + parity..=p).step_by(2).count();
+        let mut len = 0;
+        let legendre_at = (0..=p)
+            .map(|mu| {
+                let mut at = [0; 4];
+                for (slot, parity) in [(0, 0), (1, 1), (2, 0), (3, 1)] {
+                    at[slot] = len;
+                    len += half * terms(mu, parity);
+                }
+                at
+            })
+            .collect();
+        let legendre_len = len;
+        let mut phi_at = [[0; 2]; 4];
+        let mut len = 0;
+        for (r, at) in phi_at.iter_mut().enumerate() {
+            let orders = (r..=p).step_by(4).count();
+            at[0] = len;
+            len += 2 * bases * orders;
+            at[1] = len;
+            len += 2 * bases * orders;
+        }
+        let quarter = azimuths / 4;
+        let map = (0..azimuths)
+            .map(|at| {
+                let (q, j) = (at / quarter, at % quarter);
+                if 8 * j <= azimuths {
+                    Azimuth {
+                        base: j as u32,
+                        reflected: false,
+                        quarter: q as u8,
+                    }
+                } else {
+                    Azimuth {
+                        base: (quarter - j) as u32,
+                        reflected: true,
+                        quarter: ((q + 1) % 4) as u8,
+                    }
+                }
+            })
+            .collect();
+        Self {
+            azimuths,
+            bases,
+            legendre_at,
+            legendre_len,
+            phi_at,
+            phi_len: len,
+            map,
+        }
+    }
 }
 
 /// An azimuth φ_J = σ φⱼ + q π/2 by its base azimuth j.
@@ -249,35 +323,83 @@ impl<T: RealScalar> Conversions<T> {
             }
         }
 
-        let quarter = azimuths / 4;
-        let map = (0..azimuths)
-            .map(|at| {
-                let (q, j) = (at / quarter, at % quarter);
-                if 8 * j <= azimuths {
-                    Azimuth {
-                        base: j as u32,
-                        reflected: false,
-                        quarter: q as u8,
-                    }
-                } else {
-                    Azimuth {
-                        base: (quarter - j) as u32,
-                        reflected: true,
-                        quarter: ((q + 1) % 4) as u8,
-                    }
-                }
-            })
-            .collect();
+        let layout = ConversionLayout::new(p);
+        debug_assert_eq!(layout.legendre_at, legendre_at);
+        debug_assert_eq!(layout.phi_at, phi_at);
+        debug_assert_eq!(
+            (layout.legendre_len, layout.phi_len),
+            (legendre.len(), phi.len())
+        );
         Self {
             p,
             azimuths,
             bases,
             legendre_at,
-            legendre,
+            legendre: SharedValues::owned(Arc::new(legendre)),
             phi_at,
-            phi,
-            map,
+            phi: SharedValues::owned(Arc::new(phi)),
+            map: layout.map,
         }
+    }
+
+    /// The lengths of the conversions' values at degree p: (the Legendre tables, the φ tables), as
+    /// [`legendre_values`](Self::legendre_values) and [`phi_values`](Self::phi_values) hold them
+    /// (Helmholtz CH8.0c1).
+    pub fn values_len_for(p: usize) -> (usize, usize) {
+        let layout = ConversionLayout::new(p);
+        (layout.legendre_len, layout.phi_len)
+    }
+
+    /// The conversions of degree p from their values held by `legendre` and `phi` (Helmholtz
+    /// CH8.0c1; [`shared`](crate::helmholtz::shared)'s module documentation): the tables of
+    /// [`new`](Self::new) when they hold its [`legendre_values`](Self::legendre_values) and
+    /// [`phi_values`](Self::phi_values), read through the same code, so the same bits. The power
+    /// scale is in the values; the layout is made here from p alone.
+    ///
+    /// # Panics
+    ///
+    /// If the values' lengths are not [`values_len_for`](Self::values_len_for)`(p)`.
+    pub fn from_shared(p: usize, legendre: SharedValues<T>, phi: SharedValues<T>) -> Self {
+        let layout = ConversionLayout::new(p);
+        assert!(
+            legendre.len() == layout.legendre_len && phi.len() == layout.phi_len,
+            "the conversions' values at degree {p}: {} and {} values, {} and {} expected",
+            legendre.len(),
+            phi.len(),
+            layout.legendre_len,
+            layout.phi_len
+        );
+        Self {
+            p,
+            azimuths: layout.azimuths,
+            bases: layout.bases,
+            legendre_at: layout.legendre_at,
+            legendre,
+            phi_at: layout.phi_at,
+            phi,
+            map: layout.map,
+        }
+    }
+
+    /// The Legendre tables' values (Helmholtz CH8.0c1), in the layout of degree p.
+    pub fn legendre_values(&self) -> &[T] {
+        &self.legendre
+    }
+
+    /// The φ tables' values (Helmholtz CH8.0c1), in the layout of degree p.
+    pub fn phi_values(&self) -> &[T] {
+        &self.phi
+    }
+
+    /// The bytes this process allocated for the tables: [`bytes`](Self::bytes), with the values
+    /// counted where it owns them (a caller's holder's
+    /// [`bytes_on_rank`](crate::helmholtz::shared::ValuesHolder::bytes_on_rank) where it holds them;
+    /// Helmholtz CH8.0c1).
+    pub fn bytes_on_rank(&self) -> usize {
+        self.legendre.bytes_on_rank()
+            + self.phi.bytes_on_rank()
+            + self.map.len() * size_of::<Azimuth>()
+            + self.legendre_at.len() * size_of::<[usize; 4]>()
     }
 
     /// The tables of [`new`](Self::new) for degree p and power scale s from `store` where it

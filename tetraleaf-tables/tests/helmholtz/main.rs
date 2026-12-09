@@ -28,6 +28,7 @@ mod dense;
 mod diagonal;
 mod diagonal_level;
 mod diagonal_modes;
+mod diagonal_shared;
 mod diagonal_store;
 mod diagonal_transfer;
 mod l2p;
