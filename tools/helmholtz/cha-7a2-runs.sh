@@ -38,6 +38,9 @@ if [ "$(uname)" = Darwin ]; then
     cores=$(sysctl -n hw.perflevel0.physicalcpu 2> /dev/null || echo 6)
     launch=(mpirun --mca btl_tcp_if_include lo0 --mca oob_tcp_if_include lo0 --bind-to none
         --host "localhost:$cores" --map-by slot -n "$ranks")
+    # One rank as a singleton: Open MPI 5's launcher can splice a stderr line into a stdout table
+    # (the oracle's lines; CH5.3), and without it stdout and stderr stay apart.
+    [ "$ranks" = 1 ] && launch=()
 else
     # GNU nproc honours OMP_NUM_THREADS: count the cores without it.
     cores=$(env -u OMP_NUM_THREADS nproc)
@@ -53,7 +56,7 @@ EPS=(--eps "1e-3,1e-6,1e-8")
 record() {
     local n=$1
     shift
-    local command=("${launch[@]}" "$bin" --threads "$threads" "$@")
+    local command=(${launch[@]+"${launch[@]}"} "$bin" --threads "$threads" "$@")
     if [ -n "${DRY_RUN:-}" ]; then
         echo "$n.r$ranks: ${command[*]}"
         return 0

@@ -7,11 +7,13 @@ and on the branch's, table by table and row by row, every cell but the times and
 
 Compares every `*.md` of <main-dir> with the file of the same name in <branch-dir>: the same tables
 under the same headings, the same rows in the same order, every cell equal but those of a column
-whose header names a time or memory (`… s`, `s per …`, `ns per …`, `share`, `MB`, `GB`), and the
-lines outside the tables but those that carry a time or memory (the oracle's, `Machine:`, `Rank …
-resident`). Prints per file the rows and cells compared, the checksums seen, and whether the second
-plans fired (the `after the plan` column's `replanned`, Yukawa's Chosen columns); exits 1 on any
-difference. Python 3.9 standard library only; on `tools/helmholtz/common.py` (CHA.10a).
+whose header names a measured time or memory (`… s` but the cost models' `model … s`
+predictions, `ns per …`, `thread-s`, `MB`, `GB`, `P2P share`, `threads busy`), and the lines outside
+the tables but those that carry a time or memory (the oracle's, `Machine:`, `Rank … resident`). Prints
+per file the rows and cells compared, the checksums seen, and whether the second plans fired (cells
+`replanned`, the V rule after the plan's, in "Near pairs"; M2L cells holding `/vchosen2`,
+`YukawaVPrice::Chosen`'s second plan); exits 1 on any difference. Python 3.9 standard library
+only; on `tools/helmholtz/common.py` (CHA.10a).
 """
 
 import re
@@ -21,13 +23,16 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import common  # noqa: E402
 
-_TIMED = re.compile(r"(^| )s$|^s |s per|ns per|share|MB|GB|seconds|thread-s")
+_TIMED = re.compile(r"(^| )s$|ns per|MB|GB|seconds|thread-s")
+_MEASURED = {"P2P share", "threads busy"}
 _UNTIMED_LINE = re.compile(r"oracle|^Machine:|resident|^# ")
 
 
 def timed(name):
-    """Whether a column's header names a time or memory."""
-    return bool(_TIMED.search(name))
+    """Whether a column's header names a measured time or memory."""
+    if name.startswith("model"):
+        return False
+    return name in _MEASURED or bool(_TIMED.search(name))
 
 
 def prose(path):
@@ -41,7 +46,7 @@ def prose(path):
 
 def compare(a, b):
     """The differences between two outputs, and what was compared."""
-    errors, rows, cells, checksums, replanned = [], 0, 0, set(), 0
+    errors, rows, cells, checksums, replanned, chosen = [], 0, 0, set(), 0, 0
     ta, tb = common.tables(a), common.tables(b)
     if len(ta) != len(tb):
         errors.append(f"{len(ta)} tables against {len(tb)}")
@@ -65,10 +70,12 @@ def compare(a, b):
                     checksums.add(r.get(name))
                 if r.get(name) == "replanned":
                     replanned += 1
+                if name == "M2L" and "/vchosen2" in r.get(name, ""):
+                    chosen += 1
     pa, pb = prose(a), prose(b)
     if pa != pb:
         errors.append("the lines outside the tables differ")
-    return errors, rows, cells, checksums, replanned
+    return errors, rows, cells, checksums, replanned, chosen
 
 
 def main(main_dir, branch_dir):
@@ -83,11 +90,11 @@ def main(main_dir, branch_dir):
             print(f"{a.name}: missing on the branch")
             failed = True
             continue
-        errors, rows, cells, checksums, replanned = compare(a, b)
+        errors, rows, cells, checksums, replanned, chosen = compare(a, b)
         status = "equal" if not errors else f"{len(errors)} differences"
         print(
             f"{a.name}: {status}; {rows} rows, {cells} cells, {len(checksums)} checksums, "
-            f"{replanned} cells 'replanned'"
+            f"{replanned} cells 'replanned', {chosen} M2L cells '/vchosen2'"
         )
         for e in errors[:20]:
             print(f"  {e}")
