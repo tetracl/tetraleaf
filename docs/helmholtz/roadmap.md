@@ -1196,8 +1196,11 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   "Yes, add the runtime guard to #319"); `node_window` bit for bit against private copies at 1, 2, 4 and 6 ranks on the M6
   and at 2 nodes × 40 on Kathleen (jobs 689832, 689842, 689910 with the guard; `finalize_guard` job 689909). *Sign-off:* the `unsafe` exception, signed off 2026-12-09 on #319
   (the user: "Q1 signed off as recommended, merge when green").
-- [ ] **CH8.0b The M2L families' tables per node.** Dense, Batched, Classes and the exponential M2L's tables of a
-  Helmholtz build in node windows behind a builder option; the dense, waves' budgets counted once per node.
+- [ ] **CH8.0b The M2L families' tables per node.** Dense, Batched and Classes' tables of a Helmholtz build in node
+  windows behind a builder option; the dense budget counted once per node. Amended at its plan, 2026-12-09: the
+  exponential M2L's tables stay per rank (1.4–15 MB a level, no budget binds them; the user: "Leave per rank
+  (Recommended)"), and the waves budget stays per rank (it bounds each rank's waves buffer, not tables; the user: "Per
+  rank, correct (Recommended)").
   *Done when:* the outputs bit for bit the private tables' at 1, 2 and 4 ranks (CI) and at 40 ranks per node on
   Kathleen; the levels the budgets admit at 40 × 1 reported against private copies. *Needs:* CH8.0a. *Machines:*
   Kathleen.
@@ -1206,7 +1209,9 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   source signatures formed once per node (CH4.1b's question 1), in a window the node's ranks write in disjoint
   ranges at every evaluation (`docs/design/node-tables.md` §7). *Done when:* as CH8.0b's, and the form kept on W1 at
   kD = 1000's levels 2–3 at 40 × 1 (bound by the signatures' scratch), or the report shows the per-evaluation barrier
-  costs more than the form saves there and the signatures stay per rank, as a question for sign-off. *Needs:* CH8.0b. *Machines:* Kathleen, locust.
+  costs more than the form saves there and the signatures stay per rank, as a question for sign-off. Also (CH8.0b's
+  plan, 2026-12-09): `rcr_budget` bounds each rank's RCR contributions by pairs, an evaluation buffer, not tables, so
+  it stays per rank; the signature budget is checked the same way. *Needs:* CH8.0b. *Machines:* Kathleen, locust.
 - [ ] **CH8.0d The window's measurements and default.** *Done when:* the resident memory per node at 40 × 1,
   10 × 4 and 1 × 40 against private copies; the evaluation at 40 × 1 against 4 × 10 and 1 × 40 on W1 at kD = 100
   and 500 at 10⁻⁶, on Kathleen and locust (72 × 1); a default proposed (the window on or off, the budgets with
