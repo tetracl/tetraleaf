@@ -177,4 +177,4 @@ the read after Open MPI 4.1.6's finalisation a panic on every rank.
    tetraleaf-simd, tetraleaf-kernels and spikes/, root `CLAUDE.md`'s rule amended: the shared window's FFI, the read
    guard's slice, and the finalisation watch (two `extern "C"` callbacks on `MPI_COMM_SELF`). The residue of the
    self-review's finding is closed by the run-time guard (the user, 2026-12-09: "Yes, add the runtime guard to
-   #319").
+   #319"). **Signed off 2026-12-09 on #319, as recommended (the user: "Q1 signed off as recommended, merge when green").**

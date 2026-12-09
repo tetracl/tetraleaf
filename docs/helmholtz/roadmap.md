@@ -10,8 +10,8 @@ Progress is logged in `docs/helmholtz/progress.md`; each task's plan is
 Status (2026-12-09, CH8.0a): **H1, H2, H3, H4, H5 and H6 closed** (`docs/helmholtz/gates/H1.md`,
 2026-11-19; `gates/H2.md`, 2026-12-04; `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H5.md`,
 2026-12-08, review `docs/reviews/2026-12-08-H5.md`; `gates/H6.md`, 2026-11-12). H8 (item 21) started: CH8.0 split into
-CH8.0a–d, and CH8.0a done, the node window (`tetraleaf-node`, MPI's shared windows, its `unsafe` exception for
-sign-off) and the design of one copy of the tables per node (`docs/design/node-tables.md`). Next: CH8.0b (the M2L
+CH8.0a–d, and CH8.0a done, the node window (`tetraleaf-node`, MPI's shared windows, reads through a guard, its
+`unsafe` exception signed off) and the design of one copy of the tables per node (`docs/design/node-tables.md`). Next: CH8.0b (the M2L
 families' tables per node), then CH8.0c, CH8.0d, CHA.7, CH8.1, CH8.2, H8.G; then H7 (item 22).
 Eight H4 tasks stay open off the list, and so do CH4.9c, CH6.1i, CH2.3e, CH2.3g, CH2.3h, CH2.1d3d and CH2.1d3c3. The project was renamed tetraleaf on 2026-11-21. HR, H0, H7, H8
 and H9 are open; of H0, CH0.4, CH0.6 and CH0.9
@@ -1184,7 +1184,7 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   1, signed off 2026-11-19 on #236): a coarse level's source signatures of the diagonal form formed once per node and shared
   (every rank's V rows on levels 2–3 need nearly every source: 413–433 MiB per rank at
   kD = 1000), so that the diagonal form keeps those levels at many ranks per node. *Needs:*
-  CH4.0. *Machines:* Kathleen, locust. *Sign-off:* the `unsafe` exception and the default.
+  CH4.0. *Machines:* Kathleen, locust. *Sign-off:* the `unsafe` exception (at CH8.0a) and the default (at CH8.0d).
   Split on 2026-12-09 into CH8.0a–d (the user: "a–d as proposed (Recommended)"); signed off at CH8.0a's plan,
   2026-12-09: the FFI in a new crate `tetraleaf-node` (the user: "New crate (Recommended)"), a window living as long
   as the FMM build that made it, freed collectively when the FMM drops, outside the process table store (the user:
@@ -1194,7 +1194,8 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   `docs/design/node-tables.md`. A crate `tetraleaf-node` (`Node`, `NodeWindow<T>`; `unsafe` in `src/window.rs` alone,
   root `CLAUDE.md`'s rule amended; reads through a guard, `MPI_Finalize` with one alive aborts: the user, 2026-12-09,
   "Yes, add the runtime guard to #319"); `node_window` bit for bit against private copies at 1, 2, 4 and 6 ranks on the M6
-  and at 2 nodes × 40 on Kathleen (jobs 689832, 689842, 689910 with the guard; `finalize_guard` job 689909). *Sign-off:* the `unsafe` exception (the PR's question 1).
+  and at 2 nodes × 40 on Kathleen (jobs 689832, 689842, 689910 with the guard; `finalize_guard` job 689909). *Sign-off:* the `unsafe` exception, signed off 2026-12-09 on #319
+  (the user: "Q1 signed off as recommended, merge when green").
 - [ ] **CH8.0b The M2L families' tables per node.** Dense, Batched, Classes and the exponential M2L's tables of a
   Helmholtz build in node windows behind a builder option; the dense, waves' budgets counted once per node.
   *Done when:* the outputs bit for bit the private tables' at 1, 2 and 4 ranks (CI) and at 40 ranks per node on

@@ -7387,7 +7387,8 @@ request, using this template:
 - Decisions: at the plan, 2026-12-09: the FFI in a new crate (the user: "New crate (Recommended)"), a window per FMM
   build freed when the FMM drops (the user: "Per FMM build (Recommended)"), Laplace's tables left out (the user:
   "Leave out, with reason (Recommended)"). On #319, 2026-12-09: the run-time guard (the user: "Yes, add the runtime
-  guard to #319"). Pending: the `unsafe` exception (question 1).
+  guard to #319"). The `unsafe` exception (question 1), signed off 2026-12-09 on #319 as recommended (the user:
+  "Q1 signed off as recommended, merge when green").
 - Laplace: not touched (a new crate nothing depends on; the root manifest's member lists).
 - Follow-ups: CH8.0b (roadmap), next; CH8.0c's *Done when* now names the signatures' writable window and its
   alternative.
