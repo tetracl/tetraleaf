@@ -65,6 +65,7 @@ use std::time::{Duration, Instant};
 
 use tetraleaf_math::{Complex, Layout, RealScalar};
 
+use super::shared::{SharedValues, checked_planes};
 use super::store::{LevelBuild, MatrixFamily, PartKey, Stored, TableBuild, TableStore};
 use super::{DEFAULT_BLOCK_BUDGET, HelmholtzTables, TableChoice, bits};
 use crate::geometry::M2L_OFFSET_COUNT;
@@ -75,7 +76,7 @@ use crate::parts::{Parts, Serial};
 #[derive(Clone, Debug)]
 pub struct DenseM2l<T: RealScalar> {
     /// Per level its degree and, if dense, its 316 matrices.
-    levels: Vec<(usize, Option<Arc<Vec<T>>>)>,
+    levels: Vec<(usize, Option<SharedValues<T>>)>,
     /// The planes of a local: 2, or 1 for Yukawa.
     local_planes: usize,
     /// Per level the build's share (Helmholtz CH2.2b3a).
@@ -93,8 +94,14 @@ impl<T: RealScalar> DenseM2l<T> {
     /// planes (2, or 1 for Yukawa; Helmholtz CH2.1a): 316 · `local_planes` (p + 1)⁴ values
     /// of T.
     pub fn level_bytes_for(p: usize, local_planes: usize) -> usize {
+        Self::level_len_for(p, local_planes) * size_of::<T>()
+    }
+
+    /// The values of one level's 316 matrices at degree p into locals of `local_planes` planes:
+    /// 316 · `local_planes` (p + 1)⁴ (Helmholtz CH8.0b).
+    pub fn level_len_for(p: usize, local_planes: usize) -> usize {
         let n = Layout::new(p).len();
-        M2L_OFFSET_COUNT * local_planes * n * n * size_of::<T>()
+        M2L_OFFSET_COUNT * local_planes * n * n
     }
 
     /// The levels whose tables fit in `budget` bytes, from the finest level up; never levels
@@ -207,10 +214,54 @@ impl<T: RealScalar> DenseM2l<T> {
             },
         );
         Self {
-            levels: degrees.iter().copied().zip(matrices).collect(),
+            levels: degrees
+                .iter()
+                .copied()
+                .zip(matrices.into_iter().map(|m| m.map(SharedValues::owned)))
+                .collect(),
             local_planes,
             report,
         }
+    }
+
+    /// The tables of the levels with `values[l]` set, from values a caller holds (Helmholtz
+    /// CH8.0b; [`shared`](super::shared)): each level's 316 matrices in the layout of
+    /// [`level_values`](Self::level_values), at k̂₀ and the degrees p_l, with `report` as the build
+    /// report. Holding a built table's values, it is that table bit for bit. Builds nothing.
+    ///
+    /// # Panics
+    ///
+    /// If `values` and `degrees` differ in length, level 0 or 1 has values, a level's values are
+    /// not [`level_len_for`](Self::level_len_for) its degree, or k̂₀ is not one
+    /// [`build`](Self::build) takes.
+    pub fn from_shared(
+        k_root: Complex<f64>,
+        degrees: &[usize],
+        values: Vec<Option<SharedValues<T>>>,
+        report: TableBuild,
+    ) -> Self {
+        let local_planes = checked_planes("dense", k_root, degrees, &values, Self::level_len_for);
+        Self {
+            levels: degrees.iter().copied().zip(values).collect(),
+            local_planes,
+            report,
+        }
+    }
+
+    /// The values of `level`'s 316 matrices, one after the other in offset order (module
+    /// documentation, "Layout"), or `None` if it has no dense tables (Helmholtz CH8.0b).
+    pub fn level_values(&self, level: usize) -> Option<&[T]> {
+        self.levels[level].1.as_deref()
+    }
+
+    /// The bytes of the tables that this process allocated: [`bytes`](Self::bytes) for a built
+    /// table, the holders' share for one [`from_shared`](Self::from_shared) (Helmholtz CH8.0b).
+    pub fn bytes_on_rank(&self) -> usize {
+        self.levels
+            .iter()
+            .filter_map(|(_, m)| m.as_ref())
+            .map(SharedValues::bytes_on_rank)
+            .sum()
     }
 
     /// The build per level (Helmholtz CH2.2b3a): on each dense level its matrices, one part,

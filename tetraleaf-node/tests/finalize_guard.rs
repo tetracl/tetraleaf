@@ -19,14 +19,26 @@ const CHILD: &str = "TETRALEAF_NODE_FINALIZE_CHILD";
 /// The message `on_finalize` prints before it aborts.
 const MESSAGE: &str = "aborting before MPI frees the windows they read";
 
-/// The child: a window, a guard, and the universe dropped with the guard alive (`live`) or after it.
-fn child(live: bool) {
+/// The child: a window, a guard, and the universe dropped with the guard alive (`live`) or after it;
+/// with `owned`, the guard is the owned one (`read_arc`, Helmholtz CH8.0b) and the window's `Arc` is
+/// dropped first, so the guard alone holds the window.
+fn child(live: bool, owned: bool) {
     let universe = mpi::initialize().expect("the child initialises MPI once");
     let world = universe.world();
     let node = Node::split(&world);
     let window = node
         .window::<f64>(16, |values| values.fill(2.0))
         .expect("a window of one rank");
+    if owned {
+        let guard = std::sync::Arc::new(window).read_arc();
+        assert_eq!(guard[15], 2.0);
+        eprintln!("child: rank {}, owned guard taken", world.rank());
+        drop(node);
+        // MPI_Finalize with the owned guard alive: on_finalize aborts here.
+        drop(universe);
+        eprintln!("child: finalised with a guard alive, {}", guard[0]);
+        return;
+    }
     let guard = window.read();
     assert_eq!(guard[15], 2.0);
     eprintln!(
@@ -47,6 +59,19 @@ fn child(live: bool) {
     drop(universe);
     // Not reached; if it were, the slice below would read freed memory.
     eprintln!("child: finalised with a guard alive, {}", guard[0]);
+}
+
+/// The child that panics with a window alive (Helmholtz CH8.0b): the window's drop, during the
+/// unwinding, aborts the process rather than wait in `MPI_Win_free`.
+fn panicking_child() {
+    let universe = mpi::initialize().expect("the child initialises MPI once");
+    let node = Node::split(&universe.world());
+    let window = node
+        .window::<f64>(16, |values| values.fill(2.0))
+        .expect("a window of one rank");
+    eprintln!("child: window made, panicking");
+    let _kept = (&universe, &node, &window);
+    panic!("child: a panic with a window alive");
 }
 
 /// Runs this executable as a child of the scenario, at most two minutes; its exit status and stderr.
@@ -88,8 +113,10 @@ fn run_child(scenario: &str) -> (std::process::ExitStatus, String) {
 #[test]
 fn finalize_guard() {
     match std::env::var(CHILD).as_deref() {
-        Ok("live") => return child(true),
-        Ok("dropped") => return child(false),
+        Ok("live") => return child(true, false),
+        Ok("dropped") => return child(false, false),
+        Ok("owned") => return child(true, true),
+        Ok("panicking") => return panicking_child(),
         _ => {}
     }
     if std::env::var_os("OMPI_COMM_WORLD_SIZE").is_some() || std::env::var_os("PMIX_RANK").is_some()
@@ -104,14 +131,35 @@ fn finalize_guard() {
         "the child that dropped its guard before MPI_Finalize: {status}\n{stderr}"
     );
 
-    let (status, stderr) = run_child("live");
+    for (scenario, taken) in [("live", "guard taken"), ("owned", "owned guard taken")] {
+        let (status, stderr) = run_child(scenario);
+        assert!(
+            !status.success() && stderr.contains(taken),
+            "the {scenario} child with a guard alive at MPI_Finalize did not fail after taking it: \
+             {status}\n{stderr}"
+        );
+        assert!(
+            stderr.contains(MESSAGE) && !stderr.contains("finalised with a guard alive"),
+            "the {scenario} child with a guard alive at MPI_Finalize did not abort in the guard: \
+             {status}\n{stderr}"
+        );
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::ExitStatusExt;
+            assert_eq!(
+                status.signal(),
+                Some(6),
+                "the {scenario} child with a guard alive died of {status}, not SIGABRT\n{stderr}"
+            );
+        }
+    }
+    let (status, stderr) = run_child("panicking");
     assert!(
-        !status.success() && stderr.contains("guard taken"),
-        "the child with a guard alive at MPI_Finalize did not fail after taking it: {status}\n{stderr}"
-    );
-    assert!(
-        stderr.contains(MESSAGE) && !stderr.contains("finalised with a guard alive"),
-        "the child with a guard alive at MPI_Finalize did not abort in the guard: {status}\n{stderr}"
+        !status.success()
+            && stderr.contains("window made, panicking")
+            && stderr.contains("dropped while its thread panics"),
+        "the child that panics with a window alive did not abort in the window's drop: \
+         {status}\n{stderr}"
     );
     #[cfg(unix)]
     {
@@ -119,7 +167,7 @@ fn finalize_guard() {
         assert_eq!(
             status.signal(),
             Some(6),
-            "the child with a guard alive died of {status}, not SIGABRT\n{stderr}"
+            "the panicking child died of {status}, not SIGABRT\n{stderr}"
         );
     }
 }

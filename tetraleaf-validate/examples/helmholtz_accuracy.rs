@@ -56,7 +56,10 @@
 //!   CH3.2a, CH3.2b, CH3.2c; `batched-fused` the batched M2L in the fused mode): the M2L,
 //!   each case run with each in turn (and each P2P kernel);
 //!   `--dense-budget MB` the dense, class or batched tables' bytes per rank (default
-//!   1024 MiB). The column "M2L" names the levels with tables and their MB. Also (Helmholtz
+//!   1024 MiB); `--dense-node-budget MB|max` their bytes per node (default the library's 8 GiB,
+//!   `max` none; Helmholtz CH8.0b) and `--node-tables rank|node` where they live (default `rank`,
+//!   the library's; `node` one copy per node, the column "M2L" then ending `/node <MB>` with the
+//!   largest rank's bytes of them). The column "M2L" names the levels with tables and their MB. Also (Helmholtz
 //!   CH3.2d) `auto`, the rule per level at the rule's crossover, `auto:<d>` at the crossover
 //!   d, and `sweep`: Auto at every crossover that chooses differently, from Batched on every
 //!   level that fits (crossover ∞) down to Rotation on every level (one below the smallest
@@ -313,10 +316,10 @@ use mpi::Threading;
 use mpi::traits::*;
 use tetraleaf_exec::helmholtz::{
     ChargeKind, DEFAULT_DENSE_BUDGET, DIAGONAL_AUTO_MIN_KA, DegreeRule, Degrees, DiagonalCosts,
-    HelmholtzDiagonal, HelmholtzM2l, HelmholtzPhiStep, PlaneWavePrecision, PlaneWaveRaise,
-    PlaneWaveSplit, Pruning, RUSTFFT_VERSION, RcrSplit, TableStores, TransferBuild, VAfterPlan,
-    VNear, VRaisedPrice, Wavenumber, WxNear, YukawaVPrice, rustfft_cpu_features, s7_degree,
-    v_costs, wx_costs,
+    HelmholtzDiagonal, HelmholtzM2l, HelmholtzPhiStep, NodeTables, PlaneWavePrecision,
+    PlaneWaveRaise, PlaneWaveSplit, Pruning, RUSTFFT_VERSION, RcrSplit, TableStores, TransferBuild,
+    VAfterPlan, VNear, VRaisedPrice, Wavenumber, WxNear, YukawaVPrice, rustfft_cpu_features,
+    s7_degree, v_costs, wx_costs,
 };
 use tetraleaf_exec::operator::{Isa, MulAdd, P2pChoice};
 use tetraleaf_math::Complex;
@@ -350,6 +353,9 @@ struct Arguments {
     reference_leaves: bool,
     m2l: Vec<M2lRun>,
     dense_budget: usize,
+    /// `--dense-node-budget`, `--node-tables` (Helmholtz CH8.0b).
+    dense_node_budget: Option<usize>,
+    node_tables: NodeTables,
     plane_wave_budget: Option<usize>,
     block_budget: Option<usize>,
     reaches: Vec<Option<f64>>,
@@ -453,7 +459,8 @@ fn arguments() -> Arguments {
              [--m2l rotation|dense|classes|batched|batched-fused|auto|auto:<d>|auto-pw|\
              auto-pw:<d>|sweep|\
              planewave|planewave:<1|2|3>|planewave-scan|planewave-scan:<1|2|3>,…] \
-             [--dense-budget MB] [--plane-wave-budget MB|whole] [--block-budget MB] \
+             [--dense-budget MB] [--dense-node-budget MB|max] [--node-tables rank|node] \
+             [--plane-wave-budget MB|whole] [--block-budget MB] \
              [--reach corner|r,…] \
              [--split auto|parents|children,…] [--raise rule|level|leaves|m2l,…] \
              [--rcr-split auto|boxes|pairs,…] [--diagonal off|rule|auto|<ε>,…] \
@@ -481,6 +488,8 @@ fn arguments() -> Arguments {
         reference_leaves: false,
         m2l: vec![M2lRun::Fixed(HelmholtzM2l::Rotation, None, None)],
         dense_budget: DEFAULT_DENSE_BUDGET,
+        dense_node_budget: None,
+        node_tables: NodeTables::PerRank,
         plane_wave_budget: None,
         block_budget: None,
         reaches: vec![None],
@@ -620,6 +629,22 @@ fn arguments() -> Arguments {
                         .and_then(|mb| mb.checked_mul(1 << 20))
                         .map(|bytes| parsed.dense_budget = bytes)
                         .is_some(),
+                    "--dense-node-budget" => match value.as_str() {
+                        "max" => Some(usize::MAX),
+                        mb => mb
+                            .parse::<usize>()
+                            .ok()
+                            .and_then(|mb| mb.checked_mul(1 << 20)),
+                    }
+                    .map(|bytes| parsed.dense_node_budget = Some(bytes))
+                    .is_some(),
+                    "--node-tables" => match value.as_str() {
+                        "rank" => Some(NodeTables::PerRank),
+                        "node" => Some(NodeTables::PerNode),
+                        _ => None,
+                    }
+                    .map(|tables| parsed.node_tables = tables)
+                    .is_some(),
                     "--plane-wave-budget" => match value.as_str() {
                         "whole" => Some(usize::MAX),
                         mb => mb
@@ -981,9 +1006,14 @@ fn m2l_string(row: &Row) -> String {
             reach_suffix(row),
         );
     }
+    // The tables per node (Helmholtz CH8.0b): the largest rank's bytes of them.
+    let node = match row.node_tables {
+        NodeTables::PerRank => String::new(),
+        NodeTables::PerNode => format!("/node {:.0}", row.matrix_bytes_on_rank as f64 / 1e6),
+    };
     match auto_name(row) {
-        Some(name) => format!("{name}{}: {ran}", batched_suffix(row)),
-        None => format!("{ran}{}", batched_suffix(row)),
+        Some(name) => format!("{name}{}: {ran}{node}", batched_suffix(row)),
+        None => format!("{ran}{}{node}", batched_suffix(row)),
     }
 }
 
@@ -1337,6 +1367,8 @@ fn main() {
             case.samples = arguments.samples;
             case.gradients = arguments.gradients;
             case.dense_budget = arguments.dense_budget;
+            case.dense_node_budget = arguments.dense_node_budget;
+            case.node_tables = arguments.node_tables;
             case.plane_wave_budget = arguments.plane_wave_budget;
             case.block_budget = arguments.block_budget;
             case.evaluations = arguments.evaluations;

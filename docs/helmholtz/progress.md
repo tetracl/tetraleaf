@@ -7392,3 +7392,33 @@ request, using this template:
 - Laplace: not touched (a new crate nothing depends on; the root manifest's member lists).
 - Follow-ups: CH8.0b (roadmap), next; CH8.0c's *Done when* now names the signatures' writable window and its
   alternative.
+
+## 2026-12-09: CH8.0b The M2L families' tables per node
+- Done: `HelmholtzFmmBuilder::node_tables(NodeTables::PerNode)` (default `PerRank`): Dense, Batched and Classes built by
+  the node's leader and read by every rank of the node from one `tetraleaf-node` window per family
+  (`HelmholtzOperator::build_tables_on_node`, the private `helmholtz/node_tables.rs`); tetraleaf-tables holds a level's
+  values as `SharedValues` (an `Arc<Vec>` or a caller's `ValuesHolder`; `from_shared`, `level_values`), MPI-free; tetraleaf-node
+  gains the owned read guard `NodeWindow::read_arc`/`SharedRead` (no new `unsafe` block) and aborts on a window dropped while
+  its thread panics. The dense budget under `PerNode` is `min(dense_budget, dense_node_budget)`, undivided; `node_tables`
+  agreed in the build's step 2 (`HelmholtzFmmError::NodeTables`). `helmholtz_accuracy --node-tables`, `--dense-node-budget`.
+  Record `docs/helmholtz/tasks/CH8.0b.md`; report `tetraleaf-validate/results/helmholtz-ch8-0b.md`.
+- Tests: `tetraleaf-tables/tests/helmholtz/shared.rs` (each family from held copies bit for bit, f32 and f64, Yukawa);
+  `tetraleaf-exec/tests/helmholtz_node.rs`, a new MPI executable (per node against per rank, every output's bits, the
+  one-rank FMM, the budget per node, ranks that disagree), on the M6 at 1, 2, 4, 6 ranks and Kathleen at 2 nodes × 40 (job
+  689973); `node_window`'s owned guard, `finalize_guard`'s owned and panicking children; `check_node_tables` in
+  `helmholtz_accuracy.rs`. Mutations: no fill (both ranks fail), an uncounted owned guard and no abort while panicking
+  (`finalize_guard` fails). Kathleen 40 × 1 and 1 × 40 (job 689972): under `--m2l batched` the finest level (331 MB at
+  kD = 100, 531 MB at kD = 500, W1, 10⁻⁶) per node where per rank sends it to Rotation, bit for bit 1 × 40; under the
+  defaults no matrix level on W1 at 10⁻³ to 10⁻⁸ (no window). `print_the_hashes` the same on `main` and the branch.
+- Checks (the M6, load 20–35 from other work): fmt; Clippy default, `--examples`, workspace all targets; docs `-D warnings`;
+  `cargo deny --locked check licenses`; no `fftw-sys`; at opt-level 1 `cargo test` (1,603 passed) and `--workspace`
+  (1,647); `run-mpi-tests.sh` at 2 and 4 ranks (see the PR). Self-review by a subagent: no blocking finding; six fixed
+  (the agreement of `node_tables`, the fill's checks, the abort while panicking, the budget docs, two table levels required,
+  the runs' tables flag a run without a matrix level), the leader's transient copy left to CH8.0d.
+- Decisions: at the plan, 2026-12-09, all four as recommended: the waves and RCR budgets per rank, the roadmap and
+  `node-tables.md` §1 corrected (the user: "Per rank, correct (Recommended)"); the exponential M2L's tables per rank (the
+  user: "Leave per rank (Recommended)"); the dependency and the owned guard (the user: "Owned guard + dependency
+  (Recommended)"); the budget undivided (the user: "min(per-rank, node), undivided (Recommended)").
+- Laplace: not touched (no Laplace file; the tables crate's Helmholtz modules and a new one).
+- Follow-ups: an Also on CH8.0c (the RCR budget per rank) and on CH8.0d (the settings where the windows bind, since the
+  defaults run none on W1). Next: CH8.0c.

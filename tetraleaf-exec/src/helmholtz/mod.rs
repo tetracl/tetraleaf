@@ -61,6 +61,7 @@ pub mod degree;
 pub mod densities;
 pub mod fmm;
 mod near;
+mod node_tables;
 pub mod operator;
 pub mod pruning;
 
@@ -85,6 +86,7 @@ pub use fmm::{
     YukawaVPrice, default_max_points_per_leaf, raised_crossover, v_after_plan_crossover, v_costs,
     v_costs_for, v_crossover, wx_costs, wx_costs_for, wx_crossovers, yukawa_raised_crossover,
 };
+pub use node_tables::NodeTables;
 pub use operator::{
     AUTO_PLANE_WAVE_MAX_IM_KAPPA, DEFAULT_DENSE_BUDGET, DEFAULT_DIAGONAL_BUILD,
     DEFAULT_DIAGONAL_DAMPING, DEFAULT_RCR_BUFFER, DIAGONAL_AUTO_MIN_KA, DIAGONAL_COST_CONSTANTS,

@@ -332,6 +332,50 @@ fn node_window() {
     });
     drop(window);
 
+    // The owned guard (Helmholtz CH8.0b): the same values bit for bit, read on threads, and the
+    // window alive while the guard holds it after its `Arc` is dropped; the guard's drop then frees
+    // it, on every rank at the same point.
+    let window = std::sync::Arc::new(window_of::<f64>(
+        &world,
+        &node,
+        nodes,
+        4099,
+        51,
+        &mut checks,
+    ));
+    let owned = window.read_arc();
+    let same = owned
+        .iter()
+        .zip(window.read().iter())
+        .all(|(a, b)| a.to_bits() == b.to_bits());
+    checks.check(same && owned.len() == 4099, || {
+        format!(
+            "the owned guard's {} values differ from the guard's",
+            owned.len()
+        )
+    });
+    drop(window);
+    let serial = owned.iter().fold(0u64, |s, v| s.wrapping_add(v.to_bits()));
+    let sums: Vec<u64> = std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..4)
+            .map(|_| scope.spawn(|| owned.iter().fold(0u64, |s, v| s.wrapping_add(v.to_bits()))))
+            .collect();
+        handles
+            .into_iter()
+            .map(|handle| handle.join().expect("a reading thread"))
+            .collect()
+    });
+    checks.check(sums.iter().all(|&s| s == serial), || {
+        format!("threads' sums through the owned guard {sums:?} for {serial}")
+    });
+    checks.check(owned.window().bytes() == 4099 * 8, || {
+        format!(
+            "the owned guard's window has {} bytes",
+            owned.window().bytes()
+        )
+    });
+    drop(owned);
+
     // A window kept past the universe: MPI_Finalize frees it, so reading it panics, and its drop
     // frees nothing. The same on every rank (no communication after the finalisation).
     let kept = window_of::<f64>(&world, &node, nodes, 10, 41, &mut checks);

@@ -64,6 +64,23 @@
 //! Laplace's scales 4π r and 4π r², the backward move, and the columns unpacked into the
 //! output's planes.
 //!
+//! # Tables per node
+//!
+//! Under [`HelmholtzFmmBuilder::node_tables`]`(`[`NodeTables::PerNode`]`)` (Helmholtz CH8.0b;
+//! `docs/design/node-tables.md`) the matrix M2L families' tables (Dense, Batched, Classes) are one
+//! copy per node: step 7 splits the communicator by node, the node's first rank builds each family
+//! and every rank of the node reads it from a window of MPI's shared memory
+//! ([`HelmholtzOperator::build_tables_on_node`]). The values are the private build's, so the output
+//! is bit for bit the one of [`NodeTables::PerRank`] with the same levels. The dense budget then
+//! counts the node's one copy: a rank's budget is the smaller of
+//! [`dense_budget`](HelmholtzFmmBuilder::dense_budget) and
+//! [`dense_node_budget`](HelmholtzFmmBuilder::dense_node_budget), not divided by the ranks per node,
+//! so the levels no longer depend on them (the user, 2026-12-09, at CH8.0b's plan). The waves, RCR
+//! and signature budgets bound each rank's own buffers and stay divided. The exponential M2L's
+//! tables (a few MB a level), the RCR tables and the diagonal form's stay per rank (CH8.0c).
+//! Dropping the [`HelmholtzFmm`] is then collective over the node, on the thread that calls MPI,
+//! and must come before the MPI universe's drop (`MPI_Finalize` with it alive aborts the process).
+//!
 //! # Determinism
 //!
 //! The level calls run target by target on the shared drivers, each target's
@@ -134,7 +151,7 @@ use super::{
     ChargeKind, Charges, DEFAULT_DENSE_BUDGET, DEFAULT_DIAGONAL_BUILD, DEFAULT_DIAGONAL_DAMPING,
     DampingFactor, DegreeError, DegreeRule, Degrees, Densities, DensityError, DiagonalCosts,
     DiagonalTolerance, HelmholtzDiagonal, HelmholtzM2l, HelmholtzOperator, HelmholtzPhiStep,
-    LevelShape, M2lOverride, OperatorError, Output, OverrideError, PlaneWavePrecision,
+    LevelShape, M2lOverride, NodeTables, OperatorError, Output, OverrideError, PlaneWavePrecision,
     PlaneWaveRaise, PlaneWaveSplit, Pruning, PruningError, RcrSplit, Regime, TableTimings,
     TransferBuild, Wavenumber, YukawaM2lCosts,
 };
@@ -215,7 +232,7 @@ pub const DEFAULT_RCR_NODE_BUDGET: usize = 1 << 30;
 /// The default bytes per node of the dense, class and batched M2L tables, 8 GiB
 /// ([`HelmholtzFmmBuilder::dense_node_budget`]; Helmholtz CH4.0, proposal §2, constraint 7):
 /// each rank's budget is the smaller of [`HelmholtzFmmBuilder::dense_budget`] and this over
-/// the ranks per node.
+/// the ranks per node, or under [`NodeTables::PerNode`] (Helmholtz CH8.0b) and this, undivided.
 pub const DEFAULT_DENSE_NODE_BUDGET: usize = 8 << 30;
 
 /// The degrees of the m* table that `build` agrees over the ranks (Helmholtz CH4.0): 0 to
@@ -256,6 +273,10 @@ pub enum HelmholtzFmmError {
     /// The input is invalid on another rank.
     #[error("the input is invalid on another rank")]
     OtherRank,
+    /// The ranks differ in [`HelmholtzFmmBuilder::node_tables`] (Helmholtz CH8.0b), which every rank
+    /// must set alike: returned on every rank.
+    #[error("the tables per node differ over the ranks: set node_tables alike on every rank")]
+    NodeTables,
 }
 
 /// Which V pairs between two leaves the plan makes near pairs (Helmholtz CH4.0d2;
@@ -534,6 +555,7 @@ pub struct HelmholtzFmmBuilder {
     m2l: HelmholtzM2l,
     dense_budget: usize,
     dense_node_budget: usize,
+    node_tables: NodeTables,
     m2l_mul_add: Option<MulAdd>,
     m2l_max_degree: Option<usize>,
     batched_term: bool,
@@ -608,6 +630,7 @@ impl HelmholtzFmmBuilder {
             m2l: HelmholtzM2l::Auto,
             dense_budget: DEFAULT_DENSE_BUDGET,
             dense_node_budget: DEFAULT_DENSE_NODE_BUDGET,
+            node_tables: NodeTables::PerRank,
             m2l_mul_add: None,
             m2l_max_degree: None,
             batched_term: true,
@@ -727,8 +750,9 @@ impl HelmholtzFmmBuilder {
     /// [`HelmholtzM2l::Batched`] (the same tables in split planes), and of the class tables
     /// with their transforms under [`HelmholtzM2l::Classes`] (default
     /// [`DEFAULT_DENSE_BUDGET`]), at most the node budget's share
-    /// ([`dense_node_budget`](Self::dense_node_budget)): the levels that fit, from the finest
-    /// level up, run the setting, the others RCR.
+    /// ([`dense_node_budget`](Self::dense_node_budget)), or under [`NodeTables::PerNode`] the
+    /// node's one copy at most the node budget (Helmholtz CH8.0b): the levels that fit, from the
+    /// finest level up, run the setting, the others RCR.
     pub fn dense_budget(mut self, bytes: usize) -> Self {
         self.dense_budget = bytes;
         self
@@ -739,12 +763,25 @@ impl HelmholtzFmmBuilder {
     /// takes at most this over the largest number of ranks on one node, agreed at
     /// [`build`](Self::build), so the levels a rank's tables cover may depend on the ranks
     /// per node (as Laplace's node rule, Phase 5N T4); [`HelmholtzFmm::dense_budget`]
-    /// reports the budget per rank. `usize::MAX`: the per-rank budget alone. Every rank holds
-    /// its own copy of the tables, which its threads share: on a node of many cores, run a
-    /// few ranks with threads each (on a 40-core node 4 × 10 keeps 1 GiB per rank under the
-    /// default, where 40 × 1 leaves 205 MB a rank).
+    /// reports the budget per rank. `usize::MAX`: the per-rank budget alone. Under the default
+    /// [`NodeTables::PerRank`] every rank holds its own copy of the tables, which its threads
+    /// share: on a node of many cores, run a few ranks with threads each (on a 40-core node
+    /// 4 × 10 keeps 1 GiB per rank under the default, where 40 × 1 leaves 205 MB a rank), or
+    /// take [`node_tables`](Self::node_tables)`(`[`NodeTables::PerNode`]`)`: one copy per node,
+    /// within this budget undivided (Helmholtz CH8.0b).
     pub fn dense_node_budget(mut self, bytes: usize) -> Self {
         self.dense_node_budget = bytes;
+        self
+    }
+
+    /// Where the matrix M2L families' tables live (default [`NodeTables::PerRank`]; Helmholtz CH8.0b;
+    /// module documentation, "Tables per node"): every rank's own copy, or under
+    /// [`NodeTables::PerNode`] one copy per node that every rank of the node reads, with the dense
+    /// budget counted once per node. The output is bit for bit the per-rank tables' of the same
+    /// levels. Under `PerNode` the [`HelmholtzFmm`]'s drop is collective over the node: drop it on
+    /// every rank at the same point, on the thread that calls MPI, and before the MPI universe.
+    pub fn node_tables(mut self, tables: NodeTables) -> Self {
+        self.node_tables = tables;
         self
     }
 
@@ -1410,6 +1447,7 @@ impl HelmholtzFmmBuilder {
             returned_output: vec![T::zero(); output_values * points.targets.nsent()],
             points,
             ranks_per_node: agreed.ranks_per_node,
+            node_tables: self.node_tables,
             empty_boxes: self.empty_boxes,
             near_v: self.near_v,
             near_wx: self.near_wx,
@@ -1599,6 +1637,8 @@ where
     points: Points,
     /// The largest number of ranks on one node, agreed at build.
     ranks_per_node: usize,
+    /// Where the matrix M2L families' tables live (Helmholtz CH8.0b).
+    node_tables: NodeTables,
     /// Whether the plan has the empty-box rule.
     empty_boxes: bool,
     /// The V pairs' near rule as built (Helmholtz CH4.0d2).
@@ -1809,7 +1849,8 @@ where
     /// The bytes of the dense, class or batched M2L tables this rank may hold: the builder's
     /// [`dense_budget`](HelmholtzFmmBuilder::dense_budget), at most the
     /// [`dense_node_budget`](HelmholtzFmmBuilder::dense_node_budget) over the ranks per node
-    /// (Helmholtz CH4.0).
+    /// (Helmholtz CH4.0); under [`NodeTables::PerNode`] the bytes of the node's one copy, at most the
+    /// node budget, undivided (Helmholtz CH8.0b).
     pub fn dense_budget(&self) -> usize {
         self.operator().dense_budget()
     }
@@ -1832,6 +1873,12 @@ where
     /// exponential M2L's waves budget ([`HelmholtzFmmBuilder::plane_wave_budget`]).
     pub fn ranks_per_node(&self) -> usize {
         self.ranks_per_node
+    }
+
+    /// Where the matrix M2L families' tables live, as built
+    /// ([`HelmholtzFmmBuilder::node_tables`]; Helmholtz CH8.0b).
+    pub fn node_tables(&self) -> NodeTables {
+        self.node_tables
     }
 
     /// The build's wall time on this rank by step (Helmholtz CH4.0h).

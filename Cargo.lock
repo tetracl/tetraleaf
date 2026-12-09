@@ -4260,6 +4260,7 @@ dependencies = [
  "rustfft",
  "tetraleaf-kernels",
  "tetraleaf-math",
+ "tetraleaf-node",
  "tetraleaf-octree",
  "tetraleaf-plan",
  "tetraleaf-ref",

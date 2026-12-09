@@ -35,6 +35,7 @@ use mpi::traits::{Communicator, CommunicatorCollectives};
 use rayon::ThreadPool;
 use rayon::prelude::*;
 use tetraleaf_math::Complex;
+use tetraleaf_node::Node;
 use tetraleaf_octree::octree::KeyType;
 use tetraleaf_octree::{MortonKey, Octree, OctreeOptions, PhysicalBox, morton};
 use tetraleaf_plan::evaluator::EvaluatorError;
@@ -47,7 +48,7 @@ use tetraleaf_tables::helmholtz::plane_wave::quadrature::Precision;
 
 use super::super::{
     DIAGONAL_COST_CONSTANTS, Degrees, Densities, DiagonalCosts, DiagonalShape, HelmholtzM2l,
-    HelmholtzOperator, LevelShape, Pruning, WavenumberKind, YUKAWA_M2L_COST_CONSTANTS,
+    HelmholtzOperator, LevelShape, NodeTables, Pruning, WavenumberKind, YUKAWA_M2L_COST_CONSTANTS,
     YukawaM2lCosts, auto_batched_max_degree, auto_batched_min_columns, auto_plane_wave_min_degree,
     auto_yukawa_batched_max_degree, auto_yukawa_batched_min_columns, diagonal_costs,
     min_leaf_level, offset_class, pruned_levels, yukawa_m2l_costs,
@@ -331,12 +332,20 @@ impl HelmholtzFmmBuilder {
         let max_points_per_leaf = self
             .max_points_per_leaf
             .unwrap_or_else(|| super::default_max_points_per_leaf(tolerance, isa));
+        // The same all-reduce agrees the tables per node (Helmholtz CH8.0b): `PerNode` changes which
+        // collectives the build runs, so a rank that differs fails every rank here, before them.
+        let per_node = u64::from(self.node_tables == NodeTables::PerNode);
         let local = [
             (sources.len() + targets.len()) as u64,
             node.size() as u64,
             max_points_per_leaf as u64,
+            per_node,
+            1 - per_node,
         ];
         let agreed = reduced(comm, &local, SystemOperation::max());
+        if agreed[3] == 1 && agreed[4] == 1 {
+            return Err(HelmholtzFmmError::NodeTables);
+        }
         if agreed[0] == 0 {
             return Err(FmmError::NoPoints.into());
         }
@@ -773,10 +782,14 @@ impl HelmholtzFmmBuilder {
             .collect();
         let min_columns = reduced(comm, &local, SystemOperation::max());
         // The dense budget of this rank: its own, at most the node's over the ranks per node
-        // (constraint 7).
-        let dense_budget = self
-            .dense_budget
-            .min(self.dense_node_budget / agreed.ranks_per_node);
+        // (constraint 7); with the tables per node, the node's one copy, at most the node's budget,
+        // undivided (Helmholtz CH8.0b).
+        let dense_budget = match self.node_tables {
+            NodeTables::PerRank => self
+                .dense_budget
+                .min(self.dense_node_budget / agreed.ranks_per_node),
+            NodeTables::PerNode => self.dense_budget.min(self.dense_node_budget),
+        };
         // The operator's buffers from the plan (`PlanBuffers`), counted on every rank.
         let buffers = PlanBuffers::of(plan, comm);
         // The time rule's V lists (Helmholtz CH4.3b1): per level the boxes with a V row and the
@@ -1103,7 +1116,12 @@ impl HelmholtzFmmBuilder {
             Ok(()) if refused != 0 => return Err(HelmholtzFmmError::OtherRank),
             Ok(()) => {}
         }
-        let operator = operator.build_tables();
+        // The matrix families' tables per rank, or one copy per node (Helmholtz CH8.0b): a second
+        // split by node, on every rank, collective over the communicator.
+        let operator = match self.node_tables {
+            NodeTables::PerRank => operator.build_tables(),
+            NodeTables::PerNode => operator.build_tables_on_node(&Node::split(comm)),
+        };
         // The φ step's agreement (Helmholtz CH4.6a1; the operator's `phi` module docs): a level
         // whose fingerprints differ over the ranks (or that runs the product on some rank) runs
         // the product on every rank. Without the feature every level runs the product and there
