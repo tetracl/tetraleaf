@@ -20,7 +20,10 @@
 //! for every charge vector and a chunk of accumulators (`scratch_shape`), the sources counted as
 //! the largest count over the ranks ([`with_diagonal_sources`]), so that every rank takes the same
 //! levels (constraints 2, 7 and 9). A function of k, the level's width, its degree, ε and T,
-//! and of the agreed count.
+//! and of the agreed count. With the conversions one copy per node (`NodeTables::PerNode`,
+//! Helmholtz CH8.0c1; `with_diagonal_tables_budget`) they count once per node, against the node's
+//! budget, and the rest of the scratch against the rank's ([`DiagonalSettings::fits`]); the
+//! choice ([`choose`]) is then built on the node's leader alone (`node_tables`).
 //!
 //! # The level call
 //!
@@ -48,9 +51,10 @@
 //! level call of the largest level grows the buffer once.
 //!
 //! The levels depend on the budget per rank, the node's over the ranks per node, as the dense
-//! tables' do: where the budget binds, a level may take the diagonal form at one rank per node
-//! and not at many, so the output on P ranks is the one-rank FMM's bit for bit where the levels
-//! taken agree (always, where no level falls back).
+//! tables' did before Helmholtz CH8.0b (under `NodeTables::PerNode` the conversions' part no
+//! longer does, CH8.0c1; the signatures' still does): where the budget binds, a level may take
+//! the diagonal form at one rank per node and not at many, so the output on P ranks is the
+//! one-rank FMM's bit for bit where the levels taken agree (always, where no level falls back).
 //!
 //! The pair body ([`PairOperator`](tetraleaf_plan::operator::PairOperator)) takes a diagonal
 //! offset by S → F of the source, the pair and F → R of the pair alone: the level call to
@@ -76,7 +80,7 @@ use tetraleaf_ref::helmholtz::diagonal::{DampingFactor, THETA, class_of, classes
 use tetraleaf_tables::geometry::{M2L_OFFSET_COUNT, m2l_offsets};
 use tetraleaf_tables::helmholtz::diagonal::{
     BLOCK_BOXES, CLASS_COUNT, ConversionScratch, Conversions, DiagonalM2l, Signatures,
-    TransferBuild, class_bounds_damped, scratch_shape,
+    TransferBuild, class_bounds_damped, scratch_shape, scratch_shape_without_tables,
 };
 use tetraleaf_tables::helmholtz::store::{LevelBuild, TableStore};
 use tetraleaf_tables::parts::Parts;
@@ -557,7 +561,7 @@ pub const DEFAULT_DIAGONAL_DAMPING: DampingFactor = DampingFactor::S6;
 
 /// The diagonal settings of the operator (module documentation, "The rule").
 #[derive(Clone, Debug)]
-pub(super) struct DiagonalSettings {
+pub(in crate::helmholtz) struct DiagonalSettings {
     pub(super) choice: HelmholtzDiagonal,
     /// The transfer functions' build (Helmholtz CH4.2c2), which the rule's constants follow.
     pub(super) build: TransferBuild,
@@ -567,6 +571,10 @@ pub(super) struct DiagonalSettings {
     pub(super) tolerance: DiagonalTolerance,
     /// The byte budget of a level's scratch on this rank, or `None` for no bound.
     pub(super) budget: Option<usize>,
+    /// Where the conversions are one copy per node (`NodeTables::PerNode`, Helmholtz CH8.0c1), the
+    /// node's bytes they are counted against, once per node; the rest of the scratch against
+    /// `budget`. `None`: the conversions in each rank's scratch, against `budget` (as before).
+    pub(super) tables_budget: Option<usize>,
     /// Each level's distinct V sources, the largest count over the ranks, if known.
     pub(super) sources: Option<Vec<usize>>,
     /// The chunk width if named, else [`diagonal_chunk_targets`]'s.
@@ -595,6 +603,7 @@ impl Default for DiagonalSettings {
             damping: DEFAULT_DIAGONAL_DAMPING,
             tolerance: DiagonalTolerance::Fmm,
             budget: None,
+            tables_budget: None,
             sources: None,
             chunk: None,
             costs: None,
@@ -628,6 +637,8 @@ impl DiagonalSettings {
     /// Whether level l of degree `p` may hold the form's tables for `vectors` vectors: some
     /// V source on some rank (a count of 0 has none), and the scratch at the agreed sources
     /// within the budget (the whole-level fallback; without a budget or the counts, always).
+    /// With a tables budget (Helmholtz CH8.0c1) the conversions are counted once per node against
+    /// it and the rest of the scratch against the rank's budget.
     pub(super) fn fits<T: SimdScalar>(&self, l: usize, p: usize, vectors: usize) -> bool {
         let sources = self
             .sources
@@ -639,7 +650,22 @@ impl DiagonalSettings {
         match (self.budget, sources) {
             (Some(budget), Some(sources)) => {
                 let accumulators = self.max_chunk() * vectors;
-                scratch_shape::<T>(p, sources * vectors, accumulators, 1, budget).is_some()
+                match self.tables_budget {
+                    None => {
+                        scratch_shape::<T>(p, sources * vectors, accumulators, 1, budget).is_some()
+                    }
+                    Some(node) => {
+                        Conversions::<T>::bytes_for(p) <= node
+                            && scratch_shape_without_tables::<T>(
+                                p,
+                                sources * vectors,
+                                accumulators,
+                                1,
+                                budget,
+                            )
+                            .is_some()
+                    }
+                }
             }
             _ => true,
         }
@@ -652,22 +678,43 @@ impl DiagonalSettings {
 }
 
 /// One level's tables of the diagonal form.
-pub(super) struct DiagonalLevel<T> {
-    pub(super) m2l: DiagonalM2l<T>,
+pub(in crate::helmholtz) struct DiagonalLevel<T: 'static> {
+    pub(in crate::helmholtz) m2l: DiagonalM2l<T>,
     /// Held by `Arc`: shared with the operator's table store and the other levels of its degree
     /// and power scale there (Helmholtz CH2.2b2).
-    pub(super) conversions: Arc<Conversions<T>>,
+    pub(in crate::helmholtz) conversions: Arc<Conversions<T>>,
     /// The φ step's plans, or `None` for the product (Helmholtz CH4.6a1).
     pub(super) phi: Option<Box<dyn PhiTransform<T>>>,
     /// The wall time of building the transfer functions and the conversions (Helmholtz
     /// CH4.2b2).
-    pub(super) build: (Duration, Duration),
+    pub(in crate::helmholtz) build: (Duration, Duration),
     /// The level's parts (its classes' transfer functions and its conversions) built and taken
     /// from the store, their thread-seconds and bytes (Helmholtz CH2.2b2).
-    pub(super) report: LevelBuild,
+    pub(in crate::helmholtz) report: LevelBuild,
 }
 
 impl<T: SimdScalar> DiagonalLevel<T> {
+    /// Level l's tables from transfer functions and conversions built elsewhere (one copy per node,
+    /// Helmholtz CH8.0c1), with the φ step's plans of `settings` made here, the build's times and
+    /// report.
+    pub(in crate::helmholtz) fn from_tables(
+        m2l: DiagonalM2l<T>,
+        conversions: Arc<Conversions<T>>,
+        settings: &DiagonalSettings,
+        l: usize,
+        build: (Duration, Duration),
+        report: LevelBuild,
+    ) -> Self {
+        let phi = phi_of::<T>(settings, l, conversions.azimuths());
+        Self {
+            m2l,
+            conversions,
+            phi,
+            build,
+            report,
+        }
+    }
+
     fn samples(&self) -> usize {
         self.conversions.samples()
     }
@@ -798,21 +845,36 @@ fn f2r_by<T: SimdScalar>(
     }
 }
 
-/// The levels that take the diagonal form and their tables (module documentation, "The
-/// rule"): for each level l ≥ 2 with `rcr[l]` (its M2L RCR's), degree `degrees[l]` and
-/// wavenumber `k_hat(l)` in its units, the classes of [`diagonal_rule_classes`] at the
-/// setting's tolerance (per level by [`DiagonalTolerance`], from `term_tolerances[l]`) and build, where some class passes and the scratch fits the budget,
-/// and under [`HelmholtzDiagonal::Auto`] where [`diagonal_beats_rcr`] by `costs` and the
-/// level's shape (on a level whose exponential M2L [`wave_level_choice`] gave up as on the
-/// others, at its resolving degree in `degrees`, so that it runs the cheaper of the form and
-/// RCR there); `None` elsewhere. The classes of `classes_off[l]` are then taken off level l
-/// (an [`M2lOverride`](super::M2lOverride), Helmholtz CH4.4b), the level `None` with none left.
-/// The transfer functions are built by the setting's build on `parts`, one part per (class,
-/// ring); with a `store`, each class's transfer functions and the conversions are taken from it
-/// where it holds them and put into it where built (Helmholtz CH2.2b2; `DiagonalM2l::build_in`,
-/// `Conversions::build_in`), the same bits.
+/// A level that takes the diagonal form ([`choose`]): its degree, its wavenumber k̂_l in its units
+/// and the classes it takes, ascending.
+#[derive(Clone, Debug, PartialEq)]
+pub(in crate::helmholtz) struct ChosenLevel {
+    pub(in crate::helmholtz) p: usize,
+    pub(in crate::helmholtz) k: Complex<f64>,
+    pub(in crate::helmholtz) classes: Vec<usize>,
+}
+
+impl ChosenLevel {
+    /// The level's power scale, as its conversions are built at (`Level::new(k̂_l, 1)`).
+    pub(in crate::helmholtz) fn scale(&self) -> f64 {
+        Level::new(self.k, 1.0).scale()
+    }
+}
+
+/// The levels that take the diagonal form (module documentation, "The rule"): for each level
+/// l ≥ 2 with `rcr[l]` (its M2L RCR's), degree `degrees[l]` and wavenumber `k_hat(l)` in its
+/// units, the classes of [`diagonal_rule_classes`] at the setting's tolerance (per level by
+/// [`DiagonalTolerance`], from `term_tolerances[l]`) and build, where some class passes and the
+/// scratch fits the budget, and under [`HelmholtzDiagonal::Auto`] where [`diagonal_beats_rcr`] by
+/// `costs` and the level's shape (on a level whose exponential M2L [`wave_level_choice`] gave up as
+/// on the others, at its resolving degree in `degrees`, so that it runs the cheaper of the form and
+/// RCR there); `None` elsewhere. The classes of `classes_off[l]` are then taken off level l (an
+/// [`M2lOverride`](super::M2lOverride), Helmholtz CH4.4b), the level `None` with none left. A
+/// function of its arguments alone, so every rank chooses alike from agreed inputs; [`build_level`]
+/// builds a chosen level's tables (Helmholtz CH8.0c1 split the two, so that one rank of a node may
+/// build them for every rank).
 #[allow(clippy::too_many_arguments)]
-pub(super) fn select<T: SimdScalar>(
+pub(super) fn choose<T: SimdScalar>(
     settings: &DiagonalSettings,
     fmm_tolerance: Option<f64>,
     term_tolerances: &[Option<f64>],
@@ -822,11 +884,9 @@ pub(super) fn select<T: SimdScalar>(
     degrees: &[usize],
     k_hat: impl Fn(usize) -> Complex<f64>,
     vectors: usize,
-    parts: &impl Parts,
-    store: Option<&TableStore<T>>,
-) -> Vec<Option<DiagonalLevel<T>>> {
+) -> Vec<Option<ChosenLevel>> {
     let Some(epsilon) = settings.choice.tolerance(fmm_tolerance) else {
-        return (0..degrees.len()).map(|_| None).collect();
+        return vec![None; degrees.len()];
     };
     (0..degrees.len())
         .map(|l| {
@@ -862,49 +922,92 @@ pub(super) fn select<T: SimdScalar>(
             if classes.is_empty() {
                 return None;
             }
-            let level = Level::new(k, 1.0);
-            let clock = Instant::now();
-            let m2l = match store {
-                Some(store) => DiagonalM2l::build_in(p, k, &classes, settings.build, parts, store),
-                None => DiagonalM2l::build_by(p, k, &classes, settings.build, parts),
-            };
-            let transfer = clock.elapsed();
-            let clock = Instant::now();
-            let (conversions, conversions_report) = match store {
-                Some(store) => Conversions::build_in(p, level.scale(), store),
-                None => {
-                    let conversions = Arc::new(Conversions::new(p, level.scale()));
-                    let seconds = clock.elapsed();
-                    let bytes = conversions.bytes();
-                    let report = LevelBuild {
-                        built: 1,
-                        seconds,
-                        bytes,
-                        ..LevelBuild::default()
-                    };
-                    (conversions, report)
-                }
-            };
-            let transfer_report = m2l.build_report();
+            Some(ChosenLevel { p, k, classes })
+        })
+        .collect()
+}
+
+/// The φ step level l runs under `settings` with `azimuths` azimuths: the product where the
+/// ranks' fingerprints differ, else the setting's (Helmholtz CH4.6a1).
+fn phi_of<T: SimdScalar>(
+    settings: &DiagonalSettings,
+    l: usize,
+    azimuths: usize,
+) -> Option<Box<dyn PhiTransform<T>>> {
+    let step = if settings.phi_product.get(l).copied().unwrap_or(false) {
+        HelmholtzPhiStep::Product
+    } else {
+        settings.phi
+    };
+    phi::transform::<T>(step, azimuths)
+}
+
+/// The tables of the chosen level l ([`choose`]): the transfer functions of its classes by the
+/// setting's build on `parts`, one part per (class, ring), and its conversions; with a `store`,
+/// each class's transfer functions and the conversions are taken from it where it holds them and
+/// put into it where built (Helmholtz CH2.2b2; `DiagonalM2l::build_in`, `Conversions::build_in`),
+/// the same bits.
+pub(super) fn build_level<T: SimdScalar>(
+    chosen: &ChosenLevel,
+    settings: &DiagonalSettings,
+    l: usize,
+    parts: &impl Parts,
+    store: Option<&TableStore<T>>,
+) -> DiagonalLevel<T> {
+    let ChosenLevel { p, k, classes } = chosen;
+    let (p, k) = (*p, *k);
+    let clock = Instant::now();
+    let m2l = match store {
+        Some(store) => DiagonalM2l::build_in(p, k, classes, settings.build, parts, store),
+        None => DiagonalM2l::build_by(p, k, classes, settings.build, parts),
+    };
+    let transfer = clock.elapsed();
+    let clock = Instant::now();
+    let (conversions, conversions_report) = match store {
+        Some(store) => Conversions::build_in(p, chosen.scale(), store),
+        None => {
+            let conversions = Arc::new(Conversions::new(p, chosen.scale()));
+            let seconds = clock.elapsed();
+            let bytes = conversions.bytes();
             let report = LevelBuild {
-                built: transfer_report.built + conversions_report.built,
-                reused: transfer_report.reused + conversions_report.reused,
-                seconds: transfer_report.seconds + conversions_report.seconds,
-                bytes: transfer_report.bytes + conversions_report.bytes,
+                built: 1,
+                seconds,
+                bytes,
+                ..LevelBuild::default()
             };
-            let step = if settings.phi_product.get(l).copied().unwrap_or(false) {
-                HelmholtzPhiStep::Product
-            } else {
-                settings.phi
-            };
-            let phi = phi::transform::<T>(step, conversions.azimuths());
-            Some(DiagonalLevel {
-                m2l,
-                conversions,
-                phi,
-                build: (transfer, clock.elapsed()),
-                report,
-            })
+            (conversions, report)
+        }
+    };
+    let transfer_report = m2l.build_report();
+    let report = LevelBuild {
+        built: transfer_report.built + conversions_report.built,
+        reused: transfer_report.reused + conversions_report.reused,
+        seconds: transfer_report.seconds + conversions_report.seconds,
+        bytes: transfer_report.bytes + conversions_report.bytes,
+    };
+    let phi = phi_of::<T>(settings, l, conversions.azimuths());
+    DiagonalLevel {
+        m2l,
+        conversions,
+        phi,
+        build: (transfer, clock.elapsed()),
+        report,
+    }
+}
+
+/// The chosen levels' tables ([`choose`], [`build_level`]), each rank its own.
+pub(super) fn build_levels<T: SimdScalar>(
+    chosen: &[Option<ChosenLevel>],
+    settings: &DiagonalSettings,
+    parts: &impl Parts,
+    store: Option<&TableStore<T>>,
+) -> Vec<Option<DiagonalLevel<T>>> {
+    chosen
+        .iter()
+        .enumerate()
+        .map(|(l, c)| {
+            c.as_ref()
+                .map(|c| build_level(c, settings, l, parts, store))
         })
         .collect()
 }

@@ -13,6 +13,7 @@ use mpi::collective::SystemOperation;
 use mpi::environment::Threading;
 use mpi::topology::SimpleCommunicator;
 use mpi::traits::{Communicator, CommunicatorCollectives};
+use num_complex::Complex;
 use tetraleaf_node::{Node, NodeWindow, Plain, WindowError};
 
 /// SplitMix64: a value of every bit pattern, from an index and a salt.
@@ -93,6 +94,25 @@ macro_rules! pattern {
 }
 
 pattern!(u8, i32, i64, usize);
+
+/// The complex types (Helmholtz CH8.0c1): each part a float's pattern, the bits of both parts.
+impl Pattern for Complex<f64> {
+    fn of(i: usize, salt: u64) -> Self {
+        Complex::new(f64::of(i, salt), f64::of(i + 3, salt ^ 0x5a5a))
+    }
+    fn bits(self) -> u64 {
+        self.re.to_bits() ^ self.im.to_bits().rotate_left(17)
+    }
+}
+
+impl Pattern for Complex<f32> {
+    fn of(i: usize, salt: u64) -> Self {
+        Complex::new(f32::of(i, salt), f32::of(i + 3, salt ^ 0x5a5a))
+    }
+    fn bits(self) -> u64 {
+        u64::from(self.re.to_bits()) | (u64::from(self.im.to_bits()) << 32)
+    }
+}
 
 /// Collects the failures of this rank.
 struct Checks {
@@ -264,6 +284,22 @@ fn node_window() {
         nodes,
         1001,
         8,
+        &mut checks,
+    ));
+    drop(window_of::<Complex<f64>>(
+        &world,
+        &node,
+        nodes,
+        1001,
+        9,
+        &mut checks,
+    ));
+    drop(window_of::<Complex<f32>>(
+        &world,
+        &node,
+        nodes,
+        1001,
+        10,
         &mut checks,
     ));
 

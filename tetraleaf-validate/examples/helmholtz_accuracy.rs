@@ -58,8 +58,13 @@
 //!   `--dense-budget MB` the dense, class or batched tables' bytes per rank (default
 //!   1024 MiB); `--dense-node-budget MB|max` their bytes per node (default the library's 8 GiB,
 //!   `max` none; Helmholtz CH8.0b) and `--node-tables rank|node` where they live (default `rank`,
-//!   the library's; `node` one copy per node, the column "M2L" then ending `/node <MB>` with the
-//!   largest rank's bytes of them). The column "M2L" names the levels with tables and their MB. Also (Helmholtz
+//!   the library's; `node` one copy per node of these tables and, since Helmholtz CH8.0c1, of the
+//!   diagonal form's, the column "M2L" then ending `/node <MB>` with the largest rank's bytes of
+//!   them). The column "M2L" names the levels with tables and their MB, then
+//!   `; diagonal tables <MB> MB` (and `/node <MB>`) where the diagonal form holds tables.
+//!   `--diagonal-budget MB|max` (Helmholtz CH8.0c1): the diagonal form's scratch per node (default the
+//!   library's 8 GiB; `max` none), each rank's share over the ranks per node, the conversions counted
+//!   once per node under `--node-tables node`. Also (Helmholtz
 //!   CH3.2d) `auto`, the rule per level at the rule's crossover, `auto:<d>` at the crossover
 //!   d, and `sweep`: Auto at every crossover that chooses differently, from Batched on every
 //!   level that fits (crossover ∞) down to Rotation on every level (one below the smallest
@@ -356,6 +361,8 @@ struct Arguments {
     /// `--dense-node-budget`, `--node-tables` (Helmholtz CH8.0b).
     dense_node_budget: Option<usize>,
     node_tables: NodeTables,
+    /// `--diagonal-budget` (Helmholtz CH8.0c1).
+    diagonal_budget: Option<usize>,
     plane_wave_budget: Option<usize>,
     block_budget: Option<usize>,
     reaches: Vec<Option<f64>>,
@@ -460,6 +467,7 @@ fn arguments() -> Arguments {
              auto-pw:<d>|sweep|\
              planewave|planewave:<1|2|3>|planewave-scan|planewave-scan:<1|2|3>,…] \
              [--dense-budget MB] [--dense-node-budget MB|max] [--node-tables rank|node] \
+             [--diagonal-budget MB|max] \
              [--plane-wave-budget MB|whole] [--block-budget MB] \
              [--reach corner|r,…] \
              [--split auto|parents|children,…] [--raise rule|level|leaves|m2l,…] \
@@ -489,6 +497,7 @@ fn arguments() -> Arguments {
         m2l: vec![M2lRun::Fixed(HelmholtzM2l::Rotation, None, None)],
         dense_budget: DEFAULT_DENSE_BUDGET,
         dense_node_budget: None,
+        diagonal_budget: None,
         node_tables: NodeTables::PerRank,
         plane_wave_budget: None,
         block_budget: None,
@@ -637,6 +646,15 @@ fn arguments() -> Arguments {
                             .and_then(|mb| mb.checked_mul(1 << 20)),
                     }
                     .map(|bytes| parsed.dense_node_budget = Some(bytes))
+                    .is_some(),
+                    "--diagonal-budget" => match value.as_str() {
+                        "max" => Some(usize::MAX),
+                        mb => mb
+                            .parse::<usize>()
+                            .ok()
+                            .and_then(|mb| mb.checked_mul(1 << 20)),
+                    }
+                    .map(|bytes| parsed.diagonal_budget = Some(bytes))
                     .is_some(),
                     "--node-tables" => match value.as_str() {
                         "rank" => Some(NodeTables::PerRank),
@@ -947,8 +965,26 @@ fn arguments() -> Arguments {
 /// `batched-fused l…` with the levels that ran the setting's tables and their MB; under
 /// Auto prefixed with `auto ≤ d: ` (`∞` for no bound; `auto ≤ d, pw ≥ e: ` with waves,
 /// whose levels follow as `; planewave l:iq…` with the waves buffer's MB, chunks, level calls
-/// and waves computed); `planewave l:iq…` with each level's precision, its MB, and the same.
+/// and waves computed); `planewave l:iq…` with each level's precision, its MB, and the same. A
+/// row with the diagonal form's tables carries `; diagonal tables <MB> MB` (Helmholtz CH8.0c1), and
+/// under `--node-tables node` with `/node <MB>`, the largest rank's bytes of them.
 fn m2l_string(row: &Row) -> String {
+    let tables = m2l_tables_string(row);
+    if row.diagonal_table_bytes == 0 {
+        return tables;
+    }
+    let node = match row.node_tables {
+        NodeTables::PerRank => String::new(),
+        NodeTables::PerNode => format!("/node {:.0}", row.diagonal_bytes_on_rank as f64 / 1e6),
+    };
+    format!(
+        "{tables}; diagonal tables {:.0} MB{node}",
+        row.diagonal_table_bytes as f64 / 1e6
+    )
+}
+
+/// [`m2l_string`] without the diagonal form's tables.
+fn m2l_tables_string(row: &Row) -> String {
     if row.m2l == HelmholtzM2l::PlaneWave {
         let levels: Vec<String> = (0..row.plane_wave.len())
             .filter_map(|l| Some(format!("{l}:i{}", row.plane_wave[l]?.iprec())))
@@ -1369,6 +1405,7 @@ fn main() {
             case.dense_budget = arguments.dense_budget;
             case.dense_node_budget = arguments.dense_node_budget;
             case.node_tables = arguments.node_tables;
+            case.diagonal_budget = arguments.diagonal_budget;
             case.plane_wave_budget = arguments.plane_wave_budget;
             case.block_budget = arguments.block_budget;
             case.evaluations = arguments.evaluations;
@@ -2440,9 +2477,11 @@ fn main() {
             "Per level with V pairs, as if every V pair ran the diagonal form (Helmholtz CH4.1b; \
              `scratch_shape` in f64 at the level's degree and the run's threads): the most \
              targets with a V row and distinct V sources on one rank, the rank's budget (8 GiB \
-             per node over the ranks per node), the most MiB of a rank's source signatures and \
-             of its whole scratch (among the ranks that fit), the fewest targets per chunk, the \
-             most chunks, and the ranks whose scratch does not fit (RCR there)."
+             per node over the ranks per node by default, `--diagonal-budget`), the most MiB of a \
+             rank's source signatures and of its whole scratch (among the ranks that fit; under \
+             `--node-tables node` without the conversions, which count once per node, Helmholtz \
+             CH8.0c1), the fewest targets per chunk, the most chunks, and the ranks whose scratch \
+             does not fit (RCR there)."
         );
         println!();
         println!(

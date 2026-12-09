@@ -553,7 +553,7 @@ use crate::geometry::{Domain, radius, relative_frame};
 use crate::operator::{M2L_BLOCK_TARGETS, P2pChoice};
 
 #[path = "operator_diagonal.rs"]
-mod diagonal;
+pub(super) mod diagonal;
 #[path = "operator_phi.rs"]
 mod phi;
 #[path = "operator_plane_wave.rs"]
@@ -1689,9 +1689,10 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
     }
 
     /// As [`build_tables`](Self::build_tables), with the tables of the matrix M2L families (Dense,
-    /// Batched, Classes) one copy per node (Helmholtz CH8.0b; `NodeTables::PerNode`): `node`'s leader
-    /// builds them, in one window of MPI's shared memory per family, and every rank of the node reads
-    /// them. The tables are the private build's bit for bit, so is every output. Collective over
+    /// Batched, Classes; Helmholtz CH8.0b) and of the diagonal form (its transfer functions and
+    /// conversions; Helmholtz CH8.0c1) one copy per node (`NodeTables::PerNode`): `node`'s leader
+    /// builds them, in one window of MPI's shared memory per family (two for the diagonal form), and
+    /// every rank of the node reads them. The tables are the private build's bit for bit, so is every output. Collective over
     /// `node`: every rank of the node calls it with the same settings. The operator's drop is then
     /// collective over the node too (it frees the windows), on the thread that calls MPI; drop it
     /// before the MPI universe (with the operator alive, `MPI_Finalize` aborts the process). A
@@ -2166,8 +2167,9 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
         self.select_tables_on(None);
     }
 
-    /// [`select_tables`](Self::select_tables), with the matrix families' tables one copy per node
-    /// where `node` is given (Helmholtz CH8.0b; `node_tables`): collective over the node.
+    /// [`select_tables`](Self::select_tables), with the matrix families' tables (Helmholtz CH8.0b)
+    /// and the diagonal form's (Helmholtz CH8.0c1) one copy per node where `node` is given
+    /// (`node_tables`): collective over the node.
     fn select_tables_on(&mut self, node: Option<&Node>) {
         if self.unbuilt {
             return;
@@ -2328,10 +2330,10 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
         let term_tolerances: Vec<Option<f64>> = (0..degrees.len())
             .map(|l| kernel.term_tolerance(l))
             .collect();
-        kernel.diagonal = if yukawa {
-            (0..degrees.len()).map(|_| None).collect()
+        let chosen = if yukawa {
+            vec![None; degrees.len()]
         } else {
-            diagonal::select::<T>(
+            diagonal::choose::<T>(
                 &kernel.diagonal_settings,
                 tolerance,
                 &term_tolerances,
@@ -2341,9 +2343,17 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
                 &degrees,
                 |l| kernel.tables.k_hat(l),
                 kernel.densities.vectors(),
-                &parts,
-                kernel.table_store.as_deref(),
             )
+        };
+        // Under `NodeTables::PerNode` the node's leader builds the chosen levels' tables and every
+        // rank of the node reads them (Helmholtz CH8.0c1); the choice is agreed, so every rank
+        // makes the same windows. With no level chosen there is no window, on every rank alike.
+        let settings = &kernel.diagonal_settings;
+        let store = kernel.table_store.as_deref();
+        let build = || diagonal::build_levels(&chosen, settings, &parts, store);
+        kernel.diagonal = match node {
+            Some(node) => node_tables::diagonal_per_node(node, &chosen, settings, build),
+            None => build(),
         };
         timings.diagonal += clock.elapsed();
         kernel.diagonal_report = TableBuild {
@@ -2648,6 +2658,29 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
         self.kernel.diagonal_settings.budget
     }
 
+    /// Counts a diagonal level's conversions once per node, against `bytes` (Helmholtz CH8.0c1;
+    /// `None`, the operator's default: in each rank's scratch, against
+    /// [`with_diagonal_budget`](Self::with_diagonal_budget)'s bound): a level then takes the form
+    /// only where its conversions fit `bytes` and the rest of its scratch (the threads', the
+    /// sources' signatures, a chunk of accumulators) fits the rank's bound. `HelmholtzFmmBuilder`
+    /// passes the signature budget per node, undivided, under `NodeTables::PerNode`, whose tables
+    /// hold the conversions once per node ([`build_tables_on_node`](Self::build_tables_on_node)).
+    /// Set it only for tables built per node: with [`build_tables`](Self::build_tables) every rank
+    /// holds its own conversions, which the setting would leave uncounted. At one rank per node the
+    /// rule is looser than the per-rank check (the conversions and the rest each within a budget,
+    /// not their sum), as signed off at Helmholtz CH8.0c1's plan. The tables are chosen again.
+    pub fn with_diagonal_tables_budget(mut self, bytes: Option<usize>) -> Self {
+        self.kernel.diagonal_settings.tables_budget = bytes;
+        self.select_tables();
+        self
+    }
+
+    /// The bytes a diagonal level's conversions are counted against once per node
+    /// ([`with_diagonal_tables_budget`](Self::with_diagonal_tables_budget)).
+    pub fn diagonal_tables_budget(&self) -> Option<usize> {
+        self.kernel.diagonal_settings.tables_budget
+    }
+
     /// Gives the diagonal form each level's distinct V sources (own and ghost boxes), the
     /// largest count over the ranks, which the budget's fallback reads and the buffer is sized
     /// for, so that every rank takes the same levels (proposal §2, constraints 2 and 9; a level
@@ -2845,16 +2878,7 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
     /// CH2.2b2), the operator's buffer of source signatures as sized, and every thread's
     /// scratch.
     pub fn diagonal_bytes(&self) -> usize {
-        let mut tables = 0;
-        let mut counted: Vec<*const Conversions<T>> = Vec::new();
-        for level in self.kernel.diagonal.iter().flatten() {
-            tables += level.m2l.bytes();
-            let conversions = Arc::as_ptr(&level.conversions);
-            if !counted.contains(&conversions) {
-                counted.push(conversions);
-                tables += level.conversions.bytes();
-            }
-        }
+        let tables = self.diagonal_table_bytes();
         let scratch: usize = self
             .execution
             .scratch
@@ -2868,6 +2892,42 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
             })
             .sum();
         tables + self.diagonal_buffer.bytes() + scratch
+    }
+
+    /// The bytes of the diagonal form's tables (the transfer functions and the conversions, as
+    /// [`diagonal_bytes`](Self::diagonal_bytes) counts them) that this rank allocated (Helmholtz
+    /// CH8.0c1): all of them for tables per rank; for tables per node
+    /// ([`build_tables_on_node`](Self::build_tables_on_node)) the node's copy on its leader, and on
+    /// the other ranks the offsets' maps and the conversions' layouts alone.
+    pub fn diagonal_bytes_on_rank(&self) -> usize {
+        let mut tables = 0;
+        let mut counted: Vec<*const Conversions<T>> = Vec::new();
+        for level in self.kernel.diagonal.iter().flatten() {
+            tables += level.m2l.bytes_on_rank();
+            let conversions = Arc::as_ptr(&level.conversions);
+            if !counted.contains(&conversions) {
+                counted.push(conversions);
+                tables += level.conversions.bytes_on_rank();
+            }
+        }
+        tables
+    }
+
+    /// The bytes of the diagonal form's tables, the transfer functions and the conversions
+    /// ([`diagonal_bytes`](Self::diagonal_bytes) without the buffer and the scratch; Helmholtz
+    /// CH8.0c1).
+    pub fn diagonal_table_bytes(&self) -> usize {
+        let mut tables = 0;
+        let mut counted: Vec<*const Conversions<T>> = Vec::new();
+        for level in self.kernel.diagonal.iter().flatten() {
+            tables += level.m2l.bytes();
+            let conversions = Arc::as_ptr(&level.conversions);
+            if !counted.contains(&conversions) {
+                counted.push(conversions);
+                tables += level.conversions.bytes();
+            }
+        }
+        tables
     }
 
     /// The most bytes the diagonal form's buffer of source signatures held since the operator

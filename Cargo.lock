@@ -4298,6 +4298,7 @@ name = "tetraleaf-node"
 version = "0.1.0-dev"
 dependencies = [
  "mpi",
+ "num-complex",
  "thiserror 2.0.21",
 ]
 

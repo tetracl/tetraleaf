@@ -473,10 +473,39 @@ pub fn scratch_shape<T: RealScalar>(
     threads: usize,
     budget: usize,
 ) -> Option<ScratchShape> {
+    shape_of::<T>(p, sources, targets, threads, budget, true)
+}
+
+/// As [`scratch_shape`], without the tables (`tables` 0): the rank's own part of the scratch where
+/// the conversions are one copy per node and counted once per node (Helmholtz CH8.0c1; tetraleaf-exec's
+/// `NodeTables::PerNode`). A function of its arguments alone.
+pub fn scratch_shape_without_tables<T: RealScalar>(
+    p: usize,
+    sources: usize,
+    targets: usize,
+    threads: usize,
+    budget: usize,
+) -> Option<ScratchShape> {
+    shape_of::<T>(p, sources, targets, threads, budget, false)
+}
+
+/// [`scratch_shape`] with or without the tables.
+fn shape_of<T: RealScalar>(
+    p: usize,
+    sources: usize,
+    targets: usize,
+    threads: usize,
+    budget: usize,
+    tables: bool,
+) -> Option<ScratchShape> {
     let samples = (2 * p + 1) * azimuth_count(p);
     let expansion = 2 * (p + 1) * (p + 1) * size_of::<T>();
     let mut shape = ScratchShape {
-        tables: Conversions::<T>::bytes_for(p),
+        tables: if tables {
+            Conversions::<T>::bytes_for(p)
+        } else {
+            0
+        },
         threads: threads.max(1) * (ConversionScratch::<T>::bytes_for(p) + BLOCK_BOXES * expansion),
         sources: Signatures::<T>::bytes_for(samples, sources),
         chunk: 0,

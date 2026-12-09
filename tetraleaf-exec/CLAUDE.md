@@ -121,10 +121,13 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
   crossover and term (`m2l_max_degree`, `m2l_min_columns`, or `batched_term(false)` for CH3.2d's rule)
   and the waves' smallest degree (`m2l_plane_wave_min_degree`). Per-node budgets (dense,
   waves, RCR, signatures) are divided by the ranks per node, so the levels may depend on it;
-  under `NodeTables::PerNode` the dense budget is not (one copy per node), the others still are
-  (they bound each rank's own buffers; CH8.0b).
+  under `NodeTables::PerNode` the dense budget is not (one copy per node), nor the diagonal form's
+  conversions in its scratch check (once per node against the signature budget undivided, CH8.0c1);
+  the others still are (they bound each rank's own buffers; CH8.0b).
 - Tables per node (CH8.0b, `node_tables.rs`; `docs/design/node-tables.md`): under
-  `NodeTables::PerNode` the matrix families' tables are built by the node's leader alone and read
+  `NodeTables::PerNode` the matrix families' tables (and since CH8.0c1 the diagonal form's transfer
+  functions and conversions, its levels chosen on every rank by `diagonal::choose`) are built by
+  the node's leader alone and read
   from `tetraleaf-node` windows, the per-rank build's bits; every window is made on every rank of
   the node in one order (the levels agreed), held through an owned read guard for the tables' life,
   and freed when the FMM drops (a collective over the node). Never clone a table into a rayon worker
@@ -229,8 +232,9 @@ module docs `helmholtz::operator` unless named):
   `check_yukawa_auto_waves`, `check_yukawa_near_costs`, `check_yukawa_v_chosen`.
 - Table store (CH2.2a, b1, b2, b3a, CH2.2c): "The table store"; `tests/helmholtz/build.rs`,
   `check_table_store`, `check_m2l_tables`, `check_diagonal_store`, `check_m2l_store`.
-- Tables per node (CH8.0b): `helmholtz::fmm`, "Tables per node"; `node_tables.rs`;
-  `tests/helmholtz_node.rs` (its own MPI executable).
+- Tables per node (CH8.0b; the diagonal form's CH8.0c1): `helmholtz::fmm`, "Tables per node";
+  `node_tables.rs`; `tests/helmholtz_node.rs` (its own MPI executable),
+  `tests/helmholtz/diagonal.rs`' `the_conversions_once_per_node`.
 - Pruning and the regimes D, L, H (CH2.3a, CH2.3c; complex k CH5.1a): "Pruning"; `helmholtz::pruning`;
   `tests/helmholtz/pruning.rs`, `check_pruning` (`helmholtz_common/checks.rs`: Yukawa's and complex k's),
   `check_complex_pruning_default`.

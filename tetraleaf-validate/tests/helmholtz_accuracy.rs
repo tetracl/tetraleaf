@@ -1154,11 +1154,13 @@ fn check_block_budget(world: &SimpleCommunicator) {
 /// The matrix families' tables per node (Helmholtz CH8.0b) on W1 at kD = 10 under Dense: `PerRank`
 /// and no node budget in both constructors; with the node budget off, `PerNode` gives the per-rank
 /// run's checksum and errors and levels, reports the setting, and its largest rank's bytes of the
-/// tables are the tables' (a node's leader holds them; one rank in CI).
+/// tables are the tables' (a node's leader holds them; one rank in CI). The diagonal form's tables
+/// the same way (Helmholtz CH8.0c1), on W1 (4,000 points) at kD = 60 with the rule.
 fn check_node_tables(world: &SimpleCommunicator) {
     let defaults = Case::defaults(Workload::W1, (10.0, 0.0), Degrees::Tolerance(1e-3));
     assert_eq!(defaults.node_tables, NodeTables::PerRank, "Case::defaults'");
     assert_eq!(defaults.dense_node_budget, None, "Case::defaults'");
+    assert_eq!(defaults.diagonal_budget, None, "Case::defaults'");
     let per_rank = Case {
         m2l: HelmholtzM2l::Dense,
         dense_node_budget: Some(usize::MAX),
@@ -1184,6 +1186,45 @@ fn check_node_tables(world: &SimpleCommunicator) {
     assert_eq!(row_node.node_tables, NodeTables::PerNode);
     assert_eq!(row_rank.matrix_bytes_on_rank, row_rank.dense_bytes);
     assert_eq!(row_node.matrix_bytes_on_rank, row_rank.dense_bytes);
+    assert_eq!(
+        (row_rank.diagonal_table_bytes, row_node.diagonal_table_bytes),
+        (0, 0)
+    );
+    // The diagonal form's tables per node (Helmholtz CH8.0c1) on W1 (4,000 points) at kD = 60,
+    // 10⁻⁴, with the rule: the same checksum, errors and classes, and the bytes of its tables.
+    let per_rank = Case {
+        diagonal: HelmholtzDiagonal::Rule,
+        ..case(
+            Workload::W1n { n: 4000 },
+            (60.0, 0.0),
+            Degrees::Tolerance(1e-4),
+        )
+    };
+    let per_node = Case {
+        node_tables: NodeTables::PerNode,
+        ..per_rank.clone()
+    };
+    let problem = Problem::new(&per_rank);
+    let oracle = Oracle::sharded(complex_k(&per_rank), &problem, per_rank.gradients, 1, world);
+    let row_rank = run(&per_rank, &problem, &oracle, 1, world).expect("the FMM runs");
+    let row_node = run(&per_node, &problem, &oracle, 1, world).expect("the FMM runs");
+    assert!(
+        row_rank.diagonal_classes.iter().any(|&c| c > 0),
+        "some level takes the diagonal form"
+    );
+    assert_eq!(row_node.diagonal_classes, row_rank.diagonal_classes);
+    assert_eq!(row_node.checksum, row_rank.checksum);
+    assert_eq!(row_node.errors, row_rank.errors);
+    assert!(row_rank.diagonal_table_bytes > 0);
+    assert_eq!(row_node.diagonal_table_bytes, row_rank.diagonal_table_bytes);
+    assert_eq!(
+        row_rank.diagonal_bytes_on_rank,
+        row_rank.diagonal_table_bytes
+    );
+    assert_eq!(
+        row_node.diagonal_bytes_on_rank,
+        row_rank.diagonal_table_bytes
+    );
 }
 
 /// The Rotation M2L by pairs (Helmholtz CH4.0i) on W1 at kD = 30: `None` in `Case::new` (the

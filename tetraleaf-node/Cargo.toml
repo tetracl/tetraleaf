@@ -12,6 +12,7 @@ name = "tetraleaf_node"
 
 [dependencies]
 mpi = { workspace = true }
+num-complex = { workspace = true }
 thiserror = { workspace = true }
 
 # `unsafe` only in the module `window`, which allows it in its file: the FFI of MPI's shared

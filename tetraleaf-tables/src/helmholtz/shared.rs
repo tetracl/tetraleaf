@@ -1,8 +1,11 @@
 //! The values a matrix M2L family's level holds, owned or held for the table by its caller
-//! (Helmholtz CH8.0b; `docs/design/node-tables.md` §5).
+//! (Helmholtz CH8.0b; `docs/design/node-tables.md` §5), and since Helmholtz CH8.0c1 the diagonal
+//! form's tables' too.
 //!
 //! [`DenseM2l`](super::dense::DenseM2l), [`BatchedM2l`](super::batched::BatchedM2l) and
-//! [`ClassM2l`](super::classes::ClassM2l) hold each level's matrices as [`SharedValues`]: an
+//! [`ClassM2l`](super::classes::ClassM2l) hold each level's matrices, the diagonal form's
+//! [`DiagonalM2l`](super::diagonal::DiagonalM2l) each class's transfer functions and its
+//! [`Conversions`](super::diagonal::Conversions) their Legendre and φ tables, as [`SharedValues`]: an
 //! `Arc<Vec<T>>` (what their builds make, shared with the [`TableStore`](super::store::TableStore)), or
 //! a caller's [`ValuesHolder`], which hands out the same values from memory this crate does not own: in
 //! tetraleaf-exec a range of a window of MPI's shared memory that one rank of a node filled and every

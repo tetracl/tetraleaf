@@ -20,7 +20,7 @@ use tetraleaf_ref::helmholtz::diagonal::{
 use tetraleaf_tables::geometry::m2l_offsets;
 use tetraleaf_tables::helmholtz::diagonal::{
     BLOCK_BOXES, ConversionScratch, Conversions, LevelBuffers, SIGNATURE_ALIGN, Signatures,
-    m2l_level, scratch_shape, signed_permutation,
+    m2l_level, scratch_shape, scratch_shape_without_tables, signed_permutation,
 };
 use tetraleaf_tables::symmetry;
 
@@ -576,6 +576,18 @@ fn the_scratch_under_a_budget() {
         (shape.chunk, shape.accumulators, shape.chunks(0)),
         (0, 0, 0)
     );
+    // Without the tables (Helmholtz CH8.0c1): the same shape within the budget less the tables.
+    let tables = Conversions::<f64>::bytes_for(p);
+    for b in [floor - 1, floor, budget - 1, budget, usize::MAX] {
+        let with = scratch_shape::<f64>(p, 40, 30, 2, b);
+        let without = scratch_shape_without_tables::<f64>(p, 40, 30, 2, b.saturating_sub(tables));
+        assert_eq!(
+            with.map(|s| (s.chunk, s.bytes() - s.tables)),
+            without.map(|s| (s.chunk, s.bytes())),
+            "budget {b}"
+        );
+        assert!(without.is_none_or(|s| s.tables == 0));
+    }
     // The buffers of a shape hold what it counts for one thread.
     let shape = scratch_shape::<f64>(p, 40, 30, 1, budget).unwrap();
     let buffers = LevelBuffers::new(&Conversions::<f64>::new(p, 1.0), 40, shape.chunk);

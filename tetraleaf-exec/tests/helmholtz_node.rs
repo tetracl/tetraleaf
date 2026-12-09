@@ -1,4 +1,5 @@
-//! The matrix M2L families' tables one copy per node (Helmholtz CH8.0b; `docs/design/node-tables.md`):
+//! The matrix M2L families' tables (Helmholtz CH8.0b) and the diagonal form's (CH8.0c1) one copy per
+//! node (`docs/design/node-tables.md`):
 //! its own executable, small enough to run at 40 ranks per node on Kathleen, whose one test
 //! initialises MPI at `Threading::Funneled`, over the scenarios of `helmholtz_common/`.
 //!
@@ -16,10 +17,23 @@
 //! on AVX-512 also a Batched level), and
 //! Yukawa's one-plane tables (Dense and Batched on the κD = 1 cube, rank 0 empty).
 //!
+//! The diagonal form's tables (Helmholtz CH8.0c1), with the signature budget off too (so the same
+//! levels): on the cube at kD = 40 + 2i, ε = 10⁻⁴ (rank 0 empty), Rotation with
+//! `HelmholtzDiagonal::Rule` by the direct build (two levels with the form, so the windows hold
+//! levels at offsets), by the library's interpolated build in f32 and at two threads, and the
+//! library's defaults (one level by the time rule; the leaf size and the rule's costs named, which
+//! read the machine class): the same classes per level, every output bit for bit, the diagonal
+//! tables' bytes, on a non-leader under a tenth of them (the offsets' maps and the conversions'
+//! layouts).
+//!
 //! The budget (`check_budget`): with a node budget that holds the finest level's tables once, the
 //! per-node run keeps that level at every number of ranks per node (the levels of the undivided
 //! budget), while the per-rank run, which divides the node budget by the ranks per node, sends it to
 //! Rotation from two ranks per node on.
+//!
+//! The conversions' budget (`check_diagonal_wiring`, Helmholtz CH8.0c1): the builder passes the operator
+//! the signature budget undivided for the conversions under `PerNode` alone, and the rank's share in
+//! both.
 //!
 //! Ranks that set `node_tables` differently all fail the build with `HelmholtzFmmError::NodeTables`
 //! (`check_disagreement`).
@@ -36,13 +50,16 @@ use mpi::datatype::Equivalence;
 use mpi::topology::SimpleCommunicator;
 use mpi::traits::Communicator;
 use tetraleaf_exec::helmholtz::{
-    ChargeKind, Charges, HelmholtzFmmBuilder, HelmholtzFmmError, HelmholtzM2l, NodeTables, Output,
+    ChargeKind, Charges, DIAGONAL_COSTS_NEON, Degrees, HelmholtzDiagonal, HelmholtzFmmBuilder,
+    HelmholtzFmmError, HelmholtzM2l, NodeTables, Output, Wavenumber,
 };
 use tetraleaf_exec::operator::SimdScalar;
 use tetraleaf_math::RealScalar;
 use tetraleaf_node::Node;
+use tetraleaf_octree::PhysicalBox;
 use tetraleaf_tables::helmholtz::classes::CubeTransforms;
 use tetraleaf_tables::helmholtz::dense::DenseM2l;
+use tetraleaf_tables::helmholtz::diagonal::TransferBuild;
 
 #[allow(
     dead_code,
@@ -66,9 +83,45 @@ struct Run {
     bytes_on_rank: usize,
     /// The class transforms' bytes on this rank.
     transforms: usize,
+    /// The diagonal form's classes per level, its tables' bytes and those this rank allocated
+    /// (Helmholtz CH8.0c1).
+    diagonal: Vec<Option<Vec<usize>>>,
+    diagonal_bytes: usize,
+    diagonal_on_rank: usize,
     /// The ranks per node and the setting, as the FMM reports them.
     ranks_per_node: usize,
     node_tables: NodeTables,
+}
+
+/// The diagonal form's scenario (Helmholtz CH8.0c1; `helmholtz_m2l`'s first diagonal scenario): the cube
+/// at kD = 40 + 2i, ε = 10⁻⁴, whose high-frequency levels take the form, rank 0 empty.
+fn diagonal_scenario() -> Scenario {
+    Scenario {
+        name: "cube, kD = 40 + 2i, ε = 1e-4, complex charges, gradients, rank 0 empty",
+        layout: Layout::Cube,
+        n: (1500, None),
+        k: (40.0, 2.0),
+        degrees: Degrees::Tolerance(1e-4),
+        bound: ERROR_FACTOR * 1e-4,
+        charges: ChargeKind::Complex,
+        gradients: true,
+        debug: true,
+        empty_rank0: true,
+    }
+}
+
+/// The library's defaults for `scenario` (its wavenumber, tolerance, charges, gradients and domain),
+/// with what reads the machine class named, so that the levels are the same on every machine: 32
+/// points per leaf (AVX-512's default leaves left this cube two levels at 80 ranks on Kathleen, job
+/// 690030, and no level with the form) and the form's time rule by NEON's costs.
+fn library_builder(scenario: &Scenario) -> HelmholtzFmmBuilder {
+    let k = Wavenumber::new(scenario.k.0, scenario.k.1).unwrap();
+    HelmholtzFmmBuilder::new(k, scenario.degrees.clone())
+        .charges(scenario.charges)
+        .gradients(scenario.gradients)
+        .domain(PhysicalBox::new([0.0, 0.0, 0.0, 1.0, 1.0, 1.0]))
+        .max_points_per_leaf(32)
+        .diagonal_costs(Some(DIAGONAL_COSTS_NEON))
 }
 
 /// Builds and evaluates at T, the charges rounded to T.
@@ -129,6 +182,9 @@ fn run_at<T: SimdScalar + Equivalence + Default>(
         bytes: op.dense_bytes() + op.class_bytes() + op.batched_bytes(),
         bytes_on_rank: op.matrix_bytes_on_rank(),
         transforms,
+        diagonal: (0..fmm.nlevels()).map(|l| op.diagonal_classes(l)).collect(),
+        diagonal_bytes: op.diagonal_table_bytes(),
+        diagonal_on_rank: op.diagonal_bytes_on_rank(),
         ranks_per_node: fmm.ranks_per_node(),
         node_tables: fmm.node_tables(),
     };
@@ -156,14 +212,33 @@ fn check_case<T: SimdScalar + Equivalence + Default>(
     let start = Instant::now();
     let inputs = Inputs::new(scenario, 2, comm);
     let kind = scenario.charges;
-    let same_levels = builder.vectors(2).dense_node_budget(usize::MAX);
+    let same_levels = builder
+        .vectors(2)
+        .dense_node_budget(usize::MAX)
+        .diagonal_budget(usize::MAX);
     let private = run_at::<T>(&same_levels, &inputs, kind, comm);
     let shared_builder = same_levels.node_tables(NodeTables::PerNode);
     let shared = run_at::<T>(&shared_builder, &inputs, kind, comm);
-    // At least `min_levels` levels run the family: with two, a window holds levels at offsets.
-    let ran = private.m2l.iter().filter(|m| family.contains(m)).count() >= min_levels;
+    // At least `min_levels` levels run the family (or, with no family named, take the diagonal
+    // form): with two, a window holds levels at offsets.
+    let ran = if family.is_empty() {
+        private.diagonal.iter().flatten().count() >= min_levels
+    } else {
+        private.m2l.iter().filter(|m| family.contains(m)).count() >= min_levels
+    };
     let bits = shared.bits == private.bits;
-    let levels = shared.m2l == private.m2l && shared.degrees == private.degrees;
+    let levels = shared.m2l == private.m2l
+        && shared.degrees == private.degrees
+        && shared.diagonal == private.diagonal;
+    // The diagonal tables: the same bytes; per node the node's copy on its leader, on the other ranks
+    // less than a tenth of it (the offsets' maps and the conversions' layouts); per rank all of them.
+    let diagonal = shared.diagonal_bytes == private.diagonal_bytes
+        && private.diagonal_on_rank == private.diagonal_bytes
+        && if node.is_leader() {
+            shared.diagonal_on_rank == shared.diagonal_bytes
+        } else {
+            10 * shared.diagonal_on_rank <= shared.diagonal_bytes
+        };
     let reported = shared.node_tables == NodeTables::PerNode
         && private.node_tables == NodeTables::PerRank
         && shared.bytes == private.bytes
@@ -174,30 +249,45 @@ fn check_case<T: SimdScalar + Equivalence + Default>(
         shared.transforms
     };
     let on_rank = shared.bytes_on_rank == own;
-    if !(ran && bits && levels && reported && on_rank) {
+    let ok = ran && bits && levels && reported && on_rank && diagonal;
+    if !ok {
         eprintln!(
-            "rank {}: {name}: family ran {ran}, bits {bits}, levels {levels} ({:?} / {:?}), \
-             reported {reported}, bytes on rank {} for {own} (of {})",
+            "rank {}: {name}: family ran {ran}, bits {bits}, levels {levels} ({:?} / {:?}; \
+             diagonal {:?} / {:?}), reported {reported}, bytes on rank {} for {own} (of {}), \
+             diagonal bytes {diagonal} ({} on rank of {}; per rank {} of {})",
             comm.rank(),
             shared.m2l,
             private.m2l,
+            shared.diagonal,
+            private.diagonal,
             shared.bytes_on_rank,
-            shared.bytes
+            shared.bytes,
+            shared.diagonal_on_rank,
+            shared.diagonal_bytes,
+            private.diagonal_on_rank,
+            private.diagonal_bytes
         );
     }
     assert!(
-        everywhere(ran && bits && levels && reported && on_rank, comm),
+        everywhere(ok, comm),
         "{name}: the tables per node differ from the tables per rank"
     );
     if let Some(output) = &shared.output {
         check_one_rank(name, &shared_builder, &inputs, kind, output, comm);
     }
     if comm.rank() == 0 {
+        let diagonal: Vec<(usize, usize)> = shared
+            .diagonal
+            .iter()
+            .enumerate()
+            .filter_map(|(l, c)| c.as_ref().map(|c| (l, c.len())))
+            .collect();
         println!(
-            "{name}: per node bit for bit per rank, {:?}, {:.1} MB of tables, {} ranks per node \
-             ({:.1} s)",
+            "{name}: per node bit for bit per rank, {:?}, {:.1} MB of tables; diagonal (level, \
+             classes) {diagonal:?}, {:.1} MB; {} ranks per node ({:.1} s)",
             shared.m2l,
             shared.bytes as f64 / 1e6,
+            shared.diagonal_bytes as f64 / 1e6,
             shared.ranks_per_node,
             start.elapsed().as_secs_f64()
         );
@@ -262,6 +352,55 @@ fn check_budget(scenario: &Scenario, comm: &SimpleCommunicator) {
             budget, per_node.m2l, per_rank.m2l, per_rank.ranks_per_node
         );
     }
+}
+
+/// The builder's wiring of the conversions' budget (Helmholtz CH8.0c1): under `PerNode` the operator
+/// counts a diagonal level's conversions once per node against the signature budget undivided
+/// (`diagonal_tables_budget`), under `PerRank` and with no budget not at all; the rank's share is the
+/// budget over the ranks per node in both. (`tests/helmholtz/diagonal.rs`' `the_conversions_once_per_node`
+/// checks the rule itself.)
+fn check_diagonal_wiring(scenario: &Scenario, comm: &SimpleCommunicator) {
+    let inputs = Inputs::new(scenario, 1, comm);
+    let budget = 3 << 30;
+    let base = builder(scenario)
+        .diagonal(HelmholtzDiagonal::Rule)
+        .diagonal_budget(budget);
+    let wiring = |b: HelmholtzFmmBuilder| {
+        let fmm = b
+            .build::<f64, _>(&inputs.sources, &inputs.targets, comm)
+            .unwrap_or_else(|error| panic!("rank {}: the build: {error}", comm.rank()));
+        let op = fmm.operator();
+        let got = (
+            op.diagonal_budget(),
+            op.diagonal_tables_budget(),
+            fmm.ranks_per_node(),
+        );
+        drop(fmm);
+        got
+    };
+    let (rank_share, rank_tables, per) = wiring(base.clone());
+    let (node_share, node_tables, _) = wiring(base.clone().node_tables(NodeTables::PerNode));
+    let (_, open_tables, _) = wiring(
+        base.diagonal_budget(usize::MAX)
+            .node_tables(NodeTables::PerNode),
+    );
+    let ok = rank_share == Some(budget / per)
+        && node_share == rank_share
+        && rank_tables.is_none()
+        && node_tables == Some(budget)
+        && open_tables.is_none();
+    if !ok {
+        eprintln!(
+            "rank {}: the conversions' budget: per rank ({rank_share:?}, {rank_tables:?}), per node \
+             ({node_share:?}, {node_tables:?}), per node without a budget {open_tables:?}, {per} ranks \
+             per node",
+            comm.rank()
+        );
+    }
+    assert!(
+        everywhere(ok, comm),
+        "the builder's wiring of the conversions' budget per node"
+    );
 }
 
 /// Ranks that set `node_tables` differently fail the build on every rank with
@@ -380,6 +519,48 @@ fn helmholtz_node() {
             &comm,
         );
     }
+    // The diagonal form's tables (Helmholtz CH8.0c1): Rotation with the rule by the direct build,
+    // then by the library's interpolated build in f32 (D3: ε ≥ 10⁻⁴) and at two threads, and the
+    // library's defaults (its time rule).
+    let high = diagonal_scenario();
+    let ruled = builder(&high).diagonal(HelmholtzDiagonal::Rule);
+    check_case::<f64>(
+        "cube kD = 40 + 2i, the diagonal form, direct",
+        &high,
+        ruled.clone().diagonal_build(TransferBuild::Direct),
+        &[],
+        2,
+        &node,
+        &comm,
+    );
+    check_case::<f32>(
+        "cube kD = 40 + 2i, the diagonal form, f32",
+        &high,
+        ruled.clone(),
+        &[],
+        1,
+        &node,
+        &comm,
+    );
+    check_case::<f64>(
+        "cube kD = 40 + 2i, the diagonal form, 2 threads",
+        &high,
+        ruled.threads(2),
+        &[],
+        2,
+        &node,
+        &comm,
+    );
+    check_case::<f64>(
+        "cube kD = 40 + 2i, the library's defaults",
+        &high,
+        library_builder(&high),
+        &[],
+        1,
+        &node,
+        &comm,
+    );
+    check_diagonal_wiring(&cube, &comm);
     check_budget(&cube, &comm);
     check_disagreement(&cube, &comm);
     if comm.rank() == 0 {

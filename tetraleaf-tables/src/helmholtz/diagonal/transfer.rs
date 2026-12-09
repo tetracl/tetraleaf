@@ -129,6 +129,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use crate::geometry::{M2L_OFFSET_COUNT, m2l_offsets};
+use crate::helmholtz::shared::SharedValues;
 use crate::helmholtz::store::{LevelBuild, PartKey, Stored, TableStore};
 use crate::parts::{Parts, Serial};
 
@@ -155,7 +156,7 @@ pub struct OffsetMap {
 /// One level's transfer functions of the diagonal form, for the offset classes a caller names,
 /// with the diagonal step's factor folded in (module documentation). Immutable once built.
 #[derive(Clone, Debug)]
-pub struct DiagonalM2l<T> {
+pub struct DiagonalM2l<T: 'static> {
     p: usize,
     k_hat: Complex<f64>,
     rings: usize,
@@ -163,8 +164,9 @@ pub struct DiagonalM2l<T> {
     /// Per class its position among the stored ones, or `None`.
     stored: [Option<usize>; CLASS_COUNT],
     /// The stored classes' samples, one class each in class order, every ring, held by `Arc`
-    /// (shared with a store and other tables; Helmholtz CH2.2b2).
-    values: Vec<Arc<Vec<Complex<T>>>>,
+    /// (shared with a store and other tables; Helmholtz CH2.2b2), or by a caller's holder
+    /// ([`from_shared`](Self::from_shared), Helmholtz CH8.0c1).
+    values: Vec<SharedValues<Complex<T>>>,
     /// Per V offset (by table index, `m2l_offsets`) its map.
     maps: Vec<OffsetMap>,
     /// The build: the classes computed and taken from a store, their parts' time, the bytes
@@ -511,9 +513,9 @@ impl<T: RealScalar> DiagonalM2l<T> {
         for (i, &c) in stored.iter().enumerate() {
             positions[c] = Some(i);
         }
-        let values: Vec<Arc<Vec<Complex<T>>>> = found
+        let values: Vec<SharedValues<Complex<T>>> = found
             .into_iter()
-            .map(|part| part.expect("every class found or computed").samples())
+            .map(|part| SharedValues::owned(part.expect("every class found or computed").samples()))
             .collect();
         let mut tables = Self {
             p,
@@ -554,6 +556,82 @@ impl<T: RealScalar> DiagonalM2l<T> {
     pub fn bytes(&self) -> usize {
         self.values.iter().map(|v| v.len()).sum::<usize>() * size_of::<Complex<T>>()
             + self.maps.len() * size_of::<OffsetMap>()
+    }
+
+    /// The bytes this process allocated for the tables: the offsets' maps, and each class's
+    /// samples where it owns them (a caller's holder's
+    /// [`bytes_on_rank`](crate::helmholtz::shared::ValuesHolder::bytes_on_rank) where it holds them;
+    /// Helmholtz CH8.0c1).
+    pub fn bytes_on_rank(&self) -> usize {
+        self.values
+            .iter()
+            .map(SharedValues::bytes_on_rank)
+            .sum::<usize>()
+            + self.maps.len() * size_of::<OffsetMap>()
+    }
+
+    /// The samples of one class's transfer functions at degree p, (2p + 1) N_φ: the length of each
+    /// of [`from_shared`](Self::from_shared)'s values and of [`class_samples`](Self::class_samples).
+    pub fn class_len_for(p: usize) -> usize {
+        (2 * p + 1) * azimuth_count(p)
+    }
+
+    /// The tables of degree p for k̂ in the level's units, of the classes `stored` (ascending, as
+    /// [`build_by`](Self::build_by) takes them), from each class's samples held by `values` in that
+    /// order, with the build's `report` (Helmholtz CH8.0c1; [`shared`](crate::helmholtz::shared)'s
+    /// module documentation): the tables [`build_by`](Self::build_by) makes when `values` hold its
+    /// classes' samples, read through the same code, so the same bits. The offsets' maps are made
+    /// here, as the build makes them.
+    ///
+    /// # Panics
+    ///
+    /// As [`build_by`](Self::build_by), and if `values` has not one entry per stored class of
+    /// [`class_len_for`](Self::class_len_for)`(p)` values each.
+    pub fn from_shared(
+        p: usize,
+        k_hat: Complex<f64>,
+        stored: &[usize],
+        values: Vec<SharedValues<Complex<T>>>,
+        report: LevelBuild,
+    ) -> Self {
+        assert!(k_hat.norm() > 0.0, "the diagonal form needs k ≠ 0");
+        assert!(
+            stored.windows(2).all(|w| w[0] < w[1]),
+            "the classes must ascend without repeats: {stored:?}"
+        );
+        assert!(
+            stored.iter().all(|&c| c < CLASS_COUNT),
+            "a class beyond {CLASS_COUNT}: {stored:?}"
+        );
+        assert_eq!(
+            values.len(),
+            stored.len(),
+            "one entry of values per stored class: {} values, classes {stored:?}",
+            values.len()
+        );
+        let len = Self::class_len_for(p);
+        for (class, v) in stored.iter().zip(&values) {
+            assert_eq!(
+                v.len(),
+                len,
+                "the values of class {class} at degree {p}: {} samples, {len} expected",
+                v.len()
+            );
+        }
+        let mut positions = [None; CLASS_COUNT];
+        for (i, &c) in stored.iter().enumerate() {
+            positions[c] = Some(i);
+        }
+        Self {
+            p,
+            k_hat,
+            rings: 2 * p + 1,
+            azimuths: azimuth_count(p),
+            stored: positions,
+            values,
+            maps: offset_maps(p),
+            report,
+        }
     }
 
     /// The degree p.
@@ -605,7 +683,7 @@ impl<T: RealScalar> DiagonalM2l<T> {
             .get(class)
             .copied()
             .flatten()
-            .map(|i| self.values[i].as_slice())
+            .map(|i| &*self.values[i])
     }
 
     fn stored_class(&self, offset: usize) -> (OffsetMap, &[Complex<T>]) {

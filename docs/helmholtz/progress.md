@@ -7422,3 +7422,37 @@ request, using this template:
 - Laplace: not touched (no Laplace file; the tables crate's Helmholtz modules and a new one).
 - Follow-ups: an Also on CH8.0c (the RCR budget per rank) and on CH8.0d (the settings where the windows bind, since the
   defaults run none on W1). Next: CH8.0c.
+
+## 2026-12-09: CH8.0c1 The diagonal form's tables per node
+- Done: CH8.0c split into CH8.0c1–c3 (the user: "c1 diag, c2 sigs, c3 RCR (Recommended)"). Under
+  `NodeTables::PerNode` the diagonal form's transfer functions and conversions are one copy per node: every rank chooses
+  the levels and classes alike (`diagonal::choose`, split from the build), the node's leader builds them, one window of
+  `Complex<T>` holds every chosen level's classes and one of `T` the distinct conversions (`node_tables.rs`'s
+  `diagonal_per_node`), every rank reads them (`DiagonalM2l::from_shared`, `Conversions::from_shared`, values as
+  `SharedValues`). `tetraleaf-node`'s `Plain` for `num_complex::Complex<f32>`/`<f64>` (dependency num-complex). Under
+  `PerNode` a level's conversions count once per node against the signature budget undivided, the rest of its scratch
+  against the rank's share (`with_diagonal_tables_budget`, `scratch_shape_without_tables`). `helmholtz_accuracy
+  --diagonal-budget`, the diagonal tables' bytes in the column "M2L", the scratch table per node. Record
+  `docs/helmholtz/tasks/CH8.0c1.md`; report `tetraleaf-validate/results/helmholtz-ch8-0c1.md`.
+- Tests: `tetraleaf-tables/tests/helmholtz/diagonal_shared.rs` (from held copies bit for bit: samples, values, the pair,
+  S → F, F → R, both builds, f32 and f64; wrong lengths refused); `diagonal_level.rs` (the scratch without the tables);
+  `print_the_hashes` with the diagonal form's tables, the same before and after; `node_window` with the complex types;
+  `helmholtz_node`'s diagonal cases (direct; interpolated in f32 and at 2 threads; the library's defaults with the leaf
+  size and costs named) and `check_diagonal_wiring`; the operator test `the_conversions_once_per_node`;
+  `check_node_tables`' diagonal case. The M6 at 1, 2, 4, 6 ranks; Kathleen 2 × 40 (job 690065; 690030 failed the defaults
+  case, vacuous on AVX-512's two-level tree, fixed by naming what reads the machine class). Mutation: no transfer functions
+  copied, both ranks fail. Kathleen 40 × 1 and 1 × 40 on W1 at kD = 500, 1000, 10⁻⁶ (job 690029): per node = per rank
+  = 1 × 40 bit for bit at the same levels; 130 MB and 499 MB per node against 5.2 and 20.0 GB; no level changed (kD =
+  1000's levels 2–3 bound by their signatures, 224 and 400 MiB a rank against 205 MiB).
+- Checks: the M6 (load 2–4): fmt; Clippy default, `--examples`, workspace all targets; docs `-D warnings`;
+  `cargo deny --locked check licenses`; no `fftw-sys` or rustfft in the default graph; at opt-level 1 `cargo test` (1,608
+  passed) and `--workspace` (1,652); `run-mpi-tests.sh` at 2 and 4 ranks, all 17 executables passed (`helmholtz_node` 6.9
+  and 4.5 s); `helmholtz_node` and `node_window` at 1, 2, 4, 6; `print_the_hashes` equal before and after. Debug time of
+  `helmholtz_node` at one rank, opt-level 0: 70.4 s (load 3–4), above tetraleaf-exec's minute (CH8.0b: 42.4 s), flagged
+  in the PR. Self-review by a subagent: no code defect; the builder's wiring check added, stale docs fixed.
+- Decisions: at the plan, 2026-12-09, all as recommended: the split; tetraleaf-node depends on num-complex (the user:
+  "node depends on num-complex (Recommended)"); the conversions once per node (the user: "Once per node
+  (Recommended)"). No question for sign-off.
+- Laplace: not touched (no Laplace file; the tables crate's Helmholtz diagonal modules).
+- Follow-ups: an Also on CH8.0d (the leader's second copy in a table store). CH8.0c2 next (its Also, the parallel fill,
+  stands: the leader's serial build kept the 9.5–9.9 s at 40 × 1).

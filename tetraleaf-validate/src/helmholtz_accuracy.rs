@@ -113,7 +113,7 @@ use tetraleaf_octree::PhysicalBox;
 use tetraleaf_ref::helmholtz::diagonal::azimuth_count;
 use tetraleaf_ref::helmholtz::p2p::direct_sum;
 use tetraleaf_tables::helmholtz::diagonal::{
-    DEFAULT_SIGNATURE_NODE_BUDGET, Signatures, scratch_shape,
+    Conversions, Signatures, scratch_shape, scratch_shape_without_tables,
 };
 use tetraleaf_tables::helmholtz::plane_wave::Precision;
 use tetraleaf_tables::helmholtz::plane_wave::merge::plane_wave_degree;
@@ -296,6 +296,10 @@ pub struct Case {
     /// Where the matrix M2L families' tables live (`HelmholtzFmmBuilder::node_tables`; Helmholtz
     /// CH8.0b): [`NodeTables::PerRank`], the library's default, in both constructors.
     pub node_tables: NodeTables,
+    /// The bytes per node of the diagonal form's scratch (`HelmholtzFmmBuilder::diagonal_budget`;
+    /// `None` the library's `DEFAULT_SIGNATURE_NODE_BUDGET`, in both constructors; Helmholtz
+    /// CH8.0c1).
+    pub diagonal_budget: Option<usize>,
 }
 
 /// Time-rule costs under which the diagonal form beats every other M2L wherever a class passes
@@ -377,6 +381,7 @@ impl Case {
             pruning: Some(Pruning::Off),
             dense_node_budget: None,
             node_tables: NodeTables::PerRank,
+            diagonal_budget: None,
         }
     }
 
@@ -1197,6 +1202,13 @@ pub struct Row {
     /// (`HelmholtzOperator::matrix_bytes_on_rank`; Helmholtz CH8.0b): under
     /// [`NodeTables::PerNode`] a node leader's copy.
     pub matrix_bytes_on_rank: usize,
+    /// The diagonal form's tables' bytes (its transfer functions and conversions), the largest
+    /// rank's (`HelmholtzOperator::diagonal_table_bytes`; Helmholtz CH8.0c1).
+    pub diagonal_table_bytes: usize,
+    /// The diagonal form's tables' bytes that a rank allocated, the largest rank's
+    /// (`HelmholtzOperator::diagonal_bytes_on_rank`; Helmholtz CH8.0c1): under
+    /// [`NodeTables::PerNode`] a node leader's copy.
+    pub diagonal_bytes_on_rank: usize,
 }
 
 impl Row {
@@ -1289,8 +1301,10 @@ pub struct Run {
 /// CH4.1b): per rank the boxes with a V row it holds (those of the replicated top on every
 /// rank that holds them, as each runs their M2L) and the distinct sources of their rows
 /// (ghosts included), and `tetraleaf_tables::helmholtz::diagonal::scratch_shape` of them at the
-/// level's degree in f64 under the rank's share of the node budget; the largest over the
-/// ranks.
+/// level's degree in f64 under the rank's share of the node budget (the FMM's,
+/// `HelmholtzOperator::diagonal_budget`); under `NodeTables::PerNode` without the conversions, which
+/// count once per node against the node's budget (`scratch_shape_without_tables`; Helmholtz CH8.0c1);
+/// the largest over the ranks.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct SignatureScratch {
     /// The most boxes with a V row held on one rank.
@@ -1320,7 +1334,10 @@ fn signature_scratch<C: CommunicatorCollectives>(
 ) -> Vec<SignatureScratch> {
     let plan = fmm.plan();
     let nlevels = fmm.nlevels();
-    let budget = DEFAULT_SIGNATURE_NODE_BUDGET / fmm.ranks_per_node().max(1);
+    // The FMM's share (the library's default: `DEFAULT_SIGNATURE_NODE_BUDGET` over the ranks per
+    // node), and under the tables per node the node's bytes for the conversions (Helmholtz CH8.0c1).
+    let budget = fmm.operator().diagonal_budget().unwrap_or(usize::MAX);
+    let tables_budget = fmm.operator().diagonal_tables_budget();
     let mut most = vec![0u64; 6 * nlevels];
     let mut over = vec![0u64; nlevels];
     let mut sources = Vec::new();
@@ -1348,7 +1365,15 @@ fn signature_scratch<C: CommunicatorCollectives>(
         let p = fmm.degrees()[l];
         let samples = (2 * p + 1) * azimuth_count(p);
         at[3] = Signatures::<f64>::bytes_for(samples, sources.len()) as u64;
-        match scratch_shape::<f64>(p, sources.len(), targets, threads, budget) {
+        let shape = match tables_budget {
+            None => scratch_shape::<f64>(p, sources.len(), targets, threads, budget),
+            Some(node) => (Conversions::<f64>::bytes_for(p) <= node)
+                .then(|| {
+                    scratch_shape_without_tables::<f64>(p, sources.len(), targets, threads, budget)
+                })
+                .flatten(),
+        };
+        match shape {
             Some(shape) => {
                 at[2] = shape.bytes() as u64;
                 // The fewest per chunk as the most of its negation's complement.
@@ -1512,6 +1537,9 @@ pub fn run_output<C: CommunicatorCollectives>(
         .plane_wave_precision(case.plane_wave.clone());
     if let Some(bytes) = case.dense_node_budget {
         builder = builder.dense_node_budget(bytes);
+    }
+    if let Some(bytes) = case.diagonal_budget {
+        builder = builder.diagonal_budget(bytes);
     }
     if let Some(width) = case.m2l_block_targets {
         builder = builder.m2l_block_targets(width);
@@ -1986,6 +2014,18 @@ pub fn run_output<C: CommunicatorCollectives>(
         node_tables: fmm.node_tables(),
         matrix_bytes_on_rank: {
             let local = fmm.operator().matrix_bytes_on_rank() as u64;
+            let mut largest = 0u64;
+            comm.all_reduce_into(&local, &mut largest, SystemOperation::max());
+            largest as usize
+        },
+        diagonal_table_bytes: {
+            let local = fmm.operator().diagonal_table_bytes() as u64;
+            let mut largest = 0u64;
+            comm.all_reduce_into(&local, &mut largest, SystemOperation::max());
+            largest as usize
+        },
+        diagonal_bytes_on_rank: {
+            let local = fmm.operator().diagonal_bytes_on_rank() as u64;
             let mut largest = 0u64;
             comm.all_reduce_into(&local, &mut largest, SystemOperation::max());
             largest as usize
