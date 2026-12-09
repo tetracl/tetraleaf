@@ -22,7 +22,7 @@ use tetraleaf_ref::helmholtz::diagonal::{BoundConstants, THETA, class_of, classe
 use tetraleaf_tables::geometry::{M2L_OFFSET_COUNT, m2l_offsets};
 use tetraleaf_tables::helmholtz::classes::{ClassM2l as Classes, CubeTransforms};
 use tetraleaf_tables::helmholtz::diagonal::{
-    BLOCK_BOXES, Conversions, Signatures, class_bounds, class_bounds_damped,
+    BLOCK_BOXES, Conversions, Signatures, class_bounds, class_bounds_damped, scratch_shape,
     scratch_shape_without_tables,
 };
 
@@ -936,6 +936,67 @@ fn the_conversions_once_per_node() {
     // No rank's budget: no bound, whatever the node's.
     assert_eq!(with(None, Some(0)).diagonal_classes(2), classes);
     assert_eq!(with(None, Some(0)).diagonal_tables_budget(), Some(0));
+}
+
+/// The source signatures once per node too (Helmholtz CH8.0c2a): with the node's union of the
+/// level's sources given, the conversions and the union's signatures count against the node's bytes
+/// together, and the rank's part holds no source signature, only the threads' scratch and the floor
+/// of accumulators; exact sizes, one byte short of each bound fails.
+#[test]
+fn the_signatures_once_per_node() {
+    let k = Wavenumber::new(40.0, 0.0).unwrap();
+    let m = 2;
+    let sources = vec![0, 0, 64, 512, 4096];
+    // The node's union: larger than a rank's count, smaller than the ranks' sum.
+    let union = vec![0, 0, 96, 512, 4096];
+    let with = |budget: Option<usize>, tables: Option<usize>, node: Option<Vec<usize>>| {
+        operator::<f64>(
+            k,
+            ChargeKind::Complex,
+            m,
+            HelmholtzDiagonal::Tolerance(EPSILON),
+        )
+        .with_diagonal_sources(Some(sources.clone()))
+        .with_diagonal_budget(budget)
+        .with_diagonal_tables_budget(tables)
+        .with_diagonal_node_sources(node)
+    };
+    let unbounded = with(None, None, None);
+    let classes = unbounded.diagonal_classes(2);
+    assert!(classes.is_some());
+    let p = unbounded.degree(2);
+    let samples = (2 * p + 1) * azimuth_count(p);
+    // The rank's part: the threads' scratch and BLOCK_BOXES accumulators, no source signature.
+    let shape = scratch_shape_without_tables::<f64>(p, 0, BLOCK_BOXES * m, 1, usize::MAX).unwrap();
+    assert_eq!((shape.tables, shape.sources), (0, 0));
+    let rank = shape.threads + Signatures::<f64>::bytes_for(samples, BLOCK_BOXES);
+    // The node's part: the conversions and the union's signatures.
+    let node = Conversions::<f64>::bytes_for(p) + Signatures::<f64>::bytes_for(samples, 96 * m);
+    let at = |budget, tables| with(Some(budget), Some(tables), Some(union.clone()));
+    assert_eq!(at(rank, node).diagonal_classes(2), classes);
+    assert!(at(rank, node - 1).diagonal_classes(2).is_none());
+    assert!(at(rank - 1, node).diagonal_classes(2).is_none());
+    assert_eq!(at(rank, node).diagonal_node_sources(), Some(&union[..]));
+    // Without the union the rank's part holds its own sources' signatures (CH8.0c1's rule): the
+    // same budgets send the level to RCR.
+    assert!(
+        with(Some(rank), Some(node), None)
+            .diagonal_classes(2)
+            .is_none()
+    );
+    // Without a tables budget the union is not read (the conversions in the rank's scratch).
+    let own = scratch_shape::<f64>(p, 64 * m, BLOCK_BOXES * m, 1, usize::MAX).unwrap();
+    let floor =
+        own.tables + own.threads + own.sources + Signatures::<f64>::bytes_for(samples, BLOCK_BOXES);
+    assert_eq!(
+        with(Some(floor), None, Some(union.clone())).diagonal_classes(2),
+        classes
+    );
+    assert!(
+        with(Some(floor - 1), None, Some(union.clone()))
+            .diagonal_classes(2)
+            .is_none()
+    );
 }
 
 #[test]

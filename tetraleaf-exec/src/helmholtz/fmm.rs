@@ -279,8 +279,13 @@ pub enum HelmholtzFmmError {
     #[error("the input is invalid on another rank")]
     OtherRank,
     /// The ranks differ in [`HelmholtzFmmBuilder::node_tables`] (Helmholtz CH8.0b), which every rank
-    /// must set alike: returned on every rank.
-    #[error("the tables per node differ over the ranks: set node_tables alike on every rank")]
+    /// must set alike, or under `NodeTables::PerNode` in the settings that decide the signatures per
+    /// node (Helmholtz CH8.0c2a: `signatures_per_rank`, `pair_calls`, a `diagonal_budget` of
+    /// `usize::MAX` or not): returned on every rank.
+    #[error(
+        "the tables per node differ over the ranks: set node_tables (and under PerNode \
+         signatures_per_rank, pair_calls and diagonal_budget) alike on every rank"
+    )]
     NodeTables,
 }
 
@@ -600,6 +605,9 @@ pub struct HelmholtzFmmBuilder {
     m2l_overrides: Vec<M2lOverride>,
     pruning: Pruning,
     pair_calls: bool,
+    /// Under `NodeTables::PerNode`, the diagonal form's source signatures per rank, for the
+    /// measurement (Helmholtz CH8.0c2a).
+    signatures_per_rank: bool,
 }
 
 impl HelmholtzFmmBuilder {
@@ -675,6 +683,7 @@ impl HelmholtzFmmBuilder {
             m2l_overrides: Vec::new(),
             pruning: Pruning::default(),
             pair_calls: false,
+            signatures_per_rank: false,
         }
     }
 
@@ -1134,6 +1143,24 @@ impl HelmholtzFmmBuilder {
         self
     }
 
+    /// Under [`NodeTables::PerNode`], forms the diagonal form's source signatures on every rank
+    /// that reads them, as under `PerRank`, rather than once per node (Helmholtz CH8.0c2a; default
+    /// false), for the measurement of what the node's signatures cost and save: a measurement setting,
+    /// never a rule, which changes no output bit (the levels may differ where a signature budget
+    /// binds). Every rank sets it alike (`HelmholtzFmmError::NodeTables` otherwise).
+    #[doc(hidden)]
+    pub fn signatures_per_rank(mut self, per_rank: bool) -> Self {
+        self.signatures_per_rank = per_rank;
+        self
+    }
+
+    /// Whether the diagonal form's source signatures are formed once per node: under
+    /// [`NodeTables::PerNode`] with level calls (not [`pair_calls`](Self::pair_calls)), unless
+    /// [`signatures_per_rank`](Self::signatures_per_rank).
+    pub(super) fn signatures_per_node(&self) -> bool {
+        self.node_tables == NodeTables::PerNode && !self.pair_calls && !self.signatures_per_rank
+    }
+
     /// The width of the diagonal level call's chunks of targets (`None`, the default: by the
     /// level's boxes and the threads; `HelmholtzOperator::with_diagonal_chunk`), for the
     /// tests: no bit depends on it.
@@ -1406,7 +1433,7 @@ impl HelmholtzFmmBuilder {
         let (operator, plan, chosen) = self.yukawa_chosen(
             operator,
             plan,
-            (&tree, &points, pruned, pool),
+            (&tree, &points, pruned, pool, agreed.node_sources()),
             &levels,
             &near,
             comm,
@@ -1419,6 +1446,13 @@ impl HelmholtzFmmBuilder {
         // The V rule after the plan, and its second plan.
         let after = self.replan_after(&operator, (plan, &chosen), &tree, &levels, &near, comm)?;
         timings.replan += lap(&mut clock);
+        // The diagonal form's source signatures once per node, on the plan the level calls run
+        // (Helmholtz CH8.0c2a), counted in the operator's time.
+        let operator = match &agreed.signature_node {
+            Some(node) => operator.with_node_signatures(node, &after.plan),
+            None => operator,
+        };
+        timings.operator += lap(&mut clock);
         let calls = if self.pair_calls {
             Calls::Pairs(PerPair(operator))
         } else {
