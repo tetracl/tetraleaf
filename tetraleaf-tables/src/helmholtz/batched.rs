@@ -39,13 +39,13 @@
 //! imaginary plane's, where Dense's chain alternates them per k), and one for Yukawa (A into
 //! its one real plane, bit for bit Dense's chain).
 
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use tetraleaf_math::{Complex, Layout, RealScalar};
 
 use super::HelmholtzTables;
 use super::dense::{DenseM2l, level_parts, matrices_on};
+use super::shared::{SharedValues, checked_planes};
 use super::store::{MatrixFamily, TableBuild, TableStore};
 use crate::geometry::M2L_OFFSET_COUNT;
 use crate::parts::{Parts, Serial};
@@ -55,7 +55,7 @@ use crate::parts::{Parts, Serial};
 #[derive(Clone, Debug)]
 pub struct BatchedM2l<T: RealScalar> {
     /// Per level its degree and, if chosen, its 316 matrices (pairs of planes, or Yukawa's one).
-    levels: Vec<(usize, Option<Arc<Vec<T>>>)>,
+    levels: Vec<(usize, Option<SharedValues<T>>)>,
     /// The planes of a local: 2, or 1 for Yukawa (Helmholtz CH2.1d1).
     local_planes: usize,
     /// Per level the build's share (Helmholtz CH2.2b3a).
@@ -187,10 +187,57 @@ impl<T: RealScalar> BatchedM2l<T> {
             split,
         );
         Self {
-            levels: degrees.iter().copied().zip(planes).collect(),
+            levels: degrees
+                .iter()
+                .copied()
+                .zip(planes.into_iter().map(|m| m.map(SharedValues::owned)))
+                .collect(),
             local_planes,
             report,
         }
+    }
+
+    /// The tables of the levels with `values[l]` set, from values a caller holds (Helmholtz
+    /// CH8.0b), as [`DenseM2l::from_shared`]: each level's values in the layout of
+    /// [`level_values`](Self::level_values), Dense's length
+    /// ([`DenseM2l::level_len_for`]). Builds nothing.
+    ///
+    /// # Panics
+    ///
+    /// As [`DenseM2l::from_shared`].
+    pub fn from_shared(
+        k_root: Complex<f64>,
+        degrees: &[usize],
+        values: Vec<Option<SharedValues<T>>>,
+        report: TableBuild,
+    ) -> Self {
+        let local_planes = checked_planes(
+            "batched",
+            k_root,
+            degrees,
+            &values,
+            DenseM2l::<T>::level_len_for,
+        );
+        Self {
+            levels: degrees.iter().copied().zip(values).collect(),
+            local_planes,
+            report,
+        }
+    }
+
+    /// The values of `level`'s 316 offsets, one after the other in offset order (each as
+    /// [`matrix`](Self::matrix) gives it), or `None` if it has no batched tables (Helmholtz CH8.0b).
+    pub fn level_values(&self, level: usize) -> Option<&[T]> {
+        self.levels[level].1.as_deref()
+    }
+
+    /// The bytes of the tables that this process allocated, as [`DenseM2l::bytes_on_rank`].
+    pub fn bytes_on_rank(&self) -> usize {
+        self.levels
+            .iter()
+            .filter_map(|(_, m)| m.as_ref())
+            .map(SharedValues::bytes_on_rank)
+            .sum()
     }
 
     /// The build per level (Helmholtz CH2.2b3a), as [`DenseM2l::build_report`]'s.

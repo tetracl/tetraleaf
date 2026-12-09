@@ -41,6 +41,7 @@ mod plane_wave_pair;
 mod plane_wave_quadrature;
 mod plane_wave_yukawa;
 mod range;
+mod shared;
 mod store;
 mod store_build;
 mod yukawa;

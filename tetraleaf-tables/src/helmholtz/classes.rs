@@ -84,6 +84,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use super::dense;
+use super::shared::{SharedValues, checked_planes};
 use super::store::{MatrixFamily, PartKey, Stored as Part, TableBuild, TableStore};
 use crate::geometry::{M2L_OFFSET_COUNT, m2l_offset_index};
 use crate::parts::{Parts, Serial};
@@ -437,7 +438,7 @@ fn fill_block(
 #[derive(Clone, Debug)]
 pub struct ClassM2l<T: RealScalar> {
     /// Per level its degree and, if it has Classes, its 16 matrices.
-    levels: Vec<(usize, Option<Arc<Vec<T>>>)>,
+    levels: Vec<(usize, Option<SharedValues<T>>)>,
     /// The transforms at the largest degree of the levels with Classes.
     transforms: Option<Arc<CubeTransforms<T>>>,
     /// The planes of a local: 2, or 1 for Yukawa (Helmholtz CH2.1d1).
@@ -457,8 +458,14 @@ impl<T: RealScalar> ClassM2l<T> {
     /// The bytes of one level's 16 matrices at degree p into locals of `local_planes` planes
     /// (2, or 1 for Yukawa; Helmholtz CH2.1d1): 16 · `local_planes` (p + 1)⁴ values of T.
     pub fn level_bytes_for(p: usize, local_planes: usize) -> usize {
+        Self::level_len_for(p, local_planes) * size_of::<T>()
+    }
+
+    /// The values of one level's 16 matrices at degree p into locals of `local_planes` planes:
+    /// 16 · `local_planes` (p + 1)⁴ (Helmholtz CH8.0b).
+    pub fn level_len_for(p: usize, local_planes: usize) -> usize {
         let n = Layout::new(p).len();
-        M2L_CLASS_COUNT * local_planes * n * n * size_of::<T>()
+        M2L_CLASS_COUNT * local_planes * n * n
     }
 
     /// The levels whose matrices fit in `budget` bytes with the transforms of the largest
@@ -558,12 +565,7 @@ impl<T: RealScalar> ClassM2l<T> {
         );
         // As `HelmholtzTables`: Re k = 0 is Yukawa's real path, one local plane.
         let local_planes = if k_root.re == 0.0 { 1 } else { 2 };
-        let offsets = (0..M2L_OFFSET_COUNT)
-            .map(|d| {
-                let (class, element) = class_of(d);
-                (class, element, element.transpose())
-            })
-            .collect();
+        let offsets = offset_elements();
         let representatives = class_representatives()
             .map(|d| m2l_offset_index(d).expect("a representative is a V-list offset"));
         // One build of the store's order for the matrices and the transforms, evicting after both
@@ -610,12 +612,68 @@ impl<T: RealScalar> ClassM2l<T> {
         drop(build);
         report.store_bytes = store.map(|(store, _)| store.bytes());
         Self {
-            levels: degrees.iter().copied().zip(matrices).collect(),
+            levels: degrees
+                .iter()
+                .copied()
+                .zip(matrices.into_iter().map(|m| m.map(SharedValues::owned)))
+                .collect(),
             transforms,
             local_planes,
             offsets,
             report,
         }
+    }
+
+    /// The tables of the levels with `values[l]` set, from values a caller holds (Helmholtz
+    /// CH8.0b), as [`DenseM2l::from_shared`](super::dense::DenseM2l::from_shared): each level's 16
+    /// matrices in the layout of [`level_values`](Self::level_values). The transforms of the
+    /// largest chosen degree are built here, on this rank (a few of its bytes, not shared).
+    ///
+    /// # Panics
+    ///
+    /// As [`DenseM2l::from_shared`](super::dense::DenseM2l::from_shared), with
+    /// [`level_len_for`](Self::level_len_for) the length.
+    pub fn from_shared(
+        k_root: Complex<f64>,
+        degrees: &[usize],
+        values: Vec<Option<SharedValues<T>>>,
+        report: TableBuild,
+    ) -> Self {
+        let local_planes = checked_planes("class", k_root, degrees, &values, Self::level_len_for);
+        let largest = (0..values.len())
+            .filter(|&l| values[l].is_some())
+            .map(|l| degrees[l])
+            .max();
+        Self {
+            levels: degrees.iter().copied().zip(values).collect(),
+            transforms: largest.map(|p| Arc::new(CubeTransforms::new(p))),
+            local_planes,
+            offsets: offset_elements(),
+            report,
+        }
+    }
+
+    /// The values of `level`'s 16 matrices, one after the other in class order (each as
+    /// [`matrix`](Self::matrix) gives it), or `None` if it has no class tables (Helmholtz CH8.0b).
+    pub fn level_values(&self, level: usize) -> Option<&[T]> {
+        self.levels[level].1.as_deref()
+    }
+
+    /// The bytes of the tables that this process allocated: the matrices' as
+    /// [`DenseM2l::bytes_on_rank`](super::dense::DenseM2l::bytes_on_rank), and the transforms, which
+    /// every rank holds.
+    pub fn bytes_on_rank(&self) -> usize {
+        let matrices: usize = self
+            .levels
+            .iter()
+            .filter_map(|(_, m)| m.as_ref())
+            .map(SharedValues::bytes_on_rank)
+            .sum();
+        matrices
+            + self
+                .transforms
+                .as_ref()
+                .map_or(0, |t| CubeTransforms::<T>::bytes_for(t.p()))
     }
 
     /// The build per level (Helmholtz CH2.2b3a): as
@@ -753,6 +811,16 @@ impl<T: RealScalar> ClassM2l<T> {
             }
         }
     }
+}
+
+/// Per offset index its class, element P and Pᵀ (`crate::symmetry::class_of`).
+fn offset_elements() -> Vec<(usize, SignedPermutation, SignedPermutation)> {
+    (0..M2L_OFFSET_COUNT)
+        .map(|d| {
+            let (class, element) = class_of(d);
+            (class, element, element.transpose())
+        })
+        .collect()
 }
 
 /// Caller-owned scratch of [`ClassM2l::m2l`]: a rotated multipole and a translated local,

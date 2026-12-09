@@ -36,8 +36,8 @@ for the FMM tables (CH8.0b–d) in `docs/design/node-tables.md`; the record `doc
   and 4 (`run-tests-mpi`, the list of `.github/scripts/run-mpi-tests.sh`); by hand at 6 on the M6 and
   across 2 nodes on Kathleen (`tools/kathleen/submit.sh --qos=test --nodes=2
   --export=ALL,MPI_TESTS_ONLY=node_window -- mpi.sbatch 80`).
-- `tests/finalize_guard.rs`: the parent never initialises MPI and runs itself twice as a child (a
-  singleton): with a guard alive at `MPI_Finalize` the child dies of `SIGABRT` with the guard's
+- `tests/finalize_guard.rs`: the parent never initialises MPI and runs itself as a child (a
+  singleton), three times: with a guard alive at `MPI_Finalize` the child dies of `SIGABRT` with the guard's
   message (and with an owned guard alone holding the window, CH8.0b), with the guard dropped first it
   exits cleanly. Under `cargo test` only (it skips under
   `mpirun`); not in the MPI list.
