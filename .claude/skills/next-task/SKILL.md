@@ -125,9 +125,9 @@ fixtures, the one-rank run), with the tolerance or bit identity, threads and ran
 <filled when they arise>
 ```
 
-Five rules for "Tests that prove it" and "Machine runs" (the first two from the H6 gate,
-`docs/helmholtz/gates/H6.md` §7, the third from the H4 gate, `gates/H4.md` §8, the last two from the
-H2 gate, `gates/H2.md` §8):
+Eight rules for "Tests that prove it" and "Machine runs" (the first two from the H6 gate,
+`docs/helmholtz/gates/H6.md` §7, the third from the H4 gate, `gates/H4.md` §8, the next two from the
+H2 gate, `gates/H2.md` §8, the last three from the H5 gate, `gates/H5.md` §8 and §0.9):
 - **A wider scope widens the verification set.** If the task lifts a bound, widens a default
   or moves a rule's range (a tolerance, a degree, a κ limit, a machine class), list the cases
   that earlier sign-offs or reports left out for the old scope ("left to Rotation", "not
@@ -155,7 +155,10 @@ H2 gate, `gates/H2.md` §8):
   for sign-off, or the roadmap gets the task. CH2.3d1 and CH2.3d2 fitted Yukawa's degree term
   with RCR on every level; two days later CH2.1d3b put the waves on its binding levels, the
   worst-case stage showed the improvement (86.5 → 0.22 ε at the same degrees), and nobody asked
-  whether the term still had to cost 1.16× (review 2026-12-03, A14; CH2.3f).
+  whether the term still had to cost 1.16× (review 2026-12-03, A14; CH2.3f). The same task reruns,
+  or names as not rerun, every case the last gate ran under the old default for "the defaults on
+  the cases they now cover": CH5.4b2 changed complex k's default, and the H5 gate's second run had
+  to repeat the first run's W3 and W4 matrix and CH5.3's FMM3D crosscheck under the new one.
 - **A rule that reads the machine class runs its worst cases on every class.** Where a
   default's choice depends on `Isa` (Batched's crossover, the time rule, the waves' cost model,
   the near rules' constants), the errors depend on the class too, not only the times. The
@@ -164,6 +167,22 @@ H2 gate, `gates/H2.md` §8):
   the report names it and its bound is stated per class. The same W1@16 case gave 36.05 ε on
   AVX-512 and 0.32 ε on NEON, and AVX2's choices never ran on the worst trees (review
   2026-12-03, A16; review 2026-11-25, M19 at the H4 gate).
+- **A fitted rule's verification runs where its form changes, and states its range.** Where a
+  rule is fitted at points (decades of Im kD, of κD, of ε), its verification runs the midpoints
+  between fit points where the fit changes form (a ramp's knee, a cap's onset); where a model of
+  the need exists, the model chooses them. The report states the verified range. CH5.1b fitted the
+  complex-k term at Im kD 1, 10, 30, 100, 300, CH5.2 added 3 and 10, and the linear ramp missed
+  the exponential need at Im kD 6–7, which no grid ran (review 2026-12-06, M28; CH5.4).
+- **A default that hides a range leaves the setting that reaches it to be checked.** When a
+  default makes a configuration unreachable (pruning hiding strongly damped levels), one check
+  runs the public setting that reaches it, at the range's edge, for finite output and the
+  target. Complex k with pruning off returned NaN at Im kD ≥ 800, silently, and the same NaN
+  was reachable under the defaults where the leaves stop the pruning (the H5 gate's G1; CH5.5).
+- **A calibration states how it reads its pass before its runs.** The plan says which default
+  counts, which measure (samples, every point, worst box) and which margin decides "the need"
+  or "within target"; a change of reading after the data is a deviation in the record, with the
+  margin it gives. CH5.1c1, CH5.1c2 and CH5.4b1 each set their reading after the data (review
+  2026-12-06, A19; review 2026-12-08, A21).
 
 Stop and ask, with the plan, before going on if the plan:
 - changes code on Laplace's paths (constraint 1 of proposal §2: the host drivers, tables and
@@ -213,6 +232,16 @@ Otherwise go on without asking.
 - On Kathleen, one setting per launch for any time a decision rests on: the same setting runs
   1.09–1.20× slower the second time in a launch there, undiagnosed (CH4.3b2c §6; review
   2026-11-24, B12; CH4.3f diagnoses it). Accuracy and checksums may share a launch.
+- A run that claims "the defaults" runs the library's every setting: `helmholtz_fmm3d --settings
+  defaults` (`H_SETTINGS=defaults`), or `helmholtz_boxes --m2l defaults` with every setting the
+  harness keeps its own named (`--pruning default`: its pruning is off unless told), or the report
+  lists the settings the harness overrides. The H5 gate's first M6 pass claimed the defaults and
+  ran without pruning (G2).
+- Every error column names its measure: the samples, every point (against which reference), or
+  the samples plus two targets per box (`helmholtz_boxes`' "all targets" above `--full-max`), and
+  every worst box the same. A conclusion compares one measure: the record compared 61.6, 76.3 and
+  86.3 ε across two box measures (review 2026-12-06, B24), and CH5.4b2's "all targets" 1.01–1.09 ε
+  read 0.35–0.37 ε over every point (review 2026-12-08, B27).
 - A new report script in `tools/helmholtz/` imports the shared `tools/helmholtz/common.py`
   (CHA.10a; the import recipe in its docstring) for what it holds rather than defining its own:
   `cells`, `number`, `tables`, the parsers of `helmholtz_accuracy`, `helmholtz_boxes` and
