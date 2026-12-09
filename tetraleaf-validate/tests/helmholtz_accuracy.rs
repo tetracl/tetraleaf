@@ -1160,6 +1160,7 @@ fn check_node_tables(world: &SimpleCommunicator) {
     let defaults = Case::defaults(Workload::W1, (10.0, 0.0), Degrees::Tolerance(1e-3));
     assert_eq!(defaults.node_tables, NodeTables::PerRank, "Case::defaults'");
     assert_eq!(defaults.dense_node_budget, None, "Case::defaults'");
+    assert_eq!(defaults.diagonal_budget, None, "Case::defaults'");
     let per_rank = Case {
         m2l: HelmholtzM2l::Dense,
         dense_node_budget: Some(usize::MAX),

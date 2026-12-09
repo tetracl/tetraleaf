@@ -296,6 +296,10 @@ pub struct Case {
     /// Where the matrix M2L families' tables live (`HelmholtzFmmBuilder::node_tables`; Helmholtz
     /// CH8.0b): [`NodeTables::PerRank`], the library's default, in both constructors.
     pub node_tables: NodeTables,
+    /// The bytes per node of the diagonal form's scratch (`HelmholtzFmmBuilder::diagonal_budget`;
+    /// `None` the library's `DEFAULT_SIGNATURE_NODE_BUDGET`, in both constructors; Helmholtz
+    /// CH8.0c1).
+    pub diagonal_budget: Option<usize>,
 }
 
 /// Time-rule costs under which the diagonal form beats every other M2L wherever a class passes
@@ -377,6 +381,7 @@ impl Case {
             pruning: Some(Pruning::Off),
             dense_node_budget: None,
             node_tables: NodeTables::PerRank,
+            diagonal_budget: None,
         }
     }
 
@@ -1519,6 +1524,9 @@ pub fn run_output<C: CommunicatorCollectives>(
         .plane_wave_precision(case.plane_wave.clone());
     if let Some(bytes) = case.dense_node_budget {
         builder = builder.dense_node_budget(bytes);
+    }
+    if let Some(bytes) = case.diagonal_budget {
+        builder = builder.diagonal_budget(bytes);
     }
     if let Some(width) = case.m2l_block_targets {
         builder = builder.m2l_block_targets(width);

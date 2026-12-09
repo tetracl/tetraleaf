@@ -61,7 +61,10 @@
 //!   the library's; `node` one copy per node of these tables and, since Helmholtz CH8.0c1, of the
 //!   diagonal form's, the column "M2L" then ending `/node <MB>` with the largest rank's bytes of
 //!   them). The column "M2L" names the levels with tables and their MB, and ends with
-//!   `; diagonal <MB> MB` (and `/node <MB>`) where the diagonal form holds tables. Also (Helmholtz
+//!   `; diagonal <MB> MB` (and `/node <MB>`) where the diagonal form holds tables.
+//!   `--diagonal-budget MB|max` (Helmholtz CH8.0c1): the diagonal form's scratch per node (default the
+//!   library's 8 GiB; `max` none), each rank's share over the ranks per node, the conversions counted
+//!   once per node under `--node-tables node`. Also (Helmholtz
 //!   CH3.2d) `auto`, the rule per level at the rule's crossover, `auto:<d>` at the crossover
 //!   d, and `sweep`: Auto at every crossover that chooses differently, from Batched on every
 //!   level that fits (crossover ∞) down to Rotation on every level (one below the smallest
@@ -358,6 +361,8 @@ struct Arguments {
     /// `--dense-node-budget`, `--node-tables` (Helmholtz CH8.0b).
     dense_node_budget: Option<usize>,
     node_tables: NodeTables,
+    /// `--diagonal-budget` (Helmholtz CH8.0c1).
+    diagonal_budget: Option<usize>,
     plane_wave_budget: Option<usize>,
     block_budget: Option<usize>,
     reaches: Vec<Option<f64>>,
@@ -462,6 +467,7 @@ fn arguments() -> Arguments {
              auto-pw:<d>|sweep|\
              planewave|planewave:<1|2|3>|planewave-scan|planewave-scan:<1|2|3>,…] \
              [--dense-budget MB] [--dense-node-budget MB|max] [--node-tables rank|node] \
+             [--diagonal-budget MB|max] \
              [--plane-wave-budget MB|whole] [--block-budget MB] \
              [--reach corner|r,…] \
              [--split auto|parents|children,…] [--raise rule|level|leaves|m2l,…] \
@@ -491,6 +497,7 @@ fn arguments() -> Arguments {
         m2l: vec![M2lRun::Fixed(HelmholtzM2l::Rotation, None, None)],
         dense_budget: DEFAULT_DENSE_BUDGET,
         dense_node_budget: None,
+        diagonal_budget: None,
         node_tables: NodeTables::PerRank,
         plane_wave_budget: None,
         block_budget: None,
@@ -639,6 +646,15 @@ fn arguments() -> Arguments {
                             .and_then(|mb| mb.checked_mul(1 << 20)),
                     }
                     .map(|bytes| parsed.dense_node_budget = Some(bytes))
+                    .is_some(),
+                    "--diagonal-budget" => match value.as_str() {
+                        "max" => Some(usize::MAX),
+                        mb => mb
+                            .parse::<usize>()
+                            .ok()
+                            .and_then(|mb| mb.checked_mul(1 << 20)),
+                    }
+                    .map(|bytes| parsed.diagonal_budget = Some(bytes))
                     .is_some(),
                     "--node-tables" => match value.as_str() {
                         "rank" => Some(NodeTables::PerRank),
@@ -1389,6 +1405,7 @@ fn main() {
             case.dense_budget = arguments.dense_budget;
             case.dense_node_budget = arguments.dense_node_budget;
             case.node_tables = arguments.node_tables;
+            case.diagonal_budget = arguments.diagonal_budget;
             case.plane_wave_budget = arguments.plane_wave_budget;
             case.block_budget = arguments.block_budget;
             case.evaluations = arguments.evaluations;
