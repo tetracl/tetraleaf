@@ -167,7 +167,11 @@ Report: `tetraleaf-validate/results/helmholtz-ch8-0b.md`.
 - Kathleen's first jobs built nothing new: rsync keeps the local mtimes, older than the previous job's build, so cargo
   took the old library as fresh (job 689969's test build failed on the new variant, its run reused the old executable).
   The sources were touched on Kathleen and 689972 and 689973 compiled `tetraleaf-exec` (in their logs).
-- Debug time (opt-level 0, one rank, the M6): see "Checks".
+- Checks (the M6, load 20–35 from other work): fmt; Clippy default, `--examples`, workspace all targets; docs
+  `-D warnings`; `cargo deny --locked check licenses`; no `fftw-sys`; at opt-level 1 `cargo test` (1,603 passed) and
+  `--workspace` (1,647); `run-mpi-tests.sh` at 2 and 4 ranks, all 17 executables passed (`helmholtz_node` 6.1 and 4.7 s);
+  `print_the_hashes` equal on `main` and the branch. Debug time of `helmholtz_node` at one rank, opt-level 0: 42.4 s
+  (load 20), within tetraleaf-exec's minute.
 
 ## Pending runs
 None.
