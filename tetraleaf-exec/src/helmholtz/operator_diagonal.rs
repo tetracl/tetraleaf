@@ -23,7 +23,10 @@
 //! and of the agreed count. With the conversions one copy per node (`NodeTables::PerNode`,
 //! Helmholtz CH8.0c1; `with_diagonal_tables_budget`) they count once per node, against the node's
 //! budget, and the rest of the scratch against the rank's ([`DiagonalSettings::fits`]); the
-//! choice ([`choose`]) is then built on the node's leader alone (`node_tables`).
+//! choice ([`choose`]) is then built on the node's leader alone (`node_tables`). With the source
+//! signatures once per node too (Helmholtz CH8.0c2a; `with_diagonal_node_sources`) the node's union of
+//! the level's sources counts with the conversions against the node's budget, and the rank's part
+//! holds the threads' scratch and the floor of accumulators alone.
 //!
 //! # The level call
 //!
@@ -40,6 +43,12 @@
 //!    into its local; then each target adds its RCR pairs in row order (`HelmholtzTables::m2l`,
 //!    Rotation's body).
 //!
+//! With the source signatures once per node (Helmholtz CH8.0c2a, module `node_signatures`), step 1
+//! forms this rank's share of the node's sources into its segment of the node's buffer, inside the
+//! buffer's collective write (every rank of the node, at every level call of the level), and step 2
+//! reads each pair's signature at its owner's segment; step 2 is the same code (`targets_pass`) with
+//! either store.
+//!
 //! A signature depends on its multipole alone and a local on its own row alone (its
 //! accumulator's chain is its diagonal pairs in row order, F → R gives each box its own bits
 //! in any batch, then its RCR pairs in row order), so the output is the same bits at every
@@ -52,7 +61,7 @@
 //!
 //! The levels depend on the budget per rank, the node's over the ranks per node, as the dense
 //! tables' did before Helmholtz CH8.0b (under `NodeTables::PerNode` the conversions' part no
-//! longer does, CH8.0c1; the signatures' still does): where the budget binds, a level may take
+//! longer does, CH8.0c1, nor the signatures', CH8.0c2a): where the budget binds, a level may take
 //! the diagonal form at one rank per node and not at many, so the output on P ranks is the
 //! one-rank FMM's bit for bit where the levels taken agree (always, where no level falls back).
 //!

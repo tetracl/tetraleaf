@@ -80,9 +80,14 @@
 //! (Helmholtz CH8.0c1), and a level's conversions are counted once per node in the form's scratch
 //! check, against the [`diagonal_budget`](HelmholtzFmmBuilder::diagonal_budget) undivided, the rest
 //! of its scratch against the rank's share (the user, 2026-12-09, at CH8.0c1's plan: "Once per node
-//! (Recommended)"). The waves, RCR and signature budgets bound each rank's own buffers and stay
-//! divided. The exponential M2L's tables (a few MB a level) and the RCR tables stay per rank
-//! (CH8.0c3).
+//! (Recommended)"). The diagonal form's source signatures are formed once per node too (Helmholtz
+//! CH8.0c2a; `docs/design/node-tables.md` §7): each source with a diagonal pair on the node is
+//! formed by one rank that holds it, assigned at build on the final plan, into a buffer every rank
+//! of the node reads, and a level's conversions and the node's signatures count together against the
+//! `diagonal_budget` undivided, the rank's own scratch against its share; every level call of a
+//! level with the form is then collective over the node (two barriers). The waves and RCR budgets
+//! bound each rank's own buffers and stay divided. The exponential M2L's tables (a few MB a level)
+//! and the RCR tables stay per rank (CH8.0c3).
 //! Dropping the [`HelmholtzFmm`] is then collective over the node, on the thread that calls MPI,
 //! and must come before the MPI universe's drop (`MPI_Finalize` with it alive aborts the process).
 //!

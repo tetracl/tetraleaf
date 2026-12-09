@@ -1754,8 +1754,8 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
         self
     }
 
-    /// Whether the diagonal form's source signatures are formed once per node
-    /// ([`with_node_signatures`](Self::with_node_signatures); Helmholtz CH8.0c2a).
+    /// Whether the diagonal form's source signatures are formed once per node (Helmholtz CH8.0c2a:
+    /// `HelmholtzFmmBuilder` under `NodeTables::PerNode`, the module `node_signatures`).
     pub fn node_signatures(&self) -> bool {
         self.node_signatures.is_some()
     }
