@@ -21,7 +21,8 @@
 //!         }
 //!     })
 //!     .unwrap();
-//! assert_eq!(table[999], 999.0);
+//! // Reads go through a guard, which any thread may take.
+//! assert_eq!(table.read()[999], 999.0);
 //! // Freed collectively: every rank of the node drops its windows in the same order.
 //! drop(table);
 //! ```
@@ -33,8 +34,8 @@
 //! order, as every other collective. A window that one rank drops and another keeps leaves the first
 //! blocked in `MPI_Win_free`. The windows of an FMM therefore live as long as the FMM, which every
 //! rank drops at the same point (`docs/design/node-tables.md`, "Lifetime"). Every window is dropped
-//! before the MPI universe, whose drop (`MPI_Finalize`) frees the windows left: reading one after
-//! it panics.
+//! before the MPI universe, whose drop (`MPI_Finalize`) frees the windows left: a read begun after
+//! it panics, and a finalisation while a read guard lives aborts the process.
 //!
 //! # `unsafe`
 //!
@@ -47,7 +48,7 @@ mod window;
 use mpi::topology::SimpleCommunicator;
 use mpi::traits::Communicator;
 
-pub use window::{NodeWindow, Plain, WindowError};
+pub use window::{NodeWindow, Plain, WindowError, WindowRead};
 
 /// The ranks of one node: the communicator of `MPI_Comm_split_type(MPI_COMM_TYPE_SHARED)`
 /// (rsmpi's `split_shared`), whose ranks can share memory. Its ranks are ordered as in the

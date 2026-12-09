@@ -162,6 +162,7 @@ fn check_window<T: Pattern>(
         format!("{name}: len {} for {len}", window.len())
     });
     let first = window
+        .read()
         .iter()
         .zip(&private)
         .position(|(a, b)| a.bits() != b.bits());
@@ -316,10 +317,10 @@ fn node_window() {
 
     // Shared by reference with threads that only read (no MPI call off the main thread).
     let window = window_of::<u64>(&world, &node, nodes, 1 << 16, 31, &mut checks);
-    let serial = window.iter().fold(0u64, |s, &v| s.wrapping_add(v));
+    let serial = window.read().iter().fold(0u64, |s, &v| s.wrapping_add(v));
     let sums: Vec<u64> = std::thread::scope(|scope| {
         let handles: Vec<_> = (0..4)
-            .map(|_| scope.spawn(|| window.iter().fold(0u64, |s, &v| s.wrapping_add(v))))
+            .map(|_| scope.spawn(|| window.read().iter().fold(0u64, |s, &v| s.wrapping_add(v))))
             .collect();
         handles
             .into_iter()
@@ -340,7 +341,7 @@ fn node_window() {
     drop(node);
     drop(world);
     drop(universe);
-    let read = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| kept[0]));
+    let read = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| kept.read()[0]));
     drop(kept);
     assert_eq!(
         failures, 0,

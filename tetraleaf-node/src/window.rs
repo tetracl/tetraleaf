@@ -18,10 +18,25 @@
 //!    barrier, `MPI_Win_sync`: the leader's stores reach the memory before the barrier, and the other
 //!    ranks' loads after it see them (MPI-3.1 §11.7, the unified model's example of a shared window);
 //!    `MPI_Win_unlock_all`, so that no epoch stays open (`MPI_Finalize` never meets one).
-//! 5. Reads only: [`NodeWindow`] hands out `&[T]` and never writes.
+//! 5. Reads only, each through a guard ([`NodeWindow::read`], [`WindowRead`]) that hands out `&[T]`
+//!    for as long as it lives; nothing writes the window again.
 //! 6. The drop: `MPI_Win_free`, collective over the node, which returns on no rank before every rank
 //!    of the node has called it (MPI-3.1 §11.2.5), so the leader's memory outlives every reader's
 //!    slice, each of which borrows its own rank's window.
+//!
+//! # Finalisation
+//!
+//! `MPI_Finalize` frees the windows left, and rsmpi's `Universe`, whose drop calls it, bounds no
+//! lifetime, so the types alone cannot keep a read from outliving the memory. The guard closes that at
+//! run time (Helmholtz CH8.0a, question 1 of its PR). Before the first window this module puts an
+//! attribute on `MPI_COMM_SELF` whose delete callback MPI calls first in `MPI_Finalize`, before any
+//! other part of MPI is affected (MPI-3.1 §8.7.1). The callback marks the process as finalising and
+//! then counts the live guards: with any live it aborts the process, before MPI frees a window.
+//! [`NodeWindow::read`] counts its guard first and then reads the mark: if the process is finalising it
+//! panics before forming a slice. Both orders are sequentially consistent, so of a guard taken and a
+//! finalisation begun at the same time at least one sees the other: the read panics, or the process
+//! aborts, and no slice is read after its memory is freed. A guard that is leaked
+//! (`std::mem::forget`) stays counted: the finalisation then aborts.
 
 #![allow(unsafe_code)]
 
@@ -30,6 +45,8 @@ use std::fmt;
 use std::mem::{align_of, size_of};
 use std::ops::Deref;
 use std::ptr;
+use std::sync::Once;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use mpi::collective::SystemOperation;
 use mpi::environment::{Threading, is_finalized, threading_support};
@@ -105,12 +122,13 @@ const SEPARATE: u32 = 4;
 /// `len` values of `T` in one window of MPI's shared memory on a node, filled by the node's leader
 /// and read by every rank of the node ([`Node::window`](crate::Node::window)).
 ///
-/// Dereferences to `&[T]`; the values never change. Dropping it is collective over the node
+/// Its values are read through a guard, [`read`](Self::read); they never change. Dropping it is collective over the node
 /// ([crate documentation](crate), "Collectives"): every rank of the node drops its windows in the
 /// same order, on a thread that may call MPI (the main thread, or any under `Threading::Multiple`;
 /// the drop panics before calling MPI otherwise). Drop every window before the MPI universe
-/// (`MPI_Finalize` frees the windows left): a window read after finalisation panics, and one
-/// dropped after it frees nothing.
+/// (`MPI_Finalize` frees the windows left): a read begun after finalisation panics, a finalisation
+/// with a read guard alive aborts the process (module documentation, "Finalisation"), and a window
+/// dropped after finalisation frees nothing.
 pub struct NodeWindow<T: Plain> {
     /// The window's handle, `MPI_WIN_NULL` once freed.
     win: ffi::MPI_Win,
@@ -123,7 +141,8 @@ pub struct NodeWindow<T: Plain> {
 }
 
 // SAFETY: a `NodeWindow` is the handle of a window and a pointer to memory that nothing writes after
-// `allocate` returns, so `&NodeWindow` on several threads only reads (`Sync`). Moving one to another
+// `allocate` returns, so `&NodeWindow` on several threads only reads, through guards that count
+// themselves atomically (`Sync`). Moving one to another
 // thread (`Send`) moves where its drop may run; the drop checks that MPI may be called there and
 // panics before any MPI call otherwise, so no MPI call is made from a thread the threading level
 // forbids.
@@ -152,33 +171,141 @@ impl<T: Plain> NodeWindow<T> {
     pub fn bytes_on_rank(&self) -> usize {
         if self.leader { self.bytes() } else { 0 }
     }
+
+    /// A guard that reads the window's values as `&[T]` for as long as it lives. Any thread may take
+    /// one; it costs two atomic operations, so take one per level call, not per value.
+    ///
+    /// Panics if `MPI_Finalize` has begun (it frees the window). While a guard lives, a finalisation
+    /// aborts the process (module documentation, "Finalisation"): drop the guards, and the windows,
+    /// before the MPI universe.
+    pub fn read(&self) -> WindowRead<'_, T> {
+        READERS.fetch_add(1, Ordering::SeqCst);
+        if FINALISING.load(Ordering::SeqCst) {
+            READERS.fetch_sub(1, Ordering::SeqCst);
+            panic!(
+                "a NodeWindow is read after MPI_Finalize began, which frees its memory; drop the \
+                 windows before the MPI universe"
+            );
+        }
+        WindowRead { window: self }
+    }
 }
 
-impl<T: Plain> Deref for NodeWindow<T> {
+/// A read of a [`NodeWindow`]: its values as `&[T]` ([`NodeWindow::read`]). While one lives,
+/// `MPI_Finalize` aborts the process rather than free the window's memory.
+pub struct WindowRead<'a, T: Plain> {
+    window: &'a NodeWindow<T>,
+}
+
+impl<T: Plain> Deref for WindowRead<'_, T> {
     type Target = [T];
 
-    /// The window's values. Panics after `MPI_Finalize`, which frees every window left (one call of
-    /// `MPI_Finalized`, which any thread may make: take the slice once per level call, not per value).
     fn deref(&self) -> &[T] {
-        if self.len == 0 {
+        let window = self.window;
+        if window.len == 0 {
             return &[];
         }
-        assert!(
-            !is_finalized(),
-            "a NodeWindow is read after MPI_Finalize, which freed its memory; drop the windows \
-             before the MPI universe"
-        );
         // SAFETY: `base` is the leader's memory, mapped into this process by MPI and checked in
         // `allocate` (step 3) to hold `len * size_of::<T>()` bytes, aligned for `T`; every value was
         // written before the barrier of step 4 (zeros, then `fill`) and nothing writes it after, so
-        // the slice is initialised and never aliased by a `&mut`. The memory stays mapped until
-        // `MPI_Win_free` in `drop`, which takes `&mut self` and so ends every borrow first, or until
-        // `MPI_Finalize`, which frees windows left: checked just above. A finalisation on another
-        // thread while this borrow lives is not excluded by the types (rsmpi's `Universe` does not
-        // bound a `NodeWindow`'s lifetime); the crate's documentation, "Collectives", requires the
-        // windows dropped before the universe, as every MPI object.
-        unsafe { std::slice::from_raw_parts(self.base, self.len) }
+        // the slice is initialised and never aliased by a `&mut`. The slice borrows this guard, which
+        // borrows the window, so it ends before `MPI_Win_free` in the window's drop (which takes it
+        // mutably), and before any `MPI_Finalize`: the guard is counted in `READERS` and saw
+        // `FINALISING` unset after counting itself, so a finalisation begun since aborts the process
+        // in `on_finalize` before MPI frees the memory (module documentation, "Finalisation").
+        unsafe { std::slice::from_raw_parts(window.base, window.len) }
     }
+}
+
+impl<T: Plain> Drop for WindowRead<'_, T> {
+    fn drop(&mut self) {
+        READERS.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+impl<T: Plain> fmt::Debug for WindowRead<'_, T> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("WindowRead")
+            .field("window", self.window)
+            .finish()
+    }
+}
+
+/// The live [`WindowRead`] guards of the process.
+static READERS: AtomicUsize = AtomicUsize::new(0);
+/// Set by [`on_finalize`] when `MPI_Finalize` begins.
+static FINALISING: AtomicBool = AtomicBool::new(false);
+/// The attribute of `MPI_COMM_SELF` whose delete callback is [`on_finalize`], put once per process.
+static WATCH_FINALIZE: Once = Once::new();
+
+/// Puts the attribute whose delete callback is [`on_finalize`] on `MPI_COMM_SELF`, once per process:
+/// before the first window exists (`allocate` calls it on every rank first).
+fn watch_finalize() {
+    WATCH_FINALIZE.call_once(|| {
+        let mut keyval: c_int = 0;
+        // SAFETY: two callbacks of the types MPI declares (`no_copy` and `on_finalize`, both
+        // `extern "C"`, neither unwinding), an out-pointer to a local int for the key, and no extra
+        // state. MPI is initialised (`allocate` runs inside a communicator's collective).
+        check(
+            unsafe {
+                ffi::MPI_Comm_create_keyval(
+                    Some(no_copy),
+                    Some(on_finalize),
+                    &mut keyval,
+                    ptr::null_mut(),
+                )
+            },
+            "MPI_Comm_create_keyval",
+        );
+        // SAFETY: reads MPI's constant handle of `MPI_COMM_SELF`, a static that `mpi-sys` initialises
+        // and nothing writes, and sets the key just created on it with no value (the callback reads
+        // none).
+        check(
+            unsafe { ffi::MPI_Comm_set_attr(ffi::RSMPI_COMM_SELF, keyval, ptr::null_mut()) },
+            "MPI_Comm_set_attr",
+        );
+    });
+}
+
+/// The attribute's copy callback: never copied (`MPI_COMM_NULL_COPY_FN`'s behaviour, written out so
+/// that no constant of the implementation is needed).
+///
+/// # Safety
+/// Called by MPI only, with `flag` pointing to an int it owns.
+unsafe extern "C" fn no_copy(
+    _comm: ffi::MPI_Comm,
+    _keyval: c_int,
+    _extra: *mut c_void,
+    _value_in: *mut c_void,
+    _value_out: *mut c_void,
+    flag: *mut c_int,
+) -> c_int {
+    // SAFETY: MPI passes a valid pointer to its flag; 0 tells it not to copy the attribute.
+    unsafe { *flag = 0 };
+    ffi::MPI_SUCCESS as c_int
+}
+
+/// The attribute's delete callback, which `MPI_Finalize` calls first (module documentation,
+/// "Finalisation"): marks the process as finalising, then aborts it if any read guard is alive.
+///
+/// # Safety
+/// Called by MPI only. It reads no argument.
+unsafe extern "C" fn on_finalize(
+    _comm: ffi::MPI_Comm,
+    _keyval: c_int,
+    _value: *mut c_void,
+    _extra: *mut c_void,
+) -> c_int {
+    FINALISING.store(true, Ordering::SeqCst);
+    let readers = READERS.load(Ordering::SeqCst);
+    if readers != 0 {
+        eprintln!(
+            "tetraleaf-node: MPI_Finalize began while {readers} NodeWindow read guard(s) were \
+             alive; aborting before MPI frees the windows they read"
+        );
+        std::process::abort();
+    }
+    ffi::MPI_SUCCESS as c_int
 }
 
 impl<T: Plain> fmt::Debug for NodeWindow<T> {
@@ -244,6 +371,7 @@ pub(crate) fn allocate<T: Plain>(
     len: usize,
     fill: impl FnOnce(&mut [T]),
 ) -> Result<NodeWindow<T>, WindowError> {
+    watch_finalize();
     // Step 1: the length, agreed; [len, !len] reduced by the maximum gives the longest and the
     // complement of the shortest.
     let lengths = [len as u64, !(len as u64)];
