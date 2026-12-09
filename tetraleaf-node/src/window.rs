@@ -1,4 +1,5 @@
-//! The FFI of MPI's shared windows: [`NodeWindow`] and its allocation (Helmholtz CH8.0a).
+//! The FFI of MPI's shared windows: [`NodeWindow`] and its allocation (Helmholtz CH8.0a), and the
+//! writable [`NodeBuffer`] (Helmholtz CH8.0c2a; its life in its type documentation).
 //!
 //! The crate's one module with `unsafe` (root `CLAUDE.md`, "Working rules"; the reason in the crate
 //! documentation). rsmpi 0.8.2 has no window API; its `mpi::ffi` re-exports `mpi-sys` 0.2.4, which
@@ -25,6 +26,13 @@
 //!    of the node has called it (MPI-3.1 §11.2.5), so the leader's memory outlives every reader's
 //!    slice, each of which borrows its own rank's window.
 //!
+//! A [`NodeBuffer`] differs in steps 2, 4 and 5: every rank allocates a segment of its own (the
+//! lengths all-gathered, the segments checked to lie one after another), each rank zeroes its own, and
+//! it is written again, by every rank in its own segment, in a collective [`NodeBuffer::write`]
+//! (an epoch, `MPI_Win_sync`, the barrier, `MPI_Win_sync`, the writes, then the same again), never
+//! while any rank of the node reads. It holds a duplicate of the node's communicator for those
+//! barriers.
+//!
 //! # Finalisation
 //!
 //! `MPI_Finalize` frees the windows left, and rsmpi's `Universe`, whose drop calls it, bounds no
@@ -43,7 +51,7 @@
 
 use std::ffi::{c_int, c_void};
 use std::fmt;
-use std::mem::{align_of, size_of};
+use std::mem::{ManuallyDrop, align_of, size_of};
 use std::ops::Deref;
 use std::ptr;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -54,7 +62,7 @@ use mpi::environment::{Threading, is_finalized, threading_support};
 use mpi::ffi;
 use mpi::raw::AsRaw;
 use mpi::topology::SimpleCommunicator;
-use mpi::traits::CommunicatorCollectives;
+use mpi::traits::{Communicator, CommunicatorCollectives};
 use thiserror::Error;
 
 mod sealed {
@@ -119,7 +127,8 @@ pub enum WindowError {
     Unshared {
         /// The memory MPI reports for the leader is not the window's bytes.
         size: bool,
-        /// The leader's memory is not aligned for the values.
+        /// The leader's memory is not aligned for the values (or a [`NodeBuffer`]'s segments do
+        /// not lie one after another).
         misaligned: bool,
         /// The window's memory model is not `MPI_WIN_UNIFIED`.
         separate: bool,
@@ -239,8 +248,8 @@ fn begin_read() {
     if FINALISING.load(Ordering::SeqCst) {
         READERS.fetch_sub(1, Ordering::SeqCst);
         panic!(
-            "a NodeWindow is read after MPI_Finalize began, which frees its memory; drop the \
-             windows before the MPI universe"
+            "a NodeWindow or NodeBuffer is read after MPI_Finalize began, which frees its memory; \
+             drop them before the MPI universe"
         );
     }
 }
@@ -596,5 +605,397 @@ pub(crate) fn allocate<T: Plain>(
         base: if len == 0 { ptr::dangling() } else { base },
         len,
         leader,
+    })
+}
+
+/// Values of `T` in one window of MPI's shared memory on a node, each rank of the node owning a
+/// segment of its own that it alone writes, and every rank reading every segment
+/// ([`Node::buffer`](crate::Node::buffer); Helmholtz CH8.0c2a, the diagonal form's source signatures
+/// once per node). The writable counterpart of [`NodeWindow`]: values that change during a run, such
+/// as those of every evaluation.
+///
+/// The segments lie one after another in node rank order (MPI's default allocation, checked when the
+/// buffer is made), so a read sees every segment as one slice ([`read`](Self::read)) and segment r at
+/// [`segment`](Self::segment)`(r)`.
+///
+/// # Writes and reads
+///
+/// [`write`](Self::write) is collective over the node: every rank of the node calls it, at the same
+/// point, and each writes its own segment alone. It takes the buffer mutably, so while a rank writes
+/// it holds no read guard, and since every rank enters it before any writes (a barrier), no rank of
+/// the node reads while another writes; a second barrier makes every write visible before any rank
+/// reads again. Reads go through a guard counted as [`NodeWindow`]'s ([`BufferRead`]; there is no
+/// owned guard): a read begun after `MPI_Finalize` began panics, and a finalisation with a guard alive
+/// aborts the process (module documentation, "Finalisation").
+///
+/// Dropping it is collective over the node and runs on a thread that may call MPI, as a
+/// [`NodeWindow`]'s, and aborts the process if its thread panics.
+pub struct NodeBuffer<T: Plain> {
+    /// The window's handle, `MPI_WIN_NULL` once freed.
+    win: ffi::MPI_Win,
+    /// The node's communicator, duplicated for the writes' barriers; freed in the drop (never after
+    /// finalisation).
+    comm: ManuallyDrop<SimpleCommunicator>,
+    /// The first value of segment 0 in this process; dangling (never read) when the buffer is empty.
+    base: *mut T,
+    /// The first value of each rank's segment, and the buffer's length last.
+    starts: Vec<usize>,
+    /// This rank's rank on the node.
+    rank: usize,
+}
+
+// SAFETY: a `NodeBuffer` is a window handle, a communicator and a pointer to shared memory. Through
+// `&NodeBuffer` it is only read, by counted guards, and memory is written only through `write`, which
+// takes it mutably (so no guard of this rank is alive) and runs between two barriers of the node, so no
+// rank reads while any rank writes (`Sync`). Moving it to another thread (`Send`) moves where its
+// writes and drop run; both check that MPI may be called there and panic before any MPI call otherwise.
+unsafe impl<T: Plain> Send for NodeBuffer<T> {}
+// SAFETY: see `Send` above.
+unsafe impl<T: Plain> Sync for NodeBuffer<T> {}
+
+impl<T: Plain> NodeBuffer<T> {
+    /// The values in the buffer, every segment's.
+    pub fn len(&self) -> usize {
+        self.starts[self.starts.len() - 1]
+    }
+
+    /// Whether the buffer holds no value on any rank.
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    /// The values of rank r's segment, as positions in [`read`](Self::read)'s slice.
+    ///
+    /// # Panics
+    ///
+    /// If r is not a rank of the node.
+    pub fn segment(&self, rank: usize) -> std::ops::Range<usize> {
+        self.starts[rank]..self.starts[rank + 1]
+    }
+
+    /// The buffer's bytes, once on the node: the same on every rank of the node.
+    pub fn bytes(&self) -> usize {
+        self.len() * size_of::<T>()
+    }
+
+    /// The bytes this rank allocated: its own segment's.
+    pub fn bytes_on_rank(&self) -> usize {
+        self.segment(self.rank).len() * size_of::<T>()
+    }
+
+    /// Writes this rank's segment: collective over the node (type documentation, "Writes and
+    /// reads"). Every rank of the node calls it; `f` gets this rank's segment alone (empty if it
+    /// owns none) with the values it last held, and when this returns on any rank every rank's
+    /// writes are visible to its reads. `f` may use threads that do not call MPI.
+    ///
+    /// Panics before any MPI call if this thread may not call MPI (the main thread, or any under
+    /// `Threading::Multiple`) or `MPI_Finalize` has begun. `f` must not panic: the node's other
+    /// ranks would wait in a barrier (the buffer's drop while panicking then aborts the process).
+    pub fn write(&mut self, f: impl FnOnce(&mut [T])) {
+        assert!(
+            !FINALISING.load(Ordering::SeqCst) && !is_finalized(),
+            "a NodeBuffer is written after MPI_Finalize began, which frees its memory"
+        );
+        assert!(
+            may_call_mpi(),
+            "a NodeBuffer is written on a thread that may not call MPI; its write is collective"
+        );
+        let win = self.win;
+        // SAFETY: a passive epoch on every rank of the window, which exists; `MPI_MODE_NOCHECK`
+        // because no rank takes a conflicting lock (no rank locks this window otherwise).
+        check(
+            unsafe { ffi::MPI_Win_lock_all(ffi::MPI_MODE_NOCHECK as c_int, win) },
+            "MPI_Win_lock_all",
+        );
+        // Every rank's reads of the last write end before any rank writes: each rank entered this
+        // call mutably, so it holds no guard, and the barrier waits for every rank.
+        sync(win);
+        self.comm.barrier();
+        sync(win);
+        let own = self.segment(self.rank);
+        if !own.is_empty() {
+            // SAFETY: segment `rank` of the buffer, checked in `allocate_buffer` to lie in this
+            // rank's allocation at `base + start` (contiguous, aligned for `T`, `len` values), and
+            // initialised (zeroed there, and since written only with values of `T`). No other
+            // reference to it exists: this rank holds no guard (`&mut self`), every other rank reads
+            // nothing until the barrier below and writes only its own segment, and the slice ends
+            // with `f`.
+            let values = unsafe {
+                std::slice::from_raw_parts_mut(self.base.add(own.start), own.end - own.start)
+            };
+            f(values);
+        } else {
+            f(&mut []);
+        }
+        // The stores reach the memory before the barrier, and every rank's loads after it see them
+        // (MPI-3.1 §11.7, the unified model's example of a shared window).
+        sync(win);
+        self.comm.barrier();
+        sync(win);
+        // SAFETY: closes the epoch `MPI_Win_lock_all` opened on this window.
+        check(
+            unsafe { ffi::MPI_Win_unlock_all(win) },
+            "MPI_Win_unlock_all",
+        );
+    }
+
+    /// A guard that reads every segment as one `&[T]` for as long as it lives, segment r at
+    /// [`segment`](Self::segment)`(r)`. Any thread may take one; take one per level call, not per
+    /// value.
+    ///
+    /// Panics if `MPI_Finalize` has begun. While a guard lives, a finalisation aborts the process.
+    pub fn read(&self) -> BufferRead<'_, T> {
+        begin_read();
+        BufferRead { buffer: self }
+    }
+
+    /// The buffer's values, for the guard's `deref` alone: the caller holds one count in
+    /// [`READERS`] taken by [`begin_read`] for at least as long as the slice lives.
+    fn counted_values(&self) -> &[T] {
+        if self.is_empty() {
+            return &[];
+        }
+        // SAFETY: `base` is segment 0's first value in this process, and the segments lie one after
+        // another there (checked in `allocate_buffer`), `len` values in all, aligned for `T` and
+        // initialised (zeroed, then written only with values of `T`). Memory is written only inside
+        // `write`, which takes the buffer mutably on its rank and on every other rank runs between
+        // barriers that this rank's `write` must also reach: this guard borrows the buffer, so this
+        // rank cannot enter `write` while the slice lives, and no other rank writes until it does.
+        // The slice ends before `MPI_Win_free` (the guard borrows the buffer) and before any
+        // `MPI_Finalize` (the guard is counted, module documentation, "Finalisation").
+        unsafe { std::slice::from_raw_parts(self.base, self.len()) }
+    }
+}
+
+/// `MPI_Win_sync` on `win`, inside an epoch.
+fn sync(win: ffi::MPI_Win) {
+    // SAFETY: `MPI_Win_sync` on a window that exists, inside the epoch its caller opened.
+    check(unsafe { ffi::MPI_Win_sync(win) }, "MPI_Win_sync");
+}
+
+/// A read of a [`NodeBuffer`]: every segment as `&[T]` ([`NodeBuffer::read`]). While one lives,
+/// `MPI_Finalize` aborts the process rather than free the buffer's memory, and this rank cannot write
+/// the buffer.
+pub struct BufferRead<'a, T: Plain> {
+    buffer: &'a NodeBuffer<T>,
+}
+
+impl<T: Plain> Deref for BufferRead<'_, T> {
+    type Target = [T];
+
+    fn deref(&self) -> &[T] {
+        self.buffer.counted_values()
+    }
+}
+
+impl<T: Plain> Drop for BufferRead<'_, T> {
+    fn drop(&mut self) {
+        READERS.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+impl<T: Plain> fmt::Debug for BufferRead<'_, T> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("BufferRead")
+            .field("buffer", self.buffer)
+            .finish()
+    }
+}
+
+impl<T: Plain> fmt::Debug for NodeBuffer<T> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("NodeBuffer")
+            .field("len", &self.len())
+            .field("segment", &self.segment(self.rank))
+            .field("rank", &self.rank)
+            .finish()
+    }
+}
+
+impl<T: Plain> Drop for NodeBuffer<T> {
+    fn drop(&mut self) {
+        if is_finalized() {
+            // MPI freed the window and the communicator; neither is touched again.
+            return;
+        }
+        if std::thread::panicking() {
+            eprintln!(
+                "tetraleaf-node: a NodeBuffer is dropped while its thread panics; aborting rather \
+                 than wait in MPI_Win_free, a collective the node's other ranks may never reach"
+            );
+            std::process::abort();
+        }
+        assert!(
+            may_call_mpi(),
+            "a NodeBuffer is dropped on a thread that may not call MPI; its drop is collective \
+             (MPI_Win_free) and runs on the thread that calls MPI"
+        );
+        free(&mut self.win);
+        // SAFETY: dropped once, here, after the window made on it is freed; never used again.
+        unsafe { ManuallyDrop::drop(&mut self.comm) };
+    }
+}
+
+/// A failed check of a buffer's segments (`allocate_buffer`): a segment not after the one before.
+const SCATTERED: u32 = 8;
+
+/// [`Node::buffer`](crate::Node::buffer): the window, each rank `len` values of its own (type
+/// documentation of [`NodeBuffer`]).
+pub(crate) fn allocate_buffer<T: Plain>(
+    node: &SimpleCommunicator,
+    len: usize,
+) -> Result<NodeBuffer<T>, WindowError> {
+    watch_finalize();
+    let comm = node.duplicate();
+    let rank = comm.rank() as usize;
+    // Every rank's length, so every rank knows every segment.
+    let mut lengths = vec![0u64; comm.size() as usize];
+    comm.all_gather_into(&(len as u64), &mut lengths[..]);
+    let mut starts = Vec::with_capacity(lengths.len() + 1);
+    let mut total = 0usize;
+    let mut overflow = false;
+    for &l in &lengths {
+        starts.push(total);
+        match total.checked_add(l as usize) {
+            Some(t) => total = t,
+            None => overflow = true,
+        }
+    }
+    starts.push(total);
+    let size = size_of::<T>();
+    // The same answer on every rank (the lengths are every rank's).
+    let fits = !overflow
+        && total
+            .checked_mul(size)
+            .is_some_and(|bytes| bytes <= ffi::MPI_Aint::MAX as usize);
+    if !fits {
+        return Err(WindowError::TooLarge { len: total, size });
+    }
+
+    // SAFETY: reads MPI's constant null window, a static that `mpi-sys` initialises and nothing
+    // writes; `allocate_shared` overwrites it.
+    let mut win: ffi::MPI_Win = unsafe { ffi::RSMPI_WIN_NULL };
+    let mut own: *mut T = ptr::null_mut();
+    // SAFETY: as in `allocate`: a byte count within `MPI_Aint` (this rank's segment, at most the
+    // total checked above), the displacement unit of `T`, MPI's null info, a communicator of the node's
+    // ranks (a duplicate of `split_shared`'s) and two out-pointers to locals of the types MPI writes.
+    // Every rank of the node calls this at the same point (`Node::buffer` is collective).
+    check(
+        unsafe {
+            ffi::MPI_Win_allocate_shared(
+                (len * size) as ffi::MPI_Aint,
+                size as c_int,
+                ffi::RSMPI_INFO_NULL,
+                comm.as_raw(),
+                (&mut own as *mut *mut T).cast::<c_void>(),
+                &mut win,
+            )
+        },
+        "MPI_Win_allocate_shared",
+    );
+
+    // Every segment in this process: the first non-empty one gives segment 0's address, and every
+    // non-empty one must lie at its start after it.
+    let mut failed = 0u32;
+    let mut base: Option<usize> = None;
+    for (r, &l) in lengths.iter().enumerate() {
+        if l == 0 {
+            continue;
+        }
+        let mut queried: ffi::MPI_Aint = 0;
+        let mut unit: c_int = 0;
+        let mut address: *mut T = ptr::null_mut();
+        // SAFETY: `win` is the window just allocated and `r` a rank of its communicator; MPI writes
+        // that rank's size, displacement unit and base address in this process into the locals.
+        check(
+            unsafe {
+                ffi::MPI_Win_shared_query(
+                    win,
+                    r as c_int,
+                    &mut queried,
+                    &mut unit,
+                    (&mut address as *mut *mut T).cast::<c_void>(),
+                )
+            },
+            "MPI_Win_shared_query",
+        );
+        if queried as usize != l as usize * size || unit as usize != size {
+            failed |= SIZE;
+        }
+        let address = address as usize;
+        if address == 0 || !address.is_multiple_of(align_of::<T>()) {
+            failed |= MISALIGNED;
+            continue;
+        }
+        let start = starts[r] * size;
+        match base {
+            None => base = address.checked_sub(start),
+            Some(b) if b + start != address => failed |= SCATTERED,
+            Some(_) => {}
+        }
+        if base.is_none() {
+            failed |= SCATTERED;
+        }
+    }
+    if len > 0 && base.is_some_and(|b| b + starts[rank] * size != own as usize) {
+        failed |= SCATTERED;
+    }
+    let mut model: *mut c_int = ptr::null_mut();
+    let mut found: c_int = 0;
+    // SAFETY: as in `allocate`: the predefined key `MPI_WIN_MODEL` writes a pointer to MPI's int for
+    // this window into `model`, and whether the attribute is set into `found`.
+    check(
+        unsafe {
+            ffi::MPI_Win_get_attr(
+                win,
+                ffi::MPI_WIN_MODEL as c_int,
+                (&mut model as *mut *mut c_int).cast::<c_void>(),
+                &mut found,
+            )
+        },
+        "MPI_Win_get_attr",
+    );
+    // SAFETY: when `found` is set, `model` points to MPI's int for this window (above).
+    if found == 0 || model.is_null() || unsafe { *model } != ffi::MPI_WIN_UNIFIED as c_int {
+        failed |= SEPARATE;
+    }
+    let mut any = 0u32;
+    comm.all_reduce_into(&failed, &mut any, SystemOperation::bitwise_or());
+    if any != 0 {
+        free(&mut win);
+        return Err(WindowError::Unshared {
+            size: any & SIZE != 0,
+            misaligned: any & (MISALIGNED | SCATTERED) != 0,
+            separate: any & SEPARATE != 0,
+        });
+    }
+
+    // Each rank zeroes its own segment (MPI leaves the memory uninitialised); then every rank sees
+    // every segment's zeros, as in `allocate`'s step 4.
+    // SAFETY: a passive epoch on every rank of the window, which exists; no conflicting lock.
+    check(
+        unsafe { ffi::MPI_Win_lock_all(ffi::MPI_MODE_NOCHECK as c_int, win) },
+        "MPI_Win_lock_all",
+    );
+    if len > 0 {
+        // SAFETY: `own` is this rank's allocation of `len * size_of::<T>()` bytes, aligned for `T`
+        // (checked above); no other rank reads it before the barrier below.
+        unsafe { ptr::write_bytes(own, 0, len) };
+    }
+    sync(win);
+    comm.barrier();
+    sync(win);
+    // SAFETY: closes the epoch opened above.
+    check(
+        unsafe { ffi::MPI_Win_unlock_all(win) },
+        "MPI_Win_unlock_all",
+    );
+
+    Ok(NodeBuffer {
+        win,
+        comm: ManuallyDrop::new(comm),
+        base: base.map_or(ptr::dangling_mut(), |b| b as *mut T),
+        starts,
+        rank,
     })
 }

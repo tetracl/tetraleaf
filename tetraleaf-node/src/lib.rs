@@ -1,10 +1,12 @@
-//! Read-only buffers shared by the MPI ranks of one node (Helmholtz CH8.0a;
+//! Buffers shared by the MPI ranks of one node (Helmholtz CH8.0a, CH8.0c2a;
 //! `docs/design/node-tables.md`).
 //!
 //! The tables of an FMM are the same on every rank. With one rank per core every rank builds and
 //! holds its own copy; a [`NodeWindow`] holds one copy per node instead, in a window of MPI's shared
 //! memory (`MPI_Win_allocate_shared`) that the node's first rank fills and every rank of the node
-//! reads.
+//! reads. A [`NodeBuffer`] (Helmholtz CH8.0c2a) holds values that change during a run, such as the
+//! diagonal form's source signatures of every evaluation: each rank of the node writes a segment of
+//! its own in a collective [`NodeBuffer::write`], and every rank reads every segment.
 //!
 //! # Use
 //!
@@ -29,8 +31,9 @@
 //!
 //! # Collectives
 //!
-//! [`Node::split`] is collective over the communicator it splits, and [`Node::window`] and the drop
-//! of a [`NodeWindow`] are collective over the node: every rank of the node calls them in the same
+//! [`Node::split`] is collective over the communicator it splits, and [`Node::window`],
+//! [`Node::buffer`], [`NodeBuffer::write`] and the drop of a [`NodeWindow`] or a [`NodeBuffer`] are
+//! collective over the node: every rank of the node calls them in the same
 //! order, as every other collective. A window that one rank drops and another keeps leaves the first
 //! blocked in `MPI_Win_free`. The windows of an FMM therefore live as long as the FMM, which every
 //! rank drops at the same point (`docs/design/node-tables.md`, "Lifetime"). Every window is dropped
@@ -48,7 +51,7 @@ mod window;
 use mpi::topology::SimpleCommunicator;
 use mpi::traits::Communicator;
 
-pub use window::{NodeWindow, Plain, SharedRead, WindowError, WindowRead};
+pub use window::{BufferRead, NodeBuffer, NodeWindow, Plain, SharedRead, WindowError, WindowRead};
 
 /// The ranks of one node: the communicator of `MPI_Comm_split_type(MPI_COMM_TYPE_SHARED)`
 /// (rsmpi's `split_shared`), whose ranks can share memory. Its ranks are ordered as in the
@@ -112,5 +115,18 @@ impl Node {
         fill: impl FnOnce(&mut [T]),
     ) -> Result<NodeWindow<T>, WindowError> {
         window::allocate(&self.comm, self.is_leader(), len, fill)
+    }
+
+    /// A buffer in which this rank owns `len` values, the node's ranks' segments one after another
+    /// in node rank order, every value zero (Helmholtz CH8.0c2a; [`NodeBuffer`]). Collective over the
+    /// node. The ranks may ask for different lengths, 0 among them.
+    ///
+    /// The node agrees on every check, so an error is returned on every rank of the node or on none:
+    /// [`WindowError::TooLarge`] if the buffer exceeds MPI's address range (before anything is
+    /// allocated), [`WindowError::Unshared`] if a rank cannot read every segment as one slice of `T`
+    /// (a size mismatch, a misaligned or scattered segment, or not the unified memory model; then the
+    /// window is freed before this returns).
+    pub fn buffer<T: Plain>(&self, len: usize) -> Result<NodeBuffer<T>, WindowError> {
+        window::allocate_buffer(&self.comm, len)
     }
 }
