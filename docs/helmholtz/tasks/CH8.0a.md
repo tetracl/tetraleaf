@@ -103,7 +103,9 @@ every check on every rank, failures counted and agreed in one all-reduce so the 
   the node goes on to make a good window after it.
 - Threads: a window shared by reference with a rayon-free `std::thread::scope` of 4 threads, each summing the slice:
   the same sums (the `Sync` claim; no MPI call off the main thread).
-Unit tests without MPI: `Plain`'s zero pattern for each type.
+Unit tests without MPI: none (dropped at the self-review: `Plain`'s zero pattern is a property of the sealed types,
+and every type is exercised by the MPI test instead). Added at the self-review: every other `Plain` type (u8, i32,
+i64, usize) at length 1,001, and a window kept past the universe, whose read panics (`Deref` checks `MPI_Finalized`).
 Ranks and machines: the M6 at 1, 2, 4 and 6 ranks; CI at 1 (`cargo test`), 2 and 4; Kathleen 2 nodes × 40
 (`test` QoS) with `MPI_TESTS_ONLY=node_window`. Trusted path: the private `Vec`.
 
@@ -128,8 +130,33 @@ backing store on a diskless node). Correctness only, no timing.
   collective: documented, the reason the lifetime is the FMM's).
 - Kathleen's diskless nodes: `/dev/shm` is memory; a large window counts against the node's 192 GB (CH8.0d).
 
+## Results
+
+- The crate: `tetraleaf-node/src/lib.rs` (`Node`, no `unsafe`), `src/window.rs` (`Plain`, `NodeWindow`, `WindowError`,
+  `allocate`; every `unsafe` block under a `// SAFETY:` comment), `tests/node_window.rs`. Dependencies `mpi` and
+  `thiserror` only; licences pass.
+- `node_window`: passed on the M6 at 1 rank (`cargo test`, 3.8 s at opt-level 0, load 5–7), at 2, 4 and 6 ranks
+  (`run-mpi-tests.sh`, 0.5–0.7 s), printing "6 ranks on 1 node(s)"; on Kathleen, job 689832 (nodes
+  node-c11b-[035,042], `test` QoS, `mpirun --bind-to core`), at 80 ranks "80 ranks on 2 node(s), 40 on rank 0's"
+  (6.6 s) and at 2 (0.9 s), both passed. The test checks that the node sizes add up to the world; the 2-node claim
+  rests on that printed line (the test asserts no node count, which depends on the launch).
+- A mutation (the leader skipping `fill`) failed on both ranks at 2 ranks (103 failed checks, agreed).
+- Self-review by a subagent: one blocking finding, fixed (a window read after `MPI_Finalize` reached freed memory from
+  safe code; `Deref` now checks `MPI_Finalized` and panics, tested). Its residue, a finalisation on one thread during a
+  read on another, is not excluded by the types: question 1. Non-blocking findings fixed: the test's run instructions,
+  the untested `Plain` types, CH8.0c's *Done when* against the note's §7 (the signatures' scratch binds W1 at
+  kD = 1000's levels 2–3), the note's rule that only `&` references reach the rayon workers. Not changed: the size
+  check stays `==` (MPI-3.1 §11.2.3: `MPI_Win_shared_query` returns the size given at allocation).
+
 ## Pending runs
-(step 6)
+None. The 2-node job again after the self-review's changes to the test: job 689842 (nodes node-c11a-[082,088],
+synced at the code of 647b68aa), "80 ranks on 2 node(s), 40 on rank 0's", passed at 80 (4.3 s) and at 2 (0.9 s),
+the read after Open MPI 4.1.6's finalisation a panic on every rank.
 
 ## Open questions
-(none yet)
+1. The `unsafe` exception (sign-off): `tetraleaf-node/src/window.rs` as the one module with `unsafe` outside
+   tetraleaf-simd, tetraleaf-kernels and spikes/, root `CLAUDE.md`'s rule amended. With it, whether the residue of
+   the self-review's finding is accepted as documented (drop every window before the universe; a read after
+   finalisation panics; a finalisation concurrent with a read on another thread not excluded by the types, as for
+   every rsmpi object), or `NodeWindow` borrows the universe (`NodeWindow<'u, T>`), which puts a lifetime on every type
+   that holds one, the `HelmholtzFmm` among them, in CH8.0b.

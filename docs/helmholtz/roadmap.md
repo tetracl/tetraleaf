@@ -7,14 +7,15 @@ Progress is logged in `docs/helmholtz/progress.md`; each task's plan is
 `docs/helmholtz/tasks/<ID>.md`; each milestone's gate report is
 `docs/helmholtz/gates/<milestone>.md`.
 
-Status (2026-12-09, CHA.7a2): **H1, H2, H3, H4, H5 and H6 closed** (`docs/helmholtz/gates/H1.md`,
+Status (2026-12-09, CH8.0a): **H1, H2, H3, H4, H5 and H6 closed** (`docs/helmholtz/gates/H1.md`,
 2026-11-19; `gates/H2.md`, 2026-12-04; `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H5.md`,
-2026-12-08, review `docs/reviews/2026-12-08-H5.md`; `gates/H6.md`, 2026-11-12). CHA.15 (item 19) and CHA.7a (item 20,
-CHA.7a1 and CHA.7a2) done: `HelmholtzFmmBuilder::build` in named steps in `helmholtz/fmm/build.rs` (923 → 129
-lines), every output bit for bit on the M6 and Kathleen. Next: H8 (item 21, CH8.0 first), then H7 (item 22).
+2026-12-08, review `docs/reviews/2026-12-08-H5.md`; `gates/H6.md`, 2026-11-12). H8 (item 21) started: CH8.0 split into
+CH8.0a–d, and CH8.0a done, the node window (`tetraleaf-node`, MPI's shared windows, its `unsafe` exception for
+sign-off) and the design of one copy of the tables per node (`docs/design/node-tables.md`). Next: CH8.0b (the M2L
+families' tables per node), then CH8.0c, CH8.0d, CHA.7, CH8.1, CH8.2, H8.G; then H7 (item 22).
 Eight H4 tasks stay open off the list, and so do CH4.9c, CH6.1i, CH2.3e, CH2.3g, CH2.3h, CH2.1d3d and CH2.1d3c3. The project was renamed tetraleaf on 2026-11-21. HR, H0, H7, H8
 and H9 are open; of H0, CH0.4, CH0.6 and CH0.9
-are done, and of H7, CH7.5a–c. The history of this line until H6.G is in
+are done, of H7, CH7.5a–c, and of H8, CH8.0a. The history of this line until H6.G is in
 `progress.md` and in this file's history (`git show 4b5b37f:docs/helmholtz/roadmap.md`); until H1.G
 in `git show 8475009:docs/helmholtz/roadmap.md`; until the H4 gate in `git show
 4d28d41:docs/helmholtz/roadmap.md`; until its second run in `git show 03bc2bd:docs/helmholtz/roadmap.md`;
@@ -26,7 +27,7 @@ until CH4.9a2b in `git show 9401720:docs/helmholtz/roadmap.md`; until CH4.9b1 in
 c2ccf51:docs/helmholtz/roadmap.md`; until CH4.9b2 in `git show 2a65aa1:docs/helmholtz/roadmap.md`;
 until CH2.1a in `git show 72bcf40:docs/helmholtz/roadmap.md`; until CH2.1b in `git show
 2413c5b:docs/helmholtz/roadmap.md`; until CH2.1c in `git show b8d37fc:docs/helmholtz/roadmap.md`; until CH2.1e in `git show
-4f8027d:docs/helmholtz/roadmap.md`; until CH2.2a in `git show 49208e4:docs/helmholtz/roadmap.md`; until CH2.2b1 in `git show 63a7a4f:docs/helmholtz/roadmap.md`; until CH2.2b2 in `git show f47d676:docs/helmholtz/roadmap.md`; until CH2.2b3a in `git show 98ca266:docs/helmholtz/roadmap.md`; until CH2.2b3b in `git show 40814db:docs/helmholtz/roadmap.md`; until CH2.2c in `git show 394d928:docs/helmholtz/roadmap.md`; until CH2.3a in `git show 147fb28:docs/helmholtz/roadmap.md`; until CH2.3b in `git show 2f38ccf:docs/helmholtz/roadmap.md`; until CH2.1d2 in `git show db87412:docs/helmholtz/roadmap.md`; until CH2.1d3b in `git show 2d79dff:docs/helmholtz/roadmap.md`; until CH2.1d3c1 in `git show 81bd0c6:docs/helmholtz/roadmap.md`; until CH2.1d3c2 in `git show 78368d2:docs/helmholtz/roadmap.md`; until CH2.5 in `git show 3991d9d5:docs/helmholtz/roadmap.md`; until H2.G in `git show 719be362:docs/helmholtz/roadmap.md`; until CHA.9a1 in `git show 31163a28:docs/helmholtz/roadmap.md`; until CHA.9a2 in `git show 340c8665:docs/helmholtz/roadmap.md`; until CHA.9a3 in `git show c5331c30:docs/helmholtz/roadmap.md`; until CHA.8a in `git show f36be06c:docs/helmholtz/roadmap.md`; until CH2.3f1 in `git show 7b0c8156:docs/helmholtz/roadmap.md`; until CH5.1a in `git show 6fa469bf:docs/helmholtz/roadmap.md`; until CH5.1c1 in `git show 49ca355b:docs/helmholtz/roadmap.md`; until CH5.1c2 in `git show 1b4208ab:docs/helmholtz/roadmap.md`; until CH5.3 in `git show c4b8e7d2:docs/helmholtz/roadmap.md`; until the H5 gate in `git show 4c1d3422:docs/helmholtz/roadmap.md`; until CH5.4b2 in `git show 989f3bb1:docs/helmholtz/roadmap.md`; until the H5 gate's second run in `git show 3b4a1554:docs/helmholtz/roadmap.md`; until CHA.15 in `git show 6b26aff1:docs/helmholtz/roadmap.md`; until CHA.7a1 in `git show a158ea44:docs/helmholtz/roadmap.md`; until CHA.7a2 in `git show 5374aed2:docs/helmholtz/roadmap.md`.
+4f8027d:docs/helmholtz/roadmap.md`; until CH2.2a in `git show 49208e4:docs/helmholtz/roadmap.md`; until CH2.2b1 in `git show 63a7a4f:docs/helmholtz/roadmap.md`; until CH2.2b2 in `git show f47d676:docs/helmholtz/roadmap.md`; until CH2.2b3a in `git show 98ca266:docs/helmholtz/roadmap.md`; until CH2.2b3b in `git show 40814db:docs/helmholtz/roadmap.md`; until CH2.2c in `git show 394d928:docs/helmholtz/roadmap.md`; until CH2.3a in `git show 147fb28:docs/helmholtz/roadmap.md`; until CH2.3b in `git show 2f38ccf:docs/helmholtz/roadmap.md`; until CH2.1d2 in `git show db87412:docs/helmholtz/roadmap.md`; until CH2.1d3b in `git show 2d79dff:docs/helmholtz/roadmap.md`; until CH2.1d3c1 in `git show 81bd0c6:docs/helmholtz/roadmap.md`; until CH2.1d3c2 in `git show 78368d2:docs/helmholtz/roadmap.md`; until CH2.5 in `git show 3991d9d5:docs/helmholtz/roadmap.md`; until H2.G in `git show 719be362:docs/helmholtz/roadmap.md`; until CHA.9a1 in `git show 31163a28:docs/helmholtz/roadmap.md`; until CHA.9a2 in `git show 340c8665:docs/helmholtz/roadmap.md`; until CHA.9a3 in `git show c5331c30:docs/helmholtz/roadmap.md`; until CHA.8a in `git show f36be06c:docs/helmholtz/roadmap.md`; until CH2.3f1 in `git show 7b0c8156:docs/helmholtz/roadmap.md`; until CH5.1a in `git show 6fa469bf:docs/helmholtz/roadmap.md`; until CH5.1c1 in `git show 49ca355b:docs/helmholtz/roadmap.md`; until CH5.1c2 in `git show 1b4208ab:docs/helmholtz/roadmap.md`; until CH5.3 in `git show c4b8e7d2:docs/helmholtz/roadmap.md`; until the H5 gate in `git show 4c1d3422:docs/helmholtz/roadmap.md`; until CH5.4b2 in `git show 989f3bb1:docs/helmholtz/roadmap.md`; until the H5 gate's second run in `git show 3b4a1554:docs/helmholtz/roadmap.md`; until CHA.15 in `git show 6b26aff1:docs/helmholtz/roadmap.md`; until CHA.7a1 in `git show a158ea44:docs/helmholtz/roadmap.md`; until CHA.7a2 in `git show 5374aed2:docs/helmholtz/roadmap.md`; until CH8.0a in `git show 993fe2de:docs/helmholtz/roadmap.md`.
 
 ## How `/next-task` reads this file
 
@@ -144,7 +145,7 @@ CHA.15 as item 19, before CHA.7a (item 20), H8 (item 21) and H7 (item 22).
     2026-12-08 at the H5 gate's second run; review 2026-12-08, U9, U10, T9; before H8, whose runs claim the defaults); done
 20. CHA.7a (CHA.7a1, CHA.7a2; split on 2026-12-08) The Helmholtz build's steps named (review 2026-12-06, L1: `build` 922 lines; before H8 and H7, which
     both edit it); done
-21. CH8.0, CHA.7, CH8.1, CH8.2 and H8.G The distributed path (H8 has no open decision; CH8.0 removes the node
+21. CH8.0 (CH8.0a–d; split on 2026-12-09), CHA.7, CH8.1, CH8.2 and H8.G The distributed path (H8 has no open decision; CH8.0 removes the node
     budget's push to Rotation at 40 ranks per node)
 22. CH7.5f, then CH7.1–CH7.4, CH7.5d, CH7.5e, CH7.6 and H7.G The device path (CH7.4 waits for D10, which the
     spike CH0.5 prepares)
@@ -1189,13 +1190,10 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   as the FMM build that made it, freed collectively when the FMM drops, outside the process table store (the user:
   "Per FMM build (Recommended)"), Laplace's tables left out, with the reason in CH8.0a's design note (the user:
   "Leave out, with reason (Recommended)").
-- [ ] **CH8.0a The node window.** A crate `tetraleaf-node` (`unsafe_code = "deny"`, `#[allow]` on its one module
-  `window`): `Node` (the `split_shared` communicator) and `NodeWindow<T>`, a safe read-only slice in an
-  `MPI_Win_allocate_shared` window that the node's first rank fills, freed collectively on drop; the design of CH8.0b–d
-  in `docs/design/node-tables.md` (lifetime, protocol, packing, memory accounting, Laplace left out). *Done when:* the
-  window's MPI test bit for bit against private copies at 1, 2 and 4 ranks (CI) and at 2 nodes × 40 ranks on Kathleen;
-  every public function safe, a `// SAFETY:` comment on every block, root `CLAUDE.md`'s `unsafe` rule amended;
-  no Laplace or Helmholtz path changed. *Needs:* CH4.0. *Machines:* Kathleen. *Sign-off:* the `unsafe` exception.
+- [x] **CH8.0a The node window.** Record: `docs/helmholtz/tasks/CH8.0a.md`; design of CH8.0b–d:
+  `docs/design/node-tables.md`. A crate `tetraleaf-node` (`Node`, `NodeWindow<T>`; `unsafe` in `src/window.rs` alone,
+  root `CLAUDE.md`'s rule amended); `node_window` bit for bit against private copies at 1, 2, 4 and 6 ranks on the M6
+  and at 2 nodes × 40 on Kathleen (jobs 689832, 689842). *Sign-off:* the `unsafe` exception (the PR's question 1).
 - [ ] **CH8.0b The M2L families' tables per node.** Dense, Batched, Classes and the exponential M2L's tables of a
   Helmholtz build in node windows behind a builder option; the dense, waves' budgets counted once per node.
   *Done when:* the outputs bit for bit the private tables' at 1, 2 and 4 ranks (CI) and at 40 ranks per node on
@@ -1203,8 +1201,10 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   Kathleen.
 - [ ] **CH8.0c The RCR and diagonal form's tables per node.** The RCR tables, the diagonal form's transfer functions
   and conversions in node windows under the same option, the RCR and signature budgets per node; a coarse level's
-  source signatures formed once per node (CH4.1b's question 1). *Done when:* as CH8.0b's, and the form kept on
-  W1 at kD = 1000's levels 2–3 at 40 × 1. *Needs:* CH8.0b. *Machines:* Kathleen, locust.
+  source signatures formed once per node (CH4.1b's question 1), in a window the node's ranks write in disjoint
+  ranges at every evaluation (`docs/design/node-tables.md` §7). *Done when:* as CH8.0b's, and the form kept on W1 at
+  kD = 1000's levels 2–3 at 40 × 1 (bound by the signatures' scratch), or the report shows the per-evaluation barrier
+  costs more than the form saves there and the signatures stay per rank, as a question for sign-off. *Needs:* CH8.0b. *Machines:* Kathleen, locust.
 - [ ] **CH8.0d The window's measurements and default.** *Done when:* the resident memory per node at 40 × 1,
   10 × 4 and 1 × 40 against private copies; the evaluation at 40 × 1 against 4 × 10 and 1 × 40 on W1 at kD = 100
   and 500 at 10⁻⁶, on Kathleen and locust (72 × 1); a default proposed (the window on or off, the budgets with
