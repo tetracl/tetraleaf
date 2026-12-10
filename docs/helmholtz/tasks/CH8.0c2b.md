@@ -146,8 +146,29 @@ for a decision.
 - Bandwidth: 40 ranks building at once share the node's memory bandwidth and the interpolated build reads its angle
   tables; the speed-up may be below 40.
 
+## As built (where the plan changed)
+- The order of the timed launches: two passes, `a` leader then node, `b` node then leader (A B B A over the passes), as
+  `tetraleaf-validate/CLAUDE.md` requires, not the plan's A B A B.
+- The harness: no new column. The table "Build"'s "diagonal tables s" (`TableTimings::diagonal`, the slowest rank's)
+  already is the node's wall time; the plan's "node's sum of thread-seconds" was not added. The example's docs say that
+  the table "Diagonal M2L"'s per-level build columns are the largest rank's share under `node`.
+- `check_fill_store` runs on the direct one-thread case, not the 2-thread one.
+- `check_fill` bounds the parts built over the node between the classes plus one and the classes plus one per level (the
+  test cannot name the distinct conversions' count), with no rank building all of them at two or more ranks per node.
+
+## Results
+Report `tetraleaf-validate/results/helmholtz-ch8-0c2b.md`.
+- Bit for bit: `helmholtz_node` (each diagonal case: the ranks' fill = the leader's fill = per rank = the one-rank FMM)
+  at 1, 2, 4, 6 ranks on the M6 and 2 × 40 on Kathleen (job 690140, node-c11a-[065,068]; at most 3 of 70 parts on one
+  rank); the subset build in `tetraleaf-tables`; `check_node_tables`. Mutation (the leader copying each unit from its own
+  segment): both ranks failed at 2 ranks.
+- The build at 40 × 1 (Kathleen job 690141, node-c11a-098; W1, 10⁻⁶, the defaults, `--node-tables node`, medians of two
+  launches): the diagonal tables 0.510 s against the leader's 9.578 s at kD = 500 (18.8×), 1.923 s against 32.496 s at
+  kD = 1000 (16.9×); the build 1.06 s against 10.12 s and 4.82 s against 35.37 s; checksums equal to 1 × 40's. Read as
+  the plan set it: adopted under `PerNode`.
+
 ## Pending runs
-(filled in step 6)
+None.
 
 ## Open questions
-(none yet)
+None.

@@ -38,6 +38,7 @@ with `HelmholtzFmmError::NodeTables`.
 | M6 | 1 | 70; 47; 70; 35 | 70; 47; 70; 35 |
 | M6 | 2 | 70; 47; 70; 35 | 36; 25; 36; 18 |
 | M6 | 4 | 70; 47; 70; 35 | 18; 13; 18; 9 |
+| M6 | 6 | 70; 47; 70; 35 | 12; 9; 12; 6 |
 | Kathleen, job 690140 (node-c11a-[065,068]) | 2 × 40 | 70; 47; 70; 35 | 3; 2; 3; 1 |
 
 A mutation (the leader copying every unit from its own segment rather than its owner's) failed on both ranks at 2 ranks.
@@ -91,4 +92,9 @@ measures the resident memory per node.
 
 ## 4. Checks
 
-(see the task record)
+On the M6 (load 2–4): fmt; Clippy default, `--examples`, workspace all targets; docs `-D warnings`; `cargo deny --locked
+check licenses`; no `fftw-sys` in the default graph; at opt-level 1 `cargo test` (1,611 passed) and `--workspace`
+(1,655); `run-mpi-tests.sh` at 2 and 4 ranks, all 17 executables passed (`helmholtz_node` 8.2 and 5.1 s);
+`helmholtz_node` at 1, 2, 4 and 6 ranks. Debug time of `helmholtz_node` at one rank, opt-level 0: 126.2 s (load 3–4;
+CH8.0c2a: 94.7 s), above tetraleaf-exec's minute and 33 % more, from the leader's fill run in each diagonal case and the
+store check's three builds. `print_the_hashes` not run: no source of `tetraleaf-tables` changed (a test only).
