@@ -169,14 +169,6 @@ pub(super) enum Stored<T: RealScalar> {
 }
 
 impl<T: RealScalar> Stored<T> {
-    /// The coaxial step of a shift's part.
-    pub(super) fn shift(self) -> Arc<Shift<T>> {
-        match self {
-            Stored::Shift(shift) => shift,
-            _ => unreachable!("a shift's part"),
-        }
-    }
-
     /// The y-blocks of a blocks' part.
     pub(super) fn blocks(self) -> Arc<Vec<T>> {
         match self {
@@ -231,7 +223,7 @@ impl<T: RealScalar> Stored<T> {
     /// "Memory and eviction").
     pub(super) fn bytes(&self) -> usize {
         match self {
-            Stored::Shift(shift) => (shift.re.len() + shift.im.len()) * size_of::<T>(),
+            Stored::Shift(shift) => shift.values.len() * size_of::<T>(),
             Stored::Blocks(blocks) => blocks.len() * size_of::<T>(),
             Stored::Samples(samples) => samples.len() * size_of::<Complex<T>>(),
             Stored::Conversions(conversions) => conversions.bytes(),

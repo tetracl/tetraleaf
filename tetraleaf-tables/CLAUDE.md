@@ -168,8 +168,9 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`; tests in `tests/helmholtz/`):
 - Dense, Batched, Classes (CH3.2a, CH3.2c, CH3.2b; `select_within` CH3.2d): `dense`, `batched`,
   `classes`; `dense.rs`, `batched.rs`, `classes.rs`.
 - Their values held by a caller (CH8.0b; `from_shared`, `level_values`; the diagonal form's
-  `DiagonalM2l` and `Conversions` CH8.0c1): `shared`; `shared.rs`, `diagonal_shared.rs` (the built
-  tables bit for bit). The crate never sees MPI: tetraleaf-exec's holder reads a node window.
+  `DiagonalM2l` and `Conversions` CH8.0c1; the RCR tables' `part_lens`, `build_share`, `from_shared`
+  CH8.0c3): `shared`, `helmholtz` "Held values"; `shared.rs`, `diagonal_shared.rs`, `rcr_shared.rs`
+  (the built tables bit for bit). The crate never sees MPI: tetraleaf-exec's holder reads a node window.
 - Builds in parts (CH4.0h; the exponential M2L within a level CH4.0j): `parts`, `merge` "The build in
   parts"; `parts.rs` (ignored `print_the_hashes`, `time_a_levels_parts`).
 - The store (CH2.2a RCR, CH2.2b2 diagonal, CH2.2b3a M2L families, CH2.2c `begin_build`): `store`;
