@@ -96,7 +96,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use mpi::collective::SystemOperation;
-use mpi::traits::CommunicatorCollectives;
+use mpi::traits::{Communicator, CommunicatorCollectives};
 use tetraleaf_exec::geometry::{Domain, radius};
 use tetraleaf_exec::helmholtz::{
     ChargeKind, Charges, DEFAULT_DENSE_BUDGET, DEFAULT_DIAGONAL_BUILD, DampingFactor, DegreeRule,
@@ -121,6 +121,7 @@ use tetraleaf_tables::helmholtz::store::TableBuild;
 
 use crate::SplitMix64;
 use crate::helmholtz_workloads::{SEED, Workload};
+use crate::node_memory::{NodeMemory, NodeMemorySampler, shared_mappings_now};
 use crate::points;
 
 /// One accuracy run: a workload at one k with the degrees, charges and thread counts.
@@ -308,6 +309,11 @@ pub struct Case {
     /// rather than by every rank of the node a share (`HelmholtzFmmBuilder::diagonal_tables_by_leader`,
     /// a measurement setting; Helmholtz CH8.0c2b): false, the library's, in both constructors.
     pub diagonal_tables_by_leader: bool,
+    /// The resident memory per node sampled at this interval over the build and evaluations
+    /// ([`Row::node_memory`], [`crate::node_memory`]; Helmholtz CH8.0d): `None`, no sampler, in
+    /// both constructors. A measurement of the harness, not a builder setting: the sampler slows
+    /// the process it reads, so timed runs leave it off.
+    pub node_memory: Option<Duration>,
 }
 
 /// Time-rule costs under which the diagonal form beats every other M2L wherever a class passes
@@ -392,6 +398,7 @@ impl Case {
             diagonal_budget: None,
             signatures_per_rank: false,
             diagonal_tables_by_leader: false,
+            node_memory: None,
         }
     }
 
@@ -1227,6 +1234,10 @@ pub struct Row {
     /// signatures per node (the write's barriers and waits, `DiagonalTimes::barriers`; Helmholtz
     /// CH8.0c2a), seconds, the slowest rank's; 0 elsewhere.
     pub diagonal_barriers: Vec<f64>,
+    /// The resident memory per node over the build and evaluations, where [`Case::node_memory`]
+    /// asked for it and every rank could sample (Linux; Helmholtz CH8.0d): the node's summed
+    /// proportional set sizes, shared pages counted once, of the node with the largest peak.
+    pub node_memory: Option<NodeMemory>,
 }
 
 impl Row {
@@ -1535,6 +1546,12 @@ pub fn run_output<C: CommunicatorCollectives>(
     let points = &problem.points[block.clone()];
     // The resident size before the build, the peak reset to it (Helmholtz CH4.4a).
     let resident_before = reset_peak_resident();
+    // The node's ranks and the sampler (Helmholtz CH8.0d), started before the build's barrier.
+    let node_memory = case.node_memory.map(|interval| {
+        let node = comm.split_shared(comm.rank());
+        let sampler = NodeMemorySampler::start(interval, node.rank() == 0);
+        (node, sampler)
+    });
     comm.barrier();
     let start = Instant::now();
     let mut builder = HelmholtzFmmBuilder::new(k, case.degrees.clone())
@@ -1691,7 +1708,17 @@ pub fn run_output<C: CommunicatorCollectives>(
         }
     }
     let output = output.expect("at least one evaluation");
-    let memory = Memory::reduce(resident_before, peak_resident(), comm);
+    let peak = peak_resident();
+    let node_memory = node_memory.and_then(|(node, sampler)| {
+        let samples = sampler.map(NodeMemorySampler::stop);
+        let shared = if rank == 0 {
+            shared_mappings_now()
+        } else {
+            None
+        };
+        NodeMemory::reduce(samples, peak.unwrap_or(0), shared, &node, comm)
+    });
+    let memory = Memory::reduce(resident_before, peak, comm);
     let (table_levels, table_store_bytes) = table_levels(&fmm, comm);
     let family_tables = family_tables(&fmm, comm);
     let errors = errors(&output, problem, &block, oracle, comm);
@@ -2062,6 +2089,7 @@ pub fn run_output<C: CommunicatorCollectives>(
             largest.map(|b| b as usize)
         },
         diagonal_barriers,
+        node_memory,
     };
     Ok(Run {
         row,

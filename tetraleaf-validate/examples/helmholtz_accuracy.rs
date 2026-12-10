@@ -290,6 +290,16 @@
 //! its parts (`Row::build_parts`, in the order of `BUILD_PARTS`, each the slowest rank's;
 //! the operator's tables by part within "operator"), the evaluation and the checksum.
 //!
+//! `--node-memory ms` (Helmholtz CH8.0d; Linux, `Case::node_memory`): every rank samples its
+//! proportional set size (`Pss`) every ms milliseconds from before the build to after the last
+//! evaluation, and the node's first rank also the node's used memory (`/proc/meminfo`); a table
+//! "Node memory" then has a row per run: the nodes, the ranks of the node reported (the one with
+//! the largest peak), the samples of its sum, the node's `Pss` summed over its ranks (shared
+//! pages counted once) before, at its peak and at the end, the growths over before, the ranks'
+//! `VmHWM` summed (a shared page once per rank that read it), the node's used memory's growths
+//! (peak and end), and rank 0's shared file mappings at the end (the directory with the most
+//! bytes: the windows' backing store). The sampler slows the ranks a little: time without it.
+//!
 //! `--table-store MB` (Helmholtz CH2.2a) builds every run's RCR tables (since CH2.2b2 also the
 //! diagonal form's, and since CH2.2b3a the exponential M2L's and the matrices of Dense, Classes
 //! and Batched) in one store of MB megabytes per rank and precision (`Case::table_store`,
@@ -326,7 +336,7 @@
 //! MPI is initialised with `Threading::Funneled`. Timings are wall times on this machine,
 //! reported and never asserted.
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use mpi::Threading;
 use mpi::traits::*;
@@ -381,6 +391,9 @@ struct Arguments {
     diagonal_tables_by_leader: bool,
     /// `--diagonal-budget` (Helmholtz CH8.0c1).
     diagonal_budget: Option<usize>,
+    /// `--node-memory ms` (Helmholtz CH8.0d): the resident memory per node sampled at this
+    /// interval; `None` no sampler.
+    node_memory: Option<Duration>,
     plane_wave_budget: Option<usize>,
     block_budget: Option<usize>,
     reaches: Vec<Option<f64>>,
@@ -493,7 +506,8 @@ fn arguments() -> Arguments {
              [--diagonal-build direct|interpolated,…] [--phi-step product|rustfft,…] \
              [--term on|off,…] [--block auto|w,…] [--empty-boxes on|off,…] [--near-v off|cost|n|inf,…] [--near-wx off|cost|n|inf,…] \
              [--v-after-plan off|taken|all,…] [--leaf-size auto|n,…] [--c-leaf auto|c,…] [--levels] \
-             [--evaluations n] [--table-store MB] [--pruning off|default|θ,…]; got {args:?}"
+             [--evaluations n] [--table-store MB] [--pruning off|default|θ,…] [--node-memory ms]; \
+             got {args:?}"
         );
         std::process::exit(2);
     };
@@ -518,6 +532,7 @@ fn arguments() -> Arguments {
         diagonal_budget: None,
         signatures_per_rank: false,
         diagonal_tables_by_leader: false,
+        node_memory: None,
         node_tables: NodeTables::PerRank,
         plane_wave_budget: None,
         block_budget: None,
@@ -683,6 +698,12 @@ fn arguments() -> Arguments {
                     }
                     .map(|per_rank| parsed.signatures_per_rank = per_rank)
                     .is_some(),
+                    "--node-memory" => value
+                        .parse::<u64>()
+                        .ok()
+                        .filter(|&ms| ms > 0)
+                        .map(|ms| parsed.node_memory = Some(Duration::from_millis(ms)))
+                        .is_some(),
                     "--diagonal-fill" => match value.as_str() {
                         "leader" => Some(true),
                         "node" => Some(false),
@@ -1411,6 +1432,7 @@ fn main() {
     let mut near: Vec<String> = Vec::new();
     let mut leaf_rows: Vec<String> = Vec::new();
     let mut build_rows: Vec<String> = Vec::new();
+    let mut node_memory_rows: Vec<String> = Vec::new();
     let mut table_rows: Vec<String> = Vec::new();
     let mut prune_rows: Vec<String> = Vec::new();
     // Whether `--pruning` was named (Helmholtz CH2.3c): the table "Pruning".
@@ -1451,6 +1473,7 @@ fn main() {
             case.diagonal_budget = arguments.diagonal_budget;
             case.signatures_per_rank = arguments.signatures_per_rank;
             case.diagonal_tables_by_leader = arguments.diagonal_tables_by_leader;
+            case.node_memory = arguments.node_memory;
             case.plane_wave_budget = arguments.plane_wave_budget;
             case.block_budget = arguments.block_budget;
             case.evaluations = arguments.evaluations;
@@ -1948,6 +1971,52 @@ fn main() {
                     row.checksum,
                 )
             };
+            // The row of the table "Node memory" (Helmholtz CH8.0d): the node's summed
+            // proportional set sizes over the build and evaluations, shared pages once.
+            let node_memory_line = |row: &Row| -> Option<String> {
+                let m = row.node_memory.as_ref()?;
+                let gb = |b: u64| format!("{:.3}", b as f64 / 1e9);
+                let used = m.used.map_or(["–".to_string(), "–".to_string()], |u| {
+                    [gb(u[1].saturating_sub(u[0])), gb(u[2].saturating_sub(u[0]))]
+                });
+                let shared = m.shared.as_ref().map_or("–".to_string(), |s| {
+                    format!(
+                        "{}: {} files, {:.1} MB (all shared {:.1} MB)",
+                        s.directory,
+                        s.files,
+                        s.bytes as f64 / 1e6,
+                        s.total as f64 / 1e6
+                    )
+                });
+                Some(format!(
+                    "| {} | {} | {kd_string} | {degrees_name} | {}{}{} | {} × {} | {} | {} | {} \
+                     | {} | {} | {} | {} | {} | {} | {} | {} | {} | {shared} | {:.3} | {:016x} |",
+                    workload.name(),
+                    problem.len(),
+                    setting_name(row),
+                    empty_suffix(row),
+                    leaf_suffix(row, named),
+                    row.ranks,
+                    row.threads,
+                    match row.node_tables {
+                        NodeTables::PerRank => "rank",
+                        NodeTables::PerNode => "node",
+                    },
+                    m.nodes,
+                    m.ranks,
+                    m.samples,
+                    gb(m.pss[0]),
+                    gb(m.pss[1]),
+                    gb(m.pss[2]),
+                    gb(m.pss_peak_growth()),
+                    gb(m.pss_end_growth()),
+                    gb(m.hwm_sum),
+                    used[0],
+                    used[1],
+                    row.evaluate,
+                    row.checksum,
+                ))
+            };
             // The row of the table "Pruning" (Helmholtz CH2.3c): the levels pruned, the
             // multipoles read from other ranks on them, their translation tables.
             let prune_line = |row: &Row| -> String {
@@ -2417,6 +2486,7 @@ fn main() {
                                                 near.extend(near_lines(&row));
                                                 leaf_rows.push(leaves_line(&row));
                                                 build_rows.push(build_line(&row));
+                                                node_memory_rows.extend(node_memory_line(&row));
                                                 if prunings_named {
                                                     prune_rows.push(prune_line(&row));
                                                 }
@@ -2733,6 +2803,24 @@ fn main() {
         );
         for line in &build_rows {
             println!("{line}");
+        }
+        if !node_memory_rows.is_empty() {
+            println!();
+            println!("## Node memory");
+            println!();
+            println!(
+                "| Workload | N | kD | degrees | M2L | ranks × threads | tables | nodes | ranks \
+                 | samples | Pss before GB | Pss peak GB | Pss end GB | peak growth GB \
+                 | end growth GB | Σ VmHWM GB | used peak growth GB | used end growth GB | shared \
+                 | evaluate s | checksum |"
+            );
+            println!(
+                "| --- | ---: | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: \
+                 | ---: | ---: | ---: | ---: | ---: | --- | ---: | --- |"
+            );
+            for line in &node_memory_rows {
+                println!("{line}");
+            }
         }
         if !prune_rows.is_empty() {
             println!();

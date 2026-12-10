@@ -71,6 +71,9 @@
 //! - [`helmholtz_diagonal_pairs`] (Helmholtz CH5.1c1): the diagonal form's rounding per pair
 //!   under damping in the input-relative measure, the pair evidence for the bound's damping
 //!   factor; run by the MPI-free `helmholtz_diagonal_pairs` example.
+//! - [`node_memory`] (Helmholtz CH8.0d): the resident memory per node over a run, the ranks'
+//!   proportional set sizes sampled and summed by time (shared pages counted once), for the
+//!   `--node-memory` of the `helmholtz_accuracy` example.
 //! - [`scaling`] (Phase 5 T10, C5.3): the distributed host FMM on any number of ranks,
 //!   per rank and reduced over the ranks: the work, the build by part, the evaluation
 //!   stage by stage with the load imbalance, the traffic per exchange, the memory per
@@ -121,6 +124,7 @@ pub mod helmholtz_fmm3d;
 pub mod helmholtz_workloads;
 pub mod helmholtz_yukawa_pairs;
 pub mod metrics;
+pub mod node_memory;
 #[cfg(feature = "gpu")]
 pub mod p2p_device;
 pub mod p2p_kernels;
