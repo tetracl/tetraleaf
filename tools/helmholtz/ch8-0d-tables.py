@@ -12,7 +12,7 @@ pass of the A B B A order, the memory launches in any of them) and prints:
    summed VmHWM (a shared page once per rank that read it), the node's used memory's peak growth (meminfo), the samples, the shared mappings,
    the M2L cell, φ, ∇φ and the checksum; then per (layout, kD) of a rank/node pair the node's peak growth over the
    rank's.
-2. "Time": per (layout, stage, kD) the median "evaluate s" and "build s" over the passes with their spread
+2. "Time": per (layout, stage, kD) the median "evaluate s" and "build s" (table "Build") over the passes with their spread
    (max − min), the launches, and the checksums.
 3. "Reading" (the plan's, set before the runs): at the layout with the most ranks and one thread, for each kD
    and pair (rank, node; batrank, batnode), whether node's median evaluation is slower than rank's by more than
@@ -127,8 +127,10 @@ def main(dirs):
             print(f"| {stage} | {ranks} × {threads} | {kd} | failed ({path}) |")
             ok = False
             continue
+        # The table "Build"'s seconds (three decimals; the run table prints two).
+        build = common.build_rows(path)[0]
         timed[(ranks, threads, kind, kd)].append(
-            (common.number(row["evaluate s"]), common.number(row["build s"]), row["checksum"], row)
+            (common.number(build["evaluate s"]), common.number(build["build s"]), row["checksum"], row)
         )
     medians = {}
     for key in sorted(timed, key=lambda k: (k[3].zfill(5), -k[0], k[2])):

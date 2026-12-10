@@ -255,7 +255,9 @@ pub struct NodeMemory {
     /// The sum of the node's ranks' `Pss`: at the first samples, its largest, at the last.
     pub pss: [u64; 3],
     /// The sum of the node's ranks' peak resident sizes (`VmHWM`) as the caller read them: the
-    /// measure that counts a shared page once per rank that touched it. 0 where not read.
+    /// measure that counts a shared page once per rank that touched it. 0 where not read. The
+    /// kernel keeps `VmHWM` from per-thread counters that lag the pages, so it is approximate:
+    /// a node's sum can fall below its `Pss` (Helmholtz CH8.0d, Kathleen job 690393).
     pub hwm_sum: u64,
     /// The node's used memory (MemTotal − MemAvailable) on its first rank: first, largest, last;
     /// `None` where `/proc/meminfo` could not be read.

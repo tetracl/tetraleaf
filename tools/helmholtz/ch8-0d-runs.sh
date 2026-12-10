@@ -16,7 +16,7 @@
 #   sigrank-<kd>  as node-<kd> with `--signatures rank`: the source signatures per rank (CH8.0c2a's setting)
 #   batrank-<kd>  W1, `--m2l batched` (Batched on every level its dense budget admits), `--node-tables rank`
 #   batnode-<kd>  as batrank-<kd> with `--node-tables node`
-#   w3rank-<kd>   W3 at kD = <kd> (500), `--node-tables rank`
+#   w3rank-<kd>   W3 at 10⁶ points (D12) at kD = <kd> (500), `--node-tables rank`
 #   w3node-<kd>   as w3rank-<kd> with `--node-tables node`
 #   w2rank-<kd>   W2 (the sphere) at kD = <kd> (30: Auto takes a Batched level on AVX-512), `--node-tables rank`
 #   w2node-<kd>   as w2rank-<kd> with `--node-tables node`
@@ -101,7 +101,7 @@ for stage in "$@"; do
             ;;
     esac
     case $kind in
-        w3*) workload=w3 ;;
+        w3*) workload=w3:1000000 ;;
         w2*) workload=w2 ;;
         *) workload=w1 ;;
     esac

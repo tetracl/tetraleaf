@@ -1266,8 +1266,8 @@ fn check_node_tables(world: &SimpleCommunicator) {
 /// The resident memory per node (Helmholtz CH8.0d; `Case::node_memory`): off in both
 /// constructors; with the sampler on, the diagonal form's tables per node on W1 at 4,000 points,
 /// kD = 60, 10⁻⁴: the same checksum and errors as without it (the sampler only reads `/proc`); on
-/// Linux the node's sums consistent (the first and last at most the peak, the ranks' `VmHWM` at
-/// least their first `Pss`, the node's used memory read), elsewhere `None`.
+/// Linux the node's sums consistent (the first and last at most the peak, the ranks' `VmHWM` read,
+/// the node's used memory read), elsewhere `None`.
 fn check_node_memory(world: &SimpleCommunicator) {
     let defaults = Case::defaults(Workload::W1, (10.0, 0.0), Degrees::Tolerance(1e-3));
     assert_eq!(defaults.node_memory, None, "Case::defaults'");
@@ -1300,7 +1300,10 @@ fn check_node_memory(world: &SimpleCommunicator) {
             m.pss[0] > 0 && m.pss[0] <= m.pss[1] && m.pss[2] <= m.pss[1],
             "{m:?}"
         );
-        assert!(m.hwm_sum >= m.pss[0], "{m:?}");
+        // Not `hwm_sum >= pss[0]`: `VmHWM` comes from the kernel's per-thread RSS counters, which
+        // lag the pages (Kathleen job 690393: 113.1 MB against a Pss of 115.4 MB), while `Pss` walks
+        // the page tables.
+        assert!(m.hwm_sum > 0, "{m:?}");
         let used = m.used.expect("the node's first rank reads /proc/meminfo");
         assert!(used[0] <= used[1] && used[2] <= used[1], "{m:?}");
     } else {
