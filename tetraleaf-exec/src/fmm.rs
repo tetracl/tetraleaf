@@ -457,9 +457,7 @@ pub use tetraleaf_plan::evaluator::OverlapTimes;
 use tetraleaf_plan::evaluator::{Evaluator, EvaluatorError};
 pub use tetraleaf_plan::exchange::{ExchangeTimes, MultipoleRouting, TREE_FAN_OUT, Traffic};
 use tetraleaf_plan::near::{LeafCounts, LeafPair, NearRule};
-use tetraleaf_plan::operator::{
-    FmmOperator, FmmSizes, HostData, L2l, L2p, M2l, M2m, M2p, P2l, P2m, P2p,
-};
+use tetraleaf_plan::operator::{FmmOperator, FmmSizes};
 use tetraleaf_plan::plan::{Plan, PlanError};
 use tetraleaf_plan::redistribute::RedistributionError;
 use tetraleaf_plan::store::LeafStore;
@@ -476,14 +474,15 @@ use crate::device::{
     self, DeviceCounters, DeviceDriver, DeviceOptions, DeviceOutput, DeviceReport, ViewsImage,
 };
 use crate::geometry::{Domain, GeometryError};
+use crate::kinds::{CallClock, Timed, TimedCalls, operator_enum};
 use crate::operator::{Isa, LaplaceOperator, MulAdd, P2pChoice, SimdScalar};
 pub use crate::operator::{PlaneWaveSplit, SourceType};
 // Read by the device path and by the unit tests of the output pass.
 #[cfg_attr(not(feature = "gpu"), allow(unused_imports))]
 use crate::pipeline::interleave_output;
 use crate::pipeline::{
-    self, LeafRanges, OutputOrder, Points, StrengthLayout, agree, check_finite, gather_output,
-    load_source_charges, pack_charges, pack_sources, scale_moments, unpack_output,
+    self, LeafRanges, OtherRank, OutputOrder, Points, StrengthLayout, agree, check_finite,
+    gather_output, load_source_charges, pack_charges, pack_sources, scale_moments, unpack_output,
     unpack_output_many, write_leaf_strengths,
 };
 use crate::tables::{M2lStrategy, NodeContext, StrategyChoice, Tables};
@@ -1215,6 +1214,13 @@ pub enum FmmError {
     /// The input is invalid on another rank.
     #[error("the input is invalid on another rank")]
     OtherRank,
+}
+
+/// The error of the ranks that did not fail ([`pipeline::agree`]).
+impl OtherRank for FmmError {
+    fn other_rank() -> Self {
+        Self::OtherRank
+    }
 }
 
 /// The settings of an FMM, and [`build`](Self::build).
@@ -2143,7 +2149,7 @@ impl<T: Stored + SimdScalar + Equivalence + Default> FmmBuilder<T> {
         // that read sources; with those on the device, the charges go to the device alone
         // (Phase 4S T9), but for the local leaves the source exchange sends, whose charges
         // the exchange reads from the host store (Phase 5 T8).
-        let engine = &evaluator.operator().engine;
+        let engine = &evaluator.operator().inner;
         let host_sources = !engine.is_device()
             || [OperatorKind::P2m, OperatorKind::P2l, OperatorKind::P2p]
                 .into_iter()
@@ -2295,7 +2301,7 @@ impl<T: Stored + SimdScalar + Equivalence + Default> FmmBuilder<T> {
         // The host operator moves into the device operator; until the swap the evaluator
         // holds a placeholder of degree 0, never called.
         let engine = std::mem::replace(
-            &mut evaluator.operator_mut().engine,
+            &mut evaluator.operator_mut().inner,
             Engine::Host(detached_operator()),
         );
         let Engine::Host(host) = engine else {
@@ -2329,7 +2335,7 @@ impl<T: Stored + SimdScalar + Equivalence + Default> FmmBuilder<T> {
         );
         evaluator
             .operator_mut()
-            .engine
+            .inner
             .load_points(&stores.0, &stores.1)
     }
 
@@ -2650,324 +2656,83 @@ impl<T: SimdScalar + Stored + Equivalence + Default> Engine<T> {
 }
 
 /// The operator of the evaluator: the [`Engine`] that runs the level calls, and the
-/// per-kind timer of [`FmmBuilder::kind_timings`] around them (Phase 4S T5). Every level
-/// call passes through the [`FmmOperator`] implementation below, the one place where it
-/// is timed; with [`KindTiming::Off`] it only checks the mode and delegates. The same
-/// place times the upward reduction and the replicated top from the host-data events
-/// that bracket them ([`EventClock`]; Phase 5S T6).
-struct ExecOperator<T: SimdScalar + Stored + Equivalence + Default> {
-    engine: Engine<T>,
-    kinds: KindRecorder,
-    clock: EventClock,
-}
+/// per-kind timer of [`FmmBuilder::kind_timings`] around them (Phase 4S T5; the crate's
+/// one timing wrapper since Helmholtz CHA.7c, [`Timed`]). Every level call passes through
+/// its [`FmmOperator`] implementation, the one place where it is timed; with
+/// [`KindTiming::Off`] it only checks the mode and delegates. The same place times the
+/// upward reduction and the replicated top from the host-data events that bracket them
+/// (Phase 5S T6).
+type ExecOperator<T> = Timed<Engine<T>>;
 
-/// The times of the evaluator's top-tree movements in one evaluation (Phase 5S T6;
-/// [`StageTimings::reduction`], [`StageTimings::replicated_top`]), read from the host
-/// clock at the host-data events that bracket them: per reduction level from the arrival
-/// of `SendReduction` to the return of `ReceivedReduction`, and from the return of
-/// `SendMultipoles` to the arrival of `ReceivedTop` (the all-gather of the top in the
-/// blocking path), with the `ReceivedTop` event. Reset at `Reset`.
-#[derive(Clone, Copy, Debug, Default)]
-struct EventClock {
-    /// When the current reduction level's `SendReduction` arrived.
-    reduction_start: Option<Instant>,
-    /// When `SendMultipoles` returned.
-    top_start: Option<Instant>,
-    /// The reduction levels so far, events included.
-    reduction: Duration,
-    /// From the return of `SendMultipoles` to the arrival of `ReceivedTop`.
-    top_gather: Duration,
-    /// The `ReceivedTop` event (on a device, the upload and scatter of the top).
-    top_event: Duration,
-}
-
-/// The host-data events an [`EventClock`] records.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum ClockedEvent {
-    Reset,
-    SendReduction,
-    ReceivedReduction,
-    SendMultipoles,
-    ReceivedTop,
-    Other,
-}
-
-impl ClockedEvent {
-    fn of<T>(event: &HostData<'_, T>) -> Self {
-        match event {
-            HostData::Reset => Self::Reset,
-            HostData::SendReduction { .. } => Self::SendReduction,
-            HostData::ReceivedReduction { .. } => Self::ReceivedReduction,
-            HostData::SendMultipoles { .. } => Self::SendMultipoles,
-            HostData::ReceivedTop { .. } => Self::ReceivedTop,
-            HostData::SendSources { .. }
-            | HostData::ReceivedSources { .. }
-            | HostData::ReceivedMultipoles { .. } => Self::Other,
-        }
-    }
-}
-
-impl EventClock {
-    /// Records `event`, which arrived at `arrived` and has just returned.
-    fn record(&mut self, event: ClockedEvent, arrived: Instant) {
-        match event {
-            ClockedEvent::Reset => *self = Self::default(),
-            ClockedEvent::SendReduction => self.reduction_start = Some(arrived),
-            ClockedEvent::ReceivedReduction => {
-                if let Some(start) = self.reduction_start.take() {
-                    self.reduction += start.elapsed();
-                }
-            }
-            ClockedEvent::SendMultipoles => self.top_start = Some(Instant::now()),
-            ClockedEvent::ReceivedTop => {
-                if let Some(start) = self.top_start.take() {
-                    self.top_gather += arrived.saturating_duration_since(start);
-                }
-                self.top_event += arrived.elapsed();
-            }
-            ClockedEvent::Other => {}
-        }
-    }
-}
-
-impl<T: SimdScalar + Stored + Equivalence + Default> ExecOperator<T> {
-    /// The operator of `engine`, timing its level calls by `mode`; `on_device` if its
-    /// device times on itself.
-    fn new(engine: Engine<T>, mode: KindTiming, on_device: bool) -> Self {
-        let placement = OperatorKind::ALL.map(|kind| engine.placement(kind));
-        Self {
-            engine,
-            kinds: KindRecorder::new(mode, placement, on_device),
-            clock: EventClock::default(),
-        }
+/// The device's timers: a timing window for a device kind with [`KindTiming::Device`], the
+/// host clock otherwise, and a sync after each call under [`KindTiming::Synchronous`].
+impl<T: SimdScalar + Stored + Equivalence + Default> TimedCalls for Engine<T> {
+    fn placement(&self, kind: OperatorKind) -> Placement {
+        Engine::placement(self, kind)
     }
 
-    /// Starts the timer of a level call of `kind` with a pair: a timing window for a
-    /// device kind with [`KindTiming::Device`], the host clock otherwise.
-    fn start_call(&mut self, kind: OperatorKind) -> CallClock {
-        match &mut self.engine {
+    fn start_call(&mut self, kind: OperatorKind, timings: &KindTimings) -> CallClock {
+        match self {
             #[cfg(feature = "gpu")]
             Engine::Device(driver)
-                if self.kinds.timings.mode == KindTiming::Device
-                    && self.kinds.timings.get(kind).placement == Placement::Device =>
+                if timings.mode == KindTiming::Device
+                    && timings.get(kind).placement == Placement::Device =>
             {
                 CallClock::Window(driver.open_call_window())
             }
             _ => {
-                let _ = kind;
+                let _ = (kind, timings);
                 CallClock::Host(Instant::now())
             }
         }
     }
 
-    /// Stops the timer of the level call of `kind` on `level` and adds its time: with
-    /// [`KindTiming::Synchronous`] after a sync of the device (nothing on the host); a
-    /// window is closed and resolved after the evaluation's download.
-    fn end_call(&mut self, kind: OperatorKind, level: usize, clock: CallClock) {
-        match clock {
-            CallClock::Host(start) => {
-                if self.kinds.timings.mode == KindTiming::Synchronous {
-                    self.engine.sync();
-                }
-                self.kinds.add(kind, level, start.elapsed());
-            }
-            #[cfg(feature = "gpu")]
-            CallClock::Window(window) => {
-                let Engine::Device(driver) = &mut self.engine else {
-                    unreachable!("windows are opened on a device")
-                };
-                let time = window.and_then(|window| driver.close_call_window(window));
-                self.kinds.add(kind, level, Duration::ZERO);
-                if let Some(time) = time {
-                    self.kinds.windows.push((kind, level, time));
-                }
-            }
-        }
+    fn sync(&mut self) {
+        Engine::sync(self);
     }
-}
 
-/// The timer of one level call ([`ExecOperator::start_call`]).
-enum CallClock {
-    /// The host clock at the start of the call.
-    Host(Instant),
-    /// The timing window of a device call; `None` after a device failure, which
-    /// `read_output` returns.
     #[cfg(feature = "gpu")]
-    Window(Option<TimingWindow>),
-}
-
-/// The per-kind times of the current evaluation ([`FmmBuilder::kind_timings`]).
-struct KindRecorder {
-    timings: KindTimings,
-    /// Whether the device times on itself, for [`KindTiming::Device`].
-    on_device: bool,
-    /// With [`KindTiming::Device`]: the windows of this evaluation's device calls, with
-    /// their kind and level, resolved after its download.
-    #[cfg(feature = "gpu")]
-    windows: Vec<(OperatorKind, usize, WindowTime)>,
-}
-
-impl KindRecorder {
-    /// The recorder of `mode`, with the placement of every kind in
-    /// [`OperatorKind::ALL`] order.
-    fn new(mode: KindTiming, placement: [Placement; 8], on_device: bool) -> Self {
-        Self {
-            on_device,
-            timings: KindTimings {
-                mode,
-                kinds: placement.map(|placement| KindTime {
-                    placement,
-                    calls: 0,
-                    levels: [Duration::ZERO; MAX_LEVELS],
-                }),
-            },
-            #[cfg(feature = "gpu")]
-            windows: Vec::new(),
-        }
-    }
-
-    /// Clears the times of the last evaluation.
-    fn begin(&mut self) {
-        for kind in &mut self.timings.kinds {
-            kind.calls = 0;
-            kind.levels = [Duration::ZERO; MAX_LEVELS];
-        }
-        #[cfg(feature = "gpu")]
-        self.windows.clear();
-    }
-
-    /// The times of the evaluation; `None` with [`KindTiming::Off`].
-    fn timings(&self) -> Option<KindTimings> {
-        (self.timings.mode != KindTiming::Off).then_some(self.timings)
-    }
-
-    /// Counts a call of `kind` on `level` and adds `time` to it.
-    fn add(&mut self, kind: OperatorKind, level: usize, time: Duration) {
-        let entry = &mut self.timings.kinds[kind as usize];
-        entry.calls += 1;
-        entry.levels[level] += time;
-    }
-
-    /// With a device, after the evaluation's download: adds the times of the windows to
-    /// their calls. False if a window was not timed on the device (it waited for the
-    /// stream), so that its times are not the device's.
-    #[cfg(feature = "gpu")]
-    fn resolve_windows(&mut self) -> bool {
-        let mut on_device = true;
-        for (kind, level, time) in self.windows.drain(..) {
-            on_device &= time.on_device();
-            self.timings.kinds[kind as usize].levels[level] += time.resolve().unwrap_or_default();
-        }
-        on_device
+    fn close_window(&mut self, window: TimingWindow) -> Option<WindowTime> {
+        let Engine::Device(driver) = self else {
+            unreachable!("windows are opened on a device")
+        };
+        driver.close_call_window(window)
     }
 }
 
 /// Delegates to the engine's host operator.
-impl<T: SimdScalar + Stored + Equivalence + Default> FmmSizes for ExecOperator<T> {
+impl<T: SimdScalar + Stored + Equivalence + Default> FmmSizes for Engine<T> {
     type Value = T;
 
     fn multipole_size(&self, level: usize) -> usize {
-        self.engine.host().multipole_size(level)
+        self.host().multipole_size(level)
     }
 
     fn local_size(&self, level: usize) -> usize {
-        self.engine.host().local_size(level)
+        self.host().local_size(level)
     }
 
     fn source_point_size(&self) -> usize {
-        self.engine.host().source_point_size()
+        self.host().source_point_size()
     }
 
     fn target_input_point_size(&self) -> usize {
-        self.engine.host().target_input_point_size()
+        self.host().target_input_point_size()
     }
 
     fn target_output_point_size(&self) -> usize {
-        self.engine.host().target_output_point_size()
+        self.host().target_output_point_size()
     }
 }
 
-/// A batch of the operator interface, for the per-kind timer: its kind, and whether its
-/// view has a pair (a call with an empty view does nothing and is not timed).
-trait LevelCall {
-    /// The operator kind of the call.
-    const KIND: OperatorKind;
+// The level calls and data movements, to the host operator or the device operator (Phase 5
+// T8 for the movements).
+operator_enum!(Engine<T> where (SimdScalar + Stored + Equivalence + Default) {
+    Host(operator) => operator,
+    #[cfg(feature = "gpu")]
+    Device(driver) => &mut **driver,
+});
 
-    /// True if the call's view has an entry.
-    fn has_pairs(&self) -> bool;
-}
-
-/// Implements [`LevelCall`] for each batch, with its kind and its view.
-macro_rules! level_call {
-    ($($batch:ident: $kind:ident, $view:ident);* $(;)?) => {
-        $(
-            impl<T> LevelCall for $batch<'_, T> {
-                const KIND: OperatorKind = OperatorKind::$kind;
-
-                fn has_pairs(&self) -> bool {
-                    !self.$view.is_empty()
-                }
-            }
-        )*
-    };
-}
-
-level_call!(
-    P2m: P2m, leaves;
-    M2m: M2m, children;
-    M2l: M2l, pairs;
-    P2l: P2l, x;
-    L2l: L2l, parents;
-    L2p: L2p, boxes;
-    M2p: M2p, w;
-    P2p: P2p, near;
-);
-
-/// Calls the engine's method of every level call; with a [`KindTiming`] other than `Off`,
-/// a call with a pair runs between [`ExecOperator::start_call`] and
-/// [`ExecOperator::end_call`].
-macro_rules! delegate {
-    ($($kind:ident: $batch:ident),* $(,)?) => {
-        impl<T: SimdScalar + Stored + Equivalence + Default> FmmOperator for ExecOperator<T> {
-            $(
-                fn $kind(&mut self, batch: $batch<'_, T>) {
-                    let timed = (self.kinds.timings.mode != KindTiming::Off
-                        && batch.has_pairs())
-                    .then(|| {
-                        let kind = <$batch<'_, T> as LevelCall>::KIND;
-                        (kind, batch.level, self.start_call(kind))
-                    });
-                    match &mut self.engine {
-                        Engine::Host(operator) => operator.$kind(batch),
-                        #[cfg(feature = "gpu")]
-                        Engine::Device(driver) => driver.$kind(batch),
-                    }
-                    if let Some((kind, level, clock)) = timed {
-                        self.end_call(kind, level, clock);
-                    }
-                }
-            )*
-
-            /// The evaluator's data movements, to the engine: nothing on the host path; the
-            /// device operator mirrors them (Phase 5 T8). The [`EventClock`] reads the
-            /// host clock around them (Phase 5S T6).
-            fn host_data(&mut self, event: HostData<'_, T>) {
-                let (clocked, arrived) = (ClockedEvent::of(&event), Instant::now());
-                match &mut self.engine {
-                    Engine::Host(operator) => operator.host_data(event),
-                    #[cfg(feature = "gpu")]
-                    Engine::Device(driver) => driver.host_data(event),
-                }
-                self.clock.record(clocked, arrived);
-            }
-        }
-    };
-}
-
-delegate!(p2m: P2m, m2m: M2m, m2l: M2l, p2l: P2l, l2l: L2l, l2p: L2p, m2p: M2p, p2p: P2p);
-
-/// Returns `local` on this rank if every rank's `local` is `Ok`, and otherwise an error
-/// on every rank: this rank's own, or [`FmmError::OtherRank`]. One all-reduce.
 /// The plan of `octree` with the near rule of the crossovers [N_W, N_X] (Phase 6 T12,
 /// C6.9): a W pair between leaves converts where its source leaf holds fewer than N_W
 /// sources, an X pair where its target leaf holds fewer than N_X targets. The counts are
@@ -3279,7 +3044,7 @@ pub struct KindTimings {
     /// The mode that measured the times; never [`KindTiming::Off`].
     pub mode: KindTiming,
     /// By kind, in [`OperatorKind::ALL`] order.
-    kinds: [KindTime; 8],
+    pub(crate) kinds: [KindTime; 8],
 }
 
 impl KindTimings {
@@ -3783,7 +3548,7 @@ where
         let local = self.check_charges(charges.len(), charges.iter().map(|c| c.len()));
         agree(self.evaluator.comm(), local)?;
         let (m, gradients) = (self.vectors, self.gradients());
-        let pool = self.evaluator.operator().engine.host().pool().cloned();
+        let pool = self.evaluator.operator().inner.host().pool().cloned();
         // The caller's vectors packed point-major for the forward move, which then moves m
         // values per source (with one vector the caller's slice itself). Timed with the
         // forward.
@@ -3852,7 +3617,7 @@ where
         let local = self.check_sources(sources);
         agree(self.evaluator.comm(), local)?;
         let gradients = self.gradients();
-        let pool = self.evaluator.operator().engine.host().pool().cloned();
+        let pool = self.evaluator.operator().inner.host().pool().cloned();
         // The strengths point-major for the forward move: the charges or the moments as
         // they are, both packed four per source (timed with the forward).
         let start = Instant::now();
@@ -3954,7 +3719,7 @@ where
     ) -> Result<StageTimings, FmmError> {
         // The pool of the charge load and the output pass: the operator's, unless it runs
         // serially (Phase 4S T9).
-        let pool = self.evaluator.operator().engine.host().pool().cloned();
+        let pool = self.evaluator.operator().inner.host().pool().cloned();
         let mut timings = StageTimings::default();
         // The charges to the ranks that own their sources, in leaf order (Phase 5 T6): on
         // the host path into the reused buffer, on a device into a fresh one that the
@@ -3962,7 +3727,7 @@ where
         // w strengths per source: the m charges, or one set of the source type's (Phase 6
         // T8); the output carries m vectors.
         let (start, m, w) = (Instant::now(), self.vectors, self.strengths);
-        let mut upload = if self.evaluator.operator().engine.is_device() {
+        let mut upload = if self.evaluator.operator().inner.is_device() {
             Some(self.points.sources.forward(charges, w))
         } else {
             self.points
@@ -4014,7 +3779,7 @@ where
         evaluator.operator_mut().kinds.begin();
         #[cfg(feature = "gpu")]
         if let ExecOperator {
-            engine: Engine::Device(driver),
+            inner: Engine::Device(driver),
             kinds,
             ..
         } = evaluator.operator_mut()
@@ -4039,14 +3804,14 @@ where
                          run: &mut dyn FnMut(&mut FmmEvaluator<'o, C, T>)| {
             timed(|| {
                 if device.is_some() {
-                    evaluator.operator_mut().engine.open_stage();
+                    evaluator.operator_mut().inner.open_stage();
                 }
                 run(evaluator);
                 if let Some(device) = device {
-                    evaluator.operator_mut().engine.close_stage(device);
+                    evaluator.operator_mut().inner.close_stage(device);
                 }
                 if sync {
-                    evaluator.operator_mut().engine.sync();
+                    evaluator.operator_mut().inner.sync();
                 }
             })
         };
@@ -4095,7 +3860,11 @@ where
         // The output pass, on the rank that owns each target, in leaf order.
         let start = Instant::now();
         let gradients = self.gradients();
-        let ExecOperator { engine, kinds, .. } = self.evaluator.operator_mut();
+        let ExecOperator {
+            inner: engine,
+            kinds,
+            ..
+        } = self.evaluator.operator_mut();
         match engine {
             Engine::Host(_) => {
                 timings.kinds = kinds.timings();
@@ -4189,7 +3958,7 @@ where
     /// Returns the operator: the host operator, or with a device backend the operator
     /// of its host fallback.
     pub fn operator(&self) -> &LaplaceOperator<T> {
-        self.evaluator.operator().engine.host()
+        self.evaluator.operator().inner.host()
     }
 
     /// Returns the backend the operators run on ([`FmmBuilder::backend`]).
@@ -4207,7 +3976,7 @@ where
     /// backend as its device report says (from Phase 4 T10 every kind runs on the device
     /// unless [`FmmBuilder::host_fallback`] names it).
     pub fn placement(&self, kind: OperatorKind) -> Placement {
-        self.evaluator.operator().engine.placement(kind)
+        self.evaluator.operator().inner.placement(kind)
     }
 
     /// Returns the domain.
@@ -4466,7 +4235,7 @@ where
     /// Nothing changes under another strategy. Every rank must set the same mode before
     /// its next evaluation.
     pub fn set_m2l_mul_add(&mut self, mul_add: MulAdd) {
-        let host = self.evaluator.operator_mut().engine.host_mut();
+        let host = self.evaluator.operator_mut().inner.host_mut();
         host.set_m2l_mul_add(mul_add);
         self.threading.m2l_kernel = host
             .m2l_kernel()
@@ -4476,7 +4245,7 @@ where
     /// How the plane-wave M2L splits merge and shift over the pool
     /// ([`FmmBuilder::plane_wave_split`]).
     pub fn plane_wave_split(&self) -> PlaneWaveSplit {
-        self.evaluator.operator().engine.host().plane_wave_split()
+        self.evaluator.operator().inner.host().plane_wave_split()
     }
 
     /// Sets the split of [`FmmBuilder::plane_wave_split`] for the next evaluations, on the
@@ -4484,7 +4253,7 @@ where
     pub fn set_plane_wave_split(&mut self, split: PlaneWaveSplit) {
         self.evaluator
             .operator_mut()
-            .engine
+            .inner
             .host_mut()
             .set_plane_wave_split(split);
     }
@@ -4493,11 +4262,7 @@ where
     /// shift ran by child since the build (Helmholtz CH6.2i); for the tests.
     #[doc(hidden)]
     pub fn plane_wave_by_child(&self) -> usize {
-        self.evaluator
-            .operator()
-            .engine
-            .host()
-            .plane_wave_by_child()
+        self.evaluator.operator().inner.host().plane_wave_by_child()
     }
 
     /// With `serial`, runs the next evaluations on the calling thread even if the FMM
@@ -4506,7 +4271,7 @@ where
     pub fn set_serial(&mut self, serial: bool) {
         self.evaluator
             .operator_mut()
-            .engine
+            .inner
             .host_mut()
             .set_serial(serial);
     }
@@ -4522,7 +4287,7 @@ where
     ///
     /// [`FmmError::Device`] if a download fails.
     pub fn expansions(&mut self) -> Result<(Vec<T>, Vec<T>), FmmError> {
-        match &mut self.evaluator.operator_mut().engine {
+        match &mut self.evaluator.operator_mut().inner {
             Engine::Host(_) => Ok((
                 self.evaluator.multipoles().as_slice().to_vec(),
                 self.evaluator.locals().as_slice().to_vec(),
@@ -4539,7 +4304,7 @@ where
     /// (by default on the device where it does f64 arithmetic, the CPU runtime and CUDA,
     /// and on the host on Metal).
     pub fn output_pass(&self) -> Placement {
-        match &self.evaluator.operator().engine {
+        match &self.evaluator.operator().inner {
             Engine::Host(_) => Placement::Host,
             #[cfg(feature = "gpu")]
             Engine::Device(driver) => driver.report().output_pass,
@@ -4598,7 +4363,7 @@ where
     #[doc(hidden)]
     pub fn reference_output_many(&mut self) -> Result<OutputMany<T>, FmmError> {
         let (gradients, m) = (self.gradients(), self.vectors);
-        let vectors = match &mut self.evaluator.operator_mut().engine {
+        let vectors = match &mut self.evaluator.operator_mut().inner {
             Engine::Host(_) => scaled_output(
                 self.evaluator.target_output_store(),
                 &self.points.target_leaves,
@@ -4648,7 +4413,7 @@ where
     /// With a device backend: the device, the placement of every operator kind, the
     /// tables on the device and the memory ([`DeviceReport`]); `None` on the host.
     pub fn device_report(&self) -> Option<&DeviceReport> {
-        match &self.evaluator.operator().engine {
+        match &self.evaluator.operator().inner {
             Engine::Device(driver) => Some(driver.report()),
             Engine::Host(_) => None,
         }
@@ -4657,7 +4422,7 @@ where
     /// With a device backend: the transfers, launches and syncs of the build and of the
     /// last evaluation ([`DeviceCounters`]); `None` on the host.
     pub fn device_counters(&self) -> Option<DeviceCounters> {
-        match &self.evaluator.operator().engine {
+        match &self.evaluator.operator().inner {
             Engine::Device(driver) => Some(driver.counters()),
             Engine::Host(_) => None,
         }
@@ -4670,7 +4435,7 @@ where
     /// evaluation on. Nothing on the host.
     #[doc(hidden)]
     pub fn inject_device_error(&mut self) {
-        if let Engine::Device(driver) = &mut self.evaluator.operator_mut().engine {
+        if let Engine::Device(driver) = &mut self.evaluator.operator_mut().inner {
             driver.inject_error();
         }
     }
@@ -4684,7 +4449,7 @@ where
     ///
     /// [`FmmError::Device`] if a download fails.
     pub fn download_device_views(&mut self) -> Option<Result<ViewsImage, FmmError>> {
-        match &mut self.evaluator.operator_mut().engine {
+        match &mut self.evaluator.operator_mut().inner {
             Engine::Device(driver) => Some(
                 driver
                     .download_views()

@@ -26,7 +26,7 @@ use tetraleaf_tables::helmholtz::plane_wave::quadrature::RHO_MAX;
 /// (the evaluator's downward pass calls M2L from level 1), positive on every level with V
 /// pairs on this rank, on every rank or none.
 pub fn check_m2l_times(name: &str, fmm: &HelmholtzFmm<'_, f64>, comm: &SimpleCommunicator) {
-    let times = fmm.operator().m2l_times();
+    let times = level_times(fmm, OperatorKind::M2l);
     let ok = times.len() == fmm.nlevels()
         && times[0] == Duration::ZERO
         && (0..fmm.nlevels())
@@ -43,7 +43,7 @@ pub fn check_m2l_times(name: &str, fmm: &HelmholtzFmm<'_, f64>, comm: &SimpleCom
 /// M2L time; zero elsewhere; on every rank or none.
 pub fn check_plane_wave_times(name: &str, fmm: &HelmholtzFmm<'_, f64>, comm: &SimpleCommunicator) {
     let op = fmm.operator();
-    let (times, passes) = (op.m2l_times(), op.plane_wave_times());
+    let (times, passes) = (level_times(fmm, OperatorKind::M2l), op.plane_wave_times());
     let ok = passes.len() == fmm.nlevels()
         && (0..fmm.nlevels()).all(|level| {
             let pass = passes[level];

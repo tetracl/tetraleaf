@@ -211,14 +211,24 @@ impl Points {
     }
 }
 
-pub(crate) fn agree<C: CommunicatorCollectives, V>(
+/// An error of a collective build step on a rank whose own input passed, because another
+/// rank's failed ([`agree`]): `FmmError::OtherRank`, `HelmholtzFmmError::OtherRank`.
+pub(crate) trait OtherRank {
+    /// The error of a rank that did not fail.
+    fn other_rank() -> Self;
+}
+
+/// Returns `local` on this rank if every rank's `local` is `Ok`, and otherwise an error
+/// on every rank: this rank's own, or [`OtherRank::other_rank`]. One all-reduce. Both
+/// builders' (Helmholtz CHA.7c).
+pub(crate) fn agree<C: CommunicatorCollectives, V, E: OtherRank>(
     comm: &C,
-    local: Result<V, FmmError>,
-) -> Result<V, FmmError> {
+    local: Result<V, E>,
+) -> Result<V, E> {
     let mut valid = false;
     comm.all_reduce_into(&local.is_ok(), &mut valid, SystemOperation::logical_and());
     match local {
-        Ok(_) if !valid => Err(FmmError::OtherRank),
+        Ok(_) if !valid => Err(E::other_rank()),
         result => result,
     }
 }

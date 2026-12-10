@@ -329,12 +329,11 @@
 //! rank count; the scratch budget's whole-level fallback comes first. It takes no level below
 //! k a = [`DIAGONAL_AUTO_MIN_KA`] (2.8, S6's calibrated range), and there leaves the waves too.
 //!
-//! Every M2L level call, under every setting, is timed on the calling thread's clock and
-//! summed per level ([`m2l_times`](HelmholtzOperator::m2l_times); Helmholtz CH6.2b): two
-//! clock reads per call, no value changed; so is every P2P level call
-//! ([`p2p_times`](HelmholtzOperator::p2p_times); Helmholtz CH4.0d2), and every level call of
-//! the other kinds ([`kind_times`](HelmholtzOperator::kind_times), in the order of
-//! [`TIMED_KINDS`]; Helmholtz CH4.0d3). The exponential M2L's level call also times its
+//! Every level call of the Helmholtz FMM, of every kind and under every setting, is timed on
+//! the calling thread's clock per level and kind by the crate's one timing wrapper, outside
+//! the operator ([`HelmholtzFmm::kind_timings`](crate::helmholtz::HelmholtzFmm::kind_timings); Helmholtz CHA.7c, before it the operator's own `m2l_times`,
+//! `p2p_times` and `kind_times` of CH6.2b, CH4.0d2 and CH4.0d3): two clock reads per call, no
+//! value changed. The exponential M2L's level call also times its
 //! two passes per chunk, vector and frame, the waves and merge and shift
 //! ([`plane_wave_times`](HelmholtzOperator::plane_wave_times); Helmholtz CH6.2d): four clock
 //! reads more, no value changed; and merge and shift's thread-seconds by part, on each
@@ -551,6 +550,7 @@ use super::node_signatures::{self, FormLevel, NodeSignatures};
 use super::node_tables;
 use super::{Densities, LeafScratch, Wavenumber, WavenumberKind};
 use crate::driver::{self, Columns, Execution, HostKernel, debug_check_octant, offset_index};
+use crate::fmm::OperatorKind;
 use crate::geometry::{Domain, radius, relative_frame};
 use crate::operator::{M2L_BLOCK_TARGETS, P2pChoice};
 
@@ -823,9 +823,6 @@ impl PlaneWaveRaise {
         }
     }
 }
-
-/// The kinds of [`HelmholtzOperator::kind_times`], in its order (Helmholtz CH4.0d3).
-pub const TIMED_KINDS: [&str; 6] = ["P2M", "M2M", "L2L", "L2P", "P2L", "M2P"];
 
 /// The crossover degree of [`HelmholtzM2l::Auto`] (Helmholtz CH3.2d; the operator module
 /// documentation, "M2L"): the largest p_l at which the rule runs the fused Batched M2L, for
@@ -1282,15 +1279,6 @@ pub struct HelmholtzOperator<T: SimdScalar> {
     /// (Helmholtz CH8.0c2a, [`with_node_signatures`](Self::with_node_signatures)); its level calls
     /// then read them rather than `diagonal_buffer`'s.
     node_signatures: Option<NodeSignatures<T>>,
-    /// The M2L level calls' wall time per level since the tables were last chosen
-    /// ([`m2l_times`](HelmholtzOperator::m2l_times)).
-    m2l_times: Vec<Duration>,
-    /// The P2P level calls' wall time per level since the tables were last chosen
-    /// ([`p2p_times`](HelmholtzOperator::p2p_times)).
-    p2p_times: Vec<Duration>,
-    /// The other kinds' level calls' wall time per level since the tables were last chosen
-    /// ([`kind_times`](HelmholtzOperator::kind_times)).
-    kind_times: Vec<[Duration; 6]>,
     /// The exponential M2L's passes per level since the tables were last chosen
     /// ([`plane_wave_times`](HelmholtzOperator::plane_wave_times)).
     plane_wave_times: Vec<PlaneWaveTimes>,
@@ -1660,9 +1648,6 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
             serial: false,
         };
         table_timings.scratch += clock.elapsed();
-        let m2l_times = vec![Duration::ZERO; kernel.tables.nlevels()];
-        let p2p_times = vec![Duration::ZERO; kernel.tables.nlevels()];
-        let kind_times = vec![[Duration::ZERO; 6]; kernel.tables.nlevels()];
         let plane_wave_times = vec![PlaneWaveTimes::default(); kernel.tables.nlevels()];
         Ok(Self {
             kernel,
@@ -1671,9 +1656,6 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
             rcr_buffer: RcrBuffer::default(),
             diagonal_buffer: DiagonalBuffer::default(),
             node_signatures: None,
-            m2l_times,
-            p2p_times,
-            kind_times,
             plane_wave_times,
             table_timings,
             unbuilt: true,
@@ -2189,32 +2171,25 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
         self.plane_buffer.counts
     }
 
-    /// The wall time of the M2L level calls of each level since the tables were last chosen
-    /// (Helmholtz CH6.2b): one entry per level, the time of every [`FmmOperator::m2l`] call
-    /// on it summed, whichever M2L ran there ([`m2l_on`](Self::m2l_on)); zero on the levels
-    /// without a call. This rank's, on the calling thread's clock; the pair body is not timed.
-    pub fn m2l_times(&self) -> &[Duration] {
-        &self.m2l_times
-    }
-
-    /// The wall time of the P2P level calls of each level since the tables were last chosen
-    /// (Helmholtz CH4.0d2, for the V pairs' near rule's cost): as
-    /// [`m2l_times`](Self::m2l_times), one entry per level of the target leaves.
-    pub fn p2p_times(&self) -> &[Duration] {
-        &self.p2p_times
-    }
-
-    /// The wall time of the level calls of the other kinds of each level since the tables
-    /// were last chosen (Helmholtz CH4.0d3, for the leaf size's cost): as
-    /// [`m2l_times`](Self::m2l_times), one entry per level (the level of each batch), the
-    /// kinds in the order of [`TIMED_KINDS`].
-    pub fn kind_times(&self) -> &[[Duration; 6]] {
-        &self.kind_times
+    /// True if the level call of `kind` on `level` returns at once: a pruned level (the
+    /// parents' for L2L, module documentation "Pruning"), or an M2L an override leaves out
+    /// (Helmholtz CH2.3f1). The timing wrapper neither times nor counts it (Helmholtz CHA.7c).
+    pub(crate) fn skips(&self, kind: OperatorKind, level: usize) -> bool {
+        match kind {
+            OperatorKind::P2p => false,
+            OperatorKind::M2l => self.kernel.pruned(level) || self.kernel.m2l_off(level),
+            OperatorKind::L2l => self.kernel.pruned(level - 1),
+            OperatorKind::P2m
+            | OperatorKind::M2m
+            | OperatorKind::P2l
+            | OperatorKind::L2p
+            | OperatorKind::M2p => self.kernel.pruned(level),
+        }
     }
 
     /// The wall time of the exponential M2L's two passes on each level since the tables were
     /// last chosen (Helmholtz CH6.2d): one entry per level, zero where no level call ran merge
-    /// and shift; within the level's [`m2l_times`](Self::m2l_times) entry. This rank's, on
+    /// and shift; within the level's M2L time ([`HelmholtzFmm::kind_timings`](crate::helmholtz::HelmholtzFmm::kind_timings)). This rank's, on
     /// the calling thread's clock.
     pub fn plane_wave_times(&self) -> &[PlaneWaveTimes] {
         &self.plane_wave_times
@@ -2524,9 +2499,6 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
         self.plane_buffer.size(kernel.plane_waves.as_ref());
         self.plane_buffer.counts = PlaneWaveCounts::default();
         self.rcr_buffer.counts = RcrCounts::default();
-        self.m2l_times.fill(Duration::ZERO);
-        self.p2p_times.fill(Duration::ZERO);
-        self.kind_times.fill([Duration::ZERO; 6]);
         self.plane_wave_times.fill(PlaneWaveTimes::default());
         // The class scratch, the batched columns and the exponential M2L's buffers are sized
         // by their tables' largest level.
@@ -3083,7 +3055,8 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
 
     /// The diagonal level calls' times per level since the operator's M2L was last chosen
     /// ([`DiagonalTimes`]; Helmholtz CH4.2b2): one entry per level, zero where no diagonal
-    /// level call ran; the passes within the level's [`m2l_times`](Self::m2l_times) entry.
+    /// level call ran; the passes within the level's M2L time
+    /// ([`HelmholtzFmm::kind_timings`](crate::helmholtz::HelmholtzFmm::kind_timings)).
     /// This rank's.
     pub fn diagonal_times(&self) -> &[DiagonalTimes] {
         &self.diagonal_buffer.times
@@ -4740,9 +4713,7 @@ impl<T: SimdScalar + Equivalence + Default> FmmOperator for HelmholtzOperator<T>
         if self.kernel.pruned(batch.level) {
             return;
         }
-        let (level, start) = (batch.level, Instant::now());
         driver::p2m(&self.kernel, &mut self.execution, batch);
-        self.kind_times[level][0] += start.elapsed();
     }
 
     fn m2m(&mut self, batch: M2m<'_, T>) {
@@ -4750,23 +4721,18 @@ impl<T: SimdScalar + Equivalence + Default> FmmOperator for HelmholtzOperator<T>
         if self.kernel.pruned(batch.level) {
             return;
         }
-        let (level, start) = (batch.level, Instant::now());
         driver::m2m(&self.kernel, &mut self.execution, batch);
-        self.kind_times[level][1] += start.elapsed();
     }
 
     /// Under [`HelmholtzM2l::Batched`] block by block on the levels with tables, under
     /// [`HelmholtzM2l::PlaneWave`] by merge and shift on the levels with waves (module
     /// documentation, "M2L"), target by target elsewhere.
-    ///
-    /// Each call's wall time is added to its level's [`m2l_times`](Self::m2l_times).
     fn m2l(&mut self, batch: M2l<'_, T>) {
         let level = batch.level;
         // A pruned level, or one whose M2L an override leaves out (Helmholtz CH2.3f1).
         if self.kernel.pruned(level) || self.kernel.m2l_off(level) {
             return;
         }
-        let start = Instant::now();
         if self.kernel.plane_wave_level(level).is_some() {
             self.plane_wave_m2l(batch);
         } else if self.kernel.diagonal_level(level).is_some() {
@@ -4792,16 +4758,13 @@ impl<T: SimdScalar + Equivalence + Default> FmmOperator for HelmholtzOperator<T>
                 None => driver::m2l(&self.kernel, &mut self.execution, batch),
             }
         }
-        self.m2l_times[level] += start.elapsed();
     }
 
     fn p2l(&mut self, batch: P2l<'_, T>) {
         if self.kernel.pruned(batch.level) {
             return;
         }
-        let (level, start) = (batch.level, Instant::now());
         driver::p2l(&self.kernel, &mut self.execution, batch);
-        self.kind_times[level][4] += start.elapsed();
     }
 
     fn l2l(&mut self, batch: L2l<'_, T>) {
@@ -4809,34 +4772,25 @@ impl<T: SimdScalar + Equivalence + Default> FmmOperator for HelmholtzOperator<T>
         if self.kernel.pruned(batch.level - 1) {
             return;
         }
-        let (level, start) = (batch.level, Instant::now());
         driver::l2l(&self.kernel, &mut self.execution, batch);
-        self.kind_times[level][2] += start.elapsed();
     }
 
     fn l2p(&mut self, batch: L2p<'_, T>) {
         if self.kernel.pruned(batch.level) {
             return;
         }
-        let (level, start) = (batch.level, Instant::now());
         driver::l2p(&self.kernel, &mut self.execution, batch);
-        self.kind_times[level][3] += start.elapsed();
     }
 
     fn m2p(&mut self, batch: M2p<'_, T>) {
         if self.kernel.pruned(batch.level) {
             return;
         }
-        let (level, start) = (batch.level, Instant::now());
         driver::m2p(&self.kernel, &mut self.execution, batch);
-        self.kind_times[level][5] += start.elapsed();
     }
 
     fn p2p(&mut self, batch: P2p<'_, T>) {
-        let level = batch.level;
-        let start = Instant::now();
         driver::p2p(&self.kernel, &mut self.execution, batch);
-        self.p2p_times[level] += start.elapsed();
     }
 }
 

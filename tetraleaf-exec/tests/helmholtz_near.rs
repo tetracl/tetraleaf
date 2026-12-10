@@ -26,6 +26,7 @@ use mpi::Threading;
 use mpi::collective::SystemOperation;
 use mpi::topology::SimpleCommunicator;
 use mpi::traits::{Communicator, CommunicatorCollectives};
+use tetraleaf_exec::fmm::OperatorKind;
 use tetraleaf_exec::helmholtz::{
     DIAGONAL_COSTS_NEON, Degrees, DiagonalCosts, HelmholtzDiagonal, HelmholtzFmm, HelmholtzM2l,
     LeafVShape, V_COSTS_NEON, VAfterPlan, VNear, VRaisedPrice, WxNear, raised_crossover,
@@ -631,7 +632,7 @@ fn check_near_v(scenario: &Scenario, crossover: f64, comm: &SimpleCommunicator) 
             );
             // The P2P level calls timed per level (CH4.0d2): an entry on every level with
             // near rows.
-            let times = fmm.operator().p2p_times();
+            let times = level_times(&fmm, OperatorKind::P2p);
             let ok = times.len() == fmm.nlevels()
                 && (0..fmm.nlevels()).all(|level| {
                     fmm.plan().level(level).near().nrows() == 0 || times[level] > Duration::ZERO

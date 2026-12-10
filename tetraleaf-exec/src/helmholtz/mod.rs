@@ -97,7 +97,7 @@ pub use operator::{
     M2L_MIN_BLOCK_TARGETS, M2lOverride, MIN_BUFFER_BOXES, OperatorError, OverrideError,
     OverrideM2l, PlaneWaveCounts, PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit,
     PlaneWaveTimes, RCR_PAIR_FEW_DEGREE, RCR_PAIR_MIN_DEGREE, RCR_PAIR_SHARE, RUSTFFT_VERSION,
-    RangeError, RangeLimit, RcrCounts, RcrSplit, Regime, TIMED_KINDS, TableTimings, TransferBuild,
+    RangeError, RangeLimit, RcrCounts, RcrSplit, Regime, TableTimings, TransferBuild,
     WaveLevelChoice, YUKAWA_M2L_COST_CONSTANTS, YUKAWA_M2L_COSTS_AVX2, YUKAWA_M2L_COSTS_AVX512,
     YUKAWA_M2L_COSTS_NEON, YukawaLevelShape, YukawaM2lCosts, YukawaWaveChoice,
     auto_batched_max_degree, auto_batched_min_columns, auto_m2l_mul_add,

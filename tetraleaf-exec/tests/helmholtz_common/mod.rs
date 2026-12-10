@@ -15,11 +15,13 @@ pub mod checks;
 pub mod m2l;
 
 use std::f64::consts::PI;
+use std::time::Duration;
 
 use mpi::collective::SystemOperation;
 use mpi::datatype::PartitionMut;
 use mpi::topology::SimpleCommunicator;
 use mpi::traits::{Communicator, CommunicatorCollectives, Equivalence};
+use tetraleaf_exec::fmm::OperatorKind;
 use tetraleaf_exec::helmholtz::{
     C_LEAF, ChargeKind, Charges, DegreeRule, Degrees, DiagonalCosts, DiagonalTolerance,
     HelmholtzDiagonal, HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzM2l, NodeTables, Output,
@@ -691,4 +693,15 @@ pub fn resolving_scenarios() -> Vec<Scenario> {
         });
     }
     list
+}
+
+/// The times of the level calls of `kind` in `fmm`'s last evaluation on this rank, one entry
+/// per level of the tree (`HelmholtzFmm::kind_timings`, Helmholtz CHA.7c), or every entry of
+/// `KindTime::levels` if a level beyond the tree has a time, so that a check of the length
+/// fails.
+pub fn level_times(fmm: &HelmholtzFmm<'_, f64>, kind: OperatorKind) -> Vec<Duration> {
+    let levels = fmm.kind_timings().get(kind).levels;
+    let n = fmm.nlevels().min(levels.len());
+    let within = levels[n..].iter().all(Duration::is_zero);
+    levels[..if within { n } else { levels.len() }].to_vec()
 }
