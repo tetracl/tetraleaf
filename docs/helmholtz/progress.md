@@ -7517,5 +7517,5 @@ request, using this template:
 - Decisions: none; no question for sign-off (adopted by the plan's reading, set before the runs).
 - Laplace: not touched (no Laplace file; the Helmholtz modules of tetraleaf-exec, a tables test, the harness).
 - Follow-ups: an Also on CH8.0d (the tables twice per node while the windows fill; each rank's store keeps its share).
-  The debug time of `helmholtz_node` (126 s at opt-level 0) is left for a later trim, as at CH8.0c2a.
+  The debug time of `helmholtz_node` (126 s at opt-level 0): CHA.16, off the list.
 

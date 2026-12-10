@@ -159,7 +159,7 @@ CH4.0g (after CH4.0d1, through its *Needs*); CH6.1i (added at CH2.1d2b, its ques
 CH2.1d3b, its question 3); CH2.1d3c3 (added at CH2.1d3c2, its question 1, signed off 2026-12-03); CH2.3g
 (added at the H2 gate, 2026-12-04); CH2.3h (added at CH2.3f1, its question 3, the user on #302, 2026-12-04: "Q1-4 as recommended"); HR.G; H9 (CH9.1,
 after every other milestone; CH9.0, the dipoles, added at the H1 gate); CHA.4 to CHA.6, CHA.8 to CHA.10, CHA.12,
-CHA.13 and CHA.14 (CHA.6 recommended before CH7.5d).
+CHA.13, CHA.14 and CHA.16 (CHA.6 recommended before CH7.5d).
 
 ## Decisions
 
@@ -1506,3 +1506,8 @@ item is removed only where the task names it.
   both `env.sh` and the M6 read (bump procedure in root `CLAUDE.md`); `run-tests-kernels` type-checks validate and bench with
   `cpu`; `check_defaults` also at 100 + 10i, 60 + 300i and Yukawa κD = 300, each shown to reach its setting on NEON and under
   x86's leaf size and costs. Signed off 2026-12-08 at the plan (the user: "1.99.0 (Recommended)").
+- [ ] **CHA.16 `helmholtz_node`'s debug time.** Added at CH8.0c2b: the executable's one-rank debug run (opt-level 0) took
+  42.4 s at CH8.0b, 70.4 s at CH8.0c1, 94.7 s at CH8.0c2a and 126.2 s at CH8.0c2b (the M6, load 3–4), each task adding a
+  run per diagonal case, above tetraleaf-exec's minute (8 s at opt-level 1 in CI). *Done when:* the debug run under a
+  minute on the M6 with every check kept (a smaller diagonal scenario, shared runs between the checks, or the larger cases
+  behind the debug budgets of `tests/mpi_exec.rs`), the checks' coverage named before and after. *Needs:* none.
