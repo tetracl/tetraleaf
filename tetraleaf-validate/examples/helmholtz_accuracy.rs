@@ -303,7 +303,9 @@
 //! the first at one kD (another thread count or M2L) builds warm: its build time is not the cold
 //! one's. With it, or with `--levels`, a table "RCR tables by level" has a row per run and level (`Row::table_levels`): k̂_l, p_l and q_l, the parts built and reused, the
 //! built parts' thread-seconds and the level's MB, and per run the store's MB after the
-//! operator's build, with its eviction (`Row::table_store_bytes`). A table "M2L
+//! operator's build, with its eviction (`Row::table_store_bytes`); each the largest rank's, so under
+//! `--node-tables node` (Helmholtz CH8.0c3) the parts built and reused are the largest rank's share
+//! and the MB the node's one copy (its leader's window). A table "M2L
 //! tables by level" (Helmholtz CH2.2b3b) has the same columns and a "family" (`waves`,
 //! `matrices`, `diagonal`; `Row::family_tables`) for each family's levels with a part, built or
 //! reused; its k̂_l, p and q are the level's (the RCR tables'), its "store MB" the store's after

@@ -128,9 +128,11 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
   still are (they bound each rank's own buffers; CH8.0b).
 - Tables per node (CH8.0b, `node_tables.rs`; `docs/design/node-tables.md`): under
   `NodeTables::PerNode` the matrix families' tables (and since CH8.0c1 the diagonal form's transfer
-  functions and conversions, its levels chosen on every rank by `diagonal::choose`) are built by
+  functions and conversions, its levels chosen on every rank by `diagonal::choose`; since CH8.0c3
+  the RCR tables) are built by
   the node's leader alone (the diagonal form's, since CH8.0c2b, by every rank of the node a share,
-  through two `NodeBuffer`s, the leader's fill a measurement setting) and read
+  through two `NodeBuffer`s, the leader's fill a measurement setting; the RCR tables' by every rank
+  a share of their parts, through one, with no leader's fill) and read
   from `tetraleaf-node` windows, the per-rank build's bits; every window is made on every rank of
   the node in one order (the levels agreed), held through an owned read guard for the tables' life,
   and freed when the FMM drops (a collective over the node). Never clone a table into a rayon worker
@@ -242,7 +244,7 @@ module docs `helmholtz::operator` unless named):
   `check_yukawa_auto_waves`, `check_yukawa_near_costs`, `check_yukawa_v_chosen`.
 - Table store (CH2.2a, b1, b2, b3a, CH2.2c): "The table store"; `tests/helmholtz/build.rs`,
   `check_table_store`, `check_m2l_tables`, `check_diagonal_store`, `check_m2l_store`.
-- Tables per node (CH8.0b; the diagonal form's CH8.0c1, filled in parallel CH8.0c2b; its source signatures CH8.0c2a): `helmholtz::fmm`,
+- Tables per node (CH8.0b; the diagonal form's CH8.0c1, filled in parallel CH8.0c2b; its source signatures CH8.0c2a; the RCR tables CH8.0c3): `helmholtz::fmm`,
   "Tables per node"; `node_tables.rs`, `node_signatures.rs`; `tests/helmholtz_node.rs` (its own MPI
   executable, `check_signatures`), `tests/helmholtz/diagonal.rs`' `the_conversions_once_per_node` and
   `the_signatures_once_per_node`.

@@ -1,5 +1,5 @@
-//! The matrix M2L families' tables (Helmholtz CH8.0b) and the diagonal form's (CH8.0c1) one copy per
-//! node (`docs/design/node-tables.md`):
+//! The matrix M2L families' tables (Helmholtz CH8.0b), the diagonal form's (CH8.0c1) and the RCR
+//! tables (CH8.0c3) one copy per node (`docs/design/node-tables.md`):
 //! its own executable, small enough to run at 40 ranks per node on Kathleen, whose one test
 //! initialises MPI at `Threading::Funneled`, over the scenarios of `helmholtz_common/`.
 //!
@@ -46,6 +46,12 @@
 //! output bit for bit, every class built once over the node's ranks, by more than one rank where the
 //! node has several (`check_fill`); and with a table store per rank, built twice, the second build
 //! takes each rank's share from its store, bit for bit (`check_fill_store`).
+//!
+//! The RCR tables per node (Helmholtz CH8.0c3, every per-node run): the same bytes, on the leader the
+//! node's copy and on the other ranks none, every part built once over the node's ranks and by more
+//! than one rank where the node has several (`check_rcr`); a case of Rotation alone on the kD = 1
+//! cube with its M2L blocks stored on two levels or more; and with a table store per rank, the second
+//! build takes each rank's share of the RCR parts from its store (`check_fill_store`).
 //!
 //! Ranks that set `node_tables` differently all fail the build with `HelmholtzFmmError::NodeTables`,
 //! and under `PerNode` so do ranks that differ in `signatures_per_rank`, the signature budget or
@@ -120,6 +126,14 @@ struct Run {
     /// (Helmholtz CH8.0c2b: per node each rank's share, or the leader's all).
     diagonal_built: u64,
     diagonal_reused: u64,
+    /// The RCR tables (Helmholtz CH8.0c3): their bytes, those this rank allocated, the parts this
+    /// rank built and took from its store (per node each rank's share), and the levels that store
+    /// their M2L y-blocks.
+    rcr_bytes: usize,
+    rcr_on_rank: usize,
+    rcr_built: u64,
+    rcr_reused: u64,
+    rcr_block_levels: usize,
 }
 
 /// The diagonal form's scenario (Helmholtz CH8.0c1; `helmholtz_m2l`'s first diagonal scenario): the cube
@@ -235,6 +249,13 @@ fn run_at<T: SimdScalar + Equivalence + Default>(
             .iter()
             .map(|l| l.reused as u64)
             .sum(),
+        rcr_bytes: op.tables().bytes(),
+        rcr_on_rank: op.tables().bytes_on_rank(),
+        rcr_built: op.table_build().built() as u64,
+        rcr_reused: op.table_build().reused() as u64,
+        rcr_block_levels: (0..fmm.nlevels())
+            .filter(|&l| op.tables().m2l_blocks_stored(l))
+            .count(),
     };
     // The FMM, and with it the node's windows, dropped here on every rank alike.
     drop(fmm);
@@ -273,6 +294,7 @@ fn check_case<T: SimdScalar + Equivalence + Default>(
         private.diagonal.iter().flatten().count() >= min_levels
     } else {
         private.m2l.iter().filter(|m| family.contains(m)).count() >= min_levels
+            && (!family.contains(&HelmholtzM2l::Rotation) || private.rcr_block_levels >= min_levels)
     };
     let bits = shared.bits == private.bits;
     let levels = shared.m2l == private.m2l
@@ -297,6 +319,8 @@ fn check_case<T: SimdScalar + Equivalence + Default>(
         shared.transforms
     };
     let on_rank = shared.bytes_on_rank == own;
+    // The RCR tables once per node (Helmholtz CH8.0c3).
+    let (rcr, (rcr_parts, rcr_most)) = check_rcr(&shared, &private, node);
     // The source signatures once per node (Helmholtz CH8.0c2a): the diagonal cases only.
     let signatures = family.is_empty().then(|| {
         let per_rank = run_at::<T>(
@@ -324,6 +348,7 @@ fn check_case<T: SimdScalar + Equivalence + Default>(
         && reported
         && on_rank
         && diagonal
+        && rcr
         && signatures.as_ref().is_none_or(|(ok, _)| *ok)
         && fill.as_ref().is_none_or(|(ok, _)| *ok);
     if !ok {
@@ -350,6 +375,14 @@ fn check_case<T: SimdScalar + Equivalence + Default>(
     );
     if let Some(output) = &shared.output {
         check_one_rank(name, &shared_builder, &inputs, kind, output, comm);
+    }
+    if comm.rank() == 0 {
+        println!(
+            "{name}: the RCR tables per node bit for bit per rank: {:.1} MB, rank 0's node built \
+             {rcr_parts} parts, at most {rcr_most} on one rank; M2L blocks stored on {} levels",
+            shared.rcr_bytes as f64 / 1e6,
+            shared.rcr_block_levels
+        );
     }
     if let Some((_, (built, most))) = fill
         && comm.rank() == 0
@@ -384,6 +417,49 @@ fn check_case<T: SimdScalar + Equivalence + Default>(
             start.elapsed().as_secs_f64()
         );
     }
+}
+
+/// The RCR tables once per node (Helmholtz CH8.0c3) on any case: the same bytes per node and per
+/// rank, on the leader the node's copy and on the other ranks none, per rank all of them; over the
+/// node's ranks the parts built or taken from a store are the per-rank build's parts (each once),
+/// and with two or more ranks per node and two or more parts no rank built them all. Whether all
+/// hold (agreed by the caller), and the node's (parts, the most on one rank) for the record.
+fn check_rcr(shared: &Run, private: &Run, node: &Node) -> (bool, (u64, u64)) {
+    let reduce = |value: u64, op: SystemOperation| {
+        let mut total = 0u64;
+        node.communicator().all_reduce_into(&value, &mut total, op);
+        total
+    };
+    let mine = shared.rcr_built + shared.rcr_reused;
+    let parts = reduce(mine, SystemOperation::sum());
+    let most = reduce(mine, SystemOperation::max());
+    let per_rank = private.rcr_built + private.rcr_reused;
+    let ok = shared.rcr_bytes == private.rcr_bytes
+        && private.rcr_bytes > 0
+        && private.rcr_on_rank == private.rcr_bytes
+        && shared.rcr_on_rank
+            == if node.is_leader() {
+                shared.rcr_bytes
+            } else {
+                0
+            }
+        && shared.rcr_block_levels == private.rcr_block_levels
+        && parts == per_rank
+        && (node.size() == 1 || per_rank < 2 || most < parts);
+    if !ok {
+        eprintln!(
+            "node rank {}: the RCR tables per node: bytes {} / {} (on rank {} / {}), parts {mine} \
+             (node {parts}, at most {most}) against {per_rank} per rank, block levels {} / {}",
+            node.rank(),
+            shared.rcr_bytes,
+            private.rcr_bytes,
+            shared.rcr_on_rank,
+            private.rcr_on_rank,
+            shared.rcr_block_levels,
+            private.rcr_block_levels
+        );
+    }
+    (ok, (parts, most))
 }
 
 /// The source signatures once per node (Helmholtz CH8.0c2a) on a diagonal case: the per-node run
@@ -507,18 +583,29 @@ fn check_fill_store(scenario: &Scenario, builder: HelmholtzFmmBuilder, comm: &Si
         && first.diagonal.iter().flatten().count() > 0
         && first.diagonal_built == storeless.diagonal_built
         && second.diagonal_built == 0
-        && second.diagonal_reused == first.diagonal_built;
+        && second.diagonal_reused == first.diagonal_built
+        // The RCR tables' share (Helmholtz CH8.0c3): every part of the second build from the store.
+        && first.rcr_built + first.rcr_reused == storeless.rcr_built + storeless.rcr_reused
+        && first.rcr_built > 0
+        && second.rcr_built == 0
+        && second.rcr_reused == first.rcr_built + first.rcr_reused;
     if !ok {
         eprintln!(
             "rank {}: the parallel fill with a store: bits {} / {}, built {} then {} (reused {}), \
-             storeless {}",
+             storeless {}; RCR built {} + {} then {} + {}, storeless {} + {}",
             comm.rank(),
             first.bits == storeless.bits,
             second.bits == storeless.bits,
             first.diagonal_built,
             second.diagonal_built,
             second.diagonal_reused,
-            storeless.diagonal_built
+            storeless.diagonal_built,
+            first.rcr_built,
+            first.rcr_reused,
+            second.rcr_built,
+            second.rcr_reused,
+            storeless.rcr_built,
+            storeless.rcr_reused
         );
     }
     assert!(
@@ -865,6 +952,16 @@ fn helmholtz_node() {
         &cube,
         builder(&cube).m2l(Dense).threads(2),
         &[Dense],
+        2,
+        &node,
+        &comm,
+    );
+    // The RCR tables alone on every level from 2, their M2L blocks stored (Helmholtz CH8.0c3).
+    check_case::<f64>(
+        "cube kD = 1, Rotation (the RCR tables, M2L blocks stored)",
+        &cube,
+        builder(&cube),
+        &[HelmholtzM2l::Rotation],
         2,
         &node,
         &comm,
