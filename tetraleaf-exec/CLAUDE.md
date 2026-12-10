@@ -208,6 +208,8 @@ module docs `helmholtz::operator` unless named):
 - Operator, levels and units (CH3.1a): "Levels and units", "Operators"; `tests/helmholtz/operator.rs`.
 - The FMM, its build steps and timings (CH3.1b, CH4.0h): `helmholtz::fmm`; "The tables' build";
   `check_build_timings`, `tests/helmholtz/build.rs`.
+- The multipole exchange routed by node (CHA.7b; `HelmholtzFmmBuilder::multipole_routing`, Laplace's tree and
+  node, `exchange_traffic` one function with `Fmm`'s): `helmholtz::fmm`, "Build"; `check_routing`.
 - Dense, Classes, Batched (CH3.2a–c): "M2L"; `tests/helmholtz/dense.rs`, `check_tables`.
 - Auto, its crossover and sparse-level term (CH3.2d, CH4.0): "M2L"; `check_auto`, `check_batched_term`.
 - Exponential M2L, chunks, timings, reach, split, Auto's waves, raised degrees (CH6.1d, CH6.1e,

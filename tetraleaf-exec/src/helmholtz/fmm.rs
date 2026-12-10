@@ -1536,6 +1536,7 @@ impl HelmholtzFmmBuilder {
             returned_output: vec![T::zero(); output_values * points.targets.nsent()],
             points,
             ranks_per_node: agreed.ranks_per_node,
+            node_id: agreed.node_id,
             node_tables: self.node_tables,
             empty_boxes: self.empty_boxes,
             near_v: self.near_v,
@@ -1726,6 +1727,8 @@ where
     points: Points,
     /// The largest number of ranks on one node, agreed at build.
     ranks_per_node: usize,
+    /// This rank's node as the multipole exchange took it (Helmholtz CHA.7b).
+    node_id: usize,
     /// Where the matrix M2L families' tables live (Helmholtz CH8.0b).
     node_tables: NodeTables,
     /// Whether the plan has the empty-box rule.
@@ -1982,6 +1985,14 @@ where
     /// counts.
     pub fn exchange_traffic(&self) -> ExchangeTraffic {
         fmm::exchange_traffic(&self.evaluator)
+    }
+
+    /// The node the build handed the multipole exchange's forwarding tree (Helmholtz CHA.7b): the
+    /// rank in the communicator of the first rank of this rank's `split_shared` node. For the
+    /// tests, which check it against their own split.
+    #[doc(hidden)]
+    pub fn multipole_node(&self) -> usize {
+        self.node_id
     }
 
     /// The build's wall time on this rank by step (Helmholtz CH4.0h).

@@ -1402,7 +1402,7 @@ item is removed only where the task names it.
   `HelmholtzFmm::multipole_routing` and `exchange_traffic`, the latter one crate-private function with `Fmm`'s (a report
   function moved, no evaluation code: the user, 2026-12-10, "Share Fmm's body (Recommended)"). Helmholtz only otherwise.
   *Done when:* every routing bit for bit the default's and the one-rank FMM's, the narrow tree forwarding (CI at 2 and
-  4 ranks, the M6 at 6, Kathleen at 2 × 40, where the node split binds); `mpi_exec`'s **multipole routing** unchanged.
+  4 ranks, the M6 at 6, Kathleen at 2 × 40, where the node split binds; forwarding asserted at 4–8 ranks, reported at 80); `mpi_exec`'s **multipole routing** unchanged.
   *Needs:* none. *Machines:* Kathleen.
 - [ ] **CHA.7c One timing wrapper and one operator wrapper.** Split from CHA.7 on 2026-12-10. Review 2026-12-03, L11:
   one per-(level, kind) timing wrapper over any `FmmOperator` (`ExecOperator`'s `KindRecorder` and `delegate!`

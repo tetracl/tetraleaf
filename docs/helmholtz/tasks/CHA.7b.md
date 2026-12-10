@@ -12,7 +12,7 @@ The Helmholtz FMM's multipole exchange routes along the forwarding tree with the
 
 ## Acceptance (roadmap, *Done when*)
 Every routing bit for bit the default's and the one-rank FMM's, the narrow tree forwarding (CI at 2 and 4 ranks, the
-M6 at 6, Kathleen at 2 × 40, where the node split binds); `mpi_exec`'s **multipole routing** unchanged. With
+M6 at 6, Kathleen at 2 × 40, where the node split binds; forwarding asserted at 4–8 ranks, reported at 80); `mpi_exec`'s **multipole routing** unchanged. With
 constraint 1 (an HA task): Laplace's outputs bit for bit, `/verify`'s Laplace protection run.
 
 Checked against the tree as it is now (main at the branch point): `helmholtz/fmm.rs:1487` builds the evaluator with
@@ -31,21 +31,26 @@ Checked against the tree as it is now (main at the branch point): `helmholtz/fmm
 - `tetraleaf-exec/src/helmholtz/fmm.rs`: a field and setter `HelmholtzFmmBuilder::multipole_routing` (default
   `MultipoleRouting::default()`, the tree with `TREE_FAN_OUT`, Laplace's default), the evaluator by
   `Evaluator::with_routing(…, self.multipole_routing, agreed.node_id)`; `HelmholtzFmm::multipole_routing` and
-  `HelmholtzFmm::exchange_traffic`; the module docs ("Build", step 7, and "Several ranks" in a sentence).
+  `HelmholtzFmm::exchange_traffic`; the doc-hidden `HelmholtzFmm::multipole_node` (the node the evaluator was given,
+  for the test; the self-review's finding 1); the module docs ("Build", step 7).
 - `tetraleaf-exec/src/helmholtz/fmm/build.rs`: `Agreed::node_id`, the world rank of the node's first rank, from the
   step's one `split_shared` (no new collective: `Group::translate_rank` is local).
 - `tetraleaf-exec/src/fmm.rs` (Laplace's path; the user, 2026-12-10, "Share Fmm's body (Recommended)"): the body of
   `Fmm::exchange_traffic` moved into a crate-private generic `exchange_traffic(&Evaluator<…>)`, which both FMMs call.
   A report function, no evaluation code; `Fmm::exchange_traffic` returns the same value.
-- `tetraleaf-validate/examples/helmholtz_accuracy.rs`: `--routing direct|tree|tree:F` (the default the library's), for
-  the Kathleen run's checksums. The harness's settings list names it.
+- Not done (a deviation from the plan as first written): a harness flag `--routing` in `helmholtz_accuracy`. The MPI
+  test at 2 × 40 compares the three routings bit for bit and against the one-rank FMM, which a harness run's checksums
+  would only repeat; CH8.2's scaling runs can add it where they report the traffic.
+- `tetraleaf-exec/CLAUDE.md`: a line in the Helmholtz features.
 - Not changed: the setting is not agreed over the ranks (as Laplace's: "Every rank must pass the same routing"; a
   fan-out below 2 is the exchange's `FanOut` error, agreed by the evaluator's build). No public item removed. No
   convention, no dependency, no `tetraleaf-plan` interface change.
 
 ## Tests that prove it
 - `tests/helmholtz_fmm.rs`, a new `check_routing` (the core family): on the cube kD = 1, ε = 10⁻³ (1,500 points,
-  `scenarios()[1]`) and the sphere (the leaf rule), the library's defaults but the tree: `Tree { fan_out: 2 }`,
+  `scenarios()[1]`) and the sphere (the leaf rule), `default_builder`'s settings with 8 points per leaf
+  (`ROUTING_LEAF_POINTS`; at its 32 the cube leaves no box with three readers on 4 ranks, so the narrow tree forwarded
+  nothing, found on the first run at 4 and 6 ranks): `Tree { fan_out: 2 }`,
   the default and `Direct`; each `multipole_routing()` as set; `exchange_traffic().multipole_fan_out ≤ F` under a tree,
   `multipole_forwarded == 0` under `Direct`; the three outputs bit for bit; the narrow tree's one-rank FMM bit for bit
   (`check_one_rank`); at 4–8 ranks the narrow tree forwards something (summed over the ranks; printed at every rank
@@ -74,7 +79,8 @@ split decides the first hops. Decides acceptance at 2 × 40. Correctness only, n
   real one. The output is the same bits; the first hops' messages change on several nodes.
 
 ## Pending runs
-(none yet)
+- Kathleen job 690236, 2 × 40 (`test`): `tools/kathleen/submit.sh --qos=test --nodes=2
+  --export=ALL,MPI_TESTS_ONLY=helmholtz_fmm -- mpi.sbatch 80`; decides the acceptance at 2 × 40.
 
 ## Open questions
 (none)
