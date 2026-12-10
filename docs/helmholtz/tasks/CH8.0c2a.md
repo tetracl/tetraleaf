@@ -154,3 +154,54 @@ Kathleen (Cascade Lake, AVX-512), `tools/kathleen/sync.sh` then `submit.sh` (sou
 - The rayon workers never call MPI: `write` runs on the calling thread and its closure uses the pool inside.
 - Memory: the node's union is at most the level's boxes; on fine diagonal levels the union is about the sum of the ranks'
   sources (little overlap), so per node equals per rank in bytes there, with two barriers per level call more.
+
+## As built (where the plan's names changed)
+- tetraleaf-node: `Node::buffer`, `NodeBuffer<T>` (`write`, `read`, `segment`, `len`, `bytes`, `bytes_on_rank`) and
+  `BufferRead`, in `src/window.rs` (`allocate_buffer`); the buffer holds a duplicate of the node's communicator for its
+  barriers (leaked, not freed, after finalisation); a write counts itself as a guard (`Counted`), so a finalisation
+  during it aborts; a scattered segment is reported as `WindowError::Unshared { misaligned }`. Segments are checked
+  aligned to `align_of::<T>()`, not to `SIGNATURE_ALIGN`'s 64 bytes (speed only, never bits).
+- tetraleaf-exec: the assignment and the buffer in a new private module `helmholtz/node_signatures.rs` (planned in
+  `node_tables.rs`): `signatures_on_node`, `assign` (gather to the leader, owners, scatter back), `node_sources` (the
+  unions for the budget, gathered to each leader and reduced by max), the buffer behind a trait object at the concrete
+  type. The level call's two steps are now functions both stores share (`s2f_blocks`, `targets_pass`), the per-rank
+  path's bits unchanged. `HelmholtzOperator::{with_diagonal_node_sources, diagonal_node_sources, node_signatures,
+  diagonal_node_signature_bytes, diagonal_node_signature_bytes_on_rank, diagonal_node_union}` (public) and
+  `with_node_signatures`, `with_signatures_per_node` (crate); `DiagonalTimes::barriers`. The builder: step 1 agrees
+  `signatures_per_rank`, `pair_calls`, whether a signature budget binds and its value (all under `PerNode`) in its
+  all-reduce and splits the node it keeps in `Agreed::signature_node`; `tables` still splits its own node for the tables
+  (unchanged); the node's signatures attach after the V rule's second plan, their time in `HelmholtzBuildTimings::operator`.
+  Under node signatures the rank's own store of signatures is not sized (`DiagonalSettings::signatures_per_node`; the
+  self-review found it allocated at build first), and no buffer is made where no level reaches the form.
+- tetraleaf-validate: the option is `--signatures rank|node` (planned as `--signatures-per-rank`); `Case::signatures_per_rank`,
+  `Row::{node_signature_bytes, diagonal_barriers}`, the column "M2L"'s `; signatures/node <MB> MB/rank <MB>`, the table
+  "Diagonal M2L"'s last column "barriers s"; `check_node_tables` checks them.
+- Tests: the plan's count "from each rank's own V lists by key" is the operator's own union (the shares over the node sum
+  to it, each rank's at most its per-rank count, `check_signatures`); the plan's budget check is `check_signature_budget`
+  (a budget from a probe's unions that holds every level once per node: kept per node at 1, 2, 4, 6 ranks bit for bit,
+  per rank 1 of 2 levels at 2 ranks per node and 0 at 4 and 6); `check_disagreement` also covers `signatures_per_rank`
+  and the budget under `PerNode` (added at the self-review).
+
+## Results
+Report: `tetraleaf-validate/results/helmholtz-ch8-0c2a.md`.
+- Bit for bit, per node against per rank and `signatures_per_rank` and the one-rank FMM: `helmholtz_node` on the M6 at 1,
+  2, 4, 6 ranks and on Kathleen at 2 nodes × 40 (job 690118, node-c11a-[129,138]; at 40 ranks per node rank 0's node
+  formed 858 signatures where its ranks formed 10,556 per rank). Mutation (every signature read at the reading rank's own
+  segment): both ranks failed at 2 ranks. `node_window` (the buffer) at 1, 2, 4, 6 ranks on the M6 and 2 × 40 on Kathleen
+  (job 690127). After the self-review's fixes `helmholtz_node` again at 1, 2, 4, 6 (M6) and 2 × 40 (job 690126).
+- Kathleen 40 × 1 and 1 × 40 (job 690119, node-c11b-002), W1 at 10⁻⁶, the defaults with `--node-tables node`, A B B A:
+  at kD = 1000 the node's signatures keep levels 2–7 on the form (2–3 back; per rank under the budget 4–7), evaluation
+  12.93 s against 53.41 s per rank (medians of 2; 18.03 s per rank without a budget, 13.99 s at 1 × 40), checksum
+  674f1ef4da0032c2 as 1 × 40 and the run without a budget; the node's buffer 2.4 GB (largest segment 76 MB) against 8 GiB;
+  barriers 1.83 s of the evaluation. At kD = 500 the same levels, 2.58 s against 3.57 s, the same checksum. The
+  acceptance's first branch holds; the barrier question does not arise.
+- Debug time of `helmholtz_node` at one rank, opt-level 0: 94.7 s (CH8.0c1: 70.4 s; a third run per diagonal case and
+  `check_signature_budget`), above tetraleaf-exec's minute, flagged in the PR.
+
+## Pending runs
+None. After the self-review's fixes, at 2 nodes × 40 on Kathleen: `helmholtz_node` job 690126 (node-c11a-[006,095];
+`check_signature_budget` kept 2 levels per node, 0 per rank at 40 ranks per node) and `node_window` job 690127
+(node-c11a-[035-036]), both passed.
+
+## Open questions
+None (the four of the plan signed off above).

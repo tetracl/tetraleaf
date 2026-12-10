@@ -7,15 +7,16 @@ Progress is logged in `docs/helmholtz/progress.md`; each task's plan is
 `docs/helmholtz/tasks/<ID>.md`; each milestone's gate report is
 `docs/helmholtz/gates/<milestone>.md`.
 
-Status (2026-12-09, CH8.0c1): **H1, H2, H3, H4, H5 and H6 closed** (`docs/helmholtz/gates/H1.md`,
+Status (2026-12-10, CH8.0c2a): **H1, H2, H3, H4, H5 and H6 closed** (`docs/helmholtz/gates/H1.md`,
 2026-11-19; `gates/H2.md`, 2026-12-04; `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H5.md`,
 2026-12-08, review `docs/reviews/2026-12-08-H5.md`; `gates/H6.md`, 2026-11-12). H8 (item 21) under way: CH8.0a (the node
-window), CH8.0b (the matrix families' tables per node) and CH8.0c1 (the diagonal form's tables per node, bit for bit, one
-copy per node; no level changed on W1 at 40 × 1, where the coarse levels are bound by their signatures) done; CH8.0c split
-into c1–c3. Next: CH8.0c2 (the coarse signatures per node), CH8.0c3, CH8.0d, CHA.7, CH8.1, CH8.2, H8.G; then H7 (item 22).
+window), CH8.0b (the matrix families' tables per node), CH8.0c1 (the diagonal form's tables per node) and CH8.0c2a (its
+source signatures per node: W1 at kD = 1000 keeps levels 2–3 on the form at 40 × 1, 4.1× faster evaluation) done; CH8.0c2
+split into a–b. Next: CH8.0c2b (the diagonal tables filled in parallel), CH8.0c3, CH8.0d, CHA.7, CH8.1, CH8.2, H8.G; then
+H7 (item 22).
 Eight H4 tasks stay open off the list, and so do CH4.9c, CH6.1i, CH2.3e, CH2.3g, CH2.3h, CH2.1d3d and CH2.1d3c3. The project was renamed tetraleaf on 2026-11-21. HR, H0, H7, H8
 and H9 are open; of H0, CH0.4, CH0.6 and CH0.9
-are done, of H7, CH7.5a–c, and of H8, CH8.0a, CH8.0b and CH8.0c1. The history of this line until H6.G is in
+are done, of H7, CH7.5a–c, and of H8, CH8.0a, CH8.0b, CH8.0c1 and CH8.0c2a. The history of this line until H6.G is in
 `progress.md` and in this file's history (`git show 4b5b37f:docs/helmholtz/roadmap.md`); until H1.G
 in `git show 8475009:docs/helmholtz/roadmap.md`; until the H4 gate in `git show
 4d28d41:docs/helmholtz/roadmap.md`; until its second run in `git show 03bc2bd:docs/helmholtz/roadmap.md`;
@@ -27,7 +28,7 @@ until CH4.9a2b in `git show 9401720:docs/helmholtz/roadmap.md`; until CH4.9b1 in
 c2ccf51:docs/helmholtz/roadmap.md`; until CH4.9b2 in `git show 2a65aa1:docs/helmholtz/roadmap.md`;
 until CH2.1a in `git show 72bcf40:docs/helmholtz/roadmap.md`; until CH2.1b in `git show
 2413c5b:docs/helmholtz/roadmap.md`; until CH2.1c in `git show b8d37fc:docs/helmholtz/roadmap.md`; until CH2.1e in `git show
-4f8027d:docs/helmholtz/roadmap.md`; until CH2.2a in `git show 49208e4:docs/helmholtz/roadmap.md`; until CH2.2b1 in `git show 63a7a4f:docs/helmholtz/roadmap.md`; until CH2.2b2 in `git show f47d676:docs/helmholtz/roadmap.md`; until CH2.2b3a in `git show 98ca266:docs/helmholtz/roadmap.md`; until CH2.2b3b in `git show 40814db:docs/helmholtz/roadmap.md`; until CH2.2c in `git show 394d928:docs/helmholtz/roadmap.md`; until CH2.3a in `git show 147fb28:docs/helmholtz/roadmap.md`; until CH2.3b in `git show 2f38ccf:docs/helmholtz/roadmap.md`; until CH2.1d2 in `git show db87412:docs/helmholtz/roadmap.md`; until CH2.1d3b in `git show 2d79dff:docs/helmholtz/roadmap.md`; until CH2.1d3c1 in `git show 81bd0c6:docs/helmholtz/roadmap.md`; until CH2.1d3c2 in `git show 78368d2:docs/helmholtz/roadmap.md`; until CH2.5 in `git show 3991d9d5:docs/helmholtz/roadmap.md`; until H2.G in `git show 719be362:docs/helmholtz/roadmap.md`; until CHA.9a1 in `git show 31163a28:docs/helmholtz/roadmap.md`; until CHA.9a2 in `git show 340c8665:docs/helmholtz/roadmap.md`; until CHA.9a3 in `git show c5331c30:docs/helmholtz/roadmap.md`; until CHA.8a in `git show f36be06c:docs/helmholtz/roadmap.md`; until CH2.3f1 in `git show 7b0c8156:docs/helmholtz/roadmap.md`; until CH5.1a in `git show 6fa469bf:docs/helmholtz/roadmap.md`; until CH5.1c1 in `git show 49ca355b:docs/helmholtz/roadmap.md`; until CH5.1c2 in `git show 1b4208ab:docs/helmholtz/roadmap.md`; until CH5.3 in `git show c4b8e7d2:docs/helmholtz/roadmap.md`; until the H5 gate in `git show 4c1d3422:docs/helmholtz/roadmap.md`; until CH5.4b2 in `git show 989f3bb1:docs/helmholtz/roadmap.md`; until the H5 gate's second run in `git show 3b4a1554:docs/helmholtz/roadmap.md`; until CHA.15 in `git show 6b26aff1:docs/helmholtz/roadmap.md`; until CHA.7a1 in `git show a158ea44:docs/helmholtz/roadmap.md`; until CHA.7a2 in `git show 5374aed2:docs/helmholtz/roadmap.md`; until CH8.0a in `git show 993fe2de:docs/helmholtz/roadmap.md`; until CH8.0b in `git show 0b4882f4:docs/helmholtz/roadmap.md`; until CH8.0c1 in `git show 65f8401e:docs/helmholtz/roadmap.md`.
+4f8027d:docs/helmholtz/roadmap.md`; until CH2.2a in `git show 49208e4:docs/helmholtz/roadmap.md`; until CH2.2b1 in `git show 63a7a4f:docs/helmholtz/roadmap.md`; until CH2.2b2 in `git show f47d676:docs/helmholtz/roadmap.md`; until CH2.2b3a in `git show 98ca266:docs/helmholtz/roadmap.md`; until CH2.2b3b in `git show 40814db:docs/helmholtz/roadmap.md`; until CH2.2c in `git show 394d928:docs/helmholtz/roadmap.md`; until CH2.3a in `git show 147fb28:docs/helmholtz/roadmap.md`; until CH2.3b in `git show 2f38ccf:docs/helmholtz/roadmap.md`; until CH2.1d2 in `git show db87412:docs/helmholtz/roadmap.md`; until CH2.1d3b in `git show 2d79dff:docs/helmholtz/roadmap.md`; until CH2.1d3c1 in `git show 81bd0c6:docs/helmholtz/roadmap.md`; until CH2.1d3c2 in `git show 78368d2:docs/helmholtz/roadmap.md`; until CH2.5 in `git show 3991d9d5:docs/helmholtz/roadmap.md`; until H2.G in `git show 719be362:docs/helmholtz/roadmap.md`; until CHA.9a1 in `git show 31163a28:docs/helmholtz/roadmap.md`; until CHA.9a2 in `git show 340c8665:docs/helmholtz/roadmap.md`; until CHA.9a3 in `git show c5331c30:docs/helmholtz/roadmap.md`; until CHA.8a in `git show f36be06c:docs/helmholtz/roadmap.md`; until CH2.3f1 in `git show 7b0c8156:docs/helmholtz/roadmap.md`; until CH5.1a in `git show 6fa469bf:docs/helmholtz/roadmap.md`; until CH5.1c1 in `git show 49ca355b:docs/helmholtz/roadmap.md`; until CH5.1c2 in `git show 1b4208ab:docs/helmholtz/roadmap.md`; until CH5.3 in `git show c4b8e7d2:docs/helmholtz/roadmap.md`; until the H5 gate in `git show 4c1d3422:docs/helmholtz/roadmap.md`; until CH5.4b2 in `git show 989f3bb1:docs/helmholtz/roadmap.md`; until the H5 gate's second run in `git show 3b4a1554:docs/helmholtz/roadmap.md`; until CHA.15 in `git show 6b26aff1:docs/helmholtz/roadmap.md`; until CHA.7a1 in `git show a158ea44:docs/helmholtz/roadmap.md`; until CHA.7a2 in `git show 5374aed2:docs/helmholtz/roadmap.md`; until CH8.0a in `git show 993fe2de:docs/helmholtz/roadmap.md`; until CH8.0b in `git show 0b4882f4:docs/helmholtz/roadmap.md`; until CH8.0c1 in `git show 65f8401e:docs/helmholtz/roadmap.md`; until CH8.0c2a in `git show 230d1943:docs/helmholtz/roadmap.md`.
 
 ## How `/next-task` reads this file
 
@@ -1207,18 +1208,12 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   levels 2–3 bound by the signatures (CH8.0c2). Report `tetraleaf-validate/results/helmholtz-ch8-0c1.md`; record
   `docs/helmholtz/tasks/CH8.0c1.md`. Split from CH8.0c on 2026-12-09 (the user: "c1 diag, c2 sigs, c3 RCR (Recommended)");
   signed off at its plan: "node depends on num-complex (Recommended)", "Once per node (Recommended)".
-- [ ] **CH8.0c2a The coarse levels' signatures per node.** Split from CH8.0c2 on 2026-12-09 (the user: "c2a sigs, c2b
-  fill (Recommended)"). Under `NodeTables::PerNode` every diagonal level's source signatures formed once per node: the
-  node's union of the sources with a diagonal pair, by key, each formed by one rank of the node that holds its multipole
-  (balanced by count, fixed at build from the final plan), in a writable window of `tetraleaf-node` (`NodeBuffer`: each
-  rank's own segment, a collective write of two barriers, reads through a borrowed counted guard; the user: "NodeBuffer as
-  proposed (Recommended)"), a doc-hidden setting keeping them per rank for the measurement (the user: "Every diag level,
-  balanced (Recommended)"); a level takes the form where its conversions and the node's signatures fit the signature budget
-  per node undivided and the rank's own scratch its share (the user: "Conversions + sigs per node (Recommended)").
-  *Done when:* as CH8.0b's (bit for bit at 1, 2 and 4 ranks in CI and at 40 ranks per node on Kathleen), and the form kept
-  on W1 at kD = 1000's levels 2–3 at 40 × 1 (bound by the signatures' scratch), or the report shows the per-evaluation
-  barrier costs more than the form saves there and the signatures stay per rank, as a question for sign-off.
-  *Needs:* CH8.0c1. *Machines:* Kathleen.
+- [x] **CH8.0c2a The coarse levels' signatures per node.** The diagonal form's source signatures once per node under
+  `NodeTables::PerNode` (`tetraleaf-node`'s writable `NodeBuffer`), bit for bit at 1–6 ranks (M6) and 2 × 40 (Kathleen
+  690118); at 40 × 1 on W1 at kD = 1000, 10⁻⁶, levels 2–3 back on the form, 12.9 s per evaluation against 53.4 s per rank
+  (job 690119). Report `tetraleaf-validate/results/helmholtz-ch8-0c2a.md`; record `docs/helmholtz/tasks/CH8.0c2a.md`.
+  Split from CH8.0c2 on 2026-12-09 (the user: "c2a sigs, c2b fill (Recommended)"); signed off at its plan: "NodeBuffer as
+  proposed (Recommended)", "Every diag level, balanced (Recommended)", "Conversions + sigs per node (Recommended)".
 - [ ] **CH8.0c2b The diagonal tables filled in parallel on the node.** The diagonal tables of CH8.0c1 filled by the
   node's ranks in parallel with CH8.0c2a's window type (each a share of the (class, ring) parts; the leader alone builds
   them serially, about 10 s at 40 × 1 on Kathleen, CH4.3b2c §8), measured, adopted or left with the reason. *Done when:*
@@ -1238,7 +1233,8 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   settings and cases where they bind (`--m2l batched` and `dense`, W3, and Auto where it takes Batched, as the sphere at
   kD = 30 on AVX-512), and the default proposed weighs each family's window by where the defaults run it. Also (CH8.0c1):
   with a table store the leader keeps its private diagonal tables in the store beside the window (about twice the bytes it
-  reports); the resident memory shows it. *Needs:* CH8.0c1, CH8.0c2a, CH8.0c2b, CH8.0c3. *Machines:* Kathleen, locust. *Sign-off:* the default.
+  reports); the resident memory shows it. Also (CH8.0c2a): the node's buffer of source signatures (2.4 GB at kD = 1000, 40 × 1 on
+  W1), in the resident memory per node, and the evaluation with and without it (`--signatures rank|node`). *Needs:* CH8.0c1, CH8.0c2a, CH8.0c2b, CH8.0c3. *Machines:* Kathleen, locust. *Sign-off:* the default.
 - [ ] **CH8.1 Byte cap for the replicated top; exchange of the high-frequency levels.**
   *Done when:* bit for bit the one-rank output on P ranks; memory per rank and per node
   bounded. *Needs:* CH4.4, CHA.7. *Machines:* Kathleen.

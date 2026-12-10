@@ -27,6 +27,11 @@
 //! diagonal level, on every rank of the node in one order: the levels with the form are agreed, and
 //! the evaluator calls every level's M2L on every rank. The buffer is freed when the operator drops,
 //! a collective over the node, as the tables' windows.
+//!
+//! The buffer's checks are agreed over the node (`tetraleaf_node::WindowError`): an MPI that cannot
+//! share it as one slice panics on every rank of the node alike, at build. The signature budget
+//! is a check per level (`DiagonalSettings::fits`); the buffer holds each rank's largest share over
+//! the levels, which over the node may exceed the largest level's union.
 
 use std::any::{Any, TypeId};
 

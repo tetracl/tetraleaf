@@ -31,10 +31,15 @@ what it formed per rank.
 | M6 | 4 | 1,102 / 2,700 | passed |
 | M6 | 6 | 1,102 / 4,082 | passed |
 | Kathleen, job 690118 (node-c11a-[129,138]) | 2 × 40 | 858 / 10,556 | passed (157.8 s) |
+| Kathleen, job 690126 (node-c11a-[006,095]), after the self-review's fixes | 2 × 40 | as 690118 | passed (156.0 s) |
 
 A mutation (every signature read at the reading rank's own segment rather than its owner's) failed both ranks at 2 ranks
 on the M6. `tetraleaf-node`'s `node_window` (the buffer: segments of different lengths, one empty, written three times
-and read back by every rank) passed at 1, 2, 4 and 6 ranks on the M6.
+and read back by every rank) passed at 1, 2, 4 and 6 ranks on the M6 and at 2 × 40 on Kathleen (job 690127).
+
+The budget (`check_signature_budget`, added at the self-review): a signature budget, from a probe's node unions, that holds
+both diagonal levels once per node keeps both per node at every number of ranks per node, bit for bit the probe; per rank
+(`signatures_per_rank`) the same budget keeps 1 of the 2 at 2 ranks per node and none at 4, 6 (M6) and 40 (job 690126).
 
 ## 3. Kathleen, W1 at 40 × 1 and 1 × 40
 

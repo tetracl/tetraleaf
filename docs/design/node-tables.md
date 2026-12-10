@@ -135,7 +135,13 @@ the per-rank signatures' bit for bit. The budget ("Conversions + sigs per node (
 where its conversions plus the node's union of its V sources' signatures (the largest union over the nodes, counted at
 build by a gather of keys to each leader) fit the signature budget per node undivided, and the threads' scratch and the
 floor of accumulators fit the rank's share; the rank holds no source signature of its own. The levels then no longer
-depend on the ranks per node through the signatures. Measured in `tetraleaf-validate/results/helmholtz-ch8-0c2a.md`.
+depend on the ranks per node through a per-rank share of the signatures, only through which ranks share a node (the
+union is larger at 1 × 40 than at 40 × 1, and always at most the ranks' sum). The budget is a check per level: the buffer
+holds each rank's largest share over the levels, which over the node may exceed the largest level's union (bounded by
+the sum over the levels' unions), and the union counts every V source, not only those with a diagonal pair. Under
+`PerNode` the settings that decide the signatures (`signatures_per_rank`, `pair_calls`, the signature budget) are agreed
+in the build's first step. A buffer that MPI cannot share as one slice (`WindowError::Unshared`, agreed over the node)
+panics on every rank of the node. Measured in `tetraleaf-validate/results/helmholtz-ch8-0c2a.md`.
 
 ## 8. Laplace
 
