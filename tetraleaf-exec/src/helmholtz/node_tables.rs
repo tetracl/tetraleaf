@@ -14,8 +14,8 @@
 //! chooses the levels and their classes alike (`diagonal::choose`, from agreed inputs), the node's
 //! ranks build the chosen levels (each a share since CH8.0c2b, "The parallel fill"), one window of
 //! complex values holds every level's classes' transfer functions and one of real values the distinct
-//! conversions (by degree and power scale), and every rank makes its levels from them (`DiagonalM2l::from_shared`, `Conversions::from_shared`), with the
-//! φ step's plans its own.
+//! conversions (by degree and power scale), and every rank makes its levels from them
+//! (`DiagonalM2l::from_shared`, `Conversions::from_shared`), with the φ step's plans its own.
 //!
 //! # The parallel fill
 //!
@@ -34,7 +34,8 @@
 //! are its bits. The node holds the tables twice while the windows are filled (the buffers and the
 //! windows); the ranks' own copies are dropped before. With a store, each rank's store holds its share.
 //! The level reports count this rank's units (a conversion on its key's first level), so their sum
-//! over the node is every class once and every distinct conversion once.
+//! over the node is every class once and every distinct conversion once; their bytes are the share's,
+//! and each rank's include the offsets' maps, so the node's sum counts the maps once per rank.
 //!
 //! # Collectives
 //!
@@ -46,7 +47,7 @@
 //! once more before the window and panics on every rank alike if they differ. A table holds its
 //! window's values through an owned read guard (`tetraleaf_node::SharedRead`) for its whole life, so a
 //! `MPI_Finalize` with such an operator alive aborts the process: drop the FMM before the universe.
-//! The parallel fill's two buffers (below) are made, written once and dropped inside
+//! The parallel fill's two buffers (above) are made, written once and dropped inside
 //! [`diagonal_per_node`], in the same order on every rank of the node, and each rank's build of its
 //! share runs before them and must not panic (its inputs are agreed; its lengths are checked and
 //! agreed before the first buffer).
@@ -83,8 +84,9 @@ pub enum NodeTables {
     /// Every rank builds and holds its own copy (the default; the behaviour before CH8.0b).
     #[default]
     PerRank,
-    /// One copy per node, in a window of MPI's shared memory that the node's first rank builds and
-    /// every rank of the node reads (module documentation of `helmholtz::fmm`, "Tables per node").
+    /// One copy per node, in a window of MPI's shared memory that the node's first rank builds (the
+    /// diagonal form's every rank of the node a share, Helmholtz CH8.0c2b) and every rank of the node
+    /// reads (module documentation of `helmholtz::fmm`, "Tables per node").
     PerNode,
 }
 
@@ -418,7 +420,8 @@ impl DiagonalLayout {
 /// module documentation, "The parallel fill"): longest processing time first, the units by
 /// decreasing values (ties in unit order), each to the rank with the fewest values so far (ties to
 /// the lower rank). A function of its arguments alone, so every rank of the node assigns alike; each
-/// rank's load is at most the mean plus the largest unit.
+/// rank's load is at most the mean plus the largest unit, and with units of positive values no rank is
+/// left empty unless the units are fewer than the ranks.
 fn assign_units(values: &[usize], ranks: usize) -> Vec<usize> {
     let mut order: Vec<usize> = (0..values.len()).collect();
     order.sort_by_key(|&i| (std::cmp::Reverse(values[i]), i));

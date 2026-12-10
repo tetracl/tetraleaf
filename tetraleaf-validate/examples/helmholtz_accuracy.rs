@@ -71,7 +71,9 @@
 //!   (`--levels`) a column "barriers s". `--diagonal-fill leader|node` (Helmholtz CH8.0c2b): under
 //!   `--node-tables node` the diagonal form's tables built by every rank of the node a share (`node`,
 //!   the library's) or by the node's leader alone (`leader`, a measurement setting); the table "Build"'s
-//!   column "diagonal tables" is the slowest rank's wall time either way. Also (Helmholtz
+//!   column "diagonal tables" is the slowest rank's wall time either way, and the table "Diagonal M2L"'s
+//!   "transfer build s" and "conversions build s" the largest rank's build on the level: its share
+//!   under `node`, the whole level's under `leader`. Also (Helmholtz
 //!   CH3.2d) `auto`, the rule per level at the rule's crossover, `auto:<d>` at the crossover
 //!   d, and `sweep`: Auto at every crossover that chooses differently, from Batched on every
 //!   level that fits (crossover ∞) down to Rotation on every level (one below the smallest

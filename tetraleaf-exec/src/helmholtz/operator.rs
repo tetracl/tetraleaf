@@ -1700,8 +1700,8 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
     /// conversions; Helmholtz CH8.0c1) one copy per node (`NodeTables::PerNode`): `node`'s leader
     /// builds them (the diagonal form's every rank of the node a share, Helmholtz CH8.0c2b, unless
     /// [`with_diagonal_tables_by_leader`](Self::with_diagonal_tables_by_leader)), in one window of MPI's
-    /// shared memory per family (two for the diagonal form), and every rank of the node reads them. The tables are the private build's bit for bit, so is every output. Collective over
-    /// `node`: every rank of the node calls it with the same settings. The operator's drop is then
+    /// shared memory per family (two for the diagonal form), and every rank of the node reads them.
+    /// The tables are the private build's bit for bit, so is every output. Collective over `node`: every rank of the node calls it with the same settings. The operator's drop is then
     /// collective over the node too (it frees the windows), on the thread that calls MPI; drop it
     /// before the MPI universe (with the operator alive, `MPI_Finalize` aborts the process). A
     /// setter that changes the tables later builds them on each rank again, privately, and drops the

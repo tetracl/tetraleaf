@@ -78,8 +78,8 @@
 //! so the levels no longer depend on them (the user, 2026-12-09, at CH8.0b's plan). The diagonal
 //! form's tables (each level's transfer functions and conversions) are one copy per node too
 //! (Helmholtz CH8.0c1), built by the node's ranks each a share (Helmholtz CH8.0c2b; the leader alone
-//! under the doc-hidden measurement setting `diagonal_tables_by_leader`), and a level's conversions are counted once per node in the form's scratch
-//! check, against the [`diagonal_budget`](HelmholtzFmmBuilder::diagonal_budget) undivided, the rest
+//! under the doc-hidden measurement setting `diagonal_tables_by_leader`), and a level's conversions
+//! are counted once per node in the form's scratch check, against the [`diagonal_budget`](HelmholtzFmmBuilder::diagonal_budget) undivided, the rest
 //! of its scratch against the rank's share (the user, 2026-12-09, at CH8.0c1's plan: "Once per node
 //! (Recommended)"). The diagonal form's source signatures are formed once per node too (Helmholtz
 //! CH8.0c2a; `docs/design/node-tables.md` §7): each source with a diagonal pair on the node is
