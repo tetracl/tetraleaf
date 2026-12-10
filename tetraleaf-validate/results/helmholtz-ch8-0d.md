@@ -66,6 +66,8 @@ share): peak and at the end of the third evaluation. "same" or "other" levels: w
 | 40 × 1 | 1000 | node, signatures per rank | 15.6 | 45.39 | 45.24 | 126.5 | 0.87 (node ÷ this) | other (as per rank) |
 | 40 × 1 | 100 | `--m2l batched` rank / node | 0.49 | 1.556 / 1.278 | 1.556 / 1.112 | 3.37 / 10.2 | 0.82 | other (per node: Batched on level 4, 331 MB) |
 | 40 × 1 | 500 | `--m2l batched` rank / node | 4.16 | 24.21 / 12.86 | 24.21 / 12.86 | 29.3 / 43.9 | 0.53 | other (per node: Batched on level 6, 531 MB) |
+| 40 × 1 | 100 | `--m2l dense` rank / node | 0.49 | 1.556 / 1.134 | 1.556 / 1.112 | 3.37 / 10.2 | 0.73 | other (per node: Dense on level 4, 331 MB) |
+| 40 × 1 | 500 | `--m2l dense` rank / node | 4.16 | 24.21 / 12.86 | 24.21 / 12.86 | 29.3 / 43.9 | 0.53 | other (per node: Dense on level 6, 531 MB) |
 | 40 × 1 | 500 | W3 (10⁶ points) rank / node | 2.26 | 26.44 / 13.80 | 26.44 / 13.80 | 30.4 / 34.7 | 0.52 | same |
 | 40 × 1 | 30 | W2 rank / node | 0.36 | 0.602 / 0.402 | 0.602 / 0.402 | 2.32 / 2.38 | 0.67 | same |
 | 10 × 4 | 100 | rank / node | 0.13 | 0.545 / 0.347 | 0.545 / 0.347 | 0.78 / 0.83 | 0.64 | same |
@@ -104,8 +106,9 @@ share): peak and at the end of the third evaluation. "same" or "other" levels: w
   the saving (one node copy, 0.5 GB at kD = 1000, against 40 private ones).
 - **The matrix families' windows.** Under the defaults W1 runs no Dense, Batched or Classes level on AVX-512 or NEON, and W2
   at kD = 30 runs none on AVX-512 either (Rotation and the waves; CH8.0b's Batched sphere was the test's scenario, not W2).
-  Under `--m2l batched` per node keeps the finest level's Batched tables in one window (331 and 531 MB), where per rank
-  sends that level to Rotation and the diagonal form; the node then holds 0.82× and 0.53× of per rank's growth.
+  Under `--m2l batched` and `--m2l dense` per node keeps the finest level's tables in one window (331 and 531 MB), where
+  per rank sends that level to Rotation and the diagonal form; the node then holds 0.53–0.82× of per rank's growth. Classes
+  was not run (CH8.0b's bit identity covers its window; its tables are Dense's by class).
 - **CH8.0c1's Also** (with a store the leader kept its private diagonal tables beside the window): argued, not run. Since
   CH8.0c2b each rank's store keeps its share only; these runs use no store (the library's default: none).
 
@@ -115,7 +118,7 @@ Medians of two launches (passes a and b, A B B A), the spread max − min of eac
 rank's. The builds' spreads are at most 0.03 s but one: per rank at kD = 500, 40 × 1, 12.3 s with a spread of 3.6 s (the
 per-rank diagonal tables, 9.6 s at CH8.0c2b), which leaves its gap to per node's 0.95 s.
 
-**Kathleen** (job 690391, node-c11a-066)
+**Kathleen** (job 690391, node-c11a-066; the `--m2l dense` rows job 690399, added after the self-review)
 
 | kD | setting | 40 × 1 evaluate | spread | 40 × 1 build | 4 × 10 evaluate | 4 × 10 build | 1 × 40 evaluate | 1 × 40 build | levels at 40 × 1 |
 | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
@@ -131,6 +134,10 @@ per-rank diagonal tables, 9.6 s at CH8.0c2b), which leaves its gap to per node's
 | 100 | `--m2l batched` node | 0.154 | 0.002 | 3.038 | – | – | – | – | |
 | 500 | `--m2l batched` rank | 3.575 | 0.033 | 10.58 | – | – | – | – | other (per node Batched 6) |
 | 500 | `--m2l batched` node | 4.075 | 0.000 | 6.057 | – | – | – | – | |
+| 100 | `--m2l dense` rank | 0.129 | 0.001 | 1.058 | – | – | – | – | other (per node Dense 4) |
+| 100 | `--m2l dense` node | 0.311 | 0.001 | 2.379 | – | – | – | – | |
+| 500 | `--m2l dense` rank | 3.482 | 0.031 | 10.43 | – | – | – | – | other (per node Dense 6) |
+| 500 | `--m2l dense` node | 11.90 | 0.017 | 4.863 | – | – | – | – | |
 
 **locust** (72 cores)
 
@@ -156,12 +163,15 @@ same levels has one checksum over both passes and the three layouts (Kathleen 3b
   kD = 500 2.52, 2.24 and 2.66 s; at kD = 1000 13.07, 11.70 and 13.63 s. With the windows 40 × 1 is within 13 % of 4 × 10
   and faster than 1 × 40; without them it was 1.6× (kD = 500) and 4.6× (kD = 1000) slower than 4 × 10. On locust 72 × 1
   per node takes 1.35 s against 1.12 s at 8 × 9 and 1 × 72 (kD = 500).
-- **The matrix families from a window are slower here.** Under `--m2l batched` per node keeps a Batched level that per rank
-  sends to Rotation and the form, and evaluates 1.2× and 1.14× slower (0.154 against 0.127 s, 4.08 against 3.58 s): the
-  per-rank budget's choice was the faster one at 40 × 1 for these levels, and the window holds the level on the leader's
-  socket. The leader alone fills the matrix windows (CH8.0b): 3.0 s at kD = 100 for 331 MB. Neither binds the defaults,
-  which run no matrix level on these workloads (§2); a time rule that weighs Batched against the form at 40 × 1 is CHA.7d's
-  cost model per level and kind.
+- **The matrix families from a window are slower here.** Under `--m2l batched` and `--m2l dense` per node keeps a level
+  that per rank sends to Rotation and the form, and evaluates slower: Batched 1.2× and 1.14× (0.154 against 0.127 s, 4.08
+  against 3.58 s), Dense 2.4× and 3.4× (0.311 against 0.129 s, 11.90 against 3.48 s). The per-rank budget's fallback was the
+  faster choice at 40 × 1 for these levels; with the node's budget the only limit is the bytes, and at the finest levels of
+  degree 15 the matrices are slower than Rotation and the form whichever memory holds them (Dense is not a default anywhere
+  since Phase 6). The leader alone fills the matrix windows (CH8.0b): 2.4–3.0 s at kD = 100 for 331 MB. Neither binds the
+  defaults, which run no matrix level on these workloads (§2), but `PerNode` as a default would let an explicit
+  `HelmholtzM2l::Dense` or `Batched`, or Auto on a workload where it takes Batched, keep such levels; a time rule that weighs
+  the matrix families against the form at many ranks per node is CHA.7d's cost model per level and kind (an Also there).
 
 ## 4. The reading (set in the plan before the runs)
 
@@ -170,7 +180,8 @@ node's evaluation is not slower than per rank's by more than the larger spread, 
 are within ε = 10⁻⁶, and per node's peak Pss growth is not above per rank's on any memory case; otherwise propose it off,
 with the case that fails.
 
-- Time at 40 × 1 and 72 × 1: passes (every same-level pair faster per node; every other-level pair within ε).
+- Time at 40 × 1 and 72 × 1: passes (every same-level pair faster per node; every other-level pair within ε, which is all
+  the reading asks of them: under `--m2l batched` and `dense` per node is 1.14–3.4× slower on other levels, §3).
 - Memory: fails on the 1 × 40 and 1 × 72 cases by 1–2 % (Kathleen: +4 MB at kD = 100, +76 MB at kD = 500, +131 MB at
   kD = 1000; locust: +3 and +40 MB, and −73 MB at kD = 1000); passes on every case with more than one rank per node
   (0.33–0.82×).

@@ -7595,5 +7595,6 @@ request, using this template:
   plan's reading as written fails only on one rank per node, by 1–2 % of memory); 2 the budgets kept; 3 locust's backing
   directories of the one-sided windows at `/dev/shm`.
 - Laplace: not touched (tetraleaf-validate's Helmholtz harness, a new module, scripts, docs).
-- Follow-ups: an Also on CHA.7d (a Batched level kept by the node budget evaluated 1.14–1.2× slower at 40 × 1); the
+- Follow-ups: an Also on CHA.7d (a Batched or Dense level kept by the node budget evaluated 1.14–1.2× and 2.4–3.4× slower
+  at 40 × 1, Kathleen jobs 690391, 690399); the
   default's implementation in this PR once signed off.

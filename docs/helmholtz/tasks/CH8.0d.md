@@ -154,6 +154,8 @@ No M6 timing (the user's rule: ask first; none needed, the M6 is one node of 6 c
 - W3 is run at 10⁶ points (`w3:1000000`, D12's case), not `--workload w3`, which resolves ten points per wavelength
   (about 5 × 10⁸ at kD = 500): the first W3 pair (job 690390) was OOM-killed on both settings and rerun (job 690395).
 - The tables script takes the times from the table "Build" (three decimals; the run table prints two).
+- Added after the self-review: `denrank`/`dennode` (`--m2l dense`, CH8.0b's Also named Dense), Kathleen job 690399, timed
+  A B B A and memory at 40 × 1, kD = 100 and 500. Classes not run.
 - Added on locust: the passes `shm-a`, `shm-b` and `shm-mem` at 72 × 1 with Open MPI's backing directories at `/dev/shm`
   (`tools/gh200/env.sh` points them at `TMPDIR` on XFS), after the first memory launch showed the windows backed there.
 - Not done as planned: the per-rank runs' Pss growth against `Memory::growth_sum` (the example prints no `Row::memory`;
@@ -184,6 +186,8 @@ None.
 ## Open questions
 1. The default (the roadmap's sign-off): `NodeTables::PerNode` wherever a node holds more than one rank and `PerRank` at
    one rank per node (a resolved default, recommended); or `PerNode` everywhere; or `PerRank` (the reading as written).
+   Under either `PerNode`, an explicit Dense or Batched M2L keeps levels the per-rank budget sent to Rotation, 1.14–3.4×
+   slower at 40 × 1 (report §3; an Also on CHA.7d); the defaults ran no matrix level on the cases measured.
 2. The budgets with it: kept (8 GiB dense and signature node budgets undivided under `PerNode`, `block_budget` 512 MiB per
    node), recommended.
 3. locust's Open MPI backing directories for the one-sided windows (`osc_sm`, `osc_rdma`) at `/dev/shm` rather than

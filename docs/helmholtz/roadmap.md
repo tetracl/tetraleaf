@@ -1412,9 +1412,9 @@ item is removed only where the task names it.
   rank per core; the near rules' `VCosts` and `WxCosts` beside `cost.rs`. *Done when:* the model reproduces each rank's
   compute as scale-out.md §6.1 measures it (W1 at kD = 100 and 500, 10⁻⁶; Kathleen 40 × 1 and 2 × 40, locust 72 × 1),
   with the deviation stated per machine class. *Needs:* CHA.7c. *Machines:* Kathleen, locust. Also (CH8.0d's report §3):
-  under `NodeTables::PerNode` at 40 × 1 a Batched level that the node budget keeps (`--m2l batched`, W1 at kD = 100 and
-  500) evaluated 1.14–1.2× slower than per rank's Rotation and diagonal form on that level; the model weighs the
-  matrix families read from a window at many ranks per node.
+  under `NodeTables::PerNode` at 40 × 1 a Batched or Dense level that the node budget keeps (`--m2l batched|dense`, W1 at
+  kD = 100 and 500) evaluated 1.14–1.2× (Batched) and 2.4–3.4× (Dense) slower than per rank's Rotation and diagonal form
+  on that level; the model weighs the matrix families against them at many ranks per node.
 - [ ] **CHA.7e The work-weighted cut in the Helmholtz build.** Split from CHA.7 on 2026-12-10. The steps of
   `FmmBuilder::build` that both builders run (the counts before the points move, the plan, the second cut and its
   plan, the routing by node) in `pipeline`, behind a crate-private trait the two builders implement; the Helmholtz
