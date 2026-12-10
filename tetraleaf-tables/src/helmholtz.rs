@@ -1433,8 +1433,11 @@ impl<T: RealScalar> HelmholtzTables<T> {
     }
 
     /// The build of these tables per level (Helmholtz CH2.2a; [`TableBuild`]): the parts each
-    /// level's tables hold, computed or reused, their time, and the level's bytes, with what
-    /// [`set_m2l_blocks`](Self::set_m2l_blocks) added since.
+    /// level's tables hold, computed or reused, their time, and the level's bytes this process
+    /// allocated ([`level_bytes_on_rank`](Self::level_bytes_on_rank)), with what
+    /// [`set_m2l_blocks`](Self::set_m2l_blocks) added since. Tables made by
+    /// [`from_shared`](Self::from_shared) report the counts their caller passed (a node's rank: its
+    /// share) with these bytes (Helmholtz CH8.0c3).
     pub fn build_report(&self) -> &TableBuild {
         &self.report
     }

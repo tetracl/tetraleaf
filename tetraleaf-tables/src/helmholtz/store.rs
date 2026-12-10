@@ -434,8 +434,11 @@ pub struct LevelBuild {
     /// The computed parts' time, each part's own clock summed (thread-seconds where the parts
     /// ran on several threads).
     pub seconds: Duration,
-    /// The level's bytes, its shared parts counted ([`HelmholtzTables::level_bytes`](
-    /// super::HelmholtzTables::level_bytes); for a diagonal level its transfer functions'
+    /// The level's bytes, its shared parts counted (for the RCR tables those this process
+    /// allocated, [`HelmholtzTables::level_bytes_on_rank`](
+    /// super::HelmholtzTables::level_bytes_on_rank), which is
+    /// [`HelmholtzTables::level_bytes`](super::HelmholtzTables::level_bytes) where they own their
+    /// values; for a diagonal level its transfer functions'
     /// [`DiagonalM2l::bytes`](super::diagonal::DiagonalM2l::bytes), the offsets' maps
     /// included, and its conversions' [`Conversions::bytes`]; for an M2L family's level its
     /// matrices' values, with Classes' transforms ([`CubeTransforms::bytes_for`]) on the level

@@ -30,7 +30,8 @@ every level privately today, so its MB column is every rank's):
 | 1000 | 151.2 | 178.3 | 27.9 | 4.8 | 1.0 | 0.3 | 363 MB | 14.5 GB | 1.92 |
 
 (kD = 1000's levels shifted by one: its level 1 is the octant blocks of degree 241, its level 2 the M2M/L2L at 241 and
-the M2L tables of the diagonal level's RCR pairs.) 14.5 GB per node is above the dense node budget (8 GiB) and 7.6 % of a
+its octant blocks. No level of the defaults holds M2L tables there: the diagonal form takes every offset of its levels,
+so they have no RCR pair; 4 parts a level, 28 in all, the column "built".) 14.5 GB per node is above the dense node budget (8 GiB) and 7.6 % of a
 Kathleen node's 192 GB, against 0.5 GB for the diagonal tables after CH8.0c1: not small. The task goes ahead. Under
 `--m2l rotation` every level from 2 also stores its M2L y-blocks within `block_budget` per rank (512 MiB by default, not
 divided by the ranks per node), up to 20 GiB per node at 40 × 1; the runs below measure that case too.
@@ -46,8 +47,10 @@ divided by the ranks per node), up to 20 GiB per node at 40 × 1; the runs below
 **Units.** The RCR build already runs in independent parts, each a function of its key alone (module docs, "Parts"):
 per level pair the M2M table, the L2L table and the two octant block sets; per level with M2L tables its 15 coaxial
 tables (one per distance key); per level that stores M2L blocks one set per polar-angle key (49). The unit of the
-parallel fill is one such part. At kD = 1000 on W1 that is about 6 × 4 + 6 × 15 = 114 parts (no M2L blocks under the
-defaults), from 0.03 to 75 MB, so LPT by values (`assign_units`, CH8.0c2b's) balances 40 ranks within the largest part.
+parallel fill is one such part. At kD = 1000 on W1 the defaults' tables have 28 parts (4 per level pair; no M2L tables
+or blocks), from kilobytes to 75 MB, fewer than 40 ranks: LPT by values (`assign_units`, CH8.0c2b's) gives each of the 28
+largest-first to an idle rank, so the fill takes about its largest part's time and 12 ranks build nothing. Under
+`--m2l rotation` every level from 2 adds 15 M2L tables and 49 block sets.
 
 **The fill** (each rank of the node, under `PerNode`), as CH8.0c2b's:
 1. every rank computes the parts' lengths from the agreed inputs (k̂₀, the degrees, the `TableChoice`), agreed over the
@@ -83,7 +86,8 @@ of the node.
 **`tetraleaf-exec`**: `node_tables::rcr_per_node` (the fill above); `select_tables_on` builds the RCR tables through it
 where `node` is given (always a full build: the per-rank path's `set_m2l_blocks` shortcut is for private tables), and a
 later private rebuild (a setter, `node` none) of tables that hold shared parts builds them again in full, privately, on
-every rank alike (as the families' rule, node-tables.md §3). Accessors `rcr_bytes_on_rank` beside the tables' bytes.
+every rank alike (as the families' rule, node-tables.md §3). The bytes through the tables (`HelmholtzOperator::tables`'s
+`bytes` and `bytes_on_rank`; no operator accessor of its own).
 
 **Budgets.** `block_budget` under `PerNode` bounds the node's one copy of the stored M2L blocks, undivided: the same
 levels store blocks as per rank (the budget was never divided by the ranks per node), so no level changes; what changes
@@ -93,8 +97,8 @@ rank (the roadmap's Also: an evaluation buffer).
 ## Changes
 - `tetraleaf-tables/src/helmholtz.rs` (and `store.rs`'s byte count): above; module docs ("Parts", a new paragraph "Held
   values").
-- `tetraleaf-exec/src/helmholtz/node_tables.rs`: `rcr_per_node`; module docs. `operator.rs`: the RCR step,
-  `rcr_bytes_on_rank`, docs of `build_tables_on_node`. `fmm.rs`: "Tables per node" docs; `node_tables`' doc.
+- `tetraleaf-exec/src/helmholtz/node_tables.rs`: `rcr_per_node`; module docs. `operator.rs`: the RCR step, docs of
+  `build_tables_on_node`, `table_build`. `fmm.rs`: "Tables per node" docs; `node_tables`' doc.
 - `tetraleaf-validate`: `check_node_tables` gains the RCR tables' bytes per node (`src/helmholtz_accuracy.rs`); the
   example's docs say what the MB column of "RCR tables by level" is under `node`. No new option.
 - `tools/helmholtz/ch8-0c3-runs.sh`, `tools/helmholtz/ch8-0c3-tables.py` (on `tools/helmholtz/common.py`).

@@ -364,6 +364,41 @@ fn a_share_out_of_order_is_refused() {
 }
 
 #[test]
+#[should_panic(expected = "strictly increasing")]
+fn a_share_out_of_range_is_refused() {
+    let k = Complex::new(2.0, 0.0);
+    let choice = TableChoice::new(0);
+    let n = HelmholtzTables::<f64>::part_lens(k, &DEGREES, &choice).len();
+    let _ = HelmholtzTables::<f64>::build_share(k, &DEGREES, &choice, &[n], &Serial, None);
+}
+
+/// Each part alone is the full build's part: `from_shared` over parts built one at a time.
+#[test]
+fn each_part_alone_is_the_full_builds() {
+    let k = Complex::new(2.0, 0.5);
+    let choice = &choices()[1].1;
+    let built = HelmholtzTables::<f64>::build_by(k, &DEGREES, choice, &Serial);
+    let n = HelmholtzTables::<f64>::part_lens(k, &DEGREES, choice).len();
+    let values: Vec<SharedValues<f64>> = (0..n)
+        .map(|i| {
+            let (mut one, report) =
+                HelmholtzTables::<f64>::build_share(k, &DEGREES, choice, &[i], &Serial, None);
+            assert_eq!(report.built(), 1, "part {i}");
+            one.pop().expect("one part")
+        })
+        .collect();
+    let report = TableBuild {
+        levels: vec![Default::default(); DEGREES.len()],
+        store_bytes: None,
+    };
+    let tables = HelmholtzTables::from_shared(k, &DEGREES, choice, values, report);
+    assert_eq!(outputs(&tables), outputs(&built));
+    for l in 0..DEGREES.len() {
+        assert_eq!(tables.level_bytes(l), built.level_bytes(l), "level {l}");
+    }
+}
+
+#[test]
 #[should_panic(expected = "one run of values per part")]
 fn too_few_values_are_refused() {
     let k = Complex::new(2.0, 0.0);
@@ -374,7 +409,7 @@ fn too_few_values_are_refused() {
 }
 
 #[test]
-#[should_panic(expected = "expected")]
+#[should_panic(expected = "a coaxial step")]
 fn values_of_the_wrong_length_are_refused() {
     let k = Complex::new(2.0, 0.5);
     let choice = TableChoice::new(0);

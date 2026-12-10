@@ -51,7 +51,9 @@
 //! node's copy and on the other ranks none, every part built once over the node's ranks and by more
 //! than one rank where the node has several (`check_rcr`); a case of Rotation alone on the kD = 1
 //! cube with its M2L blocks stored on two levels or more; and with a table store per rank, the second
-//! build takes each rank's share of the RCR parts from its store (`check_fill_store`).
+//! build takes each rank's share of the RCR parts from its store (`check_fill_store`); an operator
+//! built per node, then rebuilt by a setter, holds private tables on every rank, bit for bit
+//! (`check_private_rebuild`).
 //!
 //! Ranks that set `node_tables` differently all fail the build with `HelmholtzFmmError::NodeTables`,
 //! and under `PerNode` so do ranks that differ in `signatures_per_rank`, the signature budget or
@@ -69,15 +71,18 @@ use mpi::collective::SystemOperation;
 use mpi::datatype::Equivalence;
 use mpi::topology::SimpleCommunicator;
 use mpi::traits::{Communicator, CommunicatorCollectives};
+use tetraleaf_exec::geometry::Domain;
 use tetraleaf_exec::helmholtz::{
-    ChargeKind, Charges, DIAGONAL_COSTS_NEON, Degrees, HelmholtzDiagonal, HelmholtzFmmBuilder,
-    HelmholtzFmmError, HelmholtzM2l, NodeTables, Output, TableStores, Wavenumber,
+    ChargeKind, Charges, DIAGONAL_COSTS_NEON, Degrees, Densities, HelmholtzDiagonal,
+    HelmholtzFmmBuilder, HelmholtzFmmError, HelmholtzM2l, HelmholtzOperator, NodeTables, Output,
+    TableStores, Wavenumber,
 };
 use tetraleaf_exec::operator::SimdScalar;
 use tetraleaf_math::RealScalar;
 use tetraleaf_node::Node;
 use tetraleaf_octree::PhysicalBox;
 use tetraleaf_ref::helmholtz::diagonal::azimuth_count;
+use tetraleaf_tables::helmholtz::DEFAULT_BLOCK_BUDGET;
 use tetraleaf_tables::helmholtz::classes::CubeTransforms;
 use tetraleaf_tables::helmholtz::dense::DenseM2l;
 use tetraleaf_tables::helmholtz::diagonal::{
@@ -586,7 +591,6 @@ fn check_fill_store(scenario: &Scenario, builder: HelmholtzFmmBuilder, comm: &Si
         && second.diagonal_reused == first.diagonal_built
         // The RCR tables' share (Helmholtz CH8.0c3): every part of the second build from the store.
         && first.rcr_built + first.rcr_reused == storeless.rcr_built + storeless.rcr_reused
-        && first.rcr_built > 0
         && second.rcr_built == 0
         && second.rcr_reused == first.rcr_built + first.rcr_reused;
     if !ok {
@@ -608,6 +612,11 @@ fn check_fill_store(scenario: &Scenario, builder: HelmholtzFmmBuilder, comm: &Si
             storeless.rcr_reused
         );
     }
+    // Some rank computed RCR parts in the first build (with fewer parts than ranks, as at 2 × 40,
+    // a rank's share may be empty).
+    let mut computed = 0u64;
+    comm.all_reduce_into(&first.rcr_built, &mut computed, SystemOperation::sum());
+    let ok = ok && computed > 0;
     assert!(
         everywhere(ok, comm),
         "the diagonal tables' parallel fill with a store differs from the storeless one"
@@ -616,6 +625,79 @@ fn check_fill_store(scenario: &Scenario, builder: HelmholtzFmmBuilder, comm: &Si
         println!(
             "the parallel fill with a store: rank 0 built {} parts, then took them from its store",
             first.diagonal_built
+        );
+    }
+}
+
+/// A private rebuild after the per-node build (Helmholtz CH8.0c3; `HelmholtzOperator`'s
+/// `build_tables_on_node`): an operator whose RCR tables a window holds, then a setter that builds the
+/// tables again (the test hook `with_m2l_tables_everywhere`), holds private tables on every rank (none
+/// held, every byte its own), and every M2L of a level is the private operator's bit for bit, before and
+/// after; before it, the leader alone allocated the node's copy. Agreed over the ranks.
+fn check_private_rebuild(node: &Node, comm: &SimpleCommunicator) {
+    let k = Wavenumber::new(4.0, 0.5).unwrap();
+    let domain = Domain::new(&PhysicalBox::new([0.0, 0.0, 0.0, 1.0, 1.0, 1.0])).unwrap();
+    let degrees = [0, 0, 8, 6, 5];
+    let densities = Densities::new(k.kind(), ChargeKind::Complex, 1);
+    let unbuilt = || {
+        HelmholtzOperator::<f64>::unbuilt(
+            k,
+            densities.clone(),
+            &domain,
+            &degrees,
+            false,
+            64,
+            DEFAULT_BLOCK_BUDGET,
+        )
+        .expect("the operator")
+    };
+    // Every M2L of level 2 and 3 on one multipole, as bits.
+    let m2l = |op: &HelmholtzOperator<f64>| -> Vec<u64> {
+        let tables = op.tables();
+        let mut scratch = tables.scratch();
+        let mut out = Vec::new();
+        for l in [2, 3] {
+            let len = 2 * (degrees[l] + 1) * (degrees[l] + 1);
+            let multipole: Vec<f64> = (0..len).map(|i| 1.0 / (1.0 + i as f64)).collect();
+            for d in (0..316).step_by(7) {
+                let mut local = vec![0.0; len];
+                tables.m2l(l, d, &multipole, 2, &mut local, 1, &mut scratch);
+                out.extend(local.iter().map(|x| x.to_bits()));
+            }
+        }
+        out
+    };
+    let private = unbuilt().build_tables();
+    let shared = unbuilt().build_tables_on_node(node);
+    let before = shared.tables().is_held()
+        && shared.tables().bytes() == private.tables().bytes()
+        && shared.tables().bytes_on_rank()
+            == if node.is_leader() {
+                shared.tables().bytes()
+            } else {
+                0
+            }
+        && m2l(&shared) == m2l(&private);
+    // The setter: every rank of the node builds its tables again, privately, and the window drops.
+    let rebuilt = shared.with_m2l_tables_everywhere(true);
+    let reference = private.with_m2l_tables_everywhere(true);
+    let after = !rebuilt.tables().is_held()
+        && rebuilt.tables().bytes_on_rank() == rebuilt.tables().bytes()
+        && rebuilt.tables().bytes() == reference.tables().bytes()
+        && m2l(&rebuilt) == m2l(&reference);
+    if !(before && after) {
+        eprintln!(
+            "rank {}: the private rebuild: per node {before}, rebuilt privately {after}",
+            comm.rank()
+        );
+    }
+    assert!(
+        everywhere(before && after, comm),
+        "a private rebuild after the RCR tables per node differs"
+    );
+    if comm.rank() == 0 {
+        println!(
+            "the private rebuild after the per-node build: private tables on every rank, bit for bit"
         );
     }
 }
@@ -1043,6 +1125,7 @@ fn helmholtz_node() {
         &node,
         &comm,
     );
+    check_private_rebuild(&node, &comm);
     check_diagonal_wiring(&cube, &comm);
     check_signature_budget(&high, &comm);
     check_budget(&cube, &comm);

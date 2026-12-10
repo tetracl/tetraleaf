@@ -99,9 +99,9 @@ pub enum NodeTables {
     /// Every rank builds and holds its own copy (the default; the behaviour before CH8.0b).
     #[default]
     PerRank,
-    /// One copy per node, in a window of MPI's shared memory that the node's first rank builds (the
-    /// diagonal form's and the RCR tables every rank of the node a share, Helmholtz CH8.0c2b and
-    /// CH8.0c3) and every rank of the node reads (module documentation of `helmholtz::fmm`, "Tables per node").
+    /// One copy per node, in a window of MPI's shared memory that the node's first rank builds
+    /// (the diagonal form's tables and the RCR tables by every rank of the node, each a share,
+    /// Helmholtz CH8.0c2b and CH8.0c3) and every rank of the node reads (module documentation of `helmholtz::fmm`, "Tables per node").
     PerNode,
 }
 

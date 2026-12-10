@@ -87,6 +87,10 @@ def main(dirs):
         for s, v in sorted(stages.items()):
             rcr = [t for t, _, _ in v if t is not None]
             evaluate = [e for _, e, _ in v if e is not None]
+            if not rcr or not evaluate:
+                notes.append(f"{s}: no times (a failed launch?)")
+                ok = False
+                continue
             medians[s] = (statistics.median(rcr), statistics.median(evaluate))
             notes.append(
                 f"{s} RCR tables {medians[s][0]:.3f} s (spread {spread(rcr):.3f}), evaluate "
