@@ -143,7 +143,11 @@ share (`HelmholtzOperator::with_diagonal_tables_budget`, `scratch_shape_without_
 (below), still depended on the ranks per node. At one rank per node this rule is looser than the per-rank check (the conversions
 and the rest each within a budget, not their sum), so the node may hold up to the conversions plus a whole budget.
 `NodeWindow::bytes_on_rank` reports the leader's bytes and 0 elsewhere, for the
-resident memory per rank; CH8.0d measures the resident memory per node (the shared segment counted once).
+resident memory per rank. The resident memory per node (the shared segment counted once) as measured at CH8.0d
+(`tetraleaf-validate/results/helmholtz-ch8-0d.md` §2; the ranks' proportional set sizes summed over the node by time,
+`tetraleaf_validate::node_memory`): with one rank per core the node's growth over a run is 0.51–0.52× per rank's at the
+same levels (W1 at kD = 100 and 500, W3; Kathleen) and 0.33–0.35× where per rank sends levels to RCR (kD = 1000); at one
+rank per node 1–2 % above per rank's, the fill's buffers beside the windows.
 
 The diagonal form's source signatures (CH4.1b's question 1) are not tables: they change at every evaluation. CH8.0c2a
 shares them per node (the user at its plan, 2026-12-09, all as recommended) with a second window type in `tetraleaf-node`,
@@ -184,12 +188,15 @@ plane-wave M2L, not Dense. Sharing them would touch Laplace's paths (constraint 
 ## 9. Placement and failure modes
 
 - First touch: the leader zeroes and fills the window, so its pages sit on the leader's socket. Phase 5N's spike found
-  a window per socket no better than one per node (node-m2l.md §2.6, within 12 % on Kathleen); CH8.0d measures the
-  evaluation at 40 × 1 with the window against private copies.
-- The backing store: on Linux Open MPI backs the segment by a file in memory (`/dev/shm` or its session directory);
-  on Kathleen's diskless nodes that is RAM, counted against the node's 192 GB with the rest. CH8.0a's 2-node run
-  made windows on Kathleen's compute nodes; CH8.0d records the backing directory and its size on Kathleen and
-  locust.
+  a window per socket no better than one per node (node-m2l.md §2.6, within 12 % on Kathleen). Measured at CH8.0d
+  (report §3): at 40 × 1 under the defaults per node evaluates faster than per rank (2.52 against 3.60 s at kD = 500, the
+  same levels), the signatures per node outweighing any remote reads; under `--m2l batched`, where the window holds a
+  Batched level that per rank sends to Rotation and the form, 1.14–1.2× slower.
+- The backing store: on Linux Open MPI backs the segment by a file (`/dev/shm` or its session directory). As recorded at
+  CH8.0d (report §5): on Kathleen `/dev/shm/tetraleaf-<user>-<job>` (`TMPDIR` in jobs), tmpfs of 95 GB, RAM counted with
+  the rest (3.4 GB of windows at kD = 1000, 40 × 1); on locust `TMPDIR` on `/data` (XFS, 96 % full), where
+  `tools/gh200/env.sh` sends Open MPI's backing files, which costs the per-node build 1.5–1.6× against `/dev/shm` and
+  leaves the evaluation unchanged.
 - A panic in `fill` leaves the node's other ranks in the barrier, as any one-rank panic in a collective; the fills
   are table builds that do not panic on agreed settings (the f64 range is checked before any table is built,
   CH2.3b).

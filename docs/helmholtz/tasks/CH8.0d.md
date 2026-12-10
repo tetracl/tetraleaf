@@ -145,8 +145,41 @@ No M6 timing (the user's rule: ask first; none needed, the M6 is one node of 6 c
 - The sampler perturbs timings: off in timed launches.
 - Kathleen's second-run-in-a-launch slowdown: one setting per launch.
 
+## As built (where the plan changed)
+- The sampler is its own module, `tetraleaf_validate::node_memory` (`NodeMemorySampler`, `NodeMemory::reduce`, `merge`,
+  the parsers), not inside `helmholtz_accuracy.rs`.
+- `check_node_memory` does not assert Σ `VmHWM` ≥ the node's first `Pss`, as the plan had it: the kernel keeps `VmHWM`
+  from per-thread counters that lag the pages, and Kathleen job 690389 (then 690393, with the values) read a one-rank
+  `VmHWM` of 113.1 MB against a `Pss` of 115.4 MB. It asserts `VmHWM` read (> 0); rerun green on Kathleen (job 690396).
+- W3 is run at 10⁶ points (`w3:1000000`, D12's case), not `--workload w3`, which resolves ten points per wavelength
+  (about 5 × 10⁸ at kD = 500): the first W3 pair (job 690390) was OOM-killed on both settings and rerun (job 690395).
+- The tables script takes the times from the table "Build" (three decimals; the run table prints two).
+- Added on locust: the passes `shm-a`, `shm-b` and `shm-mem` at 72 × 1 with Open MPI's backing directories at `/dev/shm`
+  (`tools/gh200/env.sh` points them at `TMPDIR` on XFS), after the first memory launch showed the windows backed there.
+- The reading (below) fails as written on the one-rank-per-node memory cases by 1–2 %; question 1 recommends a default
+  that keeps `PerRank` there, a change of the reading after the data, recorded in the report §4.
+
+## Results
+Report `tetraleaf-validate/results/helmholtz-ch8-0d.md`. Kathleen jobs 690389 (the sampler's check), 690390 and 690395
+(memory), 690391 (time, both passes), 690392 (2 × 40), 690393 and 690396 (the test); locust, the drivers
+`/data/ucahtbe/runs/ch8-0d/driver.sh` and `driver2.sh`.
+- Memory per node (Pss growth, peak): at 40 × 1 per node 0.51–0.52× per rank's at the same levels (W1 kD = 100, 500; W3),
+  0.35× at kD = 1000 (39.6 against 113.7 GB; per rank runs levels 2–3 on RCR); 10 × 4 0.64–0.69×; 1 × 40 1.01–1.02×.
+  locust 72 × 1 0.33–0.58×, 8 × 9 0.76–0.81×, 1 × 72 1.00–1.01×.
+- Evaluation per node at 40 × 1: 0.074 against 0.128 s (kD = 100), 2.52 against 3.60 s (kD = 500), 13.1 against 54.0 s
+  (kD = 1000, other levels); against 4 × 10 and 1 × 40: 0.075 and 0.094 s, 2.24 and 2.66 s, 11.7 and 13.6 s. locust 72 × 1:
+  0.048 against 0.068 s, 1.35 against 3.38 s (other levels).
+- The reading: time passes on both machines; memory fails only at one rank per node (+4 to +131 MB).
+
 ## Pending runs
-(filled in step 6)
+None.
 
 ## Open questions
-(filled when they arise)
+1. The default (the roadmap's sign-off): `NodeTables::PerNode` wherever a node holds more than one rank and `PerRank` at
+   one rank per node (a resolved default, recommended); or `PerNode` everywhere; or `PerRank` (the reading as written).
+2. The budgets with it: kept (8 GiB dense and signature node budgets undivided under `PerNode`, `block_budget` 512 MiB per
+   node), recommended.
+3. locust's Open MPI backing directories for the one-sided windows (`osc_sm`, `osc_rdma`) at `/dev/shm` rather than
+   `TMPDIR` on XFS (the per-node build 1.5–1.6× faster, the evaluation the same; measured with all four of `env.sh`'s
+   directories at `/dev/shm`, the windows being the files that grow, 2.8 GB at kD = 500 for 72 × 1), `btl_sm` and
+   `shmem_mmap` left in `TMPDIR` for the singleton tests' files (recommended); or as is.
