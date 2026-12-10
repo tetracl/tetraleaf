@@ -642,7 +642,7 @@ fn check_private_rebuild(node: &Node, comm: &SimpleCommunicator) {
     let unbuilt = || {
         HelmholtzOperator::<f64>::unbuilt(
             k,
-            densities.clone(),
+            densities,
             &domain,
             &degrees,
             false,
