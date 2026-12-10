@@ -64,7 +64,11 @@
 //!   `; diagonal tables <MB> MB` (and `/node <MB>`) where the diagonal form holds tables.
 //!   `--diagonal-budget MB|max` (Helmholtz CH8.0c1): the diagonal form's scratch per node (default the
 //!   library's 8 GiB; `max` none), each rank's share over the ranks per node, the conversions counted
-//!   once per node under `--node-tables node`. Also (Helmholtz
+//!   once per node under `--node-tables node`. `--signatures rank|node` (Helmholtz CH8.0c2a): under
+//!   `--node-tables node` the diagonal form's source signatures once per node (`node`, the library's)
+//!   or per rank (`rank`, a measurement setting); the column "M2L" then ends `; signatures/node <MB>
+//!   MB/rank <MB>`, the node's buffer and the largest rank's segment, and the table "Diagonal M2L"
+//!   (`--levels`) a column "barriers s". Also (Helmholtz
 //!   CH3.2d) `auto`, the rule per level at the rule's crossover, `auto:<d>` at the crossover
 //!   d, and `sweep`: Auto at every crossover that chooses differently, from Batched on every
 //!   level that fits (crossover ∞) down to Rotation on every level (one below the smallest
@@ -361,6 +365,9 @@ struct Arguments {
     /// `--dense-node-budget`, `--node-tables` (Helmholtz CH8.0b).
     dense_node_budget: Option<usize>,
     node_tables: NodeTables,
+    /// `--signatures rank|node` (Helmholtz CH8.0c2a): under `--node-tables node` the diagonal form's
+    /// source signatures per rank, or once per node (the default).
+    signatures_per_rank: bool,
     /// `--diagonal-budget` (Helmholtz CH8.0c1).
     diagonal_budget: Option<usize>,
     plane_wave_budget: Option<usize>,
@@ -466,7 +473,7 @@ fn arguments() -> Arguments {
              [--m2l rotation|dense|classes|batched|batched-fused|auto|auto:<d>|auto-pw|\
              auto-pw:<d>|sweep|\
              planewave|planewave:<1|2|3>|planewave-scan|planewave-scan:<1|2|3>,…] \
-             [--dense-budget MB] [--dense-node-budget MB|max] [--node-tables rank|node] \
+             [--dense-budget MB] [--dense-node-budget MB|max] [--node-tables rank|node] [--signatures rank|node] \
              [--diagonal-budget MB|max] \
              [--plane-wave-budget MB|whole] [--block-budget MB] \
              [--reach corner|r,…] \
@@ -498,6 +505,7 @@ fn arguments() -> Arguments {
         dense_budget: DEFAULT_DENSE_BUDGET,
         dense_node_budget: None,
         diagonal_budget: None,
+        signatures_per_rank: false,
         node_tables: NodeTables::PerRank,
         plane_wave_budget: None,
         block_budget: None,
@@ -655,6 +663,13 @@ fn arguments() -> Arguments {
                             .and_then(|mb| mb.checked_mul(1 << 20)),
                     }
                     .map(|bytes| parsed.diagonal_budget = Some(bytes))
+                    .is_some(),
+                    "--signatures" => match value.as_str() {
+                        "rank" => Some(true),
+                        "node" => Some(false),
+                        _ => None,
+                    }
+                    .map(|per_rank| parsed.signatures_per_rank = per_rank)
                     .is_some(),
                     "--node-tables" => match value.as_str() {
                         "rank" => Some(NodeTables::PerRank),
@@ -977,8 +992,17 @@ fn m2l_string(row: &Row) -> String {
         NodeTables::PerRank => String::new(),
         NodeTables::PerNode => format!("/node {:.0}", row.diagonal_bytes_on_rank as f64 / 1e6),
     };
+    // The node's source signatures (Helmholtz CH8.0c2a): the node's buffer and the largest segment.
+    let signatures = match row.node_signature_bytes {
+        [0, _] => String::new(),
+        [node, rank] => format!(
+            "; signatures/node {:.0} MB/rank {:.0}",
+            node as f64 / 1e6,
+            rank as f64 / 1e6
+        ),
+    };
     format!(
-        "{tables}; diagonal tables {:.0} MB{node}",
+        "{tables}; diagonal tables {:.0} MB{node}{signatures}",
         row.diagonal_table_bytes as f64 / 1e6
     )
 }
@@ -1406,6 +1430,7 @@ fn main() {
             case.dense_node_budget = arguments.dense_node_budget;
             case.node_tables = arguments.node_tables;
             case.diagonal_budget = arguments.diagonal_budget;
+            case.signatures_per_rank = arguments.signatures_per_rank;
             case.plane_wave_budget = arguments.plane_wave_budget;
             case.block_budget = arguments.block_budget;
             case.evaluations = arguments.evaluations;
@@ -1638,7 +1663,7 @@ fn main() {
                              | {} | {diagonal} | {rcr} | {:.6} | {:.0} | {signatures:.6} \
                              | {targets:.6} | {s2f:.6} | {pairs:.6} | {f2r:.6} | {rcr_s:.6} \
                              | {forward} | {back} | {} | {} | {transfer:.3} | {conversions:.3} \
-                             | {} |",
+                             | {} | {:.6} |",
                             workload.name(),
                             problem.len(),
                             setting_name(row),
@@ -1651,6 +1676,7 @@ fn main() {
                             rate(forward, s2f),
                             rate(back, f2r),
                             row.phi_steps[l].map_or("–", phi_name),
+                            row.diagonal_barriers[l],
                         )
                     })
                     .collect()
@@ -2580,7 +2606,9 @@ fn main() {
                  thread in GF/s (2 × multiply-adds per conversion; one rank only), and the build of the \
                  level's transfer functions and conversions (seconds), and the φ step the level \
                  ran (Helmholtz CH4.6a2; under rustfft the GF/s are the product's multiply-adds \
-                 over rustfft's time, a product-equivalent rate)."
+                 over rustfft's time, a product-equivalent rate), and under the signatures per \
+                 node (Helmholtz CH8.0c2a) the S → F pass's seconds outside a rank's own S → F \
+                 (the node's barriers and waits; the slowest rank's)."
             );
             println!();
             println!(
@@ -2588,12 +2616,12 @@ fn main() {
                  | diagonal pairs | RCR pairs | M2L s | ns per pair | S → F pass s \
                  | targets pass s | S → F thread-s | pairs thread-s | F → R thread-s \
                  | RCR thread-s | S → F | F → R | S → F GF/s | F → R GF/s | transfer build s \
-                 | conversions build s | φ |"
+                 | conversions build s | φ | barriers s |"
             );
             println!(
                 "| --- | ---: | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: \
                  | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: \
-                 | ---: | ---: | --- |"
+                 | ---: | ---: | --- | ---: |"
             );
             for line in &diagonal_rows {
                 println!("{line}");

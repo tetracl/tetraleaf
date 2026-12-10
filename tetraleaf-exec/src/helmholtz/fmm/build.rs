@@ -83,6 +83,22 @@ pub(super) struct Agreed {
     pub(super) ranks_per_node: usize,
     /// The octree's refinement target.
     pub(super) max_points_per_leaf: usize,
+    /// The node, where the diagonal form's source signatures are formed once per node (Helmholtz
+    /// CH8.0c2a; [`HelmholtzFmmBuilder::signatures_per_node`]).
+    pub(super) signature_node: Option<Node>,
+    /// Whether the node's union of each level's sources is counted for the signature budget (the
+    /// signatures per node and a budget).
+    pub(super) count_node_sources: bool,
+}
+
+impl Agreed {
+    /// The node on which the union of each level's sources is counted for the signature budget
+    /// (Helmholtz CH8.0c2a), if it is.
+    pub(super) fn node_sources(&self) -> Option<&Node> {
+        self.signature_node
+            .as_ref()
+            .filter(|_| self.count_node_sources)
+    }
 }
 
 /// Step 4's octree.
@@ -332,18 +348,38 @@ impl HelmholtzFmmBuilder {
         let max_points_per_leaf = self
             .max_points_per_leaf
             .unwrap_or_else(|| super::default_max_points_per_leaf(tolerance, isa));
-        // The same all-reduce agrees the tables per node (Helmholtz CH8.0b): `PerNode` changes which
+        // The same all-reduce agrees the tables per node (Helmholtz CH8.0b) and, under them, the
+        // settings that decide the signatures per node (Helmholtz CH8.0c2a): each changes which
         // collectives the build runs, so a rank that differs fails every rank here, before them.
         let per_node = u64::from(self.node_tables == NodeTables::PerNode);
+        let signatures = u64::from(self.signatures_per_node());
+        let counted = u64::from(self.signatures_per_node() && self.diagonal_budget != usize::MAX);
+        let budget = if signatures == 1 {
+            self.diagonal_budget as u64
+        } else {
+            0
+        };
         let local = [
             (sources.len() + targets.len()) as u64,
             node.size() as u64,
             max_points_per_leaf as u64,
             per_node,
             1 - per_node,
+            signatures,
+            1 - signatures,
+            counted,
+            1 - counted,
+            // The signature budget itself under the signatures per node: ranks whose levels differ
+            // would wait in different level calls' writes.
+            budget,
+            !budget,
         ];
         let agreed = reduced(comm, &local, SystemOperation::max());
-        if agreed[3] == 1 && agreed[4] == 1 {
+        if (agreed[3] == 1 && agreed[4] == 1)
+            || (agreed[5] == 1 && agreed[6] == 1)
+            || (agreed[7] == 1 && agreed[8] == 1)
+            || agreed[9] != !agreed[10]
+        {
             return Err(HelmholtzFmmError::NodeTables);
         }
         if agreed[0] == 0 {
@@ -352,6 +388,8 @@ impl HelmholtzFmmBuilder {
         let ranks_per_node = agreed[1].max(1) as usize;
         let max_points_per_leaf = agreed[2] as usize;
         drop(node);
+        // The node of the signatures per node, split on every rank alike (the setting is agreed).
+        let signature_node = (signatures == 1).then(|| Node::split(comm));
         Ok(Agreed {
             pool,
             supplied,
@@ -359,6 +397,8 @@ impl HelmholtzFmmBuilder {
             isa,
             ranks_per_node,
             max_points_per_leaf,
+            signature_node,
+            count_node_sources: counted == 1,
         })
     }
 
@@ -790,8 +830,9 @@ impl HelmholtzFmmBuilder {
                 .min(self.dense_node_budget / agreed.ranks_per_node),
             NodeTables::PerNode => self.dense_budget.min(self.dense_node_budget),
         };
-        // The operator's buffers from the plan (`PlanBuffers`), counted on every rank.
-        let buffers = PlanBuffers::of(plan, comm);
+        // The operator's buffers from the plan (`PlanBuffers`), counted on every rank; the node's
+        // union of the sources where the signatures are counted per node (Helmholtz CH8.0c2a).
+        let buffers = PlanBuffers::of(plan, comm, agreed.node_sources());
         // The time rule's V lists (Helmholtz CH4.3b1): per level the boxes with a V row and the
         // pairs per offset class, each box counted by the rank that computes it, summed over
         // the ranks. Counted on every rank, whatever the setting.
@@ -914,6 +955,8 @@ impl HelmholtzFmmBuilder {
                 .then_some(self.diagonal_budget),
         )
         .with_diagonal_sources(Some(buffers.diagonal_sources.clone()))
+        .with_diagonal_node_sources(buffers.diagonal_node_sources.clone())
+        .with_signatures_per_node(agreed.signature_node.is_some())
         .with_diagonal_costs(Some(levels.costs))
         .with_diagonal_shapes(Some(shapes.diagonal_shapes))
         .with_yukawa_m2l_costs(Some(levels.yukawa_costs))
@@ -947,7 +990,13 @@ impl HelmholtzFmmBuilder {
         &self,
         operator: HelmholtzOperator<T>,
         plan: Plan,
-        (tree, points, pruned, pool): (&Tree<'_, C>, &Points, usize, Option<&ThreadPool>),
+        (tree, points, pruned, pool, node): (
+            &Tree<'_, C>,
+            &Points,
+            usize,
+            Option<&ThreadPool>,
+            Option<&Node>,
+        ),
         levels: &Levels,
         near: &NearPrices,
         comm: &C,
@@ -1074,11 +1123,12 @@ impl HelmholtzFmmBuilder {
                 Some(&leaf_pairs),
                 Some(&v_pairs),
             )?;
-            let buffers = PlanBuffers::of(&plan, comm);
+            let buffers = PlanBuffers::of(&plan, comm, node);
             operator = operator
                 .with_plane_wave_boxes(&buffers.level_boxes)
                 .with_rcr_levels(&buffers.rcr_levels)
-                .with_diagonal_sources(Some(buffers.diagonal_sources));
+                .with_diagonal_sources(Some(buffers.diagonal_sources))
+                .with_diagonal_node_sources(buffers.diagonal_node_sources);
             replanned = true;
             plan
         } else {

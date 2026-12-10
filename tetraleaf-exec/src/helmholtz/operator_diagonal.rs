@@ -23,7 +23,10 @@
 //! and of the agreed count. With the conversions one copy per node (`NodeTables::PerNode`,
 //! Helmholtz CH8.0c1; `with_diagonal_tables_budget`) they count once per node, against the node's
 //! budget, and the rest of the scratch against the rank's ([`DiagonalSettings::fits`]); the
-//! choice ([`choose`]) is then built on the node's leader alone (`node_tables`).
+//! choice ([`choose`]) is then built on the node's leader alone (`node_tables`). With the source
+//! signatures once per node too (Helmholtz CH8.0c2a; `with_diagonal_node_sources`) the node's union of
+//! the level's sources counts with the conversions against the node's budget, and the rank's part
+//! holds the threads' scratch and the floor of accumulators alone.
 //!
 //! # The level call
 //!
@@ -40,6 +43,12 @@
 //!    into its local; then each target adds its RCR pairs in row order (`HelmholtzTables::m2l`,
 //!    Rotation's body).
 //!
+//! With the source signatures once per node (Helmholtz CH8.0c2a, module `node_signatures`), step 1
+//! forms this rank's share of the node's sources into its segment of the node's buffer, inside the
+//! buffer's collective write (every rank of the node, at every level call of the level), and step 2
+//! reads each pair's signature at its owner's segment; step 2 is the same code (`targets_pass`) with
+//! either store.
+//!
 //! A signature depends on its multipole alone and a local on its own row alone (its
 //! accumulator's chain is its diagonal pairs in row order, F → R gives each box its own bits
 //! in any batch, then its RCR pairs in row order), so the output is the same bits at every
@@ -52,7 +61,7 @@
 //!
 //! The levels depend on the budget per rank, the node's over the ranks per node, as the dense
 //! tables' did before Helmholtz CH8.0b (under `NodeTables::PerNode` the conversions' part no
-//! longer does, CH8.0c1; the signatures' still does): where the budget binds, a level may take
+//! longer does, CH8.0c1, nor the signatures', CH8.0c2a): where the budget binds, a level may take
 //! the diagonal form at one rank per node and not at many, so the output on P ranks is the
 //! one-rank FMM's bit for bit where the levels taken agree (always, where no level falls back).
 //!
@@ -75,8 +84,9 @@ use std::time::{Duration, Instant};
 
 use tetraleaf_math::{Complex, Layout};
 use tetraleaf_plan::operator::M2l;
+use tetraleaf_plan::store::LevelSlice;
 use tetraleaf_ref::helmholtz::Level;
-use tetraleaf_ref::helmholtz::diagonal::{DampingFactor, THETA, class_of, classes};
+use tetraleaf_ref::helmholtz::diagonal::{DampingFactor, THETA, azimuth_count, class_of, classes};
 use tetraleaf_tables::geometry::{M2L_OFFSET_COUNT, m2l_offsets};
 use tetraleaf_tables::helmholtz::diagonal::{
     BLOCK_BOXES, CLASS_COUNT, ConversionScratch, Conversions, DiagonalM2l, Signatures,
@@ -86,7 +96,7 @@ use tetraleaf_tables::helmholtz::store::{LevelBuild, TableStore};
 use tetraleaf_tables::parts::Parts;
 
 use super::phi::{self, HelmholtzPhiStep, PhiTransform};
-use super::{HelmholtzOperator, Isa, Kernel, SimdScalar};
+use super::{Execution, HelmholtzOperator, Isa, Kernel, Scratch, SimdScalar};
 
 /// The diagonal M2L of the high-frequency levels (Helmholtz CH4.2b1; module documentation of
 /// [`operator`](super), "M2L"). [`Auto`](Self::Auto) is the default of the enum and of
@@ -520,8 +530,12 @@ impl DiagonalCounts {
 /// This rank's.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct DiagonalTimes {
-    /// The S → F pass (module documentation, "The level call", step 1), wall.
+    /// The S → F pass (module documentation, "The level call", step 1), wall; with the node's
+    /// signatures (Helmholtz CH8.0c2a) the collective write, its barriers included.
     pub signatures: Duration,
+    /// With the node's signatures (Helmholtz CH8.0c2a), the part of `signatures` outside this
+    /// rank's S → F: the write's barriers and the waits for the node's other ranks.
+    pub barriers: Duration,
     /// The targets' pass (step 2: the diagonal pairs, F → R and the RCR pairs), wall.
     pub targets: Duration,
     /// S → F's thread-seconds, the multipoles' gather included (part of `signatures` × the
@@ -577,6 +591,14 @@ pub(in crate::helmholtz) struct DiagonalSettings {
     pub(super) tables_budget: Option<usize>,
     /// Each level's distinct V sources, the largest count over the ranks, if known.
     pub(super) sources: Option<Vec<usize>>,
+    /// Where the source signatures are one copy per node too (Helmholtz CH8.0c2a), each level's
+    /// distinct V sources over the node's ranks (the node's union by key), the largest over the
+    /// nodes: with `tables_budget`, the union's signatures are counted with the conversions against
+    /// it, and the rank's share holds none. `None`: each rank's sources in its own scratch.
+    pub(super) node_sources: Option<Vec<usize>>,
+    /// Whether the level calls will read the node's signatures (Helmholtz CH8.0c2a; the builder's
+    /// `signatures_per_node`): the rank's own store of signatures is then not sized.
+    pub(super) signatures_per_node: bool,
     /// The chunk width if named, else [`diagonal_chunk_targets`]'s.
     pub(super) chunk: Option<usize>,
     /// The time rule's costs if named (the builder's, agreed over the ranks), else those of the
@@ -605,6 +627,8 @@ impl Default for DiagonalSettings {
             budget: None,
             tables_budget: None,
             sources: None,
+            node_sources: None,
+            signatures_per_node: false,
             chunk: None,
             costs: None,
             shapes: None,
@@ -638,7 +662,9 @@ impl DiagonalSettings {
     /// V source on some rank (a count of 0 has none), and the scratch at the agreed sources
     /// within the budget (the whole-level fallback; without a budget or the counts, always).
     /// With a tables budget (Helmholtz CH8.0c1) the conversions are counted once per node against
-    /// it and the rest of the scratch against the rank's budget.
+    /// it and the rest of the scratch against the rank's budget; with the node's sources too
+    /// (Helmholtz CH8.0c2a) the node's signatures with the conversions, and the rank's share holds
+    /// its threads' scratch and the floor of accumulators alone.
     pub(super) fn fits<T: SimdScalar>(&self, l: usize, p: usize, vectors: usize) -> bool {
         let sources = self
             .sources
@@ -654,17 +680,33 @@ impl DiagonalSettings {
                     None => {
                         scratch_shape::<T>(p, sources * vectors, accumulators, 1, budget).is_some()
                     }
-                    Some(node) => {
-                        Conversions::<T>::bytes_for(p) <= node
-                            && scratch_shape_without_tables::<T>(
-                                p,
-                                sources * vectors,
-                                accumulators,
-                                1,
-                                budget,
-                            )
-                            .is_some()
-                    }
+                    Some(node) => match &self.node_sources {
+                        // The conversions and the node's signatures once per node, the rank's
+                        // threads and accumulators in its share (Helmholtz CH8.0c2a).
+                        Some(union) => {
+                            let union = union.get(l).copied().unwrap_or(0);
+                            let samples = (2 * p + 1) * azimuth_count(p);
+                            Conversions::<T>::bytes_for(p)
+                                .checked_add(Signatures::<T>::bytes_for(
+                                    samples,
+                                    union.saturating_mul(vectors),
+                                ))
+                                .is_some_and(|bytes| bytes <= node)
+                                && scratch_shape_without_tables::<T>(p, 0, accumulators, 1, budget)
+                                    .is_some()
+                        }
+                        None => {
+                            Conversions::<T>::bytes_for(p) <= node
+                                && scratch_shape_without_tables::<T>(
+                                    p,
+                                    sources * vectors,
+                                    accumulators,
+                                    1,
+                                    budget,
+                                )
+                                .is_some()
+                        }
+                    },
                 }
             }
             _ => true,
@@ -1120,6 +1162,11 @@ impl<T: SimdScalar> DiagonalBuffer<T> {
         self.times.clear();
         self.times.resize(levels.len(), DiagonalTimes::default());
         self.signatures = None;
+        // The node's signatures are read instead (Helmholtz CH8.0c2a): no store of this rank's own.
+        if settings.signatures_per_node {
+            self.peak = self.peak.max(self.bytes());
+            return;
+        }
         if let Some(sources) = &settings.sources {
             let layouts = levels.iter().enumerate().filter_map(|(l, d)| {
                 d.as_ref()
@@ -1131,6 +1178,11 @@ impl<T: SimdScalar> DiagonalBuffer<T> {
             }
         }
         self.peak = self.peak.max(self.bytes());
+    }
+
+    /// Drops the store of signatures (the level calls read the node's, Helmholtz CH8.0c2a).
+    pub(super) fn release_signatures(&mut self) {
+        self.signatures = None;
     }
 
     /// Its bytes.
@@ -1201,6 +1253,193 @@ impl<T: SimdScalar> Kernel<T> {
     }
 }
 
+/// A diagonal level call's sizes: the level, the multipoles' planes, the vectors, an expansion's
+/// values (two planes), a signature's samples and the targets per chunk.
+struct Shape {
+    level: usize,
+    planes: usize,
+    m: usize,
+    len: usize,
+    samples: usize,
+    chunk: usize,
+}
+
+/// Step 1 of the level call (module documentation): S → F of each (slot, vector), slot i the
+/// multipole of box `slot_source[i]`, into `strides` (one signature per `stride` values, index
+/// slot · m + v), blocks of `BLOCK_BOXES` over the pool, each block's multipoles gathered into the
+/// thread's scratch. A signature's bits depend on its multipole alone.
+fn s2f_blocks<T: SimdScalar>(
+    execution: &mut Execution<Scratch<T>>,
+    form: &DiagonalLevel<T>,
+    multipoles: &LevelSlice<'_, T>,
+    slot_source: &[u32],
+    shape: &Shape,
+    strides: &mut [Complex<T>],
+    stride: usize,
+) {
+    let &Shape {
+        level,
+        planes,
+        m,
+        len,
+        ..
+    } = shape;
+    let mlen = planes * len / 2;
+    execution.chunks(strides, stride * BLOCK_BOXES, |j, strides, scratch| {
+        let DiagonalScratch {
+            conversions: scratches,
+            phi,
+            gather,
+            parts,
+            ..
+        } = scratch
+            .diagonal
+            .as_mut()
+            .expect("the scratch has the diagonal form's buffers");
+        let busy = Instant::now();
+        let first = j * BLOCK_BOXES;
+        let nb = strides.len() / stride;
+        for i in 0..nb {
+            let (slot, v) = ((first + i) / m, (first + i) % m);
+            let multipole = multipoles.chunk(slot_source[slot] as usize);
+            widen(
+                &multipole[v * mlen..(v + 1) * mlen],
+                planes,
+                &mut gather[i * len..(i + 1) * len],
+            );
+        }
+        let conversion = scratches[level]
+            .as_mut()
+            .expect("the scratch has the level's conversions");
+        form.s2f_strides(
+            &gather[..nb * len],
+            strides,
+            stride,
+            conversion,
+            &mut phi[level],
+        );
+        parts.s2f += busy.elapsed();
+    });
+}
+
+/// Step 2 of the level call (module documentation): the targets by chunks of rows over the pool,
+/// each chunk's accumulators zeroed and given its targets' diagonal pairs in row order (the source
+/// box s's signature of vector v from `signature(s, v)`), F → R into the locals, then each target's
+/// RCR pairs in row order.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the level call's parts, split from it so that both signature stores share them"
+)]
+fn targets_pass<'s, T: SimdScalar + 's>(
+    execution: &mut Execution<Scratch<T>>,
+    kernel: &Kernel<T>,
+    form: &DiagonalLevel<T>,
+    multipoles: &LevelSlice<'_, T>,
+    locals: &mut [T],
+    (row_offsets, sources, offsets): (&[u32], &[u32], &[u16]),
+    shape: &Shape,
+    signature: impl Fn(usize, usize) -> &'s [Complex<T>] + Sync,
+) {
+    let &Shape {
+        level,
+        planes,
+        m,
+        len,
+        samples,
+        chunk,
+    } = shape;
+    let m2l = &form.m2l;
+    let size = m * len;
+    let row = |t: usize| row_offsets[t] as usize..row_offsets[t + 1] as usize;
+    let has_diagonal = |t: usize| row(t).any(|g| m2l.has_offset(offsets[g] as usize));
+    execution.chunks(locals, size * chunk, |j, block, scratch| {
+        let super::Scratch {
+            diagonal, tables, ..
+        } = scratch;
+        let DiagonalScratch {
+            conversions: scratches,
+            phi,
+            accumulators,
+            parts,
+            ..
+        } = diagonal
+            .as_mut()
+            .expect("the scratch has the diagonal form's buffers");
+        let conversion = scratches[level]
+            .as_mut()
+            .expect("the scratch has the level's conversions");
+        let (t0, n) = (j * chunk, block.len() / size);
+        let busy = Instant::now();
+        accumulators.relayout(samples, n * m);
+        accumulators.zero();
+        let mut diagonal_pairs = false;
+        for i in 0..n {
+            for g in row(t0 + i) {
+                let d = offsets[g] as usize;
+                if !m2l.has_offset(d) {
+                    continue;
+                }
+                diagonal_pairs = true;
+                let s = sources[g] as usize;
+                for v in 0..m {
+                    m2l.pair(d, signature(s, v), accumulators.signature_mut(i * m + v));
+                }
+            }
+        }
+        // F → R by runs of consecutive targets with a diagonal pair.
+        let converted = Instant::now();
+        if diagonal_pairs {
+            parts.pairs += converted - busy;
+        }
+        let mut i = 0;
+        while i < n {
+            if !has_diagonal(t0 + i) {
+                i += 1;
+                continue;
+            }
+            let mut end = i + 1;
+            while end < n && has_diagonal(t0 + end) {
+                end += 1;
+            }
+            form.f2r_from(
+                accumulators,
+                i * m,
+                &mut block[i * size..end * size],
+                conversion,
+                &mut phi[level],
+            );
+            i = end;
+        }
+        if diagonal_pairs {
+            parts.f2r += converted.elapsed();
+        }
+        // The RCR pairs, each target's in row order.
+        let rcr = Instant::now();
+        let mut rcr_pairs = false;
+        for (i, local) in block.chunks_exact_mut(size).enumerate() {
+            for g in row(t0 + i) {
+                let d = offsets[g] as usize;
+                if m2l.has_offset(d) {
+                    continue;
+                }
+                rcr_pairs = true;
+                kernel.tables.m2l(
+                    level,
+                    d,
+                    multipoles.chunk(sources[g] as usize),
+                    planes,
+                    local,
+                    m,
+                    tables,
+                );
+            }
+        }
+        if rcr_pairs {
+            parts.rcr += rcr.elapsed();
+        }
+    });
+}
+
 impl<T: SimdScalar> HelmholtzOperator<T> {
     /// The M2L level call of a level with the diagonal form's tables (module documentation,
     /// "The level call").
@@ -1226,215 +1465,169 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
             kernel.densities.vectors(),
         );
         let (len, samples) = (conversions.expansion_len(), conversions.samples());
-        let mlen = planes * len / 2;
         let size = locals.size();
         assert_eq!(size, m * len, "a local is m expansions of two planes");
         let (row_offsets, sources, offsets) =
             (pairs.row_offsets(), pairs.sources(), pairs.groups());
         let buffer = &mut self.diagonal_buffer;
 
-        // 1. The slots, in ascending box index.
+        // 1. The pairs' counts; with the node's signatures (Helmholtz CH8.0c2a) the slots are the
+        // node's, else this rank's, in ascending box index.
         let nboxes = multipoles.len();
-        // Grown at the first level call of the largest level (its boxes are the plan's, own
-        // and ghost, which the operator is not given), then reused.
-        if buffer.slot_of.len() < nboxes {
-            buffer.slot_of.resize(nboxes, 0);
-            buffer.slot_source.resize(nboxes, 0);
-        }
-        let slot_of = &mut buffer.slot_of[..nboxes];
-        slot_of.fill(0);
         let (mut diagonal_pairs, mut rcr_pairs) = (0, 0);
-        for (&s, &d) in sources.iter().zip(offsets) {
+        for &d in offsets {
             if m2l.has_offset(d as usize) {
-                slot_of[s as usize] = 1;
                 diagonal_pairs += 1;
             } else {
                 rcr_pairs += 1;
             }
         }
-        let mut slots = 0;
-        for (s, slot) in slot_of.iter_mut().enumerate() {
-            if *slot != 0 {
-                buffer.slot_source[slots] = s as u32;
-                slots += 1;
-                *slot = slots as u32;
-            }
-        }
-        let counts = &mut buffer.counts;
-        counts.level_calls[level] += 1;
-        counts.diagonal_pairs[level] += diagonal_pairs;
-        counts.rcr_pairs[level] += rcr_pairs;
-        counts.signatures[level] += slots * m;
-
-        // 2. S → F of every (slot, vector), blocks over the pool.
-        if !buffer
-            .signatures
-            .as_ref()
-            .is_some_and(|s| s.fits(samples, slots * m))
         {
-            // Not sized for this level (no source counts given): grown here, once for the
-            // largest level met.
-            buffer.signatures = Some(Signatures::new(samples, slots * m));
+            let counts = &mut buffer.counts;
+            counts.level_calls[level] += 1;
+            counts.diagonal_pairs[level] += diagonal_pairs;
+            counts.rcr_pairs[level] += rcr_pairs;
         }
-        buffer.peak = buffer.peak.max(buffer.bytes());
-        let signatures = buffer
-            .signatures
-            .as_mut()
-            .expect("the signatures are sized");
-        signatures.relayout(samples, slots * m);
-        let stride = signatures.stride();
-        let slot_source = &buffer.slot_source[..slots];
-        if slots > 0 {
-            let clock = Instant::now();
-            self.execution.chunks(
-                signatures.strides_mut(),
-                stride * BLOCK_BOXES,
-                |j, strides, scratch| {
-                    let DiagonalScratch {
-                        conversions: scratches,
-                        phi,
-                        gather,
-                        parts,
-                        ..
-                    } = scratch
-                        .diagonal
-                        .as_mut()
-                        .expect("the scratch has the diagonal form's buffers");
-                    let busy = Instant::now();
-                    let first = j * BLOCK_BOXES;
-                    let nb = strides.len() / stride;
-                    for i in 0..nb {
-                        let (slot, v) = ((first + i) / m, (first + i) % m);
-                        let multipole = multipoles.chunk(slot_source[slot] as usize);
-                        widen(
-                            &multipole[v * mlen..(v + 1) * mlen],
-                            planes,
-                            &mut gather[i * len..(i + 1) * len],
-                        );
-                    }
-                    let conversion = scratches[level]
-                        .as_mut()
-                        .expect("the scratch has the level's conversions");
-                    form.s2f_strides(
-                        &gather[..nb * len],
-                        strides,
-                        stride,
-                        conversion,
-                        &mut phi[level],
-                    );
-                    parts.s2f += busy.elapsed();
-                },
-            );
-            buffer.times[level].signatures += clock.elapsed();
-        }
-
-        // 3. The targets by chunks of rows: the diagonal pairs, F → R, the RCR pairs.
         let rows = row_offsets.len() - 1;
         let chunk = kernel
             .diagonal_settings
             .chunk
             .unwrap_or_else(|| diagonal_chunk_targets(rows, threads))
             .max(1);
-        let signatures = &*signatures;
-        let slot_of = &buffer.slot_of[..nboxes];
         let row = |t: usize| row_offsets[t] as usize..row_offsets[t + 1] as usize;
         let has_diagonal = |t: usize| row(t).any(|g| m2l.has_offset(offsets[g] as usize));
         buffer.counts.back[level] += (0..rows).filter(|&t| has_diagonal(t)).count() * m;
-        let clock = Instant::now();
-        self.execution
-            .chunks(locals.as_mut_slice(), size * chunk, |j, block, scratch| {
-                let super::Scratch {
-                    diagonal, tables, ..
-                } = scratch;
-                let DiagonalScratch {
-                    conversions: scratches,
-                    phi,
-                    accumulators,
-                    parts,
-                    ..
-                } = diagonal
-                    .as_mut()
-                    .expect("the scratch has the diagonal form's buffers");
-                let conversion = scratches[level]
-                    .as_mut()
-                    .expect("the scratch has the level's conversions");
-                let (t0, n) = (j * chunk, block.len() / size);
-                let busy = Instant::now();
-                accumulators.relayout(samples, n * m);
-                accumulators.zero();
-                let mut diagonal_pairs = false;
-                for i in 0..n {
-                    for g in row(t0 + i) {
-                        let d = offsets[g] as usize;
-                        if !m2l.has_offset(d) {
-                            continue;
-                        }
-                        diagonal_pairs = true;
-                        let slot = slot_of[sources[g] as usize] as usize - 1;
-                        for v in 0..m {
-                            m2l.pair(
-                                d,
-                                signatures.signature(slot * m + v),
-                                accumulators.signature_mut(i * m + v),
-                            );
-                        }
-                    }
-                }
-                // F → R by runs of consecutive targets with a diagonal pair.
-                let converted = Instant::now();
-                if diagonal_pairs {
-                    parts.pairs += converted - busy;
-                }
-                let mut i = 0;
-                while i < n {
-                    if !has_diagonal(t0 + i) {
-                        i += 1;
-                        continue;
-                    }
-                    let mut end = i + 1;
-                    while end < n && has_diagonal(t0 + end) {
-                        end += 1;
-                    }
-                    form.f2r_from(
-                        accumulators,
-                        i * m,
-                        &mut block[i * size..end * size],
-                        conversion,
-                        &mut phi[level],
+        let shape = Shape {
+            level,
+            planes,
+            m,
+            len,
+            samples,
+            chunk,
+        };
+        let pairs = (row_offsets, sources, offsets);
+        let execution = &mut self.execution;
+        if let Some(node) = self
+            .node_signatures
+            .as_mut()
+            .filter(|n| n.level(level).is_some())
+        {
+            // 2. S → F of this rank's share into its segment of the node's buffer, a collective
+            // write over the node; then 3. the targets, reading the node's signatures.
+            let clock = Instant::now();
+            let mut busy = Duration::ZERO;
+            let mut share = 0;
+            node.write_level(level, &mut |signatures, own| {
+                let started = Instant::now();
+                share = signatures.share.len();
+                let stride = signatures.stride;
+                let strides = &mut own[..share * m * stride];
+                if !strides.is_empty() {
+                    s2f_blocks(
+                        execution,
+                        form,
+                        &multipoles,
+                        &signatures.share,
+                        &shape,
+                        strides,
+                        stride,
                     );
-                    i = end;
                 }
-                if diagonal_pairs {
-                    parts.f2r += converted.elapsed();
-                }
-                // The RCR pairs, each target's in row order.
-                let rcr = Instant::now();
-                let mut rcr_pairs = false;
-                for (i, local) in block.chunks_exact_mut(size).enumerate() {
-                    for g in row(t0 + i) {
-                        let d = offsets[g] as usize;
-                        if m2l.has_offset(d) {
-                            continue;
-                        }
-                        rcr_pairs = true;
-                        kernel.tables.m2l(
-                            level,
-                            d,
-                            multipoles.chunk(sources[g] as usize),
-                            planes,
-                            local,
-                            m,
-                            tables,
-                        );
-                    }
-                }
-                if rcr_pairs {
-                    parts.rcr += rcr.elapsed();
-                }
+                busy = started.elapsed();
             });
-        let times = &mut buffer.times[level];
-        times.targets += clock.elapsed();
+            let wall = clock.elapsed();
+            buffer.counts.signatures[level] += share * m;
+            buffer.times[level].signatures += wall;
+            buffer.times[level].barriers += wall.saturating_sub(busy);
+            let clock = Instant::now();
+            node.read_level(level, &mut |signatures, values| {
+                let (at, stride) = (&signatures.at, signatures.stride);
+                targets_pass(
+                    execution,
+                    kernel,
+                    form,
+                    &multipoles,
+                    locals.as_mut_slice(),
+                    pairs,
+                    &shape,
+                    |s, v| &values[at[s] + v * stride..][..samples],
+                );
+            });
+            buffer.times[level].targets += clock.elapsed();
+        } else {
+            let slot_of = &mut buffer.slot_of;
+            // Grown at the first level call of the largest level (its boxes are the plan's, own
+            // and ghost, which the operator is not given), then reused.
+            if slot_of.len() < nboxes {
+                slot_of.resize(nboxes, 0);
+                buffer.slot_source.resize(nboxes, 0);
+            }
+            let slot_of = &mut slot_of[..nboxes];
+            slot_of.fill(0);
+            for (&s, &d) in sources.iter().zip(offsets) {
+                if m2l.has_offset(d as usize) {
+                    slot_of[s as usize] = 1;
+                }
+            }
+            let mut slots = 0;
+            for (s, slot) in slot_of.iter_mut().enumerate() {
+                if *slot != 0 {
+                    buffer.slot_source[slots] = s as u32;
+                    slots += 1;
+                    *slot = slots as u32;
+                }
+            }
+            buffer.counts.signatures[level] += slots * m;
+
+            // 2. S → F of every (slot, vector), blocks over the pool.
+            if !buffer
+                .signatures
+                .as_ref()
+                .is_some_and(|s| s.fits(samples, slots * m))
+            {
+                // Not sized for this level (no source counts given): grown here, once for the
+                // largest level met.
+                buffer.signatures = Some(Signatures::new(samples, slots * m));
+            }
+            buffer.peak = buffer.peak.max(buffer.bytes());
+            let signatures = buffer
+                .signatures
+                .as_mut()
+                .expect("the signatures are sized");
+            signatures.relayout(samples, slots * m);
+            let stride = signatures.stride();
+            if slots > 0 {
+                let clock = Instant::now();
+                s2f_blocks(
+                    execution,
+                    form,
+                    &multipoles,
+                    &buffer.slot_source[..slots],
+                    &shape,
+                    signatures.strides_mut(),
+                    stride,
+                );
+                buffer.times[level].signatures += clock.elapsed();
+            }
+
+            // 3. The targets by chunks of rows: the diagonal pairs, F → R, the RCR pairs.
+            let signatures = &*signatures;
+            let slot_of = &buffer.slot_of[..nboxes];
+            let clock = Instant::now();
+            targets_pass(
+                execution,
+                kernel,
+                form,
+                &multipoles,
+                locals.as_mut_slice(),
+                pairs,
+                &shape,
+                |s, v| signatures.signature((slot_of[s] as usize - 1) * m + v),
+            );
+            buffer.times[level].targets += clock.elapsed();
+        }
         // Every thread's parts, into the level's times.
+        let times = &mut buffer.times[level];
         for set in &mut self.execution.scratch {
             let set = set.get_mut().unwrap_or_else(PoisonError::into_inner);
             if let Some(diagonal) = set.diagonal.as_mut() {

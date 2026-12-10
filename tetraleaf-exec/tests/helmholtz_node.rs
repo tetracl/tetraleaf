@@ -35,7 +35,14 @@
 //! the signature budget undivided for the conversions under `PerNode` alone, and the rank's share in
 //! both.
 //!
-//! Ranks that set `node_tables` differently all fail the build with `HelmholtzFmmError::NodeTables`
+//! The source signatures per node (Helmholtz CH8.0c2a): each diagonal case also runs per node with
+//! `signatures_per_rank`, every output bit for bit, and the shares formed over each node sum to its
+//! unions (`check_signatures`); a signature budget that holds every level once per node keeps them per
+//! node at every number of ranks per node, where per rank drops one from two ranks per node on
+//! (`check_signature_budget`).
+//!
+//! Ranks that set `node_tables` differently all fail the build with `HelmholtzFmmError::NodeTables`,
+//! and under `PerNode` so do ranks that differ in `signatures_per_rank` or the signature budget
 //! (`check_disagreement`).
 //!
 //! Every comparison is agreed by an all-reduce, so a failure fails every rank. Run by hand:
@@ -46,9 +53,10 @@
 use std::time::Instant;
 
 use mpi::Threading;
+use mpi::collective::SystemOperation;
 use mpi::datatype::Equivalence;
 use mpi::topology::SimpleCommunicator;
-use mpi::traits::Communicator;
+use mpi::traits::{Communicator, CommunicatorCollectives};
 use tetraleaf_exec::helmholtz::{
     ChargeKind, Charges, DIAGONAL_COSTS_NEON, Degrees, HelmholtzDiagonal, HelmholtzFmmBuilder,
     HelmholtzFmmError, HelmholtzM2l, NodeTables, Output, Wavenumber,
@@ -57,9 +65,12 @@ use tetraleaf_exec::operator::SimdScalar;
 use tetraleaf_math::RealScalar;
 use tetraleaf_node::Node;
 use tetraleaf_octree::PhysicalBox;
+use tetraleaf_ref::helmholtz::diagonal::azimuth_count;
 use tetraleaf_tables::helmholtz::classes::CubeTransforms;
 use tetraleaf_tables::helmholtz::dense::DenseM2l;
-use tetraleaf_tables::helmholtz::diagonal::TransferBuild;
+use tetraleaf_tables::helmholtz::diagonal::{
+    BLOCK_BOXES, Conversions, Signatures, TransferBuild, scratch_shape_without_tables,
+};
 
 #[allow(
     dead_code,
@@ -91,6 +102,14 @@ struct Run {
     /// The ranks per node and the setting, as the FMM reports them.
     ranks_per_node: usize,
     node_tables: NodeTables,
+    /// The diagonal form's source signatures (Helmholtz CH8.0c2a): those this rank formed in the
+    /// evaluation, whether they are the node's, the node's unions summed over the levels, and the
+    /// node's buffer's bytes and those this rank allocated.
+    signatures: u64,
+    node_signatures: bool,
+    unions: u64,
+    node_bytes: usize,
+    node_bytes_on_rank: usize,
 }
 
 /// The diagonal form's scenario (Helmholtz CH8.0c1; `helmholtz_m2l`'s first diagonal scenario): the cube
@@ -187,6 +206,13 @@ fn run_at<T: SimdScalar + Equivalence + Default>(
         diagonal_on_rank: op.diagonal_bytes_on_rank(),
         ranks_per_node: fmm.ranks_per_node(),
         node_tables: fmm.node_tables(),
+        signatures: op.diagonal_counts().signatures.iter().sum::<usize>() as u64,
+        node_signatures: op.node_signatures(),
+        unions: (0..fmm.nlevels())
+            .filter_map(|l| op.diagonal_node_union(l))
+            .sum::<usize>() as u64,
+        node_bytes: op.diagonal_node_signature_bytes(),
+        node_bytes_on_rank: op.diagonal_node_signature_bytes_on_rank(),
     };
     // The FMM, and with it the node's windows, dropped here on every rank alike.
     drop(fmm);
@@ -249,7 +275,23 @@ fn check_case<T: SimdScalar + Equivalence + Default>(
         shared.transforms
     };
     let on_rank = shared.bytes_on_rank == own;
-    let ok = ran && bits && levels && reported && on_rank && diagonal;
+    // The source signatures once per node (Helmholtz CH8.0c2a): the diagonal cases only.
+    let signatures = family.is_empty().then(|| {
+        let per_rank = run_at::<T>(
+            &shared_builder.clone().signatures_per_rank(true),
+            &inputs,
+            kind,
+            comm,
+        );
+        check_signatures(&shared, &private, &per_rank, node)
+    });
+    let ok = ran
+        && bits
+        && levels
+        && reported
+        && on_rank
+        && diagonal
+        && signatures.as_ref().is_none_or(|(ok, _)| *ok);
     if !ok {
         eprintln!(
             "rank {}: {name}: family ran {ran}, bits {bits}, levels {levels} ({:?} / {:?}; \
@@ -275,6 +317,14 @@ fn check_case<T: SimdScalar + Equivalence + Default>(
     if let Some(output) = &shared.output {
         check_one_rank(name, &shared_builder, &inputs, kind, output, comm);
     }
+    if let Some((_, (formed, every))) = signatures
+        && comm.rank() == 0
+    {
+        println!(
+            "{name}: signatures per node bit for bit per rank: rank 0's node formed {formed} \
+             signatures, its ranks {every} per rank"
+        );
+    }
     if comm.rank() == 0 {
         let diagonal: Vec<(usize, usize)> = shared
             .diagonal
@@ -292,6 +342,55 @@ fn check_case<T: SimdScalar + Equivalence + Default>(
             start.elapsed().as_secs_f64()
         );
     }
+}
+
+/// The source signatures once per node (Helmholtz CH8.0c2a) on a diagonal case: the per-node run
+/// (`shared`) formed them per node; `signatures_per_rank` under `PerNode` (`per_rank`) is bit for bit
+/// the per-rank tables' run (`private`) and formed them per rank; every rank's share is at most what it
+/// formed per rank, and over the node's ranks the shares are the node's union of each level's sources,
+/// each vector once, at most the ranks' per-rank sum; the node's buffer is the ranks' segments. Whether
+/// all hold (agreed by the caller), and the node's (formed, formed per rank) for the record.
+fn check_signatures(
+    shared: &Run,
+    private: &Run,
+    per_rank: &Run,
+    node: &Node,
+) -> (bool, (u64, u64)) {
+    let sum = |value: u64| {
+        let mut total = 0u64;
+        node.communicator()
+            .all_reduce_into(&value, &mut total, SystemOperation::sum());
+        total
+    };
+    let formed = sum(shared.signatures);
+    let every = sum(private.signatures);
+    let segments = sum(shared.node_bytes_on_rank as u64);
+    let ok = shared.node_signatures
+        && !per_rank.node_signatures
+        && !private.node_signatures
+        && per_rank.bits == private.bits
+        && per_rank.m2l == private.m2l
+        && per_rank.diagonal == private.diagonal
+        && per_rank.signatures == private.signatures
+        && shared.signatures <= private.signatures
+        && formed == 2 * shared.unions
+        && formed <= every
+        && segments == shared.node_bytes as u64
+        && shared.node_bytes > 0;
+    if !ok {
+        eprintln!(
+            "node rank {}: the signatures per node: formed {} (node {formed}, unions {} × 2), per rank {} \
+             (node {every}), signatures_per_rank {} bits {}, buffer {} B, segments {segments} B",
+            node.rank(),
+            shared.signatures,
+            shared.unions,
+            private.signatures,
+            per_rank.signatures,
+            per_rank.bits == private.bits,
+            shared.node_bytes
+        );
+    }
+    (ok, (formed, every))
 }
 
 /// The node budget counted once per node (module documentation): a node budget of the finest level's
@@ -354,6 +453,90 @@ fn check_budget(scenario: &Scenario, comm: &SimpleCommunicator) {
     }
 }
 
+/// The signature budget per node (Helmholtz CH8.0c2a): a budget B, from a probe's node unions U_l, that
+/// holds every diagonal level once per node (the conversions and the union's signatures, and at the rank's
+/// share B / r the threads' scratch and the floor of accumulators; B the largest over the levels of both
+/// needs) keeps every level of the probe per node at every number of ranks per node, bit for bit the probe;
+/// with `signatures_per_rank` some level falls back from two ranks per node on (at the level that sets B
+/// a rank's scratch needs the conversions and its own sources S_l ≥ U_l / r, more than B / r).
+fn check_signature_budget(scenario: &Scenario, comm: &SimpleCommunicator) {
+    let inputs = Inputs::new(scenario, 1, comm);
+    let kind = scenario.charges;
+    let ruled = builder(scenario)
+        .diagonal(HelmholtzDiagonal::Rule)
+        .node_tables(NodeTables::PerNode);
+    // The probe: a budget too large to bind, under which the node's unions are counted.
+    let fmm = ruled
+        .clone()
+        .diagonal_budget(1 << 50)
+        .build::<f64, _>(&inputs.sources, &inputs.targets, comm)
+        .unwrap_or_else(|error| panic!("rank {}: the build: {error}", comm.rank()));
+    let op = fmm.operator();
+    let unions = op
+        .diagonal_node_sources()
+        .expect("the node's unions are counted under a budget")
+        .to_vec();
+    let levels: Vec<(usize, usize)> = (0..fmm.nlevels())
+        .filter(|&l| op.diagonal_classes(l).is_some())
+        .map(|l| (l, fmm.degrees()[l]))
+        .collect();
+    let ranks = fmm.ranks_per_node();
+    drop(fmm);
+    let budget = levels
+        .iter()
+        .map(|&(l, p)| {
+            let samples = (2 * p + 1) * azimuth_count(p);
+            let node =
+                Conversions::<f64>::bytes_for(p) + Signatures::<f64>::bytes_for(samples, unions[l]);
+            let shape = scratch_shape_without_tables::<f64>(p, 0, BLOCK_BOXES, 1, usize::MAX)
+                .expect("no bound");
+            let rank = shape.threads + Signatures::<f64>::bytes_for(samples, BLOCK_BOXES);
+            node.max(ranks * rank)
+        })
+        .max()
+        .unwrap_or(0);
+    let probe = run_at::<f64>(&ruled.clone().diagonal_budget(1 << 50), &inputs, kind, comm);
+    let per_node = run_at::<f64>(&ruled.clone().diagonal_budget(budget), &inputs, kind, comm);
+    let per_rank = run_at::<f64>(
+        &ruled
+            .clone()
+            .diagonal_budget(budget)
+            .signatures_per_rank(true),
+        &inputs,
+        kind,
+        comm,
+    );
+    let count = |run: &Run| run.diagonal.iter().flatten().count();
+    let kept = !levels.is_empty()
+        && per_node.diagonal == probe.diagonal
+        && per_node.bits == probe.bits
+        && per_node.node_signatures;
+    let cut = ranks == 1 || count(&per_rank) < count(&per_node);
+    if !(kept && cut) {
+        eprintln!(
+            "rank {}: the signature budget per node ({budget} B, unions {unions:?}): per node {:?}, \
+             probe {:?}, per rank {:?} at {ranks} ranks per node; bits {}",
+            comm.rank(),
+            per_node.diagonal,
+            probe.diagonal,
+            per_rank.diagonal,
+            per_node.bits == probe.bits
+        );
+    }
+    assert!(
+        everywhere(kept && cut, comm),
+        "the signature budget per node: a level not kept per node, or none cut per rank"
+    );
+    if comm.rank() == 0 {
+        println!(
+            "the signature budget per node ({budget} B): per node {} levels, per rank {} at {ranks} \
+             ranks per node",
+            count(&per_node),
+            count(&per_rank)
+        );
+    }
+}
+
 /// The builder's wiring of the conversions' budget (Helmholtz CH8.0c1): under `PerNode` the operator
 /// counts a diagonal level's conversions once per node against the signature budget undivided
 /// (`diagonal_tables_budget`), under `PerRank` and with no budget not at all; the rank's share is the
@@ -374,26 +557,43 @@ fn check_diagonal_wiring(scenario: &Scenario, comm: &SimpleCommunicator) {
             op.diagonal_budget(),
             op.diagonal_tables_budget(),
             fmm.ranks_per_node(),
+            op.diagonal_node_sources().map(<[usize]>::to_vec),
         );
         drop(fmm);
         got
     };
-    let (rank_share, rank_tables, per) = wiring(base.clone());
-    let (node_share, node_tables, _) = wiring(base.clone().node_tables(NodeTables::PerNode));
-    let (_, open_tables, _) = wiring(
+    let (rank_share, rank_tables, per, rank_union) = wiring(base.clone());
+    let (node_share, node_tables, _, node_union) =
+        wiring(base.clone().node_tables(NodeTables::PerNode));
+    let (_, _, _, per_rank_union) = wiring(
+        base.clone()
+            .node_tables(NodeTables::PerNode)
+            .signatures_per_rank(true),
+    );
+    let (_, open_tables, _, open_union) = wiring(
         base.diagonal_budget(usize::MAX)
             .node_tables(NodeTables::PerNode),
     );
+    // The node's union of each level's sources (Helmholtz CH8.0c2a): counted under `PerNode` with a
+    // budget and the signatures per node alone; a level of the cube's has V sources from level 2 on.
+    let union_ok = rank_union.is_none()
+        && per_rank_union.is_none()
+        && open_union.is_none()
+        && node_union
+            .as_ref()
+            .is_some_and(|u| u.len() > 2 && u[..2].iter().all(|&n| n == 0) && u[2] > 0);
     let ok = rank_share == Some(budget / per)
         && node_share == rank_share
         && rank_tables.is_none()
         && node_tables == Some(budget)
-        && open_tables.is_none();
+        && open_tables.is_none()
+        && union_ok;
     if !ok {
         eprintln!(
             "rank {}: the conversions' budget: per rank ({rank_share:?}, {rank_tables:?}), per node \
              ({node_share:?}, {node_tables:?}), per node without a budget {open_tables:?}, {per} ranks \
-             per node",
+             per node; the node's sources {node_union:?} (per rank {rank_union:?}, signatures per rank \
+             {per_rank_union:?}, no budget {open_union:?})",
             comm.rank()
         );
     }
@@ -435,6 +635,43 @@ fn check_disagreement(scenario: &Scenario, comm: &SimpleCommunicator) {
         everywhere(ok, comm),
         "ranks that differ in node_tables did not all fail with NodeTables"
     );
+    // Under `PerNode`, the settings that decide the signatures per node (Helmholtz CH8.0c2a): rank 0
+    // alone keeps them per rank, then rank 0 alone has another signature budget.
+    let differ = comm.rank() == 0;
+    for (what, b) in [
+        (
+            "signatures_per_rank",
+            builder(scenario).signatures_per_rank(differ),
+        ),
+        (
+            "diagonal_budget",
+            builder(scenario).diagonal_budget(if differ { 1 << 30 } else { 2 << 30 }),
+        ),
+    ] {
+        let result = b.node_tables(NodeTables::PerNode).build::<f64, _>(
+            &inputs.sources,
+            &inputs.targets,
+            comm,
+        );
+        let ok = match (&result, comm.size()) {
+            (Ok(_), 1) => true,
+            (Err(HelmholtzFmmError::NodeTables), size) => size > 1,
+            _ => false,
+        };
+        if !ok {
+            eprintln!(
+                "rank {}: {what} differing under PerNode on {} ranks gave {:?}",
+                comm.rank(),
+                comm.size(),
+                result.as_ref().err()
+            );
+        }
+        drop(result);
+        assert!(
+            everywhere(ok, comm),
+            "ranks that differ in {what} under PerNode did not all fail with NodeTables"
+        );
+    }
 }
 
 #[test]
@@ -561,6 +798,7 @@ fn helmholtz_node() {
         &comm,
     );
     check_diagonal_wiring(&cube, &comm);
+    check_signature_budget(&high, &comm);
     check_budget(&cube, &comm);
     check_disagreement(&cube, &comm);
     if comm.rank() == 0 {

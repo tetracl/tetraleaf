@@ -7456,3 +7456,38 @@ request, using this template:
 - Laplace: not touched (no Laplace file; the tables crate's Helmholtz diagonal modules).
 - Follow-ups: an Also on CH8.0d (the leader's second copy in a table store). CH8.0c2 next (its Also, the parallel fill,
   stands: the leader's serial build kept the 9.5–9.9 s at 40 × 1).
+
+## 2026-12-10: CH8.0c2a The coarse levels' signatures per node
+- Done: CH8.0c2 split into CH8.0c2a–b (the user: "c2a sigs, c2b fill (Recommended)"). `tetraleaf-node`'s `NodeBuffer<T>`
+  (`Node::buffer`): each rank of the node a segment of its own in one `MPI_Win_allocate_shared` window (contiguous,
+  checked), written in a collective `write` (sync, barrier, sync around the rank's own segment), read through a counted
+  borrowed guard; new `unsafe` in `src/window.rs` under CH8.0a's exception, the crate's rule amended. Under
+  `NodeTables::PerNode` every diagonal level's source signatures are formed once per node (`helmholtz/node_signatures.rs`):
+  each source with a diagonal pair owned by one holding rank of the node (balanced, assigned at build on the final plan),
+  its signature formed into the owner's segment at every level call, the targets reading the owner's; a level takes the
+  form where its conversions and the node's union of its sources' signatures fit the signature budget per node
+  undivided. `HelmholtzFmmBuilder::signatures_per_rank` (doc-hidden measurement setting); the deciding settings agreed in
+  step 1. `helmholtz_accuracy --signatures rank|node`. Record `docs/helmholtz/tasks/CH8.0c2a.md`; report
+  `tetraleaf-validate/results/helmholtz-ch8-0c2a.md`.
+- Tests: `node_window`'s buffer cases (segments of different lengths, one empty, three writes read back by every rank, on
+  threads, too large, after finalisation) at 1, 2, 4, 6 ranks; `finalize_guard`'s buffer child; the operator test
+  `the_signatures_once_per_node` (exact sizes); `helmholtz_node`'s `check_signatures` (per node = per rank =
+  `signatures_per_rank` = one rank bit for bit; the shares sum to the node's unions), `check_signature_budget` and the
+  disagreement of the signature settings, at 1, 2, 4, 6 ranks on the M6 and 2 × 40 on Kathleen (job 690118; after the
+  self-review's fixes job 690126, and `node_window` job 690127); `check_node_tables` in `helmholtz_accuracy.rs`. Mutation (signatures read at the reader's
+  own segment): both ranks failed. Kathleen 40 × 1 (job 690119), W1 at 10⁻⁶: at kD = 1000 levels 2–3 back on the form,
+  12.93 s per evaluation against 53.41 s per rank (A B B A medians), checksum = 1 × 40's; kD = 500 2.58 s against 3.57 s.
+- Checks: see the PR (the M6: fmt; Clippy default, `--examples`, workspace all targets; docs `-D warnings`; `cargo deny`;
+  `cargo test` and `--workspace` at opt-level 1; `run-mpi-tests.sh` at 2 and 4 ranks). Debug time of `helmholtz_node` at
+  one rank, opt-level 0: 94.7 s (CH8.0c1: 70.4 s), above tetraleaf-exec's minute, flagged in the PR. Self-review by a
+  subagent: nothing blocking; fixed the per-rank signature store still sized at build (about 400 MiB a rank at 40 × 1),
+  the MPI budget and disagreement checks, `node_window` at 2 × 40, the record; nits fixed (a write counted as a guard, no
+  buffer without a form level, the budget's value agreed) or recorded (the buffer may exceed the largest level's union,
+  `Unshared` panics, 64-byte alignment not checked).
+- Decisions: at the plan, 2026-12-09, all as recommended: the split; `NodeBuffer` as proposed (the user: "NodeBuffer as
+  proposed (Recommended)"); every diagonal level, balanced owners, a measurement setting (the user: "Every diag level,
+  balanced (Recommended)"); the conversions and signatures once per node (the user: "Conversions + sigs per node
+  (Recommended)"). No question for sign-off: the barrier costs less than the form saves (the acceptance's first branch).
+- Laplace: not touched (no Laplace file; `tetraleaf-node`, the Helmholtz modules of tetraleaf-exec, the harness).
+- Follow-ups: CH8.0c2b (the parallel fill of CH8.0c1's tables, with `NodeBuffer`), already its roadmap line; CH8.0d's
+  measurements gain the node's signature buffer (2.4 GB at kD = 1000, 40 × 1) in the resident memory per node.

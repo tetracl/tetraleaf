@@ -300,6 +300,10 @@ pub struct Case {
     /// `None` the library's `DEFAULT_SIGNATURE_NODE_BUDGET`, in both constructors; Helmholtz
     /// CH8.0c1).
     pub diagonal_budget: Option<usize>,
+    /// Under [`NodeTables::PerNode`], the diagonal form's source signatures per rank rather than
+    /// once per node (`HelmholtzFmmBuilder::signatures_per_rank`, a measurement setting; Helmholtz
+    /// CH8.0c2a): false, the library's, in both constructors.
+    pub signatures_per_rank: bool,
 }
 
 /// Time-rule costs under which the diagonal form beats every other M2L wherever a class passes
@@ -382,6 +386,7 @@ impl Case {
             dense_node_budget: None,
             node_tables: NodeTables::PerRank,
             diagonal_budget: None,
+            signatures_per_rank: false,
         }
     }
 
@@ -1209,6 +1214,14 @@ pub struct Row {
     /// (`HelmholtzOperator::diagonal_bytes_on_rank`; Helmholtz CH8.0c1): under
     /// [`NodeTables::PerNode`] a node leader's copy.
     pub diagonal_bytes_on_rank: usize,
+    /// The node's buffer of the diagonal form's source signatures, where they are formed once per
+    /// node (Helmholtz CH8.0c2a; `HelmholtzOperator::diagonal_node_signature_bytes`): its bytes, the
+    /// largest node's, and the bytes a rank allocated (its segment), the largest rank's; 0 without.
+    pub node_signature_bytes: [usize; 2],
+    /// Per level, the part of the last evaluation's S → F pass outside a rank's own S → F under the
+    /// signatures per node (the write's barriers and waits, `DiagonalTimes::barriers`; Helmholtz
+    /// CH8.0c2a), seconds, the slowest rank's; 0 elsewhere.
+    pub diagonal_barriers: Vec<f64>,
 }
 
 impl Row {
@@ -1529,6 +1542,7 @@ pub fn run_output<C: CommunicatorCollectives>(
         .m2l(case.m2l)
         .dense_budget(case.dense_budget)
         .node_tables(case.node_tables)
+        .signatures_per_rank(case.signatures_per_rank)
         .auto_plane_wave(case.auto_plane_wave)
         .batched_term(case.batched_term)
         .empty_boxes(case.empty_boxes)
@@ -1873,6 +1887,7 @@ pub fn run_output<C: CommunicatorCollectives>(
         summed_by_level.iter().map(|&n| n as usize).collect();
     let signature_scratch = signature_scratch(comm, &fmm, threads);
     let diagonal = diagonal_columns(comm, &fmm, &diagonal_before, &diagonal_counts_before);
+    let diagonal_barriers = diagonal.barriers.clone();
     let block_visits: Vec<usize> = summed
         .iter()
         .skip(1)
@@ -2030,6 +2045,17 @@ pub fn run_output<C: CommunicatorCollectives>(
             comm.all_reduce_into(&local, &mut largest, SystemOperation::max());
             largest as usize
         },
+        node_signature_bytes: {
+            let op = fmm.operator();
+            let local = [
+                op.diagonal_node_signature_bytes() as u64,
+                op.diagonal_node_signature_bytes_on_rank() as u64,
+            ];
+            let mut largest = [0u64; 2];
+            comm.all_reduce_into(&local[..], &mut largest[..], SystemOperation::max());
+            largest.map(|b| b as usize)
+        },
+        diagonal_barriers,
     };
     Ok(Run {
         row,
@@ -2097,6 +2123,7 @@ struct DiagonalColumns {
     seconds: Vec<[f64; 6]>,
     build: Vec<[f64; 2]>,
     multiply_adds: Vec<u64>,
+    barriers: Vec<f64>,
 }
 
 /// [`DiagonalColumns`] of the last evaluation of `fmm`, its times and counts before it given:
@@ -2139,6 +2166,7 @@ fn diagonal_columns<C: CommunicatorCollectives>(
                 after.rcr - before.rcr,
                 built.0,
                 built.1,
+                after.barriers - before.barriers,
             ]
             .map(|d| d.as_secs_f64())
         })
@@ -2146,7 +2174,7 @@ fn diagonal_columns<C: CommunicatorCollectives>(
     let mut slowest = vec![0.0f64; local.len()];
     comm.all_reduce_into(&local[..], &mut slowest[..], SystemOperation::max());
     let counts = summed.as_chunks::<4>().0;
-    let times = slowest.as_chunks::<8>().0;
+    let times = slowest.as_chunks::<9>().0;
     DiagonalColumns {
         classes: (0..nlevels)
             .map(|l| op.diagonal_classes(l).map_or(0, |c| c.len()))
@@ -2167,6 +2195,7 @@ fn diagonal_columns<C: CommunicatorCollectives>(
         multiply_adds: (0..nlevels)
             .map(|l| op.diagonal_multiply_adds(l).unwrap_or(0))
             .collect(),
+        barriers: times.iter().map(|t| t[8]).collect(),
     }
 }
 

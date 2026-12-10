@@ -11,12 +11,14 @@ use mpi::collective::SystemOperation;
 use mpi::traits::CommunicatorCollectives;
 use rayon::ThreadPool;
 use rayon::prelude::*;
+use tetraleaf_node::Node;
 use tetraleaf_octree::octree::KeyType;
 use tetraleaf_octree::{MortonKey, morton};
 use tetraleaf_plan::near::{LeafCounts, VPair};
 use tetraleaf_plan::plan::Plan;
 
 use super::LeafVShape;
+use crate::helmholtz::node_signatures;
 
 /// The leaves and V entries of each level `levels` names (Helmholtz CH4.3b2d,
 /// [`VRaisedPrice::PerBox`]), on this rank, as [`LeafVShape`] counts them: per local leaf t,
@@ -163,13 +165,22 @@ pub(super) struct PlanBuffers {
     /// The diagonal M2L's fallback (Helmholtz CH4.2b1): each level's distinct V sources on this
     /// rank, own and ghost, the largest count over the ranks.
     pub(super) diagonal_sources: Vec<usize>,
+    /// Where the source signatures are formed and counted once per node (Helmholtz CH8.0c2a), each
+    /// level's distinct V sources over the node's ranks (the union by key), the largest over the
+    /// nodes.
+    pub(super) diagonal_node_sources: Option<Vec<usize>>,
 }
 
 impl PlanBuffers {
     /// The counts of `plan`, with one all-reduce on `comm` (every rank calls it alike, whatever
     /// the setting, so that the diagonal M2L's levels are the same on every rank: constraints 2
-    /// and 9).
-    pub(super) fn of<C: CommunicatorCollectives>(plan: &Plan, comm: &C) -> Self {
+    /// and 9); with `node` (agreed: on every rank or none) also the node's union of each level's
+    /// sources, gathered to each node's leader and agreed by a second all-reduce.
+    pub(super) fn of<C: CommunicatorCollectives>(
+        plan: &Plan,
+        comm: &C,
+        node: Option<&Node>,
+    ) -> Self {
         let level_boxes: Vec<usize> = (0..plan.index().nlevels())
             .map(|level| plan.index().len(level))
             .collect();
@@ -199,10 +210,13 @@ impl PlanBuffers {
             .iter()
             .map(|&c| usize::try_from(c).unwrap_or(usize::MAX))
             .collect();
+        let diagonal_node_sources =
+            node.map(|node| node_signatures::node_sources(node, plan, comm));
         Self {
             level_boxes,
             rcr_levels,
             diagonal_sources,
+            diagonal_node_sources,
         }
     }
 }

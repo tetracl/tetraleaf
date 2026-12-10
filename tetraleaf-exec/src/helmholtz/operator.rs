@@ -516,6 +516,7 @@ use tetraleaf_plan::lists::NOFFSETS;
 use tetraleaf_plan::operator::{
     FmmOperator, FmmSizes, L2l, L2p, M2l, M2m, M2p, P2l, P2m, P2p, PairOperator,
 };
+use tetraleaf_plan::plan::Plan;
 use tetraleaf_ref::Frame;
 use tetraleaf_ref::helmholtz::{Level, Workspace, leaf, p2p};
 use tetraleaf_simd::{
@@ -546,6 +547,7 @@ use thiserror::Error;
 
 use super::batched::Batched;
 use super::degree::{ComplexTerm, YukawaTerm};
+use super::node_signatures::{self, FormLevel, NodeSignatures};
 use super::node_tables;
 use super::{Densities, LeafScratch, Wavenumber, WavenumberKind};
 use crate::driver::{self, Columns, Execution, HostKernel, debug_check_octant, offset_index};
@@ -1276,6 +1278,10 @@ pub struct HelmholtzOperator<T: SimdScalar> {
     rcr_buffer: RcrBuffer<T>,
     /// The diagonal M2L's source signatures and slots (Helmholtz CH4.2b1).
     diagonal_buffer: DiagonalBuffer<T>,
+    /// The diagonal M2L's source signatures once per node, where the FMM formed them so
+    /// (Helmholtz CH8.0c2a, [`with_node_signatures`](Self::with_node_signatures)); its level calls
+    /// then read them rather than `diagonal_buffer`'s.
+    node_signatures: Option<NodeSignatures<T>>,
     /// The M2L level calls' wall time per level since the tables were last chosen
     /// ([`m2l_times`](HelmholtzOperator::m2l_times)).
     m2l_times: Vec<Duration>,
@@ -1664,6 +1670,7 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
             plane_buffer: PlaneBuffer::default(),
             rcr_buffer: RcrBuffer::default(),
             diagonal_buffer: DiagonalBuffer::default(),
+            node_signatures: None,
             m2l_times,
             p2p_times,
             kind_times,
@@ -1709,6 +1716,77 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
             self.select_tables_on(Some(node));
         }
         self
+    }
+
+    /// Forms the diagonal form's source signatures once per node (Helmholtz CH8.0c2a; module
+    /// `node_signatures`): on `plan`, the plan the operator's level calls will run, each level with
+    /// the form gets the node's union of its sources with a diagonal pair, each formed at every level
+    /// call by one rank of `node` that holds it, in a `tetraleaf_node::NodeBuffer` every rank reads.
+    /// The outputs are the per-rank signatures' bit for bit. Collective over `node`, on every rank of
+    /// the node with the same settings (the levels with the form agreed); so is every level call of a
+    /// level with the form afterwards, and the operator's drop. A setter that changes the tables
+    /// drops them (every rank alike) and the level calls form the signatures per rank again. Call it
+    /// on built tables, with the plan the level calls run.
+    pub(in crate::helmholtz) fn with_node_signatures(mut self, node: &Node, plan: &Plan) -> Self {
+        let kernel = &self.kernel;
+        let forms: Vec<Option<FormLevel<'_, T>>> = (0..kernel.diagonal.len())
+            .map(|l| {
+                let form = kernel.diagonal_level(l)?;
+                // The level calls that reach the form (`FmmOperator::m2l`'s dispatch).
+                if kernel.pruned(l) || kernel.m2l_off(l) || kernel.plane_wave_level(l).is_some() {
+                    return None;
+                }
+                Some(FormLevel {
+                    samples: form.conversions.samples(),
+                    m2l: &form.m2l,
+                })
+            })
+            .collect();
+        // No level reaches the form: no buffer (every rank alike, the levels agreed).
+        if forms.iter().all(Option::is_none) {
+            return self;
+        }
+        let signatures = node_signatures::signatures_on_node::<T>(
+            node,
+            plan,
+            &forms,
+            kernel.densities.vectors(),
+        );
+        self.node_signatures = Some(signatures);
+        // The rank's own store of signatures is not read any more.
+        self.diagonal_buffer.release_signatures();
+        self
+    }
+
+    /// Whether the diagonal form's source signatures are formed once per node (Helmholtz CH8.0c2a:
+    /// `HelmholtzFmmBuilder` under `NodeTables::PerNode`, the module `node_signatures`).
+    pub fn node_signatures(&self) -> bool {
+        self.node_signatures.is_some()
+    }
+
+    /// The bytes of the node's buffer of source signatures (Helmholtz CH8.0c2a): every rank's
+    /// segment, the same on every rank of the node; 0 without it.
+    pub fn diagonal_node_signature_bytes(&self) -> usize {
+        self.node_signatures
+            .as_ref()
+            .map_or(0, NodeSignatures::bytes)
+    }
+
+    /// The bytes of the node's buffer of source signatures that this rank allocated, its own
+    /// segment (Helmholtz CH8.0c2a); 0 without it.
+    pub fn diagonal_node_signature_bytes_on_rank(&self) -> usize {
+        self.node_signatures
+            .as_ref()
+            .map_or(0, NodeSignatures::bytes_on_rank)
+    }
+
+    /// The node's union of level l's sources with a diagonal pair, where its signatures are formed
+    /// once per node (Helmholtz CH8.0c2a).
+    pub fn diagonal_node_union(&self, level: usize) -> Option<usize> {
+        self.node_signatures
+            .as_ref()
+            .and_then(|n| n.level(level))
+            .map(|l| l.union)
     }
 
     /// Runs every level call in `pool`, each target on one of its threads, with one
@@ -2174,6 +2252,10 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
         if self.unbuilt {
             return;
         }
+        // The node's signatures were assigned for the levels chosen before (Helmholtz CH8.0c2a):
+        // dropped, a collective over the node, as the shared tables (every rank of the node calls
+        // the same setters).
+        self.node_signatures = None;
         let parts = PoolParts(self.execution.pool.as_deref());
         let kernel = &mut self.kernel;
         let timings = &mut self.table_timings;
@@ -2690,6 +2772,35 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
         self.kernel.diagonal_settings.sources = sources;
         self.select_tables();
         self
+    }
+
+    /// Gives the diagonal form each level's distinct V sources over the node's ranks, the node's
+    /// union by key, the largest over the nodes (Helmholtz CH8.0c2a; `None`, the operator's default:
+    /// each rank's own sources in its scratch). With
+    /// [`with_diagonal_tables_budget`](Self::with_diagonal_tables_budget) a level then takes the form
+    /// only where its conversions and the union's signatures fit the node's bytes together and the
+    /// threads' scratch and a chunk of accumulators fit the rank's bound. `HelmholtzFmmBuilder`
+    /// passes it under `NodeTables::PerNode`, whose level calls form each source's signature once
+    /// per node. Set it only where the signatures are formed per node: otherwise every rank holds its
+    /// own, which the setting would leave uncounted. The tables are chosen again.
+    pub fn with_diagonal_node_sources(mut self, sources: Option<Vec<usize>>) -> Self {
+        self.kernel.diagonal_settings.node_sources = sources;
+        self.select_tables();
+        self
+    }
+
+    /// Whether the diagonal level calls will read signatures formed once per node (Helmholtz CH8.0c2a):
+    /// then the rank's own store of source signatures is not sized with the tables. Set by
+    /// `HelmholtzFmmBuilder` before the tables where it forms them per node; without the node's
+    /// signatures attached a level call grows its own store once, as without source counts.
+    pub(in crate::helmholtz) fn with_signatures_per_node(mut self, on: bool) -> Self {
+        self.kernel.diagonal_settings.signatures_per_node = on;
+        self
+    }
+
+    /// The node's sources per level ([`with_diagonal_node_sources`](Self::with_diagonal_node_sources)).
+    pub fn diagonal_node_sources(&self) -> Option<&[usize]> {
+        self.kernel.diagonal_settings.node_sources.as_deref()
     }
 
     /// Names the width of the diagonal level call's chunks of targets (`None`, the default:

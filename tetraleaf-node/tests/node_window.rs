@@ -1,4 +1,6 @@
-//! The node window against private copies (Helmholtz CH8.0a): every check on every rank, the
+//! The node window against private copies (Helmholtz CH8.0a), and the writable node buffer
+//! (Helmholtz CH8.0c2a) against the values every rank computes for every segment: every check on
+//! every rank, the
 //! failures agreed in one all-reduce at the end so that the test fails on every rank or on none
 //! (root `CLAUDE.md`, "MPI"). The crate's one MPI-initialising test.
 //!
@@ -14,7 +16,7 @@ use mpi::environment::Threading;
 use mpi::topology::SimpleCommunicator;
 use mpi::traits::{Communicator, CommunicatorCollectives};
 use num_complex::Complex;
-use tetraleaf_node::{Node, NodeWindow, Plain, WindowError};
+use tetraleaf_node::{Node, NodeBuffer, NodeWindow, Plain, WindowError};
 
 /// SplitMix64: a value of every bit pattern, from an index and a salt.
 fn mix(i: usize, salt: u64) -> u64 {
@@ -200,6 +202,82 @@ fn check_window<T: Pattern>(
             window.bytes_on_rank()
         )
     });
+}
+
+/// The length of rank r's segment in a buffer of case `case`: lengths that differ by rank, rank 1
+/// owning none (on a node of two ranks or more).
+fn segment_len(case: usize, rank: usize) -> usize {
+    if rank == 1 {
+        0
+    } else {
+        [3, 1000, 4097][case % 3] + 17 * rank
+    }
+}
+
+/// The value at position i of rank r's segment after write `round`.
+fn buffer_value<T: Pattern>(round: u64, rank: usize, i: usize) -> T {
+    T::of(i, round.wrapping_mul(1_000_003).wrapping_add(rank as u64))
+}
+
+/// A buffer of case `case` written `rounds` times, every rank checking every segment bit for bit
+/// after each write, and its sizes.
+fn buffer_rounds<T: Pattern>(node: &Node, case: usize, rounds: u64, checks: &mut Checks) {
+    let name = std::any::type_name::<T>();
+    let lens: Vec<usize> = (0..node.size()).map(|r| segment_len(case, r)).collect();
+    let mut buffer: NodeBuffer<T> = node
+        .buffer(lens[node.rank()])
+        .expect("a buffer within the address range");
+    let total: usize = lens.iter().sum();
+    checks.check(buffer.len() == total, || {
+        format!("{name} buffer {case}: len {} for {total}", buffer.len())
+    });
+    checks.check(
+        buffer.bytes() == total * size_of::<T>()
+            && buffer.bytes_on_rank() == lens[node.rank()] * size_of::<T>(),
+        || {
+            format!(
+                "{name} buffer {case}: bytes {} and on rank {}",
+                buffer.bytes(),
+                buffer.bytes_on_rank()
+            )
+        },
+    );
+    let mut start = 0;
+    for (r, &l) in lens.iter().enumerate() {
+        let segment = buffer.segment(r);
+        checks.check(segment == (start..start + l), || {
+            format!("{name} buffer {case}: segment {r} is {segment:?}")
+        });
+        start += l;
+    }
+    // Zero before the first write.
+    let zero = buffer.read().iter().all(|v| v.bits() == 0);
+    checks.check(zero, || format!("{name} buffer {case}: not zero when made"));
+    for round in 0..rounds {
+        let rank = node.rank();
+        let mut calls = 0;
+        buffer.write(|own| {
+            calls += 1;
+            for (i, value) in own.iter_mut().enumerate() {
+                *value = buffer_value(round, rank, i);
+            }
+        });
+        checks.check(calls == 1, || {
+            format!("{name} buffer {case}: the write ran its closure {calls} times")
+        });
+        let read = buffer.read();
+        let first = (0..node.size()).find_map(|r| {
+            let segment = buffer.segment(r);
+            read[segment.clone()]
+                .iter()
+                .enumerate()
+                .find(|(i, v)| v.bits() != buffer_value::<T>(round, r, *i).bits())
+                .map(|(i, _)| (r, i))
+        });
+        checks.check(first.is_none(), || {
+            format!("{name} buffer {case} round {round}: (segment, value) {first:?} differs")
+        });
+    }
 }
 
 #[test]
@@ -412,9 +490,53 @@ fn node_window() {
     });
     drop(owned);
 
+    // The writable buffer (Helmholtz CH8.0c2a): segments of different lengths, rank 1's empty, three
+    // writes each read back by every rank; read on threads; too large on every rank alike.
+    for case in 0..3 {
+        buffer_rounds::<f64>(&node, case, 3, &mut checks);
+        buffer_rounds::<u32>(&node, case, 3, &mut checks);
+        buffer_rounds::<Complex<f64>>(&node, case, 3, &mut checks);
+    }
+    buffer_rounds::<Complex<f32>>(&node, 1, 2, &mut checks);
+    {
+        let mut buffer: NodeBuffer<u64> = node.buffer(1 << 14).expect("a buffer");
+        let rank = node.rank();
+        buffer.write(|own| {
+            for (i, v) in own.iter_mut().enumerate() {
+                *v = buffer_value(7, rank, i);
+            }
+        });
+        let serial = buffer.read().iter().fold(0u64, |s, &v| s.wrapping_add(v));
+        let sums: Vec<u64> = std::thread::scope(|scope| {
+            let handles: Vec<_> = (0..4)
+                .map(|_| scope.spawn(|| buffer.read().iter().fold(0u64, |s, &v| s.wrapping_add(v))))
+                .collect();
+            handles
+                .into_iter()
+                .map(|handle| handle.join().expect("a reading thread"))
+                .collect()
+        });
+        checks.check(sums.iter().all(|&s| s == serial), || {
+            format!("buffer: threads' sums {sums:?} for {serial}")
+        });
+        let expected = (0..node.size()).fold(0u64, |s, r| {
+            (0..1 << 14).fold(s, |s, i| s.wrapping_add(buffer_value::<u64>(7, r, i)))
+        });
+        checks.check(serial == expected, || {
+            format!("buffer: sum {serial} for {expected}")
+        });
+    }
+    let result = node.buffer::<f64>(usize::MAX / 4);
+    checks.check(
+        matches!(result, Err(WindowError::TooLarge { size: 8, .. })),
+        || format!("a buffer beyond the address range gave {result:?}"),
+    );
+    drop(result);
+
     // A window kept past the universe: MPI_Finalize frees it, so reading it panics, and its drop
     // frees nothing. The same on every rank (no communication after the finalisation).
     let kept = window_of::<f64>(&world, &node, nodes, 10, 41, &mut checks);
+    let kept_buffer: NodeBuffer<f64> = node.buffer(10).expect("a buffer");
 
     // Every rank fails or none does.
     let failures = sum(&world, checks.failures.len() as u64);
@@ -423,6 +545,9 @@ fn node_window() {
     drop(universe);
     let read = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| kept.read()[0]));
     drop(kept);
+    let buffer_read =
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| kept_buffer.read().len()));
+    drop(kept_buffer);
     assert_eq!(
         failures, 0,
         "{failures} failed checks over the ranks; this rank's: {:?}",
@@ -431,5 +556,9 @@ fn node_window() {
     assert!(
         read.is_err(),
         "reading a window after MPI_Finalize returned {read:?}, not a panic"
+    );
+    assert!(
+        buffer_read.is_err(),
+        "reading a buffer after MPI_Finalize returned {buffer_read:?}, not a panic"
     );
 }

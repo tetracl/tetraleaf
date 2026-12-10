@@ -110,19 +110,38 @@ of §1 stay divided. The levels the budgets admit then no
 longer depend on the ranks per node. The diagonal form's conversions likewise (CH8.0c1; the user at its plan: "Once per
 node (Recommended)"): under `PerNode` a level takes the form where its conversions fit the signature budget per node,
 undivided, and the rest of its scratch (the threads', the sources' signatures, the floor of accumulators) fits the rank's
-share (`HelmholtzOperator::with_diagonal_tables_budget`, `scratch_shape_without_tables`); the signatures still depend on
-the ranks per node until CH8.0c2. At one rank per node this rule is looser than the per-rank check (the conversions
+share (`HelmholtzOperator::with_diagonal_tables_budget`, `scratch_shape_without_tables`); the signatures, until CH8.0c2a
+(below), still depended on the ranks per node. At one rank per node this rule is looser than the per-rank check (the conversions
 and the rest each within a budget, not their sum), so the node may hold up to the conversions plus a whole budget.
 `NodeWindow::bytes_on_rank` reports the leader's bytes and 0 elsewhere, for the
 resident memory per rank; CH8.0d measures the resident memory per node (the shared segment counted once).
 
-The diagonal form's source signatures of a coarse level (CH4.1b's question 1) are not tables: they change at every
-evaluation. Shared per node they need a second window type that the node's ranks write in disjoint ranges during an
-evaluation, each followed by `MPI_Win_sync` and the node's barrier before any rank reads, every evaluation. CH8.0c
-adds it to `tetraleaf-node` (its own `unsafe` block and test, under the same exception) or, if the per-evaluation
-barrier costs more than the budget saves, records why the signatures stay per rank. The levels that the signature
-budget keeps from the form at 40 × 1 (W1 at kD = 1000's levels 2–3) are bound by these signatures' scratch, not by
-the tables, so only the shared signatures bring the form back there.
+The diagonal form's source signatures (CH4.1b's question 1) are not tables: they change at every evaluation. CH8.0c2a
+shares them per node (the user at its plan, 2026-12-09, all as recommended) with a second window type in `tetraleaf-node`,
+`NodeBuffer<T>` (its `unsafe` under CH8.0a's exception: "NodeBuffer as proposed (Recommended)"): each rank of the node
+allocates a segment of its own in one `MPI_Win_allocate_shared` window, the segments checked to lie one after another;
+`NodeBuffer::write` is collective over the node (an epoch, `MPI_Win_sync`, the barrier, `MPI_Win_sync`, the rank writes
+its own segment, the same three again), and reads go through a borrowed counted guard (no owned guard), so that no rank
+reads while any rank writes: a write takes the buffer mutably and waits in its first barrier for every rank to enter.
+
+Under `NodeTables::PerNode` (unless the doc-hidden `signatures_per_rank`, a measurement setting, or `pair_calls`) every
+diagonal level's signatures are the node's ("Every diag level, balanced (Recommended)"): at build, on the final plan,
+each rank's sources with a diagonal pair are gathered by key to the node's leader, which gives each key of their union
+an owner, the holding rank (so one with the multipole) that owns the fewest so far, ties to the lower rank, and an index
+among the owner's; one buffer holds every rank's largest share over the levels; at every level call each rank forms its
+share by S → F into its segment inside the collective write, and the targets read each pair's signature at its owner's
+segment (`tetraleaf-exec`'s `helmholtz/node_signatures.rs`). A signature depends on its multipole alone, so the output is
+the per-rank signatures' bit for bit. The budget ("Conversions + sigs per node (Recommended)"): a level takes the form
+where its conversions plus the node's union of its V sources' signatures (the largest union over the nodes, counted at
+build by a gather of keys to each leader) fit the signature budget per node undivided, and the threads' scratch and the
+floor of accumulators fit the rank's share; the rank holds no source signature of its own. The levels then no longer
+depend on the ranks per node through a per-rank share of the signatures, only through which ranks share a node (the
+union is larger at 1 × 40 than at 40 × 1, and always at most the ranks' sum). The budget is a check per level: the buffer
+holds each rank's largest share over the levels, which over the node may exceed the largest level's union (bounded by
+the sum over the levels' unions), and the union counts every V source, not only those with a diagonal pair. Under
+`PerNode` the settings that decide the signatures (`signatures_per_rank`, `pair_calls`, the signature budget) are agreed
+in the build's first step. A buffer that MPI cannot share as one slice (`WindowError::Unshared`, agreed over the node)
+panics on every rank of the node. Measured in `tetraleaf-validate/results/helmholtz-ch8-0c2a.md`.
 
 ## 8. Laplace
 

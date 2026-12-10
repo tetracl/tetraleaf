@@ -61,6 +61,7 @@ pub mod degree;
 pub mod densities;
 pub mod fmm;
 mod near;
+mod node_signatures;
 mod node_tables;
 pub mod operator;
 pub mod pruning;

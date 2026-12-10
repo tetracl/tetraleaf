@@ -23,7 +23,8 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
   autotuner and its cache.
 - `helmholtz`: `Wavenumber` and the leaf rule (`mod.rs`), `degree`, `densities`, `operator` (with the
   private `operator_plane_wave.rs`, `operator_rcr.rs`, `operator_diagonal.rs`, `operator_phi.rs`,
-  `operator_yukawa.rs`, `batched.rs`), `node_tables` (private: the tables per node, CH8.0b), `fmm` (with the private `costs.rs`, the near rules' cost models and
+  `operator_yukawa.rs`, `batched.rs`), `node_tables` (private: the tables per node, CH8.0b),
+  `node_signatures` (private: the diagonal form's source signatures per node, CH8.0c2a), `fmm` (with the private `costs.rs`, the near rules' cost models and
   crossovers, re-exported, and `near.rs`, the V rule's counting; CHA.7a1; and `fmm/build.rs`, the steps
   of `HelmholtzFmmBuilder::build`, CHA.7a2), `pruning`.
 
@@ -122,8 +123,9 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
   and the waves' smallest degree (`m2l_plane_wave_min_degree`). Per-node budgets (dense,
   waves, RCR, signatures) are divided by the ranks per node, so the levels may depend on it;
   under `NodeTables::PerNode` the dense budget is not (one copy per node), nor the diagonal form's
-  conversions in its scratch check (once per node against the signature budget undivided, CH8.0c1);
-  the others still are (they bound each rank's own buffers; CH8.0b).
+  conversions in its scratch check (once per node against the signature budget undivided, CH8.0c1),
+  nor its source signatures (the node's union with the conversions against it, CH8.0c2a); the others
+  still are (they bound each rank's own buffers; CH8.0b).
 - Tables per node (CH8.0b, `node_tables.rs`; `docs/design/node-tables.md`): under
   `NodeTables::PerNode` the matrix families' tables (and since CH8.0c1 the diagonal form's transfer
   functions and conversions, its levels chosen on every rank by `diagonal::choose`) are built by
@@ -132,6 +134,13 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
   the node in one order (the levels agreed), held through an owned read guard for the tables' life,
   and freed when the FMM drops (a collective over the node). Never clone a table into a rayon worker
   (its drop could free a window off the MPI thread), and keep the shared parts out of the table store.
+- Source signatures per node (CH8.0c2a, `node_signatures.rs`): under `PerNode` (not
+  `signatures_per_rank`, not `pair_calls`) each diagonal level's signatures are formed once per node
+  into a `tetraleaf_node::NodeBuffer`, its owners assigned at build on the final plan; every level
+  call of a level with the form is then a collective over the node (`NodeBuffer::write`, two barriers),
+  so it must stay reached on every rank alike (the evaluator calls every level's M2L on every rank;
+  pruning and overrides agreed), and its S → F never panics. The settings that decide it are agreed in
+  step 1 (`HelmholtzFmmError::NodeTables`).
 - Every Helmholtz level call keeps the crate's determinism: Rotation by boxes or by pairs, Batched,
   Dense, Classes, the waves at every buffer bound and split, the diagonal form at every chunk width. The
   table builds on the pool are the serial build's bits; the table store's output is the storeless one's;
@@ -232,9 +241,10 @@ module docs `helmholtz::operator` unless named):
   `check_yukawa_auto_waves`, `check_yukawa_near_costs`, `check_yukawa_v_chosen`.
 - Table store (CH2.2a, b1, b2, b3a, CH2.2c): "The table store"; `tests/helmholtz/build.rs`,
   `check_table_store`, `check_m2l_tables`, `check_diagonal_store`, `check_m2l_store`.
-- Tables per node (CH8.0b; the diagonal form's CH8.0c1): `helmholtz::fmm`, "Tables per node";
-  `node_tables.rs`; `tests/helmholtz_node.rs` (its own MPI executable),
-  `tests/helmholtz/diagonal.rs`' `the_conversions_once_per_node`.
+- Tables per node (CH8.0b; the diagonal form's CH8.0c1; its source signatures CH8.0c2a): `helmholtz::fmm`,
+  "Tables per node"; `node_tables.rs`, `node_signatures.rs`; `tests/helmholtz_node.rs` (its own MPI
+  executable, `check_signatures`), `tests/helmholtz/diagonal.rs`' `the_conversions_once_per_node` and
+  `the_signatures_once_per_node`.
 - Pruning and the regimes D, L, H (CH2.3a, CH2.3c; complex k CH5.1a): "Pruning"; `helmholtz::pruning`;
   `tests/helmholtz/pruning.rs`, `check_pruning` (`helmholtz_common/checks.rs`: Yukawa's and complex k's),
   `check_complex_pruning_default`.

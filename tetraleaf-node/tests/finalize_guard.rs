@@ -4,7 +4,8 @@
 //! The test runs itself again as a child process, which initialises MPI on its own (a singleton),
 //! makes a window, takes a read guard and drops the universe while the guard lives: the child must die
 //! of `SIGABRT` with the guard's message, never return. A second child drops its guard first and must
-//! exit cleanly. The parent never initialises MPI, so it runs under `cargo test` alone; under `mpirun`
+//! exit cleanly. A third and fourth take the owned guard (Helmholtz CH8.0b) and a `NodeBuffer`'s guard
+//! (Helmholtz CH8.0c2a). The parent never initialises MPI, so it runs under `cargo test` alone; under `mpirun`
 //! it skips (a child of a launched rank would join the launch's job).
 
 use std::io::Read;
@@ -58,6 +59,23 @@ fn child(live: bool, owned: bool) {
     // MPI_Finalize with the guard alive: on_finalize aborts here.
     drop(universe);
     // Not reached; if it were, the slice below would read freed memory.
+    eprintln!("child: finalised with a guard alive, {}", guard[0]);
+}
+
+/// The child with a `NodeBuffer`'s guard alive at `MPI_Finalize` (Helmholtz CH8.0c2a): it aborts as
+/// with a window's.
+fn buffer_child() {
+    let universe = mpi::initialize().expect("the child initialises MPI once");
+    let world = universe.world();
+    let node = Node::split(&world);
+    let mut buffer = node.buffer::<f64>(16).expect("a buffer of one rank");
+    buffer.write(|own| own.fill(3.0));
+    let guard = buffer.read();
+    assert_eq!(guard[15], 3.0);
+    eprintln!("child: rank {}, buffer guard taken", world.rank());
+    drop(node);
+    // MPI_Finalize with the buffer's guard alive: on_finalize aborts here.
+    drop(universe);
     eprintln!("child: finalised with a guard alive, {}", guard[0]);
 }
 
@@ -117,6 +135,7 @@ fn finalize_guard() {
         Ok("dropped") => return child(false, false),
         Ok("owned") => return child(true, true),
         Ok("panicking") => return panicking_child(),
+        Ok("buffer") => return buffer_child(),
         _ => {}
     }
     if std::env::var_os("OMPI_COMM_WORLD_SIZE").is_some() || std::env::var_os("PMIX_RANK").is_some()
@@ -131,7 +150,11 @@ fn finalize_guard() {
         "the child that dropped its guard before MPI_Finalize: {status}\n{stderr}"
     );
 
-    for (scenario, taken) in [("live", "guard taken"), ("owned", "owned guard taken")] {
+    for (scenario, taken) in [
+        ("live", "guard taken"),
+        ("owned", "owned guard taken"),
+        ("buffer", "buffer guard taken"),
+    ] {
         let (status, stderr) = run_child(scenario);
         assert!(
             !status.success() && stderr.contains(taken),
