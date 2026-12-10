@@ -354,6 +354,8 @@ impl HelmholtzFmmBuilder {
         let per_node = u64::from(self.node_tables == NodeTables::PerNode);
         let signatures = u64::from(self.signatures_per_node());
         let counted = u64::from(self.signatures_per_node() && self.diagonal_budget != usize::MAX);
+        // The diagonal tables' fill (Helmholtz CH8.0c2b): the leader's runs other collectives.
+        let leader = u64::from(per_node == 1 && self.diagonal_tables_by_leader);
         let budget = if signatures == 1 {
             self.diagonal_budget as u64
         } else {
@@ -373,12 +375,15 @@ impl HelmholtzFmmBuilder {
             // would wait in different level calls' writes.
             budget,
             !budget,
+            leader,
+            1 - leader,
         ];
         let agreed = reduced(comm, &local, SystemOperation::max());
         if (agreed[3] == 1 && agreed[4] == 1)
             || (agreed[5] == 1 && agreed[6] == 1)
             || (agreed[7] == 1 && agreed[8] == 1)
             || agreed[9] != !agreed[10]
+            || (agreed[11] == 1 && agreed[12] == 1)
         {
             return Err(HelmholtzFmmError::NodeTables);
         }
@@ -957,6 +962,7 @@ impl HelmholtzFmmBuilder {
         .with_diagonal_sources(Some(buffers.diagonal_sources.clone()))
         .with_diagonal_node_sources(buffers.diagonal_node_sources.clone())
         .with_signatures_per_node(agreed.signature_node.is_some())
+        .with_diagonal_tables_by_leader(self.diagonal_tables_by_leader)
         .with_diagonal_costs(Some(levels.costs))
         .with_diagonal_shapes(Some(shapes.diagonal_shapes))
         .with_yukawa_m2l_costs(Some(levels.yukawa_costs))

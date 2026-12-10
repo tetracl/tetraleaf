@@ -7491,3 +7491,31 @@ request, using this template:
 - Laplace: not touched (no Laplace file; `tetraleaf-node`, the Helmholtz modules of tetraleaf-exec, the harness).
 - Follow-ups: CH8.0c2b (the parallel fill of CH8.0c1's tables, with `NodeBuffer`), already its roadmap line; CH8.0d's
   measurements gain the node's signature buffer (2.4 GB at kD = 1000, 40 × 1) in the resident memory per node.
+
+## 2026-12-10: CH8.0c2b The diagonal tables filled in parallel on the node
+- Done: under `NodeTables::PerNode` the diagonal form's tables are built by every rank of the node, each a share
+  (`node_tables.rs`, "The parallel fill"): a unit is a chosen level's class or a distinct conversion, owners by longest
+  first to the least loaded rank by values (`assign_units`); each rank builds its units on its pool (its store if any),
+  the lengths agreed, writes them into its segments of two `NodeBuffer`s, the leader copies each unit from its owner's
+  segment into CH8.0c1's two windows, the buffers dropped. The leader's fill kept as the doc-hidden
+  `HelmholtzFmmBuilder::diagonal_tables_by_leader` (agreed in step 1), harness `--diagonal-fill leader|node`. No change to
+  `tetraleaf-node` or the tables crate's code. Record `docs/helmholtz/tasks/CH8.0c2b.md`; report
+  `tetraleaf-validate/results/helmholtz-ch8-0c2b.md`.
+- Tests: `diagonal_shared.rs`' `a_share_of_the_classes_is_the_full_builds` (a subset build is the full build's class,
+  both builds, f32 and f64, with a store); `assign_units`' unit test; `helmholtz_node`'s `check_fill` (each diagonal
+  case: the ranks' fill = the leader's = per rank = one rank, bit for bit; every class built once over the node, no rank
+  all of them), `check_fill_store` (each rank's share from its store on a rebuild) and the disagreement, at 1, 2, 4, 6
+  ranks on the M6 and 2 × 40 on Kathleen (job 690140); `check_node_tables` in `helmholtz_accuracy.rs`. Mutation (the
+  leader reading every unit at its own segment): both ranks failed. Kathleen 40 × 1 (job 690141), W1 at 10⁻⁶, the
+  defaults with `--node-tables node`, A B B A: the diagonal tables 0.51 s against 9.58 s at kD = 500, 1.92 s against
+  32.50 s at kD = 1000 (17–19×), the build 1.06 against 10.12 s and 4.82 against 35.37 s, checksums equal to 1 × 40's.
+- Checks: the M6: fmt; Clippy default, `--examples`, workspace all targets; docs `-D warnings`; `cargo deny`; at
+  opt-level 1 `cargo test` (1,611 passed) and `--workspace` (1,655); `run-mpi-tests.sh` at 2 and 4 ranks, all 17 passed.
+  Debug time of `helmholtz_node` at one rank, opt-level 0: 126.2 s (CH8.0c2a: 94.7 s), flagged in the PR. Self-review
+  by a subagent: nothing blocking in the library; the tables script's column names fixed before the report, docs fixed
+  (the variant's doc, long lines, the reports' bytes, the example's per-level columns), deviations recorded in the plan.
+- Decisions: none; no question for sign-off (adopted by the plan's reading, set before the runs).
+- Laplace: not touched (no Laplace file; the Helmholtz modules of tetraleaf-exec, a tables test, the harness).
+- Follow-ups: an Also on CH8.0d (the tables twice per node while the windows fill; each rank's store keeps its share).
+  The debug time of `helmholtz_node` (126 s at opt-level 0): CHA.16, off the list.
+

@@ -68,7 +68,19 @@ every rank, with the leader's `fill` computing (or taking from its store) each p
 compute nothing for a shared part.
 
 A parallel fill (each rank of the node computing a disjoint share of the parts, as the build's rayon pool does
-within a rank) is a later option: it needs a window that several ranks write before the barrier, the extension of §7.
+within a rank) was a later option. As built for the diagonal form's tables at CH8.0c2b (`node_tables.rs`, "The
+parallel fill"): the unit is one chosen level's class (its transfer functions, the class built alone being the full
+build's bit for bit) or one distinct conversion, not a (class, ring) part, since under the interpolated build each
+class's rings read one angle table; the units go to the node's ranks longest first, each to the least loaded rank by
+values (a function of the agreed choice and the node's size); each rank builds its units on its pool (and its store),
+the lengths are agreed, each rank writes them into its segments of two `NodeBuffer`s (§7's type: complex values for the
+classes, real for the conversions), the leader copies every unit from its owner's segment into the two windows of §5,
+and the buffers are dropped. So the tables live in the same windows, read through the same owned guard, as under the
+leader's fill, which stays a doc-hidden measurement setting (`diagonal_tables_by_leader`). The node holds the tables
+twice while the windows are filled. An owned guard on a `NodeBuffer` frozen after one write would save that copy and
+the transient second copy (a fraction of a second at 0.5 GB); it would change `NodeBuffer`'s rule of no owned guard,
+and was not taken. The matrix families' tables (CH8.0b) keep the leader's fill. Measured in
+`tetraleaf-validate/results/helmholtz-ch8-0c2b.md`.
 
 ## 5. Packing
 

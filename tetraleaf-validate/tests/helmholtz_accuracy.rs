@@ -1155,7 +1155,8 @@ fn check_block_budget(world: &SimpleCommunicator) {
 /// and no node budget in both constructors; with the node budget off, `PerNode` gives the per-rank
 /// run's checksum and errors and levels, reports the setting, and its largest rank's bytes of the
 /// tables are the tables' (a node's leader holds them; one rank in CI). The diagonal form's tables
-/// the same way (Helmholtz CH8.0c1), on W1 (4,000 points) at kD = 60 with the rule.
+/// the same way (Helmholtz CH8.0c1), on W1 (4,000 points) at kD = 60 with the rule, by the ranks'
+/// fill and the leader's (Helmholtz CH8.0c2b).
 fn check_node_tables(world: &SimpleCommunicator) {
     let defaults = Case::defaults(Workload::W1, (10.0, 0.0), Degrees::Tolerance(1e-3));
     assert_eq!(defaults.node_tables, NodeTables::PerRank, "Case::defaults'");
@@ -1240,6 +1241,18 @@ fn check_node_tables(world: &SimpleCommunicator) {
     assert_eq!(row.node_signature_bytes, [0, 0]);
     assert_eq!(row.checksum, row_rank.checksum);
     assert_eq!(row.diagonal_classes, row_rank.diagonal_classes);
+    // The leader's fill (Helmholtz CH8.0c2b): off in both constructors, the same checksum, classes
+    // and bytes as the ranks' fill.
+    assert!(!defaults.diagonal_tables_by_leader && !per_rank.diagonal_tables_by_leader);
+    let by_leader = Case {
+        diagonal_tables_by_leader: true,
+        ..per_node.clone()
+    };
+    let row = run(&by_leader, &problem, &oracle, 1, world).expect("the FMM runs");
+    assert_eq!(row.checksum, row_rank.checksum);
+    assert_eq!(row.diagonal_classes, row_rank.diagonal_classes);
+    assert_eq!(row.diagonal_table_bytes, row_node.diagonal_table_bytes);
+    assert_eq!(row.diagonal_bytes_on_rank, row_node.diagonal_bytes_on_rank);
 }
 
 /// The Rotation M2L by pairs (Helmholtz CH4.0i) on W1 at kD = 30: `None` in `Case::new` (the

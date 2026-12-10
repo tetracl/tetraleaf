@@ -578,7 +578,7 @@ pub const DEFAULT_DIAGONAL_DAMPING: DampingFactor = DampingFactor::S6;
 pub(in crate::helmholtz) struct DiagonalSettings {
     pub(super) choice: HelmholtzDiagonal,
     /// The transfer functions' build (Helmholtz CH4.2c2), which the rule's constants follow.
-    pub(super) build: TransferBuild,
+    pub(in crate::helmholtz) build: TransferBuild,
     /// The bound's damping factor in f64 (Helmholtz CH5.1c2).
     pub(super) damping: DampingFactor,
     /// The tolerance the classes are tested at per level (Helmholtz CH5.4b1).
@@ -599,6 +599,9 @@ pub(in crate::helmholtz) struct DiagonalSettings {
     /// Whether the level calls will read the node's signatures (Helmholtz CH8.0c2a; the builder's
     /// `signatures_per_node`): the rank's own store of signatures is then not sized.
     pub(super) signatures_per_node: bool,
+    /// Under tables per node, whether the node's leader alone builds them (Helmholtz CH8.0c1's fill),
+    /// rather than every rank of the node a share (Helmholtz CH8.0c2b): a measurement setting.
+    pub(in crate::helmholtz) tables_by_leader: bool,
     /// The chunk width if named, else [`diagonal_chunk_targets`]'s.
     pub(super) chunk: Option<usize>,
     /// The time rule's costs if named (the builder's, agreed over the ranks), else those of the
@@ -629,6 +632,7 @@ impl Default for DiagonalSettings {
             sources: None,
             node_sources: None,
             signatures_per_node: false,
+            tables_by_leader: false,
             chunk: None,
             costs: None,
             shapes: None,
@@ -1038,7 +1042,7 @@ pub(super) fn build_level<T: SimdScalar>(
 }
 
 /// The chosen levels' tables ([`choose`], [`build_level`]), each rank its own.
-pub(super) fn build_levels<T: SimdScalar>(
+pub(in crate::helmholtz) fn build_levels<T: SimdScalar>(
     chosen: &[Option<ChosenLevel>],
     settings: &DiagonalSettings,
     parts: &impl Parts,

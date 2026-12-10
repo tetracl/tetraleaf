@@ -77,8 +77,9 @@
 //! [`dense_node_budget`](HelmholtzFmmBuilder::dense_node_budget), not divided by the ranks per node,
 //! so the levels no longer depend on them (the user, 2026-12-09, at CH8.0b's plan). The diagonal
 //! form's tables (each level's transfer functions and conversions) are one copy per node too
-//! (Helmholtz CH8.0c1), and a level's conversions are counted once per node in the form's scratch
-//! check, against the [`diagonal_budget`](HelmholtzFmmBuilder::diagonal_budget) undivided, the rest
+//! (Helmholtz CH8.0c1), built by the node's ranks each a share (Helmholtz CH8.0c2b; the leader alone
+//! under the doc-hidden measurement setting `diagonal_tables_by_leader`), and a level's conversions
+//! are counted once per node in the form's scratch check, against the [`diagonal_budget`](HelmholtzFmmBuilder::diagonal_budget) undivided, the rest
 //! of its scratch against the rank's share (the user, 2026-12-09, at CH8.0c1's plan: "Once per node
 //! (Recommended)"). The diagonal form's source signatures are formed once per node too (Helmholtz
 //! CH8.0c2a; `docs/design/node-tables.md` §7): each source with a diagonal pair on the node is
@@ -285,11 +286,12 @@ pub enum HelmholtzFmmError {
     OtherRank,
     /// The ranks differ in [`HelmholtzFmmBuilder::node_tables`] (Helmholtz CH8.0b), which every rank
     /// must set alike, or under `NodeTables::PerNode` in the settings that decide the signatures per
-    /// node (Helmholtz CH8.0c2a: `signatures_per_rank`, `pair_calls`, the `diagonal_budget`):
-    /// returned on every rank.
+    /// node (Helmholtz CH8.0c2a: `signatures_per_rank`, `pair_calls`, the `diagonal_budget`) or the
+    /// diagonal tables' fill (Helmholtz CH8.0c2b: `diagonal_tables_by_leader`): returned on every rank.
     #[error(
         "the tables per node differ over the ranks: set node_tables (and under PerNode \
-         signatures_per_rank, pair_calls and diagonal_budget) alike on every rank"
+         signatures_per_rank, pair_calls, diagonal_budget and diagonal_tables_by_leader) alike on \
+         every rank"
     )]
     NodeTables,
 }
@@ -613,6 +615,9 @@ pub struct HelmholtzFmmBuilder {
     /// Under `NodeTables::PerNode`, the diagonal form's source signatures per rank, for the
     /// measurement (Helmholtz CH8.0c2a).
     signatures_per_rank: bool,
+    /// Under `NodeTables::PerNode`, the diagonal form's tables built by the node's leader alone, for
+    /// the measurement (Helmholtz CH8.0c2b).
+    diagonal_tables_by_leader: bool,
 }
 
 impl HelmholtzFmmBuilder {
@@ -689,6 +694,7 @@ impl HelmholtzFmmBuilder {
             pruning: Pruning::default(),
             pair_calls: false,
             signatures_per_rank: false,
+            diagonal_tables_by_leader: false,
         }
     }
 
@@ -1156,6 +1162,17 @@ impl HelmholtzFmmBuilder {
     #[doc(hidden)]
     pub fn signatures_per_rank(mut self, per_rank: bool) -> Self {
         self.signatures_per_rank = per_rank;
+        self
+    }
+
+    /// Under [`NodeTables::PerNode`], has the node's leader alone build the diagonal form's tables
+    /// (its transfer functions and conversions), as Helmholtz CH8.0c1 did, rather than every rank of
+    /// the node a share of them (Helmholtz CH8.0c2b; default false): a measurement setting of the
+    /// build's time, never a rule, which changes no table bit, level or output. Every rank sets it
+    /// alike (`HelmholtzFmmError::NodeTables` otherwise).
+    #[doc(hidden)]
+    pub fn diagonal_tables_by_leader(mut self, by_leader: bool) -> Self {
+        self.diagonal_tables_by_leader = by_leader;
         self
     }
 

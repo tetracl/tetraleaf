@@ -1698,9 +1698,10 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
     /// As [`build_tables`](Self::build_tables), with the tables of the matrix M2L families (Dense,
     /// Batched, Classes; Helmholtz CH8.0b) and of the diagonal form (its transfer functions and
     /// conversions; Helmholtz CH8.0c1) one copy per node (`NodeTables::PerNode`): `node`'s leader
-    /// builds them, in one window of MPI's shared memory per family (two for the diagonal form), and
-    /// every rank of the node reads them. The tables are the private build's bit for bit, so is every output. Collective over
-    /// `node`: every rank of the node calls it with the same settings. The operator's drop is then
+    /// builds them (the diagonal form's every rank of the node a share, Helmholtz CH8.0c2b, unless
+    /// [`with_diagonal_tables_by_leader`](Self::with_diagonal_tables_by_leader)), in one window of MPI's
+    /// shared memory per family (two for the diagonal form), and every rank of the node reads them.
+    /// The tables are the private build's bit for bit, so is every output. Collective over `node`: every rank of the node calls it with the same settings. The operator's drop is then
     /// collective over the node too (it frees the windows), on the thread that calls MPI; drop it
     /// before the MPI universe (with the operator alive, `MPI_Finalize` aborts the process). A
     /// setter that changes the tables later builds them on each rank again, privately, and drops the
@@ -2427,15 +2428,15 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
                 kernel.densities.vectors(),
             )
         };
-        // Under `NodeTables::PerNode` the node's leader builds the chosen levels' tables and every
-        // rank of the node reads them (Helmholtz CH8.0c1); the choice is agreed, so every rank
-        // makes the same windows. With no level chosen there is no window, on every rank alike.
+        // Under `NodeTables::PerNode` the node's ranks each build a share of the chosen levels'
+        // tables (Helmholtz CH8.0c2b; the leader alone under `tables_by_leader`, CH8.0c1) and every
+        // rank of the node reads them; the choice is agreed, so every rank makes the same buffers
+        // and windows. With no level chosen there is none, on every rank alike.
         let settings = &kernel.diagonal_settings;
         let store = kernel.table_store.as_deref();
-        let build = || diagonal::build_levels(&chosen, settings, &parts, store);
         kernel.diagonal = match node {
-            Some(node) => node_tables::diagonal_per_node(node, &chosen, settings, build),
-            None => build(),
+            Some(node) => node_tables::diagonal_per_node(node, &chosen, settings, &parts, store),
+            None => diagonal::build_levels(&chosen, settings, &parts, store),
         };
         timings.diagonal += clock.elapsed();
         kernel.diagonal_report = TableBuild {
@@ -2795,6 +2796,17 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
     /// signatures attached a level call grows its own store once, as without source counts.
     pub(in crate::helmholtz) fn with_signatures_per_node(mut self, on: bool) -> Self {
         self.kernel.diagonal_settings.signatures_per_node = on;
+        self
+    }
+
+    /// Under [`build_tables_on_node`](Self::build_tables_on_node), whether the node's leader alone
+    /// builds the diagonal form's tables (Helmholtz CH8.0c1's fill), rather than every rank of the node
+    /// a share of them (Helmholtz CH8.0c2b, the default): a measurement setting, never a rule, which
+    /// changes no table bit and no level. It takes effect at the next build on the node; every rank of
+    /// the node sets it alike (`HelmholtzFmmBuilder` agrees it).
+    #[doc(hidden)]
+    pub fn with_diagonal_tables_by_leader(mut self, by_leader: bool) -> Self {
+        self.kernel.diagonal_settings.tables_by_leader = by_leader;
         self
     }
 
@@ -3301,7 +3313,10 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
     /// level's tables' bytes; nothing on the other levels; and the store's bytes after the
     /// form's builds (before the RCR tables', inside the operator's store build and so before its
     /// eviction: [`table_store_bytes`](Self::table_store_bytes)). Of the last choice of the
-    /// tables; this rank's.
+    /// tables; this rank's. Under [`build_tables_on_node`](Self::build_tables_on_node) the parts this
+    /// rank built of the node's tables (Helmholtz CH8.0c2b: its share, each distinct conversion on the
+    /// first level of its key; under the leader's fill all on the leader, none elsewhere) and its
+    /// share's bytes.
     pub fn diagonal_table_build(&self) -> &TableBuild {
         &self.kernel.diagonal_report
     }

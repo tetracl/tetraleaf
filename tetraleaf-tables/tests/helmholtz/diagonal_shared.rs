@@ -3,7 +3,8 @@
 //! test holder of copies of the built tables' values are the built tables bit for bit (every class's
 //! samples, the conversions' values, the pair on every V offset, S → F and F → R), by both builds of
 //! the transfer functions, for real and complex k, in f64 and f32; the report passed through; the bytes
-//! on the rank the holder's; values of the wrong length refused.
+//! on the rank the holder's; values of the wrong length refused. A share of a level's classes built alone
+//! (Helmholtz CH8.0c2b) is the full build's, with and without a store.
 //!
 //! Error measure: none; every comparison is bit for bit (each value's bits through f64, exact for
 //! f32 and f64).
@@ -16,7 +17,7 @@ use tetraleaf_tables::helmholtz::diagonal::{
     ConversionScratch, Conversions, DiagonalM2l, TransferBuild,
 };
 use tetraleaf_tables::helmholtz::shared::{SharedValues, ValuesHolder};
-use tetraleaf_tables::helmholtz::store::LevelBuild;
+use tetraleaf_tables::helmholtz::store::{LevelBuild, TableStore};
 use tetraleaf_tables::parts::Serial;
 
 /// Deterministic values in [−1, 1).
@@ -121,6 +122,44 @@ fn transfer_case<T: RealScalar>() {
             }
         }
     }
+}
+
+/// A class built alone or with any subset of the classes is the full build's class bit for bit
+/// (Helmholtz CH8.0c2b: the node's ranks each build a share of a level's classes), by both builds,
+/// with and without a store (the share's store holding only the share's classes).
+fn subset_case<T: RealScalar>() {
+    let classes = [0, 3, 7, 20, 33];
+    let shares: [&[usize]; 4] = [&[7], &[0, 33], &[3, 7, 20], &[33]];
+    for (k, p) in [(Complex::new(9.0, 0.0), 9), (Complex::new(6.0, 0.7), 7)] {
+        for build in [TransferBuild::Direct, TransferBuild::Interpolated] {
+            let full = DiagonalM2l::<T>::build_by(p, k, &classes, build, &Serial);
+            for share in shares {
+                let alone = DiagonalM2l::<T>::build_by(p, k, share, build, &Serial);
+                let store = TableStore::<T>::unbounded();
+                let stored = DiagonalM2l::<T>::build_in(p, k, share, build, &Serial, &store);
+                let again = DiagonalM2l::<T>::build_in(p, k, share, build, &Serial, &store);
+                assert_eq!(alone.stored_classes(), share);
+                assert_eq!(alone.build_report().built, share.len());
+                assert_eq!(again.build_report().reused, share.len(), "the share reused");
+                for &c in share {
+                    let reference = full.class_samples(c).expect("a stored class");
+                    for table in [&alone, &stored, &again] {
+                        let values = table.class_samples(c).expect("the share's class");
+                        assert!(
+                            same_complex(reference, values),
+                            "class {c} of the share {share:?} at {k:?}, {build:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_share_of_the_classes_is_the_full_builds() {
+    subset_case::<f64>();
+    subset_case::<f32>();
 }
 
 /// The bytes of one offset's map, which every rank holds.
