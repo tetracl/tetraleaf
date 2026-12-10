@@ -1172,7 +1172,13 @@ Rotation else. The choice reads no thread count (constraint 2); instead Batched'
 narrows its blocks on levels of fewer blocks than threads, with no bit changed (constraint 9 as
 amended at H6.G). The dense, class and Batched tables of a rank take at most the node budget
 over the ranks per node (8 GiB by default, at most 1 GiB a rank), so the levels a rank batches
-depend on the ranks per node, as for Laplace's node rule (amended at CH6.2h and CH4.0).
+depend on the ranks per node, as for Laplace's node rule (amended at CH6.2h and CH4.0). Since
+CH8.0d the tables (the matrix families', the diagonal form's and RCR's) are by default one copy per
+node where a node holds more than one rank (`NodeTables::Auto`), and that copy takes at most the
+node budget undivided, so the levels of the tables no longer depend on the ranks per node there (the
+waves', RCR's and the signatures' own scratch stay divided); at one rank per
+node they stay per rank (amended at CH8.0d: per node 0.35–0.52× the memory of private copies at
+40 × 1 on Kathleen, 1–2 % above at one rank per node).
 Since CH4.3b2c the diagonal form's time rule (`HelmholtzDiagonal::Auto`) is the builder's
 default (amended at CH4.3b2c): on a level in its range (k a ≥ 2.8) the bound's classes take the
 form where a cost model of whole level calls per machine class (fitted at one rank per node) puts
@@ -2442,6 +2448,11 @@ these.
   10⁻⁸ floor not binding, M32; the windows as run, M34); Section 5.6 (C6: the same, the tightening up to
   min(e^{Im kD}, |k|D/2), 250 at kD = 500); Section 9.1 (C7: the third measure, B27). The triage (question 3) and
   CHA.15 (question 4) are in the roadmap.
+- **Amended at CH8.0d, 2026-12-10** (`tetraleaf-validate/results/helmholtz-ch8-0d.md` §4; PR #326, its questions
+  1–3, signed off by the user, "Q1-3 as recommended"): Section 6.4 (the tables one copy per node by default where
+  a node holds more than one rank, `NodeTables::Auto`, the node budget then undivided; per rank at one rank per
+  node). The budgets kept (question 2) and locust's backing of the windows in `/dev/shm` (question 3) are in the
+  roadmap's CH8.0d line and `tools/gh200/env.sh`.
 
 ## Appendix B. The stability check behind Section 3.6
 

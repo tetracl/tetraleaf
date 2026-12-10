@@ -1154,15 +1154,16 @@ fn check_block_budget(world: &SimpleCommunicator) {
     }
 }
 
-/// The matrix families' tables per node (Helmholtz CH8.0b) on W1 at kD = 10 under Dense: `PerRank`
-/// and no node budget in both constructors; with the node budget off, `PerNode` gives the per-rank
+/// The matrix families' tables per node (Helmholtz CH8.0b) on W1 at kD = 10 under Dense: `PerRank` in
+/// `Case::new` and the library's `Auto` in `Case::defaults` (Helmholtz CH8.0d; reported resolved, per
+/// rank on one rank), no node budget in both constructors; with the node budget off, `PerNode` gives the per-rank
 /// run's checksum and errors and levels, reports the setting, and its largest rank's bytes of the
 /// tables are the tables' (a node's leader holds them; one rank in CI). The diagonal form's tables
 /// the same way (Helmholtz CH8.0c1), on W1 (4,000 points) at kD = 60 with the rule, by the ranks'
 /// fill and the leader's (Helmholtz CH8.0c2b).
 fn check_node_tables(world: &SimpleCommunicator) {
     let defaults = Case::defaults(Workload::W1, (10.0, 0.0), Degrees::Tolerance(1e-3));
-    assert_eq!(defaults.node_tables, NodeTables::PerRank, "Case::defaults'");
+    assert_eq!(defaults.node_tables, NodeTables::Auto, "Case::defaults'");
     assert_eq!(defaults.dense_node_budget, None, "Case::defaults'");
     assert_eq!(defaults.diagonal_budget, None, "Case::defaults'");
     let per_rank = Case {
@@ -1188,6 +1189,19 @@ fn check_node_tables(world: &SimpleCommunicator) {
     assert_eq!(row_node.errors, row_rank.errors);
     assert_eq!(row_rank.node_tables, NodeTables::PerRank);
     assert_eq!(row_node.node_tables, NodeTables::PerNode);
+    // The library's default (Helmholtz CH8.0d): reported resolved, never `Auto`; per rank on one
+    // rank; the same checksum and errors either way.
+    let auto = Case {
+        node_tables: NodeTables::Auto,
+        ..per_rank.clone()
+    };
+    let row_auto = run(&auto, &problem, &oracle, 1, world).expect("the FMM runs");
+    assert_ne!(row_auto.node_tables, NodeTables::Auto);
+    if world.size() == 1 {
+        assert_eq!(row_auto.node_tables, NodeTables::PerRank);
+    }
+    assert_eq!(row_auto.checksum, row_rank.checksum);
+    assert_eq!(row_auto.errors, row_rank.errors);
     assert_eq!(row_rank.matrix_bytes_on_rank, row_rank.dense_bytes);
     assert_eq!(row_node.matrix_bytes_on_rank, row_rank.dense_bytes);
     assert_eq!(

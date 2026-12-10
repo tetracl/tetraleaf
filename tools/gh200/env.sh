@@ -62,13 +62,18 @@ export GOTO_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
 # Some tests of the MPI crates need it (root CLAUDE.md, "Checks").
 export RUST_MIN_STACK=8388608
 
-# Open MPI 5's shared-memory backing files, /dev/shm by default, go to TMPDIR (a local
-# disk). Every MPI-initialising test executable runs as a singleton and leaves its
-# 16 MiB `sm_segment.*` file behind (measured on 2026-10-05: 18 files after two test
-# runs). Phase 5 may want /dev/shm back for multi-rank timings.
+# Open MPI 5's shared-memory backing files, /dev/shm by default. The transport's and
+# shmem's go to TMPDIR (a local disk): every MPI-initialising test executable runs as a
+# singleton and leaves its 16 MiB `sm_segment.*` file behind (measured on 2026-10-05: 18
+# files after two test runs). The one-sided windows' (osc sm and rdma: tetraleaf-node's
+# shared windows, the Helmholtz tables per node) stay in /dev/shm, since Helmholtz CH8.0d
+# (the user, 2026-12-10): backed on TMPDIR's XFS the per-node build was 1.5-1.6x slower
+# and the node's memory was counted as page cache (tetraleaf-validate/results/
+# helmholtz-ch8-0d.md, section 5). MPI_Win_free removes them; a run killed with its
+# windows alive can leave one behind in /dev/shm (check-home.sh lists it).
 export OMPI_MCA_btl_sm_backing_directory="$TMPDIR"
-export OMPI_MCA_osc_sm_backing_directory="$TMPDIR"
-export OMPI_MCA_osc_rdma_backing_directory="$TMPDIR"
+export OMPI_MCA_osc_sm_backing_directory=/dev/shm
+export OMPI_MCA_osc_rdma_backing_directory=/dev/shm
 export OMPI_MCA_shmem_mmap_backing_file_base_dir="$TMPDIR"
 
 # Link with the toolchain's own rust-lld, as rustc does by default on x86_64 Linux

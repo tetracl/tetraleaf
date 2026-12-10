@@ -49,8 +49,10 @@ bits, §6). A sweep over k with the window on therefore rebuilds the shared part
 store's reuse across octaves (CH2.2c) stays for the private parts and for the leader's fill. A node-level store with
 collective eviction was considered and not taken (CH8.0a's plan).
 
-With the window on, dropping a `HelmholtzFmm` becomes a collective; its documentation says so, and the option is
-off by default until CH8.0d proposes otherwise. Only `&` references to a window (or to the tables) cross into the
+With the window on, dropping a `HelmholtzFmm` becomes a collective; its documentation says so. The option was off by
+default until CH8.0d; since its sign-off (the user, 2026-12-10, "Q1-3 as recommended") the default `NodeTables::Auto`
+turns it on wherever a node holds more than one rank (the largest number of ranks on one node, agreed in the build's
+step 1), and off at one rank per node, where the window held 1–2 % more than private tables (report §4). Only `&` references to a window (or to the tables) cross into the
 rayon workers, never an `Arc` clone: a worker holding the last clone would run the drop on a thread that may not
 call MPI under `Threading::Funneled`, which panics there and leaves the node's other ranks in `MPI_Win_free`. And
 every window is dropped before the MPI universe: `MPI_Finalize` frees the windows left. rsmpi's `Universe` bounds no
@@ -195,8 +197,9 @@ plane-wave M2L, not Dense. Sharing them would touch Laplace's paths (constraint 
 - The backing store: on Linux Open MPI backs the segment by a file (`/dev/shm` or its session directory). As recorded at
   CH8.0d (report §5): on Kathleen `/dev/shm/tetraleaf-<user>-<job>` (`TMPDIR` in jobs), tmpfs of 95 GB, RAM counted with
   the rest (3.4 GB of windows at kD = 1000, 40 × 1); on locust `TMPDIR` on `/data` (XFS, 96 % full), where
-  `tools/gh200/env.sh` sends Open MPI's backing files, which costs the per-node build 1.5–1.6× against `/dev/shm` and
-  leaves the evaluation unchanged.
+  `tools/gh200/env.sh` sent Open MPI's backing files, which cost the per-node build 1.5–1.6× against `/dev/shm` and
+  left the evaluation unchanged. Since CH8.0d's sign-off `env.sh` backs the one-sided windows (`osc_sm`, `osc_rdma`) in
+  `/dev/shm` and the rest in `TMPDIR`.
 - A panic in `fill` leaves the node's other ranks in the barrier, as any one-rank panic in a collective; the fills
   are table builds that do not panic on agreed settings (the f64 range is checked before any table is built,
   CH2.3b).

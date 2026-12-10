@@ -121,8 +121,8 @@ use mpi::traits::{Communicator, CommunicatorCollectives};
 use tetraleaf_exec::helmholtz::{
     C_LEAF, ChargeKind, DEFAULT_C_LEAF, DEFAULT_DIAGONAL_BUILD, DampingFactor, DegreeRule, Degrees,
     DiagonalCosts, DiagonalTimes, HelmholtzDiagonal, HelmholtzFmm, HelmholtzFmmBuilder,
-    HelmholtzFmmError, HelmholtzM2l, M2lOverride, Output, OverrideError, OverrideM2l, Pruning,
-    TableStores, TransferBuild, VNear, Wavenumber, WxNear, auto_plane_wave_min_degree,
+    HelmholtzFmmError, HelmholtzM2l, M2lOverride, NodeTables, Output, OverrideError, OverrideM2l,
+    Pruning, TableStores, TransferBuild, VNear, Wavenumber, WxNear, auto_plane_wave_min_degree,
 };
 use tetraleaf_exec::operator::Isa;
 use tetraleaf_octree::PhysicalBox;
@@ -2005,7 +2005,10 @@ fn check_table_store(scenario: &Scenario, comm: &SimpleCommunicator) {
             // term the degrees vary with κ a₀, so the doubled κ's levels would not match the
             // first κ's octave.
             .degree_rule(DegreeRule::CH4_8B)
-            .m2l(HelmholtzM2l::Rotation);
+            .m2l(HelmholtzM2l::Rotation)
+            // `builder`'s tables per rank (`default_builder`; Helmholtz CH8.0d's default takes them
+            // per node, each rank's store its share).
+            .node_tables(NodeTables::PerRank);
         let (_, fresh) = run(&doubled, &inputs, kind, comm);
         let (fmm, output) = run(
             &doubled.clone().table_store(stores.clone()),
@@ -2070,6 +2073,11 @@ fn check_diagonal_store(
             .m2l(HelmholtzM2l::Rotation)
             .diagonal(HelmholtzDiagonal::Rule)
             .diagonal_build(build)
+            // The tables per rank, the default before Helmholtz CH8.0d: per node each rank's store
+            // holds its share of the parts, and at k doubled the shares fall to other ranks, so the
+            // octave is taken from the stores only in part (`helmholtz_node`'s `check_fill_store`
+            // holds the per-node store on one k).
+            .node_tables(NodeTables::PerRank)
     };
     let plain = at(Wavenumber::new(scenario.k.0, scenario.k.1).unwrap());
     let (fmm, expected) = run(&plain, inputs, kind, comm);

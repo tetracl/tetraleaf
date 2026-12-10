@@ -295,7 +295,9 @@ pub struct Case {
     /// in both constructors; Helmholtz CH8.0b).
     pub dense_node_budget: Option<usize>,
     /// Where the matrix M2L families' tables live (`HelmholtzFmmBuilder::node_tables`; Helmholtz
-    /// CH8.0b): [`NodeTables::PerRank`], the library's default, in both constructors.
+    /// CH8.0b): [`NodeTables::PerRank`] in [`Case::new`], the library's default
+    /// [`NodeTables::Auto`] in [`Case::defaults`] (Helmholtz CH8.0d: per node where a node holds more
+    /// than one rank).
     pub node_tables: NodeTables,
     /// The bytes per node of the diagonal form's scratch (`HelmholtzFmmBuilder::diagonal_budget`;
     /// `None` the library's `DEFAULT_SIGNATURE_NODE_BUDGET`, in both constructors; Helmholtz
@@ -405,7 +407,8 @@ impl Case {
     /// A case of [`Case::new`]'s charges, samples and seed under the library's defaults, every
     /// setting `HelmholtzFmmBuilder::new`'s (Helmholtz CH4.4a): M2L by [`HelmholtzM2l::Auto`],
     /// the diagonal form's time rule ([`HelmholtzDiagonal::Auto`]) with the library's
-    /// [`DEFAULT_DIAGONAL_BUILD`] and damping factor, the V, W and X rules of the cost model; every other setting
+    /// [`DEFAULT_DIAGONAL_BUILD`] and damping factor, the V, W and X rules of the cost model, the tables
+    /// by [`NodeTables::Auto`] (Helmholtz CH8.0d); every other setting
     /// is already the library's in [`Case::new`] (`None`, or the builder's own value).
     /// [`Case::new`] keeps its named settings so that the earlier reports' runs repeat.
     pub fn defaults(workload: Workload, k: (f64, f64), degrees: Degrees) -> Self {
@@ -418,6 +421,7 @@ impl Case {
             near_v: VNear::CostModel,
             near_wx: WxNear::CostModel,
             pruning: None,
+            node_tables: NodeTables::Auto,
             ..Self::new(workload, k, degrees)
         }
     }
@@ -1213,7 +1217,8 @@ pub struct Row {
     /// The diagonal form's bound's damping factor as built (Helmholtz CH5.1c2;
     /// `HelmholtzOperator::diagonal_damping`).
     pub diagonal_damping: DampingFactor,
-    /// Where the matrix M2L families' tables lived (`HelmholtzFmm::node_tables`; Helmholtz CH8.0b).
+    /// Where the matrix M2L families' tables lived (`HelmholtzFmm::node_tables`; Helmholtz CH8.0b):
+    /// the resolved setting, never [`NodeTables::Auto`] (Helmholtz CH8.0d).
     pub node_tables: NodeTables,
     /// The dense, class and batched tables' bytes that a rank allocated, the largest rank's
     /// (`HelmholtzOperator::matrix_bytes_on_rank`; Helmholtz CH8.0b): under

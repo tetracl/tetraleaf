@@ -97,6 +97,14 @@
 //! Dropping the [`HelmholtzFmm`] is then collective over the node, on the thread that calls MPI,
 //! and must come before the MPI universe's drop (`MPI_Finalize` with it alive aborts the process).
 //!
+//! The default is [`NodeTables::Auto`] (Helmholtz CH8.0d; the user, 2026-12-10, at its sign-off):
+//! `PerNode` where a node holds more than one rank (the largest number of ranks on one node, agreed
+//! in step 1, above 1), `PerRank` otherwise, the same on every rank. At 40 × 1 on Kathleen the node
+//! then holds 0.35–0.52× the memory of private copies and evaluates W1 at kD = 100 and 500 in 0.58×
+//! and 0.70× the time; at one rank per node `PerNode` held 1–2 % more than `PerRank`
+//! (`tetraleaf-validate/results/helmholtz-ch8-0d.md`). So by default, on more than one rank per
+//! node, the drop above is collective.
+//!
 //! # Determinism
 //!
 //! The level calls run target by target on the shared drivers, each target's
@@ -659,7 +667,7 @@ impl HelmholtzFmmBuilder {
             m2l: HelmholtzM2l::Auto,
             dense_budget: DEFAULT_DENSE_BUDGET,
             dense_node_budget: DEFAULT_DENSE_NODE_BUDGET,
-            node_tables: NodeTables::PerRank,
+            node_tables: NodeTables::Auto,
             multipole_routing: MultipoleRouting::default(),
             m2l_mul_add: None,
             m2l_max_degree: None,
@@ -795,19 +803,20 @@ impl HelmholtzFmmBuilder {
     /// takes at most this over the largest number of ranks on one node, agreed at
     /// [`build`](Self::build), so the levels a rank's tables cover may depend on the ranks
     /// per node (as Laplace's node rule, Phase 5N T4); [`HelmholtzFmm::dense_budget`]
-    /// reports the budget per rank. `usize::MAX`: the per-rank budget alone. Under the default
+    /// reports the budget per rank. `usize::MAX`: the per-rank budget alone. Under
     /// [`NodeTables::PerRank`] every rank holds its own copy of the tables, which its threads
-    /// share: on a node of many cores, run a few ranks with threads each (on a 40-core node
-    /// 4 × 10 keeps 1 GiB per rank under the default, where 40 × 1 leaves 205 MB a rank), or
-    /// take [`node_tables`](Self::node_tables)`(`[`NodeTables::PerNode`]`)`: one copy per node,
-    /// within this budget undivided (Helmholtz CH8.0b).
+    /// share (on a 40-core node 4 × 10 keeps 1 GiB per rank, where 40 × 1 leaves 205 MB a rank);
+    /// under [`NodeTables::PerNode`], the default's on more than one rank per node (Helmholtz
+    /// CH8.0d), one copy per node, within this budget undivided (Helmholtz CH8.0b).
     pub fn dense_node_budget(mut self, bytes: usize) -> Self {
         self.dense_node_budget = bytes;
         self
     }
 
-    /// Where the matrix M2L families' tables live (default [`NodeTables::PerRank`]; Helmholtz CH8.0b;
-    /// module documentation, "Tables per node"): every rank's own copy, or under
+    /// Where the matrix M2L families' tables live (default [`NodeTables::Auto`], since Helmholtz
+    /// CH8.0d: `PerNode` where a node holds more than one rank, else `PerRank`, resolved at
+    /// [`build`](Self::build); Helmholtz CH8.0b; module documentation, "Tables per node"): every rank's
+    /// own copy, or under
     /// [`NodeTables::PerNode`] one copy per node that every rank of the node reads, with the dense
     /// budget counted once per node; the same for the diagonal form's tables, whose conversions are
     /// then counted once per node in its scratch check (Helmholtz CH8.0c1), and for the RCR tables
@@ -1199,10 +1208,10 @@ impl HelmholtzFmmBuilder {
     }
 
     /// Whether the diagonal form's source signatures are formed once per node: under
-    /// [`NodeTables::PerNode`] with level calls (not [`pair_calls`](Self::pair_calls)), unless
-    /// [`signatures_per_rank`](Self::signatures_per_rank).
-    pub(super) fn signatures_per_node(&self) -> bool {
-        self.node_tables == NodeTables::PerNode && !self.pair_calls && !self.signatures_per_rank
+    /// [`NodeTables::PerNode`] (the resolved `node_tables`, Helmholtz CH8.0d) with level calls (not
+    /// [`pair_calls`](Self::pair_calls)), unless [`signatures_per_rank`](Self::signatures_per_rank).
+    pub(super) fn signatures_per_node(&self, node_tables: NodeTables) -> bool {
+        node_tables == NodeTables::PerNode && !self.pair_calls && !self.signatures_per_rank
     }
 
     /// The width of the diagonal level call's chunks of targets (`None`, the default: by the
@@ -1406,7 +1415,11 @@ impl HelmholtzFmmBuilder {
     ///
     /// # Collective operation
     ///
-    /// Every rank of `comm` must call it, with the same settings.
+    /// Every rank of `comm` must call it, with the same settings. Under [`NodeTables::PerNode`],
+    /// which the default [`NodeTables::Auto`] takes where a node holds more than one rank, the
+    /// returned FMM's drop is collective over the node too: drop it on every rank at the same point,
+    /// on the thread that calls MPI, before the MPI universe (module documentation, "Tables per
+    /// node").
     ///
     /// # Errors
     ///
@@ -1483,7 +1496,8 @@ impl HelmholtzFmmBuilder {
             comm,
         )?;
         timings.replan = lap(&mut clock);
-        let (operator, degrees) = self.tables(operator, levels.degrees.len(), comm)?;
+        let (operator, degrees) =
+            self.tables(operator, levels.degrees.len(), agreed.node_tables, comm)?;
         timings.tables = operator.table_timings();
         timings.operator = operator_settings + lap(&mut clock);
 
@@ -1541,7 +1555,7 @@ impl HelmholtzFmmBuilder {
             points,
             ranks_per_node: agreed.ranks_per_node,
             node_id: agreed.node_id,
-            node_tables: self.node_tables,
+            node_tables: agreed.node_tables,
             empty_boxes: self.empty_boxes,
             near_v: self.near_v,
             near_wx: self.near_wx,
@@ -1972,7 +1986,8 @@ where
     }
 
     /// Where the matrix M2L families' tables live, as built
-    /// ([`HelmholtzFmmBuilder::node_tables`]; Helmholtz CH8.0b).
+    /// ([`HelmholtzFmmBuilder::node_tables`]; Helmholtz CH8.0b): [`NodeTables::PerRank`] or
+    /// [`NodeTables::PerNode`], with [`NodeTables::Auto`] resolved (Helmholtz CH8.0d).
     pub fn node_tables(&self) -> NodeTables {
         self.node_tables
     }

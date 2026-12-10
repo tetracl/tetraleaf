@@ -57,10 +57,11 @@
 //!   each case run with each in turn (and each P2P kernel);
 //!   `--dense-budget MB` the dense, class or batched tables' bytes per rank (default
 //!   1024 MiB); `--dense-node-budget MB|max` their bytes per node (default the library's 8 GiB,
-//!   `max` none; Helmholtz CH8.0b) and `--node-tables rank|node` where they live (default `rank`,
-//!   the library's; `node` one copy per node of these tables and, since Helmholtz CH8.0c1, of the
-//!   diagonal form's, the column "M2L" then ending `/node <MB>` with the largest rank's bytes of
-//!   them). The column "M2L" names the levels with tables and their MB, then
+//!   `max` none; Helmholtz CH8.0b) and `--node-tables rank|node|auto` where they live (default `rank`,
+//!   the harness's own so that the earlier reports' runs repeat; `auto` the library's default since
+//!   Helmholtz CH8.0d, `node` where a node holds more than one rank, else `rank`; `node` one copy
+//!   per node of these tables and, since Helmholtz CH8.0c1, of the diagonal form's, the column
+//!   "M2L" then ending `/node <MB>` with the largest rank's bytes of them). The column "M2L" names the levels with tables and their MB, then
 //!   `; diagonal tables <MB> MB` (and `/node <MB>`) where the diagonal form holds tables.
 //!   `--diagonal-budget MB|max` (Helmholtz CH8.0c1): the diagonal form's scratch per node (default the
 //!   library's 8 GiB; `max` none), each rank's share over the ranks per node, the conversions counted
@@ -497,7 +498,7 @@ fn arguments() -> Arguments {
              [--m2l rotation|dense|classes|batched|batched-fused|auto|auto:<d>|auto-pw|\
              auto-pw:<d>|sweep|\
              planewave|planewave:<1|2|3>|planewave-scan|planewave-scan:<1|2|3>,…] \
-             [--dense-budget MB] [--dense-node-budget MB|max] [--node-tables rank|node] [--signatures rank|node] [--diagonal-fill leader|node] \
+             [--dense-budget MB] [--dense-node-budget MB|max] [--node-tables rank|node|auto] [--signatures rank|node] [--diagonal-fill leader|node] \
              [--diagonal-budget MB|max] \
              [--plane-wave-budget MB|whole] [--block-budget MB] \
              [--reach corner|r,…] \
@@ -712,6 +713,7 @@ fn arguments() -> Arguments {
                     .map(|by_leader| parsed.diagonal_tables_by_leader = by_leader)
                     .is_some(),
                     "--node-tables" => match value.as_str() {
+                        "auto" => Some(NodeTables::Auto),
                         "rank" => Some(NodeTables::PerRank),
                         "node" => Some(NodeTables::PerNode),
                         _ => None,
@@ -1028,9 +1030,10 @@ fn m2l_string(row: &Row) -> String {
     if row.diagonal_table_bytes == 0 {
         return tables;
     }
+    // The resolved setting (never `Auto`).
     let node = match row.node_tables {
-        NodeTables::PerRank => String::new(),
         NodeTables::PerNode => format!("/node {:.0}", row.diagonal_bytes_on_rank as f64 / 1e6),
+        _ => String::new(),
     };
     // The node's source signatures (Helmholtz CH8.0c2a): the node's buffer and the largest segment.
     let signatures = match row.node_signature_bytes {
@@ -1108,8 +1111,8 @@ fn m2l_tables_string(row: &Row) -> String {
     }
     // The tables per node (Helmholtz CH8.0b): the largest rank's bytes of them.
     let node = match row.node_tables {
-        NodeTables::PerRank => String::new(),
         NodeTables::PerNode => format!("/node {:.0}", row.matrix_bytes_on_rank as f64 / 1e6),
+        _ => String::new(),
     };
     match auto_name(row) {
         Some(name) => format!("{name}{}: {ran}{node}", batched_suffix(row)),
@@ -1999,8 +2002,8 @@ fn main() {
                     row.ranks,
                     row.threads,
                     match row.node_tables {
-                        NodeTables::PerRank => "rank",
                         NodeTables::PerNode => "node",
+                        _ => "rank",
                     },
                     m.nodes,
                     m.ranks,

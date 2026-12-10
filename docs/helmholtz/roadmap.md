@@ -11,8 +11,8 @@ Status (2026-12-10, CH8.0d): **H1, H2, H3, H4, H5 and H6 closed** (`docs/helmhol
 2026-11-19; `gates/H2.md`, 2026-12-04; `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H5.md`,
 2026-12-08, review `docs/reviews/2026-12-08-H5.md`; `gates/H6.md`, 2026-11-12). H8 (item 21) under way: CH8.0 done as
 CH8.0a–d (CH8.0d: the windows measured, per node 0.35–0.52× per rank's memory at 40 × 1 and faster to evaluate; the
-default awaits its sign-off) and CHA.7b. Next: CHA.7c, CHA.7d, CHA.7e, CH8.1, CH8.2, H8.G; then H7 (item 22).
-Eight H4 tasks stay open off the list, and so do CH4.9c, CH8.3, CH6.1i, CH2.3e, CH2.3g, CH2.3h, CH2.1d3d and CH2.1d3c3. The project was renamed tetraleaf on 2026-11-21. HR, H0, H7, H8
+default since then per node wherever a node holds more than one rank) and CHA.7b. Next: CHA.7c, CHA.7d, CHA.7e, CH8.1, CH8.2, H8.G; then H7 (item 22).
+Eight H4 tasks stay open off the list, and so do CH4.9c, CH8.3, CH8.4, CH6.1i, CH2.3e, CH2.3g, CH2.3h, CH2.1d3d and CH2.1d3c3. The project was renamed tetraleaf on 2026-11-21. HR, H0, H7, H8
 and H9 are open; of H0, CH0.4, CH0.6 and CH0.9
 are done, of H7, CH7.5a–c, and of H8, CH8.0 (CH8.0a–d). The history of this line until H6.G is in
 `progress.md` and in this file's history (`git show 4b5b37f:docs/helmholtz/roadmap.md`); until H1.G
@@ -158,7 +158,7 @@ CH4.0g (after CH4.0d1, through its *Needs*); CH6.1i (added at CH2.1d2b, its ques
 CH2.1d3b, its question 3); CH2.1d3c3 (added at CH2.1d3c2, its question 1, signed off 2026-12-03); CH2.3g
 (added at the H2 gate, 2026-12-04); CH2.3h (added at CH2.3f1, its question 3, the user on #302, 2026-12-04: "Q1-4 as recommended"); HR.G; H9 (CH9.1,
 after every other milestone; CH9.0, the dipoles, added at the H1 gate); CHA.4 to CHA.6, CHA.8 to CHA.10, CHA.12,
-CHA.13, CHA.14 and CHA.16 (CHA.6 recommended before CH7.5d); CH8.3 (added at CH8.0c3).
+CHA.13, CHA.14 and CHA.16 (CHA.6 recommended before CH7.5d); CH8.3 (added at CH8.0c3); CH8.4 (added at CH8.0d).
 
 ## Decisions
 
@@ -1226,8 +1226,9 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   `docs/helmholtz/tasks/CH8.0d.md`. Resident memory per node (`--node-memory`, the ranks' Pss summed): per node 0.51–0.52×
   per rank's at 40 × 1 (W1 kD = 100, 500; W3), 0.35× at kD = 1000, 0.64–0.69× at 10 × 4, 1.01–1.02× at 1 × 40; evaluation
   at 40 × 1 per node 0.074/2.52/13.1 s against 0.128/3.60/54.0 s (kD = 100/500/1000), within 13 % of 4 × 10; locust 72 × 1 per node
-  0.048/1.35 s against 0.068/3.38 s, 1.2–1.4× its 8 × 9.
-  *Sign-off:* the default (questions 1–3 of the PR), pending.
+  0.048/1.35 s against 0.068/3.38 s, 1.2–1.4× its 8 × 9. The default `NodeTables::Auto`: per node where a node
+  holds more than one rank, per rank at one; the budgets kept; locust's windows backed in `/dev/shm`.
+  *Sign-off:* signed off 2026-12-10: "Q1-3 as recommended" (PR #326, questions 1–3; proposal §6.4 amended).
 - [ ] **CH8.1 Byte cap for the replicated top; exchange of the high-frequency levels.**
   *Done when:* bit for bit the one-rank output on P ranks; memory per rank and per node
   bounded. *Needs:* CH4.4, CHA.7b, CHA.7c, CHA.7d, CHA.7e (not CHA.7f; split on 2026-12-10). *Machines:* Kathleen.
@@ -1240,7 +1241,14 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   translations into and out of the levels without a V list measured (bytes per level, their level calls' seconds) on W1 at
   kD = 500 and 1000, and left out where no output reads them, the outputs bit for bit, or kept with the reason. *Needs:*
   none.
-- [ ] **H8.G Gate.** `/milestone-gate H8`. *Needs:* every task above but CH8.3.
+- [ ] **CH8.4 The table store under the tables per node.** Added at CH8.0d (its record, "The sign-off and the default"),
+  off the priority list and not in H8.G's *Needs*. Under the default (`NodeTables::Auto`, per node above one rank per node)
+  each rank's store holds only its share of the diagonal and RCR parts (`assign_units`, by the node's size and the choice),
+  so a sweep over k (CH2.2c's octave) takes from the stores only the parts whose owner stays the same: `helmholtz_m2l`'s
+  `check_diagonal_store` at k doubled rebuilt level 4's 16 parts on rank 1 of 2 (M6). *Done when:* the reuse of a sweep
+  under per node measured (parts built and taken, the build's seconds) on W1 over kD = 250, 500, 1000 at 40 × 1 against per
+  rank, and either an assignment that keeps a part's owner across k or the reason it is not worth one. *Needs:* none.
+- [ ] **H8.G Gate.** `/milestone-gate H8`. *Needs:* every task above but CH8.3 and CH8.4.
 
 ## H9: The final comparison with FMM3D
 

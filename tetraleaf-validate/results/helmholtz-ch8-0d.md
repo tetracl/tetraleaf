@@ -194,6 +194,10 @@ recorded as such (its margin: no case fails; at one rank per node it keeps today
 kD), the levels of one rank per node, so no node budget sent a level elsewhere under per node here, and the values stay: `DEFAULT_DENSE_NODE_BUDGET` and the signature
 budget 8 GiB per node, undivided under `PerNode`, `block_budget` 512 MiB per node.
 
+**Signed off** by the user on 2026-12-10, "Q1-3 as recommended": the default is `NodeTables::Auto`, resolved at build to
+`PerNode` where the largest number of ranks on one node is above 1 and to `PerRank` otherwise; the budgets are kept;
+locust's `tools/gh200/env.sh` backs the one-sided windows in `/dev/shm` (§5). Proposal §6.4 amended.
+
 ## 5. The backing store
 
 - Kathleen: `/dev/shm/tetraleaf-<user>-<job>` (`tools/kathleen/env.sh` sets `TMPDIR` there in jobs), tmpfs of 95 GB (half

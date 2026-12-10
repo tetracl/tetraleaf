@@ -180,10 +180,38 @@ Report `tetraleaf-validate/results/helmholtz-ch8-0d.md`. Kathleen jobs 690389 (t
   0.048 against 0.068 s, 1.35 against 3.38 s (other levels).
 - The reading: time passes on both machines; memory fails only at one rank per node (+4 to +131 MB).
 
+## The sign-off and the default
+Signed off by the user on 2026-12-10: "Q1-3 as recommended" (PR #326, questions 1–3 below). Done on the branch after it:
+- **The default** (question 1): a new variant `NodeTables::Auto`, the builder's default, resolved in step 1 of the build
+  (`agree_settings`): one all-reduce on every rank, whatever the setting, of the setting's three flags and the node's size,
+  before the existing one; a setting that differs over the ranks fails every rank there (`HelmholtzFmmError::NodeTables`);
+  `Auto` becomes `PerNode` where the largest number of ranks on one node is above 1, else `PerRank`, the same on every rank
+  (on nodes of mixed sizes, `PerNode` everywhere). The resolved setting is carried in step 1's `Agreed` to the dense budget,
+  the conversions' budget, the tables' build and `HelmholtzFmm::node_tables`, which never reports `Auto`. The rest of the
+  build is unchanged, so under `Auto` the FMM is the resolved setting's bit for bit.
+- **Tests.** `helmholtz_node`'s `check_default` (the library's builder, `node_tables` not named, under Dense on the kD = 1
+  cube: the resolved setting by the ranks per node, and that setting's bits, levels and bytes on the rank) and
+  `check_disagreement` with `Auto` against `PerRank` and against `PerNode`; `helmholtz_fmm`'s `check_defaults` asserts the
+  resolved setting and names it in its builder of named settings; `default_builder` names `PerRank` (the old default), so
+  the other checks keep their references; tetraleaf-validate's `Case::defaults` takes `Auto` (`Case::new` keeps `PerRank`),
+  `check_node_tables` runs it, and `helmholtz_accuracy --node-tables` takes `auto` (its own default stays `rank`, as
+  tetraleaf-validate's rule keeps the examples' defaults, so the earlier scripts' runs repeat; the self-review's finding).
+  `check_default` also holds the agreed ranks per node against the test's own node split (at least its size).
+- **The budgets** (question 2): unchanged.
+- **locust** (question 3): `tools/gh200/env.sh` backs `osc_sm` and `osc_rdma` in `/dev/shm`, `btl_sm` and `shmem_mmap`
+  stay in `TMPDIR` (`tools/gh200/README.md`).
+- **The proposal**: §6.4 amended (the tables per node by default above one rank per node), Appendix A.
+- **Found by the tests under the new default**: `helmholtz_m2l`'s `check_diagonal_store` (built with
+  `HelmholtzFmmBuilder::new`, so per node at 2 and 4 ranks) failed: at k doubled rank 1 of 2 rebuilt level 4's 16 parts,
+  since per node each rank's store holds its share and the shares fall to other ranks at another k. The check and
+  `check_table_store`'s octave now name `PerRank` (the per-node store on one k is `helmholtz_node`'s `check_fill_store`);
+  the sweep's reuse under per node is CH8.4 (off the list).
+
 ## Pending runs
 None.
 
 ## Open questions
+Answered 2026-12-10 ("Q1-3 as recommended"), above. As asked:
 1. The default (the roadmap's sign-off): `NodeTables::PerNode` wherever a node holds more than one rank and `PerRank` at
    one rank per node (a resolved default, recommended); or `PerNode` everywhere; or `PerRank` (the reading as written).
    Under either `PerNode`, an explicit Dense or Batched M2L keeps levels the per-rank budget sent to Rotation, 1.14–3.4×

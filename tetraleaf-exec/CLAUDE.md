@@ -108,7 +108,8 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
   D8's waves, `HelmholtzDiagonal::Auto` with its classes at the complex-k term's ε_l
   (`DiagonalTolerance::Level`, CH5.4b2), `DegreeRule::CALIBRATED` with Yukawa's term and complex k's
   (CH5.1b; `CH5_4B_COMPLEX` since CH5.4b2; the waves at its ε_l), pruning on Yukawa and complex k, the empty-box rule, `VNear::CostModel`, `WxNear::CostModel`, `VRaisedPrice::PerBox`,
-  `DEFAULT_C_LEAF` (4) and `default_max_points_per_leaf(tolerance, isa)`; the operator's own defaults
+  `DEFAULT_C_LEAF` (4), `default_max_points_per_leaf(tolerance, isa)` and `NodeTables::Auto` (CH8.0d: per node where a
+  node holds more than one rank, resolved in step 1; `default_builder` names `PerRank`); the operator's own defaults
   before a setter are `Rotation` and the form `Off`. `tests/helmholtz_common/`'s `default_builder` names
   the settings before most default changes (the tree, the near rules, the form, pruning, the degree rule,
   Yukawa's waves), so that every check keeps its reference; other checks name the old setting where they

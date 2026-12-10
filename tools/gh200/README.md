@@ -248,8 +248,13 @@ writes itself (`.bash_history`, `.ssh`). Known writers outside `/data/ucahtbe`:
   nvidia-driver`, and an empty `/tmp/hsperfdata_$USER` (`setup.sh` removes both);
 - Open MPI 5's shared-memory backing files, `/dev/shm/sm_segment.*` by default, of
   which every MPI-initialising test executable leaves one (16 MiB) behind. `env.sh`
-  points them at `$TMPDIR` (`OMPI_MCA_*_backing_directory`); delete
-  `/data/ucahtbe/tmp/sm_segment.*` now and then.
+  points them at `$TMPDIR` (`OMPI_MCA_btl_sm_backing_directory`,
+  `OMPI_MCA_shmem_mmap_backing_file_base_dir`); delete `/data/ucahtbe/tmp/sm_segment.*`
+  now and then. The one-sided windows' (`osc_sm`, `osc_rdma`: the Helmholtz tables per
+  node) stay in `/dev/shm` since Helmholtz CH8.0d (the user, 2026-12-10; on XFS the
+  per-node build was 1.5–1.6× slower, `tetraleaf-validate/results/helmholtz-ch8-0d.md`
+  §5); `MPI_Win_free` removes them, but a run killed with its windows alive can leave
+  one there.
 
 ## Removing everything
 

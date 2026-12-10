@@ -7578,11 +7578,18 @@ request, using this template:
   rank 0's shared file mappings), `Case::node_memory`, `Row::node_memory`, `helmholtz_accuracy --node-memory ms` and its
   table "Node memory". Runs `tools/helmholtz/ch8-0d-runs.sh`, tables `ch8-0d-tables.py`. Record
   `docs/helmholtz/tasks/CH8.0d.md`; report `tetraleaf-validate/results/helmholtz-ch8-0d.md`; design note §7 and §9 with the
-  measurements. No library change.
+  measurements. After the sign-off, the default: `NodeTables::Auto` (tetraleaf-exec), the builder's, resolved in the
+  build's step 1 to `PerNode` where the largest number of ranks on one node is above 1, else `PerRank`; `default_builder`
+  names `PerRank`; `Case::defaults` takes `auto`, and `helmholtz_accuracy --node-tables` takes it as an option (the
+  example's default stays `rank`); locust's `env.sh` backs the
+  one-sided windows in `/dev/shm`; proposal §6.4 amended.
 - Tests: `node_memory`'s unit tests (the merge against sums by hand, the `/proc` parsers, the sampler) on the M6, Kathleen
   and locust; `check_node_memory` (off in both constructors; the checksum and errors with and without the sampler; on Linux
   the sums consistent) passed on the M6 and on Kathleen (job 690396; its first form asserted Σ `VmHWM` ≥ `Pss`, which the
   kernel's lagging RSS counters break, job 690393). Kathleen 2 × 40 (job 690392): two nodes reported, the 40 × 1 checksum.
+  The default: `helmholtz_node`'s `check_default` (the resolved setting's bits, levels and bytes) and `check_disagreement`
+  with `Auto`, `helmholtz_fmm`'s `check_defaults` (the resolved setting; the one-rank FMM bit for bit), validate's
+  `check_node_tables`; results in the PR.
 - Runs: Kathleen memory 690390, 690395 (W3 at 10⁶ points after `--workload w3` resolved 5 × 10⁸ and was OOM-killed), time
   690391 (A B B A); locust memory and time at 72 × 1, 8 × 9, 1 × 72, and 72 × 1 with the backing at `/dev/shm`. Per node's
   peak Pss growth against per rank's: 0.51–0.52× at 40 × 1 (W1 kD = 100, 500; W3), 0.35× at kD = 1000 (39.6 against
@@ -7591,10 +7598,13 @@ request, using this template:
   0.075, 2.24, 11.7 s, 1 × 40 0.094, 2.66, 13.6 s; locust 72 × 1 0.048 against 0.068 s and 1.35 against 3.38 s.
 - Checks: see the PR (the M6: fmt; Clippy default, `--examples`, workspace all targets; docs `-D warnings`; `cargo test`
   and `--workspace` at opt-level 1).
-- Decisions: questions for sign-off: 1 the default (`PerNode` where a node holds more than one rank, recommended; the
-  plan's reading as written fails only on one rank per node, by 1–2 % of memory); 2 the budgets kept; 3 locust's backing
-  directories of the one-sided windows at `/dev/shm`.
-- Laplace: not touched (tetraleaf-validate's Helmholtz harness, a new module, scripts, docs).
+- Decisions: signed off 2026-12-10, "Q1-3 as recommended": 1 the default `PerNode` where a node holds more than one rank,
+  `PerRank` at one (the plan's reading as written failed only on one rank per node, by 1–2 % of memory: a change of the
+  reading after the data, report §4); 2 the budgets kept; 3 locust's backing directories of the one-sided windows at
+  `/dev/shm`. Proposal §6.4 amended.
+- Laplace: not touched (the Helmholtz builder's `fmm/build.rs` and `node_tables.rs`, tetraleaf-validate's Helmholtz harness,
+  scripts, docs; Laplace's `FmmBuilder` reads no `NodeTables`).
 - Follow-ups: an Also on CHA.7d (a Batched or Dense level kept by the node budget evaluated 1.14–1.2× and 2.4–3.4× slower
-  at 40 × 1, Kathleen jobs 690391, 690399); the
-  default's implementation in this PR once signed off.
+  at 40 × 1, Kathleen jobs 690391, 690399), which now binds by default above one rank per node; CH8.4 (off the list): the
+  table store's reuse across k under the default per node (each rank's store holds its share, so an octave rebuilds the
+  parts whose owner moved; `check_diagonal_store` and `check_table_store`'s octave name `PerRank`).
