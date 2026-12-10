@@ -30,7 +30,9 @@
 //!    routes hold. Only exact zeros go: the output is the rule off's as values (−0 and +0
 //!    equal);
 //! 7. the degree of every level ([`Degrees::resolve`]), the [`HelmholtzOperator`] with its
-//!    tables, on the pool, and the evaluator; the largest leaf is agreed on every rank, and so
+//!    tables, on the pool, and the evaluator, whose multipole exchange is routed by
+//!    [`HelmholtzFmmBuilder::multipole_routing`] with the node of step 1's `split_shared`, as
+//!    Laplace's (Helmholtz CHA.7b); the largest leaf is agreed on every rank, and so
 //!    is the coarsest level holding an occupied leaf, from which [`HelmholtzFmmBuilder::pruning`]
 //!    prunes the coarse levels of Yukawa and complex k (Helmholtz CH2.3a, CH5.1a,
 //!    [`pruning`](super::pruning)).
@@ -166,7 +168,7 @@ use super::{
     PlaneWaveRaise, PlaneWaveSplit, Pruning, PruningError, RcrSplit, Regime, TableTimings,
     TransferBuild, Wavenumber, YukawaM2lCosts,
 };
-use crate::fmm::{FmmError, SettingsError};
+use crate::fmm::{self, ExchangeTraffic, FmmError, MultipoleRouting, SettingsError};
 use crate::geometry::Domain;
 use crate::operator::{Isa, MulAdd, P2pChoice, SimdScalar};
 use crate::pipeline::{
@@ -573,6 +575,7 @@ pub struct HelmholtzFmmBuilder {
     dense_budget: usize,
     dense_node_budget: usize,
     node_tables: NodeTables,
+    multipole_routing: MultipoleRouting,
     m2l_mul_add: Option<MulAdd>,
     m2l_max_degree: Option<usize>,
     batched_term: bool,
@@ -654,6 +657,7 @@ impl HelmholtzFmmBuilder {
             dense_budget: DEFAULT_DENSE_BUDGET,
             dense_node_budget: DEFAULT_DENSE_NODE_BUDGET,
             node_tables: NodeTables::PerRank,
+            multipole_routing: MultipoleRouting::default(),
             m2l_mul_add: None,
             m2l_max_degree: None,
             batched_term: true,
@@ -809,6 +813,20 @@ impl HelmholtzFmmBuilder {
     /// MPI, and before the MPI universe.
     pub fn node_tables(mut self, tables: NodeTables) -> Self {
         self.node_tables = tables;
+        self
+    }
+
+    /// How the multipole exchange moves each multipole to the ranks that read it (Helmholtz
+    /// CHA.7b; Laplace's [`FmmBuilder::multipole_routing`](crate::fmm::FmmBuilder::multipole_routing)):
+    /// by default [`MultipoleRouting::Tree`] with [`TREE_FAN_OUT`](crate::fmm::TREE_FAN_OUT), a box
+    /// with more ranks reading it sent along a tree of its readers so that no rank sends it to more
+    /// than the fan-out ranks, the first hops split across the nodes of the one `split_shared` of
+    /// [`build`](Self::build); [`MultipoleRouting::Direct`], from the owner to every reader, is the
+    /// oracle. The output is the same bit for bit; only the messages differ
+    /// ([`HelmholtzFmm::exchange_traffic`]). Every rank must pass the same routing; a fan-out below 2
+    /// fails the build on every rank (the exchange's `FanOut` error).
+    pub fn multipole_routing(mut self, routing: MultipoleRouting) -> Self {
+        self.multipole_routing = routing;
         self
     }
 
@@ -1480,12 +1498,16 @@ impl HelmholtzFmmBuilder {
         } else {
             Calls::Levels(operator)
         };
-        let mut evaluator = Evaluator::new(
+        // The multipole exchange routed by node (Helmholtz CHA.7b): the node of step 1's
+        // `split_shared`, as Laplace's.
+        let mut evaluator = Evaluator::with_routing(
             after.plan,
             comm,
             calls,
             &points.source_leaves.counts,
             &points.target_leaves.counts,
+            self.multipole_routing,
+            agreed.node_id,
         )
         .map_err(FmmError::Evaluator)?;
         timings.evaluator = lap(&mut clock);
@@ -1946,6 +1968,20 @@ where
     /// ([`HelmholtzFmmBuilder::node_tables`]; Helmholtz CH8.0b).
     pub fn node_tables(&self) -> NodeTables {
         self.node_tables
+    }
+
+    /// How the multipole exchange routes the multipoles, as built
+    /// ([`HelmholtzFmmBuilder::multipole_routing`]; Helmholtz CHA.7b).
+    pub fn multipole_routing(&self) -> MultipoleRouting {
+        self.evaluator.multipole_exchange().routing()
+    }
+
+    /// What the evaluator's exchanges send and receive on this rank per evaluation, in
+    /// messages and values ([`ExchangeTraffic`]; Helmholtz CHA.7b, the function of
+    /// [`Fmm::exchange_traffic`](crate::fmm::Fmm::exchange_traffic)), from their index lists and
+    /// counts.
+    pub fn exchange_traffic(&self) -> ExchangeTraffic {
+        fmm::exchange_traffic(&self.evaluator)
     }
 
     /// The build's wall time on this rank by step (Helmholtz CH4.0h).

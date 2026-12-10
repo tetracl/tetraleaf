@@ -752,8 +752,12 @@ fn check_build_timings(
     }
 }
 
+/// The points per leaf of `check_routing`: at `default_builder`'s 32 the cube's 1,500 points leave
+/// no box with three readers on 4 ranks, so the narrow tree would forward nothing.
+const ROUTING_LEAF_POINTS: usize = 8;
+
 /// The multipole exchange's routing (Helmholtz CHA.7b; `mpi_exec`'s **multipole routing** for Laplace):
-/// under `default_builder`'s settings the narrow tree (`Tree { fan_out: 2 }`), the default (the tree with
+/// under `default_builder`'s settings with `ROUTING_LEAF_POINTS` points per leaf the narrow tree (`Tree { fan_out: 2 }`), the default (the tree with
 /// `TREE_FAN_OUT` and the node of the build's `split_shared`) and `Direct`, the oracle: each FMM reports
 /// its routing; under a tree no rank sends a box to more than F ranks, under `Direct` nothing is
 /// forwarded; the three outputs bit for bit, and the narrow tree's the one-rank FMM's; at 4 to 8 ranks
@@ -772,7 +776,9 @@ fn check_routing(scenario: &Scenario, comm: &SimpleCommunicator) {
         MultipoleRouting::default(),
         MultipoleRouting::Direct,
     ] {
-        let builder = default_builder(scenario).multipole_routing(routing);
+        let builder = default_builder(scenario)
+            .max_points_per_leaf(ROUTING_LEAF_POINTS)
+            .multipole_routing(routing);
         let (fmm, output) = run(&builder, &inputs, kind, comm);
         let traffic = fmm.exchange_traffic();
         let reported = fmm.multipole_routing() == routing;
@@ -816,6 +822,7 @@ fn check_routing(scenario: &Scenario, comm: &SimpleCommunicator) {
         );
     }
     let error = default_builder(scenario)
+        .max_points_per_leaf(ROUTING_LEAF_POINTS)
         .multipole_routing(MultipoleRouting::Tree { fan_out: 1 })
         .build::<f64, _>(&inputs.sources, &inputs.targets, comm)
         .err();

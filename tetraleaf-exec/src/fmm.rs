@@ -434,6 +434,7 @@
 //! rounded. f32 is accurate to its floor at p ≤ 8 (design §4); a larger p is allowed but
 //! gains nothing.
 
+use std::borrow::Borrow;
 use std::f64::consts::PI;
 use std::fmt;
 use std::marker::PhantomData;
@@ -4405,51 +4406,7 @@ where
     /// evaluation, in messages and values ([`ExchangeTraffic`], Phase 5 T9), from their
     /// index lists and counts.
     pub fn exchange_traffic(&self) -> ExchangeTraffic {
-        let multipoles = self.evaluator.multipole_exchange();
-        let reduction = self.evaluator.reduction_exchange();
-        let top = self.evaluator.top_exchange();
-        let top_sent: usize = top.sent_keys().map(|r| top.chunk(r).len()).sum();
-        let mut neighbours: Vec<usize> = (0..multipoles.nlevels())
-            .flat_map(|l| multipoles.sources(l))
-            .collect();
-        neighbours.sort_unstable();
-        neighbours.dedup();
-        let levels = 0..multipoles.nlevels();
-        let destinations = levels.clone().map(|l| multipoles.destinations(l)).collect();
-        let fan_out = levels
-            .clone()
-            .map(|l| multipoles.fan_out(l))
-            .max()
-            .unwrap_or(0);
-        let depth = levels
-            .clone()
-            .map(|l| multipoles.depth(l))
-            .max()
-            .unwrap_or(0);
-        let forwarded = levels.map(|l| multipoles.forwarded(l)).sum();
-        ExchangeTraffic {
-            sources: self.evaluator.source_exchange().traffic(),
-            reduction: (0..multipoles.nlevels())
-                .map(|l| {
-                    if reduction.levels().contains(&l) {
-                        reduction.traffic(l)
-                    } else {
-                        Traffic::default()
-                    }
-                })
-                .collect(),
-            multipoles: (0..multipoles.nlevels())
-                .map(|l| multipoles.traffic(l))
-                .collect(),
-            multipole_neighbours: neighbours,
-            multipole_destinations: destinations,
-            multipole_fan_out: fan_out,
-            multipole_depth: depth,
-            multipole_forwarded: forwarded,
-            top_threshold: top.threshold(),
-            top_sent,
-            top_received: top.gathered().len() - top_sent,
-        }
+        exchange_traffic(&self.evaluator)
     }
 
     /// Returns what the table cache did for each table family, in the order of
@@ -4777,6 +4734,62 @@ fn scaled_output<T: SimdScalar + Default>(
             (potential, gradient)
         })
         .collect()
+}
+
+/// What the exchanges of `evaluator` send and receive on this rank per evaluation
+/// ([`Fmm::exchange_traffic`]; [`HelmholtzFmm::exchange_traffic`](crate::helmholtz::HelmholtzFmm::exchange_traffic)
+/// since Helmholtz CHA.7b, which moved the body here), from their index lists and counts.
+pub(crate) fn exchange_traffic<C, Op, P>(evaluator: &Evaluator<'_, C, Op, P>) -> ExchangeTraffic
+where
+    C: CommunicatorCollectives,
+    Op: FmmOperator,
+    P: Borrow<Plan>,
+{
+    let multipoles = evaluator.multipole_exchange();
+    let reduction = evaluator.reduction_exchange();
+    let top = evaluator.top_exchange();
+    let top_sent: usize = top.sent_keys().map(|r| top.chunk(r).len()).sum();
+    let mut neighbours: Vec<usize> = (0..multipoles.nlevels())
+        .flat_map(|l| multipoles.sources(l))
+        .collect();
+    neighbours.sort_unstable();
+    neighbours.dedup();
+    let levels = 0..multipoles.nlevels();
+    let destinations = levels.clone().map(|l| multipoles.destinations(l)).collect();
+    let fan_out = levels
+        .clone()
+        .map(|l| multipoles.fan_out(l))
+        .max()
+        .unwrap_or(0);
+    let depth = levels
+        .clone()
+        .map(|l| multipoles.depth(l))
+        .max()
+        .unwrap_or(0);
+    let forwarded = levels.map(|l| multipoles.forwarded(l)).sum();
+    ExchangeTraffic {
+        sources: evaluator.source_exchange().traffic(),
+        reduction: (0..multipoles.nlevels())
+            .map(|l| {
+                if reduction.levels().contains(&l) {
+                    reduction.traffic(l)
+                } else {
+                    Traffic::default()
+                }
+            })
+            .collect(),
+        multipoles: (0..multipoles.nlevels())
+            .map(|l| multipoles.traffic(l))
+            .collect(),
+        multipole_neighbours: neighbours,
+        multipole_destinations: destinations,
+        multipole_fan_out: fan_out,
+        multipole_depth: depth,
+        multipole_forwarded: forwarded,
+        top_threshold: top.threshold(),
+        top_sent,
+        top_received: top.gathered().len() - top_sent,
+    }
 }
 
 /// Runs `stage` and returns its wall time.
