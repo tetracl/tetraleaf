@@ -145,7 +145,7 @@ CHA.15 as item 19, before CHA.7a (item 20), H8 (item 21) and H7 (item 22).
     2026-12-08 at the H5 gate's second run; review 2026-12-08, U9, U10, T9; before H8, whose runs claim the defaults); done
 20. CHA.7a (CHA.7a1, CHA.7a2; split on 2026-12-08) The Helmholtz build's steps named (review 2026-12-06, L1: `build` 922 lines; before H8 and H7, which
     both edit it); done
-21. CH8.0 (CH8.0a–d; split on 2026-12-09; CH8.0c as CH8.0c1–c3, split on 2026-12-09; CH8.0c2 as CH8.0c2a–b, split on 2026-12-09), CHA.7, CH8.1, CH8.2 and H8.G The distributed path (H8 has no open decision; CH8.0 removes the node
+21. CH8.0 (CH8.0a–d; split on 2026-12-09; CH8.0c as CH8.0c1–c3, split on 2026-12-09; CH8.0c2 as CH8.0c2a–b, split on 2026-12-09), CHA.7 (CHA.7b–f; split on 2026-12-10, the user: "b–f as proposed (Recommended)"), CH8.1, CH8.2 and H8.G The distributed path (H8 has no open decision; CH8.0 removes the node
     budget's push to Rotation at 40 ranks per node)
 22. CH7.5f, then CH7.1–CH7.4, CH7.5d, CH7.5e, CH7.6 and H7.G The device path (CH7.4 waits for D10, which the
     spike CH0.5 prepares)
@@ -1238,7 +1238,7 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   W1), in the resident memory per node, and the evaluation with and without it (`--signatures rank|node`). *Needs:* CH8.0c1, CH8.0c2a, CH8.0c2b, CH8.0c3. *Machines:* Kathleen, locust. *Sign-off:* the default.
 - [ ] **CH8.1 Byte cap for the replicated top; exchange of the high-frequency levels.**
   *Done when:* bit for bit the one-rank output on P ranks; memory per rank and per node
-  bounded. *Needs:* CH4.4, CHA.7. *Machines:* Kathleen.
+  bounded. *Needs:* CH4.4, CHA.7b, CHA.7c, CHA.7d, CHA.7e (not CHA.7f; split on 2026-12-10). *Machines:* Kathleen.
 - [ ] **CH8.2 Kathleen scaling at kD of a few hundred.** *Done when:* efficiency and memory
   reported as in Phase 5S, at most 4 nodes per job. *Needs:* CH8.1. *Machines:* Kathleen.
 - [ ] **H8.G Gate.** `/milestone-gate H8`. *Needs:* every task above.
@@ -1382,7 +1382,7 @@ item is removed only where the task names it.
   listed. Also (review 2026-11-19, L1, P8): the Helmholtz builder's second cost model
   (`VCosts`, `WxCosts`) beside `cost.rs`, and its copies of `agree`, `Calls` and `delegate!`;
   `kind_times`' literal indices replaced by an operator kind. Split into lettered sub-tasks
-  before it starts. Also (review 2026-11-24, L1): since H4 `HelmholtzFmmBuilder::build` is 680
+  before it starts (split on 2026-12-10 into CHA.7b–f, the user: "b–f as proposed (Recommended)"). Also (review 2026-11-24, L1): since H4 `HelmholtzFmmBuilder::build` is 680
   lines with 17 collectives, builds its plan once on a shared index with the empty-box, V and
   W/X rules, where Laplace builds it up to three times without them. *Machines:* locust, Kathleen. Also (the H2 gate's triage, the user, 2026-12-04: "Accept all (Recommended)"; review 2026-12-03, L11): one per-(level, kind) timing wrapper over any `FmmOperator`, Helmholtz's first (its `kind_times` by literal index, `m2l_times`, `p2p_times`, `plane_wave_times`, `diagonal_times`), Laplace's `KindTiming` untouched. Also (the H5 gate's second run, its triage, the user, 2026-12-08: "Accept all (Recommended)"; review 2026-12-08, L12): the level tolerance ε_l computed once (`Degrees::resolve_with` returns it with the degrees) and handed to the operator in one setter, in place of `degree_for`'s and `operator::term_tolerance`'s two derivations; until then a test holds the two equal. Also (CHA.7a's plan, the user, 2026-12-08: "Defer the merge to CHA.7 (Recommended)"): `pipeline::agree` and the Helmholtz builder's `agree` one (generic over the error), and the Helmholtz `Calls` and its `delegate!` merged with `ExecOperator`'s, under constraint 1 with D9's runs.
 - [x] **CHA.7a The Helmholtz build's steps named.** Review 2026-11-24, L1; 2026-12-03, L1, C12. Done as CHA.7a1
@@ -1396,6 +1396,39 @@ item is removed only where the task names it.
 - [x] **CHA.7a2 `HelmholtzFmmBuilder::build` in named steps.** Record: `docs/helmholtz/tasks/CHA.7a2.md`. Eleven
   crate-private steps in `helmholtz/fmm/build.rs`, `build` 923 → 129 lines; every Helmholtz output bit for bit (the
   MPI list at 2 and 4 ranks; `helmholtz_accuracy`'s checksums against `main`'s binary on the M6 and Kathleen, job 689757).
+- [ ] **CHA.7b The Helmholtz FMM routes by node.** Split from CHA.7 on 2026-12-10 (the user: "b–f as proposed
+  (Recommended)"). `HelmholtzFmmBuilder::multipole_routing` (the tree with `TREE_FAN_OUT` by default, as Laplace's;
+  `Direct` the oracle), the evaluator built by `Evaluator::with_routing` with the node of the build's `split_shared`;
+  `HelmholtzFmm::multipole_routing` and `exchange_traffic`, the latter one crate-private function with `Fmm`'s (a report
+  function moved, no evaluation code: the user, 2026-12-10, "Share Fmm's body (Recommended)"). Helmholtz only otherwise.
+  *Done when:* every routing bit for bit the default's and the one-rank FMM's, the narrow tree forwarding (CI at 2 and
+  4 ranks, the M6 at 6, Kathleen at 2 × 40, where the node split binds); `mpi_exec`'s **multipole routing** unchanged.
+  *Needs:* none. *Machines:* Kathleen.
+- [ ] **CHA.7c One timing wrapper and one operator wrapper.** Split from CHA.7 on 2026-12-10. Review 2026-12-03, L11:
+  one per-(level, kind) timing wrapper over any `FmmOperator` (`ExecOperator`'s `KindRecorder` and `delegate!`
+  generic over the operator), the Helmholtz FMM's level calls through it, its `kind_times` by literal index replaced
+  by `OperatorKind`; CHA.7a's deferred merge: `pipeline::agree` and the Helmholtz builder's `agree` one (generic over
+  the error), the Helmholtz `Calls` and its `delegate!` merged with `ExecOperator`'s. *Done when:* Laplace bit for
+  bit and within D9 (the M6, locust, Kathleen); every Helmholtz output bit for bit; the Helmholtz FMM's kind timings
+  per level reported by the harness. *Needs:* CHA.7b. *Machines:* locust, Kathleen.
+- [ ] **CHA.7d A Helmholtz cost model per level and kind.** Split from CHA.7 on 2026-12-10. Review 2026-12-03, L10:
+  the work counts per (level, kind) (`cost::work_counts` by level, Laplace's weights the same bits), a Helmholtz
+  model whose constants per level follow the degrees and the M2L chosen there, fitted from CHA.7c's timings at one
+  rank per core; the near rules' `VCosts` and `WxCosts` beside `cost.rs`. *Done when:* the model reproduces each rank's
+  compute as scale-out.md §6.1 measures it (W1 at kD = 100 and 500, 10⁻⁶; Kathleen 40 × 1 and 2 × 40, locust 72 × 1),
+  with the deviation stated per machine class. *Needs:* CHA.7c. *Machines:* Kathleen, locust.
+- [ ] **CHA.7e The work-weighted cut in the Helmholtz build.** Split from CHA.7 on 2026-12-10. The steps of
+  `FmmBuilder::build` that both builders run (the counts before the points move, the plan, the second cut and its
+  plan, the routing by node) in `pipeline`, behind a crate-private trait the two builders implement; the Helmholtz
+  build's counts taken before the routes (`cost::leaf_point_counts`), its plan rules on the cut's octree,
+  `HelmholtzFmmBuilder::work_cut` with CHA.7d's model. *Done when:* Laplace bit for bit and within D9; every Helmholtz
+  output bit for bit the one-rank FMM's at 1–4 ranks (CI) and invariant at 80 against 40, 20, 10 ranks on Kathleen; the
+  busiest rank's modelled and measured compute against the cut by points (W1, kD = 500); a default proposed; what CH8.1
+  still has to add listed. *Needs:* CHA.7d. *Machines:* Kathleen, locust. *Sign-off:* the default.
+- [ ] **CHA.7f The level tolerance once.** Split from CHA.7 on 2026-12-10. Review 2026-12-08, L12: ε_l computed once
+  (`Degrees::resolve_with` returns it with the degrees) and handed to the operator in one setter, in place of
+  `degree_for`'s and `operator::term_tolerance`'s two derivations, every output bit for bit. *Needs:* none. Not a *Need*
+  of CH8.1.
 - [ ] **CHA.8 The large files of tetraleaf-exec split.** Review C2, K4, T2, U2. `device.rs`
   into modules and `DeviceOperator::new` into staged constructors; `fmm.rs`'s option enums
   and report types into submodules; `tests/mpi_exec.rs` into `tests/mpi_exec/main.rs` with
