@@ -31,7 +31,7 @@ use std::sync::Arc;
 
 use mpi::collective::SystemOperation;
 use mpi::datatype::Equivalence;
-use mpi::traits::{Communicator, CommunicatorCollectives};
+use mpi::traits::{Communicator, CommunicatorCollectives, Group};
 use rayon::ThreadPool;
 use rayon::prelude::*;
 use tetraleaf_math::Complex;
@@ -81,6 +81,9 @@ pub(super) struct Agreed {
     pub(super) isa: Isa,
     /// The largest number of ranks on one node.
     pub(super) ranks_per_node: usize,
+    /// This rank's node for the multipole exchange's forwarding tree (Helmholtz CHA.7b): the rank in
+    /// the communicator of the node's first rank, from step 1's `split_shared`.
+    pub(super) node_id: usize,
     /// The octree's refinement target.
     pub(super) max_points_per_leaf: usize,
     /// The node, where the diagonal form's source signatures are formed once per node (Helmholtz
@@ -333,6 +336,13 @@ impl HelmholtzFmmBuilder {
         // The node (proposal §2, constraint 7): one split of the communicator by node, on
         // every rank, whose size divides the waves budget of the exponential M2L (step 7).
         let node = comm.split_shared(comm.rank());
+        // The node of the multipole exchange's forwarding tree (Helmholtz CHA.7b; Laplace's Phase
+        // 5S T8s): the rank of the node's first rank in `comm`, from this split without
+        // communication.
+        let node_id =
+            node.group()
+                .translate_rank(0, &comm.group())
+                .expect("the node's ranks are ranks of the communicator") as usize;
 
         // Step 2: are there points at all? The same all-reduce agrees the largest number of
         // ranks per node and the points per leaf (the rule's differ only where the ranks'
@@ -401,6 +411,7 @@ impl HelmholtzFmmBuilder {
             tolerance,
             isa,
             ranks_per_node,
+            node_id,
             max_points_per_leaf,
             signature_node,
             count_node_sources: counted == 1,
