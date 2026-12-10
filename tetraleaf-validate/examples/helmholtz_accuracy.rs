@@ -68,7 +68,10 @@
 //!   `--node-tables node` the diagonal form's source signatures once per node (`node`, the library's)
 //!   or per rank (`rank`, a measurement setting); the column "M2L" then ends `; signatures/node <MB>
 //!   MB/rank <MB>`, the node's buffer and the largest rank's segment, and the table "Diagonal M2L"
-//!   (`--levels`) a column "barriers s". Also (Helmholtz
+//!   (`--levels`) a column "barriers s". `--diagonal-fill leader|node` (Helmholtz CH8.0c2b): under
+//!   `--node-tables node` the diagonal form's tables built by every rank of the node a share (`node`,
+//!   the library's) or by the node's leader alone (`leader`, a measurement setting); the table "Build"'s
+//!   column "diagonal tables" is the slowest rank's wall time either way. Also (Helmholtz
 //!   CH3.2d) `auto`, the rule per level at the rule's crossover, `auto:<d>` at the crossover
 //!   d, and `sweep`: Auto at every crossover that chooses differently, from Batched on every
 //!   level that fits (crossover ∞) down to Rotation on every level (one below the smallest
@@ -368,6 +371,10 @@ struct Arguments {
     /// `--signatures rank|node` (Helmholtz CH8.0c2a): under `--node-tables node` the diagonal form's
     /// source signatures per rank, or once per node (the default).
     signatures_per_rank: bool,
+    /// `--diagonal-fill leader|node` (Helmholtz CH8.0c2b): under `--node-tables node` the diagonal
+    /// form's tables built by the node's leader alone, or by every rank of the node a share (the
+    /// default).
+    diagonal_tables_by_leader: bool,
     /// `--diagonal-budget` (Helmholtz CH8.0c1).
     diagonal_budget: Option<usize>,
     plane_wave_budget: Option<usize>,
@@ -473,7 +480,7 @@ fn arguments() -> Arguments {
              [--m2l rotation|dense|classes|batched|batched-fused|auto|auto:<d>|auto-pw|\
              auto-pw:<d>|sweep|\
              planewave|planewave:<1|2|3>|planewave-scan|planewave-scan:<1|2|3>,…] \
-             [--dense-budget MB] [--dense-node-budget MB|max] [--node-tables rank|node] [--signatures rank|node] \
+             [--dense-budget MB] [--dense-node-budget MB|max] [--node-tables rank|node] [--signatures rank|node] [--diagonal-fill leader|node] \
              [--diagonal-budget MB|max] \
              [--plane-wave-budget MB|whole] [--block-budget MB] \
              [--reach corner|r,…] \
@@ -506,6 +513,7 @@ fn arguments() -> Arguments {
         dense_node_budget: None,
         diagonal_budget: None,
         signatures_per_rank: false,
+        diagonal_tables_by_leader: false,
         node_tables: NodeTables::PerRank,
         plane_wave_budget: None,
         block_budget: None,
@@ -670,6 +678,13 @@ fn arguments() -> Arguments {
                         _ => None,
                     }
                     .map(|per_rank| parsed.signatures_per_rank = per_rank)
+                    .is_some(),
+                    "--diagonal-fill" => match value.as_str() {
+                        "leader" => Some(true),
+                        "node" => Some(false),
+                        _ => None,
+                    }
+                    .map(|by_leader| parsed.diagonal_tables_by_leader = by_leader)
                     .is_some(),
                     "--node-tables" => match value.as_str() {
                         "rank" => Some(NodeTables::PerRank),
@@ -1431,6 +1446,7 @@ fn main() {
             case.node_tables = arguments.node_tables;
             case.diagonal_budget = arguments.diagonal_budget;
             case.signatures_per_rank = arguments.signatures_per_rank;
+            case.diagonal_tables_by_leader = arguments.diagonal_tables_by_leader;
             case.plane_wave_budget = arguments.plane_wave_budget;
             case.block_budget = arguments.block_budget;
             case.evaluations = arguments.evaluations;

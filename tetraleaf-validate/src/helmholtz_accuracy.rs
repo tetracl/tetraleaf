@@ -304,6 +304,10 @@ pub struct Case {
     /// once per node (`HelmholtzFmmBuilder::signatures_per_rank`, a measurement setting; Helmholtz
     /// CH8.0c2a): false, the library's, in both constructors.
     pub signatures_per_rank: bool,
+    /// Under [`NodeTables::PerNode`], the diagonal form's tables built by the node's leader alone
+    /// rather than by every rank of the node a share (`HelmholtzFmmBuilder::diagonal_tables_by_leader`,
+    /// a measurement setting; Helmholtz CH8.0c2b): false, the library's, in both constructors.
+    pub diagonal_tables_by_leader: bool,
 }
 
 /// Time-rule costs under which the diagonal form beats every other M2L wherever a class passes
@@ -387,6 +391,7 @@ impl Case {
             node_tables: NodeTables::PerRank,
             diagonal_budget: None,
             signatures_per_rank: false,
+            diagonal_tables_by_leader: false,
         }
     }
 
@@ -1543,6 +1548,7 @@ pub fn run_output<C: CommunicatorCollectives>(
         .dense_budget(case.dense_budget)
         .node_tables(case.node_tables)
         .signatures_per_rank(case.signatures_per_rank)
+        .diagonal_tables_by_leader(case.diagonal_tables_by_leader)
         .auto_plane_wave(case.auto_plane_wave)
         .batched_term(case.batched_term)
         .empty_boxes(case.empty_boxes)
