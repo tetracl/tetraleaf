@@ -41,9 +41,15 @@
 //! node at every number of ranks per node, where per rank drops one from two ranks per node on
 //! (`check_signature_budget`).
 //!
+//! The diagonal tables filled by the node's ranks in parallel (Helmholtz CH8.0c2b, the default under
+//! `PerNode`): each diagonal case also runs with `diagonal_tables_by_leader` (CH8.0c1's fill), every
+//! output bit for bit, every class built once over the node's ranks, by more than one rank where the
+//! node has several (`check_fill`); and with a table store per rank, built twice, the second build
+//! takes each rank's share from its store, bit for bit (`check_fill_store`).
+//!
 //! Ranks that set `node_tables` differently all fail the build with `HelmholtzFmmError::NodeTables`,
-//! and under `PerNode` so do ranks that differ in `signatures_per_rank` or the signature budget
-//! (`check_disagreement`).
+//! and under `PerNode` so do ranks that differ in `signatures_per_rank`, the signature budget or
+//! `diagonal_tables_by_leader` (`check_disagreement`).
 //!
 //! Every comparison is agreed by an all-reduce, so a failure fails every rank. Run by hand:
 //! `.github/scripts/run-mpi-tests.sh build helmholtz_node`, then `run helmholtz_node 2 4 6`; on
@@ -59,7 +65,7 @@ use mpi::topology::SimpleCommunicator;
 use mpi::traits::{Communicator, CommunicatorCollectives};
 use tetraleaf_exec::helmholtz::{
     ChargeKind, Charges, DIAGONAL_COSTS_NEON, Degrees, HelmholtzDiagonal, HelmholtzFmmBuilder,
-    HelmholtzFmmError, HelmholtzM2l, NodeTables, Output, Wavenumber,
+    HelmholtzFmmError, HelmholtzM2l, NodeTables, Output, TableStores, Wavenumber,
 };
 use tetraleaf_exec::operator::SimdScalar;
 use tetraleaf_math::RealScalar;
@@ -110,6 +116,10 @@ struct Run {
     unions: u64,
     node_bytes: usize,
     node_bytes_on_rank: usize,
+    /// The diagonal form's table parts this rank built and took from its store, over the levels
+    /// (Helmholtz CH8.0c2b: per node each rank's share, or the leader's all).
+    diagonal_built: u64,
+    diagonal_reused: u64,
 }
 
 /// The diagonal form's scenario (Helmholtz CH8.0c1; `helmholtz_m2l`'s first diagonal scenario): the cube
@@ -213,6 +223,18 @@ fn run_at<T: SimdScalar + Equivalence + Default>(
             .sum::<usize>() as u64,
         node_bytes: op.diagonal_node_signature_bytes(),
         node_bytes_on_rank: op.diagonal_node_signature_bytes_on_rank(),
+        diagonal_built: op
+            .diagonal_table_build()
+            .levels
+            .iter()
+            .map(|l| l.built as u64)
+            .sum(),
+        diagonal_reused: op
+            .diagonal_table_build()
+            .levels
+            .iter()
+            .map(|l| l.reused as u64)
+            .sum(),
     };
     // The FMM, and with it the node's windows, dropped here on every rank alike.
     drop(fmm);
@@ -285,13 +307,25 @@ fn check_case<T: SimdScalar + Equivalence + Default>(
         );
         check_signatures(&shared, &private, &per_rank, node)
     });
+    // The diagonal tables filled by the node's ranks against the leader's fill (Helmholtz CH8.0c2b):
+    // the diagonal cases only.
+    let fill = family.is_empty().then(|| {
+        let leader = run_at::<T>(
+            &shared_builder.clone().diagonal_tables_by_leader(true),
+            &inputs,
+            kind,
+            comm,
+        );
+        check_fill(&shared, &leader, &private, node)
+    });
     let ok = ran
         && bits
         && levels
         && reported
         && on_rank
         && diagonal
-        && signatures.as_ref().is_none_or(|(ok, _)| *ok);
+        && signatures.as_ref().is_none_or(|(ok, _)| *ok)
+        && fill.as_ref().is_none_or(|(ok, _)| *ok);
     if !ok {
         eprintln!(
             "rank {}: {name}: family ran {ran}, bits {bits}, levels {levels} ({:?} / {:?}; \
@@ -316,6 +350,14 @@ fn check_case<T: SimdScalar + Equivalence + Default>(
     );
     if let Some(output) = &shared.output {
         check_one_rank(name, &shared_builder, &inputs, kind, output, comm);
+    }
+    if let Some((_, (built, most))) = fill
+        && comm.rank() == 0
+    {
+        println!(
+            "{name}: the diagonal tables filled by the node's ranks bit for bit the leader's: rank 0's \
+             node built {built} parts, at most {most} on one rank"
+        );
     }
     if let Some((_, (formed, every))) = signatures
         && comm.rank() == 0
@@ -391,6 +433,104 @@ fn check_signatures(
         );
     }
     (ok, (formed, every))
+}
+
+/// The diagonal tables filled by the node's ranks (Helmholtz CH8.0c2b) on a diagonal case: the
+/// per-node run (`shared`, the parallel fill) and the leader's fill (`leader`) are bit for bit the
+/// per-rank tables' run (`private`) at the same classes and bytes; over the node's ranks the parallel
+/// fill built every class of every level once and each distinct conversion once (between one and one
+/// per level), and with two or more ranks per node no rank built them all; the leader's fill built
+/// them on the leader alone, every class once and the conversions once per level. Whether all hold
+/// (agreed by the caller), and the node's (parts built, the most on one rank) for the record.
+fn check_fill(shared: &Run, leader: &Run, private: &Run, node: &Node) -> (bool, (u64, u64)) {
+    let reduce = |value: u64, op: SystemOperation| {
+        let mut total = 0u64;
+        node.communicator().all_reduce_into(&value, &mut total, op);
+        total
+    };
+    let classes = private
+        .diagonal
+        .iter()
+        .flatten()
+        .map(Vec::len)
+        .sum::<usize>() as u64;
+    let levels = private.diagonal.iter().flatten().count() as u64;
+    let built = reduce(shared.diagonal_built, SystemOperation::sum());
+    let most = reduce(shared.diagonal_built, SystemOperation::max());
+    let by_leader = reduce(leader.diagonal_built, SystemOperation::sum());
+    let ok = leader.bits == private.bits
+        && shared.bits == private.bits
+        && leader.diagonal == private.diagonal
+        && leader.diagonal_bytes == shared.diagonal_bytes
+        && leader.diagonal_on_rank == shared.diagonal_on_rank
+        && shared.diagonal_reused == 0
+        && built > classes
+        && built <= classes + levels
+        && (node.size() == 1 || most < built)
+        && by_leader == classes + levels
+        && leader.diagonal_built == if node.is_leader() { by_leader } else { 0 };
+    if !ok {
+        eprintln!(
+            "node rank {}: the parallel fill: leader's bits {}, bits {}, built {} (node {built}, at most \
+             {most}; {classes} classes on {levels} levels), the leader's fill built {} (node \
+             {by_leader}), bytes {} / {} on rank {} / {}",
+            node.rank(),
+            leader.bits == private.bits,
+            shared.bits == private.bits,
+            shared.diagonal_built,
+            leader.diagonal_built,
+            shared.diagonal_bytes,
+            leader.diagonal_bytes,
+            shared.diagonal_on_rank,
+            leader.diagonal_on_rank
+        );
+    }
+    (ok, (built, most))
+}
+
+/// The parallel fill with a table store per rank (Helmholtz CH8.0c2b): the same FMM built twice with
+/// one store per rank, the second build takes every part its rank built in the first from its store
+/// and builds none, and both are bit for bit the storeless per-node run.
+fn check_fill_store(scenario: &Scenario, builder: HelmholtzFmmBuilder, comm: &SimpleCommunicator) {
+    let inputs = Inputs::new(scenario, 1, comm);
+    let kind = scenario.charges;
+    let builder = builder
+        .diagonal_budget(usize::MAX)
+        .node_tables(NodeTables::PerNode);
+    let storeless = run_at::<f64>(&builder, &inputs, kind, comm);
+    let stored = builder.table_store(TableStores::new(1 << 30));
+    let first = run_at::<f64>(&stored, &inputs, kind, comm);
+    let second = run_at::<f64>(&stored, &inputs, kind, comm);
+    let ok = first.bits == storeless.bits
+        && second.bits == storeless.bits
+        && first.diagonal == storeless.diagonal
+        && first.diagonal.iter().flatten().count() > 0
+        && first.diagonal_built == storeless.diagonal_built
+        && second.diagonal_built == 0
+        && second.diagonal_reused == first.diagonal_built;
+    if !ok {
+        eprintln!(
+            "rank {}: the parallel fill with a store: bits {} / {}, built {} then {} (reused {}), \
+             storeless {}",
+            comm.rank(),
+            first.bits == storeless.bits,
+            second.bits == storeless.bits,
+            first.diagonal_built,
+            second.diagonal_built,
+            second.diagonal_reused,
+            storeless.diagonal_built
+        );
+    }
+    assert!(
+        everywhere(ok, comm),
+        "the diagonal tables' parallel fill with a store differs from the storeless one"
+    );
+    if comm.rank() == 0 {
+        println!(
+            "the parallel fill with a store: rank 0 built {} parts, then took them from its store",
+            first.diagonal_built
+        );
+    }
 }
 
 /// The node budget counted once per node (module documentation): a node budget of the finest level's
@@ -647,6 +787,10 @@ fn check_disagreement(scenario: &Scenario, comm: &SimpleCommunicator) {
             "diagonal_budget",
             builder(scenario).diagonal_budget(if differ { 1 << 30 } else { 2 << 30 }),
         ),
+        (
+            "diagonal_tables_by_leader",
+            builder(scenario).diagonal_tables_by_leader(differ),
+        ),
     ] {
         let result = b.node_tables(NodeTables::PerNode).build::<f64, _>(
             &inputs.sources,
@@ -768,6 +912,11 @@ fn helmholtz_node() {
         &[],
         2,
         &node,
+        &comm,
+    );
+    check_fill_store(
+        &high,
+        ruled.clone().diagonal_build(TransferBuild::Direct),
         &comm,
     );
     check_case::<f32>(

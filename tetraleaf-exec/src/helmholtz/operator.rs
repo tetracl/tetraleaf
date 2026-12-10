@@ -2427,15 +2427,15 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
                 kernel.densities.vectors(),
             )
         };
-        // Under `NodeTables::PerNode` the node's leader builds the chosen levels' tables and every
-        // rank of the node reads them (Helmholtz CH8.0c1); the choice is agreed, so every rank
-        // makes the same windows. With no level chosen there is no window, on every rank alike.
+        // Under `NodeTables::PerNode` the node's ranks each build a share of the chosen levels'
+        // tables (Helmholtz CH8.0c2b; the leader alone under `tables_by_leader`, CH8.0c1) and every
+        // rank of the node reads them; the choice is agreed, so every rank makes the same buffers
+        // and windows. With no level chosen there is none, on every rank alike.
         let settings = &kernel.diagonal_settings;
         let store = kernel.table_store.as_deref();
-        let build = || diagonal::build_levels(&chosen, settings, &parts, store);
         kernel.diagonal = match node {
-            Some(node) => node_tables::diagonal_per_node(node, &chosen, settings, build),
-            None => build(),
+            Some(node) => node_tables::diagonal_per_node(node, &chosen, settings, &parts, store),
+            None => diagonal::build_levels(&chosen, settings, &parts, store),
         };
         timings.diagonal += clock.elapsed();
         kernel.diagonal_report = TableBuild {
@@ -2795,6 +2795,17 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
     /// signatures attached a level call grows its own store once, as without source counts.
     pub(in crate::helmholtz) fn with_signatures_per_node(mut self, on: bool) -> Self {
         self.kernel.diagonal_settings.signatures_per_node = on;
+        self
+    }
+
+    /// Under [`build_tables_on_node`](Self::build_tables_on_node), whether the node's leader alone
+    /// builds the diagonal form's tables (Helmholtz CH8.0c1's fill), rather than every rank of the node
+    /// a share of them (Helmholtz CH8.0c2b, the default): a measurement setting, never a rule, which
+    /// changes no table bit and no level. It takes effect at the next build on the node; every rank of
+    /// the node sets it alike (`HelmholtzFmmBuilder` agrees it).
+    #[doc(hidden)]
+    pub fn with_diagonal_tables_by_leader(mut self, by_leader: bool) -> Self {
+        self.kernel.diagonal_settings.tables_by_leader = by_leader;
         self
     }
 
