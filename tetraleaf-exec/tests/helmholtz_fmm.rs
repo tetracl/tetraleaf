@@ -38,7 +38,8 @@
 //! (Helmholtz CH4.0d3, `check_leaf_sizes`), the library's defaults (Helmholtz CH4.0d3,
 //! `check_defaults`, with the build's timings) and complex k's pruning and regimes (Helmholtz
 //! CH5.1a: `check_pruning` of `helmholtz_common/checks.rs` at θ_D = 1, and
-//! `check_complex_pruning_default`): each function's docs say what it checks.
+//! `check_complex_pruning_default`) and the multipole exchange's routing by node (Helmholtz CHA.7b,
+//! `check_routing`): each function's docs say what it checks.
 //!
 //! Every comparison is agreed by an all-reduce, so a failure fails every rank. Run by hand
 //! at several ranks under a timeout, e.g. on macOS
@@ -53,7 +54,7 @@ use mpi::Threading;
 use mpi::collective::SystemOperation;
 use mpi::topology::SimpleCommunicator;
 use mpi::traits::{Communicator, CommunicatorCollectives};
-use tetraleaf_exec::fmm::{FmmError, SettingsError};
+use tetraleaf_exec::fmm::{FmmError, MultipoleRouting, SettingsError};
 use tetraleaf_exec::helmholtz::{
     CH5_4B_COMPLEX, ChargeKind, Charges, DEFAULT_C_LEAF, DEFAULT_PRUNING_THRESHOLD, DegreeRule,
     Degrees, DensityError, DiagonalTolerance, HelmholtzDiagonal, HelmholtzFmm, HelmholtzFmmBuilder,
@@ -62,6 +63,8 @@ use tetraleaf_exec::helmholtz::{
 };
 use tetraleaf_exec::operator::{Isa, P2pChoice};
 use tetraleaf_octree::PhysicalBox;
+use tetraleaf_plan::evaluator::EvaluatorError;
+use tetraleaf_plan::exchange::ExchangeError;
 
 #[allow(
     dead_code,
@@ -749,6 +752,90 @@ fn check_build_timings(
     }
 }
 
+/// The multipole exchange's routing (Helmholtz CHA.7b; `mpi_exec`'s **multipole routing** for Laplace):
+/// under `default_builder`'s settings the narrow tree (`Tree { fan_out: 2 }`), the default (the tree with
+/// `TREE_FAN_OUT` and the node of the build's `split_shared`) and `Direct`, the oracle: each FMM reports
+/// its routing; under a tree no rank sends a box to more than F ranks, under `Direct` nothing is
+/// forwarded; the three outputs bit for bit, and the narrow tree's the one-rank FMM's; at 4 to 8 ranks
+/// the narrow tree forwards some box (printed at every rank count). A fan-out of 1 fails the build on
+/// every rank. On every rank or none.
+fn check_routing(scenario: &Scenario, comm: &SimpleCommunicator) {
+    let (rank, size) = (comm.rank(), comm.size());
+    let inputs = Inputs::new(scenario, 1, comm);
+    let kind = scenario.charges;
+    let name = &format!("{}, the multipole routing", scenario.name);
+    let narrow = MultipoleRouting::Tree { fan_out: 2 };
+    let mut outputs = Vec::new();
+    let mut lines = Vec::new();
+    for routing in [
+        narrow,
+        MultipoleRouting::default(),
+        MultipoleRouting::Direct,
+    ] {
+        let builder = default_builder(scenario).multipole_routing(routing);
+        let (fmm, output) = run(&builder, &inputs, kind, comm);
+        let traffic = fmm.exchange_traffic();
+        let reported = fmm.multipole_routing() == routing;
+        let bounded = match routing {
+            MultipoleRouting::Tree { fan_out } => traffic.multipole_fan_out <= fan_out,
+            MultipoleRouting::Direct => traffic.multipole_forwarded == 0,
+        };
+        assert!(
+            everywhere(reported && bounded, comm),
+            "{name}: {routing:?} (rank {rank}: reported {:?}, fan-out {}, forwarded {})",
+            fmm.multipole_routing(),
+            traffic.multipole_fan_out,
+            traffic.multipole_forwarded
+        );
+        let forwarded = global_sum(traffic.multipole_forwarded as f64, comm) as usize;
+        if routing == narrow {
+            check_one_rank(
+                &format!("{name}: {routing:?}"),
+                &builder,
+                &inputs,
+                kind,
+                &output,
+                comm,
+            );
+            if (4..=8).contains(&size) {
+                assert!(
+                    forwarded > 0,
+                    "{name}: the narrow tree forwarded nothing on {size} ranks"
+                );
+            }
+        }
+        lines.push(format!("{routing:?}: {forwarded} chunks forwarded"));
+        outputs.push(output);
+    }
+    for (output, routing) in outputs[1..].iter().zip(["the default", "Direct"]) {
+        assert_same(
+            &format!("{name}: {routing} against the narrow tree"),
+            output,
+            &outputs[0],
+            comm,
+        );
+    }
+    let error = default_builder(scenario)
+        .multipole_routing(MultipoleRouting::Tree { fan_out: 1 })
+        .build::<f64, _>(&inputs.sources, &inputs.targets, comm)
+        .err();
+    let refused = matches!(
+        error,
+        Some(HelmholtzFmmError::Build(FmmError::Evaluator(
+            EvaluatorError::Exchange(ExchangeError::FanOut { fan_out: 1 })
+        )))
+    );
+    assert!(
+        everywhere(refused, comm),
+        "{name}: a fan-out of 1 on rank {rank}: {error:?}"
+    );
+    if rank == 0 {
+        for line in lines {
+            println!("{name} on {size} ranks: {line}");
+        }
+    }
+}
+
 #[test]
 fn helmholtz_fmm() {
     let (universe, provided) = mpi::initialize_with_threading(Threading::Funneled)
@@ -804,6 +891,9 @@ fn helmholtz_fmm() {
     // Complex k's pruning (CH5.1a): the rule at θ_D = 1 and the library's default.
     check_pruning(&complex_pruning_scenario(), &comm);
     check_complex_pruning_default(&complex_pruning_scenario(), &comm);
+    // The multipole exchange's routing by node (CHA.7b): a cube and the sphere.
+    check_routing(&scenarios()[1], &comm);
+    check_routing(&sphere_scenario(), &comm);
     check_errors(&comm);
     if comm.rank() == 0 {
         println!(
