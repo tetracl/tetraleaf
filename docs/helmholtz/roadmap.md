@@ -1239,7 +1239,8 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   *Done when:* bit for bit the one-rank output on P ranks; memory per rank and per node
   bounded. *Needs:* CH4.4, CHA.7b, CHA.7c, CHA.7d, CHA.7e (not CHA.7f; split on 2026-12-10). *Machines:* Kathleen.
 - [ ] **CH8.2 Kathleen scaling at kD of a few hundred.** *Done when:* efficiency and memory
-  reported as in Phase 5S, at most 4 nodes per job. *Needs:* CH8.1. *Machines:* Kathleen.
+  reported as in Phase 5S, at most 4 nodes per job. *Needs:* CH8.1. *Machines:* Kathleen. Also (CHA.7b): the exchanges'
+  traffic reported (`HelmholtzFmm::exchange_traffic`), with a harness `--routing` to set the multipole routing.
 - [ ] **H8.G Gate.** `/milestone-gate H8`. *Needs:* every task above.
 
 ## H9: The final comparison with FMM3D
