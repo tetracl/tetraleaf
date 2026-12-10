@@ -11,6 +11,9 @@
 #
 #     tools/helmholtz/cha-7c-d9.sh <checkout A> <checkout B> <out-dir>
 #
+# PARTS (default "auto dense classes rotation off") selects parts, and PRECISION (default f32,f64)
+# the precisions of the parts but `off`: D9's repeat of a failing row runs that row alone (CHA.7c,
+# `PARTS=rotation PRECISION=f32`).
 # Each side builds tetraleaf-bench in release first (CARGO_TARGET_DIR per side: <checkout>/target,
 # unless TARGET_A / TARGET_B name one). Writes <out-dir>/<run>-<side>-<part>.md and <run>-<side>.log;
 # `tools/helmholtz/cha-7c-d9.py <out-dir>` gives D9's table. A timing run: on locust check `uptime`
@@ -41,13 +44,20 @@ for side in A B B A A B B A A B; do
         cd "$dir" || exit 1
         export CARGO_TARGET_DIR
         CARGO_TARGET_DIR=$(target $side)
-        bench() { tools/bench/run.sh --precision f32,f64 --output "$OUT/$i-$side-$1.md" "${@:2}"; }
-        bench auto --degree 3,6,8 --strategy auto &&
-            bench dense --degree 6 --strategy dense &&
-            bench classes --degree 6 --strategy classes &&
-            bench rotation --degree 6 --strategy rotation &&
-            tools/bench/run.sh --precision f64 --degree 6 --strategy auto --kinds off \
-                --output "$OUT/$i-$side-off.md"
+        bench() {
+            tools/bench/run.sh --precision "${PRECISION:-f32,f64}" --output "$OUT/$i-$side-$1.md" \
+                "${@:2}"
+        }
+        for part in ${PARTS:-auto dense classes rotation off}; do
+            case $part in
+                auto) bench auto --degree 3,6,8 --strategy auto ;;
+                dense | classes | rotation) bench "$part" --degree 6 --strategy "$part" ;;
+                off)
+                    tools/bench/run.sh --precision f64 --degree 6 --strategy auto --kinds off \
+                        --output "$OUT/$i-$side-off.md"
+                    ;;
+            esac || exit 1
+        done
     ) > "$OUT/$i-$side.log" 2>&1 || echo "run $i failed"
 done
 echo "[$(date +%T)] done"

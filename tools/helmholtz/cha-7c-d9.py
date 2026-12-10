@@ -51,7 +51,8 @@ def collect(out):
             errors = (row["error φ"], row["error ∇φ"])
             summary.setdefault(key, {"A": [], "B": []})[side].append((int(run), value, errors))
         table = common.find_table(found, heading="Per operator kind", first="backend")
-        for row in table.rows if table else []:
+        # `--kinds off` (the part `off`) times no kinds: its kind table has no number.
+        for row in table.rows if table and part != "off" else []:
             if row["backend"] != "host":
                 continue
             key = (row["precision"], int(row["p"]), part)
