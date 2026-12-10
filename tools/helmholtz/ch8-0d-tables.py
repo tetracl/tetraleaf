@@ -34,7 +34,7 @@ import common  # noqa: E402
 
 _NAME = re.compile(r"^(?P<stage>[a-z0-9]+-[0-9]+)\.r(?P<ranks>[0-9]+)t(?P<threads>[0-9]+)(?P<mem>\.mem)?$")
 EPS = 1e-6
-PAIRS = (("rank", "node"), ("batrank", "batnode"), ("w3rank", "w3node"), ("w2rank", "w2node"), ("sigrank", "node"))
+PAIRS = (("rank", "node"), ("batrank", "batnode"), ("denrank", "dennode"), ("w3rank", "w3node"), ("w2rank", "w2node"), ("sigrank", "node"))
 
 
 def launches(dirs):

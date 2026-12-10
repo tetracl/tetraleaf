@@ -1225,7 +1225,8 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
 - [x] **CH8.0d The window's measurements and default.** Report `tetraleaf-validate/results/helmholtz-ch8-0d.md`; record
   `docs/helmholtz/tasks/CH8.0d.md`. Resident memory per node (`--node-memory`, the ranks' Pss summed): per node 0.51–0.52×
   per rank's at 40 × 1 (W1 kD = 100, 500; W3), 0.35× at kD = 1000, 0.64–0.69× at 10 × 4, 1.01–1.02× at 1 × 40; evaluation
-  at 40 × 1 per node 0.074/2.52/13.1 s against 0.128/3.60/54.0 s (kD = 100/500/1000), within 13 % of 4 × 10; locust alike.
+  at 40 × 1 per node 0.074/2.52/13.1 s against 0.128/3.60/54.0 s (kD = 100/500/1000), within 13 % of 4 × 10; locust 72 × 1 per node
+  0.048/1.35 s against 0.068/3.38 s, 1.2–1.4× its 8 × 9.
   *Sign-off:* the default (questions 1–3 of the PR), pending.
 - [ ] **CH8.1 Byte cap for the replicated top; exchange of the high-frequency levels.**
   *Done when:* bit for bit the one-rank output on P ranks; memory per rank and per node

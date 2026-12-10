@@ -156,6 +156,13 @@ No M6 timing (the user's rule: ask first; none needed, the M6 is one node of 6 c
 - The tables script takes the times from the table "Build" (three decimals; the run table prints two).
 - Added on locust: the passes `shm-a`, `shm-b` and `shm-mem` at 72 × 1 with Open MPI's backing directories at `/dev/shm`
   (`tools/gh200/env.sh` points them at `TMPDIR` on XFS), after the first memory launch showed the windows backed there.
+- Not done as planned: the per-rank runs' Pss growth against `Memory::growth_sum` (the example prints no `Row::memory`;
+  the trusted path of the measure is Kathleen's meminfo, report §1); `check_node_memory` at 2 and 4 ranks on the M6 (its
+  Linux branch is the one that asserts; the multi-rank Linux path ran in the example at 4, 40 and 80 ranks on Kathleen);
+  no quiet gate in the runs script (Kathleen's nodes are exclusive; locust's load read by `uptime` in the drivers, 1.6
+  before and between the passes).
+- `check_node_memory` runs W1 at 4,000 points twice: `tests/helmholtz_accuracy.rs` at opt-level 1 on the M6 took 53.9 s
+  with it (one test), on Kathleen 125.8 s (job 690396).
 - The reading (below) fails as written on the one-rank-per-node memory cases by 1–2 %; question 1 recommends a default
   that keeps `PerRank` there, a change of the reading after the data, recorded in the report §4.
 

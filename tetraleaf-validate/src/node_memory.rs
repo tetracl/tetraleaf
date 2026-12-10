@@ -13,7 +13,7 @@
 //! memory, a second, node-wide measure (exact on an exclusive node, noisy on a shared one).
 //! [`NodeMemory::reduce`] gathers the series to the node's first rank, which merges them by
 //! time ([`merge`]: each rank's latest sample holds until its next) into the node's first,
-//! largest and last sum, and reports the node with the largest peak. A peak shorter than the
+//! largest and last sum, and reports the node whose sum grew the most. A peak shorter than the
 //! interval can be missed; [`NodeMemory::samples`] says how many samples the node's sum had.
 //!
 //! Reading `smaps_rollup` walks the process's page tables under its memory-map lock, so the
@@ -94,10 +94,13 @@ fn sample(leader: bool) -> Option<Sample> {
 
 /// A thread sampling this process's `Pss` (and on the node's first rank the node's used
 /// memory) every interval, from [`start`](Self::start) to [`stop`](Self::stop).
+///
+/// Dropped without [`stop`](Self::stop) (a build or evaluation that returned an error), it
+/// stops the thread too and discards its samples.
 #[derive(Debug)]
 pub struct NodeMemorySampler {
     stop: Arc<AtomicBool>,
-    handle: JoinHandle<Vec<Sample>>,
+    handle: Option<JoinHandle<Vec<Sample>>>,
 }
 
 impl NodeMemorySampler {
@@ -124,15 +127,31 @@ impl NodeMemorySampler {
                 }
             })
             .ok()?;
-        Some(Self { stop, handle })
+        Some(Self {
+            stop,
+            handle: Some(handle),
+        })
     }
 
     /// Stops the thread after one last sample, taken after this call began, and returns the
     /// samples in time order (at least two where `Pss` stayed readable).
-    pub fn stop(self) -> Vec<Sample> {
+    pub fn stop(mut self) -> Vec<Sample> {
+        self.finish()
+    }
+
+    fn finish(&mut self) -> Vec<Sample> {
         self.stop.store(true, Ordering::Release);
-        self.handle.thread().unpark();
-        self.handle.join().unwrap_or_default()
+        let Some(handle) = self.handle.take() else {
+            return Vec::new();
+        };
+        handle.thread().unpark();
+        handle.join().unwrap_or_default()
+    }
+}
+
+impl Drop for NodeMemorySampler {
+    fn drop(&mut self) {
+        self.finish();
     }
 }
 
@@ -243,14 +262,15 @@ pub fn shared_mappings_now() -> Option<SharedMappings> {
 }
 
 /// The resident memory of one node over a sampled stretch of a run, bytes (Helmholtz CH8.0d):
-/// of the node with the largest `Pss` peak where the run spans several.
+/// of the node whose `Pss` sum grew the most (peak over first) where the run spans several.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NodeMemory {
     /// The nodes of the run (`split_shared`'s).
     pub nodes: usize,
     /// The ranks of the node reported.
     pub ranks: usize,
-    /// The instants at which the node's sum was formed (every rank's samples).
+    /// The instants at which the node's sum was formed: every rank's samples together, about the
+    /// ranks times each rank's samples (not the resolution in time).
     pub samples: usize,
     /// The sum of the node's ranks' `Pss`: at the first samples, its largest, at the last.
     pub pss: [u64; 3],
@@ -263,7 +283,8 @@ pub struct NodeMemory {
     /// `None` where `/proc/meminfo` could not be read.
     pub used: Option<[u64; 3]>,
     /// The shared file mappings of the run's rank 0 at the last sample (the backing store of
-    /// the node's windows, design note `docs/design/node-tables.md` §9); `None` without.
+    /// its node's windows, design note `docs/design/node-tables.md` §9; on several nodes not
+    /// necessarily the node reported); `None` without.
     pub shared: Option<SharedMappings>,
 }
 

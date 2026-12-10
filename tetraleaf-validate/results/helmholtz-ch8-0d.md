@@ -36,9 +36,11 @@ windows against 29.3 GB without at kD = 500, 40 × 1). The new `tetraleaf_valida
 processes counts 1/n in each) every 20 ms with a wall-clock stamp, from before the build to after the last evaluation, and
 sums the series over the node by time: the node's sum before the build, its peak and its end, shared pages once. The node's
 first rank also samples `/proc/meminfo`'s used memory (MemTotal − MemAvailable). Memory launches are not timed (the sampler
-reads the page tables under the memory-map lock).
+reads the page tables under the memory-map lock). The harness's column "samples" counts the node's sum's instants, every
+rank's samples together (about the ranks times each rank's); at 20 ms a run of 0.4 s has about 20 per rank (1 × 40 and
+1 × 72 at kD = 100: 19–20 and 11 in all), so a peak shorter than 20 ms can be missed there.
 
-Checks of the measure: on Kathleen's exclusive nodes the node's used memory grows with the Pss sum within 0.05–1.3 GB on
+Checks of the measure: on Kathleen's exclusive nodes the node's used memory grows with the Pss sum within 0.04–1.3 GB on
 every 40 × 1 case (kD = 1000 per rank: 112.5 against 113.7 GB; per node 38.8 against 39.6 GB). The 2-node launch (job
 690392, 80 ranks, W1 at kD = 500 per node) reported 2 nodes of 40 ranks, the larger peak 10.6 GB growth, and the 40 × 1
 checksum. On locust Open MPI backs the windows with files under `TMPDIR` on `/data` (XFS, `tools/gh200/env.sh`), which
@@ -93,21 +95,25 @@ share): peak and at the end of the third evaluation. "same" or "other" levels: w
   holds 40 or 72 times and per node once: the diagonal tables (130 MB at kD = 500, 499 MB at kD = 1000), the RCR tables
   (57 and 363 MB a copy; 1.68 GB a rank where per rank runs levels 2–3 on RCR), the conversions; the node's signature buffer
   (2.4 GB at kD = 1000, 40 × 1) replaces each rank's own signatures (`sigrank`: 45.4 against 39.6 GB).
-- **The leader's copy and the fill's second copy.** At one rank per node every table is built once either way, and per
-  node's peak is 1–2 % above per rank's on Kathleen (+4, +76, +131 MB at kD = 100, 500, 1000) and −0.3 to +1 % on locust: the
-  window beside the buffers of the parallel fill (CH8.0c2b, CH8.0c3) while the windows fill. The end growth stays as far
-  above (not diagnosed; likely the allocator keeping the freed pages of the fill's private shares, which Pss counts). With many ranks per node the transient copy is inside the saving (it is one node copy, 0.5 GB at kD = 1000, against
-  40 private ones).
+- **One rank per node, and the fill's second copy.** At one rank per node every table is built once either way, and per
+  node's peak is 1–2 % above per rank's on Kathleen (+4, +76, +131 MB at kD = 100, 500, 1000) and −0.3 to +1 % on locust.
+  The end growth is above by the same amounts, so the excess is not the fill's transient second copy (the buffers beside
+  the windows, which would raise the peak alone); not diagnosed (a likely cause: the allocator keeping the pages of the
+  private shares freed after their copy into the buffers, which Pss counts). No run isolates the transient copy either: at
+  40 × 1 the peak and the end growth are equal, the evaluations' buffers dominating. With many ranks per node both sit inside
+  the saving (one node copy, 0.5 GB at kD = 1000, against 40 private ones).
 - **The matrix families' windows.** Under the defaults W1 runs no Dense, Batched or Classes level on AVX-512 or NEON, and W2
   at kD = 30 runs none on AVX-512 either (Rotation and the waves; CH8.0b's Batched sphere was the test's scenario, not W2).
   Under `--m2l batched` per node keeps the finest level's Batched tables in one window (331 and 531 MB), where per rank
   sends that level to Rotation and the diagonal form; the node then holds 0.82× and 0.53× of per rank's growth.
-- **CH8.0c1's Also** (with a store the leader kept its private diagonal tables beside the window): since CH8.0c2b each rank's
-  store keeps its share only; these runs use no store (the library's default: none), so it does not arise here.
+- **CH8.0c1's Also** (with a store the leader kept its private diagonal tables beside the window): argued, not run. Since
+  CH8.0c2b each rank's store keeps its share only; these runs use no store (the library's default: none).
 
 ## 3. The evaluation and the build
 
-Medians of two launches (passes a and b, A B B A), the spread max − min of each setting; seconds, the slowest rank's.
+Medians of two launches (passes a and b, A B B A), the spread max − min of each setting's evaluation; seconds, the slowest
+rank's. The builds' spreads are at most 0.03 s but one: per rank at kD = 500, 40 × 1, 12.3 s with a spread of 3.6 s (the
+per-rank diagonal tables, 9.6 s at CH8.0c2b), which leaves its gap to per node's 0.95 s.
 
 **Kathleen** (job 690391, node-c11a-066)
 
@@ -135,8 +141,8 @@ Medians of two launches (passes a and b, A B B A), the spread max − min of eac
 | 500 | rank | 3.377 | 0.056 | 2.853 | 1.211 | 0.865 | – | – | other (level 2 RCR) |
 | 500 | node | 1.351 | 0.023 | 1.079 | 1.120 | 1.001 | 1.118 | 2.965 | – |
 
-Errors (relative ℓ2 at the 1,000 samples, §9.1) wherever the levels differ, per node: φ 5.7–6.2e-8, ∇φ 1.0–2.1e-7 (W1 at
-kD = 500 and 1000, both machines), within ε = 10⁻⁶; `--m2l batched` per node 5.7–7.0e-8 and 1.2–1.9e-7. Every pair at the
+Errors (relative ℓ2 at the 1,000 samples, §9.1) wherever the levels differ, per node: φ 5.9–6.5e-8, ∇φ 1.0–2.1e-7 (W1 at
+kD = 1000 on both machines, kD = 500 on locust), within ε = 10⁻⁶; `--m2l batched` per node 5.7–7.0e-8 and 1.2–1.9e-7. Every pair at the
 same levels has one checksum over both passes and the three layouts (Kathleen 3b2814f5…, 43c84381…, 674f1ef4…; locust
 9d5d35bb…, d595fb7b…, 7e73acbf…).
 

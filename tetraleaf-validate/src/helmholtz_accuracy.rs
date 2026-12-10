@@ -1236,7 +1236,7 @@ pub struct Row {
     pub diagonal_barriers: Vec<f64>,
     /// The resident memory per node over the build and evaluations, where [`Case::node_memory`]
     /// asked for it and every rank could sample (Linux; Helmholtz CH8.0d): the node's summed
-    /// proportional set sizes, shared pages counted once, of the node with the largest peak.
+    /// proportional set sizes, shared pages counted once, of the node whose sum grew the most.
     pub node_memory: Option<NodeMemory>,
 }
 

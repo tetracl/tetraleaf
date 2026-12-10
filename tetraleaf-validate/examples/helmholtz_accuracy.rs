@@ -293,8 +293,8 @@
 //! `--node-memory ms` (Helmholtz CH8.0d; Linux, `Case::node_memory`): every rank samples its
 //! proportional set size (`Pss`) every ms milliseconds from before the build to after the last
 //! evaluation, and the node's first rank also the node's used memory (`/proc/meminfo`); a table
-//! "Node memory" then has a row per run: the nodes, the ranks of the node reported (the one with
-//! the largest peak), the samples of its sum, the node's `Pss` summed over its ranks (shared
+//! "Node memory" then has a row per run: the nodes, the ranks of the node reported (the one whose
+//! sum grew the most), the samples of its sum, the node's `Pss` summed over its ranks (shared
 //! pages counted once) before, at its peak and at the end, the growths over before, the ranks'
 //! `VmHWM` summed (a shared page once per rank that read it), the node's used memory's growths
 //! (peak and end), and rank 0's shared file mappings at the end (the directory with the most

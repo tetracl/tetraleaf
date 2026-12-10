@@ -16,6 +16,8 @@
 #   sigrank-<kd>  as node-<kd> with `--signatures rank`: the source signatures per rank (CH8.0c2a's setting)
 #   batrank-<kd>  W1, `--m2l batched` (Batched on every level its dense budget admits), `--node-tables rank`
 #   batnode-<kd>  as batrank-<kd> with `--node-tables node`
+#   denrank-<kd>  W1, `--m2l dense` (Dense on every level its dense budget admits), `--node-tables rank`
+#   dennode-<kd>  as denrank-<kd> with `--node-tables node`
 #   w3rank-<kd>   W3 at 10⁶ points (D12) at kD = <kd> (500), `--node-tables rank`
 #   w3node-<kd>   as w3rank-<kd> with `--node-tables node`
 #   w2rank-<kd>   W2 (the sphere) at kD = <kd> (30: Auto takes a Batched level on AVX-512), `--node-tables rank`
@@ -94,6 +96,7 @@ for stage in "$@"; do
         rank-100 | rank-500 | rank-1000 | node-100 | node-500 | node-1000) ;;
         sigrank-500 | sigrank-1000) ;;
         batrank-100 | batrank-500 | batnode-100 | batnode-500) ;;
+        denrank-100 | denrank-500 | dennode-100 | dennode-500) ;;
         w3rank-500 | w3node-500 | w2rank-30 | w2node-30) ;;
         *)
             echo "unknown stage $stage" >&2
@@ -108,11 +111,12 @@ for stage in "$@"; do
     CASE=(--workload "$workload" --kd "$kd" --eps 1e-6 --levels --evaluations 3)
     case $kind in
         bat*) M2L=(--m2l batched) ;;
+        den*) M2L=(--m2l dense) ;;
         *) M2L=(--m2l auto-pw) ;;
     esac
     case $kind in
-        rank | batrank | w3rank | w2rank) TABLES=(--node-tables rank) ;;
-        node | batnode | w3node | w2node) TABLES=(--node-tables node) ;;
+        rank | batrank | denrank | w3rank | w2rank) TABLES=(--node-tables rank) ;;
+        node | batnode | dennode | w3node | w2node) TABLES=(--node-tables node) ;;
         sigrank) TABLES=(--node-tables node --signatures rank) ;;
     esac
     record "$stage" "${CASE[@]}" "${M2L[@]}" "${DEFAULTS[@]}" "${TABLES[@]}"
