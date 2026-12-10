@@ -41,7 +41,7 @@ def form_levels(path):
 def build_parts(path):
     """Per kD the build's "diagonal tables" and "operator" seconds (table "Build")."""
     return {
-        r["kD"]: (common.number(r.get("diagonal tables")), common.number(r.get("operator")))
+        r["kD"]: (common.number(r.get("diagonal tables s")), common.number(r.get("operator s")))
         for r in common.build_rows(path)
     }
 
