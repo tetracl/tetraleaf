@@ -21,8 +21,10 @@ Kathleen a rank gets 205 MiB of the dense budget, and the levels beyond it run R
 signature budget keeps it off W1 at kD = 1000's levels 2–3 at 40 × 1 and off W3 at kD = 500's level 5
 (`tetraleaf-validate/results/helmholtz-ch4-3b2c.md` §7, §8), and its transfer functions take about 10 s per rank to
 build at 40 × 1. Threads per rank are today's remedy (node-m2l.md §7). As built: the matrix families' tables per node at
-CH8.0b, the diagonal form's transfer functions and conversions at CH8.0c1; the coarse signatures are CH8.0c2's, the RCR
-tables CH8.0c3's.
+CH8.0b, the diagonal form's transfer functions and conversions at CH8.0c1, the coarse signatures at CH8.0c2a (filled in
+parallel at CH8.0c2b), the RCR tables at CH8.0c3. The RCR tables measured first at CH8.0c3 (W1, ε = 10⁻⁶, the defaults,
+40 × 1 on Kathleen): 57 MB per rank at kD = 500 and 363 MB at kD = 1000, so 2.3 and 14.5 GB of private copies per node,
+not small enough to leave per rank.
 
 ## 2. The window (CH8.0a)
 
@@ -82,6 +84,14 @@ the transient second copy (a fraction of a second at 0.5 GB); it would change `N
 and was not taken. The matrix families' tables (CH8.0b) keep the leader's fill. Measured in
 `tetraleaf-validate/results/helmholtz-ch8-0c2b.md`.
 
+The RCR tables (CH8.0c3) are filled the same way, with no leader's fill: a unit is one part of their build (per level
+pair the M2M and L2L steps and the two octant block sets, per level its 15 M2L coaxial tables and its stored M2L block
+sets), whose lengths `HelmholtzTables::part_lens` gives from the agreed inputs alone; each rank builds its share
+(`HelmholtzTables::build_share`, with its store), one `NodeBuffer` carries the shares, the leader copies every part into
+one window in the build's order of its parts, and every rank makes the tables from it (`HelmholtzTables::from_shared`).
+At kD = 1000 on W1 the defaults' tables have 28 parts (no M2L tables: the diagonal form takes every offset of its
+levels), so the fill's time is about its largest part's. Measured in `tetraleaf-validate/results/helmholtz-ch8-0c3.md`.
+
 ## 5. Packing
 
 One window per family and build (all levels' dense matrices in one window, at offsets), not one per part: each
@@ -107,6 +117,11 @@ conversions (keyed by degree and power scale) once each, so two windows per buil
 through `tetraleaf-node`'s `Plain` for `num_complex::Complex<f32>` and `Complex<f64>` (`#[repr(C)]`; the user at
 CH8.0c1's plan: "node depends on num-complex (Recommended)"). The φ step's plans stay per rank.
 
+The RCR tables (CH8.0c3): `HelmholtzTables` holds each part's values as `SharedValues` (a coaxial step's real then
+imaginary parts in one run, each block set in one), one window of `T` holds every part at offsets, and the
+applications take a part's slice once per call. `level_bytes` counts a level's values wherever they live,
+`level_bytes_on_rank` (the report's bytes) those the rank allocated, so the largest over the node is the node's copy.
+
 ## 6. Bit identity
 
 A shared part is the part the private build computes from the same key: the same function on the leader, written
@@ -118,7 +133,9 @@ CH8.0b and CH8.0c test it at 1, 2 and 4 ranks (CI) and at 40 ranks per node on K
 With the window on, the dense budget counts a window's bytes once per node: a level fits if the node's copy fits
 `min(dense_budget, dense_node_budget)`, undivided (the user at CH8.0b's plan, 2026-12-09: "min(per-rank, node),
 undivided (Recommended)"), not if a rank's copy fits the node budget over the ranks per node. The buffer budgets
-of §1 stay divided. The levels the budgets admit then no
+of §1 stay divided. The block budget of the stored M2L y-blocks (`block_budget`, 512 MiB by default) was never divided by
+the ranks per node: under `PerNode` it bounds the node's one copy (CH8.0c3), so the same levels store blocks as per rank
+and the node holds one copy instead of one per rank. The levels the budgets admit then no
 longer depend on the ranks per node. The diagonal form's conversions likewise (CH8.0c1; the user at its plan: "Once per
 node (Recommended)"): under `PerNode` a level takes the form where its conversions fit the signature budget per node,
 undivided, and the rest of its scratch (the threads', the sources' signatures, the floor of accumulators) fits the rank's

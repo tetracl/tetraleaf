@@ -1,5 +1,5 @@
-//! One copy per node of the matrix M2L families' tables (Helmholtz CH8.0b) and of the diagonal form's
-//! (Helmholtz CH8.0c1; `docs/design/node-tables.md`).
+//! One copy per node of the matrix M2L families' tables (Helmholtz CH8.0b), of the diagonal form's
+//! (Helmholtz CH8.0c1) and of the RCR tables (Helmholtz CH8.0c3; `docs/design/node-tables.md`).
 //!
 //! Under [`NodeTables::PerNode`] each family with chosen levels (Dense, Batched, Classes) is built once
 //! per node: the node's leader (its rank 0, `tetraleaf_node::Node`) builds the family as under
@@ -37,6 +37,19 @@
 //! over the node is every class once and every distinct conversion once; their bytes are the share's,
 //! and each rank's include the offsets' maps, so the node's sum counts the maps once per rank.
 //!
+//! # The RCR tables
+//!
+//! Since Helmholtz CH8.0c3 the RCR tables (`HelmholtzTables`: M2M, L2L, the octant y-blocks, the M2L
+//! coaxial tables and the stored M2L y-blocks) are one copy per node too ([`rcr_per_node`]), filled as
+//! the diagonal tables are: a unit is one part of the tables' build (`HelmholtzTables::part_lens`, a
+//! function of the agreed k̂₀, degrees and choice, each part a function of its key alone), each rank
+//! builds the parts [`assign_units`] gives it (`HelmholtzTables::build_share`, with its store), writes
+//! them into its segment of one `NodeBuffer`, the leader copies every part from its owner's segment
+//! into one window in the build's order of its parts, and every rank makes the tables from the window
+//! (`HelmholtzTables::from_shared`), the per-rank build's bit for bit. There is no leader's fill. The
+//! tables' report counts this rank's share; its bytes are those this rank allocated (the window's on
+//! the leader, none elsewhere), so the largest over the node is the node's copy.
+//!
 //! # Collectives
 //!
 //! Making a family's window is collective over the node, and so is its drop (`MPI_Win_free`), which
@@ -73,20 +86,22 @@ use tetraleaf_tables::helmholtz::dense::DenseM2l;
 use tetraleaf_tables::helmholtz::diagonal::{Conversions, DiagonalM2l};
 use tetraleaf_tables::helmholtz::shared::{SharedValues, ValuesHolder};
 use tetraleaf_tables::helmholtz::store::{LevelBuild, TableBuild, TableStore};
+use tetraleaf_tables::helmholtz::{HelmholtzTables, TableChoice};
 use tetraleaf_tables::parts::Parts;
 
 use super::operator::diagonal::{self, ChosenLevel, DiagonalLevel, DiagonalSettings};
 
-/// Where the matrix M2L families' tables (Dense, Batched, Classes; Helmholtz CH8.0b) and the diagonal
-/// form's (Helmholtz CH8.0c1) live (`HelmholtzFmmBuilder::node_tables`).
+/// Where the matrix M2L families' tables (Dense, Batched, Classes; Helmholtz CH8.0b), the diagonal
+/// form's (Helmholtz CH8.0c1) and the RCR tables (Helmholtz CH8.0c3) live
+/// (`HelmholtzFmmBuilder::node_tables`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum NodeTables {
     /// Every rank builds and holds its own copy (the default; the behaviour before CH8.0b).
     #[default]
     PerRank,
-    /// One copy per node, in a window of MPI's shared memory that the node's first rank builds (the
-    /// diagonal form's every rank of the node a share, Helmholtz CH8.0c2b) and every rank of the node
-    /// reads (module documentation of `helmholtz::fmm`, "Tables per node").
+    /// One copy per node, in a window of MPI's shared memory that the node's first rank builds
+    /// (the diagonal form's tables and the RCR tables by every rank of the node, each a share,
+    /// Helmholtz CH8.0c2b and CH8.0c3) and every rank of the node reads (module documentation of `helmholtz::fmm`, "Tables per node").
     PerNode,
 }
 
@@ -816,6 +831,109 @@ where
     drop(complex);
     drop(real);
     from_windows(chosen, settings, layout, transfer, values, &reports, &own)
+}
+
+/// The RCR tables of `choice` with one copy per node (Helmholtz CH8.0c3; module documentation, "The
+/// RCR tables"): the parts of the build ([`HelmholtzTables::part_lens`]) are given owners by
+/// [`assign_units`], each rank builds its share on `parts` (with its `store`,
+/// [`HelmholtzTables::build_share`]), writes it into its segment of one `NodeBuffer`, the leader copies
+/// every part from its owner's segment into one window in the parts' order, and every rank makes the
+/// tables from the window's ranges ([`HelmholtzTables::from_shared`]), the per-rank build's bit for
+/// bit. Collective over the node, every rank with the same inputs; no buffer or window where the build
+/// has no part. The tables' report counts this rank's share (its bytes those it allocated: the window
+/// on the leader).
+pub(super) fn rcr_per_node<T: SimdScalar>(
+    node: &Node,
+    k_root: Complex<f64>,
+    degrees: &[usize],
+    choice: &TableChoice<'_>,
+    parts: &impl Parts,
+    store: Option<&TableStore<T>>,
+) -> HelmholtzTables<T> {
+    if TypeId::of::<T>() == TypeId::of::<f64>() {
+        rcr_by_ranks::<T, f64>(node, k_root, degrees, choice, parts, store)
+    } else if TypeId::of::<T>() == TypeId::of::<f32>() {
+        rcr_by_ranks::<T, f32>(node, k_root, degrees, choice, parts, store)
+    } else {
+        unreachable!("SimdScalar is f32 or f64")
+    }
+}
+
+/// [`rcr_per_node`] at the window type `P` of `T` (the same type).
+fn rcr_by_ranks<T: SimdScalar, P: Plain + RealScalar>(
+    node: &Node,
+    k_root: Complex<f64>,
+    degrees: &[usize],
+    choice: &TableChoice<'_>,
+    parts: &impl Parts,
+    store: Option<&TableStore<T>>,
+) -> HelmholtzTables<T> {
+    let lens = HelmholtzTables::<T>::part_lens(k_root, degrees, choice);
+    agree_lens(node, "RCR", &lens);
+    let owner = assign_units(&lens, node.size());
+    let rank = node.rank();
+    let share: Vec<usize> = (0..lens.len()).filter(|&i| owner[i] == rank).collect();
+    // Each part's offset in its owner's segment, in part order.
+    let mut offset = vec![0; lens.len()];
+    let mut ends = vec![0usize; node.size()];
+    for (i, &r) in owner.iter().enumerate() {
+        offset[i] = ends[r];
+        ends[r] += lens[i];
+    }
+    let (values, report) =
+        HelmholtzTables::<T>::build_share(k_root, degrees, choice, &share, parts, store);
+    if lens.is_empty() {
+        // No part on any rank (the lengths are agreed): no buffer, no window.
+        return HelmholtzTables::from_shared(k_root, degrees, choice, Vec::new(), report);
+    }
+    // This rank's share against the lengths, agreed before the buffer and the window (whose
+    // `fill` must not panic): a defect fails every rank of the node here alike.
+    let matches =
+        values.len() == share.len() && share.iter().zip(&values).all(|(&i, v)| v.len() == lens[i]);
+    let mut all = false;
+    node.communicator()
+        .all_reduce_into(&matches, &mut all, SystemOperation::logical_and());
+    assert!(
+        all,
+        "a rank's share of the RCR tables differs from their parts' lengths"
+    );
+    let to = |v: T| P::from_f64(RealScalar::to_f64(v));
+    let mut buffer = node
+        .buffer::<P>(ends[rank])
+        .unwrap_or_else(|error| panic!("a buffer of the node's RCR tables: {error}"));
+    buffer.write(|segment| {
+        for (&i, values) in share.iter().zip(&values) {
+            for (out, &v) in segment[offset[i]..offset[i] + values.len()]
+                .iter_mut()
+                .zip(values.iter())
+            {
+                *out = to(v);
+            }
+        }
+    });
+    // The rank's own copies are in the buffer (but what its store holds): dropped before the
+    // window.
+    drop(values);
+    let shared = {
+        let read = buffer.read();
+        let buffer = &buffer;
+        let fill = node.is_leader().then(|| {
+            let read = &read;
+            let (offset, owner) = (&offset, &owner);
+            move |i: usize, out: &mut [P]| {
+                let at = buffer.segment(owner[i]).start + offset[i];
+                out.copy_from_slice(&read[at..at + out.len()]);
+            }
+        });
+        shared_as::<T, P>(node, &lens, fill)
+    };
+    // The buffer's drop, collective over the node, in the same order on every rank.
+    drop(buffer);
+    let values = shared
+        .into_iter()
+        .map(|v| v.unwrap_or_else(|| SharedValues::owned(Arc::default())))
+        .collect();
+    HelmholtzTables::from_shared(k_root, degrees, choice, values, report)
 }
 
 /// Adds a build's counts to `total`.

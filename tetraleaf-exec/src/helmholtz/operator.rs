@@ -1696,11 +1696,13 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
     }
 
     /// As [`build_tables`](Self::build_tables), with the tables of the matrix M2L families (Dense,
-    /// Batched, Classes; Helmholtz CH8.0b) and of the diagonal form (its transfer functions and
-    /// conversions; Helmholtz CH8.0c1) one copy per node (`NodeTables::PerNode`): `node`'s leader
-    /// builds them (the diagonal form's every rank of the node a share, Helmholtz CH8.0c2b, unless
-    /// [`with_diagonal_tables_by_leader`](Self::with_diagonal_tables_by_leader)), in one window of MPI's
-    /// shared memory per family (two for the diagonal form), and every rank of the node reads them.
+    /// Batched, Classes; Helmholtz CH8.0b), of the diagonal form (its transfer functions and
+    /// conversions; Helmholtz CH8.0c1) and the RCR tables (Helmholtz CH8.0c3) one copy per node
+    /// (`NodeTables::PerNode`): `node`'s leader builds them (the diagonal form's every rank of the
+    /// node a share, Helmholtz CH8.0c2b, unless
+    /// [`with_diagonal_tables_by_leader`](Self::with_diagonal_tables_by_leader); the RCR tables every
+    /// rank of the node a share, with no leader's fill), in one window of MPI's shared memory per
+    /// family (two for the diagonal form), and every rank of the node reads them.
     /// The tables are the private build's bit for bit, so is every output. Collective over `node`: every rank of the node calls it with the same settings. The operator's drop is then
     /// collective over the node too (it frees the windows), on the thread that calls MPI; drop it
     /// before the MPI universe (with the operator alive, `MPI_Finalize` aborts the process). A
@@ -2246,9 +2248,9 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
         self.select_tables_on(None);
     }
 
-    /// [`select_tables`](Self::select_tables), with the matrix families' tables (Helmholtz CH8.0b)
-    /// and the diagonal form's (Helmholtz CH8.0c1) one copy per node where `node` is given
-    /// (`node_tables`): collective over the node.
+    /// [`select_tables`](Self::select_tables), with the matrix families' tables (Helmholtz CH8.0b),
+    /// the diagonal form's (Helmholtz CH8.0c1) and the RCR tables (Helmholtz CH8.0c3) one copy per
+    /// node where `node` is given (`node_tables`): collective over the node.
     fn select_tables_on(&mut self, node: Option<&Node>) {
         if self.unbuilt {
             return;
@@ -2470,7 +2472,13 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
         let block_levels = if everywhere { &rcr } else { &read };
         let clock = Instant::now();
         let tables = &mut kernel.tables;
-        if !tables.has_translations()
+        // Under `NodeTables::PerNode` the node's ranks each build a share of the RCR tables and
+        // every rank reads them from one window (Helmholtz CH8.0c3), always a full build; a later
+        // private build of tables a window holds builds them again in full, every rank of the node
+        // alike (the old tables, and their window, dropped on the assignment).
+        if node.is_some()
+            || tables.is_held()
+            || !tables.has_translations()
             || (0..degrees.len()).any(|l| {
                 tables.m2l_degree(l) != degrees[l]
                     || tables.degree(l) != translation[l]
@@ -2483,11 +2491,19 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
                 block_levels: Some(block_levels),
                 ..TableChoice::new(kernel.block_budget)
             };
-            *tables = match &kernel.table_store {
-                Some(store) => {
+            *tables = match (node, &kernel.table_store) {
+                (Some(node), store) => node_tables::rcr_per_node(
+                    node,
+                    k_root,
+                    translation,
+                    &choice,
+                    &parts,
+                    store.as_deref(),
+                ),
+                (None, Some(store)) => {
                     HelmholtzTables::build_in(k_root, translation, &choice, &parts, store)
                 }
-                None => HelmholtzTables::build_by(k_root, translation, &choice, &parts),
+                (None, None) => HelmholtzTables::build_by(k_root, translation, &choice, &parts),
             };
         } else {
             match &kernel.table_store {
@@ -3290,7 +3306,10 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
     /// The build of the RCR tables per level (Helmholtz CH2.2a; [`TableBuild`]): the parts each
     /// level's tables hold, built or taken from the store, the built parts' thread-seconds and
     /// the level's bytes, of the last build of the tables (and of the M2L blocks it stored
-    /// since); this rank's. Its `store_bytes` is the store's after the RCR tables, before the
+    /// since); this rank's. Under [`build_tables_on_node`](Self::build_tables_on_node) (Helmholtz
+    /// CH8.0c3) the parts are this rank's share of the node's tables and the bytes those it allocated
+    /// (`HelmholtzTables::level_bytes_on_rank`: the window's on the leader, none elsewhere). Its
+    /// `store_bytes` is the store's after the RCR tables, before the
     /// operator's store build evicts ([`table_store_bytes`](Self::table_store_bytes), Helmholtz
     /// CH2.2c).
     pub fn table_build(&self) -> &TableBuild {

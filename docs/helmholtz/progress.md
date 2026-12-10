@@ -7519,6 +7519,36 @@ request, using this template:
 - Follow-ups: an Also on CH8.0d (the tables twice per node while the windows fill; each rank's store keeps its share).
   The debug time of `helmholtz_node` (126 s at opt-level 0): CHA.16, off the list.
 
+## 2026-12-10: CH8.0c3 The RCR tables per node
+- Done: the bytes measured first from CH8.0c2b's outputs (57 MB a rank at kD = 500, 363 MB at kD = 1000, W1, 40 × 1:
+  2.3 and 14.5 GB per node), not small, so built: under `NodeTables::PerNode` the RCR tables one copy per node. In
+  tetraleaf-tables (MPI-free) `Shift` and the block sets hold `SharedValues`, `build_with` is cut into a plan, the parts'
+  computation and one assembly, shared by `HelmholtzTables::part_lens`, `build_share` and `from_shared`;
+  `level_bytes_on_rank` (the report's bytes), `bytes_on_rank`, `is_held`. In tetraleaf-exec `node_tables::rcr_per_node`:
+  each rank builds the parts `assign_units` gives it, one `NodeBuffer` carries them, the leader copies them into one
+  window; no leader's fill; a later private rebuild of held tables builds them in full on every rank alike. `block_budget`
+  bounds the node's one copy (never divided). Record `docs/helmholtz/tasks/CH8.0c3.md`; report
+  `tetraleaf-validate/results/helmholtz-ch8-0c3.md`.
+- Tests: `tetraleaf-tables/tests/helmholtz/rcr_shared.rs` (held copies, shares, each part alone, a store: every
+  application bit for bit, real and complex k, Yukawa, f32 and f64; wrong values refused); `print_the_hashes` the same
+  before and after; `helmholtz_node`'s `check_rcr` on every case, a Rotation case with stored blocks, the store rebuild,
+  `check_private_rebuild`, at 1, 2, 4, 6 ranks on the M6 and 2 × 40 on Kathleen (job 690215); `check_node_tables`.
+  Mutation (the leader copying from its own segment): both ranks failed. Kathleen 40 × 1 (jobs 690211, 690229), W1 at
+  10⁻⁶: per node 57.4 and 363.5 MB against 2.30 and 14.5 GB of private copies (kD = 500, 1000 at the same levels), 23 MB
+  against 0.92 GB under Rotation at kD = 100; "RCR tables s" 0.148 against 0.240 s and 1.038 against 1.708 s; per node no
+  slower in any evaluation; checksums equal at the same levels (per rank at kD = 1000 under the defaults runs levels 2–3
+  on RCR: 1.68 GB of RCR tables a rank, 67 GB per node).
+- Checks: the M6 (load up to 20 from other work): fmt; Clippy default, `--examples`, workspace all targets; docs
+  `-D warnings`; `cargo deny --locked check licenses`; no `fftw-sys`; at opt-level 1 `cargo test` (1,620 passed) and
+  `--workspace` (1,664); `run-mpi-tests.sh` at 2 and 4 ranks, all 17 passed. Debug time of `helmholtz_node` at one rank,
+  opt-level 0: 193.8 s (load 17–21; CH8.0c2b: 126.2 s), flagged, CHA.16. Self-review by a subagent: nothing blocking in
+  the library; fixed the store check that failed with empty shares (12 parts for 40 ranks), the untested private
+  rebuild, stale docs, test nits.
+- Decisions: none; no question for sign-off.
+- Laplace: not touched (tetraleaf-tables' `helmholtz.rs` and `helmholtz/store.rs` only; `print_the_hashes` unchanged).
+- Follow-ups: CH8.3 (the translations above level 2: 151 MB a rank on level 1 at kD = 1000), off the list; an Also on
+  CH8.0d (the RCR tables in the resident memory per node, the fill's second copy, the default `block_budget`); CHA.16's
+  figure.
 
 ## 2026-12-10: CHA.7b The Helmholtz FMM routes by node
 - Done: CHA.7 split into CHA.7b–f (the user: "b–f as proposed (Recommended)"; CH8.1 needs CHA.7b–e). The Helmholtz FMM's

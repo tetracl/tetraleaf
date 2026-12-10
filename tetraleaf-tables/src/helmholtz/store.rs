@@ -169,14 +169,6 @@ pub(super) enum Stored<T: RealScalar> {
 }
 
 impl<T: RealScalar> Stored<T> {
-    /// The coaxial step of a shift's part.
-    pub(super) fn shift(self) -> Arc<Shift<T>> {
-        match self {
-            Stored::Shift(shift) => shift,
-            _ => unreachable!("a shift's part"),
-        }
-    }
-
     /// The y-blocks of a blocks' part.
     pub(super) fn blocks(self) -> Arc<Vec<T>> {
         match self {
@@ -231,7 +223,7 @@ impl<T: RealScalar> Stored<T> {
     /// "Memory and eviction").
     pub(super) fn bytes(&self) -> usize {
         match self {
-            Stored::Shift(shift) => (shift.re.len() + shift.im.len()) * size_of::<T>(),
+            Stored::Shift(shift) => shift.values.len() * size_of::<T>(),
             Stored::Blocks(blocks) => blocks.len() * size_of::<T>(),
             Stored::Samples(samples) => samples.len() * size_of::<Complex<T>>(),
             Stored::Conversions(conversions) => conversions.bytes(),
@@ -442,8 +434,11 @@ pub struct LevelBuild {
     /// The computed parts' time, each part's own clock summed (thread-seconds where the parts
     /// ran on several threads).
     pub seconds: Duration,
-    /// The level's bytes, its shared parts counted ([`HelmholtzTables::level_bytes`](
-    /// super::HelmholtzTables::level_bytes); for a diagonal level its transfer functions'
+    /// The level's bytes, its shared parts counted (for the RCR tables those this process
+    /// allocated, [`HelmholtzTables::level_bytes_on_rank`](
+    /// super::HelmholtzTables::level_bytes_on_rank), which is
+    /// [`HelmholtzTables::level_bytes`](super::HelmholtzTables::level_bytes) where they own their
+    /// values; for a diagonal level its transfer functions'
     /// [`DiagonalM2l::bytes`](super::diagonal::DiagonalM2l::bytes), the offsets' maps
     /// included, and its conversions' [`Conversions::bytes`]; for an M2L family's level its
     /// matrices' values, with Classes' transforms ([`CubeTransforms::bytes_for`]) on the level

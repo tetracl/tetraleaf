@@ -130,6 +130,21 @@
 //! ([`TableChoice`]): `dense`, `classes` and `batched` build f64 tables with the M2L of their
 //! own levels alone. [`Serial`] is `build`'s map.
 //!
+//! # Held values
+//!
+//! Since Helmholtz CH8.0c3 a level holds each part's values (a coaxial step's real then imaginary
+//! parts, a block set's blocks) as [`shared::SharedValues`]: owned, as the builds make them and the
+//! store shares them, or held by a caller's [`shared::ValuesHolder`] (in tetraleaf-exec a range of a
+//! window of MPI's shared memory, one copy per node). [`HelmholtzTables::part_lens`] gives each
+//! part's values in the build's order of its parts, from the inputs alone;
+//! [`HelmholtzTables::build_share`] computes some of the parts (with a store, as `build_in`), each
+//! the full build's part bit for bit, so that a node's ranks may each build a share; and
+//! [`HelmholtzTables::from_shared`] makes the tables from one run of values per part. The private
+//! build and `from_shared` put the parts together by one function, and the applications take each
+//! part's slice once per call, so held tables are the built tables bit for bit, every application.
+//! [`HelmholtzTables::level_bytes`] counts a level's values wherever they live,
+//! [`HelmholtzTables::level_bytes_on_rank`] those this process allocated (the report's bytes).
+//!
 //! # The store
 //!
 //! [`HelmholtzTables::build_in`] (Helmholtz CH2.2a) takes each part that a
@@ -224,6 +239,7 @@ use tetraleaf_ref::helmholtz::{Level, rcr};
 
 use crate::geometry::{M2L_OFFSET_COUNT, OCTANT_COUNT, m2l_offsets, octant_direction};
 use crate::parts::{Parts, Serial};
+use shared::SharedValues;
 use store::{LevelBuild, PartKey, PolarKey, Stored, TableBuild, TableStore};
 
 /// The default byte budget of the stored M2L y-blocks, 512 MiB.
@@ -306,7 +322,7 @@ enum Task {
 }
 
 /// A part's result.
-enum Part<T> {
+enum Part<T: 'static> {
     Shift(Shift<T>),
     Blocks(Vec<T>),
 }
@@ -371,6 +387,448 @@ fn sources<T: RealScalar>(
     (sources, found, computed)
 }
 
+/// A part's values, owned or held, as a level holds them (Helmholtz CH8.0c3).
+enum Value<T: 'static> {
+    Shift(Arc<Shift<T>>),
+    Blocks(SharedValues<T>),
+}
+
+impl<T: RealScalar> From<Stored<T>> for Value<T> {
+    fn from(part: Stored<T>) -> Self {
+        match part {
+            Stored::Shift(shift) => Value::Shift(shift),
+            Stored::Blocks(blocks) => Value::Blocks(SharedValues::owned(blocks)),
+            _ => unreachable!("an RCR table's part"),
+        }
+    }
+}
+
+impl<T: 'static> Value<T> {
+    fn shift(self) -> Arc<Shift<T>> {
+        match self {
+            Value::Shift(shift) => shift,
+            Value::Blocks(_) => unreachable!("a shift's part"),
+        }
+    }
+
+    fn blocks(self) -> SharedValues<T> {
+        match self {
+            Value::Blocks(blocks) => blocks,
+            Value::Shift(_) => unreachable!("a blocks' part"),
+        }
+    }
+}
+
+/// The shape of a part's values (Helmholtz CH8.0c3): a coaxial step (p_in, p_out, real) or a
+/// block set of a degree.
+#[derive(Clone, Copy, Debug)]
+enum Shape {
+    Shift(usize, usize, bool),
+    Blocks(usize),
+}
+
+/// The plan of a build (Helmholtz CH8.0c3, cut from `build_with`): its levels, the shifts'
+/// classes, which levels have what, and its parts in their order, from the build's inputs
+/// alone; [`HelmholtzTables::build_by`], [`HelmholtzTables::build_share`] and
+/// [`HelmholtzTables::from_shared`] share it, and its [`assemble`](Self::assemble).
+struct BuildPlan<T> {
+    k_root: Complex<f64>,
+    degrees: Vec<usize>,
+    m2l_degrees: Vec<usize>,
+    translations: bool,
+    yukawa: bool,
+    real_shifts: bool,
+    octants: [(Azimuth<T>, usize); OCTANT_COUNT],
+    octant_angles: [(PolarKey, (T, T)); 2],
+    offsets: Vec<OffsetKeys<T>>,
+    m2l_angle_keys: Vec<PolarKey>,
+    m2l_angles: Vec<(T, T)>,
+    distances: Vec<i64>,
+    has_m2l: Vec<bool>,
+    stored: Vec<bool>,
+    tasks: Vec<Task>,
+}
+
+impl<T: RealScalar> BuildPlan<T> {
+    /// The plan of the build of `choice` for k̂₀ and the degrees, its inputs checked.
+    fn new(k_root: Complex<f64>, degrees: &[usize], choice: &TableChoice<'_>) -> Self {
+        let m2l_degrees = choice.m2l_degrees.unwrap_or(degrees);
+        assert!(
+            k_root.re.is_finite() && k_root.im.is_finite(),
+            "k̂₀ must be finite"
+        );
+        assert!(
+            (k_root.re > 0.0 && k_root.im >= 0.0) || (k_root.re == 0.0 && k_root.im > 0.0),
+            "k̂₀ must be nonzero with Re ≥ 0 and Im ≥ 0, got {k_root:?}"
+        );
+        assert!(!degrees.is_empty(), "no levels");
+        assert!(
+            m2l_degrees.len() == degrees.len()
+                && degrees.iter().zip(m2l_degrees).all(|(p, q)| q >= p),
+            "the M2L degrees {m2l_degrees:?} must be at least the degrees {degrees:?}, one per level"
+        );
+        let nlevels = degrees.len();
+        for mask in [choice.m2l_levels, choice.block_levels]
+            .into_iter()
+            .flatten()
+        {
+            assert_eq!(mask.len(), nlevels, "one entry per level in a level mask");
+        }
+        // Yukawa (Re k = 0): the real tables of `rcr`'s `_yukawa` forms.
+        let yukawa = k_root.re == 0.0;
+        let real_shifts = k_root.im == 0.0 || yukawa;
+
+        // The shifts' classes, from their integer directions (module documentation,
+        // "Shifts and their classes"). M2M's shift of octant o is −s_o; key 0 for z > 0.
+        let octants = core::array::from_fn(|o| {
+            let d = octant_direction(o).map(|s| -s);
+            (azimuth(d), usize::from(d[2] < 0))
+        });
+        let octant_angles: [(PolarKey, (T, T)); 2] = [[1, 1, 1], [1, 1, -1]].map(polar);
+        let mut m2l_angles: Vec<(PolarKey, (T, T))> = Vec::new();
+        let mut distances: Vec<i64> = Vec::new();
+        let offsets: Vec<OffsetKeys<T>> = m2l_offsets()
+            .iter()
+            .map(|&d| {
+                let (key, value) = polar(d);
+                let angle = find_or_push(&mut m2l_angles, (key, value), |a, b| a.0 == b.0);
+                let squared = d.iter().map(|x| x * x).sum();
+                let distance = find_or_push(&mut distances, squared, |a, b| a == b);
+                OffsetKeys {
+                    azimuth: azimuth(d),
+                    angle,
+                    distance,
+                }
+            })
+            .collect();
+        let (m2l_angle_keys, m2l_angles): (Vec<PolarKey>, Vec<(T, T)>) =
+            m2l_angles.into_iter().unzip();
+
+        // Which levels have what: M2L tables on levels ≥ 2 (all, or those named), M2L
+        // blocks from the finest level up wherever they fit in what is left of the budget
+        // (a level that does not fit is skipped, and a coarser one may still fit).
+        let has_m2l: Vec<bool> = (0..nlevels)
+            .map(|l| l >= 2 && choice.m2l_levels.is_none_or(|m| m[l]))
+            .collect();
+        let stored = block_selection(
+            m2l_degrees,
+            &has_m2l,
+            choice.block_levels,
+            m2l_angles.len(),
+            size_of::<T>(),
+            choice.block_budget,
+        );
+
+        // The parts, each a function of its own inputs (module documentation, "Parts").
+        let mut tasks: Vec<Task> = Vec::new();
+        for l in 0..nlevels {
+            if choice.translations && l + 1 < nlevels {
+                tasks.extend([
+                    Task::Up(l),
+                    Task::Down(l),
+                    Task::Pair(l, 0),
+                    Task::Pair(l, 1),
+                ]);
+            }
+            if has_m2l[l] {
+                tasks.extend((0..distances.len()).map(|d| Task::M2l(l, d)));
+            }
+            if stored[l] {
+                tasks.extend((0..m2l_angles.len()).map(|a| Task::Blocks(l, a)));
+            }
+        }
+        Self {
+            k_root,
+            degrees: degrees.to_vec(),
+            m2l_degrees: m2l_degrees.to_vec(),
+            translations: choice.translations,
+            yukawa,
+            real_shifts,
+            octants,
+            octant_angles,
+            offsets,
+            m2l_angle_keys,
+            m2l_angles,
+            distances,
+            has_m2l,
+            stored,
+            tasks,
+        }
+    }
+
+    /// k̂_l = k̂₀ / 2^l, exact.
+    fn k_hat(&self, l: usize) -> Complex<f64> {
+        self.k_root * (0.5f64).powi(l as i32)
+    }
+
+    /// The shape of part i's values.
+    fn shape(&self, i: usize) -> Shape {
+        let (degrees, m2l_degrees) = (&self.degrees, &self.m2l_degrees);
+        match self.tasks[i] {
+            Task::Up(l) => Shape::Shift(degrees[l + 1], m2l_degrees[l], self.real_shifts),
+            Task::Down(l) => Shape::Shift(m2l_degrees[l], degrees[l + 1], self.real_shifts),
+            Task::Pair(l, _) => Shape::Blocks(m2l_degrees[l].max(degrees[l + 1])),
+            Task::M2l(l, _) => Shape::Shift(m2l_degrees[l], m2l_degrees[l], self.yukawa),
+            Task::Blocks(l, _) => Shape::Blocks(m2l_degrees[l]),
+        }
+    }
+
+    /// The values of part i.
+    fn len(&self, i: usize) -> usize {
+        match self.shape(i) {
+            Shape::Shift(p_in, p_out, real) => Shift::<T>::len(p_in, p_out, real),
+            Shape::Blocks(degree) => compact_blocks_len(degree),
+        }
+    }
+
+    /// Part i's key (the store's module documentation, "Keys").
+    fn key(&self, i: usize) -> PartKey {
+        let (degrees, m2l_degrees) = (&self.degrees, &self.m2l_degrees);
+        match self.tasks[i] {
+            Task::Up(l) => PartKey::Up {
+                k_hat: bits(self.k_hat(l + 1)),
+                p_in: degrees[l + 1],
+                p_out: m2l_degrees[l],
+            },
+            Task::Down(l) => PartKey::Down {
+                k_hat: bits(self.k_hat(l + 1)),
+                p_in: m2l_degrees[l],
+                p_out: degrees[l + 1],
+            },
+            Task::Pair(l, key) => PartKey::Blocks {
+                degree: m2l_degrees[l].max(degrees[l + 1]),
+                polar: self.octant_angles[key].0,
+            },
+            Task::M2l(l, d) => PartKey::M2l {
+                k_hat: bits(self.k_hat(l)),
+                degree: m2l_degrees[l],
+                distance: self.distances[d],
+            },
+            Task::Blocks(l, a) => PartKey::Blocks {
+                degree: m2l_degrees[l],
+                polar: self.m2l_angle_keys[a],
+            },
+        }
+    }
+
+    /// Computes part i from the build's inputs alone (module documentation, "Parts").
+    fn part(&self, i: usize) -> Part<T> {
+        let (degrees, m2l_degrees) = (&self.degrees, &self.m2l_degrees);
+        let (yukawa, real_shifts) = (self.yukawa, self.real_shifts);
+        match self.tasks[i] {
+            Task::Up(l) => {
+                let (p_parent, p_child) = (m2l_degrees[l], degrees[l + 1]);
+                let child = Level::new(self.k_hat(l + 1), 1.0);
+                let parent = Level::new(self.k_hat(l + 1), 2.0);
+                let (sc, sp) = (child.scale(), parent.scale());
+                let m2m = rcr::m2m_table(p_child, p_parent, &child);
+                Part::Shift(Shift::new(
+                    p_child,
+                    p_parent,
+                    real_shifts,
+                    |m, n_out, n_in| {
+                        let e = m2m.get(m, n_out, n_in);
+                        if yukawa {
+                            // i^{n−n′} Ê (`rcr::m2m_yukawa`).
+                            let e = real_part_times_i_power(n_in as isize - n_out as isize, e);
+                            Complex::new(e * power_ratio(sc, n_in, sp, n_out), 0.0)
+                        } else {
+                            e * power_ratio(sc, n_in, sp, n_out)
+                        }
+                    },
+                ))
+            }
+            Task::Down(l) => {
+                let (p_parent, p_child) = (m2l_degrees[l], degrees[l + 1]);
+                let child = Level::new(self.k_hat(l + 1), 1.0);
+                let parent = Level::new(self.k_hat(l + 1), 2.0);
+                let (sc, sp) = (child.scale(), parent.scale());
+                let l2l = rcr::l2l_table(p_parent, p_child, &child);
+                Part::Shift(Shift::new(
+                    p_parent,
+                    p_child,
+                    real_shifts,
+                    |m, n_out, n_in| {
+                        let e = l2l.get(m, n_out, n_in);
+                        // ½: the change of units from the parent's to the child's.
+                        if yukawa {
+                            // i^{n′−n} Ê (`rcr::l2l_yukawa`).
+                            let e = real_part_times_i_power(n_out as isize - n_in as isize, e);
+                            Complex::new(e * power_ratio(sc, n_out, sp, n_in) * 0.5, 0.0)
+                        } else {
+                            e * power_ratio(sc, n_out, sp, n_in) * 0.5
+                        }
+                    },
+                ))
+            }
+            Task::Pair(l, key) => {
+                let degree = m2l_degrees[l].max(degrees[l + 1]);
+                let (c, s) = self.octant_angles[key].1;
+                Part::Blocks(blocks(degree, c, s))
+            }
+            Task::M2l(l, d) => {
+                let q = m2l_degrees[l];
+                let level = Level::new(self.k_hat(l), 1.0);
+                let (k, a, s) = (level.k(), level.circumradius(), level.scale());
+                let beta = level.damping();
+                // |t| = 2 |d| in the level's units.
+                let t = 2.0 * (self.distances[d] as f64).sqrt();
+                let table = CoaxialTable::m2l(k, t, a, s, q, q);
+                if yukawa {
+                    // −i^{n+n′} Ê with 4πκ e^{2β − κ|t|} (`rcr::m2l_yukawa`).
+                    let kappa = k.im;
+                    let factor =
+                        4.0 * core::f64::consts::PI * kappa * (beta + beta - kappa * t).exp();
+                    Part::Shift(Shift::new(q, q, true, |m, n_out, n_in| {
+                        let e = real_part_times_i_power(
+                            (n_in + n_out) as isize,
+                            table.get(m, n_out, n_in),
+                        );
+                        Complex::new(-(e * factor), 0.0)
+                    }))
+                } else {
+                    let factor = four_pi_ik(k) * (beta + beta - k.im * t).exp();
+                    Part::Shift(Shift::new(q, q, false, |m, n_out, n_in| {
+                        table.get(m, n_out, n_in) * factor
+                    }))
+                }
+            }
+            Task::Blocks(l, a) => {
+                let (c, s) = self.m2l_angles[a];
+                Part::Blocks(blocks(m2l_degrees[l], c, s))
+            }
+        }
+    }
+
+    /// The parts `which` names (indices into the parts, increasing), each taken from `store`
+    /// where it holds it or computed by `parts` (each distinct key once with a store, every
+    /// part without one) and put into it; in `which`'s order, with the report of these parts
+    /// (no bytes).
+    fn compute(
+        &self,
+        which: &[usize],
+        parts: &impl Parts,
+        store: Option<&TableStore<T>>,
+    ) -> (Vec<Stored<T>>, TableBuild) {
+        let keys: Vec<PartKey> = which.iter().map(|&i| self.key(i)).collect();
+        let build = store.map(TableStore::begin);
+        let (sources, found, computed) = sources(&keys, store.zip(build));
+        let results = parts.map(computed.len(), &|j| {
+            let clock = Instant::now();
+            let part = match self.part(which[computed[j]]) {
+                Part::Shift(shift) => Stored::Shift(Arc::new(shift)),
+                Part::Blocks(blocks) => Stored::Blocks(Arc::new(blocks)),
+            };
+            (part, clock.elapsed())
+        });
+        assert_eq!(
+            results.len(),
+            computed.len(),
+            "the map gives one result per part"
+        );
+        if let (Some(store), Some(build)) = (store, build) {
+            store.insert(
+                computed
+                    .iter()
+                    .zip(&results)
+                    .map(|(&i, (part, _))| (keys[i], part.clone())),
+                build,
+            );
+        }
+        let mut report = TableBuild {
+            levels: vec![LevelBuild::default(); self.degrees.len()],
+            store_bytes: store.map(TableStore::bytes),
+        };
+        let values = sources
+            .iter()
+            .zip(found)
+            .zip(which)
+            .map(|((source, found), &i)| {
+                let level = &mut report.levels[self.tasks[i].level()];
+                match *source {
+                    Source::Stored => {
+                        level.reused += 1;
+                        found.expect("a stored part")
+                    }
+                    Source::Computed(j) => {
+                        level.built += 1;
+                        level.seconds += results[j].1;
+                        results[j].0.clone()
+                    }
+                    Source::Same(j) => {
+                        level.reused += 1;
+                        results[j].0.clone()
+                    }
+                }
+            })
+            .collect();
+        (values, report)
+    }
+
+    /// The tables from every part's values in the parts' order, with `report` (its bytes set
+    /// from the tables, [`HelmholtzTables::level_bytes_on_rank`]).
+    fn assemble(self, values: Vec<Value<T>>, report: TableBuild) -> HelmholtzTables<T> {
+        assert_eq!(values.len(), self.tasks.len(), "one value per part");
+        let nlevels = self.degrees.len();
+        let mut values = values.into_iter();
+        let empty = || SharedValues::owned(Arc::default());
+        let levels: Vec<LevelTables<T>> = (0..nlevels)
+            .map(|l| {
+                let (up, down, pair_blocks) = if self.translations && l + 1 < nlevels {
+                    let up = values.next().map(Value::shift);
+                    let down = values.next().map(Value::shift);
+                    let pair = [(); 2].map(|()| values.next().map_or_else(empty, Value::blocks));
+                    (up, down, pair)
+                } else {
+                    (None, None, [empty(), empty()])
+                };
+                let m2l = if self.has_m2l[l] {
+                    values
+                        .by_ref()
+                        .take(self.distances.len())
+                        .map(Value::shift)
+                        .collect()
+                } else {
+                    Vec::new()
+                };
+                let m2l_blocks = self.stored[l].then(|| {
+                    values
+                        .by_ref()
+                        .take(self.m2l_angles.len())
+                        .map(Value::blocks)
+                        .collect()
+                });
+                LevelTables {
+                    k_hat: self.k_hat(l),
+                    p: self.degrees[l],
+                    q: self.m2l_degrees[l],
+                    up,
+                    down,
+                    pair_blocks,
+                    m2l,
+                    m2l_blocks,
+                }
+            })
+            .collect();
+        assert!(values.next().is_none(), "every part is placed");
+
+        let mut tables = HelmholtzTables {
+            real_shifts: self.real_shifts,
+            yukawa: self.yukawa,
+            translations: self.translations,
+            p_max: self.m2l_degrees.iter().copied().max().unwrap_or(0),
+            levels,
+            octants: self.octants,
+            offsets: self.offsets,
+            m2l_angles: self.m2l_angles,
+            m2l_angle_keys: self.m2l_angle_keys,
+            report,
+        };
+        tables.count_bytes();
+        tables
+    }
+}
+
 /// The y-blocks of degree p at (cos θ, sin θ) = (c, s), as [`y_blocks`] forms them in T.
 fn blocks<T: RealScalar>(p: usize, c: T, s: T) -> Vec<T> {
     let mut scratch = BlockScratch::new(p);
@@ -418,29 +876,33 @@ struct LevelTables<T: RealScalar> {
     q: usize,
     /// M2M from level l + 1 into this level, and L2L from this level into level l + 1;
     /// `None` on the finest level.
-    /// Each part is shared with the store of the build, if it had one (Helmholtz CH2.2a).
+    /// Each part is shared with the store of the build, if it had one (Helmholtz CH2.2a), or
+    /// held by a caller (Helmholtz CH8.0c3, [`HelmholtzTables::from_shared`]).
     up: Option<Arc<Shift<T>>>,
     down: Option<Arc<Shift<T>>>,
     /// The y-blocks of the octant angles at max(q_l, p_{l+1}), by key; empty on the finest
     /// level.
-    pair_blocks: [Arc<Vec<T>>; 2],
+    pair_blocks: [SharedValues<T>; 2],
     /// M2L per distance key; empty on levels 0 and 1.
     m2l: Vec<Arc<Shift<T>>>,
     /// The M2L y-blocks per polar-angle key at q_l, if stored.
-    m2l_blocks: Option<Vec<Arc<Vec<T>>>>,
+    m2l_blocks: Option<Vec<SharedValues<T>>>,
 }
 
 /// A coaxial step's coefficients from degrees ≤ p_in to ≤ p_out: per order m the block of
-/// rows n′ = m..=p_out by columns n = m..=p_in, row-major; complex unless real.
+/// rows n′ = m..=p_out by columns n = m..=p_in, row-major; complex unless real. The real
+/// parts, then the imaginary parts (none for a real step), in one run of values, owned or
+/// held by a caller (Helmholtz CH8.0c3).
 #[derive(Clone, Debug)]
-struct Shift<T> {
+struct Shift<T: 'static> {
     p_in: usize,
     p_out: usize,
     /// The start of each order's block.
     starts: Vec<usize>,
-    re: Vec<T>,
-    /// Empty for a real step.
-    im: Vec<T>,
+    /// The real parts (the first `entries`), then the imaginary parts.
+    values: SharedValues<T>,
+    /// The entries of one part: the real parts' count.
+    entries: usize,
 }
 
 /// cos φ and sin φ of a shift (φ = 0 on the axis), as `rcr` forms them.
@@ -562,7 +1024,8 @@ impl<T: RealScalar> HelmholtzTables<T> {
         Self::build_with(k_root, degrees, choice, parts, Some(store))
     }
 
-    /// `build_by` with or without a store.
+    /// `build_by` with or without a store: the plan of the parts, each computed (or taken from
+    /// the store), put together in the parts' order.
     fn build_with(
         k_root: Complex<f64>,
         degrees: &[usize],
@@ -570,322 +1033,149 @@ impl<T: RealScalar> HelmholtzTables<T> {
         parts: &impl Parts,
         store: Option<&TableStore<T>>,
     ) -> Self {
-        let m2l_degrees = choice.m2l_degrees.unwrap_or(degrees);
-        assert!(
-            k_root.re.is_finite() && k_root.im.is_finite(),
-            "k̂₀ must be finite"
-        );
-        assert!(
-            (k_root.re > 0.0 && k_root.im >= 0.0) || (k_root.re == 0.0 && k_root.im > 0.0),
-            "k̂₀ must be nonzero with Re ≥ 0 and Im ≥ 0, got {k_root:?}"
-        );
-        assert!(!degrees.is_empty(), "no levels");
-        assert!(
-            m2l_degrees.len() == degrees.len()
-                && degrees.iter().zip(m2l_degrees).all(|(p, q)| q >= p),
-            "the M2L degrees {m2l_degrees:?} must be at least the degrees {degrees:?}, one per level"
-        );
-        let nlevels = degrees.len();
-        for mask in [choice.m2l_levels, choice.block_levels]
-            .into_iter()
-            .flatten()
-        {
-            assert_eq!(mask.len(), nlevels, "one entry per level in a level mask");
-        }
-        // Yukawa (Re k = 0): the real tables of `rcr`'s `_yukawa` forms.
-        let yukawa = k_root.re == 0.0;
-        let real_shifts = k_root.im == 0.0 || yukawa;
-        let k_hat = |l: usize| k_root * (0.5f64).powi(l as i32);
-
-        // The shifts' classes, from their integer directions (module documentation,
-        // "Shifts and their classes"). M2M's shift of octant o is −s_o; key 0 for z > 0.
-        let octants = core::array::from_fn(|o| {
-            let d = octant_direction(o).map(|s| -s);
-            (azimuth(d), usize::from(d[2] < 0))
-        });
-        let octant_angles: [(PolarKey, (T, T)); 2] = [[1, 1, 1], [1, 1, -1]].map(polar);
-        let mut m2l_angles: Vec<(PolarKey, (T, T))> = Vec::new();
-        let mut distances: Vec<i64> = Vec::new();
-        let offsets: Vec<OffsetKeys<T>> = m2l_offsets()
-            .iter()
-            .map(|&d| {
-                let (key, value) = polar(d);
-                let angle = find_or_push(&mut m2l_angles, (key, value), |a, b| a.0 == b.0);
-                let squared = d.iter().map(|x| x * x).sum();
-                let distance = find_or_push(&mut distances, squared, |a, b| a == b);
-                OffsetKeys {
-                    azimuth: azimuth(d),
-                    angle,
-                    distance,
-                }
-            })
-            .collect();
-        let (m2l_angle_keys, m2l_angles): (Vec<PolarKey>, Vec<(T, T)>) =
-            m2l_angles.into_iter().unzip();
-
-        // Which levels have what: M2L tables on levels ≥ 2 (all, or those named), M2L
-        // blocks from the finest level up wherever they fit in what is left of the budget
-        // (a level that does not fit is skipped, and a coarser one may still fit).
-        let has_m2l: Vec<bool> = (0..nlevels)
-            .map(|l| l >= 2 && choice.m2l_levels.is_none_or(|m| m[l]))
-            .collect();
-        let stored = block_selection(
-            m2l_degrees,
-            &has_m2l,
-            choice.block_levels,
-            m2l_angles.len(),
-            size_of::<T>(),
-            choice.block_budget,
-        );
-
-        // The parts, each a function of its own inputs (module documentation, "Parts").
-        let mut tasks: Vec<Task> = Vec::new();
-        for l in 0..nlevels {
-            if choice.translations && l + 1 < nlevels {
-                tasks.extend([
-                    Task::Up(l),
-                    Task::Down(l),
-                    Task::Pair(l, 0),
-                    Task::Pair(l, 1),
-                ]);
-            }
-            if has_m2l[l] {
-                tasks.extend((0..distances.len()).map(|d| Task::M2l(l, d)));
-            }
-            if stored[l] {
-                tasks.extend((0..m2l_angles.len()).map(|a| Task::Blocks(l, a)));
-            }
-        }
-        let part = |i: usize| -> Part<T> {
-            match tasks[i] {
-                Task::Up(l) => {
-                    let (p_parent, p_child) = (m2l_degrees[l], degrees[l + 1]);
-                    let child = Level::new(k_hat(l + 1), 1.0);
-                    let parent = Level::new(k_hat(l + 1), 2.0);
-                    let (sc, sp) = (child.scale(), parent.scale());
-                    let m2m = rcr::m2m_table(p_child, p_parent, &child);
-                    Part::Shift(Shift::new(
-                        p_child,
-                        p_parent,
-                        real_shifts,
-                        |m, n_out, n_in| {
-                            let e = m2m.get(m, n_out, n_in);
-                            if yukawa {
-                                // i^{n−n′} Ê (`rcr::m2m_yukawa`).
-                                let e = real_part_times_i_power(n_in as isize - n_out as isize, e);
-                                Complex::new(e * power_ratio(sc, n_in, sp, n_out), 0.0)
-                            } else {
-                                e * power_ratio(sc, n_in, sp, n_out)
-                            }
-                        },
-                    ))
-                }
-                Task::Down(l) => {
-                    let (p_parent, p_child) = (m2l_degrees[l], degrees[l + 1]);
-                    let child = Level::new(k_hat(l + 1), 1.0);
-                    let parent = Level::new(k_hat(l + 1), 2.0);
-                    let (sc, sp) = (child.scale(), parent.scale());
-                    let l2l = rcr::l2l_table(p_parent, p_child, &child);
-                    Part::Shift(Shift::new(
-                        p_parent,
-                        p_child,
-                        real_shifts,
-                        |m, n_out, n_in| {
-                            let e = l2l.get(m, n_out, n_in);
-                            // ½: the change of units from the parent's to the child's.
-                            if yukawa {
-                                // i^{n′−n} Ê (`rcr::l2l_yukawa`).
-                                let e = real_part_times_i_power(n_out as isize - n_in as isize, e);
-                                Complex::new(e * power_ratio(sc, n_out, sp, n_in) * 0.5, 0.0)
-                            } else {
-                                e * power_ratio(sc, n_out, sp, n_in) * 0.5
-                            }
-                        },
-                    ))
-                }
-                Task::Pair(l, key) => {
-                    let degree = m2l_degrees[l].max(degrees[l + 1]);
-                    let (c, s) = octant_angles[key].1;
-                    Part::Blocks(blocks(degree, c, s))
-                }
-                Task::M2l(l, d) => {
-                    let q = m2l_degrees[l];
-                    let level = Level::new(k_hat(l), 1.0);
-                    let (k, a, s) = (level.k(), level.circumradius(), level.scale());
-                    let beta = level.damping();
-                    // |t| = 2 |d| in the level's units.
-                    let t = 2.0 * (distances[d] as f64).sqrt();
-                    let table = CoaxialTable::m2l(k, t, a, s, q, q);
-                    if yukawa {
-                        // −i^{n+n′} Ê with 4πκ e^{2β − κ|t|} (`rcr::m2l_yukawa`).
-                        let kappa = k.im;
-                        let factor =
-                            4.0 * core::f64::consts::PI * kappa * (beta + beta - kappa * t).exp();
-                        Part::Shift(Shift::new(q, q, true, |m, n_out, n_in| {
-                            let e = real_part_times_i_power(
-                                (n_in + n_out) as isize,
-                                table.get(m, n_out, n_in),
-                            );
-                            Complex::new(-(e * factor), 0.0)
-                        }))
-                    } else {
-                        let factor = four_pi_ik(k) * (beta + beta - k.im * t).exp();
-                        Part::Shift(Shift::new(q, q, false, |m, n_out, n_in| {
-                            table.get(m, n_out, n_in) * factor
-                        }))
-                    }
-                }
-                Task::Blocks(l, a) => {
-                    let (c, s) = m2l_angles[a];
-                    Part::Blocks(blocks(m2l_degrees[l], c, s))
-                }
-            }
-        };
-        // Each part's key (the store's module documentation, "Keys"), and where it comes from:
-        // the store, or computed (each distinct key once with a store).
-        let keys: Vec<PartKey> = tasks
-            .iter()
-            .map(|&task| match task {
-                Task::Up(l) => PartKey::Up {
-                    k_hat: bits(k_hat(l + 1)),
-                    p_in: degrees[l + 1],
-                    p_out: m2l_degrees[l],
-                },
-                Task::Down(l) => PartKey::Down {
-                    k_hat: bits(k_hat(l + 1)),
-                    p_in: m2l_degrees[l],
-                    p_out: degrees[l + 1],
-                },
-                Task::Pair(l, key) => PartKey::Blocks {
-                    degree: m2l_degrees[l].max(degrees[l + 1]),
-                    polar: octant_angles[key].0,
-                },
-                Task::M2l(l, d) => PartKey::M2l {
-                    k_hat: bits(k_hat(l)),
-                    degree: m2l_degrees[l],
-                    distance: distances[d],
-                },
-                Task::Blocks(l, a) => PartKey::Blocks {
-                    degree: m2l_degrees[l],
-                    polar: m2l_angle_keys[a],
-                },
-            })
-            .collect();
-        let build = store.map(TableStore::begin);
-        let (sources, found, computed) = sources(&keys, store.zip(build));
-        let results = parts.map(computed.len(), &|j| {
-            let clock = Instant::now();
-            let part = match part(computed[j]) {
-                Part::Shift(shift) => Stored::Shift(Arc::new(shift)),
-                Part::Blocks(blocks) => Stored::Blocks(Arc::new(blocks)),
-            };
-            (part, clock.elapsed())
-        });
-        assert_eq!(
-            results.len(),
-            computed.len(),
-            "the map gives one result per part"
-        );
-        if let (Some(store), Some(build)) = (store, build) {
-            store.insert(
-                computed
-                    .iter()
-                    .zip(&results)
-                    .map(|(&i, (part, _))| (keys[i], part.clone())),
-                build,
-            );
-        }
-        let mut report = TableBuild {
-            levels: vec![LevelBuild::default(); nlevels],
-            store_bytes: store.map(TableStore::bytes),
-        };
-        let mut results = sources
-            .iter()
-            .zip(found)
-            .zip(&tasks)
-            .map(|((source, found), task)| {
-                let level = &mut report.levels[task.level()];
-                match *source {
-                    Source::Stored => {
-                        level.reused += 1;
-                        found.expect("a stored part")
-                    }
-                    Source::Computed(j) => {
-                        level.built += 1;
-                        level.seconds += results[j].1;
-                        results[j].0.clone()
-                    }
-                    Source::Same(j) => {
-                        level.reused += 1;
-                        results[j].0.clone()
-                    }
-                }
-            })
-            .collect::<Vec<_>>()
-            .into_iter();
-
-        // Put together in the parts' order.
-        let levels: Vec<LevelTables<T>> = (0..nlevels)
-            .map(|l| {
-                let (up, down, pair_blocks) = if choice.translations && l + 1 < nlevels {
-                    let up = results.next().map(Stored::shift);
-                    let down = results.next().map(Stored::shift);
-                    let pair =
-                        [(); 2].map(|()| results.next().map(Stored::blocks).unwrap_or_default());
-                    (up, down, pair)
-                } else {
-                    (None, None, Default::default())
-                };
-                let m2l = if has_m2l[l] {
-                    results
-                        .by_ref()
-                        .take(distances.len())
-                        .map(Stored::shift)
-                        .collect()
-                } else {
-                    Vec::new()
-                };
-                let m2l_blocks = stored[l].then(|| {
-                    results
-                        .by_ref()
-                        .take(m2l_angles.len())
-                        .map(Stored::blocks)
-                        .collect()
-                });
-                LevelTables {
-                    k_hat: k_hat(l),
-                    p: degrees[l],
-                    q: m2l_degrees[l],
-                    up,
-                    down,
-                    pair_blocks,
-                    m2l,
-                    m2l_blocks,
-                }
-            })
-            .collect();
-        assert!(results.next().is_none(), "every part is placed");
-
-        let mut tables = Self {
-            real_shifts,
-            yukawa,
-            translations: choice.translations,
-            p_max: m2l_degrees.iter().copied().max().unwrap_or(0),
-            levels,
-            octants,
-            offsets,
-            m2l_angles,
-            m2l_angle_keys,
-            report,
-        };
-        tables.count_bytes();
-        tables
+        let plan = BuildPlan::<T>::new(k_root, degrees, choice);
+        let all: Vec<usize> = (0..plan.tasks.len()).collect();
+        let (values, report) = plan.compute(&all, parts, store);
+        let values = values.into_iter().map(Value::from).collect();
+        plan.assemble(values, report)
     }
 
-    /// Sets the report's bytes per level from the tables.
+    /// The values of each part of the build of `choice` (Helmholtz CH8.0c3; module
+    /// documentation, "Parts" and "Held values"), in the build's order of its parts: per level
+    /// from the coarsest, its pair's M2M and L2L steps (each its real parts, then its imaginary
+    /// parts where complex) and its two octant block sets (where `choice` builds the
+    /// translations and the level has a child level), its M2L steps by distance key, then its
+    /// stored M2L block sets by polar-angle key. A function of the inputs alone, cheap (no part
+    /// is computed): the layout of [`build_share`](Self::build_share)'s values and of
+    /// [`from_shared`](Self::from_shared)'s.
+    ///
+    /// # Panics
+    ///
+    /// As [`build_by`](Self::build_by)'s checks of its inputs.
+    pub fn part_lens(
+        k_root: Complex<f64>,
+        degrees: &[usize],
+        choice: &TableChoice<'_>,
+    ) -> Vec<usize> {
+        let plan = BuildPlan::<T>::new(k_root, degrees, choice);
+        (0..plan.tasks.len()).map(|i| plan.len(i)).collect()
+    }
+
+    /// The parts that `share` names (indices into [`part_lens`](Self::part_lens), strictly
+    /// increasing) of the build of `choice`, computed by `parts` and, with a `store`, taken from
+    /// it where it holds them and put into it where computed, as [`build_in`](Self::build_in)
+    /// does (Helmholtz CH8.0c3): each part's values in `part_lens`' layout, in `share`'s order,
+    /// bit for bit the values of that part in [`build_by`](Self::build_by)'s tables (each part
+    /// is a function of its key alone); and the report of these parts (per level the parts
+    /// computed and reused, their thread-seconds and the share's bytes; the store's bytes
+    /// after it). A node's ranks each build a share of one build this way, and the tables are
+    /// then made from the values once per node ([`from_shared`](Self::from_shared)).
+    ///
+    /// # Panics
+    ///
+    /// As [`build_by`](Self::build_by), and unless `share` is strictly increasing and below the
+    /// number of parts.
+    pub fn build_share(
+        k_root: Complex<f64>,
+        degrees: &[usize],
+        choice: &TableChoice<'_>,
+        share: &[usize],
+        parts: &impl Parts,
+        store: Option<&TableStore<T>>,
+    ) -> (Vec<SharedValues<T>>, TableBuild) {
+        let plan = BuildPlan::<T>::new(k_root, degrees, choice);
+        assert!(
+            share.windows(2).all(|w| w[0] < w[1])
+                && share.last().is_none_or(|&i| i < plan.tasks.len()),
+            "a share of {} parts must be strictly increasing indices below it, got {share:?}",
+            plan.tasks.len()
+        );
+        let (values, mut report) = plan.compute(share, parts, store);
+        let values: Vec<SharedValues<T>> = values
+            .into_iter()
+            .map(|part| match Value::from(part) {
+                Value::Shift(shift) => shift.values.clone(),
+                Value::Blocks(blocks) => blocks,
+            })
+            .collect();
+        for (&i, values) in share.iter().zip(&values) {
+            report.levels[plan.tasks[i].level()].bytes += values.len() * size_of::<T>();
+        }
+        (values, report)
+    }
+
+    /// The tables of the build of `choice` from `values`, one per part in
+    /// [`part_lens`](Self::part_lens)' layout, owned or held by a caller (Helmholtz CH8.0c3;
+    /// module documentation, "Held values"), with `report` as their
+    /// [`build_report`](Self::build_report) but for its bytes per level, which become
+    /// [`level_bytes_on_rank`](Self::level_bytes_on_rank). Every application reads the values
+    /// as a built table reads its own, so with the values of [`build_by`](Self::build_by)'s
+    /// parts (in any holder) the tables are `build_by`'s bit for bit, every application.
+    ///
+    /// # Panics
+    ///
+    /// As [`build_by`](Self::build_by)'s checks of its inputs, and unless there is one value
+    /// run per part, each of its part's length, and `report` has one entry per level.
+    pub fn from_shared(
+        k_root: Complex<f64>,
+        degrees: &[usize],
+        choice: &TableChoice<'_>,
+        values: Vec<SharedValues<T>>,
+        report: TableBuild,
+    ) -> Self {
+        let plan = BuildPlan::<T>::new(k_root, degrees, choice);
+        assert_eq!(
+            values.len(),
+            plan.tasks.len(),
+            "one run of values per part: {} runs, {} parts",
+            values.len(),
+            plan.tasks.len()
+        );
+        assert_eq!(
+            report.levels.len(),
+            degrees.len(),
+            "one report entry per level"
+        );
+        let values = values
+            .into_iter()
+            .enumerate()
+            .map(|(i, values)| match plan.shape(i) {
+                Shape::Shift(p_in, p_out, real) => {
+                    Value::Shift(Arc::new(Shift::from_values(p_in, p_out, real, values)))
+                }
+                Shape::Blocks(degree) => {
+                    let want = compact_blocks_len(degree);
+                    assert_eq!(
+                        values.len(),
+                        want,
+                        "the y-blocks of degree {degree} (part {i}): {} values, {want} expected",
+                        values.len()
+                    );
+                    Value::Blocks(values)
+                }
+            })
+            .collect();
+        plan.assemble(values, report)
+    }
+
+    /// Whether a caller holds any of the tables' values ([`from_shared`](Self::from_shared) with
+    /// held values; Helmholtz CH8.0c3).
+    pub fn is_held(&self) -> bool {
+        self.levels.iter().any(|l| {
+            l.up.iter()
+                .chain(&l.down)
+                .chain(&l.m2l)
+                .any(|s| s.values.is_held())
+                || l.pair_blocks.iter().any(SharedValues::is_held)
+                || l.m2l_blocks.iter().flatten().any(SharedValues::is_held)
+        })
+    }
+
+    /// Sets the report's bytes per level from the tables: the bytes this process allocated
+    /// (all of them where the tables own their values, Helmholtz CH8.0c3).
     fn count_bytes(&mut self) {
         for l in 0..self.nlevels() {
-            self.report.levels[l].bytes = self.level_bytes(l);
+            self.report.levels[l].bytes = self.level_bytes_on_rank(l);
         }
     }
 
@@ -1000,7 +1290,7 @@ impl<T: RealScalar> HelmholtzTables<T> {
                         results[j].0.clone()
                     }
                 };
-                part.blocks()
+                SharedValues::owned(part.blocks())
             })
             .collect::<Vec<_>>()
             .into_iter();
@@ -1100,11 +1390,12 @@ impl<T: RealScalar> HelmholtzTables<T> {
     }
 
     /// The bytes of `level`'s tables: the M2M, L2L and octant blocks of the pair of levels
-    /// below it, its M2L tables and its stored M2L blocks (Helmholtz CH2.2a).
+    /// below it, its M2L tables and its stored M2L blocks (Helmholtz CH2.2a); the same on
+    /// every rank, whoever allocated the values.
     pub fn level_bytes(&self, level: usize) -> usize {
         let l = &self.levels[level];
         let shifts = l.up.iter().chain(&l.down).chain(&l.m2l);
-        let values = shifts.map(|s| s.re.len() + s.im.len()).sum::<usize>()
+        let values = shifts.map(|s| s.values.len()).sum::<usize>()
             + l.pair_blocks.iter().map(|b| b.len()).sum::<usize>()
             + l.m2l_blocks
                 .iter()
@@ -1114,9 +1405,39 @@ impl<T: RealScalar> HelmholtzTables<T> {
         values * size_of::<T>()
     }
 
+    /// The bytes of `level`'s tables that this process allocated (Helmholtz CH8.0c3): its
+    /// [`level_bytes`](Self::level_bytes) where the tables own their values, and for values a
+    /// caller holds ([`from_shared`](Self::from_shared)) the holder's
+    /// `ValuesHolder::bytes_on_rank`.
+    pub fn level_bytes_on_rank(&self, level: usize) -> usize {
+        let l = &self.levels[level];
+        let shifts = l.up.iter().chain(&l.down).chain(&l.m2l);
+        shifts.map(|s| s.values.bytes_on_rank()).sum::<usize>()
+            + l.pair_blocks
+                .iter()
+                .map(SharedValues::bytes_on_rank)
+                .sum::<usize>()
+            + l.m2l_blocks
+                .iter()
+                .flatten()
+                .map(SharedValues::bytes_on_rank)
+                .sum::<usize>()
+    }
+
+    /// The bytes of the tables that this process allocated over every level
+    /// ([`level_bytes_on_rank`](Self::level_bytes_on_rank)).
+    pub fn bytes_on_rank(&self) -> usize {
+        (0..self.nlevels())
+            .map(|l| self.level_bytes_on_rank(l))
+            .sum()
+    }
+
     /// The build of these tables per level (Helmholtz CH2.2a; [`TableBuild`]): the parts each
-    /// level's tables hold, computed or reused, their time, and the level's bytes, with what
-    /// [`set_m2l_blocks`](Self::set_m2l_blocks) added since.
+    /// level's tables hold, computed or reused, their time, and the level's bytes this process
+    /// allocated ([`level_bytes_on_rank`](Self::level_bytes_on_rank)), with what
+    /// [`set_m2l_blocks`](Self::set_m2l_blocks) added since. Tables made by
+    /// [`from_shared`](Self::from_shared) report the counts their caller passed (a node's rank: its
+    /// share) with these bytes (Helmholtz CH8.0c3).
     pub fn build_report(&self) -> &TableBuild {
         &self.report
     }
@@ -1349,7 +1670,9 @@ impl<T: RealScalar> HelmholtzTables<T> {
         step3: Step3,
         scratch: &mut HelmholtzScratch<T>,
     ) {
-        let real = shift.im.is_empty();
+        // The coefficients' slices, taken once per call (Helmholtz CH8.0c3).
+        let (shift_re, shift_im) = shift.parts();
+        let real = shift_im.is_empty();
         assert!(
             matches!(in_planes, 1 | 2)
                 && (if real {
@@ -1424,14 +1747,14 @@ impl<T: RealScalar> HelmholtzTables<T> {
                             for plane in 0..in_planes {
                                 let x = &rotated[plane * len_in..(plane + 1) * len_in];
                                 let mut sum = T::zero();
-                                for (&e, i_in) in shift.re[row.clone()].iter().zip(terms.clone()) {
+                                for (&e, i_in) in shift_re[row.clone()].iter().zip(terms.clone()) {
                                     sum = sum + e * x[i_in];
                                 }
                                 shifted[plane * len_out + i_out] = sum;
                             }
                         } else {
                             let mut sum = Complex::new(T::zero(), T::zero());
-                            let entries = shift.re[row.clone()].iter().zip(&shift.im[row.clone()]);
+                            let entries = shift_re[row.clone()].iter().zip(&shift_im[row.clone()]);
                             for ((&re, &im), i_in) in entries.zip(terms) {
                                 let c = if in_planes == 2 {
                                     Complex::new(rotated[i_in], rotated[len_in + i_in])
@@ -1477,11 +1800,9 @@ impl<T: RealScalar> Shift<T> {
         real: bool,
         entry: impl Fn(usize, usize, usize) -> Complex<f64>,
     ) -> Self {
-        let orders = p_in.min(p_out) + 1;
-        let mut starts = Vec::with_capacity(orders);
+        let starts = Self::starts(p_in, p_out);
         let (mut re, mut im) = (Vec::new(), Vec::new());
-        for m in 0..orders {
-            starts.push(re.len());
+        for m in 0..starts.len() {
             for n_out in m..=p_out {
                 for n_in in m..=p_in {
                     let e = entry(m, n_out, n_in);
@@ -1497,13 +1818,66 @@ impl<T: RealScalar> Shift<T> {
                 }
             }
         }
+        let entries = re.len();
+        re.extend(im);
         Self {
             p_in,
             p_out,
             starts,
-            re,
-            im,
+            values: SharedValues::owned(Arc::new(re)),
+            entries,
         }
+    }
+
+    /// The start of each order's block from p_in to p_out.
+    fn starts(p_in: usize, p_out: usize) -> Vec<usize> {
+        let mut at = 0;
+        (0..=p_in.min(p_out))
+            .map(|m| {
+                let start = at;
+                at += (p_out + 1 - m) * (p_in + 1 - m);
+                start
+            })
+            .collect()
+    }
+
+    /// The values of the step from p_in to p_out, real or complex: the entries of one part
+    /// times the parts (Helmholtz CH8.0c3).
+    fn len(p_in: usize, p_out: usize, real: bool) -> usize {
+        let entries: usize = (0..=p_in.min(p_out))
+            .map(|m| (p_out + 1 - m) * (p_in + 1 - m))
+            .sum();
+        if real { entries } else { 2 * entries }
+    }
+
+    /// The step from p_in to p_out over `values` held for it, the real parts then the
+    /// imaginary parts as [`new`](Self::new) lays them out (Helmholtz CH8.0c3).
+    ///
+    /// # Panics
+    ///
+    /// Unless `values` holds [`len`](Self::len) values.
+    fn from_values(p_in: usize, p_out: usize, real: bool, values: SharedValues<T>) -> Self {
+        let want = Self::len(p_in, p_out, real);
+        assert_eq!(
+            values.len(),
+            want,
+            "a coaxial step from degree {p_in} to {p_out}: {} values, {want} expected",
+            values.len()
+        );
+        let entries = if real { want } else { want / 2 };
+        Self {
+            p_in,
+            p_out,
+            starts: Self::starts(p_in, p_out),
+            values,
+            entries,
+        }
+    }
+
+    /// The real parts and the imaginary parts (empty for a real step).
+    #[inline]
+    fn parts(&self) -> (&[T], &[T]) {
+        self.values.split_at(self.entries)
     }
 
     /// The entries of order m and output degree n′ ≥ m, over n = m..=p_in.
