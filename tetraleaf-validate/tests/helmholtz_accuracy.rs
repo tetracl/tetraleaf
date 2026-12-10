@@ -1226,6 +1226,11 @@ fn check_node_tables(world: &SimpleCommunicator) {
         row_node.diagonal_bytes_on_rank,
         row_rank.diagonal_table_bytes
     );
+    // The RCR tables per node (Helmholtz CH8.0c3): their bytes per level, the largest rank's (the
+    // node's one copy, on its leader), as per rank.
+    let rcr = |row: &Row| -> Vec<usize> { row.table_levels.iter().map(|t| t.bytes).collect() };
+    assert!(rcr(&row_rank).iter().sum::<usize>() > 0, "RCR tables");
+    assert_eq!(rcr(&row_node), rcr(&row_rank));
     // The source signatures per node (Helmholtz CH8.0c2a): the node's buffer and its segments
     // reported, none per rank nor under `signatures_per_rank`, the same checksum under each.
     assert!(!defaults.signatures_per_rank && !per_rank.signatures_per_rank);

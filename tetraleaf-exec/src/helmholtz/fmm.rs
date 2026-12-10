@@ -87,8 +87,11 @@
 //! of the node reads, and a level's conversions and the node's signatures count together against the
 //! `diagonal_budget` undivided, the rank's own scratch against its share; every level call of a
 //! level with the form is then collective over the node (two barriers). The waves and RCR budgets
-//! bound each rank's own buffers and stay divided. The exponential M2L's tables (a few MB a level)
-//! and the RCR tables stay per rank (CH8.0c3).
+//! bound each rank's own buffers and stay divided. The RCR tables (M2M, L2L, the octant y-blocks,
+//! the M2L coaxial tables and the stored M2L y-blocks) are one copy per node too (Helmholtz CH8.0c3),
+//! built by the node's ranks each a share of their parts; the `block_budget` then bounds the node's
+//! one copy of the stored M2L blocks (the same levels as per rank: it was never divided). The
+//! exponential M2L's tables (a few MB a level) stay per rank.
 //! Dropping the [`HelmholtzFmm`] is then collective over the node, on the thread that calls MPI,
 //! and must come before the MPI universe's drop (`MPI_Finalize` with it alive aborts the process).
 //!
@@ -803,7 +806,8 @@ impl HelmholtzFmmBuilder {
     /// module documentation, "Tables per node"): every rank's own copy, or under
     /// [`NodeTables::PerNode`] one copy per node that every rank of the node reads, with the dense
     /// budget counted once per node; the same for the diagonal form's tables, whose conversions are
-    /// then counted once per node in its scratch check (Helmholtz CH8.0c1). The output is bit for
+    /// then counted once per node in its scratch check (Helmholtz CH8.0c1), and for the RCR tables
+    /// (Helmholtz CH8.0c3). The output is bit for
     /// bit the per-rank tables' of the same levels. Under `PerNode` the [`HelmholtzFmm`]'s drop is
     /// collective over the node: drop it on every rank at the same point, on the thread that calls
     /// MPI, and before the MPI universe.

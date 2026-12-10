@@ -1,6 +1,7 @@
 //! The values a matrix M2L family's level holds, owned or held for the table by its caller
 //! (Helmholtz CH8.0b; `docs/design/node-tables.md` §5), and since Helmholtz CH8.0c1 the diagonal
-//! form's tables' too.
+//! form's tables' too, since Helmholtz CH8.0c3 each part of the RCR tables
+//! ([`HelmholtzTables`](super::HelmholtzTables), "Held values").
 //!
 //! [`DenseM2l`](super::dense::DenseM2l), [`BatchedM2l`](super::batched::BatchedM2l) and
 //! [`ClassM2l`](super::classes::ClassM2l) hold each level's matrices, the diagonal form's
@@ -34,7 +35,8 @@ pub trait ValuesHolder<T>: Send + Sync {
     fn bytes_on_rank(&self) -> usize;
 }
 
-/// The values of one level of a matrix M2L family: owned, or held by a caller's [`ValuesHolder`]
+/// The values of one level of a matrix M2L family (or one class of the diagonal form, one part of the
+/// RCR tables): owned, or held by a caller's [`ValuesHolder`]
 /// (module documentation). Its `Debug` text is the slice's, as a `Vec`'s.
 pub struct SharedValues<T: 'static>(Repr<T>);
 
