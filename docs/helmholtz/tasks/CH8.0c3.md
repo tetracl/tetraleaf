@@ -167,8 +167,38 @@ either kD is flagged in the PR and as an Also on CH8.0d (the window's pages sit 
 - Speed of the RCR level calls: the slices taken once per call; the per-node tables are read from the leader's pages
   (measured above, the decision CH8.0d's).
 
+## As built (where the plan changed)
+- No operator accessor `rcr_bytes_on_rank`: the bytes through `HelmholtzOperator::tables()` (`bytes`, `bytes_on_rank`).
+- The part count at kD = 1000 is 28, not the plan's first estimate of about 114 (no M2L tables under the defaults: the
+  form takes every offset of its levels); corrected above.
+- The self-review (a subagent, on the plan, proposal §2 and the branch): nothing blocking in the library. Fixed: the store
+  check required every rank to compute an RCR part (at 2 × 40 the diagonal case has 12 parts for 40 ranks, so it would
+  have failed; now the node's sum, the first correctness job 690212 cancelled before it ran); the setter after a
+  per-node build had no test (`check_private_rebuild` added); stale docs (`table_build`, `build_report`,
+  `LevelBuild::bytes`, `shared`'s module docs, `select_tables_on`, `build_tables_on_node`, `NodeTables::PerNode`); the
+  tables tests gained each part alone, an out-of-range share and a narrower panic message; the tables script survives a
+  failed launch. Left: `check_node_tables` discriminates only at more than one rank (CI runs it at one; `helmholtz_node`
+  covers several).
+- The runs gained `rankmax-1000` (job 690229): per rank under the defaults kD = 1000 runs levels 2–3 on RCR (the
+  signature budget per rank, CH8.0c2a), so its checksum differs from per node's; with `--diagonal-budget max` the
+  per-rank run takes the per-node levels and its checksum equals per node's and 1 × 40's. The plan's reading ("the
+  checksums equal across rank, node and 1 × 40") holds at the same levels.
+- `helmholtz_node`'s debug time at one rank, opt-level 0: 193.8 s on the M6 at load 17–21 (CH8.0c2b: 126.2 s at load
+  3–4); CHA.16's line updated.
+
+## Results
+Report `tetraleaf-validate/results/helmholtz-ch8-0c3.md`.
+- Bit for bit: `rcr_shared.rs` (held, shares, each part alone, a store); `print_the_hashes` the same before and after;
+  `helmholtz_node` at 1, 2, 4, 6 ranks on the M6 and 2 × 40 on Kathleen (job 690215, node-c11a-[098,100]); mutation (the
+  leader copying from its own segment) failed both ranks at 2.
+- Bytes at 40 × 1 (job 690211, node-c11a-137; W1, 10⁻⁶): per node 57.4 MB at kD = 500 and 363.5 MB at kD = 1000 against
+  2.30 and 14.5 GB of private copies (the latter at the same levels, job 690229; 67.3 GB per rank under the defaults,
+  where levels 2–3 run RCR); 23 MB against 0.92 GB under Rotation at kD = 100.
+- Build: "RCR tables s" 0.148 against 0.240 s (kD = 500) and 1.038 against 1.708 s (kD = 1000, same levels). Evaluation:
+  per node no slower anywhere (kD = 100 Rotation 0.26 s both).
+
 ## Pending runs
-(filled in step 6)
+None.
 
 ## Open questions
-None at the plan.
+None.
