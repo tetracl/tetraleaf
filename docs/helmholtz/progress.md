@@ -7519,3 +7519,25 @@ request, using this template:
 - Follow-ups: an Also on CH8.0d (the tables twice per node while the windows fill; each rank's store keeps its share).
   The debug time of `helmholtz_node` (126 s at opt-level 0): CHA.16, off the list.
 
+
+## 2026-12-10: CHA.7b The Helmholtz FMM routes by node
+- Done: CHA.7 split into CHA.7b–f (the user: "b–f as proposed (Recommended)"; CH8.1 needs CHA.7b–e). The Helmholtz FMM's
+  evaluator built by `Evaluator::with_routing` with `HelmholtzFmmBuilder::multipole_routing` (default the tree with
+  `TREE_FAN_OUT`, as Laplace's; `Direct` the oracle) and the node of step 1's `split_shared` (the world rank of the
+  node's first rank, as Laplace's; before, `Evaluator::new` took every rank as its own node). `HelmholtzFmm::
+  multipole_routing`, `exchange_traffic` (`Fmm::exchange_traffic`'s body moved into one crate-private generic function:
+  the user, "Share Fmm's body (Recommended)"), the doc-hidden `multipole_node`. Record `docs/helmholtz/tasks/CHA.7b.md`.
+- Tests: `helmholtz_fmm`'s `check_routing` (the cube kD = 1 and the sphere, 8 points per leaf): `Tree { fan_out: 2 }`, the
+  default and `Direct` bit for bit, the narrow tree's the one-rank FMM's, the routing and the node as built, the fan-out
+  bound, forwarding asserted at 4–8 ranks, a fan-out of 1 refused on every rank. The M6 at 1, 2, 4, 6 ranks (121–386
+  chunks forwarded at 4–6); Kathleen 2 × 40 (job 690253, node-c11a-[061,078]): passed, nodes 0 and 40. Mutation (the
+  node as the own rank): failed on both ranks.
+- Checks: the M6: fmt; Clippy default, `--examples`, workspace all targets; docs `-D warnings`; at opt-level 1
+  `cargo test` (1,611 passed) and `--workspace` (1,655); `run-mpi-tests.sh` at 2 and 4 ranks, all 17 passed. Debug time of
+  `helmholtz_fmm` at one rank, opt-level 0: 281.6 s against 259.7 s without the new check (+8 %). Self-review by a
+  subagent: nothing blocking; six nits taken (the node made testable among them). Nothing pending.
+- Decisions: the split and the shared `exchange_traffic` (the user, 2026-12-10); no question for sign-off.
+- Laplace: `fmm.rs` changed by the move of `Fmm::exchange_traffic`'s body only (a report function, no evaluation code;
+  no D9 runs, the user); `mpi_exec`'s **multipole routing**, which asserts on its values, passed at 2 and 4 ranks.
+- Follow-ups: CHA.7c–f in the roadmap (the split); a harness `--routing` left to CH8.2's scaling runs, where they report
+  the traffic.

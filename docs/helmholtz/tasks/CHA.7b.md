@@ -79,8 +79,27 @@ split decides the first hops. Decides acceptance at 2 × 40. Correctness only, n
   real one. The output is the same bits; the first hops' messages change on several nodes.
 
 ## Pending runs
-- Kathleen job 690236, 2 × 40 (`test`): `tools/kathleen/submit.sh --qos=test --nodes=2
-  --export=ALL,MPI_TESTS_ONLY=helmholtz_fmm -- mpi.sbatch 80`; decides the acceptance at 2 × 40.
+None. Kathleen job 690236 was cancelled while queued (the node assertion added after the self-review), and replaced by
+690253.
+
+## Results
+- The M6 (opt-level 1, load 2–17 from other work): `helmholtz_fmm` at 1, 2, 4 and 6 ranks passed; the narrow tree
+  forwarded 121 and 386 chunks on the cube, 24 and 36 on the sphere at 4 and 6 ranks (0 at 1 and 2: no box with three
+  readers). Mutation: the node id set to the own rank (the code before CHA.7b), `check_routing` failed on both ranks
+  at 2 ranks ("reported … on node 1, the split's 0").
+- Kathleen job 690253, 2 × 40 (`test`, node-c11a-[061,078]): `helmholtz_fmm` at 80 ranks passed in 490 s (debug build,
+  as CI): the three routings bit for bit and the narrow tree's the one-rank FMM's, the node of each rank its split's
+  (0 and 40); the narrow tree forwarded 2 chunks on the sphere, 0 on the cube (about 19 points a rank).
+- `/verify` on the M6: fmt; Clippy default, `--examples`, workspace all targets; docs `-D warnings`; at opt-level 1
+  `cargo test` (1,611 passed) and `--workspace` (1,655); `run-mpi-tests.sh` at 2 and 4 ranks, all 17 executables passed
+  (`mpi_exec`'s **multipole routing** among them: Laplace's `exchange_traffic` asserted as before). After the
+  self-review's change: Clippy and docs of tetraleaf-exec, `helmholtz_fmm` at 1, 2, 4, 6 ranks again.
+- Debug time of `helmholtz_fmm` at one rank, opt-level 0 (load 2–8): 281.6 s, against 259.7 s with the two
+  `check_routing` calls left out (+22 s, +8 %). Over the crate's minute as before (CLAUDE.md records the family's
+  times at CHA.8a at opt-level 1 only).
+- Self-review (a subagent): nothing blocking; six nits, all taken: the node now checked (finding 1, the doc-hidden
+  `HelmholtzFmm::multipole_node`), "forwarding reported at 80" in the *Done when*, the runs recorded here, the
+  CLAUDE.md line named, the plan's "Several ranks" dropped, the test's doc rewrapped.
 
 ## Open questions
 (none)
