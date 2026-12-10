@@ -11,7 +11,8 @@ the parts built and reused (the largest rank's), the node's bytes (the sum times
 sum under `node`), the build's seconds and its "RCR tables" part (table "Build", the slowest rank's), the
 evaluation's seconds and the checksum. Then per kD: the median "RCR tables" and evaluation seconds of each
 stage over the passes with their spread (max − min), per node over per rank, and the check that every run of
-a kD gives the same checksum. Exits 1 if checksums of a kD differ.
+a kD at the same levels gives the same checksum (at kD = 1000 `rank` runs levels 2–3 on RCR, CH8.0c2a, and is
+left out; `rankmax` holds node's levels). Exits 1 if they differ.
 Python 3.9 standard library only; on `tools/helmholtz/common.py` (CHA.10a).
 """
 
@@ -68,7 +69,7 @@ def main(dirs):
                 built = sum(b for _, _, b, _ in rows)
                 reused = sum(u for _, _, _, u in rows)
                 ranks = int(r["ranks × threads"].split("×")[0])
-                per_node = total * (ranks if stage.endswith("rank") else 1) / 1e3
+                per_node = total * (ranks if stage.startswith(("rank", "rotrank")) else 1) / 1e3
                 by_level = ", ".join(f"{lvl}:{mb:.1f}" for lvl, mb, _, _ in rows if mb > 0)
                 print(
                     f"| {name} | {stage} | {r['ranks × threads']} | {kd} | {by_level or '–'} | {total:.1f} "
@@ -102,10 +103,16 @@ def main(dirs):
                     f"{node} ÷ {rank}: RCR tables {medians[node][0] / max(medians[rank][0], 1e-9):.2f}×, "
                     f"evaluate {medians[node][1] / medians[rank][1]:.3f}×"
                 )
-        sums = {c for v in stages.values() for _, _, c in v}
+        # Every stage at the same levels gives one checksum: `rank` at kD = 1000 runs levels 2–3 on RCR
+        # (the signature budget per rank, CH8.0c2a), so it is set apart; `rankmax` holds the levels.
+        same_levels = {s: v for s, v in stages.items() if not (kd == "1000" and s == "rank")}
+        sums = {c for v in same_levels.values() for _, _, c in v}
         same = len(sums) == 1
         ok &= same
-        notes.append(f"checksums {'agree' if same else 'DIFFER'}")
+        notes.append(
+            f"checksums at the same levels ({', '.join(sorted(same_levels))}) "
+            f"{'agree' if same else 'DIFFER'}"
+        )
         print(f"- kD {kd}: {'; '.join(notes)}")
     return 0 if ok else 1
 

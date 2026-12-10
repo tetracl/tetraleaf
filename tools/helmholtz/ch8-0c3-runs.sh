@@ -14,6 +14,8 @@
 #                   `--node-tables rank`: every rank its own RCR tables
 #   node-<kd>       as rank-<kd> with `--node-tables node`: the RCR tables once per node (CH8.0c3)
 #   ref-<kd>        as node-<kd>, for 1 × 40 (one rank per node, 40 threads: the checksum)
+#   rankmax-1000    as rank-1000 with `--diagonal-budget max`: per rank at the levels of node-1000 (the default
+#                   budget per rank sends levels 2–3 to RCR, CH8.0c2a), for the bytes and the checksum
 #   rotrank-100     W1 at kD = 100, `--m2l rotation --diagonal off` (every level from 2 RCR, its M2L blocks
 #                   stored within the block budget), `--node-tables rank`
 #   rotnode-100     as rotrank-100 with `--node-tables node`
@@ -76,7 +78,7 @@ for stage in "$@"; do
     kd=${stage#*-}
     kind=${stage%-*}
     case $kind-$kd in
-        rank-500 | rank-1000 | node-500 | node-1000 | ref-500 | ref-1000) ;;
+        rank-500 | rank-1000 | node-500 | node-1000 | ref-500 | ref-1000 | rankmax-1000) ;;
         rotrank-100 | rotnode-100 | rotref-100) ;;
         *)
             echo "unknown stage $stage" >&2
@@ -87,6 +89,7 @@ for stage in "$@"; do
     CASE=($(case_of "$kd"))
     case $kind in
         rank) record "$stage" "${CASE[@]}" "${DEFAULTS[@]}" --node-tables rank ;;
+        rankmax) record "$stage" "${CASE[@]}" "${DEFAULTS[@]}" --node-tables rank --diagonal-budget max ;;
         node | ref) record "$stage" "${CASE[@]}" "${DEFAULTS[@]}" --node-tables node ;;
         rotrank) record "$stage" "${CASE[@]}" --m2l rotation --diagonal off --node-tables rank ;;
         rotnode | rotref) record "$stage" "${CASE[@]}" --m2l rotation --diagonal off --node-tables node ;;
