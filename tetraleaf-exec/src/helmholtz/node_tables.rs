@@ -11,11 +11,30 @@
 //! inputs), so the outputs are those of private tables bit for bit (`docs/design/node-tables.md` §6).
 //!
 //! The diagonal form's tables (Helmholtz CH8.0c1, [`diagonal_per_node`]) the same way: every rank
-//! chooses the levels and their classes alike (`diagonal::choose`, from agreed inputs), the leader
-//! builds the chosen levels, one window of complex values holds every level's classes' transfer
-//! functions and one of real values the distinct conversions (by degree and power scale), and every
-//! rank makes its levels from them (`DiagonalM2l::from_shared`, `Conversions::from_shared`), with the
+//! chooses the levels and their classes alike (`diagonal::choose`, from agreed inputs), the node's
+//! ranks build the chosen levels (each a share since CH8.0c2b, "The parallel fill"), one window of
+//! complex values holds every level's classes' transfer functions and one of real values the distinct
+//! conversions (by degree and power scale), and every rank makes its levels from them (`DiagonalM2l::from_shared`, `Conversions::from_shared`), with the
 //! φ step's plans its own.
+//!
+//! # The parallel fill
+//!
+//! Since Helmholtz CH8.0c2b the diagonal form's tables are built by every rank of the node, each a
+//! share, not by the leader alone (which stays a measurement setting, `DiagonalSettings`'
+//! `tables_by_leader`: CH8.0c1's fill, unchanged). A unit is one chosen level's class (its transfer
+//! functions: the class built alone by `DiagonalM2l::build_by`, or `build_in` with the rank's table
+//! store, is the full build's class bit for bit, since each part of the build is a function of its key
+//! alone) or one distinct conversion. [`assign_units`] gives each unit an owner (longest first, to the
+//! least loaded rank, by values), a function of the agreed choice and the node's size, so every rank
+//! assigns alike. Each rank builds its units on its pool, checks them (agreed over the node, before any
+//! buffer or window), and writes them in unit order into its segment of one `tetraleaf_node::NodeBuffer`
+//! of complex values (the classes) and one of real values (the conversions); then the two windows of
+//! CH8.0c1's layout are made, the leader copying every unit from its owner's segment, and the buffers
+//! are dropped. So the tables live, and are read, exactly as under the leader's fill, and the outputs
+//! are its bits. The node holds the tables twice while the windows are filled (the buffers and the
+//! windows); the ranks' own copies are dropped before. With a store, each rank's store holds its share.
+//! The level reports count this rank's units (a conversion on its key's first level), so their sum
+//! over the node is every class once and every distinct conversion once.
 //!
 //! # Collectives
 //!
@@ -27,6 +46,10 @@
 //! once more before the window and panics on every rank alike if they differ. A table holds its
 //! window's values through an owned read guard (`tetraleaf_node::SharedRead`) for its whole life, so a
 //! `MPI_Finalize` with such an operator alive aborts the process: drop the FMM before the universe.
+//! The parallel fill's two buffers (below) are made, written once and dropped inside
+//! [`diagonal_per_node`], in the same order on every rank of the node, and each rank's build of its
+//! share runs before them and must not panic (its inputs are agreed; its lengths are checked and
+//! agreed before the first buffer).
 //!
 //! # Element types
 //!

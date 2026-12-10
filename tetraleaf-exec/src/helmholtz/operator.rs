@@ -1698,8 +1698,9 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
     /// As [`build_tables`](Self::build_tables), with the tables of the matrix M2L families (Dense,
     /// Batched, Classes; Helmholtz CH8.0b) and of the diagonal form (its transfer functions and
     /// conversions; Helmholtz CH8.0c1) one copy per node (`NodeTables::PerNode`): `node`'s leader
-    /// builds them, in one window of MPI's shared memory per family (two for the diagonal form), and
-    /// every rank of the node reads them. The tables are the private build's bit for bit, so is every output. Collective over
+    /// builds them (the diagonal form's every rank of the node a share, Helmholtz CH8.0c2b, unless
+    /// [`with_diagonal_tables_by_leader`](Self::with_diagonal_tables_by_leader)), in one window of MPI's
+    /// shared memory per family (two for the diagonal form), and every rank of the node reads them. The tables are the private build's bit for bit, so is every output. Collective over
     /// `node`: every rank of the node calls it with the same settings. The operator's drop is then
     /// collective over the node too (it frees the windows), on the thread that calls MPI; drop it
     /// before the MPI universe (with the operator alive, `MPI_Finalize` aborts the process). A
@@ -3312,7 +3313,10 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
     /// level's tables' bytes; nothing on the other levels; and the store's bytes after the
     /// form's builds (before the RCR tables', inside the operator's store build and so before its
     /// eviction: [`table_store_bytes`](Self::table_store_bytes)). Of the last choice of the
-    /// tables; this rank's.
+    /// tables; this rank's. Under [`build_tables_on_node`](Self::build_tables_on_node) the parts this
+    /// rank built of the node's tables (Helmholtz CH8.0c2b: its share, each distinct conversion on the
+    /// first level of its key; under the leader's fill all on the leader, none elsewhere) and its
+    /// share's bytes.
     pub fn diagonal_table_build(&self) -> &TableBuild {
         &self.kernel.diagonal_report
     }
