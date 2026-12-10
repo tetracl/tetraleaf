@@ -1742,6 +1742,10 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
                 })
             })
             .collect();
+        // No level reaches the form: no buffer (every rank alike, the levels agreed).
+        if forms.iter().all(Option::is_none) {
+            return self;
+        }
         let signatures = node_signatures::signatures_on_node::<T>(
             node,
             plan,
@@ -2782,6 +2786,15 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
     pub fn with_diagonal_node_sources(mut self, sources: Option<Vec<usize>>) -> Self {
         self.kernel.diagonal_settings.node_sources = sources;
         self.select_tables();
+        self
+    }
+
+    /// Whether the diagonal level calls will read signatures formed once per node (Helmholtz CH8.0c2a):
+    /// then the rank's own store of source signatures is not sized with the tables. Set by
+    /// `HelmholtzFmmBuilder` before the tables where it forms them per node; without the node's
+    /// signatures attached a level call grows its own store once, as without source counts.
+    pub(in crate::helmholtz) fn with_signatures_per_node(mut self, on: bool) -> Self {
+        self.kernel.diagonal_settings.signatures_per_node = on;
         self
     }
 

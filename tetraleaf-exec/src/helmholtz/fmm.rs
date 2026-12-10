@@ -285,8 +285,8 @@ pub enum HelmholtzFmmError {
     OtherRank,
     /// The ranks differ in [`HelmholtzFmmBuilder::node_tables`] (Helmholtz CH8.0b), which every rank
     /// must set alike, or under `NodeTables::PerNode` in the settings that decide the signatures per
-    /// node (Helmholtz CH8.0c2a: `signatures_per_rank`, `pair_calls`, a `diagonal_budget` of
-    /// `usize::MAX` or not): returned on every rank.
+    /// node (Helmholtz CH8.0c2a: `signatures_per_rank`, `pair_calls`, the `diagonal_budget`):
+    /// returned on every rank.
     #[error(
         "the tables per node differ over the ranks: set node_tables (and under PerNode \
          signatures_per_rank, pair_calls and diagonal_budget) alike on every rank"

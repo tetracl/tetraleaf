@@ -388,8 +388,8 @@ unsafe extern "C" fn on_finalize(
     let readers = READERS.load(Ordering::SeqCst);
     if readers != 0 {
         eprintln!(
-            "tetraleaf-node: MPI_Finalize began while {readers} NodeWindow read guard(s) were \
-             alive; aborting before MPI frees the windows they read"
+            "tetraleaf-node: MPI_Finalize began while {readers} NodeWindow or NodeBuffer read \
+             guard(s) or write(s) were alive; aborting before MPI frees the windows they read"
         );
         std::process::abort();
     }
@@ -693,13 +693,14 @@ impl<T: Plain> NodeBuffer<T> {
     /// ranks would wait in a barrier (the buffer's drop while panicking then aborts the process).
     pub fn write(&mut self, f: impl FnOnce(&mut [T])) {
         assert!(
-            !FINALISING.load(Ordering::SeqCst) && !is_finalized(),
-            "a NodeBuffer is written after MPI_Finalize began, which frees its memory"
-        );
-        assert!(
             may_call_mpi(),
             "a NodeBuffer is written on a thread that may not call MPI; its write is collective"
         );
+        // Counted as a guard for the write's life, so that a finalisation begun meanwhile (on
+        // another thread under `Threading::Multiple`) aborts before MPI frees the memory; panics
+        // first if it has begun.
+        begin_read();
+        let _counted = Counted;
         let win = self.win;
         // SAFETY: a passive epoch on every rank of the window, which exists; `MPI_MODE_NOCHECK`
         // because no rank takes a conflicting lock (no rank locks this window otherwise).
@@ -764,6 +765,15 @@ impl<T: Plain> NodeBuffer<T> {
         // The slice ends before `MPI_Win_free` (the guard borrows the buffer) and before any
         // `MPI_Finalize` (the guard is counted, module documentation, "Finalisation").
         unsafe { std::slice::from_raw_parts(self.base, self.len()) }
+    }
+}
+
+/// A count in [`READERS`] taken by [`begin_read`], given back when it drops.
+struct Counted;
+
+impl Drop for Counted {
+    fn drop(&mut self) {
+        READERS.fetch_sub(1, Ordering::SeqCst);
     }
 }
 

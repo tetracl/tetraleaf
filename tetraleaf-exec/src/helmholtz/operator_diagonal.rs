@@ -596,6 +596,9 @@ pub(in crate::helmholtz) struct DiagonalSettings {
     /// nodes: with `tables_budget`, the union's signatures are counted with the conversions against
     /// it, and the rank's share holds none. `None`: each rank's sources in its own scratch.
     pub(super) node_sources: Option<Vec<usize>>,
+    /// Whether the level calls will read the node's signatures (Helmholtz CH8.0c2a; the builder's
+    /// `signatures_per_node`): the rank's own store of signatures is then not sized.
+    pub(super) signatures_per_node: bool,
     /// The chunk width if named, else [`diagonal_chunk_targets`]'s.
     pub(super) chunk: Option<usize>,
     /// The time rule's costs if named (the builder's, agreed over the ranks), else those of the
@@ -625,6 +628,7 @@ impl Default for DiagonalSettings {
             tables_budget: None,
             sources: None,
             node_sources: None,
+            signatures_per_node: false,
             chunk: None,
             costs: None,
             shapes: None,
@@ -1158,6 +1162,11 @@ impl<T: SimdScalar> DiagonalBuffer<T> {
         self.times.clear();
         self.times.resize(levels.len(), DiagonalTimes::default());
         self.signatures = None;
+        // The node's signatures are read instead (Helmholtz CH8.0c2a): no store of this rank's own.
+        if settings.signatures_per_node {
+            self.peak = self.peak.max(self.bytes());
+            return;
+        }
         if let Some(sources) = &settings.sources {
             let layouts = levels.iter().enumerate().filter_map(|(l, d)| {
                 d.as_ref()

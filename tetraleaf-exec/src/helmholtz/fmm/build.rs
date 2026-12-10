@@ -354,6 +354,11 @@ impl HelmholtzFmmBuilder {
         let per_node = u64::from(self.node_tables == NodeTables::PerNode);
         let signatures = u64::from(self.signatures_per_node());
         let counted = u64::from(self.signatures_per_node() && self.diagonal_budget != usize::MAX);
+        let budget = if signatures == 1 {
+            self.diagonal_budget as u64
+        } else {
+            0
+        };
         let local = [
             (sources.len() + targets.len()) as u64,
             node.size() as u64,
@@ -364,11 +369,16 @@ impl HelmholtzFmmBuilder {
             1 - signatures,
             counted,
             1 - counted,
+            // The signature budget itself under the signatures per node: ranks whose levels differ
+            // would wait in different level calls' writes.
+            budget,
+            !budget,
         ];
         let agreed = reduced(comm, &local, SystemOperation::max());
         if (agreed[3] == 1 && agreed[4] == 1)
             || (agreed[5] == 1 && agreed[6] == 1)
             || (agreed[7] == 1 && agreed[8] == 1)
+            || agreed[9] != !agreed[10]
         {
             return Err(HelmholtzFmmError::NodeTables);
         }
@@ -946,6 +956,7 @@ impl HelmholtzFmmBuilder {
         )
         .with_diagonal_sources(Some(buffers.diagonal_sources.clone()))
         .with_diagonal_node_sources(buffers.diagonal_node_sources.clone())
+        .with_signatures_per_node(agreed.signature_node.is_some())
         .with_diagonal_costs(Some(levels.costs))
         .with_diagonal_shapes(Some(shapes.diagonal_shapes))
         .with_yukawa_m2l_costs(Some(levels.yukawa_costs))
