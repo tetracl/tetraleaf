@@ -57,7 +57,9 @@
 //!
 //! Ranks that set `node_tables` differently all fail the build with `HelmholtzFmmError::NodeTables`,
 //! and under `PerNode` so do ranks that differ in `signatures_per_rank`, the signature budget or
-//! `diagonal_tables_by_leader` (`check_disagreement`).
+//! `diagonal_tables_by_leader` (`check_disagreement`). The default, `NodeTables::Auto` (Helmholtz
+//! CH8.0d), is the setting it resolves to bit for bit: `PerNode` where a node holds more than one
+//! rank, else `PerRank` (`check_default`).
 //!
 //! Every comparison is agreed by an all-reduce, so a failure fails every rank. Run by hand:
 //! `.github/scripts/run-mpi-tests.sh build helmholtz_node`, then `run helmholtz_node 2 4 6`; on
@@ -290,7 +292,12 @@ fn check_case<T: SimdScalar + Equivalence + Default>(
         .vectors(2)
         .dense_node_budget(usize::MAX)
         .diagonal_budget(usize::MAX);
-    let private = run_at::<T>(&same_levels, &inputs, kind, comm);
+    let private = run_at::<T>(
+        &same_levels.clone().node_tables(NodeTables::PerRank),
+        &inputs,
+        kind,
+        comm,
+    );
     let shared_builder = same_levels.node_tables(NodeTables::PerNode);
     let shared = run_at::<T>(&shared_builder, &inputs, kind, comm);
     // At least `min_levels` levels run the family (or, with no family named, take the diagonal
@@ -912,38 +919,96 @@ fn check_diagonal_wiring(scenario: &Scenario, comm: &SimpleCommunicator) {
     );
 }
 
-/// Ranks that set `node_tables` differently fail the build on every rank with
-/// `HelmholtzFmmError::NodeTables`, before any collective of the tables (one rank: nothing differs).
-fn check_disagreement(scenario: &Scenario, comm: &SimpleCommunicator) {
+/// The default, `NodeTables::Auto` (Helmholtz CH8.0d): the builder's default resolves to `PerNode`
+/// where a node holds more than one rank (the FMM's agreed ranks per node above 1) and to `PerRank`
+/// otherwise, reports the resolved setting, and gives that setting's output, levels and bytes on
+/// this rank bit for bit.
+fn check_default(scenario: &Scenario, node: &Node, comm: &SimpleCommunicator) {
     let inputs = Inputs::new(scenario, 1, comm);
-    let tables = if comm.rank() == 0 {
+    let kind = scenario.charges;
+    // The library's builder, `node_tables` not named.
+    let base = library_builder(scenario).m2l(HelmholtzM2l::Dense);
+    let default = run_at::<f64>(&base, &inputs, kind, comm);
+    let expected = if default.ranks_per_node > 1 {
         NodeTables::PerNode
     } else {
         NodeTables::PerRank
     };
-    let result = builder(scenario).node_tables(tables).build::<f64, _>(
-        &inputs.sources,
-        &inputs.targets,
-        comm,
-    );
-    let ok = match (&result, comm.size()) {
-        (Ok(_), 1) => true,
-        (Err(HelmholtzFmmError::NodeTables), size) => size > 1,
-        _ => false,
-    };
+    let named = run_at::<f64>(&base.clone().node_tables(expected), &inputs, kind, comm);
+    // The agreed ranks per node against this test's own split: at least this node's ranks, at most
+    // every rank (so on one machine with several ranks the default is checked per node).
+    let ok = default.ranks_per_node >= node.size()
+        && default.ranks_per_node <= comm.size() as usize
+        && default.node_tables == expected
+        && named.node_tables == expected
+        && default.bits == named.bits
+        && default.m2l == named.m2l
+        && default.m2l.contains(&HelmholtzM2l::Dense)
+        && default.degrees == named.degrees
+        && default.bytes_on_rank == named.bytes_on_rank
+        && default.rcr_on_rank == named.rcr_on_rank;
     if !ok {
         eprintln!(
-            "rank {}: node_tables {tables:?} on {} ranks gave {:?}",
+            "rank {}: the default on {} ranks per node reported {:?} (expected {expected:?}), \
+             bits {}, M2L {:?} / {:?}, bytes on rank {} / {}, RCR on rank {} / {}; this node {} ranks",
             comm.rank(),
-            comm.size(),
-            result.as_ref().err()
+            default.ranks_per_node,
+            default.node_tables,
+            default.bits == named.bits,
+            default.m2l,
+            named.m2l,
+            default.bytes_on_rank,
+            named.bytes_on_rank,
+            default.rcr_on_rank,
+            named.rcr_on_rank,
+            node.size()
         );
     }
-    drop(result);
     assert!(
         everywhere(ok, comm),
-        "ranks that differ in node_tables did not all fail with NodeTables"
+        "the default NodeTables::Auto is not the setting it resolves to"
     );
+    if comm.rank() == 0 {
+        println!(
+            "the default: {expected:?} at {} ranks per node, bit for bit",
+            default.ranks_per_node
+        );
+    }
+}
+
+/// Ranks that set `node_tables` differently (`PerNode`, `PerRank` or the default `Auto` on rank 0
+/// against another on the rest) fail the build on every rank with `HelmholtzFmmError::NodeTables`,
+/// before any collective of the tables (one rank: nothing differs).
+fn check_disagreement(scenario: &Scenario, comm: &SimpleCommunicator) {
+    let inputs = Inputs::new(scenario, 1, comm);
+    use NodeTables::{Auto, PerNode, PerRank};
+    for (first, rest) in [(PerNode, PerRank), (Auto, PerRank), (Auto, PerNode)] {
+        let tables = if comm.rank() == 0 { first } else { rest };
+        let result = builder(scenario).node_tables(tables).build::<f64, _>(
+            &inputs.sources,
+            &inputs.targets,
+            comm,
+        );
+        let ok = match (&result, comm.size()) {
+            (Ok(_), 1) => true,
+            (Err(HelmholtzFmmError::NodeTables), size) => size > 1,
+            _ => false,
+        };
+        if !ok {
+            eprintln!(
+                "rank {}: node_tables {tables:?} on {} ranks gave {:?}",
+                comm.rank(),
+                comm.size(),
+                result.as_ref().err()
+            );
+        }
+        drop(result);
+        assert!(
+            everywhere(ok, comm),
+            "ranks that differ in node_tables ({first:?} on rank 0, {rest:?} elsewhere) did not all \
+             fail with NodeTables"
+        );
+    }
     // Under `PerNode`, the settings that decide the signatures per node (Helmholtz CH8.0c2a): rank 0
     // alone keeps them per rank, then rank 0 alone has another signature budget.
     let differ = comm.rank() == 0;
@@ -1129,6 +1194,7 @@ fn helmholtz_node() {
     check_diagonal_wiring(&cube, &comm);
     check_signature_budget(&high, &comm);
     check_budget(&cube, &comm);
+    check_default(&cube, &node, &comm);
     check_disagreement(&cube, &comm);
     if comm.rank() == 0 {
         println!(

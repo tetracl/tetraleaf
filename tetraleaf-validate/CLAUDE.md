@@ -10,7 +10,8 @@ added, in the task record that added it and in its report under `results/` (Lapl
 `git show 340c8665:tetraleaf-validate/CLAUDE.md`.
 
 ## Map
-- Shared: `points`, `metrics`, `SplitMix64` (no `rand`), `bench` (timing helpers, the machine line).
+- Shared: `points`, `metrics`, `SplitMix64` (no `rand`), `bench` (timing helpers, the machine line),
+  `node_memory` (the resident memory per node, Helmholtz CH8.0d).
 - Laplace: `accuracy` (single translations), `fmm_accuracy` (the complete FMM), `calibration` (p and
   the leaf size), `p2p_kernels`, `p2p_device` and `device_fmm` (both feature `gpu`), `peaks`
   (per-device peaks), `scaling` (the distributed FMM at scale).
@@ -82,6 +83,10 @@ added, in the task record that added it and in its report under `results/` (Lapl
   a peak reset: a lower bound, since an FMM after other work in one process may reuse pages (even 0).
   Tests hold its columns to consistency and the peak itself to a probe (`check_peak_probe`), never
   `growth > 0`.
+- `Row::memory` sums the ranks' `VmRSS`/`VmHWM`, which count a shared window's pages once per rank that
+  read them. The memory per node is `Row::node_memory` (`Case::node_memory`, `--node-memory ms`; Linux):
+  each rank's `Pss` sampled by a thread and summed over the node by time (`node_memory`, Helmholtz
+  CH8.0d). The sampler slows the ranks: timed launches run without it.
 - `helmholtz_workloads` is ported point for point from the census spike; `spikes/census`'s
   `tests/ported_workloads.rs` checks it, so a change here is checked by hand from `spikes/`.
 

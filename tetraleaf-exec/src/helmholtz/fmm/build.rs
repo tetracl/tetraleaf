@@ -79,6 +79,9 @@ pub(super) struct Agreed {
     pub(super) tolerance: Option<f64>,
     /// This rank's P2P kernel's ISA ([`Isa::Scalar`] for the reference).
     pub(super) isa: Isa,
+    /// Where the tables live, resolved (Helmholtz CH8.0d): [`NodeTables::PerRank`] or
+    /// [`NodeTables::PerNode`], never [`NodeTables::Auto`].
+    pub(super) node_tables: NodeTables,
     /// The largest number of ranks on one node.
     pub(super) ranks_per_node: usize,
     /// This rank's node for the multipole exchange's forwarding tree (Helmholtz CHA.7b): the rank in
@@ -358,12 +361,29 @@ impl HelmholtzFmmBuilder {
         let max_points_per_leaf = self
             .max_points_per_leaf
             .unwrap_or_else(|| super::default_max_points_per_leaf(tolerance, isa));
+        // The tables per node as set, and the largest number of ranks on one node, which resolves
+        // `NodeTables::Auto` (Helmholtz CH8.0d): one all-reduce on every rank, whatever the setting,
+        // before the flags below that the resolved setting decides. A rank whose setting differs
+        // fails every rank here.
+        let requested = [NodeTables::Auto, NodeTables::PerRank, NodeTables::PerNode]
+            .map(|tables| u64::from(self.node_tables == tables));
+        let local = [requested[0], requested[1], requested[2], node.size() as u64];
+        let set = reduced(comm, &local, SystemOperation::max());
+        if set[..3].iter().sum::<u64>() != 1 {
+            return Err(HelmholtzFmmError::NodeTables);
+        }
+        let node_tables = match self.node_tables {
+            NodeTables::Auto if set[3] > 1 => NodeTables::PerNode,
+            NodeTables::Auto => NodeTables::PerRank,
+            tables => tables,
+        };
         // The same all-reduce agrees the tables per node (Helmholtz CH8.0b) and, under them, the
         // settings that decide the signatures per node (Helmholtz CH8.0c2a): each changes which
         // collectives the build runs, so a rank that differs fails every rank here, before them.
-        let per_node = u64::from(self.node_tables == NodeTables::PerNode);
-        let signatures = u64::from(self.signatures_per_node());
-        let counted = u64::from(self.signatures_per_node() && self.diagonal_budget != usize::MAX);
+        let per_node = u64::from(node_tables == NodeTables::PerNode);
+        let signatures = u64::from(self.signatures_per_node(node_tables));
+        let counted =
+            u64::from(self.signatures_per_node(node_tables) && self.diagonal_budget != usize::MAX);
         // The diagonal tables' fill (Helmholtz CH8.0c2b): the leader's runs other collectives.
         let leader = u64::from(per_node == 1 && self.diagonal_tables_by_leader);
         let budget = if signatures == 1 {
@@ -410,6 +430,7 @@ impl HelmholtzFmmBuilder {
             supplied,
             tolerance,
             isa,
+            node_tables,
             ranks_per_node,
             node_id,
             max_points_per_leaf,
@@ -840,11 +861,11 @@ impl HelmholtzFmmBuilder {
         // The dense budget of this rank: its own, at most the node's over the ranks per node
         // (constraint 7); with the tables per node, the node's one copy, at most the node's budget,
         // undivided (Helmholtz CH8.0b).
-        let dense_budget = match self.node_tables {
-            NodeTables::PerRank => self
+        let dense_budget = match agreed.node_tables {
+            NodeTables::PerNode => self.dense_budget.min(self.dense_node_budget),
+            _ => self
                 .dense_budget
                 .min(self.dense_node_budget / agreed.ranks_per_node),
-            NodeTables::PerNode => self.dense_budget.min(self.dense_node_budget),
         };
         // The operator's buffers from the plan (`PlanBuffers`), counted on every rank; the node's
         // union of the sources where the signatures are counted per node (Helmholtz CH8.0c2a).
@@ -967,7 +988,7 @@ impl HelmholtzFmmBuilder {
         // One copy of the conversions per node under `NodeTables::PerNode` (Helmholtz CH8.0c1):
         // counted once per node, against the node's budget undivided.
         .with_diagonal_tables_budget(
-            (self.node_tables == NodeTables::PerNode && self.diagonal_budget != usize::MAX)
+            (agreed.node_tables == NodeTables::PerNode && self.diagonal_budget != usize::MAX)
                 .then_some(self.diagonal_budget),
         )
         .with_diagonal_sources(Some(buffers.diagonal_sources.clone()))
@@ -1171,6 +1192,7 @@ impl HelmholtzFmmBuilder {
         &self,
         operator: HelmholtzOperator<T>,
         nlevels: usize,
+        node_tables: NodeTables,
         comm: &C,
     ) -> Result<(HelmholtzOperator<T>, Vec<usize>), HelmholtzFmmError>
     where
@@ -1191,9 +1213,10 @@ impl HelmholtzFmmBuilder {
         }
         // The matrix families' tables per rank, or one copy per node (Helmholtz CH8.0b): a second
         // split by node, on every rank, collective over the communicator.
-        let operator = match self.node_tables {
-            NodeTables::PerRank => operator.build_tables(),
+        // `node_tables` is step 1's, resolved (never `Auto`).
+        let operator = match node_tables {
             NodeTables::PerNode => operator.build_tables_on_node(&Node::split(comm)),
+            _ => operator.build_tables(),
         };
         // The φ step's agreement (Helmholtz CH4.6a1; the operator's `phi` module docs): a level
         // whose fingerprints differ over the ranks (or that runs the product on some rank) runs

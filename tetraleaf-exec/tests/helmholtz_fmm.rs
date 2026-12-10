@@ -58,8 +58,9 @@ use tetraleaf_exec::fmm::{FmmError, MultipoleRouting, SettingsError};
 use tetraleaf_exec::helmholtz::{
     CH5_4B_COMPLEX, ChargeKind, Charges, DEFAULT_C_LEAF, DEFAULT_PRUNING_THRESHOLD, DegreeRule,
     Degrees, DensityError, DiagonalTolerance, HelmholtzDiagonal, HelmholtzFmm, HelmholtzFmmBuilder,
-    HelmholtzFmmError, HelmholtzM2l, OperatorError, Output, Pruning, RangeLimit, Regime, VNear,
-    VRaisedPrice, Wavenumber, WavenumberKind, WxNear, default_max_points_per_leaf, pruned_levels,
+    HelmholtzFmmError, HelmholtzM2l, NodeTables, OperatorError, Output, Pruning, RangeLimit,
+    Regime, VNear, VRaisedPrice, Wavenumber, WavenumberKind, WxNear, default_max_points_per_leaf,
+    pruned_levels,
 };
 use tetraleaf_exec::operator::{Isa, P2pChoice};
 use tetraleaf_octree::PhysicalBox;
@@ -510,6 +511,13 @@ fn check_defaults(scenario: &Scenario, comm: &SimpleCommunicator) {
     assert_eq!(fmm.near_wx(), WxNear::CostModel, "{name}");
     assert_eq!(fmm.v_raised_price(), VRaisedPrice::PerBox, "{name}");
     assert_eq!(fmm.operator().diagonal(), HelmholtzDiagonal::Auto, "{name}");
+    // `NodeTables::Auto` (Helmholtz CH8.0d): per node where a node holds more than one rank.
+    let node_tables = if fmm.ranks_per_node() > 1 {
+        NodeTables::PerNode
+    } else {
+        NodeTables::PerRank
+    };
+    assert_eq!(fmm.node_tables(), node_tables, "{name}");
     check_build_timings(name, &defaults, &inputs, comm);
     let (phi, grad) = errors(scenario, &inputs, &output, 0, comm);
     // The levels the default's time rule put on the diagonal form, and its classes there
@@ -541,7 +549,8 @@ fn check_defaults(scenario: &Scenario, comm: &SimpleCommunicator) {
         .v_raised_price(VRaisedPrice::PerBox)
         .near_wx(WxNear::CostModel)
         .diagonal(HelmholtzDiagonal::Auto)
-        .pruning(Pruning::default());
+        .pruning(Pruning::default())
+        .node_tables(node_tables);
     let (_, output_named) = run(&named, &inputs, kind, comm);
     assert_same(&format!("{name}: named"), &output_named, &output, comm);
     let (_, threaded) = run(&defaults.clone().threads(2), &inputs, kind, comm);

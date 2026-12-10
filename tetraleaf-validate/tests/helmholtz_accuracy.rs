@@ -29,6 +29,8 @@
 //! One test initialises MPI (at `Funneled`); it passes on any number of ranks, each check
 //! on every rank or on none.
 
+use std::time::Duration;
+
 use mpi::Threading;
 use mpi::topology::SimpleCommunicator;
 use mpi::traits::Communicator;
@@ -764,6 +766,7 @@ fn helmholtz_accuracy_harness() {
     check_near_costs(&world);
     check_block_budget(&world);
     check_node_tables(&world);
+    check_node_memory(&world);
     check_table_store(&world);
     check_family_tables(&world);
     check_rcr_split(&world);
@@ -1151,15 +1154,16 @@ fn check_block_budget(world: &SimpleCommunicator) {
     }
 }
 
-/// The matrix families' tables per node (Helmholtz CH8.0b) on W1 at kD = 10 under Dense: `PerRank`
-/// and no node budget in both constructors; with the node budget off, `PerNode` gives the per-rank
+/// The matrix families' tables per node (Helmholtz CH8.0b) on W1 at kD = 10 under Dense: `PerRank` in
+/// `Case::new` and the library's `Auto` in `Case::defaults` (Helmholtz CH8.0d; reported resolved, per
+/// rank on one rank), no node budget in both constructors; with the node budget off, `PerNode` gives the per-rank
 /// run's checksum and errors and levels, reports the setting, and its largest rank's bytes of the
 /// tables are the tables' (a node's leader holds them; one rank in CI). The diagonal form's tables
 /// the same way (Helmholtz CH8.0c1), on W1 (4,000 points) at kD = 60 with the rule, by the ranks'
 /// fill and the leader's (Helmholtz CH8.0c2b).
 fn check_node_tables(world: &SimpleCommunicator) {
     let defaults = Case::defaults(Workload::W1, (10.0, 0.0), Degrees::Tolerance(1e-3));
-    assert_eq!(defaults.node_tables, NodeTables::PerRank, "Case::defaults'");
+    assert_eq!(defaults.node_tables, NodeTables::Auto, "Case::defaults'");
     assert_eq!(defaults.dense_node_budget, None, "Case::defaults'");
     assert_eq!(defaults.diagonal_budget, None, "Case::defaults'");
     let per_rank = Case {
@@ -1185,6 +1189,19 @@ fn check_node_tables(world: &SimpleCommunicator) {
     assert_eq!(row_node.errors, row_rank.errors);
     assert_eq!(row_rank.node_tables, NodeTables::PerRank);
     assert_eq!(row_node.node_tables, NodeTables::PerNode);
+    // The library's default (Helmholtz CH8.0d): reported resolved, never `Auto`; per rank on one
+    // rank; the same checksum and errors either way.
+    let auto = Case {
+        node_tables: NodeTables::Auto,
+        ..per_rank.clone()
+    };
+    let row_auto = run(&auto, &problem, &oracle, 1, world).expect("the FMM runs");
+    assert_ne!(row_auto.node_tables, NodeTables::Auto);
+    if world.size() == 1 {
+        assert_eq!(row_auto.node_tables, NodeTables::PerRank);
+    }
+    assert_eq!(row_auto.checksum, row_rank.checksum);
+    assert_eq!(row_auto.errors, row_rank.errors);
     assert_eq!(row_rank.matrix_bytes_on_rank, row_rank.dense_bytes);
     assert_eq!(row_node.matrix_bytes_on_rank, row_rank.dense_bytes);
     assert_eq!(
@@ -1258,6 +1275,54 @@ fn check_node_tables(world: &SimpleCommunicator) {
     assert_eq!(row.diagonal_classes, row_rank.diagonal_classes);
     assert_eq!(row.diagonal_table_bytes, row_node.diagonal_table_bytes);
     assert_eq!(row.diagonal_bytes_on_rank, row_node.diagonal_bytes_on_rank);
+}
+
+/// The resident memory per node (Helmholtz CH8.0d; `Case::node_memory`): off in both
+/// constructors; with the sampler on, the diagonal form's tables per node on W1 at 4,000 points,
+/// kD = 60, 10⁻⁴: the same checksum and errors as without it (the sampler only reads `/proc`); on
+/// Linux the node's sums consistent (the first and last at most the peak, the ranks' `VmHWM` read,
+/// the node's used memory read), elsewhere `None`.
+fn check_node_memory(world: &SimpleCommunicator) {
+    let defaults = Case::defaults(Workload::W1, (10.0, 0.0), Degrees::Tolerance(1e-3));
+    assert_eq!(defaults.node_memory, None, "Case::defaults'");
+    let plain = Case {
+        diagonal: HelmholtzDiagonal::Rule,
+        node_tables: NodeTables::PerNode,
+        ..case(
+            Workload::W1n { n: 4000 },
+            (60.0, 0.0),
+            Degrees::Tolerance(1e-4),
+        )
+    };
+    assert_eq!(plain.node_memory, None, "Case::new's");
+    let sampled = Case {
+        node_memory: Some(Duration::from_millis(1)),
+        ..plain.clone()
+    };
+    let problem = Problem::new(&plain);
+    let oracle = Oracle::sharded(complex_k(&plain), &problem, plain.gradients, 1, world);
+    let row_plain = run(&plain, &problem, &oracle, 1, world).expect("the FMM runs");
+    let row = run(&sampled, &problem, &oracle, 1, world).expect("the FMM runs");
+    assert_eq!(row.checksum, row_plain.checksum);
+    assert_eq!(row.errors, row_plain.errors);
+    assert_eq!(row_plain.node_memory, None);
+    if cfg!(target_os = "linux") {
+        let m = row.node_memory.expect("Linux reads Pss");
+        assert!(m.nodes >= 1 && m.ranks >= 1 && m.ranks <= world.size() as usize);
+        assert!(m.samples >= 2 * m.ranks, "{m:?}");
+        assert!(
+            m.pss[0] > 0 && m.pss[0] <= m.pss[1] && m.pss[2] <= m.pss[1],
+            "{m:?}"
+        );
+        // Not `hwm_sum >= pss[0]`: `VmHWM` comes from the kernel's per-thread RSS counters, which
+        // lag the pages (Kathleen job 690393: 113.1 MB against a Pss of 115.4 MB), while `Pss` walks
+        // the page tables.
+        assert!(m.hwm_sum > 0, "{m:?}");
+        let used = m.used.expect("the node's first rank reads /proc/meminfo");
+        assert!(used[0] <= used[1] && used[2] <= used[1], "{m:?}");
+    } else {
+        assert_eq!(row.node_memory, None);
+    }
 }
 
 /// The Rotation M2L by pairs (Helmholtz CH4.0i) on W1 at kD = 30: `None` in `Case::new` (the
