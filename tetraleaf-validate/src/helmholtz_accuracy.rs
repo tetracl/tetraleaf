@@ -1691,7 +1691,8 @@ pub fn run_output<C: CommunicatorCollectives>(
             },
         })
         .collect();
-    // The M2L times before the last evaluation, so that the row has the last one's.
+    // The passes', RCR's and the diagonal form's counts and times before the last evaluation,
+    // so that the row has the last one's (the level calls' are per evaluation, CHA.7c).
     let (mut output, mut evaluate, mut first_evaluate) = (None, 0.0, 0.0);
     let mut passes_before: Vec<PlaneWaveTimes> = Vec::new();
     let mut rcr_before: Vec<usize> = Vec::new();

@@ -17,11 +17,12 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
 - `pipeline.rs` (private): the point pipeline of both builders (domain, octree, routes, coordinates,
   the charge load, the output pass's moves, `agree` for both errors).
 - `kinds.rs` (private): the one per-(level, kind) timer of both FMMs' level calls (`Timed`, the
-  `TimedCalls` hooks, `KindRecorder`, `EventClock`) and `operator_enum!` (Laplace's `Engine`, the Helmholtz
-  `Calls`; Helmholtz CHA.7c).
-- `fmm`: `FmmBuilder`, `Fmm`, `ExecOperator` (`Timed<Engine<T>>`), the settings, errors and reports. `cost`: the cost
-  model and the work-weighted cut. `tables`: `M2lStrategy` and Laplace's table families. `geometry`:
-  box geometry from Morton keys. `threading`: the threading rules and `ThreadingReport`.
+  `TimedCalls` hooks, `KindRecorder`, `EventClock`) and `operator_enum!` (Laplace's `Engine`, the
+  Helmholtz `Calls`; Helmholtz CHA.7c).
+- `fmm`: `FmmBuilder`, `Fmm`, `ExecOperator` (`Timed<Engine<T>>`), the settings, errors and
+  reports. `cost`: the cost model and the work-weighted cut. `tables`: `M2lStrategy` and
+  Laplace's table families. `geometry`: box geometry from Morton keys. `threading`: the
+  threading rules and `ThreadingReport`.
 - `device` and `tune` (feature `gpu`): `DeviceOperator`, its reports and transfer accounting; the
   autotuner and its cache.
 - `helmholtz`: `Wavenumber` and the leaf rule (`mod.rs`), `degree`, `densities`, `operator` (with the
@@ -96,12 +97,12 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
   the host, names the near pairs (`near_as`, `device_common::same_near_pairs`) or turns the rule off,
   and a host reference names the device's resolved strategy. The guarantee is per resolved strategy: a
   one-rank reference names `Fmm::strategy()` of the multi-rank run.
-- Per-kind timings: the one place that times a level call, of either FMM, is `kinds.rs`'s `Timed`
-  (its `delegate!`; `ExecOperator` is `Timed<Engine<T>>`, the device's windows and syncs in `Engine`'s
-  `TimedCalls`). Never time a level call inside an operator, `tetraleaf-plan` or `tetraleaf-kernels`
-  (the overlapped stages' `OverlapTimes` are the one exception; a pass inside one call, as the
-  Helmholtz `plane_wave_times` and `diagonal_times`, is the operator's). On Metal `KindTiming::Device`'s windows overlap and
-  are not a breakdown; use `Synchronous` there.
+- Per-kind timings: the one place that times a level call, of either FMM, is `kinds.rs`'s
+  `Timed` (its `delegate!`; `ExecOperator` is `Timed<Engine<T>>`, the device's windows and syncs
+  in `Engine`'s `TimedCalls`). Never time a level call inside an operator, `tetraleaf-plan` or
+  `tetraleaf-kernels` (the overlapped stages' `OverlapTimes` are the one exception; a pass inside
+  one call, as the Helmholtz `plane_wave_times` and `diagonal_times`, is the operator's). On
+  Metal `KindTiming::Device`'s windows overlap and are not a breakdown; use `Synchronous` there.
 - `examples/basic_evaluation.rs` is the user-facing example: it runs on any number of ranks, each
   passing its own points, and keeps to `fmm`'s public API (registered with `templated-examples`).
 
@@ -181,9 +182,10 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
   on every rank. The time rule's costs are the product's.
 - Pruning is Yukawa's and complex k's (κ = Im k, CH5.1a), never real k's; the diagonal form takes no
   pruned level; the plan and the exchanges are unchanged (they move the zeros).
-- The level calls' times are `HelmholtzFmm::kind_timings` (Laplace's `KindTimings`, through `Timed`, always
-  on, per evaluation; a pruned level's or a left-out M2L's call untimed by `HelmholtzOperator::skips`); the
-  operator keeps only its passes' (`plane_wave_times`, `diagonal_times`). All are clock reads only.
+- The level calls' times are `HelmholtzFmm::kind_timings` (Laplace's `KindTimings`, through
+  `Timed`, always on, per evaluation; a call that does no work, by `HelmholtzOperator::skips`,
+  untimed); the operator keeps only its passes' (`plane_wave_times`, `diagonal_times`). All are
+  clock reads only.
 
 ## Features
 One line each: the module docs, the record, the main checks (in the Helmholtz FMM's MPI executables

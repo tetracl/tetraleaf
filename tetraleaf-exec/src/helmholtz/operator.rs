@@ -331,10 +331,12 @@
 //!
 //! Every level call of the Helmholtz FMM, of every kind and under every setting, is timed on
 //! the calling thread's clock per level and kind by the crate's one timing wrapper, outside
-//! the operator ([`HelmholtzFmm::kind_timings`](crate::helmholtz::HelmholtzFmm::kind_timings); Helmholtz CHA.7c, before it the operator's own `m2l_times`,
-//! `p2p_times` and `kind_times` of CH6.2b, CH4.0d2 and CH4.0d3): two clock reads per call, no
-//! value changed. The exponential M2L's level call also times its
-//! two passes per chunk, vector and frame, the waves and merge and shift
+//! the operator
+//! ([`HelmholtzFmm::kind_timings`](crate::helmholtz::HelmholtzFmm::kind_timings); Helmholtz
+//! CHA.7c, before it the operator's own `m2l_times`, `p2p_times` and `kind_times` of CH6.2b,
+//! CH4.0d2 and CH4.0d3): two clock reads per call, no value changed. The exponential M2L's
+//! level call also times its two passes per chunk, vector and frame, the waves and merge and
+//! shift
 //! ([`plane_wave_times`](HelmholtzOperator::plane_wave_times); Helmholtz CH6.2d): four clock
 //! reads more, no value changed; and merge and shift's thread-seconds by part, on each
 //! worker's own clock (Helmholtz CH6.2f): its tasks (busy), the accumulators' shifts, the
@@ -2171,13 +2173,16 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
         self.plane_buffer.counts
     }
 
-    /// True if the level call of `kind` on `level` returns at once: a pruned level (the
-    /// parents' for L2L, module documentation "Pruning"), or an M2L an override leaves out
-    /// (Helmholtz CH2.3f1). The timing wrapper neither times nor counts it (Helmholtz CHA.7c).
-    pub(crate) fn skips(&self, kind: OperatorKind, level: usize) -> bool {
+    /// True if the level call of `kind` on `level` does no work: a pruned level (the
+    /// parents' for L2L, module documentation "Pruning"), or under the level calls (not
+    /// `pairs`, the pair bodies) an M2L an override leaves out (Helmholtz CH2.3f1). The
+    /// timing wrapper neither times nor counts it (Helmholtz CHA.7c).
+    pub(crate) fn skips(&self, kind: OperatorKind, level: usize, pairs: bool) -> bool {
         match kind {
             OperatorKind::P2p => false,
-            OperatorKind::M2l => self.kernel.pruned(level) || self.kernel.m2l_off(level),
+            OperatorKind::M2l => {
+                self.kernel.pruned(level) || (!pairs && self.kernel.m2l_off(level))
+            }
             OperatorKind::L2l => self.kernel.pruned(level - 1),
             OperatorKind::P2m
             | OperatorKind::M2m
@@ -2189,8 +2194,9 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
 
     /// The wall time of the exponential M2L's two passes on each level since the tables were
     /// last chosen (Helmholtz CH6.2d): one entry per level, zero where no level call ran merge
-    /// and shift; within the level's M2L time ([`HelmholtzFmm::kind_timings`](crate::helmholtz::HelmholtzFmm::kind_timings)). This rank's, on
-    /// the calling thread's clock.
+    /// and shift; within the level's M2L time
+    /// ([`HelmholtzFmm::kind_timings`](crate::helmholtz::HelmholtzFmm::kind_timings)). This
+    /// rank's, on the calling thread's clock.
     pub fn plane_wave_times(&self) -> &[PlaneWaveTimes] {
         &self.plane_wave_times
     }

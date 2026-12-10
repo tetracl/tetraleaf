@@ -2,8 +2,8 @@
 //! since Helmholtz CHA.7c).
 //!
 //! [`Timed`] wraps any operator of the evaluator and is the one place where a level call is
-//! timed: Laplace's [`Fmm`](crate::fmm::Fmm) wraps its [`Engine`](crate::fmm) (the host
-//! operator or the device driver) with the mode of [`FmmBuilder::kind_timings`], the
+//! timed: Laplace's [`Fmm`](crate::fmm::Fmm) wraps its `Engine` (the host operator or the
+//! device driver) with the mode of [`FmmBuilder::kind_timings`], the
 //! Helmholtz FMM its level calls with the host clock always on
 //! ([`HelmholtzFmm::kind_timings`](crate::helmholtz::HelmholtzFmm::kind_timings)). What
 //! differs per operator, where a kind runs, how a call's timer starts and stops on a device

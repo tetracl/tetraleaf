@@ -1518,10 +1518,10 @@ impl HelmholtzFmmBuilder {
         } else {
             Calls::Levels(operator)
         };
-        // The multipole exchange routed by node (Helmholtz CHA.7b): the node of step 1's
-        // `split_shared`, as Laplace's.
         // Every level call timed by the host clock, per level and kind (Helmholtz CHA.7c).
         let calls = Timed::new(calls, KindTiming::Synchronous, false);
+        // The multipole exchange routed by node (Helmholtz CHA.7b): the node of step 1's
+        // `split_shared`, as Laplace's.
         let mut evaluator = Evaluator::with_routing(
             after.plan,
             comm,
@@ -1698,13 +1698,13 @@ operator_enum!(Calls<T> where (SimdScalar + Equivalence + Default) {
     Pairs(pairs) => pairs,
 });
 
-/// The host clock around every level call; a call the operator returns from at once (a
-/// pruned level, an M2L left out) is not timed. The pair bodies do the work of every call.
+/// The host clock around every level call; a call that does no work (a pruned level, an M2L
+/// left out; [`HelmholtzOperator::skips`]) is not timed.
 impl<T: SimdScalar + Equivalence + Default> TimedCalls for Calls<T> {
     fn untimed(&self, kind: OperatorKind, level: usize) -> bool {
         match self {
-            Self::Levels(operator) => operator.skips(kind, level),
-            Self::Pairs(_) => false,
+            Self::Levels(operator) => operator.skips(kind, level, false),
+            Self::Pairs(PerPair(operator)) => operator.skips(kind, level, true),
         }
     }
 }
