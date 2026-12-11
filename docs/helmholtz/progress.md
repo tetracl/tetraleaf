@@ -7638,3 +7638,32 @@ request, using this template:
   on Kathleen (+4.9–7.0 %; f32 there −5.3 %), only M2L moving, each within noise with both sides built with
   `-align-loops=64`.
 - Follow-ups: none new; CHA.7d (the cost model per level and kind) reads `kind_timings`.
+
+## 2026-12-11: CHA.7d1 The work counts per level and kind
+- Done: CHA.7d split into CHA.7d1 and CHA.7d2 (the user: "d1/d2 as proposed (Recommended)"). `cost.rs`: one private row
+  visitor of the plan's views serves `work_counts_in` (Laplace's block counts, the same counts) and the new
+  `cost::level_counts` (`LevelCounts`: the kinds per level, M2L in V pairs, and the boxes with a V row);
+  `Fmm::level_counts`, `HelmholtzFmm::level_counts`. `helmholtz/costs.rs` moved to `cost/helmholtz.rs` (the user:
+  "cost/helmholtz.rs (Recommended)"), its paths alone changed, every public path re-exported as before. The harness:
+  `Row::rank_work` (`RankWork` per rank: counts, level-call seconds, the diagonal form's barriers per level),
+  `Row::work_fit` (`WorkFit`, scale-out.md §6.1 per (level, kind)), `helmholtz_accuracy --work` (tables "Work per level
+  and kind", "Work model"). Record `docs/helmholtz/tasks/CHA.7d1.md`; no report (no measurement).
+- Tests: `mpi_exec`'s work-weighted cut (the levels' counts sum to the blocks' and the rest's, agreed) and plane-wave
+  scenario (M2L per level in both units against the V rows); `helmholtz_fmm`'s `check_level_counts` (P2P, P2L, M2P
+  against `near_interactions` and `far_interactions`, M2L against the V rows, the leaf kinds and M2M summed over the ranks
+  the one-rank FMM's; under `default_builder` and the defaults, the sphere and a cube) at 1, 2, 4 ranks; mutation (P2P
+  one source short per leaf) fails it. The harness's `check_work` at 1, 2, 4 ranks: one-rank deviation 0 and 1.1e-16.
+  rustdoc's item list of tetraleaf-exec: `main`'s plus `cost::level_counts` and `cost::LevelCounts`.
+- Checks: the M6: fmt; Clippy default, `--examples`, workspace all targets, `rustfft` (exec, validate); `cpu` check of
+  validate and bench; docs `-D warnings`; at opt-level 1 `cargo test` (1,626 passed) and `--workspace` (1,670); the MPI
+  list at 2 and 4 (34 of 34); `mpi_exec` at 8. Debug times at one rank, opt-level 0: `helmholtz_fmm` 290 s (281.6 s at
+  CHA.7b), `mpi_exec` 175 s, `helmholtz_accuracy` 757 s (`main`'s the same, 757 s, the M6 at load 2–3; 385 s
+  recorded at CH2.2b3b). Self-review by a subagent: nothing blocking, four
+  fixes taken (the record names them). Nothing pending.
+- Decisions: at the plan (the user, 2026-12-11): the split, no D9 runs, the move to `cost/helmholtz.rs`; no question for
+  sign-off.
+- Laplace: `cost.rs` and `fmm.rs` changed at build and report time only (the visitor, `Fmm::level_counts`); the counts
+  the same, so the second cut's weights the same bits; no evaluation code changed; `mpi_exec` at 2, 4, 8, `invariance`
+  and `mpi_threading` at 2 and 4 passed; no D9 runs (the user).
+- Follow-ups: CHA.7d2 (the model's constants on Kathleen and locust) with its Also on the barriers in a diagonal level's
+  M2L time under `PerNode`.

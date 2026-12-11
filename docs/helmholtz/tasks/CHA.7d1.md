@@ -105,6 +105,29 @@ not taken).
 ## Pending runs
 None.
 
+## Outcome (2026-12-11)
+- Done as planned, with three departures, none of them in what the change does: (a) `Fmm::level_counts` added to
+  Laplace's `Fmm` (four lines, a report method like `kind_counts`), which `mpi_exec`'s checks read; (b) the move is a
+  rename at 92 % similarity, not ≥ 95 %: besides the `use` line every intra-doc link target changed from `super::…` to
+  `crate::helmholtz::…` (eight lines) and the module doc's last three lines name the new place; (c) the Laplace sums are
+  checked on the work-weighted cut's scenario at 2, 4 and 8 ranks (it returns at one rank, nothing to cut), and
+  `v_boxes` against the V rows per level in `check_plane_wave` (agreed over the ranks), not as Σ against
+  `work_counts_in(…, Boxes)` (no public accessor of a rank's blocks).
+- The move: `git diff -M` a rename, only the paths and the module doc changed; rustdoc's `all.html` of tetraleaf-exec on
+  `main` and on the branch differ by the two new items alone (`cost::level_counts`, `cost::LevelCounts`): every moved
+  item keeps its public path.
+- Mutation: the visitor's P2P count lowered by one source per leaf fails `check_level_counts` (level 3 of the sphere,
+  P2P 83,752 against `near_interactions`' 84,752); reverted.
+- The harness: `check_work` at 1, 2 and 4 ranks (opt-level 1, the M6): at one rank the fit's deviation 0 and 1.1e-16
+  (boxes, pairs); at 2 and 4 ranks printed, not asserted. `helmholtz_accuracy --work` at 4 × 1 (W1, kD = 30, 10⁻⁶,
+  release; a smoke run, its numbers not taken): both tables, counts and times on the same levels.
+- Debug times at one rank, opt-level 0 (the M6, load 2–3): `helmholtz_fmm` 290 s (281.6 s at CHA.7b), `mpi_exec` 175 s,
+  `helmholtz_accuracy` 757 s, `main`'s 757 s back to back (tetraleaf-validate's CLAUDE.md updated from CH2.2b3b's 385 s).
+- Self-review by a subagent: nothing blocking; taken: `check_work` asserts the one-rank deviation itself, its doc comment
+  back in place, the plane-wave assertions agreed, a debug assertion on the levels in `rank_work`; the departures above
+  recorded.
+
+
 ## Open questions
 None open. Taken at the plan (the user, 2026-12-11):
 1. The split into CHA.7d1 (this plan) and CHA.7d2 (the model, the runs on Kathleen 40 × 1, 2 × 40 and locust 72 × 1,

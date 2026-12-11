@@ -178,7 +178,7 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`, reports `results/helmholtz-<i
   `run-tests-mpi` runs no executable of this crate. `fmm_accuracy` and `scaling` pass at 1 and 2 ranks,
   by hand under an external timeout.
 - `tests/helmholtz_accuracy.rs` is the largest (one `#[test]`; about 16 s at opt-level 1 at CH4.4a,
-  385 s at opt-level 0 on the M6 at CH2.2b3b): a new check takes a small case (W1 at about 3,000
+  385 s at opt-level 0 on the M6 at CH2.2b3b, 757 s at CHA.7d1, `main`'s the same): a new check takes a small case (W1 at about 3,000
   points), and its task record notes the cost.
 - A test that asserts a plan or the levels names the near-rule costs (`Case::v_costs`, `wx_costs`): the
   machine class's differ between x86 and NEON.
