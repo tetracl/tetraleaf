@@ -118,6 +118,7 @@ use mpi::Threading;
 use mpi::collective::SystemOperation;
 use mpi::topology::SimpleCommunicator;
 use mpi::traits::{Communicator, CommunicatorCollectives};
+use tetraleaf_exec::fmm::OperatorKind;
 use tetraleaf_exec::helmholtz::{
     C_LEAF, ChargeKind, DEFAULT_C_LEAF, DEFAULT_DIAGONAL_BUILD, DampingFactor, DegreeRule, Degrees,
     DiagonalCosts, DiagonalTimes, HelmholtzDiagonal, HelmholtzFmm, HelmholtzFmmBuilder,
@@ -331,7 +332,7 @@ fn check_resolving_degree(scenario: &Scenario, comm: &SimpleCommunicator) -> f64
             given[level],
             "{name}, level {level}"
         );
-        if precision.is_some() && op.m2l_times()[level] > Duration::ZERO {
+        if precision.is_some() && level_times(&fmm, OperatorKind::M2l)[level] > Duration::ZERO {
             deep = deep.min((k * 0.5f64.powi(level as i32)).norm());
         }
     }
@@ -999,6 +1000,9 @@ fn check_diagonal(scenario: &Scenario, comm: &SimpleCommunicator) -> usize {
         let diagonal = ruled.clone().diagonal_build(TransferBuild::Direct);
         let (mut fmm, want) = run(&diagonal, &inputs, kind, comm);
         let what = format!("{name}, {setting} with the diagonal M2L");
+        // The times of the one evaluation, before the second: the diagonal times since the
+        // build within the M2L times of the last evaluation (Helmholtz CHA.7c).
+        check_diagonal_times(&what, &fmm, 1, 1, comm);
         // A second evaluation: the same bits, and the buffer sized by the build holds every
         // level (no growth between the levels' layouts).
         let peak = fmm.operator().diagonal_buffer_peak_bytes();
@@ -1010,7 +1014,6 @@ fn check_diagonal(scenario: &Scenario, comm: &SimpleCommunicator) -> usize {
             everywhere(fmm.operator().diagonal_buffer_peak_bytes() == peak, comm),
             "{what}: the buffer grew in an evaluation"
         );
-        check_diagonal_times(&what, &fmm, 1, 1, comm);
         check_m2l_tables(&what, &fmm, &diagonal, &inputs, kind, &want, comm);
         let op = fmm.operator();
         let nlevels = fmm.nlevels();
@@ -1633,7 +1636,8 @@ fn check_diagonal_times(
     comm: &SimpleCommunicator,
 ) {
     let op = fmm.operator();
-    let (times, parts, counts) = (op.m2l_times(), op.diagonal_times(), op.diagonal_counts());
+    let times = level_times(fmm, OperatorKind::M2l);
+    let (parts, counts) = (op.diagonal_times(), op.diagonal_counts());
     let mut problems: Vec<String> = Vec::new();
     if parts.len() != fmm.nlevels() || counts.back.len() != fmm.nlevels() {
         problems.push(format!("{} levels of times", parts.len()));

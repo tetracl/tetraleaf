@@ -154,16 +154,13 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use mpi::Threading;
-use mpi::collective::SystemOperation;
 use mpi::topology::SimpleCommunicator;
 use mpi::traits::{CommunicatorCollectives, Equivalence};
 use rayon::{ThreadPool, ThreadPoolBuilder};
 use tetraleaf_octree::constants::DEEPEST_LEVEL;
 use tetraleaf_octree::{Octree, PhysicalBox};
 use tetraleaf_plan::evaluator::Evaluator;
-use tetraleaf_plan::operator::{
-    FmmOperator, FmmSizes, L2l, L2p, M2l, M2m, M2p, P2l, P2m, P2p, PerPair,
-};
+use tetraleaf_plan::operator::{FmmSizes, PerPair};
 use tetraleaf_plan::plan::Plan;
 use tetraleaf_tables::helmholtz::DEFAULT_BLOCK_BUDGET;
 use tetraleaf_tables::helmholtz::diagonal::DEFAULT_SIGNATURE_NODE_BUDGET;
@@ -179,11 +176,16 @@ use super::{
     PlaneWaveRaise, PlaneWaveSplit, Pruning, PruningError, RcrSplit, Regime, TableTimings,
     TransferBuild, Wavenumber, YukawaM2lCosts,
 };
-use crate::fmm::{self, ExchangeTraffic, FmmError, MultipoleRouting, SettingsError};
+use crate::fmm::{
+    self, ExchangeTraffic, FmmError, KindTiming, KindTimings, MultipoleRouting, OperatorKind,
+    SettingsError,
+};
 use crate::geometry::Domain;
+use crate::kinds::{Timed, TimedCalls, operator_enum};
 use crate::operator::{Isa, MulAdd, P2pChoice, SimdScalar};
 use crate::pipeline::{
-    self, Points, gather_output, load_source_charges, pack_charges, unpack_output_many,
+    self, OtherRank, Points, agree, gather_output, load_source_charges, pack_charges,
+    unpack_output_many,
 };
 use crate::threading::REQUIRED_MPI_THREADING;
 
@@ -1516,6 +1518,8 @@ impl HelmholtzFmmBuilder {
         } else {
             Calls::Levels(operator)
         };
+        // Every level call timed by the host clock, per level and kind (Helmholtz CHA.7c).
+        let calls = Timed::new(calls, KindTiming::Synchronous, false);
         // The multipole exchange routed by node (Helmholtz CHA.7b): the node of step 1's
         // `split_shared`, as Laplace's.
         let mut evaluator = Evaluator::with_routing(
@@ -1642,17 +1646,10 @@ fn unit_domain() -> Domain {
     Domain::new(&PhysicalBox::new([0.0, 0.0, 0.0, 1.0, 1.0, 1.0])).expect("the unit cube")
 }
 
-/// Agrees `local` on every rank: the rank that failed returns its error, the others
-/// [`HelmholtzFmmError::OtherRank`] (one all-reduce).
-fn agree<C: CommunicatorCollectives, V>(
-    comm: &C,
-    local: Result<V, HelmholtzFmmError>,
-) -> Result<V, HelmholtzFmmError> {
-    let mut valid = false;
-    comm.all_reduce_into(&local.is_ok(), &mut valid, SystemOperation::logical_and());
-    match local {
-        Ok(_) if !valid => Err(HelmholtzFmmError::OtherRank),
-        result => result,
+/// The error of the ranks that did not fail ([`pipeline::agree`]).
+impl OtherRank for HelmholtzFmmError {
+    fn other_rank() -> Self {
+        Self::OtherRank
     }
 }
 
@@ -1669,20 +1666,6 @@ impl<T: SimdScalar + Equivalence + Default> Calls<T> {
             Self::Levels(operator) | Self::Pairs(PerPair(operator)) => operator,
         }
     }
-}
-
-/// Every method delegates to the operator.
-macro_rules! delegate {
-    ($($kind:ident: $batch:ident),* $(,)?) => {
-        $(
-            fn $kind(&mut self, batch: $batch<'_, T>) {
-                match self {
-                    Self::Levels(operator) => FmmOperator::$kind(operator, batch),
-                    Self::Pairs(pairs) => pairs.$kind(batch),
-                }
-            }
-        )*
-    };
 }
 
 impl<T: SimdScalar + Equivalence + Default> FmmSizes for Calls<T> {
@@ -1709,8 +1692,21 @@ impl<T: SimdScalar + Equivalence + Default> FmmSizes for Calls<T> {
     }
 }
 
-impl<T: SimdScalar + Equivalence + Default> FmmOperator for Calls<T> {
-    delegate!(p2m: P2m, m2m: M2m, m2l: M2l, p2l: P2l, l2l: L2l, l2p: L2p, m2p: M2p, p2p: P2p);
+// Every level call to the operator's level call, or to its pair bodies.
+operator_enum!(Calls<T> where (SimdScalar + Equivalence + Default) {
+    Levels(operator) => operator,
+    Pairs(pairs) => pairs,
+});
+
+/// The host clock around every level call; a call that does no work (a pruned level, an M2L
+/// left out; [`HelmholtzOperator::skips`]) is not timed.
+impl<T: SimdScalar + Equivalence + Default> TimedCalls for Calls<T> {
+    fn untimed(&self, kind: OperatorKind, level: usize) -> bool {
+        match self {
+            Self::Levels(operator) => operator.skips(kind, level, false),
+            Self::Pairs(PerPair(operator)) => operator.skips(kind, level, true),
+        }
+    }
 }
 
 /// A Helmholtz FMM built on the points of every rank ([module documentation](self)).
@@ -1720,7 +1716,7 @@ where
     C: CommunicatorCollectives,
 {
     octree: Octree<'o, C>,
-    evaluator: Evaluator<'o, C, Calls<T>, Plan>,
+    evaluator: Evaluator<'o, C, Timed<Calls<T>>, Plan>,
     domain: Domain,
     densities: Densities,
     gradients: bool,
@@ -1860,6 +1856,8 @@ where
             pool,
         );
 
+        // The level calls' times of this evaluation alone (Helmholtz CHA.7c).
+        self.evaluator.operator_mut().kinds.begin();
         self.evaluator.evaluate();
 
         // The output pass with the output columns as the vectors, the move back, and the
@@ -1940,7 +1938,20 @@ where
 
     /// The operator.
     pub fn operator(&self) -> &HelmholtzOperator<T> {
-        self.evaluator.operator().operator()
+        self.evaluator.operator().inner.operator()
+    }
+
+    /// The time of every level call of the last [`evaluate`](Self::evaluate) on this rank, by
+    /// operator kind and level (the level of the targets; of the parents for M2M, of the
+    /// children for L2L), with the calls counted: Laplace's [`KindTimings`], from the crate's
+    /// one timing wrapper around the evaluator's operator (Helmholtz CHA.7c; before it the
+    /// operator's own `m2l_times`, `p2p_times` and `kind_times`). Always on: two reads of the
+    /// host clock per call (`mode` [`KindTiming::Synchronous`], which on the host adds no
+    /// sync), no value changed. A call with an empty view, or one the operator returns from at
+    /// once (a pruned level, an M2L left out), is neither timed nor counted; every kind runs on
+    /// the host. Zero before the first evaluation.
+    pub fn kind_timings(&self) -> KindTimings {
+        self.evaluator.operator().kinds.timings
     }
 
     /// The P2P kernel as it runs: [`P2pChoice::Reference`] or [`P2pChoice::Isa`], never

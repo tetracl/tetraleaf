@@ -201,7 +201,8 @@ pub use crate::operator::PlaneWaveSplit;
 /// The wall time of the two passes of the exponential M2L's level calls on one level, summed
 /// over its level calls, chunks, vectors and frames since the operator was built or its M2L
 /// last chosen ([`HelmholtzOperator::plane_wave_times`]; Helmholtz CH6.2d). The rest of the
-/// level's [`m2l_times`](HelmholtzOperator::m2l_times) entry is the chunking between them.
+/// level's M2L time ([`HelmholtzFmm::kind_timings`](crate::helmholtz::HelmholtzFmm::kind_timings))
+/// is the chunking between them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PlaneWaveTimes {
     /// The waves of each chunk's sources, box by box on the pool.

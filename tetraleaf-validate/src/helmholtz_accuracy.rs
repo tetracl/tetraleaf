@@ -97,6 +97,7 @@ use std::time::{Duration, Instant};
 
 use mpi::collective::SystemOperation;
 use mpi::traits::{Communicator, CommunicatorCollectives};
+use tetraleaf_exec::fmm::OperatorKind;
 use tetraleaf_exec::geometry::{Domain, radius};
 use tetraleaf_exec::helmholtz::{
     ChargeKind, Charges, DEFAULT_DENSE_BUDGET, DEFAULT_DIAGONAL_BUILD, DampingFactor, DegreeRule,
@@ -1016,8 +1017,9 @@ pub struct Row {
     /// ranks (`HelmholtzFmm::leaves_by_level`; Helmholtz CH4.0d3).
     pub leaves_by_level: Vec<[usize; 2]>,
     /// Per level, the level calls' seconds of the kinds of
-    /// `tetraleaf_exec::helmholtz::TIMED_KINDS` (P2M, M2M, L2L, L2P, P2L, M2P) in the last
-    /// evaluation, each the slowest rank's (`HelmholtzOperator::kind_times`; Helmholtz
+    /// P2M, M2M, L2L, L2P, P2L and M2P, in this order, in the last evaluation, each the slowest
+    /// rank's (`HelmholtzFmm::kind_timings` since Helmholtz CHA.7c, the same order as the
+    /// operator's `kind_times` before it; Helmholtz
     /// CH4.0d3).
     pub kind_seconds: Vec<[f64; 6]>,
     /// Per level, the plan's X entries (P2L, leaves of the next coarser level) and W entries
@@ -1041,7 +1043,8 @@ pub struct Row {
     /// The first evaluation, seconds (slowest rank); `evaluate` with one evaluation.
     pub first_evaluate: f64,
     /// Per level, the M2L level calls' seconds in the last evaluation, the slowest rank's
-    /// (`HelmholtzOperator::m2l_times`; Helmholtz CH6.2b).
+    /// (`HelmholtzFmm::kind_timings` since Helmholtz CHA.7c, `HelmholtzOperator::m2l_times`
+    /// before; Helmholtz CH6.2b).
     pub m2l_seconds: Vec<f64>,
     /// Per level, whether the M2L's rotation blocks are stored
     /// (`HelmholtzTables::m2l_blocks_stored`, Helmholtz CH4.0e); else they are formed per V
@@ -1108,7 +1111,8 @@ pub struct Row {
     /// over the ranks (`HelmholtzFmm::source_points_exchanged`; Helmholtz CH4.0d2).
     pub source_points: [usize; 2],
     /// Per level, the P2P level calls' seconds in the last evaluation, the slowest rank's
-    /// (`HelmholtzOperator::p2p_times`; Helmholtz CH4.0d2).
+    /// (`HelmholtzFmm::kind_timings` since Helmholtz CHA.7c, `HelmholtzOperator::p2p_times`
+    /// before; Helmholtz CH4.0d2).
     pub p2p_seconds: Vec<f64>,
     /// Per level, the near interactions Σ_t n_t Σ_s n_s of its P2P, summed over the ranks
     /// (`HelmholtzFmm::near_interactions`; Helmholtz CH4.0d2).
@@ -1687,19 +1691,14 @@ pub fn run_output<C: CommunicatorCollectives>(
             },
         })
         .collect();
-    // The M2L times before the last evaluation, so that the row has the last one's.
+    // The passes', RCR's and the diagonal form's counts and times before the last evaluation,
+    // so that the row has the last one's (the level calls' are per evaluation, CHA.7c).
     let (mut output, mut evaluate, mut first_evaluate) = (None, 0.0, 0.0);
-    let mut before: Vec<Duration> = Vec::new();
-    let mut p2p_before: Vec<Duration> = Vec::new();
-    let mut kinds_before: Vec<[Duration; 6]> = Vec::new();
     let mut passes_before: Vec<PlaneWaveTimes> = Vec::new();
     let mut rcr_before: Vec<usize> = Vec::new();
     let mut diagonal_before: Vec<DiagonalTimes> = Vec::new();
     let mut diagonal_counts_before = Default::default();
     for evaluation in 0..case.evaluations.max(1) {
-        before = fmm.operator().m2l_times().to_vec();
-        p2p_before = fmm.operator().p2p_times().to_vec();
-        kinds_before = fmm.operator().kind_times().to_vec();
         passes_before = fmm.operator().plane_wave_times().to_vec();
         rcr_before = fmm.operator().rcr_counts().level_calls.clone();
         diagonal_before = fmm.operator().diagonal_times().to_vec();
@@ -1735,13 +1734,15 @@ pub fn run_output<C: CommunicatorCollectives>(
     comm.all_reduce_into(&local[..], &mut summed[..], SystemOperation::sum());
     let leaves_by_level: Vec<[usize; 2]> = summed.chunks(2).map(|c| [c[0], c[1]]).collect();
     let nlevels = fmm.nlevels();
-    let seconds: Vec<f64> = fmm
-        .operator()
-        .m2l_times()
-        .iter()
-        .zip(&before)
-        .map(|(after, before)| (*after - *before).as_secs_f64())
-        .collect();
+    // The level calls' times of the last evaluation per level and kind (Helmholtz CHA.7c).
+    let kind_timings = fmm.kind_timings();
+    let level_seconds = |kind: OperatorKind| -> Vec<f64> {
+        kind_timings.get(kind).levels[..nlevels]
+            .iter()
+            .map(Duration::as_secs_f64)
+            .collect()
+    };
+    let seconds = level_seconds(OperatorKind::M2l);
     let mut m2l_seconds = vec![0.0f64; nlevels];
     comm.all_reduce_into(&seconds[..], &mut m2l_seconds[..], SystemOperation::max());
     let m2l_blocks_stored: Vec<bool> = (0..nlevels)
@@ -1764,21 +1765,20 @@ pub fn run_output<C: CommunicatorCollectives>(
     let mut summed = vec![0u64; nlevels];
     comm.all_reduce_into(&calls[..], &mut summed[..], SystemOperation::sum());
     let rcr_by_pairs: Vec<bool> = summed.iter().map(|&c| c > 0).collect();
-    let seconds: Vec<f64> = fmm
-        .operator()
-        .p2p_times()
-        .iter()
-        .zip(&p2p_before)
-        .map(|(after, before)| (*after - *before).as_secs_f64())
-        .collect();
+    let seconds = level_seconds(OperatorKind::P2p);
     let mut p2p_seconds = vec![0.0f64; nlevels];
     comm.all_reduce_into(&seconds[..], &mut p2p_seconds[..], SystemOperation::max());
-    let seconds: Vec<f64> = fmm
-        .operator()
-        .kind_times()
-        .iter()
-        .zip(&kinds_before)
-        .flat_map(|(after, before)| (0..6).map(|j| (after[j] - before[j]).as_secs_f64()))
+    let kinds = [
+        OperatorKind::P2m,
+        OperatorKind::M2m,
+        OperatorKind::L2l,
+        OperatorKind::L2p,
+        OperatorKind::P2l,
+        OperatorKind::M2p,
+    ]
+    .map(level_seconds);
+    let seconds: Vec<f64> = (0..nlevels)
+        .flat_map(|level| kinds.iter().map(move |kind| kind[level]))
         .collect();
     let mut slowest_kinds = vec![0.0f64; 6 * nlevels];
     comm.all_reduce_into(&seconds[..], &mut slowest_kinds[..], SystemOperation::max());

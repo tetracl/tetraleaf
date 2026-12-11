@@ -203,6 +203,7 @@ mod driver;
 pub mod fmm;
 pub mod geometry;
 pub mod helmholtz;
+mod kinds;
 pub mod operator;
 mod pipeline;
 pub mod tables;

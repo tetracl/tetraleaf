@@ -54,7 +54,7 @@ use mpi::Threading;
 use mpi::collective::SystemOperation;
 use mpi::topology::SimpleCommunicator;
 use mpi::traits::{Communicator, CommunicatorCollectives, Group};
-use tetraleaf_exec::fmm::{FmmError, MultipoleRouting, SettingsError};
+use tetraleaf_exec::fmm::{FmmError, MultipoleRouting, OperatorKind, SettingsError};
 use tetraleaf_exec::helmholtz::{
     CH5_4B_COMPLEX, ChargeKind, Charges, DEFAULT_C_LEAF, DEFAULT_PRUNING_THRESHOLD, DegreeRule,
     Degrees, DensityError, DiagonalTolerance, HelmholtzDiagonal, HelmholtzFmm, HelmholtzFmmBuilder,
@@ -412,7 +412,7 @@ fn check_empty_boxes(scenario: &Scenario, comm: &SimpleCommunicator) -> [usize; 
 /// bound, the settings reported as built, the leaves by level summing to the leaves, 2
 /// threads the one-thread output bit for bit and on P ranks the one-rank FMM's bit for bit:
 /// deterministic and rank-invariant at each leaf size; and the other kinds' level calls timed
-/// (`HelmholtzOperator::kind_times`).
+/// (`HelmholtzFmm::kind_timings`).
 fn check_leaf_sizes(scenario: &Scenario, comm: &SimpleCommunicator) {
     let inputs = Inputs::new(scenario, 1, comm);
     let kind = scenario.charges;
@@ -443,14 +443,18 @@ fn check_leaf_sizes(scenario: &Scenario, comm: &SimpleCommunicator) {
         // holding a point (the sphere's targets are its sources, so every such leaf holds a
         // target; with separate targets a leaf of sources alone runs no L2P under the
         // empty-box rule), P2L on every level whose plan has X entries; agreed.
-        let times = fmm.operator().kind_times();
-        let timed = times.len() == fmm.nlevels()
+        let (l2p, p2l) = (
+            level_times(&fmm, OperatorKind::L2p),
+            level_times(&fmm, OperatorKind::P2l),
+        );
+        let timed = l2p.len() == fmm.nlevels()
+            && p2l.len() == fmm.nlevels()
             && by_level.iter().enumerate().all(|(level, count)| {
-                (count[1] == 0 || !times[level][3].is_zero())
-                    && (fmm.plan().level(level).x().is_empty() || !times[level][4].is_zero())
+                (count[1] == 0 || !l2p[level].is_zero())
+                    && (fmm.plan().level(level).x().is_empty() || !p2l[level].is_zero())
             });
         if !timed {
-            eprintln!("rank {}: {name}: kind times {times:?}", comm.rank());
+            eprintln!("rank {}: {name}: L2P {l2p:?}, P2L {p2l:?}", comm.rank());
         }
         assert!(everywhere(timed, comm), "{name}: a level call not timed");
         let (phi, grad) = errors(scenario, &inputs, &output, 0, comm);

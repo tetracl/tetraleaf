@@ -55,16 +55,15 @@ use super::super::{
 };
 use super::{
     HelmholtzFmmBuilder, HelmholtzFmmError, LeafVShape, MAX_TERM_DEGREE, VAfterPlan, VCosts,
-    VLevelM2l, VNear, VRaisedPrice, WxNear, YukawaVPrice, agree, raised_crossover,
-    v_after_plan_crossover, v_costs_for, v_crossover, wx_costs_for, wx_crossovers,
-    yukawa_raised_crossover,
+    VLevelM2l, VNear, VRaisedPrice, WxNear, YukawaVPrice, raised_crossover, v_after_plan_crossover,
+    v_costs_for, v_crossover, wx_costs_for, wx_crossovers, yukawa_raised_crossover,
 };
 use crate::fmm::{FmmError, PointSet};
 use crate::geometry::{Domain, radius};
 use crate::helmholtz::near::{PlanBuffers, leaf_v_shapes, v_group, v_rule};
 use crate::helmholtz::operator::{WaveSettings, level_wave_count, wave_levels};
 use crate::operator::{Isa, P2pChoice, SimdScalar};
-use crate::pipeline::{self, OwnedCoordinates, Points, check_finite};
+use crate::pipeline::{self, OwnedCoordinates, Points, agree, check_finite};
 
 /// The V rule's cache of a parent's leaf mask and target count ([`v_group`]).
 type ParentCache = Cell<Option<(MortonKey, u8, Option<usize>)>>;

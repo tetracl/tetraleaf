@@ -363,14 +363,24 @@ pub fn check_pruning(scenario: &Scenario, comm: &SimpleCommunicator) -> bool {
     );
 
     // On the pruned levels: zero expansions and no level call; some unpruned M2L timed.
-    let op = fmm.operator();
+    // Every kind but P2P (Helmholtz CHA.7c: by `HelmholtzFmm::kind_timings`, in place of the
+    // operator's `m2l_times` and `kind_times`).
+    let far: Vec<Vec<Duration>> = OperatorKind::ALL
+        .into_iter()
+        .filter(|&kind| kind != OperatorKind::P2p)
+        .map(|kind| level_times(&fmm, kind))
+        .collect();
+    let m2l = level_times(&fmm, OperatorKind::M2l);
+    let l2l = level_times(&fmm, OperatorKind::L2l);
     let (mut ok, mut nonzero_off, mut timed) = (true, 0usize, 0usize);
+    ok &= far.iter().all(|times| times.len() == fmm.nlevels());
     for level in 0..fmm.nlevels() {
-        let kinds = op.kind_times()[level];
         if level < n {
             let (multipoles, locals) = fmm.expansions(level);
             ok &= multipoles.iter().chain(locals).all(|&x| x == 0.0);
-            ok &= op.m2l_times()[level] == Duration::ZERO && kinds == [Duration::ZERO; 6];
+            ok &= far
+                .iter()
+                .all(|times| times.get(level).is_none_or(Duration::is_zero));
             let (multipoles, locals) = fmm_off.expansions(level);
             nonzero_off += multipoles
                 .iter()
@@ -378,9 +388,9 @@ pub fn check_pruning(scenario: &Scenario, comm: &SimpleCommunicator) -> bool {
                 .filter(|&&x| x != 0.0)
                 .count();
         } else {
-            // The L2L out of the last pruned level (`kind_times`' L2L is the children's level).
-            ok &= level > n || kinds[2] == Duration::ZERO;
-            timed += usize::from(op.m2l_times()[level] > Duration::ZERO);
+            // The L2L out of the last pruned level (L2L's level is the children's).
+            ok &= level > n || l2l.get(level).is_none_or(Duration::is_zero);
+            timed += usize::from(m2l.get(level).is_some_and(|t| *t > Duration::ZERO));
         }
     }
     assert!(
