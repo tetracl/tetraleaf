@@ -187,7 +187,29 @@ run converts a W or X pair or runs the waves on x86), NEON's waves (measure 0.35
 `_AVX2`, `_NEON`.
 
 ## Pending runs
-Filled in step 6.
+None. The verification ran in Kathleen jobs 690689, 690691 (40 × 1, node-c11a-005) and 690690, 690692 (2 × 40,
+node-c11a-[041,047]), and on locust at 21:03–21:04 and 21:10–21:11 behind a quiet gate (the first attempt, 20:42–20:53,
+overlapped another job's build on locust, load 97: stopped and discarded, its outputs kept apart as
+`locust-ver-contaminated` in the archive).
+
+## Outcome (2026-12-11)
+Report `tetraleaf-validate/results/helmholtz-cha-7d3.md`.
+- **Within the reading**: AVX-512 40 × 1 under the defaults 3 of 4 launches (5.5–7.1 %; W1 kD = 700's first 10.9 %),
+  Batched 4 of 4 (6.5–7.5 %), AVX2 4 of 4 (4.4–6.1 %).
+- **Outside, the deviation named** (report §4): Dense on x86 (17–24 %) and NEON (8.9–22 %), its per-rank M2L spread
+  (memory bandwidth shared on the node, not a count); NEON under the defaults (13–17 %: the small diagonal levels at
+  kD = 300, M2L 1.21; at 700 L2L by rank 0.79–1.27) and Batched (8.8–11.4 %); 2 × 40 (13–19 %, the second node's ranks,
+  as at CHA.7d2).
+- **Departures from the plan** (all before any verification run, "The fit" above): the rule per M2L family; the
+  candidate `diagonal_cache`; the q-step and per-box/per-call candidates as separate slots; the case weights kept as a
+  comparison only. After the runs: none (no constant or form changed after a verification output was read).
+- **Departures in Changes**: no harness column was needed (the per-call term reads `v_boxes`); `LevelCosts::m2l_boxes`
+  added for the harness's three sums; `HelmholtzCosts::translation` takes the terms above a degree as a second array.
+- Checks on the M6 (opt-level 1 where CI uses it): fmt; Clippy default, `--examples`, workspace all targets, `rustfft`
+  (exec, validate); docs `-D warnings`; `cpu` check of validate and bench; `common.py selftest`; `cost::helmholtz` unit
+  tests (5); `cargo test --workspace` (1,675 passed, 86 executables; `helmholtz_fmm` 22.7 s, `helmholtz_accuracy`
+  47.2 s at one rank); the MPI list at 2 and 4 (below).
 
 ## Open questions
-None yet.
+The PR's questions 1–3 (report §5): the refitted model as CHA.7e's input with its deviations stated; NEON's small
+diagonal levels as CHA.7d5 off the list; Dense's per-rank spread and 2 × 40 as the model's limits.
