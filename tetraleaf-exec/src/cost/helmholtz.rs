@@ -1,15 +1,16 @@
 //! The near rules' cost models of the Helmholtz FMM (Helmholtz CH4.0d2, CH4.0d3; Yukawa's
-//! CH2.1d3c1): the constants of [`VNear::CostModel`](super::VNear::CostModel) and
-//! [`WxNear::CostModel`](super::WxNear::CostModel) per machine class and kind of k ([`VCosts`],
+//! CH2.1d3c1): the constants of [`VNear::CostModel`](crate::helmholtz::VNear::CostModel) and
+//! [`WxNear::CostModel`](crate::helmholtz::WxNear::CostModel) per machine class and kind of k ([`VCosts`],
 //! [`WxCosts`]), and the crossovers that
-//! [`HelmholtzFmmBuilder::build`](super::HelmholtzFmmBuilder::build) derives from them: per V
+//! [`HelmholtzFmmBuilder::build`](crate::helmholtz::HelmholtzFmmBuilder::build) derives from them: per V
 //! pair ([`v_crossover`]), after the plan ([`v_after_plan_crossover`], Helmholtz CH4.3b2b), per
 //! box on a raised level ([`raised_crossover`], CH4.3b2d; [`yukawa_raised_crossover`],
 //! CH2.1d3c2) and for the W and X pairs ([`wx_crossovers`]). Moved out of the `fmm` module at
-//! Helmholtz CHA.7a1 (review 2026-12-03, C12), unchanged; every public item is re-exported there
-//! and from [`helmholtz`](super).
+//! Helmholtz CHA.7a1 (review 2026-12-03, C12), unchanged, and beside Laplace's cost model at
+//! CHA.7d1 (review 2026-12-03, L10); every public item is re-exported from
+//! [`helmholtz::fmm`](crate::helmholtz::fmm) and [`helmholtz`](crate::helmholtz).
 
-use super::{
+use crate::helmholtz::{
     DiagonalCosts, DiagonalShape, HelmholtzM2l, LeafVShape, VLevelM2l, WavenumberKind,
     YukawaM2lCosts,
 };
@@ -24,7 +25,7 @@ use crate::operator::Isa;
 /// all converted, where the level's waves go too. Without gradients the P2P is charged its
 /// potential share (Helmholtz CH2.1d3c1: a field, Yukawa's measured apart).
 ///
-/// [`VNear::CostModel`]: super::VNear::CostModel
+/// [`VNear::CostModel`]: crate::helmholtz::VNear::CostModel
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct VCosts {
     /// The P2P per interaction, with gradients.
@@ -68,7 +69,7 @@ pub const V_COSTS_NEON: VCosts = VCosts {
 /// above its own P2P's on x86 and NEON; the rule's gain was measured with them). The fits
 /// overestimate M2P at p = 11, a level of few rows (about 1.9×; the report's §2).
 ///
-/// [`WxNear::CostModel`]: super::WxNear::CostModel
+/// [`WxNear::CostModel`]: crate::helmholtz::WxNear::CostModel
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WxCosts {
     /// M2P per target point, [a, b].
@@ -105,7 +106,7 @@ pub fn wx_costs(isa: Isa) -> WxCosts {
 /// P2L per source point over it, in the X leaf's target points. Every constant was measured
 /// with gradients; without them the crossovers are not corrected (unmeasured).
 ///
-/// [`WxNear::CostModel`]: super::WxNear::CostModel
+/// [`WxNear::CostModel`]: crate::helmholtz::WxNear::CostModel
 pub fn wx_crossovers(costs: &WxCosts, v_costs: &VCosts, p: usize) -> [f64; 2] {
     let q2 = ((p + 1) * (p + 1)) as f64;
     [
@@ -197,7 +198,7 @@ pub fn wx_costs_for(kind: WavenumberKind, isa: Isa) -> WxCosts {
 /// (Helmholtz CH4.0d2, [`VNear::CostModel`]): the M2L's thread time per pair over the
 /// P2P's per interaction.
 ///
-/// [`VNear::CostModel`]: super::VNear::CostModel
+/// [`VNear::CostModel`]: crate::helmholtz::VNear::CostModel
 pub fn v_crossover(costs: &VCosts, m2l: HelmholtzM2l, p: usize, gradients: bool) -> f64 {
     let q = (p + 1) as f64;
     let m2l = match m2l {
@@ -220,7 +221,7 @@ pub fn v_crossover(costs: &VCosts, m2l: HelmholtzM2l, p: usize, gradients: bool)
 /// level's pairs, their mean per pair; 0 on a level without pairs), RCR's pair from `v`'s
 /// (as [`v_crossover`]). A function of its arguments alone (constraint 9).
 ///
-/// [`VAfterPlan`]: super::VAfterPlan
+/// [`VAfterPlan`]: crate::helmholtz::VAfterPlan
 pub fn v_after_plan_crossover(
     v: &VCosts,
     diagonal: &DiagonalCosts,
@@ -257,7 +258,7 @@ pub fn v_after_plan_crossover(
 /// [`yukawa_raised_crossover`] (Helmholtz CH2.1d3c2). A function of its arguments alone
 /// (constraint 9).
 ///
-/// [`VRaisedPrice::PerBox`]: super::VRaisedPrice::PerBox
+/// [`VRaisedPrice::PerBox`]: crate::helmholtz::VRaisedPrice::PerBox
 pub fn raised_crossover(
     v: &VCosts,
     diagonal: &DiagonalCosts,

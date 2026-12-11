@@ -38,8 +38,9 @@
 //! (Helmholtz CH4.0d3, `check_leaf_sizes`), the library's defaults (Helmholtz CH4.0d3,
 //! `check_defaults`, with the build's timings) and complex k's pruning and regimes (Helmholtz
 //! CH5.1a: `check_pruning` of `helmholtz_common/checks.rs` at θ_D = 1, and
-//! `check_complex_pruning_default`) and the multipole exchange's routing by node (Helmholtz CHA.7b,
-//! `check_routing`): each function's docs say what it checks.
+//! `check_complex_pruning_default`), the multipole exchange's routing by node (Helmholtz CHA.7b,
+//! `check_routing`) and the work counts per level and kind (Helmholtz CHA.7d1, `check_level_counts`):
+//! each function's docs say what it checks.
 //!
 //! Every comparison is agreed by an all-reduce, so a failure fails every rank. Run by hand
 //! at several ranks under a timeout, e.g. on macOS
@@ -54,6 +55,7 @@ use mpi::Threading;
 use mpi::collective::SystemOperation;
 use mpi::topology::SimpleCommunicator;
 use mpi::traits::{Communicator, CommunicatorCollectives, Group};
+use tetraleaf_exec::cost::M2lUnit;
 use tetraleaf_exec::fmm::{FmmError, MultipoleRouting, OperatorKind, SettingsError};
 use tetraleaf_exec::helmholtz::{
     CH5_4B_COMPLEX, ChargeKind, Charges, DEFAULT_C_LEAF, DEFAULT_PRUNING_THRESHOLD, DegreeRule,
@@ -867,6 +869,124 @@ fn check_routing(scenario: &Scenario, comm: &SimpleCommunicator) {
     }
 }
 
+/// The work counts per level and kind (Helmholtz CHA.7d1, `HelmholtzFmm::level_counts`), under
+/// `default_builder` and the library's defaults (the near rules on): on every rank, level by level,
+/// P2P is `near_interactions`, P2L and M2P are `far_interactions`, and M2L is the V rows' pairs,
+/// and `v_boxes` the rows with a V entry; on P ranks P2M, M2M, L2P, M2P and P2P summed over the ranks are the
+/// one-rank FMM's over the union of the points level by level (M2L, P2L and L2L at least its: the
+/// `Global` boxes count on every rank that holds them).
+fn check_level_counts(scenario: &Scenario, comm: &SimpleCommunicator) {
+    let (rank, size) = (comm.rank(), comm.size());
+    let inputs = Inputs::new(scenario, 1, comm);
+    let kind = scenario.charges;
+    let k = Wavenumber::new(scenario.k.0, scenario.k.1).unwrap();
+    let defaults = HelmholtzFmmBuilder::new(k, scenario.degrees.clone())
+        .charges(scenario.charges)
+        .gradients(scenario.gradients)
+        .domain(PhysicalBox::new([0.0, 0.0, 0.0, 1.0, 1.0, 1.0]));
+    for (setting, builder) in [
+        ("default_builder", default_builder(scenario)),
+        ("the defaults", defaults),
+    ] {
+        let name = &format!("{}, the level counts under {setting}", scenario.name);
+        let (fmm, _) = run(&builder, &inputs, kind, comm);
+        let counts = fmm.level_counts();
+        let near = fmm.near_interactions();
+        let far = fmm.far_interactions();
+        let plan = fmm.plan();
+        let mut differ = Vec::new();
+        if counts.len() != plan.nlevels() {
+            differ.push(format!(
+                "{} levels, the plan's {}",
+                counts.len(),
+                plan.nlevels()
+            ));
+        }
+        for (level, count) in counts.iter().enumerate() {
+            let v = plan.level(level).v();
+            let rows = (0..v.nrows()).filter(|&t| !v.row(t).0.is_empty()).count() as u64;
+            let pairs: usize = (0..v.nrows()).map(|t| v.row(t).0.len()).sum();
+            let got = [
+                count.kinds.get(OperatorKind::P2p),
+                count.kinds.get(OperatorKind::P2l),
+                count.kinds.get(OperatorKind::M2p),
+                count.m2l(M2lUnit::Pairs),
+                count.m2l(M2lUnit::Boxes),
+            ];
+            let want = [
+                near[level],
+                far[level][0],
+                far[level][1],
+                pairs as u64,
+                rows,
+            ];
+            if got != want {
+                differ.push(format!(
+                    "level {level}: [P2P, P2L, M2P, V pairs, V boxes] {got:?}, want {want:?}"
+                ));
+            }
+        }
+        assert!(
+            everywhere(differ.is_empty(), comm),
+            "{name}: rank {rank}: {differ:?}"
+        );
+        let leaf_kinds = [
+            OperatorKind::P2m,
+            OperatorKind::M2m,
+            OperatorKind::L2p,
+            OperatorKind::M2p,
+            OperatorKind::P2p,
+        ];
+        let replicated = [OperatorKind::M2l, OperatorKind::P2l, OperatorKind::L2l];
+        if size > 1 {
+            let (sources, _) = union_points(&inputs.sources, comm);
+            let (targets, _) = union_points(&inputs.targets, comm);
+            let charges = inputs
+                .charges
+                .iter()
+                .map(|(re, im)| (union(re, comm).0, union(im, comm).0))
+                .collect();
+            let union_inputs = Inputs {
+                sources,
+                targets,
+                charges,
+            };
+            let one = SimpleCommunicator::self_comm();
+            let (reference, _) = run(&builder.clone().threads(1), &union_inputs, kind, &one);
+            let reference = reference.level_counts();
+            let mut wrong = Vec::new();
+            for (level, want) in reference.iter().enumerate() {
+                let mine = counts.get(level).copied().unwrap_or_default();
+                for kind in leaf_kinds.iter().chain(&replicated) {
+                    let total = global_sum(mine.kinds.get(*kind) as f64, comm) as u64;
+                    let one_rank = want.kinds.get(*kind);
+                    let ok = if replicated.contains(kind) {
+                        total >= one_rank
+                    } else {
+                        total == one_rank
+                    };
+                    if !ok {
+                        wrong.push(format!(
+                            "level {level}: {kind} {total} over the ranks, {one_rank} on one"
+                        ));
+                    }
+                }
+            }
+            assert!(
+                everywhere(wrong.is_empty(), comm),
+                "{name}: against the one-rank FMM: {wrong:?}"
+            );
+        }
+        if rank == 0 {
+            let v: u64 = counts.iter().map(|c| c.v_boxes).sum();
+            println!(
+                "{name} on {size} ranks: {} levels, rank 0's boxes with a V row {v}",
+                counts.len()
+            );
+        }
+    }
+}
+
 #[test]
 fn helmholtz_fmm() {
     let (universe, provided) = mpi::initialize_with_threading(Threading::Funneled)
@@ -925,6 +1045,9 @@ fn helmholtz_fmm() {
     // The multipole exchange's routing by node (CHA.7b): a cube and the sphere.
     check_routing(&scenarios()[1], &comm);
     check_routing(&sphere_scenario(), &comm);
+    // The work counts per level and kind (CHA.7d1): the sphere and a cube.
+    check_level_counts(&sphere_scenario(), &comm);
+    check_level_counts(&scenarios()[1], &comm);
     check_errors(&comm);
     if comm.rank() == 0 {
         println!(
