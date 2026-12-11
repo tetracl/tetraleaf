@@ -394,7 +394,9 @@ pub enum LevelM2l {
 /// One level as [`HelmholtzCosts::level_costs`] reads it (Helmholtz CHA.7d2).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct LevelWork {
-    /// The degree of the level's M2L and leaf operators.
+    /// The degree of the level's M2L and leaf operators (`HelmholtzOperator::degree`; under
+    /// `PlaneWaveRaise::M2l` the leaf operators run at the translation degree, which the model does
+    /// not follow: the constants were fitted at ε = 10⁻⁶, where no level is raised).
     pub degree: usize,
     /// The degree of the level's translations to and from its parent level (0 on levels 0 and
     /// 1, which hold no expansion of their own).

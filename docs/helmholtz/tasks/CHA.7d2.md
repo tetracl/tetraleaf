@@ -141,14 +141,23 @@ Report `tetraleaf-validate/results/helmholtz-cha-7d2.md`.
 - **The diagnostics added after the first verification launch** (c4989cc9; the same constants): `--work`'s per-(level,
   kind) model columns and the table "Work model per rank". The verification set ran a second time with them; the
   report gives both launches. No constant changed after any verification output was read.
+- **Departures from the plan's Changes and Tests**: the model's constants per level live on the row
+  (`Row::work_costs`, the same on every rank), not per rank (`RankWork::model`); the column "compute net of barriers
+  max s" is "net max s"; `check_work` checks the constants' levels and finiteness and the per-rank Σ α c, not their
+  equality with `level_costs` (the harness test holds no FMM; `check_level_counts` checks `level_costs` itself).
 - **The reading**: within target on AVX-512 at 40 × 1 in the first launches (5.8 %, 9.2 % per rank; max over mean
-  +0.035), per rank within 10 % in the second too but its max over mean +0.057–0.065; NEON W1 kD = 500 within in the
+  +0.035), per rank within 10 % in the second too (5.3 %, 7.4 %) but its max over mean +0.057–0.065; NEON W1 kD = 500 within in the
   second launch (8.3 %). Outside: 2 × 40 (13–28 %), NEON kD = 100 (25 %), AVX2 (26 %), Batched and Dense (12–44 %).
   The causes per level and kind are in the report's §4; the PR asks questions 1–4, and CHA.7d3 is in the roadmap,
   proposed.
 - Checks on the M6 (opt-level 1 where CI uses it): fmt; Clippy default, workspace all targets, `rustfft` (exec, validate);
-  docs `-D warnings`; `cost::helmholtz` unit tests; `helmholtz_fmm` at one rank (33 s) and the MPI list at 2 and 4;
-  `tetraleaf-validate`'s `helmholtz_accuracy` at one rank (94 s).
+  docs `-D warnings`; `cpu` check of validate and bench; `cost::helmholtz` unit tests; `helmholtz_fmm` at one rank
+  (33 s); `tetraleaf-validate`'s `helmholtz_accuracy` at one rank (94 s); `cargo test --workspace` (1,674 passed, 86
+  executables; it includes the default members' `cargo test`); the MPI list at 2 and 4 (34 of 34).
+- Self-review by a subagent: one blocking (the workspace tests and the `cpu` check unrecorded: run, above); taken: the
+  report's 9.3 → 9.2 %, the fit script's docstring (RCR b q³, the degree it reads), the leaf operators' degree under a
+  raise named in `LevelWork`'s docs, the plan's departures recorded; left: the per-rank table's two "M2L" columns
+  (the setting and the kind; `common.py` numbers the second).
 
 ## Open questions
 For sign-off in the PR:

@@ -7682,9 +7682,10 @@ request, using this template:
   with the waves or the form, a positive modelled compute; both classes) and `check_complex_pruning_default` (a pruned
   level's constants 0 but P2P's); the harness's `check_work` (per rank net compute and Σ α c).
 - Checks: the M6: fmt; Clippy default, workspace all targets, `rustfft` (exec, validate); docs `-D warnings`;
-  `helmholtz_fmm` and `helmholtz_accuracy` at one rank (opt-level 1: 33 s, 94 s); the MPI list at 2 and 4. Machine
+  `cpu` check of validate and bench; `helmholtz_fmm` and `helmholtz_accuracy` at one rank (opt-level 1: 33 s, 94 s);
+  `cargo test --workspace` at opt-level 1 (1,674 passed); the MPI list at 2 and 4 (34 of 34). Machine
   runs: Kathleen 690662, 690663 (fit), 690666, 690671 (40 × 1), 690667, 690672 (2 × 40); locust (fit and two
-  verification launches). Nothing pending.
+  verification launches). Nothing pending. Self-review by a subagent: one blocking (checks unrecorded: run), nits taken.
 - Decisions: none signed off; questions 1–4 of the PR (the model as it is or CHA.7d3 first, AVX2, Yukawa).
 - Laplace: not touched (`cost.rs` and every Laplace path unchanged); no D9 runs.
 - Follow-ups: CHA.7d3 (the forms refitted; proposed, question 2), before CHA.7e if signed off.

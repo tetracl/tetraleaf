@@ -20,7 +20,7 @@ one setting per launch (`tools/helmholtz/cha-7d2-runs.sh`).
   diagonal form's barriers). Per kind the time-weighted error is 0.7–6.7 % but for L2L (17–22 %) and locust's M2L
   (24 %).
 - **The verification** (§3, nothing of it in the fit). **AVX-512 at 40 × 1 reproduces every rank's compute within
-  5.3–9.3 %** (W1 at kD = 100 and 500, two launches each; the model's total 0.997–1.005 of the measured), its max
+  5.3–9.2 %** (W1 at kD = 100 and 500, two launches each; the model's total 0.997–1.005 of the measured), its max
   over mean 0.035–0.065 above the measured. Outside the plan's 10 %: **AVX-512 at 2 × 40 (13–28 %), NEON (8–12 % at
   kD = 500, 25–26 % at kD = 100), AVX2 on x86's constants (26 %, its P2P at half AVX-512's speed), and the matrix
   families at kD = 500 (Batched 12–44 %, Dense 26–27 %)**. The causes are named per level and kind in §4.
@@ -165,7 +165,7 @@ The model's seconds over the measured, summed over the ranks, and in parentheses
 The plan's reading: a case is within target when every rank's modelled compute lies within 10 % of its measured
 compute net of the barriers and the modelled max over mean within 0.05 of the measured.
 
-- **AVX-512, 40 × 1** (W1 at kD = 100 and 500): within 10 % on every rank in both launches (5.3–9.3 %), the totals
+- **AVX-512, 40 × 1** (W1 at kD = 100 and 500): within 10 % on every rank in both launches (5.3–9.2 %), the totals
   within 0.5 %; the max over mean within 0.05 in the first launches (+0.035), 0.057–0.065 above in the second. The
   busiest modelled ranks (0 and 34) hold the M2M and L2L out of and into levels 0 and 1: level 1's M2M at kD = 500 is
   modelled 0.517 s against 0.291 s measured (the `top` Q³ form, §2.3), and those rows stay with their ranks.

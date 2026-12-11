@@ -18,10 +18,15 @@ negative and solving again), the constants in ns of:
   `zero` where both have;
 - P2P per interaction: c;
 - M2L, jointly over every level row: RCR per pair (the "rotation" levels' pairs and the diagonal levels'
-  RCR pairs) a + b q³; the diagonal form per box with a V row a q² + b q³ and per diagonal pair
+  RCR pairs) b q³; the diagonal form per box with a V row a q² + b q³ and per diagonal pair
   a q² + b q³; the waves per box with a V row a W q² + b W and per pair c W (W the waves per
   direction, the table "M2L per level"); Batched and Dense per pair b q⁴; the M2L seconds net of the
   barriers.
+
+Every degree is the table's p, the level's M2L degree (`HelmholtzOperator::degree`), where the library reads
+`translation_degree` for the translations: the two are equal at ε = 10⁻⁶ under the defaults (no raise), the fit set's
+only tolerance. The diagonal share is read from the run's "Diagonal M2L" table, the library's from the agreed
+`diagonal_shapes`: the same pairs.
 
 The fit set is the stages under the defaults (`fit-w1-*`, `fit-w3-500`, `fit-bat-100`, `fit-den-100`);
 the stages with the diagonal form off (`fit-pw*`) run the waves and RCR on the high-frequency levels,
