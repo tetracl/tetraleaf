@@ -171,10 +171,10 @@ use thiserror::Error;
 use super::{
     ChargeKind, Charges, DEFAULT_DENSE_BUDGET, DEFAULT_DIAGONAL_BUILD, DEFAULT_DIAGONAL_DAMPING,
     DampingFactor, DegreeError, DegreeRule, Degrees, Densities, DensityError, DiagonalCosts,
-    DiagonalTolerance, HelmholtzDiagonal, HelmholtzM2l, HelmholtzOperator, HelmholtzPhiStep,
-    LevelShape, M2lOverride, NodeTables, OperatorError, Output, OverrideError, PlaneWavePrecision,
-    PlaneWaveRaise, PlaneWaveSplit, Pruning, PruningError, RcrSplit, Regime, TableTimings,
-    TransferBuild, Wavenumber, YukawaM2lCosts,
+    DiagonalShape, DiagonalTolerance, HelmholtzDiagonal, HelmholtzM2l, HelmholtzOperator,
+    HelmholtzPhiStep, LevelShape, M2lOverride, NodeTables, OperatorError, Output, OverrideError,
+    PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit, Pruning, PruningError, RcrSplit, Regime,
+    TableTimings, TransferBuild, Wavenumber, YukawaM2lCosts,
 };
 use crate::cost::{self, LevelCounts};
 use crate::fmm::{
@@ -191,10 +191,12 @@ use crate::pipeline::{
 use crate::threading::REQUIRED_MPI_THREADING;
 
 pub use crate::cost::helmholtz::{
-    V_COSTS_NEON, V_COSTS_X86, V_P2P_POTENTIAL_SHARE, VCosts, WX_COSTS_NEON, WX_COSTS_X86, WxCosts,
-    YUKAWA_V_COSTS_NEON, YUKAWA_V_COSTS_X86, YUKAWA_WX_COSTS_NEON, YUKAWA_WX_COSTS_X86,
-    raised_crossover, v_after_plan_crossover, v_costs, v_costs_for, v_crossover, wx_costs,
-    wx_costs_for, wx_crossovers, yukawa_raised_crossover,
+    HELMHOLTZ_COST_CONSTANTS, HELMHOLTZ_COSTS_NEON, HELMHOLTZ_COSTS_X86, HelmholtzCosts,
+    LevelCosts, LevelM2l, LevelWork, V_COSTS_NEON, V_COSTS_X86, V_P2P_POTENTIAL_SHARE, VCosts,
+    WX_COSTS_NEON, WX_COSTS_X86, WxCosts, YUKAWA_V_COSTS_NEON, YUKAWA_V_COSTS_X86,
+    YUKAWA_WX_COSTS_NEON, YUKAWA_WX_COSTS_X86, helmholtz_costs, raised_crossover,
+    v_after_plan_crossover, v_costs, v_costs_for, v_crossover, wx_costs, wx_costs_for,
+    wx_crossovers, yukawa_raised_crossover,
 };
 
 mod build;
@@ -2099,6 +2101,53 @@ where
             self.evaluator.source_exchange().leaf_counts(),
             &self.points.target_leaves.counts,
         )
+    }
+
+    /// The constants of the cost model per level and kind for this FMM (Helmholtz CHA.7d2;
+    /// [`HelmholtzCosts::level_costs`], module `cost::helmholtz`), with `costs` the constants of a
+    /// machine class ([`helmholtz_costs`]): per level from its degrees ([`HelmholtzOperator::degree`],
+    /// [`HelmholtzOperator::translation_degree`]) and the M2L that runs there
+    /// ([`HelmholtzOperator::m2l_on`]; a level with the diagonal form weighed by its share of
+    /// diagonal pairs from the agreed V lists, [`HelmholtzOperator::diagonal_shapes`], or by its
+    /// classes' share of a uniform level's without them), 0 for the calls that do no work. The
+    /// same on every rank, without communication; with [`level_counts`](Self::level_counts) a
+    /// rank's modelled compute is Σ_l [`LevelCosts::cost`].
+    pub fn level_costs(&self, costs: &HelmholtzCosts) -> Vec<LevelCosts> {
+        let operator = self.operator();
+        let calls = &self.evaluator.operator().inner;
+        let shapes = operator.diagonal_shapes();
+        let levels: Vec<LevelWork> = (0..operator.nlevels())
+            .map(|l| {
+                let m2l = match (operator.m2l_on(l), operator.diagonal_classes(l)) {
+                    (HelmholtzM2l::PlaneWave, _) => LevelM2l::PlaneWave {
+                        waves: operator.plane_wave_waves(l),
+                    },
+                    (HelmholtzM2l::Batched, _) => LevelM2l::Batched,
+                    (HelmholtzM2l::Dense | HelmholtzM2l::Classes, _) => LevelM2l::Dense,
+                    (_, Some(classes)) => {
+                        let shape = shapes
+                            .and_then(|s| s.get(l))
+                            .filter(|s| s.pairs() > 0)
+                            .copied()
+                            .unwrap_or_else(DiagonalShape::uniform);
+                        let diagonal: u64 = classes.iter().map(|&c| shape.class_pairs[c]).sum();
+                        LevelM2l::Diagonal {
+                            share: diagonal as f64 / shape.pairs() as f64,
+                        }
+                    }
+                    _ => LevelM2l::Rotation,
+                };
+                LevelWork {
+                    degree: operator.degree(l),
+                    translation: operator.translation_degree(l),
+                    m2l,
+                    // Level 0 has no L2L (no parent): `untimed` is never asked for it.
+                    skipped: OperatorKind::ALL
+                        .map(|kind| (kind != OperatorKind::L2l || l > 0) && calls.untimed(kind, l)),
+                }
+            })
+            .collect();
+        costs.level_costs(&levels, self.gradients)
     }
 
     /// The near interactions of each level's P2P on this rank (Helmholtz CH4.0d2): over the

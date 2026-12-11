@@ -39,8 +39,8 @@
 //! `check_defaults`, with the build's timings) and complex k's pruning and regimes (Helmholtz
 //! CH5.1a: `check_pruning` of `helmholtz_common/checks.rs` at θ_D = 1, and
 //! `check_complex_pruning_default`), the multipole exchange's routing by node (Helmholtz CHA.7b,
-//! `check_routing`) and the work counts per level and kind (Helmholtz CHA.7d1, `check_level_counts`):
-//! each function's docs say what it checks.
+//! `check_routing`) and the work counts per level and kind (Helmholtz CHA.7d1, `check_level_counts`,
+//! with the cost model's constants per level since CHA.7d2): each function's docs say what it checks.
 //!
 //! Every comparison is agreed by an all-reduce, so a failure fails every rank. Run by hand
 //! at several ranks under a timeout, e.g. on macOS
@@ -59,10 +59,10 @@ use tetraleaf_exec::cost::M2lUnit;
 use tetraleaf_exec::fmm::{FmmError, MultipoleRouting, OperatorKind, SettingsError};
 use tetraleaf_exec::helmholtz::{
     CH5_4B_COMPLEX, ChargeKind, Charges, DEFAULT_C_LEAF, DEFAULT_PRUNING_THRESHOLD, DegreeRule,
-    Degrees, DensityError, DiagonalTolerance, HelmholtzDiagonal, HelmholtzFmm, HelmholtzFmmBuilder,
-    HelmholtzFmmError, HelmholtzM2l, NodeTables, OperatorError, Output, Pruning, RangeLimit,
-    Regime, VNear, VRaisedPrice, Wavenumber, WavenumberKind, WxNear, default_max_points_per_leaf,
-    pruned_levels,
+    Degrees, DensityError, DiagonalTolerance, HELMHOLTZ_COSTS_NEON, HELMHOLTZ_COSTS_X86,
+    HelmholtzDiagonal, HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzFmmError, HelmholtzM2l,
+    NodeTables, OperatorError, Output, Pruning, RangeLimit, Regime, VNear, VRaisedPrice,
+    Wavenumber, WavenumberKind, WxNear, default_max_points_per_leaf, pruned_levels,
 };
 use tetraleaf_exec::operator::{Isa, P2pChoice};
 use tetraleaf_octree::PhysicalBox;
@@ -687,6 +687,21 @@ fn check_complex_pruning_default(scenario: &Scenario, comm: &SimpleCommunicator)
         low == high,
         comm.rank()
     );
+    // The cost model per level (Helmholtz CHA.7d2): a pruned level's calls do no work, so its
+    // constants are 0 but P2P's (and L2L's into the first level below the pruned ones).
+    let costs = fmm.level_costs(&HELMHOLTZ_COSTS_X86);
+    let free = costs.iter().take(n).all(|c| {
+        c.m2l_box == 0.0
+            && OperatorKind::ALL
+                .into_iter()
+                .filter(|&kind| kind != OperatorKind::P2p)
+                .all(|kind| c.alpha[kind as usize] == 0.0)
+    }) && costs[n].alpha[OperatorKind::L2l as usize] == 0.0;
+    assert!(
+        everywhere(free, comm),
+        "{name}: the pruned levels' constants {:?}",
+        &costs[..=n]
+    );
     drop(fmm);
     let (phi, grad) = errors(scenario, &inputs, &output, 0, comm);
     let (fmm_off, unpruned) = run(&defaults.clone().pruning(Pruning::Off), &inputs, kind, comm);
@@ -874,7 +889,10 @@ fn check_routing(scenario: &Scenario, comm: &SimpleCommunicator) {
 /// P2P is `near_interactions`, P2L and M2P are `far_interactions`, and M2L is the V rows' pairs,
 /// and `v_boxes` the rows with a V entry; on P ranks P2M, M2M, L2P, M2P and P2P summed over the ranks are the
 /// one-rank FMM's over the union of the points level by level (M2L, P2L and L2L at least its: the
-/// `Global` boxes count on every rank that holds them).
+/// `Global` boxes count on every rank that holds them). The cost model's constants per level
+/// (Helmholtz CHA.7d2, `HelmholtzFmm::level_costs` with x86's and NEON's): one per level, finite and
+/// non-negative, the same bits on every rank, M2L per box exactly on the levels with the waves or
+/// the diagonal form, and the modelled compute positive.
 fn check_level_counts(scenario: &Scenario, comm: &SimpleCommunicator) {
     let (rank, size) = (comm.rank(), comm.size());
     let inputs = Inputs::new(scenario, 1, comm);
@@ -977,11 +995,53 @@ fn check_level_counts(scenario: &Scenario, comm: &SimpleCommunicator) {
                 "{name}: against the one-rank FMM: {wrong:?}"
             );
         }
+        // The cost model per level (Helmholtz CHA.7d2): a level's constants for each class, the
+        // same on every rank (min = max bit for bit), finite and non-negative, M2L per box exactly
+        // on the levels with the waves or the diagonal form, and a positive modelled compute.
+        let mut wrong = Vec::new();
+        let mut modelled = 0.0;
+        for (class, costs) in [("x86", HELMHOLTZ_COSTS_X86), ("NEON", HELMHOLTZ_COSTS_NEON)] {
+            let levels = fmm.level_costs(&costs);
+            if levels.len() != plan.nlevels() {
+                wrong.push(format!("{class}: {} levels", levels.len()));
+            }
+            let op = fmm.operator();
+            for (l, c) in levels.iter().enumerate() {
+                let values: Vec<f64> = c.alpha.iter().copied().chain([c.m2l_box]).collect();
+                if values.iter().any(|v| !(v.is_finite() && *v >= 0.0)) {
+                    wrong.push(format!("{class}: level {l}: {values:?}"));
+                }
+                let per_box =
+                    op.m2l_on(l) == HelmholtzM2l::PlaneWave || op.diagonal_classes(l).is_some();
+                if (c.m2l_box > 0.0) != (per_box && counts[l].v_boxes > 0) && counts[l].v_boxes > 0
+                {
+                    wrong.push(format!("{class}: level {l}: M2L per box {}", c.m2l_box));
+                }
+                let bits: Vec<u64> = values.iter().map(|v| v.to_bits()).collect();
+                let (mut low, mut high) = (vec![0u64; bits.len()], vec![0u64; bits.len()]);
+                comm.all_reduce_into(&bits[..], &mut low[..], SystemOperation::min());
+                comm.all_reduce_into(&bits[..], &mut high[..], SystemOperation::max());
+                if low != high {
+                    wrong.push(format!("{class}: level {l}: differs over the ranks"));
+                }
+                modelled += c.cost(&counts[l]);
+            }
+        }
+        let modelled = global_sum(modelled, comm);
+        if !(modelled.is_finite() && modelled > 0.0) {
+            wrong.push(format!("modelled compute {modelled} ns"));
+        }
+        assert!(
+            everywhere(wrong.is_empty(), comm),
+            "{name}: the cost model per level: {wrong:?}"
+        );
         if rank == 0 {
             let v: u64 = counts.iter().map(|c| c.v_boxes).sum();
             println!(
-                "{name} on {size} ranks: {} levels, rank 0's boxes with a V row {v}",
-                counts.len()
+                "{name} on {size} ranks: {} levels, rank 0's boxes with a V row {v}, modelled \
+                 compute summed over the ranks and both classes {:.3} ms",
+                counts.len(),
+                1e-6 * modelled
             );
         }
     }

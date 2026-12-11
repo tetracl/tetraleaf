@@ -104,12 +104,12 @@ use tetraleaf_exec::helmholtz::{
     ChargeKind, Charges, DEFAULT_DENSE_BUDGET, DEFAULT_DIAGONAL_BUILD, DampingFactor, DegreeRule,
     Degrees, DiagonalCosts, DiagonalCounts, DiagonalTimes, DiagonalTolerance, HelmholtzDiagonal,
     HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzFmmError, HelmholtzM2l, HelmholtzPhiStep,
-    LevelShape, M2lOverride, NodeTables, Output, PlaneWaveCounts, PlaneWavePrecision,
+    LevelCosts, LevelShape, M2lOverride, NodeTables, Output, PlaneWaveCounts, PlaneWavePrecision,
     PlaneWaveRaise, PlaneWaveSplit, PlaneWaveTimes, Pruning, RcrSplit, Regime, TableStores,
     TransferBuild, VAfterPlan, VCosts, VNear, VRaisedPrice, Wavenumber, WxCosts, WxNear,
-    YukawaVPrice, YukawaWaveChoice, diagonal_rule_classes,
+    YukawaVPrice, YukawaWaveChoice, diagonal_rule_classes, helmholtz_costs,
 };
-use tetraleaf_exec::operator::{M2L_BLOCK_TARGETS, MulAdd, P2pChoice};
+use tetraleaf_exec::operator::{Isa, M2L_BLOCK_TARGETS, MulAdd, P2pChoice};
 use tetraleaf_math::Complex;
 use tetraleaf_octree::PhysicalBox;
 use tetraleaf_ref::helmholtz::diagonal::azimuth_count;
@@ -1252,6 +1252,11 @@ pub struct Row {
     /// CHA.7d1; [`RankWork`]): the measurement of the cost model per level and kind
     /// ([`Row::work_fit`]; docs/design/scale-out.md §6.1).
     pub rank_work: Vec<RankWork>,
+    /// The cost model's constants per level for this run (Helmholtz CHA.7d2;
+    /// `HelmholtzFmm::level_costs` with `helmholtz_costs` of the P2P kernel's ISA, or of the
+    /// machine's under the reference P2P): with [`rank_work`](Self::rank_work)'s counts each rank's
+    /// modelled compute ([`Row::work_model`]). The same on every rank.
+    pub work_costs: Vec<LevelCosts>,
 }
 
 /// One rank's work and level-call times per level of a [`Row`] (Helmholtz CHA.7d1).
@@ -1274,6 +1279,31 @@ impl RankWork {
     /// summed over the levels and kinds.
     pub fn compute(&self) -> f64 {
         self.seconds.iter().flatten().sum()
+    }
+
+    /// The rank's measured compute net of the diagonal form's barriers (Helmholtz CHA.7d2): its
+    /// level-call seconds summed less the barriers' seconds within them, the measure of the cost
+    /// model per level and kind ([`Row::work_model`]).
+    pub fn compute_net(&self) -> f64 {
+        self.compute() - self.barriers.iter().sum::<f64>()
+    }
+
+    /// The rank's modelled compute with `costs` per level (Helmholtz CHA.7d2): Σ_l Σ_k α_{l,k}
+    /// c_{l,k} over its counts, M2L per V pair and per box with a V row
+    /// ([`LevelCosts::cost`]'s sum), seconds.
+    pub fn modelled(&self, costs: &[LevelCosts]) -> f64 {
+        1e-9 * costs
+            .iter()
+            .zip(&self.counts)
+            .map(|(c, counts)| {
+                c.alpha
+                    .iter()
+                    .zip(counts)
+                    .map(|(a, &n)| a * n as f64)
+                    .sum::<f64>()
+                    + c.m2l_box * counts[8] as f64
+            })
+            .sum::<f64>()
     }
 
     /// The count of `kind` on `level` in `unit` (M2L in V pairs or in boxes with a V row);
@@ -1326,6 +1356,46 @@ impl WorkFit {
     /// The modelled compute's max over mean over the ranks.
     pub fn fitted_imbalance(&self) -> f64 {
         max_over_mean(&self.fitted)
+    }
+}
+
+/// The cost model per level and kind with fixed constants against a [`Row`]'s measured compute
+/// (Helmholtz CHA.7d2, [`Row::work_model`]; docs/design/scale-out.md §6.1): per rank the compute
+/// net of the diagonal form's barriers ([`RankWork::compute_net`]) and Σ_l Σ_k α_{l,k} c_{l,k} with
+/// the row's [`work_costs`](Row::work_costs).
+#[derive(Clone, Debug, PartialEq)]
+pub struct WorkModel {
+    /// Per rank, the measured compute net of the barriers, seconds.
+    pub measured: Vec<f64>,
+    /// Per rank, the modelled compute, seconds.
+    pub modelled: Vec<f64>,
+}
+
+impl WorkModel {
+    /// The largest relative difference over the ranks with a measured compute between the
+    /// modelled and the measured compute; 0 without one.
+    pub fn error_max(&self) -> f64 {
+        self.measured
+            .iter()
+            .zip(&self.modelled)
+            .filter(|(m, _)| **m > 0.0)
+            .map(|(m, f)| (f - m).abs() / m)
+            .fold(0.0, f64::max)
+    }
+
+    /// The modelled over the measured compute summed over the ranks (the model's scale).
+    pub fn ratio(&self) -> f64 {
+        self.modelled.iter().sum::<f64>() / self.measured.iter().sum::<f64>()
+    }
+
+    /// The measured compute's max over mean over the ranks.
+    pub fn measured_imbalance(&self) -> f64 {
+        max_over_mean(&self.measured)
+    }
+
+    /// The modelled compute's max over mean over the ranks.
+    pub fn modelled_imbalance(&self) -> f64 {
+        max_over_mean(&self.modelled)
     }
 }
 
@@ -1382,6 +1452,19 @@ impl Row {
             alpha,
             measured: self.rank_work.iter().map(RankWork::compute).collect(),
             fitted,
+        }
+    }
+
+    /// The cost model per level and kind with this run's [`work_costs`](Self::work_costs) against
+    /// every rank's measured compute net of the barriers (Helmholtz CHA.7d2, [`WorkModel`]).
+    pub fn work_model(&self) -> WorkModel {
+        WorkModel {
+            measured: self.rank_work.iter().map(RankWork::compute_net).collect(),
+            modelled: self
+                .rank_work
+                .iter()
+                .map(|r| r.modelled(&self.work_costs))
+                .collect(),
         }
     }
 
@@ -2062,6 +2145,10 @@ pub fn run_output<C: CommunicatorCollectives>(
     let diagonal = diagonal_columns(comm, &fmm, &diagonal_before, &diagonal_counts_before);
     let diagonal_barriers = diagonal.barriers.clone();
     let rank_work = rank_work(comm, &fmm, &diagonal_before);
+    let work_costs = fmm.level_costs(&helmholtz_costs(match fmm.p2p_kernel() {
+        P2pChoice::Isa(isa) => isa,
+        _ => Isa::detect(),
+    }));
     let block_visits: Vec<usize> = summed
         .iter()
         .skip(1)
@@ -2232,6 +2319,7 @@ pub fn run_output<C: CommunicatorCollectives>(
         diagonal_barriers,
         node_memory,
         rank_work,
+        work_costs,
     };
     Ok(Run {
         row,

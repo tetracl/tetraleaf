@@ -2104,6 +2104,7 @@ fn main() {
             let work_model_line = |row: &Row| -> String {
                 let pairs = row.work_fit(M2lUnit::Pairs);
                 let boxes = row.work_fit(M2lUnit::Boxes);
+                let model = row.work_model();
                 let [max, min, mean] = {
                     let m = &pairs.measured;
                     let mean = m.iter().sum::<f64>() / m.len() as f64;
@@ -2115,7 +2116,8 @@ fn main() {
                 };
                 format!(
                     "| {} | {} | {kd_string} | {degrees_name} | {}{}{} | {} × {} | {max:.6} | {min:.6} \
-                     | {mean:.6} | {:.4} | {:.4} | {:.4} | {:.4} | {:.4} | {:.3} | {:016x} |",
+                     | {mean:.6} | {:.4} | {:.4} | {:.4} | {:.4} | {:.4} | {:.3} | {:016x} \
+                     | {:.6} | {:.4} | {:.4} | {:.4} | {:.4} |",
                     workload.name(),
                     problem.len(),
                     setting_name(row),
@@ -2130,6 +2132,11 @@ fn main() {
                     boxes.fitted_imbalance(),
                     row.evaluate,
                     row.checksum,
+                    model.measured.iter().copied().fold(0.0, f64::max),
+                    model.measured_imbalance(),
+                    model.error_max(),
+                    model.ratio(),
+                    model.modelled_imbalance(),
                 )
             };
             // The row of the table "Pruning" (Helmholtz CH2.3c): the levels pruned, the
@@ -2962,11 +2969,13 @@ fn main() {
             println!(
                 "| Workload | N | kD | degrees | M2L | ranks × threads | compute max s | compute min s \
                  | compute mean s | measured max / mean | deviation, pairs | modelled max / mean, pairs \
-                 | deviation, boxes | modelled max / mean, boxes | evaluate s | checksum |"
+                 | deviation, boxes | modelled max / mean, boxes | evaluate s | checksum \
+                 | net max s | net max / mean | deviation, model | modelled / measured, model \
+                 | modelled max / mean, model |"
             );
             println!(
                 "| --- | ---: | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: \
-                 | ---: | ---: | --- |"
+                 | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: |"
             );
             for line in &work_model_rows {
                 println!("{line}");

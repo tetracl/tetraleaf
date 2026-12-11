@@ -13,13 +13,19 @@ negative and solving again), the constants in ns of:
 
 - P2M, L2P, P2L, M2P per counted unit: a + b q², q = p_l + 1;
 - M2M (the row of the parent level l, children on l + 1) and L2L (the row of the child level l, parent
-  on l − 1) per child: a + b Q³ + c q³, Q and q the larger and the smaller of the two levels' p + 1
-  (levels 0 and 1 have p = 0: their translations run at the other level's degree);
+  on l − 1) per child: a + b Q³ + c q³, Q and q the larger and the smaller of the two levels' p + 1;
+  `top` Q³ where one of them has p = 0 (levels 0 and 1: the translation runs at the other's degree),
+  `zero` where both have;
 - P2P per interaction: c;
 - M2L, jointly over every level row: RCR per pair (the "rotation" levels' pairs and the diagonal levels'
   RCR pairs) a + b q³; the diagonal form per box with a V row a q² + b q³ and per diagonal pair
-  a q² + b q³; the waves per box with a V row a q² + b q³; Batched and Dense per pair b q⁴; the M2L
-  seconds net of the barriers.
+  a q² + b q³; the waves per box with a V row a W q² + b W and per pair c W (W the waves per
+  direction, the table "M2L per level"); Batched and Dense per pair b q⁴; the M2L seconds net of the
+  barriers.
+
+The fit set is the stages under the defaults (`fit-w1-*`, `fit-w3-500`, `fit-bat-100`, `fit-den-100`);
+the stages with the diagonal form off (`fit-pw*`) run the waves and RCR on the high-frequency levels,
+a regime the defaults do not run, and are read apart (the report's §3).
 
 Prints per class the constants as Rust (`HelmholtzCosts`' fields) and the rows' modelled over measured
 seconds, then per kind the time-weighted spread. Python 3.9 standard library only.
