@@ -310,7 +310,14 @@
 //! seconds); then a table "Work model", a row per run: the ranks' measured compute (their
 //! level-call seconds summed) max, min and mean, its max over mean, and with M2L per V pair and per
 //! box with a V row the per-run fit's largest deviation from a rank's compute and its modelled max
-//! over mean. Time it at one thread per rank (scale-out.md §6.1).
+//! over mean. Time it at one thread per rank (scale-out.md §6.1). Since Helmholtz CHA.7d2 also the
+//! cost model with the machine class's fixed constants (`Row::work_costs`, `Row::work_model`):
+//! "Work per level and kind" gains each (level, kind)'s constant of the model and its seconds
+//! summed over the ranks, "Work model" the largest rank's compute net of the diagonal form's
+//! barriers, its max over mean, the model's largest deviation from a rank's net compute, the model
+//! over the measured summed over the ranks and the model's max over mean; a table "Work model per
+//! rank" has per rank the net compute, the model's, the barriers and per kind the model's seconds
+//! over the measured.
 //!
 //! `--table-store MB` (Helmholtz CH2.2a) builds every run's RCR tables (since CH2.2b2 also the
 //! diagonal form's, and since CH2.2b3a the exponential M2L's and the matrices of Dense, Classes
@@ -1458,6 +1465,7 @@ fn main() {
     let mut node_memory_rows: Vec<String> = Vec::new();
     let mut work_rows: Vec<String> = Vec::new();
     let mut work_model_rows: Vec<String> = Vec::new();
+    let mut work_rank_rows: Vec<String> = Vec::new();
     let mut table_rows: Vec<String> = Vec::new();
     let mut prune_rows: Vec<String> = Vec::new();
     // Whether `--pruning` was named (Helmholtz CH2.3c): the table "Pruning".
@@ -2088,9 +2096,34 @@ fn main() {
                         } else {
                             ("–".to_string(), "–".to_string())
                         };
+                        // The cost model's constant (CHA.7d2; M2L per V pair, its per-box
+                        // constant beside) and its seconds summed over the ranks.
+                        let costs = row.work_costs.get(l).copied().unwrap_or_default();
+                        let modelled: f64 = row
+                            .rank_work
+                            .iter()
+                            .map(|r| {
+                                let n = r.counts.get(l).copied().unwrap_or([0; 9]);
+                                let box_part = if kind == OperatorKind::M2l {
+                                    costs.m2l_box * n[8] as f64
+                                } else {
+                                    0.0
+                                };
+                                1e-9 * (costs.alpha[kind as usize] * n[kind as usize] as f64
+                                    + box_part)
+                            })
+                            .sum();
+                        let model = if kind == OperatorKind::M2l {
+                            format!(
+                                "{:.2} + {:.2} per box",
+                                costs.alpha[kind as usize], costs.m2l_box
+                            )
+                        } else {
+                            format!("{:.2}", costs.alpha[kind as usize])
+                        };
                         lines.push(format!(
                             "{head} | {l} | {} | {} | {kind} | {count} | {boxes} | {seconds:.6} \
-                             | {:.2} | {barriers} |",
+                             | {:.2} | {barriers} | {model} | {modelled:.6} |",
                             row.degrees.get(l).copied().unwrap_or(0),
                             level_m2l(row, l),
                             alpha[kind as usize],
@@ -2138,6 +2171,65 @@ fn main() {
                     model.ratio(),
                     model.modelled_imbalance(),
                 )
+            };
+            // `--work`: the rows of the table "Work model per rank" (Helmholtz CHA.7d2): per rank
+            // its compute net of the barriers, the model's, their ratio, the barriers, and per kind
+            // the model's seconds over the measured (`–` where neither has any).
+            let work_rank_lines = |row: &Row| -> Vec<String> {
+                let model = row.work_model();
+                row.rank_work
+                    .iter()
+                    .enumerate()
+                    .map(|(r, work)| {
+                        let kinds: Vec<String> = OperatorKind::ALL
+                            .iter()
+                            .map(|&kind| {
+                                let mut measured: f64 =
+                                    work.seconds.iter().map(|s| s[kind as usize]).sum();
+                                if kind == OperatorKind::M2l {
+                                    measured -= work.barriers.iter().sum::<f64>();
+                                }
+                                let modelled: f64 = row
+                                    .work_costs
+                                    .iter()
+                                    .zip(&work.counts)
+                                    .map(|(c, n)| {
+                                        let box_part = if kind == OperatorKind::M2l {
+                                            c.m2l_box * n[8] as f64
+                                        } else {
+                                            0.0
+                                        };
+                                        1e-9 * (c.alpha[kind as usize] * n[kind as usize] as f64
+                                            + box_part)
+                                    })
+                                    .sum();
+                                if measured > 0.0 {
+                                    format!("{:.3}", modelled / measured)
+                                } else if modelled > 0.0 {
+                                    "∞".to_string()
+                                } else {
+                                    "–".to_string()
+                                }
+                            })
+                            .collect();
+                        format!(
+                            "| {} | {} | {kd_string} | {degrees_name} | {}{}{} | {} × {} | {r} | {:.6} \
+                             | {:.6} | {:.4} | {:.6} | {} |",
+                            workload.name(),
+                            problem.len(),
+                            setting_name(row),
+                            empty_suffix(row),
+                            leaf_suffix(row, named),
+                            row.ranks,
+                            row.threads,
+                            model.measured[r],
+                            model.modelled[r],
+                            model.modelled[r] / model.measured[r],
+                            work.barriers.iter().sum::<f64>(),
+                            kinds.join(" | "),
+                        )
+                    })
+                    .collect()
             };
             // The row of the table "Pruning" (Helmholtz CH2.3c): the levels pruned, the
             // multipoles read from other ranks on them, their translation tables.
@@ -2612,6 +2704,7 @@ fn main() {
                                                 if arguments.work {
                                                     work_rows.extend(work_lines(&row));
                                                     work_model_rows.push(work_model_line(&row));
+                                                    work_rank_rows.extend(work_rank_lines(&row));
                                                 }
                                                 if prunings_named {
                                                     prune_rows.push(prune_line(&row));
@@ -2954,11 +3047,12 @@ fn main() {
             println!();
             println!(
                 "| Workload | N | kD | degrees | M2L | ranks × threads | level | p | ran | kind \
-                 | count | V boxes | seconds | ns per unit | barriers s |"
+                 | count | V boxes | seconds | ns per unit | barriers s | model ns per unit \
+                 | modelled s |"
             );
             println!(
                 "| --- | ---: | --- | --- | --- | --- | ---: | ---: | --- | --- | ---: | ---: | ---: \
-                 | ---: | ---: |"
+                 | ---: | ---: | --- | ---: |"
             );
             for line in &work_rows {
                 println!("{line}");
@@ -2978,6 +3072,20 @@ fn main() {
                  | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: |"
             );
             for line in &work_model_rows {
+                println!("{line}");
+            }
+            println!();
+            println!("## Work model per rank");
+            println!();
+            println!(
+                "| Workload | N | kD | degrees | M2L | ranks × threads | rank | net s | modelled s \
+                 | modelled / net | barriers s | P2M | M2M | M2L | P2L | L2L | L2P | M2P | P2P |"
+            );
+            println!(
+                "| --- | ---: | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: \
+                 | ---: | ---: | ---: | ---: | ---: | ---: |"
+            );
+            for line in &work_rank_rows {
                 println!("{line}");
             }
         }
