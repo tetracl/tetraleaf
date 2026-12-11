@@ -141,7 +141,7 @@ thread per rank; outside it (W3 beyond its one case, other ε, Yukawa, f32, thre
 - Kathleen's run-order drift: one setting per launch; the verification read per launch.
 
 ## The fit (recorded 2026-12-11, before any verification run)
-Fit set: Kathleen job 690688 (ranks; the branch at 45529fba, main's code; `~/projects/fmm-archive/kathleen/cha-7d3/kathleen-fit`)
+Fit set: Kathleen job 690688 (node-c11a-047; the branch at 45529fba, main's code; `~/projects/fmm-archive/kathleen/cha-7d3/kathleen-fit`)
 with CHA.7d2's fit and 40 × 1 verification outputs; locust 2026-12-11 20:38–20:42 (load 1.4 before;
 `~/projects/fmm-archive/locust/cha-7d3/locust-fit`) with CHA.7d2's. `tools/helmholtz/cha-7d3-fit.py` (outputs
 `~/projects/fmm-archive/fits/cha-7d3/fit-time.txt`, the rule's, and `fit-cases.txt`, the comparison below).
