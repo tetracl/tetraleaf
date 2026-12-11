@@ -7691,3 +7691,22 @@ request, using this template:
 - Laplace: not touched (`cost.rs` and every Laplace path unchanged); no D9 runs.
 - Follow-ups: CHA.7d3 (the forms refitted, AVX2's class), before CHA.7e; CHA.7d4 (Yukawa's constants), off the list.
 
+
+## 2026-12-11: CHA.7d3 The cost model's forms refitted
+- Done: `HelmholtzCosts`' new terms (`m2m_knees`, `l2l_knees`: h max(0, Q³ − K³) on the translations and on `top`;
+  `diagonal_step`, `batched_step`, `dense_step`: s q² or s q⁴ from q ≥ K; `batched_call`: c q⁴ per level call),
+  `LevelCosts::m2l_call`, `m2l_boxes`, `HELMHOLTZ_COSTS_AVX2` (x86's but P2P) with `helmholtz_costs(Isa::Avx2)`; the
+  constants of all three classes refitted. `tools/helmholtz/cha-7d3-runs.sh`, `cha-7d3-fit.py` (candidate terms, the
+  plan's rule per kind and M2L family), `cha-7d3-tables.py`; `common.cost_class`. Record
+  `docs/helmholtz/tasks/CHA.7d3.md`; report `tetraleaf-validate/results/helmholtz-cha-7d3.md`.
+- Tests: `cost::helmholtz`'s unit tests (the terms above a degree, the steps, the per-call term once per rank with a V
+  row, AVX2's class); `check_level_counts` for the three classes (a per-call term only on Batched's levels),
+  `check_complex_pruning_default` (a pruned level's per-call term 0); the harness's `check_work` through `m2l_boxes`.
+- Checks: the M6: fmt; Clippy default, `--examples`, workspace all targets, `rustfft` (exec, validate); docs `-D warnings`;
+  `cpu` check of validate and bench; `common.py selftest`; `cargo test --workspace` at opt-level 1 (1,675 passed); the MPI
+  list at 2 and 4 (34 of 34). Machine runs: Kathleen 690688 (fit), 690689, 690691 (40 × 1), 690690, 690692 (2 × 40); locust (fit;
+  verification twice behind a quiet gate after a contaminated first attempt). Nothing pending.
+- Decisions: questions 1–3 of #330 signed off 2026-12-11, the user: "Q1-3 as recommended, merge when green" (the model
+  CHA.7e's input with its deviations stated; CHA.7d5 off the list; Dense and 2 × 40 the model's stated limits).
+- Laplace: not touched (`cost.rs`, `LevelCounts` and every Laplace path unchanged); no D9 runs.
+- Follow-ups: CHA.7d5 (NEON's small diagonal levels), off the list; CHA.7e next.
