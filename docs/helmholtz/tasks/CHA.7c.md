@@ -114,8 +114,34 @@ evaluation runs no timer; its timed paths are covered by the device tests), the 
   (tens of nanoseconds per call), and under `pair_calls` (a test setting) the calls are now timed too.
 - Removing `HelmholtzOperator`'s three timing methods is a public API change of the operator (question 1).
 
+## As built (changes from the plan)
+- `operator_enum!` implements `FmmOperator` only; `Engine` and `Calls` keep their own `FmmSizes` (both read one host
+  operator, not the variant).
+- The unit test of `Timed` over a counting operator was not written: a batch needs a `BoxIndex` and the plan's views.
+  `kinds.rs` tests `KindRecorder` (`the_recorder_counts_and_clears`: counts, levels, `begin`, `Off`); the wrapper's
+  filter is covered by the FMM checks (Laplace's kind-timing tests; `check_pruning`), and the mutation ran: `Calls::untimed`
+  false on the level calls fails `check_pruning` ("a pruned level's expansions or calls", the M6, `helmholtz_fmm`).
+- `HelmholtzOperator::skips` takes `pairs`: the pair bodies skip pruned levels but not an M2L left out (the
+  self-review).
+- D9's tables (`tools/helmholtz/cha-7c-d9.py`) compare the summary (untimed) and the kind table's mean evaluation
+  (the `sync` build): the bench times its summary with the kinds off (the self-review). The part `off` repeats the
+  untimed f64 p = 6 Batched case.
+- Kathleen's checksums on one node, 40 × 1 and 1 × 40 (CHA.7a2's script maps ranks within one node), not 2 × 40.
+- The checksum runs reuse `tools/helmholtz/cha-7a2-runs.sh` and `cha-7a2-compare.py`.
+
+## Results
+Report `tetraleaf-validate/results/helmholtz-cha-7c.md`: every output bit for bit (§2); D9 (§3) within noise on locust
+and Kathleen but f32 p = 6 Rotation on locust and f64 p = 6 Rotation on Kathleen, each failing its repeat and equal with
+both sides built with `-align-loops=64` (code placement; question 4, the PR's question 1); the harness's kind timings per level (§4).
+
 ## Pending runs
-(filled in step 6)
+The M6, outside the sandbox (correctness, no timing), started 2026-12-11 01:05:
+- `multi_rank` (ignored, release) at 2, 4 and 8 ranks, the branch alone, 10,800 s each
+  (`mpirun … -n <P> target/release/deps/multi_rank-89ee73e56a44694b --ignored`): Laplace bit for bit to one rank at the
+  C5.1 workload points. The first launch at 2 ranks, beside `main`'s and the CPU-runtime tests, reached the 3,600 s
+  limit after 69 rows, every one equal to one rank.
+- `cargo test -p tetraleaf-exec --features metal --release -- --ignored --skip equal_to_one_rank_at_the_workload_points`:
+  the device windows' Metal path.
 
 ## Open questions
 Asked at the plan (constraint 1), answered by the user on 2026-12-10:
@@ -123,3 +149,8 @@ Asked at the plan (constraint 1), answered by the user on 2026-12-10:
 2. `HelmholtzOperator::{kind_times, m2l_times, p2p_times}` and `TIMED_KINDS` removed in favour of
    `HelmholtzFmm::kind_timings()`: "Remove (Recommended)".
 3. D9 on the M6: "Skip M6 D9" (locust and Kathleen only).
+
+For sign-off in the PR:
+4. Accept D9's two Rotation rows (locust f32 p = 6 +1.4–1.5 %, Kathleen f64 p = 6 +4.9–7.0 %) as code placement, as
+   CH2.0's Kathleen rows were: only the M2L kind moves, both fail their repeat, and both are equal with aligned loops
+   (recommended); or keep CHA.7c out until the M2L kernel's placement is pinned.

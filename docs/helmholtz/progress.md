@@ -7608,3 +7608,31 @@ request, using this template:
   at 40 × 1, Kathleen jobs 690391, 690399), which now binds by default above one rank per node; CH8.4 (off the list): the
   table store's reuse across k under the default per node (each rank's store holds its share, so an octave rebuilds the
   parts whose owner moved; `check_diagonal_store` and `check_table_store`'s octave name `PerRank`).
+
+## 2026-12-11: CHA.7c One timing wrapper and one operator wrapper
+- Done: `tetraleaf-exec/src/kinds.rs` (crate-private): `Timed<O>`, the one per-(level, kind) timer of both FMMs' level
+  calls over the trait `TimedCalls` (placement, the calls that do no work, the call's clock, the sync, the device
+  window); `KindRecorder`, `EventClock`, `CallClock`, `LevelCall` moved there from `fmm.rs`; `operator_enum!` implements
+  `FmmOperator` for Laplace's `Engine` and the Helmholtz FMM's `Calls`. Laplace's `ExecOperator<T>` is `Timed<Engine<T>>`;
+  the Helmholtz evaluator's operator `Timed<Calls<T>>`, and `HelmholtzFmm::kind_timings()` returns Laplace's
+  `KindTimings` (`HelmholtzOperator::skips` names the calls left untimed, as before). `HelmholtzOperator::{kind_times,
+  m2l_times, p2p_times}` and `TIMED_KINDS` removed; the harness reads `kind_timings`, its columns unchanged.
+  `pipeline::agree` generic over the error (`OtherRank`). D9's runner `tools/helmholtz/cha-7c-d9.sh` and tables
+  `cha-7c-d9.py`. Record `docs/helmholtz/tasks/CHA.7c.md`; report `tetraleaf-validate/results/helmholtz-cha-7c.md`.
+- Tests: the Helmholtz checks ported to `kind_timings` (`helmholtz_common::level_times`; the pruning check over every
+  kind but P2P, with length checks); `kinds.rs`'s `the_recorder_counts_and_clears`; mutation (`Calls::untimed` false on
+  level calls) fails `check_pruning`. Checksums of `helmholtz_accuracy`, `main`'s binary against the branch's: the M6
+  8 of 8 outputs equal (2,440 rows), Kathleen job 690419 16 of 16. The harness `--levels` table per level (report §4).
+- Checks: the M6: fmt; Clippy default, workspace, `cpu,metal`, `rustfft` (exec, validate); `cuda` and `cpu` checks; docs
+  `-D warnings`; `cargo test --workspace` and exec + validate at opt-level 1; the MPI list at 2 and 4 (34 of 34);
+  `mpi_exec` at 8; the CPU runtime's release tests and ignored device gates. locust: Clippy `cpu,cuda`, the CUDA tests
+  and ignored gates (the host `multi_rank` cut by the limit). Pending: `multi_rank` at 2, 4, 8 ranks on the M6 (a first
+  2-rank launch beside `main`'s reached its limit after 69 rows, all equal to one rank) and Metal's ignored tests.
+  Self-review by a subagent: one blocking (D9 compared only the untimed summary; the kind table added), nits taken.
+- Decisions: at the plan (the user, 2026-12-10): "Go ahead (Recommended)", the operator's timers "Remove
+  (Recommended)", "Skip M6 D9". For sign-off: D9's two Rotation rows as code placement (PR question 1).
+- Laplace: `fmm.rs`'s timer moved into `kinds.rs` and wrapped generically; outputs bit for bit (the MPI list, `mpi_exec`
+  at 8, the device gates, D9's errors equal in every run). D9 on locust and Kathleen (13 rows each, untimed and kinds
+  timed): within noise but f32 p = 6 Rotation on locust (+1.4–1.5 %) and f64 p = 6 Rotation on Kathleen (+4.9–7.0 %;
+  f32 there −5.3 %), only M2L moving, each within noise with both sides built with `-align-loops=64`.
+- Follow-ups: none new; CHA.7d (the cost model per level and kind) reads `kind_timings`.
