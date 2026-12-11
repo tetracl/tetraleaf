@@ -144,7 +144,7 @@ CHA.15 as item 19, before CHA.7a (item 20), H8 (item 21) and H7 (item 22).
     2026-12-08 at the H5 gate's second run; review 2026-12-08, U9, U10, T9; before H8, whose runs claim the defaults); done
 20. CHA.7a (CHA.7a1, CHA.7a2; split on 2026-12-08) The Helmholtz build's steps named (review 2026-12-06, L1: `build` 922 lines; before H8 and H7, which
     both edit it); done
-21. CH8.0 (CH8.0a–d; split on 2026-12-09; CH8.0c as CH8.0c1–c3, split on 2026-12-09; CH8.0c2 as CH8.0c2a–b, split on 2026-12-09), CHA.7 (CHA.7b–f; split on 2026-12-10, the user: "b–f as proposed (Recommended)"), CH8.1, CH8.2 and H8.G The distributed path (H8 has no open decision; CH8.0 removes the node
+21. CH8.0 (CH8.0a–d; split on 2026-12-09; CH8.0c as CH8.0c1–c3, split on 2026-12-09; CH8.0c2 as CH8.0c2a–b, split on 2026-12-09), CHA.7 (CHA.7b–f; split on 2026-12-10, the user: "b–f as proposed (Recommended)"; CHA.7d as CHA.7d1–d2, split on 2026-12-11), CH8.1, CH8.2 and H8.G The distributed path (H8 has no open decision; CH8.0 removes the node
     budget's push to Rotation at 40 ranks per node)
 22. CH7.5f, then CH7.1–CH7.4, CH7.5d, CH7.5e, CH7.6 and H7.G The device path (CH7.4 waits for D10, which the
     spike CH0.5 prepares)
@@ -1231,7 +1231,7 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   *Sign-off:* signed off 2026-12-10: "Q1-3 as recommended" (PR #326, questions 1–3; proposal §6.4 amended).
 - [ ] **CH8.1 Byte cap for the replicated top; exchange of the high-frequency levels.**
   *Done when:* bit for bit the one-rank output on P ranks; memory per rank and per node
-  bounded. *Needs:* CH4.4, CHA.7b, CHA.7c, CHA.7d, CHA.7e (not CHA.7f; split on 2026-12-10). *Machines:* Kathleen.
+  bounded. *Needs:* CH4.4, CHA.7b, CHA.7c, CHA.7d1, CHA.7d2, CHA.7e (not CHA.7f; split on 2026-12-10; CHA.7d split on 2026-12-11). *Machines:* Kathleen.
 - [ ] **CH8.2 Kathleen scaling at kD of a few hundred.** *Done when:* efficiency and memory
   reported as in Phase 5S, at most 4 nodes per job. *Needs:* CH8.1. *Machines:* Kathleen. Also (CHA.7b): the exchanges'
   traffic reported (`HelmholtzFmm::exchange_traffic`), with a harness `--routing` to set the multipole routing.
@@ -1414,15 +1414,25 @@ item is removed only where the task names it.
   2026-12-10: "Remove (Recommended)"). Every output bit for bit (checksums against `main`'s binary on the M6 and
   Kathleen 690419); D9 on locust and Kathleen (the M6 skipped, the user) within noise but one Rotation row each, code
   placement by aligned builds (the user, 2026-12-11: "decision as recommended").
-- [ ] **CHA.7d A Helmholtz cost model per level and kind.** Split from CHA.7 on 2026-12-10. Review 2026-12-03, L10:
-  the work counts per (level, kind) (`cost::work_counts` by level, Laplace's weights the same bits), a Helmholtz
-  model whose constants per level follow the degrees and the M2L chosen there, fitted from CHA.7c's timings at one
-  rank per core; the near rules' `VCosts` and `WxCosts` beside `cost.rs`. *Done when:* the model reproduces each rank's
-  compute as scale-out.md §6.1 measures it (W1 at kD = 100 and 500, 10⁻⁶; Kathleen 40 × 1 and 2 × 40, locust 72 × 1),
-  with the deviation stated per machine class. *Needs:* CHA.7c. *Machines:* Kathleen, locust. Also (CH8.0d's report §3):
-  under `NodeTables::PerNode` at 40 × 1 a Batched or Dense level that the node budget keeps (`--m2l batched|dense`, W1 at
-  kD = 100 and 500) evaluated 1.14–1.2× (Batched) and 2.4–3.4× (Dense) slower than per rank's Rotation and diagonal form
-  on that level; the model weighs the matrix families against them at many ranks per node.
+- [ ] **CHA.7d A Helmholtz cost model per level and kind.** Split from CHA.7 on 2026-12-10. Review 2026-12-03, L10.
+  Split on 2026-12-11 into CHA.7d1 and CHA.7d2 (the user: "d1/d2 as proposed (Recommended)").
+- [ ] **CHA.7d1 The work counts per level and kind.** `cost::work_counts` by level (one row visitor; Laplace's block
+  counts the same bits, `level_counts` per level with M2L in V pairs and boxes with a V row), `HelmholtzFmm::level_counts`,
+  the near rules' `VCosts` and `WxCosts` moved to `cost/helmholtz.rs` (the user, 2026-12-11: "cost/helmholtz.rs
+  (Recommended)"), `helmholtz_accuracy --work` (per rank the counts and times per (level, kind), the per-run fit of
+  scale-out.md §6.1). *Done when:* Laplace bit for bit (no D9 runs, the user, 2026-12-11: "No D9 runs (Recommended)");
+  the levels' counts sum to the blocks'; the Helmholtz counts equal `near_interactions` and `far_interactions` and,
+  for the leaf kinds summed over the ranks, the one-rank FMM's; at one rank the per-run fit reproduces the measured
+  compute to rounding. *Needs:* CHA.7c.
+- [ ] **CHA.7d2 The Helmholtz cost model's constants.** A Helmholtz model whose constants per level follow the degrees
+  and the M2L chosen there, per machine class, fitted from CHA.7d1's per-(level, kind) timings at one rank per core.
+  *Done when:* the model reproduces each rank's compute as scale-out.md §6.1 measures it (W1 at kD = 100 and 500, 10⁻⁶;
+  Kathleen 40 × 1 and 2 × 40, locust 72 × 1), with the deviation stated per machine class. *Needs:* CHA.7d1.
+  *Machines:* Kathleen, locust. Also (CH8.0d's report §3): under `NodeTables::PerNode` at 40 × 1 a Batched or Dense
+  level that the node budget keeps (`--m2l batched|dense`, W1 at kD = 100 and 500) evaluated 1.14–1.2× (Batched) and
+  2.4–3.4× (Dense) slower than per rank's Rotation and diagonal form on that level; the model weighs the matrix families
+  against them at many ranks per node. Also (CHA.7d1): a diagonal level's M2L time under `PerNode` holds
+  `NodeBuffer::write`'s barriers; the fit is net of them or names the levels it leaves out.
 - [ ] **CHA.7e The work-weighted cut in the Helmholtz build.** Split from CHA.7 on 2026-12-10. The steps of
   `FmmBuilder::build` that both builders run (the counts before the points move, the plan, the second cut and its
   plan, the routing by node) in `pipeline`, behind a crate-private trait the two builders implement; the Helmholtz
@@ -1430,7 +1440,7 @@ item is removed only where the task names it.
   `HelmholtzFmmBuilder::work_cut` with CHA.7d's model. *Done when:* Laplace bit for bit and within D9; every Helmholtz
   output bit for bit the one-rank FMM's at 1–4 ranks (CI) and invariant at 80 against 40, 20, 10 ranks on Kathleen; the
   busiest rank's modelled and measured compute against the cut by points (W1, kD = 500); a default proposed; what CH8.1
-  still has to add listed. *Needs:* CHA.7d. *Machines:* Kathleen, locust. *Sign-off:* the default.
+  still has to add listed. *Needs:* CHA.7d2. *Machines:* Kathleen, locust. *Sign-off:* the default.
 - [ ] **CHA.7f The level tolerance once.** Split from CHA.7 on 2026-12-10. Review 2026-12-08, L12: ε_l computed once
   (`Degrees::resolve_with` returns it with the degrees) and handed to the operator in one setter, in place of
   `degree_for`'s and `operator::term_tolerance`'s two derivations, every output bit for bit. *Needs:* none. Not a *Need*
