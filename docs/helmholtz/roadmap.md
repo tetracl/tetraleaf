@@ -10,8 +10,8 @@ Progress is logged in `docs/helmholtz/progress.md`; each task's plan is
 Status (2026-12-11, CHA.7c): **H1, H2, H3, H4, H5 and H6 closed** (`docs/helmholtz/gates/H1.md`,
 2026-11-19; `gates/H2.md`, 2026-12-04; `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H5.md`,
 2026-12-08, review `docs/reviews/2026-12-08-H5.md`; `gates/H6.md`, 2026-11-12). H8 (item 21) under way: CH8.0 done as
-CH8.0a–d, CHA.7b, and CHA.7c (one timing wrapper of both FMMs' level calls; D9's two Rotation rows code placement, for
-sign-off). Next: CHA.7d, CHA.7e, CH8.1, CH8.2, H8.G; then H7 (item 22).
+CH8.0a–d, CHA.7b, and CHA.7c (one timing wrapper of both FMMs' level calls; D9's two Rotation rows code placement, signed
+off). Next: CHA.7d, CHA.7e, CH8.1, CH8.2, H8.G; then H7 (item 22).
 Eight H4 tasks stay open off the list, and so do CH4.9c, CH8.3, CH8.4, CH6.1i, CH2.3e, CH2.3g, CH2.3h, CH2.1d3d and CH2.1d3c3. The project was renamed tetraleaf on 2026-11-21. HR, H0, H7, H8
 and H9 are open; of H0, CH0.4, CH0.6 and CH0.9
 are done, of H7, CH7.5a–c, and of H8, CH8.0 (CH8.0a–d). The history of this line until H6.G is in
@@ -1413,7 +1413,7 @@ item is removed only where the task names it.
   for `Engine` and `Calls`, one `pipeline::agree`; the operator's `kind_times`, `m2l_times`, `p2p_times` removed (the user,
   2026-12-10: "Remove (Recommended)"). Every output bit for bit (checksums against `main`'s binary on the M6 and
   Kathleen 690419); D9 on locust and Kathleen (the M6 skipped, the user) within noise but one Rotation row each, code
-  placement by aligned builds (question 1 of the PR).
+  placement by aligned builds (the user, 2026-12-11: "decision as recommended").
 - [ ] **CHA.7d A Helmholtz cost model per level and kind.** Split from CHA.7 on 2026-12-10. Review 2026-12-03, L10:
   the work counts per (level, kind) (`cost::work_counts` by level, Laplace's weights the same bits), a Helmholtz
   model whose constants per level follow the degrees and the M2L chosen there, fitted from CHA.7c's timings at one

@@ -132,7 +132,7 @@ evaluation runs no timer; its timed paths are covered by the device tests), the 
 ## Results
 Report `tetraleaf-validate/results/helmholtz-cha-7c.md`: every output bit for bit (§2); D9 (§3) within noise on locust
 and Kathleen but f32 p = 6 Rotation on locust and f64 p = 6 Rotation on Kathleen, each failing its repeat and equal with
-both sides built with `-align-loops=64` (code placement; question 4, the PR's question 1); the harness's kind timings per level (§4).
+both sides built with `-align-loops=64` (code placement; question 4, signed off 2026-12-11); the harness's kind timings per level (§4).
 
 ## Pending runs
 None. On the M6 on 2026-12-11 (report §5): Metal's ignored tests (`--skip equal_to_one_rank_at_the_workload_points`)
@@ -146,7 +146,7 @@ Asked at the plan (constraint 1), answered by the user on 2026-12-10:
    `HelmholtzFmm::kind_timings()`: "Remove (Recommended)".
 3. D9 on the M6: "Skip M6 D9" (locust and Kathleen only).
 
-For sign-off in the PR:
-4. Accept D9's two Rotation rows (locust f32 p = 6 +1.4–1.5 %, Kathleen f64 p = 6 +4.9–7.0 %) as code placement, as
+Signed off in the PR (the user, 2026-12-11: "decision as recommended"):
+4. Accepted: D9's two Rotation rows are code placement. The question as asked: accept D9's two Rotation rows (locust f32 p = 6 +1.4–1.5 %, Kathleen f64 p = 6 +4.9–7.0 %) as code placement, as
    CH2.0's Kathleen rows were: only the M2L kind moves, both fail their repeat, and both are equal with aligned loops
    (recommended); or keep CHA.7c out until the M2L kernel's placement is pinned.

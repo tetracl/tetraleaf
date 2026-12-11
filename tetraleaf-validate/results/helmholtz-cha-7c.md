@@ -110,7 +110,8 @@ cost per call (a handful of M2L calls an evaluation). The same row with both sid
 | kinds timed | 91.65, 94.97, 92.47, 93.02, 93.34 | 92.38, 92.21, 91.96, 93.11, 94.09 | 3.33 | -0.64 (-0.7%) | yes | – |
 
 Equal with the loops aligned: code placement of the Rotation M2L kernel in the bench's binary, not work, as CH2.0
-found for Kathleen's f64 p = 6 Dense and Classes (accepted then as placement; question 1 of the PR).
+found for Kathleen's f64 p = 6 Dense and Classes (accepted then as placement). These rows accepted as placement too
+(the user, 2026-12-11: "decision as recommended").
 
 Raw outputs `~/projects/fmm-archive/locust/logs/cha-7c/` (`cha-7c-d9`, `cha-7c-d9-repeat`, `align`).
 

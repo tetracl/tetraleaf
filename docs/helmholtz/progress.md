@@ -7630,7 +7630,8 @@ request, using this template:
   tests and ignored gates (the host `multi_rank` cut by the limit). Nothing pending.
   Self-review by a subagent: one blocking (D9 compared only the untimed summary; the kind table added), nits taken.
 - Decisions: at the plan (the user, 2026-12-10): "Go ahead (Recommended)", the operator's timers "Remove
-  (Recommended)", "Skip M6 D9". For sign-off: D9's two Rotation rows as code placement (PR question 1).
+  (Recommended)", "Skip M6 D9". D9's two Rotation rows code placement: the user,
+  2026-12-11, "decision as recommended".
 - Laplace: `fmm.rs`'s timer moved into `kinds.rs` and wrapped generically; outputs bit for bit (the MPI list, `mpi_exec`
   at 8, `multi_rank` at 2, 4, 8, the device gates, D9's errors equal in every run). D9 on locust and Kathleen (13 rows
   each, untimed and kinds timed): within noise but f32 p = 6 Rotation on locust (+1.4–1.5 %) and f64 p = 6 Rotation
