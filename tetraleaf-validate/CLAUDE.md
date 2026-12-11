@@ -146,8 +146,9 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`, reports `results/helmholtz-<i
 - The accuracy harness (CH3.1c, then every task that measured the FMM; each `Case` field and option names
   its task): `helmholtz_accuracy`; example `helmholtz_accuracy` (`--levels` and its tables);
   `check_harness`, `check_fmm`, `check_levels`, `check_defaults` and one check per feature. The work per
-  level and kind of every rank and its per-run fit (CHA.7d1; `Row::rank_work`, `Row::work_fit`, `--work`):
-  `check_work`.
+  level and kind of every rank and its per-run fit (CHA.7d1; `Row::rank_work`, `Row::work_fit`, `--work`), the
+  cost model with fixed constants (CHA.7d2; `Row::work_costs`, `Row::work_model`, net of the diagonal form's
+  barriers; "Work model per rank"): `check_work`.
 - Degree calibration (CH3.3, CH4.3c2, CH4.3c3, CH2.3d1, CH2.3d2): `helmholtz_calibration`;
   `helmholtz_calibrate` (`fit`, `refit`); `check_calibration_scan`, `check_yukawa_rule`.
 - FMM3D comparison (CH3.6, CH6.2d, CH4.4a, CH4.5, CH2.5, CH5.3): `helmholtz_fmm3d`; `helmholtz_fmm3d`

@@ -10,33 +10,8 @@
 //! CHA.7d1 (review 2026-12-03, L10); every public item is re-exported from
 //! [`helmholtz::fmm`](crate::helmholtz::fmm) and [`helmholtz`](crate::helmholtz).
 //!
-//! # The cost model per level and kind
-//!
-//! Since Helmholtz CHA.7d2 also the model of a rank's compute per level and kind (review
-//! 2026-12-03, L10; docs/design/scale-out.md §6.1, Laplace's [`CostModel`](super::CostModel) per
-//! level): Σ_l Σ_k α_{l,k} c_{l,k} over the counts of [`level_counts`](super::level_counts), with
-//! constants α_{l,k} ([`LevelCosts`]) that follow the degrees and the M2L of each level
-//! ([`LevelWork`]) through the forms of one machine class's [`HelmholtzCosts`], q = p + 1:
-//!
-//! | Kind | Per | α |
-//! | --- | --- | --- |
-//! | P2M, L2P | point | a + b q² |
-//! | P2L, M2P | source point, target point (per X, W pair) | a + b q² |
-//! | M2M, L2L | child | a + b Q³ + c q³, Q and q the larger and smaller degree of the two levels; `top` Q³ where one of them has degree 0 (levels 0 and 1: the translation runs at the other's), `zero` where both have |
-//! | P2P | interaction | c (with gradients; [`V_P2P_POTENTIAL_SHARE`] of it without) |
-//! | M2L, RCR | V pair | b q³ |
-//! | M2L, the diagonal form | box with a V row, and V pair | a q² + b q³ per box; per pair a q² + b q³ for a diagonal class's pair and RCR's for the others, weighed by the level's share of diagonal pairs |
-//! | M2L, the waves | box with a V row, and V pair | a W q² + b W per box, c W per pair, W the waves per direction |
-//! | M2L, Batched, Dense (Classes) | V pair | b q⁴ |
-//!
-//! The constants are in nanoseconds at one rank per core, f64 and complex charges with gradients,
-//! fitted per machine class on the per-(level, kind) times of `tetraleaf-validate`'s
-//! `helmholtz_accuracy --work` (`tools/helmholtz/cha-7d2-fit.py`;
-//! tetraleaf-validate/results/helmholtz-cha-7d2.md), the M2L net of the diagonal form's barriers under
-//! the signatures per node. They were measured under the defaults of 2026-12-11 (real k, ε = 10⁻⁶,
-//! `NodeTables::Auto`); Yukawa (real RCR, real waves), f32 and several threads per rank take them
-//! unmeasured. A call that does no work (a pruned level, an M2L left out) costs 0. Only the ratios
-//! between ranks move a cut, and a wrong constant costs balance, never a bit of the output.
+//! Since Helmholtz CHA.7d2 also the cost model of a rank's compute per level and kind
+//! ([`HelmholtzCosts`], [`LevelCosts`]; review 2026-12-03, L10).
 
 use crate::helmholtz::{
     DiagonalCosts, DiagonalShape, HelmholtzM2l, LeafVShape, VLevelM2l, WavenumberKind,
@@ -335,9 +310,34 @@ fn per_box_crossover(v: &VCosts, per_box: f64, shape: LeafVShape, gradients: boo
     pair / p2p
 }
 
-/// One machine class's constants of the cost model per level and kind (Helmholtz CHA.7d2; the
-/// [module documentation](self#the-cost-model-per-level-and-kind)), in nanoseconds per counted unit
-/// at one rank per core, with q = p + 1 at the level's degree.
+/// One machine class's constants of the cost model per level and kind (Helmholtz CHA.7d2), in
+/// nanoseconds per counted unit at one rank per core, with q = p + 1 at the level's degree.
+///
+/// The model of a rank's compute (review 2026-12-03, L10; docs/design/scale-out.md §6.1, Laplace's
+/// [`CostModel`](crate::cost::CostModel) per level) is Σ_l Σ_k α_{l,k} c_{l,k} over the counts of
+/// [`level_counts`](crate::cost::level_counts), with constants α_{l,k} ([`LevelCosts`],
+/// [`level_costs`](Self::level_costs)) that follow the degrees and the M2L of each level
+/// ([`LevelWork`]) through these forms:
+///
+/// | Kind | Per | α |
+/// | --- | --- | --- |
+/// | P2M, L2P | point | a + b q² |
+/// | P2L, M2P | source point, target point (per X, W pair) | a + b q² |
+/// | M2M, L2L | child | a + b Q³ + c q³, Q and q the larger and smaller degree of the two levels; `top` Q³ where one of them has degree 0 (levels 0 and 1: the translation runs at the other's), `zero` where both have |
+/// | P2P | interaction | c (with gradients; [`V_P2P_POTENTIAL_SHARE`] of it without) |
+/// | M2L, RCR | V pair | b q³ |
+/// | M2L, the diagonal form | box with a V row, and V pair | a q² + b q³ per box; per pair a q² + b q³ for a diagonal class's pair and RCR's for the others, weighed by the level's share of diagonal pairs |
+/// | M2L, the waves | box with a V row, and V pair | a W q² + b W per box, c W per pair, W the waves per direction |
+/// | M2L, Batched, Dense (Classes) | V pair | b q⁴ |
+///
+/// The constants are in nanoseconds at one rank per core, f64 and complex charges with gradients,
+/// fitted per machine class on the per-(level, kind) times of `tetraleaf-validate`'s
+/// `helmholtz_accuracy --work` (`tools/helmholtz/cha-7d2-fit.py`;
+/// tetraleaf-validate/results/helmholtz-cha-7d2.md), the M2L net of the diagonal form's barriers under
+/// the signatures per node. They were measured under the defaults of 2026-12-11 (real k, ε = 10⁻⁶,
+/// `NodeTables::Auto`); Yukawa (real RCR, real waves), f32 and several threads per rank take them
+/// unmeasured. A call that does no work (a pruned level, an M2L left out) costs 0. Only the ratios
+/// between ranks move a cut, and a wrong constant costs balance, never a bit of the output.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct HelmholtzCosts {
     /// P2M per source point, [a, b] of a + b q².
