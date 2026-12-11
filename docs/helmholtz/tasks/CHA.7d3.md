@@ -156,9 +156,17 @@ with CHA.7d2's fit and 40 × 1 verification outputs; locust 2026-12-11 20:38–2
   (Batched and Dense at kD = 1000 hold 3,000 s of the fit set's M2L), so a diagonal term could not earn a quarter of
   it; the rule is applied per M2L family (diagonal, Batched, Dense, RCR, the waves: their rows share only RCR's
   constant), the constants still fitted jointly.
+- *The matrix families' candidates.* The plan offered Batched and Dense a per-call or a per-box term (one of the two);
+  the fit script gave each its own slot and added a step s q⁴ from q ≥ K (`batched_step`, `dense_step`), since the fit
+  set's q = 16 and 18 levels differ by more than q⁴ (NEON's Batched 62 k against 144 k ns per pair). The step is the
+  form adopted for Dense on both classes and for NEON's Batched. Its K = 18 lies on the fine levels (q = 16–18) that
+  the held-out cases share with the fit set: the verification tests the step's constants on new trees, not its K.
+- *The translations' degree.* The plan named the term in the input degree (Q_in³); the fit and the code take Q, the
+  larger of the two levels' q, as CHA.7d2's form: for an L2L and a `top` M2M that is the input's, for a regular M2M the
+  output's.
 - *Kept as planned: the weights.* With each case weighed alike (the measure per file, then the mean; `CASES=1`) the
-  rule adopts `diagonal_cache` on NEON (0.154 → 0.096 per case) and not the q step; on x86 it does not adopt the
-  `top` M2M hinge (0.0385 → 0.0268, just under a quarter of 0.054), and it moves the waves' constant (1.76 → 0.48) to
+  rule adopts `diagonal_cache` on NEON (0.156 → 0.097 per case) and not the q step; on x86 it does not adopt the
+  `top` M2M hinge (0.0407 → 0.0267, under a quarter of 0.058), and it moves NEON's waves constant (1.76 → 0.48) to
   one 0.07 s row. The plan's time weights stay; the case-weighted forms are the report's evidence for a question if
   the small-kD cases fail.
 
@@ -188,8 +196,8 @@ run converts a W or X pair or runs the waves on x86), NEON's waves (measure 0.35
 
 ## Pending runs
 None. The verification ran in Kathleen jobs 690689, 690691 (40 × 1, node-c11a-005) and 690690, 690692 (2 × 40,
-node-c11a-[041,047]), and on locust at 21:03–21:04 and 21:10–21:11 behind a quiet gate (the first attempt, 20:42–20:53,
-overlapped another job's build on locust, load 97: stopped and discarded, its outputs kept apart as
+node-c11a-[041,047]), and on locust at 21:03–21:04 and 21:10–21:11 behind a quiet gate (the first attempt, its build from 20:42 and its
+launch from 20:50:15 to 20:53, overlapped another job's build on locust, load 97: stopped and discarded, its outputs kept apart as
 `locust-ver-contaminated` in the archive).
 
 ## Outcome (2026-12-11)
@@ -202,13 +210,15 @@ Report `tetraleaf-validate/results/helmholtz-cha-7d3.md`.
   as at CHA.7d2).
 - **Departures from the plan** (all before any verification run, "The fit" above): the rule per M2L family; the
   candidate `diagonal_cache`; the q-step and per-box/per-call candidates as separate slots; the case weights kept as a
-  comparison only. After the runs: none (no constant or form changed after a verification output was read).
+  comparison only; the Batched and Dense steps and the translations' Q (above). After the runs: no constant or form
+  changed after a verification output was read; the fit script gained a per-file summary that prints only (39205150,
+  after the Kathleen verification had started; its constants unchanged, `fit-time.txt` regenerated and compared).
 - **Departures in Changes**: no harness column was needed (the per-call term reads `v_boxes`); `LevelCosts::m2l_boxes`
   added for the harness's three sums; `HelmholtzCosts::translation` takes the terms above a degree as a second array.
 - Checks on the M6 (opt-level 1 where CI uses it): fmt; Clippy default, `--examples`, workspace all targets, `rustfft`
   (exec, validate); docs `-D warnings`; `cpu` check of validate and bench; `common.py selftest`; `cost::helmholtz` unit
   tests (5); `cargo test --workspace` (1,675 passed, 86 executables; `helmholtz_fmm` 22.7 s, `helmholtz_accuracy`
-  47.2 s at one rank); the MPI list at 2 and 4 (below).
+  47.2 s at one rank); the MPI list at 2 and 4 (34 of 34 passed).
 
 ## Open questions
 The PR's questions 1–3 (report §5): the refitted model as CHA.7e's input with its deviations stated; NEON's small

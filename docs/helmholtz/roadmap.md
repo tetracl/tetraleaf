@@ -11,7 +11,7 @@ Status (2026-12-11, CHA.7d3): **H1, H2, H3, H4, H5 and H6 closed** (`docs/helmho
 2026-11-19; `gates/H2.md`, 2026-12-04; `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H5.md`,
 2026-12-08, review `docs/reviews/2026-12-08-H5.md`; `gates/H6.md`, 2026-11-12). H8 (item 21) under way: CH8.0 done as
 CH8.0a–d, CHA.7b, CHA.7c, CHA.7d1, CHA.7d2 and CHA.7d3 (the cost model's forms refitted, AVX2 its own class: AVX-512 and
-AVX2 at 40 × 1 within 4–8 % per rank held out, NEON 13–17 %, Dense 9–24 %, 2 × 40 13–19 %; its questions 1–3 open). Next:
+AVX2 at 40 × 1 within 4–8 % per rank held out (one launch 10.9 %), NEON 13–17 %, Dense 9–24 %, 2 × 40 13–19 %; its questions 1–3 open). Next:
 CHA.7e, CH8.1, CH8.2, H8.G; then H7 (item 22). CHA.7d4 (Yukawa's constants) and CHA.7d5 (NEON's small diagonal levels,
 proposed) off the list.
 Eight H4 tasks stay open off the list, and so do CH4.9c, CH8.3, CH8.4, CH6.1i, CH2.3e, CH2.3g, CH2.3h, CH2.1d3d and CH2.1d3c3. The project was renamed tetraleaf on 2026-11-21. HR, H0, H7, H8

@@ -336,7 +336,9 @@ fn per_box_crossover(v: &VCosts, per_box: f64, shape: LeafVShape, gradients: boo
 /// forms with the terms above a degree and Batched's per call that its rule adopted;
 /// tetraleaf-validate/results/helmholtz-cha-7d3.md, and helmholtz-cha-7d2.md before), the M2L net of
 /// the diagonal form's barriers under the signatures per node. They were measured under the defaults
-/// of 2026-12-11 (real k, ε = 10⁻⁶, `NodeTables::Auto`) and verified on W1 from kD = 50 to 1000;
+/// of 2026-12-11 (real k, ε = 10⁻⁶, `NodeTables::Auto`), fitted on W1 from kD = 50 to 1000 and W3
+/// at kD = 500, and verified held out on W1 at kD = 300 and 700 (within 4–11 % per rank on
+/// AVX-512 and AVX2 at one rank per core; NEON, Dense and two nodes outside: the report);
 /// Yukawa (real RCR, real waves), f32, other tolerances and several threads per rank take them
 /// unmeasured. A call that does no work (a pruned level, an M2L left out) costs 0. Only the ratios
 /// between ranks move a cut, and a wrong constant costs balance, never a bit of the output.
@@ -354,8 +356,8 @@ pub struct HelmholtzCosts {
     pub m2m: [f64; 5],
     /// L2L per child, as [`m2m`](Self::m2m).
     pub l2l: [f64; 5],
-    /// M2M's terms above a degree (Helmholtz CHA.7d3), [h, K, h', K'] with K and K' in q
-    /// ([`translation`](Self::translation)).
+    /// M2M's terms above a degree (Helmholtz CHA.7d3), [h, K, h', K'] with K and K' compared with
+    /// Q, the larger q of the two levels ([`translation`](Self::translation)).
     pub m2m_knees: [f64; 4],
     /// L2L's terms above a degree, as [`m2m_knees`](Self::m2m_knees).
     pub l2l_knees: [f64; 4],

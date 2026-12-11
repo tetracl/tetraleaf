@@ -17,8 +17,8 @@ evaluation's times), the library's defaults (`--m2l auto-pw --diagonal auto --ne
   (`HELMHOLTZ_COSTS_AVX2`: x86's but P2P, 9.38 against 4.58 ns per interaction). Each term was adopted by the plan's
   rule (a quarter of its kind's time-weighted error on the fit set), before any verification run.
 - **The fit** (§2): CHA.7d2's fit set and verification outputs with W1 at kD = 450, 650, 850, the matrix families at
-  kD = 200 and 1000, AVX2 at 200 and 1000. Per kind the time-weighted error falls from 0.05–0.22 to 0.02–0.06 where a
-  term was adopted.
+  kD = 200 and 1000, AVX2 at 200 and 1000. Per kind or M2L family the time-weighted error falls from 0.007–0.220 to 0.005–0.070
+  where a term was adopted.
 - **The held-out verification** (§3, W1 at kD = 300 and 700, two launches each; no level of them at a degree of the
   fit set but p = 15, the floor, and p = 20): **within target on AVX-512 40 × 1 under the defaults in 3 of 4 launches
   (5.5–7.1 %; one 10.9 %), on Batched in 4 of 4 (6.5–7.5 %), and on AVX2 in 4 of 4 (4.4–6.1 %)**, against CHA.7d2's
@@ -59,10 +59,13 @@ CHA.7d2. Weights 1 / seconds, constants non-negative (CHA.7d2's).
 
 **The rule** (the plan's, set before the runs): a candidate term is adopted when it lowers its kind's measure
 Σ |modelled − measured| / Σ measured by at least a quarter of CHA.7d2's form's value on the same fit set, greedily;
-a threshold K takes the measured degree of least error. Two departures, both decided on the fit set before any
+a threshold K takes the measured degree of least error. Four departures, all decided on the fit set before any
 verification run (the record): the rule per M2L family (their rows share only RCR's constant, and the matrix families'
-3,000 s hid the others), and the candidate `diagonal_cache` (s q² per diagonal pair where the level's boxes × q² ≥ K)
-after the fit set showed NEON's small-kD over-model in kD, not in q.
+3,000 s hid the others); the candidate `diagonal_cache` (s q² per diagonal pair where the level's boxes × q² ≥ K)
+after the fit set showed NEON's small-kD over-model in kD, not in q; Batched's and Dense's per-call and per-box terms
+in slots of their own, with a step s q⁴ from q ≥ K added (the fit set's q = 16 and 18 differ by more than q⁴; K = 18
+lies on the fine levels the held-out cases share with the fit set, so the verification tests the step's constants on
+new trees, not its K); and the translations' term in Q, the larger of the two levels' q (the plan: the input's).
 
 | class | kind or family | adopted | measure, CHA.7d2's form → refitted |
 | --- | --- | --- | --- |
@@ -142,7 +145,7 @@ Per fit file, the model's seconds over the measured (Σ over the rows; two launc
 The branch's binary with the constants above (61fe80d2), nothing of it in the fit. Kathleen jobs 690689 and 690691
 (40 × 1, node-c11a-005; the second launch after the first), 690690 and 690692 (2 × 40, node-c11a-[041,047]); locust
 21:03–21:04 and 21:10–21:11, each launch after a gate (1-minute load below 3 and no other build or test for three
-minutes; the first attempt, 20:42–20:53, overlapped another job's build on the node, load 97, and was stopped and
+minutes; the first attempt, launched 20:50–20:53, overlapped another job's build on the node, load 97, and was stopped and
 discarded). "Deviation": the largest |modelled − measured| / measured over the ranks, the measured a rank's level-call
 seconds of the last evaluation less its diagonal barriers. Each cell: the first launch / the second. Every checksum
 equals across the launches of a case, and 2 × 40's equal 40 × 1's.

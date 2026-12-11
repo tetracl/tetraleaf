@@ -7704,7 +7704,7 @@ request, using this template:
   `check_complex_pruning_default` (a pruned level's per-call term 0); the harness's `check_work` through `m2l_boxes`.
 - Checks: the M6: fmt; Clippy default, `--examples`, workspace all targets, `rustfft` (exec, validate); docs `-D warnings`;
   `cpu` check of validate and bench; `common.py selftest`; `cargo test --workspace` at opt-level 1 (1,675 passed); the MPI
-  list at 2 and 4. Machine runs: Kathleen 690688 (fit), 690689, 690691 (40 × 1), 690690, 690692 (2 × 40); locust (fit;
+  list at 2 and 4 (34 of 34). Machine runs: Kathleen 690688 (fit), 690689, 690691 (40 × 1), 690690, 690692 (2 × 40); locust (fit;
   verification twice behind a quiet gate after a contaminated first attempt). Nothing pending.
 - Decisions: none yet; the PR asks questions 1–3 (the model as CHA.7e's input with its deviations; CHA.7d5 off the list;
   Dense and 2 × 40 as the model's limits).
