@@ -2250,6 +2250,7 @@ fn rank_work<C: CommunicatorCollectives>(
 ) -> Vec<RankWork> {
     let nlevels = fmm.nlevels();
     let counts = fmm.level_counts();
+    debug_assert_eq!(counts.len(), nlevels, "the plan's levels are the FMM's");
     let local_counts: Vec<u64> = (0..nlevels)
         .flat_map(|l| {
             let c = counts.get(l).copied().unwrap_or_default();

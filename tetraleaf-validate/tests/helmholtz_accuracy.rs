@@ -1280,18 +1280,13 @@ fn check_node_tables(world: &SimpleCommunicator) {
     assert_eq!(row.diagonal_bytes_on_rank, row_node.diagonal_bytes_on_rank);
 }
 
-/// The resident memory per node (Helmholtz CH8.0d; `Case::node_memory`): off in both
-/// constructors; with the sampler on, the diagonal form's tables per node on W1 at 4,000 points,
-/// kD = 60, 10⁻⁴: the same checksum and errors as without it (the sampler only reads `/proc`); on
-/// Linux the node's sums consistent (the first and last at most the peak, the ranks' `VmHWM` read,
-/// the node's used memory read), elsewhere `None`.
 /// The work per level and kind of every rank (Helmholtz CHA.7d1, `Row::rank_work`) and its per-run
 /// fit (`Row::work_fit`): W1 at about 3,000 points, kD = 10, 10⁻³. Every rank's row has the run's
 /// levels; per level the slowest rank's seconds are the row's M2L, P2P and other kinds' columns
 /// bit for bit, the P2P counts summed over the ranks its near interactions and P2L and M2P its far
 /// interactions; with M2L per V pair and per box, the fitted compute summed over the ranks is the
 /// measured compute summed over the ranks less the seconds of (level, kind)s without a count, to
-/// rounding, and at one rank so is every rank's.
+/// rounding, and at one rank the fit's deviation from the measured compute is at most 1e-12.
 fn check_work(world: &SimpleCommunicator) {
     let case = case(
         Workload::W1n { n: 3000 },
@@ -1397,6 +1392,11 @@ fn check_work(world: &SimpleCommunicator) {
         );
         if ranks == 1 {
             assert!(
+                fit.error_max() <= 1e-12,
+                "{unit:?}: one rank: deviation {:e} (uncounted {uncounted:?} s)",
+                fit.error_max()
+            );
+            assert!(
                 close(fit.fitted[0], fit.measured[0] - uncounted[0]),
                 "{unit:?}: one rank: {:?} against {:?} less {uncounted:?}",
                 fit.fitted,
@@ -1418,6 +1418,11 @@ fn check_work(world: &SimpleCommunicator) {
     }
 }
 
+/// The resident memory per node (Helmholtz CH8.0d; `Case::node_memory`): off in both
+/// constructors; with the sampler on, the diagonal form's tables per node on W1 at 4,000 points,
+/// kD = 60, 10⁻⁴: the same checksum and errors as without it (the sampler only reads `/proc`); on
+/// Linux the node's sums consistent (the first and last at most the peak, the ranks' `VmHWM` read,
+/// the node's used memory read), elsewhere `None`.
 fn check_node_memory(world: &SimpleCommunicator) {
     let defaults = Case::defaults(Workload::W1, (10.0, 0.0), Degrees::Tolerance(1e-3));
     assert_eq!(defaults.node_memory, None, "Case::defaults'");

@@ -2016,19 +2016,32 @@ fn check_plane_wave<T: Stored + SimdScalar + Equivalence + Default>(
         v_boxes as u64,
         "PlaneWave counts M2L per box"
     );
-    // The levels' counts (Helmholtz CHA.7d1): M2L in both units, level by level.
+    // The levels' counts (Helmholtz CHA.7d1): M2L in both units, level by level, agreed.
     let levels = fmm.level_counts();
-    assert_eq!(levels.len(), plan.nlevels());
+    let mut differ = Vec::new();
+    if levels.len() != plan.nlevels() {
+        differ.push(format!(
+            "{} levels, the plan's {}",
+            levels.len(),
+            plan.nlevels()
+        ));
+    }
     for (l, counts) in levels.iter().enumerate() {
         let v = plan.level(l).v();
         let rows = (0..v.nrows()).filter(|&t| !v.row(t).0.is_empty()).count();
         let pairs: usize = (0..v.nrows()).map(|t| v.row(t).0.len()).sum();
-        assert_eq!(
-            [counts.m2l(M2lUnit::Boxes), counts.m2l(M2lUnit::Pairs)],
-            [rows as u64, pairs as u64],
-            "rank {rank}: {scenario}: level {l}'s M2L counts"
-        );
+        let got = [counts.m2l(M2lUnit::Boxes), counts.m2l(M2lUnit::Pairs)];
+        if got != [rows as u64, pairs as u64] {
+            differ.push(format!(
+                "level {l}: [boxes, pairs] {got:?}, the V rows' [{rows}, {pairs}]"
+            ));
+        }
     }
+    let wrong = global_sum(usize::from(!differ.is_empty()), comm);
+    assert!(
+        wrong == 0,
+        "rank {rank}: {scenario}: the levels' M2L counts on {wrong} rank(s): {differ:?}"
+    );
     let waves = fmm.evaluate(charges).expect("the plane-wave FMM evaluates");
     let bits = output_bits(&waves);
     let again = fmm.evaluate(charges).expect("the plane-wave FMM evaluates");
