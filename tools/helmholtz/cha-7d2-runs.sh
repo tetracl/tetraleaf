@@ -15,6 +15,8 @@
 #   fit-w3-500      W3 at 10⁶ points (D12) at kD = 500
 #   fit-bat-100     W1 at kD = 100, `--m2l batched` (Batched on every level its budget admits)
 #   fit-den-100     W1 at kD = 100, `--m2l dense`
+#   fit-pw-<kd>     W1 at kD = <kd> (200, 1000), `--diagonal off`: the waves and RCR on the levels the form took
+#   fit-pw3-500     W3 at 10⁶ points at kD = 500, `--diagonal off`
 #   ver-w1-<kd>     W1 at kD = <kd> (100, 500)
 #   ver-bat-500     W1 at kD = 500, `--m2l batched`
 #   ver-den-500     W1 at kD = 500, `--m2l dense`
@@ -56,8 +58,7 @@ fi
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 MKL_NUM_THREADS=1 \
     BLIS_NUM_THREADS=1
 TIMEOUT=${TIMEOUT:-3600}
-DEFAULTS=(--near-v cost --near-wx cost --diagonal auto --diagonal-build interpolated --pruning default
-    --node-tables auto)
+DEFAULTS=(--near-v cost --near-wx cost --diagonal-build interpolated --pruning default --node-tables auto)
 
 if [ -z "${DRY_RUN:-}" ]; then
     {
@@ -88,6 +89,7 @@ record() {
 for stage in "$@"; do
     case $stage in
         fit-w1-50 | fit-w1-200 | fit-w1-1000 | fit-w3-500 | fit-bat-100 | fit-den-100) ;;
+        fit-pw-200 | fit-pw-1000 | fit-pw3-500) ;;
         ver-w1-100 | ver-w1-500 | ver-bat-500 | ver-den-500 | ver-avx2-500 | smoke-w1-30) ;;
         *)
             echo "unknown stage $stage" >&2
@@ -98,16 +100,18 @@ for stage in "$@"; do
     kind=${stage#*-}
     kind=${kind%-*}
     case $kind in
-        w3) workload=w3:1000000 ;;
+        w3 | pw3) workload=w3:1000000 ;;
         *) workload=w1 ;;
     esac
     M2L=(--m2l auto-pw)
+    DIAGONAL=(--diagonal auto)
     P2P=()
     case $kind in
         bat) M2L=(--m2l batched) ;;
         den) M2L=(--m2l dense) ;;
         avx2) P2P=(--p2p avx2) ;;
+        pw | pw3) DIAGONAL=(--diagonal off) ;;
     esac
     record "$stage" --workload "$workload" --kd "$kd" --eps 1e-6 --work --levels --evaluations 3 \
-        "${M2L[@]}" ${P2P[@]+"${P2P[@]}"} "${DEFAULTS[@]}"
+        "${M2L[@]}" "${DIAGONAL[@]}" ${P2P[@]+"${P2P[@]}"} "${DEFAULTS[@]}"
 done
