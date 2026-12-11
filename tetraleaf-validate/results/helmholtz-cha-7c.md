@@ -239,9 +239,9 @@ The M6 (macOS, Rust 1.99.0), at the branch's last code commit (6550a4e2; 2756da5
 | `mpi_exec` at 8 ranks, release | ok (51 s) |
 | `cargo test -p tetraleaf-exec --features cpu --release` | ok |
 | the same `-- --ignored` (the CPU runtime's device gates) | `accuracy`, `adaptive`, `device_fmm`, `device_ranks`, `dipoles`, the `helmholtz` reach test ok; `multi_rank` at one rank stopped by hand after about 15 min (the host gate, run on its own below) |
-| `cargo test -p tetraleaf-exec --features metal --release -- --ignored` (outside the sandbox, `multi_rank` skipped) | pending (record, "Pending runs") |
+| `cargo test -p tetraleaf-exec --features metal --release -- --ignored` (outside the sandbox, `multi_rank` skipped) | ok: `metal_device_path`, `device_fmm_gate`, `device_on_several_ranks`, `accuracy`, `adaptive`, `dipoles`, the `helmholtz` reach test, the Metal operator tests (7) |
 | `multi_rank` (ignored, release) at 2 ranks, branch and `main` side by side (beside the CPU-runtime tests) | stopped by the 3,600 s limit on both, at the same point: 69 and 68 rows, each `0 of 3200000` values different from one rank, the rows of both alike in every column but the times |
-| `multi_rank` at 2, 4, 8 ranks, the branch alone, limit 10,800 s each | pending (record, "Pending runs") |
+| `multi_rank` at 2, 4, 8 ranks, the branch alone, limit 10,800 s each | ok at each: 70 rows, every one `0 of 3200000` values different from one rank (2,830, 2,125, 2,253 s) |
 | `python3 tools/helmholtz/common.py selftest` | ok |
 
 locust (GH200, `tools/gh200/remote.sh`, at 6550a4e2): `cargo clippy -p tetraleaf-exec --all-targets --features

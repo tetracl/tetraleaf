@@ -135,13 +135,9 @@ and Kathleen but f32 p = 6 Rotation on locust and f64 p = 6 Rotation on Kathleen
 both sides built with `-align-loops=64` (code placement; question 4, the PR's question 1); the harness's kind timings per level (§4).
 
 ## Pending runs
-The M6, outside the sandbox (correctness, no timing), started 2026-12-11 01:05:
-- `multi_rank` (ignored, release) at 2, 4 and 8 ranks, the branch alone, 10,800 s each
-  (`mpirun … -n <P> target/release/deps/multi_rank-89ee73e56a44694b --ignored`): Laplace bit for bit to one rank at the
-  C5.1 workload points. The first launch at 2 ranks, beside `main`'s and the CPU-runtime tests, reached the 3,600 s
-  limit after 69 rows, every one equal to one rank.
-- `cargo test -p tetraleaf-exec --features metal --release -- --ignored --skip equal_to_one_rank_at_the_workload_points`:
-  the device windows' Metal path.
+None. On the M6 on 2026-12-11 (report §5): Metal's ignored tests (`--skip equal_to_one_rank_at_the_workload_points`)
+passed; `multi_rank` (ignored, release) at 2, 4 and 8 ranks, the branch alone, passed, 70 rows each bit for bit equal to
+one rank (a first 2-rank launch beside `main`'s and the CPU-runtime tests had reached its 3,600 s limit after 69 rows).
 
 ## Open questions
 Asked at the plan (constraint 1), answered by the user on 2026-12-10:

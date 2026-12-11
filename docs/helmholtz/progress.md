@@ -7625,14 +7625,14 @@ request, using this template:
   8 of 8 outputs equal (2,440 rows), Kathleen job 690419 16 of 16. The harness `--levels` table per level (report §4).
 - Checks: the M6: fmt; Clippy default, workspace, `cpu,metal`, `rustfft` (exec, validate); `cuda` and `cpu` checks; docs
   `-D warnings`; `cargo test --workspace` and exec + validate at opt-level 1; the MPI list at 2 and 4 (34 of 34);
-  `mpi_exec` at 8; the CPU runtime's release tests and ignored device gates. locust: Clippy `cpu,cuda`, the CUDA tests
-  and ignored gates (the host `multi_rank` cut by the limit). Pending: `multi_rank` at 2, 4, 8 ranks on the M6 (a first
-  2-rank launch beside `main`'s reached its limit after 69 rows, all equal to one rank) and Metal's ignored tests.
+  `mpi_exec` at 8; the CPU runtime's release tests and ignored device gates; outside the sandbox Metal's ignored tests
+  and `multi_rank` at 2, 4 and 8 ranks (70 rows each bit for bit equal to one rank). locust: Clippy `cpu,cuda`, the CUDA
+  tests and ignored gates (the host `multi_rank` cut by the limit). Nothing pending.
   Self-review by a subagent: one blocking (D9 compared only the untimed summary; the kind table added), nits taken.
 - Decisions: at the plan (the user, 2026-12-10): "Go ahead (Recommended)", the operator's timers "Remove
   (Recommended)", "Skip M6 D9". For sign-off: D9's two Rotation rows as code placement (PR question 1).
 - Laplace: `fmm.rs`'s timer moved into `kinds.rs` and wrapped generically; outputs bit for bit (the MPI list, `mpi_exec`
-  at 8, the device gates, D9's errors equal in every run). D9 on locust and Kathleen (13 rows each, untimed and kinds
-  timed): within noise but f32 p = 6 Rotation on locust (+1.4–1.5 %) and f64 p = 6 Rotation on Kathleen (+4.9–7.0 %;
+  at 8, `multi_rank` at 2, 4, 8, the device gates, D9's errors equal in every run). D9 on locust and Kathleen (13 rows
+  each, untimed and kinds timed): within noise but f32 p = 6 Rotation on locust (+1.4–1.5 %) and f64 p = 6 Rotation on Kathleen (+4.9–7.0 %;
   f32 there −5.3 %), only M2L moving, each within noise with both sides built with `-align-loops=64`.
 - Follow-ups: none new; CHA.7d (the cost model per level and kind) reads `kind_timings`.
