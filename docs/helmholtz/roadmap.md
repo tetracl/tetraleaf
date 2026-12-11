@@ -11,9 +11,9 @@ Status (2026-12-11, CHA.7d3): **H1, H2, H3, H4, H5 and H6 closed** (`docs/helmho
 2026-11-19; `gates/H2.md`, 2026-12-04; `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H5.md`,
 2026-12-08, review `docs/reviews/2026-12-08-H5.md`; `gates/H6.md`, 2026-11-12). H8 (item 21) under way: CH8.0 done as
 CH8.0a–d, CHA.7b, CHA.7c, CHA.7d1, CHA.7d2 and CHA.7d3 (the cost model's forms refitted, AVX2 its own class: AVX-512 and
-AVX2 at 40 × 1 within 4–8 % per rank held out (one launch 10.9 %), NEON 13–17 %, Dense 9–24 %, 2 × 40 13–19 %; its questions 1–3 open). Next:
-CHA.7e, CH8.1, CH8.2, H8.G; then H7 (item 22). CHA.7d4 (Yukawa's constants) and CHA.7d5 (NEON's small diagonal levels,
-proposed) off the list.
+AVX2 at 40 × 1 within 4–8 % per rank held out (one launch 10.9 %), NEON 13–17 %, Dense 9–24 %, 2 × 40 13–19 %; signed off "Q1-3 as recommended"). Next:
+CHA.7e, CH8.1, CH8.2, H8.G; then H7 (item 22). CHA.7d4 (Yukawa's constants) and CHA.7d5 (NEON's small diagonal levels) off
+the list.
 Eight H4 tasks stay open off the list, and so do CH4.9c, CH8.3, CH8.4, CH6.1i, CH2.3e, CH2.3g, CH2.3h, CH2.1d3d and CH2.1d3c3. The project was renamed tetraleaf on 2026-11-21. HR, H0, H7, H8
 and H9 are open; of H0, CH0.4, CH0.6 and CH0.9
 are done, of H7, CH7.5a–c, and of H8, CH8.0 (CH8.0a–d). The history of this line until H6.G is in
@@ -146,7 +146,7 @@ CHA.15 as item 19, before CHA.7a (item 20), H8 (item 21) and H7 (item 22).
     2026-12-08 at the H5 gate's second run; review 2026-12-08, U9, U10, T9; before H8, whose runs claim the defaults); done
 20. CHA.7a (CHA.7a1, CHA.7a2; split on 2026-12-08) The Helmholtz build's steps named (review 2026-12-06, L1: `build` 922 lines; before H8 and H7, which
     both edit it); done
-21. CH8.0 (CH8.0a–d; split on 2026-12-09; CH8.0c as CH8.0c1–c3, split on 2026-12-09; CH8.0c2 as CH8.0c2a–b, split on 2026-12-09), CHA.7 (CHA.7b–f; split on 2026-12-10, the user: "b–f as proposed (Recommended)"; CHA.7d as CHA.7d1–d2, split on 2026-12-11; CHA.7d3 added at CHA.7d2, the user on #329: "Q1-4 as recommended"; CHA.7d5 added at CHA.7d3, proposed), CH8.1, CH8.2 and H8.G The distributed path (H8 has no open decision; CH8.0 removes the node
+21. CH8.0 (CH8.0a–d; split on 2026-12-09; CH8.0c as CH8.0c1–c3, split on 2026-12-09; CH8.0c2 as CH8.0c2a–b, split on 2026-12-09), CHA.7 (CHA.7b–f; split on 2026-12-10, the user: "b–f as proposed (Recommended)"; CHA.7d as CHA.7d1–d2, split on 2026-12-11; CHA.7d3 added at CHA.7d2, the user on #329: "Q1-4 as recommended"; CHA.7d5 added at CHA.7d3, the user on #330: "Q1-3 as recommended"), CH8.1, CH8.2 and H8.G The distributed path (H8 has no open decision; CH8.0 removes the node
     budget's push to Rotation at 40 ranks per node)
 22. CH7.5f, then CH7.1–CH7.4, CH7.5d, CH7.5e, CH7.6 and H7.G The device path (CH7.4 waits for D10, which the
     spike CH0.5 prepares)
@@ -160,7 +160,7 @@ CH4.0g (after CH4.0d1, through its *Needs*); CH6.1i (added at CH2.1d2b, its ques
 CH2.1d3b, its question 3); CH2.1d3c3 (added at CH2.1d3c2, its question 1, signed off 2026-12-03); CH2.3g
 (added at the H2 gate, 2026-12-04); CH2.3h (added at CH2.3f1, its question 3, the user on #302, 2026-12-04: "Q1-4 as recommended"); HR.G; H9 (CH9.1,
 after every other milestone; CH9.0, the dipoles, added at the H1 gate); CHA.4 to CHA.6, CHA.8 to CHA.10, CHA.12,
-CHA.13, CHA.14 and CHA.16 (CHA.6 recommended before CH7.5d); CH8.3 (added at CH8.0c3); CH8.4 (added at CH8.0d); CHA.7d4 (added at CHA.7d2, the user on #329: "Q1-4 as recommended"); CHA.7d5 (added at CHA.7d3, proposed: its question 2).
+CHA.13, CHA.14 and CHA.16 (CHA.6 recommended before CH7.5d); CH8.3 (added at CH8.0c3); CH8.4 (added at CH8.0d); CHA.7d4 (added at CHA.7d2, the user on #329: "Q1-4 as recommended"); CHA.7d5 (added at CHA.7d3, the user on #330: "Q1-3 as recommended").
 
 ## Decisions
 
@@ -1434,14 +1434,16 @@ item is removed only where the task names it.
   `docs/helmholtz/tasks/CHA.7d3.md`. Translations above a degree (h max(0, Q³ − K³), K = 118–130; x86's `top` M2M too),
   the diagonal and matrix families' steps (q ≥ 90; q ≥ 18), Batched per call on x86, AVX2 its own class
   (`HELMHOLTZ_COSTS_AVX2`). Held out (W1 kD = 300, 700): AVX-512 and AVX2 40 × 1 within 4–8 % (defaults, Batched; one
-  launch 10.9 %); outside NEON 13–17 %, Dense 9–24 %, 2 × 40 13–19 %. *Sign-off:* PR questions 1–3 (report §5).
+  launch 10.9 %); outside NEON 13–17 %, Dense 9–24 %, 2 × 40 13–19 %. *Sign-off:* signed off 2026-12-11: "Q1-3 as
+  recommended" (PR #330: the model CHA.7e's input with its deviations stated; CHA.7d5 off the list; Dense and 2 × 40
+  the model's stated limits).
 - [ ] **CHA.7d4 Yukawa's cost model constants.** Added at CHA.7d2 (question 4 of PR #329, signed off 2026-12-11: "Q1-4
   as recommended"), off the priority list and not in H8.G's *Needs*: until it, Yukawa (real RCR, real waves) takes the
   complex path's `HelmholtzCosts`, unmeasured. *Done when:* Yukawa's constants fitted per class on W1 at fixed N
   (`w1:<n>`, `--kd 0 --kim κ`) and verified held out as CHA.7d2, or the complex path's kept with the deviation
   stated. *Needs:* CHA.7d3. *Machines:* Kathleen, locust.
-- [ ] **CHA.7d5 NEON's small diagonal levels in the cost model.** Proposed at CHA.7d3 (its report §4, question 2 of its
-  PR), off the priority list and not in H8.G's *Needs*: on locust a diagonal pair costs about 11 q² ns less on levels
+- [ ] **CHA.7d5 NEON's small diagonal levels in the cost model.** Added at CHA.7d3 (its report §4, question 2 of PR #330,
+  signed off 2026-12-11: "Q1-3 as recommended"), off the priority list and not in H8.G's *Needs*: on locust a diagonal pair costs about 11 q² ns less on levels
   whose signatures per node (boxes with a V row × q²) stay below about 1.7 × 10⁶ values (the L3), at every q: kD = 300's
   M2L modelled 1.21 of the measured, kD ≤ 200's 1.5–1.6. *Done when:* the term fitted (CHA.7d3's `diagonal_cache`, with the
   case weights compared) and verified held out on W1 at kD where the levels cross it, or the deviation kept and stated.

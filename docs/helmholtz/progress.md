@@ -7706,7 +7706,7 @@ request, using this template:
   `cpu` check of validate and bench; `common.py selftest`; `cargo test --workspace` at opt-level 1 (1,675 passed); the MPI
   list at 2 and 4 (34 of 34). Machine runs: Kathleen 690688 (fit), 690689, 690691 (40 × 1), 690690, 690692 (2 × 40); locust (fit;
   verification twice behind a quiet gate after a contaminated first attempt). Nothing pending.
-- Decisions: none yet; the PR asks questions 1–3 (the model as CHA.7e's input with its deviations; CHA.7d5 off the list;
-  Dense and 2 × 40 as the model's limits).
+- Decisions: questions 1–3 of #330 signed off 2026-12-11, the user: "Q1-3 as recommended, merge when green" (the model
+  CHA.7e's input with its deviations stated; CHA.7d5 off the list; Dense and 2 × 40 the model's stated limits).
 - Laplace: not touched (`cost.rs`, `LevelCounts` and every Laplace path unchanged); no D9 runs.
-- Follow-ups: CHA.7d5 (NEON's small diagonal levels, proposed, off the list); CHA.7e next.
+- Follow-ups: CHA.7d5 (NEON's small diagonal levels), off the list; CHA.7e next.

@@ -221,6 +221,8 @@ measured compute net of the barriers and the modelled max over mean within 0.05 
 
 ## 5. Questions (the PR's)
 
+Signed off 2026-12-11 on PR #330, the user: "Q1-3 as recommended, merge when green".
+
 1. The refitted model as CHA.7e's input, with its deviations stated per class (AVX-512 and AVX2 40 × 1 within 4–8 %
    under the defaults and Batched, one launch at 10.9 %; NEON 13–17 %; 2 × 40 13–19 %; Dense 9–24 %)? Recommended:
    yes; CHA.7e measures the busiest rank's modelled and measured compute against the cut by points itself.

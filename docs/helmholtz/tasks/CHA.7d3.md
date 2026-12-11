@@ -221,5 +221,7 @@ Report `tetraleaf-validate/results/helmholtz-cha-7d3.md`.
   47.2 s at one rank); the MPI list at 2 and 4 (34 of 34 passed).
 
 ## Open questions
-The PR's questions 1–3 (report §5): the refitted model as CHA.7e's input with its deviations stated; NEON's small
-diagonal levels as CHA.7d5 off the list; Dense's per-rank spread and 2 × 40 as the model's limits.
+None open. Signed off 2026-12-11 on PR #330, the user: "Q1-3 as recommended, merge when green". The questions as asked
+(report §5): 1. the refitted model as CHA.7e's input with its deviations stated (recommended: yes); 2. NEON's small
+diagonal levels as CHA.7d5 off the list (recommended); 3. Dense's per-rank spread and 2 × 40's second node as the
+model's stated limits, no task (recommended).
