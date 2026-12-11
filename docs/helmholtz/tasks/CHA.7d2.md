@@ -160,7 +160,8 @@ Report `tetraleaf-validate/results/helmholtz-cha-7d2.md`.
   (the setting and the kind; `common.py` numbers the second).
 
 ## Open questions
-For sign-off in the PR:
+None open. Signed off 2026-12-11 on PR #329, the user: "Q1-4 as recommended" (CHA.7d3 before CHA.7e with AVX2's class
+in it; CHA.7d4 for Yukawa, off the list). The questions as asked:
 1. The model as CHA.7e's input with its deviations stated per class, or CHA.7d3 first (question 2)? Recommended:
    CHA.7d3 first, since the `top` translations' error is systematic on the ranks that own the coarse boxes.
 2. CHA.7d3 (the forms refitted, new fit stages, a new held-out verification at kD = 300 and 700) before CHA.7e?

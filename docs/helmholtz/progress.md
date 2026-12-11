@@ -7686,7 +7686,8 @@ request, using this template:
   `cargo test --workspace` at opt-level 1 (1,674 passed); the MPI list at 2 and 4 (34 of 34). Machine
   runs: Kathleen 690662, 690663 (fit), 690666, 690671 (40 × 1), 690667, 690672 (2 × 40); locust (fit and two
   verification launches). Nothing pending. Self-review by a subagent: one blocking (checks unrecorded: run), nits taken.
-- Decisions: none signed off; questions 1–4 of the PR (the model as it is or CHA.7d3 first, AVX2, Yukawa).
+- Decisions: questions 1–4 of #329 signed off 2026-12-11, the user: "Q1-4 as recommended" (a refit, CHA.7d3, before
+  CHA.7e; AVX2 a class of its own in CHA.7d3; Yukawa on the complex path's constants until CHA.7d4, off the list).
 - Laplace: not touched (`cost.rs` and every Laplace path unchanged); no D9 runs.
-- Follow-ups: CHA.7d3 (the forms refitted; proposed, question 2), before CHA.7e if signed off.
+- Follow-ups: CHA.7d3 (the forms refitted, AVX2's class), before CHA.7e; CHA.7d4 (Yukawa's constants), off the list.
 

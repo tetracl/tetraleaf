@@ -11,8 +11,9 @@ Status (2026-12-11, CHA.7d2): **H1, H2, H3, H4, H5 and H6 closed** (`docs/helmho
 2026-11-19; `gates/H2.md`, 2026-12-04; `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H5.md`,
 2026-12-08, review `docs/reviews/2026-12-08-H5.md`; `gates/H6.md`, 2026-11-12). H8 (item 21) under way: CH8.0 done as
 CH8.0a–d, CHA.7b, CHA.7c, CHA.7d1 and CHA.7d2 (the Helmholtz cost model per level and kind, fitted on Kathleen and
-locust: AVX-512 at 40 × 1 within 5–9 % per rank, the other classes and layouts 8–44 %; CHA.7d3, a refit, proposed).
-Next: CHA.7d3 or CHA.7e (question 2 of CHA.7d2's PR), CH8.1, CH8.2, H8.G; then H7 (item 22).
+locust: AVX-512 at 40 × 1 within 5–9 % per rank, the other classes and layouts 8–44 %; signed off "Q1-4 as
+recommended": a refit first). Next: CHA.7d3 (the refit, AVX2's class), CHA.7e, CH8.1, CH8.2, H8.G; then H7 (item 22).
+CHA.7d4 (Yukawa's constants) off the list.
 Eight H4 tasks stay open off the list, and so do CH4.9c, CH8.3, CH8.4, CH6.1i, CH2.3e, CH2.3g, CH2.3h, CH2.1d3d and CH2.1d3c3. The project was renamed tetraleaf on 2026-11-21. HR, H0, H7, H8
 and H9 are open; of H0, CH0.4, CH0.6 and CH0.9
 are done, of H7, CH7.5a–c, and of H8, CH8.0 (CH8.0a–d). The history of this line until H6.G is in
@@ -145,7 +146,7 @@ CHA.15 as item 19, before CHA.7a (item 20), H8 (item 21) and H7 (item 22).
     2026-12-08 at the H5 gate's second run; review 2026-12-08, U9, U10, T9; before H8, whose runs claim the defaults); done
 20. CHA.7a (CHA.7a1, CHA.7a2; split on 2026-12-08) The Helmholtz build's steps named (review 2026-12-06, L1: `build` 922 lines; before H8 and H7, which
     both edit it); done
-21. CH8.0 (CH8.0a–d; split on 2026-12-09; CH8.0c as CH8.0c1–c3, split on 2026-12-09; CH8.0c2 as CH8.0c2a–b, split on 2026-12-09), CHA.7 (CHA.7b–f; split on 2026-12-10, the user: "b–f as proposed (Recommended)"; CHA.7d as CHA.7d1–d2, split on 2026-12-11; CHA.7d3 proposed at CHA.7d2), CH8.1, CH8.2 and H8.G The distributed path (H8 has no open decision; CH8.0 removes the node
+21. CH8.0 (CH8.0a–d; split on 2026-12-09; CH8.0c as CH8.0c1–c3, split on 2026-12-09; CH8.0c2 as CH8.0c2a–b, split on 2026-12-09), CHA.7 (CHA.7b–f; split on 2026-12-10, the user: "b–f as proposed (Recommended)"; CHA.7d as CHA.7d1–d2, split on 2026-12-11; CHA.7d3 added at CHA.7d2, the user on #329: "Q1-4 as recommended"), CH8.1, CH8.2 and H8.G The distributed path (H8 has no open decision; CH8.0 removes the node
     budget's push to Rotation at 40 ranks per node)
 22. CH7.5f, then CH7.1–CH7.4, CH7.5d, CH7.5e, CH7.6 and H7.G The device path (CH7.4 waits for D10, which the
     spike CH0.5 prepares)
@@ -159,7 +160,7 @@ CH4.0g (after CH4.0d1, through its *Needs*); CH6.1i (added at CH2.1d2b, its ques
 CH2.1d3b, its question 3); CH2.1d3c3 (added at CH2.1d3c2, its question 1, signed off 2026-12-03); CH2.3g
 (added at the H2 gate, 2026-12-04); CH2.3h (added at CH2.3f1, its question 3, the user on #302, 2026-12-04: "Q1-4 as recommended"); HR.G; H9 (CH9.1,
 after every other milestone; CH9.0, the dipoles, added at the H1 gate); CHA.4 to CHA.6, CHA.8 to CHA.10, CHA.12,
-CHA.13, CHA.14 and CHA.16 (CHA.6 recommended before CH7.5d); CH8.3 (added at CH8.0c3); CH8.4 (added at CH8.0d).
+CHA.13, CHA.14 and CHA.16 (CHA.6 recommended before CH7.5d); CH8.3 (added at CH8.0c3); CH8.4 (added at CH8.0d); CHA.7d4 (added at CHA.7d2, the user on #329: "Q1-4 as recommended").
 
 ## Decisions
 
@@ -1416,7 +1417,8 @@ item is removed only where the task names it.
   Kathleen 690419); D9 on locust and Kathleen (the M6 skipped, the user) within noise but one Rotation row each, code
   placement by aligned builds (the user, 2026-12-11: "decision as recommended").
 - [ ] **CHA.7d A Helmholtz cost model per level and kind.** Split from CHA.7 on 2026-12-10. Review 2026-12-03, L10.
-  Split on 2026-12-11 into CHA.7d1 and CHA.7d2 (the user: "d1/d2 as proposed (Recommended)"); CHA.7d3 added at CHA.7d2.
+  Split on 2026-12-11 into CHA.7d1 and CHA.7d2 (the user: "d1/d2 as proposed (Recommended)"); CHA.7d3 and CHA.7d4
+  added at CHA.7d2.
 - [x] **CHA.7d1 The work counts per level and kind.** Record: `docs/helmholtz/tasks/CHA.7d1.md`. `cost::level_counts`
   (one row visitor with Laplace's block counts, the same counts), `Fmm::level_counts`, `HelmholtzFmm::level_counts`; the near
   rules' costs in `cost/helmholtz.rs` (the user, 2026-12-11: "cost/helmholtz.rs (Recommended)"); `helmholtz_accuracy --work`
@@ -1425,13 +1427,22 @@ item is removed only where the task names it.
   record `docs/helmholtz/tasks/CHA.7d2.md`. `HelmholtzCosts` (x86, NEON; 29 constants of forms in q per level and M2L
   family), `HelmholtzFmm::level_costs`; fitted on W1 kD = 50, 200, 1000, W3 kD = 500, Batched and Dense at kD = 100.
   Held out: AVX-512 40 × 1 within 5–9 % per rank (max over mean +0.04–0.07); 2 × 40 13–28 %; NEON 8–12 % (kD = 500),
-  25 % (kD = 100); AVX2 26 % (its P2P), Batched, Dense 12–44 %. Questions 1–4 of its PR (CHA.7d3, AVX2, Yukawa).
-- [ ] **CHA.7d3 The cost model's forms refitted.** Added at CHA.7d2 (its report §2.3, §4; question 2 of its PR): the
+  25 % (kD = 100); AVX2 26 % (its P2P), Batched, Dense 12–44 %. *Sign-off:* signed off 2026-12-11: "Q1-4 as
+  recommended" (PR #329: a refit, CHA.7d3, before CHA.7e; AVX2 a class of its own in CHA.7d3; Yukawa on the complex
+  path's constants until CHA.7d4).
+- [ ] **CHA.7d3 The cost model's forms refitted.** Added at CHA.7d2 (its report §2.3, §4; questions 1–3 of PR #329,
+  signed off 2026-12-11: "Q1-4 as recommended"; before CHA.7e): the
   translations out of levels 0 and 1 in a form that follows Q between 60 and 242 (the `top` Q³ over-weighs the ranks
   that own the coarse boxes: level 1's M2M at kD = 500 modelled 1.78× the measured), NEON's diagonal pairs at small kD
-  (the model's M2L 1.42–1.58× at kD ≤ 200), Batched and Dense across level sizes, and AVX2's P2P (question 3), each
-  with new fit stages and a held-out verification (W1 at kD = 300 and 700). *Done when:* the held-out cases within
-  CHA.7d2's reading or the deviation named per class and kind. *Needs:* CHA.7d2. *Machines:* Kathleen, locust.
+  (the model's M2L 1.42–1.58× at kD ≤ 200), Batched and Dense across level sizes, and AVX2 a machine class of its
+  own (x86's constants with its P2P from a fit stage; `helmholtz_costs` by `Isa`), each with new fit stages and a
+  held-out verification (W1 at kD = 300 and 700). *Done when:* the held-out cases within CHA.7d2's reading or the
+  deviation named per class and kind. *Needs:* CHA.7d2. *Machines:* Kathleen, locust.
+- [ ] **CHA.7d4 Yukawa's cost model constants.** Added at CHA.7d2 (question 4 of PR #329, signed off 2026-12-11: "Q1-4
+  as recommended"), off the priority list and not in H8.G's *Needs*: until it, Yukawa (real RCR, real waves) takes the
+  complex path's `HelmholtzCosts`, unmeasured. *Done when:* Yukawa's constants fitted per class on W1 at fixed N
+  (`w1:<n>`, `--kd 0 --kim κ`) and verified held out as CHA.7d2, or the complex path's kept with the deviation
+  stated. *Needs:* CHA.7d3. *Machines:* Kathleen, locust.
 - [ ] **CHA.7e The work-weighted cut in the Helmholtz build.** Split from CHA.7 on 2026-12-10. The steps of
   `FmmBuilder::build` that both builders run (the counts before the points move, the plan, the second cut and its
   plan, the routing by node) in `pipeline`, behind a crate-private trait the two builders implement; the Helmholtz
@@ -1439,7 +1450,7 @@ item is removed only where the task names it.
   `HelmholtzFmmBuilder::work_cut` with CHA.7d's model. *Done when:* Laplace bit for bit and within D9; every Helmholtz
   output bit for bit the one-rank FMM's at 1–4 ranks (CI) and invariant at 80 against 40, 20, 10 ranks on Kathleen; the
   busiest rank's modelled and measured compute against the cut by points (W1, kD = 500); a default proposed; what CH8.1
-  still has to add listed. *Needs:* CHA.7d2 (and CHA.7d3 if question 2 of CHA.7d2's PR is signed off).
+  still has to add listed. *Needs:* CHA.7d2, CHA.7d3 (PR #329's question 2, signed off 2026-12-11).
   *Machines:* Kathleen, locust. *Sign-off:* the default.
 - [ ] **CHA.7f The level tolerance once.** Split from CHA.7 on 2026-12-10. Review 2026-12-08, L12: ε_l computed once
   (`Degrees::resolve_with` returns it with the degrees) and handed to the operator in one setter, in place of
