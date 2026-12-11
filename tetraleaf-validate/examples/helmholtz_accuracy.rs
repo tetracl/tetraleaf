@@ -2105,7 +2105,7 @@ fn main() {
                             .map(|r| {
                                 let n = r.counts.get(l).copied().unwrap_or([0; 9]);
                                 let box_part = if kind == OperatorKind::M2l {
-                                    costs.m2l_box * n[8] as f64
+                                    costs.m2l_boxes(n[8])
                                 } else {
                                     0.0
                                 };
@@ -2113,7 +2113,13 @@ fn main() {
                                     + box_part)
                             })
                             .sum();
-                        let model = if kind == OperatorKind::M2l {
+                        let model = if kind == OperatorKind::M2l && costs.m2l_call > 0.0 {
+                            // Batched's per-call term (CHA.7d3), only where it is nonzero.
+                            format!(
+                                "{:.2} + {:.2} per box + {:.0} per call",
+                                costs.alpha[kind as usize], costs.m2l_box, costs.m2l_call
+                            )
+                        } else if kind == OperatorKind::M2l {
                             format!(
                                 "{:.2} + {:.2} per box",
                                 costs.alpha[kind as usize], costs.m2l_box
@@ -2195,7 +2201,7 @@ fn main() {
                                     .zip(&work.counts)
                                     .map(|(c, n)| {
                                         let box_part = if kind == OperatorKind::M2l {
-                                            c.m2l_box * n[8] as f64
+                                            c.m2l_boxes(n[8])
                                         } else {
                                             0.0
                                         };

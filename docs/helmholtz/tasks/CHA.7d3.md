@@ -140,6 +140,52 @@ thread per rank; outside it (W3 beyond its one case, other ε, Yukawa, f32, thre
   kD families share no level degree with the fit set's but the fine levels' (q = 16 to 18, the low-frequency floor).
 - Kathleen's run-order drift: one setting per launch; the verification read per launch.
 
+## The fit (recorded 2026-12-11, before any verification run)
+Fit set: Kathleen job 690688 (ranks; the branch at 45529fba, main's code; `~/projects/fmm-archive/kathleen/cha-7d3/kathleen-fit`)
+with CHA.7d2's fit and 40 × 1 verification outputs; locust 2026-12-11 20:38–20:42 (load 1.4 before;
+`~/projects/fmm-archive/locust/cha-7d3/locust-fit`) with CHA.7d2's. `tools/helmholtz/cha-7d3-fit.py` (outputs
+`~/projects/fmm-archive/fits/cha-7d3/fit-time.txt`, the rule's, and `fit-cases.txt`, the comparison below).
+
+**Departures from the plan, each decided on the fit set's outputs, before any verification run:**
+- *What the data showed against the plan's reading of CHA.7d2.* NEON's diagonal pairs at small kD are over-modelled at
+  every q of the kD = 50–200 family (1.4–1.7×, q = 16 to 60), and modelled within 0.86–1.10 at the same q on the
+  kD ≥ 450 levels: the plan's q step between 23 and 27 is not the cause. The small levels' per-node signatures
+  (boxes × q², ≲ 1.8 × 10⁶ values, about 56 MB) are cheaper per pair, a cache effect in the level's size. A candidate
+  `diagonal_cache` (s q² per diagonal pair where boxes × q² ≥ K) was added to the fit script.
+- *The measure per M2L family.* The M2L's time-weighted measure is dominated by the matrix families wherever they run
+  (Batched and Dense at kD = 1000 hold 3,000 s of the fit set's M2L), so a diagonal term could not earn a quarter of
+  it; the rule is applied per M2L family (diagonal, Batched, Dense, RCR, the waves: their rows share only RCR's
+  constant), the constants still fitted jointly.
+- *Kept as planned: the weights.* With each case weighed alike (the measure per file, then the mean; `CASES=1`) the
+  rule adopts `diagonal_cache` on NEON (0.154 → 0.096 per case) and not the q step; on x86 it does not adopt the
+  `top` M2M hinge (0.0385 → 0.0268, just under a quarter of 0.054), and it moves the waves' constant (1.76 → 0.48) to
+  one 0.07 s row. The plan's time weights stay; the case-weighted forms are the report's evidence for a question if
+  the small-kD cases fail.
+
+**The forms adopted** (the plan's rule, measure Σ |modelled − measured| / Σ measured per kind and M2L family, under
+CHA.7d2's form → refitted):
+
+| class | kind or family | adopted | measure |
+| --- | --- | --- | --- |
+| x86 | M2M | hinge Q ≥ 118, `top` hinge Q ≥ 130 | 0.075 → 0.017 |
+| x86 | L2L | hinge Q ≥ 130 | 0.220 → 0.029 |
+| x86 | M2L diagonal | step q ≥ 90 | 0.079 → 0.057 |
+| x86 | M2L Batched | per call | 0.049 → 0.028 |
+| x86 | M2L Dense | step q ≥ 18 | 0.007 → 0.005 |
+| NEON | M2M | hinge Q ≥ 118 | 0.049 → 0.023 |
+| NEON | L2L | hinge Q ≥ 118 | 0.164 → 0.030 |
+| NEON | M2L diagonal | step q ≥ 90 | 0.097 → 0.070 |
+| NEON | M2L Batched | step q ≥ 18 | 0.175 → 0.020 |
+| NEON | M2L Dense | step q ≥ 18 | 0.111 → 0.007 |
+| AVX2 | P2P | its own, 9.38 ns (x86's 4.58: measure 0.51) | 0.002 |
+| AVX2 | P2M, L2P | x86's (measure 0.007, 0.033 ≤ 0.10) | – |
+
+Not adopted anywhere: the regular step forms, Batched and Dense per box, Dense per call, `diagonal_cache` (0.0568 →
+0.0563 x86, 0.0698 → 0.0638 NEON after the q step). Unchanged and outside this task: x86's P2L, M2P and waves (no fit
+run converts a W or X pair or runs the waves on x86), NEON's waves (measure 0.35, CHA.7d2 §2.2's form), RCR on x86
+(one 0.004 s row; its constant now from the diagonal levels' RCR pairs). The constants are in `HELMHOLTZ_COSTS_X86`,
+`_AVX2`, `_NEON`.
+
 ## Pending runs
 Filled in step 6.
 

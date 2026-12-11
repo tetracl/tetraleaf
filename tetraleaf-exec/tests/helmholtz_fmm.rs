@@ -59,10 +59,10 @@ use tetraleaf_exec::cost::M2lUnit;
 use tetraleaf_exec::fmm::{FmmError, MultipoleRouting, OperatorKind, SettingsError};
 use tetraleaf_exec::helmholtz::{
     CH5_4B_COMPLEX, ChargeKind, Charges, DEFAULT_C_LEAF, DEFAULT_PRUNING_THRESHOLD, DegreeRule,
-    Degrees, DensityError, DiagonalTolerance, HELMHOLTZ_COSTS_NEON, HELMHOLTZ_COSTS_X86,
-    HelmholtzDiagonal, HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzFmmError, HelmholtzM2l,
-    NodeTables, OperatorError, Output, Pruning, RangeLimit, Regime, VNear, VRaisedPrice,
-    Wavenumber, WavenumberKind, WxNear, default_max_points_per_leaf, pruned_levels,
+    Degrees, DensityError, DiagonalTolerance, HELMHOLTZ_COSTS_AVX2, HELMHOLTZ_COSTS_NEON,
+    HELMHOLTZ_COSTS_X86, HelmholtzDiagonal, HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzFmmError,
+    HelmholtzM2l, NodeTables, OperatorError, Output, Pruning, RangeLimit, Regime, VNear,
+    VRaisedPrice, Wavenumber, WavenumberKind, WxNear, default_max_points_per_leaf, pruned_levels,
 };
 use tetraleaf_exec::operator::{Isa, P2pChoice};
 use tetraleaf_octree::PhysicalBox;
@@ -692,6 +692,7 @@ fn check_complex_pruning_default(scenario: &Scenario, comm: &SimpleCommunicator)
     let costs = fmm.level_costs(&HELMHOLTZ_COSTS_X86);
     let free = costs.iter().take(n).all(|c| {
         c.m2l_box == 0.0
+            && c.m2l_call == 0.0
             && OperatorKind::ALL
                 .into_iter()
                 .filter(|&kind| kind != OperatorKind::P2p)
@@ -1000,14 +1001,23 @@ fn check_level_counts(scenario: &Scenario, comm: &SimpleCommunicator) {
         // on the levels with the waves or the diagonal form, and a positive modelled compute.
         let mut wrong = Vec::new();
         let mut modelled = 0.0;
-        for (class, costs) in [("x86", HELMHOLTZ_COSTS_X86), ("NEON", HELMHOLTZ_COSTS_NEON)] {
+        for (class, costs) in [
+            ("x86", HELMHOLTZ_COSTS_X86),
+            ("AVX2", HELMHOLTZ_COSTS_AVX2),
+            ("NEON", HELMHOLTZ_COSTS_NEON),
+        ] {
             let levels = fmm.level_costs(&costs);
             if levels.len() != plan.nlevels() {
                 wrong.push(format!("{class}: {} levels", levels.len()));
             }
             let op = fmm.operator();
             for (l, c) in levels.iter().enumerate() {
-                let values: Vec<f64> = c.alpha.iter().copied().chain([c.m2l_box]).collect();
+                let values: Vec<f64> = c
+                    .alpha
+                    .iter()
+                    .copied()
+                    .chain([c.m2l_box, c.m2l_call])
+                    .collect();
                 if values.iter().any(|v| !(v.is_finite() && *v >= 0.0)) {
                     wrong.push(format!("{class}: level {l}: {values:?}"));
                 }
@@ -1016,6 +1026,10 @@ fn check_level_counts(scenario: &Scenario, comm: &SimpleCommunicator) {
                 if (c.m2l_box > 0.0) != (per_box && counts[l].v_boxes > 0) && counts[l].v_boxes > 0
                 {
                     wrong.push(format!("{class}: level {l}: M2L per box {}", c.m2l_box));
+                }
+                // A per-call term only on Batched's levels (Helmholtz CHA.7d3).
+                if c.m2l_call > 0.0 && op.m2l_on(l) != HelmholtzM2l::Batched {
+                    wrong.push(format!("{class}: level {l}: M2L per call {}", c.m2l_call));
                 }
                 let bits: Vec<u64> = values.iter().map(|v| v.to_bits()).collect();
                 let (mut low, mut high) = (vec![0u64; bits.len()], vec![0u64; bits.len()]);

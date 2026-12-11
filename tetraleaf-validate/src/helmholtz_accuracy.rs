@@ -1301,7 +1301,7 @@ impl RankWork {
                     .zip(counts)
                     .map(|(a, &n)| a * n as f64)
                     .sum::<f64>()
-                    + c.m2l_box * counts[8] as f64
+                    + c.m2l_boxes(counts[8])
             })
             .sum::<f64>()
     }

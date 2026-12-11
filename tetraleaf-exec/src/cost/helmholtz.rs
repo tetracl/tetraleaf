@@ -323,19 +323,21 @@ fn per_box_crossover(v: &VCosts, per_box: f64, shape: LeafVShape, gradients: boo
 /// | --- | --- | --- |
 /// | P2M, L2P | point | a + b q² |
 /// | P2L, M2P | source point, target point (per X, W pair) | a + b q² |
-/// | M2M, L2L | child | a + b Q³ + c q³, Q and q the larger and smaller degree of the two levels; `top` Q³ where one of them has degree 0 (levels 0 and 1: the translation runs at the other's), `zero` where both have |
+/// | M2M, L2L | child | a + b Q³ + c q³ + h max(0, Q³ − K³), Q and q the larger and smaller degree of the two levels; `top` Q³ + h' max(0, Q³ − K'³) where one of them has degree 0 (levels 0 and 1: the translation runs at the other's), `zero` where both have |
 /// | P2P | interaction | c (with gradients; [`V_P2P_POTENTIAL_SHARE`] of it without) |
 /// | M2L, RCR | V pair | b q³ |
-/// | M2L, the diagonal form | box with a V row, and V pair | a q² + b q³ per box; per pair a q² + b q³ for a diagonal class's pair and RCR's for the others, weighed by the level's share of diagonal pairs |
+/// | M2L, the diagonal form | box with a V row, and V pair | a q² + b q³ per box; per pair a q² + b q³ (+ s q² where q ≥ K) for a diagonal class's pair and RCR's for the others, weighed by the level's share of diagonal pairs |
 /// | M2L, the waves | box with a V row, and V pair | a W q² + b W per box, c W per pair, W the waves per direction |
-/// | M2L, Batched, Dense (Classes) | V pair | b q⁴ |
+/// | M2L, Batched, Dense (Classes) | V pair, and level call | b q⁴ (+ s q⁴ where q ≥ K) per pair; Batched also c q⁴ per level call (a rank with a V row on the level) |
 ///
 /// The constants are in nanoseconds at one rank per core, f64 and complex charges with gradients,
-/// fitted per machine class on the per-(level, kind) times of `tetraleaf-validate`'s
-/// `helmholtz_accuracy --work` (`tools/helmholtz/cha-7d2-fit.py`;
-/// tetraleaf-validate/results/helmholtz-cha-7d2.md), the M2L net of the diagonal form's barriers under
-/// the signatures per node. They were measured under the defaults of 2026-12-11 (real k, ε = 10⁻⁶,
-/// `NodeTables::Auto`); Yukawa (real RCR, real waves), f32 and several threads per rank take them
+/// fitted per machine class (x86's AVX-512, AVX2, NEON) on the per-(level, kind) times of
+/// `tetraleaf-validate`'s `helmholtz_accuracy --work` (`tools/helmholtz/cha-7d3-fit.py`, CHA.7d2's
+/// forms with the terms above a degree and Batched's per call that its rule adopted;
+/// tetraleaf-validate/results/helmholtz-cha-7d3.md, and helmholtz-cha-7d2.md before), the M2L net of
+/// the diagonal form's barriers under the signatures per node. They were measured under the defaults
+/// of 2026-12-11 (real k, ε = 10⁻⁶, `NodeTables::Auto`) and verified on W1 from kD = 50 to 1000;
+/// Yukawa (real RCR, real waves), f32, other tolerances and several threads per rank take them
 /// unmeasured. A call that does no work (a pruned level, an M2L left out) costs 0. Only the ratios
 /// between ranks move a cut, and a wrong constant costs balance, never a bit of the output.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -352,6 +354,11 @@ pub struct HelmholtzCosts {
     pub m2m: [f64; 5],
     /// L2L per child, as [`m2m`](Self::m2m).
     pub l2l: [f64; 5],
+    /// M2M's terms above a degree (Helmholtz CHA.7d3), [h, K, h', K'] with K and K' in q
+    /// ([`translation`](Self::translation)).
+    pub m2m_knees: [f64; 4],
+    /// L2L's terms above a degree, as [`m2m_knees`](Self::m2m_knees).
+    pub l2l_knees: [f64; 4],
     /// P2P per interaction, with gradients.
     pub p2p: f64,
     /// RCR's M2L per V pair, b of b q³.
@@ -360,13 +367,23 @@ pub struct HelmholtzCosts {
     pub diagonal_box: [f64; 2],
     /// The diagonal form per pair of a diagonal class, [a, b] of a q² + b q³.
     pub diagonal_pair: [f64; 2],
+    /// The diagonal form's step per pair of a diagonal class (Helmholtz CHA.7d3), [s, K]: s q² on
+    /// a level of q ≥ K.
+    pub diagonal_step: [f64; 2],
     /// The waves, [a, b, c] of a W q² + b W per box with a V row and c W per V pair, W the waves
     /// per direction.
     pub plane_wave: [f64; 3],
     /// Batched per V pair, b of b q⁴.
     pub batched: f64,
+    /// Batched's step per V pair (Helmholtz CHA.7d3), [s, K]: s q⁴ on a level of q ≥ K.
+    pub batched_step: [f64; 2],
+    /// Batched per level call (Helmholtz CHA.7d3), c of c q⁴: once per rank with a V row on the
+    /// level.
+    pub batched_call: f64,
     /// Dense per V pair, b of b q⁴ (Classes takes it).
     pub dense: f64,
+    /// Dense's step per V pair (Helmholtz CHA.7d3), [s, K]: s q⁴ on a level of q ≥ K.
+    pub dense_step: [f64; 2],
 }
 
 /// The M2L a level runs, as [`HelmholtzCosts::level_costs`] weighs it (Helmholtz CHA.7d2).
@@ -415,18 +432,27 @@ pub struct LevelCosts {
     pub alpha: [f64; 8],
     /// M2L per box with a V row.
     pub m2l_box: f64,
+    /// M2L per level call, on a rank with a V row on the level (Helmholtz CHA.7d3).
+    pub m2l_call: f64,
 }
 
 impl LevelCosts {
-    /// The modelled cost of `counts`, Σ_k α_k c_k with M2L per V pair and per box with a V row,
-    /// in nanoseconds.
+    /// The modelled cost of `counts`, Σ_k α_k c_k with M2L per V pair, plus
+    /// [`m2l_boxes`](Self::m2l_boxes) of its boxes with a V row, in nanoseconds.
     pub fn cost(&self, counts: &super::LevelCounts) -> f64 {
         counts
             .kinds
             .iter()
             .map(|(kind, count)| self.alpha[kind as usize] * count as f64)
             .sum::<f64>()
-            + self.m2l_box * counts.v_boxes as f64
+            + self.m2l_boxes(counts.v_boxes)
+    }
+
+    /// The M2L's part that the V pairs do not carry, on a rank with `v_boxes` boxes with a V row
+    /// on the level: [`m2l_box`](Self::m2l_box) per box and [`m2l_call`](Self::m2l_call) once
+    /// where it has any, in nanoseconds.
+    pub fn m2l_boxes(&self, v_boxes: u64) -> f64 {
+        self.m2l_box * v_boxes as f64 + if v_boxes > 0 { self.m2l_call } else { 0.0 }
     }
 }
 
@@ -444,19 +470,33 @@ impl HelmholtzCosts {
     }
 
     /// A translation's constant per child between levels of translation degrees `p` and
-    /// `other`, from [a, b, c, top, zero]: `zero` where both are 0, `top` Q³ where one is (levels
-    /// 0 and 1 hold no expansion of their own: the translation runs at the other's degree), else
-    /// a + b Q³ + c q³ with Q and q the larger and the smaller of p + 1 and other + 1.
-    pub fn translation([a, b, c, top, zero]: [f64; 5], p: usize, other: usize) -> f64 {
+    /// `other`, from [a, b, c, top, zero] and the terms above a degree [h, K, h', K'] (Helmholtz
+    /// CHA.7d3): `zero` where both are 0; `top` Q³ + h' max(0, Q³ − K'³) where one is (levels 0 and
+    /// 1 hold no expansion of their own: the translation runs at the other's degree); else
+    /// a + b Q³ + c q³ + h max(0, Q³ − K³), with Q and q the larger and the smaller of p + 1 and
+    /// other + 1.
+    pub fn translation(
+        [a, b, c, top, zero]: [f64; 5],
+        [h, k, top_h, top_k]: [f64; 4],
+        p: usize,
+        other: usize,
+    ) -> f64 {
         let big = (p.max(other) + 1) as f64;
         let small = (p.min(other) + 1) as f64;
+        let cube = big * big * big;
+        let above = |k: f64| (cube - k * k * k).max(0.0);
         if p.max(other) == 0 {
             zero
         } else if p.min(other) == 0 {
-            top * big * big * big
+            top * cube + top_h * above(top_k)
         } else {
-            a + b * big * big * big + c * small * small * small
+            a + b * cube + c * small * small * small + h * above(k)
         }
+    }
+
+    /// `s` where q ≥ `k`, else 0 ([s, K] of a step).
+    fn step([s, k]: [f64; 2], q: f64) -> f64 {
+        if q >= k { s } else { 0.0 }
     }
 
     /// The constants of each level of `levels` (the levels from 0 down, in order): P2M, L2P, P2L
@@ -475,22 +515,32 @@ impl HelmholtzCosts {
                 let coarser = if l == 0 { t } else { levels[l - 1].translation };
                 let q = (p + 1) as f64;
                 let rcr = self.rotation * q * q * q;
-                let (m2l, m2l_box) = match level.m2l {
-                    LevelM2l::Rotation => (rcr, 0.0),
+                let q4 = q.powi(4);
+                let (m2l, m2l_box, m2l_call) = match level.m2l {
+                    LevelM2l::Rotation => (rcr, 0.0, 0.0),
                     LevelM2l::Diagonal { share } => {
                         let share = share.clamp(0.0, 1.0);
+                        let pair = Self::unit(self.diagonal_pair, p)
+                            + Self::step(self.diagonal_step, q) * q * q;
                         (
-                            share * Self::unit(self.diagonal_pair, p) + (1.0 - share) * rcr,
+                            share * pair + (1.0 - share) * rcr,
                             Self::unit(self.diagonal_box, p),
+                            0.0,
                         )
                     }
                     LevelM2l::PlaneWave { waves } => {
                         let w = waves as f64;
                         let [a, b, c] = self.plane_wave;
-                        (c * w, w * (a * q * q + b))
+                        (c * w, w * (a * q * q + b), 0.0)
                     }
-                    LevelM2l::Batched => (self.batched * q.powi(4), 0.0),
-                    LevelM2l::Dense => (self.dense * q.powi(4), 0.0),
+                    LevelM2l::Batched => (
+                        (self.batched + Self::step(self.batched_step, q)) * q4,
+                        0.0,
+                        self.batched_call * q4,
+                    ),
+                    LevelM2l::Dense => {
+                        ((self.dense + Self::step(self.dense_step, q)) * q4, 0.0, 0.0)
+                    }
                 };
                 let p2p = if gradients {
                     self.p2p
@@ -499,17 +549,17 @@ impl HelmholtzCosts {
                 };
                 let mut alpha = OperatorKind::ALL.map(|kind| match kind {
                     OperatorKind::P2m => Self::quadratic(self.p2m, p),
-                    OperatorKind::M2m => Self::translation(self.m2m, t, finer),
+                    OperatorKind::M2m => Self::translation(self.m2m, self.m2m_knees, t, finer),
                     OperatorKind::M2l => m2l,
                     OperatorKind::P2l => Self::quadratic(self.p2l, p),
                     // Level 0 has no parent: no L2L.
                     OperatorKind::L2l if l == 0 => 0.0,
-                    OperatorKind::L2l => Self::translation(self.l2l, t, coarser),
+                    OperatorKind::L2l => Self::translation(self.l2l, self.l2l_knees, t, coarser),
                     OperatorKind::L2p => Self::quadratic(self.l2p, p),
                     OperatorKind::M2p => Self::quadratic(self.m2p, p),
                     OperatorKind::P2p => p2p,
                 });
-                let mut m2l_box = m2l_box;
+                let (mut m2l_box, mut m2l_call) = (m2l_box, m2l_call);
                 for (a, &skipped) in alpha.iter_mut().zip(&level.skipped) {
                     if skipped {
                         *a = 0.0;
@@ -517,8 +567,13 @@ impl HelmholtzCosts {
                 }
                 if level.skipped[OperatorKind::M2l as usize] {
                     m2l_box = 0.0;
+                    m2l_call = 0.0;
                 }
-                LevelCosts { alpha, m2l_box }
+                LevelCosts {
+                    alpha,
+                    m2l_box,
+                    m2l_call,
+                }
             })
             .collect()
     }
@@ -526,20 +581,26 @@ impl HelmholtzCosts {
     /// Every constant in field order (for their checks).
     pub fn to_array(&self) -> [f64; HELMHOLTZ_COST_CONSTANTS] {
         let mut out = [0.0; HELMHOLTZ_COST_CONSTANTS];
-        let parts: [&[f64]; 13] = [
+        let parts: [&[f64]; 19] = [
             &self.p2m,
             &self.l2p,
             &self.p2l,
             &self.m2p,
             &self.m2m,
             &self.l2l,
+            &self.m2m_knees,
+            &self.l2l_knees,
             &[self.p2p],
             &[self.rotation],
             &self.diagonal_box,
             &self.diagonal_pair,
+            &self.diagonal_step,
             &self.plane_wave,
             &[self.batched],
+            &self.batched_step,
+            &[self.batched_call],
             &[self.dense],
+            &self.dense_step,
         ];
         for (o, x) in out.iter_mut().zip(parts.iter().flat_map(|p| p.iter())) {
             *o = *x;
@@ -549,51 +610,74 @@ impl HelmholtzCosts {
 }
 
 /// The number of constants of a [`HelmholtzCosts`].
-pub const HELMHOLTZ_COST_CONSTANTS: usize = 29;
+pub const HELMHOLTZ_COST_CONSTANTS: usize = 44;
 
-/// [`HelmholtzCosts`] of x86 (AVX-512; fitted on Kathleen, Xeon Gold 6248, 40 ranks × 1 thread on
-/// one node, job 690662; AVX2 takes them). No run of the fit set converted a W or an X pair or
-/// ran the waves on x86: P2L and M2P are [`WX_COSTS_X86`]'s (one rank × 40 threads, thread-ns), the
-/// waves NEON's × 2.0 (the median ratio of the two machines' waves per box on the levels both ran
-/// with the diagonal form off, Kathleen job 690663).
+/// [`HelmholtzCosts`] of x86's AVX-512 (fitted on Kathleen, Xeon Gold 6248, 40 ranks × 1 thread on
+/// one node, jobs 690662 and 690688, and CHA.7d2's verification jobs 690666 and 690671; Helmholtz
+/// CHA.7d3). No run of the fit set converted a W or an X pair or ran the waves on x86: P2L and M2P
+/// are [`WX_COSTS_X86`]'s (one rank × 40 threads, thread-ns), the waves NEON's × 2.0 (the median
+/// ratio of the two machines' waves per box on the levels both ran with the diagonal form off,
+/// Kathleen job 690663).
 pub const HELMHOLTZ_COSTS_X86: HelmholtzCosts = HelmholtzCosts {
-    p2m: [141.343, 2.10618],
-    l2p: [70.1424, 4.99758],
+    p2m: [247.852, 1.92976],
+    l2p: [322.187, 4.39448],
     p2l: WX_COSTS_X86.p2l,
     m2p: WX_COSTS_X86.m2p,
-    m2m: [9623.8, 3.89364, 0.0, 4.20048, 367.347],
-    l2l: [0.0, 4.47514, 0.0, 2.42801, 4247.51],
-    p2p: 4.65759,
-    rotation: 6.81743,
-    diagonal_box: [1079.55, 1.06795],
-    diagonal_pair: [0.0, 0.713309],
+    m2m: [2980.3, 2.46224, 5.86414, 2.29667, 430.381],
+    l2l: [6504.48, 3.8649, 0.0, 2.35535, 5349.34],
+    m2m_knees: [1.10521, 118.0, 3.52019, 130.0],
+    l2l_knees: [3.99546, 130.0, 0.0, 0.0],
+    p2p: 4.58016,
+    rotation: 2.33921,
+    diagonal_box: [916.062, 1.73412],
+    diagonal_pair: [9.84833, 0.535735],
+    diagonal_step: [33.4202, 90.0],
     plane_wave: [2.0 * 1.75728, 0.0, 0.0],
-    batched: 2.13922,
-    dense: 5.73328,
+    batched: 1.15969,
+    batched_step: [0.0, 0.0],
+    batched_call: 567.077,
+    dense: 6.0531,
+    dense_step: [0.588415, 18.0],
 };
 
-/// [`HelmholtzCosts`] of NEON (fitted on locust, Neoverse-V2, 72 ranks × 1 thread; the M6 takes
-/// them unmeasured).
+/// [`HelmholtzCosts`] of x86's AVX2 (Helmholtz CHA.7d3): [`HELMHOLTZ_COSTS_X86`] but P2P, fitted on
+/// Kathleen with the AVX2 kernels (`--p2p avx2`, which also sets the leaf kernels and the leaf size;
+/// job 690688 and CHA.7d2's 690666, 690671); x86's P2M and L2P were within 10 % of its runs.
+pub const HELMHOLTZ_COSTS_AVX2: HelmholtzCosts = HelmholtzCosts {
+    p2p: 9.37744,
+    ..HELMHOLTZ_COSTS_X86
+};
+
+/// [`HelmholtzCosts`] of NEON (fitted on locust, Neoverse-V2, 72 ranks × 1 thread, 2026-12-11, with
+/// CHA.7d2's verification launches; Helmholtz CHA.7d3; the M6 takes them unmeasured).
 pub const HELMHOLTZ_COSTS_NEON: HelmholtzCosts = HelmholtzCosts {
-    p2m: [122.865, 0.79113],
-    l2p: [229.207, 2.05208],
-    p2l: [1413.96, 0.0],
-    m2p: [3028.23, 0.0],
-    m2m: [5735.99, 1.38784, 0.0, 1.38553, 306.122],
-    l2l: [1858.06, 1.92607, 0.0, 0.96157, 5850.65],
-    p2p: 11.1591,
-    rotation: 2.34094,
-    diagonal_box: [0.0, 18.4528],
-    diagonal_pair: [12.9197, 0.150099],
+    p2m: [116.735, 0.81847],
+    l2p: [272.049, 1.92323],
+    p2l: [0.0, 5.5297],
+    m2p: [2386.74, 1.45297],
+    m2m: [2115.14, 1.01331, 1.5658, 1.30795, 397.154],
+    l2l: [796.321, 1.27418, 1.69502, 0.876844, 6700.82],
+    m2m_knees: [0.253669, 118.0, 0.0, 0.0],
+    l2l_knees: [1.3051, 118.0, 0.0, 0.0],
+    p2p: 11.2386,
+    rotation: 2.7479,
+    diagonal_box: [0.0, 6.73973],
+    diagonal_pair: [17.6363, 0.241171],
+    diagonal_step: [29.8507, 90.0],
     plane_wave: [1.75728, 0.0, 0.0],
-    batched: 1.28425,
-    dense: 1.74026,
+    batched: 0.923332,
+    batched_step: [0.392894, 18.0],
+    batched_call: 0.0,
+    dense: 2.01483,
+    dense_step: [0.508521, 18.0],
 };
 
-/// The [`HelmholtzCosts`] of the machine class of `isa` (NEON's for NEON, x86's otherwise).
+/// The [`HelmholtzCosts`] of the machine class of `isa`: NEON's for NEON, AVX2's for AVX2 (Helmholtz
+/// CHA.7d3), x86's (AVX-512's) otherwise.
 pub fn helmholtz_costs(isa: Isa) -> HelmholtzCosts {
     match isa {
         Isa::Neon => HELMHOLTZ_COSTS_NEON,
+        Isa::Avx2 => HELMHOLTZ_COSTS_AVX2,
         _ => HELMHOLTZ_COSTS_X86,
     }
 }
@@ -613,13 +697,19 @@ mod tests {
         m2p: [7.0, 8.0],
         m2m: [1.0, 2.0, 3.0, 4.0, 5.0],
         l2l: [6.0, 7.0, 8.0, 9.0, 10.0],
+        m2m_knees: [0.0; 4],
+        l2l_knees: [0.0; 4],
         p2p: 0.5,
         rotation: 2.0,
         diagonal_box: [1.0, 3.0],
         diagonal_pair: [2.0, 5.0],
+        diagonal_step: [0.0, 0.0],
         plane_wave: [1.0, 2.0, 3.0],
         batched: 0.25,
+        batched_step: [0.0, 0.0],
+        batched_call: 0.0,
         dense: 0.75,
+        dense_step: [0.0, 0.0],
     };
 
     fn level(degree: usize, translation: usize, m2l: LevelM2l) -> LevelWork {
@@ -633,30 +723,63 @@ mod tests {
 
     #[test]
     fn every_constant_is_finite_and_non_negative() {
-        for costs in [HELMHOLTZ_COSTS_X86, HELMHOLTZ_COSTS_NEON] {
+        for costs in [
+            HELMHOLTZ_COSTS_X86,
+            HELMHOLTZ_COSTS_AVX2,
+            HELMHOLTZ_COSTS_NEON,
+        ] {
             assert!(costs.to_array().iter().all(|c| c.is_finite() && *c >= 0.0));
         }
         assert_eq!(helmholtz_costs(Isa::Neon), HELMHOLTZ_COSTS_NEON);
-        assert_eq!(helmholtz_costs(Isa::Avx2), HELMHOLTZ_COSTS_X86);
+        assert_eq!(helmholtz_costs(Isa::Avx2), HELMHOLTZ_COSTS_AVX2);
         assert_eq!(helmholtz_costs(Isa::Avx512), HELMHOLTZ_COSTS_X86);
-        assert_eq!(SIMPLE.to_array()[HELMHOLTZ_COST_CONSTANTS - 1], 0.75);
+        assert_eq!(helmholtz_costs(Isa::Scalar), HELMHOLTZ_COSTS_X86);
+        // AVX2 is x86's but its P2P (Helmholtz CHA.7d3).
+        let avx2 = HelmholtzCosts {
+            p2p: HELMHOLTZ_COSTS_X86.p2p,
+            ..HELMHOLTZ_COSTS_AVX2
+        };
+        assert_eq!(avx2, HELMHOLTZ_COSTS_X86);
+        assert_ne!(HELMHOLTZ_COSTS_AVX2.p2p, HELMHOLTZ_COSTS_X86.p2p);
+        // Every field in `to_array`: the last is Dense's step threshold.
+        let mut last = SIMPLE;
+        last.dense_step = [0.0, 7.0];
+        assert_eq!(last.to_array()[HELMHOLTZ_COST_CONSTANTS - 1], 7.0);
     }
 
     #[test]
     fn translations_by_the_two_degrees() {
         let t = [1.0, 2.0, 3.0, 4.0, 5.0];
+        let none = [0.0; 4];
         // Both degrees zero: `zero`; one zero: `top` Q³ at the other's; else a + b Q³ + c q³.
-        assert_eq!(HelmholtzCosts::translation(t, 0, 0), 5.0);
-        assert_eq!(HelmholtzCosts::translation(t, 0, 9), 4.0 * 1000.0);
-        assert_eq!(HelmholtzCosts::translation(t, 9, 0), 4.0 * 1000.0);
+        assert_eq!(HelmholtzCosts::translation(t, none, 0, 0), 5.0);
+        assert_eq!(HelmholtzCosts::translation(t, none, 0, 9), 4.0 * 1000.0);
+        assert_eq!(HelmholtzCosts::translation(t, none, 9, 0), 4.0 * 1000.0);
         assert_eq!(
-            HelmholtzCosts::translation(t, 9, 4),
+            HelmholtzCosts::translation(t, none, 9, 4),
             1.0 + 2000.0 + 3.0 * 125.0
         );
         assert_eq!(
-            HelmholtzCosts::translation(t, 4, 9),
+            HelmholtzCosts::translation(t, none, 4, 9),
             1.0 + 2000.0 + 3.0 * 125.0
         );
+        // The terms above a degree (Helmholtz CHA.7d3): h max(0, Q³ − K³) on the translations
+        // between levels with expansions, h' max(0, Q³ − K'³) on `top`; nothing at or below K.
+        let knees = [0.5, 8.0, 0.25, 6.0];
+        assert_eq!(
+            HelmholtzCosts::translation(t, knees, 9, 4),
+            1.0 + 2000.0 + 3.0 * 125.0 + 0.5 * (1000.0 - 512.0)
+        );
+        assert_eq!(
+            HelmholtzCosts::translation(t, knees, 6, 4),
+            1.0 + 2.0 * 343.0 + 3.0 * 125.0
+        );
+        assert_eq!(
+            HelmholtzCosts::translation(t, knees, 0, 9),
+            4.0 * 1000.0 + 0.25 * (1000.0 - 216.0)
+        );
+        assert_eq!(HelmholtzCosts::translation(t, knees, 4, 0), 4.0 * 125.0);
+        assert_eq!(HelmholtzCosts::translation(t, knees, 0, 0), 5.0);
     }
 
     #[test]
@@ -728,5 +851,52 @@ mod tests {
         kinds.add(OperatorKind::P2p, 4);
         let counts = LevelCounts { kinds, v_boxes: 2 };
         assert_eq!(costs.cost(&counts), 10.0 * 18.0 + 4.0 * 0.5 + 2.0 * 162.0);
+        // Batched's per-call term (Helmholtz CHA.7d3): once on a rank with boxes with a V row,
+        // never without; 0 on a skipped M2L.
+        let mut batched = SIMPLE;
+        batched.batched_call = 3.0;
+        let costs = batched.level_costs(&[level(4, 4, LevelM2l::Batched)], true)[0];
+        assert_eq!(costs.m2l_call, 3.0 * 625.0);
+        assert_eq!(costs.m2l_boxes(0), 0.0);
+        assert_eq!(costs.m2l_boxes(5), 3.0 * 625.0);
+        assert_eq!(
+            costs.cost(&counts),
+            10.0 * 0.25 * 625.0 + 4.0 * 0.5 + 3.0 * 625.0
+        );
+        let mut skipped = level(4, 4, LevelM2l::Batched);
+        skipped.skipped[OperatorKind::M2l as usize] = true;
+        assert_eq!(batched.level_costs(&[skipped], true)[0].m2l_call, 0.0);
+        for m2l in [LevelM2l::Dense, LevelM2l::Rotation] {
+            assert_eq!(
+                batched.level_costs(&[level(4, 4, m2l)], true)[0].m2l_call,
+                0.0
+            );
+        }
+    }
+
+    #[test]
+    fn the_steps_set_in_at_their_degree() {
+        // Helmholtz CHA.7d3: the diagonal form's s q² per diagonal pair, Batched's and Dense's s q⁴
+        // per pair, each where q ≥ K (q = p + 1), nothing below.
+        let mut costs = SIMPLE;
+        costs.diagonal_step = [4.0, 10.0];
+        costs.batched_step = [0.5, 5.0];
+        costs.dense_step = [0.125, 6.0];
+        let m2l = |p: usize, m2l: LevelM2l| {
+            costs.level_costs(&[level(p, p, m2l)], true)[0].alpha[OperatorKind::M2l as usize]
+        };
+        let all = LevelM2l::Diagonal { share: 1.0 };
+        assert_eq!(m2l(9, all), 100.0 * (2.0 + 5.0 * 10.0) + 4.0 * 100.0);
+        assert_eq!(m2l(8, all), 81.0 * (2.0 + 5.0 * 9.0));
+        // A half of the pairs diagonal: the step on that half only.
+        let half = LevelM2l::Diagonal { share: 0.5 };
+        assert_eq!(
+            m2l(9, half),
+            0.5 * (100.0 * (2.0 + 5.0 * 10.0) + 400.0) + 0.5 * 2.0 * 1000.0
+        );
+        assert_eq!(m2l(4, LevelM2l::Batched), (0.25 + 0.5) * 625.0);
+        assert_eq!(m2l(3, LevelM2l::Batched), 0.25 * 256.0);
+        assert_eq!(m2l(5, LevelM2l::Dense), (0.75 + 0.125) * 1296.0);
+        assert_eq!(m2l(4, LevelM2l::Dense), 0.75 * 625.0);
     }
 }

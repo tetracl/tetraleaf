@@ -1426,7 +1426,7 @@ fn check_work(world: &SimpleCommunicator) {
     assert!(
         row.work_costs
             .iter()
-            .flat_map(|c| c.alpha.iter().chain([&c.m2l_box]))
+            .flat_map(|c| c.alpha.iter().chain([&c.m2l_box, &c.m2l_call]))
             .all(|a| a.is_finite() && *a >= 0.0),
         "the model's constants {:?}",
         row.work_costs
@@ -1448,7 +1448,7 @@ fn check_work(world: &SimpleCommunicator) {
                         .map(|kind| c.alpha[kind as usize] * n[kind as usize] as f64)
                         .iter()
                         .sum::<f64>()
-                        + c.m2l_box * n[8] as f64
+                        + c.m2l_boxes(n[8])
                 })
                 .sum::<f64>();
         assert!(

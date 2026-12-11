@@ -31,8 +31,10 @@ What it reads (one launch per file, the harness examples of tetraleaf-validate):
 - `helmholtz_calibrate`'s Yukawa level scans: `yukawa_points` (the `point: yukawa` lines), with
   `plateau` (the default rule's) and `yukawa_degree` (the plateau under the Yukawa term,
   `DegreeRule::degree_for`; Helmholtz CH2.3d1, CH2.3d2);
-- every output: `machine_class` (`neon` or `x86` from its "Machine:" line) and `rank_threads` (a
-  row's `ranks × threads` as one count; Helmholtz CH2.1d3c1).
+- every output: `machine_class` (`neon` or `x86` from its "Machine:" line), `cost_class` (the cost
+  model's class: `avx2` where an x86 output's first table names the P2P kernel `avx2`, else
+  `machine_class`; Helmholtz CHA.7d3) and `rank_threads` (a row's `ranks × threads` as one count;
+  Helmholtz CH2.1d3c1).
 
 Cells are split on every `|`: a cell that holds one (`helmholtz_boxes`' worst-box tables have
 `|v| / r` in their header) shifts the columns after it in `tables`' row dicts. A header name that
@@ -368,6 +370,19 @@ def machine_class(path):
     return "x86"
 
 
+def cost_class(path):
+    """The cost model's machine class of an output (Helmholtz CHA.7d3, `helmholtz_costs` by `Isa`):
+    `avx2` where `machine_class` is `x86` and the first table with a `P2P` column names `avx2` (the
+    P2P kernel's ISA, which also sets the leaf kernels and the leaf size), else `machine_class`."""
+    klass = machine_class(path)
+    if klass != "x86":
+        return klass
+    for table in tables(path):
+        if "P2P" in table.header and table.rows:
+            return "avx2" if table.rows[0]["P2P"] == "avx2" else klass
+    return klass
+
+
 def rank_threads(row):
     """A row's `ranks × threads` cell as their product (`1 × 40` gives 40)."""
     ranks, threads = (int(x) for x in row["ranks × threads"].split("×"))
@@ -503,6 +518,13 @@ def selftest():
             out = Path(d) / "out.md"
             out.write_text(f"# A launch\n\n{line}\n", encoding="utf-8")
             assert machine_class(out) == klass, line
+            assert cost_class(out) == klass, line
+        out = Path(d) / "out.md"
+        for p2p, klass in (("avx2", "avx2"), ("avx512", "x86")):
+            out.write_text("# A launch\n\nMachine: Intel(R) Xeon(R) Gold 6248, x86_64-linux, release build\n\n"
+                           "| Workload | N | P2P | M2L |\n| --- | ---: | --- | --- |\n"
+                           f"| W1 | 10 | {p2p} | auto |\n", encoding="utf-8")
+            assert cost_class(out) == klass, p2p
 
 
 if __name__ == "__main__":
