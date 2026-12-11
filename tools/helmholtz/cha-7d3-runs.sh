@@ -1,0 +1,101 @@
+#!/bin/bash
+# tools/helmholtz/cha-7d3-runs.sh: the runs of Helmholtz CHA.7d3 (docs/helmholtz/tasks/CHA.7d3.md, "Machine runs"),
+# from the repository root after building `helmholtz_accuracy` in release:
+#
+#     tools/helmholtz/cha-7d3-runs.sh <binary> <out-dir> <ranks> <stage…>
+#
+# As tools/helmholtz/cha-7d2-runs.sh (one launch per stage at <ranks> ranks, one thread each, writing
+# <out-dir>/<stage>.r<ranks>.md and .err, at ε 10⁻⁶ with `--work --levels --evaluations 3` under the library's defaults,
+# the ranks bound one per core), with this task's stages, each <set>-<kind>-<kd>:
+#   <set>   fit (the fit set: kD 450, 650, 850 for w1; 200, 1000 for bat, den, avx2) or ver (the held-out verification:
+#           kD 300, 700 for every kind)
+#   <kind>  w1 (W1 under the defaults), bat (`--m2l batched`), den (`--m2l dense`), avx2 (`--p2p avx2`: the AVX2 class on
+#           an AVX-512 machine, with its own leaf size and kernels)
+# and smoke-w1-30 (W1 at kD = 30, a smoke run of the tables, not a measurement). Each invocation appends the machine, the
+# job and the load to <out-dir>/env.txt. TIMEOUT per launch (default 3600 s), DRY_RUN (print the launches only).
+# `tools/helmholtz/cha-7d3-fit.py <fit files…>` fits the constants; `cha-7d3-tables.py <out-dir>…` the report's tables.
+set -u
+bin=$1
+out=$2
+ranks=$3
+shift 3
+mkdir -p "$out"
+out=$(cd "$out" && pwd)
+if [ "$(uname)" = Darwin ]; then
+    export HWLOC_COMPONENTS=${HWLOC_COMPONENTS--darwin}
+    cores=$(sysctl -n hw.perflevel0.physicalcpu 2> /dev/null || echo 6)
+    launch=(mpirun --mca btl_tcp_if_include lo0 --mca oob_tcp_if_include lo0 --bind-to none
+        --host "localhost:$cores" --map-by slot -n "$ranks")
+    if [ "$ranks" = 1 ]; then
+        launch=()
+    else
+        # shellcheck disable=SC2016 # expanded by the rank's shell
+        launch+=(-x ERR_FILE sh -c 'exec "$@" 2>> "$ERR_FILE"' sh)
+    fi
+else
+    nodes=${SLURM_NNODES:-1}
+    per_node=$((ranks / nodes))
+    sockets=$(lscpu 2> /dev/null | awk -F: '/^Socket\(s\)/ { gsub(/ /, "", $2); print $2 }')
+    sockets=${sockets:-1}
+    if [ $((per_node % sockets)) = 0 ]; then
+        map=ppr:$((per_node / sockets)):socket:PE=1
+    else
+        map=ppr:$per_node:node:PE=1
+    fi
+    launch=(mpirun -n "$ranks" --map-by "$map" --bind-to core)
+fi
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 MKL_NUM_THREADS=1 \
+    BLIS_NUM_THREADS=1
+TIMEOUT=${TIMEOUT:-3600}
+DEFAULTS=(--near-v cost --near-wx cost --diagonal-build interpolated --pruning default --node-tables auto)
+
+if [ -z "${DRY_RUN:-}" ]; then
+    {
+        echo "# $(date '+%Y-%m-%d %H:%M:%S') $(hostname) job ${SLURM_JOB_ID:-none} nodes ${SLURM_JOB_NODELIST:-$(hostname)} ranks $ranks"
+        uname -r
+        uptime
+    } >> "$out/env.txt"
+fi
+
+# `record <stage> <arguments…>`: one launch of the binary under the timeout.
+record() {
+    local n=$1.r$ranks
+    shift
+    local command=(${launch[@]+"${launch[@]}"} "$bin" --threads 1 "$@")
+    if [ -n "${DRY_RUN:-}" ]; then
+        echo "$n: ${command[*]}"
+        return 0
+    fi
+    export ERR_FILE=$out/$n.err
+    {
+        echo "# $(date '+%Y-%m-%d %H:%M:%S') $(hostname) job ${SLURM_JOB_ID:-none}"
+        echo "# ${command[*]}"
+    } > "$out/$n.err"
+    timeout "$TIMEOUT" "${command[@]}" < /dev/null > "$out/$n.md" 2>> "$out/$n.err"
+    echo "$n: exit $?" | tee -a "$out/runs.log"
+}
+
+for stage in "$@"; do
+    case $stage in
+        fit-w1-450 | fit-w1-650 | fit-w1-850) ;;
+        fit-bat-200 | fit-bat-1000 | fit-den-200 | fit-den-1000 | fit-avx2-200 | fit-avx2-1000) ;;
+        ver-w1-300 | ver-w1-700 | ver-bat-300 | ver-bat-700 | ver-den-300 | ver-den-700) ;;
+        ver-avx2-300 | ver-avx2-700 | smoke-w1-30) ;;
+        *)
+            echo "unknown stage $stage" >&2
+            exit 2
+            ;;
+    esac
+    kd=${stage##*-}
+    kind=${stage#*-}
+    kind=${kind%-*}
+    M2L=(--m2l auto-pw)
+    P2P=()
+    case $kind in
+        bat) M2L=(--m2l batched) ;;
+        den) M2L=(--m2l dense) ;;
+        avx2) P2P=(--p2p avx2) ;;
+    esac
+    record "$stage" --workload w1 --kd "$kd" --eps 1e-6 --work --levels --evaluations 3 \
+        "${M2L[@]}" --diagonal auto ${P2P[@]+"${P2P[@]}"} "${DEFAULTS[@]}"
+done
