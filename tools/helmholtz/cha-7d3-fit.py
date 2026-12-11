@@ -27,7 +27,8 @@ own P2M and L2P where x86's constants' measure on AVX2's rows exceeds 0.10 (the 
 CHA.7d2's forms.
 
 Prints per class the adopted terms with their K, the constants, per kind the measure under CHA.7d2's form and the
-refitted one, and (with ROWS=1) the rows' modelled over measured seconds. Python 3.9 standard library only.
+refitted one, per file the modelled over the measured seconds (summed over its rows; a file name read twice, two
+launches, sums both), and (with ROWS=1) the rows' modelled over measured seconds. Python 3.9 standard library only.
 """
 
 import importlib.util
@@ -293,6 +294,26 @@ def report(cls, rows, results):
     print("Constants (ns):")
     for group, (terms, params, _parts) in sorted(results.items()):
         print(f"- {group}: " + ", ".join(f"{k} {v:.6g}" for k, v in sorted(params.items())))
+    print()
+    print("| file | modelled / measured, Σ | M2L modelled / measured | translations modelled / measured |")
+    print("| --- | ---: | ---: | ---: |")
+    sums = defaultdict(lambda: [0.0] * 6)
+    for r in rows:
+        terms, params, _parts = results[r.group]
+        fitted = base.model(params, r.features(terms))
+        entry = sums[r.name]
+        entry[0] += r.y
+        entry[1] += fitted
+        if r.kind == "M2L":
+            entry[2] += r.y
+            entry[3] += fitted
+        if r.kind in base.TRANSLATIONS:
+            entry[4] += r.y
+            entry[5] += fitted
+    for name, (y, f, my, mf, ty, tf) in sorted(sums.items()):
+        m = f"{mf / my:.3f}" if my else "–"
+        t = f"{tf / ty:.3f}" if ty else "–"
+        print(f"| {name} | {f / y:.3f} | {m} | {t} |")
     print()
     if os.environ.get("ROWS"):
         print("| file | level | p | ran | kind | count | measured s | modelled s | modelled / measured |")
