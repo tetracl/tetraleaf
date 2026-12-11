@@ -87,7 +87,7 @@ nodes c11b-004 and c11b-013.
 
 **Fit set** (main's binary suffices: the tables exist since CHA.7d1), Kathleen 40 × 1 (one node, `singlenode`) and
 locust 72 × 1:
-- W1 at kD = 50, 200 and 1000 (degrees from about 5 to 60 over the levels; the diagonal form and the waves);
+- W1 at kD = 50, 200 and 1000 (degrees 15 to 241 over the levels; the diagonal form, on NEON also the waves);
 - W3 (10⁶ points) at kD = 500 (a volume: about 165 V pairs per box against W1's 45, and more P2P);
 - `--m2l batched` and `--m2l dense` on W1 at kD = 100 (CH8.0d: the families on level 4 under `PerNode`; Also (a)).
 
@@ -121,9 +121,40 @@ levels and kinds that carry the difference and raised as a question, not refitte
   the deviation there is part of the statement.
 
 ## Pending runs
-None yet.
+None.
+
+## Outcome (2026-12-11)
+Report `tetraleaf-validate/results/helmholtz-cha-7d2.md`.
+- The model as planned, with these forms changed from the plan's starting point, each on the fit set's residuals and
+  before any verification run: the translations take a `top` Q³ and a `zero` constant where one or both levels have
+  degree 0 (levels 0 and 1 hold no expansion; their translations run at the other level's degree, CH8.3's finding);
+  RCR per pair b q³ alone (the defaults run RCR only on a diagonal level's other classes, one degree); the waves per box
+  W (a q² + b) and per pair c W (W the waves per direction; Yukawa's form fitted no better on three levels). L2L on
+  level 0 is 0 (no parent; `skips` was never asked for it and underflowed).
+- **Fit-set additions, before the verification**: the stages `fit-pw-200`, `fit-pw-1000`, `fit-pw3-500` (the diagonal
+  form off) for x86's waves and RCR, which no x86 default run ran. Not fitted (report §2.2: their waves on the
+  high-frequency levels convert every source box of a rank's V lists, which no count per V box holds; NEON's M2L error
+  rose 0.235 → 0.351 with them); they give the x86 waves' ratio to NEON's (2.0). x86's P2L and M2P are `WX_COSTS_X86`'s
+  (the near rules converted every W and X pair of the x86 fit set).
+- **Weights**: 1 / seconds, as the script's default; 1 / seconds² compared on the fit set and worse on every kind but
+  L2L (report §2).
+- **The diagnostics added after the first verification launch** (c4989cc9; the same constants): `--work`'s per-(level,
+  kind) model columns and the table "Work model per rank". The verification set ran a second time with them; the
+  report gives both launches. No constant changed after any verification output was read.
+- **The reading**: within target on AVX-512 at 40 × 1 in the first launches (5.8 %, 9.2 % per rank; max over mean
+  +0.035), per rank within 10 % in the second too but its max over mean +0.057–0.065; NEON W1 kD = 500 within in the
+  second launch (8.3 %). Outside: 2 × 40 (13–28 %), NEON kD = 100 (25 %), AVX2 (26 %), Batched and Dense (12–44 %).
+  The causes per level and kind are in the report's §4; the PR asks questions 1–4, and CHA.7d3 is in the roadmap,
+  proposed.
+- Checks on the M6 (opt-level 1 where CI uses it): fmt; Clippy default, workspace all targets, `rustfft` (exec, validate);
+  docs `-D warnings`; `cost::helmholtz` unit tests; `helmholtz_fmm` at one rank (33 s) and the MPI list at 2 and 4;
+  `tetraleaf-validate`'s `helmholtz_accuracy` at one rank (94 s).
 
 ## Open questions
-1. Yukawa: the complex path's constants, unmeasured, until a task measures them (a new CHA.7d3 off the list), or measure
-   W1 at fixed N for Yukawa here? Recommended: the complex path's, CHA.7d3 off the list (CHA.7e's *Done when* runs W1
-   real k).
+For sign-off in the PR:
+1. The model as CHA.7e's input with its deviations stated per class, or CHA.7d3 first (question 2)? Recommended:
+   CHA.7d3 first, since the `top` translations' error is systematic on the ranks that own the coarse boxes.
+2. CHA.7d3 (the forms refitted, new fit stages, a new held-out verification at kD = 300 and 700) before CHA.7e?
+3. AVX2: a class of its own (x86's constants with its P2P from a fit stage, in CHA.7d3), or x86's until a machine runs
+   AVX2 by default? Recommended: in CHA.7d3.
+4. Yukawa: the complex path's constants, unmeasured, until a task measures them (off the list), as planned? Recommended.
