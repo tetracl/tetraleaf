@@ -72,6 +72,8 @@ use thiserror::Error;
 use crate::fmm::OperatorKind;
 use crate::tables::{M2lStrategy, NodeContext};
 
+pub(crate) mod helmholtz;
+
 /// The work of a rank or a block by operator kind, in the units of the [module
 /// documentation](self#the-model).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -176,10 +178,6 @@ pub fn work_counts_in(
     targets: &[usize],
     unit: M2lUnit,
 ) -> WorkCounts {
-    use OperatorKind::{L2l, L2p, M2l, M2m, M2p, P2l, P2m, P2p};
-
-    let index = plan.index();
-    let leaves = index.leaves();
     let mut work = WorkCounts {
         blocks: vec![KindCounts::default(); blocks.len()],
         rest: KindCounts::default(),
@@ -191,7 +189,11 @@ pub fn work_counts_in(
             .checked_sub(1)
             .filter(|&b| blocks[b] == key || morton::is_ancestor(blocks[b], key))
     };
-    let mut add = |key: MortonKey, kind: OperatorKind, count: u64| {
+    visit_rows(plan, sources, targets, |_, key, kind, count| {
+        let count = match (kind, unit) {
+            (OperatorKind::M2l, M2lUnit::Boxes) => u64::from(count > 0),
+            _ => count,
+        };
         if count == 0 {
             return;
         }
@@ -199,30 +201,93 @@ pub fn work_counts_in(
             Some(b) => work.blocks[b].add(kind, count),
             None => work.rest.add(kind, count),
         }
-    };
+    });
+    work
+}
 
+/// The work of one level of a rank's plan by operator kind ([`level_counts`], Helmholtz
+/// CHA.7d1), in the units of the [module documentation](self#the-model), with M2L in both
+/// of its units.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LevelCounts {
+    /// The counts by kind, M2L in V pairs ([`M2lUnit::Pairs`]).
+    pub kinds: KindCounts,
+    /// The boxes with a V row: M2L in [`M2lUnit::Boxes`].
+    pub v_boxes: u64,
+}
+
+impl LevelCounts {
+    /// The count of M2L in `unit`.
+    pub fn m2l(&self, unit: M2lUnit) -> u64 {
+        match unit {
+            M2lUnit::Pairs => self.kinds.get(OperatorKind::M2l),
+            M2lUnit::Boxes => self.v_boxes,
+        }
+    }
+}
+
+/// Counts the work of every level of `plan` by operator kind, from its views: the rows of
+/// [`work_counts`] by the level of their box or leaf instead of by block, so that the
+/// levels' counts sum to [`WorkCounts::total`] kind by kind (M2L in V pairs, and
+/// [`LevelCounts::v_boxes`] to the total in [`M2lUnit::Boxes`]). A row's level is that of
+/// the box it belongs to: M2M's of the parent, L2L's of the child, P2M's, L2P's and the
+/// leaf kinds' of the leaf, as the per-kind timings place a level call
+/// ([`KindTime::levels`](crate::fmm::KindTime::levels)). The `Global` boxes' rows count on
+/// every rank that holds them, as in [`WorkCounts::rest`].
+///
+/// # Parameters
+///
+/// As [`work_counts`], without the blocks.
+///
+/// # Panics
+///
+/// As [`work_counts`].
+pub fn level_counts(plan: &Plan, sources: &[usize], targets: &[usize]) -> Vec<LevelCounts> {
+    let mut levels = vec![LevelCounts::default(); plan.nlevels()];
+    visit_rows(plan, sources, targets, |level, _, kind, count| {
+        if count == 0 {
+            return;
+        }
+        let row = &mut levels[level];
+        row.kinds.add(kind, count);
+        if kind == OperatorKind::M2l {
+            row.v_boxes += 1;
+        }
+    });
+    levels
+}
+
+/// Calls `add(level, key, kind, count)` for every count of every row of `plan`'s views, M2L
+/// in V pairs, level by level: first the box views (M2L, P2L, M2M, L2L, P2M per box), then
+/// the leaf views (P2P, M2P, L2P per local leaf). Counts may be zero.
+fn visit_rows(
+    plan: &Plan,
+    sources: &[usize],
+    targets: &[usize],
+    mut add: impl FnMut(usize, MortonKey, OperatorKind, u64),
+) {
+    use OperatorKind::{L2l, L2p, M2l, M2m, M2p, P2l, P2m, P2p};
+
+    let index = plan.index();
+    let leaves = index.leaves();
     for level in 0..plan.nlevels() {
         let lists = plan.level(level);
         let keys = index.keys(level);
         // Box views: one row per box of the level, empty for ghosts.
         for (t, &key) in keys.iter().enumerate() {
-            let pairs = lists.v().row(t).0.len() as u64;
-            match unit {
-                M2lUnit::Pairs => add(key, M2l, pairs),
-                M2lUnit::Boxes => add(key, M2l, u64::from(pairs > 0)),
-            }
+            add(level, key, M2l, lists.v().row(t).0.len() as u64);
             let x: usize = lists.x().row(t).iter().map(|&j| sources[j as usize]).sum();
-            add(key, P2l, x as u64);
+            add(level, key, P2l, x as u64);
             let children = lists.m2m_local().row(t).0.len() + lists.m2m_global().row(t).0.len();
-            add(key, M2m, children as u64);
-            add(key, L2l, lists.l2l().row(t).0.len() as u64);
+            add(level, key, M2m, children as u64);
+            add(level, key, L2l, lists.l2l().row(t).0.len() as u64);
             let p2m: usize = lists
                 .p2m()
                 .row(t)
                 .iter()
                 .map(|&j| sources[j as usize])
                 .sum();
-            add(key, P2m, p2m as u64);
+            add(level, key, P2m, p2m as u64);
         }
         // Leaf views: one row per local leaf of the level.
         for (r, j) in leaves.local(level).enumerate() {
@@ -234,12 +299,11 @@ pub fn work_counts_in(
                 .iter()
                 .map(|&s| sources[s as usize])
                 .sum();
-            add(key, P2p, n_t * near as u64);
-            add(key, M2p, n_t * lists.w().row(r).len() as u64);
-            add(key, L2p, n_t * lists.l2p().row(r).len() as u64);
+            add(level, key, P2p, n_t * near as u64);
+            add(level, key, M2p, n_t * lists.w().row(r).len() as u64);
+            add(level, key, L2p, n_t * lists.l2p().row(r).len() as u64);
         }
     }
-    work
 }
 
 /// A distinct finest-level key with its numbers of source and target points on a rank,

@@ -414,7 +414,7 @@ use mpi::collective::SystemOperation;
 use mpi::datatype::PartitionMut;
 use mpi::topology::SimpleCommunicator;
 use mpi::traits::*;
-use tetraleaf_exec::cost::M2lUnit;
+use tetraleaf_exec::cost::{KindCounts, M2lUnit};
 #[cfg(feature = "gpu")]
 use tetraleaf_exec::fmm::DevicePlaneWave;
 use tetraleaf_exec::fmm::{
@@ -2015,6 +2015,32 @@ fn check_plane_wave<T: Stored + SimdScalar + Equivalence + Default>(
         fmm.kind_counts().get(OperatorKind::M2l),
         v_boxes as u64,
         "PlaneWave counts M2L per box"
+    );
+    // The levels' counts (Helmholtz CHA.7d1): M2L in both units, level by level, agreed.
+    let levels = fmm.level_counts();
+    let mut differ = Vec::new();
+    if levels.len() != plan.nlevels() {
+        differ.push(format!(
+            "{} levels, the plan's {}",
+            levels.len(),
+            plan.nlevels()
+        ));
+    }
+    for (l, counts) in levels.iter().enumerate() {
+        let v = plan.level(l).v();
+        let rows = (0..v.nrows()).filter(|&t| !v.row(t).0.is_empty()).count();
+        let pairs: usize = (0..v.nrows()).map(|t| v.row(t).0.len()).sum();
+        let got = [counts.m2l(M2lUnit::Boxes), counts.m2l(M2lUnit::Pairs)];
+        if got != [rows as u64, pairs as u64] {
+            differ.push(format!(
+                "level {l}: [boxes, pairs] {got:?}, the V rows' [{rows}, {pairs}]"
+            ));
+        }
+    }
+    let wrong = global_sum(usize::from(!differ.is_empty()), comm);
+    assert!(
+        wrong == 0,
+        "rank {rank}: {scenario}: the levels' M2L counts on {wrong} rank(s): {differ:?}"
     );
     let waves = fmm.evaluate(charges).expect("the plane-wave FMM evaluates");
     let bits = output_bits(&waves);
@@ -4373,6 +4399,18 @@ fn work_weighted_cut(comm: &SimpleCommunicator) {
             // The blob gains far more than the 2 % the second cut needs to move blocks.
             assert_eq!(fmm.recut(), on, "rank {rank}: recut");
             let counts = fmm.kind_counts();
+            // The levels' counts (Helmholtz CHA.7d1) are the rank's by level: they sum to
+            // the blocks' and the rest's kind by kind (M2L in V pairs under Rotation).
+            let levels = fmm.level_counts();
+            let by_level = levels
+                .iter()
+                .fold(KindCounts::default(), |sum, level| sum.sum(&level.kinds));
+            let same = global_sum(usize::from(by_level != counts), comm) == 0;
+            assert!(
+                same,
+                "rank {rank}: {rule}, cut {on}: the levels' counts against the blocks' on some \
+                 rank: {by_level:?} against {counts:?}"
+            );
             for (kind, count) in counts.iter() {
                 let mut total = 0u64;
                 comm.all_reduce_into(&count, &mut total, SystemOperation::sum());

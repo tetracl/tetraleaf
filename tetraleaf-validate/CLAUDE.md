@@ -145,7 +145,9 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`, reports `results/helmholtz-<i
   `tests/helmholtz_leaves.rs`, the ignored `tests/helmholtz_leaves_sweep.rs`.
 - The accuracy harness (CH3.1c, then every task that measured the FMM; each `Case` field and option names
   its task): `helmholtz_accuracy`; example `helmholtz_accuracy` (`--levels` and its tables);
-  `check_harness`, `check_fmm`, `check_levels`, `check_defaults` and one check per feature.
+  `check_harness`, `check_fmm`, `check_levels`, `check_defaults` and one check per feature. The work per
+  level and kind of every rank and its per-run fit (CHA.7d1; `Row::rank_work`, `Row::work_fit`, `--work`):
+  `check_work`.
 - Degree calibration (CH3.3, CH4.3c2, CH4.3c3, CH2.3d1, CH2.3d2): `helmholtz_calibration`;
   `helmholtz_calibrate` (`fit`, `refit`); `check_calibration_scan`, `check_yukawa_rule`.
 - FMM3D comparison (CH3.6, CH6.2d, CH4.4a, CH4.5, CH2.5, CH5.3): `helmholtz_fmm3d`; `helmholtz_fmm3d`
@@ -176,7 +178,7 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`, reports `results/helmholtz-<i
   `run-tests-mpi` runs no executable of this crate. `fmm_accuracy` and `scaling` pass at 1 and 2 ranks,
   by hand under an external timeout.
 - `tests/helmholtz_accuracy.rs` is the largest (one `#[test]`; about 16 s at opt-level 1 at CH4.4a,
-  385 s at opt-level 0 on the M6 at CH2.2b3b): a new check takes a small case (W1 at about 3,000
+  385 s at opt-level 0 on the M6 at CH2.2b3b, 757 s at CHA.7d1, `main`'s the same): a new check takes a small case (W1 at about 3,000
   points), and its task record notes the cost.
 - A test that asserts a plan or the levels names the near-rule costs (`Case::v_costs`, `wx_costs`): the
   machine class's differ between x86 and NEON.

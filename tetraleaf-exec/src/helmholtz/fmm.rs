@@ -176,6 +176,7 @@ use super::{
     PlaneWaveRaise, PlaneWaveSplit, Pruning, PruningError, RcrSplit, Regime, TableTimings,
     TransferBuild, Wavenumber, YukawaM2lCosts,
 };
+use crate::cost::{self, LevelCounts};
 use crate::fmm::{
     self, ExchangeTraffic, FmmError, KindTiming, KindTimings, MultipoleRouting, OperatorKind,
     SettingsError,
@@ -189,7 +190,7 @@ use crate::pipeline::{
 };
 use crate::threading::REQUIRED_MPI_THREADING;
 
-pub use super::costs::{
+pub use crate::cost::helmholtz::{
     V_COSTS_NEON, V_COSTS_X86, V_P2P_POTENTIAL_SHARE, VCosts, WX_COSTS_NEON, WX_COSTS_X86, WxCosts,
     YUKAWA_V_COSTS_NEON, YUKAWA_V_COSTS_X86, YUKAWA_WX_COSTS_NEON, YUKAWA_WX_COSTS_X86,
     raised_crossover, v_after_plan_crossover, v_costs, v_costs_for, v_crossover, wx_costs,
@@ -2083,6 +2084,21 @@ where
         let exchange = self.evaluator.source_exchange();
         let sent = exchange.traffic().values_sent / exchange.point_size().max(1);
         (sent, exchange.ghost_counts().iter().sum())
+    }
+
+    /// This rank's work per level by operator kind (Helmholtz CHA.7d1;
+    /// [`cost::level_counts`], Laplace's units, M2L in V pairs and
+    /// in boxes with a V row), from the plan's views and the points of the leaves (the ghost
+    /// leaves' from the source exchange), without communication. The plan's work: the calls
+    /// that do none, a pruned level's or an M2L left out (`HelmholtzOperator`'s skips), are
+    /// counted too. For reports: with [`kind_timings`](Self::kind_timings) it gives a
+    /// machine's constants per level and kind (docs/design/scale-out.md §6.1).
+    pub fn level_counts(&self) -> Vec<LevelCounts> {
+        cost::level_counts(
+            self.evaluator.plan(),
+            self.evaluator.source_exchange().leaf_counts(),
+            &self.points.target_leaves.counts,
+        )
     }
 
     /// The near interactions of each level's P2P on this rank (Helmholtz CH4.0d2): over the

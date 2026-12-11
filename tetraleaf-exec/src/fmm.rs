@@ -468,7 +468,7 @@ use thiserror::Error;
 #[cfg(feature = "gpu")]
 use tetraleaf_kernels::{TimingWindow, WindowTime};
 
-use crate::cost::{self, CostModel, KindCounts};
+use crate::cost::{self, CostModel, KindCounts, LevelCounts};
 #[cfg(feature = "gpu")]
 use crate::device::{
     self, DeviceCounters, DeviceDriver, DeviceOptions, DeviceOutput, DeviceReport, ViewsImage,
@@ -4031,6 +4031,18 @@ where
             self.cost_model.m2l_unit(),
         )
         .total()
+    }
+
+    /// Returns this rank's work per level by operator kind on its plan (Helmholtz CHA.7d1;
+    /// [`cost::level_counts`]: M2L in V pairs and in boxes with a V row), the rows of
+    /// [`kind_counts`](Self::kind_counts) by level, without communication. For reports: with
+    /// [`KindTiming::Synchronous`] the constants of a machine per level and kind.
+    pub fn level_counts(&self) -> Vec<LevelCounts> {
+        cost::level_counts(
+            self.evaluator.plan(),
+            self.evaluator.source_exchange().leaf_counts(),
+            &self.points.target_leaves.counts,
+        )
     }
 
     /// Returns the resolved strategy, never [`M2lStrategy::Auto`], for which the tables
