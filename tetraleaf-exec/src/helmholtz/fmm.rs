@@ -17,18 +17,21 @@
 //! 4. the octree of every point, with the leaf rule (proposal §3.7):
 //!    [`min_leaf_level`](super::min_leaf_level) of k, the domain and c_leaf passed to
 //!    `OctreeOptions::with_min_leaf_level`, so that no leaf holding a point is wider than
-//!    c_leaf λ; and its box index (`tetraleaf_plan::index::BoxIndex::of_octree`). There is no
-//!    near rule and no work cut: both weigh the work with Laplace's cost model;
-//! 5. and 6. every point to the rank that owns its leaf, routed on the index's local
-//!    leaves, the leaf ranges, radii and the output order; then the plan, built once on the
-//!    index (`tetraleaf_plan::plan::Plan::with_rules_on`; Helmholtz CH4.0d1b), by default with
-//!    the empty-box rule (Helmholtz CH4.0d1; [`HelmholtzFmmBuilder::empty_boxes`]): every
-//!    box's subtree counts from the routes' points per local leaf
+//!    c_leaf λ. Then, before any point moves, the steps Laplace's build runs (the crate-private
+//!    `pipeline::cut_plan`, Helmholtz CHA.7e1): the octree's box index
+//!    (`tetraleaf_plan::index::BoxIndex::of_octree`), the source and target points of every
+//!    local leaf counted where they are (one all-to-all-v of counted keys), the degrees and the
+//!    near rules' prices (step 7's first part), and the plan, built once on the index
+//!    (`tetraleaf_plan::plan::Plan::with_rules_on`; Helmholtz CH4.0d1b), by default with the
+//!    empty-box rule (Helmholtz CH4.0d1; [`HelmholtzFmmBuilder::empty_boxes`]): every box's
+//!    subtree counts from those points per local leaf
 //!    (`tetraleaf_plan::near::LeafCounts::exchange_with_boxes`), so that the plan leaves out the
 //!    work of the boxes whose subtree holds no target or no source point
-//!    (`tetraleaf_plan::empty`). Every plan of the octree has the index's local leaves, so the
-//!    routes hold. Only exact zeros go: the output is the rule off's as values (−0 and +0
-//!    equal);
+//!    (`tetraleaf_plan::empty`). Only exact zeros go: the output is the rule off's as values
+//!    (−0 and +0 equal). There is no work cut yet (Helmholtz CHA.7e2);
+//! 5. and 6. every point to the rank that owns its leaf, routed on the plan's local leaves
+//!    (every plan of the octree has the index's local leaves, so the routes hold for the plans
+//!    built after), the leaf ranges, radii and the output order;
 //! 7. the degree of every level ([`Degrees::resolve`]), the [`HelmholtzOperator`] with its
 //!    tables, on the pool, and the evaluator, whose multipole exchange is routed by
 //!    [`HelmholtzFmmBuilder::multipole_routing`] with the node of step 1's `split_shared`, as
@@ -150,6 +153,7 @@
 //! println!("Re φ = {}, Im φ = {:?}", phi.re[0], phi.im.map(|im| im[0]));
 //! ```
 
+use std::marker::PhantomData;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -185,7 +189,7 @@ use crate::geometry::Domain;
 use crate::kinds::{Timed, TimedCalls, operator_enum};
 use crate::operator::{Isa, MulAdd, P2pChoice, SimdScalar};
 use crate::pipeline::{
-    self, OtherRank, Points, agree, gather_output, load_source_charges, pack_charges,
+    self, OtherRank, PointCounts, Points, agree, gather_output, load_source_charges, pack_charges,
     unpack_output_many,
 };
 use crate::threading::REQUIRED_MPI_THREADING;
@@ -200,6 +204,8 @@ pub use crate::cost::helmholtz::{
 };
 
 mod build;
+
+use build::{HelmholtzPlan, Tree};
 
 /// The deepest level of a Morton key, 16 (CONVENTIONS §3.12).
 const DEEPEST: usize = DEEPEST_LEVEL as usize;
@@ -1458,33 +1464,57 @@ impl HelmholtzFmmBuilder {
         let (coordinates, domain) = pipeline::domain(sources, targets, agreed.supplied, comm)?;
         timings.domain = lap(&mut clock);
 
-        // Step 4: the octree with the leaf rule, and its box index.
-        let (keys, tree, index) =
-            self.tree(&coordinates, &domain, agreed.max_points_per_leaf, comm)?;
+        // Step 4: the octree with the leaf rule.
+        let (keys, tree) = self.tree(&coordinates, &domain, agreed.max_points_per_leaf, comm);
         timings.octree = lap(&mut clock);
 
-        // Steps 5 and 6: the points to their owners, routed on the index's local leaves.
+        // Step 7 before the points move (Helmholtz CHA.7e1, the steps Laplace's build runs,
+        // `pipeline::cut_plan`): the points per leaf counted where they are, the degrees and the
+        // M2L's agreed settings, the near rules' prices, and the plan, once, on the octree's
+        // index (Helmholtz CH4.0d1b, CH4.0d2).
         let densities = Densities::new(self.k.kind(), self.charges, self.vectors);
+        let mut counts = PointCounts::new((&keys, sources.len()));
+        let mut planner = HelmholtzPlan::<T> {
+            builder: self,
+            agreed: &agreed,
+            densities: &densities,
+            domain: &domain,
+            rules: None,
+            counts_time: Duration::ZERO,
+            plan_time: Duration::ZERO,
+            precision: PhantomData,
+        };
+        let Tree { leaf_level, octree } = tree;
+        let planned = pipeline::cut_plan(&mut planner, octree, &mut counts, None, comm)?;
+        let (levels, near) = planner
+            .rules
+            .take()
+            .expect("the plan step plans the levels");
+        let (plan, tree) = (
+            planned.plan,
+            Tree {
+                leaf_level,
+                octree: planned.octree,
+            },
+        );
+        let leaf_points = counts.get(&tree.octree, plan.index(), comm).clone();
+        drop(counts);
+        timings.counts = planner.counts_time;
+        timings.plan = planner.plan_time;
+        lap(&mut clock);
+
+        // Steps 5 and 6: the points to their owners, routed on the plan's local leaves.
         let output_values = densities.target_output_point_size(self.gradients);
         let (points, owned) = self.routes(
             &densities,
-            (&tree, &index),
+            (&tree, plan.index()),
             keys,
             sources.len(),
             coordinates,
             &domain,
         )?;
         timings.routes = lap(&mut clock);
-
-        // Step 7: the degrees and the M2L's agreed settings, the near rules' prices, and the
-        // plan, once, on the index (Helmholtz CH4.0d1b, CH4.0d2).
-        let nlevels = index.nlevels();
-        let levels = self.levels::<T, C>(&points, &densities, &domain, nlevels, &agreed, comm)?;
-        let near = self.near_prices((&tree, &index), &points, &levels, &agreed, comm)?;
-        timings.counts = lap(&mut clock);
-        let plan = self.first_plan(&tree.octree, index, &levels, &near)?;
-        timings.plan = lap(&mut clock);
-        let shapes = self.plan_shapes(&plan, &points, &densities, &domain, &agreed, comm);
+        let shapes = self.plan_shapes(&plan, &leaf_points, &densities, &domain, &agreed, comm);
         let pruned = shapes.pruned;
         timings.shapes = lap(&mut clock);
 
@@ -1495,7 +1525,7 @@ impl HelmholtzFmmBuilder {
         let (operator, plan, chosen) = self.yukawa_chosen(
             operator,
             plan,
-            (&tree, &points, pruned, pool, agreed.node_sources()),
+            (&tree, &leaf_points, pruned, pool, agreed.node_sources()),
             &levels,
             &near,
             comm,
@@ -1600,12 +1630,14 @@ pub struct HelmholtzBuildTimings {
     pub settings: Duration,
     /// Step 3: the domain, and every point inside it.
     pub domain: Duration,
-    /// Step 4: the octree with the leaf rule, and its box index.
+    /// Step 4: the octree with the leaf rule (its box index in [`counts`](Self::counts) since
+    /// Helmholtz CHA.7e1).
     pub octree: Duration,
-    /// Steps 5 and 6: the points to their owners.
+    /// Steps 5 and 6: the points to their owners, after the plan since Helmholtz CHA.7e1.
     pub routes: Duration,
-    /// Step 7 up to the plan: the largest leaf, the degrees and the M2L's agreed settings,
-    /// the points per box (an exchange) and the near rules' crossovers.
+    /// Step 7 up to the plan: the octree's box index, the points per leaf counted before they
+    /// move (an all-to-all-v, Helmholtz CHA.7e1), the largest leaf, the degrees and the M2L's
+    /// agreed settings, the points per box (an exchange) and the near rules' crossovers.
     pub counts: Duration,
     /// The plan with its rules (`Plan::with_rules_on`; the near rules' decisions inside).
     pub plan: Duration,

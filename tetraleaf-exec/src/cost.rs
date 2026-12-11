@@ -66,6 +66,7 @@ use mpi::traits::{CommunicatorCollectives, Equivalence};
 use rlst::distributed_tools::all_to_allv;
 use tetraleaf_octree::{MortonKey, Octree, morton};
 use tetraleaf_plan::exchange::{ExchangeError, SourceExchange};
+use tetraleaf_plan::index::BoxIndex;
 use tetraleaf_plan::plan::Plan;
 use thiserror::Error;
 
@@ -317,8 +318,9 @@ struct CountedKey {
     targets: u64,
 }
 
-/// The source and target points of every local leaf of `plan`, counted where the
-/// points are, before they move (the second cut of [`block_weights`] and the near rule's
+/// The source and target points of every local leaf of `index` (a box index of `octree`: a
+/// plan's, or `BoxIndex::of_octree`'s before the plan, Helmholtz CHA.7e1), counted where the
+/// points are, before they move (the second cut of [`block_weights`] and the near rules'
 /// counts).
 ///
 /// Every rank sorts the keys of its points, merges them into distinct keys with their
@@ -333,7 +335,7 @@ struct CountedKey {
 /// agreements of `rlst`'s `all_to_allv`); every rank must enter.
 pub(crate) fn leaf_point_counts<C: CommunicatorCollectives>(
     octree: &Octree<'_, C>,
-    plan: &Plan,
+    index: &BoxIndex,
     source_keys: &[MortonKey],
     target_keys: &[MortonKey],
     comm: &C,
@@ -374,7 +376,6 @@ pub(crate) fn leaf_point_counts<C: CommunicatorCollectives>(
     let (_received_counts, received) = all_to_allv(comm, &per_rank, &counted);
     drop(counted);
 
-    let index = plan.index();
     let nlocal = index.leaves().nlocal();
     let mut leaf_sources = vec![0usize; nlocal];
     let mut leaf_targets = vec![0usize; nlocal];
