@@ -7667,3 +7667,27 @@ request, using this template:
   and `mpi_threading` at 2 and 4 passed; no D9 runs (the user).
 - Follow-ups: CHA.7d2 (the model's constants on Kathleen and locust) with its Also on the barriers in a diagonal level's
   M2L time under `PerNode`.
+
+## 2026-12-11: CHA.7d2 The Helmholtz cost model's constants
+- Done: `HelmholtzCosts` in `cost/helmholtz.rs` (re-exported from `helmholtz`): per machine class 29 constants of forms
+  in q = p + 1 per level and kind (leaf operators a + b q²; translations a + b Q³ + c q³, `top` Q³ out of levels 0
+  and 1; P2P per interaction; M2L by the level's family: RCR b q³, the diagonal form per box and per pair, the waves
+  W (a q² + b) per box, Batched and Dense b q⁴), `LevelCosts`, `LevelWork`, `LevelM2l`, `helmholtz_costs(isa)`,
+  `HelmholtzFmm::level_costs` (from the degrees, `m2l_on`, the diagonal share, `skips`). The harness: `Row::work_costs`,
+  `Row::work_model` (per rank net of the diagonal barriers), `--work`'s model columns and table "Work model per rank".
+  `tools/helmholtz/cha-7d2-runs.sh`, `cha-7d2-fit.py`, `cha-7d2-tables.py`. Record `docs/helmholtz/tasks/CHA.7d2.md`;
+  report `tetraleaf-validate/results/helmholtz-cha-7d2.md`.
+- Tests: `cost::helmholtz`'s four unit tests (the forms, the translations' cases, skipped kinds, Σ α c);
+  `check_level_counts` (the constants per level finite, the same bits on every rank, M2L per box exactly on the levels
+  with the waves or the form, a positive modelled compute; both classes) and `check_complex_pruning_default` (a pruned
+  level's constants 0 but P2P's); the harness's `check_work` (per rank net compute and Σ α c).
+- Checks: the M6: fmt; Clippy default, workspace all targets, `rustfft` (exec, validate); docs `-D warnings`;
+  `cpu` check of validate and bench; `helmholtz_fmm` and `helmholtz_accuracy` at one rank (opt-level 1: 33 s, 94 s);
+  `cargo test --workspace` at opt-level 1 (1,674 passed); the MPI list at 2 and 4 (34 of 34). Machine
+  runs: Kathleen 690662, 690663 (fit), 690666, 690671 (40 × 1), 690667, 690672 (2 × 40); locust (fit and two
+  verification launches). Nothing pending. Self-review by a subagent: one blocking (checks unrecorded: run), nits taken.
+- Decisions: questions 1–4 of #329 signed off 2026-12-11, the user: "Q1-4 as recommended" (a refit, CHA.7d3, before
+  CHA.7e; AVX2 a class of its own in CHA.7d3; Yukawa on the complex path's constants until CHA.7d4, off the list).
+- Laplace: not touched (`cost.rs` and every Laplace path unchanged); no D9 runs.
+- Follow-ups: CHA.7d3 (the forms refitted, AVX2's class), before CHA.7e; CHA.7d4 (Yukawa's constants), off the list.
+

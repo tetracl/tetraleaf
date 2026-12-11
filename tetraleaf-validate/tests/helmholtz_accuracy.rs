@@ -1286,7 +1286,10 @@ fn check_node_tables(world: &SimpleCommunicator) {
 /// bit for bit, the P2P counts summed over the ranks its near interactions and P2L and M2P its far
 /// interactions; with M2L per V pair and per box, the fitted compute summed over the ranks is the
 /// measured compute summed over the ranks less the seconds of (level, kind)s without a count, to
-/// rounding, and at one rank the fit's deviation from the measured compute is at most 1e-12.
+/// rounding, and at one rank the fit's deviation from the measured compute is at most 1e-12. The
+/// cost model with fixed constants (Helmholtz CHA.7d2, `Row::work_costs`, `Row::work_model`): a
+/// level's constants per level, finite and non-negative; per rank the measured compute net of the
+/// barriers and the modelled Σ α c from the counts; its deviation printed, not asserted.
 fn check_work(world: &SimpleCommunicator) {
     let case = case(
         Workload::W1n { n: 3000 },
@@ -1415,6 +1418,59 @@ fn check_work(world: &SimpleCommunicator) {
                 uncounted.iter().sum::<f64>()
             );
         }
+    }
+    // The cost model per level with fixed constants (Helmholtz CHA.7d2, `Row::work_costs`,
+    // `Row::work_model`): one level's constants per level, finite and non-negative, some positive;
+    // per rank the measured compute net of the barriers and the modelled Σ α c from the counts.
+    assert_eq!(row.work_costs.len(), row.levels, "the model's levels");
+    assert!(
+        row.work_costs
+            .iter()
+            .flat_map(|c| c.alpha.iter().chain([&c.m2l_box]))
+            .all(|a| a.is_finite() && *a >= 0.0),
+        "the model's constants {:?}",
+        row.work_costs
+    );
+    let model = row.work_model();
+    assert_eq!(model.measured.len(), ranks, "the model's ranks");
+    for (r, work) in row.rank_work.iter().enumerate() {
+        let net = work.compute() - work.barriers.iter().sum::<f64>();
+        assert_eq!(
+            model.measured[r], net,
+            "rank {r}: the compute net of the barriers"
+        );
+        let modelled: f64 = 1e-9
+            * (0..row.levels)
+                .map(|l| {
+                    let c = &row.work_costs[l];
+                    let n = &work.counts[l];
+                    OperatorKind::ALL
+                        .map(|kind| c.alpha[kind as usize] * n[kind as usize] as f64)
+                        .iter()
+                        .sum::<f64>()
+                        + c.m2l_box * n[8] as f64
+                })
+                .sum::<f64>();
+        assert!(
+            (model.modelled[r] - modelled).abs() <= 1e-12 * modelled,
+            "rank {r}: modelled {} against Σ α c {modelled}",
+            model.modelled[r]
+        );
+    }
+    assert!(
+        model.modelled.iter().all(|&m| m > 0.0) && model.error_max().is_finite(),
+        "the model's compute {:?}",
+        model.modelled
+    );
+    if world.rank() == 0 {
+        println!(
+            "work model, {ranks} rank(s): deviation {:.3}, modelled / measured {:.3}, measured max / \
+             mean {:.3}, modelled {:.3}",
+            model.error_max(),
+            model.ratio(),
+            model.measured_imbalance(),
+            model.modelled_imbalance()
+        );
     }
 }
 

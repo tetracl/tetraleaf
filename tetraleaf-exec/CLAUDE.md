@@ -22,7 +22,8 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
 - `fmm`: `FmmBuilder`, `Fmm`, `ExecOperator` (`Timed<Engine<T>>`), the settings, errors and
   reports. `cost`: the cost model, the work counts by block and by level (`level_counts`, Helmholtz
   CHA.7d1) and the work-weighted cut; its crate-private `cost/helmholtz.rs` the Helmholtz near rules' costs and
-  crossovers (CHA.7d1, re-exported from `helmholtz::fmm`). `tables`: `M2lStrategy` and
+  crossovers (CHA.7d1) and the Helmholtz cost model per level and kind (`HelmholtzCosts`, `LevelCosts`, CHA.7d2),
+  all re-exported from `helmholtz::fmm`. `tables`: `M2lStrategy` and
   Laplace's table families. `geometry`: box geometry from Morton keys. `threading`: the
   threading rules and `ThreadingReport`.
 - `device` and `tune` (feature `gpu`): `DeviceOperator`, its reports and transfer accounting; the
@@ -222,7 +223,11 @@ module docs `helmholtz::operator` unless named):
 - The FMM, its build steps and timings (CH3.1b, CH4.0h): `helmholtz::fmm`; "The tables' build";
   `check_build_timings`, `tests/helmholtz/build.rs`.
 - Work counts per level and kind (CHA.7d1; `HelmholtzFmm::level_counts`, `cost::level_counts`; the near rules'
-  costs in `cost/helmholtz.rs`): `cost`; `check_level_counts`.
+  costs in `cost/helmholtz.rs`): `cost`; `check_level_counts`. The cost model per level and kind (CHA.7d2;
+  `HelmholtzCosts` per machine class, `HelmholtzFmm::level_costs`; fixed constants, never timed in a build, no
+  output reads them): `HelmholtzCosts`' docs; `check_level_counts`, `check_complex_pruning_default`. A change of a
+  default it reads (the M2L rule, the degree rule, the tables per node) re-opens its constants
+  (`tools/helmholtz/cha-7d2-runs.sh`, `cha-7d2-fit.py`).
 - The multipole exchange routed by node (CHA.7b; `HelmholtzFmmBuilder::multipole_routing`, Laplace's tree and
   node, `exchange_traffic` one function with `Fmm`'s): `helmholtz::fmm`, "Build"; `check_routing`.
 - Dense, Classes, Batched (CH3.2a–c): "M2L"; `tests/helmholtz/dense.rs`, `check_tables`.
