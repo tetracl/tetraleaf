@@ -34,6 +34,8 @@ use std::time::Duration;
 use mpi::Threading;
 use mpi::topology::SimpleCommunicator;
 use mpi::traits::Communicator;
+use tetraleaf_exec::cost::M2lUnit;
+use tetraleaf_exec::fmm::OperatorKind;
 use tetraleaf_exec::helmholtz::{
     ChargeKind, Charges, DEFAULT_C_LEAF, DEFAULT_DIAGONAL_BUILD, DEFAULT_DIAGONAL_DAMPING,
     DampingFactor, Degrees, Densities, HelmholtzDiagonal, HelmholtzFmmBuilder, HelmholtzM2l,
@@ -767,6 +769,7 @@ fn helmholtz_accuracy_harness() {
     check_block_budget(&world);
     check_node_tables(&world);
     check_node_memory(&world);
+    check_work(&world);
     check_table_store(&world);
     check_family_tables(&world);
     check_rcr_split(&world);
@@ -1282,6 +1285,139 @@ fn check_node_tables(world: &SimpleCommunicator) {
 /// kD = 60, 10⁻⁴: the same checksum and errors as without it (the sampler only reads `/proc`); on
 /// Linux the node's sums consistent (the first and last at most the peak, the ranks' `VmHWM` read,
 /// the node's used memory read), elsewhere `None`.
+/// The work per level and kind of every rank (Helmholtz CHA.7d1, `Row::rank_work`) and its per-run
+/// fit (`Row::work_fit`): W1 at about 3,000 points, kD = 10, 10⁻³. Every rank's row has the run's
+/// levels; per level the slowest rank's seconds are the row's M2L, P2P and other kinds' columns
+/// bit for bit, the P2P counts summed over the ranks its near interactions and P2L and M2P its far
+/// interactions; with M2L per V pair and per box, the fitted compute summed over the ranks is the
+/// measured compute summed over the ranks less the seconds of (level, kind)s without a count, to
+/// rounding, and at one rank so is every rank's.
+fn check_work(world: &SimpleCommunicator) {
+    let case = case(
+        Workload::W1n { n: 3000 },
+        (10.0, 0.0),
+        Degrees::Tolerance(1e-3),
+    );
+    let problem = Problem::new(&case);
+    let oracle = Oracle::sharded(complex_k(&case), &problem, case.gradients, 1, world);
+    let row = run(&case, &problem, &oracle, 1, world).expect("the FMM runs");
+    let ranks = world.size() as usize;
+    assert_eq!(row.rank_work.len(), ranks, "a RankWork per rank");
+    for (r, work) in row.rank_work.iter().enumerate() {
+        assert_eq!(
+            [work.counts.len(), work.seconds.len(), work.barriers.len()],
+            [row.levels; 3],
+            "rank {r}'s levels"
+        );
+    }
+    let slowest = |level: usize, kind: OperatorKind| {
+        row.rank_work
+            .iter()
+            .map(|w| w.seconds[level][kind as usize])
+            .fold(0.0f64, f64::max)
+    };
+    let summed = |level: usize, kind: OperatorKind| -> u64 {
+        row.rank_work
+            .iter()
+            .map(|w| w.count(level, kind, M2lUnit::Pairs))
+            .sum()
+    };
+    let others = [
+        OperatorKind::P2m,
+        OperatorKind::M2m,
+        OperatorKind::L2l,
+        OperatorKind::L2p,
+        OperatorKind::P2l,
+        OperatorKind::M2p,
+    ];
+    for l in 0..row.levels {
+        assert_eq!(
+            slowest(l, OperatorKind::M2l),
+            row.m2l_seconds[l],
+            "level {l}: M2L s"
+        );
+        assert_eq!(
+            slowest(l, OperatorKind::P2p),
+            row.p2p_seconds[l],
+            "level {l}: P2P s"
+        );
+        assert_eq!(
+            others.map(|kind| slowest(l, kind)),
+            row.kind_seconds[l],
+            "level {l}: the other kinds' s"
+        );
+        assert_eq!(
+            summed(l, OperatorKind::P2p),
+            row.near_interactions[l],
+            "level {l}: P2P"
+        );
+        assert_eq!(
+            [summed(l, OperatorKind::P2l), summed(l, OperatorKind::M2p)],
+            row.far_interactions[l],
+            "level {l}: P2L, M2P"
+        );
+        if ranks == 1 {
+            assert_eq!(
+                summed(l, OperatorKind::M2l),
+                row.v_pairs[l] as u64,
+                "level {l}: V pairs"
+            );
+        }
+    }
+    assert!(
+        row.rank_work.iter().all(|w| w.compute() > 0.0),
+        "every rank computes"
+    );
+    for unit in [M2lUnit::Pairs, M2lUnit::Boxes] {
+        let fit = row.work_fit(unit);
+        // The seconds of the (level, kind)s without a count, per rank: the fit cannot place them.
+        let uncounted: Vec<f64> = row
+            .rank_work
+            .iter()
+            .map(|w| {
+                (0..row.levels)
+                    .flat_map(|l| OperatorKind::ALL.map(|kind| (l, kind)))
+                    .filter(|&(l, kind)| {
+                        row.rank_work
+                            .iter()
+                            .map(|v| v.count(l, kind, unit))
+                            .sum::<u64>()
+                            == 0
+                    })
+                    .map(|(l, kind)| w.seconds[l][kind as usize])
+                    .sum()
+            })
+            .collect();
+        let close = |a: f64, b: f64| (a - b).abs() <= 1e-12 * b.abs().max(1e-30);
+        let fitted: f64 = fit.fitted.iter().sum();
+        let measured: f64 = fit.measured.iter().sum::<f64>() - uncounted.iter().sum::<f64>();
+        assert!(
+            close(fitted, measured),
+            "{unit:?}: Σ fitted {fitted}, Σ measured {measured}"
+        );
+        if ranks == 1 {
+            assert!(
+                close(fit.fitted[0], fit.measured[0] - uncounted[0]),
+                "{unit:?}: one rank: {:?} against {:?} less {uncounted:?}",
+                fit.fitted,
+                fit.measured
+            );
+        }
+        let alphas = fit.alpha.iter().flatten().filter(|&&a| a > 0.0).count();
+        assert!(alphas > 0, "{unit:?}: some constant");
+        if world.rank() == 0 {
+            println!(
+                "work fit, {unit:?}, {ranks} rank(s): deviation {:.2e}, measured max / mean {:.3}, \
+                 modelled {:.3}, uncounted {:.2e} s",
+                fit.error_max(),
+                fit.measured_imbalance(),
+                fit.fitted_imbalance(),
+                uncounted.iter().sum::<f64>()
+            );
+        }
+    }
+}
+
 fn check_node_memory(world: &SimpleCommunicator) {
     let defaults = Case::defaults(Workload::W1, (10.0, 0.0), Degrees::Tolerance(1e-3));
     assert_eq!(defaults.node_memory, None, "Case::defaults'");

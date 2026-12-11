@@ -301,6 +301,17 @@
 //! (peak and end), and rank 0's shared file mappings at the end (the directory with the most
 //! bytes: the windows' backing store). The sampler slows the ranks a little: time without it.
 //!
+//! `--work` (Helmholtz CHA.7d1; docs/design/scale-out.md §6.1, `Row::rank_work`, `Row::work_fit`):
+//! a table "Work per level and kind", a row per run, level and kind with work or a level-call
+//! time: the level's degree and M2L, the count summed over the ranks (`HelmholtzFmm::level_counts`,
+//! M2L in V pairs, its boxes with a V row beside), the last evaluation's level-call seconds summed
+//! over the ranks (`HelmholtzFmm::kind_timings`), the per-run constant (the seconds over the count,
+//! ns per unit) and, for M2L, the diagonal form's barriers summed over the ranks (within the
+//! seconds); then a table "Work model", a row per run: the ranks' measured compute (their
+//! level-call seconds summed) max, min and mean, its max over mean, and with M2L per V pair and per
+//! box with a V row the per-run fit's largest deviation from a rank's compute and its modelled max
+//! over mean. Time it at one thread per rank (scale-out.md §6.1).
+//!
 //! `--table-store MB` (Helmholtz CH2.2a) builds every run's RCR tables (since CH2.2b2 also the
 //! diagonal form's, and since CH2.2b3a the exponential M2L's and the matrices of Dense, Classes
 //! and Batched) in one store of MB megabytes per rank and precision (`Case::table_store`,
@@ -341,6 +352,8 @@ use std::time::{Duration, Instant};
 
 use mpi::Threading;
 use mpi::traits::*;
+use tetraleaf_exec::cost::M2lUnit;
+use tetraleaf_exec::fmm::OperatorKind;
 use tetraleaf_exec::helmholtz::{
     ChargeKind, DEFAULT_DENSE_BUDGET, DIAGONAL_AUTO_MIN_KA, DegreeRule, Degrees, DiagonalCosts,
     HelmholtzDiagonal, HelmholtzM2l, HelmholtzPhiStep, NodeTables, PlaneWavePrecision,
@@ -428,6 +441,8 @@ struct Arguments {
     /// library's).
     degree_rule: Option<DegreeRule>,
     levels: bool,
+    /// `--work` (Helmholtz CHA.7d1): the tables "Work per level and kind" and "Work model".
+    work: bool,
     evaluations: usize,
 }
 
@@ -506,7 +521,7 @@ fn arguments() -> Arguments {
              [--rcr-split auto|boxes|pairs,…] [--diagonal off|rule|auto|<ε>,…] \
              [--diagonal-build direct|interpolated,…] [--phi-step product|rustfft,…] \
              [--term on|off,…] [--block auto|w,…] [--empty-boxes on|off,…] [--near-v off|cost|n|inf,…] [--near-wx off|cost|n|inf,…] \
-             [--v-after-plan off|taken|all,…] [--leaf-size auto|n,…] [--c-leaf auto|c,…] [--levels] \
+             [--v-after-plan off|taken|all,…] [--leaf-size auto|n,…] [--c-leaf auto|c,…] [--levels] [--work] \
              [--evaluations n] [--table-store MB] [--pruning off|default|θ,…] [--node-memory ms]; \
              got {args:?}"
         );
@@ -561,6 +576,7 @@ fn arguments() -> Arguments {
         s7: false,
         degree_rule: None,
         levels: false,
+        work: false,
         evaluations: 1,
     };
     let mut rest = args.as_slice();
@@ -573,6 +589,10 @@ fn arguments() -> Arguments {
             }
             [flag, tail @ ..] if flag == "--levels" => {
                 parsed.levels = true;
+                tail
+            }
+            [flag, tail @ ..] if flag == "--work" => {
+                parsed.work = true;
                 tail
             }
             [flag, value, tail @ ..] => {
@@ -1436,6 +1456,8 @@ fn main() {
     let mut leaf_rows: Vec<String> = Vec::new();
     let mut build_rows: Vec<String> = Vec::new();
     let mut node_memory_rows: Vec<String> = Vec::new();
+    let mut work_rows: Vec<String> = Vec::new();
+    let mut work_model_rows: Vec<String> = Vec::new();
     let mut table_rows: Vec<String> = Vec::new();
     let mut prune_rows: Vec<String> = Vec::new();
     // Whether `--pruning` was named (Helmholtz CH2.3c): the table "Pruning".
@@ -2020,6 +2042,96 @@ fn main() {
                     row.checksum,
                 ))
             };
+            // `--work` (Helmholtz CHA.7d1): the rows of the table "Work per level and kind", a row
+            // per level and kind with work or time, summed over the ranks, and the per-run fit's
+            // constant (M2L per V pair; its boxes with a V row beside).
+            let work_lines = |row: &Row| -> Vec<String> {
+                let head = format!(
+                    "| {} | {} | {kd_string} | {degrees_name} | {}{}{} | {} × {}",
+                    workload.name(),
+                    problem.len(),
+                    setting_name(row),
+                    empty_suffix(row),
+                    leaf_suffix(row, named),
+                    row.ranks,
+                    row.threads,
+                );
+                let fit = row.work_fit(M2lUnit::Pairs);
+                let mut lines = Vec::new();
+                for (l, alpha) in fit.alpha.iter().enumerate() {
+                    for kind in OperatorKind::ALL {
+                        let count: u64 = row
+                            .rank_work
+                            .iter()
+                            .map(|r| r.count(l, kind, M2lUnit::Pairs))
+                            .sum();
+                        let seconds: f64 = row
+                            .rank_work
+                            .iter()
+                            .map(|r| r.seconds.get(l).map_or(0.0, |s| s[kind as usize]))
+                            .sum();
+                        if count == 0 && seconds == 0.0 {
+                            continue;
+                        }
+                        let (boxes, barriers) = if kind == OperatorKind::M2l {
+                            let boxes: u64 = row
+                                .rank_work
+                                .iter()
+                                .map(|r| r.count(l, kind, M2lUnit::Boxes))
+                                .sum();
+                            let barriers: f64 = row
+                                .rank_work
+                                .iter()
+                                .map(|r| r.barriers.get(l).copied().unwrap_or(0.0))
+                                .sum();
+                            (boxes.to_string(), format!("{barriers:.6}"))
+                        } else {
+                            ("–".to_string(), "–".to_string())
+                        };
+                        lines.push(format!(
+                            "{head} | {l} | {} | {} | {kind} | {count} | {boxes} | {seconds:.6} \
+                             | {:.2} | {barriers} |",
+                            row.degrees.get(l).copied().unwrap_or(0),
+                            level_m2l(row, l),
+                            alpha[kind as usize],
+                        ));
+                    }
+                }
+                lines
+            };
+            // `--work`: the row of the table "Work model", the per-run fit's deviation from the
+            // ranks' measured compute and both max over mean, M2L per V pair and per box.
+            let work_model_line = |row: &Row| -> String {
+                let pairs = row.work_fit(M2lUnit::Pairs);
+                let boxes = row.work_fit(M2lUnit::Boxes);
+                let [max, min, mean] = {
+                    let m = &pairs.measured;
+                    let mean = m.iter().sum::<f64>() / m.len() as f64;
+                    [
+                        m.iter().copied().fold(f64::NEG_INFINITY, f64::max),
+                        m.iter().copied().fold(f64::INFINITY, f64::min),
+                        mean,
+                    ]
+                };
+                format!(
+                    "| {} | {} | {kd_string} | {degrees_name} | {}{}{} | {} × {} | {max:.6} | {min:.6} \
+                     | {mean:.6} | {:.4} | {:.4} | {:.4} | {:.4} | {:.4} | {:.3} | {:016x} |",
+                    workload.name(),
+                    problem.len(),
+                    setting_name(row),
+                    empty_suffix(row),
+                    leaf_suffix(row, named),
+                    row.ranks,
+                    row.threads,
+                    pairs.measured_imbalance(),
+                    pairs.error_max(),
+                    pairs.fitted_imbalance(),
+                    boxes.error_max(),
+                    boxes.fitted_imbalance(),
+                    row.evaluate,
+                    row.checksum,
+                )
+            };
             // The row of the table "Pruning" (Helmholtz CH2.3c): the levels pruned, the
             // multipoles read from other ranks on them, their translation tables.
             let prune_line = |row: &Row| -> String {
@@ -2490,6 +2602,10 @@ fn main() {
                                                 leaf_rows.push(leaves_line(&row));
                                                 build_rows.push(build_line(&row));
                                                 node_memory_rows.extend(node_memory_line(&row));
+                                                if arguments.work {
+                                                    work_rows.extend(work_lines(&row));
+                                                    work_model_rows.push(work_model_line(&row));
+                                                }
                                                 if prunings_named {
                                                     prune_rows.push(prune_line(&row));
                                                 }
@@ -2822,6 +2938,37 @@ fn main() {
                  | ---: | ---: | ---: | ---: | ---: | --- | ---: | --- |"
             );
             for line in &node_memory_rows {
+                println!("{line}");
+            }
+        }
+        if !work_rows.is_empty() {
+            println!();
+            println!("## Work per level and kind");
+            println!();
+            println!(
+                "| Workload | N | kD | degrees | M2L | ranks × threads | level | p | ran | kind \
+                 | count | V boxes | seconds | ns per unit | barriers s |"
+            );
+            println!(
+                "| --- | ---: | --- | --- | --- | --- | ---: | ---: | --- | --- | ---: | ---: | ---: \
+                 | ---: | ---: |"
+            );
+            for line in &work_rows {
+                println!("{line}");
+            }
+            println!();
+            println!("## Work model");
+            println!();
+            println!(
+                "| Workload | N | kD | degrees | M2L | ranks × threads | compute max s | compute min s \
+                 | compute mean s | measured max / mean | deviation, pairs | modelled max / mean, pairs \
+                 | deviation, boxes | modelled max / mean, boxes | evaluate s | checksum |"
+            );
+            println!(
+                "| --- | ---: | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: \
+                 | ---: | ---: | --- |"
+            );
+            for line in &work_model_rows {
                 println!("{line}");
             }
         }

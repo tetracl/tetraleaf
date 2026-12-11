@@ -97,6 +97,7 @@ use std::time::{Duration, Instant};
 
 use mpi::collective::SystemOperation;
 use mpi::traits::{Communicator, CommunicatorCollectives};
+use tetraleaf_exec::cost::M2lUnit;
 use tetraleaf_exec::fmm::OperatorKind;
 use tetraleaf_exec::geometry::{Domain, radius};
 use tetraleaf_exec::helmholtz::{
@@ -1247,9 +1248,143 @@ pub struct Row {
     /// asked for it and every rank could sample (Linux; Helmholtz CH8.0d): the node's summed
     /// proportional set sizes, shared pages counted once, of the node whose sum grew the most.
     pub node_memory: Option<NodeMemory>,
+    /// Every rank's work and level-call times per level and kind, in rank order (Helmholtz
+    /// CHA.7d1; [`RankWork`]): the measurement of the cost model per level and kind
+    /// ([`Row::work_fit`]; docs/design/scale-out.md §6.1).
+    pub rank_work: Vec<RankWork>,
+}
+
+/// One rank's work and level-call times per level of a [`Row`] (Helmholtz CHA.7d1).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct RankWork {
+    /// Per level, the counts by kind in [`OperatorKind::ALL`] order (M2L in V pairs), then the
+    /// boxes with a V row (`HelmholtzFmm::level_counts`; the units of `tetraleaf_exec::cost`).
+    pub counts: Vec<[u64; 9]>,
+    /// Per level, the last evaluation's level-call seconds by kind in [`OperatorKind::ALL`]
+    /// order (`HelmholtzFmm::kind_timings`).
+    pub seconds: Vec<[f64; 8]>,
+    /// Per level, the part of the last evaluation's M2L seconds that the diagonal form's
+    /// signatures per node spent in their write's barriers and waits (`DiagonalTimes::barriers`,
+    /// Helmholtz CH8.0c2a); 0 elsewhere.
+    pub barriers: Vec<f64>,
+}
+
+impl RankWork {
+    /// The rank's measured compute (docs/design/scale-out.md §6.1): its level-call seconds
+    /// summed over the levels and kinds.
+    pub fn compute(&self) -> f64 {
+        self.seconds.iter().flatten().sum()
+    }
+
+    /// The count of `kind` on `level` in `unit` (M2L in V pairs or in boxes with a V row);
+    /// 0 past the levels.
+    pub fn count(&self, level: usize, kind: OperatorKind, unit: M2lUnit) -> u64 {
+        let Some(counts) = self.counts.get(level) else {
+            return 0;
+        };
+        match (kind, unit) {
+            (OperatorKind::M2l, M2lUnit::Boxes) => counts[8],
+            _ => counts[kind as usize],
+        }
+    }
+}
+
+/// The per-run fit of the cost model per level and kind to a [`Row`]'s [`Row::rank_work`]
+/// (Helmholtz CHA.7d1; Laplace's `scaling::ModelFit` per level, docs/design/scale-out.md
+/// §6.1): per (level, kind) the time summed over the ranks over the count summed over the
+/// ranks, and every rank's compute modelled with these constants against the measured one.
+#[derive(Clone, Debug, PartialEq)]
+pub struct WorkFit {
+    /// What M2L counts on every level.
+    pub unit: M2lUnit,
+    /// Per level, by kind in [`OperatorKind::ALL`] order, ns per counted unit; 0 for a kind
+    /// without a count there.
+    pub alpha: Vec<[f64; 8]>,
+    /// Per rank, the measured compute ([`RankWork::compute`]), seconds.
+    pub measured: Vec<f64>,
+    /// Per rank, the modelled compute Σ α c, seconds.
+    pub fitted: Vec<f64>,
+}
+
+impl WorkFit {
+    /// The largest relative difference over the ranks with a measured compute between the
+    /// modelled and the measured compute; 0 without one.
+    pub fn error_max(&self) -> f64 {
+        self.measured
+            .iter()
+            .zip(&self.fitted)
+            .filter(|(m, _)| **m > 0.0)
+            .map(|(m, f)| (f - m).abs() / m)
+            .fold(0.0, f64::max)
+    }
+
+    /// The measured compute's max over mean over the ranks.
+    pub fn measured_imbalance(&self) -> f64 {
+        max_over_mean(&self.measured)
+    }
+
+    /// The modelled compute's max over mean over the ranks.
+    pub fn fitted_imbalance(&self) -> f64 {
+        max_over_mean(&self.fitted)
+    }
+}
+
+/// The largest of `values` over their mean; NaN when empty or the mean is 0.
+fn max_over_mean(values: &[f64]) -> f64 {
+    let mean = values.iter().sum::<f64>() / values.len() as f64;
+    values.iter().copied().fold(f64::NEG_INFINITY, f64::max) / mean
 }
 
 impl Row {
+    /// The fit of the cost model per level and kind to this run's [`rank_work`](Self::rank_work)
+    /// with M2L counted in `unit` on every level (Helmholtz CHA.7d1, [`WorkFit`]).
+    pub fn work_fit(&self, unit: M2lUnit) -> WorkFit {
+        let levels = self
+            .rank_work
+            .iter()
+            .map(|r| r.counts.len())
+            .max()
+            .unwrap_or(0);
+        let alpha: Vec<[f64; 8]> = (0..levels)
+            .map(|l| {
+                OperatorKind::ALL.map(|kind| {
+                    let time: f64 = self
+                        .rank_work
+                        .iter()
+                        .map(|r| r.seconds.get(l).map_or(0.0, |s| s[kind as usize]))
+                        .sum();
+                    let count: f64 = self
+                        .rank_work
+                        .iter()
+                        .map(|r| r.count(l, kind, unit) as f64)
+                        .sum();
+                    if count > 0.0 { 1e9 * time / count } else { 0.0 }
+                })
+            })
+            .collect();
+        let fitted = self
+            .rank_work
+            .iter()
+            .map(|r| {
+                alpha
+                    .iter()
+                    .enumerate()
+                    .flat_map(|(l, a)| {
+                        OperatorKind::ALL.into_iter().map(move |kind| {
+                            1e-9 * a[kind as usize] * r.count(l, kind, unit) as f64
+                        })
+                    })
+                    .sum()
+            })
+            .collect();
+        WorkFit {
+            unit,
+            alpha,
+            measured: self.rank_work.iter().map(RankWork::compute).collect(),
+            fitted,
+        }
+    }
+
     /// The width of the widest leaf holding a point, in the FMM's domain (Helmholtz
     /// CH4.0d3; from the level's circumradius √3 r_l, w = 2 r_l).
     pub fn widest_occupied_leaf(&self) -> f64 {
@@ -1926,6 +2061,7 @@ pub fn run_output<C: CommunicatorCollectives>(
     let signature_scratch = signature_scratch(comm, &fmm, threads);
     let diagonal = diagonal_columns(comm, &fmm, &diagonal_before, &diagonal_counts_before);
     let diagonal_barriers = diagonal.barriers.clone();
+    let rank_work = rank_work(comm, &fmm, &diagonal_before);
     let block_visits: Vec<usize> = summed
         .iter()
         .skip(1)
@@ -2095,12 +2231,75 @@ pub fn run_output<C: CommunicatorCollectives>(
         },
         diagonal_barriers,
         node_memory,
+        rank_work,
     };
     Ok(Run {
         row,
         output,
         domain: *fmm.domain(),
     })
+}
+
+/// [`Row::rank_work`] (Helmholtz CHA.7d1): every rank's counts per level and kind, the last
+/// evaluation's level-call seconds and the diagonal form's barriers (over `before`, the
+/// operator's times before it), all-gathered in rank order.
+fn rank_work<C: CommunicatorCollectives>(
+    comm: &C,
+    fmm: &HelmholtzFmm<'_, f64, C>,
+    before: &[DiagonalTimes],
+) -> Vec<RankWork> {
+    let nlevels = fmm.nlevels();
+    let counts = fmm.level_counts();
+    let local_counts: Vec<u64> = (0..nlevels)
+        .flat_map(|l| {
+            let c = counts.get(l).copied().unwrap_or_default();
+            let mut row = [0u64; 9];
+            row[..8].copy_from_slice(&c.kinds.to_array());
+            row[8] = c.v_boxes;
+            row
+        })
+        .collect();
+    let timings = fmm.kind_timings();
+    let zero = DiagonalTimes::default();
+    let local_seconds: Vec<f64> = (0..nlevels)
+        .flat_map(|l| {
+            let mut row = [0.0f64; 9];
+            for (kind, time) in timings.iter() {
+                row[kind as usize] = time.levels.get(l).map_or(0.0, Duration::as_secs_f64);
+            }
+            let after = fmm
+                .operator()
+                .diagonal_times()
+                .get(l)
+                .copied()
+                .unwrap_or(zero);
+            let before = before.get(l).copied().unwrap_or(zero);
+            row[8] = (after.barriers - before.barriers).as_secs_f64();
+            row
+        })
+        .collect();
+    let size = comm.size() as usize;
+    let mut all_counts = vec![0u64; size * local_counts.len()];
+    comm.all_gather_into(&local_counts[..], &mut all_counts[..]);
+    let mut all_seconds = vec![0.0f64; size * local_seconds.len()];
+    comm.all_gather_into(&local_seconds[..], &mut all_seconds[..]);
+    let per_rank = 9 * nlevels;
+    (0..size)
+        .map(|r| {
+            let counts = &all_counts[r * per_rank..(r + 1) * per_rank];
+            let seconds = &all_seconds[r * per_rank..(r + 1) * per_rank];
+            RankWork {
+                counts: counts.as_chunks::<9>().0.to_vec(),
+                seconds: seconds
+                    .as_chunks::<9>()
+                    .0
+                    .iter()
+                    .map(|s| core::array::from_fn(|k| s[k]))
+                    .collect(),
+                barriers: seconds.as_chunks::<9>().0.iter().map(|s| s[8]).collect(),
+            }
+        })
+        .collect()
 }
 
 /// [`Row::diagonal_model`] (Helmholtz CH4.3b1): per level k a, the bound's classes and the

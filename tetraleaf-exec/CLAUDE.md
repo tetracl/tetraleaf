@@ -20,7 +20,9 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
   `TimedCalls` hooks, `KindRecorder`, `EventClock`) and `operator_enum!` (Laplace's `Engine`, the
   Helmholtz `Calls`; Helmholtz CHA.7c).
 - `fmm`: `FmmBuilder`, `Fmm`, `ExecOperator` (`Timed<Engine<T>>`), the settings, errors and
-  reports. `cost`: the cost model and the work-weighted cut. `tables`: `M2lStrategy` and
+  reports. `cost`: the cost model, the work counts by block and by level (`level_counts`, Helmholtz
+  CHA.7d1) and the work-weighted cut; its crate-private `cost/helmholtz.rs` the Helmholtz near rules' costs and
+  crossovers (CHA.7d1, re-exported from `helmholtz::fmm`). `tables`: `M2lStrategy` and
   Laplace's table families. `geometry`: box geometry from Morton keys. `threading`: the
   threading rules and `ThreadingReport`.
 - `device` and `tune` (feature `gpu`): `DeviceOperator`, its reports and transfer accounting; the
@@ -28,8 +30,8 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
 - `helmholtz`: `Wavenumber` and the leaf rule (`mod.rs`), `degree`, `densities`, `operator` (with the
   private `operator_plane_wave.rs`, `operator_rcr.rs`, `operator_diagonal.rs`, `operator_phi.rs`,
   `operator_yukawa.rs`, `batched.rs`), `node_tables` (private: the tables per node, CH8.0b),
-  `node_signatures` (private: the diagonal form's source signatures per node, CH8.0c2a), `fmm` (with the private `costs.rs`, the near rules' cost models and
-  crossovers, re-exported, and `near.rs`, the V rule's counting; CHA.7a1; and `fmm/build.rs`, the steps
+  `node_signatures` (private: the diagonal form's source signatures per node, CH8.0c2a), `fmm` (with the private `near.rs`,
+  the V rule's counting, CHA.7a1; and `fmm/build.rs`, the steps
   of `HelmholtzFmmBuilder::build`, CHA.7a2), `pruning`.
 
 ## Rules for every path
@@ -59,8 +61,8 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
 - Never assert a timing in a test. Timing is clock reads around level calls only and changes no value.
 
 ## Laplace's paths (constraint 1)
-- `driver.rs`, `pipeline.rs`, `operator`, `operator_plane_wave.rs`, `tables`, `cost` and `fmm` are
-  Laplace's paths: a change there keeps `Fmm`'s outputs bit for bit and its benchmarks within D9's
+- `driver.rs`, `pipeline.rs`, `operator`, `operator_plane_wave.rs`, `tables`, `cost` (but
+  `cost/helmholtz.rs`) and `fmm` are Laplace's paths: a change there keeps `Fmm`'s outputs bit for bit and its benchmarks within D9's
   spread on the M6, locust and Kathleen (docs/helmholtz/roadmap.md, D9), with `/verify`'s Laplace
   protection run.
 - In `driver.rs` add no runtime dispatch below the level call and keep Laplace's strides and sizes as
@@ -219,6 +221,8 @@ module docs `helmholtz::operator` unless named):
 - Operator, levels and units (CH3.1a): "Levels and units", "Operators"; `tests/helmholtz/operator.rs`.
 - The FMM, its build steps and timings (CH3.1b, CH4.0h): `helmholtz::fmm`; "The tables' build";
   `check_build_timings`, `tests/helmholtz/build.rs`.
+- Work counts per level and kind (CHA.7d1; `HelmholtzFmm::level_counts`, `cost::level_counts`; the near rules'
+  costs in `cost/helmholtz.rs`): `cost`; `check_level_counts`.
 - The multipole exchange routed by node (CHA.7b; `HelmholtzFmmBuilder::multipole_routing`, Laplace's tree and
   node, `exchange_traffic` one function with `Fmm`'s): `helmholtz::fmm`, "Build"; `check_routing`.
 - Dense, Classes, Batched (CH3.2a–c): "M2L"; `tests/helmholtz/dense.rs`, `check_tables`.
