@@ -51,6 +51,7 @@ nd-fmm-* and nd-octree in directories fmm-* and octree/ until 2026-11-21; the re
   Merging, pushing to `main`, force-pushing, rewriting history, deleting branches and
   closing PRs still need a yes in the current message. One standing yes (the user, 2026-12-12, until H9.G): a task PR that
   ends with no question and no pending run is merged by its session once every CI job is green
+  or skipped
   (`.claude/skills/next-task/SKILL.md`, "Lanes").
 - One task per branch and PR; stay inside the crates the task names.
 - Keep changes targeted: no drive-by reformatting or refactors.
@@ -168,15 +169,27 @@ T10) runs exactly this for the default members:
 ```sh
 cargo fmt -- --check
 cargo clippy --all-targets -- -D warnings
-RUST_MIN_STACK=8388608 cargo test
+RUST_MIN_STACK=8388608 cargo test --tests -- --exact --skip helmholtz_fmm --skip helmholtz_m2l \
+    --skip helmholtz_near --skip helmholtz_yukawa --skip helmholtz_node
+RUST_MIN_STACK=8388608 cargo test --doc
 RUSTDOCFLAGS="-D warnings" cargo doc --no-deps
 ```
+
+The test step builds no examples (Clippy's `--all-targets` type-checks them) and skips the five
+Helmholtz FMM executables' one-rank runs: `run-tests-mpi` runs them at 2 and 4 ranks, `/verify`'s
+`cargo test --workspace` at one rank (2026-12-12, to halve CI's time). A first job, `changes`
+(`.github/scripts/changed-areas.py`), lists what a pull request changed: one of documentation
+alone (`docs/` but `CONVENTIONS.md`, `.claude/`, Markdown) runs no other job, the kernel tests on
+the CPU runtime run only when tetraleaf-kernels or a crate it depends on changed, and
+`run-tests-simd` only when tetraleaf-simd or one of its crates did; a change to the manifests, the
+lock file, the toolchain pin or `.github/` runs everything, and so do pushes to `main` and runs by
+hand (`gh workflow run run-tests.yml --ref <branch>`). A skipped job passes the required check.
 
 Clippy covers every target, the tests included, and rustdoc's warnings fail the docs, since
 the H1 gate (review 2026-11-19, U4 and U5).
 
 Since 2026-10-31 the test step builds at `CARGO_PROFILE_DEV_OPT_LEVEL=1`, and so does
-`run-tests-mpi` (below): the dev profile's debug assertions and overflow checks stay on and
+`run-tests-mpi` (below), both with `CARGO_PROFILE_DEV_DEBUG=line-tables-only` since 2026-12-12: the dev profile's debug assertions and overflow checks stay on and
 no float result changes, but the numeric tests run 2–20 times faster than unoptimised.
 A local `cargo test` keeps opt-level 0 and its `cfg!(debug_assertions)` time budgets; set
 the variable (with its own `CARGO_TARGET_DIR`, to keep both builds) to run what CI runs.
@@ -202,15 +215,14 @@ installs MPI and libclang, and its tests still run without MPI:
 cargo clippy -p tetraleaf-kernels --all-targets --features cpu -- -D warnings
 cargo check -p tetraleaf-kernels --features cuda
 cargo check -p tetraleaf-exec --features cuda
-cargo check -p tetraleaf-validate -p tetraleaf-bench --all-targets --features cpu
-cargo test -p tetraleaf-exec --features cpu --release --no-run
-cargo test -p tetraleaf-kernels --features cpu --release -- --show-output
+cargo check -p tetraleaf-exec -p tetraleaf-validate -p tetraleaf-bench --all-targets --features cpu
+cargo test -p tetraleaf-kernels --features cpu --release -- --show-output   # kernels' area only
 RUST_MIN_STACK=8388608 cargo test -p tetraleaf-exec --features cpu --release --test operator device_
 ```
 
-The last two lines on tetraleaf-exec were added at the H1 gate (review 2026-11-19, T4). They
-build tetraleaf-exec's device-path tests on every pull request and run the device operator
-tests, which need no MPI initialisation. The other device tests stay checks by hand
+The lines on tetraleaf-exec's tests were added at the H1 gate (review 2026-11-19, T4). They
+type-check tetraleaf-exec's device-path tests on every pull request (built in release until
+2026-12-12) and run the device operator tests, which need no MPI initialisation. The other device tests stay checks by hand
 (`tetraleaf-exec/CLAUDE.md`).
 
 Its one test run (since Phase 4S T10) sets `CUBECL_DEBUG_LOG`, and the next step prints
