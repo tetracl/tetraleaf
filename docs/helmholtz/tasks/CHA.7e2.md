@@ -171,13 +171,14 @@ equal over every launch, the cut off and on, and on AVX-512 at 80, 40, 20, 10 ra
 | Laplace (D9) | not run: no Laplace file changed |
 | Self-review (a subagent: the plan, proposal §2, the branch) | 3 blocking findings fixed (counts by block checked, the near rules' recut asserted, `helmholtz_fmm3d`'s build columns); notes recorded as departures D5, D6 |
 
-**The reading.** AVX-512 on, AVX2 on, NEON off (1.8 % < 2 %): the default stays off; the PR asks (questions 1–2).
+**The reading.** AVX-512 on, AVX2 on, NEON off (1.8 % < 2 %): the default stays off; signed off 2026-12-12 (PR #332,
+questions 1–2): "Q1 and Q2 as recommended" (off; decided again in CH8.2).
 
 ## Pending runs
 None.
 
 ## Open questions
-For sign-off in the PR:
+None open. Signed off 2026-12-12 (PR #332): "Q1 and Q2 as recommended". The questions were:
 1. The default of `work_cut`: off, by the plan's reading (Recommended), or on (every class's evaluation 2.3–5.2 % faster;
    NEON's busiest rank 1.8 %, below the reading's 2 %).
 2. The default decided again in CH8.2's runs (2–4 nodes, W1 and W3), by the same reading (Recommended; an Also on

@@ -24,7 +24,8 @@ A B B A order (`tools/helmholtz/cha-7e2-runs.sh`; tables by `tools/helmholtz/cha
   on AVX-512 2 × 40, **3.4 %** on AVX2 2 × 40, **1.8 %** on NEON 72 × 1; its modelled compute 6.2 %, 8.2 % and 7.0 %;
   the evaluation 2.3 %, 4.6 % and 5.2 %. The build's `cut` costs 0.017–0.018 s (2 % of the build).
 - **The default** (§3): by the reading fixed before the runs (the cut on where the measured compute falls by at least
-  2 % on every class run, the evaluation within its spread), **off**: NEON falls 1.8 %. The PR asks (question 1).
+  2 % on every class run, the evaluation within its spread), **off**: NEON falls 1.8 %. Signed off 2026-12-12 (PR #332,
+  questions 1–2): "Q1 and Q2 as recommended" (off; decided again in CH8.2's runs).
 
 ## 1. The busiest rank, the cut off and on
 
@@ -89,8 +90,9 @@ every rank count from 2 (asserted: neither their plan nor their weights read the
 The plan's reading, fixed before the runs: the cut on is proposed as the default if on every class run the busiest
 rank's measured compute falls by at least 2 % (Laplace's least gain) and the evaluation does not rise by more than its
 launch-to-launch spread; otherwise off, stated per class. Per class: AVX-512 on (2.4 %), AVX2 on (3.4 %), NEON off
-(1.8 %; its evaluation fell 5.2 %, but the cut-off pair's spread is 6.9 %). So **the default stays off** (question 1
-of the PR asks; the alternative is on, every class's evaluation 2.3–5.2 % faster). The cut moves owners only, so no
+(1.8 %; its evaluation fell 5.2 %, but the cut-off pair's spread is 6.9 %). So **the default stays off**, signed off
+2026-12-12 (PR #332, question 1: "Q1 and Q2 as recommended"; the alternative was on, every class's evaluation 2.3–5.2 %
+faster), and is decided again in CH8.2 (question 2). The cut moves owners only, so no
 calibration measured under the cut by points (the degree rule, the near rules' crossovers, the M2L rule, CHA.7d's
 constants per unit of work) is re-opened by either answer.
 

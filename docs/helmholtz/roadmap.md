@@ -11,8 +11,8 @@ Status (2026-12-12, CHA.7e2): **H1, H2, H3, H4, H5 and H6 closed** (`docs/helmho
 2026-11-19; `gates/H2.md`, 2026-12-04; `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H5.md`,
 2026-12-08, review `docs/reviews/2026-12-08-H5.md`; `gates/H6.md`, 2026-11-12). H8 (item 21) under way: CH8.0 done as
 CH8.0a–d, CHA.7b, CHA.7c, CHA.7d1–d3, CHA.7e1 and CHA.7e2 (`HelmholtzFmmBuilder::work_cut`: the Helmholtz blocks cut by
-CHA.7d's model per level and kind, every output bit for bit; W1 kD = 500's busiest rank 1.8–3.4 % faster; off by default
-until its sign-off, PR questions 1–2). Next: CH8.1, CH8.2, H8.G; then H7 (item 22). CHA.7d4 (Yukawa's constants) and
+CHA.7d's model per level and kind, every output bit for bit; W1 kD = 500's busiest rank 1.8–3.4 % faster; off by default,
+signed off, decided again in CH8.2). Next: CH8.1, CH8.2, H8.G; then H7 (item 22). CHA.7d4 (Yukawa's constants) and
 CHA.7d5 (NEON's small diagonal levels) off the list.
 Eight H4 tasks stay open off the list, and so do CH4.9c, CH8.3, CH8.4, CH6.1i, CH2.3e, CH2.3g, CH2.3h, CH2.1d3d and CH2.1d3c3. The project was renamed tetraleaf on 2026-11-21. HR, H0, H7, H8
 and H9 are open; of H0, CH0.4, CH0.6 and CH0.9
@@ -1240,7 +1240,7 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
 - [ ] **CH8.2 Kathleen scaling at kD of a few hundred.** *Done when:* efficiency and memory
   reported as in Phase 5S, at most 4 nodes per job. *Needs:* CH8.1. *Machines:* Kathleen. Also (CHA.7b): the exchanges'
   traffic reported (`HelmholtzFmm::exchange_traffic`), with a harness `--routing` to set the multipole routing. Also
-  (CHA.7e2, its question 2): `work_cut` off and on at 2–4 nodes on W1 and a nonuniform workload (W3), and its default
+  (CHA.7e2, its question 2, signed off 2026-12-12: "Q1 and Q2 as recommended"): `work_cut` off and on at 2–4 nodes on W1 and a nonuniform workload (W3), and its default
   decided again there by CHA.7e2's reading (the busiest rank's measured compute at least 2 % lower on every class).
 - [ ] **CH8.3 The translations above level 2.** Added at CH8.0c3 (its report §5), off the priority list and not in
   H8.G's *Needs*. At kD = 1000 on W1 the defaults hold 151 MB a rank on level 1: the octant y-blocks of degree
@@ -1470,7 +1470,7 @@ item is removed only where the task names it.
 - [x] **CHA.7e2 `HelmholtzFmmBuilder::work_cut` with CHA.7d's model.** Report `tetraleaf-validate/results/helmholtz-cha-7e2.md`;
   record `docs/helmholtz/tasks/CHA.7e2.md`. Weights by the model of `planned_level_work`; bit for bit at 1–6 ranks and 80 against
   40, 20, 10 (W1 kD = 500); busiest rank's compute −2.4 % AVX-512, −3.4 % AVX2 (2 × 40), −1.8 % NEON (72 × 1); default off
-  by the plan's reading. *Sign-off:* pending (PR questions 1–2).
+  by the plan's reading. *Sign-off:* signed off 2026-12-12: "Q1 and Q2 as recommended" (PR #332: off; decided again in CH8.2).
 - [ ] **CHA.7f The level tolerance once.** Split from CHA.7 on 2026-12-10. Review 2026-12-08, L12: ε_l computed once
   (`Degrees::resolve_with` returns it with the degrees) and handed to the operator in one setter, in place of
   `degree_for`'s and `operator::term_tolerance`'s two derivations, every output bit for bit. *Needs:* none. Not a *Need*

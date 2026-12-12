@@ -7753,8 +7753,8 @@ request, using this template:
   list at 2 and 4, `helmholtz_fmm` at 1–6). Runs: Kathleen 690809–690812 (2 × 40 AVX-512 and AVX2, 40/20/10 on one
   node), locust 72 × 1: the busiest rank's measured compute −2.4 %, −3.4 %, −1.8 % (modelled −6.2 %, −8.2 %, −7.0 %;
   evaluation −2.3 %, −4.6 %, −5.2 %); one checksum per class, at 80, 40, 20, 10 ranks alike. Nothing pending.
-- Decisions: questions for sign-off: 1. the default (off by the plan's reading: NEON 1.8 % < 2 %; recommended), 2. the
-  default decided again in CH8.2 (recommended).
+- Decisions: signed off 2026-12-12 (PR #332): "Q1 and Q2 as recommended": 1. the default off (the plan's reading: NEON
+  1.8 % < 2 %), 2. the default decided again in CH8.2.
 - Laplace: not touched (no file of Laplace's paths; `cost::visit_rows` read from the child module `cost/helmholtz.rs`).
 - Follow-ups: CH8.1's Also (the `Global` rows and per-call term, memory with the cut on, the replans after the cut);
   CH8.2's Also (the default again on W1 and W3 at 2–4 nodes).
