@@ -2121,9 +2121,14 @@ fn main() {
                 let node_top = row.largest_node(RankMemory::top);
                 let node_stores = row.largest_node(RankMemory::stores);
                 let pss = row.node_memory.as_ref().map(|m| m.pss[1]);
+                let share = format!("{:.3}", node_top as f64 / node_stores.max(1) as f64);
+                let pss_gb = pss.map_or("–".to_string(), |b| format!("{:.3}", b as f64 / 1e9));
+                let of_pss = pss.map_or("–".to_string(), |b| {
+                    format!("{:.4}", (node_top * 8) as f64 / b.max(1) as f64)
+                });
                 format!(
                     "| {} | {} | {kd_string} | {degrees_name} | {}{}{} | {} × {} | {} | {} | {per_node} \
-                     | {top_boxes} | {} | {} | {} | {} | {} | {} | {} | {} | {:016x} |",
+                     | {top_boxes} | {} | {} | {} | {} | {} | {} | {} | {:.3} | {:016x} |",
                     workload.name(),
                     problem.len(),
                     setting_name(row),
@@ -2137,12 +2142,10 @@ fn main() {
                     mib(node_top),
                     mib(row.largest_rank(RankMemory::stores)),
                     mib(node_stores),
-                    format!("{:.3}", node_top as f64 / node_stores.max(1) as f64),
-                    pss.map_or("–".to_string(), |b| format!("{:.3}", b as f64 / 1e9)),
-                    pss.map_or("–".to_string(), |b| {
-                        format!("{:.4}", (node_top * 8) as f64 / b.max(1) as f64)
-                    }),
-                    format!("{:.3}", row.evaluate),
+                    share,
+                    pss_gb,
+                    of_pss,
+                    row.evaluate,
                     row.checksum,
                 )
             };
