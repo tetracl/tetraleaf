@@ -168,6 +168,9 @@ The evaluation's seconds are printed by the harness and copied into the report's
 (filled in step 6)
 
 ## Open questions
+Signed off 2026-12-12 (the plan's sign-off, in this session): "Options struct (Recommended)", "Every integer
+(Recommended)", "Gathered buffer only (Recommended)", "No D9 (Recommended)", questions 1–4 below as recommended.
+
 For the plan's sign-off (the roadmap's *Sign-off*: the plan, constraint 1 and `tetraleaf-plan`'s interface):
 1. **The interface.** Recommended: `TopCap { boxes, bytes: Option<usize> }`, `TopExchange::with_cap`, and
    `Evaluator::with_options` with `ExchangeOptions { routing, node, top_cap }`; `new` and `with_routing` unchanged, so
