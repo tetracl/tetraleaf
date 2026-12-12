@@ -47,6 +47,7 @@ use tetraleaf_node::Node;
 use tetraleaf_octree::octree::KeyType;
 use tetraleaf_octree::{MortonKey, Octree, OctreeOptions, PhysicalBox, morton};
 use tetraleaf_plan::evaluator::EvaluatorError;
+use tetraleaf_plan::exchange::SourceExchange;
 use tetraleaf_plan::index::BoxIndex;
 use tetraleaf_plan::near::{LeafCounts, LeafPair, NearRule, VPair};
 use tetraleaf_plan::plan::{Plan, PlanRules};
@@ -66,6 +67,7 @@ use super::{
     VLevelM2l, VNear, VRaisedPrice, WxNear, YukawaVPrice, raised_crossover, v_after_plan_crossover,
     v_costs_for, v_crossover, wx_costs_for, wx_crossovers, yukawa_raised_crossover,
 };
+use crate::cost::helmholtz::{LevelCosts, block_level_counts, block_weights, helmholtz_costs};
 use crate::fmm::{FmmError, PointSet};
 use crate::geometry::{Domain, radius};
 use crate::helmholtz::near::{PlanBuffers, leaf_v_shapes, v_group, v_rule};
@@ -288,7 +290,7 @@ pub(super) struct HelmholtzPlan<'b, T> {
 
 impl<'o, T, C> CutPlan<'o, C> for HelmholtzPlan<'_, T>
 where
-    T: SimdScalar,
+    T: SimdScalar + Equivalence + Default,
     C: CommunicatorCollectives,
 {
     type Error = HelmholtzFmmError;
@@ -336,14 +338,63 @@ where
         Ok(plan)
     }
 
+    /// The work-weighted cut's weights (Helmholtz CHA.7e2, [`HelmholtzFmmBuilder::work_cut`]): on
+    /// the plan of the cut by points, what the operator reads from it
+    /// ([`plan_shapes`](HelmholtzFmmBuilder::plan_shapes)) and the operator's settings, unbuilt
+    /// ([`operator`](HelmholtzFmmBuilder::operator)), as the build makes them after the routes;
+    /// the cost model's constants of its levels before the tables
+    /// ([`HelmholtzOperator::planned_level_work`], `HelmholtzCosts::level_costs` with the
+    /// builder's constants or the machine class's), the largest over the ranks; the ghost leaves'
+    /// source counts by a source exchange of one value per point (as Laplace's
+    /// `cost::block_weights`); then per own block the counts per level weighed by them
+    /// (`cost::helmholtz::block_weights`). Every input of the constants is agreed, so every rank
+    /// weighs by the same model; the weights move owners only.
     fn block_weights(
         &mut self,
-        _octree: &Octree<'o, C>,
-        _plan: &Plan,
-        _counts: &LeafPoints,
-        _comm: &C,
+        octree: &Octree<'o, C>,
+        plan: &Plan,
+        counts: &LeafPoints,
+        comm: &C,
     ) -> Result<Vec<f64>, HelmholtzFmmError> {
-        unreachable!("the Helmholtz build runs no work-weighted cut until Helmholtz CHA.7e2")
+        let (builder, agreed) = (self.builder, self.agreed);
+        let (levels, _) = self
+            .rules
+            .as_ref()
+            .expect("the plan step plans the levels before the weights");
+        let shapes = builder.plan_shapes(plan, counts, self.densities, self.domain, agreed, comm);
+        let operator =
+            builder.operator::<T>(*self.densities, self.domain, levels, agreed, shapes)?;
+        let work = operator.planned_level_work(builder.pair_calls);
+        drop(operator);
+        let local = builder
+            .cost_model
+            .unwrap_or_else(|| helmholtz_costs(agreed.isa))
+            .level_costs(&work, builder.gradients);
+        // The largest of each constant over the ranks (constraint 9): ranks of different
+        // classes weigh alike.
+        let flat: Vec<f64> = local
+            .iter()
+            .flat_map(|c| c.alpha.into_iter().chain([c.m2l_box, c.m2l_call]))
+            .collect();
+        let costs: Vec<LevelCosts> = reduced(comm, &flat, SystemOperation::max())
+            .as_chunks::<10>()
+            .0
+            .iter()
+            .map(|c| LevelCosts {
+                alpha: core::array::from_fn(|k| c[k]),
+                m2l_box: c[8],
+                m2l_call: c[9],
+            })
+            .collect();
+        let exchange = SourceExchange::<u8>::new(plan, comm, &counts.0, 1)
+            .map_err(|error| FmmError::Evaluator(EvaluatorError::Exchange(error)))?;
+        let blocks = block_level_counts(
+            plan,
+            octree.coarse_tree_leafs(),
+            exchange.leaf_counts(),
+            &counts.1,
+        );
+        Ok(block_weights(&blocks, &costs))
     }
 }
 

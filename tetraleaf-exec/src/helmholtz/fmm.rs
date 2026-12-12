@@ -183,7 +183,7 @@ use super::{
 use crate::cost::{self, LevelCounts};
 use crate::fmm::{
     self, ExchangeTraffic, FmmError, KindTiming, KindTimings, MultipoleRouting, OperatorKind,
-    SettingsError,
+    SettingsError, WORK_CUT_MIN_GAIN,
 };
 use crate::geometry::Domain;
 use crate::kinds::{Timed, TimedCalls, operator_enum};
@@ -598,6 +598,8 @@ pub struct HelmholtzFmmBuilder {
     dense_node_budget: usize,
     node_tables: NodeTables,
     multipole_routing: MultipoleRouting,
+    work_cut: bool,
+    cost_model: Option<HelmholtzCosts>,
     m2l_mul_add: Option<MulAdd>,
     m2l_max_degree: Option<usize>,
     batched_term: bool,
@@ -680,6 +682,8 @@ impl HelmholtzFmmBuilder {
             dense_node_budget: DEFAULT_DENSE_NODE_BUDGET,
             node_tables: NodeTables::Auto,
             multipole_routing: MultipoleRouting::default(),
+            work_cut: false,
+            cost_model: None,
             m2l_mul_add: None,
             m2l_max_degree: None,
             batched_term: true,
@@ -851,6 +855,32 @@ impl HelmholtzFmmBuilder {
     /// fails the build on every rank (the exchange's `FanOut` error).
     pub fn multipole_routing(mut self, routing: MultipoleRouting) -> Self {
         self.multipole_routing = routing;
+        self
+    }
+
+    /// Whether the build on several ranks cuts the octree's coarse blocks again by the modelled
+    /// cost of their work (Helmholtz CHA.7e2; Laplace's [`FmmBuilder::work_cut`](crate::fmm::FmmBuilder::work_cut),
+    /// docs/design/scale-out.md §6.3), default off: before any point moves, from the plan of the
+    /// cut by points, each own block's work per level and kind (the counts of
+    /// [`HelmholtzFmm::level_counts`] by block) weighed by the cost model per level and kind
+    /// ([`HelmholtzCosts::level_costs`] of the operator's levels before its tables,
+    /// [`HelmholtzOperator::planned_level_work`], with [`cost_model`](Self::cost_model)'s
+    /// constants), and the blocks cut again by those weights where the busiest rank's weight falls
+    /// by at least [`WORK_CUT_MIN_GAIN`](crate::fmm::WORK_CUT_MIN_GAIN) (2 %); the plan is then
+    /// built again on the new cut. Only the owners of the blocks change: the output is the cut by
+    /// points' bit for bit, and on P ranks the one-rank FMM's ([`HelmholtzFmm::recut`] says whether
+    /// the blocks moved). On one rank nothing is cut.
+    pub fn work_cut(mut self, on: bool) -> Self {
+        self.work_cut = on;
+        self
+    }
+
+    /// The constants of the [`work_cut`](Self::work_cut)'s weights (Helmholtz CHA.7e2): by default
+    /// those of the P2P kernel's machine class ([`helmholtz_costs`]), the largest of each over the
+    /// ranks. A fixed input, never timed in a build; only the partition depends on it, never a bit
+    /// of the output. Name them where the partition must not depend on the machine.
+    pub fn cost_model(mut self, costs: HelmholtzCosts) -> Self {
+        self.cost_model = Some(costs);
         self
     }
 
@@ -1485,7 +1515,22 @@ impl HelmholtzFmmBuilder {
             precision: PhantomData,
         };
         let Tree { leaf_level, octree } = tree;
-        let planned = pipeline::cut_plan(&mut planner, octree, &mut counts, None, comm)?;
+        // The work-weighted cut on several ranks (Helmholtz CHA.7e2): the weights from the first
+        // plan, the blocks cut again, and the plan again where they moved.
+        let work_cut = self.work_cut && comm.size() > 1;
+        let planned = pipeline::cut_plan(
+            &mut planner,
+            octree,
+            &mut counts,
+            work_cut.then_some(WORK_CUT_MIN_GAIN),
+            comm,
+        )?;
+        let recut = planned.recut;
+        // The second plan's counts and plan (a recut's) are in theirs, the rest of the cut in
+        // `cut`.
+        let second_plan =
+            (planner.counts_time + planner.plan_time).saturating_sub(planned.plan_time);
+        timings.cut = planned.cut_time.saturating_sub(second_plan);
         let (levels, near) = planner
             .rules
             .take()
@@ -1499,9 +1544,9 @@ impl HelmholtzFmmBuilder {
         );
         let leaf_points = counts.get(&tree.octree, plan.index(), comm).clone();
         drop(counts);
-        // The counts' field takes the whole step but the plan's own time, as before.
+        // The counts' field takes the whole step but the plans' own time and the cut's, as before.
         timings.plan = planner.plan_time;
-        timings.counts = lap(&mut clock).saturating_sub(planner.plan_time);
+        timings.counts = lap(&mut clock).saturating_sub(planner.plan_time + timings.cut);
 
         // Steps 5 and 6: the points to their owners, routed on the plan's local leaves.
         let output_values = densities.target_output_point_size(self.gradients);
@@ -1607,6 +1652,8 @@ impl HelmholtzFmmBuilder {
             yukawa_planned_m2l: chosen.planned_m2l,
             yukawa_replanned: chosen.replanned,
             pruning: self.pruning,
+            work_cut,
+            recut,
             build_timings: timings,
         })
     }
@@ -1639,8 +1686,14 @@ pub struct HelmholtzBuildTimings {
     /// move (an all-to-all-v, Helmholtz CHA.7e1), the largest leaf, the degrees and the M2L's
     /// agreed settings, the points per box (an exchange) and the near rules' crossovers.
     pub counts: Duration,
-    /// The plan with its rules (`Plan::with_rules_on`; the near rules' decisions inside).
+    /// The plan with its rules (`Plan::with_rules_on`; the near rules' decisions inside), and
+    /// after a work-weighted cut that moved blocks the plan again (Helmholtz CHA.7e2).
     pub plan: Duration,
+    /// The work-weighted cut ([`HelmholtzFmmBuilder::work_cut`], Helmholtz CHA.7e2): what the
+    /// operator reads from the first plan, its levels before the tables, the constants' agreement,
+    /// the ghost leaves' counts and the weights, and `Octree::repartition`; zero without the cut.
+    /// A recut's second plan is in [`counts`](Self::counts) and [`plan`](Self::plan).
+    pub cut: Duration,
     /// Auto's level shapes and m* (two all-reduces), the budgets and the levels' boxes.
     pub shapes: Duration,
     /// The operator with its settings, its tables included ([`tables`](Self::tables)).
@@ -1668,6 +1721,7 @@ impl HelmholtzBuildTimings {
             + self.routes
             + self.counts
             + self.plan
+            + self.cut
             + self.shapes
             + self.operator
             + self.replan
@@ -1810,6 +1864,10 @@ where
     yukawa_replanned: bool,
     /// The pruning as built (Helmholtz CH2.3a).
     pruning: Pruning,
+    /// Whether the build ran the work-weighted cut (Helmholtz CHA.7e2).
+    work_cut: bool,
+    /// Whether the work-weighted cut moved blocks.
+    recut: bool,
     /// The build's wall time by step (Helmholtz CH4.0h).
     build_timings: HelmholtzBuildTimings,
 }
@@ -2042,6 +2100,19 @@ where
     /// ([`HelmholtzFmmBuilder::multipole_routing`]; Helmholtz CHA.7b).
     pub fn multipole_routing(&self) -> MultipoleRouting {
         self.evaluator.multipole_exchange().routing()
+    }
+
+    /// Whether the build cut the blocks again by their modelled work
+    /// ([`HelmholtzFmmBuilder::work_cut`], Helmholtz CHA.7e2): on several ranks with the setting on.
+    pub fn work_cut(&self) -> bool {
+        self.work_cut
+    }
+
+    /// Whether the work-weighted cut ([`work_cut`](Self::work_cut)) moved blocks: its cut differed
+    /// from the cut by points by a gain of at least
+    /// [`WORK_CUT_MIN_GAIN`](crate::fmm::WORK_CUT_MIN_GAIN) (Helmholtz CHA.7e2).
+    pub fn recut(&self) -> bool {
+        self.recut
     }
 
     /// What the evaluator's exchanges send and receive on this rank per evaluation, in

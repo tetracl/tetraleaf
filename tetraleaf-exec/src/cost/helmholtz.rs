@@ -11,8 +11,14 @@
 //! [`helmholtz::fmm`](crate::helmholtz::fmm) and [`helmholtz`](crate::helmholtz).
 //!
 //! Since Helmholtz CHA.7d2 also the cost model of a rank's compute per level and kind
-//! ([`HelmholtzCosts`], [`LevelCosts`]; review 2026-12-03, L10).
+//! ([`HelmholtzCosts`], [`LevelCosts`]; review 2026-12-03, L10), and since CHA.7e2 the weights of
+//! the work-weighted cut by it ([`block_weights`]).
 
+use tetraleaf_octree::{MortonKey, morton};
+use tetraleaf_plan::plan::Plan;
+
+use super::{LevelCounts, visit_rows};
+use crate::fmm::OperatorKind;
 use crate::helmholtz::{
     DiagonalCosts, DiagonalShape, HelmholtzM2l, LeafVShape, VLevelM2l, WavenumberKind,
     YukawaM2lCosts,
@@ -684,6 +690,69 @@ pub fn helmholtz_costs(isa: Isa) -> HelmholtzCosts {
     }
 }
 
+/// The work of every own block of a rank's plan per level (Helmholtz CHA.7e2): the rows of
+/// [`level_counts`](super::level_counts) by the block at or above their box (as
+/// [`work_counts_in`](super::work_counts_in) places them) and by level, M2L in V pairs and in
+/// boxes with a V row. The `Global` boxes' rows, above every block, are left out.
+///
+/// # Parameters
+///
+/// As [`work_counts`](super::work_counts).
+pub(crate) fn block_level_counts(
+    plan: &Plan,
+    blocks: &[MortonKey],
+    sources: &[usize],
+    targets: &[usize],
+) -> Vec<Vec<LevelCounts>> {
+    let mut work = vec![vec![LevelCounts::default(); plan.nlevels()]; blocks.len()];
+    // The block at or above an own key; `None` for a `Global` key, above every block.
+    let block_of = |key: MortonKey| {
+        let after = blocks.partition_point(|&block| block <= key);
+        after
+            .checked_sub(1)
+            .filter(|&b| blocks[b] == key || morton::is_ancestor(blocks[b], key))
+    };
+    visit_rows(plan, sources, targets, |level, key, kind, count| {
+        if count == 0 {
+            return;
+        }
+        if let Some(b) = block_of(key) {
+            let row = &mut work[b][level];
+            row.kinds.add(kind, count);
+            if kind == OperatorKind::M2l {
+                row.v_boxes += 1;
+            }
+        }
+    });
+    work
+}
+
+/// The weights of the work-weighted cut of the Helmholtz FMM (Helmholtz CHA.7e2;
+/// [`HelmholtzFmmBuilder::work_cut`](crate::helmholtz::HelmholtzFmmBuilder::work_cut)): per
+/// block of `blocks` ([`block_level_counts`]) Σ_l Σ_k α_{l,k} c_{l,k} plus M2L's per-box term,
+/// with `costs` the constants of each level ([`HelmholtzCosts::level_costs`]), in nanoseconds.
+/// M2L's per-call term ([`LevelCosts::m2l_call`]) is once per rank and level, not a block's, and
+/// is left out.
+pub(crate) fn block_weights(blocks: &[Vec<LevelCounts>], costs: &[LevelCosts]) -> Vec<f64> {
+    blocks
+        .iter()
+        .map(|levels| {
+            levels
+                .iter()
+                .zip(costs)
+                .map(|(counts, costs)| {
+                    counts
+                        .kinds
+                        .iter()
+                        .map(|(kind, count)| costs.alpha[kind as usize] * count as f64)
+                        .sum::<f64>()
+                        + costs.m2l_box * counts.v_boxes as f64
+                })
+                .sum()
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -900,5 +969,28 @@ mod tests {
         assert_eq!(m2l(3, LevelM2l::Batched), 0.25 * 256.0);
         assert_eq!(m2l(5, LevelM2l::Dense), (0.75 + 0.125) * 1296.0);
         assert_eq!(m2l(4, LevelM2l::Dense), 0.75 * 625.0);
+    }
+
+    /// The cut's weight of a block is Σ_l `LevelCosts::cost` of its levels without the per-call
+    /// term (Helmholtz CHA.7e2).
+    #[test]
+    fn block_weights_are_the_level_costs_without_the_call() {
+        let costs = LevelCosts {
+            alpha: [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0],
+            m2l_box: 10.0,
+            m2l_call: 1000.0,
+        };
+        let mut level = LevelCounts::default();
+        for (kind, count) in OperatorKind::ALL.into_iter().zip(1..) {
+            level.kinds.add(kind, count);
+        }
+        level.v_boxes = 2;
+        let empty = LevelCounts::default();
+        let blocks = vec![vec![level, empty], vec![empty, empty], vec![level, level]];
+        let weights = block_weights(&blocks, &[costs, costs]);
+        // Σ_k k (k + 1) for k = 0..8 is 1·1 + 2·2 + … + 8·8 = 204, plus 2 boxes × 10.
+        let one = 204.0 + 20.0;
+        assert_eq!(costs.cost(&level), one + 1000.0);
+        assert_eq!(weights, vec![one, 0.0, 2.0 * one]);
     }
 }
