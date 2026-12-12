@@ -1216,7 +1216,8 @@ fn check_work_cut(scenario: &Scenario, comm: &SimpleCommunicator) -> bool {
 /// What a rank holds per level (Helmholtz CH8.1a, `HelmholtzFmm::level_memory`), under
 /// `default_builder`, the library's defaults and `default_builder` with the diagonal form by its
 /// rule (`HelmholtzDiagonal::Rule`): on every rank, per level, `held` the plan's boxes and
-/// `computed` those it computes; the stores' values `held` times the sizes, the sizes those of the
+/// `computed` those it computes, `ghosts` its ghosts (none on one rank; computed and ghosts at most
+/// held); the stores' values `held` times the sizes, the sizes those of the
 /// operator's degrees (`Densities`); the top's boxes
 /// the same on every rank, none on one rank, each rank's sent values summed over the ranks the top's
 /// boxes times the size, and per rank summed over the levels `exchange_traffic`'s `top_sent`, the
@@ -1259,6 +1260,9 @@ fn check_level_memory(scenario: &Scenario, comm: &SimpleCommunicator) -> bool {
         for (level, m) in memory.iter().enumerate() {
             let held = plan.index().len(level);
             let computed = (0..held).filter(|&i| plan.computes(level, i)).count();
+            let ghosts = (0..held)
+                .filter(|&i| plan.index().kind(level, i).is_ghost())
+                .count();
             let sizes = [
                 op.densities().multipole_size(op.degree(level)),
                 op.densities().local_size(op.degree(level)),
@@ -1266,6 +1270,7 @@ fn check_level_memory(scenario: &Scenario, comm: &SimpleCommunicator) -> bool {
             let got = [
                 m.held,
                 m.computed,
+                m.ghosts,
                 m.multipole_size,
                 m.local_size,
                 m.multipoles,
@@ -1274,14 +1279,15 @@ fn check_level_memory(scenario: &Scenario, comm: &SimpleCommunicator) -> bool {
             let want = [
                 held,
                 computed,
+                ghosts,
                 sizes[0],
                 sizes[1],
                 held * sizes[0],
                 held * sizes[1],
             ];
-            if got != want {
+            if got != want || (size == 1 && ghosts != 0) || computed + ghosts > held {
                 wrong.push(format!(
-                    "level {level}: [held, computed, sizes, stores] {got:?}, want {want:?}"
+                    "level {level}: [held, computed, ghosts, sizes, stores] {got:?}, want {want:?}"
                 ));
             }
             if size == 1 && (m.top_boxes, m.top_sent, m.top_written) != (0, 0, 0) {

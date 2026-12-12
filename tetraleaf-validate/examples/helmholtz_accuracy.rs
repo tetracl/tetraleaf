@@ -332,7 +332,7 @@
 //! multipoles received per evaluation (the multipole exchange's, the reduction's and the top's
 //! slots), the largest node's stores (summed over its ranks), and on a level with the diagonal form
 //! a source signature's values over a multipole's and the largest rank's received boxes as
-//! signatures; then a table "Top and stores per rank and node", a row per run: the nodes, the most
+//! signatures, and the largest rank's locals of its ghost boxes (held, never written); then a table "Top and stores per rank and node", a row per run: the nodes, the most
 //! ranks on one, the top's boxes, the top (buffer and slots) and the stores per rank and per node
 //! (each the largest), the top over the stores per node, and with `--node-memory` the node's peak
 //! `Pss` and the top over it.
@@ -2077,7 +2077,7 @@ fn main() {
                         format!(
                             "| {} | {} | {kd_string} | {degrees_name} | {}{}{} | {} × {} | {} | {l} \
                              | {} | {} | {} | {} | {} | {} | {} | {} | {} | {ratio} | {signatures} \
-                             | {:016x} |",
+                             | {} | {:016x} |",
                             workload.name(),
                             problem.len(),
                             setting_name(row),
@@ -2097,6 +2097,7 @@ fn main() {
                                 r.levels.get(l).map_or(0, |m| m.multipoles + m.locals)
                             })),
                             mib(row.largest_rank(|r| r.multipoles_received(l))),
+                            mib(level(|m| m.ghosts * m.local_size)),
                             row.checksum,
                         )
                     })
@@ -3211,11 +3212,11 @@ fn main() {
                 "| Workload | N | kD | degrees | M2L | ranks × threads | cut | level | values per box \
                  | held max | top boxes | top MiB | top written MiB max | multipoles MiB max \
                  | locals MiB max | stores MiB node max | received MiB max | signature / multipole \
-                 | as signatures MiB max | checksum |"
+                 | as signatures MiB max | ghost locals MiB max | checksum |"
             );
             println!(
                 "| --- | ---: | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: \
-                 | ---: | ---: | ---: | ---: | ---: | ---: | --- |"
+                 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |"
             );
             for line in &top_level_rows {
                 println!("{line}");

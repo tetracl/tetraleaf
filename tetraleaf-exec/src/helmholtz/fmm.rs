@@ -1685,6 +1685,10 @@ pub struct LevelMemory {
     /// The held boxes this rank computes (`Plan::computes`): its own and the `Global` boxes it
     /// owns.
     pub computed: usize,
+    /// The held boxes that are ghosts (`KeyType::is_ghost`): their multipoles come from other
+    /// ranks, and their locals, which the local store holds as for every held box, no call
+    /// writes or reads.
+    pub ghosts: usize,
     /// The values of one box's multipole on the level, every vector.
     pub multipole_size: usize,
     /// The values of one box's local on the level, every vector.
@@ -2278,6 +2282,12 @@ where
                 LevelMemory {
                     held,
                     computed: (0..held).filter(|&i| plan.computes(level, i)).count(),
+                    ghosts: plan
+                        .index()
+                        .kinds(level)
+                        .iter()
+                        .filter(|k| k.is_ghost())
+                        .count(),
                     multipole_size: multipoles.size(level),
                     local_size: locals.size(level),
                     multipoles: multipoles.len(level) * multipoles.size(level),

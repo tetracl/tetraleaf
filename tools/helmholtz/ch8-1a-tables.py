@@ -14,13 +14,15 @@ Each <out-dir> is one machine and job (its name labels the rows). From `helmholt
    reading), the checksum;
 2. "Per level": per output the levels with a replicated top or the diagonal form: values per box, the top's
    boxes and MiB, the largest rank's stores (multipoles + locals) and received multipoles, the largest node's
-   stores, and on the form's levels a signature over a multipole and the received boxes as signatures;
+   stores, on the form's levels a signature over a multipole and the received boxes as signatures, and the
+   largest rank's locals of its ghost boxes;
 3. "The reading" (docs/helmholtz/tasks/CH8.1a.md, "Machine runs", stated before the runs): the top binds where
    its bytes on a node exceed 10 % of the node's peak Pss or the node's stores; the cap proposed is the largest
    all-gather buffer per rank among the launches where it does not bind, rounded down to a power of two MiB,
    where some launch binds, and else the smallest power of two MiB at or above the largest buffer measured; the
    exchange of the high-frequency levels stays multipoles unless a signature's values are below a multipole's
-   on some level with the form;
+   on some level with the form; per launch the held stores against the top, and the locals of the ghost boxes
+   (held by the local store, never written; Σ over the levels of the largest rank's);
 4. "Checksums": per checksum the outputs that gave it (the cut and the rank count change no bit).
 
 Python 3.9 standard library only; imports `common.py`.
@@ -64,6 +66,7 @@ def launch(path, label):
                 "received": common.number(row["received MiB max"]),
                 "ratio": common.number(row["signature / multipole"]),
                 "signatures": common.number(row["as signatures MiB max"]),
+                "ghost_locals": common.number(row.get("ghost locals MiB max"), 0.0),
             }
         )
     pss = common.number(r["Pss peak GB"])
@@ -128,9 +131,10 @@ def main(directories):
     print()
     print(
         "| out-dir | stage | ranks × threads | cut | level | values per box | held max | top boxes | top MiB "
-        "| stores MiB rank | stores MiB node | received MiB rank | signature / multipole | as signatures MiB |"
+        "| stores MiB rank | stores MiB node | received MiB rank | signature / multipole | as signatures MiB "
+        "| ghost locals MiB rank |"
     )
-    print("| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
+    print("| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
     for x in launches:
         for level in x["levels"]:
             if level["top_boxes"] == 0 and level["ratio"] is None:
@@ -140,7 +144,7 @@ def main(directories):
                 f"| {x['label']} | {x['stage']} | {x['ranks']} | {x['cut']} | {level['level']} "
                 f"| {level['values']} | {level['held']} | {level['top_boxes']} | {mib(level['top'])} "
                 f"| {mib(level['stores'])} | {mib(level['stores_node'])} | {mib(level['received'])} "
-                f"| {ratio} | {mib(level['signatures'])} |"
+                f"| {ratio} | {mib(level['signatures'])} | {mib(level['ghost_locals'])} |"
             )
 
     print()
@@ -178,6 +182,12 @@ def main(directories):
     else:
         print("- No level ran the diagonal form.")
 
+    for x in launches:
+        ghost = sum(level["ghost_locals"] for level in x["levels"])
+        print(
+            f"- {x['label']} {x['stage']} {x['ranks']}: the held stores {x['stores_rank']:.1f} MiB per rank against the "
+            f"top's {x['top_rank']:.1f}; the ghosts' locals, Σ over the levels of the largest rank's, {ghost:.1f} MiB."
+        )
     print()
     print("## Checksums")
     print()
