@@ -1499,9 +1499,9 @@ impl HelmholtzFmmBuilder {
         );
         let leaf_points = counts.get(&tree.octree, plan.index(), comm).clone();
         drop(counts);
-        timings.counts = planner.counts_time;
+        // The counts' field takes the whole step but the plan's own time, as before.
         timings.plan = planner.plan_time;
-        lap(&mut clock);
+        timings.counts = lap(&mut clock).saturating_sub(planner.plan_time);
 
         // Steps 5 and 6: the points to their owners, routed on the plan's local leaves.
         let output_values = densities.target_output_point_size(self.gradients);

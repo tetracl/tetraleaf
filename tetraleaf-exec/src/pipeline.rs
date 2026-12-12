@@ -114,9 +114,10 @@ pub(crate) type LeafPoints = (Vec<usize>, Vec<usize>);
 /// (Helmholtz CHA.7e1). Taken on demand and kept until the octree's cut changes, so that a
 /// build that reads no count sends none.
 pub(crate) struct PointCounts<'k> {
-    /// The leaf key of every source, as [`octree`] gave it.
+    /// The key of every source on the finest level, as [`octree`] gave it (the
+    /// `source_keys` of [`cost::leaf_point_counts`]).
     source_keys: &'k [MortonKey],
-    /// The leaf key of every target.
+    /// The key of every target on the finest level.
     target_keys: &'k [MortonKey],
     /// The counts per local leaf of the octree's current cut, once taken.
     counts: Option<LeafPoints>,

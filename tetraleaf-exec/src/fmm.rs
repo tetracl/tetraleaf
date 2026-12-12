@@ -1943,6 +1943,7 @@ impl<T: Stored + SimdScalar + Equivalence + Default> FmmBuilder<T> {
         // the cost model, the blocks cut again by it and the plan rebuilt. The leaves and
         // every row stay; only the owners change. Both builders run these steps
         // (`pipeline::cut_plan`, Helmholtz CHA.7e1).
+        let start = Instant::now();
         let cost_model = self.cost_model.unwrap_or_else(|| {
             let strategy = self
                 .strategy
@@ -1951,6 +1952,7 @@ impl<T: Stored + SimdScalar + Equivalence + Default> FmmBuilder<T> {
             CostModel::calibrated(strategy, size_of::<T>(), self.p)
         });
         let crossovers = self.near_rule.crossovers(&cost_model);
+        let model_time = start.elapsed();
         let work_cut = self.work_cut && comm.size() > 1;
         let mut counts = PointCounts::new((&keys, sources.len()));
         let planned = pipeline::cut_plan(
@@ -1965,7 +1967,8 @@ impl<T: Stored + SimdScalar + Equivalence + Default> FmmBuilder<T> {
         )?;
         drop(counts);
         let (octree, plan, recut) = (planned.octree, planned.plan, planned.recut);
-        let (plan_time, cut_time) = (planned.plan_time, planned.cut_time);
+        // The cost model and the crossovers in the plan's time, as before the shared steps.
+        let (plan_time, cut_time) = (model_time + planned.plan_time, planned.cut_time);
 
         // Step 5: every point to the rank that owns its leaf (Phase 5 T6,
         // docs/design/distributed-fmm.md §4.4): one redistribution for the sources and one

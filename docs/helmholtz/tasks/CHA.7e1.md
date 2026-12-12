@@ -93,7 +93,10 @@ As planned, with the departures marked (D1–D4, listed again under "Results").
   calls it, and CHA.7e2 replaces it).
 - Build timings (D4): `octree` no longer holds the box index, `counts` holds the index, the counted keys'
   all-to-all-v, the largest leaf, the box counts' exchange and the crossovers, `plan` the plan with its rules,
-  `routes` the same work after the plan. Field names unchanged.
+  `routes` the same work after the plan. Field names unchanged; `counts` takes the whole step but the plan's own
+  time, so the fields still cover the build. Laplace's `FmmBuildTimings`: `plan` still holds the cost model and the
+  crossovers (timed apart and added, after the self-review), `cut` is exactly zero without the cut (before, the
+  elapsed time of a skipped branch).
 - Docs: the module docs of `fmm`, `pipeline`, `helmholtz::fmm` ("Build") and `build.rs`'s step list,
   `tetraleaf-exec/CLAUDE.md` (the map line of `pipeline.rs`).
 - No public item added or removed, no convention, no dependency, no `tetraleaf-plan` interface change.
@@ -148,6 +151,10 @@ None for CHA.7e1 (build-time only; no D9 runs, the user at the plan, 2026-12-11:
   `with_node_signatures` reads the final plan, not the points.
 
 ### Results (2026-12-12, the M6, `tbetcke/h-cha-7e1` at ed138ec2)
+Self-review (a subagent, the plan, proposal §2, the branch): no blocking finding; seven notes, of which the timings'
+gaps (Laplace's cost model out of `plan`, Helmholtz's span after the plan step in no field) and a doc of
+`PointCounts`' keys were fixed, then `cargo test -p tetraleaf-exec` at opt-level 1 (272 passed) and `mpi_exec`,
+`invariance`, `helmholtz_fmm`, `helmholtz_near` at 2 ranks passed again; the rest are listed here.
 Raw outputs: `~/projects/fmm-archive/m6/cha-7e1/` (outside the repository).
 
 **Laplace bit for bit `main`'s.**
@@ -181,6 +188,10 @@ Raw outputs: `~/projects/fmm-archive/m6/cha-7e1/` (outside the repository).
 - D2: the routes right after the plan step, not after `replan_after`.
 - D3: `HelmholtzPlan::block_weights` is `unreachable!` (never called with the cut off), not absent.
 - D4: the build timings' contents moved as listed.
+- The Helmholtz build now counts by key on every build, before `Redistribution::with_index`: a point outside the
+  octree would panic in `leaf_point_counts`' `owner_rank` where `with_index` returned an agreed `InvalidKey`. Not
+  reachable (`pipeline::domain` keeps only points strictly inside the domain; Laplace has counted this way since
+  Phase 6). Errors of `levels` and `near_prices` can now come before a routes error; all are agreed.
 - D5: a probe of partitions, `recut` and output hashes in place of the `scaling` example's checksums.
 - D6: the Helmholtz checksums against `main` at 1 and 2 ranks, not 4.
 
