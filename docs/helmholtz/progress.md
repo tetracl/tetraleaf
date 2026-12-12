@@ -7834,3 +7834,44 @@ request, using this template:
 - Laplace: no code on its paths; `CONVENTION_VERSION` 5 rebuilds the cached tables, as every bump has; the Laplace
   fixtures' headers only (each generator's `--check` byte-identical or every value equal).
 - Follow-ups: CH9.0b (the host FMM's dipoles; FMM3D's dipole sign there).
+
+## 2026-12-12: CH0.8b S8: workload census, final pass
+- Done:
+  - `spikes/census/src/library.rs` builds each case with `HelmholtzFmmBuilder` under its every default and never
+    evaluates it. It reads the degree, M2L, regime and diagonal classes per level, `level_memory`, `level_counts`,
+    the four table families, the waves buffer and the replicated top, and counts V by class with the first pass's
+    `Census` on the library's plan.
+  - `examples/final_pass.rs` (`sweep`, `waves`, `probe`, `report`) ran W1–W4 at 10⁻³ to 10⁻⁸ on the default trees
+    and on the first pass's c1-n128 tree. AVX-512 and AVX2 ran on Kathleen (job 690859, node-c11a-018, 1 × 40), and
+    NEON on the M6 for N ≤ 10⁶.
+  - The report, `spikes/census/SPIKE_REPORT.md` Part 2, with the tables in `spikes/census/results/final-*.md`.
+  - Findings, under the defaults:
+    - W1's far field runs the diagonal form on every level with V pairs (kD ≥ 50, 10⁻³–10⁻⁶), and §7's low-frequency
+      M2L is now P2P on 1.2–2.5 λ leaves. M2L at kD = 500 and 10⁻⁶ is 21.6·10⁹ against §7's 164.
+    - Signatures peak at 4.89 GiB, and at 1.70 GiB on the under-resolved W3 (the first pass had 42).
+    - The waves buffer is sized for levels whose V pairs the near rule moved to P2P (3.1–8 GiB).
+    - N_φ runs from 36 to 1,000.
+    - No H leaf level sits below k a = 3.38.
+    - The degrees and held boxes equal CH8.1a's per level.
+- Tests: `spikes/census/tests/final_pass.rs`, one MPI test at one rank on the M6:
+  - the library's tree at the first pass's settings equals the first pass's counts per level;
+  - the census equals `level_counts` and the stores;
+  - the degrees equal `DegreeRule::CALIBRATED` except on raised wave levels;
+  - the signatures hold 2(2p + 1) N_φ values;
+  - §7's units.
+- Checks, all on the M6, all pass:
+  - in `spikes/`, `cargo clippy -p tetraleaf-spike-census --all-targets -- -D warnings` and
+    `cargo test -p tetraleaf-spike-census --release` (census 6, final_pass 1, ported_workloads 1);
+  - `rustfmt --edition 2024 --check` on the new files, and the root's `cargo fmt --all -- --check`.
+
+  The spikes workspace is outside CI and the root's checks. No root crate changed, so `/verify`'s workspace checks
+  were not run. No timed run: the census reads no clock.
+- Decisions: questions for sign-off (report §2.11):
+  1. Replace proposal §7's tables with the census's numbers (§2.2).
+  2. Amend CH0.5's N_φ range from 256–2048 to 64–1024.
+  3. Add CH8.5 off the list.
+- Laplace: not touched.
+- Follow-ups:
+  - CH8.5, the waves buffer for the levels with V pairs (roadmap, H8, off the list).
+  - CH0.5's range (question 2).
+  - Seven diagonal levels at 10⁻⁸ run p = 32 against a calibrated 29; the report records it unexamined (§2.4).

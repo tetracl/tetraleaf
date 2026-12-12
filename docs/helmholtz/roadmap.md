@@ -312,11 +312,9 @@ D7, D10, D11, D12) put to the user.
   *Sign-off:* D3. Report `spikes/diagonal/SPIKE_REPORT.md` (results `spikes/diagonal/results/`;
   the raw rows archived in `~/projects/fmm-archive/locust/runs/ch0-6/`). Signed off
   2026-11-06 (questions 1–7 as recommended): D3, the proposal's §3.5 and §3.6 amended.
-- [ ] **CH0.8b S8: workload census, final pass.** *Done when:* the first pass repeated with
-  the calibrated p of CH3.3 (`DegreeRule::CALIBRATED`, not S7's p, on the low-frequency
-  levels; amended at H3.G, proposal §7) and S6's constants, counting the exponential M2L's
-  waves buffer and the raised stores of its levels below 10⁻⁶ (amended at H6.G, proposal §7);
-  its numbers replace §7's. *Needs:* CH0.8a, CH0.6, CH0.7, D1.
+- [x] **CH0.8b S8: workload census, final pass.** Report: `spikes/census/SPIKE_REPORT.md` Part 2; record
+  `docs/helmholtz/tasks/CH0.8b.md`. The library's builder under its defaults (AVX-512, AVX2 on Kathleen, NEON on the M6):
+  W1's far field all diagonal at kD ≥ 50, signatures ≤ 4.9 GiB, N_φ 36–1,000, no H leaf below k a = 3.38.
 - [x] **CH0.9 S9: FFT plans, bits and host timing.** Report: `spikes/fft-plans/SPIKE_REPORT.md`
   (raw `spikes/fft-plans/results/`). Per-box FFTW and rustfft plans keep a box's bits on the M6,
   locust and Kathleen; fingerprints agree across two Kathleen nodes (job 672796); §6.7's layout
@@ -1362,7 +1360,13 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   `check_diagonal_store` at k doubled rebuilt level 4's 16 parts on rank 1 of 2 (M6). *Done when:* the reuse of a sweep
   under per node measured (parts built and taken, the build's seconds) on W1 over kD = 250, 500, 1000 at 40 × 1 against per
   rank, and either an assignment that keeps a part's owner across k or the reason it is not worth one. *Needs:* none.
-- [ ] **H8.G Gate.** `/milestone-gate H8`. *Needs:* every task above but CH8.3 and CH8.4. One gate run with HR.G and H0.G (the plan to H9.G, decision 10).
+- [ ] **CH8.5 The waves buffer for the levels with V pairs.** Added at CH0.8b (its report §2.5), off the priority list and
+  not in H8.G's *Needs*. Under the defaults `VNear::CostModel` may move every V pair of a level with waves to P2P, and the
+  buffer is still sized for that level: 3.1 and 8 GiB at one rank on W1 at kD = 500 and 1000 at 10⁻⁸, 3.85 GiB on W3 at
+  10⁶ points and kD = 500. *Done when:* the waves buffer and the waves tables sized and built only for the levels that keep
+  V pairs after the near rules, the outputs bit for bit, and the node's Pss on W1 at kD = 1000, 10⁻⁸ measured before and
+  after (or the reason the pages were never resident). *Needs:* none.
+- [ ] **H8.G Gate.** `/milestone-gate H8`. *Needs:* every task above but CH8.3, CH8.4 and CH8.5. One gate run with HR.G and H0.G (the plan to H9.G, decision 10).
 
 ## H9: The final comparison with FMM3D
 
