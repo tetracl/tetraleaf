@@ -1239,19 +1239,19 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   checked with `work_cut` on; the replans after the cut (V after the plan, Yukawa's Chosen) are not reweighed.
   Split on 2026-12-12 into CH8.1a–c (the user: "a measure, b cap, c weights (Recommended)"): the Helmholtz replicated
   top was never measured, and `TopExchange`'s cap (4,096 boxes, sized for Laplace at p = 8) is in `tetraleaf-plan`.
-  - [x] **CH8.1a The replicated top and the held stores measured.** `HelmholtzFmm::level_memory`, the harness's `--top`;
-    Kathleen 1–4 nodes, locust 72 × 1: R binds on every run (20–43 % of a node's peak Pss), the ghosts' locals 40–50 % of
-    the stores, signatures 7.8–8.0× multipoles. Report `tetraleaf-validate/results/helmholtz-ch8-1a.md`; record
-    `docs/helmholtz/tasks/CH8.1a.md`. *Sign-off:* the cap, the ghosts' locals, the exchange (PR questions 1–3).
-  - [ ] **CH8.1b The byte cap.** *Done when:* `TopExchange` capped in bytes as well as boxes (an option of
-    `tetraleaf-plan`; Laplace's evaluator keeps 4,096 boxes and no byte cap, its outputs bit for bit), the Helmholtz
-    build passing CH8.1a's signed-off cap, counted per node with the tables; every Helmholtz output the one-rank FMM's
-    bits at 1–4 ranks (CI) and 2 × 40 on Kathleen; memory per rank and per node measured against CH8.1a's on the same
-    runs. *Needs:* CH8.1a. *Machines:* Kathleen. *Sign-off:* the plan (constraint 1, `tetraleaf-plan`'s interface).
-  - [ ] **CH8.1c The cut's weights with the top tree.** *Done when:* the work-weighted cut's weights hold the `Global`
-    boxes' rows and M2L's per-call term, or the report gives the reason they are left out; the replans after the cut
-    (V after the plan, Yukawa's Chosen) reweighed or the reason; every output bit for bit (CHA.7e2's Also). *Needs:*
-    CH8.1b. *Machines:* Kathleen.
+- [x] **CH8.1a The replicated top and the held stores measured.** `HelmholtzFmm::level_memory`, the harness's `--top`;
+  Kathleen 1–4 nodes, locust 72 × 1: R binds on every run (20–43 % of a node's peak Pss), the ghosts' locals 40–50 % of
+  the stores, signatures 7.8–8.0× multipoles. Report `tetraleaf-validate/results/helmholtz-ch8-1a.md`; record
+  `docs/helmholtz/tasks/CH8.1a.md`. *Sign-off:* the cap, the ghosts' locals, the exchange (PR questions 1–3).
+- [ ] **CH8.1b The byte cap.** *Done when:* `TopExchange` capped in bytes as well as boxes (an option of
+  `tetraleaf-plan`; Laplace's evaluator keeps 4,096 boxes and no byte cap, its outputs bit for bit), the Helmholtz
+  build passing CH8.1a's signed-off cap, counted per node with the tables; every Helmholtz output the one-rank FMM's
+  bits at 1–4 ranks (CI) and 2 × 40 on Kathleen; memory per rank and per node measured against CH8.1a's on the same
+  runs. *Needs:* CH8.1a. *Machines:* Kathleen. *Sign-off:* the plan (constraint 1, `tetraleaf-plan`'s interface).
+- [ ] **CH8.1c The cut's weights with the top tree.** *Done when:* the work-weighted cut's weights hold the `Global`
+  boxes' rows and M2L's per-call term, or the report gives the reason they are left out; the replans after the cut
+  (V after the plan, Yukawa's Chosen) reweighed or the reason; every output bit for bit (CHA.7e2's Also). *Needs:*
+  CH8.1b. *Machines:* Kathleen.
 - [ ] **CH8.2 Kathleen scaling at kD of a few hundred.** *Done when:* efficiency and memory
   reported as in Phase 5S, at most 4 nodes per job. *Needs:* CH8.1. *Machines:* Kathleen. Also (CHA.7b): the exchanges'
   traffic reported (`HelmholtzFmm::exchange_traffic`), with a harness `--routing` to set the multipole routing. Also
