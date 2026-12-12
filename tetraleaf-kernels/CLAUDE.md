@@ -103,7 +103,7 @@ runs in `tetraleaf-exec` and CH7.5c measures).
   subnormals flush for d_t = 0 or |d_t| r ≥ 2⁻⁹⁶. P2M and P2L with dipoles take comptime flags
   in the existing kernels (the charge path's operations unchanged): the harmonics to degree
   p (P2L: p + 1), the gradient `ladder`, contracted per slot as `tetraleaf_ref::leaf::
-  {p2m_dipoles, p2l_dipoles}` (`directional`, `stage_dipole`; the CPU layout stages and then adds, Helmholtz CH7.5f), each entry's
+  {p2m_dipoles, p2l_dipoles}` (`directional`, `stage_dipole`; on the CPU runtime the CPU layout stages them and adds in a run-time loop, Helmholtz CH7.5f), each entry's
   charges before its moments; P2L takes d̂ · 2^(l_t − l_s). Tests (`tests/kernels/p2p/
   dipoles.rs`, `tests/kernels/leaf/dipoles.rs`): pair terms, sums against
   `direct_sum_dipoles`, coincident pairs and domain ends with moments, P2M and P2L against
