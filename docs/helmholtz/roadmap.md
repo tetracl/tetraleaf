@@ -7,13 +7,13 @@ Progress is logged in `docs/helmholtz/progress.md`; each task's plan is
 `docs/helmholtz/tasks/<ID>.md`; each milestone's gate report is
 `docs/helmholtz/gates/<milestone>.md`.
 
-Status (2026-12-11, CHA.7d3): **H1, H2, H3, H4, H5 and H6 closed** (`docs/helmholtz/gates/H1.md`,
+Status (2026-12-12, CHA.7e1): **H1, H2, H3, H4, H5 and H6 closed** (`docs/helmholtz/gates/H1.md`,
 2026-11-19; `gates/H2.md`, 2026-12-04; `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H5.md`,
 2026-12-08, review `docs/reviews/2026-12-08-H5.md`; `gates/H6.md`, 2026-11-12). H8 (item 21) under way: CH8.0 done as
-CH8.0a–d, CHA.7b, CHA.7c, CHA.7d1, CHA.7d2 and CHA.7d3 (the cost model's forms refitted, AVX2 its own class: AVX-512 and
-AVX2 at 40 × 1 within 4–8 % per rank held out (one launch 10.9 %), NEON 13–17 %, Dense 9–24 %, 2 × 40 13–19 %; signed off "Q1-3 as recommended"). Next:
-CHA.7e, CH8.1, CH8.2, H8.G; then H7 (item 22). CHA.7d4 (Yukawa's constants) and CHA.7d5 (NEON's small diagonal levels) off
-the list.
+CH8.0a–d, CHA.7b, CHA.7c, CHA.7d1–d3 and CHA.7e1 (the counts, the plan and the work-weighted cut in
+`pipeline::cut_plan` under both builders; the Helmholtz counts before the routes; every output bit for bit `main`'s).
+Next: CHA.7e2 (the Helmholtz work-weighted cut, Kathleen and locust), CH8.1, CH8.2, H8.G; then H7 (item 22). CHA.7d4
+(Yukawa's constants) and CHA.7d5 (NEON's small diagonal levels) off the list.
 Eight H4 tasks stay open off the list, and so do CH4.9c, CH8.3, CH8.4, CH6.1i, CH2.3e, CH2.3g, CH2.3h, CH2.1d3d and CH2.1d3c3. The project was renamed tetraleaf on 2026-11-21. HR, H0, H7, H8
 and H9 are open; of H0, CH0.4, CH0.6 and CH0.9
 are done, of H7, CH7.5a–c, and of H8, CH8.0 (CH8.0a–d). The history of this line until H6.G is in
@@ -1458,13 +1458,10 @@ item is removed only where the task names it.
   still has to add listed. *Needs:* CHA.7d2, CHA.7d3 (PR #329's question 2, signed off 2026-12-11).
   *Machines:* Kathleen, locust. *Sign-off:* the default. Split on 2026-12-11 into CHA.7e1 and CHA.7e2 (the user:
   "e1/e2 as proposed (Recommended)").
-- [ ] **CHA.7e1 The shared cut steps; the Helmholtz counts before the routes.** In `pipeline`: the counts before the
-  points move, the plan, the second cut and its plan, behind a crate-private trait both builders implement;
-  `FmmBuilder::build` on it; the Helmholtz build's counts by `cost::leaf_point_counts` before the routes, its plan on
-  the octree before the points move, the routes on the final plan's index, no cut yet. *Done when:* Laplace bit for bit
-  (the MPI list at 2, 4, 8, `invariance`, checksums against `main`), no D9 runs (the user, 2026-12-11: "No D9 runs
-  (Recommended)"); every Helmholtz output bit for bit `main`'s and the one-rank FMM's (the Helmholtz executables at 1, 2,
-  4, 6 ranks, the harness's checksums against `main`). *Needs:* none. *Machines:* none.
+- [x] **CHA.7e1 The shared cut steps; the Helmholtz counts before the routes.** `pipeline::cut_plan` (`PointCounts`,
+  the trait `CutPlan`) under both builders; the Helmholtz counts by key before the routes, the routes after the plan;
+  Laplace and Helmholtz bit for bit `main`'s and one rank's, no D9 runs (the user: "No D9 runs (Recommended)"). Record
+  `docs/helmholtz/tasks/CHA.7e1.md`.
 - [ ] **CHA.7e2 `HelmholtzFmmBuilder::work_cut` with CHA.7d's model.** The block weights per level and kind (the level
   costs from the unbuilt operator's `planned_m2l` and the class's `HelmholtzCosts`, agreed), `Octree::repartition` with
   Laplace's least gain, the plan and its rules on the recut octree; `HelmholtzFmm::work_cut`, `recut`. *Done when:* every

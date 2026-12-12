@@ -7710,3 +7710,27 @@ request, using this template:
   CHA.7e's input with its deviations stated; CHA.7d5 off the list; Dense and 2 × 40 the model's stated limits).
 - Laplace: not touched (`cost.rs`, `LevelCounts` and every Laplace path unchanged); no D9 runs.
 - Follow-ups: CHA.7d5 (NEON's small diagonal levels), off the list; CHA.7e next.
+
+## 2026-12-12: CHA.7e1 The shared cut steps; the Helmholtz counts before the routes
+- Done: CHA.7e split into CHA.7e1 and CHA.7e2 (the user: "e1/e2 as proposed (Recommended)"). In `pipeline`:
+  `PointCounts` (the counts by key before the points move, once per cut), the crate-private trait `CutPlan` (the plan
+  of an octree; the weights of its blocks) and `cut_plan` (the plan, the work-weighted cut where on, the plan again on
+  a recut). `FmmBuilder::build` on it (`LaplacePlan`: `near_plan` and `cost::block_weights` unchanged);
+  `cost::leaf_point_counts` on a `BoxIndex`. The Helmholtz build on it with the cut off (`HelmholtzPlan`): the counts
+  by key before the routes, `levels`, `box_counts`, `near_prices`, `plan_shapes` and `yukawa_chosen` on them, the
+  routes after the plan on its index. Record `docs/helmholtz/tasks/CHA.7e1.md`.
+- Tests: no new test (a reorder at build time); the bits checked: `mpi_exec` at 2, 4, 8, `invariance` and
+  `mpi_threading` at 2, 4; the Helmholtz executables and `helmholtz_node` at 1, 2, 4, 6; against `main`, a probe of
+  the Laplace partitions, `recut` and output hashes (24,000 points, near rule and cut on and off, 1, 2, 4 ranks: 28
+  lines equal) and `cha-7a2-runs.sh`'s Helmholtz checksums at 1 and 2 ranks (16 of 16 outputs equal, 20,240 cells);
+  a mutation (targets' counts for the sources') fails `helmholtz_fmm` and `helmholtz_near`.
+- Checks: the M6: fmt; Clippy default, `--examples`, workspace all targets, `rustfft` (exec, validate); docs `-D warnings`;
+  `cpu` check of validate and bench, `cuda` of exec; `cargo test` and `--workspace` at opt-level 1 (1,631 and 1,675
+  passed); the MPI list at 2 and 4 (34 of 34); after the self-review's fixes `cargo test -p tetraleaf-exec` (272
+  passed) and four executables at 2. Pending: `multi_rank` (ignored, release) at 2 and 8 (the first attempt cut at
+  57, 47, 42 of 70 rows by its 30-minute limit, no difference). Self-review by a subagent: no blocking finding; the
+  timings' gaps and one doc fixed.
+- Decisions: the split and "No D9 runs (Recommended)" (the user, 2026-12-11); no question for sign-off.
+- Laplace: bit for bit `main`'s (the probe, `mpi_exec`, `invariance`); build timings as before but `cut` exactly 0
+  without the cut; no D9 runs (the user).
+- Follow-ups: CHA.7e2 (the Helmholtz work-weighted cut; `HelmholtzPlan::block_weights` and the recut's rules).
