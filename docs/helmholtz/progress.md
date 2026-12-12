@@ -7904,7 +7904,7 @@ request, using this template:
   machine run, nothing timed. Self-review (subagent): no implementation bug; its two blocking test items (the raise
   check's level asserted, the plan's bounds annotated) and five nits taken, the core executable rerun at 1, 2 and 4
   ranks.
-- Decisions: none signed off; #<PR>'s question 1 (CH9.0c, a SIMD dipole P2P, off the list).
+- Decisions: none signed off; #340's question 1 (CH9.0c, a SIMD dipole P2P, off the list).
 - Laplace: not touched (`SourceType` and `SettingsError::SourcesWithVectors` reused as they are; no Laplace file in the
   diff).
 - Follow-ups: CH9.0b2 (W1 and W3, FMM3D's dipoles; the degree question if a case misses ε); CH9.0c (question 1); the
