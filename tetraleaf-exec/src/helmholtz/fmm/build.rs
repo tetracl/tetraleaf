@@ -1,25 +1,31 @@
 //! The steps of [`HelmholtzFmmBuilder::build`] (Helmholtz CHA.7a2; review 2026-11-24, L1), in the
-//! order `build` runs them, each the statements of the step as `build` held them until CHA.7a2:
+//! order `build` runs them, each the statements of the step as `build` held them until CHA.7a2
+//! (reordered at CHA.7e1, which counts the points before they move and routes them after the plan):
 //!
 //! 1. [`agree_settings`](HelmholtzFmmBuilder::agree_settings): steps 1 and 2 of the module
 //!    documentation ("Build"), the settings, the pool, the points' checks and the supplied domain
 //!    agreed, the node split, the points at all, the ranks per node and the points per leaf;
-//! 2. [`tree`](HelmholtzFmmBuilder::tree): step 4, the octree with the leaf rule and its index;
-//! 3. [`routes`](HelmholtzFmmBuilder::routes): steps 5 and 6, the points to their owners;
-//! 4. [`levels`](HelmholtzFmmBuilder::levels): step 7 before the plan, the largest leaf, the
-//!    degrees and the M2L's agreed settings, the levels with waves and their degrees;
-//! 5. [`near_prices`](HelmholtzFmmBuilder::near_prices): the points per box and the near rules'
-//!    crossovers before the plan;
-//! 6. [`first_plan`](HelmholtzFmmBuilder::first_plan): the plan, once, on the index
-//!    ([`plan_on`], which the two later plans also use);
-//! 7. [`plan_shapes`](HelmholtzFmmBuilder::plan_shapes): what the operator reads from the plan;
-//! 8. [`operator`](HelmholtzFmmBuilder::operator): the operator with its settings, unbuilt;
-//! 9. [`yukawa_chosen`](HelmholtzFmmBuilder::yukawa_chosen): [`YukawaVPrice::Chosen`]'s second
+//! 2. [`tree`](HelmholtzFmmBuilder::tree): step 4, the octree with the leaf rule;
+//! 3. [`HelmholtzPlan`], through [`pipeline::cut_plan`] (Helmholtz CHA.7e1: the steps Laplace's
+//!    build runs, before any point moves): the octree's index, the points per local leaf counted
+//!    where they are, then
+//!    - [`levels`](HelmholtzFmmBuilder::levels): step 7 before the plan, the largest leaf, the
+//!      degrees and the M2L's agreed settings, the levels with waves and their degrees;
+//!    - [`box_counts`](HelmholtzFmmBuilder::box_counts) and
+//!      [`near_prices`](HelmholtzFmmBuilder::near_prices): the points per box and the near rules'
+//!      crossovers before the plan;
+//!    - [`first_plan`](HelmholtzFmmBuilder::first_plan): the plan, once, on the index
+//!      ([`plan_on`], which the two later plans also use);
+//! 4. [`routes`](HelmholtzFmmBuilder::routes): steps 5 and 6, the points to their owners, on the
+//!    plan's local leaves (before the plan until CHA.7e1);
+//! 5. [`plan_shapes`](HelmholtzFmmBuilder::plan_shapes): what the operator reads from the plan;
+//! 6. [`operator`](HelmholtzFmmBuilder::operator): the operator with its settings, unbuilt;
+//! 7. [`yukawa_chosen`](HelmholtzFmmBuilder::yukawa_chosen): [`YukawaVPrice::Chosen`]'s second
 //!    plan;
-//! 10. [`tables`](HelmholtzFmmBuilder::tables): the f64 range, the tables and the φ step's
-//!     agreement;
-//! 11. [`replan_after`](HelmholtzFmmBuilder::replan_after): the V rule after the plan and its
-//!     second plan.
+//! 8. [`tables`](HelmholtzFmmBuilder::tables): the f64 range, the tables and the φ step's
+//!    agreement;
+//! 9. [`replan_after`](HelmholtzFmmBuilder::replan_after): the V rule after the plan and its
+//!    second plan.
 //!
 //! `build` runs them, reads the clock between them, and builds the evaluator, the coordinates and
 //! the [`HelmholtzFmm`](super::HelmholtzFmm). Every collective of a step runs on every rank in
@@ -27,7 +33,9 @@
 //! are agreed), and a step returns an error where `build` returned it.
 
 use std::cell::Cell;
+use std::marker::PhantomData;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use mpi::collective::SystemOperation;
 use mpi::datatype::Equivalence;
@@ -63,7 +71,9 @@ use crate::geometry::{Domain, radius};
 use crate::helmholtz::near::{PlanBuffers, leaf_v_shapes, v_group, v_rule};
 use crate::helmholtz::operator::{WaveSettings, level_wave_count, wave_levels};
 use crate::operator::{Isa, P2pChoice, SimdScalar};
-use crate::pipeline::{self, OwnedCoordinates, Points, agree, check_finite};
+use crate::pipeline::{
+    self, CutPlan, LeafPoints, OwnedCoordinates, PointCounts, Points, agree, check_finite,
+};
 
 /// The V rule's cache of a parent's leaf mask and target count ([`v_group`]).
 type ParentCache = Cell<Option<(MortonKey, u8, Option<usize>)>>;
@@ -248,6 +258,93 @@ pub(super) fn plan_on<C: CommunicatorCollectives>(
         empty_boxes: counts.filter(|_| empty_boxes),
     };
     Plan::with_rules_on(octree, index, &rules).map_err(FmmError::Plan)
+}
+
+/// The plan of the Helmholtz build (Helmholtz CHA.7e1, [`pipeline::cut_plan`]): on the first
+/// call the octree's box index, the points per leaf (counted before they move), the degrees
+/// and the M2L's agreed settings ([`levels`](HelmholtzFmmBuilder::levels)), the boxes' counts
+/// and the near rules' prices ([`near_prices`](HelmholtzFmmBuilder::near_prices)), then the
+/// plan once on the index ([`first_plan`](HelmholtzFmmBuilder::first_plan)). The levels and the
+/// prices are agreed over the ranks, so a later call (the octree of another cut) keeps them and
+/// counts the boxes of the new cut.
+pub(super) struct HelmholtzPlan<'b, T> {
+    /// The builder.
+    pub(super) builder: &'b HelmholtzFmmBuilder,
+    /// Steps 1 and 2's agreed values.
+    pub(super) agreed: &'b Agreed,
+    /// The densities.
+    pub(super) densities: &'b Densities,
+    /// The domain.
+    pub(super) domain: &'b Domain,
+    /// The levels and the near rules' prices, once planned.
+    pub(super) rules: Option<(Levels, NearPrices)>,
+    /// The wall time of the counts, the levels and the prices.
+    pub(super) counts_time: Duration,
+    /// The wall time of the plans.
+    pub(super) plan_time: Duration,
+    /// The operator's precision, which the levels read.
+    pub(super) precision: PhantomData<T>,
+}
+
+impl<'o, T, C> CutPlan<'o, C> for HelmholtzPlan<'_, T>
+where
+    T: SimdScalar,
+    C: CommunicatorCollectives,
+{
+    type Error = HelmholtzFmmError;
+
+    fn plan(
+        &mut self,
+        octree: &Octree<'o, C>,
+        counts: &mut PointCounts<'_>,
+        comm: &C,
+    ) -> Result<Plan, HelmholtzFmmError> {
+        let (builder, agreed) = (self.builder, self.agreed);
+        let start = Instant::now();
+        let index = BoxIndex::of_octree(octree).map_err(FmmError::Plan)?;
+        let points = counts.get(octree, &index, comm);
+        let (levels, near) = match self.rules.take() {
+            None => {
+                let nlevels = index.nlevels();
+                let levels = builder.levels::<T, C>(
+                    points,
+                    self.densities,
+                    self.domain,
+                    nlevels,
+                    agreed,
+                    comm,
+                )?;
+                let boxes = builder.box_counts((octree, &index), points)?;
+                let near = builder.near_prices(octree, boxes, &levels, agreed, comm)?;
+                (levels, near)
+            }
+            Some((levels, near)) => {
+                let counts = builder.box_counts((octree, &index), points)?;
+                let near = NearPrices {
+                    counts,
+                    parent: Cell::new(None),
+                    ..near
+                };
+                (levels, near)
+            }
+        };
+        self.counts_time += start.elapsed();
+        let start = Instant::now();
+        let plan = builder.first_plan(octree, index, &levels, &near)?;
+        self.plan_time += start.elapsed();
+        self.rules = Some((levels, near));
+        Ok(plan)
+    }
+
+    fn block_weights(
+        &mut self,
+        _octree: &Octree<'o, C>,
+        _plan: &Plan,
+        _counts: &LeafPoints,
+        _comm: &C,
+    ) -> Result<Vec<f64>, HelmholtzFmmError> {
+        unreachable!("the Helmholtz build runs no work-weighted cut until Helmholtz CHA.7e2")
+    }
 }
 
 impl Levels {
@@ -438,15 +535,15 @@ impl HelmholtzFmmBuilder {
         })
     }
 
-    /// Step 4: the leaf key of every point (sources, then targets), the octree with the leaf
-    /// rule, and its box index, which the first plan takes.
+    /// Step 4: the leaf key of every point (sources, then targets) and the octree with the leaf
+    /// rule.
     pub(super) fn tree<'o, C: CommunicatorCollectives>(
         &self,
         coordinates: &[f64],
         domain: &Domain,
         max_points_per_leaf: usize,
         comm: &'o C,
-    ) -> Result<(Vec<MortonKey>, Tree<'o, C>, BoxIndex), HelmholtzFmmError> {
+    ) -> (Vec<MortonKey>, Tree<'o, C>) {
         let leaf_level = min_leaf_level(&self.k, domain, self.c_leaf);
         let options = OctreeOptions::new()
             .with_max_level(self.max_level)
@@ -454,13 +551,14 @@ impl HelmholtzFmmBuilder {
             .with_ghost_children(true)
             .with_min_leaf_level(leaf_level);
         let (keys, octree) = pipeline::octree(coordinates, domain, options, comm);
-        let index = BoxIndex::of_octree(&octree).map_err(FmmError::Plan)?;
-        Ok((keys, Tree { leaf_level, octree }, index))
+        (keys, Tree { leaf_level, octree })
     }
 
-    /// Steps 5 and 6: the points to their owners, routed on the index's local leaves. Three
-    /// coordinates per point move now, and on every evaluation c m strengths per source and
-    /// the output values per target. The keys and the coordinates go once routed.
+    /// Steps 5 and 6: the points to their owners, routed on the local leaves of `index`, the
+    /// first plan's (every plan of the octree has its local leaves; Helmholtz CHA.7e1: after
+    /// the plan, as in Laplace's build). Three coordinates per point move now, and on every
+    /// evaluation c m strengths per source and the output values per target. The keys and the
+    /// coordinates go once routed.
     pub(super) fn routes<C: CommunicatorCollectives>(
         &self,
         densities: &Densities,
@@ -487,10 +585,11 @@ impl HelmholtzFmmBuilder {
 
     /// Step 7's first part, before the plan (Helmholtz CH4.0d2): the degrees and the M2L's
     /// agreed settings, which the V rule reads. The largest number of sources in a leaf, over
-    /// every rank, sizes P2P's scratch.
+    /// every rank, sizes P2P's scratch; `counts` are the points of every local leaf, counted
+    /// before they move (Helmholtz CHA.7e1).
     pub(super) fn levels<T: SimdScalar, C: CommunicatorCollectives>(
         &self,
-        points: &Points,
+        (sources, _): &LeafPoints,
         densities: &Densities,
         domain: &Domain,
         nlevels: usize,
@@ -498,13 +597,7 @@ impl HelmholtzFmmBuilder {
         comm: &C,
     ) -> Result<Levels, HelmholtzFmmError> {
         let isa = agreed.isa;
-        let local = points
-            .source_leaves
-            .counts
-            .iter()
-            .copied()
-            .max()
-            .unwrap_or(0);
+        let local = sources.iter().copied().max().unwrap_or(0);
         let mut max_leaf_points = 0usize;
         comm.all_reduce_into(&local, &mut max_leaf_points, SystemOperation::max());
         let mut degrees = agree(
@@ -611,35 +704,38 @@ impl HelmholtzFmmBuilder {
         })
     }
 
-    /// The near rules' prices before the plan: every box's subtree counts (an exchange), the W
-    /// and X crossovers and the V crossovers, each agreed over the ranks, with the raised
-    /// levels' per-box price under `PerBox`.
+    /// Every box's subtree counts, where a rule reads them (the empty-box rule, the near rules):
+    /// an exchange of the points per local leaf `counts` of `index`, a box index of `octree`.
+    pub(super) fn box_counts<C: CommunicatorCollectives>(
+        &self,
+        (octree, index): (&Octree<'_, C>, &BoxIndex),
+        (sources, targets): &LeafPoints,
+    ) -> Result<Option<LeafCounts>, HelmholtzFmmError> {
+        // The plan with the empty-box rule and the V pairs' near rule (Helmholtz CH4.0d2) from
+        // the points per local leaf, counted before they move (Helmholtz CHA.7e1). Every plan
+        // of the octree has the index's local leaves, so the counts, the routes and the leaf
+        // ranges hold for it.
+        if self.empty_boxes || self.near_v != VNear::Off || self.near_wx != WxNear::Off {
+            let counts = LeafCounts::exchange_with_boxes(octree, index, sources, targets)
+                .map_err(|error| FmmError::Evaluator(EvaluatorError::Exchange(error)))?;
+            Ok(Some(counts))
+        } else {
+            Ok(None)
+        }
+    }
+
+    /// The near rules' prices before the plan, from every box's subtree counts `counts`
+    /// ([`box_counts`](Self::box_counts)): the W and X crossovers and the V crossovers, each
+    /// agreed over the ranks, with the raised levels' per-box price under `PerBox`.
     pub(super) fn near_prices<C: CommunicatorCollectives>(
         &self,
-        (tree, index): (&Tree<'_, C>, &BoxIndex),
-        points: &Points,
+        octree: &Octree<'_, C>,
+        counts: Option<LeafCounts>,
         levels: &Levels,
         agreed: &Agreed,
         comm: &C,
     ) -> Result<NearPrices, HelmholtzFmmError> {
         let (isa, degrees, waves) = (agreed.isa, &levels.degrees, &levels.waves);
-        // The plan, once, on the index: with the empty-box rule and the V pairs' near rule
-        // (Helmholtz CH4.0d2) from the routes' points per local leaf. Every plan of the
-        // octree has the index's local leaves, so the routes and the leaf ranges hold for it.
-        let counts = if self.empty_boxes || self.near_v != VNear::Off || self.near_wx != WxNear::Off
-        {
-            Some(
-                LeafCounts::exchange_with_boxes(
-                    &tree.octree,
-                    index,
-                    &points.source_leaves.counts,
-                    &points.target_leaves.counts,
-                )
-                .map_err(|error| FmmError::Evaluator(EvaluatorError::Exchange(error)))?,
-            )
-        } else {
-            None
-        };
         // The W and X crossovers of each level (Helmholtz CH4.0d3), by the finer leaf's
         // level: named, or the cost model's at the level's degree; agreed over the ranks.
         // The near rules' cost model: named, or the machine class's for k's kind.
@@ -724,7 +820,7 @@ impl HelmholtzFmmBuilder {
         // every rank takes part (constraints 2 and 9).
         let raised_v_shapes = if raised_levels.contains(&true) {
             let local = leaf_v_shapes(
-                tree.octree.all_keys(),
+                octree.all_keys(),
                 counts.as_ref(),
                 self.empty_boxes,
                 &raised_levels,
@@ -812,7 +908,7 @@ impl HelmholtzFmmBuilder {
     pub(super) fn plan_shapes<C: CommunicatorCollectives>(
         &self,
         plan: &Plan,
-        points: &Points,
+        (sources, targets): &LeafPoints,
         densities: &Densities,
         domain: &Domain,
         agreed: &Agreed,
@@ -898,8 +994,8 @@ impl HelmholtzFmmBuilder {
         // ranks, and the levels pruned from it (Helmholtz CH2.3a): counted on every rank,
         // whatever the setting.
         let leaves = plan.index().leaves();
-        let local = (0..points.source_leaves.counts.len())
-            .filter(|&j| points.source_leaves.counts[j] + points.target_leaves.counts[j] > 0)
+        let local = (0..sources.len())
+            .filter(|&j| sources[j] + targets[j] > 0)
             .map(|j| leaves.level(j) as u64)
             .min()
             .unwrap_or(u64::MAX);
@@ -1027,9 +1123,9 @@ impl HelmholtzFmmBuilder {
         &self,
         operator: HelmholtzOperator<T>,
         plan: Plan,
-        (tree, points, pruned, pool, node): (
+        (tree, (sources, targets), pruned, pool, node): (
             &Tree<'_, C>,
-            &Points,
+            &LeafPoints,
             usize,
             Option<&ThreadPool>,
             Option<&Node>,
@@ -1124,8 +1220,8 @@ impl HelmholtzFmmBuilder {
         // changed elsewhere changes no plan.
         let leaves = plan.index().leaves();
         let mut local = vec![0u8; degrees.len()];
-        for j in 0..points.source_leaves.counts.len() {
-            let occupied = points.source_leaves.counts[j] + points.target_leaves.counts[j] > 0;
+        for j in 0..sources.len() {
+            let occupied = sources[j] + targets[j] > 0;
             if let Some(slot) = local.get_mut(leaves.level(j)).filter(|_| occupied) {
                 *slot = 1;
             }

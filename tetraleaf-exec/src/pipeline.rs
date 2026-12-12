@@ -4,12 +4,16 @@
 //!
 //! - Build: the domain and the points strictly inside it ([`domain`], step 3 of
 //!   [`FmmBuilder::build`](crate::fmm::FmmBuilder::build)); the Morton keys and the
-//!   octree ([`octree`], step 4's first part); the two redistributions, the coordinates
+//!   octree ([`octree`], step 4's first part); before any point moves, the points per leaf
+//!   where they are ([`PointCounts`]), the plan and the work-weighted cut with its second plan
+//!   ([`cut_plan`], step 4's second part, through the builder's [`CutPlan`]: Helmholtz
+//!   CHA.7e1); the two redistributions, the coordinates
 //!   forwarded into leaf order, the leaf ranges, the radii and the output order
 //!   ([`Points::route`], steps 5 and 6); the leaf-scaled coordinates in the evaluator's
 //!   chunks ([`Points::load_coordinates`], step 8). The `fmm` module documentation,
 //!   "Build" and "Several ranks", describes them; the caller adds its own steps between
-//!   them (for `Fmm` the near rule, the work cut, the tables and the device).
+//!   them (for `Fmm` the tables and the device; its near rule and cost model behind
+//!   [`CutPlan`]).
 //! - Evaluation: the charge load into the source chunks ([`load_source_charges`]), the
 //!   packing of several vectors ([`pack_charges`]), the output pass ([`gather_output`]) and
 //!   the unpacking after the backward move ([`unpack_output_many`]), with the agreement of
@@ -21,6 +25,7 @@
 //! with its columns as the vectors (`helmholtz::densities`, "The leaf chunks").
 
 use std::f64::consts::PI;
+use std::time::{Duration, Instant};
 
 use mpi::collective::SystemOperation;
 use mpi::traits::CommunicatorCollectives;
@@ -38,6 +43,7 @@ use tetraleaf_plan::plan::Plan;
 use tetraleaf_plan::redistribute::{Redistribution, RedistributionError};
 use tetraleaf_plan::store::LeafSliceMut;
 
+use crate::cost;
 use crate::fmm::{FmmError, Output, PointSet, SourceType};
 use crate::geometry::{Domain, leaf_coordinates, radius};
 use crate::operator::SimdScalar;
@@ -98,6 +104,168 @@ pub(crate) fn octree<'o, C: CommunicatorCollectives>(
     let keys = points_to_morton(&points, DEEPEST, &domain.physical_box());
     let octree = Octree::new(&keys, options, comm);
     (keys, octree)
+}
+
+/// The source and target points of every local leaf of a cut, in the local leaves' order.
+pub(crate) type LeafPoints = (Vec<usize>, Vec<usize>);
+
+/// The source and target points of every local leaf, counted before the points move
+/// ([`cost::leaf_point_counts`]): the inputs of the near rules and of the work-weighted cut
+/// (Helmholtz CHA.7e1). Taken on demand and kept until the octree's cut changes, so that a
+/// build that reads no count sends none.
+pub(crate) struct PointCounts<'k> {
+    /// The key of every source on the finest level, as [`octree`] gave it (the
+    /// `source_keys` of [`cost::leaf_point_counts`]).
+    source_keys: &'k [MortonKey],
+    /// The key of every target on the finest level.
+    target_keys: &'k [MortonKey],
+    /// The counts per local leaf of the octree's current cut, once taken.
+    counts: Option<LeafPoints>,
+}
+
+impl<'k> PointCounts<'k> {
+    /// No counts yet, of the points with the leaf keys `keys` (the `nsources` sources, then
+    /// the targets).
+    pub(crate) fn new((keys, nsources): (&'k [MortonKey], usize)) -> Self {
+        let (source_keys, target_keys) = keys.split_at(nsources);
+        Self {
+            source_keys,
+            target_keys,
+            counts: None,
+        }
+    }
+
+    /// The sources and targets of every local leaf of `index`, a box index of `octree`,
+    /// counted where they are unless counted since the last [`forget`](Self::forget).
+    ///
+    /// # Collective operation
+    ///
+    /// [`cost::leaf_point_counts`]'s where it counts; every rank must call it alike (the
+    /// settings that decide it are agreed).
+    pub(crate) fn get<C: CommunicatorCollectives>(
+        &mut self,
+        octree: &Octree<'_, C>,
+        index: &BoxIndex,
+        comm: &C,
+    ) -> &LeafPoints {
+        self.counts.get_or_insert_with(|| {
+            cost::leaf_point_counts(octree, index, self.source_keys, self.target_keys, comm)
+        })
+    }
+
+    /// Drops the counts: the octree's cut changed, so they count other leaves.
+    pub(crate) fn forget(&mut self) {
+        self.counts = None;
+    }
+}
+
+/// What a builder adds to the steps of [`cut_plan`] (Helmholtz CHA.7e1): the plan of an octree
+/// with its rules, and the modelled cost of the own blocks. `FmmBuilder`'s and
+/// `HelmholtzFmmBuilder`'s builds implement it, so that both cut and plan in the same order.
+pub(crate) trait CutPlan<'o, C: CommunicatorCollectives> {
+    /// The builder's error, which a plan's error becomes.
+    type Error: From<FmmError>;
+
+    /// The plan of `octree` with the builder's rules, reading the points per leaf from
+    /// `counts` where its rules read them.
+    ///
+    /// # Collective operation
+    ///
+    /// Every rank calls it alike; its collectives are the builder's.
+    fn plan(
+        &mut self,
+        octree: &Octree<'o, C>,
+        counts: &mut PointCounts<'_>,
+        comm: &C,
+    ) -> Result<Plan, Self::Error>;
+
+    /// The modelled cost of every own block of `octree` (`Octree::coarse_tree_leafs`), from
+    /// its `plan` and the points of its local leaves: the weights of the second cut.
+    ///
+    /// # Collective operation
+    ///
+    /// Every rank calls it alike; its collectives are the builder's.
+    fn block_weights(
+        &mut self,
+        octree: &Octree<'o, C>,
+        plan: &Plan,
+        counts: &LeafPoints,
+        comm: &C,
+    ) -> Result<Vec<f64>, Self::Error>;
+}
+
+/// The octree, its plan and the cut, as [`cut_plan`] leaves them.
+pub(crate) struct CutPlanned<'o, C: CommunicatorCollectives> {
+    /// The octree of the final cut.
+    pub(crate) octree: Octree<'o, C>,
+    /// Its plan.
+    pub(crate) plan: Plan,
+    /// Whether the second cut moved blocks.
+    pub(crate) recut: bool,
+    /// The wall time of the first plan.
+    pub(crate) plan_time: Duration,
+    /// The wall time of the second cut, its plan included; zero without it.
+    pub(crate) cut_time: Duration,
+}
+
+/// Step 4's second part, before any point moves: the plan of `octree` by `builder`; with
+/// `min_gain` (the work-weighted cut, Phase 5S T7, docs/design/scale-out.md §6.3) the work of
+/// every own block weighed by `builder`, the blocks cut again by those weights (where the cut
+/// gains at least `min_gain`) and, where it moved blocks, the plan again on the new cut. The
+/// leaves and every row stay; only the owners change.
+///
+/// # Collective operation
+///
+/// `builder`'s plans and weights, `counts`' counting where they read it, and
+/// `Octree::repartition`'s; every rank must enter with the same `min_gain`.
+///
+/// # Errors
+///
+/// `builder`'s, on every rank alike.
+pub(crate) fn cut_plan<'o, C, B>(
+    builder: &mut B,
+    octree: Octree<'o, C>,
+    counts: &mut PointCounts<'_>,
+    min_gain: Option<f64>,
+    comm: &C,
+) -> Result<CutPlanned<'o, C>, B::Error>
+where
+    C: CommunicatorCollectives,
+    B: CutPlan<'o, C>,
+{
+    let start = Instant::now();
+    let plan = builder.plan(&octree, counts, comm)?;
+    let plan_time = start.elapsed();
+    let start = Instant::now();
+    let (octree, plan, recut) = match min_gain {
+        Some(min_gain) => {
+            let leaf_counts = counts.get(&octree, plan.index(), comm);
+            let weights = builder.block_weights(&octree, &plan, leaf_counts, comm)?;
+            let recut = octree.repartition(&weights, Some(min_gain));
+            if recut.partition_map() == octree.partition_map() {
+                // The cut by points stays (the same cut, or too little gain): so does the
+                // plan.
+                (recut, plan, false)
+            } else {
+                drop(plan);
+                counts.forget();
+                let plan = builder.plan(&recut, counts, comm)?;
+                (recut, plan, true)
+            }
+        }
+        None => (octree, plan, false),
+    };
+    Ok(CutPlanned {
+        octree,
+        plan,
+        recut,
+        plan_time,
+        cut_time: if min_gain.is_some() {
+            start.elapsed()
+        } else {
+            Duration::ZERO
+        },
+    })
 }
 
 /// The points of a build where they are owned (steps 5 and 6): the routes of the sources

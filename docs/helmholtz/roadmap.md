@@ -7,13 +7,13 @@ Progress is logged in `docs/helmholtz/progress.md`; each task's plan is
 `docs/helmholtz/tasks/<ID>.md`; each milestone's gate report is
 `docs/helmholtz/gates/<milestone>.md`.
 
-Status (2026-12-11, CHA.7d3): **H1, H2, H3, H4, H5 and H6 closed** (`docs/helmholtz/gates/H1.md`,
+Status (2026-12-12, CHA.7e1): **H1, H2, H3, H4, H5 and H6 closed** (`docs/helmholtz/gates/H1.md`,
 2026-11-19; `gates/H2.md`, 2026-12-04; `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H5.md`,
 2026-12-08, review `docs/reviews/2026-12-08-H5.md`; `gates/H6.md`, 2026-11-12). H8 (item 21) under way: CH8.0 done as
-CH8.0a–d, CHA.7b, CHA.7c, CHA.7d1, CHA.7d2 and CHA.7d3 (the cost model's forms refitted, AVX2 its own class: AVX-512 and
-AVX2 at 40 × 1 within 4–8 % per rank held out (one launch 10.9 %), NEON 13–17 %, Dense 9–24 %, 2 × 40 13–19 %; signed off "Q1-3 as recommended"). Next:
-CHA.7e, CH8.1, CH8.2, H8.G; then H7 (item 22). CHA.7d4 (Yukawa's constants) and CHA.7d5 (NEON's small diagonal levels) off
-the list.
+CH8.0a–d, CHA.7b, CHA.7c, CHA.7d1–d3 and CHA.7e1 (the counts, the plan and the work-weighted cut in
+`pipeline::cut_plan` under both builders; the Helmholtz counts before the routes; every output bit for bit `main`'s).
+Next: CHA.7e2 (the Helmholtz work-weighted cut, Kathleen and locust), CH8.1, CH8.2, H8.G; then H7 (item 22). CHA.7d4
+(Yukawa's constants) and CHA.7d5 (NEON's small diagonal levels) off the list.
 Eight H4 tasks stay open off the list, and so do CH4.9c, CH8.3, CH8.4, CH6.1i, CH2.3e, CH2.3g, CH2.3h, CH2.1d3d and CH2.1d3c3. The project was renamed tetraleaf on 2026-11-21. HR, H0, H7, H8
 and H9 are open; of H0, CH0.4, CH0.6 and CH0.9
 are done, of H7, CH7.5a–c, and of H8, CH8.0 (CH8.0a–d). The history of this line until H6.G is in
@@ -146,7 +146,7 @@ CHA.15 as item 19, before CHA.7a (item 20), H8 (item 21) and H7 (item 22).
     2026-12-08 at the H5 gate's second run; review 2026-12-08, U9, U10, T9; before H8, whose runs claim the defaults); done
 20. CHA.7a (CHA.7a1, CHA.7a2; split on 2026-12-08) The Helmholtz build's steps named (review 2026-12-06, L1: `build` 922 lines; before H8 and H7, which
     both edit it); done
-21. CH8.0 (CH8.0a–d; split on 2026-12-09; CH8.0c as CH8.0c1–c3, split on 2026-12-09; CH8.0c2 as CH8.0c2a–b, split on 2026-12-09), CHA.7 (CHA.7b–f; split on 2026-12-10, the user: "b–f as proposed (Recommended)"; CHA.7d as CHA.7d1–d2, split on 2026-12-11; CHA.7d3 added at CHA.7d2, the user on #329: "Q1-4 as recommended"; CHA.7d5 added at CHA.7d3, the user on #330: "Q1-3 as recommended"), CH8.1, CH8.2 and H8.G The distributed path (H8 has no open decision; CH8.0 removes the node
+21. CH8.0 (CH8.0a–d; split on 2026-12-09; CH8.0c as CH8.0c1–c3, split on 2026-12-09; CH8.0c2 as CH8.0c2a–b, split on 2026-12-09), CHA.7 (CHA.7b–f; split on 2026-12-10, the user: "b–f as proposed (Recommended)"; CHA.7d as CHA.7d1–d2, split on 2026-12-11; CHA.7d3 added at CHA.7d2, the user on #329: "Q1-4 as recommended"; CHA.7d5 added at CHA.7d3, the user on #330: "Q1-3 as recommended"; CHA.7e as CHA.7e1–e2, split on 2026-12-11), CH8.1, CH8.2 and H8.G The distributed path (H8 has no open decision; CH8.0 removes the node
     budget's push to Rotation at 40 ranks per node)
 22. CH7.5f, then CH7.1–CH7.4, CH7.5d, CH7.5e, CH7.6 and H7.G The device path (CH7.4 waits for D10, which the
     spike CH0.5 prepares)
@@ -1233,7 +1233,7 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   *Sign-off:* signed off 2026-12-10: "Q1-3 as recommended" (PR #326, questions 1–3; proposal §6.4 amended).
 - [ ] **CH8.1 Byte cap for the replicated top; exchange of the high-frequency levels.**
   *Done when:* bit for bit the one-rank output on P ranks; memory per rank and per node
-  bounded. *Needs:* CH4.4, CHA.7b, CHA.7c, CHA.7d1, CHA.7d2, CHA.7e (not CHA.7f; split on 2026-12-10; CHA.7d split on 2026-12-11). *Machines:* Kathleen.
+  bounded. *Needs:* CH4.4, CHA.7b, CHA.7c, CHA.7d1, CHA.7d2, CHA.7e1, CHA.7e2 (not CHA.7f; split on 2026-12-10; CHA.7d split on 2026-12-11; CHA.7e on 2026-12-11). *Machines:* Kathleen.
 - [ ] **CH8.2 Kathleen scaling at kD of a few hundred.** *Done when:* efficiency and memory
   reported as in Phase 5S, at most 4 nodes per job. *Needs:* CH8.1. *Machines:* Kathleen. Also (CHA.7b): the exchanges'
   traffic reported (`HelmholtzFmm::exchange_traffic`), with a harness `--routing` to set the multipole routing.
@@ -1456,7 +1456,18 @@ item is removed only where the task names it.
   output bit for bit the one-rank FMM's at 1–4 ranks (CI) and invariant at 80 against 40, 20, 10 ranks on Kathleen; the
   busiest rank's modelled and measured compute against the cut by points (W1, kD = 500); a default proposed; what CH8.1
   still has to add listed. *Needs:* CHA.7d2, CHA.7d3 (PR #329's question 2, signed off 2026-12-11).
-  *Machines:* Kathleen, locust. *Sign-off:* the default.
+  *Machines:* Kathleen, locust. *Sign-off:* the default. Split on 2026-12-11 into CHA.7e1 and CHA.7e2 (the user:
+  "e1/e2 as proposed (Recommended)").
+- [x] **CHA.7e1 The shared cut steps; the Helmholtz counts before the routes.** `pipeline::cut_plan` (`PointCounts`,
+  the trait `CutPlan`) under both builders; the Helmholtz counts by key before the routes, the routes after the plan;
+  Laplace and Helmholtz bit for bit `main`'s and one rank's, no D9 runs (the user: "No D9 runs (Recommended)"). Record
+  `docs/helmholtz/tasks/CHA.7e1.md`.
+- [ ] **CHA.7e2 `HelmholtzFmmBuilder::work_cut` with CHA.7d's model.** The block weights per level and kind (the level
+  costs from the unbuilt operator's `planned_m2l` and the class's `HelmholtzCosts`, agreed), `Octree::repartition` with
+  Laplace's least gain, the plan and its rules on the recut octree; `HelmholtzFmm::work_cut`, `recut`. *Done when:* every
+  Helmholtz output bit for bit the one-rank FMM's at 1–4 ranks (CI) and invariant at 80 against 40, 20, 10 ranks on
+  Kathleen; the busiest rank's modelled and measured compute against the cut by points (W1, kD = 500); a default
+  proposed; what CH8.1 still has to add listed. *Needs:* CHA.7e1. *Machines:* Kathleen, locust. *Sign-off:* the default.
 - [ ] **CHA.7f The level tolerance once.** Split from CHA.7 on 2026-12-10. Review 2026-12-08, L12: ε_l computed once
   (`Degrees::resolve_with` returns it with the degrees) and handed to the operator in one setter, in place of
   `degree_for`'s and `operator::term_tolerance`'s two derivations, every output bit for bit. *Needs:* none. Not a *Need*

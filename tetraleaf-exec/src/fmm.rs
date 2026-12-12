@@ -481,9 +481,9 @@ pub use crate::operator::{PlaneWaveSplit, SourceType};
 #[cfg_attr(not(feature = "gpu"), allow(unused_imports))]
 use crate::pipeline::interleave_output;
 use crate::pipeline::{
-    self, LeafRanges, OtherRank, OutputOrder, Points, StrengthLayout, agree, check_finite,
-    gather_output, load_source_charges, pack_charges, pack_sources, scale_moments, unpack_output,
-    unpack_output_many, write_leaf_strengths,
+    self, CutPlan, LeafRanges, OtherRank, OutputOrder, PointCounts, Points, StrengthLayout, agree,
+    check_finite, gather_output, load_source_charges, pack_charges, pack_sources, scale_moments,
+    unpack_output, unpack_output_many, write_leaf_strengths,
 };
 use crate::tables::{M2lStrategy, NodeContext, StrategyChoice, Tables};
 use crate::threading::{REQUIRED_MPI_THREADING, ThreadingReport};
@@ -1934,14 +1934,15 @@ impl<T: Stored + SimdScalar + Equivalence + Default> FmmBuilder<T> {
             .with_ghost_children(true);
         let (keys, octree) = pipeline::octree(&coordinates, &domain, options, comm);
         let octree_time = start.elapsed();
-        let start = Instant::now();
-        let plan = Plan::new(&octree).map_err(FmmError::Plan)?;
-        let plan_time = start.elapsed();
-
-        // The near rule (Phase 6 T12, C6.9; docs/design/optimisation.md §8a): the points of
-        // every local leaf where they are, the W rows' ghost leaves' source counts, and the
-        // plan again with the rule, which turns the W and X pairs of fine leaves with few
-        // points into near pairs.
+        // The plan, before any point moves, with the near rule (Phase 6 T12, C6.9;
+        // docs/design/optimisation.md §8a): the points of every local leaf where they are, the
+        // W rows' ghost leaves' source counts, and the plan again with the rule, which turns
+        // the W and X pairs of fine leaves with few points into near pairs. Then the second
+        // cut (Phase 5S T7, S3; docs/design/scale-out.md §6.3): the work of every own block
+        // counted on this plan (with the near rule, the converted pairs as P2P), weighed by
+        // the cost model, the blocks cut again by it and the plan rebuilt. The leaves and
+        // every row stay; only the owners change. Both builders run these steps
+        // (`pipeline::cut_plan`, Helmholtz CHA.7e1).
         let start = Instant::now();
         let cost_model = self.cost_model.unwrap_or_else(|| {
             let strategy = self
@@ -1951,53 +1952,23 @@ impl<T: Stored + SimdScalar + Equivalence + Default> FmmBuilder<T> {
             CostModel::calibrated(strategy, size_of::<T>(), self.p)
         });
         let crossovers = self.near_rule.crossovers(&cost_model);
-        let (source_keys, target_keys) = keys.split_at(sources.len());
-        let (plan, counts) = match crossovers {
-            Some(crossovers) => {
-                let counts =
-                    cost::leaf_point_counts(&octree, &plan, source_keys, target_keys, comm);
-                let plan = near_plan(&octree, &plan, &counts, crossovers, comm)?;
-                (plan, Some(counts))
-            }
-            None => (plan, None),
-        };
-        let plan_time = plan_time + start.elapsed();
-
-        // The second cut (Phase 5S T7, S3; docs/design/scale-out.md §6.3): the work of every
-        // own block counted on this plan (with the near rule, the converted pairs as P2P),
-        // weighed by the cost model, the blocks cut again by it and the plan rebuilt, before
-        // any point moves. The leaves and every row stay; only the owners change.
-        let start = Instant::now();
+        let model_time = start.elapsed();
         let work_cut = self.work_cut && comm.size() > 1;
-        let (octree, plan, recut) = if work_cut {
-            let (sources, targets) = counts.unwrap_or_else(|| {
-                cost::leaf_point_counts(&octree, &plan, source_keys, target_keys, comm)
-            });
-            let weights =
-                cost::block_weights(&octree, &plan, (&sources, &targets), &cost_model, comm)
-                    .map_err(|error| FmmError::Evaluator(EvaluatorError::Exchange(error)))?;
-            let recut = octree.repartition(&weights, Some(WORK_CUT_MIN_GAIN));
-            if recut.partition_map() == octree.partition_map() {
-                // The cut by points stays (the same cut, or too little gain): so does the
-                // plan.
-                (recut, plan, false)
-            } else {
-                drop(plan);
-                let plan = Plan::new(&recut).map_err(FmmError::Plan)?;
-                let plan = match crossovers {
-                    Some(crossovers) => {
-                        let counts =
-                            cost::leaf_point_counts(&recut, &plan, source_keys, target_keys, comm);
-                        near_plan(&recut, &plan, &counts, crossovers, comm)?
-                    }
-                    None => plan,
-                };
-                (recut, plan, true)
-            }
-        } else {
-            (octree, plan, false)
-        };
-        let cut_time = start.elapsed();
+        let mut counts = PointCounts::new((&keys, sources.len()));
+        let planned = pipeline::cut_plan(
+            &mut LaplacePlan {
+                crossovers,
+                cost_model: &cost_model,
+            },
+            octree,
+            &mut counts,
+            work_cut.then_some(WORK_CUT_MIN_GAIN),
+            comm,
+        )?;
+        drop(counts);
+        let (octree, plan, recut) = (planned.octree, planned.plan, planned.recut);
+        // The cost model and the crossovers in the plan's time, as before the shared steps.
+        let (plan_time, cut_time) = (model_time + planned.plan_time, planned.cut_time);
 
         // Step 5: every point to the rank that owns its leaf (Phase 5 T6,
         // docs/design/distributed-fmm.md §4.4): one redistribution for the sources and one
@@ -2732,6 +2703,48 @@ operator_enum!(Engine<T> where (SimdScalar + Stored + Equivalence + Default) {
     #[cfg(feature = "gpu")]
     Device(driver) => &mut **driver,
 });
+
+/// The plan and the block weights of `FmmBuilder::build` (Helmholtz CHA.7e1,
+/// [`pipeline::cut_plan`]): `Plan::new`, with the near rule's crossovers the points per leaf
+/// and the plan again with the rule ([`near_plan`]); the weights by the cost model
+/// ([`cost::block_weights`]).
+struct LaplacePlan<'m> {
+    /// The near rule's crossovers [N_W, N_X], where the rule is on.
+    crossovers: Option<[f64; 2]>,
+    /// The second cut's constants.
+    cost_model: &'m CostModel,
+}
+
+impl<'o, C: CommunicatorCollectives> CutPlan<'o, C> for LaplacePlan<'_> {
+    type Error = FmmError;
+
+    fn plan(
+        &mut self,
+        octree: &Octree<'o, C>,
+        counts: &mut PointCounts<'_>,
+        comm: &C,
+    ) -> Result<Plan, FmmError> {
+        let plan = Plan::new(octree).map_err(FmmError::Plan)?;
+        match self.crossovers {
+            Some(crossovers) => {
+                let counts = counts.get(octree, plan.index(), comm);
+                near_plan(octree, &plan, counts, crossovers, comm)
+            }
+            None => Ok(plan),
+        }
+    }
+
+    fn block_weights(
+        &mut self,
+        octree: &Octree<'o, C>,
+        plan: &Plan,
+        (sources, targets): &(Vec<usize>, Vec<usize>),
+        comm: &C,
+    ) -> Result<Vec<f64>, FmmError> {
+        cost::block_weights(octree, plan, (sources, targets), self.cost_model, comm)
+            .map_err(|error| FmmError::Evaluator(EvaluatorError::Exchange(error)))
+    }
+}
 
 /// The plan of `octree` with the near rule of the crossovers [N_W, N_X] (Phase 6 T12,
 /// C6.9): a W pair between leaves converts where its source leaf holds fewer than N_W

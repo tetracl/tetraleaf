@@ -14,8 +14,9 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
 - `operator`: `LaplaceOperator`, `Kernels` (Laplace's `HostKernel`), the P2P choice. Private
   `operator_plane_wave.rs`: Laplace's plane-wave M2L level call.
 - `driver.rs` (private): the shared host drivers, generic over `driver::HostKernel<T>`.
-- `pipeline.rs` (private): the point pipeline of both builders (domain, octree, routes, coordinates,
-  the charge load, the output pass's moves, `agree` for both errors).
+- `pipeline.rs` (private): the point pipeline of both builders (domain, octree, the counts before the
+  points move, the plan and the work-weighted cut behind the `CutPlan` trait (Helmholtz CHA.7e1), routes,
+  coordinates, the charge load, the output pass's moves, `agree` for both errors).
 - `kinds.rs` (private): the one per-(level, kind) timer of both FMMs' level calls (`Timed`, the
   `TimedCalls` hooks, `KindRecorder`, `EventClock`) and `operator_enum!` (Laplace's `Engine`, the
   Helmholtz `Calls`; Helmholtz CHA.7c).
