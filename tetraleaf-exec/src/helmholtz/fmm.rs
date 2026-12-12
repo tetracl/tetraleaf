@@ -871,7 +871,7 @@ impl HelmholtzFmmBuilder {
     /// ([`HelmholtzCosts::level_costs`] of the operator's levels before its tables,
     /// [`HelmholtzOperator::planned_level_work`], with [`cost_model`](Self::cost_model)'s
     /// constants), and the blocks cut again by those weights where the busiest rank's weight falls
-    /// by at least [`WORK_CUT_MIN_GAIN`](crate::fmm::WORK_CUT_MIN_GAIN) (2 %); the plan is then
+    /// by at least [`WORK_CUT_MIN_GAIN`] (2 %); the plan is then
     /// built again on the new cut. Only the owners of the blocks change: the output is the cut by
     /// points' bit for bit, and on P ranks the one-rank FMM's ([`HelmholtzFmm::recut`] says whether
     /// the blocks moved). On one rank nothing is cut.
@@ -2115,7 +2115,7 @@ where
 
     /// Whether the work-weighted cut ([`work_cut`](Self::work_cut)) moved blocks: its cut differed
     /// from the cut by points by a gain of at least
-    /// [`WORK_CUT_MIN_GAIN`](crate::fmm::WORK_CUT_MIN_GAIN) (Helmholtz CHA.7e2).
+    /// [`WORK_CUT_MIN_GAIN`] (Helmholtz CHA.7e2).
     pub fn recut(&self) -> bool {
         self.recut
     }
