@@ -7868,10 +7868,10 @@ request, using this template:
 
   The spikes workspace is outside CI and the root's checks. No root crate changed, so `/verify`'s workspace checks
   were not run. No timed run: the census reads no clock.
-- Decisions: questions for sign-off (report §2.11):
-  1. Replace proposal §7's tables with the census's numbers (§2.2).
-  2. Amend CH0.5's N_φ range from 256–2048 to 64–1024.
-  3. Add CH8.5 off the list.
+- Decisions: #339's questions 1–3, signed off 2026-12-12, the user: "Q1-3 as recommended" (report §2.11):
+  1. Proposal §7's tables are replaced by the census's (§2.2), amended inline with an Appendix A line.
+  2. CH0.5's N_φ range is now 64–1024, from 256–2048, in the roadmap and in proposal §6.7 and §10.
+  3. CH8.5 is added off the list.
 - Laplace: not touched.
 - Follow-ups:
   - CH8.5, the waves buffer for the levels with V pairs (roadmap, H8, off the list).

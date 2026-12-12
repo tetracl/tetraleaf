@@ -220,6 +220,9 @@ None.
 
 ## Open questions
 
+Signed off 2026-12-12 by the user: "Q1-3 as recommended". §7 is amended (with Appendix A), CH0.5's range is now 64–1024
+(roadmap, proposal §6.7 and §10), and CH8.5 stays off the list.
+
 For the PR, recommendations first (the report's §2.11):
 
 1. Replace proposal §7's tables with the report's §2.2: the defaults, AVX-512, one rank. The H3, H4 and H6

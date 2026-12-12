@@ -719,6 +719,9 @@ rule). The counts and the units do not.
 
 ## 2.11 Questions for sign-off
 
+Signed off by the user on 2026-12-12: "Q1-3 as recommended". Proposal §7 is amended (and §6.7 and §10 for CH0.5's
+range), CH0.5's roadmap line reads N_φ = 64 to 1024, and CH8.5 is in the roadmap off the list.
+
 1. **Replace proposal §7's tables with §2.2's** (the defaults, AVX-512, one rank): the per-level table of W1 at
    kD = 500, the kD = 1000 line, the full cube's line (now W3 at 10⁶ points), and "What follows" by §2.2's. The H3,
    H4 and H6 paragraphs stay as measurements, and the H6 paragraph gains the sentence of §2.9 on the forced setting.

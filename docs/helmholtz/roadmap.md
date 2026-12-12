@@ -314,7 +314,8 @@ D7, D10, D11, D12) put to the user.
   2026-11-06 (questions 1–7 as recommended): D3, the proposal's §3.5 and §3.6 amended.
 - [x] **CH0.8b S8: workload census, final pass.** Report: `spikes/census/SPIKE_REPORT.md` Part 2; record
   `docs/helmholtz/tasks/CH0.8b.md`. The library's builder under its defaults (AVX-512, AVX2 on Kathleen, NEON on the M6):
-  W1's far field all diagonal at kD ≥ 50, signatures ≤ 4.9 GiB, N_φ 36–1,000, no H leaf below k a = 3.38.
+  W1's far field all diagonal at kD ≥ 50, signatures ≤ 4.9 GiB, N_φ 36–1,000, no H leaf below k a = 3.38. #339's
+  Q1–3 signed off 2026-12-12, the user: "Q1-3 as recommended" (§7 replaced; CH0.5's range 64–1024; CH8.5 off the list).
 - [x] **CH0.9 S9: FFT plans, bits and host timing.** Report: `spikes/fft-plans/SPIKE_REPORT.md`
   (raw `spikes/fft-plans/results/`). Per-box FFTW and rustfft plans keep a box's bits on the M6,
   locust and Kathleen; fingerprints agree across two Kathleen nodes (job 672796); §6.7's layout
@@ -326,8 +327,8 @@ D7, D10, D11, D12) put to the user.
   a generator or table for this library with its accuracy over the k w_l of low-frequency
   levels. *Needs:* –.
 - [ ] **CH0.5 S5: cubek-fft for the φ step.** *Done when:* f64 accuracy against the product
-  and an extended-precision DFT; time against the transform as a GEMM for N_φ = 256 to 2048
-  at S8's batch sizes, on the GH200 and the CPU runtime; the cost of per-butterfly twiddles
+  and an extended-precision DFT; time against the transform as a GEMM for N_φ = 64 to 1024
+  at S8's batch sizes (amended at CH0.8b, its question 2: the final pass's N_φ 36–1,000; report §2.7), on the GH200 and the CPU runtime; the cost of per-butterfly twiddles
   and power-of-two padding. *Needs:* CH0.8a. *Machines:* locust. Amended on 2026-12-12 (the plan to
   H9.G, decision 6): D10 is signed off before the spike (the transform as a GEMM), so this is a bounded
   measurement, one session, whose report records the comparison and says whether a later task should
