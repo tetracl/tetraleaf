@@ -109,7 +109,7 @@
 //!
 //! | Call | Collectives, in order |
 //! | --- | --- |
-//! | [`Evaluator::new`] | all-reduce (validity); [`SourceExchange::new`]; [`ReductionExchange::new`]; [`TopExchange::new`]; [`MultipoleExchange::new`] |
+//! | [`Evaluator::new`], [`with_options`](Evaluator::with_options) | all-reduce (validity); [`SourceExchange::new`]; [`ReductionExchange::new`]; [`TopExchange::with_cap`] (under `new` the default cap, [`TopExchange::new`]'s); [`MultipoleExchange::new`] |
 //! | [`exchange_sources`](Evaluator::exchange_sources) | one neighbour all-to-all |
 //! | [`upward_global`](Evaluator::upward_global) | one neighbour all-to-all per reduction level, deepest first; one all-gather-v |
 //! | [`exchange_multipoles`](Evaluator::exchange_multipoles) | per level, in level order: one neighbour all-to-all (`MultipoleRouting::Direct`), or point-to-point messages, forwards posted as their copies arrive (the forwarding tree, the default; Phase 5S T8s) |

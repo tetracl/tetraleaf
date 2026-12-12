@@ -239,6 +239,8 @@ module docs `helmholtz::operator` unless named):
   `the_planned_level_work_is_the_level_work_run`.
 - The multipole exchange routed by node (CHA.7b; `HelmholtzFmmBuilder::multipole_routing`, Laplace's tree and
   node, `exchange_traffic` one function with `Fmm`'s): `helmholtz::fmm`, "Build"; `check_routing`.
+- The replicated top's byte cap (CH8.1b; `HelmholtzFmmBuilder::top_bytes`, `TopBytes`, default 1 GiB per node over
+  `ranks_per_node`; `HelmholtzFmm::top_cap`, `top_threshold`; only routes change, never a bit): `check_top_cap`.
 - Dense, Classes, Batched (CH3.2a–c): "M2L"; `tests/helmholtz/dense.rs`, `check_tables`.
 - Auto, its crossover and sparse-level term (CH3.2d, CH4.0): "M2L"; `check_auto`, `check_batched_term`.
 - Exponential M2L, chunks, timings, reach, split, Auto's waves, raised degrees (CH6.1d, CH6.1e,
