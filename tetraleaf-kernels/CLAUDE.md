@@ -301,6 +301,12 @@ runs in `tetraleaf-exec` and CH7.5c measures).
     compare and select;
   - bit identity with host loops only where §3.13 rule 6 allows it (copies, scatters,
     zeroing, frames, a GEMM in the host order with `mul_add`); tolerances elsewhere.
+  - the CPU runtime on AArch64 (CubeCL from 0.11.1, cubecl #1833) may split an explicit `fma`
+    in a loop LLVM vectorizes (an in-order vector reduction): there the tests hold a kernel to
+    its host `mul_add` replica, and launches of different shapes to each other, within
+    `SPLIT_ULPS` (64) u_T of the largest value (`tests/kernels/common.rs`, `fma_may_split`,
+    `assert_same_or_split`); the same launch repeated stays bit for bit, and x86 and the GPUs
+    keep every identity (Helmholtz CH7.5f; docs/design/cubecl-upstream.md entry 6).
 - Kernel tests: `tetraleaf-kernels` builds and tests without MPI. Each test process
   shares one `Device` per backend (`tests/kernels/common.rs`), because CubeCL compiles
   kernels once per process. Keep comptime variants few per test; reuse the column

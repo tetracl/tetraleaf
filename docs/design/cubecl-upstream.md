@@ -8,7 +8,9 @@ off the pinned `=0.11.0-pre.4` stays a separate decision (root CLAUDE.md). That 
 was Phase 5S T1s (2026-10-11): the pin is `=0.11.0` (`cubek-matmul`/`cubek-std` `=0.3.0`).
 T1s re-checked every entry against the 0.11.0 sources; each carries a **0.11.0** line
 (still present, fixed or changed, with the 0.11.0 file and line; paths are relative to
-the crate's directory in the cargo registry).
+the crate's directory in the cargo registry). Helmholtz CH7.5f (2026-12-12) moved the pin to
+`=0.11.4` (`cubek-matmul`/`cubek-std` `=0.3.1`) and added a **0.11.4** line to each entry, from
+a diff of every cited file between the two versions' sources.
 
 Started in Phase 4S T11 (2026-10-08). Add an entry whenever a task finds something
 upstream-worthy; keep the source document as the place for the full numbers.
@@ -56,6 +58,8 @@ upstream-worthy; keep the source document as the place for the full numbers.
   `Client::reserve_pinned` and no configuration of the threshold; `Client::staging`
   (`cubecl-runtime` `src/client.rs:844`) still copies.
 
+- **0.11.4: still present** (source): `staging.rs` and `base.rs` are 0.11.0's, line for line.
+
 ### 2. CUDA and wgpu: host pools grow on first use; `memory_persistent_allocation` does not reach them
 
 - **Version:** 0.11.0-pre.4, CUDA (locust) and wgpu-msl (M3 Max).
@@ -73,6 +77,10 @@ upstream-worthy; keep the source document as the place for the full numbers.
   moved to a separate auxiliary memory (`src/compute/stream.rs:84-86`, `reserve_staging`
   at 402) that the mode does not reach. New: `Client::memory_dedicated_allocation`
   (`cubecl-runtime` `src/client.rs:638`).
+
+- **0.11.4: still present** (source): `cubecl-cuda` `src/compute/server.rs` and `cubecl-wgpu`
+  `src/compute/server.rs` are 0.11.0's; `src/compute/stream.rs` changed with cubecl #2072 (writes
+  synchronised on integrated GPUs), its staging now reserved at line 407, still outside the mode.
 
 ### 3. With the profiling log on, a failed launch panics at the launch
 
@@ -93,6 +101,9 @@ upstream-worthy; keep the source document as the place for the full numbers.
   `panic!` under the same comment; seen again in T1s, where the CPU-runtime run with
   `CUBECL_DEBUG_LOG` set printed "the launch panicked in CubeCL's profiler (its log is
   on)" in `tetraleaf-kernels`' launch-error test, which passes as before.
+
+- **0.11.4: still present** (source): the `panic!` moved to `src/client.rs:1210`; a launch a
+  dry run drops is no longer profiled (lines 1135-1138, cubecl #1773).
 
 ### 4. CUDA: an f32 CMMA runs at TF32 precision while reporting F32 types
 
@@ -125,6 +136,10 @@ upstream-worthy; keep the source document as the place for the full numbers.
   refuse an f32 request on a device without an f32 CMMA form unless the caller opts into
   TF32); document that f32 inputs may be rounded to TF32 on CUDA.
 - **Full numbers:** tetraleaf-validate/results/phase5s-t1s.md.
+
+- **0.11.4: still present** (source): `lowered_features.rs` and `cubek-matmul` 0.3.1's
+  `blueprint.rs` are 0.11.0's and 0.3.0's; the guard's second part still rejects the library on
+  CUDA f32 (the CUDA kernel tests pass on locust, CH7.5f).
 
 ### 5. Metal: a matmul with few rows is refused as "Plane dimension unsupported: 32"
 
@@ -164,6 +179,46 @@ upstream-worthy; keep the source document as the place for the full numbers.
 - **Full numbers:** the level calls and their rejections in
   tetraleaf-validate/results/phase4-m3max.md and tetraleaf-bench/results/phase4s-t11-download-path.md;
   the 2026-10-24 run's report was not kept in the repository.
+
+- **0.11.4: changed** (source; not re-run): `cubek-matmul` 0.3.1 floors the stage's planes
+  per cube at one (`src/multi_level/routines/selector/plane.rs:120-123`, cubek #784), so the
+  zero row count reported as `PlaneDimUnsupported` no longer arises from this formula. The
+  Metal outputs of CH7.5f's bits probe are 0.11.0's bit for bit, but on Metal the library and
+  the hand-written GEMM give the same bits, so the probe cannot tell which ran.
+
+### 6. CPU runtime on AArch64: an explicit `fma` is split when LLVM vectorizes its loop
+
+- **Version:** CubeCL 0.11.1 to 0.11.4 (cubecl #1833, "specify native cpu for llvm"), the CPU
+  runtime on AArch64: the M6 (Apple) and locust's Grace (Neoverse-V2). Not on x86_64: CI's
+  `ubuntu-latest` runner passes every test below (PR #337). Helmholtz CH7.5f, 2026-12-12.
+- **Where in CubeCL:** `cubecl-llvm` lowers `FmaOp` to `llvm.fmuladd`
+  (`src/shared/to_llvm/math.rs:476-520`), which LLVM may compute fused or unfused. Until
+  0.11.0 the CPU runtime ran `default<O3>` without a target machine
+  (`src/cpu/jit/engine.rs`, `run_passes(PASS_PIPELINE, None)`), so the loop vectorizer had no
+  vector registers and every `fmuladd` reached the back end, which fuses it. From 0.11.1
+  `run_pipeline` builds `TargetMachine::native` (the host's CPU and features,
+  `src/shared/llvm_module.rs:405-425`). On AArch64, LLVM's loop vectorizer then vectorizes
+  `acc = fmuladd(a[k], b[k], acc)` loops as in-order ("strict") reductions: `fmul <4 x float>`
+  and `llvm.vector.reduce.fadd` (ordered), so every product is rounded before its add.
+- **Observation:** the dumped IR (feature `pliron-dump`, `CUBECL_DEBUG_PLIRON`) of
+  `tetraleaf-kernels`' f32 rotation M2L kernel: 0.11.4's optimised module holds 20
+  `llvm.vector.reduce.fadd.v4f32` and 22 `fmuladd`s; the same input through LLVM 23.1's `opt
+  -passes='default<O3>'` without a target keeps 16 `fmuladd`s and no reduction, with
+  `-mcpu=neoverse-v2` 22 reductions, and with `-mtriple=x86_64… -mcpu=znver4` none (70
+  `fmuladd`s, unrolled). The kernels' bits move in the last place: 4 `tetraleaf-kernels` tests
+  that hold a kernel bit for bit to a host `mul_add` replica (rotation M2L, the plane-wave
+  steps, the leaf operators' several vectors) differ by up to 4.4 u_T of the largest value,
+  and `tetraleaf-exec`'s three vectors differ from the one-vector evaluation (590 values,
+  C3.3 scenario). GPU outputs are 0.11.0's bit for bit (Metal 14.4 M, CUDA 36 M values).
+- **Why it matters here:** CONVENTIONS §3.13 lets a kernel pin a result with an explicit
+  `fma`, and the CPU runtime is the correctness backend whose tests hold kernels bit for bit
+  to host replicas and several vectors to one. CH7.5f bounds those comparisons on the CPU
+  runtime on AArch64 (`fma_may_split` in both crates' tests), signed off by the user.
+- **Possible questions:** lower an explicit `fma` to `llvm.fma` (always fused) on the CPU
+  target, keeping `fmuladd` for cubecl-opt's contractions; or give the CPU runtime a switch
+  for the host target machine, or for the strict reductions
+  (`-enable-strict-reductions=false`).
+- **Full numbers:** tetraleaf-validate/results/helmholtz-ch7-5f.md.
 
 ### Earlier observations, recorded elsewhere (pointers; re-check before quoting)
 
@@ -216,3 +271,7 @@ upstream-worthy; keep the source document as the place for the full numbers.
   device-path.md F30. **0.11.0: still present** (source): wgpu returns
   `ProfileError::NotMeasured` (`cubecl-wgpu` `src/compute/timings.rs:549-563`); CUDA still
   times with device events (`cubecl-cuda` `src/runtime.rs:211`). Not re-run.
+- **0.11.4 (CH7.5f, source):** every file the pointers above cite is 0.11.0's but
+  `cubecl-wgpu` `src/runtime.rs` (adapter probing in one place, cubecl #1783): the name now at
+  lines 619-620, `try_init_setup` at 562, `AdapterUnavailable` at 315, `Runtime::client`'s
+  panic still at 51. Each pointer's 0.11.0 state holds.

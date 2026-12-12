@@ -160,6 +160,76 @@ impl Rng {
     }
 }
 
+/// Whether a kernel on `kind` may leave some of CubeCL's `fma`s unfused, so that its bits
+/// differ in the last places from a host replica of `mul_add`s in its order, and two
+/// launches of different shapes (layouts, vectors) from each other: the CPU runtime on
+/// AArch64 since CubeCL 0.11.1. cubecl #1833 optimizes the CPU runtime's kernels with the
+/// host's target machine; CubeCL lowers `fma` to `llvm.fmuladd`, which LLVM may split, and
+/// LLVM's AArch64 loop vectorizer turns `fmuladd` dot-product loops into a vector product
+/// and an in-order sum, every product rounded (x86 keeps them fused). The same launch
+/// repeated stays bit for bit everywhere. Helmholtz CH7.5f; docs/design/cubecl-upstream.md,
+/// entry 6.
+pub fn fma_may_split(kind: BackendKind) -> bool {
+    kind == BackendKind::Cpu && cfg!(target_arch = "aarch64")
+}
+
+/// The bound of a comparison under [`fma_may_split`], in u_T of the largest |want| of the
+/// values compared: an unfused product moves its sum by at most u_T of the product, and the
+/// checks here sum tens of terms of at most the size of their result.
+pub const SPLIT_ULPS: f64 = 64.0;
+
+/// `got` against `want` bit for bit, or, where `split` ([`fma_may_split`]), every value
+/// within [`SPLIT_ULPS`] u_T max |want| (printing how many differ and the largest
+/// difference). Returns the number of values that differ.
+pub fn assert_same_or_split<T: TestFloat>(split: bool, what: &str, got: &[T], want: &[T]) -> usize {
+    assert_eq!(got.len(), want.len(), "{what}: lengths");
+    let differ = got
+        .iter()
+        .zip(want)
+        .filter(|(g, w)| g.bits() != w.bits())
+        .count();
+    if differ == 0 {
+        return 0;
+    }
+    let first = got
+        .iter()
+        .zip(want)
+        .position(|(g, w)| g.bits() != w.bits())
+        .unwrap();
+    assert!(
+        split,
+        "{what}: {differ} of {} values differ, the first at {first}: {:?} against {:?}",
+        got.len(),
+        got[first],
+        want[first]
+    );
+    let unit = if T::FLOAT == tetraleaf_kernels::Precision::F64 {
+        2f64.powi(-53)
+    } else {
+        2f64.powi(-24)
+    };
+    let scale = want
+        .iter()
+        .fold(0.0f64, |m, v| m.max(TestFloat::to_f64(*v).abs()));
+    let largest = got.iter().zip(want).fold(0.0f64, |m, (g, w)| {
+        m.max((TestFloat::to_f64(*g) - TestFloat::to_f64(*w)).abs())
+    });
+    assert!(
+        largest <= SPLIT_ULPS * unit * scale,
+        "{what}: {differ} of {} values differ, the largest by {largest:e} > {SPLIT_ULPS} u_T \
+         max |want| = {:e} (fma split on the CPU runtime on AArch64)",
+        got.len(),
+        SPLIT_ULPS * unit * scale
+    );
+    println!(
+        "  {what}: {differ} of {} values differ (fma split on the CPU runtime on AArch64), the \
+         largest by {:.2} u_T max |want|",
+        got.len(),
+        largest / (unit * scale)
+    );
+    differ
+}
+
 /// The float types of the tests, with their bit patterns and test values.
 pub trait TestFloat: DeviceFloat + std::fmt::Debug {
     /// The bits, widened.
