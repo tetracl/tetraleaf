@@ -131,6 +131,7 @@ None: no machine run (the checks of the progress entry, all on the M6).
 
 ## Open questions
 
-For the PR (the convention's sign-off):
-1. The dipole convention of §3.15 as written (complex moments d ∈ ℂ³, φ = d · ∇_y G_k, FMM3D's sign).
-2. "Precision and range": CH2.3b's text as worded in #284.
+#338's questions, signed off 2026-12-12 (the user: "Q1-2 as recommended"):
+1. The dipole convention of §3.15 as written (complex moments d ∈ ℂ³, φ = d · ∇_y G_k, FMM3D's sign): as
+   recommended.
+2. "Precision and range": CH2.3b's text as worded in #284, with this bump: as recommended.

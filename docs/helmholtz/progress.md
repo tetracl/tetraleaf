@@ -7829,7 +7829,8 @@ request, using this template:
   `check_3_15.py` in full (216 items, 503 s) and `dipoles` alone (48); each fixture generator's `--check` (harmonics,
   dipoles, radial, angular, coaxial, FMM3D: byte-identical or every value equal). No MPI script run (no distributed code),
   no machine run, no timing. Self-review (subagent): nothing blocking; its five nits taken.
-- Decisions: questions for sign-off on the PR: 1, the dipole convention of §3.15; 2, the range statement as worded.
+- Decisions: #338's questions 1–2 signed off 2026-12-12, the user: "Q1-2 as recommended" (the dipole convention of
+  §3.15 as written; CH2.3b's range statement as worded in #284, with this bump).
 - Laplace: no code on its paths; `CONVENTION_VERSION` 5 rebuilds the cached tables, as every bump has; the Laplace
   fixtures' headers only (each generator's `--check` byte-identical or every value equal).
 - Follow-ups: CH9.0b (the host FMM's dipoles; FMM3D's dipole sign there).

@@ -1379,7 +1379,7 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   H9.G) into CH9.0a and CH9.0b.
 - [x] **CH9.0a The dipole convention and the reference.** Record: `docs/helmholtz/tasks/CH9.0a.md`. CONVENTIONS
   version 5: §3.15 "Dipole sources" (complex moments, d · ∇_y G_k) and CH2.3b's f64 range; `tetraleaf-ref`'s dipole
-  P2P, direct sum, P2M and P2L against differences, the direct sum and Laplace's dipoles. *Sign-off:* the convention (PR questions 1–2).
+  P2P, direct sum, P2M and P2L against differences, the direct sum and Laplace's dipoles. Signed off 2026-12-12 on #338: "Q1-2 as recommended".
 - [ ] **CH9.0b The host FMM's dipoles.** *Done when:* the host FMM's dipole source type (the interface of Laplace's
   C6.4) within ε on W1 and W3 for real, complex and imaginary k; FMM3D's dipoles as a check where it meets its eps.
   *Needs:* CH9.0a.
