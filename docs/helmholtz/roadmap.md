@@ -13,12 +13,12 @@ Status (2026-12-12, the plan to H9.G): **H1, H2, H3, H4, H5 and H6 closed** (`do
 in three lanes from 2026-12-12, to close by 2026-12-18 ("The plan to H9.G" below; the user, 2026-12-12: "All decisions
 as recommended, apart from the M6 timed run"). Kathleen lane (item 21): CH8.0 (a–d), CHA.7b–e2, CH8.1a and CH8.1b (the
 byte cap, 1 GiB per node) done; next CH8.1d, CH8.2, one gate run for HR, H0 and H8, then CH9.1b. locust lane (item 22): CH7.5f, CH0.5, CH7.2 (with
-the device operator's skeleton), CH7.3, CH7.1, CH7.4, CH7.5d, CH7.5e, CH7.6, H7.G. Mac lane (item 23): CH9.0a, CH0.8b,
+the device operator's skeleton), CH7.3, CH7.1, CH7.4, CH7.5d, CH7.5e, CH7.6, H7.G. Mac lane (item 23): CH9.0a done; next CH0.8b,
 CH9.0b, CH9.1a, CH9.1c, H9.G. No timed run on the M6. CHR.3 and CH8.1c closed unrun (into CH4.6b and CH8.2); D10 signed
 off (the transform as a GEMM); the Helmholtz device path f64 only at H7's close (D3; CH7.7 off the list). CHA.7d4 and
 CHA.7d5 off the list.
 Eight H4 tasks stay open off the list, and so do CH4.9c, CH8.3, CH8.4, CH6.1i, CH2.3e, CH2.3g, CH2.3h, CH2.1d3d and CH2.1d3c3. The project was renamed tetraleaf on 2026-11-21. Of H0, CH0.4, CH0.6 and CH0.9
-are done, of H7, CH7.5a–c, and of H8, CH8.0 (CH8.0a–d), CH8.1a and CH8.1b. The history of this line until H6.G is in
+are done, of H7, CH7.5a–c, and of H8, CH8.0 (CH8.0a–d), CH8.1a and CH8.1b, and of H9, CH9.0a. The history of this line until H6.G is in
 `progress.md` and in this file's history (`git show 4b5b37f:docs/helmholtz/roadmap.md`); until H1.G
 in `git show 8475009:docs/helmholtz/roadmap.md`; until the H4 gate in `git show
 4d28d41:docs/helmholtz/roadmap.md`; until its second run in `git show 03bc2bd:docs/helmholtz/roadmap.md`;
@@ -475,7 +475,7 @@ lines were condensed at H2.G; each task's full line is in its record or report a
 - [x] **CH2.3a The pruning rule and its level calls.** Record: `docs/helmholtz/tasks/CH2.3a.md`. `Pruning`,
   `pruned_levels`; the same levels on every rank.
 - [x] **CH2.3b The f64 range of RCR's translations refused.** Record: `docs/helmholtz/tasks/CH2.3b.md`
-  (review 2026-11-19, M13). The §3.15 statement with CH7.1's version bump (#284).
+  (review 2026-11-19, M13). The §3.15 statement with CH9.0a's version bump (#284; moved from CH7.1 on 2026-12-12).
 - [x] **CH2.3c θ_D calibrated, and pruning by default.** Report: `tetraleaf-validate/results/helmholtz-ch2-3c.md`.
   θ_D = 0.01 on 1,128 cases. Signed off on #285: pruning the default, §5.5 amended, CH2.3e off the list.
 - [ ] **CH2.3e The pruned levels' zeros left out of the exchanges.** *Done when:* the multipole
@@ -1081,7 +1081,7 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   `plane_wave::auto_waves_by_the_machine_class_and_the_damping` builds such an f32 operator (degree
   22, never applied): refuse it before the build, as CH2.3b's `range` refuses f64's. Also (CH2.3b,
   #284's question 1, the user, 2026-11-29: "Q1 as recommended"): §3.15 "Precision and range" states
-  the f64 limits of CH2.3b's record (its wording in #284) with this task's version bump. Also (the H4 gate's triage, the user on #258, 2026-11-24: "Accept all (Recommended)"; review
+  the f64 limits of CH2.3b's record (its wording in #284) with this task's version bump (moved to CH9.0a by the plan to H9.G, 2026-12-12). Also (the H4 gate's triage, the user on #258, 2026-11-24: "Accept all (Recommended)"; review
   2026-11-24, L9): new kernels in the single-body `#[comptime]` form of
   `tetraleaf_kernels::plane_wave`, not per-layout pairs. Also (the H5 gate's triage, the user, 2026-12-07: "Accept all (Recommended)"; review 2026-12-06, M30 and
   risk 1): the f32 identity tests do not take the `Far` placement at 2E (up to 2.3 E in f64, CH5.1c1 §3); f32 on
@@ -1376,10 +1376,9 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   ε on W1 and W3 for real, complex and imaginary k; FMM3D's dipoles as a check where it meets
   its eps. Split into lettered sub-tasks before it starts. *Needs:* H3.G, CH1.3c. Split on 2026-12-12 (the plan to
   H9.G) into CH9.0a and CH9.0b.
-- [ ] **CH9.0a The dipole convention and the reference.** *Done when:* CONVENTIONS §3.15's dipole convention, with
-  §3.15 "Precision and range" (the f64 limits of CH2.3b's record, its wording in #284; moved here from CH7.1), in one
-  version bump proposed in the PR first; the dipole direct sum and leaf operators in `tetraleaf-ref` against the direct
-  sum and k → 0 against Laplace's dipoles. *Needs:* H3.G, CH1.3c. *Sign-off:* the convention.
+- [x] **CH9.0a The dipole convention and the reference.** Record: `docs/helmholtz/tasks/CH9.0a.md`. CONVENTIONS
+  version 5: §3.15 "Dipole sources" (complex moments, d · ∇_y G_k) and CH2.3b's f64 range; `tetraleaf-ref`'s dipole
+  P2P, direct sum, P2M and P2L against differences, the direct sum and Laplace's dipoles. Signed off 2026-12-12 on #338: "Q1-2 as recommended".
 - [ ] **CH9.0b The host FMM's dipoles.** *Done when:* the host FMM's dipole source type (the interface of Laplace's
   C6.4) within ε on W1 and W3 for real, complex and imaginary k; FMM3D's dipoles as a check where it meets its eps.
   *Needs:* CH9.0a.

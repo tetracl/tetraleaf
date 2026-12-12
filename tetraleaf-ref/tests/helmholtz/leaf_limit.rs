@@ -53,18 +53,18 @@ use crate::leaf_common::{
     CENTRE, HALF, KINDS, Kind, circumradius, frame, inside, shell, wavenumber,
 };
 
-const P: usize = 8;
+pub const P: usize = 8;
 const ROUND_OFF: f64 = 1e-14;
-const MODULI: [f64; 3] = [1e-2, 1e-4, 1e-6];
+pub const MODULI: [f64; 3] = [1e-2, 1e-4, 1e-6];
 
 /// The paths: the complex operators for a kind of k, or Yukawa's real ones.
 #[derive(Clone, Copy, Debug)]
-enum Path {
+pub enum Path {
     Complex(Kind),
     Yukawa,
 }
 
-const PATHS: [Path; 5] = [
+pub const PATHS: [Path; 5] = [
     Path::Complex(KINDS[0]),
     Path::Complex(KINDS[1]),
     Path::Complex(KINDS[2]),
@@ -73,7 +73,7 @@ const PATHS: [Path; 5] = [
 ];
 
 impl Path {
-    fn k(self, ka: f64) -> C {
+    pub fn k(self, ka: f64) -> C {
         let modulus = ka / circumradius();
         match self {
             Self::Complex(kind) => wavenumber(kind, modulus),
@@ -82,14 +82,14 @@ impl Path {
     }
 
     /// k̂ of the map: k/|k|, or 1 for Yukawa's real coefficients.
-    fn phase(self, k: C) -> C {
+    pub fn phase(self, k: C) -> C {
         match self {
             Self::Complex(_) => k / k.norm(),
             Self::Yukawa => C::new(1.0, 0.0),
         }
     }
 
-    fn is_real(self) -> bool {
+    pub fn is_real(self) -> bool {
         matches!(self, Self::Complex(Kind::Real))
     }
 }
@@ -103,7 +103,7 @@ fn double_factorial(n: isize) -> f64 {
     (1..=n).rev().step_by(2).map(|i| i as f64).product()
 }
 
-fn slots(n: usize) -> impl Iterator<Item = (isize, usize)> {
+pub fn slots(n: usize) -> impl Iterator<Item = (isize, usize)> {
     let n = n as isize;
     (-n..=n).map(move |m| (m, (n * n + n + m) as usize))
 }
@@ -118,13 +118,13 @@ fn common(n: usize, m: isize) -> (f64, f64) {
     (c * nu * sigma * norm, c * sigma * norm / nu)
 }
 
-fn map_multipole(phase: C, n: usize, m: isize) -> C {
+pub fn map_multipole(phase: C, n: usize, m: isize) -> C {
     let (factor, _) = common(n, m);
     phase.powu(n as u32)
         * (3.0_f64.powf(-(n as f64) / 2.0) * factor / double_factorial(2 * n as isize + 1))
 }
 
-fn map_local(phase: C, n: usize, m: isize) -> C {
+pub fn map_local(phase: C, n: usize, m: isize) -> C {
     let (_, factor) = common(n, m);
     let scale = 4.0
         * std::f64::consts::PI
@@ -136,7 +136,7 @@ fn map_local(phase: C, n: usize, m: isize) -> C {
 }
 
 /// The coefficients of an expansion as complex numbers per slot.
-fn coefficients(path: Path, stored: &[f64]) -> Vec<C> {
+pub fn coefficients(path: Path, stored: &[f64]) -> Vec<C> {
     let len = (P + 1) * (P + 1);
     match path {
         Path::Complex(_) => (0..len)

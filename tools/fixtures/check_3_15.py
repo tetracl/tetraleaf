@@ -3,7 +3,7 @@
 # requires-python = ">=3.9"
 # dependencies = ["mpmath==1.4.1"]
 # ///
-"""Numerical check of the identities of docs/CONVENTIONS.md §3.15 (Helmholtz CH1.1, CH1.3d2).
+"""Numerical check of the identities of docs/CONVENTIONS.md §3.15 (Helmholtz CH1.1, CH1.3d2, CH9.0a).
 
 Every check works from the definitions written in §3.15, in mpmath at DPS digits, on
 seeded random points, for real, complex and imaginary k, and fails (exit 1) above its
@@ -46,10 +46,18 @@ tolerance. It checks:
  18. the level units ("Level units"): in units of r with k^ = k r, P2M gives the same
      numbers and P2L r times them, M2P and L2P give r phi~; L2L from the parent's units
      to the child's with the factor 1/2, and P2L from a coarser source leaf with its
-     charges times r_t / r_s.
+     charges times r_t / r_s;
+ 19. the dipole sources ("Dipole sources"; Helmholtz CH9.0a): d . grad_y G_k in closed form
+     and its gradient in x against numerical derivatives, k -> 0 against §3.7's dipole;
+     the stored dipole P2M and P2L by grad^ (the scaled radial functions held constant)
+     equal to the definition d . grad [j_n Y] and 4 pi ik d . grad [h_n Y] with the stored
+     factors, every exponent non-positive, a real multipole for real k and real moments,
+     and P2M -> M2P and P2L -> L2P against the dipole sum, for real and complex moments;
+     Yukawa's M^Y and L^Y real for real moments, from i_n and k_n.
 
-Run from the repository root:  uv run tools/fixtures/check_3_15.py
-(or python3 with mpmath==1.4.1). It takes about five minutes.
+Run from the repository root:  uv run tools/fixtures/check_3_15.py [CHECK ...]
+(or python3 with mpmath==1.4.1). All checks take about seven minutes; named checks run alone
+(`dipoles` is check 19; the names are the keys of CHECKS).
 """
 import random
 import sys
@@ -1091,25 +1099,239 @@ def check_level_units():
                   abs(got - want) / abs(want), mpf(10) ** -14)
 
 
+# --- 19. dipole sources ("Dipole sources"; Helmholtz CH9.0a) --------------------------------
+
+
+def dot(a, b):
+    return sum(x * y for x, y in zip(a, b))
+
+
+def dipole_kernel(k, d, x, y):
+    """d . grad_y G_k(x, y) = (d . w)(1 - ikr) e^{ikr}/(4 pi r^3), w = x - y."""
+    w = sub(x, y)
+    r = norm(w)
+    return dot(d, w) * (1 - I * k * r) * mp.exp(I * k * r) / (4 * mp.pi * r**3)
+
+
+def dipole_kernel_grad(k, d, x, y):
+    """Its gradient in x: e^{ikr}/(4 pi r^3) ((1 - ikr) d + (d . w)(k^2 r^2 - 3 + 3ikr) w / r^2)."""
+    w = sub(x, y)
+    r = norm(w)
+    f = mp.exp(I * k * r) / (4 * mp.pi * r**3)
+    c = (k * r) ** 2 - 3 + 3 * I * k * r
+    s = dot(d, w)
+    return [f * ((1 - I * k * r) * d[i] + s * c * w[i] / r**2) for i in range(3)]
+
+
+def moments(n, cplx):
+    if cplx:
+        return [[mpc(RNG.uniform(-1, 1), RNG.uniform(-1, 1)) for _ in range(3)] for _ in range(n)]
+    return [[mpf(RNG.uniform(-1, 1)) for _ in range(3)] for _ in range(n)]
+
+
+STEP = mpf(10) ** -20
+EXTRA = 30  # digits added for the central differences: error STEP^2 and 10^-(DPS + EXTRA) / STEP
+
+
+def shifted(x, i, h):
+    return [x[j] + (h if j == i else 0) for j in range(3)]
+
+
+def directional(f, x, d):
+    """d . grad f(x) for a list-valued f, by central differences with step STEP at
+    DPS + EXTRA digits (error about 1e-40 relative to the derivative's scale)."""
+    out = None
+    with mp.workdps(DPS + EXTRA):
+        for i in range(3):
+            plus, minus = f(shifted(x, i, STEP)), f(shifted(x, i, -STEP))
+            term = [d[i] * (a - b) / (2 * STEP) for a, b in zip(plus, minus)]
+            out = term if out is None else [a + b for a, b in zip(out, term)]
+    return [+v for v in out]
+
+
+def basis(radial, k, p):
+    """rho -> [radial(n, k|rho|) Y_n^m(rho^)] for n <= p, the slots in order."""
+    def f(rho):
+        r = norm(rho)
+        return [radial(n, k * r) * yv for n in range(p + 1) for yv in y_vec(n, rho)]
+    return f
+
+
+def slots(p):
+    return [(n, m) for n in range(p + 1) for m in range(-n, n + 1)]
+
+
+def dipole_coeffs(radial, k, centre, sources, p, factor):
+    """factor sum_j d_j . grad [radial_n(k rho) Y_n^m(rho^)] at rho_j, from the definition."""
+    coeffs = {key: mpf(0) for key in slots(p)}
+    for y, d in sources:
+        values = directional(basis(radial, k, p), sub(y, centre), d)
+        for key, v in zip(slots(p), values):
+            coeffs[key] += factor * v
+    return coeffs
+
+
+def radial_prime(radial, n, z):
+    """f_n'(z) for j_n, h_n (and i_n, k_n with their signs) by the recurrence in n."""
+    if radial in (sph_j, sph_h):
+        return -radial(1, z) if n == 0 else radial(n - 1, z) - (n + 1) / z * radial(n, z)
+    if radial is sph_i:
+        return radial(1, z) if n == 0 else radial(n - 1, z) - (n + 1) / z * radial(n, z)
+    return -radial(1, z) if n == 0 else -radial(n - 1, z) - (n + 1) / z * radial(n, z)
+
+
+def hat_coeffs(k, a, centre, sources, p, multipole, exps):
+    """The stored form: e^{+-(Im(k) rho - beta)} d . grad^[f^_n Y] with
+    grad^[f^ Y] = k f^' Y rho^ + f^ grad Y(rho^), the scaled radial function and its
+    derivative carrying e^{-+Im z} s^{-+n}, held constant under the gradient."""
+    s, beta = scale(k, a), mp.im(k) * a
+    coeffs = {key: mpf(0) for key in slots(p)}
+    for y, d in sources:
+        rho_v = sub(y, centre)
+        rho = norm(rho_v)
+        z = k * rho
+        e = mp.im(k) * rho - beta if multipole else beta - mp.im(k) * rho
+        exps.append(e)
+        unit = [c / rho for c in rho_v]
+        for n in range(p + 1):
+            radial = sph_j if multipole else sph_h
+            sign = -1 if multipole else 1
+            hat = mp.exp(sign * mp.im(z)) * s ** (sign * n)
+            f, fp = hat * radial(n, z), hat * radial_prime(radial, n, z)
+            ys = y_vec(n, rho_v)
+            # grad Y(rho^): Y is homogeneous of degree 0 in rho.
+            with mp.workdps(DPS + EXTRA):
+                grads = [[+((a - b) / (2 * STEP))
+                          for a, b in zip(y_vec(n, shifted(rho_v, i, STEP)),
+                                          y_vec(n, shifted(rho_v, i, -STEP)))]
+                         for i in range(3)]
+            for j, m in enumerate(range(-n, n + 1)):
+                g = [k * fp * ys[j] * unit[i] + f * grads[i][j] for i in range(3)]
+                value = mp.exp(e) * dot(d, g)
+                coeffs[(n, m)] += value if multipole else 4 * mp.pi * I * k * value
+    return coeffs
+
+
+def max_diff(a, b):
+    return max(abs(a[key] - b[key]) for key in a) / max(abs(v) for v in b.values())
+
+
+def check_dipoles():
+    print("19. dipole sources (Helmholtz CH9.0a)")
+    for label, k in KS.items():
+        x, y = rand_point(0.5, 1), rand_point(0, 0.3)
+        d = moments(1, True)[0]
+        want = dipole_kernel(k, d, x, y)
+        got = sum(d[i] * mp.diff(lambda t, i=i: kernel(k, x, shifted(y, i, t - y[i])), y[i])
+                  for i in range(3))
+        check(f"d . grad_y G_k in closed form, {label} k", abs(got - want) / abs(want),
+              mpf(10) ** -30)
+        g = dipole_kernel_grad(k, d, x, y)
+        err = mpf(0)
+        for i in range(3):
+            num = mp.diff(lambda t, i=i: dipole_kernel(k, d, shifted(x, i, t - x[i]), y), x[i])
+            err = max(err, abs(num - g[i]) / max(abs(c) for c in g))
+        check(f"its gradient in x, {label} k", err, mpf(10) ** -30)
+    x, y = rand_point(0.5, 1), rand_point(0, 0.3)
+    d = moments(1, False)[0]
+    w, r = sub(x, y), norm(sub(x, y))
+    lap = dot(d, w) / (4 * mp.pi * r**3)
+    lap_grad = [(d[i] - 3 * dot(d, w) * w[i] / r**2) / (4 * mp.pi * r**3) for i in range(3)]
+    k = mpf(10) ** -20
+    err = max([abs(dipole_kernel(k, d, x, y) - lap) / abs(lap)]
+              + [abs(a - b) / max(abs(c) for c in lap_grad)
+                 for a, b in zip(dipole_kernel_grad(k, d, x, y), lap_grad)])
+    check("k -> 0 gives §3.7's dipole potential and gradient", err, mpf(10) ** -18)
+
+    centre = [mpf("0.1"), mpf("-0.2"), mpf("0.05")]
+    # Targets at 8a-9a: truncation about 8^-(p+1), amplified by Yukawa's decay to the far
+    # targets (about 1e7 at kappa a = 2.8).
+    p = 32
+    for a in [mpf("0.15"), mpf("1.2")]:
+        for label, k in KS.items():
+            for cplx in [False, True]:
+                exps = []
+                s, beta = scale(k, a), mp.im(k) * a
+                dm = moments(3, cplx)
+                inside = [(rand_point(0, a, centre), dd) for dd in dm]
+                outside = [(rand_point(8 * a, 9 * a, centre), dd) for dd in dm]
+                m_def = dipole_coeffs(sph_j, k, centre, inside, p, 1)
+                m_def = {(n, m): v * mp.exp(-beta) / s**n for (n, m), v in m_def.items()}
+                l_def = dipole_coeffs(sph_h, k, centre, outside, p, 4 * mp.pi * I * k)
+                l_def = {(n, m): v * mp.exp(beta) * s**n for (n, m), v in l_def.items()}
+                m_hat = hat_coeffs(k, a, centre, inside, p, True, exps)
+                l_hat = hat_coeffs(k, a, centre, outside, p, False, exps)
+                tag = f"{label} k, |k|a = {mp.nstr(abs(k) * a, 2)}, {'complex' if cplx else 'real'} d"
+                check(f"stored dipole P2M and P2L by grad^ = by the definition, {tag}",
+                      max(max_diff(m_hat, m_def), max_diff(l_hat, l_def)), mpf(10) ** -22)
+                check(f"no positive exponent, {tag}", max(max(exps), mpf(0)), mpf(0))
+                if label == "real" and not cplx:
+                    check(f"real k, real moments: the multipole is real, |k|a = {mp.nstr(abs(k) * a, 2)}",
+                          max(abs(mp.im(v)) for v in m_hat.values()), mpf(10) ** -30)
+                err = mpf(0)
+                for _ in range(2):
+                    x_far = rand_point(8 * a, 9 * a, centre)
+                    want = sum(4 * mp.pi * dipole_kernel(k, dd, x_far, yy) for yy, dd in inside)
+                    got = stored_m2p(k, a, centre, m_hat, x_far, p, [])
+                    err = max(err, abs(got - want) / abs(want))
+                    x_near = rand_point(0, a, centre)
+                    want = sum(4 * mp.pi * dipole_kernel(k, dd, x_near, yy) for yy, dd in outside)
+                    got = stored_l2p(k, a, centre, l_hat, x_near, p, [])
+                    err = max(err, abs(got - want) / abs(want))
+                check(f"dipole P2M->M2P and P2L->L2P against the dipole sum, {tag}", err,
+                      mpf(10) ** -18)
+
+    kappa = mp.im(KS["yukawa"])
+    k = KS["yukawa"]
+    dm = moments(3, False)
+    inside = [(rand_point(0, mpf("0.5"), centre), dd) for dd in dm]
+    outside = [(rand_point(4, 5, centre), dd) for dd in dm]
+    p = 12
+    m = dipole_coeffs(sph_j, k, centre, inside, p, 1)
+    l = dipole_coeffs(sph_h, k, centre, outside, p, 4 * mp.pi * I * k)
+    my = dipole_coeffs(sph_i, kappa, centre, inside, p, 1)
+    ly = dipole_coeffs(sph_k, kappa, centre, outside, p, 4 * mp.pi * kappa)
+    err_real = max([abs(mp.im(I ** (-n) * v)) / abs(v) for (n, _), v in m.items() if abs(v) > 0]
+                   + [abs(mp.im(I**n * v)) / abs(v) for (n, _), v in l.items() if abs(v) > 0])
+    err_m = max(abs(I ** (-n) * m[(n, mm)] - my[(n, mm)]) for (n, mm) in m) / max(abs(v) for v in my.values())
+    err_l = max(abs(I**n * l[(n, mm)] - ly[(n, mm)]) for (n, mm) in l) / max(abs(v) for v in ly.values())
+    check("Yukawa: M^Y = i^{-n} M and L^Y = i^n L real for real moments", err_real, mpf(10) ** -24)
+    check("M^Y = sum d . grad [i_n(kappa rho) Y]", err_m, mpf(10) ** -24)
+    check("L^Y = 4 pi kappa sum d . grad [k_n(kappa rho) Y]", err_l, mpf(10) ** -24)
+
+
+CHECKS = {
+    "kernel": check_kernel,
+    "radial": check_radial,
+    "harmonics": check_harmonics,
+    "series": check_series,
+    "leaf_operators": check_leaf_operators,
+    "yukawa": check_yukawa,
+    "rotations": check_rotations,
+    "coaxial": check_coaxial,
+    "m2l_chain": check_m2l_chain,
+    "m2m_l2l_chain": check_m2m_l2l_chain,
+    "recursions": check_recursions,
+    "yukawa_scaled": check_yukawa_scaled,
+    "plane_wave_expansion": check_plane_wave_expansion,
+    "signature_of_charges": check_signature_of_charges,
+    "grid": check_grid,
+    "classes": check_classes,
+    "diagonal_m2l": check_diagonal_m2l,
+    "level_units": check_level_units,
+    "dipoles": check_dipoles,
+}
+
+
 def main():
-    check_kernel()
-    check_radial()
-    check_harmonics()
-    check_series()
-    check_leaf_operators()
-    check_yukawa()
-    check_rotations()
-    check_coaxial()
-    check_m2l_chain()
-    check_m2m_l2l_chain()
-    check_recursions()
-    check_yukawa_scaled()
-    check_plane_wave_expansion()
-    check_signature_of_charges()
-    check_grid()
-    check_classes()
-    check_diagonal_m2l()
-    check_level_units()
+    """Every check, or those named on the command line (e.g. `dipoles`)."""
+    names = sys.argv[1:] or list(CHECKS)
+    unknown = [n for n in names if n not in CHECKS]
+    if unknown:
+        print(f"unknown check(s) {unknown}; the checks are {list(CHECKS)}")
+        sys.exit(2)
+    for name in names:
+        CHECKS[name]()
     if failures:
         print(f"{len(failures)} check(s) failed: {failures}")
         sys.exit(1)
