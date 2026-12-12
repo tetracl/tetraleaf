@@ -63,9 +63,9 @@ use tetraleaf_exec::helmholtz::{
     CH5_4B_COMPLEX, ChargeKind, Charges, DEFAULT_C_LEAF, DEFAULT_PRUNING_THRESHOLD, DegreeRule,
     Degrees, DensityError, DiagonalTolerance, HELMHOLTZ_COSTS_AVX2, HELMHOLTZ_COSTS_NEON,
     HELMHOLTZ_COSTS_X86, HelmholtzDiagonal, HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzFmmError,
-    HelmholtzM2l, NodeTables, OperatorError, Output, Pruning, RangeLimit, Regime, V_COSTS_X86,
-    VNear, VRaisedPrice, WX_COSTS_X86, Wavenumber, WavenumberKind, WxNear,
-    default_max_points_per_leaf, pruned_levels,
+    HelmholtzM2l, NodeTables, OperatorError, Output, Pruning, RangeLimit, Regime, TOP_MAX_BOXES,
+    TOP_NODE_BYTES, TopBytes, TopCap, V_COSTS_X86, VNear, VRaisedPrice, WX_COSTS_X86, Wavenumber,
+    WavenumberKind, WxNear, default_max_points_per_leaf, pruned_levels,
 };
 use tetraleaf_exec::operator::{Isa, P2pChoice};
 use tetraleaf_octree::PhysicalBox;
@@ -889,6 +889,104 @@ fn check_routing(scenario: &Scenario, comm: &SimpleCommunicator) {
     }
 }
 
+/// The replicated top's byte cap (Helmholtz CH8.1b, `HelmholtzFmmBuilder::top_bytes`), under
+/// `default_builder`'s settings with `ROUTING_LEAF_POINTS` points per leaf: `TopBytes::Unbounded`
+/// (the top before CH8.1b), the default (1 GiB per node, which CI's small trees never reach), a cap
+/// per node of half the unbounded top's buffer times the ranks per node, and `PerNode(0)`. Each
+/// FMM's cap is the one passed over `ranks_per_node` (none under `Unbounded`), its gathered buffer
+/// (`level_memory`'s top boxes times the multipole sizes, in bytes) within it, `PerNode(0)` holds no
+/// box of R, and its multipole exchange receives at least the unbounded's and at most that plus the
+/// slots the unbounded top wrote; the four outputs are bit for bit the same, and the half cap's the
+/// one-rank FMM's. From 4 to 8 ranks the half cap leaves some box out of R (printed at every rank
+/// count). Returns nothing; on every rank or none.
+fn check_top_cap(scenario: &Scenario, comm: &SimpleCommunicator) {
+    let (rank, size) = (comm.rank(), comm.size());
+    let inputs = Inputs::new(scenario, 1, comm);
+    let kind = scenario.charges;
+    let name = &format!("{}, the top's byte cap", scenario.name);
+    let builder = |bytes| {
+        default_builder(scenario)
+            .max_points_per_leaf(ROUTING_LEAF_POINTS)
+            .top_bytes(bytes)
+    };
+    // The gathered buffer's bytes, R's boxes and the slots the gather wrote, on this rank.
+    let top = |fmm: &HelmholtzFmm<'_, f64>| {
+        let levels = fmm.level_memory();
+        let values: usize = levels.iter().map(|l| l.top_boxes * l.multipole_size).sum();
+        let boxes: usize = levels.iter().map(|l| l.top_boxes).sum();
+        let written: usize = levels.iter().map(|l| l.top_written).sum();
+        (values * size_of::<f64>(), boxes, written)
+    };
+    let received = |fmm: &HelmholtzFmm<'_, f64>| -> usize {
+        let traffic = fmm.exchange_traffic();
+        traffic.multipoles.iter().map(|t| t.values_received).sum()
+    };
+
+    let (unbounded, reference) = run(&builder(TopBytes::Unbounded), &inputs, kind, comm);
+    let (bytes, boxes, written) = top(&unbounded);
+    let ranks_per_node = unbounded.ranks_per_node();
+    let exchanged = received(&unbounded);
+    assert!(
+        everywhere(unbounded.top_cap() == TopCap::default(), comm),
+        "{name}: unbounded cap {:?}",
+        unbounded.top_cap()
+    );
+    drop(unbounded);
+    let half = TopBytes::PerNode(bytes / 2 * ranks_per_node);
+    let mut lines = Vec::new();
+    for (label, bytes_per_node) in [
+        ("the default", TopBytes::default()),
+        ("half", half),
+        ("0 bytes", TopBytes::PerNode(0)),
+    ] {
+        let label = &format!("{name}: {label}");
+        let capped = builder(bytes_per_node);
+        let (fmm, output) = run(&capped, &inputs, kind, comm);
+        let (top_bytes, top_boxes, _) = top(&fmm);
+        let per_node = match bytes_per_node {
+            TopBytes::PerNode(bytes) => bytes,
+            TopBytes::Unbounded => unreachable!(),
+        };
+        let cap = TopCap {
+            boxes: TOP_MAX_BOXES,
+            bytes: Some(per_node / ranks_per_node),
+        };
+        let mut good = fmm.top_cap() == cap && top_bytes <= per_node / ranks_per_node;
+        if per_node == 0 {
+            let moved = received(&fmm);
+            good &= top_boxes == 0 && exchanged <= moved && moved <= exchanged + written;
+        }
+        assert!(
+            everywhere(good, comm),
+            "{label} (rank {rank}: cap {:?}, buffer {top_bytes} bytes in {top_boxes} boxes, \
+             unbounded {bytes} bytes in {boxes} boxes, threshold {})",
+            fmm.top_cap(),
+            fmm.top_threshold()
+        );
+        assert_same(label, &output, &reference, comm);
+        let left_out = global_sum((boxes - top_boxes) as f64, comm) as usize;
+        if bytes_per_node == half {
+            check_one_rank(label, &capped, &inputs, kind, &output, comm);
+            if (4..=8).contains(&size) {
+                assert!(
+                    left_out > 0,
+                    "{label}: the half cap left no box out of R on {size} ranks"
+                );
+            }
+        }
+        lines.push(format!(
+            "{label}: threshold {}, {left_out} boxes of R left out over the ranks",
+            fmm.top_threshold()
+        ));
+    }
+    assert_eq!(TopBytes::default(), TopBytes::PerNode(TOP_NODE_BYTES));
+    if rank == 0 {
+        for line in lines {
+            println!("{line} on {size} ranks");
+        }
+    }
+}
+
 /// The work counts per level and kind (Helmholtz CHA.7d1, `HelmholtzFmm::level_counts`), under
 /// `default_builder` and the library's defaults (the near rules on): on every rank, level by level,
 /// P2P is `near_interactions`, P2L and M2P are `far_interactions`, and M2L is the V rows' pairs,
@@ -1434,6 +1532,9 @@ fn helmholtz_fmm() {
     // The multipole exchange's routing by node (CHA.7b): a cube and the sphere.
     check_routing(&scenarios()[1], &comm);
     check_routing(&sphere_scenario(), &comm);
+    // The replicated top's byte cap (CH8.1b): a cube and the sphere.
+    check_top_cap(&scenarios()[1], &comm);
+    check_top_cap(&sphere_scenario(), &comm);
     // The work counts per level and kind (CHA.7d1): the sphere and a cube.
     check_level_counts(&sphere_scenario(), &comm);
     check_level_counts(&scenarios()[1], &comm);
