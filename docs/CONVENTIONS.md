@@ -1,6 +1,6 @@
 # Conventions
 
-`CONVENTION_VERSION = 4` .
+`CONVENTION_VERSION = 5` .
 
 This file is the single source of truth for basis functions, phases, storage and
 scaling in the `tetraleaf-*` crates. Code cites it as `CONVENTIONS §3.x`. Any change to
@@ -209,7 +209,7 @@ D^n(Q_1 Q_2) = D^n(Q_1)\, D^n(Q_2)
 
 ## 3.10 Versioning
 
-`CONVENTION_VERSION = 4`. Any change to §3.1–§3.8, §3.11, §3.12 or §3.15 bumps it,
+`CONVENTION_VERSION = 5`. Any change to §3.1–§3.8, §3.11, §3.12 or §3.15 bumps it,
 which invalidates committed fixtures and cached operator tables. §3.12 is included because
 cached tables depend on its geometry, layout and class rule. §3.15's subsection
 "Exponential M2L" is excluded, as §3.14 is (below).
@@ -230,6 +230,11 @@ cached tables depend on its geometry, layout and class rule. §3.15's subsection
   the version and its Fourier counts stated against §3.14's. No quantity of §3.1–§3.14
   changed; the fixtures were regenerated with the new version (their headers only) and
   cached tables are rebuilt. f32 stays reserved.
+- Version 5 (Helmholtz CH9.0a): §3.15 adds "Dipole sources" (decision D5) and states the f64
+  range of RCR's translations in "Precision and range" (Helmholtz CH2.3b's statement, #284);
+  "Level units", "Storage" and "Inputs and outputs" name the moments. No quantity of
+  §3.1–§3.15 changed; the fixtures were regenerated with the new version (their headers
+  only) and cached tables are rebuilt. f32 stays reserved.
 
 §3.13 is not included, and a change to it does not bump `CONVENTION_VERSION`: it
 describes in-memory data only (chunk layouts, leaf-scaled values, relative frames), and
@@ -1438,9 +1443,9 @@ The Helmholtz FMM (docs/design/helmholtz-fmm-proposal.md, Helmholtz CH1.1) share
 §3.2, §3.6's index layout, §3.12 and §3.13 with Laplace and nothing else: its basis,
 radial functions, scaling and translations are below. Notation as in §3.2–§3.8:
 P_n^m without the Condon–Shortley phase (§3.3), idx(n, m) = n² + n + m (§3.6), the
-z-y-z Euler angles (§3.8). The items follow proposal §4. The first release has charges
-only, real and complex, with potentials and gradients; dipole sources are added by a
-later task, with a version bump (decision D5). The forms are written in one system of
+z-y-z Euler angles (§3.8). The items follow proposal §4. The sources are charges, real
+and complex, with potentials and gradients, and since version 5 dipoles ("Dipole
+sources", Helmholtz CH9.0a; decision D5). The forms are written in one system of
 units; "Level units" says how the operators hold them on the levels of a tree. The
 section is versioned (§3.10) but for its subsection "Exponential M2L".
 
@@ -1564,6 +1569,64 @@ M2P   φ̃   = 4π ik Σ M̂ₙᵐ ĥₙ(k|v|) e^{β − Im(k)|v|} Yₙᵐ(v̂)
   real tables i^{n−n′} (S|S) (M2M), i^{n′−n} (R|R) (L2L) and −i^{n+n′} (S|R) (M2L, with
   4πκ in place of 4π ik).
 
+### Dipole sources
+
+Helmholtz CH9.0a (decision D5; version 5). A dipole of moment d ∈ ℂ³ at y has the potential
+and gradient, with w = x − y and r = |w|,
+
+```math
+\phi(\mathbf{x}) = \mathbf{d}\cdot\nabla_{\mathbf{y}} G_k(\mathbf{x}, \mathbf{y})
+= \frac{(\mathbf{d}\cdot\mathbf{w})\,(1 - ikr)\, e^{ikr}}{4\pi r^3}, \qquad
+\nabla\phi(\mathbf{x}) = \frac{e^{ikr}}{4\pi r^3}\Big((1 - ikr)\,\mathbf{d}
++ (\mathbf{d}\cdot\mathbf{w})\,\frac{k^2r^2 - 3 + 3ikr}{r^2}\,\mathbf{w}\Big)
+```
+
+the field of a point dipole along d, and for d = μ n_y the double-layer kernel
+∂G_k/∂n_y with a complex density μ (the double-layer and Burton–Miller operators). The
+gradient is taken with respect to the target x, as for charges.
+
+- **The moment is complex** and enters as it is: d · v = Σᵢ dᵢ vᵢ, never conjugated. Real
+  moments are the case Im d = 0. A set of sources may carry charges, dipoles or both at each
+  point; their potentials add, and so do their coefficients.
+- **Limits.** As k → 0 both reduce to §3.7's dipole (d real there): φ = d · w/(4πr³) and
+  ∇φ = (d − 3 (d · w) w/r²)/(4πr³). For k = iκ, φ = (d · w)(1 + κr) e^{−κr}/(4πr³).
+- **FMM3D** documents the dipole part of its Helmholtz sum as −v · ∇ of its kernel in the
+  target, with v its `dipvec`: this φ with d = v, and the kernel's factors of "Kernel and
+  factors". Helmholtz CH9.0b checks it against FMM3D's direct routine.
+- **Coincident pairs** are excluded as for charges.
+- **Coefficients.** Apply d · ∇_y to "The series" (it may be differentiated term by term: it
+  converges uniformly with all derivatives on |y| ≤ c |x| for c < 1). With ρⱼ = yⱼ − c,
+
+```math
+M_n^m = \sum_j \mathbf{d}_j\cdot\nabla_{\boldsymbol\rho}\big[j_n(k\rho)\, Y_n^m(\hat{\boldsymbol\rho})\big](\boldsymbol\rho_j),
+\qquad
+L_n^m = 4\pi ik \sum_j \mathbf{d}_j\cdot\nabla_{\boldsymbol\rho}\big[h_n(k\rho)\, Y_n^m(\hat{\boldsymbol\rho})\big](\boldsymbol\rho_j)
+```
+
+  and the multipole and the local represent φ̃ by the forms of "Radial functions and scaling",
+  unchanged: M2P, L2P and every translation serve charges and dipoles alike. Degree 0 is
+  not zero for k ≠ 0 (∇ j₀(kρ) = −k j₁(kρ) ρ̂, so M₀⁰ = O(k² ρ |d|)); it vanishes as k → 0,
+  where §3.7's M̃₀⁰ = 0.
+- **Stored coefficients** are M̂ = e^{−β_l} M / s_lⁿ and L̂ = e^{β_l} L s_lⁿ, as for charges.
+  In the scaled radial functions, with ρ = |ρⱼ| (ρ ≤ a_l for P2M, ρ > a_l for P2L):
+
+```text
+P2M   M̂ₙᵐ = Σⱼ e^{Im(k)ρ − β} dⱼ · ∇̂[ĵₙ Yₙᵐ](ρⱼ)
+P2L   L̂ₙᵐ = 4π ik Σⱼ e^{β − Im(k)ρ} dⱼ · ∇̂[ĥₙ Yₙᵐ](ρⱼ)
+      ∇̂[f̂ₙ Yₙᵐ] = k f̂ₙ′(kρ) Yₙᵐ(ρ̂) ρ̂ + (f̂ₙ(kρ)/ρ)(∂θ Yₙᵐ θ̂ + (1/sin θ) ∂φ Yₙᵐ φ̂)
+```
+
+  ∇̂ holds the exponential factor, the power scale and the damping constant: the scaled
+  derivative f̂ₙ′ carries the factors of f̂ₙ, which are not differentiated, as in the
+  gradients of L2P and M2P. Every applied exponent is non-positive, as for charges. A
+  dipole at the centre (ρ = 0) takes the tangential factor's limit, k/(3s_l) for n = 1 and
+  zero otherwise.
+- **Yukawa's real form.** M^Y = Σⱼ dⱼ · ∇[iₙ(κρ) Yₙᵐ] and L^Y = 4πκ Σⱼ dⱼ · ∇[kₙ(κρ) Yₙᵐ]
+  (i⁻ⁿ M and iⁿ L as for charges), real for real moments; stored with î, k̂ and 4πκ.
+- **Real k with real moments** gives a real multipole, as real charges do ("Storage").
+- The ranges of "Precision and range" are unchanged: P2M's sources and L2P's targets in the
+  box's sphere, P2L's sources and M2P's targets outside it.
+
 ### Level units
 
 The forms above hold in any unit of length. With lengths in units of r (positions
@@ -1590,7 +1653,11 @@ levels:
 - L2L, from the parent's units to the child's, carries r_{l+1}/r_l = ½ besides its table;
 - P2L, formed in the units of the source leaf (half-width r_s) for a box of half-width r_t,
   scales its charges by r_t/r_s; M2P, formed in the units of the target leaf, needs none;
-- the factor 4π ik of "Where the factors go" reads 4π ik̂_l on level l.
+- the factor 4π ik of "Where the factors go" reads 4π ik̂_l on level l;
+- a dipole's moment is a length times a charge: in units of r it is d/r (§3.7's d̂), and
+  with it P2M gives the same numbers and P2L r times them, as for charges. On a tree a leaf
+  holds its moments as d/r_s, and P2L from a coarser leaf scales them by r_t/r_s as it
+  scales charges.
 
 Every ratio is a power of two, so the change of units is exact.
 
@@ -1613,6 +1680,9 @@ Every ratio is a power of two, so the change of units is exact.
 
 - **Complex charges.** One complex charge vector makes **one** complex expansion, formed
   by P2M from both input planes. On the Yukawa path it is two real vectors instead.
+- **Dipoles** ("Dipole sources") take the path of charges: real moments count as real
+  charges in the table above, complex moments as complex charges, and a set with charges
+  and dipoles takes the path that both of them allow.
 - **Several vectors** are stored as in §3.13 ("Several charge vectors"): m expansions,
   one after the other.
 
@@ -1859,9 +1929,9 @@ L̂ₙᵐ  += sⁿ iⁿ Σᵢⱼ wᵢ (2π/N_φ) Yₙᵐ(ŝᵢⱼ) G(ŝᵢⱼ)  
 
 ### Precision and range
 
-f64 only. f32 is reserved: decision D3 (signed off 2026-11-06, CH0.6) sets its scope, and
-the task that adds it (CH7.1 at the earliest) states its ranges here, with a version bump.
-Tested so far, by the spikes:
+f64 only. f32 is reserved: decision D3 (signed off 2026-11-06, CH0.6; amended 2026-12-12)
+sets its scope, and the task that adds it (CH7.7 at the earliest) states its ranges here,
+with a version bump. Tested so far, by the spikes:
 
 - rotation blocks to n = 1000 (S1);
 - coaxial coefficients to p = 371 and k a = 300, real, complex and imaginary k (S2);
@@ -1874,7 +1944,25 @@ Tested so far, by the spikes:
 §3.9 does for Laplace. The diagonal form of "Signatures" is tested in `tetraleaf-ref`
 (CH1.3d1) for real k at k a 2.83–54 and p 7–82, for weakly damped k (Im k = Re k/10) at
 k a = 8, and in f32 at k a ≈ 16, p = 30 (the reference's own test, not the f32 scope);
-complex k beyond weak damping and Yukawa are not tested.
+complex k beyond weak damping and Yukawa are not tested. The dipole operators of
+`tetraleaf-ref` (CH9.0a) are tested for |k| a from 10⁻⁶ to 100, the box's centre and corners
+included.
+
+**Range (f64).** Two RCR quantities leave f64's range, and the builder refuses a tree that
+reaches either before it builds any table (`tetraleaf_tables::helmholtz::range`; Helmholtz
+CH2.3b):
+
+- **M2M and L2L.** Their power scales (s_c/s_P)ⁿ s_P^{n−n′} are largest at s_P^{−q_l} on the
+  parent level l, so q_l log₁₀(1/s_P) must stay below about 308. For example q_l ≤ 44 on
+  level 16 at κD = 10⁻². There is no limit where s_P = 1.
+- **(S|R) by the recursion** (Re(k) a ≤ 40; Yukawa always). The start column s^l hₗ(k|t|),
+  l ≤ 2 q_l, and the order-0 column the recursions start from (about √(2l + 1) times larger)
+  must be finite. When s < 1 they stay finite up to 2 q_l ≈ 173–175 at the nearest V offset
+  (|t| = 4 in level units) and up to about 212–216 at the farthest; the limits lie further
+  at s = 1 and under damping.
+
+No degree of the degree rule reaches either limit on a tree of the octree's depth (16) for
+κD ≥ 10⁻².
 
 ### Inputs and outputs
 
@@ -1882,6 +1970,10 @@ complex k beyond weak damping and Yukawa are not tested.
   real (Im k = 0) or complex.
 - **Charges** are given per vector as two planes (Re q, Im q), or Re q alone with the
   real-charge flag.
+- **Dipole moments** are given as complex triples d ∈ ℂ³ in the units of the points,
+  (Re d, Im d), or Re d alone with a real flag, as charges are. Their layout in the
+  builder's interface and in the leaf chunks (Laplace's C6.4, §3.13) is Helmholtz CH9.0b's
+  and is not versioned, as the leaf chunks are not.
 - **Outputs** are φ and ∇φ of "Kernel and factors" (1/(4π) included) as split planes,
   per vector: Re φ over the targets, then Im φ; with gradients, the Re ∇φ triples
   (x, y, z) point-major, then the Im ∇φ triples.
@@ -1918,8 +2010,16 @@ for real, complex and imaginary k and real and complex charges:
   imaginary k;
 - "Level units": P2M the same numbers and P2L r times them in units of r, M2P and L2P
   giving r φ̃; L2L from a parent's units to a child's with the factor ½, and P2L from a
-  coarser leaf with its charges times r_t/r_s, against the direct sum.
+  coarser leaf with its charges times r_t/r_s, against the direct sum;
+- "Dipole sources" (Helmholtz CH9.0a, check 19): the dipole potential in closed form and its
+  gradient against numerical derivatives, k → 0 against §3.7's; the stored dipole P2M and
+  P2L by ∇̂ equal to the definition with the stored factors (to 10⁻²²), every applied exponent
+  non-positive, a real multipole for real k and real moments, and P2M → M2P and P2L → L2P
+  against the dipole sum, for real and complex moments; Yukawa's M^Y and L^Y real for real
+  moments.
 
 `tetraleaf-math` (CH1.2) confirms these identities in its own tests, and `tetraleaf-ref` (CH1.3)
 the addition theorems, the limit k → 0, Yukawa two ways and the direct sum against the
-fixtures.
+fixtures; for dipoles (CH9.0a) the direct sum, P2M and P2L against central differences of
+the charges', the series and the RCR translations against the dipole direct sum, k = 0 and
+k → 0 against Laplace's dipoles and Yukawa two ways.
