@@ -39,7 +39,8 @@
 //! 7. the degree of every level ([`Degrees::resolve`]), the [`HelmholtzOperator`] with its
 //!    tables, on the pool, and the evaluator, whose multipole exchange is routed by
 //!    [`HelmholtzFmmBuilder::multipole_routing`] with the node of step 1's `split_shared`, as
-//!    Laplace's (Helmholtz CHA.7b); the largest leaf is agreed on every rank, and so
+//!    Laplace's (Helmholtz CHA.7b), and whose replicated top is capped at 1 GiB of all-gather
+//!    buffers per node ([`HelmholtzFmmBuilder::top_bytes`], Helmholtz CH8.1b); the largest leaf is agreed on every rank, and so
 //!    is the coarsest level holding an occupied leaf, from which [`HelmholtzFmmBuilder::pruning`]
 //!    prunes the coarse levels of Yukawa and complex k (Helmholtz CH2.3a, CH5.1a,
 //!    [`pruning`](super::pruning)).
@@ -167,7 +168,8 @@ use mpi::traits::{CommunicatorCollectives, Equivalence};
 use rayon::{ThreadPool, ThreadPoolBuilder};
 use tetraleaf_octree::constants::DEEPEST_LEVEL;
 use tetraleaf_octree::{Octree, PhysicalBox};
-use tetraleaf_plan::evaluator::Evaluator;
+use tetraleaf_plan::evaluator::{Evaluator, ExchangeOptions};
+pub use tetraleaf_plan::exchange::{TOP_MAX_BOXES, TopCap};
 use tetraleaf_plan::operator::{FmmSizes, PerPair};
 use tetraleaf_plan::plan::Plan;
 use tetraleaf_tables::helmholtz::DEFAULT_BLOCK_BUDGET;
@@ -602,6 +604,7 @@ pub struct HelmholtzFmmBuilder {
     dense_node_budget: usize,
     node_tables: NodeTables,
     multipole_routing: MultipoleRouting,
+    top_bytes: TopBytes,
     work_cut: bool,
     cost_model: Option<HelmholtzCosts>,
     m2l_mul_add: Option<MulAdd>,
@@ -687,6 +690,7 @@ impl HelmholtzFmmBuilder {
             dense_node_budget: DEFAULT_DENSE_NODE_BUDGET,
             node_tables: NodeTables::Auto,
             multipole_routing: MultipoleRouting::default(),
+            top_bytes: TopBytes::default(),
             work_cut: false,
             cost_model: None,
             m2l_mul_add: None,
@@ -860,6 +864,21 @@ impl HelmholtzFmmBuilder {
     /// fails the build on every rank (the exchange's `FanOut` error).
     pub fn multipole_routing(mut self, routing: MultipoleRouting) -> Self {
         self.multipole_routing = routing;
+        self
+    }
+
+    /// The byte cap of the replicated top (Helmholtz CH8.1b; proposal §6.6, amended at CH8.1a;
+    /// `tetraleaf_plan::exchange::TopExchange`): by default [`TopBytes::PerNode`] with
+    /// [`TOP_NODE_BYTES`], 1 GiB of all-gather buffers per node, each rank's buffer at most that
+    /// over the largest number of ranks on one node ([`HelmholtzFmm::ranks_per_node`], the
+    /// divisor of the tables' budgets), with the box cap [`TOP_MAX_BOXES`]; the most-read boxes
+    /// first, the rest sent to their readers by the multipole exchange.
+    /// [`TopBytes::Unbounded`] keeps the box cap alone, as before CH8.1b and as Laplace's. Only
+    /// the route of each multipole changes: the output is the same bit for bit, and on P ranks
+    /// the one-rank FMM's ([`HelmholtzFmm::top_cap`] gives the cap as built,
+    /// [`HelmholtzFmm::level_memory`] R's boxes). Every rank must pass the same cap.
+    pub fn top_bytes(mut self, bytes: TopBytes) -> Self {
+        self.top_bytes = bytes;
         self
     }
 
@@ -1605,14 +1624,20 @@ impl HelmholtzFmmBuilder {
         let calls = Timed::new(calls, KindTiming::Synchronous, false);
         // The multipole exchange routed by node (Helmholtz CHA.7b): the node of step 1's
         // `split_shared`, as Laplace's.
-        let mut evaluator = Evaluator::with_routing(
+        // The replicated top's byte cap per rank (Helmholtz CH8.1b): the node's bytes over the
+        // largest number of ranks on one node, the same on every rank.
+        let options = ExchangeOptions {
+            routing: self.multipole_routing,
+            node: agreed.node_id,
+            top_cap: self.top_bytes.cap(agreed.ranks_per_node),
+        };
+        let mut evaluator = Evaluator::with_options(
             after.plan,
             comm,
             calls,
             &points.source_leaves.counts,
             &points.target_leaves.counts,
-            self.multipole_routing,
-            agreed.node_id,
+            options,
         )
         .map_err(FmmError::Evaluator)?;
         timings.evaluator = lap(&mut clock);
@@ -1670,6 +1695,40 @@ fn lap(clock: &mut Instant) -> Duration {
     let elapsed = now - *clock;
     *clock = now;
     elapsed
+}
+
+/// The byte cap of the replicated top's all-gather buffers per node, by default (Helmholtz CH8.1b;
+/// CH8.1a's question 1, signed off 2026-12-12): 1 GiB.
+pub const TOP_NODE_BYTES: usize = 1 << 30;
+
+/// The byte cap of the replicated top ([`HelmholtzFmmBuilder::top_bytes`]; Helmholtz CH8.1b).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TopBytes {
+    /// At most this many bytes of all-gather buffers per node: each rank's gathered buffer at
+    /// most the bytes over the largest number of ranks on one node.
+    PerNode(usize),
+    /// No byte cap: the box cap [`TOP_MAX_BOXES`] alone, the top before CH8.1b.
+    Unbounded,
+}
+
+impl Default for TopBytes {
+    /// [`TopBytes::PerNode`] with [`TOP_NODE_BYTES`].
+    fn default() -> Self {
+        Self::PerNode(TOP_NODE_BYTES)
+    }
+}
+
+impl TopBytes {
+    /// The cap per rank with `ranks_per_node` ranks on the fullest node (at least one).
+    pub fn cap(self, ranks_per_node: usize) -> TopCap {
+        TopCap {
+            boxes: TOP_MAX_BOXES,
+            bytes: match self {
+                Self::PerNode(bytes) => Some(bytes / ranks_per_node.max(1)),
+                Self::Unbounded => None,
+            },
+        }
+    }
 }
 
 /// What a rank holds of one level's expansions and of the replicated top, in values of `T`
@@ -2148,6 +2207,19 @@ where
     /// ([`HelmholtzFmmBuilder::multipole_routing`]; Helmholtz CHA.7b).
     pub fn multipole_routing(&self) -> MultipoleRouting {
         self.evaluator.multipole_exchange().routing()
+    }
+
+    /// The replicated top's cap as built ([`HelmholtzFmmBuilder::top_bytes`]; Helmholtz CH8.1b):
+    /// under [`TopBytes::PerNode`] the node's bytes over [`ranks_per_node`](Self::ranks_per_node)
+    /// per rank, the same on every rank.
+    pub fn top_cap(&self) -> TopCap {
+        self.evaluator.top_exchange().cap()
+    }
+
+    /// The readers' threshold of the replicated top as built (Helmholtz CH8.1b): R holds the
+    /// top-tree boxes that at least this many other ranks read, the same on every rank.
+    pub fn top_threshold(&self) -> usize {
+        self.evaluator.top_exchange().threshold()
     }
 
     /// Whether the build cut the blocks again by their modelled work

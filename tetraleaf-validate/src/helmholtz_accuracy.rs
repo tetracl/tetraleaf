@@ -106,8 +106,9 @@ use tetraleaf_exec::helmholtz::{
     HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzFmmError, HelmholtzM2l, HelmholtzPhiStep,
     LevelCosts, LevelMemory, LevelShape, M2lOverride, NodeTables, Output, PlaneWaveCounts,
     PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit, PlaneWaveTimes, Pruning, RcrSplit, Regime,
-    TableStores, TransferBuild, VAfterPlan, VCosts, VNear, VRaisedPrice, Wavenumber, WxCosts,
-    WxNear, YukawaVPrice, YukawaWaveChoice, diagonal_rule_classes, helmholtz_costs,
+    TableStores, TopBytes, TopCap, TransferBuild, VAfterPlan, VCosts, VNear, VRaisedPrice,
+    Wavenumber, WxCosts, WxNear, YukawaVPrice, YukawaWaveChoice, diagonal_rule_classes,
+    helmholtz_costs,
 };
 use tetraleaf_exec::operator::{Isa, M2L_BLOCK_TARGETS, MulAdd, P2pChoice};
 use tetraleaf_math::Complex;
@@ -305,6 +306,10 @@ pub struct Case {
     /// (`HelmholtzFmmBuilder::work_cut`; Helmholtz CHA.7e2): off in both constructors (the
     /// library's default).
     pub work_cut: bool,
+    /// The replicated top's byte cap (`HelmholtzFmmBuilder::top_bytes`; Helmholtz CH8.1b):
+    /// [`TopBytes::Unbounded`] in [`Case::new`] (the top before CH8.1b), `None` (the library's,
+    /// 1 GiB per node) in [`Case::defaults`].
+    pub top_bytes: Option<TopBytes>,
     /// The bytes per node of the diagonal form's scratch (`HelmholtzFmmBuilder::diagonal_budget`;
     /// `None` the library's `DEFAULT_SIGNATURE_NODE_BUDGET`, in both constructors; Helmholtz
     /// CH8.0c1).
@@ -404,6 +409,7 @@ impl Case {
             dense_node_budget: None,
             node_tables: NodeTables::PerRank,
             work_cut: false,
+            top_bytes: Some(TopBytes::Unbounded),
             diagonal_budget: None,
             signatures_per_rank: false,
             diagonal_tables_by_leader: false,
@@ -429,6 +435,7 @@ impl Case {
             near_wx: WxNear::CostModel,
             pruning: None,
             node_tables: NodeTables::Auto,
+            top_bytes: None,
             ..Self::new(workload, k, degrees)
         }
     }
@@ -1268,6 +1275,9 @@ pub struct Row {
     /// Every rank's holdings per level, in rank order (Helmholtz CH8.1a; [`RankMemory`]): the
     /// replicated top, the stores and the exchanges' values received, for CH8.1b's byte cap.
     pub rank_memory: Vec<RankMemory>,
+    /// The replicated top's cap per rank as built and its readers' threshold (Helmholtz CH8.1b;
+    /// `HelmholtzFmm::top_cap`, `HelmholtzFmm::top_threshold`), the same on every rank.
+    pub top: (TopCap, usize),
 }
 
 /// One rank's holdings per level of a [`Row`] (Helmholtz CH8.1a): `HelmholtzFmm::level_memory`
@@ -1282,6 +1292,9 @@ pub struct RankMemory {
     /// Per level, the values the multipole exchange and the reduction receive per evaluation
     /// (`HelmholtzFmm::exchange_traffic`), in that order.
     pub received: Vec<[usize; 2]>,
+    /// Per level, the multipole exchange's messages sent and received per evaluation
+    /// (`HelmholtzFmm::exchange_traffic`; Helmholtz CH8.1b).
+    pub messages: Vec<[usize; 2]>,
 }
 
 impl RankMemory {
@@ -1884,6 +1897,9 @@ pub fn run_output<C: CommunicatorCollectives>(
     if let Some(bytes) = case.dense_node_budget {
         builder = builder.dense_node_budget(bytes);
     }
+    if let Some(bytes) = case.top_bytes {
+        builder = builder.top_bytes(bytes);
+    }
     if let Some(bytes) = case.diagonal_budget {
         builder = builder.diagonal_budget(bytes);
     }
@@ -2406,6 +2422,7 @@ pub fn run_output<C: CommunicatorCollectives>(
         rank_work,
         work_costs,
         rank_memory,
+        top: (fmm.top_cap(), fmm.top_threshold()),
     };
     Ok(Run {
         row,
@@ -2483,7 +2500,7 @@ fn rank_memory<C: CommunicatorCollectives>(
     comm: &C,
     fmm: &HelmholtzFmm<'_, f64, C>,
 ) -> Vec<RankMemory> {
-    const FIELDS: usize = 13;
+    const FIELDS: usize = 15;
     let levels = fmm.level_memory();
     let traffic = fmm.exchange_traffic();
     let received = |all: &[tetraleaf_exec::fmm::Traffic], l: usize| {
@@ -2505,6 +2522,8 @@ fn rank_memory<C: CommunicatorCollectives>(
             received(&traffic.multipoles, l),
             received(&traffic.reduction, l),
             m.ghosts as u64,
+            traffic.multipoles.get(l).map_or(0, |t| t.messages_sent) as u64,
+            traffic.multipoles.get(l).map_or(0, |t| t.messages_received) as u64,
         ]);
     }
     let size = comm.size() as usize;
@@ -2534,6 +2553,10 @@ fn rank_memory<C: CommunicatorCollectives>(
                 received: fields
                     .iter()
                     .map(|f| [f[10] as usize, f[11] as usize])
+                    .collect(),
+                messages: fields
+                    .iter()
+                    .map(|f| [f[13] as usize, f[14] as usize])
                     .collect(),
             }
         })
