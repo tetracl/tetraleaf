@@ -12,6 +12,7 @@
 //! declares it with `#[allow(dead_code)]`.
 
 pub mod checks;
+pub mod dipoles;
 pub mod m2l;
 
 use std::f64::consts::PI;

@@ -54,6 +54,29 @@
 //! - Yukawa with complex charges has, value for value, the chunks, expansions and output
 //!   of Yukawa with the 2m real vectors Re q⁰, Im q⁰, …, Re q^(m−1), Im q^(m−1).
 //!
+//! # Dipoles
+//!
+//! A path with dipoles ([`Densities::with_sources`], Laplace's [`SourceType`]; Helmholtz CH9.0b1)
+//! has one vector, and its moments are of the path's charge kind (CONVENTIONS §3.15, "Storage":
+//! real moments take real charges' path, so real k with real moments has a real multipole). Its
+//! source chunk is the charges' chunk of one vector with the moments after it, in the leaf's units
+//! d̂ = d / r_s (§3.15, "Level units"):
+//!
+//! ```text
+//! source chunk     u_0 … u_(n−1),  then with charges the n points' c columns as above,
+//!                  then the n points' moments, 3c values each:
+//!                  d̂_x d̂_y d̂_z                                             (real moments, c = 1)
+//!                  Re d̂_x  Im d̂_x  Re d̂_y  Im d̂_y  Re d̂_z  Im d̂_z           (complex, c = 2)
+//! ```
+//!
+//! Point j's component `axis`, part `part`, is at 3n + q c n + 3c j + c axis + part, q = 1 with
+//! charges ([`Densities::moment_index`]); a chunk holds 3 + c (q + 3) values per point
+//! ([`Densities::strengths`]). So the charges' part is a one-vector charge chunk's value for
+//! value, and every operator of charges reads it unchanged. The evaluation packs a source's
+//! strengths in this order per point ([`Densities::pack_sources`]) and writes each leaf's chunk
+//! with [`Densities::write_leaf_sources`], the moments as `T::from_f64(d.to_f64() / r_s)`, the
+//! rounding of Laplace's charge load. The layout is not versioned (§3.15, "Inputs and outputs").
+//!
 //! # Scaling
 //!
 //! As for Laplace (§3.13, "Leaf-scaled coordinates" and "Output"), a leaf's points are in
@@ -92,7 +115,7 @@ use tetraleaf_tables::helmholtz::leaf::{
 use thiserror::Error;
 
 use super::{Wavenumber, WavenumberKind};
-use crate::operator::SimdScalar;
+use crate::operator::{SimdScalar, SourceType};
 
 /// Whether an FMM's charges are real or complex: the real-charge flag of CONVENTIONS
 /// §3.15 ("Inputs and outputs").
@@ -111,6 +134,8 @@ pub struct Densities {
     kind: WavenumberKind,
     charges: ChargeKind,
     vectors: usize,
+    /// Charges, dipoles or both (Helmholtz CH9.0b1).
+    sources: SourceType,
 }
 
 /// Why charges do not fit a [`Densities`].
@@ -140,6 +165,31 @@ pub enum DensityError {
         /// The plane's length.
         got: usize,
     },
+    /// Strengths of another source type than the build's (Helmholtz CH9.0b1): charges for an
+    /// FMM built for dipoles, or the reverse.
+    #[error("strengths for {}, the FMM was built for {expected}", source_name(*actual))]
+    SourceType {
+        /// The build's source type.
+        expected: SourceType,
+        /// The strengths' source type, `None` for neither charges nor moments.
+        actual: Option<SourceType>,
+    },
+    /// Dipole moments of the other kind than the path's charge kind (Helmholtz CH9.0b1).
+    #[error("the dipole moments are not of the path's charge kind")]
+    DipoleKind,
+    /// A plane of moments without one triple per source (Helmholtz CH9.0b1).
+    #[error("the dipole moments have {got} triples in a plane, expected {expected}")]
+    DipoleLength {
+        /// The number of sources.
+        expected: usize,
+        /// The plane's length.
+        got: usize,
+    },
+}
+
+/// The name of a source type in [`DensityError::SourceType`]'s message.
+fn source_name(sources: Option<SourceType>) -> String {
+    sources.map_or_else(|| "nothing".to_string(), |s| s.to_string())
 }
 
 /// One charge vector at the sources, as CONVENTIONS §3.15 ("Inputs and outputs") gives it:
@@ -167,6 +217,90 @@ impl<T> Charges<'_, T> {
     }
 }
 
+/// The dipole moments at the sources (Helmholtz CH9.0b1), as CONVENTIONS §3.15 ("Inputs and
+/// outputs") gives them: Re d alone, or the two planes (Re d, Im d), a triple per source in the
+/// units of the points. A moment d at y gives the potential d · ∇_y G_k (§3.15, "Dipole sources").
+#[derive(Clone, Copy, Debug)]
+pub enum Dipoles<'a, T> {
+    /// Real moments.
+    Real(&'a [[T; 3]]),
+    /// Complex moments as two planes of equal length.
+    Complex {
+        /// Re d.
+        re: &'a [[T; 3]],
+        /// Im d.
+        im: &'a [[T; 3]],
+    },
+}
+
+impl<T> Dipoles<'_, T> {
+    /// The kind of the moments.
+    pub fn kind(&self) -> ChargeKind {
+        match self {
+            Self::Real(_) => ChargeKind::Real,
+            Self::Complex { .. } => ChargeKind::Complex,
+        }
+    }
+}
+
+/// The strengths of one evaluation of `HelmholtzFmm::evaluate_sources` (Helmholtz CH9.0b1;
+/// Laplace's `fmm::Sources`), in the caller's source order: one charge vector, the dipole
+/// moments, or both, as the FMM's [`SourceType`] fixed at build, of the path's [`ChargeKind`].
+///
+/// ```
+/// use tetraleaf_exec::helmholtz::{Charges, Dipoles, HelmholtzSources};
+/// use tetraleaf_exec::operator::SourceType;
+///
+/// let (q, d) = ([1.0, -0.5], [[0.0, 0.0, 1.0], [0.5, 0.0, 0.0]]);
+/// let dipoles = HelmholtzSources::dipoles(Dipoles::Real(&d));
+/// assert_eq!(dipoles.source_type(), Some(SourceType::Dipoles));
+/// let both = HelmholtzSources::charges_and_dipoles(Charges::Real(&q), Dipoles::Real(&d));
+/// assert_eq!(both.source_type(), Some(SourceType::ChargesAndDipoles));
+/// ```
+#[derive(Clone, Copy, Debug)]
+pub struct HelmholtzSources<'a, T> {
+    /// The one charge vector, if the sources have charges.
+    pub charges: Option<Charges<'a, T>>,
+    /// The dipole moments, if the sources have dipoles.
+    pub dipoles: Option<Dipoles<'a, T>>,
+}
+
+impl<'a, T> HelmholtzSources<'a, T> {
+    /// Charges only: one vector.
+    pub fn charges(charges: Charges<'a, T>) -> Self {
+        Self {
+            charges: Some(charges),
+            dipoles: None,
+        }
+    }
+
+    /// Dipole moments only.
+    pub fn dipoles(dipoles: Dipoles<'a, T>) -> Self {
+        Self {
+            charges: None,
+            dipoles: Some(dipoles),
+        }
+    }
+
+    /// A charge and a moment per source.
+    pub fn charges_and_dipoles(charges: Charges<'a, T>, dipoles: Dipoles<'a, T>) -> Self {
+        Self {
+            charges: Some(charges),
+            dipoles: Some(dipoles),
+        }
+    }
+
+    /// The source type these strengths are for, or `None` if they hold neither.
+    pub fn source_type(&self) -> Option<SourceType> {
+        match (self.charges.is_some(), self.dipoles.is_some()) {
+            (true, false) => Some(SourceType::Charges),
+            (false, true) => Some(SourceType::Dipoles),
+            (true, true) => Some(SourceType::ChargesAndDipoles),
+            (false, false) => None,
+        }
+    }
+}
+
 impl Densities {
     /// The path of k's `kind`, `charges` and m = `vectors` charge vectors.
     ///
@@ -179,7 +313,32 @@ impl Densities {
             kind,
             charges,
             vectors,
+            sources: SourceType::Charges,
         }
+    }
+
+    /// This path with the source type `sources` (Helmholtz CH9.0b1; module documentation,
+    /// "Dipoles"): charges, the default of [`new`](Self::new), dipoles or both. The moments are of
+    /// the path's charge kind (CONVENTIONS §3.15, "Storage": real moments take real charges'
+    /// path).
+    ///
+    /// # Panics
+    ///
+    /// If `sources` has dipoles and the path more than one vector: dipoles carry one set of
+    /// strengths.
+    pub fn with_sources(mut self, sources: SourceType) -> Self {
+        assert!(
+            self.vectors == 1 || sources == SourceType::Charges,
+            "{sources} with {} charge vectors: dipoles carry one set of strengths",
+            self.vectors
+        );
+        self.sources = sources;
+        self
+    }
+
+    /// The source type.
+    pub fn sources(&self) -> SourceType {
+        self.sources
     }
 
     /// The kind of k.
@@ -251,9 +410,23 @@ impl Densities {
         self.local_planes() * Layout::new(p).len() * self.vectors
     }
 
-    /// The values per source point of a source chunk: 3 + c m.
+    /// The strengths per source point of a source chunk: c m with charges only, c with charges
+    /// and 3c with dipoles, c being 1 for real and 2 for complex strengths (module documentation,
+    /// "Dipoles").
+    pub fn strengths(&self) -> usize {
+        match self.sources {
+            SourceType::Charges => self.columns(),
+            sources => {
+                let charges = usize::from(sources.has_charges());
+                self.charge_planes() * (charges + 3)
+            }
+        }
+    }
+
+    /// The values per source point of a source chunk: 3 + c m with charges only (3 + the
+    /// [`strengths`](Self::strengths)).
     pub fn source_point_size(&self) -> usize {
-        3 + self.columns()
+        3 + self.strengths()
     }
 
     /// The values per target point of a target output chunk: the output columns, times 4
@@ -272,7 +445,24 @@ impl Densities {
     pub fn charge_index(&self, n: usize, j: usize, v: usize, part: usize) -> usize {
         let c = self.charge_planes();
         assert!(v < self.vectors && part < c, "vector {v}, part {part}");
+        assert!(self.sources.has_charges(), "the sources have no charges");
         3 * n + j * self.columns() + c * v + part
+    }
+
+    /// The index in a source chunk of n points of point j's moment component `axis`, part `part`
+    /// (0 Re d, 1 Im d), in the leaf's units (Helmholtz CH9.0b1; module documentation,
+    /// "Dipoles"): 3n + q c n + 3c j + c axis + part, q = 1 with charges and 0 without.
+    ///
+    /// # Panics
+    ///
+    /// If the sources have no dipoles, `axis` > 2, or `part` is not 0 for real moments or not
+    /// below 2.
+    pub fn moment_index(&self, n: usize, j: usize, axis: usize, part: usize) -> usize {
+        let c = self.charge_planes();
+        assert!(axis < 3 && part < c, "axis {axis}, part {part}");
+        assert!(self.sources.has_dipoles(), "the sources have no dipoles");
+        let charges = usize::from(self.sources.has_charges());
+        3 * n + charges * c * n + 3 * c * j + c * axis + part
     }
 
     /// The output column of vector v, part `part` (0 Re, 1 Im): 2v + part, or v on
@@ -351,6 +541,105 @@ impl Densities {
             }
         }
         Ok(())
+    }
+
+    /// Checks the strengths `sources` against the path for n sources (Helmholtz CH9.0b1): the
+    /// build's source type, a charge vector as [`check_charges`](Self::check_charges) checks it,
+    /// and moments of the path's kind with a triple per source in each plane.
+    ///
+    /// # Errors
+    ///
+    /// The first failure, in that order: [`DensityError::SourceType`], the charges' errors,
+    /// [`DensityError::DipoleKind`], [`DensityError::DipoleLength`].
+    pub fn check_sources<T>(
+        &self,
+        sources: &HelmholtzSources<'_, T>,
+        n: usize,
+    ) -> Result<(), DensityError> {
+        let actual = sources.source_type();
+        if actual != Some(self.sources) {
+            return Err(DensityError::SourceType {
+                expected: self.sources,
+                actual,
+            });
+        }
+        if let Some(charges) = &sources.charges {
+            self.check_charges(core::slice::from_ref(charges), n)?;
+        }
+        if let Some(dipoles) = &sources.dipoles {
+            if dipoles.kind() != self.charges {
+                return Err(DensityError::DipoleKind);
+            }
+            let lengths = match *dipoles {
+                Dipoles::Real(d) => [d.len(), n],
+                Dipoles::Complex { re, im } => [re.len(), im.len()],
+            };
+            if let Some(&got) = lengths.iter().find(|&&len| len != n) {
+                return Err(DensityError::DipoleLength { expected: n, got });
+            }
+        }
+        Ok(())
+    }
+
+    /// The strengths of checked `sources` ([`check_sources`](Self::check_sources)) at their n
+    /// points packed point-major for the forward move into `packed` (Helmholtz CH9.0b1), the
+    /// [`strengths`](Self::strengths) w per source in the caller's order: the charge's c columns
+    /// (q, or Re q, Im q), then the moment's 3c values component by component, the parts inside
+    /// (Re d_x, Im d_x, Re d_y, …), as a leaf's chunk orders them per point. Every element
+    /// written once (the buffer reused, resized).
+    pub fn pack_sources<T: Copy>(&self, sources: &HelmholtzSources<'_, T>, packed: &mut Vec<T>) {
+        let n = match (sources.charges, sources.dipoles) {
+            (_, Some(Dipoles::Real(d) | Dipoles::Complex { re: d, .. })) => d.len(),
+            (Some(Charges::Real(q) | Charges::Complex { re: q, .. }), None) => q.len(),
+            (None, None) => 0,
+        };
+        packed.clear();
+        packed.reserve(n * self.strengths());
+        for j in 0..n {
+            match sources.charges {
+                Some(Charges::Real(q)) => packed.push(q[j]),
+                Some(Charges::Complex { re, im }) => packed.extend([re[j], im[j]]),
+                None => {}
+            }
+            match sources.dipoles {
+                Some(Dipoles::Real(d)) => packed.extend(d[j]),
+                Some(Dipoles::Complex { re, im }) => {
+                    for axis in 0..3 {
+                        packed.extend([re[j][axis], im[j][axis]]);
+                    }
+                }
+                None => {}
+            }
+        }
+    }
+
+    /// One leaf's strengths with dipoles (Helmholtz CH9.0b1; module documentation, "Dipoles"):
+    /// `values` its source chunk after the coordinate triples, `input` its n sources' packed
+    /// strengths ([`pack_sources`](Self::pack_sources)'s order, as forwarded), `radius` its
+    /// half-width r. The charges' columns copied as they are, point-major, then every moment
+    /// value as `T::from_f64(d.to_f64() / r)`, the moment in the leaf's units d̂ = d/r
+    /// (CONVENTIONS §3.15, "Level units"): one rounding in f64 and one to T, as Laplace's
+    /// charge load.
+    ///
+    /// # Panics
+    ///
+    /// If the path has no dipoles, or `values` and `input` do not hold n
+    /// [`strengths`](Self::strengths) each.
+    pub fn write_leaf_sources<T: SimdScalar>(&self, values: &mut [T], input: &[T], radius: f64) {
+        assert!(self.sources.has_dipoles(), "the sources have no dipoles");
+        let w = self.strengths();
+        assert_eq!(values.len(), input.len(), "strengths");
+        assert_eq!(input.len() % w, 0, "strengths");
+        let n = input.len() / w;
+        let q = w - 3 * self.charge_planes();
+        let (charges, moments) = values.split_at_mut(q * n);
+        for (j, point) in input.chunks_exact(w).enumerate() {
+            charges[q * j..q * (j + 1)].copy_from_slice(&point[..q]);
+            let at = (w - q) * j;
+            for (d, &x) in moments[at..at + w - q].iter_mut().zip(&point[q..]) {
+                *d = T::from_f64(x.to_f64() / radius);
+            }
+        }
     }
 
     /// Writes the strengths of a leaf's points into `strengths`, the part of its source
@@ -459,6 +748,85 @@ impl Densities {
                         };
                         leaf::p2m(p, &level, &frame, &[u], &[q], ws, multipole);
                     }
+                }
+            }
+        }
+    }
+
+    /// Dipole P2M in a leaf's own frame (Helmholtz CH9.0b1; module documentation, "Dipoles"): adds
+    /// the multipole of degree p of the leaf's n dipoles to `multipole`
+    /// ([`multipole_size`](Self::multipole_size)`(p)` values, one vector), for the wavenumber `k`
+    /// and the leaf's half-width `radius`, from the moments d̂ of `chunk` (the leaf's source
+    /// chunk). Each source is one call of `tetraleaf_ref::helmholtz::leaf`'s dipole P2M in point
+    /// order, accumulated (+=), as [`p2m`](Self::p2m) adds charges: `p2m_dipoles` for a complex
+    /// multipole (real moments with Im d = 0 for complex k); for real k with real moments the real
+    /// plane of that operator, summed over the sources in scratch and then added (its imaginary
+    /// plane is exactly zero, CONVENTIONS §3.15); Yukawa `p2m_dipoles_yukawa`, per column for
+    /// complex moments.
+    ///
+    /// # Panics
+    ///
+    /// As [`p2m`](Self::p2m), and if the path has no dipoles.
+    #[allow(clippy::too_many_arguments)]
+    pub fn p2m_dipoles<T: SimdScalar>(
+        &self,
+        k: &Wavenumber,
+        radius: f64,
+        p: usize,
+        chunk: &[T],
+        n: usize,
+        scratch: &mut LeafScratch<T>,
+        multipole: &mut [T],
+    ) {
+        let (level, frame) = self.leaf_level(k, radius);
+        let len = Layout::new(p).len();
+        assert!(scratch.p >= p, "scratch for degree {}, not {p}", scratch.p);
+        assert_eq!(multipole.len(), self.multipole_size(p), "multipoles");
+        assert!(
+            chunk.len() >= n * self.source_point_size(),
+            "the source chunk"
+        );
+        let points = || chunk[..3 * n].as_chunks::<3>().0.iter().copied();
+        let moment = |j: usize, part: usize| -> [T; 3] {
+            core::array::from_fn(|axis| chunk[self.moment_index(n, j, axis, part)])
+        };
+        let complex = |j: usize| -> [Complex<T>; 3] {
+            let re = moment(j, 0);
+            let im = match self.charges {
+                ChargeKind::Real => [T::zero(); 3],
+                ChargeKind::Complex => moment(j, 1),
+            };
+            core::array::from_fn(|axis| Complex::new(re[axis], im[axis]))
+        };
+        let ws = &mut scratch.workspace;
+        match (self.kind, self.charges) {
+            (WavenumberKind::Yukawa, ChargeKind::Real) => {
+                for (j, u) in points().enumerate() {
+                    let d = [moment(j, 0)];
+                    leaf::p2m_dipoles_yukawa(p, &level, &frame, &[u], &d, ws, multipole);
+                }
+            }
+            (WavenumberKind::Yukawa, ChargeKind::Complex) => {
+                let (re, im) = multipole.split_at_mut(len);
+                for (j, u) in points().enumerate() {
+                    let (d_re, d_im) = ([moment(j, 0)], [moment(j, 1)]);
+                    leaf::p2m_dipoles_yukawa(p, &level, &frame, &[u], &d_re, ws, re);
+                    leaf::p2m_dipoles_yukawa(p, &level, &frame, &[u], &d_im, ws, im);
+                }
+            }
+            (WavenumberKind::Real, ChargeKind::Real) => {
+                let sum = &mut scratch.complex[..2 * len];
+                sum.fill(T::zero());
+                for (j, u) in points().enumerate() {
+                    leaf::p2m_dipoles(p, &level, &frame, &[u], &[complex(j)], ws, sum);
+                }
+                for (m, s) in multipole.iter_mut().zip(&sum[..len]) {
+                    *m = *m + *s;
+                }
+            }
+            _ => {
+                for (j, u) in points().enumerate() {
+                    leaf::p2m_dipoles(p, &level, &frame, &[u], &[complex(j)], ws, multipole);
                 }
             }
         }

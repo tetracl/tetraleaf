@@ -624,7 +624,7 @@ impl HelmholtzFmmBuilder {
         domain: &Domain,
     ) -> Result<(Points, OwnedCoordinates), HelmholtzFmmError> {
         let output_values = densities.target_output_point_size(self.gradients);
-        let per_item = output_values.max(3).max(densities.columns());
+        let per_item = output_values.max(3).max(densities.strengths());
         let routed = Points::route(
             &tree.octree,
             index,

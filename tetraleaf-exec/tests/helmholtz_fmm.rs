@@ -79,6 +79,9 @@ use tetraleaf_ref::helmholtz::diagonal::azimuth_count;
 )]
 mod helmholtz_common;
 use helmholtz_common::checks::*;
+use helmholtz_common::dipoles::{
+    check_dipole_defaults, check_dipole_errors, check_dipole_raise, check_dipoles,
+};
 use helmholtz_common::*;
 
 /// Real charges against complex ones with Im q = 0.
@@ -1450,6 +1453,27 @@ fn helmholtz_fmm() {
     let form = check_level_memory(&blob_scenario(), &comm) || form;
     assert!(form, "no level of check_level_memory ran the diagonal form");
     check_errors(&comm);
+    // Dipoles (CH9.0b1), within the charges' bounds: complex k with complex moments (rank 0 empty)
+    // and at degree 8, real k with real moments (the clusters, separate targets: W and X lists),
+    // real k with complex moments, Yukawa with real (rank 0 empty) and complex moments (the
+    // clusters, separate targets); the defaults on complex, real and imaginary k;
+    // PlaneWaveRaise::M2l; the errors.
+    for (scenario, bound) in [
+        (&scenarios()[0], ERROR_FACTOR * 1e-3),
+        (&scenarios()[3], P8_BOUND),
+        (&scenarios()[2], P8_BOUND),
+        (&scenarios()[1], ERROR_FACTOR * 1e-3),
+        (&yukawa_scenarios()[0], ERROR_FACTOR * 1e-3),
+        (&yukawa_scenarios()[1], ERROR_FACTOR * 1e-6),
+    ] {
+        check_dipoles(scenario, bound, &comm);
+    }
+    check_dipole_defaults(&scenarios()[0], ERROR_FACTOR * 1e-3, &comm);
+    check_dipole_defaults(&sphere_scenario(), ERROR_FACTOR * 1e-3, &comm);
+    check_dipole_defaults(&yukawa_scenarios()[1], ERROR_FACTOR * 1e-6, &comm);
+    check_dipole_raise(&resolving_scenarios()[3], ERROR_FACTOR * 1e-8, &comm);
+    check_dipole_errors(&scenarios()[1], &comm);
+    check_dipole_errors(&yukawa_scenarios()[0], &comm);
     if comm.rank() == 0 {
         println!(
             "helmholtz_fmm on {} ranks: {:.1?}",
