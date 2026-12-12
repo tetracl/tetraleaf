@@ -9,7 +9,8 @@
 //!   difference over both planes relative to ‖·‖₂ of the dipole coefficients, ≤ 1e-8.
 //! - Real k and real moments: an exactly real multipole.
 //! - Yukawa two ways: the real forms against the complex ones at k = iκ through
-//!   M̂^Y = i⁻ⁿ M̂ and L̂^Y = iⁿ L̂ (relative ℓ2 ≤ 1e-13), and their series against
+//!   M̂^Y = i⁻ⁿ M̂ and L̂^Y = iⁿ L̂, bit for bit (the complex operators at k = iκ perform the
+//!   real ones' operations plus operations on exact zeros), and their series against
 //!   `p2p::direct_sum_dipoles_yukawa`.
 //! - k → 0 against Laplace's dipole P2M and P2L (§3.7) under the diagonal map of proposal
 //!   §3.4 (`leaf_limit`'s), per degree relative to the mapped magnitudes of the sources one
@@ -306,8 +307,8 @@ fn yukawa_two_ways() {
         }
     }
     worst.check(
-        1e-13,
-        "Yukawa dipole forms against the complex ones, relative ℓ2",
+        0.0,
+        "Yukawa dipole forms against the complex ones, bit for bit",
     );
 }
 

@@ -69,9 +69,9 @@ New test modules `tests/helmholtz/dipoles_p2p.rs` and `tests/helmholtz/dipoles_l
 existing `helmholtz` test executable; each a few seconds), plus panics in `panics.rs`:
 
 1. **Direct sum against central differences** of the charge `direct_sum` in the source position
-   (d · ∇_y φ̃ by a fourth-order stencil, h = 10⁻³ of the distance scale), real, complex, weakly damped
-   and imaginary k, |k| r up to 30, complex moments; the gradient against the stencil of the dipole
-   potential in x. Per target relative to the term magnitudes Σ |d||1 − ikr||e^{ikr}|/r²; ≤ 1e-9
+   (d · ∇_y φ̃ by a fourth-order stencil, h = 10⁻⁴, targets at least 0.1 from the sources), real,
+   complex, weakly damped and imaginary k, |k| up to 30, complex moments; the gradient against the
+   same stencil applied to the charge gradient (the mixed partials commute). Per target relative to the term magnitudes Σ |d||1 − ikr||e^{ikr}|/r²; ≤ 1e-9
    (the stencil's truncation and cancellation).
 2. **P2P against the direct sum**: relative ℓ2 ≤ 1e-13 (summation order only).
 3. **k = 0 against Laplace's** `p2p_dipoles`/`direct_sum_dipoles` with real moments: the real part
@@ -88,12 +88,14 @@ existing `helmholtz` test executable; each a few seconds), plus panics in `panic
    coefficients' ℓ2 norm, ≤ 1e-8.
 8. **Real k, real moments**: `p2m_dipoles`'s imaginary plane exactly zero.
 9. **Yukawa two ways**: `p2m_dipoles_yukawa`/`p2l_dipoles_yukawa` against the complex operators at
-   k = iκ through M̂^Y = i⁻ⁿ M̂, L̂^Y = iⁿ L̂ (relative per degree ≤ 1e-13), and their M2P/L2P series
+   k = iκ through M̂^Y = i⁻ⁿ M̂, L̂^Y = iⁿ L̂, bit for bit, and their M2P/L2P series
    against `direct_sum_dipoles_yukawa`.
 10. **k → 0 against Laplace's dipole coefficients** (`leaf::p2m_dipoles`, `leaf::p2l_dipoles`) under
    the diagonal map of proposal §3.4 (`leaf_limit.rs`'s map, shared), at |k| a = 10⁻², 10⁻⁴, 10⁻⁶,
-   per degree relative to the mapped per-source magnitudes: within 10 |k| ρ_max + 1e-13 and falling
-   with |k| (first order covers damping; real k second order is not claimed).
+   per degree relative to the mapped per-source magnitudes, undamped (e^β M̂, e^{−β} L̂): within the
+   second-order bounds 0.55 (|k| a)² (P2M, n ≥ 1) and 1.1 (|k| ρ_max)² (P2L), each plus 1e-13, on every
+   path, Yukawa included, so falling with |k|²; P2M's degree 0 (no Laplace counterpart) within
+   Y₀⁰ |k|² a Σ|dⱼ| / 2 (the bounds derived in `dipoles_leaf.rs`'s module documentation).
 11. **The translations apply unchanged**: P2M_dipoles → `rcr::m2m` → `rcr::m2l` → `rcr::l2l` → L2P
    against `direct_sum_dipoles` on one octree-like geometry per kind of k, within the charge chain's
    tolerance (`translation_series.rs`).

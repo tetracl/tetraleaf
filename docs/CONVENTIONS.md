@@ -232,8 +232,8 @@ cached tables depend on its geometry, layout and class rule. §3.15's subsection
   cached tables are rebuilt. f32 stays reserved.
 - Version 5 (Helmholtz CH9.0a): §3.15 adds "Dipole sources" (decision D5) and states the f64
   range of RCR's translations in "Precision and range" (Helmholtz CH2.3b's statement, #284);
-  "Level units", "Storage" and "Inputs and outputs" name the moments. No quantity of
-  §3.1–§3.15 changed; the fixtures were regenerated with the new version (their headers
+  "Level units", "Storage" and "Inputs and outputs" name the moments. No existing quantity
+  of §3.1–§3.15 changed; the fixtures were regenerated with the new version (their headers
   only) and cached tables are rebuilt. f32 stays reserved.
 
 §3.13 is not included, and a change to it does not bump `CONVENTION_VERSION`: it
@@ -1619,10 +1619,13 @@ P2L   L̂ₙᵐ = 4π ik Σⱼ e^{β − Im(k)ρ} dⱼ · ∇̂[ĥₙ Yₙᵐ](�
   ∇̂ holds the exponential factor, the power scale and the damping constant: the scaled
   derivative f̂ₙ′ carries the factors of f̂ₙ, which are not differentiated, as in the
   gradients of L2P and M2P. Every applied exponent is non-positive, as for charges. A
-  dipole at the centre (ρ = 0) takes the tangential factor's limit, k/(3s_l) for n = 1 and
-  zero otherwise.
+  dipole at the centre (ρ = 0, P2M only: P2L's sources lie outside the sphere) takes the
+  tangential factor's limit, k/(3s_l) for n = 1 and zero otherwise, in any frame (θ̂, φ̂, ρ̂)
+  at ρ̂ = ẑ: only degree 1 has a gradient there, and its sum over the three directions is
+  the same for every choice.
 - **Yukawa's real form.** M^Y = Σⱼ dⱼ · ∇[iₙ(κρ) Yₙᵐ] and L^Y = 4πκ Σⱼ dⱼ · ∇[kₙ(κρ) Yₙᵐ]
-  (i⁻ⁿ M and iⁿ L as for charges), real for real moments; stored with î, k̂ and 4πκ.
+  (i⁻ⁿ M and iⁿ L as for charges), real for real moments; stored with î, k̂ and 4πκ, ∇̂'s
+  radial factor κ î′ₙ or κ k̂′ₙ in place of k f̂′ₙ and the centre's limit κ/(3s_l).
 - **Real k with real moments** gives a real multipole, as real charges do ("Storage").
 - The ranges of "Precision and range" are unchanged: P2M's sources and L2P's targets in the
   box's sphere, P2L's sources and M2P's targets outside it.

@@ -1129,7 +1129,8 @@ def moments(n, cplx):
     return [[mpf(RNG.uniform(-1, 1)) for _ in range(3)] for _ in range(n)]
 
 
-STEP = mpf(10) ** -14
+STEP = mpf(10) ** -20
+EXTRA = 30  # digits added for the central differences: error STEP^2 and 10^-(DPS + EXTRA) / STEP
 
 
 def shifted(x, i, h):
@@ -1137,14 +1138,15 @@ def shifted(x, i, h):
 
 
 def directional(f, x, d):
-    """d . grad f(x) for a list-valued f, by central differences with step STEP (error
-    STEP^2 and 10^-DPS / STEP, about 1e-26)."""
+    """d . grad f(x) for a list-valued f, by central differences with step STEP at
+    DPS + EXTRA digits (error about 1e-40 relative to the derivative's scale)."""
     out = None
-    for i in range(3):
-        plus, minus = f(shifted(x, i, STEP)), f(shifted(x, i, -STEP))
-        term = [d[i] * (a - b) / (2 * STEP) for a, b in zip(plus, minus)]
-        out = term if out is None else [a + b for a, b in zip(out, term)]
-    return out
+    with mp.workdps(DPS + EXTRA):
+        for i in range(3):
+            plus, minus = f(shifted(x, i, STEP)), f(shifted(x, i, -STEP))
+            term = [d[i] * (a - b) / (2 * STEP) for a, b in zip(plus, minus)]
+            out = term if out is None else [a + b for a, b in zip(out, term)]
+    return [+v for v in out]
 
 
 def basis(radial, k, p):
@@ -1198,9 +1200,11 @@ def hat_coeffs(k, a, centre, sources, p, multipole, exps):
             f, fp = hat * radial(n, z), hat * radial_prime(radial, n, z)
             ys = y_vec(n, rho_v)
             # grad Y(rho^): Y is homogeneous of degree 0 in rho.
-            grads = [[(a - b) / (2 * STEP) for a, b in zip(y_vec(n, shifted(rho_v, i, STEP)),
-                                                           y_vec(n, shifted(rho_v, i, -STEP)))]
-                     for i in range(3)]
+            with mp.workdps(DPS + EXTRA):
+                grads = [[+((a - b) / (2 * STEP))
+                          for a, b in zip(y_vec(n, shifted(rho_v, i, STEP)),
+                                          y_vec(n, shifted(rho_v, i, -STEP)))]
+                         for i in range(3)]
             for j, m in enumerate(range(-n, n + 1)):
                 g = [k * fp * ys[j] * unit[i] + f * grads[i][j] for i in range(3)]
                 value = mp.exp(e) * dot(d, g)
@@ -1240,7 +1244,9 @@ def check_dipoles():
     check("k -> 0 gives §3.7's dipole potential and gradient", err, mpf(10) ** -18)
 
     centre = [mpf("0.1"), mpf("-0.2"), mpf("0.05")]
-    p = 24
+    # Targets at 8a-9a: truncation about 8^-(p+1), amplified by Yukawa's decay to the far
+    # targets (about 1e7 at kappa a = 2.8).
+    p = 32
     for a in [mpf("0.15"), mpf("1.2")]:
         for label, k in KS.items():
             for cplx in [False, True]:

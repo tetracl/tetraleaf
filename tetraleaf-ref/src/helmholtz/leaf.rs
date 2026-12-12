@@ -65,7 +65,7 @@
 //! ```
 //!
 //! where ∇̂ holds the exponential, the scale and the damping constant, as the gradients of
-//! L2P and M2P do: ∇̂(f̂ₙ Yₙᵐ] = k f̂ₙ′ Yₙᵐ ρ̂ + (f̂ₙ/ρ)(∂θ Yₙᵐ θ̂ + (1/sin θ) ∂φ Yₙᵐ φ̂).
+//! L2P and M2P do: ∇̂(f̂ₙ Yₙᵐ) = k f̂ₙ′ Yₙᵐ ρ̂ + (f̂ₙ/ρ)(∂θ Yₙᵐ θ̂ + (1/sin θ) ∂φ Yₙᵐ φ̂).
 //! The moments are passed in the units of the points, as the points are (the reference
 //! works in them; §3.15's "Level units" has d/r on a level). A moment enters as it is,
 //! never conjugated, and degree 0 is not zero for k ≠ 0. L2P and M2P evaluate the result
