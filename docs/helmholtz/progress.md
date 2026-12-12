@@ -7807,3 +7807,72 @@ request, using this template:
 - Follow-ups: CH7.7 (f32 and Metal on the device); Laplace's Metal times under CubeCL 0.11.3 and the device `Auto` on
   Metal stay unmeasured while the M6 takes no timed run (CH7.5f's and CH7.5e's lines); `main` requires an up-to-date
   branch, so every merge of one lane costs the other lanes' open PRs a merge of `main` and a CI run.
+
+## 2026-12-12: CH9.0a The dipole convention and the reference
+- Done: CONVENTIONS version 5, proposed for sign-off: §3.15 "Dipole sources" (a complex moment d ∈ ℂ³, the potential
+  d · ∇_y G_k = (d · w)(1 − ikr) e^{ikr}/(4πr³) and its gradient, the coefficients d · ∇ of the charges' basis
+  functions, the stored forms by ∇̂ with the scaled radial functions held constant, Yukawa's real form, the moments in
+  level units as d/r, the paths of "Storage", the inputs) and CH2.3b's f64 range of RCR's translations in "Precision and
+  range" (#284's wording; moved from CH7.1 by the plan to H9.G); the eight fixtures' headers. `tetraleaf-ref`:
+  `helmholtz::p2p::{p2p_dipoles, direct_sum_dipoles}`, `helmholtz::leaf::{p2m_dipoles, p2l_dipoles}` and their `_yukawa`
+  forms; no existing operator changed. `tools/fixtures/check_3_15.py` check 19 and named checks.
+- Tests: `tests/helmholtz/dipoles_p2p.rs` (the direct sum against fourth-order differences of the charge direct sum, worst
+  2.5e-12 of the term magnitudes; P2P against the direct sum 5.7e-16; k = 0 against Laplace's dipoles and Yukawa two ways,
+  bit for bit; coincident pairs), `dipoles_leaf.rs` (the series P2M → M2P and P2L → L2P at p₀ ≤ 1.2e-14, strong damping
+  4.6e-14; the coefficients against differences of the charge P2M and P2L 3.9e-11; a real multipole for real k and moments;
+  Yukawa forms equal to the complex ones bit for bit; k → 0 against Laplace's dipole P2M and P2L within 9 % of second-order bounds;
+  the RCR chains 7.1e-13), eleven panics; check 19 in mpmath (48 items).
+- Checks: all on the M6 (the Mac lane), all pass: `cargo fmt --all -- --check`; `cargo clippy -- -D warnings`, `--examples`,
+  `--workspace --all-targets`; `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps`; at opt-level 1 (`target/opt1`) `cargo test`
+  (1657 passed, 114 ignored) and `cargo test --workspace` (1701 passed, the Helmholtz FMM executables at one rank) on
+  7a6a7e6f + 79c68cb3, the dipole tests again after the review's nits; `cargo test -p tetraleaf-math -p tetraleaf-ref`;
+  `check_3_15.py` in full (216 items, 503 s) and `dipoles` alone (48); each fixture generator's `--check` (harmonics,
+  dipoles, radial, angular, coaxial, FMM3D: byte-identical or every value equal). No MPI script run (no distributed code),
+  no machine run, no timing. Self-review (subagent): nothing blocking; its five nits taken.
+- Decisions: #338's questions 1–2 signed off 2026-12-12, the user: "Q1-2 as recommended" (the dipole convention of
+  §3.15 as written; CH2.3b's range statement as worded in #284, with this bump).
+- Laplace: no code on its paths; `CONVENTION_VERSION` 5 rebuilds the cached tables, as every bump has; the Laplace
+  fixtures' headers only (each generator's `--check` byte-identical or every value equal).
+- Follow-ups: CH9.0b (the host FMM's dipoles; FMM3D's dipole sign there).
+
+## 2026-12-12: CH0.8b S8: workload census, final pass
+- Done:
+  - `spikes/census/src/library.rs` builds each case with `HelmholtzFmmBuilder` under its every default and never
+    evaluates it. It reads the degree, M2L, regime and diagonal classes per level, `level_memory`, `level_counts`,
+    the four table families, the waves buffer and the replicated top, and counts V by class with the first pass's
+    `Census` on the library's plan.
+  - `examples/final_pass.rs` (`sweep`, `waves`, `probe`, `report`) ran W1–W4 at 10⁻³ to 10⁻⁸ on the default trees
+    and on the first pass's c1-n128 tree. AVX-512 and AVX2 ran on Kathleen (job 690859, node-c11a-018, 1 × 40), and
+    NEON on the M6 for N ≤ 10⁶.
+  - The report, `spikes/census/SPIKE_REPORT.md` Part 2, with the tables in `spikes/census/results/final-*.md`.
+  - Findings, under the defaults:
+    - W1's far field runs the diagonal form on every level with V pairs (kD ≥ 50, 10⁻³–10⁻⁶), and §7's low-frequency
+      M2L is now P2P on 1.2–2.5 λ leaves. M2L at kD = 500 and 10⁻⁶ is 21.6·10⁹ against §7's 164.
+    - Signatures peak at 4.89 GiB, and at 1.70 GiB on the under-resolved W3 (the first pass had 42).
+    - The waves buffer is sized for levels whose V pairs the near rule moved to P2P (3.1–8 GiB).
+    - N_φ runs from 36 to 1,000.
+    - No H leaf level sits below k a = 3.38.
+    - The degrees and held boxes equal CH8.1a's per level.
+- Tests: `spikes/census/tests/final_pass.rs`, one MPI test at one rank on the M6:
+  - the library's tree at the first pass's settings equals the first pass's counts per level;
+  - the census equals `level_counts` and the stores;
+  - the degrees equal `DegreeRule::CALIBRATED` or, below 10⁻⁶, its `plane_wave_degree` (W4 clusters at 10⁻⁸ for a
+    diagonal level the time rule took from the waves);
+  - the signatures hold 2(2p + 1) N_φ values;
+  - §7's units.
+- Checks, all on the M6, all pass:
+  - in `spikes/`, `cargo clippy -p tetraleaf-spike-census --all-targets -- -D warnings` and
+    `cargo test -p tetraleaf-spike-census --release` (census 6, final_pass 1, ported_workloads 1), rerun after the
+    self-review's change to test 2;
+  - `rustfmt --edition 2024 --check` on the new files, and the root's `cargo fmt --all -- --check`.
+
+  The spikes workspace is outside CI and the root's checks. No root crate changed, so `/verify`'s workspace checks
+  were not run. No timed run: the census reads no clock.
+- Decisions: #339's questions 1–3, signed off 2026-12-12, the user: "Q1-3 as recommended" (report §2.11):
+  1. Proposal §7's tables are replaced by the census's (§2.2), amended inline with an Appendix A line.
+  2. CH0.5's N_φ range is now 64–1024, from 256–2048, in the roadmap and in proposal §6.7 and §10.
+  3. CH8.5 is added off the list.
+- Laplace: not touched.
+- Follow-ups:
+  - CH8.5, the waves buffer for the levels with V pairs (roadmap, H8, off the list).
+  - CH0.5's range (question 2).

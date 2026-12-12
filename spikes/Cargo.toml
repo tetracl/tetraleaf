@@ -42,6 +42,7 @@ tetraleaf-ref = { path = "../tetraleaf-ref" }
 tetraleaf-tables = { path = "../tetraleaf-tables" }
 tetraleaf-simd = { path = "../tetraleaf-simd" }
 tetraleaf-kernels = { path = "../tetraleaf-kernels" }
+tetraleaf-exec = { path = "../tetraleaf-exec" }
 tetraleaf-validate = { path = "../tetraleaf-validate" }
 # The root's entries, repeated at the same requirements; keep them equal to the root's.
 num-complex = "0.4"

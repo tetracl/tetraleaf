@@ -13,6 +13,10 @@
 //!   gradient with respect to the target.
 //! - **Charges** are real or complex, and a complex charge enters as it is (the real
 //!   orthonormal basis is never conjugated). Yukawa with real charges is real throughout.
+//! - **Dipoles** ("Dipole sources", Helmholtz CH9.0a) of moment d ∈ ℂ³ have the potential
+//!   d · ∇_y G_k(x, y); a moment enters as it is, and Yukawa with real moments is real
+//!   throughout. The dipole P2P, direct sum, P2M and P2L sit beside the charges' in [`p2p`]
+//!   and [`leaf`]; L2P, M2P and the translations serve both.
 //! - **Coincident pairs** are excluded as in §3.13: a pair with x = y exactly contributes
 //!   nothing.
 //!

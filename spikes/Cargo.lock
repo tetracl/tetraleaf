@@ -4481,8 +4481,11 @@ version = "0.0.0"
 dependencies = [
  "mpi",
  "serde_json",
+ "tetraleaf-exec",
  "tetraleaf-octree",
  "tetraleaf-plan",
+ "tetraleaf-ref",
+ "tetraleaf-tables",
  "tetraleaf-validate",
 ]
 

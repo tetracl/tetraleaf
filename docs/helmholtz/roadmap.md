@@ -312,11 +312,10 @@ D7, D10, D11, D12) put to the user.
   *Sign-off:* D3. Report `spikes/diagonal/SPIKE_REPORT.md` (results `spikes/diagonal/results/`;
   the raw rows archived in `~/projects/fmm-archive/locust/runs/ch0-6/`). Signed off
   2026-11-06 (questions 1–7 as recommended): D3, the proposal's §3.5 and §3.6 amended.
-- [ ] **CH0.8b S8: workload census, final pass.** *Done when:* the first pass repeated with
-  the calibrated p of CH3.3 (`DegreeRule::CALIBRATED`, not S7's p, on the low-frequency
-  levels; amended at H3.G, proposal §7) and S6's constants, counting the exponential M2L's
-  waves buffer and the raised stores of its levels below 10⁻⁶ (amended at H6.G, proposal §7);
-  its numbers replace §7's. *Needs:* CH0.8a, CH0.6, CH0.7, D1.
+- [x] **CH0.8b S8: workload census, final pass.** Report: `spikes/census/SPIKE_REPORT.md` Part 2; record
+  `docs/helmholtz/tasks/CH0.8b.md`. The library's builder under its defaults (AVX-512, AVX2 on Kathleen, NEON on the M6):
+  W1's far field all diagonal at kD ≥ 50, signatures ≤ 4.9 GiB, N_φ 36–1,000, no H leaf below k a = 3.38. #339's
+  Q1–3 signed off 2026-12-12, the user: "Q1-3 as recommended" (§7 replaced; CH0.5's range 64–1024; CH8.5 off the list).
 - [x] **CH0.9 S9: FFT plans, bits and host timing.** Report: `spikes/fft-plans/SPIKE_REPORT.md`
   (raw `spikes/fft-plans/results/`). Per-box FFTW and rustfft plans keep a box's bits on the M6,
   locust and Kathleen; fingerprints agree across two Kathleen nodes (job 672796); §6.7's layout
@@ -328,8 +327,8 @@ D7, D10, D11, D12) put to the user.
   a generator or table for this library with its accuracy over the k w_l of low-frequency
   levels. *Needs:* –.
 - [ ] **CH0.5 S5: cubek-fft for the φ step.** *Done when:* f64 accuracy against the product
-  and an extended-precision DFT; time against the transform as a GEMM for N_φ = 256 to 2048
-  at S8's batch sizes, on the GH200 and the CPU runtime; the cost of per-butterfly twiddles
+  and an extended-precision DFT; time against the transform as a GEMM for N_φ = 64 to 1024
+  at S8's batch sizes (amended at CH0.8b, its question 2: the final pass's N_φ 36–1,000; report §2.7), on the GH200 and the CPU runtime; the cost of per-butterfly twiddles
   and power-of-two padding. *Needs:* CH0.8a. *Machines:* locust. Amended on 2026-12-12 (the plan to
   H9.G, decision 6): D10 is signed off before the spike (the transform as a GEMM), so this is a bounded
   measurement, one session, whose report records the comparison and says whether a later task should
@@ -475,7 +474,7 @@ lines were condensed at H2.G; each task's full line is in its record or report a
 - [x] **CH2.3a The pruning rule and its level calls.** Record: `docs/helmholtz/tasks/CH2.3a.md`. `Pruning`,
   `pruned_levels`; the same levels on every rank.
 - [x] **CH2.3b The f64 range of RCR's translations refused.** Record: `docs/helmholtz/tasks/CH2.3b.md`
-  (review 2026-11-19, M13). The §3.15 statement with CH7.1's version bump (#284).
+  (review 2026-11-19, M13). The §3.15 statement with CH9.0a's version bump (#284; moved from CH7.1 on 2026-12-12).
 - [x] **CH2.3c θ_D calibrated, and pruning by default.** Report: `tetraleaf-validate/results/helmholtz-ch2-3c.md`.
   θ_D = 0.01 on 1,128 cases. Signed off on #285: pruning the default, §5.5 amended, CH2.3e off the list.
 - [ ] **CH2.3e The pruned levels' zeros left out of the exchanges.** *Done when:* the multipole
@@ -1081,7 +1080,7 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   `plane_wave::auto_waves_by_the_machine_class_and_the_damping` builds such an f32 operator (degree
   22, never applied): refuse it before the build, as CH2.3b's `range` refuses f64's. Also (CH2.3b,
   #284's question 1, the user, 2026-11-29: "Q1 as recommended"): §3.15 "Precision and range" states
-  the f64 limits of CH2.3b's record (its wording in #284) with this task's version bump. Also (the H4 gate's triage, the user on #258, 2026-11-24: "Accept all (Recommended)"; review
+  the f64 limits of CH2.3b's record (its wording in #284) with this task's version bump (moved to CH9.0a by the plan to H9.G, 2026-12-12). Also (the H4 gate's triage, the user on #258, 2026-11-24: "Accept all (Recommended)"; review
   2026-11-24, L9): new kernels in the single-body `#[comptime]` form of
   `tetraleaf_kernels::plane_wave`, not per-layout pairs. Also (the H5 gate's triage, the user, 2026-12-07: "Accept all (Recommended)"; review 2026-12-06, M30 and
   risk 1): the f32 identity tests do not take the `Far` placement at 2E (up to 2.3 E in f64, CH5.1c1 §3); f32 on
@@ -1366,7 +1365,13 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   `check_diagonal_store` at k doubled rebuilt level 4's 16 parts on rank 1 of 2 (M6). *Done when:* the reuse of a sweep
   under per node measured (parts built and taken, the build's seconds) on W1 over kD = 250, 500, 1000 at 40 × 1 against per
   rank, and either an assignment that keeps a part's owner across k or the reason it is not worth one. *Needs:* none.
-- [ ] **H8.G Gate.** `/milestone-gate H8`. *Needs:* every task above but CH8.3 and CH8.4. One gate run with HR.G and H0.G (the plan to H9.G, decision 10).
+- [ ] **CH8.5 The waves buffer for the levels with V pairs.** Added at CH0.8b (its report §2.5), off the priority list and
+  not in H8.G's *Needs*. Under the defaults `VNear::CostModel` may move every V pair of a level with waves to P2P, and the
+  buffer is still sized for that level: 3.1 and 8 GiB at one rank on W1 at kD = 500 and 1000 at 10⁻⁸, 3.85 GiB on W3 at
+  10⁶ points and kD = 500. *Done when:* the waves buffer and the waves tables sized and built only for the levels that keep
+  V pairs after the near rules, the outputs bit for bit, and the node's Pss on W1 at kD = 1000, 10⁻⁸ measured before and
+  after (or the reason the pages were never resident). *Needs:* none.
+- [ ] **H8.G Gate.** `/milestone-gate H8`. *Needs:* every task above but CH8.3, CH8.4 and CH8.5. One gate run with HR.G and H0.G (the plan to H9.G, decision 10).
 
 ## H9: The final comparison with FMM3D
 
@@ -1381,10 +1386,9 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   ε on W1 and W3 for real, complex and imaginary k; FMM3D's dipoles as a check where it meets
   its eps. Split into lettered sub-tasks before it starts. *Needs:* H3.G, CH1.3c. Split on 2026-12-12 (the plan to
   H9.G) into CH9.0a and CH9.0b.
-- [ ] **CH9.0a The dipole convention and the reference.** *Done when:* CONVENTIONS §3.15's dipole convention, with
-  §3.15 "Precision and range" (the f64 limits of CH2.3b's record, its wording in #284; moved here from CH7.1), in one
-  version bump proposed in the PR first; the dipole direct sum and leaf operators in `tetraleaf-ref` against the direct
-  sum and k → 0 against Laplace's dipoles. *Needs:* H3.G, CH1.3c. *Sign-off:* the convention.
+- [x] **CH9.0a The dipole convention and the reference.** Record: `docs/helmholtz/tasks/CH9.0a.md`. CONVENTIONS
+  version 5: §3.15 "Dipole sources" (complex moments, d · ∇_y G_k) and CH2.3b's f64 range; `tetraleaf-ref`'s dipole
+  P2P, direct sum, P2M and P2L against differences, the direct sum and Laplace's dipoles. Signed off 2026-12-12 on #338: "Q1-2 as recommended".
 - [ ] **CH9.0b The host FMM's dipoles.** *Done when:* the host FMM's dipole source type (the interface of Laplace's
   C6.4) within ε on W1 and W3 for real, complex and imaginary k; FMM3D's dipoles as a check where it meets its eps.
   *Needs:* CH9.0a.

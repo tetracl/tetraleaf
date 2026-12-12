@@ -1,4 +1,5 @@
-//! Argument checks: each kind of length mismatch and a non-finite wavenumber panic.
+//! Argument checks: each kind of length mismatch and a non-finite wavenumber panic, for charges
+//! and for dipoles (Helmholtz CH9.0a).
 
 use tetraleaf_ref::helmholtz::p2p;
 
@@ -101,6 +102,46 @@ fn yukawa_nan_kappa() {
 #[should_panic(expected = "finite wavenumber")]
 fn direct_sum_yukawa_infinite_kappa() {
     p2p::direct_sum_yukawa(f64::INFINITY, &X, &[1.0], &X, &mut [0.0], None);
+}
+
+const D: [[C; 3]; 1] = [[C::new(1.0, 0.0), C::new(0.0, 1.0), C::new(0.5, 0.5)]];
+
+#[test]
+#[should_panic(expected = "`sources` and `dipoles`")]
+fn p2p_dipoles_length() {
+    p2p::p2p_dipoles(K, &X, &[D[0], D[0]], &X, &mut [C::new(0.0, 0.0)], None);
+}
+
+#[test]
+#[should_panic(expected = "`targets` and `gradient`")]
+fn direct_sum_dipoles_gradient_length() {
+    let mut g: [[C; 3]; 0] = [];
+    p2p::direct_sum_dipoles(K, &X, &D, &X, &mut [C::new(0.0, 0.0)], Some(&mut g));
+}
+
+#[test]
+#[should_panic(expected = "Helmholtz P2P needs a finite wavenumber k")]
+fn p2p_dipoles_nan_k() {
+    p2p::p2p_dipoles(
+        C::new(f64::NAN, 0.0),
+        &X,
+        &D,
+        &X,
+        &mut [C::new(0.0, 0.0)],
+        None,
+    );
+}
+
+#[test]
+#[should_panic(expected = "`targets` and `potential`")]
+fn yukawa_dipoles_potential_length() {
+    p2p::p2p_dipoles_yukawa(1.0, &X, &[[1.0, 0.0, 0.0]], &X, &mut [], None);
+}
+
+#[test]
+#[should_panic(expected = "Yukawa P2P needs a finite wavenumber κ")]
+fn direct_sum_dipoles_yukawa_infinite_kappa() {
+    p2p::direct_sum_dipoles_yukawa(f64::INFINITY, &X, &[[1.0; 3]], &X, &mut [0.0], None);
 }
 
 mod leaf {
@@ -303,6 +344,95 @@ mod leaf {
         let mut phi = [0.0];
         let mut ws = Workspace::new(P);
         leaf::l2p_yukawa(P, &yukawa(), &frame(), &l, &Y, &mut ws, &mut phi, None);
+    }
+
+    const D: [[C; 3]; 1] = [[C::new(1.0, 0.0), C::new(0.0, 1.0), C::new(0.5, 0.5)]];
+
+    #[test]
+    #[should_panic(expected = "`sources` and `dipoles`")]
+    fn p2m_dipoles_length() {
+        let mut m = [0.0; 2 * LEN];
+        leaf::p2m_dipoles(
+            P,
+            &level(),
+            &frame(),
+            &Y,
+            &[],
+            &mut Workspace::new(P),
+            &mut m,
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "local has length 9, expected 18 for p = 2")]
+    fn p2l_dipoles_coefficient_length() {
+        let mut l = [0.0; LEN];
+        let y = [[2.0, 0.0, 0.0]];
+        leaf::p2l_dipoles(
+            P,
+            &level(),
+            &frame(),
+            &y,
+            &D,
+            &mut Workspace::new(P),
+            &mut l,
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "hankel_h needs z ≠ 0")]
+    fn p2l_dipoles_source_at_the_centre() {
+        let mut l = [0.0; 2 * LEN];
+        let y = [[0.0; 3]];
+        leaf::p2l_dipoles(
+            P,
+            &level(),
+            &frame(),
+            &y,
+            &D,
+            &mut Workspace::new(P),
+            &mut l,
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "is not the level's half-width")]
+    fn p2m_dipoles_frame_radius_differs() {
+        let mut m = [0.0; 2 * LEN];
+        let frame = Frame::new([0.0; 3], 0.25);
+        leaf::p2m_dipoles(P, &level(), &frame, &Y, &D, &mut Workspace::new(P), &mut m);
+    }
+
+    #[test]
+    #[should_panic(expected = "Yukawa's real path needs k = iκ (Re k = 0)")]
+    fn p2m_dipoles_yukawa_on_a_complex_level() {
+        let mut m = [0.0; LEN];
+        let d = [[1.0; 3]];
+        leaf::p2m_dipoles_yukawa(
+            P,
+            &level(),
+            &frame(),
+            &Y,
+            &d,
+            &mut Workspace::new(P),
+            &mut m,
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "modified_k needs a finite x > 0")]
+    fn p2l_dipoles_yukawa_source_at_the_centre() {
+        let mut l = [0.0; LEN];
+        let (y, d) = ([[0.0; 3]], [[1.0; 3]]);
+        leaf::p2l_dipoles_yukawa(
+            P,
+            &yukawa(),
+            &frame(),
+            &y,
+            &d,
+            &mut Workspace::new(P),
+            &mut l,
+        );
     }
 }
 
