@@ -1769,10 +1769,9 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
     }
 
     /// The values of one box's source signature on level l, where the level's M2L calls reach the
-    /// diagonal form (Helmholtz CH8.1a; the levels of
-    /// [`with_node_signatures`](Self::with_node_signatures): tables of the form, neither pruned, nor
-    /// left out by an override, nor on the waves): (2p + 1) N_φ complex samples per vector, two
-    /// values each, every vector; `None` elsewhere. Beside the values of the box's multipole
+    /// diagonal form (Helmholtz CH8.1a; the levels of the crate's `with_node_signatures`: tables
+    /// of the form, neither pruned, nor left out by an override, nor on the waves): (2p + 1) N_φ
+    /// complex samples per vector, two values each, every vector; `None` elsewhere. Beside the values of the box's multipole
     /// ([`Densities::multipole_size`](crate::helmholtz::Densities::multipole_size)), what the level
     /// would exchange per box as signatures rather than multipoles (proposal §6.6).
     pub fn diagonal_signature_values(&self, level: usize) -> Option<usize> {
