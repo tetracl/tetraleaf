@@ -157,7 +157,7 @@ pub fn dipole_errors(
             Some(&mut d_grad),
         );
         for (p, d) in phi.iter_mut().zip(&d_phi) {
-            *p = *p + *d;
+            *p += *d;
         }
         for (g, d) in grad.iter_mut().zip(&d_grad) {
             *g = core::array::from_fn(|a| g[a] + d[a]);
