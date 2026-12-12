@@ -1091,6 +1091,9 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   A7; corrected at the H4 gate for c_leaf 4, review 2026-11-24, M17): in f32 the phase bound at
   the default c_leaf = 4 with V pairs as near pairs (Re(k) r ≤ 176, about 1.3·10⁻⁴ per term,
   above D3's ε ≥ 10⁻⁴): the f32 contract decided with c_leaf or the V pairs as near pairs.
+  Also (CH7.5f, the user, 2026-12-12: "add both roadmap notes"): the Helmholtz device kernels of H7 (CH7.2, CH7.3,
+  CH7.4, CH7.5d) get GPU layouts only, no layout of the CubeCL CPU runtime's own (Laplace's `Cpu` layouts are what
+  CHA.18 removes); until CHA.18 they are tested on the CPU runtime through their GPU layouts, and on CUDA.
   Also (the plan to H9.G, 2026-12-12, decisions 7 and 11): this task's PR carries the Helmholtz device operator's
   skeleton, as Phase 4 T5 was for Laplace: every level call and leaf body on the host path unless its kernel exists
   (the fallback per level and kind), P2P the first on the device, the device FMM against the host's end to end on the
@@ -1722,3 +1725,17 @@ item is removed only where the task names it.
   CH8.0c3 (load 17–21: a Rotation case, the private rebuild), each task adding a run per diagonal case, above tetraleaf-exec's minute (8 s at opt-level 1 in CI). *Done when:* the debug run under a
   minute on the M6 with every check kept (a smaller diagonal scenario, shared runs between the checks, or the larger cases
   behind the debug budgets of `tests/mpi_exec.rs`), the checks' coverage named before and after. *Needs:* none.
+- [ ] **CHA.18 The CubeCL CPU runtime removed.** Added at CH7.5f (the user, 2026-12-12: "The goal of the cleanup task
+  should be to completely remove the CubeCL CPU code paths"). The CPU runtime computes nothing a user needs (the host path
+  has its own SIMD kernels) and serves only to run the device code without a GPU; CH7.5f found it the one backend CubeCL
+  0.11.4 changed (fma split by LLVM's AArch64 vectorizer, a 100× compile of one `Cpu`-layout kernel). *Done when:* the
+  feature `cpu` (of `tetraleaf-kernels`, `-exec`, `-validate`, `-bench` and the spikes), `BackendKind::Cpu` and
+  `Backend::Cpu`, every `Cpu` layout (P2P's vector kernels, the leaf operators', the GEMM's, rotation's, the plane waves')
+  with its tests, CH7.5f's `fma_may_split` bounds and the CPU-runtime modes of the harnesses removed, and the
+  `tracel-llvm` bundle out of the build; the device tests and gates run on CUDA (locust, dps31 by CHA.17) and Metal (the
+  M6), each with the coverage they had on the CPU runtime named before and after; CI's `run-tests-kernels` keeps its
+  type-checks (`cuda`, `metal` where the runner builds it) and states what runs no device code any more, and the PR asks
+  the user to sign off that loss; constraint 1: Laplace's device outputs on CUDA and Metal bit for bit, D9 on locust;
+  root `CLAUDE.md`, the crates' `CLAUDE.md` and CONVENTIONS §3.13's CPU-runtime column updated (the last a proposal for
+  sign-off). *Needs:* CHA.17, H7.G (the H7 lane tests on the CPU runtime until then). *Machines:* locust, dps31, the M6
+  (Metal). *Sign-off:* CI without device execution; the CONVENTIONS text.
