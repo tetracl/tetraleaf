@@ -14,7 +14,47 @@ answer the questions this loop asks and to merge.
 Invoking `/next-task` is the user's request to create the task's branch, commit to it, push
 it, and open or update its PR (root `CLAUDE.md`, "Working agreement"). Merging, pushing to
 `main`, force-pushing, rewriting history, deleting a branch and closing a PR each need a yes
-in the current message.
+in the current message. One standing yes for merging,
+under "Lanes" below (the user, 2026-12-12).
+
+## Lanes (2026-12-12, until H9.G)
+
+The open milestones run in three lanes (the roadmap's "The plan to H9.G"; the user, 2026-12-12).
+Every session runs on the development Mac and drives locust and Kathleen through `tools/` (the
+user: "I can only run it on the Mac").
+
+- **By name.** A session is started with a task of its lane (`/next-task CH7.2`) and stays in
+  that lane. Without a name, say which task each lane has next and ask.
+- **Its own PRs.** Step 1 covers `main`'s CI and the PRs of this lane's tasks. Another lane's
+  failing, commented or pending PR gets one line in the report and is left alone.
+- **Its own worktree.** One worktree per lane, with its own `target/`: never point
+  `CARGO_TARGET_DIR` at a directory another worktree builds into (two worktrees on one target
+  directory replace each other's binaries, and cargo runs the stale one). A worktree cannot
+  check out `main` while another holds it: in steps 0 and 4, `git fetch origin` and
+  `git switch -c tbetcke/h-<id> --no-track origin/main`.
+- **Heavy checks on the lane's machine.** Three lanes share the Mac's 12 cores and 24 GB. The
+  Kathleen lane runs `/verify`'s workspace checks as `check.sbatch` and `mpi.sbatch`, the locust
+  lane through `tools/gh200/remote.sh`; the Mac keeps `cargo fmt`, the checks of the crates the
+  task touched and the Mac lane's own. The report says where each check ran. Long locust runs
+  start detached; a session waiting in `submit.sh` or `remote.sh` stops if the Mac sleeps.
+- **No timed run on the M6** (the user, 2026-12-12: "All timed runs should be outside the M6"):
+  D9 and every timing on locust and Kathleen. Correctness tests on the M6 stay, Metal's
+  included.
+- **One timing campaign per milestone** (CH8.2 for H8, CH7.6 for H7): the tasks before them
+  prove correctness, bits and memory and leave their times to the campaign. D9 stays in the
+  task that changes Laplace's code.
+- **The roadmap and the log.** Only the Kathleen lane rewrites the roadmap's Status paragraph
+  (step 8); the other lanes tick their lines and append their progress entry. Before marking a
+  PR ready, merge `origin/main` into the branch (never a rebase: a force-push needs a yes) and
+  resolve `roadmap.md` and `progress.md` by keeping both sides. `main` requires an up-to-date
+  branch, so another lane's merge means this merge and a new CI run.
+- **Merging.** A PR that ends with no question for the user and no pending run is merged by its
+  session (`gh pr merge <n> --merge`) once every job of its latest CI run is green, not only
+  the required `run-tests`, and the branch holds `origin/main`. A PR with questions waits for
+  the answer, then merges the same way. Nothing else of "Permissions" changes.
+- **Questions first.** A default gets its decision rule in the plan, before its runs (step 3's
+  last rule). Where a lane's plans are written ahead, their questions go to the user in one
+  batch.
 
 ## 0. Orient
 
@@ -36,6 +76,7 @@ the next task is taken. A cancellation on `main` after a merge is seen by no oth
 
 Then `gh pr list --state open --author "@me" --json number,title,headRefName,isDraft,url`,
 the branches `tbetcke/h-*`. For each, in roadmap order:
+(under "Lanes": this lane's only)
 
 1. **CI failing** (`gh pr checks <n>`): fixing it is this run's task. Switch to its branch,
    fix, `/verify`, push, update the PR, and go to step 10.
@@ -253,8 +294,8 @@ Otherwise go on without asking.
 Run `/verify` with this task's plan. Machine runs go through `tools/`: locust
 `tools/gh200/sync.sh`, then `tools/gh200/remote.sh '<command>'`; Kathleen
 `tools/kathleen/sync.sh`, then `tools/kathleen/submit.sh <job>` (never on the login node);
-Metal on the M6 outside the sandbox. Ask the user before any timing run on the M6: they
-run other jobs on it. Run long jobs in the background and keep working.
+Metal on the M6 outside the sandbox. No timed run on the M6 ("Lanes"; before 2026-12-12: ask the user
+first, they run other jobs on it). Run long jobs in the background and keep working.
 A run that has not finished when the rest is done goes under "Pending runs" with machine,
 command, job id and what it decides. Never report an unrun check as passing.
 
@@ -273,7 +314,7 @@ On the branch:
   The plan's detail lives in the record, the history in the progress entry; a ticked line
   is not a log (the H6 gate condensed H3's and H6's);
 - rewrite the roadmap's status line to the current state, one short paragraph: the date,
-  the milestones closed, the task just done, what comes next. Rewrite it, do not append;
+  the milestones closed, the task just done, what comes next. Rewrite it, do not append (under "Lanes", the Kathleen lane only);
 - give every follow-up that a sign-off or the work creates ("a follow-up before H4", "left
   to CH4.3") a roadmap line in the same PR: a new task with *Done when* and *Needs*, or a
   sentence in the task it belongs to. The progress entry's follow-ups name that line. A

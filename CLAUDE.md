@@ -49,7 +49,9 @@ nd-fmm-* and nd-octree in directories fmm-* and octree/ until 2026-11-21; the re
   request to create its branch (`tbetcke/h-<id>`), commit to it, push it, and open or
   update its PR (a draft while machine runs, sign-offs or open questions are pending).
   Merging, pushing to `main`, force-pushing, rewriting history, deleting branches and
-  closing PRs still need a yes in the current message.
+  closing PRs still need a yes in the current message. One standing yes (the user, 2026-12-12, until H9.G): a task PR that
+  ends with no question and no pending run is merged by its session once every CI job is green
+  (`.claude/skills/next-task/SKILL.md`, "Lanes").
 - One task per branch and PR; stay inside the crates the task names.
 - Keep changes targeted: no drive-by reformatting or refactors.
 
@@ -57,13 +59,16 @@ nd-fmm-* and nd-octree in directories fmm-* and octree/ until 2026-11-21; the re
 Slash commands in `.claude/skills/`, for the Helmholtz work:
 - `/next-task`: the default loop. Use it whenever the user says "continue" or "next", or
   names a roadmap ID: it syncs the open task PRs, picks the next runnable task from
-  docs/helmholtz/roadmap.md, plans, implements, verifies, logs and opens the PR.
+  docs/helmholtz/roadmap.md, plans, implements, verifies, logs and opens the PR. From 2026-12-12 the open
+  milestones run in three lanes, each a session on the development Mac in its own worktree, started
+  with a task by name (the roadmap's "The plan to H9.G"; the skill's "Lanes").
 - `/verify`: the checks below for what a branch changed, with the Laplace protection of the
   proposal's constraint 1. Run before calling anything done.
 - `/milestone-gate`: a milestone's gate report and close. Every gate repeats the two
   read-only project review passes (the record: mathematics, algorithms, benchmarks; the
   architecture), each by one subagent on Fable at medium effort; the driving session checks
-  and triages their findings into the roadmap (`docs/reviews/`).
+  and triages their findings into the roadmap (`docs/reviews/`). One run may
+  close several milestones on one pair of passes, and H9.G carries H7.G's (2026-12-12).
 
 ## Working rules
 - Run `cargo fmt --all` after every Rust edit, before the other checks or committing.
@@ -93,6 +98,9 @@ Slash commands in `.claude/skills/`, for the Helmholtz work:
   `#[allow(unsafe_code)]` in its file with its reason: the counting allocator of
   `tetraleaf-plan/examples/plan_build_cost.rs`, and `tetraleaf-node/src/window.rs`. A new crate free of `unsafe`
   gets the `forbid` table; an exception in a `forbid` crate means moving it to `deny`.
+- No timed run on the development Mac (the user, 2026-12-12: "All timed runs should be outside
+  the M6"): D9 and every timing run on locust and Kathleen. Correctness tests stay, Metal's
+  included.
 - Document every public item; follow the crate's existing rustdoc style.
 
 ## Layout
