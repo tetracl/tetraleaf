@@ -1768,6 +1768,19 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
             .map_or(0, NodeSignatures::bytes_on_rank)
     }
 
+    /// The values of one box's source signature on level l, where the level runs the diagonal form
+    /// (Helmholtz CH8.1a): (2p + 1) N_φ complex samples per vector, two values each, every vector;
+    /// `None` on a level without the form. Beside [`FmmOperator::multipole_size`]'s values of the
+    /// box's multipole, what the level would exchange per box as signatures rather than multipoles
+    /// (proposal §6.6).
+    pub fn diagonal_signature_values(&self, level: usize) -> Option<usize> {
+        self.kernel
+            .diagonal
+            .get(level)?
+            .as_ref()
+            .map(|d| 2 * d.samples() * self.kernel.densities.vectors())
+    }
+
     /// The node's union of level l's sources with a diagonal pair, where its signatures are formed
     /// once per node (Helmholtz CH8.0c2a).
     pub fn diagonal_node_union(&self, level: usize) -> Option<usize> {

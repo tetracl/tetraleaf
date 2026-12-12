@@ -41,7 +41,8 @@
 //! `check_complex_pruning_default`), the multipole exchange's routing by node (Helmholtz CHA.7b,
 //! `check_routing`) and the work counts per level and kind (Helmholtz CHA.7d1, `check_level_counts`,
 //! with the cost model's constants per level since CHA.7d2) and the work-weighted cut (Helmholtz
-//! CHA.7e2, `check_work_cut`): each function's docs say what it checks.
+//! CHA.7e2, `check_work_cut`) and what a rank holds per level (Helmholtz CH8.1a,
+//! `check_level_memory`): each function's docs say what it checks.
 //!
 //! Every comparison is agreed by an all-reduce, so a failure fails every rank. Run by hand
 //! at several ranks under a timeout, e.g. on macOS
@@ -1212,6 +1213,149 @@ fn check_work_cut(scenario: &Scenario, comm: &SimpleCommunicator) -> bool {
     any
 }
 
+/// What a rank holds per level (Helmholtz CH8.1a, `HelmholtzFmm::level_memory`), under
+/// `default_builder`, the library's defaults and `default_builder` with the diagonal form by its
+/// rule (`HelmholtzDiagonal::Rule`): on every rank, per level, `held` the plan's boxes and
+/// `computed` those it computes; the stores' values `held` times the sizes, the sizes those of the
+/// operator's degrees (`Densities`); the top's boxes
+/// the same on every rank, none on one rank, each rank's sent values summed over the ranks the top's
+/// boxes times the size, and per rank summed over the levels `exchange_traffic`'s `top_sent`, the
+/// written values at most its `top_received`; a signature's values exactly on the levels with the
+/// diagonal form, positive and even. A second evaluation after the accessor is the first's bits.
+/// Returns whether some level ran the form. On every rank or none.
+fn check_level_memory(scenario: &Scenario, comm: &SimpleCommunicator) -> bool {
+    let (rank, size) = (comm.rank(), comm.size());
+    let inputs = Inputs::new(scenario, 1, comm);
+    let kind = scenario.charges;
+    let k = Wavenumber::new(scenario.k.0, scenario.k.1).unwrap();
+    let defaults = HelmholtzFmmBuilder::new(k, scenario.degrees.clone())
+        .charges(scenario.charges)
+        .gradients(scenario.gradients)
+        .domain(PhysicalBox::new([0.0, 0.0, 0.0, 1.0, 1.0, 1.0]));
+    let mut form = false;
+    let mut lines = Vec::new();
+    for (setting, builder) in [
+        ("default_builder", default_builder(scenario)),
+        ("the defaults", defaults),
+        (
+            "the diagonal form by its rule",
+            default_builder(scenario).diagonal(HelmholtzDiagonal::Rule),
+        ),
+    ] {
+        let name = &format!("{}, the level memory under {setting}", scenario.name);
+        let (mut fmm, first) = run(&builder, &inputs, kind, comm);
+        let memory = fmm.level_memory();
+        let plan = fmm.plan();
+        let op = fmm.operator();
+        let traffic = fmm.exchange_traffic();
+        let mut wrong = Vec::new();
+        if memory.len() != plan.nlevels() {
+            wrong.push(format!(
+                "{} levels, the plan's {}",
+                memory.len(),
+                plan.nlevels()
+            ));
+        }
+        for (level, m) in memory.iter().enumerate() {
+            let held = plan.index().len(level);
+            let computed = (0..held).filter(|&i| plan.computes(level, i)).count();
+            let sizes = [
+                op.densities().multipole_size(op.degree(level)),
+                op.densities().local_size(op.degree(level)),
+            ];
+            let got = [
+                m.held,
+                m.computed,
+                m.multipole_size,
+                m.local_size,
+                m.multipoles,
+                m.locals,
+            ];
+            let want = [
+                held,
+                computed,
+                sizes[0],
+                sizes[1],
+                held * sizes[0],
+                held * sizes[1],
+            ];
+            if got != want {
+                wrong.push(format!(
+                    "level {level}: [held, computed, sizes, stores] {got:?}, want {want:?}"
+                ));
+            }
+            if size == 1 && (m.top_boxes, m.top_sent, m.top_written) != (0, 0, 0) {
+                wrong.push(format!(
+                    "level {level}: a replicated top on one rank: {m:?}"
+                ));
+            }
+            let form_here = op.diagonal_classes(level).is_some();
+            form |= form_here;
+            let signature_ok = match m.signature_values {
+                Some(values) => form_here && values > 0 && values % 2 == 0,
+                None => !form_here,
+            };
+            if !signature_ok {
+                wrong.push(format!(
+                    "level {level}: signature values {:?}, the form {form_here}",
+                    m.signature_values
+                ));
+            }
+        }
+        let sent: usize = memory.iter().map(|m| m.top_sent).sum();
+        let written: usize = memory.iter().map(|m| m.top_written).sum();
+        if sent != traffic.top_sent || written > traffic.top_received {
+            wrong.push(format!(
+                "the top's values sent {sent}, written {written}; the traffic's {} and {}",
+                traffic.top_sent, traffic.top_received
+            ));
+        }
+        // The top's boxes the same on every rank; each level's sent values summed over the ranks
+        // its boxes' multipoles.
+        for (level, m) in memory.iter().enumerate() {
+            let mut range = [0u64; 2];
+            comm.all_reduce_into(&(m.top_boxes as u64), &mut range[0], SystemOperation::min());
+            comm.all_reduce_into(&(m.top_boxes as u64), &mut range[1], SystemOperation::max());
+            let total = global_sum(m.top_sent as f64, comm) as usize;
+            if range[0] != range[1] || total != m.top_boxes * m.multipole_size {
+                wrong.push(format!(
+                    "level {level}: the top's boxes {range:?} over the ranks, sent {total} values \
+                     over the ranks for {} boxes of {}",
+                    m.top_boxes, m.multipole_size
+                ));
+            }
+        }
+        assert!(
+            everywhere(wrong.is_empty(), comm),
+            "{name}: rank {rank}: {wrong:?}"
+        );
+        let second = fmm
+            .evaluate(&inputs.charges(kind))
+            .unwrap_or_else(|error| panic!("rank {rank}: {name}: the second evaluation: {error}"));
+        assert_same(
+            &format!("{name}: a second evaluation"),
+            &second,
+            &first,
+            comm,
+        );
+        let top: usize = memory.iter().map(|m| m.top_boxes).sum();
+        let values: usize = memory.iter().map(|m| m.top_boxes * m.multipole_size).sum();
+        let form_levels: Vec<usize> = (0..memory.len())
+            .filter(|&l| memory[l].signature_values.is_some())
+            .collect();
+        lines.push(format!(
+            "{setting}: the replicated top {top} boxes, {values} values; the form on levels \
+             {form_levels:?}"
+        ));
+    }
+    if rank == 0 {
+        for line in lines {
+            println!("{} on {size} ranks: {line}", scenario.name);
+        }
+    }
+    form
+}
+
 #[test]
 fn helmholtz_fmm() {
     let (universe, provided) = mpi::initialize_with_threading(Threading::Funneled)
@@ -1281,6 +1425,10 @@ fn helmholtz_fmm() {
             comm.size()
         );
     }
+    // What a rank holds per level (CH8.1a): the sphere and the cube and blob.
+    let form = check_level_memory(&sphere_scenario(), &comm);
+    let form = check_level_memory(&blob_scenario(), &comm) || form;
+    assert!(form, "no level of check_level_memory ran the diagonal form");
     check_errors(&comm);
     if comm.rank() == 0 {
         println!(

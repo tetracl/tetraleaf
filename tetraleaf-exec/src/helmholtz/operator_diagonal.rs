@@ -761,7 +761,8 @@ impl<T: SimdScalar> DiagonalLevel<T> {
         }
     }
 
-    fn samples(&self) -> usize {
+    /// The complex samples of a box's signature, (2p + 1) N_φ.
+    pub(super) fn samples(&self) -> usize {
         self.conversions.samples()
     }
 

@@ -1672,6 +1672,43 @@ fn lap(clock: &mut Instant) -> Duration {
     elapsed
 }
 
+/// What a rank holds of one level's expansions and of the replicated top, in values of `T`
+/// (Helmholtz CH8.1a; [`HelmholtzFmm::level_memory`]): bytes are values × `size_of::<T>()`. The
+/// measurement behind CH8.1b's byte cap for the replicated top (proposal §6.6; the top R of
+/// `tetraleaf_plan::exchange::TopExchange`, docs/design/scale-out.md §4.3). Counts and sizes of
+/// the plan and the exchanges as built; no value of the FMM reads them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LevelMemory {
+    /// The boxes this rank holds on the level, each with a multipole and a local: its own, the
+    /// `Global` boxes it holds and the ghosts (the plan's index).
+    pub held: usize,
+    /// The held boxes this rank computes (`Plan::computes`): its own and the `Global` boxes it
+    /// owns.
+    pub computed: usize,
+    /// The values of one box's multipole on the level, every vector.
+    pub multipole_size: usize,
+    /// The values of one box's local on the level, every vector.
+    pub local_size: usize,
+    /// The values of the multipole store on the level, `held × multipole_size`.
+    pub multipoles: usize,
+    /// The values of the local store on the level, `held × local_size`.
+    pub locals: usize,
+    /// The boxes of the replicated top on the level, over every rank: the same on every rank.
+    /// Each rank's all-gather buffer holds their multipoles, Σ over the levels of
+    /// `top_boxes × multipole_size` values.
+    pub top_boxes: usize,
+    /// The values of this rank's boxes of the replicated top on the level, which its all-gather
+    /// sends.
+    pub top_sent: usize,
+    /// The values the all-gather writes into this rank's multipole store on the level: the other
+    /// ranks' boxes of the top that a row of this rank reads and neither it nor the reduction
+    /// forms.
+    pub top_written: usize,
+    /// The values of one box's source signature on a level with the diagonal form
+    /// ([`HelmholtzOperator::diagonal_signature_values`]), `None` elsewhere.
+    pub signature_values: Option<usize>,
+}
+
 /// The wall time of [`HelmholtzFmmBuilder::build`] by step on this rank (Helmholtz CH4.0h;
 /// [`HelmholtzFmm::build_timings`]), on the calling thread's clock: the collective steps
 /// include the wait for the other ranks. No value of the FMM depends on it.
@@ -2224,6 +2261,46 @@ where
             self.evaluator.source_exchange().leaf_counts(),
             &self.points.target_leaves.counts,
         )
+    }
+
+    /// What this rank holds per level of the expansions and of the replicated top (Helmholtz CH8.1a;
+    /// [`LevelMemory`]): the held boxes, the stores' values, the top's boxes and the values its
+    /// all-gather sends and writes here, and on the diagonal form's levels a signature's values.
+    /// The multipole exchange's and the reduction's values per level are
+    /// [`exchange_traffic`](Self::exchange_traffic)'s. Local, without communication.
+    pub fn level_memory(&self) -> Vec<LevelMemory> {
+        let plan = self.evaluator.plan();
+        let (multipoles, locals) = (self.evaluator.multipoles(), self.evaluator.locals());
+        let top = self.evaluator.top_exchange();
+        let mut levels: Vec<LevelMemory> = (0..plan.nlevels())
+            .map(|level| {
+                let held = plan.index().len(level);
+                LevelMemory {
+                    held,
+                    computed: (0..held).filter(|&i| plan.computes(level, i)).count(),
+                    multipole_size: multipoles.size(level),
+                    local_size: locals.size(level),
+                    multipoles: multipoles.len(level) * multipoles.size(level),
+                    locals: locals.len(level) * locals.size(level),
+                    signature_values: self.operator().diagonal_signature_values(level),
+                    ..LevelMemory::default()
+                }
+            })
+            .collect();
+        let own = top.sent_keys();
+        for (r, &key) in top.keys().iter().enumerate() {
+            let level = tetraleaf_octree::morton::level(key);
+            let entry = &mut levels[level];
+            entry.top_boxes += 1;
+            if own.contains(&r) {
+                entry.top_sent += entry.multipole_size;
+            }
+        }
+        for &r in top.received_keys() {
+            let level = tetraleaf_octree::morton::level(top.keys()[r]);
+            levels[level].top_written += levels[level].multipole_size;
+        }
+        levels
     }
 
     /// The constants of the cost model per level and kind for this FMM (Helmholtz CHA.7d2;
