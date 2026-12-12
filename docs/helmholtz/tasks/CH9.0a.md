@@ -127,7 +127,7 @@ None (no timing, no FMM; CH9.0b runs the FMM).
 
 ## Pending runs
 
-None.
+None: no machine run (the checks of the progress entry, all on the M6).
 
 ## Open questions
 

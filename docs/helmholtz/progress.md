@@ -7807,3 +7807,29 @@ request, using this template:
 - Follow-ups: CH7.7 (f32 and Metal on the device); Laplace's Metal times under CubeCL 0.11.3 and the device `Auto` on
   Metal stay unmeasured while the M6 takes no timed run (CH7.5f's and CH7.5e's lines); `main` requires an up-to-date
   branch, so every merge of one lane costs the other lanes' open PRs a merge of `main` and a CI run.
+
+## 2026-12-12: CH9.0a The dipole convention and the reference
+- Done: CONVENTIONS version 5, proposed for sign-off: §3.15 "Dipole sources" (a complex moment d ∈ ℂ³, the potential
+  d · ∇_y G_k = (d · w)(1 − ikr) e^{ikr}/(4πr³) and its gradient, the coefficients d · ∇ of the charges' basis
+  functions, the stored forms by ∇̂ with the scaled radial functions held constant, Yukawa's real form, the moments in
+  level units as d/r, the paths of "Storage", the inputs) and CH2.3b's f64 range of RCR's translations in "Precision and
+  range" (#284's wording; moved from CH7.1 by the plan to H9.G); the eight fixtures' headers. `tetraleaf-ref`:
+  `helmholtz::p2p::{p2p_dipoles, direct_sum_dipoles}`, `helmholtz::leaf::{p2m_dipoles, p2l_dipoles}` and their `_yukawa`
+  forms; no existing operator changed. `tools/fixtures/check_3_15.py` check 19 and named checks.
+- Tests: `tests/helmholtz/dipoles_p2p.rs` (the direct sum against fourth-order differences of the charge direct sum, worst
+  2.5e-12 of the term magnitudes; P2P against the direct sum 5.7e-16; k = 0 against Laplace's dipoles and Yukawa two ways,
+  bit for bit; coincident pairs), `dipoles_leaf.rs` (the series P2M → M2P and P2L → L2P at p₀ ≤ 1.2e-14, strong damping
+  4.6e-14; the coefficients against differences of the charge P2M and P2L 3.9e-11; a real multipole for real k and moments;
+  Yukawa forms equal to the complex ones bit for bit; k → 0 against Laplace's dipole P2M and P2L within 9 % of second-order bounds;
+  the RCR chains 7.1e-13), eleven panics; check 19 in mpmath (48 items).
+- Checks: all on the M6 (the Mac lane), all pass: `cargo fmt --all -- --check`; `cargo clippy -- -D warnings`, `--examples`,
+  `--workspace --all-targets`; `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps`; at opt-level 1 (`target/opt1`) `cargo test`
+  (1657 passed, 114 ignored) and `cargo test --workspace` (1701 passed, the Helmholtz FMM executables at one rank) on
+  7a6a7e6f + 79c68cb3, the dipole tests again after the review's nits; `cargo test -p tetraleaf-math -p tetraleaf-ref`;
+  `check_3_15.py` in full (216 items, 503 s) and `dipoles` alone (48); each fixture generator's `--check` (harmonics,
+  dipoles, radial, angular, coaxial, FMM3D: byte-identical or every value equal). No MPI script run (no distributed code),
+  no machine run, no timing. Self-review (subagent): nothing blocking; its five nits taken.
+- Decisions: questions for sign-off on the PR: 1, the dipole convention of §3.15; 2, the range statement as worded.
+- Laplace: no code on its paths; `CONVENTION_VERSION` 5 rebuilds the cached tables, as every bump has; the Laplace
+  fixtures' headers only (each generator's `--check` byte-identical or every value equal).
+- Follow-ups: CH9.0b (the host FMM's dipoles; FMM3D's dipole sign there).
