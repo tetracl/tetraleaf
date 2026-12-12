@@ -78,8 +78,11 @@ sampler's load stayed ≤ 0.05 with no other process). The binaries: Kathleen jo
 
 The 40, 20 and 10 ranks ran in Kathleen job 690810 (node-c11a-042, one node). With the cut on the 80 ranks' checksum
 is the 40, 20 and 10 ranks' (the roadmap's invariance at 80 against 40, 20, 10) and the cut by points'. On the M6,
-`check_work_cut` (`helmholtz_fmm`) at 1, 2, 3, 4 and 6 ranks: every setting's output is the cut off's and the one-rank
-FMM's bit for bit, the cut moving blocks under at least one setting at 2–6 ranks and under Rotation at each (asserted).
+`check_work_cut` (`helmholtz_fmm`) at 1, 2, 3, 4 and 6 ranks, five settings (`default_builder`, the library's defaults,
+the pair bodies, Rotation, Rotation with the near rules by x86's costs): every output is the cut off's and the one-rank
+FMM's bit for bit; the counts by block sum to the rank's per level; the cut moves blocks under both Rotation settings at
+every rank count from 2 (asserted: neither their plan nor their weights read the machine) and under the defaults at 2–6
+(printed). Keeping the first cut's box counts in the recut's plan (a mutation, reverted) fails it on every rank.
 
 ## 3. The default
 

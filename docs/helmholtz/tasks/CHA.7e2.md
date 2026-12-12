@@ -153,6 +153,24 @@ its outputs kept apart in the archive as `failed-env`). Busiest rank's measured 
 0.976, AVX2 0.966, NEON 0.982; modelled 0.938, 0.918, 0.930; evaluation 0.977, 0.954, 0.948. Checksums: one per class,
 equal over every launch, the cut off and on, and on AVX-512 at 80, 40, 20, 10 ranks.
 
+**Checks** (the M6):
+
+| command | result |
+| --- | --- |
+| `cargo fmt --all -- --check` | passed |
+| `cargo clippy -- -D warnings`, `--examples`, `--workspace --all-targets` | passed |
+| `cargo clippy -p tetraleaf-exec -p tetraleaf-validate --all-targets --features rustfft -- -D warnings` | passed |
+| `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps` | passed |
+| `cargo check -p tetraleaf-validate -p tetraleaf-bench --all-targets --features cpu`; `cargo check -p tetraleaf-exec --features cuda` | passed |
+| `RUST_MIN_STACK=8388608 cargo test` (opt-level 1) | 1,633 passed, 0 failed |
+| `RUST_MIN_STACK=8388608 cargo test --workspace` (opt-level 1) | 1,677 passed, 0 failed |
+| `run-mpi-tests.sh run <list> 2 4` (opt-level 1) | 34 of 34 runs passed (the 17 executables and examples) |
+| `helmholtz_fmm` at 1, 2, 3, 4, 6 ranks by hand (opt-level 1) | passed |
+| mutation: the recut's plan on the first cut's box counts | fails `helmholtz_fmm` at 2 and 4 on every rank (reverted) |
+| debug time, opt-level 0, one rank (load 2–4) | `helmholtz_fmm` 309.3 s against `main`'s 283.7 s (+9 %); `the_planned_level_work_is_the_level_work_run` 24.6 s (new); `the_planned_m2l_is_the_m2l_run` 26.7 s against 26.2 s |
+| Laplace (D9) | not run: no Laplace file changed |
+| Self-review (a subagent: the plan, proposal §2, the branch) | 3 blocking findings fixed (counts by block checked, the near rules' recut asserted, `helmholtz_fmm3d`'s build columns); notes recorded as departures D5, D6 |
+
 **The reading.** AVX-512 on, AVX2 on, NEON off (1.8 % < 2 %): the default stays off; the PR asks (questions 1–2).
 
 ## Pending runs

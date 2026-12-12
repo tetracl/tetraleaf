@@ -7734,3 +7734,27 @@ request, using this template:
 - Laplace: bit for bit `main`'s (the probe, `mpi_exec`, `invariance`); build timings as before but `cut` exactly 0
   without the cut; no D9 runs (the user).
 - Follow-ups: CHA.7e2 (the Helmholtz work-weighted cut; `HelmholtzPlan::block_weights` and the recut's rules).
+
+## 2026-12-12: CHA.7e2 `HelmholtzFmmBuilder::work_cut` with CHA.7d's model
+- Done: `HelmholtzFmmBuilder::work_cut` (off by default) and `cost_model`; `HelmholtzPlan::block_weights` (on the plan of
+  the cut by points: `plan_shapes`, the unbuilt operator, `HelmholtzOperator::planned_level_work` priced by the class's
+  `HelmholtzCosts`, agreed, the ghost leaves' counts, `cost::helmholtz::block_weights` per own block, the per-call term
+  and the `Global` rows left out), `Octree::repartition` with Laplace's least gain and CHA.7e1's second plan;
+  `HelmholtzOperator::level_work` and `planned_level_work` (the diagonal choice in one helper, `choose_diagonal`);
+  `HelmholtzFmm::work_cut`, `recut`, `block_level_counts`; `HelmholtzBuildTimings::cut`. The harness's `--work-cut`, the
+  cut in "Work model" and the build parts. Report `tetraleaf-validate/results/helmholtz-cha-7e2.md`; record
+  `docs/helmholtz/tasks/CHA.7e2.md`.
+- Tests: `the_planned_level_work_is_the_level_work_run` (`tests/helmholtz/m2l_override.rs`) and the planned level work
+  in `the_planned_m2l_is_the_m2l_run`; `block_weights_are_the_level_costs_without_the_call` (unit); `check_work_cut`
+  (`helmholtz_fmm`, the cube and blob, five settings: the cut off's and the one-rank FMM's bits, the counts by block,
+  `recut` asserted under Rotation and Rotation with the near rules at 2–6 ranks); a mutation (the recut's plan on the
+  first cut's box counts) fails it at 2 and 4.
+- Checks: see the PR (the M6: fmt, Clippy in every form, docs, `cpu`/`cuda` checks, the tests at opt-level 1, the MPI
+  list at 2 and 4, `helmholtz_fmm` at 1–6). Runs: Kathleen 690809–690812 (2 × 40 AVX-512 and AVX2, 40/20/10 on one
+  node), locust 72 × 1: the busiest rank's measured compute −2.4 %, −3.4 %, −1.8 % (modelled −6.2 %, −8.2 %, −7.0 %;
+  evaluation −2.3 %, −4.6 %, −5.2 %); one checksum per class, at 80, 40, 20, 10 ranks alike. Nothing pending.
+- Decisions: questions for sign-off: 1. the default (off by the plan's reading: NEON 1.8 % < 2 %; recommended), 2. the
+  default decided again in CH8.2 (recommended).
+- Laplace: not touched (no file of Laplace's paths; `cost::visit_rows` read from the child module `cost/helmholtz.rs`).
+- Follow-ups: CH8.1's Also (the `Global` rows and per-call term, memory with the cut on, the replans after the cut);
+  CH8.2's Also (the default again on W1 and W3 at 2–4 nodes).
