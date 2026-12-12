@@ -129,7 +129,7 @@ Run as planned but for D5 and D6 ("Results").
 | `RUST_MIN_STACK=8388608 cargo test --workspace` | 1,675 passed, 0 failed |
 | `run-mpi-tests.sh run <list> 2 4` | the 17 executables and examples at 2 and 4: 34 of 34 runs passed |
 | `mpi_exec` at 8, Helmholtz executables at 1 and 6 (by hand) | passed |
-| `multi_rank` (ignored, release) at 2, 4, 8 | see "Pending runs" |
+| `multi_rank` (ignored, release) at 2 and 8 | passed, 70 of 70 rows (4: 47 of 70 rows before a 30-minute limit, all equal) |
 | debug test time | no test executable added to: none to time |
 | D9 | not run (the user at the plan) |
 
@@ -166,8 +166,9 @@ Raw outputs: `~/projects/fmm-archive/m6/cha-7e1/` (outside the repository).
   branch. The cut moved blocks in 3 of the 6 multi-rank cases (`recut true`), so the recut path ran.
 - `mpi_exec` (every scenario, the work-weighted cut and the near rule included, against the one-rank FMM) at 2, 4
   (`run-mpi-tests.sh`) and 8 (by hand): passed. `invariance` and `mpi_threading` at 2 and 4: passed.
-- `multi_rank` (ignored, release) at 2, 4, 8: see "Pending runs" (the first attempt stopped by its 30-minute
-  external timeout at 57, 47 and 42 of 70 rows, every row run with 0 values differing from one rank, no failure).
+- `multi_rank` (ignored, release; the C5.1 host gate) at 2 and 8: passed, 70 of 70 rows with 0 values differing from
+  one rank (3,020 s and 3,224 s). At 4 the first attempt, stopped by its 30-minute external timeout, ran 47 of 70 rows,
+  each with 0 values differing; not rerun (2 and 8 complete).
 
 **Helmholtz bit for bit.**
 - The four executables and `helmholtz_node`: at 2 and 4 (`run-mpi-tests.sh`, with the rest of the list: 34 of 34 runs passed),
@@ -211,9 +212,7 @@ Raw outputs: `~/projects/fmm-archive/m6/cha-7e1/` (outside the repository).
 - What CH8.1 still has to add: listed in its report.
 
 ## Pending runs
-- The M6, by hand: `multi_rank` (ignored, release) at 2 and 8 ranks under a 4,800 s timeout
-  (`hand2.sh` in the archive), rerun after the first attempt's 30-minute limit. Decides: the C5.1 host gate's 70
-  rows bit for bit one rank's on the branch. 4 ranks not rerun unless 2 or 8 shows a difference.
+None. `multi_rank` at 2 and 8 ran on 2026-12-12 ("Results").
 
 ## Open questions
 None open. At the plan (the user, 2026-12-11): 1. the split, "e1/e2 as proposed (Recommended)"; 2. "No D9 runs

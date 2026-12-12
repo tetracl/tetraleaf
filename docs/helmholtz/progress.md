@@ -7727,8 +7727,8 @@ request, using this template:
 - Checks: the M6: fmt; Clippy default, `--examples`, workspace all targets, `rustfft` (exec, validate); docs `-D warnings`;
   `cpu` check of validate and bench, `cuda` of exec; `cargo test` and `--workspace` at opt-level 1 (1,631 and 1,675
   passed); the MPI list at 2 and 4 (34 of 34); after the self-review's fixes `cargo test -p tetraleaf-exec` (272
-  passed) and four executables at 2. Pending: `multi_rank` (ignored, release) at 2 and 8 (the first attempt cut at
-  57, 47, 42 of 70 rows by its 30-minute limit, no difference). Self-review by a subagent: no blocking finding; the
+  passed) and four executables at 2; `multi_rank` (ignored, release) at 2 and 8, 70 of 70 rows equal to one rank (at
+  4, 47 rows before a 30-minute limit, all equal). Nothing pending. Self-review by a subagent: no blocking finding; the
   timings' gaps and one doc fixed.
 - Decisions: the split and "No D9 runs (Recommended)" (the user, 2026-12-11); no question for sign-off.
 - Laplace: bit for bit `main`'s (the probe, `mpi_exec`, `invariance`); build timings as before but `cut` exactly 0
