@@ -12,6 +12,8 @@ use tetraleaf_spike_census::library::{self, LibraryCensus, Settings};
 use tetraleaf_spike_census::model::rcr_cost;
 use tetraleaf_spike_census::tree::{fine_keys, octree_with_width, width_level};
 use tetraleaf_spike_census::workloads::Workload;
+use tetraleaf_tables::helmholtz::plane_wave::merge::plane_wave_degree;
+use tetraleaf_validate::fmm_accuracy::Distribution;
 
 /// The first pass's tree: c_leaf = 1, 128 points per leaf, the root cube, no near rules.
 fn first_pass_settings() -> Settings {
@@ -76,7 +78,8 @@ fn the_two_passes_on_one_tree<C: mpi::traits::CommunicatorCollectives>(comm: &C)
 
 /// Test 2: the first pass's counts of the library's plan against the library's own counts, and
 /// the degrees against the calibrated rule.
-fn the_census_agrees_with_the_library(c: &LibraryCensus, name: &str) {
+fn the_census_agrees_with_the_library(c: &LibraryCensus, name: &str) -> usize {
+    let mut raised_off_waves = 0;
     for l in &c.levels {
         let level = l.level;
         // The library counts every row of its plan; the census the occupied boxes. With the
@@ -110,21 +113,30 @@ fn the_census_agrees_with_the_library(c: &LibraryCensus, name: &str) {
                 DegreeRule::CALIBRATED.degree(l.ka, c.epsilon),
                 "{name}, level {level}"
             );
-            let raised = matches!(l.m2l, LevelM2l::PlaneWave { .. }) && c.epsilon < 1e-6;
-            if raised {
+            // Below 10⁻⁶ a level with waves, and one the time rule took from the waves (the
+            // operator's `from_waves`, which then runs the diagonal form or RCR), runs the waves'
+            // resolving degree p_w = max(p, d) (`plane_wave_degree`, Helmholtz CH6.1g); every
+            // other level the calibrated degree.
+            if l.degree != l.calibrated_degree {
                 assert!(
-                    l.degree >= l.calibrated_degree,
-                    "{name}, level {level}: a raise never lowers"
+                    c.epsilon < 1e-6,
+                    "{name}, level {level}: no raise at 10⁻⁶ and above"
                 );
-            } else {
                 assert_eq!(
-                    l.degree, l.calibrated_degree,
-                    "{name}, level {level}: the calibrated degree"
+                    l.degree,
+                    plane_wave_degree(l.calibrated_degree, c.epsilon),
+                    "{name}, level {level}: a raise is to the waves' degree"
                 );
+                if !matches!(l.m2l, LevelM2l::PlaneWave { .. }) {
+                    raised_off_waves += 1;
+                }
             }
         }
     }
-    println!("test 2: {name}: counts, stores and degrees agree");
+    println!(
+        "test 2: {name}: counts, stores and degrees agree ({raised_off_waves} levels raised off the waves)"
+    );
+    raised_off_waves
 }
 
 /// Test 3: the signatures of the diagonal form's levels.
@@ -207,10 +219,25 @@ fn final_pass() {
         the_census_agrees_with_the_library(&c, &name);
         the_units(&c, &name);
     }
+    // A level the time rule took from the waves at 10⁻⁸: W4's clusters at kD = 100 run level 2
+    // on the diagonal form at p_w = 32 against a calibrated 29 (the sweep, AVX-512 and NEON).
+    let (workload, kd) = (
+        Workload::W4 {
+            distribution: Distribution::Clusters,
+            n: 100_000,
+        },
+        100.0,
+    );
+    let c = library::census(&workload.points(kd), kd, 1e-8, defaults, &comm).expect("build");
+    let name = format!("{} at kD = {kd}, 1e-8", workload.name());
+    assert!(
+        the_census_agrees_with_the_library(&c, &name) > 0,
+        "{name}: a level raised off the waves"
+    );
     let kd = 200.0;
     let c = library::census(&Workload::W1.points(kd), kd, 1e-6, defaults, &comm).expect("build");
     let name = "W1 at kD = 200, 1e-6";
-    the_census_agrees_with_the_library(&c, name);
+    assert_eq!(the_census_agrees_with_the_library(&c, name), 0);
     the_signatures(&c, name);
     the_units(&c, name);
 }

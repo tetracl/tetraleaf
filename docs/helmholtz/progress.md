@@ -7856,12 +7856,14 @@ request, using this template:
 - Tests: `spikes/census/tests/final_pass.rs`, one MPI test at one rank on the M6:
   - the library's tree at the first pass's settings equals the first pass's counts per level;
   - the census equals `level_counts` and the stores;
-  - the degrees equal `DegreeRule::CALIBRATED` except on raised wave levels;
+  - the degrees equal `DegreeRule::CALIBRATED` or, below 10⁻⁶, its `plane_wave_degree` (W4 clusters at 10⁻⁸ for a
+    diagonal level the time rule took from the waves);
   - the signatures hold 2(2p + 1) N_φ values;
   - §7's units.
 - Checks, all on the M6, all pass:
   - in `spikes/`, `cargo clippy -p tetraleaf-spike-census --all-targets -- -D warnings` and
-    `cargo test -p tetraleaf-spike-census --release` (census 6, final_pass 1, ported_workloads 1);
+    `cargo test -p tetraleaf-spike-census --release` (census 6, final_pass 1, ported_workloads 1), rerun after the
+    self-review's change to test 2;
   - `rustfmt --edition 2024 --check` on the new files, and the root's `cargo fmt --all -- --check`.
 
   The spikes workspace is outside CI and the root's checks. No root crate changed, so `/verify`'s workspace checks
@@ -7874,4 +7876,3 @@ request, using this template:
 - Follow-ups:
   - CH8.5, the waves buffer for the levels with V pairs (roadmap, H8, off the list).
   - CH0.5's range (question 2).
-  - Seven diagonal levels at 10⁻⁸ run p = 32 against a calibrated 29; the report records it unexamined (§2.4).

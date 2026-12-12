@@ -187,10 +187,13 @@ None timed (the census reads no clock; "No timed run on the M6" is kept, and no 
   only, `--min-points 1000000 --defaults-only`); the first pass's tree of W3 at 10⁶ points (c_leaf = 1 at
   kD = 200 and 500, about 20 GB of stores) not on the M6.
 
-- Test 2 holds every degree to `DegreeRule::CALIBRATED` except on raised levels with waves below 10⁻⁶. The sweep
-  found seven diagonal levels at 10⁻⁸ with a share off the form that also run p = 32 against a calibrated 29. Test
-  2's four cases include none of them. The report records this as the builder's choice (§2.4) and leaves the test
-  as written.
+- Test 2 first allowed a raise on levels with waves only. The sweep found seven diagonal levels at 10⁻⁸ at p = 32
+  against a calibrated 29: levels the time rule took from the waves (`from_waves`), which run `plane_wave_degree` too.
+  After the self-review the test holds that rule on every level, with a fifth case (W4 clusters, 10⁵ points,
+  kD = 100, 10⁻⁸) that holds such a level. Every raised degree of the three sweeps follows it (532 levels).
+- Test 3 is weaker than planned: N_φ is derived from the signature size, and the converted boxes are checked only as
+  positive. The waves buffer, the top, the table bytes and the H-leaf lists rest on the recorded runs alone. The
+  report's §2.1 says so.
 
 ## Results
 

@@ -389,16 +389,16 @@ The builds are release builds of the spikes' workspace (rustc 1.99.0). **No FMM 
    per leaf, no near rules) the library's tree gives the first pass's counts exactly: occupied boxes, leaves, V by
    class, P2P pairs, W and X points (test 1).
 2. **On W1 under the defaults, the whole far field runs the diagonal form** (§2.2). At 10⁻³–10⁻⁶ and kD ≥ 50,
-   every level with V pairs runs it, with no V pair on RCR, down to 1.24 λ boxes (k a = 6.8). The exception is
-   level 2 at kD = 20: Batched at 10⁻³, 22 % of pairs on RCR at 10⁻⁶. The default tree's leaves are 1.24–2.5 λ
-   wide, so no low-frequency level with V pairs is left. W1's M2L at kD = 500 and 10⁻⁶ is 21.6·10⁹ complex
+   every level with V pairs runs it, with no V pair on RCR. It reaches 0.99 λ boxes (k a = 5.4) at kD = 50–200 and
+   1.24 λ (k a = 6.8) at kD ≥ 500. The exception is level 2 at kD = 20: Batched at 10⁻³, 22 % of pairs on RCR at
+   10⁻⁶. The default tree's leaves are 1.0–2.5 λ wide, so no low-frequency level with V pairs is left. W1's M2L at kD = 500 and 10⁻⁶ is 21.6·10⁹ complex
    multiply-adds, against §7's 164·10⁹ (126 of them low frequency). At kD = 1000 it is 122·10⁹ against 196 + 477.
    **The first pass's "most of the far field is low-frequency work" (Part 1, summary 5) does not hold under the
    defaults.** The work has moved into the P2P instead: 4.7·10⁹ point pairs against 0.80 at kD = 500. The cost
    model's modelled thread-seconds there (AVX-512, 10⁻⁶) split as M2L 48 %, P2P 22 %, M2M + L2L 21 % and leaf 9 %.
    On the volumes (W3 resolved, W4) the low-frequency levels run the exponential M2L and still carry most of the M2L.
 3. **The calibrated degrees** (§2.3). W1 at kD = 500 runs p = 129, 71, 41, 26 and 17 on levels 2–6, against the
-   formula's 144, 82, 50, 33 and 25. On the first pass's own trees, the M2L counted as RCR falls to 0.51× on W1's
+   formula's 144, 82, 50, 33 and 25. On the c1-n128 trees, the M2L counted as RCR falls to 0.51× on W1's
    levels 2–6 at kD = 500 and to 0.30× on its low-frequency level 7. Below 10⁻⁶ the levels with waves run the raised
    p_w (32 against a calibrated 24 at 10⁻⁸), and the stores grow with it: 1.71 against 0.90 GiB on W1 at kD = 500,
    7.86 against 4.47 GiB at kD = 1000.
@@ -426,9 +426,10 @@ The builds are release builds of the spikes' workspace (rustc 1.99.0). **No FMM 
    The H leaf levels are 0.62–3.9 λ wide (k a 3.4–21.3) on the default trees (0.80 λ and up on NEON) and
    0.62–1.0 λ (k a 3.4–5.4) on the first pass's.
 7. **S5's range no longer covers the batch sizes** (§2.7). The diagonal form's N_φ runs from 36 to 1,000 on the
-   host grid (64 to 1,024 as a power of two). The largest batches are on the lowest levels: every level of more than
-   10⁴ converted boxes has p = 12–32 and N_φ = 52–132, up to 60,378 boxes (W1 at kD = 1000, level 7). CH0.5's range (N_φ 256–2048) covers only levels 2–4 of the
-   largest W1, and nothing needs 2048 (question 2).
+   host grid (64 to 1,024 as a power of two). The largest batches are on the lowest levels.
+   On the default trees, every level of more than 10⁴ converted boxes has p = 12–32 and N_φ = 52–132, up to 60,378
+   boxes (W1 at kD = 1000, level 7); the c1-n128 tree reaches 197,206 boxes at N_φ = 44. CH0.5's range (N_φ
+   256–2048) covers only levels 2–4 of the largest W1, and nothing needs 2048 (question 2).
 8. **The classes differ in their choices, not in kind** (§2.8):
    - **AVX2 against AVX-512:** the same trees, and the same M2L on all but 22 of their levels. On those, all at
      10⁻³–10⁻⁴, AVX-512's Batched is AVX2's diagonal form (12) or Rotation (10). AVX2's modelled P2P is 2.04× AVX-512's.
@@ -469,9 +470,15 @@ points at kD 200 and 500, and W4's four distributions at N = 10⁵ and 10⁶ and
 Tests (`tests/final_pass.rs`, the M6, one rank, all pass):
 
 1. The two passes on one tree: W1 at kD 50 and 100 and W3 at 20, equal per level.
-2. On four default cases, the census's V and P2P pairs equal `level_counts`, the stores equal held × size, and every
-   degree equals `DegreeRule::CALIBRATED` except on a raised level with waves below 10⁻⁶.
-3. On W1 at kD = 200, the signatures hold 2(2p + 1) N_φ values, and the diagonal share equals `LevelM2l::Diagonal`'s.
+2. On five default cases, the census's V and P2P pairs equal `level_counts`, and a store is held × a size divisible
+   by 2(p + 1)². Every degree equals `DegreeRule::CALIBRATED`, or below 10⁻⁶ the waves' `plane_wave_degree` of it.
+   One of the five cases holds a diagonal level raised that way.
+3. On W1 at kD = 200, the diagonal share from the census's classes equals `LevelM2l::Diagonal`'s, and N_φ ≥ 4P − 3.
+   N_φ is derived from the signature size, so "2(2p + 1) N_φ values" is a divisibility check only. The converted
+   boxes are checked only as positive.
+
+Untested, shown by the recorded runs alone: the waves buffer (default and unbounded), the top per rank, the table
+bytes and the H-leaf lists.
 4. The units of §7.
 
 ## 2.2 The numbers that replace §7
@@ -523,7 +530,7 @@ What follows:
 
 - **Under the defaults, W1's far field is high-frequency work.** The leaf rule of D11 (c_leaf = 4 since CH3.0b)
   ends the tree where the diagonal form still pays. The low-frequency M2L that §7 and the first pass found dominant
-  is now P2P on 1.2–2.5 λ leaves.
+  is now P2P on 1.0–2.5 λ leaves (1.2–2.5 λ at kD ≥ 500).
   - D6's premise (H6 before H4) was right for the trees it saw, and the exponential M2L carries the volumes' low
     levels (W3 at kD = 100: 49·10⁹ as RCR on levels 4–5, against 0.57 on the diagonal levels 2–3).
   - On surfaces at kD ≥ 200, the high-frequency levels, the P2P and the M2M + L2L carry the time. At kD = 1000,
@@ -536,8 +543,10 @@ What follows:
 
 ## 2.3 Against the first pass
 
-On the first pass's own trees (c1-n128; `results/final-levels-avx512.md`, last table), the M2L counted as RCR at the
-formula's p against the degree run:
+On the first pass's tree settings (c1-n128: c_leaf = 1 and 128 points per leaf; `results/final-levels-avx512.md`,
+last table), the M2L counted as RCR at the formula's p against the degree run. The sweep keeps the near rules on and
+the points' bounding box, so these lists are not the first pass's own counts: W1 at kD = 500 has 46,139 V pairs on
+level 7 over 73,006 boxes. Each ratio compares two degrees on the same lists:
 
 | Workload | kD | levels | at formula p 10⁹ | at p run 10⁹ | ratio |
 | --- | --- | --- | --- | --- | --- |
@@ -569,9 +578,12 @@ All under the defaults at one rank (`final-summary-<class>.md`):
   - W1 at kD = 1000: 3.39, 4.47 and 7.86 GiB at 10⁻⁴, 10⁻⁶ and 10⁻⁸.
   - At 10⁻⁸ the level with waves runs p_w = 32 against a calibrated 24: level 7's multipoles take 1,713 MiB, about
     1.74× (33/25)² what the calibrated degree would hold, within the 1.7–1.9× of §7's H6 paragraph.
-  - At 10⁻⁸ seven diagonal levels that keep part of their pairs off the form (shares 0.63–0.97: W1 at kD = 500 and
-    1000, W2 at 500, W4 clusters at kD = 100) also run p = 32, against a calibrated 29. The census records this as
-    the builder's choice and does not examine why. Test 2's cases include no such level.
+  - At 10⁻⁸ seven diagonal levels (shares 0.63–0.97: W1 at kD = 500 and 1000 on both trees, W2 at 500, W4 clusters
+    at kD = 100) also run p = 32, against a calibrated 29. These are levels the time rule took from the waves
+    (`from_waves` in `HelmholtzOperator`'s degree step), which run the waves' resolving degree
+    p_w = `plane_wave_degree`(p, ε) like the levels with waves. Every raised degree of the three sweeps is
+    max(p, 32) at 10⁻⁸ (532 levels), and none is raised at 10⁻⁶ or above. Test 2 holds the rule, with W4's clusters
+    at kD = 100 and 10⁻⁸ for such a level.
   - On the c1-n128 trees the raised levels are the dense leaf levels: 8.31 against 2.61 GiB on W1 at kD = 500 at
     10⁻⁸ and 10⁻⁶. On the under-resolved W3 they reach 76.5 GiB at 10⁻⁸ (19.2 at 10⁻⁶), against 1.45 and 1.04 on
     the default tree.
@@ -643,8 +655,9 @@ a power of two, the boxes converted each way and the transforms of one level cal
 | W3 (10⁶) | 500 | 4 | 41 | 83 | 168 | 256 | 4,096 | 4,096 | 679,936 |
 
 Over every case and ε the host N_φ runs from 36 to 1,000 on x86 (44 to 1,000 on AVX-512) and from 40 to 544 on NEON's
-smaller cases. As a power of two it runs from 64 to 1,024. The largest batch is 60,378 converted boxes (W1 at
-kD = 1000, 10⁻³, level 7).
+smaller cases. As a power of two it runs from 64 to 1,024. These are the default trees, which is all the batch
+tables cover. The largest batch there is 60,378 converted boxes (W1 at kD = 1000, 10⁻³, level 7). On the c1-n128
+tree of W1 at kD = 1000, level 8 converts 197,206 boxes at 10⁻⁴ (N_φ = 44).
 
 - **S5 (CH0.5):** its roadmap range N_φ = 256–2048 covers levels 2–4 of W1 at kD ≥ 500 only. Most diagonal levels,
   and all of the large batches, need N_φ = 64–256, and nothing needs 2048. The range should be 64–1024 at these
