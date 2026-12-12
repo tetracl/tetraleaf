@@ -441,7 +441,7 @@ impl Densities {
     ///
     /// # Panics
     ///
-    /// If v ≥ m, or `part` is not 0 for real charges or not below 2.
+    /// If v ≥ m, `part` is not 0 for real charges or not below 2, or the sources have no charges.
     pub fn charge_index(&self, n: usize, j: usize, v: usize, part: usize) -> usize {
         let c = self.charge_planes();
         assert!(v < self.vectors && part < c, "vector {v}, part {part}");

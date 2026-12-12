@@ -420,6 +420,11 @@ pub fn check_dipole_raise(scenario: &Scenario, bound: f64, comm: &SimpleCommunic
         if comm.rank() == 0 {
             println!("{what}: {raised_levels} levels with leaf operators below the degree");
         }
+        // The first-degree buffer of P2M and P2L ran on some level.
+        assert!(
+            everywhere(raised_levels > 0, comm),
+            "{what}: no level ran its leaf operators below its degree"
+        );
     }
 }
 
@@ -458,6 +463,37 @@ pub fn check_dipole_errors(scenario: &Scenario, comm: &SimpleCommunicator) {
             Some(HelmholtzFmmError::Charges(DensityError::SourceType { .. }))
         ),
         "rank {rank}: charges and dipoles on dipoles: {error:?}"
+    );
+    let only_charges = inputs.sources(kind, SourceType::Charges);
+    let error = fmm.evaluate_sources(&only_charges).err();
+    assert!(
+        matches!(
+            error,
+            Some(HelmholtzFmmError::Charges(DensityError::SourceType {
+                expected: SourceType::Dipoles,
+                actual: Some(SourceType::Charges),
+            }))
+        ),
+        "rank {rank}: charges alone on dipoles: {error:?}"
+    );
+    // Strengths missing on an FMM of charges and dipoles: the moments alone.
+    let (mut both_fmm, _) = run_sources(
+        &builder(scenario),
+        &inputs,
+        (kind, SourceType::ChargesAndDipoles),
+        comm,
+    );
+    let dipoles_only = inputs.sources(kind, SourceType::Dipoles);
+    let error = both_fmm.evaluate_sources(&dipoles_only).err();
+    assert!(
+        matches!(
+            error,
+            Some(HelmholtzFmmError::Charges(DensityError::SourceType {
+                expected: SourceType::ChargesAndDipoles,
+                actual: Some(SourceType::Dipoles),
+            }))
+        ),
+        "rank {rank}: dipoles alone on charges and dipoles: {error:?}"
     );
     if kind == ChargeKind::Complex {
         let real = HelmholtzSources::dipoles(Dipoles::Real(&inputs.moments.0));

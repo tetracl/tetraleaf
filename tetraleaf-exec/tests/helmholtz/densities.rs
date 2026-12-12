@@ -963,6 +963,9 @@ fn dipole_chunk_indices() {
             let c = if charges == ChargeKind::Real { 1 } else { 2 };
             let plain = Densities::new(kind, charges, 1);
             assert_eq!(plain.sources(), SourceType::Charges);
+            let three = Densities::new(kind, charges, 3);
+            assert_eq!(three.strengths(), three.columns());
+            assert_eq!(three.source_point_size(), 3 + three.columns());
             assert_eq!(plain.with_sources(SourceType::Charges), plain);
             for sources in DIPOLE_TYPES {
                 let d = plain.with_sources(sources);

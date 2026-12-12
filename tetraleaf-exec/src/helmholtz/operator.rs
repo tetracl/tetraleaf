@@ -4966,7 +4966,7 @@ impl<T: SimdScalar + Equivalence + Default> FmmSizes for HelmholtzOperator<T> {
         self.kernel.densities.local_size(self.degree(level))
     }
 
-    /// [`Densities::source_point_size`]: 3 + c m.
+    /// [`Densities::source_point_size`]: 3 + c m, or 3 + c (q + 3) with dipoles.
     fn source_point_size(&self) -> usize {
         self.kernel.densities.source_point_size()
     }

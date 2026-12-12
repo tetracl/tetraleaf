@@ -1917,7 +1917,7 @@ where
     /// The caller's columns packed point-major (c m per source) for the forward move, when
     /// there is more than one column; allocated by the first evaluation that needs it.
     packed: Vec<T>,
-    /// The strengths of the owned sources in leaf order, c m per source.
+    /// The strengths of the owned sources in leaf order, [`Densities::strengths`] per source.
     charges: Vec<T>,
     /// The output pass's values, o per owned target in leaf order.
     received_output: Vec<T>,
@@ -1988,7 +1988,8 @@ where
     /// # Errors
     ///
     /// [`HelmholtzFmmError::Charges`] on a rank whose charges do not fit the build
-    /// ([`Densities::check_charges`]), [`HelmholtzFmmError::OtherRank`] on the others;
+    /// ([`Densities::check_charges`]; on an FMM built for dipoles, [`DensityError::SourceType`]
+    /// on every rank), [`HelmholtzFmmError::OtherRank`] on the others;
     /// nothing is evaluated.
     pub fn evaluate(&mut self, charges: &[Charges<'_, T>]) -> Result<Output<T>, HelmholtzFmmError> {
         let mut output = Output::new(&self.densities, 0, self.gradients);

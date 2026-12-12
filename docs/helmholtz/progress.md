@@ -7901,7 +7901,9 @@ request, using this template:
   ranks (all passed; `helmholtz_fmm` 22.5 and 25.0 s); `main`'s `helmholtz_accuracy` against the branch's on
   CHA.7a2's checksum stages `complex yukawa trees real` at one rank (every file equal: 476 rows, 53 checksums). Not
   run: the debug (opt-level 0) time of `helmholtz_fmm` (its executables are recorded at opt-level 1 since CHA.8a), no
-  machine run, nothing timed.
+  machine run, nothing timed. Self-review (subagent): no implementation bug; its two blocking test items (the raise
+  check's level asserted, the plan's bounds annotated) and five nits taken, the core executable rerun at 1, 2 and 4
+  ranks.
 - Decisions: none signed off; #<PR>'s question 1 (CH9.0c, a SIMD dipole P2P, off the list).
 - Laplace: not touched (`SourceType` and `SettingsError::SourcesWithVectors` reused as they are; no Laplace file in the
   diff).

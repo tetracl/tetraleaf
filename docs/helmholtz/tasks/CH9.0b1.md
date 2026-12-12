@@ -63,7 +63,7 @@ sum, the one-rank FMM, threads, the charges' path unchanged); CH9.0b2 runs W1 an
     (`max_leaf_points`), empty without dipoles.
 - **`HelmholtzFmmBuilder::sources(SourceType)`** (default `Charges`), with `charges(ChargeKind)` the
   real flag of both charges and moments; dipoles with more than one vector refused at build
-  (`HelmholtzFmmError::Build(FmmError::Settings(SettingsError::SourcesWithVectors))`, Laplace's error).
+  (`HelmholtzFmmError::Build(FmmError::InvalidSettings(SettingsError::SourcesWithVectors))`, Laplace's error).
 - **`HelmholtzFmm::evaluate_sources(&HelmholtzSources)`** and `evaluate_sources_into`; `HelmholtzSources
   { charges: Option<Charges>, dipoles: Option<Dipoles> }`, `Dipoles::{Real(&[[T; 3]]), Complex { re,
   im }}`. The strengths packed point-major (c (q + 3) per source), forwarded, and laid into the chunks by
@@ -86,7 +86,8 @@ complex moments), each with `Dipoles` and `ChargesAndDipoles`:
 
 1. **The direct sum** (`direct_sum_dipoles` plus `direct_sum` for the charges, f64, every rank's
    sources): relative ℓ2 of φ and ∇φ over every rank's targets, (a) at degree 20 on every level with
-   Rotation (truncation below the operators' rounding: the bound 1e-9, the operators' exactness), (b) at
+   Rotation (truncation below the operators' rounding: the bound 1e-9, the operators' exactness; 1e-7 after
+   the data, "Results"), (b) at
    the scenario's degrees, within a bound per scenario: the charges' `ERROR_FACTOR` ε or `P8_BOUND` where
    it holds; where it does not, the measured error times 10 named in the test with the measured value,
    and the gap reported to CH9.0b2 (whose question it is).
@@ -95,8 +96,8 @@ complex moments), each with `Dipoles` and `ChargesAndDipoles`:
    unchanged).
 3. **Linearity**: `ChargesAndDipoles` within 1e-13 (relative ℓ2) of the `Charges` FMM's output plus the
    `Dipoles` FMM's on the same points.
-4. **Real moments**: on real k the real path (real multipole) within 1e-14 of complex moments with Im d
-   = 0 on the complex path; on Yukawa the same.
+4. **Real moments**: on real k the real path (real multipole) within 1e-14 (1e-13 after the data,
+   "Results") of complex moments with Im d = 0 on the complex path; on Yukawa the same.
 5. **Determinism**: 2 threads bit for bit one; on P ranks the one-rank FMM over the union in rank
    order bit for bit (`check_one_rank` with sources).
 6. **The defaults** (`HelmholtzFmmBuilder::new` with the domain only: Auto, the near rules, pruning on
@@ -143,7 +144,7 @@ The dipole errors against the direct sum (relative ℓ2 over every rank's target
 | --- | --- | --- | --- | --- |
 | cube, kD = 20 + 2i, ε = 10⁻³ | complex | 7.60e-5, 1.54e-5 | 7.53e-9, 4.48e-9 | 3.59e-6, 9.17e-7 |
 | cube, kD = 20 + 2i, p = 8 | complex | 2.55e-4, 5.45e-5 | 1.20e-8, 9.12e-9 | |
-| clusters, kD = 20, p = 8, separate targets | real (real k) | 3.79e-5 | 7.06e-9 | |
+| clusters, kD = 20, p = 8, separate targets | real (real k) | 3.79e-5 (with gradients: ∇φ 6.88e-6) | 7.06e-9 (∇φ 5.85e-9) | |
 | cube, kD = 1, ε = 10⁻³ | complex | 7.33e-5, 1.63e-5 | 9.78e-9, 6.38e-9 | |
 | Yukawa cube, κD = 1, ε = 10⁻³ | real | 7.06e-5, 1.23e-5 | 6.11e-9, 2.79e-9 | |
 | Yukawa clusters, κD = 30, ε = 10⁻⁶, separate targets | complex | 1.90e-7 | 9.38e-9 | 1.45e-10 |
@@ -167,8 +168,14 @@ Deviations from the plan's readings, after the data:
   every file equal, 476 rows and 53 checksums (complex k with pruning off and on, Yukawa with `Chosen`'s second plan in
   108 cells, W2 and W3, real k under the defaults), besides `evaluate_sources(charges)` = `evaluate` bit for bit.
 
-The test executables' times (opt-level 1, one rank, the M6 loaded by the other lanes): `helmholtz_fmm` 25.7 s (9 s at
-CHA.8a; the dipole checks about 15 s of it); at 2 and 4 ranks 22.5 and 25.0 s.
+The self-review (a subagent on the plan, §2 and the branch) found no implementation bug; taken from it: the raise
+check asserts a level ran below its degree (one did), the clusters again with gradients (real k's real multipole's
+∇φ), "missing strengths" at the FMM (charges alone on dipoles, dipoles alone on both), `strengths` = `columns` for
+charges with three vectors, four stale doc lines, and the plan's two bounds annotated. Not taken: f32's rounding of the
+moments' load (f64 only, as the plan).
+
+The test executables' times (opt-level 1, one rank, the M6 loaded by the other lanes): `helmholtz_fmm` 21.4–25.7 s (9 s at
+CHA.8a; the dipole checks about 15 s of it); at 2 and 4 ranks 18.0–22.5 and 16.5–25.0 s.
 
 ## Pending runs
 

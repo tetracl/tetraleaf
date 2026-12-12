@@ -1462,6 +1462,15 @@ fn helmholtz_fmm() {
         (&scenarios()[0], ERROR_FACTOR * 1e-3),
         (&scenarios()[3], P8_BOUND),
         (&scenarios()[2], P8_BOUND),
+        // Real k with real moments and gradients (the real multipole's ∇φ).
+        (
+            &Scenario {
+                name: "clusters, kD = 20, p = 8, real charges, separate targets, gradients",
+                gradients: true,
+                ..scenarios()[2].clone()
+            },
+            P8_BOUND,
+        ),
         (&scenarios()[1], ERROR_FACTOR * 1e-3),
         (&yukawa_scenarios()[0], ERROR_FACTOR * 1e-3),
         (&yukawa_scenarios()[1], ERROR_FACTOR * 1e-6),
