@@ -34,7 +34,9 @@ every test means what it does at opt-level 0, 2–20 times faster: at opt-level 
 `helmholtz_fmm`'s one-rank run had grown to 715 s on a loaded M6 by CH6.1h (CI: 54 s and
 103 s at 2 and 4 ranks). The MPI script below takes the same two variables. The opt-level 0
 run is kept only for the debug-time check of section 3. The tests of MPI crates need a
-working MPI.
+working MPI. This `cargo test --workspace` is the one-rank run of the five Helmholtz FMM
+executables (`helmholtz_fmm`, `helmholtz_m2l`, `helmholtz_near`, `helmholtz_yukawa`,
+`helmholtz_node`): CI skips it since 2026-12-12 and runs them at 2 and 4 ranks only.
 
 ## 3. By what changed
 

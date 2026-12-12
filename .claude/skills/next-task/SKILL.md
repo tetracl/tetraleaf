@@ -50,7 +50,9 @@ user: "I can only run it on the Mac").
   branch, so another lane's merge means this merge and a new CI run.
 - **Merging.** A PR that ends with no question for the user and no pending run is merged by its
   session (`gh pr merge <n> --merge`) once every job of its latest CI run is green, not only
-  the required `run-tests`, and the branch holds `origin/main`. A PR with questions waits for
+  the required `run-tests`, or skipped by the `changes` job (a pull request of documentation
+  alone, the kernel and SIMD tests where their crates did not change; root `CLAUDE.md`,
+  "Checks"), and the branch holds `origin/main`. A PR with questions waits for
   the answer, then merges the same way. Nothing else of "Permissions" changes.
 - **Questions first.** A default gets its decision rule in the plan, before its runs (step 3's
   last rule). Where a lane's plans are written ahead, their questions go to the user in one
