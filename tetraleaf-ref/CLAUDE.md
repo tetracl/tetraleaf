@@ -79,6 +79,14 @@ Helmholtz CH5.5: `diagonal`'s bound and transfer series under strong damping: fr
 series, `dd::hankel_damped`), so neither underflows (the H5 gate's G1: E at its floor, the samples NaN);
 below 600 both are the forms before, bit for bit. Checked against `tetraleaf_math::radial::hankel_h`.
 
+Helmholtz CH9.0a: the dipole sources of CONVENTIONS §3.15 ("Dipole sources", version 5):
+`helmholtz::p2p::{p2p_dipoles, direct_sum_dipoles}` and their `_yukawa` forms (moments
+`[Complex<T>; 3]`, real for Yukawa), `helmholtz::leaf::{p2m_dipoles, p2l_dipoles}` and their
+`_yukawa` forms (moments in the units of the points; L2P, M2P and the translations unchanged).
+Checked in `tests/helmholtz/dipoles_{p2p,leaf}.rs`: central differences of the charge direct
+sum, P2M and P2L; k = 0 against Laplace's dipoles and Yukawa two ways, bit for bit; the series
+and the RCR chains against the dipole direct sum; k → 0 against Laplace's dipole P2M and P2L.
+
 ## Rules
 - Read docs/CONVENTIONS.md before changing any formula; never change a convention here.
   Translations implement §3.11; leaf operators implement §3.6 and §3.7. The Helmholtz

@@ -33,6 +33,30 @@
 //! rounded once, so a term carries a relative error of order |k| r times the unit
 //! roundoff.
 //!
+//! # Dipoles
+//!
+//! [`p2p_dipoles`] and [`direct_sum_dipoles`] (Helmholtz CH9.0a), and their Yukawa forms
+//! [`p2p_dipoles_yukawa`] and [`direct_sum_dipoles_yukawa`], are the same pairs for point
+//! dipoles of moment dⱼ ∈ ℂ³ (real for Yukawa), the potential d · ∇_y e^{ikr}/r of
+//! CONVENTIONS §3.15, "Dipole sources":
+//!
+//! φ̃(xᵢ) += Σⱼ (dⱼ · wⱼ) (1 − ikrⱼ) e^{ikrⱼ}/rⱼ³,
+//! ∇φ̃(xᵢ) += Σⱼ e^{ikrⱼ}/rⱼ³ ((1 − ikrⱼ) dⱼ + (dⱼ · wⱼ)(k²rⱼ² − 3 + 3ikrⱼ) wⱼ/rⱼ²),
+//!
+//! with wⱼ = xᵢ − yⱼ. A moment enters as it is, never conjugated. With a = ikr formed as
+//! the charges' (−Im(k) r + i Re(k) r) and s = (d₀ w₀ + d₁ w₁) + d₂ w₂,
+//!
+//! ```text
+//! c   = 3 (a − 1) − a a                                     (= k²r² − 3 + 3ikr)
+//! φ̃  ← φ̃ + (s ((1 − a) e)) / r³
+//! ∇φ̃ₖ ← ∇φ̃ₖ + (((1 − a) dₖ + ((s c) / r²) wₖ) e) / r³
+//! ```
+//!
+//! At k = 0 with real moments the real parts perform Laplace's dipole term of
+//! [`crate::p2p::p2p_dipoles`] (s / r³ and (dₖ − ((3 s) / r²) wₖ) / r³) plus operations on
+//! exact zeros, so the two agree bit for bit; at k = iκ with real moments the complex term
+//! performs the Yukawa term's operations, as for charges.
+//!
 //! # Wavenumbers
 //!
 //! The functions compute the formula for any finite k; the range Re k ≥ 0, Im k ≥ 0,
@@ -310,6 +334,232 @@ pub fn direct_sum_yukawa(
     }
 }
 
+/// Dipole P2P: adds the potential d · ∇_y e^{ik|x−y|}/|x − y| of point dipoles, and
+/// optionally its gradient, at each target (CONVENTIONS §3.15, "Dipole sources").
+///
+/// The sources are visited in input order and each dipole term of the
+/// [module documentation](self) ("Dipoles") is added directly into `potential` and
+/// `gradient`, with no reordering and no compensation. A moment enters as it is, never
+/// conjugated. A pair with xᵢ == yⱼ exactly is skipped.
+///
+/// # Panics
+///
+/// If `sources.len() != dipoles.len()`, `potential.len() != targets.len()`, a given
+/// `gradient` has a length other than `targets.len()`, or k is not finite.
+pub fn p2p_dipoles<T: RealScalar>(
+    k: Complex<T>,
+    sources: &[[T; 3]],
+    dipoles: &[[Complex<T>; 3]],
+    targets: &[[T; 3]],
+    potential: &mut [Complex<T>],
+    gradient: Option<&mut [[Complex<T>; 3]]>,
+) {
+    check_k(k);
+    check_dipole_lengths(
+        sources,
+        dipoles.len(),
+        targets,
+        potential.len(),
+        gradient.as_deref().map(<[_]>::len),
+    );
+    match gradient {
+        None => {
+            for (&x, phi) in targets.iter().zip(potential.iter_mut()) {
+                for (&y, &d) in sources.iter().zip(dipoles) {
+                    if let Some(term) = DipoleTerm::new(k, x, y) {
+                        *phi = *phi + term.potential(d);
+                    }
+                }
+            }
+        }
+        Some(gradient) => {
+            for ((&x, phi), g) in targets.iter().zip(potential.iter_mut()).zip(gradient) {
+                for (&y, &d) in sources.iter().zip(dipoles) {
+                    if let Some(term) = DipoleTerm::new(k, x, y) {
+                        *phi = *phi + term.potential(d);
+                        for (gk, dgk) in g.iter_mut().zip(term.gradient(d)) {
+                            *gk = *gk + dgk;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Dipole direct sum: the f64 oracle for the potential d · ∇_y e^{ik|x−y|}/|x − y| of
+/// point dipoles, and optionally its gradient, at each target (CONVENTIONS §3.15, "Dipole
+/// sources").
+///
+/// Each term is computed exactly as in [`p2p_dipoles`] and summed as in [`direct_sum`]:
+/// Neumaier's compensated summation per real component, added to the outputs in one final
+/// addition each. For charges and dipoles at the same points, call both direct sums on
+/// the same outputs. A pair with xᵢ == yⱼ exactly is skipped.
+///
+/// # Panics
+///
+/// As [`p2p_dipoles`].
+pub fn direct_sum_dipoles(
+    k: Complex<f64>,
+    sources: &[[f64; 3]],
+    dipoles: &[[Complex<f64>; 3]],
+    targets: &[[f64; 3]],
+    potential: &mut [Complex<f64>],
+    gradient: Option<&mut [[Complex<f64>; 3]]>,
+) {
+    check_k(k);
+    check_dipole_lengths(
+        sources,
+        dipoles.len(),
+        targets,
+        potential.len(),
+        gradient.as_deref().map(<[_]>::len),
+    );
+    match gradient {
+        None => {
+            for (&x, phi) in targets.iter().zip(potential.iter_mut()) {
+                let mut sum = ComplexSum::default();
+                for (&y, &d) in sources.iter().zip(dipoles) {
+                    if let Some(term) = DipoleTerm::new(k, x, y) {
+                        sum.add(term.potential(d));
+                    }
+                }
+                *phi += sum.value();
+            }
+        }
+        Some(gradient) => {
+            for ((&x, phi), g) in targets.iter().zip(potential.iter_mut()).zip(gradient) {
+                let mut sum = ComplexSum::default();
+                let mut grad = [ComplexSum::default(); 3];
+                for (&y, &d) in sources.iter().zip(dipoles) {
+                    if let Some(term) = DipoleTerm::new(k, x, y) {
+                        sum.add(term.potential(d));
+                        for (gk, dgk) in grad.iter_mut().zip(term.gradient(d)) {
+                            gk.add(dgk);
+                        }
+                    }
+                }
+                *phi += sum.value();
+                for (gk, sk) in g.iter_mut().zip(&grad) {
+                    *gk += sk.value();
+                }
+            }
+        }
+    }
+}
+
+/// Yukawa dipole P2P: adds the potential d · ∇_y e^{−κ|x−y|}/|x − y| of real point
+/// dipoles, and optionally its gradient, at each target (CONVENTIONS §3.15, "Dipole
+/// sources", k = iκ).
+///
+/// The real counterpart of [`p2p_dipoles`]: the same order and operations with Re k = 0,
+/// so that [`p2p_dipoles`] at k = iκ gives this result in its real part, bit for bit, for
+/// real moments (from outputs that start at +0). A pair with xᵢ == yⱼ exactly is skipped.
+///
+/// # Panics
+///
+/// As [`p2p_dipoles`], with κ for k.
+pub fn p2p_dipoles_yukawa<T: RealScalar>(
+    kappa: T,
+    sources: &[[T; 3]],
+    dipoles: &[[T; 3]],
+    targets: &[[T; 3]],
+    potential: &mut [T],
+    gradient: Option<&mut [[T; 3]]>,
+) {
+    check_kappa(kappa);
+    check_dipole_lengths(
+        sources,
+        dipoles.len(),
+        targets,
+        potential.len(),
+        gradient.as_deref().map(<[_]>::len),
+    );
+    match gradient {
+        None => {
+            for (&x, phi) in targets.iter().zip(potential.iter_mut()) {
+                for (&y, &d) in sources.iter().zip(dipoles) {
+                    if let Some(term) = YukawaDipoleTerm::new(kappa, x, y) {
+                        *phi = *phi + term.potential(d);
+                    }
+                }
+            }
+        }
+        Some(gradient) => {
+            for ((&x, phi), g) in targets.iter().zip(potential.iter_mut()).zip(gradient) {
+                for (&y, &d) in sources.iter().zip(dipoles) {
+                    if let Some(term) = YukawaDipoleTerm::new(kappa, x, y) {
+                        *phi = *phi + term.potential(d);
+                        for (gk, dgk) in g.iter_mut().zip(term.gradient(d)) {
+                            *gk = *gk + dgk;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Yukawa dipole direct sum: the f64 oracle for the potential d · ∇_y e^{−κ|x−y|}/|x − y|
+/// of real point dipoles, and optionally its gradient, at each target (CONVENTIONS §3.15,
+/// "Dipole sources", k = iκ).
+///
+/// The terms of [`p2p_dipoles_yukawa`], summed as in [`direct_sum`];
+/// [`direct_sum_dipoles`] at k = iκ gives this result in its real part, bit for bit, for
+/// real moments.
+///
+/// # Panics
+///
+/// As [`p2p_dipoles`], with κ for k.
+pub fn direct_sum_dipoles_yukawa(
+    kappa: f64,
+    sources: &[[f64; 3]],
+    dipoles: &[[f64; 3]],
+    targets: &[[f64; 3]],
+    potential: &mut [f64],
+    gradient: Option<&mut [[f64; 3]]>,
+) {
+    check_kappa(kappa);
+    check_dipole_lengths(
+        sources,
+        dipoles.len(),
+        targets,
+        potential.len(),
+        gradient.as_deref().map(<[_]>::len),
+    );
+    match gradient {
+        None => {
+            for (&x, phi) in targets.iter().zip(potential.iter_mut()) {
+                let mut sum = Neumaier::default();
+                for (&y, &d) in sources.iter().zip(dipoles) {
+                    if let Some(term) = YukawaDipoleTerm::new(kappa, x, y) {
+                        sum.add(term.potential(d));
+                    }
+                }
+                *phi += sum.value();
+            }
+        }
+        Some(gradient) => {
+            for ((&x, phi), g) in targets.iter().zip(potential.iter_mut()).zip(gradient) {
+                let mut sum = Neumaier::default();
+                let mut grad = [Neumaier::default(); 3];
+                for (&y, &d) in sources.iter().zip(dipoles) {
+                    if let Some(term) = YukawaDipoleTerm::new(kappa, x, y) {
+                        sum.add(term.potential(d));
+                        for (gk, dgk) in grad.iter_mut().zip(term.gradient(d)) {
+                            gk.add(dgk);
+                        }
+                    }
+                }
+                *phi += sum.value();
+                for (gk, sk) in g.iter_mut().zip(&grad) {
+                    *gk += sk.value();
+                }
+            }
+        }
+    }
+}
+
 /// The pair quantities of one target and source: d = x − y, r, r² r, and the complex
 /// e = e^{ikr} and ikr − 1.
 struct Term<T> {
@@ -407,6 +657,125 @@ impl<T: RealScalar> YukawaTerm<T> {
     }
 }
 
+/// The pair quantities of one target and one dipole source: w = x − y, r², r² r, and the
+/// complex e = e^{ikr}, 1 − ikr and c = 3 (ikr − 1) − (ikr)² (= k²r² − 3 + 3ikr).
+struct DipoleTerm<T> {
+    /// w = x − y.
+    w: [T; 3],
+    /// r² = (w₀² + w₁²) + w₂².
+    r2: T,
+    /// r² r.
+    r3: T,
+    /// e^{ikr}.
+    e: Complex<T>,
+    /// 1 − ikr.
+    one_minus: Complex<T>,
+    /// 3 (ikr − 1) − (ikr)².
+    c: Complex<T>,
+}
+
+impl<T: RealScalar> DipoleTerm<T> {
+    #[inline]
+    fn new(k: Complex<T>, x: [T; 3], y: [T; 3]) -> Option<Self> {
+        if x == y {
+            return None;
+        }
+        let w = [x[0] - y[0], x[1] - y[1], x[2] - y[2]];
+        let r2 = w[0] * w[0] + w[1] * w[1] + w[2] * w[2];
+        let r = r2.sqrt();
+        let damping = -(k.im * r);
+        let phase = k.re * r;
+        let decay = damping.exp();
+        // a = ikr = −Im(k) r + i Re(k) r.
+        let a = Complex::new(damping, phase);
+        let one = Complex::new(T::one(), T::zero());
+        Some(Self {
+            w,
+            r2,
+            r3: r2 * r,
+            e: Complex::new(decay * phase.cos(), decay * phase.sin()),
+            one_minus: Complex::new(T::one() - a.re, -a.im),
+            c: (a - one) * T::from_f64(3.0) - a * a,
+        })
+    }
+
+    /// s = (d₀ w₀ + d₁ w₁) + d₂ w₂.
+    #[inline]
+    fn s(&self, d: [Complex<T>; 3]) -> Complex<T> {
+        d[0] * self.w[0] + d[1] * self.w[1] + d[2] * self.w[2]
+    }
+
+    /// (s ((1 − ikr) e)) / r³.
+    #[inline]
+    fn potential(&self, d: [Complex<T>; 3]) -> Complex<T> {
+        self.s(d) * (self.one_minus * self.e) / self.r3
+    }
+
+    /// (((1 − ikr) dₖ + ((s c) / r²) wₖ) e) / r³.
+    #[inline]
+    fn gradient(&self, d: [Complex<T>; 3]) -> [Complex<T>; 3] {
+        let q = self.s(d) * self.c / self.r2;
+        core::array::from_fn(|i| (self.one_minus * d[i] + q * self.w[i]) * self.e / self.r3)
+    }
+}
+
+/// The real pair quantities of a Yukawa dipole: [`DipoleTerm`] at Re k = 0, Im k = κ.
+struct YukawaDipoleTerm<T> {
+    /// w = x − y.
+    w: [T; 3],
+    /// r² = (w₀² + w₁²) + w₂².
+    r2: T,
+    /// r² r.
+    r3: T,
+    /// e^{−κr}.
+    e: T,
+    /// 1 + κr.
+    one_minus: T,
+    /// 3 (−κr − 1) − (κr)².
+    c: T,
+}
+
+impl<T: RealScalar> YukawaDipoleTerm<T> {
+    #[inline]
+    fn new(kappa: T, x: [T; 3], y: [T; 3]) -> Option<Self> {
+        if x == y {
+            return None;
+        }
+        let w = [x[0] - y[0], x[1] - y[1], x[2] - y[2]];
+        let r2 = w[0] * w[0] + w[1] * w[1] + w[2] * w[2];
+        let r = r2.sqrt();
+        // a = ikr = −κr.
+        let a = -(kappa * r);
+        Some(Self {
+            w,
+            r2,
+            r3: r2 * r,
+            e: a.exp(),
+            one_minus: T::one() - a,
+            c: (a - T::one()) * T::from_f64(3.0) - a * a,
+        })
+    }
+
+    /// s = (d₀ w₀ + d₁ w₁) + d₂ w₂.
+    #[inline]
+    fn s(&self, d: [T; 3]) -> T {
+        d[0] * self.w[0] + d[1] * self.w[1] + d[2] * self.w[2]
+    }
+
+    /// (s ((1 + κr) e)) / r³.
+    #[inline]
+    fn potential(&self, d: [T; 3]) -> T {
+        self.s(d) * (self.one_minus * self.e) / self.r3
+    }
+
+    /// (((1 + κr) dₖ + ((s c) / r²) wₖ) e) / r³.
+    #[inline]
+    fn gradient(&self, d: [T; 3]) -> [T; 3] {
+        let q = self.s(d) * self.c / self.r2;
+        core::array::from_fn(|i| (self.one_minus * d[i] + q * self.w[i]) * self.e / self.r3)
+    }
+}
+
 /// Neumaier's compensated sum of the real and the imaginary parts.
 #[derive(Clone, Copy, Default)]
 struct ComplexSum {
@@ -449,6 +818,21 @@ fn check_lengths<T>(
     gradient: Option<usize>,
 ) {
     check_pair(sources.len(), charges, "sources", "charges");
+    check_pair(targets.len(), potential, "targets", "potential");
+    if let Some(gradient) = gradient {
+        check_pair(targets.len(), gradient, "targets", "gradient");
+    }
+}
+
+/// Panics unless the sources match the moments and the targets match each output.
+fn check_dipole_lengths<T>(
+    sources: &[[T; 3]],
+    dipoles: usize,
+    targets: &[[T; 3]],
+    potential: usize,
+    gradient: Option<usize>,
+) {
+    check_pair(sources.len(), dipoles, "sources", "dipoles");
     check_pair(targets.len(), potential, "targets", "potential");
     if let Some(gradient) = gradient {
         check_pair(targets.len(), gradient, "targets", "gradient");

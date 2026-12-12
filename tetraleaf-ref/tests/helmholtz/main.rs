@@ -15,10 +15,18 @@
 //! The diagonal form of the M2L (Helmholtz CH1.3d1), `diagonal`: the grid, S → F → R, the
 //! permuted transfer functions, and the M2L against RCR within the bound E of proposal §3.6.
 //!
+//! The dipole sources (Helmholtz CH9.0a, "Dipole sources"), `dipoles_p2p` and `dipoles_leaf`:
+//! the direct sum against central differences of the charge direct sum, k = 0 against
+//! Laplace's dipoles and Yukawa two ways, bit for bit; the dipole P2M and P2L in the series
+//! against the direct sum, against central differences of the charge P2M and P2L, k → 0
+//! against Laplace's, Yukawa two ways, and through the RCR translations.
+//!
 //! Every test names its error measure (docs/phase1/README.md, "Error measures").
 
 mod common;
 mod diagonal;
+mod dipoles_leaf;
+mod dipoles_p2p;
 mod fixtures;
 mod leaf_common;
 mod leaf_limit;
