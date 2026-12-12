@@ -1283,23 +1283,13 @@ fn check_node_tables(world: &SimpleCommunicator) {
     assert_eq!(row.diagonal_bytes_on_rank, row_node.diagonal_bytes_on_rank);
 }
 
-/// The work per level and kind of every rank (Helmholtz CHA.7d1, `Row::rank_work`) and its per-run
-/// fit (`Row::work_fit`): W1 at about 3,000 points, kD = 10, 10⁻³. Every rank's row has the run's
-/// levels; per level the slowest rank's seconds are the row's M2L, P2P and other kinds' columns
-/// bit for bit, the P2P counts summed over the ranks its near interactions and P2L and M2P its far
-/// interactions; with M2L per V pair and per box, the fitted compute summed over the ranks is the
-/// measured compute summed over the ranks less the seconds of (level, kind)s without a count, to
-/// rounding, and at one rank the fit's deviation from the measured compute is at most 1e-12. The
-/// cost model with fixed constants (Helmholtz CHA.7d2, `Row::work_costs`, `Row::work_model`): a
-/// level's constants per level, finite and non-negative; per rank the measured compute net of the
-/// barriers and the modelled Σ α c from the counts; its deviation printed, not asserted.
 /// The holdings per level of `--top` (Helmholtz CH8.1a, `Row::rank_memory`), on W1 at 3,000 points
 /// at kD = 30 with the diagonal form by its rule: a `RankMemory` per rank with the row's levels; per
 /// level the stores the held boxes times the sizes, the top's boxes the same on every rank and its
 /// sent values summed over the ranks its all-gather buffer, none on one rank; the largest rank's at
 /// most the largest node's, at most the sum over the ranks; the multipoles received at least the top's
-/// written slots; a signature's values on the levels with the form, and its received boxes as
-/// signatures then that many signatures.
+/// written slots; a signature's values exactly on the levels whose classes took the form
+/// (`Row::diagonal_classes`), and its received boxes as signatures then that many signatures.
 fn check_top(world: &SimpleCommunicator) {
     let case = Case {
         diagonal: HelmholtzDiagonal::Rule,
@@ -1331,6 +1321,13 @@ fn check_top(world: &SimpleCommunicator) {
             assert!(
                 rank.multipoles_received(l) >= m.top_written,
                 "rank {r}, level {l}: received"
+            );
+            // A signature exactly on the levels whose classes took the form (none pruned, no
+            // waves at kD = 30 under the rule).
+            assert_eq!(
+                m.signature_values.is_some(),
+                row.diagonal_classes[l] > 0,
+                "rank {r}, level {l}: a signature where the form runs"
             );
             match m.signature_values {
                 Some(values) => {
@@ -1377,6 +1374,16 @@ fn check_top(world: &SimpleCommunicator) {
     assert!(rank <= node, "the top: rank {rank}, node {node}");
 }
 
+/// The work per level and kind of every rank (Helmholtz CHA.7d1, `Row::rank_work`) and its per-run
+/// fit (`Row::work_fit`): W1 at about 3,000 points, kD = 10, 10⁻³. Every rank's row has the run's
+/// levels; per level the slowest rank's seconds are the row's M2L, P2P and other kinds' columns
+/// bit for bit, the P2P counts summed over the ranks its near interactions and P2L and M2P its far
+/// interactions; with M2L per V pair and per box, the fitted compute summed over the ranks is the
+/// measured compute summed over the ranks less the seconds of (level, kind)s without a count, to
+/// rounding, and at one rank the fit's deviation from the measured compute is at most 1e-12. The
+/// cost model with fixed constants (Helmholtz CHA.7d2, `Row::work_costs`, `Row::work_model`): a
+/// level's constants per level, finite and non-negative; per rank the measured compute net of the
+/// barriers and the modelled Σ α c from the counts; its deviation printed, not asserted.
 fn check_work(world: &SimpleCommunicator) {
     let case = case(
         Workload::W1n { n: 3000 },

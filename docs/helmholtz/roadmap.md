@@ -7,13 +7,13 @@ Progress is logged in `docs/helmholtz/progress.md`; each task's plan is
 `docs/helmholtz/tasks/<ID>.md`; each milestone's gate report is
 `docs/helmholtz/gates/<milestone>.md`.
 
-Status (2026-12-12, CHA.7e2): **H1, H2, H3, H4, H5 and H6 closed** (`docs/helmholtz/gates/H1.md`,
+Status (2026-12-12, CH8.1a): **H1, H2, H3, H4, H5 and H6 closed** (`docs/helmholtz/gates/H1.md`,
 2026-11-19; `gates/H2.md`, 2026-12-04; `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H5.md`,
-2026-12-08, review `docs/reviews/2026-12-08-H5.md`; `gates/H6.md`, 2026-11-12). H8 (item 21) under way: CH8.0 done as
-CH8.0a–d, CHA.7b, CHA.7c, CHA.7d1–d3, CHA.7e1 and CHA.7e2 (`HelmholtzFmmBuilder::work_cut`: the Helmholtz blocks cut by
-CHA.7d's model per level and kind, every output bit for bit; W1 kD = 500's busiest rank 1.8–3.4 % faster; off by default,
-signed off, decided again in CH8.2). Next: CH8.1 (split on 2026-12-12 into CH8.1a–c), CH8.2, H8.G; then H7 (item 22). CHA.7d4 (Yukawa's constants) and
-CHA.7d5 (NEON's small diagonal levels) off the list.
+2026-12-08, review `docs/reviews/2026-12-08-H5.md`; `gates/H6.md`, 2026-11-12). H8 (item 21) under way: CH8.0 (a–d) and
+CHA.7b–e2 done; CH8.1 split on 2026-12-12 into CH8.1a–c, and CH8.1a measured the replicated top and the held stores (R 20–43 %
+of a node's memory at 1–4 Kathleen nodes; the ghosts' locals 40–50 % of the stores; multipoles stay the exchanged
+quantity), its cap's value and a task for the ghosts' locals waiting for sign-off. Next: CH8.1b, CH8.1c, CH8.2, H8.G; then
+H7 (item 22). CHA.7d4 and CHA.7d5 off the list.
 Eight H4 tasks stay open off the list, and so do CH4.9c, CH8.3, CH8.4, CH6.1i, CH2.3e, CH2.3g, CH2.3h, CH2.1d3d and CH2.1d3c3. The project was renamed tetraleaf on 2026-11-21. HR, H0, H7, H8
 and H9 are open; of H0, CH0.4, CH0.6 and CH0.9
 are done, of H7, CH7.5a–c, and of H8, CH8.0 (CH8.0a–d). The history of this line until H6.G is in
@@ -1239,13 +1239,10 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   checked with `work_cut` on; the replans after the cut (V after the plan, Yukawa's Chosen) are not reweighed.
   Split on 2026-12-12 into CH8.1a–c (the user: "a measure, b cap, c weights (Recommended)"): the Helmholtz replicated
   top was never measured, and `TopExchange`'s cap (4,096 boxes, sized for Laplace at p = 8) is in `tetraleaf-plan`.
-  - [ ] **CH8.1a The replicated top and the held stores measured.** *Done when:* the replicated top's boxes and bytes
-    and the multipole and local stores' bytes per level reported per rank and per node (`HelmholtzFmm::level_memory`,
-    the harness's `--top`), bit for bit no output changed; Kathleen W1 at kD = 500 and 1000 and W3 at kD = 500,
-    ε = 10⁻⁶, under the defaults at 40 × 1, 2 × 40 and 4 × 40, with the work-weighted cut off and on; locust 72 × 1; the
-    multipoles' and signatures' values per high-frequency level; questions for sign-off: the byte cap's value and what
-    it counts, and the exchange of the high-frequency levels. *Needs:* CHA.7e2. *Machines:* Kathleen, locust.
-    *Sign-off:* the cap and the exchange.
+  - [x] **CH8.1a The replicated top and the held stores measured.** `HelmholtzFmm::level_memory`, the harness's `--top`;
+    Kathleen 1–4 nodes, locust 72 × 1: R binds on every run (20–43 % of a node's peak Pss), the ghosts' locals 40–50 % of
+    the stores, signatures 7.8–8.0× multipoles. Report `tetraleaf-validate/results/helmholtz-ch8-1a.md`; record
+    `docs/helmholtz/tasks/CH8.1a.md`. *Sign-off:* the cap, the ghosts' locals, the exchange (PR questions 1–3).
   - [ ] **CH8.1b The byte cap.** *Done when:* `TopExchange` capped in bytes as well as boxes (an option of
     `tetraleaf-plan`; Laplace's evaluator keeps 4,096 boxes and no byte cap, its outputs bit for bit), the Helmholtz
     build passing CH8.1a's signed-off cap, counted per node with the tables; every Helmholtz output the one-rank FMM's

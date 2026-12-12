@@ -53,8 +53,9 @@ Helmholtz's paths only: `tetraleaf-exec/src/helmholtz/fmm.rs`, `helmholtz/operat
    - `top_boxes`: R's boxes on the level (the same on every rank); `top_sent`: the values of this rank's boxes of R on
      the level; `top_written`: the values the all-gather writes into this rank's slots on the level
      (`received_keys` by level). The gathered buffer is Σ_l `top_boxes` × `multipole_size` on every rank;
-   - `signature_samples`: the diagonal form's samples per box (complex) on a level with the form, `None` elsewhere
-     (an operator accessor `HelmholtzOperator::diagonal_samples(level)`).
+   - `signature_values`: a source signature's values per box on a level whose M2L calls reach the diagonal form,
+     `None` elsewhere (`HelmholtzOperator::diagonal_signature_values(level)`);
+   - `ghosts` (added after the first pass): the held ghost boxes, whose locals no level call writes.
    The multipole exchange's and the reduction's values per level are `exchange_traffic()`'s.
 2. **The harness.** `Row::rank_memory` (`RankMemory` per rank: its node, `LevelMemory` per level and the multipole
    exchange's and the reduction's values received per level, all-gathered in rank order on every run, as `rank_work`;
@@ -125,5 +126,30 @@ They decide (the reading, stated before the runs):
   `node_memory`'s Pss.
 
 ## Pending runs
+None. Kathleen 690822 (the build), 690823 (1 node, node-c11b-032), 690825 (2 nodes, `test`, node-c11a-[097,105]), 690824
+(4 nodes, `small`, node-c11a-[025-026,031,037]); locust 72 × 1 (load 0.01 before). The first passes (Kathleen 690817,
+690818; locust), before `LevelMemory::ghosts`, agree with these in every column they share; the 2- and 4-node jobs of that
+pass (690819, 690820) were cancelled while still queued, to run with the ghosts' column.
+
+## Results
+Report `tetraleaf-validate/results/helmholtz-ch8-1a.md`; raw outputs `~/projects/fmm-archive/{kathleen,locust}/ch8-1a/`.
+- R binds on all 21 launches: its bytes per node 20–25 % of the node's peak Pss on W1, 22–43 % on W3 (the plan's line
+  10 %). The buffer per rank does not shrink with the ranks (58–65 MiB at kD = 500, 187–208 MiB at 1000, 1–4 nodes).
+- The plan's rule for the cap's value takes the largest buffer where R does not bind; there is none. A deviation from
+  the reading as stated, named in the report (§4) and replaced by question 1's proposal.
+- The stores: 1.04–1.75× the top per node on W1; the ghosts' locals (held, no level call writes them) about 40–50 % of
+  them. Reading 2 applied to the totals over the levels rather than per level (named in the report, §4).
+- Signatures 7.75–7.98× multipoles on every level with the form: multipoles stay.
+- The work-weighted cut on: the top −1 to +5 % in bytes, the stores −3 to +2 %; checksums equal at 40, 80 and 160
+  ranks, cut on and off, and equal to CH8.0b's and CH8.0c2b's on `main` (kD = 500, 1000).
+
+Deviations from the plan: no `Case::top` (the rows always gather `rank_memory`; `--top` only prints); the CHA.7a2 probe
+against `main` replaced by the Kathleen checksums equal to `main`'s reports for the same settings; `LevelMemory::ghosts`
+and the column "ghost locals" added after the first pass, to answer the reading's item 2 with a number.
 
 ## Open questions
+For sign-off (the PR's questions 1–3, the report's §6):
+1. The byte cap: R's buffers at most 1 GiB per node (1 GiB over the ranks per node per rank), most-read first; Laplace
+   unchanged.
+2. The ghosts' locals: a task CH8.1d (the local store without ghosts, `tetraleaf-plan`), after CH8.1c, before CH8.2.
+3. The exchange: multipoles; proposal §6.6's open question closed, amended in this PR.

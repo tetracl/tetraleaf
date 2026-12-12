@@ -1686,8 +1686,9 @@ pub struct LevelMemory {
     /// owns.
     pub computed: usize,
     /// The held boxes that are ghosts (`KeyType::is_ghost`): their multipoles come from other
-    /// ranks, and their locals, which the local store holds as for every held box, no call
-    /// writes or reads.
+    /// ranks; their locals, which the local store holds as for every held box, no level call
+    /// writes or reads (a ghost's rows are empty in every view), and the evaluator's reset zeroes
+    /// them with the rest of the store.
     pub ghosts: usize,
     /// The values of one box's multipole on the level, every vector.
     pub multipole_size: usize,
@@ -1709,7 +1710,8 @@ pub struct LevelMemory {
     /// forms.
     pub top_written: usize,
     /// The values of one box's source signature on a level with the diagonal form
-    /// ([`HelmholtzOperator::diagonal_signature_values`]), `None` elsewhere.
+    /// ([`HelmholtzOperator::diagonal_signature_values`]: where the level's M2L calls reach the
+    /// form), `None` elsewhere.
     pub signature_values: Option<usize>,
 }
 
@@ -2171,7 +2173,8 @@ where
 
     /// The node the build handed the multipole exchange's forwarding tree (Helmholtz CHA.7b): the
     /// rank in the communicator of the first rank of this rank's `split_shared` node. For the
-    /// tests, which check it against their own split.
+    /// tests, which check it against their own split, and the harness, which groups the ranks'
+    /// holdings by node with it (Helmholtz CH8.1a).
     #[doc(hidden)]
     pub fn multipole_node(&self) -> usize {
         self.node_id

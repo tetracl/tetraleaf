@@ -71,6 +71,7 @@ use tetraleaf_exec::operator::{Isa, P2pChoice};
 use tetraleaf_octree::PhysicalBox;
 use tetraleaf_plan::evaluator::EvaluatorError;
 use tetraleaf_plan::exchange::ExchangeError;
+use tetraleaf_ref::helmholtz::diagonal::azimuth_count;
 
 #[allow(
     dead_code,
@@ -1221,8 +1222,9 @@ fn check_work_cut(scenario: &Scenario, comm: &SimpleCommunicator) -> bool {
 /// operator's degrees (`Densities`); the top's boxes
 /// the same on every rank, none on one rank, each rank's sent values summed over the ranks the top's
 /// boxes times the size, and per rank summed over the levels `exchange_traffic`'s `top_sent`, the
-/// written values at most its `top_received`; a signature's values exactly on the levels with the
-/// diagonal form, positive and even. A second evaluation after the accessor is the first's bits.
+/// written values at most its `top_received`; a signature's values exactly on the levels whose M2L
+/// calls reach the diagonal form, 2 (2p + 1) N_φ per vector (`azimuth_count`). On one rank every
+/// held box is computed and none is a ghost. A second evaluation after the accessor is the first's bits.
 /// Returns whether some level ran the form. On every rank or none.
 fn check_level_memory(scenario: &Scenario, comm: &SimpleCommunicator) -> bool {
     let (rank, size) = (comm.rank(), comm.size());
@@ -1285,7 +1287,8 @@ fn check_level_memory(scenario: &Scenario, comm: &SimpleCommunicator) -> bool {
                 held * sizes[0],
                 held * sizes[1],
             ];
-            if got != want || (size == 1 && ghosts != 0) || computed + ghosts > held {
+            let one_rank = size == 1 && (ghosts != 0 || computed != held);
+            if got != want || one_rank || computed + ghosts > held {
                 wrong.push(format!(
                     "level {level}: [held, computed, ghosts, sizes, stores] {got:?}, want {want:?}"
                 ));
@@ -1295,10 +1298,16 @@ fn check_level_memory(scenario: &Scenario, comm: &SimpleCommunicator) -> bool {
                     "level {level}: a replicated top on one rank: {m:?}"
                 ));
             }
-            let form_here = op.diagonal_classes(level).is_some();
+            // The form where the level's M2L calls reach it: tables of the form, not pruned, not on
+            // the waves (no override here); its signature 2 (2p + 1) N_φ values per vector.
+            let form_here = op.diagonal_classes(level).is_some()
+                && level >= op.pruned_levels()
+                && op.m2l_on(level) != HelmholtzM2l::PlaneWave;
             form |= form_here;
+            let p = op.degree(level);
+            let signature = 2 * (2 * p + 1) * azimuth_count(p) * op.densities().vectors();
             let signature_ok = match m.signature_values {
-                Some(values) => form_here && values > 0 && values % 2 == 0,
+                Some(values) => form_here && values == signature,
                 None => !form_here,
             };
             if !signature_ok {

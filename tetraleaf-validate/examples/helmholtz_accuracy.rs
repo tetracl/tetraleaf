@@ -332,10 +332,12 @@
 //! multipoles received per evaluation (the multipole exchange's, the reduction's and the top's
 //! slots), the largest node's stores (summed over its ranks), and on a level with the diagonal form
 //! a source signature's values over a multipole's and the largest rank's received boxes as
-//! signatures, and the largest rank's locals of its ghost boxes (held, never written); then a table "Top and stores per rank and node", a row per run: the nodes, the most
-//! ranks on one, the top's boxes, the top (buffer and slots) and the stores per rank and per node
-//! (each the largest), the top over the stores per node, and with `--node-memory` the node's peak
-//! `Pss` and the top over it.
+//! signatures, and the largest rank's locals of its ghost boxes (held, no level call writes them);
+//! then a table "Top and stores per rank and node", a row per run: the nodes, the most ranks on
+//! one, the top's boxes, the top (buffer and slots) and the stores per rank and per node (each the
+//! largest), the top over the stores per node (the written slots counted in both), and with
+//! `--node-memory` the node's peak `Pss` and the top over it. Each MiB column per level is the
+//! largest rank's of that column alone.
 //!
 //! `--table-store MB` (Helmholtz CH2.2a) builds every run's RCR tables (since CH2.2b2 also the
 //! diagonal form's, and since CH2.2b3a the exponential M2L's and the matrices of Dense, Classes
