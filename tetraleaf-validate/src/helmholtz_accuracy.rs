@@ -1521,6 +1521,11 @@ pub const BUILD_PARTS: [&str; 17] = [
     "cut",
 ];
 
+/// The parts of [`BUILD_PARTS`] that the examples' tables "Build" print before their evaluation
+/// columns, as before Helmholtz CHA.7e2; the later parts (the cut) follow those columns, so that the
+/// earlier columns keep their places.
+pub const BUILD_PARTS_BEFORE_EVALUATE: usize = 16;
+
 /// The slowest rank's `seconds`.
 fn slowest<C: CommunicatorCollectives>(seconds: f64, comm: &C) -> f64 {
     let mut max = 0.0f64;

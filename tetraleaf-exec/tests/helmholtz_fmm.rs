@@ -62,8 +62,9 @@ use tetraleaf_exec::helmholtz::{
     CH5_4B_COMPLEX, ChargeKind, Charges, DEFAULT_C_LEAF, DEFAULT_PRUNING_THRESHOLD, DegreeRule,
     Degrees, DensityError, DiagonalTolerance, HELMHOLTZ_COSTS_AVX2, HELMHOLTZ_COSTS_NEON,
     HELMHOLTZ_COSTS_X86, HelmholtzDiagonal, HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzFmmError,
-    HelmholtzM2l, NodeTables, OperatorError, Output, Pruning, RangeLimit, Regime, VNear,
-    VRaisedPrice, Wavenumber, WavenumberKind, WxNear, default_max_points_per_leaf, pruned_levels,
+    HelmholtzM2l, NodeTables, OperatorError, Output, Pruning, RangeLimit, Regime, V_COSTS_X86,
+    VNear, VRaisedPrice, WX_COSTS_X86, Wavenumber, WavenumberKind, WxNear,
+    default_max_points_per_leaf, pruned_levels,
 };
 use tetraleaf_exec::operator::{Isa, P2pChoice};
 use tetraleaf_octree::PhysicalBox;
@@ -1084,11 +1085,13 @@ fn blob_scenario() -> Scenario {
 /// **work-weighted cut** for Laplace), with x86's constants named (`cost_model`, so that the
 /// weights' constants do not depend on the machine), under `default_builder`, the library's
 /// defaults (the near rules and the empty-box rule, whose box counts a recut's second plan takes
-/// again), the pair bodies and Rotation: the cut on reports `work_cut` on several ranks only, and `recut`
+/// again), the pair bodies, Rotation, and Rotation with the near rules (their costs named): the cut on reports `work_cut` on several ranks only, and `recut`
 /// alike on every rank and never on one; the build's `cut` time is non-zero exactly with the cut
-/// on several ranks; the output is the cut off's bit for bit, and the one-rank FMM's. Under
-/// Rotation everywhere (`default_builder` with `HelmholtzM2l::Rotation`: neither the plan nor the
-/// weights read the machine) the cut moves blocks on several ranks and the busiest rank's modelled
+/// on several ranks; the output is the cut off's bit for bit, and the one-rank FMM's; the counts by
+/// block (`HelmholtzFmm::block_level_counts`, the cut's) sum per level to the rank's
+/// (`level_counts`) for P2M, L2P, M2P and P2P and to at most them for the rest. Under Rotation
+/// everywhere (`default_builder` with `HelmholtzM2l::Rotation`, also with the near rules by x86's
+/// costs: neither the plan nor the weights read the machine) the cut moves blocks on several ranks and the busiest rank's modelled
 /// compute (`HelmholtzFmm::level_costs` with x86's constants on the built FMM) does not rise; under
 /// the other settings both are printed, not asserted: the model on the built FMM holds what the
 /// weights leave out (the `Global` boxes' rows, M2L's per-call term on Batched's levels), which on
@@ -1121,6 +1124,15 @@ fn check_work_cut(scenario: &Scenario, comm: &SimpleCommunicator) -> bool {
             "Rotation",
             default_builder(scenario).m2l(HelmholtzM2l::Rotation),
         ),
+        (
+            "Rotation with the near rules",
+            default_builder(scenario)
+                .m2l(HelmholtzM2l::Rotation)
+                .near_v(VNear::CostModel)
+                .near_wx(WxNear::CostModel)
+                .v_costs(Some(V_COSTS_X86))
+                .wx_costs(Some(WX_COSTS_X86)),
+        ),
     ] {
         let name = &format!("{}, the work-weighted cut under {setting}", scenario.name);
         let builder = builder.cost_model(HELMHOLTZ_COSTS_X86);
@@ -1143,6 +1155,30 @@ fn check_work_cut(scenario: &Scenario, comm: &SimpleCommunicator) -> bool {
             fmm.build_timings().cut
         );
         let on_model = modelled(&fmm);
+        // The counts by block (the cut's): per level the leaf kinds' sum over the blocks is the
+        // rank's, the others' at most it (the `Global` boxes' rows left out).
+        let blocks = fmm.block_level_counts();
+        let levels = fmm.level_counts();
+        let exact = [
+            OperatorKind::P2m,
+            OperatorKind::L2p,
+            OperatorKind::M2p,
+            OperatorKind::P2p,
+        ];
+        let mut wrong = Vec::new();
+        for (l, total) in levels.iter().enumerate() {
+            for kind in OperatorKind::ALL {
+                let sum: u64 = blocks.iter().map(|b| b[l].kinds.get(kind)).sum();
+                let want = total.kinds.get(kind);
+                if (exact.contains(&kind) && sum != want) || sum > want {
+                    wrong.push(format!("level {l}: {kind} {sum} over the blocks, {want}"));
+                }
+            }
+        }
+        assert!(
+            everywhere(wrong.is_empty(), comm),
+            "{name}: the counts by block, rank {rank}: {wrong:?}"
+        );
         drop(fmm);
         assert_same(&format!("{name}: on against off"), &output, &off, comm);
         check_one_rank(name, &on, &inputs, kind, &output, comm);
@@ -1150,9 +1186,11 @@ fn check_work_cut(scenario: &Scenario, comm: &SimpleCommunicator) -> bool {
         let mut models = vec![0.0; 2 * size as usize];
         comm.all_gather_into(&[off_model, on_model][..], &mut models[..]);
         let busiest = |i: usize| models.chunks(2).map(|m| m[i]).fold(0.0f64, f64::max);
-        // Under Rotation the plan and the weights read nothing of the machine: the cut moves
-        // blocks on several ranks and the busiest rank's modelled compute does not rise.
-        if setting == "Rotation" && size > 1 {
+        // Under Rotation (with the near rules' costs named) the plan and the weights read nothing
+        // of the machine: the cut moves blocks on several ranks (with the near rules, the recut's
+        // second plan takes their box counts again) and the busiest rank's modelled compute does
+        // not rise.
+        if setting.starts_with("Rotation") && size > 1 {
             assert!(
                 recut && busiest(1) <= busiest(0),
                 "{name}: recut {recut}, the busiest rank's modelled compute {} ns off, {} ns on",

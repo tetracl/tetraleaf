@@ -380,8 +380,8 @@ use tetraleaf_tables::helmholtz::plane_wave::Precision;
 use tetraleaf_tables::helmholtz::plane_wave::quadrature::{RHO_MAX, domain_of};
 use tetraleaf_validate::bench::{cores, cpu_model, target};
 use tetraleaf_validate::helmholtz_accuracy::{
-    BUILD_PARTS, Case, Density, FORM_COSTS, Oracle, Problem, RCR_COSTS, Row, complex_k, run,
-    sweep_crossovers,
+    BUILD_PARTS, BUILD_PARTS_BEFORE_EVALUATE, Case, Density, FORM_COSTS, Oracle, Problem,
+    RCR_COSTS, Row, complex_k, run, sweep_crossovers,
 };
 use tetraleaf_validate::helmholtz_workloads::Workload;
 use tetraleaf_validate::scaling::resident_memory;
@@ -1410,10 +1410,6 @@ fn degrees_string(degrees: &[usize]) -> String {
         .collect::<Vec<_>>()
         .join(", ")
 }
-
-/// The build parts the table "Build" prints before "evaluate s" and "checksum", as before
-/// Helmholtz CHA.7e2; the later parts (the cut) follow the checksum.
-const BUILD_PARTS_BEFORE_EVALUATE: usize = 16;
 
 fn main() {
     let arguments = arguments();

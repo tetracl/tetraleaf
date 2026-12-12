@@ -115,8 +115,52 @@ off, stated per class.
   report.
 - Kathleen at most 2 nodes here (80 ranks), within `tools/kathleen/README.md`.
 
+## Results (2026-12-12)
+Report `tetraleaf-validate/results/helmholtz-cha-7e2.md`; raw outputs `~/projects/fmm-archive/{kathleen,locust}/cha-7e2/`.
+
+**As built.** As planned, with these departures:
+- D1: `check_work_cut` gained a fourth setting, Rotation everywhere (`default_builder` with `HelmholtzM2l::Rotation`),
+  the one whose plan and weights read nothing of the machine: there `recut` and the busiest rank's modelled compute not
+  rising are asserted at every rank count above one; under the other three they are printed. On the M6's cube and blob
+  under the defaults the modelled busiest rank rose with the cut (13.2 → 13.7 ms at 4 ranks, 9.7 → 10.8 at 6): Batched's
+  per-call term (2.3 ms, once per rank and level, CHA.7d3) is not a block's, and the recut gave one more rank a box on
+  that level (found with temporary prints of the weights per rank: their busiest fell 10.2 → 8.7 ms).
+- D2: the unit test of the weights is on the pure part (`cost::helmholtz::block_weights` over hand-made counts); the
+  rows by block and level (`cost::helmholtz::block_level_counts`, a plan needs MPI) are checked in `check_work_cut`
+  through a public `HelmholtzFmm::block_level_counts` (added after the self-review): per level the blocks' P2M, L2P,
+  M2P and P2P sum to `level_counts`' and the other kinds to at most theirs, on every setting and rank count.
+- D3: a fifth setting (after the self-review), Rotation with the near rules by x86's costs (`v_costs`, `wx_costs`
+  named): its recut, which plans again with the near rules' box counts, is asserted with Rotation's at 2–6 ranks. The
+  plan's mutation, run on it: the recut's plan keeping the first cut's box counts fails `helmholtz_fmm` at 2 and 4
+  ranks on every rank ("the plan's rule has no point count of key …"), reverted.
+- D5: the skewed case is the cube and blob (`Layout::CubeAndBlob`, sources and targets alike), not clustered targets
+  over uniform sources; at kD = 20 and ε = 10⁻³ no level takes the diagonal form, so the cut's weights of a diagonal
+  level are checked by `planned_level_work`'s equality tests and the W1 runs (kD = 500, levels 2–6 on the form), not by
+  `check_work_cut`.
+- D6: `HelmholtzPlan::block_weights` runs the whole `plan_shapes` (its `PlanBuffers` and all-reduces) and an unbuilt
+  operator once more on the first plan; W1 kD = 500's `cut` 0.017–0.018 s (2 % of the build).
+- D4: the build table's `cut s` column: the runs' binaries (cf24e5ad) print it before `evaluate s`; later commits move
+  it after `checksum` in `helmholtz_accuracy` and after the two evaluations in `helmholtz_fmm3d`'s "Build" (the
+  crate's rule: new columns last; the self-review found the second), through `BUILD_PARTS_BEFORE_EVALUATE`. The tables
+  script reads by name.
+- `HelmholtzOperator::level_work` (public) replaces the body of `HelmholtzFmm::level_costs`, which calls it, the same
+  values (`check_level_counts` passes).
+
+**Machine runs** (the plan's 1–3): Kathleen jobs 690809 (the build), 690810 (40, 20, 10 ranks on node-c11a-042),
+690811 (2 × 40 AVX-512, node-c11b-[039,041]), 690812 (2 × 40 AVX2, node-c11b-[046-047]); locust 08:47–08:48 behind the
+gate (a first attempt at 08:42 failed before any launch: the driver sourced `env.sh` outside the repository root;
+its outputs kept apart in the archive as `failed-env`). Busiest rank's measured compute, cut on over off: AVX-512
+0.976, AVX2 0.966, NEON 0.982; modelled 0.938, 0.918, 0.930; evaluation 0.977, 0.954, 0.948. Checksums: one per class,
+equal over every launch, the cut off and on, and on AVX-512 at 80, 40, 20, 10 ranks.
+
+**The reading.** AVX-512 on, AVX2 on, NEON off (1.8 % < 2 %): the default stays off; the PR asks (questions 1–2).
+
 ## Pending runs
-None yet.
+None.
 
 ## Open questions
-None yet. For sign-off in the PR: the default.
+For sign-off in the PR:
+1. The default of `work_cut`: off, by the plan's reading (Recommended), or on (every class's evaluation 2.3–5.2 % faster;
+   NEON's busiest rank 1.8 %, below the reading's 2 %).
+2. The default decided again in CH8.2's runs (2–4 nodes, W1 and W3), by the same reading (Recommended; an Also on
+   CH8.2), or not revisited.

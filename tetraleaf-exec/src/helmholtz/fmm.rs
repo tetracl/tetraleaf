@@ -2211,6 +2211,21 @@ where
         )
     }
 
+    /// This rank's work per own block (`Octree::coarse_tree_leafs`, ascending) and level by
+    /// operator kind (Helmholtz CHA.7e2): the rows of [`level_counts`](Self::level_counts) by the
+    /// block at or above their box, the `Global` boxes' rows (above every block) left out, so that
+    /// per level the blocks' P2M, L2P, M2P and P2P sum to `level_counts`' and the other kinds to at
+    /// most theirs. The counts the work-weighted cut ([`HelmholtzFmmBuilder::work_cut`]) weighs, on
+    /// the plan of the cut by points; here on the plan the evaluator runs. Without communication.
+    pub fn block_level_counts(&self) -> Vec<Vec<LevelCounts>> {
+        cost::helmholtz::block_level_counts(
+            self.evaluator.plan(),
+            self.octree.coarse_tree_leafs(),
+            self.evaluator.source_exchange().leaf_counts(),
+            &self.points.target_leaves.counts,
+        )
+    }
+
     /// The constants of the cost model per level and kind for this FMM (Helmholtz CHA.7d2;
     /// [`HelmholtzCosts::level_costs`], module `cost::helmholtz`), with `costs` the constants of a
     /// machine class ([`helmholtz_costs`]): per level from its degrees ([`HelmholtzOperator::degree`],
