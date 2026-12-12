@@ -325,6 +325,11 @@
 //! work-weighted cut, off by default (the library's); the build's part "cut" (last of the build
 //! table's parts) is its time.
 //!
+//! `--top-bytes off|default|node:MiB` (Helmholtz CH8.1b, `Case::top_bytes`,
+//! `HelmholtzFmmBuilder::top_bytes`): the replicated top's byte cap, `off` (no byte cap, the top
+//! before CH8.1b) by default, `default` the library's (1 GiB per node), `node:MiB` that many MiB of
+//! all-gather buffers per node.
+//!
 //! `--top` (Helmholtz CH8.1a; `Row::rank_memory`, `HelmholtzFmm::level_memory`; proposal §6.6): a
 //! table "Top and stores per level", a row per run and level, in MiB of f64: a multipole's values,
 //! the most boxes a rank holds, the replicated top's boxes and its all-gather buffer (the same on
@@ -336,8 +341,10 @@
 //! then a table "Top and stores per rank and node", a row per run: the nodes, the most ranks on
 //! one, the top's boxes, the top (buffer and slots) and the stores per rank and per node (each the
 //! largest), the top over the stores per node (the written slots counted in both), and with
-//! `--node-memory` the node's peak `Pss` and the top over it. Each MiB column per level is the
-//! largest rank's of that column alone.
+//! `--node-memory` the node's peak `Pss` and the top over it; since Helmholtz CH8.1b, after the
+//! checksum, the top's cap per rank (`Row::top`; "–" without a byte cap), its readers' threshold,
+//! and the multipole exchange's values (MiB) and messages received per evaluation, summed over the
+//! ranks and levels. Each MiB column per level is the largest rank's of that column alone.
 //!
 //! `--table-store MB` (Helmholtz CH2.2a) builds every run's RCR tables (since CH2.2b2 also the
 //! diagonal form's, and since CH2.2b3a the exponential M2L's and the matrices of Dense, Classes
@@ -384,9 +391,9 @@ use tetraleaf_exec::fmm::OperatorKind;
 use tetraleaf_exec::helmholtz::{
     ChargeKind, DEFAULT_DENSE_BUDGET, DIAGONAL_AUTO_MIN_KA, DegreeRule, Degrees, DiagonalCosts,
     HelmholtzDiagonal, HelmholtzM2l, HelmholtzPhiStep, LevelMemory, NodeTables, PlaneWavePrecision,
-    PlaneWaveRaise, PlaneWaveSplit, Pruning, RUSTFFT_VERSION, RcrSplit, TableStores, TransferBuild,
-    VAfterPlan, VNear, VRaisedPrice, Wavenumber, WxNear, YukawaVPrice, rustfft_cpu_features,
-    s7_degree, v_costs, wx_costs,
+    PlaneWaveRaise, PlaneWaveSplit, Pruning, RUSTFFT_VERSION, RcrSplit, TableStores, TopBytes,
+    TransferBuild, VAfterPlan, VNear, VRaisedPrice, Wavenumber, WxNear, YukawaVPrice,
+    rustfft_cpu_features, s7_degree, v_costs, wx_costs,
 };
 use tetraleaf_exec::operator::{Isa, MulAdd, P2pChoice};
 use tetraleaf_math::Complex;
@@ -472,6 +479,9 @@ struct Arguments {
     work: bool,
     /// `--work-cut off|on` (Helmholtz CHA.7e2): the work-weighted cut, off by default.
     work_cut: bool,
+    /// `--top-bytes off|default|node:MiB` (Helmholtz CH8.1b): the replicated top's byte cap, off
+    /// (`TopBytes::Unbounded`) by default; `None` the library's.
+    top_bytes: Option<TopBytes>,
     evaluations: usize,
     /// `--top` (Helmholtz CH8.1a): the tables "Top and stores per level" and "Top and stores per
     /// rank and node".
@@ -583,6 +593,7 @@ fn arguments() -> Arguments {
         node_memory: None,
         node_tables: NodeTables::PerRank,
         work_cut: false,
+        top_bytes: Some(TopBytes::Unbounded),
         plane_wave_budget: None,
         block_budget: None,
         reaches: vec![None],
@@ -776,6 +787,17 @@ fn arguments() -> Arguments {
                         _ => None,
                     }
                     .map(|on| parsed.work_cut = on)
+                    .is_some(),
+                    "--top-bytes" => match value.as_str() {
+                        "off" => Some(Some(TopBytes::Unbounded)),
+                        "default" => Some(None),
+                        node => node
+                            .strip_prefix("node:")
+                            .and_then(|mib| mib.parse::<usize>().ok())
+                            .and_then(|mib| mib.checked_mul(1 << 20))
+                            .map(|bytes| Some(TopBytes::PerNode(bytes))),
+                    }
+                    .map(|bytes| parsed.top_bytes = bytes)
                     .is_some(),
                     "--node-tables" => match value.as_str() {
                         "auto" => Some(NodeTables::Auto),
@@ -1544,6 +1566,7 @@ fn main() {
             case.dense_node_budget = arguments.dense_node_budget;
             case.node_tables = arguments.node_tables;
             case.work_cut = arguments.work_cut;
+            case.top_bytes = arguments.top_bytes;
             case.diagonal_budget = arguments.diagonal_budget;
             case.signatures_per_rank = arguments.signatures_per_rank;
             case.diagonal_tables_by_leader = arguments.diagonal_tables_by_leader;
@@ -2150,6 +2173,22 @@ fn main() {
                     of_pss,
                     row.evaluate,
                     row.checksum,
+                ) + &format!(
+                    " {} | {} | {} | {} |",
+                    row.top.0.bytes.map_or("–".to_string(), |b| format!(
+                        "{:.3}",
+                        b as f64 / (1u64 << 20) as f64
+                    )),
+                    row.top.1,
+                    mib(row
+                        .rank_memory
+                        .iter()
+                        .flat_map(|r| r.received.iter().map(|v| v[0]))
+                        .sum()),
+                    row.rank_memory
+                        .iter()
+                        .flat_map(|r| r.messages.iter().map(|m| m[1]))
+                        .sum::<usize>(),
                 )
             };
             // The row of the table "Node memory" (Helmholtz CH8.0d): the node's summed
@@ -3230,11 +3269,12 @@ fn main() {
                 "| Workload | N | kD | degrees | M2L | ranks × threads | cut | nodes | ranks per node \
                  | top boxes | top MiB rank max | top MiB node max | stores MiB rank max \
                  | stores MiB node max | top / stores, node | Pss peak GB | top / Pss peak \
-                 | evaluate s | checksum |"
+                 | evaluate s | checksum | top cap MiB rank | top threshold \
+                 | exchange MiB received | exchange messages received |"
             );
             println!(
                 "| --- | ---: | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: \
-                 | ---: | ---: | ---: | ---: | ---: | --- |"
+                 | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |"
             );
             for line in &top_rows {
                 println!("{line}");

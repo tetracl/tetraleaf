@@ -42,9 +42,10 @@ use tetraleaf_exec::helmholtz::{
     ChargeKind, Charges, DEFAULT_C_LEAF, DEFAULT_DIAGONAL_BUILD, DEFAULT_DIAGONAL_DAMPING,
     DampingFactor, Degrees, Densities, HelmholtzDiagonal, HelmholtzFmmBuilder, HelmholtzM2l,
     HelmholtzPhiStep, LevelShape, M2lOverride, NodeTables, Output, OverrideM2l, PlaneWavePrecision,
-    PlaneWaveRaise, PlaneWaveSplit, RcrSplit, TableStores, TransferBuild, V_COSTS_NEON, VAfterPlan,
-    VNear, VRaisedPrice, Wavenumber, WavenumberKind, WxNear, YukawaVPrice, auto_m2l_mul_add,
-    s7_degree, v_costs, v_costs_for, wx_costs, wx_costs_for, wx_crossovers,
+    PlaneWaveRaise, PlaneWaveSplit, RcrSplit, TOP_NODE_BYTES, TableStores, TopBytes, TopCap,
+    TransferBuild, V_COSTS_NEON, VAfterPlan, VNear, VRaisedPrice, Wavenumber, WavenumberKind,
+    WxNear, YukawaVPrice, auto_m2l_mul_add, s7_degree, v_costs, v_costs_for, wx_costs,
+    wx_costs_for, wx_crossovers,
 };
 use tetraleaf_exec::operator::Isa;
 use tetraleaf_tables::helmholtz::plane_wave::merge::{plane_wave_degree, precision_for_tolerance};
@@ -1289,7 +1290,11 @@ fn check_node_tables(world: &SimpleCommunicator) {
 /// sent values summed over the ranks its all-gather buffer, none on one rank; the largest rank's at
 /// most the largest node's, at most the sum over the ranks; the multipoles received at least the top's
 /// written slots; a signature's values exactly on the levels whose classes took the form
-/// (`Row::diagonal_classes`), and its received boxes as signatures then that many signatures.
+/// (`Row::diagonal_classes`), and its received boxes as signatures then that many signatures. The
+/// byte cap (Helmholtz CH8.1b, `Case::top_bytes`, `Row::top`): `Case::new`'s top unbounded
+/// (`TopCap::default()`), the multipole exchange's messages per level and rank; under a cap of 0
+/// bytes per node no box of R and at least the unbounded run's exchanged values, under the
+/// library's default a cap per rank of 1 GiB over at most the ranks, and both the same checksum.
 fn check_top(world: &SimpleCommunicator) {
     let case = Case {
         diagonal: HelmholtzDiagonal::Rule,
@@ -1372,6 +1377,47 @@ fn check_top(world: &SimpleCommunicator) {
     let node = row.largest_node(|r| r.top());
     let rank = row.largest_rank(|r| r.top());
     assert!(rank <= node, "the top: rank {rank}, node {node}");
+
+    // The byte cap (CH8.1b).
+    assert_eq!(row.top.0, TopCap::default(), "Case::new's top");
+    assert!(
+        row.rank_memory
+            .iter()
+            .all(|r| r.messages.len() == row.levels),
+        "the exchange's messages per level"
+    );
+    let exchanged = |row: &Row| -> usize {
+        row.rank_memory
+            .iter()
+            .flat_map(|r| r.received.iter().map(|v| v[0]))
+            .sum()
+    };
+    for top_bytes in [Some(TopBytes::PerNode(0)), None] {
+        let capped = Case {
+            top_bytes,
+            ..case.clone()
+        };
+        let other = run(&capped, &problem, &oracle, 1, world).expect("the FMM runs");
+        assert_eq!(other.checksum, row.checksum, "{top_bytes:?}: the checksum");
+        let per_rank = other.top.0.bytes.expect("a byte cap");
+        match top_bytes {
+            Some(_) => {
+                assert_eq!(per_rank, 0, "the cap per rank");
+                assert!(
+                    other
+                        .rank_memory
+                        .iter()
+                        .all(|r| r.levels.iter().all(|m| m.top_boxes == 0)),
+                    "a top under a cap of 0 bytes"
+                );
+                assert!(exchanged(&other) >= exchanged(&row), "the exchanged values");
+            }
+            None => assert!(
+                per_rank <= TOP_NODE_BYTES && per_rank >= TOP_NODE_BYTES / ranks,
+                "the default cap per rank {per_rank}"
+            ),
+        }
+    }
 }
 
 /// The work per level and kind of every rank (Helmholtz CHA.7d1, `Row::rank_work`) and its per-run
