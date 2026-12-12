@@ -1,7 +1,7 @@
 [package]
 name = "tetraleaf-spike-census"
 version = "0.0.0"
-description = "Throwaway study: the workload census of the Helmholtz FMM, the trees of the reference workloads with a prototype maximum leaf width, their lists, degrees, regimes, memory and operation counts (Helmholtz CH0.8a, spike S8)."
+description = "Throwaway study: the workload census of the Helmholtz FMM, the trees of the reference workloads with a prototype maximum leaf width, their lists, degrees, regimes, memory and operation counts (Helmholtz CH0.8a, spike S8), and of the library as built (CH0.8b, the final pass)."
 publish = false
 edition.workspace = true
 license.workspace = true
@@ -11,6 +11,10 @@ repository.workspace = true
 tetraleaf-octree.workspace = true
 tetraleaf-plan.workspace = true
 mpi.workspace = true
+# The final pass (Helmholtz CH0.8b): the library's builder, its diagonal classes and table builds.
+tetraleaf-exec.workspace = true
+tetraleaf-ref.workspace = true
+tetraleaf-tables.workspace = true
 # W4: the four distributions of the Laplace gates, bit for bit.
 tetraleaf-validate.workspace = true
 
