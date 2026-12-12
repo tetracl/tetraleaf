@@ -1178,8 +1178,9 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   CH6.2, CH7.1, D8. *Machines:* locust. Leaves H7.G's
   *Needs* after CH7.5e if not merged by the night of 2026-12-16 (the plan to H9.G, decision 8). CHA.6 (one plane-wave
   traversal) is recommended before it and is not a *Need*.
-- [ ] **CH7.5f CubeCL 0.11.3 and cubek 0.3.1.** Added on 2026-11-06 (the user: "Please
-  schedule right before CH7.5e"; off the priority list), so that CH7.5e's device baselines
+- [ ] **CH7.5f CubeCL 0.11.4 and cubek 0.3.1.** Added on 2026-11-06 (the user: "Please
+  schedule right before CH7.5e"; off the priority list) as 0.11.3; 0.11.4 since 2026-12-12 (the user:
+  "=0.11.4 (Recommended)"; its one change, cubecl #2072, fixes wgpu writes on integrated GPUs), so that CH7.5e's device baselines
   are taken on the new releases. The workspace pins `cubecl` `=0.11.0`, `cubek-matmul` and
   `cubek-std` `=0.3.0` move together to `=0.11.3` and `=0.3.1` (root `CLAUDE.md`, "Working
   rules"; `run-dependency-checks` lists them as exempt, in #193). The releases fix none of
