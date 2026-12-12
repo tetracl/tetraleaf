@@ -26,16 +26,16 @@ proptest = "1"
 approx = "0.5"
 serde_json = "1"
 # Pinned exactly; only tetraleaf-kernels and spikes/ may use CubeCL (spikes/Cargo.toml repeats
-# these three pins; move them together). 0.11.0 is a release
-# (2026-10-06), the first after the pre-release 0.11.0-pre.4 that Phase 4 T2 chose on
-# 2026-10-03 because it runs f64 on CUDA, which 0.10.0 disabled; moved in Phase 5S T1s.
-# cubek-matmul and cubek-std 0.3.0 are the releases built against it (their manifests
-# ask for cubecl "0.11.0", a caret requirement, where the pre-releases pinned
-# =0.11.0-pre.4; the exact pin here selects 0.11.0). cubek-matmul needs "multi-level"
-# (the strategies of 0.2.0) or "tiled".
-cubecl = { version = "=0.11.0", default-features = false, features = ["std", "stdlib"] }
-cubek-matmul = { version = "=0.3.0", default-features = false, features = ["std", "multi-level"] }
-cubek-std = { version = "=0.3.0", default-features = false }
+# these three pins; move them together). 0.11.4 (2026-11-09) is the last 0.11 patch release
+# when Helmholtz CH7.5f moved the pin from 0.11.0 (Phase 5S T1s, the first release after the
+# pre-release 0.11.0-pre.4 that Phase 4 T2 chose on 2026-10-03 because it runs f64 on CUDA,
+# which 0.10.0 disabled); its fix of wgpu's writes on integrated GPUs (cubecl #2072) reaches
+# Metal on Apple silicon. cubek-matmul and cubek-std 0.3.1 are the patch releases built
+# against 0.11 (their manifests ask for cubecl "0.11.1", a caret requirement; the exact pin
+# here selects 0.11.4). cubek-matmul needs "multi-level" (the strategies of 0.2.0) or "tiled".
+cubecl = { version = "=0.11.4", default-features = false, features = ["std", "stdlib"] }
+cubek-matmul = { version = "=0.3.1", default-features = false, features = ["std", "multi-level"] }
+cubek-std = { version = "=0.3.1", default-features = false }
 tetraleaf-math = { path = "tetraleaf-math" }
 tetraleaf-ref = { path = "tetraleaf-ref" }
 tetraleaf-tables = { path = "tetraleaf-tables" }
