@@ -28,7 +28,11 @@
 //!    (`tetraleaf_plan::near::LeafCounts::exchange_with_boxes`), so that the plan leaves out the
 //!    work of the boxes whose subtree holds no target or no source point
 //!    (`tetraleaf_plan::empty`). Only exact zeros go: the output is the rule off's as values
-//!    (−0 and +0 equal). There is no work cut yet (Helmholtz CHA.7e2);
+//!    (−0 and +0 equal). With [`HelmholtzFmmBuilder::work_cut`] on several ranks (Helmholtz
+//!    CHA.7e2; off by default) the coarse blocks are then cut again by the modelled cost of their
+//!    work (the cost model per level and kind of the operator's levels before its tables,
+//!    [`HelmholtzOperator::planned_level_work`]), and where the cut moved blocks the plan is built
+//!    again on it; only the owners change, never a bit of the output;
 //! 5. and 6. every point to the rank that owns its leaf, routed on the plan's local leaves
 //!    (every plan of the octree has the index's local leaves, so the routes hold for the plans
 //!    built after), the leaf ranges, radii and the output order;
@@ -663,7 +667,8 @@ impl HelmholtzFmmBuilder {
     /// leaf width [`DEFAULT_C_LEAF`],
     /// the P2P kernel of [`P2pChoice::Auto`], the empty-box rule and the V, W and X pairs
     /// near pairs by the cost model (a V pair on a level of raised waves priced per box,
-    /// [`VRaisedPrice::PerBox`]).
+    /// [`VRaisedPrice::PerBox`]), and the cut by points without the work-weighted cut
+    /// ([`work_cut`](Self::work_cut), Helmholtz CHA.7e2).
     pub fn new(k: Wavenumber, degrees: Degrees) -> Self {
         Self {
             k,

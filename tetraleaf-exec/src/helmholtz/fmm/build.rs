@@ -16,6 +16,10 @@
 //!      crossovers before the plan;
 //!    - [`first_plan`](HelmholtzFmmBuilder::first_plan): the plan, once, on the index
 //!      ([`plan_on`], which the two later plans also use);
+//!    - with [`work_cut`](HelmholtzFmmBuilder::work_cut) on several ranks (Helmholtz CHA.7e2),
+//!      [`HelmholtzPlan`]'s block weights by the cost model per level and kind, the blocks cut again
+//!      (`Octree::repartition`) and, where they moved, the box counts and the plan again on the new
+//!      cut (the levels and the near rules' prices kept: agreed, the same for every cut);
 //! 4. [`routes`](HelmholtzFmmBuilder::routes): steps 5 and 6, the points to their owners, on the
 //!    plan's local leaves (before the plan until CHA.7e1);
 //! 5. [`plan_shapes`](HelmholtzFmmBuilder::plan_shapes): what the operator reads from the plan;

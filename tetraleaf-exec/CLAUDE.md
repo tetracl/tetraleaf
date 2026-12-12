@@ -112,8 +112,12 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
 
 ## Helmholtz's paths
 - `HelmholtzFmmBuilder` is the Helmholtz builder; `FmmBuilder` stays Laplace's and does not read
-  `helmholtz`. The Helmholtz FMM has no work cut, overlap, device path or table cache; its near rules,
-  empty-box rule and table store are its own.
+  `helmholtz`. The Helmholtz FMM has no overlap, device path or table cache; its near rules,
+  empty-box rule and table store are its own. Its work-weighted cut (`work_cut`, CHA.7e2) runs
+  `pipeline::cut_plan` as Laplace's with Laplace's least gain and its own weights (the cost model per
+  level and kind of `HelmholtzOperator::planned_level_work`, `cost::helmholtz::block_weights`): fixed
+  constants (`cost_model`, else the class's, agreed), never timed in a build; only the partition depends
+  on them, never a bit of the output.
 - The builder's defaults differ from the operator's own: the builder takes `HelmholtzM2l::Auto` with
   D8's waves, `HelmholtzDiagonal::Auto` with its classes at the complex-k term's ε_l
   (`DiagonalTolerance::Level`, CH5.4b2), `DegreeRule::CALIBRATED` with Yukawa's term and complex k's
@@ -229,6 +233,10 @@ module docs `helmholtz::operator` unless named):
   output reads them; the forms refitted and AVX2 a class of its own at CHA.7d3): `HelmholtzCosts`' docs;
   `check_level_counts`, `check_complex_pruning_default`. A change of a default it reads (the M2L rule, the degree
   rule, the tables per node) re-opens its constants (`tools/helmholtz/cha-7d3-runs.sh`, `cha-7d3-fit.py`).
+- The work-weighted cut (CHA.7e2; `HelmholtzFmmBuilder::work_cut`, `cost_model`, `HelmholtzFmm::recut`; the
+  model's levels before the tables `HelmholtzOperator::planned_level_work`, equal to `level_work` once built):
+  `helmholtz::fmm`, "Build"; `check_work_cut`, `tests/helmholtz/m2l_override.rs`'s
+  `the_planned_level_work_is_the_level_work_run`.
 - The multipole exchange routed by node (CHA.7b; `HelmholtzFmmBuilder::multipole_routing`, Laplace's tree and
   node, `exchange_traffic` one function with `Fmm`'s): `helmholtz::fmm`, "Build"; `check_routing`.
 - Dense, Classes, Batched (CH3.2a–c): "M2L"; `tests/helmholtz/dense.rs`, `check_tables`.
