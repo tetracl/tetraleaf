@@ -187,11 +187,41 @@ None timed (the census reads no clock; "No timed run on the M6" is kept, and no 
   only, `--min-points 1000000 --defaults-only`); the first pass's tree of W3 at 10⁶ points (c_leaf = 1 at
   kD = 200 and 500, about 20 GB of stores) not on the M6.
 
+- Test 2 holds every degree to `DegreeRule::CALIBRATED` except on raised levels with waves below 10⁻⁶. The sweep
+  found seven diagonal levels at 10⁻⁸ with a share off the form that also run p = 32 against a calibrated 29. Test
+  2's four cases include none of them. The report records this as the builder's choice (§2.4) and leaves the test
+  as written.
+
+## Results
+
+The report is `spikes/census/SPIKE_REPORT.md`, Part 2. The tables are in `spikes/census/results/final-*.md`, and the
+raw TSVs and the job log are in `fmm-archive/kathleen/runs/ch0-8b/` and `fmm-archive/m6/runs/ch0-8b/`. The runs:
+
+- Kathleen job 690859 (node-c11a-018, 1 rank × 40 threads, 27 min 40 s, every step passed): AVX-512, the unbounded
+  waves, then AVX2.
+- The M6: NEON, in two bands.
+
+What the census shows, in summary:
+
+- Under the defaults, W1's far field runs the diagonal form on every level with V pairs at kD ≥ 50 and 10⁻³–10⁻⁶,
+  and §7's low-frequency M2L is now P2P.
+- The signatures peak at 4.89 GiB.
+- The waves buffer is sized for levels whose V pairs the near rule moved to P2P: 3.1–8 GiB.
+- The diagonal form's N_φ runs from 36 to 1,000, below CH0.5's 256–2048.
+- The H leaf levels all sit at k a ≥ 3.38.
+- The degrees and held boxes equal CH8.1a's per level.
+
 ## Pending runs
 
-(filled in step 6)
+None.
 
 ## Open questions
 
-(filled when they arise; expected for the PR: question 1, §7's tables replaced by the census's; any
-proposal statement the census shows wrong, as its own question)
+For the PR, recommendations first (the report's §2.11):
+
+1. Replace proposal §7's tables with the report's §2.2: the defaults, AVX-512, one rank. The H3, H4 and H6
+   paragraphs stay as measurements, with a sentence on CH6.2a's forced setting, "(amended at CH0.8b)", and an
+   Appendix A line. Alternative: keep §7 with a pointer.
+2. Amend CH0.5's roadmap line from N_φ = 256–2048 to 64–1024. Alternative: keep the range.
+3. Add CH8.5 off the list: the waves buffer and tables only for levels with V pairs after the near rules, with Pss
+   measured before and after. Alternative: on the list in the Kathleen lane before CH8.2.
