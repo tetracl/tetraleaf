@@ -202,7 +202,7 @@ side; CH0.8b, CH0.5, H0.G, HR.G and H9 join the list; CHR.3 and CH8.1c are close
 22. The locust lane (2026-12-12): CH7.5f, CH0.5, CH7.2 (with the device operator's skeleton), CH7.3, CH7.1, CH7.4,
     CH7.5d, CH7.5e, CH7.6 and H7.G The device path (D10 signed off on 2026-12-12: the transform as a GEMM, CH0.5 a
     bounded measurement; CH7.5e, then CH7.5d, leave H7.G's *Needs* if not merged by the night of 2026-12-16)
-23. The Mac lane (2026-12-12): CH9.0a, CH0.8b, CH9.0b, CH9.1a, CH9.1c and H9.G The dipoles, the census's final pass and
+23. The Mac lane (2026-12-12): CH9.0a, CH0.8b, CH9.0b (CH9.0b1–b2; split on 2026-12-12), CH9.1a, CH9.1c and H9.G The dipoles, the census's final pass and
     the final comparison (CH9.1b is in the Kathleen lane; CH7.6 is its locust part)
 
 Off the list, in file order: CH4.6b (moved off at CH0.9 by D7, the user on #264, 2026-11-26: "Q1-3 as recommended"; it holds CHR.3's wrapper since 2026-12-12); CH4.0f (the user, 2026-11-12, on #211);
@@ -1387,7 +1387,20 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   P2P, direct sum, P2M and P2L against differences, the direct sum and Laplace's dipoles. Signed off 2026-12-12 on #338: "Q1-2 as recommended".
 - [ ] **CH9.0b The host FMM's dipoles.** *Done when:* the host FMM's dipole source type (the interface of Laplace's
   C6.4) within ε on W1 and W3 for real, complex and imaginary k; FMM3D's dipoles as a check where it meets its eps.
-  *Needs:* CH9.0a.
+  *Needs:* CH9.0a. Split on 2026-12-12 (its plan, one PR too large) into CH9.0b1 and CH9.0b2.
+- [ ] **CH9.0b1 The host FMM's dipole source type.** *Done when:* `HelmholtzFmmBuilder::sources` (Laplace's
+  `SourceType`) and `HelmholtzFmm::evaluate_sources` for real and complex moments on real, complex and imaginary k;
+  P2M, P2L and P2P add the dipole terms after the charges' by `tetraleaf-ref`'s dipole operators; against the
+  direct sum at degree 20 (the operators) and at the scenarios' degrees (the bound measured), the one-rank FMM and
+  threads bit for bit, the charges' outputs unchanged. *Needs:* CH9.0a.
+- [ ] **CH9.0b2 Dipoles on W1 and W3, and FMM3D's.** *Done when:* the harness takes dipoles
+  (`helmholtz_accuracy`, `helmholtz_fmm3d`); W1 and W3 under the library's defaults at kD 10–500 (W3 also
+  under-resolved), real, complex (Im kD 1–30) and imaginary k (κD 1–100), ε 10⁻³, 10⁻⁶ and 10⁻⁸, real and complex
+  moments; "within ε" read before the runs as the samples' relative ℓ2 errors of φ and of ∇φ against
+  `direct_sum_dipoles` at most ε, the charges' measure; FMM3D's `hfmm3d` with `dipvec` against the same sum at its
+  eps (its sign of CONVENTIONS §3.15) where it meets it. A case outside ε asks, as a question for sign-off, for a
+  dipole term of the degree rule (the smallest Δp per kind of k that brings every case within ε), before any
+  default changes. *Needs:* CH9.0b1. *Machines:* the M6 (accuracy only), Kathleen for N above the M6's memory.
 - [ ] **CH9.1 The final comparison with FMM3D.** Added on 2026-11-07 (the user: "can you
   schedule an in depth comparison with fmm3d when all optimizations are applied?"), after the
   last optimisation: H4 to H8 closed and every default signed off (D7, D8, the device
