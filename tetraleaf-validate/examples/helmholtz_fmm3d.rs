@@ -96,7 +96,8 @@ use tetraleaf_exec::helmholtz::{ChargeKind, DegreeRule, Degrees, HelmholtzM2l};
 use tetraleaf_exec::operator::P2pChoice;
 use tetraleaf_validate::bench::{cores, cpu_model, target};
 use tetraleaf_validate::helmholtz_accuracy::{
-    BUILD_PARTS, Case, Density, Oracle, Problem, Row, complex_k, run_output,
+    BUILD_PARTS, BUILD_PARTS_BEFORE_EVALUATE, Case, Density, Oracle, Problem, Row, complex_k,
+    run_output,
 };
 use tetraleaf_validate::helmholtz_fmm3d::{
     Crosscheck, Grid, Values, crosscheck, crosscheck_values, maxrss, problem_bytes, read_full,
@@ -803,16 +804,16 @@ fn main() {
             row.checksum,
             our_memory(row),
         );
+        // The parts added since Helmholtz CHA.7e2 (the cut) after the evaluations.
+        let parts: Vec<String> = row.build_parts.iter().map(|s| format!("{s:.4}")).collect();
+        let (parts, late) = parts.split_at(BUILD_PARTS_BEFORE_EVALUATE);
         build_rows.push(format!(
-            "| {token} | {:.4} | {} | {:.4} | {:.4} |",
+            "| {token} | {:.4} | {} | {:.4} | {:.4} | {} |",
             row.build,
-            row.build_parts
-                .iter()
-                .map(|s| format!("{s:.4}"))
-                .collect::<Vec<_>>()
-                .join(" | "),
+            parts.join(" | "),
             row.evaluate,
-            row.first_evaluate
+            row.first_evaluate,
+            late.join(" | "),
         ));
         for ((label, _), runs) in arguments.fmm3d.iter().zip(&fmm3d) {
             let run = match &runs[j] {
@@ -894,8 +895,9 @@ fn main() {
         );
         println!();
         println!(
-            "| ε | build | {} | evaluation | first evaluation |",
-            BUILD_PARTS.join(" | ")
+            "| ε | build | {} | evaluation | first evaluation | {} |",
+            BUILD_PARTS[..BUILD_PARTS_BEFORE_EVALUATE].join(" | "),
+            BUILD_PARTS[BUILD_PARTS_BEFORE_EVALUATE..].join(" | ")
         );
         println!("| --- |{}", " ---: |".repeat(BUILD_PARTS.len() + 3));
         for line in &build_rows {

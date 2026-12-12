@@ -7,13 +7,13 @@ Progress is logged in `docs/helmholtz/progress.md`; each task's plan is
 `docs/helmholtz/tasks/<ID>.md`; each milestone's gate report is
 `docs/helmholtz/gates/<milestone>.md`.
 
-Status (2026-12-12, CHA.7e1): **H1, H2, H3, H4, H5 and H6 closed** (`docs/helmholtz/gates/H1.md`,
+Status (2026-12-12, CHA.7e2): **H1, H2, H3, H4, H5 and H6 closed** (`docs/helmholtz/gates/H1.md`,
 2026-11-19; `gates/H2.md`, 2026-12-04; `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H5.md`,
 2026-12-08, review `docs/reviews/2026-12-08-H5.md`; `gates/H6.md`, 2026-11-12). H8 (item 21) under way: CH8.0 done as
-CH8.0a–d, CHA.7b, CHA.7c, CHA.7d1–d3 and CHA.7e1 (the counts, the plan and the work-weighted cut in
-`pipeline::cut_plan` under both builders; the Helmholtz counts before the routes; every output bit for bit `main`'s).
-Next: CHA.7e2 (the Helmholtz work-weighted cut, Kathleen and locust), CH8.1, CH8.2, H8.G; then H7 (item 22). CHA.7d4
-(Yukawa's constants) and CHA.7d5 (NEON's small diagonal levels) off the list.
+CH8.0a–d, CHA.7b, CHA.7c, CHA.7d1–d3, CHA.7e1 and CHA.7e2 (`HelmholtzFmmBuilder::work_cut`: the Helmholtz blocks cut by
+CHA.7d's model per level and kind, every output bit for bit; W1 kD = 500's busiest rank 1.8–3.4 % faster; off by default,
+signed off, decided again in CH8.2). Next: CH8.1, CH8.2, H8.G; then H7 (item 22). CHA.7d4 (Yukawa's constants) and
+CHA.7d5 (NEON's small diagonal levels) off the list.
 Eight H4 tasks stay open off the list, and so do CH4.9c, CH8.3, CH8.4, CH6.1i, CH2.3e, CH2.3g, CH2.3h, CH2.1d3d and CH2.1d3c3. The project was renamed tetraleaf on 2026-11-21. HR, H0, H7, H8
 and H9 are open; of H0, CH0.4, CH0.6 and CH0.9
 are done, of H7, CH7.5a–c, and of H8, CH8.0 (CH8.0a–d). The history of this line until H6.G is in
@@ -28,7 +28,7 @@ until CH4.9a2b in `git show 9401720:docs/helmholtz/roadmap.md`; until CH4.9b1 in
 c2ccf51:docs/helmholtz/roadmap.md`; until CH4.9b2 in `git show 2a65aa1:docs/helmholtz/roadmap.md`;
 until CH2.1a in `git show 72bcf40:docs/helmholtz/roadmap.md`; until CH2.1b in `git show
 2413c5b:docs/helmholtz/roadmap.md`; until CH2.1c in `git show b8d37fc:docs/helmholtz/roadmap.md`; until CH2.1e in `git show
-4f8027d:docs/helmholtz/roadmap.md`; until CH2.2a in `git show 49208e4:docs/helmholtz/roadmap.md`; until CH2.2b1 in `git show 63a7a4f:docs/helmholtz/roadmap.md`; until CH2.2b2 in `git show f47d676:docs/helmholtz/roadmap.md`; until CH2.2b3a in `git show 98ca266:docs/helmholtz/roadmap.md`; until CH2.2b3b in `git show 40814db:docs/helmholtz/roadmap.md`; until CH2.2c in `git show 394d928:docs/helmholtz/roadmap.md`; until CH2.3a in `git show 147fb28:docs/helmholtz/roadmap.md`; until CH2.3b in `git show 2f38ccf:docs/helmholtz/roadmap.md`; until CH2.1d2 in `git show db87412:docs/helmholtz/roadmap.md`; until CH2.1d3b in `git show 2d79dff:docs/helmholtz/roadmap.md`; until CH2.1d3c1 in `git show 81bd0c6:docs/helmholtz/roadmap.md`; until CH2.1d3c2 in `git show 78368d2:docs/helmholtz/roadmap.md`; until CH2.5 in `git show 3991d9d5:docs/helmholtz/roadmap.md`; until H2.G in `git show 719be362:docs/helmholtz/roadmap.md`; until CHA.9a1 in `git show 31163a28:docs/helmholtz/roadmap.md`; until CHA.9a2 in `git show 340c8665:docs/helmholtz/roadmap.md`; until CHA.9a3 in `git show c5331c30:docs/helmholtz/roadmap.md`; until CHA.8a in `git show f36be06c:docs/helmholtz/roadmap.md`; until CH2.3f1 in `git show 7b0c8156:docs/helmholtz/roadmap.md`; until CH5.1a in `git show 6fa469bf:docs/helmholtz/roadmap.md`; until CH5.1c1 in `git show 49ca355b:docs/helmholtz/roadmap.md`; until CH5.1c2 in `git show 1b4208ab:docs/helmholtz/roadmap.md`; until CH5.3 in `git show c4b8e7d2:docs/helmholtz/roadmap.md`; until the H5 gate in `git show 4c1d3422:docs/helmholtz/roadmap.md`; until CH5.4b2 in `git show 989f3bb1:docs/helmholtz/roadmap.md`; until the H5 gate's second run in `git show 3b4a1554:docs/helmholtz/roadmap.md`; until CHA.15 in `git show 6b26aff1:docs/helmholtz/roadmap.md`; until CHA.7a1 in `git show a158ea44:docs/helmholtz/roadmap.md`; until CHA.7a2 in `git show 5374aed2:docs/helmholtz/roadmap.md`; until CH8.0a in `git show 993fe2de:docs/helmholtz/roadmap.md`; until CH8.0b in `git show 0b4882f4:docs/helmholtz/roadmap.md`; until CH8.0c1 in `git show 65f8401e:docs/helmholtz/roadmap.md`; until CH8.0c2a in `git show 230d1943:docs/helmholtz/roadmap.md`; until CH8.0c2b in `git show 6c6dea2a:docs/helmholtz/roadmap.md`; until CH8.0c3 in `git show eeabc0d1:docs/helmholtz/roadmap.md`; until CHA.7b in `git show d7490c72:docs/helmholtz/roadmap.md`; until CH8.0d in `git show 8d80aa89:docs/helmholtz/roadmap.md`; until CHA.7c in `git show 1b8a7aac:docs/helmholtz/roadmap.md`; until CHA.7d1 in `git show 79aac917:docs/helmholtz/roadmap.md`; until CHA.7d2 in `git show dec4a6a7:docs/helmholtz/roadmap.md`; until CHA.7d3 in `git show 1bb73c10:docs/helmholtz/roadmap.md`.
+4f8027d:docs/helmholtz/roadmap.md`; until CH2.2a in `git show 49208e4:docs/helmholtz/roadmap.md`; until CH2.2b1 in `git show 63a7a4f:docs/helmholtz/roadmap.md`; until CH2.2b2 in `git show f47d676:docs/helmholtz/roadmap.md`; until CH2.2b3a in `git show 98ca266:docs/helmholtz/roadmap.md`; until CH2.2b3b in `git show 40814db:docs/helmholtz/roadmap.md`; until CH2.2c in `git show 394d928:docs/helmholtz/roadmap.md`; until CH2.3a in `git show 147fb28:docs/helmholtz/roadmap.md`; until CH2.3b in `git show 2f38ccf:docs/helmholtz/roadmap.md`; until CH2.1d2 in `git show db87412:docs/helmholtz/roadmap.md`; until CH2.1d3b in `git show 2d79dff:docs/helmholtz/roadmap.md`; until CH2.1d3c1 in `git show 81bd0c6:docs/helmholtz/roadmap.md`; until CH2.1d3c2 in `git show 78368d2:docs/helmholtz/roadmap.md`; until CH2.5 in `git show 3991d9d5:docs/helmholtz/roadmap.md`; until H2.G in `git show 719be362:docs/helmholtz/roadmap.md`; until CHA.9a1 in `git show 31163a28:docs/helmholtz/roadmap.md`; until CHA.9a2 in `git show 340c8665:docs/helmholtz/roadmap.md`; until CHA.9a3 in `git show c5331c30:docs/helmholtz/roadmap.md`; until CHA.8a in `git show f36be06c:docs/helmholtz/roadmap.md`; until CH2.3f1 in `git show 7b0c8156:docs/helmholtz/roadmap.md`; until CH5.1a in `git show 6fa469bf:docs/helmholtz/roadmap.md`; until CH5.1c1 in `git show 49ca355b:docs/helmholtz/roadmap.md`; until CH5.1c2 in `git show 1b4208ab:docs/helmholtz/roadmap.md`; until CH5.3 in `git show c4b8e7d2:docs/helmholtz/roadmap.md`; until the H5 gate in `git show 4c1d3422:docs/helmholtz/roadmap.md`; until CH5.4b2 in `git show 989f3bb1:docs/helmholtz/roadmap.md`; until the H5 gate's second run in `git show 3b4a1554:docs/helmholtz/roadmap.md`; until CHA.15 in `git show 6b26aff1:docs/helmholtz/roadmap.md`; until CHA.7a1 in `git show a158ea44:docs/helmholtz/roadmap.md`; until CHA.7a2 in `git show 5374aed2:docs/helmholtz/roadmap.md`; until CH8.0a in `git show 993fe2de:docs/helmholtz/roadmap.md`; until CH8.0b in `git show 0b4882f4:docs/helmholtz/roadmap.md`; until CH8.0c1 in `git show 65f8401e:docs/helmholtz/roadmap.md`; until CH8.0c2a in `git show 230d1943:docs/helmholtz/roadmap.md`; until CH8.0c2b in `git show 6c6dea2a:docs/helmholtz/roadmap.md`; until CH8.0c3 in `git show eeabc0d1:docs/helmholtz/roadmap.md`; until CHA.7b in `git show d7490c72:docs/helmholtz/roadmap.md`; until CH8.0d in `git show 8d80aa89:docs/helmholtz/roadmap.md`; until CHA.7c in `git show 1b8a7aac:docs/helmholtz/roadmap.md`; until CHA.7d1 in `git show 79aac917:docs/helmholtz/roadmap.md`; until CHA.7d2 in `git show dec4a6a7:docs/helmholtz/roadmap.md`; until CHA.7d3 in `git show 1bb73c10:docs/helmholtz/roadmap.md`; until CHA.7e1 in `git show 37f6bcda:docs/helmholtz/roadmap.md`.
 
 ## How `/next-task` reads this file
 
@@ -1234,9 +1234,14 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
 - [ ] **CH8.1 Byte cap for the replicated top; exchange of the high-frequency levels.**
   *Done when:* bit for bit the one-rank output on P ranks; memory per rank and per node
   bounded. *Needs:* CH4.4, CHA.7b, CHA.7c, CHA.7d1, CHA.7d2, CHA.7e1, CHA.7e2 (not CHA.7f; split on 2026-12-10; CHA.7d split on 2026-12-11; CHA.7e on 2026-12-11). *Machines:* Kathleen.
+  Also (CHA.7e2, its report §4): the work-weighted cut's weights leave out the `Global` boxes' rows and M2L's per-call
+  term; boxes the byte cap moves out of the replicated top become block work the weights must hold; the memory bound
+  checked with `work_cut` on; the replans after the cut (V after the plan, Yukawa's Chosen) are not reweighed.
 - [ ] **CH8.2 Kathleen scaling at kD of a few hundred.** *Done when:* efficiency and memory
   reported as in Phase 5S, at most 4 nodes per job. *Needs:* CH8.1. *Machines:* Kathleen. Also (CHA.7b): the exchanges'
-  traffic reported (`HelmholtzFmm::exchange_traffic`), with a harness `--routing` to set the multipole routing.
+  traffic reported (`HelmholtzFmm::exchange_traffic`), with a harness `--routing` to set the multipole routing. Also
+  (CHA.7e2, its question 2, signed off 2026-12-12: "Q1 and Q2 as recommended"): `work_cut` off and on at 2–4 nodes on W1 and a nonuniform workload (W3), and its default
+  decided again there by CHA.7e2's reading (the busiest rank's measured compute at least 2 % lower on every class).
 - [ ] **CH8.3 The translations above level 2.** Added at CH8.0c3 (its report §5), off the priority list and not in
   H8.G's *Needs*. At kD = 1000 on W1 the defaults hold 151 MB a rank on level 1: the octant y-blocks of degree
   max(q₁, p₂) = 241 for the M2M from level 2 into level 1 (degree 0, no V list) and the L2L back. *Done when:* the
@@ -1448,7 +1453,7 @@ item is removed only where the task names it.
   M2L modelled 1.21 of the measured, kD ≤ 200's 1.5–1.6. *Done when:* the term fitted (CHA.7d3's `diagonal_cache`, with the
   case weights compared) and verified held out on W1 at kD where the levels cross it, or the deviation kept and stated.
   *Needs:* CHA.7d3. *Machines:* locust.
-- [ ] **CHA.7e The work-weighted cut in the Helmholtz build.** Split from CHA.7 on 2026-12-10. The steps of
+- [x] **CHA.7e The work-weighted cut in the Helmholtz build.** Split from CHA.7 on 2026-12-10. The steps of
   `FmmBuilder::build` that both builders run (the counts before the points move, the plan, the second cut and its
   plan, the routing by node) in `pipeline`, behind a crate-private trait the two builders implement; the Helmholtz
   build's counts taken before the routes (`cost::leaf_point_counts`), its plan rules on the cut's octree,
@@ -1462,12 +1467,10 @@ item is removed only where the task names it.
   the trait `CutPlan`) under both builders; the Helmholtz counts by key before the routes, the routes after the plan;
   Laplace and Helmholtz bit for bit `main`'s and one rank's, no D9 runs (the user: "No D9 runs (Recommended)"). Record
   `docs/helmholtz/tasks/CHA.7e1.md`.
-- [ ] **CHA.7e2 `HelmholtzFmmBuilder::work_cut` with CHA.7d's model.** The block weights per level and kind (the level
-  costs from the unbuilt operator's `planned_m2l` and the class's `HelmholtzCosts`, agreed), `Octree::repartition` with
-  Laplace's least gain, the plan and its rules on the recut octree; `HelmholtzFmm::work_cut`, `recut`. *Done when:* every
-  Helmholtz output bit for bit the one-rank FMM's at 1–4 ranks (CI) and invariant at 80 against 40, 20, 10 ranks on
-  Kathleen; the busiest rank's modelled and measured compute against the cut by points (W1, kD = 500); a default
-  proposed; what CH8.1 still has to add listed. *Needs:* CHA.7e1. *Machines:* Kathleen, locust. *Sign-off:* the default.
+- [x] **CHA.7e2 `HelmholtzFmmBuilder::work_cut` with CHA.7d's model.** Report `tetraleaf-validate/results/helmholtz-cha-7e2.md`;
+  record `docs/helmholtz/tasks/CHA.7e2.md`. Weights by the model of `planned_level_work`; bit for bit at 1–6 ranks and 80 against
+  40, 20, 10 (W1 kD = 500); busiest rank's compute −2.4 % AVX-512, −3.4 % AVX2 (2 × 40), −1.8 % NEON (72 × 1); default off
+  by the plan's reading. *Sign-off:* signed off 2026-12-12: "Q1 and Q2 as recommended" (PR #332: off; decided again in CH8.2).
 - [ ] **CHA.7f The level tolerance once.** Split from CHA.7 on 2026-12-10. Review 2026-12-08, L12: ε_l computed once
   (`Degrees::resolve_with` returns it with the degrees) and handed to the operator in one setter, in place of
   `degree_for`'s and `operator::term_tolerance`'s two derivations, every output bit for bit. *Needs:* none. Not a *Need*

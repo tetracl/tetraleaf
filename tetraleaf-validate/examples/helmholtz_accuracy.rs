@@ -289,7 +289,8 @@
 //!
 //! A last table "Build" (Helmholtz CH4.0h) has a row per run with the build's seconds and
 //! its parts (`Row::build_parts`, in the order of `BUILD_PARTS`, each the slowest rank's;
-//! the operator's tables by part within "operator"), the evaluation and the checksum.
+//! the operator's tables by part within "operator"), the evaluation and the checksum, then the parts
+//! added since (the work-weighted cut's "cut", Helmholtz CHA.7e2).
 //!
 //! `--node-memory ms` (Helmholtz CH8.0d; Linux, `Case::node_memory`): every rank samples its
 //! proportional set size (`Pss`) every ms milliseconds from before the build to after the last
@@ -317,7 +318,12 @@
 //! barriers, its max over mean, the model's largest deviation from a rank's net compute, the model
 //! over the measured summed over the ranks and the model's max over mean; a table "Work model per
 //! rank" has per rank the net compute, the model's, the barriers and per kind the model's seconds
-//! over the measured.
+//! over the measured. Since Helmholtz CHA.7e2 "Work model" ends with the cut: `off`, `on` (the
+//! work-weighted cut ran and kept the cut by points) or `recut` (it moved blocks).
+//!
+//! `--work-cut off|on` (Helmholtz CHA.7e2, `Case::work_cut`, `HelmholtzFmmBuilder::work_cut`): the
+//! work-weighted cut, off by default (the library's); the build's part "cut" (last of the build
+//! table's parts) is its time.
 //!
 //! `--table-store MB` (Helmholtz CH2.2a) builds every run's RCR tables (since CH2.2b2 also the
 //! diagonal form's, and since CH2.2b3a the exponential M2L's and the matrices of Dense, Classes
@@ -374,8 +380,8 @@ use tetraleaf_tables::helmholtz::plane_wave::Precision;
 use tetraleaf_tables::helmholtz::plane_wave::quadrature::{RHO_MAX, domain_of};
 use tetraleaf_validate::bench::{cores, cpu_model, target};
 use tetraleaf_validate::helmholtz_accuracy::{
-    BUILD_PARTS, Case, Density, FORM_COSTS, Oracle, Problem, RCR_COSTS, Row, complex_k, run,
-    sweep_crossovers,
+    BUILD_PARTS, BUILD_PARTS_BEFORE_EVALUATE, Case, Density, FORM_COSTS, Oracle, Problem,
+    RCR_COSTS, Row, complex_k, run, sweep_crossovers,
 };
 use tetraleaf_validate::helmholtz_workloads::Workload;
 use tetraleaf_validate::scaling::resident_memory;
@@ -450,6 +456,8 @@ struct Arguments {
     levels: bool,
     /// `--work` (Helmholtz CHA.7d1): the tables "Work per level and kind" and "Work model".
     work: bool,
+    /// `--work-cut off|on` (Helmholtz CHA.7e2): the work-weighted cut, off by default.
+    work_cut: bool,
     evaluations: usize,
 }
 
@@ -529,7 +537,7 @@ fn arguments() -> Arguments {
              [--diagonal-build direct|interpolated,…] [--phi-step product|rustfft,…] \
              [--term on|off,…] [--block auto|w,…] [--empty-boxes on|off,…] [--near-v off|cost|n|inf,…] [--near-wx off|cost|n|inf,…] \
              [--v-after-plan off|taken|all,…] [--leaf-size auto|n,…] [--c-leaf auto|c,…] [--levels] [--work] \
-             [--evaluations n] [--table-store MB] [--pruning off|default|θ,…] [--node-memory ms]; \
+             [--work-cut off|on] [--evaluations n] [--table-store MB] [--pruning off|default|θ,…] [--node-memory ms]; \
              got {args:?}"
         );
         std::process::exit(2);
@@ -557,6 +565,7 @@ fn arguments() -> Arguments {
         diagonal_tables_by_leader: false,
         node_memory: None,
         node_tables: NodeTables::PerRank,
+        work_cut: false,
         plane_wave_budget: None,
         block_budget: None,
         reaches: vec![None],
@@ -738,6 +747,13 @@ fn arguments() -> Arguments {
                         _ => None,
                     }
                     .map(|by_leader| parsed.diagonal_tables_by_leader = by_leader)
+                    .is_some(),
+                    "--work-cut" => match value.as_str() {
+                        "on" => Some(true),
+                        "off" => Some(false),
+                        _ => None,
+                    }
+                    .map(|on| parsed.work_cut = on)
                     .is_some(),
                     "--node-tables" => match value.as_str() {
                         "auto" => Some(NodeTables::Auto),
@@ -1503,6 +1519,7 @@ fn main() {
             case.dense_budget = arguments.dense_budget;
             case.dense_node_budget = arguments.dense_node_budget;
             case.node_tables = arguments.node_tables;
+            case.work_cut = arguments.work_cut;
             case.diagonal_budget = arguments.diagonal_budget;
             case.signatures_per_rank = arguments.signatures_per_rank;
             case.diagonal_tables_by_leader = arguments.diagonal_tables_by_leader;
@@ -1986,11 +2003,14 @@ fn main() {
             };
             // The row of the table "Build" (Helmholtz CH4.0h): the build by part.
             let build_line = |row: &Row| -> String {
+                // The parts after "load" (the cut, Helmholtz CHA.7e2) come after the checksum, so
+                // that the earlier columns keep their places.
                 let parts: Vec<String> =
                     row.build_parts.iter().map(|s| format!("{s:.3}")).collect();
+                let (parts, late) = parts.split_at(BUILD_PARTS_BEFORE_EVALUATE);
                 format!(
                     "| {} | {} | {kd_string} | {degrees_name} | {}{}{} | {} × {} | {:.3} | {} \
-                     | {:.3} | {:016x} |",
+                     | {:.3} | {:016x} | {} |",
                     workload.name(),
                     problem.len(),
                     setting_name(row),
@@ -2002,6 +2022,7 @@ fn main() {
                     parts.join(" | "),
                     row.evaluate,
                     row.checksum,
+                    late.join(" | "),
                 )
             };
             // The row of the table "Node memory" (Helmholtz CH8.0d): the node's summed
@@ -2156,7 +2177,7 @@ fn main() {
                 format!(
                     "| {} | {} | {kd_string} | {degrees_name} | {}{}{} | {} × {} | {max:.6} | {min:.6} \
                      | {mean:.6} | {:.4} | {:.4} | {:.4} | {:.4} | {:.4} | {:.3} | {:016x} \
-                     | {:.6} | {:.4} | {:.4} | {:.4} | {:.4} |",
+                     | {:.6} | {:.4} | {:.4} | {:.4} | {:.4} | {} |",
                     workload.name(),
                     problem.len(),
                     setting_name(row),
@@ -2176,6 +2197,11 @@ fn main() {
                     model.error_max(),
                     model.ratio(),
                     model.modelled_imbalance(),
+                    match row.cut {
+                        (false, _) => "off",
+                        (true, false) => "on",
+                        (true, true) => "recut",
+                    },
                 )
             };
             // `--work`: the rows of the table "Work model per rank" (Helmholtz CHA.7d2): per rank
@@ -3019,12 +3045,14 @@ fn main() {
         println!();
         println!(
             "| Workload | N | kD | degrees | M2L | ranks × threads | build s | {} s | evaluate s \
-             | checksum |",
-            BUILD_PARTS.join(" s | ")
+             | checksum | {} s |",
+            BUILD_PARTS[..BUILD_PARTS_BEFORE_EVALUATE].join(" s | "),
+            BUILD_PARTS[BUILD_PARTS_BEFORE_EVALUATE..].join(" s | ")
         );
         println!(
-            "| --- | ---: | --- | --- | --- | --- | ---: | {}---: | --- |",
-            "---: | ".repeat(BUILD_PARTS.len())
+            "| --- | ---: | --- | --- | --- | --- | ---: | {}---: | --- | {}",
+            "---: | ".repeat(BUILD_PARTS_BEFORE_EVALUATE),
+            vec!["---: |"; BUILD_PARTS.len() - BUILD_PARTS_BEFORE_EVALUATE].join(" ")
         );
         for line in &build_rows {
             println!("{line}");
@@ -3071,11 +3099,11 @@ fn main() {
                  | compute mean s | measured max / mean | deviation, pairs | modelled max / mean, pairs \
                  | deviation, boxes | modelled max / mean, boxes | evaluate s | checksum \
                  | net max s | net max / mean | deviation, model | modelled / measured, model \
-                 | modelled max / mean, model |"
+                 | modelled max / mean, model | cut |"
             );
             println!(
                 "| --- | ---: | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: \
-                 | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: |"
+                 | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | --- |"
             );
             for line in &work_model_rows {
                 println!("{line}");

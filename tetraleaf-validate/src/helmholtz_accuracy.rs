@@ -301,6 +301,10 @@ pub struct Case {
     /// [`NodeTables::Auto`] in [`Case::defaults`] (Helmholtz CH8.0d: per node where a node holds more
     /// than one rank).
     pub node_tables: NodeTables,
+    /// Whether the build cuts the blocks again by their modelled work
+    /// (`HelmholtzFmmBuilder::work_cut`; Helmholtz CHA.7e2): off in both constructors (the
+    /// library's default).
+    pub work_cut: bool,
     /// The bytes per node of the diagonal form's scratch (`HelmholtzFmmBuilder::diagonal_budget`;
     /// `None` the library's `DEFAULT_SIGNATURE_NODE_BUDGET`, in both constructors; Helmholtz
     /// CH8.0c1).
@@ -399,6 +403,7 @@ impl Case {
             pruning: Some(Pruning::Off),
             dense_node_budget: None,
             node_tables: NodeTables::PerRank,
+            work_cut: false,
             diagonal_budget: None,
             signatures_per_rank: false,
             diagonal_tables_by_leader: false,
@@ -1225,6 +1230,9 @@ pub struct Row {
     /// Where the matrix M2L families' tables lived (`HelmholtzFmm::node_tables`; Helmholtz CH8.0b):
     /// the resolved setting, never [`NodeTables::Auto`] (Helmholtz CH8.0d).
     pub node_tables: NodeTables,
+    /// Whether the build ran the work-weighted cut and whether it moved blocks
+    /// (`HelmholtzFmm::work_cut`, `HelmholtzFmm::recut`; Helmholtz CHA.7e2).
+    pub cut: (bool, bool),
     /// The dense, class and batched tables' bytes that a rank allocated, the largest rank's
     /// (`HelmholtzOperator::matrix_bytes_on_rank`; Helmholtz CH8.0b): under
     /// [`NodeTables::PerNode`] a node leader's copy.
@@ -1491,8 +1499,9 @@ impl Row {
 }
 
 /// The parts of [`Row::build_parts`]: the builder's steps (`HelmholtzBuildTimings`), then the
-/// operator's tables by part (`TableTimings`, within "operator").
-pub const BUILD_PARTS: [&str; 16] = [
+/// operator's tables by part (`TableTimings`, within "operator"); the work-weighted cut's last
+/// (Helmholtz CHA.7e2), so that the earlier columns keep their places.
+pub const BUILD_PARTS: [&str; 17] = [
     "settings",
     "domain",
     "octree",
@@ -1509,7 +1518,13 @@ pub const BUILD_PARTS: [&str; 16] = [
     "replan",
     "evaluator",
     "load",
+    "cut",
 ];
+
+/// The parts of [`BUILD_PARTS`] that the examples' tables "Build" print before their evaluation
+/// columns, as before Helmholtz CHA.7e2; the later parts (the cut) follow those columns, so that the
+/// earlier columns keep their places.
+pub const BUILD_PARTS_BEFORE_EVALUATE: usize = 16;
 
 /// The slowest rank's `seconds`.
 fn slowest<C: CommunicatorCollectives>(seconds: f64, comm: &C) -> f64 {
@@ -1791,6 +1806,7 @@ pub fn run_output<C: CommunicatorCollectives>(
         .m2l(case.m2l)
         .dense_budget(case.dense_budget)
         .node_tables(case.node_tables)
+        .work_cut(case.work_cut)
         .signatures_per_rank(case.signatures_per_rank)
         .diagonal_tables_by_leader(case.diagonal_tables_by_leader)
         .auto_plane_wave(case.auto_plane_wave)
@@ -1896,6 +1912,7 @@ pub fn run_output<C: CommunicatorCollectives>(
         timings.replan,
         timings.evaluator,
         timings.load,
+        timings.cut,
     ]
     .map(|d| d.as_secs_f64());
     let mut build_parts = [0.0f64; BUILD_PARTS.len()];
@@ -2288,6 +2305,7 @@ pub fn run_output<C: CommunicatorCollectives>(
         regimes: fmm.regimes(),
         diagonal_damping: fmm.operator().diagonal_damping(),
         node_tables: fmm.node_tables(),
+        cut: (fmm.work_cut(), fmm.recut()),
         matrix_bytes_on_rank: {
             let local = fmm.operator().matrix_bytes_on_rank() as u64;
             let mut largest = 0u64;

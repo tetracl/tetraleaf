@@ -6,7 +6,8 @@
 //! degree as run), its classes off (all, or some), a degree with the setting's M2L (the operator
 //! given that degree), and a degree with RCR; the M2L left out (Helmholtz CH2.3f1: the level's
 //! tables as under RCR); the overrides refused. The FMM with overrides is
-//! tested in `tests/helmholtz_m2l.rs` (`check_m2l_override`, `check_m2l_off`).
+//! tested in `tests/helmholtz_m2l.rs` (`check_m2l_override`, `check_m2l_off`). The cost model's
+//! levels before the tables (`planned_level_work`, Helmholtz CHA.7e2) under the same settings.
 
 use tetraleaf_exec::geometry::{Domain, radius};
 use tetraleaf_exec::helmholtz::{
@@ -14,6 +15,7 @@ use tetraleaf_exec::helmholtz::{
     M2lOverride, OverrideError, OverrideM2l, Wavenumber, degree,
 };
 use tetraleaf_octree::PhysicalBox;
+use tetraleaf_tables::helmholtz::DEFAULT_BLOCK_BUDGET;
 use tetraleaf_tables::helmholtz::batched::BatchedM2l;
 
 const LEVELS: usize = 5;
@@ -345,4 +347,83 @@ fn the_overrides_refused() {
         operator(k, &degrees(&k, 1e-4), 1e-4, vec![o(0, OverrideM2l::Rcr)])
     });
     assert!(refused.is_err(), "the operator panics on a refused list");
+}
+
+/// The cost model's levels before the tables (Helmholtz CHA.7e2): `planned_level_work` of an
+/// unbuilt operator is `level_work` once its tables are built, by level calls and by pair bodies,
+/// field for field (the degrees as run, the M2L with its waves or the diagonal form's share, the
+/// skips), at 10⁻⁴, 10⁻⁷ and 10⁻⁸ under Auto with the time rule, without and with each level's
+/// override (RCR, left out, every class off), and on complex k with the coarse levels pruned. Some
+/// level runs the waves, the form and RCR, and some skips its M2L.
+#[test]
+fn the_planned_level_work_is_the_level_work_run() {
+    use tetraleaf_exec::fmm::OperatorKind;
+    use tetraleaf_exec::helmholtz::LevelM2l;
+    let unbuilt = |k: Wavenumber, p: &[usize], epsilon: f64, overrides, pruned| {
+        let densities = Densities::new(k.kind(), ChargeKind::Complex, 1);
+        HelmholtzOperator::<f64>::unbuilt(
+            k,
+            densities,
+            &domain(),
+            p,
+            false,
+            64,
+            DEFAULT_BLOCK_BUDGET,
+        )
+        .unwrap()
+        .with_plane_wave_tolerance(Some(epsilon))
+        .with_m2l_plane_wave_min_degree(Some(0))
+        .with_m2l(HelmholtzM2l::Auto, 1 << 30)
+        .with_diagonal_costs(Some(FREE))
+        .with_diagonal(HelmholtzDiagonal::Auto)
+        .with_m2l_overrides(overrides)
+        .with_pruned_levels(pruned)
+    };
+    let (mut waves, mut form, mut rotation, mut skipped) = (0, 0, 0, 0);
+    for k in [
+        Wavenumber::new(40.0, 0.0).unwrap(),
+        Wavenumber::new(40.0, 8.0).unwrap(),
+    ] {
+        let pruned = if k.im() > 0.0 { 3 } else { 0 };
+        for epsilon in [1e-4, 1e-7, 1e-8] {
+            let p = degrees(&k, epsilon);
+            let mut cases = vec![(String::from("setting"), Vec::new())];
+            for l in 2..LEVELS {
+                for m2l in [
+                    OverrideM2l::Rcr,
+                    OverrideM2l::Off,
+                    OverrideM2l::RcrClasses((0..34).collect()),
+                ] {
+                    cases.push((
+                        format!("level {l} {m2l:?}"),
+                        vec![M2lOverride {
+                            level: l,
+                            degree: None,
+                            m2l,
+                        }],
+                    ));
+                }
+            }
+            for (name, overrides) in cases {
+                let what = format!("k {k:?}, ε {epsilon:e}, {name}");
+                let op = unbuilt(k, &p, epsilon, overrides, pruned);
+                let planned = [false, true].map(|pairs| op.planned_level_work(pairs));
+                let op = op.build_tables();
+                let run = [false, true].map(|pairs| op.level_work(pairs));
+                assert_eq!(planned, run, "{what}");
+                assert_eq!(op.planned_level_work(false), run[0], "{what}, built");
+                for level in &run[0][2..] {
+                    match level.m2l {
+                        LevelM2l::PlaneWave { .. } => waves += 1,
+                        LevelM2l::Diagonal { .. } => form += 1,
+                        LevelM2l::Rotation => rotation += 1,
+                        _ => {}
+                    }
+                    skipped += usize::from(level.skipped[OperatorKind::M2l as usize]);
+                }
+            }
+        }
+    }
+    println!("levels: waves {waves}, form {form}, RCR {rotation}, M2L skipped {skipped}");
+    assert!(waves > 0 && form > 0 && rotation > 0 && skipped > 0);
 }
