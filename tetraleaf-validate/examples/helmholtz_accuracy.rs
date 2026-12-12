@@ -325,6 +325,18 @@
 //! work-weighted cut, off by default (the library's); the build's part "cut" (last of the build
 //! table's parts) is its time.
 //!
+//! `--top` (Helmholtz CH8.1a; `Row::rank_memory`, `HelmholtzFmm::level_memory`; proposal §6.6): a
+//! table "Top and stores per level", a row per run and level, in MiB of f64: a multipole's values,
+//! the most boxes a rank holds, the replicated top's boxes and its all-gather buffer (the same on
+//! every rank), the largest rank's slots the gather writes, multipole and local stores and
+//! multipoles received per evaluation (the multipole exchange's, the reduction's and the top's
+//! slots), the largest node's stores (summed over its ranks), and on a level with the diagonal form
+//! a source signature's values over a multipole's and the largest rank's received boxes as
+//! signatures; then a table "Top and stores per rank and node", a row per run: the nodes, the most
+//! ranks on one, the top's boxes, the top (buffer and slots) and the stores per rank and per node
+//! (each the largest), the top over the stores per node, and with `--node-memory` the node's peak
+//! `Pss` and the top over it.
+//!
 //! `--table-store MB` (Helmholtz CH2.2a) builds every run's RCR tables (since CH2.2b2 also the
 //! diagonal form's, and since CH2.2b3a the exponential M2L's and the matrices of Dense, Classes
 //! and Batched) in one store of MB megabytes per rank and precision (`Case::table_store`,
@@ -369,7 +381,7 @@ use tetraleaf_exec::cost::M2lUnit;
 use tetraleaf_exec::fmm::OperatorKind;
 use tetraleaf_exec::helmholtz::{
     ChargeKind, DEFAULT_DENSE_BUDGET, DIAGONAL_AUTO_MIN_KA, DegreeRule, Degrees, DiagonalCosts,
-    HelmholtzDiagonal, HelmholtzM2l, HelmholtzPhiStep, NodeTables, PlaneWavePrecision,
+    HelmholtzDiagonal, HelmholtzM2l, HelmholtzPhiStep, LevelMemory, NodeTables, PlaneWavePrecision,
     PlaneWaveRaise, PlaneWaveSplit, Pruning, RUSTFFT_VERSION, RcrSplit, TableStores, TransferBuild,
     VAfterPlan, VNear, VRaisedPrice, Wavenumber, WxNear, YukawaVPrice, rustfft_cpu_features,
     s7_degree, v_costs, wx_costs,
@@ -381,7 +393,7 @@ use tetraleaf_tables::helmholtz::plane_wave::quadrature::{RHO_MAX, domain_of};
 use tetraleaf_validate::bench::{cores, cpu_model, target};
 use tetraleaf_validate::helmholtz_accuracy::{
     BUILD_PARTS, BUILD_PARTS_BEFORE_EVALUATE, Case, Density, FORM_COSTS, Oracle, Problem,
-    RCR_COSTS, Row, complex_k, run, sweep_crossovers,
+    RCR_COSTS, RankMemory, Row, complex_k, run, sweep_crossovers,
 };
 use tetraleaf_validate::helmholtz_workloads::Workload;
 use tetraleaf_validate::scaling::resident_memory;
@@ -459,6 +471,9 @@ struct Arguments {
     /// `--work-cut off|on` (Helmholtz CHA.7e2): the work-weighted cut, off by default.
     work_cut: bool,
     evaluations: usize,
+    /// `--top` (Helmholtz CH8.1a): the tables "Top and stores per level" and "Top and stores per
+    /// rank and node".
+    top: bool,
 }
 
 /// One entry of `--m2l`.
@@ -593,6 +608,7 @@ fn arguments() -> Arguments {
         degree_rule: None,
         levels: false,
         work: false,
+        top: false,
         evaluations: 1,
     };
     let mut rest = args.as_slice();
@@ -609,6 +625,10 @@ fn arguments() -> Arguments {
             }
             [flag, tail @ ..] if flag == "--work" => {
                 parsed.work = true;
+                tail
+            }
+            [flag, tail @ ..] if flag == "--top" => {
+                parsed.top = true;
                 tail
             }
             [flag, value, tail @ ..] => {
@@ -1482,6 +1502,8 @@ fn main() {
     let mut work_rows: Vec<String> = Vec::new();
     let mut work_model_rows: Vec<String> = Vec::new();
     let mut work_rank_rows: Vec<String> = Vec::new();
+    let mut top_level_rows: Vec<String> = Vec::new();
+    let mut top_rows: Vec<String> = Vec::new();
     let mut table_rows: Vec<String> = Vec::new();
     let mut prune_rows: Vec<String> = Vec::new();
     // Whether `--pruning` was named (Helmholtz CH2.3c): the table "Pruning".
@@ -2023,6 +2045,105 @@ fn main() {
                     row.evaluate,
                     row.checksum,
                     late.join(" | "),
+                )
+            };
+            // `--top` (Helmholtz CH8.1a): the rows of the table "Top and stores per level", one per
+            // level, in MiB of f64 values: the replicated top's boxes and its all-gather buffer (the
+            // same on every rank), the largest rank's written slots, stores and multipoles received
+            // (the exchange, the reduction and the top), the largest node's stores, and on a level
+            // with the diagonal form a signature's values over a multipole's and the largest rank's
+            // received boxes as signatures.
+            let mib = |values: usize| format!("{:.2}", (values * 8) as f64 / (1u64 << 20) as f64);
+            let cut_name = |row: &Row| match row.cut {
+                (false, _) => "off",
+                (true, false) => "on",
+                (true, true) => "recut",
+            };
+            let top_level_lines = |row: &Row| -> Vec<String> {
+                let nlevels = row.rank_memory.first().map_or(0, |r| r.levels.len());
+                (0..nlevels)
+                    .map(|l| {
+                        let first = row.rank_memory[0].levels[l];
+                        let level = |f: fn(&LevelMemory) -> usize| {
+                            row.largest_rank(|r| r.levels.get(l).map_or(0, f))
+                        };
+                        let (ratio, signatures) = match first.signature_values {
+                            Some(values) => (
+                                format!("{:.2}", values as f64 / first.multipole_size.max(1) as f64),
+                                mib(row.largest_rank(|r| r.signatures_received(l).unwrap_or(0))),
+                            ),
+                            None => ("–".to_string(), "–".to_string()),
+                        };
+                        format!(
+                            "| {} | {} | {kd_string} | {degrees_name} | {}{}{} | {} × {} | {} | {l} \
+                             | {} | {} | {} | {} | {} | {} | {} | {} | {} | {ratio} | {signatures} \
+                             | {:016x} |",
+                            workload.name(),
+                            problem.len(),
+                            setting_name(row),
+                            empty_suffix(row),
+                            leaf_suffix(row, named),
+                            row.ranks,
+                            row.threads,
+                            cut_name(row),
+                            first.multipole_size,
+                            level(|m| m.held),
+                            first.top_boxes,
+                            mib(first.top_boxes * first.multipole_size),
+                            mib(level(|m| m.top_written)),
+                            mib(level(|m| m.multipoles)),
+                            mib(level(|m| m.locals)),
+                            mib(row.largest_node(|r| {
+                                r.levels.get(l).map_or(0, |m| m.multipoles + m.locals)
+                            })),
+                            mib(row.largest_rank(|r| r.multipoles_received(l))),
+                            row.checksum,
+                        )
+                    })
+                    .collect()
+            };
+            // `--top`: the row of the table "Top and stores per rank and node": the replicated top
+            // (all-gather buffer plus written slots) and the stores, per rank and per node, against
+            // the resident memory per node where sampled (`--node-memory`).
+            let top_line = |row: &Row| -> String {
+                let mut nodes: Vec<usize> = row.rank_memory.iter().map(|r| r.node).collect();
+                nodes.sort_unstable();
+                nodes.dedup();
+                let per_node = nodes
+                    .iter()
+                    .map(|&n| row.rank_memory.iter().filter(|r| r.node == n).count())
+                    .max()
+                    .unwrap_or(0);
+                let top_boxes: usize = row
+                    .rank_memory
+                    .first()
+                    .map_or(0, |r| r.levels.iter().map(|m| m.top_boxes).sum());
+                let node_top = row.largest_node(RankMemory::top);
+                let node_stores = row.largest_node(RankMemory::stores);
+                let pss = row.node_memory.as_ref().map(|m| m.pss[1]);
+                format!(
+                    "| {} | {} | {kd_string} | {degrees_name} | {}{}{} | {} × {} | {} | {} | {per_node} \
+                     | {top_boxes} | {} | {} | {} | {} | {} | {} | {} | {} | {:016x} |",
+                    workload.name(),
+                    problem.len(),
+                    setting_name(row),
+                    empty_suffix(row),
+                    leaf_suffix(row, named),
+                    row.ranks,
+                    row.threads,
+                    cut_name(row),
+                    nodes.len(),
+                    mib(row.largest_rank(RankMemory::top)),
+                    mib(node_top),
+                    mib(row.largest_rank(RankMemory::stores)),
+                    mib(node_stores),
+                    format!("{:.3}", node_top as f64 / node_stores.max(1) as f64),
+                    pss.map_or("–".to_string(), |b| format!("{:.3}", b as f64 / 1e9)),
+                    pss.map_or("–".to_string(), |b| {
+                        format!("{:.4}", (node_top * 8) as f64 / b.max(1) as f64)
+                    }),
+                    format!("{:.3}", row.evaluate),
+                    row.checksum,
                 )
             };
             // The row of the table "Node memory" (Helmholtz CH8.0d): the node's summed
@@ -2733,6 +2854,10 @@ fn main() {
                                                 leaf_rows.push(leaves_line(&row));
                                                 build_rows.push(build_line(&row));
                                                 node_memory_rows.extend(node_memory_line(&row));
+                                                if arguments.top {
+                                                    top_level_rows.extend(top_level_lines(&row));
+                                                    top_rows.push(top_line(&row));
+                                                }
                                                 if arguments.work {
                                                     work_rows.extend(work_lines(&row));
                                                     work_model_rows.push(work_model_line(&row));
@@ -3072,6 +3197,40 @@ fn main() {
                  | ---: | ---: | ---: | ---: | ---: | --- | ---: | --- |"
             );
             for line in &node_memory_rows {
+                println!("{line}");
+            }
+        }
+        if !top_rows.is_empty() {
+            println!();
+            println!("## Top and stores per level");
+            println!();
+            println!(
+                "| Workload | N | kD | degrees | M2L | ranks × threads | cut | level | values per box \
+                 | held max | top boxes | top MiB | top written MiB max | multipoles MiB max \
+                 | locals MiB max | stores MiB node max | received MiB max | signature / multipole \
+                 | as signatures MiB max | checksum |"
+            );
+            println!(
+                "| --- | ---: | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: \
+                 | ---: | ---: | ---: | ---: | ---: | ---: | --- |"
+            );
+            for line in &top_level_rows {
+                println!("{line}");
+            }
+            println!();
+            println!("## Top and stores per rank and node");
+            println!();
+            println!(
+                "| Workload | N | kD | degrees | M2L | ranks × threads | cut | nodes | ranks per node \
+                 | top boxes | top MiB rank max | top MiB node max | stores MiB rank max \
+                 | stores MiB node max | top / stores, node | Pss peak GB | top / Pss peak \
+                 | evaluate s | checksum |"
+            );
+            println!(
+                "| --- | ---: | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: \
+                 | ---: | ---: | ---: | ---: | ---: | --- |"
+            );
+            for line in &top_rows {
                 println!("{line}");
             }
         }

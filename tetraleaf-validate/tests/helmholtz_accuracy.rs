@@ -26,6 +26,8 @@
 //! levels pruned, the multipoles read from other ranks by level, `check_fmm` with a threshold, the
 //! library's default, and real k unchanged.
 //!
+//! What a rank holds per level (Helmholtz CH8.1a, `Row::rank_memory`): `check_top`.
+//!
 //! One test initialises MPI (at `Funneled`); it passes on any number of ranks, each check
 //! on every rank or on none.
 
@@ -770,6 +772,7 @@ fn helmholtz_accuracy_harness() {
     check_node_tables(&world);
     check_node_memory(&world);
     check_work(&world);
+    check_top(&world);
     check_table_store(&world);
     check_family_tables(&world);
     check_rcr_split(&world);
@@ -1290,6 +1293,90 @@ fn check_node_tables(world: &SimpleCommunicator) {
 /// cost model with fixed constants (Helmholtz CHA.7d2, `Row::work_costs`, `Row::work_model`): a
 /// level's constants per level, finite and non-negative; per rank the measured compute net of the
 /// barriers and the modelled Σ α c from the counts; its deviation printed, not asserted.
+/// The holdings per level of `--top` (Helmholtz CH8.1a, `Row::rank_memory`), on W1 at 3,000 points
+/// at kD = 30 with the diagonal form by its rule: a `RankMemory` per rank with the row's levels; per
+/// level the stores the held boxes times the sizes, the top's boxes the same on every rank and its
+/// sent values summed over the ranks its all-gather buffer, none on one rank; the largest rank's at
+/// most the largest node's, at most the sum over the ranks; the multipoles received at least the top's
+/// written slots; a signature's values on the levels with the form, and its received boxes as
+/// signatures then that many signatures.
+fn check_top(world: &SimpleCommunicator) {
+    let case = Case {
+        diagonal: HelmholtzDiagonal::Rule,
+        ..case(
+            Workload::W1n { n: 3000 },
+            (30.0, 0.0),
+            Degrees::Tolerance(1e-3),
+        )
+    };
+    let problem = Problem::new(&case);
+    let oracle = Oracle::sharded(complex_k(&case), &problem, case.gradients, 1, world);
+    let row = run(&case, &problem, &oracle, 1, world).expect("the FMM runs");
+    let ranks = world.size() as usize;
+    assert_eq!(row.rank_memory.len(), ranks, "a RankMemory per rank");
+    let mut form = false;
+    for (r, rank) in row.rank_memory.iter().enumerate() {
+        assert_eq!(
+            [rank.levels.len(), rank.received.len()],
+            [row.levels; 2],
+            "rank {r}'s levels"
+        );
+        for (l, m) in rank.levels.iter().enumerate() {
+            assert_eq!(
+                [m.multipoles, m.locals],
+                [m.held * m.multipole_size, m.held * m.local_size],
+                "rank {r}, level {l}: the stores"
+            );
+            assert!(m.computed <= m.held, "rank {r}, level {l}: computed");
+            assert!(
+                rank.multipoles_received(l) >= m.top_written,
+                "rank {r}, level {l}: received"
+            );
+            match m.signature_values {
+                Some(values) => {
+                    form = true;
+                    let boxes = rank.multipoles_received(l) / m.multipole_size;
+                    assert_eq!(
+                        rank.signatures_received(l),
+                        Some(boxes * values),
+                        "rank {r}, level {l}: as signatures"
+                    );
+                }
+                None => assert_eq!(rank.signatures_received(l), None),
+            }
+        }
+    }
+    assert!(form, "no level with the diagonal form");
+    for l in 0..row.levels {
+        let first = row.rank_memory[0].levels[l];
+        let sent: usize = row.rank_memory.iter().map(|r| r.levels[l].top_sent).sum();
+        assert!(
+            row.rank_memory
+                .iter()
+                .all(|r| r.levels[l].top_boxes == first.top_boxes),
+            "level {l}: the top's boxes on every rank"
+        );
+        assert_eq!(
+            sent,
+            first.top_boxes * first.multipole_size,
+            "level {l}: the top's values"
+        );
+        if ranks == 1 {
+            assert_eq!(first.top_boxes, 0, "level {l}: a top on one rank");
+        }
+    }
+    let total: usize = row.rank_memory.iter().map(|r| r.stores()).sum();
+    let node = row.largest_node(|r| r.stores());
+    let rank = row.largest_rank(|r| r.stores());
+    assert!(
+        rank <= node && node <= total && rank > 0,
+        "stores: rank {rank}, node {node}, total {total}"
+    );
+    let node = row.largest_node(|r| r.top());
+    let rank = row.largest_rank(|r| r.top());
+    assert!(rank <= node, "the top: rank {rank}, node {node}");
+}
+
 fn check_work(world: &SimpleCommunicator) {
     let case = case(
         Workload::W1n { n: 3000 },

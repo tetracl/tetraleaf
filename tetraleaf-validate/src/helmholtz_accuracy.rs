@@ -104,10 +104,10 @@ use tetraleaf_exec::helmholtz::{
     ChargeKind, Charges, DEFAULT_DENSE_BUDGET, DEFAULT_DIAGONAL_BUILD, DampingFactor, DegreeRule,
     Degrees, DiagonalCosts, DiagonalCounts, DiagonalTimes, DiagonalTolerance, HelmholtzDiagonal,
     HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzFmmError, HelmholtzM2l, HelmholtzPhiStep,
-    LevelCosts, LevelShape, M2lOverride, NodeTables, Output, PlaneWaveCounts, PlaneWavePrecision,
-    PlaneWaveRaise, PlaneWaveSplit, PlaneWaveTimes, Pruning, RcrSplit, Regime, TableStores,
-    TransferBuild, VAfterPlan, VCosts, VNear, VRaisedPrice, Wavenumber, WxCosts, WxNear,
-    YukawaVPrice, YukawaWaveChoice, diagonal_rule_classes, helmholtz_costs,
+    LevelCosts, LevelMemory, LevelShape, M2lOverride, NodeTables, Output, PlaneWaveCounts,
+    PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit, PlaneWaveTimes, Pruning, RcrSplit, Regime,
+    TableStores, TransferBuild, VAfterPlan, VCosts, VNear, VRaisedPrice, Wavenumber, WxCosts,
+    WxNear, YukawaVPrice, YukawaWaveChoice, diagonal_rule_classes, helmholtz_costs,
 };
 use tetraleaf_exec::operator::{Isa, M2L_BLOCK_TARGETS, MulAdd, P2pChoice};
 use tetraleaf_math::Complex;
@@ -1265,6 +1265,54 @@ pub struct Row {
     /// machine's under the reference P2P): with [`rank_work`](Self::rank_work)'s counts each rank's
     /// modelled compute ([`Row::work_model`]). The same on every rank.
     pub work_costs: Vec<LevelCosts>,
+    /// Every rank's holdings per level, in rank order (Helmholtz CH8.1a; [`RankMemory`]): the
+    /// replicated top, the stores and the exchanges' values received, for CH8.1b's byte cap.
+    pub rank_memory: Vec<RankMemory>,
+}
+
+/// One rank's holdings per level of a [`Row`] (Helmholtz CH8.1a): `HelmholtzFmm::level_memory`
+/// and the values its exchanges receive per level, in values of f64.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct RankMemory {
+    /// The rank's node: the communicator rank of the node's first rank
+    /// (`HelmholtzFmm::multipole_node`, the build's `split_shared`).
+    pub node: usize,
+    /// Per level, what the rank holds ([`LevelMemory`]).
+    pub levels: Vec<LevelMemory>,
+    /// Per level, the values the multipole exchange and the reduction receive per evaluation
+    /// (`HelmholtzFmm::exchange_traffic`), in that order.
+    pub received: Vec<[usize; 2]>,
+}
+
+impl RankMemory {
+    /// The values of the rank's replicated top: its all-gather buffer (every rank's boxes of the
+    /// top, Σ_l `top_boxes × multipole_size`) and the slots the gather writes.
+    pub fn top(&self) -> usize {
+        self.levels
+            .iter()
+            .map(|m| m.top_boxes * m.multipole_size + m.top_written)
+            .sum()
+    }
+
+    /// The values of the rank's multipole and local stores over the levels.
+    pub fn stores(&self) -> usize {
+        self.levels.iter().map(|m| m.multipoles + m.locals).sum()
+    }
+
+    /// The multipoles the rank receives on `level` per evaluation: the multipole exchange's, the
+    /// reduction's and the replicated top's written slots; 0 past the levels.
+    pub fn multipoles_received(&self, level: usize) -> usize {
+        let top = self.levels.get(level).map_or(0, |m| m.top_written);
+        self.received.get(level).map_or(0, |r| r[0] + r[1]) + top
+    }
+
+    /// The values the boxes of [`multipoles_received`](Self::multipoles_received) would take as
+    /// source signatures on `level` (proposal §6.6), where the level runs the diagonal form.
+    pub fn signatures_received(&self, level: usize) -> Option<usize> {
+        let m = self.levels.get(level)?;
+        let values = m.signature_values?;
+        Some(self.multipoles_received(level) / m.multipole_size.max(1) * values)
+    }
 }
 
 /// One rank's work and level-call times per level of a [`Row`] (Helmholtz CHA.7d1).
@@ -1414,6 +1462,24 @@ fn max_over_mean(values: &[f64]) -> f64 {
 }
 
 impl Row {
+    /// Per node (by [`RankMemory::node`]) `values` summed over its ranks, the largest node's
+    /// (Helmholtz CH8.1a); 0 without ranks.
+    pub fn largest_node(&self, values: impl Fn(&RankMemory) -> usize) -> usize {
+        let mut nodes: Vec<(usize, usize)> = Vec::new();
+        for rank in &self.rank_memory {
+            match nodes.iter_mut().find(|(node, _)| *node == rank.node) {
+                Some((_, sum)) => *sum += values(rank),
+                None => nodes.push((rank.node, values(rank))),
+            }
+        }
+        nodes.iter().map(|&(_, sum)| sum).max().unwrap_or(0)
+    }
+
+    /// `values` of the largest rank (Helmholtz CH8.1a); 0 without ranks.
+    pub fn largest_rank(&self, values: impl Fn(&RankMemory) -> usize) -> usize {
+        self.rank_memory.iter().map(values).max().unwrap_or(0)
+    }
+
     /// The fit of the cost model per level and kind to this run's [`rank_work`](Self::rank_work)
     /// with M2L counted in `unit` on every level (Helmholtz CHA.7d1, [`WorkFit`]).
     pub fn work_fit(&self, unit: M2lUnit) -> WorkFit {
@@ -2162,6 +2228,7 @@ pub fn run_output<C: CommunicatorCollectives>(
     let diagonal = diagonal_columns(comm, &fmm, &diagonal_before, &diagonal_counts_before);
     let diagonal_barriers = diagonal.barriers.clone();
     let rank_work = rank_work(comm, &fmm, &diagonal_before);
+    let rank_memory = rank_memory(comm, &fmm);
     let work_costs = fmm.level_costs(&helmholtz_costs(match fmm.p2p_kernel() {
         P2pChoice::Isa(isa) => isa,
         _ => Isa::detect(),
@@ -2338,6 +2405,7 @@ pub fn run_output<C: CommunicatorCollectives>(
         node_memory,
         rank_work,
         work_costs,
+        rank_memory,
     };
     Ok(Run {
         row,
@@ -2404,6 +2472,67 @@ fn rank_work<C: CommunicatorCollectives>(
                     .map(|s| core::array::from_fn(|k| s[k]))
                     .collect(),
                 barriers: seconds.as_chunks::<9>().0.iter().map(|s| s[8]).collect(),
+            }
+        })
+        .collect()
+}
+
+/// [`Row::rank_memory`] (Helmholtz CH8.1a): every rank's node, `level_memory` and exchanges'
+/// values received per level, all-gathered in rank order.
+fn rank_memory<C: CommunicatorCollectives>(
+    comm: &C,
+    fmm: &HelmholtzFmm<'_, f64, C>,
+) -> Vec<RankMemory> {
+    const FIELDS: usize = 12;
+    let levels = fmm.level_memory();
+    let traffic = fmm.exchange_traffic();
+    let received = |all: &[tetraleaf_exec::fmm::Traffic], l: usize| {
+        all.get(l).map_or(0, |t| t.values_received) as u64
+    };
+    let mut local = vec![fmm.multipole_node() as u64];
+    for (l, m) in levels.iter().enumerate() {
+        local.extend([
+            m.held as u64,
+            m.computed as u64,
+            m.multipole_size as u64,
+            m.local_size as u64,
+            m.multipoles as u64,
+            m.locals as u64,
+            m.top_boxes as u64,
+            m.top_sent as u64,
+            m.top_written as u64,
+            m.signature_values.map_or(u64::MAX, |v| v as u64),
+            received(&traffic.multipoles, l),
+            received(&traffic.reduction, l),
+        ]);
+    }
+    let size = comm.size() as usize;
+    let mut all = vec![0u64; size * local.len()];
+    comm.all_gather_into(&local[..], &mut all[..]);
+    all.chunks(local.len())
+        .map(|rank| {
+            let fields = rank[1..].as_chunks::<FIELDS>().0;
+            RankMemory {
+                node: rank[0] as usize,
+                levels: fields
+                    .iter()
+                    .map(|f| LevelMemory {
+                        held: f[0] as usize,
+                        computed: f[1] as usize,
+                        multipole_size: f[2] as usize,
+                        local_size: f[3] as usize,
+                        multipoles: f[4] as usize,
+                        locals: f[5] as usize,
+                        top_boxes: f[6] as usize,
+                        top_sent: f[7] as usize,
+                        top_written: f[8] as usize,
+                        signature_values: (f[9] != u64::MAX).then_some(f[9] as usize),
+                    })
+                    .collect(),
+                received: fields
+                    .iter()
+                    .map(|f| [f[10] as usize, f[11] as usize])
+                    .collect(),
             }
         })
         .collect()

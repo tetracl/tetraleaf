@@ -56,9 +56,9 @@ Helmholtz's paths only: `tetraleaf-exec/src/helmholtz/fmm.rs`, `helmholtz/operat
    - `signature_samples`: the diagonal form's samples per box (complex) on a level with the form, `None` elsewhere
      (an operator accessor `HelmholtzOperator::diagonal_samples(level)`).
    The multipole exchange's and the reduction's values per level are `exchange_traffic()`'s.
-2. **The harness.** `Case::top` / `--top`: `Row::rank_memory` (every rank's `LevelMemory` and its node, gathered to rank
-   0 in rank order, as `rank_work`) and `Row::exchange_values` (per rank and level the multipole exchange's and the
-   reduction's values received, and the top's); the table "Top and stores per level" per run and level: R's boxes and
+2. **The harness.** `Row::rank_memory` (`RankMemory` per rank: its node, `LevelMemory` per level and the multipole
+   exchange's and the reduction's values received per level, all-gathered in rank order on every run, as `rank_work`;
+   no `Case` field, nothing in the run changes) and `--top`, the tables: the table "Top and stores per level" per run and level: R's boxes and
    MiB (the gathered buffer, the same on every rank), the slots written, the stores' MiB (multipoles, locals; the largest
    rank's and the largest node's sum), the multipoles received per level (exchange + top written + reduction), and on a
    diagonal level the values the same boxes would take as signatures and their ratio to the multipoles'; and per run
@@ -76,9 +76,11 @@ Helmholtz's paths only: `tetraleaf-exec/src/helmholtz/fmm.rs`, `helmholtz/operat
   `top_received`; on one rank `top_boxes` = 0 and `computed` = `held` but the ghosts; `signature_samples` `Some` exactly
   on the levels with the form; the output the same bits with and without the accessor called (it only reads). Every
   verdict agreed over the ranks.
-- `check_top` in `tetraleaf-validate/tests/helmholtz_accuracy.rs` (W1 at about 3,000 points, `--top` on): the rows'
-  columns consistent (max per rank ≤ sum per node ≤ sum; the gathered buffer equal to Σ `top_boxes` × size), the
-  checksum the run without `--top`'s.
+- `check_top` in `tetraleaf-validate/tests/helmholtz_accuracy.rs` (W1 at 3,000 points, kD = 30, the form by its
+  rule): a `RankMemory` per rank with the row's levels; the stores `held` times the sizes; the top's boxes the same on
+  every rank and the sent values summed over the ranks its buffer, none on one rank; the largest rank at most the
+  largest node at most the sum; the received multipoles at least the written slots; the signatures exactly on the
+  form's levels.
 - No output changes: the CHA.7a2 probe's Helmholtz checksums (`cha-7a2-runs.sh` at 1 and 2 ranks) against `main`.
 
 ## Checks
@@ -95,12 +97,12 @@ Memory and counts, no time decides anything here: the runs may share launches, a
   2 × 40 (`test`), 4 × 40 (`small`); `--work-cut off` and `on` (CHA.7e2's Also: memory with the cut on). Six launches
   per node count.
 - **locust** (NEON, 72 × 1): W1 at kD = 500 and 1000, W3 at kD = 500, cut off.
-- **The M6** (6 ranks, a smoke run of the script and tables): W1 at kD = 100. Not timed: no quiet gate needed, but the
-  user is asked before it runs (the M6 rule).
+- **The M6** (6 ranks, a smoke run of the script and tables): W1 at kD = 100. Not timed (a test-sized run): no quiet
+  gate.
 They decide (the reading, stated before the runs):
 1. **Whether R binds memory.** R binds where, at some measured configuration, its bytes on a node (the gathered buffer
    on each of its ranks plus the slots written) exceed 10 % of the node's measured resident memory (`node_memory`'s
-   peak), or exceed the node's held multipole store. Where it binds, CH8.1b's cap is proposed as the bytes per rank
+   peak), or exceed the node's stores (the multipoles and locals of its ranks' held boxes). Where it binds, CH8.1b's cap is proposed as the bytes per rank
    of the gathered buffer at the largest configuration where it does not bind, rounded down to a power of two MiB;
    where it never binds, the cap is proposed as the smallest power of two MiB above the largest R measured, so that the
    cap changes nothing measured, and the report says so.
