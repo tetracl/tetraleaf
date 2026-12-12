@@ -40,7 +40,8 @@
 //! CH5.1a: `check_pruning` of `helmholtz_common/checks.rs` at θ_D = 1, and
 //! `check_complex_pruning_default`), the multipole exchange's routing by node (Helmholtz CHA.7b,
 //! `check_routing`) and the work counts per level and kind (Helmholtz CHA.7d1, `check_level_counts`,
-//! with the cost model's constants per level since CHA.7d2): each function's docs say what it checks.
+//! with the cost model's constants per level since CHA.7d2) and the work-weighted cut (Helmholtz
+//! CHA.7e2, `check_work_cut`): each function's docs say what it checks.
 //!
 //! Every comparison is agreed by an all-reduce, so a failure fails every rank. Run by hand
 //! at several ranks under a timeout, e.g. on macOS
@@ -1061,6 +1062,118 @@ fn check_level_counts(scenario: &Scenario, comm: &SimpleCommunicator) {
     }
 }
 
+/// The scenario of [`check_work_cut`]: half the points uniform, half in a small cube in the first
+/// box of level 3 (`Layout::CubeAndBlob`), so that the rank whose blocks cover the blob holds the
+/// deep leaves and the cut by points leaves the ranks' work uneven.
+fn blob_scenario() -> Scenario {
+    Scenario {
+        name: "cube and blob, kD = 20, ε = 1e-3, complex charges, gradients",
+        layout: Layout::CubeAndBlob,
+        n: (3000, None),
+        k: (20.0, 0.0),
+        degrees: Degrees::Tolerance(1e-3),
+        bound: ERROR_FACTOR * 1e-3,
+        charges: ChargeKind::Complex,
+        gradients: true,
+        debug: true,
+        empty_rank0: false,
+    }
+}
+
+/// The work-weighted cut (Helmholtz CHA.7e2, `HelmholtzFmmBuilder::work_cut`; `mpi_exec`'s
+/// **work-weighted cut** for Laplace), with x86's constants named (`cost_model`, so that the
+/// weights' constants do not depend on the machine), under `default_builder`, the library's
+/// defaults (the near rules and the empty-box rule, whose box counts a recut's second plan takes
+/// again), the pair bodies and Rotation: the cut on reports `work_cut` on several ranks only, and `recut`
+/// alike on every rank and never on one; the build's `cut` time is non-zero exactly with the cut
+/// on several ranks; the output is the cut off's bit for bit, and the one-rank FMM's. Under
+/// Rotation everywhere (`default_builder` with `HelmholtzM2l::Rotation`: neither the plan nor the
+/// weights read the machine) the cut moves blocks on several ranks and the busiest rank's modelled
+/// compute (`HelmholtzFmm::level_costs` with x86's constants on the built FMM) does not rise; under
+/// the other settings both are printed, not asserted: the model on the built FMM holds what the
+/// weights leave out (the `Global` boxes' rows, M2L's per-call term on Batched's levels), which on
+/// this small tree can outweigh the gain. Returns whether some setting moved blocks. On every rank
+/// or none.
+fn check_work_cut(scenario: &Scenario, comm: &SimpleCommunicator) -> bool {
+    let (rank, size) = (comm.rank(), comm.size());
+    let inputs = Inputs::new(scenario, 1, comm);
+    let kind = scenario.charges;
+    let k = Wavenumber::new(scenario.k.0, scenario.k.1).unwrap();
+    let defaults = HelmholtzFmmBuilder::new(k, scenario.degrees.clone())
+        .charges(scenario.charges)
+        .gradients(scenario.gradients)
+        .domain(PhysicalBox::new([0.0, 0.0, 0.0, 1.0, 1.0, 1.0]));
+    let modelled = |fmm: &HelmholtzFmm<'_, f64>| -> f64 {
+        let counts = fmm.level_counts();
+        fmm.level_costs(&HELMHOLTZ_COSTS_X86)
+            .iter()
+            .zip(&counts)
+            .map(|(c, n)| c.cost(n))
+            .sum()
+    };
+    let mut any = false;
+    let mut lines = Vec::new();
+    for (setting, builder) in [
+        ("default_builder", default_builder(scenario)),
+        ("the defaults", defaults),
+        ("pair bodies", default_builder(scenario).pair_calls(true)),
+        (
+            "Rotation",
+            default_builder(scenario).m2l(HelmholtzM2l::Rotation),
+        ),
+    ] {
+        let name = &format!("{}, the work-weighted cut under {setting}", scenario.name);
+        let builder = builder.cost_model(HELMHOLTZ_COSTS_X86);
+        let (fmm, off) = run(&builder, &inputs, kind, comm);
+        let off_ok = !fmm.work_cut() && !fmm.recut() && fmm.build_timings().cut == Duration::ZERO;
+        let off_model = modelled(&fmm);
+        drop(fmm);
+        let on = builder.work_cut(true);
+        let (fmm, output) = run(&on, &inputs, kind, comm);
+        let recut = fmm.recut();
+        let agreed = everywhere(recut, comm) == !everywhere(!recut, comm);
+        let on_ok = fmm.work_cut() == (size > 1)
+            && (size > 1 || !recut)
+            && (fmm.build_timings().cut > Duration::ZERO) == (size > 1);
+        assert!(
+            everywhere(off_ok && on_ok, comm) && agreed,
+            "{name}: rank {rank}: off {off_ok}, on {on_ok} (work_cut {}, recut {recut}, cut {:?}), \
+             recut agreed {agreed}",
+            fmm.work_cut(),
+            fmm.build_timings().cut
+        );
+        let on_model = modelled(&fmm);
+        drop(fmm);
+        assert_same(&format!("{name}: on against off"), &output, &off, comm);
+        check_one_rank(name, &on, &inputs, kind, &output, comm);
+        any |= recut;
+        let mut models = vec![0.0; 2 * size as usize];
+        comm.all_gather_into(&[off_model, on_model][..], &mut models[..]);
+        let busiest = |i: usize| models.chunks(2).map(|m| m[i]).fold(0.0f64, f64::max);
+        // Under Rotation the plan and the weights read nothing of the machine: the cut moves
+        // blocks on several ranks and the busiest rank's modelled compute does not rise.
+        if setting == "Rotation" && size > 1 {
+            assert!(
+                recut && busiest(1) <= busiest(0),
+                "{name}: recut {recut}, the busiest rank's modelled compute {} ns off, {} ns on",
+                busiest(0),
+                busiest(1)
+            );
+        }
+        lines.push(format!(
+            "{setting}: recut {recut}, the busiest rank's modelled compute {:.3} ms off, {:.3} ms on",
+            1e-6 * busiest(0),
+            1e-6 * busiest(1)
+        ));
+    }
+    if rank == 0 {
+        for line in lines {
+            println!("{} on {size} ranks: {line}", scenario.name);
+        }
+    }
+    any
+}
+
 #[test]
 fn helmholtz_fmm() {
     let (universe, provided) = mpi::initialize_with_threading(Threading::Funneled)
@@ -1122,6 +1235,14 @@ fn helmholtz_fmm() {
     // The work counts per level and kind (CHA.7d1): the sphere and a cube.
     check_level_counts(&sphere_scenario(), &comm);
     check_level_counts(&scenarios()[1], &comm);
+    // The work-weighted cut (CHA.7e2): the cube and blob.
+    let recut = check_work_cut(&blob_scenario(), &comm);
+    if comm.rank() == 0 {
+        println!(
+            "the work-weighted cut moved blocks on {} ranks: {recut}",
+            comm.size()
+        );
+    }
     check_errors(&comm);
     if comm.rank() == 0 {
         println!(
