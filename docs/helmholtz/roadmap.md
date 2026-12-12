@@ -12,8 +12,8 @@ Status (2026-12-12, CH8.1a): **H1, H2, H3, H4, H5 and H6 closed** (`docs/helmhol
 2026-12-08, review `docs/reviews/2026-12-08-H5.md`; `gates/H6.md`, 2026-11-12). H8 (item 21) under way: CH8.0 (a–d) and
 CHA.7b–e2 done; CH8.1 split on 2026-12-12 into CH8.1a–c, and CH8.1a measured the replicated top and the held stores (R 20–43 %
 of a node's memory at 1–4 Kathleen nodes; the ghosts' locals 40–50 % of the stores; multipoles stay the exchanged
-quantity), its cap's value and a task for the ghosts' locals waiting for sign-off. Next: CH8.1b, CH8.1c, CH8.2, H8.G; then
-H7 (item 22). CHA.7d4 and CHA.7d5 off the list.
+quantity); signed off: the cap 1 GiB per node, CH8.1d for the ghosts' locals, multipoles exchanged. Next: CH8.1b, CH8.1c,
+CH8.1d, CH8.2, H8.G; then H7 (item 22). CHA.7d4 and CHA.7d5 off the list.
 Eight H4 tasks stay open off the list, and so do CH4.9c, CH8.3, CH8.4, CH6.1i, CH2.3e, CH2.3g, CH2.3h, CH2.1d3d and CH2.1d3c3. The project was renamed tetraleaf on 2026-11-21. HR, H0, H7, H8
 and H9 are open; of H0, CH0.4, CH0.6 and CH0.9
 are done, of H7, CH7.5a–c, and of H8, CH8.0 (CH8.0a–d). The history of this line until H6.G is in
@@ -146,7 +146,7 @@ CHA.15 as item 19, before CHA.7a (item 20), H8 (item 21) and H7 (item 22).
     2026-12-08 at the H5 gate's second run; review 2026-12-08, U9, U10, T9; before H8, whose runs claim the defaults); done
 20. CHA.7a (CHA.7a1, CHA.7a2; split on 2026-12-08) The Helmholtz build's steps named (review 2026-12-06, L1: `build` 922 lines; before H8 and H7, which
     both edit it); done
-21. CH8.0 (CH8.0a–d; split on 2026-12-09; CH8.0c as CH8.0c1–c3, split on 2026-12-09; CH8.0c2 as CH8.0c2a–b, split on 2026-12-09), CHA.7 (CHA.7b–f; split on 2026-12-10, the user: "b–f as proposed (Recommended)"; CHA.7d as CHA.7d1–d2, split on 2026-12-11; CHA.7d3 added at CHA.7d2, the user on #329: "Q1-4 as recommended"; CHA.7d5 added at CHA.7d3, the user on #330: "Q1-3 as recommended"; CHA.7e as CHA.7e1–e2, split on 2026-12-11), CH8.1 (CH8.1a–c; split on 2026-12-12), CH8.2 and H8.G The distributed path (H8 has no open decision; CH8.0 removes the node
+21. CH8.0 (CH8.0a–d; split on 2026-12-09; CH8.0c as CH8.0c1–c3, split on 2026-12-09; CH8.0c2 as CH8.0c2a–b, split on 2026-12-09), CHA.7 (CHA.7b–f; split on 2026-12-10, the user: "b–f as proposed (Recommended)"; CHA.7d as CHA.7d1–d2, split on 2026-12-11; CHA.7d3 added at CHA.7d2, the user on #329: "Q1-4 as recommended"; CHA.7d5 added at CHA.7d3, the user on #330: "Q1-3 as recommended"; CHA.7e as CHA.7e1–e2, split on 2026-12-11), CH8.1 (CH8.1a–c; split on 2026-12-12), CH8.1d (added at CH8.1a, the user on #333: "Q1-3 as recommended"), CH8.2 and H8.G The distributed path (H8 has no open decision; CH8.0 removes the node
     budget's push to Rotation at 40 ranks per node)
 22. CH7.5f, then CH7.1–CH7.4, CH7.5d, CH7.5e, CH7.6 and H7.G The device path (CH7.4 waits for D10, which the
     spike CH0.5 prepares)
@@ -1242,18 +1242,30 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
 - [x] **CH8.1a The replicated top and the held stores measured.** `HelmholtzFmm::level_memory`, the harness's `--top`;
   Kathleen 1–4 nodes, locust 72 × 1: R binds on every run (20–43 % of a node's peak Pss), the ghosts' locals 40–50 % of
   the stores, signatures 7.8–8.0× multipoles. Report `tetraleaf-validate/results/helmholtz-ch8-1a.md`; record
-  `docs/helmholtz/tasks/CH8.1a.md`. *Sign-off:* the cap, the ghosts' locals, the exchange (PR questions 1–3).
+  `docs/helmholtz/tasks/CH8.1a.md`. *Sign-off:* signed off 2026-12-12 on #333, "Q1-3 as recommended": the cap 1 GiB of
+  all-gather buffers per node (CH8.1b), CH8.1d for the ghosts' locals, multipoles exchanged (proposal §6.6 amended).
 - [ ] **CH8.1b The byte cap.** *Done when:* `TopExchange` capped in bytes as well as boxes (an option of
   `tetraleaf-plan`; Laplace's evaluator keeps 4,096 boxes and no byte cap, its outputs bit for bit), the Helmholtz
-  build passing CH8.1a's signed-off cap, counted per node with the tables; every Helmholtz output the one-rank FMM's
+  build passing CH8.1a's signed-off cap (the all-gather buffers at most 1 GiB per node, each rank's 1 GiB over the
+  ranks per node, the most-read boxes first; the rest to their readers through the multipole exchange), counted per
+  node with the tables; the evaluation and the multipole exchange's traffic under the cap against the uncapped top
+  (W1 at kD = 500, 1000, W3; 2 × 40 and 4 × 40); every Helmholtz output the one-rank FMM's
   bits at 1–4 ranks (CI) and 2 × 40 on Kathleen; memory per rank and per node measured against CH8.1a's on the same
   runs. *Needs:* CH8.1a. *Machines:* Kathleen. *Sign-off:* the plan (constraint 1, `tetraleaf-plan`'s interface).
 - [ ] **CH8.1c The cut's weights with the top tree.** *Done when:* the work-weighted cut's weights hold the `Global`
   boxes' rows and M2L's per-call term, or the report gives the reason they are left out; the replans after the cut
   (V after the plan, Yukawa's Chosen) reweighed or the reason; every output bit for bit (CHA.7e2's Also). *Needs:*
   CH8.1b. *Machines:* Kathleen.
+- [ ] **CH8.1d The local store without the ghosts' locals.** Added at CH8.1a (its question 2, signed off 2026-12-12 on
+  #333: "Q1-3 as recommended"), on the priority list before CH8.2. The local store holds a local for every held box,
+  ghosts included, which no level call writes or reads: 206–239 MiB per rank at kD = 1000, about 40–50 % of the stores
+  (CH8.1a's report §4). *Done when:* `tetraleaf-plan`'s evaluator holds locals for the boxes with rows only (no ghost),
+  Laplace's outputs bit for bit and its benchmarks within D9's spread (constraint 1), the device path's layouts and the
+  host-data events kept; every Helmholtz output the one-rank FMM's bits at 1–4 ranks (CI) and 2 × 40 on Kathleen; the
+  stores per rank and node measured on CH8.1a's runs. *Needs:* CH8.1c. *Machines:* Kathleen, locust. *Sign-off:* the
+  plan (constraint 1, `tetraleaf-plan`).
 - [ ] **CH8.2 Kathleen scaling at kD of a few hundred.** *Done when:* efficiency and memory
-  reported as in Phase 5S, at most 4 nodes per job. *Needs:* CH8.1. *Machines:* Kathleen. Also (CHA.7b): the exchanges'
+  reported as in Phase 5S, at most 4 nodes per job. *Needs:* CH8.1, CH8.1d. *Machines:* Kathleen. Also (CHA.7b): the exchanges'
   traffic reported (`HelmholtzFmm::exchange_traffic`), with a harness `--routing` to set the multipole routing. Also
   (CHA.7e2, its question 2, signed off 2026-12-12: "Q1 and Q2 as recommended"): `work_cut` off and on at 2–4 nodes on W1 and a nonuniform workload (W3), and its default
   decided again there by CHA.7e2's reading (the busiest rank's measured compute at least 2 % lower on every class).

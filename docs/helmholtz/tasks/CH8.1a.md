@@ -153,7 +153,9 @@ against CHA.7e2's 309.3 s (+9 %, `check_level_memory`'s six builds); `tetraleaf-
 against CHA.7d1's 757 s (+5 %, `check_top`). At opt-level 1: 15.4 s and 36.5 s.
 
 ## Open questions
-For sign-off (the PR's questions 1–3, the report's §6):
+Signed off 2026-12-12 on #333, the user: "Q1-3 as recommended". Recorded in the roadmap (CH8.1a's line, CH8.1b's *Done
+when*, the new CH8.1d before CH8.2) and the proposal (§6.6 and Appendix A, amended at CH8.1a). The questions (the PR's
+1–3, the report's §6):
 1. The byte cap: R's buffers at most 1 GiB per node (1 GiB over the ranks per node per rank), most-read first; Laplace
    unchanged.
 2. The ghosts' locals: a task CH8.1d (the local store without ghosts, `tetraleaf-plan`), after CH8.1c, before CH8.2.

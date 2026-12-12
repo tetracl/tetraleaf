@@ -7782,7 +7782,8 @@ request, using this template:
   rank 58–208 MiB, not shrinking with the ranks); the held stores 1.04–1.75× the top per node on W1, the ghosts' locals
   (never touched by a level call) about 40–50 % of them; signatures 7.75–7.98× multipoles; the cut on moves memory by
   a few percent; checksums equal at 40, 80, 160 ranks, cut on and off, and equal to `main`'s reports.
-- Decisions: the split (above); questions 1–3 of the PR for sign-off (the cap, the ghosts' locals, the exchange).
+- Decisions: the split (above); questions 1–3 of #333 signed off 2026-12-12, the user: "Q1-3 as recommended" (the cap
+  1 GiB of all-gather buffers per node, Laplace's box cap unchanged; CH8.1d for the ghosts' locals before CH8.2;
+  multipoles exchanged, proposal §6.6 amended).
 - Laplace: not touched (no file of Laplace's paths or of `tetraleaf-plan`); no D9 runs.
-- Follow-ups: CH8.1b (the cap, by question 1), CH8.1c; a task for the ghosts' locals if question 2 is signed off; the
-  proposal §6.6 amended by question 3's answer.
+- Follow-ups: CH8.1b (the cap of question 1), CH8.1c, CH8.1d (the ghosts' locals, question 2), all before CH8.2.

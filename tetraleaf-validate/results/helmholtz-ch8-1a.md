@@ -156,6 +156,9 @@ first's bits, with the Helmholtz executables' one-rank comparisons at 1–6 rank
 
 ## 6. Questions for sign-off
 
+Signed off 2026-12-12 on #333, the user: "Q1-3 as recommended" (the roadmap's CH8.1b and CH8.1d; proposal §6.6
+amended at CH8.1a).
+
 1. **The byte cap (CH8.1b).** Recommended: cap R's all-gather buffers per node at 1 GiB, counted per node as the node
    budgets are (each rank's buffer at most 1 GiB over the ranks per node: 25.6 MiB at 40, 14.2 MiB at 72), the most-read
    boxes first as under the box cap, the boxes above it sent to their readers by the multipole exchange (the forwarding
