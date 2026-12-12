@@ -149,7 +149,7 @@ def main(directories):
     for x in launches:
         groups[(x["workload"], x["kd"])].add(x["checksum"])
     for (workload, kd), checksums in sorted(groups.items()):
-        expected = CH8_1A.get((workload, kd))
+        expected = CH8_1A.get((workload.split(" ")[0], kd))
         verdict = "one checksum" if len(checksums) == 1 else f"{len(checksums)} checksums: FAIL"
         if expected is not None:
             verdict += ", CH8.1a's" if checksums == {expected} else f", not CH8.1a's {expected}: FAIL"
