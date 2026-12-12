@@ -7758,3 +7758,32 @@ request, using this template:
 - Laplace: not touched (no file of Laplace's paths; `cost::visit_rows` read from the child module `cost/helmholtz.rs`).
 - Follow-ups: CH8.1's Also (the `Global` rows and per-call term, memory with the cut on, the replans after the cut);
   CH8.2's Also (the default again on W1 and W3 at 2–4 nodes).
+
+## 2026-12-12: CH8.1a The replicated top and the held stores measured
+- Done: CH8.1 split into CH8.1a–c (the user: "a measure, b cap, c weights (Recommended)"). `HelmholtzFmm::level_memory`
+  (`LevelMemory` per level: the held, computed and ghost boxes, the stores' values, the replicated top's boxes and the
+  values its all-gather sends and writes, a signature's values where the M2L calls reach the diagonal form),
+  `HelmholtzOperator::diagonal_signature_values`. The harness: `Row::rank_memory` (`RankMemory` per rank with its node and
+  the exchanges' values received), `--top` and its tables "Top and stores per level", "Top and stores per rank and node".
+  `tools/helmholtz/ch8-1a-runs.sh`, `ch8-1a-tables.py`. Record `docs/helmholtz/tasks/CH8.1a.md`; report
+  `tetraleaf-validate/results/helmholtz-ch8-1a.md`.
+- Tests: `check_level_memory` (`helmholtz_fmm`, the sphere and the cube and blob under three settings, 1–6 ranks: the
+  boxes and stores against the plan and the operator's sizes, one rank's boxes all computed, the top's boxes the same on
+  every rank and its sent values summed over the ranks its buffer and per rank `exchange_traffic`'s, the signature's
+  values 2 (2p + 1) N_φ exactly on the form's levels, a second evaluation the first's bits); `check_top`
+  (`tetraleaf-validate`, W1 at 3,000 points with the form).
+- Checks: the M6: fmt; Clippy default, `--examples`, workspace all targets, `rustfft` (exec, validate); docs `-D warnings`;
+  `cpu` check of validate and bench; `cargo test` and `--workspace` at opt-level 1 (1,633 and 1,677 passed); the MPI
+  list at 2 and 4 (34 of 34); after the self-review's fixes `helmholtz_fmm` at 1, 2, 4, 6 and `tetraleaf-validate`'s
+  `helmholtz_accuracy` at 1 and 2 (opt-level 1). Runs: Kathleen 690822–690825 (1, 2 and 4 nodes, 40 ranks per node),
+  locust 72 × 1. Nothing pending. Self-review by a subagent: two blocking (an unrecorded proposal edit claimed, a W3
+  range), nits taken (tests' force, the accessor's levels, wording).
+- Findings: the replicated top binds on all 21 launches (20–25 % of a node's peak Pss on W1, 22–43 % on W3; the buffer per
+  rank 58–208 MiB, not shrinking with the ranks); the held stores 1.04–1.75× the top per node on W1, the ghosts' locals
+  (never touched by a level call) about 40–50 % of them; signatures 7.75–7.98× multipoles; the cut on moves memory by
+  a few percent; checksums equal at 40, 80, 160 ranks, cut on and off, and equal to `main`'s reports.
+- Decisions: the split (above); questions 1–3 of #333 signed off 2026-12-12, the user: "Q1-3 as recommended" (the cap
+  1 GiB of all-gather buffers per node, Laplace's box cap unchanged; CH8.1d for the ghosts' locals before CH8.2;
+  multipoles exchanged, proposal §6.6 amended).
+- Laplace: not touched (no file of Laplace's paths or of `tetraleaf-plan`); no D9 runs.
+- Follow-ups: CH8.1b (the cap of question 1), CH8.1c, CH8.1d (the ghosts' locals, question 2), all before CH8.2.

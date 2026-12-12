@@ -1236,13 +1236,20 @@ ranks per node are CH4.3f's.
   copies: with 40 ranks per node, the full-cube top at kD = 1000 is 26 GiB per node and
   W1's 10 GiB. The node budget of node-m2l.md therefore counts the replicated top with the
   tables, and above the cap the top boxes travel along the forwarding tree instead of being
-  replicated (CH8.1).
-- **Open:** on high-frequency levels, whether ranks exchange multipoles and convert to
-  signatures locally (about 8× less traffic per box, with the conversion repeated on each
-  reader) or exchange signatures. With the product transform, or with per-box FFT plans
-  under the preconditions of Section 6.7 (one FFTW build and SIMD class on every rank, plan
-  fingerprints compared at build), a signature recomputed on another rank is bit for bit
-  the same, so both keep rank invariance. A question for CH8.1, not for the start.
+  replicated (CH8.1). Measured at CH8.1a (amended at CH8.1a; tetraleaf-validate/results/helmholtz-ch8-1a.md):
+  with the box cap alone the top's all-gather buffer is 58–208 MiB per rank on W1 and W3 at
+  kD = 500 and 1000, not shrinking from one Kathleen node to four, 20–43 % of a node's peak
+  resident memory at 40 ranks per node. The cap, signed off: the all-gather buffers of a node
+  at most 1 GiB, each rank's at most 1 GiB over the ranks per node, the most-read boxes first;
+  Laplace keeps the box cap alone (CH8.1b).
+- **Decided at CH8.1a** (amended at CH8.1a): on high-frequency levels ranks exchange
+  multipoles and convert to signatures locally, not signatures. Measured, a signature holds
+  7.75–7.98× a multipole's values on every level with the diagonal form; since CH8.0c2a the
+  signatures of a node's sources are formed once per node, so the conversion is not repeated
+  per rank. With the product transform, or with per-box FFT plans under the preconditions of
+  Section 6.7 (one FFTW build and SIMD class on every rank, plan fingerprints compared at
+  build), a signature recomputed on another rank is bit for bit the same, so the choice keeps
+  rank invariance. (Before CH8.1a an open question for CH8.1.)
 - Rank invariance is required as for Laplace: every reduction in fixed order, and every
   decision data-independent (constraint 9).
 
@@ -2453,6 +2460,10 @@ these.
   a node holds more than one rank, `NodeTables::Auto`, the node budget then undivided; per rank at one rank per
   node). The budgets kept (question 2) and locust's backing of the windows in `/dev/shm` (question 3) are in the
   roadmap's CH8.0d line and `tools/gh200/env.sh`.
+- **Amended at CH8.1a, 2026-12-12** (`tetraleaf-validate/results/helmholtz-ch8-1a.md` §4, §6; PR #333, its questions
+  1–3, signed off by the user, "Q1-3 as recommended"): Section 6.6 (the replicated top measured and its byte cap, 1 GiB
+  of all-gather buffers per node, Laplace's box cap unchanged; the high-frequency levels exchange multipoles, the open
+  question closed). The local store without the ghosts' locals (question 2) is the roadmap's CH8.1d.
 
 ## Appendix B. The stability check behind Section 3.6
 
