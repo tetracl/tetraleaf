@@ -147,6 +147,11 @@ Deviations from the plan: no `Case::top` (the rows always gather `rank_memory`; 
 against `main` replaced by the Kathleen checksums equal to `main`'s reports for the same settings; `LevelMemory::ghosts`
 and the column "ghost locals" added after the first pass, to answer the reading's item 2 with a number.
 
+## Test times
+Debug (opt-level 0), one rank, on the M6 (load 4.0 at the start, 1.4 between, 8.6 at the end): `helmholtz_fmm` 336.0 s
+against CHA.7e2's 309.3 s (+9 %, `check_level_memory`'s six builds); `tetraleaf-validate`'s `helmholtz_accuracy` 797 s
+against CHA.7d1's 757 s (+5 %, `check_top`). At opt-level 1: 15.4 s and 36.5 s.
+
 ## Open questions
 For sign-off (the PR's questions 1–3, the report's §6):
 1. The byte cap: R's buffers at most 1 GiB per node (1 GiB over the ranks per node per rank), most-read first; Laplace
