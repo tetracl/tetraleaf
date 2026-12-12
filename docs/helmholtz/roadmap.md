@@ -1391,7 +1391,8 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
 - [x] **CH9.0b1 The host FMM's dipole source type.** Record: `docs/helmholtz/tasks/CH9.0b1.md`.
   `HelmholtzFmmBuilder::sources` and `HelmholtzFmm::evaluate_sources` (Laplace's `SourceType`); the dipole terms after
   the charges' in P2M, P2L and P2P by `tetraleaf-ref`'s operators; within the charges' bounds on the MPI tests' trees
-  (at most 0.19 ε), the one-rank FMM and threads bit for bit, the charges' outputs `main`'s by checksum.
+  (at most 0.19 ε), the one-rank FMM and threads bit for bit, the charges' outputs `main`'s by checksum. Signed off
+  2026-12-12 on #340: "Q1 as recommended" (CH9.0c off the list; CH9.1b's dipole rows on the reference P2P).
 - [ ] **CH9.0b2 Dipoles on W1 and W3, and FMM3D's.** *Done when:* the harness takes dipoles
   (`helmholtz_accuracy`, `helmholtz_fmm3d`); W1 and W3 under the library's defaults at kD 10–500 (W3 also
   under-resolved), real, complex (Im kD 1–30) and imaginary k (κD 1–100), ε 10⁻³, 10⁻⁶ and 10⁻⁸, real and complex
@@ -1400,7 +1401,8 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   eps (its sign of CONVENTIONS §3.15) where it meets it. A case outside ε asks, as a question for sign-off, for a
   dipole term of the degree rule (the smallest Δp per kind of k that brings every case within ε), before any
   default changes. *Needs:* CH9.0b1. *Machines:* the M6 (accuracy only), Kathleen for N above the M6's memory.
-- [ ] **CH9.0c A SIMD dipole P2P for Helmholtz.** Added at CH9.0b1 (its question 1): the dipole P2P of
+- [ ] **CH9.0c A SIMD dipole P2P for Helmholtz.** Added at CH9.0b1, off the list (its question 1; the user on #340,
+  2026-12-12: "Q1 as recommended"; CH9.1b's dipole rows labelled as the reference P2P's): the dipole P2P of
   `tetraleaf-simd`'s `P2pKernel` for the Helmholtz family (complex k and Yukawa, real and complex moments; Laplace's
   `evaluate_dipoles` the pattern), in place of the reference's per-target `p2p_dipoles`, with the near rules' and the
   cost model's prices for dipoles. *Done when:* the kernel within its accuracy contract of the reference on every
@@ -1452,7 +1454,7 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   Kathleen and on locust gives the seconds per case. FMM3D's runs, the references and the one-rank rows may start once
   the dry run passes, before H8.G. *Needs:* CH4.5. *Machines:* Kathleen, locust.
 - [ ] **CH9.1b The Kathleen runs.** *Done when:* the tiers on one Kathleen node and our multi-node rows (H8, labelled
-  apart), the node quiet for each run, the jobs and nodes named; the dipole rows once CH9.0b is merged. *Needs:* CH9.1a,
+  apart), the node quiet for each run, the jobs and nodes named; the dipole rows once CH9.0b is merged, labelled as the reference P2P's until CH9.0c (CH9.0b1's question 1). *Needs:* CH9.1a,
   CH8.2 (H8's defaults final). *Machines:* Kathleen.
 - [ ] **CH9.1c The report.** *Done when:* CH9.1's *Done when* on the two machines, from CH9.1b's and CH7.6's tables:
   every case where FMM3D is more than 1.1× faster at matched accuracy traced to its stage and level, with its cause or a

@@ -183,5 +183,6 @@ None.
 
 ## Open questions
 
-1. A SIMD dipole P2P for Helmholtz in `tetraleaf-simd` (constraint 1's path), as a task off the list,
-   before CH9.1b's dipole rows or after H9.G? (Filled in at the PR.)
+#340's question, signed off 2026-12-12 (the user: "Q1 as recommended"):
+1. A SIMD dipole P2P for Helmholtz in `tetraleaf-simd` (constraint 1's path): CH9.0c, off the list; CH9.1b's
+   dipole rows labelled as the reference P2P's.
