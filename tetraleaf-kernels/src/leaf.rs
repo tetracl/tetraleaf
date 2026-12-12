@@ -536,31 +536,6 @@ fn stage_dipole<F: Float, L: List<F>>(
     }
 }
 
-/// Adds conj(d̂ · ∇Xₙᵐ) of one point to the coefficients `acc` in real storage, slot by
-/// slot as `add_dipoles` of `tetraleaf_ref::leaf` adds them (+ for m ≥ 0, − for m < 0).
-#[cube]
-fn add_dipole<F: Float>(
-    values: &Array<F>,
-    d0: F,
-    d1: F,
-    d2: F,
-    acc: &mut Array<F>,
-    #[comptime] p: usize,
-    #[comptime] irregular_basis: bool,
-) {
-    #[unroll]
-    for n in 0..p + 1 {
-        #[unroll]
-        for m in 0..n + 1 {
-            let (re, im) = directional::<F>(values, d0, d1, d2, n, m, irregular_basis);
-            acc[comptime!(slot(n, m as i64))] += re;
-            if comptime!(m > 0) {
-                acc[comptime!(slot(n, -(m as i64)))] -= im;
-            }
-        }
-    }
-}
-
 /// Σₙ≤ₚ Σₘ Cₙᵐ Xₙᵐ from real storage by the doubling rule of CONVENTIONS §3.6, with the
 /// coefficients at `coefficients[base..]`: `contract` of `tetraleaf_ref::leaf`.
 #[cube]
@@ -867,6 +842,8 @@ fn expand_cpu_kernel<F: Float>(
     });
     let mut values = Array::<F>::new(comptime!((degree + 1) * (degree + 1)));
     let mut acc = Array::<F>::new(nc);
+    // One point's dipole terms (`stage_dipole`), with dipoles only.
+    let mut term = Array::<F>::new(comptime!(if with_dipoles { nc } else { 1 }));
     // The vector of the cube (Phase 6 T5): its charges and its expansion of each box.
     let m = vectors as usize;
     let v = CUBE_POS_Z as usize;
@@ -919,14 +896,20 @@ fn expand_cpu_kernel<F: Float>(
                         }
                         solid::<F>(v0, v1, v2, &mut values, p, irregular_basis);
                         let q = sources[base + 3 * n_s + i * m + v];
-                        // `add_conjugate` of `tetraleaf_ref::leaf`.
+                        // `add_conjugate` of `tetraleaf_ref::leaf`: the imaginary parts
+                        // negated (exact), then one fma per slot in a loop LLVM keeps as
+                        // a loop. Unrolled into hundreds of accumulators carried across
+                        // the points, it took the CPU runtime 100× longer to compile on
+                        // AArch64 from CubeCL 0.11.1 (Helmholtz CH7.5f); the cube layout
+                        // stages the same negated values.
                         #[unroll]
                         for c in 0..nc {
                             if comptime!(imaginary(c)) {
-                                acc[c] -= q * values[c];
-                            } else {
-                                acc[c] += q * values[c];
+                                values[c] = -values[c];
                             }
+                        }
+                        for c in 0..nc {
+                            acc[c] += q * values[c];
                         }
                     }
                 }
@@ -950,7 +933,22 @@ fn expand_cpu_kernel<F: Float>(
                             d2 *= scale;
                         }
                         solid::<F>(v0, v1, v2, &mut values, degree, irregular_basis);
-                        add_dipole::<F>(&values, d0, d1, d2, &mut acc, p, irregular_basis);
+                        // `add_dipoles` of `tetraleaf_ref::leaf`: the point's
+                        // conj(d̂ · ∇Xₙᵐ) staged as the cube layout stages it, then added
+                        // slot by slot in a loop (as the charges above).
+                        stage_dipole::<F, Array<F>>(
+                            &values,
+                            d0,
+                            d1,
+                            d2,
+                            &mut term,
+                            0usize,
+                            p,
+                            irregular_basis,
+                        );
+                        for c in 0..nc {
+                            acc[c] += term[c];
+                        }
                     }
                 }
             }
