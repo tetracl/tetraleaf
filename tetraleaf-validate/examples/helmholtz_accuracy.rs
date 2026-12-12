@@ -317,7 +317,12 @@
 //! barriers, its max over mean, the model's largest deviation from a rank's net compute, the model
 //! over the measured summed over the ranks and the model's max over mean; a table "Work model per
 //! rank" has per rank the net compute, the model's, the barriers and per kind the model's seconds
-//! over the measured.
+//! over the measured. Since Helmholtz CHA.7e2 "Work model" ends with the cut: `off`, `on` (the
+//! work-weighted cut ran and kept the cut by points) or `recut` (it moved blocks).
+//!
+//! `--work-cut off|on` (Helmholtz CHA.7e2, `Case::work_cut`, `HelmholtzFmmBuilder::work_cut`): the
+//! work-weighted cut, off by default (the library's); the build's part "cut" (last of the build
+//! table's parts) is its time.
 //!
 //! `--table-store MB` (Helmholtz CH2.2a) builds every run's RCR tables (since CH2.2b2 also the
 //! diagonal form's, and since CH2.2b3a the exponential M2L's and the matrices of Dense, Classes
@@ -450,6 +455,8 @@ struct Arguments {
     levels: bool,
     /// `--work` (Helmholtz CHA.7d1): the tables "Work per level and kind" and "Work model".
     work: bool,
+    /// `--work-cut off|on` (Helmholtz CHA.7e2): the work-weighted cut, off by default.
+    work_cut: bool,
     evaluations: usize,
 }
 
@@ -529,7 +536,7 @@ fn arguments() -> Arguments {
              [--diagonal-build direct|interpolated,…] [--phi-step product|rustfft,…] \
              [--term on|off,…] [--block auto|w,…] [--empty-boxes on|off,…] [--near-v off|cost|n|inf,…] [--near-wx off|cost|n|inf,…] \
              [--v-after-plan off|taken|all,…] [--leaf-size auto|n,…] [--c-leaf auto|c,…] [--levels] [--work] \
-             [--evaluations n] [--table-store MB] [--pruning off|default|θ,…] [--node-memory ms]; \
+             [--work-cut off|on] [--evaluations n] [--table-store MB] [--pruning off|default|θ,…] [--node-memory ms]; \
              got {args:?}"
         );
         std::process::exit(2);
@@ -557,6 +564,7 @@ fn arguments() -> Arguments {
         diagonal_tables_by_leader: false,
         node_memory: None,
         node_tables: NodeTables::PerRank,
+        work_cut: false,
         plane_wave_budget: None,
         block_budget: None,
         reaches: vec![None],
@@ -738,6 +746,13 @@ fn arguments() -> Arguments {
                         _ => None,
                     }
                     .map(|by_leader| parsed.diagonal_tables_by_leader = by_leader)
+                    .is_some(),
+                    "--work-cut" => match value.as_str() {
+                        "on" => Some(true),
+                        "off" => Some(false),
+                        _ => None,
+                    }
+                    .map(|on| parsed.work_cut = on)
                     .is_some(),
                     "--node-tables" => match value.as_str() {
                         "auto" => Some(NodeTables::Auto),
@@ -1503,6 +1518,7 @@ fn main() {
             case.dense_budget = arguments.dense_budget;
             case.dense_node_budget = arguments.dense_node_budget;
             case.node_tables = arguments.node_tables;
+            case.work_cut = arguments.work_cut;
             case.diagonal_budget = arguments.diagonal_budget;
             case.signatures_per_rank = arguments.signatures_per_rank;
             case.diagonal_tables_by_leader = arguments.diagonal_tables_by_leader;
@@ -2156,7 +2172,7 @@ fn main() {
                 format!(
                     "| {} | {} | {kd_string} | {degrees_name} | {}{}{} | {} × {} | {max:.6} | {min:.6} \
                      | {mean:.6} | {:.4} | {:.4} | {:.4} | {:.4} | {:.4} | {:.3} | {:016x} \
-                     | {:.6} | {:.4} | {:.4} | {:.4} | {:.4} |",
+                     | {:.6} | {:.4} | {:.4} | {:.4} | {:.4} | {} |",
                     workload.name(),
                     problem.len(),
                     setting_name(row),
@@ -2176,6 +2192,11 @@ fn main() {
                     model.error_max(),
                     model.ratio(),
                     model.modelled_imbalance(),
+                    match row.cut {
+                        (false, _) => "off",
+                        (true, false) => "on",
+                        (true, true) => "recut",
+                    },
                 )
             };
             // `--work`: the rows of the table "Work model per rank" (Helmholtz CHA.7d2): per rank
@@ -3071,11 +3092,11 @@ fn main() {
                  | compute mean s | measured max / mean | deviation, pairs | modelled max / mean, pairs \
                  | deviation, boxes | modelled max / mean, boxes | evaluate s | checksum \
                  | net max s | net max / mean | deviation, model | modelled / measured, model \
-                 | modelled max / mean, model |"
+                 | modelled max / mean, model | cut |"
             );
             println!(
                 "| --- | ---: | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: \
-                 | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: |"
+                 | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | --- |"
             );
             for line in &work_model_rows {
                 println!("{line}");
