@@ -7787,3 +7787,23 @@ request, using this template:
   multipoles exchanged, proposal §6.6 amended).
 - Laplace: not touched (no file of Laplace's paths or of `tetraleaf-plan`); no D9 runs.
 - Follow-ups: CH8.1b (the cap of question 1), CH8.1c, CH8.1d (the ghosts' locals, question 2), all before CH8.2.
+
+## 2026-12-12: The plan to H9.G (three lanes)
+- Done: a review of the open tasks at the user's request, to close every milestone by 2026-12-18: 55 open lines on
+  `main` (3ec30253), 22 of them blocking a gate; the serial loop at about four tasks a day does not reach it (H5's three
+  planned tasks took twelve PRs, #303–#314; CH8.0 and CHA.7 fifteen, #319–#333). The roadmap's "The plan to H9.G": three
+  lanes from the development Mac (Kathleen: H8, then CH9.1b; locust: H7; Mac: CH9.0, CH0.8b, CH9.1a and CH9.1c), items
+  21 to 23 of the priority list; CHR.3 and CH8.1c closed unrun (into CH4.6b and CH8.2); CH9.0 split into CH9.0a–b, CH9.1
+  into CH9.1a–c with CH7.6 its locust runs; CH7.7 added off the list; CH0.5 a bounded measurement; the device operator's
+  skeleton in CH7.2. `/next-task`'s "Lanes", `/milestone-gate`'s joint run and review exceptions, root `CLAUDE.md`.
+- Tests: none (no code changed).
+- Checks: `python3 tools/roadmap/sync_issues.py --issue-of` for CH9.1a, CH7.7, CH9.0b and CH8.1d (the roadmap parses);
+  no cargo check (documents and skills only).
+- Decisions: the user, 2026-12-12: "The proposal looks good. All decisions as recommended, apart from the M6 timed run. All timed runs should be outside the M6". D10 signed off (the transform as a GEMM); D3, D7 and D9 amended (the device
+  path f64 only at H7's close; CHR.3 into CH4.6b; no timed run on the M6); proposal §6.5, §10 and §12 amended, with its
+  Appendix A line. Not taken from the write-up's further measures: splitting the device lane, the review passes apart
+  from the gates, lighter records.
+- Laplace: not touched.
+- Follow-ups: CH7.7 (f32 and Metal on the device); Laplace's Metal times under CubeCL 0.11.3 and the device `Auto` on
+  Metal stay unmeasured while the M6 takes no timed run (CH7.5f's and CH7.5e's lines); `main` requires an up-to-date
+  branch, so every merge of one lane costs the other lanes' open PRs a merge of `main` and a CI run.

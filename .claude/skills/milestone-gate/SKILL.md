@@ -21,6 +21,10 @@ or depending on the milestone rather than it (CH4.6 on H4), go into the report a
 question on their place after the gate (the H4 gate: H4.G's *Needs* said "every task above"
 with seven tasks off the list and CH4.6 open, and the user chose to run it).
 
+Several milestones named together close in one run (`/milestone-gate HR H0 H8`; the roadmap's
+"The plan to H9.G", decision 10, the user, 2026-12-12): one branch (`tbetcke/h-hr-h0-h8-gate`)
+and one PR, a report per milestone, steps 2, 4 and 5 for each, step 3 once.
+
 ## 2. Evidence
 
 - Per task: its merged PR (`gh pr list --state merged --search "Helmholtz <ID>"`), its
@@ -58,6 +62,9 @@ with seven tasks off the list and CH4.6 open, and the user chose to run it).
 
 Every gate repeats the project review of `docs/reviews/` (the first:
 `docs/reviews/2026-11-12-H6.md`; the user, 2026-11-12: "revisited at every milestone gate").
+Two exceptions (the user, 2026-12-12; the roadmap's "The plan to H9.G", decision 10): a run that
+closes several milestones makes the passes once, and H9.G makes none: it carries H7.G's review
+forward, with the status of each of its findings at H9's commit.
 The passes are independent reads by subagents; the session that drives the gate and the
 implementation does not make them itself, it checks and triages what they return.
 
