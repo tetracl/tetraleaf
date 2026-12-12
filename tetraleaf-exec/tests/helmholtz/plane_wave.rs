@@ -1409,7 +1409,7 @@ fn the_plane_wave_degrees_follow_the_crossovers() {
 
 /// The M2L per level before the tables (Helmholtz CH2.1d3c2): `planned_m2l` on an unbuilt operator
 /// is `m2l_on` after `build_tables`, level for level, and the built operator's own `planned_m2l`
-/// too: on Yukawa under Auto (10⁻⁶ and 10⁻⁷; the machine's, free and dear waves and a split by
+/// too, and `planned_level_work` the built `level_work` (Helmholtz CHA.7e2): on Yukawa under Auto (10⁻⁶ and 10⁻⁷; the machine's, free and dear waves and a split by
 /// wave count; a sparse level that Batched's term leaves to Rotation; a dense budget of 0) and on
 /// real k under Auto, PlaneWave, Batched and Rotation. Some Yukawa level runs each of the waves, Batched and Rotation.
 #[test]
@@ -1429,10 +1429,17 @@ fn the_planned_m2l_is_the_m2l_run() {
     };
     let check = |name: &str, op: HelmholtzOperator<f64>| {
         let planned = op.planned_m2l();
+        // The cost model's levels before the tables (Helmholtz CHA.7e2): the built ones.
+        let work = [false, true].map(|pairs| op.planned_level_work(pairs));
         let op = op.build_tables();
         let run: Vec<HelmholtzM2l> = (0..op.nlevels()).map(|l| op.m2l_on(l)).collect();
         assert_eq!(planned, run, "{name}");
         assert_eq!(op.planned_m2l(), run, "{name}, built");
+        assert_eq!(
+            work,
+            [false, true].map(|pairs| op.level_work(pairs)),
+            "{name}: level work"
+        );
         run
     };
     // Level 3 sparse (one pair per box), the others dense.

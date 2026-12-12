@@ -175,10 +175,10 @@ use thiserror::Error;
 use super::{
     ChargeKind, Charges, DEFAULT_DENSE_BUDGET, DEFAULT_DIAGONAL_BUILD, DEFAULT_DIAGONAL_DAMPING,
     DampingFactor, DegreeError, DegreeRule, Degrees, Densities, DensityError, DiagonalCosts,
-    DiagonalShape, DiagonalTolerance, HelmholtzDiagonal, HelmholtzM2l, HelmholtzOperator,
-    HelmholtzPhiStep, LevelShape, M2lOverride, NodeTables, OperatorError, Output, OverrideError,
-    PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit, Pruning, PruningError, RcrSplit, Regime,
-    TableTimings, TransferBuild, Wavenumber, YukawaM2lCosts,
+    DiagonalTolerance, HelmholtzDiagonal, HelmholtzM2l, HelmholtzOperator, HelmholtzPhiStep,
+    LevelShape, M2lOverride, NodeTables, OperatorError, Output, OverrideError, PlaneWavePrecision,
+    PlaneWaveRaise, PlaneWaveSplit, Pruning, PruningError, RcrSplit, Regime, TableTimings,
+    TransferBuild, Wavenumber, YukawaM2lCosts,
 };
 use crate::cost::{self, LevelCounts};
 use crate::fmm::{
@@ -2145,41 +2145,8 @@ where
     /// same on every rank, without communication; with [`level_counts`](Self::level_counts) a
     /// rank's modelled compute is Σ_l [`LevelCosts::cost`].
     pub fn level_costs(&self, costs: &HelmholtzCosts) -> Vec<LevelCosts> {
-        let operator = self.operator();
-        let calls = &self.evaluator.operator().inner;
-        let shapes = operator.diagonal_shapes();
-        let levels: Vec<LevelWork> = (0..operator.nlevels())
-            .map(|l| {
-                let m2l = match (operator.m2l_on(l), operator.diagonal_classes(l)) {
-                    (HelmholtzM2l::PlaneWave, _) => LevelM2l::PlaneWave {
-                        waves: operator.plane_wave_waves(l),
-                    },
-                    (HelmholtzM2l::Batched, _) => LevelM2l::Batched,
-                    (HelmholtzM2l::Dense | HelmholtzM2l::Classes, _) => LevelM2l::Dense,
-                    (_, Some(classes)) => {
-                        let shape = shapes
-                            .and_then(|s| s.get(l))
-                            .filter(|s| s.pairs() > 0)
-                            .copied()
-                            .unwrap_or_else(DiagonalShape::uniform);
-                        let diagonal: u64 = classes.iter().map(|&c| shape.class_pairs[c]).sum();
-                        LevelM2l::Diagonal {
-                            share: diagonal as f64 / shape.pairs() as f64,
-                        }
-                    }
-                    _ => LevelM2l::Rotation,
-                };
-                LevelWork {
-                    degree: operator.degree(l),
-                    translation: operator.translation_degree(l),
-                    m2l,
-                    // Level 0 has no L2L (no parent): `untimed` is never asked for it.
-                    skipped: OperatorKind::ALL
-                        .map(|kind| (kind != OperatorKind::L2l || l > 0) && calls.untimed(kind, l)),
-                }
-            })
-            .collect();
-        costs.level_costs(&levels, self.gradients)
+        let pairs = matches!(self.evaluator.operator().inner, Calls::Pairs(_));
+        costs.level_costs(&self.operator().level_work(pairs), self.gradients)
     }
 
     /// The near interactions of each level's P2P on this rank (Helmholtz CH4.0d2): over the

@@ -551,6 +551,7 @@ use super::degree::{ComplexTerm, YukawaTerm};
 use super::node_signatures::{self, FormLevel, NodeSignatures};
 use super::node_tables;
 use super::{Densities, LeafScratch, Wavenumber, WavenumberKind};
+use crate::cost::helmholtz::{LevelM2l, LevelWork};
 use crate::driver::{self, Columns, Execution, HostKernel, debug_check_octant, offset_index};
 use crate::fmm::OperatorKind;
 use crate::geometry::{Domain, radius, relative_frame};
@@ -2245,7 +2246,6 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
         let timings = &mut self.table_timings;
         // The degrees as run and the levels with waves (`level_degrees`; Yukawa's Auto by its own
         // constants since Helmholtz CH2.1d3a).
-        let yukawa = kernel.yukawa();
         let LevelDegrees {
             forced_rcr,
             mut classes_off,
@@ -2258,8 +2258,6 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
         } = kernel.level_degrees(&parts);
         let translation = &translation;
         let k_root = kernel.tables.k_hat(0);
-        let tolerance = kernel.plane_wave_tolerance;
-        let costs = kernel.diagonal_costs();
         // The f64 range of the RCR tables (Helmholtz CH2.3b): the builder refused it before any
         // table was built (`check_range`); an operator's own setters rebuilding past it stop here.
         if let Err(error) = kernel.range(&degrees, &precisions) {
@@ -2380,37 +2378,7 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
         // CH4.2b1), before the RCR tables (Helmholtz CH2.2b1): it reads only each level's
         // k̂_l, which every build of the tables forms alike from k̂₀.
         let clock = Instant::now();
-        // An override's RCR takes every class off its level (Helmholtz CH4.4b).
-        let all: Vec<usize> = (0..tetraleaf_tables::helmholtz::diagonal::CLASS_COUNT).collect();
-        for (l, _) in forced_rcr.iter().enumerate().filter(|&(_, &f)| f) {
-            classes_off[l] = Some(all.clone());
-        }
-        // No level of Yukawa takes the diagonal form: its high-frequency regime does not occur
-        // (proposal §5.5). Nor does a pruned level, whose M2L never runs (complex k, Helmholtz
-        // CH5.1a): no transfer functions, signatures or buffer for it.
-        let unpruned_rcr: Vec<bool> = rcr
-            .iter()
-            .enumerate()
-            .map(|(l, &r)| r && !kernel.pruned(l))
-            .collect();
-        let term_tolerances: Vec<Option<f64>> = (0..degrees.len())
-            .map(|l| kernel.term_tolerance(l))
-            .collect();
-        let chosen = if yukawa {
-            vec![None; degrees.len()]
-        } else {
-            diagonal::choose::<T>(
-                &kernel.diagonal_settings,
-                tolerance,
-                &term_tolerances,
-                &unpruned_rcr,
-                &classes_off,
-                &costs,
-                &degrees,
-                |l| kernel.tables.k_hat(l),
-                kernel.densities.vectors(),
-            )
-        };
+        let chosen = kernel.choose_diagonal(&degrees, &rcr, &forced_rcr, &mut classes_off);
         // Under `NodeTables::PerNode` the node's ranks each build a share of the chosen levels'
         // tables (Helmholtz CH8.0c2b; the leader alone under `tables_by_leader`, CH8.0c1) and every
         // rank of the node reads them; the choice is agreed, so every rank makes the same buffers
@@ -3122,22 +3090,29 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
     /// family's levels), so on an [`unbuilt`](Self::unbuilt) operator too. The builder prices
     /// the V rule on Yukawa by it ([`YukawaVPrice::Chosen`](super::YukawaVPrice::Chosen)).
     pub fn planned_m2l(&self) -> Vec<HelmholtzM2l> {
+        self.planned(&PoolParts(self.execution.pool.as_deref())).1
+    }
+
+    /// The degrees and M2L choices of the settings, and the M2L of each level as
+    /// [`planned_m2l`](Self::planned_m2l) gives it.
+    fn planned(&self, parts: &PoolParts<'_>) -> (LevelDegrees, Vec<HelmholtzM2l>) {
         let kernel = &self.kernel;
+        let level_degrees = kernel.level_degrees(parts);
         let LevelDegrees {
             forced_rcr,
             precisions,
             from_waves,
             degrees,
             ..
-        } = kernel.level_degrees(&PoolParts(self.execution.pool.as_deref()));
+        } = &level_degrees;
         let MatrixLevels {
             dense,
             classes,
             batched,
-        } = kernel.matrix_levels(&degrees, &precisions, &from_waves, &forced_rcr);
+        } = kernel.matrix_levels(degrees, precisions, from_waves, forced_rcr);
         let on =
             |levels: &Option<Vec<bool>>, l: usize| levels.as_ref().is_some_and(|levels| levels[l]);
-        (0..degrees.len())
+        let m2l = (0..degrees.len())
             .map(|l| {
                 if precisions.as_ref().is_some_and(|w| w[l].is_some()) {
                     HelmholtzM2l::PlaneWave
@@ -3151,7 +3126,114 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
                     HelmholtzM2l::Rotation
                 }
             })
+            .collect();
+        (level_degrees, m2l)
+    }
+
+    /// Each level as the cost model per level and kind reads it (Helmholtz CHA.7d2;
+    /// [`HelmholtzCosts::level_costs`](crate::helmholtz::HelmholtzCosts::level_costs)), from the
+    /// built tables: its degree ([`degree`](Self::degree)) and translation degree
+    /// ([`translation_degree`](Self::translation_degree)), the M2L that runs there
+    /// ([`m2l_on`](Self::m2l_on); a level with the diagonal form weighed by its share of diagonal
+    /// pairs from the V lists of [`diagonal_shapes`](Self::diagonal_shapes), or by its classes'
+    /// share of a uniform level's without them) and the kinds whose calls do no work (`skips`: a
+    /// pruned level, an M2L left out, the latter only by level calls, not under `pairs`, the pair
+    /// bodies). [`planned_level_work`](Self::planned_level_work) gives the same before the tables
+    /// (Helmholtz CHA.7e2).
+    pub fn level_work(&self, pairs: bool) -> Vec<LevelWork> {
+        (0..self.nlevels())
+            .map(|l| LevelWork {
+                degree: self.degree(l),
+                translation: self.translation_degree(l),
+                m2l: self.level_m2l(
+                    l,
+                    self.m2l_on(l),
+                    self.plane_wave_waves(l),
+                    self.diagonal_classes(l).as_deref(),
+                ),
+                skipped: self.skipped(l, pairs),
+            })
             .collect()
+    }
+
+    /// [`level_work`](Self::level_work) from the settings alone, without the tables, on an
+    /// [`unbuilt`](Self::unbuilt) operator too (Helmholtz CHA.7e2): the degrees as run, the M2L of
+    /// [`planned_m2l`](Self::planned_m2l), the waves per direction of its levels with waves, the
+    /// diagonal form's classes of the choice the tables are built from, the same skips. Equal to
+    /// `level_work` once the tables are built; the work-weighted cut
+    /// ([`HelmholtzFmmBuilder::work_cut`](crate::helmholtz::HelmholtzFmmBuilder::work_cut)) weighs
+    /// the blocks by it before the points move.
+    pub fn planned_level_work(&self, pairs: bool) -> Vec<LevelWork> {
+        let kernel = &self.kernel;
+        let parts = PoolParts(self.execution.pool.as_deref());
+        let (
+            LevelDegrees {
+                forced_rcr,
+                mut classes_off,
+                precisions,
+                degrees,
+                translation,
+                ..
+            },
+            m2l,
+        ) = self.planned(&parts);
+        let waves = match &precisions {
+            Some(levels) => kernel.wave_counts(kernel.tables.k_hat(0), levels, &parts),
+            None => vec![0; degrees.len()],
+        };
+        let rcr: Vec<bool> = (0..degrees.len())
+            .map(|l| l >= 2 && m2l[l] == HelmholtzM2l::Rotation)
+            .collect();
+        let chosen = kernel.choose_diagonal(&degrees, &rcr, &forced_rcr, &mut classes_off);
+        (0..degrees.len())
+            .map(|l| LevelWork {
+                degree: degrees[l],
+                translation: translation[l],
+                m2l: self.level_m2l(
+                    l,
+                    m2l[l],
+                    waves[l],
+                    chosen[l].as_ref().map(|c| &c.classes[..]),
+                ),
+                skipped: self.skipped(l, pairs),
+            })
+            .collect()
+    }
+
+    /// The cost model's M2L of `level` ([`LevelM2l`]), which runs `m2l` with `waves` waves per
+    /// direction where it runs waves, and the diagonal form on `classes` where it takes some.
+    fn level_m2l(
+        &self,
+        level: usize,
+        m2l: HelmholtzM2l,
+        waves: usize,
+        classes: Option<&[usize]>,
+    ) -> LevelM2l {
+        match (m2l, classes) {
+            (HelmholtzM2l::PlaneWave, _) => LevelM2l::PlaneWave { waves },
+            (HelmholtzM2l::Batched, _) => LevelM2l::Batched,
+            (HelmholtzM2l::Dense | HelmholtzM2l::Classes, _) => LevelM2l::Dense,
+            (_, Some(classes)) => {
+                let shape = self
+                    .diagonal_shapes()
+                    .and_then(|s| s.get(level))
+                    .filter(|s| s.pairs() > 0)
+                    .copied()
+                    .unwrap_or_else(DiagonalShape::uniform);
+                let diagonal: u64 = classes.iter().map(|&c| shape.class_pairs[c]).sum();
+                LevelM2l::Diagonal {
+                    share: diagonal as f64 / shape.pairs() as f64,
+                }
+            }
+            _ => LevelM2l::Rotation,
+        }
+    }
+
+    /// Per kind in [`OperatorKind::ALL`] order, whether `level`'s calls of that kind do no work
+    /// (`skips`; by the pair bodies under `pairs`). Level 0 has no L2L (no parent): never asked.
+    fn skipped(&self, level: usize, pairs: bool) -> [bool; 8] {
+        OperatorKind::ALL
+            .map(|kind| (kind != OperatorKind::L2l || level > 0) && self.skips(kind, level, pairs))
     }
 
     /// The waves per direction of each level that runs waves under the settings (0 elsewhere), as
@@ -3950,6 +4032,50 @@ impl<T: SimdScalar> Kernel<T> {
         self.diagonal_settings
             .costs
             .unwrap_or_else(|| diagonal_costs(self.matrix.isa()))
+    }
+
+    /// The levels that take the diagonal form and their classes ([`diagonal::choose`]), from the
+    /// degrees as run, the levels whose M2L is RCR's under the setting (`rcr`), the levels an
+    /// override puts on RCR (`forced_rcr`, which take every class off their level in
+    /// `classes_off`, Helmholtz CH4.4b) and the classes an override takes off: the choice the
+    /// tables are built from ([`HelmholtzOperator::build_tables`]) and the one
+    /// [`HelmholtzOperator::planned_level_work`] reads (Helmholtz CHA.7e2). No level of Yukawa
+    /// takes the form: its high-frequency regime does not occur (proposal §5.5). Nor does a
+    /// pruned level, whose M2L never runs (complex k, Helmholtz CH5.1a): no transfer functions,
+    /// signatures or buffer for it.
+    fn choose_diagonal(
+        &self,
+        degrees: &[usize],
+        rcr: &[bool],
+        forced_rcr: &[bool],
+        classes_off: &mut [Option<Vec<usize>>],
+    ) -> Vec<Option<diagonal::ChosenLevel>> {
+        let all: Vec<usize> = (0..tetraleaf_tables::helmholtz::diagonal::CLASS_COUNT).collect();
+        for (l, _) in forced_rcr.iter().enumerate().filter(|&(_, &f)| f) {
+            classes_off[l] = Some(all.clone());
+        }
+        let unpruned_rcr: Vec<bool> = rcr
+            .iter()
+            .enumerate()
+            .map(|(l, &r)| r && !self.pruned(l))
+            .collect();
+        let term_tolerances: Vec<Option<f64>> =
+            (0..degrees.len()).map(|l| self.term_tolerance(l)).collect();
+        if self.yukawa() {
+            vec![None; degrees.len()]
+        } else {
+            diagonal::choose::<T>(
+                &self.diagonal_settings,
+                self.plane_wave_tolerance,
+                &term_tolerances,
+                &unpruned_rcr,
+                classes_off,
+                &self.diagonal_costs(),
+                degrees,
+                |l| self.tables.k_hat(l),
+                self.densities.vectors(),
+            )
+        }
     }
 
     /// The smallest degree at which [`HelmholtzM2l::Auto`] takes the exponential M2L: the
