@@ -165,10 +165,52 @@ The evaluation's seconds are printed by the harness and copied into the report's
   under a byte cap differ from the ladder's at the same counts; both are copies of the same values.
 
 ## Pending runs
-(filled in step 6)
+None for the acceptance. Kathleen 690848 (the build), 690851 (2 nodes, `test`, node-c11a-[105,110]), 690850 (4 nodes,
+`small`, node-c11a-[036,057,116,120]); the workspace checks 690855 (`check.sbatch root strict`), the MPI list 690856
+(1, 2, 4, 8 ranks) and 690857 (2 × 40) on the final tree (`/verify`'s Kathleen part; results in the PR and below). The
+first check and MPI jobs (690849, 690852) ran the tree before the review's fixes and were cancelled.
+
+## Results
+Report `tetraleaf-validate/results/helmholtz-ch8-1b.md`; raw outputs `~/projects/fmm-archive/kathleen/ch8-1b/`.
+- Bits: every case one checksum under the cap and without, at 80 and 160 ranks, equal to CH8.1a's (W1 kD = 500, 1000;
+  W3). `check_top_cap`: the one-rank FMM's bits under `Unbounded`, the default, half the buffer and 0 bytes at 1–6 ranks.
+- The cap: the buffer per rank 24.09–25.44 MiB against 25.600 (exact in bytes) on every capped launch.
+- Memory: the node's peak Pss falls on every run, 0.97–1.14 GB (W1 kD = 500), 1.84–2.17 GB (kD = 1000), 2.20–2.82 GB
+  (W3): 0.59–0.68 of the buffers removed at kD = 500 and on W3, 0.27–0.29 at kD = 1000, below the plan's half; there the
+  exchange receives 5.4× the values. Question 1.
+- Traffic: R 1,185–3,595 boxes → 28–190; the exchange's values ×2.35–15.06, messages ×1.55–7.00. The evaluation's seconds
+  (one launch, the sampler on) within 4 % of uncapped, for CH8.2.
+
+Deviations from the plan:
+- The example's `--top-bytes` keeps the example's own default `off` (the crate's rule: examples keep their defaults), not
+  `node:1024`; the runs pass `default` or `off` explicitly.
+- `tetraleaf-plan`'s evaluator checks run a cap of half R's boxes (with the largest byte cap, the integer ladder) for the
+  one-rank bits and the batches, and, after the self-review, also half the evaluator's own buffer in bytes for the
+  one-rank bits; the plan named half the bytes for both.
+- `tetraleaf-validate`'s `check_top` runs at one rank (CI's), where R is empty: it checks the cap per rank, the threshold,
+  the buffer within the cap and the checksums; the cap's effect on R is `check_top_cap`'s (exec, 1–6 ranks).
+- The Kathleen runs used the harness before its exact-bytes columns (added at the self-review): the tables take the
+  buffer from the per-level table (R's boxes × values × 8, exact) and the cap as the default's.
+- `check_top_cap`'s upper bound on the zero cap's exchange holds where nothing is forwarded (≤ 8 ranks here).
+
+Self-review by a subagent: no blocking finding; two to fix, taken: caps that `agree` read alike could act differently
+(`None` against `Some(b ≥ 2⁶³)`: the cap is now agreed as a flag, boxes and bytes, each taken at most `i64::MAX`, with a
+`None` against `Some` case in `check_top_caps`), and `tetraleaf-validate`'s `check_top` asserted no threshold or buffer;
+nits taken: exact bytes in the harness and tables, a binding byte cap in the evaluator check, `saturating_sub` and the
+forwarded case in `check_top_cap`.
+
+## Test times
+At opt-level 1 on the M6 (shared with the other lanes): `helmholtz_fmm` at one rank 25.9 s against CH8.1a's 15.4 s
+(`check_top_cap`'s eight builds; the load unrecorded), at 2 ranks 21.1 and 24.9 s, at 4 ranks 32.2 and 22.7 s (before and after the review's fixes); `tetraleaf-validate`'s
+`helmholtz_accuracy` at one rank 57.5 and 80.6 s against CH8.1a's 36.5 s (two more runs in `check_top`), at 2 ranks 173.5 s;
+`tetraleaf-plan`'s `mpi_regressions` (debug) 4.4, 7.1, 11.3 s at 1, 2, 4 ranks before the review's checks.
 
 ## Open questions
-Signed off 2026-12-12 (the plan's sign-off, in this session): "Options struct (Recommended)", "Every integer
+Question 1 of the PR (from the reading's item 3), signed off 2026-12-12: "Keep, measure in CH8.2 (Recommended)": the
+default stays 1 GiB per node counting the gathered buffer; CH8.2 measures the multipole exchange's buffers per node under
+the cap and unbounded and keeps or raises the default on the times and memory together (CH8.2's line, Also).
+
+The plan's questions, signed off 2026-12-12 (in this session): "Options struct (Recommended)", "Every integer
 (Recommended)", "Gathered buffer only (Recommended)", "No D9 (Recommended)", questions 1–4 below as recommended.
 
 For the plan's sign-off (the roadmap's *Sign-off*: the plan, constraint 1 and `tetraleaf-plan`'s interface):
