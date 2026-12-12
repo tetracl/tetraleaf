@@ -1378,8 +1378,22 @@ fn check_top(world: &SimpleCommunicator) {
     let rank = row.largest_rank(|r| r.top());
     assert!(rank <= node, "the top: rank {rank}, node {node}");
 
-    // The byte cap (CH8.1b).
+    // The byte cap (CH8.1b; its effect on R and the exchange on several ranks is
+    // `tetraleaf-exec`'s `check_top_cap`): `Case::new`'s top unbounded, at the smallest threshold
+    // (the test's trees stay far below the box cap).
     assert_eq!(row.top.0, TopCap::default(), "Case::new's top");
+    assert_eq!(
+        row.top.1,
+        ranks.div_ceil(16).max(2),
+        "the readers' threshold"
+    );
+    let buffer = |row: &Row| -> usize {
+        row.rank_memory[0]
+            .levels
+            .iter()
+            .map(|m| m.top_boxes * m.multipole_size * size_of::<f64>())
+            .sum()
+    };
     assert!(
         row.rank_memory
             .iter()
@@ -1400,6 +1414,10 @@ fn check_top(world: &SimpleCommunicator) {
         let other = run(&capped, &problem, &oracle, 1, world).expect("the FMM runs");
         assert_eq!(other.checksum, row.checksum, "{top_bytes:?}: the checksum");
         let per_rank = other.top.0.bytes.expect("a byte cap");
+        assert!(
+            buffer(&other) <= per_rank,
+            "{top_bytes:?}: the buffer within the cap"
+        );
         match top_bytes {
             Some(_) => {
                 assert_eq!(per_rank, 0, "the cap per rank");

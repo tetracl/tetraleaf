@@ -342,7 +342,8 @@
 //! one, the top's boxes, the top (buffer and slots) and the stores per rank and per node (each the
 //! largest), the top over the stores per node (the written slots counted in both), and with
 //! `--node-memory` the node's peak `Pss` and the top over it; since Helmholtz CH8.1b, after the
-//! checksum, the top's cap per rank (`Row::top`; "–" without a byte cap), its readers' threshold,
+//! checksum, the top's cap per rank and its gathered buffer per rank, in bytes (`Row::top`; "–"
+//! without a byte cap), its readers' threshold,
 //! and the multipole exchange's values (MiB) and messages received per evaluation, summed over the
 //! ranks and levels. Each MiB column per level is the largest rank's of that column alone.
 //!
@@ -2174,11 +2175,13 @@ fn main() {
                     row.evaluate,
                     row.checksum,
                 ) + &format!(
-                    " {} | {} | {} | {} |",
-                    row.top.0.bytes.map_or("–".to_string(), |b| format!(
-                        "{:.3}",
-                        b as f64 / (1u64 << 20) as f64
-                    )),
+                    " {} | {} | {} | {} | {} |",
+                    row.top.0.bytes.map_or("–".to_string(), |b| b.to_string()),
+                    row.rank_memory.first().map_or(0, |r| r
+                        .levels
+                        .iter()
+                        .map(|m| m.top_boxes * m.multipole_size * 8)
+                        .sum::<usize>()),
                     row.top.1,
                     mib(row
                         .rank_memory
@@ -3269,12 +3272,12 @@ fn main() {
                 "| Workload | N | kD | degrees | M2L | ranks × threads | cut | nodes | ranks per node \
                  | top boxes | top MiB rank max | top MiB node max | stores MiB rank max \
                  | stores MiB node max | top / stores, node | Pss peak GB | top / Pss peak \
-                 | evaluate s | checksum | top cap MiB rank | top threshold \
+                 | evaluate s | checksum | top cap bytes rank | top buffer bytes rank | top threshold \
                  | exchange MiB received | exchange messages received |"
             );
             println!(
                 "| --- | ---: | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: \
-                 | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |"
+                 | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: |"
             );
             for line in &top_rows {
                 println!("{line}");

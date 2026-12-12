@@ -1215,17 +1215,23 @@ fn check_top_caps<C: CommunicatorCollectives>(
         }
         check_multipole_exchange(name, octree, held, oracle, plan, sizes, (reduction, &top));
     }
-    // Different caps on different ranks: an error on every rank, before any exchange.
-    let cap = TopCap {
-        bytes: Some(comm.rank() as usize),
-        ..TopCap::default()
-    };
-    let result = TopExchange::<u64>::with_cap(plan, comm, sizes, reduction, cap);
-    if comm.size() > 1 {
-        assert!(
-            matches!(result, Err(ExchangeError::SizesDisagree)),
-            "{name}: different caps accepted"
-        );
+    // Different caps on different ranks, also a byte cap against none: an error on every rank,
+    // before any exchange.
+    for bytes in [
+        Some(comm.rank() as usize),
+        (comm.rank() == 0).then_some(usize::MAX),
+    ] {
+        let cap = TopCap {
+            bytes,
+            ..TopCap::default()
+        };
+        let result = TopExchange::<u64>::with_cap(plan, comm, sizes, reduction, cap);
+        if comm.size() > 1 {
+            assert!(
+                matches!(result, Err(ExchangeError::SizesDisagree)),
+                "{name}: different caps {bytes:?} accepted"
+            );
+        }
     }
     left_out
 }
@@ -1684,6 +1690,18 @@ fn mixed<C: CommunicatorCollectives>(
         received.sort_unstable();
     }
     (stores(&evaluator), received)
+}
+
+/// The bytes of the uncapped replicated top's gathered buffer of the [`Mixer`] evaluator on
+/// `plan` (Helmholtz CH8.1b), the same on every rank. Collective.
+fn mixer_top_bytes<C: CommunicatorCollectives>(plan: &Plan, comm: &C) -> usize {
+    let leaves = plan.index().leaves();
+    let counts: Vec<usize> = (0..leaves.nlocal())
+        .map(|j| hashed_count(leaves.key(j)))
+        .collect();
+    let evaluator = Evaluator::new(plan, comm, PerPair(Mixer), &counts, &counts)
+        .unwrap_or_else(|error| panic!("evaluator: {error}"));
+    size_of_val(evaluator.top_exchange().gathered())
 }
 
 /// Evaluate the order-sensitive [`Mixer`] on `plan` and on the plan of the one-rank tree
@@ -3948,14 +3966,22 @@ fn distributed_tree_regressions() {
             TopCap::default(),
         );
         // Under a cap of half R's boxes (Helmholtz CH8.1b; with a byte cap no smaller than
-        // any buffer, so that the integer thresholds apply whatever the operator's sizes):
+        // any buffer, the largest one agreed, so that the integer thresholds apply whatever
+        // the operator's sizes):
         // the one-rank bits and the batches and events of a top the exchange completes.
         let half = TopCap {
             boxes: top.keys().len() / 2,
-            bytes: Some(usize::MAX),
+            bytes: Some(i64::MAX as usize),
         };
         let half_name = &format!("{name}, half top");
         check_against_one_rank(half_name, &octree, &plan, &fine_keys, options, None, half);
+        // Under half the bytes of the evaluator's own uncapped buffer: a byte cap that binds.
+        let bytes = TopCap {
+            bytes: Some(mixer_top_bytes(&plan, &comm) / 2),
+            ..TopCap::default()
+        };
+        let bytes_name = &format!("{name}, half the top's bytes");
+        check_against_one_rank(bytes_name, &octree, &plan, &fine_keys, options, None, bytes);
         for overlapped in [false, true] {
             check_batches(
                 half_name,

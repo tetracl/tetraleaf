@@ -953,8 +953,13 @@ fn check_top_cap(scenario: &Scenario, comm: &SimpleCommunicator) {
         };
         let mut good = fmm.top_cap() == cap && top_bytes <= per_node / ranks_per_node;
         if per_node == 0 {
+            // At least the unbounded exchange's values, and, where nothing is forwarded (a box
+            // with more readers than the fan-out), at most those plus the top's written slots.
             let moved = received(&fmm);
-            good &= top_boxes == 0 && exchanged <= moved && moved <= exchanged + written;
+            let forwarded = fmm.exchange_traffic().multipole_forwarded;
+            good &= top_boxes == 0
+                && exchanged <= moved
+                && (forwarded > 0 || moved <= exchanged + written);
         }
         assert!(
             everywhere(good, comm),
@@ -964,7 +969,7 @@ fn check_top_cap(scenario: &Scenario, comm: &SimpleCommunicator) {
             fmm.top_threshold()
         );
         assert_same(label, &output, &reference, comm);
-        let left_out = global_sum((boxes - top_boxes) as f64, comm) as usize;
+        let left_out = global_sum(boxes.saturating_sub(top_boxes) as f64, comm) as usize;
         if bytes_per_node == half {
             check_one_rank(label, &capped, &inputs, kind, &output, comm);
             if (4..=8).contains(&size) {

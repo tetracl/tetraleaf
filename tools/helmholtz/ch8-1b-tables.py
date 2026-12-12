@@ -6,8 +6,8 @@
 
 Each <out-dir> is one machine and job (its name labels the rows). Every output is read as CH8.1a's
 (`ch8-1a-tables.py`'s `launch`: `helmholtz_accuracy --top`'s tables "Top and stores per rank and node" and "Top and
-stores per level", MiB of f64 values), plus CH8.1b's columns of the first: the top's cap per rank, its readers'
-threshold, and the multipole exchange's values (MiB) and messages received, summed over the ranks and levels.
+stores per level", MiB of f64 values), plus CH8.1b's columns of the first: the top's cap and gathered buffer per rank
+in bytes, its readers' threshold, and the multipole exchange's values (MiB) and messages received, summed over the ranks and levels.
 
 1. "Per launch": the stage, ranks, nodes, ranks per node, the cap per rank, the threshold, R's boxes, the buffer per
    rank, the top (buffer and written slots) and the stores per node, the node's peak Pss, the exchange's MiB and
@@ -16,8 +16,8 @@ threshold, and the multipole exchange's values (MiB) and messages received, summ
    count, the buffer per rank and per node removed, the node's peak Pss under each and its fall, the exchange's
    values and messages under each and their ratio;
 3. "The reading" (docs/helmholtz/tasks/CH8.1b.md, "Machine runs", stated before the runs): 1. every checksum of a
-   case the same under the cap and without, and equal to CH8.1a's (CH8_1A); 2. the buffer per rank within the cap
-   (to the column's rounding, 0.01 MiB); 3. per pair, the node's peak Pss under the cap at least half the node's
+   case the same under the cap and without, and equal to CH8.1a's (CH8_1A); 2. the buffer per rank within the cap,
+   in bytes; 3. per pair, the node's peak Pss under the cap at least half the node's
    buffers removed below the uncapped one, or named; 4. the traffic, reported.
 
 Python 3.9 standard library only; imports `common.py` and `ch8-1a-tables.py`.
@@ -53,7 +53,19 @@ def launch(path, label):
         return None
     found = common.tables(path)
     row = common.find_table(found, heading="Top and stores per rank and node").rows[0]
-    values["cap"] = common.number(row.get("top cap MiB rank"))
+    # The cap and the buffer per rank in bytes: the columns where printed, else (outputs of the
+    # harness before those columns, which printed "top cap MiB rank") the buffer exactly from the
+    # per-level table (top boxes × values per box × 8) and a cap read as the default's, 1 GiB over the
+    # ranks per node.
+    cap = common.number(row.get("top cap bytes rank"))
+    if cap is None and common.number(row.get("top cap MiB rank")) is not None:
+        cap = 2**30 // values["per_node"]
+    values["cap"] = None if cap is None else cap / 2**20
+    values["cap_bytes"] = cap
+    buffer = common.number(row.get("top buffer bytes rank"))
+    if buffer is None:
+        buffer = sum(level["top_boxes"] * level["values"] * 8 for level in values["levels"])
+    values["buffer_bytes"] = buffer
     values["threshold"] = row.get("top threshold", "–")
     values["exchange"] = common.number(row.get("exchange MiB received"))
     values["messages"] = common.number(row.get("exchange messages received"))
@@ -142,10 +154,10 @@ def main(directories):
         if expected is not None:
             verdict += ", CH8.1a's" if checksums == {expected} else f", not CH8.1a's {expected}: FAIL"
         print(f"1. {workload} kD = {kd}: {', '.join(sorted(checksums))} ({verdict}).")
-    over = [x for x in launches if x["cap"] is not None and x["buffer"] > x["cap"] + 0.01]
+    over = [x for x in launches if x["cap_bytes"] is not None and x["buffer_bytes"] > x["cap_bytes"]]
     capped = [x for x in launches if x["cap"] is not None]
     print(
-        f"2. The buffer per rank within the cap on {len(capped) - len(over)} of {len(capped)} capped launches"
+        f"2. The buffer per rank within the cap (bytes, exact) on {len(capped) - len(over)} of {len(capped)} capped launches"
         + ("." if not over else f"; over on {', '.join(x['label'] + ' ' + x['stage'] for x in over)}: FAIL.")
     )
     short = [p for p in falls if p[4] is not None and p[4] < 0.5]

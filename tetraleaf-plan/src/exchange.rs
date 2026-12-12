@@ -2173,10 +2173,19 @@ impl<T: Equivalence + Copy + Default> TopExchange<T> {
         let index = plan.index();
         let nlevels = index.nlevels();
         let (local, sizes) = level_sizes(sizes, nlevels);
-        // The cap agreed with the sizes (no byte cap as `usize::MAX`, which `agree` reads as
-        // `i64::MAX`, beyond any cap set).
+        // The cap agreed with the sizes: whether it has a byte cap, and its boxes and bytes,
+        // each taken at most `i64::MAX` (as `agree` reads it), so that caps agreed are caps
+        // that act alike.
+        let cap = TopCap {
+            boxes: cap.boxes.min(i64::MAX as usize),
+            bytes: cap.bytes.map(|bytes| bytes.min(i64::MAX as usize)),
+        };
         let mut agreed = sizes.clone();
-        agreed.extend([cap.boxes, cap.bytes.unwrap_or(usize::MAX)]);
+        agreed.extend([
+            cap.boxes,
+            usize::from(cap.bytes.is_some()),
+            cap.bytes.unwrap_or(0),
+        ]);
         agree(comm, local, &agreed)?;
         let comm = comm.duplicate();
         let nranks = comm.size() as usize;
@@ -2356,7 +2365,8 @@ impl<T: Equivalence + Copy + Default> TopExchange<T> {
         self.threshold
     }
 
-    /// Return the cap the build was given ([`TopCap::default`] under [`new`](Self::new)).
+    /// Return the cap the build was given ([`TopCap::default`] under [`new`](Self::new)), its
+    /// boxes and bytes taken at most `i64::MAX`.
     pub fn cap(&self) -> TopCap {
         self.cap
     }
