@@ -18,7 +18,7 @@ use crate::error::KernelError;
 use crate::movement;
 
 /// The CubeCL version this crate is built against (the workspace pin), for reports.
-pub const CUBECL_VERSION: &str = "0.11.0";
+pub const CUBECL_VERSION: &str = "0.11.4";
 
 /// The most elements a buffer may hold. Kernels index with 32-bit arithmetic, and
 /// keeping lengths below 2³¹ leaves room for a grid stride past the end.

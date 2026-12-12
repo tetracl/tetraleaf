@@ -82,10 +82,11 @@ Slash commands in `.claude/skills/`, for the Helmholtz work:
   bound to `RealScalar` (its test operators use `u32`).
 - New dependencies of new crates only through [workspace.dependencies]; tetraleaf-octree/
   declares its own directly until migrated (a separate decision). CubeCL only
-  in tetraleaf-kernels and spikes/; it is pinned to `=0.11.0` (matmul: `cubek-matmul`
-  `=0.3.0`, with `cubek-std` `=0.3.0`) in [workspace.dependencies] (repeated in
-  spikes/Cargo.toml's; move both together), the release (Phase 5S
-  T1s) after the pre-release `=0.11.0-pre.4` chosen on 2026-10-03 for f64 on CUDA; see
+  in tetraleaf-kernels and spikes/; it is pinned to `=0.11.4` (matmul: `cubek-matmul`
+  `=0.3.1`, with `cubek-std` `=0.3.1`) in [workspace.dependencies] (repeated in
+  spikes/Cargo.toml's; move both together), the patch release (Helmholtz CH7.5f,
+  tetraleaf-validate/results/helmholtz-ch7-5f.md) after `=0.11.0` (Phase 5S T1s), itself the
+  release after the pre-release `=0.11.0-pre.4` chosen on 2026-10-03 for f64 on CUDA; see
   spikes/cubecl-gemm/SPIKE_REPORT.md.
 - `unsafe` only in tetraleaf-simd's `arch` modules and its ISA dispatch, in
   tetraleaf-kernels, in tetraleaf-node's `window` module (the FFI of MPI's shared windows
