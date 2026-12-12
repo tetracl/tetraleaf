@@ -1215,8 +1215,9 @@ fn check_work_cut(scenario: &Scenario, comm: &SimpleCommunicator) -> bool {
 }
 
 /// What a rank holds per level (Helmholtz CH8.1a, `HelmholtzFmm::level_memory`), under
-/// `default_builder`, the library's defaults and `default_builder` with the diagonal form by its
-/// rule (`HelmholtzDiagonal::Rule`): on every rank, per level, `held` the plan's boxes and
+/// `default_builder`, the library's defaults and `default_builder` with Rotation and the diagonal
+/// form by its rule (`HelmholtzDiagonal::Rule`, which reads the tolerance alone, so some level runs
+/// the form on every machine class): on every rank, per level, `held` the plan's boxes and
 /// `computed` those it computes, `ghosts` its ghosts (none on one rank; computed and ghosts at most
 /// held); the stores' values `held` times the sizes, the sizes those of the
 /// operator's degrees (`Densities`); the top's boxes
@@ -1240,9 +1241,13 @@ fn check_level_memory(scenario: &Scenario, comm: &SimpleCommunicator) -> bool {
     for (setting, builder) in [
         ("default_builder", default_builder(scenario)),
         ("the defaults", defaults),
+        // Rotation everywhere, so that the levels the rule gives the form do not depend on the
+        // machine class (Auto's Batched and waves read it, and the form takes RCR's levels only).
         (
             "the diagonal form by its rule",
-            default_builder(scenario).diagonal(HelmholtzDiagonal::Rule),
+            default_builder(scenario)
+                .m2l(HelmholtzM2l::Rotation)
+                .diagonal(HelmholtzDiagonal::Rule),
         ),
     ] {
         let name = &format!("{}, the level memory under {setting}", scenario.name);

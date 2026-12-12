@@ -147,6 +147,13 @@ Deviations from the plan: no `Case::top` (the rows always gather `rank_memory`; 
 against `main` replaced by the Kathleen checksums equal to `main`'s reports for the same settings; `LevelMemory::ghosts`
 and the column "ghost locals" added after the first pass, to answer the reading's item 2 with a number.
 
+## CI
+The first CI run of #333 failed `helmholtz_fmm` (run-tests, and run-tests-mpi at 2 ranks): on x86 no level of
+`check_level_memory`'s settings ran the diagonal form, which the M6 (NEON) gave on levels 2–4. The form takes RCR's
+levels only, and `default_builder`'s Auto M2L gives Batched and the waves by the machine class's crossover. The third
+setting now names Rotation with the form by its rule (`HelmholtzDiagonal::Rule`, the tolerance alone; the leaf size is
+named in `default_builder`): the form on levels 2–3 (sphere) and 2–6 (cube and blob) whatever the class.
+
 ## Test times
 Debug (opt-level 0), one rank, on the M6 (load 4.0 at the start, 1.4 between, 8.6 at the end): `helmholtz_fmm` 336.0 s
 against CHA.7e2's 309.3 s (+9 %, `check_level_memory`'s six builds); `tetraleaf-validate`'s `helmholtz_accuracy` 797 s
