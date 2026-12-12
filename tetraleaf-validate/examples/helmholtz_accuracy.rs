@@ -289,7 +289,8 @@
 //!
 //! A last table "Build" (Helmholtz CH4.0h) has a row per run with the build's seconds and
 //! its parts (`Row::build_parts`, in the order of `BUILD_PARTS`, each the slowest rank's;
-//! the operator's tables by part within "operator"), the evaluation and the checksum.
+//! the operator's tables by part within "operator"), the evaluation and the checksum, then the parts
+//! added since (the work-weighted cut's "cut", Helmholtz CHA.7e2).
 //!
 //! `--node-memory ms` (Helmholtz CH8.0d; Linux, `Case::node_memory`): every rank samples its
 //! proportional set size (`Pss`) every ms milliseconds from before the build to after the last
@@ -1410,6 +1411,10 @@ fn degrees_string(degrees: &[usize]) -> String {
         .join(", ")
 }
 
+/// The build parts the table "Build" prints before "evaluate s" and "checksum", as before
+/// Helmholtz CHA.7e2; the later parts (the cut) follow the checksum.
+const BUILD_PARTS_BEFORE_EVALUATE: usize = 16;
+
 fn main() {
     let arguments = arguments();
     let (universe, _) =
@@ -2002,11 +2007,14 @@ fn main() {
             };
             // The row of the table "Build" (Helmholtz CH4.0h): the build by part.
             let build_line = |row: &Row| -> String {
+                // The parts after "load" (the cut, Helmholtz CHA.7e2) come after the checksum, so
+                // that the earlier columns keep their places.
                 let parts: Vec<String> =
                     row.build_parts.iter().map(|s| format!("{s:.3}")).collect();
+                let (parts, late) = parts.split_at(BUILD_PARTS_BEFORE_EVALUATE);
                 format!(
                     "| {} | {} | {kd_string} | {degrees_name} | {}{}{} | {} × {} | {:.3} | {} \
-                     | {:.3} | {:016x} |",
+                     | {:.3} | {:016x} | {} |",
                     workload.name(),
                     problem.len(),
                     setting_name(row),
@@ -2018,6 +2026,7 @@ fn main() {
                     parts.join(" | "),
                     row.evaluate,
                     row.checksum,
+                    late.join(" | "),
                 )
             };
             // The row of the table "Node memory" (Helmholtz CH8.0d): the node's summed
@@ -3040,12 +3049,14 @@ fn main() {
         println!();
         println!(
             "| Workload | N | kD | degrees | M2L | ranks × threads | build s | {} s | evaluate s \
-             | checksum |",
-            BUILD_PARTS.join(" s | ")
+             | checksum | {} s |",
+            BUILD_PARTS[..BUILD_PARTS_BEFORE_EVALUATE].join(" s | "),
+            BUILD_PARTS[BUILD_PARTS_BEFORE_EVALUATE..].join(" s | ")
         );
         println!(
-            "| --- | ---: | --- | --- | --- | --- | ---: | {}---: | --- |",
-            "---: | ".repeat(BUILD_PARTS.len())
+            "| --- | ---: | --- | --- | --- | --- | ---: | {}---: | --- | {}",
+            "---: | ".repeat(BUILD_PARTS_BEFORE_EVALUATE),
+            vec!["---: |"; BUILD_PARTS.len() - BUILD_PARTS_BEFORE_EVALUATE].join(" ")
         );
         for line in &build_rows {
             println!("{line}");
