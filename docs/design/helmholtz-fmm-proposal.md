@@ -1492,56 +1492,67 @@ on 2026-10-20:
   tolerance of 10⁻²).
 
 S5 decides: f64 accuracy against the product in f64 and an extended-precision DFT, and time
-against the transform as a GEMM, for N_φ = 256 to 2048 at the batch sizes of S8's census,
+against the transform as a GEMM, for N_φ = 64 to 1024 (amended at CH0.8b) at the batch sizes of S8's census,
 on the GH200 and the CPU runtime, with the memory cost of the padding. If the twiddles or
 the padding dominate, a twiddle-table variant and radix-3 and radix-5 support would remove
 both limits, natural contributions upstream; until then, and on any level where padding
 loses, the device uses the transform as a GEMM.
 
-## 7. Cost and memory model (initial)
+## 7. Cost and memory model
 
-All numbers from the formula of Section 3.5 at ε = 10⁻⁶, complex f64, before calibration,
-which will lower p most on the low-frequency levels. Two workloads: the full cube, a volume
-bound, and W1 of Section 9.1, a sphere surface at ten points per wavelength (box counts and
-V lists counted on a sampled sphere). The classification uses the bound of Section 3.6 with
-θ = 1. Spike S8 recomputes all of this from real trees, with the calibrated p of S7 and the
-constants of S6, and its numbers replace this section's.
+**The census's numbers (amended at CH0.8b).** S8's final pass (`spikes/census/SPIKE_REPORT.md` Part 2, CH0.8b) builds
+each workload with the library's builder under its every default and reads its choices:
 
-**Per level, W1 at kD = 500** (N = 2.0 million, leaves on level 7, 0.6 λ):
+- the degrees of Section 3.5 (`DegreeRule::CALIBRATED`, raised to p_w below 10⁻⁶ on the levels with waves and on
+  those the time rule took from them);
+- the classes of Section 3.6 with S6's constants;
+- `HelmholtzM2l::Auto`, the near rules, and the leaf rule of D11 (c_leaf = 4).
 
-| Level | Box | p_l | Boxes | Mean V list | Multipoles (complex) | Regime | V pairs on RCR | Signature scratch (sources + targets) | M2L work (10⁹ complex multiply-adds) |
+No FMM is evaluated. The figures are for one rank, AVX-512 (Kathleen), in complex f64; the other classes and every
+case are in the report. Work is counted in 10⁹ complex multiply-adds by this section's convention: about 2P³ per RCR
+pair; on a level with the diagonal form, (2P − 1) N_φ per diagonal pair and 2P³ + (2P − 1)² N_φ per converted box
+each way. These are counts, not times. The initial model's tables (the formula's p, the bound with θ = 1, the
+prototype tree), which these replace, are in the census's first pass (Part 1 of the same report).
+
+**Per level, W1 at kD = 500, ε = 10⁻⁶** (N = 2.0 million, leaves on levels 5–6, 1.24–2.5 λ):
+
+| Level | Box | p_l (formula) | Boxes | Mean V list | Multipoles | Regime | V pairs on RCR | Signature scratch (sources + targets) | M2L work (10⁹ complex multiply-adds) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2 | 19.9 λ | 144 | 56 | 44.7 | 18 MiB | H | 0 % | 0.28 GiB | 6.6 |
-| 3 | 9.9 λ | 82 | 272 | 44.9 | 29 MiB | H | 6 % | 0.44 GiB | 7.0 |
-| 4 | 5.0 λ | 50 | 1,160 | 46.6 | 46 MiB | H | 23 % | 0.70 GiB | 9.6 |
-| 5 | 2.5 λ | 33 | 4,760 | 47.9 | 84 MiB | H | 37 % | 1.26 GiB | 14.7 |
-| 6 | 1.2 λ | 25 | 18,748 | 46.7 | 193 MiB | L | all (Rotation) | – | 30.8 |
-| 7 | 0.6 λ | 23 | 74,337 | 46.2 | 653 MiB | L | all (Rotation) | – | 95.0 |
+| 2 | 19.9 λ | 129 (144) | 56 | 44.7 | 16.5 MiB | H | 0 % | 0.22 GiB | 4.74 |
+| 3 | 9.9 λ | 71 (82) | 272 | 44.9 | 40.5 MiB | H | 0 % | 0.33 GiB | 4.11 |
+| 4 | 5.0 λ | 41 (50) | 1,160 | 46.6 | 103 MiB | H | 0 % | 0.48 GiB | 3.78 |
+| 5 | 2.5 λ | 26 (33) | 4,760 | 47.4 | 172 MiB | H | 0 % | 0.81 GiB | 4.55 |
+| 6 | 1.2 λ | 17 (25) | 16,333 | 33.5 | 128 MiB | H | 0 % | 1.16 GiB | 4.45 |
 
-On H levels the M2L work counts the forward and inverse conversions as products, each
-diagonal pair at (2P − 1)(4P − 3) and each RCR pair at about 2P³ complex multiply-adds. For
-comparison, levels 2–5 would take 28 with the diagonal form on every class (unstable at
-10⁻⁶) and 62 with RCR on every class. On level 5 the hybrid saves only about 18 % over RCR
-while needing 1.26 GiB of scratch; the rule of Section 3.6 lets the tuner run such a level
-wholly on RCR when the budget is tight.
+The M2L totals 21.6 (the initial model: 164, of which 126 on its low-frequency levels 6–7). The default tree ends
+where the diagonal form still pays, and the low-frequency work the initial model counted has become P2P on the
+leaves: 4.7·10⁹ point pairs against 0.8 at c_leaf = 1. The P2P triples at 10⁻⁸ (12.9·10⁹), where the near rule moves
+the level with waves wholly to P2P.
 
-**W1 at kD = 1000** (N = 8.0 million, leaves on level 8): levels 2–6 high frequency, 196 with
-the hybrid (158 all-diagonal, 356 all-RCR); levels 7–8 477 with Rotation; signature scratch
-peaks at 5.0 GiB on level 6; multipoles 4.0 GiB in total.
+**W1 at kD = 1000** (N = 8.0 million, leaves on levels 6–7): levels 2–7 all diagonal at 10⁻⁶, M2L 122. Signature
+scratch peaks at 4.62 GiB on level 7 (4.89 GiB on level 6 at 10⁻⁸). Multipoles and locals take 4.47 GiB (7.86 at
+10⁻⁸, the raised degrees included), the tables 0.80 GiB, and the replicated top 212 MiB per rank (levels 2–4).
 
-**Full cube at kD = 500**: the signature scratch of one level reaches 2.5 GiB on level 4 and
-8.7 GiB on level 5, against 0.56 GiB of multipoles on level 5.
+**The under-resolved volume** (W3 at 10⁶ points and kD = 500, the full cube's case): leaves on level 5 (2.5 λ).
+Levels 2–4 are diagonal, with signature scratch at most 1.70 GiB (level 4). Level 5's V pairs go to P2P (5.8·10⁹
+pairs), and the stores take 1.04 GiB. On the census's first-pass tree (c_leaf = 1) the same case needed 42 GiB of
+signature scratch on level 6. Under the defaults that level does not exist.
 
 What follows from these numbers:
 
-- **The low-frequency levels carry most of the far-field work**: 126 of 164 billion at
-  kD = 500 with Rotation, as Gumerov and Duraiswami found. If Helmholtz at low frequency
-  calibrates near Laplace's degree 12 for 10⁻⁶, where the formula floor gives 22–25,
-  Rotation's O(p³) work there drops several-fold, and the exponential M2L would cut it
-  further. Hence H6 before H4 (D6).
-- **Signature scratch, not tables, is the largest transient.** Source signatures are kept
-  for the level call and target accumulators processed in chunks (Section 5.4); both count
-  against the node budget, and a level whose scratch does not fit runs RCR.
+- **Under the defaults, a surface's far field is high-frequency work.** On W1 at kD ≥ 50 and 10⁻³–10⁻⁶, every level
+  with V pairs runs the diagonal form whole, down to 0.99–1.24 λ boxes. The time goes to the high-frequency levels,
+  the P2P and the M2M and L2L: by the cost model at 10⁻⁶ (a model, not a measurement), M2L 48 %, P2P 22 %,
+  M2M + L2L 21 % and the leaves 9 % on W1 at kD = 500. At kD = 1000, M2M + L2L is 31 %, with RCR's translations at
+  p = 241 on level 2. On volumes the low-frequency levels run the exponential M2L and still carry most of the M2L
+  (W3 at kD = 100: 49 of 50).
+- **Signature scratch fits the node budget at one rank on every workload** (at most 4.9 GiB). It is a lower bound on
+  the level call's scratch, by up to 1.6× on the top level (CH4.1b), and a level whose scratch does not fit runs RCR
+  (Section 5.4).
+- **The waves buffer can be the largest transient.** It reaches the 8 GiB budget on W1 at kD = 1000 at 10⁻⁸
+  (12.4 GiB unbounded), sized for a level whose V pairs the near rule moved to P2P (the roadmap's CH8.5).
+- **The replicated top** is 55–235 MiB per rank on W1 (levels 2–4 whole), 2.2–9.2 GiB per node at 40 ranks; CH8.1a
+  measured it and set its byte cap (Section 6.6).
 
 **H3 measurements (amended at H3.G).** The calibrated degrees of Section 3.5 on W1 at
 kD = 500, 10⁻⁶, are 131, 72, 41, 25, 16 and 15 on levels 2–7, against the formula's 144,
@@ -1571,8 +1582,9 @@ W1 at kD = 500 22.4 s, our build apart, against FMM3D's 61.6 and 43.2 s per whol
 4.0 s setup included (CH6.2d); the rest of that
 far field is mostly the high-frequency levels' RCR, H4's. At 10⁻⁷ and 10⁻⁸ on the same two
 cases the default took 0.27–0.65× Rotation's evaluation, with a launch's peak resident size of
-19–22.5 GB at one rank (H6 gate §8). CH0.8b's census counts the waves buffer and the raised
-stores as well.
+19–22.5 GB at one rank (H6 gate §8). CH6.2a's 8.9 and 11.7 GB were measured with `HelmholtzM2l::PlaneWave` forced on
+the trees of that time. Under the defaults at 10⁻⁶, W1 at kD = 500 runs no waves and W3 at kD = 100 needs 1.56 GiB
+unbounded; CH0.8b's census counts the waves buffer and the raised stores (above; amended at CH0.8b).
 
 **H4 measurements (amended at H4.G).** The signature scratch held to this section's model: on
 W1 at kD = 500 0.38–0.45 GB on levels 2–3 and 0.5–1.3 GB on levels 4–5 if every V pair ran the
@@ -1894,7 +1906,7 @@ flowchart LR
 | CH0.2 | S2: coaxial (S\|R), (S\|S), (R\|R) coefficients by recursion | relative error against an arbitrary-precision reference for p up to 300 and k a up to 300, real, complex and imaginary k; the imaginary parts of (S\|S) and (R\|R) zero to round-off for real k; the index symmetry used to halve the tables | none |
 | CH0.3 | S3: j_n, h_n, i_n, k_n for real and complex arguments; the scaling of Section 3.4, with exponential scaling for Yukawa above κ r ≈ 1 | accuracy against arbitrary precision on the argument and degree ranges of every operator (the leaf ranges bounded by Section 3.7); the scaling chosen | none |
 | CH0.4 | S4: quadratures of the Helmholtz exponential M2L per k w_l | how FMM3D obtains them, and a generator or table for this library with its accuracy over the k w_l of low-frequency levels | none |
-| CH0.5 | S5: cubek-fft for the φ step (Section 6.7) | f64 accuracy against the product transform in f64 and an extended-precision DFT; time against the transform as a GEMM, N_φ = 256 to 2048 at the batch sizes of S8 (Section 7's until S8 reports), on the GH200 and the CPU runtime; the cost of the per-butterfly twiddles and of power-of-two padding, in time and memory; adopt, contribute upstream, or keep the GEMM (D10; signed off before the spike, the GEMM, so the spike is a bounded measurement: amended at the plan of 2026-12-12) | none |
+| CH0.5 | S5: cubek-fft for the φ step (Section 6.7) | f64 accuracy against the product transform in f64 and an extended-precision DFT; time against the transform as a GEMM, N_φ = 64 to 1024 at the batch sizes of S8's final pass (amended at CH0.8b), on the GH200 and the CPU runtime; the cost of the per-butterfly twiddles and of power-of-two padding, in time and memory; adopt, contribute upstream, or keep the GEMM (D10; signed off before the spike, the GEMM, so the spike is a bounded measurement: amended at the plan of 2026-12-12) | none |
 | CH0.6 | S6: stability of the diagonal form in full 3D (Section 3.6; the script of Appendix B.1 is its seed) | the S → F, diagonal, F → R chain of Section 5.4 in f64 and f32, transfer functions from extended precision rounded to the working precision, for every one of the 34 classes, against extended-precision RCR and the direct sum. Realistic conditions: sources and targets filling the boxes (uniform, concentrated at corners, and surface patches cut from W1), multipoles formed by P2M from those points rather than synthetic coefficients, k a from 3 to 400, ε from 10⁻³ to 10⁻¹⁰, P from the formula of Section 3.5 and from S7's tables, Im k > 0 up to the pruning cut, and \|t\| = 3w as a control. Outputs: C_T and θ with the largest observed under-prediction; the table of classes on RCR per (k a, ε); the f32 verdict (D3); whether interpolating T in ŝ · t̂ keeps the bound; prototype times of diagonal and RCR per class. Accepted when the bound never under-predicts the measured error by more than 2× over the sweep, and the reading of Gumerov and Duraiswami is confirmed or Sections 3.5 and 5.4 corrected | CH0.3; CH0.7 for the calibrated runs |
 | CH0.7 | S7: truncation under realistic geometry | the chain P2M → M2M → M2L → L2L → L2P over two levels, and M2M and L2L chains over three, on all 316 offsets, with points filling the boxes (uniform, corners, W1 patches), for real, complex and imaginary k, in extended precision with the S1 and S2 prototypes, so that only truncation is measured. Output: p as a function of (k a, ε, operator) on the low- and high-frequency ranges against the formula of Section 3.5, meeting ε with a stated margin on every placement; fed to S6, S8, Section 7 and CH2.3, CH3.3, CH4.3 | CH0.1, CH0.2, CH0.3 |
 | CH0.8 | S8: workload census | trees of W1–W4 over the kD sweep from `tetraleaf-octree` with a prototype maximum leaf width (c_leaf from 0.25 to 2) and the points-per-leaf rule. Per level: occupied boxes; U, V (by distance class), W and X list sizes; p_l (formula and S7); regime and per-class choice (S6's bound); the memory model of Section 7 (multipoles, locals, signatures, tables, replicated top per rank and per node) and an operation count per operator. Outputs: c_leaf (D11); confirmation that no leaf is high frequency; the numbers that replace Section 7's; batch sizes for S5 and S9. No FMM is run | none for a first pass with the formula p; CH0.6 and CH0.7 for the final pass |
@@ -2471,6 +2483,12 @@ these.
   Metal refused at build, the roadmap's CH7.7); Section 10 (CH0.5 a bounded measurement, CH7.4 without CH0.5, CHR.3
   closed unrun into CH4.6b, CH7.6 as the locust part of CH9.1's campaign); Section 12 (D3; D7; D9 without the M6's
   timings; D10 signed off, the transform as a GEMM).
+- **Amended at CH0.8b, 2026-12-12** (`spikes/census/SPIKE_REPORT.md` Part 2, §2.2 and §2.11; PR #339, its questions
+  1–3, signed off by the user, "Q1-3 as recommended"): Section 7 (the initial model's tables replaced by the census's
+  final pass under the defaults: the per-level table of W1 at kD = 500, the kD = 1000 line, the under-resolved volume
+  in place of the full cube, "What follows"; the title's "(initial)" dropped; the H6 paragraph's sentence on CH6.2a's
+  forced setting); Sections 6.7 and 10 (CH0.5's range N_φ = 64 to 1024, from 256 to 2048, question 2). CH0.5's
+  roadmap line carries the same range, and CH8.5 off the list (question 3) is in the roadmap.
 
 ## Appendix B. The stability check behind Section 3.6
 
