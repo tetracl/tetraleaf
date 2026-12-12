@@ -132,6 +132,44 @@ None (CH9.0b2 runs W1 and W3; no timing).
   the reference dipole P2P they misprice dipoles' time, never their output (a converted pair is exact).
   Times are CH9.1b's.
 
+## Results
+
+All on the M6 (the Mac lane), 2026-12-12; accuracy and bits only, nothing timed.
+
+The dipole errors against the direct sum (relative ℓ2 over every rank's targets, φ and ∇φ; one rank; the same at
+2 and 4 ranks, where the one-rank FMM over the union holds bit for bit):
+
+| scenario | moments | Rotation at its degrees | degree 20 | the defaults |
+| --- | --- | --- | --- | --- |
+| cube, kD = 20 + 2i, ε = 10⁻³ | complex | 7.60e-5, 1.54e-5 | 7.53e-9, 4.48e-9 | 3.59e-6, 9.17e-7 |
+| cube, kD = 20 + 2i, p = 8 | complex | 2.55e-4, 5.45e-5 | 1.20e-8, 9.12e-9 | |
+| clusters, kD = 20, p = 8, separate targets | real (real k) | 3.79e-5 | 7.06e-9 | |
+| cube, kD = 1, ε = 10⁻³ | complex | 7.33e-5, 1.63e-5 | 9.78e-9, 6.38e-9 | |
+| Yukawa cube, κD = 1, ε = 10⁻³ | real | 7.06e-5, 1.23e-5 | 6.11e-9, 2.79e-9 | |
+| Yukawa clusters, κD = 30, ε = 10⁻⁶, separate targets | complex | 1.90e-7 | 9.38e-9 | 1.45e-10 |
+| sphere, kD = 30, ε = 10⁻³ | complex | | | 4.18e-7, 1.13e-8 |
+| cube, kD = 20 + 2i, ε = 10⁻⁸, `PlaneWaveRaise::M2l` (1 level below its degree) | real | 4.72e-10, 2.67e-10 | | |
+
+The rows are the `Dipoles` FMM's; `ChargesAndDipoles` gives the same to three digits (the dipoles' field dominates the
+norm). Every case is within the charges' bound (`ERROR_FACTOR` ε, `P8_BOUND`), at most 0.19 ε (Yukawa at 10⁻⁶), so
+the tests use those bounds. The sum of the charges' FMM and the dipoles' agrees with both's to 3.7e-16–6.6e-16; real
+moments on the real path against complex ones with Im d = 0 to 0 (Yukawa, real k's dipoles) and 4.5e-17 (real k with
+charges and dipoles); 2 threads bit for bit.
+
+Deviations from the plan's readings, after the data:
+- Degree 20's bound: the plan expected truncation below rounding and named 1e-9; the trees' truncation at p = 20 is
+  4.5e-9–1.2e-8 (the cube at kD = 20 + 2i), so the bound is 1e-7 (`P20_BOUND`), 8× the largest. A moment in the
+  wrong units errs by O(1), which is what the check is for.
+- Real moments' tolerance: the plan named 1e-14, the test 1e-13 (`REAL_TOLERANCE`), with the measured differences
+  at 0 and 4.5e-17.
+- The charges unchanged (test 2) is shown by `main`'s `helmholtz_accuracy` against the branch's on CHA.7a2's
+  checksum stages (`tools/helmholtz/cha-7a2-runs.sh … 1 1 complex yukawa trees real`, then `cha-7a2-compare.py`):
+  every file equal, 476 rows and 53 checksums (complex k with pruning off and on, Yukawa with `Chosen`'s second plan in
+  108 cells, W2 and W3, real k under the defaults), besides `evaluate_sources(charges)` = `evaluate` bit for bit.
+
+The test executables' times (opt-level 1, one rank, the M6 loaded by the other lanes): `helmholtz_fmm` 25.7 s (9 s at
+CHA.8a; the dipole checks about 15 s of it); at 2 and 4 ranks 22.5 and 25.0 s.
+
 ## Pending runs
 
 None.

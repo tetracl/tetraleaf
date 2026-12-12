@@ -7876,3 +7876,34 @@ request, using this template:
 - Follow-ups:
   - CH8.5, the waves buffer for the levels with V pairs (roadmap, H8, off the list).
   - CH0.5's range (question 2).
+
+## 2026-12-12: CH9.0b1 The host FMM's dipole source type
+- Done: CH9.0b split into CH9.0b1 and CH9.0b2 (its plan: one PR too large). `HelmholtzFmmBuilder::sources`
+  (Laplace's `SourceType`; dipoles with more than one vector refused, `SettingsError::SourcesWithVectors`) and
+  `HelmholtzFmm::evaluate_sources` (`HelmholtzSources`, `Dipoles`: real or complex moments, the path's charge kind).
+  `Densities::with_sources`: the moments in the leaf's units d̂ = d/r_s after a one-vector charge chunk,
+  `T::from_f64(d.to_f64() / r_s)` as Laplace's load; `pack_sources`, `write_leaf_sources`, `check_sources`,
+  `p2m_dipoles`. The operator's P2M, P2L and P2P add the dipoles' terms after the charges' by `tetraleaf-ref`'s dipole
+  operators (P2L's moments times r̂(t|s), P2P's times r̂(s|t); Yukawa per real column; the first-degree buffer under
+  `PlaneWaveRaise::M2l`); no SIMD dipole kernel. No Laplace file and no other crate changed.
+- Tests: `tests/helmholtz/densities.rs`' `dipole_*` (the chunk indices, the strengths in, `check_sources`' refusals,
+  the dipole P2M bit for bit the reference's per kind); `helmholtz_common/dipoles.rs` in `helmholtz_fmm.rs`: six
+  scenarios (complex, real and imaginary k; real and complex moments; X and W lists; rank 0 empty) with dipoles and
+  with charges and dipoles against the direct sum within the charges' bounds (at most 0.19 ε; degree 20 at most 1.2e-8
+  against `P20_BOUND` 1e-7, set after the data, the plan's 1e-9 having assumed truncation below rounding), 2 threads
+  and the one-rank FMM bit for bit, the charges' FMM plus the dipoles' within 6.6e-16 of both's, real moments against
+  complex ones with Im d = 0 (at most 4.5e-17), the defaults on three scenarios, `PlaneWaveRaise::M2l` at 10⁻⁸, and
+  the errors.
+- Checks: all on the M6, all pass: `cargo fmt --all -- --check`; `cargo clippy -- -D warnings`, `--examples`,
+  `--workspace --all-targets`; `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps`; at opt-level 1 (`target/opt1`)
+  `cargo test` (1663 passed, 114 ignored) and `cargo test --workspace` (1707 passed, the Helmholtz FMM executables at
+  one rank; `helmholtz_fmm` 25.7 s, 9 s at CHA.8a); `run-mpi-tests.sh` on the five Helmholtz executables at 2 and 4
+  ranks (all passed; `helmholtz_fmm` 22.5 and 25.0 s); `main`'s `helmholtz_accuracy` against the branch's on
+  CHA.7a2's checksum stages `complex yukawa trees real` at one rank (every file equal: 476 rows, 53 checksums). Not
+  run: the debug (opt-level 0) time of `helmholtz_fmm` (its executables are recorded at opt-level 1 since CHA.8a), no
+  machine run, nothing timed.
+- Decisions: none signed off; #<PR>'s question 1 (CH9.0c, a SIMD dipole P2P, off the list).
+- Laplace: not touched (`SourceType` and `SettingsError::SourcesWithVectors` reused as they are; no Laplace file in the
+  diff).
+- Follow-ups: CH9.0b2 (W1 and W3, FMM3D's dipoles; the degree question if a case misses ε); CH9.0c (question 1); the
+  near rules and the work cut price dipoles' P2P by the charge kernel (time only), in CH9.0c.

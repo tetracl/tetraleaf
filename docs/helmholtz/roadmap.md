@@ -212,7 +212,7 @@ CH4.0k (added at CH4.0h; the user, 2026-11-16, on #221: off the list; kept off a
 the user, 2026-11-16, on #222: off the list);
 CH4.0g (after CH4.0d1, through its *Needs*); CH6.1i (added at CH2.1d2b, its question 3); CH2.1d3d (added at
 CH2.1d3b, its question 3); CH2.1d3c3 (added at CH2.1d3c2, its question 1, signed off 2026-12-03); CH2.3g
-(added at the H2 gate, 2026-12-04); CH2.3h (added at CH2.3f1, its question 3, the user on #302, 2026-12-04: "Q1-4 as recommended"); CH7.7 (added on 2026-12-12 by the plan to H9.G, decision 7); CHA.4 to CHA.6, CHA.8 to CHA.10, CHA.12,
+(added at the H2 gate, 2026-12-04); CH2.3h (added at CH2.3f1, its question 3, the user on #302, 2026-12-04: "Q1-4 as recommended"); CH7.7 (added on 2026-12-12 by the plan to H9.G, decision 7); CH9.0c (added at CH9.0b1, its question 1); CHA.4 to CHA.6, CHA.8 to CHA.10, CHA.12,
 CHA.13, CHA.14 and CHA.16 (CHA.6 recommended before CH7.5d); CH8.3 (added at CH8.0c3); CH8.4 (added at CH8.0d); CHA.7d4 (added at CHA.7d2, the user on #329: "Q1-4 as recommended"); CHA.7d5 (added at CHA.7d3, the user on #330: "Q1-3 as recommended").
 
 ## Decisions
@@ -1388,11 +1388,10 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
 - [ ] **CH9.0b The host FMM's dipoles.** *Done when:* the host FMM's dipole source type (the interface of Laplace's
   C6.4) within ε on W1 and W3 for real, complex and imaginary k; FMM3D's dipoles as a check where it meets its eps.
   *Needs:* CH9.0a. Split on 2026-12-12 (its plan, one PR too large) into CH9.0b1 and CH9.0b2.
-- [ ] **CH9.0b1 The host FMM's dipole source type.** *Done when:* `HelmholtzFmmBuilder::sources` (Laplace's
-  `SourceType`) and `HelmholtzFmm::evaluate_sources` for real and complex moments on real, complex and imaginary k;
-  P2M, P2L and P2P add the dipole terms after the charges' by `tetraleaf-ref`'s dipole operators; against the
-  direct sum at degree 20 (the operators) and at the scenarios' degrees (the bound measured), the one-rank FMM and
-  threads bit for bit, the charges' outputs unchanged. *Needs:* CH9.0a.
+- [x] **CH9.0b1 The host FMM's dipole source type.** Record: `docs/helmholtz/tasks/CH9.0b1.md`.
+  `HelmholtzFmmBuilder::sources` and `HelmholtzFmm::evaluate_sources` (Laplace's `SourceType`); the dipole terms after
+  the charges' in P2M, P2L and P2P by `tetraleaf-ref`'s operators; within the charges' bounds on the MPI tests' trees
+  (at most 0.19 ε), the one-rank FMM and threads bit for bit, the charges' outputs `main`'s by checksum.
 - [ ] **CH9.0b2 Dipoles on W1 and W3, and FMM3D's.** *Done when:* the harness takes dipoles
   (`helmholtz_accuracy`, `helmholtz_fmm3d`); W1 and W3 under the library's defaults at kD 10–500 (W3 also
   under-resolved), real, complex (Im kD 1–30) and imaginary k (κD 1–100), ε 10⁻³, 10⁻⁶ and 10⁻⁸, real and complex
@@ -1401,6 +1400,13 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   eps (its sign of CONVENTIONS §3.15) where it meets it. A case outside ε asks, as a question for sign-off, for a
   dipole term of the degree rule (the smallest Δp per kind of k that brings every case within ε), before any
   default changes. *Needs:* CH9.0b1. *Machines:* the M6 (accuracy only), Kathleen for N above the M6's memory.
+- [ ] **CH9.0c A SIMD dipole P2P for Helmholtz.** Added at CH9.0b1 (its question 1): the dipole P2P of
+  `tetraleaf-simd`'s `P2pKernel` for the Helmholtz family (complex k and Yukawa, real and complex moments; Laplace's
+  `evaluate_dipoles` the pattern), in place of the reference's per-target `p2p_dipoles`, with the near rules' and the
+  cost model's prices for dipoles. *Done when:* the kernel within its accuracy contract of the reference on every
+  ISA, the FMM's dipole errors within 1.01× the reference's, Laplace's kernels unchanged bit for bit (constraint 1:
+  `tetraleaf-simd` is Laplace's path), the dipole P2P's time against the reference's on locust and Kathleen.
+  *Needs:* CH9.0b1. *Machines:* locust, Kathleen.
 - [ ] **CH9.1 The final comparison with FMM3D.** Added on 2026-11-07 (the user: "can you
   schedule an in depth comparison with fmm3d when all optimizations are applied?"), after the
   last optimisation: H4 to H8 closed and every default signed off (D7, D8, the device
