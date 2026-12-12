@@ -105,8 +105,35 @@ root `CLAUDE.md` ("On locust"), the MPI list at 2 and 4 (`run-mpi-tests.sh`).
   is deleted after the runs (its outputs fetched first).
 - Metal's times under the new pin stay unmeasured (decision 3); recorded in the report.
 
+## As built
+As planned, plus what the runs found (report `tetraleaf-validate/results/helmholtz-ch7-5f.md`):
+- The move needed no port; `CUBECL_VERSION` 0.11.4; the spikes' lock also gained `tetraleaf-node`
+  (stale since CH8.0a). GPU outputs bit for bit 0.11.0's (Metal 0 of 14.4 M values, CUDA 0 of 36 M).
+- The CPU runtime on AArch64 (cubecl #1833: the host's target machine) splits an explicit `fma`
+  where LLVM vectorizes its loop as an in-order reduction: four kernel tests and `mpi_exec`'s three
+  vectors failed on the M6 and Grace, x86 (CI) passed. Asked: the user chose "Move; relax CPU-runtime
+  bits" over staying on 0.11.0 or patching `cubecl-llvm`: `fma_may_split` in both crates' tests
+  (64 u_T of the largest value; 100 u_T relative L2), elsewhere bit for bit; CONVENTIONS §3.13
+  amended (the user: "apply the wording in this PR").
+- `ExpandCpuKernel` compiled about 100× slower on AArch64. Asked again with the measured cost; the
+  user chose option 2 ("go with option 2, fix ExpandCpuKernel") after a per-kernel check (the user:
+  "run the narrow check 1 first", then "rely on the early result"): a run-time loop on the CPU runtime
+  alone (a comptime flag; the GPUs keep the unrolled code, after a first version broke a dipole
+  identity on Metal under its fast math). Compile 21 → 2,158 → 20 s for the kernel.
+- Roadmap notes (the user: "yes, add both roadmap notes to the PR"): H7's Helmholtz device kernels
+  get GPU layouts only (CH7.2's line); CHA.18 removes the CubeCL CPU runtime ("The goal of the
+  cleanup task should be to completely remove the CubeCL CPU code paths"). dps31 as a CUDA test
+  machine went to CHA.17, its own task (the user, 2026-12-12), started in its own worktree.
+- `cubecl-upstream.md`: a 0.11.4 line per entry, entry 6 new.
+- The bits probe (`tetraleaf-validate/examples/ch7_5f_bits.rs`) not committed, as T1s's.
+
 ## Pending runs
-None yet.
+locust (`/data/ucahtbe/runs/ch7-5f-after.sh`, queued 2026-12-12 behind the CUDA gates): the CPU
+runtime's `mpi_exec` and `device_ranks` at 2 and 4 ranks and its gates on the fixed tree, `/verify`'s
+workspace Clippy and tests, then D9 (`tools/helmholtz/ch7-5f-runs.sh`). D9 decides "within noise"
+by the plan's reading.
 
 ## Open questions
-None (the version answered before the plan, above).
+None open. Answered: the version ("=0.11.4 (Recommended)"); the AArch64 bits ("Move; relax
+CPU-runtime bits"); the compile time (option 2); the CONVENTIONS wording ("apply the wording in
+this PR").
