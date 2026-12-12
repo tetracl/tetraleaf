@@ -76,8 +76,9 @@ All in the spikes workspace (excluded from the root's and CI), no library code:
   complex multiply-adds on RCR and diagonal levels (the first pass's conventions, to compare with it and
   with §7). The replicated top by the first pass's rule (Phase 5S's 4,096-box cap) per rank and per node
   at 40 (Kathleen) and 72 (locust) ranks.
-- `spikes/census/examples/census.rs`: a `final` sweep and a `final-probe` of one case, writing
-  `spikes/census/results/final-*.md`.
+- `spikes/census/examples/final_pass.rs` (new; the first pass's `census.rs` unchanged): `sweep` (one machine
+  class's rows to a TSV outside the tree), `waves` (the unbounded waves buffer), `probe` (one case) and
+  `report` (the Markdown, `spikes/census/results/final-*.md`).
 - `spikes/census/tests/final_pass.rs` (new, its own MPI initialisation): the tests below.
 - `spikes/census/SPIKE_REPORT.md`: a "Final pass" part; `spikes/README.md` if it lists the spike's commands.
 - Proposal §7: only after the sign-off (question 1), with "(amended at CH0.8b)" and an Appendix A line.
@@ -175,6 +176,16 @@ None timed (the census reads no clock; "No timed run on the M6" is kept, and no 
 - Risk: memory on the M6 beside two other lanes; only the cases listed run there, one at a time.
 - Risk: the build at kD = 1000, 10⁻⁸ (p at the top about 270): the RCR tables' f64 range check
   (`check_range`, CH2.3b) may refuse it; a refusal is recorded as the library's answer.
+
+## Deviations
+
+- The cost model's modelled seconds are reported at 10⁻⁶ only, decided after the M6's NEON rows: its constants
+  were fitted at 10⁻⁶ (CHA.7d2, CHA.7d3; `LevelWork`'s docs say so), and extrapolated to 10⁻⁴ its Batched
+  constant b q⁴ prices a V pair at p = 9 at 9.2 µs (W4 cube, 10⁶ points: 50 s of M2L on one level). The plan
+  read "per level and kind" at every ε; the §7 multiply-add counts stay at every ε.
+- The M6's NEON sweep ran in two bands (`--max-points 999999`, then the 10⁶-point cases under the defaults
+  only, `--min-points 1000000 --defaults-only`); the first pass's tree of W3 at 10⁶ points (c_leaf = 1 at
+  kD = 200 and 500, about 20 GB of stores) not on the M6.
 
 ## Pending runs
 

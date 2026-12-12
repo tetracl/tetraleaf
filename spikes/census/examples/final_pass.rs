@@ -5,7 +5,8 @@
 //! ```sh
 //! # The sweep of one machine class, its rows to <out>/final-<class>.tsv:
 //! cargo run -p tetraleaf-spike-census --release --example final_pass -- \
-//!     sweep <out> [--isa avx2] [--max-points N] [--threads T]
+//!     sweep <out> [--isa avx2] [--max-points N] [--min-points N --defaults-only] [--threads T]
+//! # (with --min-points, to <out>/final-<class>-large.tsv, which the report merges)
 //! # The unbounded waves buffer on the headline cases, to <out>/final-waves-<class>.tsv:
 //! cargo run -p tetraleaf-spike-census --release --example final_pass -- waves <out>
 //! # The Markdown of every class's rows in <out>, into spikes/census/results/:
@@ -225,6 +226,8 @@ fn rows(name: &str, kd: f64, tree: Tree, c: &LibraryCensus) -> String {
 struct Options {
     isa: Option<Isa>,
     max_points: usize,
+    min_points: usize,
+    defaults_only: bool,
     threads: usize,
     c_leaf: Option<f64>,
     leaf: Option<usize>,
@@ -235,6 +238,8 @@ fn options(args: &[String]) -> Options {
     let mut o = Options {
         isa: None,
         max_points: usize::MAX,
+        min_points: 0,
+        defaults_only: false,
         threads: std::thread::available_parallelism().map_or(1, |n| n.get()),
         c_leaf: None,
         leaf: None,
@@ -249,6 +254,12 @@ fn options(args: &[String]) -> Options {
             "--threads" => o.threads = value().parse().unwrap(),
             "--c-leaf" => o.c_leaf = Some(value().parse().unwrap()),
             "--leaf" => o.leaf = Some(value().parse().unwrap()),
+            "--min-points" => o.min_points = value().parse().unwrap(),
+            "--defaults-only" => {
+                o.defaults_only = true;
+                i += 1;
+                continue;
+            }
             "--unbounded" => {
                 o.unbounded = true;
                 i += 1;
@@ -265,11 +276,13 @@ fn sweep<C: CommunicatorCollectives>(comm: &C, out: &Path, args: &[String]) {
     let o = options(args);
     std::fs::create_dir_all(out).unwrap();
     let class = o.isa.map_or_else(|| isa_name(Isa::detect()), isa_name);
-    let path = out.join(format!("final-{class}.tsv"));
+    let suffix = if o.min_points > 0 { "-large" } else { "" };
+    let path = out.join(format!("final-{class}{suffix}.tsv"));
     let mut text = format!("{HEADER}\n");
     let mut skipped = Vec::new();
     for (workload, kd, tree) in cases() {
-        if npoints(&workload, kd) > o.max_points {
+        let n = npoints(&workload, kd);
+        if n > o.max_points || n < o.min_points || (o.defaults_only && tree != Tree::Defaults) {
             skipped.push(format!("{} at kD = {kd} ({})", workload.name(), tree.tag()));
             continue;
         }
@@ -293,7 +306,16 @@ fn sweep<C: CommunicatorCollectives>(comm: &C, out: &Path, args: &[String]) {
         }
     }
     for s in &skipped {
-        text.push_str(&format!("# skipped (--max-points {})\t{s}\n", o.max_points));
+        text.push_str(&format!(
+            "# skipped (points outside [{}, {}]{})\t{s}\n",
+            o.min_points,
+            o.max_points,
+            if o.defaults_only {
+                ", defaults only"
+            } else {
+                ""
+            }
+        ));
     }
     std::fs::write(&path, &text).unwrap();
     println!("wrote {}", path.display());
@@ -569,7 +591,14 @@ fn report(out: &Path, results: &Path) {
         })
         .filter(|p| p.extension().is_some_and(|e| e == "tsv"))
         .collect();
-    files.sort();
+    // A class's `-large` file after its own (its cases follow the small ones').
+    files.sort_by_key(|p| {
+        let name = p.file_stem().unwrap().to_string_lossy().to_string();
+        (
+            name.trim_end_matches("-large").to_string(),
+            name.ends_with("-large"),
+        )
+    });
     let mut sweeps = BTreeMap::new();
     let mut waves = BTreeMap::new();
     for f in &files {
@@ -578,8 +607,34 @@ fn report(out: &Path, results: &Path) {
         if let Some(class) = name.strip_prefix("final-waves-") {
             waves.insert(class.to_string(), table);
         } else {
-            sweeps.insert(name.trim_start_matches("final-").to_string(), table);
+            let class = name.trim_start_matches("final-");
+            let (class, large) = match class.strip_suffix("-large") {
+                Some(c) => (c, true),
+                None => (class, false),
+            };
+            let entry = sweeps.entry(class.to_string()).or_insert_with(|| Table {
+                cases: BTreeMap::new(),
+                refused: Vec::new(),
+                skipped: Vec::new(),
+            });
+            merge(entry, table, large);
         }
+    }
+    // A skip that another file of the class ran is no skip.
+    for t in sweeps.values_mut() {
+        let ran: BTreeSet<String> = t
+            .cases
+            .keys()
+            .map(|k| format!("{} at kD = {} ({})", k.0, k.1, k.3))
+            .collect();
+        t.skipped
+            .retain(|line| !ran.iter().any(|r| line.ends_with(r.as_str())));
+        // One line per case skipped by every file.
+        let mut seen = BTreeSet::new();
+        t.skipped.retain(|line| {
+            let case = line.rsplit_once(") ").map_or(line.as_str(), |(_, c)| c);
+            seen.insert(case.to_string())
+        });
     }
     std::fs::create_dir_all(results).unwrap();
     for (class, table) in &sweeps {
@@ -611,6 +666,16 @@ fn report(out: &Path, results: &Path) {
     println!("wrote the final pass's Markdown to {}", results.display());
 }
 
+/// Adds `other`'s cases after `into`'s (a `-large` file's cases after the small ones').
+fn merge(into: &mut Table, other: Table, _large: bool) {
+    let offset = into.cases.len();
+    for (key, (i, rows)) in other.cases {
+        into.cases.insert(key, (offset + i, rows));
+    }
+    into.refused.extend(other.refused);
+    into.skipped.extend(other.skipped);
+}
+
 fn ordered(table: &Table) -> Vec<(&Key, &Vec<Row>)> {
     let mut v: Vec<_> = table.cases.iter().map(|(k, (i, r))| (k, i, r)).collect();
     v.sort_by_key(|(_, i, _)| **i);
@@ -619,10 +684,13 @@ fn ordered(table: &Table) -> Vec<(&Key, &Vec<Row>)> {
 
 fn summary(class: &str, table: &Table) -> String {
     let mut out = format!(
-        "# Census, final pass: every case ({class})\n\nGenerated by `examples/final_pass.rs report` (Helmholtz CH0.8b). One rank, the library's defaults unless the tree says `c1-n128` (c_leaf = 1, 128 points per leaf, the first pass's tree), built and never evaluated. Work: P2P in 10⁹ point pairs; M2L in 10⁹ complex multiply-adds by §7's convention (\"as RCR\": every V pair at 2P³, the library's degrees; \"H as run\": the levels with the diagonal form, conversions included); \"modelled s\": the cost model's constants of this class (`HelmholtzCosts`) times the library's counts, a model, not a measurement. Memory in GiB of f64 values: the stores as built (the raised degrees included), the largest one level's signature scratch (sources and targets), the waves buffer as sized under the default budget at one rank per node, the tables (RCR, diagonal, M2L families' matrices, exponential M2L). Top: the first pass's rule (multipoles of levels 2 to the deepest within Phase 5S's 4,096 boxes), per rank and per node at 40 and 72 ranks.\n\n| Workload | kD | ε | tree | N | leaf levels | H levels | wave levels | P2P | M2L as RCR | M2L H as run | modelled P2P s | modelled leaf s | modelled M2M+L2L s | modelled M2L s | multipoles + locals | max signatures (level) | waves buffer | tables | top per rank MiB (level) | top per node GiB (40; 72) |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n"
+        "# Census, final pass: every case ({class})\n\nGenerated by `examples/final_pass.rs report` (Helmholtz CH0.8b). One rank, the library's defaults unless the tree says `c1-n128` (c_leaf = 1, 128 points per leaf, the first pass's tree), built and never evaluated. Work: P2P in 10⁹ point pairs; M2L in 10⁹ complex multiply-adds by §7's convention (\"as RCR\": every V pair at 2P³, the library's degrees; \"H as run\": the levels with the diagonal form, conversions included); \"modelled s\": the cost model's constants of this class (`HelmholtzCosts`) times the library's counts, a model, not a measurement, given at 10⁻⁶ only, where its constants were fitted (CHA.7d2, CHA.7d3; extrapolated to 10⁻⁴ its Batched constant prices a pair at p = 9 at 9.2 µs). Memory in GiB of f64 values: the stores as built (the raised degrees included), the largest one level's signature scratch (sources and targets), the waves buffer as sized under the default budget at one rank per node, the tables (RCR, diagonal, M2L families' matrices, exponential M2L). Top: the first pass's rule (multipoles of levels 2 to the deepest within Phase 5S's 4,096 boxes), per rank and per node at 40 and 72 ranks.\n\n| Workload | kD | ε | tree | N | leaf levels | H levels | wave levels | P2P | M2L as RCR | M2L H as run | modelled P2P s | modelled leaf s | modelled M2M+L2L s | modelled M2L s | multipoles + locals | max signatures (level) | waves buffer | tables | top per rank MiB (level) | top per node GiB (40; 72) |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n"
     );
     for (key, rows) in ordered(table) {
         let r0 = &rows[0];
+        // The cost model's constants were fitted at 10⁻⁶ (CHA.7d2, CHA.7d3): elsewhere "–".
+        let fitted = key.2 == "1e-6";
+        let modelled = |ns: f64| if fitted { g(ns * 1e-9) } else { "–".into() };
         let sum = |f: &dyn Fn(&Row) -> f64| rows.iter().map(f).sum::<f64>();
         let hyb = sum(&|r| r.m2l_hybrid().unwrap_or(0.0));
         let leaf = sum(&|r| {
@@ -650,10 +718,10 @@ fn summary(class: &str, table: &Table) -> String {
             g(sum(&|r| r.u("p2p_pairs") as f64) / 1e9),
             g(sum(&|r| r.m2l_as_rcr()) / 1e9),
             if hyb > 0.0 { g(hyb / 1e9) } else { "–".into() },
-            g(sum(&|r| r.ns(OperatorKind::P2p)) * 1e-9),
-            g(leaf * 1e-9),
-            g(sum(&|r| r.ns(OperatorKind::M2m) + r.ns(OperatorKind::L2l)) * 1e-9),
-            g(sum(&|r| r.ns(OperatorKind::M2l)) * 1e-9),
+            modelled(sum(&|r| r.ns(OperatorKind::P2p))),
+            modelled(leaf),
+            modelled(sum(&|r| r.ns(OperatorKind::M2m) + r.ns(OperatorKind::L2l))),
+            modelled(sum(&|r| r.ns(OperatorKind::M2l))),
             g(sum(&|r| (r.u("multipoles") + r.u("locals")) as f64 * 8.0) / GIB),
             if sig > 0.0 { format!("{} ({sig_level})", g(sig / GIB)) } else { "–".into() },
             g(r0.f("waves_buffer") / GIB),
