@@ -143,7 +143,16 @@ Budget: about 12 node-hours (strong 3, weak 1, cut 3, cap 2.5, memory and counte
   expected ~50 GB, within 192 GB; the job stops at the first failure and the report says so.
 
 ## Pending runs
-None yet.
+Submitted 2026-12-13 (binary built by job 691357 at 07318f4e's tree, the harness of db0dd626; outputs in
+`/scratch/scratch/ucahtbe/fmm/runs/ch8-2/kathleen-<n>n/`; slow nodes and node-c11a-011 excluded):
+- Kathleen 691360 (1 node, `singlenode`): `tools/helmholtz/ch8-2-campaign.sh <B> <root> 1` (strong, weak, memory).
+- Kathleen 691358 (2 nodes, `small`): `ch8-2-campaign.sh <B> <root> 2` (strong, weak, cut, cap, memory).
+- Kathleen 691359 (4 nodes, `small`): `ch8-2-campaign.sh <B> <root> 4` (every part; counted last).
+- Kathleen 691361: `check.sbatch root strict` (`/verify`'s workspace checks).
+- locust (started 15:29 UTC, the locust lane's go): the `neon` stage, `cuton`/`base` on W3 kD 500 at 72 × 1, A B B A,
+  each launch gated on load < 2 and no cargo, rustc or linker process; outputs `/data/ucahtbe/runs/ch8-2/neon/`.
+- Still to submit: the gate reruns (`ch2-5-runs.sh gate-w1 gate-w3 controls`, `h5-gate2-runs.sh fmm3d-x86`) once a
+  `singlenode` slot is free.
 
 ## Open questions
 None open. Signed off at the plan, 2026-12-13 (the user, each "(Recommended)"):
