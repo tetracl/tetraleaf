@@ -114,7 +114,10 @@ path from the f64 product on the same pow2 grid. Inputs: modes uniform in the un
   paths, the GEMM's matrices uploaded once); synthesis and analysis apart and summed. The GEMM time
   is the best passing strategy's.
 - **Ratio** r = t_FFT / t_GEMM per case, for each FFT path that passes accuracy (as shipped, if it
-  does; (a); (b)); the census-weighted ratio R over the largest-batch cases.
+  does; (a); (b)); the census-weighted ratio R over the largest-batch cases, R = Σᵢ sᵢ t_FFT,ᵢ /
+  Σᵢ sᵢ t_GEMM,ᵢ with t in ns per ring (synthesis plus analysis, each per ring of its direction) and
+  sᵢ the pair's share of the census's transforms (the time of the census's mix; fixed on 2026-12-13
+  before any time was read). The share-weighted mean of the r is printed beside it, not read.
 - **D10's read-out**, on the GH200's largest-batch rows: R ≤ 0.5 for a passing path → the report
   recommends a later task (off the list) to reopen D10 once CH7.4 measures the φ step's share of a
   device run, with the upstream changes the passing path needs (f64 π, a twiddle table, padding);
@@ -157,7 +160,8 @@ path from the f64 product on the same pow2 grid. Inputs: modes uniform in the un
   recommendations, not into this task.
 
 ## Pending runs
-None yet.
+locust, started 2026-12-13 13:47 UTC (PID 376492): `spikes/fft-device/run.sh /data/ucahtbe/logs/ch0-5 all`;
+decides the report's tables.
 
 ## Open questions
 None open. Question 1 (the dependency) signed off 2026-12-13, the user: "Spikes workspace
