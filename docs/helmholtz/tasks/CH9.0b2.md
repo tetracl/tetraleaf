@@ -160,10 +160,39 @@ not).
 - Risk: the reference dipole P2P (no SIMD kernel, CH9.0c) makes W1 at kD 500 slow; it runs on Kathleen.
 - Risk: the near rules and the work cut price dipoles' P2P as charges' (time only, CH9.0c).
 
+## Results
+
+The report: `tetraleaf-validate/results/helmholtz-ch9-0b2.md`. On 2026-12-13, the M6 (NEON, 1 × 4, loaded by the other
+lanes) and Kathleen (jobs 690903 build and driver, 690904 and 690905 the stages, 690907 AVX2; node-c11b-032, 4 × 10):
+
+- **Within ε everywhere.** 498 rows (cases × ε) under the defaults, both errors at most ε in each: 219 NEON, 255
+  AVX-512, 24 AVX2; the largest 0.363 ε (NEON, W1 at kD 30, complex moments, 10⁻⁶), 0.335 ε on AVX-512 and AVX2 (W1 at
+  kD 100, 10⁻⁶). Complex k at most 0.007 ε on random moments; the double layer of constant density on W1 at most
+  0.245 ε (500 + 10i, 10⁻⁸), its ∇φ below 0.001 ε (the near field dominates it on the sphere). No case outside ε, so
+  the roadmap's question (a dipole term of the degree rule) is not asked.
+- **FMM3D.** The driver's two-point check: FMM3D's dipoles are §3.15's with d = `dipvec` to 3·10⁻¹⁶ (both routines,
+  six k, the M6 and Kathleen). On six cases FMM3D's dipoles meet their eps against our oracle at 10⁻⁶ and 10⁻⁸ and in
+  four of six at 10⁻³; W1 and W3 at kD 100 miss at 10⁻³ by 1.22× and 2.28×, as FMM3D's charges do on the same cases
+  (1.23×, 1.99×).
+- **Beside the charges** (W1 and W3 at kD 100 on the M6): the dipoles' sampled errors 0.4–3.6× the charges' at the
+  same degrees; the crosscheck's worst box (recorded, not gated) the charges' size (W1, 10⁻⁶: ∇φ 9.75 ε, charges 9.82 ε).
+- The harness test `check_dipoles` (W1 at 3,000 points under the defaults, 10⁻⁶): real k with complex moments, complex
+  k with real moments and Yukawa with charges and real moments within ε; printed in the test's output.
+
+Deviations from the plan, recorded:
+- The oracle's single-term check compares with §3.15's closed form written in the test, not a loop over
+  `p2p_dipoles`: independent of `tetraleaf-ref`, which the oracle itself calls.
+- Two vectors with dipoles: refused by the library's build (`SettingsError::SourcesWithVectors`, what the test asserts)
+  and by both examples' argument checks; no harness error type of its own.
+- AVX2 ran eight cases, not five: the `worst` table's five were all real k, so complex k's, imaginary k's largest and
+  W1 at kD 500 were added (the rule of a machine-read default asks for the worst of every kind).
+- The charges ran beside two FMM3D cases (`run.sh` with `H_SOURCES=charges`), for the comparison, though no case missed
+  ε; the M6's FMM3D stage ran at 1 × 4 with FMM3D on 4 threads.
+
 ## Pending runs
 
-(filled at step 6)
+None.
 
 ## Open questions
 
-(filled when they arise)
+None.

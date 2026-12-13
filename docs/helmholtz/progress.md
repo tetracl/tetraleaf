@@ -7910,3 +7910,31 @@ request, using this template:
   diff).
 - Follow-ups: CH9.0b2 (W1 and W3, FMM3D's dipoles; the degree question if a case misses ε); CH9.0c (question 1); the
   near rules and the work cut price dipoles' P2P by the charge kernel (time only), in CH9.0c.
+
+## 2026-12-13: CH9.0b2 Dipoles on W1 and W3, and FMM3D's
+- Done: the harness takes dipoles. `helmholtz_accuracy`: `Case::sources`, `Case::moments` (`Moments::Random`, or `Normal`:
+  μ r̂, the double layer of `--density`), the moments in `Problem` from their own stream (`DIPOLE_SEED_OFFSET`; the charges'
+  draws unchanged), the oracle's `direct_sum_dipoles`, `evaluate_sources` in `run_output`, `Row::sources`; `--sources`,
+  `--moments` in `helmholtz_accuracy` and `helmholtz_fmm3d`. FMM3D's driver reads a dipole problem (`NDFMMHD1`; a charges
+  problem stays `NDFMMHP1` byte for byte), calls `hfmm3d_s_d_g` / `hfmm3d_s_cd_g` and `h3ddirectdg` / `h3ddirectcdg`, after a
+  two-point check of its dipoles against §3.15 (`helmholtz-dipole-check`); `run.sh`'s `H_SOURCES`, `H_MOMENTS`;
+  `tools/helmholtz/ch9-0b2-runs.sh`, `ch9-0b2-tables.py`, `common.compare_sources`. Report
+  `tetraleaf-validate/results/helmholtz-ch9-0b2.md`: under the defaults all 498 rows within ε (W1 and W3 at kD 10–500, W3 also
+  under-resolved, complex Im kD 1–30, κD 1–100, 10⁻³, 10⁻⁶, 10⁻⁸, real, complex and normal moments; NEON 219, AVX-512 255,
+  AVX2 24), at most 0.363 ε; FMM3D's `dipvec` is §3.15's d to 3·10⁻¹⁶ and meets its eps on six cases but at 10⁻³ on W1 and
+  W3 at kD 100 (1.22×, 2.28×; its charges 1.23×, 1.99×); the dipoles' errors 0.4–3.6× the charges' on the same trees. CH9.0
+  and CH9.0b ticked; H9.G's *Needs* leave out CH9.0c (off the list).
+- Tests: `check_dipoles` in `tests/helmholtz_accuracy.rs` (the problem's charges and samples unchanged and the moments'
+  streams, normal moments μ r̂; the oracle linear in the sources and one term §3.15's closed form; the FMM under the
+  defaults at 10⁻⁶ on W1 at 3,000 points, real, complex and Yukawa k, at most 0.52 ε, 1 and 2 threads one checksum; two
+  vectors refused at the build; the dipole file's layout and the charges' unchanged).
+- Checks: on the M6 (the Mac lane), all pass: `cargo fmt --all -- --check`; `cargo clippy -- -D warnings`, `--examples`,
+  `--workspace --all-targets`, `-p tetraleaf-validate --all-targets --features rustfft`; `RUSTDOCFLAGS="-D warnings" cargo
+  doc --no-deps`; at opt-level 1 (`target/opt1`) `cargo test` (1663 passed, 114 ignored) and `cargo test --workspace` (1707
+  passed); `helmholtz_accuracy`'s debug run 807 s (757 s at CHA.7d1; load 11 → 2); `shellcheck` on both scripts (run.sh no
+  new finding); `common.py selftest`; the driver relinked on the M6 and Kathleen (job 690903) and its dipole check run.
+  No MPI script: no library crate changed. Machine runs: the M6, Kathleen jobs 690904, 690905, 690907 (node-c11b-032),
+  accuracy only, nothing timed.
+- Decisions: none asked (no case outside ε, so no question of a dipole degree term).
+- Laplace: not touched (`tetraleaf-validate` and `tools/` only).
+- Follow-ups: none new; CH9.0c (a SIMD dipole P2P, off the list) and CH9.1b's dipole rows on the reference P2P stand.
