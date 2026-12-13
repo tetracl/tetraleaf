@@ -98,7 +98,7 @@ def check(dirs):
         if "FAILED" in text:
             problems.append("FAILED")
         machine = next((line for line in text.splitlines() if line.startswith("Machine:")), "")
-        if (sources[0] == "charges") == ("dipoles (" in machine or "charges+dipoles (" in machine):
+        if (sources[0] == "charges") == ("dipoles (" in machine):
             problems.append(f"the header's sources are not {sources[0]}")
         mine = ours(rows)
         for e in ("1e-3", "1e-6", "1e-8"):

@@ -75,8 +75,8 @@ added, in the task record that added it and in its report under `results/` (Lapl
 - New `Row` fields, table columns and summary keys go after the existing ones, which keep their order and
   meaning, so that the earlier reports' scripts read old and new outputs alike. `helmholtz_calibrate`'s
   `point:` lines stay readable by `fit` and `refit` in every earlier form.
-- The oracle is `tetraleaf_ref::helmholtz::p2p::direct_sum` in f64, which leaves out 1/(4π): `Oracle`
-  applies it. Yukawa runs as `--kd 0 --kim κ` (k = iκ) on any workload; W1 and W2,
+- The oracle is `tetraleaf_ref::helmholtz::p2p::direct_sum` in f64 (with `direct_sum_dipoles` where the
+  sources have dipoles, Helmholtz CH9.0b2), which leaves out 1/(4π): `Oracle` applies it. Yukawa runs as `--kd 0 --kim κ` (k = iκ) on any workload; W1 and W2,
   whose N comes from the wavelength, take a fixed N there (`w1:<n>`, `w2:<n>[x<r>]`). Workload names are parsed in one place,
   `Workload::from_name`.
 - `Row::memory` (Linux only; `None` on macOS) is the resident growth over the build and evaluations after
@@ -208,7 +208,7 @@ validates; criterion, rand, plotting) needs a note in the PR.
 
 ## Test oracle
 - `tetraleaf_ref::p2p::direct_sum` (with `direct_sum_dipoles`) for every Laplace accuracy figure;
-  `tetraleaf_ref::helmholtz::p2p::direct_sum` in f64 for every Helmholtz one.
+  `tetraleaf_ref::helmholtz::p2p::direct_sum` (with `direct_sum_dipoles`) in f64 for every Helmholtz one.
 - Hand-made examples for the metrics.
 - For determinism, the rank-invariant checksum (`helmholtz_accuracy::checksum`) across thread and rank
   counts, and the one-rank reference (`scaling`); for `helmholtz_boxes`, `helmholtz_fmm3d`'s crosscheck.

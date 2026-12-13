@@ -179,6 +179,12 @@ lanes) and Kathleen (jobs 690903 build and driver, 690904 and 690905 the stages,
 - The harness test `check_dipoles` (W1 at 3,000 points under the defaults, 10⁻⁶): real k with complex moments, complex
   k with real moments and Yukawa with charges and real moments within ε; printed in the test's output.
 
+- After the self-review: FMM3D's charges-and-dipoles path (`H_SOURCES=both`, kind 2) on W1 at kD 30 and `w1:100000`
+  at κD 10, ours at most 0.364 ε, FMM3D within its eps in all six rows; and W1 at kD 30 with charges and with dipoles
+  alone, where the box measure's ∇φ (not gated) is 12.9 ε for charges and 14.9 ε for dipoles under the defaults (the
+  record's charge boxes reach 36–86 ε; CH9.1 takes the measure up). The test's closed form gained ∇φ; the normal
+  moments refuse a point at the domain's centre.
+
 Deviations from the plan, recorded:
 - The oracle's single-term check compares with §3.15's closed form written in the test, not a loop over
   `p2p_dipoles`: independent of `tetraleaf-ref`, which the oracle itself calls.

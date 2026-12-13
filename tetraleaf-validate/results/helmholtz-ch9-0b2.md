@@ -10,8 +10,8 @@ branch):
 | machine | class | where, how | stages | cases × ε |
 | --- | --- | --- | --- | ---: |
 | the M6 (Apple M6, 12 cores, loaded 17–19 by the other lanes) | NEON | 1 rank × 4 threads | `w1` (W1 to kD 300), `w1-normal`, `w3`, `fmm3d` | 73 × 3, FMM3D 6 × 3 |
-| Kathleen, job 690905, node-c11b-032 (2 × 20 Cascade Lake, `singlenode`) | AVX-512 (`--p2p auto`) | 4 × 10, `ppr:2:socket:PE=10` | `w1` (to kD 500), `w1-normal` | 52 × 3 |
-| Kathleen, job 690904, node-c11b-032 | AVX-512 | 4 × 10 | `w3`, `fmm3d` | 33 × 3, FMM3D 6 × 3 |
+| Kathleen, job 690905, node-c11b-032 (2 × 20 Cascade Lake, `singlenode`) | AVX-512 (`--p2p auto`) | 4 × 10, `ppr:2:socket:PE=10` | `w1` (to kD 500), `w1-normal` | 51 × 3 |
+| Kathleen, job 690904, node-c11b-032 | AVX-512 | 4 × 10 | `w3`, `fmm3d` | 34 × 3, FMM3D 6 × 3 |
 | Kathleen, job 690907, node-c11b-032 | AVX2 (`--p2p avx2`) | 4 × 10 | `again`: the eight worst cases of the two other classes (§3) | 8 × 3 |
 
 Every launch is `tools/helmholtz/ch9-0b2-runs.sh <out> <stage>`: `helmholtz_fmm3d compare --settings defaults`
@@ -38,7 +38,7 @@ and 8 files, each with its three ε).
 3. **The dipoles' errors are the charges' size.** Where the charges ran on the same case (W1 and W3 at kD 100, the
    M6), the dipoles' sampled errors are 0.4–3.6× the charges' at the same degrees, and the worst box of the
    full-target crosscheck (recorded, not gated) is the charges' size: ∇φ 9.75 ε against the charges' 9.82 ε on W1 at
-   10⁻⁶ (§4). Laplace's dipoles needed 30–150× the charge error at the same p (Phase 6 T8); the Helmholtz rule's
+   10⁻⁶; on W1 at kD 30 14.9 ε against 12.9 ε) (§4). Laplace's dipoles needed 30–150× the charge error at the same p (Phase 6 T8); the Helmholtz rule's
    margin covers them here.
 
 ## 1. The cases
@@ -155,10 +155,22 @@ near rules choose differently (W1 at kD 100, 10⁻⁶: 0.292 and 0.360 ε; W3 at
 | W3 (10⁵), kD 100 | 1e-6 | 9.64e-8, 3.01e-7 | 3.42e-7, 2.15e-7 | 4.42 / 8.39 | 5.21 / 0.29 |
 | W3 (10⁵), kD 100 | 1e-8 | 1.91e-10, 2.95e-10 | 5.0e-10, 1.4e-10 | 1.30 / 1.57 | 0.59 / 0.03 |
 
+| W1, kD 30 | 1e-3 | 2.59e-5, 6.91e-5 | 7.06e-5, 6.77e-5 | 0.50 / 0.99 | 0.50 / 0.67 |
+| W1, kD 30 | 1e-6 | 5.80e-8, 1.80e-7 | 2.24e-7, 3.63e-7 | 1.63 / 12.93 | 6.14 / 14.88 |
+| W1, kD 30 | 1e-8 | 5.59e-12, 6.48e-12 | 8.20e-12, 1.28e-11 | 0.01 / 0.04 | 0.02 / 0.05 |
+
+(W1 at kD 30 added after the self-review, when the charges-and-dipoles run below showed its worst box.)
+
 FMM3D's charges miss their eps at 10⁻³ on the same two cases (1.23× and 1.99× in φ), so the dipoles' misses there are
 FMM3D's loose eps, not the dipoles. The box measure's ∇φ near 10 ε at 10⁻⁶ on W1 is the charges' property under the
-defaults as much as the dipoles'. §9.1's gate reads the samples, and the box measure's bound is D1's question for
-charges (CH4.4b, CH4.8a); dipoles add nothing to it.
+defaults as much as the dipoles': on W1 at kD 30, 10⁻⁶, the charges' ∇φ box is 12.9 ε and the dipoles' 14.9 ε (1.15×).
+§9.1's gate reads the samples; the record's worst boxes for charges under the defaults reach 36–86 ε (CH2.1d3b, CH5.3),
+reported and not gated, and CH9.1 takes the box measure up. The dipoles add a factor of at most 2.3 to it here (φ, W1 at
+kD 100, 10⁻⁶).
+
+**Charges and dipoles** (`H_SOURCES=both`, the driver's kind 2: `hfmm3d_s_cd_g`; the M6, after the self-review): W1 at kD
+30 and `w1:100000` at κD 10, complex charges and moments. Ours at most 0.364 ε (∇φ, kD 30, 10⁻⁶; worst box 6.18 / 15.03 ε),
+FMM3D meeting its eps in all six rows (at most 0.120 eps).
 
 ## 5. The sign check
 

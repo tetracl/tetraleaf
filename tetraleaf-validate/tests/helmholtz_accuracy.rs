@@ -3060,7 +3060,7 @@ fn check_dipoles(world: &SimpleCommunicator) {
     assert!((error / norm).sqrt() <= 1e-14, "{}", (error / norm).sqrt());
     let x = problem.points[problem.sample[0]];
     let zero = tetraleaf_math::Complex::new(0.0, 0.0);
-    let mut phi = zero;
+    let (mut phi, mut grad) = (zero, [zero; 3]);
     let moments = problem.complex_dipoles();
     for (y, d) in problem.points.iter().zip(&moments) {
         let w = [x[0] - y[0], x[1] - y[1], x[2] - y[2]];
@@ -3070,13 +3070,26 @@ fn check_dipoles(world: &SimpleCommunicator) {
         }
         let ikr = tetraleaf_math::Complex::new(0.0, 1.0) * k * r;
         let dw = d[0] * w[0] + d[1] * w[1] + d[2] * w[2];
-        phi += dw * (1.0 - ikr) * ikr.exp() / (4.0 * std::f64::consts::PI * r * r * r);
+        let e = ikr.exp() / (4.0 * std::f64::consts::PI * r * r * r);
+        phi += dw * (1.0 - ikr) * e;
+        let radial = dw * (ikr * ikr * -1.0 - 3.0 + 3.0 * ikr) / (r * r);
+        for a in 0..3 {
+            grad[a] += e * ((1.0 - ikr) * d[a] + radial * w[a]);
+        }
     }
     let oracle = dipoles_only.potential[0][0];
     assert!(
         (oracle - phi).norm() <= 1e-12 * phi.norm(),
         "{oracle} against {phi}"
     );
+    let gradient = dipoles_only.gradient[0][0];
+    let size = grad.iter().map(|g| g.norm_sqr()).sum::<f64>().sqrt();
+    for a in 0..3 {
+        assert!(
+            (gradient[a] - grad[a]).norm() <= 1e-12 * size,
+            "∇φ: {gradient:?} against {grad:?}"
+        );
+    }
 
     // The FMM under the defaults: real k with complex moments, complex k with real moments, Yukawa
     // with charges and real moments.

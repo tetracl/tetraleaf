@@ -545,7 +545,8 @@ impl Problem {
     ///
     /// # Panics
     ///
-    /// For [`Density::PlaneWave`] with real charges.
+    /// For [`Density::PlaneWave`] with real charges, and for [`Moments::Normal`] with a point at
+    /// [`DOMAIN`]'s centre (r̂ undefined; W1's sphere has none).
     pub fn new(case: &Case) -> Self {
         let points = case.workload.points(case.k.0);
         let n = points.len();
@@ -602,6 +603,10 @@ impl Problem {
                     let unit = |x: &[f64; 3]| -> [f64; 3] {
                         let r: [f64; 3] = std::array::from_fn(|a| x[a] - centre[a]);
                         let length = (r[0] * r[0] + r[1] * r[1] + r[2] * r[2]).sqrt();
+                        assert!(
+                            length > 0.0,
+                            "normal moments need no point at the domain's centre"
+                        );
                         r.map(|c| c / length)
                     };
                     let along = |mu: &[f64]| -> Vec<[f64; 3]> {
