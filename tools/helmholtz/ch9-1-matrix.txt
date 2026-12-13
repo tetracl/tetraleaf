@@ -102,7 +102,9 @@
 2 pot-w3-100 w3@100                 complex charges T3 pot            K,L          a2 CH9.1
 
 # Tier 3: the H4 gate's Also (review 2026-11-24 and 2026-11-25; the user on #258 and #262: "Accept all
-# (Recommended)"). B13 is every row's second match (the `eps` stage); B16's comparison is tier 1.
+# (Recommended)"). B13 is every row's second match (the `eps` stage); B16's comparison is tier 1. The
+# accuracy findings (M16, M21, M22, and M26, M33, M18 below) run `cross` alone: their question is the
+# error and the worst box, not the time (CH9.1a1's dry run: the timed protocol on them would take 7 h).
 3 b11-w1-10  w1@10/constant         complex charges T3 node,cross     K,L          -  2026-11-24 B11
 3 b11-w1-30  w1@30/constant         complex charges T3 node,cross     K,L          -  2026-11-24 B11
 3 b11-w1-100 w1@100/constant        complex charges T3 node,cross     K,L          -  2026-11-24 B11
@@ -112,10 +114,10 @@
 3 b11-w3-10  w3@10/constant         complex charges T3 node,cross     K,L          -  2026-11-24 B11
 3 b11-w3-30  w3@30/constant         complex charges T3 node,cross     K,L          -  2026-11-24 B11
 3 b11-pw-500 w1@500/planewave       complex charges T3 node,cross     K,L          -  2026-11-24 B11
-3 m16-350    w1@350/constant        complex charges T3 node,cross     K,L          -  2026-11-24 M16
-3 m16-700    w1@700/constant        complex charges T3 node,cross     K:fastker,L  -  2026-11-24 M16
-3 m22-100    w1@100.53/constant     complex charges T3 node,cross     K,L          -  2026-11-25 M22
-3 m22-500    w1@502.65/constant     complex charges T3 node,cross     K,L          -  2026-11-25 M22
+3 m16-350    w1@350/constant        complex charges T3 cross          K,L          -  2026-11-24 M16
+3 m16-700    w1@700/constant        complex charges T3 cross          K:fastker,L  -  2026-11-24 M16
+3 m22-100    w1@100.53/constant     complex charges T3 cross          K,L          -  2026-11-25 M22
+3 m22-500    w1@502.65/constant     complex charges T3 cross          K,L          -  2026-11-25 M22
 3 m21-750    w2@750/constant        complex charges T3 cross          K:fastker,L:fastker -  2026-11-25 M21 (B24)
 3 m21-1000   w2@1000/constant       complex charges T3 cross          K:fastker,L:fastker -  2026-11-25 M21 (B24)
 3 b16-w1-500 w1@500                 complex charges T3 boxes          K,L          -  2026-11-25 B16
@@ -126,18 +128,18 @@
 
 # Tier 4: the H2 gate's Also (review 2026-12-03; the user, 2026-12-04: "Accept all (Recommended)"). B19 is
 # every constant-density row's all-target ℓ2 (`cross`); L8 a recorded no in CH9.1c, no run.
-4 m26-re-30  grid:1000000@30/constant  complex charges T3 node,cross  K,L          a2 2026-12-03 M26
-4 m26-re-100 grid:1000000@100/constant complex charges T3 node,cross  K,L          a2 2026-12-03 M26
-4 m26-yk-10  grid:1000000@i10/constant real    charges T3 node,cross  K,L          a2 2026-12-03 M26
-4 m26-yk-100 grid:1000000@i100/constant real   charges T3 node,cross  K,L          a2 2026-12-03 M26
+4 m26-re-30  grid:1000000@30/constant  complex charges T3 cross       K,L          a2 2026-12-03 M26
+4 m26-re-100 grid:1000000@100/constant complex charges T3 cross       K,L          a2 2026-12-03 M26
+4 m26-yk-10  grid:1000000@i10/constant real    charges T3 cross       K,L          a2 2026-12-03 M26
+4 m26-yk-100 grid:1000000@i100/constant real   charges T3 cross       K,L          a2 2026-12-03 M26
 
 # Tier 5: the H5 gate's Also (review 2026-12-06 and 2026-12-08; the user, 2026-12-07 and 2026-12-08:
 # "Accept all (Recommended)"). A18 and A20 are in tier 2 and on every header; B24 in M21's rows.
-5 m33-5      grid:1000000@100+5i/constant  complex charges T3 node,cross K,L       a2 2026-12-08 M33
-5 m33-10     grid:1000000@100+10i/constant complex charges T3 node,cross K,L       a2 2026-12-08 M33
-5 m18-30     w1:716000@100          complex charges T3 node,cross     K,L          -  2026-12-08 M18
-5 m18-40     w1:1274000@100         complex charges T3 node,cross     K,L          -  2026-12-08 M18
-5 m18-250    w1:4478000@250         complex charges T3 node,cross     K,L          -  2026-12-08 M18
+5 m33-5      grid:1000000@100+5i/constant  complex charges T3 cross      K,L       a2 2026-12-08 M33
+5 m33-10     grid:1000000@100+10i/constant complex charges T3 cross      K,L       a2 2026-12-08 M33
+5 m18-30     w1:716000@100          complex charges T3 cross          K,L          -  2026-12-08 M18
+5 m18-40     w1:1274000@100         complex charges T3 cross          K,L          -  2026-12-08 M18
+5 m18-250    w1:4478000@250         complex charges T3 cross          K,L          -  2026-12-08 M18
 
 # Tier 6: beyond the budget unless it fits. One thread on the rest of tier 1, D1's six eps on the Also
 # rows (not listed one by one: the cut names them), W1 at kD = 1000 (beyond D1; CH4.5's rows cited).

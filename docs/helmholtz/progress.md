@@ -8019,3 +8019,34 @@ request, using this template:
   `tetraleaf-exec`. Its outputs: the MPI list at 1–8 ranks (Kathleen) and 2, 4 (CI). No D9 (question 4).
 - Follow-ups: CH8.2's Also (the multipole exchange's buffers per node under the cap; the default kept or raised there);
   CHA.18 (`helmholtz_m2l` above four ranks per node; `mpi.sbatch` at opt-level 1), before the gate run; CH8.1d next.
+
+## 2026-12-13: CH9.1a1 The matrix, the harness and the dry run
+- Done: CH9.1a split into CH9.1a1 and CH9.1a2 (its plan: one PR too large). `helmholtz_accuracy`: `Problem::fingerprint`,
+  `oracle_key` (with `CONVENTION_VERSION`), `oracle_path`, `Oracle::cached` (one all-reduce decides read, compute or
+  refuse on every rank; a header that disagrees is an `OracleCacheError` everywhere; the values bit for bit),
+  `OracleSource`. `helmholtz_fmm3d`: `--oracle-cache` (compare, errors), `--phi-step` (compare), the φ step in the header.
+  `tools/helmholtz/ch9-1-matrix.txt` (99 rows, six tiers), `ch9-1-runs.sh` (stages problems, grid, ours, eps, time, t1,
+  cross, levels, boxes, dry, tier; FMM3D's store per problem, k and build; IMPORT with a build guard; GRID_DIR; the gate
+  for ours too), `ch9-1-tables.py` (eps: closest and fastest within 5 %, B13; dry, seconds, matrix: the launch model,
+  analogues, the cut). Report `tetraleaf-validate/results/helmholtz-ch9-1a.md`.
+- Tests: `check_oracle_cache` (computed then read bit for bit, five oracles five files, a mismatched or truncated file
+  refused); `ch9-1-tables.py selftest`; the M6 smoke (the dry stage on four rows, the whole tier on W1 at kD = 10;
+  `compare` with and without the cache the same rows and checksums; `--phi-step rustfft` refused without the feature).
+- Checks: on the M6 (the Mac lane), all pass: fmt; Clippy `--workspace --all-targets`, `-p tetraleaf-validate
+  --all-targets --features rustfft`; docs `-D warnings`; at opt-level 1 `tests/helmholtz_accuracy.rs` (51 s) and `cargo
+  test --workspace` (1707 passed, 114 ignored); `shellcheck`; `common.py selftest`. No MPI script: no library crate
+  changed. Self-review (subagent): nine blocking items, all in the dry run's reading or the plan's guards (launch kinds,
+  N, boxes' names, the oracle's seconds, REPEAT twice, the example's check, the parse check, the import's build guard),
+  fixed; the gate's one-user limit documented.
+- Machine runs: Kathleen 691281 (node-c11a-067), 691282 (node-c11a-066, cancelled in tier 5); locust 10:28–12:38, 953
+  launches, 18 failed, all FMM3D's (W2 at kD = 750 `fastker` stops at 3·10⁻³ and 10⁻³; kD = 1000 out of Kathleen's
+  memory; W1 at kD = 700 `default` out of memory on locust; locust's driver predates CH9.0b2's dipoles).
+- Findings: tiers 1–5 take 27.6 h on Kathleen and 23.9 h on locust (CH4.5's grid imported, locust's matches from
+  Kathleen's, the accuracy rows `cross` alone); 12 h holds tier 1 (8.6 h, 10.0 h) and most of tier 2. FMM3D's timed
+  calls and the crosscheck dominate; two splits in place of four save 0.7 h. The store's first layout (no k) mixed rows
+  of one problem at several k: found by the dry run, fixed.
+- Decisions: asked in the PR (questions 1–5: the import, locust's grid, the budget, the accuracy rows, the plan's
+  eps, splits and one-thread rows).
+- Laplace: not touched (`tetraleaf-validate`, `tools/` and docs only).
+- Follow-ups: CH9.1a2 (its line gains B14's Laplace defaults); CH7.6's Also (relink locust's driver, GRID_DIR, the
+  campaign announced). A first locust start overlapped the Kathleen lane's D9 for 15 minutes; that lane reran it.

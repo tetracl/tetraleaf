@@ -6,8 +6,9 @@ seconds, and the matrix with each row's time per machine and the 12-hour cut.
     python3 tools/helmholtz/ch9-1-tables.py eps <out-dir> [--matrix M] [--tier "1 2"] [--rows R] [--machine K]
         [--grid-dir D]
     python3 tools/helmholtz/ch9-1-tables.py dry <dry-dir>
+    python3 tools/helmholtz/ch9-1-tables.py seconds K=<dir[,dir]> L=<dir>
     python3 tools/helmholtz/ch9-1-tables.py matrix K=<kathleen dry-dir> L=<locust dry-dir> [--budget h] [--margin m]
-        [--grid-elsewhere L] [--no-held]
+        [--grid-elsewhere L] [--no-held] [--splits n]
     python3 tools/helmholtz/ch9-1-tables.py selftest
 
 The matrix file (tools/helmholtz/ch9-1-matrix.txt) is read as ch9-1-runs.sh reads it. A row's problem is
@@ -256,6 +257,7 @@ class Dry(NamedTuple):
     reference: set  # ids whose reference was held before the dry run
     oracle: Dict[str, float]  # id -> seconds of the oracle's computation
     machine: str
+    imported: Dict[str, Dict[str, str]]  # id -> build -> the imported file's base name
 
 
 def kind_of(rest):
@@ -276,26 +278,39 @@ def kind_of(rest):
     return kind, eps
 
 
-def read_dry(directory, ids) -> Dry:
+IMPORTED = re.compile(r"^(\S+) (\S+): imported the grid from \S*/([^/]+)$")
+
+
+def read_dry(directories, ids) -> Dry:
+    """The dry runs of one machine (a directory, or several: comma-separated or a list) as one."""
+    if isinstance(directories, str):
+        directories = directories.split(",")
     seconds: Dict[str, Dict[str, Dict[str, float]]] = {}
     failed: Dict[str, List[str]] = {}
     held: Dict[str, Dict[str, int]] = {}
+    imported: Dict[str, Dict[str, str]] = {}
     reference = set()
     machine = "?"
-    log = Path(directory) / "runs.log"
     ordered = sorted(ids, key=len, reverse=True)
     # The seconds of the oracle's computation in the launch that computed it (its .err), taken off that
     # launch: the model adds the oracle once per row.
     computed = {}
-    for path in Path(directory).glob("dry-*.err"):
-        m = ORACLE.search(path.read_text(errors="replace"))
-        if m:
-            computed[path.name[4:-4]] = float(m.group(1))
+    lines = []
+    for directory in directories:
+        for path in Path(directory).glob("dry-*.err"):
+            m = ORACLE.search(path.read_text(errors="replace"))
+            if m:
+                computed[path.name[4:-4]] = float(m.group(1))
+        lines += (Path(directory) / "runs.log").read_text().splitlines()
     oracle = {}
-    for line in log.read_text().splitlines():
+    for line in lines:
         m = re.search(r"machine (\S+) on", line)
         if line.startswith("===") and m:
             machine = m.group(1)
+        if IMPORTED.match(line):
+            i = IMPORTED.match(line)
+            imported.setdefault(i.group(1), {})[i.group(2)] = i.group(3)
+            continue
         if HELD.match(line):
             h = HELD.match(line)
             held.setdefault(h.group(1), {})[h.group(2)] = int(h.group(3))
@@ -325,15 +340,17 @@ def read_dry(directory, ids) -> Dry:
             oracle[rid] = max(oracle.get(rid, 0.0), computed[name])
             s = max(s - computed[name], 0.0)
         seconds.setdefault(rid, {}).setdefault(kind, {})[eps] = s
-    return Dry(seconds, failed, held, reference, oracle, machine)
+    return Dry(seconds, failed, held, reference, oracle, machine, imported)
 
 
-def check_outputs(directory):
+def check_outputs(directories):
     """The dry run's pass (the plan's "How the pass is read"): every `dry-*-ours|fft` launch's table has an
     `ours` row, its header names `Case::defaults` and the φ step, and its log an `oracle:` line. Returns
     (checked, [problems])."""
     problems, checked = [], 0
-    for md in sorted(Path(directory).glob("dry-*.md")):
+    if isinstance(directories, str):
+        directories = directories.split(",")
+    for md in sorted(md for d in directories for md in Path(d).glob("dry-*.md")):
         if "-ours-" not in md.name and "-fft-" not in md.name:
             continue
         checked += 1
@@ -367,10 +384,59 @@ def cmd_dry(args):
             print(f"| {r.id} | {name} | – | failed |")
 
 
+def cmd_seconds(args):
+    """The dry run's seconds per case on each machine: ours at the dry split at the row's largest and
+    smallest ε, FMM3D's two builds at the grid's ends (3e-3, 1e-9) on every core, the reference at 1e-12."""
+    dirs = dict(a.partition("=")[::2] for a in args)
+    rows = read_matrix()
+    dries = {m: read_dry(d, [r.id for r in rows]) for m, d in dirs.items()}
+    cols = [("ours", None), ("ours", None), ("grid default", "3e-3"), ("grid default", "1e-9"),
+            ("grid fastker", "3e-3"), ("grid fastker", "1e-9"), ("reference", "1e-12")]
+    heads = ["ours ε₁", "ours ε₂", "default 3e-3", "default 1e-9", "fastker 3e-3", "fastker 1e-9", "ref 1e-12"]
+    print("Seconds per launch of the dry run (wall, the whole launch; ours at the dry split, the oracle's first "
+          "computation taken off; ε₁, ε₂ the row's largest and smallest ε; – not run, f failed).")
+    print()
+    print("| row | case | " + " | ".join(f"{m} {h}" for m in dirs for h in heads) + " |")
+    print("| --- | --- | " + " | ".join("---:" for _ in dirs for _ in heads) + " |")
+    for row in rows:
+        if row.needs != "-" or not {"node", "cross", "t1"} & set(row.runs):
+            continue
+        cells = []
+        for m, dry in dries.items():
+            d = dry.seconds.get(row.id, {})
+            failed = " ".join(dry.failed.get(row.id, []))
+            for (kind, eps), j in zip(cols, range(len(cols))):
+                if kind == "ours":
+                    e = row.eps[0] if j == 0 else row.eps[-1]
+                    v = d.get("ours 1x1" if "t1" in row.runs and "node" not in row.runs else "ours", {}).get(e)
+                elif kind == "reference":
+                    b = row.machines.get(m, ["default"])[0]
+                    v = d.get(f"reference {b}", {}).get(eps)
+                else:
+                    v = d.get(kind, {}).get(eps)
+                    if v is None and f"{kind.replace(' ', '-')}-{eps}" in failed:
+                        cells.append("f")
+                        continue
+                cells.append("–" if v is None else f"{v:.0f}")
+        print(f"| {row.id} | {row.case} | " + " | ".join(cells) + " |")
+
+
 # --- the launch model -------------------------------------------------------------------------------
 
 
-def row_seconds(row: Row, dry: Dry, machine: str, points: Optional[int] = None, grid=True, held=True):
+def problem_key(row: Row):
+    """The rows that share a problem file (it holds no k): the workload, Re kD where N follows from it (w1,
+    w2, w3 without a fixed N), the density, the charges and the sources."""
+    workload, kd = row.case.split("@", 1)
+    density = kd.split("/", 1)[1] if "/" in kd else "random"
+    kd = kd.split("/", 1)[0]
+    fixed = ":" in workload
+    re_kd = "" if fixed or kd.startswith("i") else kd.split("+")[0]
+    return (workload, re_kd, density, row.charges, row.sources)
+
+
+def row_seconds(row: Row, dry: Dry, machine: str, points: Optional[int] = None, grid=True, held=True,
+                rows: Optional[List[Row]] = None):
     """(seconds before the margin, notes) of a row on a machine from its dry run, or (None, why); `grid`
     False counts no grid launches, `held` False counts the grid as if the store held none."""
     d = dry.seconds.get(row.id)
@@ -401,9 +467,13 @@ def row_seconds(row: Row, dry: Dry, machine: str, points: Optional[int] = None, 
                 notes.append(f"{b}: no dry run")
                 continue
             if "node" in row.runs:
-                before = dry.held.get(row.id, {}).get(b, 0) if held else 0
-                # The dry run added the grid's two ends to the store where it lacked them.
-                missing = len(GRID) - before - (2 if held and before <= len(GRID) - 2 else 0)
+                # Held only where this row's own import brought the grid (its problem's name); a grid held
+                # from a row of the same problem file at another k (before the store's path named k) is
+                # none, and the dry run measured that row's two ends apart, adding nothing.
+                own = dry.imported.get(row.id, {}).get(b) == f"{row.name}-{b}"
+                before = dry.held.get(row.id, {}).get(b, 0) if held and own else 0
+                fresh = dry.held.get(row.id, {}).get(b, 0) == 0
+                missing = len(GRID) - before - (2 if held and fresh else 0)
                 if grid:
                     total += sum(fmm3d("grid " + b, e) for e in GRID) * missing / len(GRID)
                 total += sum(fmm3d("grid " + b, e) for e in row.eps) / n_eps * matched * 2 * repeat
@@ -411,7 +481,14 @@ def row_seconds(row: Row, dry: Dry, machine: str, points: Optional[int] = None, 
                 total += sum(fmm3d("grid " + b, e) for e in row.eps)
         if "cross" in row.runs:
             ref = d.get("reference " + builds[0], {}).get("1e-12")
-            if row.id not in dry.reference and ref is not None:
+            if ref is None and row.id in dry.reference:
+                # Held from a row of the same problem file at another k: its reference's seconds.
+                sibling = next((r for r in rows or [] if problem_key(r) == problem_key(row) and r.id != row.id
+                                and dry.seconds.get(r.id, {}).get("reference " + builds[0], {}).get("1e-12")), None)
+                if sibling is not None:
+                    ref = dry.seconds[sibling.id]["reference " + builds[0]]["1e-12"]
+                    notes.append(f"the reference's seconds {sibling.id}'s (its store held at another k)")
+            if ref is not None:
                 total += ref
             total += sum(ours("ours", e) for e in row.eps)
     if "t1" in row.runs:
@@ -481,6 +558,43 @@ def estimate(row: Row, rows: List[Row], results: Dict[str, float]):
     return None, "no estimate"
 
 
+# Rows the stopped dry runs did not reach or that failed on one machine (CH9.1a1's report, §2): (an analogue
+# row, a factor before the ε count's, the reason). Where the row was measured on the other machine its
+# seconds there times the analogue's ratio between the machines; else the analogue's seconds times the
+# factor and the ratio of the rows' ε counts.
+ANALOGUES = {
+    "dp-w1-100": ("w1-100", 1.0, "the charges' row of the same case"),
+    "dp-w3-100": ("w3-100", 1.0, "the charges' row of the same case"),
+    "cd-w1-100": ("w1-100", 1.0, "the charges' row of the same case"),
+    "m18-30": ("w1-250", 716000 / 497500, "W1 at kD = 250, N 716,000 over 497,500"),
+    "m18-40": ("w1-500", 1274000 / 1990000, "W1 at kD = 500, N 1,274,000 over 1,990,000"),
+    "m18-250": ("w1-500", 4478000 / 1990000, "W1 at kD = 500, N 4,478,000 over 1,990,000"),
+    "t1-w1-500": ("t1-w1-100", 1990000 / 79600, "one thread on W1 at kD = 100, N 1,990,000 over 79,600"),
+    "t1-w2-100": ("t1-w1-100", 127400 / 79600, "one thread on W1 at kD = 100, N 127,400 over 79,600"),
+    "t1-w3-100": ("t1-w3-30", 4030000 / 108700, "one thread on W3 at kD = 30, N 4,030,000 over 108,700"),
+    "t1-w3u-500": ("t1-w3-30", 1000000 / 108700, "one thread on W3 at kD = 30, N 10⁶ over 108,700"),
+    "b16-w2-500": ("b16-w1-500", 3184000 / 1990000, "W1's box study at kD = 500, N 3,184,000 over 1,990,000"),
+    "w1-1000": ("w1-500", 4.0, "W1 at kD = 500, N four times (fastker alone)"),
+    "pw-1000": ("b11-pw-500", 4.0, "the plane wave at kD = 500, N four times (fastker alone)"),
+}
+
+
+def analogue_seconds(row: Row, rows: List[Row], measured: Dict[str, Dict[str, float]], machine: str):
+    """(seconds before the margin, source) of a row without a dry run on `machine`, or (None, why)."""
+    if row.id not in ANALOGUES:
+        return None, "no analogue"
+    src, factor, why = ANALOGUES[row.id]
+    here = measured.get(machine, {})
+    for other, there in measured.items():
+        if other != machine and row.id in there and src in there and src in here and there[src] > 0:
+            return there[row.id] * here[src] / there[src], (f"{other}'s seconds × {src}'s ratio {machine}/{other}"
+                                                             f" ({why})")
+    if src in here:
+        source = next(r for r in rows if r.id == src)
+        return here[src] * factor * len(row.eps) / len(source.eps), f"{factor:.3g}× {src} ({why}), ε count scaled"
+    return None, f"no measured {src}"
+
+
 def cut(rows: List[Row], seconds: Dict[str, Optional[float]], budget: float):
     """{id: (status, running total)}: tiers in order, rows in order; in while the total stays within."""
     status, total = {}, 0.0
@@ -513,36 +627,54 @@ def cmd_matrix(args):
             i += 2
         elif args[i] == "--no-held":
             held, i = False, i + 1
+        elif args[i] == "--splits":
+            for m in SPLITS:
+                SPLITS[m] = int(args[i + 1])
+            i += 2
         else:
             key, _, path = args[i].partition("=")
             dirs[key], i = path, i + 1
     rows = read_matrix()
     ids = [r.id for r in rows]
-    per_machine, notes, status = {}, {}, {}
+    per_machine, notes, status, measured = {}, {}, {}, {}
     for machine, directory in dirs.items():
         dry = read_dry(directory, ids)
-        points = problem_points(directory, rows)
-        measured, sec = {}, {}
+        points: Dict[str, int] = {}
+        for d in directory.split(","):
+            points.update(problem_points(d, rows))
+        measured[machine] = {}
         for row in rows:
             if machine not in row.machines or row.needs != "-":
                 continue
-            s, note = row_seconds(row, dry, machine, points.get(row.name), machine not in elsewhere, held)
+            s, note = row_seconds(row, dry, machine, points.get(row.name), machine not in elsewhere, held, rows)
             notes[(machine, row.id)] = note
-            if s is not None:
-                measured[row.id] = s
-                sec[row.id] = s * margin
+            # A row with a failed launch counts with its failures noted (FMM3D out of memory or stopped at
+            # some eps: those launches cost their seconds to the failure), unless it has an analogue.
+            if s is not None and not (row.id in dry.failed and row.id in ANALOGUES):
+                measured[machine][row.id] = s
+    for machine in dirs:
+        sec = {i: s * margin for i, s in measured[machine].items()}
         for row in rows:
-            if machine in row.machines and row.needs == "a2":
-                s, note = estimate(row, rows, measured)
+            if machine not in row.machines:
+                continue
+            if row.needs == "a2":
+                s, note = estimate(row, rows, measured[machine])
                 notes[(machine, row.id)] = "estimate: " + note
                 sec[row.id] = None if s is None else s * margin
+            elif row.id not in sec:
+                s, note = analogue_seconds(row, rows, measured, machine)
+                if s is not None:
+                    old = notes.get((machine, row.id), "")
+                    notes[(machine, row.id)] = "estimate: " + note + (f" (dry run: {old})" if old else "")
+                    sec[row.id] = s * margin
         per_machine[machine] = sec
         status[machine] = cut([r for r in rows if machine in r.machines], sec, budget * 3600)
     machines = list(dirs)
     print(f"Budget {budget:g} h per machine, margin {margin:g}; hours per row (the margin in), its status "
           "and the machine's running total after it. FMM3D's grid: "
           + ("the store's held eps not counted" if held else "every eps counted (no import)")
-          + "".join(f"; none on {m} (its matches from another machine's grid)" for m in sorted(elsewhere)) + ".")
+          + "".join(f"; none on {m} (its matches from another machine's grid)" for m in sorted(elsewhere))
+          + f"; ours at {SPLITS['K']} splits per ε.")
     print()
     head = " | ".join(f"{m} h | {m} | {m} total" for m in machines)
     print(f"| tier | row | case | runs | needs | {head} | notes |")
@@ -559,6 +691,13 @@ def cmd_matrix(args):
         print(f"| {row.tier} | {row.id} | {row.case} | {','.join(row.runs)} | {row.needs} | "
               f"{' | '.join(cells)} | {note} |")
     print()
+    for m in machines:
+        by_tier = {}
+        for row in rows:
+            if per_machine[m].get(row.id) is not None:
+                by_tier[row.tier] = by_tier.get(row.tier, 0.0) + per_machine[m][row.id]
+        print(f"- {m}, hours per tier (every row, the margin in): "
+              + ", ".join(f"tier {t} {hours(v)}" for t, v in sorted(by_tier.items())))
     for m in machines:
         inside = [i for i, (s, _) in status[m].items() if s == "in"]
         out = [i for i, (s, _) in status[m].items() if s == "not run"]
@@ -642,7 +781,9 @@ def selftest():
     with tempfile.TemporaryDirectory() as tmp:
         Path(tmp, "runs.log").write_text("\n".join([
             "=== 2026-12-13 stage dry, tiers 1, rows all, machine K on node, job 1, 40 cores",
+            "a default: imported the grid from /earlier/grid/w1-kd100-default",
             "held a default 14 of 14",
+            "b default: imported the grid from /earlier/grid/w1-kd30-default",
             "held a fastker 0 of 14",
             "dry-a-ours-1e-3-4x10: exit 0, 12 s, x",
             "dry-a-ours-1e-8-4x10: exit 0, 20 s, x",
@@ -658,6 +799,7 @@ def selftest():
         Path(tmp, "dry-a-ours-1e-3-4x10.err").write_text("oracle: computed in 2.000 s, written to f\n")
         dry = read_dry(tmp, ["a", "b"])
         assert dry.held == {"a": {"default": 14, "fastker": 0}} and dry.oracle == {"a": 2.0}
+        assert dry.imported == {"a": {"default": "w1-kd100-default"}, "b": {"default": "w1-kd30-default"}}
         assert dry.seconds["a"]["ours"] == {"1e-3": 10.0, "1e-8": 20.0}, dry.seconds["a"]["ours"]
         assert dry.seconds["a"]["ours 1x1"] == {"1e-3": 50.0} and dry.seconds["a"]["boxes"] == {"1e-3": 30.0}
         assert dry.failed == {"a": ["a-full-default-1e-3"]}
@@ -686,6 +828,8 @@ def main():
         cmd_dry(args)
     elif command == "matrix":
         cmd_matrix(args)
+    elif command == "seconds":
+        cmd_seconds(args)
     elif command == "selftest":
         selftest()
     else:

@@ -205,15 +205,36 @@ library crate changes, so no MPI script beyond the crate's test.
 
 ## Pending runs
 
-(filled in step 6)
+None. The dry runs ran on 2026-12-13: Kathleen jobs 691281 (node-c11a-067, tier 1, 235 launches) and 691282
+(node-c11a-066, tiers 2–6, 234 launches, cancelled in tier 5 at 2:35); locust 10:28–12:38 locust time (484 launches,
+`GATE=1`), stopped then with the user's question "can it be shortened further?": the rows they did not reach (M18, tier
+6, B16's W2 box study on Kathleen) and locust's dipole rows (its driver predates CH9.0b2) take labelled analogues
+(`ANALOGUES`), every one of them beyond the 12-hour cut. Report `tetraleaf-validate/results/helmholtz-ch9-1a.md`.
+
+## Deviations (in the record)
+
+- The dry split is the second of SPLITS (2 × 20, 2 × 36), not the 4 × 10 and 4 × 18 first written here.
+- The example's options are checked by the M6 smoke, not in `check_fmm3d_measures` (Tests, amended at the self-review).
+- The store's first layout keyed FMM3D's outputs by the problem's MD5 alone (no k): found by the dry run, fixed
+  (e8948f09); the tables count a grid as held only where the row's own import brought it.
+- The accuracy rows of the gates (M16, M18, M21, M22, M26, M33) run `cross` alone (question 4), changed after the dry
+  run's totals.
+- A first locust start (09:30) overlapped the Kathleen lane's D9 for 15 minutes (a kill that missed: `setsid`); that lane
+  reran its D9; the seconds here come from the second start only.
 
 ## Open questions
 
-1. Reuse CH4.5's FMM3D grid outputs (the same FMM3D build on both machines, imported only where the problem
-   file's MD5 equals) in place of running the grid again, about 4.4 hours on Kathleen; FMM3D's timed calls at
-   the matched eps rerun in the campaign. Recommended: yes.
-2. Tier 1's eps D1's six decades, the Also rows' three (10⁻³, 10⁻⁶, 10⁻⁸) as the gates' runs had. Recommended.
-3. Ours at CH4.5's four splits per machine (1 × N among them), the best per case read from them, A and B.
-   Recommended (ours is a small part of the budget: 8,160 s of CH4.5's 57,514 s).
-4. One-thread rows on three tier-1 cases at three eps (W1 at 100, W3 at 30, W4's cube at 10), the rest of
-   one-thread in tier 6. Recommended.
+1. Import CH4.5's FMM3D grid on Kathleen (the same build, built before CH4.5's runs; problem files equal byte for
+   byte): 5.0 h of tiers 1–5. Recommended: yes.
+2. locust's matches from Kathleen's grid (`GRID_DIR`), as CH4.5 did (FMM3D's errors the same on both machines to the
+   digits shown): no grid on locust, about 8 h of tiers 1–5. Recommended: yes.
+3. The budget. Decision 9's 12 hours per machine holds tier 1 and most of tier 2 (54 rows on Kathleen, 51 on locust);
+   tiers 1–5 need about 28 h on each. (a) Recommended: 28 hours per machine for tiers 1–5 (CH9.1b as about five
+   `singlenode` jobs of at most 6 h; CH7.6 two nights on locust; FMM3D's grid and references start now, before
+   H8.G), tier 6 not run, each of its rows a follow-up in CH9.1c. (b) Keep 12 hours: the rest of tier 2 and tiers 3–5
+   not run, each a follow-up task after H9.G. (c) 12 hours with the gates' "Also" tiers before tier 2's other kinds.
+4. The gates' accuracy findings (M16, M18, M21, M22, M26, M33) run `cross` alone, not the timed protocol (about 7 h
+   per machine saved). Recommended: yes.
+5. As planned: tier 1 at D1's six ε, the "Also" rows at three; ours at four splits (two would save 0.7 h of Kathleen's
+   tier 1); one thread on three tier-1 cases, tier 6's four one-thread rows (about 19 h per machine) not run.
+   Recommended: as planned.
