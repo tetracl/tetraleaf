@@ -124,9 +124,9 @@ Slash commands in `.claude/skills/`, for the Helmholtz work:
 ## Build environment
 Rust 1.99.0 (Rust 2024), plus `rustfmt` and `clippy`, pinned in the root `rust-toolchain.toml`
 (Helmholtz CHA.15): rustup reads it on the development Mac, every CI job installs its channel (a
-"Toolchain pin" step), and `tools/kathleen/env.sh` and `tools/gh200/env.sh` take their
+"Toolchain pin" step), and `tools/kathleen/env.sh`, `tools/gh200/env.sh` and `tools/dps31/env.sh` take their
 `RUSTUP_TOOLCHAIN` from it. Bump it deliberately, in a PR of its own: edit the file, fix what the
-new Clippy finds, run `setup.sh` on Kathleen and locust, and name both versions in any timing
+new Clippy finds, run `setup.sh` on Kathleen, locust and dps31, and name both versions in any timing
 compared across the bump (code placement moves host times). Native prerequisites, as
 installed in Linux CI: `libclang-dev libfftw3-dev libopenblas-dev openmpi-bin
 libopenmpi-dev`. No crate needs `cmake` since Helmholtz CHR.2 (rlst 0.10.2 declared it
@@ -146,6 +146,20 @@ drives locust with `tools/gh200/sync.sh` (copies the working tree, uncommitted w
 `tools/gh200/remote.sh <command>` (runs it in that copy inside the environment). Both
 use `ssh`, which the sandbox denies, so they run outside it. locust never commits or
 pushes; it is a shared node, so check `nvidia-smi` and `uptime` before timing anything.
+
+dps31 (`ssh dps31`, `dps31.math.ucl.ac.uk`, reached through `dps1`: AMD Threadripper 3970X,
+32 Zen 2 cores / 64 threads with AVX2, one NVIDIA RTX A4000, sm_86, 16 GB; Helmholtz CHA.17)
+builds and runs in an environment made by `tools/dps31/` (README.md there): a pinned spack
+environment (`spack.yaml`, `spack.lock`) with Open MPI 5, OpenBLAS, FFTW, cmake, pkgconf and
+CUDA 12.6 (`CUDARC_CUDA_VERSION=12060`, matching locust), plus rustup with the toolchain of
+`rust-toolchain.toml`. Everything on dps31 lives under `/local/betcke` (local NVMe), never in
+the nearly full NFS home directory; `env.sh` moves `HOME` and every cache there, and
+`check-root.sh` verifies it. On x86_64 Linux, `rustc` already links with its bundled `rust-lld`
+by default, so `env.sh` needs no linker override. A session on the development Mac drives dps31
+with `tools/dps31/sync.sh` and `tools/dps31/remote.sh <command>` (outside the sandbox). dps31
+never commits or pushes, may be shared with other users (check `uptime` and `nvidia-smi` before
+heavy builds), and is for **correctness only** (f64 CUDA tests and x86 CubeCL CPU-runtime
+checks; never take timings on it, as the RTX A4000 runs f64 at ~1/64 of f32).
 
 Kathleen (`ssh kathleen`, UCL's Slurm cluster: diskless nodes of 2 × 20 Cascade Lake
 cores, Omni-Path; Phase 5N) builds and runs in an environment made by `tools/kathleen/`
@@ -288,7 +302,7 @@ tetraleaf-kernels is a workspace member, not a default member: the default and
 
 ```sh
 cargo clippy -p tetraleaf-kernels --all-targets --features cpu,metal -- -D warnings
-cargo check -p tetraleaf-kernels --features cuda   # CUDA: type-checked here, run on locust
+cargo check -p tetraleaf-kernels --features cuda   # CUDA: type-checked here, run on locust (or dps31 for correctness)
 cargo test -p tetraleaf-kernels --features cpu --release -- --show-output
 # By hand on the development Mac, outside the sandbox (Metal has no adapter inside it):
 cargo test -p tetraleaf-kernels --release --features metal -- --ignored --show-output
@@ -309,8 +323,9 @@ For a change to tetraleaf-simd, also clippy the other architecture's code, after
 cargo clippy -p tetraleaf-simd --all-targets --target <other> -- -D warnings
 ```
 
-On locust (by hand, Phase 4S): after `tools/gh200/sync.sh`, the checks above that are
-not Metal run there too, each as `tools/gh200/remote.sh '<command>'`; Linux needs no
+On locust (by hand, Phase 4S) or dps31 (for correctness only, never timings; Helmholtz CHA.17):
+after `tools/gh200/sync.sh` or `tools/dps31/sync.sh`, the checks above that are
+not Metal run there too, each as `tools/gh200/remote.sh '<command>'` or `tools/dps31/remote.sh '<command>'`; Linux needs no
 loopback flags for `mpirun`. The CUDA tests are `#[ignore]`d and run there by hand;
 for tetraleaf-kernels (Phase 4S T2) and tetraleaf-exec (Phase 4S T4; `tests/device_cuda.rs`,
 the CUDA blocks of the ignored gates and the operator tests):

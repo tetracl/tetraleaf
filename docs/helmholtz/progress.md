@@ -7943,3 +7943,45 @@ request, using this template:
 - Decisions: none asked (no case outside ε, so no question of a dipole degree term).
 - Laplace: not touched (`tetraleaf-validate` and `tools/` only).
 - Follow-ups: none new; CH9.0c (a SIMD dipole P2P, off the list) and CH9.1b's dipole rows on the reference P2P stand.
+
+## 2026-12-13: CHA.17 dps31 as a CUDA test machine
+- Done: `tools/dps31/` (`README.md`, idempotent `setup.sh`, `env.sh`, `spack.yaml`, `spack.lock`,
+  `check-root.sh`, `sync.sh`, `remote.sh`, `machine.md`), modelled on `tools/gh200/` without touching
+  `tools/gh200/`. Pinned Spack v1.2.2 + `spack-packages` `d4f7c711` (54 locked specs, `target=zen2`,
+  external `gcc@11.4.0` and `llvm@14.0.0`, `openmpi@5.0.10`, `openblas@0.3.33 threads=none`,
+  `fftw@3.3.11`, `cmake@3.31.11`, `pkgconf@2.5.1`, `cuda@12.6.3` with `CUDARC_CUDA_VERSION=12060`),
+  Rust 1.99.0 from `rust-toolchain.toml`, default x86_64 Linux linker (confirming locust's `rust-lld`
+  override is an aarch64 Linux fix only), all under `/local/betcke` (local NVMe; pre-existing `gridcl`
+  and `podman` untouched; NFS home avoided). Updated root `CLAUDE.md`, `tetraleaf-kernels/CLAUDE.md`
+  and `tetraleaf-exec/CLAUDE.md` (correctness only, never timed). Record `docs/helmholtz/tasks/CHA.17.md`.
+- Tests: one pre-existing integration test bug surfaced on the RTX A4000 (`sm_86`, 101,376 B shared
+  memory vs H100's 232,448 B): `tetraleaf-exec/tests/operator/device_leaf.rs:1146` computed
+  `LeafLayout::default_for(device.info(), 8, T::FLOAT)` once and reused `tile = 32` at `p = 20` in f64
+  (113,152 B > 101,376 B). With user approval (2026-12-13), updated `device_leaf.rs` to call
+  `LeafLayout::default_for(device.info(), p, T::FLOAT)` per degree `p` (matching `DeviceOperator`:
+  `tile = 32` for `p <= 12`, `tile = 28` = 99,008 B at `p = 20` on `sm_86`). No library code changed.
+- Checks:
+  - On `dps31` via `tools/dps31/remote.sh` (correctness only, no timings): `setup.sh` idempotence pass
+    (2.1 s, zero rebuilds); `cargo clippy --workspace --all-targets -- -D warnings`,
+    `cargo clippy -p tetraleaf-kernels --all-targets --features cpu,cuda -- -D warnings`, and
+    `cargo clippy -p tetraleaf-exec --all-targets --features cpu,cuda -- -D warnings` (all passed,
+    workspace and exec re-verified after the `device_leaf.rs` fix); `cargo test -p tetraleaf-kernels
+    --release --features cpu,cuda -- --include-ignored --show-output` (43 unit + 166 integration passed,
+    0 failed; `NVIDIA RTX A4000` and `AMD Ryzen Threadripper 3970X`); `RUST_MIN_STACK=8388608 cargo test
+    -p tetraleaf-exec --features cuda --release` (all passed); `... -- --ignored` (14/15 passed initially;
+    after the `device_leaf.rs` fix, `--test operator -- --ignored --show-output` passed 7/7 and
+    `--features cpu --release --test operator device_leaf` passed 1/1); `.github/scripts/run-mpi-tests.sh`
+    at 2 and 4 ranks at opt-level 1 (34/34 passed); `tools/fftw/probe.sh` (spack FFTW 3.3.11 AVX2, 789
+    RLST tests + `fftw_check_allocations` + `fftw_determinism` passed); `tools/dps31/check-root.sh`
+    (zero tool-written files outside `/local/betcke`; only 4 interactive-login dotfiles from the user's
+    `pts/0` session appeared in `/home/betcke`).
+  - On the Mac: `sh -n`, `bash -n`, and `shellcheck` on `tools/dps31/*.sh` (clean);
+    `cargo fmt --all -- --check`; `cargo clippy -p tetraleaf-exec --all-targets --features cpu,metal
+    -- -D warnings`; `cargo doc --no-deps --workspace` and `RUSTDOCFLAGS="-D warnings" cargo doc
+    --no-deps`. Self-review (read-only subagent): 0 blocking issues; nits addressed in `CHA.17.md` and
+    listed in the PR.
+- Decisions: added as a small standalone HA task (the user, 2026-12-12: "Do the dps31 setup a small task
+  on its own"); `device_leaf.rs` per-degree layout fix approved 2026-12-13 (the user: "1").
+- Laplace: no library code touched (only the `device_leaf.rs` test layout selection; every error bound
+  and assertion unchanged).
+- Follow-ups: none.

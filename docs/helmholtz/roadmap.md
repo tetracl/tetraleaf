@@ -1736,3 +1736,10 @@ item is removed only where the task names it.
   CH8.0c3 (load 17–21: a Rotation case, the private rebuild), each task adding a run per diagonal case, above tetraleaf-exec's minute (8 s at opt-level 1 in CI). *Done when:* the debug run under a
   minute on the M6 with every check kept (a smaller diagonal scenario, shared runs between the checks, or the larger cases
   behind the debug budgets of `tests/mpi_exec.rs`), the checks' coverage named before and after. *Needs:* none.
+- [x] **CHA.17 dps31 as a CUDA test machine.** Added 2026-12-12 (the user: "Do the dps31 setup a small task on its own").
+  Record: `docs/helmholtz/tasks/CHA.17.md`; machine record `tools/dps31/machine.md`. `tools/dps31/` (Spack v1.2.2, 54
+  locked specs with Open MPI 5.0.10, OpenBLAS 0.3.33, FFTW 3.3.11, CUDA 12.6.3 / `CUDARC_CUDA_VERSION=12060`, Rust 1.99.0
+  with default x86_64 linker, all under `/local/betcke`, correctness only) and `CLAUDE.md` updates; `tetraleaf-kernels`
+  CPU + CUDA (`--include-ignored`), `tetraleaf-exec` CUDA (default + `--ignored`), MPI 2 and 4 ranks (34/34), workspace
+  Clippy, and `tools/fftw/probe.sh` all passed on `dps31`. One approved test-only fix (`tetraleaf-exec/tests/operator/device_leaf.rs`,
+  the user 2026-12-13) sizes the leaf layout per degree for sm_86's 101,376 B shared memory.

@@ -374,7 +374,7 @@ and runs unchanged. Requirements 3–9 of docs/phase4/README.md; design docs/des
   with Metal and CUDA the pool serves host-fallback kinds, the charge load and the host output pass.
 - Every device test prints the backends it ran, and on several ranks the ranks. Metal tests are ignored
   and run by hand outside the sandbox (`tests/device_metal.rs`); CUDA tests are ignored, type-checked in
-  CI and run by hand on locust.
+  CI and run by hand on locust (or on dps31 for correctness only, via `tools/dps31/remote.sh`, never timings; Helmholtz CHA.17).
 
 ## Before finishing
 - `cargo clippy -p tetraleaf-exec --all-targets -- -D warnings` and
@@ -397,7 +397,8 @@ and runs unchanged. Requirements 3–9 of docs/phase4/README.md; design docs/des
     kind on the device, `device_tune.rs`'s scenarios, the whole output on the C3.2 tree);
   - by hand on the development Mac, outside the sandbox (build the tests sandboxed first):
     `RUST_MIN_STACK=8388608 cargo test -p tetraleaf-exec --features metal --release -- --ignored`;
-  - on locust (after `tools/gh200/sync.sh`, each as `tools/gh200/remote.sh '<command>'`):
+  - on locust (after `tools/gh200/sync.sh`, each as `tools/gh200/remote.sh '<command>'`), or on dps31
+    for correctness only (never timings; `tools/dps31/sync.sh`, `tools/dps31/remote.sh`):
     `cargo clippy -p tetraleaf-exec --all-targets --features cpu,cuda -- -D warnings`,
     `RUST_MIN_STACK=8388608 cargo test -p tetraleaf-exec --features cuda --release`, and the same with
     `-- --ignored`.
