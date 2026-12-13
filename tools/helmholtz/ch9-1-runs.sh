@@ -68,8 +68,8 @@
 # socket (`ppr:<r/2>:socket:PE=<t>`), elsewhere `slot:PE=<t>` (on macOS unbound). VARIANTS (default
 # "default fastker") are the builds a row may take before its machines column narrows them; TIMEOUT per
 # launch (default 7200 s); DRY_RUN prints the launches only; GATE=1 waits for a quiet machine before each
-# launch and repeats a contended one (QUIET, DURING, RETRIES in % of a core, default 150, 200, 2), as
-# tools/helmholtz/ch2-1d3c2-runs.sh. Every launch writes a line to <out-dir>/runs.log; off Slurm also the
+# launch, ours and FMM3D's, and repeats a contended one (QUIET, DURING, RETRIES in % of a core, default
+# 50, 100, 2: one other busy core holds a launch on the shared locust), as tools/helmholtz/ch2-1d3c2-runs.sh. Every launch writes a line to <out-dir>/runs.log; off Slurm also the
 # load and the free memory before it. Times are read on Kathleen's exclusive nodes and a quiet locust
 # only, never asserted.
 set -u
@@ -124,8 +124,9 @@ REFERENCE=${REFERENCE:-1e-12}
 VARIANTS=${VARIANTS:-"default fastker"}
 IMPORT=${IMPORT:-}
 GRID_DIR=${GRID_DIR:-}
-QUIET=${QUIET:-150}
-DURING=${DURING:-200}
+# locust is shared (the other lanes' timings, other projects): one busy core holds a launch.
+QUIET=${QUIET:-50}
+DURING=${DURING:-100}
 RETRIES=${RETRIES:-2}
 gate=false
 [ "${GATE:-0}" = 1 ] && gate=true
@@ -154,9 +155,10 @@ others() {
 }
 
 # `launch <name> <log> <command…>`: one launch under the timeout (and the gate), stdout and stderr
-# appended to <log> after a header; a line `<name>: exit <status>, <s> s, …` in runs.log.
+# appended to <log> after a header; a line `<name>: exit <status>, <s> s, …` in runs.log. With
+# STDOUT set (`ours_launch`), stdout goes to that file instead and <log> starts afresh.
 launch() {
-    local n=$1 log=$2
+    local n=$1 log=$2 stdout=${STDOUT:-$2}
     shift 2
     if [ -n "${DRY_RUN:-}" ]; then
         echo "$n: $*"
@@ -169,11 +171,13 @@ launch() {
         fi
         local start=$SECONDS before
         before=$($gate && others || echo -)
+        [ "$stdout" = "$log" ] || : > "$stdout"
+        [ "$stdout" = "$log" ] || : > "$log"
         {
             echo "# $(date '+%Y-%m-%d %H:%M:%S') $(hostname) job ${SLURM_JOB_ID:-none} $(state)"
             echo "# $*"
         } >> "$log"
-        timeout "$TIMEOUT" "$@" < /dev/null >> "$log" 2>&1 &
+        timeout "$TIMEOUT" "$@" < /dev/null >> "$stdout" 2>> "$log" &
         local pid=$! peak=0
         if $gate; then
             while kill -0 "$pid" 2> /dev/null; do
@@ -197,28 +201,16 @@ launch() {
     done
 }
 
-# `ours_launch <name> <split> <binary> <compare options…>`: one launch of `compare` with its stdout in
-# <name>.md and its stderr in <name>.err (the table and the log apart).
+# `ours_launch <name> <split> <binary> <compare options…>`: one launch of `compare` (under the gate, as
+# `launch`) with its stdout in <name>.md and its stderr in <name>.err (the table and the log apart).
 ours_launch() {
     local n=$1 split=$2 binary=$3 r t
     shift 3
     r=${split%x*} t=${split#*x}
     # Word splitting of the launcher is intended.
     # shellcheck disable=SC2046
-    set -- $(mpi "$r" "$t") "$binary" compare "${case_args[@]}" --settings defaults --problem "$prob" \
-        --threads "$t" --oracle-cache "$FMM3D_STORE/oracle" "$@"
-    if [ -n "${DRY_RUN:-}" ]; then
-        echo "$n: $*"
-        return 0
-    fi
-    local start=$SECONDS
-    {
-        echo "# $(date '+%Y-%m-%d %H:%M:%S') $(hostname) job ${SLURM_JOB_ID:-none} $(state)"
-        echo "# $*"
-    } > "$out/$n.err"
-    timeout "$TIMEOUT" "$@" < /dev/null > "$out/$n.md" 2>> "$out/$n.err"
-    local status=$?
-    note "$n: exit $status, $((SECONDS - start)) s, $(date +%T) $(state)"
+    STDOUT=$out/$n.md launch "$n" "$out/$n.err" $(mpi "$r" "$t") "$binary" compare "${case_args[@]}" \
+        --settings defaults --problem "$prob" --threads "$t" --oracle-cache "$FMM3D_STORE/oracle" "$@"
 }
 
 # `mpi <ranks> <threads>`: the launcher of a split.
