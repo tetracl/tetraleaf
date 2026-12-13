@@ -32,8 +32,9 @@
 //! - **Rows cover their targets once each.** A box view of level l has exactly one row
 //!   per box of the level, ghosts included (with empty rows), so row t lines up with
 //!   chunk t of `level_buffer.chunks_mut(size)` (for the locals, held for the level's local
-//!   window only since Helmholtz CH8.1d, with item t − first of the window's chunks). A leaf view of level l has exactly one
-//!   row per local leaf of the level, and row r belongs to leaf
+//!   window only since Helmholtz CH8.1d, with item t − first of the window's chunks). A
+//!   leaf view of level l has exactly one row per local leaf of the level, and row r belongs
+//!   to leaf
 //!   `local_leaves(l).start + r`, so the rows line up with the CSR offsets of a leaf
 //!   store restricted to that range.
 //! - **The lists are those of the per-key rule.** For every non-ghost box, `v`, `w`, `x`

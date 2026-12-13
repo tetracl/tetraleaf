@@ -761,6 +761,8 @@ pub(crate) fn m2l_block<T: SimdScalar, K: HostKernel<T>>(
 ) {
     let (n, m) = (tables.n(), kernel.vectors());
     let end = first + locals.len() / (m * n);
+    // The sources' columns from box 0: the multipoles have a slot for every box.
+    debug_assert_eq!(call.input.first(), 0, "the multipoles are not windowed");
     let multipoles = call.input.as_slice();
     let columns = K::columns(scratch);
     for d in 0..call.view.ngroups() {

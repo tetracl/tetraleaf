@@ -2145,7 +2145,7 @@ fn main() {
                         format!(
                             "| {} | {} | {kd_string} | {degrees_name} | {}{}{} | {} × {} | {} | {l} \
                              | {} | {} | {} | {} | {} | {} | {} | {} | {} | {ratio} | {signatures} \
-                             | {} | {} | {:016x} |",
+                             | {} | {:016x} | {} | {} |",
                             workload.name(),
                             problem.len(),
                             setting_name(row),
@@ -2165,9 +2165,10 @@ fn main() {
                                 r.levels.get(l).map_or(0, |m| m.multipoles + m.locals)
                             })),
                             mib(row.largest_rank(|r| r.multipoles_received(l))),
+                            mib(level(|m| m.ghosts * m.local_size)),
+                            row.checksum,
                             mib(level(|m| (m.held - m.local_boxes) * m.local_size)),
                             level(|m| m.window_ghosts),
-                            row.checksum,
                         )
                     })
                     .collect()
@@ -3299,11 +3300,12 @@ fn main() {
                 "| Workload | N | kD | degrees | M2L | ranks × threads | cut | level | values per box \
                  | held max | top boxes | top MiB | top written MiB max | multipoles MiB max \
                  | locals MiB max | stores MiB node max | received MiB max | signature / multipole \
-                 | as signatures MiB max | locals saved MiB max | window ghosts max | checksum |"
+                 | as signatures MiB max | ghost locals MiB max | checksum | locals saved MiB max \
+                 | window ghosts max |"
             );
             println!(
                 "| --- | ---: | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: \
-                 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |"
+                 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: |"
             );
             for line in &top_level_rows {
                 println!("{line}");

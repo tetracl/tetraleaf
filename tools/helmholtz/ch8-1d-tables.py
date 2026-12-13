@@ -16,7 +16,8 @@ ghosts max"). A launch of the branch is paired with the CH8.1b launch of the sam
    peak Pss before and after, its fall and the fall over the stores removed;
 3. "The reading" (docs/helmholtz/tasks/CH8.1d.md, "Machine runs", stated before the runs): 1. every checksum of a case
    CH8.1a's (CH8_1A); 2. no ghost inside a window (every launch 0); 3. per pair the node's peak Pss falls by at least
-   half the node's stores removed, or named; the stores per rank fall by the locals saved (reported).
+   half the node's stores removed, or named; the stores per rank and the locals saved reported (that the local store
+   holds exactly the window's locals is the tests' `check_level_memory` and `helmholtz_accuracy`).
 
 Python 3.9 standard library only; imports `common.py`, `ch8-1a-tables.py` and `ch8-1b-tables.py`.
 """
@@ -86,8 +87,10 @@ def main(arguments):
             f"| {gb(x['pss'])} | {x['checksum']} |"
         )
 
-    twins = {(x["stage"], x["ranks"]): x for x in before}
-    pairs = [(x, twins[(x["stage"], x["ranks"])]) for x in after if (x["stage"], x["ranks"]) in twins]
+    # Pairs: the same stage, ranks and nodes.
+    key = lambda x: (x["stage"], x["ranks"], x["nodes"])  # noqa: E731
+    twins = {key(x): x for x in before}
+    pairs = [(x, twins[key(x)]) for x in after if key(x) in twins]
     print()
     print("## Against CH8.1b")
     print()
@@ -121,10 +124,16 @@ def main(arguments):
         if expected is not None:
             verdict += ", CH8.1a's" if checksums == {expected} else f", not CH8.1a's {expected}: FAIL"
         print(f"1. {workload} kD = {kd}: {', '.join(sorted(checksums))} ({verdict}).")
-    ghosts = [x for x in after if x["window_ghosts"] not in (0, None)]
+    ghosts = [x for x in after if x["window_ghosts"] != 0]
     print(
         f"2. No ghost inside a local window on {len(after) - len(ghosts)} of {len(after)} launches"
-        + ("." if not ghosts else f"; ghosts on {', '.join(x['label'] + ' ' + x['stage'] for x in ghosts)}: FAIL.")
+        + (
+            "."
+            if not ghosts
+            else "; ghosts or no column on "
+            + ", ".join(f"{x['label']} {x['stage']} ({x['window_ghosts']})" for x in ghosts)
+            + ": FAIL."
+        )
     )
     short = [(x, s) for x, s in falls if s is not None and s < 0.5]
     measured = [p for p in falls if p[1] is not None]

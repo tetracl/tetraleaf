@@ -61,6 +61,8 @@ impl<T: SimdScalar> Batched<'_, T> {
         }
         let (m, n) = (self.vectors, self.n(level));
         let (multipole_size, local_size) = (self.planes * n, self.local_planes * n);
+        // The sources' columns from box 0: the multipoles have a slot for every box.
+        debug_assert_eq!(multipoles.first(), 0, "the multipoles are not windowed");
         let multipoles = multipoles.as_slice();
         let width = width.clamp(1, M2L_BLOCK_TARGETS);
         execution.blocks(locals, width, |first, block, scratch| {

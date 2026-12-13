@@ -79,7 +79,8 @@ locals MiB" becomes "locals saved MiB", (held − window) × local size; a colum
 expected 0); `tests/helmholtz_accuracy.rs`'s level-memory check. `src/scaling.rs`'s `MemoryModel` (Laplace, "a slot for
 every held box") stays as it is, now an upper bound, named in the report.
 
-**Records and tools**: `tools/helmholtz/ch8-1d-runs.sh` (CH8.1b's three cases at the default cap) and
+**Records and tools**: CH8.1b's `tools/helmholtz/ch8-1b-runs.sh` unchanged (its stages `cap-500`, `w3cap-500`,
+`cap-1000`: CH8.1b's three cases at the default cap, the same launches; no new runs script) and
 `ch8-1d-tables.py` (on `common.py`, `ch8-1a-tables.py`, `ch8-1b-tables.py`); report
 `tetraleaf-validate/results/helmholtz-ch8-1d.md`. Conventions: none (CONVENTIONS §3.6's per-box layout unchanged).
 

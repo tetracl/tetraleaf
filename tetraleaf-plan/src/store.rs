@@ -281,12 +281,20 @@ impl<T: Copy + Default> LevelBuffers<T> {
 
     /// Return the chunk of box `i` of `level`, a box of its window.
     pub fn chunk(&self, level: usize, i: usize) -> &[T] {
+        debug_assert!(
+            self.boxes(level).contains(&i),
+            "box {i} outside level {level}'s window"
+        );
         let start = self.offsets[level] + (i - self.firsts[level]) * self.sizes[level];
         &self.data[start..start + self.sizes[level]]
     }
 
     /// Return the chunk of box `i` of `level` mutably, a box of its window.
     pub fn chunk_mut(&mut self, level: usize, i: usize) -> &mut [T] {
+        debug_assert!(
+            self.boxes(level).contains(&i),
+            "box {i} outside level {level}'s window"
+        );
         let start = self.offsets[level] + (i - self.firsts[level]) * self.sizes[level];
         &mut self.data[start..start + self.sizes[level]]
     }

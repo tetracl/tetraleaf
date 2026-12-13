@@ -101,7 +101,8 @@
 //!
 //! Each level call runs target by target through the plan's target-centric view: box t
 //! of the level for P2M, M2M, M2L, P2L and L2L (row t lines up with chunk t of the
-//! output level), row r, local leaf `leaves.start + r`, for L2P, M2P and P2P. Each
+//! output level, `chunk(t)`: for the locals the chunk of box t in the level's local window,
+//! Helmholtz CH8.1d), row r, local leaf `leaves.start + r`, for L2P, M2P and P2P. Each
 //! target's contributions are added in the order of its row, as
 //! the plan's accumulation rule requires (`tetraleaf_plan::operator`): children by octant
 //! (M2M), sources by offset index (M2L), leaves by leaf index (P2L, P2P), boxes by box
@@ -1654,6 +1655,8 @@ impl<T: SimdScalar + Equivalence + Default> FmmOperator for LaplaceOperator<T> {
             // of every box of the level, then merge and shift per parent.
             let (n, m) = ((kernels.p + 1).pow(2), kernels.vectors);
             let box_waves = 2 * tables.wave_len();
+            // The waves of every box from box 0: the multipoles have a slot for every box.
+            debug_assert_eq!(multipoles.first(), 0, "the multipoles are not windowed");
             let boxes = multipoles.as_slice().len() / (m * n);
             if self.waves.len() < boxes * box_waves {
                 self.waves.resize(boxes * box_waves, T::zero());

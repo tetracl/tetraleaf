@@ -26,8 +26,8 @@
 //! t is chunk t of the level's output buffer, `chunk(t)`: for the multipoles chunk t from
 //! box 0, for the locals the chunk of box t in the level's local window, which holds every
 //! row with entries ([`Plan::local_window`](super::plan::Plan::local_window), Helmholtz
-//! CH8.1d; code that walks the locals by position reads item k as box `first() + k`). Leaf views have one row per local leaf of
-//! the level: row r is leaf `leaves.start + r` of the leaf numbering and leaf r of the
+//! CH8.1d; code that walks the locals by position reads item k as box `first() + k`).
+//! Leaf views have one row per local leaf of the level: row r is leaf `leaves.start + r` of the leaf numbering and leaf r of the
 //! batch's target slices. Source slices cover every leaf, local and ghost, so a source
 //! leaf index from a row is a chunk index of `sources`. A grouped view
 //! ([`VList`], [`Children`], [`Parents`]) holds the same pairs twice, by target and by

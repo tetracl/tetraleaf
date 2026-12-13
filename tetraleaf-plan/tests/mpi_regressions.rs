@@ -298,8 +298,6 @@ fn oracle_of(
         .collect()
 }
 
-/// The rows of a grouped view as sorted (target, source, group) triples, checking that
-/// every row is strictly ascending in its group.
 /// The local of box `i` of `level`, or zeros if the box lies outside the level's local window
 /// (Helmholtz CH8.1d).
 fn local_or_zero(locals: &LevelBuffers<u32>, level: usize, i: usize) -> Vec<u32> {
@@ -310,6 +308,8 @@ fn local_or_zero(locals: &LevelBuffers<u32>, level: usize, i: usize) -> Vec<u32>
     }
 }
 
+/// The rows of a grouped view as sorted (target, source, group) triples, checking that
+/// every row is strictly ascending in its group.
 fn grouped_rows<G: Copy + Into<usize>>(view: &GroupedCsr<G>) -> Vec<(u32, u32, usize)> {
     let mut triples = Vec::new();
     for t in 0..view.nrows() {

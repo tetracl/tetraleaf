@@ -1380,7 +1380,7 @@ fn check_level_memory(scenario: &Scenario, comm: &SimpleCommunicator) -> bool {
                 op.densities().multipole_size(op.degree(level)),
                 op.densities().local_size(op.degree(level)),
             ];
-            // The local window (Helmholtz CH8.1d): no ghost inside it, every box on one rank.
+            // The local window (Helmholtz CH8.1d): no ghost inside it.
             let window = plan.local_window(level);
             let got = [
                 m.held,
@@ -1404,7 +1404,7 @@ fn check_level_memory(scenario: &Scenario, comm: &SimpleCommunicator) -> bool {
                 window.len(),
                 0,
             ];
-            let one_rank = size == 1 && (ghosts != 0 || computed != held || window.len() != held);
+            let one_rank = size == 1 && (ghosts != 0 || computed != held);
             if got != want || one_rank || computed + ghosts > held || window.len() + ghosts > held {
                 wrong.push(format!(
                     "level {level}: [held, computed, ghosts, sizes, stores, window, its ghosts] \

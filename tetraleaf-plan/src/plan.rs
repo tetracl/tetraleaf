@@ -554,9 +554,10 @@ impl Plan {
     /// name and the boxes of the level's `l2p` rows; empty (`0..0`) on a level with none.
     ///
     /// Those are the rank's own boxes and the `Global` boxes that are ancestors of its
-    /// blocks ([Held keys](self#held-keys)): the boxes whose range meets the rank's one contiguous range
-    /// of blocks, so the window holds no ghost and no other `Global` box, and on one rank
-    /// it is every box of the level. The evaluator holds the locals of the window only
+    /// blocks ([Held keys](self#held-keys)), with rows: boxes whose range meets the rank's one
+    /// contiguous range of blocks, so the window holds no ghost and no other `Global` box,
+    /// and on one rank it spans every box of the level with rows (every box, unless the
+    /// empty-box rule removed the rows of a box at the level's end). The evaluator holds the locals of the window only
     /// ([`LevelBuffers::windowed`](crate::store::LevelBuffers::windowed)).
     pub fn local_window(&self, level: usize) -> Range<usize> {
         self.local_windows[level].clone()
