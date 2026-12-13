@@ -90,8 +90,9 @@ checks, with every file under `/local/betcke` and no timing runs.
   and clean exit.
 - Linker check: verify CubeCL CPU and CUDA test binaries link cleanly with x86_64 Linux's default
   linker (no `CARGO_TARGET_*_RUSTFLAGS` override).
-- Isolation check: `tools/dps31/remote.sh tools/dps31/check-root.sh` exits 0 (nothing written to
-  NFS home, `/tmp`, `/var/tmp`, or `/dev/shm`).
+- Isolation check: `tools/dps31/remote.sh tools/dps31/check-root.sh` lists no tool-written files
+  in NFS home, `/tmp`, `/var/tmp`, or `/dev/shm` (only interactive-login dotfiles if an
+  interactive shell runs concurrently).
 - Full correctness suite on dps31 (listed under "Machine runs").
 
 ## Checks
@@ -170,7 +171,7 @@ All runs on `dps31` through `tools/dps31/remote.sh`, correctness only (no timing
     passed with zero warnings.
   - `cargo fmt --all -- --check`: passed.
   - `cargo clippy -p tetraleaf-exec --all-targets --features cpu,metal -- -D warnings`: passed.
-  - `cargo doc --no-deps --workspace`: passed.
+  - `cargo doc --no-deps --workspace` and `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps`: passed.
 
 ## Pending runs
 None.

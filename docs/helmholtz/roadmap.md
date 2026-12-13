@@ -1746,11 +1746,10 @@ item is removed only where the task names it.
   CH8.0c3 (load 17–21: a Rotation case, the private rebuild), each task adding a run per diagonal case, above tetraleaf-exec's minute (8 s at opt-level 1 in CI). *Done when:* the debug run under a
   minute on the M6 with every check kept (a smaller diagonal scenario, shared runs between the checks, or the larger cases
   behind the debug budgets of `tests/mpi_exec.rs`), the checks' coverage named before and after. *Needs:* none.
-- [ ] **CHA.17 dps31 as a CUDA test machine.** Added 2026-12-12 (the user: "Do the dps31 setup a small task on its own"):
-  set up `dps31.math.ucl.ac.uk` (RTX A4000, Threadripper 3970X) as a third remote machine for f64 device (CUDA)
-  correctness tests and x86 CubeCL CPU-runtime checks, modelled on `tools/gh200/`, with everything under `/local/betcke`
-  and never timed. *Done when:* `tools/dps31/` (`README.md`, idempotent `setup.sh`, `env.sh`, `spack.yaml`, `spack.lock`,
-  `check-root.sh`, `sync.sh`, `remote.sh`, `machine.md`), root `CLAUDE.md` and `tetraleaf-{kernels,exec}/CLAUDE.md`
-  updated, no crate code changed; on dps31 through `tools/dps31/remote.sh`, `tetraleaf-kernels` CPU + CUDA tests
-  (`--include-ignored`), `tetraleaf-exec` CUDA tests (default and `--ignored`), the MPI test list at 2 and 4 ranks,
-  `cargo clippy --workspace --all-targets -- -D warnings`, and `check-root.sh` all pass. *Needs:* none. *Machines:* dps31.
+- [x] **CHA.17 dps31 as a CUDA test machine.** Added 2026-12-12 (the user: "Do the dps31 setup a small task on its own").
+  Record: `docs/helmholtz/tasks/CHA.17.md`; machine record `tools/dps31/machine.md`. `tools/dps31/` (Spack v1.2.2, 54
+  locked specs with Open MPI 5.0.10, OpenBLAS 0.3.33, FFTW 3.3.11, CUDA 12.6.3 / `CUDARC_CUDA_VERSION=12060`, Rust 1.99.0
+  with default x86_64 linker, all under `/local/betcke`, correctness only) and `CLAUDE.md` updates; `tetraleaf-kernels`
+  CPU + CUDA (`--include-ignored`), `tetraleaf-exec` CUDA (default + `--ignored`), MPI 2 and 4 ranks (34/34), workspace
+  Clippy, and `tools/fftw/probe.sh` all passed on `dps31`. One approved test-only fix (`tetraleaf-exec/tests/operator/device_leaf.rs`,
+  the user 2026-12-13) sizes the leaf layout per degree for sm_86's 101,376 B shared memory.
