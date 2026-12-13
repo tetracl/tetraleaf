@@ -92,7 +92,7 @@
 #[path = "plan_tests.rs"]
 pub(crate) mod tests;
 
-use std::{collections::HashMap, error::Error, fmt};
+use std::{collections::HashMap, error::Error, fmt, ops::Range};
 
 use mpi::{collective::SystemOperation, traits::CommunicatorCollectives};
 use tetraleaf_octree::{
@@ -128,6 +128,8 @@ pub struct Plan {
     near_pairs: NearPairs,
     /// What the empty-box rule left out.
     empty_boxes: EmptyBoxes,
+    /// `[level]`: the boxes whose locals a view writes or reads ([`Plan::local_window`]).
+    local_windows: Vec<Range<usize>>,
 }
 
 /// The optional rules a plan applies while it builds its rows
@@ -503,7 +505,7 @@ impl Plan {
             .into_iter()
             .enumerate()
             .map(|(level, partial)| partial.finish(&index, level))
-            .collect::<Result<_, _>>()?;
+            .collect::<Result<Vec<_>, _>>()?;
 
         let deepest_block_level = map
             .blocks()
@@ -512,7 +514,9 @@ impl Plan {
             .max()
             .unwrap_or(0)
             .min(nlevels.saturating_sub(1));
+        let local_windows = local_windows(&levels);
         Ok(Self {
+            local_windows,
             index,
             levels,
             coarse_blocks,
@@ -542,6 +546,25 @@ impl Plan {
     /// Return the views of every level, by level.
     pub fn levels(&self) -> &[LevelLists] {
         &self.levels
+    }
+
+    /// Return the local window of `level` (Helmholtz CH8.1d): the smallest range of box
+    /// indices that holds every box whose local a view writes or reads, the targets of the
+    /// level's `v`, `x` and `l2l` rows, the parents that level `level + 1`'s `l2l` rows
+    /// name and the boxes of the level's `l2p` rows; empty (`0..0`) on a level with none.
+    ///
+    /// Those are the rank's own boxes and the `Global` boxes that are ancestors of its
+    /// blocks ([Held keys](self#held-keys)): the boxes whose range meets the rank's one contiguous range
+    /// of blocks, so the window holds no ghost and no other `Global` box, and on one rank
+    /// it is every box of the level. The evaluator holds the locals of the window only
+    /// ([`LevelBuffers::windowed`](crate::store::LevelBuffers::windowed)).
+    pub fn local_window(&self, level: usize) -> Range<usize> {
+        self.local_windows[level].clone()
+    }
+
+    /// Return the local window of every level, by level ([`local_window`](Self::local_window)).
+    pub fn local_windows(&self) -> &[Range<usize>] {
+        &self.local_windows
     }
 
     /// Return this rank's coarse blocks, ascending.
@@ -1134,4 +1157,34 @@ impl PartialLevel {
             l2p: self.l2p.finish().map_err(overflow)?,
         })
     }
+}
+
+/// The local window of every level ([`Plan::local_window`]) from the views.
+fn local_windows(levels: &[LevelLists]) -> Vec<Range<usize>> {
+    let mut bounds = vec![(usize::MAX, 0usize); levels.len()];
+    let mut cover = |level: usize, t: usize| {
+        let (low, high) = &mut bounds[level];
+        *low = (*low).min(t);
+        *high = (*high).max(t + 1);
+    };
+    for (level, lists) in levels.iter().enumerate() {
+        for t in 0..lists.v.nrows() {
+            let (parents, _) = lists.l2l.row(t);
+            if !lists.v.row(t).0.is_empty() || !lists.x.row(t).is_empty() || !parents.is_empty() {
+                cover(level, t);
+            }
+            for &parent in parents {
+                cover(level - 1, parent as usize);
+            }
+        }
+        for r in 0..lists.l2p.nrows() {
+            for &i in lists.l2p.row(r) {
+                cover(level, i as usize);
+            }
+        }
+    }
+    bounds
+        .into_iter()
+        .map(|(low, high)| if low == usize::MAX { 0..0 } else { low..high })
+        .collect()
 }

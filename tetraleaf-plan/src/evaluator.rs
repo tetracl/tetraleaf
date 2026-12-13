@@ -1,7 +1,8 @@
 //! The distributed driver of an FMM on a [`Plan`].
 //!
 //! [`Evaluator`] owns the stores of one evaluation (design §5, §7,
-//! `docs/design/fmm-plan-redesign.md`): the multipoles and locals of every box as
+//! `docs/design/fmm-plan-redesign.md`): the multipoles of every box and the locals of every
+//! level's local window ([`Plan::local_window`], Helmholtz CH8.1d: no ghost holds a local) as
 //! [`LevelBuffers`], and the source data, target input and target output as
 //! [`LeafStore`]s with variable counts per leaf. It runs the pass order of the
 //! [compute graph](crate#compute-graph) on them, one [`FmmOperator`] call per level and
@@ -350,7 +351,7 @@ impl<V: Copy + Default> Data<V> {
         let (multipole_sizes, local_sizes) = level_sizes(operator, plan.nlevels());
         Self {
             multipoles: LevelBuffers::from_index(index, &multipole_sizes),
-            locals: LevelBuffers::from_index(index, &local_sizes),
+            locals: LevelBuffers::windowed(plan.local_windows(), &local_sizes),
             sources: LeafStore::new(source_counts, operator.source_point_size()),
             target_input: LeafStore::new(target_counts, operator.target_input_point_size()),
             target_output: LeafStore::new(target_counts, operator.target_output_point_size()),
@@ -905,9 +906,12 @@ impl<'p, C: CommunicatorCollectives, Op: FmmOperator, P: Borrow<Plan>> Evaluator
         &self.data.multipoles
     }
 
-    /// Return the locals of every box; those of ghost boxes stay zero (and, for a plan of
-    /// a hand-built map, those of the `Global` boxes that are not an ancestor of one of
-    /// this rank's coarse blocks, P2, [`plan`](super::plan)).
+    /// Return the locals of every level's local window
+    /// ([`Plan::local_window`](super::plan::Plan::local_window); Helmholtz CH8.1d): box i of
+    /// level l at [`LevelBuffers::chunk`]`(l, i)` for i in
+    /// [`LevelBuffers::boxes`]`(l)`. Ghost boxes hold no local; a box of the window without
+    /// rows (for a plan of a hand-built map, a `Global` box that is not an ancestor of one
+    /// of this rank's coarse blocks, P2, [`plan`](super::plan)) stays zero.
     pub fn locals(&self) -> &LevelBuffers<Op::Value> {
         &self.data.locals
     }

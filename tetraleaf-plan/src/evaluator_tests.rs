@@ -302,6 +302,10 @@ fn run_markers<'p>(
             let multipole = data.multipoles.chunk(level, i);
             let what = format_args!("{}: multipole {i} of level {level}", op.name);
             assert_marked(multipole, 1 + level, box_mark(level, i), what);
+        }
+        // The locals of the level's window only (Helmholtz CH8.1d).
+        assert_eq!(data.locals.boxes(level), plan.local_window(level));
+        for i in plan.local_window(level) {
             let local = data.locals.chunk(level, i);
             let (len, mark) = (op.local_size(level), Markers::local_mark(level, i));
             let what = format_args!("{}: local {i} of level {level}", op.name);
@@ -439,21 +443,21 @@ impl FmmOperator for CallRecorder<'_> {
     fn m2l(&mut self, b: M2l<'_, u32>) {
         assert!(std::ptr::eq(b.pairs, self.plan.level(b.level).v()));
         assert_eq!(b.multipoles.len(), self.boxes(b.level));
-        assert_eq!(b.locals.len(), self.boxes(b.level));
+        assert_eq!(b.locals.boxes(), self.plan.local_window(b.level));
         self.calls.push(("m2l", b.level, None));
     }
 
     fn p2l(&mut self, b: P2l<'_, u32>) {
         assert!(std::ptr::eq(b.x, self.plan.level(b.level).x()));
-        assert_eq!(b.locals.len(), self.boxes(b.level));
+        assert_eq!(b.locals.boxes(), self.plan.local_window(b.level));
         self.calls.push(("p2l", b.level, None));
     }
 
     fn l2l(&mut self, b: L2l<'_, u32>) {
         assert!(std::ptr::eq(b.parents, self.plan.level(b.level).l2l()));
-        assert_eq!(b.locals.len(), self.boxes(b.level));
+        assert_eq!(b.locals.boxes(), self.plan.local_window(b.level));
         assert_eq!(b.locals.size(), 2 + b.level);
-        assert_eq!(b.parent_locals.len(), self.boxes(b.level - 1));
+        assert_eq!(b.parent_locals.boxes(), self.plan.local_window(b.level - 1));
         self.calls.push(("l2l", b.level, None));
     }
 
@@ -463,7 +467,7 @@ impl FmmOperator for CallRecorder<'_> {
         assert_eq!(b.target_input.nleaves(), b.leaves.len());
         assert_eq!(b.target_output.nleaves(), b.leaves.len());
         assert_eq!(b.target_input.point_size(), 3);
-        assert_eq!(b.locals.len(), self.boxes(b.level));
+        assert_eq!(b.locals.boxes(), self.plan.local_window(b.level));
         self.calls.push(("l2p", b.level, None));
     }
 

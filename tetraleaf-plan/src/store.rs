@@ -13,13 +13,27 @@
 //!   ^ offsets()[0]             ^ offsets()[1]                  ^ offsets()[L]
 //! ```
 //!
-//! Box i of level l holds `size(l)` values at `offsets()[l] + i * size(l)`. A level is
-//! therefore a column-major `size(l) × len(l)` matrix, a GEMM operand, and
-//! `chunks_mut(size(l))` of it lines up with the rows of every box view of the level
-//! (requirement 3). Every box the rank holds has a slot, ghosts included; sizes may
-//! differ between levels but must be positive. Levels are stored in order, so two
-//! levels can be borrowed at once ([`LevelBuffers::parent_child_mut`],
-//! [`LevelBuffers::child_parent_mut`]) and the whole buffer is one device upload.
+//! Box i of level l holds `size(l)` values at `offsets()[l] + (i − first(l)) * size(l)`,
+//! where `first(l)` is 0 unless the buffers are windowed (below). A level is therefore a
+//! column-major `size(l) × len(l)` matrix, a GEMM operand, and item k of
+//! `chunks_mut(size(l))` of it lines up with row `first(l) + k` of every box view of the
+//! level (requirement 3). Sizes may differ between levels but must be positive. Levels are
+//! stored in order, so two levels can be borrowed at once
+//! ([`LevelBuffers::parent_child_mut`], [`LevelBuffers::child_parent_mut`]) and the whole
+//! buffer is one device upload.
+//!
+//! # Windows
+//!
+//! [`LevelBuffers::new`] and [`LevelBuffers::from_index`] give every box a slot, ghosts
+//! included (`first(l)` = 0): the multipoles, which ghosts receive from their owners.
+//! [`LevelBuffers::windowed`] gives level l slots for the boxes of one range of box indices
+//! only, its window: the locals, whose window is
+//! [`Plan::local_window`](super::plan::Plan::local_window), the boxes whose locals a view
+//! writes or reads (Helmholtz CH8.1d). A [`LevelSlice`] or [`LevelSliceMut`] knows its
+//! window's start ([`first`](LevelSlice::first)): `chunk(i)` takes the box index i, a box of
+//! the window, so code that takes its indices from the views is the same for both layouts;
+//! code that walks a level by position (`chunks`, `as_slice`, `len`) reads item k as box
+//! `first() + k`.
 //!
 //! # Leaf stores
 //!
@@ -75,22 +89,27 @@ pub struct LevelBuffers<T> {
     offsets: Vec<usize>,
     /// Values per box, by level.
     sizes: Vec<usize>,
-    /// Boxes, by level.
+    /// Boxes, by level: the window's length.
     lens: Vec<usize>,
+    /// The box index of each level's chunk 0, the start of its window (0 for every box).
+    firsts: Vec<usize>,
 }
 
-/// The chunks of one level of a [`LevelBuffers`], box i at `i * size()`.
+/// The chunks of one level of a [`LevelBuffers`], box i at `(i − first()) * size()`.
 #[derive(Clone, Copy, Debug)]
 pub struct LevelSlice<'a, T> {
     data: &'a [T],
     size: usize,
+    first: usize,
 }
 
-/// The chunks of one level of a [`LevelBuffers`], mutably, box i at `i * size()`.
+/// The chunks of one level of a [`LevelBuffers`], mutably, box i at
+/// `(i − first()) * size()`.
 #[derive(Debug)]
 pub struct LevelSliceMut<'a, T> {
     data: &'a mut [T],
     size: usize,
+    first: usize,
 }
 
 impl<T: Copy + Default> LevelBuffers<T> {
@@ -101,6 +120,20 @@ impl<T: Copy + Default> LevelBuffers<T> {
     /// Panics if `lens` and `sizes` differ in length, a size is zero, or the total
     /// number of values overflows `usize`.
     pub fn new(lens: &[usize], sizes: &[usize]) -> Self {
+        let windows: Vec<Range<usize>> = lens.iter().map(|&len| 0..len).collect();
+        Self::windowed(&windows, sizes)
+    }
+
+    /// Create zeroed buffers that hold, on level l, the boxes `windows[l]` only, with
+    /// `sizes[l]` values per box: box i of the window at `offsets()[l] + (i − windows[l].start)
+    /// · sizes[l]` (Helmholtz CH8.1d; the evaluator's locals, [Windows](self#windows)).
+    ///
+    /// # Panics
+    ///
+    /// Panics if `windows` and `sizes` differ in length, a size is zero, or the total
+    /// number of values overflows `usize`.
+    pub fn windowed(windows: &[Range<usize>], sizes: &[usize]) -> Self {
+        let lens: Vec<usize> = windows.iter().map(|window| window.len()).collect();
         assert_eq!(lens.len(), sizes.len(), "one size per level is required");
         assert!(
             sizes.iter().all(|&size| size > 0),
@@ -120,7 +153,8 @@ impl<T: Copy + Default> LevelBuffers<T> {
             data: vec![T::default(); total],
             offsets,
             sizes: sizes.to_vec(),
-            lens: lens.to_vec(),
+            lens,
+            firsts: windows.iter().map(|window| window.start).collect(),
         }
     }
 
@@ -141,9 +175,21 @@ impl<T: Copy + Default> LevelBuffers<T> {
         self.sizes.len()
     }
 
-    /// Return the number of boxes of `level`.
+    /// Return the number of boxes of `level`: its window's length.
     pub fn len(&self, level: usize) -> usize {
         self.lens[level]
+    }
+
+    /// Return the box index of `level`'s chunk 0, its window's start (0 when every box of
+    /// the level has a chunk).
+    pub fn first(&self, level: usize) -> usize {
+        self.firsts[level]
+    }
+
+    /// Return the box indices of `level` that have a chunk, `first(level)..first(level) +
+    /// len(level)`.
+    pub fn boxes(&self, level: usize) -> Range<usize> {
+        self.firsts[level]..self.firsts[level] + self.lens[level]
     }
 
     /// Return true if no level has a box.
@@ -167,6 +213,7 @@ impl<T: Copy + Default> LevelBuffers<T> {
         LevelSlice {
             data: &self.data[self.offsets[level]..self.offsets[level + 1]],
             size: self.sizes[level],
+            first: self.firsts[level],
         }
     }
 
@@ -175,6 +222,7 @@ impl<T: Copy + Default> LevelBuffers<T> {
         LevelSliceMut {
             data: &mut self.data[self.offsets[level]..self.offsets[level + 1]],
             size: self.sizes[level],
+            first: self.firsts[level],
         }
     }
 
@@ -185,15 +233,18 @@ impl<T: Copy + Default> LevelBuffers<T> {
     /// Panics if `coarse + 1 >= nlevels()`.
     pub fn parent_child_mut(&mut self, coarse: usize) -> (LevelSliceMut<'_, T>, LevelSlice<'_, T>) {
         let (coarse_size, fine_size) = (self.sizes[coarse], self.sizes[coarse + 1]);
+        let (coarse_first, fine_first) = (self.firsts[coarse], self.firsts[coarse + 1]);
         let (low, high) = self.split_levels(coarse);
         (
             LevelSliceMut {
                 data: low,
                 size: coarse_size,
+                first: coarse_first,
             },
             LevelSlice {
                 data: high,
                 size: fine_size,
+                first: fine_first,
             },
         )
     }
@@ -205,15 +256,18 @@ impl<T: Copy + Default> LevelBuffers<T> {
     /// Panics if `coarse + 1 >= nlevels()`.
     pub fn child_parent_mut(&mut self, coarse: usize) -> (LevelSliceMut<'_, T>, LevelSlice<'_, T>) {
         let (coarse_size, fine_size) = (self.sizes[coarse], self.sizes[coarse + 1]);
+        let (coarse_first, fine_first) = (self.firsts[coarse], self.firsts[coarse + 1]);
         let (low, high) = self.split_levels(coarse);
         (
             LevelSliceMut {
                 data: high,
                 size: fine_size,
+                first: fine_first,
             },
             LevelSlice {
                 data: low,
                 size: coarse_size,
+                first: coarse_first,
             },
         )
     }
@@ -225,15 +279,15 @@ impl<T: Copy + Default> LevelBuffers<T> {
         (low, high)
     }
 
-    /// Return the chunk of box `i` of `level`.
+    /// Return the chunk of box `i` of `level`, a box of its window.
     pub fn chunk(&self, level: usize, i: usize) -> &[T] {
-        let start = self.offsets[level] + i * self.sizes[level];
+        let start = self.offsets[level] + (i - self.firsts[level]) * self.sizes[level];
         &self.data[start..start + self.sizes[level]]
     }
 
-    /// Return the chunk of box `i` of `level` mutably.
+    /// Return the chunk of box `i` of `level` mutably, a box of its window.
     pub fn chunk_mut(&mut self, level: usize, i: usize) -> &mut [T] {
-        let start = self.offsets[level] + i * self.sizes[level];
+        let start = self.offsets[level] + (i - self.firsts[level]) * self.sizes[level];
         &mut self.data[start..start + self.sizes[level]]
     }
 
@@ -258,7 +312,11 @@ impl<'a, T> LevelSlice<'a, T> {
     /// the deepest one.
     pub(crate) fn empty(size: usize) -> Self {
         debug_assert!(size > 0, "level sizes must be positive");
-        Self { data: &[], size }
+        Self {
+            data: &[],
+            size,
+            first: 0,
+        }
     }
 
     /// Return the number of boxes.
@@ -276,17 +334,30 @@ impl<'a, T> LevelSlice<'a, T> {
         self.size
     }
 
-    /// Return the chunk of box `i`.
-    pub fn chunk(&self, i: usize) -> &'a [T] {
-        &self.data[i * self.size..(i + 1) * self.size]
+    /// Return the box index of chunk 0, the window's start (0 when every box of the level
+    /// has a chunk).
+    pub fn first(&self) -> usize {
+        self.first
     }
 
-    /// Iterate over the chunks of the boxes, in index order.
+    /// Return the box indices that have a chunk, `first()..first() + len()`.
+    pub fn boxes(&self) -> Range<usize> {
+        self.first..self.first + self.len()
+    }
+
+    /// Return the chunk of box `i`, a box of the window.
+    pub fn chunk(&self, i: usize) -> &'a [T] {
+        let k = i - self.first;
+        &self.data[k * self.size..(k + 1) * self.size]
+    }
+
+    /// Iterate over the chunks of the window's boxes, in index order: item k is box
+    /// `first() + k`.
     pub fn chunks(&self) -> std::slice::ChunksExact<'a, T> {
         self.data.chunks_exact(self.size)
     }
 
-    /// Return the values of the level, box after box.
+    /// Return the values of the window, box after box from box `first()`.
     pub fn as_slice(&self) -> &'a [T] {
         self.data
     }
@@ -308,28 +379,42 @@ impl<'a, T> LevelSliceMut<'a, T> {
         self.size
     }
 
-    /// Return the chunk of box `i`.
+    /// Return the box index of chunk 0, the window's start (0 when every box of the level
+    /// has a chunk).
+    pub fn first(&self) -> usize {
+        self.first
+    }
+
+    /// Return the box indices that have a chunk, `first()..first() + len()`.
+    pub fn boxes(&self) -> Range<usize> {
+        self.first..self.first + self.len()
+    }
+
+    /// Return the chunk of box `i`, a box of the window.
     pub fn chunk(&self, i: usize) -> &[T] {
-        &self.data[i * self.size..(i + 1) * self.size]
+        let k = i - self.first;
+        &self.data[k * self.size..(k + 1) * self.size]
     }
 
-    /// Return the chunk of box `i` mutably.
+    /// Return the chunk of box `i` mutably, a box of the window.
     pub fn chunk_mut(&mut self, i: usize) -> &mut [T] {
-        &mut self.data[i * self.size..(i + 1) * self.size]
+        let k = i - self.first;
+        &mut self.data[k * self.size..(k + 1) * self.size]
     }
 
-    /// Iterate mutably over the chunks of the boxes, in index order; chunk t lines up
-    /// with row t of every box view of the level.
+    /// Iterate mutably over the chunks of the window's boxes, in index order: item k is
+    /// box `first() + k` and lines up with row `first() + k` of every box view of the level.
     pub fn chunks_mut(&mut self) -> std::slice::ChunksExactMut<'_, T> {
         self.data.chunks_exact_mut(self.size)
     }
 
-    /// Return the values of the level, box after box.
+    /// Return the values of the window, box after box from box `first()`.
     pub fn as_slice(&self) -> &[T] {
         self.data
     }
 
-    /// Return the values of the level mutably, for example for `par_chunks_mut(size)`.
+    /// Return the values of the window mutably, for example for `par_chunks_mut(size)`;
+    /// item k of `par_chunks_mut(size)` is box `first() + k`.
     pub fn as_mut_slice(&mut self) -> &mut [T] {
         self.data
     }
