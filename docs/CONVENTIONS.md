@@ -968,7 +968,9 @@ box expansions   M^0 (n_c values)  M^1  …  M^(m−1)
 
 Every operator gives each vector exactly what it gives one vector, so vector v of every
 chunk and expansion equals the single-vector FMM's on vector v. The output (next but one
-section) is applied to each vector alike.
+section) is applied to each vector alike. On the CubeCL CPU runtime on AArch64 the device's
+vectors agree with the single-vector device FMM within rounding (100 u_T relative L2 in the
+tests), not bit for bit (the `fma` rule of "Device kernels"; amended at Helmholtz CH7.5f).
 
 ### Operators in scaled coordinates
 
@@ -1149,7 +1151,13 @@ on the H100 of an NVIDIA GH200 (LLVM NVPTX, CubeCL's default; f32 and f64)
 **Arithmetic a device kernel may assume.** The minimum over the backends measured:
 
 - `+`, `−` and `×` are each rounded correctly, as written. +0 and −0 compare equal.
-- An explicit `fma(a, b, c)` rounds once.
+- An explicit `fma(a, b, c)` rounds once, except on the CubeCL CPU runtime on AArch64 from
+  CubeCL 0.11.1, which optimizes with the host's target machine (amended at Helmholtz CH7.5f).
+  There LLVM may compute an `fma` inside a loop it vectorizes as an in-order reduction with
+  the product rounded first (CubeCL lowers `fma` to `llvm.fmuladd`). Such a result may differ
+  in the last places from a host `mul_add` replica, and two launches of different shapes may
+  differ from each other; the same launch repeated gives the same bits. Where the product is
+  exact, as in ŷ = fma(r̂, u_s, ĉ) below, both roundings agree.
 - Any a · b ± c whose product has no other use may be fused into an fma. cubecl-opt's
   `InstCombinePass` does this on every backend, with no switch. On CUDA a product with
   other uses may be fused as well: LLVM's NVPTX back end fuses each multiply–add it is
@@ -1170,7 +1178,7 @@ on the H100 of an NVIDIA GH200 (LLVM NVPTX, CubeCL's default; f32 and f64)
 | --- | --- | --- | --- |
 | `sqrt`, division, `recip` | correctly rounded | ≤ 1.8, 2.3, 1.3 u_T (measured) | correctly rounded (`sqrt.rn`, `div.rn`, `rcp.rn`) |
 | `inverse_sqrt` | fl(1 / fl(√x)), ≤ 1.5 u_T (a polyfill) | ≤ 1.5 u_T; also what 1 / √x compiles to | fl(1 / fl(√x)), ≤ 1.5 u_T (a polyfill) |
-| contraction | `InstCombinePass`; `fma` lowers to `llvm.fmuladd`, fused on AArch64 | `InstCombinePass`; no further fusion observed | `InstCombinePass`, and LLVM fuses every remaining multiply–add, products with other uses included |
+| contraction | `InstCombinePass`; `fma` lowers to `llvm.fmuladd`: fused on x86; on AArch64 fused unless LLVM vectorizes its loop as an in-order reduction (CubeCL ≥ 0.11.1; Helmholtz CH7.5f) | `InstCombinePass`; no further fusion observed | `InstCombinePass`, and LLVM fuses every remaining multiply–add, products with other uses included |
 | subnormals | kept | flushed in f32 | kept |
 | simplification | cubecl-opt's folds | cubecl-opt's folds and Metal's fast math | cubecl-opt's folds |
 
