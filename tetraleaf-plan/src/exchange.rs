@@ -62,7 +62,7 @@
 //! | --- | --- |
 //! | [`SourceExchange::new`] | all-reduce (validity, point size agreed); rlst build (three validity all-reduces, an all-to-all, two graph creates, two neighbour all-to-alls); all-reduce (layout) |
 //! | [`ReductionExchange::new`] | all-reduce (validity, sizes agreed); one rlst build per reduction level, ascending; all-reduce (layout) |
-//! | [`TopExchange::new`] | all-reduce (validity, sizes agreed); communicator duplicate; one rlst build (the readers); all-reduce (layout and the boxes per threshold); all-gather (counts); all-gather-v (keys) |
+//! | [`TopExchange::new`], [`TopExchange::with_cap`] | all-reduce (validity, sizes and cap agreed); communicator duplicate; one rlst build (the readers); all-reduce (layout and the boxes per threshold, with a byte cap also the values per threshold); all-gather (counts); all-gather-v (keys) |
 //! | [`MultipoleExchange::new`] | all-reduce (validity, sizes and routing agreed); `Direct`: one rlst build per level, l = 0..nlevels; `Tree`: a communicator duplicate and two sparse exchanges (rlst's `sparse_all_to_allv`: the requests with the requester's node, then the instructions); all-reduce (layout) |
 //! | [`SourceExchange::forward`] | one neighbour all-to-all |
 //! | [`ReductionExchange::forward`] | one neighbour all-to-all on the level's communicator |
@@ -217,7 +217,8 @@ pub enum ExchangeError {
     },
     /// A size that must be positive is zero.
     ZeroSize,
-    /// The ranks pass different sizes.
+    /// The ranks pass different sizes, or for the replicated top different caps
+    /// ([`TopCap`]).
     SizesDisagree,
     /// A number of values overflows `usize` or MPI's `i32` counts.
     Overflow,
@@ -2047,6 +2048,30 @@ pub const TOP_READER_FRACTION: usize = 16;
 /// signed off): beyond it the threshold rises, the most read boxes first.
 pub const TOP_MAX_BOXES: usize = 4096;
 
+/// The cap of the replicated top R ([`TopExchange::with_cap`]): at most `boxes` boxes and,
+/// if `bytes` is set, a gathered buffer ([`TopExchange::gathered`]) of at most `bytes`
+/// bytes, the values of R's multipoles times `size_of::<T>()` (Helmholtz CH8.1b). The
+/// gathered buffer is the same on every rank, so the byte cap is per rank; the send buffer
+/// (this rank's own boxes of R) is not counted, and over all ranks the send buffers hold
+/// one gathered buffer. The [`Default`] is R_max boxes and no byte cap, the cap of
+/// [`TopExchange::new`] (Laplace's).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct TopCap {
+    /// The most boxes R holds.
+    pub boxes: usize,
+    /// The most bytes of R's gathered buffer on each rank, if capped.
+    pub bytes: Option<usize>,
+}
+
+impl Default for TopCap {
+    fn default() -> Self {
+        Self {
+            boxes: TOP_MAX_BOXES,
+            bytes: None,
+        }
+    }
+}
+
 /// The replicated top R (`docs/design/scale-out.md` §4.3): the top-tree boxes whose
 /// multipoles many ranks read, all-gathered to every rank in each evaluation in place of
 /// sending each to its readers.
@@ -2059,6 +2084,13 @@ pub const TOP_MAX_BOXES: usize = 4096;
 /// more qualify, the threshold rises to the next power of two until at most that many
 /// do. So no box below R is sent to more ranks than the threshold less one, and R's size
 /// does not depend on P beyond the cap. On one or two ranks R is empty.
+///
+/// With a byte cap ([`TopCap::bytes`], [`with_cap`](Self::with_cap); Helmholtz CH8.1b) the
+/// threshold is instead the first integer from max(2, ⌈P/K⌉) at which R holds at most
+/// [`TopCap::boxes`] boxes and its gathered buffer at most the cap's bytes: the most-read
+/// boxes first, the boxes with as many readers as the threshold less one left out
+/// together, so R does not depend on the order of ties. At P no box qualifies, so every cap
+/// fits. A box left out of R reaches its readers through the [`MultipoleExchange`].
 ///
 /// - **Chosen at build** by [`new`](Self::new): one rlst build over the top-tree boxes
 ///   every rank reads but does not compute gives every owner the readers of each of its
@@ -2075,6 +2107,7 @@ pub struct TopExchange<T> {
     comm: SimpleCommunicator,
     rank: usize,
     threshold: usize,
+    cap: TopCap,
     /// R, in rank order; each rank's keys by (level, key).
     keys: Vec<MortonKey>,
     /// R, ascending, for lookups.
@@ -2115,10 +2148,45 @@ impl<T: Equivalence + Copy + Default> TopExchange<T> {
         sizes: &[usize],
         reduction: &ReductionExchange<T>,
     ) -> Result<Self, ExchangeError> {
+        Self::with_cap(plan, comm, sizes, reduction, TopCap::default())
+    }
+
+    /// [`new`](Self::new) under `cap` (Helmholtz CH8.1b): at most `cap.boxes` boxes and, if
+    /// `cap.bytes` is set, a gathered buffer of at most that many bytes on each rank, the
+    /// threshold then chosen among every integer (the type's documentation). Under
+    /// [`TopCap::default`] this is [`new`](Self::new).
+    ///
+    /// # Collective operation
+    /// As [`new`](Self::new); the cap is agreed with the sizes, and with a byte cap the
+    /// all-reduce of the boxes per threshold also carries their values.
+    ///
+    /// # Errors
+    /// As [`new`](Self::new), and [`ExchangeError::SizesDisagree`] on every rank if the
+    /// ranks pass different caps.
+    pub fn with_cap<C: CommunicatorCollectives>(
+        plan: &Plan,
+        comm: &C,
+        sizes: &[usize],
+        reduction: &ReductionExchange<T>,
+        cap: TopCap,
+    ) -> Result<Self, ExchangeError> {
         let index = plan.index();
         let nlevels = index.nlevels();
         let (local, sizes) = level_sizes(sizes, nlevels);
-        agree(comm, local, &sizes)?;
+        // The cap agreed with the sizes: whether it has a byte cap, and its boxes and bytes,
+        // each taken at most `i64::MAX` (as `agree` reads it), so that caps agreed are caps
+        // that act alike.
+        let cap = TopCap {
+            boxes: cap.boxes.min(i64::MAX as usize),
+            bytes: cap.bytes.map(|bytes| bytes.min(i64::MAX as usize)),
+        };
+        let mut agreed = sizes.clone();
+        agreed.extend([
+            cap.boxes,
+            usize::from(cap.bytes.is_some()),
+            cap.bytes.unwrap_or(0),
+        ]);
+        agree(comm, local, &agreed)?;
         let comm = comm.duplicate();
         let nranks = comm.size() as usize;
         let rank = comm.rank() as usize;
@@ -2158,11 +2226,17 @@ impl<T: Equivalence + Copy + Default> TopExchange<T> {
         }
 
         // The threshold: max(2, ⌈P/K⌉), raised to the next power of two while more than
-        // R_max boxes reach it. One all-reduce carries the error and the counts.
+        // R_max boxes reach it; under a byte cap every integer up to P, while R's boxes or
+        // its gathered values exceed the cap. One all-reduce carries the error and the
+        // counts (under a byte cap the boxes, then the values, per candidate).
         let minimum = nranks.div_ceil(TOP_READER_FRACTION).max(2);
         let mut thresholds = vec![minimum];
         while *thresholds.last().unwrap() < nranks {
-            let next = (thresholds.last().unwrap() + 1).next_power_of_two();
+            let last = *thresholds.last().unwrap();
+            let next = match cap.bytes {
+                None => (last + 1).next_power_of_two(),
+                Some(_) => last + 1,
+            };
             thresholds.push(next);
         }
         let mut mine = vec![u64::from(layout.is_err())];
@@ -2172,18 +2246,33 @@ impl<T: Equivalence + Copy + Default> TopExchange<T> {
                 .filter(|&&(_, readers)| readers >= threshold)
                 .count() as u64
         }));
+        if cap.bytes.is_some() {
+            mine.extend(thresholds.iter().map(|&threshold| {
+                counted
+                    .iter()
+                    .filter(|&&(_, readers)| readers >= threshold)
+                    .map(|&(key, _)| sizes[morton::level(key)] as u64)
+                    .sum::<u64>()
+            }));
+        }
         let mut all = vec![0u64; mine.len()];
         comm.all_reduce_into(&mine[..], &mut all[..], SystemOperation::sum());
         layout?;
         if all[0] != 0 {
             return Err(ExchangeError::OtherRank);
         }
+        let ncandidates = thresholds.len();
+        let boxes = &all[1..=ncandidates];
+        let fits = |candidate: usize| {
+            let values = all.get(1 + ncandidates + candidate).copied().unwrap_or(0);
+            let bytes = values.saturating_mul(std::mem::size_of::<T>() as u64);
+            boxes[candidate] as usize <= cap.boxes
+                && cap.bytes.is_none_or(|most| bytes <= most as u64)
+        };
         // The last candidate is at least P, which no box reaches, so one always fits.
-        let threshold = thresholds
-            .iter()
-            .zip(&all[1..])
-            .find(|&(_, &boxes)| boxes as usize <= TOP_MAX_BOXES)
-            .map_or(nranks, |(&threshold, _)| threshold);
+        let threshold = (0..ncandidates)
+            .find(|&candidate| fits(candidate))
+            .map_or(nranks, |candidate| thresholds[candidate]);
 
         // R: every rank's boxes at or above the threshold, by (level, key), in rank order.
         let mut own: Vec<MortonKey> = counted
@@ -2246,6 +2335,7 @@ impl<T: Equivalence + Copy + Default> TopExchange<T> {
             comm,
             rank,
             threshold,
+            cap,
             keys,
             sorted,
             slots,
@@ -2273,6 +2363,12 @@ impl<T: Equivalence + Copy + Default> TopExchange<T> {
     /// least this many readers.
     pub fn threshold(&self) -> usize {
         self.threshold
+    }
+
+    /// Return the cap the build was given ([`TopCap::default`] under [`new`](Self::new)), its
+    /// boxes and bytes taken at most `i64::MAX`.
+    pub fn cap(&self) -> TopCap {
+        self.cap
     }
 
     /// Return the keys of R that `rank` owns and sends, as a range of indices into

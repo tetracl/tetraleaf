@@ -11,14 +11,14 @@ Status (2026-12-12, the plan to H9.G): **H1, H2, H3, H4, H5 and H6 closed** (`do
 2026-11-19; `gates/H2.md`, 2026-12-04; `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H5.md`,
 2026-12-08, review `docs/reviews/2026-12-08-H5.md`; `gates/H6.md`, 2026-11-12). HR, H0, H7, H8 and H9 are open and run
 in three lanes from 2026-12-12, to close by 2026-12-18 ("The plan to H9.G" below; the user, 2026-12-12: "All decisions
-as recommended, apart from the M6 timed run"). Kathleen lane (item 21): CH8.0 (a–d), CHA.7b–e2 and CH8.1a done; next
-CH8.1b, CH8.1d, CH8.2, one gate run for HR, H0 and H8, then CH9.1b. locust lane (item 22): CH7.5f, CH0.5, CH7.2 (with
-the device operator's skeleton), CH7.3, CH7.1, CH7.4, CH7.5d, CH7.5e, CH7.6, H7.G. Mac lane (item 23): CH9.0a, CH0.8b,
-CH9.0b, CH9.1a, CH9.1c, H9.G. No timed run on the M6. CHR.3 and CH8.1c closed unrun (into CH4.6b and CH8.2); D10 signed
+as recommended, apart from the M6 timed run"). Kathleen lane (item 21): CH8.0 (a–d), CHA.7b–e2, CH8.1a and CH8.1b (the
+byte cap, 1 GiB per node) done; next CH8.1d, CHA.18 (added at CH8.1b), CH8.2, one gate run for HR, H0 and H8, then CH9.1b. locust lane (item 22): CH7.5f, CH0.5, CH7.2 (with
+the device operator's skeleton), CH7.3, CH7.1, CH7.4, CH7.5d, CH7.5e, CH7.6, H7.G. Mac lane (item 23): CH9.0a, CH0.8b and
+CH9.0b done; next CH9.1a, CH9.1c, H9.G. No timed run on the M6. CHR.3 and CH8.1c closed unrun (into CH4.6b and CH8.2); D10 signed
 off (the transform as a GEMM); the Helmholtz device path f64 only at H7's close (D3; CH7.7 off the list). CHA.7d4 and
 CHA.7d5 off the list.
 Eight H4 tasks stay open off the list, and so do CH4.9c, CH8.3, CH8.4, CH6.1i, CH2.3e, CH2.3g, CH2.3h, CH2.1d3d and CH2.1d3c3. The project was renamed tetraleaf on 2026-11-21. Of H0, CH0.4, CH0.6 and CH0.9
-are done, of H7, CH7.5a–c, and of H8, CH8.0 (CH8.0a–d) and CH8.1a. The history of this line until H6.G is in
+are done, of H7, CH7.5a–c, and of H8, CH8.0 (CH8.0a–d), CH8.1a and CH8.1b, and of H9, CH9.0a. The history of this line until H6.G is in
 `progress.md` and in this file's history (`git show 4b5b37f:docs/helmholtz/roadmap.md`); until H1.G
 in `git show 8475009:docs/helmholtz/roadmap.md`; until the H4 gate in `git show
 4d28d41:docs/helmholtz/roadmap.md`; until its second run in `git show 03bc2bd:docs/helmholtz/roadmap.md`;
@@ -202,7 +202,7 @@ side; CH0.8b, CH0.5, H0.G, HR.G and H9 join the list; CHR.3 and CH8.1c are close
 22. The locust lane (2026-12-12): CH7.5f, CH0.5, CH7.2 (with the device operator's skeleton), CH7.3, CH7.1, CH7.4,
     CH7.5d, CH7.5e, CH7.6 and H7.G The device path (D10 signed off on 2026-12-12: the transform as a GEMM, CH0.5 a
     bounded measurement; CH7.5e, then CH7.5d, leave H7.G's *Needs* if not merged by the night of 2026-12-16)
-23. The Mac lane (2026-12-12): CH9.0a, CH0.8b, CH9.0b, CH9.1a, CH9.1c and H9.G The dipoles, the census's final pass and
+23. The Mac lane (2026-12-12): CH9.0a, CH0.8b, CH9.0b (CH9.0b1–b2; split on 2026-12-12), CH9.1a, CH9.1c and H9.G The dipoles, the census's final pass and
     the final comparison (CH9.1b is in the Kathleen lane; CH7.6 is its locust part)
 
 Off the list, in file order: CH4.6b (moved off at CH0.9 by D7, the user on #264, 2026-11-26: "Q1-3 as recommended"; it holds CHR.3's wrapper since 2026-12-12); CH4.0f (the user, 2026-11-12, on #211);
@@ -212,7 +212,7 @@ CH4.0k (added at CH4.0h; the user, 2026-11-16, on #221: off the list; kept off a
 the user, 2026-11-16, on #222: off the list);
 CH4.0g (after CH4.0d1, through its *Needs*); CH6.1i (added at CH2.1d2b, its question 3); CH2.1d3d (added at
 CH2.1d3b, its question 3); CH2.1d3c3 (added at CH2.1d3c2, its question 1, signed off 2026-12-03); CH2.3g
-(added at the H2 gate, 2026-12-04); CH2.3h (added at CH2.3f1, its question 3, the user on #302, 2026-12-04: "Q1-4 as recommended"); CH7.7 (added on 2026-12-12 by the plan to H9.G, decision 7); CHA.4 to CHA.6, CHA.8 to CHA.10, CHA.12,
+(added at the H2 gate, 2026-12-04); CH2.3h (added at CH2.3f1, its question 3, the user on #302, 2026-12-04: "Q1-4 as recommended"); CH7.7 (added on 2026-12-12 by the plan to H9.G, decision 7); CH9.0c (added at CH9.0b1, its question 1); CHA.4 to CHA.6, CHA.8 to CHA.10, CHA.12,
 CHA.13, CHA.14 and CHA.16 (CHA.6 recommended before CH7.5d); CH8.3 (added at CH8.0c3); CH8.4 (added at CH8.0d); CHA.7d4 (added at CHA.7d2, the user on #329: "Q1-4 as recommended"); CHA.7d5 (added at CHA.7d3, the user on #330: "Q1-3 as recommended").
 
 ## Decisions
@@ -1092,7 +1092,7 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   above D3's ε ≥ 10⁻⁴): the f32 contract decided with c_leaf or the V pairs as near pairs.
   Also (CH7.5f, the user, 2026-12-12: "add both roadmap notes"): the Helmholtz device kernels of H7 (CH7.2, CH7.3,
   CH7.4, CH7.5d) get GPU layouts only, no layout of the CubeCL CPU runtime's own (Laplace's `Cpu` layouts are what
-  CHA.18 removes); until CHA.18 they are tested on the CPU runtime through their GPU layouts, and on CUDA.
+  CHA.19 removes); until CHA.19 they are tested on the CPU runtime through their GPU layouts, and on CUDA.
   Also (the plan to H9.G, 2026-12-12, decisions 7 and 11): this task's PR carries the Helmholtz device operator's
   skeleton, as Phase 4 T5 was for Laplace: every level call and leaf body on the host path unless its kernel exists
   (the fallback per level and kind), P2P the first on the device, the device FMM against the host's end to end on the
@@ -1322,16 +1322,11 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   the stores, signatures 7.8–8.0× multipoles. Report `tetraleaf-validate/results/helmholtz-ch8-1a.md`; record
   `docs/helmholtz/tasks/CH8.1a.md`. *Sign-off:* signed off 2026-12-12 on #333, "Q1-3 as recommended": the cap 1 GiB of
   all-gather buffers per node (CH8.1b), CH8.1d for the ghosts' locals, multipoles exchanged (proposal §6.6 amended).
-- [ ] **CH8.1b The byte cap.** *Done when:* `TopExchange` capped in bytes as well as boxes (an option of
-  `tetraleaf-plan`; Laplace's evaluator keeps 4,096 boxes and no byte cap, its outputs bit for bit), the Helmholtz
-  build passing CH8.1a's signed-off cap (the all-gather buffers at most 1 GiB per node, each rank's 1 GiB over the
-  ranks per node, the most-read boxes first; the rest to their readers through the multipole exchange), counted per
-  node with the tables; the evaluation and the multipole exchange's traffic under the cap against the uncapped top
-  (W1 at kD = 500, 1000, W3; 2 × 40 and 4 × 40); every Helmholtz output the one-rank FMM's
-  bits at 1–4 ranks (CI) and 2 × 40 on Kathleen; memory per rank and per node measured against CH8.1a's on the same
-  runs. Also (the plan to H9.G,
-  2026-12-12, decision 11): the evaluation's times under the cap go to CH8.2's campaign; this task keeps the bits, the
-  traffic and the memory. *Needs:* CH8.1a. *Machines:* Kathleen. *Sign-off:* the plan (constraint 1, `tetraleaf-plan`'s interface).
+- [x] **CH8.1b The byte cap.** `TopCap`, `TopExchange::with_cap`, `Evaluator::with_options` (Laplace keeps the box cap,
+  bit for bit); `TopBytes::PerNode(1 GiB)` the Helmholtz default; Kathleen 2 × 40, 4 × 40: every checksum CH8.1a's, buffers
+  within the cap, node Pss −1.0 to −2.8 GB (0.27–0.29 of the buffers removed at kD = 1000, the exchange 5.4× the values).
+  Report `tetraleaf-validate/results/helmholtz-ch8-1b.md`; record `docs/helmholtz/tasks/CH8.1b.md`. *Sign-off:* the plan,
+  2026-12-12, questions 1–4 "(Recommended)"; question 1 of the PR, 2026-12-12: "Keep, measure in CH8.2 (Recommended)".
 - [x] **CH8.1c The cut's weights with the top tree.** Closed unrun on 2026-12-12 by the plan to H9.G (the user: "The
   proposal looks good"): its *Done when* is an Also of CH8.2, whose `work_cut` off and on runs decide whether the
   weights matter.
@@ -1351,7 +1346,11 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   2026-12-12, decision 11): CH8.1c's *Done when* is here (the work-weighted cut's weights hold the `Global` boxes' rows
   and M2L's per-call term, or the report gives the reason they are left out; the replans after the cut reweighed or the
   reason; every output bit for bit); this is H8's one timing campaign, with the evaluation's times under CH8.1b's cap and
-  CH8.1d's stores; every case an earlier gate ran under a default changed since is rerun here, not at the gate.
+  CH8.1d's stores; every case an earlier gate ran under a default changed since is rerun here, not at the gate. Also
+  (CH8.1b, its question 1, signed off 2026-12-12: "Keep, measure in CH8.2 (Recommended)"): the multipole exchange's
+  buffers per node (receive, send, the forwarding tree's staging) under the byte cap and `TopBytes::Unbounded`, and the
+  default cap kept or raised on the times and the memory together (at kD = 1000 the node's peak Pss fell by only
+  0.27–0.29 of the top's buffers removed).
 - [ ] **CH8.3 The translations above level 2.** Added at CH8.0c3 (its report §5), off the priority list and not in
   H8.G's *Needs*. At kD = 1000 on W1 the defaults hold 151 MB a rank on level 1: the octant y-blocks of degree
   max(q₁, p₂) = 241 for the M2M from level 2 into level 1 (degree 0, no V list) and the L2L back. *Done when:* the
@@ -1377,21 +1376,32 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
 
 **Gate:** CH9.1, our FMM with every optimisation and default beside FMM3D, in depth.
 
-- [ ] **CH9.0 Helmholtz dipole sources.** D5's task (signed off 2026-10-29: "dipoles get a
-  later, separate task"), added at the H1 gate (G2; the user, 2026-11-19, on #230: "Add CH9.0"). Dipoles
-  (Burton–Miller, double-layer operators) through the source-type interface of Laplace's C6.4
-  (Phase 6 T8, T8d). *Done when:* CONVENTIONS §3.15's dipole convention (a version bump,
-  proposed in the PR first); the dipole direct sum and leaf operators in `tetraleaf-ref` against
-  the direct sum and k → 0 against Laplace's dipoles; the host FMM's dipole source type within
-  ε on W1 and W3 for real, complex and imaginary k; FMM3D's dipoles as a check where it meets
-  its eps. Split into lettered sub-tasks before it starts. *Needs:* H3.G, CH1.3c. Split on 2026-12-12 (the plan to
-  H9.G) into CH9.0a and CH9.0b.
+- [x] **CH9.0 Helmholtz dipole sources.** D5's task (signed off 2026-10-29: "dipoles get a later, separate task"),
+  added at the H1 gate (the user, 2026-11-19, on #230: "Add CH9.0"); done in CH9.0a and CH9.0b (CH9.0b1–b2), CH9.0c
+  (a SIMD dipole P2P) off the list. Records: `docs/helmholtz/tasks/CH9.0a.md`, `CH9.0b1.md`, `CH9.0b2.md`.
 - [x] **CH9.0a The dipole convention and the reference.** Record: `docs/helmholtz/tasks/CH9.0a.md`. CONVENTIONS
   version 5: §3.15 "Dipole sources" (complex moments, d · ∇_y G_k) and CH2.3b's f64 range; `tetraleaf-ref`'s dipole
   P2P, direct sum, P2M and P2L against differences, the direct sum and Laplace's dipoles. Signed off 2026-12-12 on #338: "Q1-2 as recommended".
-- [ ] **CH9.0b The host FMM's dipoles.** *Done when:* the host FMM's dipole source type (the interface of Laplace's
-  C6.4) within ε on W1 and W3 for real, complex and imaginary k; FMM3D's dipoles as a check where it meets its eps.
-  *Needs:* CH9.0a.
+- [x] **CH9.0b The host FMM's dipoles.** Done in CH9.0b1 (the source type) and CH9.0b2 (W1, W3 and FMM3D's dipoles);
+  split on 2026-12-12 (its plan, one PR too large).
+- [x] **CH9.0b1 The host FMM's dipole source type.** Record: `docs/helmholtz/tasks/CH9.0b1.md`.
+  `HelmholtzFmmBuilder::sources` and `HelmholtzFmm::evaluate_sources` (Laplace's `SourceType`); the dipole terms after
+  the charges' in P2M, P2L and P2P by `tetraleaf-ref`'s operators; within the charges' bounds on the MPI tests' trees
+  (at most 0.19 ε), the one-rank FMM and threads bit for bit, the charges' outputs `main`'s by checksum. Signed off
+  2026-12-12 on #340: "Q1 as recommended" (CH9.0c off the list; CH9.1b's dipole rows on the reference P2P).
+- [x] **CH9.0b2 Dipoles on W1 and W3, and FMM3D's.** Report: `tetraleaf-validate/results/helmholtz-ch9-0b2.md`.
+  `--sources` and `--moments` in `helmholtz_accuracy` and `helmholtz_fmm3d`, FMM3D's driver for dipoles. Under the
+  defaults every one of 498 rows (W1 and W3, real, complex and imaginary k, 10⁻³–10⁻⁸, real, complex and normal moments;
+  NEON, AVX-512, AVX2) within ε, at most 0.363 ε; no dipole degree term needed. FMM3D's `dipvec` is §3.15's d (3·10⁻¹⁶)
+  and meets its eps but at 10⁻³ on kD 100, as its charges.
+- [ ] **CH9.0c A SIMD dipole P2P for Helmholtz.** Added at CH9.0b1, off the list (its question 1; the user on #340,
+  2026-12-12: "Q1 as recommended"; CH9.1b's dipole rows labelled as the reference P2P's): the dipole P2P of
+  `tetraleaf-simd`'s `P2pKernel` for the Helmholtz family (complex k and Yukawa, real and complex moments; Laplace's
+  `evaluate_dipoles` the pattern), in place of the reference's per-target `p2p_dipoles`, with the near rules' and the
+  cost model's prices for dipoles. *Done when:* the kernel within its accuracy contract of the reference on every
+  ISA, the FMM's dipole errors within 1.01× the reference's, Laplace's kernels unchanged bit for bit (constraint 1:
+  `tetraleaf-simd` is Laplace's path), the dipole P2P's time against the reference's on locust and Kathleen.
+  *Needs:* CH9.0b1. *Machines:* locust, Kathleen.
 - [ ] **CH9.1 The final comparison with FMM3D.** Added on 2026-11-07 (the user: "can you
   schedule an in depth comparison with fmm3d when all optimizations are applied?"), after the
   last optimisation: H4 to H8 closed and every default signed off (D7, D8, the device
@@ -1437,13 +1447,13 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   Kathleen and on locust gives the seconds per case. FMM3D's runs, the references and the one-rank rows may start once
   the dry run passes, before H8.G. *Needs:* CH4.5. *Machines:* Kathleen, locust.
 - [ ] **CH9.1b The Kathleen runs.** *Done when:* the tiers on one Kathleen node and our multi-node rows (H8, labelled
-  apart), the node quiet for each run, the jobs and nodes named; the dipole rows once CH9.0b is merged. *Needs:* CH9.1a,
+  apart), the node quiet for each run, the jobs and nodes named; the dipole rows once CH9.0b is merged, labelled as the reference P2P's until CH9.0c (CH9.0b1's question 1). *Needs:* CH9.1a,
   CH8.2 (H8's defaults final). *Machines:* Kathleen.
 - [ ] **CH9.1c The report.** *Done when:* CH9.1's *Done when* on the two machines, from CH9.1b's and CH7.6's tables:
   every case where FMM3D is more than 1.1× faster at matched accuracy traced to its stage and level, with its cause or a
   follow-up task; the rows not run listed, each with a follow-up; the open tasks off the list ranked by the cases they
   would move. *Needs:* CH9.1b, CH7.6, CH9.0b, H7.G, H8.G.
-- [ ] **H9.G Gate.** `/milestone-gate H9`. *Needs:* every task above. On H7.G's two review passes, none of its own (the plan to H9.G, decision 10).
+- [ ] **H9.G Gate.** `/milestone-gate H9`. *Needs:* every task above but CH9.0c (off the list, CH9.0b1). On H7.G's two review passes, none of its own (the plan to H9.G, decision 10).
 
 ## Architecture and cleanup (HA)
 
@@ -1729,7 +1739,24 @@ item is removed only where the task names it.
   CH8.0c3 (load 17–21: a Rotation case, the private rebuild), each task adding a run per diagonal case, above tetraleaf-exec's minute (8 s at opt-level 1 in CI). *Done when:* the debug run under a
   minute on the M6 with every check kept (a smaller diagonal scenario, shared runs between the checks, or the larger cases
   behind the debug budgets of `tests/mpi_exec.rs`), the checks' coverage named before and after. *Needs:* none.
-- [ ] **CHA.18 The CubeCL CPU runtime removed.** Added at CH7.5f (the user, 2026-12-12: "The goal of the cleanup task
+- [x] **CHA.17 dps31 as a CUDA test machine.** Added 2026-12-12 (the user: "Do the dps31 setup a small task on its own").
+  Record: `docs/helmholtz/tasks/CHA.17.md`; machine record `tools/dps31/machine.md`. `tools/dps31/` (Spack v1.2.2, 54
+  locked specs with Open MPI 5.0.10, OpenBLAS 0.3.33, FFTW 3.3.11, CUDA 12.6.3 / `CUDARC_CUDA_VERSION=12060`, Rust 1.99.0
+  with default x86_64 linker, all under `/local/betcke`, correctness only) and `CLAUDE.md` updates; `tetraleaf-kernels`
+  CPU + CUDA (`--include-ignored`), `tetraleaf-exec` CUDA (default + `--ignored`), MPI 2 and 4 ranks (34/34), workspace
+  Clippy, and `tools/fftw/probe.sh` all passed on `dps31`. One approved test-only fix (`tetraleaf-exec/tests/operator/device_leaf.rs`,
+  the user 2026-12-13) sizes the leaf layout per degree for sm_86's 101,376 B shared memory.
+- [ ] **CHA.18 `helmholtz_m2l` above four ranks per node.** Added at CH8.1b: on Kathleen at 8 and 80 ranks (opt-level
+  1; job 690902 on CH8.1b's branch, 690908 on `main` at bb0c5fcc, the same failure) `check_table_store`'s "the defaults"
+  on the sphere fails on every rank. Under the default `NodeTables::Auto` (per node above one rank per node, CH8.0d) each
+  rank builds its share of the table parts; at 8 ranks per node rank 7's share is empty, and the check asks every rank for
+  `built() > 0`. CI runs the executable at 2 and 4 ranks only, and Kathleen's `mpi.sbatch` builds at opt-level 0, where
+  `helmholtz_m2l` (and `helmholtz_near`, `helmholtz_yukawa` at 80) passed RUN_TIMEOUT's 900 s, so it went unseen since
+  CH8.0d; the executable's checks after `check_table_store` have not run above 4 ranks. *Done when:* the check counts the
+  node's parts (summed over its ranks) or names `PerRank`, as CH8.0d did for the octave; `helmholtz_m2l` passes at 8 and 80
+  ranks on Kathleen; `mpi.sbatch` builds at CI's opt-level 1 (or names its timeout per executable). *Needs:* none; before
+  the gate run of HR, H0 and H8 (its correctness job runs the MPI list at 8 and 80 ranks).
+- [ ] **CHA.19 The CubeCL CPU runtime removed.** Added at CH7.5f (the user, 2026-12-12: "The goal of the cleanup task
   should be to completely remove the CubeCL CPU code paths"). The CPU runtime computes nothing a user needs (the host path
   has its own SIMD kernels) and serves only to run the device code without a GPU; CH7.5f found it the one backend CubeCL
   0.11.4 changed (fma split by LLVM's AArch64 vectorizer, a 100× compile of one `Cpu`-layout kernel). *Done when:* the

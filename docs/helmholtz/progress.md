@@ -7876,3 +7876,146 @@ request, using this template:
 - Follow-ups:
   - CH8.5, the waves buffer for the levels with V pairs (roadmap, H8, off the list).
   - CH0.5's range (question 2).
+
+## 2026-12-12: CH9.0b1 The host FMM's dipole source type
+- Done: CH9.0b split into CH9.0b1 and CH9.0b2 (its plan: one PR too large). `HelmholtzFmmBuilder::sources`
+  (Laplace's `SourceType`; dipoles with more than one vector refused, `SettingsError::SourcesWithVectors`) and
+  `HelmholtzFmm::evaluate_sources` (`HelmholtzSources`, `Dipoles`: real or complex moments, the path's charge kind).
+  `Densities::with_sources`: the moments in the leaf's units d̂ = d/r_s after a one-vector charge chunk,
+  `T::from_f64(d.to_f64() / r_s)` as Laplace's load; `pack_sources`, `write_leaf_sources`, `check_sources`,
+  `p2m_dipoles`. The operator's P2M, P2L and P2P add the dipoles' terms after the charges' by `tetraleaf-ref`'s dipole
+  operators (P2L's moments times r̂(t|s), P2P's times r̂(s|t); Yukawa per real column; the first-degree buffer under
+  `PlaneWaveRaise::M2l`); no SIMD dipole kernel. No Laplace file and no other crate changed.
+- Tests: `tests/helmholtz/densities.rs`' `dipole_*` (the chunk indices, the strengths in, `check_sources`' refusals,
+  the dipole P2M bit for bit the reference's per kind); `helmholtz_common/dipoles.rs` in `helmholtz_fmm.rs`: six
+  scenarios (complex, real and imaginary k; real and complex moments; X and W lists; rank 0 empty) with dipoles and
+  with charges and dipoles against the direct sum within the charges' bounds (at most 0.19 ε; degree 20 at most 1.2e-8
+  against `P20_BOUND` 1e-7, set after the data, the plan's 1e-9 having assumed truncation below rounding), 2 threads
+  and the one-rank FMM bit for bit, the charges' FMM plus the dipoles' within 6.6e-16 of both's, real moments against
+  complex ones with Im d = 0 (at most 4.5e-17), the defaults on three scenarios, `PlaneWaveRaise::M2l` at 10⁻⁸, and
+  the errors.
+- Checks: all on the M6, all pass: `cargo fmt --all -- --check`; `cargo clippy -- -D warnings`, `--examples`,
+  `--workspace --all-targets`; `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps`; at opt-level 1 (`target/opt1`)
+  `cargo test` (1663 passed, 114 ignored) and `cargo test --workspace` (1707 passed, the Helmholtz FMM executables at
+  one rank; `helmholtz_fmm` 25.7 s, 9 s at CHA.8a); `run-mpi-tests.sh` on the five Helmholtz executables at 2 and 4
+  ranks (all passed; `helmholtz_fmm` 22.5 and 25.0 s); `main`'s `helmholtz_accuracy` against the branch's on
+  CHA.7a2's checksum stages `complex yukawa trees real` at one rank (every file equal: 476 rows, 53 checksums). Not
+  run: the debug (opt-level 0) time of `helmholtz_fmm` (its executables are recorded at opt-level 1 since CHA.8a), no
+  machine run, nothing timed. Self-review (subagent): no implementation bug; its two blocking test items (the raise
+  check's level asserted, the plan's bounds annotated) and five nits taken, the core executable rerun at 1, 2 and 4
+  ranks.
+- Decisions: #340's question 1 signed off 2026-12-12, the user: "Q1 as recommended" (CH9.0c, a SIMD dipole P2P for
+  Helmholtz, off the list; CH9.1b's dipole rows labelled as the reference P2P's).
+- Laplace: not touched (`SourceType` and `SettingsError::SourcesWithVectors` reused as they are; no Laplace file in the
+  diff).
+- Follow-ups: CH9.0b2 (W1 and W3, FMM3D's dipoles; the degree question if a case misses ε); CH9.0c (question 1); the
+  near rules and the work cut price dipoles' P2P by the charge kernel (time only), in CH9.0c.
+
+## 2026-12-13: CH9.0b2 Dipoles on W1 and W3, and FMM3D's
+- Done: the harness takes dipoles. `helmholtz_accuracy`: `Case::sources`, `Case::moments` (`Moments::Random`, or `Normal`:
+  μ r̂, the double layer of `--density`), the moments in `Problem` from their own stream (`DIPOLE_SEED_OFFSET`; the charges'
+  draws unchanged), the oracle's `direct_sum_dipoles`, `evaluate_sources` in `run_output`, `Row::sources`; `--sources`,
+  `--moments` in `helmholtz_accuracy` and `helmholtz_fmm3d`. FMM3D's driver reads a dipole problem (`NDFMMHD1`; a charges
+  problem stays `NDFMMHP1` byte for byte), calls `hfmm3d_s_d_g` / `hfmm3d_s_cd_g` and `h3ddirectdg` / `h3ddirectcdg`, after a
+  two-point check of its dipoles against §3.15 (`helmholtz-dipole-check`); `run.sh`'s `H_SOURCES`, `H_MOMENTS`;
+  `tools/helmholtz/ch9-0b2-runs.sh`, `ch9-0b2-tables.py`, `common.compare_sources`. Report
+  `tetraleaf-validate/results/helmholtz-ch9-0b2.md`: under the defaults all 498 rows within ε (W1 and W3 at kD 10–500, W3 also
+  under-resolved, complex Im kD 1–30, κD 1–100, 10⁻³, 10⁻⁶, 10⁻⁸, real, complex and normal moments; NEON 219, AVX-512 255,
+  AVX2 24), at most 0.363 ε; FMM3D's `dipvec` is §3.15's d to 3·10⁻¹⁶ and meets its eps on six cases but at 10⁻³ on W1 and
+  W3 at kD 100 (1.22×, 2.28×; its charges 1.23×, 1.99×), and with charges and dipoles (`hfmm3d_s_cd_g`) on two cases; the
+  dipoles' errors 0.4–3.6× the charges' on the same trees, the box measure's (not gated) ∇φ 14.9 ε on W1 at kD 30, 10⁻⁶,
+  against the charges' 12.9 ε. CH9.0
+  and CH9.0b ticked; H9.G's *Needs* leave out CH9.0c (off the list).
+- Tests: `check_dipoles` in `tests/helmholtz_accuracy.rs` (the problem's charges and samples unchanged and the moments'
+  streams, normal moments μ r̂; the oracle linear in the sources and one term §3.15's closed form, φ and ∇φ; the FMM under the
+  defaults at 10⁻⁶ on W1 at 3,000 points, real, complex and Yukawa k, at most 0.52 ε, 1 and 2 threads one checksum; two
+  vectors refused at the build; the dipole file's layout and the charges' unchanged).
+- Checks: on the M6 (the Mac lane), all pass: `cargo fmt --all -- --check`; `cargo clippy -- -D warnings`, `--examples`,
+  `--workspace --all-targets`, `-p tetraleaf-validate --all-targets --features rustfft`; `RUSTDOCFLAGS="-D warnings" cargo
+  doc --no-deps`; at opt-level 1 (`target/opt1`) `cargo test` (1663 passed, 114 ignored) and `cargo test --workspace` (1707
+  passed); `helmholtz_accuracy`'s debug run 807 s (757 s at CHA.7d1; load 11 → 2); `shellcheck` on both scripts (run.sh no
+  new finding); `common.py selftest`; the driver relinked on the M6 and Kathleen (job 690903) and its dipole check run;
+  after the self-review's fixes Clippy and `tests/helmholtz_accuracy.rs` at opt-level 1 again (41 s, passed). Self-review
+  (subagent): no blocking issue; its nits taken (two job counts, ∇φ in the closed form, the normal moments' centre, the
+  crate's oracle lines, FMM3D's kind 2 run), the charges-setup timing of dipole problems in the driver left (a time column).
+  No MPI script: no library crate changed. Machine runs: the M6, Kathleen jobs 690904, 690905, 690907 (node-c11b-032),
+  accuracy only, nothing timed.
+- Decisions: none asked (no case outside ε, so no question of a dipole degree term).
+- Laplace: not touched (`tetraleaf-validate` and `tools/` only).
+- Follow-ups: none new; CH9.0c (a SIMD dipole P2P, off the list) and CH9.1b's dipole rows on the reference P2P stand.
+
+## 2026-12-13: CHA.17 dps31 as a CUDA test machine
+- Done: `tools/dps31/` (`README.md`, idempotent `setup.sh`, `env.sh`, `spack.yaml`, `spack.lock`,
+  `check-root.sh`, `sync.sh`, `remote.sh`, `machine.md`), modelled on `tools/gh200/` without touching
+  `tools/gh200/`. Pinned Spack v1.2.2 + `spack-packages` `d4f7c711` (54 locked specs, `target=zen2`,
+  external `gcc@11.4.0` and `llvm@14.0.0`, `openmpi@5.0.10`, `openblas@0.3.33 threads=none`,
+  `fftw@3.3.11`, `cmake@3.31.11`, `pkgconf@2.5.1`, `cuda@12.6.3` with `CUDARC_CUDA_VERSION=12060`),
+  Rust 1.99.0 from `rust-toolchain.toml`, default x86_64 Linux linker (confirming locust's `rust-lld`
+  override is an aarch64 Linux fix only), all under `/local/betcke` (local NVMe; pre-existing `gridcl`
+  and `podman` untouched; NFS home avoided). Updated root `CLAUDE.md`, `tetraleaf-kernels/CLAUDE.md`
+  and `tetraleaf-exec/CLAUDE.md` (correctness only, never timed). Record `docs/helmholtz/tasks/CHA.17.md`.
+- Tests: one pre-existing integration test bug surfaced on the RTX A4000 (`sm_86`, 101,376 B shared
+  memory vs H100's 232,448 B): `tetraleaf-exec/tests/operator/device_leaf.rs:1146` computed
+  `LeafLayout::default_for(device.info(), 8, T::FLOAT)` once and reused `tile = 32` at `p = 20` in f64
+  (113,152 B > 101,376 B). With user approval (2026-12-13), updated `device_leaf.rs` to call
+  `LeafLayout::default_for(device.info(), p, T::FLOAT)` per degree `p` (matching `DeviceOperator`:
+  `tile = 32` for `p <= 12`, `tile = 28` = 99,008 B at `p = 20` on `sm_86`). No library code changed.
+- Checks:
+  - On `dps31` via `tools/dps31/remote.sh` (correctness only, no timings): `setup.sh` idempotence pass
+    (2.1 s, zero rebuilds); `cargo clippy --workspace --all-targets -- -D warnings`,
+    `cargo clippy -p tetraleaf-kernels --all-targets --features cpu,cuda -- -D warnings`, and
+    `cargo clippy -p tetraleaf-exec --all-targets --features cpu,cuda -- -D warnings` (all passed,
+    workspace and exec re-verified after the `device_leaf.rs` fix); `cargo test -p tetraleaf-kernels
+    --release --features cpu,cuda -- --include-ignored --show-output` (43 unit + 166 integration passed,
+    0 failed; `NVIDIA RTX A4000` and `AMD Ryzen Threadripper 3970X`); `RUST_MIN_STACK=8388608 cargo test
+    -p tetraleaf-exec --features cuda --release` (all passed); `... -- --ignored` (14/15 passed initially;
+    after the `device_leaf.rs` fix, `--test operator -- --ignored --show-output` passed 7/7 and
+    `--features cpu --release --test operator device_leaf` passed 1/1); `.github/scripts/run-mpi-tests.sh`
+    at 2 and 4 ranks at opt-level 1 (34/34 passed); `tools/fftw/probe.sh` (spack FFTW 3.3.11 AVX2, 789
+    RLST tests + `fftw_check_allocations` + `fftw_determinism` passed); `tools/dps31/check-root.sh`
+    (zero tool-written files outside `/local/betcke`; only 4 interactive-login dotfiles from the user's
+    `pts/0` session appeared in `/home/betcke`).
+  - On the Mac: `sh -n`, `bash -n`, and `shellcheck` on `tools/dps31/*.sh` (clean);
+    `cargo fmt --all -- --check`; `cargo clippy -p tetraleaf-exec --all-targets --features cpu,metal
+    -- -D warnings`; `cargo doc --no-deps --workspace` and `RUSTDOCFLAGS="-D warnings" cargo doc
+    --no-deps`. Self-review (read-only subagent): 0 blocking issues; nits addressed in `CHA.17.md` and
+    listed in the PR.
+- Decisions: added as a small standalone HA task (the user, 2026-12-12: "Do the dps31 setup a small task
+  on its own"); `device_leaf.rs` per-degree layout fix approved 2026-12-13 (the user: "1").
+- Laplace: no library code touched (only the `device_leaf.rs` test layout selection; every error bound
+  and assertion unchanged).
+- Follow-ups: none.
+
+## 2026-12-12: CH8.1b The byte cap
+- Done: `tetraleaf-plan`: `TopCap { boxes, bytes }`, `TopExchange::with_cap` (without a byte cap today's ladder, bit for
+  bit; with one every integer threshold from max(2, ⌈P/16⌉), the first whose R fits the boxes and the gathered buffer's
+  bytes; the cap agreed with the sizes), `ExchangeOptions` and `Evaluator::with_options` (`new` and `with_routing` the
+  default cap: Laplace unchanged). `tetraleaf-exec`: `TopBytes`, default `PerNode(TOP_NODE_BYTES)` = 1 GiB over
+  `ranks_per_node`; `HelmholtzFmmBuilder::top_bytes`, `HelmholtzFmm::top_cap`, `top_threshold`. The harness:
+  `Case::top_bytes`, `--top-bytes`, `Row::top`, `RankMemory::messages`, the cap, buffer, threshold and exchange columns.
+  `tools/helmholtz/ch8-1b-runs.sh`, `ch8-1b-tables.py`. Record `docs/helmholtz/tasks/CH8.1b.md`; report
+  `tetraleaf-validate/results/helmholtz-ch8-1b.md`.
+- Tests: `mpi_regressions`' `check_top` under a cap (brute force with both ladders, `expected_top`), `check_top_caps`
+  (0, half and the whole buffer's bytes; the multipole exchange completes every read; different caps, also a byte cap
+  against none, refused on every rank), the one-rank bits under half R's boxes and half the evaluator's bytes, the batches
+  and events under half R's boxes; `check_top_cap` (`helmholtz_fmm`: `Unbounded`, the default, half, 0 bytes; the
+  one-rank bits; the buffer within the cap); `tetraleaf-validate`'s `check_top` (the cap, threshold, buffer, checksums).
+- Checks: the M6: fmt; Clippy of the three crates all targets, `rustfft` (exec, validate); `cpu` check of exec, validate,
+  bench; docs `-D warnings`; `mpi_regressions` at 1, 2, 4, 6, 8 (and 1, 2, 4, 6 after the review); `helmholtz_fmm` at 1,
+  2, 4; `helmholtz_accuracy` (validate) at 1 and 2 (opt-level 1). Kathleen (the workspace checks, report §6): `check.sbatch
+  root strict` 690855, `mpi.sbatch` 1 2 4 8 690856 and 80 690857, all passed up to their time limits; the rest of the list
+  at 8 and 80: 690875 (opt-level 0, three over 900 s) and 690902 (opt-level 1) passed, but `helmholtz_m2l`'s
+  `check_table_store` at 8 and 80, which fails the same on `main` (690908; since CH8.0d's tables per node: CHA.18). Runs: Kathleen 690851 (2 × 40),
+  690850 (4 × 40). Self-review by a subagent: none blocking; two to fix taken (the cap's agreement, the harness check's
+  assertions), nits taken.
+- Findings: every checksum CH8.1a's under the cap and without at 80 and 160 ranks; the buffer per rank 24.1–25.4 MiB
+  within 25.6; the node's peak Pss falls 1.0–2.8 GB on every run, but at kD = 1000 only 0.27–0.29 of the 6.4–6.9 GiB of
+  buffers removed per node (the exchange receives 5.4× the values); R 1,185–3,595 boxes → 28–190, the exchange's values
+  ×2.4–15, messages ×1.6–7.
+- Decisions: the plan's questions 1–4 as recommended (the user, 2026-12-12); the PR's question 1, the user, 2026-12-12:
+  "Keep, measure in CH8.2 (Recommended)".
+- Laplace: `tetraleaf-plan` changed (`TopExchange::with_cap`, `Evaluator::with_options`), Laplace takes the default cap:
+  the same threshold ladder, R and gather; the build's `agree` carries three more values. No file of Laplace's paths in
+  `tetraleaf-exec`. Its outputs: the MPI list at 1–8 ranks (Kathleen) and 2, 4 (CI). No D9 (question 4).
+- Follow-ups: CH8.2's Also (the multipole exchange's buffers per node under the cap; the default kept or raised there);
+  CHA.18 (`helmholtz_m2l` above four ranks per node; `mpi.sbatch` at opt-level 1), before the gate run; CH8.1d next.

@@ -121,7 +121,7 @@ As planned, plus what the runs found (report `tetraleaf-validate/results/helmhol
   alone (a comptime flag; the GPUs keep the unrolled code, after a first version broke a dipole
   identity on Metal under its fast math). Compile 21 → 2,158 → 20 s for the kernel.
 - Roadmap notes (the user: "yes, add both roadmap notes to the PR"): H7's Helmholtz device kernels
-  get GPU layouts only (CH7.2's line); CHA.18 removes the CubeCL CPU runtime ("The goal of the
+  get GPU layouts only (CH7.2's line); CHA.19 removes the CubeCL CPU runtime ("The goal of the
   cleanup task should be to completely remove the CubeCL CPU code paths"). dps31 as a CUDA test
   machine went to CHA.17, its own task (the user, 2026-12-12), started in its own worktree.
 - `cubecl-upstream.md`: a 0.11.4 line per entry, entry 6 new.

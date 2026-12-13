@@ -26,6 +26,11 @@
 //! - `--density random|planewave|constant` (Helmholtz CH4.3a, `Case::density`): §9.1's random
 //!   charges (the default), the trace of a plane wave (complex charges only) or a constant;
 //!   named in a line under the machine's;
+//! - `--sources charges|dipoles|both` (Helmholtz CH9.0b2, `Case::sources`; default `charges`):
+//!   point charges, point dipoles, or a charge and a dipole at every point (one vector), the
+//!   moments' kind `--charges`'; `--moments random|normal` (`Case::moments`; default `random`):
+//!   random moments, or μ r̂ with μ the density's charges (the double layer of `--density`);
+//!   named in a line "Sources:" under the density's where not charges;
 //! - `--threads t,…` (default 1), `--oracle-threads t` (default the largest of
 //!   `--threads`);
 //! - `--rule calibrated|ch3-3|ch4-3c2|ch4-3c3|ch4-8b|ch2-3d1|ch5-1b|s7` (default `calibrated`, Helmholtz CH3.3): with `s7`, a
@@ -325,6 +330,11 @@
 //! work-weighted cut, off by default (the library's); the build's part "cut" (last of the build
 //! table's parts) is its time.
 //!
+//! `--top-bytes off|default|node:MiB` (Helmholtz CH8.1b, `Case::top_bytes`,
+//! `HelmholtzFmmBuilder::top_bytes`): the replicated top's byte cap, `off` (no byte cap, the top
+//! before CH8.1b) by default, `default` the library's (1 GiB per node), `node:MiB` that many MiB of
+//! all-gather buffers per node.
+//!
 //! `--top` (Helmholtz CH8.1a; `Row::rank_memory`, `HelmholtzFmm::level_memory`; proposal §6.6): a
 //! table "Top and stores per level", a row per run and level, in MiB of f64: a multipole's values,
 //! the most boxes a rank holds, the replicated top's boxes and its all-gather buffer (the same on
@@ -336,8 +346,11 @@
 //! then a table "Top and stores per rank and node", a row per run: the nodes, the most ranks on
 //! one, the top's boxes, the top (buffer and slots) and the stores per rank and per node (each the
 //! largest), the top over the stores per node (the written slots counted in both), and with
-//! `--node-memory` the node's peak `Pss` and the top over it. Each MiB column per level is the
-//! largest rank's of that column alone.
+//! `--node-memory` the node's peak `Pss` and the top over it; since Helmholtz CH8.1b, after the
+//! checksum, the top's cap per rank and its gathered buffer per rank, in bytes (`Row::top`; "–"
+//! without a byte cap), its readers' threshold,
+//! and the multipole exchange's values (MiB) and messages received per evaluation, summed over the
+//! ranks and levels. Each MiB column per level is the largest rank's of that column alone.
 //!
 //! `--table-store MB` (Helmholtz CH2.2a) builds every run's RCR tables (since CH2.2b2 also the
 //! diagonal form's, and since CH2.2b3a the exponential M2L's and the matrices of Dense, Classes
@@ -384,9 +397,9 @@ use tetraleaf_exec::fmm::OperatorKind;
 use tetraleaf_exec::helmholtz::{
     ChargeKind, DEFAULT_DENSE_BUDGET, DIAGONAL_AUTO_MIN_KA, DegreeRule, Degrees, DiagonalCosts,
     HelmholtzDiagonal, HelmholtzM2l, HelmholtzPhiStep, LevelMemory, NodeTables, PlaneWavePrecision,
-    PlaneWaveRaise, PlaneWaveSplit, Pruning, RUSTFFT_VERSION, RcrSplit, TableStores, TransferBuild,
-    VAfterPlan, VNear, VRaisedPrice, Wavenumber, WxNear, YukawaVPrice, rustfft_cpu_features,
-    s7_degree, v_costs, wx_costs,
+    PlaneWaveRaise, PlaneWaveSplit, Pruning, RUSTFFT_VERSION, RcrSplit, SourceType, TableStores,
+    TopBytes, TransferBuild, VAfterPlan, VNear, VRaisedPrice, Wavenumber, WxNear, YukawaVPrice,
+    rustfft_cpu_features, s7_degree, v_costs, wx_costs,
 };
 use tetraleaf_exec::operator::{Isa, MulAdd, P2pChoice};
 use tetraleaf_math::Complex;
@@ -394,7 +407,7 @@ use tetraleaf_tables::helmholtz::plane_wave::Precision;
 use tetraleaf_tables::helmholtz::plane_wave::quadrature::{RHO_MAX, domain_of};
 use tetraleaf_validate::bench::{cores, cpu_model, target};
 use tetraleaf_validate::helmholtz_accuracy::{
-    BUILD_PARTS, BUILD_PARTS_BEFORE_EVALUATE, Case, Density, FORM_COSTS, Oracle, Problem,
+    BUILD_PARTS, BUILD_PARTS_BEFORE_EVALUATE, Case, Density, FORM_COSTS, Moments, Oracle, Problem,
     RCR_COSTS, RankMemory, Row, complex_k, run, sweep_crossovers,
 };
 use tetraleaf_validate::helmholtz_workloads::Workload;
@@ -411,6 +424,8 @@ struct Arguments {
     charges: ChargeKind,
     density: Density,
     vectors: usize,
+    sources: SourceType,
+    moments: Moments,
     samples: usize,
     gradients: bool,
     threads: Vec<usize>,
@@ -472,6 +487,9 @@ struct Arguments {
     work: bool,
     /// `--work-cut off|on` (Helmholtz CHA.7e2): the work-weighted cut, off by default.
     work_cut: bool,
+    /// `--top-bytes off|default|node:MiB` (Helmholtz CH8.1b): the replicated top's byte cap, off
+    /// (`TopBytes::Unbounded`) by default; `None` the library's.
+    top_bytes: Option<TopBytes>,
     evaluations: usize,
     /// `--top` (Helmholtz CH8.1a): the tables "Top and stores per level" and "Top and stores per
     /// rank and node".
@@ -540,7 +558,8 @@ fn arguments() -> Arguments {
         eprintln!(
             "usage: helmholtz_accuracy [--workload w1|w1:<n>|w2|w2:<n>[x<r>]|w3|w3:<n>|w4-<distribution>:<n>] \
              [--kd x,…] [--kim y,…] [--eps e,…|--degree p] [--charges real|complex] \
-             [--density random|planewave|constant] [--vectors m] [--samples n] [--no-gradients] [--threads t,…] \
+             [--density random|planewave|constant] [--vectors m] [--sources charges|dipoles|both] \
+             [--moments random|normal] [--samples n] [--no-gradients] [--threads t,…] \
              [--oracle-threads t] [--rule calibrated|ch3-3|ch4-3c2|ch4-3c3|ch4-8b|ch2-3d1|ch5-1b|s7] [--p2p auto|reference|<isa>,…] [--leaves kernel|reference] \
              [--m2l rotation|dense|classes|batched|batched-fused|auto|auto:<d>|auto-pw|\
              auto-pw:<d>|sweep|\
@@ -568,6 +587,8 @@ fn arguments() -> Arguments {
         charges: ChargeKind::Complex,
         density: Density::Random,
         vectors: 1,
+        sources: SourceType::Charges,
+        moments: Moments::Random,
         samples: 1000,
         gradients: true,
         threads: vec![1],
@@ -583,6 +604,7 @@ fn arguments() -> Arguments {
         node_memory: None,
         node_tables: NodeTables::PerRank,
         work_cut: false,
+        top_bytes: Some(TopBytes::Unbounded),
         plane_wave_budget: None,
         block_budget: None,
         reaches: vec![None],
@@ -665,6 +687,10 @@ fn arguments() -> Arguments {
                         .map(|d| parsed.density = d)
                         .is_some(),
                     "--vectors" => value.parse().map(|v| parsed.vectors = v).is_ok(),
+                    "--sources" => source_type(value).map(|t| parsed.sources = t).is_some(),
+                    "--moments" => Moments::from_name(value)
+                        .map(|m| parsed.moments = m)
+                        .is_some(),
                     "--samples" => value.parse().map(|v| parsed.samples = v).is_ok(),
                     "--threads" => list(value).map(|v| parsed.threads = v).is_some(),
                     "--p2p" => list::<P2pChoice>(value)
@@ -776,6 +802,17 @@ fn arguments() -> Arguments {
                         _ => None,
                     }
                     .map(|on| parsed.work_cut = on)
+                    .is_some(),
+                    "--top-bytes" => match value.as_str() {
+                        "off" => Some(Some(TopBytes::Unbounded)),
+                        "default" => Some(None),
+                        node => node
+                            .strip_prefix("node:")
+                            .and_then(|mib| mib.parse::<usize>().ok())
+                            .and_then(|mib| mib.checked_mul(1 << 20))
+                            .map(|bytes| Some(TopBytes::PerNode(bytes))),
+                    }
+                    .map(|bytes| parsed.top_bytes = bytes)
                     .is_some(),
                     "--node-tables" => match value.as_str() {
                         "auto" => Some(NodeTables::Auto),
@@ -1080,7 +1117,21 @@ fn arguments() -> Arguments {
         eprintln!("helmholtz_accuracy: a plane wave's trace needs complex charges");
         std::process::exit(2);
     }
+    if parsed.sources.has_dipoles() && parsed.vectors > 1 {
+        eprintln!("helmholtz_accuracy: dipoles take one vector (--vectors 1)");
+        std::process::exit(2);
+    }
     parsed
+}
+
+/// The sources of `--sources` (Helmholtz CH9.0b2): `charges`, `dipoles` or `both`.
+fn source_type(value: &str) -> Option<SourceType> {
+    match value {
+        "charges" => Some(SourceType::Charges),
+        "dipoles" => Some(SourceType::Dipoles),
+        "both" => Some(SourceType::ChargesAndDipoles),
+        _ => None,
+    }
 }
 
 /// The M2L of a row: `rotation`, or `dense l…`, `classes l…`, `batched l…` or
@@ -1455,6 +1506,18 @@ fn main() {
         );
         println!();
         println!("Density: {}", arguments.density.name());
+        if arguments.sources != SourceType::Charges {
+            println!();
+            println!(
+                "Sources: {} ({} moments, {})",
+                arguments.sources,
+                arguments.moments.name(),
+                match arguments.charges {
+                    ChargeKind::Real => "real",
+                    ChargeKind::Complex => "complex",
+                }
+            );
+        }
         println!();
         // The φ step's back ends (Helmholtz CH4.6a2; proposal §6.7: results record the back
         // end): rustfft's version and the CPU features it dispatches on, this rank's.
@@ -1538,12 +1601,15 @@ fn main() {
             case.degree_rule = arguments.degree_rule;
             case.density = arguments.density;
             case.vectors = arguments.vectors;
+            case.sources = arguments.sources;
+            case.moments = arguments.moments;
             case.samples = arguments.samples;
             case.gradients = arguments.gradients;
             case.dense_budget = arguments.dense_budget;
             case.dense_node_budget = arguments.dense_node_budget;
             case.node_tables = arguments.node_tables;
             case.work_cut = arguments.work_cut;
+            case.top_bytes = arguments.top_bytes;
             case.diagonal_budget = arguments.diagonal_budget;
             case.signatures_per_rank = arguments.signatures_per_rank;
             case.diagonal_tables_by_leader = arguments.diagonal_tables_by_leader;
@@ -2150,6 +2216,24 @@ fn main() {
                     of_pss,
                     row.evaluate,
                     row.checksum,
+                ) + &format!(
+                    " {} | {} | {} | {} | {} |",
+                    row.top.0.bytes.map_or("–".to_string(), |b| b.to_string()),
+                    row.rank_memory.first().map_or(0, |r| r
+                        .levels
+                        .iter()
+                        .map(|m| m.top_boxes * m.multipole_size * 8)
+                        .sum::<usize>()),
+                    row.top.1,
+                    mib(row
+                        .rank_memory
+                        .iter()
+                        .flat_map(|r| r.received.iter().map(|v| v[0]))
+                        .sum()),
+                    row.rank_memory
+                        .iter()
+                        .flat_map(|r| r.messages.iter().map(|m| m[1]))
+                        .sum::<usize>(),
                 )
             };
             // The row of the table "Node memory" (Helmholtz CH8.0d): the node's summed
@@ -3230,11 +3314,12 @@ fn main() {
                 "| Workload | N | kD | degrees | M2L | ranks × threads | cut | nodes | ranks per node \
                  | top boxes | top MiB rank max | top MiB node max | stores MiB rank max \
                  | stores MiB node max | top / stores, node | Pss peak GB | top / Pss peak \
-                 | evaluate s | checksum |"
+                 | evaluate s | checksum | top cap bytes rank | top buffer bytes rank | top threshold \
+                 | exchange MiB received | exchange messages received |"
             );
             println!(
                 "| --- | ---: | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: \
-                 | ---: | ---: | ---: | ---: | ---: | --- |"
+                 | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: |"
             );
             for line in &top_rows {
                 println!("{line}");

@@ -39,7 +39,8 @@
 //! 7. the degree of every level ([`Degrees::resolve`]), the [`HelmholtzOperator`] with its
 //!    tables, on the pool, and the evaluator, whose multipole exchange is routed by
 //!    [`HelmholtzFmmBuilder::multipole_routing`] with the node of step 1's `split_shared`, as
-//!    Laplace's (Helmholtz CHA.7b); the largest leaf is agreed on every rank, and so
+//!    Laplace's (Helmholtz CHA.7b), and whose replicated top is capped at 1 GiB of all-gather
+//!    buffers per node ([`HelmholtzFmmBuilder::top_bytes`], Helmholtz CH8.1b); the largest leaf is agreed on every rank, and so
 //!    is the coarsest level holding an occupied leaf, from which [`HelmholtzFmmBuilder::pruning`]
 //!    prunes the coarse levels of Yukawa and complex k (Helmholtz CH2.3a, CH5.1a,
 //!    [`pruning`](super::pruning)).
@@ -72,6 +73,33 @@
 //! owners, the charge load, the six blocking stages of the evaluator, the output pass with
 //! Laplace's scales 4π r and 4π r², the backward move, and the columns unpacked into the
 //! output's planes.
+//!
+//! # Dipoles
+//!
+//! [`HelmholtzFmmBuilder::sources`] (Helmholtz CH9.0b1; Laplace's C6.4 interface, the `fmm`
+//! module's "Dipoles") builds an FMM for point dipoles, or a charge and a dipole at every source
+//! point ([`SourceType`]): a moment d ∈ ℂ³ at y gives the potential d · ∇_y G_k (CONVENTIONS §3.15,
+//! "Dipole sources"; the double-layer kernel for d = μ n_y), and [`HelmholtzFmm::evaluate_sources`]
+//! takes the strengths as a [`HelmholtzSources`] in the caller's source order, real or complex as
+//! [`HelmholtzFmmBuilder::charges`] says for both. [`HelmholtzFmm::evaluate`] serves charges only
+//! and is refused otherwise, as is a [`HelmholtzSources`] that does not fit the build, agreed on
+//! every rank. The type is fixed at build because it sets the source chunks:
+//! - **Moves.** The forward moves c (q + 3) values per source, packed point-major (the charge's
+//!   columns, then the moment's), and each leaf's chunk takes its charges and then its moments in
+//!   the leaf's units d̂ = d / r_s, one rounding in f64 and one to T, as Laplace's charge load
+//!   (the `densities` module, "Dipoles"); the ghost exchange moves the chunks as they are.
+//! - **Operators.** Only P2M, P2L and P2P change, each adding the dipole terms after the charge
+//!   terms of a source leaf by the reference's dipole operators
+//!   ([`operator`](super::operator#dipoles)); the translations, M2L, M2P, L2P, the plan, the
+//!   exchanges of expansions and the output pass are those of charges. The guarantees hold: the
+//!   same bits at every thread count, and on P ranks the one-rank FMM's over the union.
+//! - **Charges unchanged.** With [`SourceType::Charges`], the default, nothing changes:
+//!   `evaluate_sources` of `HelmholtzSources::charges(c)` is `evaluate(&[c])` bit for bit.
+//! - **One set.** Dipoles carry one set of strengths; with more than one vector `build` returns
+//!   `SettingsError::SourcesWithVectors`.
+//! - **Not yet** (Helmholtz CH9.0b2): the degree rule, pruning and the near rules are those of
+//!   charges (pruning's bound holds for dipoles: their kernel's ratio at w_l to w_leaf is at most
+//!   the charges'); W1 and W3 within ε and FMM3D's dipoles are CH9.0b2's.
 //!
 //! # Tables per node
 //!
@@ -167,7 +195,8 @@ use mpi::traits::{CommunicatorCollectives, Equivalence};
 use rayon::{ThreadPool, ThreadPoolBuilder};
 use tetraleaf_octree::constants::DEEPEST_LEVEL;
 use tetraleaf_octree::{Octree, PhysicalBox};
-use tetraleaf_plan::evaluator::Evaluator;
+use tetraleaf_plan::evaluator::{Evaluator, ExchangeOptions};
+pub use tetraleaf_plan::exchange::{TOP_MAX_BOXES, TopCap};
 use tetraleaf_plan::operator::{FmmSizes, PerPair};
 use tetraleaf_plan::plan::Plan;
 use tetraleaf_tables::helmholtz::DEFAULT_BLOCK_BUDGET;
@@ -184,6 +213,7 @@ use super::{
     PlaneWaveRaise, PlaneWaveSplit, Pruning, PruningError, RcrSplit, Regime, TableTimings,
     TransferBuild, Wavenumber, YukawaM2lCosts,
 };
+use super::{HelmholtzSources, SourceType};
 use crate::cost::{self, LevelCounts};
 use crate::fmm::{
     self, ExchangeTraffic, FmmError, KindTiming, KindTimings, MultipoleRouting, OperatorKind,
@@ -591,6 +621,8 @@ pub struct HelmholtzFmmBuilder {
     degree_rule: DegreeRule,
     charges: ChargeKind,
     vectors: usize,
+    /// Charges, dipoles or both (Helmholtz CH9.0b1).
+    sources: SourceType,
     gradients: bool,
     threads: usize,
     domain: Option<[f64; 6]>,
@@ -602,6 +634,7 @@ pub struct HelmholtzFmmBuilder {
     dense_node_budget: usize,
     node_tables: NodeTables,
     multipole_routing: MultipoleRouting,
+    top_bytes: TopBytes,
     work_cut: bool,
     cost_model: Option<HelmholtzCosts>,
     m2l_mul_add: Option<MulAdd>,
@@ -676,6 +709,7 @@ impl HelmholtzFmmBuilder {
             degree_rule: DegreeRule::CALIBRATED,
             charges: ChargeKind::Complex,
             vectors: 1,
+            sources: SourceType::Charges,
             gradients: false,
             threads: 1,
             domain: None,
@@ -687,6 +721,7 @@ impl HelmholtzFmmBuilder {
             dense_node_budget: DEFAULT_DENSE_NODE_BUDGET,
             node_tables: NodeTables::Auto,
             multipole_routing: MultipoleRouting::default(),
+            top_bytes: TopBytes::default(),
             work_cut: false,
             cost_model: None,
             m2l_mul_add: None,
@@ -733,9 +768,21 @@ impl HelmholtzFmmBuilder {
         }
     }
 
-    /// Real or complex charges (CONVENTIONS §3.15's real-charge flag; default complex).
+    /// Real or complex charges (CONVENTIONS §3.15's real-charge flag; default complex), and
+    /// with dipoles ([`sources`](Self::sources)) real or complex moments: the flag is the
+    /// strengths', moments' and charges' alike (§3.15, "Storage").
     pub fn charges(mut self, charges: ChargeKind) -> Self {
         self.charges = charges;
+        self
+    }
+
+    /// The sources of every evaluation (Helmholtz CH9.0b1; [module
+    /// documentation](self#dipoles)): charges (the default), point dipoles, or a charge and a
+    /// dipole at every source point, as Laplace's [`FmmBuilder::sources`](crate::fmm::FmmBuilder::sources).
+    /// With dipoles [`HelmholtzFmm::evaluate_sources`] takes the strengths, one set: with more
+    /// than one vector [`build`](Self::build) returns `SettingsError::SourcesWithVectors`.
+    pub fn sources(mut self, sources: SourceType) -> Self {
+        self.sources = sources;
         self
     }
 
@@ -860,6 +907,21 @@ impl HelmholtzFmmBuilder {
     /// fails the build on every rank (the exchange's `FanOut` error).
     pub fn multipole_routing(mut self, routing: MultipoleRouting) -> Self {
         self.multipole_routing = routing;
+        self
+    }
+
+    /// The byte cap of the replicated top (Helmholtz CH8.1b; proposal §6.6, amended at CH8.1a;
+    /// `tetraleaf_plan::exchange::TopExchange`): by default [`TopBytes::PerNode`] with
+    /// [`TOP_NODE_BYTES`], 1 GiB of all-gather buffers per node, each rank's buffer at most that
+    /// over the largest number of ranks on one node ([`HelmholtzFmm::ranks_per_node`], the
+    /// divisor of the tables' budgets), with the box cap [`TOP_MAX_BOXES`]; the most-read boxes
+    /// first, the rest sent to their readers by the multipole exchange.
+    /// [`TopBytes::Unbounded`] keeps the box cap alone, as before CH8.1b and as Laplace's. Only
+    /// the route of each multipole changes: the output is the same bit for bit, and on P ranks
+    /// the one-rank FMM's ([`HelmholtzFmm::top_cap`] gives the cap as built,
+    /// [`HelmholtzFmm::level_memory`] R's boxes). Every rank must pass the same cap.
+    pub fn top_bytes(mut self, bytes: TopBytes) -> Self {
+        self.top_bytes = bytes;
         self
     }
 
@@ -1405,6 +1467,11 @@ impl HelmholtzFmmBuilder {
             Some(SettingsError::ZeroThreads)
         } else if self.vectors == 0 {
             Some(SettingsError::ZeroVectors)
+        } else if self.vectors > 1 && self.sources != SourceType::Charges {
+            Some(SettingsError::SourcesWithVectors {
+                sources: self.sources,
+                vectors: self.vectors,
+            })
         } else if let Err(error) = self.p2p.resolve() {
             Some(SettingsError::P2pIsaUnavailable { isa: error.isa })
         } else {
@@ -1507,7 +1574,8 @@ impl HelmholtzFmmBuilder {
         // `pipeline::cut_plan`): the points per leaf counted where they are, the degrees and the
         // M2L's agreed settings, the near rules' prices, and the plan, once, on the octree's
         // index (Helmholtz CH4.0d1b, CH4.0d2).
-        let densities = Densities::new(self.k.kind(), self.charges, self.vectors);
+        let densities =
+            Densities::new(self.k.kind(), self.charges, self.vectors).with_sources(self.sources);
         let mut counts = PointCounts::new((&keys, sources.len()));
         let mut planner = HelmholtzPlan::<T> {
             builder: self,
@@ -1605,14 +1673,20 @@ impl HelmholtzFmmBuilder {
         let calls = Timed::new(calls, KindTiming::Synchronous, false);
         // The multipole exchange routed by node (Helmholtz CHA.7b): the node of step 1's
         // `split_shared`, as Laplace's.
-        let mut evaluator = Evaluator::with_routing(
+        // The replicated top's byte cap per rank (Helmholtz CH8.1b): the node's bytes over the
+        // largest number of ranks on one node, the same on every rank.
+        let options = ExchangeOptions {
+            routing: self.multipole_routing,
+            node: agreed.node_id,
+            top_cap: self.top_bytes.cap(agreed.ranks_per_node),
+        };
+        let mut evaluator = Evaluator::with_options(
             after.plan,
             comm,
             calls,
             &points.source_leaves.counts,
             &points.target_leaves.counts,
-            self.multipole_routing,
-            agreed.node_id,
+            options,
         )
         .map_err(FmmError::Evaluator)?;
         timings.evaluator = lap(&mut clock);
@@ -1622,7 +1696,7 @@ impl HelmholtzFmmBuilder {
         drop(owned);
         timings.load = lap(&mut clock);
 
-        let strengths = densities.columns();
+        let strengths = densities.strengths();
         Ok(HelmholtzFmm {
             octree: tree.octree,
             evaluator,
@@ -1670,6 +1744,40 @@ fn lap(clock: &mut Instant) -> Duration {
     let elapsed = now - *clock;
     *clock = now;
     elapsed
+}
+
+/// The byte cap of the replicated top's all-gather buffers per node, by default (Helmholtz CH8.1b;
+/// CH8.1a's question 1, signed off 2026-12-12): 1 GiB.
+pub const TOP_NODE_BYTES: usize = 1 << 30;
+
+/// The byte cap of the replicated top ([`HelmholtzFmmBuilder::top_bytes`]; Helmholtz CH8.1b).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TopBytes {
+    /// At most this many bytes of all-gather buffers per node: each rank's gathered buffer at
+    /// most the bytes over the largest number of ranks on one node.
+    PerNode(usize),
+    /// No byte cap: the box cap [`TOP_MAX_BOXES`] alone, the top before CH8.1b.
+    Unbounded,
+}
+
+impl Default for TopBytes {
+    /// [`TopBytes::PerNode`] with [`TOP_NODE_BYTES`].
+    fn default() -> Self {
+        Self::PerNode(TOP_NODE_BYTES)
+    }
+}
+
+impl TopBytes {
+    /// The cap per rank with `ranks_per_node` ranks on the fullest node (at least one).
+    pub fn cap(self, ranks_per_node: usize) -> TopCap {
+        TopCap {
+            boxes: TOP_MAX_BOXES,
+            bytes: match self {
+                Self::PerNode(bytes) => Some(bytes / ranks_per_node.max(1)),
+                Self::Unbounded => None,
+            },
+        }
+    }
 }
 
 /// What a rank holds of one level's expansions and of the replicated top, in values of `T`
@@ -1868,7 +1976,7 @@ where
     /// The caller's columns packed point-major (c m per source) for the forward move, when
     /// there is more than one column; allocated by the first evaluation that needs it.
     packed: Vec<T>,
-    /// The strengths of the owned sources in leaf order, c m per source.
+    /// The strengths of the owned sources in leaf order, [`Densities::strengths`] per source.
     charges: Vec<T>,
     /// The output pass's values, o per owned target in leaf order.
     received_output: Vec<T>,
@@ -1939,7 +2047,8 @@ where
     /// # Errors
     ///
     /// [`HelmholtzFmmError::Charges`] on a rank whose charges do not fit the build
-    /// ([`Densities::check_charges`]), [`HelmholtzFmmError::OtherRank`] on the others;
+    /// ([`Densities::check_charges`]; on an FMM built for dipoles, [`DensityError::SourceType`]
+    /// on every rank), [`HelmholtzFmmError::OtherRank`] on the others;
     /// nothing is evaluated.
     pub fn evaluate(&mut self, charges: &[Charges<'_, T>]) -> Result<Output<T>, HelmholtzFmmError> {
         let mut output = Output::new(&self.densities, 0, self.gradients);
@@ -1964,11 +2073,101 @@ where
         charges: &[Charges<'_, T>],
         output: &mut Output<T>,
     ) -> Result<(), HelmholtzFmmError> {
+        let local = if self.densities.sources() == SourceType::Charges {
+            self.densities
+                .check_charges(charges, self.points.sources.nsent())
+                .map_err(HelmholtzFmmError::from)
+        } else {
+            Err(DensityError::SourceType {
+                expected: self.densities.sources(),
+                actual: Some(SourceType::Charges),
+            }
+            .into())
+        };
+        agree(self.evaluator.comm(), local)?;
+        self.evaluate_charges(charges, output);
+        Ok(())
+    }
+
+    /// Evaluates the potentials, and the gradients if built with them, of the sources `sources`
+    /// at every target of this rank (Helmholtz CH9.0b1; [module documentation](self#dipoles)):
+    /// one charge vector, the dipole moments or both, as [`HelmholtzFmmBuilder::sources`] fixed at
+    /// build, of the build's [`ChargeKind`], each in the caller's source order on this rank. For
+    /// an FMM built for charges, `HelmholtzSources::charges(c)` gives
+    /// [`evaluate`](Self::evaluate)`(&[c])` bit for bit. Allocates the output:
+    /// [`evaluate_sources_into`](Self::evaluate_sources_into) a fresh [`Output`], with the same
+    /// bits.
+    ///
+    /// # Collective operation
+    ///
+    /// As [`evaluate`](Self::evaluate).
+    ///
+    /// # Errors
+    ///
+    /// [`HelmholtzFmmError::Charges`] on a rank whose `sources` do not fit the build
+    /// ([`Densities::check_sources`]: another source type, kind or length),
+    /// [`HelmholtzFmmError::OtherRank`] on the others; nothing is evaluated.
+    pub fn evaluate_sources(
+        &mut self,
+        sources: &HelmholtzSources<'_, T>,
+    ) -> Result<Output<T>, HelmholtzFmmError> {
+        let mut output = Output::new(&self.densities, 0, self.gradients);
+        self.evaluate_sources_into(sources, &mut output)?;
+        Ok(output)
+    }
+
+    /// [`evaluate_sources`](Self::evaluate_sources) into `output`, whose buffers are reused as
+    /// [`evaluate_into`](Self::evaluate_into) reuses them: the same bits.
+    ///
+    /// # Collective operation
+    ///
+    /// As [`evaluate`](Self::evaluate).
+    ///
+    /// # Errors
+    ///
+    /// As [`evaluate_sources`](Self::evaluate_sources).
+    pub fn evaluate_sources_into(
+        &mut self,
+        sources: &HelmholtzSources<'_, T>,
+        output: &mut Output<T>,
+    ) -> Result<(), HelmholtzFmmError> {
         let local = self
             .densities
-            .check_charges(charges, self.points.sources.nsent())
+            .check_sources(sources, self.points.sources.nsent())
             .map_err(HelmholtzFmmError::from);
         agree(self.evaluator.comm(), local)?;
+        if self.densities.sources() == SourceType::Charges {
+            let charges = sources.charges.expect("checked: charges");
+            self.evaluate_charges(&[charges], output);
+            return Ok(());
+        }
+        // The w strengths per source packed point-major, moved to the ranks that own their
+        // sources, in leaf order, and laid into the chunks with the moments in their leaf's
+        // units.
+        let mut packed = std::mem::take(&mut self.packed);
+        self.densities.pack_sources(sources, &mut packed);
+        let w = self.densities.strengths();
+        self.points
+            .sources
+            .forward_into(&packed, w, &mut self.charges);
+        self.packed = packed;
+        let mut chunks = self.evaluator.local_sources_mut();
+        for (j, chunk) in chunks.chunks_mut().enumerate() {
+            let points = self.points.source_leaves.range(j);
+            let n = points.len();
+            self.densities.write_leaf_sources(
+                &mut chunk[3 * n..],
+                &self.charges[w * points.start..w * points.end],
+                self.points.radii[j],
+            );
+        }
+        self.evaluate_loaded(output);
+        Ok(())
+    }
+
+    /// [`evaluate_into`](Self::evaluate_into) after its check: the charge columns moved, loaded
+    /// and evaluated.
+    fn evaluate_charges(&mut self, charges: &[Charges<'_, T>], output: &mut Output<T>) {
         let pool = self.pool.as_deref();
 
         // The c m columns, Re q then Im q per complex vector, packed point-major and moved
@@ -1996,7 +2195,13 @@ where
             (w, None),
             pool,
         );
+        self.evaluate_loaded(output);
+    }
 
+    /// The evaluation once the source chunks hold the strengths: the evaluator's stages, the
+    /// output pass, the backward move and the output's planes.
+    fn evaluate_loaded(&mut self, output: &mut Output<T>) {
+        let pool = self.pool.as_deref();
         // The level calls' times of this evaluation alone (Helmholtz CHA.7c).
         self.evaluator.operator_mut().kinds.begin();
         self.evaluator.evaluate();
@@ -2026,7 +2231,6 @@ where
         }
         let buffers = (&mut output.potential, &mut output.gradient);
         unpack_output_many(&self.returned_output, (self.gradients, o), pool, buffers);
-        Ok(())
     }
 
     /// The output of the last evaluation by the output pass of
@@ -2148,6 +2352,19 @@ where
     /// ([`HelmholtzFmmBuilder::multipole_routing`]; Helmholtz CHA.7b).
     pub fn multipole_routing(&self) -> MultipoleRouting {
         self.evaluator.multipole_exchange().routing()
+    }
+
+    /// The replicated top's cap as built ([`HelmholtzFmmBuilder::top_bytes`]; Helmholtz CH8.1b):
+    /// under [`TopBytes::PerNode`] the node's bytes over [`ranks_per_node`](Self::ranks_per_node)
+    /// per rank, the same on every rank.
+    pub fn top_cap(&self) -> TopCap {
+        self.evaluator.top_exchange().cap()
+    }
+
+    /// The readers' threshold of the replicated top as built (Helmholtz CH8.1b): R holds the
+    /// top-tree boxes that at least this many other ranks read, the same on every rank.
+    pub fn top_threshold(&self) -> usize {
+        self.evaluator.top_exchange().threshold()
     }
 
     /// Whether the build cut the blocks again by their modelled work

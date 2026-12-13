@@ -170,6 +170,10 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
   them panics.
 - The kind of k (real, complex, Yukawa) is read per level call or leaf body, never in an inner loop
   (D4).
+- Dipoles (CH9.0b1): P2M, P2L and P2P add the charges' terms first and then the dipoles', and the
+  charges' part of a chunk is a one-vector charge chunk's; with `SourceType::Charges` (the default)
+  `evaluate_sources(HelmholtzSources::charges(c))` is `evaluate(&[c])` bit for bit, and a charge
+  path's output keeps its bits.
 - The approximate M2Ls (the exponential M2L, the diagonal form) are f64 only (f32 for the form at
   ε ≥ 10⁻⁴, D3), and their FMM errors stay within `PLANE_WAVE_RATIO` and `DIAGONAL_RATIO` (1.1) of
   Rotation's. A converted near pair (V, W, X) is exact: within `NEAR_ERROR_BOUND` of the rules off.
@@ -241,6 +245,8 @@ module docs `helmholtz::operator` unless named):
   `the_planned_level_work_is_the_level_work_run`.
 - The multipole exchange routed by node (CHA.7b; `HelmholtzFmmBuilder::multipole_routing`, Laplace's tree and
   node, `exchange_traffic` one function with `Fmm`'s): `helmholtz::fmm`, "Build"; `check_routing`.
+- The replicated top's byte cap (CH8.1b; `HelmholtzFmmBuilder::top_bytes`, `TopBytes`, default 1 GiB per node over
+  `ranks_per_node`; `HelmholtzFmm::top_cap`, `top_threshold`; only routes change, never a bit): `check_top_cap`.
 - Dense, Classes, Batched (CH3.2a–c): "M2L"; `tests/helmholtz/dense.rs`, `check_tables`.
 - Auto, its crossover and sparse-level term (CH3.2d, CH4.0): "M2L"; `check_auto`, `check_batched_term`.
 - Exponential M2L, chunks, timings, reach, split, Auto's waves, raised degrees (CH6.1d, CH6.1e,
@@ -282,6 +288,9 @@ module docs `helmholtz::operator` unless named):
 - Pruning and the regimes D, L, H (CH2.3a, CH2.3c; complex k CH5.1a): "Pruning"; `helmholtz::pruning`;
   `tests/helmholtz/pruning.rs`, `check_pruning` (`helmholtz_common/checks.rs`: Yukawa's and complex k's),
   `check_complex_pruning_default`.
+- Dipoles (CH9.0b1; `HelmholtzFmmBuilder::sources`, `HelmholtzFmm::evaluate_sources`, the reference's dipole
+  operators in P2M, P2L and P2P after the charges'): `helmholtz::fmm`, `densities`, `operator`, "Dipoles";
+  `tests/helmholtz/densities.rs`' `dipole_*`, `helmholtz_common/dipoles.rs` (run by `helmholtz_fmm.rs`).
 - f64 range (CH2.3b): `tests/helmholtz/range.rs`, `check_errors`. The diagonal form under strong damping
   (CH5.5; the bound and transfer series in `tetraleaf_ref::helmholtz::diagonal`): `the_rule_at_strong_damping`,
   `check_diagonal_range` (`helmholtz_m2l`).
@@ -369,7 +378,7 @@ and runs unchanged. Requirements 3–9 of docs/phase4/README.md; design docs/des
   with Metal and CUDA the pool serves host-fallback kinds, the charge load and the host output pass.
 - Every device test prints the backends it ran, and on several ranks the ranks. Metal tests are ignored
   and run by hand outside the sandbox (`tests/device_metal.rs`); CUDA tests are ignored, type-checked in
-  CI and run by hand on locust.
+  CI and run by hand on locust (or on dps31 for correctness only, via `tools/dps31/remote.sh`, never timings; Helmholtz CHA.17).
 
 ## Before finishing
 - `cargo clippy -p tetraleaf-exec --all-targets -- -D warnings` and
@@ -392,7 +401,8 @@ and runs unchanged. Requirements 3–9 of docs/phase4/README.md; design docs/des
     kind on the device, `device_tune.rs`'s scenarios, the whole output on the C3.2 tree);
   - by hand on the development Mac, outside the sandbox (build the tests sandboxed first):
     `RUST_MIN_STACK=8388608 cargo test -p tetraleaf-exec --features metal --release -- --ignored`;
-  - on locust (after `tools/gh200/sync.sh`, each as `tools/gh200/remote.sh '<command>'`):
+  - on locust (after `tools/gh200/sync.sh`, each as `tools/gh200/remote.sh '<command>'`), or on dps31
+    for correctness only (never timings; `tools/dps31/sync.sh`, `tools/dps31/remote.sh`):
     `cargo clippy -p tetraleaf-exec --all-targets --features cpu,cuda -- -D warnings`,
     `RUST_MIN_STACK=8388608 cargo test -p tetraleaf-exec --features cuda --release`, and the same with
     `-- --ignored`.

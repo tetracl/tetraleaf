@@ -109,7 +109,7 @@
 //!
 //! | Call | Collectives, in order |
 //! | --- | --- |
-//! | [`Evaluator::new`] | all-reduce (validity); [`SourceExchange::new`]; [`ReductionExchange::new`]; [`TopExchange::new`]; [`MultipoleExchange::new`] |
+//! | [`Evaluator::new`], [`with_options`](Evaluator::with_options) | all-reduce (validity); [`SourceExchange::new`]; [`ReductionExchange::new`]; [`TopExchange::with_cap`] (under `new` the default cap, [`TopExchange::new`]'s); [`MultipoleExchange::new`] |
 //! | [`exchange_sources`](Evaluator::exchange_sources) | one neighbour all-to-all |
 //! | [`upward_global`](Evaluator::upward_global) | one neighbour all-to-all per reduction level, deepest first; one all-gather-v |
 //! | [`exchange_multipoles`](Evaluator::exchange_multipoles) | per level, in level order: one neighbour all-to-all (`MultipoleRouting::Direct`), or point-to-point messages, forwards posted as their copies arrive (the forwarding tree, the default; Phase 5S T8s) |
@@ -179,7 +179,7 @@ use tetraleaf_octree::constants::DEEPEST_LEVEL;
 
 use super::exchange::{
     ExchangeError, ExchangeTimes, MultipoleExchange, MultipoleRouting, ReductionExchange,
-    SourceExchange, TopExchange,
+    SourceExchange, TopCap, TopExchange,
 };
 use super::operator::{FmmOperator, HostData, L2l, L2p, M2l, M2m, M2p, P2l, P2m, P2p, UpwardPass};
 use super::plan::Plan;
@@ -595,6 +595,31 @@ pub(crate) fn validate<Op: FmmOperator>(
     Ok(())
 }
 
+/// How [`Evaluator::with_options`] builds the exchanges: the multipole exchange's routing
+/// and this rank's node (as [`Evaluator::with_routing`]), and the replicated top's cap
+/// (Helmholtz CH8.1b).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ExchangeOptions {
+    /// How the multipole exchange moves each multipole to its readers.
+    pub routing: MultipoleRouting,
+    /// This rank's node for the forwarding tree: ranks with the same `node` share a node.
+    pub node: usize,
+    /// The replicated top's cap.
+    pub top_cap: TopCap,
+}
+
+impl ExchangeOptions {
+    /// The options of [`Evaluator::new`] for the rank `rank`: the default routing, the rank
+    /// a node of its own, and the default cap.
+    pub fn default_for(rank: usize) -> Self {
+        Self {
+            routing: MultipoleRouting::default(),
+            node: rank,
+            top_cap: TopCap::default(),
+        }
+    }
+}
+
 /// Distributed evaluation of an FMM with the batched operators `Op` on a [`Plan`].
 ///
 /// See the [module documentation](self) for the pass order, the accumulation order and
@@ -682,6 +707,38 @@ impl<'p, C: CommunicatorCollectives, Op: FmmOperator, P: Borrow<Plan>> Evaluator
         routing: MultipoleRouting,
         node: usize,
     ) -> Result<Self, EvaluatorError> {
+        let options = ExchangeOptions {
+            routing,
+            node,
+            top_cap: TopCap::default(),
+        };
+        Self::with_options(plan, comm, operator, source_counts, target_counts, options)
+    }
+
+    /// [`new`](Self::new) with the exchanges' `options`: the multipole exchange's routing
+    /// and this rank's node, as [`with_routing`](Self::with_routing), and the replicated
+    /// top's cap ([`TopExchange::with_cap`]; Helmholtz CH8.1b). Under
+    /// [`ExchangeOptions::default_for`] this is [`new`](Self::new).
+    ///
+    /// # Collective operation
+    /// As [`new`](Self::new).
+    ///
+    /// # Errors
+    /// As [`with_routing`](Self::with_routing), and on every rank if the ranks pass
+    /// different caps.
+    pub fn with_options(
+        plan: P,
+        comm: &'p C,
+        operator: Op,
+        source_counts: &[usize],
+        target_counts: &[usize],
+        options: ExchangeOptions,
+    ) -> Result<Self, EvaluatorError> {
+        let ExchangeOptions {
+            routing,
+            node,
+            top_cap,
+        } = options;
         let planned: &Plan = plan.borrow();
         let local = validate(planned, &operator, source_counts, target_counts);
         let mut valid = false;
@@ -697,8 +754,14 @@ impl<'p, C: CommunicatorCollectives, Op: FmmOperator, P: Borrow<Plan>> Evaluator
                 .map_err(EvaluatorError::Exchange)?;
         let reduction_exchange = ReductionExchange::new(planned, comm, &multipole_sizes)
             .map_err(EvaluatorError::Exchange)?;
-        let top_exchange = TopExchange::new(planned, comm, &multipole_sizes, &reduction_exchange)
-            .map_err(EvaluatorError::Exchange)?;
+        let top_exchange = TopExchange::with_cap(
+            planned,
+            comm,
+            &multipole_sizes,
+            &reduction_exchange,
+            top_cap,
+        )
+        .map_err(EvaluatorError::Exchange)?;
         let multipole_exchange = MultipoleExchange::new(
             planned,
             comm,

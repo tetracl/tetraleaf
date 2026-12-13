@@ -75,8 +75,8 @@ added, in the task record that added it and in its report under `results/` (Lapl
 - New `Row` fields, table columns and summary keys go after the existing ones, which keep their order and
   meaning, so that the earlier reports' scripts read old and new outputs alike. `helmholtz_calibrate`'s
   `point:` lines stay readable by `fit` and `refit` in every earlier form.
-- The oracle is `tetraleaf_ref::helmholtz::p2p::direct_sum` in f64, which leaves out 1/(4π): `Oracle`
-  applies it. Yukawa runs as `--kd 0 --kim κ` (k = iκ) on any workload; W1 and W2,
+- The oracle is `tetraleaf_ref::helmholtz::p2p::direct_sum` in f64 (with `direct_sum_dipoles` where the
+  sources have dipoles, Helmholtz CH9.0b2), which leaves out 1/(4π): `Oracle` applies it. Yukawa runs as `--kd 0 --kim κ` (k = iκ) on any workload; W1 and W2,
   whose N comes from the wavelength, take a fixed N there (`w1:<n>`, `w2:<n>[x<r>]`). Workload names are parsed in one place,
   `Workload::from_name`.
 - `Row::memory` (Linux only; `None` on macOS) is the resident growth over the build and evaluations after
@@ -149,7 +149,9 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`, reports `results/helmholtz-<i
   level and kind of every rank and its per-run fit (CHA.7d1; `Row::rank_work`, `Row::work_fit`, `--work`), the
   cost model with fixed constants (CHA.7d2; `Row::work_costs`, `Row::work_model`, net of the diagonal form's
   barriers; "Work model per rank"): `check_work`. The work-weighted cut (CHA.7e2; `Case::work_cut`,
-  `--work-cut`, `Row::cut`, the build part "cut"): `tools/helmholtz/cha-7e2-runs.sh`.
+  `--work-cut`, `Row::cut`, the build part "cut"): `tools/helmholtz/cha-7e2-runs.sh`. The replicated top and the
+  stores per level (CH8.1a; `Row::rank_memory`, `--top`) and the top's byte cap (CH8.1b; `Case::top_bytes`,
+  `--top-bytes`, `Row::top`, `RankMemory::messages`): `check_top`.
 - Degree calibration (CH3.3, CH4.3c2, CH4.3c3, CH2.3d1, CH2.3d2): `helmholtz_calibration`;
   `helmholtz_calibrate` (`fit`, `refit`); `check_calibration_scan`, `check_yukawa_rule`.
 - FMM3D comparison (CH3.6, CH6.2d, CH4.4a, CH4.5, CH2.5, CH5.3): `helmholtz_fmm3d`; `helmholtz_fmm3d`
@@ -167,6 +169,9 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`, reports `results/helmholtz-<i
   but `helmholtz_rcr_pair` check their fast paths against the reference before timing.
 - The φ step's rustfft (CH4.6a2): feature `rustfft`, passed to tetraleaf-exec; `check_rustfft` (with the
   feature), `check_phi_steps`.
+- Dipoles (CH9.0b2; `results/helmholtz-ch9-0b2.md`): `Case::sources`, `Case::moments`, the oracle's
+  `direct_sum_dipoles`; `--sources`, `--moments` in `helmholtz_accuracy` and `helmholtz_fmm3d` (the driver's
+  `NDFMMHD1`, `tools/fmm3d/run.sh`'s `H_SOURCES`); `check_dipoles`.
 
 ## Tests
 - Building this crate, and so `cargo test -p tetraleaf-validate`, needs MPI. One MPI-initialising test
@@ -180,7 +185,7 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`, reports `results/helmholtz-<i
   `run-tests-mpi` runs no executable of this crate. `fmm_accuracy` and `scaling` pass at 1 and 2 ranks,
   by hand under an external timeout.
 - `tests/helmholtz_accuracy.rs` is the largest (one `#[test]`; about 16 s at opt-level 1 at CH4.4a,
-  385 s at opt-level 0 on the M6 at CH2.2b3b, 757 s at CHA.7d1, `main`'s the same): a new check takes a small case (W1 at about 3,000
+  385 s at opt-level 0 on the M6 at CH2.2b3b, 757 s at CHA.7d1, `main`'s the same; 807 s at CH9.0b2 with `check_dipoles`, 67 s at opt-level 1): a new check takes a small case (W1 at about 3,000
   points), and its task record notes the cost.
 - A test that asserts a plan or the levels names the near-rule costs (`Case::v_costs`, `wx_costs`): the
   machine class's differ between x86 and NEON.
@@ -205,7 +210,7 @@ validates; criterion, rand, plotting) needs a note in the PR.
 
 ## Test oracle
 - `tetraleaf_ref::p2p::direct_sum` (with `direct_sum_dipoles`) for every Laplace accuracy figure;
-  `tetraleaf_ref::helmholtz::p2p::direct_sum` in f64 for every Helmholtz one.
+  `tetraleaf_ref::helmholtz::p2p::direct_sum` (with `direct_sum_dipoles`) in f64 for every Helmholtz one.
 - Hand-made examples for the metrics.
 - For determinism, the rank-invariant checksum (`helmholtz_accuracy::checksum`) across thread and rank
   counts, and the one-rank reference (`scaling`); for `helmholtz_boxes`, `helmholtz_fmm3d`'s crosscheck.

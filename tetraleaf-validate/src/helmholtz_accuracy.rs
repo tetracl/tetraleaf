@@ -14,6 +14,15 @@
 //! - **Charges.** §9.1: per vector, parts uniform in [−1, 1), drawn from the generator of
 //!   `seed + 1 + v`, Re q at every point, then Im q (complex charges only). Or a smooth
 //!   density ([`Case::density`], Helmholtz CH4.0b): the trace of a plane wave or a constant.
+//! - **Dipoles** (Helmholtz CH9.0b2; CONVENTIONS §3.15, "Dipole sources"). [`Case::sources`]
+//!   (`HelmholtzFmmBuilder::sources`; charges by default, the library's) and [`Case::moments`]:
+//!   random moments, each component of Re d at every point and then of Im d (complex moments
+//!   only) uniform in [−1, 1) from the generator of `seed + DIPOLE_SEED_OFFSET`, or the normal
+//!   moments d_j = μ_j r̂_j of a double layer, μ_j charge vector 0's value at the point (so
+//!   [`Case::density`] applies) and r̂_j the unit vector from [`DOMAIN`]'s centre (W1's sphere's
+//!   normal). The kind of the moments is [`Case::charges`]'s, the charge vectors are drawn as
+//!   for charges alone, and the oracle adds `direct_sum_dipoles` to the charges' sum. Dipoles
+//!   take one vector (the library refuses more at the build).
 //! - **Errors.** §9.1's norms over the sampled targets: the relative ℓ2 error of the
 //!   complex potential, ‖φ − φ_ref‖₂ / ‖φ_ref‖₂, and the same over the 3-vector gradient
 //!   field, per vector and over all vectors together (the sums of squares added), reduced
@@ -102,18 +111,19 @@ use tetraleaf_exec::fmm::OperatorKind;
 use tetraleaf_exec::geometry::{Domain, radius};
 use tetraleaf_exec::helmholtz::{
     ChargeKind, Charges, DEFAULT_DENSE_BUDGET, DEFAULT_DIAGONAL_BUILD, DampingFactor, DegreeRule,
-    Degrees, DiagonalCosts, DiagonalCounts, DiagonalTimes, DiagonalTolerance, HelmholtzDiagonal,
-    HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzFmmError, HelmholtzM2l, HelmholtzPhiStep,
-    LevelCosts, LevelMemory, LevelShape, M2lOverride, NodeTables, Output, PlaneWaveCounts,
-    PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit, PlaneWaveTimes, Pruning, RcrSplit, Regime,
-    TableStores, TransferBuild, VAfterPlan, VCosts, VNear, VRaisedPrice, Wavenumber, WxCosts,
-    WxNear, YukawaVPrice, YukawaWaveChoice, diagonal_rule_classes, helmholtz_costs,
+    Degrees, DiagonalCosts, DiagonalCounts, DiagonalTimes, DiagonalTolerance, Dipoles,
+    HelmholtzDiagonal, HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzFmmError, HelmholtzM2l,
+    HelmholtzPhiStep, HelmholtzSources, LevelCosts, LevelMemory, LevelShape, M2lOverride,
+    NodeTables, Output, PlaneWaveCounts, PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit,
+    PlaneWaveTimes, Pruning, RcrSplit, Regime, SourceType, TableStores, TopBytes, TopCap,
+    TransferBuild, VAfterPlan, VCosts, VNear, VRaisedPrice, Wavenumber, WxCosts, WxNear,
+    YukawaVPrice, YukawaWaveChoice, diagonal_rule_classes, helmholtz_costs,
 };
 use tetraleaf_exec::operator::{Isa, M2L_BLOCK_TARGETS, MulAdd, P2pChoice};
 use tetraleaf_math::Complex;
 use tetraleaf_octree::PhysicalBox;
 use tetraleaf_ref::helmholtz::diagonal::azimuth_count;
-use tetraleaf_ref::helmholtz::p2p::direct_sum;
+use tetraleaf_ref::helmholtz::p2p::{direct_sum, direct_sum_dipoles};
 use tetraleaf_tables::helmholtz::diagonal::{
     Conversions, Signatures, scratch_shape, scratch_shape_without_tables,
 };
@@ -122,7 +132,7 @@ use tetraleaf_tables::helmholtz::plane_wave::merge::plane_wave_degree;
 use tetraleaf_tables::helmholtz::store::TableBuild;
 
 use crate::SplitMix64;
-use crate::helmholtz_workloads::{SEED, Workload};
+use crate::helmholtz_workloads::{DOMAIN, SEED, Workload};
 use crate::node_memory::{NodeMemory, NodeMemorySampler, shared_mappings_now};
 use crate::points;
 
@@ -147,6 +157,13 @@ pub struct Case {
     pub density: Density,
     /// The number of charge vectors.
     pub vectors: usize,
+    /// The sources (`HelmholtzFmmBuilder::sources`, Helmholtz CH9.0b2; [`SourceType::Charges`] in
+    /// [`Case::new`] and [`Case::defaults`], the library's): charges, dipoles or both, with one
+    /// vector where there are dipoles.
+    pub sources: SourceType,
+    /// The dipole moments where [`Case::sources`] has them (Helmholtz CH9.0b2; [`Moments::Random`]
+    /// in both constructors).
+    pub moments: Moments,
     /// Whether the FMM computes gradients (and the errors include ∇φ).
     pub gradients: bool,
     /// The number of sampled targets (at most N).
@@ -305,6 +322,10 @@ pub struct Case {
     /// (`HelmholtzFmmBuilder::work_cut`; Helmholtz CHA.7e2): off in both constructors (the
     /// library's default).
     pub work_cut: bool,
+    /// The replicated top's byte cap (`HelmholtzFmmBuilder::top_bytes`; Helmholtz CH8.1b):
+    /// [`TopBytes::Unbounded`] in [`Case::new`] (the top before CH8.1b), `None` (the library's,
+    /// 1 GiB per node) in [`Case::defaults`].
+    pub top_bytes: Option<TopBytes>,
     /// The bytes per node of the diagonal form's scratch (`HelmholtzFmmBuilder::diagonal_budget`;
     /// `None` the library's `DEFAULT_SIGNATURE_NODE_BUDGET`, in both constructors; Helmholtz
     /// CH8.0c1).
@@ -359,6 +380,8 @@ impl Case {
             charges: ChargeKind::Complex,
             density: Density::Random,
             vectors: 1,
+            sources: SourceType::Charges,
+            moments: Moments::Random,
             gradients: true,
             samples: 1000,
             seed: SEED,
@@ -404,6 +427,7 @@ impl Case {
             dense_node_budget: None,
             node_tables: NodeTables::PerRank,
             work_cut: false,
+            top_bytes: Some(TopBytes::Unbounded),
             diagonal_budget: None,
             signatures_per_rank: false,
             diagonal_tables_by_leader: false,
@@ -429,6 +453,7 @@ impl Case {
             near_wx: WxNear::CostModel,
             pruning: None,
             node_tables: NodeTables::Auto,
+            top_bytes: None,
             ..Self::new(workload, k, degrees)
         }
     }
@@ -468,6 +493,37 @@ impl Density {
 /// The direction d of [`Density::PlaneWave`], a unit vector off the axes and the diagonals.
 pub const PLANE_WAVE_DIRECTION: [f64; 3] = [0.36, 0.48, 0.8];
 
+/// The dipole moments of a [`Case`] with dipoles (Helmholtz CH9.0b2; module documentation).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Moments {
+    /// Each component of Re d, and of Im d for complex moments, uniform in [−1, 1).
+    Random,
+    /// d_j = μ_j r̂_j: a double layer of density μ (charge vector 0's values, by
+    /// [`Case::density`]) along the unit vector r̂_j from [`DOMAIN`]'s centre to point j.
+    Normal,
+}
+
+impl Moments {
+    /// A short name: `random`, `normal`.
+    pub fn name(&self) -> &'static str {
+        match self {
+            Moments::Random => "random",
+            Moments::Normal => "normal",
+        }
+    }
+
+    /// The moments of a [`name`](Self::name).
+    pub fn from_name(name: &str) -> Option<Self> {
+        [Moments::Random, Moments::Normal]
+            .into_iter()
+            .find(|m| m.name() == name)
+    }
+}
+
+/// The offset of the random moments' generator from the case's seed (Helmholtz CH9.0b2): far from
+/// the charge vectors' `seed + 1 + v`.
+pub const DIPOLE_SEED_OFFSET: u64 = 1 << 20;
+
 /// The points, sampled targets and charge vectors of a [`Case`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct Problem {
@@ -479,16 +535,24 @@ pub struct Problem {
     pub re: Vec<Vec<f64>>,
     /// Per vector, Im q at every point (empty vectors for real charges).
     pub im: Vec<Vec<f64>>,
+    /// The sources (Helmholtz CH9.0b2; [`Case::sources`]).
+    pub sources: SourceType,
+    /// Re d at every point (empty without dipoles).
+    pub dipole_re: Vec<[f64; 3]>,
+    /// Im d at every point (empty without dipoles or for real moments).
+    pub dipole_im: Vec<[f64; 3]>,
 }
 
 impl Problem {
     /// Draws the problem: the workload's points, the sample (a partial Fisher–Yates
     /// shuffle from the generator of `case.seed`, at most N targets) and charge vector v
-    /// from the generator of `case.seed + 1 + v`, or by [`Case::density`].
+    /// from the generator of `case.seed + 1 + v`, or by [`Case::density`]; with dipoles the
+    /// moments by [`Case::moments`] (module documentation), the rest unchanged.
     ///
     /// # Panics
     ///
-    /// For [`Density::PlaneWave`] with real charges.
+    /// For [`Density::PlaneWave`] with real charges, and for [`Moments::Normal`] with a point at
+    /// [`DOMAIN`]'s centre (r̂ undefined; W1's sphere has none).
     pub fn new(case: &Case) -> Self {
         let points = case.workload.points(case.k.0);
         let n = points.len();
@@ -527,11 +591,52 @@ impl Problem {
                 }
             }
         }
+        let (mut dipole_re, mut dipole_im) = (Vec::new(), Vec::new());
+        if case.sources.has_dipoles() {
+            let triples =
+                |values: Vec<f64>| -> Vec<[f64; 3]> { values.as_chunks::<3>().0.to_vec() };
+            match case.moments {
+                Moments::Random => {
+                    let mut rng = SplitMix64::new(case.seed + DIPOLE_SEED_OFFSET);
+                    dipole_re = triples(points::charges(&mut rng, 3 * n));
+                    if complex {
+                        dipole_im = triples(points::charges(&mut rng, 3 * n));
+                    }
+                }
+                Moments::Normal => {
+                    let centre: [f64; 3] =
+                        std::array::from_fn(|a| 0.5 * (DOMAIN[a] + DOMAIN[a + 3]));
+                    let unit = |x: &[f64; 3]| -> [f64; 3] {
+                        let r: [f64; 3] = std::array::from_fn(|a| x[a] - centre[a]);
+                        let length = (r[0] * r[0] + r[1] * r[1] + r[2] * r[2]).sqrt();
+                        assert!(
+                            length > 0.0,
+                            "normal moments need no point at the domain's centre"
+                        );
+                        r.map(|c| c / length)
+                    };
+                    let along = |mu: &[f64]| -> Vec<[f64; 3]> {
+                        points
+                            .iter()
+                            .zip(mu)
+                            .map(|(x, &m)| unit(x).map(|c| m * c))
+                            .collect()
+                    };
+                    dipole_re = along(&re[0]);
+                    if complex {
+                        dipole_im = along(&im[0]);
+                    }
+                }
+            }
+        }
         Self {
             points,
             sample: order,
             re,
             im,
+            sources: case.sources,
+            dipole_re,
+            dipole_im,
         }
     }
 
@@ -552,6 +657,18 @@ impl Problem {
         let (base, extra) = (n / size, n % size);
         let start = rank * base + rank.min(extra);
         start..start + base + usize::from(rank < extra)
+    }
+
+    /// The moments as complex numbers in f64 (Im d = 0 for real moments; empty without dipoles).
+    pub fn complex_dipoles(&self) -> Vec<[Complex<f64>; 3]> {
+        self.dipole_re
+            .iter()
+            .enumerate()
+            .map(|(i, re)| {
+                let im = self.dipole_im.get(i).copied().unwrap_or([0.0; 3]);
+                std::array::from_fn(|a| Complex::new(re[a], im[a]))
+            })
+            .collect()
     }
 
     /// Charge vector v as complex numbers in f64 (Im q = 0 for real charges).
@@ -578,7 +695,9 @@ pub struct Oracle {
 impl Oracle {
     /// The oracle of `problem` at k, at the sampled targets with positions `targets` in
     /// `problem.sample`, on `threads` threads (each a contiguous share of the targets, so
-    /// the values do not depend on the thread count). O(m N n_targets).
+    /// the values do not depend on the thread count). O(m N n_targets). With dipoles
+    /// (Helmholtz CH9.0b2) `direct_sum_dipoles` of the moments, added to the charges' sum where
+    /// the sources have charges too.
     pub fn of_samples(
         k: Complex<f64>,
         problem: &Problem,
@@ -592,6 +711,9 @@ impl Oracle {
             .collect();
         let chunk = points.len().div_ceil(threads.max(1)).max(1);
         let (mut potential, mut gradient) = (Vec::new(), Vec::new());
+        let dipoles = problem.complex_dipoles();
+        let (with_charges, with_dipoles) =
+            (problem.sources.has_charges(), problem.sources.has_dipoles());
         for v in 0..problem.re.len() {
             let charges = problem.complex_charges(v);
             let mut phi = vec![Complex::new(0.0, 0.0); points.len()];
@@ -600,9 +722,16 @@ impl Oracle {
             thread::scope(|scope| {
                 let mut grad_chunks = grad.chunks_mut(chunk);
                 for (x, phi) in points.chunks(chunk).zip(phi.chunks_mut(chunk)) {
-                    let grad = grad_chunks.next();
-                    let (sources, charges) = (&problem.points, &charges);
-                    scope.spawn(move || direct_sum(k, sources, charges, x, phi, grad));
+                    let mut grad = grad_chunks.next();
+                    let (sources, charges, dipoles) = (&problem.points, &charges, &dipoles);
+                    scope.spawn(move || {
+                        if with_charges {
+                            direct_sum(k, sources, charges, x, phi, grad.as_deref_mut());
+                        }
+                        if with_dipoles {
+                            direct_sum_dipoles(k, sources, dipoles, x, phi, grad);
+                        }
+                    });
                 }
             });
             // The direct sum leaves out 1/(4π); the FMM's output includes it (§3.15).
@@ -1268,6 +1397,11 @@ pub struct Row {
     /// Every rank's holdings per level, in rank order (Helmholtz CH8.1a; [`RankMemory`]): the
     /// replicated top, the stores and the exchanges' values received, for CH8.1b's byte cap.
     pub rank_memory: Vec<RankMemory>,
+    /// The replicated top's cap per rank as built and its readers' threshold (Helmholtz CH8.1b;
+    /// `HelmholtzFmm::top_cap`, `HelmholtzFmm::top_threshold`), the same on every rank.
+    pub top: (TopCap, usize),
+    /// The sources the FMM was built for and evaluated (Helmholtz CH9.0b2; [`Case::sources`]).
+    pub sources: SourceType,
 }
 
 /// One rank's holdings per level of a [`Row`] (Helmholtz CH8.1a): `HelmholtzFmm::level_memory`
@@ -1282,6 +1416,9 @@ pub struct RankMemory {
     /// Per level, the values the multipole exchange and the reduction receive per evaluation
     /// (`HelmholtzFmm::exchange_traffic`), in that order.
     pub received: Vec<[usize; 2]>,
+    /// Per level, the multipole exchange's messages sent and received per evaluation
+    /// (`HelmholtzFmm::exchange_traffic`; Helmholtz CH8.1b).
+    pub messages: Vec<[usize; 2]>,
 }
 
 impl RankMemory {
@@ -1864,6 +2001,7 @@ pub fn run_output<C: CommunicatorCollectives>(
     let start = Instant::now();
     let mut builder = HelmholtzFmmBuilder::new(k, case.degrees.clone())
         .charges(case.charges)
+        .sources(case.sources)
         .vectors(case.vectors)
         .gradients(case.gradients)
         .threads(threads)
@@ -1883,6 +2021,9 @@ pub fn run_output<C: CommunicatorCollectives>(
         .plane_wave_precision(case.plane_wave.clone());
     if let Some(bytes) = case.dense_node_budget {
         builder = builder.dense_node_budget(bytes);
+    }
+    if let Some(bytes) = case.top_bytes {
+        builder = builder.top_bytes(bytes);
     }
     if let Some(bytes) = case.diagonal_budget {
         builder = builder.diagonal_budget(bytes);
@@ -1992,6 +2133,17 @@ pub fn run_output<C: CommunicatorCollectives>(
             },
         })
         .collect();
+    // The rank's moments (Helmholtz CH9.0b2), with charge vector 0 where the sources have charges.
+    let sources = case.sources.has_dipoles().then(|| HelmholtzSources {
+        charges: case.sources.has_charges().then(|| charges[0]),
+        dipoles: Some(match case.charges {
+            ChargeKind::Real => Dipoles::Real(&problem.dipole_re[block.clone()]),
+            ChargeKind::Complex => Dipoles::Complex {
+                re: &problem.dipole_re[block.clone()],
+                im: &problem.dipole_im[block.clone()],
+            },
+        }),
+    });
     // The passes', RCR's and the diagonal form's counts and times before the last evaluation,
     // so that the row has the last one's (the level calls' are per evaluation, CHA.7c).
     let (mut output, mut evaluate, mut first_evaluate) = (None, 0.0, 0.0);
@@ -2006,7 +2158,10 @@ pub fn run_output<C: CommunicatorCollectives>(
         diagonal_counts_before = fmm.operator().diagonal_counts().clone();
         comm.barrier();
         let start = Instant::now();
-        output = Some(fmm.evaluate(&charges)?);
+        output = Some(match &sources {
+            None => fmm.evaluate(&charges)?,
+            Some(sources) => fmm.evaluate_sources(sources)?,
+        });
         evaluate = slowest(start.elapsed().as_secs_f64(), comm);
         if evaluation == 0 {
             first_evaluate = evaluate;
@@ -2406,6 +2561,8 @@ pub fn run_output<C: CommunicatorCollectives>(
         rank_work,
         work_costs,
         rank_memory,
+        top: (fmm.top_cap(), fmm.top_threshold()),
+        sources: case.sources,
     };
     Ok(Run {
         row,
@@ -2483,7 +2640,7 @@ fn rank_memory<C: CommunicatorCollectives>(
     comm: &C,
     fmm: &HelmholtzFmm<'_, f64, C>,
 ) -> Vec<RankMemory> {
-    const FIELDS: usize = 13;
+    const FIELDS: usize = 15;
     let levels = fmm.level_memory();
     let traffic = fmm.exchange_traffic();
     let received = |all: &[tetraleaf_exec::fmm::Traffic], l: usize| {
@@ -2505,6 +2662,8 @@ fn rank_memory<C: CommunicatorCollectives>(
             received(&traffic.multipoles, l),
             received(&traffic.reduction, l),
             m.ghosts as u64,
+            traffic.multipoles.get(l).map_or(0, |t| t.messages_sent) as u64,
+            traffic.multipoles.get(l).map_or(0, |t| t.messages_received) as u64,
         ]);
     }
     let size = comm.size() as usize;
@@ -2534,6 +2693,10 @@ fn rank_memory<C: CommunicatorCollectives>(
                 received: fields
                     .iter()
                     .map(|f| [f[10] as usize, f[11] as usize])
+                    .collect(),
+                messages: fields
+                    .iter()
+                    .map(|f| [f[13] as usize, f[14] as usize])
                     .collect(),
             }
         })
