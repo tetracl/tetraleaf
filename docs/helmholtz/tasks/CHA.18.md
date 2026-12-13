@@ -33,11 +33,14 @@ executable)."
   built something counts the node's parts: `built()` summed over the ranks of the node (`tetraleaf_node::Node::split`, an
   all-reduce on its communicator) above 0 where the FMM resolved `PerNode`, each rank's own where it resolved `PerRank`
   (Rotation names `PerRank`, so its check is unchanged). The rank-local equalities stay. The check asserts which setting
-  the defaults resolved (`PerNode` exactly when the node holds more than one rank), so the branch taken is the one meant.
+  the defaults resolved (`PerNode` exactly when some node holds more than one rank: `ranks_per_node`, the largest node's
+  agreed count), so the branch taken is the one meant.
   The doc comment says so. No library code changes.
 - `tools/kathleen/jobs/mpi.sbatch` and `correctness.sbatch` (part `mpi`): export `CARGO_PROFILE_DEV_OPT_LEVEL=1` and
-  `CARGO_PROFILE_DEV_DEBUG=line-tables-only` unless the submission sets them (CI's build); the list file per job
-  (`target/mpi-executables-$SLURM_JOB_ID.txt`). RUN_TIMEOUT by the rule below. Their header comments and
+  `CARGO_PROFILE_DEV_DEBUG=line-tables-only` unless the submission sets them (CI's build), into `target/opt1` (an
+  opt-level 0 build in the same tree, `check.sbatch`'s, would re-link the examples the job launches; the self-review's
+  finding); the list file per job (`target/mpi-executables-$SLURM_JOB_ID.txt`). `launcher.sbatch`'s header (it builds its
+  own example). RUN_TIMEOUT by the rule below. Their header comments and
   `tools/kathleen/README.md` (the jobs table, "Timeouts", the correctness job's table) say so.
 - Public API, conventions, dependencies, `tetraleaf-plan`: none.
 
@@ -58,8 +61,11 @@ tetraleaf-exec --all-targets -- -D warnings`, `helmholtz_m2l` at 1, 2, 4 (opt-le
 
 ## Machine runs
 Kathleen only, correctness, no timing decides anything:
-1. `MPI_TESTS_ONLY=helmholtz_m2l` `mpi.sbatch 8 80` on 2 nodes (`test`): the fix at 8 and 80, and the later checks.
-2. `mpi.sbatch 1 2 4 8 80` on 2 nodes (`small`), as changed: the whole list at opt-level 1.
+1. `MPI_TESTS_ONLY=helmholtz_m2l` `mpi.sbatch 8 80` on 2 nodes (`test`, `--time=01:00:00`, the QoS's limit): the fix at
+   8 and 80, and the later checks. Open MPI maps by slot, so the 8 ranks share the first node.
+2. `mpi.sbatch 1 2 4 8 80` on 2 nodes (`small`, `--time=03:00:00`): the whole list at opt-level 1 (`RUN_TIMEOUT=1800`
+   exported for the times; submitted before the target directory changed, so into `target/`).
+3. `mpi.sbatch 1 2` on one node (`singlenode`), the final script with nothing exported: the build into `target/opt1`.
 
 **The timeout's reading, set before the runs:** RUN_TIMEOUT's default stays 900 s if every launch of run 2 takes at most
 600 s (two thirds of it, the project's margin for CI limits); otherwise the default becomes the next multiple of 300 s at
