@@ -155,7 +155,9 @@ locust: the CUDA block of `helmholtz_device` (correctness, untimed). No timed ru
 - The M6 (CPU runtime, release): `helmholtz_device` at 1, 2 and 4 ranks (`mpirun --host localhost:6`), every case
   bit for bit, about 1.7 s per launch; built with `cpu,metal`, the Metal refusal (no Metal device opened).
 - locust (GH200; CPU runtime on Grace and CUDA on the H100, `--features cpu,cuda`): `helmholtz_device` at 1, 2 and 4
-  ranks, both backends, every case bit for bit (5.5–5.8 s); the results of the final commit in the PR.
+  ranks, both backends, every case bit for bit (5.1–6.0 s), before and after the merge of `origin/main` (c8b4a7c9,
+  e5243503); the workspace's Clippy and tests (1710 passed, 114 ignored; at opt-level 0 before the merge, at CI's
+  opt-level 1 after it), docs and doctests, and the MPI list at 2 and 4 ranks (36 of 36 launches).
 
 ## Self-review (subagent, 2026-12-13)
 
