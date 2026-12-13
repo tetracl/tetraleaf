@@ -119,7 +119,17 @@ crates touched); `tetraleaf-plan`'s `mpi_regressions` at 2, 4, 8 ranks under a t
 (a structural task: rank-count invariance at 80 against 40, 20, 10).
 
 ## Machine runs
-- CH8.6a: D9 (locust 1 rank, Kathleen one `singlenode` job), as at CHA.7c and CH8.1d.
+- CH8.6a: D9 (locust 1 rank, Kathleen one `singlenode` job), as at CHA.7c and CH8.1d: `tools/helmholtz/cha-7c-d9.sh`
+  unchanged (tetraleaf-bench at N = 10⁶ on the cube, host only, every core, 10 timed evaluations after 2 warm-ups), its
+  thirteen rows, five runs per side in the order A B B A A B B A A B, A `main` (2e03dc1d, a detached worktree, its own
+  target directory), B the branch with `main` merged. **The reading, written down before the results** (2026-12-13,
+  23:30, the self-review's should-fix 2; D9's signed-off rule, roadmap D9): per row the spread is max − min of `main`'s
+  five run medians; the branch fails a row if its median of the five medians is slower than `main`'s by more than that
+  spread, and passes if faster (the outputs bit for bit, as the bench checks); a failing row may be repeated once
+  (`PARTS`, `PRECISION`), and both results are reported; a row that fails the repeat is rerun with both sides' loops
+  aligned (`RUSTFLAGS="-C llvm-args=-align-loops=64"` on both sides, as at CH8.1d), and a row within the spread aligned
+  is reported as code placement and put to the user as a question, as CH8.1d's question 1 was. The change on Laplace's
+  path is one range check per level in `Evaluator::downward` and a struct field, so a real slowdown is not expected.
 - CH8.6b: Kathleen 1, 2, 4 nodes, 40 × 1 (and 4 × 10 at 4 nodes), `Shared` and `Assigned` in A B B A, one setting per
   launch, W1 kD = 500, 1000 and W3 kD = 500 (N = 1 M), the CH8.2 settings (the library's defaults, `--work --levels
   --top`, `--evaluations 3`); AVX2 (`--isa avx2`) at 4 nodes on W1 kD = 500 and W3 (the weights read the class's
