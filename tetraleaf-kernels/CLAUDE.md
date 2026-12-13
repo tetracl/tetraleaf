@@ -16,7 +16,8 @@ docs/phase5/; Phase 6, C6.3 (T5: several charge vectors in the leaf operators, P
 output gather) and C6.1 (T7: the fused gather, the reduction by chunk and the shared-memory
 GEMM of the grouped translations) and C6.4 (T8d: dipole sources in P2P, P2M and P2L);
 Helmholtz CH7.5a (docs/helmholtz/tasks/CH7.5a.md: the plane-wave kernels, which CH7.5b
-runs in `tetraleaf-exec` and CH7.5c measures).
+runs in `tetraleaf-exec` and CH7.5c measures); Helmholtz CH7.2b1 (the Helmholtz and Yukawa P2P,
+`helmholtz_p2p`).
 
 ## Rules
 - Read docs/CONVENTIONS.md before changing any formula; never change a convention here.
@@ -81,6 +82,15 @@ runs in `tetraleaf-exec` and CH7.5c measures).
   leaf stores' offsets are `PointOffsets`, validated at upload. Do not change the
   formulation, the tile structure or the order without a sign-off; report a faster
   variant instead.
+- The Helmholtz P2P (Helmholtz CH7.2b1, `helmholtz_p2p`; docs/helmholtz/tasks/CH7.2b1.md): the complex path (c = 1
+  or 2 charge columns per vector, vector v into output columns 2v and 2v + 1) and Yukawa's real path (column v into
+  column v), one launch per level call, the cubes along z the vectors or columns; simd-p2p.md §4.12's arithmetic term
+  for term under the device rules above, with CubeCL's `sin`, `cos` and `exp` (adopted by the plan's rule: the pair
+  terms within the host's contract on the CPU runtime and CUDA). GPU layouts only (`Cube`, `Plane`; `Cpu` refused),
+  f64 only (f32 refused; CH7.7), k̂ passed as f64 scalars and cast in the kernel. Tests `tests/kernels/p2p/helmholtz.rs`:
+  pair terms against `tetraleaf_ref::helmholtz::p2p` within (32 + 12 |k̂| r) and (66 + 12 |k̂| r) u_T, sums within
+  1e-14, the split rows, layouts and vectors bit for bit, coincident pairs and empty calls, the refusals (3 s on the
+  CPU runtime). Dipoles are CH7.2b2's. Do not change the formulation or the order without a sign-off.
 - Several charge vectors (Phase 6 T5; `SourceInputs::vectors`, `TargetInputs::vectors`,
   `P2pInputs::vectors`, `movement::gather_output`'s `(gradients, vectors)`; CONVENTIONS
   §3.13, "Several charge vectors"): one launch per level call as before, the grid of one
