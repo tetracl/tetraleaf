@@ -262,6 +262,7 @@ pub(super) fn plan_on<C: CommunicatorCollectives>(
     let rules = PlanRules {
         near: near.as_ref(),
         empty_boxes: counts.filter(|_| empty_boxes),
+        global_locals: None,
     };
     Plan::with_rules_on(octree, index, &rules).map_err(FmmError::Plan)
 }

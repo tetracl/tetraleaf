@@ -662,6 +662,12 @@ empty V, X and L2L rows; its local stays zero, which the evaluator's docs state
   results on every rank count, and the one-rank plan does not change (its one `Global`
   box, the root, has empty rows anyway).
 
+Since Helmholtz CH8.6a the rule `PlanRules::global_locals` goes further (an option Laplace
+does not take; `tetraleaf_plan::global`): each shared ancestor of level ≥ 2 keeps its V, X
+and L2L rows on one of its sharers, chosen by the operator's weights, and the evaluator
+copies the finished local to the other ranks that read it, level by level
+(`LocalExchange`); bit for bit, as copies are (docs/helmholtz/tasks/CH8.6.md).
+
 With P2 the repeated work falls to what the busiest rank's own ancestors need: the
 "own ancestors" column, within 0.02 of a fair share of the rank's own boxes at k = 8 at
 N = 10⁶ on 72 ranks, and within 0.4 at N = 10⁵ (the clusters; 0.16–0.19 for the cube and

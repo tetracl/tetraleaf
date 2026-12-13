@@ -354,6 +354,31 @@ impl<T: SimdScalar + Equivalence + Default> FmmOperator for Shadow<T> {
                         .copy_from_slice(chunk);
                 }
             }
+            // The assigned `Global` locals (Helmholtz CH8.6a), which `Fmm`'s plan never takes:
+            // mirrored all the same, as a device operator would.
+            HostData::SendGlobalLocals {
+                level,
+                exchange,
+                locals,
+            } => {
+                for &i in exchange.send_boxes(level) {
+                    let i = i as usize;
+                    locals
+                        .chunk_mut(level, i)
+                        .copy_from_slice(self.locals.chunk(level, i));
+                }
+            }
+            HostData::ReceivedGlobalLocals {
+                level, exchange, ..
+            } => {
+                let size = exchange.size(level);
+                let values = exchange.receive_buffer(level).chunks_exact(size);
+                for (&i, chunk) in exchange.receive_boxes(level).iter().zip(values) {
+                    self.locals
+                        .chunk_mut(level, i as usize)
+                        .copy_from_slice(chunk);
+                }
+            }
         }
     }
 }

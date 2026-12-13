@@ -19,9 +19,10 @@ use tetraleaf_plan::{
     empty::EmptyBoxes,
     evaluator::{Evaluator, ExchangeOptions},
     exchange::{
-        self, ExchangeError, MultipoleExchange, MultipoleRouting, ReductionExchange,
+        self, ExchangeError, LocalExchange, MultipoleExchange, MultipoleRouting, ReductionExchange,
         SourceExchange, TOP_MAX_BOXES, TOP_READER_FRACTION, TopCap, TopExchange,
     },
+    global::{GlobalBox, GlobalLocals},
     index::BoxIndex,
     interaction_manager::V_LIST_DIRECTIONS,
     lists::{GroupedCsr, offset_index},
@@ -1835,6 +1836,334 @@ fn check_against_one_rank<C: CommunicatorCollectives>(
     formed
 }
 
+/// The weight of a `Global` box under the test rule of the assigned `Global` locals
+/// (Helmholtz CH8.6a): its rows' entries, plus one.
+fn global_weight(global: GlobalBox) -> u64 {
+    (global.v_entries + global.x_entries + usize::from(global.l2l) + 1) as u64
+}
+
+/// The rows of box `i` of `level` of `plan` by key: V (offset, key), X (leaf keys), L2L
+/// (parent keys), the local and global M2M rows (child keys), and for a local leaf its near,
+/// W and L2P rows (keys).
+fn rows_by_key(plan: &Plan, level: usize, i: usize) -> [Vec<u64>; 8] {
+    let index = plan.index();
+    let lists = plan.level(level);
+    let boxes = |l: usize, row: &[u32]| row.iter().map(|&j| index.key(l, j as usize)).collect();
+    let leaf_keys = |row: &[u32]| row.iter().map(|&j| index.leaf_key(j as usize)).collect();
+    let (v, offsets) = lists.v().row(i);
+    let v = v
+        .iter()
+        .zip(offsets)
+        .map(|(&j, &d)| (u64::from(d) << 48) ^ index.key(level, j as usize))
+        .collect();
+    let parents = match level {
+        0 => Vec::new(),
+        _ => boxes(level - 1, lists.l2l().row(i).0),
+    };
+    let mut rows = [
+        v,
+        leaf_keys(lists.x().row(i)),
+        parents,
+        boxes(level + 1, lists.m2m_local().row(i).0),
+        boxes(level + 1, lists.m2m_global().row(i).0),
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+    ];
+    if !index.kind(level, i).is_ghost()
+        && let Some(leaf) = index.box_leaf(level, i)
+    {
+        let r = leaf as usize - index.leaves().local(level).start;
+        rows[5] = leaf_keys(lists.near().row(r));
+        rows[6] = boxes(level + 1, lists.w().row(r));
+        rows[7] = boxes(level, lists.l2p().row(r));
+    }
+    rows
+}
+
+/// Check the assigned `Global` locals (Helmholtz CH8.6a; `PlanRules::global_locals` with
+/// [`global_weight`]) against `plan`, the scenario's `Plan::new`: the plan of `with_rules`
+/// that of `with_rules_on`; every row that of `plan` but the V, X and L2L rows of the shared
+/// ancestors of level ≥ 2 left to another rank, which are empty; one assignee per such box,
+/// a sharer, the same on every rank; every such box's rows on exactly one rank; the pairs a
+/// recorder is issued those of `plan` without duplicates, its calls and events in order with
+/// the local exchange's lists; the `Mixer` stores bit for bit the one-rank values (every
+/// local this rank forms or receives, every other local zero), twice and under `Direct`; the
+/// overlapped evaluation refused on every rank. Every verdict agreed. Returns this rank's
+/// [boxes left to another rank, locals received]. Collective.
+fn check_global_locals<C: CommunicatorCollectives>(
+    name: &str,
+    octree: &Octree<'_, C>,
+    plan: &Plan,
+    fine_keys: &[u64],
+    options: OctreeOptions,
+) -> [usize; 2] {
+    let comm = octree.comm();
+    let rank = comm.rank() as usize;
+    let weight = global_weight;
+    let rule = GlobalLocals::new(&weight);
+    let rules = PlanRules {
+        global_locals: Some(&rule),
+        ..PlanRules::default()
+    };
+    let assigned = Plan::with_rules(octree, &rules)
+        .unwrap_or_else(|error| panic!("{name}: global locals: {error}"));
+    let index = BoxIndex::of_octree(octree).unwrap_or_else(|error| panic!("{name}: {error}"));
+    let on = Plan::with_rules_on(octree, index, &rules)
+        .unwrap_or_else(|error| panic!("{name}: global locals on the index: {error}"));
+    assert!(on == assigned, "{name}: with_rules_on is with_rules");
+    assert!(
+        !plan.assigns_global_locals() && plan.global_local_levels().is_empty(),
+        "{name}: Plan::new assigns nothing"
+    );
+    assert!(assigned.assigns_global_locals(), "{name}");
+    let deepest = plan.deepest_block_level();
+    assert_eq!(assigned.global_local_levels(), 2..deepest.max(2), "{name}");
+
+    // The rows, by key; the assignees.
+    let mut defects = Vec::new();
+    let mut left = 0usize;
+    let mut offered: Vec<u64> = Vec::new();
+    let index = plan.index();
+    for level in 0..plan.nlevels() {
+        assert_eq!(index.keys(level), assigned.index().keys(level), "{name}");
+        for i in 0..index.len(level) {
+            let key = index.key(level, i);
+            let kind = index.kind(level, i);
+            let assignee = assigned.global_assignee(level, i);
+            let shared = kind == KeyType::Global && level >= 2;
+            if assignee.is_some() != shared {
+                defects.push(format!("{key}: an assignee {assignee:?} for {kind:?}"));
+            }
+            let mut expected = rows_by_key(plan, level, i);
+            if let Some(a) = assignee {
+                offered.extend([key, a as u64, rank as u64]);
+                if a != rank {
+                    left += 1;
+                    expected[..3].iter_mut().for_each(Vec::clear);
+                }
+            }
+            if rows_by_key(&assigned, level, i) != expected {
+                defects.push(format!("{key} ({kind:?}): rows"));
+            }
+        }
+    }
+    // Over the ranks: one assignee per box, among the ranks that share it.
+    let offered = gather_to_all(&offered, comm);
+    let mut by_key: HashMap<u64, (u64, Vec<u64>)> = HashMap::new();
+    for entry in offered.as_chunks::<3>().0 {
+        let (assignee, sharers) = by_key.entry(entry[0]).or_insert((entry[1], Vec::new()));
+        if *assignee != entry[1] {
+            defects.push(format!("{}: the ranks disagree on the assignee", entry[0]));
+        }
+        sharers.push(entry[2]);
+    }
+    if by_key.values().any(|(a, sharers)| !sharers.contains(a)) {
+        defects.push("an assignee that does not share its box".into());
+    }
+
+    // The recorder: the pairs of `plan` without duplicates over the ranks, the calls and
+    // events in order.
+    let nlocal = index.leaves().nlocal();
+    let counts: Vec<usize> = (0..nlocal)
+        .map(|j| hashed_count(index.leaf_key(j)))
+        .collect();
+    let record = |plan: &Plan| {
+        let recorder = Recorder {
+            plan,
+            calls: Vec::new(),
+            pairs: Vec::new(),
+            events: Vec::new(),
+            shape_errors: Vec::new(),
+        };
+        let mut evaluator = Evaluator::new(plan, comm, recorder, &counts, &counts)
+            .unwrap_or_else(|error| panic!("{name}: evaluator: {error}"));
+        evaluator.evaluate();
+        let levels = evaluator.local_exchange().levels();
+        let recorder = evaluator.operator();
+        (
+            recorder.calls.clone(),
+            recorder.pairs.clone(),
+            recorder.events.clone(),
+            recorder.shape_errors.clone(),
+            levels,
+        )
+    };
+    let downward = |pairs: &[(&'static str, u64, u64)]| -> Vec<u64> {
+        pairs
+            .iter()
+            .filter(|(method, _, _)| ["m2l", "l2l", "p2l"].contains(method))
+            .flat_map(|&(method, target, source)| {
+                let m = ["m2l", "l2l", "p2l"]
+                    .iter()
+                    .position(|&n| n == method)
+                    .unwrap();
+                [m as u64, target, source]
+            })
+            .collect()
+    };
+    let (_, base_pairs, _, _, base_levels) = record(plan);
+    assert!(
+        base_levels.is_empty(),
+        "{name}: no local exchange without the rule"
+    );
+    let (calls, pairs, events, shape_errors, levels) = record(&assigned);
+    let triples = |flat: Vec<u64>| -> Vec<[u64; 3]> { flat.as_chunks::<3>().0.to_vec() };
+    let mut base_all = triples(gather_to_all(&downward(&base_pairs), comm));
+    base_all.sort_unstable();
+    base_all.dedup();
+    let mut all = triples(gather_to_all(&downward(&pairs), comm));
+    all.sort_unstable();
+    // Levels 0 and 1 keep every sharer's rows; from level 2 no pair is issued twice.
+    let twice = all
+        .windows(2)
+        .filter(|w| w[0] == w[1] && morton::level(w[0][1]) >= 2)
+        .count();
+    all.dedup();
+    if twice > 0 {
+        defects.push(format!("{twice} downward pairs from level 2 issued twice"));
+    }
+    if all != base_all {
+        defects.push(format!(
+            "{} downward pairs over the ranks, {} distinct without the rule",
+            all.len(),
+            base_all.len()
+        ));
+    }
+    let mut expected_calls = expected_calls(plan.nlevels(), plan.reduction_levels());
+    for level in levels.clone().rev() {
+        let p2l = expected_calls
+            .iter()
+            .position(|&call| call == ("p2l", level, None))
+            .unwrap();
+        expected_calls.insert(p2l + 1, ("received global locals", level, None));
+        expected_calls.insert(p2l + 1, ("send global locals", level, None));
+    }
+    if calls != expected_calls {
+        defects.push("the order of the calls and events".into());
+    }
+    if !shape_errors.is_empty() {
+        defects.push(format!("events of the wrong shape: {shape_errors:?}"));
+    }
+    let sizes = vec![1; plan.nlevels()];
+    let mut expected_events =
+        expected_events(name, comm, &assigned, &counts, default_routing(comm));
+    let exchange = LocalExchange::<u32>::new(&assigned, comm, &sizes)
+        .unwrap_or_else(|error| panic!("{name}: local exchange: {error}"));
+    for level in exchange.levels() {
+        let as_usize = |boxes: &[u32]| boxes.iter().map(|&i| i as usize).collect::<Vec<_>>();
+        expected_events.push((
+            "send global locals",
+            level,
+            vec![as_usize(exchange.send_boxes(level))],
+        ));
+        expected_events.push((
+            "received global locals",
+            level,
+            vec![as_usize(exchange.receive_boxes(level))],
+        ));
+    }
+    if events != expected_events {
+        defects.push("the events' lists".into());
+    }
+    // The received locals: exactly the parents of this rank's L2L rows left to other ranks.
+    let mut received = vec![Vec::new(); plan.nlevels()];
+    for level in exchange.levels() {
+        let mut parents: Vec<u32> = assigned.level(level + 1).l2l().sources().to_vec();
+        parents.sort_unstable();
+        parents.dedup();
+        parents.retain(|&i| {
+            assigned
+                .global_assignee(level, i as usize)
+                .is_some_and(|a| a != rank)
+        });
+        let mut boxes = exchange.receive_boxes(level).to_vec();
+        boxes.sort_unstable();
+        if boxes != parents {
+            defects.push(format!("level {level}: the received locals"));
+        }
+        received[level] = boxes;
+    }
+    let copied: usize = received.iter().map(Vec::len).sum();
+
+    // The values against one rank, bit for bit, and repeated.
+    let all_keys = gather_to_all(fine_keys, comm);
+    let single_comm = SimpleCommunicator::self_comm();
+    let single = Octree::new(&all_keys, options, &single_comm);
+    let one = Plan::new(&single).unwrap_or_else(|error| panic!("{name}: one rank: {error}"));
+    let ((outputs, multipoles, locals, sources), mixed_received) =
+        mixed(&assigned, comm, TopCap::default());
+    let ((one_outputs, one_multipoles, one_locals, _), _) =
+        mixed(&one, &single_comm, TopCap::default());
+    let one_index = one.index();
+    for (level, mixed_received) in mixed_received.iter().enumerate() {
+        for i in 0..index.len(level) {
+            let key = index.key(level, i);
+            let kind = index.kind(level, i);
+            let (one_level, j) = one_index.find(key).expect("the same tree");
+            let had =
+                assigned.computes(level, i) || mixed_received.binary_search(&(i as u32)).is_ok();
+            if had && multipoles.chunk(level, i) != one_multipoles.chunk(one_level, j as usize) {
+                defects.push(format!("multipole of {key}"));
+            }
+            if kind.is_ghost() {
+                continue;
+            }
+            let forms = assigned.global_assignee(level, i).is_none_or(|a| a == rank);
+            let expected = if forms || received[level].binary_search(&(i as u32)).is_ok() {
+                local_or_zero(&one_locals, one_level, j as usize)
+            } else {
+                vec![0; one_locals.size(one_level)]
+            };
+            if local_or_zero(&locals, level, i) != expected {
+                defects.push(format!("local of {key} ({kind:?}, forms {forms})"));
+            }
+        }
+    }
+    let leaves = index.leaves();
+    for j in 0..nlocal {
+        let k = one_index.find_leaf(leaves.key(j)).expect("the same leaves") as usize;
+        if outputs.chunk(j) != one_outputs.chunk(k) {
+            defects.push(format!("output of leaf {}", leaves.key(j)));
+        }
+    }
+    let first = (outputs, multipoles, locals, sources);
+    let sources: Vec<usize> = (0..nlocal).map(|j| hashed_count(leaves.key(j))).collect();
+    let targets: Vec<usize> = (0..nlocal)
+        .map(|j| hashed_target_count(leaves.key(j)))
+        .collect();
+    let direct = ExchangeOptions {
+        routing: MultipoleRouting::Direct,
+        node: 0,
+        top_cap: TopCap::default(),
+    };
+    for (label, options) in [("default", default_routing(comm)), ("direct", direct)] {
+        let mut evaluator =
+            Evaluator::with_options(&assigned, comm, PerPair(Mixer), &sources, &targets, options)
+                .unwrap_or_else(|error| panic!("{name}, {label}: evaluator: {error}"));
+        fill_by_key(&assigned, evaluator.local_sources_mut(), 0);
+        fill_by_key(&assigned, evaluator.local_target_inputs_mut(), 1);
+        evaluator.evaluate();
+        evaluator.evaluate();
+        if stores(&evaluator) != first {
+            defects.push(format!("{label}: a repeated evaluation differs"));
+        }
+        if label == "default" && !panics(|| evaluator.evaluate_overlapped()) {
+            defects.push("the overlapped evaluation was not refused".into());
+        }
+    }
+
+    let mut failed = 0usize;
+    comm.all_reduce_into(&defects.len(), &mut failed, SystemOperation::sum());
+    assert!(
+        failed == 0,
+        "rank {rank}: {name}: {failed} defects of the assigned `Global` locals on all ranks, \
+         here: {:?}",
+        &defects[..defects.len().min(6)]
+    );
+    [left, copied]
+}
+
 /// A point in [0, 1)³ from `i` and `k`, the same on every rank.
 fn hashed_unit(i: usize, k: u64) -> f64 {
     let hash = (i as u64 ^ k.wrapping_mul(0x5851_f42d_4c95_7f2d))
@@ -2184,6 +2513,50 @@ impl FmmOperator for Recorder<'_> {
                         .all(|(&i, chunk)| multipoles.chunk(level, i as usize) == chunk);
                 (
                     "received multipoles",
+                    level,
+                    vec![boxes.iter().map(|&i| i as usize).collect()],
+                    shaped,
+                )
+            }
+            // The assigned `Global` locals (Helmholtz CH8.6a): the sent boxes are this rank's
+            // to form, the received ones another rank's, and the packed values the slots'.
+            HostData::SendGlobalLocals {
+                level,
+                exchange,
+                locals,
+            } => {
+                let boxes = exchange.send_boxes(level);
+                let shaped = locals.nlevels() == index.nlevels()
+                    && boxes.iter().all(|&i| {
+                        self.plan.global_assignee(level, i as usize) == Some(self.plan.rank())
+                    });
+                (
+                    "send global locals",
+                    level,
+                    vec![boxes.iter().map(|&i| i as usize).collect()],
+                    shaped,
+                )
+            }
+            HostData::ReceivedGlobalLocals {
+                level,
+                exchange,
+                locals,
+            } => {
+                let boxes = exchange.receive_boxes(level);
+                let size = exchange.size(level);
+                let buffer = exchange.receive_buffer(level);
+                let shaped = buffer.len() == boxes.len() * size
+                    && boxes
+                        .iter()
+                        .zip(buffer.chunks_exact(size))
+                        .all(|(&i, chunk)| {
+                            self.plan
+                                .global_assignee(level, i as usize)
+                                .is_some_and(|a| a != self.plan.rank())
+                                && locals.chunk(level, i as usize) == chunk
+                        });
+                (
+                    "received global locals",
                     level,
                     vec![boxes.iter().map(|&i| i as usize).collect()],
                     shaped,
@@ -3203,6 +3576,7 @@ fn check_empty_boxes<C: CommunicatorCollectives>(
         &PlanRules {
             near: Some(&near),
             empty_boxes: Some(&counts),
+            global_locals: None,
         },
     )
     .unwrap_or_else(|error| panic!("{rule_name}, near rule: {error}"));
@@ -3211,6 +3585,7 @@ fn check_empty_boxes<C: CommunicatorCollectives>(
         &PlanRules {
             near: Some(&near_truth),
             empty_boxes: Some(&truth),
+            global_locals: None,
         },
     )
     .unwrap_or_else(|error| panic!("{rule_name}, near rule: {error}"));
@@ -3828,6 +4203,8 @@ fn distributed_tree_regressions() {
     let mut near_totals = [0usize; 5];
     let mut near_v_totals = [0usize; 4];
     let mut empty_totals = [0usize; 9];
+    // The assigned `Global` locals (Helmholtz CH8.6a): boxes left to another rank, locals copied.
+    let mut global_totals = [0usize; 2];
     for (name, sources, targets, max_level, capacity) in cases {
         eprintln!("rank {rank}: {name}");
         // One tree serves both populations, as in an FMM with distinct
@@ -4009,6 +4386,12 @@ fn distributed_tree_regressions() {
             None,
             TopCap::default(),
         );
+        // The assigned `Global` locals (Helmholtz CH8.6a).
+        for (total, n) in global_totals.iter_mut().zip(check_global_locals(
+            name, &octree, &plan, &fine_keys, options,
+        )) {
+            *total += n;
+        }
         // Under a cap of half R's boxes (Helmholtz CH8.1b; with a byte cap no smaller than
         // any buffer, the largest one agreed, so that the integer thresholds apply whatever
         // the operator's sizes):
@@ -4268,6 +4651,11 @@ fn distributed_tree_regressions() {
             None,
             TopCap::default(),
         );
+        for (total, n) in global_totals.iter_mut().zip(check_global_locals(
+            name, &octree, &plan, &fine_keys, options,
+        )) {
+            *total += n;
+        }
         let mut total = 0usize;
         comm.all_reduce_into(&formed, &mut total, SystemOperation::sum());
         let mut deepest = 0usize;
@@ -4282,5 +4670,23 @@ fn distributed_tree_regressions() {
                  {deepest} reduction levels, all bit for bit one rank's"
             );
         }
+    }
+
+    // The assigned `Global` locals (Helmholtz CH8.6a): on several ranks some shared ancestor
+    // is left to another rank and some local is copied.
+    let mut global = [0usize; 2];
+    comm.all_reduce_into(&global_totals[..], &mut global[..], SystemOperation::sum());
+    if rank == 0 {
+        println!(
+            "assigned `Global` locals on {nranks} ranks: {} shared ancestors left to another rank, \
+             {} locals copied, all bit for bit one rank's",
+            global[0], global[1]
+        );
+    }
+    if nranks > 1 {
+        assert!(
+            global[0] > 0 && global[1] > 0,
+            "no `Global` box left to another rank, or no local copied: {global:?}"
+        );
     }
 }

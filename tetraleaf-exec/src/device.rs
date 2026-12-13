@@ -5235,6 +5235,11 @@ impl<T: DeviceScalar> FmmOperator for DeviceOperator<T> {
             HostData::ReceivedMultipoles {
                 level, exchange, ..
             } => self.receive_multipoles(level, exchange.receive_buffer(level)),
+            // `Fmm` builds its plan without `PlanRules::global_locals` (Helmholtz CH8.6a), so
+            // its evaluator never copies a local.
+            HostData::SendGlobalLocals { .. } | HostData::ReceivedGlobalLocals { .. } => {
+                unreachable!("the device path takes no plan with the assigned `Global` locals")
+            }
         }
     }
 
