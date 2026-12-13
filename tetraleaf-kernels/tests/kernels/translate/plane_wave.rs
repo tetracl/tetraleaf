@@ -55,7 +55,7 @@ use tetraleaf_tables::plane_wave::{
 };
 
 use super::{Real, assert_same, t, uniform, unit, w};
-use crate::common::{Rng, tests_on};
+use crate::common::{Rng, assert_same_or_split, fma_may_split, tests_on};
 
 /// The waves against the host functions', in u_T of the block's largest value.
 const WAVE_BOUND: f64 = 128.0;
@@ -737,33 +737,50 @@ fn check_region<T: Real>(device: &mut Device, p: usize, side: i64, adaptive: boo
         lists.locals.len()
     );
     let mut first: Option<Vec<T>> = None;
+    let split = fma_may_split(device.backend());
     for layout in layouts(device) {
         let what = format!("{name}, {layout}");
         let got = device_call(device, layout, &tables, &lists, &multipoles, &locals, 2);
-        assert_same(&format!("{what}: the waves"), &got.waves, &want.waves);
+        assert_same_or_split(
+            split,
+            &format!("{what}: the waves"),
+            &got.waves,
+            &want.waves,
+        );
         let wlen = tables.wlen();
-        assert_same(
+        assert_same_or_split(
+            split,
             &format!("{what}: the accumulators, shift_add of the device's waves"),
             &got.accumulators,
             &merge_on_host(&lists, &got.waves, tables.host.source_shifts(), wlen),
         );
-        assert_same(
+        assert_same_or_split(
+            split,
             &format!("{what}: the incoming blocks, add and shift of the device's accumulators"),
             &got.incoming,
             &gather_on_host(&lists, &got.accumulators, tables.host.child_shifts(), wlen),
         );
-        assert_same(
+        assert_same_or_split(
+            split,
             &format!("{what}: the locals, the replica of the device's incoming blocks"),
             &got.locals,
             &local_on_host(&tables, &lists, &got.incoming, &locals, true),
         );
-        assert_same(&format!("{what}: the locals"), &got.locals, &want.locals);
+        assert_same_or_split(
+            split,
+            &format!("{what}: the locals"),
+            &got.locals,
+            &want.locals,
+        );
         match &first {
-            Some(first) => assert_same(
-                &format!("{what}: against the first layout"),
-                &got.locals,
-                first,
-            ),
+            Some(first) => {
+                assert_same_or_split(
+                    split,
+                    &format!("{what}: against the first layout"),
+                    &got.locals,
+                    first,
+                );
+            }
             None => first = Some(got.locals.clone()),
         }
         let waves = blockwise(&got.waves, &host.waves, wlen);
@@ -839,7 +856,8 @@ fn check_covering<T: Real>(device: &mut Device) {
         .unwrap();
         let mut got = vec![t::<T>(0.0); output.len()];
         device.download(output.as_slice(), &mut got).unwrap();
-        assert_same(
+        assert_same_or_split(
+            fma_may_split(device.backend()),
             &format!("{} p = 3, a covering scratch: the locals", T::FLOAT),
             &got,
             &want.locals,

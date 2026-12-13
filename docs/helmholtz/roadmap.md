@@ -1090,6 +1090,9 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   A7; corrected at the H4 gate for c_leaf 4, review 2026-11-24, M17): in f32 the phase bound at
   the default c_leaf = 4 with V pairs as near pairs (Re(k) r ≤ 176, about 1.3·10⁻⁴ per term,
   above D3's ε ≥ 10⁻⁴): the f32 contract decided with c_leaf or the V pairs as near pairs.
+  Also (CH7.5f, the user, 2026-12-12: "add both roadmap notes"): the Helmholtz device kernels of H7 (CH7.2, CH7.3,
+  CH7.4, CH7.5d) get GPU layouts only, no layout of the CubeCL CPU runtime's own (Laplace's `Cpu` layouts are what
+  CHA.19 removes); until CHA.19 they are tested on the CPU runtime through their GPU layouts, and on CUDA.
   Also (the plan to H9.G, 2026-12-12, decisions 7 and 11): this task's PR carries the Helmholtz device operator's
   skeleton, as Phase 4 T5 was for Laplace: every level call and leaf body on the host path unless its kernel exists
   (the fallback per level and kind), P2P the first on the device, the device FMM against the host's end to end on the
@@ -1177,24 +1180,12 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   CH6.2, CH7.1, D8. *Machines:* locust. Leaves H7.G's
   *Needs* after CH7.5e if not merged by the night of 2026-12-16 (the plan to H9.G, decision 8). CHA.6 (one plane-wave
   traversal) is recommended before it and is not a *Need*.
-- [ ] **CH7.5f CubeCL 0.11.3 and cubek 0.3.1.** Added on 2026-11-06 (the user: "Please
-  schedule right before CH7.5e"; off the priority list), so that CH7.5e's device baselines
-  are taken on the new releases. The workspace pins `cubecl` `=0.11.0`, `cubek-matmul` and
-  `cubek-std` `=0.3.0` move together to `=0.11.3` and `=0.3.1` (root `CLAUDE.md`, "Working
-  rules"; `run-dependency-checks` lists them as exempt, in #193). The releases fix none of
-  `docs/design/cubecl-upstream.md`'s entries; they bring LLVM for the native CPU on the CPU
-  runtime (cubecl #1833, which may move the CPU runtime's results in the last bits and
-  changes the `tracel-llvm` bundle, 23.1.0-3 to 23.1.0-4), a parked idle device server
-  (#1806, launch latency), a CUDA PTX placeholder fix (#1691), loop conditions in their own
-  scope (#1788) and the plane matmul's planes per cube floored at one (cubek #784).
-  *Done when:* the pins and `Cargo.lock` moved, with the `tetraleaf-kernels` checks of root
-  `CLAUDE.md` passing on the CPU runtime and Metal (the M6) and CUDA (locust); every
-  device test and gate passing, any changed bit identity explained; Laplace's device
-  benchmarks and CH7.5c's merge and shift times within noise of `main` (D9) on locust's
-  H100 (on the M6's Metal the correctness tests only: no timed run on the M6, the plan to H9.G, decision 3, so
-  Laplace's Metal times under 0.11.3 stay unmeasured); `cargo deny` clean; `cubecl-upstream.md`'s "0.11.0: still
-  present" entries re-checked against 0.11.3, and the pin's sentences in root `CLAUDE.md`
-  updated. *Needs:* CH7.5c. *Machines:* locust, the M6 (Metal).
+- [x] **CH7.5f CubeCL 0.11.4 and cubek 0.3.1.** Record: `docs/helmholtz/tasks/CH7.5f.md`; report
+  `tetraleaf-validate/results/helmholtz-ch7-5f.md`. Pins `=0.11.4` (the user: "=0.11.4 (Recommended)", over the
+  0.11.3 first named) and `=0.3.1`; GPU outputs bit for bit 0.11.0's. The CPU runtime on AArch64 splits explicit fmas
+  (cubecl #1833): its identities bounded ("Move; relax CPU-runtime bits"), CONVENTIONS §3.13 amended ("apply the wording
+  in this PR"); `ExpandCpuKernel`'s 100× compile fixed on the CPU runtime ("go with option 2"). D9: no kernel slower
+  (M2L within 1.2 %), one evaluation row 0.11.4 faster, adopted ("Adopt 0.11.4 (Recommended)"). Follow-ups CH7.2's note, CHA.19.
 - [ ] **CH7.5e The device `Auto` on `PlaneWave`.** Added on 2026-11-06 (CH7.5c's question
   2, signed off as recommended; off the priority list): the device's `M2lStrategy::Auto`
   resolves to `Dense` or `Rotation` by the static rule and never to `PlaneWave`, although
@@ -1752,3 +1743,17 @@ item is removed only where the task names it.
   node's parts (summed over its ranks) or names `PerRank`, as CH8.0d did for the octave; `helmholtz_m2l` passes at 8 and 80
   ranks on Kathleen; `mpi.sbatch` builds at CI's opt-level 1 (or names its timeout per executable). *Needs:* none; before
   the gate run of HR, H0 and H8 (its correctness job runs the MPI list at 8 and 80 ranks).
+- [ ] **CHA.19 The CubeCL CPU runtime removed.** Added at CH7.5f (the user, 2026-12-12: "The goal of the cleanup task
+  should be to completely remove the CubeCL CPU code paths"). The CPU runtime computes nothing a user needs (the host path
+  has its own SIMD kernels) and serves only to run the device code without a GPU; CH7.5f found it the one backend CubeCL
+  0.11.4 changed (fma split by LLVM's AArch64 vectorizer, a 100× compile of one `Cpu`-layout kernel). *Done when:* the
+  feature `cpu` (of `tetraleaf-kernels`, `-exec`, `-validate`, `-bench` and the spikes), `BackendKind::Cpu` and
+  `Backend::Cpu`, every `Cpu` layout (P2P's vector kernels, the leaf operators', the GEMM's, rotation's, the plane waves')
+  with its tests, CH7.5f's `fma_may_split` bounds and the CPU-runtime modes of the harnesses removed, and the
+  `tracel-llvm` bundle out of the build; the device tests and gates run on CUDA (locust, dps31 by CHA.17) and Metal (the
+  M6), each with the coverage they had on the CPU runtime named before and after; CI's `run-tests-kernels` keeps its
+  type-checks (`cuda`, `metal` where the runner builds it) and states what runs no device code any more, and the PR asks
+  the user to sign off that loss; constraint 1: Laplace's device outputs on CUDA and Metal bit for bit, D9 on locust;
+  root `CLAUDE.md`, the crates' `CLAUDE.md` and CONVENTIONS §3.13's CPU-runtime column updated (the last a proposal for
+  sign-off). *Needs:* CHA.17, H7.G (the H7 lane tests on the CPU runtime until then). *Machines:* locust, dps31, the M6
+  (Metal). *Sign-off:* CI without device execution; the CONVENTIONS text.

@@ -79,7 +79,9 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
   above; formulas in `tetraleaf-tables`, loops in `tetraleaf-simd`'s `WaveKernel`; the split by child
   under `PlaneWaveSplit` the same bits as by parents; `PLANE_CHILD_SHARE` a quarter).
 - Several charge vectors: vector v of every output is the one-vector `Fmm`'s on vector v, bit for
-  bit; `tetraleaf-plan` carries m through sizes alone.
+  bit (on the device's CPU runtime on AArch64 within 100 u_T relative L2, where LLVM may split an
+  explicit `fma`: `device_common::fma_may_split`, Helmholtz CH7.5f); `tetraleaf-plan` carries m
+  through sizes alone.
 - Dipoles: with `SourceType::Charges` (the default) `evaluate_sources(Sources::charges(c))` is
   `evaluate(c)` bit for bit.
 - The near rule: a converted pair is exact, so the output is not the rule off's; the tests bound the

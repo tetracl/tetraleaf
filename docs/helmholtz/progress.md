@@ -8019,3 +8019,33 @@ request, using this template:
   `tetraleaf-exec`. Its outputs: the MPI list at 1–8 ranks (Kathleen) and 2, 4 (CI). No D9 (question 4).
 - Follow-ups: CH8.2's Also (the multipole exchange's buffers per node under the cap; the default kept or raised there);
   CHA.18 (`helmholtz_m2l` above four ranks per node; `mpi.sbatch` at opt-level 1), before the gate run; CH8.1d next.
+
+## 2026-12-13: CH7.5f CubeCL 0.11.4 and cubek 0.3.1
+- Done: the workspace's pins `cubecl =0.11.4`, `cubek-matmul`/`cubek-std` `=0.3.1` (root and spikes manifests and
+  locks; `CUBECL_VERSION`; root `CLAUDE.md`'s pin sentence), no port needed. The CPU runtime on AArch64 (cubecl
+  #1833, the host's target machine) splits an explicit fma where LLVM vectorizes its loop as an in-order reduction:
+  `fma_may_split` in the kernels' and tetraleaf-exec's tests (64 u_T of the largest value per comparison; 100 u_T
+  relative L2 for `mpi_exec`'s three vectors), every other identity bit for bit. `ExpandCpuKernel` (the `Cpu` layout's
+  P2M/P2L) compiled about 100× slower on AArch64: a comptime `rolled` flag on the CPU runtime alone accumulates in a
+  run-time loop (21 → 2,158 → 20 s; the GPUs keep the unrolled code). `docs/design/cubecl-upstream.md`: a 0.11.4 line
+  per entry, entry 6 new. Report `tetraleaf-validate/results/helmholtz-ch7-5f.md`.
+- Tests: no new test; the existing identities take the bounds above on the CPU runtime on AArch64 only. Bits against
+  `main` (the probe, not committed): Metal 0 of 14.4 M values differ, CUDA 0 of 36 M; the CPU runtime on AArch64
+  differs in the last places (M6 and Grace).
+- Checks: the M6: fmt, `cargo deny --locked check licenses`, kernels Clippy (`cpu,metal`) and tests on the CPU runtime
+  and Metal (ignored, outside the sandbox), exec's device tests on the CPU runtime (`mpi_exec` at 1, 2, 4; the gates,
+  `device_fmm`, dipoles, operator) and on Metal (the ignored gates, `device_metal`, `device_ranks`), the spikes'
+  check; Clippy of exec and kernels on the merge with `main` (0984a9a5). locust: kernels `cpu,cuda --include-ignored`
+  (166), Clippy of kernels and exec with `cpu,cuda`, exec `cuda` and `cuda --ignored`, the CPU runtime's `mpi_exec`
+  and `device_ranks` at 2 and 4 and its gates on the fixed tree, `cargo clippy --workspace --all-targets` and
+  `cargo test --workspace`, the compile times; D9. CI: every job on c8c14536 and on #337's final head (merged on green). All pass.
+- Decisions: the version, "=0.11.4 (Recommended)"; the AArch64 bits, "Move; relax CPU-runtime bits"; the compile
+  time, "go with option 2, fix ExpandCpuKernel"; CONVENTIONS §3.13, "apply the wording in this PR"; the roadmap
+  notes, "yes, add both roadmap notes to the PR"; D9's one row outside, "Adopt 0.11.4 (Recommended)" (all the user,
+  2026-12-12/13).
+- Laplace: GPU outputs bit for bit on Metal and CUDA under `Auto`, `Rotation` and `PlaneWave`; D9 on locust's H100
+  (report §7): no device kernel slower on 0.11.4 (M2L within 1.2 %, the other kinds 0–48 % faster); 19 of 20 rows within noise, the one
+  outside after its rerun (f64 p = 8 `Dense`'s evaluation in `layout_sweep`) 0.11.4 4.1 % faster in the host's part;
+  the host path does not use CubeCL. Metal's times unmeasured (no timed run on the M6).
+- Follow-ups: CHA.19 (remove the CubeCL CPU runtime; numbered at the merge, `main`'s CHA.18 being CH8.1b's), CH7.2's
+  note (H7 kernels get GPU layouts only), CHA.17 (dps31, merged as #342).
