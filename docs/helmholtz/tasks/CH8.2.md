@@ -85,7 +85,7 @@ threads 1, one rank per core bound (`--map-by ppr:20:socket:PE=1 --bind-to core`
 slow nodes excluded (`--exclude=node-c11b-004,node-c11b-013`), `PSM2_TID=0`. Every launch under the library's defaults
 (`--m2l auto-pw --diagonal auto --near-v cost --near-wx cost --diagonal-build interpolated --pruning default --node-tables
 auto --top-bytes default`; the harness's own `--top-bytes` default is `off`, so it is named), ε = 10⁻⁶, `--work --levels
---top`, `--evaluations 3` (the median of the slowest rank's evaluations; the harness prints each), one setting per launch,
+--top`, `--evaluations 3` (the row's time is the slowest rank's last evaluation, the first touching the buffers; a setting's time the median over its launches), one setting per launch,
 no sampler in a timed launch. Cases: W1 at kD = 250 (N ≈ 0.50 M), 500 (1.99 M), 1000 (7.96 M); W3 at 10⁶ points (D12) and
 kD = 500.
 

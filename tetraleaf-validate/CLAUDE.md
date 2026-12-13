@@ -152,7 +152,10 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`, reports `results/helmholtz-<i
   `--work-cut`, `Row::cut`, the build part "cut"): `tools/helmholtz/cha-7e2-runs.sh`. The replicated top and the
   stores per level (CH8.1a; `Row::rank_memory`, `--top`) and the top's byte cap (CH8.1b; `Case::top_bytes`,
   `--top-bytes`, `Row::top`, `RankMemory::messages`) and the local windows (CH8.1d; the per-level columns "locals saved
-  MiB max", "window ghosts max"): `check_top`.
+  MiB max", "window ghosts max"): `check_top`. The routing (CH8.2; `Case::routing`, `--routing`, `Row::routing`), the
+  exchange's buffers (`RankMemory::sent`, `exchange_buffers`) and the rows no block holds (`RankWork::rest`,
+  `modelled_rest`, `per_call`; "Work model"'s Global columns): `check_top`, `check_work`; `tools/helmholtz/ch8-2-runs.sh`,
+  `ch8-2-campaign.sh`.
 - Degree calibration (CH3.3, CH4.3c2, CH4.3c3, CH2.3d1, CH2.3d2): `helmholtz_calibration`;
   `helmholtz_calibrate` (`fit`, `refit`); `check_calibration_scan`, `check_yukawa_rule`.
 - FMM3D comparison (CH3.6, CH6.2d, CH4.4a, CH4.5, CH2.5, CH5.3): `helmholtz_fmm3d`; `helmholtz_fmm3d`
