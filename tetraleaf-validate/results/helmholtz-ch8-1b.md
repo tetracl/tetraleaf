@@ -122,8 +122,8 @@ rank there, which CH8.2 meets with its timings) and 40 × 1 on one node (the *Do
 
 ## 6. Checks
 
-Kathleen: the code at 91074bb4, the same as the PR's but for its records and the merge of `main` (CH9.0a, `tetraleaf-ref`
-only), in which 690875 ran.
+Kathleen: the code at 91074bb4 (690855–690857), the same as the PR's but for its records, and at 96036530 (690875,
+690902: with `main`'s CH9.0a, `tetraleaf-ref` only). The later merge of `main` (CH0.8b, CH9.0b1, CH9.0b2) is CI's.
 
 - `check.sbatch root strict`, job 690855 (node-c11b-001): `cargo fmt -- --check`, Clippy (default and `--examples`),
   `cargo test` (every default member at one rank, opt-level 0, the Helmholtz executables and `tetraleaf-validate`'s
@@ -134,12 +134,22 @@ only), in which 690875 ran.
   `helmholtz_fmm` passed at 1, 2, 4 and 8 ranks (each twice: 690857's build wrote the same list); cut by the 2-hour limit.
 - `mpi.sbatch 80`, job 690857 (2 nodes, `test`): the same five passed at 80 ranks (twice); cut by the 1-hour limit.
 - `mpi.sbatch 8 80` with `MPI_TESTS_ONLY` the rest of the list (`helmholtz_m2l`, `helmholtz_near`, `helmholtz_yukawa`,
-  `helmholtz_node`, `node_window`), job 690875 (2 nodes, `small`): RESULT_690875. Jobs 690871 and 690874 (the same
-  list, launched together) raced on the list's file and were cancelled or failed in the build.
+  `helmholtz_node`, `node_window`), job 690875 (2 nodes, `small`, node-c11b-[001,004]): `helmholtz_near` at 8,
+  `helmholtz_node` and `node_window` at 8 and 80 passed; `helmholtz_m2l` at 8 and 80, `helmholtz_near` at 80 and
+  `helmholtz_yukawa` at 8 and 80 reached RUN_TIMEOUT's 900 s at opt-level 0, each still passing checks when stopped
+  (`helmholtz_m2l` took 2,664 s at one rank in 690855). Jobs 690871 and 690874 (the same list, launched together) raced on
+  the list's file and were cancelled or failed in the build.
+- The same three at CI's opt-level 1 (RUN_TIMEOUT 1800 s), job 690902 (2 nodes, `small`, node-c11a-[002-003]):
+  `helmholtz_near` and `helmholtz_yukawa` passed at 8 and 80 ranks. `helmholtz_m2l` failed at 8 and 80 in
+  `check_table_store` ("the defaults" on the sphere: under the default tables per node, CH8.0d, rank 7's share of the
+  table parts is empty and the check asks every rank for one). `main` at bb0c5fcc fails the same way (job 690908,
+  node-c11b-032, 8 ranks): not this task's; CHA.17 added to the roadmap. `helmholtz_m2l`'s checks after
+  `check_table_store` have not run above 4 ranks.
 - Not run on Kathleen: the octree examples (unchanged), `check.sbatch`'s simd and kernels groups (unchanged crates; CI).
 
 The M6 (opt-level 1, `HWLOC_COMPONENTS=-darwin`): `cargo fmt --all`; Clippy `-D warnings` of `tetraleaf-plan`,
 `tetraleaf-exec` and `tetraleaf-validate` with `--all-targets`, and of exec and validate with `rustfft`; `cargo check
 --features cpu` of exec, validate and bench, all targets; `cargo doc` with `-D warnings`; `mpi_regressions` at 1, 2, 4, 6,
-8 ranks (and 1, 2, 4, 6 after the review); `helmholtz_fmm` at 1, 2, 4; `helmholtz_accuracy` (validate) at 1 and 2. All
-passed. CI runs on the PR (#336).
+8 ranks (and 1, 2, 4, 6 after the review); `helmholtz_fmm` at 1, 2, 4; `helmholtz_accuracy` (validate) at 1 and 2; after the
+merge of `main` at bb0c5fcc, Clippy of the three crates and `helmholtz_accuracy` at one rank. All passed. CI runs on the
+PR (#336).

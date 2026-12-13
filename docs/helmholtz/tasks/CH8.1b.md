@@ -165,10 +165,12 @@ The evaluation's seconds are printed by the harness and copied into the report's
   under a byte cap differ from the ladder's at the same counts; both are copies of the same values.
 
 ## Pending runs
-None for the acceptance. Kathleen 690848 (the build), 690851 (2 nodes, `test`, node-c11a-[105,110]), 690850 (4 nodes,
-`small`, node-c11a-[036,057,116,120]); the workspace checks 690855 (`check.sbatch root strict`), the MPI list 690856
-(1, 2, 4, 8 ranks) and 690857 (2 × 40) on the final tree (`/verify`'s Kathleen part; results in the PR and below). The
-first check and MPI jobs (690849, 690852) ran the tree before the review's fixes and were cancelled.
+None. Kathleen 690848 (the build), 690851 (2 nodes, `test`, node-c11a-[105,110]), 690850 (4 nodes, `small`,
+node-c11a-[036,057,116,120]); `/verify`'s Kathleen part (report §6): 690855 (`check.sbatch root strict`), 690856 (the MPI
+list at 1, 2, 4, 8 ranks), 690857 (2 × 40), each passing all it reached before its time limit; the rest of the list at 8
+and 80 ranks 690875 (opt-level 0: three executables over RUN_TIMEOUT) and 690902 (opt-level 1: all passed but
+`helmholtz_m2l`'s `check_table_store`, which fails the same on `main`, job 690908: CHA.17). The first check and MPI jobs
+(690849, 690852) ran the tree before the review's fixes and were cancelled; 690871 and 690874 raced on the MPI list's file.
 
 ## Results
 Report `tetraleaf-validate/results/helmholtz-ch8-1b.md`; raw outputs `~/projects/fmm-archive/kathleen/ch8-1b/`.

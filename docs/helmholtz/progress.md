@@ -7960,8 +7960,10 @@ request, using this template:
   one-rank bits; the buffer within the cap); `tetraleaf-validate`'s `check_top` (the cap, threshold, buffer, checksums).
 - Checks: the M6: fmt; Clippy of the three crates all targets, `rustfft` (exec, validate); `cpu` check of exec, validate,
   bench; docs `-D warnings`; `mpi_regressions` at 1, 2, 4, 6, 8 (and 1, 2, 4, 6 after the review); `helmholtz_fmm` at 1,
-  2, 4; `helmholtz_accuracy` (validate) at 1 and 2 (opt-level 1). Kathleen (the workspace checks): `check.sbatch root
-  strict` 690855, `mpi.sbatch` 1 2 4 8 690856 and 80 (2 nodes) 690857 (results in the PR). Runs: Kathleen 690851 (2 × 40),
+  2, 4; `helmholtz_accuracy` (validate) at 1 and 2 (opt-level 1). Kathleen (the workspace checks, report §6): `check.sbatch
+  root strict` 690855, `mpi.sbatch` 1 2 4 8 690856 and 80 690857, all passed up to their time limits; the rest of the list
+  at 8 and 80: 690875 (opt-level 0, three over 900 s) and 690902 (opt-level 1) passed, but `helmholtz_m2l`'s
+  `check_table_store` at 8 and 80, which fails the same on `main` (690908; since CH8.0d's tables per node: CHA.17). Runs: Kathleen 690851 (2 × 40),
   690850 (4 × 40). Self-review by a subagent: none blocking; two to fix taken (the cap's agreement, the harness check's
   assertions), nits taken.
 - Findings: every checksum CH8.1a's under the cap and without at 80 and 160 ranks; the buffer per rank 24.1–25.4 MiB
@@ -7974,4 +7976,4 @@ request, using this template:
   the same threshold ladder, R and gather; the build's `agree` carries three more values. No file of Laplace's paths in
   `tetraleaf-exec`. Its outputs: the MPI list at 1–8 ranks (Kathleen) and 2, 4 (CI). No D9 (question 4).
 - Follow-ups: CH8.2's Also (the multipole exchange's buffers per node under the cap; the default kept or raised there);
-  CH8.1d next.
+  CHA.17 (`helmholtz_m2l` above four ranks per node; `mpi.sbatch` at opt-level 1), before the gate run; CH8.1d next.
