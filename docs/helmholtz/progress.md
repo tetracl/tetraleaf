@@ -8163,3 +8163,30 @@ request, using this template:
 - Follow-ups: CH7.4's Also (a hand-written GEMM for the transform, not cubek-matmul's f64 strategies); cubek-fft's
   f32 π for the upstream summary (`docs/design/cubecl-upstream.md` entry 7). CH7.2 next (locust lane).
 
+
+## 2026-12-13: CH7.2a The Helmholtz device operator's skeleton
+- Done: CH7.2 split into CH7.2a–c (the skeleton, the P2P kernels, their wiring; an Also on CH7.3 for the exchanges
+  once the expansions move to the device). `tetraleaf-exec`: `helmholtz::device` (feature `gpu`): the device operator
+  wrapping `HelmholtzOperator` behind `HelmholtzDriver` (f64 only), its placement per kind (all on the host), the
+  source store, target input and target output on the device, the multipoles and locals in the evaluator's host
+  stores, the L2P, M2P and P2P fallbacks through a host mirror, the ghost tail uploaded at `ReceivedSources`, device
+  errors agreed after the output's download; `HelmholtzFmmBuilder::backend`, opened in step 1 (f32, Metal and
+  `pair_calls` refused, `HelmholtzFmmError::DevicePrecision`, `DevicePairCalls`), agreed in step 2 (`BackendDiffers`);
+  `HelmholtzFmm::device_counters`, `placement`, `inject_device_error`; the output pass and `reference_output` read the
+  device's output. `tests/helmholtz_device.rs` (new MPI executable; CI: `run-tests-kernels` at one rank on the CPU
+  runtime, `run-mpi-tests` its refusals at 2 and 4). Record `docs/helmholtz/tasks/CH7.2a.md`.
+- Tests: `helmholtz_device`: the refusals (f32 on every device backend, Metal, not compiled in, `pair_calls`, a device
+  on rank 0 alone); every kind on the host the host FMM's bits on real k, complex k and Yukawa (both charge kinds), 1
+  and 3 vectors, gradients on and off, two evaluations, P ranks against the one-rank device FMM, the library's
+  defaults at kD = 100, charges with dipoles, `reference_output`; the transfers' structure; an injected device error
+  agreed.
+- Checks: see the PR (M6: fmt, Clippy of `tetraleaf-exec` without features and with `cpu`, `cpu,metal`; `check
+  --features cuda`; docs `-D warnings` with and without `cpu`; `helmholtz_device` at 1, 2, 4 ranks on the CPU runtime
+  and with Metal compiled in. locust: `helmholtz_device` with `cpu,cuda` at 1, 2, 4 ranks; Clippy `cpu,cuda`; the
+  workspace checks and the MPI list at 2 and 4). Self-review by a subagent: five should-fix (the backend agreed, the
+  transfer check agreed, `reference_output`, the evidence, the CI area) and four nits; all taken but the CI area (the
+  step is not gated by it).
+- Decisions: none signed off; the plan's choices (the split, the expansions on the host in CH7.2, dipoles' P2P on the
+  host, CubeCL's sine, cosine and exponential with a decision rule) are the PR's questions.
+- Laplace: not touched (no Laplace file changed; `Backend`, `open_device`, `FmmError::Device` reused as they are).
+- Follow-ups: CH7.2b next (locust lane), then CH7.2c; CH7.3's Also (the exchanges of several ranks).

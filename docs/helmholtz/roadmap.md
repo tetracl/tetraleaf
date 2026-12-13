@@ -1103,14 +1103,9 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   *Machines:* locust. Split on 2026-12-13 into CH7.2a–c (its plan, `docs/helmholtz/tasks/CH7.2a.md`: the skeleton,
   the kernels and their wiring are three crates' worth of change, more than one reviewable PR); CH7.2 is done when
   all three are.
-- [ ] **CH7.2a The Helmholtz device operator's skeleton.** `HelmholtzFmmBuilder::backend` (the CPU runtime and CUDA,
-  f64 only; f32 and Metal refused before the build, agreed in step 1); the device operator wrapping
-  `HelmholtzOperator`, its placement per kind with every kind on the host path; the leaf stores and the target output
-  on the device, the multipoles and locals in the evaluator's host stores (so the exchanges of several ranks run as on
-  the host); device errors agreed after the download. *Done when:* with every kind on the host, the device FMM's
-  output is the host FMM's bit for bit on real k, complex k and Yukawa, one and several vectors, with gradients,
-  at 1 and 2 ranks, on the CPU runtime (CI) and CUDA (locust); the refusals tested. *Needs:* CH3.4. *Machines:*
-  locust.
+- [x] **CH7.2a The Helmholtz device operator's skeleton.** Record `docs/helmholtz/tasks/CH7.2a.md`. `HelmholtzFmmBuilder::backend`
+  (f64 on the CPU runtime and CUDA; f32, Metal, `pair_calls` and a device on some ranks refused), `helmholtz::device`
+  with every kind on the host: the host FMM's bits at 1, 2 and 4 ranks on the CPU runtime (M6, Grace) and CUDA (locust).
 - [ ] **CH7.2b The device P2P kernels for Helmholtz and Yukawa.** `tetraleaf-kernels`: the pair formulation of
   simd-p2p.md §4.12 on the device (real and complex charges, real k, complex k and Yukawa's one plane, gradients,
   several vectors), GPU layouts only (CH7.5f's note), f64 only (f32 refused, its contract CH7.7's). *Done when:*

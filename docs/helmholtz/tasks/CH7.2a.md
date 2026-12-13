@@ -71,15 +71,16 @@ tested.
   refuses there, on every rank: a backend not compiled in or without a device (`SettingsError`, as Laplace), f32
   with any device backend and Metal (no f64) (`HelmholtzFmmError::DevicePrecision`, new: the Helmholtz device path
   is f64 only at H7's close, decision 7), `pair_calls` with a device (a measurement setting of the host path);
-  `HelmholtzFmm::backend`, `device_report` (counters: uploads, downloads, syncs, bytes).
+  `HelmholtzFmm::device_counters` (the counters of the build and of the last evaluation), `placement`; a device
+  on some ranks only refused in step 2 (`HelmholtzFmmError::BackendDiffers`, added at the self-review).
 - Module docs: `helmholtz::fmm`, "The device path"; `tetraleaf-exec/CLAUDE.md`: "The Helmholtz FMM has no … device
   path" corrected, a feature line, and the Helmholtz device rules (residency, f64 only, no early return before a
   host call).
 - CI: a new test executable `tests/helmholtz_device.rs` (MPI, one test) run in `run-tests-kernels` at one rank on
-  the CPU runtime (`cargo test -p tetraleaf-exec --features cpu --release --test helmholtz_device`), and the
-  `changes` job's areas (`.github/scripts/changed-areas.py`) run that job when `tetraleaf-exec/src/helmholtz/device.rs`
-  or the test changes. It is also registered in `run-mpi-tests.sh`'s list only if it runs without features (it does:
-  without `gpu` it checks the refusals and returns), so `run-tests-mpi` covers its host half at 2 and 4 ranks.
+  the CPU runtime (`cargo test -p tetraleaf-exec --features cpu --release --test helmholtz_device`), in the job's
+  step for tetraleaf-exec's device tests, which runs on every code change (not gated by the `kernels` area, so
+  `changed-areas.py` needs no change). It is also registered in `run-mpi-tests.sh`'s list: without a device feature
+  it checks the refusals, so `run-tests-mpi` covers them at 2 and 4 ranks.
 
 No convention, dependency, pin or `tetraleaf-plan` interface changes.
 
@@ -135,10 +136,37 @@ locust: the CUDA block of `helmholtz_device` (correctness, untimed). No timed ru
    terms meet the host's contract on both backends over the whole domain; otherwise the vectorised polynomials of
    `tetraleaf-simd` (simd-p2p.md §4.9, §4.11) restated as `#[cube]` functions, the plan amended.
 
+## Deviations
+
+- The device operator attaches its stores after the evaluator exists (`HelmholtzDriver::attach`): the source store's
+  ghost leaves come from the evaluator's source exchange, and a placeholder operator (Laplace's swap) has no cheap
+  Helmholtz form.
+- The output pass reads the device operator's mirror, not the evaluator's target output store (`tetraleaf-plan` has
+  no mutable accessor to it, and adding one would change its interface); `reference_output` reads the same values.
+- The transfers are checked as a structure (a download and an upload per fallback call, three per level with
+  targets, at most one source and one ghost upload), not as exact counts or bytes: a balanced tree has levels whose
+  local leaves hold no target, whose calls move nothing.
+- The evaluation's counters start at the source upload, before the evaluator's `reset`.
+
+## Runs
+
+- The M6 (CPU runtime, release): `helmholtz_device` at 1, 2 and 4 ranks (`mpirun --host localhost:6`), every case
+  bit for bit, about 1.7 s per launch; built with `cpu,metal`, the Metal refusal (no Metal device opened).
+- locust (GH200; CPU runtime on Grace and CUDA on the H100, `--features cpu,cuda`): `helmholtz_device` at 1, 2 and 4
+  ranks, both backends, every case bit for bit (5.5–5.8 s); the results of the final commit in the PR.
+
+## Self-review (subagent, 2026-12-13)
+
+Taken: the backend agreed over the ranks in step 2 (`BackendDiffers`; a device on some ranks would have deadlocked in
+the attach's all-reduce); the transfer check agreed over the ranks and robust to empty ranks and levels;
+`reference_output` reads the device's output (it read the evaluator's zeroed store); a bit-for-bit case with charges
+and dipoles; the fallback's copy and the pool on the CPU runtime documented; the plan's names. Not taken: the
+`changes` job (the step is not gated by the `kernels` area). The bytes are not asserted (above).
+
 ## Pending runs
 
-None yet.
+None.
 
 ## Open questions
 
-None yet.
+None.
