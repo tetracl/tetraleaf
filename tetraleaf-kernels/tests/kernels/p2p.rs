@@ -1386,3 +1386,4 @@ tests_on!(
 );
 
 mod dipoles;
+mod helmholtz;

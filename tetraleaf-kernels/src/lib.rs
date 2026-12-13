@@ -204,6 +204,7 @@ mod buffer;
 mod device;
 mod error;
 mod frame;
+pub mod helmholtz_p2p;
 pub mod leaf;
 pub mod movement;
 pub mod p2p;
