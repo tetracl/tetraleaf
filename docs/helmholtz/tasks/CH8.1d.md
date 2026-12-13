@@ -157,9 +157,8 @@ The reading, stated before the runs:
 - Laplace gains the same saving on several ranks (its ghosts' locals); not measured here.
 
 ## Pending runs
-D9 on Kathleen: the repeat of the failing parts (job 691297, `PARTS='auto dense classes rotation'`) and the same parts
-with both sides' loops aligned (691296); they decide whether the four rows of 691277 beyond the spread are code
-placement (as on locust) or work. Everything else ran (below).
+None. D9 on Kathleen: 691277, the repeat of the failing parts 691297 and the same parts with both sides' loops aligned
+691296; on locust the launch of 09:47, the Classes repeat and the aligned Classes rerun (report §5).
 
 ## Results
 Report `tetraleaf-validate/results/helmholtz-ch8-1d.md`; raw outputs `~/projects/fmm-archive/kathleen/ch8-1d/`,
@@ -172,7 +171,7 @@ Report `tetraleaf-validate/results/helmholtz-ch8-1d.md`; raw outputs `~/projects
 - The stores: per rank −42 to −47 % (W1 kD = 1000 at 80 ranks 476.4 → 278.1 MiB), per node −1.6 to −5.9 GiB; the node's
   peak Pss −1.7 to −6.3 GB, 0.99–1.00 of the stores removed (reading 3: 6 of 6).
 - D9: locust within noise on every row but f32 p = 6 Classes (+1.9 %, repeated +2.8 %), equal within noise with the
-  loops aligned (+0.4 %): code placement. Kathleen: KATHLEEN_D9.
+  loops aligned (+0.4 %): code placement. Kathleen: four rows beyond the spread in 691277 (f64 p = 6 Classes +8.6 %, f64 Batched +6.0 %, f32 Rotation +4.4 %, f64 Dense timed +4.8 %; f64 Rotation −8.7 %), three again in the repeat 691297, every row within noise with the loops aligned (691296): code placement (question 1).
 
 ## Deviations
 - The runs reuse `tools/helmholtz/ch8-1b-runs.sh` (its capped stages are CH8.1b's launches) instead of a new
@@ -200,6 +199,13 @@ ranks 18.6 and 17.4 s; `tetraleaf-validate`'s `helmholtz_accuracy` at one rank 4
 6.3–9.3, 9.1–13.8 s at 1, 2, 4 ranks. No test added that runs more than a second.
 
 ## Open questions
+Question 1 of the PR, for sign-off: accept D9's rows beyond the spread as code placement, Kathleen f64 p = 6 Classes
+(+7.1 to +8.6 %), f32 p = 6 Rotation (+2.7 to +4.6 %), f64 p = 6 Dense kinds timed (+2.3 to +4.8 %), f64 p = 6 Batched
+untimed (+6.0 % in 691277, within noise in the repeat) and locust f32 p = 6 Classes (+1.9 to +2.8 %): each repeated,
+each within noise with both sides' loops aligned (Kathleen every row −2.2 to +2.8 %, locust Classes +0.4 %), f64 Rotation
+5–9 % faster on Kathleen likewise; the change adds an offset per box and per `chunk` (recommended, as CHA.7c's question 4,
+signed off 2026-12-11); or hold CH8.1d until the M2L kernels' placement is pinned.
+
 The plan's questions, signed off 2026-12-13 (in this session): "Window per level (Recommended)", "Box index, slice
 offsets (Recommended)", "Keep its layout (Recommended)", "CHA.7c's 13 rows (Recommended)": questions 1–4 below as
 recommended. As asked:

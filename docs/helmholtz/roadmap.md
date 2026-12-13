@@ -1319,8 +1319,8 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   weights matter.
 - [x] **CH8.1d The local store without the ghosts' locals.** `Plan::local_window`, `LevelBuffers::windowed`: each
   rank holds the locals of the boxes with rows only (no ghost, on every run and test), every output bit for bit; Kathleen
-  2 × 40, 4 × 40: stores per rank −42 to −47 %, node Pss −1.7 to −6.3 GB; D9 within noise but code placement (aligned
-  loops). Report `tetraleaf-validate/results/helmholtz-ch8-1d.md`; record `docs/helmholtz/tasks/CH8.1d.md`. *Sign-off:*
+  2 × 40, 4 × 40: stores per rank −42 to −47 %, node Pss −1.7 to −6.3 GB; D9 within noise but rows of code placement
+  (equal with aligned loops, question 1). Report `tetraleaf-validate/results/helmholtz-ch8-1d.md`; record `docs/helmholtz/tasks/CH8.1d.md`. *Sign-off:*
   the plan, 2026-12-13, questions 1–4 "(Recommended)".
 - [ ] **CH8.2 Kathleen scaling at kD of a few hundred.** *Done when:* efficiency and memory
   reported as in Phase 5S, at most 4 nodes per job. *Needs:* CH8.1b, CH8.1d. *Machines:* Kathleen. Also (CHA.7b): the exchanges'
