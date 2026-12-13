@@ -18,6 +18,10 @@
 # unless TARGET_A / TARGET_B name one). Writes <out-dir>/<run>-<side>-<part>.md and <run>-<side>.log;
 # `tools/helmholtz/cha-7c-d9.py <out-dir>` gives D9's table. A timing run: on locust check `uptime`
 # and `nvidia-smi` first; on Kathleen inside an exclusive `singlenode` job (`run.sbatch`).
+# GATE=1 (Helmholtz CH8.6a, for a shared machine such as locust): before each run, wait until every
+# process outside this script's process group takes at most QUIET % of a core together (default 150;
+# the measure of tools/helmholtz/ch2-1d3c2-runs.sh), and append the run's load before and after to
+# <out-dir>/gate.txt.
 set -u
 A=$1 B=$2 OUT=$3
 mkdir -p "$OUT"
@@ -35,10 +39,22 @@ for side in A B; do
     (cd "$dir" && CARGO_TARGET_DIR=$(target $side) cargo build -q --release -p tetraleaf-bench) ||
         exit 1
 done
+group=$(ps -o pgid= $$ | tr -d ' ')
+QUIET=${QUIET:-150}
+# The %CPU of every process outside this script's process group (as ch2-1d3c2-runs.sh).
+others() {
+    ps -A -o %cpu=,pgid=,comm= | awk -v me="$group" '$2 != me && $3 !~ /(^| |\/)ps$/ { s += $1 }
+        END { printf "%d", s }'
+}
 i=0
 for side in A B B A A B B A A B; do
     i=$((i + 1))
     dir=${!side}
+    if [ "${GATE:-0}" = 1 ]; then
+        while [ "$(others)" -gt "$QUIET" ]; do sleep 10; done
+        echo "run $i side $side: start $(date +%T), others $(others) %, $(cut -d' ' -f1-3 /proc/loadavg)" \
+            >> "$OUT/gate.txt"
+    fi
     echo "[$(date +%T)] run $i side $side ($dir)"
     (
         cd "$dir" || exit 1
@@ -59,5 +75,9 @@ for side in A B B A A B B A A B; do
             esac || exit 1
         done
     ) > "$OUT/$i-$side.log" 2>&1 || echo "run $i failed"
+    if [ "${GATE:-0}" = 1 ]; then
+        echo "run $i side $side: end $(date +%T), others $(others) %, $(cut -d' ' -f1-3 /proc/loadavg)" \
+            >> "$OUT/gate.txt"
+    fi
 done
 echo "[$(date +%T)] done"
