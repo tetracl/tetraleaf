@@ -65,7 +65,10 @@ First setup wall times on 2026-12-12 (node idle, load 0.04; setup timings only, 
   `CUDA_MINOR_VERSION=6` in its build-script output), with `nvcc` 12.6 on `PATH` and
   `CUDARC_CUDA_VERSION=12060`.
 - CubeCL `DeviceInfo`:
-  - CUDA: `cuda (cuda), NVIDIA RTX A4000, CubeCL 0.11.0, f32 f64`
+  - CUDA: `cuda (cuda), NVIDIA RTX A4000, CubeCL 0.11.0, f32 f64`; shared memory
+    101,376 bytes per cube (Ampere sm_86 limit; H100 has 232,448 bytes), which caps
+    `LeafLayout::default_for` to tile 28 at p = 20 in f64 (99,008 B ≤ 101,376 B;
+    tile 32 needs 113,152 B).
   - CPU runtime: `cpu (cpu), AMD Ryzen Threadripper 3970X 32-Core Processor, CubeCL 0.11.0, f32 f64`
 
 ## FFTW (probe)
