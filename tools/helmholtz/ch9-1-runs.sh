@@ -57,11 +57,12 @@
 #
 # The store (FMM3D_STORE, default $FMM3D_ROOT/store) keeps what does not depend on our code: the problem
 # files (store/problems/<name>.bin), FMM3D's grid outputs and its references
-# (store/<problem MD5>/<build>-<build-info MD5's first 8>/: <prefix>-<eps>.out, .full.out for the
-# reference, <prefix>.log), and the sampled direct sums (store/oracle, `--oracle-cache`). A rebuilt FMM3D
+# (store/<problem MD5>-k<kD>+<Im kD>i/<build>-<build-info MD5's first 8>/: <prefix>-<eps>.out, .full.out
+# for the reference, <prefix>.log), and the sampled direct sums (store/oracle, `--oracle-cache`). A rebuilt FMM3D
 # has a new build directory, a changed problem file a new MD5. IMPORT (a list of earlier run directories
-# with problems/ and grid/, CH4.5's) is searched for each row's problem file by MD5, and its grid
-# outputs for each build are copied in (once, logged; the plan's question 1: the same FMM3D build).
+# with problems/ and grid/, CH4.5's) is searched for each row's problem file by its name and MD5, and its
+# grid outputs for each build are copied in (once, logged; the plan's question 1: the same FMM3D build,
+# guarded by the build's date before the earlier run's).
 #
 # SPLITS defaults to "1x40 2x20 4x10 8x5" under Slurm and "1x72 2x36 4x18 8x9" on locust, "1x6 2x3"
 # elsewhere; CROSS_SPLIT and DRY_SPLIT to the second split. Under Slurm an even rank count is bound per
@@ -320,11 +321,13 @@ print(n, s)' "$prob")"
     fi
 }
 
-# `build_dir <build>`: the store's directory of the row's problem and this build of FMM3D.
+# `build_dir <build>`: the store's directory of the row's problem at its k and this build of FMM3D. The
+# problem file holds no k (the driver takes it on its command line), so rows of one problem at several
+# k (W4 at kD = 1, 10, 100; W1 at kD = 100 and 100 + 10i; Yukawa at a fixed N) need k in the path.
 build_dir() {
     local info=$FMM3D_ROOT/$1/build-info.txt sum=missing
     [ -f "$info" ] && sum=$( (md5sum "$info" 2> /dev/null || md5 -r "$info") | awk '{ print substr($1, 1, 8) }')
-    echo "$FMM3D_STORE/$md5/$1-$sum"
+    echo "$FMM3D_STORE/$md5-k$kd+${kim}i/$1-$sum"
 }
 
 # `held <prefix> <eps>`: whether the store holds a complete sampled output at eps.
@@ -333,13 +336,16 @@ held() {
     [ -f "$file" ] && [ "$(wc -c < "$file" | tr -d ' ')" = $((24 + 64 * samples)) ]
 }
 
-# `import <build>`: copies an earlier run's grid outputs of the row's problem into the store (IMPORT).
+# `import <dir> <build>`: copies an earlier run's grid outputs of the row's problem into the store (IMPORT):
+# the earlier problem file of the row's name (which names k, the density, the charges and the sources)
+# with the same MD5, and the build guard below.
 import() {
     local dir=$1 b=$2 d f base src
     [ -n "$IMPORT" ] || return 0
     [ -f "$dir/.imported" ] && return 0
     for d in $IMPORT; do
-        for f in "$d"/problems/*.bin; do
+        f=$d/problems/$name.bin
+        {
             [ -f "$f" ] || continue
             if [ "$( (md5sum "$f" 2> /dev/null || md5 -r "$f") | awk '{ print $1 }')" = "$md5" ]; then
                 base=$(basename "$f" .bin)
@@ -368,7 +374,7 @@ import() {
                     return 0
                 fi
             fi
-        done
+        }
     done
     return 0
 }
