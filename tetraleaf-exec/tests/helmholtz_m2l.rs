@@ -126,6 +126,7 @@ use tetraleaf_exec::helmholtz::{
     Pruning, TableStores, TransferBuild, VNear, Wavenumber, WxNear, auto_plane_wave_min_degree,
 };
 use tetraleaf_exec::operator::Isa;
+use tetraleaf_node::Node;
 use tetraleaf_octree::PhysicalBox;
 use tetraleaf_ref::helmholtz::p2p;
 use tetraleaf_tables::helmholtz::plane_wave::merge::{plane_wave_degree, select};
@@ -1956,8 +1957,14 @@ fn damping_scenario() -> Scenario {
 /// doubled on the same points and domain under Rotation, the output without a store bit for
 /// bit, every RCR part of the levels below the new coarse level 2 taken from the store. On every
 /// rank or none (each rank keeps its own store).
+///
+/// The defaults take the tables per node above one rank per node (Helmholtz CH8.0d), where each
+/// rank builds its share of the RCR parts (CH8.0c3) and its report counts that share: a rank's
+/// share may be empty (at 8 ranks on a node), so the cold build's parts are counted over the node
+/// (Helmholtz CHA.18); Rotation names the tables per rank and counts each rank's.
 fn check_table_store(scenario: &Scenario, comm: &SimpleCommunicator) {
     let kind = scenario.charges;
+    let node = Node::split(comm);
     let inputs = Inputs::new(scenario, 1, comm);
     let k = Wavenumber::new(scenario.k.0, scenario.k.1).unwrap();
     let defaults = HelmholtzFmmBuilder::new(k, scenario.degrees.clone())
@@ -1969,12 +1976,31 @@ fn check_table_store(scenario: &Scenario, comm: &SimpleCommunicator) {
         let (fmm, expected) = run(&plain, &inputs, kind, comm);
         let parts = fmm.table_build().built();
         assert_eq!(fmm.table_build().store_bytes, None, "{name}");
+        // The tables per node where the defaults resolve them so (CH8.0d), else per rank.
+        let tables = fmm.node_tables();
+        let expected_tables = if setting == "Rotation" || fmm.ranks_per_node() == 1 {
+            NodeTables::PerRank
+        } else {
+            NodeTables::PerNode
+        };
         drop(fmm);
         let stores = TableStores::unbounded();
         let stored = plain.clone().table_store(stores.clone());
         let (cold, output) = run(&stored, &inputs, kind, comm);
         assert_same(&format!("{name}: cold"), &output, &expected, comm);
-        let cold_ok = cold.table_build().built() > 0
+        // The parts the cold build made: this rank's, or under the tables per node the node's
+        // (summed over its ranks; a rank's share may be empty).
+        let built = cold.table_build().built();
+        let counted = if tables == NodeTables::PerNode {
+            let mut sum = 0u64;
+            node.communicator()
+                .all_reduce_into(&(built as u64), &mut sum, SystemOperation::sum());
+            sum
+        } else {
+            built as u64
+        };
+        let cold_ok = tables == expected_tables
+            && counted > 0
             && cold.table_build().built() + cold.table_build().reused() == parts
             && cold.table_build().store_bytes == Some(stores.of::<f64>().bytes());
         drop(cold);
@@ -1983,7 +2009,8 @@ fn check_table_store(scenario: &Scenario, comm: &SimpleCommunicator) {
         let warm_ok = warm.table_build().built() == 0 && warm.table_build().reused() == parts;
         if !(cold_ok && warm_ok) {
             eprintln!(
-                "rank {}: {name}: {parts} parts; cold {:?}; warm {:?}",
+                "rank {}: {name}: {tables:?} (expected {expected_tables:?}), {parts} parts, {counted} \
+                 counted; cold {:?}; warm {:?}",
                 comm.rank(),
                 (cold_ok, stores.of::<f64>().bytes()),
                 warm.table_build()

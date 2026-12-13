@@ -26,7 +26,7 @@ lifted from Phase 5N's 2 nodes. 4-node jobs run in `small` ("Jobs and QoS").
 | `jobs/lib.sh` | jobs | shared by the job scripts: `env.sh`, the per-job `TMPDIR` on every node, the batch shell bound to the physical cores, `step` (timed, recorded, carries on), the summary table at exit |
 | `jobs/build.sbatch` | 1 node, `singlenode` | fetch, release build, `cargo test -p tetraleaf-math`, every test executable, the release examples, sizes |
 | `jobs/check.sbatch` | 1 node, `singlenode` | the CPU-side checks of root CLAUDE.md in groups: `root`, `strict`, `simd`, `kernels` |
-| `jobs/mpi.sbatch` | 1 node `singlenode`, 2 nodes `test`, or 4 nodes `small` | `.github/scripts/run-mpi-tests.sh` build, then run at the given rank counts with `mpirun --bind-to core` |
+| `jobs/mpi.sbatch` | 1 node `singlenode`, 2 nodes `test`, or 4 nodes `small` | `.github/scripts/run-mpi-tests.sh` build (CI's dev profile, opt-level 1), then run at the given rank counts with `mpirun --bind-to core` |
 | `jobs/launcher.sbatch` | 2 nodes, `test` (2 × 40 ranks fixed: a record of decision 4, not run at 4 nodes) | decision 4: `mpirun` against `srun --mpi=pmix` at 2 × 40 ranks, the bindings, the transport between and within nodes |
 | `jobs/scaling.sbatch` | 2 nodes `test`, or 4 nodes `small` | one `scaling` launch, 2 ranks × 20 threads on each node of the job, the N = 10⁶ cube, f64, p = 3, `--reference --errors 8` |
 | `jobs/run.sbatch` | 1 node, `singlenode` (40 tasks per node, so `mpirun` has slots); any node count the submission names | each argument as one step, for anything else |
@@ -279,7 +279,12 @@ a job (job 238833). `mpirun` and `srun` launches work either way.
 
 **Timeouts.** `jobs/mpi.sbatch` runs every launch under `timeout`, 900 s by default:
 `mpi_exec` at 80 ranks in debug took 242 s in one job and more than CI's 300 s in
-another.
+another. Since Helmholtz CHA.18 `jobs/mpi.sbatch` and `correctness.sbatch`'s part `mpi`
+build the list as CI does, in the dev profile at opt-level 1 with line tables only
+(`CARGO_PROFILE_DEV_OPT_LEVEL`, `CARGO_PROFILE_DEV_DEBUG`; a submission's
+`--export=ALL,…` overrides them): at opt-level 0 `helmholtz_m2l`, `helmholtz_near` and
+`helmholtz_yukawa` passed 900 s at 8 and 80 ranks (job 690875). Each job writes its own
+list, `target/mpi-executables-<job id>.txt`: two jobs in one tree raced on one file.
 
 ## The correctness job
 
@@ -293,7 +298,7 @@ run (default `mpi invariance smoke`):
 
 | Part | Launches |
 | --- | --- |
-| `mpi` | `.github/scripts/run-mpi-tests.sh` built in debug as in CI, run at 2, 4, 8 and 40 × nodes ranks, `--bind-to core`, 900 s per launch (`RUN_TIMEOUT`) |
+| `mpi` | `.github/scripts/run-mpi-tests.sh` built as in CI (the dev profile at opt-level 1), run at 2, 4, 8 and 40 × nodes ranks, `--bind-to core`, 900 s per launch (`RUN_TIMEOUT`) |
 | `invariance` | `scaling --invariance 2,4,8` at 40 × nodes ranks, 20 per socket: the cube and the Plummer sphere (f64, p = 8, Rotation) and the cube (f32, p = 3, Dense), N = `INV_N` (10⁶), the random share, overlap both |
 | `smoke` | the launch of `jobs/scaling.sbatch`: 2 ranks × 20 threads per node, the N = 10⁶ cube, f64 p = 3, the one-rank reference and 8 error vectors |
 | `large` | the harness at N = `LARGE_N` (10⁸), no one-rank reference, the errors of one charge vector at 1,000 targets: the cube at f64 p = 8 and f32 p = 3, Rotation, at 40 × nodes ranks and at a quarter of them (spread over every node) |

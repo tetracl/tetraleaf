@@ -9,7 +9,8 @@
 #         '--export=ALL,INV_N=10000000' -- correctness.sbatch invariance large oversubscribed
 #
 # Each argument is a part (default: mpi invariance smoke), run in this order:
-#   mpi             .github/scripts/run-mpi-tests.sh, built in debug as in CI, at 2, 4 and 8
+#   mpi             .github/scripts/run-mpi-tests.sh, built in the dev profile at CI's opt-level 1
+#                   (mpi.sbatch; Helmholtz CHA.18), at 2, 4 and 8
 #                   ranks and at one rank per core of the job (80 on 2 nodes), with
 #                   `mpirun --bind-to core` (RUN_TIMEOUT per launch, 900 s here)
 #   invariance      rank-count invariance (tetraleaf-validate's `scaling --invariance`, release)
@@ -51,6 +52,9 @@ parts=${*:-mpi invariance smoke}
 nodes=$SLURM_JOB_NUM_NODES
 cores=$((40 * nodes))
 export RUN_TIMEOUT=${RUN_TIMEOUT:-900}
+# The MPI list's build: CI's dev profile (mpi.sbatch; Helmholtz CHA.18).
+export CARGO_PROFILE_DEV_OPT_LEVEL=${CARGO_PROFILE_DEV_OPT_LEVEL:-1}
+export CARGO_PROFILE_DEV_DEBUG=${CARGO_PROFILE_DEV_DEBUG:-line-tables-only}
 LAUNCH_TIMEOUT=${LAUNCH_TIMEOUT:-1800}
 INV_N=${INV_N:-1000000}
 INV_FACTORS=${INV_FACTORS:-2,4,8}
@@ -65,7 +69,7 @@ per_core="--map-by ppr:20:socket:PE=1 --bind-to core --report-bindings"
 for part in $parts; do
     case "$part" in
     mpi)
-        list=target/mpi-executables.txt
+        list=target/mpi-executables-$SLURM_JOB_ID.txt
         step mpi-build ".github/scripts/run-mpi-tests.sh build $list"
         step "mpi-2-4-8-$cores" "MPIRUN_FLAGS='--bind-to core' .github/scripts/run-mpi-tests.sh run $list 2 4 8 $cores"
         ;;

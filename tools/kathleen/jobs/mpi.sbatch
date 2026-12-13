@@ -7,10 +7,15 @@
 #     tools/kathleen/submit.sh --qos=test --nodes=2 -- mpi.sbatch 80        # 2 x 40
 #     tools/kathleen/submit.sh --qos=small --nodes=4 --time=00:45:00 -- mpi.sbatch 160   # 4 x 40
 #
-# Builds the list (debug, as in CI), then runs every executable at each rank count under
+# Builds the list in the dev profile at CI's opt-level 1 with line tables only
+# (CARGO_PROFILE_DEV_OPT_LEVEL=1, CARGO_PROFILE_DEV_DEBUG=line-tables-only unless the
+# submission exports others; Helmholtz CHA.18: at opt-level 0 helmholtz_m2l,
+# helmholtz_near and helmholtz_yukawa passed 900 s at 8 and 80 ranks, CH8.1b's job
+# 690875), into a list file of its own (target/mpi-executables-<job id>.txt: two jobs in
+# one tree raced on one file, CH8.1b), then runs every executable at each rank count under
 # `timeout` (RUN_TIMEOUT, here 900 s unless the submission exports another; CI's 300 s
-# is too short for mpi_exec at 80 ranks in debug: 242 s and over 300 s in jobs 238841
-# and 238835) with `mpirun` inside the allocation, one rank per core
+# was too short for mpi_exec at 80 ranks at opt-level 0: 242 s and over 300 s in jobs
+# 238841 and 238835) with `mpirun` inside the allocation, one rank per core
 # (`--bind-to core`; Open MPI takes the slots, 40 per node, from Slurm). The launcher is
 # mpirun because run-mpi-tests.sh launches with it; decision 4 (launcher.sbatch) compares
 # srun.
@@ -25,6 +30,9 @@ cd "$SLURM_SUBMIT_DIR" && . tools/kathleen/jobs/lib.sh
 
 ranks=${*:-1 2 4 8}
 export RUN_TIMEOUT=${RUN_TIMEOUT:-900}
-list=target/mpi-executables.txt
+export CARGO_PROFILE_DEV_OPT_LEVEL=${CARGO_PROFILE_DEV_OPT_LEVEL:-1}
+export CARGO_PROFILE_DEV_DEBUG=${CARGO_PROFILE_DEV_DEBUG:-line-tables-only}
+echo "=== dev profile: opt-level $CARGO_PROFILE_DEV_OPT_LEVEL, debug $CARGO_PROFILE_DEV_DEBUG; RUN_TIMEOUT $RUN_TIMEOUT s"
+list=target/mpi-executables-$SLURM_JOB_ID.txt
 step build ".github/scripts/run-mpi-tests.sh build $list"
 step "run-$(echo "$ranks" | tr ' ' '-')" "MPIRUN_FLAGS='--bind-to core' .github/scripts/run-mpi-tests.sh run $list $ranks"
