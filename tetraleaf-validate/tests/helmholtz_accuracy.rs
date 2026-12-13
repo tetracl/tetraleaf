@@ -37,29 +37,30 @@ use mpi::Threading;
 use mpi::topology::SimpleCommunicator;
 use mpi::traits::Communicator;
 use tetraleaf_exec::cost::M2lUnit;
-use tetraleaf_exec::fmm::OperatorKind;
+use tetraleaf_exec::fmm::{FmmError, OperatorKind, SettingsError};
 use tetraleaf_exec::helmholtz::{
     ChargeKind, Charges, DEFAULT_C_LEAF, DEFAULT_DIAGONAL_BUILD, DEFAULT_DIAGONAL_DAMPING,
-    DampingFactor, Degrees, Densities, HelmholtzDiagonal, HelmholtzFmmBuilder, HelmholtzM2l,
-    HelmholtzPhiStep, LevelShape, M2lOverride, NodeTables, Output, OverrideM2l, PlaneWavePrecision,
-    PlaneWaveRaise, PlaneWaveSplit, RcrSplit, TableStores, TransferBuild, V_COSTS_NEON, VAfterPlan,
-    VNear, VRaisedPrice, Wavenumber, WavenumberKind, WxNear, YukawaVPrice, auto_m2l_mul_add,
-    s7_degree, v_costs, v_costs_for, wx_costs, wx_costs_for, wx_crossovers,
+    DampingFactor, Degrees, Densities, HelmholtzDiagonal, HelmholtzFmmBuilder, HelmholtzFmmError,
+    HelmholtzM2l, HelmholtzPhiStep, LevelShape, M2lOverride, NodeTables, Output, OverrideM2l,
+    PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit, RcrSplit, SourceType, TableStores,
+    TransferBuild, V_COSTS_NEON, VAfterPlan, VNear, VRaisedPrice, Wavenumber, WavenumberKind,
+    WxNear, YukawaVPrice, auto_m2l_mul_add, s7_degree, v_costs, v_costs_for, wx_costs,
+    wx_costs_for, wx_crossovers,
 };
 use tetraleaf_exec::operator::Isa;
 use tetraleaf_tables::helmholtz::plane_wave::merge::{plane_wave_degree, precision_for_tolerance};
 use tetraleaf_tables::helmholtz::plane_wave::quadrature::RHO_MAX;
 use tetraleaf_validate::fmm_accuracy::Distribution;
 use tetraleaf_validate::helmholtz_accuracy::{
-    BUILD_PARTS, Case, Density, FORM_COSTS, Oracle, PLANE_WAVE_DIRECTION, Problem, RCR_COSTS, Row,
-    TableFamily, checksum, complex_k, peak_resident, reduce_checksum, reset_peak_resident, run,
-    run_output, sweep_crossovers,
+    BUILD_PARTS, Case, DIPOLE_SEED_OFFSET, Density, FORM_COSTS, Moments, Oracle,
+    PLANE_WAVE_DIRECTION, Problem, RCR_COSTS, Row, TableFamily, checksum, complex_k, peak_resident,
+    reduce_checksum, reset_peak_resident, run, run_output, sweep_crossovers,
 };
 use tetraleaf_validate::helmholtz_boxes::{Errors, Reference, box_sample};
 use tetraleaf_validate::helmholtz_calibration::Curve;
 use tetraleaf_validate::helmholtz_fmm3d::{
-    Grid, Values, crosscheck, crosscheck_values, full_bytes, parse_full, parse_sampled,
-    problem_bytes, sample_errors, sampled_bytes,
+    DIPOLE_PROBLEM_MAGIC, Grid, PROBLEM_MAGIC, Values, crosscheck, crosscheck_values, full_bytes,
+    parse_full, parse_sampled, problem_bytes, sample_errors, sampled_bytes,
 };
 use tetraleaf_validate::helmholtz_workloads::{SEED, Workload};
 use tetraleaf_validate::{SplitMix64, points};
@@ -782,6 +783,7 @@ fn helmholtz_accuracy_harness() {
     check_pruning(&world);
     check_yukawa_rule(&world);
     check_yukawa_plane_wave(&world);
+    check_dipoles(&world);
 }
 
 /// The bound's damping factor (Helmholtz CH5.1c2; `Case::diagonal_damping`) on W1 at 4,000 points, kD =
@@ -2964,4 +2966,210 @@ fn check_yukawa_rule(world: &SimpleCommunicator) {
     );
     let all = *b.errors.last().expect("errors over all vectors");
     assert!(all[0] <= 1e-6 && all[1] <= 1e-6, "{all:?}");
+}
+
+/// Dipoles in the harness (Helmholtz CH9.0b2; `Case::sources`, `Case::moments`): the problem's charge
+/// vectors and samples a charges problem's bit for bit and its moments the documented streams (random:
+/// Re d of every point, then Im d, from the generator of `seed + DIPOLE_SEED_OFFSET`; normal: μ_j r̂_j);
+/// the oracle linear in the two kinds of source and a dipole's term §3.15's closed form; the FMM under
+/// the library's defaults within ε = 10⁻⁶ on W1's sphere at 3,000 points for real, complex and
+/// imaginary k, the same checksum at 1 and 2 threads; two vectors refused at the build; and the FMM3D
+/// driver's dipole problem file.
+fn check_dipoles(world: &SimpleCommunicator) {
+    let w1 = Workload::W1n { n: 3000 };
+    let plain_case = Case::defaults(w1, (20.0, 0.0), Degrees::Tolerance(1e-6));
+    assert_eq!(plain_case.sources, SourceType::Charges, "the library's");
+    assert_eq!(
+        Case::new(w1, (20.0, 0.0), Degrees::Tolerance(1e-6)).sources,
+        SourceType::Charges
+    );
+    let dipole_case = Case {
+        sources: SourceType::Dipoles,
+        ..plain_case.clone()
+    };
+    let plain = Problem::new(&plain_case);
+    let problem = Problem::new(&dipole_case);
+    let n = problem.len();
+    assert_eq!(
+        (&problem.points, &problem.sample, &problem.re, &problem.im),
+        (&plain.points, &plain.sample, &plain.re, &plain.im),
+        "the moments moved the charges or the samples"
+    );
+    assert!(plain.dipole_re.is_empty() && plain.dipole_im.is_empty());
+    assert_eq!((problem.dipole_re.len(), problem.dipole_im.len()), (n, n));
+    let mut rng = SplitMix64::new(SEED + DIPOLE_SEED_OFFSET);
+    let first: [f64; 3] = std::array::from_fn(|_| rng.range(-1.0, 1.0));
+    assert_eq!(problem.dipole_re[0], first, "Re d's stream");
+    let mut rng = SplitMix64::new(SEED + DIPOLE_SEED_OFFSET);
+    let after: Vec<f64> = points::charges(&mut rng, 3 * n + 3);
+    assert_eq!(
+        problem.dipole_im[0],
+        [after[3 * n], after[3 * n + 1], after[3 * n + 2]]
+    );
+    let real = Problem::new(&Case {
+        charges: ChargeKind::Real,
+        ..dipole_case.clone()
+    });
+    assert!(real.dipole_im.is_empty(), "real moments have no Im d");
+    assert_eq!(real.dipole_re, problem.dipole_re);
+    // The double layer of a density: d_j = μ_j r̂_j, r̂ from the domain's centre.
+    for (density, charges) in [
+        (Density::Constant, ChargeKind::Real),
+        (Density::Random, ChargeKind::Complex),
+    ] {
+        let normal = Problem::new(&Case {
+            moments: Moments::Normal,
+            density,
+            charges,
+            ..dipole_case.clone()
+        });
+        for (j, x) in normal.points.iter().enumerate() {
+            let r = [x[0] - 0.5, x[1] - 0.5, x[2] - 0.5];
+            let length = (r[0] * r[0] + r[1] * r[1] + r[2] * r[2]).sqrt();
+            let mu = normal.complex_charges(0)[j];
+            let d = normal.complex_dipoles()[j];
+            for a in 0..3 {
+                let expected = mu * (r[a] / length);
+                assert!((d[a] - expected).norm() <= 1e-15, "{j}: {d:?} against μ r̂");
+            }
+        }
+        assert_eq!(normal.dipole_im.is_empty(), charges == ChargeKind::Real);
+    }
+
+    // The oracle: linear in the sources, and a dipole's term §3.15's closed form.
+    let k = complex_k(&dipole_case);
+    let both = Problem::new(&Case {
+        sources: SourceType::ChargesAndDipoles,
+        ..dipole_case.clone()
+    });
+    let some: Vec<usize> = (0..40).collect();
+    let charges_only = Oracle::of_samples(k, &plain, &some, true, 2);
+    let dipoles_only = Oracle::of_samples(k, &problem, &some, true, 2);
+    let summed = Oracle::of_samples(k, &both, &some, true, 2);
+    let (mut error, mut norm) = (0.0f64, 0.0f64);
+    for s in 0..some.len() {
+        let sum = charges_only.potential[0][s] + dipoles_only.potential[0][s];
+        error += (summed.potential[0][s] - sum).norm_sqr();
+        norm += sum.norm_sqr();
+        for a in 0..3 {
+            let sum = charges_only.gradient[0][s][a] + dipoles_only.gradient[0][s][a];
+            error += (summed.gradient[0][s][a] - sum).norm_sqr();
+            norm += sum.norm_sqr();
+        }
+    }
+    assert!((error / norm).sqrt() <= 1e-14, "{}", (error / norm).sqrt());
+    let x = problem.points[problem.sample[0]];
+    let zero = tetraleaf_math::Complex::new(0.0, 0.0);
+    let (mut phi, mut grad) = (zero, [zero; 3]);
+    let moments = problem.complex_dipoles();
+    for (y, d) in problem.points.iter().zip(&moments) {
+        let w = [x[0] - y[0], x[1] - y[1], x[2] - y[2]];
+        let r = (w[0] * w[0] + w[1] * w[1] + w[2] * w[2]).sqrt();
+        if r == 0.0 {
+            continue;
+        }
+        let ikr = tetraleaf_math::Complex::new(0.0, 1.0) * k * r;
+        let dw = d[0] * w[0] + d[1] * w[1] + d[2] * w[2];
+        let e = ikr.exp() / (4.0 * std::f64::consts::PI * r * r * r);
+        phi += dw * (1.0 - ikr) * e;
+        let radial = dw * (ikr * ikr * -1.0 - 3.0 + 3.0 * ikr) / (r * r);
+        for a in 0..3 {
+            grad[a] += e * ((1.0 - ikr) * d[a] + radial * w[a]);
+        }
+    }
+    let oracle = dipoles_only.potential[0][0];
+    assert!(
+        (oracle - phi).norm() <= 1e-12 * phi.norm(),
+        "{oracle} against {phi}"
+    );
+    let gradient = dipoles_only.gradient[0][0];
+    let size = grad.iter().map(|g| g.norm_sqr()).sum::<f64>().sqrt();
+    for a in 0..3 {
+        assert!(
+            (gradient[a] - grad[a]).norm() <= 1e-12 * size,
+            "∇φ: {gradient:?} against {grad:?}"
+        );
+    }
+
+    // The FMM under the defaults: real k with complex moments, complex k with real moments, Yukawa
+    // with charges and real moments.
+    let runs = [
+        (20.0, 0.0, ChargeKind::Complex, SourceType::Dipoles),
+        (20.0, 2.0, ChargeKind::Real, SourceType::Dipoles),
+        (0.0, 10.0, ChargeKind::Real, SourceType::ChargesAndDipoles),
+    ];
+    for (re, im, charges, sources) in runs {
+        let case = Case {
+            sources,
+            charges,
+            samples: 500,
+            ..Case::defaults(w1, (re, im), Degrees::Tolerance(1e-6))
+        };
+        let problem = Problem::new(&case);
+        let oracle = Oracle::sharded(complex_k(&case), &problem, true, 2, world);
+        let one = run(&case, &problem, &oracle, 1, world).expect("the FMM runs");
+        let two = run(&case, &problem, &oracle, 2, world).expect("the FMM runs");
+        assert_eq!(one.checksum, two.checksum, "kD = {re} + {im}i: threads");
+        assert_eq!(one.sources, sources);
+        let all = *one.errors.last().expect("errors over all vectors");
+        println!(
+            "dipoles: W1 (N = 3000) at kD = {re} + {im}i, {sources}, {charges:?} moments, 10⁻⁶ under the \
+             defaults: errors {all:?}, degrees {:?}",
+            one.degrees
+        );
+        assert!(
+            all[0] > 0.0 && all[0] <= 1e-6 && all[1] > 0.0 && all[1] <= 1e-6,
+            "kD = {re} + {im}i, {sources}: {all:?}"
+        );
+    }
+    let two_vectors = Case {
+        vectors: 2,
+        ..dipole_case.clone()
+    };
+    let problem2 = Problem::new(&two_vectors);
+    let oracle2 = Oracle {
+        potential: vec![Vec::new(); 2],
+        gradient: vec![Vec::new(); 2],
+    };
+    assert!(matches!(
+        run(&two_vectors, &problem2, &oracle2, 1, world),
+        Err(HelmholtzFmmError::Build(FmmError::InvalidSettings(
+            SettingsError::SourcesWithVectors { .. }
+        )))
+    ));
+
+    // The FMM3D driver's files: a dipole problem in its own layout, a charges problem unchanged.
+    let integer =
+        |bytes: &[u8], at: usize| i64::from_le_bytes(bytes[at..at + 8].try_into().unwrap());
+    let float = |bytes: &[u8], at: usize| f64::from_le_bytes(bytes[at..at + 8].try_into().unwrap());
+    let s = problem.sample.len();
+    let plain_bytes = problem_bytes(&plain, 0, SEED);
+    assert_eq!(&plain_bytes[..8], PROBLEM_MAGIC);
+    assert_eq!(plain_bytes.len(), 40 + 40 * n + 8 * s);
+    for (problem, kind, charge_bytes) in [(&problem, 1, 0), (&both, 2, 16 * n)] {
+        let bytes = problem_bytes(problem, 0, SEED);
+        assert_eq!(&bytes[..8], DIPOLE_PROBLEM_MAGIC);
+        let header: Vec<i64> = (0..5).map(|i| integer(&bytes, 8 + 8 * i)).collect();
+        assert_eq!(header, [n as i64, s as i64, 0, SEED as i64, kind]);
+        assert_eq!(bytes.len(), 48 + 24 * n + charge_bytes + 48 * n + 8 * s);
+        assert_eq!(
+            bytes[48..48 + 24 * n],
+            plain_bytes[40..40 + 24 * n],
+            "the points"
+        );
+        if kind == 2 {
+            assert_eq!(
+                bytes[48 + 24 * n..48 + 40 * n],
+                plain_bytes[40 + 24 * n..40 + 40 * n],
+                "the charges"
+            );
+        }
+        let moments = 48 + 24 * n + charge_bytes;
+        let last = problem.complex_dipoles()[n - 1];
+        for (a, d) in last.iter().enumerate() {
+            let at = moments + 48 * (n - 1) + 16 * a;
+            assert_eq!((float(&bytes, at), float(&bytes, at + 8)), (d.re, d.im));
+        }
+        assert_eq!(integer(&bytes, moments + 48 * n), problem.sample[0] as i64);
+    }
 }
