@@ -23,6 +23,12 @@
 //!   normal). The kind of the moments is [`Case::charges`]'s, the charge vectors are drawn as
 //!   for charges alone, and the oracle adds `direct_sum_dipoles` to the charges' sum. Dipoles
 //!   take one vector (the library refuses more at the build).
+//! - **The oracle's cache** (Helmholtz CH9.1a1). [`Oracle::cached`] keeps the oracle in a directory for
+//!   reuse across launches (the sampled direct sums do not depend on our code), in a file named by
+//!   [`oracle_key`]: the mix of [`Problem::fingerprint`] (every point, sample, charge and moment), k, the
+//!   gradients flag and the conventions' version. A file is read only where its header holds the same
+//!   key, N, samples, vectors, gradients and k; one that disagrees is refused ([`OracleCacheError`]) on
+//!   every rank.
 //! - **Errors.** §9.1's norms over the sampled targets: the relative ℓ2 error of the
 //!   complex potential, ‖φ − φ_ref‖₂ / ‖φ_ref‖₂, and the same over the 3-vector gradient
 //!   field, per vector and over all vectors together (the sums of squares added), reduced
@@ -101,6 +107,7 @@
 //!   [`Row::yukawa_planned_m2l`] the M2L per level it priced.
 
 use std::ops::Range;
+use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -680,6 +687,117 @@ impl Problem {
             .map(|(i, &re)| Complex::new(re, im.get(i).copied().unwrap_or(0.0)))
             .collect()
     }
+
+    /// A 64-bit fingerprint of everything the oracle reads (Helmholtz CH9.1a1): N, the sample, the
+    /// source type, every point's coordinates and every charge's and moment's bits, each mixed with
+    /// its place, so that two problems with one value apart differ. O(N × vectors).
+    pub fn fingerprint(&self) -> u64 {
+        let mut state = mix(SEED ^ 0x0F1C_5EED);
+        let mut absorb = |tag: u64, value: u64| {
+            state = mix(state ^ mix(tag).wrapping_add(value));
+        };
+        absorb(1, self.points.len() as u64);
+        absorb(2, self.sample.len() as u64);
+        absorb(
+            3,
+            u64::from(self.sources.has_charges()) | (u64::from(self.sources.has_dipoles()) << 1),
+        );
+        for (j, &s) in self.sample.iter().enumerate() {
+            absorb(4 ^ ((j as u64) << 8), s as u64);
+        }
+        for (i, x) in self.points.iter().enumerate() {
+            for (a, c) in x.iter().enumerate() {
+                absorb(5 ^ ((i as u64) << 8) ^ ((a as u64) << 4), c.to_bits());
+            }
+        }
+        for (v, (re, im)) in self.re.iter().zip(&self.im).enumerate() {
+            absorb(
+                6 ^ ((v as u64) << 4),
+                (re.len() as u64) | ((im.len() as u64) << 32),
+            );
+            for (i, q) in re.iter().enumerate() {
+                absorb(7 ^ ((i as u64) << 8) ^ ((v as u64) << 4), q.to_bits());
+            }
+            for (i, q) in im.iter().enumerate() {
+                absorb(8 ^ ((i as u64) << 8) ^ ((v as u64) << 4), q.to_bits());
+            }
+        }
+        for (tag, moments) in [(9u64, &self.dipole_re), (10, &self.dipole_im)] {
+            absorb(tag, moments.len() as u64);
+            for (i, d) in moments.iter().enumerate() {
+                for (a, c) in d.iter().enumerate() {
+                    absorb(tag ^ ((i as u64) << 8) ^ ((a as u64) << 4), c.to_bits());
+                }
+            }
+        }
+        state
+    }
+}
+
+/// The first bytes of an oracle cache file ([`Oracle::cached`], Helmholtz CH9.1a1).
+pub const ORACLE_CACHE_MAGIC: &[u8; 8] = b"NDHORC01";
+
+/// Where [`Oracle::cached`] took the oracle from.
+#[derive(Clone, Debug, PartialEq)]
+pub enum OracleSource {
+    /// Computed ([`Oracle::sharded`]) in `seconds` (wall, rank 0's); `written` is `Ok` with the
+    /// file rank 0 wrote, or the reason it could not (the oracle is valid either way; the other
+    /// ranks report `Ok`).
+    Computed {
+        /// Wall seconds of [`Oracle::sharded`].
+        seconds: f64,
+        /// The cache file written, or why not.
+        written: Result<PathBuf, String>,
+    },
+    /// Read from this cache file, on every rank.
+    Read(PathBuf),
+}
+
+/// An oracle cache file that exists but does not hold the oracle its name stands for (a collision
+/// or a corrupt file): refused on every rank, never recomputed silently.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OracleCacheError {
+    /// The file.
+    pub path: PathBuf,
+    /// What disagreed (on this rank; `"another rank"` where only another rank found it).
+    pub reason: String,
+}
+
+impl std::fmt::Display for OracleCacheError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "the oracle cache {} is refused: {}",
+            self.path.display(),
+            self.reason
+        )
+    }
+}
+
+impl std::error::Error for OracleCacheError {}
+
+/// The key of the oracle of `problem` at `k` (with or without gradients): the mix of
+/// [`Problem::fingerprint`], k's bits, the gradients flag and `tetraleaf_math::CONVENTION_VERSION` (so
+/// that a changed convention reads no earlier file; Helmholtz CH9.1a1).
+pub fn oracle_key(k: Complex<f64>, problem: &Problem, gradients: bool) -> u64 {
+    let mut key = mix(problem.fingerprint() ^ 0x0AC1_E000);
+    for (tag, value) in [
+        (1u64, k.re.to_bits()),
+        (2, k.im.to_bits()),
+        (3, u64::from(gradients)),
+        (4, u64::from(tetraleaf_math::CONVENTION_VERSION)),
+    ] {
+        key = mix(key ^ mix(tag).wrapping_add(value));
+    }
+    key
+}
+
+/// The cache file of the oracle of `problem` at `k` in `dir`: `oracle-<key as 16 hex digits>.bin`.
+pub fn oracle_path(dir: &Path, k: Complex<f64>, problem: &Problem, gradients: bool) -> PathBuf {
+    dir.join(format!(
+        "oracle-{:016x}.bin",
+        oracle_key(k, problem, gradients)
+    ))
 }
 
 /// The exact potentials and gradients at the sampled targets, per vector, in f64, with
@@ -795,6 +913,185 @@ impl Oracle {
             potential,
             gradient,
         }
+    }
+
+    /// [`sharded`](Self::sharded), kept in `dir` for reuse (Helmholtz CH9.1a1: the sampled direct
+    /// sums do not depend on our code). The file [`oracle_path`] is read on every rank where it
+    /// exists and its header holds the same key, N, samples, vectors, gradients and k; where no rank
+    /// finds it, the oracle is computed and rank 0 writes it (a temporary file, then a rename, so a
+    /// killed launch leaves none half written). The values are the computed ones bit for bit either
+    /// way. A file whose header disagrees is an [`OracleCacheError`] on every rank. `dir` is created
+    /// where missing.
+    ///
+    /// # Collective operation
+    ///
+    /// On `comm`, every rank with the same arguments: one all-reduce decides on every rank, then
+    /// [`sharded`](Self::sharded)'s where the oracle is computed.
+    pub fn cached<C: CommunicatorCollectives>(
+        dir: &Path,
+        k: Complex<f64>,
+        problem: &Problem,
+        gradients: bool,
+        threads: usize,
+        comm: &C,
+    ) -> Result<(Self, OracleSource), OracleCacheError> {
+        let key = oracle_key(k, problem, gradients);
+        let path = oracle_path(dir, k, problem, gradients);
+        // 0: read; 1: absent; 2: refused.
+        let (status, read, reason) = match std::fs::read(&path) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => (1u32, None, None),
+            Err(error) => (2, None, Some(error.to_string())),
+            Ok(bytes) => match Self::from_cache_bytes(&bytes, key, problem, k, gradients) {
+                Ok(oracle) => (0, Some(oracle), None),
+                Err(reason) => (2, None, Some(reason)),
+            },
+        };
+        let mut worst = 0u32;
+        comm.all_reduce_into(&status, &mut worst, SystemOperation::max());
+        match (worst, read) {
+            (0, Some(oracle)) => Ok((oracle, OracleSource::Read(path))),
+            (2, _) => Err(OracleCacheError {
+                path,
+                reason: reason.unwrap_or_else(|| "another rank".to_owned()),
+            }),
+            _ => {
+                let start = Instant::now();
+                let oracle = Self::sharded(k, problem, gradients, threads, comm);
+                let seconds = start.elapsed().as_secs_f64();
+                let written = if comm.rank() == 0 {
+                    oracle.write_cache(dir, &path, key, problem, k, gradients)
+                } else {
+                    Ok(path)
+                };
+                Ok((oracle, OracleSource::Computed { seconds, written }))
+            }
+        }
+    }
+
+    /// The cache file's bytes: [`ORACLE_CACHE_MAGIC`], then little-endian u64s key, N, samples,
+    /// vectors, gradients (0 or 1), the bits of Re k and Im k, then per vector and sampled target φ
+    /// (re, im) and, with gradients, ∇φ (re, im per axis) as f64 bits.
+    fn cache_bytes(
+        &self,
+        key: u64,
+        problem: &Problem,
+        k: Complex<f64>,
+        gradients: bool,
+    ) -> Vec<u8> {
+        let mut bytes = ORACLE_CACHE_MAGIC.to_vec();
+        for value in Self::cache_header(key, problem, k, gradients) {
+            bytes.extend_from_slice(&value.to_le_bytes());
+        }
+        for v in 0..self.potential.len() {
+            for (s, phi) in self.potential[v].iter().enumerate() {
+                bytes.extend_from_slice(&phi.re.to_le_bytes());
+                bytes.extend_from_slice(&phi.im.to_le_bytes());
+                if gradients {
+                    for g in &self.gradient[v][s] {
+                        bytes.extend_from_slice(&g.re.to_le_bytes());
+                        bytes.extend_from_slice(&g.im.to_le_bytes());
+                    }
+                }
+            }
+        }
+        bytes
+    }
+
+    /// The header's u64s after the magic.
+    fn cache_header(key: u64, problem: &Problem, k: Complex<f64>, gradients: bool) -> [u64; 7] {
+        [
+            key,
+            problem.len() as u64,
+            problem.sample.len() as u64,
+            problem.re.len() as u64,
+            u64::from(gradients),
+            k.re.to_bits(),
+            k.im.to_bits(),
+        ]
+    }
+
+    /// The oracle in a cache file's `bytes`, or what disagrees with the expected header.
+    fn from_cache_bytes(
+        bytes: &[u8],
+        key: u64,
+        problem: &Problem,
+        k: Complex<f64>,
+        gradients: bool,
+    ) -> Result<Self, String> {
+        let names = [
+            "key",
+            "N",
+            "samples",
+            "vectors",
+            "gradients",
+            "Re k",
+            "Im k",
+        ];
+        let expected = Self::cache_header(key, problem, k, gradients);
+        let header = 8 + 8 * expected.len();
+        if bytes.len() < header || &bytes[..8] != ORACLE_CACHE_MAGIC {
+            return Err("no oracle cache header".to_owned());
+        }
+        let word = |i: usize| u64::from_le_bytes(bytes[i..i + 8].try_into().expect("8 bytes"));
+        for (j, (&want, name)) in expected.iter().zip(names).enumerate() {
+            let found = word(8 + 8 * j);
+            if found != want {
+                return Err(format!("its {name} is {found:#x}, expected {want:#x}"));
+            }
+        }
+        let (vectors, samples) = (problem.re.len(), problem.sample.len());
+        let width = if gradients { 8 } else { 2 };
+        if bytes.len() != header + 8 * width * samples * vectors {
+            return Err(format!(
+                "{} bytes, expected {}",
+                bytes.len(),
+                header + 8 * width * samples * vectors
+            ));
+        }
+        let float = |i: usize| f64::from_bits(word(header + 8 * i));
+        let (mut potential, mut gradient) = (Vec::new(), Vec::new());
+        for v in 0..vectors {
+            let at = |s: usize, c: usize| float((v * samples + s) * width + c);
+            potential.push(
+                (0..samples)
+                    .map(|s| Complex::new(at(s, 0), at(s, 1)))
+                    .collect(),
+            );
+            gradient.push(if gradients {
+                (0..samples)
+                    .map(|s| {
+                        std::array::from_fn(|a| Complex::new(at(s, 2 + 2 * a), at(s, 3 + 2 * a)))
+                    })
+                    .collect()
+            } else {
+                Vec::new()
+            });
+        }
+        Ok(Self {
+            potential,
+            gradient,
+        })
+    }
+
+    /// Writes the cache file (rank 0): a temporary file beside it, then a rename.
+    fn write_cache(
+        &self,
+        dir: &Path,
+        path: &Path,
+        key: u64,
+        problem: &Problem,
+        k: Complex<f64>,
+        gradients: bool,
+    ) -> Result<PathBuf, String> {
+        let temporary = path.with_extension(format!("tmp{}", std::process::id()));
+        std::fs::create_dir_all(dir)
+            .and_then(|()| std::fs::write(&temporary, self.cache_bytes(key, problem, k, gradients)))
+            .and_then(|()| std::fs::rename(&temporary, path))
+            .map(|()| path.to_path_buf())
+            .map_err(|error| {
+                let _ = std::fs::remove_file(&temporary);
+                format!("{}: {error}", path.display())
+            })
     }
 }
 

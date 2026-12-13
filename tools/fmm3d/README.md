@@ -282,3 +282,17 @@ FMM3D_ROOT=... VARIANTS="default fastker timed fastker-timed" tools/fmm3d/build.
 `tools/helmholtz/ch6-2d-runs.sh` (stages `check`, `times`, `scan`) runs CH6.2d's
 measurements with these builds and `helmholtz_fmm3d errors`; `tools/helmholtz/ch6-2d-tables.py`
 makes the report's tables.
+
+## The final comparison (CH9.1)
+
+Helmholtz CH9.1a1 (docs/helmholtz/tasks/CH9.1a1.md; report `tetraleaf-validate/results/helmholtz-ch9-1a.md`)
+runs CH9.1's matrix (`tools/helmholtz/ch9-1-matrix.txt`, in tiers) with `tools/helmholtz/ch9-1-runs.sh` (a
+tier per launch; stages `problems`, `grid`, `ours`, `eps`, `time`, `t1`, `cross`, `levels`, `boxes`, `dry`,
+`tier`) and `tools/helmholtz/ch9-1-tables.py` (the matches, closest and fastest within 5 %; the dry run's
+seconds; the 12-hour cut per machine). What does not depend on our code is kept in a store outside the tree
+(`FMM3D_STORE`, default `$FMM3D_ROOT/store`): the problem files, FMM3D's grid outputs and its 10⁻¹² references
+per problem MD5 and build (the build-info's MD5 in the path, so a rebuilt FMM3D starts afresh), and the
+sampled direct sums (`helmholtz_fmm3d --oracle-cache`). `IMPORT` copies an earlier run's grid outputs (CH4.5's)
+into it where the problem file's MD5 equals; `GRID_DIR` lets locust take Kathleen's grid tables for its
+matches, as CH4.5 did.
+

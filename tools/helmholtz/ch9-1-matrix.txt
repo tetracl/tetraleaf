@@ -1,0 +1,151 @@
+# tools/helmholtz/ch9-1-matrix.txt: the matrix of Helmholtz CH9.1, the final comparison with FMM3D
+# (docs/helmholtz/tasks/CH9.1a1.md; the roadmap's CH9.1 and its "Also" sentences). Read by
+# tools/helmholtz/ch9-1-runs.sh (which rows a launch runs) and ch9-1-tables.py (the matches, the dry
+# run's times, the budget cut). One row per line, whitespace-separated, `#` to the end of a line a
+# comment:
+#
+#   tier id case charges sources eps runs machines needs origin
+#
+# tier      1 CH9.1's core; 2 its other kinds; 3 the H4 gate's Also; 4 the H2 gate's; 5 the H5 gate's;
+#           6 beyond the budget unless it fits
+# id        unique; the launches' names start with it
+# case      <workload>@<kD>[/<density>], tetraleaf-validate's workload names (w1, w2, w3, w3:<n>,
+#           w1:<n>, w4-<cube|sphere|plummer|clusters>:<n>); kD i<x> imaginary (Yukawa), <x>+<y>i
+#           complex; density random (absent), constant or planewave; `laplace:<dist>:<n>` Laplace's
+#           T9 problems
+# charges   complex or real
+# sources   charges, dipoles or both (random moments)
+# eps       D1 (1e-3,1e-4,1e-5,1e-6,1e-7,1e-8), T3 (1e-3,1e-6,1e-8) or a comma list
+# runs      a comma list of: node (ours at every split of SPLITS, A and B; FMM3D's grid, both builds;
+#           FMM3D timed at the matched eps, both builds, A and B), t1 (ours 1 x 1, FMM3D on one thread
+#           at the matched eps), cross (the full-target crosscheck against FMM3D at 1e-12, the worst
+#           box), levels (FMM3D's timed builds per level), memory (ours per node), rustfft (ours with
+#           the rustfft φ step), vec8 (8 vectors), pot (potentials only), boxes (helmholtz_boxes under
+#           the defaults), laplace (Laplace beside lfmm3d)
+# machines  a comma list of K (Kathleen) and L (locust), each optionally :<build> naming the one FMM3D
+#           build that fits the machine's memory (default both, `default` and `fastker`): `default` failed
+#           on Kathleen's 180 GB at W2, kD = 500, and took 442-447 GB on locust at W1, kD = 1000 (CH4.5),
+#           so W2 above kD = 500 and W1 at 1000 take `fastker` alone on both, W1 at 700 on Kathleen
+# needs     - (the harness runs it) or a2 (a feature of CH9.1a2; listed with an estimated time)
+# origin    CH9.1, or the gate's finding (review date and ID)
+
+# Tier 1: CH9.1's core. W1-W4 over D1's range under the library's defaults, both FMM3D builds, matched
+# accuracy (closest and fastest within 5 %, B13), random complex charges, one vector, gradients.
+1 w1-10      w1@10                  complex charges D1 node,cross     K,L          -  CH9.1
+1 w1-30      w1@30                  complex charges D1 node,cross     K,L          -  CH9.1
+1 w1-100     w1@100                 complex charges D1 node,cross     K,L          -  CH9.1
+1 w1-250     w1@250                 complex charges D1 node,cross     K,L          -  CH9.1
+1 w1-500     w1@500                 complex charges D1 node,cross     K,L          -  CH9.1
+1 w2-10      w2@10                  complex charges D1 node,cross     K,L          -  CH9.1
+1 w2-30      w2@30                  complex charges D1 node,cross     K,L          -  CH9.1
+1 w2-100     w2@100                 complex charges D1 node,cross     K,L          -  CH9.1
+1 w2-250     w2@250                 complex charges D1 node,cross     K,L          -  CH9.1
+1 w2-500     w2@500                 complex charges D1 node,cross     K:fastker,L  -  CH9.1
+1 w3-10      w3@10                  complex charges D1 node,cross     K,L          -  CH9.1
+1 w3-30      w3@30                  complex charges D1 node,cross     K,L          -  CH9.1
+1 w3-100     w3@100                 complex charges D1 node,cross     K,L          -  CH9.1
+1 w3u-200    w3:1000000@200         complex charges D1 node,cross     K,L          -  CH9.1
+1 w3u-500    w3:1000000@500         complex charges D1 node,cross     K,L          -  CH9.1
+1 cube-1     w4-cube:100000@1       complex charges D1 node,cross     K,L          -  CH9.1
+1 cube-10    w4-cube:100000@10      complex charges D1 node,cross     K,L          -  CH9.1
+1 cube-100   w4-cube:100000@100     complex charges D1 node,cross     K,L          -  CH9.1
+1 sphere-1   w4-sphere:100000@1     complex charges D1 node,cross     K,L          -  CH9.1
+1 sphere-10  w4-sphere:100000@10    complex charges D1 node,cross     K,L          -  CH9.1
+1 sphere-100 w4-sphere:100000@100   complex charges D1 node,cross     K,L          -  CH9.1
+1 plum-1     w4-plummer:100000@1    complex charges D1 node,cross     K,L          -  CH9.1
+1 plum-10    w4-plummer:100000@10   complex charges D1 node,cross     K,L          -  CH9.1
+1 plum-100   w4-plummer:100000@100  complex charges D1 node,cross     K,L          -  CH9.1
+1 clus-1     w4-clusters:100000@1   complex charges D1 node,cross     K,L          -  CH9.1
+1 clus-10    w4-clusters:100000@10  complex charges D1 node,cross     K,L          -  CH9.1
+1 clus-100   w4-clusters:100000@100 complex charges D1 node,cross     K,L          -  CH9.1
+# One thread (review 2026-11-19, B6), per stage and per level, the memory per node, on a few cases.
+1 t1-w1-100  w1@100                 complex charges T3 t1             K,L          -  CH9.1 (B6)
+1 t1-w3-30   w3@30                  complex charges T3 t1             K,L          -  CH9.1 (B6)
+1 t1-cube-10 w4-cube:100000@10      complex charges T3 t1             K,L          -  CH9.1 (B6)
+1 lv-w1-100  w1@100                 complex charges T3 levels         K,L          -  CH9.1
+1 lv-w1-500  w1@500                 complex charges T3 levels         K,L          -  CH9.1
+1 lv-w3-100  w3@100                 complex charges T3 levels         K,L          -  CH9.1
+1 mem-w1-500 w1@500                 complex charges T3 memory         K,L          a2 CH9.1
+1 mem-w2-500 w2@500                 complex charges T3 memory         K,L          a2 CH9.1
+1 mem-w3-100 w3@100                 complex charges T3 memory         K,L          a2 CH9.1
+1 mem-w3u    w3:1000000@500         complex charges T3 memory         K,L          a2 CH9.1
+
+# Tier 2: CH9.1's other kinds: real charges, complex k and Yukawa where FMM3D meets its eps (CH5.3: Im kD
+# <= 30; CH2.5), dipoles (the reference P2P's, CH9.0b1's question 1), the rustfft φ step beside the
+# product (review 2026-12-06, A20), several vectors and potentials only.
+2 re-w1-100  w1@100                 real    charges T3 node           K,L          -  CH9.1
+2 re-w1-500  w1@500                 real    charges T3 node           K,L          -  CH9.1
+2 re-w3-100  w3@100                 real    charges T3 node           K,L          -  CH9.1
+2 ck-w1-1    w1@100+1i              complex charges T3 node           K,L          -  CH9.1 (A18)
+2 ck-w1-10   w1@100+10i             complex charges T3 node           K,L          -  CH9.1 (A18)
+2 ck-w1-500  w1@500+10i             complex charges T3 node           K,L          -  CH9.1 (A18)
+2 ck-w3-10   w3@100+10i             complex charges T3 node           K,L          -  CH9.1 (A18)
+2 ckc-w1-1   w1@100+1i/constant     complex charges T3 node           K,L          -  CH9.1 (A18)
+2 ckc-w1-10  w1@100+10i/constant    complex charges T3 node           K,L          -  CH9.1 (A18)
+2 ckc-w1-500 w1@500+10i/constant    complex charges T3 node           K,L          -  CH9.1 (A18)
+2 yk-w1-1    w1:1000000@i1          real    charges T3 node           K,L          -  CH9.1
+2 yk-w1-10   w1:1000000@i10         real    charges T3 node           K,L          -  CH9.1
+2 yk-w1-100  w1:1000000@i100        real    charges T3 node           K,L          -  CH9.1
+2 yk-w3-1    w3:1000000@i1          real    charges T3 node           K,L          -  CH9.1
+2 yk-w3-10   w3:1000000@i10         real    charges T3 node           K,L          -  CH9.1
+2 yk-w3-100  w3:1000000@i100        real    charges T3 node           K,L          -  CH9.1
+2 dp-w1-100  w1@100                 complex dipoles T3 node           K,L          -  CH9.1 (CH9.0)
+2 dp-w3-100  w3@100                 complex dipoles T3 node           K,L          -  CH9.1 (CH9.0)
+2 cd-w1-100  w1@100                 complex both    T3 node           K,L          -  CH9.1 (CH9.0)
+2 fft-w1-500 w1@500                 complex charges T3 rustfft        K,L          -  CH9.1 (A20)
+2 fft-w3-100 w3@100                 complex charges T3 rustfft        K,L          -  CH9.1 (A20)
+2 v8-w1-100  w1@100                 complex charges T3 vec8           K,L          a2 CH9.1
+2 v8-w1-500  w1@500                 complex charges T3 vec8           K,L          a2 CH9.1
+2 v8-w3-100  w3@100                 complex charges T3 vec8           K,L          a2 CH9.1
+2 pot-w1-100 w1@100                 complex charges T3 pot            K,L          a2 CH9.1
+2 pot-w1-500 w1@500                 complex charges T3 pot            K,L          a2 CH9.1
+2 pot-w3-100 w3@100                 complex charges T3 pot            K,L          a2 CH9.1
+
+# Tier 3: the H4 gate's Also (review 2026-11-24 and 2026-11-25; the user on #258 and #262: "Accept all
+# (Recommended)"). B13 is every row's second match (the `eps` stage); B16's comparison is tier 1. The
+# accuracy findings (M16, M21, M22, and M26, M33, M18 below) run `cross` alone: their question is the
+# error and the worst box, not the time (CH9.1a1's dry run: the timed protocol on them would take 7 h).
+3 b11-w1-10  w1@10/constant         complex charges T3 node,cross     K,L          -  2026-11-24 B11
+3 b11-w1-30  w1@30/constant         complex charges T3 node,cross     K,L          -  2026-11-24 B11
+3 b11-w1-100 w1@100/constant        complex charges T3 node,cross     K,L          -  2026-11-24 B11
+3 b11-w2-10  w2@10/constant         complex charges T3 node,cross     K,L          -  2026-11-24 B11
+3 b11-w2-30  w2@30/constant         complex charges T3 node,cross     K,L          -  2026-11-24 B11
+3 b11-w2-100 w2@100/constant        complex charges T3 node,cross     K,L          -  2026-11-24 B11
+3 b11-w3-10  w3@10/constant         complex charges T3 node,cross     K,L          -  2026-11-24 B11
+3 b11-w3-30  w3@30/constant         complex charges T3 node,cross     K,L          -  2026-11-24 B11
+3 b11-pw-500 w1@500/planewave       complex charges T3 node,cross     K,L          -  2026-11-24 B11
+3 m16-350    w1@350/constant        complex charges T3 cross          K,L          -  2026-11-24 M16
+3 m16-700    w1@700/constant        complex charges T3 cross          K:fastker,L  -  2026-11-24 M16
+3 m22-100    w1@100.53/constant     complex charges T3 cross          K,L          -  2026-11-25 M22
+3 m22-500    w1@502.65/constant     complex charges T3 cross          K,L          -  2026-11-25 M22
+3 m21-750    w2@750/constant        complex charges T3 cross          K:fastker,L:fastker -  2026-11-25 M21 (B24)
+3 m21-1000   w2@1000/constant       complex charges T3 cross          K:fastker,L:fastker -  2026-11-25 M21 (B24)
+3 b16-w1-500 w1@500                 complex charges T3 boxes          K,L          -  2026-11-25 B16
+3 b16-w2-500 w2@500                 complex charges T3 boxes          K,L          -  2026-11-25 B16
+3 b14-cube   laplace:cube:1000000   real    charges p8,p12 laplace    K,L          a2 2026-11-24 B14
+3 b14-sphere laplace:sphere:1000000 real    charges p8,p12 laplace    K,L          a2 2026-11-24 B14
+3 b15-const  laplace:sphere:1000000/constant real charges p8,p12 laplace K,L       a2 2026-11-24 B15
+
+# Tier 4: the H2 gate's Also (review 2026-12-03; the user, 2026-12-04: "Accept all (Recommended)"). B19 is
+# every constant-density row's all-target ℓ2 (`cross`); L8 a recorded no in CH9.1c, no run.
+4 m26-re-30  grid:1000000@30/constant  complex charges T3 cross       K,L          a2 2026-12-03 M26
+4 m26-re-100 grid:1000000@100/constant complex charges T3 cross       K,L          a2 2026-12-03 M26
+4 m26-yk-10  grid:1000000@i10/constant real    charges T3 cross       K,L          a2 2026-12-03 M26
+4 m26-yk-100 grid:1000000@i100/constant real   charges T3 cross       K,L          a2 2026-12-03 M26
+
+# Tier 5: the H5 gate's Also (review 2026-12-06 and 2026-12-08; the user, 2026-12-07 and 2026-12-08:
+# "Accept all (Recommended)"). A18 and A20 are in tier 2 and on every header; B24 in M21's rows.
+5 m33-5      grid:1000000@100+5i/constant  complex charges T3 cross      K,L       a2 2026-12-08 M33
+5 m33-10     grid:1000000@100+10i/constant complex charges T3 cross      K,L       a2 2026-12-08 M33
+5 m18-30     w1:716000@100          complex charges T3 cross          K,L          -  2026-12-08 M18
+5 m18-40     w1:1274000@100         complex charges T3 cross          K,L          -  2026-12-08 M18
+5 m18-250    w1:4478000@250         complex charges T3 cross          K,L          -  2026-12-08 M18
+
+# Tier 6: beyond the budget unless it fits. One thread on the rest of tier 1, D1's six eps on the Also
+# rows (not listed one by one: the cut names them), W1 at kD = 1000 (beyond D1; CH4.5's rows cited).
+6 t1-w1-500  w1@500                 complex charges T3 t1             K,L          -  CH9.1 (B6)
+6 t1-w2-100  w2@100                 complex charges T3 t1             K,L          -  CH9.1 (B6)
+6 t1-w3-100  w3@100                 complex charges T3 t1             K,L          -  CH9.1 (B6)
+6 t1-w3u-500 w3:1000000@500         complex charges T3 t1             K,L          -  CH9.1 (B6)
+6 w1-1000    w1@1000                complex charges T3 node           K:fastker,L:fastker -  CH9.1 (CH4.5)
+6 pw-1000    w1@1000/planewave      complex charges T3 node           K:fastker,L:fastker -  CH9.1 (CH4.5)
