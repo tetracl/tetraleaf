@@ -325,6 +325,15 @@ the local windows act, which change memory, never a bit (CH8.1d's checks at 1–
 | 691358 | 2 | small | strong, weak, cut, cap, memory (49) | 776 | 0.43 |
 | 691359 | 4 | small | every part (55) | 853 | 0.95 |
 | 691362 | 1 | singlenode | the gate cases (four steps) | 2029 | 0.56 |
-| 691361 | 1 | singlenode | `check.sbatch root strict` | pending | |
+| 691361 | 1 | singlenode | `check.sbatch root strict` (at 1cafb5ca) | 14402 | 4.00 |
+| 691477 | 1 | singlenode | `mpi.sbatch 1 2 4 8` (at 7be201f2, the 4 GiB cap) | 2510 | 0.70 |
 
-The campaign and the gate cases took 2.1 node-hours of the plan's 12 (the runs are short at these sizes). locust: four launches, 11 minutes.
+The campaign and the gate cases took 2.1 node-hours of the plan's 12 (the runs are short at these sizes).
+
+The checks (node-c11a-066 for 691361): `check.sbatch root strict` passed fmt, Clippy (default members, examples,
+workspace with every target), the docs and the root `cargo test` (opt-level 0, 9,163 s, every executable, the five
+Helmholtz FMM ones at one rank included); its `cargo test --workspace` passed every executable it reached, up to
+`helmholtz_yukawa`, when the job's four hours ran out (as at CH8.1d, job 690855). The workspace adds only
+tetraleaf-kernels without a backend to the root's members, which CI's run-tests-kernels ran on this head.
+`mpi.sbatch 1 2 4 8` 691477 (node-c11a-012), on the head with the 4 GiB cap and `origin/main` merged: the MPI list at
+opt-level 1, every executable at 1, 2, 4 and 8 ranks passed (the Helmholtz five 16–250 s each). locust: four launches, 11 minutes.

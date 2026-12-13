@@ -150,7 +150,10 @@ None. Ran 2026-12-13 (binary built by job 691357 at 07318f4e; outputs in `~/proj
 - locust 15:29–15:40 UTC (the locust lane's go): the `neon` stage, four launches, each at load < 2 with no build running.
 - Kathleen 691362 (node-c11a-098, 2029 s): the gate cases, 72 of our rows identical to the gates'; FMM3D `default` out of
   memory on W2 at 10⁻³ as at the gate.
-- Kathleen 691361: `check.sbatch root strict` (`/verify`'s workspace checks).
+- Kathleen 691361 (node-c11a-066, at 1cafb5ca): `check.sbatch root strict` (`/verify`'s workspace checks): every step
+  passed, the root `cargo test` at opt-level 0 in 9,163 s; `cargo test --workspace` passed up to `helmholtz_yukawa` when
+  the four hours ran out (as at CH8.1d).
+- Kathleen 691477 (node-c11a-012, at 7be201f2, the 4 GiB cap): `mpi.sbatch 1 2 4 8`, every launch passed.
 
 ## Deviations
 - The plan said a row's time is "the median of the slowest rank's evaluations"; the harness reports the last of three

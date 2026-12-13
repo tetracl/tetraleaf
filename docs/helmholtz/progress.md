@@ -8174,7 +8174,9 @@ request, using this template:
   compute the blocks' plus the rest's plus the per-call terms to 1e-12).
 - Checks: the M6: fmt, Clippy of `tetraleaf-validate` all targets (default, `rustfft`), the `cpu` check of validate and
   bench, docs `-D warnings`, `tests/helmholtz_accuracy.rs` at opt-level 1 at 1, 2, 4 ranks, the scripts' smoke at 2 ranks;
-  `shellcheck`, `ch8-2-tables.py selftest`. Kathleen: `check.sbatch root strict` 691361 (see the PR). Self-review by a
+  `shellcheck`, `ch8-2-tables.py selftest`. Kathleen: `check.sbatch root strict` 691361 passed every step, the root `cargo test` (opt-level 0, 9,163 s) included,
+  its `cargo test --workspace` up to `helmholtz_yukawa` at the four-hour limit (as at CH8.1d); after the 4 GiB cap,
+  `mpi.sbatch 1 2 4 8` 691477 passed every launch; CI green on 7be201f2. Self-review by a
   subagent (see the PR).
 - Runs: Kathleen 691360, 691358, 691359 (1, 2, 4 nodes; 123 launches), 691362 (the gate cases); locust 72 × 1 (the NEON
   cut, in the locust lane's window). 2.1 node-hours.
