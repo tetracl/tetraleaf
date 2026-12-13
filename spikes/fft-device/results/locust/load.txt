@@ -1,0 +1,169 @@
+2026-12-13T13:46:45Z
+ 13:46:45 up 31 days, 23:32,  0 users,  load average: 3.79, 1.59, 1.37
+0 %, 0 MiB
+2026-12-13T13:47:15Z
+ 13:47:15 up 31 days, 23:33,  0 users,  load average: 58.09, 14.02, 5.46
+ 376600  0.5 /data/ucahtbe/rust/rustup/toolchains/1.99.0-aarch64-unknown-linux-gnu/bin/cargo test --release --features cpu,cuda -p tetraleaf-spike-fft-device -- --include-ignored --nocapture --test-threads=1
+0 %, 580 MiB
+2026-12-13T13:47:45Z
+ 13:47:45 up 31 days, 23:33,  0 users,  load average: 48.88, 16.64, 6.64
+0 %, 0 MiB
+2026-12-13T13:48:15Z
+ 13:48:15 up 31 days, 23:34,  0 users,  load average: 29.62, 15.05, 6.42
+0 %, 0 MiB
+2026-12-13T13:48:45Z
+ 13:48:45 up 31 days, 23:34,  0 users,  load average: 17.95, 13.61, 6.22
+0 %, 0 MiB
+2026-12-13T13:49:15Z
+ 13:49:15 up 31 days, 23:35,  0 users,  load average: 11.07, 12.35, 6.03
+0 %, 0 MiB
+2026-12-13T13:49:45Z
+ 13:49:45 up 31 days, 23:35,  0 users,  load average: 6.71, 11.17, 5.84
+0 %, 0 MiB
+2026-12-13T13:50:15Z
+ 13:50:15 up 31 days, 23:36,  0 users,  load average: 4.06, 10.10, 5.65
+0 %, 0 MiB
+2026-12-13T13:50:45Z
+ 13:50:45 up 31 days, 23:36,  0 users,  load average: 2.54, 9.15, 5.48
+0 %, 0 MiB
+2026-12-13T13:51:15Z
+ 13:51:15 up 31 days, 23:37,  0 users,  load average: 1.59, 8.29, 5.31
+0 %, 0 MiB
+2026-12-13T13:51:45Z
+ 13:51:45 up 31 days, 23:37,  0 users,  load average: 0.96, 7.50, 5.14
+0 %, 0 MiB
+2026-12-13T13:52:16Z
+ 13:52:16 up 31 days, 23:38,  0 users,  load average: 0.66, 6.79, 4.98
+0 %, 0 MiB
+2026-12-13T13:52:46Z
+ 13:52:46 up 31 days, 23:38,  0 users,  load average: 0.40, 6.14, 4.82
+0 %, 0 MiB
+2026-12-13T13:53:16Z
+ 13:53:16 up 31 days, 23:39,  0 users,  load average: 0.24, 5.55, 4.66
+0 %, 0 MiB
+2026-12-13T13:53:46Z
+ 13:53:46 up 31 days, 23:39,  0 users,  load average: 0.37, 5.07, 4.53
+100 %, 932 MiB
+2026-12-13T13:54:16Z
+ 13:54:16 up 31 days, 23:40,  0 users,  load average: 0.86, 4.74, 4.44
+99 %, 1262 MiB
+2026-12-13T13:54:46Z
+ 13:54:46 up 31 days, 23:40,  0 users,  load average: 0.98, 4.40, 4.33
+80 %, 11040 MiB
+2026-12-13T13:55:16Z
+ 13:55:16 up 31 days, 23:41,  0 users,  load average: 1.14, 4.11, 4.23
+100 %, 26626 MiB
+2026-12-13T13:55:46Z
+ 13:55:46 up 31 days, 23:41,  0 users,  load average: 1.27, 3.86, 4.15
+99 %, 26626 MiB
+2026-12-13T13:56:16Z
+ 13:56:16 up 31 days, 23:42,  0 users,  load average: 1.28, 3.61, 4.06
+100 %, 54118 MiB
+2026-12-13T13:56:46Z
+ 13:56:46 up 31 days, 23:42,  0 users,  load average: 1.38, 3.41, 3.97
+98 %, 54118 MiB
+2026-12-13T13:57:16Z
+ 13:57:16 up 31 days, 23:43,  0 users,  load average: 1.31, 3.20, 3.88
+100 %, 54118 MiB
+2026-12-13T13:57:46Z
+ 13:57:46 up 31 days, 23:43,  0 users,  load average: 1.37, 3.03, 3.80
+100 %, 54118 MiB
+2026-12-13T13:58:16Z
+ 13:58:16 up 31 days, 23:44,  0 users,  load average: 1.59, 2.92, 3.74
+98 %, 54118 MiB
+2026-12-13T13:58:46Z
+ 13:58:46 up 31 days, 23:44,  0 users,  load average: 1.54, 2.78, 3.67
+100 %, 69100 MiB
+2026-12-13T13:59:16Z
+ 13:59:16 up 31 days, 23:45,  0 users,  load average: 1.39, 2.62, 3.59
+98 %, 69100 MiB
+2026-12-13T13:59:46Z
+ 13:59:46 up 31 days, 23:45,  0 users,  load average: 1.44, 2.52, 3.52
+98 %, 69110 MiB
+2026-12-13T14:00:16Z
+ 14:00:16 up 31 days, 23:46,  0 users,  load average: 1.40, 2.40, 3.45
+100 %, 69110 MiB
+2026-12-13T14:00:46Z
+ 14:00:46 up 31 days, 23:46,  0 users,  load average: 1.35, 2.30, 3.38
+98 %, 69110 MiB
+2026-12-13T14:01:16Z
+ 14:01:16 up 31 days, 23:47,  0 users,  load average: 1.27, 2.19, 3.31
+100 %, 69110 MiB
+2026-12-13T14:01:46Z
+ 14:01:46 up 31 days, 23:47,  0 users,  load average: 1.24, 2.09, 3.24
+100 %, 69110 MiB
+2026-12-13T14:02:16Z
+ 14:02:16 up 31 days, 23:48,  0 users,  load average: 1.32, 2.03, 3.18
+100 %, 69110 MiB
+2026-12-13T14:02:46Z
+ 14:02:46 up 31 days, 23:48,  0 users,  load average: 1.32, 1.96, 3.12
+98 %, 69110 MiB
+2026-12-13T14:03:16Z
+ 14:03:16 up 31 days, 23:49,  0 users,  load average: 1.26, 1.88, 3.06
+99 %, 69110 MiB
+2026-12-13T14:03:46Z
+ 14:03:46 up 31 days, 23:49,  0 users,  load average: 1.16, 1.80, 2.99
+100 %, 69110 MiB
+2026-12-13T14:04:16Z
+ 14:04:16 up 31 days, 23:50,  0 users,  load average: 1.36, 1.79, 2.95
+100 %, 69110 MiB
+2026-12-13T14:04:47Z
+ 14:04:47 up 31 days, 23:50,  0 users,  load average: 1.22, 1.71, 2.89
+86 %, 69110 MiB
+2026-12-13T14:05:17Z
+ 14:05:17 up 31 days, 23:51,  0 users,  load average: 1.38, 1.70, 2.85
+100 %, 69110 MiB
+2026-12-13T14:05:47Z
+ 14:05:47 up 31 days, 23:51,  0 users,  load average: 1.28, 1.65, 2.79
+100 %, 69112 MiB
+2026-12-13T14:06:17Z
+ 14:06:17 up 31 days, 23:52,  0 users,  load average: 1.17, 1.59, 2.73
+0 %, 0 MiB
+2026-12-13T14:06:47Z
+ 14:06:47 up 31 days, 23:52,  0 users,  load average: 0.71, 1.43, 2.64
+0 %, 0 MiB
+2026-12-13T14:07:17Z
+ 14:07:17 up 31 days, 23:53,  0 users,  load average: 0.43, 1.30, 2.56
+0 %, 0 MiB
+2026-12-13T14:07:47Z
+ 14:07:47 up 31 days, 23:53,  0 users,  load average: 0.32, 1.19, 2.48
+0 %, 0 MiB
+2026-12-13T14:08:17Z
+ 14:08:17 up 31 days, 23:54,  0 users,  load average: 0.19, 1.07, 2.40
+0 %, 0 MiB
+2026-12-13T14:08:47Z
+ 14:08:47 up 31 days, 23:54,  0 users,  load average: 11.85, 3.76, 3.25
+0 %, 0 MiB
+2026-12-13T14:09:17Z
+ 14:09:17 up 31 days, 23:55,  0 users,  load average: 24.17, 7.36, 4.46
+0 %, 0 MiB
+2026-12-13T14:09:47Z
+ 14:09:47 up 31 days, 23:55,  0 users,  load average: 37.77, 12.47, 6.26
+0 %, 0 MiB
+2026-12-13T14:10:17Z
+ 14:10:17 up 31 days, 23:56,  0 users,  load average: 36.61, 14.58, 7.16
+0 %, 0 MiB
+2026-12-13T14:10:47Z
+ 14:10:47 up 31 days, 23:56,  0 users,  load average: 41.41, 17.68, 8.42
+0 %, 0 MiB
+2026-12-13T14:11:17Z
+ 14:11:17 up 31 days, 23:57,  0 users,  load average: 54.14, 23.04, 10.50
+0 %, 0 MiB
+2026-12-13T14:11:50Z
+ 14:11:50 up 31 days, 23:57,  0 users,  load average: 40.98, 23.12, 10.94
+0 %, 0 MiB
+2026-12-13T14:12:20Z
+ 14:12:20 up 31 days, 23:58,  0 users,  load average: 24.83, 20.91, 10.59
+0 %, 0 MiB
+2026-12-13T14:12:50Z
+ 14:12:50 up 31 days, 23:58,  0 users,  load average: 15.05, 18.91, 10.25
+0 %, 0 MiB
+2026-12-13T14:13:20Z
+ 14:13:20 up 31 days, 23:59,  0 users,  load average: 9.12, 17.10, 9.92
+0 %, 0 MiB
+2026-12-13T14:13:50Z
+ 14:13:50 up 31 days, 23:59,  0 users,  load average: 5.52, 15.46, 9.61
+0 %, 0 MiB
+2026-12-13T14:14:20Z
+ 14:14:20 up 32 days, 0 min,  0 users,  load average: 3.35, 13.99, 9.30
+0 %, 0 MiB

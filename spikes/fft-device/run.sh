@@ -1,7 +1,7 @@
 #!/bin/sh
 # spikes/fft-device/run.sh: S5's runs on locust (Helmholtz CH0.5), into <out>/.
 #
-#     run.sh <out> [all|tests|accuracy|times|cpu]
+#     run.sh <out> [all|tests|accuracy|times|cpu|cpu-accuracy|cpu-times]
 #
 # On locust, detached, outside the synced tree (tools/gh200/sync.sh deletes what is not in the
 # local tree):
@@ -68,14 +68,18 @@ case $what in all | times)
     "$bin" times --backend cuda --gemm-pow2 >"$out/times-cuda.md"
     ;;
 esac
-case $what in all | cpu)
-    # The CPU runtime: the library GEMMs and the FFTs (the tiled GEMM's 256-unit cubes with
-    # barriers are emulated very slowly there, spikes/cubecl-gemm), the largest batches capped
-    # at 2^16 rings.
-    cpu_paths=gemm:simple_unit,gemm:double_unit,fft:cubek,fft:f64-pi,fft:table
+# The CPU runtime: the library GEMMs and the FFTs (the tiled GEMM's 256-unit cubes with
+# barriers are emulated very slowly there, spikes/cubecl-gemm).
+cpu_paths=gemm:simple_unit,gemm:double_unit,fft:cubek,fft:f64-pi,fft:table
+case $what in all | cpu | cpu-accuracy)
     "$bin" accuracy --backend cpu --base 16 --paths "$cpu_paths" >"$out/accuracy-cpu.md"
+    ;;
+esac
+case $what in all | cpu | cpu-times)
+    # The largest batches capped at 2^12 rings: at 2^16 one FFT launch took 9.6 s (p = 10,
+    # N = 64; the first run, stopped, times-cpu-65536-stopped.md).
     quiet_gate
-    "$bin" times --backend cpu --batches largest --cap-rings 65536 --paths "$cpu_paths" \
+    "$bin" times --backend cpu --batches largest --cap-rings 4096 --paths "$cpu_paths" \
         >"$out/times-cpu.md"
     ;;
 esac
