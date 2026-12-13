@@ -161,6 +161,8 @@ pub struct PlanRules<'a> {
     /// sharers only. Applied by the collective builds ([`Plan::with_rules`],
     /// [`Plan::with_rules_on`]), which then add an all-gather and a second build; every rank
     /// passes it, or none. The local builds ([`Plan::from_key_types_with_rules`]) ignore it.
+    /// With the empty-box rule, [`Plan::empty_boxes`] then counts the entries left out of the
+    /// rows this rank keeps only: a box left to another rank is counted there.
     pub global_locals: Option<&'a GlobalLocals<'a>>,
 }
 

@@ -86,7 +86,7 @@ modelled compute.
    against the one-rank plan (`check_against_one_rank`), every non-ghost local the rank holds bit for bit (the received
    ones included); the events (the new kinds, their lists equal to the exchange's, their order among the level calls);
    a repeated evaluation bit for bit; `None` gives `Plan::new`'s plan; at 2 and 4 ranks in CI and 8 by hand. Unit tests
-   of the assignment (`plan_tests.rs`: deterministic, balanced, ties by key and rank) without MPI.
+   of the assignment (`global_tests.rs`: deterministic, balanced, ties by key and rank) without MPI.
 6. **Docs**: the `evaluator` and `plan` module docs ("The owned top tree", "Host data", the collectives table), the crate
    `CLAUDE.md`'s code map and host-data section; `distributed-fmm.md` §3.6 gets a line (P2's rows, now one sharer's).
 

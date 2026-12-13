@@ -145,7 +145,8 @@ pub(crate) fn assign(offers: &[Offer], rank: usize) -> Result<Assignment, PlanEr
                 .iter()
                 .min_by_key(|&&r| (loads.get(&r).copied().unwrap_or(0), r))
                 .expect("every box has a sharer");
-            *loads.entry(chosen).or_insert(0) += weight;
+            let load = loads.entry(chosen).or_insert(0);
+            *load = load.saturating_add(*weight);
             assignee[b] = chosen;
         }
     }

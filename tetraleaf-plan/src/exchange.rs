@@ -1,7 +1,7 @@
 //! Ghost exchanges, the upward reduction and the replicated top, in index form.
 //!
-//! Four exchanges (five with the assigned `Global` locals) fill the stores of [`store`](super::store) with data other ranks
-//! compute (design §8, `docs/design/fmm-plan-redesign.md`; since Phase 5S T5 the owned
+//! Four exchanges (five with the assigned `Global` locals) fill the stores of
+//! [`store`](super::store) with data other ranks compute (design §8, `docs/design/fmm-plan-redesign.md`; since Phase 5S T5 the owned
 //! top tree of `docs/design/scale-out.md` §4). Each is built once, from a [`Plan`], and
 //! then moves values between flat buffers in index order on every evaluation, without
 //! looking a key up:

@@ -1842,7 +1842,7 @@ fn global_weight(global: GlobalBox) -> u64 {
     (global.v_entries + global.x_entries + usize::from(global.l2l) + 1) as u64
 }
 
-/// The rows of box `i` of `level` of `plan` by key: V (offset, key), X (leaf keys), L2L
+/// The rows of box `i` of `level` of `plan` by key: V (offset, key, flattened), X (leaf keys), L2L
 /// (parent keys), the local and global M2M rows (child keys), and for a local leaf its near,
 /// W and L2P rows (keys).
 fn rows_by_key(plan: &Plan, level: usize, i: usize) -> [Vec<u64>; 8] {
@@ -1854,7 +1854,7 @@ fn rows_by_key(plan: &Plan, level: usize, i: usize) -> [Vec<u64>; 8] {
     let v = v
         .iter()
         .zip(offsets)
-        .map(|(&j, &d)| (u64::from(d) << 48) ^ index.key(level, j as usize))
+        .flat_map(|(&j, &d)| [u64::from(d), index.key(level, j as usize)])
         .collect();
     let parents = match level {
         0 => Vec::new(),
@@ -1881,8 +1881,16 @@ fn rows_by_key(plan: &Plan, level: usize, i: usize) -> [Vec<u64>; 8] {
     rows
 }
 
+/// What [`check_global_locals`] counts on one rank: the shared ancestors left to another
+/// rank; the locals received, of them those of level ≥ 3; and the boxes this rank is the
+/// assignee of whose parent's local it received (a copy read by a box that is itself copied
+/// on).
+type GlobalCounts = [usize; 4];
+
 /// Check the assigned `Global` locals (Helmholtz CH8.6a; `PlanRules::global_locals` with
-/// [`global_weight`]) against `plan`, the scenario's `Plan::new`: the plan of `with_rules`
+/// [`global_weight`], added to `extra`, the scenario's other rules) against `plan`, the
+/// plan of `extra` alone on `octree`, and `one`, the one-rank plan of `extra` over the same
+/// tree: the plan of `with_rules`
 /// that of `with_rules_on`; every row that of `plan` but the V, X and L2L rows of the shared
 /// ancestors of level ≥ 2 left to another rank, which are empty; one assignee per such box,
 /// a sharer, the same on every rank; every such box's rows on exactly one rank; the pairs a
@@ -1890,21 +1898,20 @@ fn rows_by_key(plan: &Plan, level: usize, i: usize) -> [Vec<u64>; 8] {
 /// the local exchange's lists; the `Mixer` stores bit for bit the one-rank values (every
 /// local this rank forms or receives, every other local zero), twice and under `Direct`; the
 /// overlapped evaluation refused on every rank. Every verdict agreed. Returns this rank's
-/// [boxes left to another rank, locals received]. Collective.
+/// [`GlobalCounts`]. Collective.
 fn check_global_locals<C: CommunicatorCollectives>(
     name: &str,
     octree: &Octree<'_, C>,
-    plan: &Plan,
-    fine_keys: &[u64],
-    options: OctreeOptions,
-) -> [usize; 2] {
+    (plan, one): (&Plan, &Plan),
+    extra: PlanRules<'_>,
+) -> GlobalCounts {
     let comm = octree.comm();
     let rank = comm.rank() as usize;
     let weight = global_weight;
     let rule = GlobalLocals::new(&weight);
     let rules = PlanRules {
         global_locals: Some(&rule),
-        ..PlanRules::default()
+        ..extra
     };
     let assigned = Plan::with_rules(octree, &rules)
         .unwrap_or_else(|error| panic!("{name}: global locals: {error}"));
@@ -1914,7 +1921,7 @@ fn check_global_locals<C: CommunicatorCollectives>(
     assert!(on == assigned, "{name}: with_rules_on is with_rules");
     assert!(
         !plan.assigns_global_locals() && plan.global_local_levels().is_empty(),
-        "{name}: Plan::new assigns nothing"
+        "{name}: the plan without the rule assigns nothing"
     );
     assert!(assigned.assigns_global_locals(), "{name}");
     let deepest = plan.deepest_block_level();
@@ -2066,7 +2073,9 @@ fn check_global_locals<C: CommunicatorCollectives>(
     if events != expected_events {
         defects.push("the events' lists".into());
     }
-    // The received locals: exactly the parents of this rank's L2L rows left to other ranks.
+    // The received locals: the parents of this rank's L2L rows left to other ranks (the
+    // formula of the exchange's own ghosts, so a check of its build; the `Mixer` values below
+    // are what show every local a row reads to be there).
     let mut received = vec![Vec::new(); plan.nlevels()];
     for level in exchange.levels() {
         let mut parents: Vec<u32> = assigned.level(level + 1).l2l().sources().to_vec();
@@ -2085,16 +2094,29 @@ fn check_global_locals<C: CommunicatorCollectives>(
         received[level] = boxes;
     }
     let copied: usize = received.iter().map(Vec::len).sum();
+    let deep: usize = received.iter().skip(3).map(Vec::len).sum();
+    // The boxes this rank is the assignee of whose parent it received: a chain of copies.
+    let mut chained = 0usize;
+    for level in exchange.levels() {
+        let lists = assigned.level(level + 1);
+        for &(i, assignee) in assigned.global_assignees(level + 1) {
+            let parent = lists.l2l().row(i as usize).0;
+            if assignee as usize == rank
+                && parent
+                    .first()
+                    .is_some_and(|p| received[level].binary_search(p).is_ok())
+            {
+                chained += 1;
+            }
+        }
+    }
 
     // The values against one rank, bit for bit, and repeated.
-    let all_keys = gather_to_all(fine_keys, comm);
     let single_comm = SimpleCommunicator::self_comm();
-    let single = Octree::new(&all_keys, options, &single_comm);
-    let one = Plan::new(&single).unwrap_or_else(|error| panic!("{name}: one rank: {error}"));
     let ((outputs, multipoles, locals, sources), mixed_received) =
         mixed(&assigned, comm, TopCap::default());
     let ((one_outputs, one_multipoles, one_locals, _), _) =
-        mixed(&one, &single_comm, TopCap::default());
+        mixed(one, &single_comm, TopCap::default());
     let one_index = one.index();
     for (level, mixed_received) in mixed_received.iter().enumerate() {
         for i in 0..index.len(level) {
@@ -2161,7 +2183,7 @@ fn check_global_locals<C: CommunicatorCollectives>(
          here: {:?}",
         &defects[..defects.len().min(6)]
     );
-    [left, copied]
+    [left, copied, deep, chained]
 }
 
 /// A point in [0, 1)³ from `i` and `k`, the same on every rank.
@@ -4203,8 +4225,10 @@ fn distributed_tree_regressions() {
     let mut near_totals = [0usize; 5];
     let mut near_v_totals = [0usize; 4];
     let mut empty_totals = [0usize; 9];
-    // The assigned `Global` locals (Helmholtz CH8.6a): boxes left to another rank, locals copied.
-    let mut global_totals = [0usize; 2];
+    // The assigned `Global` locals (Helmholtz CH8.6a): per-rank counts, alone and with the
+    // empty-box rule (`GlobalCounts`).
+    let mut global_totals: GlobalCounts = [0; 4];
+    let mut global_empty_totals: GlobalCounts = [0; 4];
     for (name, sources, targets, max_level, capacity) in cases {
         eprintln!("rank {rank}: {name}");
         // One tree serves both populations, as in an FMM with distinct
@@ -4386,10 +4410,12 @@ fn distributed_tree_regressions() {
             None,
             TopCap::default(),
         );
-        // The assigned `Global` locals (Helmholtz CH8.6a).
-        for (total, n) in global_totals.iter_mut().zip(check_global_locals(
-            name, &octree, &plan, &fine_keys, options,
-        )) {
+        // The assigned `Global` locals (Helmholtz CH8.6a), alone.
+        let single_comm = SimpleCommunicator::self_comm();
+        let single = Octree::new(&gather_to_all(&fine_keys, &comm), options, &single_comm);
+        let one = Plan::new(&single).unwrap_or_else(|error| panic!("{name}: one rank: {error}"));
+        let counts = check_global_locals(name, &octree, (&plan, &one), PlanRules::default());
+        for (total, n) in global_totals.iter_mut().zip(counts) {
             *total += n;
         }
         // Under a cap of half R's boxes (Helmholtz CH8.1b; with a byte cap no smaller than
@@ -4491,6 +4517,36 @@ fn distributed_tree_regressions() {
         );
         for (total, count) in empty_totals.iter_mut().zip(left_out) {
             *total += count;
+        }
+        // The assigned `Global` locals with the empty-box rule (Helmholtz CH8.6a; the Helmholtz
+        // FMM's rules), against the plans of the empty-box rule alone.
+        {
+            let points = (&source_points[..], &target_points[..]);
+            let index = BoxIndex::of_octree(&octree)
+                .unwrap_or_else(|error| panic!("{name}: index: {error}"));
+            let counts = box_counts(name, &octree, &index, points);
+            let empty = PlanRules {
+                empty_boxes: Some(&counts),
+                ..PlanRules::default()
+            };
+            let base = Plan::with_rules_on(&octree, index, &empty)
+                .unwrap_or_else(|error| panic!("{name}: empty boxes: {error}"));
+            let single_comm = SimpleCommunicator::self_comm();
+            let single = Octree::new(&gather_to_all(&fine_keys, &comm), options, &single_comm);
+            let one_index = BoxIndex::of_octree(&single)
+                .unwrap_or_else(|error| panic!("{name}: one rank, index: {error}"));
+            let one_counts = box_counts(name, &single, &one_index, points);
+            let one_rules = PlanRules {
+                empty_boxes: Some(&one_counts),
+                ..PlanRules::default()
+            };
+            let one = Plan::with_rules_on(&single, one_index, &one_rules)
+                .unwrap_or_else(|error| panic!("{name}: one rank, empty boxes: {error}"));
+            let empty_name = &format!("{name}, empty boxes");
+            let counts = check_global_locals(empty_name, &octree, (&base, &one), empty);
+            for (total, n) in global_empty_totals.iter_mut().zip(counts) {
+                *total += n;
+            }
         }
 
         // The redistribution of the sources and of the targets, from every input
@@ -4651,9 +4707,11 @@ fn distributed_tree_regressions() {
             None,
             TopCap::default(),
         );
-        for (total, n) in global_totals.iter_mut().zip(check_global_locals(
-            name, &octree, &plan, &fine_keys, options,
-        )) {
+        let single_comm = SimpleCommunicator::self_comm();
+        let single = Octree::new(&gather_to_all(&fine_keys, &comm), options, &single_comm);
+        let one = Plan::new(&single).unwrap_or_else(|error| panic!("{name}: one rank: {error}"));
+        let counts = check_global_locals(name, &octree, (&plan, &one), PlanRules::default());
+        for (total, n) in global_totals.iter_mut().zip(counts) {
             *total += n;
         }
         let mut total = 0usize;
@@ -4673,20 +4731,40 @@ fn distributed_tree_regressions() {
     }
 
     // The assigned `Global` locals (Helmholtz CH8.6a): on several ranks some shared ancestor
-    // is left to another rank and some local is copied.
-    let mut global = [0usize; 2];
-    comm.all_reduce_into(&global_totals[..], &mut global[..], SystemOperation::sum());
-    if rank == 0 {
-        println!(
-            "assigned `Global` locals on {nranks} ranks: {} shared ancestors left to another rank, \
-             {} locals copied, all bit for bit one rank's",
-            global[0], global[1]
-        );
-    }
-    if nranks > 1 {
-        assert!(
-            global[0] > 0 && global[1] > 0,
-            "no `Global` box left to another rank, or no local copied: {global:?}"
-        );
+    // is left to another rank and (alone) some local is copied; from 4 ranks, also with the
+    // empty-box rule, some local is copied, some copy lies on level 3 or deeper and some
+    // assigned box reads a copied parent (the copies chain).
+    for (label, totals) in [
+        ("alone", global_totals),
+        ("with empty boxes", global_empty_totals),
+    ] {
+        let mut global = [0usize; 4];
+        comm.all_reduce_into(&totals[..], &mut global[..], SystemOperation::sum());
+        if rank == 0 {
+            println!(
+                "assigned `Global` locals on {nranks} ranks, {label}: {} shared ancestors left to \
+                 another rank, {} locals copied ({} on level 3 or deeper), {} assigned boxes \
+                 reading a copied parent, all bit for bit one rank's",
+                global[0], global[1], global[2], global[3]
+            );
+        }
+        // With the empty-box rule a box left to another rank may have no reader (at 2 ranks the
+        // one left box's children have no targets), so its copies are asserted from 4 ranks.
+        let copies_from = if label == "alone" { 2 } else { 4 };
+        if nranks > 1 {
+            assert!(
+                global[0] > 0,
+                "{label}: no `Global` box left to another rank: {global:?}"
+            );
+        }
+        if nranks >= copies_from {
+            assert!(global[1] > 0, "{label}: no local copied: {global:?}");
+        }
+        if nranks >= 4 {
+            assert!(
+                global[2] > 0 && global[3] > 0,
+                "{label}: no copy on level 3 or deeper, or no chained copy: {global:?}"
+            );
+        }
     }
 }

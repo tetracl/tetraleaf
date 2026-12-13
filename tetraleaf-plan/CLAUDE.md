@@ -129,7 +129,8 @@ replicated top, for the top's sent keys and every level's multipole sends) and
 rank. `ReceivedCoarse` went with the coarse gather (T5). Under the assigned `Global` locals
 (Helmholtz CH8.6a, a rule Laplace never sets) also `SendGlobalLocals`/`ReceivedGlobalLocals`
 per level of `Plan::global_local_levels`, after the level's downward calls; `tetraleaf-exec`'s
-device operator treats them as unreachable, its shadow check mirrors them.
+device operator treats them as unreachable, and its shadow operator mirrors them (untested
+until a caller of `Fmm` sets the rule).
 
 - **Operators that keep their own copies** of the stores (a device operator, the shadow
   of `tetraleaf-exec`'s tests) must: zero their multipoles, locals and target output at
@@ -204,7 +205,7 @@ exchanges", are the contract.
 The root checks cover this crate. For this crate alone, add `-p tetraleaf-plan` (e.g.
 `RUST_MIN_STACK=8388608 cargo test -p tetraleaf-plan`).
 
-`cargo test -p tetraleaf-plan` gives 66 unit tests plus the integration test **on one rank
+`cargo test -p tetraleaf-plan` gives 72 unit tests plus the integration test **on one rank
 only**. It exercises no ghost exchange and no ghost layer, which is where the
 interesting bugs are.
 

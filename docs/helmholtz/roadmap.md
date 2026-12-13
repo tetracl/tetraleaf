@@ -1378,7 +1378,7 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   operator's weight per box): each `Global` box of level ≥ 2 gets its L2L, V and X rows on one sharer, by a fixed
   greedy agreed on every rank; a per-level downward exchange copies its local to the sharers that read it; the
   evaluator's events; `evaluate_overlapped` refuses the rule. *Done when:* `mpi_regressions` with the rule at 2, 4, 8
-  ranks bit for bit against one rank, every `Global` pair issued once over the ranks; Laplace's plan, events and outputs
+  ranks bit for bit against one rank, every `Global` pair of level ≥ 2 issued once over the ranks; Laplace's plan, events and outputs
   bit for bit with the rule off; D9 on locust and Kathleen. *Needs:* CH8.2.
 - [ ] **CH8.6b The Helmholtz FMM on the assigned locals.** The builder setting, the weights from the cost model, the
   harness; Kathleen 1, 2, 4 nodes against CH8.2's, the default by the plan's reading. *Done when:* CH8.6's *Done when*.
