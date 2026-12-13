@@ -67,9 +67,10 @@ use super::super::{
     min_leaf_level, offset_class, pruned_levels, yukawa_m2l_costs,
 };
 use super::{
-    HelmholtzFmmBuilder, HelmholtzFmmError, LeafVShape, MAX_TERM_DEGREE, VAfterPlan, VCosts,
-    VLevelM2l, VNear, VRaisedPrice, WxNear, YukawaVPrice, raised_crossover, v_after_plan_crossover,
-    v_costs_for, v_crossover, wx_costs_for, wx_crossovers, yukawa_raised_crossover,
+    HelmholtzFmmBuilder, HelmholtzFmmError, LeafVShape, MAX_TERM_DEGREE, OpenedDevice, VAfterPlan,
+    VCosts, VLevelM2l, VNear, VRaisedPrice, WxNear, YukawaVPrice, open_device, raised_crossover,
+    v_after_plan_crossover, v_costs_for, v_crossover, wx_costs_for, wx_crossovers,
+    yukawa_raised_crossover,
 };
 use crate::cost::helmholtz::{LevelCosts, block_level_counts, block_weights, helmholtz_costs};
 use crate::fmm::{FmmError, PointSet};
@@ -110,6 +111,8 @@ pub(super) struct Agreed {
     /// Whether the node's union of each level's sources is counted for the signature budget (the
     /// signatures per node and a budget).
     pub(super) count_node_sources: bool,
+    /// The device of a device backend, opened in step 1 (Helmholtz CH7.2a).
+    pub(super) device: Option<OpenedDevice>,
 }
 
 impl Agreed {
@@ -469,7 +472,7 @@ impl HelmholtzFmmBuilder {
     /// Steps 1 and 2: the settings, MPI threading and the pool, finite points, the supplied
     /// domain (one agreement); the node; whether there are points at all, with the largest
     /// number of ranks per node and the points per leaf.
-    pub(super) fn agree_settings<C: CommunicatorCollectives>(
+    pub(super) fn agree_settings<T: 'static, C: CommunicatorCollectives>(
         &self,
         sources: &[[f64; 3]],
         targets: &[[f64; 3]],
@@ -484,9 +487,12 @@ impl HelmholtzFmmBuilder {
             check_finite(targets, PointSet::Targets)?;
             let supplied = self.domain.map(|c| Domain::new(&PhysicalBox::new(c)));
             let supplied = supplied.transpose().map_err(FmmError::from)?;
-            Ok((pool, supplied))
+            // A device backend is opened here, so that its refusals are input errors of this
+            // rank agreed by the same all-reduce (Helmholtz CH7.2a, as Laplace's).
+            let device = open_device::<T>(self.backend, self.threads, self.pair_calls)?;
+            Ok((pool, supplied, device))
         });
-        let (pool, supplied) = agree(comm, local)?;
+        let (pool, supplied, device) = agree(comm, local)?;
         // The node (proposal §2, constraint 7): one split of the communicator by node, on
         // every rank, whose size divides the waves budget of the exponential M2L (step 7).
         let node = comm.split_shared(comm.rank());
@@ -587,6 +593,7 @@ impl HelmholtzFmmBuilder {
             max_points_per_leaf,
             signature_node,
             count_node_sources: counted == 1,
+            device,
         })
     }
 
