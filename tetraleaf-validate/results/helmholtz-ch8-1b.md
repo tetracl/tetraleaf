@@ -122,3 +122,24 @@ rank there, which CH8.2 meets with its timings) and 40 × 1 on one node (the *Do
 
 ## 6. Checks
 
+Kathleen: the code at 91074bb4, the same as the PR's but for its records and the merge of `main` (CH9.0a, `tetraleaf-ref`
+only), in which 690875 ran.
+
+- `check.sbatch root strict`, job 690855 (node-c11b-001): `cargo fmt -- --check`, Clippy (default and `--examples`),
+  `cargo test` (every default member at one rank, opt-level 0, the Helmholtz executables and `tetraleaf-validate`'s
+  `helmholtz_accuracy` included: 8,987 s), `cargo doc`, `cargo clippy --workspace --all-targets -- -D warnings`: all
+  passed. `cargo test --workspace` (a repeat of `cargo test` with `tetraleaf-kernels` without a backend) passed every
+  executable up to `helmholtz_node` and was cut by the job's 4-hour limit in `helmholtz_yukawa`.
+- `mpi.sbatch 1 2 4 8`, job 690856 (node-c11a-018): `mpi_regressions`, `mpi_exec`, `mpi_threading`, `invariance` and
+  `helmholtz_fmm` passed at 1, 2, 4 and 8 ranks (each twice: 690857's build wrote the same list); cut by the 2-hour limit.
+- `mpi.sbatch 80`, job 690857 (2 nodes, `test`): the same five passed at 80 ranks (twice); cut by the 1-hour limit.
+- `mpi.sbatch 8 80` with `MPI_TESTS_ONLY` the rest of the list (`helmholtz_m2l`, `helmholtz_near`, `helmholtz_yukawa`,
+  `helmholtz_node`, `node_window`), job 690875 (2 nodes, `small`): RESULT_690875. Jobs 690871 and 690874 (the same
+  list, launched together) raced on the list's file and were cancelled or failed in the build.
+- Not run on Kathleen: the octree examples (unchanged), `check.sbatch`'s simd and kernels groups (unchanged crates; CI).
+
+The M6 (opt-level 1, `HWLOC_COMPONENTS=-darwin`): `cargo fmt --all`; Clippy `-D warnings` of `tetraleaf-plan`,
+`tetraleaf-exec` and `tetraleaf-validate` with `--all-targets`, and of exec and validate with `rustfft`; `cargo check
+--features cpu` of exec, validate and bench, all targets; `cargo doc` with `-D warnings`; `mpi_regressions` at 1, 2, 4, 6,
+8 ranks (and 1, 2, 4, 6 after the review); `helmholtz_fmm` at 1, 2, 4; `helmholtz_accuracy` (validate) at 1 and 2. All
+passed. CI runs on the PR (#336).
