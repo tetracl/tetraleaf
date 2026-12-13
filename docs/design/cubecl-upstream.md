@@ -220,6 +220,27 @@ upstream-worthy; keep the source document as the place for the full numbers.
   (`-enable-strict-reductions=false`).
 - **Full numbers:** tetraleaf-validate/results/helmholtz-ch7-5f.md.
 
+### 7. cubek-fft: the twiddles' 2π is an f32 constant, so f64 transforms are accurate to 10⁻⁷
+
+- **Version:** cubek-fft 0.3.1 (cubecl 0.11.4), on CUDA (locust's H100) and the CPU runtime
+  (the M6, Grace). Helmholtz CH0.5, 2026-12-13. Not checked on 0.4.0-pre.3.
+- **Where in cubek-fft:** `src/fft/fft_parallel.rs` (`fft_butterfly_parallel`) and
+  `src/fft/cfft.rs` (`cfft_four_step_radix1_kernel`) import `core::f32::consts::PI` and form
+  `F::new(2.0 * PI)`; `Float::new` takes an f32, so in f64 every twiddle angle carries f32's
+  error of π (relative 2.8·10⁻⁸); `src/fft/fft_inner.rs` and `src/fft/rfft_large.rs` (the real
+  transforms) do the same.
+- **Observation** (measured, `spikes/fft-device`): `cfft` in f64, relative ℓ2 error per ring
+  against a double-double DFT, 1.4·10⁻⁷ at N = 64 rising to 2.1·10⁻⁷ at N = 1024, both
+  directions. The same butterfly restated with 2π in f64 gives 3.0–4.2·10⁻¹⁶; with the
+  twiddles from a table, 1.6–2.1·10⁻¹⁶ and 1.2–1.5× faster than per-butterfly cos and sin on
+  the H100's large batches. The crate's own tests run f32 at a round-trip tolerance of 10⁻², which cannot see it.
+- **Why it matters here:** an f64 φ step on the device (proposal §6.7, D10) cannot use 0.3.1
+  as it is; D10 keeps the transform as a GEMM in any case (CH0.5's report).
+- **Possible questions:** take 2π in F (a cast of the f64 constant, or a run-time scalar);
+  offer a twiddle table (n / 2 values per plane) in place of per-butterfly cos and sin; add an
+  f64 accuracy test against a reference DFT.
+- **Full numbers:** spikes/fft-device/SPIKE_REPORT.md.
+
 ### Earlier observations, recorded elsewhere (pointers; re-check before quoting)
 
 - `PLANE_POS` not lowered for NVPTX; the compile panic is dropped and the launch fails

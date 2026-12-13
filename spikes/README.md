@@ -14,7 +14,8 @@ the root's (`exclude = ["spikes"]` there):
 - its lock file `spikes/Cargo.lock`, committed; seeded from the root's at CHA.1, so the crates
   both use resolve to the same versions;
 - its `[workspace.dependencies]`: the product crates by path, the root's CubeCL pins repeated
-  (move them together), green-kernels (pinned by commit) and pulp, for `p2p-simd` alone, and
+  (move them together), cubek-fft `=0.3.1` for `fft-device` alone (Helmholtz CH0.5; built on
+  the same cubecl 0.11), green-kernels (pinned by commit) and pulp, for `p2p-simd` alone, and
   green-kernels' `[patch]` of rlst to 0.10.2 (`docs/design/simd-p2p.md` §8.4);
 - its target directory `target/spikes` at the root (`spikes/.cargo/config.toml`).
 
@@ -59,3 +60,4 @@ recorded as broken in this file, never left silently broken.
 | `truncation` | Helmholtz CH0.7, S7: the truncation degree in double-double | – | `tetraleaf-exec/src/helmholtz/degree.rs` and its test, `tetraleaf-validate`'s calibration, `tetraleaf-math/src/coaxial/` | `cargo test -p tetraleaf-spike-truncation`; `--example sweep` |
 | `census` | Helmholtz CH0.8a, S8: the workload census, the leaf rule; CH0.8b, its final pass from the library's builder | tetraleaf-octree, tetraleaf-plan, -validate, -exec, -ref, -tables, mpi | `tetraleaf-validate`'s `helmholtz_workloads` (ported from here; **`tests/ported_workloads.rs` checks it**), `tetraleaf-exec/tests/helmholtz/leaf_rule.rs`, `tetraleaf-exec`'s rustdoc | `RUST_MIN_STACK=8388608 cargo test -p tetraleaf-spike-census`; `--example census`, `--example final_pass` (MPI; on the M6 `HWLOC_COMPONENTS=-darwin`) |
 | `fft-plans` | Helmholtz CH0.9, S9: per-box FFT plans of the φ step (FFTW through RLST 0.12, rustfft) against the product: bits per box, fingerprints across ranks, time per box | rlst (`fftw_system`), rustfft, mpi, rayon, tetraleaf-math, -ref, -tables (its own workspace and lock file) | the proposal (§6.7, D7), CHR.3 and CH4.6, `tools/helmholtz/ch0-9-tables.py` | from `spikes/fft-plans/`: `cargo test --release`; `run.sh <machine>` (the examples `record`, `times`, `fingerprints` under `mpirun -n 2`) |
+| `fft-device` | Helmholtz CH0.5, S5: cubek-fft 0.3.1 against the φ transform written as a GEMM on the device, f64 (accuracy against double-double, time at the census's batches on locust's H100 and the CPU runtime) | CubeCL, cubek-fft, cubek-matmul, cubek-std, rayon, `truncation` (`Dd`) | the proposal (§6.7, D10), CH7.4, `tools/helmholtz/ch0-5-tables.py` | `cargo test -p tetraleaf-spike-fft-device --release` (CPU runtime; `--features cpu,cuda -- --include-ignored` on locust); `run.sh <out>` (the example `s5`: `cases`, `memory`, `accuracy`, `times`) |

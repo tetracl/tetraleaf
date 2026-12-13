@@ -1,0 +1,193 @@
+    Finished `release` profile [optimized] target(s) in 0.15s
+     Running unittests src/lib.rs (../target/spikes/release/deps/tetraleaf_spike_fft_device-a6ba8ced358d7d1a)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/correctness.rs (../target/spikes/release/deps/correctness-51b1459ea6f5ddcf)
+
+running 5 tests
+test census_cases_cover_64_to_1024 ... ok
+test device_paths_on_cuda ... [cuda] | 7 | 36 | synthesis | product (host f64 sum) | 1.81e-16 | 2.62e-16 | – | – | 16 rings |
+[cuda] | 7 | 36 | synthesis | gemm:simple_unit | 2.19e-16 | 4.79e-16 | 2.57e-16 | 3.73e-16 |  |
+[cuda] | 7 | 36 | synthesis | gemm:double_unit | 2.19e-16 | 4.79e-16 | 2.57e-16 | 3.73e-16 |  |
+[cuda] | 7 | 36 | synthesis | gemm:tiled | 2.19e-16 | 4.79e-16 | 2.57e-16 | 3.73e-16 |  |
+[cuda] | 7 | 36 | analysis | product (host f64 sum) | 2.85e-16 | 4.46e-16 | – | – | 16 rings |
+[cuda] | 7 | 36 | analysis | gemm:simple_unit | 3.47e-16 | 5.43e-16 | 4.62e-16 | 6.16e-16 |  |
+[cuda] | 7 | 36 | analysis | gemm:double_unit | 3.47e-16 | 5.43e-16 | 4.62e-16 | 6.16e-16 |  |
+[cuda] | 7 | 36 | analysis | gemm:tiled | 3.47e-16 | 5.43e-16 | 4.62e-16 | 6.16e-16 |  |
+[cuda] | 7 | 64 | synthesis | product (host f64 sum) | 1.79e-16 | 3.23e-16 | – | – | 16 rings |
+[cuda] | 7 | 64 | synthesis | gemm:simple_unit | 2.06e-16 | 3.72e-16 | 2.71e-16 | 5.51e-16 |  |
+[cuda] | 7 | 64 | synthesis | gemm:double_unit | 2.06e-16 | 3.72e-16 | 2.71e-16 | 5.51e-16 |  |
+[cuda] | 7 | 64 | synthesis | gemm:tiled | 2.06e-16 | 3.72e-16 | 2.71e-16 | 5.51e-16 |  |
+[cuda] | 7 | 64 | synthesis | fft:cubek | 1.34e-7 | 1.71e-7 | 1.34e-7 | 1.71e-7 |  |
+[cuda] | 7 | 64 | synthesis | fft:f64-pi | 2.86e-16 | 5.23e-16 | 3.27e-16 | 5.77e-16 |  |
+[cuda] | 7 | 64 | synthesis | fft:table | 1.40e-16 | 2.31e-16 | 2.29e-16 | 3.58e-16 |  |
+[cuda] | 7 | 64 | analysis | product (host f64 sum) | 3.48e-16 | 5.42e-16 | – | – | 16 rings |
+[cuda] | 7 | 64 | analysis | gemm:simple_unit | 5.65e-16 | 1.00e-15 | 6.26e-16 | 1.10e-15 |  |
+[cuda] | 7 | 64 | analysis | gemm:double_unit | 5.65e-16 | 1.00e-15 | 6.26e-16 | 1.10e-15 |  |
+[cuda] | 7 | 64 | analysis | gemm:tiled | 5.65e-16 | 1.00e-15 | 6.26e-16 | 1.10e-15 |  |
+[cuda] | 7 | 64 | analysis | fft:cubek | 1.22e-7 | 1.83e-7 | 1.22e-7 | 1.83e-7 |  |
+[cuda] | 7 | 64 | analysis | fft:f64-pi | 2.76e-16 | 4.86e-16 | 4.37e-16 | 6.66e-16 |  |
+[cuda] | 7 | 64 | analysis | fft:table | 9.70e-17 | 1.51e-16 | 3.76e-16 | 5.24e-16 |  |
+[cuda] | 17 | 72 | synthesis | product (host f64 sum) | 2.69e-16 | 4.15e-16 | – | – | 16 rings |
+[cuda] | 17 | 72 | synthesis | gemm:simple_unit | 3.28e-16 | 6.06e-16 | 4.14e-16 | 8.25e-16 |  |
+[cuda] | 17 | 72 | synthesis | gemm:double_unit | 3.28e-16 | 6.06e-16 | 4.14e-16 | 8.25e-16 |  |
+[cuda] | 17 | 72 | synthesis | gemm:tiled | 3.28e-16 | 6.06e-16 | 4.14e-16 | 8.25e-16 |  |
+[cuda] | 17 | 72 | analysis | product (host f64 sum) | 3.33e-16 | 5.21e-16 | – | – | 16 rings |
+[cuda] | 17 | 72 | analysis | gemm:simple_unit | 4.59e-16 | 8.09e-16 | 5.17e-16 | 1.10e-15 |  |
+[cuda] | 17 | 72 | analysis | gemm:double_unit | 4.59e-16 | 8.09e-16 | 5.17e-16 | 1.10e-15 |  |
+[cuda] | 17 | 72 | analysis | gemm:tiled | 4.59e-16 | 8.09e-16 | 5.17e-16 | 1.10e-15 |  |
+[cuda] | 17 | 128 | synthesis | product (host f64 sum) | 2.51e-16 | 5.30e-16 | – | – | 16 rings |
+[cuda] | 17 | 128 | synthesis | gemm:simple_unit | 3.12e-16 | 6.28e-16 | 3.88e-16 | 6.81e-16 |  |
+[cuda] | 17 | 128 | synthesis | gemm:double_unit | 3.12e-16 | 6.28e-16 | 3.88e-16 | 6.81e-16 |  |
+[cuda] | 17 | 128 | synthesis | gemm:tiled | 3.12e-16 | 6.28e-16 | 3.88e-16 | 6.81e-16 |  |
+[cuda] | 17 | 128 | synthesis | fft:cubek | 1.43e-7 | 2.36e-7 | 1.43e-7 | 2.36e-7 |  |
+[cuda] | 17 | 128 | synthesis | fft:f64-pi | 3.17e-16 | 5.59e-16 | 4.05e-16 | 7.33e-16 |  |
+[cuda] | 17 | 128 | synthesis | fft:table | 1.63e-16 | 3.54e-16 | 2.87e-16 | 4.85e-16 |  |
+[cuda] | 17 | 128 | analysis | product (host f64 sum) | 4.37e-16 | 7.79e-16 | – | – | 16 rings |
+[cuda] | 17 | 128 | analysis | gemm:simple_unit | 6.10e-16 | 1.37e-15 | 7.33e-16 | 1.46e-15 |  |
+[cuda] | 17 | 128 | analysis | gemm:double_unit | 6.10e-16 | 1.37e-15 | 7.33e-16 | 1.46e-15 |  |
+[cuda] | 17 | 128 | analysis | gemm:tiled | 6.10e-16 | 1.37e-15 | 7.33e-16 | 1.46e-15 |  |
+[cuda] | 17 | 128 | analysis | fft:cubek | 1.35e-7 | 2.13e-7 | 1.35e-7 | 2.13e-7 |  |
+[cuda] | 17 | 128 | analysis | fft:f64-pi | 2.83e-16 | 5.06e-16 | 4.91e-16 | 8.26e-16 |  |
+[cuda] | 17 | 128 | analysis | fft:table | 1.33e-16 | 1.98e-16 | 4.55e-16 | 7.88e-16 |  |
+[cuda] | 31 | 128 | synthesis | product (host f64 sum) | 3.14e-16 | 5.34e-16 | – | – | 16 rings |
+[cuda] | 31 | 128 | synthesis | gemm:simple_unit | 4.22e-16 | 7.48e-16 | 5.26e-16 | 9.90e-16 |  |
+[cuda] | 31 | 128 | synthesis | gemm:double_unit | 4.22e-16 | 7.48e-16 | 5.26e-16 | 9.90e-16 |  |
+[cuda] | 31 | 128 | synthesis | gemm:tiled | 4.22e-16 | 7.48e-16 | 5.26e-16 | 9.90e-16 |  |
+[cuda] | 31 | 128 | synthesis | fft:cubek | 1.50e-7 | 2.00e-7 | 1.50e-7 | 2.00e-7 |  |
+[cuda] | 31 | 128 | synthesis | fft:f64-pi | 3.16e-16 | 4.93e-16 | 4.30e-16 | 6.40e-16 |  |
+[cuda] | 31 | 128 | synthesis | fft:table | 1.57e-16 | 2.21e-16 | 3.42e-16 | 5.53e-16 |  |
+[cuda] | 31 | 128 | analysis | product (host f64 sum) | 4.84e-16 | 1.03e-15 | – | – | 16 rings |
+[cuda] | 31 | 128 | analysis | gemm:simple_unit | 6.23e-16 | 1.14e-15 | 6.98e-16 | 1.63e-15 |  |
+[cuda] | 31 | 128 | analysis | gemm:double_unit | 6.23e-16 | 1.14e-15 | 6.98e-16 | 1.63e-15 |  |
+[cuda] | 31 | 128 | analysis | gemm:tiled | 6.23e-16 | 1.14e-15 | 6.98e-16 | 1.63e-15 |  |
+[cuda] | 31 | 128 | analysis | fft:cubek | 1.45e-7 | 2.31e-7 | 1.45e-7 | 2.31e-7 |  |
+[cuda] | 31 | 128 | analysis | fft:f64-pi | 3.01e-16 | 5.49e-16 | 5.53e-16 | 1.04e-15 |  |
+[cuda] | 31 | 128 | analysis | fft:table | 1.28e-16 | 2.09e-16 | 5.00e-16 | 1.04e-15 |  |
+[cuda] | 65 | 264 | synthesis | product (host f64 sum) | 4.24e-16 | 9.61e-16 | – | – | 16 rings |
+[cuda] | 65 | 264 | synthesis | gemm:simple_unit | 5.93e-16 | 1.22e-15 | 7.33e-16 | 1.34e-15 |  |
+[cuda] | 65 | 264 | synthesis | gemm:double_unit | 5.93e-16 | 1.22e-15 | 7.33e-16 | 1.34e-15 |  |
+[cuda] | 65 | 264 | synthesis | gemm:tiled | 5.93e-16 | 1.22e-15 | 7.33e-16 | 1.34e-15 |  |
+[cuda] | 65 | 264 | analysis | product (host f64 sum) | 6.03e-16 | 1.33e-15 | – | – | 16 rings |
+[cuda] | 65 | 264 | analysis | gemm:simple_unit | 8.41e-16 | 2.38e-15 | 1.04e-15 | 2.22e-15 |  |
+[cuda] | 65 | 264 | analysis | gemm:double_unit | 8.41e-16 | 2.38e-15 | 1.04e-15 | 2.22e-15 |  |
+[cuda] | 65 | 264 | analysis | gemm:tiled | 8.41e-16 | 2.38e-15 | 1.04e-15 | 2.22e-15 |  |
+[cuda] | 65 | 512 | synthesis | product (host f64 sum) | 4.19e-16 | 9.30e-16 | – | – | 16 rings |
+[cuda] | 65 | 512 | synthesis | gemm:simple_unit | 5.87e-16 | 1.18e-15 | 7.05e-16 | 1.83e-15 |  |
+[cuda] | 65 | 512 | synthesis | gemm:double_unit | 5.87e-16 | 1.18e-15 | 7.05e-16 | 1.83e-15 |  |
+[cuda] | 65 | 512 | synthesis | gemm:tiled | 5.87e-16 | 1.18e-15 | 7.05e-16 | 1.83e-15 |  |
+[cuda] | 65 | 512 | synthesis | fft:cubek | 1.96e-7 | 3.06e-7 | 1.96e-7 | 3.06e-7 |  |
+[cuda] | 65 | 512 | synthesis | fft:f64-pi | 3.77e-16 | 5.70e-16 | 5.64e-16 | 1.19e-15 |  |
+[cuda] | 65 | 512 | synthesis | fft:table | 1.88e-16 | 3.00e-16 | 4.45e-16 | 7.79e-16 |  |
+[cuda] | 65 | 512 | analysis | product (host f64 sum) | 8.10e-16 | 2.25e-15 | – | – | 16 rings |
+[cuda] | 65 | 512 | analysis | gemm:simple_unit | 1.08e-15 | 2.36e-15 | 1.37e-15 | 4.33e-15 |  |
+[cuda] | 65 | 512 | analysis | gemm:double_unit | 1.08e-15 | 2.36e-15 | 1.37e-15 | 4.33e-15 |  |
+[cuda] | 65 | 512 | analysis | gemm:tiled | 1.08e-15 | 2.36e-15 | 1.37e-15 | 4.33e-15 |  |
+[cuda] | 65 | 512 | analysis | fft:cubek | 1.90e-7 | 3.51e-7 | 1.90e-7 | 3.51e-7 |  |
+[cuda] | 65 | 512 | analysis | fft:f64-pi | 3.43e-16 | 6.15e-16 | 8.71e-16 | 2.26e-15 |  |
+[cuda] | 65 | 512 | analysis | fft:table | 1.28e-16 | 2.42e-16 | 8.09e-16 | 2.17e-15 |  |
+[cuda] | 129 | 520 | synthesis | product (host f64 sum) | 5.88e-16 | 1.32e-15 | – | – | 16 rings |
+[cuda] | 129 | 520 | synthesis | gemm:simple_unit | 8.24e-16 | 1.53e-15 | 9.98e-16 | 2.56e-15 |  |
+[cuda] | 129 | 520 | synthesis | gemm:double_unit | 8.24e-16 | 1.53e-15 | 9.98e-16 | 2.56e-15 |  |
+[cuda] | 129 | 520 | synthesis | gemm:tiled | 8.24e-16 | 1.53e-15 | 9.98e-16 | 2.56e-15 |  |
+[cuda] | 129 | 520 | analysis | product (host f64 sum) | 7.89e-16 | 1.74e-15 | – | – | 16 rings |
+[cuda] | 129 | 520 | analysis | gemm:simple_unit | 1.13e-15 | 3.05e-15 | 1.35e-15 | 3.40e-15 |  |
+[cuda] | 129 | 520 | analysis | gemm:double_unit | 1.13e-15 | 3.05e-15 | 1.35e-15 | 3.40e-15 |  |
+[cuda] | 129 | 520 | analysis | gemm:tiled | 1.13e-15 | 3.05e-15 | 1.35e-15 | 3.40e-15 |  |
+[cuda] | 129 | 1024 | synthesis | product (host f64 sum) | 5.68e-16 | 1.22e-15 | – | – | 16 rings |
+[cuda] | 129 | 1024 | synthesis | gemm:simple_unit | 8.07e-16 | 1.79e-15 | 9.80e-16 | 1.93e-15 |  |
+[cuda] | 129 | 1024 | synthesis | gemm:double_unit | 8.07e-16 | 1.79e-15 | 9.80e-16 | 1.93e-15 |  |
+[cuda] | 129 | 1024 | synthesis | gemm:tiled | 8.07e-16 | 1.79e-15 | 9.80e-16 | 1.93e-15 |  |
+[cuda] | 129 | 1024 | synthesis | fft:cubek | 2.03e-7 | 3.12e-7 | 2.03e-7 | 3.12e-7 |  |
+[cuda] | 129 | 1024 | synthesis | fft:f64-pi | 4.00e-16 | 6.34e-16 | 6.94e-16 | 1.20e-15 |  |
+[cuda] | 129 | 1024 | synthesis | fft:table | 1.96e-16 | 3.01e-16 | 5.99e-16 | 1.19e-15 |  |
+[cuda] | 129 | 1024 | analysis | product (host f64 sum) | 1.12e-15 | 3.47e-15 | – | – | 16 rings |
+[cuda] | 129 | 1024 | analysis | gemm:simple_unit | 1.62e-15 | 3.74e-15 | 1.94e-15 | 4.96e-15 |  |
+[cuda] | 129 | 1024 | analysis | gemm:double_unit | 1.62e-15 | 3.74e-15 | 1.94e-15 | 4.96e-15 |  |
+[cuda] | 129 | 1024 | analysis | gemm:tiled | 1.62e-15 | 3.74e-15 | 1.94e-15 | 4.96e-15 |  |
+[cuda] | 129 | 1024 | analysis | fft:cubek | 1.98e-7 | 3.42e-7 | 1.98e-7 | 3.42e-7 |  |
+[cuda] | 129 | 1024 | analysis | fft:f64-pi | 3.68e-16 | 7.90e-16 | 1.18e-15 | 3.48e-15 |  |
+[cuda] | 129 | 1024 | analysis | fft:table | 1.27e-16 | 2.94e-16 | 1.12e-15 | 3.32e-15 |  |
+[cuda] | 249 | 1000 | synthesis | product (host f64 sum) | 8.19e-16 | 1.85e-15 | – | – | 16 rings |
+[cuda] | 249 | 1000 | synthesis | gemm:simple_unit | 1.13e-15 | 2.43e-15 | 1.39e-15 | 2.97e-15 |  |
+[cuda] | 249 | 1000 | synthesis | gemm:double_unit | 1.13e-15 | 2.43e-15 | 1.39e-15 | 2.97e-15 |  |
+[cuda] | 249 | 1000 | synthesis | gemm:tiled | 1.13e-15 | 2.43e-15 | 1.39e-15 | 2.97e-15 |  |
+[cuda] | 249 | 1000 | analysis | product (host f64 sum) | 1.06e-15 | 3.05e-15 | – | – | 16 rings |
+[cuda] | 249 | 1000 | analysis | gemm:simple_unit | 1.51e-15 | 4.04e-15 | 1.83e-15 | 5.29e-15 |  |
+[cuda] | 249 | 1000 | analysis | gemm:double_unit | 1.51e-15 | 4.04e-15 | 1.83e-15 | 5.29e-15 |  |
+[cuda] | 249 | 1000 | analysis | gemm:tiled | 1.51e-15 | 4.04e-15 | 1.83e-15 | 5.29e-15 |  |
+[cuda] | 249 | 1024 | synthesis | product (host f64 sum) | 8.08e-16 | 1.48e-15 | – | – | 16 rings |
+[cuda] | 249 | 1024 | synthesis | gemm:simple_unit | 1.09e-15 | 2.35e-15 | 1.36e-15 | 2.77e-15 |  |
+[cuda] | 249 | 1024 | synthesis | gemm:double_unit | 1.09e-15 | 2.35e-15 | 1.36e-15 | 2.77e-15 |  |
+[cuda] | 249 | 1024 | synthesis | gemm:tiled | 1.09e-15 | 2.35e-15 | 1.36e-15 | 2.77e-15 |  |
+[cuda] | 249 | 1024 | synthesis | fft:cubek | 2.02e-7 | 3.19e-7 | 2.02e-7 | 3.19e-7 |  |
+[cuda] | 249 | 1024 | synthesis | fft:f64-pi | 4.13e-16 | 6.82e-16 | 9.09e-16 | 1.65e-15 |  |
+[cuda] | 249 | 1024 | synthesis | fft:table | 2.08e-16 | 3.16e-16 | 8.35e-16 | 1.57e-15 |  |
+[cuda] | 249 | 1024 | analysis | product (host f64 sum) | 1.14e-15 | 2.99e-15 | – | – | 16 rings |
+[cuda] | 249 | 1024 | analysis | gemm:simple_unit | 1.55e-15 | 4.61e-15 | 1.95e-15 | 5.19e-15 |  |
+[cuda] | 249 | 1024 | analysis | gemm:double_unit | 1.55e-15 | 4.61e-15 | 1.95e-15 | 5.19e-15 |  |
+[cuda] | 249 | 1024 | analysis | gemm:tiled | 1.55e-15 | 4.61e-15 | 1.95e-15 | 5.19e-15 |  |
+[cuda] | 249 | 1024 | analysis | fft:cubek | 1.98e-7 | 3.42e-7 | 1.98e-7 | 3.42e-7 |  |
+[cuda] | 249 | 1024 | analysis | fft:f64-pi | 3.82e-16 | 8.25e-16 | 1.20e-15 | 3.16e-15 |  |
+[cuda] | 249 | 1024 | analysis | fft:table | 1.56e-16 | 3.20e-16 | 1.15e-15 | 2.86e-15 |  |
+ok
+test device_paths_on_the_cpu_runtime ... CPU runtime: shared memory 65536 B, units 72
+[cpu] | 7 | 36 | synthesis | product (host f64 sum) | 1.81e-16 | 2.62e-16 | – | – | 8 rings |
+[cpu] | 7 | 36 | synthesis | gemm:simple_unit | 2.01e-16 | 2.46e-16 | 2.55e-16 | 3.62e-16 |  |
+[cpu] | 7 | 36 | synthesis | gemm:double_unit | 2.01e-16 | 2.46e-16 | 2.55e-16 | 3.62e-16 |  |
+[cpu] | 7 | 36 | synthesis | gemm:tiled | 2.01e-16 | 2.46e-16 | 2.55e-16 | 3.62e-16 |  |
+[cpu] | 7 | 36 | analysis | product (host f64 sum) | 2.83e-16 | 4.46e-16 | – | – | 8 rings |
+[cpu] | 7 | 36 | analysis | gemm:simple_unit | 3.18e-16 | 4.59e-16 | 3.76e-16 | 5.50e-16 |  |
+[cpu] | 7 | 36 | analysis | gemm:double_unit | 3.18e-16 | 4.59e-16 | 3.76e-16 | 5.50e-16 |  |
+[cpu] | 7 | 36 | analysis | gemm:tiled | 3.18e-16 | 4.59e-16 | 3.76e-16 | 5.50e-16 |  |
+[cpu] | 7 | 64 | synthesis | product (host f64 sum) | 1.78e-16 | 3.23e-16 | – | – | 8 rings |
+[cpu] | 7 | 64 | synthesis | gemm:simple_unit | 2.06e-16 | 3.46e-16 | 2.71e-16 | 5.51e-16 |  |
+[cpu] | 7 | 64 | synthesis | gemm:double_unit | 2.06e-16 | 3.46e-16 | 2.71e-16 | 5.51e-16 |  |
+[cpu] | 7 | 64 | synthesis | gemm:tiled | 2.06e-16 | 3.46e-16 | 2.71e-16 | 5.51e-16 |  |
+[cpu] | 7 | 64 | synthesis | fft:cubek | 1.22e-7 | 1.71e-7 | 1.22e-7 | 1.71e-7 |  |
+[cpu] | 7 | 64 | synthesis | fft:f64-pi | 2.69e-16 | 4.86e-16 | 3.30e-16 | 5.30e-16 |  |
+[cpu] | 7 | 64 | synthesis | fft:table | 1.40e-16 | 1.88e-16 | 2.29e-16 | 3.58e-16 |  |
+[cpu] | 7 | 64 | analysis | product (host f64 sum) | 3.48e-16 | 5.42e-16 | – | – | 8 rings |
+[cpu] | 7 | 64 | analysis | gemm:simple_unit | 4.61e-16 | 7.64e-16 | 5.67e-16 | 8.79e-16 |  |
+[cpu] | 7 | 64 | analysis | gemm:double_unit | 4.61e-16 | 7.64e-16 | 5.67e-16 | 8.79e-16 |  |
+[cpu] | 7 | 64 | analysis | gemm:tiled | 4.61e-16 | 7.64e-16 | 5.67e-16 | 8.79e-16 |  |
+[cpu] | 7 | 64 | analysis | fft:cubek | 1.17e-7 | 1.57e-7 | 1.17e-7 | 1.57e-7 |  |
+[cpu] | 7 | 64 | analysis | fft:f64-pi | 2.34e-16 | 4.07e-16 | 4.37e-16 | 6.66e-16 |  |
+[cpu] | 7 | 64 | analysis | fft:table | 9.70e-17 | 1.51e-16 | 3.76e-16 | 5.24e-16 |  |
+[cpu] | 17 | 72 | synthesis | product (host f64 sum) | 2.58e-16 | 4.09e-16 | – | – | 8 rings |
+[cpu] | 17 | 72 | synthesis | gemm:simple_unit | 3.28e-16 | 6.06e-16 | 4.14e-16 | 7.02e-16 |  |
+[cpu] | 17 | 72 | synthesis | gemm:double_unit | 3.28e-16 | 6.06e-16 | 4.14e-16 | 7.02e-16 |  |
+[cpu] | 17 | 72 | synthesis | gemm:tiled | 3.28e-16 | 6.06e-16 | 4.14e-16 | 7.02e-16 |  |
+[cpu] | 17 | 72 | analysis | product (host f64 sum) | 2.97e-16 | 5.02e-16 | – | – | 8 rings |
+[cpu] | 17 | 72 | analysis | gemm:simple_unit | 4.59e-16 | 8.09e-16 | 5.17e-16 | 9.38e-16 |  |
+[cpu] | 17 | 72 | analysis | gemm:double_unit | 4.59e-16 | 8.09e-16 | 5.17e-16 | 9.38e-16 |  |
+[cpu] | 17 | 72 | analysis | gemm:tiled | 4.59e-16 | 8.09e-16 | 5.17e-16 | 9.38e-16 |  |
+[cpu] | 17 | 128 | synthesis | product (host f64 sum) | 2.29e-16 | 3.28e-16 | – | – | 8 rings |
+[cpu] | 17 | 128 | synthesis | gemm:simple_unit | 2.89e-16 | 5.29e-16 | 3.57e-16 | 5.58e-16 |  |
+[cpu] | 17 | 128 | synthesis | gemm:double_unit | 2.89e-16 | 5.29e-16 | 3.57e-16 | 5.58e-16 |  |
+[cpu] | 17 | 128 | synthesis | gemm:tiled | 2.89e-16 | 5.29e-16 | 3.57e-16 | 5.58e-16 |  |
+[cpu] | 17 | 128 | synthesis | fft:cubek | 1.41e-7 | 2.36e-7 | 1.41e-7 | 2.36e-7 |  |
+[cpu] | 17 | 128 | synthesis | fft:f64-pi | 3.21e-16 | 6.38e-16 | 4.10e-16 | 6.94e-16 |  |
+[cpu] | 17 | 128 | synthesis | fft:table | 1.63e-16 | 3.03e-16 | 2.67e-16 | 3.97e-16 |  |
+[cpu] | 17 | 128 | analysis | product (host f64 sum) | 4.11e-16 | 7.79e-16 | – | – | 8 rings |
+[cpu] | 17 | 128 | analysis | gemm:simple_unit | 5.77e-16 | 1.26e-15 | 7.30e-16 | 1.46e-15 |  |
+[cpu] | 17 | 128 | analysis | gemm:double_unit | 5.77e-16 | 1.26e-15 | 7.30e-16 | 1.46e-15 |  |
+[cpu] | 17 | 128 | analysis | gemm:tiled | 5.77e-16 | 1.26e-15 | 7.30e-16 | 1.46e-15 |  |
+[cpu] | 17 | 128 | analysis | fft:cubek | 1.34e-7 | 1.98e-7 | 1.34e-7 | 1.98e-7 |  |
+[cpu] | 17 | 128 | analysis | fft:f64-pi | 2.69e-16 | 4.82e-16 | 4.91e-16 | 7.10e-16 |  |
+[cpu] | 17 | 128 | analysis | fft:table | 1.07e-16 | 1.86e-16 | 4.23e-16 | 7.88e-16 |  |
+ok
+test double_double_twiddles ... ok
+test f64_sum_against_double_double ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 37.92s
+
+   Doc-tests tetraleaf_spike_fft_device
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

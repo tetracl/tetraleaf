@@ -15,6 +15,7 @@ members = [
     "device-arith",
     "diagonal",
     "download-path",
+    "fft-device",
     "p2p-simd",
     "plane-wave",
     "pw-quadrature",
@@ -54,6 +55,9 @@ mpi = { version = "0.8.2", features = ["derive"] }
 cubecl = { version = "=0.11.4", default-features = false, features = ["std", "stdlib"] }
 cubek-matmul = { version = "=0.3.1", default-features = false, features = ["std", "multi-level"] }
 cubek-std = { version = "=0.3.1", default-features = false }
+# spikes/fft-device alone (Helmholtz CH0.5, S5; signed off 2026-12-13, the user: "Spikes workspace
+# (Recommended)"): the release built on cubecl ^0.11.1, beside the pins above. Move it with them.
+cubek-fft = { version = "=0.3.1", default-features = false }
 # Pinned by commit; spikes/p2p-simd alone (Phase 3S T2 baseline). Moved from the root at CHA.1.
 green-kernels = { git = "https://github.com/bempp/green-kernels", rev = "7d757c579f8633d58163cd5b2d011a9468541f17" }
 # The SIMD layer green-kernels dispatches through; spikes/p2p-simd names its backend.

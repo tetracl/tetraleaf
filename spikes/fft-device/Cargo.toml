@@ -1,0 +1,22 @@
+[package]
+name = "tetraleaf-spike-fft-device"
+version = "0.0.0"
+description = "Throwaway study: cubek-fft against the phi transform written as a GEMM on the device, in f64 (Helmholtz CH0.5, spike S5)."
+publish = false
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+default = ["cpu"]
+cpu = ["cubecl/cpu"]
+cuda = ["cubecl/cuda"]
+
+[dependencies]
+cubecl.workspace = true
+cubek-fft.workspace = true
+cubek-matmul.workspace = true
+cubek-std.workspace = true
+rayon.workspace = true
+# The double-double reference (`real::Dd`).
+tetraleaf-spike-truncation = { path = "../truncation" }
