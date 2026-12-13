@@ -8115,3 +8115,22 @@ request, using this template:
 - Follow-ups: CH9.1d (every row beyond the two-hour budget: B11, B14, B15, B16, M16, M21, M22, M26, B19, M33, M18,
   A18's and A20's other rows, the rest of tiers 1, 2 and 6), CH9.1a2 its first part; CH9.1b's and CH7.6's rows and
   protocol in their lines; CH7.6's Also (relink locust's driver, GRID_DIR, the campaign announced). A first locust start overlapped the Kathleen lane's D9 for 15 minutes; that lane reran it.
+
+## 2026-12-13: CHA.18 `helmholtz_m2l` above four ranks per node
+- Done: `tetraleaf-exec/tests/helmholtz_m2l.rs`'s `check_table_store` counts the cold build's parts over the node
+  (`tetraleaf_node::Node`, an all-reduce on the node) where the defaults resolve the tables per node, and asserts the
+  resolved setting; the rank-local equalities stay. `tools/kathleen/jobs/mpi.sbatch` and `correctness.sbatch` (part
+  `mpi`) build the MPI list at CI's opt-level 1 with line tables into `target/opt1`, with a list file per job;
+  `mpi.sbatch`'s `--time` 1 h 30; `submit.sh` prints sbatch's error; README and root `CLAUDE.md` examples name `--time`
+  in `test`. Record `docs/helmholtz/tasks/CHA.18.md`.
+- Tests: the changed check (no new test).
+- Checks: the M6: fmt, Clippy of `tetraleaf-exec` all targets, `helmholtz_m2l` at 1, 2, 4, 8 ranks (opt-level 1).
+  Kathleen: 691339 `helmholtz_m2l` at 8 and 80 passed; 691338 the whole list at 1, 2, 4, 8, 80 (opt-level 1), 85 of 85;
+  691340 the final script at 1 and 2 (into `target/opt1`), 34 of 34. Self-review by a subagent: nothing blocking; its
+  should-fix (`target/opt1`, run 2's `--time`) and nits taken.
+- Findings: the slowest launch at opt-level 1 is 250.5 s (`helmholtz_m2l` at one rank), so RUN_TIMEOUT stays 900 s; the
+  list takes 504–696 s per rank count, about 41 min for `correctness.sbatch`'s 2, 4, 8 and 80.
+- Decisions: none.
+- Laplace: not touched (a test of the Helmholtz FMM and Kathleen's job scripts; Laplace's MPI executables now built on
+  Kathleen at CI's opt-level 1, all passed at 1–80 ranks).
+- Follow-ups: none new; the gate run of HR, H0 and H8 submits `correctness.sbatch mpi` alone in `test`. CH8.2 next.

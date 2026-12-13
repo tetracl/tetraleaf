@@ -4,7 +4,7 @@
 #
 #     tools/kathleen/submit.sh launcher.sbatch
 #
-# On an tetraleaf-octree MPI example (built in debug by mpi.sbatch, or here):
+# On an tetraleaf-octree MPI example (built here in debug, into target/debug):
 #   - the start-up wall time at 2 x 40 ranks, three launches each, of `mpirun` inside
 #     the allocation and of `srun --mpi=pmix`, with the bindings printed once each;
 #   - the transport Open MPI 4.1.6 selects between the nodes and within one, from the
