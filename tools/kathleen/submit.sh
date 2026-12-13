@@ -58,7 +58,9 @@ done
 
 remote() { ssh -o BatchMode=yes "$host" "$1" 2>/dev/null; }
 
-id=$(remote "cd '$dir' && sbatch --parsable --output='$root/logs/%x-%j.out' $options tools/kathleen/jobs/$job $arguments")
+# sbatch's own error (a --time above the QoS's limit) is its last line; without `2>&1` and
+# `|| true` the script stopped here silently (Helmholtz CHA.18).
+id=$(remote "cd '$dir' && sbatch --parsable --output='$root/logs/%x-%j.out' $options tools/kathleen/jobs/$job $arguments 2>&1" | tail -n 1) || true
 case "$id" in
 '' | *[!0-9]*) echo "submit.sh: sbatch failed: $id" >&2; exit 1 ;;
 esac

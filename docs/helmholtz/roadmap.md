@@ -12,13 +12,14 @@ Status (2026-12-13, the plan to H9.G): **H1, H2, H3, H4, H5 and H6 closed** (`do
 2026-12-08, review `docs/reviews/2026-12-08-H5.md`; `gates/H6.md`, 2026-11-12). HR, H0, H7, H8 and H9 are open and run
 in three lanes from 2026-12-12, to close by 2026-12-18 ("The plan to H9.G" below; the user, 2026-12-12: "All decisions
 as recommended, apart from the M6 timed run"). Kathleen lane (item 21): CH8.0 (a–d), CHA.7b–e2, CH8.1a, CH8.1b (the
-byte cap, 1 GiB per node) and CH8.1d (no ghost holds a local) done; next CHA.18 (added at CH8.1b), CH8.2, one gate run for HR, H0 and H8, then CH9.1b. locust lane (item 22): CH7.5f done; next CH0.5, CH7.2 (with
-the device operator's skeleton), CH7.3, CH7.1, CH7.4, CH7.5d, CH7.5e, CH7.6, H7.G. Mac lane (item 23): CH9.0a, CH0.8b and
-CH9.0b done; next CH9.1a, CH9.1c, H9.G. No timed run on the M6. CHR.3 and CH8.1c closed unrun (into CH4.6b and CH8.2); D10 signed
+byte cap, 1 GiB per node), CH8.1d (no ghost holds a local) and CHA.18 (`helmholtz_m2l` above four ranks per node; Kathleen's
+MPI list at opt-level 1, 85 of 85 launches at 1–80 ranks) done; next CH8.2, one gate run for HR, H0 and H8, then CH9.1b. locust lane (item 22): CH7.5f done; next CH0.5, CH7.2 (with
+the device operator's skeleton), CH7.3, CH7.1, CH7.4, CH7.5d, CH7.5e, CH7.6, H7.G. Mac lane (item 23): CH9.0a, CH0.8b,
+CH9.0b and CH9.1a (CH9.1a1) done; next CH9.1c, H9.G. No timed run on the M6. CHR.3 and CH8.1c closed unrun (into CH4.6b and CH8.2); D10 signed
 off (the transform as a GEMM); the Helmholtz device path f64 only at H7's close (D3; CH7.7 off the list). CHA.7d4 and
 CHA.7d5 off the list.
 Eight H4 tasks stay open off the list, and so do CH4.9c, CH8.3, CH8.4, CH6.1i, CH2.3e, CH2.3g, CH2.3h, CH2.1d3d and CH2.1d3c3. The project was renamed tetraleaf on 2026-11-21. Of H0, CH0.4, CH0.6 and CH0.9
-are done, of H7, CH7.5a–c and CH7.5f, and of H8, CH8.0 (CH8.0a–d), CH8.1a, CH8.1b and CH8.1d, and of H9, CH9.0a and CH9.0b. The history of this line until H6.G is in
+are done, of H7, CH7.5a–c and CH7.5f, and of H8, CH8.0 (CH8.0a–d), CH8.1a, CH8.1b and CH8.1d, and of H9, CH9.0a, CH9.0b and CH9.1a. The history of this line until H6.G is in
 `progress.md` and in this file's history (`git show 4b5b37f:docs/helmholtz/roadmap.md`); until H1.G
 in `git show 8475009:docs/helmholtz/roadmap.md`; until the H4 gate in `git show
 4d28d41:docs/helmholtz/roadmap.md`; until its second run in `git show 03bc2bd:docs/helmholtz/roadmap.md`;
@@ -95,7 +96,9 @@ Twelve decisions:
 8. **H7.G's *Needs***: CH7.5e, then CH7.5d, leave them if not merged by the night of Wednesday
    2026-12-16.
 9. **CH9.1**: split into CH9.1a–c, the matrix in tiers within about 12 hours per machine; CH7.6 is its
-   locust part.
+   locust part. Amended 2026-12-13 at CH9.1a1 (the user on #344, 2026-12-13, given in the Kathleen lane and relayed by it: Q1 "Yes", Q2 "Yes", Q3 "the two-hour budget (Kathleen lane's proposal)"): at most two hours per machine, ε at T3, ours at
+   one split, FMM3D's timed launches at REPEAT 1 (A and B kept); 20 rows on Kathleen (1.75 h), 16 on locust (1.64 h);
+   the rest of the matrix CH9.1d, off the list.
 10. **Gates**: one run of `/milestone-gate` for HR, H0 and H8; H9.G on H7.G's two review passes.
 11. **Timings**: one campaign per milestone (CH8.2, CH7.6); the tasks before them prove correctness,
     bits and memory. D9 stays in the task that changes Laplace's code (CH8.1d, CH7.5f).
@@ -202,7 +205,7 @@ side; CH0.8b, CH0.5, H0.G, HR.G and H9 join the list; CHR.3 and CH8.1c are close
 22. The locust lane (2026-12-12): CH7.5f, CH0.5, CH7.2 (with the device operator's skeleton), CH7.3, CH7.1, CH7.4,
     CH7.5d, CH7.5e, CH7.6 and H7.G The device path (D10 signed off on 2026-12-12: the transform as a GEMM, CH0.5 a
     bounded measurement; CH7.5e, then CH7.5d, leave H7.G's *Needs* if not merged by the night of 2026-12-16)
-23. The Mac lane (2026-12-12): CH9.0a, CH0.8b, CH9.0b (CH9.0b1–b2; split on 2026-12-12), CH9.1a, CH9.1c and H9.G The dipoles, the census's final pass and
+23. The Mac lane (2026-12-12): CH9.0a, CH0.8b, CH9.0b (CH9.0b1–b2; split on 2026-12-12), CH9.1a (CH9.1a1; CH9.1a2 off the list at CH9.1a1's question 3), CH9.1c and H9.G The dipoles, the census's final pass and
     the final comparison (CH9.1b is in the Kathleen lane; CH7.6 is its locust part)
 
 Off the list, in file order: CH4.6b (moved off at CH0.9 by D7, the user on #264, 2026-11-26: "Q1-3 as recommended"; it holds CHR.3's wrapper since 2026-12-12); CH4.0f (the user, 2026-11-12, on #211);
@@ -212,7 +215,7 @@ CH4.0k (added at CH4.0h; the user, 2026-11-16, on #221: off the list; kept off a
 the user, 2026-11-16, on #222: off the list);
 CH4.0g (after CH4.0d1, through its *Needs*); CH6.1i (added at CH2.1d2b, its question 3); CH2.1d3d (added at
 CH2.1d3b, its question 3); CH2.1d3c3 (added at CH2.1d3c2, its question 1, signed off 2026-12-03); CH2.3g
-(added at the H2 gate, 2026-12-04); CH2.3h (added at CH2.3f1, its question 3, the user on #302, 2026-12-04: "Q1-4 as recommended"); CH7.7 (added on 2026-12-12 by the plan to H9.G, decision 7); CH9.0c (added at CH9.0b1, its question 1); CHA.4 to CHA.6, CHA.8 to CHA.10, CHA.12,
+(added at the H2 gate, 2026-12-04); CH2.3h (added at CH2.3f1, its question 3, the user on #302, 2026-12-04: "Q1-4 as recommended"); CH7.7 (added on 2026-12-12 by the plan to H9.G, decision 7); CH9.1a2 and CH9.1d (CH9.1a1's question 3, 2026-12-13); CH9.0c (added at CH9.0b1, its question 1); CHA.4 to CHA.6, CHA.8 to CHA.10, CHA.12,
 CHA.13, CHA.14 and CHA.16 (CHA.6 recommended before CH7.5d); CH8.3 (added at CH8.0c3); CH8.4 (added at CH8.0d); CHA.7d4 (added at CHA.7d2, the user on #329: "Q1-4 as recommended"); CHA.7d5 (added at CHA.7d3, the user on #330: "Q1-3 as recommended").
 
 ## Decisions
@@ -1207,7 +1210,12 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   path beside the host's. From 2026-12-12 (the plan to H9.G, decisions 9 and 11) the locust runs of CH9.1's matrix on
   CH9.1a's harness, H7's one timing campaign: the device path beside the host's and FMM3D on locust's node, with the
   device kernels' times and the cost per pair that CH7.1–CH7.4 leave to it; its tables are this gate's component and
-  CH9.1c cites them. *Needs:* CH7.2, CH7.3, CH7.4, CH4.5, CH9.1a. *Machines:* locust.
+  CH9.1c cites them. Also (CH9.1a1): relink locust's FMM3D driver first (`tools/fmm3d/build.sh driver`; it predates
+  CH9.0b2's dipoles), the matches from Kathleen's grid (`GRID_DIR`), and the campaign announced to the other lanes (the
+  quiet gate cannot see another lane's `helmholtz_*` launches: one user). From CH9.1a1's question 3 (the two-hour budget):
+  the 16 host and FMM3D rows of `helmholtz-ch9-1a.md` §6, `EPS=T3 SPLITS=2x36 REPEAT=1`, about 1.64 h, the device rows
+  beside them. *Needs:* CH7.2, CH7.3, CH7.4, CH4.5, CH9.1a.
+  *Machines:* locust.
 - [ ] **CH7.7 Helmholtz on the device in f32 and on Metal.** Added on 2026-12-12 by the plan to H9.G (decision 7), off
   the priority list and not in H7.G's *Needs*. *Done when:* the f32 items of CH7.1 (review 2026-11-12, M9: the degrees
   f32 supports; the f32 RCR tables of CH2.3b's probe; M30; M34) and of CH7.2 (A7, M17: the phase bound at c_leaf = 4)
@@ -1425,21 +1433,49 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   H6.G, H7.G, H8.G, CH9.0. *Machines:* locust, Kathleen. Split on 2026-12-12 (the plan to H9.G, decisions 3, 9 and 11)
   into CH9.1a–c, with CH7.6 its locust runs: the matrix in tiers within about 12 hours per machine, the rows beyond it
   listed as not run, each with a follow-up.
-- [ ] **CH9.1a The harness and the matrix.** *Done when:* CH9.1's matrix written out in tiers (the core rows first:
+- [x] **CH9.1a The harness and the matrix.** *Done when:* CH9.1's matrix written out in tiers (the core rows first:
   W1–W4 over D1's range under the defaults, both FMM3D builds, matched accuracy; then the "Also" rows by the gate that
   asked for them), each row with its machine and its time from a dry run, the total within about 12 hours per machine
   and the rows beyond it listed as not run; the harness runs a tier per launch, keeps FMM3D's results and the sampled
   direct sums for reuse (they do not depend on our code), and names the settings and the φ step it ran; a dry run on
   Kathleen and on locust gives the seconds per case. FMM3D's runs, the references and the one-rank rows may start once
   the dry run passes, before H8.G. *Needs:* CH4.5. *Machines:* Kathleen, locust.
+  Split on 2026-12-13 into CH9.1a1 and CH9.1a2 (its plan: the harness's features and the dry runs on two machines,
+  one PR too large); done in CH9.1a1, CH9.1a2 off the list with the rows it serves (CH9.1d; CH9.1a1's question 3).
+- [x] **CH9.1a1 The matrix, the harness and the dry run.** Report `tetraleaf-validate/results/helmholtz-ch9-1a.md`, record
+  `docs/helmholtz/tasks/CH9.1a1.md`. 99 rows in six tiers, `ch9-1-runs.sh` (a tier per launch, FMM3D's store, the
+  oracle's cache, the settings and φ step named); the dry run passed on Kathleen and locust (tiers 1–5 about 28 h per
+  machine). Signed off: the user on #344, 2026-12-13, given in the Kathleen lane and relayed by it: Q1 "Yes", Q2 "Yes", Q3 "the two-hour budget (Kathleen lane's proposal)"; Q4 moot, Q5 superseded by the protocol.
+- [ ] **CH9.1a2 The harness's remaining rows.** Off the priority list at CH9.1a1's question 3 (none of its rows is in
+  the two-hour budget); CH9.1d's first part. *Done when:* the rows CH9.1a1 marks CH9.1a2 run in the harness:
+  several vectors (FMM3D's `hfmm3d_s_c_g_vec` in the driver, ours `--vectors`) and potentials only (`hfmm3d_s_c_p`,
+  ours without gradients) in `helmholtz_fmm3d` and the driver; ours per level and the memory per node in `compare`
+  (`--levels`, `--node-memory`); a regular volume grid workload (M26, M33; W1–W4 unchanged point for point); the
+  constant density in Laplace's T9 problems (B15) and its sweep under Laplace's defaults (PlaneWave, B14; T9's is
+  `--strategy batched`); each with its dry-run seconds on Kathleen and locust and the matrix's cut redone. *Needs:*
+  CH9.1a1. *Machines:* Kathleen, locust.
 - [ ] **CH9.1b The Kathleen runs.** *Done when:* the tiers on one Kathleen node and our multi-node rows (H8, labelled
-  apart), the node quiet for each run, the jobs and nodes named; the dipole rows once CH9.0b is merged, labelled as the reference P2P's until CH9.0c (CH9.0b1's question 1). *Needs:* CH9.1a,
+  apart), the node quiet for each run, the jobs and nodes named; the dipole rows once CH9.0b is merged, labelled as the reference P2P's until CH9.0c (CH9.0b1's question 1). From CH9.1a1's question 3 (the two-hour budget): the 20 rows of
+  `tetraleaf-validate/results/helmholtz-ch9-1a.md` §6 (W1, W2, W3 at kD = 10, 100, 500 with W3 at N = 10⁶, kD = 200;
+  W4's four at kD = 10; W1 at kD = 100 per level and on one thread; complex k, Yukawa, dipoles, charges and dipoles,
+  rustfft), `EPS=T3 SPLITS=2x20 REPEAT=1`, CH4.5's grid imported, about 1.75 h. *Needs:* CH9.1a,
   CH8.2 (H8's defaults final). *Machines:* Kathleen.
 - [ ] **CH9.1c The report.** *Done when:* CH9.1's *Done when* on the two machines, from CH9.1b's and CH7.6's tables:
   every case where FMM3D is more than 1.1× faster at matched accuracy traced to its stage and level, with its cause or a
   follow-up task; the rows not run listed, each with a follow-up; the open tasks off the list ranked by the cases they
   would move. *Needs:* CH9.1b, CH7.6, CH9.0b, H7.G, H8.G.
-- [ ] **H9.G Gate.** `/milestone-gate H9`. *Needs:* every task above but CH9.0c (off the list, CH9.0b1). On H7.G's two review passes, none of its own (the plan to H9.G, decision 10).
+- [ ] **CH9.1d The matrix beyond the two-hour budget.** Added at CH9.1a1 (the user on #344, 2026-12-13, given in the Kathleen lane and relayed by it: Q1 "Yes", Q2 "Yes", Q3 "the two-hour budget (Kathleen lane's proposal)"), off the priority list and not
+  in H9.G's *Needs*. *Done when:* the rows of `tools/helmholtz/ch9-1-matrix.txt` the two-hour campaign leaves out run
+  or each closed with a reason, among them the gates' findings that asked CH9.1 for them: the H4 gate's B11 (both FMM3D
+  builds on the density cases), B14 and B15 (Laplace at p = 8 and 12 under its defaults beside `lfmm3d`, a sphere's
+  surface and the constant density), B16 (CH4.4b's mapping under the default), M16 (W1 constant at kD = 350, 700), M21
+  (W2 constant at kD = 750, 1000, the worst box in §9.1's measure, with B24), M22 (W1 constant near kD = 2πn); the H2
+  gate's M26 (the volume grid's constant density, real k and Yukawa) and B19 (the constant density's all-target ℓ2);
+  the H5 gate's M33 (the grid under complex k) and M18 (real k at 30–40 points per wavelength); A18's and A20's other
+  rows; tier 1's kD = 30, 250 and W3 at N = 10⁶, kD = 500, W4 at kD = 1 and 100; the rest of tier 2; tier 6; D1's six ε
+  and the four splits on the core rows. Report CH9.1a1's dry-run times (`helmholtz-ch9-1a.md`). *Needs:* CH9.1a2 (for its
+  rows), CH9.1b, CH7.6. *Machines:* Kathleen, locust.
+- [ ] **H9.G Gate.** `/milestone-gate H9`. *Needs:* every task above but CH9.0c, CH9.1a2 and CH9.1d (off the list). On H7.G's two review passes, none of its own (the plan to H9.G, decision 10).
 
 ## Architecture and cleanup (HA)
 
@@ -1732,16 +1768,11 @@ item is removed only where the task names it.
   CPU + CUDA (`--include-ignored`), `tetraleaf-exec` CUDA (default + `--ignored`), MPI 2 and 4 ranks (34/34), workspace
   Clippy, and `tools/fftw/probe.sh` all passed on `dps31`. One approved test-only fix (`tetraleaf-exec/tests/operator/device_leaf.rs`,
   the user 2026-12-13) sizes the leaf layout per degree for sm_86's 101,376 B shared memory.
-- [ ] **CHA.18 `helmholtz_m2l` above four ranks per node.** Added at CH8.1b: on Kathleen at 8 and 80 ranks (opt-level
-  1; job 690902 on CH8.1b's branch, 690908 on `main` at bb0c5fcc, the same failure) `check_table_store`'s "the defaults"
-  on the sphere fails on every rank. Under the default `NodeTables::Auto` (per node above one rank per node, CH8.0d) each
-  rank builds its share of the table parts; at 8 ranks per node rank 7's share is empty, and the check asks every rank for
-  `built() > 0`. CI runs the executable at 2 and 4 ranks only, and Kathleen's `mpi.sbatch` builds at opt-level 0, where
-  `helmholtz_m2l` (and `helmholtz_near`, `helmholtz_yukawa` at 80) passed RUN_TIMEOUT's 900 s, so it went unseen since
-  CH8.0d; the executable's checks after `check_table_store` have not run above 4 ranks. *Done when:* the check counts the
-  node's parts (summed over its ranks) or names `PerRank`, as CH8.0d did for the octave; `helmholtz_m2l` passes at 8 and 80
-  ranks on Kathleen; `mpi.sbatch` builds at CI's opt-level 1 (or names its timeout per executable). *Needs:* none; before
-  the gate run of HR, H0 and H8 (its correctness job runs the MPI list at 8 and 80 ranks).
+- [x] **CHA.18 `helmholtz_m2l` above four ranks per node.** Added at CH8.1b. `check_table_store` counts the cold build's
+  parts over the node under the tables per node (a rank's share may be empty); `helmholtz_m2l` passed at 8 and 80 ranks
+  (Kathleen 691339) and the whole MPI list at 1–80 (691338, 85 of 85); `mpi.sbatch` and `correctness.sbatch`'s `mpi` build
+  at CI's opt-level 1 into `target/opt1`, RUN_TIMEOUT 900 s kept (slowest launch 250.5 s), `mpi.sbatch` 1 h 30; the gate
+  run submits the part `mpi` alone in `test` (about 41 min). Record: `docs/helmholtz/tasks/CHA.18.md`.
 - [ ] **CHA.19 The CubeCL CPU runtime removed.** Added at CH7.5f (the user, 2026-12-12: "The goal of the cleanup task
   should be to completely remove the CubeCL CPU code paths"). The CPU runtime computes nothing a user needs (the host path
   has its own SIMD kernels) and serves only to run the device code without a GPU; CH7.5f found it the one backend CubeCL
