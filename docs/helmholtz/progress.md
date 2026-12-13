@@ -8186,7 +8186,9 @@ request, using this template:
   workspace checks and the MPI list at 2 and 4). Self-review by a subagent: five should-fix (the backend agreed, the
   transfer check agreed, `reference_output`, the evidence, the CI area) and four nits; all taken but the CI area (the
   step is not gated by it).
-- Decisions: none signed off; the plan's choices (the split, the expansions on the host in CH7.2, dipoles' P2P on the
-  host, CubeCL's sine, cosine and exponential with a decision rule) are the PR's questions.
+- Decisions: the plan's questions, the user, 2026-12-13: Q1 "Device dipole kernels too" (CH7.2b writes the Helmholtz
+  dipole kernels, CH7.2c runs them; recommended was the host P2P for dipoles), Q2 "CubeCL built-ins + rule
+  (Recommended)" (CH7.2b's sine, cosine and exponential); both in CH7.2b's and CH7.2c's lines. The split and the
+  expansions on the host in CH7.2 as planned.
 - Laplace: not touched (no Laplace file changed; `Backend`, `open_device`, `FmmError::Device` reused as they are).
 - Follow-ups: CH7.2b next (locust lane), then CH7.2c; CH7.3's Also (the exchanges of several ranks).

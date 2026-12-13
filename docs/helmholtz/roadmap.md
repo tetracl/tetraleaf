@@ -1108,16 +1108,22 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   with every kind on the host: the host FMM's bits at 1, 2 and 4 ranks on the CPU runtime (M6, Grace) and CUDA (locust).
 - [ ] **CH7.2b The device P2P kernels for Helmholtz and Yukawa.** `tetraleaf-kernels`: the pair formulation of
   simd-p2p.md §4.12 on the device (real and complex charges, real k, complex k and Yukawa's one plane, gradients,
-  several vectors), GPU layouts only (CH7.5f's note), f64 only (f32 refused, its contract CH7.7's). *Done when:*
+  several vectors), and the dipole kernels (charges then moments per source leaf, as Laplace's T8d; CH7.2a's question 1,
+  the user, 2026-12-13: "Device dipole kernels too"), GPU layouts only (CH7.5f's note), f64 only (f32 refused, its
+  contract CH7.7's); the sine, cosine and exponential CubeCL's built-ins, adopted if the pair terms meet the contract
+  below on both backends, else `tetraleaf-simd`'s polynomials as `#[cube]` functions (CH7.2a's question 2, the user,
+  2026-12-13: "CubeCL built-ins + rule (Recommended)"). *Done when:*
   the pair terms within the host's contract ((32 + 12 |k| r) u_T and (66 + 12 |k| r) u_T per part) of
   `tetraleaf_ref::helmholtz::p2p` over Re(k) r ≤ 2¹⁰ and Im(k) r ≤ 512, the sums within 10⁻¹⁴ of `direct_sum` (or
-  twice the reference's error), the order and vector identities bit for bit, on the CPU runtime and CUDA.
+  twice the reference's error), the dipole terms within a contract stated in the plan against
+  `tetraleaf_ref::helmholtz::p2p::p2p_dipoles`, the order and vector identities bit for bit, on the CPU runtime and
+  CUDA.
   *Needs:* CH3.4. *Machines:* locust.
-- [ ] **CH7.2c Helmholtz P2P on the device.** P2P on the device by default in CH7.2a's operator (the host P2P by
-  `host_fallback`, and with dipole sources); the near views, leaf coordinates and k̂ per level uploaded at build.
+- [ ] **CH7.2c Helmholtz P2P on the device.** P2P on the device by default in CH7.2a's operator, dipole sources
+  included (the host P2P by `host_fallback`); the near views, leaf coordinates and k̂ per level uploaded at build.
   *Done when:* the device FMM against the host FMM of the same settings within relative L2 10⁻¹² (φ and ∇φ) and
   its errors against the direct sum within 0.1 % of the host's (docs/phase4/README.md's measures), on real k,
-  complex k and Yukawa, at 1 and 2 ranks, on the CPU runtime (CI) and CUDA; the kernels' compile time on the first
+  complex k and Yukawa, charges and dipoles, at 1 and 2 ranks, on the CPU runtime (CI) and CUDA; the kernels' compile time on the first
   device run stated per backend. *Needs:* CH7.2a, CH7.2b. *Machines:* locust.
 - [ ] **CH7.3 Device leaf operators.** P2M, L2P, M2P, P2L with radial recursions. *Done
   when:* against the host operators within error; f64, on CH7.2's skeleton (the plan to H9.G, 2026-12-12). Also (CH7.2a's plan, 2026-12-13): the skeleton keeps the multipoles and locals in the evaluator's host stores; P2M and P2L on the device are the first kinds that write them there, so this task mirrors the exchanges of several ranks (Laplace's Phase 5 T8) or refuses a device on several ranks, decided at its plan. *Needs:* CH3.1, CH7.2. *Machines:* locust.

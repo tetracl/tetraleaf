@@ -130,11 +130,13 @@ locust: the CUDA block of `helmholtz_device` (correctness, untimed). No timed ru
 2. The expansions stay on the host in CH7.2 (the residency above); the first task that puts a kind reading or writing
    them on the device (CH7.3's P2M) mirrors the exchanges or refuses several ranks, decided at its plan (an Also on
    CH7.3).
-3. Dipole sources: P2P stays on the host with dipoles (CH7.2c's fallback); device dipole kernels are not on the list.
+3. Dipole sources: proposed, P2P on the host with dipoles; signed off 2026-12-13 otherwise, the user: "Device dipole
+   kernels too": CH7.2b writes the Helmholtz dipole pair kernels with their own contract, and CH7.2c runs them.
 4. CH7.2b's sine, cosine and exponential: CubeCL's built-ins (`F::sin`, `F::cos`, `F::exp`; CH0.5's spike measured
    f64 sin and cos to 3–4·10⁻¹⁶ on the CPU runtime and CUDA). Decision rule, before the runs: adopted if the pair
    terms meet the host's contract on both backends over the whole domain; otherwise the vectorised polynomials of
-   `tetraleaf-simd` (simd-p2p.md §4.9, §4.11) restated as `#[cube]` functions, the plan amended.
+   `tetraleaf-simd` (simd-p2p.md §4.9, §4.11) restated as `#[cube]` functions, the plan amended. Signed off
+   2026-12-13, the user: "CubeCL built-ins + rule (Recommended)".
 
 ## Deviations
 
