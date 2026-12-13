@@ -17,7 +17,7 @@
 //! Every operator kind runs on the host path unless its device kernel exists: the wrapped
 //! [`HelmholtzOperator`] runs it, on the same data, in the same order, so a kind on the host
 //! gives the host FMM's bits. In CH7.2a every kind is on the host
-//! ([`placement`](HelmholtzDriver::placement)).
+//! ([`HelmholtzFmm::placement`](super::fmm::HelmholtzFmm::placement)).
 //!
 //! # Residency
 //!
@@ -39,8 +39,8 @@
 //! A host-fallback call of L2P, M2P or P2P downloads its leaves' region of the device target
 //! output into a host mirror (one sync), runs the host operator on the mirror, and uploads the
 //! region; a call whose leaves hold no target value moves nothing. After the evaluator's stages
-//! [`read_output`](HelmholtzDriver::read_output) downloads the whole target output into the
-//! mirror, and the FMM's output pass reads it there: the host output pass, unchanged.
+//! the device operator downloads the whole target output into the mirror, and the FMM's output
+//! pass reads it there: the host output pass, unchanged.
 //!
 //! **Per evaluation**, with every kind on the host: one upload of (3 + w) N_s values (the
 //! local source store, w strengths per source), one download of the target output, and per
@@ -51,10 +51,10 @@
 //!
 //! A device operation that fails keeps its error and every later device operation is skipped,
 //! so every rank runs the stages to the end. The FMM agrees the error in one all-reduce after
-//! [`read_output`](HelmholtzDriver::read_output): the rank that failed returns
+//! the output's download: the rank that failed returns
 //! `FmmError::Device` (as `HelmholtzFmmError::Build`), the others `HelmholtzFmmError::OtherRank`
 //! (Laplace's decision 12 of Phase 4).
-//! [`inject_error`](HelmholtzDriver::inject_error) is the test hook.
+//! `HelmholtzFmm::inject_device_error` (doc-hidden) is the test hook.
 
 use std::any::{Any, TypeId};
 use std::ops::Range;
@@ -77,9 +77,8 @@ use crate::operator::SimdScalar;
 pub struct HelmholtzDeviceCounters {
     /// Everything from opening the device to the end of the build.
     pub build: Counters,
-    /// Everything from [`begin_evaluation`](HelmholtzDriver::begin_evaluation) (the source
-    /// upload, before the evaluator's `reset`) to
-    /// [`read_output`](HelmholtzDriver::read_output) of the last evaluation.
+    /// Everything from the local source store's upload (before the evaluator's `reset`) to
+    /// the output's download of the last evaluation.
     pub evaluation: Counters,
 }
 

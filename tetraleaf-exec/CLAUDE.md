@@ -32,7 +32,8 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
 - `helmholtz`: `Wavenumber` and the leaf rule (`mod.rs`), `degree`, `densities`, `operator` (with the
   private `operator_plane_wave.rs`, `operator_rcr.rs`, `operator_diagonal.rs`, `operator_phi.rs`,
   `operator_yukawa.rs`, `batched.rs`), `node_tables` (private: the tables per node, CH8.0b),
-  `node_signatures` (private: the diagonal form's source signatures per node, CH8.0c2a), `fmm` (with the private `near.rs`,
+  `node_signatures` (private: the diagonal form's source signatures per node, CH8.0c2a), `device` (feature `gpu`: the
+  Helmholtz device operator, CH7.2a), `fmm` (with the private `near.rs`,
   the V rule's counting, CHA.7a1; and `fmm/build.rs`, the steps
   of `HelmholtzFmmBuilder::build`, CHA.7a2), `pruning`.
 
@@ -114,7 +115,8 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
 
 ## Helmholtz's paths
 - `HelmholtzFmmBuilder` is the Helmholtz builder; `FmmBuilder` stays Laplace's and does not read
-  `helmholtz`. The Helmholtz FMM has no overlap, device path or table cache; its near rules,
+  `helmholtz`. The Helmholtz FMM has no overlap or table cache, and its device path is its own
+  (`helmholtz::device`, below); its near rules,
   empty-box rule and table store are its own. Its work-weighted cut (`work_cut`, CHA.7e2) runs
   `pipeline::cut_plan` as Laplace's with Laplace's least gain and its own weights (the cost model per
   level and kind of `HelmholtzOperator::planned_level_work`, `cost::helmholtz::block_weights`): fixed
@@ -294,6 +296,8 @@ module docs `helmholtz::operator` unless named):
 - Dipoles (CH9.0b1; `HelmholtzFmmBuilder::sources`, `HelmholtzFmm::evaluate_sources`, the reference's dipole
   operators in P2M, P2L and P2P after the charges'): `helmholtz::fmm`, `densities`, `operator`, "Dipoles";
   `tests/helmholtz/densities.rs`' `dipole_*`, `helmholtz_common/dipoles.rs` (run by `helmholtz_fmm.rs`).
+- The device path's skeleton (CH7.2a; `HelmholtzFmmBuilder::backend`, `helmholtz::device`, `HelmholtzFmm::device_counters`,
+  `placement`): `helmholtz::device`; `tests/helmholtz_device.rs` (its own MPI executable).
 - f64 range (CH2.3b): `tests/helmholtz/range.rs`, `check_errors`. The diagonal form under strong damping
   (CH5.5; the bound and transfer series in `tetraleaf_ref::helmholtz::diagonal`): `the_rule_at_strong_damping`,
   `check_diagonal_range` (`helmholtz_m2l`).
@@ -314,7 +318,7 @@ The root rules apply ("MPI").
   `device_cuda.rs` (ignored), `multi_rank.rs` (ignored C5.1 host gate), `device_ranks.rs` (ignored C5.1
   device gate), `invariance.rs`, the Helmholtz FMM's four (`helmholtz_fmm.rs`, the core;
   `helmholtz_m2l.rs`, `helmholtz_near.rs`, `helmholtz_yukawa.rs`), `helmholtz_node.rs` (the tables per
-  node, CH8.0b), `dipoles.rs` (ignored); at `Single`:
+  node, CH8.0b), `helmholtz_device.rs` (the Helmholtz device path, CH7.2a), `dipoles.rs` (ignored); at `Single`:
   `mpi_threading.rs` (the error path of `threads`); at the default level: `device_fmm.rs` (ignored C4.8
   gate), `device_tune.rs`. Shared helpers: `tests/device_common/`, `tune_common/`, `shadow/`,
   `kind_common/` (with `windows.rs`), `output_common/`, `helmholtz_common/` (the Helmholtz FMM's
@@ -409,6 +413,20 @@ and runs unchanged. Requirements 3–9 of docs/phase4/README.md; design docs/des
     `cargo clippy -p tetraleaf-exec --all-targets --features cpu,cuda -- -D warnings`,
     `RUST_MIN_STACK=8388608 cargo test -p tetraleaf-exec --features cuda --release`, and the same with
     `-- --ignored`.
+
+### The Helmholtz device path (CH7.2a; `helmholtz::device`)
+- f64 only, on the CPU runtime and CUDA: f32 with a device backend and Metal are refused in step 1
+  (`HelmholtzFmmError::DevicePrecision`), and `pair_calls` with a device (`DevicePairCalls`); the f32 contracts are
+  CH7.7's.
+- A kind runs on the device only where its kernel exists; every other kind is the wrapped `HelmholtzOperator`'s on
+  the same data, so with every kind on the host the output is the host FMM's bit for bit (`tests/helmholtz_device.rs`
+  at 1, 2 and 4 ranks, one and three vectors, real and complex k, Yukawa).
+- The multipoles and locals stay in the evaluator's host stores until a kind that writes or reads them runs on the
+  device (CH7.3 decides the exchanges then); the leaf stores and the target output are on the device. A
+  host-fallback call of L2P, M2P or P2P moves its leaves' region of the target output through the mirror.
+- Never return early from a level call before it reaches the host operator: a diagonal level with source
+  signatures per node is a collective over the node inside `m2l`.
+- Device errors agreed after the output's download (`inject_device_error` the hook), as Laplace's.
 
 ## CUDA
 Measured on locust's H100 in Phase 4S (docs/design/device-path.md §18; `tetraleaf-bench/results/phase4s-*.md`;

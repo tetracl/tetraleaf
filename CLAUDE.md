@@ -233,12 +233,14 @@ cargo check -p tetraleaf-exec --features cuda
 cargo check -p tetraleaf-exec -p tetraleaf-validate -p tetraleaf-bench --all-targets --features cpu
 cargo test -p tetraleaf-kernels --features cpu --release -- --show-output   # kernels' area only
 RUST_MIN_STACK=8388608 cargo test -p tetraleaf-exec --features cpu --release --test operator device_
+RUST_MIN_STACK=8388608 cargo test -p tetraleaf-exec --features cpu --release --test helmholtz_device
 ```
 
 The lines on tetraleaf-exec's tests were added at the H1 gate (review 2026-11-19, T4). They
 type-check tetraleaf-exec's device-path tests on every pull request (built in release until
-2026-12-12) and run the device operator tests, which need no MPI initialisation. The other device tests stay checks by hand
-(`tetraleaf-exec/CLAUDE.md`).
+2026-12-12) and run the device operator tests, which need no MPI initialisation. The last line (Helmholtz CH7.2a)
+runs the Helmholtz device FMM against its host path at one rank, MPI as a singleton. The other device tests stay
+checks by hand (`tetraleaf-exec/CLAUDE.md`).
 
 Its one test run (since Phase 4S T10) sets `CUBECL_DEBUG_LOG`, and the next step prints
 the kernel compile times from that log with `tetraleaf-kernels/tools/compile_times.awk`.
@@ -258,8 +260,9 @@ runner exceeded with `mpi_exec` at 4 ranks), the tests with `--test-threads=1 --
 the Helmholtz FMM's four (Helmholtz CHA.8a: `helmholtz_fmm`, the core of Helmholtz CH3.1b;
 `helmholtz_m2l`, the M2L families; `helmholtz_near`, the near rules; `helmholtz_yukawa`, Yukawa;
 over `tetraleaf-exec/tests/helmholtz_common/`), `helmholtz_node` (the M2L families' tables per
-node, Helmholtz CH8.0b), `tetraleaf-node`'s `node_window` (Helmholtz CH8.0a), and the
-seven registered tetraleaf-octree examples (`test_mpi_locally_essential` since Phase 5S T3). The runner's 4 vCPUs are 2 cores, so the ranks
+node, Helmholtz CH8.0b), `helmholtz_device` (the Helmholtz device path, Helmholtz CH7.2a: its
+refusals here; its device runs on the CPU runtime in `run-tests-kernels`), `tetraleaf-node`'s
+`node_window` (Helmholtz CH8.0a), and the seven registered tetraleaf-octree examples (`test_mpi_locally_essential` since Phase 5S T3). The runner's 4 vCPUs are 2 cores, so the ranks
 oversubscribe (`OMPI_MCA_rmaps_base_oversubscribe=1` for Open MPI 4,
 `PRTE_MCA_rmaps_default_mapping_policy=:oversubscribe` for Open MPI 5, which
 ubuntu-latest has had since it moved to 26.04); it needs no interface flags. By hand, the same script runs a list at any rank count

@@ -74,6 +74,16 @@
 //! Laplace's scales 4π r and 4π r², the backward move, and the columns unpacked into the
 //! output's planes.
 //!
+//! # The device path
+//!
+//! [`HelmholtzFmmBuilder::backend`] (Helmholtz CH7.2a; feature `gpu`) runs the operators
+//! through the device operator of `helmholtz::device` (feature `gpu`), f64 only, on the CPU runtime and
+//! CUDA: each kind on the device where its kernel exists, every other kind by the host
+//! operator on the same data (the fallback per level and kind). With every kind on the host
+//! the output is the host path's bit for bit, on every rank count. The evaluation then adds the
+//! local source store's upload before the stages and the target output's download after them,
+//! whose device error every rank agrees; the output pass is the host's.
+//!
 //! # Dipoles
 //!
 //! [`HelmholtzFmmBuilder::sources`] (Helmholtz CH9.0b1; Laplace's C6.4 interface, the `fmm`
@@ -1470,7 +1480,7 @@ impl HelmholtzFmmBuilder {
     }
 
     /// Where the operators run (Helmholtz CH7.2a; default [`Backend::Host`]): the host path,
-    /// or the device path of [`device`](super::device) on the CPU runtime ([`Backend::Cpu`]) or
+    /// or the device path of `helmholtz::device` on the CPU runtime ([`Backend::Cpu`]) or
     /// CUDA ([`Backend::Cuda`]), each behind its feature. The device path is f64 only:
     /// [`build`](Self::build) refuses f32 with a device backend and refuses [`Backend::Metal`]
     /// ([`HelmholtzFmmError::DevicePrecision`]), a backend not compiled in or without a device

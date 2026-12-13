@@ -311,7 +311,8 @@ jobs:
   # tests with `--features cpu` in release, so the device path's test code compiles on every
   # pull request, and runs the device operator tests (`tests/operator`'s `device_*`: the
   # device's P2P, leaf operators, translations, M2L and rotation M2L against the host's),
-  # which need no MPI initialisation. The other device tests (mpi_exec's device repeats,
+  # which need no MPI initialisation, and (Helmholtz CH7.2a) the Helmholtz device FMM at one
+  # rank (`helmholtz_device`). The other device tests (mpi_exec's device repeats,
   # device_tune, the ignored gates) stay checks by hand (tetraleaf-exec/CLAUDE.md).
   run-tests-kernels:
     name: run-tests-kernels (CPU runtime)
@@ -431,6 +432,11 @@ jobs:
 
       - name: Run tetraleaf-exec's device operator tests on the CPU runtime
         run: RUST_MIN_STACK=8388608 cargo test -p tetraleaf-exec --features cpu --release --test operator device_
+
+      # The Helmholtz FMM's device path against its host path on the CPU runtime, one rank
+      # (Helmholtz CH7.2a; MPI as a singleton): bit for bit with every kind on the host.
+      - name: Run the Helmholtz device FMM on the CPU runtime
+        run: RUST_MIN_STACK=8388608 cargo test -p tetraleaf-exec --features cpu --release --test helmholtz_device -- --nocapture
 
   # The MPI-owning test executables and the tetraleaf-octree MPI examples at 2 and 4 ranks
   # (Phase 5 T3; README decision 4), one job per rank count, in parallel (2026-10-31:
