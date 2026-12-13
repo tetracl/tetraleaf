@@ -8081,3 +8081,32 @@ request, using this template:
   offset per box and per chunk; on one rank every window is its level). Bits: the MPI list at 1–80 ranks (Kathleen),
   `device_ranks` (CPU runtime, Metal). D9 above. Laplace on several ranks holds no ghost's local either (not measured).
 - Follow-ups: CHA.18 next (the Kathleen lane), then CH8.2.
+
+## 2026-12-13: CH0.5 S5: cubek-fft for the φ step
+- Done: `spikes/fft-device` (package `tetraleaf-spike-fft-device`, spikes workspace; `cubek-fft =0.3.1` in the spikes
+  workspace's dependencies, `spikes/Cargo.lock` gains it alone): the φ step in f64 on the device as a GEMM (cubek-matmul's
+  `SimpleUnit`, `DoubleUnit`, a spike tiled kernel) on the host grid, and as an FFT on the power of two (cubek-fft's
+  `cfft`; its shared-memory kernel restated with 2π in f64 and with a twiddle table), against the f64 product and a
+  double-double DFT, at every (p, N_host) of S8's final-pass batches (41 pairs, 75 cases). `tools/helmholtz/ch0-5-tables.py`;
+  `docs/design/cubecl-upstream.md` entry 7. Report `spikes/fft-device/SPIKE_REPORT.md`; record `docs/helmholtz/tasks/CH0.5.md`.
+- Tests: `tests/correctness.rs`: the census cases (N₂ = 64 … 1024, shares), the double-double twiddles, the f64 sum
+  against double-double (10⁻¹³), every device path against double-double (10⁻¹³; cubek-fft as shipped only finite and
+  below 10⁻⁵), scatter and gather bit for bit to host loops, a round trip; on the CPU runtime (the M6, Grace) and CUDA
+  (locust, the ignored test).
+- Checks: the M6: fmt (root and spikes), Clippy of the spike all targets (`cpu`; `cuda`), `cargo check --all-targets` of
+  the spikes workspace, the spike's tests on the CPU runtime (145 s); `ch0-5-tables.py selftest`. locust: the tests with
+  `cpu,cuda --include-ignored` (5/5), Clippy with `cpu,cuda`. No product crate changed, so no workspace check (the PR is
+  spikes and docs). Self-review by a subagent: three to fix (a committed pid file, one range, one note), taken; nits
+  taken (rustdoc, the plan's deviations, the GEMM's tiles, the variants' checked views).
+- Findings: cubek-fft 0.3.1 in f64 is accurate to 1.4–2.1·10⁻⁷ (2π from `core::f32::consts::PI`); with 2π in f64
+  3–4·10⁻¹⁶, with a twiddle table 2·10⁻¹⁶. On the H100 the best accurate FFT (the table) takes R = 0.598 of the GEMM's
+  time over the census's mix (f64-π 0.777, cubek 0.831): 1.05 and 0.93 at N₂ = 64 and 128 (68 % of the transforms),
+  0.13–0.42 at p ≥ 116. Per-butterfly twiddles 1.2–1.5× the table's time; padding 1.46–1.52× the signature bytes, the
+  GEMM on the padded grid 1.0–1.92×. cubek-matmul in f64: no CMMA, its unit strategies 1.7–13× a plain tiled kernel.
+  The CPU runtime: the same accuracy, the FFTs 100–230× the GEMM.
+- Decisions: the dependency, the user 2026-12-13: "Spikes workspace (Recommended)". D10 stays (the plan's reading,
+  R > 0.5): no later task reopens it; no question for sign-off.
+- Laplace: not touched (spikes and docs only).
+- Follow-ups: CH7.4's Also (a hand-written GEMM for the transform, not cubek-matmul's f64 strategies); cubek-fft's
+  f32 π for the upstream summary (`docs/design/cubecl-upstream.md` entry 7). CH7.2 next (locust lane).
+

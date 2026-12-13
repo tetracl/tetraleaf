@@ -48,7 +48,9 @@ reopen D10. It asks for no sign-off.
   reaches 11 TFLOP/s at p = 249 and was the fastest GEMM on every case. Neither side is tuned: the
   FFT kernels run one transform per cube, and the GEMM uses no tensor cores (DMMA). R is a comparison
   of two first implementations.
-- **The CPU runtime** (Grace, recorded, not read; CHA.19 removes it): §5.
+- **The CPU runtime** (Grace, recorded, not read; CHA.19 removes it): the accuracy is the H100's, and the
+  shared-memory FFTs take about 100–230× the GEMM's time at most sizes (R = 111 for the table variant;
+  partly timed beside another project's builds; §5).
 - **Upstream** (`docs/design/cubecl-upstream.md`, entry 7): the f32 π, with the twiddle table as
   its natural fix, and an f64 accuracy test. These are worth reporting to tracel-ai/cubek. Radix 3
   and 5, which would remove the padding, are what the low levels would need for the FFT to win there.
@@ -115,7 +117,7 @@ of each direction, and the tables sum synthesis and analysis.
 
 | Machine | Device | Runs |
 | --- | --- | --- |
-| locust | NVIDIA GH200 480GB (H100, 232,448 B shared memory per cube, 1024 units), CUDA 12.6 through cubecl's LLVM NVPTX; Grace (72 Neoverse-V2) for the CPU runtime (65,536 B "shared", 72 units) | `spikes/fft-device/run.sh /data/ucahtbe/logs/ch0-5 all`, 2026-12-13 13:46–… UTC, rustc 1.99.0. The CUDA timings ran 13:53:30–14:05:54 behind the quiet gate (the 1-minute load at most 1.6, no other cargo, tetraloma or harness process, the GPU ours alone; `results/locust/load.txt`). |
+| locust | NVIDIA GH200 480GB (H100, 232,448 B shared memory per cube, 1024 units), CUDA 12.6 through cubecl's LLVM NVPTX; Grace (72 Neoverse-V2) for the CPU runtime (65,536 B "shared", 72 units) | `spikes/fft-device/run.sh /data/ucahtbe/logs/ch0-5 all`, 2026-12-13 13:46–14:11 UTC, then `… cpu-times` 14:12–15:09 UTC, rustc 1.99.0. The CUDA timings ran 13:53:30–14:05:54 behind the quiet gate (the 1-minute load at most 1.6, no other cargo, tetraloma or harness process, the GPU ours alone; `results/locust/load.txt`). |
 | the M6 | Apple M6, the CPU runtime | correctness only (`cargo test`, 145 s); no times |
 
 Raw outputs are in `results/locust/`: `tests.txt`, `accuracy-cuda.md`, `accuracy-cpu.md`,
@@ -228,9 +230,29 @@ transforms are, the padding is what keeps the table FFT from beating the GEMM.
 
 ## 5. The CPU runtime (Grace)
 
-(Filled in when the run ends: `results/locust/accuracy-cpu.md`, `times-cpu.md`; the largest
-batches capped at 2¹⁶ rings, `gemm:tiled` left out, as its 256-unit cubes with barriers are emulated
-very slowly there.)
+Recorded, not read (the plan; CHA.19 removes the runtime). `results/locust/accuracy-cpu.md` (16 rings per
+(p, grid, direction)) and `times-cpu.md`: the largest batches, capped at 2¹² rings per direction. A first run
+at 2¹⁶ was stopped after 33 rows, when one FFT launch had taken 9.6 s (`times-cpu-65536-stopped.md`). The
+paths run here are the library GEMMs and the three FFTs; `gemm:tiled` was left out, because its 256-unit
+cubes with barriers are emulated very slowly there (`spikes/cubecl-gemm`). The CPU runtime reports 65,536 B
+of "shared memory" and 72 units per cube. The timings ran 14:16:50–15:09 UTC behind the quiet gate, but from
+14:37 to 15:03 another project's builds (tetraloma's `cargo test --no-run`, under the same account) ran beside
+them, with the 1-minute load up to 93 (`results/locust/load.txt`): the rows from about N₂ = 256 on were timed
+on a busy node. They were not rerun, as the plan reads none of them.
+
+**Accuracy.** The same as on the H100. cubek-fft gives 1.3–2.1·10⁻⁷ (N = 64 … 1024), `fft:f64-pi`
+3.0–4.2·10⁻¹⁶, `fft:table` 1.6–2.0·10⁻¹⁶, the GEMMs 0.5–1.6·10⁻¹⁵ and the product 0.4–1.1·10⁻¹⁵. The pass
+is the same too (`fft:f64-pi` up to 1.23× the GEMM's error, `fft:table` 0.67×).
+
+**Time.** Every FFT path takes 5.5–2,800× the best GEMM's time (`SimpleUnit` here; most rows 100–230×,
+the outliers in the busy window), and R is 111 (table), 147 (f64-pi) and 130 (cubek):
+- the shared-memory FFT runs one cube of min(N/2, 72) units per transform, with a barrier per stage, which
+  the CPU runtime emulates;
+- a launch over 4,096 rings takes 0.2–3 s, so many rows are single samples (the 2 s rule of
+  `device::time`), and the FFT columns scatter by up to 4× between neighbouring sizes;
+- the ratio falls to 6–12 only at N₂ = 1024, where the GEMM's K N grows.
+
+The CPU runtime is no place for this FFT. Nothing here bears on D10, which is about the GPU.
 
 ## 6. The outputs §10 asks for
 
@@ -238,7 +260,7 @@ very slowly there.)
   from its f32 π. Fixed: 3·10⁻¹⁶ (f64 π) and 2·10⁻¹⁶ (table), within the product's error.
 - **Time against the transform as a GEMM, N_φ = 64 to 1024, at S8's batch sizes, on the GH200 and the
   CPU runtime** (§3, §5). R = 0.598 at best on the GH200, the FFT ahead at N₂ ≥ 256 and level at
-  N₂ = 64–128.
+  N₂ = 64–128; R = 111 on the CPU runtime.
 - **The cost of the per-butterfly twiddles** (§3). 1.2–1.5× a twiddle table's time.
 - **The cost of power-of-two padding, in time and memory** (§3, §4). The memory is 1.46–1.52× over
   the census, up to 1.97× per level. The time is up to 1.92× for the same method.

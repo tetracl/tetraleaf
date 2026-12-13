@@ -160,8 +160,10 @@ path from the f64 product on the same pow2 grid. Inputs: modes uniform in the un
   recommendations, not into this task.
 
 ## Pending runs
-locust, started 2026-12-13 13:47 UTC (PID 376492): `spikes/fft-device/run.sh /data/ucahtbe/logs/ch0-5 all`;
-decides the report's tables.
+None. locust, 2026-12-13: `spikes/fft-device/run.sh /data/ucahtbe/logs/ch0-5 all` (13:46–14:11 UTC: the tests,
+the accuracy, the CUDA timings 13:53:30–14:05:54 behind the gate); its CPU-runtime timings at 2¹⁶ rings were
+stopped (one launch 9.6 s) and rerun at 2¹² as `… cpu-times` (14:12–15:09; from 14:37 to 15:03 beside another
+project's builds, recorded in the report §5). Outputs in `spikes/fft-device/results/locust/`.
 
 ## Open questions
 None open. Question 1 (the dependency) signed off 2026-12-13, the user: "Spikes workspace
