@@ -199,7 +199,7 @@ ranks 18.6 and 17.4 s; `tetraleaf-validate`'s `helmholtz_accuracy` at one rank 4
 6.3–9.3, 9.1–13.8 s at 1, 2, 4 ranks. No test added that runs more than a second.
 
 ## Open questions
-Question 1 of the PR, for sign-off: accept D9's rows beyond the spread as code placement, Kathleen f64 p = 6 Classes
+Question 1 of the PR, signed off 2026-12-13: "Accept as placement (Recommended)". As asked: accept D9's rows beyond the spread as code placement, Kathleen f64 p = 6 Classes
 (+7.1 to +8.6 %), f32 p = 6 Rotation (+2.7 to +4.6 %), f64 p = 6 Dense kinds timed (+2.3 to +4.8 %), f64 p = 6 Batched
 untimed (+6.0 % in 691277, within noise in the repeat) and locust f32 p = 6 Classes (+1.9 to +2.8 %): each repeated,
 each within noise with both sides' loops aligned (Kathleen every row −2.2 to +2.8 %, locust Classes +0.4 %), f64 Rotation

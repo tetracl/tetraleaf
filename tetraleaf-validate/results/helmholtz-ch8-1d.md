@@ -276,8 +276,8 @@ Aligned, every row is within noise (−2.2 to +2.8 %), the errors equal: the slo
 with the binaries' placement, not with the work. As on locust, the aligned `main` runs at the branch's unaligned time
 (f64 Classes: aligned `main` 396–405 ms, the branch unaligned 386–405, `main` unaligned 358–371), and the branch's change
 on Laplace's path is one subtraction per `chunk` and one addition per box (§1), a fraction of a percent of a 100 ns
-M2L pair. The PR asks to accept these rows as code placement (question 1), as CHA.7c's question 4 did for two Rotation
-rows (signed off 2026-12-11).
+M2L pair. The PR's question 1, signed off 2026-12-13 ("Accept as placement (Recommended)"), accepts these rows as code
+placement, as CHA.7c's question 4 did for two Rotation rows (signed off 2026-12-11).
 
 ## 6. Checks
 

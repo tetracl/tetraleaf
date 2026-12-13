@@ -8075,7 +8075,8 @@ request, using this template:
   tests the boxes outside the windows are exactly the ghosts); stores per rank −42 to −47 %, node peak Pss −1.7 to
   −6.3 GB, 0.99–1.00 of the stores removed. D9: locust within noise but f32 p = 6 Classes (+1.9 %, repeated +2.8 %),
   equal with aligned loops (+0.4 %): code placement; Kathleen: four rows beyond the spread in 691277 (f64 p = 6 Classes +8.6 %, f64 Batched +6.0 %, f32 Rotation +4.4 %, f64 Dense timed +4.8 %; f64 Rotation −8.7 %), three again in the repeat 691297, every row within noise with the loops aligned (691296): code placement (question 1).
-- Decisions: the plan's questions 1–4 as recommended (the user, 2026-12-13).
+- Decisions: the plan's questions 1–4 as recommended (the user, 2026-12-13); the PR's question 1 (D9's rows of code
+  placement), the user, 2026-12-13: "Accept as placement (Recommended)".
 - Laplace: `tetraleaf-plan`'s store and evaluator and `tetraleaf-exec`'s host drivers and plane-wave M2L changed (an
   offset per box and per chunk; on one rank every window is its level). Bits: the MPI list at 1–80 ranks (Kathleen),
   `device_ranks` (CPU runtime, Metal). D9 above. Laplace on several ranks holds no ghost's local either (not measured).
