@@ -1180,25 +1180,12 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   CH6.2, CH7.1, D8. *Machines:* locust. Leaves H7.G's
   *Needs* after CH7.5e if not merged by the night of 2026-12-16 (the plan to H9.G, decision 8). CHA.6 (one plane-wave
   traversal) is recommended before it and is not a *Need*.
-- [ ] **CH7.5f CubeCL 0.11.4 and cubek 0.3.1.** Added on 2026-11-06 (the user: "Please
-  schedule right before CH7.5e"; off the priority list) as 0.11.3; 0.11.4 since 2026-12-12 (the user:
-  "=0.11.4 (Recommended)"; its one change, cubecl #2072, fixes wgpu writes on integrated GPUs), so that CH7.5e's device baselines
-  are taken on the new releases. The workspace pins `cubecl` `=0.11.0`, `cubek-matmul` and
-  `cubek-std` `=0.3.0` move together to `=0.11.3` and `=0.3.1` (root `CLAUDE.md`, "Working
-  rules"; `run-dependency-checks` lists them as exempt, in #193). The releases fix none of
-  `docs/design/cubecl-upstream.md`'s entries; they bring LLVM for the native CPU on the CPU
-  runtime (cubecl #1833, which may move the CPU runtime's results in the last bits and
-  changes the `tracel-llvm` bundle, 23.1.0-3 to 23.1.0-4), a parked idle device server
-  (#1806, launch latency), a CUDA PTX placeholder fix (#1691), loop conditions in their own
-  scope (#1788) and the plane matmul's planes per cube floored at one (cubek #784).
-  *Done when:* the pins and `Cargo.lock` moved, with the `tetraleaf-kernels` checks of root
-  `CLAUDE.md` passing on the CPU runtime and Metal (the M6) and CUDA (locust); every
-  device test and gate passing, any changed bit identity explained; Laplace's device
-  benchmarks and CH7.5c's merge and shift times within noise of `main` (D9) on locust's
-  H100 (on the M6's Metal the correctness tests only: no timed run on the M6, the plan to H9.G, decision 3, so
-  Laplace's Metal times under 0.11.3 stay unmeasured); `cargo deny` clean; `cubecl-upstream.md`'s "0.11.0: still
-  present" entries re-checked against 0.11.3, and the pin's sentences in root `CLAUDE.md`
-  updated. *Needs:* CH7.5c. *Machines:* locust, the M6 (Metal).
+- [x] **CH7.5f CubeCL 0.11.4 and cubek 0.3.1.** Record: `docs/helmholtz/tasks/CH7.5f.md`; report
+  `tetraleaf-validate/results/helmholtz-ch7-5f.md`. Pins `=0.11.4` (the user: "=0.11.4 (Recommended)", over the
+  0.11.3 first named) and `=0.3.1`; GPU outputs bit for bit 0.11.0's. The CPU runtime on AArch64 splits explicit fmas
+  (cubecl #1833): its identities bounded ("Move; relax CPU-runtime bits"), CONVENTIONS §3.13 amended ("apply the wording
+  in this PR"); `ExpandCpuKernel`'s 100× compile fixed on the CPU runtime ("go with option 2"). D9: kernels within
+  1.2 %, one evaluation row 0.11.4 faster, adopted ("Adopt 0.11.4 (Recommended)"). Follow-ups CH7.2's note, CHA.19.
 - [ ] **CH7.5e The device `Auto` on `PlaneWave`.** Added on 2026-11-06 (CH7.5c's question
   2, signed off as recommended; off the priority list): the device's `M2lStrategy::Auto`
   resolves to `Dense` or `Rotation` by the static rule and never to `PlaneWave`, although

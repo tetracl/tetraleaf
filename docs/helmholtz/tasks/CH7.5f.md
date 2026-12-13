@@ -126,14 +126,17 @@ As planned, plus what the runs found (report `tetraleaf-validate/results/helmhol
   machine went to CHA.17, its own task (the user, 2026-12-12), started in its own worktree.
 - `cubecl-upstream.md`: a 0.11.4 line per entry, entry 6 new.
 - The bits probe (`tetraleaf-validate/examples/ch7_5f_bits.rs`) not committed, as T1s's.
+- D9 (report §7): every device kernel within 1.2 % of 0.11.0, none slower; one evaluation row
+  outside after its rerun, 0.11.4 faster in the host's part, adopted. CHA.18 became `main`'s
+  (`helmholtz_m2l` above four ranks, CH8.1b) at the merge: the CPU runtime's removal is CHA.19.
 
 ## Pending runs
-locust (`/data/ucahtbe/runs/ch7-5f-after.sh`, queued 2026-12-12 behind the CUDA gates): the CPU
-runtime's `mpi_exec` and `device_ranks` at 2 and 4 ranks and its gates on the fixed tree, `/verify`'s
-workspace Clippy and tests, then D9 (`tools/helmholtz/ch7-5f-runs.sh`). D9 decides "within noise"
-by the plan's reading.
+None. locust ran the after-chain on the fixed tree (2026-12-12/13, all exit 0): the CPU runtime's
+`mpi_exec` and `device_ranks` at 2 and 4 ranks and its gates, `/verify`'s workspace Clippy and
+tests, then D9 and its rerun of the f64 planewave launches (report §7).
 
 ## Open questions
 None open. Answered: the version ("=0.11.4 (Recommended)"); the AArch64 bits ("Move; relax
 CPU-runtime bits"); the compile time (option 2); the CONVENTIONS wording ("apply the wording in
-this PR").
+this PR"); D9's one row outside after its rerun, f64 p = 8 `Dense`'s evaluation in `layout_sweep`
+with 0.11.4 4.1 % faster in the host's part (the user, 2026-12-13: "Adopt 0.11.4 (Recommended)").

@@ -30,7 +30,10 @@ its log; the D9 launches are gated on an idle GPU and a quiet CPU (§7).
      ExpandCpuKernel"): 20 s, the suite 190 s.
 - **CubeCL's own notes** (`docs/design/cubecl-upstream.md`): entries 1–4 still present, 5
   changed by cubek #784 (not re-run), and a new entry 6 for (1) and (2).
-- **D9** on locust's H100: §7.
+- **D9** on locust's H100 (§7): every device kernel time within 1.2 % of 0.11.0, none slower;
+  19 of 20 evaluation and M2L rows within noise. The one outside after its rerun, f64 p = 8
+  `Dense`'s evaluation in `layout_sweep`, is 0.11.4 faster (−4.1 %) in the host's part; adopted
+  (the user: "Adopt 0.11.4 (Recommended)").
 
 ## 1. The move
 
@@ -98,14 +101,18 @@ task). `fma_may_split` (the CPU runtime on AArch64) in both crates' tests:
 (`tetraleaf-exec/tests/device_common/mod.rs`, the measure of two input distributions'
 agreement). Everywhere else every comparison stays bit for bit.
 
-| check | worst on the M6 | bound |
-| --- | ---: | ---: |
-| kernels: leaf several vectors | 4.39 u_T max \|want\| | 64 |
-| kernels: rotation M2L | 1.23 | 64 |
-| kernels: plane-wave locals | 1.39 | 64 |
-| `mpi_exec`, 1 rank (212 comparisons split) | 2.57 u_T relative L2 | 100 |
-| `mpi_exec`, 2 ranks (254) | 2.44 | 100 |
-| `mpi_exec`, 4 ranks (254) | 2.30 | 100 |
+| check | worst on the M6 (before §5's fix) | worst on Grace (after it) | bound |
+| --- | ---: | ---: | ---: |
+| kernels: leaf several vectors | 4.39 u_T max \|want\| | 4.39 | 64 |
+| kernels: rotation M2L | 1.23 | 1.23 | 64 |
+| kernels: plane-wave steps and locals | 1.39 | 1.69 | 64 |
+| `mpi_exec`, 1 rank (212 comparisons split on the M6) | 2.57 u_T relative L2 | 2.57 | 100 |
+| `mpi_exec`, 2 ranks (254) | 2.44 | 2.03 | 100 |
+| `mpi_exec`, 4 ranks (254) | 2.30 | 2.30 | 100 |
+
+Grace's column is locust's runs of the fixed tree (`kernels` `cpu,cuda --include-ignored`, `mpi_exec`
+at 1, 2 and 4 ranks); §5's fix changes the CPU layout's P2M and P2L rounding on the CPU runtime,
+so its figures are not the M6's repeated.
 
 The P2P coincident-pair rule (CONVENTIONS §3.13) needs ŷ = fma(r̂, u_s, ĉ) bit for bit; r̂ u_s
 is exact, so a split `fma` gives the same ŷ, and the coincident-pair tests pass on the CPU
@@ -161,7 +168,72 @@ the same bits). Each entry carries a **0.11.4** line; entry 6 is new.
 
 ## 7. D9
 
-Pending at the time of writing (locust, `tools/helmholtz/ch7-5f-runs.sh`).
+locust's H100, 2026-12-13 (03:07–03:59 UTC), `tools/helmholtz/ch7-5f-runs.sh`: A = `main` 557a5713
+(CubeCL 0.11.0, `/data/ucahtbe/fmm/ch7-5f-main`), B = the branch at 5accb73f (0.11.4; its kernel
+code is the final one, later commits change records only), both release builds of their own
+trees, the BLAS thread variables at 1. Every launch passed the gate: no GPU compute process, the
+other processes at 3–4 % of a core before and during (96 % once, the rerun's second launch, under
+the 200 % that repeats a launch). **Reading** as stated in the plan before the runs: per row the
+difference of the medians of the runs' medians, within noise when |B − A| is at most `main`'s
+spread (max − min of its runs' medians) or 3 %, whichever is larger; a row outside is rerun once
+in a fresh A B B A, and still outside goes to the PR as a question.
+
+**`tetraleaf-bench --backend cuda --degree 8 --n 1000000`** (`Auto` = `Dense`; ten launches A B B
+A A B B A A B; the evaluation's median of 10 per launch, and the M2L kind from the `sync` build), ms:
+
+| row | A (5 runs) | B (5 runs) | B / A | limit | reading |
+| --- | ---: | ---: | ---: | ---: | --- |
+| f32 evaluation | 31.130 (30.66–31.55) | 31.139 (30.79–31.41) | 1.000 | 0.93 (3 %) | within |
+| f64 evaluation | 54.645 (54.09–59.33) | 57.796 (53.91–58.17) | 1.058 | 5.24 (spread) | within |
+| f32 M2L | 9.352 | 9.352 | 1.000 | 0.28 | within |
+| f64 M2L | 14.177 | 14.003 | 0.988 | 0.43 | within |
+
+f64's evaluation is bimodal on both trees (about 54 or 58 ms: A three fast, two slow; B one and
+four). The device kinds' sum is 19.36–19.42 ms on A and 18.80–18.83 on B (M2L, P2P and the load
+each faster on 0.11.4); the spread lives in "other", the stages outside the level calls on the
+host (31.0–35.5 ms on both).
+
+**`layout_sweep --device cuda --part planewave --dist cube --n 1e6 --repeats 10`** (CH7.5c's
+merge and shift; A B B A per precision; Dense and the default PlaneWave, kind timings `Device`), ms
+(the medians of two runs per side):
+
+| row | A | B | B / A | limit | reading |
+| --- | ---: | ---: | ---: | ---: | --- |
+| f64 p = 8 Dense M2L | 13.899 | 13.899 | 1.000 | 0.42 | within |
+| f64 p = 8 Dense evaluation | 60.356 | 50.058 | 0.829 | 1.81 | **outside**; rerun below |
+| f64 p = 8 PlaneWave M2L | 4.533 | 4.536 | 1.001 | 0.14 | within |
+| f64 p = 8 PlaneWave evaluation | 42.774 | 49.620 | 1.160 | 7.54 (spread) | within |
+| f64 p = 12 Dense M2L | 47.984 | 47.978 | 1.000 | 1.44 | within |
+| f64 p = 12 Dense evaluation | 97.142 | 101.981 | 1.050 | 4.50 (spread) | **outside**; rerun below |
+| f64 p = 12 PlaneWave M2L | 9.864 | 9.861 | 1.000 | 0.30 | within |
+| f64 p = 12 PlaneWave evaluation | 59.790 | 61.596 | 1.030 | 2.29 (spread) | within |
+| f64 p = 18 Dense M2L | 186.821 | 186.820 | 1.000 | 5.60 | within |
+| f64 p = 18 Dense evaluation | 256.492 | 259.230 | 1.011 | 14.99 (spread) | within |
+| f64 p = 18 PlaneWave M2L | 38.703 | 38.691 | 1.000 | 1.16 | within |
+| f64 p = 18 PlaneWave evaluation | 104.827 | 102.666 | 0.979 | 6.84 (spread) | within |
+| f32 p = 8 Dense M2L | 9.271 | 9.267 | 1.000 | 0.28 | within |
+| f32 p = 8 Dense evaluation | 32.873 | 33.217 | 1.010 | 0.99 | within |
+| f32 p = 8 PlaneWave M2L | 3.280 | 3.279 | 1.000 | 0.10 | within |
+| f32 p = 8 PlaneWave evaluation | 28.018 | 26.687 | 0.952 | 1.79 (spread) | within |
+
+**The rerun** (the f64 launches again, A B B A, 03:37–03:59):
+
+| row | A pairs | B pairs | A | B | B / A | limit | reading |
+| --- | --- | --- | ---: | ---: | ---: | ---: | --- |
+| f64 p = 8 Dense evaluation | 54.79, 52.86 | 48.43, 54.80 | 53.824 | 51.612 | 0.959 | 1.94 | **outside** (B faster) |
+| f64 p = 12 Dense evaluation | 97.48, 94.02 | 94.52, 102.07 | 95.748 | 98.297 | 1.027 | 3.46 | within |
+
+The rerun's other f64 rows were within as well (M2L identical to 0.1 %; the evaluations 0.98–1.01).
+The first run's pairs of the p = 8 row: A 60.96, 59.75; B 46.95, 53.16.
+
+**The one row outside**, f64 p = 8 `Dense`'s evaluation in `layout_sweep`, is 0.11.4 *faster*
+(−4.1 % on the rerun, −17 % first), with its M2L kernel time the same to 0.03 %: the difference is
+in the evaluation's host part, which varies by several ms between launches of one tree. The same
+problem in `tetraleaf-bench` (the f64 row above: the C3.3 cube, N = 10⁶, 64 points per leaf, `Auto`
+= `Dense` at p = 8) has 0.11.4 5.8 % *slower*, within `main`'s spread. Asked as the plan
+says; the user, 2026-12-13: **"Adopt 0.11.4 (Recommended)"** (the row recorded with its pairs as
+the host's variation, in the faster direction). Every device kernel time agrees within 1.2 % and
+none is slower on 0.11.4. Metal's times under the new pin stay unmeasured (no timed run on the M6).
 
 ## 8. Checks
 
@@ -182,6 +254,7 @@ opt -passes='default<O3>' [-mtriple=… -mcpu=…] <dir>/<kernel>/llvm.ll -S -o 
 #   translate::cpu:: --include-ignored; awk -f tetraleaf-kernels/tools/compile_times.awk <log>
 # D9 (locust, both trees built in release):
 tools/helmholtz/ch7-5f-runs.sh <main tree> <branch tree> <out dir>
+ONLY='^pw-f64' tools/helmholtz/ch7-5f-runs.sh <main tree> <branch tree> <out dir>   # the rerun
 ```
 
 Raw logs: `fmm-archive/locust/runs/ch7-5f/` on the development Mac.
