@@ -167,6 +167,9 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`, reports `results/helmholtz-<i
   but `helmholtz_rcr_pair` check their fast paths against the reference before timing.
 - The φ step's rustfft (CH4.6a2): feature `rustfft`, passed to tetraleaf-exec; `check_rustfft` (with the
   feature), `check_phi_steps`.
+- Dipoles (CH9.0b2; `results/helmholtz-ch9-0b2.md`): `Case::sources`, `Case::moments`, the oracle's
+  `direct_sum_dipoles`; `--sources`, `--moments` in `helmholtz_accuracy` and `helmholtz_fmm3d` (the driver's
+  `NDFMMHD1`, `tools/fmm3d/run.sh`'s `H_SOURCES`); `check_dipoles`.
 
 ## Tests
 - Building this crate, and so `cargo test -p tetraleaf-validate`, needs MPI. One MPI-initialising test

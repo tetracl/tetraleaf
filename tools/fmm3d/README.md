@@ -12,7 +12,7 @@ nothing of it is committed (its sources, builds and outputs stay under `FMM3D_RO
 | File | Does |
 | --- | --- |
 | `build.sh` | fetches FMM3D at the pinned release (v2.1.0, the commit and the tarball's SHA-256 checked), builds it with OpenMP with the machine's compilers in two variants (four with the patched ones), and links the driver against each |
-| `driver.f90` | the FMM3D side: reads a problem file, checks FMM3D's normalisation, times FMM3D's setup and its calls, writes φ and ∇φ at the sampled targets; in its `helmholtz` mode also the setup apart and the OpenMP binding (Helmholtz CH4.5) |
+| `driver.f90` | the FMM3D side: reads a problem file, checks FMM3D's normalisation, times FMM3D's setup and its calls, writes φ and ∇φ at the sampled targets; in its `helmholtz` mode also the setup apart and the OpenMP binding (Helmholtz CH4.5), and dipoles (`NDFMMHD1`, `hfmm3d_s_d_g`, `hfmm3d_s_cd_g`) after their sign check (Helmholtz CH9.0b2) |
 | `run.sh` | the steps of a machine's comparison: `problems`, `sweep`, `match`, `time`, and `crosscheck` (the two codes' outputs against each other at every point); `helmholtz` (CH3.6, below) |
 | `helmholtz.py` | Helmholtz CH1.4: the driver's Helmholtz modes from Python (problem and output files, the two-point check and the identification of FMM3D's conventions, the error norms) and the R12 sweep; Python 3.9 standard library only |
 | `maxrss.py` | Helmholtz CH4.4a: runs a command and appends its peak resident set to a file (`maxrss: <label> kb=<n>`), for FMM3D's memory per eps; Python 3.9 standard library only |
@@ -136,6 +136,12 @@ fixtures with them (tools/fixtures/README.md). Report:
 - `fmm3d_driver helmholtz PROBLEM PREFIX ZK_RE ZK_IM direct,EPS,... [REPEAT]`: FMM3D's
   direct sum (`h3ddirectcg`) or its FMM (`hfmm3d_s_c_g`, `hfmm3d_st_c_g`) at the
   problem's sampled sources and targets.
+- `fmm3d_driver helmholtz-dipole-check` (Helmholtz CH9.0b2): the two-point check of FMM3D's
+  dipoles against CONVENTIONS §3.15, "Dipole sources" (`hfmm3d_s_d_g` and `h3ddirectdg` for
+  real, complex and imaginary k; FMM3D's `dipvec` is §3.15's moment d, to 3·10⁻¹⁶ on the M6
+  and Kathleen). A dipole problem (`NDFMMHD1`, `helmholtz_fmm3d problem --sources dipoles|both`,
+  `run.sh`'s `H_SOURCES`) runs it after the charges' check, then `hfmm3d_s_d_g` or
+  `hfmm3d_s_cd_g`, and `h3ddirectdg` or `h3ddirectcdg` for `direct`.
 
 ```sh
 tools/fmm3d/build.sh driver                         # relink the driver after a change
