@@ -88,6 +88,15 @@
 //! when absent), named in a line "Leaf size:" under the header; Yukawa runs as `--kd 0 --kim κD`
 //! (with `--charges real`, its real path), as it did before.
 //!
+//! Helmholtz CH9.1a1 added to `compare` and `errors` `--oracle-cache DIR`: the sampled direct sum
+//! kept in DIR for reuse (`helmholtz_accuracy::Oracle::cached`, a file named by the problem's
+//! fingerprint, k and the gradients; the same values bit for bit), a log line `oracle: computed in
+//! <s> s, written to <file>` or `oracle: read from <file>`, a cache file that disagrees with its name
+//! stopping every rank; and to `compare` `--phi-step product|rustfft` (`Case::phi_step`; `rustfft`
+//! only in a build with the feature `rustfft`, refused before MPI otherwise), the header's settings
+//! line ending in `the φ step: <step>` and the log naming each ε's φ step as built
+//! (`tools/helmholtz/ch9-1-runs.sh`).
+//!
 //! Run in release mode, on any number of ranks for `compare` (each rank passes a
 //! contiguous block of the points, rank 0 prints), with one BLAS thread. One charge
 //! vector, gradients on. Timings are wall times on this machine: ours the build and the
@@ -99,12 +108,14 @@ use std::path::{Path, PathBuf};
 use mpi::Threading;
 use mpi::traits::*;
 use tetraleaf_exec::geometry::{Domain, radius};
-use tetraleaf_exec::helmholtz::{ChargeKind, DegreeRule, Degrees, HelmholtzM2l, SourceType};
+use tetraleaf_exec::helmholtz::{
+    ChargeKind, DegreeRule, Degrees, HelmholtzM2l, HelmholtzPhiStep, SourceType,
+};
 use tetraleaf_exec::operator::P2pChoice;
 use tetraleaf_validate::bench::{cores, cpu_model, target};
 use tetraleaf_validate::helmholtz_accuracy::{
-    BUILD_PARTS, BUILD_PARTS_BEFORE_EVALUATE, Case, Density, Moments, Oracle, Problem, Row,
-    complex_k, run_output,
+    BUILD_PARTS, BUILD_PARTS_BEFORE_EVALUATE, Case, Density, Moments, Oracle, OracleSource,
+    Problem, Row, complex_k, run_output,
 };
 use tetraleaf_validate::helmholtz_fmm3d::{
     Crosscheck, Grid, Values, crosscheck, crosscheck_values, maxrss, problem_bytes, read_full,
@@ -148,6 +159,8 @@ struct Arguments {
     c_leaf: Option<f64>,
     leaf_size: Option<usize>,
     degree_rule: Option<DegreeRule>,
+    oracle_cache: Option<PathBuf>,
+    phi_step: HelmholtzPhiStep,
 }
 
 /// Parses the options of the module documentation; exits with a message on anything else.
@@ -161,7 +174,8 @@ fn arguments() -> Arguments {
              [--settings harness|defaults] [--samples n] [--out FILE] \
              [--eps e,…] [--fmm3d label=PREFIX,…] [--reference e] [--problem FILE] \
              [--threads t] [--oracle-threads t] [--p2p auto|reference|<isa>] \
-             [--evaluations n] [--c-leaf c] [--leaf-size n] [--rule calibrated|ch4-3c3]; got {args:?}"
+             [--evaluations n] [--c-leaf c] [--leaf-size n] [--rule calibrated|ch4-3c3] \
+             [--oracle-cache DIR] [--phi-step product|rustfft]; got {args:?}"
         );
         std::process::exit(2);
     };
@@ -191,6 +205,8 @@ fn arguments() -> Arguments {
         c_leaf: None,
         leaf_size: None,
         degree_rule: None,
+        oracle_cache: None,
+        phi_step: HelmholtzPhiStep::Product,
     };
     while let [flag, value, tail @ ..] = rest {
         let ok = match flag.as_str() {
@@ -290,6 +306,11 @@ fn arguments() -> Arguments {
             }
             .map(|r| parsed.degree_rule = r)
             .is_some(),
+            "--oracle-cache" => {
+                parsed.oracle_cache = Some(value.into());
+                true
+            }
+            "--phi-step" => phi_step(value).map(|p| parsed.phi_step = p).is_some(),
             _ => false,
         };
         if !ok {
@@ -311,6 +332,57 @@ fn arguments() -> Arguments {
         usage();
     }
     parsed
+}
+
+/// A `--phi-step` value: `product`, or `rustfft` in a build with the feature `rustfft` (`None`
+/// otherwise, so that the option is refused before MPI starts; Helmholtz CH9.1a1).
+fn phi_step(name: &str) -> Option<HelmholtzPhiStep> {
+    match name {
+        "product" => Some(HelmholtzPhiStep::Product),
+        #[cfg(feature = "rustfft")]
+        "rustfft" => Some(HelmholtzPhiStep::RustFft),
+        _ => None,
+    }
+}
+
+/// The φ step in one word, for the header and the log (Helmholtz CH9.1a1).
+fn phi_name(step: HelmholtzPhiStep) -> &'static str {
+    match step {
+        HelmholtzPhiStep::Product => "product",
+        #[cfg(feature = "rustfft")]
+        HelmholtzPhiStep::RustFft => "rustfft",
+        // `HelmholtzPhiStep` is non-exhaustive: a back end of a later task.
+        _ => "other",
+    }
+}
+
+/// The oracle of `case`: [`Oracle::sharded`], or with `--oracle-cache` [`Oracle::cached`] (Helmholtz
+/// CH9.1a1), its source in the log on rank 0; a refused cache file stops every rank.
+fn case_oracle(
+    arguments: &Arguments,
+    case: &Case,
+    problem: &Problem,
+    world: &mpi::topology::SimpleCommunicator,
+) -> Oracle {
+    let threads = arguments.oracle_threads.unwrap_or(arguments.threads);
+    let Some(dir) = &arguments.oracle_cache else {
+        return Oracle::sharded(complex_k(case), problem, true, threads, world);
+    };
+    let (oracle, source) = Oracle::cached(dir, complex_k(case), problem, true, threads, world)
+        .unwrap_or_else(|e| fail(e.to_string()));
+    if world.rank() == 0 {
+        match source {
+            OracleSource::Read(path) => log_line!("oracle: read from {}", path.display()),
+            OracleSource::Computed { seconds, written } => match written {
+                Ok(path) => log_line!(
+                    "oracle: computed in {seconds:.3} s, written to {}",
+                    path.display()
+                ),
+                Err(e) => log_line!("oracle: computed in {seconds:.3} s, not written: {e}"),
+            },
+        }
+    }
+    oracle
 }
 
 /// The degrees as a short string: runs of equal degrees as `p×count`.
@@ -565,13 +637,7 @@ fn errors(arguments: &Arguments, case: &Case, problem: &Problem, workload: Workl
     let (universe, _) =
         mpi::initialize_with_threading(Threading::Funneled).expect("MPI initialises");
     let world = universe.world();
-    let oracle = Oracle::sharded(
-        complex_k(case),
-        problem,
-        true,
-        arguments.oracle_threads.unwrap_or(arguments.threads),
-        &world,
-    );
+    let oracle = case_oracle(arguments, case, problem, &world);
     if world.rank() != 0 {
         return;
     }
@@ -667,6 +733,7 @@ fn main() {
     case.c_leaf = arguments.c_leaf.or(case.c_leaf);
     case.degree_rule = arguments.degree_rule;
     case.max_points_per_leaf = arguments.leaf_size.or(case.max_points_per_leaf);
+    case.phi_step = arguments.phi_step;
     let problem = Problem::new(&case);
     let bytes = problem_bytes(&problem, 0, SEED);
     if arguments.step == "problem" {
@@ -725,13 +792,7 @@ fn main() {
         mpi::initialize_with_threading(Threading::Funneled).expect("MPI initialises");
     let world = universe.world();
     let root = world.rank() == 0;
-    let oracle = Oracle::sharded(
-        complex_k(&case),
-        &problem,
-        true,
-        arguments.oracle_threads.unwrap_or(arguments.threads),
-        &world,
-    );
+    let oracle = case_oracle(&arguments, &case, &problem, &world);
     let kd = if arguments.kim == 0.0 {
         format!("{}", arguments.kd)
     } else {
@@ -746,7 +807,7 @@ fn main() {
         println!(
             "Machine: {}, {}, {}; ours on {} ranks × {} threads; BLAS threads: \
              OPENBLAS_NUM_THREADS={}; N = {}, {} sampled targets, one {} charge vector \
-             ({}), {}; our settings: {}{}",
+             ({}), {}; our settings: {}{}; the φ step: {}",
             cpu_model(),
             cores(),
             target(),
@@ -771,6 +832,7 @@ fn main() {
             } else {
                 ""
             },
+            phi_name(case.phi_step),
         );
         if let Some(n) = arguments.leaf_size {
             println!("Leaf size: {n} points per leaf (`--leaf-size`)");
@@ -823,6 +885,11 @@ fn main() {
         if !root {
             continue;
         }
+        log_line!(
+            "{} kD = {kd} ε = {token}: ours, the φ step as built: {}",
+            workload.name(),
+            phi_name(row.phi_step)
+        );
         if let Some(c) = &check {
             for (j, field) in ["φ", "∇φ"].into_iter().enumerate() {
                 log_line!(
