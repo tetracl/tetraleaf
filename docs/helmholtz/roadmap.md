@@ -14,12 +14,12 @@ in three lanes from 2026-12-12, to close by 2026-12-18 ("The plan to H9.G" below
 as recommended, apart from the M6 timed run"). Kathleen lane (item 21): CH8.0 (a–d), CHA.7b–e2, CH8.1a, CH8.1b (the
 byte cap, 1 GiB per node), CH8.1d (no ghost holds a local) and CHA.18 (`helmholtz_m2l` above four ranks per node; Kathleen's
 MPI list at opt-level 1, 85 of 85 launches at 1–80 ranks) done; next CH8.2, one gate run for HR, H0 and H8, then CH9.1b. locust lane (item 22): CH7.5f done; next CH0.5, CH7.2 (with
-the device operator's skeleton), CH7.3, CH7.1, CH7.4, CH7.5d, CH7.5e, CH7.6, H7.G. Mac lane (item 23): CH9.0a, CH0.8b and
-CH9.0b done; next CH9.1a, CH9.1c, H9.G. No timed run on the M6. CHR.3 and CH8.1c closed unrun (into CH4.6b and CH8.2); D10 signed
+the device operator's skeleton), CH7.3, CH7.1, CH7.4, CH7.5d, CH7.5e, CH7.6, H7.G. Mac lane (item 23): CH9.0a, CH0.8b,
+CH9.0b and CH9.1a (CH9.1a1) done; next CH9.1c, H9.G. No timed run on the M6. CHR.3 and CH8.1c closed unrun (into CH4.6b and CH8.2); D10 signed
 off (the transform as a GEMM); the Helmholtz device path f64 only at H7's close (D3; CH7.7 off the list). CHA.7d4 and
 CHA.7d5 off the list.
 Eight H4 tasks stay open off the list, and so do CH4.9c, CH8.3, CH8.4, CH6.1i, CH2.3e, CH2.3g, CH2.3h, CH2.1d3d and CH2.1d3c3. The project was renamed tetraleaf on 2026-11-21. Of H0, CH0.4, CH0.6 and CH0.9
-are done, of H7, CH7.5a–c and CH7.5f, and of H8, CH8.0 (CH8.0a–d), CH8.1a, CH8.1b and CH8.1d, and of H9, CH9.0a and CH9.0b. The history of this line until H6.G is in
+are done, of H7, CH7.5a–c and CH7.5f, and of H8, CH8.0 (CH8.0a–d), CH8.1a, CH8.1b and CH8.1d, and of H9, CH9.0a, CH9.0b and CH9.1a. The history of this line until H6.G is in
 `progress.md` and in this file's history (`git show 4b5b37f:docs/helmholtz/roadmap.md`); until H1.G
 in `git show 8475009:docs/helmholtz/roadmap.md`; until the H4 gate in `git show
 4d28d41:docs/helmholtz/roadmap.md`; until its second run in `git show 03bc2bd:docs/helmholtz/roadmap.md`;
