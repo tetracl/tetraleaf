@@ -1242,7 +1242,9 @@ ranks per node are CH4.3f's.
   with the box cap alone the top's all-gather buffer is 58–208 MiB per rank on W1 and W3 at
   kD = 500 and 1000, not shrinking from one Kathleen node to four, 20–43 % of a node's peak
   resident memory at 40 ranks per node. The cap, signed off: the all-gather buffers of a node
-  at most 1 GiB, each rank's at most 1 GiB over the ranks per node, the most-read boxes first;
+  at most 1 GiB, each rank's at most 1 GiB over the ranks per node, the most-read boxes first (amended at CH8.2: 4 GiB
+  per node, tetraleaf-validate/results/helmholtz-ch8-2.md §6, where at kD = 1000 the multipole exchange's buffers under
+  1 GiB, 5.7–8.1 GiB per node, outweighed the larger top's);
   Laplace keeps the box cap alone (CH8.1b).
 - **Decided at CH8.1a** (amended at CH8.1a): on high-frequency levels ranks exchange
   multipoles and convert to signatures locally, not signatures. Measured, a signature holds
@@ -2489,6 +2491,10 @@ these.
   in place of the full cube, "What follows"; the title's "(initial)" dropped; the H6 paragraph's sentence on CH6.2a's
   forced setting); Sections 6.7 and 10 (CH0.5's range N_φ = 64 to 1024, from 256 to 2048, question 2). CH0.5's
   roadmap line carries the same range, and CH8.5 off the list (question 3) is in the roadmap.
+- **Amended at CH8.2, 2026-12-13** (`tetraleaf-validate/results/helmholtz-ch8-2.md` §6; PR #347, its question 1,
+  signed off by the user, "Adopt 4 GiB (Recommended)"): Section 6.6 (the replicated top's byte cap 4 GiB of all-gather
+  buffers per node, each rank's 4 GiB over the ranks per node; Laplace's box cap unchanged). The cut kept off (question
+  2, "Keep off (Recommended)") and CH8.6 before H8.G (question 3, "Before H8.G") are in the roadmap.
 
 ## Appendix B. The stability check behind Section 3.6
 

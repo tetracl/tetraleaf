@@ -55,12 +55,15 @@ columns have no counterpart here.
   node at 160 per node, counted).
 - **The cut** (§5), by CHA.7e2's reading: **off** (unchanged). It passes at 2 nodes on AVX-512 and AVX2, W1 and W3 (the
   busiest compute 2.8–5.1 % lower), and fails at 4 nodes on both classes and workloads (0.2–4.9 % higher) and on NEON
-  (no move). The evaluation is nevertheless 4.6–5.5 % faster with the cut at 4 nodes (question 2).
+  (no move). The evaluation is nevertheless 4.6–5.5 % faster with the cut at 4 nodes; kept off
+  (signed off 2026-12-13: "Keep off (Recommended)").
 - **The `Global` rows and the per-call term** (CH8.1c's *Done when*; §5, §2): left out of the weights, the reason
   measured: the per-call term is 0 at these settings, the `Global` rows' spread over the ranks is 17–42 % of the busiest
-  rank's modelled compute (5.6 % on NEON), far above the plan's 2 %, so the reading gives a follow-up task (question 3).
+  rank's modelled compute (5.6 % on NEON), far above the plan's 2 %, so the reading gives a follow-up task: CH8.6,
+  before H8.G (signed off 2026-12-13: "Before H8.G").
   The replans after the cut (`VAfterPlan`, Yukawa's `Chosen`) are not defaults: not reweighed.
-- **The byte cap** (§6), by the plan's reading: **raise to 4 GiB per node** proposed (question 1): on W1 at kD = 1000 on 2
+- **The byte cap** (§6), by the plan's reading: **raised to 4 GiB per node** (`TOP_NODE_BYTES`; signed off 2026-12-13,
+  "Adopt 4 GiB (Recommended)"; every launch here ran under the 1 GiB default of the time, named `base`): on W1 at kD = 1000 on 2
   nodes `node:4096` is 3.6 % faster than 1 GiB beyond the 2 % bound, and the node's peak Pss is lower (38.8 against 39.7
   GB, although the top's buffers grow by 4.4 GiB and the exchange's fall by 3.8: not explained by these two counts); on the three other cases within ±1.6 % (W3 on 2 nodes −7.5 %
   with a 12 % spread). The same job's strong part ran 1 GiB on that case at 7.885 s, the speed of `node:4096`.
@@ -193,7 +196,7 @@ counted launches oversubscribe (`--oversubscribe --map-by ppr:<k>:node --bind-to
   (11.2–11.8 → 42.7–45.6 GB): the stores per node grow 3.0–3.2× (each rank holds its own boxes' ancestors and V-list
   neighbours, so more ranks hold more boxes twice; inferred, not measured by box kind), the exchange's buffers 6.2–9.0× (more ranks, each receiving its own copies), the top stays
   within its cap (R shrinks to 19–20 boxes at 522 readers). The exchange's buffers, not the top, bound the memory at many
-  ranks per node: a byte cap does not cover them (CH8.1b's question 1; question 1 here).
+  ranks per node: a byte cap does not cover them (CH8.1b's question 1).
 
 ## 5. The work-weighted cut (timed across nodes; NEON on one node)
 
@@ -219,11 +222,11 @@ with the cut and its evaluation no slower beyond the two settings' launch spread
   rank 3.0–7.2 s measured over the four launches, 4.5–4.8 s modelled), so the cut has nothing to act on. W1 on NEON (CHA.7e2): 1.8 %.
 - **At four nodes the cut makes the evaluation 4.6–5.5 % faster on both classes and workloads** (spreads 0.4–0.6 %)
   while the busiest rank's level calls run 0.2–4.9 % longer: the evaluation's gain is in its rest (the exchanges and
-  waits), which the reading does not measure. Question 2 asks whether that changes anything; the plan's reading says off.
+  waits), which the reading does not measure. The default stays off (signed off 2026-12-13: "Keep off (Recommended)").
 - **CH8.1c's reading**: the `Global` rows and the per-call terms vary over the ranks by 17–42 % of the busiest rank's
   modelled compute on Kathleen (5.6 % on NEON), against the plan's 2 %: the reason "they stay with the rank" is measured
   and does not hold as harmless. The per-call term is 0 on every rank at these settings (no level runs Batched with a
-  per-call constant), so the whole spread is the `Global` rows (§2). By the reading, a follow-up task (question 3).
+  per-call constant), so the whole spread is the `Global` rows (§2). By the reading, a follow-up task: CH8.6, before H8.G.
 - The replans after the cut: `VAfterPlan` is a measurement setting and Yukawa's `YukawaVPrice::Chosen` an opt-in; neither
   runs under the defaults, so the cut's weights (of the plan the defaults run) are not reweighed after them.
 
@@ -253,8 +256,8 @@ proposed, provided its node peak Pss stays at most 96 GB. A B C C B A, 40 × 1; 
   −7.5 % with a 12.3 % spread from one slow launch).
 - **A caution on that case**: the same job's strong part, 4–10 minutes earlier on the same nodes, ran 1 GiB on it at 7.885 s
   (two launches, 0.1 % apart), the speed of 4 GiB here. The cap part's two 1 GiB launches (first and last of six) both
-  ran 8.1–8.2 s: the reading's spread, within a part, does not see the drift between parts. Question 1 asks whether to
-  adopt the raise.
+  ran 8.1–8.2 s: the reading's spread, within a part, does not see the drift between parts. The raise was adopted
+  (signed off 2026-12-13: "Adopt 4 GiB (Recommended)") with this caution in the record.
 - Memory under 4 GiB: the node's peak Pss −0.8 GB at kD = 1000 (the exchange's buffers −3.8 GiB, the top's
   +4.4 to +4.5 GiB, summed over the node), +1.5–1.6 GB on W3.
 

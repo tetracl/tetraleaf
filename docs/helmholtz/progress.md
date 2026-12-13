@@ -8186,7 +8186,9 @@ request, using this template:
   faster with it at 4 nodes. The byte cap's reading proposes 4 GiB per node on one case of four. Routing: tree and direct
   the same time, the tree 40 % fewer messages. Every checksum of a class the same over 40–640 ranks, AVX-512's CH8.1d's. The H2 and
   H5 gates' cases at 4 × 10 under the changed defaults: 72 of 72 of our rows with the gates' errors and checksums.
-- Decisions: the plan's questions 1–4 (the user, 2026-12-13, each "(Recommended)"); the PR's questions 1–3 pending.
-- Laplace: not touched (`tetraleaf-validate`, `tools/` and docs only); no D9.
-- Follow-ups: CH8.6 (the `Global` boxes' work at many ranks), off the list unless question 3 says otherwise; the cap's
-  default per question 1.
+- Decisions: the plan's questions 1–4 (the user, 2026-12-13, each "(Recommended)"); the PR's questions 1–3, the user,
+  2026-12-13: "Adopt 4 GiB (Recommended)" (`TOP_NODE_BYTES` 4 GiB per node, proposal §6.6 amended), "Keep off
+  (Recommended)", "Before H8.G" (CH8.6).
+- Laplace: not touched (`tetraleaf-validate`, `tools/`, docs, and the Helmholtz default `TOP_NODE_BYTES` in
+  `tetraleaf-exec/src/helmholtz/fmm.rs`; Laplace keeps the box cap); no D9.
+- Follow-ups: CH8.6 (the `Global` boxes' work at many ranks), before H8.G.

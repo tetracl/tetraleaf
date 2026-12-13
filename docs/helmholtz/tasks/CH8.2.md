@@ -174,10 +174,7 @@ None open. Signed off at the plan, 2026-12-13 (the user, each "(Recommended)"):
 4. The gate reruns: "Rerun both as they ran (Recommended)"; the H4 and H6 gate runs (one rank × 40 threads) not rerun,
    with the reason.
 
-The PR's questions (2026-12-13), open:
-1. The byte cap: the plan's reading proposes 4 GiB per node (W1 kD = 1000 on 2 nodes 3.6 % faster, the node's Pss 0.8 GB
-   lower; the other three cases within ±1.6 % or slower; the same job's strong part ran 1 GiB at 4 GiB's speed). Adopt
-   (`TOP_NODE_BYTES` = 4 GiB, proposal §6.6 amended) or keep 1 GiB as a recorded deviation?
-2. The cut: off by the reading; the evaluation 4.6–5.5 % faster with it at 4 nodes on every x86 case while the busiest
-   rank's level calls run longer. Keep off?
-3. CH8.6 (the `Global` boxes' work): off the priority list, or before H8.G?
+The PR's questions, signed off 2026-12-13 (the user, in the session):
+1. The byte cap: "Adopt 4 GiB (Recommended)": `TOP_NODE_BYTES` = 4 GiB per node, proposal §6.6 amended (Appendix A).
+2. The cut: "Keep off (Recommended)".
+3. CH8.6: "Before H8.G": on the Kathleen lane's list, in H8.G's *Needs*.

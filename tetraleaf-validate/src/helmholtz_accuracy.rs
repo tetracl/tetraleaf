@@ -331,7 +331,8 @@ pub struct Case {
     pub work_cut: bool,
     /// The replicated top's byte cap (`HelmholtzFmmBuilder::top_bytes`; Helmholtz CH8.1b):
     /// [`TopBytes::Unbounded`] in [`Case::new`] (the top before CH8.1b), `None` (the library's,
-    /// 1 GiB per node) in [`Case::defaults`].
+    /// [`TOP_NODE_BYTES`](tetraleaf_exec::helmholtz::TOP_NODE_BYTES) per node, 4 GiB since Helmholtz CH8.2) in
+    /// [`Case::defaults`].
     pub top_bytes: Option<TopBytes>,
     /// The multipole exchange's routing (`HelmholtzFmmBuilder::multipole_routing`; Helmholtz
     /// CH8.2): `None`, the library's (the forwarding tree with its default fan-out), in both
