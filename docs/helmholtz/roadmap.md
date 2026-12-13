@@ -203,7 +203,7 @@ side; CH0.8b, CH0.5, H0.G, HR.G and H9 join the list; CHR.3 and CH8.1c are close
 21. CH8.0 (CH8.0a–d; split on 2026-12-09; CH8.0c as CH8.0c1–c3, split on 2026-12-09; CH8.0c2 as CH8.0c2a–b, split on 2026-12-09), CHA.7 (CHA.7b–f; split on 2026-12-10, the user: "b–f as proposed (Recommended)"; CHA.7d as CHA.7d1–d2, split on 2026-12-11; CHA.7d3 added at CHA.7d2, the user on #329: "Q1-4 as recommended"; CHA.7d5 added at CHA.7d3, the user on #330: "Q1-3 as recommended"; CHA.7e as CHA.7e1–e2, split on 2026-12-11), CH8.1 (CH8.1a–c; split on 2026-12-12), CH8.1d (added at CH8.1a, the user on #333: "Q1-3 as recommended"), CH8.2, CH8.6 (added at CH8.2, the user on #347: "Before H8.G") and H8.G The distributed path (H8 has no open decision; CH8.0 removes the node
     budget's push to Rotation at 40 ranks per node); from 2026-12-12 the Kathleen lane: CH8.1b, CH8.1d,
     CH8.2 (with CH8.1c's weights), CH8.6, then HR.G, H0.G and H8.G in one gate run, then CH9.1b
-22. The locust lane (2026-12-12): CH7.5f, CH0.5, CH7.2 (with the device operator's skeleton), CH7.3, CH7.1, CH7.4,
+22. The locust lane (2026-12-12): CH7.5f, CH0.5, CH7.2 (with the device operator's skeleton; CH7.2a–c, split on 2026-12-13), CH7.3, CH7.1, CH7.4,
     CH7.5d, CH7.5e, CH7.6 and H7.G The device path (D10 signed off on 2026-12-12: the transform as a GEMM, CH0.5 a
     bounded measurement; CH7.5e, then CH7.5d, leave H7.G's *Needs* if not merged by the night of 2026-12-16)
 23. The Mac lane (2026-12-12): CH9.0a, CH0.8b, CH9.0b (CH9.0b1–b2; split on 2026-12-12), CH9.1a (CH9.1a1; CH9.1a2 off the list at CH9.1a1's question 3), CH9.1c and H9.G The dipoles, the census's final pass and
@@ -1101,9 +1101,33 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   CPU runtime (CI) and CUDA; the kernels' compile time on the first device run stated (Laplace's GEMMs compile per
   degree, and Helmholtz has a degree per level: an inference from proposal §6.5, not measured); f64 only, the f32
   contract above CH7.7's; the cost per pair in CH7.6. *Needs:* CH3.4.
-  *Machines:* locust.
+  *Machines:* locust. Split on 2026-12-13 into CH7.2a–c (its plan, `docs/helmholtz/tasks/CH7.2a.md`: the skeleton,
+  the kernels and their wiring are three crates' worth of change, more than one reviewable PR); CH7.2 is done when
+  all three are.
+- [x] **CH7.2a The Helmholtz device operator's skeleton.** Record `docs/helmholtz/tasks/CH7.2a.md`. `HelmholtzFmmBuilder::backend`
+  (f64 on the CPU runtime and CUDA; f32, Metal, `pair_calls` and a device on some ranks refused), `helmholtz::device`
+  with every kind on the host: the host FMM's bits at 1, 2 and 4 ranks on the CPU runtime (M6, Grace) and CUDA (locust).
+- [ ] **CH7.2b The device P2P kernels for Helmholtz and Yukawa.** `tetraleaf-kernels`: the pair formulation of
+  simd-p2p.md §4.12 on the device (real and complex charges, real k, complex k and Yukawa's one plane, gradients,
+  several vectors), and the dipole kernels (charges then moments per source leaf, as Laplace's T8d; CH7.2a's question 1,
+  the user, 2026-12-13: "Device dipole kernels too"), GPU layouts only (CH7.5f's note), f64 only (f32 refused, its
+  contract CH7.7's); the sine, cosine and exponential CubeCL's built-ins, adopted if the pair terms meet the contract
+  below on both backends, else `tetraleaf-simd`'s polynomials as `#[cube]` functions (CH7.2a's question 2, the user,
+  2026-12-13: "CubeCL built-ins + rule (Recommended)"). *Done when:*
+  the pair terms within the host's contract ((32 + 12 |k| r) u_T and (66 + 12 |k| r) u_T per part) of
+  `tetraleaf_ref::helmholtz::p2p` over Re(k) r ≤ 2¹⁰ and Im(k) r ≤ 512, the sums within 10⁻¹⁴ of `direct_sum` (or
+  twice the reference's error), the dipole terms within a contract stated in the plan against
+  `tetraleaf_ref::helmholtz::p2p::p2p_dipoles`, the order and vector identities bit for bit, on the CPU runtime and
+  CUDA.
+  *Needs:* CH3.4. *Machines:* locust.
+- [ ] **CH7.2c Helmholtz P2P on the device.** P2P on the device by default in CH7.2a's operator, dipole sources
+  included (the host P2P by `host_fallback`); the near views, leaf coordinates and k̂ per level uploaded at build.
+  *Done when:* the device FMM against the host FMM of the same settings within relative L2 10⁻¹² (φ and ∇φ) and
+  its errors against the direct sum within 0.1 % of the host's (docs/phase4/README.md's measures), on real k,
+  complex k and Yukawa, charges and dipoles, at 1 and 2 ranks, on the CPU runtime (CI) and CUDA; the kernels' compile time on the first
+  device run stated per backend. *Needs:* CH7.2a, CH7.2b. *Machines:* locust.
 - [ ] **CH7.3 Device leaf operators.** P2M, L2P, M2P, P2L with radial recursions. *Done
-  when:* against the host operators within error; f64, on CH7.2's skeleton (the plan to H9.G, 2026-12-12). *Needs:* CH3.1, CH7.2. *Machines:* locust.
+  when:* against the host operators within error; f64, on CH7.2's skeleton (the plan to H9.G, 2026-12-12). Also (CH7.2a's plan, 2026-12-13): the skeleton keeps the multipoles and locals in the evaluator's host stores; P2M and P2L on the device are the first kinds that write them there, so this task mirrors the exchanges of several ranks (Laplace's Phase 5 T8) or refuses a device on several ranks, decided at its plan. *Needs:* CH3.1, CH7.2. *Machines:* locust.
 - [ ] **CH7.4 Diagonal M2L and the transforms on the device.** cubek-fft where D10 adopted it,
   else the transform as a GEMM. *Done when:* as CH4.2 on the device; device locals against
   the host's within error. D10 (signed off 2026-12-12): the transform as a GEMM. Also (CH0.5, report §3, §6):

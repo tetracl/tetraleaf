@@ -58,6 +58,8 @@
 mod batched;
 pub mod degree;
 pub mod densities;
+#[cfg(feature = "gpu")]
+pub mod device;
 pub mod fmm;
 mod near;
 mod node_signatures;
