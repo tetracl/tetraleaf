@@ -2640,7 +2640,7 @@ fn rank_memory<C: CommunicatorCollectives>(
     comm: &C,
     fmm: &HelmholtzFmm<'_, f64, C>,
 ) -> Vec<RankMemory> {
-    const FIELDS: usize = 15;
+    const FIELDS: usize = 17;
     let levels = fmm.level_memory();
     let traffic = fmm.exchange_traffic();
     let received = |all: &[tetraleaf_exec::fmm::Traffic], l: usize| {
@@ -2664,6 +2664,8 @@ fn rank_memory<C: CommunicatorCollectives>(
             m.ghosts as u64,
             traffic.multipoles.get(l).map_or(0, |t| t.messages_sent) as u64,
             traffic.multipoles.get(l).map_or(0, |t| t.messages_received) as u64,
+            m.local_boxes as u64,
+            m.window_ghosts as u64,
         ]);
     }
     let size = comm.size() as usize;
@@ -2688,6 +2690,8 @@ fn rank_memory<C: CommunicatorCollectives>(
                         top_written: f[8] as usize,
                         signature_values: (f[9] != u64::MAX).then_some(f[9] as usize),
                         ghosts: f[12] as usize,
+                        local_boxes: f[15] as usize,
+                        window_ghosts: f[16] as usize,
                     })
                     .collect(),
                 received: fields

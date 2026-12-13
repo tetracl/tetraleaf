@@ -217,6 +217,9 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
         }
         buffer.counts.level_calls[level] += 1;
         let (sources, offsets) = (pairs.sources(), pairs.groups());
+        // The window of the level's locals (Helmholtz CH8.1d): chunk k is box base + k; every
+        // row with a pair lies in it.
+        let base = locals.first();
         let locals = locals.as_mut_slice();
         let mut lo = 0;
         while lo < npairs {
@@ -258,7 +261,7 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
             let last = row_offsets.partition_point(|&r| (r as usize) < hi);
             let slots = &buffer.values[..n * size];
             self.execution.chunks(
-                &mut locals[first * size..last * size],
+                &mut locals[(first - base) * size..(last - base) * size],
                 size,
                 |i, local, _| {
                     let t = first + i;

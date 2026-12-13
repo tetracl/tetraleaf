@@ -41,6 +41,53 @@ fn level_chunks_lie_at_box_index_times_size() {
 }
 
 #[test]
+fn windowed_levels_hold_their_window_only() {
+    // Level 0: box 0 alone; level 1: boxes 2..6 of 8; level 2: none (an empty window at 9).
+    let windows = [0..1, 2..6, 9..9];
+    let sizes = [3, 2, 4];
+    let mut buffers = LevelBuffers::<u64>::windowed(&windows, &sizes);
+    assert_eq!(buffers.offsets(), [0, 3, 11, 11]);
+    for (level, window) in windows.iter().enumerate() {
+        assert_eq!(buffers.first(level), window.start);
+        assert_eq!(buffers.len(level), window.len());
+        assert_eq!(buffers.boxes(level), window.clone());
+        let slice = buffers.level(level);
+        assert_eq!((slice.first(), slice.len()), (window.start, window.len()));
+        assert_eq!(slice.boxes(), window.clone());
+    }
+    // chunk(t) takes the box index: box 2 is the window's first chunk, box 5 its last.
+    let mut level = buffers.level_mut(1);
+    level.chunk_mut(2).copy_from_slice(&[20, 21]);
+    level.chunk_mut(5).copy_from_slice(&[50, 51]);
+    assert_eq!(level.chunk(5), [50, 51]);
+    assert_eq!(level.as_slice(), [20, 21, 0, 0, 0, 0, 50, 51]);
+    assert_eq!(buffers.chunk(1, 2), [20, 21]);
+    buffers.chunk_mut(0, 0)[2] = 7;
+    // L2L across two windows: the child level from box 2, the parent level from box 0.
+    let (mut children, parents) = buffers.child_parent_mut(0);
+    assert_eq!((children.first(), parents.first()), (2, 0));
+    children.chunk_mut(3)[1] = parents.chunk(0)[2];
+    assert_eq!(buffers.chunk(1, 3), [0, 7]);
+    let (parents, children) = buffers.parent_child_mut(0);
+    assert_eq!((parents.first(), children.first()), (0, 2));
+    assert_eq!(children.chunk(3), [0, 7]);
+    buffers.clear();
+    assert!(buffers.as_slice().iter().all(|&v| v == 0));
+    // The full layout is the window from box 0.
+    let full = LevelBuffers::<u64>::new(&[1, 8], &[3, 2]);
+    assert_eq!(full, LevelBuffers::windowed(&[0..1, 0..8], &[3, 2]));
+    assert_eq!((full.first(1), full.level(1).first()), (0, 0));
+}
+
+#[test]
+#[should_panic]
+fn a_box_before_the_window_has_no_chunk() {
+    let window = 3..5;
+    let buffers = LevelBuffers::<u64>::windowed(std::slice::from_ref(&window), &[2]);
+    let _ = buffers.level(0).chunk(2);
+}
+
+#[test]
 fn levels_are_independent() {
     let mut buffers = LevelBuffers::<f64>::new(&[1, 8, 64], &[3, 3, 5]);
     buffers.level_mut(1).as_mut_slice().fill(1.0);

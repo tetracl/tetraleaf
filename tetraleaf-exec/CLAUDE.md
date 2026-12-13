@@ -247,6 +247,9 @@ module docs `helmholtz::operator` unless named):
   node, `exchange_traffic` one function with `Fmm`'s): `helmholtz::fmm`, "Build"; `check_routing`.
 - The replicated top's byte cap (CH8.1b; `HelmholtzFmmBuilder::top_bytes`, `TopBytes`, default 1 GiB per node over
   `ranks_per_node`; `HelmholtzFmm::top_cap`, `top_threshold`; only routes change, never a bit): `check_top_cap`.
+- The local store's windows (CH8.1d; `tetraleaf-plan`'s `Plan::local_window`: no ghost holds a local): code that walks a
+  level's locals by position takes the slice's `first()` (`driver::Execution::boxes`, `blocks`, `parents` do);
+  `LevelMemory::local_boxes`, `window_ghosts`, `HelmholtzFmm::local_window`; `Fmm::expansions` keeps every box: `check_level_memory`.
 - Dense, Classes, Batched (CH3.2a–c): "M2L"; `tests/helmholtz/dense.rs`, `check_tables`.
 - Auto, its crossover and sparse-level term (CH3.2d, CH4.0): "M2L"; `check_auto`, `check_batched_term`.
 - Exponential M2L, chunks, timings, reach, split, Auto's waves, raised degrees (CH6.1d, CH6.1e,

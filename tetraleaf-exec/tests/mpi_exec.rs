@@ -1024,7 +1024,7 @@ fn evaluate_shadow(
     }
     let counts = shadow::counts(evaluator.source_store());
     let shadow = evaluator.operator_mut();
-    shadow.attach(index, &counts, &target_counts);
+    shadow.attach(plan, &counts, &target_counts);
     shadow.load_points(&points, &target_points);
     shadow.begin_evaluation(&leaf_charges);
     if overlapped {

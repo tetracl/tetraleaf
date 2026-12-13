@@ -298,6 +298,16 @@ fn oracle_of(
         .collect()
 }
 
+/// The local of box `i` of `level`, or zeros if the box lies outside the level's local window
+/// (Helmholtz CH8.1d).
+fn local_or_zero(locals: &LevelBuffers<u32>, level: usize, i: usize) -> Vec<u32> {
+    if locals.boxes(level).contains(&i) {
+        locals.chunk(level, i).to_vec()
+    } else {
+        vec![0; locals.size(level)]
+    }
+}
+
 /// The rows of a grouped view as sorted (target, source, group) triples, checking that
 /// every row is strictly ascending in its group.
 fn grouped_rows<G: Copy + Into<usize>>(view: &GroupedCsr<G>) -> Vec<(u32, u32, usize)> {
@@ -1794,7 +1804,13 @@ fn check_against_one_rank<C: CommunicatorCollectives>(
             } else if multipoles.chunk(level, i).iter().any(|&v| v != 0) {
                 defect(format!("multipole of {key} ({kind:?}) written"));
             }
-            if !kind.is_ghost() && locals.chunk(level, i) != one_locals.chunk(one_level, j as usize)
+            // The local window (Helmholtz CH8.1d) holds no ghost; a box outside it has no
+            // local, read as zero, as is a box without rows on one rank.
+            if kind.is_ghost() && locals.boxes(level).contains(&i) {
+                defect(format!("{key} ({kind:?}) in the local window"));
+            } else if !kind.is_ghost()
+                && local_or_zero(&locals, level, i)
+                    != local_or_zero(&one_locals, one_level, j as usize)
             {
                 defect(format!("local of {key} ({kind:?})"));
             }
@@ -1967,9 +1983,14 @@ impl FmmOperator for Recorder<'_> {
     }
 
     fn m2l(&mut self, b: M2l<'_, u32>) {
-        assert_eq!(b.locals.len(), b.index.len(b.level));
+        // The locals of the level's window (Helmholtz CH8.1d) hold every target.
+        assert!(b.locals.boxes().end <= b.index.len(b.level));
         assert_eq!(b.multipoles.len(), b.index.len(b.level));
         for (t, s, d) in self.grouped(b.pairs) {
+            assert!(
+                b.locals.boxes().contains(&(t as usize)),
+                "M2L target in the window"
+            );
             let (target, source) = (self.key(b.level, t), self.key(b.level, s));
             let (_, ti) = morton::decode(target);
             let (_, si) = morton::decode(source);
@@ -1981,9 +2002,10 @@ impl FmmOperator for Recorder<'_> {
     }
 
     fn p2l(&mut self, b: P2l<'_, u32>) {
-        assert_eq!(b.locals.len(), b.index.len(b.level));
+        assert!(b.locals.boxes().end <= b.index.len(b.level));
         for t in 0..b.x.nrows() {
             for &j in b.x.row(t) {
+                assert!(b.locals.boxes().contains(&t), "P2L target in the window");
                 let pair = ("p2l", self.key(b.level, t as u32), self.leaf(j));
                 self.pairs.push(pair);
             }
@@ -1992,13 +2014,21 @@ impl FmmOperator for Recorder<'_> {
     }
 
     fn l2l(&mut self, b: L2l<'_, u32>) {
-        assert_eq!(b.locals.len(), b.index.len(b.level));
-        assert_eq!(b.parent_locals.len(), b.index.len(b.level - 1));
+        assert!(b.locals.boxes().end <= b.index.len(b.level));
+        assert!(b.parent_locals.boxes().end <= b.index.len(b.level - 1));
         let triples = self.grouped(b.parents);
         for t in 0..b.parents.nrows() {
             assert!(b.parents.row(t).0.len() <= 1, "one parent per child");
         }
         for (t, p, o) in triples {
+            assert!(
+                b.locals.boxes().contains(&(t as usize)),
+                "L2L child in the window"
+            );
+            assert!(
+                b.parent_locals.boxes().contains(&(p as usize)),
+                "L2L parent in the parent level's window"
+            );
             let (child, parent) = (self.key(b.level, t), self.key(b.level - 1, p));
             assert_eq!(morton::parent(child), Some(parent));
             assert_eq!(morton::child_index(child), o);
@@ -2013,6 +2043,10 @@ impl FmmOperator for Recorder<'_> {
         assert_eq!(b.boxes.nrows(), b.leaves.len());
         for r in 0..b.boxes.nrows() {
             for &i in b.boxes.row(r) {
+                assert!(
+                    b.locals.boxes().contains(&(i as usize)),
+                    "L2P box in the window"
+                );
                 let pair = (
                     "l2p",
                     self.leaf((b.leaves.start + r) as u32),
@@ -3786,6 +3820,9 @@ fn distributed_tree_regressions() {
     // ranks (Phase 5S T8s).
     let mut tree_forwarded = 0usize;
     let mut top_left_out = 0usize;
+    // The held boxes outside the local windows and the ghosts, over every scenario, on this
+    // rank (Helmholtz CH8.1d).
+    let mut outside_windows = [0usize; 2];
     // The near rule's W and X pairs kept and converted, and the converted ghost leaves,
     // over every scenario, summed over the ranks (Phase 6 T12).
     let mut near_totals = [0usize; 5];
@@ -3893,6 +3930,13 @@ fn distributed_tree_regressions() {
             .collect();
         let (reduction, reduced) = check_reduction(name, &octree, &held, &plan, &sizes, None);
         let reduced = reduced.total(&comm);
+        for level in 0..plan.nlevels() {
+            let index = plan.index();
+            outside_windows[0] += index.len(level) - plan.local_window(level).len();
+            outside_windows[1] += (0..index.len(level))
+                .filter(|&i| index.kind(level, i).is_ghost())
+                .count();
+        }
         let (top, top_size) = check_top(
             name,
             &octree,
@@ -4079,6 +4123,29 @@ fn distributed_tree_regressions() {
             "narrow forwarding tree on {} ranks: {tree_forwarded} chunks forwarded",
             comm.size()
         );
+    }
+    // The local windows (Helmholtz CH8.1d): no ghost holds a local, so every rank leaves at
+    // least its ghosts out of its windows; on several ranks there are ghosts.
+    let mut windows = [0usize; 2];
+    comm.all_reduce_into(
+        &outside_windows[..],
+        &mut windows[..],
+        SystemOperation::sum(),
+    );
+    if rank == 0 {
+        println!(
+            "local windows on {} ranks: {} held boxes outside them, {} ghosts",
+            comm.size(),
+            windows[0],
+            windows[1]
+        );
+    }
+    let short = u64::from(outside_windows[0] < outside_windows[1]);
+    let mut any_short = 0u64;
+    comm.all_reduce_into(&short, &mut any_short, SystemOperation::max());
+    assert_eq!(any_short, 0, "a rank holds a ghost's local");
+    if comm.size() > 1 {
+        assert!(windows[1] > 0, "no ghost on several ranks");
     }
     // The byte cap (Helmholtz CH8.1b): from 4 ranks R holds boxes in some scenario, and half
     // its bytes leave some of them out.

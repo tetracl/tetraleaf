@@ -8049,3 +8049,35 @@ request, using this template:
   the host path does not use CubeCL. Metal's times unmeasured (no timed run on the M6).
 - Follow-ups: CHA.19 (remove the CubeCL CPU runtime; numbered at the merge, `main`'s CHA.18 being CH8.1b's), CH7.2's
   note (H7 kernels get GPU layouts only), CHA.17 (dps31, merged as #342).
+
+## 2026-12-13: CH8.1d The local store without the ghosts' locals
+- Done: `tetraleaf-plan`: `Plan::local_window` (per level the smallest range of box indices holding every box whose local
+  a view writes or reads, from the rows), `LevelBuffers::windowed`, `first`, `boxes`; `LevelSlice`/`LevelSliceMut` carry
+  the window's start (`chunk(t)` by box index); the evaluator's locals windowed, every view, list and event unchanged.
+  `tetraleaf-exec`: the host drivers (`Execution::boxes`, `blocks`, `parents`) hand absolute box indices; Laplace's
+  plane-wave M2L and Helmholtz's Rotation by pairs, plane-wave and diagonal M2L take the window's start;
+  `Fmm::expansions` keeps every box (the host scatters); the device path unchanged; `LevelMemory::local_boxes`,
+  `window_ghosts`, `HelmholtzFmm::local_window`. The harness's columns "locals saved MiB max", "window ghosts max";
+  `tools/helmholtz/ch8-1d-tables.py`. Record `docs/helmholtz/tasks/CH8.1d.md`; report
+  `tetraleaf-validate/results/helmholtz-ch8-1d.md`.
+- Tests: the windowed store's unit tests; `evaluator_tests` against the windows; `mpi_regressions` (every row's local in
+  its window, no ghost inside one, every local the one-rank run's with a box outside its window read as zero, the boxes
+  outside the windows at least the ghosts); `check_level_memory` (`helmholtz_fmm`) and `helmholtz_accuracy`'s level
+  memory (the locals the window's, no window ghost).
+- Checks: the M6: fmt, Clippy and docs of the three crates; `mpi_regressions` at 1–8; at opt-level 1 `mpi_exec`,
+  `mpi_threading`, `invariance`, `helmholtz_fmm` at 1, 2, 4, the other Helmholtz executables at 2, 4,
+  `helmholtz_accuracy` at 1; `device_ranks` at 2 ranks on the CPU runtime and Metal. Kathleen at opt-level 1:
+  `check.sbatch root strict` 691283 passed; the MPI list at 1, 2, 4, 8, 80 691284 passed but `helmholtz_m2l` at 8 and 80
+  (CHA.18, as on `main`). Runs: Kathleen 691279 (2 × 40), 691278 (4 × 40); D9 on locust and Kathleen (691277, 691296,
+  691297). Self-review by a subagent: nothing blocking; its should-fix and nits taken (the harness's columns appended,
+  the tables' checks, debug assertions, docs).
+- Findings: every checksum CH8.1a's at 80 and 160 ranks; no ghost inside a window anywhere (at 2 and 4 ranks of the
+  tests the boxes outside the windows are exactly the ghosts); stores per rank −42 to −47 %, node peak Pss −1.7 to
+  −6.3 GB, 0.99–1.00 of the stores removed. D9: locust within noise but f32 p = 6 Classes (+1.9 %, repeated +2.8 %),
+  equal with aligned loops (+0.4 %): code placement; Kathleen: four rows beyond the spread in 691277 (f64 p = 6 Classes +8.6 %, f64 Batched +6.0 %, f32 Rotation +4.4 %, f64 Dense timed +4.8 %; f64 Rotation −8.7 %), three again in the repeat 691297, every row within noise with the loops aligned (691296): code placement (question 1).
+- Decisions: the plan's questions 1–4 as recommended (the user, 2026-12-13); the PR's question 1 (D9's rows of code
+  placement), the user, 2026-12-13: "Accept as placement (Recommended)".
+- Laplace: `tetraleaf-plan`'s store and evaluator and `tetraleaf-exec`'s host drivers and plane-wave M2L changed (an
+  offset per box and per chunk; on one rank every window is its level). Bits: the MPI list at 1–80 ranks (Kathleen),
+  `device_ranks` (CPU runtime, Metal). D9 above. Laplace on several ranks holds no ghost's local either (not measured).
+- Follow-ups: CHA.18 next (the Kathleen lane), then CH8.2.

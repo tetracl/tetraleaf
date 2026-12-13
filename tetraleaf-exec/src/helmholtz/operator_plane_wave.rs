@@ -393,12 +393,13 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
         buffer.reserve(boxes, capacity, box_waves);
         buffer.counts.level_calls += 1;
         let mut locals = locals;
-        let size = locals.size();
+        // The window of the level's locals (Helmholtz CH8.1d): chunk k is box window.start + k;
+        // `start` and `end` are box indices.
+        let (size, window) = (locals.size(), locals.boxes());
         let locals = locals.as_mut_slice();
-        let targets = locals.len() / size;
-        let mut start = 0;
-        while start < targets {
-            let (end, count) = buffer.chunk(&call, start, targets, capacity);
+        let mut start = window.start;
+        while start < window.end {
+            let (end, count) = buffer.chunk(&call, start, window.end, capacity);
             if count == 0 {
                 start = end;
                 continue;
@@ -419,7 +420,7 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
             buffer.counts.chunks += 1;
             buffer.counts.waves += 3 * m * count;
             buffer.counts.by_child += usize::from(by_child);
-            let chunk = &mut locals[start * size..end * size];
+            let chunk = &mut locals[(start - window.start) * size..(end - window.start) * size];
             for v in 0..m {
                 for frame in 0..3 {
                     let sources = &buffer.sources[..count];
@@ -450,8 +451,11 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
                             plane.parts.busy += busy.elapsed();
                         });
                     } else {
-                        self.execution
-                            .parents(chunk, size, starts, |range, chunks, scratch| {
+                        self.execution.parents(
+                            chunk,
+                            (size, 0),
+                            starts,
+                            |range, chunks, scratch| {
                                 let plane = scratch
                                     .plane
                                     .as_mut()
@@ -466,7 +470,8 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
                                     plane,
                                 );
                                 plane.parts.busy += busy.elapsed();
-                            });
+                            },
+                        );
                     }
                     self.plane_wave_times[level].parents += clock.elapsed();
                 }

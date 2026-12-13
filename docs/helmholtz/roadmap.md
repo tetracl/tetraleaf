@@ -7,18 +7,18 @@ Progress is logged in `docs/helmholtz/progress.md`; each task's plan is
 `docs/helmholtz/tasks/<ID>.md`; each milestone's gate report is
 `docs/helmholtz/gates/<milestone>.md`.
 
-Status (2026-12-12, the plan to H9.G): **H1, H2, H3, H4, H5 and H6 closed** (`docs/helmholtz/gates/H1.md`,
+Status (2026-12-13, the plan to H9.G): **H1, H2, H3, H4, H5 and H6 closed** (`docs/helmholtz/gates/H1.md`,
 2026-11-19; `gates/H2.md`, 2026-12-04; `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H5.md`,
 2026-12-08, review `docs/reviews/2026-12-08-H5.md`; `gates/H6.md`, 2026-11-12). HR, H0, H7, H8 and H9 are open and run
 in three lanes from 2026-12-12, to close by 2026-12-18 ("The plan to H9.G" below; the user, 2026-12-12: "All decisions
-as recommended, apart from the M6 timed run"). Kathleen lane (item 21): CH8.0 (a–d), CHA.7b–e2, CH8.1a and CH8.1b (the
-byte cap, 1 GiB per node) done; next CH8.1d, CHA.18 (added at CH8.1b), CH8.2, one gate run for HR, H0 and H8, then CH9.1b. locust lane (item 22): CH7.5f, CH0.5, CH7.2 (with
+as recommended, apart from the M6 timed run"). Kathleen lane (item 21): CH8.0 (a–d), CHA.7b–e2, CH8.1a, CH8.1b (the
+byte cap, 1 GiB per node) and CH8.1d (no ghost holds a local) done; next CHA.18 (added at CH8.1b), CH8.2, one gate run for HR, H0 and H8, then CH9.1b. locust lane (item 22): CH7.5f done; next CH0.5, CH7.2 (with
 the device operator's skeleton), CH7.3, CH7.1, CH7.4, CH7.5d, CH7.5e, CH7.6, H7.G. Mac lane (item 23): CH9.0a, CH0.8b and
 CH9.0b done; next CH9.1a, CH9.1c, H9.G. No timed run on the M6. CHR.3 and CH8.1c closed unrun (into CH4.6b and CH8.2); D10 signed
 off (the transform as a GEMM); the Helmholtz device path f64 only at H7's close (D3; CH7.7 off the list). CHA.7d4 and
 CHA.7d5 off the list.
 Eight H4 tasks stay open off the list, and so do CH4.9c, CH8.3, CH8.4, CH6.1i, CH2.3e, CH2.3g, CH2.3h, CH2.1d3d and CH2.1d3c3. The project was renamed tetraleaf on 2026-11-21. Of H0, CH0.4, CH0.6 and CH0.9
-are done, of H7, CH7.5a–c, and of H8, CH8.0 (CH8.0a–d), CH8.1a and CH8.1b, and of H9, CH9.0a. The history of this line until H6.G is in
+are done, of H7, CH7.5a–c and CH7.5f, and of H8, CH8.0 (CH8.0a–d), CH8.1a, CH8.1b and CH8.1d, and of H9, CH9.0a and CH9.0b. The history of this line until H6.G is in
 `progress.md` and in this file's history (`git show 4b5b37f:docs/helmholtz/roadmap.md`); until H1.G
 in `git show 8475009:docs/helmholtz/roadmap.md`; until the H4 gate in `git show
 4d28d41:docs/helmholtz/roadmap.md`; until its second run in `git show 03bc2bd:docs/helmholtz/roadmap.md`;
@@ -1317,14 +1317,12 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
 - [x] **CH8.1c The cut's weights with the top tree.** Closed unrun on 2026-12-12 by the plan to H9.G (the user: "The
   proposal looks good"): its *Done when* is an Also of CH8.2, whose `work_cut` off and on runs decide whether the
   weights matter.
-- [ ] **CH8.1d The local store without the ghosts' locals.** Added at CH8.1a (its question 2, signed off 2026-12-12 on
-  #333: "Q1-3 as recommended"), on the priority list before CH8.2. The local store holds a local for every held box,
-  ghosts included, which no level call writes or reads: 206–239 MiB per rank at kD = 1000, about 40–50 % of the stores
-  (CH8.1a's report §4). *Done when:* `tetraleaf-plan`'s evaluator holds locals for the boxes with rows only (no ghost),
-  Laplace's outputs bit for bit and its benchmarks within D9's spread (constraint 1), the device path's layouts and the
-  host-data events kept; every Helmholtz output the one-rank FMM's bits at 1–4 ranks (CI) and 2 × 40 on Kathleen; the
-  stores per rank and node measured on CH8.1a's runs. *Needs:* CH8.1b (CH8.1c closed on 2026-12-12). *Machines:* Kathleen, locust (D9 on both, none on the M6). *Sign-off:* the
-  plan (constraint 1, `tetraleaf-plan`).
+- [x] **CH8.1d The local store without the ghosts' locals.** `Plan::local_window`, `LevelBuffers::windowed`: each
+  rank holds the locals of the boxes with rows only (no ghost, on every run and test), every output bit for bit; Kathleen
+  2 × 40, 4 × 40: stores per rank −42 to −47 %, node Pss −1.7 to −6.3 GB; D9 within noise but rows of code placement
+  (equal with aligned loops, question 1). Report `tetraleaf-validate/results/helmholtz-ch8-1d.md`; record `docs/helmholtz/tasks/CH8.1d.md`. *Sign-off:*
+  the plan, 2026-12-13, questions 1–4 "(Recommended)"; question 1 of the PR, 2026-12-13: "Accept as placement
+  (Recommended)".
 - [ ] **CH8.2 Kathleen scaling at kD of a few hundred.** *Done when:* efficiency and memory
   reported as in Phase 5S, at most 4 nodes per job. *Needs:* CH8.1b, CH8.1d. *Machines:* Kathleen. Also (CHA.7b): the exchanges'
   traffic reported (`HelmholtzFmm::exchange_traffic`), with a harness `--routing` to set the multipole routing. Also

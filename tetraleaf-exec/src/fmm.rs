@@ -456,11 +456,12 @@ use tetraleaf_octree::{Octree, OctreeOptions, PhysicalBox};
 pub use tetraleaf_plan::evaluator::OverlapTimes;
 use tetraleaf_plan::evaluator::{Evaluator, EvaluatorError};
 pub use tetraleaf_plan::exchange::{ExchangeTimes, MultipoleRouting, TREE_FAN_OUT, Traffic};
+use tetraleaf_plan::index::BoxIndex;
 use tetraleaf_plan::near::{LeafCounts, LeafPair, NearRule};
 use tetraleaf_plan::operator::{FmmOperator, FmmSizes};
 use tetraleaf_plan::plan::{Plan, PlanError};
 use tetraleaf_plan::redistribute::RedistributionError;
-use tetraleaf_plan::store::LeafStore;
+use tetraleaf_plan::store::{LeafStore, LevelBuffers};
 use tetraleaf_tables::cache::{Stored, TableKind};
 use tetraleaf_tables::{CacheOutcome, TableCache};
 use thiserror::Error;
@@ -4306,7 +4307,9 @@ where
     /// vectors, the vectors one after the other), for tests and reports: copies of the
     /// evaluator's stores on the host path; with a device backend, downloaded from the
     /// device (two downloads, counted toward the evaluation's device counters until the
-    /// next evaluation). The values are unscaled (CONVENTIONS §3.7).
+    /// next evaluation). The values are unscaled (CONVENTIONS §3.7). Every held box has a
+    /// local in the returned layout; the host evaluator holds those of its local windows only
+    /// (Helmholtz CH8.1d), and the boxes outside them, ghosts, are zero, as on the device.
     ///
     /// # Errors
     ///
@@ -4315,7 +4318,7 @@ where
         match &mut self.evaluator.operator_mut().inner {
             Engine::Host(_) => Ok((
                 self.evaluator.multipoles().as_slice().to_vec(),
-                self.evaluator.locals().as_slice().to_vec(),
+                full_locals(self.evaluator.locals(), self.evaluator.plan().index()),
             )),
             #[cfg(feature = "gpu")]
             Engine::Device(driver) => driver
@@ -4596,6 +4599,23 @@ fn timed_value<R>(f: impl FnOnce() -> R, time: &mut Duration) -> R {
     let value = f();
     *time = start.elapsed();
     value
+}
+
+/// The locals of `locals` (the evaluator's local windows) in the layout of every box of
+/// `index`, the boxes outside the windows zero ([`Fmm::expansions`]; Helmholtz CH8.1d).
+fn full_locals<T: Copy + Default>(locals: &LevelBuffers<T>, index: &BoxIndex) -> Vec<T> {
+    let lens: Vec<usize> = (0..index.nlevels()).map(|level| index.len(level)).collect();
+    let sizes: Vec<usize> = (0..locals.nlevels())
+        .map(|level| locals.size(level))
+        .collect();
+    let mut full = LevelBuffers::new(&lens, &sizes);
+    for level in 0..locals.nlevels() {
+        for i in locals.boxes(level) {
+            full.chunk_mut(level, i)
+                .copy_from_slice(locals.chunk(level, i));
+        }
+    }
+    full.as_slice().to_vec()
 }
 
 #[cfg(test)]
