@@ -144,8 +144,43 @@ crates touched); `tetraleaf-plan`'s `mpi_regressions` at 2, 4, 8 ranks under a t
   measured in the rest column. Risk: the assignment balances per level by the model; where the model misses (NEON,
   CHA.7d3's 13–17 %) the gain shrinks.
 
+## CH8.6a: what was built
+`tetraleaf-plan`: `global` (`GlobalBox`, `GlobalLocals`, `FIRST_ASSIGNED_LEVEL`, the crate-private `assign` and its four
+unit tests), `PlanRules::global_locals`, `Plan::{assigns_global_locals, global_assignee, global_assignees,
+global_local_levels}`, `PlanError::{GlobalWeights, GlobalGather}`, `exchange::LocalExchange`, the evaluator's `downward`
+with the copies and `Evaluator::local_exchange`, `HostData::{SendGlobalLocals, ReceivedGlobalLocals}`;
+`tests/mpi_regressions.rs`' `check_global_locals` (every scenario, the cube and the Plummer sphere). `tetraleaf-exec`:
+the new events' arms only (`kinds.rs`, `device.rs` unreachable, `tests/shadow/` mirrored) and `global_locals: None` in
+`helmholtz/fmm/build.rs`; the merged CH7.2a Helmholtz device operator ignores the events by its wildcard, right while its
+expansions stay in the host stores (CH7.3 decides the exchanges on the device: an Also there if CH8.6b makes the rule a
+default).
+
+Checks on the M6 (correctness): fmt; Clippy of `tetraleaf-plan` and `tetraleaf-exec` all targets (default; exec also
+`cpu,metal`), `cargo check -p tetraleaf-exec --features cuda`; `cargo doc -p tetraleaf-plan` with `-D warnings`;
+`tetraleaf-plan`'s 72 unit tests; `mpi_regressions` (debug) at 1, 2, 4 and 8 ranks: 0, 2, 10 and 26 shared ancestors
+left to another rank, 0, 2, 10 and 19 locals copied, every value bit for bit one rank's (5.1, 8.3, 11.7, 30.3 s).
+
+## Deviations (CH8.6a)
+- The overlapped path's refusal is a panic on every rank before any communication (`refuse_assigned_locals`), not an
+  `EvaluatorError`: `evaluate_overlapped` returns `()`, and the rule is the same on every rank, so no rank is stranded.
+  Its docs say so under "# Panics".
+- `Data::downward` (the downward pass without the copies) is test-only now; the evaluator's `downward` runs the levels
+  itself.
+- The plan said "the option agreed in the existing all-reduce": the rule is a precondition instead (every rank passes it,
+  or none; `PlanRules::global_locals`' docs), so that Laplace's `Plan::new` keeps its two all-reduces unchanged.
+- `with_rules` builds the plan twice under the rule (the offers read the first build's rows; the second leaves the boxes
+  of other assignees out), unless no box is left to another rank.
+
 ## Pending runs
-None yet.
+Branch at 487725ce (with `origin/main` 2e03dc1d merged), `main` side 2e03dc1d:
+- Kathleen 691566 (`run.sbatch`, singlenode, slow nodes excluded): D9, `tools/helmholtz/cha-7c-d9.sh`, out
+  `runs/ch8-6a/d9-kathleen`.
+- Kathleen 691567: `check.sbatch root strict` (`/verify`'s workspace checks).
+- Kathleen 691568: `mpi.sbatch 1 2 4 8` (the MPI list at opt-level 1: `mpi_regressions`, `mpi_exec`, `invariance`, the
+  Helmholtz executables).
+- Kathleen 691569: the ignored `multi_rank` (Laplace's C5.1 host gate) at 2, 4 and 8 ranks in release.
+- locust: D9 by `runs/ch8-6a-d9-locust.sh` (both sides built, then gated: 1-minute load below 2.5 and no build process of
+  any user; a load sampler beside the outputs), out `runs/ch8-6a/d9-locust`.
 
 ## Open questions
 None open. Signed off at the plan, 2026-12-13 (the user, in the session):
