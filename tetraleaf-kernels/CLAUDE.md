@@ -374,10 +374,12 @@ runs in `tetraleaf-exec` and CH7.5c measures).
 ## CUDA (Phase 4S)
 Measured on locust's H100 (GH200) on 2026-10-06 (Phase 4S T2; docs/design/device-path.md
 §18.1 has the facts with their sources).
-- Running the suite: on the M3 Max, outside the sandbox, `tools/gh200/sync.sh`, then
+- Running the suite: on the development Mac, outside the sandbox, `tools/gh200/sync.sh`, then
   `tools/gh200/remote.sh 'cargo test -p tetraleaf-kernels --release --features cpu,cuda --
   --ignored --show-output'` (the CUDA tests and the ignored CPU ones); without
-  `--ignored`, the CPU runtime's tests on Grace. `cpu` and `cuda` combine in one build.
+  `--ignored`, the CPU runtime's tests on Grace. For correctness checks only (never timings),
+  the same commands also run on dps31's RTX A4000 and x86 Threadripper via `tools/dps31/sync.sh`
+  and `tools/dps31/remote.sh` (Helmholtz CHA.17). `cpu` and `cuda` combine in one build.
   Clippy: `--features cpu,cuda`. CUDA tests are `#[ignore = "CUDA: run by hand on
   locust"]` and are registered with `tests_on!(cuda: …)`: Metal's list plus every f64
   test and the property tests, 56 tests (58 from Phase 4S T9, with the output gather in
