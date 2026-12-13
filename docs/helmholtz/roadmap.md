@@ -1347,7 +1347,23 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   on W1 at kD = 500 and 1000 and W3 at kD = 500, 4 × 40 on Kathleen, the busiest rank's `Global` rows reduced (their V rows
   shared out among the sharing ranks with a fixed-order reduction, or the ranks' `Global` rows as fixed loads in the
   repartition, a change to `tetraleaf-octree`, Laplace's path), every output bit for bit, the strong efficiency against
-  CH8.2's; or the reason none pays. *Needs:* CH8.2.
+  CH8.2's; or the reason none pays. *Needs:* CH8.2. Split on 2026-12-13 into CH8.6a–b (the plan, the user:
+  "One rank per box (Recommended)", "CH8.6a / CH8.6b (Recommended)", "As in the plan (Recommended)"; record
+  `docs/helmholtz/tasks/CH8.6.md`): each `Global` box of level ≥ 2 computed by one of its sharers, exact copies down.
+  - [ ] **CH8.6a The assigned `Global` locals in `tetraleaf-plan`.** An opt-in plan rule (`PlanRules::global_locals`, the
+    operator's weight per box): each `Global` box of level ≥ 2 gets its L2L, V and X rows on one sharer, by a fixed
+    greedy agreed on every rank; a per-level downward exchange copies its local to the sharers that read it; the
+    evaluator's events; `evaluate_overlapped` refuses the rule. *Done when:* `mpi_regressions` with the rule at 2, 4, 8
+    ranks bit for bit against one rank, every `Global` pair issued once over the ranks; Laplace's plan, events and outputs
+    bit for bit with the rule off; D9 on locust and Kathleen. *Needs:* CH8.2.
+  - [ ] **CH8.6b The Helmholtz FMM on the assigned locals.** The builder setting, the weights from the cost model, the
+    harness; Kathleen 1, 2, 4 nodes against CH8.2's, the default by the plan's reading. *Done when:* CH8.6's *Done when*.
+    *Needs:* CH8.6a.
+- [ ] **CH8.6c The assigned `Global` locals in the overlapped far field.** Added at CH8.6's plan (question 4, the user,
+  2026-12-13: "ok. as recommended by you"), off the priority list and not in H8.G's *Needs*. CH8.6a refuses
+  `evaluate_overlapped` under the rule (no caller: the Helmholtz FMM has no overlapped path, Laplace never sets it).
+  *Done when:* `far_field` posts each level's copies after its calls and waits before the next level's L2L, the events in
+  order, the overlapped recorder and the shadow check passing, bit for bit with the blocking path. *Needs:* CH8.6a.
 - [ ] **CH8.3 The translations above level 2.** Added at CH8.0c3 (its report §5), off the priority list and not in
   H8.G's *Needs*. At kD = 1000 on W1 the defaults hold 151 MB a rank on level 1: the octant y-blocks of degree
   max(q₁, p₂) = 241 for the M2M from level 2 into level 1 (degree 0, no V list) and the L2L back. *Done when:* the
@@ -1367,7 +1383,7 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   10⁶ points and kD = 500. *Done when:* the waves buffer and the waves tables sized and built only for the levels that keep
   V pairs after the near rules, the outputs bit for bit, and the node's Pss on W1 at kD = 1000, 10⁻⁸ measured before and
   after (or the reason the pages were never resident). *Needs:* none.
-- [ ] **H8.G Gate.** `/milestone-gate H8`. *Needs:* every task above but CH8.3, CH8.4 and CH8.5. One gate run with HR.G and H0.G (the plan to H9.G, decision 10).
+- [ ] **H8.G Gate.** `/milestone-gate H8`. *Needs:* every task above but CH8.3, CH8.4, CH8.5 and CH8.6c. One gate run with HR.G and H0.G (the plan to H9.G, decision 10).
 
 ## H9: The final comparison with FMM3D
 
