@@ -159,7 +159,9 @@ The reading, stated before the runs:
 (filled in step 6)
 
 ## Open questions
-For the plan's sign-off:
+The plan's questions, signed off 2026-12-13 (in this session): "Window per level (Recommended)", "Box index, slice
+offsets (Recommended)", "Keep its layout (Recommended)", "CHA.7c's 13 rows (Recommended)": questions 1–4 below as
+recommended. As asked:
 1. **The layout.** (a) one window per level, the contiguous box range of the boxes with rows (Recommended): ghost-free
    by the contiguous block ranges, every view and index unchanged, the offset held by the slice; (b) a compact local
    numbering (every non-ghost box, a second index per box in the views): the same saving where the windows are clean,
