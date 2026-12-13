@@ -8038,13 +8038,13 @@ request, using this template:
   check; Clippy of exec and kernels on the merge with `main` (0984a9a5). locust: kernels `cpu,cuda --include-ignored`
   (166), Clippy of kernels and exec with `cpu,cuda`, exec `cuda` and `cuda --ignored`, the CPU runtime's `mpi_exec`
   and `device_ranks` at 2 and 4 and its gates on the fixed tree, `cargo clippy --workspace --all-targets` and
-  `cargo test --workspace`, the compile times; D9. CI: every job on c8c14536 and on the head of #337. All pass.
+  `cargo test --workspace`, the compile times; D9. CI: every job on c8c14536 and on #337's final head (merged on green). All pass.
 - Decisions: the version, "=0.11.4 (Recommended)"; the AArch64 bits, "Move; relax CPU-runtime bits"; the compile
   time, "go with option 2, fix ExpandCpuKernel"; CONVENTIONS §3.13, "apply the wording in this PR"; the roadmap
   notes, "yes, add both roadmap notes to the PR"; D9's one row outside, "Adopt 0.11.4 (Recommended)" (all the user,
   2026-12-12/13).
 - Laplace: GPU outputs bit for bit on Metal and CUDA under `Auto`, `Rotation` and `PlaneWave`; D9 on locust's H100
-  (report §7): every device kernel time within 1.2 % of 0.11.0, none slower; 19 of 20 rows within noise, the one
+  (report §7): no device kernel slower on 0.11.4 (M2L within 1.2 %, the other kinds 0–48 % faster); 19 of 20 rows within noise, the one
   outside after its rerun (f64 p = 8 `Dense`'s evaluation in `layout_sweep`) 0.11.4 4.1 % faster in the host's part;
   the host path does not use CubeCL. Metal's times unmeasured (no timed run on the M6).
 - Follow-ups: CHA.19 (remove the CubeCL CPU runtime; numbered at the merge, `main`'s CHA.18 being CH8.1b's), CH7.2's

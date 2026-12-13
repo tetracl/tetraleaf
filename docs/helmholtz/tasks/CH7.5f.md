@@ -108,7 +108,7 @@ root `CLAUDE.md` ("On locust"), the MPI list at 2 and 4 (`run-mpi-tests.sh`).
 ## As built
 As planned, plus what the runs found (report `tetraleaf-validate/results/helmholtz-ch7-5f.md`):
 - The move needed no port; `CUBECL_VERSION` 0.11.4; the spikes' lock also gained `tetraleaf-node`
-  (stale since CH8.0a). GPU outputs bit for bit 0.11.0's (Metal 0 of 14.4 M values, CUDA 0 of 36 M).
+  (stale since CH8.0a; `main` fixed it too at CH0.8b). GPU outputs bit for bit 0.11.0's (Metal 0 of 14.4 M values, CUDA 0 of 36 M).
 - The CPU runtime on AArch64 (cubecl #1833: the host's target machine) splits an explicit `fma`
   where LLVM vectorizes its loop as an in-order reduction: four kernel tests and `mpi_exec`'s three
   vectors failed on the M6 and Grace, x86 (CI) passed. Asked: the user chose "Move; relax CPU-runtime
@@ -126,7 +126,7 @@ As planned, plus what the runs found (report `tetraleaf-validate/results/helmhol
   machine went to CHA.17, its own task (the user, 2026-12-12), started in its own worktree.
 - `cubecl-upstream.md`: a 0.11.4 line per entry, entry 6 new.
 - The bits probe (`tetraleaf-validate/examples/ch7_5f_bits.rs`) not committed, as T1s's.
-- D9 (report §7): every device kernel within 1.2 % of 0.11.0, none slower; one evaluation row
+- D9 (report §7): no device kernel slower (M2L within 1.2 %, the others 0–48 % faster); one evaluation row
   outside after its rerun, 0.11.4 faster in the host's part, adopted. CHA.18 became `main`'s
   (`helmholtz_m2l` above four ranks, CH8.1b) at the merge: the CPU runtime's removal is CHA.19.
 

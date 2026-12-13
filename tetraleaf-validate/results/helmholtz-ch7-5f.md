@@ -25,13 +25,13 @@ its log; the D9 launches are gated on an idle GPU and a quiet CPU (§7).
      (the user: "Move; relax CPU-runtime bits"), CONVENTIONS §3.13 amended (the user: "apply
      the wording in this PR");
   2. one kernel, the CPU layout's P2M/P2L (`ExpandCpuKernel`), compiled about 100× slower
-     (21 → 2,158 s on Grace for the same variants; the kernel suite 197 → 4,979 s). Fixed in
+     (21 s on Grace for its 18 variants, 2,158 s for 15 of them; the kernel suite 197 → 4,979 s). Fixed in
      `tetraleaf-kernels` on the CPU runtime alone (the user: "go with option 2, fix
      ExpandCpuKernel"): 20 s, the suite 190 s.
 - **CubeCL's own notes** (`docs/design/cubecl-upstream.md`): entries 1–4 still present, 5
   changed by cubek #784 (not re-run), and a new entry 6 for (1) and (2).
-- **D9** on locust's H100 (§7): every device kernel time within 1.2 % of 0.11.0, none slower;
-  19 of 20 evaluation and M2L rows within noise. The one outside after its rerun, f64 p = 8
+- **D9** on locust's H100 (§7): no device kernel slower on 0.11.4 (M2L within 1.2 %, the other
+  kinds 0–48 % faster, L2L the most); 19 of 20 evaluation and M2L rows within noise. The one outside after its rerun, f64 p = 8
   `Dense`'s evaluation in `layout_sweep`, is 0.11.4 faster (−4.1 %) in the host's part; adopted
   (the user: "Adopt 0.11.4 (Recommended)").
 
@@ -42,7 +42,7 @@ its log; the D9 launches are gated on an idle GPU and a quiet CPU (§7).
 23.1.0-3 → 23.1.0-4 (cubecl #1866), and three crates added, `cubecl-spirv`, `pliron-spirv` and
 `tracel-rspirv`, in no graph the workspace builds (`cargo tree -i cubecl-spirv` with every
 backend feature and `--target all`: nothing). `spikes/Cargo.lock` the same, and it gains
-`tetraleaf-node`, missing since CH8.0a (a stale lock). No port: every crate compiled unchanged.
+`tetraleaf-node`, missing since CH8.0a (a stale lock; `main` gained it too at CH0.8b, 603de8d1). No port: every crate compiled unchanged.
 `CUBECL_VERSION` follows the pin. `cargo deny --locked check licenses`: ok. The three CubeCL
 spikes (`cubecl-gemm`, `device-arith`, `download-path`): `cargo check --locked --features metal`
 from `spikes/`, ok.
@@ -189,8 +189,10 @@ A A B B A A B; the evaluation's median of 10 per launch, and the M2L kind from t
 | f64 M2L | 14.177 | 14.003 | 0.988 | 0.43 | within |
 
 f64's evaluation is bimodal on both trees (about 54 or 58 ms: A three fast, two slow; B one and
-four). The device kinds' sum is 19.36–19.42 ms on A and 18.80–18.83 on B (M2L, P2P and the load
-each faster on 0.11.4); the spread lives in "other", the stages outside the level calls on the
+four). The device kinds' sum (`sync`) is 19.36–19.42 ms on A and 18.80–18.83 on B at f64, about 13.0
+and 12.47 at f32; by the medians of the five runs no kind is slower on 0.11.4: L2L 48 % faster
+at f32 and 28 % at f64 (0.634 → 0.331, 0.513 → 0.370 ms), the others 0–26 % (the load the
+most), M2L within 1.2 %; the spread lives in "other", the stages outside the level calls on the
 host (31.0–35.5 ms on both).
 
 **`layout_sweep --device cuda --part planewave --dist cube --n 1e6 --repeats 10`** (CH7.5c's
@@ -220,10 +222,12 @@ merge and shift; A B B A per precision; Dense and the default PlaneWave, kind ti
 
 | row | A pairs | B pairs | A | B | B / A | limit | reading |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- |
-| f64 p = 8 Dense evaluation | 54.79, 52.86 | 48.43, 54.80 | 53.824 | 51.612 | 0.959 | 1.94 | **outside** (B faster) |
+| f64 p = 8 Dense evaluation | 54.79, 52.86 | 48.43\*, 54.80 | 53.824 | 51.612 | 0.959 | 1.94 (spread) | **outside** (B faster) |
 | f64 p = 12 Dense evaluation | 97.48, 94.02 | 94.52, 102.07 | 95.748 | 98.297 | 1.027 | 3.46 | within |
 
-The rerun's other f64 rows were within as well (M2L identical to 0.1 %; the evaluations 0.98–1.01).
+\* The one launch under load: another process peaked at 96 % of a core during it (below the gate's
+200 %, so not repeated). The rerun's other f64 rows were within as well (M2L identical to 0.1 %;
+the evaluations 0.98–1.02).
 The first run's pairs of the p = 8 row: A 60.96, 59.75; B 46.95, 53.16.
 
 **The one row outside**, f64 p = 8 `Dense`'s evaluation in `layout_sweep`, is 0.11.4 *faster*
@@ -232,8 +236,8 @@ in the evaluation's host part, which varies by several ms between launches of on
 problem in `tetraleaf-bench` (the f64 row above: the C3.3 cube, N = 10⁶, 64 points per leaf, `Auto`
 = `Dense` at p = 8) has 0.11.4 5.8 % *slower*, within `main`'s spread. Asked as the plan
 says; the user, 2026-12-13: **"Adopt 0.11.4 (Recommended)"** (the row recorded with its pairs as
-the host's variation, in the faster direction). Every device kernel time agrees within 1.2 % and
-none is slower on 0.11.4. Metal's times under the new pin stay unmeasured (no timed run on the M6).
+the host's variation, in the faster direction). No device kernel is slower on 0.11.4: M2L agrees
+within 1.2 % everywhere, and the bench's other kinds (`sync`) are 0–48 % faster. Metal's times under the new pin stay unmeasured (no timed run on the M6).
 
 ## 8. Checks
 

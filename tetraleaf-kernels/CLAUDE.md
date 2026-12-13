@@ -103,8 +103,9 @@ runs in `tetraleaf-exec` and CH7.5c measures).
   subnormals flush for d_t = 0 or |d_t| r ≥ 2⁻⁹⁶. P2M and P2L with dipoles take comptime flags
   in the existing kernels (the charge path's operations unchanged): the harmonics to degree
   p (P2L: p + 1), the gradient `ladder`, contracted per slot as `tetraleaf_ref::leaf::
-  {p2m_dipoles, p2l_dipoles}` (`directional`, `stage_dipole`; on the CPU runtime the CPU layout stages them and adds in a run-time loop, Helmholtz CH7.5f), each entry's
-  charges before its moments; P2L takes d̂ · 2^(l_t − l_s). Tests (`tests/kernels/p2p/
+  {p2m_dipoles, p2l_dipoles}` (`directional`, `stage_dipole`, `add_dipole`; on the CPU
+  runtime the CPU layout stages them and adds in a run-time loop, Helmholtz CH7.5f), each
+  entry's charges before its moments; P2L takes d̂ · 2^(l_t − l_s). Tests (`tests/kernels/p2p/
   dipoles.rs`, `tests/kernels/leaf/dipoles.rs`): pair terms, sums against
   `direct_sum_dipoles`, coincident pairs and domain ends with moments, P2M and P2L against
   `tetraleaf_ref::leaf` on levels 2, 9 and 16 (p = 20 in the ignored sweep), and bit for bit
@@ -391,8 +392,8 @@ Measured on locust's H100 (GH200) on 2026-10-06 (Phase 4S T2; docs/design/device
   test and the property tests, 56 tests (58 from Phase 4S T9, with the output gather in
   f32 and f64; Metal's list gains its f64 refusal instead; 77 on 2026-11-05, Helmholtz
   CH7.5a, the three plane-wave tests included, all passing on locust's H100).
-- `DeviceInfo`: `cuda (cuda), NVIDIA GH200 480GB, CubeCL 0.11.0, f32 f64` (0.11.0-pre.4
-  until Phase 5S T1s); plane
+- `DeviceInfo`: `cuda (cuda), NVIDIA GH200 480GB, CubeCL 0.11.4, f32 f64` (0.11.0-pre.4
+  until Phase 5S T1s, 0.11.0 until Helmholtz CH7.5f); plane
   size 32 (fixed), shared memory 232,448 B per cube (the opt-in maximum; Metal 32 KB),
   1024 units per cube, cube counts (2³¹ − 1, 65,535, 65,535), memory 102,005,473,280 B.
   `GPU_MAX_CUBES` stays 65,535 for every backend: measured in Phase 4S T7, lifting it on
