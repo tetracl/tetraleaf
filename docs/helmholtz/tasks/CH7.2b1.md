@@ -123,8 +123,9 @@ term magnitudes on the CPU runtime, 1.9·10⁻¹⁵ and 4.9·10⁻¹⁵ on CUDA 
 
 - The M6: `cargo test -p tetraleaf-kernels --features cpu --release` 92 passed, 3 ignored, 72.6 s (the Helmholtz tests
   3 s, 4.8 s after the review added the potential-only runs).
-- locust: `cargo test -p tetraleaf-kernels --release --features cpu,cuda -- --include-ignored` 178 passed (0cd8f5bb;
-  again on the final commit, in the PR).
+- locust: `cargo test -p tetraleaf-kernels --release --features cpu,cuda -- --include-ignored` 178 passed on 0cd8f5bb
+  and on 21c2ac65 (the review's potential-only runs: the same worst ratios); Clippy `cpu,cuda`; the workspace's Clippy
+  and tests at opt-level 1 (1710 passed, 114 ignored).
 
 ## Self-review (subagent, 2026-12-13)
 
