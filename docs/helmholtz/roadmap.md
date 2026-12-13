@@ -203,7 +203,7 @@ side; CH0.8b, CH0.5, H0.G, HR.G and H9 join the list; CHR.3 and CH8.1c are close
 21. CH8.0 (CH8.0a–d; split on 2026-12-09; CH8.0c as CH8.0c1–c3, split on 2026-12-09; CH8.0c2 as CH8.0c2a–b, split on 2026-12-09), CHA.7 (CHA.7b–f; split on 2026-12-10, the user: "b–f as proposed (Recommended)"; CHA.7d as CHA.7d1–d2, split on 2026-12-11; CHA.7d3 added at CHA.7d2, the user on #329: "Q1-4 as recommended"; CHA.7d5 added at CHA.7d3, the user on #330: "Q1-3 as recommended"; CHA.7e as CHA.7e1–e2, split on 2026-12-11), CH8.1 (CH8.1a–c; split on 2026-12-12), CH8.1d (added at CH8.1a, the user on #333: "Q1-3 as recommended"), CH8.2, CH8.6 (added at CH8.2, the user on #347: "Before H8.G") and H8.G The distributed path (H8 has no open decision; CH8.0 removes the node
     budget's push to Rotation at 40 ranks per node); from 2026-12-12 the Kathleen lane: CH8.1b, CH8.1d,
     CH8.2 (with CH8.1c's weights), CH8.6, then HR.G, H0.G and H8.G in one gate run, then CH9.1b
-22. The locust lane (2026-12-12): CH7.5f, CH0.5, CH7.2 (with the device operator's skeleton; CH7.2a–c, split on 2026-12-13), CH7.3, CH7.1, CH7.4,
+22. The locust lane (2026-12-12): CH7.5f, CH0.5, CH7.2 (with the device operator's skeleton; CH7.2a–c, split on 2026-12-13; CH7.2b as CH7.2b1–b2, split on 2026-12-13), CH7.3, CH7.1, CH7.4,
     CH7.5d, CH7.5e, CH7.6 and H7.G The device path (D10 signed off on 2026-12-12: the transform as a GEMM, CH0.5 a
     bounded measurement; CH7.5e, then CH7.5d, leave H7.G's *Needs* if not merged by the night of 2026-12-16)
 23. The Mac lane (2026-12-12): CH9.0a, CH0.8b, CH9.0b (CH9.0b1–b2; split on 2026-12-12), CH9.1a (CH9.1a1; CH9.1a2 off the list at CH9.1a1's question 3), CH9.1c and H9.G The dipoles, the census's final pass and
@@ -1119,7 +1119,14 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   twice the reference's error), the dipole terms within a contract stated in the plan against
   `tetraleaf_ref::helmholtz::p2p::p2p_dipoles`, the order and vector identities bit for bit, on the CPU runtime and
   CUDA.
-  *Needs:* CH3.4. *Machines:* locust.
+  *Needs:* CH3.4. *Machines:* locust. Split on 2026-12-13 into CH7.2b1 (the charges) and CH7.2b2 (the dipoles) by the
+  size rule (about 1,600 lines with the dipole kernels; `docs/helmholtz/tasks/CH7.2b1.md`); CH7.2b is done when both are.
+- [x] **CH7.2b1 The device P2P kernels for charges.** Record `docs/helmholtz/tasks/CH7.2b1.md`. `tetraleaf_kernels::helmholtz_p2p`
+  (complex path and Yukawa's, `Cube`/`Plane`, f64): pair terms at most 0.27 of the host's contract on the CPU runtime and CUDA,
+  sums within 4.9·10⁻¹⁵; CubeCL's `sin`, `cos`, `exp` adopted by the rule ("CubeCL built-ins + rule (Recommended)").
+- [ ] **CH7.2b2 The device P2P kernels for dipoles.** The dipole half of CH7.2b on CH7.2b1's kernels (charges then
+  moments per source leaf, as Laplace's T8d). *Done when:* CH7.2b's dipole items, the contract stated in its plan
+  against `p2p_dipoles`. *Needs:* CH7.2b1. *Machines:* locust.
 - [ ] **CH7.2c Helmholtz P2P on the device.** P2P on the device by default in CH7.2a's operator, dipole sources
   included (the host P2P by `host_fallback`); the near views, leaf coordinates and k̂ per level uploaded at build.
   *Done when:* the device FMM against the host FMM of the same settings within relative L2 10⁻¹² (φ and ∇φ) and

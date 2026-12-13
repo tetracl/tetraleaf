@@ -8223,3 +8223,23 @@ request, using this template:
   expansions on the host in CH7.2 as planned.
 - Laplace: not touched (no Laplace file changed; `Backend`, `open_device`, `FmmError::Device` reused as they are).
 - Follow-ups: CH7.2b next (locust lane), then CH7.2c; CH7.3's Also (the exchanges of several ranks).
+
+## 2026-12-13: CH7.2b1 The device P2P kernels for charges
+- Done: CH7.2b split into CH7.2b1 (the charges) and CH7.2b2 (the dipoles) by the size rule. `tetraleaf-kernels`:
+  `helmholtz_p2p` (`HelmholtzP2pInputs`, `HelmholtzP2pKind::{Complex, Yukawa}`, `helmholtz_p2p`): simd-p2p.md §4.12's
+  pair arithmetic on the device, the complex path (real or complex charges, vector v into output columns 2v, 2v + 1) and
+  Yukawa's real path (column v into column v), gradients, several vectors along z, the `Cube` and `Plane` layouts,
+  f64 only (f32 and `Cpu` refused), k̂ as f64 scalars; `p2p::check_rows` `pub(crate)` (no code change). Record
+  `docs/helmholtz/tasks/CH7.2b1.md`.
+- Tests: `tests/kernels/p2p/helmholtz.rs`: pair terms against `tetraleaf_ref::helmholtz::p2p` over Re(k̂) r ≤ 2¹⁰ and
+  Im(k̂) r ≤ 512 (potential only and with gradients); sums against `direct_sum` on FMM-shaped rows; the split rows,
+  repeated launches, layouts and vectors bit for bit; coincident pairs and empty calls; the refusals.
+- Checks: see the PR (M6: fmt, Clippy without features and with `cpu,metal`, `check --features cuda`, the crate's tests
+  without features and on the CPU runtime, docs; locust: the kernel tests with `cpu,cuda` including the ignored, Clippy
+  `cpu,cuda`, the workspace checks). Self-review by a subagent: one blocking (the potential-only variants untested
+  against the reference), two should-fix, nits; taken but two (one layout for the vectors, one split point).
+- Findings: the pair terms at most 0.273 (φ̂) and 0.248 (ĝ) of the contract on both backends, 5.6 / 9.3 u_T at
+  |k̂| r < 1 and 4.3–5.2 / 6.5 u_T per unit |k̂| r, the host kernel's range; the sums within 4.9·10⁻¹⁵.
+- Decisions: CH7.2a's question 2 applied ("CubeCL built-ins + rule (Recommended)"): the rule decides for the built-ins.
+- Laplace: not touched (a new module; `check_rows`' visibility; Laplace's kernel tests unchanged and passing).
+- Follow-ups: CH7.2b2 next (the dipoles on these kernels), then CH7.2c.
