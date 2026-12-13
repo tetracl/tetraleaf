@@ -243,7 +243,7 @@ def cmd_eps(args):
 
 # --- the dry run ------------------------------------------------------------------------------------
 
-LINE = re.compile(r"^(dry-\S+): exit (\d+), (\d+) s,")
+LINE = re.compile(r"^((?:dry|boxes)-\S+): exit (\d+), (\d+) s,")
 HELD = re.compile(r"^held (\S+) (\S+) (\d+) of (\d+)")
 HELD_REFERENCE = re.compile(r"^held (\S+) reference")
 ORACLE = re.compile(r"oracle: computed in ([0-9.]+) s")
@@ -259,13 +259,21 @@ class Dry(NamedTuple):
 
 
 def kind_of(rest):
-    """`ours-1e-3-4x10` -> ("ours", "1e-3"); `grid-default-3e-3` -> ("grid default", "3e-3"); …"""
+    """A dry launch's kind and eps: `ours-1e-3-4x10` -> ("ours", "1e-3"), `ours-1e-3-1x1` -> ("ours 1x1",
+    "1e-3"), `fft-1e-8-2x20` -> ("fft", "1e-8"), `grid-default-3e-3` -> ("grid default", "3e-3"),
+    `levels-fastker-timed-1e-3` -> ("levels fastker-timed", "1e-3"), `reference-default-1e-12` ->
+    ("reference default", "1e-12"). A split after the eps is kept only where it is 1 × 1."""
     parts = rest.split("-")
     eps_at = next((i for i in range(len(parts) - 1) if re.match(r"^\d+e$", parts[i])), None)
     if eps_at is None:
         return " ".join(parts), "-"
     eps = parts[eps_at] + "-" + parts[eps_at + 1]
-    return " ".join(parts[:eps_at]), eps
+    head = parts[:eps_at]
+    kind = head[0] + ("" if len(head) == 1 else " " + "-".join(head[1:]))
+    tail = parts[eps_at + 2:]
+    if tail == ["1x1"]:
+        kind += " 1x1"
+    return kind, eps
 
 
 def read_dry(directory, ids) -> Dry:
@@ -276,6 +284,14 @@ def read_dry(directory, ids) -> Dry:
     machine = "?"
     log = Path(directory) / "runs.log"
     ordered = sorted(ids, key=len, reverse=True)
+    # The seconds of the oracle's computation in the launch that computed it (its .err), taken off that
+    # launch: the model adds the oracle once per row.
+    computed = {}
+    for path in Path(directory).glob("dry-*.err"):
+        m = ORACLE.search(path.read_text(errors="replace"))
+        if m:
+            computed[path.name[4:-4]] = float(m.group(1))
+    oracle = {}
     for line in log.read_text().splitlines():
         m = re.search(r"machine (\S+) on", line)
         if line.startswith("===") and m:
@@ -290,7 +306,14 @@ def read_dry(directory, ids) -> Dry:
         m = LINE.match(line)
         if not m:
             continue
-        name, status, s = m.group(1)[4:], int(m.group(2)), float(m.group(3))
+        whole, status, s = m.group(1), int(m.group(2)), float(m.group(3))
+        # `boxes-<id>-<eps>` (the dry run's boxes launches before they were named dry-…) as dry-<id>-boxes-<eps>.
+        name = whole[4:] if whole.startswith("dry-") else None
+        boxes = re.match(r"^boxes-(.+)-(1e-\d+)$", whole)
+        if boxes:
+            name = f"{boxes.group(1)}-boxes-{boxes.group(2)}"
+        if name is None:
+            continue
         rid = next((i for i in ordered if name.startswith(i + "-")), None)
         if rid is None:
             continue
@@ -298,21 +321,40 @@ def read_dry(directory, ids) -> Dry:
         if status != 0:
             failed.setdefault(rid, []).append(name)
             continue
-        kind = re.sub(r" \d+x\d+$", "", kind) if not kind.endswith("1x1") else "ours 1x1"
+        if name in computed:
+            oracle[rid] = max(oracle.get(rid, 0.0), computed[name])
+            s = max(s - computed[name], 0.0)
         seconds.setdefault(rid, {}).setdefault(kind, {})[eps] = s
-    oracle = {}
-    for path in Path(directory).glob("dry-*-ours-*.err"):
-        text = path.read_text(errors="replace")
-        m = ORACLE.search(text)
-        rid = next((i for i in ordered if path.name[4:].startswith(i + "-")), None)
-        if m and rid:
-            oracle[rid] = max(oracle.get(rid, 0.0), float(m.group(1)))
     return Dry(seconds, failed, held, reference, oracle, machine)
+
+
+def check_outputs(directory):
+    """The dry run's pass (the plan's "How the pass is read"): every `dry-*-ours|fft` launch's table has an
+    `ours` row, its header names `Case::defaults` and the φ step, and its log an `oracle:` line. Returns
+    (checked, [problems])."""
+    problems, checked = [], 0
+    for md in sorted(Path(directory).glob("dry-*.md")):
+        if "-ours-" not in md.name and "-fft-" not in md.name:
+            continue
+        checked += 1
+        text = md.read_text(errors="replace")
+        err = md.with_suffix(".err")
+        log = err.read_text(errors="replace") if err.is_file() else ""
+        if not any(r.code.startswith("ours") for r in common.compare_rows(md)):
+            problems.append(f"{md.name}: no ours row")
+        if "Case::defaults" not in text or "the φ step: " not in text:
+            problems.append(f"{md.name}: the settings line names no defaults or φ step")
+        if "oracle: " not in log:
+            problems.append(f"{err.name}: no oracle line")
+    return checked, problems
 
 
 def cmd_dry(args):
     rows = read_matrix()
     dry = read_dry(args[0], [r.id for r in rows])
+    checked, problems = check_outputs(args[0])
+    print(f"Outputs checked: {checked}; problems: {len(problems)}" + "".join("\n- " + p for p in problems))
+    print()
     print(f"# The dry run's seconds per launch ({args[0]}, machine {dry.machine})")
     print()
     print("| row | launch | eps | s |")
@@ -343,12 +385,8 @@ def row_seconds(row: Row, dry: Dry, machine: str, points: Optional[int] = None, 
     repeat = 2 if (points or 0) < 1_000_000 else 1
 
     def ours(kind, e):
-        s = interpolate(d.get(kind, {}), e)
-        if s is None:
-            return None
-        lo = min(d.get(kind, {}), key=float, default=None)
-        # The first dry launch (at the row's largest ε) computed the oracle; the others read it.
-        return max(s - oracle, 0.0) if lo is not None else s
+        # The oracle's seconds are off the launch that computed it (`read_dry`) and added once below.
+        return interpolate(d.get(kind, {}), e)
 
     def fmm3d(kind, e):
         return interpolate(d.get(kind, {}), e)
@@ -363,7 +401,9 @@ def row_seconds(row: Row, dry: Dry, machine: str, points: Optional[int] = None, 
                 notes.append(f"{b}: no dry run")
                 continue
             if "node" in row.runs:
-                missing = len(GRID) - (dry.held.get(row.id, {}).get(b, 0) if held else 0)
+                before = dry.held.get(row.id, {}).get(b, 0) if held else 0
+                # The dry run added the grid's two ends to the store where it lacked them.
+                missing = len(GRID) - before - (2 if held and before <= len(GRID) - 2 else 0)
                 if grid:
                     total += sum(fmm3d("grid " + b, e) for e in GRID) * missing / len(GRID)
                 total += sum(fmm3d("grid " + b, e) for e in row.eps) / n_eps * matched * 2 * repeat
@@ -383,11 +423,12 @@ def row_seconds(row: Row, dry: Dry, machine: str, points: Optional[int] = None, 
             if None in per:
                 notes.append(f"{b} one thread: no dry run")
                 continue
-            total += sum(per) / n_eps * matched * 2 * repeat
+            # The dry run's one-thread launches ran at the campaign's REPEAT already.
+            total += sum(per) / n_eps * matched * 2
     if "levels" in row.runs:
         for b in builds:
             tb = "fastker-timed" if b == "fastker" else "timed"
-            per = [fmm3d("levels " + tb, e) for e in row.eps]
+            per = [fmm3d("levels " + tb, e) for e in row.eps]  # kind_of keeps "fastker-timed" whole
             if None in per:
                 notes.append(f"{tb}: no dry run")
                 continue
@@ -480,7 +521,7 @@ def cmd_matrix(args):
     per_machine, notes, status = {}, {}, {}
     for machine, directory in dirs.items():
         dry = read_dry(directory, ids)
-        points = problem_points(directory)
+        points = problem_points(directory, rows)
         measured, sec = {}, {}
         for row in rows:
             if machine not in row.machines or row.needs != "-":
@@ -527,15 +568,25 @@ def cmd_matrix(args):
               f"no time: {', '.join(none) or 'none'}")
 
 
-def problem_points(directory) -> Dict[str, int]:
-    """{problem name: N} from the dry run's problems.log (`helmholtz_fmm3d problem`'s lines)."""
+def problem_points(directory, rows: Optional[List[Row]] = None) -> Dict[str, int]:
+    """{problem name: N} from the dry run's problems.log (`helmholtz_fmm3d problem`'s lines, the file
+    written as `<name>.bin.tmp<pid>`, then renamed) and, for a problem already in the store, from the N
+    column of a dry launch's table of a row of that problem."""
     found = {}
     log = Path(directory) / "problems.log"
     if log.is_file():
         for line in log.read_text().splitlines():
-            m = re.search(r": (\d+) points, \d+ samples -> .*/([^/]+)\.bin(?:\.tmp)?$", line)
+            m = re.search(r": (\d+) points, \d+ samples -> .*/([^/]+)\.bin(?:\.tmp\d*)?$", line)
             if m:
                 found[m.group(2)] = int(m.group(1))
+    for row in rows or []:
+        if row.name in found:
+            continue
+        for path in sorted(Path(directory).glob(f"dry-{row.id}-ours-*.md")):
+            n = next((common.number(r.row.get("N")) for r in common.compare_rows(path)), None)
+            if n:
+                found[row.name] = int(n)
+                break
     return found
 
 
@@ -584,6 +635,9 @@ def selftest():
     assert kind_of("ours-1e-3-4x10") == ("ours", "1e-3")
     assert kind_of("grid-default-3e-3") == ("grid default", "3e-3")
     assert kind_of("reference-default-1e-12") == ("reference default", "1e-12")
+    assert kind_of("ours-1e-3-1x1") == ("ours 1x1", "1e-3")
+    assert kind_of("fft-1e-8-2x20") == ("fft", "1e-8")
+    assert kind_of("levels-fastker-timed-1e-3") == ("levels fastker-timed", "1e-3")
     import tempfile
     with tempfile.TemporaryDirectory() as tmp:
         Path(tmp, "runs.log").write_text("\n".join([
@@ -598,18 +652,22 @@ def selftest():
             "dry-a-grid-fastker-1e-9: exit 0, 11 s, x",
             "dry-a-reference-default-1e-12: exit 0, 40 s, x",
             "dry-a-full-default-1e-3: exit 9, 3 s, x",
+            "dry-a-ours-1e-3-1x1: exit 0, 50 s, x",
+            "boxes-a-1e-3: exit 0, 30 s, x",
         ]) + "\n")
         Path(tmp, "dry-a-ours-1e-3-4x10.err").write_text("oracle: computed in 2.000 s, written to f\n")
         dry = read_dry(tmp, ["a", "b"])
         assert dry.held == {"a": {"default": 14, "fastker": 0}} and dry.oracle == {"a": 2.0}
-        assert dry.seconds["a"]["ours"] == {"1e-3": 12.0, "1e-8": 20.0}
+        assert dry.seconds["a"]["ours"] == {"1e-3": 10.0, "1e-8": 20.0}, dry.seconds["a"]["ours"]
+        assert dry.seconds["a"]["ours 1x1"] == {"1e-3": 50.0} and dry.seconds["a"]["boxes"] == {"1e-3": 30.0}
         assert dry.failed == {"a": ["a-full-default-1e-3"]}
         one = parse_matrix("1 a w1@100 complex charges 1e-3 node K - o")[0]
         s, note = row_seconds(one, dry, "K", points=80000)
         # ours: the oracle 2 + (12 - 2) x 4 splits x 2 launches; default: its grid held, 2 matched eps x
-        # 2 launches x REPEAT 2 at 1e-3's seconds; fastker: its 14 grid eps, then the same as default.
+        # 2 launches x REPEAT 2 at 1e-3's seconds; fastker: its 12 grid eps the dry run did not add, then
+        # the same as default.
         at = lambda b, e: interpolate(dry.seconds["a"]["grid " + b], e)  # noqa: E731
-        expected = (2 + 10 * 8 + 2 * 2 * 2 * at("default", "1e-3") + sum(at("fastker", e) for e in GRID)
+        expected = (2 + 10 * 8 + 2 * 2 * 2 * at("default", "1e-3") + sum(at("fastker", e) for e in GRID) * 12 / 14
                     + 2 * 2 * 2 * at("fastker", "1e-3"))
         assert 10 < at("default", "1e-3") < 12
         assert abs(s - expected) < 1e-9, (s, expected)

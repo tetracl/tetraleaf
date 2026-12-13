@@ -25,9 +25,10 @@
 //!   take one vector (the library refuses more at the build).
 //! - **The oracle's cache** (Helmholtz CH9.1a1). [`Oracle::cached`] keeps the oracle in a directory for
 //!   reuse across launches (the sampled direct sums do not depend on our code), in a file named by
-//!   [`oracle_key`]: the mix of [`Problem::fingerprint`] (every point, sample, charge and moment), k and
-//!   the gradients flag. A file is read only where its header holds the same key, N, samples, vectors,
-//!   gradients and k; one that disagrees is refused ([`OracleCacheError`]) on every rank.
+//!   [`oracle_key`]: the mix of [`Problem::fingerprint`] (every point, sample, charge and moment), k, the
+//!   gradients flag and the conventions' version. A file is read only where its header holds the same
+//!   key, N, samples, vectors, gradients and k; one that disagrees is refused ([`OracleCacheError`]) on
+//!   every rank.
 //! - **Errors.** §9.1's norms over the sampled targets: the relative ℓ2 error of the
 //!   complex potential, ‖φ − φ_ref‖₂ / ‖φ_ref‖₂, and the same over the 3-vector gradient
 //!   field, per vector and over all vectors together (the sums of squares added), reduced
@@ -776,13 +777,15 @@ impl std::fmt::Display for OracleCacheError {
 impl std::error::Error for OracleCacheError {}
 
 /// The key of the oracle of `problem` at `k` (with or without gradients): the mix of
-/// [`Problem::fingerprint`], k's bits and the gradients flag (Helmholtz CH9.1a1).
+/// [`Problem::fingerprint`], k's bits, the gradients flag and `tetraleaf_math::CONVENTION_VERSION` (so
+/// that a changed convention reads no earlier file; Helmholtz CH9.1a1).
 pub fn oracle_key(k: Complex<f64>, problem: &Problem, gradients: bool) -> u64 {
     let mut key = mix(problem.fingerprint() ^ 0x0AC1_E000);
     for (tag, value) in [
         (1u64, k.re.to_bits()),
         (2, k.im.to_bits()),
         (3, u64::from(gradients)),
+        (4, u64::from(tetraleaf_math::CONVENTION_VERSION)),
     ] {
         key = mix(key ^ mix(tag).wrapping_add(value));
     }

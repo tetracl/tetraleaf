@@ -160,8 +160,10 @@ and device rows CH7.6's (its stage), neither in this budget.
   another k, gradients flag, density or source type gives another file; a file whose header disagrees with its
   name is refused (`HarnessError`), never recomputed; `Problem::fingerprint` differs for the charges' stream and
   the moments'. A few seconds at opt-level 0.
-- `check_fmm3d_measures` extended: `compare` and `errors` read with and without `--oracle-cache` give the same
-  rows (the errors' text equal), the settings line names the φ step.
+- The example's options by a smoke on the M6 (amended at the self-review: the integration tests run no
+  example): `compare` on W1 at kD = 30, ε = 10⁻³ and 10⁻⁶, two ranks, without `--oracle-cache`, then twice with
+  it (computed and written, then read): the same rows, errors and checksums; the settings line ends `the φ
+  step: product`; `--phi-step rustfft` refused (exit 2) in a build without the feature.
 - `ch9-1-tables.py selftest`: the matrix file's parser (every row's fields; a row refused for an unknown run or
   case), the launch model on a made-up dry run, the budget cut (a row that does not fit skipped and the next
   fitting one taken), the matches (closest and fastest within 5 %, CH4.5's selftest cases), `common.py selftest`.
@@ -178,13 +180,15 @@ library crate changes, so no MPI script beyond the crate's test.
 ## Machine runs
 
 - Kathleen, one node (`singlenode`, slow nodes excluded), job `run.sbatch 'tools/helmholtz/ch9-1-runs.sh
-  <root>/runs/ch9-1a dry'` with the release build of `helmholtz_fmm3d` (and the rustfft build in its own target
-  directory for the `rustfft` rows): every row of tiers 1–5 that runs today, at 10⁻³ and 10⁻⁸ (T3 rows the
-  same), ours at one split (4 × 10) and 1 × 1 where `t1`, FMM3D both builds at the two eps on every core and
+  <root>/runs/ch9-1a-dry-<t1|t2> dry'` with the release build of `helmholtz_fmm3d` (and the rustfft build in its
+  own target directory for the `rustfft` rows), two jobs (tier 1; tiers 2–6) on two nodes: every row that runs
+  today, at 10⁻³ and 10⁻⁸ (T3 rows the same), ours at one split (the second of SPLITS, 2 × 20) and 1 × 1 where
+  `t1`, FMM3D both builds at the two eps on every core and
   one thread where `t1`, the 10⁻¹² reference where `cross` (kept), the timed builds where `levels`. Decides each
   row's time. About 2 hours by CH4.5's log; `--time=04:00:00`.
-- locust, the same from `tools/gh200/remote.sh`, detached (`nohup`), the load and other users' processes sampled
-  beside it; 4 × 18 and 1 × 1.
+- locust, the same from `tools/gh200/remote.sh`, detached (`nohup`), every tier in one run, `GATE=1`, the load
+  and other users' processes sampled beside it; 2 × 36 and 1 × 1; started only when no other lane times there
+  (the gate cannot see another lane's `helmholtz_*` launches: one user).
 - Not timed in the sense of CH9.1: the dry run's seconds budget the matrix and are never compared with FMM3D.
   Nothing runs on the M6 but the smoke (decision 3).
 

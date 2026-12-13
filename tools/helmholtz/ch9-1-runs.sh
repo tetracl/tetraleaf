@@ -145,7 +145,10 @@ state() {
 
 # The CPU percentage of every process but ps itself outside this script's process group and the
 # launch's, and but this user's FMM examples, FMM3D's driver and Open MPI 5's launcher daemons
-# (tools/helmholtz/ch2-1d3c2-runs.sh's gate, with fmm3d_driver).
+# (tools/helmholtz/ch2-1d3c2-runs.sh's gate, with fmm3d_driver). Its limit: every lane runs on locust as
+# the same user, so another lane's `helmholtz_*` launches are invisible to it (its `tetraleaf-bench` and
+# cargo are counted): a timed campaign on locust (CH7.6) is announced to the other lanes and checks
+# `ps -u` for their launches before it starts.
 group=$(ps -o pgid= -p $$ | tr -d ' ')
 others() {
     ps -A -o %cpu=,pgid=,user=,comm= | awk -v me="$group" -v launch="${1:-0}" -v user="$(id -un)" \
@@ -341,6 +344,15 @@ import() {
             if [ "$( (md5sum "$f" 2> /dev/null || md5 -r "$f") | awk '{ print $1 }')" = "$md5" ]; then
                 base=$(basename "$f" .bin)
                 src=$d/grid/$base-$b
+                # The build guard: the imported outputs must be this build's, so the build must predate
+                # the earlier run (build-info's `built <date>` before the log's first launch).
+                local built first
+                built=$(sed -n 's/^built \([0-9-]* [0-9:]*\).*/\1/p' "$FMM3D_ROOT/$b/build-info.txt" 2> /dev/null)
+                first=$(sed -n 's/^# \([0-9-]* [0-9:]*\) .*/\1/p' "$src.log" 2> /dev/null | head -n 1)
+                if [ -f "$src.log" ] && { [ -z "$built" ] || [ -z "$first" ] || [[ "$built" > "$first" ]]; }; then
+                    note "$id $b: not imported from $src (FMM3D built ${built:-?}, the run from ${first:-?})"
+                    return 0
+                fi
                 if [ -f "$src.log" ]; then
                     mkdir -p "$dir"
                     cp -p "$src"-*.out "$dir/" 2> /dev/null
@@ -514,12 +526,15 @@ do_cross() {
     [ -n "${DRY_RUN:-}" ] || rm -f "$out/cross/$id"-*.full.out
 }
 
+# `do_boxes [prefix]`: the boxes launches, named <prefix>boxes-<id>-<ε> (the dry run's `dry-<id>-boxes-<ε>`).
 do_boxes() {
-    local e launcher
+    local e launcher n
     launcher=$(mpi 1 "$cores")
     for e in ${eps//,/ }; do
+        n=boxes-$id-$e
+        [ "${1:-}" = dry ] && n=dry-$id-boxes-$e
         # shellcheck disable=SC2086
-        launch "boxes-$id-$e" "$out/boxes-$id-$e.md" $launcher "$X" --m2l defaults --pruning default \
+        launch "$n" "$out/$n.md" $launcher "$X" --m2l defaults --pruning default \
             --study levels,m2l --refine 8 --refine-faces --worst 8 --reference-cache "$FMM3D_STORE/boxes" \
             --threads "$cores" --workload "$workload" --kd "$kd" --kim "$kim" --density "$density" --eps "$e"
     done
@@ -576,7 +591,7 @@ do_dry() {
     if [[ ",$runs," == *,boxes,* ]]; then
         local saved=$eps
         eps="$lo,$hi"
-        do_boxes
+        do_boxes dry
         eps=$saved
     fi
 }
