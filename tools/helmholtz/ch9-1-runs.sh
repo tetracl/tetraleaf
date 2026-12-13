@@ -618,7 +618,7 @@ fi
 [ -f "$MATRIX" ] || { echo "ch9-1-runs.sh: no matrix $MATRIX" >&2; exit 2; }
 for s in "$@"; do
     note "=== $(date '+%Y-%m-%d %H:%M:%S') stage $s, tiers $TIER, rows ${ROWS:-all}, machine $MACHINE on" \
-        "$(hostname), job ${SLURM_JOB_ID:-none}, $cores cores, splits $SPLITS, source $(git -C "$root" rev-parse --short HEAD 2> /dev/null || cat "$root/.source-revision" 2> /dev/null)"
+        "$(hostname), job ${SLURM_JOB_ID:-none}, $cores cores, splits $SPLITS, source $(git -C "$root" rev-parse --short HEAD 2> /dev/null || head -n 1 "$root/.source-revision" 2> /dev/null)"
     rows_a2
     stage "$s"
 done

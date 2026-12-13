@@ -172,6 +172,10 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`, reports `results/helmholtz-<i
 - Dipoles (CH9.0b2; `results/helmholtz-ch9-0b2.md`): `Case::sources`, `Case::moments`, the oracle's
   `direct_sum_dipoles`; `--sources`, `--moments` in `helmholtz_accuracy` and `helmholtz_fmm3d` (the driver's
   `NDFMMHD1`, `tools/fmm3d/run.sh`'s `H_SOURCES`); `check_dipoles`.
+- The final comparison's harness (CH9.1a1; `results/helmholtz-ch9-1a.md`): the oracle's cache
+  (`Oracle::cached`, `Problem::fingerprint`, `oracle_path`; `helmholtz_fmm3d --oracle-cache`), `compare
+  --phi-step` and the φ step in its header; `tools/helmholtz/ch9-1-runs.sh`, `ch9-1-matrix.txt`,
+  `ch9-1-tables.py`; `check_oracle_cache`.
 
 ## Tests
 - Building this crate, and so `cargo test -p tetraleaf-validate`, needs MPI. One MPI-initialising test
