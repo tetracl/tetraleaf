@@ -1373,34 +1373,24 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
 
 **Gate:** CH9.1, our FMM with every optimisation and default beside FMM3D, in depth.
 
-- [ ] **CH9.0 Helmholtz dipole sources.** D5's task (signed off 2026-10-29: "dipoles get a
-  later, separate task"), added at the H1 gate (G2; the user, 2026-11-19, on #230: "Add CH9.0"). Dipoles
-  (Burton–Miller, double-layer operators) through the source-type interface of Laplace's C6.4
-  (Phase 6 T8, T8d). *Done when:* CONVENTIONS §3.15's dipole convention (a version bump,
-  proposed in the PR first); the dipole direct sum and leaf operators in `tetraleaf-ref` against
-  the direct sum and k → 0 against Laplace's dipoles; the host FMM's dipole source type within
-  ε on W1 and W3 for real, complex and imaginary k; FMM3D's dipoles as a check where it meets
-  its eps. Split into lettered sub-tasks before it starts. *Needs:* H3.G, CH1.3c. Split on 2026-12-12 (the plan to
-  H9.G) into CH9.0a and CH9.0b.
+- [x] **CH9.0 Helmholtz dipole sources.** D5's task (signed off 2026-10-29: "dipoles get a later, separate task"),
+  added at the H1 gate (the user, 2026-11-19, on #230: "Add CH9.0"); done in CH9.0a and CH9.0b (CH9.0b1–b2), CH9.0c
+  (a SIMD dipole P2P) off the list. Records: `docs/helmholtz/tasks/CH9.0a.md`, `CH9.0b1.md`, `CH9.0b2.md`.
 - [x] **CH9.0a The dipole convention and the reference.** Record: `docs/helmholtz/tasks/CH9.0a.md`. CONVENTIONS
   version 5: §3.15 "Dipole sources" (complex moments, d · ∇_y G_k) and CH2.3b's f64 range; `tetraleaf-ref`'s dipole
   P2P, direct sum, P2M and P2L against differences, the direct sum and Laplace's dipoles. Signed off 2026-12-12 on #338: "Q1-2 as recommended".
-- [ ] **CH9.0b The host FMM's dipoles.** *Done when:* the host FMM's dipole source type (the interface of Laplace's
-  C6.4) within ε on W1 and W3 for real, complex and imaginary k; FMM3D's dipoles as a check where it meets its eps.
-  *Needs:* CH9.0a. Split on 2026-12-12 (its plan, one PR too large) into CH9.0b1 and CH9.0b2.
+- [x] **CH9.0b The host FMM's dipoles.** Done in CH9.0b1 (the source type) and CH9.0b2 (W1, W3 and FMM3D's dipoles);
+  split on 2026-12-12 (its plan, one PR too large).
 - [x] **CH9.0b1 The host FMM's dipole source type.** Record: `docs/helmholtz/tasks/CH9.0b1.md`.
   `HelmholtzFmmBuilder::sources` and `HelmholtzFmm::evaluate_sources` (Laplace's `SourceType`); the dipole terms after
   the charges' in P2M, P2L and P2P by `tetraleaf-ref`'s operators; within the charges' bounds on the MPI tests' trees
   (at most 0.19 ε), the one-rank FMM and threads bit for bit, the charges' outputs `main`'s by checksum. Signed off
   2026-12-12 on #340: "Q1 as recommended" (CH9.0c off the list; CH9.1b's dipole rows on the reference P2P).
-- [ ] **CH9.0b2 Dipoles on W1 and W3, and FMM3D's.** *Done when:* the harness takes dipoles
-  (`helmholtz_accuracy`, `helmholtz_fmm3d`); W1 and W3 under the library's defaults at kD 10–500 (W3 also
-  under-resolved), real, complex (Im kD 1–30) and imaginary k (κD 1–100), ε 10⁻³, 10⁻⁶ and 10⁻⁸, real and complex
-  moments; "within ε" read before the runs as the samples' relative ℓ2 errors of φ and of ∇φ against
-  `direct_sum_dipoles` at most ε, the charges' measure; FMM3D's `hfmm3d` with `dipvec` against the same sum at its
-  eps (its sign of CONVENTIONS §3.15) where it meets it. A case outside ε asks, as a question for sign-off, for a
-  dipole term of the degree rule (the smallest Δp per kind of k that brings every case within ε), before any
-  default changes. *Needs:* CH9.0b1. *Machines:* the M6 (accuracy only), Kathleen for N above the M6's memory.
+- [x] **CH9.0b2 Dipoles on W1 and W3, and FMM3D's.** Report: `tetraleaf-validate/results/helmholtz-ch9-0b2.md`.
+  `--sources` and `--moments` in `helmholtz_accuracy` and `helmholtz_fmm3d`, FMM3D's driver for dipoles. Under the
+  defaults every one of 498 rows (W1 and W3, real, complex and imaginary k, 10⁻³–10⁻⁸, real, complex and normal moments;
+  NEON, AVX-512, AVX2) within ε, at most 0.363 ε; no dipole degree term needed. FMM3D's `dipvec` is §3.15's d (3·10⁻¹⁶)
+  and meets its eps but at 10⁻³ on kD 100, as its charges.
 - [ ] **CH9.0c A SIMD dipole P2P for Helmholtz.** Added at CH9.0b1, off the list (its question 1; the user on #340,
   2026-12-12: "Q1 as recommended"; CH9.1b's dipole rows labelled as the reference P2P's): the dipole P2P of
   `tetraleaf-simd`'s `P2pKernel` for the Helmholtz family (complex k and Yukawa, real and complex moments; Laplace's
@@ -1460,7 +1450,7 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   every case where FMM3D is more than 1.1× faster at matched accuracy traced to its stage and level, with its cause or a
   follow-up task; the rows not run listed, each with a follow-up; the open tasks off the list ranked by the cases they
   would move. *Needs:* CH9.1b, CH7.6, CH9.0b, H7.G, H8.G.
-- [ ] **H9.G Gate.** `/milestone-gate H9`. *Needs:* every task above. On H7.G's two review passes, none of its own (the plan to H9.G, decision 10).
+- [ ] **H9.G Gate.** `/milestone-gate H9`. *Needs:* every task above but CH9.0c (off the list, CH9.0b1). On H7.G's two review passes, none of its own (the plan to H9.G, decision 10).
 
 ## Architecture and cleanup (HA)
 

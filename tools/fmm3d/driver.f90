@@ -64,6 +64,24 @@
 ! PREFIX-<TOKEN>.full.out:
 !   'NDFMMHF1', int64 n; complex(16) pot(n), grad(3,n) at every source (self term dropped)
 ! FMM3D's values are written as they come: the check shows they need no scale.
+!
+! Dipoles (Helmholtz CH9.0b2; CONVENTIONS §3.15, "Dipole sources"):
+!
+!     fmm3d_driver helmholtz-dipole-check
+!
+! is the two-point check of FMM3D's dipoles against §3.15: dipvec v = (0.3 − 0.7i, 0.2 + 0.1i,
+! −0.5 + 0.4i) at x2 = (1,0,0) and a zero moment at x1 = (0,0,0); with E = e^{ik}/(4π) §3.15
+! (d = v, w = x1 − x2) has φ(x1) = −v_x (1 − ik) E and ∇φ(x1) = E (v_x (k² − 2 + 2ik),
+! (1 − ik) v_y, (1 − ik) v_z), and φ(x2) = 0, ∇φ(x2) = 0. It runs `hfmm3d_s_d_g` (eps 1e-12)
+! and `h3ddirectdg` for k = 1, 2.5, 1 + 0.5i, 2.5 + i, 0.5i, 3i, prints one
+! `helmholtz-dipole-check:` line per routine and k, and stops (status 1) unless every value is
+! §3.15's to 1e-12 relative (x2's zero to 1e-15 of |E| |v|). The `helmholtz` mode also reads a
+! problem with dipoles, magic 'NDFMMHD1':
+!   'NDFMMHD1', int64 n, s, t, seed, kind (1 dipoles, 2 charges and dipoles); real(8)
+!   sources(3,n); complex(16) charges(n) for kind 2 only; complex(16) dipvec(3,n); int64
+!   sampled(s); no targets (t = 0)
+! runs this check after the charges' one, and calls `hfmm3d_s_d_g` (kind 1) or `hfmm3d_s_cd_g`
+! (kind 2), and for `direct` `h3ddirectdg` or `h3ddirectcdg`; its outputs are the charges'.
 program fmm3d_driver
   use omp_lib
   implicit none
@@ -86,6 +104,9 @@ program fmm3d_driver
     if (arg == 'helmholtz-check') then
       if (.not. helmholtz_check()) stop 1
       stop
+    else if (arg == 'helmholtz-dipole-check') then
+      if (.not. helmholtz_dipole_check()) stop 1
+      stop
     else if (arg == 'helmholtz') then
       call helmholtz_run()
       stop
@@ -94,6 +115,7 @@ program fmm3d_driver
   if (command_argument_count() /= 6 .and. command_argument_count() /= 7) then
     print '(a)', 'usage: fmm3d_driver PROBLEM PREFIX EPS[,EPS...] CALLS WARMUP VEC [FULL]'
     print '(a)', '       fmm3d_driver helmholtz-check'
+    print '(a)', '       fmm3d_driver helmholtz-dipole-check'
     print '(a)', '       fmm3d_driver helmholtz PROBLEM PREFIX ZK_RE ZK_IM TOKEN[,TOKEN...] [REPEAT [FULL]]'
     stop 2
   end if
@@ -376,10 +398,11 @@ contains
   subroutine helmholtz_run()
     character(len=4096) :: hproblem, hprefix, hlist, htoken, harg
     character(len=8) :: hmagic
-    integer(8) :: hheader(4), hn, hs, ht, hrepeat, hfull, r, ier, jj
+    integer(8) :: hheader(4), hn, hs, ht, hrepeat, hfull, r, ier, jj, hkind
     integer(8), allocatable :: sampled(:)
     real(8), allocatable :: sources(:,:), targets(:,:), at(:,:)
     complex(8), allocatable :: charges(:), hpot(:), hgrad(:,:), spot(:), sgrad(:,:)
+    complex(8), allocatable :: dipvec(:,:)
     complex(8), allocatable :: tpot(:), tgrad(:,:)
     complex(8) :: zk
     real(8) :: zre, zim, heps, best, ht0, ht1, htree
@@ -414,7 +437,7 @@ contains
     open (newunit=hunit, file=hproblem, access='stream', form='unformatted', status='old', &
         action='read')
     read (hunit) hmagic
-    if (hmagic /= 'NDFMMHP1') then
+    if (hmagic /= 'NDFMMHP1' .and. hmagic /= 'NDFMMHD1') then
       print '(a)', 'helmholtz: not a Helmholtz problem file: '//trim(hproblem)
       stop 1
     end if
@@ -422,9 +445,21 @@ contains
     hn = hheader(1)
     hs = hheader(2)
     ht = hheader(3)
+    hkind = 0
+    if (hmagic == 'NDFMMHD1') then
+      read (hunit) hkind
+      if ((hkind /= 1 .and. hkind /= 2) .or. ht /= 0) then
+        print '(a)', 'helmholtz: a dipole problem needs kind 1 or 2 and no targets: '//trim(hproblem)
+        stop 1
+      end if
+    end if
     allocate (sources(3,hn), charges(hn), sampled(hs), targets(3,max(ht, 1_8)))
+    allocate (dipvec(3,hn))
+    charges = 0
+    dipvec = 0
     read (hunit) sources
-    read (hunit) charges
+    if (hkind /= 1) read (hunit) charges
+    if (hkind /= 0) read (hunit) dipvec
     read (hunit) sampled
     if (ht > 0) read (hunit) targets(:,1:ht)
     close (hunit)
@@ -439,6 +474,10 @@ contains
     end do
     print '(a,i0,a,i0,a,i0,a,i0,a,2es24.16)', 'helmholtz: problem n=', hn, ' sampled=', hs, &
         ' targets=', ht, ' seed=', hheader(4), ' zk=', zk
+    if (hkind /= 0) then
+      print '(a,i0)', 'helmholtz: dipoles kind=', hkind
+      if (.not. helmholtz_dipole_check()) stop 1
+    end if
     call get_environment_variable('OMP_PROC_BIND', hbind)
     call get_environment_variable('OMP_PLACES', hplaces)
     print '(a,i0,a,a,a,a,a,i0)', 'helmholtz: binding proc_bind=', omp_get_proc_bind(), &
@@ -468,10 +507,20 @@ contains
         tpot = 0
         tgrad = 0
         ht0 = omp_get_wtime()
-        if (direct) then
+        if (direct .and. hkind == 1) then
+          call h3ddirectdg(1_8, zk, sources, dipvec, hn, at, hs, spot, sgrad, 1d-300)
+        else if (direct .and. hkind == 2) then
+          call h3ddirectcdg(1_8, zk, sources, charges, dipvec, hn, at, hs, spot, sgrad, 1d-300)
+        else if (direct) then
           call h3ddirectcg(1_8, zk, sources, charges, hn, at, hs, spot, sgrad, 1d-300)
           if (ht > 0) call h3ddirectcg(1_8, zk, sources, charges, hn, targets, ht, tpot, &
               tgrad, 1d-300)
+        else if (hkind == 1) then
+          call hfmm3d_s_d_g(heps, zk, hn, sources, dipvec, hpot, hgrad, ier)
+          call failed(ier)
+        else if (hkind == 2) then
+          call hfmm3d_s_cd_g(heps, zk, hn, sources, charges, dipvec, hpot, hgrad, ier)
+          call failed(ier)
         else if (ht > 0) then
           call hfmm3d_st_c_g(heps, zk, hn, sources, charges, hpot, hgrad, ht, targets, tpot, &
               tgrad, ier)
@@ -513,6 +562,57 @@ contains
       flush (6)
     end do
   end subroutine helmholtz_run
+
+  ! The dipoles' two-point check of the header (Helmholtz CH9.0b2); true when every case matches
+  ! §3.15 with d = dipvec.
+  logical function helmholtz_dipole_check()
+    complex(8) :: zks(6), zk, v(3), d(3,2), pot(2), grad(3,2), e, want(4), got(4)
+    real(8) :: x(3,2), rel, other
+    integer(8) :: ier
+    integer :: c, r
+    logical :: ok
+    character(len=12) :: routine
+    real(8), parameter :: pi = 3.14159265358979323846d0
+
+    zks = [(1d0, 0d0), (2.5d0, 0d0), (1d0, 0.5d0), (2.5d0, 1d0), (0d0, 0.5d0), (0d0, 3d0)]
+    x = 0
+    x(1,2) = 1
+    v = [(0.3d0, -0.7d0), (0.2d0, 0.1d0), (-0.5d0, 0.4d0)]
+    d = 0
+    d(:,2) = v
+    helmholtz_dipole_check = .true.
+    do c = 1, size(zks)
+      zk = zks(c)
+      e = exp((0d0, 1d0) * zk) / (4 * pi)
+      want = [-v(1) * (1 - (0d0, 1d0) * zk) * e, v(1) * (zk * zk - 2 + 2 * (0d0, 1d0) * zk) * e, &
+          (1 - (0d0, 1d0) * zk) * v(2) * e, (1 - (0d0, 1d0) * zk) * v(3) * e]
+      do r = 1, 2
+        pot = 0
+        grad = 0
+        if (r == 1) then
+          routine = 'hfmm3d_s_d_g'
+          call hfmm3d_s_d_g(1d-12, zk, 2_8, x, d, pot, grad, ier)
+          call failed(ier)
+        else
+          routine = 'h3ddirectdg'
+          call h3ddirectdg(1_8, zk, x, d, 2_8, x, 2_8, pot, grad, 1d-300)
+        end if
+        got = [pot(1), grad(1,1), grad(2,1), grad(3,1)]
+        rel = maxval(abs(got - want) / abs(want))
+        other = max(abs(pot(2)), maxval(abs(grad(:,2)))) / (abs(e) * maxval(abs(v)))
+        ok = rel <= 1d-12 .and. other <= 1d-15
+        write (*, '(a,2es24.16,a,a)', advance='no') 'helmholtz-dipole-check: zk=', zk, &
+            ' routine=', trim(routine)
+        write (*, '(a,2es24.16,a,6es24.16)', advance='no') ' pot1=', pot(1), ' grad1=', &
+            grad(:,1)
+        write (*, '(a,es10.3,a,es10.3,a,l1)') ' rel=', rel, ' at_x2=', other, ' check=', ok
+        if (.not. ok) helmholtz_dipole_check = .false.
+      end do
+    end do
+    flush (6)
+    if (.not. helmholtz_dipole_check) print '(a)', &
+        'helmholtz-dipole-check: FMM3D''s dipoles are not CONVENTIONS §3.15''s with d = dipvec'
+  end function helmholtz_dipole_check
 
   ! Helmholtz CH4.5: FMM3D's setup of one `hfmm3d_s_c_g` (or, with targets, `hfmm3d_st_c_g`)
   ! call at `eps`, timed apart from the call as the Laplace mode times `lfmm3d`'s: the

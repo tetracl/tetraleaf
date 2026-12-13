@@ -4,7 +4,9 @@
 //! [`helmholtz_accuracy`](crate::helmholtz_accuracy) case, and the full-target crosscheck.
 //!
 //! - **Files.** [`write_problem`] writes a case's points, one charge vector and the
-//!   sampled targets as the driver's problem file (`NDFMMHP1`); [`read_sampled`] reads its
+//!   sampled targets as the driver's problem file (`NDFMMHP1`), or with dipoles (Helmholtz
+//!   CH9.0b2) the points, the charges where the sources have them, the moments as FMM3D's
+//!   `dipvec` and the sampled targets (`NDFMMHD1`); [`read_sampled`] reads its
 //!   output at the sampled sources (`NDFMMHO1`) and [`read_full`] its output at every source
 //!   (`NDFMMHF1`, the driver's FULL = 1); [`seconds`] reads a call's time from its
 //!   `helmholtz:` line. The byte layouts are those of the driver's header: little-endian,
@@ -35,6 +37,8 @@ use crate::helmholtz_accuracy::{Oracle, Problem};
 
 /// The magic of the driver's problem file.
 pub const PROBLEM_MAGIC: &[u8; 8] = b"NDFMMHP1";
+/// The magic of the driver's problem file with dipoles (Helmholtz CH9.0b2).
+pub const DIPOLE_PROBLEM_MAGIC: &[u8; 8] = b"NDFMMHD1";
 /// The magic of the driver's output at the sampled sources (and targets).
 pub const SAMPLED_MAGIC: &[u8; 8] = b"NDFMMHO1";
 /// The magic of the driver's output at every source (FULL = 1).
@@ -72,20 +76,40 @@ impl Values {
 /// The driver's problem file of `problem` with charge vector `vector` (Im q = 0 for real
 /// charges), the sampled targets as 0-based source indices and no extra targets; `seed`
 /// is recorded in the header.
+///
+/// Charges alone: `NDFMMHP1`, int64 n, s, t = 0, seed; f64 points (3, n); complex charges (n)
+/// as (re, im) pairs; int64 samples (s). With dipoles (Helmholtz CH9.0b2): `NDFMMHD1`, int64 n,
+/// s, t = 0, seed, kind (1 dipoles, 2 charges and dipoles); the points; the charges for kind 2;
+/// the moments as complex (3, n), FMM3D's `dipvec` (Im d = 0 for real moments); the samples.
 pub fn problem_bytes(problem: &Problem, vector: usize, seed: u64) -> Vec<u8> {
     let n = problem.len();
     let s = problem.sample.len();
-    let mut out = Vec::with_capacity(40 + 40 * n + 8 * s);
-    out.extend_from_slice(PROBLEM_MAGIC);
+    let dipoles = problem.sources.has_dipoles();
+    let mut out = Vec::with_capacity(48 + 88 * n + 8 * s);
+    if dipoles {
+        out.extend_from_slice(DIPOLE_PROBLEM_MAGIC);
+    } else {
+        out.extend_from_slice(PROBLEM_MAGIC);
+    }
     for v in [n as i64, s as i64, 0, seed as i64] {
         out.extend_from_slice(&v.to_le_bytes());
+    }
+    if dipoles {
+        let kind: i64 = if problem.sources.has_charges() { 2 } else { 1 };
+        out.extend_from_slice(&kind.to_le_bytes());
     }
     for x in problem.points.iter().flatten() {
         out.extend_from_slice(&x.to_le_bytes());
     }
-    for q in problem.complex_charges(vector) {
-        out.extend_from_slice(&q.re.to_le_bytes());
-        out.extend_from_slice(&q.im.to_le_bytes());
+    if problem.sources.has_charges() {
+        for q in problem.complex_charges(vector) {
+            out.extend_from_slice(&q.re.to_le_bytes());
+            out.extend_from_slice(&q.im.to_le_bytes());
+        }
+    }
+    for d in problem.complex_dipoles().iter().flatten() {
+        out.extend_from_slice(&d.re.to_le_bytes());
+        out.extend_from_slice(&d.im.to_le_bytes());
     }
     for &i in &problem.sample {
         out.extend_from_slice(&(i as i64).to_le_bytes());

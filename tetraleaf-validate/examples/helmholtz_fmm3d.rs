@@ -77,6 +77,13 @@
 //! through `Case::degree_rule`, the tolerance and every other setting unchanged), named in the
 //! header's settings.
 //!
+//! Helmholtz CH9.0b2 added to every step `--sources charges|dipoles|both` (default `charges`,
+//! `helmholtz_accuracy::Case::sources`; dipoles take the one vector) and `--moments random|normal`
+//! (default `random`, `Case::moments`): the problem file of dipoles is the driver's `NDFMMHD1`
+//! (FMM3D's `hfmm3d_s_d_g` or `hfmm3d_s_cd_g`, its `dipvec` our moments, CONVENTIONS §3.15's
+//! sign checked by the driver), the oracle `direct_sum_dipoles` beside the charges' sum, and the
+//! header's line names the sources.
+//!
 //! Helmholtz CH2.5 added to `compare` `--leaf-size n` (`Case::max_points_per_leaf`; the library's
 //! when absent), named in a line "Leaf size:" under the header; Yukawa runs as `--kd 0 --kim κD`
 //! (with `--charges real`, its real path), as it did before.
@@ -92,12 +99,12 @@ use std::path::{Path, PathBuf};
 use mpi::Threading;
 use mpi::traits::*;
 use tetraleaf_exec::geometry::{Domain, radius};
-use tetraleaf_exec::helmholtz::{ChargeKind, DegreeRule, Degrees, HelmholtzM2l};
+use tetraleaf_exec::helmholtz::{ChargeKind, DegreeRule, Degrees, HelmholtzM2l, SourceType};
 use tetraleaf_exec::operator::P2pChoice;
 use tetraleaf_validate::bench::{cores, cpu_model, target};
 use tetraleaf_validate::helmholtz_accuracy::{
-    BUILD_PARTS, BUILD_PARTS_BEFORE_EVALUATE, Case, Density, Oracle, Problem, Row, complex_k,
-    run_output,
+    BUILD_PARTS, BUILD_PARTS_BEFORE_EVALUATE, Case, Density, Moments, Oracle, Problem, Row,
+    complex_k, run_output,
 };
 use tetraleaf_validate::helmholtz_fmm3d::{
     Crosscheck, Grid, Values, crosscheck, crosscheck_values, maxrss, problem_bytes, read_full,
@@ -125,6 +132,8 @@ struct Arguments {
     kim: f64,
     charges: ChargeKind,
     density: Density,
+    sources: SourceType,
+    moments: Moments,
     defaults: bool,
     samples: usize,
     out: Option<PathBuf>,
@@ -148,6 +157,7 @@ fn arguments() -> Arguments {
         eprintln!(
             "usage: helmholtz_fmm3d problem|compare|errors [--workload w1|w2|w3|w3:<n>|w4-<distribution>:<n>] \
              [--kd x] [--kim y] [--charges real|complex] [--density random|planewave|constant] \
+             [--sources charges|dipoles|both] [--moments random|normal] \
              [--settings harness|defaults] [--samples n] [--out FILE] \
              [--eps e,…] [--fmm3d label=PREFIX,…] [--reference e] [--problem FILE] \
              [--threads t] [--oracle-threads t] [--p2p auto|reference|<isa>] \
@@ -165,6 +175,8 @@ fn arguments() -> Arguments {
         kim: 0.0,
         charges: ChargeKind::Complex,
         density: Density::Random,
+        sources: SourceType::Charges,
+        moments: Moments::Random,
         defaults: false,
         samples: 1000,
         out: None,
@@ -197,6 +209,17 @@ fn arguments() -> Arguments {
             .is_some(),
             "--density" => Density::from_name(value)
                 .map(|d| parsed.density = d)
+                .is_some(),
+            "--sources" => match value.as_str() {
+                "charges" => Some(SourceType::Charges),
+                "dipoles" => Some(SourceType::Dipoles),
+                "both" => Some(SourceType::ChargesAndDipoles),
+                _ => None,
+            }
+            .map(|t| parsed.sources = t)
+            .is_some(),
+            "--moments" => Moments::from_name(value)
+                .map(|m| parsed.moments = m)
                 .is_some(),
             "--settings" => match value.as_str() {
                 "harness" => Some(false),
@@ -309,6 +332,24 @@ fn degrees_string(degrees: &[usize]) -> String {
         })
         .collect::<Vec<_>>()
         .join(", ")
+}
+
+/// The sources of `case` for the header: `charges`, or with dipoles (Helmholtz CH9.0b2) the
+/// source type with the moments and their kind.
+fn sources_name(case: &Case) -> String {
+    if case.sources.has_dipoles() {
+        format!(
+            "{} ({} {} moments)",
+            case.sources,
+            case.moments.name(),
+            match case.charges {
+                ChargeKind::Real => "real",
+                ChargeKind::Complex => "complex",
+            }
+        )
+    } else {
+        case.sources.to_string()
+    }
 }
 
 /// Exits with status 1 after `message`.
@@ -618,6 +659,8 @@ fn main() {
     );
     case.charges = arguments.charges;
     case.density = arguments.density;
+    case.sources = arguments.sources;
+    case.moments = arguments.moments;
     case.samples = arguments.samples;
     case.p2p = arguments.p2p;
     case.evaluations = arguments.evaluations;
@@ -630,11 +673,12 @@ fn main() {
         let out = arguments.out.as_ref().expect("checked");
         std::fs::write(out, &bytes).unwrap_or_else(|e| fail(format!("{}: {e}", out.display())));
         println!(
-            "helmholtz_fmm3d: {} at kD = {} + {}i, {} charges: {} points, {} samples -> {}",
+            "helmholtz_fmm3d: {} at kD = {} + {}i, {} charges, {}: {} points, {} samples -> {}",
             workload.name(),
             arguments.kd,
             arguments.kim,
             case.density.name(),
+            sources_name(&case),
             problem.len(),
             problem.sample.len(),
             out.display()
@@ -702,7 +746,7 @@ fn main() {
         println!(
             "Machine: {}, {}, {}; ours on {} ranks × {} threads; BLAS threads: \
              OPENBLAS_NUM_THREADS={}; N = {}, {} sampled targets, one {} charge vector \
-             ({}); our settings: {}{}",
+             ({}), {}; our settings: {}{}",
             cpu_model(),
             cores(),
             target(),
@@ -716,6 +760,7 @@ fn main() {
                 ChargeKind::Complex => "complex",
             },
             case.density.name(),
+            sources_name(&case),
             if arguments.defaults {
                 "the library's defaults (Case::defaults)"
             } else {

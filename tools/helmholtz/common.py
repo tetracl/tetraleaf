@@ -24,7 +24,8 @@ What it reads (one launch per file, the harness examples of tetraleaf-validate):
   by level, the `- classes, <run>: …` lines; Helmholtz CH5.1c2);
 - `helmholtz_fmm3d compare`: `compare_rows` (one row per ε and code, ours and FMM3D's variants)
   and `build_rows` (its "Build" table, one row per ε); `compare_reference` (the crosscheck's
-  reference line) and `compare_case` (the case from `tools/fmm3d/run.sh`'s file name: real,
+  reference line), `compare_sources` (the sources and moments from the same name; Helmholtz CH9.0b2)
+  and `compare_case` (the case from `tools/fmm3d/run.sh`'s file name: real,
   imaginary or complex kD; Helmholtz CH5.3);
 - `helmholtz_accuracy`, over its runs: `accuracy_worst` (the largest error over ε, φ or ∇φ;
   Helmholtz CH2.3d2);
@@ -326,7 +327,8 @@ class CompareCase(NamedTuple):
 
 _COMPARE_CASE = re.compile(
     r"^helmholtz-(?P<workload>.+?)-kd(?P<kd>i[0-9.]+|[0-9.]+(?:\+[0-9.]+i)?)"
-    r"(?:-(?P<density>random|planewave|constant))?(?P<real>-real)?(?:-n(?P<leaf>\d+))?(?P<t1>-t1)?\.md$")
+    r"(?:-(?P<density>random|planewave|constant))?(?P<real>-real)?"
+    r"(?:-(?P<sources>dipoles|both)-(?P<moments>random|normal))?(?:-n(?P<leaf>\d+))?(?P<t1>-t1)?\.md$")
 _COMPARE_REFERENCE = re.compile(
     r"^Reference: FMM3D (\S+) at eps = (\S+), .*?φ ([0-9.e+-]+), ∇φ ([0-9.e+-]+); ([0-9.]+) s")
 
@@ -350,6 +352,16 @@ def compare_case(path) -> Optional[CompareCase]:
     return CompareCase(workload, kre, kim, m.group("density") or "random",
                        "real" if m.group("real") else "complex", int(leaf) if leaf else None,
                        bool(m.group("t1")))
+
+
+def compare_sources(path):
+    """The sources of a `helmholtz-<case>.md` named as `compare_case` reads it (Helmholtz CH9.0b2,
+    `H_SOURCES` and `H_MOMENTS` of `tools/fmm3d/run.sh`): (`charges`, None), or (`dipoles` or `both`,
+    `random` or `normal`); None for any other file."""
+    m = _COMPARE_CASE.match(Path(path).name)
+    if not m:
+        return None
+    return (m.group("sources") or "charges", m.group("moments"))
 
 
 def compare_reference(path):
@@ -501,6 +513,14 @@ def selftest():
     assert compare_case("helmholtz-w2-n100000x100-kd300+0.1i-constant.md") == (
         "w2:100000x100", 300.0, 0.1, "constant", "complex", None, False)
     assert compare_case("helmholtz-w1-kd500.log") is None and compare_case("runs.md") is None
+    assert compare_case("helmholtz-w1-n100000-kdi10-constant-real-dipoles-normal.md") == (
+        "w1:100000", 0.0, 10.0, "constant", "real", None, False)
+    assert compare_case("helmholtz-w3-n100000-kd500+30i-dipoles-random.md") == (
+        "w3:100000", 500.0, 30.0, "random", "complex", None, False)
+    assert compare_sources("helmholtz-w1-kd10-real-dipoles-random.md") == ("dipoles", "random")
+    assert compare_sources("helmholtz-w1-kd10-both-normal-n16.md") == ("both", "normal")
+    assert compare_sources("helmholtz-w1-kd500.md") == ("charges", None)
+    assert compare_sources("runs.md") is None
 
     # The plateau and the term by hand (tests/helmholtz/degree.rs' `a_yukawa_term_by_hand`).
     assert plateau(1e-6) == 15 and plateau(1e-3) == 7 and plateau(1e-8) == 24
