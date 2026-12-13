@@ -324,7 +324,11 @@
 //! over the measured summed over the ranks and the model's max over mean; a table "Work model per
 //! rank" has per rank the net compute, the model's, the barriers and per kind the model's seconds
 //! over the measured. Since Helmholtz CHA.7e2 "Work model" ends with the cut: `off`, `on` (the
-//! work-weighted cut ran and kept the cut by points) or `recut` (it moved blocks).
+//! work-weighted cut ran and kept the cut by points) or `recut` (it moved blocks). Since Helmholtz
+//! CH8.2 "Work model" then has the largest rank's modelled seconds of the rows no block holds (the
+//! `Global` boxes', `RankWork::modelled_rest`), the spread over the ranks of those and M2L's per-call
+//! terms together (`RankWork::per_call`), the largest per-call seconds, the largest modelled compute
+//! and the routing; "Work model per rank" ends with the rank's `Global` and per-call seconds.
 //!
 //! `--work-cut off|on` (Helmholtz CHA.7e2, `Case::work_cut`, `HelmholtzFmmBuilder::work_cut`): the
 //! work-weighted cut, off by default (the library's); the build's part "cut" (last of the build
@@ -332,8 +336,13 @@
 //!
 //! `--top-bytes off|default|node:MiB` (Helmholtz CH8.1b, `Case::top_bytes`,
 //! `HelmholtzFmmBuilder::top_bytes`): the replicated top's byte cap, `off` (no byte cap, the top
-//! before CH8.1b) by default, `default` the library's (1 GiB per node), `node:MiB` that many MiB of
+//! before CH8.1b) by default, `default` the library's (4 GiB per node since Helmholtz CH8.2, 1 GiB before), `node:MiB` that many MiB of
 //! all-gather buffers per node.
+//!
+//! `--routing direct|tree|tree<F>` (Helmholtz CH8.2, `Case::routing`,
+//! `HelmholtzFmmBuilder::multipole_routing`): the multipole exchange's routing, the library's (the
+//! forwarding tree with its default fan-out) unless named; `tree<F>` the tree with fan-out F. The
+//! tables "Work model" and "Top and stores per rank and node" end with it.
 //!
 //! `--top` (Helmholtz CH8.1a; `Row::rank_memory`, `HelmholtzFmm::level_memory`; proposal §6.6): a
 //! table "Top and stores per level", a row per run and level, in MiB of f64: a multipole's values,
@@ -350,7 +359,9 @@
 //! checksum, the top's cap per rank and its gathered buffer per rank, in bytes (`Row::top`; "–"
 //! without a byte cap), its readers' threshold,
 //! and the multipole exchange's values (MiB) and messages received per evaluation, summed over the
-//! ranks and levels. Each MiB column per level is the largest rank's of that column alone.
+//! ranks and levels; since Helmholtz CH8.2 the exchange's buffers (`RankMemory::exchange_buffers`,
+//! MiB) of the largest rank and the largest node, and the routing. Each MiB column per level is the
+//! largest rank's of that column alone.
 //!
 //! `--table-store MB` (Helmholtz CH2.2a) builds every run's RCR tables (since CH2.2b2 also the
 //! diagonal form's, and since CH2.2b3a the exponential M2L's and the matrices of Dense, Classes
@@ -393,7 +404,7 @@ use std::time::{Duration, Instant};
 use mpi::Threading;
 use mpi::traits::*;
 use tetraleaf_exec::cost::M2lUnit;
-use tetraleaf_exec::fmm::OperatorKind;
+use tetraleaf_exec::fmm::{MultipoleRouting, OperatorKind};
 use tetraleaf_exec::helmholtz::{
     ChargeKind, DEFAULT_DENSE_BUDGET, DIAGONAL_AUTO_MIN_KA, DegreeRule, Degrees, DiagonalCosts,
     HelmholtzDiagonal, HelmholtzM2l, HelmholtzPhiStep, LevelMemory, NodeTables, PlaneWavePrecision,
@@ -411,7 +422,7 @@ use tetraleaf_validate::helmholtz_accuracy::{
     RCR_COSTS, RankMemory, Row, complex_k, run, sweep_crossovers,
 };
 use tetraleaf_validate::helmholtz_workloads::Workload;
-use tetraleaf_validate::scaling::resident_memory;
+use tetraleaf_validate::scaling::{resident_memory, routing_name};
 
 /// The command line.
 struct Arguments {
@@ -490,6 +501,9 @@ struct Arguments {
     /// `--top-bytes off|default|node:MiB` (Helmholtz CH8.1b): the replicated top's byte cap, off
     /// (`TopBytes::Unbounded`) by default; `None` the library's.
     top_bytes: Option<TopBytes>,
+    /// `--routing direct|tree|tree<F>` (Helmholtz CH8.2): the multipole exchange's routing, `None`
+    /// the library's.
+    routing: Option<MultipoleRouting>,
     evaluations: usize,
     /// `--top` (Helmholtz CH8.1a): the tables "Top and stores per level" and "Top and stores per
     /// rank and node".
@@ -573,7 +587,7 @@ fn arguments() -> Arguments {
              [--diagonal-build direct|interpolated,…] [--phi-step product|rustfft,…] \
              [--term on|off,…] [--block auto|w,…] [--empty-boxes on|off,…] [--near-v off|cost|n|inf,…] [--near-wx off|cost|n|inf,…] \
              [--v-after-plan off|taken|all,…] [--leaf-size auto|n,…] [--c-leaf auto|c,…] [--levels] [--work] \
-             [--work-cut off|on] [--evaluations n] [--table-store MB] [--pruning off|default|θ,…] [--node-memory ms]; \
+             [--work-cut off|on] [--top-bytes off|default|node:MiB] [--routing direct|tree|treeF] [--evaluations n] [--table-store MB] [--pruning off|default|θ,…] [--node-memory ms]; \
              got {args:?}"
         );
         std::process::exit(2);
@@ -605,6 +619,7 @@ fn arguments() -> Arguments {
         node_tables: NodeTables::PerRank,
         work_cut: false,
         top_bytes: Some(TopBytes::Unbounded),
+        routing: None,
         plane_wave_budget: None,
         block_budget: None,
         reaches: vec![None],
@@ -813,6 +828,17 @@ fn arguments() -> Arguments {
                             .map(|bytes| Some(TopBytes::PerNode(bytes))),
                     }
                     .map(|bytes| parsed.top_bytes = bytes)
+                    .is_some(),
+                    "--routing" => match value.as_str() {
+                        "direct" => Some(MultipoleRouting::Direct),
+                        "tree" => Some(MultipoleRouting::default()),
+                        tree => tree
+                            .strip_prefix("tree")
+                            .and_then(|f| f.parse::<usize>().ok())
+                            .filter(|&fan_out| fan_out >= 2)
+                            .map(|fan_out| MultipoleRouting::Tree { fan_out }),
+                    }
+                    .map(|routing| parsed.routing = Some(routing))
                     .is_some(),
                     "--node-tables" => match value.as_str() {
                         "auto" => Some(NodeTables::Auto),
@@ -1610,6 +1636,7 @@ fn main() {
             case.node_tables = arguments.node_tables;
             case.work_cut = arguments.work_cut;
             case.top_bytes = arguments.top_bytes;
+            case.routing = arguments.routing;
             case.diagonal_budget = arguments.diagonal_budget;
             case.signatures_per_rank = arguments.signatures_per_rank;
             case.diagonal_tables_by_leader = arguments.diagonal_tables_by_leader;
@@ -2236,6 +2263,11 @@ fn main() {
                         .iter()
                         .flat_map(|r| r.messages.iter().map(|m| m[1]))
                         .sum::<usize>(),
+                ) + &format!(
+                    " {} | {} | {} |",
+                    mib(row.largest_rank(RankMemory::exchange_buffers)),
+                    mib(row.largest_node(RankMemory::exchange_buffers)),
+                    routing_name(row.routing),
                 )
             };
             // The row of the table "Node memory" (Helmholtz CH8.0d): the node's summed
@@ -2378,6 +2410,21 @@ fn main() {
                 let pairs = row.work_fit(M2lUnit::Pairs);
                 let boxes = row.work_fit(M2lUnit::Boxes);
                 let model = row.work_model();
+                // The rows no block holds and M2L's per-call terms (Helmholtz CH8.2): per rank
+                // their modelled seconds, and the spread over the ranks of the two together.
+                let rest: Vec<f64> = row
+                    .rank_work
+                    .iter()
+                    .map(|w| w.modelled_rest(&row.work_costs))
+                    .collect();
+                let per_call: Vec<f64> = row
+                    .rank_work
+                    .iter()
+                    .map(|w| w.per_call(&row.work_costs))
+                    .collect();
+                let fixed: Vec<f64> = rest.iter().zip(&per_call).map(|(r, c)| r + c).collect();
+                let rest_spread = fixed.iter().copied().fold(f64::NEG_INFINITY, f64::max)
+                    - fixed.iter().copied().fold(f64::INFINITY, f64::min);
                 let [max, min, mean] = {
                     let m = &pairs.measured;
                     let mean = m.iter().sum::<f64>() / m.len() as f64;
@@ -2390,7 +2437,7 @@ fn main() {
                 format!(
                     "| {} | {} | {kd_string} | {degrees_name} | {}{}{} | {} × {} | {max:.6} | {min:.6} \
                      | {mean:.6} | {:.4} | {:.4} | {:.4} | {:.4} | {:.4} | {:.3} | {:016x} \
-                     | {:.6} | {:.4} | {:.4} | {:.4} | {:.4} | {} |",
+                     | {:.6} | {:.4} | {:.4} | {:.4} | {:.4} | {} | {:.6} | {:.6} | {:.6} | {:.6} | {} |",
                     workload.name(),
                     problem.len(),
                     setting_name(row),
@@ -2415,6 +2462,11 @@ fn main() {
                         (true, false) => "on",
                         (true, true) => "recut",
                     },
+                    rest.iter().copied().fold(0.0, f64::max),
+                    rest_spread,
+                    per_call.iter().copied().fold(0.0, f64::max),
+                    model.modelled.iter().copied().fold(0.0, f64::max),
+                    routing_name(row.routing),
                 )
             };
             // `--work`: the rows of the table "Work model per rank" (Helmholtz CHA.7d2): per rank
@@ -2459,7 +2511,7 @@ fn main() {
                             .collect();
                         format!(
                             "| {} | {} | {kd_string} | {degrees_name} | {}{}{} | {} × {} | {r} | {:.6} \
-                             | {:.6} | {:.4} | {:.6} | {} |",
+                             | {:.6} | {:.4} | {:.6} | {} | {:.6} | {:.6} |",
                             workload.name(),
                             problem.len(),
                             setting_name(row),
@@ -2472,6 +2524,8 @@ fn main() {
                             model.modelled[r] / model.measured[r],
                             work.barriers.iter().sum::<f64>(),
                             kinds.join(" | "),
+                            work.modelled_rest(&row.work_costs),
+                            work.per_call(&row.work_costs),
                         )
                     })
                     .collect()
@@ -3318,11 +3372,13 @@ fn main() {
                  | top boxes | top MiB rank max | top MiB node max | stores MiB rank max \
                  | stores MiB node max | top / stores, node | Pss peak GB | top / Pss peak \
                  | evaluate s | checksum | top cap bytes rank | top buffer bytes rank | top threshold \
-                 | exchange MiB received | exchange messages received |"
+                 | exchange MiB received | exchange messages received | exchange buffers MiB rank max \
+                 | exchange buffers MiB node max | routing |"
             );
             println!(
                 "| --- | ---: | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: \
-                 | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: |"
+                 | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: \
+                 | ---: | --- |"
             );
             for line in &top_rows {
                 println!("{line}");
@@ -3352,11 +3408,12 @@ fn main() {
                  | compute mean s | measured max / mean | deviation, pairs | modelled max / mean, pairs \
                  | deviation, boxes | modelled max / mean, boxes | evaluate s | checksum \
                  | net max s | net max / mean | deviation, model | modelled / measured, model \
-                 | modelled max / mean, model | cut |"
+                 | modelled max / mean, model | cut | global modelled s max | global + per-call spread s \
+                 | per-call s max | modelled max s | routing |"
             );
             println!(
                 "| --- | ---: | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: \
-                 | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | --- |"
+                 | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: | --- |"
             );
             for line in &work_model_rows {
                 println!("{line}");
@@ -3366,11 +3423,12 @@ fn main() {
             println!();
             println!(
                 "| Workload | N | kD | degrees | M2L | ranks × threads | rank | net s | modelled s \
-                 | modelled / net | barriers s | P2M | M2M | M2L | P2L | L2L | L2P | M2P | P2P |"
+                 | modelled / net | barriers s | P2M | M2M | M2L | P2L | L2L | L2P | M2P | P2P \
+                 | global modelled s | per-call s |"
             );
             println!(
                 "| --- | ---: | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: \
-                 | ---: | ---: | ---: | ---: | ---: | ---: |"
+                 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"
             );
             for line in &work_rank_rows {
                 println!("{line}");

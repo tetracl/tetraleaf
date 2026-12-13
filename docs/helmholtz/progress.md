@@ -8163,3 +8163,34 @@ request, using this template:
 - Follow-ups: CH7.4's Also (a hand-written GEMM for the transform, not cubek-matmul's f64 strategies); cubek-fft's
   f32 π for the upstream summary (`docs/design/cubecl-upstream.md` entry 7). CH7.2 next (locust lane).
 
+## 2026-12-13: CH8.2 Kathleen scaling at kD of a few hundred
+- Done: H8's timing campaign. The harness (`tetraleaf-validate`): `--routing` (`Case::routing`, `Row::routing`), the
+  multipole exchange's buffers (`RankMemory::sent`, `exchange_buffers`), the rows no block holds and M2L's per-call term
+  per rank (`RankWork::rest`, `modelled_rest`, `per_call`; "Work model"'s Global columns). `tools/helmholtz/ch8-2-runs.sh`,
+  `ch8-2-campaign.sh`, `ch8-2-tables.py`. Record `docs/helmholtz/tasks/CH8.2.md`; report
+  `tetraleaf-validate/results/helmholtz-ch8-2.md`.
+- Tests: `check_top` (the values sent and received agree per level over the ranks; `Direct` and the tree with fan-out 2 the
+  default's checksum; the routing reported), `check_work` (the rest within the counts, no leaf kind in it, the modelled
+  compute the blocks' plus the rest's plus the per-call terms to 1e-12).
+- Checks: the M6: fmt, Clippy of `tetraleaf-validate` all targets (default, `rustfft`), the `cpu` check of validate and
+  bench, docs `-D warnings`, `tests/helmholtz_accuracy.rs` at opt-level 1 at 1, 2, 4 ranks, the scripts' smoke at 2 ranks;
+  `shellcheck`, `ch8-2-tables.py selftest`. Kathleen: `check.sbatch root strict` 691361 passed every step, the root `cargo test` (opt-level 0, 9,163 s) included,
+  its `cargo test --workspace` up to `helmholtz_yukawa` at the four-hour limit (as at CH8.1d); after the 4 GiB cap,
+  `mpi.sbatch 1 2 4 8` 691477 passed every launch; CI green on 7be201f2. Self-review by a
+  subagent (see the PR).
+- Runs: Kathleen 691360, 691358, 691359 (1, 2, 4 nodes; 123 launches), 691362 (the gate cases); locust 72 × 1 (the NEON
+  cut, in the locust lane's window). 2.1 node-hours.
+- Findings: strong efficiency 1→4 nodes 0.56–0.59 on W1 (kD 500, 1000) and 0.65–0.68 on W3 (Laplace's Phase 5S
+  0.93–1.11); the `Global` boxes' rows (shared ancestors, the coarse levels' diagonal form) 25–52 % of the modelled
+  compute on W1 (11–39 % on W3), not shrinking with the ranks: 44–64 % of the busiest rank's at 4 nodes. Node Pss 13.5 → 11.8 GB (W1 kD 500),
+  46.8 → 36.1 GB (kD 1000) from 1 to 4 nodes; the exchange's buffers 5.7–8.1 GiB per node at kD 1000, 6.7–10.8 GiB at 160
+  ranks per node (counted). The cut passes at 2 nodes, fails at 4 and on NEON (off by the reading); the evaluation 4.6–5.5 %
+  faster with it at 4 nodes. The byte cap's reading proposes 4 GiB per node on one case of four. Routing: tree and direct
+  the same time, the tree 40 % fewer messages. Every checksum of a class the same over 40–640 ranks, AVX-512's CH8.1d's. The H2 and
+  H5 gates' cases at 4 × 10 under the changed defaults: 72 of 72 of our rows with the gates' errors and checksums.
+- Decisions: the plan's questions 1–4 (the user, 2026-12-13, each "(Recommended)"); the PR's questions 1–3, the user,
+  2026-12-13: "Adopt 4 GiB (Recommended)" (`TOP_NODE_BYTES` 4 GiB per node, proposal §6.6 amended), "Keep off
+  (Recommended)", "Before H8.G" (CH8.6).
+- Laplace: not touched (`tetraleaf-validate`, `tools/`, docs, and the Helmholtz default `TOP_NODE_BYTES` in
+  `tetraleaf-exec/src/helmholtz/fmm.rs`; Laplace keeps the box cap); no D9.
+- Follow-ups: CH8.6 (the `Global` boxes' work at many ranks), before H8.G.
