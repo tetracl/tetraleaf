@@ -155,6 +155,49 @@ pub fn output_bits<T: RealScalar>(output: &Output<T>) -> Vec<u64> {
     values
 }
 
+/// Whether the device on `backend` may leave some of CubeCL's `fma`s unfused, so that two
+/// launches of different shapes (vectors, layouts, ranks) give outputs that differ in the
+/// last bits: the CPU runtime on AArch64 since CubeCL 0.11.1, whose kernels LLVM optimizes
+/// for the host, and whose AArch64 loop vectorizer turns `llvm.fmuladd` loops into a vector
+/// product and an in-order sum (x86 keeps them fused). The same build evaluated again stays
+/// bit for bit. Helmholtz CH7.5f; `tetraleaf-kernels`' `fma_may_split`,
+/// docs/design/cubecl-upstream.md entry 6.
+pub fn fma_may_split(backend: Backend) -> bool {
+    backend == Backend::Cpu && cfg!(target_arch = "aarch64")
+}
+
+/// The bound of an output comparison under [`fma_may_split`], in u_T of relative L2 over
+/// every value (φ and ∇φ) of every rank: the measure of two input distributions'
+/// agreement (`tetraleaf-exec/CLAUDE.md`, "Tests and MPI").
+pub const SPLIT_RELATIVE_L2: f64 = 100.0;
+
+/// The unit roundoff of `T`.
+fn unit_of<T>() -> f64 {
+    if size_of::<T>() == 4 {
+        2f64.powi(-24)
+    } else {
+        2f64.powi(-53)
+    }
+}
+
+/// The relative L2 difference of `got` from `want` (values as f64), summed over the ranks.
+fn relative_l2_over_ranks(got: &[f64], want: &[f64], comm: &SimpleCommunicator) -> f64 {
+    let local = [
+        got.iter()
+            .zip(want)
+            .map(|(a, b)| (a - b) * (a - b))
+            .sum::<f64>(),
+        want.iter().map(|b| b * b).sum::<f64>(),
+    ];
+    let mut total = [0.0f64; 2];
+    comm.all_reduce_into(&local[..], &mut total[..], SystemOperation::sum());
+    if total[1] == 0.0 {
+        total[0].sqrt()
+    } else {
+        (total[0] / total[1]).sqrt()
+    }
+}
+
 /// Asserts that two outputs agree bit for bit, naming the first difference.
 fn assert_same<T: RealScalar>(what: &str, device: &Output<T>, host: &Output<T>) {
     let (a, b) = (output_bits(device), output_bits(host));
@@ -921,7 +964,7 @@ fn check_vectors<T: Stored + SimdScalar + Equivalence + Default>(
     let m = vectors.len();
     let refs: Vec<&[T]> = vectors.iter().map(Vec::as_slice).collect();
     let rank = comm.rank();
-    let differing = |got: &OutputMany<T>, v: usize, want: &Output<T>| -> usize {
+    let differing = |got: &OutputMany<T>, v: usize, want: &Output<T>| -> (usize, f64) {
         let mut a: Vec<u64> = got
             .potential_of(v)
             .iter()
@@ -939,7 +982,9 @@ fn check_vectors<T: Stored + SimdScalar + Equivalence + Default>(
         let local = a.iter().zip(&b).filter(|(x, y)| x != y).count();
         let mut total = 0usize;
         comm.all_reduce_into(&local, &mut total, SystemOperation::sum());
-        total
+        let values = |bits: &[u64]| bits.iter().map(|&x| f64::from_bits(x)).collect::<Vec<_>>();
+        let l2 = relative_l2_over_ranks(&values(&a), &values(&b), comm);
+        (total, l2)
     };
     let build = |builder: FmmBuilder<T>| {
         builder
@@ -981,12 +1026,28 @@ fn check_vectors<T: Stored + SimdScalar + Equivalence + Default>(
             check_minimum(backend, &many, &expected);
         }
         for (v, single) in device_singles.iter().enumerate() {
-            let d = differing(&out, v, single);
-            assert_eq!(
-                d, 0,
-                "rank {rank}: {backend}, {m} vectors, overlap {overlap}: {d} values of vector \
-                 {v} differ from the one-vector device evaluation"
-            );
+            let (d, l2) = differing(&out, v, single);
+            if fma_may_split(backend) {
+                assert!(
+                    l2 <= SPLIT_RELATIVE_L2 * unit_of::<T>(),
+                    "rank {rank}: {backend}, {m} vectors, overlap {overlap}: vector {v} {l2:e} \
+                     (relative L2) from the one-vector device evaluation, {d} values differ"
+                );
+                if d > 0 && rank == 0 {
+                    println!(
+                        "rank 0: {backend}, {m} vectors, overlap {overlap}: vector {v}: {d} \
+                         values differ from the one-vector device evaluation (fma split on the \
+                         CPU runtime on AArch64), {:.2} u_T relative L2",
+                        l2 / unit_of::<T>()
+                    );
+                }
+            } else {
+                assert_eq!(
+                    d, 0,
+                    "rank {rank}: {backend}, {m} vectors, overlap {overlap}: {d} values of vector \
+                     {v} differ from the one-vector device evaluation"
+                );
+            }
         }
         let reference = many
             .reference_output_many()
@@ -1012,7 +1073,7 @@ fn check_vectors<T: Stored + SimdScalar + Equivalence + Default>(
         &expected,
     );
     for (v, single) in singles.iter().enumerate() {
-        let d = differing(&out, v, single);
+        let (d, _) = differing(&out, v, single);
         assert_eq!(
             d, 0,
             "rank {rank}: {backend}, {m} vectors on the fallback: {d} values of vector {v} \

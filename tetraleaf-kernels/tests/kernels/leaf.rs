@@ -38,7 +38,7 @@ use tetraleaf_kernels::{BackendKind, Device, DeviceBuffer, Precision, SourceKind
 use tetraleaf_math::{Layout, RealScalar, harmonics as host};
 use tetraleaf_ref::{Frame, Workspace, leaf as reference};
 
-use crate::common::{Rng, TestFloat, tests_on};
+use crate::common::{Rng, TestFloat, assert_same_or_split, fma_may_split, tests_on};
 
 /// The float types of the tests.
 trait Real: TestFloat + RealScalar {}
@@ -1531,12 +1531,9 @@ fn several_vectors(device: &mut Device) {
         let mut rng = Rng::new(0x7e57_7105);
         let (p, m) = (3, 3);
         let n = coefficients(p);
+        let split = fma_may_split(device.backend());
         let same = |what: &str, a: &[T], b: &[T]| {
-            assert_eq!(a.len(), b.len(), "{what}: lengths");
-            assert!(
-                a.iter().zip(b).all(|(x, y)| x.bits() == y.bits()),
-                "{what}: values differ"
-            );
+            assert_same_or_split(split, what, a, b);
         };
         for layout in layouts(device) {
             for irregular in [false, true] {

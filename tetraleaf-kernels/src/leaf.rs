@@ -857,6 +857,7 @@ fn expand_cpu_kernel<F: Float>(
     #[comptime] irregular_basis: bool,
     #[comptime] with_charges: bool,
     #[comptime] with_dipoles: bool,
+    #[comptime] rolled: bool,
 ) {
     let nc = comptime!((p + 1) * (p + 1));
     // The dipole P2L's gradients take the irregular harmonics of degree p + 1.
@@ -867,6 +868,8 @@ fn expand_cpu_kernel<F: Float>(
     });
     let mut values = Array::<F>::new(comptime!((degree + 1) * (degree + 1)));
     let mut acc = Array::<F>::new(nc);
+    // One point's dipole terms (`stage_dipole`), with dipoles in the rolled form only.
+    let mut term = Array::<F>::new(comptime!(if with_dipoles && rolled { nc } else { 1 }));
     // The vector of the cube (Phase 6 T5): its charges and its expansion of each box.
     let m = vectors as usize;
     let v = CUBE_POS_Z as usize;
@@ -920,12 +923,30 @@ fn expand_cpu_kernel<F: Float>(
                         solid::<F>(v0, v1, v2, &mut values, p, irregular_basis);
                         let q = sources[base + 3 * n_s + i * m + v];
                         // `add_conjugate` of `tetraleaf_ref::leaf`.
-                        #[unroll]
-                        for c in 0..nc {
-                            if comptime!(imaginary(c)) {
-                                acc[c] -= q * values[c];
-                            } else {
+                        if comptime!(rolled) {
+                            // On the CPU runtime: the imaginary parts negated (exact), then
+                            // one fma per slot in a loop LLVM keeps as a loop. Unrolled into
+                            // hundreds of accumulators carried across the points, it took
+                            // the CPU runtime 100× longer to compile on AArch64 from CubeCL
+                            // 0.11.1 (Helmholtz CH7.5f); the cube layout stages the same
+                            // negated values.
+                            #[unroll]
+                            for c in 0..nc {
+                                if comptime!(imaginary(c)) {
+                                    values[c] = -values[c];
+                                }
+                            }
+                            for c in 0..nc {
                                 acc[c] += q * values[c];
+                            }
+                        } else {
+                            #[unroll]
+                            for c in 0..nc {
+                                if comptime!(imaginary(c)) {
+                                    acc[c] -= q * values[c];
+                                } else {
+                                    acc[c] += q * values[c];
+                                }
                             }
                         }
                     }
@@ -950,7 +971,26 @@ fn expand_cpu_kernel<F: Float>(
                             d2 *= scale;
                         }
                         solid::<F>(v0, v1, v2, &mut values, degree, irregular_basis);
-                        add_dipole::<F>(&values, d0, d1, d2, &mut acc, p, irregular_basis);
+                        if comptime!(rolled) {
+                            // `add_dipoles` of `tetraleaf_ref::leaf`: the point's
+                            // conj(d̂ · ∇Xₙᵐ) staged as the cube layout stages it, then added
+                            // slot by slot in a loop (as the charges above).
+                            stage_dipole::<F, Array<F>>(
+                                &values,
+                                d0,
+                                d1,
+                                d2,
+                                &mut term,
+                                0usize,
+                                p,
+                                irregular_basis,
+                            );
+                            for c in 0..nc {
+                                acc[c] += term[c];
+                            }
+                        } else {
+                            add_dipole::<F>(&values, d0, d1, d2, &mut acc, p, irregular_basis);
+                        }
                     }
                 }
             }
@@ -1687,6 +1727,9 @@ fn expand<T: DeviceFloat>(
                     irregular_basis,
                     inputs.source_kind.has_charges(),
                     inputs.source_kind.has_dipoles(),
+                    // The rolled accumulation on the CPU runtime alone (Helmholtz CH7.5f):
+                    // the GPUs run this layout in the tests only, with the unrolled code.
+                    device.backend() == BackendKind::Cpu,
                 );
             }
         }
