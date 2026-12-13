@@ -453,11 +453,15 @@ fn pair_terms(device: &mut Device) {
         }
     }
     wavenumbers.push([0.0, 1e-3]);
-    for layout in gpu_layouts(device) {
+    for (layout, gradients) in gpu_layouts(device)
+        .into_iter()
+        .flat_map(|layout| [(layout, false), (layout, true)])
+    {
         let mut worst = Worst::default();
         let mut checked = 0usize;
         for &k in &wavenumbers {
             for kind in kinds_at(k, 1) {
+                let before = checked;
                 let w = kind.charge_columns();
                 let problem = Problem {
                     leaves: leaves
@@ -471,7 +475,7 @@ fn pair_terms(device: &mut Device) {
                     rows: (0..count).map(|r| vec![r as u32]).collect(),
                     kind,
                 };
-                let output = run(device, &problem, layout, true, None);
+                let output = run(device, &problem, layout, gradients, None);
                 let kc = wavenumber(kind);
                 for (r, leaf) in problem.leaves.iter().enumerate() {
                     let (x, y) = (leaf.targets[0], leaf.sources[0]);
@@ -482,7 +486,7 @@ fn pair_terms(device: &mut Device) {
                     let q = cube_charges(kind, &leaf.charges, 0);
                     let (want_phi, want_grad) = reference(kind, &[y], &q, x, false);
                     let (got_phi, got_grad) =
-                        device_values(&problem, &output, r, cube_columns(kind)[0], true)[0];
+                        device_values(&problem, &output, r, cube_columns(kind)[0], gradients)[0];
                     let kr = kc.norm() * rr;
                     let decay = (-kc.im * rr).exp();
                     let qn = q[0].norm();
@@ -501,7 +505,7 @@ fn pair_terms(device: &mut Device) {
                     for (got, want) in [(got_phi.re, want_phi.re), (got_phi.im, want_phi.im)] {
                         worst.add(0, (got - want).abs() / scale_phi / U, kr, bound_phi);
                     }
-                    for kk in 0..3 {
+                    for kk in (0..3).filter(|_| gradients) {
                         for (got, want) in [
                             (got_grad[kk].re, want_grad[kk].re),
                             (got_grad[kk].im, want_grad[kk].im),
@@ -511,10 +515,16 @@ fn pair_terms(device: &mut Device) {
                     }
                     checked += 1;
                 }
+                // Every path checks most of its pairs (the rest lie beyond the domain).
+                assert!(
+                    checked - before >= count / 4,
+                    "{layout}, {kind:?}: only {} terms in the domain",
+                    checked - before
+                );
             }
         }
         println!(
-            "  {layout}: {checked} terms; |k̂| r < 1: φ̂ {:.2} u_T, ĝ {:.2} u_T (bounds 32, 66); per unit \
+            "  {layout}, gradients {gradients}: {checked} terms; |k̂| r < 1: φ̂ {:.2} u_T, ĝ {:.2} u_T (bounds 32, 66); per unit \
              |k̂| r: φ̂ {:.2}, ĝ {:.2} (bound 12); worst over bound φ̂ {:.3}, ĝ {:.3}",
             worst.small[0],
             worst.small[1],
@@ -561,20 +571,23 @@ fn sums(device: &mut Device) {
     for k in [[0.1, 0.0], [1.0, 0.0], [10.0, 1.0], [0.0, 1.0]] {
         kinds.extend(kinds_at(k, 2));
     }
-    for layout in gpu_layouts(device) {
+    for (layout, gradients) in gpu_layouts(device)
+        .into_iter()
+        .flat_map(|layout| [(layout, false), (layout, true)])
+    {
         let tile = layout.tile(device.info(), Precision::F64);
         let (mut ep, mut eg) = (0.0f64, 0.0f64);
         for (case, &kind) in kinds.iter().enumerate() {
             let mut rng = Rng::new(0x4e1_0002 ^ (tile as u64) << 8 ^ case as u64);
             let problem = helmholtz_rows(&mut rng, tile, kind);
-            let output = run(device, &problem, layout, true, None);
+            let output = run(device, &problem, layout, gradients, None);
             let k = wavenumber(kind);
             for r in 0..problem.rows.len() {
                 let j = problem.first + r;
                 let (y, rows) = problem.row_sources(r);
                 for (v, columns) in cube_columns(kind).into_iter().enumerate() {
                     let q = cube_charges(kind, &rows, v);
-                    let got = device_values(&problem, &output, j, columns, true);
+                    let got = device_values(&problem, &output, j, columns, gradients);
                     for (i, &x) in problem.leaves[j].targets.iter().enumerate() {
                         let (want_phi, want_grad) = reference(kind, &y, &q, x, true);
                         let (ref_phi, ref_grad) = reference(kind, &y, &q, x, false);
@@ -592,7 +605,7 @@ fn sums(device: &mut Device) {
                             );
                             ep = ep.max(if mp > 0.0 { e / mp } else { 0.0 });
                         }
-                        for kk in 0..3 {
+                        for kk in (0..3).filter(|_| gradients) {
                             for (e, e_ref) in parts(got_grad[kk], want_grad[kk])
                                 .into_iter()
                                 .zip(parts(ref_grad[kk], want_grad[kk]))
@@ -610,7 +623,7 @@ fn sums(device: &mut Device) {
             }
         }
         println!(
-            "  {layout}: {} paths; worst relative to the term magnitudes φ̂ {ep:.2e}, ĝ {eg:.2e} \
+            "  {layout}, gradients {gradients}: {} paths; worst relative to the term magnitudes φ̂ {ep:.2e}, ĝ {eg:.2e} \
              (bound {SUM_TOLERANCE:e} or twice the reference's)",
             kinds.len()
         );
@@ -624,6 +637,7 @@ fn invariance_and_layouts(device: &mut Device) {
     let layouts = gpu_layouts(device);
     for (case, kind) in kinds_at([10.0, 1.0], 2)
         .into_iter()
+        .chain(kinds_at([10.0, 0.0], 2))
         .chain(kinds_at([0.0, 3.0], 2))
         .enumerate()
     {
@@ -794,7 +808,7 @@ fn refusals(device: &mut Device) {
         rows: vec![vec![0]],
         kind,
     };
-    let mut on = upload(device, &problem, &problem.rows, &[0.0]);
+    let mut on = upload(device, &problem, &problem.rows, &[0.0, 0.0]);
     let refused = launch(
         device,
         &mut on,
@@ -831,7 +845,45 @@ fn refusals(device: &mut Device) {
         matches!(refused, Err(KernelError::UnsupportedPrecision { .. })),
         "f32: {refused:?}"
     );
-    println!("  refused: the CPU layout, f32");
+    // A foreign buffer: the output of another device.
+    let mut other = Device::open(device.backend()).unwrap();
+    let mut foreign = other.upload(&[0.0f64, 0.0]).unwrap();
+    let inputs = HelmholtzP2pInputs {
+        near: &on.near,
+        first_leaf: 0,
+        leaves: &on.leaves,
+        source_offsets: &on.source_offsets,
+        sources: on.sources.as_slice(),
+        target_offsets: &on.target_offsets,
+        target_input: on.target_input.as_slice(),
+        kind,
+    };
+    let refused = helmholtz_p2p(device, layout, false, &inputs, foreign.as_slice_mut());
+    assert_eq!(refused, Err(KernelError::WrongDevice), "a foreign buffer");
+    // Stores of the wrong size: a panic of the wrapper's precondition, before any launch.
+    let mut short = device.upload(&[0.0f64]).unwrap();
+    let wrong_kind = HelmholtzP2pKind::Complex {
+        k: [1.0, 0.0],
+        charges: 2,
+        vectors: 1,
+    };
+    for (what, kind, gradients) in [
+        ("the output", kind, false),
+        ("the output with gradients", kind, true),
+        ("the source store", wrong_kind, false),
+    ] {
+        let inputs = HelmholtzP2pInputs { kind, ..inputs };
+        let launched = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let output = if what == "the source store" {
+                on.output.as_slice_mut()
+            } else {
+                short.as_slice_mut()
+            };
+            helmholtz_p2p(device, layout, gradients, &inputs, output)
+        }));
+        assert!(launched.is_err(), "{what} of the wrong size: launched");
+    }
+    println!("  refused: the CPU layout, f32, a foreign buffer, stores of the wrong size");
 }
 
 tests_on!(

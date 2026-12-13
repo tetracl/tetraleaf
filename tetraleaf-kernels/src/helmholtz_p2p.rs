@@ -467,8 +467,8 @@ fn helmholtz_tiled_kernel<F: Float>(
 /// # Panics
 ///
 /// If the rows exceed the target leaves or the leaf coordinates, an entry addresses no leaf of
-/// the source offsets or the coordinates, the path has no columns, two charge columns per
-/// vector on the Yukawa path or other than one or two on the complex path, k̂ is not finite or
+/// the source offsets or the coordinates, the path has no columns, other than one or two charge
+/// columns per vector on the complex path, k̂ is not finite or
 /// has a negative part, or a store does not hold its values: 3 + (charge columns) per source
 /// point, 3 per target point, and o (4 o with gradients) per target point in the output.
 pub fn helmholtz_p2p<T: DeviceFloat>(
@@ -585,8 +585,9 @@ pub fn helmholtz_p2p<T: DeviceFloat>(
     // leaf coordinates at 4 j + c, the source offsets at j and j + 1, the target offsets at
     // first_leaf + r + 1 ≤ nleaves. Offsets are validated CSR (`PointOffsets`), so each leaf's
     // chunk lies within its store, whose length was asserted against the totals: sources at
-    // base + (3 + w) P_j + 3 n + k w + col with col + 1 < w + 1 (the cube's column, below the
-    // z extent: q_col ≤ c m − c, and its second part below c m), target output at
+    // base + (3 + w) P_j + 3 n + k w + q_col (+ 1 for complex charges), where the cube's charge
+    // columns lie below w (q_col = c v + a with v below the z extent m, a < c, so below c m = w;
+    // on Yukawa's path q_col = v < w), target output at
     // base + per_point P_t plus the cube's output columns below o (out_col + 1 < o on the
     // complex path, out_col < o on Yukawa's). Shared memory holds group · groups values per
     // array, and a unit touches its group's region only. Rows at or past nrows do nothing.
@@ -618,7 +619,8 @@ pub fn helmholtz_p2p<T: DeviceFloat>(
             gradients,
             complex,
             yukawa,
-            k_im > 0.0,
+            // Yukawa's path never reads it: one variant per gradient setting there.
+            !yukawa && k_im > 0.0,
         );
     }
     device.count_launch();
