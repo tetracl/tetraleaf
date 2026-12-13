@@ -305,14 +305,15 @@ def routing(parts):
 def bits(parts, neon=()):
     rows = []
     every = [v for vs in parts.values() for v in vs] + list(neon)
-    for case, group_ in sorted(group(every, "case").items()):
-        sums = sorted({v["checksum"] for v in group_ if v["p2p"] != "avx2"})
-        avx2 = sorted({v["checksum"] for v in group_ if v["p2p"] == "avx2"})
-        expected = CH8_1D.get(case[0])
+    # One class per row: each class has its own leaf sizes and kernels, so its own bits. CH8.1d's checksums are
+    # AVX-512's (Kathleen's default class).
+    for (case, p2p), group_ in sorted(group(every, "case", "p2p").items()):
+        sums = sorted({v["checksum"] for v in group_})
+        expected = CH8_1D.get(case) if p2p not in ("neon", "avx2") else None
         ok = len(sums) == 1 and (expected is None or sums == [expected])
-        rows.append([CASES.get(case[0], case[0]), len(group_), ", ".join(sums), ", ".join(avx2) or "–",
-                     expected or "–", "same" if ok else "DIFFER"])
-    return table(["case", "launches", "checksums (AVX-512, NEON)", "checksums (AVX2)", "CH8.1d's", "bits"], rows)
+        rows.append([CASES.get(case, case), p2p, len(group_), ", ".join(sums), expected or "–",
+                     "same" if ok else "DIFFER"])
+    return table(["case", "P2P", "launches", "checksums", "CH8.1d's", "bits"], rows)
 
 
 def selftest():
