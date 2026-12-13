@@ -346,7 +346,7 @@ checks above run as Slurm jobs, never on the login node (tools/kathleen/README.m
 tools/kathleen/submit.sh build.sbatch                       # build, tetraleaf-math tests
 tools/kathleen/submit.sh check.sbatch                       # root, strict, simd, kernels
 tools/kathleen/submit.sh mpi.sbatch 1 2 4 8                 # MPI test list on one node
-tools/kathleen/submit.sh --qos=test --nodes=2 -- mpi.sbatch 80   # 2 nodes x 40 ranks
+tools/kathleen/submit.sh --qos=test --nodes=2 --time=00:30:00 -- mpi.sbatch 80   # 2 nodes x 40 ranks
 tools/kathleen/submit.sh correctness.sbatch                 # 2 nodes: Phase 5S T2's job
 ```
 

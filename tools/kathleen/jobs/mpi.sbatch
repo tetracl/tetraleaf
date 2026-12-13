@@ -4,7 +4,7 @@
 # says otherwise; at most 4 nodes, in `small` (Phase 5S T0; `test` takes exactly 2):
 #
 #     tools/kathleen/submit.sh mpi.sbatch 1 2 4 8                           # one node
-#     tools/kathleen/submit.sh --qos=test --nodes=2 -- mpi.sbatch 80        # 2 x 40
+#     tools/kathleen/submit.sh --qos=test --nodes=2 --time=00:30:00 -- mpi.sbatch 80   # 2 x 40
 #     tools/kathleen/submit.sh --qos=small --nodes=4 --time=00:45:00 -- mpi.sbatch 160   # 4 x 40
 #
 # Builds the list in the dev profile at CI's opt-level 1 with line tables only
@@ -26,7 +26,9 @@
 #SBATCH --qos=singlenode
 #SBATCH --nodes=1
 #SBATCH --ntasks-per-node=40
-#SBATCH --time=01:00:00
+# 1, 2, 4 and 8 ranks: 2,381 s of launches at opt-level 1 plus the build (Helmholtz CHA.18,
+# job 691338), 71 % of an hour; `test` takes at most an hour, so name --time there.
+#SBATCH --time=01:30:00
 
 cd "$SLURM_SUBMIT_DIR" && . tools/kathleen/jobs/lib.sh
 

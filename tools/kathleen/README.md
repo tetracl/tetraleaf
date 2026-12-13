@@ -127,7 +127,7 @@ tools/kathleen/sync.sh
 tools/kathleen/submit.sh build.sbatch                      # build; tetraleaf-math's tests
 tools/kathleen/submit.sh check.sbatch root                 # the root checks
 tools/kathleen/submit.sh run.sbatch 'cargo test -p tetraleaf-exec'
-tools/kathleen/submit.sh --qos=test --nodes=2 -- mpi.sbatch 80
+tools/kathleen/submit.sh --qos=test --nodes=2 --time=00:30:00 -- mpi.sbatch 80
 tools/kathleen/submit.sh --qos=small --nodes=4 --time=00:45:00 -- mpi.sbatch 160
 tools/kathleen/remote.sh 'cargo fmt -- --check; lquota'   # login node: light only
 ```
@@ -306,8 +306,14 @@ run (default `mpi invariance smoke`):
 | `large` | the harness at N = `LARGE_N` (10⁸), no one-rank reference, the errors of one charge vector at 1,000 targets: the cube at f64 p = 8 and f32 p = 3, Rotation, at 40 × nodes ranks and at a quarter of them (spread over every node) |
 | `oversubscribed` | `scaling --invariance 8` at 160 ranks per node (`--oversubscribe --map-by ppr:160:node --bind-to none -x PSM2_SHAREDCONTEXTS=1`), the N = `INV_N` cube, f64 p = 8; correctness only. Last: a failed oversubscribed launch can leave the HFI contexts busy |
 
+Since the Helmholtz executables the part `mpi` alone takes about 41 min on 2 nodes (job
+691338 of Helmholtz CHA.18: its launches at 2, 4, 8 and 80 ranks 2,287 s, plus the build),
+and `test` takes at most an hour: submit it as a job of its own there, or all three parts in
+`small` with a longer `--time`.
+
 ```sh
-tools/kathleen/submit.sh correctness.sbatch          # 2 nodes, test: mpi invariance smoke
+tools/kathleen/submit.sh correctness.sbatch mpi      # 2 nodes, test: the MPI list (about 41 min)
+tools/kathleen/submit.sh correctness.sbatch invariance smoke
 tools/kathleen/submit.sh --qos=small --nodes=4 --time=03:00:00 \
     '--export=ALL,INV_N=10000000,LAUNCH_TIMEOUT=3600' -- correctness.sbatch invariance large oversubscribed
 ```
