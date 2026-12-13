@@ -72,11 +72,15 @@ use thiserror::Error;
 
 use crate::geometry::Domain;
 
+pub use crate::operator::SourceType;
 pub use degree::{
     CH2_3D1_YUKAWA, CH2_3D2_YUKAWA, CH5_1B_COMPLEX, CH5_4B_COMPLEX, ComplexDegrees, ComplexTerm,
     DegreeError, DegreeRule, Degrees, FieldNorm, YukawaTerm, degree, s7_degree,
 };
-pub use densities::{ChargeKind, Charges, Densities, DensityError, LeafScratch, Output, Split};
+pub use densities::{
+    ChargeKind, Charges, Densities, DensityError, Dipoles, HelmholtzSources, LeafScratch, Output,
+    Split,
+};
 pub use fmm::{
     DEFAULT_C_LEAF, DEFAULT_DENSE_NODE_BUDGET, DEFAULT_PLANE_WAVE_NODE_BUDGET,
     DEFAULT_RCR_NODE_BUDGET, HELMHOLTZ_COST_CONSTANTS, HELMHOLTZ_COSTS_AVX2, HELMHOLTZ_COSTS_NEON,

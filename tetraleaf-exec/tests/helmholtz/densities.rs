@@ -8,7 +8,8 @@
 
 use tetraleaf_exec::geometry::{self, Domain};
 use tetraleaf_exec::helmholtz::{
-    ChargeKind, Charges, Densities, DensityError, LeafScratch, Output, Wavenumber, WavenumberKind,
+    ChargeKind, Charges, Densities, DensityError, Dipoles, HelmholtzSources, LeafScratch, Output,
+    SourceType, Wavenumber, WavenumberKind,
 };
 use tetraleaf_octree::{MortonKey, PhysicalBox, morton};
 use tetraleaf_ref::Frame;
@@ -911,4 +912,289 @@ fn l2p_end_to_end_against_the_direct_sum() {
         }
     }
     println!("l2p_end_to_end_against_the_direct_sum: worst relative L2 {worst:.2e}");
+}
+
+/// The moments of n sources of `kind` as planes (Re d, Im d), Im d zero for real moments.
+fn moment_planes(kind: ChargeKind, n: usize, rng: &mut Rng) -> [Vec<[f64; 3]>; 2] {
+    let mut triple = || -> [f64; 3] { core::array::from_fn(|_| rng.next() - 0.5) };
+    let re: Vec<[f64; 3]> = (0..n).map(|_| triple()).collect();
+    let im = match kind {
+        ChargeKind::Real => vec![[0.0; 3]; n],
+        ChargeKind::Complex => (0..n).map(|_| triple()).collect(),
+    };
+    [re, im]
+}
+
+/// `planes` as [`Dipoles`] of `kind`.
+fn as_dipoles(kind: ChargeKind, [re, im]: &[Vec<[f64; 3]>; 2]) -> Dipoles<'_, f64> {
+    match kind {
+        ChargeKind::Real => Dipoles::Real(re),
+        ChargeKind::Complex => Dipoles::Complex { re, im },
+    }
+}
+
+/// The strengths of `sources` from one charge vector `charges` and the moments `moments`.
+fn as_sources<'a>(
+    kind: ChargeKind,
+    sources: SourceType,
+    charges: &'a [[Vec<f64>; 2]],
+    moments: &'a [Vec<[f64; 3]>; 2],
+) -> HelmholtzSources<'a, f64> {
+    let d = as_dipoles(kind, moments);
+    if sources == SourceType::Dipoles {
+        return HelmholtzSources::dipoles(d);
+    }
+    let q = as_charges(kind, charges)[0];
+    match sources {
+        SourceType::Charges => HelmholtzSources::charges(q),
+        _ => HelmholtzSources::charges_and_dipoles(q, d),
+    }
+}
+
+const DIPOLE_TYPES: [SourceType; 2] = [SourceType::Dipoles, SourceType::ChargesAndDipoles];
+
+/// Dipoles' chunks (Helmholtz CH9.0b1; the module documentation of `densities`, "Dipoles"): the
+/// strengths per point, the charges' part as a one-vector charge chunk's, the moments after it,
+/// component by component with the parts inside; a path of charges unchanged.
+#[test]
+fn dipole_chunk_indices() {
+    for kind in KINDS {
+        for charges in CHARGES {
+            let c = if charges == ChargeKind::Real { 1 } else { 2 };
+            let plain = Densities::new(kind, charges, 1);
+            assert_eq!(plain.sources(), SourceType::Charges);
+            let three = Densities::new(kind, charges, 3);
+            assert_eq!(three.strengths(), three.columns());
+            assert_eq!(three.source_point_size(), 3 + three.columns());
+            assert_eq!(plain.with_sources(SourceType::Charges), plain);
+            for sources in DIPOLE_TYPES {
+                let d = plain.with_sources(sources);
+                let q = usize::from(sources.has_charges());
+                assert_eq!(d.strengths(), c * (q + 3));
+                assert_eq!(d.source_point_size(), 3 + c * (q + 3));
+                // The sizes of the expansions and outputs are the charges' (§3.15, "Storage").
+                for p in [0, 4] {
+                    assert_eq!(d.multipole_size(p), plain.multipole_size(p));
+                    assert_eq!(d.local_size(p), plain.local_size(p));
+                }
+                assert_eq!(d.output_columns(), plain.output_columns());
+                let n = 5;
+                let mut seen = vec![false; n * d.source_point_size()];
+                for slot in &mut seen[..3 * n] {
+                    *slot = true;
+                }
+                for j in 0..n {
+                    for part in 0..c {
+                        if q == 1 {
+                            let at = d.charge_index(n, j, 0, part);
+                            assert_eq!(at, plain.charge_index(n, j, 0, part));
+                            assert!(!seen[at]);
+                            seen[at] = true;
+                        }
+                        for axis in 0..3 {
+                            let at = d.moment_index(n, j, axis, part);
+                            assert_eq!(at, 3 * n + q * c * n + 3 * c * j + c * axis + part);
+                            assert!(!seen[at]);
+                            seen[at] = true;
+                        }
+                    }
+                }
+                assert!(seen.iter().all(|&s| s), "{kind:?} {charges:?} {sources}");
+            }
+        }
+    }
+}
+
+/// The packed strengths of an evaluation laid into a leaf's chunk: the charges as they are, the
+/// moments as `T::from_f64(d / r)` at the chunk's indices.
+#[test]
+fn dipole_strengths_in() {
+    let mut rng = Rng(41);
+    let n = 7;
+    let radius = 0.375;
+    for charges in CHARGES {
+        let planes = charge_planes(charges, 1, n, &mut rng);
+        let moments = moment_planes(charges, n, &mut rng);
+        for sources in DIPOLE_TYPES {
+            let d = Densities::new(WavenumberKind::Complex, charges, 1).with_sources(sources);
+            let strengths = as_sources(charges, sources, &planes, &moments);
+            let mut packed = Vec::new();
+            d.pack_sources(&strengths, &mut packed);
+            assert_eq!(packed.len(), n * d.strengths());
+            let mut chunk = vec![f64::NAN; n * d.source_point_size()];
+            d.write_leaf_sources(&mut chunk[3 * n..], &packed, radius);
+            for j in 0..n {
+                if sources.has_charges() {
+                    assert_eq!(chunk[d.charge_index(n, j, 0, 0)], planes[0][0][j]);
+                    if charges == ChargeKind::Complex {
+                        assert_eq!(chunk[d.charge_index(n, j, 0, 1)], planes[0][1][j]);
+                    }
+                }
+                for axis in 0..3 {
+                    let want = moments[0][j][axis] / radius;
+                    assert_eq!(chunk[d.moment_index(n, j, axis, 0)], want);
+                    if charges == ChargeKind::Complex {
+                        let want = moments[1][j][axis] / radius;
+                        assert_eq!(chunk[d.moment_index(n, j, axis, 1)], want);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// `check_sources`' refusals, in its order.
+#[test]
+fn dipole_sources_checked() {
+    let mut rng = Rng(43);
+    let n = 4;
+    let planes = charge_planes(ChargeKind::Complex, 1, n, &mut rng);
+    let moments = moment_planes(ChargeKind::Complex, n, &mut rng);
+    let d = Densities::new(WavenumberKind::Real, ChargeKind::Complex, 1)
+        .with_sources(SourceType::Dipoles);
+    let ok = as_sources(ChargeKind::Complex, SourceType::Dipoles, &planes, &moments);
+    assert_eq!(d.check_sources(&ok, n), Ok(()));
+    let both = as_sources(
+        ChargeKind::Complex,
+        SourceType::ChargesAndDipoles,
+        &planes,
+        &moments,
+    );
+    assert_eq!(
+        d.check_sources(&both, n),
+        Err(DensityError::SourceType {
+            expected: SourceType::Dipoles,
+            actual: Some(SourceType::ChargesAndDipoles),
+        })
+    );
+    let none = HelmholtzSources::<f64> {
+        charges: None,
+        dipoles: None,
+    };
+    assert_eq!(
+        d.check_sources(&none, n),
+        Err(DensityError::SourceType {
+            expected: SourceType::Dipoles,
+            actual: None,
+        })
+    );
+    let real = HelmholtzSources::dipoles(Dipoles::Real(&moments[0]));
+    assert_eq!(d.check_sources(&real, n), Err(DensityError::DipoleKind));
+    let short = HelmholtzSources::dipoles(Dipoles::Complex {
+        re: &moments[0],
+        im: &moments[1][..n - 1],
+    });
+    assert_eq!(
+        d.check_sources(&short, n),
+        Err(DensityError::DipoleLength {
+            expected: n,
+            got: n - 1
+        })
+    );
+    // With charges and dipoles a charge vector of the wrong length is the charges' error.
+    let both_d = d.with_sources(SourceType::ChargesAndDipoles);
+    let short_q = HelmholtzSources::charges_and_dipoles(
+        Charges::Complex {
+            re: &planes[0][0][..n - 1],
+            im: &planes[0][1][..n - 1],
+        },
+        as_dipoles(ChargeKind::Complex, &moments),
+    );
+    assert!(matches!(
+        both_d.check_sources(&short_q, n),
+        Err(DensityError::Length { .. })
+    ));
+}
+
+/// Dipoles carry one set of strengths.
+#[test]
+#[should_panic(expected = "dipoles carry one set of strengths")]
+fn dipoles_with_two_vectors_panic() {
+    let _ =
+        Densities::new(WavenumberKind::Real, ChargeKind::Real, 2).with_sources(SourceType::Dipoles);
+}
+
+/// The dipole P2M against `tetraleaf_ref::helmholtz::leaf`'s dipole P2M per kind of k and
+/// moments, bit for bit (the same calls in the same order; real k with real moments the real
+/// plane of the complex operator; Yukawa per real column).
+#[test]
+fn dipole_p2m_is_the_reference_bit_for_bit() {
+    let (domain, key) = leaf_box();
+    let r = geometry::radius(morton::level(key) as usize, &domain);
+    let mut rng = Rng(47);
+    let (n, p) = (6, 5);
+    let points = leaf_points(&domain, key, n, &mut rng);
+    for kind in KINDS {
+        let k = wavenumber(kind, 20.0);
+        let (level, frame) = leaf_level(&k, r);
+        for charges in CHARGES {
+            let d = Densities::new(kind, charges, 1).with_sources(SourceType::Dipoles);
+            let moments = moment_planes(charges, n, &mut rng);
+            let strengths = as_sources(charges, SourceType::Dipoles, &[], &moments);
+            let mut packed = Vec::new();
+            d.pack_sources(&strengths, &mut packed);
+            let mut chunk = vec![0.0; n * d.source_point_size()];
+            for (u, &x) in chunk[..3 * n]
+                .as_chunks_mut::<3>()
+                .0
+                .iter_mut()
+                .zip(&points)
+            {
+                *u = geometry::leaf_coordinates::<f64>(x, key, &domain);
+            }
+            d.write_leaf_sources(&mut chunk[3 * n..], &packed, r);
+            let mut got = vec![0.0; d.multipole_size(p)];
+            let mut scratch = LeafScratch::new(p);
+            d.p2m_dipoles(&k, r, p, &chunk, n, &mut scratch, &mut got);
+
+            let u = chunk_points(&chunk, n);
+            let hat = |part: usize, j: usize| -> [f64; 3] {
+                core::array::from_fn(|a| chunk[d.moment_index(n, j, a, part)])
+            };
+            let mut ws = Workspace::new(p);
+            let len = (p + 1) * (p + 1);
+            let mut want = vec![0.0; d.multipole_size(p)];
+            match kind {
+                WavenumberKind::Yukawa => {
+                    for (part, plane) in want.chunks_exact_mut(len).enumerate() {
+                        for j in 0..n {
+                            let dj = [hat(part, j)];
+                            leaf::p2m_dipoles_yukawa(
+                                p,
+                                &level,
+                                &frame,
+                                &u[j..=j],
+                                &dj,
+                                &mut ws,
+                                plane,
+                            );
+                        }
+                    }
+                }
+                _ => {
+                    let mut full = vec![0.0; 2 * len];
+                    for j in 0..n {
+                        let re = hat(0, j);
+                        let im = if charges == ChargeKind::Complex {
+                            hat(1, j)
+                        } else {
+                            [0.0; 3]
+                        };
+                        let dj = [core::array::from_fn(|a| C::new(re[a], im[a]))];
+                        leaf::p2m_dipoles(p, &level, &frame, &u[j..=j], &dj, &mut ws, &mut full);
+                    }
+                    let planes = want.len() / len;
+                    if planes == 1 {
+                        assert!(full[len..].iter().all(|&x| x == 0.0));
+                    }
+                    want.copy_from_slice(&full[..planes * len]);
+                }
+            }
+            let same = got
+                .iter()
+                .zip(&want)
+                .all(|(a, b)| a.to_bits() == b.to_bits());
+            assert!(same, "{kind:?} {charges:?}");
+        }
+    }
 }

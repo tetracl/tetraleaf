@@ -168,6 +168,10 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
   them panics.
 - The kind of k (real, complex, Yukawa) is read per level call or leaf body, never in an inner loop
   (D4).
+- Dipoles (CH9.0b1): P2M, P2L and P2P add the charges' terms first and then the dipoles', and the
+  charges' part of a chunk is a one-vector charge chunk's; with `SourceType::Charges` (the default)
+  `evaluate_sources(HelmholtzSources::charges(c))` is `evaluate(&[c])` bit for bit, and a charge
+  path's output keeps its bits.
 - The approximate M2Ls (the exponential M2L, the diagonal form) are f64 only (f32 for the form at
   ε ≥ 10⁻⁴, D3), and their FMM errors stay within `PLANE_WAVE_RATIO` and `DIAGONAL_RATIO` (1.1) of
   Rotation's. A converted near pair (V, W, X) is exact: within `NEAR_ERROR_BOUND` of the rules off.
@@ -280,6 +284,9 @@ module docs `helmholtz::operator` unless named):
 - Pruning and the regimes D, L, H (CH2.3a, CH2.3c; complex k CH5.1a): "Pruning"; `helmholtz::pruning`;
   `tests/helmholtz/pruning.rs`, `check_pruning` (`helmholtz_common/checks.rs`: Yukawa's and complex k's),
   `check_complex_pruning_default`.
+- Dipoles (CH9.0b1; `HelmholtzFmmBuilder::sources`, `HelmholtzFmm::evaluate_sources`, the reference's dipole
+  operators in P2M, P2L and P2P after the charges'): `helmholtz::fmm`, `densities`, `operator`, "Dipoles";
+  `tests/helmholtz/densities.rs`' `dipole_*`, `helmholtz_common/dipoles.rs` (run by `helmholtz_fmm.rs`).
 - f64 range (CH2.3b): `tests/helmholtz/range.rs`, `check_errors`. The diagonal form under strong damping
   (CH5.5; the bound and transfer series in `tetraleaf_ref::helmholtz::diagonal`): `the_rule_at_strong_damping`,
   `check_diagonal_range` (`helmholtz_m2l`).
