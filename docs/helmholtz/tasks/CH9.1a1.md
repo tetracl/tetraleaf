@@ -224,6 +224,13 @@ None. The dry runs ran on 2026-12-13: Kathleen jobs 691281 (node-c11a-067, tier 
 
 ## Open questions
 
+Answered on #344, 2026-12-13, by the user in the Kathleen lane and relayed by that lane: Q1 "Yes", Q2 "Yes", Q3 "the two-hour budget (Kathleen lane's proposal)". Question 3's answer
+replaced the options: at most two hours per machine, ε at T3, ours at one split, FMM3D's timed launches at REPEAT 1 (A
+and B kept); 20 rows on Kathleen (1.75 h), 16 on locust (1.64 h), checked with this task's launch model on its dry run
+(report §6). Question 4 is moot (tiers 3–5 do not run); question 5 superseded by the protocol. The rest of the matrix
+is CH9.1d (off the list), CH9.1a2 off the list with it. The questions as asked:
+
+
 1. Import CH4.5's FMM3D grid on Kathleen (the same build, built before CH4.5's runs; problem files equal byte for
    byte): 5.0 h of tiers 1–5. Recommended: yes.
 2. locust's matches from Kathleen's grid (`GRID_DIR`), as CH4.5 did (FMM3D's errors the same on both machines to the

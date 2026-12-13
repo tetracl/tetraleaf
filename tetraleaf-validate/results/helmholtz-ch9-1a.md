@@ -37,11 +37,12 @@ locust; `timed` and `fastker-timed` for `levels`). Tables: `tools/helmholtz/ch9-
    kD = 750 at 3·10⁻³ and 10⁻³ and runs out of Kathleen's 188 GB at kD = 1000; `default` runs out of memory on W1 at
    kD = 700 at 3·10⁻³ and 10⁻³ on locust (as CH4.5's at kD = 1000); locust's driver predates CH9.0b2's dipoles (12
    launches), to be relinked before CH7.6.
-3. **The matrix does not fit 12 hours per machine.** With CH4.5's grid imported on Kathleen and locust's matches taken
+3. **The matrix does not fit 12 hours per machine; the campaign takes two (§6).** With CH4.5's grid imported on Kathleen and locust's matches taken
    from Kathleen's grid (questions 1 and 2), tiers 1–5 take 27.6 h on Kathleen and 23.9 h on locust (the margin 1.25
    in). Tier 1 alone is 8.6 h and 10.0 h. Under decision 9's 12 hours the cut keeps tier 1 and most of tier 2 (54 rows
    on Kathleen, 51 on locust) and leaves tier 2's rustfft, vector and potential rows, W3's Yukawa, and every "Also"
-   row of tiers 3–5 not run (§3). At 28 hours tiers 1–5 fit on both (94 and 96 rows; question 3).
+   row of tiers 3–5 not run (§3). At 28 hours tiers 1–5 fit on both (94 and 96 rows; question 3). The user chose two hours per machine with a lighter
+   protocol (§6): 20 rows on Kathleen (1.75 h), 16 on locust (1.64 h); the rest is CH9.1d.
 4. **What the time is.** FMM3D's timed calls at the matched eps (two builds, launches A and B) and the crosscheck's
    FMM3D calls dominate: ours at two splits in place of four saves 0.7 h of Kathleen's tier 1 (`--splits 2`). The
    accuracy findings of the gates (M16, M18, M21, M22, M26, M33) run `cross` alone (question 4): the timed protocol on
@@ -313,11 +314,62 @@ Seconds per launch of the dry run (wall, the whole launch; ours at the dry split
 | w1-1000 | w1@1000 | – | – | – | – | – | – | – | – | – | – | – | – | – | – |
 | pw-1000 | w1@1000/planewave | – | – | – | – | – | – | – | – | – | – | – | – | – | – |
 
-## 6. What CH9.1b and CH7.6 launch
+## 6. The campaign: the two-hour budget (question 3)
 
-- Kathleen (CH9.1b): `TIER=1 IMPORT=<root>/logs/ch4-5 tools/helmholtz/ch9-1-runs.sh <root>/runs/ch9-1 tier` (and the next
-  tiers), one `singlenode` job per tier part under 6 hours (`ROWS`), the slow nodes excluded; FMM3D's grid and the
-  references (`grid`, and `cross`'s reference) may start before H8.G, our rows after CH8.2.
-- locust (CH7.6): `GRID_DIR=<Kathleen's out-dir, copied> GATE=1 TIER=1 tools/helmholtz/ch9-1-runs.sh <out> tier`, after
-  relinking the driver, announced to the other lanes (the gate cannot see another lane's `helmholtz_*` launches: one
-  user), the device rows CH7.6's own stage.
+Signed off on #344, 2026-12-13 (the user's answers given in the Kathleen lane and relayed by it): Q1 "Yes", Q2 "Yes",
+Q3 "the two-hour budget (Kathleen lane's proposal)": at most two hours per machine, ε at T3 (10⁻³, 10⁻⁶, 10⁻⁸) on every
+row, ours at one split (the dry run's, 2 × 20 and 2 × 36), FMM3D's timed launches at REPEAT 1 with launches A and B
+kept, the matches and both builds as above; locust's matches from Kathleen's grid. Question 4 is moot (tiers 3–5 do not
+run) and question 5 superseded by the protocol. The same launch model on the same dry runs
+(`ch9-1-tables.py matrix … --grid-elsewhere L --budget 2 --eps T3 --splits 1 --repeat 1 --only "K=(…);L=(…)"`):
+
+Budget 2 h per machine, margin 1.25; hours per row (the margin in), its status and the machine's running total after it. FMM3D's grid: the store's held eps not counted; none on L (its matches from another machine's grid); ours at 1 splits per ε; every row at ε 1e-3,1e-6,1e-8; FMM3D's timed launches at REPEAT 1; K only rows (w1-10|w1-100|w1-500|w2-10|w2-100|w2-500|w3-10|w3-100|w3u-200|cube-10|sphere-10|plum-10|clus-10|lv-w1-100|t1-w1-100|ck-w1-10|yk-w1-10|dp-w1-100|cd-w1-100|fft-w1-500); L only rows (w1-10|w1-100|w1-500|w2-10|w2-100|w2-500|w3-10|w3-100|w3u-200|cube-10|sphere-10|plum-10|clus-10|lv-w1-100|ck-w1-10|yk-w1-10).
+
+| tier | row | case | runs | needs | K h | K | K total | L h | L | L total | notes |
+| ---: | --- | --- | --- | --- | ---: | --- | ---: | ---: | --- | ---: | --- |
+| 1 | w1-10 | w1@10 | node,cross | - | 0.00 | in | 0.00 | 0.06 | in | 0.06 |  |
+| 1 | w1-100 | w1@100 | node,cross | - | 0.01 | in | 0.01 | 0.06 | in | 0.12 |  |
+| 1 | w1-500 | w1@500 | node,cross | - | 0.53 | in | 0.55 | 0.26 | in | 0.39 |  |
+| 1 | w2-10 | w2@10 | node,cross | - | 0.00 | in | 0.55 | 0.06 | in | 0.45 |  |
+| 1 | w2-100 | w2@100 | node,cross | - | 0.02 | in | 0.57 | 0.06 | in | 0.51 |  |
+| 1 | w2-500 | w2@500 | node,cross | - | 0.31 | in | 0.88 | 0.39 | in | 0.90 |  |
+| 1 | w3-10 | w3@10 | node,cross | - | 0.00 | in | 0.88 | 0.06 | in | 0.97 |  |
+| 1 | w3-100 | w3@100 | node,cross | - | 0.29 | in | 1.17 | 0.23 | in | 1.20 |  |
+| 1 | w3u-200 | w3:1000000@200 | node,cross | - | 0.10 | in | 1.28 | 0.09 | in | 1.28 |  |
+| 1 | cube-10 | w4-cube:100000@10 | node,cross | - | 0.01 | in | 1.28 | 0.06 | in | 1.34 | K: the reference's seconds cube-1's (its store held at another k) |
+| 1 | sphere-10 | w4-sphere:100000@10 | node,cross | - | 0.01 | in | 1.29 | 0.06 | in | 1.41 | K: the reference's seconds sphere-1's (its store held at another k) |
+| 1 | plum-10 | w4-plummer:100000@10 | node,cross | - | 0.04 | in | 1.33 | 0.06 | in | 1.47 | K: the reference's seconds plum-1's (its store held at another k) |
+| 1 | clus-10 | w4-clusters:100000@10 | node,cross | - | 0.04 | in | 1.37 | 0.06 | in | 1.53 | K: the reference's seconds clus-1's (its store held at another k) |
+| 1 | t1-w1-100 | w1@100 | t1 | - | 0.18 | in | 1.55 | – | – | – |  |
+| 1 | lv-w1-100 | w1@100 | levels | - | 0.00 | in | 1.55 | 0.02 | in | 1.55 |  |
+| 2 | ck-w1-10 | w1@100+10i | node | - | 0.02 | in | 1.57 | 0.05 | in | 1.60 |  |
+| 2 | yk-w1-10 | w1:1000000@i10 | node | - | 0.10 | in | 1.67 | 0.05 | in | 1.64 |  |
+| 2 | dp-w1-100 | w1@100 | node | - | 0.02 | in | 1.69 | – | – | – | L: estimate: K's seconds × w1-100's ratio L/K (the charges' row of the same case) (dry run: default: no dry run; fastker: no dry run; failed: dp-w1-100-grid-default-3e-3, dp-w1-100-grid-default-1e-9, dp-w1-100-grid-fastker-3e-3, dp-w1-100-grid-fastker-1e-9) |
+| 2 | cd-w1-100 | w1@100 | node | - | 0.02 | in | 1.71 | – | – | – | L: estimate: K's seconds × w1-100's ratio L/K (the charges' row of the same case) (dry run: default: no dry run; fastker: no dry run; failed: cd-w1-100-grid-default-3e-3, cd-w1-100-grid-default-1e-9, cd-w1-100-grid-fastker-3e-3, cd-w1-100-grid-fastker-1e-9) |
+| 2 | fft-w1-500 | w1@500 | rustfft | - | 0.04 | in | 1.75 | – | – | – |  |
+
+- K, hours per tier (every row, the margin in): tier 1 1.55, tier 2 0.20
+- L, hours per tier (every row, the margin in): tier 1 1.55, tier 2 0.09
+- K: 20 rows in, 1.75 h; not run: none; no time: none
+- L: 16 rows in, 1.64 h; not run: none; no time: none
+
+Every other row of the matrix is CH9.1d's (off the priority list, not in H9.G's *Needs*), the gates' findings among
+them named one by one in its roadmap line: B11, B14, B15, B16, M16, M21 (with B24), M22, M26, B19, M33, M18, A18's and
+A20's other rows. CH9.1a2 (the harness for 19 rows, none in the budget) goes off the list with them.
+
+## 7. What CH9.1b and CH7.6 launch
+
+- Kathleen (CH9.1b), one `singlenode` job, the slow nodes excluded; FMM3D's part (`grid`, `cross`'s reference) may run
+  before H8.G, our rows after CH8.2:
+
+  ```sh
+  EPS=T3 SPLITS=2x20 REPEAT=1 TIER=1,2 IMPORT=<root>/logs/ch4-5 \
+      ROWS='^(w1-10|w1-100|w1-500|w2-10|w2-100|w2-500|w3-10|w3-100|w3u-200|cube-10|sphere-10|plum-10|clus-10|lv-w1-100|t1-w1-100|ck-w1-10|yk-w1-10|dp-w1-100|cd-w1-100|fft-w1-500)$' tools/helmholtz/ch9-1-runs.sh <root>/runs/ch9-1 tier
+  ```
+- locust (CH7.6), after relinking the driver (`tools/fmm3d/build.sh driver`) and with Kathleen's grid tables copied to
+  `<grid-dir>`, announced to the other lanes (the gate cannot see another lane's `helmholtz_*` launches: one user):
+
+  ```sh
+  EPS=T3 SPLITS=2x36 REPEAT=1 GATE=1 TIER=1,2 GRID_DIR=<grid-dir> \
+      ROWS='^(w1-10|w1-100|w1-500|w2-10|w2-100|w2-500|w3-10|w3-100|w3u-200|cube-10|sphere-10|plum-10|clus-10|lv-w1-100|ck-w1-10|yk-w1-10)$' tools/helmholtz/ch9-1-runs.sh <out> tier
+  ```

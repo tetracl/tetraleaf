@@ -95,7 +95,9 @@ Twelve decisions:
 8. **H7.G's *Needs***: CH7.5e, then CH7.5d, leave them if not merged by the night of Wednesday
    2026-12-16.
 9. **CH9.1**: split into CH9.1a–c, the matrix in tiers within about 12 hours per machine; CH7.6 is its
-   locust part.
+   locust part. Amended 2026-12-13 at CH9.1a1 (the user on #344, 2026-12-13, given in the Kathleen lane and relayed by it: Q1 "Yes", Q2 "Yes", Q3 "the two-hour budget (Kathleen lane's proposal)"): at most two hours per machine, ε at T3, ours at
+   one split, FMM3D's timed launches at REPEAT 1 (A and B kept); 20 rows on Kathleen (1.75 h), 16 on locust (1.64 h);
+   the rest of the matrix CH9.1d, off the list.
 10. **Gates**: one run of `/milestone-gate` for HR, H0 and H8; H9.G on H7.G's two review passes.
 11. **Timings**: one campaign per milestone (CH8.2, CH7.6); the tasks before them prove correctness,
     bits and memory. D9 stays in the task that changes Laplace's code (CH8.1d, CH7.5f).
@@ -202,7 +204,7 @@ side; CH0.8b, CH0.5, H0.G, HR.G and H9 join the list; CHR.3 and CH8.1c are close
 22. The locust lane (2026-12-12): CH7.5f, CH0.5, CH7.2 (with the device operator's skeleton), CH7.3, CH7.1, CH7.4,
     CH7.5d, CH7.5e, CH7.6 and H7.G The device path (D10 signed off on 2026-12-12: the transform as a GEMM, CH0.5 a
     bounded measurement; CH7.5e, then CH7.5d, leave H7.G's *Needs* if not merged by the night of 2026-12-16)
-23. The Mac lane (2026-12-12): CH9.0a, CH0.8b, CH9.0b (CH9.0b1–b2; split on 2026-12-12), CH9.1a (CH9.1a1–a2; split on 2026-12-13), CH9.1c and H9.G The dipoles, the census's final pass and
+23. The Mac lane (2026-12-12): CH9.0a, CH0.8b, CH9.0b (CH9.0b1–b2; split on 2026-12-12), CH9.1a (CH9.1a1; CH9.1a2 off the list at CH9.1a1's question 3), CH9.1c and H9.G The dipoles, the census's final pass and
     the final comparison (CH9.1b is in the Kathleen lane; CH7.6 is its locust part)
 
 Off the list, in file order: CH4.6b (moved off at CH0.9 by D7, the user on #264, 2026-11-26: "Q1-3 as recommended"; it holds CHR.3's wrapper since 2026-12-12); CH4.0f (the user, 2026-11-12, on #211);
@@ -212,7 +214,7 @@ CH4.0k (added at CH4.0h; the user, 2026-11-16, on #221: off the list; kept off a
 the user, 2026-11-16, on #222: off the list);
 CH4.0g (after CH4.0d1, through its *Needs*); CH6.1i (added at CH2.1d2b, its question 3); CH2.1d3d (added at
 CH2.1d3b, its question 3); CH2.1d3c3 (added at CH2.1d3c2, its question 1, signed off 2026-12-03); CH2.3g
-(added at the H2 gate, 2026-12-04); CH2.3h (added at CH2.3f1, its question 3, the user on #302, 2026-12-04: "Q1-4 as recommended"); CH7.7 (added on 2026-12-12 by the plan to H9.G, decision 7); CH9.0c (added at CH9.0b1, its question 1); CHA.4 to CHA.6, CHA.8 to CHA.10, CHA.12,
+(added at the H2 gate, 2026-12-04); CH2.3h (added at CH2.3f1, its question 3, the user on #302, 2026-12-04: "Q1-4 as recommended"); CH7.7 (added on 2026-12-12 by the plan to H9.G, decision 7); CH9.1a2 and CH9.1d (CH9.1a1's question 3, 2026-12-13); CH9.0c (added at CH9.0b1, its question 1); CHA.4 to CHA.6, CHA.8 to CHA.10, CHA.12,
 CHA.13, CHA.14 and CHA.16 (CHA.6 recommended before CH7.5d); CH8.3 (added at CH8.0c3); CH8.4 (added at CH8.0d); CHA.7d4 (added at CHA.7d2, the user on #329: "Q1-4 as recommended"); CHA.7d5 (added at CHA.7d3, the user on #330: "Q1-3 as recommended").
 
 ## Decisions
@@ -1208,7 +1210,9 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   device kernels' times and the cost per pair that CH7.1–CH7.4 leave to it; its tables are this gate's component and
   CH9.1c cites them. Also (CH9.1a1): relink locust's FMM3D driver first (`tools/fmm3d/build.sh driver`; it predates
   CH9.0b2's dipoles), the matches from Kathleen's grid (`GRID_DIR`), and the campaign announced to the other lanes (the
-  quiet gate cannot see another lane's `helmholtz_*` launches: one user). *Needs:* CH7.2, CH7.3, CH7.4, CH4.5, CH9.1a.
+  quiet gate cannot see another lane's `helmholtz_*` launches: one user). From CH9.1a1's question 3 (the two-hour budget):
+  the 16 host and FMM3D rows of `helmholtz-ch9-1a.md` §6, `EPS=T3 SPLITS=2x36 REPEAT=1`, about 1.64 h, the device rows
+  beside them. *Needs:* CH7.2, CH7.3, CH7.4, CH4.5, CH9.1a.
   *Machines:* locust.
 - [ ] **CH7.7 Helmholtz on the device in f32 and on Metal.** Added on 2026-12-12 by the plan to H9.G (decision 7), off
   the priority list and not in H7.G's *Needs*. *Done when:* the f32 items of CH7.1 (review 2026-11-12, M9: the degrees
@@ -1429,7 +1433,7 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   H6.G, H7.G, H8.G, CH9.0. *Machines:* locust, Kathleen. Split on 2026-12-12 (the plan to H9.G, decisions 3, 9 and 11)
   into CH9.1a–c, with CH7.6 its locust runs: the matrix in tiers within about 12 hours per machine, the rows beyond it
   listed as not run, each with a follow-up.
-- [ ] **CH9.1a The harness and the matrix.** *Done when:* CH9.1's matrix written out in tiers (the core rows first:
+- [x] **CH9.1a The harness and the matrix.** *Done when:* CH9.1's matrix written out in tiers (the core rows first:
   W1–W4 over D1's range under the defaults, both FMM3D builds, matched accuracy; then the "Also" rows by the gate that
   asked for them), each row with its machine and its time from a dry run, the total within about 12 hours per machine
   and the rows beyond it listed as not run; the harness runs a tier per launch, keeps FMM3D's results and the sampled
@@ -1437,12 +1441,13 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   Kathleen and on locust gives the seconds per case. FMM3D's runs, the references and the one-rank rows may start once
   the dry run passes, before H8.G. *Needs:* CH4.5. *Machines:* Kathleen, locust.
   Split on 2026-12-13 into CH9.1a1 and CH9.1a2 (its plan: the harness's features and the dry runs on two machines,
-  one PR too large); done when both are.
+  one PR too large); done in CH9.1a1, CH9.1a2 off the list with the rows it serves (CH9.1d; CH9.1a1's question 3).
 - [x] **CH9.1a1 The matrix, the harness and the dry run.** Report `tetraleaf-validate/results/helmholtz-ch9-1a.md`, record
   `docs/helmholtz/tasks/CH9.1a1.md`. 99 rows in six tiers, `ch9-1-runs.sh` (a tier per launch, FMM3D's store, the
-  oracle's cache, the settings and φ step named); the dry run passed on Kathleen and locust: tiers 1–5 take about 28 h
-  per machine, 12 h holds tier 1 and most of tier 2 (the PR's question 3).
-- [ ] **CH9.1a2 The harness's remaining rows.** *Done when:* the rows CH9.1a1 marks CH9.1a2 run in the harness:
+  oracle's cache, the settings and φ step named); the dry run passed on Kathleen and locust (tiers 1–5 about 28 h per
+  machine). Signed off: the user on #344, 2026-12-13, given in the Kathleen lane and relayed by it: Q1 "Yes", Q2 "Yes", Q3 "the two-hour budget (Kathleen lane's proposal)"; Q4 moot, Q5 superseded by the protocol.
+- [ ] **CH9.1a2 The harness's remaining rows.** Off the priority list at CH9.1a1's question 3 (none of its rows is in
+  the two-hour budget); CH9.1d's first part. *Done when:* the rows CH9.1a1 marks CH9.1a2 run in the harness:
   several vectors (FMM3D's `hfmm3d_s_c_g_vec` in the driver, ours `--vectors`) and potentials only (`hfmm3d_s_c_p`,
   ours without gradients) in `helmholtz_fmm3d` and the driver; ours per level and the memory per node in `compare`
   (`--levels`, `--node-memory`); a regular volume grid workload (M26, M33; W1–W4 unchanged point for point); the
@@ -1450,13 +1455,27 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   `--strategy batched`); each with its dry-run seconds on Kathleen and locust and the matrix's cut redone. *Needs:*
   CH9.1a1. *Machines:* Kathleen, locust.
 - [ ] **CH9.1b The Kathleen runs.** *Done when:* the tiers on one Kathleen node and our multi-node rows (H8, labelled
-  apart), the node quiet for each run, the jobs and nodes named; the dipole rows once CH9.0b is merged, labelled as the reference P2P's until CH9.0c (CH9.0b1's question 1). *Needs:* CH9.1a,
+  apart), the node quiet for each run, the jobs and nodes named; the dipole rows once CH9.0b is merged, labelled as the reference P2P's until CH9.0c (CH9.0b1's question 1). From CH9.1a1's question 3 (the two-hour budget): the 20 rows of
+  `tetraleaf-validate/results/helmholtz-ch9-1a.md` §6 (W1, W2, W3 at kD = 10, 100, 500 with W3 at N = 10⁶, kD = 200;
+  W4's four at kD = 10; W1 at kD = 100 per level and on one thread; complex k, Yukawa, dipoles, charges and dipoles,
+  rustfft), `EPS=T3 SPLITS=2x20 REPEAT=1`, CH4.5's grid imported, about 1.75 h. *Needs:* CH9.1a,
   CH8.2 (H8's defaults final). *Machines:* Kathleen.
 - [ ] **CH9.1c The report.** *Done when:* CH9.1's *Done when* on the two machines, from CH9.1b's and CH7.6's tables:
   every case where FMM3D is more than 1.1× faster at matched accuracy traced to its stage and level, with its cause or a
   follow-up task; the rows not run listed, each with a follow-up; the open tasks off the list ranked by the cases they
   would move. *Needs:* CH9.1b, CH7.6, CH9.0b, H7.G, H8.G.
-- [ ] **H9.G Gate.** `/milestone-gate H9`. *Needs:* every task above but CH9.0c (off the list, CH9.0b1). On H7.G's two review passes, none of its own (the plan to H9.G, decision 10).
+- [ ] **CH9.1d The matrix beyond the two-hour budget.** Added at CH9.1a1 (the user on #344, 2026-12-13, given in the Kathleen lane and relayed by it: Q1 "Yes", Q2 "Yes", Q3 "the two-hour budget (Kathleen lane's proposal)"), off the priority list and not
+  in H9.G's *Needs*. *Done when:* the rows of `tools/helmholtz/ch9-1-matrix.txt` the two-hour campaign leaves out run
+  or each closed with a reason, among them the gates' findings that asked CH9.1 for them: the H4 gate's B11 (both FMM3D
+  builds on the density cases), B14 and B15 (Laplace at p = 8 and 12 under its defaults beside `lfmm3d`, a sphere's
+  surface and the constant density), B16 (CH4.4b's mapping under the default), M16 (W1 constant at kD = 350, 700), M21
+  (W2 constant at kD = 750, 1000, the worst box in §9.1's measure, with B24), M22 (W1 constant near kD = 2πn); the H2
+  gate's M26 (the volume grid's constant density, real k and Yukawa) and B19 (the constant density's all-target ℓ2);
+  the H5 gate's M33 (the grid under complex k) and M18 (real k at 30–40 points per wavelength); A18's and A20's other
+  rows; tier 1's kD = 30, 250 and W3 at N = 10⁶, kD = 500, W4 at kD = 1 and 100; the rest of tier 2; tier 6; D1's six ε
+  and the four splits on the core rows. Report CH9.1a1's dry-run times (`helmholtz-ch9-1a.md`). *Needs:* CH9.1a2 (for its
+  rows), CH9.1b, CH7.6. *Machines:* Kathleen, locust.
+- [ ] **H9.G Gate.** `/milestone-gate H9`. *Needs:* every task above but CH9.0c, CH9.1a2 and CH9.1d (off the list). On H7.G's two review passes, none of its own (the plan to H9.G, decision 10).
 
 ## Architecture and cleanup (HA)
 

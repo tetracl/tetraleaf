@@ -8075,8 +8075,11 @@ request, using this template:
   Kathleen's, the accuracy rows `cross` alone); 12 h holds tier 1 (8.6 h, 10.0 h) and most of tier 2. FMM3D's timed
   calls and the crosscheck dominate; two splits in place of four save 0.7 h. The store's first layout (no k) mixed rows
   of one problem at several k: found by the dry run, fixed.
-- Decisions: asked in the PR (questions 1–5: the import, locust's grid, the budget, the accuracy rows, the plan's
-  eps, splits and one-thread rows).
+- Decisions: #344's questions, the user in the Kathleen lane, relayed by it, 2026-12-13: Q1 "Yes", Q2 "Yes", Q3 "the two-hour budget (Kathleen lane's proposal)": at most two hours
+  per machine (ε at T3, one split, REPEAT 1; 20 rows on Kathleen, 1.75 h; 16 on locust, 1.64 h); Q4 moot, Q5
+  superseded. Decision 9 amended; CH9.1d added off the list with the gates' findings the budget leaves out; CH9.1a2 off
+  the list.
 - Laplace: not touched (`tetraleaf-validate`, `tools/` and docs only).
-- Follow-ups: CH9.1a2 (its line gains B14's Laplace defaults); CH7.6's Also (relink locust's driver, GRID_DIR, the
-  campaign announced). A first locust start overlapped the Kathleen lane's D9 for 15 minutes; that lane reran it.
+- Follow-ups: CH9.1d (every row beyond the two-hour budget: B11, B14, B15, B16, M16, M21, M22, M26, B19, M33, M18,
+  A18's and A20's other rows, the rest of tiers 1, 2 and 6), CH9.1a2 its first part; CH9.1b's and CH7.6's rows and
+  protocol in their lines; CH7.6's Also (relink locust's driver, GRID_DIR, the campaign announced). A first locust start overlapped the Kathleen lane's D9 for 15 minutes; that lane reran it.

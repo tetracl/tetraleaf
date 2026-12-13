@@ -64,6 +64,10 @@
 # grid outputs for each build are copied in (once, logged; the plan's question 1: the same FMM3D build,
 # guarded by the build's date before the earlier run's).
 #
+# The campaign's protocol (#344's question 3, the two-hour budget): EPS (T3, D1 or a list) in place of every row's
+# ε, SPLITS one split (2x20 on Kathleen, 2x36 on locust: the dry run's), REPEAT=1 for FMM3D's timed launches (A and
+# B kept), ROWS the machine's rows (tetraleaf-validate/results/helmholtz-ch9-1a.md §6).
+#
 # SPLITS defaults to "1x40 2x20 4x10 8x5" under Slurm and "1x72 2x36 4x18 8x9" on locust, "1x6 2x3"
 # elsewhere; CROSS_SPLIT and DRY_SPLIT to the second split. Under Slurm an even rank count is bound per
 # socket (`ppr:<r/2>:socket:PE=<t>`), elsewhere `slot:PE=<t>` (on macOS unbound). VARIANTS (default
@@ -264,12 +268,12 @@ rows_a2() {
         while read -r id; do note "$id: skipped, needs CH9.1a2"; done
 }
 
-# `eps_list <eps column>`: the row's eps, comma-separated.
+# `eps_list <eps column>`: the row's eps, comma-separated (EPS, where set, for every row).
 eps_list() {
-    case "$1" in
+    case "${EPS:-$1}" in
     D1) echo 1e-3,1e-4,1e-5,1e-6,1e-7,1e-8 ;;
     T3) echo 1e-3,1e-6,1e-8 ;;
-    *) echo "$1" ;;
+    *) echo "${EPS:-$1}" ;;
     esac
 }
 
@@ -406,8 +410,16 @@ errors() {
         --oracle-cache "$FMM3D_STORE/oracle" > "$1" 2>> "${1%.md}.err" || note "errors $(basename "$1"): exit $?"
 }
 
-# `repeat`: FMM3D's calls per launch: 2 below 10⁶ points, else 1.
-repeat() { if [ "$points" -lt 1000000 ]; then echo 2; else echo 1; fi; }
+# `repeat`: FMM3D's calls per timed launch: REPEAT where set, else 2 below 10⁶ points and 1 from there.
+repeat() {
+    if [ -n "${REPEAT:-}" ]; then
+        echo "$REPEAT"
+    elif [ "$points" -lt 1000000 ]; then
+        echo 2
+    else
+        echo 1
+    fi
+}
 
 # `reversed <words…>`: the words in reverse order.
 reversed() { printf '%s\n' "$@" | awk '{ a[NR] = $0 } END { for (i = NR; i > 0; i--) printf "%s%s", a[i], (i > 1 ? " " : "\n") }'; }

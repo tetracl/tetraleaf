@@ -8,7 +8,7 @@ seconds, and the matrix with each row's time per machine and the 12-hour cut.
     python3 tools/helmholtz/ch9-1-tables.py dry <dry-dir>
     python3 tools/helmholtz/ch9-1-tables.py seconds K=<dir[,dir]> L=<dir>
     python3 tools/helmholtz/ch9-1-tables.py matrix K=<kathleen dry-dir> L=<locust dry-dir> [--budget h] [--margin m]
-        [--grid-elsewhere L] [--no-held] [--splits n]
+        [--grid-elsewhere L] [--no-held] [--splits n] [--eps T3] [--repeat 1] [--only "K=<regex>;L=<regex>"]
     python3 tools/helmholtz/ch9-1-tables.py selftest
 
 The matrix file (tools/helmholtz/ch9-1-matrix.txt) is read as ch9-1-runs.sh reads it. A row's problem is
@@ -58,6 +58,9 @@ GRID = "3e-3,1e-3,3e-4,1e-4,3e-5,1e-5,3e-6,1e-6,3e-7,1e-7,3e-8,1e-8,3e-9,1e-9".s
 RUNS = {"node", "t1", "cross", "levels", "memory", "rustfft", "vec8", "pot", "boxes", "laplace"}
 MATCHES_PER_EPS = 1.5
 SPLITS = {"K": 4, "L": 4}
+# The campaign's protocol where it departs from the matrix file's (`matrix --eps T3 --repeat 1`; the two-hour
+# budget of #344's question 3): every row's ε, and FMM3D's REPEAT in the timed launches.
+PROTOCOL = {"eps": None, "repeat": None}
 DEFAULT_MATRIX = Path(__file__).resolve().parent / "ch9-1-matrix.txt"
 
 
@@ -442,13 +445,15 @@ def row_seconds(row: Row, dry: Dry, machine: str, points: Optional[int] = None, 
     d = dry.seconds.get(row.id)
     if d is None:
         return None, "no dry run"
+    if PROTOCOL["eps"]:
+        row = row._replace(eps=PROTOCOL["eps"])
     builds = row.machines.get(machine, [])
     splits = SPLITS.get(machine, 4)
     oracle = dry.oracle.get(row.id, 0.0)
     total, notes = 0.0, []
     n_eps = len(row.eps)
     matched = min(len(GRID), math.ceil(MATCHES_PER_EPS * n_eps))
-    repeat = 2 if (points or 0) < 1_000_000 else 1
+    repeat = PROTOCOL["repeat"] or (2 if (points or 0) < 1_000_000 else 1)
 
     def ours(kind, e):
         # The oracle's seconds are off the launch that computed it (`read_dry`) and added once below.
@@ -615,7 +620,7 @@ def hours(s):
 
 
 def cmd_matrix(args):
-    budget, margin, dirs, elsewhere, held = 12.0, 1.25, {}, set(), True
+    budget, margin, dirs, elsewhere, held, only = 12.0, 1.25, {}, set(), True, {}
     i = 0
     while i < len(args):
         if args[i] == "--budget":
@@ -630,6 +635,17 @@ def cmd_matrix(args):
         elif args[i] == "--splits":
             for m in SPLITS:
                 SPLITS[m] = int(args[i + 1])
+            i += 2
+        elif args[i] == "--eps":
+            PROTOCOL["eps"] = D1 if args[i + 1] == "D1" else T3 if args[i + 1] == "T3" else args[i + 1].split(",")
+            i += 2
+        elif args[i] == "--repeat":
+            PROTOCOL["repeat"] = int(args[i + 1])
+            i += 2
+        elif args[i] == "--only":
+            for pair in args[i + 1].split(";"):
+                m, _, rx = pair.partition("=")
+                only[m] = re.compile(rx)
             i += 2
         else:
             key, _, path = args[i].partition("=")
@@ -667,14 +683,19 @@ def cmd_matrix(args):
                     old = notes.get((machine, row.id), "")
                     notes[(machine, row.id)] = "estimate: " + note + (f" (dry run: {old})" if old else "")
                     sec[row.id] = s * margin
+        if machine in only:
+            sec = {i: v for i, v in sec.items() if only[machine].fullmatch(i)}
         per_machine[machine] = sec
-        status[machine] = cut([r for r in rows if machine in r.machines], sec, budget * 3600)
+        status[machine] = cut([r for r in rows if machine in r.machines and r.id in sec], sec, budget * 3600)
     machines = list(dirs)
     print(f"Budget {budget:g} h per machine, margin {margin:g}; hours per row (the margin in), its status "
           "and the machine's running total after it. FMM3D's grid: "
           + ("the store's held eps not counted" if held else "every eps counted (no import)")
           + "".join(f"; none on {m} (its matches from another machine's grid)" for m in sorted(elsewhere))
-          + f"; ours at {SPLITS['K']} splits per ε.")
+          + f"; ours at {SPLITS['K']} splits per ε"
+          + (f"; every row at ε {','.join(PROTOCOL['eps'])}" if PROTOCOL["eps"] else "")
+          + (f"; FMM3D's timed launches at REPEAT {PROTOCOL['repeat']}" if PROTOCOL["repeat"] else "")
+          + "".join(f"; {m} only rows {rx.pattern}" for m, rx in only.items()) + ".")
     print()
     head = " | ".join(f"{m} h | {m} | {m} total" for m in machines)
     print(f"| tier | row | case | runs | needs | {head} | notes |")
