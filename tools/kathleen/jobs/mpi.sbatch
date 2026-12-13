@@ -9,10 +9,12 @@
 #
 # Builds the list in the dev profile at CI's opt-level 1 with line tables only
 # (CARGO_PROFILE_DEV_OPT_LEVEL=1, CARGO_PROFILE_DEV_DEBUG=line-tables-only unless the
-# submission exports others; Helmholtz CHA.18: at opt-level 0 helmholtz_m2l,
-# helmholtz_near and helmholtz_yukawa passed 900 s at 8 and 80 ranks, CH8.1b's job
-# 690875), into a list file of its own (target/mpi-executables-<job id>.txt: two jobs in
-# one tree raced on one file, CH8.1b), then runs every executable at each rank count under
+# submission exports others; Helmholtz CHA.18: at opt-level 0 three Helmholtz
+# executables exceeded 900 s, CH8.1b's job 690875), in a target directory of its own
+# (CARGO_TARGET_DIR, target/opt1 unless exported: an opt-level 0 build in the same tree,
+# check.sbatch's, would re-link the examples this job launches), into a list file of its
+# own (target/mpi-executables-<job id>.txt: two jobs in one tree raced on one file,
+# CH8.1b), then runs every executable at each rank count under
 # `timeout` (RUN_TIMEOUT, here 900 s unless the submission exports another; CI's 300 s
 # was too short for mpi_exec at 80 ranks at opt-level 0: 242 s and over 300 s in jobs
 # 238841 and 238835) with `mpirun` inside the allocation, one rank per core
@@ -32,7 +34,8 @@ ranks=${*:-1 2 4 8}
 export RUN_TIMEOUT=${RUN_TIMEOUT:-900}
 export CARGO_PROFILE_DEV_OPT_LEVEL=${CARGO_PROFILE_DEV_OPT_LEVEL:-1}
 export CARGO_PROFILE_DEV_DEBUG=${CARGO_PROFILE_DEV_DEBUG:-line-tables-only}
-echo "=== dev profile: opt-level $CARGO_PROFILE_DEV_OPT_LEVEL, debug $CARGO_PROFILE_DEV_DEBUG; RUN_TIMEOUT $RUN_TIMEOUT s"
+export CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-target/opt1}
+echo "=== dev profile: opt-level $CARGO_PROFILE_DEV_OPT_LEVEL, debug $CARGO_PROFILE_DEV_DEBUG, into $CARGO_TARGET_DIR; RUN_TIMEOUT $RUN_TIMEOUT s"
 list=target/mpi-executables-$SLURM_JOB_ID.txt
 step build ".github/scripts/run-mpi-tests.sh build $list"
 step "run-$(echo "$ranks" | tr ' ' '-')" "MPIRUN_FLAGS='--bind-to core' .github/scripts/run-mpi-tests.sh run $list $ranks"
