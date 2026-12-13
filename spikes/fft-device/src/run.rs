@@ -18,8 +18,11 @@ pub const DIRECTIONS: [Direction; 2] = [Direction::Synthesis, Direction::Analysi
 /// One accuracy row.
 #[derive(Clone, Debug)]
 pub struct AccuracyRow {
+    /// Degree, grid and direction of the row.
     pub p: usize,
+    /// See `p`.
     pub n: usize,
+    /// See `p`.
     pub direction: Direction,
     /// The path, or "product" for the host's f64 sum.
     pub path: String,
@@ -27,6 +30,7 @@ pub struct AccuracyRow {
     pub vs_dd: Option<RingError>,
     /// Against the f64 product on the same grid.
     pub vs_product: Option<RingError>,
+    /// Why a path did not run, or that its output was not finite; else empty.
     pub note: String,
 }
 
@@ -38,6 +42,7 @@ fn e(x: f64) -> String {
 }
 
 impl AccuracyRow {
+    /// The row as a Markdown table row under [`ACCURACY_HEADER`].
     pub fn markdown(&self) -> String {
         let pair = |r: Option<RingError>| match r {
             Some(r) => (e(r.rel_l2), e(r.rel_inf)),

@@ -82,7 +82,7 @@ Spike only; no product crate, root manifest or root lock file changes.
 ## The cases
 Every distinct (p, N_φ host) of the three final-batch tables (40 pairs, N_pow2 = 64 … 1024, p = 7 …
 249), each at the largest and the smallest batch the census lists for it (boxes = the larger of
-sources and targets), both directions. On the CPU runtime the batch is capped at 2¹⁶ transforms
+sources and targets), both directions. On the CPU runtime the batch is capped at 2¹⁶ transforms (2¹² in the run: at 2¹⁶ one FFT launch took 9.6 s)
 (stated with the rows), every pair still run. The census-weighted ratio (below) weights each pair by
 its share of the transforms over all three tables.
 

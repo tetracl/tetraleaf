@@ -197,13 +197,15 @@ pub fn fft_shared_kernel<F: Float>(
 
 /// Units per cube of the tiled GEMM in each direction.
 pub const GEMM_UNITS: usize = 16;
-/// Outputs per unit along the rows and the columns.
+/// Outputs per unit along the rows.
 pub const GEMM_TM: usize = 4;
+/// Outputs per unit along the columns.
 pub const GEMM_TN: usize = 4;
 /// Depth of one k tile.
 pub const GEMM_BK: usize = 16;
-/// Rows and columns of C per cube.
+/// Rows of C per cube.
 pub const GEMM_BM: usize = GEMM_UNITS * GEMM_TM;
+/// Columns of C per cube.
 pub const GEMM_BN: usize = GEMM_UNITS * GEMM_TN;
 
 /// C [m × nc] = A [m × k] · B [k × nc], all row-major: a cube of 16 × 16 units computes a

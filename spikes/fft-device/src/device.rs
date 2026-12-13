@@ -50,6 +50,7 @@ impl Path {
         Path::FftTable,
     ];
 
+    /// The path's name in the tables.
     pub fn name(self) -> &'static str {
         match self {
             Path::GemmSimpleUnit => "gemm:simple_unit",
@@ -61,10 +62,12 @@ impl Path {
         }
     }
 
+    /// The path of a table name.
     pub fn from_name(name: &str) -> Option<Path> {
         Path::ALL.into_iter().find(|p| p.name() == name)
     }
 
+    /// Whether the path is one of the GEMMs.
     pub fn is_gemm(self) -> bool {
         matches!(
             self,
@@ -144,10 +147,15 @@ fn binding(h: &Handle, rows: usize, cols: usize) -> TensorBinding {
 
 /// One path's buffers for one (direction, p, n, rings), the input filled.
 pub struct Prepared {
+    /// The path, direction, degree, grid and batch the buffers are for.
     pub path: Path,
+    /// See `path`.
     pub direction: Direction,
+    /// See `path`.
     pub p: usize,
+    /// See `path`.
     pub n: usize,
+    /// See `path`.
     pub rings: usize,
     /// GEMM: the input rows [rings × 2 in] and the matrix; FFT: the input planes.
     input: (Handle, Handle),
@@ -507,6 +515,7 @@ pub struct Timed {
     pub median: Duration,
     /// Launch sequences per sample and samples.
     pub launches: usize,
+    /// See `launches`.
     pub samples: usize,
     /// The first launch, compilation included.
     pub first: Duration,

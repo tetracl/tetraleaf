@@ -15,8 +15,9 @@ reopen D10. It asks for no sign-off.
   (the DFT as a sum on the host) at 0.4–1.2·10⁻¹⁵. As shipped, cubek-fft cannot serve an f64 φ step.
 - **The same kernel with the constant fixed is accurate.** The spike restates cubek-fft's
   shared-memory kernel in two variants: 2π in f64 (per-butterfly cos and sin, as shipped), giving
-  3.0–4.2·10⁻¹⁶; and twiddles from a table, giving 1.6–2.1·10⁻¹⁶. Both are within 1.2× of the GEMM's
-  error on every case, and the table variant is below the product's.
+  3.0–4.2·10⁻¹⁶; and twiddles from a table, giving 1.6–2.1·10⁻¹⁶. On the H100 both are within 1.2×
+  of the GEMM's error on every case (on the CPU runtime 1.23×), and the table variant is below the
+  product's.
 - **Time on the H100, the census's mix.** The plan fixed one number before any run: the
   census-weighted ratio R = Σ s t_FFT / Σ s t_GEMM over the largest batches, with s each case's share of
   the census's transforms. The best accurate FFT, the table variant, gives **R = 0.598**. The f64-π
@@ -28,8 +29,9 @@ reopen D10. It asks for no sign-off.
   - N₂ = 256: 0.80, with 25 %.
   - N₂ = 512: 0.48, and N₂ = 1024: 0.26. These carry 7 %.
 
-  At p ≥ 116 the FFT takes 0.13–0.24× the GEMM's time. But those are the coarse levels of W1 at
-  kD ≥ 500, with a few hundred boxes. The low levels with many boxes have N_host = 52–108, where the
+  At p ≥ 116 the FFT takes 0.13–0.42× the GEMM's time (0.13–0.24 at p ∈ {116, 121} and p ≥ 226,
+  0.41–0.42 at p = 129 and 135, padded from 520 and 544 to 1024). But those are the coarse levels of
+  W1 at kD ≥ 500, with a few hundred boxes. The low levels with many boxes have N_host = 52–108, where the
   GEMM's K = 2p + 1 ≈ N/2 costs no more than a padded FFT's log₂ N stages.
 - **The per-butterfly twiddles cost 1.2–1.5× the table's time** at the large batches. cos and sin in
   f64 are not free on the H100, though they are not the "most of the gain" that §6.7 feared.
@@ -88,6 +90,10 @@ Neither is scaled; data is f64 throughout.
   - `fft:f64-pi`: that kernel restated on plain arrays (`kernels::fft_shared_kernel`, with
     attribution) with 2π read in f64;
   - `fft:table`: the same with cos and sin of 2πt/N read from a table of N/2 values per plane.
+
+  The variants read plain arrays without bounds checks, where cubek-fft reads tensor views with
+  `read_checked` and `write_checked`: their accuracy against `fft:cubek` isolates the π, their time
+  (about 10 % faster for `fft:f64-pi`) does not.
 
 **Cases** (`results/cases.md`). Every distinct (p, N_host) of S8's final-pass batch tables
 (`spikes/census/results/final-batches-{avx512,avx2,neon}.md`): 41 pairs, p = 8 … 249, N_host = 36 …
@@ -190,11 +196,13 @@ The summary, over the largest batches (41 cases, the whole census share):
 | fft:table | yes | **0.598** | 0.937 |
 
 Notes on the times:
-- **Small batches are launch-bound.** At a few thousand rings, both sides take 15–80 ns per ring
-  whatever N, and r is near 1. For example, p = 9 has 1,216 rings, and p = 19, 22 and 26 have 780–1,060
-  rings at their smallest batch.
+- **Small batches are launch-bound.** At about a thousand rings per direction, both sides take
+  13–22 ns per ring whatever N, and r is near 1: p = 9, 11 and 15 at their smallest batch
+  (1,064–1,736 rings per direction), r (table) 0.92–1.26. At p = 19, 22 and 26's smallest batches (390–530 rings
+  per direction) the GEMM takes about 80 ns per ring against the FFT's 39–65 (r 0.49–0.81): the
+  tiled GEMM's grid has too few cubes there. These batches carry a negligible share of R.
 - **cubek-matmul against the tiled kernel** (the largest batches, both directions): `DoubleUnit`
-  takes 1.71–3.18× (median 1.88) and `SimpleUnit` 2.95–12.90× (median 4.13) the tiled kernel's time.
+  takes 1.71–3.18× (median 1.87) and `SimpleUnit` 2.95–12.90× (median 4.09) the tiled kernel's time.
 - **Bandwidth.** At p = 12 the tiled GEMM moves the input and output rows (1.2 kB per ring) at about
   0.8 TB/s. The table FFT moves the padded planes through global memory twice (scatter, then
   transform: about 3.5 kB per ring) at about 2.2 TB/s. A transform that read the modes and wrote only
@@ -256,5 +264,14 @@ very slowly there.)
   through the diagonal M2L.
 - **One device.** The FFT kernels' shared-memory path covers N ≤ 8192 on the H100. Other GPUs, or
   cubek-fft's four-step path, may round and time differently.
+- **The tiled GEMM computes in tiles of 64 output columns and 16 k.** At small N the host-grid GEMM
+  already does padded work (synthesis at N = 52 or 60 computes 128 columns, as at N₂ = 64), so "GEMM
+  pow2 / host" understates what the padding would cost a tighter GEMM, and slightly favours the FFT
+  at N₂ = 64–128. The conclusion does not change: at those sizes the FFT does not beat the GEMM.
+- **Deviations from the plan.** 41 pairs, p = 8 … 249 (the plan's 40 and p = 7 were a miscount of the
+  census tables, `results/cases.md`); accuracy on separate batches of 64 rings (16 on the CPU runtime)
+  per (p, grid, direction) rather than sampled rings of each case's batch (the error of a ring does not
+  depend on its batch on the shared-memory path); rayon in place of num-complex; the CPU runtime's
+  batches capped at 2¹² rings, not 2¹⁶ (§5).
 - **The cases are the census's default trees** (S8's §2.7), and R weights by their transforms. A
   workload dominated by the coarse levels (kD ≥ 500, few boxes) would favour the FFT more.

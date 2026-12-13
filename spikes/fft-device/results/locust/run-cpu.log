@@ -1,4 +1,0 @@
-    Finished `release` profile [optimized] target(s) in 0.15s
-    Finished `release` profile [optimized] target(s) in 0.15s
-  Executable unittests src/lib.rs (../target/spikes/release/deps/tetraleaf_spike_fft_device-a6ba8ced358d7d1a)
-  Executable tests/correctness.rs (../target/spikes/release/deps/correctness-51b1459ea6f5ddcf)

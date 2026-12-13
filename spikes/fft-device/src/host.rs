@@ -16,6 +16,7 @@ pub enum Direction {
 }
 
 impl Direction {
+    /// The direction's name in the tables.
     pub fn name(self) -> &'static str {
         match self {
             Direction::Synthesis => "synthesis",
@@ -165,9 +166,11 @@ pub fn gemm_matrix(direction: Direction, p: usize, n: usize) -> (Vec<f64>, usize
 pub struct Rng(u64);
 
 impl Rng {
+    /// A generator from a seed.
     pub fn new(seed: u64) -> Rng {
         Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1)
     }
+    /// The next 64 random bits.
     pub fn next_u64(&mut self) -> u64 {
         self.0 ^= self.0 >> 12;
         self.0 ^= self.0 << 25;
@@ -234,6 +237,7 @@ pub struct RingError {
 }
 
 impl RingError {
+    /// The larger of each measure.
     pub fn max(self, other: RingError) -> RingError {
         RingError {
             rel_l2: self.rel_l2.max(other.rel_l2),

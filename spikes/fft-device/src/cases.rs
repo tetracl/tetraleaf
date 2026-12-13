@@ -11,14 +11,19 @@ pub struct CensusRow {
     pub class: String,
     /// Workload, kD and ε as the table writes them.
     pub workload: String,
+    /// See `workload`.
     pub kd: String,
+    /// See `workload`.
     pub eps: String,
+    /// The tree level.
     pub level: usize,
+    /// The degree.
     pub p: usize,
     /// N_φ as built (the product's `azimuth_count`).
     pub n_host: usize,
     /// Boxes converted S → F and F → R.
     pub sources: usize,
+    /// See `sources`.
     pub targets: usize,
 }
 
@@ -36,10 +41,13 @@ impl CensusRow {
 /// One case of the spike: a (p, N_host) pair at one batch.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Case {
+    /// The degree.
     pub p: usize,
+    /// N_φ as built (the host grid).
     pub n_host: usize,
     /// Synthesis rings (sources × rings) and analysis rings (targets × rings).
     pub synthesis_rings: usize,
+    /// See `synthesis_rings`.
     pub analysis_rings: usize,
     /// "largest" or "smallest" batch the census lists for the pair.
     pub batch: &'static str,
