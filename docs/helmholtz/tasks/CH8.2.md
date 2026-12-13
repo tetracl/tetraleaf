@@ -143,16 +143,27 @@ Budget: about 12 node-hours (strong 3, weak 1, cut 3, cap 2.5, memory and counte
   expected ~50 GB, within 192 GB; the job stops at the first failure and the report says so.
 
 ## Pending runs
-Submitted 2026-12-13 (binary built by job 691357 at 07318f4e's tree, the harness of db0dd626; outputs in
-`/scratch/scratch/ucahtbe/fmm/runs/ch8-2/kathleen-<n>n/`; slow nodes and node-c11a-011 excluded):
-- Kathleen 691360 (1 node, `singlenode`): `tools/helmholtz/ch8-2-campaign.sh <B> <root> 1` (strong, weak, memory).
-- Kathleen 691358 (2 nodes, `small`): `ch8-2-campaign.sh <B> <root> 2` (strong, weak, cut, cap, memory).
-- Kathleen 691359 (4 nodes, `small`): `ch8-2-campaign.sh <B> <root> 4` (every part; counted last).
+None. Ran 2026-12-13 (binary built by job 691357 at 07318f4e; outputs in `~/projects/fmm-archive/kathleen/ch8-2/` and
+`~/projects/fmm-archive/locust/ch8-2/neon/`):
+- Kathleen 691360 (1 node, node-c11a-098, 446 s), 691358 (2 nodes, node-c11a-[012,015], 776 s), 691359 (4 nodes,
+  node-c11a-[067,078,083,116], 853 s): `ch8-2-campaign.sh <B> <root> <n>`, 123 launches, all exit 0.
+- locust 15:29–15:40 UTC (the locust lane's go): the `neon` stage, four launches, each at load < 2 with no build running.
+- Kathleen 691362 (node-c11a-098, 2029 s): the gate cases, 72 of our rows identical to the gates'; FMM3D `default` out of
+  memory on W2 at 10⁻³ as at the gate.
 - Kathleen 691361: `check.sbatch root strict` (`/verify`'s workspace checks).
-- locust (started 15:29 UTC, the locust lane's go): the `neon` stage, `cuton`/`base` on W3 kD 500 at 72 × 1, A B B A,
-  each launch gated on load < 2 and no cargo, rustc or linker process; outputs `/data/ucahtbe/runs/ch8-2/neon/`.
-- Still to submit: the gate reruns (`ch2-5-runs.sh gate-w1 gate-w3 controls`, `h5-gate2-runs.sh fmm3d-x86`) once a
-  `singlenode` slot is free.
+
+## Deviations
+- The plan said a row's time is "the median of the slowest rank's evaluations"; the harness reports the last of three
+  (the first touches the buffers). Corrected before the runs; a setting's time is the median over its launches.
+- Names and counts against the plan's "Changes" and table: `Row::rank_rest` became `RankWork::rest` (with the counts it
+  splits); the exchange's buffers are a per-run column pair (rank max, node max) of "Top and stores per rank and node",
+  not a per-level column; weak ran 4, 2 and 2 launches and memory 3, 7 and 7 at 1, 2 and 4 nodes (strong's cases reused).
+- `check_top` runs two more FMMs (`Direct`, the tree with fan-out 2) on its W1 case of 3,000 points:
+  `tests/helmholtz_accuracy.rs` at opt-level 1 on the M6 took 40.7 s at one rank (CH9.0b2's record: 67 s on a loaded M6).
+- The NEON launches were gated by a wrapper (load < 2, no build process of any user) before `ch8-2-runs.sh` had `GATE=1`,
+  which the self-review asked for and which the script now has.
+- The tables split the bits by machine class (each class has its own leaf sizes and kernels): NEON's and AVX2's
+  checksums are compared within their class, AVX-512's against CH8.1d's.
 
 ## Open questions
 None open. Signed off at the plan, 2026-12-13 (the user, each "(Recommended)"):
@@ -162,3 +173,11 @@ None open. Signed off at the plan, 2026-12-13 (the user, each "(Recommended)"):
 3. The `Global` rows: "Measure, give reason (Recommended)".
 4. The gate reruns: "Rerun both as they ran (Recommended)"; the H4 and H6 gate runs (one rank × 40 threads) not rerun,
    with the reason.
+
+The PR's questions (2026-12-13), open:
+1. The byte cap: the plan's reading proposes 4 GiB per node (W1 kD = 1000 on 2 nodes 3.6 % faster, the node's Pss 0.8 GB
+   lower; the other three cases within ±1.6 % or slower; the same job's strong part ran 1 GiB at 4 GiB's speed). Adopt
+   (`TOP_NODE_BYTES` = 4 GiB, proposal §6.6 amended) or keep 1 GiB as a recorded deviation?
+2. The cut: off by the reading; the evaluation 4.6–5.5 % faster with it at 4 nodes on every x86 case while the busiest
+   rank's level calls run longer. Keep off?
+3. CH8.6 (the `Global` boxes' work): off the priority list, or before H8.G?

@@ -324,7 +324,11 @@
 //! over the measured summed over the ranks and the model's max over mean; a table "Work model per
 //! rank" has per rank the net compute, the model's, the barriers and per kind the model's seconds
 //! over the measured. Since Helmholtz CHA.7e2 "Work model" ends with the cut: `off`, `on` (the
-//! work-weighted cut ran and kept the cut by points) or `recut` (it moved blocks).
+//! work-weighted cut ran and kept the cut by points) or `recut` (it moved blocks). Since Helmholtz
+//! CH8.2 "Work model" then has the largest rank's modelled seconds of the rows no block holds (the
+//! `Global` boxes', `RankWork::modelled_rest`), the spread over the ranks of those and M2L's per-call
+//! terms together (`RankWork::per_call`), the largest per-call seconds, the largest modelled compute
+//! and the routing; "Work model per rank" ends with the rank's `Global` and per-call seconds.
 //!
 //! `--work-cut off|on` (Helmholtz CHA.7e2, `Case::work_cut`, `HelmholtzFmmBuilder::work_cut`): the
 //! work-weighted cut, off by default (the library's); the build's part "cut" (last of the build
@@ -355,7 +359,9 @@
 //! checksum, the top's cap per rank and its gathered buffer per rank, in bytes (`Row::top`; "–"
 //! without a byte cap), its readers' threshold,
 //! and the multipole exchange's values (MiB) and messages received per evaluation, summed over the
-//! ranks and levels. Each MiB column per level is the largest rank's of that column alone.
+//! ranks and levels; since Helmholtz CH8.2 the exchange's buffers (`RankMemory::exchange_buffers`,
+//! MiB) of the largest rank and the largest node, and the routing. Each MiB column per level is the
+//! largest rank's of that column alone.
 //!
 //! `--table-store MB` (Helmholtz CH2.2a) builds every run's RCR tables (since CH2.2b2 also the
 //! diagonal form's, and since CH2.2b3a the exponential M2L's and the matrices of Dense, Classes

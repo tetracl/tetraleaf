@@ -3,6 +3,7 @@
 (tetraleaf-validate/results/helmholtz-ch8-2.md) from `tools/helmholtz/ch8-2-campaign.sh`'s outputs.
 
     python3 tools/helmholtz/ch8-2-tables.py <root> [<neon-dir>]
+    python3 tools/helmholtz/ch8-2-tables.py gates <new-dir> <archived-dir> [<new-dir> <archived-dir>…]
     python3 tools/helmholtz/ch8-2-tables.py selftest
 
 <root> holds `kathleen-<n>n/<part>/` (n = 1, 2, 4; parts strong, weak, cut, cap, memory, routing, counted), each file
@@ -15,8 +16,10 @@ smallest launch. Sections, each a Markdown table:
    1→4 (speed-up over the node ratio), the build;
 2. The evaluation by stage: per case at 40 × 1 the busiest rank's level-call compute net of the diagonal form's
    barriers, the measured compute's max over mean, the rest of the evaluation (exchanges, waits) and the build's parts
-   that grow with the ranks;
-3. Weak scaling: W1 at about 12,400 points per rank and W3 at 2.5 × 10⁴ per rank, 1, 2, 4 nodes;
+   that grow with the ranks (medians of the two launches); and the `Global` rows: from the first launch's "Work model per
+   rank", per rank the modelled compute and the modelled seconds of the rows no block holds (the mean, the busiest rank's
+   by the model, the `Global` rows' mean, least and largest, their share of the busiest rank's and of all);
+3. Weak scaling: W1 at about 12,400 points per rank and W3 at 1.25 × 10⁴ per rank, 1, 2, 4 nodes;
 4. Memory per rank and per node (sampled, not timed; and the counted, oversubscribed launches);
 5. The work-weighted cut (the reading: the busiest net compute at least 2 % lower on every class, workload and node
    count, the evaluation not slower beyond the spread), with the `Global` rows and per-call terms' spread against 2 % of
@@ -24,7 +27,11 @@ smallest launch. Sections, each a Markdown table:
 6. The byte cap (the reading: keep 1 GiB unless a larger setting's evaluation is lower by more than max(2 %, the larger
    spread) with the node's peak Pss at most 96 GB), with the exchange's and the top's buffers per node;
 7. The routing: the direct exchange against the tree (traffic and time);
-8. Bits: every case's checksums over every launch.
+8. Bits: every case's checksums over every launch, per machine class.
+
+`gates` compares our rows of `helmholtz_fmm3d compare` outputs (`tools/fmm3d/run.sh`'s `helmholtz-<case>.md`) in each
+<new-dir> with the same file in its <archived-dir> (the earlier gates' runs): φ, ∇φ and the checksum per ε, and lists
+FMM3D's failed calls in both.
 
 Python 3.9 standard library only; imports `common.py`.
 """
@@ -202,10 +209,53 @@ def stages(parts):
     )
 
 
+def global_rows(parts):
+    rows = []
+    launches = [v for v in parts.get("strong", []) if v["threads"] == 1 and v["launch"] == 1]
+    for v in sorted(launches, key=lambda v: (v["case"], v["nodes"])):
+        table_ = common.find_table(common.tables(v["path"]), heading="Work model per rank")
+        ranks = [(common.number(r["modelled s"]), common.number(r["global modelled s"])) for r in table_.rows]
+        modelled = [m for m, _ in ranks]
+        rest = [g for _, g in ranks]
+        busiest = max(ranks)
+        rows.append([CASES.get(v["case"], v["case"]), v["nodes"], len(ranks), f(statistics.mean(modelled)),
+                     f(busiest[0]), f(statistics.mean(rest)), f(min(rest)), f(max(rest)),
+                     pct(busiest[1] / busiest[0]), pct(sum(rest) / sum(modelled))])
+    return table(["case", "nodes", "ranks", "modelled mean s", "modelled max s", "Global mean s", "Global min s",
+                  "Global max s", "Global / busiest", "Global / all"], rows)
+
+
+def gates(pairs):
+    rows, failed = [], []
+    total = same = 0
+    for new, old in pairs:
+        for path in sorted(Path(new).glob("helmholtz-*.md")):
+            archived = Path(old) / path.name
+            ours = {r.eps: r for r in common.compare_rows(path) if r.code.startswith("ours")}
+            before = {r.eps: r for r in common.compare_rows(archived) if r.code.startswith("ours")} \
+                if archived.exists() else {}
+            for name, file_ in (("now", path), ("gate", archived)):
+                if file_.exists():
+                    failed += [(path.name, name, r.eps, r.code) for r in common.compare_rows(file_)
+                               if not r.code.startswith("ours") and "failed" in r.row.get("run s", "")]
+            for eps, b in before.items():
+                total += 1
+                a = ours.get(eps)
+                ok = a is not None and (a.phi, a.grad, a.checksum) == (b.phi, b.grad, b.checksum)
+                same += ok
+                if not ok:
+                    rows.append([path.name, eps, a and a.checksum, b.checksum])
+    text = f"our rows: {total}, identical to the gate's: {same}\n"
+    if rows:
+        text += table(["file", "ε", "checksum now", "at the gate"], rows) + "\n"
+    text += "FMM3D's failed calls: " + ("; ".join(" ".join(x) for x in failed) or "none")
+    return text
+
+
 def weak(parts):
     series = {
         "W1, ~12,400 points per rank": {1: "w1k250", 2: "w1k354", 4: "w1k500"},
-        "W3 kD = 500, 2.5 × 10⁴ points per rank": {1: "w3hk500", 2: "w3k500", 4: "w3dk500"},
+        "W3 kD = 500, 1.25 × 10⁴ points per rank": {1: "w3hk500", 2: "w3k500", 4: "w3dk500"},
     }
     pool = [v for v in parts.get("weak", []) + parts.get("strong", []) if v["threads"] == 1 and v["setting"] == "base"]
     rows = []
@@ -238,10 +288,10 @@ def memory(parts):
 def cut(parts, neon=()):
     rows, verdicts = [], []
     launches = list(parts.get("cut", [])) + list(neon)
-    classes = {"base": ("default", False), "cuton": ("default", True), "avx2": ("avx2", False), "avx2on": ("avx2", True)}
+    cut_on = {"base": False, "cuton": True, "avx2": False, "avx2on": True}
     for (case, nodes, p2p), group_ in sorted(group(launches, "case", "nodes", "p2p").items()):
-        off = [v for v in group_ if not classes.get(v["setting"], ("", False))[1]]
-        on = [v for v in group_ if classes.get(v["setting"], ("", False))[1]]
+        off = [v for v in group_ if not cut_on.get(v["setting"], False)]
+        on = [v for v in group_ if cut_on.get(v["setting"], False)]
         if not off or not on:
             continue
         n_off, n_on = median(v["net_max"] for v in off), median(v["net_max"] for v in on)
@@ -279,8 +329,11 @@ def cap(parts):
             m = mem[0] if mem else {}
             gain = 1 - t[s] / t["base"] if t[s] and t["base"] else None
             bound = max(LEAST_GAIN, sp[s] or 0, sp["base"] or 0)
+            # The plan's bound holds on every memory run of the setting (both node counts, both cases).
             pss = m.get("pss")
-            raise_ = s != "base" and gain is not None and gain > bound and pss is not None and pss <= NODE_GB / 2
+            worst = max((v["pss"] or 0 for (c, n, st), vs in sampled.items() if st == names[s] for v in vs),
+                        default=None)
+            raise_ = s != "base" and gain is not None and gain > bound and worst is not None and worst <= NODE_GB / 2
             rows.append(
                 [CASES.get(case, case), nodes, s, f(t[s]), pct(sp[s]), pct(gain) if s != "base" else "–",
                  f(pss), f(m.get("top_node"), 1), f(m.get("buffers_node"), 1), f(m.get("exchange"), 1),
@@ -335,6 +388,9 @@ def main(argv):
     if argv[1:] == ["selftest"]:
         selftest()
         return
+    if argv[1:2] == ["gates"]:
+        print(gates(list(zip(argv[2::2], argv[3::2]))))
+        return
     root = argv[1]
     parts = read(root)
     neon = []
@@ -347,6 +403,8 @@ def main(argv):
     print(strong(parts))
     print("\n## 2. The evaluation by stage (40 × 1)\n")
     print(stages(parts))
+    print("\n### The `Global` rows (40 × 1, the first launch)\n")
+    print(global_rows(parts))
     print("\n## 3. Weak scaling\n")
     print(weak(parts))
     print("\n## 4. Memory per rank and per node\n")

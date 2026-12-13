@@ -28,7 +28,10 @@
 #             contexts): held boxes, R, the exchange's buffers, Pss, the checksum; never timed
 # The binding: one rank per core (`--map-by ppr:<per socket>:socket:PE=<threads> --bind-to core`), as ch8-1b-runs.sh.
 # Each invocation appends the machine, the job, its nodes and the load to <out-dir>/env.txt. TIMEOUT per launch
-# (default 3600 s), DRY_RUN (print the launches only). `tools/helmholtz/ch8-2-tables.py <out-dir>…` reads the outputs.
+# (default 3600 s), DRY_RUN (print the launches only), GATE=1 (before each launch, wait until every process outside this
+# script's and the launch's process groups, but this user's FMM examples and Open MPI 5's launcher daemons, takes at most
+# QUIET % of a core, default 150; as tools/helmholtz/ch2-1d3c2-runs.sh, for a shared machine such as locust, where other
+# projects' builds run under the same account; Kathleen's nodes are exclusive and run without it). `tools/helmholtz/ch8-2-tables.py <out-dir>…` reads the outputs.
 set -u
 bin=$1
 out=$2
@@ -51,7 +54,7 @@ if [ "$(uname)" = Darwin ]; then
         # shellcheck disable=SC2016 # expanded by the rank's shell
         bound+=(-x ERR_FILE sh -c 'exec "$@" 2>> "$ERR_FILE"' sh)
     fi
-    oversubscribed=("${bound[@]}")
+    oversubscribed=(${bound[@]+"${bound[@]}"})
 else
     nodes=${SLURM_NNODES:-1}
     per_node=$((ranks / nodes))
@@ -69,6 +72,18 @@ fi
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 MKL_NUM_THREADS=1 \
     BLIS_NUM_THREADS=1
 TIMEOUT=${TIMEOUT:-3600}
+QUIET=${QUIET:-150}
+gate=false
+[ "${GATE:-0}" = 1 ] && gate=true
+
+# The CPU percentage of every process but ps itself outside this script's process group and the launch's, and but
+# this user's FMM examples and Open MPI 5's launcher daemons (ch2-1d3c2-runs.sh's `others`).
+group=$(ps -o pgid= -p $$ | tr -d ' ')
+others() {
+    ps -A -o %cpu=,pgid=,user=,comm= | awk -v me="$group" -v user="$(id -un)" \
+        '$2 != me && $4 !~ /(^| |\/)ps$/ &&
+         !($3 == user && $4 ~ /^(helmholtz_|prterun|prted)/) { s += $1 } END { printf "%d", s }'
+}
 DEFAULTS=(--m2l auto-pw --diagonal auto --near-v cost --near-wx cost --diagonal-build interpolated --pruning default
     --node-tables auto)
 
@@ -101,6 +116,9 @@ record() {
     if [ -n "${DRY_RUN:-}" ]; then
         echo "$name: ${command[*]}"
         return 0
+    fi
+    if $gate; then
+        while [ "$(others)" -gt "$QUIET" ]; do sleep 10; done
     fi
     export ERR_FILE=$out/$name.err
     {

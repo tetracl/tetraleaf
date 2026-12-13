@@ -2945,7 +2945,8 @@ fn rank_work<C: CommunicatorCollectives>(
             let mut row = [0u64; 18];
             row[..8].copy_from_slice(&c.kinds.to_array());
             row[8] = c.v_boxes;
-            // The rest: the level's counts less every own block's (no block's rows exceed them).
+            // The rest: the level's counts less every own block's. Each row goes to at most one block
+            // (`block_level_counts` visits the same rows as `level_counts`), so no subtraction underflows.
             row.copy_within(0..9, 9);
             for block in &blocks {
                 let b = block.get(l).copied().unwrap_or_default();

@@ -12,14 +12,15 @@ Status (2026-12-13, the plan to H9.G): **H1, H2, H3, H4, H5 and H6 closed** (`do
 2026-12-08, review `docs/reviews/2026-12-08-H5.md`; `gates/H6.md`, 2026-11-12). HR, H0, H7, H8 and H9 are open and run
 in three lanes from 2026-12-12, to close by 2026-12-18 ("The plan to H9.G" below; the user, 2026-12-12: "All decisions
 as recommended, apart from the M6 timed run"). Kathleen lane (item 21): CH8.0 (a–d), CHA.7b–e2, CH8.1a, CH8.1b (the
-byte cap, 1 GiB per node), CH8.1d (no ghost holds a local) and CHA.18 (`helmholtz_m2l` above four ranks per node; Kathleen's
-MPI list at opt-level 1, 85 of 85 launches at 1–80 ranks) done; next CH8.2, one gate run for HR, H0 and H8, then CH9.1b. locust lane (item 22): CH7.5f done; next CH0.5, CH7.2 (with
+byte cap, 1 GiB per node), CH8.1d (no ghost holds a local), CHA.18 (`helmholtz_m2l` above four ranks per node) and
+CH8.2 (H8's timing campaign: strong efficiency 1→4 0.56–0.68, limited by the `Global` boxes' rows, CH8.6 off the list)
+done; next one gate run for HR, H0 and H8, then CH9.1b. locust lane (item 22): CH7.5f done; next CH0.5, CH7.2 (with
 the device operator's skeleton), CH7.3, CH7.1, CH7.4, CH7.5d, CH7.5e, CH7.6, H7.G. Mac lane (item 23): CH9.0a, CH0.8b,
 CH9.0b and CH9.1a (CH9.1a1) done; next CH9.1c, H9.G. No timed run on the M6. CHR.3 and CH8.1c closed unrun (into CH4.6b and CH8.2); D10 signed
 off (the transform as a GEMM); the Helmholtz device path f64 only at H7's close (D3; CH7.7 off the list). CHA.7d4 and
 CHA.7d5 off the list.
-Eight H4 tasks stay open off the list, and so do CH4.9c, CH8.3, CH8.4, CH6.1i, CH2.3e, CH2.3g, CH2.3h, CH2.1d3d and CH2.1d3c3. The project was renamed tetraleaf on 2026-11-21. Of H0, CH0.4, CH0.6 and CH0.9
-are done, of H7, CH7.5a–c and CH7.5f, and of H8, CH8.0 (CH8.0a–d), CH8.1a, CH8.1b and CH8.1d, and of H9, CH9.0a, CH9.0b and CH9.1a. The history of this line until H6.G is in
+Eight H4 tasks stay open off the list, and so do CH4.9c, CH8.3, CH8.4, CH8.6, CH6.1i, CH2.3e, CH2.3g, CH2.3h, CH2.1d3d and CH2.1d3c3. The project was renamed tetraleaf on 2026-11-21. Of H0, CH0.4, CH0.6 and CH0.9
+are done, of H7, CH7.5a–c and CH7.5f, and of H8, CH8.0 (CH8.0a–d), CH8.1a, CH8.1b, CH8.1d and CH8.2, and of H9, CH9.0a, CH9.0b and CH9.1a. The history of this line until H6.G is in
 `progress.md` and in this file's history (`git show 4b5b37f:docs/helmholtz/roadmap.md`); until H1.G
 in `git show 8475009:docs/helmholtz/roadmap.md`; until the H4 gate in `git show
 4d28d41:docs/helmholtz/roadmap.md`; until its second run in `git show 03bc2bd:docs/helmholtz/roadmap.md`;
@@ -1331,19 +1332,21 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   (equal with aligned loops, question 1). Report `tetraleaf-validate/results/helmholtz-ch8-1d.md`; record `docs/helmholtz/tasks/CH8.1d.md`. *Sign-off:*
   the plan, 2026-12-13, questions 1–4 "(Recommended)"; question 1 of the PR, 2026-12-13: "Accept as placement
   (Recommended)".
-- [ ] **CH8.2 Kathleen scaling at kD of a few hundred.** *Done when:* efficiency and memory
-  reported as in Phase 5S, at most 4 nodes per job. *Needs:* CH8.1b, CH8.1d. *Machines:* Kathleen. Also (CHA.7b): the exchanges'
-  traffic reported (`HelmholtzFmm::exchange_traffic`), with a harness `--routing` to set the multipole routing. Also
-  (CHA.7e2, its question 2, signed off 2026-12-12: "Q1 and Q2 as recommended"): `work_cut` off and on at 2–4 nodes on W1 and a nonuniform workload (W3), and its default
-  decided again there by CHA.7e2's reading (the busiest rank's measured compute at least 2 % lower on every class). Also (the plan to H9.G,
-  2026-12-12, decision 11): CH8.1c's *Done when* is here (the work-weighted cut's weights hold the `Global` boxes' rows
-  and M2L's per-call term, or the report gives the reason they are left out; the replans after the cut reweighed or the
-  reason; every output bit for bit); this is H8's one timing campaign, with the evaluation's times under CH8.1b's cap and
-  CH8.1d's stores; every case an earlier gate ran under a default changed since is rerun here, not at the gate. Also
-  (CH8.1b, its question 1, signed off 2026-12-12: "Keep, measure in CH8.2 (Recommended)"): the multipole exchange's
-  buffers per node (receive, send, the forwarding tree's staging) under the byte cap and `TopBytes::Unbounded`, and the
-  default cap kept or raised on the times and the memory together (at kD = 1000 the node's peak Pss fell by only
-  0.27–0.29 of the top's buffers removed).
+- [x] **CH8.2 Kathleen scaling at kD of a few hundred.** Kathleen 1–4 nodes (691360, 691358, 691359), locust 72 × 1: strong
+  efficiency 1→4 0.56–0.59 (W1 kD 500, 1000), 0.65–0.68 (W3), limited by the `Global` boxes' rows (44–64 % of the busiest
+  rank's modelled compute at 4 nodes; CH8.6); node Pss 11.2–46.8 GB, the exchange's buffers 5.7–8.1 GiB per node at
+  kD = 1000; the cut off by CHA.7e2's reading; the cap's reading proposes 4 GiB per node (question 1); every checksum the
+  same within its class, AVX-512's CH8.1d's; the H2 and H5 gates' cases at 4 × 10 as at the gates. Report `tetraleaf-validate/results/helmholtz-ch8-2.md`;
+  record `docs/helmholtz/tasks/CH8.2.md`. *Sign-off:* the plan, 2026-12-13, questions 1–4 "(Recommended)"; the PR's
+  questions 1–3 pending.
+- [ ] **CH8.6 The `Global` boxes' work at many ranks.** Added at CH8.2 (its report §2, §5), off the priority list and not in
+  H8.G's *Needs* unless the PR's question 3 says otherwise. The rows of the shared ancestors above every block (their M2L,
+  P2L and L2L on every rank that shares them, at kD = 500–1000 the coarse levels' diagonal form at p = 71–241) are 25–52 %
+  of the ranks' modelled compute on W1 (11–39 % on W3) and do not shrink with the ranks; the work-weighted cut cannot move them. *Done when:*
+  on W1 at kD = 500 and 1000 and W3 at kD = 500, 4 × 40 on Kathleen, the busiest rank's `Global` rows reduced (their V rows
+  shared out among the sharing ranks with a fixed-order reduction, or the ranks' `Global` rows as fixed loads in the
+  repartition, a change to `tetraleaf-octree`, Laplace's path), every output bit for bit, the strong efficiency against
+  CH8.2's; or the reason none pays. *Needs:* CH8.2.
 - [ ] **CH8.3 The translations above level 2.** Added at CH8.0c3 (its report §5), off the priority list and not in
   H8.G's *Needs*. At kD = 1000 on W1 the defaults hold 151 MB a rank on level 1: the octant y-blocks of degree
   max(q₁, p₂) = 241 for the M2M from level 2 into level 1 (degree 0, no V list) and the L2L back. *Done when:* the
@@ -1363,7 +1366,7 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   10⁶ points and kD = 500. *Done when:* the waves buffer and the waves tables sized and built only for the levels that keep
   V pairs after the near rules, the outputs bit for bit, and the node's Pss on W1 at kD = 1000, 10⁻⁸ measured before and
   after (or the reason the pages were never resident). *Needs:* none.
-- [ ] **H8.G Gate.** `/milestone-gate H8`. *Needs:* every task above but CH8.3, CH8.4 and CH8.5. One gate run with HR.G and H0.G (the plan to H9.G, decision 10).
+- [ ] **H8.G Gate.** `/milestone-gate H8`. *Needs:* every task above but CH8.3, CH8.4, CH8.5 and CH8.6. One gate run with HR.G and H0.G (the plan to H9.G, decision 10).
 
 ## H9: The final comparison with FMM3D
 
