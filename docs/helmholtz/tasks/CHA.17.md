@@ -74,7 +74,15 @@ checks, with every file under `/local/betcke` and no timing runs.
    - `docs/helmholtz/roadmap.md`: open line in HA section (this commit), ticked with record path in
      the final commit (Status paragraph untouched).
    - `docs/helmholtz/progress.md`: append entry in step 8.
-4. **No crate code changes.** If anything fails to build without a code change, stop and ask.
+4. **Test fix approved during verification (2026-12-13):**
+   - `tetraleaf-exec/tests/operator/device_leaf.rs`: `check_precision` hardcoded `p = 8` when
+     calling `LeafLayout::default_for(device.info(), 8, T::FLOAT)` and reused that layout up to
+     `p = 20` in f64. On locust's H100 (232,448 B shared memory) `tile = 32` fit `p = 20`
+     (113,152 B), but on dps31's RTX A4000 (sm_86, 101,376 B) `LeafLayout::check` rejected it.
+     After stopping and asking the user (who selected option 1, 2026-12-13), updated
+     `device_leaf.rs` to call `LeafLayout::default_for(device.info(), p, T::FLOAT)` per degree
+     `p` (as `DeviceOperator` does), which selects `tile = 32` for `p <= 12` and `tile = 28`
+     (99,008 B) at `p = 20` on sm_86. No library code was changed.
 
 ## Tests that prove it
 - `shellcheck` and `sh -n` / `bash -n` on every script in `tools/dps31/`.
@@ -117,8 +125,55 @@ All runs on `dps31` through `tools/dps31/remote.sh`, correctness only (no timing
 - Pre-existing `/local/betcke/{gridcl,podman}`: must never be modified or deleted.
 - `tools/gh200/` must not be modified or broken.
 
+## Results (2026-12-12 – 2026-12-13)
+- **Setup & idempotence (`dps31`):** `tools/dps31/setup.sh --update-lock` built 54 locked specs
+  (Spack v1.2.2, `spack-packages` `d4f7c711`, `target=zen2`, external `gcc@11.4.0` and
+  `llvm@14.0.0`, `openmpi@5.0.10`, `openblas@0.3.33 threads=none`, `fftw@3.3.11`, `cmake@3.31.11`,
+  `pkgconf@2.5.1`, `cuda@12.6.3`) and Rust `1.99.0` (from `rust-toolchain.toml`) under
+  `/local/betcke`. Re-running `tools/dps31/setup.sh` with the committed `tools/dps31/spack.lock`
+  completed in 2.1 s with zero rebuilds ("No new specs to concretize", rustc unchanged).
+- **Linker:** CubeCL CPU and CUDA binaries linked cleanly with the default x86_64 Linux linker
+  (bundled `rust-lld`, no `CARGO_TARGET_*_RUSTFLAGS` override), confirming locust's override is
+  an aarch64 Linux fix only.
+- **Root isolation (`tools/dps31/check-root.sh`):** Nothing written by any tool to `/tmp`,
+  `/var/tmp`, `/dev/shm`, or `/home/betcke` (only interactive-login dotfiles `.bash_history`,
+  `.viminfo`, `.ssh`, `.lesshst` from the user's `pts/0` session appeared in `/home/betcke`).
+  `tracel-llvm-23.1.0-3-linux-x64` landed in `/local/betcke/home/.cache/tracel/` and
+  `/local/betcke/share/tracel/`.
+- **Verification on `dps31` (via `tools/dps31/remote.sh`, correctness only, no timings):**
+  - `cargo clippy --workspace --all-targets -- -D warnings`: passed (before and after the
+    `device_leaf.rs` fix).
+  - `cargo clippy -p tetraleaf-kernels --all-targets --features cpu,cuda -- -D warnings`: passed.
+  - `cargo clippy -p tetraleaf-exec --all-targets --features cpu,cuda -- -D warnings`: passed
+    (before and after the fix).
+  - `cargo test -p tetraleaf-kernels --release --features cpu,cuda -- --include-ignored --show-output`:
+    passed (43 unit + 166 integration tests passed, 0 failed; `cuda (cuda), NVIDIA RTX A4000,
+    CubeCL 0.11.0, f32 f64` and `cpu (cpu), AMD Ryzen Threadripper 3970X 32-Core Processor,
+    CubeCL 0.11.0, f32 f64`).
+  - `RUST_MIN_STACK=8388608 cargo test -p tetraleaf-exec --features cuda --release`: passed
+    (all test executables, 0 failed).
+  - `RUST_MIN_STACK=8388608 cargo test -p tetraleaf-exec --features cuda --release -- --ignored`:
+    initial run passed 14 of 15 (`accuracy`, `adaptive`, `device_cuda`, `device_fmm`,
+    `device_ranks`, `dipoles`, `helmholtz`, `multi_rank`, and 6 of 7 in `operator`) and hit the
+    pre-existing `device_leaf.rs:1146` shared-memory bug on sm_86. After fixing `device_leaf.rs`
+    (with user approval), `RUST_MIN_STACK=8388608 cargo test -p tetraleaf-exec --features cuda
+    --release --test operator -- --ignored --show-output` passed 7/7 (including
+    `device_leaf_operators_equal_the_reference_on_cuda` using `cube (32 units, tile 32)..cube
+    (32 units, tile 28)`), and `cargo test -p tetraleaf-exec --features cpu --release --test
+    operator device_leaf -- --show-output` passed 1/1.
+  - MPI test list at 2 and 4 ranks (`CARGO_PROFILE_DEV_OPT_LEVEL=1 CARGO_TARGET_DIR=target/opt1
+    .github/scripts/run-mpi-tests.sh build target/opt1/mpi-list` and `run ... 2 4`): 34/34 passed.
+  - `tools/fftw/probe.sh`: all steps passed (spack FFTW 3.3.11 `sse2-avx-avx2-avx2_128`, 789 RLST
+    tests + `fftw_check_allocations` + `fftw_determinism`, recorded in `tools/dps31/machine.md`).
+- **Verification on the Mac:**
+  - `sh -n`, `bash -n`, and `shellcheck` on `tools/dps31/{env,setup,check-root,sync,remote}.sh`:
+    passed with zero warnings.
+  - `cargo fmt --all -- --check`: passed.
+  - `cargo clippy -p tetraleaf-exec --all-targets --features cpu,metal -- -D warnings`: passed.
+  - `cargo doc --no-deps --workspace`: passed.
+
 ## Pending runs
-(filled in step 6)
+None.
 
 ## Open questions
-(none)
+None. (The `device_leaf.rs` sm_86 shared-memory test fix was approved by the user on 2026-12-13.)
