@@ -332,11 +332,12 @@ impl Sources {
 /// device: `rows[t]` lists the leaves of target box `targets[t]`.
 fn run_sources<T: Real>(
     device: &mut Device,
-    (layout, p, irregular): (LeafLayout, usize, bool),
+    (layout, p, irregular): (Option<LeafLayout>, usize, bool),
     (level, targets): (usize, &[MortonKey]),
     sources: &Sources,
     rows: &[Vec<u32>],
 ) -> (Vec<T>, Vec<[T; 4]>) {
+    let layout = layout.unwrap_or_else(|| LeafLayout::default_for(device.info(), p, T::FLOAT));
     let (store, counts) = sources.store::<T>();
     let (leaves, source_offsets, boxes) =
         geometry(device, &sources.keys, &counts, (level, targets));
@@ -374,12 +375,13 @@ fn run_sources<T: Real>(
 #[allow(clippy::too_many_arguments)]
 fn run_targets<T: Real>(
     device: &mut Device,
-    (layout, p, irregular, gradients): (LeafLayout, usize, bool, bool),
+    (layout, p, irregular, gradients): (Option<LeafLayout>, usize, bool, bool),
     level: usize,
     (targets, u): (&[MortonKey], &[Vec<[f64; 3]>]),
     (boxes, coefficients): (&[MortonKey], &[Vec<f64>]),
     rows: &[Vec<u32>],
 ) -> (Vec<T>, Vec<[T; 4]>) {
+    let layout = layout.unwrap_or_else(|| LeafLayout::default_for(device.info(), p, T::FLOAT));
     let counts: Vec<usize> = u.iter().map(Vec::len).collect();
     let entry_level = level + usize::from(irregular);
     let (leaves, target_offsets, box_coordinates) =
@@ -512,7 +514,7 @@ fn compare_values<T: Real>(
 }
 
 /// P2M and L2P at four random leaves on each level.
-fn p2m_and_l2p<T: Real>(device: &mut Device, layout: LeafLayout, cells: &mut Cells) {
+fn p2m_and_l2p<T: Real>(device: &mut Device, layout: Option<LeafLayout>, cells: &mut Cells) {
     let domain = dyadic_domain();
     let mut rng = SplitMix64::new(0x7e70);
     for level in [2usize, 9, 16] {
@@ -661,7 +663,7 @@ fn x_sources(target: MortonKey) -> Vec<MortonKey> {
 }
 
 /// P2L at two target boxes per level with their X lists, one launch per level.
-fn p2l_x_list<T: Real>(device: &mut Device, layout: LeafLayout, cells: &mut Cells) {
+fn p2l_x_list<T: Real>(device: &mut Device, layout: Option<LeafLayout>, cells: &mut Cells) {
     let domain = dyadic_domain();
     let mut rng = SplitMix64::new(0x7e71);
     for level in [2usize, 9, 16] {
@@ -789,7 +791,7 @@ fn source_type(kind: SourceKind) -> SourceType {
 /// Dipole P2M and P2L (Phase 6 T8d; module documentation, "Dipoles"): P2M at four leaves
 /// per level (6, 0, 1 and 40 points) and P2L at two target boxes per level with their X
 /// lists, with moments (and charges), one launch per operator, level and degree.
-fn dipole_expansions<T: Real>(device: &mut Device, layout: LeafLayout, cells: &mut Cells) {
+fn dipole_expansions<T: Real>(device: &mut Device, layout: Option<LeafLayout>, cells: &mut Cells) {
     let domain = dyadic_domain();
     let mut rng = SplitMix64::new(0x7e72);
     let widen = |v: &[T]| -> Vec<f64> { v.iter().map(|&c| w(c)).collect() };
@@ -961,7 +963,7 @@ fn w_sources(target: MortonKey) -> Vec<MortonKey> {
 }
 
 /// M2P at two target leaves per level with their W lists, one launch per level.
-fn m2p_w_list<T: Real>(device: &mut Device, layout: LeafLayout, cells: &mut Cells) {
+fn m2p_w_list<T: Real>(device: &mut Device, layout: Option<LeafLayout>, cells: &mut Cells) {
     let domain = dyadic_domain();
     let mut rng = SplitMix64::new(0x7e72);
     for level in [2usize, 9, 15] {
@@ -1060,7 +1062,7 @@ fn m2p_w_list<T: Real>(device: &mut Device, layout: LeafLayout, cells: &mut Cell
 
 /// Prints the cells of a run and checks the comparison with the host operator (module
 /// documentation).
-fn report<T: Real>(cells: &Cells, layout: LeafLayout) {
+fn report<T: Real>(cells: &Cells, layout: &str) {
     for (&(name, quantity, level), cell) in cells {
         let degree = cell
             .degree
@@ -1142,15 +1144,19 @@ fn report<T: Real>(cells: &Cells, layout: LeafLayout) {
 }
 
 /// Every check on the device in T and each layout the device operator offers on it.
+///
+/// `None` picks [`LeafLayout::default_for`] at each degree `p` (as `DeviceOperator` does),
+/// so devices whose shared memory caps the tile at high degree (e.g. Ampere sm_86 at p = 20
+/// in f64) use their per-degree default tile rather than one sized for p = 8.
 fn check_precision<T: Real>(device: &mut Device) {
-    let mut layouts = vec![LeafLayout::default_for(device.info(), 8, T::FLOAT)];
+    let mut layouts: Vec<Option<LeafLayout>> = vec![None];
     if device.backend() == BackendKind::Cpu {
         // At most one unit per core on the CPU runtime.
         let units = device.info().max_units_per_cube.clamp(1, 8);
-        layouts.push(LeafLayout::Cube {
+        layouts.push(Some(LeafLayout::Cube {
             units,
             tile: units.min(4),
-        });
+        }));
     }
     for layout in layouts {
         let mut cells = Cells::new();
@@ -1158,7 +1164,23 @@ fn check_precision<T: Real>(device: &mut Device) {
         p2l_x_list::<T>(device, layout, &mut cells);
         m2p_w_list::<T>(device, layout, &mut cells);
         dipole_expansions::<T>(device, layout, &mut cells);
-        report::<T>(&cells, layout);
+        let label = match layout {
+            Some(fixed) => fixed.to_string(),
+            None => {
+                let lo = LeafLayout::default_for(device.info(), degrees::<T>()[0], T::FLOAT);
+                let hi = LeafLayout::default_for(
+                    device.info(),
+                    *degrees::<T>().last().unwrap(),
+                    T::FLOAT,
+                );
+                if lo == hi {
+                    lo.to_string()
+                } else {
+                    format!("{lo}..{hi}")
+                }
+            }
+        };
+        report::<T>(&cells, &label);
     }
 }
 

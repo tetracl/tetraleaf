@@ -169,7 +169,7 @@ None. Kathleen 690848 (the build), 690851 (2 nodes, `test`, node-c11a-[105,110])
 node-c11a-[036,057,116,120]); `/verify`'s Kathleen part (report §6): 690855 (`check.sbatch root strict`), 690856 (the MPI
 list at 1, 2, 4, 8 ranks), 690857 (2 × 40), each passing all it reached before its time limit; the rest of the list at 8
 and 80 ranks 690875 (opt-level 0: three executables over RUN_TIMEOUT) and 690902 (opt-level 1: all passed but
-`helmholtz_m2l`'s `check_table_store`, which fails the same on `main`, job 690908: CHA.17). The first check and MPI jobs
+`helmholtz_m2l`'s `check_table_store`, which fails the same on `main`, job 690908: CHA.18). The first check and MPI jobs
 (690849, 690852) ran the tree before the review's fixes and were cancelled; 690871 and 690874 raced on the MPI list's file.
 
 ## Results

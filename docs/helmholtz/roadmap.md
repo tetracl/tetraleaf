@@ -12,7 +12,7 @@ Status (2026-12-12, the plan to H9.G): **H1, H2, H3, H4, H5 and H6 closed** (`do
 2026-12-08, review `docs/reviews/2026-12-08-H5.md`; `gates/H6.md`, 2026-11-12). HR, H0, H7, H8 and H9 are open and run
 in three lanes from 2026-12-12, to close by 2026-12-18 ("The plan to H9.G" below; the user, 2026-12-12: "All decisions
 as recommended, apart from the M6 timed run"). Kathleen lane (item 21): CH8.0 (a–d), CHA.7b–e2, CH8.1a and CH8.1b (the
-byte cap, 1 GiB per node) done; next CH8.1d, CHA.17 (added at CH8.1b), CH8.2, one gate run for HR, H0 and H8, then CH9.1b. locust lane (item 22): CH7.5f, CH0.5, CH7.2 (with
+byte cap, 1 GiB per node) done; next CH8.1d, CHA.18 (added at CH8.1b), CH8.2, one gate run for HR, H0 and H8, then CH9.1b. locust lane (item 22): CH7.5f, CH0.5, CH7.2 (with
 the device operator's skeleton), CH7.3, CH7.1, CH7.4, CH7.5d, CH7.5e, CH7.6, H7.G. Mac lane (item 23): CH9.0a, CH0.8b and
 CH9.0b done; next CH9.1a, CH9.1c, H9.G. No timed run on the M6. CHR.3 and CH8.1c closed unrun (into CH4.6b and CH8.2); D10 signed
 off (the transform as a GEMM); the Helmholtz device path f64 only at H7's close (D3; CH7.7 off the list). CHA.7d4 and
@@ -1735,7 +1735,14 @@ item is removed only where the task names it.
   CH8.0c3 (load 17–21: a Rotation case, the private rebuild), each task adding a run per diagonal case, above tetraleaf-exec's minute (8 s at opt-level 1 in CI). *Done when:* the debug run under a
   minute on the M6 with every check kept (a smaller diagonal scenario, shared runs between the checks, or the larger cases
   behind the debug budgets of `tests/mpi_exec.rs`), the checks' coverage named before and after. *Needs:* none.
-- [ ] **CHA.17 `helmholtz_m2l` above four ranks per node.** Added at CH8.1b: on Kathleen at 8 and 80 ranks (opt-level
+- [x] **CHA.17 dps31 as a CUDA test machine.** Added 2026-12-12 (the user: "Do the dps31 setup a small task on its own").
+  Record: `docs/helmholtz/tasks/CHA.17.md`; machine record `tools/dps31/machine.md`. `tools/dps31/` (Spack v1.2.2, 54
+  locked specs with Open MPI 5.0.10, OpenBLAS 0.3.33, FFTW 3.3.11, CUDA 12.6.3 / `CUDARC_CUDA_VERSION=12060`, Rust 1.99.0
+  with default x86_64 linker, all under `/local/betcke`, correctness only) and `CLAUDE.md` updates; `tetraleaf-kernels`
+  CPU + CUDA (`--include-ignored`), `tetraleaf-exec` CUDA (default + `--ignored`), MPI 2 and 4 ranks (34/34), workspace
+  Clippy, and `tools/fftw/probe.sh` all passed on `dps31`. One approved test-only fix (`tetraleaf-exec/tests/operator/device_leaf.rs`,
+  the user 2026-12-13) sizes the leaf layout per degree for sm_86's 101,376 B shared memory.
+- [ ] **CHA.18 `helmholtz_m2l` above four ranks per node.** Added at CH8.1b: on Kathleen at 8 and 80 ranks (opt-level
   1; job 690902 on CH8.1b's branch, 690908 on `main` at bb0c5fcc, the same failure) `check_table_store`'s "the defaults"
   on the sphere fails on every rank. Under the default `NodeTables::Auto` (per node above one rank per node, CH8.0d) each
   rank builds its share of the table parts; at 8 ranks per node rank 7's share is empty, and the check asks every rank for

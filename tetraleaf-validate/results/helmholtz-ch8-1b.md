@@ -143,7 +143,7 @@ Kathleen: the code at 91074bb4 (690855–690857), the same as the PR's but for i
   `helmholtz_near` and `helmholtz_yukawa` passed at 8 and 80 ranks. `helmholtz_m2l` failed at 8 and 80 in
   `check_table_store` ("the defaults" on the sphere: under the default tables per node, CH8.0d, rank 7's share of the
   table parts is empty and the check asks every rank for one). `main` at bb0c5fcc fails the same way (job 690908,
-  node-c11b-032, 8 ranks): not this task's; CHA.17 added to the roadmap. `helmholtz_m2l`'s checks after
+  node-c11b-032, 8 ranks): not this task's; CHA.18 added to the roadmap. `helmholtz_m2l`'s checks after
   `check_table_store` have not run above 4 ranks.
 - Not run on Kathleen: the octree examples (unchanged), `check.sbatch`'s simd and kernels groups (unchanged crates; CI).
 
