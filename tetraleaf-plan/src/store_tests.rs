@@ -82,7 +82,8 @@ fn windowed_levels_hold_their_window_only() {
 #[test]
 #[should_panic]
 fn a_box_before_the_window_has_no_chunk() {
-    let buffers = LevelBuffers::<u64>::windowed(&[3..5], &[2]);
+    let window = 3..5;
+    let buffers = LevelBuffers::<u64>::windowed(std::slice::from_ref(&window), &[2]);
     let _ = buffers.level(0).chunk(2);
 }
 
