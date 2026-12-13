@@ -1,0 +1,4 @@
+locust.rc.ucl.ac.uk
+Linux locust.rc.ucl.ac.uk 5.14.0-570.154.1.el9_6.aarch64 #1 SMP PREEMPT_DYNAMIC Mon Nov 2 09:10:58 UTC 2026 aarch64 aarch64 aarch64 GNU/Linux
+GPU 0: NVIDIA GH200 480GB (UUID: GPU-05c3b8d1-a204-bc6e-318a-47d9530f5f6a)
+rustc 1.99.0 (b940084d7 2026-09-28)

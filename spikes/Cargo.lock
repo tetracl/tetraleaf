@@ -1319,6 +1319,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "cubek-fft"
+version = "0.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "48451902f1d21d3eb88cadc17a8a7aeb3b582f17484a68e650f44efe74688b73"
+dependencies = [
+ "cubecl",
+]
+
+[[package]]
 name = "cubek-matmul"
 version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4534,6 +4543,18 @@ dependencies = [
  "rayon",
  "tetraleaf-kernels",
  "tetraleaf-validate",
+]
+
+[[package]]
+name = "tetraleaf-spike-fft-device"
+version = "0.0.0"
+dependencies = [
+ "cubecl",
+ "cubek-fft",
+ "cubek-matmul",
+ "cubek-std",
+ "rayon",
+ "tetraleaf-spike-truncation",
 ]
 
 [[package]]
