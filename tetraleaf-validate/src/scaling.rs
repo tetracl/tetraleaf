@@ -814,7 +814,8 @@ pub struct RankTraffic {
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct MemoryModel {
     /// Multipoles and locals: 2 n_c s K, a slot for every held box (n_c = m (p + 1)² with m
-    /// charge vectors, Phase 6 T5).
+    /// charge vectors, Phase 6 T5). Since Helmholtz CH8.1d the evaluator holds locals for
+    /// its local windows only (no ghost), so this term is an upper bound on several ranks.
     pub coefficients: f64,
     /// Source store, target input and output: ((3 + m) (N_s + G_s) + 3 N_t + 4 m N_t) s.
     pub points: f64,

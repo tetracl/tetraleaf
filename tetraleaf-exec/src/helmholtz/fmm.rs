@@ -1787,24 +1787,30 @@ impl TopBytes {
 /// the plan and the exchanges as built; no value of the FMM reads them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct LevelMemory {
-    /// The boxes this rank holds on the level, each with a multipole and a local: its own, the
-    /// `Global` boxes it holds and the ghosts (the plan's index).
+    /// The boxes this rank holds on the level, each with a multipole: its own, the `Global`
+    /// boxes it holds and the ghosts (the plan's index).
     pub held: usize,
     /// The held boxes this rank computes (`Plan::computes`): its own and the `Global` boxes it
     /// owns.
     pub computed: usize,
     /// The held boxes that are ghosts (`KeyType::is_ghost`): their multipoles come from other
-    /// ranks; their locals, which the local store holds as for every held box, no level call
-    /// writes or reads (a ghost's rows are empty in every view), and the evaluator's reset zeroes
-    /// them with the rest of the store.
+    /// ranks; no level call writes or reads their locals (a ghost's rows are empty in every
+    /// view), and since Helmholtz CH8.1d the local store holds none.
     pub ghosts: usize,
+    /// The boxes of the level's local window, which the local store holds
+    /// (`Plan::local_window`; Helmholtz CH8.1d): the boxes whose locals a view writes or reads.
+    pub local_boxes: usize,
+    /// The ghosts inside the local window: 0 wherever the rank's blocks are one contiguous
+    /// range, as the octree cuts them (`Plan::local_window`).
+    pub window_ghosts: usize,
     /// The values of one box's multipole on the level, every vector.
     pub multipole_size: usize,
     /// The values of one box's local on the level, every vector.
     pub local_size: usize,
     /// The values of the multipole store on the level, `held × multipole_size`.
     pub multipoles: usize,
-    /// The values of the local store on the level, `held × local_size`.
+    /// The values of the local store on the level, `local_boxes × local_size` (`held ×
+    /// local_size` before Helmholtz CH8.1d).
     pub locals: usize,
     /// The boxes of the replicated top on the level, over every rank: the same on every rank.
     /// Each rank's all-gather buffer holds their multipoles, Σ over the levels of
@@ -2510,6 +2516,11 @@ where
                         .count(),
                     multipole_size: multipoles.size(level),
                     local_size: locals.size(level),
+                    local_boxes: locals.len(level),
+                    window_ghosts: locals
+                        .boxes(level)
+                        .filter(|&i| plan.index().kind(level, i).is_ghost())
+                        .count(),
                     multipoles: multipoles.len(level) * multipoles.size(level),
                     locals: locals.len(level) * locals.size(level),
                     signature_values: self.operator().diagonal_signature_values(level),
@@ -2720,13 +2731,21 @@ where
     }
 
     /// For tests: the multipoles and the locals of `level` after the last evaluation, box after
-    /// box in the plan's index order (Helmholtz CH2.3a: zero on a pruned level).
+    /// box in the plan's index order (Helmholtz CH2.3a: zero on a pruned level); the locals of the
+    /// level's local window only, from box [`local_window`](Self::local_window)`(level).start`
+    /// (Helmholtz CH8.1d).
     #[doc(hidden)]
     pub fn expansions(&self, level: usize) -> (&[T], &[T]) {
         (
             self.evaluator.multipoles().level(level).as_slice(),
             self.evaluator.locals().level(level).as_slice(),
         )
+    }
+
+    /// The boxes of `level` whose locals this rank holds, its local window (Helmholtz CH8.1d;
+    /// `Plan::local_window`).
+    pub fn local_window(&self, level: usize) -> std::ops::Range<usize> {
+        self.evaluator.plan().local_window(level)
     }
 
     /// The number of local leaves.

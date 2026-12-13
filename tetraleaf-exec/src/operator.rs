@@ -1659,7 +1659,8 @@ impl<T: SimdScalar + Equivalence + Default> FmmOperator for LaplaceOperator<T> {
                 self.waves.resize(boxes * box_waves, T::zero());
             }
             let mut locals = locals;
-            let size = locals.size();
+            // The window of the level's locals (Helmholtz CH8.1d): chunk k is box first + k.
+            let (size, window) = (locals.size(), locals.boxes());
             let locals = locals.as_mut_slice();
             let starts = |t: usize| {
                 t == 0
@@ -1680,7 +1681,7 @@ impl<T: SimdScalar + Equivalence + Default> FmmOperator for LaplaceOperator<T> {
                     let computed = |t: usize| !pairs.row(t).0.is_empty();
                     threads > 1
                         && PLANE_CHILD_SHARE
-                            * driver::parent_pieces(0..locals.len() / size, &starts, &computed)
+                            * driver::parent_pieces(window.clone(), &starts, &computed)
                             <= threads
                 }
             };
@@ -1694,14 +1695,16 @@ impl<T: SimdScalar + Equivalence + Default> FmmOperator for LaplaceOperator<T> {
                     let waves = &self.waves[..boxes * box_waves];
                     if by_child {
                         self.by_child += 1;
-                        let level_boxes = locals.len() / size;
-                        self.execution.chunks(locals, size, |t, local, scratch| {
-                            let at = (t, level_boxes);
+                        self.execution.chunks(locals, size, |k, local, scratch| {
+                            let at = (window.start + k, window.end);
                             kernels.plane_child(&call, (frame, v, waves), at, local, scratch);
                         });
                     } else {
-                        self.execution
-                            .parents(locals, size, starts, |range, chunks, scratch| {
+                        self.execution.parents(
+                            locals,
+                            (size, window.start),
+                            starts,
+                            |range, chunks, scratch| {
                                 kernels.plane_parents(
                                     &call,
                                     (frame, v, waves),
@@ -1709,7 +1712,8 @@ impl<T: SimdScalar + Equivalence + Default> FmmOperator for LaplaceOperator<T> {
                                     chunks,
                                     scratch,
                                 );
-                            });
+                            },
+                        );
                     }
                 }
             }

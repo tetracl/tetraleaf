@@ -40,10 +40,10 @@ use tetraleaf_exec::operator::{LaplaceOperator, SimdScalar};
 use tetraleaf_math::RealScalar;
 use tetraleaf_octree::{MortonKey, constants::DEEPEST_LEVEL, morton};
 use tetraleaf_plan::evaluator::Evaluator;
-use tetraleaf_plan::index::BoxIndex;
 use tetraleaf_plan::operator::{
     FmmOperator, FmmSizes, HostData, L2l, L2p, M2l, M2m, M2p, P2l, P2m, P2p,
 };
+use tetraleaf_plan::plan::Plan;
 use tetraleaf_plan::redistribute::Redistribution;
 use tetraleaf_plan::store::{LeafStore, LevelBuffers};
 use tetraleaf_tables::cache::Stored;
@@ -93,16 +93,17 @@ impl<T: SimdScalar + Equivalence + Default> Shadow<T> {
         }
     }
 
-    /// Allocates its stores zeroed, laid out as the evaluator's for `index`:
-    /// `source_counts` for every leaf of the numbering (ghosts included, as the
-    /// evaluator's source store has them), `target_counts` for the local leaves.
-    pub fn attach(&mut self, index: &BoxIndex, source_counts: &[usize], target_counts: &[usize]) {
-        let op = &self.operator;
+    /// Allocates its stores zeroed, laid out as the evaluator's for `plan` (the locals of its
+    /// local windows, Helmholtz CH8.1d): `source_counts` for every leaf of the numbering
+    /// (ghosts included, as the evaluator's source store has them), `target_counts` for the
+    /// local leaves.
+    pub fn attach(&mut self, plan: &Plan, source_counts: &[usize], target_counts: &[usize]) {
+        let (op, index) = (&self.operator, plan.index());
         let multipole_sizes: Vec<usize> =
             (0..index.nlevels()).map(|l| op.multipole_size(l)).collect();
         let local_sizes: Vec<usize> = (0..index.nlevels()).map(|l| op.local_size(l)).collect();
         self.multipoles = LevelBuffers::from_index(index, &multipole_sizes);
-        self.locals = LevelBuffers::from_index(index, &local_sizes);
+        self.locals = LevelBuffers::windowed(plan.local_windows(), &local_sizes);
         self.sources = LeafStore::new(source_counts, op.source_point_size());
         self.target_input = LeafStore::new(target_counts, op.target_input_point_size());
         self.target_output = LeafStore::new(target_counts, op.target_output_point_size());
@@ -195,7 +196,7 @@ impl<T: SimdScalar + Equivalence + Default> FmmOperator for Shadow<T> {
     }
 
     fn m2l(&mut self, b: M2l<'_, T>) {
-        assert_eq!(b.locals.len(), self.locals.len(b.level));
+        assert_eq!(b.locals.boxes(), self.locals.boxes(b.level));
         self.operator.m2l(M2l {
             multipoles: self.multipoles.level(b.level),
             locals: self.locals.level_mut(b.level),
@@ -213,7 +214,7 @@ impl<T: SimdScalar + Equivalence + Default> FmmOperator for Shadow<T> {
     }
 
     fn l2l(&mut self, b: L2l<'_, T>) {
-        assert_eq!(b.locals.len(), self.locals.len(b.level));
+        assert_eq!(b.locals.boxes(), self.locals.boxes(b.level));
         let (locals, parent_locals) = self.locals.child_parent_mut(b.level - 1);
         self.operator.l2l(L2l {
             parent_locals,
@@ -455,7 +456,7 @@ pub fn check_fmm<T: Stored + SimdScalar + Equivalence + Default>(
     .expect("the shadow's evaluator builds");
     let all_counts = counts(evaluator.source_store());
     let shadow = evaluator.operator_mut();
-    shadow.attach(index, &all_counts, fmm.target_counts());
+    shadow.attach(plan, &all_counts, fmm.target_counts());
     shadow.load_points(&source_points, &target_points);
 
     let mut verdict = Verdict::default();

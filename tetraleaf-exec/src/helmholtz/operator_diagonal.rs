@@ -1267,6 +1267,8 @@ struct Shape {
     len: usize,
     samples: usize,
     chunk: usize,
+    /// The box index of the locals' chunk 0, the window's start (Helmholtz CH8.1d).
+    first: usize,
 }
 
 /// Step 1 of the level call (module documentation): S → F of each (slot, vector), slot i the
@@ -1352,6 +1354,7 @@ fn targets_pass<'s, T: SimdScalar + 's>(
         len,
         samples,
         chunk,
+        first,
     } = shape;
     let m2l = &form.m2l;
     let size = m * len;
@@ -1373,7 +1376,7 @@ fn targets_pass<'s, T: SimdScalar + 's>(
         let conversion = scratches[level]
             .as_mut()
             .expect("the scratch has the level's conversions");
-        let (t0, n) = (j * chunk, block.len() / size);
+        let (t0, n) = (first + j * chunk, block.len() / size);
         let busy = Instant::now();
         accumulators.relayout(samples, n * m);
         accumulators.zero();
@@ -1509,6 +1512,7 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
             len,
             samples,
             chunk,
+            first: locals.first(),
         };
         let pairs = (row_offsets, sources, offsets);
         let execution = &mut self.execution;
