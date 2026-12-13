@@ -7835,6 +7835,115 @@ request, using this template:
   fixtures' headers only (each generator's `--check` byte-identical or every value equal).
 - Follow-ups: CH9.0b (the host FMM's dipoles; FMM3D's dipole sign there).
 
+## 2026-12-12: CH0.8b S8: workload census, final pass
+- Done:
+  - `spikes/census/src/library.rs` builds each case with `HelmholtzFmmBuilder` under its every default and never
+    evaluates it. It reads the degree, M2L, regime and diagonal classes per level, `level_memory`, `level_counts`,
+    the four table families, the waves buffer and the replicated top, and counts V by class with the first pass's
+    `Census` on the library's plan.
+  - `examples/final_pass.rs` (`sweep`, `waves`, `probe`, `report`) ran W1–W4 at 10⁻³ to 10⁻⁸ on the default trees
+    and on the first pass's c1-n128 tree. AVX-512 and AVX2 ran on Kathleen (job 690859, node-c11a-018, 1 × 40), and
+    NEON on the M6 for N ≤ 10⁶.
+  - The report, `spikes/census/SPIKE_REPORT.md` Part 2, with the tables in `spikes/census/results/final-*.md`.
+  - Findings, under the defaults:
+    - W1's far field runs the diagonal form on every level with V pairs (kD ≥ 50, 10⁻³–10⁻⁶), and §7's low-frequency
+      M2L is now P2P on 1.2–2.5 λ leaves. M2L at kD = 500 and 10⁻⁶ is 21.6·10⁹ against §7's 164.
+    - Signatures peak at 4.89 GiB, and at 1.70 GiB on the under-resolved W3 (the first pass had 42).
+    - The waves buffer is sized for levels whose V pairs the near rule moved to P2P (3.1–8 GiB).
+    - N_φ runs from 36 to 1,000.
+    - No H leaf level sits below k a = 3.38.
+    - The degrees and held boxes equal CH8.1a's per level.
+- Tests: `spikes/census/tests/final_pass.rs`, one MPI test at one rank on the M6:
+  - the library's tree at the first pass's settings equals the first pass's counts per level;
+  - the census equals `level_counts` and the stores;
+  - the degrees equal `DegreeRule::CALIBRATED` or, below 10⁻⁶, its `plane_wave_degree` (W4 clusters at 10⁻⁸ for a
+    diagonal level the time rule took from the waves);
+  - the signatures hold 2(2p + 1) N_φ values;
+  - §7's units.
+- Checks, all on the M6, all pass:
+  - in `spikes/`, `cargo clippy -p tetraleaf-spike-census --all-targets -- -D warnings` and
+    `cargo test -p tetraleaf-spike-census --release` (census 6, final_pass 1, ported_workloads 1), rerun after the
+    self-review's change to test 2;
+  - `rustfmt --edition 2024 --check` on the new files, and the root's `cargo fmt --all -- --check`.
+
+  The spikes workspace is outside CI and the root's checks. No root crate changed, so `/verify`'s workspace checks
+  were not run. No timed run: the census reads no clock.
+- Decisions: #339's questions 1–3, signed off 2026-12-12, the user: "Q1-3 as recommended" (report §2.11):
+  1. Proposal §7's tables are replaced by the census's (§2.2), amended inline with an Appendix A line.
+  2. CH0.5's N_φ range is now 64–1024, from 256–2048, in the roadmap and in proposal §6.7 and §10.
+  3. CH8.5 is added off the list.
+- Laplace: not touched.
+- Follow-ups:
+  - CH8.5, the waves buffer for the levels with V pairs (roadmap, H8, off the list).
+  - CH0.5's range (question 2).
+
+## 2026-12-12: CH9.0b1 The host FMM's dipole source type
+- Done: CH9.0b split into CH9.0b1 and CH9.0b2 (its plan: one PR too large). `HelmholtzFmmBuilder::sources`
+  (Laplace's `SourceType`; dipoles with more than one vector refused, `SettingsError::SourcesWithVectors`) and
+  `HelmholtzFmm::evaluate_sources` (`HelmholtzSources`, `Dipoles`: real or complex moments, the path's charge kind).
+  `Densities::with_sources`: the moments in the leaf's units d̂ = d/r_s after a one-vector charge chunk,
+  `T::from_f64(d.to_f64() / r_s)` as Laplace's load; `pack_sources`, `write_leaf_sources`, `check_sources`,
+  `p2m_dipoles`. The operator's P2M, P2L and P2P add the dipoles' terms after the charges' by `tetraleaf-ref`'s dipole
+  operators (P2L's moments times r̂(t|s), P2P's times r̂(s|t); Yukawa per real column; the first-degree buffer under
+  `PlaneWaveRaise::M2l`); no SIMD dipole kernel. No Laplace file and no other crate changed.
+- Tests: `tests/helmholtz/densities.rs`' `dipole_*` (the chunk indices, the strengths in, `check_sources`' refusals,
+  the dipole P2M bit for bit the reference's per kind); `helmholtz_common/dipoles.rs` in `helmholtz_fmm.rs`: six
+  scenarios (complex, real and imaginary k; real and complex moments; X and W lists; rank 0 empty) with dipoles and
+  with charges and dipoles against the direct sum within the charges' bounds (at most 0.19 ε; degree 20 at most 1.2e-8
+  against `P20_BOUND` 1e-7, set after the data, the plan's 1e-9 having assumed truncation below rounding), 2 threads
+  and the one-rank FMM bit for bit, the charges' FMM plus the dipoles' within 6.6e-16 of both's, real moments against
+  complex ones with Im d = 0 (at most 4.5e-17), the defaults on three scenarios, `PlaneWaveRaise::M2l` at 10⁻⁸, and
+  the errors.
+- Checks: all on the M6, all pass: `cargo fmt --all -- --check`; `cargo clippy -- -D warnings`, `--examples`,
+  `--workspace --all-targets`; `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps`; at opt-level 1 (`target/opt1`)
+  `cargo test` (1663 passed, 114 ignored) and `cargo test --workspace` (1707 passed, the Helmholtz FMM executables at
+  one rank; `helmholtz_fmm` 25.7 s, 9 s at CHA.8a); `run-mpi-tests.sh` on the five Helmholtz executables at 2 and 4
+  ranks (all passed; `helmholtz_fmm` 22.5 and 25.0 s); `main`'s `helmholtz_accuracy` against the branch's on
+  CHA.7a2's checksum stages `complex yukawa trees real` at one rank (every file equal: 476 rows, 53 checksums). Not
+  run: the debug (opt-level 0) time of `helmholtz_fmm` (its executables are recorded at opt-level 1 since CHA.8a), no
+  machine run, nothing timed. Self-review (subagent): no implementation bug; its two blocking test items (the raise
+  check's level asserted, the plan's bounds annotated) and five nits taken, the core executable rerun at 1, 2 and 4
+  ranks.
+- Decisions: #340's question 1 signed off 2026-12-12, the user: "Q1 as recommended" (CH9.0c, a SIMD dipole P2P for
+  Helmholtz, off the list; CH9.1b's dipole rows labelled as the reference P2P's).
+- Laplace: not touched (`SourceType` and `SettingsError::SourcesWithVectors` reused as they are; no Laplace file in the
+  diff).
+- Follow-ups: CH9.0b2 (W1 and W3, FMM3D's dipoles; the degree question if a case misses ε); CH9.0c (question 1); the
+  near rules and the work cut price dipoles' P2P by the charge kernel (time only), in CH9.0c.
+
+## 2026-12-13: CH9.0b2 Dipoles on W1 and W3, and FMM3D's
+- Done: the harness takes dipoles. `helmholtz_accuracy`: `Case::sources`, `Case::moments` (`Moments::Random`, or `Normal`:
+  μ r̂, the double layer of `--density`), the moments in `Problem` from their own stream (`DIPOLE_SEED_OFFSET`; the charges'
+  draws unchanged), the oracle's `direct_sum_dipoles`, `evaluate_sources` in `run_output`, `Row::sources`; `--sources`,
+  `--moments` in `helmholtz_accuracy` and `helmholtz_fmm3d`. FMM3D's driver reads a dipole problem (`NDFMMHD1`; a charges
+  problem stays `NDFMMHP1` byte for byte), calls `hfmm3d_s_d_g` / `hfmm3d_s_cd_g` and `h3ddirectdg` / `h3ddirectcdg`, after a
+  two-point check of its dipoles against §3.15 (`helmholtz-dipole-check`); `run.sh`'s `H_SOURCES`, `H_MOMENTS`;
+  `tools/helmholtz/ch9-0b2-runs.sh`, `ch9-0b2-tables.py`, `common.compare_sources`. Report
+  `tetraleaf-validate/results/helmholtz-ch9-0b2.md`: under the defaults all 498 rows within ε (W1 and W3 at kD 10–500, W3 also
+  under-resolved, complex Im kD 1–30, κD 1–100, 10⁻³, 10⁻⁶, 10⁻⁸, real, complex and normal moments; NEON 219, AVX-512 255,
+  AVX2 24), at most 0.363 ε; FMM3D's `dipvec` is §3.15's d to 3·10⁻¹⁶ and meets its eps on six cases but at 10⁻³ on W1 and
+  W3 at kD 100 (1.22×, 2.28×; its charges 1.23×, 1.99×), and with charges and dipoles (`hfmm3d_s_cd_g`) on two cases; the
+  dipoles' errors 0.4–3.6× the charges' on the same trees, the box measure's (not gated) ∇φ 14.9 ε on W1 at kD 30, 10⁻⁶,
+  against the charges' 12.9 ε. CH9.0
+  and CH9.0b ticked; H9.G's *Needs* leave out CH9.0c (off the list).
+- Tests: `check_dipoles` in `tests/helmholtz_accuracy.rs` (the problem's charges and samples unchanged and the moments'
+  streams, normal moments μ r̂; the oracle linear in the sources and one term §3.15's closed form, φ and ∇φ; the FMM under the
+  defaults at 10⁻⁶ on W1 at 3,000 points, real, complex and Yukawa k, at most 0.52 ε, 1 and 2 threads one checksum; two
+  vectors refused at the build; the dipole file's layout and the charges' unchanged).
+- Checks: on the M6 (the Mac lane), all pass: `cargo fmt --all -- --check`; `cargo clippy -- -D warnings`, `--examples`,
+  `--workspace --all-targets`, `-p tetraleaf-validate --all-targets --features rustfft`; `RUSTDOCFLAGS="-D warnings" cargo
+  doc --no-deps`; at opt-level 1 (`target/opt1`) `cargo test` (1663 passed, 114 ignored) and `cargo test --workspace` (1707
+  passed); `helmholtz_accuracy`'s debug run 807 s (757 s at CHA.7d1; load 11 → 2); `shellcheck` on both scripts (run.sh no
+  new finding); `common.py selftest`; the driver relinked on the M6 and Kathleen (job 690903) and its dipole check run;
+  after the self-review's fixes Clippy and `tests/helmholtz_accuracy.rs` at opt-level 1 again (41 s, passed). Self-review
+  (subagent): no blocking issue; its nits taken (two job counts, ∇φ in the closed form, the normal moments' centre, the
+  crate's oracle lines, FMM3D's kind 2 run), the charges-setup timing of dipole problems in the driver left (a time column).
+  No MPI script: no library crate changed. Machine runs: the M6, Kathleen jobs 690904, 690905, 690907 (node-c11b-032),
+  accuracy only, nothing timed.
+- Decisions: none asked (no case outside ε, so no question of a dipole degree term).
+- Laplace: not touched (`tetraleaf-validate` and `tools/` only).
+- Follow-ups: none new; CH9.0c (a SIMD dipole P2P, off the list) and CH9.1b's dipole rows on the reference P2P stand.
+
 ## 2026-12-12: CH8.1b The byte cap
 - Done: `tetraleaf-plan`: `TopCap { boxes, bytes }`, `TopExchange::with_cap` (without a byte cap today's ladder, bit for
   bit; with one every integer threshold from max(2, ⌈P/16⌉), the first whose R fits the boxes and the gathered buffer's

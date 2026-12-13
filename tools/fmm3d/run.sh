@@ -114,6 +114,11 @@
 #               problem's and the case's names end in -real), to problem and compare
 #   H_LEAF_SIZE ours: points per leaf (compare --leaf-size; default empty, the library's;
 #               the case's names end in -n<n>, the problem's do not)
+#   H_SOURCES   charges (default), dipoles or both (Helmholtz CH9.0b2; --sources of problem
+#               and compare: the driver reads the dipoles' NDFMMHD1 file, checks FMM3D's
+#               dipole sign and calls hfmm3d_s_d_g or hfmm3d_s_cd_g); H_MOMENTS random
+#               (default) or normal (--moments). The names of both end in -<sources>-<moments>
+#               where the sources are not charges
 #   DRY_RUN     if set, print the commands only
 
 set -eu
@@ -161,6 +166,8 @@ H_SETTINGS=${H_SETTINGS:-harness}
 H_MAXRSS=${H_MAXRSS:-1}
 H_CHARGES=${H_CHARGES:-complex}
 H_LEAF_SIZE=${H_LEAF_SIZE:-}
+H_SOURCES=${H_SOURCES:-charges}
+H_MOMENTS=${H_MOMENTS:-random}
 TIMEOUT=${TIMEOUT:-7200}
 QUIET=${QUIET:-200}
 case "$(uname -s)" in
@@ -368,6 +375,7 @@ helmholtz_case() {
     esac
     ctag='' ltag='' leaf=''
     if [ "$H_CHARGES" = real ]; then ctag=-real; fi
+    if [ "$H_SOURCES" != charges ]; then ctag=$ctag-$H_SOURCES-$H_MOMENTS; fi
     if [ -n "$H_LEAF_SIZE" ]; then ltag=-n$H_LEAF_SIZE leaf="--leaf-size $H_LEAF_SIZE"; fi
     qtag=$dtag$ctag
     name=$(echo "$workload" | sed 's/:/-n/')-kd$ktag$qtag$ltag$suffix
@@ -380,7 +388,7 @@ helmholtz_case() {
     fi
     if [ ! -f "$prob" ]; then
         "$hexe" problem --workload "$workload" --kd "$kre" --kim "$kim" --density "$density" \
-            --charges "$H_CHARGES" --out "$prob" |
+            --charges "$H_CHARGES" --sources "$H_SOURCES" --moments "$H_MOMENTS" --out "$prob" |
             tee -a "$OUT/problems.txt"
     fi
     labels= first=1
@@ -427,14 +435,15 @@ tools/fmm3d/maxrss.py $pre.log token=\$t -- $driver helmholtz $prob $pre $kre $k
     if [ "$withref" = 1 ]; then ref="--reference $H_REFERENCE"; fi
     file=$OUT/helmholtz-$name.md
     command="$limit mpirun $flags -n $ranks $hexe compare --workload $workload --kd $kre --kim $kim \
---density $density --charges $H_CHARGES --settings $H_SETTINGS --eps $H_EPS --fmm3d ${labels#,} \
-$ref $leaf --problem $prob --threads $threads --p2p $H_P2P"
+--density $density --charges $H_CHARGES --sources $H_SOURCES --moments $H_MOMENTS \
+--settings $H_SETTINGS --eps $H_EPS --fmm3d ${labels#,} $ref $leaf --problem $prob --threads $threads \
+--p2p $H_P2P"
     echo "[$(date '+%H:%M:%S')] $name: $command"
     header "$OUT/helmholtz-$name.log" "${VARIANTS%% *}" "$command"
     # shellcheck disable=SC2086 # the flags, $ref and $leaf are words, $limit a command or empty
     $limit mpirun $flags -n "$ranks" "$hexe" compare --workload "$workload" --kd "$kre" --kim "$kim" \
-        --density "$density" --charges "$H_CHARGES" --settings "$H_SETTINGS" --eps "$H_EPS" \
-        --fmm3d "${labels#,}" $ref $leaf --problem "$prob" --threads "$threads" --p2p "$H_P2P" \
+        --density "$density" --charges "$H_CHARGES" --sources "$H_SOURCES" --moments "$H_MOMENTS" \
+        --settings "$H_SETTINGS" --eps "$H_EPS" --fmm3d "${labels#,}" $ref $leaf --problem "$prob" --threads "$threads" --p2p "$H_P2P" \
         >"$file" 2>>"$OUT/helmholtz-$name.log" ||
         echo "FAILED: ours (exit $?)" | tee -a "$file"
     if [ "$os" != slurm ]; then

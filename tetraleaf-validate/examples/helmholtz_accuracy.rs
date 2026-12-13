@@ -26,6 +26,11 @@
 //! - `--density random|planewave|constant` (Helmholtz CH4.3a, `Case::density`): §9.1's random
 //!   charges (the default), the trace of a plane wave (complex charges only) or a constant;
 //!   named in a line under the machine's;
+//! - `--sources charges|dipoles|both` (Helmholtz CH9.0b2, `Case::sources`; default `charges`):
+//!   point charges, point dipoles, or a charge and a dipole at every point (one vector), the
+//!   moments' kind `--charges`'; `--moments random|normal` (`Case::moments`; default `random`):
+//!   random moments, or μ r̂ with μ the density's charges (the double layer of `--density`);
+//!   named in a line "Sources:" under the density's where not charges;
 //! - `--threads t,…` (default 1), `--oracle-threads t` (default the largest of
 //!   `--threads`);
 //! - `--rule calibrated|ch3-3|ch4-3c2|ch4-3c3|ch4-8b|ch2-3d1|ch5-1b|s7` (default `calibrated`, Helmholtz CH3.3): with `s7`, a
@@ -392,8 +397,8 @@ use tetraleaf_exec::fmm::OperatorKind;
 use tetraleaf_exec::helmholtz::{
     ChargeKind, DEFAULT_DENSE_BUDGET, DIAGONAL_AUTO_MIN_KA, DegreeRule, Degrees, DiagonalCosts,
     HelmholtzDiagonal, HelmholtzM2l, HelmholtzPhiStep, LevelMemory, NodeTables, PlaneWavePrecision,
-    PlaneWaveRaise, PlaneWaveSplit, Pruning, RUSTFFT_VERSION, RcrSplit, TableStores, TopBytes,
-    TransferBuild, VAfterPlan, VNear, VRaisedPrice, Wavenumber, WxNear, YukawaVPrice,
+    PlaneWaveRaise, PlaneWaveSplit, Pruning, RUSTFFT_VERSION, RcrSplit, SourceType, TableStores,
+    TopBytes, TransferBuild, VAfterPlan, VNear, VRaisedPrice, Wavenumber, WxNear, YukawaVPrice,
     rustfft_cpu_features, s7_degree, v_costs, wx_costs,
 };
 use tetraleaf_exec::operator::{Isa, MulAdd, P2pChoice};
@@ -402,7 +407,7 @@ use tetraleaf_tables::helmholtz::plane_wave::Precision;
 use tetraleaf_tables::helmholtz::plane_wave::quadrature::{RHO_MAX, domain_of};
 use tetraleaf_validate::bench::{cores, cpu_model, target};
 use tetraleaf_validate::helmholtz_accuracy::{
-    BUILD_PARTS, BUILD_PARTS_BEFORE_EVALUATE, Case, Density, FORM_COSTS, Oracle, Problem,
+    BUILD_PARTS, BUILD_PARTS_BEFORE_EVALUATE, Case, Density, FORM_COSTS, Moments, Oracle, Problem,
     RCR_COSTS, RankMemory, Row, complex_k, run, sweep_crossovers,
 };
 use tetraleaf_validate::helmholtz_workloads::Workload;
@@ -419,6 +424,8 @@ struct Arguments {
     charges: ChargeKind,
     density: Density,
     vectors: usize,
+    sources: SourceType,
+    moments: Moments,
     samples: usize,
     gradients: bool,
     threads: Vec<usize>,
@@ -551,7 +558,8 @@ fn arguments() -> Arguments {
         eprintln!(
             "usage: helmholtz_accuracy [--workload w1|w1:<n>|w2|w2:<n>[x<r>]|w3|w3:<n>|w4-<distribution>:<n>] \
              [--kd x,…] [--kim y,…] [--eps e,…|--degree p] [--charges real|complex] \
-             [--density random|planewave|constant] [--vectors m] [--samples n] [--no-gradients] [--threads t,…] \
+             [--density random|planewave|constant] [--vectors m] [--sources charges|dipoles|both] \
+             [--moments random|normal] [--samples n] [--no-gradients] [--threads t,…] \
              [--oracle-threads t] [--rule calibrated|ch3-3|ch4-3c2|ch4-3c3|ch4-8b|ch2-3d1|ch5-1b|s7] [--p2p auto|reference|<isa>,…] [--leaves kernel|reference] \
              [--m2l rotation|dense|classes|batched|batched-fused|auto|auto:<d>|auto-pw|\
              auto-pw:<d>|sweep|\
@@ -579,6 +587,8 @@ fn arguments() -> Arguments {
         charges: ChargeKind::Complex,
         density: Density::Random,
         vectors: 1,
+        sources: SourceType::Charges,
+        moments: Moments::Random,
         samples: 1000,
         gradients: true,
         threads: vec![1],
@@ -677,6 +687,10 @@ fn arguments() -> Arguments {
                         .map(|d| parsed.density = d)
                         .is_some(),
                     "--vectors" => value.parse().map(|v| parsed.vectors = v).is_ok(),
+                    "--sources" => source_type(value).map(|t| parsed.sources = t).is_some(),
+                    "--moments" => Moments::from_name(value)
+                        .map(|m| parsed.moments = m)
+                        .is_some(),
                     "--samples" => value.parse().map(|v| parsed.samples = v).is_ok(),
                     "--threads" => list(value).map(|v| parsed.threads = v).is_some(),
                     "--p2p" => list::<P2pChoice>(value)
@@ -1103,7 +1117,21 @@ fn arguments() -> Arguments {
         eprintln!("helmholtz_accuracy: a plane wave's trace needs complex charges");
         std::process::exit(2);
     }
+    if parsed.sources.has_dipoles() && parsed.vectors > 1 {
+        eprintln!("helmholtz_accuracy: dipoles take one vector (--vectors 1)");
+        std::process::exit(2);
+    }
     parsed
+}
+
+/// The sources of `--sources` (Helmholtz CH9.0b2): `charges`, `dipoles` or `both`.
+fn source_type(value: &str) -> Option<SourceType> {
+    match value {
+        "charges" => Some(SourceType::Charges),
+        "dipoles" => Some(SourceType::Dipoles),
+        "both" => Some(SourceType::ChargesAndDipoles),
+        _ => None,
+    }
 }
 
 /// The M2L of a row: `rotation`, or `dense l…`, `classes l…`, `batched l…` or
@@ -1478,6 +1506,18 @@ fn main() {
         );
         println!();
         println!("Density: {}", arguments.density.name());
+        if arguments.sources != SourceType::Charges {
+            println!();
+            println!(
+                "Sources: {} ({} moments, {})",
+                arguments.sources,
+                arguments.moments.name(),
+                match arguments.charges {
+                    ChargeKind::Real => "real",
+                    ChargeKind::Complex => "complex",
+                }
+            );
+        }
         println!();
         // The φ step's back ends (Helmholtz CH4.6a2; proposal §6.7: results record the back
         // end): rustfft's version and the CPU features it dispatches on, this rank's.
@@ -1561,6 +1601,8 @@ fn main() {
             case.degree_rule = arguments.degree_rule;
             case.density = arguments.density;
             case.vectors = arguments.vectors;
+            case.sources = arguments.sources;
+            case.moments = arguments.moments;
             case.samples = arguments.samples;
             case.gradients = arguments.gradients;
             case.dense_budget = arguments.dense_budget;
