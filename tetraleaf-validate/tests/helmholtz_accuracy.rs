@@ -784,6 +784,7 @@ fn helmholtz_accuracy_harness() {
     check_yukawa_rule(&world);
     check_yukawa_plane_wave(&world);
     check_dipoles(&world);
+    check_oracle_cache(&world);
 }
 
 /// The bound's damping factor (Helmholtz CH5.1c2; `Case::diagonal_damping`) on W1 at 4,000 points, kD =
@@ -3234,5 +3235,112 @@ fn check_dipoles(world: &SimpleCommunicator) {
             assert_eq!((float(&bytes, at), float(&bytes, at + 8)), (d.re, d.im));
         }
         assert_eq!(integer(&bytes, moments + 48 * n), problem.sample[0] as i64);
+    }
+}
+
+/// The oracle's cache (Helmholtz CH9.1a1, `Oracle::cached`) on W1 at 3,000 points with 10 samples:
+/// into an empty directory it computes and writes one file, a second call reads it and equals
+/// `Oracle::sharded` bit for bit; another k, gradients flag, density or source type is another
+/// file; a file whose header disagrees with its name is refused on every rank, never recomputed;
+/// the fingerprint tells the charges' stream from the moments'.
+fn check_oracle_cache(world: &SimpleCommunicator) {
+    use mpi::collective::CommunicatorCollectives;
+    use tetraleaf_validate::helmholtz_accuracy::{OracleSource, oracle_path};
+    let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("oracle-cache-check");
+    if world.rank() == 0 {
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+    world.barrier();
+    let mut base = Case::defaults(
+        Workload::W1n { n: 3000 },
+        (20.0, 0.0),
+        Degrees::Tolerance(1e-6),
+    );
+    base.samples = 10;
+    let complex_case = Case {
+        k: (20.0, 5.0),
+        ..base.clone()
+    };
+    let dipole_case = Case {
+        sources: SourceType::Dipoles,
+        ..base.clone()
+    };
+    let constant_case = Case {
+        density: Density::Constant,
+        ..base.clone()
+    };
+    let mut paths = Vec::new();
+    for (case, gradients) in [
+        (&base, true),
+        (&base, false),
+        (&complex_case, true),
+        (&dipole_case, true),
+        (&constant_case, true),
+    ] {
+        let problem = Problem::new(case);
+        let k = complex_k(case);
+        let path = oracle_path(&dir, k, &problem, gradients);
+        assert!(
+            !paths.contains(&path),
+            "two oracles share {}",
+            path.display()
+        );
+        paths.push(path.clone());
+        let expected = Oracle::sharded(k, &problem, gradients, 2, world);
+        let (first, source) =
+            Oracle::cached(&dir, k, &problem, gradients, 2, world).expect("computes");
+        match source {
+            OracleSource::Computed { seconds, written } => {
+                assert!(seconds >= 0.0);
+                assert_eq!(written.as_ref(), Ok(&path));
+            }
+            OracleSource::Read(_) => panic!("read from an empty cache"),
+        }
+        assert_eq!(first, expected, "the computed oracle");
+        world.barrier();
+        assert!(path.is_file(), "no cache file {}", path.display());
+        let (second, source) =
+            Oracle::cached(&dir, k, &problem, gradients, 1, world).expect("reads");
+        assert_eq!(source, OracleSource::Read(path.clone()));
+        assert_eq!(second, expected, "the oracle read back");
+        for v in 0..expected.potential.len() {
+            for (a, b) in second.potential[v].iter().zip(&expected.potential[v]) {
+                assert_eq!(
+                    (a.re.to_bits(), a.im.to_bits()),
+                    (b.re.to_bits(), b.im.to_bits())
+                );
+            }
+        }
+    }
+    let charges = Problem::new(&base);
+    let dipoles = Problem::new(&dipole_case);
+    assert_ne!(charges.fingerprint(), dipoles.fingerprint());
+    let mut moved = Problem::new(&dipole_case);
+    moved.dipole_im[7][2] = f64::from_bits(moved.dipole_im[7][2].to_bits() ^ 1);
+    assert_ne!(
+        moved.fingerprint(),
+        dipoles.fingerprint(),
+        "one moment's bit"
+    );
+    // Another oracle's file under this one's name: refused on every rank.
+    world.barrier();
+    if world.rank() == 0 {
+        std::fs::copy(&paths[2], &paths[0]).expect("copies");
+    }
+    world.barrier();
+    let k = complex_k(&base);
+    let refused = Oracle::cached(&dir, k, &charges, true, 2, world).expect_err("refused");
+    assert_eq!(refused.path, paths[0]);
+    assert!(refused.reason.contains("key"), "{}", refused.reason);
+    world.barrier();
+    if world.rank() == 0 {
+        std::fs::write(&paths[0], b"NDHORC01").expect("writes");
+    }
+    world.barrier();
+    let refused = Oracle::cached(&dir, k, &charges, true, 2, world).expect_err("refused");
+    assert!(refused.reason.contains("header"), "{}", refused.reason);
+    world.barrier();
+    if world.rank() == 0 {
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
