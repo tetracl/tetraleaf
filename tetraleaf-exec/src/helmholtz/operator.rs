@@ -46,6 +46,27 @@
 //! operator, and adds (+=); none applies 1/(4π) or the leaf radius (the output pass does,
 //! CONVENTIONS §3.13).
 //!
+//! # Dipoles
+//!
+//! With dipole sources (Helmholtz CH9.0b1; [`Densities::with_sources`], CONVENTIONS §3.15
+//! "Dipole sources") the source chunk holds the moments in the leaf's units d̂ = d / r_s after
+//! the charges ([`Densities`], "Dipoles"), and only P2M, P2L and P2P change: each adds the leaf's
+//! charge terms first, by the bodies above, and then its dipole terms, by the reference's dipole
+//! operators of `tetraleaf_ref::helmholtz` per source in point order, as Laplace's operator does
+//! (its "Dipoles"):
+//!
+//! | Kind | Dipole part, after the charges' |
+//! | --- | --- |
+//! | P2M | [`Densities::p2m_dipoles`] in the leaf's own frame, d̂ (`leaf::p2m_dipoles`, Yukawa's `p2m_dipoles_yukawa` per real column) |
+//! | P2L | `leaf::p2l_dipoles` (Yukawa's `p2l_dipoles_yukawa` per column) at (ĉ(t\|s), r̂(t\|s)), the moments times r̂(t\|s) as the charges |
+//! | P2P | `p2p::p2p_dipoles` per target (Yukawa's `p2p_dipoles_yukawa` per column), the sources mapped and the moments times r̂(s\|t), d̂ itself for s = t |
+//!
+//! There is no SIMD dipole kernel: the reference runs under every [`P2pChoice`]. Under
+//! [`PlaneWaveRaise::M2l`] the dipole terms go through the charges' first-degree buffer. The
+//! translations, M2P and L2P are those of charges (§3.15: the multipole and the local represent
+//! φ̃ by the same forms). The near rules and the cost model price P2P by the charge kernel, which
+//! changes dipoles' time, never their output.
+//!
 //! # P2P kernel
 //!
 //! P2P runs the kernel of a [`P2pChoice`] (Helmholtz CH3.4c), set by
@@ -1458,6 +1479,10 @@ struct Scratch<T: SimdScalar> {
     charges: Vec<Complex<T>>,
     /// One vector's charges for the P2P kernel, Re q and Im q per source.
     strengths: Vec<T>,
+    /// One leaf's dipole moments as complex triples (Helmholtz CH9.0b1); empty without dipoles.
+    moments: Vec<[Complex<T>; 3]>,
+    /// One column of a leaf's dipole moments, Yukawa's (Helmholtz CH9.0b1); empty without dipoles.
+    real_moments: Vec<[T; 3]>,
     /// One multipole of two planes (M2P of a real multipole).
     widened: Vec<T>,
     /// The batched M2L's packing buffer and column lists (sized for the batched levels).
@@ -3571,6 +3596,11 @@ impl<T: SimdScalar> Scratch<T> {
             0 => 0,
             _ => kernel.multipole_columns().1 * M2L_BLOCK_TARGETS,
         };
+        let dipole_points = if kernel.densities.sources().has_dipoles() {
+            kernel.max_leaf_points
+        } else {
+            0
+        };
         Self {
             leaf: LeafScratch::with_vectors(p_max, kernel.densities.vectors()),
             workspace: Workspace::new(p_max),
@@ -3583,6 +3613,8 @@ impl<T: SimdScalar> Scratch<T> {
             mapped: vec![[T::zero(); 3]; kernel.max_leaf_points],
             charges: vec![Complex::new(T::zero(), T::zero()); kernel.max_leaf_points],
             strengths: vec![T::zero(); 2 * kernel.max_leaf_points],
+            moments: vec![[Complex::new(T::zero(), T::zero()); 3]; dipole_points],
+            real_moments: vec![[T::zero(); 3]; dipole_points],
             widened: vec![T::zero(); 2 * Layout::new(p_max).len()],
             columns: Columns {
                 pack: vec![T::zero(); MatrixKernel::<T>::pack_len(n_batched)],
@@ -4223,6 +4255,43 @@ impl<T: SimdScalar> Kernel<T> {
         }
     }
 
+    /// The moments of the n sources of `sources` times `scale` (a power of two, so exact) into
+    /// `out` as complex triples, Im d = 0 for real moments (Helmholtz CH9.0b1).
+    fn moments_of(&self, sources: &[T], n: usize, scale: T, out: &mut [[Complex<T>; 3]]) {
+        assert!(
+            n <= out.len(),
+            "a leaf has {n} source points, more than max_leaf_points = {}",
+            out.len()
+        );
+        let d = &self.densities;
+        let complex = d.charges() == super::ChargeKind::Complex;
+        for (j, m) in out[..n].iter_mut().enumerate() {
+            *m = core::array::from_fn(|axis| {
+                let re = sources[d.moment_index(n, j, axis, 0)];
+                let im = if complex {
+                    sources[d.moment_index(n, j, axis, 1)]
+                } else {
+                    T::zero()
+                };
+                Complex::new(re * scale, im * scale)
+            });
+        }
+    }
+
+    /// Column `part`'s moments (0 Re d, 1 Im d) of the n sources of `sources` times `scale` into
+    /// `out`, Yukawa's real triples (Helmholtz CH9.0b1).
+    fn moment_column(&self, sources: &[T], n: usize, part: usize, scale: T, out: &mut [[T; 3]]) {
+        assert!(
+            n <= out.len(),
+            "a leaf has {n} source points, more than max_leaf_points = {}",
+            out.len()
+        );
+        let d = &self.densities;
+        for (j, m) in out[..n].iter_mut().enumerate() {
+            *m = core::array::from_fn(|axis| sources[d.moment_index(n, j, axis, part)] * scale);
+        }
+    }
+
     fn p2m(&self, level: usize, sources: &[T], multipole: &mut [T], s: &mut Scratch<T>) {
         let n = self.source_points(sources).len();
         if n == 0 {
@@ -4235,31 +4304,24 @@ impl<T: SimdScalar> Kernel<T> {
             Densities::p2m::<T>
         };
         let (k, radius) = (&self.k, self.radii[level]);
+        let sources_of = self.densities.sources();
+        // The charges' terms, then the dipoles' (Helmholtz CH9.0b1).
+        let add = |leaf: &mut LeafScratch<T>, out: &mut [T]| {
+            if sources_of.has_charges() {
+                p2m(&self.densities, k, radius, p, sources, n, leaf, out);
+            }
+            if sources_of.has_dipoles() {
+                self.densities
+                    .p2m_dipoles(k, radius, p, sources, n, leaf, out);
+            }
+        };
         if p == q {
-            p2m(
-                &self.densities,
-                k,
-                radius,
-                p,
-                sources,
-                n,
-                &mut s.leaf,
-                multipole,
-            );
+            add(&mut s.leaf, multipole);
         } else {
             // At p into zero, then added into the first degrees (PlaneWaveRaise::M2l).
             let first = &mut s.first[..self.densities.multipole_size(p)];
             first.fill(T::zero());
-            p2m(
-                &self.densities,
-                k,
-                radius,
-                p,
-                sources,
-                n,
-                &mut s.leaf,
-                first,
-            );
+            add(&mut s.leaf, first);
             add_to_first_degrees(first, p, multipole, q);
         }
     }
@@ -4365,36 +4427,42 @@ impl<T: SimdScalar> Kernel<T> {
             return self.p2l_yukawa((p, q), &units, frame, sources, local, s);
         }
         let size = self.densities.local_size(q) / self.densities.vectors();
+        let sources_of = self.densities.sources();
+        let Scratch {
+            workspace,
+            charges,
+            moments,
+            first,
+            ..
+        } = s;
         for (v, local) in local.chunks_exact_mut(size).enumerate() {
-            self.charges_of(sources, n, v, &mut s.charges);
-            // In the leaf's units the reference forms r_s φ̃; the box holds r_t φ̃:
-            // the charges times r̂(t|s), exactly (a power of two).
-            for q in &mut s.charges[..n] {
-                *q = *q * frame.radius;
+            // In the leaf's units the reference forms r_s φ̃; the box holds r_t φ̃: the charges
+            // and the moments times r̂(t|s), exactly (a power of two). The charges' terms, then
+            // the dipoles' (Helmholtz CH9.0b1).
+            if sources_of.has_charges() {
+                self.charges_of(sources, n, v, charges);
+                for q in &mut charges[..n] {
+                    *q = *q * frame.radius;
+                }
             }
+            if sources_of.has_dipoles() {
+                self.moments_of(sources, n, frame.radius, moments);
+            }
+            let mut add = |out: &mut [T]| {
+                if sources_of.has_charges() {
+                    leaf::p2l(p, &units, frame, points, &charges[..n], workspace, out);
+                }
+                if sources_of.has_dipoles() {
+                    leaf::p2l_dipoles(p, &units, frame, points, &moments[..n], workspace, out);
+                }
+            };
             if p == q {
-                leaf::p2l(
-                    p,
-                    &units,
-                    frame,
-                    points,
-                    &s.charges[..n],
-                    &mut s.workspace,
-                    local,
-                );
+                add(local);
             } else {
                 // At p into zero, then added into the first degrees (PlaneWaveRaise::M2l).
-                let first = &mut s.first[..2 * Layout::new(p).len()];
+                let first = &mut first[..2 * Layout::new(p).len()];
                 first.fill(T::zero());
-                leaf::p2l(
-                    p,
-                    &units,
-                    frame,
-                    points,
-                    &s.charges[..n],
-                    &mut s.workspace,
-                    first,
-                );
+                add(first);
                 add_to_first_degrees(first, p, local, q);
             }
         }
@@ -4419,26 +4487,43 @@ impl<T: SimdScalar> Kernel<T> {
             "a leaf has {n} source points, more than max_leaf_points = {}",
             s.strengths.len() / 2
         );
+        let sources_of = self.densities.sources();
         let Scratch {
             workspace,
             strengths,
+            real_moments,
             first,
             ..
         } = s;
         for (j, local) in local.chunks_exact_mut(Layout::new(q).len()).enumerate() {
             // In the leaf's units the reference forms r_s φ̃; the box holds r_t φ̃: the charges
-            // times r̂(t|s), exactly (a power of two).
+            // and the moments times r̂(t|s), exactly (a power of two). The charges' terms, then
+            // the dipoles' of the same column (Helmholtz CH9.0b1).
             let charges = &mut strengths[..n];
-            for (i, w) in charges.iter_mut().enumerate() {
-                *w = sources[3 * n + i * c + j] * frame.radius;
+            if sources_of.has_charges() {
+                for (i, w) in charges.iter_mut().enumerate() {
+                    *w = sources[3 * n + i * c + j] * frame.radius;
+                }
             }
+            if sources_of.has_dipoles() {
+                self.moment_column(sources, n, j, frame.radius, real_moments);
+            }
+            let mut add = |out: &mut [T]| {
+                if sources_of.has_charges() {
+                    leaf::p2l_yukawa(p, units, frame, points, charges, workspace, out);
+                }
+                if sources_of.has_dipoles() {
+                    let d = &real_moments[..n];
+                    leaf::p2l_dipoles_yukawa(p, units, frame, points, d, workspace, out);
+                }
+            };
             if p == q {
-                leaf::p2l_yukawa(p, units, frame, points, charges, workspace, local);
+                add(local);
             } else {
                 // At p into zero, then added into the first degrees (PlaneWaveRaise::M2l).
                 let first = &mut first[..Layout::new(p).len()];
                 first.fill(T::zero());
-                leaf::p2l_yukawa(p, units, frame, points, charges, workspace, first);
+                add(first);
                 add_to_first_degrees(first, p, local, q);
             }
         }
@@ -4564,10 +4649,15 @@ impl<T: SimdScalar> Kernel<T> {
             return;
         }
         let k = self.k_hat(level);
+        // The moments in the target's units: d̂ r̂(s|t), exactly (a power of two), d̂ for s = t
+        // (Helmholtz CH9.0b1).
+        let scale = frame.map_or(T::one(), |frame| frame.radius);
         let Scratch {
             mapped,
             charges,
             strengths,
+            moments,
+            real_moments,
             ..
         } = s;
         let points = match frame {
@@ -4587,8 +4677,34 @@ impl<T: SimdScalar> Kernel<T> {
             }
         };
         if self.yukawa() {
-            return self.p2p_yukawa(k.im, points, sources, targets, output, strengths);
+            let buffers = (&mut strengths[..], &mut real_moments[..]);
+            return self.p2p_yukawa((k.im, scale), points, sources, targets, output, buffers);
         }
+        if self.densities.sources().has_charges() {
+            self.p2p_charges(k, points, sources, targets, output, (charges, strengths));
+        }
+        if self.densities.sources().has_dipoles() {
+            // The dipoles' terms after the charges', by the reference per target.
+            self.moments_of(sources, n, scale, moments);
+            let moments = &moments[..n];
+            self.each_target(0, targets.len(), output, |i, phi, grad| {
+                p2p::p2p_dipoles(k, points, moments, &targets[i..=i], phi, grad);
+            });
+        }
+    }
+
+    /// The charges' P2P of [`p2p`](Self::p2p) on the complex path: `points` the sources in the
+    /// target's units, by the kernel or the reference.
+    fn p2p_charges(
+        &self,
+        k: Complex<T>,
+        points: &[[T; 3]],
+        sources: &[T],
+        targets: &[[T; 3]],
+        output: &mut [T],
+        (charges, strengths): (&mut [Complex<T>], &mut [T]),
+    ) {
+        let n = points.len();
         let Some(kernel) = &self.p2p else {
             for v in 0..self.densities.vectors() {
                 self.charges_of(sources, n, v, charges);
@@ -4636,20 +4752,57 @@ impl<T: SimdScalar> Kernel<T> {
 
     /// Yukawa's P2P at κ̂ = `kappa` (module documentation, "Yukawa"): per real charge column j
     /// into output column j, by the kernel or the reference; `points` the sources in the
-    /// target's units.
+    /// target's units. With dipoles (Helmholtz CH9.0b1) then column j's moments times `scale`
+    /// (r̂(s|t)) by the reference.
     fn p2p_yukawa(
         &self,
-        kappa: T,
+        (kappa, scale): (T, T),
         points: &[[T; 3]],
         sources: &[T],
         targets: &[[T; 3]],
         output: &mut [T],
-        strengths: &mut [T],
+        (strengths, real_moments): (&mut [T], &mut [[T; 3]]),
     ) {
         let d = &self.densities;
         let (n, nt, c) = (points.len(), targets.len(), d.columns());
         let (potentials, gradients) = output.split_at_mut(d.output_columns() * nt);
         for j in 0..c {
+            if d.sources().has_dipoles() {
+                self.moment_column(sources, n, j, scale, real_moments);
+            }
+            let potential = &mut potentials[j * nt..(j + 1) * nt];
+            let mut gradient = self
+                .gradients
+                .then(|| &mut gradients.as_chunks_mut::<3>().0[j * nt..(j + 1) * nt]);
+            if d.sources().has_charges() {
+                let gradient = gradient.as_deref_mut();
+                self.p2p_yukawa_charges(
+                    kappa, j, points, sources, targets, potential, gradient, strengths,
+                );
+            }
+            if d.sources().has_dipoles() {
+                let moments = &real_moments[..n];
+                p2p::p2p_dipoles_yukawa(kappa, points, moments, targets, potential, gradient);
+            }
+        }
+    }
+
+    /// Yukawa's P2P of real charge column j into `potential` and `gradient`, by the kernel or the
+    /// reference.
+    #[allow(clippy::too_many_arguments)]
+    fn p2p_yukawa_charges(
+        &self,
+        kappa: T,
+        j: usize,
+        points: &[[T; 3]],
+        sources: &[T],
+        targets: &[[T; 3]],
+        potential: &mut [T],
+        gradient: Option<&mut [[T; 3]]>,
+        strengths: &mut [T],
+    ) {
+        let (n, c) = (points.len(), self.densities.columns());
+        {
             let charges = if c == 1 {
                 &sources[3 * n..4 * n]
             } else {
@@ -4664,10 +4817,6 @@ impl<T: SimdScalar> Kernel<T> {
                 }
                 &*w
             };
-            let potential = &mut potentials[j * nt..(j + 1) * nt];
-            let gradient = self
-                .gradients
-                .then(|| &mut gradients.as_chunks_mut::<3>().0[j * nt..(j + 1) * nt]);
             match &self.p2p {
                 Some(kernel) => {
                     kernel.evaluate_yukawa(kappa, points, charges, targets, potential, gradient);
@@ -4817,7 +4966,7 @@ impl<T: SimdScalar + Equivalence + Default> FmmSizes for HelmholtzOperator<T> {
         self.kernel.densities.local_size(self.degree(level))
     }
 
-    /// [`Densities::source_point_size`]: 3 + c m.
+    /// [`Densities::source_point_size`]: 3 + c m, or 3 + c (q + 3) with dipoles.
     fn source_point_size(&self) -> usize {
         self.kernel.densities.source_point_size()
     }
