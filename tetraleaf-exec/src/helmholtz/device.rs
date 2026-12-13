@@ -42,6 +42,12 @@
 //! the device operator downloads the whole target output into the mirror, and the FMM's output
 //! pass reads it there: the host output pass, unchanged.
 //!
+//! A host-fallback upload copies its region (`Device::write`), an allocation inside the level
+//! call that the crate's rules otherwise forbid: the fallback is the skeleton's transitional
+//! path, which the device kernels replace kind by kind. With [`Backend::Cpu`](crate::fmm::Backend::Cpu)
+//! the FMM keeps its rayon pool, unlike Laplace's device path, since every kind but those on
+//! the device runs on the host: the CPU runtime and the pool then share the cores.
+//!
 //! **Per evaluation**, with every kind on the host: one upload of (3 + w) N_s values (the
 //! local source store, w strengths per source), one download of the target output, and per
 //! level with targets one download and one upload for each of L2P, M2P and P2P; on several

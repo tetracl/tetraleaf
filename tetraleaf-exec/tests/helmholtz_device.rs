@@ -4,7 +4,8 @@
 //! - **The refusals** (every build, every rank, before any table): f32 with a device backend
 //!   and Metal (`HelmholtzFmmError::DevicePrecision`: the device path is f64 only), a backend
 //!   not compiled in (`SettingsError::BackendNotCompiled`), `pair_calls` with a device
-//!   (`HelmholtzFmmError::DevicePairCalls`).
+//!   (`HelmholtzFmmError::DevicePairCalls`), a device on some ranks only
+//!   (`HelmholtzFmmError::BackendDiffers`, several ranks).
 //! - **Every kind on the host** (CH7.2a's placement): on each device backend compiled in and
 //!   present (the CPU runtime; CUDA where built with `cuda`, on locust), the device FMM's output
 //!   is the host FMM's of the same settings bit for bit, on real k, complex k and Yukawa (the
@@ -16,6 +17,8 @@
 //! - **The transfers** of an evaluation: one upload of the local source store, one zeroing
 //!   launch, per level with targets one download and one upload for each of L2P, M2P and P2P,
 //!   the output's download, and on several ranks one upload of the ghost tail.
+//! - **Charges and dipoles** at every source on the cube at kD = 1, bit for bit, and the output
+//!   pass's oracle `reference_output` on every case above, the evaluation's bits.
 //! - **A device error** (`inject_device_error` on rank 0): the evaluation fails on rank 0 with
 //!   `FmmError::Device` and on the others with `HelmholtzFmmError::OtherRank`.
 //!
@@ -38,7 +41,8 @@ use tetraleaf_exec::fmm::{Backend, FmmError, SettingsError};
 #[cfg(feature = "gpu")]
 use tetraleaf_exec::fmm::{OperatorKind, Placement};
 use tetraleaf_exec::helmholtz::{
-    ChargeKind, Degrees, HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzFmmError, Output, Wavenumber,
+    ChargeKind, Degrees, HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzFmmError, Output, SourceType,
+    Wavenumber,
 };
 
 #[allow(
@@ -46,6 +50,7 @@ use tetraleaf_exec::helmholtz::{
     reason = "shared by the Helmholtz FMM executables, each using a part"
 )]
 mod helmholtz_common;
+use helmholtz_common::dipoles::{DipoleInputs, run_sources};
 use helmholtz_common::*;
 
 /// The device backends to run: those compiled in whose device comes up.
@@ -121,6 +126,24 @@ fn check_refusals(comm: &SimpleCommunicator) {
                 assert!(not_compiled(&error, backend), "f64 on {backend}: {error}");
             }
         }
+        // A device on some ranks only: every rank refused (several ranks).
+        if comm.size() > 1 && backend.is_compiled() && backend != Backend::Metal {
+            let mixed = if comm.rank() == 0 {
+                backend
+            } else {
+                Backend::Host
+            };
+            let error = builder
+                .clone()
+                .backend(mixed)
+                .build::<f64, _>(&inputs.sources, &inputs.targets, comm)
+                .err()
+                .unwrap_or_else(|| panic!("{backend} on rank 0 alone: built"));
+            assert!(
+                matches!(error, HelmholtzFmmError::BackendDiffers),
+                "{backend} on rank 0 alone: {error}"
+            );
+        }
         // pair_calls: a setting of the host path.
         if backend.is_compiled() && backend != Backend::Metal {
             let error = builder
@@ -159,48 +182,54 @@ fn run_twice<'o>(
     (fmm, first)
 }
 
-/// The transfers of the last evaluation of `fmm`, every kind on the host: one upload of the
-/// local source store (where the rank has local leaves), one zeroing launch, per level whose
-/// local leaves hold a target a download and an upload for each of L2P, M2P and P2P (a call
-/// whose leaves hold no target moves nothing: a balanced tree has empty leaves), the output's
-/// download, and on several ranks the ghost tail's upload; one sync per download.
+/// The transfers of the last evaluation of `fmm`, every kind on the host, agreed by every
+/// rank: at most one upload of the local source store and one zeroing launch (none where the
+/// rank holds no value), per level whose local leaves hold a target a download and an upload
+/// for each of L2P, M2P and P2P (a call whose leaves hold no target moves nothing: a balanced
+/// tree has empty leaves), the output's download, on several ranks at most one upload of the
+/// ghost tail; one sync per download; every kind on the host. The bytes are not asserted.
 #[cfg(feature = "gpu")]
-fn check_transfers(fmm: &HelmholtzFmm<'_, f64>, what: &str) {
-    let counters = fmm.device_counters().expect("a device FMM");
-    let evaluation = counters.evaluation;
+fn check_transfers(fmm: &HelmholtzFmm<'_, f64>, what: &str, comm: &SimpleCommunicator) {
+    let evaluation = fmm.device_counters().expect("a device FMM").evaluation;
     let leaves = fmm.plan().index().leaves();
     let levels = (0..fmm.plan().nlevels())
         .filter(|&level| !leaves.local(level).is_empty())
         .count() as u64;
-    let local_sources = u64::from(leaves.nlocal() > 0);
     let ghosts = u64::from(!leaves.ghosts().is_empty());
-    assert_eq!(evaluation.launches, 1, "{what}: the zeroing launch");
-    assert_eq!(
-        evaluation.syncs, evaluation.downloads,
-        "{what}: one sync per download"
-    );
-    let fallback = evaluation.downloads - 1;
-    assert_eq!(fallback % 3, 0, "{what}: L2P, M2P and P2P per level");
-    assert!(
-        fallback <= 3 * levels,
-        "{what}: at most the levels with local leaves"
-    );
-    assert!(
-        local_sources == 0 || fallback > 0,
-        "{what}: a level with targets"
-    );
-    assert_eq!(
-        evaluation.uploads,
-        fallback + local_sources + ghosts,
-        "{what}: uploads"
-    );
-    for kind in OperatorKind::ALL {
-        assert_eq!(
-            fmm.placement(kind),
-            Placement::Host,
-            "{what}: {kind:?} on the host"
-        );
+    let fallback = evaluation.downloads.saturating_sub(1);
+    let extra = evaluation.uploads.checked_sub(fallback);
+    let checks = [
+        (evaluation.launches <= 1, "at most the zeroing launch"),
+        (
+            evaluation.syncs == evaluation.downloads,
+            "one sync per download",
+        ),
+        (evaluation.downloads >= 1, "the output's download"),
+        (fallback.is_multiple_of(3), "L2P, M2P and P2P per level"),
+        (
+            fallback <= 3 * levels,
+            "at most the levels with local leaves",
+        ),
+        (
+            extra.is_some_and(|extra| extra <= 1 + ghosts),
+            "the uploads: the fallbacks', the sources' and the ghosts'",
+        ),
+        (
+            OperatorKind::ALL
+                .iter()
+                .all(|&kind| fmm.placement(kind) == Placement::Host),
+            "every kind on the host",
+        ),
+    ];
+    let failed: Vec<&str> = checks
+        .iter()
+        .filter(|(ok, _)| !ok)
+        .map(|(_, why)| *why)
+        .collect();
+    if !failed.is_empty() {
+        eprintln!("rank {}: {what}: {failed:?}; {evaluation:?}", comm.rank());
     }
+    assert!(everywhere(failed.is_empty(), comm), "{what}: the transfers");
 }
 
 /// On `backend`, every kind on the host: the device FMM against the host FMM of `builder`, bit
@@ -220,7 +249,14 @@ fn check_host_bits(
     let (fmm, device) = run_twice(&builder, backend, &inputs, kind, comm);
     assert_same(&what, &device, &host, comm);
     #[cfg(feature = "gpu")]
-    check_transfers(&fmm, &what);
+    check_transfers(&fmm, &what, comm);
+    // The output pass's oracle reads the device's output too.
+    assert_same(
+        &format!("{what}: reference_output"),
+        &fmm.reference_output(),
+        &device,
+        comm,
+    );
     drop(fmm);
     check_one_rank(
         &what,
@@ -233,6 +269,23 @@ fn check_host_bits(
     if comm.rank() == 0 {
         println!("{what}: the host's bits");
     }
+}
+
+/// On `backend`, charges and dipoles at every source (the source store's widest points), every
+/// kind on the host: the device FMM's output is the host FMM's bit for bit.
+fn check_dipoles(backend: Backend, comm: &SimpleCommunicator) {
+    let scenario = &scenarios()[1];
+    let inputs = DipoleInputs::new(scenario, comm);
+    let how = (scenario.charges, SourceType::ChargesAndDipoles);
+    let builder = default_builder(scenario);
+    let (_, host) = run_sources(&builder, &inputs, how, comm);
+    let (_, device) = run_sources(&builder.backend(backend), &inputs, how, comm);
+    assert_same(
+        &format!("{backend}: charges and dipoles"),
+        &device,
+        &host,
+        comm,
+    );
 }
 
 /// On `backend`, a device error injected on rank 0 fails the evaluation on every rank.
@@ -299,6 +352,7 @@ fn helmholtz_device() {
                 .gradients(scenario.gradients);
             check_host_bits(scenario, &defaults, 1, backend, &comm);
         }
+        check_dipoles(backend, &comm);
         check_device_error(backend, &comm);
     }
     if comm.rank() == 0 {

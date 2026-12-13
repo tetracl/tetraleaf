@@ -416,7 +416,8 @@ and runs unchanged. Requirements 3–9 of docs/phase4/README.md; design docs/des
 
 ### The Helmholtz device path (CH7.2a; `helmholtz::device`)
 - f64 only, on the CPU runtime and CUDA: f32 with a device backend and Metal are refused in step 1
-  (`HelmholtzFmmError::DevicePrecision`), and `pair_calls` with a device (`DevicePairCalls`); the f32 contracts are
+  (`HelmholtzFmmError::DevicePrecision`), `pair_calls` with a device (`DevicePairCalls`), and a device on some ranks only
+  in step 2 (`BackendDiffers`); the f32 contracts are
   CH7.7's.
 - A kind runs on the device only where its kernel exists; every other kind is the wrapped `HelmholtzOperator`'s on
   the same data, so with every kind on the host the output is the host FMM's bit for bit (`tests/helmholtz_device.rs`

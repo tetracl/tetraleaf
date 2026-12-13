@@ -369,6 +369,11 @@ pub enum HelmholtzFmmError {
         "the Helmholtz device path is f64 only, on the CPU runtime and CUDA; got {0} at this precision"
     )]
     DevicePrecision(Backend),
+    /// The ranks differ in whether [`HelmholtzFmmBuilder::backend`] is a device (Helmholtz
+    /// CH7.2a), which adds collectives to the build and to every evaluation: returned on every
+    /// rank, in step 2.
+    #[error("the backend differs over the ranks: set backend alike on every rank")]
+    BackendDiffers,
     /// [`HelmholtzFmmBuilder::pair_calls`] with a device backend (Helmholtz CH7.2a): the pair
     /// bodies are a measurement setting of the host path. Agreed in step 1.
     #[error("pair_calls is a setting of the host path, not of a device backend")]
@@ -2358,22 +2363,13 @@ where
             _ => None,
         };
         #[cfg(feature = "gpu")]
-        let on_device = read.is_some();
-        #[cfg(feature = "gpu")]
         if let Some(read) = read {
             agree(self.evaluator.comm(), read)?;
         }
         let o = self.densities.output_columns();
         let store = self.evaluator.target_output_store();
-        #[cfg(feature = "gpu")]
-        let values = match &self.evaluator.operator().inner {
-            Calls::Device(driver) if on_device => driver.output(),
-            _ => store.as_slice(),
-        };
-        #[cfg(not(feature = "gpu"))]
-        let values = store.as_slice();
         gather_output(
-            values,
+            Self::target_output_values(&self.evaluator),
             store.point_offsets(),
             &self.points.outputs,
             (self.gradients, o),
@@ -2407,11 +2403,18 @@ where
     pub fn reference_output(&self) -> Output<T> {
         let ntargets = self.points.targets.nreceived();
         let mut received = Output::new(&self.densities, ntargets, self.gradients);
+        // The target output of the last evaluation: the evaluator's store, or with a device
+        // backend the device operator's mirror (Helmholtz CH7.2a), in the store's layout.
         let store = self.evaluator.target_output_store();
+        let (values, size) = (
+            Self::target_output_values(&self.evaluator),
+            store.point_size(),
+        );
+        let offsets = store.point_offsets();
         for (j, &radius) in self.points.radii.iter().enumerate() {
             let targets: Vec<usize> = self.points.target_leaves.range(j).collect();
             self.densities.write_leaf_output(
-                store.chunk(j),
+                &values[size * offsets[j]..size * offsets[j + 1]],
                 radius,
                 self.gradients,
                 &targets,
@@ -2432,6 +2435,17 @@ where
             }
         }
         output
+    }
+
+    /// The target output of the last evaluation, every leaf in the target output store's
+    /// layout: the evaluator's store, or with a device backend the device operator's mirror of
+    /// the device's (Helmholtz CH7.2a), which the evaluator's store does not hold.
+    fn target_output_values<'e>(evaluator: &'e Evaluator<'o, C, Timed<Calls<T>>, Plan>) -> &'e [T] {
+        match &evaluator.operator().inner {
+            #[cfg(feature = "gpu")]
+            Calls::Device(driver) => driver.output(),
+            _ => evaluator.target_output_store().as_slice(),
+        }
     }
 
     /// The octree.

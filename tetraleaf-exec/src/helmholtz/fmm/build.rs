@@ -564,8 +564,15 @@ impl HelmholtzFmmBuilder {
             !budget,
             leader,
             1 - leader,
+            // A device backend (Helmholtz CH7.2a) adds collectives to the build and to every
+            // evaluation: a rank that differs fails every rank here.
+            u64::from(device.is_some()),
+            u64::from(device.is_none()),
         ];
         let agreed = reduced(comm, &local, SystemOperation::max());
+        if agreed[13] == 1 && agreed[14] == 1 {
+            return Err(HelmholtzFmmError::BackendDiffers);
+        }
         if (agreed[3] == 1 && agreed[4] == 1)
             || (agreed[5] == 1 && agreed[6] == 1)
             || (agreed[7] == 1 && agreed[8] == 1)
