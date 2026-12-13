@@ -30,7 +30,9 @@
 #             rustfft build (F_RUSTFFT) at every split, the product and rustfft φ steps, a and b
 #             (`rustfft`)
 #   eps       the matched eps per row and build (`ch9-1-tables.py eps`: the closest error and the fastest
-#             within 5 % of it, B13) into time-eps.txt
+#             within 5 % of it, B13) into time-eps.txt, from the grid tables of GRID_DIR (default <out-dir>:
+#             locust takes Kathleen's, as CH4.5 did, FMM3D's errors the same on both to the digits shown;
+#             with GRID_DIR set `tier` runs no grid)
 #   time      FMM3D at the matched eps of time-eps.txt, every core, REPEAT 2 below 10⁶ points and 1 from
 #             there, launch a (the builds in order) and b (reversed), into time/; `errors` into
 #             time-<id>.md (`node`)
@@ -120,6 +122,7 @@ GRID=${GRID:-3e-3,1e-3,3e-4,1e-4,3e-5,1e-5,3e-6,1e-6,3e-7,1e-7,3e-8,1e-8,3e-9,1e
 REFERENCE=${REFERENCE:-1e-12}
 VARIANTS=${VARIANTS:-"default fastker"}
 IMPORT=${IMPORT:-}
+GRID_DIR=${GRID_DIR:-}
 QUIET=${QUIET:-150}
 DURING=${DURING:-200}
 RETRIES=${RETRIES:-2}
@@ -301,8 +304,9 @@ parse() {
 problem() {
     if [ ! -f "$prob" ] && [ -z "${DRY_RUN:-}" ]; then
         mkdir -p "$FMM3D_STORE/problems"
-        if ! "$F" problem "${case_args[@]}" --out "$prob.tmp" >> "$out/problems.log" 2>&1 ||
-            ! mv "$prob.tmp" "$prob"; then
+        # Two jobs may share the store: each writes its own temporary file, then renames it.
+        if ! "$F" problem "${case_args[@]}" --out "$prob.tmp$$" >> "$out/problems.log" 2>&1 ||
+            ! mv "$prob.tmp$$" "$prob"; then
             note "$id: no problem file"
             return 1
         fi
@@ -501,7 +505,7 @@ do_levels() {
 do_cross() {
     local first=${builds%% *} b ref dir labels="" e
     dir=$(build_dir "$first")
-    driver "cross-$id-reference-$first" "$dir/ref" "$first" "$cores" "$REFERENCE" 1 1
+    driver "cross-$id-reference-$first-$REFERENCE" "$dir/ref" "$first" "$cores" "$REFERENCE" 1 1
     # The reference in the first label's prefix, as `compare --reference` reads it.
     ref=$out/cross/$id-$first
     if [ -z "${DRY_RUN:-}" ]; then
@@ -558,7 +562,7 @@ do_dry() {
         dir=$(build_dir "${builds%% *}")
         held "$dir/ref" "$REFERENCE" && [ -f "$dir/ref-$REFERENCE.full.out" ] &&
             note "held $id reference ${builds%% *}"
-        driver "dry-$id-reference-${builds%% *}" "$dir/ref" "${builds%% *}" "$cores" "$REFERENCE" 1 1
+        driver "dry-$id-reference-${builds%% *}-$REFERENCE" "$dir/ref" "${builds%% *}" "$cores" "$REFERENCE" 1 1
         # The crosscheck's FMM3D calls write full outputs: one at the first ε, apart, then removed.
         driver "dry-$id-full-${builds%% *}-$lo" "$out/dry/$id-full" "${builds%% *}" "$cores" "$lo" 1 1
         [ -n "${DRY_RUN:-}" ] || rm -f "$out/dry/$id-full"-*.full.out
@@ -592,7 +596,8 @@ stage() {
     eps)
         [ -n "${DRY_RUN:-}" ] && { echo "eps: python3 $root/tools/helmholtz/ch9-1-tables.py eps $out"; return; }
         python3 "$root/tools/helmholtz/ch9-1-tables.py" eps "$out" --matrix "$MATRIX" --tier "$TIER" \
-            --rows "${ROWS:-.}" --machine "$MACHINE" > "$out/time-eps.txt" 2>> "$out/eps.err" ||
+            --rows "${ROWS:-.}" --machine "$MACHINE" --grid-dir "${GRID_DIR:-$out}" > "$out/time-eps.txt" \
+            2>> "$out/eps.err" ||
             note "eps: exit $?"
         ;;
     time) each node do_time ;;
@@ -602,8 +607,9 @@ stage() {
     boxes) each boxes do_boxes ;;
     dry) each any do_dry ;;
     tier)
-        local part
-        for part in problems grid ours eps time t1 cross levels boxes; do stage "$part"; done
+        local part parts="problems grid ours eps time t1 cross levels boxes"
+        [ -z "${GRID_DIR:-}" ] || parts=${parts/grid /}
+        for part in $parts; do stage "$part"; done
         ;;
     *)
         echo "ch9-1-runs.sh: unknown stage $1 (problems grid ours eps time t1 cross levels boxes dry tier)" >&2

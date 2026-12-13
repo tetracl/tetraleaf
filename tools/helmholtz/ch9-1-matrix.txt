@@ -23,7 +23,9 @@
 #           the rustfft φ step), vec8 (8 vectors), pot (potentials only), boxes (helmholtz_boxes under
 #           the defaults), laplace (Laplace beside lfmm3d)
 # machines  a comma list of K (Kathleen) and L (locust), each optionally :<build> naming the one FMM3D
-#           build that fits the machine's memory (default both, `default` and `fastker`)
+#           build that fits the machine's memory (default both, `default` and `fastker`): `default` failed
+#           on Kathleen's 180 GB at W2, kD = 500, and took 442-447 GB on locust at W1, kD = 1000 (CH4.5),
+#           so W2 above kD = 500 and W1 at 1000 take `fastker` alone on both, W1 at 700 on Kathleen
 # needs     - (the harness runs it) or a2 (a feature of CH9.1a2; listed with an estimated time)
 # origin    CH9.1, or the gate's finding (review date and ID)
 
@@ -114,8 +116,8 @@
 3 m16-700    w1@700/constant        complex charges T3 node,cross     K:fastker,L  -  2026-11-24 M16
 3 m22-100    w1@100.53/constant     complex charges T3 node,cross     K,L          -  2026-11-25 M22
 3 m22-500    w1@502.65/constant     complex charges T3 node,cross     K,L          -  2026-11-25 M22
-3 m21-750    w2@750/constant        complex charges T3 cross          K:fastker,L  -  2026-11-25 M21 (B24)
-3 m21-1000   w2@1000/constant       complex charges T3 cross          K:fastker,L  -  2026-11-25 M21 (B24)
+3 m21-750    w2@750/constant        complex charges T3 cross          K:fastker,L:fastker -  2026-11-25 M21 (B24)
+3 m21-1000   w2@1000/constant       complex charges T3 cross          K:fastker,L:fastker -  2026-11-25 M21 (B24)
 3 b16-w1-500 w1@500                 complex charges T3 boxes          K,L          -  2026-11-25 B16
 3 b16-w2-500 w2@500                 complex charges T3 boxes          K,L          -  2026-11-25 B16
 3 b14-cube   laplace:cube:1000000   real    charges p8,p12 laplace    K,L          a2 2026-11-24 B14
@@ -143,5 +145,5 @@
 6 t1-w2-100  w2@100                 complex charges T3 t1             K,L          -  CH9.1 (B6)
 6 t1-w3-100  w3@100                 complex charges T3 t1             K,L          -  CH9.1 (B6)
 6 t1-w3u-500 w3:1000000@500         complex charges T3 t1             K,L          -  CH9.1 (B6)
-6 w1-1000    w1@1000                complex charges T3 node           K:fastker,L  -  CH9.1 (CH4.5)
-6 pw-1000    w1@1000/planewave      complex charges T3 node           K:fastker,L  -  CH9.1 (CH4.5)
+6 w1-1000    w1@1000                complex charges T3 node           K:fastker,L:fastker -  CH9.1 (CH4.5)
+6 pw-1000    w1@1000/planewave      complex charges T3 node           K:fastker,L:fastker -  CH9.1 (CH4.5)

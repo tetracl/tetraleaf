@@ -4,8 +4,10 @@ the matches the `time`, `t1` and `levels` stages of tools/helmholtz/ch9-1-runs.s
 seconds, and the matrix with each row's time per machine and the 12-hour cut.
 
     python3 tools/helmholtz/ch9-1-tables.py eps <out-dir> [--matrix M] [--tier "1 2"] [--rows R] [--machine K]
+        [--grid-dir D]
     python3 tools/helmholtz/ch9-1-tables.py dry <dry-dir>
     python3 tools/helmholtz/ch9-1-tables.py matrix K=<kathleen dry-dir> L=<locust dry-dir> [--budget h] [--margin m]
+        [--grid-elsewhere L] [--no-held]
     python3 tools/helmholtz/ch9-1-tables.py selftest
 
 The matrix file (tools/helmholtz/ch9-1-matrix.txt) is read as ch9-1-runs.sh reads it. A row's problem is
@@ -30,7 +32,9 @@ REPEAT on one thread; `cross`: the reference unless held, FMM3D at each ε × bu
 one `compare` (ε launches of ours); `levels`: the matched eps × the timed builds; `boxes`: ε launches;
 `rustfft`: ε × splits × 2 φ steps × 2 launches. The sum times the margin (default 1.25: Kathleen's second
 launch of a setting runs 1.09–1.20× slower, CH4.3b2c §6, and the job's start). A row of CH9.1a2 (`a2`)
-has an estimate from its problem's rows (named in the table). The cut: tiers in order, rows in the
+has an estimate from its problem's rows (named in the table). `--grid-elsewhere L` counts no grid on
+machine L (its matches from another machine's grid, `GRID_DIR`), `--no-held` counts every grid eps as
+if the store held none (the cost without the import). The cut: tiers in order, rows in the
 file's order; a row is in while the machine's running total with it is at most the budget (default 12
 hours), else not run, and the next row is tried.
 
@@ -217,7 +221,7 @@ def cmd_eps(args):
         group = [r.id for r in rows if r.name == row.name]
         grid = {}
         for rid in group:
-            path = Path(out_dir) / f"grid-{rid}.md"
+            path = Path(opts.get("--grid-dir", out_dir)) / f"grid-{rid}.md"
             if path.is_file():
                 grid = grid_cells(path)
                 break
@@ -324,8 +328,9 @@ def cmd_dry(args):
 # --- the launch model -------------------------------------------------------------------------------
 
 
-def row_seconds(row: Row, dry: Dry, machine: str, points: Optional[int] = None):
-    """(seconds before the margin, notes) of a row on a machine from its dry run, or (None, why)."""
+def row_seconds(row: Row, dry: Dry, machine: str, points: Optional[int] = None, grid=True, held=True):
+    """(seconds before the margin, notes) of a row on a machine from its dry run, or (None, why); `grid`
+    False counts no grid launches, `held` False counts the grid as if the store held none."""
     d = dry.seconds.get(row.id)
     if d is None:
         return None, "no dry run"
@@ -358,8 +363,9 @@ def row_seconds(row: Row, dry: Dry, machine: str, points: Optional[int] = None):
                 notes.append(f"{b}: no dry run")
                 continue
             if "node" in row.runs:
-                missing = len(GRID) - dry.held.get(row.id, {}).get(b, 0)
-                total += sum(fmm3d("grid " + b, e) for e in GRID) * missing / len(GRID)
+                missing = len(GRID) - (dry.held.get(row.id, {}).get(b, 0) if held else 0)
+                if grid:
+                    total += sum(fmm3d("grid " + b, e) for e in GRID) * missing / len(GRID)
                 total += sum(fmm3d("grid " + b, e) for e in row.eps) / n_eps * matched * 2 * repeat
             if "cross" in row.runs:
                 total += sum(fmm3d("grid " + b, e) for e in row.eps)
@@ -454,13 +460,18 @@ def hours(s):
 
 
 def cmd_matrix(args):
-    budget, margin, dirs = 12.0, 1.25, {}
+    budget, margin, dirs, elsewhere, held = 12.0, 1.25, {}, set(), True
     i = 0
     while i < len(args):
         if args[i] == "--budget":
             budget, i = float(args[i + 1]), i + 2
         elif args[i] == "--margin":
             margin, i = float(args[i + 1]), i + 2
+        elif args[i] == "--grid-elsewhere":
+            elsewhere.add(args[i + 1])
+            i += 2
+        elif args[i] == "--no-held":
+            held, i = False, i + 1
         else:
             key, _, path = args[i].partition("=")
             dirs[key], i = path, i + 1
@@ -474,7 +485,7 @@ def cmd_matrix(args):
         for row in rows:
             if machine not in row.machines or row.needs != "-":
                 continue
-            s, note = row_seconds(row, dry, machine, points.get(row.name))
+            s, note = row_seconds(row, dry, machine, points.get(row.name), machine not in elsewhere, held)
             notes[(machine, row.id)] = note
             if s is not None:
                 measured[row.id] = s
@@ -488,7 +499,9 @@ def cmd_matrix(args):
         status[machine] = cut([r for r in rows if machine in r.machines], sec, budget * 3600)
     machines = list(dirs)
     print(f"Budget {budget:g} h per machine, margin {margin:g}; hours per row (the margin in), its status "
-          "and the machine's running total after it.")
+          "and the machine's running total after it. FMM3D's grid: "
+          + ("the store's held eps not counted" if held else "every eps counted (no import)")
+          + "".join(f"; none on {m} (its matches from another machine's grid)" for m in sorted(elsewhere)) + ".")
     print()
     head = " | ".join(f"{m} h | {m} | {m} total" for m in machines)
     print(f"| tier | row | case | runs | needs | {head} | notes |")
