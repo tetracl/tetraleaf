@@ -74,6 +74,16 @@
 //! Laplace's scales 4π r and 4π r², the backward move, and the columns unpacked into the
 //! output's planes.
 //!
+//! # The device path
+//!
+//! [`HelmholtzFmmBuilder::backend`] (Helmholtz CH7.2a; feature `gpu`) runs the operators
+//! through the device operator of `helmholtz::device` (feature `gpu`), f64 only, on the CPU runtime and
+//! CUDA: each kind on the device where its kernel exists, every other kind by the host
+//! operator on the same data (the fallback per level and kind). With every kind on the host
+//! the output is the host path's bit for bit, on every rank count. The evaluation then adds the
+//! local source store's upload before the stages and the target output's download after them,
+//! whose device error every rank agrees; the output pass is the host's.
+//!
 //! # Dipoles
 //!
 //! [`HelmholtzFmmBuilder::sources`] (Helmholtz CH9.0b1; Laplace's C6.4 interface, the `fmm`
@@ -216,8 +226,8 @@ use super::{
 use super::{HelmholtzSources, SourceType};
 use crate::cost::{self, LevelCounts};
 use crate::fmm::{
-    self, ExchangeTraffic, FmmError, KindTiming, KindTimings, MultipoleRouting, OperatorKind,
-    SettingsError, WORK_CUT_MIN_GAIN,
+    self, Backend, ExchangeTraffic, FmmError, KindTiming, KindTimings, MultipoleRouting,
+    OperatorKind, Placement, SettingsError, WORK_CUT_MIN_GAIN,
 };
 use crate::geometry::Domain;
 use crate::kinds::{Timed, TimedCalls, operator_enum};
@@ -352,6 +362,22 @@ pub enum HelmholtzFmmError {
          every rank"
     )]
     NodeTables,
+    /// A device backend for an FMM that is not f64, or Metal, which has no f64 (Helmholtz CH7.2a):
+    /// the Helmholtz device path is f64 only, on the CPU runtime and CUDA (proposal §6.5; the f32
+    /// contracts are the roadmap's CH7.7). Agreed in step 1.
+    #[error(
+        "the Helmholtz device path is f64 only, on the CPU runtime and CUDA; got {0} at this precision"
+    )]
+    DevicePrecision(Backend),
+    /// The ranks differ in whether [`HelmholtzFmmBuilder::backend`] is a device (Helmholtz
+    /// CH7.2a), which adds collectives to the build and to every evaluation: returned on every
+    /// rank, in step 2.
+    #[error("the backend differs over the ranks: set backend alike on every rank")]
+    BackendDiffers,
+    /// [`HelmholtzFmmBuilder::pair_calls`] with a device backend (Helmholtz CH7.2a): the pair
+    /// bodies are a measurement setting of the host path. Agreed in step 1.
+    #[error("pair_calls is a setting of the host path, not of a device backend")]
+    DevicePairCalls,
 }
 
 /// Which V pairs between two leaves the plan makes near pairs (Helmholtz CH4.0d2;
@@ -676,6 +702,8 @@ pub struct HelmholtzFmmBuilder {
     m2l_overrides: Vec<M2lOverride>,
     pruning: Pruning,
     pair_calls: bool,
+    /// Where the operators run (Helmholtz CH7.2a).
+    backend: Backend,
     /// Under `NodeTables::PerNode`, the diagonal form's source signatures per rank, for the
     /// measurement (Helmholtz CH8.0c2a).
     signatures_per_rank: bool,
@@ -763,6 +791,7 @@ impl HelmholtzFmmBuilder {
             m2l_overrides: Vec::new(),
             pruning: Pruning::default(),
             pair_calls: false,
+            backend: Backend::Host,
             signatures_per_rank: false,
             diagonal_tables_by_leader: false,
         }
@@ -1456,6 +1485,20 @@ impl HelmholtzFmmBuilder {
         self
     }
 
+    /// Where the operators run (Helmholtz CH7.2a; default [`Backend::Host`]): the host path,
+    /// or the device path of `helmholtz::device` on the CPU runtime ([`Backend::Cpu`]) or
+    /// CUDA ([`Backend::Cuda`]), each behind its feature. The device path is f64 only:
+    /// [`build`](Self::build) refuses f32 with a device backend and refuses [`Backend::Metal`]
+    /// ([`HelmholtzFmmError::DevicePrecision`]), a backend not compiled in or without a device
+    /// (`SettingsError::BackendNotCompiled`, `SettingsError::NoDevice`) and
+    /// [`pair_calls`](Self::pair_calls) with a device ([`HelmholtzFmmError::DevicePairCalls`]),
+    /// agreed on every rank in step 1. With every kind on the host (CH7.2a) the output is the host
+    /// path's bit for bit.
+    pub fn backend(mut self, backend: Backend) -> Self {
+        self.backend = backend;
+        self
+    }
+
     /// The settings' own errors, checked on every rank before any collective.
     fn check_settings(&self) -> Result<(), HelmholtzFmmError> {
         let settings = if self.max_level > DEEPEST {
@@ -1560,7 +1603,7 @@ impl HelmholtzFmmBuilder {
         let mut clock = Instant::now();
         // Steps 1 and 2: the settings, the pool, the points' checks and the supplied domain
         // agreed; the node; whether there are points at all.
-        let agreed = self.agree_settings(sources, targets, comm)?;
+        let mut agreed = self.agree_settings::<T, C>(sources, targets, comm)?;
         timings.settings = lap(&mut clock);
 
         // Step 3: the domain, and every point strictly inside it.
@@ -1665,10 +1708,14 @@ impl HelmholtzFmmBuilder {
             None => operator,
         };
         timings.operator += lap(&mut clock);
-        let calls = if self.pair_calls {
-            Calls::Pairs(PerPair(operator))
-        } else {
-            Calls::Levels(operator)
+        let calls = match agreed.device.take() {
+            // The device operator (Helmholtz CH7.2a); its stores come after the evaluator.
+            #[cfg(feature = "gpu")]
+            Some(device) => Calls::Device(super::device::driver(operator, device)),
+            #[cfg(not(feature = "gpu"))]
+            Some(never) => match never {},
+            None if self.pair_calls => Calls::Pairs(PerPair(operator)),
+            None => Calls::Levels(operator),
         };
         // Every level call timed by the host clock, per level and kind (Helmholtz CHA.7c).
         let calls = Timed::new(calls, KindTiming::Synchronous, false);
@@ -1695,6 +1742,20 @@ impl HelmholtzFmmBuilder {
         // Step 8: the leaf-scaled coordinates.
         points.load_coordinates(&owned, &mut evaluator, &domain);
         drop(owned);
+        // The device operator's stores and its copy of the target input (Helmholtz CH7.2a),
+        // from a copy of the evaluator's store: the store and `operator_mut` cannot borrow the
+        // evaluator at once. An allocation that fails on one rank fails the build everywhere.
+        #[cfg(feature = "gpu")]
+        if matches!(evaluator.operator().inner, Calls::Device(_)) {
+            let source_counts = evaluator.source_exchange().leaf_counts().to_vec();
+            let local = evaluator.source_exchange().ghost_leaves().start;
+            let target_input = evaluator.target_input_store().clone();
+            let Calls::Device(driver) = &mut evaluator.operator_mut().inner else {
+                unreachable!("matched above")
+            };
+            let attached = driver.attach(&source_counts, local, &target_input);
+            agree(comm, attached)?;
+        }
         timings.load = lap(&mut clock);
 
         let strengths = densities.strengths();
@@ -1895,6 +1956,47 @@ impl HelmholtzBuildTimings {
     }
 }
 
+/// The device of a device backend, opened in step 1 (Helmholtz CH7.2a); without the `gpu`
+/// feature no device can be opened and the type has no value.
+#[cfg(feature = "gpu")]
+type OpenedDevice = tetraleaf_kernels::Device;
+#[cfg(not(feature = "gpu"))]
+type OpenedDevice = std::convert::Infallible;
+
+/// Opens the device of `backend` for an FMM of `T` at step 1 of the build (Helmholtz CH7.2a);
+/// `None` for the host. Refuses a backend not compiled in, f32 and Metal (the device path is
+/// f64 only), `pair_calls` with a device, and a device that does not come up.
+fn open_device<T: 'static>(
+    backend: Backend,
+    threads: usize,
+    pair_calls: bool,
+) -> Result<Option<OpenedDevice>, HelmholtzFmmError> {
+    if !backend.is_device() {
+        return Ok(None);
+    }
+    if !backend.is_compiled() {
+        return Err(
+            FmmError::InvalidSettings(SettingsError::BackendNotCompiled { backend }).into(),
+        );
+    }
+    if backend == Backend::Metal || std::any::TypeId::of::<T>() != std::any::TypeId::of::<f64>() {
+        return Err(HelmholtzFmmError::DevicePrecision(backend));
+    }
+    if pair_calls {
+        return Err(HelmholtzFmmError::DevicePairCalls);
+    }
+    #[cfg(feature = "gpu")]
+    {
+        crate::device::open_device::<f64>(backend, threads)
+            .map_err(|error| FmmError::InvalidSettings(error).into())
+    }
+    #[cfg(not(feature = "gpu"))]
+    {
+        let _ = threads;
+        unreachable!("a device backend is compiled in only with the gpu feature")
+    }
+}
+
 /// The unit cube, for the tolerance's own check.
 fn unit_domain() -> Domain {
     Domain::new(&PhysicalBox::new([0.0, 0.0, 0.0, 1.0, 1.0, 1.0])).expect("the unit cube")
@@ -1907,17 +2009,21 @@ impl OtherRank for HelmholtzFmmError {
     }
 }
 
-/// The operator of the evaluator: the level calls, or (for tests) the same bodies pair by
-/// pair.
+/// The operator of the evaluator: the level calls, (for tests) the same bodies pair by
+/// pair, or (Helmholtz CH7.2a) the device operator.
 enum Calls<T: SimdScalar + Equivalence + Default> {
     Levels(HelmholtzOperator<T>),
     Pairs(PerPair<HelmholtzOperator<T>>),
+    #[cfg(feature = "gpu")]
+    Device(Box<dyn super::device::HelmholtzDriver<T>>),
 }
 
 impl<T: SimdScalar + Equivalence + Default> Calls<T> {
     fn operator(&self) -> &HelmholtzOperator<T> {
         match self {
             Self::Levels(operator) | Self::Pairs(PerPair(operator)) => operator,
+            #[cfg(feature = "gpu")]
+            Self::Device(driver) => driver.host(),
         }
     }
 }
@@ -1950,15 +2056,28 @@ impl<T: SimdScalar + Equivalence + Default> FmmSizes for Calls<T> {
 operator_enum!(Calls<T> where (SimdScalar + Equivalence + Default) {
     Levels(operator) => operator,
     Pairs(pairs) => pairs,
+    #[cfg(feature = "gpu")]
+    Device(driver) => &mut **driver,
 });
 
 /// The host clock around every level call; a call that does no work (a pruned level, an M2L
 /// left out; [`HelmholtzOperator::skips`]) is not timed.
 impl<T: SimdScalar + Equivalence + Default> TimedCalls for Calls<T> {
+    fn placement(&self, kind: OperatorKind) -> Placement {
+        let _ = kind;
+        match self {
+            Self::Levels(_) | Self::Pairs(_) => Placement::Host,
+            #[cfg(feature = "gpu")]
+            Self::Device(driver) => driver.placement(kind),
+        }
+    }
+
     fn untimed(&self, kind: OperatorKind, level: usize) -> bool {
         match self {
             Self::Levels(operator) => operator.skips(kind, level, false),
             Self::Pairs(PerPair(operator)) => operator.skips(kind, level, true),
+            #[cfg(feature = "gpu")]
+            Self::Device(driver) => driver.host().skips(kind, level, false),
         }
     }
 }
@@ -2094,8 +2213,7 @@ where
             .into())
         };
         agree(self.evaluator.comm(), local)?;
-        self.evaluate_charges(charges, output);
-        Ok(())
+        self.evaluate_charges(charges, output)
     }
 
     /// Evaluates the potentials, and the gradients if built with them, of the sources `sources`
@@ -2147,8 +2265,7 @@ where
         agree(self.evaluator.comm(), local)?;
         if self.densities.sources() == SourceType::Charges {
             let charges = sources.charges.expect("checked: charges");
-            self.evaluate_charges(&[charges], output);
-            return Ok(());
+            return self.evaluate_charges(&[charges], output);
         }
         // The w strengths per source packed point-major, moved to the ranks that own their
         // sources, in leaf order, and laid into the chunks with the moments in their leaf's
@@ -2170,13 +2287,16 @@ where
                 self.points.radii[j],
             );
         }
-        self.evaluate_loaded(output);
-        Ok(())
+        self.evaluate_loaded(output)
     }
 
     /// [`evaluate_into`](Self::evaluate_into) after its check: the charge columns moved, loaded
     /// and evaluated.
-    fn evaluate_charges(&mut self, charges: &[Charges<'_, T>], output: &mut Output<T>) {
+    fn evaluate_charges(
+        &mut self,
+        charges: &[Charges<'_, T>],
+        output: &mut Output<T>,
+    ) -> Result<(), HelmholtzFmmError> {
         let pool = self.pool.as_deref();
 
         // The c m columns, Re q then Im q per complex vector, packed point-major and moved
@@ -2204,23 +2324,55 @@ where
             (w, None),
             pool,
         );
-        self.evaluate_loaded(output);
+        self.evaluate_loaded(output)
     }
 
     /// The evaluation once the source chunks hold the strengths: the evaluator's stages, the
-    /// output pass, the backward move and the output's planes.
-    fn evaluate_loaded(&mut self, output: &mut Output<T>) {
+    /// output pass, the backward move and the output's planes; with a device backend
+    /// (Helmholtz CH7.2a) the local source store uploaded first and the target output
+    /// downloaded after the stages, its error agreed by every rank.
+    ///
+    /// # Errors
+    ///
+    /// `HelmholtzFmmError::Build(FmmError::Device)` on the rank whose device failed,
+    /// [`HelmholtzFmmError::OtherRank`] on the others.
+    fn evaluate_loaded(&mut self, output: &mut Output<T>) -> Result<(), HelmholtzFmmError> {
         let pool = self.pool.as_deref();
+        #[cfg(feature = "gpu")]
+        if matches!(self.evaluator.operator().inner, Calls::Device(_)) {
+            let store = self.evaluator.source_store();
+            let local = self.evaluator.source_exchange().ghost_leaves().start;
+            let values = store.range(0..local).as_slice().to_vec();
+            if let Calls::Device(driver) = &mut self.evaluator.operator_mut().inner {
+                driver.begin_evaluation(values);
+            }
+        }
         // The level calls' times of this evaluation alone (Helmholtz CHA.7c).
         self.evaluator.operator_mut().kinds.begin();
         self.evaluator.evaluate();
 
         // The output pass with the output columns as the vectors, the move back, and the
         // columns into the output's planes.
+        // With a device backend, the target output downloaded into the device operator's
+        // mirror (Helmholtz CH7.2a), its error agreed by one all-reduce (Laplace's decision 12
+        // of Phase 4).
+        #[cfg(feature = "gpu")]
+        let read = match &mut self.evaluator.operator_mut().inner {
+            Calls::Device(driver) => Some(
+                driver
+                    .read_output()
+                    .map_err(|error| FmmError::Device(error.to_string())),
+            ),
+            _ => None,
+        };
+        #[cfg(feature = "gpu")]
+        if let Some(read) = read {
+            agree(self.evaluator.comm(), read)?;
+        }
         let o = self.densities.output_columns();
         let store = self.evaluator.target_output_store();
         gather_output(
-            store.as_slice(),
+            Self::target_output_values(&self.evaluator),
             store.point_offsets(),
             &self.points.outputs,
             (self.gradients, o),
@@ -2240,6 +2392,7 @@ where
         }
         let buffers = (&mut output.potential, &mut output.gradient);
         unpack_output_many(&self.returned_output, (self.gradients, o), pool, buffers);
+        Ok(())
     }
 
     /// The output of the last evaluation by the output pass of
@@ -2253,11 +2406,18 @@ where
     pub fn reference_output(&self) -> Output<T> {
         let ntargets = self.points.targets.nreceived();
         let mut received = Output::new(&self.densities, ntargets, self.gradients);
+        // The target output of the last evaluation: the evaluator's store, or with a device
+        // backend the device operator's mirror (Helmholtz CH7.2a), in the store's layout.
         let store = self.evaluator.target_output_store();
+        let (values, size) = (
+            Self::target_output_values(&self.evaluator),
+            store.point_size(),
+        );
+        let offsets = store.point_offsets();
         for (j, &radius) in self.points.radii.iter().enumerate() {
             let targets: Vec<usize> = self.points.target_leaves.range(j).collect();
             self.densities.write_leaf_output(
-                store.chunk(j),
+                &values[size * offsets[j]..size * offsets[j + 1]],
                 radius,
                 self.gradients,
                 &targets,
@@ -2280,6 +2440,17 @@ where
         output
     }
 
+    /// The target output of the last evaluation, every leaf in the target output store's
+    /// layout: the evaluator's store, or with a device backend the device operator's mirror of
+    /// the device's (Helmholtz CH7.2a), which the evaluator's store does not hold.
+    fn target_output_values<'e>(evaluator: &'e Evaluator<'o, C, Timed<Calls<T>>, Plan>) -> &'e [T] {
+        match &evaluator.operator().inner {
+            #[cfg(feature = "gpu")]
+            Calls::Device(driver) => driver.output(),
+            _ => evaluator.target_output_store().as_slice(),
+        }
+    }
+
     /// The octree.
     pub fn octree(&self) -> &Octree<'o, C> {
         &self.octree
@@ -2293,6 +2464,35 @@ where
     /// The operator.
     pub fn operator(&self) -> &HelmholtzOperator<T> {
         self.evaluator.operator().inner.operator()
+    }
+
+    /// With a device backend (Helmholtz CH7.2a): the transfers, launches and syncs of the build
+    /// and of the last evaluation; `None` on the host.
+    #[cfg(feature = "gpu")]
+    pub fn device_counters(&self) -> Option<super::device::HelmholtzDeviceCounters> {
+        match &self.evaluator.operator().inner {
+            Calls::Device(driver) => Some(driver.counters()),
+            _ => None,
+        }
+    }
+
+    /// With a device backend (Helmholtz CH7.2a), where `kind` runs; [`Placement::Host`] on the
+    /// host.
+    pub fn placement(&self, kind: OperatorKind) -> Placement {
+        self.evaluator.operator().inner.placement(kind)
+    }
+
+    /// A test hook (Helmholtz CH7.2a, as `Fmm::inject_device_error`): with a device backend,
+    /// the next evaluation fails on this rank at the download of its output, which every rank
+    /// then agrees: this rank returns `FmmError::Device` (in `HelmholtzFmmError::Build`), the others
+    /// [`HelmholtzFmmError::OtherRank`].
+    /// Nothing on the host.
+    #[doc(hidden)]
+    pub fn inject_device_error(&mut self) {
+        #[cfg(feature = "gpu")]
+        if let Calls::Device(driver) = &mut self.evaluator.operator_mut().inner {
+            driver.inject_error();
+        }
     }
 
     /// The time of every level call of the last [`evaluate`](Self::evaluate) on this rank, by
