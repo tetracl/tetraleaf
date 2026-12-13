@@ -1127,7 +1127,7 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   complex k and Yukawa, charges and dipoles, at 1 and 2 ranks, on the CPU runtime (CI) and CUDA; the kernels' compile time on the first
   device run stated per backend. *Needs:* CH7.2a, CH7.2b. *Machines:* locust.
 - [ ] **CH7.3 Device leaf operators.** P2M, L2P, M2P, P2L with radial recursions. *Done
-  when:* against the host operators within error; f64, on CH7.2's skeleton (the plan to H9.G, 2026-12-12). Also (CH7.2a's plan, 2026-12-13): the skeleton keeps the multipoles and locals in the evaluator's host stores; P2M and P2L on the device are the first kinds that write them there, so this task mirrors the exchanges of several ranks (Laplace's Phase 5 T8) or refuses a device on several ranks, decided at its plan. *Needs:* CH3.1, CH7.2. *Machines:* locust.
+  when:* against the host operators within error; f64, on CH7.2's skeleton (the plan to H9.G, 2026-12-12). Also (CH7.2a's plan, 2026-12-13): the skeleton keeps the multipoles and locals in the evaluator's host stores; P2M and P2L on the device are the first kinds that write them there, so this task mirrors the exchanges of several ranks (Laplace's Phase 5 T8) or refuses a device on several ranks, decided at its plan. Also (CH8.6a, 2026-12-13): under `PlanRules::global_locals` the evaluator copies the assigned `Global` locals between ranks in the host stores, with the events `SendGlobalLocals` and `ReceivedGlobalLocals` (`tests/shadow/` mirrors them); a device that keeps the locals mirrors them too, if CH8.6b makes the rule the Helmholtz default. *Needs:* CH3.1, CH7.2. *Machines:* locust.
 - [ ] **CH7.4 Diagonal M2L and the transforms on the device.** cubek-fft where D10 adopted it,
   else the transform as a GEMM. *Done when:* as CH4.2 on the device; device locals against
   the host's within error. D10 (signed off 2026-12-12): the transform as a GEMM. Also (CH0.5, report §3, §6):
@@ -1374,15 +1374,15 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   CH8.2's; or the reason none pays. *Needs:* CH8.2. Split on 2026-12-13 into CH8.6a–b (the plan, the user:
   "One rank per box (Recommended)", "CH8.6a / CH8.6b (Recommended)", "As in the plan (Recommended)"; record
   `docs/helmholtz/tasks/CH8.6.md`): each `Global` box of level ≥ 2 computed by one of its sharers, exact copies down.
-  - [ ] **CH8.6a The assigned `Global` locals in `tetraleaf-plan`.** An opt-in plan rule (`PlanRules::global_locals`, the
-    operator's weight per box): each `Global` box of level ≥ 2 gets its L2L, V and X rows on one sharer, by a fixed
-    greedy agreed on every rank; a per-level downward exchange copies its local to the sharers that read it; the
-    evaluator's events; `evaluate_overlapped` refuses the rule. *Done when:* `mpi_regressions` with the rule at 2, 4, 8
-    ranks bit for bit against one rank, every `Global` pair issued once over the ranks; Laplace's plan, events and outputs
-    bit for bit with the rule off; D9 on locust and Kathleen. *Needs:* CH8.2.
-  - [ ] **CH8.6b The Helmholtz FMM on the assigned locals.** The builder setting, the weights from the cost model, the
-    harness; Kathleen 1, 2, 4 nodes against CH8.2's, the default by the plan's reading. *Done when:* CH8.6's *Done when*.
-    *Needs:* CH8.6a.
+- [ ] **CH8.6a The assigned `Global` locals in `tetraleaf-plan`.** An opt-in plan rule (`PlanRules::global_locals`, the
+  operator's weight per box): each `Global` box of level ≥ 2 gets its L2L, V and X rows on one sharer, by a fixed
+  greedy agreed on every rank; a per-level downward exchange copies its local to the sharers that read it; the
+  evaluator's events; `evaluate_overlapped` refuses the rule. *Done when:* `mpi_regressions` with the rule at 2, 4, 8
+  ranks bit for bit against one rank, every `Global` pair issued once over the ranks; Laplace's plan, events and outputs
+  bit for bit with the rule off; D9 on locust and Kathleen. *Needs:* CH8.2.
+- [ ] **CH8.6b The Helmholtz FMM on the assigned locals.** The builder setting, the weights from the cost model, the
+  harness; Kathleen 1, 2, 4 nodes against CH8.2's, the default by the plan's reading. *Done when:* CH8.6's *Done when*.
+  *Needs:* CH8.6a.
 - [ ] **CH8.6c The assigned `Global` locals in the overlapped far field.** Added at CH8.6's plan (question 4, the user,
   2026-12-13: "ok. as recommended by you"), off the priority list and not in H8.G's *Needs*. CH8.6a refuses
   `evaluate_overlapped` under the rule (no caller: the Helmholtz FMM has no overlapped path, Laplace never sets it).
