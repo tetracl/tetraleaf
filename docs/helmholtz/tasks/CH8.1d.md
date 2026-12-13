@@ -157,7 +157,47 @@ The reading, stated before the runs:
 - Laplace gains the same saving on several ranks (its ghosts' locals); not measured here.
 
 ## Pending runs
-(filled in step 6)
+D9 on Kathleen: the repeat of the failing parts (job 691297, `PARTS='auto dense classes rotation'`) and the same parts
+with both sides' loops aligned (691296); they decide whether the four rows of 691277 beyond the spread are code
+placement (as on locust) or work. Everything else ran (below).
+
+## Results
+Report `tetraleaf-validate/results/helmholtz-ch8-1d.md`; raw outputs `~/projects/fmm-archive/kathleen/ch8-1d/`,
+`~/projects/fmm-archive/locust/ch8-1d/`.
+- Bits: every checksum CH8.1a's at 80 and 160 ranks (W1 kD = 500, 1000; W3); every Helmholtz output the one-rank FMM's
+  bits at 1–4 ranks (the M6, CI) and at 8 and 80 on Kathleen (`helmholtz_fmm`, 691284); Laplace's `mpi_exec`,
+  `invariance`, `mpi_threading` at 1–80 ranks; `device_ranks` on the CPU runtime and Metal at 2 ranks.
+- The windows: no ghost inside a window on any rank of any run, scenario or test (the harness's column 0 in all six
+  launches; `mpi_regressions`: 1,053 and 3,801 boxes outside the windows at 2 and 4 ranks, exactly the ghosts).
+- The stores: per rank −42 to −47 % (W1 kD = 1000 at 80 ranks 476.4 → 278.1 MiB), per node −1.6 to −5.9 GiB; the node's
+  peak Pss −1.7 to −6.3 GB, 0.99–1.00 of the stores removed (reading 3: 6 of 6).
+- D9: locust within noise on every row but f32 p = 6 Classes (+1.9 %, repeated +2.8 %), equal within noise with the
+  loops aligned (+0.4 %): code placement. Kathleen: KATHLEEN_D9.
+
+## Deviations
+- The runs reuse `tools/helmholtz/ch8-1b-runs.sh` (its capped stages are CH8.1b's launches) instead of a new
+  `ch8-1d-runs.sh` (the plan's Changes, corrected in the plan).
+- The harness keeps "ghost locals MiB max" and appends "locals saved MiB max" and "window ghosts max" after the checksum
+  (the plan proposed renaming the column; the crate's rule keeps old columns, the self-review's finding 1). The Kathleen
+  runs used the harness at af0aa23c, with the two new columns before the checksum; the tables read them by name.
+- "One rank: the window is every box" holds only where no box at a level's end lost its rows to the empty-box rule (with
+  separate targets); the tests check the windows against the one-rank run box by box instead (`local_or_zero`), and
+  `Plan::local_window`'s doc says "every box with rows" (the self-review's finding 3).
+- The Kathleen MPI list ran once, at opt-level 1 and `RUN_TIMEOUT=1800`, at 1, 2, 4, 8 and 80 ranks in one 2-node job
+  (CH8.1b's lesson: two jobs in one tree race on the list's file, and opt-level 0 passes 900 s).
+- locust's first D9 launch overlapped another lane's runs and was discarded; so was a disturbed aligned launch.
+
+## Self-review
+By a subagent (the plan, the roadmap line, §2, the branch): nothing blocking; should-fix taken: the harness's columns kept
+and appended (1), `ch8-1d-tables.py` fails a missing column and pairs by nodes too (2); nits taken: the window's doc on one
+rank (3), debug assertions in `LevelBuffers::chunk` and that the multipoles are not windowed where code relies on it (4,
+5), a misattached doc comment, stale and long doc lines (6, 7); noted: no test asserts "no `Global` non-ancestor in a
+window" (it arises only for hand-built maps, and the window is defined by the rows) (8).
+
+## Test times
+At opt-level 1 on the M6 (shared with the other lanes): `helmholtz_fmm` at one rank 21.7 s (CH8.1b's 25.9 s), at 2 and 4
+ranks 18.6 and 17.4 s; `tetraleaf-validate`'s `helmholtz_accuracy` at one rank 40.2 s; `mpi_regressions` (debug) 4.0–5.7,
+6.3–9.3, 9.1–13.8 s at 1, 2, 4 ranks. No test added that runs more than a second.
 
 ## Open questions
 The plan's questions, signed off 2026-12-13 (in this session): "Window per level (Recommended)", "Box index, slice
