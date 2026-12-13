@@ -39,8 +39,8 @@
 //! 7. the degree of every level ([`Degrees::resolve`]), the [`HelmholtzOperator`] with its
 //!    tables, on the pool, and the evaluator, whose multipole exchange is routed by
 //!    [`HelmholtzFmmBuilder::multipole_routing`] with the node of step 1's `split_shared`, as
-//!    Laplace's (Helmholtz CHA.7b), and whose replicated top is capped at 1 GiB of all-gather
-//!    buffers per node ([`HelmholtzFmmBuilder::top_bytes`], Helmholtz CH8.1b); the largest leaf is agreed on every rank, and so
+//!    Laplace's (Helmholtz CHA.7b), and whose replicated top is capped at 4 GiB of all-gather
+//!    buffers per node ([`HelmholtzFmmBuilder::top_bytes`], Helmholtz CH8.1b; 4 GiB since CH8.2); the largest leaf is agreed on every rank, and so
 //!    is the coarsest level holding an occupied leaf, from which [`HelmholtzFmmBuilder::pruning`]
 //!    prunes the coarse levels of Yukawa and complex k (Helmholtz CH2.3a, CH5.1a,
 //!    [`pruning`](super::pruning)).
@@ -941,7 +941,8 @@ impl HelmholtzFmmBuilder {
 
     /// The byte cap of the replicated top (Helmholtz CH8.1b; proposal §6.6, amended at CH8.1a;
     /// `tetraleaf_plan::exchange::TopExchange`): by default [`TopBytes::PerNode`] with
-    /// [`TOP_NODE_BYTES`], 1 GiB of all-gather buffers per node, each rank's buffer at most that
+    /// [`TOP_NODE_BYTES`], 4 GiB of all-gather buffers per node (1 GiB until Helmholtz CH8.2), each
+    /// rank's buffer at most that
     /// over the largest number of ranks on one node ([`HelmholtzFmm::ranks_per_node`], the
     /// divisor of the tables' budgets), with the box cap [`TOP_MAX_BOXES`]; the most-read boxes
     /// first, the rest sent to their readers by the multipole exchange.
@@ -1808,8 +1809,10 @@ fn lap(clock: &mut Instant) -> Duration {
 }
 
 /// The byte cap of the replicated top's all-gather buffers per node, by default (Helmholtz CH8.1b;
-/// CH8.1a's question 1, signed off 2026-12-12): 1 GiB.
-pub const TOP_NODE_BYTES: usize = 1 << 30;
+/// CH8.1a's question 1, signed off 2026-12-12, 1 GiB): 4 GiB since Helmholtz CH8.2 (its question 1,
+/// signed off 2026-12-13; `tetraleaf-validate/results/helmholtz-ch8-2.md` §6: on W1 at kD = 1000 the
+/// smaller top's multipole exchange cost more time and memory than the larger top's buffers).
+pub const TOP_NODE_BYTES: usize = 4 << 30;
 
 /// The byte cap of the replicated top ([`HelmholtzFmmBuilder::top_bytes`]; Helmholtz CH8.1b).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

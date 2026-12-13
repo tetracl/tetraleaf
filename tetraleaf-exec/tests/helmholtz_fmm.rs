@@ -894,7 +894,7 @@ fn check_routing(scenario: &Scenario, comm: &SimpleCommunicator) {
 
 /// The replicated top's byte cap (Helmholtz CH8.1b, `HelmholtzFmmBuilder::top_bytes`), under
 /// `default_builder`'s settings with `ROUTING_LEAF_POINTS` points per leaf: `TopBytes::Unbounded`
-/// (the top before CH8.1b), the default (1 GiB per node, which CI's small trees never reach), a cap
+/// (the top before CH8.1b), the default (4 GiB per node, which CI's small trees never reach), a cap
 /// per node of half the unbounded top's buffer times the ranks per node, and `PerNode(0)`. Each
 /// FMM's cap is the one passed over `ranks_per_node` (none under `Unbounded`), its gathered buffer
 /// (`level_memory`'s top boxes times the multipole sizes, in bytes) within it, `PerNode(0)` holds no
