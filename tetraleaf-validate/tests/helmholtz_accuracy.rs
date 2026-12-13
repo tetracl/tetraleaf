@@ -37,7 +37,7 @@ use mpi::Threading;
 use mpi::topology::SimpleCommunicator;
 use mpi::traits::Communicator;
 use tetraleaf_exec::cost::M2lUnit;
-use tetraleaf_exec::fmm::{FmmError, OperatorKind, SettingsError};
+use tetraleaf_exec::fmm::{FmmError, MultipoleRouting, OperatorKind, SettingsError};
 use tetraleaf_exec::helmholtz::{
     ChargeKind, Charges, DEFAULT_C_LEAF, DEFAULT_DIAGONAL_BUILD, DEFAULT_DIAGONAL_DAMPING,
     DampingFactor, Degrees, Densities, HelmholtzDiagonal, HelmholtzFmmBuilder, HelmholtzFmmError,
@@ -53,8 +53,8 @@ use tetraleaf_tables::helmholtz::plane_wave::quadrature::RHO_MAX;
 use tetraleaf_validate::fmm_accuracy::Distribution;
 use tetraleaf_validate::helmholtz_accuracy::{
     BUILD_PARTS, Case, DIPOLE_SEED_OFFSET, Density, FORM_COSTS, Moments, Oracle,
-    PLANE_WAVE_DIRECTION, Problem, RCR_COSTS, Row, TableFamily, checksum, complex_k, peak_resident,
-    reduce_checksum, reset_peak_resident, run, run_output, sweep_crossovers,
+    PLANE_WAVE_DIRECTION, Problem, RCR_COSTS, RankWork, Row, TableFamily, checksum, complex_k,
+    peak_resident, reduce_checksum, reset_peak_resident, run, run_output, sweep_crossovers,
 };
 use tetraleaf_validate::helmholtz_boxes::{Errors, Reference, box_sample};
 use tetraleaf_validate::helmholtz_calibration::Curve;
@@ -1297,6 +1297,10 @@ fn check_node_tables(world: &SimpleCommunicator) {
 /// (`TopCap::default()`), the multipole exchange's messages per level and rank; under a cap of 0
 /// bytes per node no box of R and at least the unbounded run's exchanged values, under the
 /// library's default a cap per rank of 1 GiB over at most the ranks, and both the same checksum.
+/// The exchange's buffers (Helmholtz CH8.2, `RankMemory::sent`): per level the values sent summed
+/// over the ranks those received, none on one rank. The routing (Helmholtz CH8.2, `Case::routing`,
+/// `Row::routing`): the library's tree by default, `Direct` and the tree with fan-out 2 the same
+/// checksum and reported as built.
 fn check_top(world: &SimpleCommunicator) {
     let case = Case {
         diagonal: HelmholtzDiagonal::Rule,
@@ -1443,6 +1447,50 @@ fn check_top(world: &SimpleCommunicator) {
             ),
         }
     }
+
+    // The exchange's buffers (CH8.2): per level every value sent is received once, so the sums over
+    // the ranks agree; nothing moves on one rank.
+    for l in 0..row.levels {
+        let sent: usize = row.rank_memory.iter().map(|r| r.sent[l]).sum();
+        let received: usize = row.rank_memory.iter().map(|r| r.received[l][0]).sum();
+        assert_eq!(sent, received, "level {l}: the values sent and received");
+        if ranks == 1 {
+            assert_eq!(sent, 0, "level {l}: an exchange on one rank");
+        }
+    }
+    for rank in &row.rank_memory {
+        let received: usize = rank.received.iter().map(|r| r[0]).sum();
+        assert_eq!(
+            rank.exchange_buffers(),
+            rank.sent.iter().sum::<usize>() + 2 * received,
+            "the exchange's buffers"
+        );
+    }
+
+    // The routing (CH8.2): `None` the library's tree; every routing the same bits (`Direct` the
+    // oracle), and the routing built reported.
+    assert_eq!(
+        row.routing,
+        MultipoleRouting::default(),
+        "the library's routing"
+    );
+    for routing in [
+        MultipoleRouting::Direct,
+        MultipoleRouting::Tree { fan_out: 2 },
+    ] {
+        let routed = Case {
+            routing: Some(routing),
+            ..case.clone()
+        };
+        let other = run(&routed, &problem, &oracle, 1, world).expect("the FMM runs");
+        assert_eq!(other.checksum, row.checksum, "{routing:?}: the checksum");
+        assert_eq!(other.routing, routing, "{routing:?}: the routing built");
+        for l in 0..row.levels {
+            let sent: usize = other.rank_memory.iter().map(|r| r.sent[l]).sum();
+            let received: usize = other.rank_memory.iter().map(|r| r.received[l][0]).sum();
+            assert_eq!(sent, received, "{routing:?}, level {l}: sent and received");
+        }
+    }
 }
 
 /// The work per level and kind of every rank (Helmholtz CHA.7d1, `Row::rank_work`) and its per-run
@@ -1454,7 +1502,9 @@ fn check_top(world: &SimpleCommunicator) {
 /// rounding, and at one rank the fit's deviation from the measured compute is at most 1e-12. The
 /// cost model with fixed constants (Helmholtz CHA.7d2, `Row::work_costs`, `Row::work_model`): a
 /// level's constants per level, finite and non-negative; per rank the measured compute net of the
-/// barriers and the modelled Σ α c from the counts; its deviation printed, not asserted.
+/// barriers and the modelled Σ α c from the counts; its deviation printed, not asserted. The rows no
+/// block holds (Helmholtz CH8.2, `RankWork::rest`): per level within the counts, no leaf kind among
+/// them, and the modelled compute the blocks' plus `modelled_rest` plus `per_call` to 1e-12.
 fn check_work(world: &SimpleCommunicator) {
     let case = case(
         Workload::W1n { n: 3000 },
@@ -1468,9 +1518,51 @@ fn check_work(world: &SimpleCommunicator) {
     assert_eq!(row.rank_work.len(), ranks, "a RankWork per rank");
     for (r, work) in row.rank_work.iter().enumerate() {
         assert_eq!(
-            [work.counts.len(), work.seconds.len(), work.barriers.len()],
-            [row.levels; 3],
+            [
+                work.counts.len(),
+                work.seconds.len(),
+                work.barriers.len(),
+                work.rest.len()
+            ],
+            [row.levels; 4],
             "rank {r}'s levels"
+        );
+        // The rows no block holds (Helmholtz CH8.2): within the level's counts, none of the leaf
+        // kinds (a leaf is in a block), and the modelled compute splits into the blocks', the
+        // rest's and the per-call terms.
+        for (l, (rest, counts)) in work.rest.iter().zip(&work.counts).enumerate() {
+            assert!(
+                rest.iter().zip(counts).all(|(r, c)| r <= c),
+                "rank {r}, level {l}: the rest within the counts"
+            );
+            for kind in [
+                OperatorKind::P2m,
+                OperatorKind::L2p,
+                OperatorKind::M2p,
+                OperatorKind::P2p,
+            ] {
+                assert_eq!(
+                    rest[kind as usize], 0,
+                    "rank {r}, level {l}: {kind:?} in the rest"
+                );
+            }
+        }
+        let blocks = RankWork {
+            counts: work
+                .counts
+                .iter()
+                .zip(&work.rest)
+                .map(|(c, r)| core::array::from_fn(|k| c[k] - r[k]))
+                .collect(),
+            ..RankWork::default()
+        };
+        let parts = blocks.modelled(&row.work_costs) - blocks.per_call(&row.work_costs)
+            + work.modelled_rest(&row.work_costs)
+            + work.per_call(&row.work_costs);
+        let whole = work.modelled(&row.work_costs);
+        assert!(
+            (parts - whole).abs() <= 1e-12 * whole.max(1e-300),
+            "rank {r}: the modelled compute in parts {parts}, whole {whole}"
         );
     }
     let slowest = |level: usize, kind: OperatorKind| {

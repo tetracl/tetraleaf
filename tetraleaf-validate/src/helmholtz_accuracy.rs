@@ -114,7 +114,7 @@ use std::time::{Duration, Instant};
 use mpi::collective::SystemOperation;
 use mpi::traits::{Communicator, CommunicatorCollectives};
 use tetraleaf_exec::cost::M2lUnit;
-use tetraleaf_exec::fmm::OperatorKind;
+use tetraleaf_exec::fmm::{MultipoleRouting, OperatorKind};
 use tetraleaf_exec::geometry::{Domain, radius};
 use tetraleaf_exec::helmholtz::{
     ChargeKind, Charges, DEFAULT_DENSE_BUDGET, DEFAULT_DIAGONAL_BUILD, DampingFactor, DegreeRule,
@@ -333,6 +333,10 @@ pub struct Case {
     /// [`TopBytes::Unbounded`] in [`Case::new`] (the top before CH8.1b), `None` (the library's,
     /// 1 GiB per node) in [`Case::defaults`].
     pub top_bytes: Option<TopBytes>,
+    /// The multipole exchange's routing (`HelmholtzFmmBuilder::multipole_routing`; Helmholtz
+    /// CH8.2): `None`, the library's (the forwarding tree with its default fan-out), in both
+    /// constructors.
+    pub routing: Option<MultipoleRouting>,
     /// The bytes per node of the diagonal form's scratch (`HelmholtzFmmBuilder::diagonal_budget`;
     /// `None` the library's `DEFAULT_SIGNATURE_NODE_BUDGET`, in both constructors; Helmholtz
     /// CH8.0c1).
@@ -435,6 +439,7 @@ impl Case {
             node_tables: NodeTables::PerRank,
             work_cut: false,
             top_bytes: Some(TopBytes::Unbounded),
+            routing: None,
             diagonal_budget: None,
             signatures_per_rank: false,
             diagonal_tables_by_leader: false,
@@ -1699,6 +1704,9 @@ pub struct Row {
     pub top: (TopCap, usize),
     /// The sources the FMM was built for and evaluated (Helmholtz CH9.0b2; [`Case::sources`]).
     pub sources: SourceType,
+    /// The multipole exchange's routing as built (`HelmholtzFmm::multipole_routing`; Helmholtz
+    /// CH8.2, [`Case::routing`]), the same on every rank.
+    pub routing: MultipoleRouting,
 }
 
 /// One rank's holdings per level of a [`Row`] (Helmholtz CH8.1a): `HelmholtzFmm::level_memory`
@@ -1716,6 +1724,9 @@ pub struct RankMemory {
     /// Per level, the multipole exchange's messages sent and received per evaluation
     /// (`HelmholtzFmm::exchange_traffic`; Helmholtz CH8.1b).
     pub messages: Vec<[usize; 2]>,
+    /// Per level, the values the multipole exchange sends per evaluation, a chunk sent to two
+    /// ranks counted twice (`HelmholtzFmm::exchange_traffic`; Helmholtz CH8.2).
+    pub sent: Vec<usize>,
 }
 
 impl RankMemory {
@@ -1731,6 +1742,15 @@ impl RankMemory {
     /// The values of the rank's multipole and local stores over the levels.
     pub fn stores(&self) -> usize {
         self.levels.iter().map(|m| m.multipoles + m.locals).sum()
+    }
+
+    /// The values of the multipole exchange's buffers on this rank (Helmholtz CH8.2): under the
+    /// forwarding tree each level holds its stage-0 send and forward buffers (together the values
+    /// it sends) and its staging and receive buffers (each the values it receives), so Σ_l (sent +
+    /// 2 × received). Under the direct exchange the same sum counts the values moved, not rlst's
+    /// buffers.
+    pub fn exchange_buffers(&self) -> usize {
+        self.sent.iter().sum::<usize>() + 2 * self.received.iter().map(|r| r[0]).sum::<usize>()
     }
 
     /// The multipoles the rank receives on `level` per evaluation: the multipole exchange's, the
@@ -1762,6 +1782,11 @@ pub struct RankWork {
     /// signatures per node spent in their write's barriers and waits (`DiagonalTimes::barriers`,
     /// Helmholtz CH8.0c2a); 0 elsewhere.
     pub barriers: Vec<f64>,
+    /// Per level, the counts of [`counts`](Self::counts)' layout that belong to no own block: the
+    /// rows of the `Global` boxes, above every block (`HelmholtzFmm::level_counts` less the sum of
+    /// `HelmholtzFmm::block_level_counts` over the rank's blocks; Helmholtz CH8.2, CH8.1c's
+    /// question). The work-weighted cut cannot move them.
+    pub rest: Vec<[u64; 9]>,
 }
 
 impl RankWork {
@@ -1793,6 +1818,36 @@ impl RankWork {
                     .sum::<f64>()
                     + c.m2l_boxes(counts[8])
             })
+            .sum::<f64>()
+    }
+
+    /// The modelled seconds of the rows no block holds ([`rest`](Self::rest), the `Global` boxes'),
+    /// with `costs` per level: Σ_l Σ_k α_{l,k} rest_{l,k} plus M2L's per-box term on their boxes
+    /// with a V row, without the per-call term (Helmholtz CH8.2).
+    pub fn modelled_rest(&self, costs: &[LevelCosts]) -> f64 {
+        1e-9 * costs
+            .iter()
+            .zip(&self.rest)
+            .map(|(c, rest)| {
+                c.alpha
+                    .iter()
+                    .zip(rest)
+                    .map(|(a, &n)| a * n as f64)
+                    .sum::<f64>()
+                    + c.m2l_box * rest[8] as f64
+            })
+            .sum::<f64>()
+    }
+
+    /// The modelled seconds of M2L's per-call term with `costs` per level: `m2l_call` on every level
+    /// where the rank has a box with a V row (Helmholtz CH8.2; [`LevelCosts::m2l_boxes`]). Once per
+    /// rank and level, it is no block's.
+    pub fn per_call(&self, costs: &[LevelCosts]) -> f64 {
+        1e-9 * costs
+            .iter()
+            .zip(&self.counts)
+            .filter(|(_, counts)| counts[8] > 0)
+            .map(|(c, _)| c.m2l_call)
             .sum::<f64>()
     }
 
@@ -2321,6 +2376,9 @@ pub fn run_output<C: CommunicatorCollectives>(
     }
     if let Some(bytes) = case.top_bytes {
         builder = builder.top_bytes(bytes);
+    }
+    if let Some(routing) = case.routing {
+        builder = builder.multipole_routing(routing);
     }
     if let Some(bytes) = case.diagonal_budget {
         builder = builder.diagonal_budget(bytes);
@@ -2860,6 +2918,7 @@ pub fn run_output<C: CommunicatorCollectives>(
         rank_memory,
         top: (fmm.top_cap(), fmm.top_threshold()),
         sources: case.sources,
+        routing: fmm.multipole_routing(),
     };
     Ok(Run {
         row,
@@ -2879,12 +2938,22 @@ fn rank_work<C: CommunicatorCollectives>(
     let nlevels = fmm.nlevels();
     let counts = fmm.level_counts();
     debug_assert_eq!(counts.len(), nlevels, "the plan's levels are the FMM's");
+    let blocks = fmm.block_level_counts();
     let local_counts: Vec<u64> = (0..nlevels)
         .flat_map(|l| {
             let c = counts.get(l).copied().unwrap_or_default();
-            let mut row = [0u64; 9];
+            let mut row = [0u64; 18];
             row[..8].copy_from_slice(&c.kinds.to_array());
             row[8] = c.v_boxes;
+            // The rest: the level's counts less every own block's (no block's rows exceed them).
+            row.copy_within(0..9, 9);
+            for block in &blocks {
+                let b = block.get(l).copied().unwrap_or_default();
+                for (rest, n) in row[9..17].iter_mut().zip(b.kinds.to_array()) {
+                    *rest -= n;
+                }
+                row[17] -= b.v_boxes;
+            }
             row
         })
         .collect();
@@ -2915,10 +2984,18 @@ fn rank_work<C: CommunicatorCollectives>(
     let per_rank = 9 * nlevels;
     (0..size)
         .map(|r| {
-            let counts = &all_counts[r * per_rank..(r + 1) * per_rank];
+            let counts = &all_counts[2 * r * per_rank..2 * (r + 1) * per_rank];
             let seconds = &all_seconds[r * per_rank..(r + 1) * per_rank];
+            let rows = counts.as_chunks::<18>().0;
             RankWork {
-                counts: counts.as_chunks::<9>().0.to_vec(),
+                counts: rows
+                    .iter()
+                    .map(|row| core::array::from_fn(|k| row[k]))
+                    .collect(),
+                rest: rows
+                    .iter()
+                    .map(|row| core::array::from_fn(|k| row[9 + k]))
+                    .collect(),
                 seconds: seconds
                     .as_chunks::<9>()
                     .0
@@ -2937,7 +3014,7 @@ fn rank_memory<C: CommunicatorCollectives>(
     comm: &C,
     fmm: &HelmholtzFmm<'_, f64, C>,
 ) -> Vec<RankMemory> {
-    const FIELDS: usize = 17;
+    const FIELDS: usize = 18;
     let levels = fmm.level_memory();
     let traffic = fmm.exchange_traffic();
     let received = |all: &[tetraleaf_exec::fmm::Traffic], l: usize| {
@@ -2963,6 +3040,7 @@ fn rank_memory<C: CommunicatorCollectives>(
             traffic.multipoles.get(l).map_or(0, |t| t.messages_received) as u64,
             m.local_boxes as u64,
             m.window_ghosts as u64,
+            traffic.multipoles.get(l).map_or(0, |t| t.values_sent) as u64,
         ]);
     }
     let size = comm.size() as usize;
@@ -2999,6 +3077,7 @@ fn rank_memory<C: CommunicatorCollectives>(
                     .iter()
                     .map(|f| [f[13] as usize, f[14] as usize])
                     .collect(),
+                sent: fields.iter().map(|f| f[17] as usize).collect(),
             }
         })
         .collect()
