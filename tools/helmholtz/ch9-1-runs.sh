@@ -15,7 +15,7 @@
 #
 # On locust detached through tools/gh200/remote.sh (`nohup … &`), its out-dir outside the synced tree.
 #
-# Rows: the matrix's rows of the tiers in TIER (a list, default 1), narrowed by ROWS (a regular
+# Rows: the matrix's rows of the tiers in TIER (a list, spaces or commas, default 1), narrowed by ROWS (a regular
 # expression on the ids), on this machine (MACHINE: K under Slurm, L on locust, M elsewhere, which takes
 # the rows' L builds; the M6 runs smoke checks only, never a timed run). A row marked a2 needs a feature
 # of CH9.1a2 and is skipped with a line in runs.log. Stages, each over the chosen rows that name its run:
@@ -117,6 +117,7 @@ second=$(echo $SPLITS | awk '{ print ($2 != "" ? $2 : $1) }')
 CROSS_SPLIT=${CROSS_SPLIT:-$second}
 DRY_SPLIT=${DRY_SPLIT:-$second}
 TIER=${TIER:-1}
+TIER=${TIER//,/ }
 TIMEOUT=${TIMEOUT:-7200}
 GRID=${GRID:-3e-3,1e-3,3e-4,1e-4,3e-5,1e-5,3e-6,1e-6,3e-7,1e-7,3e-8,1e-8,3e-9,1e-9}
 REFERENCE=${REFERENCE:-1e-12}
