@@ -23,8 +23,11 @@
 //! | [`p2p`](FmmOperator::p2p) | [`near`](super::lists::LevelLists::near): U-list and the leaf itself | sources of every leaf; target input | target output |
 //!
 //! Box views have one row per box of the level, ghosts included with empty rows, so row
-//! t is chunk t of the level's output buffer. Leaf views have one row per local leaf of
-//! the level: row r is leaf `leaves.start + r` of the leaf numbering and leaf r of the
+//! t is chunk t of the level's output buffer, `chunk(t)`: for the multipoles chunk t from
+//! box 0, for the locals the chunk of box t in the level's local window, which holds every
+//! row with entries ([`Plan::local_window`](super::plan::Plan::local_window), Helmholtz
+//! CH8.1d; code that walks the locals by position reads item k as box `first() + k`).
+//! Leaf views have one row per local leaf of the level: row r is leaf `leaves.start + r` of the leaf numbering and leaf r of the
 //! batch's target slices. Source slices cover every leaf, local and ghost, so a source
 //! leaf index from a row is a chunk index of `sources`. A grouped view
 //! ([`VList`], [`Children`], [`Parents`]) holds the same pairs twice, by target and by
@@ -216,7 +219,8 @@ pub struct M2l<'a, T> {
     pub pairs: &'a VList,
     /// Multipoles of the level, by box index.
     pub multipoles: LevelSlice<'a, T>,
-    /// Locals of the level, box t at t · size; the call adds into them.
+    /// Locals of the level's local window, box t at `chunk(t)`, `(t − first()) · size`; the
+    /// call adds into them.
     pub locals: LevelSliceMut<'a, T>,
 }
 
@@ -232,7 +236,8 @@ pub struct P2l<'a, T> {
     pub x: &'a Csr,
     /// Source data of every leaf, by leaf index.
     pub sources: LeafSlice<'a, T>,
-    /// Locals of the level, box t at t · size; the call adds into them.
+    /// Locals of the level's local window, box t at `chunk(t)`, `(t − first()) · size`; the
+    /// call adds into them.
     pub locals: LevelSliceMut<'a, T>,
 }
 
@@ -249,7 +254,8 @@ pub struct L2l<'a, T> {
     pub parents: &'a Parents,
     /// Locals of `level − 1`, by box index.
     pub parent_locals: LevelSlice<'a, T>,
-    /// Locals of the level, box t at t · size; the call adds into them.
+    /// Locals of the level's local window, box t at `chunk(t)`, `(t − first()) · size`; the
+    /// call adds into them.
     pub locals: LevelSliceMut<'a, T>,
 }
 

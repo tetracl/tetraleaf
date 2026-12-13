@@ -178,8 +178,8 @@ impl<T: SimdScalar> Kernels<T> {
         }
     }
 
-    /// Merge and shift of `frame` for vector `v` into box `t` alone of a level call of
-    /// `boxes` boxes, whose local is `local` (the split by child,
+    /// Merge and shift of `frame` for vector `v` into box `t` alone of a level call whose
+    /// window ends at box `boxes` (Helmholtz CH8.1d), whose local is `local` (the split by child,
     /// [`PlaneWaveSplit::Children`](super::PlaneWaveSplit::Children); Helmholtz CH6.2i): its
     /// parent's run of boxes and their sources by slot, as the parent's call has them, then
     /// the call for this child alone, so the child's local gets the arithmetic of its

@@ -1319,10 +1319,15 @@ fn check_top(world: &SimpleCommunicator) {
             "rank {r}'s levels"
         );
         for (l, m) in rank.levels.iter().enumerate() {
+            // The locals of the local window only (Helmholtz CH8.1d), no ghost inside it.
             assert_eq!(
-                [m.multipoles, m.locals],
-                [m.held * m.multipole_size, m.held * m.local_size],
+                [m.multipoles, m.locals, m.window_ghosts],
+                [m.held * m.multipole_size, m.local_boxes * m.local_size, 0],
                 "rank {r}, level {l}: the stores"
+            );
+            assert!(
+                m.local_boxes + m.ghosts <= m.held,
+                "rank {r}, level {l}: the window"
             );
             assert!(m.computed <= m.held, "rank {r}, level {l}: computed");
             assert!(

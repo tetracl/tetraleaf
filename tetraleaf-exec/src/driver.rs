@@ -202,12 +202,14 @@ impl<S: Send> Execution<S> {
             .unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Runs `body(t, chunk, scratch)` for every chunk t of `output`: in index order on
-    /// the calling thread, or in the pool with `par_chunks_mut`.
+    /// Runs `body(t, chunk, scratch)` for every box t of `output` (its window, from
+    /// `output.first()`; Helmholtz CH8.1d), t the box index: in index order on the calling
+    /// thread, or in the pool with `par_chunks_mut`.
     pub(crate) fn boxes<T: Send, F>(&mut self, mut output: LevelSliceMut<'_, T>, body: F)
     where
         F: Fn(usize, &mut [T], &mut S) + Sync,
     {
+        let first = output.first();
         match (&self.pool, self.serial) {
             (Some(pool), false) => {
                 let (sets, size) = (&self.scratch, output.size());
@@ -216,21 +218,22 @@ impl<S: Send> Execution<S> {
                         .as_mut_slice()
                         .par_chunks_mut(size)
                         .enumerate()
-                        .for_each(|(t, chunk)| with_scratch(sets, |s| body(t, chunk, s)));
+                        .for_each(|(k, chunk)| with_scratch(sets, |s| body(first + k, chunk, s)));
                 });
             }
             _ => {
                 let scratch = self.first();
-                for (t, chunk) in output.chunks_mut().enumerate() {
-                    body(t, chunk, scratch);
+                for (k, chunk) in output.chunks_mut().enumerate() {
+                    body(first + k, chunk, scratch);
                 }
             }
         }
     }
 
     /// Runs `body(first, block, scratch)` for every block of `targets` consecutive chunks
-    /// of `output` (the last may be shorter), `first` the index of its first chunk: in
-    /// order on the calling thread, or in the pool with `par_chunks_mut`.
+    /// of `output` (the last may be shorter), `first` the box index of its first chunk (from
+    /// `output.first()`, the window's start; Helmholtz CH8.1d): in order on the calling
+    /// thread, or in the pool with `par_chunks_mut`.
     pub(crate) fn blocks<T: Send, F>(
         &mut self,
         mut output: LevelSliceMut<'_, T>,
@@ -239,7 +242,7 @@ impl<S: Send> Execution<S> {
     ) where
         F: Fn(usize, &mut [T], &mut S) + Sync,
     {
-        let size = output.size() * targets;
+        let (size, base) = (output.size() * targets, output.first());
         match (&self.pool, self.serial) {
             (Some(pool), false) => {
                 let sets = &self.scratch;
@@ -248,13 +251,15 @@ impl<S: Send> Execution<S> {
                         .as_mut_slice()
                         .par_chunks_mut(size)
                         .enumerate()
-                        .for_each(|(i, block)| with_scratch(sets, |s| body(i * targets, block, s)));
+                        .for_each(|(i, block)| {
+                            with_scratch(sets, |s| body(base + i * targets, block, s))
+                        });
                 });
             }
             _ => {
                 let scratch = self.first();
                 for (i, block) in output.as_mut_slice().chunks_mut(size).enumerate() {
-                    body(i * targets, block, scratch);
+                    body(base + i * targets, block, scratch);
                 }
             }
         }
@@ -285,28 +290,28 @@ impl<S: Send> Execution<S> {
         }
     }
 
-    /// Runs `body(boxes, chunks, scratch)` over pieces of whole parents of the level
-    /// `slice` (`size` values per box), the boxes `boxes` and their chunks, `starts(t)`
-    /// telling whether box t begins a parent:
-    /// the whole level on the calling thread, or in the pool, halved at parent boundaries
+    /// Runs `body(boxes, chunks, scratch)` over pieces of whole parents of `slice` (`size`
+    /// values per box, its chunk 0 box `first`), the boxes `boxes` (box indices) and their
+    /// chunks, `starts(t)` telling whether box t begins a parent:
+    /// the whole slice on the calling thread, or in the pool, halved at parent boundaries
     /// by [`split_parents`] down to [`PARENT_GRAIN`] boxes.
     pub(crate) fn parents<T: Send, F, B>(
         &mut self,
         slice: &mut [T],
-        size: usize,
+        (size, first): (usize, usize),
         starts: B,
         body: F,
     ) where
         F: Fn(Range<usize>, &mut [T], &mut S) + Sync,
         B: Fn(usize) -> bool + Sync,
     {
-        let boxes = slice.len() / size;
+        let boxes = first..first + slice.len() / size;
         match (&self.pool, self.serial) {
             (Some(pool), false) => {
                 let sets = &self.scratch;
-                pool.install(|| split_parents(slice, 0..boxes, size, &starts, sets, &body));
+                pool.install(|| split_parents(slice, boxes, size, &starts, sets, &body));
             }
-            _ => body(0..boxes, slice, self.first()),
+            _ => body(boxes, slice, self.first()),
         }
     }
 
@@ -756,6 +761,8 @@ pub(crate) fn m2l_block<T: SimdScalar, K: HostKernel<T>>(
 ) {
     let (n, m) = (tables.n(), kernel.vectors());
     let end = first + locals.len() / (m * n);
+    // The sources' columns from box 0: the multipoles have a slot for every box.
+    debug_assert_eq!(call.input.first(), 0, "the multipoles are not windowed");
     let multipoles = call.input.as_slice();
     let columns = K::columns(scratch);
     for d in 0..call.view.ngroups() {

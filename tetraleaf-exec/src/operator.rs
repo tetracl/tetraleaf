@@ -101,7 +101,8 @@
 //!
 //! Each level call runs target by target through the plan's target-centric view: box t
 //! of the level for P2M, M2M, M2L, P2L and L2L (row t lines up with chunk t of the
-//! output level), row r, local leaf `leaves.start + r`, for L2P, M2P and P2P. Each
+//! output level, `chunk(t)`: for the locals the chunk of box t in the level's local window,
+//! Helmholtz CH8.1d), row r, local leaf `leaves.start + r`, for L2P, M2P and P2P. Each
 //! target's contributions are added in the order of its row, as
 //! the plan's accumulation rule requires (`tetraleaf_plan::operator`): children by octant
 //! (M2M), sources by offset index (M2L), leaves by leaf index (P2L, P2P), boxes by box
@@ -1654,12 +1655,15 @@ impl<T: SimdScalar + Equivalence + Default> FmmOperator for LaplaceOperator<T> {
             // of every box of the level, then merge and shift per parent.
             let (n, m) = ((kernels.p + 1).pow(2), kernels.vectors);
             let box_waves = 2 * tables.wave_len();
+            // The waves of every box from box 0: the multipoles have a slot for every box.
+            debug_assert_eq!(multipoles.first(), 0, "the multipoles are not windowed");
             let boxes = multipoles.as_slice().len() / (m * n);
             if self.waves.len() < boxes * box_waves {
                 self.waves.resize(boxes * box_waves, T::zero());
             }
             let mut locals = locals;
-            let size = locals.size();
+            // The window of the level's locals (Helmholtz CH8.1d): chunk k is box first + k.
+            let (size, window) = (locals.size(), locals.boxes());
             let locals = locals.as_mut_slice();
             let starts = |t: usize| {
                 t == 0
@@ -1680,7 +1684,7 @@ impl<T: SimdScalar + Equivalence + Default> FmmOperator for LaplaceOperator<T> {
                     let computed = |t: usize| !pairs.row(t).0.is_empty();
                     threads > 1
                         && PLANE_CHILD_SHARE
-                            * driver::parent_pieces(0..locals.len() / size, &starts, &computed)
+                            * driver::parent_pieces(window.clone(), &starts, &computed)
                             <= threads
                 }
             };
@@ -1694,14 +1698,16 @@ impl<T: SimdScalar + Equivalence + Default> FmmOperator for LaplaceOperator<T> {
                     let waves = &self.waves[..boxes * box_waves];
                     if by_child {
                         self.by_child += 1;
-                        let level_boxes = locals.len() / size;
-                        self.execution.chunks(locals, size, |t, local, scratch| {
-                            let at = (t, level_boxes);
+                        self.execution.chunks(locals, size, |k, local, scratch| {
+                            let at = (window.start + k, window.end);
                             kernels.plane_child(&call, (frame, v, waves), at, local, scratch);
                         });
                     } else {
-                        self.execution
-                            .parents(locals, size, starts, |range, chunks, scratch| {
+                        self.execution.parents(
+                            locals,
+                            (size, window.start),
+                            starts,
+                            |range, chunks, scratch| {
                                 kernels.plane_parents(
                                     &call,
                                     (frame, v, waves),
@@ -1709,7 +1715,8 @@ impl<T: SimdScalar + Equivalence + Default> FmmOperator for LaplaceOperator<T> {
                                     chunks,
                                     scratch,
                                 );
-                            });
+                            },
+                        );
                     }
                 }
             }
