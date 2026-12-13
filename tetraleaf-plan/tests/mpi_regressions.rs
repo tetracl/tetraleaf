@@ -17,10 +17,10 @@ use tetraleaf_octree::{
 };
 use tetraleaf_plan::{
     empty::EmptyBoxes,
-    evaluator::Evaluator,
+    evaluator::{Evaluator, ExchangeOptions},
     exchange::{
-        self, MultipoleExchange, MultipoleRouting, ReductionExchange, SourceExchange,
-        TOP_MAX_BOXES, TOP_READER_FRACTION, TopExchange,
+        self, ExchangeError, MultipoleExchange, MultipoleRouting, ReductionExchange,
+        SourceExchange, TOP_MAX_BOXES, TOP_READER_FRACTION, TopCap, TopExchange,
     },
     index::BoxIndex,
     interaction_manager::V_LIST_DIRECTIONS,
@@ -38,16 +38,22 @@ use tetraleaf_plan::{
 /// The forwarding tree at its narrowest (Phase 5S T8s): a fan-out of 2, so that boxes with
 /// three readers or more are forwarded at 4–8 ranks, and made-up nodes of two ranks each,
 /// so that the node split runs. With this rank's node.
-fn narrow_tree<C: Communicator>(comm: &C) -> (MultipoleRouting, usize) {
-    (
-        MultipoleRouting::Tree { fan_out: 2 },
-        comm.rank() as usize / 2,
-    )
+fn narrow_tree<C: Communicator>(comm: &C) -> ExchangeOptions {
+    ExchangeOptions {
+        routing: MultipoleRouting::Tree { fan_out: 2 },
+        node: comm.rank() as usize / 2,
+        top_cap: TopCap::default(),
+    }
 }
 
 /// The default routing with this rank as its own node, as `Evaluator::new` builds it.
-fn default_routing<C: Communicator>(comm: &C) -> (MultipoleRouting, usize) {
-    (MultipoleRouting::default(), comm.rank() as usize)
+fn default_routing<C: Communicator>(comm: &C) -> ExchangeOptions {
+    ExchangeOptions::default_for(comm.rank() as usize)
+}
+
+/// `options` with the replicated top's cap `top_cap` (Helmholtz CH8.1b).
+fn capped(options: ExchangeOptions, top_cap: TopCap) -> ExchangeOptions {
+    ExchangeOptions { top_cap, ..options }
 }
 
 /// Check what the multipole exchange of `level` reports about its traffic: the values
@@ -1035,13 +1041,51 @@ fn top_needs<C: CommunicatorCollectives>(
     needs
 }
 
-/// Check the replicated top (Phase 5S T5; docs/design/scale-out.md §4.3): R is the same on
-/// every rank; with every rank's readers counted by brute force (each rank's
-/// [`top_needs`], gathered), it holds exactly the top-tree keys with at least
-/// max(2, ⌈P/16⌉) readers (the tests stay far below the cap), in rank order, each rank's
-/// keys its own by (level, key); the gather sends this rank's keys, writes exactly the
-/// keys of R this rank holds but neither computes nor receives through the reduction, and
-/// delivers every owner's values to every rank. Returns the exchange and its size (keys, values). Collective.
+/// The threshold and the keys of R under `cap` (`TopExchange::with_cap`), from every
+/// rank's readers counted by brute force (`readers`, ascending, a key once per reader), with
+/// `sizes[l]` values of `u64` per box of level l: the candidates from max(2, ⌈P/16⌉), the
+/// power-of-two ladder without a byte cap and every integer with one, and the first at
+/// which R holds at most `cap.boxes` boxes and `cap.bytes` bytes.
+fn expected_top(readers: &[u64], nranks: usize, cap: TopCap, sizes: &[usize]) -> (usize, Vec<u64>) {
+    let counted: Vec<(u64, usize)> = readers
+        .chunk_by(|a, b| a == b)
+        .map(|group| (group[0], group.len()))
+        .collect();
+    let at = |threshold: usize| -> Vec<u64> {
+        counted
+            .iter()
+            .filter(|&&(_, count)| count >= threshold)
+            .map(|&(key, _)| key)
+            .collect()
+    };
+    let mut threshold = nranks.div_ceil(TOP_READER_FRACTION).max(2);
+    loop {
+        let keys = at(threshold);
+        let bytes: usize = keys
+            .iter()
+            .map(|&key| sizes[morton::level(key)] * size_of::<u64>())
+            .sum();
+        if threshold >= nranks
+            || (keys.len() <= cap.boxes && cap.bytes.is_none_or(|most| bytes <= most))
+        {
+            return (threshold, keys);
+        }
+        threshold = match cap.bytes {
+            None => (threshold + 1).next_power_of_two(),
+            Some(_) => threshold + 1,
+        };
+    }
+}
+
+/// Check the replicated top (Phase 5S T5; docs/design/scale-out.md §4.3) under `cap`
+/// (Helmholtz CH8.1b): R is the same on every rank; with every rank's readers counted by
+/// brute force (each rank's [`top_needs`], gathered), it holds exactly the top-tree keys
+/// of [`expected_top`] (under the default cap, those with at least max(2, ⌈P/16⌉)
+/// readers: the tests stay far below R_max), in rank order, each rank's keys its own by
+/// (level, key); its gathered buffer within the cap's bytes; the gather sends this rank's
+/// keys, writes exactly the keys of R this rank holds but neither computes nor receives
+/// through the reduction, and delivers every owner's values to every rank. Returns the
+/// exchange and its size (keys, values). Collective.
 fn check_top<C: CommunicatorCollectives>(
     name: &str,
     octree: &Octree<'_, C>,
@@ -1049,15 +1093,22 @@ fn check_top<C: CommunicatorCollectives>(
     oracle: &OracleLists,
     plan: &Plan,
     sizes: &[usize],
-    reduction: &ReductionExchange<u64>,
+    (reduction, cap): (&ReductionExchange<u64>, TopCap),
 ) -> (TopExchange<u64>, Traffic) {
     let comm = octree.comm();
     let map = octree.partition_map();
     let nranks = comm.size() as usize;
     let rank = comm.rank() as usize;
     let index = plan.index();
-    let mut top = TopExchange::<u64>::new(plan, comm, sizes, reduction)
+    let mut top = TopExchange::<u64>::with_cap(plan, comm, sizes, reduction, cap)
         .unwrap_or_else(|error| panic!("{name}: replicated top: {error}"));
+    assert_eq!(top.cap(), cap, "{name}: the cap");
+    if let Some(most) = cap.bytes {
+        assert!(
+            size_of_val(top.gathered()) <= most,
+            "{name}: the gathered buffer exceeds the cap"
+        );
+    }
 
     let (shortest, longest) = extremes(comm, top.keys().len());
     let hash = top.keys().iter().fold(OFFSET_BASIS, |hash, &key| {
@@ -1073,14 +1124,14 @@ fn check_top<C: CommunicatorCollectives>(
 
     let mut readers = gather_to_all(&top_needs(octree, held, oracle, plan, reduction), comm);
     readers.sort_unstable();
-    let threshold = nranks.div_ceil(TOP_READER_FRACTION).max(2);
-    let mut expected = Vec::new();
-    for group in readers.chunk_by(|a, b| a == b) {
-        if group.len() >= threshold {
-            expected.push(group[0]);
-        }
+    let (threshold, expected) = expected_top(&readers, nranks, cap, sizes);
+    if cap == TopCap::default() {
+        assert!(
+            threshold == nranks.div_ceil(TOP_READER_FRACTION).max(2)
+                && expected.len() <= TOP_MAX_BOXES,
+            "{name}: the cap binds"
+        );
     }
-    assert!(expected.len() <= TOP_MAX_BOXES, "{name}: the cap binds");
     assert_eq!(top.threshold(), threshold, "{name}: threshold");
     let mut keys = top.keys().to_vec();
     keys.sort_unstable();
@@ -1130,6 +1181,59 @@ fn check_top<C: CommunicatorCollectives>(
         values: top.gathered().len(),
     };
     (top, size)
+}
+
+/// Check the replicated top under byte caps (Helmholtz CH8.1b) against `uncapped`, the
+/// top of the default cap: [`check_top`] and [`check_multipole_exchange`] (every multipole
+/// a list reads received exactly once over the reduction, R and the exchange) under a cap
+/// of 0 bytes (R empty), half the uncapped buffer's bytes and its whole bytes (R the
+/// uncapped one, whose threshold the tests keep at the minimum); and ranks passing
+/// different caps fail on every rank. Returns the boxes the half cap leaves out of R.
+/// Collective.
+fn check_top_caps<C: CommunicatorCollectives>(
+    name: &str,
+    octree: &Octree<'_, C>,
+    (held, oracle): (&HashMap<u64, KeyType>, &OracleLists),
+    plan: &Plan,
+    sizes: &[usize],
+    (reduction, uncapped): (&ReductionExchange<u64>, &TopExchange<u64>),
+) -> usize {
+    let comm = octree.comm();
+    let bytes = size_of_val(uncapped.gathered());
+    let mut left_out = 0;
+    for (label, most) in [("0 bytes", 0), ("half", bytes / 2), ("whole", bytes)] {
+        let name = &format!("{name}, top cap {label}");
+        let cap = TopCap {
+            bytes: Some(most),
+            ..TopCap::default()
+        };
+        let (top, _) = check_top(name, octree, held, oracle, plan, sizes, (reduction, cap));
+        match label {
+            "0 bytes" => assert!(top.keys().is_empty(), "{name}: R not empty"),
+            "whole" => assert_eq!(top.keys(), uncapped.keys(), "{name}: R"),
+            _ => left_out = uncapped.keys().len() - top.keys().len(),
+        }
+        check_multipole_exchange(name, octree, held, oracle, plan, sizes, (reduction, &top));
+    }
+    // Different caps on different ranks, also a byte cap against none: an error on every rank,
+    // before any exchange.
+    for bytes in [
+        Some(comm.rank() as usize),
+        (comm.rank() == 0).then_some(usize::MAX),
+    ] {
+        let cap = TopCap {
+            bytes,
+            ..TopCap::default()
+        };
+        let result = TopExchange::<u64>::with_cap(plan, comm, sizes, reduction, cap);
+        if comm.size() > 1 {
+            assert!(
+                matches!(result, Err(ExchangeError::SizesDisagree)),
+                "{name}: different caps {bytes:?} accepted"
+            );
+        }
+    }
+    left_out
 }
 
 /// Forward the multipoles of every box this rank computes with `sizes[l]` values on
@@ -1202,6 +1306,7 @@ fn check_multipole_exchange<C: CommunicatorCollectives>(
         ("narrow tree", narrow_tree(comm)),
     ] {
         let name = &format!("{name}, {label}");
+        let routing = (routing.routing, routing.node);
         let mut tree = build(routing);
         let mut blocking = seeded_multipoles(octree, all_keys, plan, sizes);
         tree.forward_all(&mut blocking);
@@ -1517,20 +1622,15 @@ fn check_repeated_evaluation<C: CommunicatorCollectives>(name: &str, comm: &C, p
 
     // Every routing of the multipole exchange gives the stores of the default bit for bit
     // (Phase 5S T8s), blocking and overlapped.
-    for (label, (routing, node)) in [
-        ("direct", (MultipoleRouting::Direct, 0)),
-        ("narrow tree", narrow_tree(comm)),
-    ] {
-        let mut other = Evaluator::with_routing(
-            plan,
-            comm,
-            PerPair(Mixer),
-            &sources,
-            &targets,
-            routing,
-            node,
-        )
-        .unwrap_or_else(|error| panic!("{name}, {label}: evaluator: {error}"));
+    let direct = ExchangeOptions {
+        routing: MultipoleRouting::Direct,
+        node: 0,
+        top_cap: TopCap::default(),
+    };
+    for (label, options) in [("direct", direct), ("narrow tree", narrow_tree(comm))] {
+        let mut other =
+            Evaluator::with_options(plan, comm, PerPair(Mixer), &sources, &targets, options)
+                .unwrap_or_else(|error| panic!("{name}, {label}: evaluator: {error}"));
         fill_by_key(plan, other.local_sources_mut(), 0);
         fill_by_key(plan, other.local_target_inputs_mut(), 1);
         other.evaluate();
@@ -1550,7 +1650,11 @@ fn check_repeated_evaluation<C: CommunicatorCollectives>(name: &str, comm: &C, p
 /// as [`check_repeated_evaluation`]), and per level the boxes whose multipoles the
 /// evaluation received: through the reduction, the replicated top and the multipole
 /// exchange. Collective.
-fn mixed<C: CommunicatorCollectives>(plan: &Plan, comm: &C) -> (Stores, Vec<Vec<u32>>) {
+fn mixed<C: CommunicatorCollectives>(
+    plan: &Plan,
+    comm: &C,
+    top_cap: TopCap,
+) -> (Stores, Vec<Vec<u32>>) {
     let leaves = plan.index().leaves();
     let sources: Vec<usize> = (0..leaves.nlocal())
         .map(|j| hashed_count(leaves.key(j)))
@@ -1558,8 +1662,15 @@ fn mixed<C: CommunicatorCollectives>(plan: &Plan, comm: &C) -> (Stores, Vec<Vec<
     let targets: Vec<usize> = (0..leaves.nlocal())
         .map(|j| hashed_target_count(leaves.key(j)))
         .collect();
-    let mut evaluator = Evaluator::new(plan, comm, PerPair(Mixer), &sources, &targets)
-        .unwrap_or_else(|error| panic!("evaluator: {error}"));
+    let options = capped(ExchangeOptions::default_for(comm.rank() as usize), top_cap);
+    let mut evaluator =
+        Evaluator::with_options(plan, comm, PerPair(Mixer), &sources, &targets, options)
+            .unwrap_or_else(|error| panic!("evaluator: {error}"));
+    assert_eq!(
+        evaluator.top_exchange().cap(),
+        top_cap,
+        "the evaluator's cap"
+    );
     fill_by_key(plan, evaluator.local_sources_mut(), 0);
     fill_by_key(plan, evaluator.local_target_inputs_mut(), 1);
     evaluator.evaluate();
@@ -1581,6 +1692,18 @@ fn mixed<C: CommunicatorCollectives>(plan: &Plan, comm: &C) -> (Stores, Vec<Vec<
     (stores(&evaluator), received)
 }
 
+/// The bytes of the uncapped replicated top's gathered buffer of the [`Mixer`] evaluator on
+/// `plan` (Helmholtz CH8.1b), the same on every rank. Collective.
+fn mixer_top_bytes<C: CommunicatorCollectives>(plan: &Plan, comm: &C) -> usize {
+    let leaves = plan.index().leaves();
+    let counts: Vec<usize> = (0..leaves.nlocal())
+        .map(|j| hashed_count(leaves.key(j)))
+        .collect();
+    let evaluator = Evaluator::new(plan, comm, PerPair(Mixer), &counts, &counts)
+        .unwrap_or_else(|error| panic!("evaluator: {error}"));
+    size_of_val(evaluator.top_exchange().gathered())
+}
+
 /// Evaluate the order-sensitive [`Mixer`] on `plan` and on the plan of the one-rank tree
 /// over every rank's `fine_keys` (built on `self_comm`), with the same counts and data
 /// by key, and check by key (Phase 5S T5; docs/design/scale-out.md §9.1): every multipole
@@ -1596,6 +1719,7 @@ fn check_against_one_rank<C: CommunicatorCollectives>(
     fine_keys: &[u64],
     options: OctreeOptions,
     rule: Option<(ScenarioRule, ScenarioPoints<'_>)>,
+    top_cap: TopCap,
 ) -> usize {
     let comm = octree.comm();
     let rank = comm.rank();
@@ -1640,8 +1764,9 @@ fn check_against_one_rank<C: CommunicatorCollectives>(
         }
     };
 
-    let ((outputs, multipoles, locals, _), received) = mixed(plan, comm);
-    let ((one_outputs, one_multipoles, one_locals, _), _) = mixed(&one, &single_comm);
+    let ((outputs, multipoles, locals, _), received) = mixed(plan, comm, top_cap);
+    let ((one_outputs, one_multipoles, one_locals, _), _) =
+        mixed(&one, &single_comm, TopCap::default());
     let index = plan.index();
     let one_index = one.index();
     // The defects of this rank (the first few named), agreed on every rank below, so that
@@ -2193,15 +2318,20 @@ fn expected_events<C: CommunicatorCollectives>(
     comm: &C,
     plan: &Plan,
     counts: &[usize],
-    (routing, node): (MultipoleRouting, usize),
+    options: ExchangeOptions,
 ) -> Vec<EventLists> {
+    let ExchangeOptions {
+        routing,
+        node,
+        top_cap,
+    } = options;
     let nlevels = plan.nlevels();
     let sizes = vec![1; nlevels];
     let sources = SourceExchange::<u32>::new(plan, comm, counts, 1)
         .unwrap_or_else(|error| panic!("{name}: source exchange: {error}"));
     let reduction = ReductionExchange::<u32>::new(plan, comm, &sizes)
         .unwrap_or_else(|error| panic!("{name}: reduction: {error}"));
-    let top = TopExchange::<u32>::new(plan, comm, &sizes, &reduction)
+    let top = TopExchange::<u32>::with_cap(plan, comm, &sizes, &reduction, top_cap)
         .unwrap_or_else(|error| panic!("{name}: replicated top: {error}"));
     let multipoles =
         MultipoleExchange::<u32>::new(plan, comm, &sizes, &reduction, &top, routing, node)
@@ -2273,7 +2403,7 @@ fn check_batches<C: CommunicatorCollectives>(
     (oracle, empty): (&OracleLists, Option<&EmptyOracle>),
     plan: &Plan,
     overlapped: bool,
-    routing: (MultipoleRouting, usize),
+    options: ExchangeOptions,
 ) {
     let (name, expected_calls): (&str, ExpectedCalls) = if overlapped {
         (&format!("{name}, overlapped"), expected_overlapped_calls)
@@ -2285,7 +2415,7 @@ fn check_batches<C: CommunicatorCollectives>(
         .map(|j| hashed_count(plan.index().leaf_key(j)))
         .collect();
     let comm = octree.comm();
-    let expected_events = expected_events(name, comm, plan, &counts, routing);
+    let expected_events = expected_events(name, comm, plan, &counts, options);
     let recorder = Recorder {
         plan,
         calls: Vec::new(),
@@ -2293,9 +2423,8 @@ fn check_batches<C: CommunicatorCollectives>(
         events: Vec::new(),
         shape_errors: Vec::new(),
     };
-    let mut evaluator =
-        Evaluator::with_routing(plan, comm, recorder, &counts, &counts, routing.0, routing.1)
-            .unwrap_or_else(|error| panic!("{name}: evaluator: {error}"));
+    let mut evaluator = Evaluator::with_options(plan, comm, recorder, &counts, &counts, options)
+        .unwrap_or_else(|error| panic!("{name}: evaluator: {error}"));
     if overlapped {
         evaluator.evaluate_overlapped();
     } else {
@@ -2599,7 +2728,7 @@ fn check_near_rule<C: CommunicatorCollectives>(
         &rule_oracle,
         &rule_plan,
         &sizes,
-        &reduction,
+        (&reduction, TopCap::default()),
     );
     check_multipole_exchange(
         rule_name,
@@ -2625,6 +2754,7 @@ fn check_near_rule<C: CommunicatorCollectives>(
         fine_keys,
         options,
         Some((ScenarioRule::Near, points)),
+        TopCap::default(),
     );
 
     // Without the rule nothing changes: a rule that converts nothing gives `Plan::new`'s
@@ -2745,7 +2875,7 @@ fn check_near_v_rule<C: CommunicatorCollectives>(
         &rule_oracle,
         &rule_plan,
         &sizes,
-        &reduction,
+        (&reduction, TopCap::default()),
     );
     check_multipole_exchange(
         rule_name,
@@ -2778,6 +2908,7 @@ fn check_near_v_rule<C: CommunicatorCollectives>(
         fine_keys,
         options,
         Some((ScenarioRule::NearV, points)),
+        TopCap::default(),
     );
 
     // A V predicate that converts nothing gives the rule's plan without V pairs, and with
@@ -3083,7 +3214,7 @@ fn check_empty_boxes<C: CommunicatorCollectives>(
         &rule_oracle,
         &rule_plan,
         &sizes,
-        &reduction,
+        (&reduction, TopCap::default()),
     );
     check_multipole_exchange(
         rule_name,
@@ -3119,6 +3250,7 @@ fn check_empty_boxes<C: CommunicatorCollectives>(
         fine_keys,
         options,
         Some((ScenarioRule::EmptyBoxes, points)),
+        TopCap::default(),
     );
 
     // Counts without a zero leave nothing out: the plan of `Plan::new`.
@@ -3653,6 +3785,7 @@ fn distributed_tree_regressions() {
     // The chunks the narrow forwarding tree forwarded over every scenario, summed over the
     // ranks (Phase 5S T8s).
     let mut tree_forwarded = 0usize;
+    let mut top_left_out = 0usize;
     // The near rule's W and X pairs kept and converted, and the converted ghost leaves,
     // over every scenario, summed over the ranks (Phase 6 T12).
     let mut near_totals = [0usize; 5];
@@ -3760,7 +3893,23 @@ fn distributed_tree_regressions() {
             .collect();
         let (reduction, reduced) = check_reduction(name, &octree, &held, &plan, &sizes, None);
         let reduced = reduced.total(&comm);
-        let (top, top_size) = check_top(name, &octree, &held, &oracle, &plan, &sizes, &reduction);
+        let (top, top_size) = check_top(
+            name,
+            &octree,
+            &held,
+            &oracle,
+            &plan,
+            &sizes,
+            (&reduction, TopCap::default()),
+        );
+        top_left_out += check_top_caps(
+            name,
+            &octree,
+            (&held, &oracle),
+            &plan,
+            &sizes,
+            (&reduction, &top),
+        );
         let (multipoles, forwarded) = check_multipole_exchange(
             name,
             &octree,
@@ -3807,7 +3956,42 @@ fn distributed_tree_regressions() {
         // The evaluator: determinism with variable counts, the bits of one rank, and the
         // batches it issues.
         check_repeated_evaluation(name, &comm, &plan);
-        check_against_one_rank(name, &octree, &plan, &fine_keys, options, None);
+        check_against_one_rank(
+            name,
+            &octree,
+            &plan,
+            &fine_keys,
+            options,
+            None,
+            TopCap::default(),
+        );
+        // Under a cap of half R's boxes (Helmholtz CH8.1b; with a byte cap no smaller than
+        // any buffer, the largest one agreed, so that the integer thresholds apply whatever
+        // the operator's sizes):
+        // the one-rank bits and the batches and events of a top the exchange completes.
+        let half = TopCap {
+            boxes: top.keys().len() / 2,
+            bytes: Some(i64::MAX as usize),
+        };
+        let half_name = &format!("{name}, half top");
+        check_against_one_rank(half_name, &octree, &plan, &fine_keys, options, None, half);
+        // Under half the bytes of the evaluator's own uncapped buffer: a byte cap that binds.
+        let bytes = TopCap {
+            bytes: Some(mixer_top_bytes(&plan, &comm) / 2),
+            ..TopCap::default()
+        };
+        let bytes_name = &format!("{name}, half the top's bytes");
+        check_against_one_rank(bytes_name, &octree, &plan, &fine_keys, options, None, bytes);
+        for overlapped in [false, true] {
+            check_batches(
+                half_name,
+                &octree,
+                (&oracle, None),
+                &plan,
+                overlapped,
+                capped(default_routing(&comm), half),
+            );
+        }
         check_batches(
             name,
             &octree,
@@ -3895,6 +4079,17 @@ fn distributed_tree_regressions() {
             "narrow forwarding tree on {} ranks: {tree_forwarded} chunks forwarded",
             comm.size()
         );
+    }
+    // The byte cap (Helmholtz CH8.1b): from 4 ranks R holds boxes in some scenario, and half
+    // its bytes leave some of them out.
+    if rank == 0 {
+        println!(
+            "replicated top on {} ranks: {top_left_out} boxes left out under half the bytes",
+            comm.size()
+        );
+    }
+    if (4..=8).contains(&comm.size()) {
+        assert!(top_left_out > 0, "the half byte cap left no box out of R");
     }
     // From 4 ranks some box of the scenarios has three readers or more; at many ranks the
     // scenarios' few points per rank may leave none below R.
@@ -3997,7 +4192,15 @@ fn distributed_tree_regressions() {
         let octree = Octree::new(&fine_keys, options, &comm);
         let plan =
             Plan::new(&octree).unwrap_or_else(|error| panic!("rank {rank}: {name}: {error}"));
-        let formed = check_against_one_rank(name, &octree, &plan, &fine_keys, options, None);
+        let formed = check_against_one_rank(
+            name,
+            &octree,
+            &plan,
+            &fine_keys,
+            options,
+            None,
+            TopCap::default(),
+        );
         let mut total = 0usize;
         comm.all_reduce_into(&formed, &mut total, SystemOperation::sum());
         let mut deepest = 0usize;

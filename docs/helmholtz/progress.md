@@ -7985,3 +7985,37 @@ request, using this template:
 - Laplace: no library code touched (only the `device_leaf.rs` test layout selection; every error bound
   and assertion unchanged).
 - Follow-ups: none.
+
+## 2026-12-12: CH8.1b The byte cap
+- Done: `tetraleaf-plan`: `TopCap { boxes, bytes }`, `TopExchange::with_cap` (without a byte cap today's ladder, bit for
+  bit; with one every integer threshold from max(2, ⌈P/16⌉), the first whose R fits the boxes and the gathered buffer's
+  bytes; the cap agreed with the sizes), `ExchangeOptions` and `Evaluator::with_options` (`new` and `with_routing` the
+  default cap: Laplace unchanged). `tetraleaf-exec`: `TopBytes`, default `PerNode(TOP_NODE_BYTES)` = 1 GiB over
+  `ranks_per_node`; `HelmholtzFmmBuilder::top_bytes`, `HelmholtzFmm::top_cap`, `top_threshold`. The harness:
+  `Case::top_bytes`, `--top-bytes`, `Row::top`, `RankMemory::messages`, the cap, buffer, threshold and exchange columns.
+  `tools/helmholtz/ch8-1b-runs.sh`, `ch8-1b-tables.py`. Record `docs/helmholtz/tasks/CH8.1b.md`; report
+  `tetraleaf-validate/results/helmholtz-ch8-1b.md`.
+- Tests: `mpi_regressions`' `check_top` under a cap (brute force with both ladders, `expected_top`), `check_top_caps`
+  (0, half and the whole buffer's bytes; the multipole exchange completes every read; different caps, also a byte cap
+  against none, refused on every rank), the one-rank bits under half R's boxes and half the evaluator's bytes, the batches
+  and events under half R's boxes; `check_top_cap` (`helmholtz_fmm`: `Unbounded`, the default, half, 0 bytes; the
+  one-rank bits; the buffer within the cap); `tetraleaf-validate`'s `check_top` (the cap, threshold, buffer, checksums).
+- Checks: the M6: fmt; Clippy of the three crates all targets, `rustfft` (exec, validate); `cpu` check of exec, validate,
+  bench; docs `-D warnings`; `mpi_regressions` at 1, 2, 4, 6, 8 (and 1, 2, 4, 6 after the review); `helmholtz_fmm` at 1,
+  2, 4; `helmholtz_accuracy` (validate) at 1 and 2 (opt-level 1). Kathleen (the workspace checks, report §6): `check.sbatch
+  root strict` 690855, `mpi.sbatch` 1 2 4 8 690856 and 80 690857, all passed up to their time limits; the rest of the list
+  at 8 and 80: 690875 (opt-level 0, three over 900 s) and 690902 (opt-level 1) passed, but `helmholtz_m2l`'s
+  `check_table_store` at 8 and 80, which fails the same on `main` (690908; since CH8.0d's tables per node: CHA.18). Runs: Kathleen 690851 (2 × 40),
+  690850 (4 × 40). Self-review by a subagent: none blocking; two to fix taken (the cap's agreement, the harness check's
+  assertions), nits taken.
+- Findings: every checksum CH8.1a's under the cap and without at 80 and 160 ranks; the buffer per rank 24.1–25.4 MiB
+  within 25.6; the node's peak Pss falls 1.0–2.8 GB on every run, but at kD = 1000 only 0.27–0.29 of the 6.4–6.9 GiB of
+  buffers removed per node (the exchange receives 5.4× the values); R 1,185–3,595 boxes → 28–190, the exchange's values
+  ×2.4–15, messages ×1.6–7.
+- Decisions: the plan's questions 1–4 as recommended (the user, 2026-12-12); the PR's question 1, the user, 2026-12-12:
+  "Keep, measure in CH8.2 (Recommended)".
+- Laplace: `tetraleaf-plan` changed (`TopExchange::with_cap`, `Evaluator::with_options`), Laplace takes the default cap:
+  the same threshold ladder, R and gather; the build's `agree` carries three more values. No file of Laplace's paths in
+  `tetraleaf-exec`. Its outputs: the MPI list at 1–8 ranks (Kathleen) and 2, 4 (CI). No D9 (question 4).
+- Follow-ups: CH8.2's Also (the multipole exchange's buffers per node under the cap; the default kept or raised there);
+  CHA.18 (`helmholtz_m2l` above four ranks per node; `mpi.sbatch` at opt-level 1), before the gate run; CH8.1d next.
