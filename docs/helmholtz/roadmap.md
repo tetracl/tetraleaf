@@ -202,7 +202,7 @@ side; CH0.8b, CH0.5, H0.G, HR.G and H9 join the list; CHR.3 and CH8.1c are close
 22. The locust lane (2026-12-12): CH7.5f, CH0.5, CH7.2 (with the device operator's skeleton), CH7.3, CH7.1, CH7.4,
     CH7.5d, CH7.5e, CH7.6 and H7.G The device path (D10 signed off on 2026-12-12: the transform as a GEMM, CH0.5 a
     bounded measurement; CH7.5e, then CH7.5d, leave H7.G's *Needs* if not merged by the night of 2026-12-16)
-23. The Mac lane (2026-12-12): CH9.0a, CH0.8b, CH9.0b (CH9.0b1–b2; split on 2026-12-12), CH9.1a, CH9.1c and H9.G The dipoles, the census's final pass and
+23. The Mac lane (2026-12-12): CH9.0a, CH0.8b, CH9.0b (CH9.0b1–b2; split on 2026-12-12), CH9.1a (CH9.1a1–a2; split on 2026-12-13), CH9.1c and H9.G The dipoles, the census's final pass and
     the final comparison (CH9.1b is in the Kathleen lane; CH7.6 is its locust part)
 
 Off the list, in file order: CH4.6b (moved off at CH0.9 by D7, the user on #264, 2026-11-26: "Q1-3 as recommended"; it holds CHR.3's wrapper since 2026-12-12); CH4.0f (the user, 2026-11-12, on #211);
@@ -1442,6 +1442,20 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   direct sums for reuse (they do not depend on our code), and names the settings and the φ step it ran; a dry run on
   Kathleen and on locust gives the seconds per case. FMM3D's runs, the references and the one-rank rows may start once
   the dry run passes, before H8.G. *Needs:* CH4.5. *Machines:* Kathleen, locust.
+  Split on 2026-12-13 into CH9.1a1 and CH9.1a2 (its plan: the harness's features and the dry runs on two machines,
+  one PR too large); done when both are.
+- [ ] **CH9.1a1 The matrix, the harness and the dry run.** *Done when:* CH9.1a's *Done when* for every row the
+  harness runs today (`helmholtz_fmm3d`, the driver's charges and dipoles, FMM3D's timed builds): the matrix in
+  tiers (`tools/helmholtz/ch9-1-matrix.txt`), `tools/helmholtz/ch9-1-runs.sh` (a tier per launch, FMM3D's store and
+  the oracle's cache, the settings and φ step named), the dry run on Kathleen and locust, each row's time and the
+  12-hour cut per machine; the rows that need a feature marked CH9.1a2 with an estimated time. Plan
+  `docs/helmholtz/tasks/CH9.1a1.md`. *Needs:* CH4.5. *Machines:* Kathleen, locust.
+- [ ] **CH9.1a2 The harness's remaining rows.** *Done when:* the rows CH9.1a1 marks CH9.1a2 run in the harness:
+  several vectors (FMM3D's `hfmm3d_s_c_g_vec` in the driver, ours `--vectors`) and potentials only (`hfmm3d_s_c_p`,
+  ours without gradients) in `helmholtz_fmm3d` and the driver; ours per level and the memory per node in `compare`
+  (`--levels`, `--node-memory`); a regular volume grid workload (M26, M33; W1–W4 unchanged point for point); the
+  constant density in Laplace's T9 problems (B15); each with its dry-run seconds on Kathleen and locust and the
+  matrix's cut redone. *Needs:* CH9.1a1. *Machines:* Kathleen, locust.
 - [ ] **CH9.1b The Kathleen runs.** *Done when:* the tiers on one Kathleen node and our multi-node rows (H8, labelled
   apart), the node quiet for each run, the jobs and nodes named; the dipole rows once CH9.0b is merged, labelled as the reference P2P's until CH9.0c (CH9.0b1's question 1). *Needs:* CH9.1a,
   CH8.2 (H8's defaults final). *Machines:* Kathleen.
