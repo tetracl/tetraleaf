@@ -104,9 +104,39 @@ locust: the CUDA tests (correctness; they decide the built-ins' rule on CUDA). N
 - Risk: the CPU runtime's cost of f64 sin, cos and exp in the tests' budget (no default test over 30 s): the pair test
   takes about 10⁵ pairs there, the CUDA test more.
 
+## Results
+
+The pair terms (207,750 per layout and gradient setting: real and complex charges, Yukawa; every term with
+Re(k̂) r ≤ 2¹⁰ and Im(k̂) r ≤ 512), largest errors in u_T, potential / gradient:
+
+| backend (machine) | layouts | \|k̂\| r < 1 | per unit \|k̂\| r, \|k̂\| r ≥ 1 | worst over its bound |
+| --- | --- | --- | --- | --- |
+| CPU runtime (M6) | cube 8, plane 4 × 1 | 5.64 / 9.30 | 4.33 / 6.52 | 0.273 / 0.248 |
+| CUDA (locust's H100) | cube 64, cube 32, plane 2 × 32 | 5.64 / 9.30 | 5.16 / 6.52 | 0.273 / 0.248 |
+
+against the contract's 32 / 66 and 12 / 12: the host kernel's measured range (simd-p2p.md §4.12's table: 7.1 / 9.6 and
+6.9 / 7.2 in f64 on NEON). **The rule decides: CubeCL's `sin`, `cos` and `exp` are adopted** (within the contract on
+both backends over the whole domain); no polynomial port. The sums: within 1.5·10⁻¹⁵ (φ̂) and 3.8·10⁻¹⁵ (ĝ) of the
+term magnitudes on the CPU runtime, 1.9·10⁻¹⁵ and 4.9·10⁻¹⁵ on CUDA (bound 10⁻¹⁴). Every bit identity held on both.
+
+## Runs
+
+- The M6: `cargo test -p tetraleaf-kernels --features cpu --release` 92 passed, 3 ignored, 72.6 s (the Helmholtz tests
+  3 s, 4.8 s after the review added the potential-only runs).
+- locust: `cargo test -p tetraleaf-kernels --release --features cpu,cuda -- --include-ignored` 178 passed (0cd8f5bb;
+  again on the final commit, in the PR).
+
+## Self-review (subagent, 2026-12-13)
+
+Taken: the potential-only variants checked against the reference (blocking: only their bits were tested); the
+refusals of a foreign buffer and of stores of the wrong size; a minimum count of checked terms per path; an undamped
+case in the bit identities; Yukawa's `damped` flag fixed off (two identical variants); the Panics docs and the SAFETY
+comment's column bound; the CPU-layout refusal's output length. The docs' "adopted" now stands on both backends'
+results. Left: several vectors on one layout only (the layouts agree bit for bit elsewhere), one split point per row.
+
 ## Pending runs
 
-None yet.
+None.
 
 ## Open questions
 

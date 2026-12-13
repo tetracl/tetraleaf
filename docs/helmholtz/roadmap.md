@@ -1121,12 +1121,9 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   CUDA.
   *Needs:* CH3.4. *Machines:* locust. Split on 2026-12-13 into CH7.2b1 (the charges) and CH7.2b2 (the dipoles) by the
   size rule (about 1,600 lines with the dipole kernels; `docs/helmholtz/tasks/CH7.2b1.md`); CH7.2b is done when both are.
-- [ ] **CH7.2b1 The device P2P kernels for charges.** The charge half of CH7.2b: `tetraleaf_kernels::helmholtz_p2p`,
-  the complex path (real and complex charges, real and complex k, two output planes per vector) and Yukawa's real path
-  (one plane per real charge column), gradients, several vectors, the `Cube` and `Plane` layouts, f64 only. *Done
-  when:* CH7.2b's charge items: the pair terms within the host's contract over Re(k) r ≤ 2¹⁰ and Im(k) r ≤ 512, the
-  sums within 10⁻¹⁴ of `direct_sum` (or twice the reference's error), the order, vector and layout identities bit for
-  bit, the built-ins' rule decided, on the CPU runtime and CUDA. *Needs:* CH3.4. *Machines:* locust.
+- [x] **CH7.2b1 The device P2P kernels for charges.** Record `docs/helmholtz/tasks/CH7.2b1.md`. `tetraleaf_kernels::helmholtz_p2p`
+  (complex path and Yukawa's, `Cube`/`Plane`, f64): pair terms at most 0.27 of the host's contract on the CPU runtime and CUDA,
+  sums within 4.9·10⁻¹⁵; CubeCL's `sin`, `cos`, `exp` adopted by the rule ("CubeCL built-ins + rule (Recommended)").
 - [ ] **CH7.2b2 The device P2P kernels for dipoles.** The dipole half of CH7.2b on CH7.2b1's kernels (charges then
   moments per source leaf, as Laplace's T8d). *Done when:* CH7.2b's dipole items, the contract stated in its plan
   against `p2p_dipoles`. *Needs:* CH7.2b1. *Machines:* locust.
