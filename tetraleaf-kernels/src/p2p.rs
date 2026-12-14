@@ -1168,7 +1168,7 @@ fn frames_kernel<F: Float>(
 
 /// The checks every launch shares: owners, and the shape of the near view against the
 /// leaves and the offsets. Returns the number of rows.
-fn check_rows(
+pub(crate) fn check_rows(
     device: &Device,
     near: &IndexView,
     first_leaf: usize,
