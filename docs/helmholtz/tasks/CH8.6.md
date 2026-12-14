@@ -345,10 +345,10 @@ still price the rows (modelled over measured 0.92–1.07 under both); the per-ra
 (question 1).
 
 ## Pending runs (CH8.6b)
-- Kathleen 692074 (`mpi.sbatch 1 2 4 8`) and 692075 (`check.sbatch root strict`), on the tree at b548e56f (the library as
-  merged, the default still `Shared`).
-- Kathleen `mpi.sbatch 1 2 4 8` on the final tree (302b4426, `src/tbetcke_h-ch8-6b`), submitted after the default
-  changed.
+- Kathleen 692075 (`check.sbatch root strict`, node-c11a-072), on the tree at b548e56f (the default still `Shared`).
+
+Done: 692074 (`mpi.sbatch 1 2 4 8` at b548e56f, node-c11b-001, 2,530 s) and 692077 (`mpi.sbatch 1 2 4 8` on the final
+tree at 302b4426, `src/tbetcke_h-ch8-6b`, after the default changed, 2,637 s): every launch passed.
 
 ## Self-review (CH8.6b)
 By a subagent (the plan, the roadmap lines, §2, the branch): no blocking finding (the rule on the final plan only, the
