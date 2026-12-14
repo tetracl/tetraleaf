@@ -8319,7 +8319,9 @@ request, using this template:
 - Checks: the M6: fmt; Clippy of `tetraleaf-exec` without features and `cpu,metal`; `check --features cuda`; docs
   `-D warnings` with and without `cpu`; `helmholtz_device` (`cpu`, release) at 1, 2 and 4 ranks. locust: the `cuda`-
   and `cpu`-only executables at one rank (the compile logs), `cpu,cuda` at 1, 2 and 4 ranks, Clippy `cpu,cuda` and of
-  the workspace; WORKSPACE. Self-review by a subagent: nothing blocking; the layout check per source kind, the zero
+  the workspace, `cargo test --workspace` at opt-level 1 (1714 passed) and doctests; locust's `/data` then full (the
+  user: "Delete those 4 target/", the merged lane trees' build output), and on the final tree `cpu,cuda` at 1 and 2
+  ranks, docs and the MPI list at 2 and 4 (36 of 36). CI green (`helmholtz_device` 16.2 s). Self-review by a subagent: nothing blocking; the layout check per source kind, the zero
   errors, two docs taken; the plan's locust text corrected to the runs as executed (release, one backend per log).
 - Findings: device − host at most 5.6·10⁻¹⁶ (φ) and 4.2·10⁻¹⁶ (∇φ) on the CPU runtime, 5.7·10⁻¹⁶ and 4.2·10⁻¹⁶ on
   CUDA; the error ratios within 2·10⁻¹⁰ (the worst at kD = 100, ε = 10⁻⁶). First-run compile per P2P variant 0.038–0.084 s

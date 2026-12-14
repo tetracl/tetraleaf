@@ -144,7 +144,14 @@ Correctness only; the device − host differences and error ratios below are the
 - **locust** (GH200: the CPU runtime on Grace, CUDA on the H100; idle at the start, load 0.00, GPU 0 %): the
   `cuda`-only and `cpu`-only executables once each at one rank (12.6 s and 11.7 s), the `cpu,cuda` executable at 1,
   2 and 4 ranks (25.0, 22.5, 17.3 s), every check passing on both backends; Clippy of `tetraleaf-exec` with
-  `cpu,cuda` and of the workspace; WORKSPACE.
+  `cpu,cuda` and of the workspace; `cargo test --workspace` at CI's opt-level 1 (1714 passed, 0 failed, 114 ignored)
+  and the doctests (184 passed). `/data` then ran full (100 %, other users' and our merged trees' build output): the
+  MPI list's build and the docs failed for space (logs not written), not for the code. After the user's choice
+  ("Delete those 4 target/": the merged locust-lane trees' build directories, ~80 GB) on the final tree (the
+  self-review's fixes, recompiled): `helmholtz_device` with `cpu,cuda` at 1 and 2 ranks (24.3, 22.3 s), Clippy
+  `cpu,cuda`, docs `-D warnings`, and the MPI list at 2 and 4 ranks (36 of 36 launches passed).
+- **CI** (the PR's run): every job green, `run-tests-simd` skipped by the `changes` job; `helmholtz_device` at one rank
+  on the CPU runtime in `run-tests-kernels` 16.2 s.
 
 **The acceptance's numbers** (every case of the plan; relative L2 over every target; the errors per vector against the
 direct sum over every target):
