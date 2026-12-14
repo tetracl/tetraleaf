@@ -1,0 +1,147 @@
+# CH9.0c2a The FMM's dipole P2P on the SIMD kernels
+
+Started 2026-12-14 on `tbetcke/h-ch9-0c2`. Roadmap: "CH9.0c2 The FMM's dipole P2P on the kernels, its prices and
+times" (off the priority list; taken by name, the user on 2026-12-14: `/next-task CH9.0c2`). It is split here into two
+tasks (`next-task`, "Size": an operator path, its accuracy matrix, the times on two machines and a recalibration of
+two price tables are more than one PR):
+- **CH9.0c2a**, this task: the operator's dipole P2P on CH9.0c1's kernels, its accuracy against the reference P2P on
+  CH9.0b2's matrix, and its time on locust and Kathleen;
+- **CH9.0c2b**: the near rules' and the cost model's prices for dipoles per machine class, from CH9.0c2a's measured
+  ratios.
+
+Proposal: no §10 row. Constraints of §2: 2 (determinism: threads and ranks bit for bit) and 9 (the machine classes).
+CONVENTIONS §3.15 ("Dipole sources", "Level units").
+
+## Goal
+
+The Helmholtz FMM's dipole P2P runs `P2pKernel::evaluate_helmholtz_dipoles` and `evaluate_yukawa_dipoles` (CH9.0c1)
+under every `P2pChoice` but `Reference`, which keeps the reference's per-target `p2p_dipoles`. The FMM's dipole errors
+stay those of the reference P2P, and the P2P is faster.
+
+## Acceptance (the roadmap's *Done when*, this task's part)
+
+- The Helmholtz operator's dipole P2P runs on CH9.0c1's kernels under every `P2pChoice` but `Reference`, which keeps
+  the reference.
+- The FMM's dipole errors are within 1.01× the reference P2P's, on CH9.0b2's matrix (below), on each machine class.
+- Threads and ranks give the same bits.
+- The dipole P2P's time is measured against the reference's on locust and Kathleen: per pair, and the FMM's P2P kind.
+- CH9.0c2b: the near rules' and the cost model's prices.
+
+## How the pass is read (before the runs)
+
+- **The settings.** `helmholtz_fmm3d compare --settings defaults` (`Case::defaults`, every builder setting the
+  library's: now the kernels) against the same launch with `--p2p reference` (the reference dipole P2P, CH9.0b2's
+  path), on the same case and tree.
+- **The measure.** The samples' relative ℓ2 errors of φ and of ∇φ against `direct_sum_dipoles` (§9.1, CH9.0b2's
+  measure), at ε 10⁻³, 10⁻⁶ and 10⁻⁸.
+- **The pass.** Every row, both errors: e_kernel ≤ 1.01 e_reference + 10⁻¹⁵. The floor covers rows whose error is near
+  f64's resolution of the oracle; none is expected, and the report names any row where the floor decides.
+- **The case set** (CH9.0b2's stages `w1`, `w1-normal`, `w3`; `tools/helmholtz/ch9-0b2-runs.sh`):
+  - NEON on the M6: `w1` to kD 100 (`MAX_W1_KD=100`), `w1-normal` to kD 100, `w3`. Accuracy only.
+  - AVX-512 on Kathleen: `w1` and `w1-normal` at kD 300 and 500 and their complex kD (the rows the M6 cannot hold).
+  - AVX2 on Kathleen (`--p2p avx2` against `--p2p reference`): the six cases with the largest error over ε in CH9.0b2,
+    on both classes.
+- **The scope widens** (`next-task` rule 1): CH9.0b2's matrix ran the reference P2P everywhere, so no case was left
+  out for the kernels; this task reruns its cases as above. Its FMM3D stage compares FMM3D's errors, not ours, and is
+  not rerun.
+
+## Read first
+
+- CH9.0c1's record and `tetraleaf-simd`'s `evaluate_helmholtz_dipoles`, `evaluate_yukawa_dipoles`, `HelmholtzMoments`.
+- `tetraleaf-exec/src/helmholtz/operator.rs`:
+  - "Dipoles", "P2P kernel";
+  - `p2p`, `p2p_charges`, `p2p_yukawa`, `moments_of`, `moment_column`, `each_target`, `Scratch`.
+- `tetraleaf-exec/src/helmholtz/densities.rs`, "Dipoles" (`moment_index`: the 3c values of a point together, the
+  kernel's order).
+- `tetraleaf-exec/tests/helmholtz_common/{checks.rs (check_kernels), dipoles.rs (check_dipoles)}`.
+- CH9.0b2's record and `tools/helmholtz/ch9-0b2-runs.sh`, `ch9-0b2-tables.py`; `common.compare_rows`.
+- `tetraleaf-validate/examples/helmholtz_leaf.rs` (an MPI-free per-point timing that checks before it times).
+
+## Changes
+
+- **`tetraleaf-exec`**, `helmholtz/operator.rs` only, Helmholtz's paths:
+  - complex path: with a kernel, the dipoles' P2P is one `evaluate_helmholtz_dipoles` call over all the leaf's
+    targets into the output chunk's two planes of the one vector, as `p2p_charges` does. The moments are the source
+    chunk's slice where s = t (scale 1), else times r̂(s|t) (exact) into scratch.
+  - Yukawa path: per real column, `evaluate_yukawa_dipoles` on `moment_column`'s triples.
+  - Under `P2pChoice::Reference` the reference runs as now.
+  - The module docs ("Dipoles", "P2P kernel") and the crate `CLAUDE.md` line say so.
+  - The near rules and the cost model keep the charges' prices (CH9.0c2b).
+- **`tetraleaf-validate`**:
+  - a new MPI-free example `helmholtz_dipole_p2p`: the per-pair time of the dipole kernels against the reference's
+    per-target `p2p_dipoles`, the charges' kernel and Laplace's dipole kernel, on the W1 cells of `p2p_kernels`, one
+    thread. Every kernel is checked against `direct_sum_dipoles` first.
+- **`tools/helmholtz/`**:
+  - `ch9-0b2-runs.sh` gains `ARGS` (default empty), appended to every launch, so that `ARGS='--p2p reference'` reruns a
+    stage on the reference;
+  - `ch9-0c2a-runs.sh` holds the stages: `accuracy` (the two settings through `ch9-0b2-runs.sh`), `pairs` (the
+    example), `fmm` (the timed FMM pairs);
+  - `ch9-0c2a-tables.py` on `common.py`: the ratio table, the pass and the times.
+- The report is `tetraleaf-validate/results/helmholtz-ch9-0c2a.md`.
+
+No convention, dependency, Laplace path or default other than `P2pChoice::Auto`'s reach changes.
+
+## Tests that prove it
+
+In the Helmholtz FMM's MPI executables (`helmholtz_fmm.rs`, which runs `helmholtz_common/dipoles.rs`), every rank count
+of the MPI script:
+
+1. **`check_dipole_kernels`** (new, `helmholtz_common/dipoles.rs`): for each dipole source type and the real, complex
+   and Yukawa scenarios of `check_dipoles`:
+   - every available ISA's FMM against `P2pChoice::Reference` within `KERNEL_TOLERANCE` (10⁻¹³ relative L2, φ and ∇φ),
+     and its errors against the direct sum within the scenario's bound;
+   - `Isa::Scalar` with `reference_leaves` equals `Reference` bit for bit (the scalar kernel is the reference's loop);
+   - `Auto` equals `Isa::detect()` bit for bit.
+2. **`check_dipoles`** unchanged: its builder now runs the kernels (`Auto`), so its 2-thread and one-rank bit identities
+   cover them.
+3. **Charges unchanged**: a charges-only FMM's output is `main`'s, which `check_dipoles`' "evaluate_sources is
+   evaluate" and the existing checks show.
+4. **The device path**: `helmholtz_device`'s `host_fallback` keeps the host FMM's bits (its existing checks), now with
+   the kernels on both sides.
+
+The example's own check (before any timing): each kernel's sums against `direct_sum_dipoles`, within CH9.0c1's sum
+tolerance.
+
+## Checks
+
+- On the M6:
+  - `cargo fmt --all -- --check`;
+  - `cargo clippy --workspace --all-targets -- -D warnings`;
+  - `cargo clippy -p tetraleaf-exec --all-targets --features cpu,metal -- -D warnings`;
+  - `cargo doc --no-deps`;
+  - `RUST_MIN_STACK=8388608 cargo test -p tetraleaf-exec --lib --tests` at opt-level 1, the Helmholtz test modules;
+  - the MPI script's four Helmholtz executables and `helmholtz_node` at 2 and 4 ranks (`run-mpi-tests.sh`, opt-level 1);
+  - `cargo test -p tetraleaf-validate`;
+  - `bash -n` and `shellcheck` on the scripts; `ch9-0c2a-tables.py selftest`.
+- CI: the default suite, the MPI jobs, `run-tests-kernels` (the device test's host fallback).
+
+## Machine runs
+
+- **Accuracy** (the case set above): the M6, correctness only; Kathleen, one node, `run.sbatch`, accuracy only.
+- **Per pair** (`ch9-0c2a-runs.sh pairs`, one thread): locust (NEON, Neoverse V2; load checked) and Kathleen (AVX-512,
+  AVX2). It decides nothing; it reports the speed-up over the reference and the dipole-over-charge ratio, which
+  CH9.0c2b's prices use.
+- **FMM** (`ch9-0c2a-runs.sh fmm`): W1 at kD 100, ε 10⁻⁶, real and complex moments, `--settings defaults` against
+  `--p2p reference`. Three launches per setting in A B B A A B, one setting per launch. Locust 1 node (8 × 9) and
+  Kathleen 1 node (4 × 10); the P2P kind's seconds and the evaluation.
+- Never timed on the M6.
+
+## Constraints and risks
+
+- **Constraint 2:** the kernels add each target's sources in input order and are deterministic per ISA; the
+  multi-rank one-rank check covers them.
+- **Constraint 9:** the P2P's ISA is `P2pChoice`'s, agreed as for charges.
+- **Calibrations measured under the old default** (`next-task` rule 4): the near rules' constants and the cost
+  model's P2P prices price dipoles at the charges' kernel already; the kernels make the dipoles' P2P faster than the
+  reference that ran under them. CH9.0c2b revisits them; no output depends on them.
+- **CH9.1b's dipole rows** were labelled as the reference P2P's. If this merges before they run, they run the kernels,
+  and their label changes (a note in the PR and in CH9.1b's line).
+- **Effect on Laplace:** none (Helmholtz files only).
+
+## Pending runs
+
+(filled in step 6)
+
+## Open questions
+
+(filled when they arise)

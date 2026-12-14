@@ -1358,7 +1358,17 @@ Condensed at the gate (2026-12-14); the lines in full in `git show 28debd14:docs
   dipole P2P on CH9.0c1's kernels under every `P2pChoice` but `Reference` (which keeps the reference), the FMM's
   dipole errors within 1.01× the reference's (W1 and W3, real, complex and imaginary k, the ε of CH9.0b2), threads and
   ranks bit for bit, the near rules' and the cost model's prices for dipoles per machine class, and the dipole P2P's
-  time against the reference's on locust and Kathleen. *Needs:* CH9.0c1. *Machines:* locust, Kathleen.
+  time against the reference's on locust and Kathleen. *Needs:* CH9.0c1. *Machines:* locust, Kathleen. Split on 2026-12-14 into
+  CH9.0c2a and CH9.0c2b (its plan: an operator path, a matrix, two machines' times and two price tables), off the list.
+- [ ] **CH9.0c2a The FMM's dipole P2P on the kernels.** Record `docs/helmholtz/tasks/CH9.0c2a.md`. *Done when:* the
+  operator's dipole P2P on CH9.0c1's kernels under every `P2pChoice` but `Reference`; the FMM's dipole errors within
+  1.01× the reference P2P's on CH9.0b2's cases (NEON on the M6, AVX-512 and AVX2 on Kathleen); threads and ranks bit
+  for bit; the dipole P2P's time against the reference's per pair and in the FMM on locust and Kathleen. *Needs:*
+  CH9.0c1. *Machines:* locust, Kathleen.
+- [ ] **CH9.0c2b The dipoles' prices.** *Done when:* the near rules' (V, W/X) and the cost model's P2P (and P2M, P2L)
+  prices for dipole sources per machine class, from CH9.0c2a's measured ratios; the converted pairs within
+  `NEAR_ERROR_BOUND`; the choices and the time effect on W1 and W3 with dipoles on locust and Kathleen. *Needs:*
+  CH9.0c2a. *Machines:* locust, Kathleen.
 - [ ] **CH9.1 The final comparison with FMM3D.** Added on 2026-11-07 (the user: "can you
   schedule an in depth comparison with fmm3d when all optimizations are applied?"), after the
   last optimisation: H4 to H8 closed and every default signed off (D7, D8, the device
