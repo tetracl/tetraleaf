@@ -376,7 +376,7 @@ impl<T: SimdScalar> P2pKernel<T> {
     /// (r² = 0) contribute nothing, each target adds its sources in input order (chunk and
     /// target-position invariance), the results are deterministic per machine, ISA and build,
     /// and on [`Isa::Scalar`] equal the reference's bit for bit wherever r² ≠ 0 (a real moment
-    /// taken as the complex one with Im d = 0). The vector kernels run Laplace's loop with
+    /// taken as the complex one with Im d = 0). The vector kernels run the P2P skeleton with
     /// the moment's components as charge planes (crate documentation, "The Helmholtz family's
     /// dipoles"); with real moments their real plane at k = 0 is
     /// [`evaluate_dipoles`](Self::evaluate_dipoles)'s and at k = iκ
@@ -461,7 +461,8 @@ impl<T: SimdScalar> P2pKernel<T> {
     ///   at k = iκ: for κr ≤ 64 (f32) or 512 (f64), the potential term within (76 + 12 κr) u_T
     ///   relative to |dⱼ| (1 + κr) e^{−κr} / r², each gradient component within
     ///   (400 + 48 κr) u_T relative to |dⱼ| (1 + κr)² e^{−κr} / r³ (docs/design/simd-p2p.md
-    ///   §4.13), for 2⁻²⁰ ≤ |dⱼ| ≤ 1, where the terms' products stay normal.
+    ///   §4.13), for 2⁻²⁰ ≤ |dⱼ| ≤ 1, where the terms' products stay normal; in f32 for
+    ///   r² ≥ 2⁻⁸⁰ and, with gradients, 4 (1 + κr)² / r³ ≤ 2¹²⁶.
     ///
     /// # Panics
     ///
@@ -505,8 +506,7 @@ pub enum HelmholtzMoments<'a, T> {
     /// Real moments d_x, d_y, d_z per source.
     Real(&'a [[T; 3]]),
     /// Complex moments Re d_x, Im d_x, Re d_y, Im d_y, Re d_z, Im d_z per source, the order of
-    /// a complex moment in CONVENTIONS §3.15's leaf chunks (`tetraleaf_exec`'s `Densities`,
-    /// "Dipoles").
+    /// a complex moment in `tetraleaf_exec`'s leaf chunks (`Densities`, "Dipoles").
     Complex(&'a [[T; 6]]),
 }
 

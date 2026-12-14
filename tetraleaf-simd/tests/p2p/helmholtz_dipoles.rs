@@ -1180,3 +1180,43 @@ fn evaluate_yukawa_dipoles_rejects_mismatched_potential() {
     let mut phi = [0.0; 2];
     kernel.evaluate_yukawa_dipoles(1.0, &[[0.0; 3]], &[[1.0; 3]], &[[1.0; 3]], &mut phi, None);
 }
+
+#[test]
+#[should_panic(expected = "Helmholtz P2P needs a finite wavenumber k with Re k ≥ 0 and Im k ≥ 0")]
+fn evaluate_helmholtz_dipoles_rejects_negative_real_part() {
+    let kernel = P2pKernel::<f64>::detect();
+    let mut phi = [0.0; 2];
+    let moments = HelmholtzMoments::Real(&[[1.0; 3]]);
+    let k = Complex::new(-0.5, 0.0);
+    kernel.evaluate_helmholtz_dipoles(k, &[[0.0; 3]], moments, &[[1.0; 3]], &mut phi, None);
+}
+
+#[test]
+#[should_panic(expected = "`sources` and `dipoles` must have the same length, got 2 and 1")]
+fn evaluate_yukawa_dipoles_rejects_mismatched_moments() {
+    let kernel = P2pKernel::<f64>::detect();
+    let mut phi = [0.0];
+    kernel.evaluate_yukawa_dipoles(
+        1.0,
+        &[[0.0; 3]; 2],
+        &[[1.0; 3]],
+        &[[1.0; 3]],
+        &mut phi,
+        None,
+    );
+}
+
+#[test]
+#[should_panic(expected = "`targets` and `gradient` must have the same length, got 1 and 2")]
+fn evaluate_yukawa_dipoles_rejects_mismatched_gradient() {
+    let kernel = P2pKernel::<f32>::detect();
+    let (mut phi, mut grad) = ([0.0], [[0.0; 3]; 2]);
+    kernel.evaluate_yukawa_dipoles(
+        1.0,
+        &[[0.0; 3]],
+        &[[1.0; 3]],
+        &[[1.0; 3]],
+        &mut phi,
+        Some(&mut grad),
+    );
+}

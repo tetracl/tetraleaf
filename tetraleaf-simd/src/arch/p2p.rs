@@ -390,7 +390,9 @@ impl<T: SimdScalar, S: Simd<T>, const QP: usize, const DAMPED: bool> PairKernel<
         let complex = QP == 6;
         // The moment's real and imaginary parts per axis.
         let dr: [S::V; 3] = core::array::from_fn(|k| if complex { q[2 * k] } else { q[k] });
-        let di: [S::V; 3] = core::array::from_fn(|k| if complex { q[2 * k + 1] } else { q[k] });
+        // Real moments have no imaginary part (unread on that path).
+        let di: [S::V; 3] =
+            core::array::from_fn(|k| if complex { q[2 * k + 1] } else { self.zero });
         let rho = s.rsqrt_masked(r2);
         let rho2 = s.mul(rho, rho);
         let rho3 = s.mul(rho, rho2);
