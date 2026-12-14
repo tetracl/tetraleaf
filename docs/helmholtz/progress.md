@@ -8516,7 +8516,8 @@ request, using this template:
     point after the charges, one vector on the complex path), checked in the wrappers.
   - Comptime `charges` and `dipoles` flags, the charge pass unchanged; per entry its charges, then its moments.
   - The moments' projections on ρ̂, θ̂ and φ̂ formed once per point; the owners run L2P's derivative columns.
-  - 9 cap + 1 staged values per point with dipoles; `default_layout_for` fits the tile.
+  - 7 cap + 5 staged values per point with dipoles (28.7 kB at capacity 512, within CI's 32 kB L1d); `default_layout_for`
+    fits the tile.
 - **Tests:** `tests/kernels/leaf/helmholtz/dipoles.rs`:
   - against the reference within the plan's contract (C = 10), stated before the runs, dipoles alone and with charges;
   - P2M's leaves with the centre, corners and z-axis; P2L's target boxes on levels 2, 9 and 16; p up to 62, then 120, 245
@@ -8533,8 +8534,10 @@ request, using this template:
   - Worst ratio to the contract, times C (it allows 10): P2M 0.62, P2L 0.56, the same on the CPU runtime and CUDA; at
     p ≥ 120 at most 0.28.
   - Every identity bit for bit on CUDA; across kernels within `SPLIT_ULPS` on the AArch64 CPU runtime.
-  - First-run compile per dipole variant: CUDA 0.23–0.92 s, Grace's CPU runtime 0.09–0.20 s.
+  - First-run compile per dipole variant: CUDA 0.21–0.91 s, Grace's CPU runtime 0.08–0.20 s.
 - **Decisions:** none asked. The contract was stated in the plan before the runs.
+- **Deviations:** the plan's 9 cap + 1 staged values per point became 7 cap + 5: at 9 cap + 1 CI's CPU runtime (32 kB
+  L1d) refused p = 300 with dipoles (record, "Deviations").
 - **Self-review by a subagent:** nothing blocking; the should-fixes and most nits taken (record).
 - **Laplace:** not touched (the Helmholtz module of `tetraleaf-kernels`).
 - **Follow-ups:** CH7.3d, the four leaf kinds on the device in `HelmholtzDevice`, next in the locust lane.

@@ -77,7 +77,7 @@ bit for bit.
     Aₙ Q̄ sin mφ + Bₙ ∂θQ̄ sin mφ + Cₙ m U cos mφ into (n, −m).
   - Shared helpers (`#[cube]`) for the staging and the owner's column, used by both kernels.
   - Shared memory per staged point: 5 cap + 1 values for charges, 9 cap + 1 with dipoles (A, B, C complex, the diagonal,
-    the phases); `check_layout` takes the source kind, and `default_layout_for(info, p, source_kind)` fits the tile to it
+    the phases; 7 cap + 5 as built, "Deviations" below); `check_layout` takes the source kind, and `default_layout_for(info, p, source_kind)` fits the tile to it
     (`default_layout` is its charges' case, unchanged).
 - `CLAUDE.md` of `tetraleaf-kernels`: the rule extended by one sentence.
 
@@ -106,7 +106,7 @@ A new file `tetraleaf-kernels/tests/kernels/leaf/helmholtz/dipoles.rs` (under CH
    - the layouts (CPU runtime 1 and 4 units, CUDA 1, 7 and 32), and adding into initial values (the output from zero
      plus them, within 2 (N + 1) u per value as CH7.3a's).
 5. **Edges and refusals**: rows without entries and leaves without points add nothing, an empty call launches nothing;
-   dipoles with three vectors and a short store panic; f32, `LeafLayout::Cpu`, p = 511 and a tile whose 9 cap + 1 values
+   dipoles with three vectors and a short store panic; f32, `LeafLayout::Cpu`, p = 511 and a tile whose dipoles' values
    exceed the device's shared memory refused.
 
 CH7.3a's and CH7.3b's tests keep their cases with `source_kind: Charges` (their bits unchanged: the charge pass's code
@@ -131,12 +131,13 @@ locust (correctness only): the runs above. The first-run compile time per dipole
 - **Constraint 4:** split planes. **Constraint 6:** the reference is the oracle. **Constraint 8:** f64 on CUDA and the
   CPU runtime only.
 - **Risk:** shared memory at capacity 512 with dipoles: 9 · 512 + 1 values (36.9 KB) per point, so CUDA's tile shrinks
-  to 6 points (232 KB); the default layout fits it.
+  to 6 points (232 KB); the default layout fits it. (It bit on CI's CPU runtime: "Deviations".)
 - **Risk:** the dipole kernels are larger variants (more registers, longer compiles); the compile time is stated.
 
 ## Results
 
-Worst error over every case as a ratio to the contract, times C (the contract allows 10), on the final tree 09f03a19.
+Worst error over every case as a ratio to the contract, times C (the contract allows 10), on the final kernel a8cf4f47
+(the same ratios as on 09f03a19 before the restaging, "Deviations").
 The cases: P2M's leaves of 0, 1, 9 and 17 points (the centre, the corners, the z-axis and next to the pole among them),
 P2L's target boxes on levels 2, 9 and 16 with the X entries spread over every direction; real k̂ from 10⁻⁶ to 100 (real
 moments into one and two planes, complex moments), complex k̂ up to Im k̂ = 100, Yukawa κ̂ up to 250 and two columns at
@@ -162,14 +163,24 @@ with dipoles panic with their messages (P2M and P2L); the largest tile of charge
 and runs with charges (tile 11 on CUDA, 3 on Grace, 4 on the M6).
 
 **First-run compile time per dipole variant** (the variants of the dipole tests that CH7.3a's and CH7.3b's tests do not
-compile; `CUBECL_DEBUG_LOG`, one backend per log, locust, tree d3909ebd):
+compile, among them one charge variant each at capacity 512 with the refusal's tile; `CUBECL_DEBUG_LOG`, one backend
+per log, locust, tree a8cf4f47):
 
 | Backend | P2M | P2L |
 | --- | --- | --- |
-| CUDA | 66 variants, 0.26–0.92 s | 46 variants, 0.23–0.92 s |
-| CPU runtime (Grace) | 37 variants, 0.09–0.20 s | 30 variants, 0.09–0.19 s |
+| CUDA | 67 variants, 0.21–0.91 s | 47 variants, 0.22–0.87 s |
+| CPU runtime (Grace) | 38 variants, 0.08–0.20 s | 31 variants, 0.10–0.19 s |
 
 The five dipole tests take 7.5 s on the M6's CPU runtime and 12.4 s on Grace's (release), 51 s on CUDA.
+
+## Deviations
+
+- **The staged values per point: 7 cap + 5, not 9 cap + 1.** The PR's first CI run failed `dipole_large_degrees` on
+  the CPU runtime: CI's runner (AMD EPYC 9V74) has a 32 kB L1 data cache, the CPU runtime's shared memory, and one staged
+  point at capacity 512 needed 36,872 B, so p = 300 was refused (correctly, `UnsupportedLayout`); charges need 20,488 B
+  there. The kernels now stage tₙ per degree and the point's W d_θ and W d_φ, and each owner forms Bₙ = (W d_θ) tₙ and
+  Cₙ = (W d_φ) tₙ by the same products the staging formed: 7 cap + 5 values, 28,712 B at capacity 512. Every ratio and
+  identity is unchanged (the M6, Grace, the H100).
 
 ## Runs
 
@@ -184,8 +195,13 @@ The five dipole tests take 7.5 s on the M6's CPU runtime and 12.4 s on Grace's (
   - `cargo test -p tetraleaf-kernels --release --features cpu,cuda -- --include-ignored`: 265 passed;
   - Clippy of `tetraleaf-kernels` and `tetraleaf-exec` with `cpu,cuda`, of the workspace; docs (`-D warnings`);
   - `cargo test --workspace` at opt-level 1 (`target/opt1`): 1715 passed, 0 failed.
-- **locust**, final tree 09f03a19 (`final/`): the dipole tests on `cuda` and on `cpu`, 5 of 5 each; Clippy of
+- **locust**, tree 09f03a19 (`final/`): the dipole tests on `cuda` and on `cpu`, 5 of 5 each; Clippy of
   `tetraleaf-kernels` with `cpu,cuda`.
+- **CI**, the PR's first run: `run-tests-kernels (CPU runtime)` failed `dipole_large_degrees` ("Deviations"); every other
+  job green.
+- **The M6 and locust**, final kernel a8cf4f47 (`final2/`): on the M6 Clippy with `cpu,metal`, the `cuda` check, docs and
+  the Helmholtz leaf tests (16 of 16); on locust the Helmholtz leaf tests on `cuda` and on `cpu`, 16 of 16 each, and
+  Clippy of `tetraleaf-kernels` with `cpu,cuda`.
 
 ## Self-review (subagent, 2026-12-14)
 
