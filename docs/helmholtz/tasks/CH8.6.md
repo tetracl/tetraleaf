@@ -299,3 +299,76 @@ CH8.6a's questions, signed off 2026-12-14 (the user, in the session):
    loops aligned (report §2).
 2. The overlapped refusal: "Panic is fine (Recommended)": the documented panic on every rank before any communication,
    not an `EvaluatorError` (the self-review's should-fix 1; the deviation above).
+
+## CH8.6b: what was built
+`tetraleaf-exec`: `helmholtz::GlobalAssignment::{Shared, Assigned}` (the default `Assigned` by the reading, below),
+`HelmholtzFmmBuilder::global_assignment`, `GlobalLocalsReport`, `HelmholtzFmm::{global_assignment, global_locals}`,
+`HelmholtzFmmError::GlobalAssignment` (the setting agreed in step 2's all-reduce); in `helmholtz/fmm/build.rs`
+`plan_on`'s rule argument, `agreed_level_costs` (the cut's constants, extracted unchanged and shared), and in
+`replan_after` the plan with the rule (alone, or in the same build as `VAfterPlan`'s second plan), with the near rules of
+the plan it replaces; `cost::helmholtz::global_weight` (L2L per row, M2L per V pair and per box, P2L per source point at
+the agreed leaf size) with its unit test. `tetraleaf-validate`: `Case::global_assignment` (`Shared` in `Case::new`),
+`Row::global`, `--global-assignment shared|assigned|default`, three columns at the end of "Work model". Scripts
+`tools/helmholtz/ch8-6-runs.sh`, `ch8-6-campaign.sh`, `ch8-6-tables.py` (on `common.py` and ch8-2-tables.py's reader).
+Report `tetraleaf-validate/results/helmholtz-ch8-6.md`. Proposal §6.6 amended (Appendix A).
+
+Tests: `check_global_locals` (`tests/helmholtz_common/checks.rs`): `Assigned` bit for bit `Shared` and the one-rank FMM,
+the same second plans and recut under both, the downward rows of levels ≥ 2 summed over the ranks the one-rank FMM's
+under `Assigned` (no row twice) and more under `Shared` where a box was left, the copies sent equal those received, the
+setting refused on every rank where ranks differ; run by the core (complex k with rank 0 empty, real k on the cube and blob
+with the near rules and with the work-weighted cut, which recuts; Yukawa with the near rules), `helmholtz_near` (the
+search of `check_v_after_plan`'s settings until `VAfterPlan` plans twice: the sphere, the waves kept) and
+`helmholtz_yukawa` (`YukawaVPrice::Chosen` until it plans twice: a cube and blob at κD = 30); from 4 ranks every one
+leaves a box and copies a local. `helmholtz_node`'s `check_assigned` (the diagonal form's signatures per node, a cube and
+blob at kD = 40 + 2i). `tetraleaf-validate`'s `check_top`: `Case::new`'s `Shared`, `Assigned`'s checksum and report.
+`blob_scenario` moved to `helmholtz_common`.
+
+## Deviations (CH8.6b)
+- The rule goes on the final plan only (the plan's section "Where the rule goes", found at the plan, before the code).
+- `GlobalAssignment` is the builder's enum (the plan's sketch called it `GlobalLocals`, the name of `tetraleaf-plan`'s rule).
+- The reading's script, fixed at the self-review **before any timing was read**: its first version read 4 × 10 as "no
+  slower" (the plan reads 4 × 40 and 1 and 2 nodes only; 4 × 10 is now reported), let a missing launch drop a case (the
+  verdict now needs every launch of the plan's set), and showed the build's `plan s` where the rule's builds are timed in
+  `replan s`.
+- The VAfterPlan case moved from the core to `helmholtz_near` and became a search, and a `Chosen` case was added to
+  `helmholtz_yukawa`: the self-review found the first VAfterPlan case did not plan twice (now asserted).
+- `shared` matches CH8.2's `cap4096`, not its `base` (1 GiB, the cap of its time): the report compares with `shared` and
+  quotes CH8.2's efficiencies as measured.
+
+## The reading's result (CH8.6b)
+`Assigned` passes on every row read (report §1): at 4 × 40 −13.5 % (W1 kD 1000), −19.8 % (W1 kD 500, margin 10.7 %),
+−9.4 % (W3) on AVX-512, −10.7 % and −9.3 % on AVX2; at 1 and 2 nodes −2.2 to −12.5 %. 4 × 10 within ±2 % (reported).
+So `GlobalAssignment::Assigned` is the Helmholtz default (this PR); `Case::new` keeps `Shared`. The strong efficiency 1→4
+rises 0.564 → 0.668, 0.579 → 0.631, 0.683 → 0.737; the busiest rank's `Global` rows at 4 nodes fall 0.514 → 0.306 s,
+3.084 → 2.260 s, 0.566 → 0.411 s; every checksum the same (AVX-512 CH8.1d's, AVX2 CH8.2's). The cost model's constants
+still price the rows (modelled over measured 0.92–1.07 under both); the per-rank deviation at 4 nodes grows on W1
+(question 1).
+
+## Pending runs (CH8.6b)
+- Kathleen 692074 (`mpi.sbatch 1 2 4 8`) and 692075 (`check.sbatch root strict`), on the tree at b548e56f (the library as
+  merged, the default still `Shared`).
+- Kathleen `mpi.sbatch 1 2 4 8` on the final tree (302b4426, `src/tbetcke_h-ch8-6b`), submitted after the default
+  changed.
+
+## Self-review (CH8.6b)
+By a subagent (the plan, the roadmap lines, §2, the branch): no blocking finding (the rule on the final plan only, the
+near rules passed identically in every configuration traced, every new collective on every rank or none, Laplace
+untouched). Should-fix, all taken: the reading's 4 × 10, its missing launches and its `replan s` (above); the CH8.2
+baseline's cap; the VAfterPlan case shown to plan twice; `Chosen` and the work-weighted cut exercised. Nits taken: the
+tables check the built assignment against the file name, AVX2 against CH8.2's checksums, the docs of `replan`,
+`replanned`, the step list and `replan_after`'s comment, zero-weight boxes documented as "left", the excludes named in the
+report. Not taken: counting only boxes with weight in `left` (documented instead); a device test with `Assigned` (the
+Helmholtz device keeps its expansions in the host stores; CH7.3's Also); one fewer one-rank build in the check (times
+below).
+
+## Test times (CH8.6b)
+On the M6 at opt-level 1 (other lanes running), at 1, 2, 4 ranks: `helmholtz_fmm` 23, 22, 19 s; `helmholtz_m2l` 66, 63,
+74 s; `helmholtz_near` 7, 10, 8 s; `helmholtz_yukawa` 69, 59, 54 s; `helmholtz_node` 8, 7, 5 s; `tetraleaf-validate`'s
+`helmholtz_accuracy` 38, 32 s and passed at 4. `check_global_locals` builds five FMMs per case (two settings, two
+one-rank, the refusal).
+
+## Open questions (CH8.6b)
+1. The cost model under the new default: its constants (CHA.7d3) still price the rows in aggregate (0.92–1.07), but at 4
+   × 40 the largest per-rank deviation grows on W1 (0.26–0.31 under `Assigned`, 0.18–0.29 under `Shared`; AVX2 0.18–0.20
+   against 0.13–0.18). Keep the constants (Recommended: only the assignment's balance reads them, never a bit; the gain
+   passed the reading as it is), or add an off-list task to refit them under `Assigned` (CHA.7d3's runs).

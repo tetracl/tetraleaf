@@ -1254,6 +1254,14 @@ ranks per node are CH4.3f's.
   Section 6.7 (one FFTW build and SIMD class on every rank, plan fingerprints compared at
   build), a signature recomputed on another rank is bit for bit the same, so the choice keeps
   rank invariance. (Before CH8.1a an open question for CH8.1.)
+- **The shared ancestors' locals on one rank each** (amended at CH8.6b;
+  tetraleaf-validate/results/helmholtz-ch8-6.md): the `Global` boxes above the coarse blocks of several ranks had their
+  L2L, M2L and P2L rows on every sharer, 25–64 % of the busiest rank's modelled compute on W1 at kD = 500 and 1000 from one
+  Kathleen node to four (CH8.2). Each one of level 2 or finer is now formed by one sharer, chosen at build by the cost
+  model's weight of its rows and balanced per level, and copied exactly to the sharers that read it (CH8.6a's
+  `PlanRules::global_locals`; copies only, so every output bit for bit). The Helmholtz default by the reading signed off
+  at CH8.6's plan: the evaluation 9–20 % faster at 4 × 40 on W1 and W3, AVX-512 and AVX2, and 2–13 % at one and two nodes;
+  Laplace does not take it.
 - Rank invariance is required as for Laplace: every reduction in fixed order, and every
   decision data-independent (constraint 9).
 
@@ -2495,6 +2503,9 @@ these.
   signed off by the user, "Adopt 4 GiB (Recommended)"): Section 6.6 (the replicated top's byte cap 4 GiB of all-gather
   buffers per node, each rank's 4 GiB over the ranks per node; Laplace's box cap unchanged). The cut kept off (question
   2, "Keep off (Recommended)") and CH8.6 before H8.G (question 3, "Before H8.G") are in the roadmap.
+- **Amended at CH8.6b, 2026-12-14** (`tetraleaf-validate/results/helmholtz-ch8-6.md` §1; PR #352; the reading signed off
+  by the user at CH8.6's plan, 2026-12-13, "As in the plan (Recommended)", with the approach "One rank per box
+  (Recommended)"): Section 6.6 (the shared ancestors' locals formed on one sharer each and copied, the Helmholtz default).
 
 ## Appendix B. The stability check behind Section 3.6
 

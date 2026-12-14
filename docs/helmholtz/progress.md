@@ -8273,3 +8273,28 @@ request, using this template:
   sides' loops aligned: code placement (signed off).
 - Follow-ups: CH8.6b next (the Helmholtz FMM on the rule, its Kathleen runs, the default by the plan's reading); CH8.6c
   off the list; CH7.3's Also (a device that keeps the locals mirrors the two events).
+
+## 2026-12-14: CH8.6b The Helmholtz FMM on the assigned locals
+- Done: `GlobalAssignment::{Shared, Assigned}`, `HelmholtzFmmBuilder::global_assignment` (agreed in step 2;
+  `HelmholtzFmmError::GlobalAssignment`), `HelmholtzFmm::{global_assignment, global_locals}`; the rule on the plan the
+  evaluator runs only (`replan_after`, with the near rules of the plan it replaces), so every choice made from a plan is
+  `Shared`'s; the weights `cost::helmholtz::global_weight` of the agreed constants (`agreed_level_costs`, shared with the
+  cut). Harness `Case::global_assignment`, `--global-assignment`, `Row::global`; scripts `ch8-6-runs.sh`,
+  `ch8-6-campaign.sh`, `ch8-6-tables.py`. **`Assigned` the Helmholtz default** by the plan's reading. Report
+  `tetraleaf-validate/results/helmholtz-ch8-6.md`; record `docs/helmholtz/tasks/CH8.6.md`; proposal §6.6 amended.
+- Tests: `check_global_locals` (`helmholtz_common/checks.rs`; the core, `helmholtz_near`'s VAfterPlan replan,
+  `helmholtz_yukawa`'s `Chosen` replan, the work-weighted cut): bit for bit `Shared` and the one-rank FMM, the downward
+  rows of levels ≥ 2 over the ranks the one-rank FMM's, the same replans, the refusal; `helmholtz_node`'s
+  `check_assigned` (signatures per node); `check_top`; `global_weight`'s unit test.
+- Checks: the M6: fmt, Clippy (exec default and `cpu,metal`, validate), `check --features cuda`, docs, the five Helmholtz
+  MPI executables and the harness test at 1, 2, 4 (the core, near, Yukawa and node also at 8), `helmholtz_device` on the
+  CPU runtime at 1, 2, 4. Kathleen: the campaign 692071–692073 (56 launches, exit 0), `mpi.sbatch` and `check.sbatch`
+  (record, "Pending runs"). Self-review by a subagent: no blocking; should-fixes and most nits taken (record).
+- Findings: at 4 × 40 the evaluation −9.4 to −19.8 % (AVX-512, AVX2), at 1 and 2 nodes −2.2 to −12.5 %, 4 × 10 within
+  ±2 %; strong efficiency 1→4 0.564 → 0.668 (W1 kD 500), 0.579 → 0.631 (kD 1000), 0.683 → 0.737 (W3); the busiest rank's
+  `Global` rows −27 to −40 %, still 36–57 % of its modelled compute (level 2's heavy boxes); the rule's plan 0.04–0.29 s
+  of the build; every checksum the same, AVX-512 CH8.1d's, AVX2 CH8.2's.
+- Decisions: the reading signed off at CH8.6's plan (2026-12-13, "As in the plan (Recommended)") adopted `Assigned`.
+- Laplace: not touched (no file of its paths; `tetraleaf-plan` unchanged since CH8.6a).
+- Follow-ups: question 1 (the cost model's per-rank deviation under `Assigned`); CH7.3's Also now applies (the device
+  mirrors the copies); next the gate run for HR, H0 and H8.

@@ -14,14 +14,15 @@ in three lanes from 2026-12-12, to close by 2026-12-18 ("The plan to H9.G" below
 as recommended, apart from the M6 timed run"). Kathleen lane (item 21): CH8.0 (a–d), CHA.7b–e2, CH8.1a, CH8.1b (the
 byte cap, 1 GiB per node), CH8.1d (no ghost holds a local), CHA.18 (`helmholtz_m2l` above four ranks per node) and
 CH8.2 (H8's timing campaign: strong efficiency 1→4 0.56–0.68, limited by the `Global` boxes' rows; the top's cap 4 GiB
-per node) and CH8.6a (each `Global` box's local formed on one sharer, an opt-in plan rule; D9 placement) done; next
-CH8.6b (the Helmholtz FMM on it, the Kathleen runs), one gate run for HR, H0 and H8, then CH9.1b. locust lane (item 22):
+per node) and CH8.6 (CH8.6a: each `Global` box's local formed on one sharer, a plan rule; CH8.6b: the Helmholtz default
+since 2026-12-14, the evaluation 9–20 % faster at 4 × 40, strong efficiency 1→4 0.63–0.74, bit for bit) done; next one
+gate run for HR, H0 and H8, then CH9.1b. locust lane (item 22):
 CH7.5f, CH0.5, CH7.2a and CH7.2b1 done; next CH7.2b2, CH7.2c, CH7.3, CH7.1, CH7.4, CH7.5d, CH7.5e, CH7.6, H7.G. Mac lane (item 23): CH9.0a, CH0.8b,
 CH9.0b and CH9.1a (CH9.1a1) done; next CH9.1c, H9.G. No timed run on the M6. CHR.3 and CH8.1c closed unrun (into CH4.6b and CH8.2); D10 signed
 off (the transform as a GEMM); the Helmholtz device path f64 only at H7's close (D3; CH7.7 off the list). CHA.7d4 and
 CHA.7d5 off the list.
 Eight H4 tasks stay open off the list, and so do CH4.9c, CH8.3, CH8.4, CH6.1i, CH2.3e, CH2.3g, CH2.3h, CH2.1d3d and CH2.1d3c3. The project was renamed tetraleaf on 2026-11-21. Of H0, CH0.4, CH0.5, CH0.6 and CH0.9
-are done, of H7, CH7.5a–c and CH7.5f, and of H8, CH8.0 (CH8.0a–d), CH8.1a, CH8.1b, CH8.1d, CH8.2 and CH8.6a, and of H9, CH9.0a, CH9.0b and CH9.1a. The history of this line until H6.G is in
+are done, of H7, CH7.5a–c and CH7.5f, and of H8, CH8.0 (CH8.0a–d), CH8.1a, CH8.1b, CH8.1d, CH8.2 and CH8.6, and of H9, CH9.0a, CH9.0b and CH9.1a. The history of this line until H6.G is in
 `progress.md` and in this file's history (`git show 4b5b37f:docs/helmholtz/roadmap.md`); until H1.G
 in `git show 8475009:docs/helmholtz/roadmap.md`; until the H4 gate in `git show
 4d28d41:docs/helmholtz/roadmap.md`; until its second run in `git show 03bc2bd:docs/helmholtz/roadmap.md`;
@@ -1135,7 +1136,7 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   complex k and Yukawa, charges and dipoles, at 1 and 2 ranks, on the CPU runtime (CI) and CUDA; the kernels' compile time on the first
   device run stated per backend. *Needs:* CH7.2a, CH7.2b. *Machines:* locust.
 - [ ] **CH7.3 Device leaf operators.** P2M, L2P, M2P, P2L with radial recursions. *Done
-  when:* against the host operators within error; f64, on CH7.2's skeleton (the plan to H9.G, 2026-12-12). Also (CH7.2a's plan, 2026-12-13): the skeleton keeps the multipoles and locals in the evaluator's host stores; P2M and P2L on the device are the first kinds that write them there, so this task mirrors the exchanges of several ranks (Laplace's Phase 5 T8) or refuses a device on several ranks, decided at its plan. Also (CH8.6a, 2026-12-13): under `PlanRules::global_locals` the evaluator copies the assigned `Global` locals between ranks in the host stores, with the events `SendGlobalLocals` and `ReceivedGlobalLocals` (`tests/shadow/` mirrors them); a device that keeps the locals mirrors them too, if CH8.6b makes the rule the Helmholtz default. *Needs:* CH3.1, CH7.2. *Machines:* locust.
+  when:* against the host operators within error; f64, on CH7.2's skeleton (the plan to H9.G, 2026-12-12). Also (CH7.2a's plan, 2026-12-13): the skeleton keeps the multipoles and locals in the evaluator's host stores; P2M and P2L on the device are the first kinds that write them there, so this task mirrors the exchanges of several ranks (Laplace's Phase 5 T8) or refuses a device on several ranks, decided at its plan. Also (CH8.6a, 2026-12-13): under `PlanRules::global_locals` the evaluator copies the assigned `Global` locals between ranks in the host stores, with the events `SendGlobalLocals` and `ReceivedGlobalLocals` (`tests/shadow/` mirrors them); a device that keeps the locals mirrors them too: CH8.6b made the rule the Helmholtz default (2026-12-14). *Needs:* CH3.1, CH7.2. *Machines:* locust.
 - [ ] **CH7.4 Diagonal M2L and the transforms on the device.** cubek-fft where D10 adopted it,
   else the transform as a GEMM. *Done when:* as CH4.2 on the device; device locals against
   the host's within error. D10 (signed off 2026-12-12): the transform as a GEMM. Also (CH0.5, report §3, §6):
@@ -1372,7 +1373,7 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   AVX-512's CH8.1d's; the H2 and H5 gates' cases at 4 × 10 as at the gates. Report `tetraleaf-validate/results/helmholtz-ch8-2.md`;
   record `docs/helmholtz/tasks/CH8.2.md`. *Sign-off:* the plan, 2026-12-13, questions 1–4 "(Recommended)"; the PR's,
   2026-12-13: "Adopt 4 GiB (Recommended)", "Keep off (Recommended)", "Before H8.G" (proposal §6.6 amended).
-- [ ] **CH8.6 The `Global` boxes' work at many ranks.** Added at CH8.2 (its report §2, §5), on the priority list (the
+- [x] **CH8.6 The `Global` boxes' work at many ranks.** Added at CH8.2 (its report §2, §5), on the priority list (the
   Kathleen lane) before H8.G (the user on #347, 2026-12-13: "Before H8.G"). The rows of the shared ancestors above every block (their M2L,
   P2L and L2L on every rank that shares them, at kD = 500–1000 the coarse levels' diagonal form at p = 71–241) are 25–52 %
   of the ranks' modelled compute on W1 (11–39 % on W3) and do not shrink with the ranks; the work-weighted cut cannot move them. *Done when:*
@@ -1388,9 +1389,12 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   noise aligned. Report `tetraleaf-validate/results/helmholtz-ch8-6a.md`; record `docs/helmholtz/tasks/CH8.6.md`.
   *Sign-off:* the plan, 2026-12-13 (above); the PR's, 2026-12-14: "Accept as placement (Recommended)", "Panic is fine
   (Recommended)".
-- [ ] **CH8.6b The Helmholtz FMM on the assigned locals.** The builder setting, the weights from the cost model, the
-  harness; Kathleen 1, 2, 4 nodes against CH8.2's, the default by the plan's reading. *Done when:* CH8.6's *Done when*.
-  *Needs:* CH8.6a.
+- [x] **CH8.6b The Helmholtz FMM on the assigned locals.** `GlobalAssignment::Assigned` the Helmholtz default by the
+  plan's reading (the rule on the final plan only; agreed weights): at 4 × 40 the evaluation −9.4 to −19.8 % (W1 kD 500,
+  1000, W3; AVX-512, AVX2), −2.2 to −12.5 % at 1 and 2 nodes, strong efficiency 1→4 0.564 → 0.668, 0.579 → 0.631, 0.683
+  → 0.737, the busiest rank's `Global` rows −27 to −40 %, every checksum the same. Report
+  `tetraleaf-validate/results/helmholtz-ch8-6.md`; record `docs/helmholtz/tasks/CH8.6.md`; proposal §6.6 amended.
+  *Sign-off:* the reading at CH8.6's plan, 2026-12-13, "As in the plan (Recommended)".
 - [ ] **CH8.6c The assigned `Global` locals in the overlapped far field.** Added at CH8.6's plan (question 4, the user,
   2026-12-13: "ok. as recommended by you"), off the priority list and not in H8.G's *Needs*. CH8.6a refuses
   `evaluate_overlapped` under the rule (no caller: the Helmholtz FMM has no overlapped path, Laplace never sets it).
