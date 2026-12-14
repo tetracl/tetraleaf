@@ -40,12 +40,13 @@ use tetraleaf_exec::cost::M2lUnit;
 use tetraleaf_exec::fmm::{FmmError, MultipoleRouting, OperatorKind, SettingsError};
 use tetraleaf_exec::helmholtz::{
     ChargeKind, Charges, DEFAULT_C_LEAF, DEFAULT_DIAGONAL_BUILD, DEFAULT_DIAGONAL_DAMPING,
-    DampingFactor, Degrees, Densities, HelmholtzDiagonal, HelmholtzFmmBuilder, HelmholtzFmmError,
-    HelmholtzM2l, HelmholtzPhiStep, LevelShape, M2lOverride, NodeTables, Output, OverrideM2l,
-    PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit, RcrSplit, SourceType, TOP_NODE_BYTES,
-    TableStores, TopBytes, TopCap, TransferBuild, V_COSTS_NEON, VAfterPlan, VNear, VRaisedPrice,
-    Wavenumber, WavenumberKind, WxNear, YukawaVPrice, auto_m2l_mul_add, s7_degree, v_costs,
-    v_costs_for, wx_costs, wx_costs_for, wx_crossovers,
+    DampingFactor, Degrees, Densities, GlobalAssignment, GlobalLocalsReport, HelmholtzDiagonal,
+    HelmholtzFmmBuilder, HelmholtzFmmError, HelmholtzM2l, HelmholtzPhiStep, LevelShape,
+    M2lOverride, NodeTables, Output, OverrideM2l, PlaneWavePrecision, PlaneWaveRaise,
+    PlaneWaveSplit, RcrSplit, SourceType, TOP_NODE_BYTES, TableStores, TopBytes, TopCap,
+    TransferBuild, V_COSTS_NEON, VAfterPlan, VNear, VRaisedPrice, Wavenumber, WavenumberKind,
+    WxNear, YukawaVPrice, auto_m2l_mul_add, s7_degree, v_costs, v_costs_for, wx_costs,
+    wx_costs_for, wx_crossovers,
 };
 use tetraleaf_exec::operator::Isa;
 use tetraleaf_tables::helmholtz::plane_wave::merge::{plane_wave_degree, precision_for_tolerance};
@@ -1446,6 +1447,41 @@ fn check_top(world: &SimpleCommunicator) {
                 "the default cap per rank {per_rank}"
             ),
         }
+    }
+
+    // The assigned `Global` locals (CH8.6b; their bits on several ranks are `tetraleaf-exec`'s
+    // `check_global_locals`): `Case::new` names `Shared`, which reports no box; `Assigned` gives the
+    // same checksum, reports itself on several ranks (`Shared` on one), and every copy sent is
+    // received.
+    assert_eq!(case.global_assignment, Some(GlobalAssignment::Shared));
+    assert_eq!(
+        row.global,
+        (GlobalAssignment::Shared, GlobalLocalsReport::default()),
+        "Case::new's assignment"
+    );
+    let assigned = Case {
+        global_assignment: Some(GlobalAssignment::Assigned),
+        ..case.clone()
+    };
+    let other = run(&assigned, &problem, &oracle, 1, world).expect("the FMM runs");
+    assert_eq!(other.checksum, row.checksum, "Assigned: the checksum");
+    let (assignment, report) = other.global;
+    assert_eq!(
+        assignment,
+        if ranks > 1 {
+            GlobalAssignment::Assigned
+        } else {
+            GlobalAssignment::Shared
+        },
+        "Assigned as built"
+    );
+    assert_eq!(report.sent, report.received, "Assigned: the copies");
+    if ranks == 1 {
+        assert_eq!(
+            report,
+            GlobalLocalsReport::default(),
+            "Assigned on one rank"
+        );
     }
 
     // The exchange's buffers (CH8.2): per level every value sent is received once, so the sums over
