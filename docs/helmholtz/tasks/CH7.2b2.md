@@ -217,3 +217,4 @@ None (CI's `run-tests-kernels` runs the x86 CPU runtime's strict identities on t
 1. The sums' measure for ĝ (Deviations): accept the terms' bounds Σ |d| (|1 − ik̂r| + |k̂²r² − 3 + 3ik̂r|) e^{−Im(k̂) r}/r³
    at 10⁻¹⁴ (recommended; the analogue of CH7.2b1's measure; worst 5.3·10⁻¹⁵), or keep the plan's first reading and
    raise its tolerance to Laplace's dipole 10⁻¹³ (worst 2.0·10⁻¹⁴ there).
+   Signed off 2026-12-14: "Accept the term bound (Recommended)". The test stays as it is.

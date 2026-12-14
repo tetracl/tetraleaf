@@ -8268,7 +8268,7 @@ request, using this template:
   layouts agree within 3.5 u_T (the AArch64 fma split), every identity bit for bit on CUDA and the M6.
 - Decisions: the plan's contract (no sign-off asked: stated before the runs, met). PR question 1: the sums' ĝ measure
   changed after the data (the plan's "contract's" magnitudes are not a bound of the term; one target 5 % over 10⁻¹⁴ under
-  them, 2.0·10⁻¹⁴ the worst), recorded as a deviation.
+  them, 2.0·10⁻¹⁴ the worst), recorded as a deviation; signed off 2026-12-14: "Accept the term bound (Recommended)".
 - Laplace: not touched (a module of the Helmholtz kernels, its tests and the crate rule; `p2p.rs`, `sources.rs` and
   Laplace's kernel tests unchanged and passing).
 - Follow-ups: CH7.2c next (P2P on the device in CH7.2a's operator, dipoles included).
