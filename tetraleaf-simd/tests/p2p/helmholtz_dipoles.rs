@@ -13,7 +13,9 @@
 //!   of the potential against the reference's term in the same precision relative to
 //!   |d| (1 + κ) E / r², each part of each gradient component relative to
 //!   |d| (1 + κ)² E / r³, in units of u_T; tolerances (76 + 12 κ) u_T and (400 + 48 κ) u_T
-//!   (docs/design/simd-p2p.md §4.13). Yukawa's terms the same at Re k = 0 with real moments.
+//!   (docs/design/simd-p2p.md §4.13), where the terms' products stay normal
+//!   (|d| r (1 + κ) E, and with gradients |d| (1 + κ)² E, at least 2^(e_min); binding in f32
+//!   only). Yukawa's terms the same at Re k = 0 with real moments.
 //! - *Sums*: against the direct sums on the exactly widened inputs, from the same initial
 //!   outputs, relative per target to the initial value's largest part plus Σⱼ |dⱼ| (1 + κⱼ) Eⱼ / rⱼ²
 //!   (potential) and Σⱼ |dⱼ| (1 + κⱼ)² Eⱼ / rⱼ³ (each part of each gradient component): 1e-5
@@ -59,6 +61,9 @@ trait Contract: Precision {
     const GRADIENT_FACTOR_MAX: f64;
     /// The sum tolerance of the dipoles (Laplace's): 1e-5 in f32 and 1e-13 in f64.
     const DIPOLE_SUM_TOL: f64;
+    /// The smallest normal number, 2^(e_min): the terms' products stay at or above it
+    /// (design §4.13, "Range"; only binding in f32 on the kernel domain).
+    const NORMAL_MIN: f64;
 }
 
 impl Contract for f32 {
@@ -66,6 +71,7 @@ impl Contract for f32 {
     const R2_MIN: f64 = 8.271806125530277e-25;
     const GRADIENT_FACTOR_MAX: f64 = 8.507059173023462e37;
     const DIPOLE_SUM_TOL: f64 = 1e-5;
+    const NORMAL_MIN: f64 = 1.1754943508222875e-38;
 }
 
 impl Contract for f64 {
@@ -73,6 +79,7 @@ impl Contract for f64 {
     const R2_MIN: f64 = DOMAIN_MIN;
     const GRADIENT_FACTOR_MAX: f64 = f64::INFINITY;
     const DIPOLE_SUM_TOL: f64 = 1e-13;
+    const NORMAL_MIN: f64 = 2.2250738585072014e-308;
 }
 
 /// A dipole problem: real (three values per source) or complex (six: Re and Im of each
@@ -388,6 +395,13 @@ fn pair<T: Contract>(
             .map(|c| (*c).to_f64().powi(2))
             .sum::<f64>()
             .sqrt();
+        // The terms' products stay normal (design §4.13, "Range").
+        let decay = (-im_kr).exp();
+        if d * r * (1.0 + kr) * decay < T::NORMAL_MIN
+            || (gradient && d * (1.0 + kr).powi(2) * decay < T::NORMAL_MIN)
+        {
+            continue;
+        }
         let problem = DProblem {
             sources: vec![y],
             moments,

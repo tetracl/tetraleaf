@@ -391,8 +391,11 @@ impl<T: SimdScalar> P2pKernel<T> {
     ///   (400 + 48 |k| r) u_T relative to |dⱼ| (1 + |k| r)² e^{−Im(k) r} / r³
     ///   (docs/design/simd-p2p.md §4.13 derives both; the |k| r parts are the conditioning of
     ///   e^{ikr} in r, which the reference shares), for 2⁻²⁰ ≤ |dⱼ| ≤ 1, |dⱼ| the moment's
-    ///   complex Euclidean norm. In f32 the potential contract holds for r² ≥ 2⁻⁸⁰ and the
-    ///   gradient contract for 4 (1 + |k| r)² / r³ ≤ 2¹²⁶, Laplace's dipole range at k = 0.
+    ///   complex Euclidean norm, where the terms' products stay normal
+    ///   (|dⱼ| r (1 + |k| r) e^{−Im(k) r} and, with gradients, |dⱼ| (1 + |k| r)² e^{−Im(k) r} at
+    ///   least 2^(e_min); always so in f64 on the kernel domain). In f32 the potential contract
+    ///   holds for r² ≥ 2⁻⁸⁰ and the gradient contract for 4 (1 + |k| r)² / r³ ≤ 2¹²⁶,
+    ///   Laplace's dipole range at k = 0.
     ///   Beyond Re(k) r = 2¹⁰ the terms are unspecified, as
     ///   [`evaluate_helmholtz`](Self::evaluate_helmholtz)'s.
     ///
@@ -458,7 +461,7 @@ impl<T: SimdScalar> P2pKernel<T> {
     ///   at k = iκ: for κr ≤ 64 (f32) or 512 (f64), the potential term within (76 + 12 κr) u_T
     ///   relative to |dⱼ| (1 + κr) e^{−κr} / r², each gradient component within
     ///   (400 + 48 κr) u_T relative to |dⱼ| (1 + κr)² e^{−κr} / r³ (docs/design/simd-p2p.md
-    ///   §4.13), for 2⁻²⁰ ≤ |dⱼ| ≤ 1.
+    ///   §4.13), for 2⁻²⁰ ≤ |dⱼ| ≤ 1, where the terms' products stay normal.
     ///
     /// # Panics
     ///

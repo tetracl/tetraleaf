@@ -1021,9 +1021,23 @@ Yukawa's terms are the case Re k = 0 in real arithmetic, with fewer roundings, s
 bounds hold at κ = κr.
 
 *Range.* The bounds hold on the kernel domain of §4.4 for Re(k) r ≤ 2¹⁰ (the sine and cosine's
-domain) and Im(k) r ≤ 64 (f32) or 512 (f64), for 2⁻²⁰ ≤ |d| ≤ 1. In f32 the potential needs
-r² ≥ 2⁻⁸⁰, §4.8's range at |dₖ| ≤ 1. The gradient needs 4 (1 + κ)² / r³ ≤ 2¹²⁶ besides: both
-the kernel's ρ³ (Hₖ e) and the reference's (Hₖ e) / r³ stay finite there.
+domain) and Im(k) r ≤ 64 (f32) or 512 (f64), for 2⁻²⁰ ≤ |d| ≤ 1. They also need the terms'
+products to stay normal, which the first-order analysis assumes:
+- the potential's s P, of size |d| r (1 + κ) E, at least 2^(e_min);
+- with gradients also Hₖ e, of size |d| (1 + κ)² E, at least 2^(e_min).
+
+There the rounding of a subnormal (at most 2^(e_min − 24) in f32) is within u of the scale.
+On the f64 domain both always hold (|d| r E ≥ 2⁻²⁰ 2⁻⁵⁴ e⁻⁵¹² > 2⁻¹⁰²²). In f32 they bind at
+small |d| r and large Im(k) r, as Yukawa's charges' "where the term's products stay normal"
+(§4.10). Beyond them the error grows to the subnormal step, in the reference as in the kernel.
+In f32 the potential also needs r² ≥ 2⁻⁸⁰, §4.8's range at |dₖ| ≤ 1. The gradient needs
+4 (1 + κ)² / r³ ≤ 2¹²⁶ besides: both the kernel's ρ³ (Hₖ e) and the reference's (Hₖ e) / r³
+stay finite there.
+
+The normal-range condition was missing from the derivation as first written. The first 10⁶-pair
+f32 Yukawa run found a pair outside it: κr = 60.8 with |d| r ≈ 4·10⁻¹⁷, where s (f e) ≈ 10⁻⁴¹ is
+subnormal, gave 1,193u against 805u. The condition was added; the constants did not change
+(CH9.0c1's record, "Deviations").
 
 These bounds add worst cases of independent roundings and are loose. They are larger than
 §4.8's 32u and 176u at k = 0, where the kernel is §4.8's, because the derivation does not use
