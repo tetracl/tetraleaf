@@ -8383,6 +8383,42 @@ request, using this template:
 - Follow-ups: CH7.3's Also now applies (the device
   mirrors the copies); next the gate run for HR, H0 and H8.
 
+## 2026-12-14: CH7.3a The device P2M and L2P kernels
+- **Done:**
+  - CH7.3 is split into CH7.3a–d: P2M and L2P; P2L and M2P; the dipole terms; the wiring.
+  - Decided at the plan: the expansions stay in the evaluator's host stores, and each device call moves its region. No
+    exchange is mirrored and no rank count is refused; residency is CH7.1's, an Also on its line.
+  - `tetraleaf_kernels::helmholtz_leaf`: `helmholtz_p2m` and `helmholtz_l2p`, with `HelmholtzLeafKind`,
+    `HelmholtzLeafLevel` and `default_layout`.
+    - In-kernel: Miller's ĵₙ and îₙ, and `orthonormal::leaf`'s recurrence with its derivative columns.
+    - The degree is a run-time scalar within the capacities 32–512.
+    - The complex path (real or complex charges, multipoles of 1 or 2 planes) and Yukawa's.
+    - `LeafLayout::Cube` only, f64 only.
+  - Record `docs/helmholtz/tasks/CH7.3a.md`.
+- **Tests:** `tests/kernels/leaf/helmholtz.rs`:
+  - against the reference within the host batched kernels' contracts (C = 10), p up to 62 and at 120, 245 and 300;
+  - adding into initial values;
+  - vectors, splits, repeats, the stride and the layouts bit for bit;
+  - an L2P entry below `first_box`, the refusals and the panics.
+- **Checks:**
+  - **The M6:** fmt; Clippy with `cpu` and `cpu,metal`; `cuda` checks of `tetraleaf-kernels` and `tetraleaf-exec`; docs; the
+    kernels' CPU-runtime tests.
+  - **locust:** the kernels with `cpu,cuda` and the ignored tests (202); Clippy of `tetraleaf-kernels`, `tetraleaf-exec` and
+    the workspace; docs; `cargo test --workspace` at opt-level 1 (1715 passed); the final tree's leaf tests, one backend
+    per compile log.
+- **Findings:**
+  - Worst ratio to the contract, times C (it allows 10): P2M 1.47; L2P potential 2.82 and gradient 1.65; at the large degrees
+    at most 0.78. The same on the CPU runtime and CUDA.
+  - The potentials with and without gradients agree to the last bit on CUDA. On the AArch64 CPU runtime they differ by
+    at most 1.31 u_T (`fma_may_split`).
+  - First-run compile per variant: CUDA P2M 0.18–0.46 s and L2P 0.20–1.27 s; Grace's CPU runtime 0.06–0.17 s.
+- **Decisions:** none asked. The several-ranks question was decided at the plan (CH7.3's Also).
+- **Deviations:** the large degrees run in CI, not ignored, since they take 0.4 s.
+- **Self-review by a subagent:** one blocking finding fixed (L2P's locals now need a block when there are entries);
+  should-fixes and nits taken (the record).
+- **Laplace:** not touched (a new module of `tetraleaf-kernels`; its Laplace kernels unchanged).
+- **Follow-ups:** CH7.3b, the device P2L and M2P, next in the locust lane; CH7.1's Also on residency.
+
 ## 2026-12-14: HR.G, H0.G and H8.G Gate (one run; HR, H0 and H8 closed)
 - Done: one `/milestone-gate HR H0 H8` run (the plan to H9.G, decision 10) on `main` at 28debd14. Reports
   `docs/helmholtz/gates/HR.md`, `gates/H0.md`, `gates/H8.md` (the shared parts); review `docs/reviews/2026-12-14-H8.md`
@@ -8401,11 +8437,11 @@ request, using this template:
   second device operator and its event wildcard before CH7.3), L13 (five cost models), T13 (CHA.19 and CI's device code).
 - Decisions: the user, 2026-12-14: "Close all three (Recommended)", "Apply C1–C4 (Recommended)", "Accept all
   (Recommended)", "Keep CH9.1d off (Recommended)". Proposal §6.6, §7 and §11 amended (C1–C4, Appendix A); the triage
-  applied (CH8.7 and CH8.8 off the list; CHA.20 on the Kathleen lane after CH9.1b; Alsos on CH7.3, CH9.1b, CH9.1c2, CHA.5,
+  applied (CH8.7 and CH8.8 off the list; CHA.20 on the Kathleen lane after CH9.1b; Alsos on CH7.3d, CH9.1b, CH9.1c2, CHA.5,
   CHA.6, CHA.8, CHA.9, CHA.10, CHA.13, CHA.19); `/next-task`: three launches per setting where a default is read (B36), a
   parent line ticked with its last sub-task (G4).
 - Corrections in the record: B37's wording (`helmholtz-ch8-6.md`, `helmholtz-ch8-2.md`); the strict check's four-hour
   runs were CH8.1b's (690855), not CH8.1d's, whose 691283 passed at opt-level 1 (G5; `helmholtz-ch8-2.md`,
   `helmholtz-ch8-6a.md`, `tasks/CH8.2.md`, `tasks/CH8.6.md`, the CH8.2 entry above).
 - Laplace: not touched (documents, the roadmap and the skill only).
-- Follow-ups: CH9.1b next (the Kathleen lane), then CHA.20; the locust lane's CH7.3 with its Also (C18).
+- Follow-ups: CH9.1b next (the Kathleen lane), then CHA.20; the locust lane's CH7.3d with its Also (C18).

@@ -14,14 +14,14 @@ Status (2026-12-14, the plan to H9.G): **HR, H0, H1, H2, H3, H4, H5, H6 and H8 c
 H9.G" below; the user, 2026-12-12: "All decisions as recommended, apart from the M6 timed run"). Kathleen lane (item 21):
 H8 closed (strong efficiency 1→4 Kathleen nodes 0.63–0.74 under `GlobalAssignment::Assigned`, checksums the same over
 40–640 ranks); next CH9.1b, then CHA.20 (Kathleen's strict check at opt-level 1, added at the gate). locust lane (item
-22): CH7.5f, CH0.5 and CH7.2 (CH7.2a–c, Helmholtz P2P on the device by default) done; next CH7.3 (with the gate's Also:
-the device's explicit event list), CH7.1, CH7.4, CH7.5d, CH7.5e, CH7.6, H7.G. Mac lane (item 23): CH9.0a, CH0.8b, CH9.0b,
+22): CH7.5f, CH0.5 and CH7.2 (CH7.2a–c, Helmholtz P2P on the device by default) done; next CH7.3b–d (CH7.3a done; the gate's Also
+on CH7.3d: the device's explicit event list), CH7.1, CH7.4, CH7.5d, CH7.5e, CH7.6, H7.G. Mac lane (item 23): CH9.0a, CH0.8b, CH9.0b,
 CH9.1a (CH9.1a1) and CH9.1c1 done; next CH9.1c2, H9.G. No timed run on the M6. CHR.3 and CH8.1c closed unrun (into
 CH4.6b and CH8.2); D10 signed off (the transform as a GEMM); the Helmholtz device path f64 only at H7's close (D3; CH7.7
 off the list). Off the list: eight H4 tasks, CH4.6b, CH4.9c, CH6.1i, CH2.3e, CH2.3g, CH2.3h, CH2.1d3d, CH2.1d3c3,
 CHA.7d4, CHA.7d5, CH8.3, CH8.4, CH8.5, CH8.6c, CH8.7 and CH8.8 (the last two added at the gate), CH9.0c, CH9.1a2 and
 CH9.1d (which holds the earlier reviews' Alsos for CH9.1: the gate's risk 1, kept off by the user, 2026-12-14). The
-project was renamed tetraleaf on 2026-11-21. Of H7, CH7.2, CH7.5a–c and CH7.5f are done, and of H9, CH9.0a, CH9.0b,
+project was renamed tetraleaf on 2026-11-21. Of H7, CH7.2, CH7.3a, CH7.5a–c and CH7.5f are done, and of H9, CH9.0a, CH9.0b,
 CH9.1a1 and CH9.1c1. The history of this line until H6.G is in
 `progress.md` and in this file's history (`git show 4b5b37f:docs/helmholtz/roadmap.md`); until H1.G
 in `git show 8475009:docs/helmholtz/roadmap.md`; until the H4 gate in `git show
@@ -1029,7 +1029,10 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
 
 - [ ] **CH7.1 Rotation and translation kernels on complex planes.** Real coaxial steps of
   M2M and L2L, the complex (S|R) step of the M2L, the stacked GEMM where Dense applies.
-  *Done when:* device output within the host's error. Also (CH7.2c, 2026-12-14): the kernels' compile time on the first
+  *Done when:* device output within the host's error. Also (CH7.3a's plan, 2026-12-14): with M2M and L2L on the device
+  the expansions become resident there, and the exchanges of several ranks (the ghost multipoles, the coarse blocks,
+  CH8.6's `Global` locals) are mirrored on the device (Laplace's Phase 5 T8) or the device refuses several ranks,
+  decided at its plan; until then CH7.3d's calls move the host stores' regions. Also (CH7.2c, 2026-12-14): the kernels' compile time on the first
   device run stated per backend and degree (CH7.2's note: a compile per degree, Helmholtz a degree per level; P2P's
   variants have no degree, CH7.2c's record). Also (review 2026-11-12, M9): in
   f32 the stored low-frequency quantities carry 1/(2n + 1)!!, about 10⁻⁴¹ at n = 30, below
@@ -1090,7 +1093,29 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   L2, errors against the direct sum within 2·10⁻¹⁰ of the host's, P ranks the one-rank device FMM's bits, on the CPU
   runtime (M6, Grace) and CUDA; first-run P2P compile at most 0.084 s (CPU runtime) and 0.144 s (CUDA) per FMM.
 - [ ] **CH7.3 Device leaf operators.** P2M, L2P, M2P, P2L with radial recursions. *Done
-  when:* against the host operators within error; f64, on CH7.2's skeleton (the plan to H9.G, 2026-12-12). Also (CH7.2a's plan, 2026-12-13): the skeleton keeps the multipoles and locals in the evaluator's host stores; P2M and P2L on the device are the first kinds that write them there, so this task mirrors the exchanges of several ranks (Laplace's Phase 5 T8) or refuses a device on several ranks, decided at its plan. Also (CH8.6a, 2026-12-13): under `PlanRules::global_locals` the evaluator copies the assigned `Global` locals between ranks in the host stores, with the events `SendGlobalLocals` and `ReceivedGlobalLocals` (`tests/shadow/` mirrors them); a device that keeps the locals mirrors them too: CH8.6b made the rule the Helmholtz default (2026-12-14). Also (review 2026-12-14, C18): `HelmholtzDevice::host_data`'s `_ => {}` replaced by the explicit list of events before the first kind keeps locals on the device, so that `SendGlobalLocals`/`ReceivedGlobalLocals` under the `Assigned` default are mirrored, not skipped. *Needs:* CH3.1, CH7.2. *Machines:* locust.
+  when:* against the host operators within error; f64, on CH7.2's skeleton (the plan to H9.G, 2026-12-12). Also (CH7.2a's plan, 2026-12-13): the skeleton keeps the multipoles and locals in the evaluator's host stores; P2M and P2L on the device are the first kinds that write them there, so this task mirrors the exchanges of several ranks (Laplace's Phase 5 T8) or refuses a device on several ranks, decided at its plan. Also (CH8.6a, 2026-12-13): under `PlanRules::global_locals` the evaluator copies the assigned `Global` locals between ranks in the host stores, with the events `SendGlobalLocals` and `ReceivedGlobalLocals` (`tests/shadow/` mirrors them); a device that keeps the locals mirrors them too: CH8.6b made the rule the Helmholtz default (2026-12-14). *Needs:* CH3.1, CH7.2. *Machines:* locust.
+  Split on 2026-12-14 into CH7.3a–d (its plan, `docs/helmholtz/tasks/CH7.3a.md`: four operators, three paths, charges and
+  dipoles, then the wiring; more than one reviewable PR); CH7.3 is done when all four are. Decided at the plan: the
+  expansions stay in the evaluator's host stores, each device call uploads the region it reads or adds into and downloads
+  what it added, so every exchange of several ranks runs on the host stores unchanged (no mirror, no refusal).
+- [x] **CH7.3a The device P2M and L2P kernels.** Record `docs/helmholtz/tasks/CH7.3a.md`. `tetraleaf_kernels::helmholtz_leaf`
+  (the three paths, gradients, vectors, the stride, degrees to 510 within comptime capacities, `LeafLayout::Cube`, f64): at most
+  0.28 of the host batched kernels' contracts (C = 10) against `tetraleaf_ref::helmholtz::leaf` on the CPU runtime and CUDA.
+- [ ] **CH7.3b The device P2L and M2P kernels.** P2L and M2P for charges on the three paths (ĥ and k̂ by the upward
+  recursion, the frames of the X and W lists from integer coordinates), gradients. *Done when:* against
+  `tetraleaf_ref::helmholtz::leaf::{p2l, m2p}` and their Yukawa forms within a contract stated in its plan, the
+  identities bit for bit, on the CPU runtime and CUDA. *Needs:* CH7.3a. *Machines:* locust.
+- [ ] **CH7.3c The device dipole terms of P2M and P2L.** *Done when:* against `tetraleaf_ref::helmholtz::leaf::
+  {p2m_dipoles, p2l_dipoles}` and their Yukawa forms within a contract stated in its plan, each entry's charges before
+  its moments, on the CPU runtime and CUDA. *Needs:* CH7.3b. *Machines:* locust.
+- [ ] **CH7.3d The leaf operators on the device.** `HelmholtzDevice` runs P2M, L2P, M2P and P2L by default
+  (`host_fallback` the host's), the host stores' regions per call (CH7.3's decision). *Done when:* the device FMM against
+  the host's within error and the direct sum's errors kept, P ranks the one-rank device FMM's bits, on the CPU runtime
+  and CUDA; the kernels' compile time on the first device run stated per backend and capacity. Also (review 2026-12-14, C18):
+  `HelmholtzDevice::host_data`'s `_ => {}` replaced by the explicit list of events, each no-op with its reason (the
+  expansions in the host stores, CH7.3's decision), so that a later kind keeping locals on the device is asked about
+  `SendGlobalLocals`/`ReceivedGlobalLocals` under the `Assigned` default. *Needs:* CH7.3c.
+  *Machines:* locust.
 - [ ] **CH7.4 Diagonal M2L and the transforms on the device.** cubek-fft where D10 adopted it,
   else the transform as a GEMM. *Done when:* as CH4.2 on the device; device locals against
   the host's within error. D10 (signed off 2026-12-12): the transform as a GEMM. Also (CH7.2c, 2026-12-14): the
