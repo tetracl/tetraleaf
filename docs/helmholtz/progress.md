@@ -8273,3 +8273,32 @@ request, using this template:
   sides' loops aligned: code placement (signed off).
 - Follow-ups: CH8.6b next (the Helmholtz FMM on the rule, its Kathleen runs, the default by the plan's reading); CH8.6c
   off the list; CH7.3's Also (a device that keeps the locals mirrors the two events).
+
+## 2026-12-14: CH7.2b2 The device P2P kernels for dipoles
+- Done: `tetraleaf-kernels`: `HelmholtzP2pInputs::source_kind` (charges, dipoles or both, the source chunk of
+  `tetraleaf-exec`'s densities: 3 + q w + 3w values per point, one vector on the complex path), a kernel of its own for
+  dipole sources (`helmholtz_dipole_tiled_kernel`: per entry the charge kernel's stage operation for operation, then the
+  moments staged as ŷ and r̂ d̂, the reference's dipole term in the device rules; real and complex moments, damped and
+  undamped, Yukawa per column; a tile of 9 values per source, checked in the wrapper); the charge kernel unchanged. The
+  contract stated in the plan before its runs: (32 + 12 |k̂| r) u_T for φ̂ and (176 + 12 |k̂| r) u_T for ĝ against
+  `p2p_dipoles`. Record `docs/helmholtz/tasks/CH7.2b2.md`. CH7.2b done.
+- Tests: `tests/kernels/p2p/helmholtz/dipoles.rs` (CPU runtime and CUDA): pair terms over Re(k̂) r ≤ 2¹⁰, Im(k̂) r ≤ 512
+  (with 10 + 10i and 100 + 100i); sums against `direct_sum_dipoles` (with `direct_sum` for both kinds) on FMM rows; the
+  order (charges and dipoles against the charge launch then the dipole launch per entry), split rows, repeated launches,
+  layouts and Yukawa's columns bit for bit (within `SPLIT_ULPS` on the AArch64 CPU runtime, the crate's rule);
+  coincident pairs, empty calls, the refusals.
+- Checks: see the PR (M6: fmt, Clippy without features and `cpu,metal`, `check --features cuda`, docs, the crate's tests
+  without features and on the CPU runtime; locust: the kernel suite with `cpu,cuda` including the ignored, Clippy
+  `cpu,cuda`, the workspace checks at opt-level 1). Self-review by a subagent: nothing blocking; two should-fix (the
+  record's evidence for the CPU runtime's identities and the differing counts; the untested shared-memory refusal, now
+  tested where reachable, reachable on neither backend) and nits, all taken but three (the wrapper's `DeviceInfo` clone,
+  the crate's pattern; the CUDA fusion risk, not seen; Yukawa's column count, harmless).
+- Findings: the pair terms at most 0.247 (φ̂) and 0.194 (ĝ) of the contract on both backends (7.9 / 32.4 u_T at
+  |k̂| r < 1, 5.0 / 8.4 per unit |k̂| r); the sums within 5.3·10⁻¹⁵ of the terms' bounds; on Grace's CPU runtime the
+  layouts agree within 3.5 u_T (the AArch64 fma split), every identity bit for bit on CUDA and the M6.
+- Decisions: the plan's contract (no sign-off asked: stated before the runs, met). PR question 1: the sums' ĝ measure
+  changed after the data (the plan's "contract's" magnitudes are not a bound of the term; one target 5 % over 10⁻¹⁴ under
+  them, 2.0·10⁻¹⁴ the worst), recorded as a deviation; signed off 2026-12-14: "Accept the term bound (Recommended)".
+- Laplace: not touched (a module of the Helmholtz kernels, its tests and the crate rule; `p2p.rs`, `sources.rs` and
+  Laplace's kernel tests unchanged and passing).
+- Follow-ups: CH7.2c next (P2P on the device in CH7.2a's operator, dipoles included).
