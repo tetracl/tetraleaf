@@ -19,7 +19,7 @@
 //! | 2 | [`upward_local`](Evaluator::upward_local) | for l = L down to 0: `p2m(l)`, then `m2m(l − 1)` of the local pass (l ≥ 1) |
 //! | 3 | [`upward_global`](Evaluator::upward_global) | for l = L − 1 down to 0: the reduction of level l + 1 if it is one (collective), then `m2m(l)` of the global pass; then the all-gather of the replicated top (collective) |
 //! | 4 | [`exchange_multipoles`](Evaluator::exchange_multipoles) | the multipole exchange of every level, l = 0 to L (collective) |
-//! | 5 | [`downward`](Evaluator::downward) | for l = 1 to L: `l2l(l)`, `m2l(l)`, `p2l(l)` |
+//! | 5 | [`downward`](Evaluator::downward) | for l = 1 to L: `l2l(l)`, `m2l(l)`, `p2l(l)`; under the assigned `Global` locals (Helmholtz CH8.6a), then the local exchange of l if l is one of [`Plan::global_local_levels`] (collective) |
 //! | 6 | [`evaluate_leaves`](Evaluator::evaluate_leaves) | for l = 0 to L: `l2p(l)`, `m2p(l)`, `p2p(l)` |
 //!
 //! Every call is made on every rank for every level, also when its view is empty.
@@ -41,7 +41,8 @@
 //! | 2 [`upward_local`](Evaluator::upward_local) | — | — | none |
 //! | 3 [`upward_global`](Evaluator::upward_global) | per reduction level l, the multipoles of `send_boxes(l)` of the reduction; this rank's boxes of the replicated top (`sent_keys`) | per reduction level l, the multipoles of `receive_boxes(l)` of the reduction; the boxes of the top it holds but does not compute (`received_keys`) | per reduction level l, deepest first: `SendReduction` of l; the reduction of l; `ReceivedReduction` of l; then the global `m2m` that reads l. Then `SendMultipoles` (also for step 4's sends); the all-gather; `ReceivedTop` |
 //! | 4 [`exchange_multipoles`](Evaluator::exchange_multipoles) | per level, the multipoles of `send_boxes(l)` | per level, the multipoles of `receive_boxes(l)` | for l = 0 to L: the exchange of level l; `ReceivedMultipoles` of level l |
-//! | 5, 6 | — | — | none |
+//! | 5 [`downward`](Evaluator::downward) | under the assigned `Global` locals only, per level l of [`Plan::global_local_levels`], the locals of the local exchange's `send_boxes(l)` | the slots of its `receive_boxes(l)` | after the level's calls: `SendGlobalLocals` of l; the exchange; `ReceivedGlobalLocals` of l; none without the rule |
+//! | 6 | — | — | none |
 //!
 //! The overlapped stages ([Overlap](#overlap)) fire the same events with the same lists
 //! at the same logical points (design §6.5): `SendSources` before the source exchange is
@@ -56,7 +57,8 @@
 //!
 //! So an evaluation fires 5 + `plan.nlevels()` + 2D events (D the deepest block level,
 //! [`Plan::reduction_levels`] being 1 to D), on every rank, also when an exchange moves
-//! nothing; on one rank D is 0 and every index list is empty. The caller writes the
+//! nothing; on one rank D is 0 and every index list is empty. Under the assigned `Global`
+//! locals two more per level of [`Plan::global_local_levels`]. The caller writes the
 //! sources and the target input through
 //! [`sources_mut`](Evaluator::sources_mut),
 //! [`local_sources_mut`](Evaluator::local_sources_mut),
@@ -83,7 +85,12 @@
 //! owner: through the replicated top ([`TopExchange`]) if many ranks read it, else
 //! through the multipole exchange. The downward pass forms the locals of every `Global`
 //! box this rank holds (its shared ancestors) from identical inputs in identical order,
-//! so they agree bit for bit across the ranks that form them (design §7.4, P2).
+//! so they agree bit for bit across the ranks that form them (design §7.4, P2). Under
+//! the assigned `Global` locals ([`PlanRules::global_locals`](super::plan::PlanRules::global_locals),
+//! Helmholtz CH8.6a; the [`global`](super::global) module) one sharer, the box's assignee,
+//! forms each shared ancestor of level ≥ 2 with the same rows in the same order, and after
+//! the level's downward calls the local exchange ([`LocalExchange`]) copies it to the ranks
+//! whose children read it: the same bits, each box's rows run once.
 //!
 //! # Accumulation order
 //!
@@ -110,10 +117,11 @@
 //!
 //! | Call | Collectives, in order |
 //! | --- | --- |
-//! | [`Evaluator::new`], [`with_options`](Evaluator::with_options) | all-reduce (validity); [`SourceExchange::new`]; [`ReductionExchange::new`]; [`TopExchange::with_cap`] (under `new` the default cap, [`TopExchange::new`]'s); [`MultipoleExchange::new`] |
+//! | [`Evaluator::new`], [`with_options`](Evaluator::with_options) | all-reduce (validity); [`SourceExchange::new`]; [`ReductionExchange::new`]; [`TopExchange::with_cap`] (under `new` the default cap, [`TopExchange::new`]'s); [`MultipoleExchange::new`]; [`LocalExchange::new`] (none without the assigned `Global` locals) |
 //! | [`exchange_sources`](Evaluator::exchange_sources) | one neighbour all-to-all |
 //! | [`upward_global`](Evaluator::upward_global) | one neighbour all-to-all per reduction level, deepest first; one all-gather-v |
 //! | [`exchange_multipoles`](Evaluator::exchange_multipoles) | per level, in level order: one neighbour all-to-all (`MultipoleRouting::Direct`), or point-to-point messages, forwards posted as their copies arrive (the forwarding tree, the default; Phase 5S T8s) |
+//! | [`downward`](Evaluator::downward) | none; under the assigned `Global` locals one neighbour all-to-all per level of [`Plan::global_local_levels`] |
 //! | [`evaluate`](Evaluator::evaluate) | all of the above stages, in order |
 //! | [`exchange_sources_and_upward_local`](Evaluator::exchange_sources_and_upward_local) | none: point-to-point requests |
 //! | [`far_field`](Evaluator::far_field) | one all-gather-v, with the multipole exchange's point-to-point requests in flight; point-to-point requests otherwise |
@@ -179,8 +187,8 @@ use mpi::{collective::SystemOperation, traits::CommunicatorCollectives};
 use tetraleaf_octree::constants::DEEPEST_LEVEL;
 
 use super::exchange::{
-    ExchangeError, ExchangeTimes, MultipoleExchange, MultipoleRouting, ReductionExchange,
-    SourceExchange, TopCap, TopExchange,
+    ExchangeError, ExchangeTimes, LocalExchange, MultipoleExchange, MultipoleRouting,
+    ReductionExchange, SourceExchange, TopCap, TopExchange,
 };
 use super::operator::{FmmOperator, HostData, L2l, L2p, M2l, M2m, M2p, P2l, P2m, P2p, UpwardPass};
 use super::plan::Plan;
@@ -379,7 +387,9 @@ impl<V: Copy + Default> Data<V> {
         }
     }
 
-    /// Step 5: L2L, M2L and P2L, from level 1 down.
+    /// Step 5: L2L, M2L and P2L, from level 1 down, without the local exchange: the whole
+    /// downward pass on one rank.
+    #[cfg(test)]
     pub(crate) fn downward<Op: FmmOperator<Value = V>>(&mut self, plan: &Plan, op: &mut Op) {
         for level in 1..plan.nlevels() {
             downward_level(
@@ -638,6 +648,7 @@ pub struct Evaluator<'p, C: CommunicatorCollectives, Op: FmmOperator, P: Borrow<
     reduction_exchange: ReductionExchange<Op::Value>,
     top_exchange: TopExchange<Op::Value>,
     multipole_exchange: MultipoleExchange<Op::Value>,
+    local_exchange: LocalExchange<Op::Value>,
     completed: Stage,
     overlap: OverlapTimes,
 }
@@ -659,7 +670,8 @@ impl<'p, C: CommunicatorCollectives, Op: FmmOperator, P: Borrow<Plan>> Evaluator
     /// # Collective operation
     /// On `comm`, the communicator of the octree of `plan`: one all-reduce that agrees
     /// the validation, then the builds of the source exchange, the reduction, the
-    /// replicated top and the multipole exchange, in that order, on every rank.
+    /// replicated top and the multipole exchange, in that order, on every rank; under the
+    /// assigned `Global` locals then the local exchange's.
     ///
     /// # Errors
     /// Returned on every rank if, on any rank, a count slice does not have one entry per
@@ -773,6 +785,9 @@ impl<'p, C: CommunicatorCollectives, Op: FmmOperator, P: Borrow<Plan>> Evaluator
             node,
         )
         .map_err(EvaluatorError::Exchange)?;
+        let (_, local_sizes) = level_sizes(&operator, planned.nlevels());
+        let local_exchange =
+            LocalExchange::new(planned, comm, &local_sizes).map_err(EvaluatorError::Exchange)?;
 
         let data = Data::new(
             planned,
@@ -789,6 +804,7 @@ impl<'p, C: CommunicatorCollectives, Op: FmmOperator, P: Borrow<Plan>> Evaluator
             reduction_exchange,
             top_exchange,
             multipole_exchange,
+            local_exchange,
             completed: Stage::Reset,
             overlap: OverlapTimes::default(),
         })
@@ -838,6 +854,13 @@ impl<'p, C: CommunicatorCollectives, Op: FmmOperator, P: Borrow<Plan>> Evaluator
     /// [`source_exchange`](Self::source_exchange)).
     pub fn top_exchange(&self) -> &TopExchange<Op::Value> {
         &self.top_exchange
+    }
+
+    /// Return the copies of the assigned `Global` locals (Helmholtz CH8.6a), for their index
+    /// lists (as [`source_exchange`](Self::source_exchange)); without levels unless the plan
+    /// was built with [`PlanRules::global_locals`](super::plan::PlanRules::global_locals).
+    pub fn local_exchange(&self) -> &LocalExchange<Op::Value> {
+        &self.local_exchange
     }
 
     /// Return the source data of the local leaf `leaf` mutably: `count · point_size`
@@ -954,6 +977,12 @@ impl<'p, C: CommunicatorCollectives, Op: FmmOperator, P: Borrow<Plan>> Evaluator
     /// # Collective operation
     /// Every rank must call it, or every rank [`evaluate`](Self::evaluate); see the
     /// [module documentation](self).
+    ///
+    /// # Panics
+    /// On every rank, before any communication, if the plan assigns the `Global` locals
+    /// ([`Plan::assigns_global_locals`]; Helmholtz CH8.6a): the overlapped stages do not
+    /// copy them. So do [`exchange_sources_and_upward_local`](Self::exchange_sources_and_upward_local)
+    /// and [`far_field`](Self::far_field).
     pub fn evaluate_overlapped(&mut self) {
         self.reset();
         self.exchange_sources_and_upward_local();
@@ -1065,10 +1094,51 @@ impl<'p, C: CommunicatorCollectives, Op: FmmOperator, P: Borrow<Plan>> Evaluator
         }
     }
 
-    /// Step 5: L2L, M2L and P2L, level by level from level 1. Local.
+    /// Step 5: L2L, M2L and P2L, level by level from level 1. Local, but under the
+    /// assigned `Global` locals (Helmholtz CH8.6a; the plan's
+    /// [`PlanRules::global_locals`](super::plan::PlanRules::global_locals)): after the calls of
+    /// each level l of [`Plan::global_local_levels`], the operator receives
+    /// [`HostData::SendGlobalLocals`] of l, the local exchange copies the level's assigned
+    /// locals to the ranks whose children read them, and the operator receives
+    /// [`HostData::ReceivedGlobalLocals`] of l.
+    ///
+    /// # Collective operation
+    /// None without the rule; under it one neighbour all-to-all per level of
+    /// [`Plan::global_local_levels`], coarsest first; every rank must call it.
     pub fn downward(&mut self) {
         self.enter(Stage::Downward);
-        self.data.downward(self.plan.borrow(), &mut self.operator);
+        let plan: &Plan = self.plan.borrow();
+        let Data {
+            multipoles,
+            locals,
+            sources,
+            ..
+        } = &mut self.data;
+        let exchange = &mut self.local_exchange;
+        for level in 1..plan.nlevels() {
+            downward_level(
+                plan,
+                &mut self.operator,
+                level,
+                multipoles,
+                locals,
+                sources,
+                || {},
+            );
+            if exchange.levels().contains(&level) {
+                self.operator.host_data(HostData::SendGlobalLocals {
+                    level,
+                    exchange,
+                    locals,
+                });
+                exchange.forward(level, locals);
+                self.operator.host_data(HostData::ReceivedGlobalLocals {
+                    level,
+                    exchange,
+                    locals,
+                });
+            }
+        }
     }
 
     /// Steps 1 and 2 overlapped: the source exchange in flight behind P2M and the local
@@ -1084,6 +1154,7 @@ impl<'p, C: CommunicatorCollectives, Op: FmmOperator, P: Borrow<Plan>> Evaluator
     /// call it, in place of [`exchange_sources`](Self::exchange_sources) and
     /// [`upward_local`](Self::upward_local).
     pub fn exchange_sources_and_upward_local(&mut self) {
+        self.refuse_assigned_locals();
         self.enter(Stage::SourcesAndUpward);
         let Self {
             plan,
@@ -1135,6 +1206,7 @@ impl<'p, C: CommunicatorCollectives, Op: FmmOperator, P: Borrow<Plan>> Evaluator
     /// [`exchange_multipoles`](Self::exchange_multipoles) and
     /// [`downward`](Self::downward).
     pub fn far_field(&mut self) {
+        self.refuse_assigned_locals();
         self.enter(Stage::FarField);
         let Self {
             plan,
@@ -1234,6 +1306,17 @@ impl<'p, C: CommunicatorCollectives, Op: FmmOperator, P: Borrow<Plan>> Evaluator
         self.enter(Stage::EvaluateLeaves);
         self.data
             .evaluate_leaves(self.plan.borrow(), &mut self.operator);
+    }
+
+    /// Panic, before any communication, if the plan assigns the `Global` locals: the
+    /// overlapped stages do not copy them (Helmholtz CH8.6a; CH8.6c would). The rule is the
+    /// same on every rank, so every rank panics.
+    fn refuse_assigned_locals(&self) {
+        assert!(
+            !self.plan().assigns_global_locals(),
+            "the overlapped evaluation does not take a plan with the assigned `Global` locals \
+             (`PlanRules::global_locals`); use `evaluate`"
+        );
     }
 
     /// Record that `stage` runs; debug builds check that it follows the last one.

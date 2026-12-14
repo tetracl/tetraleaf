@@ -59,7 +59,7 @@
 //! # Host data
 //!
 //! Outside the level calls the [`Evaluator`](super::evaluator::Evaluator) moves data in
-//! its host stores itself: `reset` zeroes them, and the four exchanges read the values
+//! its host stores itself: `reset` zeroes them, and the exchanges read the values
 //! they send and write the values they receive. It tells the operator about every such
 //! movement with [`FmmOperator::host_data`] and one [`HostData`] event, with the index
 //! lists the movement uses (`docs/design/distributed-fmm.md` §6; since Phase 5S T5 the
@@ -79,7 +79,8 @@
 //! | `upward_local` | level calls only |
 //! | `upward_global` | for l = L − 1 down to 0: if l + 1 ≤ D, [`SendReduction`](HostData::SendReduction) of l + 1, the reduction of l + 1, [`ReceivedReduction`](HostData::ReceivedReduction) of l + 1; then the `m2m` call of level l of the global pass. Then [`SendMultipoles`](HostData::SendMultipoles); the all-gather of the replicated top; [`ReceivedTop`](HostData::ReceivedTop) |
 //! | `exchange_multipoles` | for l = 0 to L: the multipole exchange of level l; [`ReceivedMultipoles`](HostData::ReceivedMultipoles) of level l |
-//! | `downward`, `evaluate_leaves` | level calls only |
+//! | `downward` | for l = 1 to L: the downward calls of level l; under the assigned `Global` locals (Helmholtz CH8.6a), if l is one of [`Plan::global_local_levels`](super::plan::Plan::global_local_levels), [`SendGlobalLocals`](HostData::SendGlobalLocals) of l, the local exchange of l, [`ReceivedGlobalLocals`](HostData::ReceivedGlobalLocals) of l |
+//! | `evaluate_leaves` | level calls only |
 //!
 //! The overlapped evaluation (`Evaluator::evaluate_overlapped`, Phase 5 T9; the
 //! `evaluator` module, "Overlap") fires the same events with the same lists, in the same
@@ -93,7 +94,10 @@
 //! moves nothing: D is the same on every rank (from the replicated partition map), and on
 //! one rank D is 0 and every index list is empty (no ghost leaf, no box received, no box
 //! of the replicated top), so an operator handles one and several ranks alike. Phase 5's
-//! `ReceivedCoarse` went with the coarse gather (Phase 5S T5).
+//! `ReceivedCoarse` went with the coarse gather (Phase 5S T5). Under the assigned `Global`
+//! locals (a plan rule Laplace never sets) two more per level of
+//! `Plan::global_local_levels`, max(0, D − 2) levels; the overlapped evaluation refuses that
+//! rule.
 //!
 //! The guarantees:
 //! - **Coverage.** The evaluator reads or writes a host store outside the level calls
@@ -104,9 +108,11 @@
 //!   access to it: an operator writes the values to send there. Every value sent is final
 //!   when its event fires: [`SendReduction`](HostData::SendReduction) of level l follows
 //!   the global `m2m` that formed the owned `Global` boxes of level l, and
-//!   [`SendMultipoles`](HostData::SendMultipoles) follows the whole reduction. The
-//!   exchanges send only boxes this rank computes (local leaves, local interior boxes and
-//!   the `Global` boxes it owns), never a ghost or another rank's `Global` box.
+//!   [`SendMultipoles`](HostData::SendMultipoles) follows the whole reduction, and
+//!   [`SendGlobalLocals`](HostData::SendGlobalLocals) of level l the level's downward
+//!   calls. The exchanges send only boxes this rank computes (local leaves, local interior
+//!   boxes and the `Global` boxes it owns, and for the locals the `Global` boxes it is the
+//!   assignee of), never a ghost or another rank's `Global` box.
 //! - **"Received" events** come after the exchange wrote the received values into the
 //!   host store; the event names the slots, and the exchange's packed receive buffer
 //!   holds the same values.
@@ -130,7 +136,7 @@ use std::ops::Range;
 use mpi::traits::Equivalence;
 use tetraleaf_octree::MortonKey;
 
-use super::exchange::{MultipoleExchange, ReductionExchange, TopExchange};
+use super::exchange::{LocalExchange, MultipoleExchange, ReductionExchange, TopExchange};
 use super::index::BoxIndex;
 use super::lists::{Children, Csr, Parents, VList};
 use super::store::{LeafSlice, LeafSliceMut, LeafStore, LevelBuffers, LevelSlice, LevelSliceMut};
@@ -407,6 +413,31 @@ pub enum HostData<'a, T> {
         exchange: &'a MultipoleExchange<T>,
         /// The multipoles of every box.
         multipoles: &'a LevelBuffers<T>,
+    },
+    /// Under the assigned `Global` locals (Helmholtz CH8.6a; the
+    /// [`global`](super::global) module) only: the local exchange of `level` is about to
+    /// send the locals this rank formed of the boxes [`LocalExchange::send_boxes`]`(level)`,
+    /// final: the level's downward calls have run. Once per level of
+    /// [`LocalExchange::levels`], coarsest first, after the level's downward calls.
+    SendGlobalLocals {
+        /// The level sent.
+        level: usize,
+        /// The local exchange, for the boxes it sends.
+        exchange: &'a LocalExchange<T>,
+        /// The locals of every level's window.
+        locals: &'a mut LevelBuffers<T>,
+    },
+    /// Under the assigned `Global` locals only: the local exchange of `level` wrote the slots
+    /// [`LocalExchange::receive_boxes`]`(level)`; the values, packed in that order, are
+    /// [`LocalExchange::receive_buffer`]. Before the downward calls of `level + 1`, which
+    /// read them.
+    ReceivedGlobalLocals {
+        /// The level received.
+        level: usize,
+        /// The local exchange.
+        exchange: &'a LocalExchange<T>,
+        /// The locals of every level's window.
+        locals: &'a LevelBuffers<T>,
     },
 }
 

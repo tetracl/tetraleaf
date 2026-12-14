@@ -257,6 +257,7 @@ fn the_near_rule_sees_the_entries_the_rule_keeps() {
             &PlanRules {
                 near: Some(&rule),
                 empty_boxes: Some(&counts),
+                global_locals: None,
             },
         )
         .unwrap();
@@ -344,10 +345,12 @@ fn a_plan_on_a_prebuilt_index_is_the_plan_and_another_index_is_not_one() {
         let both = PlanRules {
             near: Some(&rule),
             empty_boxes: Some(&counts),
+            global_locals: None,
         };
         let both_v = PlanRules {
             near: Some(&v_rule),
             empty_boxes: Some(&counts),
+            global_locals: None,
         };
         for (label, rules) in [
             ("no rule", PlanRules::default()),
