@@ -89,7 +89,7 @@ use crate::device::{BackendKind, Device, DeviceInfo, Precision};
 use crate::error::KernelError;
 use crate::leaf::LeafLayout;
 use crate::p2p::cube_grid;
-use crate::view::{IndexView, PointOffsets};
+use crate::view::{BoxCoordinates, IndexView, LeafCoordinates, PointOffsets};
 
 /// The comptime capacities of the per-unit arrays: a launch at degree p takes the smallest
 /// above p + 2 (Miller's ratios need p + 2 values).
@@ -1309,6 +1309,687 @@ fn helmholtz_l2p_kernel<F: Float>(
     }
 }
 
+// --- The singular functions (Helmholtz CH7.3b) ---------------------------------------------
+
+/// ĥₙ(z) for n < `len` into (`vr`, `vi`), and with `derivatives` ĥ′ₙ into (`dr`, `di`):
+/// `tetraleaf_math::radial::hankel_h`'s operations (the upward recursion from the closed forms of
+/// orders 0 and 1). z ≠ 0.
+#[cube]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the routine's buffers and scalars; #[cube] code has no tuples to return"
+)]
+fn hankel_h<F: Float>(
+    zr: F,
+    zi: F,
+    s: F,
+    len: usize,
+    vr: &mut Array<F>,
+    vi: &mut Array<F>,
+    dr: &mut Array<F>,
+    di: &mut Array<F>,
+    #[comptime] derivatives: bool,
+) {
+    let zero = F::new(0.0f32);
+    let one = F::new(1.0f32);
+    // e^{iz} e^{Im z} = e^{i Re z}; h₀ = −i e^{iz}/z, h₁ = −e^{iz}(z + i)/z².
+    let er = F::cos(zr);
+    let ei = F::sin(zr);
+    let h0r = zero - div_re::<F>(zero - ei, er, zr, zi);
+    let h0i = zero - div_im::<F>(zero - ei, er, zr, zi);
+    let ar = er * zr - ei * (zi + one);
+    let ai = er * (zi + one) + ei * zr;
+    let br = div_re::<F>(ar, ai, zr, zi);
+    let bi = div_im::<F>(ar, ai, zr, zi);
+    let h1r = (zero - div_re::<F>(br, bi, zr, zi)) * s;
+    let h1i = (zero - div_im::<F>(br, bi, zr, zi)) * s;
+    let mut pr = h0r;
+    let mut pi = h0i;
+    let mut cr = h1r;
+    let mut ci = h1i;
+    vr[0] = h0r;
+    vi[0] = h0i;
+    let ss = s * s;
+    for n in 1..len {
+        vr[n] = cr;
+        vi[n] = ci;
+        let c = F::cast_from(2 * n + 1) * s;
+        let xr = div_re::<F>(cr * c, ci * c, zr, zi) - pr * ss;
+        let xi = div_im::<F>(cr * c, ci * c, zr, zi) - pi * ss;
+        pr = cr;
+        pi = ci;
+        cr = xr;
+        ci = xi;
+    }
+    if comptime!(derivatives) {
+        let mut ur = h1r;
+        let mut ui = h1i;
+        if len > 1 {
+            ur = vr[1];
+            ui = vi[1];
+        }
+        dr[0] = (zero - ur) / s;
+        di[0] = (zero - ui) / s;
+        for n in 1..len {
+            let c = F::cast_from(n + 1);
+            dr[n] = vr[n - 1] * s - div_re::<F>(vr[n] * c, vi[n] * c, zr, zi);
+            di[n] = vi[n - 1] * s - div_im::<F>(vr[n] * c, vi[n] * c, zr, zi);
+        }
+    }
+}
+
+/// k̂ₙ(x) for n < `len` into `v`, and with `derivatives` k̂′ₙ into `d`:
+/// `tetraleaf_math::radial::modified_k`'s operations. x > 0.
+#[cube]
+fn modified_k<F: Float>(
+    x: F,
+    s: F,
+    len: usize,
+    v: &mut Array<F>,
+    d: &mut Array<F>,
+    #[comptime] derivatives: bool,
+) {
+    let zero = F::new(0.0f32);
+    let one = F::new(1.0f32);
+    let k0 = one / x;
+    let k1 = (one + x) / x / x * s;
+    let mut a = k0;
+    let mut b = k1;
+    v[0] = k0;
+    for n in 1..len {
+        v[n] = b;
+        let c = b * (F::cast_from(2 * n + 1) * s) / x + a * (s * s);
+        a = b;
+        b = c;
+    }
+    if comptime!(derivatives) {
+        let mut up = k1;
+        if len > 1 {
+            up = v[1];
+        }
+        d[0] = (zero - up) / s;
+        for n in 1..len {
+            d[n] = (zero - v[n - 1] * s) - v[n] * F::cast_from(n + 1) / x;
+        }
+    }
+}
+
+// --- P2L (Helmholtz CH7.3b) -------------------------------------------------------------
+
+/// P2L in the cube layout: one cube per target box (row r is box `first_box + r` of `level`),
+/// its X-list leaves' points staged entry by entry in tiles, coefficient owners by order (as
+/// P2M); the cube at z the vector (complex path) or the charge column (`yukawa`).
+#[cube(launch_unchecked)]
+#[allow(
+    clippy::too_many_arguments,
+    clippy::needless_range_loop,
+    clippy::collapsible_if,
+    reason = "a kernel's arguments are its buffers and scalars, #[cube] code has no iterators, and \
+              a comptime condition stays apart from a run-time one"
+)]
+fn helmholtz_p2l_kernel<F: Float>(
+    row_offsets: &[u32],
+    entries: &[u32],
+    boxes: &[u32],
+    leaves: &[u32],
+    source_offsets: &[u32],
+    sources: &[F],
+    out: &mut [F],
+    box_base: u32,
+    level: u32,
+    first_box: u32,
+    source_base: u32,
+    out_base: u32,
+    nrows: u32,
+    columns: u32,
+    degree: u32,
+    stride: u32,
+    block: u32,
+    k_re: f64,
+    k_im: f64,
+    scale: f64,
+    damping: f64,
+    four_pi: f64,
+    y00: f64,
+    tau: f64,
+    big: f64,
+    min: f64,
+    #[comptime] units: usize,
+    #[comptime] tile: usize,
+    #[comptime] cap: usize,
+    #[comptime] yukawa: bool,
+    #[comptime] complex: bool,
+) {
+    let mut w_re = Shared::<[F]>::new_slice(tile * cap);
+    let mut w_im = Shared::<[F]>::new_slice(tile * cap);
+    let mut dg = Shared::<[F]>::new_slice(tile * cap);
+    let mut cm = Shared::<[F]>::new_slice(tile * cap);
+    let mut sm = Shared::<[F]>::new_slice(tile * cap);
+    let mut ct = Shared::<[F]>::new_slice(tile);
+    let mut hr = Array::<F>::new(cap);
+    let mut hi = Array::<F>::new(cap);
+    let mut unused = Array::<F>::new(1usize);
+    let mut unused2 = Array::<F>::new(1usize);
+    let mut dir = Array::<F>::new(4usize);
+    let zero = F::new(0.0f32);
+    let one = F::new(1.0f32);
+    let k_re = F::cast_from(k_re);
+    let k_im = F::cast_from(k_im);
+    let s = F::cast_from(scale);
+    let beta = F::cast_from(damping);
+    let four_pi = F::cast_from(four_pi);
+    let y00 = F::cast_from(y00);
+    let tau = F::cast_from(tau);
+    let big = F::cast_from(big);
+    let min = F::cast_from(min);
+    // 4π ik̂ (4πκ̂ on Yukawa's path).
+    let f_re = zero - four_pi * k_im;
+    let f_im = four_pi * k_re;
+    let u = UNIT_POS as usize;
+    let v = CUBE_POS_Z as usize;
+    let row = CUBE_POS_Y as usize * CUBE_COUNT_X as usize + CUBE_POS_X as usize;
+    let p = degree as usize;
+    let w = columns as usize;
+    let stride = stride as usize;
+    let mut q_col = v;
+    let mut first = out_base as usize + row * block as usize + v * stride;
+    if !yukawa {
+        first = out_base as usize + row * block as usize + v * 2 * stride;
+        if complex {
+            q_col = 2 * v;
+        }
+    }
+    // The row condition is the same for every unit of the cube.
+    if row < nrows as usize {
+        let t = box_base as usize + first_box as usize + row;
+        let t0 = boxes[3 * t];
+        let t1 = boxes[3 * t + 1];
+        let t2 = boxes[3 * t + 2];
+        for e in row_offsets[row] as usize..row_offsets[row + 1] as usize {
+            let leaf = entries[e] as usize;
+            let ls = leaves[4 * leaf];
+            // ĉ(t|s) and r̂(t|s), exact, in the leaf's units.
+            let c0 = crate::frame::centre::<F>(level, t0, ls, leaves[4 * leaf + 1]);
+            let c1 = crate::frame::centre::<F>(level, t1, ls, leaves[4 * leaf + 2]);
+            let c2 = crate::frame::centre::<F>(level, t2, ls, leaves[4 * leaf + 3]);
+            let ratio = crate::frame::ratio::<F>(level, ls);
+            let p_first = source_offsets[leaf] as usize;
+            let n_s = source_offsets[leaf + 1] as usize - p_first;
+            let chunk = source_base as usize + (3 + w) * p_first;
+            let mut k0 = 0usize;
+            while k0 < n_s {
+                let mut count = n_s - k0;
+                if count > tile {
+                    count = tile;
+                }
+                if u < count {
+                    let j = k0 + u;
+                    let x = sources[chunk + 3 * j] - c0;
+                    let y = sources[chunk + 3 * j + 1] - c1;
+                    let z = sources[chunk + 3 * j + 2] - c2;
+                    directions::<F>(x, y, z, &mut dir, big, min);
+                    let r = F::sqrt(x * x + y * y + z * z);
+                    // The charges in the box's units: q r̂(t|s), exact.
+                    let qa = sources[chunk + 3 * n_s + j * w + q_col] * ratio;
+                    let mut qb = zero;
+                    if complex {
+                        qb = sources[chunk + 3 * n_s + j * w + q_col + 1] * ratio;
+                    }
+                    let at = u * cap;
+                    let ex = F::exp(beta - k_im * r);
+                    if yukawa {
+                        modified_k::<F>(k_im * r, s, p + 1, &mut hr, &mut unused, false);
+                        let wq = four_pi * k_im * qa * ex;
+                        for n in 0..p + 1 {
+                            w_re[at + n] = wq * hr[n];
+                            w_im[at + n] = zero;
+                        }
+                    } else {
+                        hankel_h::<F>(
+                            k_re * r,
+                            k_im * r,
+                            s,
+                            p + 1,
+                            &mut hr,
+                            &mut hi,
+                            &mut unused,
+                            &mut unused2,
+                            false,
+                        );
+                        // (4π ik̂ q) e, then times ĥₙ.
+                        let fqr = (f_re * qa - f_im * qb) * ex;
+                        let fqi = (f_re * qb + f_im * qa) * ex;
+                        for n in 0..p + 1 {
+                            w_re[at + n] = fqr * hr[n] - fqi * hi[n];
+                            w_im[at + n] = fqr * hi[n] + fqi * hr[n];
+                        }
+                    }
+                    let st = dir[1];
+                    let cp = dir[2];
+                    let sp = dir[3];
+                    let mut diag = y00;
+                    let mut cos_m = one;
+                    let mut sin_m = zero;
+                    dg[at] = diag;
+                    cm[at] = cos_m;
+                    sm[at] = sin_m;
+                    for m in 1..p + 1 {
+                        let next = diagonal_factor::<F>(m) * st * diag;
+                        diag = select(F::abs(next) < tau, zero, next);
+                        let c = cos_m;
+                        let sn = sin_m;
+                        cos_m = c * cp - sn * sp;
+                        sin_m = sn * cp + c * sp;
+                        dg[at + m] = diag;
+                        cm[at + m] = cos_m;
+                        sm[at + m] = sin_m;
+                    }
+                    ct[u] = dir[0];
+                }
+                sync_cube();
+                let mut m = u;
+                while m <= p {
+                    for i in 0..count {
+                        let at = i * cap;
+                        let cos_theta = ct[i];
+                        let cos_m = cm[at + m];
+                        let sin_m = sm[at + m];
+                        let mut two_back = zero;
+                        let mut one_back = zero;
+                        for n in m..p + 1 {
+                            let mut qn = dg[at + m];
+                            if n == m + 1 {
+                                qn = F::sqrt(F::cast_from(2 * m + 3)) * cos_theta * one_back;
+                            } else if n > m + 1 {
+                                qn = step_a::<F>(n, m) * cos_theta * one_back
+                                    - step_b::<F>(n, m) * two_back;
+                            }
+                            two_back = one_back;
+                            one_back = qn;
+                            let wr = w_re[at + n];
+                            let wi = w_im[at + n];
+                            let pos = first + n * n + n + m;
+                            let y_pos = qn * cos_m;
+                            out[pos] += wr * y_pos;
+                            if !yukawa {
+                                out[pos + stride] += wi * y_pos;
+                            }
+                            if m > 0 {
+                                let neg = first + n * n + n - m;
+                                let y_neg = qn * sin_m;
+                                out[neg] += wr * y_neg;
+                                if !yukawa {
+                                    out[neg + stride] += wi * y_neg;
+                                }
+                            }
+                        }
+                    }
+                    m += units;
+                }
+                sync_cube();
+                k0 += tile;
+            }
+        }
+    }
+}
+
+// --- M2P (Helmholtz CH7.3b) -------------------------------------------------------------
+
+/// M2P in the cube layout: one cube per target leaf (row r is leaf `first_leaf + r`), a unit
+/// per target, the W-list boxes of `box_level` in row order (as L2P); the cube at z the vector
+/// (complex path) or the column (`yukawa`).
+#[cube(launch_unchecked)]
+#[allow(
+    clippy::too_many_arguments,
+    clippy::needless_range_loop,
+    clippy::collapsible_if,
+    reason = "a kernel's arguments are its buffers and scalars, #[cube] code has no iterators, and \
+              a comptime condition stays apart from a run-time one"
+)]
+fn helmholtz_m2p_kernel<F: Float>(
+    row_offsets: &[u32],
+    entries: &[u32],
+    boxes: &[u32],
+    leaves: &[u32],
+    target_offsets: &[u32],
+    target_input: &[F],
+    multipoles: &[F],
+    out: &mut [F],
+    box_base: u32,
+    box_level: u32,
+    input_base: u32,
+    multipole_base: u32,
+    out_base: u32,
+    first_leaf: u32,
+    nrows: u32,
+    out_columns: u32,
+    degree: u32,
+    stride: u32,
+    block: u32,
+    k_re: f64,
+    k_im: f64,
+    scale: f64,
+    damping: f64,
+    four_pi: f64,
+    y00: f64,
+    tau: f64,
+    big: f64,
+    min: f64,
+    #[comptime] units: usize,
+    #[comptime] cap: usize,
+    #[comptime] yukawa: bool,
+    #[comptime] two_planes: bool,
+    #[comptime] gradients: bool,
+) {
+    let mut jr = Array::<F>::new(cap);
+    let mut ji = Array::<F>::new(cap);
+    let mut djr = Array::<F>::new(cap);
+    let mut dji = Array::<F>::new(cap);
+    let mut val_r = Array::<F>::new(cap);
+    let mut val_i = Array::<F>::new(cap);
+    let mut th_r = Array::<F>::new(cap);
+    let mut th_i = Array::<F>::new(cap);
+    let mut ph_r = Array::<F>::new(cap);
+    let mut ph_i = Array::<F>::new(cap);
+    let mut dir = Array::<F>::new(4usize);
+    let zero = F::new(0.0f32);
+    let one = F::new(1.0f32);
+    let k_re = F::cast_from(k_re);
+    let k_im = F::cast_from(k_im);
+    let s = F::cast_from(scale);
+    let beta = F::cast_from(damping);
+    let four_pi = F::cast_from(four_pi);
+    let y00 = F::cast_from(y00);
+    let tau = F::cast_from(tau);
+    let big = F::cast_from(big);
+    let min = F::cast_from(min);
+    let f_re = zero - four_pi * k_im;
+    let f_im = four_pi * k_re;
+    let u = UNIT_POS as usize;
+    let v = CUBE_POS_Z as usize;
+    let row = CUBE_POS_Y as usize * CUBE_COUNT_X as usize + CUBE_POS_X as usize;
+    let p = degree as usize;
+    let o = out_columns as usize;
+    let stride = stride as usize;
+    if row < nrows as usize {
+        let t_leaf = first_leaf as usize + row;
+        let lt = leaves[4 * t_leaf];
+        let t0 = leaves[4 * t_leaf + 1];
+        let t1 = leaves[4 * t_leaf + 2];
+        let t2 = leaves[4 * t_leaf + 3];
+        let t_first = target_offsets[t_leaf] as usize;
+        let n_t = target_offsets[t_leaf + 1] as usize - t_first;
+        let mut per_point = o;
+        if gradients {
+            per_point = 4 * o;
+        }
+        let chunk = out_base as usize + per_point * t_first;
+        let mut out_col = v;
+        let mut planes = 1usize;
+        if !yukawa {
+            out_col = 2 * v;
+            if two_planes {
+                planes = 2usize;
+            }
+        }
+        let mut t = u;
+        while t < n_t {
+            let x0 = target_input[input_base as usize + 3 * (t_first + t)];
+            let x1 = target_input[input_base as usize + 3 * (t_first + t) + 1];
+            let x2 = target_input[input_base as usize + 3 * (t_first + t) + 2];
+            let mut phi_r = zero;
+            let mut phi_i = zero;
+            let mut g0r = zero;
+            let mut g0i = zero;
+            let mut g1r = zero;
+            let mut g1i = zero;
+            let mut g2r = zero;
+            let mut g2i = zero;
+            for e in row_offsets[row] as usize..row_offsets[row + 1] as usize {
+                let b = entries[e] as usize;
+                let bb = box_base as usize + b;
+                // v = x − ĉ(s|t), exact frame, in the leaf's units.
+                let x = x0 - crate::frame::centre::<F>(box_level, boxes[3 * bb], lt, t0);
+                let y = x1 - crate::frame::centre::<F>(box_level, boxes[3 * bb + 1], lt, t1);
+                let z = x2 - crate::frame::centre::<F>(box_level, boxes[3 * bb + 2], lt, t2);
+                directions::<F>(x, y, z, &mut dir, big, min);
+                let cos_theta = dir[0];
+                let st = dir[1];
+                let cp = dir[2];
+                let sp = dir[3];
+                let r = F::sqrt(x * x + y * y + z * z);
+                let base = multipole_base as usize + b * block as usize + v * planes * stride;
+                let ex = F::exp(beta - k_im * r);
+                if yukawa {
+                    modified_k::<F>(k_im * r, s, p + 1, &mut jr, &mut djr, gradients);
+                } else {
+                    hankel_h::<F>(
+                        k_re * r,
+                        k_im * r,
+                        s,
+                        p + 1,
+                        &mut jr,
+                        &mut ji,
+                        &mut djr,
+                        &mut dji,
+                        gradients,
+                    );
+                }
+                for n in 0..p + 1 {
+                    val_r[n] = zero;
+                    val_i[n] = zero;
+                    th_r[n] = zero;
+                    th_i[n] = zero;
+                    ph_r[n] = zero;
+                    ph_i[n] = zero;
+                }
+                let first_diag = diagonal_factor::<F>(1usize) * st * y00;
+                let diag1 = select(F::abs(first_diag) < tau, zero, first_diag);
+                let mut a2 = zero;
+                let mut a1 = zero;
+                let mut b2 = zero;
+                let mut b1 = zero;
+                for n in 0..p + 1 {
+                    let mut q0 = y00;
+                    if n == 1 {
+                        q0 = F::sqrt(F::new(3.0f32)) * cos_theta * a1;
+                    } else if n > 1 {
+                        q0 = step_a::<F>(n, 0usize) * cos_theta * a1 - step_b::<F>(n, 0usize) * a2;
+                    }
+                    a2 = a1;
+                    a1 = q0;
+                    let cr = multipoles[base + n * n + n];
+                    let mut ci = zero;
+                    if !yukawa {
+                        if two_planes {
+                            ci = multipoles[base + stride + n * n + n];
+                        }
+                    }
+                    val_r[n] += q0 * cr;
+                    val_i[n] += q0 * ci;
+                    if gradients {
+                        if n >= 1 {
+                            let mut q1 = diag1;
+                            if n == 2 {
+                                q1 = F::sqrt(F::new(5.0f32)) * cos_theta * b1;
+                            } else if n > 2 {
+                                q1 = step_a::<F>(n, 1usize) * cos_theta * b1
+                                    - step_b::<F>(n, 1usize) * b2;
+                            }
+                            b2 = b1;
+                            b1 = q1;
+                            let ladder = F::sqrt(F::cast_from(n * (n + 1)) / F::new(2.0f32));
+                            let d0 = zero - ladder * q1;
+                            th_r[n] += d0 * cr;
+                            th_i[n] += d0 * ci;
+                        }
+                    }
+                }
+                let mut diag = y00;
+                let mut cos_m = one;
+                let mut sin_m = zero;
+                for m in 1..p + 1 {
+                    let dm = diagonal_factor::<F>(m);
+                    let over = dm * diag;
+                    let u_start = select(F::abs(over) < tau, zero, over);
+                    let next = dm * st * diag;
+                    diag = select(F::abs(next) < tau, zero, next);
+                    let c = cos_m;
+                    let sn = sin_m;
+                    cos_m = c * cp - sn * sp;
+                    sin_m = sn * cp + c * sp;
+                    let mf = F::cast_from(m);
+                    let mut q2 = zero;
+                    let mut q1 = zero;
+                    let mut u2 = zero;
+                    let mut u1 = zero;
+                    for n in m..p + 1 {
+                        let mut qn = diag;
+                        let mut un = u_start;
+                        if n == m + 1 {
+                            let f = F::sqrt(F::cast_from(2 * m + 3));
+                            qn = f * cos_theta * q1;
+                            un = f * cos_theta * u1;
+                        } else if n > m + 1 {
+                            let a = step_a::<F>(n, m);
+                            let bb2 = step_b::<F>(n, m);
+                            qn = a * cos_theta * q1 - bb2 * q2;
+                            un = a * cos_theta * u1 - bb2 * u2;
+                        }
+                        let u_prev = u1;
+                        q2 = q1;
+                        q1 = qn;
+                        u2 = u1;
+                        u1 = un;
+                        let pos = base + n * n + n + m;
+                        let neg = base + n * n + n - m;
+                        let pr = multipoles[pos];
+                        let nr = multipoles[neg];
+                        let mut pi = zero;
+                        let mut ni = zero;
+                        if !yukawa {
+                            if two_planes {
+                                pi = multipoles[pos + stride];
+                                ni = multipoles[neg + stride];
+                            }
+                        }
+                        let ar = pr * cos_m + nr * sin_m;
+                        let ai = pi * cos_m + ni * sin_m;
+                        val_r[n] += qn * ar;
+                        val_i[n] += qn * ai;
+                        if gradients {
+                            let mut dth = F::cast_from(n) * cos_theta * un;
+                            if n > m {
+                                dth -= over_sin_c::<F>(n, m) * u_prev;
+                            }
+                            let br = nr * cos_m - pr * sin_m;
+                            let bi = ni * cos_m - pi * sin_m;
+                            th_r[n] += dth * ar;
+                            th_i[n] += dth * ai;
+                            let wm = mf * un;
+                            ph_r[n] += wm * br;
+                            ph_i[n] += wm * bi;
+                        }
+                    }
+                }
+                let mut fr = zero;
+                let mut fi = zero;
+                let mut rad_r = zero;
+                let mut rad_i = zero;
+                let mut pol_r = zero;
+                let mut pol_i = zero;
+                let mut az_r = zero;
+                let mut az_i = zero;
+                let inv_r = one / select(r > zero, r, one);
+                for n in 0..p + 1 {
+                    let vr = val_r[n];
+                    let vi = val_i[n];
+                    if yukawa {
+                        fr += jr[n] * vr;
+                    } else {
+                        fr += jr[n] * vr - ji[n] * vi;
+                        fi += jr[n] * vi + ji[n] * vr;
+                    }
+                    if gradients {
+                        let tr = jr[n] * inv_r;
+                        let mut ti = zero;
+                        if !yukawa {
+                            ti = ji[n] * inv_r;
+                        }
+                        let hr = th_r[n];
+                        let hi = th_i[n];
+                        let wr = ph_r[n];
+                        let wi = ph_i[n];
+                        if yukawa {
+                            rad_r += djr[n] * vr;
+                            pol_r += tr * hr;
+                            az_r += tr * wr;
+                        } else {
+                            rad_r += djr[n] * vr - dji[n] * vi;
+                            rad_i += djr[n] * vi + dji[n] * vr;
+                            pol_r += tr * hr - ti * hi;
+                            pol_i += tr * hi + ti * hr;
+                            az_r += tr * wr - ti * wi;
+                            az_i += tr * wi + ti * wr;
+                        }
+                    }
+                }
+                // The scale 4π ik̂ e (4πκ̂ e on Yukawa's path).
+                let mut sc_r = f_re * ex;
+                let mut sc_i = f_im * ex;
+                if yukawa {
+                    sc_r = four_pi * k_im * ex;
+                    sc_i = zero;
+                }
+                phi_r += fr * sc_r - fi * sc_i;
+                phi_i += fr * sc_i + fi * sc_r;
+                if gradients {
+                    let mut kr_r = k_re * rad_r - k_im * rad_i;
+                    let mut kr_i = k_re * rad_i + k_im * rad_r;
+                    if yukawa {
+                        kr_r = k_im * rad_r;
+                        kr_i = zero;
+                    }
+                    let a0 = st * cp;
+                    let a1c = cos_theta * cp;
+                    let a2c = st * sp;
+                    let a3 = cos_theta * sp;
+                    let c0r = kr_r * a0 + pol_r * a1c + az_r * (zero - sp);
+                    let c0i = kr_i * a0 + pol_i * a1c + az_i * (zero - sp);
+                    let c1r = kr_r * a2c + pol_r * a3 + az_r * cp;
+                    let c1i = kr_i * a2c + pol_i * a3 + az_i * cp;
+                    let c2r = kr_r * cos_theta + pol_r * (zero - st);
+                    let c2i = kr_i * cos_theta + pol_i * (zero - st);
+                    g0r += c0r * sc_r - c0i * sc_i;
+                    g0i += c0r * sc_i + c0i * sc_r;
+                    g1r += c1r * sc_r - c1i * sc_i;
+                    g1i += c1r * sc_i + c1i * sc_r;
+                    g2r += c2r * sc_r - c2i * sc_i;
+                    g2i += c2r * sc_i + c2i * sc_r;
+                }
+            }
+            let phi_at = chunk + out_col * n_t + t;
+            out[phi_at] += phi_r;
+            if !yukawa {
+                out[phi_at + n_t] += phi_i;
+            }
+            if gradients {
+                let g_at = chunk + o * n_t + 3 * (out_col * n_t + t);
+                out[g_at] += g0r;
+                out[g_at + 1] += g1r;
+                out[g_at + 2] += g2r;
+                if !yukawa {
+                    let g_im = g_at + 3 * n_t;
+                    out[g_im] += g0i;
+                    out[g_im + 1] += g1i;
+                    out[g_im + 2] += g2i;
+                }
+            }
+            t += units;
+        }
+    }
+}
+
 // --- Launch ------------------------------------------------------------------------------
 
 /// 1/√(4π) in f64, the harmonics' Y₀⁰ (`LeafHarmonics::new`'s).
@@ -1640,6 +2321,408 @@ pub fn helmholtz_l2p<T: DeviceFloat>(
             units as usize,
             cap,
             yukawa,
+            gradients,
+        );
+    }
+    device.count_launch();
+    Ok(())
+}
+
+/// The inputs of one level's Helmholtz P2L call ([`helmholtz_p2l`], Helmholtz CH7.3b).
+#[derive(Clone, Copy, Debug)]
+pub struct HelmholtzP2lInputs<'a, T: DeviceFloat> {
+    /// Row r, box `first_box + r` of `box_level`: the leaves of its X list (on `box_level − 1`),
+    /// in the order they are added.
+    pub view: &'a IndexView,
+    /// The level of the target boxes.
+    pub box_level: usize,
+    /// The box of row 0; rows are consecutive boxes of the level (its local window).
+    pub first_box: usize,
+    /// The index of every box of every level (the frames).
+    pub boxes: &'a BoxCoordinates,
+    /// The level and index of every leaf (the frames).
+    pub leaves: &'a LeafCoordinates,
+    /// The point offsets of the source store, by leaf.
+    pub source_offsets: &'a PointOffsets,
+    /// The source store, as [`HelmholtzP2mInputs::sources`].
+    pub sources: DeviceSlice<'a, T>,
+    /// The path, its wavenumber k̂ in the X leaves' units (their level's) and its columns; the
+    /// locals have 2 planes per vector (one per Yukawa column), whatever `multipole_planes`.
+    pub kind: HelmholtzLeafKind,
+    /// The stored form's s and β in the X leaves' units: `Level::new(k̂, r̂(t|s))`, r̂(t|s) = 1/2.
+    pub level: HelmholtzLeafLevel,
+    /// The degree p of the call.
+    pub degree: usize,
+    /// The degree q ≥ p of the stored planes.
+    pub stride_degree: usize,
+}
+
+/// The inputs of one level's Helmholtz M2P call ([`helmholtz_m2p`], Helmholtz CH7.3b).
+#[derive(Clone, Copy, Debug)]
+pub struct HelmholtzM2pInputs<'a, T: DeviceFloat> {
+    /// Row r, the target leaf `first_leaf + r`: the boxes of its W list (on `box_level`), as box
+    /// indices of that level, in the order they are added.
+    pub view: &'a IndexView,
+    /// The level of the W boxes: the target leaves' level plus one.
+    pub box_level: usize,
+    /// The leaf of row 0; rows are consecutive leaves.
+    pub first_leaf: usize,
+    /// The index of every box of every level (the frames).
+    pub boxes: &'a BoxCoordinates,
+    /// The level and index of every leaf (the frames).
+    pub leaves: &'a LeafCoordinates,
+    /// The point offsets of the target input and output, by leaf.
+    pub target_offsets: &'a PointOffsets,
+    /// The target input: per leaf of n points, n leaf-scaled triples.
+    pub target_input: DeviceSlice<'a, T>,
+    /// The path, its wavenumber k̂ in the target leaves' units and its columns; the multipoles have
+    /// [`HelmholtzLeafKind::multipole_planes`] planes per vector.
+    pub kind: HelmholtzLeafKind,
+    /// The stored form's s and β in the target leaves' units: `Level::new(k̂, r̂(s|t))`,
+    /// r̂(s|t) = 1/2.
+    pub level: HelmholtzLeafLevel,
+    /// The degree p of the call (the W boxes' level's).
+    pub degree: usize,
+    /// The degree q ≥ p of the stored planes.
+    pub stride_degree: usize,
+}
+
+/// 4π in f64, as the reference forms it (`4.0 · π`).
+fn four_pi() -> f64 {
+    4.0 * core::f64::consts::PI
+}
+
+/// One level's Helmholtz P2L (Helmholtz CH7.3b): adds the stored locals of the points of each
+/// row's X-list leaves into `locals` (module documentation, "P2L and M2P"), in `layout`.
+/// `locals` holds one block per row (box `first_box + r`): m locals of 2 planes (Yukawa: w of
+/// one plane) of (q + 1)² values. One launch, whose cubes along z are the vectors (or Yukawa's columns);
+/// a call without rows or entries launches nothing. It allocates nothing.
+///
+/// Every entry must lie on `box_level − 1`, the X list's level: `inputs.kind`'s k̂ and
+/// `inputs.level` are that level's, in its units.
+///
+/// # Errors
+///
+/// As [`helmholtz_p2m`].
+///
+/// # Panics
+///
+/// If the rows exceed the level's boxes, an entry addresses no leaf of the source offsets or
+/// the coordinates, the path has no columns or other than one or two charge columns per vector,
+/// k̂ is not finite or has a negative part, the level's scale is outside (0, 1] or its damping
+/// negative, q < p, or a store does not hold its values: 3 + w per source point, a block per
+/// row in the locals.
+pub fn helmholtz_p2l<T: DeviceFloat>(
+    device: &mut Device,
+    layout: LeafLayout,
+    inputs: &HelmholtzP2lInputs<'_, T>,
+    locals: DeviceSliceMut<'_, T>,
+) -> Result<(), KernelError> {
+    let HelmholtzP2lInputs {
+        view,
+        box_level,
+        first_box,
+        boxes,
+        leaves,
+        source_offsets,
+        sources,
+        kind,
+        level,
+        degree: p,
+        stride_degree: q,
+    } = *inputs;
+    for owner in [
+        view.row_offsets().device(),
+        view.entries().device(),
+        boxes.buffer().as_slice().device(),
+        leaves.buffer().as_slice().device(),
+        source_offsets.buffer().as_slice().device(),
+        sources.device(),
+        locals.device(),
+    ] {
+        device.check_owner(owner)?;
+    }
+    check_precision::<T>(device)?;
+    let info = device.info().clone();
+    let (units, tile) = check_layout(&info, layout, p, true)?;
+    kind.check("helmholtz_p2l", false);
+    check_level("helmholtz_p2l", level, p, q);
+    let nrows = view.nrows();
+    assert!(
+        box_level < boxes.nlevels() && first_box + nrows <= boxes.len(box_level),
+        "helmholtz_p2l: rows {first_box}..{} for the boxes of level {box_level}",
+        first_box + nrows
+    );
+    let nleaves = source_offsets.nleaves().min(leaves.len());
+    assert!(
+        view.is_empty() || view.entries().bound() <= nleaves as u64,
+        "helmholtz_p2l: entries up to {} for {nleaves} leaves",
+        view.entries().bound().saturating_sub(1)
+    );
+    let w = kind.charge_columns();
+    assert_eq!(
+        sources.len(),
+        (3 + w) * source_offsets.total(),
+        "helmholtz_p2l: the source store holds {} values per point",
+        3 + w
+    );
+    let stride = (q + 1) * (q + 1);
+    let block = kind.launches() * kind.local_planes() * stride;
+    assert_eq!(
+        locals.len(),
+        block * nrows,
+        "helmholtz_p2l: the locals hold {block} values per box"
+    );
+    if nrows == 0 || view.is_empty() {
+        return Ok(());
+    }
+    assert!(
+        u32::try_from(locals.offset() + locals.len()).is_ok()
+            && u32::try_from(sources.offset() + sources.len()).is_ok()
+            && u32::try_from(boxes.offset(box_level) + first_box + nrows).is_ok(),
+        "helmholtz_p2l: the stores exceed the 32-bit index range"
+    );
+    let cap = capacity(p);
+    let (cubes_x, cubes_y) = cube_grid(&info, nrows);
+    let launches = u32::try_from(kind.launches()).expect("the vectors fit in u32");
+    let [k_re, k_im] = kind.k();
+    let (complex, yukawa) = match kind {
+        HelmholtzLeafKind::Complex { charges, .. } => (charges == 2, false),
+        HelmholtzLeafKind::Yukawa { .. } => (false, true),
+    };
+    let (ro, ro_len) = view.row_offsets().binding();
+    let (en, en_len) = view.entries().binding();
+    let (bx, bx_len) = boxes.buffer().as_slice().binding();
+    let (lv, lv_len) = leaves.buffer().as_slice().binding();
+    let (so, so_len) = source_offsets.buffer().as_slice().binding();
+    let (sh, sh_len) = sources.binding();
+    let (oh, oh_len) = locals.binding();
+    let client = device.client().clone();
+    // SAFETY: every handle is a whole buffer with its element count, as `from_raw_parts`
+    // requires. The kernel reads row offsets r and r + 1 of rows r < nrows (validated CSR) and
+    // their entries, each a leaf below the source offsets' and the coordinates' bounds (asserted):
+    // its coordinates at 4 j + c and its offsets at j and j + 1. The row's box has coordinates at
+    // 3 (offset(box_level) + first_box + r) + k, within the level's boxes (asserted). Offsets are
+    // validated CSR, so each leaf's chunk of (3 + w) n values lies within the source store, whose
+    // length was asserted; the cube's charge column (and its imaginary part) lies below w. The
+    // coefficients of row r, vector v, plane a < planes and slot n² + n ± m (n ≤ p ≤ q) lie at
+    // offset + r block + (v planes + a) (q + 1)² + slot < offset + nrows block, the length
+    // asserted. Shared memory holds tile · cap values per array (checked with the layout); units
+    // below the tile write their own region, the owners read after `sync_cube`, and each owner
+    // writes only the slots of its orders. The local arrays hold cap ≥ p + 2 values. Rows at or
+    // past nrows do nothing.
+    unsafe {
+        helmholtz_p2l_kernel::launch_unchecked::<T>(
+            &client,
+            CubeCount::Static(cubes_x, cubes_y, launches),
+            CubeDim::new_1d(units),
+            BufferArg::from_raw_parts(ro, ro_len),
+            BufferArg::from_raw_parts(en, en_len),
+            BufferArg::from_raw_parts(bx, bx_len),
+            BufferArg::from_raw_parts(lv, lv_len),
+            BufferArg::from_raw_parts(so, so_len),
+            BufferArg::from_raw_parts(sh, sh_len),
+            BufferArg::from_raw_parts(oh, oh_len),
+            boxes.offset(box_level) as u32,
+            box_level as u32,
+            first_box as u32,
+            sources.offset() as u32,
+            locals.offset() as u32,
+            nrows as u32,
+            w as u32,
+            p as u32,
+            stride as u32,
+            block as u32,
+            k_re,
+            k_im,
+            level.scale,
+            level.damping,
+            four_pi(),
+            y00(),
+            TAU,
+            BIG,
+            f64::MIN_POSITIVE,
+            units as usize,
+            tile as usize,
+            cap,
+            yukawa,
+            complex,
+        );
+    }
+    device.count_launch();
+    Ok(())
+}
+
+/// One level's Helmholtz M2P (Helmholtz CH7.3b): adds the potential (and with `gradients` the
+/// gradient) of each row's W-list multipoles at the row's targets into `target_output` (module
+/// documentation, "P2L and M2P"), in `layout`. `multipoles` holds the multipoles of
+/// `box_level`, a block per box from box 0: m expansions of
+/// [`HelmholtzLeafKind::multipole_planes`] planes (Yukawa: w of 1) of (q + 1)² values.
+/// `target_output` is as [`helmholtz_l2p`]'s. One launch; a call without rows or entries
+/// launches nothing. It allocates nothing.
+///
+/// Every row's leaf must lie on `box_level − 1`, the W list's leaves' level: `inputs.kind`'s k̂ and
+/// `inputs.level` are that level's, in its units.
+///
+/// # Errors
+///
+/// As [`helmholtz_p2m`] (the tile is not read).
+///
+/// # Panics
+///
+/// If the rows exceed the target leaves or the coordinates, an entry addresses no box of the
+/// multipoles or the coordinates, the path has no columns, a one-plane multipole has complex
+/// charges or complex k, k̂ is not finite or has a negative part, the level's scale is outside
+/// (0, 1] or its damping negative, q < p, or a store does not hold its values: 3 per target point,
+/// a whole number of blocks in the multipoles, o (4 o with gradients) per target point in the
+/// output.
+pub fn helmholtz_m2p<T: DeviceFloat>(
+    device: &mut Device,
+    layout: LeafLayout,
+    gradients: bool,
+    inputs: &HelmholtzM2pInputs<'_, T>,
+    multipoles: DeviceSlice<'_, T>,
+    target_output: DeviceSliceMut<'_, T>,
+) -> Result<(), KernelError> {
+    let HelmholtzM2pInputs {
+        view,
+        box_level,
+        first_leaf,
+        boxes,
+        leaves,
+        target_offsets,
+        target_input,
+        kind,
+        level,
+        degree: p,
+        stride_degree: q,
+    } = *inputs;
+    for owner in [
+        view.row_offsets().device(),
+        view.entries().device(),
+        boxes.buffer().as_slice().device(),
+        leaves.buffer().as_slice().device(),
+        target_offsets.buffer().as_slice().device(),
+        target_input.device(),
+        multipoles.device(),
+        target_output.device(),
+    ] {
+        device.check_owner(owner)?;
+    }
+    check_precision::<T>(device)?;
+    let info = device.info().clone();
+    let (units, _) = check_layout(&info, layout, p, false)?;
+    kind.check("helmholtz_m2p", true);
+    check_level("helmholtz_m2p", level, p, q);
+    let nrows = view.nrows();
+    assert!(
+        first_leaf + nrows <= target_offsets.nleaves() && first_leaf + nrows <= leaves.len(),
+        "helmholtz_m2p: rows {first_leaf}..{} for {} target leaves and {} leaf coordinates",
+        first_leaf + nrows,
+        target_offsets.nleaves(),
+        leaves.len()
+    );
+    let stride = (q + 1) * (q + 1);
+    let block = kind.launches() * kind.multipole_planes() * stride;
+    assert_eq!(
+        multipoles.len() % block,
+        0,
+        "helmholtz_m2p: the multipoles hold whole blocks of {block} values"
+    );
+    assert!(
+        box_level < boxes.nlevels(),
+        "helmholtz_m2p: box level {box_level} of {} levels",
+        boxes.nlevels()
+    );
+    let nboxes = (multipoles.len() / block).min(boxes.len(box_level));
+    assert!(
+        view.is_empty() || view.entries().bound() <= nboxes as u64,
+        "helmholtz_m2p: entries up to {} for {nboxes} boxes of level {box_level}",
+        view.entries().bound().saturating_sub(1)
+    );
+    assert_eq!(
+        target_input.len(),
+        3 * target_offsets.total(),
+        "helmholtz_m2p: the target input holds 3 values per point"
+    );
+    let o = kind.output_columns();
+    let per_point = o * if gradients { 4 } else { 1 };
+    assert_eq!(
+        target_output.len(),
+        per_point * target_offsets.total(),
+        "helmholtz_m2p: the target output holds {per_point} values per point"
+    );
+    if nrows == 0 || view.is_empty() {
+        return Ok(());
+    }
+    assert!(
+        u32::try_from(first_leaf + nrows).is_ok()
+            && u32::try_from(multipoles.offset() + multipoles.len()).is_ok()
+            && u32::try_from(boxes.offset(box_level) + nboxes).is_ok(),
+        "helmholtz_m2p: rows or stores exceed the 32-bit index range"
+    );
+    let cap = capacity(p);
+    let (cubes_x, cubes_y) = cube_grid(&info, nrows);
+    let launches = u32::try_from(kind.launches()).expect("the vectors fit in u32");
+    let [k_re, k_im] = kind.k();
+    let yukawa = matches!(kind, HelmholtzLeafKind::Yukawa { .. });
+    let two_planes = kind.multipole_planes() == 2;
+    let (ro, ro_len) = view.row_offsets().binding();
+    let (en, en_len) = view.entries().binding();
+    let (bx, bx_len) = boxes.buffer().as_slice().binding();
+    let (lv, lv_len) = leaves.buffer().as_slice().binding();
+    let (to, to_len) = target_offsets.buffer().as_slice().binding();
+    let (ih, ih_len) = target_input.binding();
+    let (mh, mh_len) = multipoles.binding();
+    let (oh, oh_len) = target_output.binding();
+    let client = device.client().clone();
+    // SAFETY: every handle is a whole buffer with its element count, as `from_raw_parts`
+    // requires. The kernel reads row offsets r and r + 1 of rows r < nrows (validated CSR) and
+    // their entries b, each below the multipoles' blocks and the level's boxes (asserted): the box
+    // coordinates at 3 (offset(box_level) + b) + k and the coefficients of vector v, plane
+    // a < planes and slot n² + n ± m (n ≤ p ≤ q) at offset + b block + (v planes + a) (q + 1)² +
+    // slot, within the multipoles. The row's leaf first_leaf + r lies below the target offsets'
+    // and the coordinates' bounds (asserted): its coordinates at 4 t + c, its offsets at t and
+    // t + 1, validated CSR, so its 3 n inputs and per_point n outputs lie within their stores,
+    // whose lengths were asserted; the cube's output columns lie below o. The local arrays hold
+    // cap ≥ p + 2 values. Rows at or past nrows do nothing.
+    unsafe {
+        helmholtz_m2p_kernel::launch_unchecked::<T>(
+            &client,
+            CubeCount::Static(cubes_x, cubes_y, launches),
+            CubeDim::new_1d(units),
+            BufferArg::from_raw_parts(ro, ro_len),
+            BufferArg::from_raw_parts(en, en_len),
+            BufferArg::from_raw_parts(bx, bx_len),
+            BufferArg::from_raw_parts(lv, lv_len),
+            BufferArg::from_raw_parts(to, to_len),
+            BufferArg::from_raw_parts(ih, ih_len),
+            BufferArg::from_raw_parts(mh, mh_len),
+            BufferArg::from_raw_parts(oh, oh_len),
+            boxes.offset(box_level) as u32,
+            box_level as u32,
+            target_input.offset() as u32,
+            multipoles.offset() as u32,
+            target_output.offset() as u32,
+            first_leaf as u32,
+            nrows as u32,
+            o as u32,
+            p as u32,
+            stride as u32,
+            block as u32,
+            k_re,
+            k_im,
+            level.scale,
+            level.damping,
+            four_pi(),
+            y00(),
+            TAU,
+            BIG,
+            f64::MIN_POSITIVE,
+            units as usize,
+            cap,
+            yukawa,
+            two_planes,
             gradients,
         );
     }

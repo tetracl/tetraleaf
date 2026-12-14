@@ -41,6 +41,8 @@ use tetraleaf_ref::helmholtz::{Level, Workspace, leaf as reference};
 
 use crate::common::{Rng, assert_bits, assert_same_or_split, fma_may_split, tests_on};
 
+mod far;
+
 /// u of f64.
 const U: f64 = 1.0 / 9_007_199_254_740_992.0;
 
