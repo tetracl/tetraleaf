@@ -123,8 +123,8 @@ layout `layouts` gives); every test prints the device and its worst errors:
   output's bits unchanged; a call without rows or entries moves nothing.
 - **Refusals**: f32, the `Cpu` layout, a store of the wrong size for the source kind, more than one vector with
   dipoles on the complex path (each panic identified by its message), and a cube layout whose tile fits 6 arrays but
-  not the dipole kernel's 9 where the device has one (neither the CPU runtime, 12 units and 96 KiB, nor CUDA, 1024
-  units and 227 KiB, has: the test says so).
+  not the dipole kernel's 9 where the device has one (neither the CPU runtime, 12 units and 96 KiB on the M6, 72 and
+  64 KiB on Grace, nor CUDA, 1024 units and 227 KiB, has: the test says so).
 - CH7.2b1's tests unchanged but for the new field (`source_kind: SourceKind::Charges`), passing as before.
 
 ## Checks
@@ -174,7 +174,7 @@ bit, the plane layout against the cube layout within 3.5 u_T of the largest valu
 the documented AArch64 fma split; Deviations). The x86 CPU runtime (CI's `run-tests-kernels`, where `fma_may_split` is
 false) holds every identity bit for bit or fails. Coincident pairs and empty calls left the output's bits unchanged,
 and every refusal fired with its message on both backends; the 9-array shared-memory refusal is reachable on neither
-(the CPU runtime: 12 units per cube, 96 KiB; CUDA: 1024 units, 227 KiB).
+(the CPU runtime: 12 units per cube and 96 KiB on the M6, 72 and 64 KiB on Grace; CUDA: 1024 units, 227 KiB).
 
 ## Runs
 
@@ -182,7 +182,11 @@ and every refusal fired with its message on both backends; the 9-array shared-me
   9–21 s together with the other tests of the filter running in parallel; none near the 30 s limit); without features
   86 passed.
 - locust: `cargo test -p tetraleaf-kernels --release --features cpu,cuda -- --include-ignored` 190 passed on 570c2a1e
-  (523 s, the CUDA and the ignored CPU tests); Clippy `cpu,cuda`. On 570ca447 (the self-review's fixes): see the PR.
+  (523 s, the CUDA and the ignored CPU tests); Clippy `cpu,cuda`. On 570ca447 (the self-review's fixes): the 24
+  Helmholtz kernel tests with `cpu,cuda` including the ignored (81 s; Grace's layouts 1,390–1,999 values within
+  `SPLIT_ULPS` per kind, the order 0, CUDA 0 everywhere), Clippy `cpu,cuda`, and `/verify`'s workspace checks: fmt,
+  Clippy (default, examples, `--workspace --all-targets`), docs `-D warnings`, `cargo test` and `cargo test --workspace`
+  at opt-level 1 (1,710 passed, 114 ignored).
 
 ## Deviations
 
@@ -206,8 +210,10 @@ and every refusal fired with its message on both backends; the 9-array shared-me
 
 ## Pending runs
 
-None yet.
+None (CI's `run-tests-kernels` runs the x86 CPU runtime's strict identities on the PR).
 
 ## Open questions
 
-None yet.
+1. The sums' measure for ĝ (Deviations): accept the terms' bounds Σ |d| (|1 − ik̂r| + |k̂²r² − 3 + 3ik̂r|) e^{−Im(k̂) r}/r³
+   at 10⁻¹⁴ (recommended; the analogue of CH7.2b1's measure; worst 5.3·10⁻¹⁵), or keep the plan's first reading and
+   raise its tolerance to Laplace's dipole 10⁻¹³ (worst 2.0·10⁻¹⁴ there).
