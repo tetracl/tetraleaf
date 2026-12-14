@@ -154,6 +154,88 @@ crates touched); `tetraleaf-plan`'s `mpi_regressions` at 2, 4, 8 ranks under a t
   measured in the rest column. Risk: the assignment balances per level by the model; where the model misses (NEON,
   CHA.7d3's 13–17 %) the gain shrinks.
 
+## CH8.6b: plan (2026-12-14, `tbetcke/h-ch8-6b`)
+
+Roadmap: "CH8.6b The Helmholtz FMM on the assigned locals" (*Done when:* CH8.6's). The plan above ("CH8.6b", "Machine
+runs", the reading signed off as question 3) holds; this section fixes what the code showed.
+
+### Where the rule goes
+The operator's agreed shapes (Batched's term, the time rule's V lists, `VAfterPlan`'s and Yukawa `Chosen`'s counts) count
+each box's V row on the rank that *computes its multipole* (`Plan::computes`, the owner by the partition map), summed over
+the ranks: the same at every rank count. Under the rule a `Global` box's rows live on its assignee, which need not be the
+owner, so a plan with the rule would miscount them (and change Auto's choices, not bit for bit). And the weights need the
+cost model's level constants, which need the operator's degrees and M2L per level, which need a plan. So the rule goes on
+**the final plan only**: every plan before it is built without it (the choices, buffers and crossovers exactly `Shared`'s),
+and `replan_after` builds the plan the evaluator runs once more with the rule, with the same near rules as the plan in
+hand (its V rule, or the raised one where `VAfterPlan` replans; one build where both apply). Rows are only emptied, so every
+buffer sized from the earlier plans holds (as `replan_after`'s own second plan); the signatures per node are formed on the
+final plan (`with_node_signatures`, after it), so on the rule's rows.
+
+### Changes
+1. `HelmholtzFmmBuilder::global_assignment(GlobalAssignment::{Shared, Assigned})` (`helmholtz::fmm`; named so, not
+   `GlobalLocals` as the plan wrote, to keep clear of `tetraleaf_plan::global::GlobalLocals`, the rule it sets). Default
+   `Shared` until the runs decide; on one rank it does nothing. Agreed in step 2's all-reduce: ranks that differ fail
+   every rank with `HelmholtzFmmError::GlobalAssignment` before any collective of the rule.
+2. The weight (`cost/helmholtz.rs`, `global_weight`): with the level constants agreed as the cut's (`planned_level_work`,
+   `cost_model` or the class's, the largest over the ranks): α_L2L·[L2L row] + α_M2L·v + m2l_box·[v > 0] + α_P2L·x·n_leaf
+   in ns, rounded to `u64` (n_leaf the agreed points per leaf: `GlobalBox` gives the X row's leaves, not their points; on
+   W1 and W3 the shared ancestors have no X entries). Only the assignment reads it, never a bit.
+3. `HelmholtzFmm::global_assignment()` and `global_locals()` (this rank's boxes left to other ranks, its assigned boxes,
+   the locals it sends and receives per evaluation, from the plan and `Evaluator::local_exchange`).
+4. The harness: `Case::global_assignment` (`None` the library's; `Case::new` names `Shared`), `--global-assignment
+   shared|assigned`, `Row::global` (summed over the ranks: boxes left, locals copied, values sent) with a line in the
+   output; "Work model per rank"'s `Global` columns already count the rows a rank keeps (the assigned ones).
+5. `tools/helmholtz/ch8-6-runs.sh` (CH8.2's runs with the setting), `ch8-6-campaign.sh`, `ch8-6-tables.py` on
+   `common.py`; report `tetraleaf-validate/results/helmholtz-ch8-6.md`.
+6. If the reading adopts `Assigned`: the default, `Case::defaults`, the crate `CLAUDE.md`'s defaults line; `default_builder`
+   need not name `Shared` (bit for bit).
+
+No change to `tetraleaf-plan`, `tetraleaf-octree`, Laplace's files, a convention or a dependency.
+
+### Tests that prove it
+- `check_global_locals` (`tests/helmholtz_fmm.rs`, the core; CI at 2 and 4 ranks, by hand at 8): on real k (cube kD = 20,
+  ε = 10⁻⁶), complex k (cube kD = 20 + 2i) and Yukawa (clusters κD = 30), `default_builder` with `ROUTING_LEAF_POINTS`
+  (so that the blocks go deep enough to leave shared ancestors of level ≥ 2): `Assigned` bit for bit `Shared` (every
+  output) and the one-rank FMM (`check_one_rank`); the per-level counts (`level_counts`) of L2L, M2L (V pairs and boxes)
+  and P2L on levels ≥ 2 summed over the ranks equal the one-rank FMM's under `Assigned` (no row run twice) and are at
+  least those under `Shared`; at 4 to 8 ranks some box left to another rank and some local copied (printed); ranks that
+  differ in the setting fail every rank with `GlobalAssignment`.
+- The diagonal form with its signatures per node (`tests/helmholtz_node.rs`, the defaults' diagonal case per node):
+  `Assigned` bit for bit `Shared`.
+- The harness (`tests/helmholtz_accuracy.rs`, `check_top`): `Case::global_assignment` reaches the builder, `Row::global`
+  zero under `Shared` and on one rank.
+- Kathleen: every checksum of the runs equal over both settings, node counts and splits, and to CH8.2's of the same case
+  and class (AVX-512, AVX2).
+- Laplace: no file of its paths changes; `mpi_exec`, `invariance` unchanged (the `/verify` lists).
+
+### Checks
+On the M6: `cargo fmt`; Clippy of `tetraleaf-exec` (default; `cpu,metal`) and `tetraleaf-validate` all targets; `cargo
+check -p tetraleaf-exec --features cuda`; docs; `helmholtz_fmm`, `helmholtz_node` at 1, 2, 4 (8 for the core) under a
+timeout; `tetraleaf-validate`'s `helmholtz_accuracy` test. Kathleen: `check.sbatch root strict`, `mpi.sbatch 1 2 4 8`.
+
+### Machine runs
+Kathleen, `ch8-6-campaign.sh` at 1, 2 and 4 nodes (one job each; 4 nodes in `small`), the slow nodes and c11a-011
+excluded: per case `shared`, `assigned`, `assigned`, `shared` (one setting per launch), W1 kD = 500, 1000 and W3 kD = 500,
+40 × 1, `--evaluations 3 --work --levels --top`, ε = 10⁻⁶ under the library's defaults (CH8.2's `DEFAULTS` and the byte
+cap's default, now 4 GiB per node); at 4 nodes also 4 × 10 (both settings, A B B A) and AVX2 (`--p2p avx2`) on W1 kD = 500
+and W3. The reading is the plan's question 3, unchanged, written before the runs: `Assigned` becomes the default if at 4 ×
+40 its evaluation (the median of its two launches; a launch's time the slowest rank's last of three) is below `Shared`'s by
+more than max(2 %, the larger of the two settings' launch spreads) on every case and class run, and at 1 and 2 nodes no
+slower than `Shared` beyond that margin; else it stays opt-in, with the reason. Reported beside it: the busiest rank's
+measured and modelled compute and its `Global` share, the evaluation's rest (the copies' waits), the strong efficiency
+1→2, 1→4 of both settings against CH8.2's, the build's extra plan, the values copied.
+
+### Calibrations under the old default
+The cost model (CHA.7d3) prices rows per kind and level; the rule moves rows between ranks, not their cost, so its
+constants still bind (the report shows the model's deviation per rank under both settings). The cut's weights count
+blocks only (unchanged; the cut stays off). The near rules, the degree rule and the M2L rules are built before the rule
+and read none of its rows.
+
+### Constraints and risks
+Constraint 1: Laplace untouched. Constraint 2: copies only (CH8.6a). Constraint 9: the weights read agreed constants; a
+wrong one costs balance only. Risk: the extra plan build (twice inside `with_rules_on`) adds build time at 160 ranks;
+reported. Risk: the copies' latency on the critical path; measured in the rest.
+
 ## CH8.6a: what was built
 `tetraleaf-plan`: `global` (`GlobalBox`, `GlobalLocals`, `FIRST_ASSIGNED_LEVEL`, the crate-private `assign` and its four
 unit tests), `PlanRules::global_locals`, `Plan::{assigns_global_locals, global_assignee, global_assignees,
