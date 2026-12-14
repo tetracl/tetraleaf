@@ -23,7 +23,7 @@
 use tetraleaf_kernels::helmholtz_p2p::{HelmholtzP2pInputs, HelmholtzP2pKind, helmholtz_p2p};
 use tetraleaf_kernels::p2p::P2pLayout;
 use tetraleaf_kernels::view::{IndexView, LeafCoordinates, PointOffsets};
-use tetraleaf_kernels::{Device, DeviceBuffer, KernelError, Precision};
+use tetraleaf_kernels::{Device, DeviceBuffer, KernelError, Precision, SourceKind};
 use tetraleaf_math::Complex;
 use tetraleaf_ref::helmholtz::p2p::{direct_sum, direct_sum_yukawa, p2p as ref_p2p, p2p_yukawa};
 
@@ -46,23 +46,28 @@ fn gpu_layouts(device: &Device) -> Vec<P2pLayout> {
         .collect()
 }
 
-/// A leaf of a Helmholtz test problem: its key, its sources (leaf-scaled) with
-/// [`HelmholtzP2pKind::charge_columns`] real charges per point, point-major, and its targets.
+/// A leaf of a Helmholtz test problem: its key, its sources (leaf-scaled) with w =
+/// [`HelmholtzP2pKind::charge_columns`] real charges per point, point-major (empty without
+/// charges), with dipoles (Helmholtz CH7.2b2) 3w moment values per point (point j, component a,
+/// column or part v at 3w j + w a + v; empty without), and its targets.
 #[derive(Clone, Debug)]
 struct Leaf {
     key: (u32, [u32; 3]),
     sources: Vec<[f64; 3]>,
     charges: Vec<f64>,
+    moments: Vec<f64>,
     targets: Vec<[f64; 3]>,
 }
 
-/// One level's call: the leaves, the near rows of the target leaves `first..`, the path.
+/// One level's call: the leaves, the near rows of the target leaves `first..`, the path and
+/// the strengths of the source store.
 #[derive(Clone, Debug)]
 struct Problem {
     leaves: Vec<Leaf>,
     first: usize,
     rows: Vec<Vec<u32>>,
     kind: HelmholtzP2pKind,
+    source_kind: SourceKind,
 }
 
 impl Problem {
@@ -117,10 +122,28 @@ impl Problem {
         }
         (y, q)
     }
+
+    /// The moment values of row r's sources in the order the kernel adds them, in the target's
+    /// units: r̂(s|t) d̂ (exact, a power of two), d̂ for the leaf itself.
+    fn row_moments(&self, r: usize) -> Vec<f64> {
+        let target = self.first + r;
+        let mut d = Vec::new();
+        for &j in &self.rows[r] {
+            let leaf = &self.leaves[j as usize];
+            let ratio = if j as usize == target {
+                1.0
+            } else {
+                frame(leaf.key, self.leaves[target].key).1
+            };
+            d.extend(leaf.moments.iter().map(|m| ratio * m));
+        }
+        d
+    }
 }
 
 /// A problem on the device.
 struct OnDevice {
+    source_kind: SourceKind,
     near: IndexView,
     leaves: LeafCoordinates,
     source_offsets: PointOffsets,
@@ -138,7 +161,12 @@ fn upload(device: &mut Device, problem: &Problem, rows: &[Vec<u32>], output: &[f
     let mut input = Vec::new();
     for leaf in &problem.leaves {
         sources.extend(leaf.sources.iter().flatten());
-        sources.extend(&leaf.charges);
+        if problem.source_kind.has_charges() {
+            sources.extend(&leaf.charges);
+        }
+        if problem.source_kind.has_dipoles() {
+            sources.extend(&leaf.moments);
+        }
         input.extend(leaf.targets.iter().flatten());
     }
     let row_offsets: Vec<u32> = std::iter::once(0)
@@ -150,6 +178,7 @@ fn upload(device: &mut Device, problem: &Problem, rows: &[Vec<u32>], output: &[f
     let entries: Vec<u32> = rows.iter().flatten().copied().collect();
     let keys: Vec<(u32, [u32; 3])> = problem.leaves.iter().map(|l| l.key).collect();
     OnDevice {
+        source_kind: problem.source_kind,
         near: IndexView::upload(device, &row_offsets, &entries, problem.leaves.len()).unwrap(),
         leaves: LeafCoordinates::upload(device, &keys).unwrap(),
         source_offsets: PointOffsets::upload(device, &so).unwrap(),
@@ -178,6 +207,7 @@ fn launch(
         target_offsets: &on.target_offsets,
         target_input: on.target_input.as_slice(),
         kind,
+        source_kind: on.source_kind,
     };
     helmholtz_p2p(device, layout, gradients, &inputs, on.output.as_slice_mut())
 }
@@ -441,6 +471,7 @@ fn pair_terms(device: &mut Device) {
             key: (0, [0; 3]),
             sources: vec![y],
             charges: vec![charge(&mut rng), charge(&mut rng)],
+            moments: Vec::new(),
             targets: vec![x],
         });
     }
@@ -474,6 +505,7 @@ fn pair_terms(device: &mut Device) {
                     first: 0,
                     rows: (0..count).map(|r| vec![r as u32]).collect(),
                     kind,
+                    source_kind: SourceKind::Charges,
                 };
                 let output = run(device, &problem, layout, gradients, None);
                 let kc = wavenumber(kind);
@@ -553,6 +585,7 @@ fn helmholtz_rows(rng: &mut Rng, tile: usize, kind: HelmholtzP2pKind) -> Problem
             key: l.key,
             sources: l.sources.clone(),
             charges: (0..w * l.sources.len()).map(|_| charge(rng)).collect(),
+            moments: Vec::new(),
             targets: l.targets.clone(),
         })
         .collect();
@@ -561,6 +594,7 @@ fn helmholtz_rows(rng: &mut Rng, tile: usize, kind: HelmholtzP2pKind) -> Problem
         first: laplace.first,
         rows: laplace.rows,
         kind,
+        source_kind: SourceKind::Charges,
     }
 }
 
@@ -762,11 +796,13 @@ fn coincident_and_empty(device: &mut Device) {
                 key: (3, [1, 2, 3]),
                 sources: vec![x],
                 charges: vec![-0.75; w],
+                moments: Vec::new(),
                 targets: vec![x],
             }],
             first: 0,
             rows: vec![vec![0]],
             kind,
+            source_kind: SourceKind::Charges,
         };
         let initial: Vec<f64> = (0..problem.output_len(true))
             .map(|i| i as f64 - 1.5)
@@ -802,11 +838,13 @@ fn refusals(device: &mut Device) {
             key: (2, [1, 1, 1]),
             sources: vec![[0.5, 0.5, 0.5]],
             charges: vec![1.0],
+            moments: Vec::new(),
             targets: vec![[0.0, 0.0, 0.0]],
         }],
         first: 0,
         rows: vec![vec![0]],
         kind,
+        source_kind: SourceKind::Charges,
     };
     let mut on = upload(device, &problem, &problem.rows, &[0.0, 0.0]);
     let refused = launch(
@@ -838,6 +876,7 @@ fn refusals(device: &mut Device) {
         target_offsets: &offsets,
         target_input: input.as_slice(),
         kind,
+        source_kind: SourceKind::Charges,
     };
     let layout = gpu_layouts(device)[0];
     let refused = helmholtz_p2p(device, layout, false, &inputs, output.as_slice_mut());
@@ -857,6 +896,7 @@ fn refusals(device: &mut Device) {
         target_offsets: &on.target_offsets,
         target_input: on.target_input.as_slice(),
         kind,
+        source_kind: SourceKind::Charges,
     };
     let refused = helmholtz_p2p(device, layout, false, &inputs, foreign.as_slice_mut());
     assert_eq!(refused, Err(KernelError::WrongDevice), "a foreign buffer");
@@ -885,6 +925,8 @@ fn refusals(device: &mut Device) {
     }
     println!("  refused: the CPU layout, f32, a foreign buffer, stores of the wrong size");
 }
+
+mod dipoles;
 
 tests_on!(
     cpu: pair_terms,
