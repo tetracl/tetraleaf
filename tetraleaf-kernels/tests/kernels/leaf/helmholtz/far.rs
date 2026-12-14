@@ -21,6 +21,7 @@
 
 use std::f64::consts::PI;
 
+use tetraleaf_kernels::SourceKind;
 use tetraleaf_kernels::helmholtz_leaf::{
     HelmholtzLeafKind, HelmholtzLeafLevel, HelmholtzM2pInputs, HelmholtzP2lInputs, default_layout,
     helmholtz_m2p, helmholtz_p2l,
@@ -36,7 +37,7 @@ use super::{C, Cx, U, layouts, paths, points, reference, uniform};
 use crate::common::{Rng, assert_bits, assert_same_or_split, fma_may_split, tests_on};
 
 /// A box or leaf: its level and index.
-type Key = (u32, [u32; 3]);
+pub(super) type Key = (u32, [u32; 3]);
 
 /// A source leaf: its key, its points and its charges.
 type SourceLeaf = (Key, Vec<[f64; 3]>, Vec<f64>);
@@ -54,7 +55,7 @@ fn centre(ls: u32, is: u32, lt: u32, it: u32) -> f64 {
 }
 
 /// ĉ(s|t) and r̂(s|t) of box s seen from box t.
-fn frame_of(s: (u32, [u32; 3]), t: (u32, [u32; 3])) -> ([f64; 3], f64) {
+pub(super) fn frame_of(s: (u32, [u32; 3]), t: (u32, [u32; 3])) -> ([f64; 3], f64) {
     (
         std::array::from_fn(|k| centre(s.0, s.1[k], t.0, t.1[k])),
         2f64.powi(t.0 as i32 - s.0 as i32),
@@ -73,7 +74,7 @@ fn touch(a: (u32, [u32; 3]), b: (u32, [u32; 3])) -> bool {
 
 /// The X list of box t: leaves on the level above that touch t's parent but not t, at most
 /// `most`, ascending.
-fn x_list(t: (u32, [u32; 3]), most: usize) -> Vec<(u32, [u32; 3])> {
+pub(super) fn x_list(t: (u32, [u32; 3]), most: usize) -> Vec<(u32, [u32; 3])> {
     let parent = (t.0 - 1, t.1.map(|i| i / 2));
     let side = 1u32 << parent.0;
     let mut out = Vec::new();
@@ -134,7 +135,7 @@ fn w_list(t: (u32, [u32; 3]), most: usize) -> Vec<(u32, [u32; 3])> {
 }
 
 /// Target boxes (or leaves) of a level: two away from the domain's edge where it can.
-fn targets_on(level: u32) -> Vec<(u32, [u32; 3])> {
+pub(super) fn targets_on(level: u32) -> Vec<(u32, [u32; 3])> {
     match level {
         2 => vec![(2, [0, 0, 0]), (2, [3, 3, 0])],
         9 => vec![(9, [200, 301, 77]), (9, [11, 400, 260])],
@@ -144,7 +145,7 @@ fn targets_on(level: u32) -> Vec<(u32, [u32; 3])> {
 }
 
 /// The stored form's s and β of `Level::new(k̂, 1/2)`, the units of P2L and M2P.
-fn half_level(kind: HelmholtzLeafKind) -> (Level<f64>, HelmholtzLeafLevel) {
+pub(super) fn half_level(kind: HelmholtzLeafKind) -> (Level<f64>, HelmholtzLeafLevel) {
     let k = match kind {
         HelmholtzLeafKind::Complex { k, .. } => Cx::new(k[0], k[1]),
         HelmholtzLeafKind::Yukawa { kappa, .. } => Cx::new(0.0, kappa),
@@ -224,7 +225,7 @@ impl P2lCase {
 }
 
 /// The box coordinates of every level up to `level`, `boxes` on `level`.
-fn box_levels(level: u32, boxes: &[[u32; 3]]) -> Vec<Vec<[u32; 3]>> {
+pub(super) fn box_levels(level: u32, boxes: &[[u32; 3]]) -> Vec<Vec<[u32; 3]>> {
     let mut levels = vec![Vec::new(); level as usize + 1];
     levels[level as usize] = boxes.to_vec();
     levels
@@ -274,6 +275,7 @@ fn run_p2l(
             leaves: &leaves,
             source_offsets: &source_offsets,
             sources: sources.as_slice(),
+            source_kind: SourceKind::Charges,
             kind: case.kind,
             level,
             degree: case.p,
@@ -1175,6 +1177,7 @@ fn far_empty_and_refusals(device: &mut Device) {
         leaves: &leaves,
         source_offsets: &offsets,
         sources: points.as_slice(),
+        source_kind: SourceKind::Charges,
         kind,
         level,
         degree: p,

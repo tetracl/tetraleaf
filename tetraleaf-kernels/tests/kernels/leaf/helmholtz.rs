@@ -27,6 +27,7 @@
 
 use std::f64::consts::PI;
 
+use tetraleaf_kernels::SourceKind;
 use tetraleaf_kernels::helmholtz_leaf::{
     HelmholtzL2pInputs, HelmholtzLeafKind, HelmholtzLeafLevel, HelmholtzP2mInputs, default_layout,
     helmholtz_l2p, helmholtz_p2m,
@@ -41,6 +42,7 @@ use tetraleaf_ref::helmholtz::{Level, Workspace, leaf as reference};
 
 use crate::common::{Rng, assert_bits, assert_same_or_split, fma_may_split, tests_on};
 
+mod dipoles;
 mod far;
 
 /// u of f64.
@@ -182,6 +184,7 @@ fn run_p2m(
             view: &view,
             source_offsets: &source_offsets,
             sources: sources.as_slice(),
+            source_kind: SourceKind::Charges,
             kind: case.kind,
             level: kernel_level(case.kind),
             degree: case.p,
@@ -1200,6 +1203,7 @@ fn empty_and_refusals(device: &mut Device) {
         view: &view,
         source_offsets: &offsets,
         sources: sources.as_slice(),
+        source_kind: SourceKind::Charges,
         kind,
         level: kernel_level(kind),
         degree: p,
