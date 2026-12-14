@@ -182,8 +182,7 @@ left to another rank, 0, 2, 10 and 19 locals copied, every value bit for bit one
   of other assignees out), unless no box is left to another rank.
 
 ## Pending runs
-- Kathleen 691567: `check.sbatch root strict` on the tree at 487725ce (`/verify`'s workspace checks).
-- Kathleen 692052: `mpi.sbatch 1 2 4 8` on the final tree (18efb8f6, `src/tbetcke_h-ch8-6-final`).
+None. 691567 (`check.sbatch root strict`, node-c11a-050, at 487725ce): fmt, Clippy, Clippy of the examples, the root `cargo test` (opt-level 0, 9,167 s), docs and the workspace's Clippy passed; `cargo test --workspace` passed every executable up to `helmholtz_yukawa` when the four hours ran out (as at CH8.1d and CH8.2), no failure. 692052 (`mpi.sbatch 1 2 4 8`, the final tree 18efb8f6, opt-level 1): every launch passed (2,332 s).
 
 Done: D9 on locust and Kathleen (report §2; Kathleen 691566, 691599, 691600); `multi_rank` at 2, 4 and 8 in release on
 the M6 (Kathleen's 691569 was cut by its own timeout at 2 ranks); `mpi_regressions` at 1–8 on the M6.

@@ -8261,7 +8261,8 @@ request, using this template:
 - Checks: the M6: fmt; Clippy of plan and exec all targets (exec also `cpu,metal`), `cuda` check of exec, plan docs
   `-D warnings`, plan's 72 unit tests, `mpi_regressions` at 1, 2, 4, 8, `multi_rank` (release, ignored) at 2, 4, 8 (every
   row equal to one rank). Kathleen: D9 691566, 691599, 691600; 691569 (`multi_rank`) cut by its own timeout at 2 ranks,
-  rerun on the M6; pending 691567 (`check.sbatch root strict`) and 692052 (`mpi.sbatch 1 2 4 8` on the final tree).
+  rerun on the M6; 691567 (`check.sbatch root strict`) every step passed, `cargo test --workspace` up to
+  `helmholtz_yukawa` at the four-hour limit, no failure; 692052 (`mpi.sbatch 1 2 4 8` on the final tree) every launch passed.
   locust: D9 and its repeat. Self-review by a subagent: no blocking finding; the should-fixes and nits taken (record).
 - Decisions: the plan, 2026-12-13: "One rank per box (Recommended)", "CH8.6a / CH8.6b (Recommended)", "As in the plan
   (Recommended)", the overlapped path "ok. as recommended by you" (CH8.6c). The PR's, 2026-12-14: "Accept as placement

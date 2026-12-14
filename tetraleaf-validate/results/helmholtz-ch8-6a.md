@@ -43,8 +43,8 @@ repository.
 - **Laplace.** Without the rule, `Plan::new` and every collective, row and event are unchanged. This is checked by
   `check_plan` and `check_batches` on every scenario (the 5 + nlevels + 2D events) and by `LocalExchange` having no
   level. `tetraleaf-exec`'s `mpi_exec`, `invariance` and the shadow check run at 2 and 4 ranks in CI. Kathleen runs the
-  MPI list at 1–8 ranks (`mpi.sbatch`) and the ignored `multi_rank` (Laplace's C5.1 host gate) at 2, 4 and 8 in release
-  (§3).
+  MPI list at 1–8 ranks (`mpi.sbatch`, passed), and the M6 the ignored `multi_rank` (Laplace's C5.1 host gate) at
+  2, 4 and 8 in release (passed; §3).
 
 ## 2. D9 (constraint 1.4)
 
@@ -131,8 +131,12 @@ Signed off 2026-12-14: "Accept as placement (Recommended)".
   - 691600: D9 aligned (node-c11a-022, 01:14–01:52).
   - 691569: the ignored `multi_rank` at 2 ranks, cut by its own 3,000 s `timeout` on Kathleen's cores while it was
     still running. Rerun on the M6 (below).
-  - Pending at this writing: 691567, `check.sbatch root strict` on the tree at 487725ce, and 692052, `mpi.sbatch 1 2 4 8`
-    on the final tree (18efb8f6, a tree of its own, `src/tbetcke_h-ch8-6-final`, so that it does not race the check).
+  - 691567, `check.sbatch root strict` on the tree at 487725ce (node-c11a-050): fmt, Clippy, the examples' Clippy,
+    the root `cargo test` (opt-level 0, 9,167 s), docs and the workspace's Clippy passed. `cargo test --workspace`
+    passed every executable up to `helmholtz_yukawa` when the four hours ran out (as at CH8.1d and CH8.2); no
+    failure.
+  - 692052, `mpi.sbatch 1 2 4 8` on the final tree (18efb8f6, a tree of its own, `src/tbetcke_h-ch8-6-final`, so that
+    it does not race the check), opt-level 1: every launch passed (2,332 s).
 - **locust**: D9 23:14–23:39 under `GATE=1 QUIET=250`, and its repeat 23:45–23:49 under `GATE=1`.
 - **The M6**, correctness only: `mpi_regressions` (debug) at 1, 2, 4 and 8 ranks, alone and with the empty-box rule
   (5.0, 7.9, 11.2 and 21.9 s on the final code). The ignored `multi_rank` (Laplace's C5.1 host gate, release) passed at
