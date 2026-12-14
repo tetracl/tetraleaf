@@ -54,6 +54,12 @@
 #             last ε where `levels`, `helmholtz_boxes` at the first and last ε where `boxes`. Its runs.log
 #             gives the seconds per launch that `ch9-1-tables.py matrix` turns into each row's time
 #   tier      problems, grid, ours, eps, time, t1, cross, levels, boxes, in order: a tier per launch
+#   trace     the trace of the flagged cases (Helmholtz CH9.1c1, not in `tier`): each line `<id> <node|t1> <build>
+#             <eps> <ε> <split>` of <out-dir>/trace.txt (`ch9-1c-tables.py flagged`; shorter lines skipped), the row
+#             from the matrix whatever TIER and ROWS: FMM3D's timed build of <build> at eps, REPEAT 1, every core (one
+#             thread for t1), into levels/trace-<id>-<kind>-<timed build>.log, and ours at ε with compare's "Levels"
+#             table at the flagged launch's <split> into trace-<id>-<kind>-<ε>.md, once per case and ε;
+#             `ch9-1c-tables.py trace` reads them
 #
 # The store (FMM3D_STORE, default $FMM3D_ROOT/store) keeps what does not depend on our code: the problem
 # files (store/problems/<name>.bin), FMM3D's grid outputs and its references
@@ -100,7 +106,15 @@ fi
 FMM3D_STORE=${FMM3D_STORE:-$FMM3D_ROOT/store}
 if [ "$(uname)" = Darwin ]; then
     export HWLOC_COMPONENTS=${HWLOC_COMPONENTS--darwin}
-    cores=$(sysctl -n hw.perflevel0.physicalcpu 2> /dev/null || echo 6)
+    # Every core level but Efficiency (`tetraleaf_validate::bench::performance_cores`): the M6's 2 Super and 4
+    # Performance cores, 6 (tools/m6/machine.md; level 0 alone is its Super cores).
+    cores=0
+    levels=$(sysctl -n hw.nperflevels 2> /dev/null || echo 0)
+    for ((level = 0; level < levels; level++)); do
+        [ "$(sysctl -n "hw.perflevel$level.name" 2> /dev/null)" = Efficiency ] && continue
+        cores=$((cores + $(sysctl -n "hw.perflevel$level.physicalcpu" 2> /dev/null || echo 0)))
+    done
+    [ "$cores" -gt 0 ] || cores=6
 else
     # GNU nproc honours OMP_NUM_THREADS: count the cores without it.
     cores=$(env -u OMP_NUM_THREADS nproc)
@@ -614,6 +628,37 @@ do_dry() {
     fi
 }
 
+# `row_of <id>`: the matrix's row <id> as `rows` prints it, whatever TIER and ROWS.
+row_of() {
+    local TIER ROWS="^$1\$"
+    TIER=$(awk '{ sub(/#.*/, "") } NF >= 10 { print $1 }' "$MATRIX" | sort -u | paste -sd ' ' -)
+    rows any | head -n 1
+}
+
+# `do_trace`: the trace stage (module documentation).
+do_trace() {
+    local list=$out/trace.txt tid tkind tbuild teps tours tsplit rest found threads tb
+    local rid rcase rcharges rsources reps rruns rbuilds launched=" "
+    [ -f "$list" ] || { note "trace: no $list (ch9-1c-tables.py flagged)"; return; }
+    while read -r tid tkind tbuild teps tours tsplit rest; do
+        case "$tid" in '' | '#'*) continue ;; esac
+        [ -n "$tsplit" ] || { note "trace: skipped a short line of $list ($tid $tkind $tbuild $teps $tours)"; continue; }
+        found=$(row_of "$tid")
+        read -r rid rcase rcharges rsources reps rruns rbuilds <<< "$found"
+        [ -n "$rid" ] || { note "trace: $tid is no row of this machine's matrix"; continue; }
+        parse "$rid" "$rcase" "$rcharges" "$rsources"
+        problem || continue
+        tb=$(timed_build "$tbuild")
+        threads=$cores
+        [ "$tkind" = t1 ] && threads=1
+        driver "trace-$id-$tkind-$tb-$teps" "$out/levels/trace-$id-$tkind-$tb" "$tb" "$threads" "$teps" 1
+        # Ours once per case and ε (both matches of a case may be listed).
+        [[ "$launched" == *" trace-$id-$tkind-$tours "* ]] && continue
+        launched="$launched trace-$id-$tkind-$tours "
+        ours_launch "trace-$id-$tkind-$tours" "$tsplit" "$F" --eps "$tours" --evaluations 2
+    done < "$list"
+}
+
 stage() {
     case "$1" in
     problems) each any do_problems ;;
@@ -632,13 +677,14 @@ stage() {
     levels) each levels do_levels ;;
     boxes) each boxes do_boxes ;;
     dry) each any do_dry ;;
+    trace) do_trace ;;
     tier)
         local part parts="problems grid ours eps time t1 cross levels boxes"
         [ -z "${GRID_DIR:-}" ] || parts=${parts/grid /}
         for part in $parts; do stage "$part"; done
         ;;
     *)
-        echo "ch9-1-runs.sh: unknown stage $1 (problems grid ours eps time t1 cross levels boxes dry tier)" >&2
+        echo "ch9-1-runs.sh: unknown stage $1 (problems grid ours eps time t1 cross levels boxes dry tier trace)" >&2
         exit 2
         ;;
     esac
