@@ -17,7 +17,7 @@ CH8.2 (H8's timing campaign: strong efficiency 1→4 0.56–0.68, limited by the
 per node) and CH8.6 (CH8.6a: each `Global` box's local formed on one sharer, a plan rule; CH8.6b: the Helmholtz default
 since 2026-12-14, the evaluation 9–20 % faster at 4 × 40, strong efficiency 1→4 0.63–0.74, bit for bit) done; next one
 gate run for HR, H0 and H8, then CH9.1b. locust lane (item 22):
-CH7.5f, CH0.5, CH7.2a and CH7.2b1 done; next CH7.2b2, CH7.2c, CH7.3, CH7.1, CH7.4, CH7.5d, CH7.5e, CH7.6, H7.G. Mac lane (item 23): CH9.0a, CH0.8b,
+CH7.5f, CH0.5, CH7.2a, CH7.2b1 and CH7.2b2 done; next CH7.2c, CH7.3, CH7.1, CH7.4, CH7.5d, CH7.5e, CH7.6, H7.G. Mac lane (item 23): CH9.0a, CH0.8b,
 CH9.0b and CH9.1a (CH9.1a1) done; next CH9.1c, H9.G. No timed run on the M6. CHR.3 and CH8.1c closed unrun (into CH4.6b and CH8.2); D10 signed
 off (the transform as a GEMM); the Helmholtz device path f64 only at H7's close (D3; CH7.7 off the list). CHA.7d4 and
 CHA.7d5 off the list.
