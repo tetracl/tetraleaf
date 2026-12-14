@@ -81,7 +81,8 @@ use tetraleaf_ref::helmholtz::diagonal::azimuth_count;
 mod helmholtz_common;
 use helmholtz_common::checks::*;
 use helmholtz_common::dipoles::{
-    check_dipole_defaults, check_dipole_errors, check_dipole_raise, check_dipoles,
+    check_dipole_defaults, check_dipole_errors, check_dipole_kernels, check_dipole_raise,
+    check_dipoles,
 };
 use helmholtz_common::*;
 
@@ -1624,6 +1625,11 @@ fn helmholtz_fmm() {
     ] {
         check_dipoles(scenario, bound, &comm);
     }
+    // The dipoles' P2P kernels against the reference's (CH9.0c2a): complex k with complex moments,
+    // real k with real moments, Yukawa.
+    check_dipole_kernels(&scenarios()[0], ERROR_FACTOR * 1e-3, &comm);
+    check_dipole_kernels(&scenarios()[2], P8_BOUND, &comm);
+    check_dipole_kernels(&yukawa_scenarios()[0], ERROR_FACTOR * 1e-3, &comm);
     check_dipole_defaults(&scenarios()[0], ERROR_FACTOR * 1e-3, &comm);
     check_dipole_defaults(&sphere_scenario(), ERROR_FACTOR * 1e-3, &comm);
     check_dipole_defaults(&yukawa_scenarios()[1], ERROR_FACTOR * 1e-6, &comm);

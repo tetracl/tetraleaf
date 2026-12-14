@@ -542,7 +542,8 @@ use tetraleaf_plan::plan::Plan;
 use tetraleaf_ref::Frame;
 use tetraleaf_ref::helmholtz::{Level, Workspace, leaf, p2p};
 use tetraleaf_simd::{
-    HelmholtzCharges, Isa, IsaUnavailable, MatrixKernel, MulAdd, P2pKernel, SimdScalar,
+    HelmholtzCharges, HelmholtzMoments, Isa, IsaUnavailable, MatrixKernel, MulAdd, P2pKernel,
+    SimdScalar,
 };
 use tetraleaf_tables::MatrixSet;
 use tetraleaf_tables::geometry::M2L_OFFSET_COUNT;
@@ -1483,6 +1484,9 @@ struct Scratch<T: SimdScalar> {
     moments: Vec<[Complex<T>; 3]>,
     /// One column of a leaf's dipole moments, Yukawa's (Helmholtz CH9.0b1); empty without dipoles.
     real_moments: Vec<[T; 3]>,
+    /// One leaf's dipole moments in the P2P kernel's order, 3 or 6 values per source, the chunk's
+    /// times r̂(s|t) (Helmholtz CH9.0c2a); empty without dipoles.
+    kernel_moments: Vec<T>,
     /// One multipole of two planes (M2P of a real multipole).
     widened: Vec<T>,
     /// The batched M2L's packing buffer and column lists (sized for the batched levels).
@@ -3615,6 +3619,7 @@ impl<T: SimdScalar> Scratch<T> {
             strengths: vec![T::zero(); 2 * kernel.max_leaf_points],
             moments: vec![[Complex::new(T::zero(), T::zero()); 3]; dipole_points],
             real_moments: vec![[T::zero(); 3]; dipole_points],
+            kernel_moments: vec![T::zero(); 6 * dipole_points],
             widened: vec![T::zero(); 2 * Layout::new(p_max).len()],
             columns: Columns {
                 pack: vec![T::zero(); MatrixKernel::<T>::pack_len(n_batched)],
@@ -4658,6 +4663,7 @@ impl<T: SimdScalar> Kernel<T> {
             strengths,
             moments,
             real_moments,
+            kernel_moments,
             ..
         } = s;
         let points = match frame {
@@ -4684,13 +4690,74 @@ impl<T: SimdScalar> Kernel<T> {
             self.p2p_charges(k, points, sources, targets, output, (charges, strengths));
         }
         if self.densities.sources().has_dipoles() {
-            // The dipoles' terms after the charges', by the reference per target.
-            self.moments_of(sources, n, scale, moments);
-            let moments = &moments[..n];
-            self.each_target(0, targets.len(), output, |i, phi, grad| {
-                p2p::p2p_dipoles(k, points, moments, &targets[i..=i], phi, grad);
-            });
+            // The dipoles' terms after the charges': by the kernel (Helmholtz CH9.0c2a), or by the
+            // reference per target.
+            if let Some(kernel) = &self.p2p {
+                let frame = (scale, kernel_moments.as_mut_slice());
+                self.p2p_dipoles_kernel(kernel, k, points, sources, targets, output, frame);
+            } else {
+                self.moments_of(sources, n, scale, moments);
+                let moments = &moments[..n];
+                self.each_target(0, targets.len(), output, |i, phi, grad| {
+                    p2p::p2p_dipoles(k, points, moments, &targets[i..=i], phi, grad);
+                });
+            }
         }
+    }
+
+    /// The dipoles' P2P of [`p2p`](Self::p2p) on the complex path by the kernel (Helmholtz
+    /// CH9.0c2a): one `evaluate_helmholtz_dipoles` call over every target into the output chunk's
+    /// two planes of the one vector, `points` the sources in the target's units. The moments are
+    /// the source chunk's (3 or 6 values per point, the kernel's order), or, with `scale` ≠ 1
+    /// (r̂(s|t), a power of two), those times `scale` in `buffer`, as [`moments_of`](Self::moments_of)
+    /// rounds them.
+    #[allow(clippy::too_many_arguments)]
+    fn p2p_dipoles_kernel(
+        &self,
+        kernel: &P2pKernel<T>,
+        k: Complex<T>,
+        points: &[[T; 3]],
+        sources: &[T],
+        targets: &[[T; 3]],
+        output: &mut [T],
+        (scale, buffer): (T, &mut [T]),
+    ) {
+        let d = &self.densities;
+        let n = points.len();
+        let c = if d.charges() == super::ChargeKind::Complex {
+            2
+        } else {
+            1
+        };
+        let start = d.moment_index(n, 0, 0, 0);
+        let chunk = &sources[start..start + 3 * c * n];
+        let moments = if scale == T::one() {
+            chunk
+        } else {
+            assert!(
+                3 * c * n <= buffer.len(),
+                "a leaf has {n} source points, more than max_leaf_points = {}",
+                buffer.len() / 6
+            );
+            let scaled = &mut buffer[..3 * c * n];
+            for (m, &v) in scaled.iter_mut().zip(chunk) {
+                *m = v * scale;
+            }
+            &*scaled
+        };
+        let moments = if c == 1 {
+            HelmholtzMoments::Real(moments.as_chunks::<3>().0)
+        } else {
+            HelmholtzMoments::Complex(moments.as_chunks::<6>().0)
+        };
+        let nt = targets.len();
+        let (potentials, gradients) = output.split_at_mut(d.output_columns() * nt);
+        let re = d.output_column(0, 0);
+        let potential = &mut potentials[re * nt..(re + 2) * nt];
+        let gradient = self
+            .gradients
+            .then(|| &mut gradients.as_chunks_mut::<3>().0[re * nt..(re + 2) * nt]);
+        kernel.evaluate_helmholtz_dipoles(k, points, moments, targets, potential, gradient);
     }
 
     /// The charges' P2P of [`p2p`](Self::p2p) on the complex path: `points` the sources in the
@@ -4781,8 +4848,16 @@ impl<T: SimdScalar> Kernel<T> {
                 );
             }
             if d.sources().has_dipoles() {
+                // By the kernel (Helmholtz CH9.0c2a), or by the reference.
                 let moments = &real_moments[..n];
-                p2p::p2p_dipoles_yukawa(kappa, points, moments, targets, potential, gradient);
+                match &self.p2p {
+                    Some(kernel) => kernel.evaluate_yukawa_dipoles(
+                        kappa, points, moments, targets, potential, gradient,
+                    ),
+                    None => p2p::p2p_dipoles_yukawa(
+                        kappa, points, moments, targets, potential, gradient,
+                    ),
+                }
             }
         }
     }

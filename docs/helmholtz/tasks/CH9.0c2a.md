@@ -30,17 +30,23 @@ stay those of the reference P2P, and the P2P is faster.
 ## How the pass is read (before the runs)
 
 - **The settings.** `helmholtz_fmm3d compare --settings defaults` (`Case::defaults`, every builder setting the
-  library's: now the kernels) against the same launch with `--p2p reference` (the reference dipole P2P, CH9.0b2's
-  path), on the same case and tree.
+  library's: now the kernels) against the same launch of `main`'s binary at this branch's merge base (built in a tree
+  and target directory of its own). That is CH9.0b2's path: the defaults with the reference dipole P2P, on the same
+  machine class, tree, leaves and degrees, so only the dipole P2P differs.
 - **The measure.** The samples' relative ℓ2 errors of φ and of ∇φ against `direct_sum_dipoles` (§9.1, CH9.0b2's
   measure), at ε 10⁻³, 10⁻⁶ and 10⁻⁸.
 - **The pass.** Every row, both errors: e_kernel ≤ 1.01 e_reference + 10⁻¹⁵. The floor covers rows whose error is near
   f64's resolution of the oracle; none is expected, and the report names any row where the floor decides.
 - **The case set** (CH9.0b2's stages `w1`, `w1-normal`, `w3`; `tools/helmholtz/ch9-0b2-runs.sh`):
   - NEON on the M6: `w1` to kD 100 (`MAX_W1_KD=100`), `w1-normal` to kD 100, `w3`. Accuracy only.
-  - AVX-512 on Kathleen: `w1` and `w1-normal` at kD 300 and 500 and their complex kD (the rows the M6 cannot hold).
-  - AVX2 on Kathleen (`--p2p avx2` against `--p2p reference`): the six cases with the largest error over ε in CH9.0b2,
-    on both classes.
+  - AVX-512 on Kathleen: every case of `w1`, `w1-normal` and `w3` (kD to 500; CH9.0b2's slowest launch there took
+    74 s).
+  - AVX2 on Kathleen (`--p2p avx2` against `--p2p reference`): CH9.0b2's eight AVX2 cases (its report §3: the worst of
+    NEON and AVX-512 and the worst of each kind of k).
+- **Why not `--p2p reference`.** `P2pChoice::Reference` takes the scalar kernel's machine class, x86's
+  (`default_max_points_per_leaf`, the cost classes). On NEON and AVX2 it would build another tree than the kernels'
+  class, so its errors are not comparable at 1 %. The tests compare `Reference` within one rank's tree
+  (`check_dipole_kernels`); the runs compare against `main`'s binary.
 - **The scope widens** (`next-task` rule 1): CH9.0b2's matrix ran the reference P2P everywhere, so no case was left
   out for the kernels; this task reruns its cases as above. Its FMM3D stage compares FMM3D's errors, not ours, and is
   not rerun.
@@ -121,9 +127,9 @@ tolerance.
 - **Per pair** (`ch9-0c2a-runs.sh pairs`, one thread): locust (NEON, Neoverse V2; load checked) and Kathleen (AVX-512,
   AVX2). It decides nothing; it reports the speed-up over the reference and the dipole-over-charge ratio, which
   CH9.0c2b's prices use.
-- **FMM** (`ch9-0c2a-runs.sh fmm`): W1 at kD 100, ε 10⁻⁶, real and complex moments, `--settings defaults` against
-  `--p2p reference`. Three launches per setting in A B B A A B, one setting per launch. Locust 1 node (8 × 9) and
-  Kathleen 1 node (4 × 10); the P2P kind's seconds and the evaluation.
+- **FMM** (`ch9-0c2a-runs.sh fmm`): W1 at kD 100, ε 10⁻⁶, real and complex moments, `--settings defaults`, this
+  branch's binary against `main`'s. Three launches per setting in A B B A A B, one setting per launch. Locust 1 node
+  (8 × 9) and Kathleen 1 node (4 × 10); the P2P kind's seconds and the evaluation.
 - Never timed on the M6.
 
 ## Constraints and risks
@@ -144,4 +150,11 @@ tolerance.
 
 ## Open questions
 
-(filled when they arise)
+None.
+
+## Amendments before the runs
+
+- 2026-12-14, before any run: the reference of the matrix and of the timed pairs became `main`'s binary under the same
+  defaults, replacing `--p2p reference`. `P2pChoice::Reference` takes x86's class, and its tree differs on NEON and
+  AVX2 (found reading `default_max_points_per_leaf` while writing the tables script).
+- The AVX2 cases are CH9.0b2's eight (its report §3), not "six".
