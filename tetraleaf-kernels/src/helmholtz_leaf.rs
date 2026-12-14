@@ -2282,7 +2282,11 @@ pub fn helmholtz_l2p<T: DeviceFloat>(
         return Ok(());
     }
     assert!(
-        u32::try_from(first_leaf + nrows).is_ok() && u32::try_from(first_box + boxes).is_ok(),
+        u32::try_from(first_leaf + nrows).is_ok()
+            && u32::try_from(first_box + boxes).is_ok()
+            && u32::try_from(locals.offset() + locals.len()).is_ok()
+            && u32::try_from(target_input.offset() + target_input.len()).is_ok()
+            && u32::try_from(target_output.offset() + target_output.len()).is_ok(),
         "helmholtz_l2p: rows or boxes exceed the 32-bit index range"
     );
     let cap = capacity(p);
@@ -2430,9 +2434,9 @@ fn four_pi() -> f64 {
 ///
 /// If the rows exceed the level's boxes, an entry addresses no leaf of the source offsets or
 /// the coordinates, the path has no columns or other than one or two charge columns per vector,
-/// k̂ is not finite or has a negative part, the level's scale is outside (0, 1] or its damping
-/// negative, q < p, or a store does not hold its values: 3 + w per source point, a block per
-/// row in the locals.
+/// k̂ is zero, not finite or has a negative part, the level's scale is outside (0, 1] or its
+/// damping negative, q < p, or a store does not hold its values: 3 + w per source point, a block
+/// per row in the locals.
 pub fn helmholtz_p2l<T: DeviceFloat>(
     device: &mut Device,
     layout: LeafLayout,
@@ -2467,6 +2471,11 @@ pub fn helmholtz_p2l<T: DeviceFloat>(
     let info = device.info().clone();
     let (units, tile) = check_layout(&info, layout, p, true)?;
     kind.check("helmholtz_p2l", false);
+    let [k_re0, k_im0] = kind.k();
+    assert!(
+        k_re0 > 0.0 || k_im0 > 0.0,
+        "helmholtz_p2l: k̂ = 0: the singular functions need k̂ ≠ 0"
+    );
     check_level("helmholtz_p2l", level, p, q);
     let nrows = view.nrows();
     assert!(
@@ -2593,7 +2602,7 @@ pub fn helmholtz_p2l<T: DeviceFloat>(
 ///
 /// If the rows exceed the target leaves or the coordinates, an entry addresses no box of the
 /// multipoles or the coordinates, the path has no columns, a one-plane multipole has complex
-/// charges or complex k, k̂ is not finite or has a negative part, the level's scale is outside
+/// charges or complex k, k̂ is zero, not finite or has a negative part, the level's scale is outside
 /// (0, 1] or its damping negative, q < p, or a store does not hold its values: 3 per target point,
 /// a whole number of blocks in the multipoles, o (4 o with gradients) per target point in the
 /// output.
@@ -2634,6 +2643,11 @@ pub fn helmholtz_m2p<T: DeviceFloat>(
     let info = device.info().clone();
     let (units, _) = check_layout(&info, layout, p, false)?;
     kind.check("helmholtz_m2p", true);
+    let [k_re0, k_im0] = kind.k();
+    assert!(
+        k_re0 > 0.0 || k_im0 > 0.0,
+        "helmholtz_m2p: k̂ = 0: the singular functions need k̂ ≠ 0"
+    );
     check_level("helmholtz_m2p", level, p, q);
     let nrows = view.nrows();
     assert!(
@@ -2679,6 +2693,8 @@ pub fn helmholtz_m2p<T: DeviceFloat>(
     assert!(
         u32::try_from(first_leaf + nrows).is_ok()
             && u32::try_from(multipoles.offset() + multipoles.len()).is_ok()
+            && u32::try_from(target_input.offset() + target_input.len()).is_ok()
+            && u32::try_from(target_output.offset() + target_output.len()).is_ok()
             && u32::try_from(boxes.offset(box_level) + nboxes).is_ok(),
         "helmholtz_m2p: rows or stores exceed the 32-bit index range"
     );

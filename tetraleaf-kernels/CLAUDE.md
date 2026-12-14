@@ -112,7 +112,7 @@ P2M, L2P, P2L and M2P, `helmholtz_leaf`).
   CH7.3b; docs/helmholtz/tasks/CH7.3b.md): the X and W lists' exact frames from `BoxCoordinates` and `LeafCoordinates`,
   ĥₙ and k̂ₙ upward, the factor 4π ik̂ (4πκ̂), k̂, s and β of the leaf per call (`Level::new(k̂, 1/2)`); tests
   `tests/kernels/leaf/helmholtz/far.rs` against `tetraleaf_ref::helmholtz::leaf::{p2l, m2p}` within the plan's contract
-  (C = 10) on levels 2, 9 and 16, and the identities as P2M's and L2P's. Do not change the arithmetic or the order
+  (C = 10) on levels 2, 9 and 16 (M2P's leaves on 15), and the identities as P2M's and L2P's. Do not change the arithmetic or the order
   without a sign-off.
 - Several charge vectors (Phase 6 T5; `SourceInputs::vectors`, `TargetInputs::vectors`,
   `P2pInputs::vectors`, `movement::gather_output`'s `(gradients, vectors)`; CONVENTIONS

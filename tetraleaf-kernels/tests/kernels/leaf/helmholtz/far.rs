@@ -1,7 +1,8 @@
 //! The device P2L and M2P of the Helmholtz family (Helmholtz CH7.3b) on the cube layout, in f64,
 //! on the complex path (real and complex charges, real and complex k̂, multipoles of 1 and 2
 //! planes) and Yukawa's real path, M2P with and without gradients, at the exact frames of X and W
-//! lists formed from integer coordinates on levels 2, 9 and 16.
+//! lists formed from integer coordinates (P2L's target boxes on levels 2, 9 and 16, M2P's target
+//! leaves on 2, 9 and 15), the X and W entries spread over every direction.
 //!
 //! Error measures (the contract of docs/helmholtz/tasks/CH7.3b.md, C = 10), against
 //! `tetraleaf_ref::helmholtz::leaf::{p2l, m2p, p2l_yukawa, m2p_yukawa}` in f64, in the units the
@@ -91,8 +92,16 @@ fn x_list(t: (u32, [u32; 3]), most: usize) -> Vec<(u32, [u32; 3])> {
             }
         }
     }
-    out.truncate(most);
-    out
+    spread(out, most)
+}
+
+/// At most `most` of `all`, spread evenly over it (so over every direction, not the first
+/// octant the loops reach).
+fn spread(all: Vec<Key>, most: usize) -> Vec<Key> {
+    if all.len() <= most || most == 0 {
+        return all.into_iter().take(most).collect();
+    }
+    (0..most).map(|i| all[i * all.len() / most]).collect()
 }
 
 /// The W list of leaf t: children of t's neighbours (on the level below) that do not touch t, at
@@ -121,14 +130,13 @@ fn w_list(t: (u32, [u32; 3]), most: usize) -> Vec<(u32, [u32; 3])> {
             }
         }
     }
-    out.truncate(most);
-    out
+    spread(out, most)
 }
 
 /// Target boxes (or leaves) of a level: two away from the domain's edge where it can.
 fn targets_on(level: u32) -> Vec<(u32, [u32; 3])> {
     match level {
-        2 => vec![(2, [1, 2, 1]), (2, [2, 1, 3])],
+        2 => vec![(2, [0, 0, 0]), (2, [3, 3, 0])],
         9 => vec![(9, [200, 301, 77]), (9, [11, 400, 260])],
         15 => vec![(15, [20_000, 1_235, 32_000]), (15, [7, 16_000, 25_555])],
         _ => vec![(16, [40_000, 1_235, 65_000]), (16, [7, 32_000, 51_111])],
@@ -173,12 +181,12 @@ impl P2lCase {
         let mut boxes = vec![[0, 0, 0]];
         let mut leaves = Vec::new();
         let mut rows = Vec::new();
-        let counts = [9, 0, 1, 30];
+        let counts = [9, 0, 30, 1];
         for (i, t) in targets.iter().enumerate() {
             boxes.push(t.1);
             let mut row = Vec::new();
-            for (e, s) in x_list(*t, 3 - i).into_iter().enumerate() {
-                let n = counts[(i + e) % counts.len()];
+            for s in x_list(*t, 3 - i) {
+                let n = counts[leaves.len() % counts.len()];
                 let pts = points(rng, n);
                 let charges = (0..n * w).map(|_| uniform(rng)).collect();
                 row.push(leaves.len() as u32);
@@ -420,7 +428,7 @@ impl M2pCase {
         let mut leaves = vec![((level, [0, 0, 0]), points(rng, 2))];
         let mut boxes = Vec::new();
         let mut rows = Vec::new();
-        let counts = [9, 1, 17];
+        let counts = [17, 9];
         for (i, t) in targets_on(level).into_iter().enumerate() {
             leaves.push((t, points(rng, counts[i % counts.len()])));
             let mut row = Vec::new();
@@ -791,7 +799,7 @@ fn m2p_against_the_reference(device: &mut Device) {
 /// The large degrees: p = 120, 245 and 300 at k̂ = 62, 125 and 150 in the points' units.
 fn far_large_degrees(device: &mut Device) {
     let mut rng = Rng::new(0x7e57_7313);
-    let (mut worst_l, mut worst_m): (f64, f64) = (0.0, 0.0);
+    let (mut worst_l, mut worst_m, mut worst_top): (f64, f64, f64) = (0.0, 0.0, 0.0);
     for (p, k) in [(120, 62.0), (245, 125.0), (300, 150.0)] {
         for kind in [
             HelmholtzLeafKind::Complex {
@@ -817,11 +825,23 @@ fn far_large_degrees(device: &mut Device) {
             let case = M2pCase::new(&mut rng, kind, (p, p), 9, true);
             let (a, b) = check_m2p(device, &case, layout, true);
             worst_m = worst_m.max(a).max(b);
+            // Only the top five degrees nonzero, of order one: the terms the capacities hold,
+            // without the lower degrees' sum to hide them.
+            let mut top = M2pCase::new(&mut rng, kind, (p, p), 9, false);
+            let stride = top.stride();
+            for plane in top.multipoles.chunks_mut(stride) {
+                plane[..(p - 4) * (p - 4)].fill(0.0);
+            }
+            let (a, b) = check_m2p(device, &top, layout, true);
+            worst_top = worst_top.max(a).max(b);
         }
     }
     // At these degrees the contract's (n + 1)² weights make M2P's bound loose: the ratio is
     // printed in full.
-    println!("far large degrees: p2l worst {worst_l:.3e}, m2p worst {worst_m:.3e} of C = {C}");
+    println!(
+        "far large degrees: p2l worst {worst_l:.3e}, m2p worst {worst_m:.3e} (P2M's multipoles), \
+         {worst_top:.3e} (the top five degrees) of C = {C}"
+    );
 }
 
 /// Several vectors, splits, repeats, the stride, the layouts, the potentials with gradients and
@@ -1126,6 +1146,72 @@ fn far_empty_and_refusals(device: &mut Device) {
         run_p2l(device, &short, layout, &initial, &[])
     }));
     assert!(caught.is_err(), "p2l: q < p must panic");
+    let short = M2pCase::new(&mut rng, kind, (p, p - 1), 9, false);
+    let initial = vec![0.0; short.output_len(false)];
+    let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        run_m2p(device, &short, layout, false, &initial, &[])
+    }));
+    assert!(caught.is_err(), "m2p: q < p must panic");
+    let high = M2pCase::new(&mut rng, kind, (511, 511), 2, false);
+    let initial = vec![0.0; high.output_len(false)];
+    let refused = run_m2p(device, &high, layout, false, &initial, &[]);
+    assert!(
+        matches!(refused, Err(KernelError::UnsupportedLayout { .. })),
+        "m2p: degree 511: {refused:?}"
+    );
+    // f32: refused by both.
+    let boxes = BoxCoordinates::upload(device, &[vec![[0, 0, 0]], vec![[0, 0, 0]]]).unwrap();
+    let leaves = LeafCoordinates::upload(device, &[(0, [0, 0, 0])]).unwrap();
+    let offsets = PointOffsets::upload(device, &[0, 1]).unwrap();
+    let view = IndexView::upload(device, &[0, 1], &[0], 1).unwrap();
+    let points = device.upload(&[0.1f32, 0.2, 0.3, 1.0]).unwrap();
+    let mut locals = device.upload(&[0.0f32; 2 * 25]).unwrap();
+    let (_, level) = half_level(kind);
+    let inputs = HelmholtzP2lInputs {
+        view: &view,
+        box_level: 1,
+        first_box: 0,
+        boxes: &boxes,
+        leaves: &leaves,
+        source_offsets: &offsets,
+        sources: points.as_slice(),
+        kind,
+        level,
+        degree: p,
+        stride_degree: p,
+    };
+    let refused = helmholtz_p2l(device, layout, &inputs, locals.as_slice_mut());
+    assert!(
+        matches!(refused, Err(KernelError::UnsupportedPrecision { .. })),
+        "p2l: f32: {refused:?}"
+    );
+    let input = device.upload(&[0.1f32, 0.2, 0.3]).unwrap();
+    let mut output = device.upload(&[0.0f32; 2]).unwrap();
+    let inputs = HelmholtzM2pInputs {
+        view: &view,
+        box_level: 1,
+        first_leaf: 0,
+        boxes: &boxes,
+        leaves: &leaves,
+        target_offsets: &offsets,
+        target_input: input.as_slice(),
+        kind,
+        level,
+        degree: p,
+        stride_degree: p,
+    };
+    let refused = helmholtz_m2p(
+        device,
+        layout,
+        false,
+        &inputs,
+        locals.as_slice(),
+        output.as_slice_mut(),
+    );
+    assert!(
+        matches!(refused, Err(KernelError::UnsupportedPrecision { .. })),
+        "m2p: f32: {refused:?}"
+    );
 }
 
 tests_on!(
