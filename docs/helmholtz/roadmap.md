@@ -1109,7 +1109,7 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
 - [x] **CH7.2a The Helmholtz device operator's skeleton.** Record `docs/helmholtz/tasks/CH7.2a.md`. `HelmholtzFmmBuilder::backend`
   (f64 on the CPU runtime and CUDA; f32, Metal, `pair_calls` and a device on some ranks refused), `helmholtz::device`
   with every kind on the host: the host FMM's bits at 1, 2 and 4 ranks on the CPU runtime (M6, Grace) and CUDA (locust).
-- [ ] **CH7.2b The device P2P kernels for Helmholtz and Yukawa.** `tetraleaf-kernels`: the pair formulation of
+- [x] **CH7.2b The device P2P kernels for Helmholtz and Yukawa.** `tetraleaf-kernels`: the pair formulation of
   simd-p2p.md §4.12 on the device (real and complex charges, real k, complex k and Yukawa's one plane, gradients,
   several vectors), and the dipole kernels (charges then moments per source leaf, as Laplace's T8d; CH7.2a's question 1,
   the user, 2026-12-13: "Device dipole kernels too"), GPU layouts only (CH7.5f's note), f64 only (f32 refused, its
@@ -1126,9 +1126,9 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
 - [x] **CH7.2b1 The device P2P kernels for charges.** Record `docs/helmholtz/tasks/CH7.2b1.md`. `tetraleaf_kernels::helmholtz_p2p`
   (complex path and Yukawa's, `Cube`/`Plane`, f64): pair terms at most 0.27 of the host's contract on the CPU runtime and CUDA,
   sums within 4.9·10⁻¹⁵; CubeCL's `sin`, `cos`, `exp` adopted by the rule ("CubeCL built-ins + rule (Recommended)").
-- [ ] **CH7.2b2 The device P2P kernels for dipoles.** The dipole half of CH7.2b on CH7.2b1's kernels (charges then
-  moments per source leaf, as Laplace's T8d). *Done when:* CH7.2b's dipole items, the contract stated in its plan
-  against `p2p_dipoles`. *Needs:* CH7.2b1. *Machines:* locust.
+- [x] **CH7.2b2 The device P2P kernels for dipoles.** Record `docs/helmholtz/tasks/CH7.2b2.md`. `helmholtz_p2p` with
+  `source_kind` (a dipole kernel of its own, charges then moments per entry): pair terms at most 0.25 of the plan's
+  contract ((32 + 12 |k̂| r) / (176 + 12 |k̂| r) u_T) on the CPU runtime and CUDA, sums within 5.3·10⁻¹⁵ (the terms' bounds).
 - [ ] **CH7.2c Helmholtz P2P on the device.** P2P on the device by default in CH7.2a's operator, dipole sources
   included (the host P2P by `host_fallback`); the near views, leaf coordinates and k̂ per level uploaded at build.
   *Done when:* the device FMM against the host FMM of the same settings within relative L2 10⁻¹² (φ and ∇φ) and

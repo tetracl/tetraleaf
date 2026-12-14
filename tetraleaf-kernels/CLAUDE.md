@@ -16,8 +16,8 @@ docs/phase5/; Phase 6, C6.3 (T5: several charge vectors in the leaf operators, P
 output gather) and C6.1 (T7: the fused gather, the reduction by chunk and the shared-memory
 GEMM of the grouped translations) and C6.4 (T8d: dipole sources in P2P, P2M and P2L);
 Helmholtz CH7.5a (docs/helmholtz/tasks/CH7.5a.md: the plane-wave kernels, which CH7.5b
-runs in `tetraleaf-exec` and CH7.5c measures); Helmholtz CH7.2b1 (the Helmholtz and Yukawa P2P,
-`helmholtz_p2p`).
+runs in `tetraleaf-exec` and CH7.5c measures); Helmholtz CH7.2b1 and CH7.2b2 (the Helmholtz and
+Yukawa P2P, `helmholtz_p2p`, for charges and dipoles).
 
 ## Rules
 - Read docs/CONVENTIONS.md before changing any formula; never change a convention here.
@@ -90,7 +90,14 @@ runs in `tetraleaf-exec` and CH7.5c measures); Helmholtz CH7.2b1 (the Helmholtz 
   f64 only (f32 refused; CH7.7), k̂ passed as f64 scalars and cast in the kernel. Tests `tests/kernels/p2p/helmholtz.rs`:
   pair terms against `tetraleaf_ref::helmholtz::p2p` within (32 + 12 |k̂| r) and (66 + 12 |k̂| r) u_T, sums within
   1e-14, the split rows, layouts and vectors bit for bit, coincident pairs and empty calls, the refusals (3 s on the
-  CPU runtime). Dipoles are CH7.2b2's. Do not change the formulation or the order without a sign-off.
+  CPU runtime). Dipoles (Helmholtz CH7.2b2; docs/helmholtz/tasks/CH7.2b2.md): `HelmholtzP2pInputs::source_kind`, the
+  source chunk of `tetraleaf-exec`'s densities (3 + q w + 3w values per point, the moments after the charges, one vector
+  on the complex path), a kernel of its own (`helmholtz_dipole_tiled_kernel`: per entry the charges, the charge
+  kernel's stage operation for operation, then the moments staged as ŷ and r̂ d̂; a tile of 9 values per source, checked
+  in the wrapper), contract (32 + 12 |k̂| r) u_T (φ̂) and (176 + 12 |k̂| r) u_T (ĝ) against `p2p_dipoles`; tests
+  `tests/kernels/p2p/helmholtz/dipoles.rs` (pair terms, sums, the order against the charge launch then the dipole
+  launch per entry, split rows, layouts and Yukawa's columns bit for bit, coincident pairs, refusals). Do not change
+  the formulation or the order without a sign-off.
 - Several charge vectors (Phase 6 T5; `SourceInputs::vectors`, `TargetInputs::vectors`,
   `P2pInputs::vectors`, `movement::gather_output`'s `(gradients, vectors)`; CONVENTIONS
   §3.13, "Several charge vectors"): one launch per level call as before, the grid of one
