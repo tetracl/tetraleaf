@@ -79,8 +79,10 @@
 //! [`HelmholtzFmmBuilder::backend`] (Helmholtz CH7.2a; feature `gpu`) runs the operators
 //! through the device operator of `helmholtz::device` (feature `gpu`), f64 only, on the CPU runtime and
 //! CUDA: each kind on the device where its kernel exists, every other kind by the host
-//! operator on the same data (the fallback per level and kind). With every kind on the host
-//! the output is the host path's bit for bit, on every rank count. The evaluation then adds the
+//! operator on the same data (the fallback per level and kind). P2P runs on the device
+//! (Helmholtz CH7.2c), within 10⁻¹² of the host path's output; with every kind on the host
+//! ([`HelmholtzFmmBuilder::host_fallback`]) the output is the host path's bit for bit, on every
+//! rank count. The evaluation then adds the
 //! local source store's upload before the stages and the target output's download after them,
 //! whose device error every rank agrees; the output pass is the host's.
 //!
@@ -704,6 +706,8 @@ pub struct HelmholtzFmmBuilder {
     pair_calls: bool,
     /// Where the operators run (Helmholtz CH7.2a).
     backend: Backend,
+    /// The kinds a device backend runs on the host fallback (Helmholtz CH7.2c).
+    host_fallback: Vec<OperatorKind>,
     /// Under `NodeTables::PerNode`, the diagonal form's source signatures per rank, for the
     /// measurement (Helmholtz CH8.0c2a).
     signatures_per_rank: bool,
@@ -792,6 +796,7 @@ impl HelmholtzFmmBuilder {
             pruning: Pruning::default(),
             pair_calls: false,
             backend: Backend::Host,
+            host_fallback: Vec::new(),
             signatures_per_rank: false,
             diagonal_tables_by_leader: false,
         }
@@ -1492,10 +1497,20 @@ impl HelmholtzFmmBuilder {
     /// ([`HelmholtzFmmError::DevicePrecision`]), a backend not compiled in or without a device
     /// (`SettingsError::BackendNotCompiled`, `SettingsError::NoDevice`) and
     /// [`pair_calls`](Self::pair_calls) with a device ([`HelmholtzFmmError::DevicePairCalls`]),
-    /// agreed on every rank in step 1. With every kind on the host (CH7.2a) the output is the host
-    /// path's bit for bit.
+    /// agreed on every rank in step 1. P2P runs on the device (Helmholtz CH7.2c), every other kind
+    /// on the host; with every kind on the host ([`host_fallback`](Self::host_fallback)) the
+    /// output is the host path's bit for bit.
     pub fn backend(mut self, backend: Backend) -> Self {
         self.backend = backend;
+        self
+    }
+
+    /// Runs these operator kinds on the host fallback even with a device backend (Helmholtz
+    /// CH7.2c; Laplace's `FmmBuilder::host_fallback`): a test aid. P2P is the one kind with a
+    /// device kernel so far; with it named every kind runs on the host, and the output is the
+    /// host path's bit for bit. Set it alike on every rank. Ignored by [`Backend::Host`].
+    pub fn host_fallback(mut self, kinds: impl IntoIterator<Item = OperatorKind>) -> Self {
+        self.host_fallback = kinds.into_iter().collect();
         self
     }
 
@@ -1711,7 +1726,9 @@ impl HelmholtzFmmBuilder {
         let calls = match agreed.device.take() {
             // The device operator (Helmholtz CH7.2a); its stores come after the evaluator.
             #[cfg(feature = "gpu")]
-            Some(device) => Calls::Device(super::device::driver(operator, device)),
+            Some(device) => {
+                Calls::Device(super::device::driver(operator, device, &self.host_fallback))
+            }
             #[cfg(not(feature = "gpu"))]
             Some(never) => match never {},
             None if self.pair_calls => Calls::Pairs(PerPair(operator)),
@@ -1750,10 +1767,12 @@ impl HelmholtzFmmBuilder {
             let source_counts = evaluator.source_exchange().leaf_counts().to_vec();
             let local = evaluator.source_exchange().ghost_leaves().start;
             let target_input = evaluator.target_input_store().clone();
+            // The plan's views for the device P2P (Helmholtz CH7.2c).
+            let views = super::device::PlanArrays::of(evaluator.plan());
             let Calls::Device(driver) = &mut evaluator.operator_mut().inner else {
                 unreachable!("matched above")
             };
-            let attached = driver.attach(&source_counts, local, &target_input);
+            let attached = driver.attach(&source_counts, local, &target_input, &views);
             agree(comm, attached)?;
         }
         timings.load = lap(&mut clock);
