@@ -99,7 +99,8 @@ No convention, dependency or `tetraleaf-plan` change.
 runtime (`tests_on!(cpu: …)`, CI) and CUDA (`tests_on!(cuda: …)`, ignored, locust), on `Cube` and `Plane` (every GPU
 layout `layouts` gives); every test prints the device and its worst errors:
 - **Pair terms** against `p2p_dipoles` (`p2p_dipoles_yukawa`) in f64: one source and one target per row (the leaf
-  itself, and a mapped source leaf at r̂ ≠ 1 so that d_t = r̂ d̂ is exercised), r² log-uniform over 2⁻¹⁰⁸ … 2⁷, moment
+  itself; the mapping d_t = r̂ d̂ is the sums' FMM rows', since an O(1) frame centre cannot hold r near 2⁻⁵⁴: an
+  amendment while writing the tests, before any run), r² log-uniform over 2⁻¹⁰⁸ … 2⁷, moment
   components with 2⁻²⁰ ≤ |dₖ| ≤ 1 and random signs (zeros one time in 64, and whole zero moments), at the CH7.2b1 grid
   of k̂ (Re k̂ ∈ {0, 10⁻³, 1, 30, 300, 1000} × Im k̂ ∈ {0, 0.1, 10, 100}, with 10 + 10i and 100 + 100i, and Yukawa at κ̂ ∈ {10⁻³, 1, 10, 100}),
   real and complex moments, potential only and with gradients: every term within the contract above; the maxima, at
