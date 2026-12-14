@@ -20,7 +20,8 @@
 //!   whole call; repeated launches; at stride q > p the first degrees the stride-p launch's and
 //!   the rest untouched; the potentials with gradients those without and the layouts against each
 //!   other (other kernels: within `SPLIT_ULPS` where the CPU runtime may split CubeCL's fmas,
-//!   `fma_may_split`); empty rows, leaves and calls.
+//!   `fma_may_split`); empty rows, leaves and calls, an L2P entry below `first_box`;
+//! - the refusals (f32, the CPU layout, p = 511) and panics (q < p, a short store).
 //!
 //! Every test prints the device and its worst ratios to the contracts.
 
@@ -706,10 +707,12 @@ fn check_l2p(
 }
 
 /// The layouts the tests run: the default, and on CUDA also 7 units with a tile of 3 and one
-/// unit with a tile of one (on the CPU runtime one unit only: a multi-unit cube spins there).
-fn layouts(device: &Device, p: usize) -> Vec<LeafLayout> {
+/// unit with a tile of one; on the CPU runtime the default (one unit), and with `cubes` also 4
+/// units with a tile of 3 (a multi-unit cube spins there: small cases only).
+fn layouts(device: &Device, p: usize, cubes: bool) -> Vec<LeafLayout> {
     let default = default_layout(device.info(), p);
     match device.backend() {
+        BackendKind::Cpu if cubes => vec![default, LeafLayout::Cube { units: 4, tile: 3 }],
         BackendKind::Cpu => vec![default],
         _ => vec![
             default,
@@ -755,10 +758,10 @@ fn paths(vectors: usize) -> Vec<HelmholtzLeafKind> {
 fn p2m_against_the_reference(device: &mut Device) {
     let mut rng = Rng::new(0x7e57_7301);
     let mut worst: f64 = 0.0;
-    for p in [0, 1, 8, 20, 45] {
+    for p in [0, 1, 8, 20, 30, 45, 62] {
         for kind in paths(1) {
             let case = P2mCase::new(&mut rng, kind, p, p, &[1, 0, 9, 17]);
-            for layout in layouts(device, p) {
+            for layout in layouts(device, p, false) {
                 worst = worst.max(check_p2m(device, &case, layout));
             }
         }
@@ -770,13 +773,13 @@ fn p2m_against_the_reference(device: &mut Device) {
 fn l2p_against_the_reference(device: &mut Device) {
     let mut rng = Rng::new(0x7e57_7302);
     let (mut worst, mut worst_phi, mut worst_g): (f64, f64, f64) = (0.0, 0.0, 0.0);
-    for p in [0, 1, 8, 20, 45] {
+    for p in [0, 1, 8, 20, 30, 45, 62] {
         for kind in paths(1) {
             if kind.multipole_planes() == 1 {
                 continue;
             }
             let case = L2pCase::new(&mut rng, kind, p, p, &[3, 1, 0, 9, 12]);
-            for layout in layouts(device, p) {
+            for layout in layouts(device, p, false) {
                 worst = worst.max(check_l2p(device, &case, layout, false).0);
                 let (phi, grad) = check_l2p(device, &case, layout, true);
                 worst_phi = worst_phi.max(phi);
@@ -962,7 +965,7 @@ fn identities(device: &mut Device) {
         let rows: Vec<usize> = (1..case.rows.len()).collect();
         let split = run_p2m(device, &case, layout, &initial, &rows).unwrap();
         assert_bits("p2m: a call split at every row", &split, &whole);
-        for other in layouts(device, p) {
+        for other in layouts(device, p, true) {
             let got = run_p2m(device, &case, other, &initial, &[]).unwrap();
             assert_same_or_split(fused, "p2m: the layouts", &got, &whole);
         }
@@ -1041,7 +1044,7 @@ fn identities(device: &mut Device) {
             let rows: Vec<usize> = (1..case.rows.len()).collect();
             let split = run_l2p(device, &case, layout, gradients, &initial, &rows).unwrap();
             assert_bits("l2p: a call split at every row", &split, &whole);
-            for other in layouts(device, p) {
+            for other in layouts(device, p, true) {
                 let got = run_l2p(device, &case, other, gradients, &initial, &[]).unwrap();
                 assert_same_or_split(fused, "l2p: the layouts", &got, &whole);
             }
@@ -1149,6 +1152,44 @@ fn empty_and_refusals(device: &mut Device) {
         matches!(refused, Err(KernelError::UnsupportedLayout { .. })),
         "p2m: degree 511: {refused:?}"
     );
+    // L2P: the CPU layout and a degree above the largest.
+    let case = L2pCase::new(&mut rng, kind, p, p, &[1, 2]);
+    let initial = vec![0.0; case.output_len(false)];
+    let refused = run_l2p(device, &case, LeafLayout::Cpu, false, &initial, &[]);
+    assert!(
+        matches!(refused, Err(KernelError::UnsupportedLayout { .. })),
+        "l2p: the CPU layout: {refused:?}"
+    );
+    let high = L2pCase::new(&mut rng, kind, 511, 511, &[1, 2]);
+    let initial = vec![0.0; high.output_len(false)];
+    let refused = run_l2p(device, &high, layout, false, &initial, &[]);
+    assert!(
+        matches!(refused, Err(KernelError::UnsupportedLayout { .. })),
+        "l2p: degree 511: {refused:?}"
+    );
+    // An L2P entry below first_box adds nothing.
+    let mut below = L2pCase::new(&mut rng, kind, p, p, &[1, 4, 5]);
+    below.rows[0] = Some(0);
+    let initial: Vec<f64> = (0..below.output_len(true))
+        .map(|_| uniform(&mut rng))
+        .collect();
+    let got = run_l2p(device, &below, layout, true, &initial, &[]).unwrap();
+    let (a, b) = (below.chunk(1, true), below.chunk(2, true));
+    assert_bits("l2p: an entry below first_box", &got[a..b], &initial[a..b]);
+    // Panics: q < p, a source store of the wrong length.
+    let short = P2mCase::new(&mut rng, kind, p, p - 1, &[2]);
+    let initial = vec![0.0; short.rows.len() * short.block()];
+    let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        run_p2m(device, &short, layout, &initial, &[])
+    }));
+    assert!(caught.is_err(), "p2m: q < p must panic");
+    let mut wrong = P2mCase::new(&mut rng, kind, p, p, &[2]);
+    wrong.leaves[0].1.pop();
+    let initial = vec![0.0; wrong.rows.len() * wrong.block()];
+    let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        run_p2m(device, &wrong, layout, &initial, &[])
+    }));
+    assert!(caught.is_err(), "p2m: a short source store must panic");
     let offsets = PointOffsets::upload(device, &[0, 1]).unwrap();
     let sources = device.upload(&[0.1f32, 0.2, 0.3, 1.0]).unwrap();
     let mut out = device.upload(&[0.0f32; 2 * 25]).unwrap();
@@ -1167,14 +1208,41 @@ fn empty_and_refusals(device: &mut Device) {
         matches!(refused, Err(KernelError::UnsupportedPrecision { .. })),
         "p2m: f32: {refused:?}"
     );
+    let input = device.upload(&[0.1f32, 0.2, 0.3]).unwrap();
+    let locals = device.upload(&[0.0f32; 2 * 25]).unwrap();
+    let mut output = device.upload(&[0.0f32; 2]).unwrap();
+    let inputs = HelmholtzL2pInputs {
+        view: &view,
+        first_leaf: 0,
+        first_box: 0,
+        target_offsets: &offsets,
+        target_input: input.as_slice(),
+        kind,
+        level: kernel_level(kind),
+        degree: p,
+        stride_degree: p,
+    };
+    let refused = helmholtz_l2p(
+        device,
+        layout,
+        false,
+        &inputs,
+        locals.as_slice(),
+        output.as_slice_mut(),
+    );
+    assert!(
+        matches!(refused, Err(KernelError::UnsupportedPrecision { .. })),
+        "l2p: f32: {refused:?}"
+    );
 }
 
-/// The large degrees: p = 120 and 245 at k̂ a = 108 and 216 (the capacities 128 and 256).
+/// The large degrees: p = 120, 245 and 300 at k̂ a = 108, 216 and 260 (the capacities 128, 256
+/// and 512).
 fn large_degrees(device: &mut Device) {
     let mut rng = Rng::new(0x7e57_7306);
     let root3 = 3f64.sqrt();
     let (mut worst_m, mut worst_l): (f64, f64) = (0.0, 0.0);
-    for (p, ka) in [(120, 108.0), (245, 216.0)] {
+    for (p, ka) in [(120, 108.0), (245, 216.0), (300, 260.0)] {
         for kind in [
             HelmholtzLeafKind::Complex {
                 k: [ka / root3, 0.0],

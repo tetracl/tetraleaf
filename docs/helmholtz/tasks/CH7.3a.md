@@ -102,15 +102,20 @@ on the CPU runtime (`cpu`, CI's kernel job) and CUDA (`cuda`, `#[ignore]`d, run 
    corners, the centre, the z-axis, next to the poles and random in the box; leaves of 0, 1, 17 and 70 points.
 2. **L2P against the reference**, potential and gradient per target within the L2P contract (C = 10): the same paths and
    degrees, locals of random stored coefficients of order one, targets at the centre, corners, z-axis and random.
-3. **Large degrees** (the capacities): P2M and L2P at p = 120 and 245 (k̂ a = 108 and 216, the diagonal form's levels a
-   coarse leaf can take) within the contracts, `#[ignore]`d on the CPU runtime (release), run on locust.
+   The degrees include the capacity edges p = 30 and 62.
+3. **Large degrees** (the capacities): P2M and L2P at p = 120, 245 and 300 (k̂ a = 108, 216 and 260, the diagonal
+   form's levels a coarse leaf can take; capacities 128, 256 and 512) within the contracts; under a second on the CPU
+   runtime, so not ignored (planned ignored; changed when it measured 0.4 s).
 4. **Identities, bit for bit**: vector v of an m-vector launch the one-vector launch on vector v; a call split at any row
    the whole call; two launches the same bits; at stride q > p the first (p + 1)² of each plane the stride-p launch's and
    the rest untouched; the potentials with gradients those without; Yukawa's complex charges each column the real
-   launch's; the layouts of 1, 7 and 32 units (and tiles 1 and the default) the same bits.
+   launch's; the layouts of 1, 7 and 32 units (and tiles 1, 3 and the default; on the CPU runtime 1 and 4 units) the
+   same bits, except that another kernel (gradients, layouts) may differ within `SPLIT_ULPS` where the CPU runtime
+   splits CubeCL's fmas (`fma_may_split`, CH7.5f). The contracts are checked from zero outputs, as the host's tests;
+   adding into initial values is checked against the output from zero plus them.
 5. **Edges and refusals**: rows without entries and leaves without points add nothing and an empty call launches
-   nothing; f32, `LeafLayout::Cpu`, p above 510 and q < p refused or panicking as documented; a store of the wrong length
-   panics.
+   nothing; an L2P entry below `first_box` adds nothing; f32, `LeafLayout::Cpu` and p above 510 refused for P2M and L2P;
+   q < p and a short source store panic.
 
 ## Checks
 

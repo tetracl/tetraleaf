@@ -202,8 +202,8 @@ impl HelmholtzLeafKind {
         }
     }
 
-    /// Checks the columns and the wavenumber.
-    fn check(self, what: &str) {
+    /// Checks the columns and the wavenumber; with `multipoles` (P2M) also the multipole planes.
+    fn check(self, what: &str, multipoles: bool) {
         match self {
             Self::Complex {
                 charges,
@@ -217,7 +217,7 @@ impl HelmholtzLeafKind {
                     "{what}: 1 or 2 charge columns per vector, got {charges}"
                 );
                 assert!(
-                    multipole_planes == 2 || (multipole_planes == 1 && charges == 1),
+                    !multipoles || multipole_planes == 2 || (multipole_planes == 1 && charges == 1),
                     "{what}: {multipole_planes} multipole planes for {charges} charge columns"
                 );
             }
@@ -234,6 +234,7 @@ impl HelmholtzLeafKind {
             multipole_planes: 1,
             ..
         } = self
+            && multipoles
         {
             assert!(
                 im == 0.0,
@@ -1377,7 +1378,7 @@ pub fn helmholtz_p2m<T: DeviceFloat>(
     check_precision::<T>(device)?;
     let info = device.info().clone();
     let (units, tile) = check_layout(&info, layout, p, true)?;
-    kind.check("helmholtz_p2m");
+    kind.check("helmholtz_p2m", true);
     check_level("helmholtz_p2m", level, p, q);
     let nrows = view.nrows();
     assert!(
@@ -1403,6 +1404,11 @@ pub fn helmholtz_p2m<T: DeviceFloat>(
     if nrows == 0 || view.is_empty() {
         return Ok(());
     }
+    assert!(
+        u32::try_from(multipoles.offset() + multipoles.len()).is_ok()
+            && u32::try_from(sources.offset() + sources.len()).is_ok(),
+        "helmholtz_p2m: the stores exceed the 32-bit index range"
+    );
     let cap = capacity(p);
     let (cubes_x, cubes_y) = cube_grid(&info, nrows);
     let launches = u32::try_from(kind.launches()).expect("the vectors fit in u32");
@@ -1489,7 +1495,8 @@ pub fn helmholtz_p2m<T: DeviceFloat>(
 ///
 /// # Panics
 ///
-/// If the rows exceed the target leaves, an entry addresses a box outside the locals, the path
+/// If the rows exceed the target leaves, an entry addresses a box at or above `first_box` plus the
+/// locals' blocks (an entry below `first_box` adds nothing), there are entries but no block, the path
 /// has no columns, k̂ is not finite or has a negative part, the level's scale is outside (0, 1] or
 /// its damping negative, q < p, or a store does not hold its values: 3 per target point, a
 /// whole number of blocks in the locals, o (4 o with gradients) per target point in the output.
@@ -1525,7 +1532,7 @@ pub fn helmholtz_l2p<T: DeviceFloat>(
     check_precision::<T>(device)?;
     let info = device.info().clone();
     let (units, _) = check_layout(&info, layout, p, false)?;
-    kind.check("helmholtz_l2p");
+    kind.check("helmholtz_l2p", false);
     check_level("helmholtz_l2p", level, p, q);
     let nrows = view.nrows();
     assert!(
@@ -1543,7 +1550,13 @@ pub fn helmholtz_l2p<T: DeviceFloat>(
     );
     let boxes = locals.len() / block;
     if !view.is_empty() {
-        // Every entry b must satisfy first_box ≤ b < first_box + boxes; the bound gives the top.
+        // An entry b < first_box + boxes addresses a block (the bound gives the top); an entry
+        // below first_box is skipped in the kernel, which reads block first_box in its place and
+        // discards it, so the locals must hold a block.
+        assert!(
+            boxes > 0,
+            "helmholtz_l2p: entries without a block of locals"
+        );
         assert!(
             view.entries().bound() <= (first_box + boxes) as u64,
             "helmholtz_l2p: entries up to {} for the locals of boxes {first_box}..{}",
@@ -1585,7 +1598,8 @@ pub fn helmholtz_l2p<T: DeviceFloat>(
     // SAFETY: every handle is a whole buffer with its element count, as `from_raw_parts`
     // requires. The kernel reads row offsets r and r + 1 of rows r < nrows (validated CSR) and
     // their entries b, each a box with first_box ≤ b < first_box + boxes: the top by the
-    // view's bound (asserted); the kernel skips an entry below first_box. The target offsets
+    // view's bound (asserted); the kernel skips an entry below first_box, reading block first_box (boxes ≥ 1, asserted)
+    // in its place and discarding the sums. The target offsets
     // at first_leaf + r + 1 ≤ nleaves (asserted), validated CSR, so each leaf's 3 n inputs and
     // per_point n outputs lie within their stores, whose lengths were asserted against the
     // totals; the cube's output columns lie below o (2v + 1 < 2m, or v < w). The coefficients of
