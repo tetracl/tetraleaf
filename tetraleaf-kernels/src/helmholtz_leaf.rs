@@ -2791,7 +2791,7 @@ pub fn helmholtz_p2m<T: DeviceFloat>(
     // within the chunk's 3w n moments (dipoles have one vector on the complex path). The coefficients
     // of row r, vector v, plane a and slot n² + n ± m (n ≤ p ≤ q) lie at
     // offset + r block + (v planes + a) (q + 1)² + slot < offset + nrows block, the length
-    // asserted. Shared memory holds tile · cap values per array, four more with dipoles (checked against the device
+    // asserted. Shared memory holds tile · cap values per array, four more with dipoles (four of one value without; 32 B, not counted) (checked against the device
     // with the layout); a unit below the tile writes its own region, the owners read after
     // `sync_cube`, and each owner writes only the slots of its orders. The local arrays hold
     // cap ≥ p + 2 values (`capacity`), Miller's ratios and values at most p + 1 of them. Rows
@@ -3197,7 +3197,7 @@ pub fn helmholtz_p2l<T: DeviceFloat>(
     // imaginary part) lies below w, and the moments as P2M's. The
     // coefficients of row r, vector v, plane a < planes and slot n² + n ± m (n ≤ p ≤ q) lie at
     // offset + r block + (v planes + a) (q + 1)² + slot < offset + nrows block, the length
-    // asserted. Shared memory holds tile · cap values per array, four more with dipoles (checked with the layout); units
+    // asserted. Shared memory holds tile · cap values per array, four more with dipoles (four of one value without; 32 B, not counted) (checked with the layout); units
     // below the tile write their own region, the owners read after `sync_cube`, and each owner
     // writes only the slots of its orders. The local arrays hold cap ≥ p + 2 values. Rows at or
     // past nrows do nothing.

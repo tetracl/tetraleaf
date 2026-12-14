@@ -188,7 +188,28 @@ fn run(
     initial: &[f64],
     splits: &[usize],
 ) -> Result<Vec<f64>, KernelError> {
-    let (offsets, sources) = case.store(source_kind);
+    run_store(
+        device,
+        case,
+        layout,
+        (source_kind, source_kind),
+        rows,
+        initial,
+        splits,
+    )
+}
+
+/// As [`run`], the call's source kind and the store's (`kinds`) given apart (a short store).
+fn run_store(
+    device: &mut Device,
+    case: &Case,
+    layout: LeafLayout,
+    (source_kind, store_kind): (SourceKind, SourceKind),
+    rows: &[Vec<u32>],
+    initial: &[f64],
+    splits: &[usize],
+) -> Result<Vec<f64>, KernelError> {
+    let (offsets, sources) = case.store(store_kind);
     let source_offsets = PointOffsets::upload(device, &offsets)?;
     let sources = device.upload(&sources)?;
     let mut out = device.upload(initial)?;
@@ -537,12 +558,22 @@ fn layouts(device: &Device, p: usize, source_kind: SourceKind, cubes: bool) -> V
 
 const KINDS: [SourceKind; 2] = [SourceKind::Dipoles, SourceKind::ChargesAndDipoles];
 
+/// The paths of the reference tests: CH7.3a's, and Yukawa's two columns.
+fn dipole_paths() -> Vec<HelmholtzLeafKind> {
+    let mut out = paths(1);
+    out.push(HelmholtzLeafKind::Yukawa {
+        kappa: 30.0,
+        columns: 2,
+    });
+    out
+}
+
 /// Dipole P2M against the reference on every path, degree and layout, alone and with charges.
 fn dipole_p2m_against_the_reference(device: &mut Device) {
     let mut rng = Rng::new(0x7e57_7321);
     let mut worst = [0.0f64; 2];
     for p in [0, 1, 8, 20, 30, 45, 62] {
-        for kind in paths(1) {
+        for kind in dipole_paths() {
             let case = Case::p2m(&mut rng, kind, p, p, &[1, 0, 9, 17]);
             for (s, &source_kind) in KINDS.iter().enumerate() {
                 for layout in layouts(device, p, source_kind, false) {
@@ -563,7 +594,7 @@ fn dipole_p2l_against_the_reference(device: &mut Device) {
     let mut worst = [0.0f64; 2];
     for level in [2, 9, 16] {
         for p in [0, 1, 8, 20, 30, 45, 62] {
-            for kind in paths(1) {
+            for kind in dipole_paths() {
                 if kind.multipole_planes() == 1 {
                     continue;
                 }
@@ -585,7 +616,8 @@ fn dipole_p2l_against_the_reference(device: &mut Device) {
 /// The large degrees: p = 120, 245 and 300 at k̂ = 62, 125 and 150 in the points' units.
 fn dipole_large_degrees(device: &mut Device) {
     let mut rng = Rng::new(0x7e57_7323);
-    let mut worst = [0.0f64; 2];
+    // [operator][source kind]: P2M, P2L; dipoles, charges and dipoles.
+    let mut worst = [[0.0f64; 2]; 2];
     for (p, k) in [(120, 62.0), (245, 125.0), (300, 150.0)] {
         for kind in [
             HelmholtzLeafKind::Complex {
@@ -605,18 +637,19 @@ fn dipole_large_degrees(device: &mut Device) {
                 columns: 1,
             },
         ] {
-            for source_kind in KINDS {
+            for (s, &source_kind) in KINDS.iter().enumerate() {
                 let layout = default_layout_for(device.info(), p, source_kind);
                 let case = Case::p2m(&mut rng, kind, p, p, &[9, 17]);
-                worst[0] = worst[0].max(check(device, &case, layout, source_kind));
+                worst[0][s] = worst[0][s].max(check(device, &case, layout, source_kind));
                 let case = Case::p2l(&mut rng, kind, p, p, 9);
-                worst[1] = worst[1].max(check(device, &case, layout, source_kind));
+                worst[1][s] = worst[1][s].max(check(device, &case, layout, source_kind));
             }
         }
     }
     println!(
-        "dipole large degrees: p2m worst {:.3e}, p2l worst {:.3e} of C = {C}",
-        worst[0], worst[1]
+        "dipole large degrees: p2m worst {:.3e} (dipoles), {:.3e} (charges and dipoles); p2l \
+         worst {:.3e} (dipoles), {:.3e} (charges and dipoles) of C = {C}",
+        worst[0][0], worst[0][1], worst[1][0], worst[1][1]
     );
 }
 
@@ -804,6 +837,22 @@ fn dipole_identities(device: &mut Device) {
     println!("dipole identities: held (fma_may_split = {fused})");
 }
 
+/// Asserts that `caught` is a panic whose message contains `expected`.
+fn assert_panics<R>(caught: std::thread::Result<R>, expected: &str, what: &str) {
+    let Err(payload) = caught else {
+        panic!("{what}: no panic");
+    };
+    let message = payload
+        .downcast_ref::<String>()
+        .map(String::as_str)
+        .or_else(|| payload.downcast_ref::<&str>().copied())
+        .unwrap_or("");
+    assert!(
+        message.contains(expected),
+        "{what}: the panic {message:?} does not say {expected:?}"
+    );
+}
+
 /// Empty calls launch nothing; the refusals and panics.
 fn dipole_empty_and_refusals(device: &mut Device) {
     let mut rng = Rng::new(0x7e57_7325);
@@ -846,22 +895,39 @@ fn dipole_empty_and_refusals(device: &mut Device) {
             matches!(refused, Err(KernelError::UnsupportedLayout { .. })),
             "{what}: the CPU layout: {refused:?}"
         );
-        // The largest tile of charges at capacity 64 (p = 40), where it holds too many dipoles.
+        // The largest tile of charges at capacity 512 (p = 300), where it holds too many dipoles:
+        // refused with dipoles, run with charges.
         let info = device.info().clone();
         let per = |values: usize| values * size_of::<f64>();
-        let tile = (info.max_shared_memory / per(5 * 64 + 1)).min(info.max_units_per_cube as usize);
-        if tile >= 1 && tile * per(9 * 64 + 1) > info.max_shared_memory {
+        let tile =
+            (info.max_shared_memory / per(5 * 512 + 1)).min(info.max_units_per_cube as usize);
+        if tile >= 1 && tile * per(9 * 512 + 1) > info.max_shared_memory {
             let tile = tile as u32;
             let big = LeafLayout::Cube { units: tile, tile };
             let wide = match case.op {
-                Op::P2m => Case::p2m(&mut rng, kind, 40, 40, &[1]),
-                Op::P2l { level } => Case::p2l(&mut rng, kind, 40, 40, level),
+                Op::P2m => Case::p2m(&mut rng, kind, 300, 300, &[1]),
+                Op::P2l { level } => Case::p2l(&mut rng, kind, 300, 300, level),
             };
             let w_init = vec![0.0; wide.len()];
             let refused = run(device, &wide, big, both, &wide.rows, &w_init, &[]);
             assert!(
                 matches!(refused, Err(KernelError::UnsupportedLayout { .. })),
-                "{what}: a tile of {tile} with dipoles at capacity 64: {refused:?}"
+                "{what}: a tile of {tile} with dipoles at capacity 512: {refused:?}"
+            );
+            let charges = SourceKind::Charges;
+            let ran = run(device, &wide, big, charges, &wide.rows, &w_init, &[]);
+            assert!(
+                ran.is_ok(),
+                "{what}: a tile of {tile} with charges at capacity 512: {ran:?}"
+            );
+            println!(
+                "{what}: a tile of {tile} at capacity 512 refused with dipoles, run with charges"
+            );
+        } else {
+            println!(
+                "{what}: no tile at capacity 512 fits charges and not dipoles ({} B of shared \
+                 memory, {} units): not checked on this device",
+                info.max_shared_memory, info.max_units_per_cube
             );
         }
         case.p = 511;
@@ -875,26 +941,16 @@ fn dipole_empty_and_refusals(device: &mut Device) {
         case.p = p;
         case.q = p;
         // A store of charges read as one with dipoles: too short.
+        let initial = vec![0.0; case.len()];
+        let kinds = (both, SourceKind::Charges);
         let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            let (offsets, sources) = case.store(SourceKind::Charges);
-            let source_offsets = PointOffsets::upload(device, &offsets).unwrap();
-            let sources = device.upload(&sources).unwrap();
-            let mut out = device.upload(&vec![0.0; case.len()]).unwrap();
-            let view = IndexView::upload(device, &[0, 1], &[0], case.leaves.len()).unwrap();
-            let inputs = HelmholtzP2mInputs {
-                view: &view,
-                source_offsets: &source_offsets,
-                sources: sources.as_slice(),
-                source_kind: both,
-                kind,
-                level: kernel_level(kind),
-                degree: p,
-                stride_degree: p,
-            };
-            let block = case.block();
-            helmholtz_p2m(device, layout, &inputs, out.slice_mut(0..block))
+            run_store(device, &case, layout, kinds, &case.rows, &initial, &[])
         }));
-        assert!(caught.is_err(), "{what}: a short store must panic");
+        assert_panics(
+            caught,
+            "the source store holds",
+            &format!("{what}: a short store"),
+        );
     }
     // Dipoles with three vectors panic, P2M and P2L.
     let three = HelmholtzLeafKind::Complex {
@@ -911,10 +967,10 @@ fn dipole_empty_and_refusals(device: &mut Device) {
         let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             run(device, &case, layout, both, &case.rows, &initial, &[])
         }));
-        assert!(
-            caught.is_err(),
-            "{:?}: dipoles with three vectors must panic",
-            case.op
+        assert_panics(
+            caught,
+            "dipoles carry one set of strengths",
+            &format!("{:?}: dipoles with three vectors", case.op),
         );
     }
     // f32: refused by both.
