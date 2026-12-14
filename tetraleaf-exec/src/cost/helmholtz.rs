@@ -753,6 +753,27 @@ pub(crate) fn block_weights(blocks: &[Vec<LevelCounts>], costs: &[LevelCosts]) -
         .collect()
 }
 
+/// The weight of a shared ancestor's downward rows for the assigned `Global` locals (Helmholtz
+/// CH8.6b; [`HelmholtzFmmBuilder::global_assignment`](crate::helmholtz::HelmholtzFmmBuilder::global_assignment),
+/// `tetraleaf_plan::global::GlobalLocals`), in nanoseconds rounded to an integer: with `costs` the
+/// constants of the box's level ([`HelmholtzCosts::level_costs`]), L2L's per row, M2L's per V pair
+/// and per box with a V row, and P2L's per source point of the X row, taken as `leaf_points` per
+/// leaf (the plan names the X row's leaves, not their points). M2L's per-call term is once per rank
+/// and level, not a box's, and is left out. The same on every rank for the same box where `costs`
+/// and `leaf_points` are agreed; only the assignment reads it, never a bit of the output.
+pub(crate) fn global_weight(
+    costs: &LevelCosts,
+    (l2l, v_entries, x_entries): (bool, usize, usize),
+    leaf_points: usize,
+) -> u64 {
+    let ns = costs.alpha[OperatorKind::L2l as usize] * f64::from(u8::from(l2l))
+        + costs.alpha[OperatorKind::M2l as usize] * v_entries as f64
+        + if v_entries > 0 { costs.m2l_box } else { 0.0 }
+        + costs.alpha[OperatorKind::P2l as usize] * (x_entries * leaf_points) as f64;
+    // Non-negative and finite constants (`HelmholtzCosts`); a saturating cast otherwise.
+    ns.round() as u64
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -992,5 +1013,26 @@ mod tests {
         let one = 204.0 + 20.0;
         assert_eq!(costs.cost(&level), one + 1000.0);
         assert_eq!(weights, vec![one, 0.0, 2.0 * one]);
+    }
+
+    /// The weight of a shared ancestor's rows (Helmholtz CH8.6b): L2L per row, M2L per V pair and
+    /// per box with a V row, P2L per source point at the leaf size given, nothing per call.
+    #[test]
+    fn the_global_weight_is_its_rows_cost() {
+        let costs = LevelCosts {
+            alpha: [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0],
+            m2l_box: 10.0,
+            m2l_call: 1000.0,
+        };
+        // L2L α 5, M2L α 3 × 20 pairs + 10, P2L α 4 × 2 leaves × 16 points.
+        assert_eq!(global_weight(&costs, (true, 20, 2), 16), 5 + 60 + 10 + 128);
+        assert_eq!(global_weight(&costs, (true, 0, 0), 16), 5);
+        assert_eq!(global_weight(&costs, (false, 0, 0), 16), 0);
+        // Rounded to the nearest nanosecond.
+        let half = LevelCosts {
+            alpha: [0.0, 0.0, 0.4, 0.0, 0.0, 0.0, 0.0, 0.0],
+            ..costs
+        };
+        assert_eq!(global_weight(&half, (false, 3, 0), 16), 11);
     }
 }

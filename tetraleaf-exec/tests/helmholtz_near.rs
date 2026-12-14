@@ -38,6 +38,7 @@ use tetraleaf_octree::octree::KeyType;
     reason = "shared by the four Helmholtz FMM executables, each using a part"
 )]
 mod helmholtz_common;
+use helmholtz_common::checks::check_global_locals;
 use helmholtz_common::*;
 
 /// Costs under which the form takes every level with waves where a class passes (the waves and
@@ -851,6 +852,45 @@ fn helmholtz_near() {
     check_v_after_plan(&sphere_scenario(), &comm);
     // The V rule's price per box on raised levels (CH4.3b2d): the sphere at 10⁻⁷.
     check_v_raised(&raised_v_scenario(), &comm);
+    // The assigned `Global` locals sharing `VAfterPlan`'s second plan (CH8.6b; the core's
+    // `check_global_locals` runs the other paths): `check_v_after_plan`'s settings on the sphere and
+    // the cube and blob at 8 points per leaf (deep blocks), until a build plans twice (and from 4 ranks
+    // leaves a box to another rank).
+    let mut after = None;
+    'search: for scenario in [sphere_scenario(), blob_scenario()] {
+        let base = default_builder(&scenario)
+            .near_v(VNear::CostModel)
+            .v_raised_price(VRaisedPrice::PerPair)
+            .v_costs(Some(V_COSTS_NEON))
+            .max_points_per_leaf(8);
+        let auto = base
+            .clone()
+            .m2l_plane_wave_min_degree(0)
+            .diagonal(HelmholtzDiagonal::Auto);
+        for (label, builder) in [
+            ("Rotation", base.clone().m2l(HelmholtzM2l::Rotation)),
+            (
+                "the waves kept",
+                auto.clone().diagonal_costs(Some(DEARER_FORM)),
+            ),
+            (
+                "the form taking the waves",
+                auto.clone().diagonal_costs(Some(DEAR_FORM_PAIR)),
+            ),
+        ] {
+            let label = format!("VAfterPlan, {label}");
+            let builder = builder.v_after_plan(VAfterPlan::AllLevels);
+            let got = check_global_locals(&label, &scenario, builder, &comm);
+            if got.replanned && (comm.size() < 4 || got.left > 0) {
+                after = Some(got);
+                break 'search;
+            }
+        }
+    }
+    assert!(
+        after.is_some(),
+        "no VAfterPlan case of the assigned locals planned twice (and left a box from 4 ranks)"
+    );
     if comm.rank() == 0 {
         println!(
             "helmholtz_near on {} ranks: {:.1?}",

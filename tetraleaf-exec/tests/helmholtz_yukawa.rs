@@ -1305,6 +1305,45 @@ fn helmholtz_yukawa() {
     assert!(replanned, "Chosen built no second plan");
     assert!(raised_named, "named PlaneWave raised no Yukawa level");
     assert!(compared, "no Chosen run had the rules off's M2L per level");
+    // The assigned `Global` locals (CH8.6b; the core's `check_global_locals` runs the other paths) under
+    // `YukawaVPrice::Chosen`, whose replan the rule's plan follows: the V rule by the M2L run at the
+    // machine's, free and dear waves on a cube and blob at κD = 30 and the term's scenarios, 8 points
+    // per leaf (deep blocks), until a build plans twice (and from 4 ranks leaves a box to another rank).
+    let blob = Scenario {
+        name: "Yukawa, cube and blob, κD = 30, ε = 1e-6, complex charges, gradients",
+        k: (0.0, 30.0),
+        degrees: Degrees::Tolerance(1e-6),
+        bound: ERROR_FACTOR * 1e-6,
+        ..blob_scenario()
+    };
+    let mut chosen = None;
+    'search: for scenario in [blob].into_iter().chain(yukawa_term_scenarios()) {
+        for (costs_name, costs) in [
+            ("the machine's", None),
+            ("free", Some(FREE_YUKAWA_WAVES)),
+            ("dear", Some(DEAR_YUKAWA_WAVES)),
+        ] {
+            let builder = default_builder(&scenario)
+                .degree_rule(DegreeRule::CALIBRATED)
+                .auto_plane_wave(true)
+                .near_v(VNear::CostModel)
+                .v_costs(Some(V_COSTS_NEON))
+                .v_raised_price(VRaisedPrice::PerBox)
+                .yukawa_m2l_costs(costs)
+                .yukawa_v_price(YukawaVPrice::Chosen)
+                .max_points_per_leaf(8);
+            let label = format!("Chosen, {costs_name} waves");
+            let got = check_global_locals(&label, &scenario, builder, &comm);
+            if got.yukawa_replanned && (comm.size() < 4 || got.left > 0) {
+                chosen = Some(got);
+                break 'search;
+            }
+        }
+    }
+    assert!(
+        chosen.is_some(),
+        "no Chosen case of the assigned locals planned twice (and left a box from 4 ranks)"
+    );
     check_yukawa_v_price_ignored(&scenarios()[0], &comm);
     check_yukawa_v_price_ignored(&scenarios()[1], &comm);
     // Complex k (the cube at kD = 20 + 2i) and real k (the cube at kD = 1).

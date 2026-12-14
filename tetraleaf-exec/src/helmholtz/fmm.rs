@@ -50,7 +50,12 @@
 //!    [`HelmholtzFmm::degrees`] reports the degrees it runs at. Under
 //!    [`YukawaVPrice::Chosen`] (Helmholtz CH2.1d3c2) on Yukawa under Auto, before the tables,
 //!    the operator's M2L per level on the plan's V lists prices the V rule
-//!    ([`HelmholtzOperator::planned_m2l`]), and the plan is built again where a price changed;
+//!    ([`HelmholtzOperator::planned_m2l`]), and the plan is built again where a price changed.
+//!    With [`GlobalAssignment::Assigned`] on several ranks (Helmholtz CH8.6b; [`HelmholtzFmmBuilder::global_assignment`])
+//!    the plan the evaluator runs is built once more with the assigned `Global` locals, each shared
+//!    ancestor of level ≥ 2 formed by one sharer and copied to the others, after every choice made
+//!    from the earlier plans (so those are [`GlobalAssignment::Shared`]'s and the output the same
+//!    bit for bit);
 //! 8. the leaf-scaled coordinates (CONVENTIONS §3.13).
 //!
 //! The steps are crate-private methods of the builder in the file `helmholtz/fmm/build.rs`
@@ -380,6 +385,12 @@ pub enum HelmholtzFmmError {
     /// bodies are a measurement setting of the host path. Agreed in step 1.
     #[error("pair_calls is a setting of the host path, not of a device backend")]
     DevicePairCalls,
+    /// The ranks differ in [`HelmholtzFmmBuilder::global_assignment`] (Helmholtz CH8.6b), which
+    /// adds collectives to the build and to every evaluation: returned on every rank, in step 2.
+    #[error(
+        "the global assignment differs over the ranks: set global_assignment alike on every rank"
+    )]
+    GlobalAssignment,
 }
 
 /// Which V pairs between two leaves the plan makes near pairs (Helmholtz CH4.0d2;
@@ -663,6 +674,8 @@ pub struct HelmholtzFmmBuilder {
     node_tables: NodeTables,
     multipole_routing: MultipoleRouting,
     top_bytes: TopBytes,
+    /// Where the shared ancestors' locals are formed (Helmholtz CH8.6b).
+    global_assignment: GlobalAssignment,
     work_cut: bool,
     cost_model: Option<HelmholtzCosts>,
     m2l_mul_add: Option<MulAdd>,
@@ -732,8 +745,9 @@ impl HelmholtzFmmBuilder {
     /// leaf width [`DEFAULT_C_LEAF`],
     /// the P2P kernel of [`P2pChoice::Auto`], the empty-box rule and the V, W and X pairs
     /// near pairs by the cost model (a V pair on a level of raised waves priced per box,
-    /// [`VRaisedPrice::PerBox`]), and the cut by points without the work-weighted cut
-    /// ([`work_cut`](Self::work_cut), Helmholtz CHA.7e2).
+    /// [`VRaisedPrice::PerBox`]), the cut by points without the work-weighted cut
+    /// ([`work_cut`](Self::work_cut), Helmholtz CHA.7e2), and the shared ancestors' locals each
+    /// formed by one sharer ([`GlobalAssignment::Assigned`], Helmholtz CH8.6b).
     pub fn new(k: Wavenumber, degrees: Degrees) -> Self {
         Self {
             k,
@@ -754,6 +768,7 @@ impl HelmholtzFmmBuilder {
             node_tables: NodeTables::Auto,
             multipole_routing: MultipoleRouting::default(),
             top_bytes: TopBytes::default(),
+            global_assignment: GlobalAssignment::Assigned,
             work_cut: false,
             cost_model: None,
             m2l_mul_add: None,
@@ -957,6 +972,22 @@ impl HelmholtzFmmBuilder {
     /// [`HelmholtzFmm::level_memory`] R's boxes). Every rank must pass the same cap.
     pub fn top_bytes(mut self, bytes: TopBytes) -> Self {
         self.top_bytes = bytes;
+        self
+    }
+
+    /// Where the locals of the shared ancestors are formed on several ranks (Helmholtz CH8.6b):
+    /// by default [`GlobalAssignment::Assigned`] (since CH8.6b's runs), which gives each `Global` box
+    /// of level ≥ 2 to one of its sharers by the cost model's weight of its rows
+    /// ([`cost_model`](Self::cost_model)'s constants, or the machine class's, the largest over the
+    /// ranks), balanced per level, and copies the finished local to the sharers that read it;
+    /// [`GlobalAssignment::Shared`] forms them on every rank that shares them, as before. The rule goes on the plan the evaluator runs only, after
+    /// every choice the build makes from the plan (the M2L per level, the near rules' crossovers,
+    /// the buffers), so those are [`Shared`](GlobalAssignment::Shared)'s. The output is the same bit
+    /// for bit, and on P ranks the one-rank FMM's ([`HelmholtzFmm::global_locals`] reports the
+    /// boxes and copies). Ranks that differ fail every rank with
+    /// [`HelmholtzFmmError::GlobalAssignment`]. On one rank nothing is assigned.
+    pub fn global_assignment(mut self, assignment: GlobalAssignment) -> Self {
+        self.global_assignment = assignment;
         self
     }
 
@@ -1714,7 +1745,14 @@ impl HelmholtzFmmBuilder {
         timings.operator = operator_settings + lap(&mut clock);
 
         // The V rule after the plan, and its second plan.
-        let after = self.replan_after(&operator, (plan, &chosen), &tree, &levels, &near, comm)?;
+        let after = self.replan_after(
+            &operator,
+            (plan, &chosen),
+            (&tree, &agreed),
+            &levels,
+            &near,
+            comm,
+        )?;
         timings.replan += lap(&mut clock);
         // The diagonal form's source signatures once per node, on the plan the level calls run
         // (Helmholtz CH8.0c2a), counted in the operator's time.
@@ -1863,6 +1901,55 @@ impl TopBytes {
     }
 }
 
+/// Where the locals of the shared ancestors are formed on several ranks (Helmholtz CH8.6b;
+/// [`HelmholtzFmmBuilder::global_assignment`]; `tetraleaf_plan::global`). A `Global` box (a
+/// shared ancestor, above the coarse blocks of several ranks) has its downward rows (L2L, the V
+/// list's M2L, the X list's P2L) on every rank that shares it under [`Shared`](Self::Shared), on
+/// one of them under [`Assigned`](Self::Assigned).
+///
+/// The default is [`Assigned`](Self::Assigned) since CH8.6b's runs (Kathleen, 40 ranks per node: the
+/// evaluation 2–20 % faster at 1, 2 and 4 nodes on W1 at kD = 500 and 1000 and W3 at kD = 500,
+/// AVX-512 and AVX2; tetraleaf-validate/results/helmholtz-ch8-6.md).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum GlobalAssignment {
+    /// Every sharer forms the local of every `Global` box above its blocks from identical inputs in
+    /// identical order (the plan before CH8.6, the default until CH8.6b).
+    Shared,
+    /// Each `Global` box of level 2 or finer is formed by one sharer, chosen at the build by the
+    /// cost model's weight of its rows, balanced per level (`tetraleaf_plan::global::GlobalLocals`),
+    /// and the finished local is copied to the sharers whose L2L rows read it, level by level
+    /// (`tetraleaf_plan::exchange::LocalExchange`). Copies only: every output is
+    /// [`Shared`](Self::Shared)'s bit for bit. The default.
+    #[default]
+    Assigned,
+}
+
+impl std::fmt::Display for GlobalAssignment {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Shared => "shared",
+            Self::Assigned => "assigned",
+        })
+    }
+}
+
+/// The shared ancestors' locals as built on one rank (Helmholtz CH8.6b;
+/// [`HelmholtzFmm::global_locals`]): counts of the plan and of its local exchange, no value of the
+/// FMM reads them. All zero under [`GlobalAssignment::Shared`] and on one rank.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct GlobalLocalsReport {
+    /// The `Global` boxes of level ≥ 2 this rank shares and computes (its assignee).
+    pub assigned: usize,
+    /// The `Global` boxes of level ≥ 2 this rank shares and another rank computes: their V, X
+    /// and L2L rows are empty here. Boxes with no rows (weight 0, under the empty-box rule) are
+    /// assigned too, so they count here and in [`assigned`](Self::assigned) though no work moves.
+    pub left: usize,
+    /// The locals this rank sends per evaluation (box copies, every receiver counted).
+    pub sent: usize,
+    /// The locals this rank receives per evaluation.
+    pub received: usize,
+}
+
 /// What a rank holds of one level's expansions and of the replicated top, in values of `T`
 /// (Helmholtz CH8.1a; [`HelmholtzFmm::level_memory`]): bytes are values × `size_of::<T>()`. The
 /// measurement behind CH8.1b's byte cap for the replicated top (proposal §6.6; the top R of
@@ -1949,7 +2036,9 @@ pub struct HelmholtzBuildTimings {
     /// all-reduce) and the second plan, where one is built; and under
     /// [`YukawaVPrice::Chosen`] (Helmholtz CH2.1d3c2) the operator's choice per level on the
     /// first plan (its wave counts, which the operator's build then finds cached), the
-    /// crossovers and the second plan with its buffer counts, where one is built.
+    /// crossovers and the second plan with its buffer counts, where one is built; and under
+    /// [`GlobalAssignment::Assigned`] on several ranks (Helmholtz CH8.6b) the cost model's agreed
+    /// constants (an all-reduce) and the plan with the rule (two builds and an all-gather).
     pub replan: Duration,
     /// The evaluator: the stores and the exchanges.
     pub evaluator: Duration,
@@ -2601,6 +2690,41 @@ where
         self.work_cut
     }
 
+    /// Where the shared ancestors' locals are formed as built ([`HelmholtzFmmBuilder::global_assignment`],
+    /// Helmholtz CH8.6b): [`GlobalAssignment::Assigned`] on several ranks with the setting, else
+    /// [`GlobalAssignment::Shared`]; the same on every rank.
+    pub fn global_assignment(&self) -> GlobalAssignment {
+        if self.evaluator.plan().assigns_global_locals() {
+            GlobalAssignment::Assigned
+        } else {
+            GlobalAssignment::Shared
+        }
+    }
+
+    /// The shared ancestors' locals on this rank as built (Helmholtz CH8.6b,
+    /// [`GlobalLocalsReport`]): the boxes of level ≥ 2 it computes and leaves to other ranks, and
+    /// the locals its local exchange sends and receives per evaluation.
+    pub fn global_locals(&self) -> GlobalLocalsReport {
+        let plan = self.evaluator.plan();
+        let exchange = self.evaluator.local_exchange();
+        let rank = plan.rank() as u32;
+        let mut report = GlobalLocalsReport::default();
+        for level in 0..plan.nlevels() {
+            for &(_, assignee) in plan.global_assignees(level) {
+                if assignee == rank {
+                    report.assigned += 1;
+                } else {
+                    report.left += 1;
+                }
+            }
+        }
+        for level in exchange.levels() {
+            report.sent += exchange.send_boxes(level).len();
+            report.received += exchange.receive_boxes(level).len();
+        }
+        report
+    }
+
     /// Whether the work-weighted cut ([`work_cut`](Self::work_cut)) moved blocks: its cut differed
     /// from the cut by points by a gain of at least
     /// [`WORK_CUT_MIN_GAIN`] (Helmholtz CHA.7e2).
@@ -2882,7 +3006,9 @@ where
 
     /// Whether a crossover rose after the plan, so that the plan was built again
     /// ([`HelmholtzBuildTimings::replan`]). The operator's choices, and the level and diagonal
-    /// shapes it reports, are then those of the first plan, which decided them.
+    /// shapes it reports, are then those of the first plan, which decided them. The plan built
+    /// again for [`GlobalAssignment::Assigned`] alone (Helmholtz CH8.6b) does not count here
+    /// ([`global_assignment`](Self::global_assignment) reports it).
     pub fn replanned(&self) -> bool {
         self.replanned
     }

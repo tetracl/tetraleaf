@@ -119,12 +119,13 @@ use tetraleaf_exec::geometry::{Domain, radius};
 use tetraleaf_exec::helmholtz::{
     ChargeKind, Charges, DEFAULT_DENSE_BUDGET, DEFAULT_DIAGONAL_BUILD, DampingFactor, DegreeRule,
     Degrees, DiagonalCosts, DiagonalCounts, DiagonalTimes, DiagonalTolerance, Dipoles,
-    HelmholtzDiagonal, HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzFmmError, HelmholtzM2l,
-    HelmholtzPhiStep, HelmholtzSources, LevelCosts, LevelMemory, LevelShape, M2lOverride,
-    NodeTables, Output, PlaneWaveCounts, PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit,
-    PlaneWaveTimes, Pruning, RcrSplit, Regime, SourceType, TableStores, TopBytes, TopCap,
-    TransferBuild, VAfterPlan, VCosts, VNear, VRaisedPrice, Wavenumber, WxCosts, WxNear,
-    YukawaVPrice, YukawaWaveChoice, diagonal_rule_classes, helmholtz_costs,
+    GlobalAssignment, GlobalLocalsReport, HelmholtzDiagonal, HelmholtzFmm, HelmholtzFmmBuilder,
+    HelmholtzFmmError, HelmholtzM2l, HelmholtzPhiStep, HelmholtzSources, LevelCosts, LevelMemory,
+    LevelShape, M2lOverride, NodeTables, Output, PlaneWaveCounts, PlaneWavePrecision,
+    PlaneWaveRaise, PlaneWaveSplit, PlaneWaveTimes, Pruning, RcrSplit, Regime, SourceType,
+    TableStores, TopBytes, TopCap, TransferBuild, VAfterPlan, VCosts, VNear, VRaisedPrice,
+    Wavenumber, WxCosts, WxNear, YukawaVPrice, YukawaWaveChoice, diagonal_rule_classes,
+    helmholtz_costs,
 };
 use tetraleaf_exec::operator::{Isa, M2L_BLOCK_TARGETS, MulAdd, P2pChoice};
 use tetraleaf_math::Complex;
@@ -338,6 +339,10 @@ pub struct Case {
     /// CH8.2): `None`, the library's (the forwarding tree with its default fan-out), in both
     /// constructors.
     pub routing: Option<MultipoleRouting>,
+    /// Where the shared ancestors' locals are formed (`HelmholtzFmmBuilder::global_assignment`;
+    /// Helmholtz CH8.6b): [`GlobalAssignment::Shared`] in [`Case::new`] (the plan before CH8.6),
+    /// `None`, the library's ([`GlobalAssignment::Assigned`] since CH8.6b), in [`Case::defaults`].
+    pub global_assignment: Option<GlobalAssignment>,
     /// The bytes per node of the diagonal form's scratch (`HelmholtzFmmBuilder::diagonal_budget`;
     /// `None` the library's `DEFAULT_SIGNATURE_NODE_BUDGET`, in both constructors; Helmholtz
     /// CH8.0c1).
@@ -441,6 +446,7 @@ impl Case {
             work_cut: false,
             top_bytes: Some(TopBytes::Unbounded),
             routing: None,
+            global_assignment: Some(GlobalAssignment::Shared),
             diagonal_budget: None,
             signatures_per_rank: false,
             diagonal_tables_by_leader: false,
@@ -467,6 +473,7 @@ impl Case {
             pruning: None,
             node_tables: NodeTables::Auto,
             top_bytes: None,
+            global_assignment: None,
             ..Self::new(workload, k, degrees)
         }
     }
@@ -1708,6 +1715,11 @@ pub struct Row {
     /// The multipole exchange's routing as built (`HelmholtzFmm::multipole_routing`; Helmholtz
     /// CH8.2, [`Case::routing`]), the same on every rank.
     pub routing: MultipoleRouting,
+    /// Where the shared ancestors' locals were formed as built (`HelmholtzFmm::global_assignment`;
+    /// Helmholtz CH8.6b, [`Case::global_assignment`]), the same on every rank, and their counts
+    /// (`HelmholtzFmm::global_locals`) summed over the ranks: the boxes assigned, those left to
+    /// another rank, the locals sent and received per evaluation.
+    pub global: (GlobalAssignment, GlobalLocalsReport),
 }
 
 /// One rank's holdings per level of a [`Row`] (Helmholtz CH8.1a): `HelmholtzFmm::level_memory`
@@ -2381,6 +2393,9 @@ pub fn run_output<C: CommunicatorCollectives>(
     if let Some(routing) = case.routing {
         builder = builder.multipole_routing(routing);
     }
+    if let Some(assignment) = case.global_assignment {
+        builder = builder.global_assignment(assignment);
+    }
     if let Some(bytes) = case.diagonal_budget {
         builder = builder.diagonal_budget(bytes);
     }
@@ -2920,6 +2935,23 @@ pub fn run_output<C: CommunicatorCollectives>(
         top: (fmm.top_cap(), fmm.top_threshold()),
         sources: case.sources,
         routing: fmm.multipole_routing(),
+        global: {
+            let report = fmm.global_locals();
+            let local =
+                [report.assigned, report.left, report.sent, report.received].map(|n| n as u64);
+            let mut all = [0u64; 4];
+            comm.all_reduce_into(&local[..], &mut all[..], SystemOperation::sum());
+            let [assigned, left, sent, received] = all.map(|n| n as usize);
+            (
+                fmm.global_assignment(),
+                GlobalLocalsReport {
+                    assigned,
+                    left,
+                    sent,
+                    received,
+                },
+            )
+        },
     };
     Ok(Run {
         row,

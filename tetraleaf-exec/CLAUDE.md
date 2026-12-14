@@ -126,7 +126,8 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
   D8's waves, `HelmholtzDiagonal::Auto` with its classes at the complex-k term's ε_l
   (`DiagonalTolerance::Level`, CH5.4b2), `DegreeRule::CALIBRATED` with Yukawa's term and complex k's
   (CH5.1b; `CH5_4B_COMPLEX` since CH5.4b2; the waves at its ε_l), pruning on Yukawa and complex k, the empty-box rule, `VNear::CostModel`, `WxNear::CostModel`, `VRaisedPrice::PerBox`,
-  `DEFAULT_C_LEAF` (4), `default_max_points_per_leaf(tolerance, isa)` and `NodeTables::Auto` (CH8.0d: per node where a
+  `DEFAULT_C_LEAF` (4), `default_max_points_per_leaf(tolerance, isa)`, `GlobalAssignment::Assigned` (CH8.6b; the output
+  `Shared`'s bit for bit, so `default_builder` keeps it) and `NodeTables::Auto` (CH8.0d: per node where a
   node holds more than one rank, resolved in step 1; `default_builder` names `PerRank`); the operator's own defaults
   before a setter are `Rotation` and the form `Off`. `tests/helmholtz_common/`'s `default_builder` names
   the settings before most default changes (the tree, the near rules, the form, pruning, the degree rule,
@@ -249,6 +250,11 @@ module docs `helmholtz::operator` unless named):
   node, `exchange_traffic` one function with `Fmm`'s): `helmholtz::fmm`, "Build"; `check_routing`.
 - The replicated top's byte cap (CH8.1b; `HelmholtzFmmBuilder::top_bytes`, `TopBytes`, default 4 GiB per node over
   `ranks_per_node` (1 GiB until CH8.2); `HelmholtzFmm::top_cap`, `top_threshold`; only routes change, never a bit): `check_top_cap`.
+- The assigned `Global` locals (CH8.6b; `HelmholtzFmmBuilder::global_assignment`, `GlobalAssignment`, default `Assigned`;
+  `HelmholtzFmm::global_locals`): the rule (`tetraleaf_plan::global`) goes on the plan the evaluator runs only, rebuilt in
+  `replan_after` with the near rules of the plan it replaces, after every choice the build makes from a plan, so those stay
+  `Shared`'s; weights `cost::helmholtz::global_weight` of the agreed constants; agreed in step 2; only rows move, never a bit:
+  `check_global_locals`, `helmholtz_node`'s `check_assigned`.
 - The local store's windows (CH8.1d; `tetraleaf-plan`'s `Plan::local_window`: no ghost holds a local): code that walks a
   level's locals by position takes the slice's `first()` (`driver::Execution::boxes`, `blocks`, `parents` do);
   `LevelMemory::local_boxes`, `window_ghosts`, `HelmholtzFmm::local_window`; `Fmm::expansions` keeps every box: `check_level_memory`.

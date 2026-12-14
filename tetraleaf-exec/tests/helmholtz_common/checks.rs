@@ -472,3 +472,183 @@ pub fn check_pruning(scenario: &Scenario, comm: &SimpleCommunicator) -> bool {
     );
     differs
 }
+
+/// A path of the build that a case of [`check_global_locals`] must reach.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reached {
+    /// `VAfterPlan`'s second plan (`HelmholtzFmm::replanned`): the rule shares its build.
+    Replanned,
+    /// `YukawaVPrice::Chosen`'s second plan (`HelmholtzFmm::yukawa_replanned`).
+    YukawaReplanned,
+    /// The work-weighted cut moved blocks (`HelmholtzFmm::recut`): the final plan on the new cut.
+    Recut,
+}
+
+/// What [`check_global_locals`] saw, agreed over the ranks: the boxes left to another rank and the
+/// locals copied per evaluation, summed over the ranks, and the second plans and the recut of the
+/// build (the same under both settings).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct GlobalCheck {
+    pub left: usize,
+    pub sent: usize,
+    pub replanned: bool,
+    pub yukawa_replanned: bool,
+    pub recut: bool,
+}
+
+impl GlobalCheck {
+    /// Whether the build reached `path`.
+    pub fn reached(&self, path: Reached) -> bool {
+        match path {
+            Reached::Replanned => self.replanned,
+            Reached::YukawaReplanned => self.yukawa_replanned,
+            Reached::Recut => self.recut,
+        }
+    }
+}
+
+/// The assigned `Global` locals (Helmholtz CH8.6b, `HelmholtzFmmBuilder::global_assignment`) under
+/// `builder` (whose leaves must lie deep enough to leave shared ancestors of level ≥ 2 on several
+/// ranks): `Assigned` gives `Shared`'s output bit for bit and the one-rank FMM's, with the same second
+/// plans and recut (every choice made before the rule's plan is `Shared`'s); it reports `Assigned` on
+/// several ranks and `Shared` on one, `Shared` reports no box and no copy; the copies sent equal those
+/// received over the ranks; and the downward rows of levels ≥ 2 (L2L, M2L in V pairs and in boxes,
+/// P2L; `level_counts`) summed over the ranks are the one-rank FMM's under `Assigned` (no row runs
+/// twice) and at least those under `Shared`, more where a box was left. Ranks that differ in the
+/// setting fail every rank with `HelmholtzFmmError::GlobalAssignment`. Returns what it saw
+/// ([`GlobalCheck`]); on every rank or none.
+pub fn check_global_locals(
+    label: &str,
+    scenario: &Scenario,
+    builder: HelmholtzFmmBuilder,
+    comm: &SimpleCommunicator,
+) -> GlobalCheck {
+    use tetraleaf_exec::fmm::OperatorKind;
+    use tetraleaf_exec::helmholtz::{GlobalAssignment, GlobalLocalsReport, HelmholtzFmmError};
+    let (rank, size) = (comm.rank(), comm.size());
+    let inputs = Inputs::new(scenario, 1, comm);
+    let kind = scenario.charges;
+    let name = &format!("{}, the assigned locals, {label}", scenario.name);
+    // The downward rows of levels ≥ 2: L2L, M2L's pairs and boxes, P2L, per level.
+    let downward = |fmm: &HelmholtzFmm<'_, f64>| -> Vec<u64> {
+        fmm.level_counts()
+            .iter()
+            .skip(2)
+            .flat_map(|c| {
+                [
+                    c.kinds.get(OperatorKind::L2l),
+                    c.kinds.get(OperatorKind::M2l),
+                    c.v_boxes,
+                    c.kinds.get(OperatorKind::P2l),
+                ]
+            })
+            .collect()
+    };
+    let summed = |local: &[u64]| -> Vec<u64> {
+        let mut total = vec![0u64; local.len()];
+        comm.all_reduce_into(local, &mut total[..], SystemOperation::sum());
+        total
+    };
+    let paths =
+        |fmm: &HelmholtzFmm<'_, f64>| (fmm.replanned(), fmm.yukawa_replanned(), fmm.recut());
+    let shared = builder.clone().global_assignment(GlobalAssignment::Shared);
+    let assigned = builder.global_assignment(GlobalAssignment::Assigned);
+    let (fmm, reference) = run(&shared, &inputs, kind, comm);
+    let quiet = fmm.global_assignment() == GlobalAssignment::Shared
+        && fmm.global_locals() == GlobalLocalsReport::default();
+    let shared_paths = paths(&fmm);
+    let shared_rows = summed(&downward(&fmm));
+    drop(fmm);
+    let (fmm, output) = run(&assigned, &inputs, kind, comm);
+    let report = fmm.global_locals();
+    let reported = fmm.global_assignment();
+    let assigned_paths = paths(&fmm);
+    let expected = if size > 1 {
+        GlobalAssignment::Assigned
+    } else {
+        GlobalAssignment::Shared
+    };
+    let assigned_rows = summed(&downward(&fmm));
+    drop(fmm);
+    let left = global_sum(report.left as f64, comm) as usize;
+    let sent = global_sum(report.sent as f64, comm) as usize;
+    let received = global_sum(report.received as f64, comm) as usize;
+    assert_same(
+        &format!("{name}: Assigned against Shared"),
+        &output,
+        &reference,
+        comm,
+    );
+    check_one_rank(
+        &format!("{name}: Assigned"),
+        &assigned,
+        &inputs,
+        kind,
+        &output,
+        comm,
+    );
+    // The one-rank FMM's rows, built on every rank.
+    let (sources, _) = union_points(&inputs.sources, comm);
+    let (targets, _) = union_points(&inputs.targets, comm);
+    let charges: Vec<(Vec<f64>, Vec<f64>)> = inputs
+        .charges
+        .iter()
+        .map(|(re, im)| (union(re, comm).0, union(im, comm).0))
+        .collect();
+    let union_inputs = Inputs {
+        sources,
+        targets,
+        charges,
+    };
+    let one = SimpleCommunicator::self_comm();
+    let (fmm, _) = run(&assigned, &union_inputs, kind, &one);
+    let one_rows = downward(&fmm);
+    drop(fmm);
+    let rows = assigned_rows == one_rows
+        && shared_rows.len() == one_rows.len()
+        && shared_rows.iter().zip(&one_rows).all(|(s, o)| s >= o)
+        && (left == 0 || shared_rows != one_rows);
+    let good = quiet
+        && reported == expected
+        && shared_paths == assigned_paths
+        && sent == received
+        && (size > 1 || left + sent == 0);
+    assert!(
+        everywhere(good && rows, comm),
+        "{name} (rank {rank}: Shared quiet {quiet}, reported {reported:?} for {expected:?}, {report:?}; \
+         second plans and recut Shared {shared_paths:?}, Assigned {assigned_paths:?}; {left} left, {sent} sent, \
+         {received} received over the ranks; rows of levels ≥ 2 (L2L, V pairs, V boxes, P2L) Assigned \
+         {assigned_rows:?}, Shared {shared_rows:?}, one rank {one_rows:?})"
+    );
+    // Ranks that differ in the setting.
+    let differing = if rank == 0 {
+        assigned.clone()
+    } else {
+        assigned.clone().global_assignment(GlobalAssignment::Shared)
+    };
+    let result = differing.build::<f64, _>(&inputs.sources, &inputs.targets, comm);
+    let refused = if size == 1 {
+        result.is_ok()
+    } else {
+        matches!(result, Err(HelmholtzFmmError::GlobalAssignment))
+    };
+    drop(result);
+    assert!(
+        everywhere(refused, comm),
+        "{name}: ranks that differ in the setting were not refused on rank {rank}"
+    );
+    let (replanned, yukawa_replanned, recut) = assigned_paths;
+    if rank == 0 {
+        println!(
+            "{name} on {size} ranks: {left} boxes left to another rank, {sent} locals copied; replanned \
+             {replanned}, Yukawa replanned {yukawa_replanned}, recut {recut}"
+        );
+    }
+    GlobalCheck {
+        left,
+        sent,
+        replanned,
+        yukawa_replanned,
+        recut,
+    }
+}

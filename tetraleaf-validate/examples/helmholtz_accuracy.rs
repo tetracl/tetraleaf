@@ -344,6 +344,13 @@
 //! forwarding tree with its default fan-out) unless named; `tree<F>` the tree with fan-out F. The
 //! tables "Work model" and "Top and stores per rank and node" end with it.
 //!
+//! `--global-assignment shared|assigned|default` (Helmholtz CH8.6b, `Case::global_assignment`,
+//! `HelmholtzFmmBuilder::global_assignment`): where the shared ancestors' locals are formed, `shared`
+//! (every sharer, `Case::new`'s) unless named, `default` the library's. The table "Work model" ends
+//! with the assignment as built, the boxes left to another rank and the locals copied per evaluation,
+//! summed over the ranks (`Row::global`); "Work model per rank"'s `global modelled s` counts the rows
+//! the rank keeps, so under `assigned` the assigned ones.
+//!
 //! `--top` (Helmholtz CH8.1a; `Row::rank_memory`, `HelmholtzFmm::level_memory`; proposal §6.6): a
 //! table "Top and stores per level", a row per run and level, in MiB of f64: a multipole's values,
 //! the most boxes a rank holds, the replicated top's boxes and its all-gather buffer (the same on
@@ -407,10 +414,10 @@ use tetraleaf_exec::cost::M2lUnit;
 use tetraleaf_exec::fmm::{MultipoleRouting, OperatorKind};
 use tetraleaf_exec::helmholtz::{
     ChargeKind, DEFAULT_DENSE_BUDGET, DIAGONAL_AUTO_MIN_KA, DegreeRule, Degrees, DiagonalCosts,
-    HelmholtzDiagonal, HelmholtzM2l, HelmholtzPhiStep, LevelMemory, NodeTables, PlaneWavePrecision,
-    PlaneWaveRaise, PlaneWaveSplit, Pruning, RUSTFFT_VERSION, RcrSplit, SourceType, TableStores,
-    TopBytes, TransferBuild, VAfterPlan, VNear, VRaisedPrice, Wavenumber, WxNear, YukawaVPrice,
-    rustfft_cpu_features, s7_degree, v_costs, wx_costs,
+    GlobalAssignment, HelmholtzDiagonal, HelmholtzM2l, HelmholtzPhiStep, LevelMemory, NodeTables,
+    PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit, Pruning, RUSTFFT_VERSION, RcrSplit,
+    SourceType, TableStores, TopBytes, TransferBuild, VAfterPlan, VNear, VRaisedPrice, Wavenumber,
+    WxNear, YukawaVPrice, rustfft_cpu_features, s7_degree, v_costs, wx_costs,
 };
 use tetraleaf_exec::operator::{Isa, MulAdd, P2pChoice};
 use tetraleaf_math::Complex;
@@ -504,6 +511,9 @@ struct Arguments {
     /// `--routing direct|tree|tree<F>` (Helmholtz CH8.2): the multipole exchange's routing, `None`
     /// the library's.
     routing: Option<MultipoleRouting>,
+    /// `--global-assignment shared|assigned` (Helmholtz CH8.6b): where the shared ancestors'
+    /// locals are formed: unnamed, `Case::new`'s `Shared`; `Some(None)` (`default`) the library's.
+    global_assignment: Option<Option<GlobalAssignment>>,
     evaluations: usize,
     /// `--top` (Helmholtz CH8.1a): the tables "Top and stores per level" and "Top and stores per
     /// rank and node".
@@ -587,7 +597,7 @@ fn arguments() -> Arguments {
              [--diagonal-build direct|interpolated,…] [--phi-step product|rustfft,…] \
              [--term on|off,…] [--block auto|w,…] [--empty-boxes on|off,…] [--near-v off|cost|n|inf,…] [--near-wx off|cost|n|inf,…] \
              [--v-after-plan off|taken|all,…] [--leaf-size auto|n,…] [--c-leaf auto|c,…] [--levels] [--work] \
-             [--work-cut off|on] [--top-bytes off|default|node:MiB] [--routing direct|tree|treeF] [--evaluations n] [--table-store MB] [--pruning off|default|θ,…] [--node-memory ms]; \
+             [--work-cut off|on] [--top-bytes off|default|node:MiB] [--routing direct|tree|treeF] [--global-assignment shared|assigned|default] [--evaluations n] [--table-store MB] [--pruning off|default|θ,…] [--node-memory ms]; \
              got {args:?}"
         );
         std::process::exit(2);
@@ -620,6 +630,7 @@ fn arguments() -> Arguments {
         work_cut: false,
         top_bytes: Some(TopBytes::Unbounded),
         routing: None,
+        global_assignment: None,
         plane_wave_budget: None,
         block_budget: None,
         reaches: vec![None],
@@ -839,6 +850,14 @@ fn arguments() -> Arguments {
                             .map(|fan_out| MultipoleRouting::Tree { fan_out }),
                     }
                     .map(|routing| parsed.routing = Some(routing))
+                    .is_some(),
+                    "--global-assignment" => match value.as_str() {
+                        "shared" => Some(Some(GlobalAssignment::Shared)),
+                        "assigned" => Some(Some(GlobalAssignment::Assigned)),
+                        "default" => Some(None),
+                        _ => None,
+                    }
+                    .map(|assignment| parsed.global_assignment = Some(assignment))
                     .is_some(),
                     "--node-tables" => match value.as_str() {
                         "auto" => Some(NodeTables::Auto),
@@ -1637,6 +1656,9 @@ fn main() {
             case.work_cut = arguments.work_cut;
             case.top_bytes = arguments.top_bytes;
             case.routing = arguments.routing;
+            if let Some(assignment) = arguments.global_assignment {
+                case.global_assignment = assignment;
+            }
             case.diagonal_budget = arguments.diagonal_budget;
             case.signatures_per_rank = arguments.signatures_per_rank;
             case.diagonal_tables_by_leader = arguments.diagonal_tables_by_leader;
@@ -2437,7 +2459,7 @@ fn main() {
                 format!(
                     "| {} | {} | {kd_string} | {degrees_name} | {}{}{} | {} × {} | {max:.6} | {min:.6} \
                      | {mean:.6} | {:.4} | {:.4} | {:.4} | {:.4} | {:.4} | {:.3} | {:016x} \
-                     | {:.6} | {:.4} | {:.4} | {:.4} | {:.4} | {} | {:.6} | {:.6} | {:.6} | {:.6} | {} |",
+                     | {:.6} | {:.4} | {:.4} | {:.4} | {:.4} | {} | {:.6} | {:.6} | {:.6} | {:.6} | {} | {} | {} | {} |",
                     workload.name(),
                     problem.len(),
                     setting_name(row),
@@ -2467,6 +2489,9 @@ fn main() {
                     per_call.iter().copied().fold(0.0, f64::max),
                     model.modelled.iter().copied().fold(0.0, f64::max),
                     routing_name(row.routing),
+                    row.global.0,
+                    row.global.1.left,
+                    row.global.1.sent,
                 )
             };
             // `--work`: the rows of the table "Work model per rank" (Helmholtz CHA.7d2): per rank
@@ -3409,11 +3434,12 @@ fn main() {
                  | deviation, boxes | modelled max / mean, boxes | evaluate s | checksum \
                  | net max s | net max / mean | deviation, model | modelled / measured, model \
                  | modelled max / mean, model | cut | global modelled s max | global + per-call spread s \
-                 | per-call s max | modelled max s | routing |"
+                 | per-call s max | modelled max s | routing | global locals | boxes left | locals copied |"
             );
             println!(
                 "| --- | ---: | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: \
-                 | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: | --- |"
+                 | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: | --- \
+                 | --- | ---: | ---: |"
             );
             for line in &work_model_rows {
                 println!("{line}");

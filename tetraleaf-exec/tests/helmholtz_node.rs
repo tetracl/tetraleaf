@@ -61,6 +61,10 @@
 //! CH8.0d), is the setting it resolves to bit for bit: `PerNode` where a node holds more than one
 //! rank, else `PerRank` (`check_default`).
 //!
+//! The assigned `Global` locals (Helmholtz CH8.6b, `check_assigned`): on a cube and blob at kD =
+//! 40 + 2i under the library's defaults per node (the form's signatures per node), `Assigned` bit for
+//! bit `Shared`.
+//!
 //! Every comparison is agreed by an all-reduce, so a failure fails every rank. Run by hand:
 //! `.github/scripts/run-mpi-tests.sh build helmholtz_node`, then `run helmholtz_node 2 4 6`; on
 //! Kathleen at 2 nodes × 40 (`tools/kathleen/submit.sh --qos=test --nodes=2
@@ -75,9 +79,9 @@ use mpi::topology::SimpleCommunicator;
 use mpi::traits::{Communicator, CommunicatorCollectives};
 use tetraleaf_exec::geometry::Domain;
 use tetraleaf_exec::helmholtz::{
-    ChargeKind, Charges, DIAGONAL_COSTS_NEON, Degrees, Densities, HelmholtzDiagonal,
-    HelmholtzFmmBuilder, HelmholtzFmmError, HelmholtzM2l, HelmholtzOperator, NodeTables, Output,
-    TableStores, Wavenumber,
+    ChargeKind, Charges, DIAGONAL_COSTS_NEON, Degrees, Densities, GlobalAssignment,
+    GlobalLocalsReport, HelmholtzDiagonal, HelmholtzFmmBuilder, HelmholtzFmmError, HelmholtzM2l,
+    HelmholtzOperator, NodeTables, Output, TableStores, Wavenumber,
 };
 use tetraleaf_exec::operator::SimdScalar;
 use tetraleaf_math::RealScalar;
@@ -141,6 +145,8 @@ struct Run {
     rcr_built: u64,
     rcr_reused: u64,
     rcr_block_levels: usize,
+    /// The shared ancestors' locals as built (Helmholtz CH8.6b).
+    global: GlobalLocalsReport,
 }
 
 /// The diagonal form's scenario (Helmholtz CH8.0c1; `helmholtz_m2l`'s first diagonal scenario): the cube
@@ -263,6 +269,7 @@ fn run_at<T: SimdScalar + Equivalence + Default>(
         rcr_block_levels: (0..fmm.nlevels())
             .filter(|&l| op.tables().m2l_blocks_stored(l))
             .count(),
+        global: fmm.global_locals(),
     };
     // The FMM, and with it the node's windows, dropped here on every rank alike.
     drop(fmm);
@@ -273,6 +280,68 @@ fn run_at<T: SimdScalar + Equivalence + Default>(
         };
     }
     run
+}
+
+/// The assigned `Global` locals (Helmholtz CH8.6b) under the diagonal form's source signatures per
+/// node: `builder` (per node, 8 points per leaf, so that the blocks leave shared ancestors of level ≥
+/// 2) with `GlobalAssignment::Assigned` gives `Shared`'s output bit for bit, at the same M2L, classes
+/// and degrees per level, with some level on the form and its signatures per node; from 4 ranks some
+/// box is left to another rank (printed at every rank count). On every rank or none.
+fn check_assigned(scenario: &Scenario, builder: HelmholtzFmmBuilder, comm: &SimpleCommunicator) {
+    let inputs = Inputs::new(scenario, 1, comm);
+    let kind = scenario.charges;
+    let builder = builder.max_points_per_leaf(8);
+    let shared = run_at::<f64>(
+        &builder.clone().global_assignment(GlobalAssignment::Shared),
+        &inputs,
+        kind,
+        comm,
+    );
+    let assigned = run_at::<f64>(
+        &builder.global_assignment(GlobalAssignment::Assigned),
+        &inputs,
+        kind,
+        comm,
+    );
+    let mut left = 0u64;
+    comm.all_reduce_into(
+        &(assigned.global.left as u64),
+        &mut left,
+        SystemOperation::sum(),
+    );
+    let ok = shared.bits == assigned.bits
+        && shared.m2l == assigned.m2l
+        && shared.diagonal == assigned.diagonal
+        && shared.degrees == assigned.degrees
+        && shared.diagonal.iter().any(Option::is_some)
+        && assigned.node_signatures
+        && shared.global == GlobalLocalsReport::default()
+        && (comm.size() < 4 || left > 0);
+    if !ok {
+        eprintln!(
+            "rank {}: the assigned locals per node: bits {}, M2L {:?} / {:?}, classes {:?} / {:?}, \
+             signatures per node {} at {} ranks per node, {:?}, {left} left over the ranks",
+            comm.rank(),
+            shared.bits == assigned.bits,
+            shared.m2l,
+            assigned.m2l,
+            shared.diagonal,
+            assigned.diagonal,
+            assigned.node_signatures,
+            assigned.ranks_per_node,
+            assigned.global
+        );
+    }
+    assert!(
+        everywhere(ok, comm),
+        "the assigned locals under the signatures per node"
+    );
+    if comm.rank() == 0 {
+        println!(
+            "the assigned locals per node on {} ranks: bit for bit, {left} boxes left to another rank",
+            comm.size()
+        );
+    }
 }
 
 /// The checks of one case: `builder` per rank and per node at the same levels.
@@ -1188,6 +1257,20 @@ fn helmholtz_node() {
         &[],
         1,
         &node,
+        &comm,
+    );
+    // The assigned `Global` locals under the signatures per node (Helmholtz CH8.6b): the diagonal
+    // scenario's k and ε on the cube and blob, whose deep blocks leave shared ancestors of level ≥ 2.
+    let blob = Scenario {
+        name: "cube and blob, kD = 40 + 2i, ε = 1e-4, complex charges, gradients",
+        layout: Layout::CubeAndBlob,
+        n: (3000, None),
+        empty_rank0: false,
+        ..diagonal_scenario()
+    };
+    check_assigned(
+        &blob,
+        library_builder(&blob).node_tables(NodeTables::PerNode),
         &comm,
     );
     check_private_rebuild(&node, &comm);

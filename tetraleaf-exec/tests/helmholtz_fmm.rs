@@ -42,7 +42,8 @@
 //! `check_routing`) and the work counts per level and kind (Helmholtz CHA.7d1, `check_level_counts`,
 //! with the cost model's constants per level since CHA.7d2) and the work-weighted cut (Helmholtz
 //! CHA.7e2, `check_work_cut`) and what a rank holds per level (Helmholtz CH8.1a,
-//! `check_level_memory`): each function's docs say what it checks.
+//! `check_level_memory`) and the assigned `Global` locals (Helmholtz CH8.6b, `check_global_locals`):
+//! each function's docs say what it checks.
 //!
 //! Every comparison is agreed by an all-reduce, so a failure fails every rank. Run by hand
 //! at several ranks under a timeout, e.g. on macOS
@@ -1171,24 +1172,6 @@ fn check_level_counts(scenario: &Scenario, comm: &SimpleCommunicator) {
     }
 }
 
-/// The scenario of [`check_work_cut`]: half the points uniform, half in a small cube in the first
-/// box of level 3 (`Layout::CubeAndBlob`), so that the rank whose blocks cover the blob holds the
-/// deep leaves and the cut by points leaves the ranks' work uneven.
-fn blob_scenario() -> Scenario {
-    Scenario {
-        name: "cube and blob, kD = 20, ε = 1e-3, complex charges, gradients",
-        layout: Layout::CubeAndBlob,
-        n: (3000, None),
-        k: (20.0, 0.0),
-        degrees: Degrees::Tolerance(1e-3),
-        bound: ERROR_FACTOR * 1e-3,
-        charges: ChargeKind::Complex,
-        gradients: true,
-        debug: true,
-        empty_rank0: false,
-    }
-}
-
 /// The work-weighted cut (Helmholtz CHA.7e2, `HelmholtzFmmBuilder::work_cut`; `mpi_exec`'s
 /// **work-weighted cut** for Laplace), with x86's constants named (`cost_model`, so that the
 /// weights' constants do not depend on the machine), under `default_builder`, the library's
@@ -1550,6 +1533,57 @@ fn helmholtz_fmm() {
     // The replicated top's byte cap (CH8.1b): a cube and the sphere.
     check_top_cap(&scenarios()[1], &comm);
     check_top_cap(&sphere_scenario(), &comm);
+    // The assigned `Global` locals (CH8.6b), `ROUTING_LEAF_POINTS` per leaf (so that the blocks lie deep
+    // enough to leave shared ancestors of level ≥ 2): complex k (rank 0 empty), real k on the cube and
+    // blob with the near rules (the library's) and with the work-weighted cut (Rotation, x86's constants:
+    // it moves blocks on several ranks), Yukawa with the near rules. The rule sharing `VAfterPlan`'s
+    // second plan is `helmholtz_near`'s, under `YukawaVPrice::Chosen`'s `helmholtz_yukawa`'s.
+    let leaves = |builder: HelmholtzFmmBuilder| builder.max_points_per_leaf(ROUTING_LEAF_POINTS);
+    let near = |scenario: &Scenario| {
+        leaves(default_builder(scenario))
+            .near_v(VNear::CostModel)
+            .near_wx(WxNear::CostModel)
+    };
+    let blob = &blob_scenario();
+    let yukawa = &yukawa_scenarios()[1];
+    let several = comm.size() > 1;
+    let mut assigned = (0, 0);
+    for (label, scenario, builder, reaches) in [
+        (
+            "default_builder",
+            &scenarios()[0],
+            leaves(default_builder(&scenarios()[0])),
+            None,
+        ),
+        ("the near rules", blob, near(blob), None),
+        (
+            "the work-weighted cut",
+            blob,
+            leaves(default_builder(blob))
+                .m2l(HelmholtzM2l::Rotation)
+                .work_cut(true)
+                .cost_model(HELMHOLTZ_COSTS_X86),
+            several.then_some(Reached::Recut),
+        ),
+        ("the near rules", yukawa, near(yukawa), None),
+    ] {
+        let got = check_global_locals(label, scenario, builder, &comm);
+        if let Some(reached) = reaches {
+            assert!(
+                got.reached(reached),
+                "{}, the assigned locals, {label}: {reached:?} not reached ({got:?})",
+                scenario.name
+            );
+        }
+        assigned = (assigned.0 + got.left, assigned.1 + got.sent);
+    }
+    if (4..=8).contains(&comm.size()) {
+        assert!(
+            assigned.0 > 0 && assigned.1 > 0,
+            "the assigned locals left no box or copied no local on {} ranks: {assigned:?}",
+            comm.size()
+        );
+    }
     // The work counts per level and kind (CHA.7d1): the sphere and a cube.
     check_level_counts(&sphere_scenario(), &comm);
     check_level_counts(&scenarios()[1], &comm);

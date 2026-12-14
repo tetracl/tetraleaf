@@ -577,6 +577,24 @@ pub fn yukawa_scenarios() -> Vec<Scenario> {
     ]
 }
 
+/// The scenario of `helmholtz_fmm.rs`'s `check_work_cut`: half the points uniform, half in a small cube in the first
+/// box of level 3 (`Layout::CubeAndBlob`), so that the rank whose blocks cover the blob holds the
+/// deep leaves and the cut by points leaves the ranks' work uneven.
+pub fn blob_scenario() -> Scenario {
+    Scenario {
+        name: "cube and blob, kD = 20, ε = 1e-3, complex charges, gradients",
+        layout: Layout::CubeAndBlob,
+        n: (3000, None),
+        k: (20.0, 0.0),
+        degrees: Degrees::Tolerance(1e-3),
+        bound: ERROR_FACTOR * 1e-3,
+        charges: ChargeKind::Complex,
+        gradients: true,
+        debug: true,
+        empty_rank0: false,
+    }
+}
+
 /// The scenarios, small trees (a few thousand points, at most 32 per leaf).
 pub fn scenarios() -> Vec<Scenario> {
     vec![
