@@ -225,7 +225,9 @@ rule "one sync per evaluation" scoped to Laplace's device path with the Helmholt
 P2L's `first_box` is the window the view was re-based on; the builder docs' wording; `check_each_kind` on the feature
 line. Not taken: `window_rows` returning an error instead of panicking (it states the plan's invariant, as the other
 view checks at attach do); `check_transfers` per level and kind rather than in aggregate (the placement check and the
-per-kind runs localise a stray transfer); CI's time is recorded below once the PR's run lands.
+per-kind runs localise a stray transfer). CI's time (#360's run): `helmholtz_device` at one rank on the CPU runtime in
+`run-tests-kernels` 37.0 s (16.2 s at CH7.2c), the job 5.0 min of its 40-minute limit; every job green, `run-tests-simd`
+skipped by the `changes` job.
 
 ## Pending runs
 
