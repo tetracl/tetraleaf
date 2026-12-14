@@ -8382,3 +8382,39 @@ request, using this template:
 - Laplace: not touched (no file of its paths; `tetraleaf-plan` unchanged since CH8.6a).
 - Follow-ups: CH7.3's Also now applies (the device
   mirrors the copies); next the gate run for HR, H0 and H8.
+
+## 2026-12-14: CH7.3a The device P2M and L2P kernels
+- **Done:**
+  - CH7.3 is split into CH7.3a–d: P2M and L2P; P2L and M2P; the dipole terms; the wiring.
+  - Decided at the plan: the expansions stay in the evaluator's host stores, and each device call moves its region. No
+    exchange is mirrored and no rank count is refused; residency is CH7.1's, an Also on its line.
+  - `tetraleaf_kernels::helmholtz_leaf`: `helmholtz_p2m` and `helmholtz_l2p`, with `HelmholtzLeafKind`,
+    `HelmholtzLeafLevel` and `default_layout`.
+    - In-kernel: Miller's ĵₙ and îₙ, and `orthonormal::leaf`'s recurrence with its derivative columns.
+    - The degree is a run-time scalar within the capacities 32–512.
+    - The complex path (real or complex charges, multipoles of 1 or 2 planes) and Yukawa's.
+    - `LeafLayout::Cube` only, f64 only.
+  - Record `docs/helmholtz/tasks/CH7.3a.md`.
+- **Tests:** `tests/kernels/leaf/helmholtz.rs`:
+  - against the reference within the host batched kernels' contracts (C = 10), p up to 62 and at 120, 245 and 300;
+  - adding into initial values;
+  - vectors, splits, repeats, the stride and the layouts bit for bit;
+  - an L2P entry below `first_box`, the refusals and the panics.
+- **Checks:**
+  - **The M6:** fmt; Clippy with `cpu` and `cpu,metal`; `cuda` checks of `tetraleaf-kernels` and `tetraleaf-exec`; docs; the
+    kernels' CPU-runtime tests.
+  - **locust:** the kernels with `cpu,cuda` and the ignored tests (202); Clippy of `tetraleaf-kernels`, `tetraleaf-exec` and
+    the workspace; docs; `cargo test --workspace` at opt-level 1 (1715 passed); the final tree's leaf tests, one backend
+    per compile log.
+- **Findings:**
+  - Worst ratio to the contract, times C (it allows 10): P2M 1.47; L2P potential 2.82 and gradient 1.65; at the large degrees
+    at most 0.78. The same on the CPU runtime and CUDA.
+  - The potentials with and without gradients agree to the last bit on CUDA. On the AArch64 CPU runtime they differ by
+    at most 1.31 u_T (`fma_may_split`).
+  - First-run compile per variant: CUDA P2M 0.18–0.46 s and L2P 0.20–1.27 s; Grace's CPU runtime 0.06–0.17 s.
+- **Decisions:** none asked. The several-ranks question was decided at the plan (CH7.3's Also).
+- **Deviations:** the large degrees run in CI, not ignored, since they take 0.4 s.
+- **Self-review by a subagent:** one blocking finding fixed (L2P's locals now need a block when there are entries);
+  should-fixes and nits taken (the record).
+- **Laplace:** not touched (a new module of `tetraleaf-kernels`; its Laplace kernels unchanged).
+- **Follow-ups:** CH7.3b, the device P2L and M2P, next in the locust lane; CH7.1's Also on residency.

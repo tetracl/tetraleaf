@@ -17,7 +17,8 @@ output gather) and C6.1 (T7: the fused gather, the reduction by chunk and the sh
 GEMM of the grouped translations) and C6.4 (T8d: dipole sources in P2P, P2M and P2L);
 Helmholtz CH7.5a (docs/helmholtz/tasks/CH7.5a.md: the plane-wave kernels, which CH7.5b
 runs in `tetraleaf-exec` and CH7.5c measures); Helmholtz CH7.2b1 and CH7.2b2 (the Helmholtz and
-Yukawa P2P, `helmholtz_p2p`, for charges and dipoles).
+Yukawa P2P, `helmholtz_p2p`, for charges and dipoles); Helmholtz CH7.3a (the Helmholtz and Yukawa P2M and L2P,
+`helmholtz_leaf`).
 
 ## Rules
 - Read docs/CONVENTIONS.md before changing any formula; never change a convention here.
@@ -98,6 +99,17 @@ Yukawa P2P, `helmholtz_p2p`, for charges and dipoles).
   `tests/kernels/p2p/helmholtz/dipoles.rs` (pair terms, sums, the order against the charge launch then the dipole
   launch per entry, split rows, layouts and Yukawa's columns bit for bit, coincident pairs, refusals). Do not change
   the formulation or the order without a sign-off.
+- The Helmholtz P2M and L2P (Helmholtz CH7.3a, `helmholtz_leaf`; docs/helmholtz/tasks/CH7.3a.md): the box's own frame,
+  the stored form of §3.15 (s and β of the level passed as f64), the complex path (c = 1 or 2 charge columns per vector,
+  multipoles of 1 or 2 planes, locals of 2) and Yukawa's real path, the first (p + 1)² of planes of (q + 1)² (q ≥ p);
+  `tetraleaf_math`'s routines restated in the kernel (Miller's ĵₙ and îₙ, the plain harmonic recurrence and its
+  derivative columns, the 2⁶⁰⁰ directions, τ = 2⁻⁹⁰⁰), the degree a run-time scalar within comptime capacities
+  (`CAPACITIES`, refused above 510). `LeafLayout::Cube` only (P2M: coefficient owners by order, a tile of staged points;
+  L2P: a unit per target), f64 only, the cubes along z the vectors. Tests `tests/kernels/leaf/helmholtz.rs`: against
+  `tetraleaf_ref::helmholtz::leaf` within the host batched kernels' contracts (C = 10), from zero outputs; adding into
+  initial values; vectors, splits, repeats and the stride bit for bit; the potentials with gradients and the layouts
+  bit for bit but under `fma_may_split`; p = 120 and 245 (under a second on the CPU runtime). Do not change the
+  arithmetic or the order without a sign-off.
 - Several charge vectors (Phase 6 T5; `SourceInputs::vectors`, `TargetInputs::vectors`,
   `P2pInputs::vectors`, `movement::gather_output`'s `(gradients, vectors)`; CONVENTIONS
   §3.13, "Several charge vectors"): one launch per level call as before, the grid of one

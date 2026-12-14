@@ -1805,3 +1805,4 @@ fn degree_20_sweep_on_the_cpu_runtime() {
 const _: fn(&mut Device) = degree_20_sweep;
 
 mod dipoles;
+mod helmholtz;
