@@ -47,6 +47,12 @@
 //!   it still applies to a key map that types other keys `Global`
 //!   ([`Plan::from_key_types`]). Every row that stays is the row it would be without P2,
 //!   so every value of a needed box is the same, bit for bit.
+//! - **The assigned `Global` locals** (Helmholtz CH8.6a; [`PlanRules::global_locals`], the
+//!   [`global`] module): optional, applied by the collective builds. Each
+//!   shared ancestor of level ≥ 2 keeps its V, X and L2L rows on one of its sharers, its
+//!   assignee ([`Plan::global_assignee`]), and has them empty on the others, as under P2;
+//!   the evaluator copies its local from the assignee
+//!   ([`LocalExchange`](super::exchange::LocalExchange)). Every other row is unchanged.
 //! - **Global M2M rows on the owner only.** A `Global` box has its eight children in its
 //!   M2M row of the global pass on its [owner](#owners) and an empty row elsewhere. Its
 //!   other sharers read its multipole, where a row names it, from the owner
@@ -103,6 +109,8 @@ use tetraleaf_octree::{
 };
 
 use super::empty::{EmptyBoxes, Occupancies};
+use super::exchange::gather_all;
+use super::global::{self, Assignment, FIRST_ASSIGNED_LEVEL, GlobalBox, GlobalLocals, Offer};
 use super::index::BoxIndex;
 use super::lists::{
     CsrBuilder, GroupedBuilder, LevelLists, NOCTANTS, NOFFSETS, Overflow, offset, offset_index,
@@ -130,6 +138,11 @@ pub struct Plan {
     empty_boxes: EmptyBoxes,
     /// `[level]`: the boxes whose locals a view writes or reads ([`Plan::local_window`]).
     local_windows: Vec<Range<usize>>,
+    /// Whether the plan was built with [`PlanRules::global_locals`].
+    assigns_globals: bool,
+    /// `[level]`: (box index, assignee) of every shared ancestor of level ≥ 2 under
+    /// [`PlanRules::global_locals`], ascending; empty without it.
+    global_assignees: Vec<Vec<(u32, u32)>>,
 }
 
 /// The optional rules a plan applies while it builds its rows
@@ -143,6 +156,14 @@ pub struct PlanRules<'a> {
     /// every box a V, W or M2M row names; [`LeafCounts::exchange_with_boxes`] gives those
     /// of every held box.
     pub empty_boxes: Option<&'a LeafCounts>,
+    /// The assigned `Global` locals (Helmholtz CH8.6a; the [`global`]
+    /// module): each shared ancestor of level ≥ 2 keeps its L2L, V and X rows on one of its
+    /// sharers only. Applied by the collective builds ([`Plan::with_rules`],
+    /// [`Plan::with_rules_on`]), which then add an all-gather and a second build; every rank
+    /// passes it, or none. The local builds ([`Plan::from_key_types_with_rules`]) ignore it.
+    /// With the empty-box rule, [`Plan::empty_boxes`] then counts the entries left out of the
+    /// rows this rank keeps only: a box left to another rank is counted there.
+    pub global_locals: Option<&'a GlobalLocals<'a>>,
 }
 
 /// The reasons a [`Plan`] cannot be built.
@@ -207,6 +228,14 @@ pub enum PlanError {
     /// The box index given to [`Plan::with_rules_on`] is not the index of the octree's
     /// held keys: built from another octree, or with another level count.
     IndexMismatch,
+    /// Under [`PlanRules::global_locals`], the ranks that share a `Global` box gave it
+    /// different weights ([`global`]).
+    GlobalWeights {
+        /// The box.
+        key: MortonKey,
+    },
+    /// Under [`PlanRules::global_locals`], the gathered offers outgrow MPI's counts.
+    GlobalGather,
     /// Construction failed on another rank.
     OtherRank,
 }
@@ -252,6 +281,15 @@ impl fmt::Display for PlanError {
             }
             Self::IndexMismatch => {
                 write!(f, "the box index is not the index of the octree's keys")
+            }
+            Self::GlobalWeights { key } => {
+                write!(
+                    f,
+                    "the sharers of the `Global` box {key} weigh it differently"
+                )
+            }
+            Self::GlobalGather => {
+                write!(f, "the `Global` boxes' offers outgrow MPI's counts")
             }
             Self::OtherRank => write!(f, "building the plan failed on another rank"),
         }
@@ -309,12 +347,15 @@ impl Plan {
     /// ([`empty`](crate::empty)), each optional.
     ///
     /// # Collective operation
-    /// Those of [`new`](Self::new): the rules are applied locally.
+    /// Those of [`new`](Self::new): the near and empty-box rules are applied locally. With
+    /// [`PlanRules::global_locals`] also an all-gather and an all-gather-v (the offers) and
+    /// one more all-reduce (the second build's validity), on every rank.
     ///
     /// # Errors
     /// Those of [`new`](Self::new), and [`PlanError::MissingCount`] where a rule's counts
     /// lack a count it reads: on the rank that found it, [`PlanError::OtherRank`] on the
-    /// others.
+    /// others; with [`PlanRules::global_locals`] also [`PlanError::GlobalWeights`] and
+    /// [`PlanError::GlobalGather`], on every rank.
     pub fn with_rules<C: CommunicatorCollectives>(
         octree: &Octree<'_, C>,
         rules: &PlanRules<'_>,
@@ -331,7 +372,14 @@ impl Plan {
         } else {
             Err(PlanError::MissingGhostChildren)
         };
-        agree(octree, local)
+        let plan = agree(octree, local)?;
+        match rules.global_locals {
+            None => Ok(plan),
+            Some(rule) => plan.with_assignment(octree, rule, |assignment| {
+                let index = index_from_keys(octree.all_keys(), nlevels)?;
+                Self::build(index, octree.all_keys(), map, rules, Some(assignment))
+            }),
+        }
     }
 
     /// Build the plan of `octree` as [`with_rules`](Self::with_rules) does, on `index`, the
@@ -341,7 +389,7 @@ impl Plan {
     /// once. The plan is [`with_rules`](Self::with_rules)' bit for bit.
     ///
     /// # Collective operation
-    /// Those of [`new`](Self::new): the rules are applied locally.
+    /// Those of [`with_rules`](Self::with_rules).
     ///
     /// # Errors
     /// Those of [`with_rules`](Self::with_rules), and [`PlanError::IndexMismatch`] if
@@ -360,6 +408,7 @@ impl Plan {
             &octree.coarse_tree_leafs()[..],
             "the partition map names this rank's coarse blocks"
         );
+        let rebuild = rules.global_locals.map(|_| index.clone());
         let local = if !octree.options().ghost_children() {
             Err(PlanError::MissingGhostChildren)
         } else if !index.is_index_of(octree.all_keys(), nlevels) {
@@ -367,7 +416,13 @@ impl Plan {
         } else {
             Self::from_index_with_rules(index, octree.all_keys(), map, rules)
         };
-        agree(octree, local)
+        let plan = agree(octree, local)?;
+        match (rules.global_locals, rebuild) {
+            (Some(rule), Some(index)) => plan.with_assignment(octree, rule, |assignment| {
+                Self::build(index, octree.all_keys(), map, rules, Some(assignment))
+            }),
+            _ => Ok(plan),
+        }
     }
 
     /// Build the plan from a key classification and a partition map; local, for tests on
@@ -437,26 +492,31 @@ impl Plan {
     /// `index`, the index of `all_keys` ([`index_from_keys`]) before its ghost leaves are
     /// numbered; local.
     pub(crate) fn from_index_with_rules(
+        index: BoxIndex,
+        all_keys: &HashMap<MortonKey, KeyType>,
+        map: &PartitionMap,
+        rules: &PlanRules<'_>,
+    ) -> Result<Self, PlanError> {
+        Self::build(index, all_keys, map, rules, None)
+    }
+
+    /// The plan of [`from_index_with_rules`](Self::from_index_with_rules) under
+    /// `assignment` ([`global`]): the shared ancestors it leaves to other
+    /// ranks get empty V, X and L2L rows, as the pruned ones of P2; local.
+    pub(crate) fn build(
         mut index: BoxIndex,
         all_keys: &HashMap<MortonKey, KeyType>,
         map: &PartitionMap,
         rules: &PlanRules<'_>,
+        assignment: Option<&Assignment>,
     ) -> Result<Self, PlanError> {
         let nlevels = index.nlevels();
         let rank = map.rank();
         let coarse_blocks = map.blocks()[map.rank_blocks(rank)].to_vec();
         // P2: the `Global` boxes whose locals this rank needs, the ancestors of its own
         // coarse blocks (its shared ancestors), ascending.
-        let mut needed_globals = Vec::new();
-        for &block in &coarse_blocks {
-            let mut key = block;
-            while let Some(parent) = morton::parent(key) {
-                needed_globals.push(parent);
-                key = parent;
-            }
-        }
-        needed_globals.sort_unstable();
-        needed_globals.dedup();
+        let needed_globals = shared_ancestors(&coarse_blocks);
+        let left = assignment.map_or(&[][..], |a| &a.left[..]);
 
         validate_tree(&index, all_keys, &needed_globals)?;
         for &key in &coarse_blocks {
@@ -486,7 +546,7 @@ impl Plan {
             partial.push(first_pass(
                 &index,
                 all_keys,
-                &needed_globals,
+                (&needed_globals, left),
                 &|i| owned(level, i),
                 level,
                 &mut ghost_leaves,
@@ -515,6 +575,15 @@ impl Plan {
             .unwrap_or(0)
             .min(nlevels.saturating_sub(1));
         let local_windows = local_windows(&levels);
+        let mut global_assignees = vec![Vec::new(); nlevels];
+        if let Some(assignment) = assignment {
+            for &(key, assignee) in &assignment.assignees {
+                let (level, i) = index
+                    .find(key)
+                    .expect("every assigned box is a held shared ancestor");
+                global_assignees[level].push((i, assignee));
+            }
+        }
         Ok(Self {
             local_windows,
             index,
@@ -525,7 +594,68 @@ impl Plan {
             deepest_block_level,
             near_pairs,
             empty_boxes,
+            assigns_globals: assignment.is_some(),
+            global_assignees,
         })
+    }
+
+    /// Assign this plan's shared ancestors of level ≥ 2 under `rule` and rebuild the plan
+    /// with `rebuild` ([`global`]); collective on `octree`'s communicator: an
+    /// all-gather and an all-gather-v of the offers, then the second build's agreement.
+    fn with_assignment<C: CommunicatorCollectives>(
+        self,
+        octree: &Octree<'_, C>,
+        rule: &GlobalLocals<'_>,
+        rebuild: impl FnOnce(&Assignment) -> Result<Self, PlanError>,
+    ) -> Result<Self, PlanError> {
+        let offers = self.offers(rule);
+        let gathered: Vec<u64> = gather_all(octree.comm(), offers.as_flattened())
+            .map_err(|_| PlanError::GlobalGather)?;
+        let local = global::assign(gathered.as_chunks::<3>().0, self.rank).and_then(|assignment| {
+            if assignment.left.is_empty() {
+                // Nothing left to another rank: the rows stay; only the assignees are new.
+                let mut plan = self;
+                plan.assigns_globals = true;
+                for &(key, assignee) in &assignment.assignees {
+                    let (level, i) = plan.index.find(key).expect("an offered box is held");
+                    plan.global_assignees[level].push((i, assignee));
+                }
+                Ok(plan)
+            } else {
+                rebuild(&assignment)
+            }
+        });
+        agree(octree, local)
+    }
+
+    /// This rank's offers ([`global`]): every shared ancestor of level ≥ 2
+    /// with its weight under `rule`, from its rows.
+    fn offers(&self, rule: &GlobalLocals<'_>) -> Vec<Offer> {
+        let mut offers = Vec::new();
+        let needed = shared_ancestors(&self.coarse_blocks);
+        for level in FIRST_ASSIGNED_LEVEL..self.nlevels() {
+            let lists = &self.levels[level];
+            for (i, (&key, &kind)) in self
+                .index
+                .keys(level)
+                .iter()
+                .zip(self.index.kinds(level))
+                .enumerate()
+            {
+                if kind != KeyType::Global || needed.binary_search(&key).is_err() {
+                    continue;
+                }
+                let weight = rule.weight(GlobalBox {
+                    level,
+                    key,
+                    v_entries: lists.v().row(i).0.len(),
+                    x_entries: lists.x().row(i).len(),
+                    l2l: !lists.l2l().row(i).0.is_empty(),
+                });
+                offers.push([key, weight, self.rank as u64]);
+            }
+        }
+        offers
     }
 
     /// Return the box index.
@@ -634,6 +764,43 @@ impl Plan {
         1..self.deepest_block_level + 1
     }
 
+    /// Whether the plan was built with [`PlanRules::global_locals`] (Helmholtz CH8.6a; the
+    /// [`global`] module), the same on every rank.
+    pub fn assigns_global_locals(&self) -> bool {
+        self.assigns_globals
+    }
+
+    /// Return the rank that forms the local of box `i` of `level` under
+    /// [`PlanRules::global_locals`], for a shared ancestor of level ≥ 2; `None` for any other
+    /// box and without the rule (then every sharer forms it).
+    pub fn global_assignee(&self, level: usize, i: usize) -> Option<usize> {
+        let assignees = &self.global_assignees[level];
+        assignees
+            .binary_search_by_key(&(i as u32), |&(j, _)| j)
+            .ok()
+            .map(|t| assignees[t].1 as usize)
+    }
+
+    /// Return the (box index, assignee) of every shared ancestor of `level` under
+    /// [`PlanRules::global_locals`], ascending in the box index; empty without the rule and on
+    /// levels 0 and 1.
+    pub fn global_assignees(&self, level: usize) -> &[(u32, u32)] {
+        &self.global_assignees[level]
+    }
+
+    /// Return the levels whose assigned `Global` locals the evaluator copies to the other
+    /// ranks after the level's downward calls
+    /// ([`LocalExchange`](super::exchange::LocalExchange)): `2..deepest_block_level()` under
+    /// [`PlanRules::global_locals`] (a `Global` box lies above every block, and its children
+    /// read its local), empty without it; the same on every rank.
+    pub fn global_local_levels(&self) -> Range<usize> {
+        if self.assigns_globals {
+            FIRST_ASSIGNED_LEVEL..self.deepest_block_level.max(FIRST_ASSIGNED_LEVEL)
+        } else {
+            0..0
+        }
+    }
+
     /// The owner of the top-tree key `i` of `level`, if it is one.
     fn top_owner(&self, level: usize, i: usize) -> Option<usize> {
         let top = &self.top[level];
@@ -713,6 +880,22 @@ fn top_owners(index: &BoxIndex, map: &PartitionMap) -> Vec<Vec<(u32, u32)>> {
                 .collect()
         })
         .collect()
+}
+
+/// The ancestors of `coarse_blocks`, ascending, each once: the shared ancestors, the
+/// `Global` boxes whose locals a rank with these blocks needs (P2).
+fn shared_ancestors(coarse_blocks: &[MortonKey]) -> Vec<MortonKey> {
+    let mut ancestors = Vec::new();
+    for &block in coarse_blocks {
+        let mut key = block;
+        while let Some(parent) = morton::parent(key) {
+            ancestors.push(parent);
+            key = parent;
+        }
+    }
+    ancestors.sort_unstable();
+    ancestors.dedup();
+    ancestors
 }
 
 /// Whether `key`, of kind `kind`, is a `Global` box whose local this rank does not need
@@ -798,12 +981,13 @@ struct PartialLevel {
 ///
 /// A `Global` box that is not in `needed_globals` (ascending) gets empty V, X and L2L
 /// rows (P2). Its lists are not resolved: since Phase 5S T4 the plan does not hold its
-/// neighbourhood. A `Global` box has its M2M row of the global pass only if `owned`
+/// neighbourhood. So does a `Global` box in `left` (ascending), whose local another rank
+/// forms ([`global`]). A `Global` box has its M2M row of the global pass only if `owned`
 /// (by its box index) says this rank owns it ([Owners](self#owners)).
 fn first_pass(
     index: &BoxIndex,
     all_keys: &HashMap<MortonKey, KeyType>,
-    needed_globals: &[MortonKey],
+    (needed_globals, left): (&[MortonKey], &[MortonKey]),
     owned: &dyn Fn(usize) -> bool,
     level: usize,
     ghost_leaves: &mut Vec<(usize, u32)>,
@@ -842,8 +1026,11 @@ fn first_pass(
         }
 
         // P2 (distributed-fmm §3.6): this rank's locals descend only from the `Global`
-        // boxes above its own coarse blocks, so the others get no downward rows.
-        if is_pruned(key, kind, needed_globals) {
+        // boxes above its own coarse blocks, so the others get no downward rows; nor do
+        // those whose locals another rank forms (Helmholtz CH8.6a).
+        if is_pruned(key, kind, needed_globals)
+            || (kind == KeyType::Global && left.binary_search(&key).is_ok())
+        {
             let first = index
                 .first_child(level, i)
                 .ok_or(PlanError::MissingChild { key })?;

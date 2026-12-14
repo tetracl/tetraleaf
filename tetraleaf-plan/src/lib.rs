@@ -62,7 +62,9 @@
 //! 5. **Downward pass.** Level by level from level 1: `l2l` from the parents, `m2l` over
 //!    the V-list and `p2l` over the X-list. Every rank computes the locals of its
 //!    `Global` boxes itself, from identical inputs in identical order, so no
-//!    communication is needed (P2, [`plan`]).
+//!    communication is needed (P2, [`plan`]); under the assigned `Global` locals (Helmholtz
+//!    CH8.6a, [`global`]) one sharer forms each shared ancestor of level ≥ 2 and copies it,
+//!    level by level, to the ranks whose children read it.
 //! 6. **Leaf evaluation.** Level by level: `l2p`, `m2p` over the W-list, and `p2p` over
 //!    the near list (the U-list and the leaf itself) of the local leaves.
 //!
@@ -115,6 +117,7 @@
 pub mod empty;
 pub mod evaluator;
 pub mod exchange;
+pub mod global;
 pub mod index;
 pub mod interaction_manager;
 pub mod lists;

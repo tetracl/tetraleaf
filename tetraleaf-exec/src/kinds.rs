@@ -154,7 +154,9 @@ impl ClockedEvent {
             HostData::ReceivedTop { .. } => Self::ReceivedTop,
             HostData::SendSources { .. }
             | HostData::ReceivedSources { .. }
-            | HostData::ReceivedMultipoles { .. } => Self::Other,
+            | HostData::ReceivedMultipoles { .. }
+            | HostData::SendGlobalLocals { .. }
+            | HostData::ReceivedGlobalLocals { .. } => Self::Other,
         }
     }
 }
