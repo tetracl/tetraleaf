@@ -300,8 +300,10 @@ module docs `helmholtz::operator` unless named):
   `tests/helmholtz/pruning.rs`, `check_pruning` (`helmholtz_common/checks.rs`: Yukawa's and complex k's),
   `check_complex_pruning_default`.
 - Dipoles (CH9.0b1; `HelmholtzFmmBuilder::sources`, `HelmholtzFmm::evaluate_sources`, the reference's dipole
-  operators in P2M, P2L and P2P after the charges'): `helmholtz::fmm`, `densities`, `operator`, "Dipoles";
-  `tests/helmholtz/densities.rs`' `dipole_*`, `helmholtz_common/dipoles.rs` (run by `helmholtz_fmm.rs`).
+  operators in P2M, P2L and P2P after the charges'; P2P on `tetraleaf-simd`'s dipole kernels under every `P2pChoice`
+  but `Reference` since CH9.0c2a): `helmholtz::fmm`, `densities`, `operator`, "Dipoles";
+  `tests/helmholtz/densities.rs`' `dipole_*`, `helmholtz_common/dipoles.rs` (run by `helmholtz_fmm.rs`;
+  `check_dipole_kernels`).
 - The device path's skeleton (CH7.2a; `HelmholtzFmmBuilder::backend`, `helmholtz::device`, `HelmholtzFmm::device_counters`,
   `placement`): `helmholtz::device`; `tests/helmholtz_device.rs` (its own MPI executable). P2P on the device (CH7.2c;
   `HelmholtzFmmBuilder::host_fallback`): `check_device_p2p`, `check_device_dipoles`.

@@ -59,13 +59,15 @@
 //! | --- | --- |
 //! | P2M | [`Densities::p2m_dipoles`] in the leaf's own frame, d̂ (`leaf::p2m_dipoles`, Yukawa's `p2m_dipoles_yukawa` per real column) |
 //! | P2L | `leaf::p2l_dipoles` (Yukawa's `p2l_dipoles_yukawa` per column) at (ĉ(t\|s), r̂(t\|s)), the moments times r̂(t\|s) as the charges |
-//! | P2P | `p2p::p2p_dipoles` per target (Yukawa's `p2p_dipoles_yukawa` per column), the sources mapped and the moments times r̂(s\|t), d̂ itself for s = t |
+//! | P2P | `tetraleaf_simd::P2pKernel::evaluate_helmholtz_dipoles` over the leaf's targets into the vector's two output planes (Yukawa's `evaluate_yukawa_dipoles` per column), or `p2p::p2p_dipoles` per target (Yukawa's `p2p_dipoles_yukawa`) for [`P2pChoice::Reference`]; the sources mapped and the moments times r̂(s\|t) (the chunk's own for s = t) |
 //!
-//! There is no SIMD dipole kernel: the reference runs under every [`P2pChoice`]. Under
+//! The dipoles' P2P runs the kernels of the [`P2pChoice`]'s ISA since Helmholtz CH9.0c2a, the
+//! reference under [`P2pChoice::Reference`]; the chunk's moments are already in the kernels' order
+//! (Re and Im per component, [`Densities`], "Dipoles"). Under
 //! [`PlaneWaveRaise::M2l`] the dipole terms go through the charges' first-degree buffer. The
 //! translations, M2P and L2P are those of charges (§3.15: the multipole and the local represent
 //! φ̃ by the same forms). The near rules and the cost model price P2P by the charge kernel, which
-//! changes dipoles' time, never their output.
+//! changes dipoles' time, never their output (CH9.0c2b gives dipoles their own prices).
 //!
 //! # P2P kernel
 //!
