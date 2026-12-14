@@ -741,8 +741,9 @@ impl HelmholtzFmmBuilder {
     /// leaf width [`DEFAULT_C_LEAF`],
     /// the P2P kernel of [`P2pChoice::Auto`], the empty-box rule and the V, W and X pairs
     /// near pairs by the cost model (a V pair on a level of raised waves priced per box,
-    /// [`VRaisedPrice::PerBox`]), and the cut by points without the work-weighted cut
-    /// ([`work_cut`](Self::work_cut), Helmholtz CHA.7e2).
+    /// [`VRaisedPrice::PerBox`]), the cut by points without the work-weighted cut
+    /// ([`work_cut`](Self::work_cut), Helmholtz CHA.7e2), and the shared ancestors' locals each
+    /// formed by one sharer ([`GlobalAssignment::Assigned`], Helmholtz CH8.6b).
     pub fn new(k: Wavenumber, degrees: Degrees) -> Self {
         Self {
             k,
@@ -763,7 +764,7 @@ impl HelmholtzFmmBuilder {
             node_tables: NodeTables::Auto,
             multipole_routing: MultipoleRouting::default(),
             top_bytes: TopBytes::default(),
-            global_assignment: GlobalAssignment::Shared,
+            global_assignment: GlobalAssignment::Assigned,
             work_cut: false,
             cost_model: None,
             m2l_mul_add: None,
@@ -970,11 +971,11 @@ impl HelmholtzFmmBuilder {
     }
 
     /// Where the locals of the shared ancestors are formed on several ranks (Helmholtz CH8.6b):
-    /// by default [`GlobalAssignment::Shared`], on every rank that shares them;
-    /// [`GlobalAssignment::Assigned`] gives each `Global` box of level ≥ 2 to one of its sharers by
-    /// the cost model's weight of its rows ([`cost_model`](Self::cost_model)'s constants, or the
-    /// machine class's, the largest over the ranks), balanced per level, and copies the finished
-    /// local to the sharers that read it. The rule goes on the plan the evaluator runs only, after
+    /// by default [`GlobalAssignment::Assigned`] (since CH8.6b's runs), which gives each `Global` box
+    /// of level ≥ 2 to one of its sharers by the cost model's weight of its rows
+    /// ([`cost_model`](Self::cost_model)'s constants, or the machine class's, the largest over the
+    /// ranks), balanced per level, and copies the finished local to the sharers that read it;
+    /// [`GlobalAssignment::Shared`] forms them on every rank that shares them, as before. The rule goes on the plan the evaluator runs only, after
     /// every choice the build makes from the plan (the M2L per level, the near rules' crossovers,
     /// the buffers), so those are [`Shared`](GlobalAssignment::Shared)'s. The output is the same bit
     /// for bit, and on P ranks the one-rank FMM's ([`HelmholtzFmm::global_locals`] reports the
@@ -1886,17 +1887,21 @@ impl TopBytes {
 /// shared ancestor, above the coarse blocks of several ranks) has its downward rows (L2L, the V
 /// list's M2L, the X list's P2L) on every rank that shares it under [`Shared`](Self::Shared), on
 /// one of them under [`Assigned`](Self::Assigned).
+///
+/// The default is [`Assigned`](Self::Assigned) since CH8.6b's runs (Kathleen, 40 ranks per node: the
+/// evaluation 2–20 % faster at 1, 2 and 4 nodes on W1 at kD = 500 and 1000 and W3 at kD = 500,
+/// AVX-512 and AVX2; tetraleaf-validate/results/helmholtz-ch8-6.md).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum GlobalAssignment {
     /// Every sharer forms the local of every `Global` box above its blocks from identical inputs in
-    /// identical order (the default; the plan before CH8.6).
-    #[default]
+    /// identical order (the plan before CH8.6, the default until CH8.6b).
     Shared,
     /// Each `Global` box of level 2 or finer is formed by one sharer, chosen at the build by the
     /// cost model's weight of its rows, balanced per level (`tetraleaf_plan::global::GlobalLocals`),
     /// and the finished local is copied to the sharers whose L2L rows read it, level by level
     /// (`tetraleaf_plan::exchange::LocalExchange`). Copies only: every output is
-    /// [`Shared`](Self::Shared)'s bit for bit.
+    /// [`Shared`](Self::Shared)'s bit for bit. The default.
+    #[default]
     Assigned,
 }
 

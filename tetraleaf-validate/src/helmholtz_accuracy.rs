@@ -341,7 +341,7 @@ pub struct Case {
     pub routing: Option<MultipoleRouting>,
     /// Where the shared ancestors' locals are formed (`HelmholtzFmmBuilder::global_assignment`;
     /// Helmholtz CH8.6b): [`GlobalAssignment::Shared`] in [`Case::new`] (the plan before CH8.6),
-    /// `None`, the library's, in [`Case::defaults`].
+    /// `None`, the library's ([`GlobalAssignment::Assigned`] since CH8.6b), in [`Case::defaults`].
     pub global_assignment: Option<GlobalAssignment>,
     /// The bytes per node of the diagonal form's scratch (`HelmholtzFmmBuilder::diagonal_budget`;
     /// `None` the library's `DEFAULT_SIGNATURE_NODE_BUDGET`, in both constructors; Helmholtz
