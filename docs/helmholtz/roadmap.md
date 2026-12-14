@@ -1394,7 +1394,8 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   1000, W3; AVX-512, AVX2), −2.2 to −12.5 % at 1 and 2 nodes, strong efficiency 1→4 0.564 → 0.668, 0.579 → 0.631, 0.683
   → 0.737, the busiest rank's `Global` rows −27 to −40 %, every checksum the same. Report
   `tetraleaf-validate/results/helmholtz-ch8-6.md`; record `docs/helmholtz/tasks/CH8.6.md`; proposal §6.6 amended.
-  *Sign-off:* the reading at CH8.6's plan, 2026-12-13, "As in the plan (Recommended)".
+  *Sign-off:* the reading at CH8.6's plan, 2026-12-13, "As in the plan (Recommended)"; the PR's question 1 (the cost
+  model's constants under `Assigned`), 2026-12-14: "Keep constants (Recommended)".
 - [ ] **CH8.6c The assigned `Global` locals in the overlapped far field.** Added at CH8.6's plan (question 4, the user,
   2026-12-13: "ok. as recommended by you"), off the priority list and not in H8.G's *Needs*. CH8.6a refuses
   `evaluate_overlapped` under the rule (no caller: the Helmholtz FMM has no overlapped path, Laplace never sets it).

@@ -8323,7 +8323,8 @@ request, using this template:
   ±2 %; strong efficiency 1→4 0.564 → 0.668 (W1 kD 500), 0.579 → 0.631 (kD 1000), 0.683 → 0.737 (W3); the busiest rank's
   `Global` rows −27 to −40 %, still 36–57 % of its modelled compute (level 2's heavy boxes); the rule's plan 0.04–0.29 s
   of the build; every checksum the same, AVX-512 CH8.1d's, AVX2 CH8.2's.
-- Decisions: the reading signed off at CH8.6's plan (2026-12-13, "As in the plan (Recommended)") adopted `Assigned`.
+- Decisions: the reading signed off at CH8.6's plan (2026-12-13, "As in the plan (Recommended)") adopted `Assigned`;
+  the PR's question 1, 2026-12-14: "Keep constants (Recommended)" (the cost model unchanged under `Assigned`).
 - Laplace: not touched (no file of its paths; `tetraleaf-plan` unchanged since CH8.6a).
-- Follow-ups: question 1 (the cost model's per-rank deviation under `Assigned`); CH7.3's Also now applies (the device
+- Follow-ups: CH7.3's Also now applies (the device
   mirrors the copies); next the gate run for HR, H0 and H8.

@@ -138,7 +138,8 @@ rank's modelled rows of the boxes no block holds, "replan s" the build's part th
 over the measured compute summed over the ranks is 0.92–1.07 under `Assigned` and 0.93–1.01 under `Shared`; the largest
 per-rank deviation at 40 × 1 is 0.04–0.16 at 1 and 2 nodes under both, and at 4 nodes 0.21–0.31 under `Assigned` against
 0.18–0.29 under `Shared` (AVX2: 0.18–0.20 against 0.13–0.18). The constants still price the rows; the assignment balances
-by them, so a rank's deviation is the balance it misses (question 1 of the PR).
+by them, so a rank's deviation is the balance it misses (question 1 of the PR, signed off 2026-12-14: "Keep constants
+(Recommended)").
 
 ## 4. The `Global` rows
 

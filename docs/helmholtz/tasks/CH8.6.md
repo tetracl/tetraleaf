@@ -368,6 +368,7 @@ On the M6 at opt-level 1 (other lanes running), at 1, 2, 4 ranks: `helmholtz_fmm
 one-rank, the refusal).
 
 ## Open questions (CH8.6b)
+None open. Signed off 2026-12-14 (the user, in the session): question 1, "Keep constants (Recommended)".
 1. The cost model under the new default: its constants (CHA.7d3) still price the rows in aggregate (0.92–1.07), but at 4
    × 40 the largest per-rank deviation grows on W1 (0.26–0.31 under `Assigned`, 0.18–0.29 under `Shared`; AVX2 0.18–0.20
    against 0.13–0.18). Keep the constants (Recommended: only the assignment's balance reads them, never a bit; the gain
