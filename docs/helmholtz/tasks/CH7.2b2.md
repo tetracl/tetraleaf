@@ -148,6 +148,42 @@ locust: the CUDA tests (correctness). No timed run.
 - Risk: the test budget on the CPU runtime (f64 sin, cos and exp; four new comptime families); the pair test
   takes about 2 × 10⁵ terms per layout, as CH7.2b1's.
 
+## Results
+
+The pair terms (221,328 per layout and gradient setting: real and complex moments on the complex path and Yukawa's
+real moments; every term with Re(k̂) r ≤ 2¹⁰ and Im(k̂) r ≤ 512), largest errors in u_T, potential / gradient:
+
+| backend (machine) | layouts | \|k̂\| r < 1 | per unit \|k̂\| r, \|k̂\| r ≥ 1 | worst over its bound |
+| --- | --- | --- | --- | --- |
+| CPU runtime (M6; Grace the same) | cube 8, plane 4 × 1 | 7.91 / 32.42 | 4.99 / 8.35 | 0.247 / 0.194 |
+| CUDA (locust's H100) | cube 64, cube 32, plane 2 × 32 | 7.91 / 32.42 | 5.01 / 8.35 | 0.247 / 0.194 |
+
+against the contract's 32 / 176 and 12 / 12: **within the contract on both backends** over the whole domain (the
+reading stated before the runs). The sums (9 paths, dipoles alone and with charges; worst error relative to the
+magnitude sum, the maximum over every target and part, including those the reference's own error allows):
+
+| backend | φ̂ | ĝ, the terms' bounds (asserted, ≤ 10⁻¹⁴) | ĝ, the plan's first reading |
+| --- | --- | --- | --- |
+| CPU runtime (M6, Grace) | 2.3·10⁻¹⁵ | 5.3·10⁻¹⁵ | 2.0·10⁻¹⁴ |
+| CUDA | 3.7·10⁻¹⁵ | 4.3·10⁻¹⁵ | 1.4·10⁻¹⁴ |
+
+(Deviations, below.) The identities: on CUDA every one bit for bit (the per-entry order of charges then moments, the
+split rows, repeated launches, every layout against the first, Yukawa's columns); on the M6's CPU runtime every one
+bit for bit; on Grace's CPU runtime the repeated launches, the split rows, the per-entry order and the columns bit for
+bit, the plane layout against the cube layout within 3.5 u_T of the largest value (up to 857 of 960 values differing,
+the documented AArch64 fma split; Deviations). The x86 CPU runtime (CI's `run-tests-kernels`, where `fma_may_split` is
+false) holds every identity bit for bit or fails. Coincident pairs and empty calls left the output's bits unchanged,
+and every refusal fired with its message on both backends; the 9-array shared-memory refusal is reachable on neither
+(the CPU runtime: 12 units per cube, 96 KiB; CUDA: 1024 units, 227 KiB).
+
+## Runs
+
+- The M6: `cargo test -p tetraleaf-kernels --features cpu --release` 98 passed, 3 ignored, 55 s (the six dipole tests
+  9–21 s together with the other tests of the filter running in parallel; none near the 30 s limit); without features
+  86 passed.
+- locust: `cargo test -p tetraleaf-kernels --release --features cpu,cuda -- --include-ignored` 190 passed on 570c2a1e
+  (523 s, the CUDA and the ignored CPU tests); Clippy `cpu,cuda`. On 570ca447 (the self-review's fixes): see the PR.
+
 ## Deviations
 
 - **The sums' measure for ĝ (changed after the data).** The plan read the sums relative to "the contract's"
