@@ -152,7 +152,7 @@ None. Ran 2026-12-13 (binary built by job 691357 at 07318f4e; outputs in `~/proj
   memory on W2 at 10⁻³ as at the gate.
 - Kathleen 691361 (node-c11a-066, at 1cafb5ca): `check.sbatch root strict` (`/verify`'s workspace checks): every step
   passed, the root `cargo test` at opt-level 0 in 9,163 s; `cargo test --workspace` passed up to `helmholtz_yukawa` when
-  the four hours ran out (as at CH8.1d).
+  the four hours ran out (as at CH8.1b, 690855; corrected at the HR, H0 and H8 gate, review 2026-12-14, G5).
 - Kathleen 691477 (node-c11a-012, at 7be201f2, the 4 GiB cap): `mpi.sbatch 1 2 4 8`, every launch passed.
 
 ## Deviations

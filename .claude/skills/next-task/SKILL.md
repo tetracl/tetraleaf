@@ -275,6 +275,9 @@ Otherwise go on without asking.
 - On Kathleen, one setting per launch for any time a decision rests on: the same setting runs
   1.09–1.20× slower the second time in a launch there, undiagnosed (CH4.3b2c §6; review
   2026-11-24, B12; CH4.3f diagnoses it). Accuracy and checksums may share a launch.
+- A default read on times runs at least three launches per setting, so that a setting's median is
+  not the mean of two: CH8.2's and CH8.6b's pairs held one 11.8 % outlier and a 10.7 % spread (review
+  2026-12-14, B36).
 - A run that claims "the defaults" runs the library's every setting: `helmholtz_fmm3d --settings
   defaults` (`H_SETTINGS=defaults`), or `helmholtz_boxes --m2l defaults` with every setting the
   harness keeps its own named (`--pruning default`: its pruning is off unless told), or the report
@@ -315,6 +318,9 @@ On the branch:
   two or three lines: the result, the report or record, the sign-offs in the user's words.
   The plan's detail lives in the record, the history in the progress entry; a ticked line
   is not a log (the H6 gate condensed H3's and H6's);
+- when the task is the last open sub-task of a parent line (CH8.1 with CH8.1a–d), tick the parent
+  too, with one line naming its sub-tasks: CH8.1 stayed open two days after its text said it was done
+  (review 2026-12-14, G4);
 - rewrite the roadmap's status line to the current state, one short paragraph: the date,
   the milestones closed, the task just done, what comes next. Rewrite it, do not append (under "Lanes", the Kathleen lane only);
 - give every follow-up that a sign-off or the work creates ("a follow-up before H4", "left

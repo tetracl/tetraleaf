@@ -47,3 +47,5 @@ correction proposed.
 ## 4. Question
 
 One, in H8.md §7: close HR as above, with CH4.6b staying off the list (recommended).
+
+**Signed off 2026-12-14** (the user: "Close all three (Recommended)", "Apply C1–C4 (Recommended)", "Accept all (Recommended)", "Keep CH9.1d off (Recommended)"): closed.
