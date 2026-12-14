@@ -180,6 +180,9 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`, reports `results/helmholtz-<i
   (`Oracle::cached`, `Problem::fingerprint`, `oracle_path`; `helmholtz_fmm3d --oracle-cache`), `compare
   --phi-step` and the φ step in its header; `tools/helmholtz/ch9-1-runs.sh`, `ch9-1-matrix.txt`,
   `ch9-1-tables.py`; `check_oracle_cache`.
+- The final comparison's report tools (CH9.1c1; `docs/helmholtz/tasks/CH9.1c1.md`): `compare`'s table "Levels"
+  (ours per level and kind, `Row::kind_seconds`, `m2l_seconds`, `p2p_seconds`); `ch9-1-runs.sh`'s stage `trace`;
+  `tools/helmholtz/ch9-1c-tables.py` (the comparison, the flags above 1.1×, the trace by stage and level).
 
 ## Tests
 - Building this crate, and so `cargo test -p tetraleaf-validate`, needs MPI. One MPI-initialising test
