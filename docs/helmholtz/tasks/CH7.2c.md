@@ -113,11 +113,13 @@ and with `cpu,metal`, `cargo check -p tetraleaf-exec --features cuda`, docs with
 
 ## Machine runs
 
-locust: `helmholtz_device` with `--features cpu,cuda` at 1 and 2 ranks (correctness). The kernels' compile time on
-the first device run, per backend: one run of `helmholtz_device` at one rank with `CUBECL_DEBUG_LOG` set, summarised
-by `tetraleaf-kernels/tools/compile_times.awk` (the Helmholtz P2P variants' first launches, CPU runtime on Grace and
-CUDA on the H100); a compile time, not a timing of the method, on locust only (no timed run on the M6). No other
-timing (CH7.6).
+locust: `helmholtz_device` in release (`RUST_MIN_STACK=8388608`, so that the ε = 10⁻⁶ and kD = 100 cases run) with
+`--features cpu,cuda` at 1, 2 and 4 ranks (correctness). The kernels' compile time on the first device run, per
+backend: two executables, one built with `--features cuda` and one with `--features cpu` (so that each CubeCL log
+holds one backend), each run once at one rank with `CUBECL_DEBUG_LOG` set and summarised by
+`tetraleaf-kernels/tools/compile_times.awk` and by kernel name; a compile time, not a timing of the method, on locust
+only (no timed run on the M6). No other timing (CH7.6). The driver: `/data/ucahtbe/logs/ch7-2c/run.sh` on locust
+(the session's scratchpad holds its copy).
 
 ## Constraints and risks
 
@@ -132,10 +134,61 @@ timing (CH7.6).
 - No default of the host path changes, so no calibration re-opens (the host P2P, its near rules' constants and the
   cost model are unchanged; the device's cost per pair is CH7.6's).
 
+## Runs
+
+Correctness only; the device − host differences and error ratios below are the test's own printout (rank 0).
+
+- **The M6** (CPU runtime, release, `--features cpu`): `helmholtz_device` at 1, 2 and 4 ranks (`mpirun --host
+  localhost:6`), every check passing, 5.2–7.4 s per launch; before and after the self-review's fixes. Clippy without
+  features and with `cpu,metal`, `check --features cuda`, docs `-D warnings` with and without `cpu`.
+- **locust** (GH200: the CPU runtime on Grace, CUDA on the H100; idle at the start, load 0.00, GPU 0 %): the
+  `cuda`-only and `cpu`-only executables once each at one rank (12.6 s and 11.7 s), the `cpu,cuda` executable at 1,
+  2 and 4 ranks (25.0, 22.5, 17.3 s), every check passing on both backends; Clippy of `tetraleaf-exec` with
+  `cpu,cuda` and of the workspace; WORKSPACE.
+
+**The acceptance's numbers** (every case of the plan; relative L2 over every target; the errors per vector against the
+direct sum over every target):
+
+| | CPU runtime (M6, Grace) | CUDA (H100) |
+| --- | --- | --- |
+| device − host, φ (worst case) | 5.6·10⁻¹⁶ | 5.7·10⁻¹⁶ |
+| device − host, ∇φ (worst case) | 4.2·10⁻¹⁶ | 4.2·10⁻¹⁶ |
+| \|e_d / e_h − 1\| (worst case) | 2.0·10⁻¹⁰ (kD = 100) | 1.9·10⁻¹⁰ (kD = 100) |
+
+against the acceptance's 10⁻¹² and 10⁻³. Real k (kD = 1, 20, 100), complex k (kD = 20 + 2i), Yukawa (κD = 1 real,
+κD = 30 complex charges), 1 and 3 vectors, dipoles alone and with charges (real and complex moments), the cube at
+ε = 10⁻⁶ and the defaults at kD = 100; at 2 and 4 ranks every output bit for bit the one-rank device FMM's (also on
+Grace's CPU runtime: the AArch64 fma split did not appear across rank counts, so the plan's fallback rule was not
+needed). The host's errors run from 2.8·10⁻⁸ (kD = 100, ε = 10⁻⁶) to 7.6·10⁻⁵ (ε = 10⁻³ and p = 8).
+
+**The kernels' compile time on the first device run** (CubeCL's log, the first launch of each variant, compilation
+included; the whole test's variants, more than one FMM needs):
+
+| Backend | Variants (charge + dipole kernel) | First launches | Per variant: charge, dipole |
+| --- | --- | --- | --- |
+| CPU runtime (Grace) | 6 + 10 | 0.28 s + 0.57 s | 0.038–0.054 s, 0.043–0.084 s |
+| CUDA (H100) | 6 + 10 | 0.54 s + 1.01 s | 0.067–0.105 s, 0.065–0.144 s |
+
+One FMM launches one variant (charges or dipoles; with both, the dipole kernel alone, which adds each entry's charges
+first): at most 0.084 s (CPU runtime) and 0.144 s (CUDA) of P2P compilation on its first evaluation, besides the
+zeroing kernel's 0.018 s and 0.010 s. The P2P variants do not depend on the degree,
+so the concern of the roadmap's CH7.2 note (a compile per degree, Helmholtz having a degree per level) is not P2P's; it
+returns with the translations (CH7.1, CH7.4).
+
+## Self-review (subagent, 2026-12-14)
+
+Nothing blocking. Taken: the layout checked for the densities' own source kind, not always the dipole tile (a device
+fitting the charge tile alone would have refused a charge-only build); a zero host error requires a zero device error
+in the ratio check; `Views`' offsets documented; the crate map's line. Already so in the runs as executed, the plan's
+text corrected: the locust runs in release (the ε = 10⁻⁶ and kD = 100 cases are release-only) and the compile-time
+logs one backend each. Not taken: a tighter transfer count (the placement check catches a stray fallback); a repeat
+evaluation in the dipole check (the charge check repeats every path's launches, the dipole kernel's determinism is
+CH7.2b2's).
+
 ## Pending runs
 
-(filled in step 6)
+None.
 
 ## Open questions
 
-None at the plan.
+None.

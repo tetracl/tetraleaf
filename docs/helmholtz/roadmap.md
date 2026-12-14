@@ -1074,7 +1074,9 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
 
 - [ ] **CH7.1 Rotation and translation kernels on complex planes.** Real coaxial steps of
   M2M and L2L, the complex (S|R) step of the M2L, the stacked GEMM where Dense applies.
-  *Done when:* device output within the host's error. Also (review 2026-11-12, M9): in
+  *Done when:* device output within the host's error. Also (CH7.2c, 2026-12-14): the kernels' compile time on the first
+  device run stated per backend and degree (CH7.2's note: a compile per degree, Helmholtz a degree per level; P2P's
+  variants have no degree, CH7.2c's record). Also (review 2026-11-12, M9): in
   f32 the stored low-frequency quantities carry 1/(2n + 1)!!, about 10⁻⁴¹ at n = 30, below
   f32's normal range, and the raised degrees are 28 and 32; the degrees f32 supports
   stated and refused beyond; CH2.3b's probe: the RCR tables in f32 (the f64 tables rounded, not
@@ -1088,7 +1090,7 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   `tetraleaf_kernels::plane_wave`, not per-layout pairs. Also (the H5 gate's triage, the user, 2026-12-07: "Accept all (Recommended)"; review 2026-12-06, M30 and
   risk 1): the f32 identity tests do not take the `Far` placement at 2E (up to 2.3 E in f64, CH5.1c1 §3); f32 on
   complex k under the complex-k term, whose ε_l reaches ε/250 at kD = 500 (corrected at the H5 gate's second run, the user, 2026-12-08: "Accept all (Recommended)"; review 2026-12-08, M34 and risk 1: under `DiagonalTolerance::Level` a damped level with ε_l < 10⁻⁴ takes no form in f32, so D3's f32 form on complex k is void beyond Im kD ≈ 1). Also (the plan to H9.G, 2026-12-12, decisions 7 and 11): f64 only, on CUDA and the CPU runtime, on CH7.2's skeleton; a Helmholtz device operator in f32 or on Metal is refused before the build, and the f32 items above (M9's degrees, the f32 RCR tables beyond that refusal, M30, M34) are CH7.7's; §3.15 "Precision and range" goes into CH9.0a's version bump, the one CONVENTIONS change of the plan; correctness against the host here, the kernels' times in CH7.6. *Needs:* CH3.1, D3, CH7.2. *Machines:* locust.
-- [ ] **CH7.2 Device P2P for Helmholtz and Yukawa.** *Done when:* an accuracy contract as the
+- [x] **CH7.2 Device P2P for Helmholtz and Yukawa.** Done with CH7.2a–c (2026-12-14). *Done when:* an accuracy contract as the
   host's; cost per pair against the host and Laplace's device P2P. Also (review 2026-11-19,
   A7; corrected at the H4 gate for c_leaf 4, review 2026-11-24, M17): in f32 the phase bound at
   the default c_leaf = 4 with V pairs as near pairs (Re(k) r ≤ 176, about 1.3·10⁻⁴ per term,
@@ -1128,17 +1130,16 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
 - [x] **CH7.2b2 The device P2P kernels for dipoles.** Record `docs/helmholtz/tasks/CH7.2b2.md`. `helmholtz_p2p` with
   `source_kind` (a dipole kernel of its own, charges then moments per entry): pair terms at most 0.25 of the plan's
   contract ((32 + 12 |k̂| r) / (176 + 12 |k̂| r) u_T) on the CPU runtime and CUDA, sums within 5.3·10⁻¹⁵ (the terms' bounds).
-- [ ] **CH7.2c Helmholtz P2P on the device.** P2P on the device by default in CH7.2a's operator, dipole sources
-  included (the host P2P by `host_fallback`); the near views, leaf coordinates and k̂ per level uploaded at build.
-  *Done when:* the device FMM against the host FMM of the same settings within relative L2 10⁻¹² (φ and ∇φ) and
-  its errors against the direct sum within 0.1 % of the host's (docs/phase4/README.md's measures), on real k,
-  complex k and Yukawa, charges and dipoles, at 1 and 2 ranks, on the CPU runtime (CI) and CUDA; the kernels' compile time on the first
-  device run stated per backend. *Needs:* CH7.2a, CH7.2b. *Machines:* locust.
+- [x] **CH7.2c Helmholtz P2P on the device.** Record `docs/helmholtz/tasks/CH7.2c.md`. P2P on the device by default
+  (`HelmholtzFmmBuilder::host_fallback` the host's), charges and dipoles: against the host FMM within 5.7·10⁻¹⁶ relative
+  L2, errors against the direct sum within 2·10⁻¹⁰ of the host's, P ranks the one-rank device FMM's bits, on the CPU
+  runtime (M6, Grace) and CUDA; first-run P2P compile at most 0.084 s (CPU runtime) and 0.144 s (CUDA) per FMM.
 - [ ] **CH7.3 Device leaf operators.** P2M, L2P, M2P, P2L with radial recursions. *Done
   when:* against the host operators within error; f64, on CH7.2's skeleton (the plan to H9.G, 2026-12-12). Also (CH7.2a's plan, 2026-12-13): the skeleton keeps the multipoles and locals in the evaluator's host stores; P2M and P2L on the device are the first kinds that write them there, so this task mirrors the exchanges of several ranks (Laplace's Phase 5 T8) or refuses a device on several ranks, decided at its plan. Also (CH8.6a, 2026-12-13): under `PlanRules::global_locals` the evaluator copies the assigned `Global` locals between ranks in the host stores, with the events `SendGlobalLocals` and `ReceivedGlobalLocals` (`tests/shadow/` mirrors them); a device that keeps the locals mirrors them too, if CH8.6b makes the rule the Helmholtz default. *Needs:* CH3.1, CH7.2. *Machines:* locust.
 - [ ] **CH7.4 Diagonal M2L and the transforms on the device.** cubek-fft where D10 adopted it,
   else the transform as a GEMM. *Done when:* as CH4.2 on the device; device locals against
-  the host's within error. D10 (signed off 2026-12-12): the transform as a GEMM. Also (CH0.5, report §3, §6):
+  the host's within error. D10 (signed off 2026-12-12): the transform as a GEMM. Also (CH7.2c, 2026-12-14): the
+  kernels' compile time on the first device run stated per backend and degree, as CH7.1's. Also (CH0.5, report §3, §6):
   in f64 cubek-matmul refuses CMMA and its unit strategies run 1.7–13× a plain shared-memory tiled kernel on the
   H100, so the transform's GEMM wants a hand-written kernel; the spike's (`spikes/fft-device`, `gemm_tiled_kernel`)
   ran 11 TFLOP/s at p = 249. *Needs:* CH4.2b, CH7.1, D10 (not CH0.5: the plan to H9.G, decision 6). *Machines:* locust.

@@ -8302,3 +8302,29 @@ request, using this template:
 - Laplace: not touched (a module of the Helmholtz kernels, its tests and the crate rule; `p2p.rs`, `sources.rs` and
   Laplace's kernel tests unchanged and passing).
 - Follow-ups: CH7.2c next (P2P on the device in CH7.2a's operator, dipoles included).
+
+## 2026-12-14: CH7.2c Helmholtz P2P on the device
+- Done: `tetraleaf-exec`: the Helmholtz device operator runs P2P with `tetraleaf_kernels::helmholtz_p2p` by default
+  (one launch per level with targets and near entries; the plan's near views, leaf coordinates and point offsets
+  uploaded at attach, k̂ per level from the tables; Yukawa's real path at κ̂ = Im k̂ or the complex path; charges,
+  dipoles or both; a one-unit cube on the CPU runtime, Laplace's default layout on CUDA, checked at attach);
+  `HelmholtzFmmBuilder::host_fallback` (every kind on the host: the host FMM's bits). No Laplace file changed. Record
+  `docs/helmholtz/tasks/CH7.2c.md`. CH7.2 done (CH7.2a–c).
+- Tests: `tests/helmholtz_device.rs`: CH7.2a's bit-for-bit checks under `host_fallback`; `check_device_p2p` (real k,
+  complex k, Yukawa real and complex charges, 1 and 3 vectors, the cube at ε = 10⁻⁶ and the defaults at kD = 100 in
+  release) and `check_device_dipoles` (dipoles alone and with charges, real and complex moments, each kind of k): the
+  device FMM against the host's within 10⁻¹² relative L2 (φ, ∇φ, every target), errors against the direct sum within
+  0.1 % of the host's (every target, per vector), two evaluations bit for bit, P ranks bit for bit the one-rank device
+  FMM; the placement and transfers with P2P on the device.
+- Checks: the M6: fmt; Clippy of `tetraleaf-exec` without features and `cpu,metal`; `check --features cuda`; docs
+  `-D warnings` with and without `cpu`; `helmholtz_device` (`cpu`, release) at 1, 2 and 4 ranks. locust: the `cuda`-
+  and `cpu`-only executables at one rank (the compile logs), `cpu,cuda` at 1, 2 and 4 ranks, Clippy `cpu,cuda` and of
+  the workspace; WORKSPACE. Self-review by a subagent: nothing blocking; the layout check per source kind, the zero
+  errors, two docs taken; the plan's locust text corrected to the runs as executed (release, one backend per log).
+- Findings: device − host at most 5.6·10⁻¹⁶ (φ) and 4.2·10⁻¹⁶ (∇φ) on the CPU runtime, 5.7·10⁻¹⁶ and 4.2·10⁻¹⁶ on
+  CUDA; the error ratios within 2·10⁻¹⁰ (the worst at kD = 100, ε = 10⁻⁶). First-run compile per P2P variant 0.038–0.084 s
+  (CPU runtime, Grace) and 0.065–0.144 s (CUDA); one variant per FMM (no degree dependence).
+- Decisions: none asked (the plan's reading stated before the runs and met).
+- Laplace: not touched (the Helmholtz device module, the Helmholtz builder, its test executable and docs).
+- Follow-ups: CH7.1 and CH7.4 state their kernels' compile time per degree on the first device run (Also on their
+  lines); CH7.3 next (locust lane); the cost per pair in CH7.6.
