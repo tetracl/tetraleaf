@@ -182,15 +182,25 @@ left to another rank, 0, 2, 10 and 19 locals copied, every value bit for bit one
   of other assignees out), unless no box is left to another rank.
 
 ## Pending runs
-Branch at 487725ce (with `origin/main` 2e03dc1d merged), `main` side 2e03dc1d:
-- Kathleen 691566 (`run.sbatch`, singlenode, slow nodes excluded): D9, `tools/helmholtz/cha-7c-d9.sh`, out
-  `runs/ch8-6a/d9-kathleen`.
-- Kathleen 691567: `check.sbatch root strict` (`/verify`'s workspace checks).
-- Kathleen 691568: `mpi.sbatch 1 2 4 8` (the MPI list at opt-level 1: `mpi_regressions`, `mpi_exec`, `invariance`, the
-  Helmholtz executables).
-- Kathleen 691569: the ignored `multi_rank` (Laplace's C5.1 host gate) at 2, 4 and 8 ranks in release.
-- locust: D9 by `runs/ch8-6a-d9-locust.sh` (both sides built, then gated: 1-minute load below 2.5 and no build process of
-  any user; a load sampler beside the outputs), out `runs/ch8-6a/d9-locust`.
+- Kathleen 691567: `check.sbatch root strict` on the tree at 487725ce (`/verify`'s workspace checks).
+- Kathleen 692052: `mpi.sbatch 1 2 4 8` on the final tree (18efb8f6, `src/tbetcke_h-ch8-6-final`).
+
+Done: D9 on locust and Kathleen (report §2; Kathleen 691566, 691599, 691600); `multi_rank` at 2, 4 and 8 in release on
+the M6 (Kathleen's 691569 was cut by its own timeout at 2 ranks); `mpi_regressions` at 1–8 on the M6.
+
+## Self-review
+By a subagent (the plan, the roadmap lines, §2, the branch): no blocking finding (the collectives on every path, the
+assignment's determinism, the windows, Laplace's unchanged path traced). Should-fix, taken: the panic as a question
+(question 2 above), D9's reading written before the results, copies by level and chained copies counted and asserted
+from 4 ranks, the rule with the empty-box rule (a second pass of `check_global_locals`, the `EmptyBoxes` counts under
+the rule documented). Nits taken: `saturating_add` in the loads, the tautological receive check commented, the shadow
+arms "untested until a caller sets the rule", "of level ≥ 2" in the roadmap, the exact V encoding in `rows_by_key`, the
+unit-test count (72), the plan's file name, a long doc line. Noted: the rule is a precondition (every rank or none),
+documented, not agreed.
+
+## Test times (CH8.6a)
+`mpi_regressions` (debug, the M6) 5.0, 7.9, 11.2, 21.9 s at 1, 2, 4, 8 ranks (CH8.1d's 4.0–5.7, 6.3–9.3, 9.1–13.8 s at
+1, 2, 4): `check_global_locals` runs two passes per scenario.
 
 ## Open questions
 None open. Signed off at the plan, 2026-12-13 (the user, in the session):
@@ -201,3 +211,10 @@ None open. Signed off at the plan, 2026-12-13 (the user, in the session):
    overlapped path and Laplace never sets the rule; `far_field`'s surface in Laplace's crate; the lane's deadline):
    "ok. as recommended by you": refused with an `EvaluatorError`, and an off-list follow-up CH8.6c (the assigned `Global`
    locals in the overlapped far field) recorded in the roadmap.
+
+CH8.6a's questions, signed off 2026-12-14 (the user, in the session):
+1. D9 on Kathleen: "Accept as placement (Recommended)": the rows beyond the spread in the unaligned launch and its repeat
+   (f64 p = 6 Classes, Dense, f32 Rotation slower, f64 Rotation faster) are code placement, within noise with both sides'
+   loops aligned (report §2).
+2. The overlapped refusal: "Panic is fine (Recommended)": the documented panic on every rank before any communication,
+   not an `EvaluatorError` (the self-review's should-fix 1; the deviation above).
