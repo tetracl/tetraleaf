@@ -1147,10 +1147,9 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
 - [x] **CH7.3a The device P2M and L2P kernels.** Record `docs/helmholtz/tasks/CH7.3a.md`. `tetraleaf_kernels::helmholtz_leaf`
   (the three paths, gradients, vectors, the stride, degrees to 510 within comptime capacities, `LeafLayout::Cube`, f64): at most
   0.28 of the host batched kernels' contracts (C = 10) against `tetraleaf_ref::helmholtz::leaf` on the CPU runtime and CUDA.
-- [ ] **CH7.3b The device P2L and M2P kernels.** P2L and M2P for charges on the three paths (ĥ and k̂ by the upward
-  recursion, the frames of the X and W lists from integer coordinates), gradients. *Done when:* against
-  `tetraleaf_ref::helmholtz::leaf::{p2l, m2p}` and their Yukawa forms within a contract stated in its plan, the
-  identities bit for bit, on the CPU runtime and CUDA. *Needs:* CH7.3a. *Machines:* locust.
+- [x] **CH7.3b The device P2L and M2P kernels.** Record `docs/helmholtz/tasks/CH7.3b.md`. `helmholtz_p2l`, `helmholtz_m2p`
+  (exact X and W frames, ĥₙ and k̂ₙ upward, the three paths, gradients, vectors, the stride): at most 0.15 of the plan's
+  contract (C = 10) against `tetraleaf_ref::helmholtz::leaf::{p2l, m2p}` on the CPU runtime and CUDA.
 - [ ] **CH7.3c The device dipole terms of P2M and P2L.** *Done when:* against `tetraleaf_ref::helmholtz::leaf::
   {p2m_dipoles, p2l_dipoles}` and their Yukawa forms within a contract stated in its plan, each entry's charges before
   its moments, on the CPU runtime and CUDA. *Needs:* CH7.3b. *Machines:* locust.
