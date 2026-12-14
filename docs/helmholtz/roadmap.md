@@ -1514,7 +1514,19 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
 - [ ] **CH9.1c The report.** *Done when:* CH9.1's *Done when* on the two machines, from CH9.1b's and CH7.6's tables:
   every case where FMM3D is more than 1.1× faster at matched accuracy traced to its stage and level, with its cause or a
   follow-up task; the rows not run listed, each with a follow-up; the open tasks off the list ranked by the cases they
-  would move. *Needs:* CH9.1b, CH7.6, CH9.0b, H7.G, H8.G.
+  would move. *Needs:* CH9.1b, CH7.6, CH9.0b, H7.G, H8.G. Split on 2026-12-14 into CH9.1c1 and CH9.1c2 (the Mac lane,
+  to have the tools ready before the campaign lands; the user: "yes, start option 1"; record `docs/helmholtz/tasks/CH9.1c1.md`).
+- [ ] **CH9.1c1 The report's tools.** *Done when:* `helmholtz_fmm3d compare` prints our seconds per level and kind
+  (table "Levels"); `tools/helmholtz/ch9-1c-tables.py` makes the comparison at both matches (ours build + one evaluation
+  over FMM3D's faster build's call, the evaluations after which ours is ahead, the memory), flags every case above 1.1×
+  under either match (the rule in the record, fixed before the runs), lists the flagged cases for `ch9-1-runs.sh`'s new
+  stage `trace` (FMM3D's timed builds and ours, one launch each) and makes the trace by stage and level, the accuracy
+  table and the rows not run with their follow-ups, each with a selftest case; an M6 smoke run through every stage and
+  table (correctness only). *Needs:* CH9.1a1. *Machines:* none timed.
+- [ ] **CH9.1c2 The report from the campaign.** CH9.1c's *Done when* on CH9.1c1's tools: the `trace` stage on each
+  machine's flagged cases, each traced case's cause or follow-up task, the rows not run each with its follow-up, the
+  off-list tasks ranked by the cases they would move. *Needs:* CH9.1c1, CH9.1b, CH7.6, CH9.0b, H7.G, H8.G.
+  *Machines:* Kathleen, locust (the trace only).
 - [ ] **CH9.1d The matrix beyond the two-hour budget.** Added at CH9.1a1 (the user on #344, 2026-12-13, given in the Kathleen lane and relayed by it: Q1 "Yes", Q2 "Yes", Q3 "the two-hour budget (Kathleen lane's proposal)"), off the priority list and not
   in H9.G's *Needs*. *Done when:* the rows of `tools/helmholtz/ch9-1-matrix.txt` the two-hour campaign leaves out run
   or each closed with a reason, among them the gates' findings that asked CH9.1 for them: the H4 gate's B11 (both FMM3D

@@ -1,0 +1,102 @@
+# CH9.1c1 The report's tools: the comparison, the flags, the trace by stage and level
+
+Started 2026-12-14 on `tbetcke/h-ch9-1c` (the Mac lane, while CH9.1b and CH7.6 wait for CH8.6b and CH7.2c–7.5e; the
+user, 2026-12-14: "yes, start option 1", to prepare CH9.1c ahead). Roadmap: CH9.1c, split here into CH9.1c1 (this
+task: the tools, no machine runs) and CH9.1c2 (the report from CH9.1b's and CH7.6's tables). Proposal: §10 CH9.1;
+§9.1 (the measures), §2 (constraints).
+
+## Goal
+Everything CH9.1c needs from CH9.1b's and CH7.6's output directories ready and tested before they land: the comparison
+at matched accuracy, the cases where FMM3D is more than 1.1× faster flagged by a rule fixed now, each flagged case's
+time by stage and by level on both codes, the accuracy table and the rows not run.
+
+## Acceptance (CH9.1c's *Done when*, the part that is tooling)
+CH9.1c: "CH9.1's *Done when* on the two machines, from CH9.1b's and CH7.6's tables: every case where FMM3D is more than
+1.1× faster at matched accuracy traced to its stage and level, with its cause or a follow-up task; the rows not run
+listed, each with a follow-up; the open tasks off the list ranked by the cases they would move."
+
+CH9.1c1 is done when:
+- `helmholtz_fmm3d compare` prints our time per level and kind (a table "Levels"), at no cost to the run it reports;
+- `tools/helmholtz/ch9-1c-tables.py` makes from a campaign's directories: the comparison table (ours, FMM3D at both
+  matches and both builds, the ratios, the evaluations after which ours is ahead, the memory), the flags under the
+  rule below, the trace list, the trace tables, the accuracy table (`cross`) and the rows not run with their
+  follow-ups, each with a case in its `selftest`;
+- `ch9-1-runs.sh` has a stage `trace` that runs FMM3D's timed builds and ours on the flagged cases;
+- an M6 smoke run (correctness only, no time read) goes through `tier`, `flagged`, `trace` and every table.
+
+CH9.1c2 is the rest: the report from the campaign's tables, each flagged case's cause or follow-up, the off-list tasks
+ranked.
+
+## How the comparison reads (fixed before the runs: SKILL step 3, rule 8)
+- **Ours** per row, ε and machine: the smallest `build s` + `run s` (one evaluation, the second of the launch's two)
+  over the split's launches a and b (CH4.5's reading). At 1 × 1 the same over the `t1` launches.
+- **FMM3D** per row, ε, build and match: the smaller call of the `time` launches a and b at the matched eps
+  (`time-<id>.md`, `t1-<id>.md` at one thread), its tree apart (`tree s`).
+- **The matches** as CH9.1a1's `eps` stage: closest, and fastest within 5 % (B13), from the grid of GRID_DIR (locust's
+  from Kathleen's). Per match the faster build among those whose match is within a factor 10 of the closer build's
+  (CH4.5's `fastest`: `fastker`'s closest match on small trees can be far off ours).
+- **The flag**: ours ÷ FMM3D's faster build > 1.1 under either match. The table also gives our evaluation alone over
+  FMM3D's call less its tree, and n*, the evaluations after which ours (one build, n evaluations) is ahead of n FMM3D
+  calls: ⌈build ÷ (call − evaluation)⌉, "never" where our evaluation is not below the call.
+- **The trace** of a flagged case (`trace` stage): FMM3D's timed build of the faster build at the matched eps (CH6.2d's
+  patch, `tools/fmm3d/README.md`), REPEAT 1, and ours at the campaign's split with the "Levels" table, one launch each,
+  quiet gate as the campaign's. Stages: FMM3D's six step timers (`t1` P2M, `t2` M2M, `t3` M2L with lists 3 and 4, `t4`
+  L2L, `t5` L2P, `t6` P2P; `hfmm3d.f`'s steps 1–6) and its tree (the call less the steps), beside ours by kind summed
+  over the levels (P2M, M2M, M2L + P2L + M2P, L2L, L2P, P2P) and our build. Levels: matched by k w, the level's box
+  width in wavelengths × 2π (FMM3D's `zkre`; ours Re k × the box's side), each FMM3D level to our level nearest in
+  log k w; per level FMM3D's M2L (CH6.2d's: setup, multipoles to waves and the parents' loop, list 3 and list 4 apart)
+  beside ours (M2L, P2L, M2P). The tables name the stage and the level with the largest excess (ours − FMM3D); the cause
+  is CH9.1c2's, by hand.
+- Seconds are ours the slowest rank's per level and kind (`Row::kind_seconds`, `m2l_seconds`, `p2p_seconds`), FMM3D's
+  wall per step; CH6.2d's caveat holds (FMM3D's per-level M2L splits the parents' loop by thread-seconds).
+- The device rows (CH7.6) are read where its outputs keep this table's format, grouped by the `code` cell (`ours
+  (cuda)` beside `ours (neon)`); CH7.6 fixes its format and this script follows it there if needed.
+
+## Read first
+- `tools/helmholtz/ch9-1-runs.sh`, `ch9-1-tables.py` (matches, matrix), `ch9-1-matrix.txt`, `common.py`.
+- `tools/helmholtz/ch4-5-tables.py` (`compare`, `fastest`), `ch6-2d-tables.py` (FMM3D's levels, matched by κ).
+- `tools/fmm3d/README.md` ("Per level"), `tools/fmm3d/hfmm3d-levels.patch`.
+- `tetraleaf-validate/examples/helmholtz_fmm3d.rs` (`compare`), `src/helmholtz_accuracy.rs` (`Row`).
+- `tetraleaf-validate/results/helmholtz-ch9-1a.md` §6, §7 (the campaign's rows and launch lines).
+
+## Changes
+- `tetraleaf-validate/examples/helmholtz_fmm3d.rs`: a table "Levels" after "Build" (per ε and level: k w, p, V pairs,
+  the M2L that ran, and the seconds of P2M, M2M, M2L, L2L, L2P, P2P, P2L, M2P, each the slowest rank's of the last
+  evaluation). It prints fields `Row` already holds; no public API, no library change.
+- `tools/helmholtz/ch9-1-runs.sh`: stage `trace` (reads `<out>/trace.txt`, `<id> <build> <eps> <ε>`), not in `tier`.
+- `tools/helmholtz/ch9-1c-tables.py` (new; imports `common.py` and `ch9-1-tables.py`): `compare`, `flagged`, `trace`,
+  `accuracy`, `notrun`, `selftest`.
+- `common.py`: what both scripts need, if anything (`fmm3d_steps`: the timed log's last call per token).
+- Docs: `tools/fmm3d/README.md` (a line), `tetraleaf-validate/CLAUDE.md` (a line), roadmap (the split), progress.
+- Conventions: none. Dependencies: none.
+
+## Tests that prove it
+- `ch9-1c-tables.py selftest` (and `common.py selftest`): the ours reading (min over launches), the matches and the
+  faster build within a factor 10, the flag at 1.1 under either rule, n* (ahead at once, after n, never), a timed log's
+  last call per token (a trimmed real log of the dry run: steps and levels), the level matching by k w, the trace's
+  largest excess, the rows not run with CH9.1d and CH9.1a2 follow-ups, the accuracy table's cells.
+- The "Levels" table: on the M6 smoke run, each level's seconds ≥ 0, the per-level sums at most the evaluation's
+  (+1 %), the rows of every level and ε; `compare`'s other tables unchanged (the same rows and checksums as before the
+  change at the same seed).
+- The trace stage: `DRY_RUN=1` lists the launches; an M6 smoke run writes the timed logs and the trace's tables.
+
+## Checks
+`/verify`'s for `tetraleaf-validate` (an example changes): fmt, Clippy of `tetraleaf-validate` all targets (and with
+`rustfft`), docs; `tests/helmholtz_accuracy.rs` at opt-level 1 is not affected (no library change) and is not rerun.
+`shellcheck` of the runs script, both selftests. No library crate changes: no MPI script, no workspace tests.
+
+## Machine runs
+None timed. The M6 smoke (correctness only): `tier` on W1 at kD = 10, then `flagged` with the flag threshold lowered
+(`--threshold 0`, so every case is traced), `trace`, and every table.
+
+## Constraints and risks
+- Constraint 1: no Laplace path changes (an example's output only).
+- If this merges before CH9.1b and CH7.6 launch, their runs carry the "Levels" table and the trace reruns only FMM3D's
+  timed builds; if not, `trace` reruns ours too (it always does: one launch per flagged case and ε, minutes).
+- The flag rule is fixed here; CH9.1c2 reports under it and names any deviation.
+
+## Pending runs
+None.
+
+## Open questions
+None.
