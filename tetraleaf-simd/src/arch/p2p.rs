@@ -330,7 +330,8 @@ impl<T: SimdScalar, S: Simd<T>, const QP: usize, const DAMPED: bool> PairKernel<
 ///   DAMPED: g = Im(k) r;  c_r = fnma(θ, θ, fma(g, g, 3 f));  c_i = θ (3 + (g + g))
 ///   else:   c_r = fnma(θ, θ, 3);  c_i = θ 3                    c′ = c_r − i c_i
 ///   b_r = (s_r c_r + s_i c_i) ρ²;  b_i = (s_r c_i − s_i c_r) ρ²   s c′ ρ² = b_r − i b_i
-///   Dₖ = (f − iθ) dₖ;  H_r = fnma(b_r, wₖ, D_r);  H_i = fma(b_i, wₖ, D_i)   Hₖ = Dₖ − s c′ ρ² wₖ
+///   Dₖ = (f − iθ) dₖ (real d: D_i = fnma(θ, d_r, 0), the complex form at d_i = 0)
+///   H_r = fnma(b_r, wₖ, D_r);  H_i = fma(b_i, wₖ, D_i)           Hₖ = Dₖ − s c′ ρ² wₖ
 ///   gₖ = fma(ρ³, Hₖ e, gₖ)                                     each part
 /// ```
 ///
@@ -352,6 +353,8 @@ pub(crate) struct HelmholtzDipole<V, const DAMPED: bool> {
     one: V,
     /// 3 in every lane.
     three: V,
+    /// 0 in every lane.
+    zero: V,
 }
 
 impl<V: Copy, const DAMPED: bool> HelmholtzDipole<V, DAMPED> {
@@ -365,6 +368,7 @@ impl<V: Copy, const DAMPED: bool> HelmholtzDipole<V, DAMPED> {
             minus_im_k: s.splat(-im_k),
             one: s.splat(T::one()),
             three: s.splat(T::from_f64(3.0)),
+            zero: s.splat(T::zero()),
         }
     }
 }
@@ -451,8 +455,11 @@ impl<T: SimdScalar, S: Simd<T>, const QP: usize, const DAMPED: bool> PairKernel<
                     };
                     (s.fnma(br, w[k], dkr), s.fma(bi, w[k], dki))
                 } else {
+                    // The complex moments' operations at d_i = 0, so that a complex moment
+                    // with Im d = 0 gives these values.
                     let dkr = if DAMPED { s.mul(f, dr[k]) } else { dr[k] };
-                    (s.fnma(br, w[k], dkr), s.fnma(theta, dr[k], s.mul(bi, w[k])))
+                    let dki = s.fnma(theta, dr[k], self.zero);
+                    (s.fnma(br, w[k], dkr), s.fma(bi, w[k], dki))
                 };
                 // Hₖ e.
                 let her = s.fnma(hi, ei, s.mul(hr, er));

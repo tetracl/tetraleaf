@@ -911,11 +911,11 @@ fn dipole_moments<T: SimdScalar, const QP: usize>(p: &P2pProblem<T>) -> Vec<T> {
         .collect();
     let ns = real.len();
     let mut moments = Vec::with_capacity(ns * QP);
-    for j in 0..ns {
-        for k in 0..3 {
-            moments.push(real[j][k]);
+    for (d, other) in real.iter().zip(real.iter().rev()) {
+        for (&dk, &ok) in d.iter().zip(other) {
+            moments.push(dk);
             if QP == 6 {
-                moments.push(T::from_f64(-0.5) * real[ns - 1 - j][k]);
+                moments.push(T::from_f64(-0.5) * ok);
             }
         }
     }
