@@ -98,13 +98,15 @@
 //! takes d r̂(t|s), exact). The kernels take comptime flags for charges and dipoles, the charge
 //! pass's operations unchanged: per entry its charges' tiles, then its moments' tiles, so a call
 //! with both is the charges' launch and then the moments' launch, entry by entry (the host's
-//! order). The moments' pass stages per point the projections d_r, d_θ and d_φ of the moment,
-//! formed once, and per degree Aₙ = (W k̂ d_r) fₙ′, Bₙ = (W d_θ) tₙ and Cₙ = (W d_φ) tₙ (W the
-//! point's e, or 4π ik̂ e), with the diagonal and the phases; the owner of order m runs the column
-//! Q̄ₙᵐ with L2P's derivative columns Uₙᵐ and ∂θ Q̄ₙᵐ (order 0 with order 1's column) and adds
+//! order). The moments' pass projects the moment on ρ̂, θ̂ and φ̂ once per point and stages per
+//! degree Aₙ = (W k̂ d_r) fₙ′ and tₙ, and per point W d_θ and W d_φ (W the point's e, or 4π ik̂ e),
+//! with the diagonal and the phases; the owner of order m forms Bₙ = (W d_θ) tₙ and
+//! Cₙ = (W d_φ) tₙ, runs the column Q̄ₙᵐ with L2P's derivative columns Uₙᵐ and ∂θ Q̄ₙᵐ (order 0 with
+//! order 1's column) and adds
 //! Aₙ Q̄ₙᵐ cos mφ + Bₙ ∂θQ̄ₙᵐ cos mφ − Cₙ m Uₙᵐ sin mφ into (n, m) and
 //! Aₙ Q̄ₙᵐ sin mφ + Bₙ ∂θQ̄ₙᵐ sin mφ + Cₙ m Uₙᵐ cos mφ into (n, −m). A staged point then holds
-//! 9 cap + 1 values, not 5 cap + 1 ([`default_layout_for`] fits the tile). The projections are not
+//! 7 cap + 5 values, not 5 cap + 1 ([`default_layout_for`] fits the tile; 28.7 kB at capacity 512,
+//! within a 32 kB L1 data cache, the CPU runtime's shared memory). The projections are not
 //! the reference's order (its Cartesian gradient per slot, then the dot product); the contract is
 //! docs/helmholtz/tasks/CH7.3c.md's.
 //!
@@ -391,9 +393,10 @@ pub fn default_layout_for(info: &DeviceInfo, p: usize, source_kind: SourceKind) 
 }
 
 /// The shared-memory values per staged point of P2M and P2L at capacity `cap`: the weights, the
-/// diagonal, the phases and cos θ, and with `dipoles` the dipole terms' Bₙ and Cₙ.
+/// diagonal, the phases and cos θ, and with `dipoles` the dipole terms' tₙ (complex) and the
+/// point's W d_θ and W d_φ (complex).
 fn tile_values(cap: usize, dipoles: bool) -> usize {
-    if dipoles { 9 * cap + 1 } else { 5 * cap + 1 }
+    if dipoles { 7 * cap + 5 } else { 5 * cap + 1 }
 }
 
 /// Checks the layout for P2M and P2L (`tile` staged points, `dipoles` their staged size) or L2P
@@ -861,13 +864,13 @@ fn stage_angles<F: Float>(
     ct[slot] = dir[0];
 }
 
-/// Stages one dipole's per-degree weights at `at` (module documentation, "Dipoles"): with the
-/// point's weight W = (`wr`, `wi`), W k̂ = (`wkr`, `wki`), the moment d = (`d0`, `d1`, `d2`),
-/// complex as (re, im) pairs, projected once on ρ̂, θ̂ and φ̂ of `dir`, and the radial values fₙ and
-/// derivatives fₙ′ (`fr`, `fi`, `dfr`, `dfi`):
-/// Aₙ = (W k̂ d_r) fₙ′, Bₙ = (W d_θ) tₙ and Cₙ = (W d_φ) tₙ for n ≤ p, tₙ = fₙ/ρ, or at ρ = 0
-/// `centre` for n = 1 and zero otherwise. On Yukawa's path everything is real (the imaginary
-/// parts are neither read nor written).
+/// Stages one dipole's weights at `at` (per degree) and `slot` (per point) (module documentation,
+/// "Dipoles"): with the point's weight W = (`wr`, `wi`), W k̂ = (`wkr`, `wki`), the moment d (`d`:
+/// the x, y and z components as (re, im) pairs) projected once on ρ̂, θ̂ and φ̂ of `dir`, and the
+/// radial values fₙ and derivatives fₙ′ (`fr`, `fi`, `dfr`, `dfi`): Aₙ = (W k̂ d_r) fₙ′ and tₙ = fₙ/ρ
+/// (at ρ = 0 `centre` for n = 1 and zero otherwise) for n ≤ p, and the point's W d_θ and W d_φ at
+/// 4 `slot` in `pq`, of which the owners form Bₙ = (W d_θ) tₙ and Cₙ = (W d_φ) tₙ. On Yukawa's
+/// path everything is real (the imaginary parts are neither read nor written).
 #[cube]
 #[allow(
     clippy::too_many_arguments,
@@ -889,12 +892,12 @@ fn stage_dipole<F: Float>(
     wki: F,
     centre_r: F,
     centre_i: F,
+    slot: usize,
     a_re: &mut Shared<[F]>,
     a_im: &mut Shared<[F]>,
-    b_re: &mut Shared<[F]>,
-    b_im: &mut Shared<[F]>,
-    c_re: &mut Shared<[F]>,
-    c_im: &mut Shared<[F]>,
+    t_re: &mut Shared<[F]>,
+    t_im: &mut Shared<[F]>,
+    pq: &mut Shared<[F]>,
     #[comptime] yukawa: bool,
 ) {
     let zero = F::new(0.0f32);
@@ -914,8 +917,8 @@ fn stage_dipole<F: Float>(
     let inv_r = select(r > zero, one / select(r > zero, r, one), zero);
     if yukawa {
         let pa = wkr * dr_r;
-        let pb = wr * dt_r;
-        let pc = wr * dp_r;
+        pq[4 * slot] = wr * dt_r;
+        pq[4 * slot + 2] = wr * dp_r;
         for n in 0..p + 1 {
             let mut t = zero;
             if r > zero {
@@ -924,8 +927,7 @@ fn stage_dipole<F: Float>(
                 t = centre_r;
             }
             a_re[at + n] = pa * dfr[n];
-            b_re[at + n] = pb * t;
-            c_re[at + n] = pc * t;
+            t_re[at + n] = t;
         }
     } else {
         let dr_i = d[1] * rx + d[3] * ry + d[5] * ct;
@@ -933,10 +935,10 @@ fn stage_dipole<F: Float>(
         let dp_i = d[3] * cp - d[1] * sp;
         let par = wkr * dr_r - wki * dr_i;
         let pai = wkr * dr_i + wki * dr_r;
-        let pbr = wr * dt_r - wi * dt_i;
-        let pbi = wr * dt_i + wi * dt_r;
-        let pcr = wr * dp_r - wi * dp_i;
-        let pci = wr * dp_i + wi * dp_r;
+        pq[4 * slot] = wr * dt_r - wi * dt_i;
+        pq[4 * slot + 1] = wr * dt_i + wi * dt_r;
+        pq[4 * slot + 2] = wr * dp_r - wi * dp_i;
+        pq[4 * slot + 3] = wr * dp_i + wi * dp_r;
         for n in 0..p + 1 {
             let mut tr = zero;
             let mut ti = zero;
@@ -951,19 +953,19 @@ fn stage_dipole<F: Float>(
             let gi = dfi[n];
             a_re[at + n] = par * gr - pai * gi;
             a_im[at + n] = par * gi + pai * gr;
-            b_re[at + n] = pbr * tr - pbi * ti;
-            b_im[at + n] = pbr * ti + pbi * tr;
-            c_re[at + n] = pcr * tr - pci * ti;
-            c_im[at + n] = pcr * ti + pci * tr;
+            t_re[at + n] = tr;
+            t_im[at + n] = ti;
         }
     }
 }
 
-/// The owner's dipole terms of one staged point (at `at`, cos θ `cos_theta`) and one order m: the
-/// column Q̄ₙᵐ and the derivative columns Uₙᵐ and ∂θ Q̄ₙᵐ (L2P's; order 0 runs order 1's column
-/// alongside for ∂θ Q̄ₙ⁰ = −√(n(n + 1)/2) Q̄ₙ¹), adding Aₙ Q̄ cos mφ + Bₙ ∂θQ̄ cos mφ − Cₙ m U sin mφ
-/// into (n, m) and Aₙ Q̄ sin mφ + Bₙ ∂θQ̄ sin mφ + Cₙ m U cos mφ into (n, −m) of the expansion at
-/// `first`, its imaginary plane `stride` on when `two_planes`.
+/// The owner's dipole terms of one staged point (at `at` and `slot`, cos θ `cos_theta`) and one
+/// order m: the column Q̄ₙᵐ and the derivative columns Uₙᵐ and ∂θ Q̄ₙᵐ (L2P's; order 0 runs order 1's
+/// column alongside for ∂θ Q̄ₙ⁰ = −√(n(n + 1)/2) Q̄ₙ¹), and Bₙ = (W d_θ) tₙ and Cₙ = (W d_φ) tₙ from
+/// the staged tₙ, adding Aₙ Q̄ cos mφ + Bₙ ∂θQ̄ cos mφ − Cₙ m U sin mφ into (n, m) and
+/// Aₙ Q̄ sin mφ + Bₙ ∂θQ̄ sin mφ + Cₙ m U cos mφ into (n, −m) of the expansion at `first`, its
+/// imaginary plane `stride` on when `two_planes` (complex: `two_planes` or the complex path's one
+/// plane of a real multipole, `yukawa` the real path).
 #[cube]
 #[allow(
     clippy::too_many_arguments,
@@ -976,6 +978,7 @@ fn add_dipole_order<F: Float>(
     p: usize,
     m: usize,
     at: usize,
+    slot: usize,
     cos_theta: F,
     tau: F,
     dg: &Shared<[F]>,
@@ -983,13 +986,21 @@ fn add_dipole_order<F: Float>(
     sm: &Shared<[F]>,
     a_re: &Shared<[F]>,
     a_im: &Shared<[F]>,
-    b_re: &Shared<[F]>,
-    b_im: &Shared<[F]>,
-    c_re: &Shared<[F]>,
-    c_im: &Shared<[F]>,
+    t_re: &Shared<[F]>,
+    t_im: &Shared<[F]>,
+    pq: &Shared<[F]>,
     #[comptime] two_planes: bool,
+    #[comptime] yukawa: bool,
 ) {
     let zero = F::new(0.0f32);
+    let pbr = pq[4 * slot];
+    let pcr = pq[4 * slot + 2];
+    let mut pbi = zero;
+    let mut pci = zero;
+    if !yukawa {
+        pbi = pq[4 * slot + 1];
+        pci = pq[4 * slot + 3];
+    }
     if m == 0 {
         // Q̄ₙ⁰ and, for n ≥ 1, Q̄ₙ¹ from the diagonal Q̄₁¹.
         let mut a2 = zero;
@@ -1018,10 +1029,19 @@ fn add_dipole_order<F: Float>(
                 let ladder = F::sqrt(F::cast_from(n * (n + 1)) / F::new(2.0f32));
                 d0 = zero - ladder * q1;
             }
+            // Bₙ = (W d_θ) tₙ.
+            let tr = t_re[at + n];
+            let mut br = pbr * tr;
+            let mut bi = zero;
+            if !yukawa {
+                let ti = t_im[at + n];
+                br = pbr * tr - pbi * ti;
+                bi = pbr * ti + pbi * tr;
+            }
             let pos = first + n * n + n;
-            out[pos] += a_re[at + n] * q0 + b_re[at + n] * d0;
+            out[pos] += a_re[at + n] * q0 + br * d0;
             if two_planes {
-                out[pos + stride] += a_im[at + n] * q0 + b_im[at + n] * d0;
+                out[pos + stride] += a_im[at + n] * q0 + bi * d0;
             }
         }
     } else {
@@ -1065,15 +1085,24 @@ fn add_dipole_order<F: Float>(
             let w_neg = wm * cos_m;
             let pos = first + n * n + n + m;
             let neg = first + n * n + n - m;
+            // Bₙ = (W d_θ) tₙ and Cₙ = (W d_φ) tₙ.
+            let tr = t_re[at + n];
+            let mut br = pbr * tr;
+            let mut bi = zero;
+            let mut cr = pcr * tr;
+            let mut ci = zero;
+            if !yukawa {
+                let ti = t_im[at + n];
+                br = pbr * tr - pbi * ti;
+                bi = pbr * ti + pbi * tr;
+                cr = pcr * tr - pci * ti;
+                ci = pcr * ti + pci * tr;
+            }
             let ar = a_re[at + n];
-            let br = b_re[at + n];
-            let cr = c_re[at + n];
             out[pos] += ar * y_pos + br * t_pos + cr * w_pos;
             out[neg] += ar * y_neg + br * t_neg + cr * w_neg;
             if two_planes {
                 let ai = a_im[at + n];
-                let bi = b_im[at + n];
-                let ci = c_im[at + n];
                 out[pos + stride] += ai * y_pos + bi * t_pos + ci * w_pos;
                 out[neg + stride] += ai * y_neg + bi * t_neg + ci * w_neg;
             }
@@ -1131,11 +1160,10 @@ fn helmholtz_p2m_kernel<F: Float>(
     let mut cm = Shared::<[F]>::new_slice(tile * cap);
     let mut sm = Shared::<[F]>::new_slice(tile * cap);
     let mut ct = Shared::<[F]>::new_slice(tile);
-    // The dipole pass's Bₙ and Cₙ (its Aₙ in w_re and w_im).
-    let mut b_re = Shared::<[F]>::new_slice(comptime!(if dipoles { tile * cap } else { 1 }));
-    let mut b_im = Shared::<[F]>::new_slice(comptime!(if dipoles { tile * cap } else { 1 }));
-    let mut c_re = Shared::<[F]>::new_slice(comptime!(if dipoles { tile * cap } else { 1 }));
-    let mut c_im = Shared::<[F]>::new_slice(comptime!(if dipoles { tile * cap } else { 1 }));
+    // The dipole pass's tₙ and per point W d_θ and W d_φ (its Aₙ in w_re and w_im).
+    let mut t_re = Shared::<[F]>::new_slice(comptime!(if dipoles { tile * cap } else { 1 }));
+    let mut t_im = Shared::<[F]>::new_slice(comptime!(if dipoles { tile * cap } else { 1 }));
+    let mut pq = Shared::<[F]>::new_slice(comptime!(if dipoles { tile * 4 } else { 1 }));
     let mut jr = Array::<F>::new(cap);
     let mut ji = Array::<F>::new(cap);
     let mut unused = Array::<F>::new(1usize);
@@ -1359,12 +1387,12 @@ fn helmholtz_p2m_kernel<F: Float>(
                                 zero,
                                 centre_i,
                                 zero,
+                                u,
                                 &mut w_re,
                                 &mut w_im,
-                                &mut b_re,
-                                &mut b_im,
-                                &mut c_re,
-                                &mut c_im,
+                                &mut t_re,
+                                &mut t_im,
+                                &mut pq,
                                 true,
                             );
                         } else {
@@ -1397,12 +1425,12 @@ fn helmholtz_p2m_kernel<F: Float>(
                                 ex * k_im,
                                 centre_r,
                                 centre_i,
+                                u,
                                 &mut w_re,
                                 &mut w_im,
-                                &mut b_re,
-                                &mut b_im,
-                                &mut c_re,
-                                &mut c_im,
+                                &mut t_re,
+                                &mut t_im,
+                                &mut pq,
                                 false,
                             );
                         }
@@ -1421,6 +1449,7 @@ fn helmholtz_p2m_kernel<F: Float>(
                                 p,
                                 m,
                                 i * cap,
+                                i,
                                 ct[i],
                                 tau,
                                 &dg,
@@ -1428,11 +1457,11 @@ fn helmholtz_p2m_kernel<F: Float>(
                                 &sm,
                                 &w_re,
                                 &w_im,
-                                &b_re,
-                                &b_im,
-                                &c_re,
-                                &c_im,
+                                &t_re,
+                                &t_im,
+                                &pq,
                                 two_planes,
+                                yukawa,
                             );
                         }
                         m += units;
@@ -1957,11 +1986,10 @@ fn helmholtz_p2l_kernel<F: Float>(
     let mut cm = Shared::<[F]>::new_slice(tile * cap);
     let mut sm = Shared::<[F]>::new_slice(tile * cap);
     let mut ct = Shared::<[F]>::new_slice(tile);
-    // The dipole pass's Bₙ and Cₙ (its Aₙ in w_re and w_im).
-    let mut b_re = Shared::<[F]>::new_slice(comptime!(if dipoles { tile * cap } else { 1 }));
-    let mut b_im = Shared::<[F]>::new_slice(comptime!(if dipoles { tile * cap } else { 1 }));
-    let mut c_re = Shared::<[F]>::new_slice(comptime!(if dipoles { tile * cap } else { 1 }));
-    let mut c_im = Shared::<[F]>::new_slice(comptime!(if dipoles { tile * cap } else { 1 }));
+    // The dipole pass's tₙ and per point W d_θ and W d_φ (its Aₙ in w_re and w_im).
+    let mut t_re = Shared::<[F]>::new_slice(comptime!(if dipoles { tile * cap } else { 1 }));
+    let mut t_im = Shared::<[F]>::new_slice(comptime!(if dipoles { tile * cap } else { 1 }));
+    let mut pq = Shared::<[F]>::new_slice(comptime!(if dipoles { tile * 4 } else { 1 }));
     let mut hr = Array::<F>::new(cap);
     let mut hi = Array::<F>::new(cap);
     let mut unused = Array::<F>::new(1usize);
@@ -2185,12 +2213,12 @@ fn helmholtz_p2l_kernel<F: Float>(
                                 zero,
                                 zero,
                                 zero,
+                                u,
                                 &mut w_re,
                                 &mut w_im,
-                                &mut b_re,
-                                &mut b_im,
-                                &mut c_re,
-                                &mut c_im,
+                                &mut t_re,
+                                &mut t_im,
+                                &mut pq,
                                 true,
                             );
                         } else {
@@ -2224,12 +2252,12 @@ fn helmholtz_p2l_kernel<F: Float>(
                                 wr * k_im + wi * k_re,
                                 zero,
                                 zero,
+                                u,
                                 &mut w_re,
                                 &mut w_im,
-                                &mut b_re,
-                                &mut b_im,
-                                &mut c_re,
-                                &mut c_im,
+                                &mut t_re,
+                                &mut t_im,
+                                &mut pq,
                                 false,
                             );
                         }
@@ -2248,6 +2276,7 @@ fn helmholtz_p2l_kernel<F: Float>(
                                 p,
                                 m,
                                 i * cap,
+                                i,
                                 ct[i],
                                 tau,
                                 &dg,
@@ -2255,11 +2284,11 @@ fn helmholtz_p2l_kernel<F: Float>(
                                 &sm,
                                 &w_re,
                                 &w_im,
-                                &b_re,
-                                &b_im,
-                                &c_re,
-                                &c_im,
+                                &t_re,
+                                &t_im,
+                                &pq,
                                 !yukawa,
+                                yukawa,
                             );
                         }
                         m += units;
@@ -2791,7 +2820,7 @@ pub fn helmholtz_p2m<T: DeviceFloat>(
     // within the chunk's 3w n moments (dipoles have one vector on the complex path). The coefficients
     // of row r, vector v, plane a and slot n² + n ± m (n ≤ p ≤ q) lie at
     // offset + r block + (v planes + a) (q + 1)² + slot < offset + nrows block, the length
-    // asserted. Shared memory holds tile · cap values per array, four more with dipoles (four of one value without; 32 B, not counted) (checked against the device
+    // asserted. Shared memory holds tile · cap values per array, two more and 4 values with dipoles (three of one value without; 24 B, not counted) (checked against the device
     // with the layout); a unit below the tile writes its own region, the owners read after
     // `sync_cube`, and each owner writes only the slots of its orders. The local arrays hold
     // cap ≥ p + 2 values (`capacity`), Miller's ratios and values at most p + 1 of them. Rows
@@ -3197,7 +3226,7 @@ pub fn helmholtz_p2l<T: DeviceFloat>(
     // imaginary part) lies below w, and the moments as P2M's. The
     // coefficients of row r, vector v, plane a < planes and slot n² + n ± m (n ≤ p ≤ q) lie at
     // offset + r block + (v planes + a) (q + 1)² + slot < offset + nrows block, the length
-    // asserted. Shared memory holds tile · cap values per array, four more with dipoles (four of one value without; 32 B, not counted) (checked with the layout); units
+    // asserted. Shared memory holds tile · cap values per array, two more and 4 values with dipoles (three of one value without; 24 B, not counted) (checked with the layout); units
     // below the tile write their own region, the owners read after `sync_cube`, and each owner
     // writes only the slots of its orders. The local arrays hold cap ≥ p + 2 values. Rows at or
     // past nrows do nothing.

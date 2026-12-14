@@ -901,7 +901,7 @@ fn dipole_empty_and_refusals(device: &mut Device) {
         let per = |values: usize| values * size_of::<f64>();
         let tile =
             (info.max_shared_memory / per(5 * 512 + 1)).min(info.max_units_per_cube as usize);
-        if tile >= 1 && tile * per(9 * 512 + 1) > info.max_shared_memory {
+        if tile >= 1 && tile * per(7 * 512 + 5) > info.max_shared_memory {
             let tile = tile as u32;
             let big = LeafLayout::Cube { units: tile, tile };
             let wide = match case.op {
