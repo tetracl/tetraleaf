@@ -8541,3 +8541,40 @@ request, using this template:
 - **Self-review by a subagent:** nothing blocking; the should-fixes and most nits taken (record).
 - **Laplace:** not touched (the Helmholtz module of `tetraleaf-kernels`).
 - **Follow-ups:** CH7.3d, the four leaf kinds on the device in `HelmholtzDevice`, next in the locust lane.
+
+## 2026-12-14: CH7.3d The leaf operators on the device
+- **Done:** `HelmholtzDevice` (`tetraleaf-exec/src/helmholtz/device.rs`) runs P2M, L2P, M2P and P2L with CH7.3a–c's kernels
+  by default, beside CH7.2c's P2P; `HelmholtzFmmBuilder::host_fallback` puts any of the five on the host. CH7.3 is done
+  (CH7.3a–d). Record `docs/helmholtz/tasks/CH7.3d.md`.
+  - Each call as the host's level call: the host's k̂, s, β, leaf degree p and stride q (k r_l and `Level::new(k̂, 1)` for
+    P2M and L2P; the leaves' `k_hat` and `Level::new(k̂, 1/2)` for P2L and M2P), none on a pruned level, the host operator
+    above the kernels' degree 510.
+  - The expansions stay in the evaluator's host stores (CH7.3's decision): per call the level's multipoles or the
+    window's locals up to one device buffer, P2M and P2L download them; every exchange runs on the host stores.
+  - The views `p2m`, `x` (re-based to the local window), `w`, `l2p` and `BoxCoordinates` uploaded at attach.
+  - `host_data` lists its ten events, each no-op with its reason (review 2026-12-14, C18).
+- **Tests:** `tests/helmholtz_device.rs`: `check_device` (P2P alone against 10⁻¹², CH7.2c's; the default placement by the
+  plan's reading), each leaf kind alone (`check_each_kind`), the stride path at ε = 10⁻⁸ under `PlaneWaveRaise::M2l`
+  (`check_raised`), dipoles on both placements, the defaults at kD = 100 and on Yukawa at κD = 30 (pruning asserted).
+- **Checks:**
+  - **The M6:** fmt; Clippy of `tetraleaf-exec` without features, `cpu` and `cpu,metal`; the `cuda` check; docs; the unit
+    test; `helmholtz_device` with `cpu` in release at 1, 2 and 4 ranks.
+  - **locust:** `helmholtz_device` with `cuda`, `cpu` and `cpu,cuda` (1, 2 and 4 ranks); Clippy of `tetraleaf-exec` with
+    `cpu,cuda` and of the workspace; `cargo test --workspace` at opt-level 1 (1741 passed) and the doctests (184); the
+    MPI list at 2 and 4 ranks (36 of 36); docs; the final tree's `helmholtz_device` at 1 and 2 ranks and Clippy.
+- **Findings:**
+  - With the five kinds on the device, device − host 0.4–5.8·10⁻¹⁶ relative L2 on every case but the defaults at kD = 100:
+    2.9–3.1·10⁻¹¹, 1.0–1.1·10⁻³ of the host's error, all from P2M. The host's own two P2M paths (batched, reference) differ
+    by 2.9–3.0·10⁻¹¹ there. Errors against the direct sum within 8.4·10⁻⁶ of the host's; P ranks bit for bit.
+  - First-run compile per variant: CUDA 0.14–0.54 s, Grace's CPU runtime 0.06–0.16 s; capacity 32 everywhere but the stride
+    case's 64 (47 variants in the test).
+- **Decisions:** none asked. The reading (a hundredth of the host's error; the errors within 0.1 %) was stated in the plan
+  before the runs.
+- **Deviations:** the plan's pruned case cannot exercise the skip: pruning stops above the coarsest occupied leaf, so no
+  leaf call has work on a pruned level (record, "Pruning"). Diagnostics added after the first run: each kind alone and the
+  host's two P2M paths at kD = 100.
+- **Self-review by a subagent:** nothing blocking; the should-fixes and most nits taken (record).
+- **Laplace:** not touched (`helmholtz/device.rs`, `helmholtz/fmm.rs`'s docs, two crate-private accessors in
+  `helmholtz/operator.rs`, the test, the crate's `CLAUDE.md`).
+- **Follow-ups:** none new. The expansions resident on the device and the exchanges mirrored are CH7.1's Also; the
+  per-call transfers' cost is CH7.6's. Next in the locust lane: CH7.1.

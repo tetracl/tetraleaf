@@ -150,6 +150,87 @@ the method; no timed run on the M6). No other timing (CH7.6).
 - No default of the host path changes, so no calibration re-opens (the host's leaf operators, near rules and cost
   model are unchanged; the device placement's costs are CH7.6's).
 
+## Runs
+
+Correctness only; the device − host differences and the error ratios below are the test's own printout (rank 0).
+
+- **The M6** (CPU runtime, release, `--features cpu`): `helmholtz_device` at 1, 2 and 4 ranks (`mpirun --host localhost:6`),
+  every check passing, 11.6–14.9 s per launch; after the self-review's fixes again at 1 and 2 ranks (17.1, 17.2 s).
+  Clippy of `tetraleaf-exec` without features, with `cpu` and with `cpu,metal`; `check --features cuda`; docs
+  `-D warnings` with and without `cpu`; the unit test `the_largest_leaf_degree_on_the_device`.
+- **locust** (GH200: the CPU runtime on Grace, CUDA on the H100; idle at the start, load 0.01, GPU 0 %; the driver
+  `/data/ucahtbe/logs/ch7-3d/run.sh`, CH7.2c's with this task's paths): the `cuda`-only and `cpu`-only executables once
+  each at one rank with `CUBECL_DEBUG_LOG` (34.2 s and 30.1 s), the `cpu,cuda` executable at 1, 2 and 4 ranks (67.8 s at
+  one), every check passing on both backends; Clippy of `tetraleaf-exec` with `cpu,cuda` and of the workspace.
+  `cargo test --workspace` at CI's opt-level 1 (1741 passed, 0 failed, 120 ignored) and the doctests (184 passed); the MPI
+  list at 2 and 4 ranks (36 of 36 launches passed); docs `-D warnings`. After the self-review's fixes, the final tree:
+  `helmholtz_device` with `cpu,cuda` at 1 and 2 ranks (62.3, 57.5 s; the raised level 2 with leaf work, one pruned level
+  asserted) and Clippy `cpu,cuda`, all passing.
+
+**The acceptance's numbers** (every case of the plan; relative L2 over every target; the errors per vector against the
+direct sum over every target; "fraction" the device − host difference over the host's error, the plan's reading):
+
+| | CPU runtime (M6) | CPU runtime (Grace) | CUDA (H100) |
+| --- | --- | --- | --- |
+| P2P alone: device − host (worst, φ; ∇φ) | 5.6·10⁻¹⁶; 4.2·10⁻¹⁶ | 5.7·10⁻¹⁶; 4.2·10⁻¹⁶ | 5.7·10⁻¹⁶; 4.2·10⁻¹⁶ |
+| five kinds: device − host, kD = 100 defaults (φ) | 3.1·10⁻¹¹ | 2.9·10⁻¹¹ | 2.9·10⁻¹¹ |
+| five kinds: fraction, kD = 100 defaults | 1.1·10⁻³ | 1.0·10⁻³ | 1.05·10⁻³ |
+| five kinds: fraction, every other case (worst) | 8.6·10⁻⁶ | 8.3·10⁻⁶ | 4.2·10⁻⁶ |
+| five kinds: \|e_d / e_h − 1\| (worst) | 6.3·10⁻⁶ (kD = 100) | 5.9·10⁻⁶ | 8.4·10⁻⁶ |
+
+against the plan's 10⁻² (fraction) and 10⁻³ (ratio). Every case but kD = 100 puts device − host at 0.4–5.8·10⁻¹⁶ (every backend) with the
+leaf operators on the device too, including the stride path at ε = 10⁻⁸ (fraction 3.1·10⁻⁶, host error 9.0·10⁻¹¹; level 2
+raised, with leaf work). P ranks: at 2 and 4 every output bit for bit the one-rank device FMM's, on the M6's and Grace's
+CPU runtime and on CUDA (the AArch64 fma split did not appear across rank counts; the plan's fallback rule was not needed).
+Two evaluations bit for bit everywhere.
+
+**The kD = 100 case, localised.** Each kind alone beside P2P: P2M gives the whole 2.9–3.1·10⁻¹¹, P2L, L2P and M2P each
+3.0–3.2·10⁻¹⁶. The host's own two P2M paths (the batched kernels against the per-point reference, `reference_leaves`)
+differ by 2.9·10⁻¹¹ (M6) and 3.0·10⁻¹¹ (Grace) on the same case: the device's P2M departs from the host's batched one by
+as much as the host's two paths depart from each other. The P2M terms are within their contract (CH7.3a, at most 0.28 of
+it); the library's defaults at kD = 100 amplify the multipoles' rounding (the coarse levels' degrees and the diagonal
+form) into the output, the same for every P2M path. It is 10⁻³ of the method's error.
+
+**Pruning.** The Yukawa defaults at κD = 30 prune one level of four (asserted). Pruning stops above the coarsest occupied
+leaf (`helmholtz::pruning`), so no leaf call has work on a pruned level by construction; the device's skip mirrors the
+host's guard and no case can exercise it further.
+
+**The kernels' compile time on the first device run** (CubeCL's log, the first launch of each variant, compilation
+included; the whole test's variants, more than one FMM needs; per kernel and comptime capacity, `caps.py` beside the
+logs):
+
+| Kernel | Capacity | CUDA (H100): variants, per variant | CPU runtime (Grace): variants, per variant |
+| --- | --- | --- | --- |
+| P2M | 32 | 10, 0.19–0.54 s | 11 in all, 0.061–0.158 s |
+| P2M | 64 | 1, 0.25 s | (in the 11) |
+| P2L | 32 | 9, 0.15–0.41 s | 9, 0.057–0.123 s |
+| L2P | 32 | 4, 0.19–0.36 s | 5 in all, 0.058–0.116 s |
+| L2P | 64 | 1, 0.27 s | (in the 5) |
+| M2P | 32 | 4, 0.14–0.30 s | 4, 0.056–0.089 s |
+| P2P (charges, dipoles) | — | 7 + 10, 0.040–0.098 s | 7 + 10, 0.036–0.084 s |
+
+47 variants in all, 9.3 s of first launches on CUDA and 3.5 s on Grace. The CPU runtime's log names no comptime values;
+its counts per kernel are CUDA's, so its capacities are too. Capacity 64 is the stride case's (ε = 10⁻⁸, degrees 31–62).
+One FMM launches one variant per kernel and capacity it reaches (the path, the sources, gradients fixed per FMM): at
+capacity 32 at most 0.54 + 0.41 + 0.36 + 0.30 s on CUDA and 0.16 + 0.12 + 0.12 + 0.09 s on Grace for the four leaf
+kinds on the first evaluation, plus P2P's (CH7.2c). The variants depend on the capacity, not the degree (CH7.3a), so
+the concern of the roadmap's CH7.2 note (a compile per degree) is bounded here by the five capacities; it returns with
+the translations (CH7.1, CH7.4).
+
+## Self-review (subagent, 2026-12-14)
+
+Nothing blocking: every device call's k̂, units, degree, stride, path and view checked against the host's level call.
+Taken: the pruned case asserted (it only printed); `check_raised` asserts that a raised level holds leaf work; the crate
+rule "one sync per evaluation" scoped to Laplace's device path with the Helmholtz exception named; a `debug_assert` that
+P2L's `first_box` is the window the view was re-based on; the builder docs' wording; `check_each_kind` on the feature
+line. Not taken: `window_rows` returning an error instead of panicking (it states the plan's invariant, as the other
+view checks at attach do); `check_transfers` per level and kind rather than in aggregate (the placement check and the
+per-kind runs localise a stray transfer); CI's time is recorded below once the PR's run lands.
+
 ## Pending runs
 
+None.
+
 ## Open questions
+
+None.
