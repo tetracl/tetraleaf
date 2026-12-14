@@ -125,9 +125,72 @@ locust (correctness only): the runs above. The first-run compile time per varian
 - **Risk:** the singular functions grow like (2n − 1)!!/xⁿ⁺¹. At the leaf degrees the stored form's sⁿ keeps them in range
   (the reference's own range, `tetraleaf_ref`'s tested range), and the contract scales with |ĥₙ|.
 
+## Results
+
+Worst error over every case as a ratio to the contract, times C (the contract allows 10), on the final tree. The cases
+cover target boxes on levels 2, 9 and 16 (M2P's target leaves on 15) with the X and W entries spread over every
+direction; real k̂ from 10⁻⁶ to 100, complex k̂ up to Im k̂ = 100 and Yukawa κ̂ up to 250, all k̂ in the leaf's units
+(twice the target box's for P2L); and p up to 62.
+
+| Operator | CPU runtime (M6, Grace) | CUDA (H100) |
+| --- | --- | --- |
+| P2L | 0.97 | 0.97 |
+| M2P potential | 1.37 (M6), 1.19 (Grace) | 1.47 |
+| M2P gradient | 1.05 (M6), 0.95 (Grace) | 1.01 |
+| P2L, p = 120, 245, 300 | 0.94 | 0.71 |
+| M2P, p = 120, 245, 300, P2M's multipoles | 0.11 | 0.11 |
+| M2P, the top five degrees alone | 1.5·10⁻⁴ | 1.5·10⁻⁴ |
+
+**Large degrees.** At p ≥ 120 the contract's (n + 1)² factor (the harmonic recurrence's rounding growth) dominates
+M2P's bound. Random multipoles of order one there give terms near 10¹¹ against values near 10², so the large-degree M2P
+cases use the reference P2M's multipoles, which decay as the FMM's do (0.11 of the contract). A case with only the top
+five degrees nonzero keeps the capacity variants' high-degree terms unmasked: device and reference agree there to
+about 10 u of the value, 1.5·10⁻⁴ of the bound.
+
+**Identities.** On CUDA these hold bit for bit: vectors, splits, repeats, the stride, the layouts, adding into initial
+values, and the potentials with and without gradients. On the AArch64 CPU runtime the comparisons across kernels hold
+within `SPLIT_ULPS` (`fma_may_split`).
+
+**First-run compile time per variant**, from the first launch of each (`CUBECL_DEBUG_LOG`, one backend per log, locust,
+the tests' variants):
+
+| Backend | P2L | M2P |
+| --- | --- | --- |
+| CUDA, first run of these kernels | 24 variants, 0.13–0.38 s | 42 variants, 0.15–1.39 s |
+| CUDA, second run (the driver's cache) | 0.06–0.27 s | 0.06–0.80 s |
+| CPU runtime (Grace) | 16 variants, 0.06–0.09 s | 24 variants, 0.05–0.17 s |
+
+## Runs
+
+- **The M6** (correctness only):
+  - fmt; Clippy with `cpu` and with `cpu,metal`;
+  - `cargo check` with `cuda` of `tetraleaf-kernels` and `tetraleaf-exec`;
+  - docs with `-D warnings`;
+  - the Helmholtz leaf tests with `cpu` in release: 11 of 11, after every change.
+- **locust**, tree e1cd1a85 (logs `/data/ucahtbe/logs/ch7-3b/`):
+  - the leaf tests on `cuda` and on `cpu`, each with its own compile log: 11 of 11 each;
+  - `cargo test -p tetraleaf-kernels --release --features cpu,cuda -- --include-ignored`: 212 passed;
+  - Clippy of `tetraleaf-kernels` and `tetraleaf-exec` with `cpu,cuda`;
+  - docs;
+  - Clippy of the workspace, and `cargo test --workspace` at opt-level 1: 1715 passed, 0 failed.
+- **locust**, final tree bec6b542 (`final/`): the leaf tests on `cuda` and on `cpu`: 11 of 11 each.
+
+## Self-review (subagent, 2026-12-14)
+
+- **Blocking:** none in the code. The CUDA runs it asked for are the ones above.
+- **Should-fix, all taken:**
+  - the X and W entries spread over every direction (they covered one octant);
+  - target boxes on level 2 that have X lists;
+  - the 30-point and 17-point leaves used;
+  - the refusals of P2L and M2P (f32, p = 511, q < p);
+  - the top-five-degrees M2P case;
+  - k̂ = 0 refused by both wrappers;
+  - the target stores in the 32-bit index checks of M2P and L2P.
+- **Nits, taken:** M2P's levels (2, 9 and 15) and the units of k̂ stated.
+
 ## Pending runs
 
-None yet.
+None.
 
 ## Open questions
 
