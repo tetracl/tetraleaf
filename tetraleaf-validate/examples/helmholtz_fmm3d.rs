@@ -97,6 +97,14 @@
 //! line ending in `the φ step: <step>` and the log naming each ε's φ step as built
 //! (`tools/helmholtz/ch9-1-runs.sh`).
 //!
+//! Helmholtz CH9.1c1 added to `compare` a table "Levels" after "Build", a row per ε and level of
+//! ours: k w (Re k times the level's box side in the FMM's domain, FMM3D's `zkre` of the same box),
+//! the degree, the V pairs and the M2L that ran (as the log's "by level" line), and the seconds of
+//! the last evaluation's level calls of P2M, M2M, M2L, L2L, L2P, P2P, P2L and M2P, each the
+//! slowest rank's (`Row::m2l_seconds`, `Row::p2p_seconds`, `Row::kind_seconds`): what the run
+//! measured anyway, printed for CH9.1c's trace by stage and level against FMM3D's timed builds
+//! (`tools/helmholtz/ch9-1c-tables.py`).
+//!
 //! Run in release mode, on any number of ranks for `compare` (each rank passes a
 //! contiguous block of the points, rank 0 prints), with one BLAS thread. One charge
 //! vector, gradients on. Timings are wall times on this machine: ours the build and the
@@ -620,6 +628,31 @@ fn levels_log(row: &Row, re_k: f64, domain: &Domain) -> String {
         .join("; ")
 }
 
+/// The rows of the table "Levels" of a run at `token` (Helmholtz CH9.1c1): per level k w (Re k
+/// times the box side `2 r_l` in the FMM's `domain`), the degree, the V pairs, the M2L that ran,
+/// and the last evaluation's level-call seconds of P2M, M2M, M2L, L2L, L2P, P2P, P2L and M2P, each
+/// the slowest rank's.
+fn level_rows(row: &Row, token: &str, re_k: f64, domain: &Domain) -> Vec<String> {
+    (0..row.levels)
+        .map(|l| {
+            // `Row::kind_seconds` holds P2M, M2M, L2L, L2P, P2L, M2P, in this order.
+            let k = row.kind_seconds.get(l).copied().unwrap_or([0.0; 6]);
+            let m2l = row.m2l_seconds.get(l).copied().unwrap_or(0.0);
+            let p2p = row.p2p_seconds.get(l).copied().unwrap_or(0.0);
+            let seconds = [k[0], k[1], m2l, k[2], k[3], p2p, k[4], k[5]]
+                .map(|s| format!("{s:.4}"))
+                .join(" | ");
+            format!(
+                "| {token} | {l} | {:.2} | {} | {} | {} | {seconds} |",
+                re_k * 2.0 * radius(l, domain),
+                row.degrees.get(l).copied().unwrap_or(0),
+                row.v_pairs.get(l).copied().unwrap_or(0),
+                level_m2l(row, l),
+            )
+        })
+        .collect()
+}
+
 /// The step `errors`: FMM3D's runs at the samples against the case's oracle, one row per
 /// token and run, with each run's errors over the first run's at the token.
 fn errors(arguments: &Arguments, case: &Case, problem: &Problem, workload: Workload) {
@@ -860,6 +893,7 @@ fn main() {
         );
     }
     let mut build_rows: Vec<String> = Vec::new();
+    let mut level_table: Vec<String> = Vec::new();
     for (j, token) in arguments.eps.iter().enumerate() {
         let eps: f64 = token.parse().expect("checked");
         case.degrees = Degrees::Tolerance(eps);
@@ -927,6 +961,7 @@ fn main() {
             row.first_evaluate,
             late.join(" | "),
         ));
+        level_table.extend(level_rows(row, token, arguments.kd, &ours.domain));
         for ((label, _), runs) in arguments.fmm3d.iter().zip(&fmm3d) {
             let run = match &runs[j] {
                 Ok(run) => run,
@@ -1013,6 +1048,25 @@ fn main() {
         );
         println!("| --- |{}", " ---: |".repeat(BUILD_PARTS.len() + 3));
         for line in &build_rows {
+            println!("{line}");
+        }
+        println!();
+        println!("## Levels");
+        println!();
+        println!(
+            "Ours per level, the last evaluation's level calls in seconds, each the slowest rank's \
+             (`Row::kind_seconds`, `Row::m2l_seconds`, `Row::p2p_seconds`); k w is Re k times the \
+             level's box side (FMM3D's `zkre`)."
+        );
+        println!();
+        println!(
+            "| ε | level | k w | p | V pairs | M2L | P2M | M2M | M2L s | L2L | L2P | P2P | P2L | M2P |"
+        );
+        println!(
+            "| --- | ---: | ---: | ---: | ---: | --- |{}",
+            " ---: |".repeat(8)
+        );
+        for line in &level_table {
             println!("{line}");
         }
     }
