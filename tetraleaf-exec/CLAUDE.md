@@ -33,7 +33,7 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
   private `operator_plane_wave.rs`, `operator_rcr.rs`, `operator_diagonal.rs`, `operator_phi.rs`,
   `operator_yukawa.rs`, `batched.rs`), `node_tables` (private: the tables per node, CH8.0b),
   `node_signatures` (private: the diagonal form's source signatures per node, CH8.0c2a), `device` (feature `gpu`: the
-  Helmholtz device operator, CH7.2a), `fmm` (with the private `near.rs`,
+  Helmholtz device operator, CH7.2a; P2P on the device, CH7.2c), `fmm` (with the private `near.rs`,
   the V rule's counting, CHA.7a1; and `fmm/build.rs`, the steps
   of `HelmholtzFmmBuilder::build`, CHA.7a2), `pruning`.
 

@@ -274,7 +274,9 @@ struct Views {
     near: Vec<IndexView>,
     /// Every leaf of the numbering.
     leaves: LeafCoordinates,
+    /// The source store's point offsets, every leaf of the numbering.
     source_offsets: PointOffsets,
+    /// The target stores' point offsets, the local leaves.
     target_offsets: PointOffsets,
     /// Per level k̂ = (Re, Im) in f64, the launches' scalars.
     k_hat: Vec<[f64; 2]>,
@@ -531,7 +533,9 @@ impl FmmOperator for HelmholtzDevice {
 }
 
 impl HelmholtzDevice {
-    /// Uploads the plan's views (Helmholtz CH7.2c) and checks the P2P layout on the device.
+    /// Uploads the plan's views (Helmholtz CH7.2c) and checks the P2P layout on the device for
+    /// the densities' sources (the kernel's own check of the dipole tile's shared memory follows
+    /// at each launch).
     fn upload_views(
         &mut self,
         views: &PlanArrays,
@@ -541,8 +545,9 @@ impl HelmholtzDevice {
         let device_error = |error: KernelError| FmmError::Device(error.to_string());
         let layout = self.layout;
         let info = self.link.device.info().clone();
+        let kind = source_kind(self.host.densities().sources());
         layout
-            .check_sources(&info, Precision::F64, SourceKind::Dipoles)
+            .check_sources(&info, Precision::F64, kind)
             .map_err(device_error)?;
         let nleaves = views.leaves.len();
         let mut near = Vec::with_capacity(views.near.len());

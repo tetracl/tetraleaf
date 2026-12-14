@@ -348,7 +348,14 @@ fn check_close(
         phi <= DEVICE_DIFFERENCE && grad <= DEVICE_DIFFERENCE,
         "{what}: the device FMM differs from the host's by {phi:.2e} (φ), {grad:.2e} (∇φ)"
     );
-    let ratio = |d: f64, h: f64| if h == 0.0 { 0.0 } else { (d / h - 1.0).abs() };
+    // A zero host error (∇φ without gradients) asks for a zero device error.
+    let ratio = |d: f64, h: f64| {
+        if h == 0.0 {
+            if d == 0.0 { 0.0 } else { f64::INFINITY }
+        } else {
+            (d / h - 1.0).abs()
+        }
+    };
     let mut worst = 0.0f64;
     for &((d_phi, d_grad), (h_phi, h_grad)) in errors {
         let r = ratio(d_phi, h_phi).max(ratio(d_grad, h_grad));
