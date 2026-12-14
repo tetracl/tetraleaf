@@ -50,7 +50,12 @@
 //!    [`HelmholtzFmm::degrees`] reports the degrees it runs at. Under
 //!    [`YukawaVPrice::Chosen`] (Helmholtz CH2.1d3c2) on Yukawa under Auto, before the tables,
 //!    the operator's M2L per level on the plan's V lists prices the V rule
-//!    ([`HelmholtzOperator::planned_m2l`]), and the plan is built again where a price changed;
+//!    ([`HelmholtzOperator::planned_m2l`]), and the plan is built again where a price changed.
+//!    With [`GlobalAssignment::Assigned`] on several ranks (Helmholtz CH8.6b; [`HelmholtzFmmBuilder::global_assignment`])
+//!    the plan the evaluator runs is built once more with the assigned `Global` locals, each shared
+//!    ancestor of level ≥ 2 formed by one sharer and copied to the others, after every choice made
+//!    from the earlier plans (so those are [`GlobalAssignment::Shared`]'s and the output the same
+//!    bit for bit);
 //! 8. the leaf-scaled coordinates (CONVENTIONS §3.13).
 //!
 //! The steps are crate-private methods of the builder in the file `helmholtz/fmm/build.rs`

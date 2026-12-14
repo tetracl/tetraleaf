@@ -249,6 +249,11 @@ module docs `helmholtz::operator` unless named):
   node, `exchange_traffic` one function with `Fmm`'s): `helmholtz::fmm`, "Build"; `check_routing`.
 - The replicated top's byte cap (CH8.1b; `HelmholtzFmmBuilder::top_bytes`, `TopBytes`, default 4 GiB per node over
   `ranks_per_node` (1 GiB until CH8.2); `HelmholtzFmm::top_cap`, `top_threshold`; only routes change, never a bit): `check_top_cap`.
+- The assigned `Global` locals (CH8.6b; `HelmholtzFmmBuilder::global_assignment`, `GlobalAssignment`, default `Shared`;
+  `HelmholtzFmm::global_locals`): the rule (`tetraleaf_plan::global`) goes on the plan the evaluator runs only, rebuilt in
+  `replan_after` with the near rules of the plan it replaces, after every choice the build makes from a plan, so those stay
+  `Shared`'s; weights `cost::helmholtz::global_weight` of the agreed constants; agreed in step 2; only rows move, never a bit:
+  `check_global_locals`, `helmholtz_node`'s `check_assigned`.
 - The local store's windows (CH8.1d; `tetraleaf-plan`'s `Plan::local_window`: no ghost holds a local): code that walks a
   level's locals by position takes the slice's `first()` (`driver::Execution::boxes`, `blocks`, `parents` do);
   `LevelMemory::local_boxes`, `window_ghosts`, `HelmholtzFmm::local_window`; `Fmm::expansions` keeps every box: `check_level_memory`.
