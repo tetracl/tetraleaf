@@ -1107,10 +1107,10 @@ pub fn helmholtz_p2p<T: DeviceFloat>(
     let client = device.client().clone();
     let damped = !yukawa && k_im > 0.0;
     if source_kind.has_dipoles() {
-        // SAFETY: as the charge launch's below, with the source store's point size 3 + q w + 3w
-        // (q = 1 with charges, asserted against its length): the charges (if any) at
-        // base + p P_j + 3 n + k w + q_col (+ 1), the moments at base + p P_j + 3 n + q w n + 3w k
-        // + w a + d_col (+ 1 for complex moments) with a < 3 and d_col = v < w on Yukawa's path
+        // SAFETY: as the charge launch's below, with the source store's point size
+        // p = 3 + q w + 3w (q = 1 with charges, asserted against its length) and P_j the leaf's
+        // first point: the charges (if any) at base + p P_j + 3 n + k w + q_col (+ 1), the
+        // moments at base + p P_j + 3 n + q w n + 3w k + w a + d_col (+ 1 for complex moments) with a < 3 and d_col = v < w on Yukawa's path
         // (v below the z extent w), d_col = 0 and d_col + 1 < c = w on the complex path, so below
         // the leaf's 3 n + q w n + 3w n values. Shared memory holds group · groups values per
         // array (9 arrays, checked against the device above), and a unit touches its group's

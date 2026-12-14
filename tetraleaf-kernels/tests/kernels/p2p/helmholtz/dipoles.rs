@@ -175,7 +175,7 @@ fn dipole_rows(
 
 /// Pair terms: one source and one target per row (the leaf itself), r² log-uniform over 2⁻¹⁰⁸
 /// … 2⁷, at CH7.2b1's grid of k̂ with 10 + 10i and 100 + 100i (θ ≈ Im(k̂) r, where cᵣ cancels),
-/// real and complex moments (one moment in 64 zero), and Yukawa's path at κ̂ ∈ {10⁻³, 1, 10,
+/// real and complex moments (one moment in 64 zero), and Yukawa's path at κ̂ ∈ {10⁻³, 0.1, 10,
 /// 100}; every term with Re(k̂) r ≤ 2¹⁰ and Im(k̂) r ≤ 512 within the contract.
 fn pair_terms(device: &mut Device) {
     let count = 4096;
@@ -432,6 +432,7 @@ fn order(device: &mut Device) {
             ..problem.clone()
         };
         let longest = problem.rows.iter().map(Vec::len).max().unwrap_or(0);
+        let mut differ = 0usize;
         for gradients in [false, true] {
             let initial: Vec<f64> = (0..problem.output_len(gradients))
                 .map(|_| charge(&mut rng))
@@ -451,7 +452,7 @@ fn order(device: &mut Device) {
                         out = download(device, &on);
                     }
                 }
-                assert_same_or_split(
+                differ += assert_same_or_split(
                     split,
                     &format!(
                         "{layout}, {kind:?}, gradients {gradients}: charges and dipoles against the charges and then \
@@ -463,11 +464,11 @@ fn order(device: &mut Device) {
             }
         }
         println!(
-            "  {kind:?}: charges then moments per entry, every layout, {}",
+            "  {kind:?}: charges then moments per entry, every layout: {differ} values not bit for bit{}",
             if split {
-                "bit for bit or within SPLIT_ULPS (fma may split)"
+                " (within SPLIT_ULPS: fma may split)"
             } else {
-                "bit for bit"
+                ""
             }
         );
     }
@@ -480,6 +481,7 @@ fn invariance_and_layouts(device: &mut Device) {
     let layouts = gpu_layouts(device);
     let split = fma_may_split(device.backend());
     for (case, kind) in bit_kinds().into_iter().enumerate() {
+        let mut differ = 0usize;
         for source_kind in [SourceKind::Dipoles, SourceKind::ChargesAndDipoles] {
             let mut rng =
                 Rng::new(0x4e1_0104 ^ (case as u64) << 1 ^ source_kind.has_charges() as u64);
@@ -510,7 +512,7 @@ fn invariance_and_layouts(device: &mut Device) {
                     let between = download(device, &on);
                     let mut on = upload(device, &problem, &half(false), &between);
                     launch(device, &mut on, problem.first, kind, layout, gradients).unwrap();
-                    assert_same_or_split(
+                    differ += assert_same_or_split(
                         split,
                         &format!("{what}: split rows"),
                         &download(device, &on),
@@ -519,7 +521,7 @@ fn invariance_and_layouts(device: &mut Device) {
                     match &first {
                         None => first = Some(whole),
                         Some(want) => {
-                            assert_same_or_split(
+                            differ += assert_same_or_split(
                                 split,
                                 &format!("{what} against {}", layouts[0]),
                                 &whole,
@@ -557,7 +559,7 @@ fn invariance_and_layouts(device: &mut Device) {
                                 })
                                 .collect()
                         };
-                        assert_same_or_split(
+                        differ += assert_same_or_split(
                             split,
                             &format!("{kind:?}, {source_kind}: column {v} of leaf {j}"),
                             &values(device_values(&problem, &all, j, (v, None), true)),
@@ -568,11 +570,12 @@ fn invariance_and_layouts(device: &mut Device) {
             }
         }
         println!(
-            "  {kind:?}: repeated bit for bit; split, every layout (and every column) {}",
+            "  {kind:?}: repeated bit for bit; split, every layout (and every column): {differ} values not bit for \
+             bit{}",
             if split {
-                "bit for bit or within SPLIT_ULPS (fma may split)"
+                " (within SPLIT_ULPS: fma may split)"
             } else {
-                "bit for bit"
+                ""
             }
         );
     }
@@ -692,21 +695,24 @@ fn refusals(device: &mut Device) {
         charges: 1,
         vectors: 2,
     };
-    for (what, kind, source_kind) in [
+    for (what, kind, source_kind, message) in [
         (
             "dipoles alone on a store with charges",
             kind,
             SourceKind::Dipoles,
+            "holds 9 values per point",
         ),
         (
             "charges alone on a store with dipoles",
             kind,
             SourceKind::Charges,
+            "holds 5 values per point",
         ),
         (
             "two vectors with dipoles",
             two,
             SourceKind::ChargesAndDipoles,
+            "dipoles carry one set of strengths",
         ),
     ] {
         let inputs = HelmholtzP2pInputs {
@@ -730,7 +736,43 @@ fn refusals(device: &mut Device) {
             };
             helmholtz_p2p(device, layout, false, &inputs, output)
         }));
-        assert!(launched.is_err(), "{what}: launched");
+        let payload = launched.expect_err(&format!("{what}: launched"));
+        let text = payload
+            .downcast_ref::<String>()
+            .map(String::as_str)
+            .or_else(|| payload.downcast_ref::<&str>().copied())
+            .unwrap_or("");
+        assert!(text.contains(message), "{what}: another panic: {text}");
+    }
+    // A cube layout whose tile fits Laplace's 6 arrays but not the dipole kernel's 9, where the
+    // device has one: refused with dipoles.
+    let info = device.info().clone();
+    let units = (1..=info.max_units_per_cube).find(|&u| {
+        let tile = |arrays: usize| arrays * u as usize * size_of::<f64>();
+        tile(6) <= info.max_shared_memory && tile(9) > info.max_shared_memory
+    });
+    match units {
+        Some(units) => {
+            let refused = launch(
+                device,
+                &mut on,
+                0,
+                problem.kind,
+                P2pLayout::Cube { units },
+                false,
+            );
+            assert!(
+                matches!(refused, Err(KernelError::UnsupportedLayout { .. })),
+                "a cube of {units} units with dipole tiles: {refused:?}"
+            );
+            println!(
+                "  refused: a cube of {units} units, whose dipole tiles exceed the shared memory"
+            );
+        }
+        None => println!(
+            "  the shared-memory refusal is not reachable here: {} B of shared memory, at most {} units per cube",
+            info.max_shared_memory, info.max_units_per_cube
+        ),
     }
     println!("  refused with dipoles: the CPU layout, f32, stores of the wrong size, two vectors");
 }

@@ -102,7 +102,7 @@ layout `layouts` gives); every test prints the device and its worst errors:
   itself; the mapping d_t = r̂ d̂ is the sums' FMM rows', since an O(1) frame centre cannot hold r near 2⁻⁵⁴: an
   amendment while writing the tests, before any run), r² log-uniform over 2⁻¹⁰⁸ … 2⁷, moment
   components with 2⁻²⁰ ≤ |dₖ| ≤ 1 and random signs (zeros one time in 64, and whole zero moments), at the CH7.2b1 grid
-  of k̂ (Re k̂ ∈ {0, 10⁻³, 1, 30, 300, 1000} × Im k̂ ∈ {0, 0.1, 10, 100}, with 10 + 10i and 100 + 100i, and Yukawa at κ̂ ∈ {10⁻³, 1, 10, 100}),
+  of k̂ (Re k̂ ∈ {0, 10⁻³, 1, 30, 300, 1000} × Im k̂ ∈ {0, 0.1, 10, 100}, with 10 + 10i and 100 + 100i, and Yukawa at κ̂ ∈ {10⁻³, 0.1, 10, 100}),
   real and complex moments, potential only and with gradients: every term within the contract above; the maxima, at
   |k̂| r < 1 and per unit |k̂| r above, go to the record. A zero moment gives an exact zero term.
 - **Sums** against `direct_sum_dipoles` (`direct_sum_dipoles_yukawa`), plus `direct_sum` for the charges with both
@@ -110,8 +110,8 @@ layout `layouts` gives); every test prints the device and its worst errors:
   9, 16, mapped neighbours on three levels, coincident pairs, leaves from 0 to three tiles + 1) at k̂ = 0.1, 1, 10 + i
   and κ̂ = 1 (two columns), real and complex, `Dipoles` and `ChargesAndDipoles`: per target and part within 10⁻¹⁴
   relative to the sum of the term magnitudes (the contract's, plus the charges' Σ |q| e^{−Im(k̂) r}/r and
-  Σ |q| (1 + |k̂| r) e^{−Im(k̂) r}/r²), or twice the reference's own error (`p2p_dipoles` and `p2p` in the kernel's
-  order) where larger.
+  Σ |q| (1 + |k̂| r) e^{−Im(k̂) r}/r²), or twice the reference's own error (`p2p` over the charges and `p2p_dipoles` over the moments, summed apart
+  and added: an estimate of the allowance, not the kernel's interleaved order) where larger.
 - **Order** (bits): charges and dipoles in one launch equal, entry by entry, the charge launch (`Charges`, CH7.2b1's
   kernel) of that entry and then the dipole launch (`Dipoles`) of it, from random initial outputs, potential only and
   with gradients, on the complex path (real and complex, damped and undamped) and Yukawa: the charge stage is the
@@ -122,7 +122,9 @@ layout `layouts` gives); every test prints the device and its worst errors:
 - **Coincident pairs and empty calls**: a target at a source of its own leaf (with charge and moment) leaves the
   output's bits unchanged; a call without rows or entries moves nothing.
 - **Refusals**: f32, the `Cpu` layout, a store of the wrong size for the source kind, more than one vector with
-  dipoles on the complex path.
+  dipoles on the complex path (each panic identified by its message), and a cube layout whose tile fits 6 arrays but
+  not the dipole kernel's 9 where the device has one (neither the CPU runtime, 12 units and 96 KiB, nor CUDA, 1024
+  units and 227 KiB, has: the test says so).
 - CH7.2b1's tests unchanged but for the new field (`source_kind: SourceKind::Charges`), passing as before.
 
 ## Checks
@@ -145,6 +147,26 @@ locust: the CUDA tests (correctness). No timed run.
   contract's magnitude carries. The pair test adds k̂ = 10 + 10i and 100 + 100i to CH7.2b1's grid for it.
 - Risk: the test budget on the CPU runtime (f64 sin, cos and exp; four new comptime families); the pair test
   takes about 2 × 10⁵ terms per layout, as CH7.2b1's.
+
+## Deviations
+
+- **The sums' measure for ĝ (changed after the data).** The plan read the sums relative to "the contract's"
+  magnitudes, Σ |d| (1 + |k̂| r)² e^{−Im(k̂) r}/r³ for ĝ. That normalisation is the contract's scale, not a bound of the
+  term: at |k̂| r → 0 the term is (d − 3 (d · w) w/r²)/r³, up to 4 |d|/r³. CH7.2b1's sums measure was each term's own
+  bound (|q| (1 + |k̂| r) e^{−Im(k̂) r}/r² for charges). The first run (M6, CPU runtime) failed one target by 5 %:
+  1.84·10⁻¹⁰ against 1.75·10⁻¹⁰ (relative 1.05·10⁻¹⁴, k̂ = 0.1, complex moments with charges, cube layout). The test
+  now asserts against the terms' bounds Σ |d| (|1 − ik̂r| + |k̂²r² − 3 + 3ik̂r|) e^{−Im(k̂) r}/r³ (the charges' as
+  before) and prints the worst error under the plan's first reading too (Results). PR question 1 asks to accept the
+  corrected measure. Laplace's dipole sums allow 10⁻¹³ in f64 relative to Σ |d_t|/r³ (`tests/kernels/p2p/dipoles.rs`).
+- **The shape identities on the AArch64 CPU runtime.** The first locust run failed `invariance_and_layouts` on the
+  CPU runtime on Grace: the plane layout against the cube layout, 189 of 240 values differing in their bits (dipoles,
+  k̂ = 10 + i, potential only); the repeated launch and the split rows of each layout were bit for bit there. That
+  is the crate's documented effect (CH7.5f; `tetraleaf-kernels/CLAUDE.md`, "Arithmetic": LLVM may split an explicit
+  `fma` in a vectorised loop on the CPU runtime on AArch64), and the crate's rule holds launches of different shapes
+  to each other within `SPLIT_ULPS` there (`fma_may_split`, `assert_same_or_split`). The dipole tests now apply that
+  rule to the comparisons of different shapes (the layouts, split rows, the per-entry order, Yukawa's columns); a
+  repeated launch stays bit for bit everywhere, and every identity stays bit for bit on x86 and the GPUs. The plan
+  had not named the rule; CH7.2b1's tests passed on Grace bit for bit and keep their strict checks.
 
 ## Pending runs
 
