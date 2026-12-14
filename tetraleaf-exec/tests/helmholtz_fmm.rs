@@ -62,12 +62,11 @@ use tetraleaf_exec::cost::M2lUnit;
 use tetraleaf_exec::fmm::{FmmError, MultipoleRouting, OperatorKind, SettingsError};
 use tetraleaf_exec::helmholtz::{
     CH5_4B_COMPLEX, ChargeKind, Charges, DEFAULT_C_LEAF, DEFAULT_PRUNING_THRESHOLD, DegreeRule,
-    Degrees, DensityError, DiagonalTolerance, GlobalAssignment, GlobalLocalsReport,
-    HELMHOLTZ_COSTS_AVX2, HELMHOLTZ_COSTS_NEON, HELMHOLTZ_COSTS_X86, HelmholtzDiagonal,
-    HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzFmmError, HelmholtzM2l, NodeTables, OperatorError,
-    Output, Pruning, RangeLimit, Regime, TOP_MAX_BOXES, TOP_NODE_BYTES, TopBytes, TopCap,
-    V_COSTS_X86, VAfterPlan, VNear, VRaisedPrice, WX_COSTS_X86, Wavenumber, WavenumberKind, WxNear,
-    default_max_points_per_leaf, pruned_levels,
+    Degrees, DensityError, DiagonalTolerance, HELMHOLTZ_COSTS_AVX2, HELMHOLTZ_COSTS_NEON,
+    HELMHOLTZ_COSTS_X86, HelmholtzDiagonal, HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzFmmError,
+    HelmholtzM2l, NodeTables, OperatorError, Output, Pruning, RangeLimit, Regime, TOP_MAX_BOXES,
+    TOP_NODE_BYTES, TopBytes, TopCap, V_COSTS_X86, VNear, VRaisedPrice, WX_COSTS_X86, Wavenumber,
+    WavenumberKind, WxNear, default_max_points_per_leaf, pruned_levels,
 };
 use tetraleaf_exec::operator::{Isa, P2pChoice};
 use tetraleaf_octree::PhysicalBox;
@@ -997,135 +996,6 @@ fn check_top_cap(scenario: &Scenario, comm: &SimpleCommunicator) {
     }
 }
 
-/// The assigned `Global` locals (Helmholtz CH8.6b, `HelmholtzFmmBuilder::global_assignment`), with
-/// `ROUTING_LEAF_POINTS` points per leaf (so that the coarse blocks lie deep enough to leave shared
-/// ancestors of level ≥ 2) under `builder`: `Assigned` gives `Shared`'s output bit for bit and the
-/// one-rank FMM's; it reports `Assigned` on several ranks and `Shared` on one, `Shared` reports no
-/// box and no copy; the copies sent equal those received over the ranks; and the downward rows of
-/// levels ≥ 2 (L2L, M2L in V pairs and in boxes, P2L; `level_counts`) summed over the ranks are the
-/// one-rank FMM's under `Assigned` (no row runs twice) and at least those under `Shared`, more where a
-/// box was left. Returns the boxes left to another rank and the copies, summed over the ranks. On
-/// every rank or none.
-fn check_global_locals(
-    label: &str,
-    scenario: &Scenario,
-    builder: HelmholtzFmmBuilder,
-    comm: &SimpleCommunicator,
-) -> (usize, usize) {
-    let (rank, size) = (comm.rank(), comm.size());
-    let inputs = Inputs::new(scenario, 1, comm);
-    let kind = scenario.charges;
-    let name = &format!("{}, the assigned locals, {label}", scenario.name);
-    let builder = builder.max_points_per_leaf(ROUTING_LEAF_POINTS);
-    // The downward rows of levels ≥ 2: L2L, M2L's pairs and boxes, P2L, per level.
-    let downward = |fmm: &HelmholtzFmm<'_, f64>| -> Vec<u64> {
-        fmm.level_counts()
-            .iter()
-            .skip(2)
-            .flat_map(|c| {
-                [
-                    c.kinds.get(OperatorKind::L2l),
-                    c.kinds.get(OperatorKind::M2l),
-                    c.v_boxes,
-                    c.kinds.get(OperatorKind::P2l),
-                ]
-            })
-            .collect()
-    };
-    let summed = |local: &[u64]| -> Vec<u64> {
-        let mut total = vec![0u64; local.len()];
-        comm.all_reduce_into(local, &mut total[..], SystemOperation::sum());
-        total
-    };
-    let shared = builder.clone().global_assignment(GlobalAssignment::Shared);
-    let assigned = builder.global_assignment(GlobalAssignment::Assigned);
-    let (fmm, reference) = run(&shared, &inputs, kind, comm);
-    let quiet = fmm.global_assignment() == GlobalAssignment::Shared
-        && fmm.global_locals() == GlobalLocalsReport::default();
-    let shared_rows = summed(&downward(&fmm));
-    drop(fmm);
-    let (fmm, output) = run(&assigned, &inputs, kind, comm);
-    let report = fmm.global_locals();
-    let reported = fmm.global_assignment();
-    let expected = if size > 1 {
-        GlobalAssignment::Assigned
-    } else {
-        GlobalAssignment::Shared
-    };
-    let assigned_rows = summed(&downward(&fmm));
-    drop(fmm);
-    let left = global_sum(report.left as f64, comm) as usize;
-    let sent = global_sum(report.sent as f64, comm) as usize;
-    let received = global_sum(report.received as f64, comm) as usize;
-    assert_same(
-        &format!("{name}: Assigned against Shared"),
-        &output,
-        &reference,
-        comm,
-    );
-    check_one_rank(
-        &format!("{name}: Assigned"),
-        &assigned,
-        &inputs,
-        kind,
-        &output,
-        comm,
-    );
-    // The one-rank FMM's rows, built on every rank.
-    let (sources, _) = union_points(&inputs.sources, comm);
-    let (targets, _) = union_points(&inputs.targets, comm);
-    let charges: Vec<(Vec<f64>, Vec<f64>)> = inputs
-        .charges
-        .iter()
-        .map(|(re, im)| (union(re, comm).0, union(im, comm).0))
-        .collect();
-    let union_inputs = Inputs {
-        sources,
-        targets,
-        charges,
-    };
-    let one = SimpleCommunicator::self_comm();
-    let (fmm, _) = run(&assigned, &union_inputs, kind, &one);
-    let one_rows = downward(&fmm);
-    drop(fmm);
-    let rows = assigned_rows == one_rows
-        && shared_rows.len() == one_rows.len()
-        && shared_rows.iter().zip(&one_rows).all(|(s, o)| s >= o)
-        && (left == 0 || shared_rows != one_rows);
-    let good = quiet && reported == expected && sent == received && (size > 1 || left + sent == 0);
-    assert!(
-        everywhere(good && rows, comm),
-        "{name} (rank {rank}: Shared quiet {quiet}, reported {reported:?} for {expected:?}, {report:?}; \
-         {left} left, {sent} sent, {received} received over the ranks; rows of levels ≥ 2 (L2L, V pairs, \
-         V boxes, P2L) Assigned {assigned_rows:?}, Shared {shared_rows:?}, one rank {one_rows:?})",
-    );
-    let refused = run_refused(&assigned, &inputs, comm);
-    assert!(
-        everywhere(refused, comm),
-        "{name}: ranks that differ in the setting were not refused on rank {rank}"
-    );
-    if rank == 0 {
-        println!("{name} on {size} ranks: {left} boxes left to another rank, {sent} locals copied");
-    }
-    (left, sent)
-}
-
-/// Whether a build with `builder` on rank 0 and `GlobalAssignment::Shared` elsewhere fails every
-/// rank with `HelmholtzFmmError::GlobalAssignment` (on one rank: whether the build succeeds).
-fn run_refused(builder: &HelmholtzFmmBuilder, inputs: &Inputs, comm: &SimpleCommunicator) -> bool {
-    let builder = if comm.rank() == 0 {
-        builder.clone()
-    } else {
-        builder.clone().global_assignment(GlobalAssignment::Shared)
-    };
-    let result = builder.build::<f64, _>(&inputs.sources, &inputs.targets, comm);
-    if comm.size() == 1 {
-        result.is_ok()
-    } else {
-        matches!(result, Err(HelmholtzFmmError::GlobalAssignment))
-    }
-}
-
 /// The work counts per level and kind (Helmholtz CHA.7d1, `HelmholtzFmm::level_counts`), under
 /// `default_builder` and the library's defaults (the near rules on): on every rank, level by level,
 /// P2P is `near_interactions`, P2L and M2P are `far_interactions`, and M2L is the V rows' pairs,
@@ -1299,24 +1169,6 @@ fn check_level_counts(scenario: &Scenario, comm: &SimpleCommunicator) {
                 1e-6 * modelled
             );
         }
-    }
-}
-
-/// The scenario of [`check_work_cut`]: half the points uniform, half in a small cube in the first
-/// box of level 3 (`Layout::CubeAndBlob`), so that the rank whose blocks cover the blob holds the
-/// deep leaves and the cut by points leaves the ranks' work uneven.
-fn blob_scenario() -> Scenario {
-    Scenario {
-        name: "cube and blob, kD = 20, ε = 1e-3, complex charges, gradients",
-        layout: Layout::CubeAndBlob,
-        n: (3000, None),
-        k: (20.0, 0.0),
-        degrees: Degrees::Tolerance(1e-3),
-        bound: ERROR_FACTOR * 1e-3,
-        charges: ChargeKind::Complex,
-        gradients: true,
-        debug: true,
-        empty_rank0: false,
     }
 }
 
@@ -1681,31 +1533,49 @@ fn helmholtz_fmm() {
     // The replicated top's byte cap (CH8.1b): a cube and the sphere.
     check_top_cap(&scenarios()[1], &comm);
     check_top_cap(&sphere_scenario(), &comm);
-    // The assigned `Global` locals (CH8.6b): complex k (rank 0 empty), real k on the cube and blob
-    // with the near rules (the library's) and with `VAfterPlan`, Yukawa with the near rules.
+    // The assigned `Global` locals (CH8.6b), `ROUTING_LEAF_POINTS` per leaf (so that the blocks lie deep
+    // enough to leave shared ancestors of level ≥ 2): complex k (rank 0 empty), real k on the cube and
+    // blob with the near rules (the library's) and with the work-weighted cut (Rotation, x86's constants:
+    // it moves blocks on several ranks), Yukawa with the near rules. The rule sharing `VAfterPlan`'s
+    // second plan is `helmholtz_near`'s, under `YukawaVPrice::Chosen`'s `helmholtz_yukawa`'s.
+    let leaves = |builder: HelmholtzFmmBuilder| builder.max_points_per_leaf(ROUTING_LEAF_POINTS);
     let near = |scenario: &Scenario| {
-        default_builder(scenario)
+        leaves(default_builder(scenario))
             .near_v(VNear::CostModel)
             .near_wx(WxNear::CostModel)
     };
+    let blob = &blob_scenario();
     let yukawa = &yukawa_scenarios()[1];
+    let several = comm.size() > 1;
     let mut assigned = (0, 0);
-    for (label, scenario, builder) in [
+    for (label, scenario, builder, reaches) in [
         (
             "default_builder",
             &scenarios()[0],
-            default_builder(&scenarios()[0]),
+            leaves(default_builder(&scenarios()[0])),
+            None,
         ),
-        ("the near rules", &blob_scenario(), near(&blob_scenario())),
+        ("the near rules", blob, near(blob), None),
         (
-            "VAfterPlan",
-            &blob_scenario(),
-            near(&blob_scenario()).v_after_plan(VAfterPlan::AllLevels),
+            "the work-weighted cut",
+            blob,
+            leaves(default_builder(blob))
+                .m2l(HelmholtzM2l::Rotation)
+                .work_cut(true)
+                .cost_model(HELMHOLTZ_COSTS_X86),
+            several.then_some(Reached::Recut),
         ),
-        ("the near rules", yukawa, near(yukawa)),
+        ("the near rules", yukawa, near(yukawa), None),
     ] {
-        let (left, sent) = check_global_locals(label, scenario, builder, &comm);
-        assigned = (assigned.0 + left, assigned.1 + sent);
+        let got = check_global_locals(label, scenario, builder, &comm);
+        if let Some(reached) = reaches {
+            assert!(
+                got.reached(reached),
+                "{}, the assigned locals, {label}: {reached:?} not reached ({got:?})",
+                scenario.name
+            );
+        }
+        assigned = (assigned.0 + got.left, assigned.1 + got.sent);
     }
     if (4..=8).contains(&comm.size()) {
         assert!(

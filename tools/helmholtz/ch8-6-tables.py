@@ -59,8 +59,13 @@ def launch(path):
     values["assignment"] = row.get("global locals", "–")
     values["left"] = int(common.number(row.get("boxes left"), 0))
     values["copied"] = int(common.number(row.get("locals copied"), 0))
-    values["plan"] = values["build_parts"].get("plan s")
+    # The rule's plan builds (and the weights' all-reduce) are timed in the build's `replan s`.
+    values["replan"] = values["build_parts"].get("replan s")
     values["assigned"] = ASSIGNED.get(values["setting"], False)
+    built = "assigned" if values["nodes"] > 1 or values["ranks"] > 1 else "shared"
+    want = "assigned" if values["assigned"] else "shared"
+    if values["assignment"] not in (want, built if want == "assigned" else want):
+        raise SystemExit(f"{path}: built {values['assignment']!r}, the file name says {values['setting']!r}")
     return values
 
 
@@ -80,10 +85,28 @@ def every(parts):
     return [v for launches in parts.values() for v in launches]
 
 
+# The launches the verdict needs (the plan's "Machine runs"): (case, nodes, ranks per node, class) with two launches
+# of each setting; 4 × 10 is reported, not read.
+EXPECTED = (
+    [(c, n, 40, "avx512") for c in ("w1k500", "w1k1000", "w3k500") for n in (1, 2, 4)]
+    + [(c, 4, 40, "avx2") for c in ("w1k500", "w3k500")]
+)
+
+
+def missing(parts):
+    """The (case, nodes, per node, class, setting) of EXPECTED with fewer than two launches."""
+    have = defaultdict(int)
+    for v in every(parts):
+        have[(v["case"], v["nodes"], v["per_node"], v["p2p"], v["assigned"])] += 1
+    return [(c, n, k, p, "Assigned" if a else "Shared") for (c, n, k, p) in EXPECTED for a in (False, True)
+            if have[(c, n, k, p, a)] < 2]
+
+
 def reading(parts):
-    """The rows of the reading and the verdict (True: `Assigned` becomes the default)."""
-    rows, verdict = [], True
-    at_four = False
+    """The rows of the reading and the verdict (True: `Assigned` becomes the default): at 4 × 40 faster beyond the
+    margin on every case and class, at 1 and 2 nodes no slower beyond it, every launch of EXPECTED present; 4 × 10
+    reported only (the plan's reading names 4 × 40 and 1 and 2 nodes)."""
+    rows, verdict = [], not missing(parts)
     keys = ("case", "nodes", "per_node", "threads", "p2p")
     for (case, nodes, per_node, threads, p2p), launches in sorted(group(every(parts), *keys).items()):
         shared = [v["evaluate"] for v in launches if not v["assigned"]]
@@ -93,16 +116,17 @@ def reading(parts):
         t_s, t_a = median(shared), median(assigned)
         margin = max(LEAST_GAIN, spread(shared) or 0, spread(assigned) or 0)
         change = t_a / t_s - 1
-        if nodes == 4 and per_node == 40:
-            at_four = True
+        read = per_node == 40
+        if nodes == 4:
             ok = change < -margin
+            condition = "faster" if read else "reported"
         else:
             ok = change <= margin
-        verdict = verdict and ok
+            condition = "no slower" if read else "reported"
+        if read:
+            verdict = verdict and ok
         rows.append([CASES.get(case, case), nodes, f"{per_node} × {threads}", p2p or "–", f(t_s), f(t_a),
-                     pct(change), pct(margin), "pass" if ok else "fail",
-                     "required" if nodes == 4 and per_node == 40 else "no slower"])
-    verdict = verdict and at_four
+                     pct(change), pct(margin), "pass" if ok else "fail", condition])
     header = ["case", "nodes", "split per node", "P2P", "Shared s", "Assigned s", "change", "margin", "verdict",
               "condition"]
     return table(header, rows), verdict
@@ -132,9 +156,9 @@ def stages(parts):
                      f(evaluate), f(net), f(median(v["net_imbalance"] for v in group_)),
                      f(evaluate - net if evaluate and net else None), f(median(v["global_max"] for v in group_)),
                      f(median(v["modelled_max"] for v in group_)), f(median(v["build"] for v in group_)),
-                     f(median(v["plan"] for v in group_))])
+                     f(median(v["replan"] for v in group_))])
     return table(["case", "nodes", "split per node", "setting", "evaluate s", "busiest net compute s",
-                  "net max / mean", "rest s", "Global modelled s max", "modelled max s", "build s", "plan s"], rows)
+                  "net max / mean", "rest s", "Global modelled s max", "modelled max s", "build s", "replan s"], rows)
 
 
 def global_rows(parts):
@@ -166,25 +190,35 @@ def bits(parts):
 
 
 def selftest():
-    base = {"case": "w1k500", "nodes": 4, "per_node": 40, "threads": 1, "p2p": "avx512", "part": "strong"}
-    shared = [dict(base, assigned=False, evaluate=e) for e in (1.00, 1.01)]
-    faster = [dict(base, assigned=True, evaluate=e) for e in (0.90, 0.91)]
-    _, verdict = reading({"strong": shared + faster})
-    assert verdict is True
-    close = [dict(base, assigned=True, evaluate=e) for e in (0.99, 0.995)]
-    _, verdict = reading({"strong": shared + close})
-    assert verdict is False
-    # At 2 nodes slower beyond the margin fails; within it passes.
-    two = dict(base, nodes=2)
-    slow = [dict(two, assigned=False, evaluate=1.0), dict(two, assigned=True, evaluate=1.05)]
-    _, verdict = reading({"strong": shared + faster + slow})
-    assert verdict is False
-    near = [dict(two, assigned=False, evaluate=1.0), dict(two, assigned=True, evaluate=1.01)]
-    _, verdict = reading({"strong": shared + faster + near})
-    assert verdict is True
-    # Without a 4 × 40 row there is no verdict for the default.
-    _, verdict = reading({"strong": near})
-    assert verdict is False
+    def launches(t_assigned, over=None):
+        """Two launches per setting of EXPECTED: Shared at 1.0 and 1.01 s, Assigned at t and 1.005 t."""
+        out = []
+        for key in EXPECTED:
+            case, nodes, per_node, p2p = key
+            base = {"case": case, "nodes": nodes, "per_node": per_node, "threads": 1, "p2p": p2p, "part": "strong"}
+            ta = (over or {}).get(key, t_assigned(nodes))
+            out += [dict(base, assigned=False, evaluate=e) for e in (1.0, 1.01)]
+            out += [dict(base, assigned=True, evaluate=e) for e in (ta, 1.005 * ta)]
+        return out
+
+    faster = launches(lambda n: 0.9 if n == 4 else 1.0)
+    assert reading({"strong": faster})[1] is True
+    # A 4 × 10 slowdown is reported, not read.
+    split = [{"case": "w1k500", "nodes": 4, "per_node": 4, "threads": 10, "p2p": "avx512", "part": "split",
+              "assigned": a, "evaluate": t} for a, t in ((False, 1.0), (True, 1.2), (True, 1.2), (False, 1.0))]
+    text, verdict = reading({"strong": faster, "split": split})
+    assert verdict is True and "reported" in text
+    # Not faster enough at 4 × 40 on one case and class fails.
+    close = launches(lambda n: 0.9 if n == 4 else 1.0, {("w3k500", 4, 40, "avx2"): 0.99})
+    assert reading({"strong": close})[1] is False
+    # Slower beyond the margin at 2 nodes fails; within it passes.
+    assert reading({"strong": launches(lambda n: {4: 0.9, 2: 1.05}.get(n, 1.0))})[1] is False
+    assert reading({"strong": launches(lambda n: {4: 0.9, 2: 1.01}.get(n, 1.0))})[1] is True
+    # A missing case (or a setting with one launch) gives no verdict for the default.
+    gone = [v for v in faster if not (v["case"] == "w1k1000" and v["nodes"] == 4 and v["assigned"])]
+    assert reading({"strong": gone})[1] is False and missing({"strong": gone})
+    one = faster[:-1]
+    assert reading({"strong": one})[1] is False
     print("ch8-6-tables.py selftest: ok")
 
 
@@ -196,6 +230,7 @@ def main(argv):
     text, verdict = reading(parts)
     print("## 1. The reading\n")
     print(text)
+    print(f"\nmissing launches: {missing(parts) or 'none'}")
     print(f"\nverdict: {'Assigned becomes the default' if verdict else 'Assigned stays opt-in'}\n")
     print("## 2. Strong scaling (40 × 1)\n")
     print(strong(parts))

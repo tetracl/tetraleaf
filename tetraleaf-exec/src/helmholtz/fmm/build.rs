@@ -29,7 +29,7 @@
 //! 8. [`tables`](HelmholtzFmmBuilder::tables): the f64 range, the tables and the φ step's
 //!    agreement;
 //! 9. [`replan_after`](HelmholtzFmmBuilder::replan_after): the V rule after the plan and its
-//!    second plan.
+//!    second plan, and the plan with the assigned `Global` locals (Helmholtz CH8.6b).
 //!
 //! `build` runs them, reads the clock between them, and builds the evaluator, the coordinates and
 //! the [`HelmholtzFmm`](super::HelmholtzFmm). Every collective of a step runs on every rank in
@@ -1586,9 +1586,11 @@ impl HelmholtzFmmBuilder {
                 }
             };
             let leaf_pairs = |pair: LeafPair| near.leaf_pair(pair);
-            // Without a raised level, the near rules of the plan in hand (`first_plan`'s, whose V
-            // rule `v_final` gives on every level that holds a V pair between leaves, as
-            // `YukawaVPrice::Chosen`'s replan relies on), so that the rule alone changes rows.
+            // Without a raised level, the near rules of the plan in hand: `first_plan`'s (or
+            // `YukawaVPrice::Chosen`'s second plan's, which `v_final` is), whose V rule `v_final`
+            // gives on every unpruned level holding an occupied leaf, the levels where a V pair
+            // between leaves can convert (as `yukawa_chosen`'s `changed` and the second plan above
+            // rely on), so that the rule alone changes rows.
             let near_on = self.near_v != VNear::Off || self.near_wx != WxNear::Off;
             let rules: NearPredicates<'_> = if replanned {
                 (Some(&leaf_pairs), Some(&v_pairs_after))

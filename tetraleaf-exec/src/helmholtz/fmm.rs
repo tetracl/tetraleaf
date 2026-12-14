@@ -1917,7 +1917,8 @@ pub struct GlobalLocalsReport {
     /// The `Global` boxes of level ≥ 2 this rank shares and computes (its assignee).
     pub assigned: usize,
     /// The `Global` boxes of level ≥ 2 this rank shares and another rank computes: their V, X
-    /// and L2L rows are empty here.
+    /// and L2L rows are empty here. Boxes with no rows (weight 0, under the empty-box rule) are
+    /// assigned too, so they count here and in [`assigned`](Self::assigned) though no work moves.
     pub left: usize,
     /// The locals this rank sends per evaluation (box copies, every receiver counted).
     pub sent: usize,
@@ -2011,7 +2012,9 @@ pub struct HelmholtzBuildTimings {
     /// all-reduce) and the second plan, where one is built; and under
     /// [`YukawaVPrice::Chosen`] (Helmholtz CH2.1d3c2) the operator's choice per level on the
     /// first plan (its wave counts, which the operator's build then finds cached), the
-    /// crossovers and the second plan with its buffer counts, where one is built.
+    /// crossovers and the second plan with its buffer counts, where one is built; and under
+    /// [`GlobalAssignment::Assigned`] on several ranks (Helmholtz CH8.6b) the cost model's agreed
+    /// constants (an all-reduce) and the plan with the rule (two builds and an all-gather).
     pub replan: Duration,
     /// The evaluator: the stores and the exchanges.
     pub evaluator: Duration,
@@ -2979,7 +2982,9 @@ where
 
     /// Whether a crossover rose after the plan, so that the plan was built again
     /// ([`HelmholtzBuildTimings::replan`]). The operator's choices, and the level and diagonal
-    /// shapes it reports, are then those of the first plan, which decided them.
+    /// shapes it reports, are then those of the first plan, which decided them. The plan built
+    /// again for [`GlobalAssignment::Assigned`] alone (Helmholtz CH8.6b) does not count here
+    /// ([`global_assignment`](Self::global_assignment) reports it).
     pub fn replanned(&self) -> bool {
         self.replanned
     }

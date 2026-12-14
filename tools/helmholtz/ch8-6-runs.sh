@@ -16,7 +16,8 @@
 #   w3k500           W3 at kD = 500 with 10⁶ points (D12)
 #   w1k100           W1 at kD = 100 (the M6's smoke of the script and the tables; not timed there)
 # Settings:
-#   shared     `--global-assignment shared` (every sharer forms the shared ancestors' locals; CH8.2's `base`)
+#   shared     `--global-assignment shared` (every sharer forms the shared ancestors' locals; CH8.2's `cap4096`, since
+#              its `base` ran the 1 GiB byte cap of the time)
 #   assigned   `--global-assignment assigned` (one sharer per shared ancestor of level ≥ 2, copies down)
 #   avx2s      shared with `--p2p avx2` (the AVX2 class on an AVX-512 machine)
 #   avx2a      assigned with `--p2p avx2`
