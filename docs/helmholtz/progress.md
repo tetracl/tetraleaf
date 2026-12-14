@@ -8175,7 +8175,7 @@ request, using this template:
 - Checks: the M6: fmt, Clippy of `tetraleaf-validate` all targets (default, `rustfft`), the `cpu` check of validate and
   bench, docs `-D warnings`, `tests/helmholtz_accuracy.rs` at opt-level 1 at 1, 2, 4 ranks, the scripts' smoke at 2 ranks;
   `shellcheck`, `ch8-2-tables.py selftest`. Kathleen: `check.sbatch root strict` 691361 passed every step, the root `cargo test` (opt-level 0, 9,163 s) included,
-  its `cargo test --workspace` up to `helmholtz_yukawa` at the four-hour limit (as at CH8.1d); after the 4 GiB cap,
+  its `cargo test --workspace` up to `helmholtz_yukawa` at the four-hour limit (as at CH8.1b, 690855; corrected at the HR, H0 and H8 gate); after the 4 GiB cap,
   `mpi.sbatch 1 2 4 8` 691477 passed every launch; CI green on 7be201f2. Self-review by a
   subagent (see the PR).
 - Runs: Kathleen 691360, 691358, 691359 (1, 2, 4 nodes; 123 launches), 691362 (the gate cases); locust 72 × 1 (the NEON
@@ -8418,6 +8418,64 @@ request, using this template:
   should-fixes and nits taken (the record).
 - **Laplace:** not touched (a new module of `tetraleaf-kernels`; its Laplace kernels unchanged).
 - **Follow-ups:** CH7.3b, the device P2L and M2P, next in the locust lane; CH7.1's Also on residency.
+
+## 2026-12-14: CH7.3b The device P2L and M2P kernels
+- **Done:** `tetraleaf_kernels::helmholtz_leaf` gains `helmholtz_p2l` and `helmholtz_m2p`, with `HelmholtzP2lInputs` and
+  `HelmholtzM2pInputs`. Record `docs/helmholtz/tasks/CH7.3b.md`.
+  - The X and W lists' frames, exact from the box and leaf coordinates.
+  - ĥₙ and k̂ₙ by their upward recursions in the kernel.
+  - The factor 4π ik̂ (4πκ̂ on Yukawa); the charges times r̂(t|s).
+  - k̂, s and β of the leaf per call (`Level::new(k̂, 1/2)`), as the host's operator calls the reference.
+  - P2L has P2M's layout, M2P has L2P's; k̂ = 0 is refused.
+- **Tests:** `tests/kernels/leaf/helmholtz/far.rs`:
+  - against the reference within the plan's contract (C = 10), stated before the runs;
+  - target boxes on levels 2, 9 and 16, M2P's leaves on 15, the entries spread over every direction;
+  - p up to 62, then 120, 245 and 300;
+  - the identities as CH7.3a's; the refusals and panics.
+- **Checks:**
+  - **The M6:** fmt; Clippy with `cpu` and `cpu,metal`; the `cuda` checks; docs; the leaf tests.
+  - **locust:** the leaf tests per backend; the kernels with `cpu,cuda` and the ignored tests (212); Clippy of the
+    kernels, `tetraleaf-exec` and the workspace; docs; `cargo test --workspace` at opt-level 1 (1715 passed); the
+    final tree's leaf tests.
+- **Findings:**
+  - Worst ratio to the contract, times C (it allows 10): P2L 0.97; M2P 1.47 (potential) and 1.05 (gradient).
+  - At p ≥ 120 the bound's (n + 1)² factor dominates: 0.11 with P2M's multipoles, 1.5·10⁻⁴ with the top five degrees
+    alone, where device and reference agree to about 10 u of the value.
+  - First-run compile on CUDA: P2L 0.13–0.38 s and M2P 0.15–1.39 s per variant (0.06–0.80 s with the driver's cache);
+    on Grace's CPU runtime 0.05–0.17 s.
+- **Decisions:** none asked. The contract was stated in the plan before the runs.
+- **Deviations:** the large-degree M2P cases use the reference P2M's multipoles, plus a top-five-degrees case: random
+  multipoles of order one there make the bound meaningless (record, "Results").
+- **Self-review by a subagent:** nothing blocking; the should-fixes and nits taken (record).
+- **Laplace:** not touched (the Helmholtz module of `tetraleaf-kernels`).
+- **Follow-ups:** CH7.3c, the dipole terms of P2M and P2L, next in the locust lane.
+
+## 2026-12-14: HR.G, H0.G and H8.G Gate (one run; HR, H0 and H8 closed)
+- Done: one `/milestone-gate HR H0 H8` run (the plan to H9.G, decision 10) on `main` at 28debd14. Reports
+  `docs/helmholtz/gates/HR.md`, `gates/H0.md`, `gates/H8.md` (the shared parts); review `docs/reviews/2026-12-14-H8.md`
+  (two read-only passes on Fable at medium effort). The three milestones' lines condensed (in full in `git show
+  28debd14:docs/helmholtz/roadmap.md`); the CH8.1 line ticked (G4).
+- Evidence: every task each gate needs merged with no pending run; 86 runs on `main` since 2026-12-08, all green, every
+  job at most 51 % of its timeout; the spikes build (`spikes/` and `spikes/fft-plans/`, the M6, no warning). H8: strong
+  efficiency 1→4 Kathleen nodes 0.668, 0.631 (W1 kD 500, 1000) and 0.737 (W3) under `Assigned`; checksums the same over
+  40–640 ranks and equal to one rank's.
+- Runs (Kathleen): 692266, the H2 and H5 gates' cases at 4 × 10 under the 4 GiB cap and `Assigned`, 72 of 72 of our rows
+  identical to the gates' (FMM3D `default` out of memory on W2 at 10⁻³, as at the gate; outputs in
+  `~/projects/fmm-archive/kathleen/hr-h0-h8-gate/`); 692267, `correctness.sbatch mpi` at 2, 4, 8 and 80 ranks, all passed;
+  692286, `correctness.sbatch invariance smoke`, all passed.
+- Review: no finding of high severity on the three milestones' record; risk 1 (high) for H9: CH9.1's Alsos are CH9.1d's,
+  off the list. Medium: A24 (the cut's reading against the evaluation time), A25 (no non-uniform workload in H8), C18 (the
+  second device operator and its event wildcard before CH7.3), L13 (five cost models), T13 (CHA.19 and CI's device code).
+- Decisions: the user, 2026-12-14: "Close all three (Recommended)", "Apply C1–C4 (Recommended)", "Accept all
+  (Recommended)", "Keep CH9.1d off (Recommended)". Proposal §6.6, §7 and §11 amended (C1–C4, Appendix A); the triage
+  applied (CH8.7 and CH8.8 off the list; CHA.20 on the Kathleen lane after CH9.1b; Alsos on CH7.3d, CH9.1b, CH9.1c2, CHA.5,
+  CHA.6, CHA.8, CHA.9, CHA.10, CHA.13, CHA.19); `/next-task`: three launches per setting where a default is read (B36), a
+  parent line ticked with its last sub-task (G4).
+- Corrections in the record: B37's wording (`helmholtz-ch8-6.md`, `helmholtz-ch8-2.md`); the strict check's four-hour
+  runs were CH8.1b's (690855), not CH8.1d's, whose 691283 passed at opt-level 1 (G5; `helmholtz-ch8-2.md`,
+  `helmholtz-ch8-6a.md`, `tasks/CH8.2.md`, `tasks/CH8.6.md`, the CH8.2 entry above).
+- Laplace: not touched (documents, the roadmap and the skill only).
+- Follow-ups: CH9.1b next (the Kathleen lane), then CHA.20; the locust lane's CH7.3d with its Also (C18).
 
 ## 2026-12-14: CH9.0c1 The Helmholtz and Yukawa dipole P2P kernels
 - Done: CH9.0c (off the list; taken by name, the user: `/next-task CH9.0c`) split into CH9.0c1 (the kernels) and CH9.0c2

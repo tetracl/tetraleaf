@@ -37,8 +37,8 @@ CH8.2's `base` ran the byte cap of its time (1 GiB per node), so the comparison 
   (W3)** on AVX-512, −10.7 % and −9.3 % on AVX2; at 1 and 2 nodes it is faster too (−2.2 to −12.5 %). The default is
   `GlobalAssignment::Assigned` in this PR.
 - **The `Global` rows** (§4): the busiest rank's modelled `Global` seconds at 4 nodes fall **0.514 → 0.306 s** (W1 kD
-  500), **3.084 → 2.260 s** (W1 kD 1000), **0.566 → 0.411 s** (W3); their mean over the ranks halves (0.266 → 0.135 s,
-  1.610 → 0.866 s, 0.384 → 0.238 s). 291–407 shared ancestors are left to another rank at 160 ranks and 285–367 locals
+  500), **3.084 → 2.260 s** (W1 kD 1000), **0.566 → 0.411 s** (W3); their mean over the ranks falls by 46–49 % on W1 and 38 % on W3 (0.266 → 0.135 s,
+  1.610 → 0.866 s, 0.384 → 0.238 s) (corrected at the HR, H0 and H8 gate, review 2026-12-14, B37). 291–407 shared ancestors are left to another rank at 160 ranks and 285–367 locals
   copied per evaluation.
 - **Strong efficiency 1 → 4** (§2): **0.564 → 0.668** (W1 kD 500), **0.579 → 0.631** (W1 kD 1000), **0.683 → 0.737** (W3);
   CH8.2 measured 0.587, 0.557 and 0.681 for the first setting (at 1 GiB).
@@ -129,8 +129,9 @@ rank's modelled rows of the boxes no block holds, "replan s" the build's part th
 
 (At 4 × 10 the modelled seconds are thread-seconds of ten threads, as in CH8.2.)
 
-- The gain is in the compute: the busiest rank's net compute falls 0.10–0.75 s, more than the evaluation's rest changes;
-  the copies add no visible wait (the rest falls on W1, rises by ≤ 0.035 s on W3).
+- The gain is in the compute: the busiest rank's net compute falls 0.04–0.75 s, more than the evaluation's rest changes;
+  the copies add no visible wait (the rest falls on W1 at 2 and 4 nodes, rises by ≤ 0.035 s on W3 and by up to 0.031 s on
+  W1 at one node) (corrected at the HR, H0 and H8 gate, review 2026-12-14, B37).
 - The busiest rank's measured compute over the mean grows under `Assigned` at 4 nodes: the duplicated rows that every
   sharer ran were also a common floor; what is left is the granularity of level 2 (one heavy box per rank at most).
 
