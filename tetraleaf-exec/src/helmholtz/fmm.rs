@@ -85,8 +85,9 @@
 //! through the device operator of `helmholtz::device` (feature `gpu`), f64 only, on the CPU runtime and
 //! CUDA: each kind on the device where its kernel exists, every other kind by the host
 //! operator on the same data (the fallback per level and kind). P2P (Helmholtz CH7.2c) and
-//! the leaf operators P2M, L2P, M2P and P2L (CH7.3d) run on the device, the output within a
-//! hundredth of the host path's error of it, M2M, M2L and L2L on the host; with every kind on the host
+//! the leaf operators P2M, L2P, M2P and P2L (CH7.3d) run on the device and M2M, M2L and L2L on
+//! the host, the output differing from the host path's by at most a hundredth of the host path's
+//! error; with every kind on the host
 //! ([`HelmholtzFmmBuilder::host_fallback`]) the output is the host path's bit for bit, on every
 //! rank count. The evaluation then adds the
 //! local source store's upload before the stages and the target output's download after them,

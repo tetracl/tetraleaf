@@ -400,6 +400,8 @@ struct Views {
     leaves: LeafCoordinates,
     /// Every box of every level (the frames of P2L and M2P).
     boxes: BoxCoordinates,
+    /// Per level the first box of the local window, row 0 of the P2L view.
+    window_starts: Vec<usize>,
     /// The source store's point offsets, every leaf of the numbering.
     source_offsets: PointOffsets,
     /// The target stores' point offsets, the local leaves.
@@ -844,6 +846,11 @@ impl FmmOperator for HelmholtzDevice {
 
     fn p2l(&mut self, mut batch: P2l<'_, f64>) {
         let first_box = batch.locals.first();
+        debug_assert_eq!(
+            first_box,
+            self.stores.as_ref().expect(ATTACHED).views.window_starts[batch.level],
+            "the P2L view re-based to the local window"
+        );
         if !self.p2l_on_device(batch.level, first_box, batch.locals.as_mut_slice()) {
             self.host.p2l(batch);
         }
@@ -991,6 +998,7 @@ impl HelmholtzDevice {
             boxes: self
                 .link
                 .build(|d| BoxCoordinates::upload(d, &views.boxes))?,
+            window_starts: views.windows.iter().map(|w| w.start).collect(),
             source_offsets: self.link.build(|d| PointOffsets::upload(d, &sources))?,
             target_offsets: self.link.build(|d| PointOffsets::upload(d, &targets))?,
             k_hat,

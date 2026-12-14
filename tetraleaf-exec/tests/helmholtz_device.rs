@@ -572,10 +572,17 @@ fn print_reference_leaves(
     }
 }
 
-/// Prints the pruned levels of `builder` on the scenario (the defaults' pruning, CH7.3d).
-fn print_pruned(scenario: &Scenario, builder: &HelmholtzFmmBuilder, comm: &SimpleCommunicator) {
+/// That `builder` prunes a level on the scenario (the defaults' pruning, CH7.3d), agreed, and
+/// prints how many. Pruning stops above the coarsest occupied leaf (`helmholtz::pruning`), so
+/// no leaf call has work on a pruned level: the device's skip mirrors the host's guard.
+fn check_pruned(scenario: &Scenario, builder: &HelmholtzFmmBuilder, comm: &SimpleCommunicator) {
     let inputs = Inputs::new(scenario, 1, comm);
     let (fmm, _) = run(builder, &inputs, scenario.charges, comm);
+    assert!(
+        everywhere(fmm.pruned_levels() > 0, comm),
+        "{}: the library's defaults prune no level",
+        scenario.name
+    );
     if comm.rank() == 0 {
         println!(
             "{}, the library's defaults: {} pruned levels of {}",
@@ -587,7 +594,9 @@ fn print_pruned(scenario: &Scenario, builder: &HelmholtzFmmBuilder, comm: &Simpl
 }
 
 /// That `builder` raises a level whose leaf operators stay at its translation degree (the
-/// stride path of the device's leaf calls, p < q), on the host; agreed.
+/// stride path of the device's leaf calls, p < q) and that a raised level holds leaf work on
+/// some rank (local leaves, X lists, or W lists into it from the level above), on the host;
+/// agreed.
 fn check_raised(scenario: &Scenario, builder: &HelmholtzFmmBuilder, comm: &SimpleCommunicator) {
     let inputs = Inputs::new(scenario, 1, comm);
     let (fmm, _) = run(builder, &inputs, scenario.charges, comm);
@@ -598,6 +607,19 @@ fn check_raised(scenario: &Scenario, builder: &HelmholtzFmmBuilder, comm: &Simpl
     assert!(
         everywhere(!raised.is_empty(), comm),
         "{}: no level raised under PlaneWaveRaise::M2l",
+        scenario.name
+    );
+    let plan = fmm.plan();
+    let lists = plan.levels();
+    let work = |l: usize| {
+        !plan.index().leaves().local(l).is_empty()
+            || !lists[l].x().is_empty()
+            || (l > 0 && !lists[l - 1].w().is_empty())
+    };
+    let here = raised.iter().any(|&l| work(l));
+    assert!(
+        !everywhere(!here, comm),
+        "{}: no raised level holds leaf work",
         scenario.name
     );
     if comm.rank() == 0 {
@@ -712,7 +734,7 @@ fn helmholtz_device() {
             print_reference_leaves(scenario, &defaults, &comm);
             let scenario = &yukawa_scenarios()[1];
             let defaults = library_defaults(scenario);
-            print_pruned(scenario, &defaults, &comm);
+            check_pruned(scenario, &defaults, &comm);
             check_device(scenario, &defaults, 1, &[], backend, &comm);
         }
         check_dipoles(backend, &comm);
