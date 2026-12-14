@@ -121,9 +121,14 @@ None timed. The M6 smoke (correctness only): `tier` on W1 at kD = 10, then `flag
   launch exit 0; `flagged --threshold 0` wrote `trace.txt` (two lines: `fastker` at 3e-3 closest, `default` at 3e-4
   within 5 %, 206× more accurate and faster, B13), `trace` ran three launches (ours once), and `compare`, `trace` (FMM3D's
   levels 0–4 matched one to one by |k| w, our level 5 without one), `accuracy` and `notrun` (2 rows run, 97 not run)
-  read them. The M6's `cores` came out 2
-  (`hw.perflevel0.physicalcpu`, the M6's first core level; the script's, unchanged since CH9.1a1): FMM3D ran on two
-  threads in the smoke, which reads no time.
+  read them. The smokes found 2 cores: `ch9-1-runs.sh` read `hw.perflevel0.physicalcpu` alone (since CH9.1a1),
+  which on the M6 is its 2 Super cores; FMM3D ran on two threads there, in a smoke that reads no time.
+- **The M6's cores** (the user, 2026-12-14: the M6 has three core types; check its technical data): the M6 has 2
+  Super, 4 Performance and 6 Efficiency cores (`tools/m6/machine.md`, `sysctl hw.perflevel<i>`), and the project uses
+  Super and Performance, 6. `ch9-1-runs.sh` now sums every core level but Efficiency, as
+  `tetraleaf_validate::bench::performance_cores` does (6 on the M6, default splits 1x6 and 2x3, FMM3D on 6 threads;
+  `DRY_RUN=1` checked). The older runs scripts that read level 0 alone (57 under `tools/helmholtz/`, the M3 Max's
+  habit, where level 0 was the Performance cores) are records and stay as they are.
 
 ## Deviations
 - **The self-review's amendments to the reading** (all before any campaign run): the factor 10 measured from the

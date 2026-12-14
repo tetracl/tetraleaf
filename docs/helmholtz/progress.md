@@ -8323,6 +8323,8 @@ request, using this template:
   self-review's amendments to the reading before any run (the factor 10 from the closest build's closest match, "no
   call" where none is timed; n* strict; levels by |k| w for Yukawa; the trace at the flagged split; `notrun` per row).
 - Self-review by a subagent: no blocking finding; the six should-fixes and the nits taken (record).
+- The M6's cores (the user: three core types): `ch9-1-runs.sh` read level 0 alone (the 2 Super cores); it now sums
+  every level but Efficiency (6, as `bench::performance_cores`).
 - Laplace: unchanged (an example's output and tools only).
 - Follow-ups: CH9.1c2 after CH9.1b and CH7.6 (the trace stage on each machine's flagged cases, the causes, the
   off-list ranking). If this merges before the campaign, its runs carry the "Levels" table.

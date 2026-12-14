@@ -106,7 +106,15 @@ fi
 FMM3D_STORE=${FMM3D_STORE:-$FMM3D_ROOT/store}
 if [ "$(uname)" = Darwin ]; then
     export HWLOC_COMPONENTS=${HWLOC_COMPONENTS--darwin}
-    cores=$(sysctl -n hw.perflevel0.physicalcpu 2> /dev/null || echo 6)
+    # Every core level but Efficiency (`tetraleaf_validate::bench::performance_cores`): the M6's 2 Super and 4
+    # Performance cores, 6 (tools/m6/machine.md; level 0 alone is its Super cores).
+    cores=0
+    levels=$(sysctl -n hw.nperflevels 2> /dev/null || echo 0)
+    for ((level = 0; level < levels; level++)); do
+        [ "$(sysctl -n "hw.perflevel$level.name" 2> /dev/null)" = Efficiency ] && continue
+        cores=$((cores + $(sysctl -n "hw.perflevel$level.physicalcpu" 2> /dev/null || echo 0)))
+    done
+    [ "$cores" -gt 0 ] || cores=6
 else
     # GNU nproc honours OMP_NUM_THREADS: count the cores without it.
     cores=$(env -u OMP_NUM_THREADS nproc)
