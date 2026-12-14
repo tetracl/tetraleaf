@@ -189,7 +189,108 @@ runs its Laplace protection. CI's `run-tests-simd` runs on x86_64 and arm64.
 
 ## Pending runs
 
-(filled in step 6)
+None.
+
+## Done (2026-12-14)
+
+The kernels, their contract (docs/design/simd-p2p.md §4.13) and their tests, as planned. Every acceptance item is met;
+one range condition was added to the contract after a run (Deviations).
+
+### Results
+
+**The contract**: (76 + 12 |k| r) u_T for φ and (400 + 48 |k| r) u_T for ∇φ, derived before the runs.
+- 10⁶ seeded pairs per precision, Helmholtz (real and complex moments, real, complex and imaginary k) and Yukawa.
+- NEON on the M6; AVX2 and AVX-512 on Kathleen (job 692347, node-c11a-100, Xeon Gold 6248, `check.sbatch simd`: Clippy,
+  the tests and the ignored release tests, every step passed).
+- Largest errors: 10.5u (φ) and 35.1u (∇φ) at |k| r < 1; at most 8.6u and 15.3u per unit of |k| r beyond. The design
+  §4.13 table has them per ISA and precision.
+- Sums against the direct sums: f32 within 1.1e-6 and 1.9e-6 (tolerance 1e-5), f64 2.0e-15 and 3.8e-15 (1e-13).
+- The scalar ISA is the references' bits (grid-valued inputs, both moment kinds, k = 0, real, complex, imaginary).
+
+**Identities**, bit for bit on NEON, AVX2 and AVX-512, in the skeleton (n_t from 0 to 12W + 1, K = 1, 2, 4) and through
+the public API: with real moments the real plane at k = 0 is `evaluate_dipoles`'s and at k = iκ
+`evaluate_yukawa_dipoles`'s; Yukawa's at κ = 0 is `evaluate_dipoles`'s. Complex moments with Im d = 0 give the real
+moments' values. Chunk and target-position invariance bit for bit.
+
+**Constraint 1, the code.** Every function of `tetraleaf-simd`'s release rlib on `main` (99949047) and on the branch,
+disassembled with `objdump -d -C` and compared function by function, with page offsets, addresses and symbolic targets
+normalised:
+
+| target | default settings | one codegen unit |
+| --- | --- | --- |
+| aarch64 macOS | 176 of 176 identical | 116 of 116 |
+| aarch64 Linux | 180 of 180 | 116 of 116 |
+| x86_64 macOS | 266 of 266 present identical; 4 renamed | 198 of 198; 7 renamed |
+| x86_64 Linux | as macOS | as macOS |
+
+The "renamed" functions are the outlined closures of the skeleton's `block` that load the gradient planes, for
+`Helmholtz` (two planes) and with one codegen unit also `Yukawa`. Each is byte for byte identical to the new
+`HelmholtzDipole` instantiation's closure, and LLVM merged the two under the new name. The callers' code is identical.
+No Laplace function differs, so D9 did not run (the plan's rule, signed off).
+
+**Inlining check** (release test binaries, `tools/inner_loops.awk`; the innermost loops with the square root, whole
+blocks then the tail). No call in any of them:
+
+| entry point (real / complex, damped, output) | NEON f32 | NEON f64 | AVX2 f32 | AVX2 f64 | AVX-512 f32 | AVX-512 f64 |
+| --- | --- | --- | --- | --- | --- | --- |
+| real φ | 71/71 | 96/91 | 86/82 | 108/106 | 79/61 | 97/72 |
+| real φ ∇φ | 125/127 | 143/138 | 155/153 | 177/178 | 105/104 | 116/115 |
+| real damped φ | 134/105 | 156/136 | 120/115 | 157/153 | 94/82 | 118/103 |
+| real damped φ ∇φ | 172/173 | 210/188 | 197/198 | 231/230 | 143/143 | 167/179 |
+| complex φ | 112/82 | 101/99 | 96/91 | 117/115 | 84/66 | 102/77 |
+| complex φ ∇φ | 159/152 | 168/151 | 170/172 | 198/194 | 124/122 | 134/132 |
+| complex damped φ | 134/111 | 164/144 | 129/125 | 168/161 | 97/87 | 123/108 |
+| complex damped φ ∇φ | 188/197 | 239/224 | 220/216 | 256/252 | 165/164 | 202/190 |
+| Yukawa φ | 49/49 | 63/63 | 69/59 | 91/80 | 43/43 | 55/53 |
+| Yukawa φ ∇φ | 90/72 | 106/87 | 95/91 | 112/113 | 88/66 | 105/75 |
+
+### Checks run
+
+| command | where | result |
+| --- | --- | --- |
+| `cargo fmt --all -- --check` | M6 | passed |
+| `cargo clippy -p tetraleaf-simd --all-targets -- -D warnings`, and `--target x86_64-apple-darwin` | M6 | passed |
+| `cargo clippy --workspace --all-targets -- -D warnings`, `cargo clippy --examples -- -D warnings` | M6 | passed |
+| `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps` (workspace and `-p tetraleaf-simd`) | M6 | passed |
+| `cargo test -p tetraleaf-simd -- --show-output` (scalar, NEON; 7.4 s debug, under the 30 s budget) | M6 | passed |
+| `cargo test -p tetraleaf-simd --release -- --ignored --show-output` | M6 | passed (after the range condition) |
+| `check.sbatch simd` (Clippy, tests, ignored release tests; scalar, AVX2, AVX-512) | Kathleen 692347 | passed |
+| the rlib comparison and the inlining check above | M6 (all four targets cross-built) | as above |
+
+Job 692347 ran commit 2aa579db. The commit after it changed docs, added three panic tests and set the real moments'
+unread imaginary part to zero instead of an alias (dead code: the same results, checked on NEON and by the rlib
+comparison). No other crate changed, so the workspace tests and the MPI list ran in CI only (`run-tests`,
+`run-tests-mpi`, `run-tests-simd` on x86_64 and arm64).
+
+### Deviations
+
+- **The contract's normal-range condition.** The first 10⁶-pair f32 Yukawa run failed at κr = 60.8 with
+  |d| r ≈ 4·10⁻¹⁷: s (f e) ≈ 10⁻⁴¹ is subnormal, 1,193u against 805u. The derivation had assumed normal intermediates.
+  The range now requires |d| r (1 + |k| r) e^{−Im(k) r}, and with gradients |d| (1 + |k| r)² e^{−Im(k) r}, at least
+  2^(e_min). This always holds in f64 on the domain; in f32 it is the counterpart of Yukawa's charges' "where the term's
+  products stay normal". The constants did not change; the tests sample inside the condition.
+- **The f32 gradient range** is 4 (1 + |k| r)² / r³ ≤ 2¹²⁶, not the plan's (1 + |k| r)² / r³: the factor 4 is |H|'s bound.
+- **One test file.** The plan's `tests/p2p/yukawa_dipoles.rs` is part of `tests/p2p/helmholtz_dipoles.rs`.
+- **The sums' tolerance** is the larger of 1e-5 (f32) or 1e-13 (f64) and twice the reference P2P's own error (C3S.4's
+  rule, as the charges' tests), not the flat values; no check needed the second term.
+- **The debug term run** takes the first 4,096 (Helmholtz) or 2,048 (Yukawa) pairs of the seeded stream, not a strided
+  subset; the release run takes 10⁶.
+- **Complex moments with Im d = 0 equal real ones** (an identity of the charges' kernel, not in the plan): to keep it, the
+  real path forms D_i as the complex path does at d_i = 0.
+
+### Self-review
+
+By a subagent: no blocking finding in the code. The arithmetic, the three identities and the scalar paths were checked
+operation by operation, and the derivation's sums re-added. Its blocking items were this record's, now written. Taken:
+- the dipoles' f32 range stated in the crate `CLAUDE.md` and `evaluate_yukawa_dipoles`' docs;
+- the deviations listed above;
+- "the P2P skeleton", not "Laplace's loop"; `HelmholtzMoments` cites `Densities` only;
+- the real moments' imaginary part a zero, not an alias;
+- panic tests for a negative Re k and Yukawa's lengths;
+- the long line in the crate `CLAUDE.md`.
+
+Left: an explicit "coincident pairs add exact zeros" check, which the grid identities and the skeleton tests cover; and
+public invariance lengths at every tail, which the skeleton test covers (n_t from 0 to 12W + 1).
 
 ## Open questions
 

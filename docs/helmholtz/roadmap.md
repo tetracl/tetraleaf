@@ -1476,13 +1476,11 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   `tetraleaf-simd` is Laplace's path), the dipole P2P's time against the reference's on locust and Kathleen.
   *Needs:* CH9.0b1. *Machines:* locust, Kathleen. Taken by name on 2026-12-14 (the user: `/next-task CH9.0c`) and
   split into CH9.0c1 and CH9.0c2 (its plan: one PR too large), both off the list.
-- [ ] **CH9.0c1 The Helmholtz and Yukawa dipole P2P kernels.** Record `docs/helmholtz/tasks/CH9.0c1.md`. *Done when:*
-  `P2pKernel::evaluate_helmholtz_dipoles` (complex k, real and complex moments) and `evaluate_yukawa_dipoles` within
-  their derived contract (docs/design/simd-p2p.md §4.13) of the reference on every ISA (NEON on the M6, AVX2 and
-  AVX-512 on Kathleen), the scalar ISA the reference's bits, the real plane at k = 0 Laplace's dipole kernel's and at
-  k = iκ Yukawa's bit for bit, and every existing function of `tetraleaf-simd` `main`'s instruction for instruction
-  (aarch64 and x86_64, default and one codegen unit; else D9 on locust and Kathleen). *Needs:* CH9.0b1.
-  *Machines:* Kathleen (correctness).
+- [x] **CH9.0c1 The Helmholtz and Yukawa dipole P2P kernels.** Record `docs/helmholtz/tasks/CH9.0c1.md`; design
+  `docs/design/simd-p2p.md` §4.13. `evaluate_helmholtz_dipoles` and `evaluate_yukawa_dipoles`. Errors at most 10.5u and
+  35.1u, plus 8.6u and 15.3u per unit |k| r, against the derived (76 + 12 |k| r) u_T and (400 + 48 |k| r) u_T (NEON on
+  the M6; AVX2 and AVX-512 on Kathleen, 692347). Laplace's code is `main`'s, so no D9. Signed off at its plan on
+  2026-12-14: "Go ahead (Recommended)", "Split c1/c2 (Recommended)".
 - [ ] **CH9.0c2 The FMM's dipole P2P on the kernels, its prices and times.** *Done when:* the Helmholtz operator's
   dipole P2P on CH9.0c1's kernels under every `P2pChoice` but `Reference` (which keeps the reference), the FMM's
   dipole errors within 1.01× the reference's (W1 and W3, real, complex and imaginary k, the ε of CH9.0b2), threads and

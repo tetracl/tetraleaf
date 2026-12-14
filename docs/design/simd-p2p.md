@@ -1046,8 +1046,36 @@ derivation, fixed before the runs (CH9.0c1's plan). A measured term beyond them 
 derivation is wrong; the constants are never fitted to the data.
 
 **Measured.** `tests/p2p/helmholtz_dipoles.rs`, `helmholtz_dipole_terms_*_large` and
-`yukawa_dipole_terms_*_large`: 10⁶ seeded pairs per precision, sampled as §4.12's. Filled in
-from the runs (record `docs/helmholtz/tasks/CH9.0c1.md`).
+`yukawa_dipole_terms_*_large`: 10⁶ seeded pairs per precision, sampled as §4.12's. The table
+gives the largest errors in u_T over real and complex moments, as potential / gradient. The
+machines are NEON on the M6 and AVX2 and AVX-512 on Kathleen, job 692347 (record
+`docs/helmholtz/tasks/CH9.0c1.md`).
+
+| ISA (machine) | precision | Helmholtz, \|k\| r < 1 | per unit \|k\| r ≥ 1 | Yukawa, κr < 1 | per unit κr ≥ 1 |
+| --- | --- | --- | --- | --- | --- |
+| NEON (M6) | f32 | 10.5 / 30.0 | 7.4 / 12.0 | 10.2 / 29.7 | 8.6 / 12.2 |
+| NEON (M6) | f64 | 10.1 / 29.0 | 7.3 / 12.1 | 9.7 / 35.1 | 8.2 / 12.4 |
+| AVX2 (Kathleen) | f32 | 8.6 / 28.4 | 7.4 / 10.4 | 9.5 / 28.0 | 7.5 / 15.3 |
+| AVX2 (Kathleen) | f64 | 10.1 / 25.0 | 7.3 / 11.7 | 8.2 / 27.0 | 7.5 / 12.4 |
+| AVX-512 (Kathleen) | f32 | 10.5 / 30.8 | 7.4 / 10.4 | 9.5 / 27.4 | 8.4 / 12.2 |
+| AVX-512 (Kathleen) | f64 | 10.1 / 26.1 | 7.3 / 10.4 | 8.3 / 27.1 | 8.6 / 13.4 |
+
+So the errors are at most 10.5u and 35.1u at small |k| r, against 76u and 400u, and at most
+8.6u and 15.3u per unit of |k| r, against 12u and 48u. The sums against the direct sums (up to
+4,096 sources; k = 0.1, 1, 10, 1 + 0.5i, 10 + i and i, Yukawa κ = 0.5 and 4) are within:
+- f32: 1.1e-6 (φ) and 1.9e-6 (∇φ), against 1e-5;
+- f64: 2.0e-15 and 3.8e-15, against 1e-13.
+
+The scalar ISA equals the references bit for bit.
+
+**Inner loops** (the inlining check, K = 1; the source loop of the whole blocks, then the
+padded tail's), real moments at real k, for f32 φ, f32 φ and ∇φ, f64 φ, and f64 φ and ∇φ:
+- NEON: 71/71, 125/127, 96/91, 143/138;
+- AVX2: 86/82, 155/153, 108/106, 177/178;
+- AVX-512: 79/61, 105/104, 97/72, 116/115.
+
+Complex moments and damping add up to 96 instructions; the record lists every entry point. No
+source loop contains a call. The kernel's cost per pair is CH9.0c2's to measure.
 
 ## 5. The crate `tetraleaf-simd`
 
