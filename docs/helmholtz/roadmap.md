@@ -14,7 +14,7 @@ Status (2026-12-14, the plan to H9.G): **HR, H0, H1, H2, H3, H4, H5, H6 and H8 c
 H9.G" below; the user, 2026-12-12: "All decisions as recommended, apart from the M6 timed run"). Kathleen lane (item 21):
 H8 closed (strong efficiency 1→4 Kathleen nodes 0.63–0.74 under `GlobalAssignment::Assigned`, checksums the same over
 40–640 ranks); next CH9.1b, then CHA.20 (Kathleen's strict check at opt-level 1, added at the gate). locust lane (item
-22): CH7.5f, CH0.5 and CH7.2 (CH7.2a–c, Helmholtz P2P on the device by default) done; next CH7.3b–d (CH7.3a done; the gate's Also
+22): CH7.5f, CH0.5 and CH7.2 (CH7.2a–c, Helmholtz P2P on the device by default) done; next CH7.3c–d (CH7.3a and CH7.3b done; the gate's Also
 on CH7.3d: the device's explicit event list), CH7.1, CH7.4, CH7.5d, CH7.5e, CH7.6, H7.G. Mac lane (item 23): CH9.0a, CH0.8b, CH9.0b,
 CH9.1a (CH9.1a1) and CH9.1c1 done; next CH9.1c2, H9.G. No timed run on the M6. CHR.3 and CH8.1c closed unrun (into
 CH4.6b and CH8.2); D10 signed off (the transform as a GEMM); the Helmholtz device path f64 only at H7's close (D3; CH7.7
@@ -1101,10 +1101,9 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
 - [x] **CH7.3a The device P2M and L2P kernels.** Record `docs/helmholtz/tasks/CH7.3a.md`. `tetraleaf_kernels::helmholtz_leaf`
   (the three paths, gradients, vectors, the stride, degrees to 510 within comptime capacities, `LeafLayout::Cube`, f64): at most
   0.28 of the host batched kernels' contracts (C = 10) against `tetraleaf_ref::helmholtz::leaf` on the CPU runtime and CUDA.
-- [ ] **CH7.3b The device P2L and M2P kernels.** P2L and M2P for charges on the three paths (ĥ and k̂ by the upward
-  recursion, the frames of the X and W lists from integer coordinates), gradients. *Done when:* against
-  `tetraleaf_ref::helmholtz::leaf::{p2l, m2p}` and their Yukawa forms within a contract stated in its plan, the
-  identities bit for bit, on the CPU runtime and CUDA. *Needs:* CH7.3a. *Machines:* locust.
+- [x] **CH7.3b The device P2L and M2P kernels.** Record `docs/helmholtz/tasks/CH7.3b.md`. `helmholtz_p2l`, `helmholtz_m2p`
+  (exact X and W frames, ĥₙ and k̂ₙ upward, the three paths, gradients, vectors, the stride): at most 0.15 of the plan's
+  contract (C = 10) against `tetraleaf_ref::helmholtz::leaf::{p2l, m2p}` on the CPU runtime and CUDA.
 - [ ] **CH7.3c The device dipole terms of P2M and P2L.** *Done when:* against `tetraleaf_ref::helmholtz::leaf::
   {p2m_dipoles, p2l_dipoles}` and their Yukawa forms within a contract stated in its plan, each entry's charges before
   its moments, on the CPU runtime and CUDA. *Needs:* CH7.3b. *Machines:* locust.

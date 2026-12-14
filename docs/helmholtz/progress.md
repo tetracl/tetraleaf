@@ -8419,6 +8419,37 @@ request, using this template:
 - **Laplace:** not touched (a new module of `tetraleaf-kernels`; its Laplace kernels unchanged).
 - **Follow-ups:** CH7.3b, the device P2L and M2P, next in the locust lane; CH7.1's Also on residency.
 
+## 2026-12-14: CH7.3b The device P2L and M2P kernels
+- **Done:** `tetraleaf_kernels::helmholtz_leaf` gains `helmholtz_p2l` and `helmholtz_m2p`, with `HelmholtzP2lInputs` and
+  `HelmholtzM2pInputs`. Record `docs/helmholtz/tasks/CH7.3b.md`.
+  - The X and W lists' frames, exact from the box and leaf coordinates.
+  - ĥₙ and k̂ₙ by their upward recursions in the kernel.
+  - The factor 4π ik̂ (4πκ̂ on Yukawa); the charges times r̂(t|s).
+  - k̂, s and β of the leaf per call (`Level::new(k̂, 1/2)`), as the host's operator calls the reference.
+  - P2L has P2M's layout, M2P has L2P's; k̂ = 0 is refused.
+- **Tests:** `tests/kernels/leaf/helmholtz/far.rs`:
+  - against the reference within the plan's contract (C = 10), stated before the runs;
+  - target boxes on levels 2, 9 and 16, M2P's leaves on 15, the entries spread over every direction;
+  - p up to 62, then 120, 245 and 300;
+  - the identities as CH7.3a's; the refusals and panics.
+- **Checks:**
+  - **The M6:** fmt; Clippy with `cpu` and `cpu,metal`; the `cuda` checks; docs; the leaf tests.
+  - **locust:** the leaf tests per backend; the kernels with `cpu,cuda` and the ignored tests (212); Clippy of the
+    kernels, `tetraleaf-exec` and the workspace; docs; `cargo test --workspace` at opt-level 1 (1715 passed); the
+    final tree's leaf tests.
+- **Findings:**
+  - Worst ratio to the contract, times C (it allows 10): P2L 0.97; M2P 1.47 (potential) and 1.05 (gradient).
+  - At p ≥ 120 the bound's (n + 1)² factor dominates: 0.11 with P2M's multipoles, 1.5·10⁻⁴ with the top five degrees
+    alone, where device and reference agree to about 10 u of the value.
+  - First-run compile on CUDA: P2L 0.13–0.38 s and M2P 0.15–1.39 s per variant (0.06–0.80 s with the driver's cache);
+    on Grace's CPU runtime 0.05–0.17 s.
+- **Decisions:** none asked. The contract was stated in the plan before the runs.
+- **Deviations:** the large-degree M2P cases use the reference P2M's multipoles, plus a top-five-degrees case: random
+  multipoles of order one there make the bound meaningless (record, "Results").
+- **Self-review by a subagent:** nothing blocking; the should-fixes and nits taken (record).
+- **Laplace:** not touched (the Helmholtz module of `tetraleaf-kernels`).
+- **Follow-ups:** CH7.3c, the dipole terms of P2M and P2L, next in the locust lane.
+
 ## 2026-12-14: HR.G, H0.G and H8.G Gate (one run; HR, H0 and H8 closed)
 - Done: one `/milestone-gate HR H0 H8` run (the plan to H9.G, decision 10) on `main` at 28debd14. Reports
   `docs/helmholtz/gates/HR.md`, `gates/H0.md`, `gates/H8.md` (the shared parts); review `docs/reviews/2026-12-14-H8.md`
