@@ -1075,7 +1075,10 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
 
 - [ ] **CH7.1 Rotation and translation kernels on complex planes.** Real coaxial steps of
   M2M and L2L, the complex (S|R) step of the M2L, the stacked GEMM where Dense applies.
-  *Done when:* device output within the host's error. Also (CH7.2c, 2026-12-14): the kernels' compile time on the first
+  *Done when:* device output within the host's error. Also (CH7.3a's plan, 2026-12-14): with M2M and L2L on the device
+  the expansions become resident there, and the exchanges of several ranks (the ghost multipoles, the coarse blocks,
+  CH8.6's `Global` locals) are mirrored on the device (Laplace's Phase 5 T8) or the device refuses several ranks,
+  decided at its plan; until then CH7.3d's calls move the host stores' regions. Also (CH7.2c, 2026-12-14): the kernels' compile time on the first
   device run stated per backend and degree (CH7.2's note: a compile per degree, Helmholtz a degree per level; P2P's
   variants have no degree, CH7.2c's record). Also (review 2026-11-12, M9): in
   f32 the stored low-frequency quantities carry 1/(2n + 1)!!, about 10⁻⁴¹ at n = 30, below
@@ -1137,6 +1140,27 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   runtime (M6, Grace) and CUDA; first-run P2P compile at most 0.084 s (CPU runtime) and 0.144 s (CUDA) per FMM.
 - [ ] **CH7.3 Device leaf operators.** P2M, L2P, M2P, P2L with radial recursions. *Done
   when:* against the host operators within error; f64, on CH7.2's skeleton (the plan to H9.G, 2026-12-12). Also (CH7.2a's plan, 2026-12-13): the skeleton keeps the multipoles and locals in the evaluator's host stores; P2M and P2L on the device are the first kinds that write them there, so this task mirrors the exchanges of several ranks (Laplace's Phase 5 T8) or refuses a device on several ranks, decided at its plan. Also (CH8.6a, 2026-12-13): under `PlanRules::global_locals` the evaluator copies the assigned `Global` locals between ranks in the host stores, with the events `SendGlobalLocals` and `ReceivedGlobalLocals` (`tests/shadow/` mirrors them); a device that keeps the locals mirrors them too: CH8.6b made the rule the Helmholtz default (2026-12-14). *Needs:* CH3.1, CH7.2. *Machines:* locust.
+  Split on 2026-12-14 into CH7.3a–d (its plan, `docs/helmholtz/tasks/CH7.3a.md`: four operators, three paths, charges and
+  dipoles, then the wiring; more than one reviewable PR); CH7.3 is done when all four are. Decided at the plan: the
+  expansions stay in the evaluator's host stores, each device call uploads the region it reads or adds into and downloads
+  what it added, so every exchange of several ranks runs on the host stores unchanged (no mirror, no refusal).
+- [ ] **CH7.3a The device P2M and L2P kernels.** `tetraleaf_kernels::helmholtz_leaf`: P2M and L2P for charges on the
+  three paths (real k, complex k, Yukawa), gradients, several vectors, the raised-degree stride, a run-time degree
+  within comptime capacities, GPU layouts only, f64. *Done when:* against `tetraleaf_ref::helmholtz::leaf` within the
+  host batched kernels' contracts (C = 10), the identities bit for bit, on the CPU runtime and CUDA. *Needs:* CH7.2.
+  *Machines:* locust.
+- [ ] **CH7.3b The device P2L and M2P kernels.** P2L and M2P for charges on the three paths (ĥ and k̂ by the upward
+  recursion, the frames of the X and W lists from integer coordinates), gradients. *Done when:* against
+  `tetraleaf_ref::helmholtz::leaf::{p2l, m2p}` and their Yukawa forms within a contract stated in its plan, the
+  identities bit for bit, on the CPU runtime and CUDA. *Needs:* CH7.3a. *Machines:* locust.
+- [ ] **CH7.3c The device dipole terms of P2M and P2L.** *Done when:* against `tetraleaf_ref::helmholtz::leaf::
+  {p2m_dipoles, p2l_dipoles}` and their Yukawa forms within a contract stated in its plan, each entry's charges before
+  its moments, on the CPU runtime and CUDA. *Needs:* CH7.3b. *Machines:* locust.
+- [ ] **CH7.3d The leaf operators on the device.** `HelmholtzDevice` runs P2M, L2P, M2P and P2L by default
+  (`host_fallback` the host's), the host stores' regions per call (CH7.3's decision). *Done when:* the device FMM against
+  the host's within error and the direct sum's errors kept, P ranks the one-rank device FMM's bits, on the CPU runtime
+  and CUDA; the kernels' compile time on the first device run stated per backend and capacity. *Needs:* CH7.3c.
+  *Machines:* locust.
 - [ ] **CH7.4 Diagonal M2L and the transforms on the device.** cubek-fft where D10 adopted it,
   else the transform as a GEMM. *Done when:* as CH4.2 on the device; device locals against
   the host's within error. D10 (signed off 2026-12-12): the transform as a GEMM. Also (CH7.2c, 2026-12-14): the
