@@ -134,9 +134,72 @@ locust (correctness only): the runs above. The first-run compile time per dipole
   to 6 points (232 KB); the default layout fits it.
 - **Risk:** the dipole kernels are larger variants (more registers, longer compiles); the compile time is stated.
 
+## Results
+
+Worst error over every case as a ratio to the contract, times C (the contract allows 10), on the final tree 09f03a19.
+The cases: P2M's leaves of 0, 1, 9 and 17 points (the centre, the corners, the z-axis and next to the pole among them),
+P2L's target boxes on levels 2, 9 and 16 with the X entries spread over every direction; real k̂ from 10⁻⁶ to 100 (real
+moments into one and two planes, complex moments), complex k̂ up to Im k̂ = 100, Yukawa κ̂ up to 250 and two columns at
+κ̂ = 30, all in the points' units; p up to 62.
+
+| Operator, sources | CPU runtime (M6, Grace) | CUDA (H100) |
+| --- | --- | --- |
+| P2M, dipoles | 0.619 | 0.619 |
+| P2M, charges and dipoles | 0.620 | 0.620 |
+| P2L, dipoles | 0.559 | 0.559 |
+| P2L, charges and dipoles | 0.559 | 0.559 |
+| P2M, p = 120, 245, 300: dipoles; with charges | 0.157; 0.280 | 0.154; 0.272 |
+| P2L, p = 120, 245, 300: dipoles; with charges | 0.175; 0.243 | 0.175; 0.243 |
+
+**Identities.** On CUDA bit for bit: the order (a call with charges and dipoles equals, entry position by entry position,
+the charges' launch and then the moments' launch, P2L's rows of up to three entries), Yukawa's two columns each the
+one-column launch, repeats, splits at every row, the stride (q = p + 3), the layouts (the default, 7 units with a tile
+of 3, one unit), adding into initial values within 2 (N + 1) u. On the AArch64 CPU runtime the comparisons across
+kernels (the order's launches, the layouts) hold within `SPLIT_ULPS` (`fma_may_split`), the rest bit for bit.
+
+**Refusals.** f32, `LeafLayout::Cpu` and p = 511 refused; dipoles with three vectors and a store of charges read as one
+with dipoles panic with their messages (P2M and P2L); the largest tile of charges at capacity 512 is refused with dipoles
+and runs with charges (tile 11 on CUDA, 3 on Grace, 4 on the M6).
+
+**First-run compile time per dipole variant** (the variants of the dipole tests that CH7.3a's and CH7.3b's tests do not
+compile; `CUBECL_DEBUG_LOG`, one backend per log, locust, tree d3909ebd):
+
+| Backend | P2M | P2L |
+| --- | --- | --- |
+| CUDA | 66 variants, 0.26–0.92 s | 46 variants, 0.23–0.92 s |
+| CPU runtime (Grace) | 37 variants, 0.09–0.20 s | 30 variants, 0.09–0.19 s |
+
+The five dipole tests take 7.5 s on the M6's CPU runtime and 12.4 s on Grace's (release), 51 s on CUDA.
+
+## Runs
+
+- **The M6** (correctness only): fmt; Clippy of `tetraleaf-kernels` without features, with `cpu` and with `cpu,metal`;
+  `cargo check` with `cuda` of `tetraleaf-kernels` and `tetraleaf-exec`; docs with `-D warnings` with and without `cpu`;
+  `cargo test -p tetraleaf-kernels` (no features); the Helmholtz leaf tests with `cpu` in release, 16 of 16 (CH7.3a's
+  and CH7.3b's 11 unchanged, the 5 dipole tests), and the dipole tests after every change. A mutation (the sign of the
+  (n, m) azimuthal term) fails `dipole_p2m_against_the_reference`.
+- **locust**, tree d3909ebd (logs `/data/ucahtbe/logs/ch7-3c/`, `run.sh`; the GPU idle, load 1.8):
+  - the dipole tests and the other Helmholtz leaf tests on `cuda` and on `cpu`, each with its own compile log: 5 and 11
+    of each;
+  - `cargo test -p tetraleaf-kernels --release --features cpu,cuda -- --include-ignored`: 265 passed;
+  - Clippy of `tetraleaf-kernels` and `tetraleaf-exec` with `cpu,cuda`, of the workspace; docs (`-D warnings`);
+  - `cargo test --workspace` at opt-level 1 (`target/opt1`): 1715 passed, 0 failed.
+- **locust**, final tree 09f03a19 (`final/`): the dipole tests on `cuda` and on `cpu`, 5 of 5 each; Clippy of
+  `tetraleaf-kernels` with `cpu,cuda`.
+
+## Self-review (subagent, 2026-12-14)
+
+- **Blocking:** none in the code; the runs it asked for are the ones above.
+- **Should-fix, taken:** the shared-memory refusal at capacity 512, where it runs on the CPU runtime too (it was skipped
+  at capacity 64 on machines with a small L1d), with the charges' run of the same layout; the panic tests matching their
+  messages, and P2L's short store.
+- **Nits, taken:** Yukawa's two columns against the reference; the large degrees per source kind; the SAFETY sentence on
+  the one-value arrays without dipoles. **Not taken:** the dipole-only variants still compile the charge loop (skipped at
+  run time, `k0 = n_s`); a comptime block around it would re-indent the charge pass for a compile-time gain only.
+
 ## Pending runs
 
-None yet.
+None.
 
 ## Open questions
 
