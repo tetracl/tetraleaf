@@ -35,7 +35,10 @@
 //! stores, and takes the arithmetic after r² from a [`PairKernel`], a type parameter
 //! resolved at compile time: [`Laplace`] (zero-sized; the source loop above, operation for
 //! operation, so [`p2p_body`] is the skeleton with it) and [`Yukawa`] (e^{−κr}/r, design
-//! §4.10). The several-vector and dipole bodies below keep their own loops.
+//! §4.10), [`Helmholtz`] (e^{ikr}/r, design §4.12), and the Helmholtz family's dipoles
+//! [`HelmholtzDipole`] and [`YukawaDipole`] (design §4.13; Helmholtz CH9.0c1), whose "charge
+//! planes" are a moment's 3 (real) or 6 (complex) components. The several-vector body and
+//! Laplace's dipole body below keep their own loops.
 
 use super::exp::exp;
 use super::sincos::sincos;
@@ -306,6 +309,240 @@ impl<T: SimdScalar, S: Simd<T>, const QP: usize, const DAMPED: bool> PairKernel<
     }
 }
 
+/// The dipole pair arithmetic of the Helmholtz family for a wavenumber k with Re k ≥ 0 and
+/// Im k ≥ 0 (CONVENTIONS §3.15, "Dipole sources"; design §4.13; Helmholtz CH9.0c1): the
+/// potential d · ∇_y e^{ikr}/r = (s (1 − ikr) e^{ikr}) / r³ and its gradient
+/// e^{ikr} ((1 − ikr) dₖ + ((s c) / r²) wₖ) / r³ of a moment d, with w = x − y, s = d · w and
+/// c = 3 (ikr − 1) − (ikr)², `tetraleaf_ref::helmholtz::p2p::p2p_dipoles`' term. `QP` is 3
+/// (real moments d_x, d_y, d_z) or 6 (complex: Re d_x, Im d_x, Re d_y, Im d_y, Re d_z, Im d_z,
+/// the leaf chunk's order); two output planes. With g = Im(k) r, f = 1 + g, θ = Re(k) r, so
+/// 1 − ikr = f − iθ and −c = c′ = (3 f + g² − θ²) − i θ (3 + 2 g):
+///
+/// ```text
+/// ρ = rsqrt_masked(r²);  ρ² = ρ ρ;  ρ³ = ρ ρ²;  r = r² ρ;  θ = Re(k) r;  (sn, cs) = sincos(θ)
+/// DAMPED:  E = exp((−Im k) r);  e = (cs E, sn E);  f = fma(Im k, r, 1)
+/// else:    e = (cs, sn);  f = 1
+/// s = fma(d_z, w_z, fma(d_y, w_y, d_x w_x))                    each part of d
+/// P = (f − iθ) e:  P_r = fma(θ, e_i, f e_r);  P_i = fnma(θ, e_r, f e_i)   (undamped: e_r, e_i)
+/// sP = s P                                                     real d: (s_r P_r, s_r P_i)
+/// potential only:  φ = fma(sP, ρ³, φ)                          each part
+/// with gradients:  φ = φ + sP ρ³
+///   DAMPED: g = Im(k) r;  c_r = fnma(θ, θ, fma(g, g, 3 f));  c_i = θ (3 + (g + g))
+///   else:   c_r = fnma(θ, θ, 3);  c_i = θ 3                    c′ = c_r − i c_i
+///   b_r = (s_r c_r + s_i c_i) ρ²;  b_i = (s_r c_i − s_i c_r) ρ²   s c′ ρ² = b_r − i b_i
+///   Dₖ = (f − iθ) dₖ;  H_r = fnma(b_r, wₖ, D_r);  H_i = fma(b_i, wₖ, D_i)   Hₖ = Dₖ − s c′ ρ² wₖ
+///   gₖ = fma(ρ³, Hₖ e, gₖ)                                     each part
+/// ```
+///
+/// The gradient is formed as ρ³ (…), never with ρ⁵, as Laplace's dipoles, so f32 stays in
+/// range (CONVENTIONS §3.13). A lane with r² = 0 has ρ = r = θ = 0, e = 1 and adds zeros. At
+/// k = 0 with real moments the real plane takes exactly [`p2p_dipoles_body`]'s steps (e = 1,
+/// P_r = 1, c_r = 3, H_r = fnma((s 3) ρ², wₖ, dₖ)), and at k = iκ (DAMPED, θ = +0) exactly
+/// [`YukawaDipole`]'s, so the real plane is theirs bit for bit (but where a zero's sign
+/// differs). `DAMPED` is false only for Im k = 0; the caller chooses it once per call.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct HelmholtzDipole<V, const DAMPED: bool> {
+    /// Re k in every lane.
+    re_k: V,
+    /// Im k in every lane.
+    im_k: V,
+    /// −Im k in every lane.
+    minus_im_k: V,
+    /// 1 in every lane.
+    one: V,
+    /// 3 in every lane.
+    three: V,
+}
+
+impl<V: Copy, const DAMPED: bool> HelmholtzDipole<V, DAMPED> {
+    /// The pair arithmetic for the wavenumber k = `re_k` + i `im_k`, both ≥ 0 (and `im_k`
+    /// zero unless `DAMPED`), on the layer `s`.
+    #[inline(always)]
+    pub(crate) fn new<T: SimdScalar, S: Simd<T, V = V>>(s: S, re_k: T, im_k: T) -> Self {
+        Self {
+            re_k: s.splat(re_k),
+            im_k: s.splat(im_k),
+            minus_im_k: s.splat(-im_k),
+            one: s.splat(T::one()),
+            three: s.splat(T::from_f64(3.0)),
+        }
+    }
+}
+
+impl<T: SimdScalar, S: Simd<T>, const QP: usize, const DAMPED: bool> PairKernel<T, S, QP, 2>
+    for HelmholtzDipole<S::V, DAMPED>
+{
+    #[inline(always)]
+    fn pair<const G: bool>(
+        self,
+        s: S,
+        w: &[S::V; 3],
+        r2: S::V,
+        q: &[S::V; QP],
+        phi: &mut [S::V; 2],
+        g: &mut [[S::V; 3]; 2],
+    ) {
+        const { assert!(QP == 3 || QP == 6) };
+        let complex = QP == 6;
+        // The moment's real and imaginary parts per axis.
+        let dr: [S::V; 3] = core::array::from_fn(|k| if complex { q[2 * k] } else { q[k] });
+        let di: [S::V; 3] = core::array::from_fn(|k| if complex { q[2 * k + 1] } else { q[k] });
+        let rho = s.rsqrt_masked(r2);
+        let rho2 = s.mul(rho, rho);
+        let rho3 = s.mul(rho, rho2);
+        let r = s.mul(r2, rho);
+        let theta = s.mul(self.re_k, r);
+        let (sin, cos) = sincos(s, theta);
+        let (er, ei, f) = if DAMPED {
+            let e = exp(s, s.mul(self.minus_im_k, r));
+            (s.mul(cos, e), s.mul(sin, e), s.fma(self.im_k, r, self.one))
+        } else {
+            (cos, sin, self.one)
+        };
+        let dot = |d: &[S::V; 3]| s.fma(d[2], w[2], s.fma(d[1], w[1], s.mul(d[0], w[0])));
+        let sr = dot(&dr);
+        let si = dot(&di);
+        // P = (f − iθ) e.
+        let (pr, pi) = if DAMPED {
+            (
+                s.fma(theta, ei, s.mul(f, er)),
+                s.fnma(theta, er, s.mul(f, ei)),
+            )
+        } else {
+            (s.fma(theta, ei, er), s.fnma(theta, er, ei))
+        };
+        let (spr, spi) = if complex {
+            (s.fnma(si, pi, s.mul(sr, pr)), s.fma(si, pr, s.mul(sr, pi)))
+        } else {
+            (s.mul(sr, pr), s.mul(sr, pi))
+        };
+        if G {
+            phi[0] = s.add(phi[0], s.mul(spr, rho3));
+            phi[1] = s.add(phi[1], s.mul(spi, rho3));
+            // c′ = c_r − i c_i = −c.
+            let (cr, ci) = if DAMPED {
+                let gk = s.mul(self.im_k, r);
+                (
+                    s.fnma(theta, theta, s.fma(gk, gk, s.mul(self.three, f))),
+                    s.mul(theta, s.add(self.three, s.add(gk, gk))),
+                )
+            } else {
+                (s.fnma(theta, theta, self.three), s.mul(theta, self.three))
+            };
+            // s c′ ρ² = b_r − i b_i.
+            let (br, bi) = if complex {
+                (
+                    s.mul(s.fma(si, ci, s.mul(sr, cr)), rho2),
+                    s.mul(s.fnma(si, cr, s.mul(sr, ci)), rho2),
+                )
+            } else {
+                (s.mul(s.mul(sr, cr), rho2), s.mul(s.mul(sr, ci), rho2))
+            };
+            for k in 0..3 {
+                // Dₖ = (f − iθ) dₖ; Hₖ = Dₖ − s c′ ρ² wₖ.
+                let (hr, hi) = if complex {
+                    let (dkr, dki) = if DAMPED {
+                        (
+                            s.fma(theta, di[k], s.mul(f, dr[k])),
+                            s.fnma(theta, dr[k], s.mul(f, di[k])),
+                        )
+                    } else {
+                        (s.fma(theta, di[k], dr[k]), s.fnma(theta, dr[k], di[k]))
+                    };
+                    (s.fnma(br, w[k], dkr), s.fma(bi, w[k], dki))
+                } else {
+                    let dkr = if DAMPED { s.mul(f, dr[k]) } else { dr[k] };
+                    (s.fnma(br, w[k], dkr), s.fnma(theta, dr[k], s.mul(bi, w[k])))
+                };
+                // Hₖ e.
+                let her = s.fnma(hi, ei, s.mul(hr, er));
+                let hei = s.fma(hi, er, s.mul(hr, ei));
+                g[0][k] = s.fma(rho3, her, g[0][k]);
+                g[1][k] = s.fma(rho3, hei, g[1][k]);
+            }
+        } else {
+            phi[0] = s.fma(spr, rho3, phi[0]);
+            phi[1] = s.fma(spi, rho3, phi[1]);
+        }
+    }
+}
+
+/// Yukawa's dipole pair arithmetic, k = iκ with κ ≥ 0 and real moments (CONVENTIONS §3.15,
+/// "Dipole sources"; design §4.13; Helmholtz CH9.0c1): the potential (s (1 + κr) e^{−κr}) / r³
+/// and its gradient e^{−κr} ((1 + κr) dₖ + ((s c) / r²) wₖ) / r³ with c = −(3 (1 + κr) + κ²r²),
+/// `tetraleaf_ref::helmholtz::p2p::p2p_dipoles_yukawa`' term; three charge planes (d_x, d_y,
+/// d_z), one output plane:
+///
+/// ```text
+/// ρ = rsqrt_masked(r²);  ρ² = ρ ρ;  ρ³ = ρ ρ²;  r = r² ρ;  e = exp((−κ) r);  f = fma(κ, r, 1)
+/// s = fma(d_z, w_z, fma(d_y, w_y, d_x w_x));  sP = s (f e)
+/// potential only:  φ = fma(sP, ρ³, φ)
+/// with gradients:  φ = φ + sP ρ³;  g = κ r;  c′ = fma(g, g, 3 f);  a = (s c′) ρ²
+///                  gₖ = fma(ρ³, fnma(a, wₖ, f dₖ) e, gₖ)
+/// ```
+///
+/// At κ = 0, e = f = 1 and c′ = 3 exactly, so every step is [`p2p_dipoles_body`]'s and the
+/// result is its bit for bit. A lane with r² = 0 adds zeros.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct YukawaDipole<V> {
+    /// κ in every lane.
+    kappa: V,
+    /// −κ in every lane.
+    minus_kappa: V,
+    /// 1 in every lane.
+    one: V,
+    /// 3 in every lane.
+    three: V,
+}
+
+impl<V: Copy> YukawaDipole<V> {
+    /// The pair arithmetic for the wavenumber `kappa` ≥ 0 on the layer `s`.
+    #[inline(always)]
+    pub(crate) fn new<T: SimdScalar, S: Simd<T, V = V>>(s: S, kappa: T) -> Self {
+        Self {
+            kappa: s.splat(kappa),
+            minus_kappa: s.splat(-kappa),
+            one: s.splat(T::one()),
+            three: s.splat(T::from_f64(3.0)),
+        }
+    }
+}
+
+impl<T: SimdScalar, S: Simd<T>> PairKernel<T, S, 3, 1> for YukawaDipole<S::V> {
+    #[inline(always)]
+    fn pair<const G: bool>(
+        self,
+        s: S,
+        w: &[S::V; 3],
+        r2: S::V,
+        d: &[S::V; 3],
+        phi: &mut [S::V; 1],
+        g: &mut [[S::V; 3]; 1],
+    ) {
+        let (phi, g) = (&mut phi[0], &mut g[0]);
+        let rho = s.rsqrt_masked(r2);
+        let rho2 = s.mul(rho, rho);
+        let rho3 = s.mul(rho, rho2);
+        let r = s.mul(r2, rho);
+        let e = exp(s, s.mul(self.minus_kappa, r));
+        let f = s.fma(self.kappa, r, self.one);
+        let dw = s.fma(d[2], w[2], s.fma(d[1], w[1], s.mul(d[0], w[0])));
+        let sp = s.mul(dw, s.mul(f, e));
+        if G {
+            *phi = s.add(*phi, s.mul(sp, rho3));
+            let gk = s.mul(self.kappa, r);
+            let c = s.fma(gk, gk, s.mul(self.three, f));
+            let a = s.mul(s.mul(dw, c), rho2);
+            for k in 0..3 {
+                let h = s.fnma(a, w[k], s.mul(f, d[k]));
+                g[k] = s.fma(rho3, s.mul(h, e), g[k]);
+            }
+        } else {
+            *phi = s.fma(sp, rho3, *phi);
+        }
+    }
+}
+
 /// The P2P skeleton on the vector layer `s` (module documentation): adds into `potential`
 /// and, if `G`, into `gradient` the terms of `sources` with the `QP` charge planes of
 /// `charges` (point-major) at `targets` that the pair arithmetic `pair` forms, with blocks
@@ -313,8 +550,8 @@ impl<T: SimdScalar, S: Simd<T>, const QP: usize, const DAMPED: bool> PairKernel<
 /// after the other: plane o of target i at `potential[o n + i]` (and `gradient`), n the
 /// number of targets.
 ///
-/// `K` is 1, 2 or 4; `QP` and `OP` 1 or 2. Without gradients `gradient` is ignored (pass
-/// `&mut []`).
+/// `K` is 1, 2 or 4; `QP` 1, 2, 3 or 6 (charges, complex charges, real and complex dipole
+/// moments) and `OP` 1 or 2. Without gradients `gradient` is ignored (pass `&mut []`).
 ///
 /// # Panics
 ///
@@ -340,7 +577,7 @@ pub(crate) fn p2p_skeleton<
     gradient: &mut [[T; 3]],
 ) {
     const { assert!(K == 1 || K == 2 || K == 4) };
-    const { assert!(QP == 1 || QP == 2) };
+    const { assert!(QP == 1 || QP == 2 || QP == 3 || QP == 6) };
     const { assert!(OP == 1 || OP == 2) };
     const { assert!(S::W <= MAX_LANES) };
     assert_eq!(sources.len(), charges.len(), "`sources` and `charges`");

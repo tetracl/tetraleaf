@@ -193,4 +193,8 @@ runs its Laplace protection. CI's `run-tests-simd` runs on x86_64 and arm64.
 
 ## Open questions
 
-(filled when they arise)
+None. The plan was signed off before implementation, 2026-12-14, because it changes `tetraleaf-simd`, which is on
+constraint 1's path:
+- Q1, on the Laplace path: "Go ahead (Recommended)". Implement under the disassembly check, with D9 only if a Laplace
+  function differs from `main`'s.
+- Q2, on the split: "Split c1/c2 (Recommended)".

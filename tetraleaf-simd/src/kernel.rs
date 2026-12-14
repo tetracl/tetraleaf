@@ -354,6 +354,157 @@ impl<T: SimdScalar> P2pKernel<T> {
             self.isa, k.re, k.im, complex, sources, charges, targets, potential, gradient,
         );
     }
+
+    /// Helmholtz dipole P2P (Helmholtz CH9.0c1): adds the potential d · ∇_y e^{ik|x−y|}/|x − y|
+    /// of real or complex point dipoles, and optionally its gradient, at each target
+    /// (CONVENTIONS §3.15, "Dipole sources"), as `tetraleaf_ref::helmholtz::p2p::p2p_dipoles`
+    /// does, with the outputs in [`evaluate_helmholtz`](Self::evaluate_helmholtz)'s split
+    /// planes.
+    ///
+    /// For each target xᵢ and each source yⱼ with w = xᵢ − yⱼ, r² = |w|² ≠ 0, r = √r² and
+    /// s = dⱼ · w (a moment enters as it is, never conjugated),
+    ///
+    /// φᵢ ← φᵢ + s (1 − ikr) e^{ikr} / r³,
+    /// ∇φᵢ ← ∇φᵢ + e^{ikr} ((1 − ikr) dⱼ + s (k²r² − 3 + 3ikr) w / r²) / r³,
+    ///
+    /// without the factor 1/(4π), for a wavenumber k with Re k ≥ 0 and Im k ≥ 0 in the
+    /// coordinates' units. The moments are [`HelmholtzMoments`]; `potential` holds 2n values
+    /// for n targets and `gradient`, if given, 2n gradients, the real plane and then the
+    /// imaginary one, as in [`evaluate_helmholtz`](Self::evaluate_helmholtz).
+    ///
+    /// The guarantees of [`evaluate`](Self::evaluate) hold with these terms: coincident pairs
+    /// (r² = 0) contribute nothing, each target adds its sources in input order (chunk and
+    /// target-position invariance), the results are deterministic per machine, ISA and build,
+    /// and on [`Isa::Scalar`] equal the reference's bit for bit wherever r² ≠ 0 (a real moment
+    /// taken as the complex one with Im d = 0). The vector kernels run Laplace's loop with
+    /// the moment's components as charge planes (crate documentation, "The Helmholtz family's
+    /// dipoles"); with real moments their real plane at k = 0 is
+    /// [`evaluate_dipoles`](Self::evaluate_dipoles)'s and at k = iκ
+    /// [`evaluate_yukawa_dipoles`](Self::evaluate_yukawa_dipoles)'s bit for bit (where no
+    /// zero's sign differs). The choice between their entry points (moments, Im k > 0,
+    /// gradients) is made once per call.
+    ///
+    /// - **Accuracy.** For pairs in the kernel domain (CONVENTIONS §3.13) with
+    ///   Re(k) r ≤ 2¹⁰ and Im(k) r ≤ 64 (f32) or 512 (f64), each part of each potential term
+    ///   is within (76 + 12 |k| r) u_T of the reference's term relative to
+    ///   |dⱼ| (1 + |k| r) e^{−Im(k) r} / r², and each part of each gradient component within
+    ///   (400 + 48 |k| r) u_T relative to |dⱼ| (1 + |k| r)² e^{−Im(k) r} / r³
+    ///   (docs/design/simd-p2p.md §4.13 derives both; the |k| r parts are the conditioning of
+    ///   e^{ikr} in r, which the reference shares), for 2⁻²⁰ ≤ |dⱼ| ≤ 1, |dⱼ| the moment's
+    ///   complex Euclidean norm. In f32 the potential contract holds for r² ≥ 2⁻⁸⁰ and the
+    ///   gradient contract for 4 (1 + |k| r)² / r³ ≤ 2¹²⁶, Laplace's dipole range at k = 0.
+    ///   Beyond Re(k) r = 2¹⁰ the terms are unspecified, as
+    ///   [`evaluate_helmholtz`](Self::evaluate_helmholtz)'s.
+    ///
+    /// # Panics
+    ///
+    /// If Re k or Im k is not finite or is negative; if the moments do not hold one per
+    /// source; or if `potential`, or a given `gradient`, does not hold two values per target.
+    pub fn evaluate_helmholtz_dipoles(
+        &self,
+        k: Complex<T>,
+        sources: &[[T; 3]],
+        moments: HelmholtzMoments<'_, T>,
+        targets: &[[T; 3]],
+        potential: &mut [T],
+        gradient: Option<&mut [[T; 3]]>,
+    ) {
+        assert!(
+            k.re.is_finite() && k.im.is_finite() && k.re >= T::zero() && k.im >= T::zero(),
+            "Helmholtz P2P needs a finite wavenumber k with Re k ≥ 0 and Im k ≥ 0, got {} + {}i",
+            k.re.to_f64(),
+            k.im.to_f64()
+        );
+        let (moments, complex) = match moments {
+            HelmholtzMoments::Real(d) => {
+                check_pair(sources.len(), d.len(), "sources", "dipoles");
+                (d.as_flattened(), false)
+            }
+            HelmholtzMoments::Complex(d) => {
+                check_pair(sources.len(), d.len(), "sources", "dipoles");
+                (d.as_flattened(), true)
+            }
+        };
+        check_pair(
+            2 * targets.len(),
+            potential.len(),
+            "targets × 2",
+            "potential",
+        );
+        if let Some(gradient) = gradient.as_deref() {
+            check_pair(2 * targets.len(), gradient.len(), "targets × 2", "gradient");
+        }
+        T::p2p_helmholtz_dipoles(
+            self.isa, k.re, k.im, complex, sources, moments, targets, potential, gradient,
+        );
+    }
+
+    /// Yukawa dipole P2P (Helmholtz CH9.0c1): adds the potential d · ∇_y e^{−κ|x−y|}/|x − y|
+    /// of real point dipoles, and optionally its gradient, at each target (CONVENTIONS §3.15,
+    /// "Dipole sources", k = iκ), as `tetraleaf_ref::helmholtz::p2p::p2p_dipoles_yukawa` does.
+    ///
+    /// For each target xᵢ and each source yⱼ with w = xᵢ − yⱼ, r² = |w|² ≠ 0, r = √r² and
+    /// s = dⱼ · w,
+    ///
+    /// φᵢ ← φᵢ + s (1 + κr) e^{−κr} / r³,
+    /// ∇φᵢ ← ∇φᵢ + e^{−κr} ((1 + κr) dⱼ − s (3 + 3κr + κ²r²) w / r²) / r³,
+    ///
+    /// without the factor 1/(4π). The guarantees of [`evaluate`](Self::evaluate) hold with
+    /// these terms, as for [`evaluate_helmholtz_dipoles`](Self::evaluate_helmholtz_dipoles),
+    /// whose real plane at k = iκ with real moments this is bit for bit on every vector ISA;
+    /// at κ = 0 it is [`evaluate_dipoles`](Self::evaluate_dipoles)'s bit for bit.
+    ///
+    /// - **Accuracy.** As [`evaluate_helmholtz_dipoles`](Self::evaluate_helmholtz_dipoles)'s
+    ///   at k = iκ: for κr ≤ 64 (f32) or 512 (f64), the potential term within (76 + 12 κr) u_T
+    ///   relative to |dⱼ| (1 + κr) e^{−κr} / r², each gradient component within
+    ///   (400 + 48 κr) u_T relative to |dⱼ| (1 + κr)² e^{−κr} / r³ (docs/design/simd-p2p.md
+    ///   §4.13), for 2⁻²⁰ ≤ |dⱼ| ≤ 1.
+    ///
+    /// # Panics
+    ///
+    /// If κ is not finite or is negative, `sources.len() != dipoles.len()`,
+    /// `potential.len() != targets.len()` or a given `gradient` has a length other than
+    /// `targets.len()`.
+    pub fn evaluate_yukawa_dipoles(
+        &self,
+        kappa: T,
+        sources: &[[T; 3]],
+        dipoles: &[[T; 3]],
+        targets: &[[T; 3]],
+        potential: &mut [T],
+        gradient: Option<&mut [[T; 3]]>,
+    ) {
+        assert!(
+            kappa.is_finite() && kappa >= T::zero(),
+            "Yukawa P2P needs a finite wavenumber κ ≥ 0, got {}",
+            kappa.to_f64()
+        );
+        check_pair(sources.len(), dipoles.len(), "sources", "dipoles");
+        check_pair(targets.len(), potential.len(), "targets", "potential");
+        if let Some(gradient) = gradient.as_deref() {
+            check_pair(targets.len(), gradient.len(), "targets", "gradient");
+        }
+        T::p2p_yukawa_dipoles(
+            self.isa,
+            kappa,
+            sources,
+            dipoles.as_flattened(),
+            targets,
+            potential,
+            gradient,
+        );
+    }
+}
+
+/// The moments of [`P2pKernel::evaluate_helmholtz_dipoles`] (Helmholtz CH9.0c1).
+#[derive(Clone, Copy, Debug)]
+pub enum HelmholtzMoments<'a, T> {
+    /// Real moments d_x, d_y, d_z per source.
+    Real(&'a [[T; 3]]),
+    /// Complex moments Re d_x, Im d_x, Re d_y, Im d_y, Re d_z, Im d_z per source, the order of
+    /// a complex moment in CONVENTIONS §3.15's leaf chunks (`tetraleaf_exec`'s `Densities`,
+    /// "Dipoles").
+    Complex(&'a [[T; 6]]),
 }
 
 /// The charges of [`P2pKernel::evaluate_helmholtz`] (Helmholtz CH3.4b).

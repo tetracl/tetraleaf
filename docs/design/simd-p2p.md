@@ -925,6 +925,116 @@ NEON 59/59, 88/81, 108/81, 109/100; AVX2 76/70, 106/106, 102/94, 129/133; AVX-51
 73/70, 72/65, 84/81. Complex charges change them by −5 to +5 instructions, damping adds 18–60 (report §5.3 lists
 every entry point). None contains a call.
 
+### 4.13 The Helmholtz family's dipole P2P (Helmholtz CH9.0c1)
+
+`P2pKernel::evaluate_helmholtz_dipoles` adds the potential d · ∇_y e^{ikr}/r of point dipoles,
+s (1 − ikr) e^{ikr}/r³ with w = x − y and s = d · w, and its gradient
+e^{ikr} ((1 − ikr) dₖ + s c wₖ/r²)/r³, c = 3 (ikr − 1) − (ikr)² (CONVENTIONS §3.15, "Dipole
+sources"), for Re k ≥ 0 and Im k ≥ 0, real or complex moments (`HelmholtzMoments`), the
+outputs in §4.12's split planes. It has the semantics of `tetraleaf_ref::helmholtz::p2p::p2p_dipoles`.
+`P2pKernel::evaluate_yukawa_dipoles` is k = iκ with real moments and one output plane
+(`p2p_dipoles_yukawa`'s semantics).
+
+**On the skeleton.** The moment's components are the skeleton's charge planes: QP = 3 for real
+moments and 6 for complex ones. The complex order is Re d_x, Im d_x, Re d_y, Im d_y, Re d_z,
+Im d_z, the order of a moment in `tetraleaf-exec`'s leaf chunks. Only the skeleton's `const`
+assert on QP changes. The pair kernels are `arch::p2p::HelmholtzDipole<V, DAMPED>` and
+`YukawaDipole<V>`.
+
+**Arithmetic per pair and lane.** It uses g = Im(k) r, f = 1 + g and θ = Re(k) r, so that
+1 − ikr = f − iθ and −c = c′ = (3 f + g² − θ²) − i θ (3 + 2g):
+
+```text
+ρ = rsqrt_masked(r²);  ρ² = ρ ρ;  ρ³ = ρ ρ²;  r = r² ρ;  θ = Re(k) r;  (sn, cs) = sincos(θ)   §4.11
+damped:   E = exp((−Im k) r);  e = (cs E, sn E);  f = fma(Im k, r, 1)                       §4.9
+undamped: e = (cs, sn);  f = 1
+s = fma(d_z, w_z, fma(d_y, w_y, d_x w_x))                     for each part of d
+P = (f − iθ) e;  sP = s P                                     complex, by fma
+potential only:  φ = fma(sP, ρ³, φ)
+with gradients:  φ = φ + sP ρ³
+                 c_r = fnma(θ, θ, fma(g, g, 3 f)),  c_i = θ (3 + (g + g))   (undamped: 3 − θθ, 3θ)
+                 b = s c′ ρ² (= b_r − i b_i);  Hₖ = (f − iθ) dₖ − b wₖ;  gₖ = fma(ρ³, Hₖ e, gₖ)
+```
+
+The gradient is formed as ρ³ (…), never with ρ⁵, as §4.8's. With real moments at k = 0 these
+are §4.8's steps one for one: e = 1, P_r = 1, c_r = 3 and H_r = fnma((s 3) ρ², wₖ, dₖ). At
+k = iκ (θ = +0) they are Yukawa's: sP = s (f E), c′ = fma(g, g, 3f) and Hₖ = fnma(a, wₖ, f dₖ).
+Yukawa's in turn is §4.8's at κ = 0, where e = f = 1 and c′ = 3. So these real planes are
+bit for bit the same on every vector ISA, but where a zero's sign differs. This is tested in
+the skeleton on every layer and through the public API.
+
+The entry point is chosen once per call by the moments, Im k > 0 and the gradients: 16 per ISA
+for Helmholtz and 4 for Yukawa, generated for each vector ISA by one macro (`arch::dipoles`).
+Blocks hold K = 1 target vector, `HELMHOLTZ_K`, for §4.12's reasons; CH9.0c2 measures them.
+
+**Contract** (per term and part, against the reference's term in the same precision, to first
+order in u = u_T). Notation: κ = |k| r, E = e^{−Im(k) r}, Φ = |d| (1 + κ) E / r² and
+Γ = |d| (1 + κ)² E / r³, with |d| the moment's complex Euclidean norm. The derivation bounds
+complex errors by their modulus, which bounds each part. It uses:
+- |s| ≤ |d| r (Cauchy–Schwarz);
+- |1 − ikr| ≤ 1 + κ;
+- |c| ≤ 3 (1 + κ) + κ² ≤ M = 3 (1 + κ)²;
+- each part of s within 3u |d| r, as §4.8's chain, so |δs| ≤ 4.2u |d| r;
+- a complex product rounded per part within 2√2 u ≈ 2.8u of the product of the moduli.
+
+*Kernel potential:*
+- ρ³ within 17u (§4.8). r within 6.5u, θ, g and f within 7.5u (§4.10, §4.12).
+- e: the sine and cosine within 4u absolute, E within 4u, their products u, so each part is
+  within 9u E and |δe| ≤ 12.8u E. To this adds the conditioning of e^{ikr} in r, 7.9u κ E (§4.12).
+- P = (f − iθ) e: |δ(f − iθ)| ≤ 7.5u |f − iθ|, the product 2.8u. So P is within
+  (23.1 + 7.9κ) u (1 + κ) E.
+- sP: 4.2u from s, the product 2.8u, so (30.1 + 7.9κ) u |d| r (1 + κ) E.
+- Times ρ³ (17u) and the product rounded (u): **48.1u + 7.9u κ relative to Φ**.
+
+*Reference potential:*
+- r within 2.5u, a = ikr within 3.5u per part.
+- e: libm's exp, cos and sin and the product within 4.2u E, plus 3.9u κ E (§4.12).
+- 1 − a within 4.5u |1 − a|, and its product with e 2.8u, so (11.5 + 3.9κ)u.
+- s 4.2u, the product with s 2.8u, r³ = r² r 5.5u, the division u: **25u + 3.9u κ**.
+
+- **Potential: within 73.1u + 11.8u κ, so (76 + 12 |k| r) u_T per part, relative to
+  |d| (1 + |k| r) e^{−Im(k) r} / r².**
+
+*Kernel gradient* (relative to Γ; |H| ≤ (1 + κ) |d| + |d| M ≤ 4 (1 + κ)² |d|):
+- (f − iθ) dₖ within 10.3u (1 + κ) |d|.
+- c′ per part: the errors of f, g and θ (7.5u each, entering 3f, g² and θ² and θ (3 + 2g))
+  and the roundings. Real part ≤ 19.8u M, imaginary ≤ 12u M, so |δc′| ≤ 23.2u M.
+- s c′: 4.2 + 23.2 + 2.8 = 30.2u |d| r M.
+- b = s c′ ρ²: ρ² 11u and the product u, so 42.2u |d| M / r.
+- Hₖ = Dₖ − b wₖ, rounded once per part: 10.3u (1 + κ) |d| + 42.2u |d| M + 1.4u |H|, at most
+  142.5u (1 + κ)² |d| (with M = 3 (1 + κ)²).
+- Hₖ e: 142.5u + 4 (12.8u + 7.9u κ) + 4 · 2.8u = (204.9 + 31.6κ) u.
+- ρ³: 4 · 17u. **272.9u + 31.6u κ relative to Γ.**
+
+*Reference gradient:*
+- (1 − a) dₖ within 7.3u (1 + κ) |d|.
+- c = (a − 1) 3 − a a within 8.5u M (a within 3.5u κ, a a 2.8u more, the subtractions).
+- (s c) / r²: s, the product and r² (2u) with the division, 18.5u |d| M / r.
+- The product with wₖ and the sum: 71.4u (1 + κ)² |d| for Hₖ.
+- Times e (4 (4.2u + 3.9u κ) and 4 · 2.8u), r³ (4 · 5.5u) and the division (4u):
+  **125.4u + 15.6u κ**.
+
+- **Gradient: within 398.3u + 47.2u κ, so (400 + 48 |k| r) u_T per part of each component,
+  relative to |d| (1 + |k| r)² e^{−Im(k) r} / r³.**
+
+Yukawa's terms are the case Re k = 0 in real arithmetic, with fewer roundings, so the same
+bounds hold at κ = κr.
+
+*Range.* The bounds hold on the kernel domain of §4.4 for Re(k) r ≤ 2¹⁰ (the sine and cosine's
+domain) and Im(k) r ≤ 64 (f32) or 512 (f64), for 2⁻²⁰ ≤ |d| ≤ 1. In f32 the potential needs
+r² ≥ 2⁻⁸⁰, §4.8's range at |dₖ| ≤ 1. The gradient needs 4 (1 + κ)² / r³ ≤ 2¹²⁶ besides: both
+the kernel's ρ³ (Hₖ e) and the reference's (Hₖ e) / r³ stay finite there.
+
+These bounds add worst cases of independent roundings and are loose. They are larger than
+§4.8's 32u and 176u at k = 0, where the kernel is §4.8's, because the derivation does not use
+the exact zeros of θ and g there and bounds |c| by 3 (1 + κ)². The constants come from this
+derivation, fixed before the runs (CH9.0c1's plan). A measured term beyond them would mean the
+derivation is wrong; the constants are never fitted to the data.
+
+**Measured.** `tests/p2p/helmholtz_dipoles.rs`, `helmholtz_dipole_terms_*_large` and
+`yukawa_dipole_terms_*_large`: 10⁶ seeded pairs per precision, sampled as §4.12's. Filled in
+from the runs (record `docs/helmholtz/tasks/CH9.0c1.md`).
+
 ## 5. The crate `tetraleaf-simd`
 
 Directory `tetraleaf-simd/`, package `tetraleaf-simd`, library `tetraleaf_simd`, a default member.

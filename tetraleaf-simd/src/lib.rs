@@ -25,7 +25,10 @@
 //! P2P on every ISA, bit for bit the scalar path's, which [`sincos::sincos_slice`] exposes
 //! for tests and reports. Helmholtz CH3.4b: [`P2pKernel::evaluate_helmholtz`], the Helmholtz
 //! P2P e^{ikr}/r for real and complex k with real and complex charges
-//! ([`HelmholtzCharges`]), on the same skeleton with two output planes.
+//! ([`HelmholtzCharges`]), on the same skeleton with two output planes. Helmholtz CH9.0c1:
+//! [`P2pKernel::evaluate_helmholtz_dipoles`] and [`P2pKernel::evaluate_yukawa_dipoles`], the
+//! Helmholtz family's dipole P2P ([`HelmholtzMoments`]), on the same skeleton with a moment's
+//! components as its charge planes.
 //!
 //! ## Instruction sets
 //!
@@ -167,6 +170,22 @@
 //! the conditioning of e^{ikr} in r (docs/design/simd-p2p.md §4.12); blocks hold one target
 //! vector on every ISA. The scalar path is the reference's loop.
 //!
+//! ## The Helmholtz family's dipoles
+//!
+//! [`P2pKernel::evaluate_helmholtz_dipoles`] and [`P2pKernel::evaluate_yukawa_dipoles`]
+//! (Helmholtz CH9.0c1) add the potential d · ∇_y e^{ikr}/r of point dipoles and its gradient
+//! (CONVENTIONS §3.15, "Dipole sources"), with the semantics of
+//! `tetraleaf_ref::helmholtz::p2p::{p2p_dipoles, p2p_dipoles_yukawa}`: complex k with real or
+//! complex moments ([`HelmholtzMoments`]) in two output planes, and Yukawa's k = iκ with real
+//! moments in one. They run the Helmholtz skeleton with the moment's 3 or 6 components as
+//! its charge planes, the phase and damping of the charges' kernel, and the terms formed as
+//! ρ³ s (1 − ikr) e^{ikr} and ρ³ ((1 − ikr) dₖ − s c′ ρ² wₖ) e^{ikr}, never with ρ⁵ (as
+//! Laplace's dipoles, so f32 stays in range). With real moments the real plane is
+//! [`P2pKernel::evaluate_dipoles`]'s at k = 0 and [`P2pKernel::evaluate_yukawa_dipoles`]'s at
+//! k = iκ, bit for bit, and Yukawa's is [`P2pKernel::evaluate_dipoles`]'s at κ = 0. The
+//! contract grows with |k| r (docs/design/simd-p2p.md §4.13); blocks hold one target vector
+//! on every ISA. The scalar path is the reference's loop.
+//!
 //! ## The matrix kernel
 //!
 //! [`MatrixKernel::accumulate_columns`] adds A · B[:, b_j] into C[:, c_j] for lists of
@@ -267,7 +286,7 @@ mod toolchain;
 mod waves;
 
 pub use isa::{Isa, IsaUnavailable};
-pub use kernel::{HelmholtzCharges, P2pKernel};
+pub use kernel::{HelmholtzCharges, HelmholtzMoments, P2pKernel};
 pub use matrix::{MatrixKernel, MulAdd, UnknownMulAdd};
 pub use waves::{WaveBlock, WaveKernel, WaveTables};
 
@@ -373,6 +392,37 @@ mod sealed {
             complex: bool,
             sources: &[[Self; 3]],
             charges: &[Self],
+            targets: &[[Self; 3]],
+            potential: &mut [Self],
+            gradient: Option<&mut [[Self; 3]]>,
+        );
+
+        /// [`P2pKernel::evaluate_helmholtz_dipoles`](crate::P2pKernel::evaluate_helmholtz_dipoles)
+        /// in this precision, with lengths and k already checked (Helmholtz CH9.0c1):
+        /// `moments` holds six values per source if `complex`, else three.
+        #[expect(
+            clippy::too_many_arguments,
+            reason = "the shape of `P2pKernel::evaluate_helmholtz_dipoles`, plus the ISA"
+        )]
+        fn p2p_helmholtz_dipoles(
+            isa: AvailableIsa,
+            re_k: Self,
+            im_k: Self,
+            complex: bool,
+            sources: &[[Self; 3]],
+            moments: &[Self],
+            targets: &[[Self; 3]],
+            potential: &mut [Self],
+            gradient: Option<&mut [[Self; 3]]>,
+        );
+
+        /// [`P2pKernel::evaluate_yukawa_dipoles`](crate::P2pKernel::evaluate_yukawa_dipoles)
+        /// in this precision, with lengths and κ ≥ 0 already checked (Helmholtz CH9.0c1).
+        fn p2p_yukawa_dipoles(
+            isa: AvailableIsa,
+            kappa: Self,
+            sources: &[[Self; 3]],
+            moments: &[Self],
             targets: &[[Self; 3]],
             potential: &mut [Self],
             gradient: Option<&mut [[Self; 3]]>,
@@ -528,6 +578,38 @@ mod sealed {
         }
 
         #[inline]
+        fn p2p_helmholtz_dipoles(
+            isa: AvailableIsa,
+            re_k: f32,
+            im_k: f32,
+            complex: bool,
+            sources: &[[f32; 3]],
+            moments: &[f32],
+            targets: &[[f32; 3]],
+            potential: &mut [f32],
+            gradient: Option<&mut [[f32; 3]]>,
+        ) {
+            arch::p2p_helmholtz_dipoles_f32(
+                isa, re_k, im_k, complex, sources, moments, targets, potential, gradient,
+            );
+        }
+
+        #[inline]
+        fn p2p_yukawa_dipoles(
+            isa: AvailableIsa,
+            kappa: f32,
+            sources: &[[f32; 3]],
+            moments: &[f32],
+            targets: &[[f32; 3]],
+            potential: &mut [f32],
+            gradient: Option<&mut [[f32; 3]]>,
+        ) {
+            arch::p2p_yukawa_dipoles_f32(
+                isa, kappa, sources, moments, targets, potential, gradient,
+            );
+        }
+
+        #[inline]
         fn accumulate(
             isa: AvailableIsa,
             mul_add: MulAdd,
@@ -674,6 +756,38 @@ mod sealed {
         ) {
             arch::p2p_helmholtz_f64(
                 isa, re_k, im_k, complex, sources, charges, targets, potential, gradient,
+            );
+        }
+
+        #[inline]
+        fn p2p_helmholtz_dipoles(
+            isa: AvailableIsa,
+            re_k: f64,
+            im_k: f64,
+            complex: bool,
+            sources: &[[f64; 3]],
+            moments: &[f64],
+            targets: &[[f64; 3]],
+            potential: &mut [f64],
+            gradient: Option<&mut [[f64; 3]]>,
+        ) {
+            arch::p2p_helmholtz_dipoles_f64(
+                isa, re_k, im_k, complex, sources, moments, targets, potential, gradient,
+            );
+        }
+
+        #[inline]
+        fn p2p_yukawa_dipoles(
+            isa: AvailableIsa,
+            kappa: f64,
+            sources: &[[f64; 3]],
+            moments: &[f64],
+            targets: &[[f64; 3]],
+            potential: &mut [f64],
+            gradient: Option<&mut [[f64; 3]]>,
+        ) {
+            arch::p2p_yukawa_dipoles_f64(
+                isa, kappa, sources, moments, targets, potential, gradient,
             );
         }
 
