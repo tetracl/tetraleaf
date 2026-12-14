@@ -52,6 +52,7 @@ use tetraleaf_octree::octree::KeyType;
 use tetraleaf_octree::{MortonKey, Octree, OctreeOptions, PhysicalBox, morton};
 use tetraleaf_plan::evaluator::EvaluatorError;
 use tetraleaf_plan::exchange::SourceExchange;
+use tetraleaf_plan::global::{GlobalBox, GlobalLocals};
 use tetraleaf_plan::index::BoxIndex;
 use tetraleaf_plan::near::{LeafCounts, LeafPair, NearRule, VPair};
 use tetraleaf_plan::plan::{Plan, PlanRules};
@@ -72,7 +73,9 @@ use super::{
     v_after_plan_crossover, v_costs_for, v_crossover, wx_costs_for, wx_crossovers,
     yukawa_raised_crossover,
 };
-use crate::cost::helmholtz::{LevelCosts, block_level_counts, block_weights, helmholtz_costs};
+use crate::cost::helmholtz::{
+    LevelCosts, block_level_counts, block_weights, global_weight, helmholtz_costs,
+};
 use crate::fmm::{FmmError, PointSet};
 use crate::geometry::{Domain, radius};
 use crate::helmholtz::near::{PlanBuffers, leaf_v_shapes, v_group, v_rule};
@@ -81,6 +84,12 @@ use crate::operator::{Isa, P2pChoice, SimdScalar};
 use crate::pipeline::{
     self, CutPlan, LeafPoints, OwnedCoordinates, PointCounts, Points, agree, check_finite,
 };
+
+/// The near rule's W and X predicate and its V predicate, each where the plan applies it.
+type NearPredicates<'a> = (
+    Option<&'a dyn Fn(LeafPair) -> bool>,
+    Option<&'a dyn Fn(VPair) -> bool>,
+);
 
 /// The V rule's cache of a parent's leaf mask and target count ([`v_group`]).
 type ParentCache = Cell<Option<(MortonKey, u8, Option<usize>)>>;
@@ -245,15 +254,16 @@ fn summed_v_shapes<C: CommunicatorCollectives>(comm: &C, local: &[LeafVShape]) -
         .collect()
 }
 
-/// The plan of `octree` on `index` with the empty-box rule (where `empty_boxes`) and the near
-/// rule of `leaf_pairs` and `v_pairs` from `counts` (none without counts or W and X predicate).
+/// The plan of `octree` on `index` with the empty-box rule (where `empty_boxes`), the near
+/// rule of `leaf_pairs` and `v_pairs` from `counts` (none without counts or W and X predicate)
+/// and the assigned `Global` locals of `global` (Helmholtz CH8.6b; given on every rank or on none).
 pub(super) fn plan_on<C: CommunicatorCollectives>(
     octree: &Octree<'_, C>,
     index: BoxIndex,
     counts: Option<&LeafCounts>,
     empty_boxes: bool,
-    leaf_pairs: Option<&dyn Fn(LeafPair) -> bool>,
-    v_pairs: Option<&dyn Fn(VPair) -> bool>,
+    (leaf_pairs, v_pairs): NearPredicates<'_>,
+    global: Option<&GlobalLocals<'_>>,
 ) -> Result<Plan, FmmError> {
     let near = counts.zip(leaf_pairs).map(|(counts, leaf_pairs)| {
         let near = NearRule::new(counts, leaf_pairs);
@@ -265,7 +275,7 @@ pub(super) fn plan_on<C: CommunicatorCollectives>(
     let rules = PlanRules {
         near: near.as_ref(),
         empty_boxes: counts.filter(|_| empty_boxes),
-        global_locals: None,
+        global_locals: global,
     };
     Plan::with_rules_on(octree, index, &rules).map_err(FmmError::Plan)
 }
@@ -372,28 +382,8 @@ where
         let shapes = builder.plan_shapes(plan, counts, self.densities, self.domain, agreed, comm);
         let operator =
             builder.operator::<T>(*self.densities, self.domain, levels, agreed, shapes)?;
-        let work = operator.planned_level_work(builder.pair_calls);
+        let costs = builder.agreed_level_costs(&operator, agreed.isa, comm);
         drop(operator);
-        let local = builder
-            .cost_model
-            .unwrap_or_else(|| helmholtz_costs(agreed.isa))
-            .level_costs(&work, builder.gradients);
-        // The largest of each constant over the ranks (constraint 9): ranks of different
-        // classes weigh alike.
-        let flat: Vec<f64> = local
-            .iter()
-            .flat_map(|c| c.alpha.into_iter().chain([c.m2l_box, c.m2l_call]))
-            .collect();
-        let costs: Vec<LevelCosts> = reduced(comm, &flat, SystemOperation::max())
-            .as_chunks::<10>()
-            .0
-            .iter()
-            .map(|c| LevelCosts {
-                alpha: core::array::from_fn(|k| c[k]),
-                m2l_box: c[8],
-                m2l_call: c[9],
-            })
-            .collect();
         let exchange = SourceExchange::<u8>::new(plan, comm, &counts.0, 1)
             .map_err(|error| FmmError::Evaluator(EvaluatorError::Exchange(error)))?;
         let blocks = block_level_counts(
@@ -544,6 +534,7 @@ impl HelmholtzFmmBuilder {
             u64::from(self.signatures_per_node(node_tables) && self.diagonal_budget != usize::MAX);
         // The diagonal tables' fill (Helmholtz CH8.0c2b): the leader's runs other collectives.
         let leader = u64::from(per_node == 1 && self.diagonal_tables_by_leader);
+        let assigned = self.global_assignment == super::GlobalAssignment::Assigned;
         let budget = if signatures == 1 {
             self.diagonal_budget as u64
         } else {
@@ -569,10 +560,17 @@ impl HelmholtzFmmBuilder {
             // evaluation: a rank that differs fails every rank here.
             u64::from(device.is_some()),
             u64::from(device.is_none()),
+            // The assigned `Global` locals (Helmholtz CH8.6b) add an all-gather and a plan build to
+            // the build and a local exchange per level to every evaluation.
+            u64::from(assigned),
+            u64::from(!assigned),
         ];
         let agreed = reduced(comm, &local, SystemOperation::max());
         if agreed[13] == 1 && agreed[14] == 1 {
             return Err(HelmholtzFmmError::BackendDiffers);
+        }
+        if agreed[15] == 1 && agreed[16] == 1 {
+            return Err(HelmholtzFmmError::GlobalAssignment);
         }
         if (agreed[3] == 1 && agreed[4] == 1)
             || (agreed[5] == 1 && agreed[6] == 1)
@@ -940,6 +938,42 @@ impl HelmholtzFmmBuilder {
         })
     }
 
+    /// The cost model's constants of `operator`'s levels ([`HelmholtzOperator::planned_level_work`],
+    /// `HelmholtzCosts::level_costs` with [`cost_model`](HelmholtzFmmBuilder::cost_model)'s
+    /// constants or those of `isa`'s class), the largest of each over the ranks (one all-reduce;
+    /// constraint 9: ranks of different classes weigh alike). The weights of the work-weighted cut
+    /// (Helmholtz CHA.7e2) and of the assigned `Global` locals (CH8.6b).
+    pub(super) fn agreed_level_costs<T, C>(
+        &self,
+        operator: &HelmholtzOperator<T>,
+        isa: Isa,
+        comm: &C,
+    ) -> Vec<LevelCosts>
+    where
+        T: SimdScalar + Equivalence + Default,
+        C: CommunicatorCollectives,
+    {
+        let work = operator.planned_level_work(self.pair_calls);
+        let local = self
+            .cost_model
+            .unwrap_or_else(|| helmholtz_costs(isa))
+            .level_costs(&work, self.gradients);
+        let flat: Vec<f64> = local
+            .iter()
+            .flat_map(|c| c.alpha.into_iter().chain([c.m2l_box, c.m2l_call]))
+            .collect();
+        reduced(comm, &flat, SystemOperation::max())
+            .as_chunks::<10>()
+            .0
+            .iter()
+            .map(|c| LevelCosts {
+                alpha: core::array::from_fn(|k| c[k]),
+                m2l_box: c[8],
+                m2l_call: c[9],
+            })
+            .collect()
+    }
+
     /// The plan, once, on the index, with the empty-box rule, the W and X rule and the V rule
     /// of `near`'s crossovers (the rules the settings turn on).
     pub(super) fn first_plan<C: CommunicatorCollectives>(
@@ -966,8 +1000,11 @@ impl HelmholtzFmmBuilder {
             index,
             near.counts.as_ref(),
             self.empty_boxes,
-            near_on.then_some(&leaf_pairs as &dyn Fn(LeafPair) -> bool),
-            (self.near_v != VNear::Off).then_some(&v_pairs as &dyn Fn(VPair) -> bool),
+            (
+                near_on.then_some(&leaf_pairs as &dyn Fn(LeafPair) -> bool),
+                (self.near_v != VNear::Off).then_some(&v_pairs as &dyn Fn(VPair) -> bool),
+            ),
+            None,
         )?;
         Ok(plan)
     }
@@ -1323,8 +1360,8 @@ impl HelmholtzFmmBuilder {
                 index,
                 near.counts.as_ref(),
                 self.empty_boxes,
-                Some(&leaf_pairs),
-                Some(&v_pairs),
+                (Some(&leaf_pairs), Some(&v_pairs)),
+                None,
             )?;
             let buffers = PlanBuffers::of(&plan, comm, node);
             operator = operator
@@ -1405,11 +1442,19 @@ impl HelmholtzFmmBuilder {
     /// none (constraints 2 and 9). A level whose first plan holds no V pair between two leaves
     /// (over every rank) has nothing more to convert and keeps its crossover, so that no second
     /// plan is built for nothing.
+    ///
+    /// With [`GlobalAssignment::Assigned`](super::GlobalAssignment::Assigned) on several ranks
+    /// (Helmholtz CH8.6b) the plan the evaluator runs is built once more (or the second plan is
+    /// built so) with the assigned `Global` locals, weighed by the cost model's agreed constants
+    /// ([`agreed_level_costs`](Self::agreed_level_costs), `global_weight`), and the same near rules
+    /// as the plan it replaces: every choice made from the earlier plans is
+    /// [`Shared`](super::GlobalAssignment::Shared)'s, and the rule only empties rows, so every buffer
+    /// sized from them holds.
     pub(super) fn replan_after<T, C>(
         &self,
         operator: &HelmholtzOperator<T>,
         (plan, chosen): (Plan, &Chosen),
-        tree: &Tree<'_, C>,
+        (tree, agreed): (&Tree<'_, C>, &Agreed),
         levels: &Levels,
         near: &NearPrices,
         comm: &C,
@@ -1498,7 +1543,24 @@ impl HelmholtzFmmBuilder {
         let final_parent = Cell::new(None);
         let v_final =
             |pair: VPair| v_rule(pair, crossovers, grouped, (all_keys, counts), &final_parent);
-        let plan = if replanned {
+        // The assigned `Global` locals (Helmholtz CH8.6b): the setting is agreed in step 2, the
+        // constants by one all-reduce, so every rank weighs every box alike.
+        let assign = self.global_assignment == super::GlobalAssignment::Assigned && comm.size() > 1;
+        let costs = assign.then(|| self.agreed_level_costs(operator, agreed.isa, comm));
+        let leaf_points = agreed.max_points_per_leaf;
+        let weight = |global: GlobalBox| {
+            let costs = costs
+                .as_ref()
+                .expect("the weights are read only under the rule");
+            global_weight(
+                &costs[global.level],
+                (global.l2l, global.v_entries, global.x_entries),
+                leaf_points,
+            )
+        };
+        let rule = GlobalLocals::new(&weight);
+        let global = assign.then_some(&rule);
+        let plan = if replanned || assign {
             // The first plan goes before the second is built (constraint 7). Its index has the
             // ghost leaves numbered, so the second plan takes a fresh index of the octree.
             drop(plan);
@@ -1524,14 +1586,19 @@ impl HelmholtzFmmBuilder {
                 }
             };
             let leaf_pairs = |pair: LeafPair| near.leaf_pair(pair);
-            plan_on(
-                &tree.octree,
-                index,
-                counts,
-                self.empty_boxes,
-                Some(&leaf_pairs),
-                Some(&v_pairs_after),
-            )?
+            // Without a raised level, the near rules of the plan in hand (`first_plan`'s, whose V
+            // rule `v_final` gives on every level that holds a V pair between leaves, as
+            // `YukawaVPrice::Chosen`'s replan relies on), so that the rule alone changes rows.
+            let near_on = self.near_v != VNear::Off || self.near_wx != WxNear::Off;
+            let rules: NearPredicates<'_> = if replanned {
+                (Some(&leaf_pairs), Some(&v_pairs_after))
+            } else {
+                (
+                    near_on.then_some(&leaf_pairs as &dyn Fn(LeafPair) -> bool),
+                    (self.near_v != VNear::Off).then_some(&v_final as &dyn Fn(VPair) -> bool),
+                )
+            };
+            plan_on(&tree.octree, index, counts, self.empty_boxes, rules, global)?
         } else {
             plan
         };
