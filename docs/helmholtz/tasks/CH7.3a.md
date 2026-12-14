@@ -139,9 +139,72 @@ compile time per variant read by `compile_times.awk` (stated, not gated: CH7.3d 
   correct); CH7.6 times it. Risk: CubeCL's `sin`/`cos`/`exp` at |z| up to a few hundred (the closed forms of ĵ₀, ĵ₁) are
   within CH7.2b1's measured range (Re(k) r ≤ 2¹⁰); the contract's test decides.
 
+## Results
+
+Worst error over every case as a ratio to its contract, times C (the contract allows 10):
+
+| Operator | CPU runtime (M6, Grace) | CUDA (H100) |
+| --- | --- | --- |
+| P2M, p ≤ 62 (every path, layout, 1 vector) | 1.47 | 1.47 |
+| L2P potential, p ≤ 62 | 2.82 | 2.82 |
+| L2P gradient, p ≤ 62 | 1.65 (M6), 1.59 (Grace) | 1.59 |
+| P2M, p = 120, 245, 300 | 0.70 | 0.70 |
+| L2P, p = 120, 245, 300 | 0.16 | 0.78 |
+
+The paths cover real k̂ from 10⁻⁶ to 100, complex k̂ up to Im k̂ = 100, and Yukawa κ̂ up to 250 (κ̂ a = 433). The host batched
+kernels' tests measured about 1 (P2M) and 1.9 (L2P) on the same contracts.
+
+The identities hold bit for bit on CUDA: vectors, splits, repeats, the stride, layouts of 1 to 32 units with tiles of 1, 3
+and the default, and the potentials with and without gradients. On the CPU runtime on AArch64 (M6, Grace) the
+potentials with gradients differ from those without in a few values by at most 1.31 u_T max |want|: another kernel,
+whose fmas LLVM splits (`fma_may_split`). The layouts of 1 and 4 units agree bit for bit there.
+
+First-run compile time (`CUBECL_DEBUG_LOG`, the first launch of each variant, one backend per log, locust):
+
+| Backend | P2M | L2P |
+| --- | --- | --- |
+| CUDA | 33 variants, 0.18–0.46 s each | 24 variants, 0.20–1.27 s each |
+| CPU runtime (Grace) | 19 variants, 0.06–0.09 s each | 16 variants, 0.06–0.17 s each |
+
+These are the tests' variants: every capacity, path, flag and layout the tests run. An FMM compiles one variant per
+capacity its leaf degrees reach, path and gradient flag. CH7.3d states the variants per FMM.
+
+## Runs
+
+- **The M6** (correctness only):
+  - fmt; Clippy of `tetraleaf-kernels` with `cpu` and with `cpu,metal`;
+  - `cargo check` with `cuda` of `tetraleaf-kernels` and `tetraleaf-exec`;
+  - docs with `-D warnings`;
+  - `cargo test -p tetraleaf-kernels --features cpu --release`: 104 passed, then 6 of 6 of the Helmholtz leaf tests after
+    the self-review's additions.
+- **locust**, tree ff6b720c (logs `/data/ucahtbe/logs/ch7-3a/`):
+  - the leaf tests on `cpu,cuda`: 12 of 12;
+  - `cargo test -p tetraleaf-kernels --release --features cpu,cuda -- --include-ignored`: 202 passed;
+  - Clippy of `tetraleaf-kernels` and `tetraleaf-exec` with `cpu,cuda`;
+  - docs;
+  - Clippy of the workspace and `cargo test --workspace` at opt-level 1 (`target/opt1`): 1715 passed, 0 failed.
+- **locust**, final tree f61c6dc1 (`final/`): the leaf tests on `cuda` and on `cpu`, each with its own compile log, 6 of 6
+  each.
+
+## Self-review (subagent, 2026-12-14)
+
+- **Blocking, fixed.** The L2P wrapper did not require a block of locals when the view has entries. The kernel reads
+  block `first_box` in place of an entry below it, so empty locals would have been read out of bounds. It now asserts a
+  block, its docs say that an entry below `first_box` adds nothing, and a test checks it.
+- **Should-fix, taken:**
+  - multi-unit layouts on the CPU runtime (4 units, tile 3, in the identities);
+  - capacity 512 (p = 300) and the capacity edges p = 30 and 62;
+  - L2P's refusals (f32, the CPU layout, p = 511);
+  - the panics (q < p, a short store);
+  - the plan's text on the large degrees.
+- **Nits, taken:**
+  - L2P no longer checks P2M's multipole planes;
+  - P2M checks the stores' 32-bit range.
+- **Nit, left:** a row without entries adds +0.0 to its targets, which turns a −0.0 into +0.0.
+
 ## Pending runs
 
-None yet.
+None.
 
 ## Open questions
 

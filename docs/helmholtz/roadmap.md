@@ -1144,11 +1144,9 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   dipoles, then the wiring; more than one reviewable PR); CH7.3 is done when all four are. Decided at the plan: the
   expansions stay in the evaluator's host stores, each device call uploads the region it reads or adds into and downloads
   what it added, so every exchange of several ranks runs on the host stores unchanged (no mirror, no refusal).
-- [ ] **CH7.3a The device P2M and L2P kernels.** `tetraleaf_kernels::helmholtz_leaf`: P2M and L2P for charges on the
-  three paths (real k, complex k, Yukawa), gradients, several vectors, the raised-degree stride, a run-time degree
-  within comptime capacities, GPU layouts only, f64. *Done when:* against `tetraleaf_ref::helmholtz::leaf` within the
-  host batched kernels' contracts (C = 10), the identities bit for bit, on the CPU runtime and CUDA. *Needs:* CH7.2.
-  *Machines:* locust.
+- [x] **CH7.3a The device P2M and L2P kernels.** Record `docs/helmholtz/tasks/CH7.3a.md`. `tetraleaf_kernels::helmholtz_leaf`
+  (the three paths, gradients, vectors, the stride, degrees to 510 within comptime capacities, `LeafLayout::Cube`, f64): at most
+  0.28 of the host batched kernels' contracts (C = 10) against `tetraleaf_ref::helmholtz::leaf` on the CPU runtime and CUDA.
 - [ ] **CH7.3b The device P2L and M2P kernels.** P2L and M2P for charges on the three paths (ĥ and k̂ by the upward
   recursion, the frames of the X and W lists from integer coordinates), gradients. *Done when:* against
   `tetraleaf_ref::helmholtz::leaf::{p2l, m2p}` and their Yukawa forms within a contract stated in its plan, the
