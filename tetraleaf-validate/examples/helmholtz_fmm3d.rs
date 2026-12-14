@@ -98,7 +98,8 @@
 //! (`tools/helmholtz/ch9-1-runs.sh`).
 //!
 //! Helmholtz CH9.1c1 added to `compare` a table "Levels" after "Build", a row per ε and level of
-//! ours: k w (Re k times the level's box side in the FMM's domain, FMM3D's `zkre` of the same box),
+//! ours: abs(k) w (|k| times the level's box side in the FMM's domain, the modulus of FMM3D's `zk` of the
+//! same box, `zkre` and `zkim`: so real, complex and imaginary k, Yukawa's, match alike),
 //! the degree, the V pairs and the M2L that ran (as the log's "by level" line), and the seconds of
 //! the last evaluation's level calls of P2M, M2M, M2L, L2L, L2P, P2P, P2L and M2P, each the
 //! slowest rank's (`Row::m2l_seconds`, `Row::p2p_seconds`, `Row::kind_seconds`): what the run
@@ -628,11 +629,11 @@ fn levels_log(row: &Row, re_k: f64, domain: &Domain) -> String {
         .join("; ")
 }
 
-/// The rows of the table "Levels" of a run at `token` (Helmholtz CH9.1c1): per level k w (Re k
-/// times the box side `2 r_l` in the FMM's `domain`), the degree, the V pairs, the M2L that ran,
+/// The rows of the table "Levels" of a run at `token` (Helmholtz CH9.1c1): per level abs(k) w (`k_abs`
+/// = |k| times the box side `2 r_l` in the FMM's `domain`), the degree, the V pairs, the M2L that ran,
 /// and the last evaluation's level-call seconds of P2M, M2M, M2L, L2L, L2P, P2P, P2L and M2P, each
 /// the slowest rank's.
-fn level_rows(row: &Row, token: &str, re_k: f64, domain: &Domain) -> Vec<String> {
+fn level_rows(row: &Row, token: &str, k_abs: f64, domain: &Domain) -> Vec<String> {
     (0..row.levels)
         .map(|l| {
             // `Row::kind_seconds` holds P2M, M2M, L2L, L2P, P2L, M2P, in this order.
@@ -644,7 +645,7 @@ fn level_rows(row: &Row, token: &str, re_k: f64, domain: &Domain) -> Vec<String>
                 .join(" | ");
             format!(
                 "| {token} | {l} | {:.2} | {} | {} | {} | {seconds} |",
-                re_k * 2.0 * radius(l, domain),
+                k_abs * 2.0 * radius(l, domain),
                 row.degrees.get(l).copied().unwrap_or(0),
                 row.v_pairs.get(l).copied().unwrap_or(0),
                 level_m2l(row, l),
@@ -961,7 +962,12 @@ fn main() {
             row.first_evaluate,
             late.join(" | "),
         ));
-        level_table.extend(level_rows(row, token, arguments.kd, &ours.domain));
+        level_table.extend(level_rows(
+            row,
+            token,
+            arguments.kd.hypot(arguments.kim),
+            &ours.domain,
+        ));
         for ((label, _), runs) in arguments.fmm3d.iter().zip(&fmm3d) {
             let run = match &runs[j] {
                 Ok(run) => run,
@@ -1055,12 +1061,12 @@ fn main() {
         println!();
         println!(
             "Ours per level, the last evaluation's level calls in seconds, each the slowest rank's \
-             (`Row::kind_seconds`, `Row::m2l_seconds`, `Row::p2p_seconds`); k w is Re k times the \
-             level's box side (FMM3D's `zkre`)."
+             (`Row::kind_seconds`, `Row::m2l_seconds`, `Row::p2p_seconds`); abs(k) w is |k| times the \
+             level's box side (the modulus of FMM3D's `zk`)."
         );
         println!();
         println!(
-            "| ε | level | k w | p | V pairs | M2L | P2M | M2M | M2L s | L2L | L2P | P2P | P2L | M2P |"
+            "| ε | level | abs(k) w | p | V pairs | M2L | P2M | M2M | M2L s | L2L | L2P | P2P | P2L | M2P |"
         );
         println!(
             "| --- | ---: | ---: | ---: | ---: | --- |{}",

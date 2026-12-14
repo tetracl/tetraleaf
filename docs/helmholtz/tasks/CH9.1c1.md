@@ -28,23 +28,29 @@ CH9.1c2 is the rest: the report from the campaign's tables, each flagged case's 
 ranked.
 
 ## How the comparison reads (fixed before the runs: SKILL step 3, rule 8)
+As amended at the self-review (2026-12-14, before any campaign run; "Deviations" below).
 - **Ours** per row, ε and machine: the smallest `build s` + `run s` (one evaluation, the second of the launch's two)
-  over the split's launches a and b (CH4.5's reading). At 1 × 1 the same over the `t1` launches.
+  over the split's launches a and b (CH4.5's reading; over the splits too where several ran, CH4.5's best split). At
+  1 × 1 the same over the `t1` launches.
 - **FMM3D** per row, ε, build and match: the smaller call of the `time` launches a and b at the matched eps
   (`time-<id>.md`, `t1-<id>.md` at one thread), its tree apart (`tree s`).
 - **The matches** as CH9.1a1's `eps` stage: closest, and fastest within 5 % (B13), from the grid of GRID_DIR (locust's
-  from Kathleen's). Per match the faster build among those whose match is within a factor 10 of the closer build's
-  (CH4.5's `fastest`: `fastker`'s closest match on small trees can be far off ours).
+  from Kathleen's). Per match the builds whose *closest* match is within a factor 10 of the closest build's (CH4.5's
+  `fastest`: `fastker`'s closest match on small trees can be far off ours), timed or not, and of those the faster
+  call at the rule's eps. Under both rules the eligibility reads the closest match, so a within-5 % match more
+  accurate than ours keeps its build. Where no eligible build has a call (it failed, or `eps` timed another eps), the
+  cell says "no call" with the build and eps to time; no ratio, no flag.
 - **The flag**: ours ÷ FMM3D's faster build > 1.1 under either match. The table also gives our evaluation alone over
-  FMM3D's call less its tree, and n*, the evaluations after which ours (one build, n evaluations) is ahead of n FMM3D
-  calls: ⌈build ÷ (call − evaluation)⌉, "never" where our evaluation is not below the call.
+  FMM3D's call less its tree, and n*, the fewest evaluations after which ours (one build, n evaluations) is strictly
+  below n FMM3D calls: ⌊build ÷ (call − evaluation)⌋ + 1, "never" where our evaluation is not below the call.
 - **The trace** of a flagged case (`trace` stage): FMM3D's timed build of the faster build at the matched eps (CH6.2d's
-  patch, `tools/fmm3d/README.md`), REPEAT 1, and ours at the campaign's split with the "Levels" table, one launch each,
-  quiet gate as the campaign's. Stages: FMM3D's six step timers (`t1` P2M, `t2` M2M, `t3` M2L with lists 3 and 4, `t4`
-  L2L, `t5` L2P, `t6` P2P; `hfmm3d.f`'s steps 1–6) and its tree (the call less the steps), beside ours by kind summed
-  over the levels (P2M, M2M, M2L + P2L + M2P, L2L, L2P, P2P) and our build. Levels: matched by k w, the level's box
-  width in wavelengths × 2π (FMM3D's `zkre`; ours Re k × the box's side), each FMM3D level to our level nearest in
-  log k w; per level FMM3D's M2L (CH6.2d's: setup, multipoles to waves and the parents' loop, list 3 and list 4 apart)
+  patch, `tools/fmm3d/README.md`), REPEAT 1, and ours at the flagged launch's split (written into `trace.txt`) with the
+  "Levels" table, one launch each (ours once per case and ε), quiet gate as the campaign's. Stages: FMM3D's six step timers (`t1` P2M, `t2` M2M, `t3` M2L with lists 3 and 4, `t4`
+  L2L, `t5` L2P, `t6` P2P; `hfmm3d.f`'s steps 1–6; the per-level setup is inside `t3`) and its tree and lists (the
+  call less the steps), beside ours by kind summed over the levels (P2M, M2M, M2L + P2L + M2P, L2L, L2P, P2P) and our
+  build. Levels: matched by |k| w, |k| times the box side (FMM3D's |zk| from `zkre` and `zkim`; ours the table's
+  `abs(k) w`), so Yukawa's imaginary k matches as real k does; each FMM3D level to our level nearest in log |k| w,
+  within a factor √2 (else unmatched); per level FMM3D's M2L (CH6.2d's: setup, multipoles to waves and the parents' loop, list 3 and list 4 apart)
   beside ours (M2L, P2L, M2P). The tables name the stage and the level with the largest excess (ours − FMM3D); the cause
   is CH9.1c2's, by hand.
 - Seconds are ours the slowest rank's per level and kind (`Row::kind_seconds`, `m2l_seconds`, `p2p_seconds`), FMM3D's
@@ -60,10 +66,11 @@ ranked.
 - `tetraleaf-validate/results/helmholtz-ch9-1a.md` §6, §7 (the campaign's rows and launch lines).
 
 ## Changes
-- `tetraleaf-validate/examples/helmholtz_fmm3d.rs`: a table "Levels" after "Build" (per ε and level: k w, p, V pairs,
+- `tetraleaf-validate/examples/helmholtz_fmm3d.rs`: a table "Levels" after "Build" (per ε and level: |k| w, p, V pairs,
   the M2L that ran, and the seconds of P2M, M2M, M2L, L2L, L2P, P2P, P2L, M2P, each the slowest rank's of the last
   evaluation). It prints fields `Row` already holds; no public API, no library change.
-- `tools/helmholtz/ch9-1-runs.sh`: stage `trace` (reads `<out>/trace.txt`, `<id> <build> <eps> <ε>`), not in `tier`.
+- `tools/helmholtz/ch9-1-runs.sh`: stage `trace` (reads `<out>/trace.txt`, `<id> <node|t1> <build> <eps> <ε> <split>`),
+  not in `tier`.
 - `tools/helmholtz/ch9-1c-tables.py` (new; imports `common.py` and `ch9-1-tables.py`): `compare`, `flagged`, `trace`,
   `accuracy`, `notrun`, `selftest`.
 - `common.py`: what both scripts need, if anything (`fmm3d_steps`: the timed log's last call per token).
@@ -109,14 +116,23 @@ None timed. The M6 smoke (correctness only): `tier` on W1 at kD = 10, then `flag
 ## Results of the checks
 - The "Levels" table changes nothing else: `main`'s binary and this one, W1 at kD = 100, 2 ranks × 3 threads, ε 10⁻³
   and 10⁻⁶ on the M6: the same degrees, errors and checksums (6a9aee5ddc519f06, f0bc40426e97730d).
-- The M6 smoke (correctness only, no time read): `tier` on `w1-100` and `lv-w1-100` at ε 10⁻³ (GRID 3e-3…1e-4, SPLITS
-  2x3, REPEAT 1, a scratch store), exit 0, every launch exit 0; `compare`, `flagged --threshold 0` (one line),
-  `trace` (both builds: FMM3D's levels 0–4 matched one to one to ours by k w, our level 5 without one), `accuracy`,
-  `notrun` (2 rows run, 97 not run) all read their outputs. The M6's `cores` came out 2
+- The M6 smoke (correctness only, no time read), rerun after the self-review's fixes with the final binary and scripts:
+  `tier` on `w1-100` and `lv-w1-100` at ε 10⁻³ (GRID 3e-3…1e-4, SPLITS 2x3, REPEAT 1, a scratch store), exit 0, every
+  launch exit 0; `flagged --threshold 0` wrote `trace.txt` (two lines: `fastker` at 3e-3 closest, `default` at 3e-4
+  within 5 %, 206× more accurate and faster, B13), `trace` ran three launches (ours once), and `compare`, `trace` (FMM3D's
+  levels 0–4 matched one to one by |k| w, our level 5 without one), `accuracy` and `notrun` (2 rows run, 97 not run)
+  read them. The M6's `cores` came out 2
   (`hw.perflevel0.physicalcpu`, the M6's first core level; the script's, unchanged since CH9.1a1): FMM3D ran on two
   threads in the smoke, which reads no time.
 
 ## Deviations
+- **The self-review's amendments to the reading** (all before any campaign run): the factor 10 measured from the
+  closest build's closest match, timed or not, with "no call" where no eligible build has one (it was measured among
+  timed builds only, which could take a build 20–100× off when the closer build's call failed); eligibility by the
+  closest match under the within-5 % rule too; n* strict (a tie is not ahead); the levels matched by |k| w (by Re k w
+  Yukawa's levels had none); ours traced at the flagged launch's split (it was the first split of SPLITS); `notrun`
+  with each failed launch resolved to its own row and an FMM3D table without a call counted as missing; `--machine`
+  required. The plan's tests gained a selftest case for each, and for `accuracy` and `compare`'s printed table.
 - **The "Levels" sums.** The plan expected the per-level sums within the evaluation +1 %; they are 0.998–1.049 of it
   (five outputs). Each kind's seconds are the slowest rank's, so their sum can pass the slowest rank's evaluation by
   the ranks' imbalance (it stays below ranks × the evaluation); the rounding to 0.1 ms explains up to 2 %. The trace's

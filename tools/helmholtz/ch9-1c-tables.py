@@ -2,7 +2,7 @@
 """tools/helmholtz/ch9-1c-tables.py: the tables of Helmholtz CH9.1c's report (docs/helmholtz/tasks/CH9.1c1.md) from
 the output directories of tools/helmholtz/ch9-1-runs.sh (CH9.1b on Kathleen, CH7.6 on locust).
 
-    python3 tools/helmholtz/ch9-1c-tables.py compare <out-dir> [--grid-dir D] [--machine K] [--threshold 1.1]
+    python3 tools/helmholtz/ch9-1c-tables.py compare <out-dir> --machine K|L [--grid-dir D] [--threshold 1.1]
         [--matrix M]
     python3 tools/helmholtz/ch9-1c-tables.py flagged <out-dir> [the same options]      # trace.txt's lines
     python3 tools/helmholtz/ch9-1c-tables.py trace <out-dir> [--matrix M]
@@ -13,27 +13,33 @@ the output directories of tools/helmholtz/ch9-1-runs.sh (CH9.1b on Kathleen, CH7
 The reading, fixed before the campaign's runs (the record's "How the comparison reads"):
 - **ours** per row, code (`ours (avx512)`, `ours (neon)`; a device code of CH7.6 apart), ε and kind (`node` at the
   campaign's split, `t1` at 1 × 1): the smallest `build s` + `run s` (one evaluation, the second of the launch's two)
-  over the launches a and b (`ours-<id>-<ε>-<split>-<a|b>.md`), CH4.5's reading;
+  over the launches a and b (`ours-<id>-<ε>-<split>-<a|b>.md`; over the splits too where several ran, CH4.5's best
+  split), CH4.5's reading;
 - **FMM3D** per build and eps: the smaller call of the launches a and b (`time-<id>.md`; one thread `t1-<id>.md`),
   its tree (`tree s`) apart;
 - **the matches**: CH9.1a1's (`ch9-1-tables.py eps`): closest, and fastest within 5 % (B13), on the grid of
-  `--grid-dir` (default the out-dir; locust's from Kathleen's); per match the faster build among those whose match
-  is within a factor 10 of the closer build's (CH4.5's `fastest`);
+  `--grid-dir` (default the out-dir; locust's from Kathleen's: a row without a grid is named on stderr); per match the
+  builds whose closest match is within a factor 10 of the closest build's (CH4.5's `fastest`; under both rules, so a
+  within-5 % match more accurate than ours keeps its build), timed or not, and of those the faster call at the rule's
+  eps; where none of them has a call the cell says "no call" (the build and eps to time);
 - **the flag**: ours ÷ FMM3D's faster build above `--threshold` (1.1) under either match. Beside it our evaluation
-  over FMM3D's call less its tree, and n*, the evaluations after which one build and n evaluations of ours are
-  ahead of n FMM3D calls: ⌈build ÷ (call − evaluation)⌉, "never" where our evaluation is not below the call.
+  over FMM3D's call less its tree, and n*, the fewest evaluations after which one build and n evaluations of ours are
+  strictly below n FMM3D calls: ⌊build ÷ (call − evaluation)⌋ + 1, "never" where our evaluation is not below the
+  call.
 
 `compare` prints the table and a summary per kind. `flagged` prints the trace list, one line per flagged case and
-match: `<id> <node|t1> <build> <eps> <ε> <code>` (`ch9-1-runs.sh`'s stage `trace` reads `<out-dir>/trace.txt`).
+match: `<id> <node|t1> <build> <eps> <ε> <split> <code>` (`ch9-1-runs.sh`'s stage `trace` reads
+`<out-dir>/trace.txt`; ours runs again at the flagged launch's split).
 `trace` reads the trace stage's outputs (`trace-<id>-<kind>-<ε>.md`, ours with the "Levels" table; the timed
 build's log `levels/trace-<id>-<kind>-<timed build>.log`) and prints per traced case the time by stage (FMM3D's
-six step timers, `hfmm3d.f`'s steps 1–6, and its tree and setup as the call less the steps, beside ours by kind
-summed over the levels and our build) and by level (FMM3D's level matched to ours by k w, the box side times Re k,
-nearest in log k w within a factor √2; FMM3D's M2L, list 3, list 4 and setup, CH6.2d's reading, beside our M2L,
+six step timers, `hfmm3d.f`'s steps 1–6, and its tree and lists as the call less the steps, beside ours by kind
+summed over the levels and our build) and by level (FMM3D's level matched to ours by |k| w, the box side times |k|:
+FMM3D's |zk|, ours `abs(k) w`, so Yukawa's imaginary k matches too; nearest in log within a factor √2; FMM3D's M2L, list 3, list 4 and setup, CH6.2d's reading, beside our M2L,
 P2L and M2P), naming the stage and the level with the largest excess, ours less FMM3D. `accuracy`: the
 crosscheck's cells per row, ε and code (`cross-<id>.md`: the samples, every target against FMM3D at 10⁻¹², the
 worst box). `notrun`: each matrix row per machine, run or not, and the follow-up of each row not run (CH9.1d,
-after CH9.1a2 where marked; a row of the campaign without its outputs named with its failed launches).
+after CH9.1a2 where marked; a row of the campaign without its outputs, or whose FMM3D tables hold no call, named with
+its failed launches, each launch of runs.log resolved to its row by the stage names of `ch9-1-runs.sh`).
 
 Python 3.9 standard library only; imports tools/helmholtz/common.py and ch9-1-tables.py.
 """
@@ -144,28 +150,31 @@ def grid_of(row, rows, grid_dir) -> Dict[str, Dict[str, dict]]:
 
 
 def n_star(build, run, call):
-    """The evaluations after which one build and n evaluations of ours are below n calls; None: never."""
+    """The fewest evaluations n with one build and n evaluations of ours strictly below n calls; None: never."""
     if call <= run:
         return None
-    return max(1, math.ceil(build / (call - run) - 1e-12))
+    return math.floor(build / (call - run)) + 1
 
 
 class Match(NamedTuple):
     build: str
     eps: str
-    d: float  # log10 of the factor between the errors (closest's d)
-    call: Call
+    d: float  # log10 of the factor between this eps's errors and ours (the closest rule's d at this eps)
+    call: Optional[Call]  # None: no call at this eps (not timed, or failed)
 
 
 def choose(matches: Dict[str, tuple], calls: Dict[str, Dict[str, Call]]) -> Optional[Match]:
-    """The faster build among those whose match (eps, d) is within a factor 10 of the closer one's and has a call."""
-    timed = [(b, e, d, calls.get(b, {}).get(e)) for b, (e, d) in matches.items()]
-    timed = [t for t in timed if t[3] is not None]
-    if not timed:
+    """`matches`: {build: (eps, d at that eps, the build's closest d)}. Among the builds whose closest match is within a
+    factor 10 of the closest build's, timed or not, the faster call at their eps; where none of them has one, the
+    closest of them without a call; None without a match. The eligibility reads each build's closest d under both
+    rules, so a within-5 % match more accurate than ours (faster, B13) keeps its build eligible."""
+    if not matches:
         return None
-    dmin = min(t[2] for t in timed)
-    b, e, d, c = min((t for t in timed if t[2] <= dmin + 1), key=lambda t: t[3].s)
-    return Match(b, e, d, c)
+    dmin = min(c for _, _, c in matches.values())
+    near = [(b, e, d, calls.get(b, {}).get(e), c) for b, (e, d, c) in matches.items() if c <= dmin + 1]
+    timed = [t for t in near if t[3] is not None]
+    b, e, d, call, _ = min(timed, key=lambda t: t[3].s) if timed else min(near, key=lambda t: t[4])
+    return Match(b, e, d, call)
 
 
 class Case(NamedTuple):
@@ -178,7 +187,7 @@ class Case(NamedTuple):
 
     def ratio(self, rule):
         m = self.rules.get(rule)
-        return self.ours.total / m.call.s if m else None
+        return self.ours.total / m.call.s if m and m.call else None
 
     def flagged(self, threshold):
         return [rule for rule in ("closest", "within") if (self.ratio(rule) or 0) > threshold]
@@ -186,7 +195,9 @@ class Case(NamedTuple):
 
 def cases(out_dir, opts) -> List[Case]:
     rows = ch9_1.read_matrix(opts.get("--matrix", ch9_1.DEFAULT_MATRIX))
-    machine = opts.get("--machine", "K")
+    machine = opts.get("--machine")
+    if machine not in ("K", "L", "M"):
+        sys.exit("ch9-1c-tables.py: --machine K or L (the builds per row are the machine's)")
     machine = "L" if machine == "M" else machine
     grid_dir = opts.get("--grid-dir", out_dir)
     found = []
@@ -197,6 +208,8 @@ def cases(out_dir, opts) -> List[Case]:
         if not best:
             continue
         grid = grid_of(row, rows, grid_dir)
+        if not grid:
+            print(f"{row.id}: no grid for {row.name} in {grid_dir} (--grid-dir)", file=sys.stderr)
         calls = {"node": fmm3d_calls(Path(out_dir) / f"time-{row.id}.md"),
                  "t1": fmm3d_calls(Path(out_dir) / f"t1-{row.id}.md")}
         for (code, e, kind), o in sorted(best.items(), key=lambda kv: (kv[0][0], -float(kv[0][1]), kv[0][2])):
@@ -208,9 +221,9 @@ def cases(out_dir, opts) -> List[Case]:
                 c = ch9_1.closest(cells, o.phi, o.grad)
                 w = ch9_1.fastest_within(cells, o.phi, o.grad)
                 if c:
-                    closest[build] = (c[0], c[2])
-                if w:
-                    within[build] = (w[0], ch9_1.distance(w[1], o.phi, o.grad))
+                    closest[build] = (c[0], c[2], c[2])
+                if c and w:
+                    within[build] = (w[0], ch9_1.distance(w[1], o.phi, o.grad), c[2])
             found.append(Case(row, code, kind, e, o, {"closest": choose(closest, calls[kind]),
                                                        "within": choose(within, calls[kind])}))
     return found
@@ -220,6 +233,8 @@ def match_cells(case, rule):
     m = case.rules.get(rule)
     if not m:
         return ["–", "–", "–", "–"]
+    if not m.call:
+        return [f"{m.build}, {m.eps} ({10 ** m.d:.1f}), no call", "–", "–", "–"]
     o = case.ours
     tree = m.call.tree
     over = o.run / (m.call.s - tree) if tree is not None and m.call.s > tree else None
@@ -249,7 +264,7 @@ def cmd_compare(args):
         print("| " + " | ".join(
             [c.row.id, c.row.case, c.code, c.kind, c.eps, o.split, f(o.build), f(o.run), f(o.total), f(o.memory, 2)]
             + match_cells(c, "closest") + match_cells(c, "within")
-            + [f(m.call.memory, 2) if m else "–", "**" + ", ".join(flags) + "**" if flags else ""]) + " |")
+            + [f(m.call.memory, 2) if m and m.call else "–", "**" + ", ".join(flags) + "**" if flags else ""]) + " |")
     print()
     for kind in ("node", "t1"):
         for code in sorted({c.code for c in found if c.kind == kind}):
@@ -271,7 +286,7 @@ def cmd_flagged(args):
     for c in cases(out_dir, opts):
         for rule in c.flagged(threshold):
             m = c.rules[rule]
-            line = f"{c.row.id} {c.kind} {m.build} {m.eps} {c.eps} {c.code.replace(' ', '')}"
+            line = f"{c.row.id} {c.kind} {m.build} {m.eps} {c.eps} {c.ours.split} {c.code.replace(' ', '')}"
             if line not in seen:
                 seen.add(line)
                 print(line)
@@ -285,20 +300,22 @@ def read_trace_list(out_dir):
     lines = []
     for line in path.read_text().splitlines() if path.is_file() else []:
         fields = line.split("#", 1)[0].split()
-        if len(fields) >= 5:
-            lines.append(fields[:5])
+        if len(fields) >= 6:
+            lines.append(fields[:6])
     return lines
 
 
 def match_levels(ours_levels, fmm3d_levels):
-    """{our level: [FMM3D levels]} by k w (FMM3D's `zkre`), nearest in log within a factor √2; the rest under None."""
+    """{our level: [FMM3D levels]} by |k| w (FMM3D's |zk|, ours `abs(k) w`), nearest in log within a factor √2; the
+    rest under None."""
     out: Dict[Optional[int], list] = {}
     for lv in fmm3d_levels:
-        if lv["zkre"] <= 0 or not ours_levels:
+        kw = math.hypot(lv["zkre"], lv["zkim"])
+        if kw <= 0 or not ours_levels:
             out.setdefault(None, []).append(lv)
             continue
-        near = min(ours_levels, key=lambda o: abs(math.log(o.kw / lv["zkre"])) if o.kw > 0 else math.inf)
-        if near.kw > 0 and abs(math.log(near.kw / lv["zkre"])) <= math.log(math.sqrt(2)) + 1e-9:
+        near = min(ours_levels, key=lambda o: abs(math.log(o.kw / kw)) if o.kw > 0 else math.inf)
+        if near.kw > 0 and abs(math.log(near.kw / kw)) <= math.log(math.sqrt(2)) + 1e-9:
             out.setdefault(near.level, []).append(lv)
         else:
             out.setdefault(None, []).append(lv)
@@ -324,7 +341,7 @@ def trace_case(ours_path, eps, timed: common.Fmm3dTimed) -> Trace:
     ours_sum = sum(s for _, _, s in stages)
     stages.append(("the rest of the evaluation (ours: exchanges, waits)", 0.0,
                    max(0.0, evaluate - ours_sum) if evaluate is not None else None))
-    stages.append(("FMM3D's tree, lists and setup; our build", max(0.0, timed.seconds - sum(timed.steps)), build))
+    stages.append(("FMM3D's tree and lists (the call less its steps); our build", max(0.0, timed.seconds - sum(timed.steps)), build))
     worst_stage = max(((n, (o or 0.0) - t) for n, t, o in stages), key=lambda x: x[1], default=None)
     matched = match_levels(levels, timed.levels)
     table = []
@@ -342,16 +359,21 @@ def trace_case(ours_path, eps, timed: common.Fmm3dTimed) -> Trace:
 
 def cmd_trace(args):
     out_dir = Path(args[0])
-    for rid, kind, build, eps, ours_eps in read_trace_list(out_dir):
+    for rid, kind, build, eps, ours_eps, _split in read_trace_list(out_dir):
         timed_build = TIMED.get(build, build)
         log = out_dir / "levels" / f"trace-{rid}-{kind}-{timed_build}.log"
         ours_path = out_dir / f"trace-{rid}-{kind}-{ours_eps}.md"
         print(f"### {rid}, {kind}, ε = {ours_eps}: FMM3D {build} (timed: {timed_build}) at eps = {eps}")
         print()
         timed = common.fmm3d_timed(log).get(eps) if log.is_file() else None
-        if timed is None or not ours_path.is_file() or not common.compare_levels(ours_path):
-            print(f"Not traced: {'no ' + str(log) if timed is None else ''} "
-                  f"{'' if ours_path.is_file() and common.compare_levels(ours_path) else 'no Levels table in ' + str(ours_path)}")
+        has_levels = ours_path.is_file() and bool(common.compare_levels(ours_path))
+        if timed is None or not has_levels:
+            why = []
+            if timed is None:
+                why.append(f"no call at eps {eps} in {log}" if log.is_file() else f"no {log}")
+            if not has_levels:
+                why.append(f"no Levels table in {ours_path}")
+            print("Not traced: " + "; ".join(why) + ".")
             print()
             continue
         t = trace_case(ours_path, ours_eps, timed)
@@ -410,36 +432,73 @@ def cmd_accuracy(args):
 
 
 def expected_outputs(row) -> List[str]:
-    """The glob patterns a row's runs leave in the out-dir (`ch9-1-runs.sh`'s names)."""
+    """The glob patterns a row's runs leave in the out-dir (`ch9-1-runs.sh`'s names; ε always starts `1e-`, so no other
+    row's id can match)."""
     pats = []
     for run in row.runs:
-        pats += {"node": [f"ours-{row.id}-*-*-a.md", f"time-{row.id}.md"],
-                 "t1": [f"ours-{row.id}-*-1x1-a.md", f"t1-{row.id}.md"],
+        pats += {"node": [f"ours-{row.id}-1e-*-*-a.md", f"time-{row.id}.md"],
+                 "t1": [f"ours-{row.id}-1e-*-1x1-a.md", f"t1-{row.id}.md"],
                  "cross": [f"cross-{row.id}.md"],
                  "levels": [f"levels-{row.id}.md"],
-                 "rustfft": [f"fft-{row.id}-*.md"],
-                 "boxes": [f"boxes-{row.id}-*.md"]}.get(run, [f"<{run}: CH9.1a2>"])
+                 "rustfft": [f"fft-{row.id}-1e-*.md"],
+                 "boxes": [f"boxes-{row.id}-1e-*.md"]}.get(run, [f"<{run}: CH9.1a2>"])
     return pats
 
 
-def failed_launches(directory, rid) -> List[str]:
+def present(directory, pattern) -> bool:
+    """Whether an output of the pattern exists and holds what it should: FMM3D's tables (`time-`, `t1-`, `levels-`)
+    at least one call, `cross-` a row of ours."""
+    for path in Path(directory).glob(pattern):
+        if path.name.startswith(("time-", "t1-", "levels-")):
+            if fmm3d_calls(path):
+                return True
+        elif path.name.startswith("cross-"):
+            if any(r.code.startswith("ours") for r in common.compare_rows(path)):
+                return True
+        else:
+            return True
+    return False
+
+
+STAGE_NAMES = ("ours", "fft", "time", "t1", "cross", "levels", "boxes", "trace", "dry", "grid")
+
+
+def launch_row(name, ids) -> Optional[str]:
+    """The row of a launch named by `ch9-1-runs.sh` (`<stage>-<id>-…`, the grid's `<id>-grid-…`, `errors`' file names):
+    the longest id that the name, its stage word stripped, equals or starts with followed by a dash."""
+    head, _, rest = name.partition("-")
+    for candidate in ([rest] if head in STAGE_NAMES and rest else []) + [name]:
+        hits = [i for i in ids if candidate == i or candidate.startswith(i + "-")]
+        if hits:
+            return max(hits, key=len)
+    return None
+
+
+LAUNCH_LINE = re.compile(r"^(?:errors )?(\S+?)(?:\.md)?: exit ([1-9]\d*)")
+
+
+def failed_launches(directory, rid, ids) -> List[str]:
+    """The launches of runs.log that exited non-zero and belong to row `rid` (`launch_row`)."""
     log = Path(directory) / "runs.log"
     if not log.is_file():
         return []
-    pat = re.compile(r"^(\S*-" + re.escape(rid) + r"(?:-\S+)?): exit ([1-9]\d*),")
-    return [m.group(1) for m in map(pat.match, log.read_text().splitlines()) if m]
+    failed = []
+    for m in map(LAUNCH_LINE.match, log.read_text().splitlines()):
+        if m and launch_row(m.group(1), ids) == rid:
+            failed.append(m.group(1))
+    return failed
 
 
-def row_status(row, directory, chosen) -> tuple:
+def row_status(row, directory, chosen, ids=()) -> tuple:
     """(status, follow-up) of a row on one machine."""
     if row.needs == "a2":
         return "not run", "CH9.1d, after CH9.1a2"
     if not chosen:
         return "not run", "CH9.1d (beyond the two-hour budget)"
-    missing = [p for p in expected_outputs(row) if p.startswith("<") or not list(Path(directory).glob(p))]
+    missing = [p for p in expected_outputs(row) if p.startswith("<") or not present(directory, p)]
     if not missing:
         return "run", ""
-    failed = failed_launches(directory, row.id)
+    failed = failed_launches(directory, row.id, set(ids) | {row.id})
     return ("partly run" if len(missing) < len(expected_outputs(row)) else "failed",
             "missing " + ", ".join(missing) + (f"; failed: {', '.join(failed[:4])}" + (" …" if len(failed) > 4 else "")
                                                if failed else ""))
@@ -467,7 +526,7 @@ def cmd_notrun(args):
                 cells.append("–")
                 continue
             chosen = only[m].search(row.id) is not None if m in only else True
-            status, up = row_status(row, dirs[m], chosen)
+            status, up = row_status(row, dirs[m], chosen, [r.id for r in rows])
             counts[m][status] = counts[m].get(status, 0) + 1
             cells.append(status)
             if up and up not in follow:
@@ -503,13 +562,19 @@ def selftest():
     import tempfile
 
     ch9_1.selftest()
-    assert n_star(1.0, 0.5, 2.0) == 1 and n_star(3.0, 0.5, 1.5) == 3 and n_star(1.0, 2.0, 1.5) is None
-    assert n_star(2.0, 1.0, 2.0) == 2
+    # n*: ahead at once; after 4 (3 ÷ 1 = 3 is a tie, not ahead); a tie at 2 is not ahead, 3 is; never.
+    assert n_star(1.0, 0.5, 2.0) == 1 and n_star(3.0, 0.5, 1.5) == 4 and n_star(1.0, 2.0, 1.5) is None
+    assert n_star(2.0, 1.0, 2.0) == 3 and n_star(0.0, 1.0, 2.0) == 1
     calls = {"default": {"1e-3": Call(2.0, 0.1, 1.0, "a")}, "fastker": {"1e-4": Call(1.0, 0.1, 1.0, "a")}}
     # fastker faster but its match 100× off the closer default's: default.
-    assert choose({"default": ("1e-3", 0.1), "fastker": ("1e-4", 2.0)}, calls).build == "default"
-    assert choose({"default": ("1e-3", 0.1), "fastker": ("1e-4", 0.9)}, calls).build == "fastker"
-    assert choose({"default": ("3e-3", 0.1)}, calls) is None
+    assert choose({"default": ("1e-3", 0.1, 0.1), "fastker": ("1e-4", 2.0, 2.0)}, calls).build == "default"
+    assert choose({"default": ("1e-3", 0.1, 0.1), "fastker": ("1e-4", 0.9, 0.9)}, calls).build == "fastker"
+    # A within-5 % match 200× more accurate (d 2.3) whose build's closest is near: eligible, and faster.
+    assert choose({"default": ("1e-3", 0.1, 0.1), "fastker": ("1e-4", 2.3, 0.5)}, calls).build == "fastker"
+    # The closer build's call missing (failed or not timed): the far build is no match; "no call" at the closer's.
+    m = choose({"default": ("3e-3", 0.1, 0.1), "fastker": ("1e-4", 2.0, 2.0)}, calls)
+    assert (m.build, m.eps, m.call) == ("default", "3e-3", None), m
+    assert choose({}, calls) is None
     with tempfile.TemporaryDirectory() as d:
         d = Path(d)
         matrix = d / "matrix.txt"
@@ -554,22 +619,60 @@ def selftest():
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             cmd_flagged([str(d), "--matrix", str(matrix), "--machine", "K"])
-        assert out.getvalue() == "w1-10 node default 3e-3 1e-3 ours(neon)\n", out.getvalue()
-        with contextlib.redirect_stdout(io.StringIO()):
-            cmd_compare([str(d), "--matrix", str(matrix)])
-        # The rows not run: w1-10 lacks cross; t1 not chosen on K; m16 beyond; v8 needs CH9.1a2.
-        (d / "runs.log").write_text("cross-w1-10: exit 1, 3 s, others -% before\nours-w1-10-1e-3-2x3-a: exit 0, 1 s,\n")
-        st = row_status(ch9_1.read_matrix(matrix)[0], d, True)
-        assert st == ("partly run", "missing cross-w1-10.md; failed: cross-w1-10"), st
+        assert out.getvalue() == "w1-10 node default 3e-3 1e-3 2x3 ours(neon)\n", out.getvalue()
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            cmd_compare([str(d), "--matrix", str(matrix), "--machine", "K"])
+        table = {r["ε"]: r for r in common.find_table(common.tables_text(out.getvalue()), first="row").rows}
+        assert table["1e-3"]["ours s"] == "1.000" and table["1e-3"]["flag"] == "**within**", table["1e-3"]
+        assert table["1e-3"]["closest: build, eps (factor), call s, tree s"] == "default, 1e-3 (1.0), 1.000, 0.200"
+        assert table["1e-6"]["n*"] == "1" and table["1e-6"]["flag"] == ""
+        assert "- node, ours (neon): 2 cases;" in out.getvalue() and "flagged 1: w1-10 1e-3" in out.getvalue()
+        # A case whose only match within the factor 10 was never timed: "no call", no ratio, no flag.
+        nc = a._replace(rules={"closest": Match("default", "1e-4", 0.2, None), "within": None})
+        assert match_cells(nc, "closest") == ["default, 1e-4 (1.6), no call", "–", "–", "–"] and nc.flagged(0) == []
+        # The rows not run: w1-10 lacks cross; t1 not chosen on K; m16 beyond; v8 needs CH9.1a2. runs.log's failed
+        # launches go to their own row only: t1-w1-10's and another w1-10…'s are not w1-10's; its grid's is.
+        (d / "runs.log").write_text("cross-w1-10: exit 1, 3 s, others -% before\nours-w1-10-1e-3-2x3-a: exit 0, 1 s,\n"
+                                    "t1-t1-w1-10-default-a-1e-3: exit 1, 1 s,\nours-yk-w1-10-1e-3-2x3-a: exit 2, 1 s,\n"
+                                    "w1-10-grid-default-1e-9: exit 137, 9 s,\nerrors grid-w1-100.md: exit 1\n")
+        ids = [r.id for r in ch9_1.read_matrix(matrix)] + ["yk-w1-10", "w1-100"]
+        st = row_status(ch9_1.read_matrix(matrix)[0], d, True, ids)
+        assert st == ("partly run", "missing cross-w1-10.md; failed: cross-w1-10, w1-10-grid-default-1e-9"), st
+        assert failed_launches(d, "t1-w1-10", ids) == ["t1-t1-w1-10-default-a-1e-3"]
+        assert failed_launches(d, "w1-100", ids) == ["grid-w1-100"]
+        assert launch_row("levels-lv-w1-100-timed-1e-3", ["w1-100", "lv-w1-100"]) == "lv-w1-100"
+        assert launch_row("dry-w1-100-boxes-1e-3", ["w1-10", "w1-100"]) == "w1-100"
         assert row_status(ch9_1.read_matrix(matrix)[3], d, True) == ("not run", "CH9.1d, after CH9.1a2")
         assert row_status(ch9_1.read_matrix(matrix)[2], d, False)[1].startswith("CH9.1d (beyond")
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             cmd_notrun([f"K={d}", "--rows", "K=^w1-10$", "--matrix", str(matrix)])
         assert "| 1 | t1-w1-10 |" in out.getvalue() and "- K: not run 3, partly run 1" in out.getvalue(), out.getvalue()
+        # A time table whose every call failed is no output: the row is not "run".
+        (d / "cross-w1-10.md").write_text(_ours("1e-3", "0.5", "0.7", "1e-4", "2e-4"))
+        assert row_status(ch9_1.read_matrix(matrix)[0], d, True, ids)[0] == "run"
+        saved = (d / "time-w1-10.md").read_text()
+        (d / "time-w1-10.md").write_text(ERRORS_HEAD + "| W1 | 100 | 10 | 1e-3 | default-a | – | failed (no output) "
+                                         "| – | – | – | – | – | 9.0 |\n")
+        assert row_status(ch9_1.read_matrix(matrix)[0], d, True, ids)[:1] == ("partly run",)
+        (d / "time-w1-10.md").write_text(saved)
+        # accuracy: the crosscheck's cells per row, ε and code.
+        (d / "cross-w1-10.md").write_text(
+            COMPARE_HEAD
+            + "| W1 | 100 | 10 | 1e-3 | ours (neon) | 2 × 3 | 0×2 | 0.1 | 0.1 | 5.42e-5 | 9.06e-5 | 5.72e-5 | 8.26e-5 "
+              "| 2.95 / 3.87 | 0.1 / 0.2 | 0 | – |\n"
+            + "| W1 | 100 | 10 | 1e-3 | FMM3D default | 4 | eps = 1e-3 | – | 1.9 | 1.23e-3 | 1.20e-3 | 1.26e-3 "
+              "| 1.20e-3 | 6.73 / 5.60 | – | – | 5.3 |\n")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            cmd_accuracy([str(d)])
+        acc = common.find_table(common.tables_text(out.getvalue()), first="row").rows
+        assert [(r["code"], r["φ"], r["all ∇φ"], r["worst box φ / ε, ∇φ / ε"]) for r in acc] == [
+            ("ours (neon)", "5.42e-05", "8.26e-5", "2.95 / 3.87"), ("FMM3D default", "1.23e-03", "1.20e-3", "6.73 / 5.60")]
 
         # The trace: ours' Levels (levels 2 and 3) beside a timed log (FMM3D levels 2, 3 and 4).
-        levels = ("\n## Levels\n\n| ε | level | k w | p | V pairs | M2L | P2M | M2M | M2L s | L2L | L2P | P2P | P2L "
+        levels = ("\n## Levels\n\n| ε | level | abs(k) w | p | V pairs | M2L | P2M | M2M | M2L s | L2L | L2P | P2P | P2L "
                   "| M2P |\n| --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: "
                   "| ---: |\n"
                   "| 1e-3 | 2 | 25.00 | 28 | 10 | waves | 0.0 | 0.1 | 0.30 | 0.1 | 0.0 | 0.0 | 0.0 | 0.0 |\n"
@@ -584,16 +687,16 @@ def selftest():
             " hfmm3d-steps: pwlevel= -2 t1= 0.1 t2= 0.1 t3= 0.6 t4= 0.1 t5= 0.1 t6= 0.3\n"
             + lv.format(2, 24.99) + lv.format(3, 12.5) + lv.format(4, 6.25)
             + "helmholtz: token=3e-3 threads=4 repeat=1 seconds= 1.5\n")
-        (d / "trace.txt").write_text("w1-10 node default 3e-3 1e-3 ours(neon)\n# a comment\n")
-        assert read_trace_list(d) == [["w1-10", "node", "default", "3e-3", "1e-3"]]
+        (d / "trace.txt").write_text("w1-10 node default 3e-3 1e-3 2x3 ours(neon)\n# a comment\nw1-10 node x\n")
+        assert read_trace_list(d) == [["w1-10", "node", "default", "3e-3", "1e-3", "2x3"]]
         timed = common.fmm3d_timed(d / "levels" / "trace-w1-10-node-timed.log")["3e-3"]
         t = trace_case(d / "trace-w1-10-node-1e-3.md", "1e-3", timed)
         stages = {n: (x, y) for n, x, y in t.stages}
         assert stages["P2P"] == (0.3, 0.5) and abs(stages[STAGES[2][0]][1] - 0.65) < 1e-12
-        assert abs(stages["FMM3D's tree, lists and setup; our build"][0] - 0.2) < 1e-12
+        assert abs(stages["FMM3D's tree and lists (the call less its steps); our build"][0] - 0.2) < 1e-12
         # Ours by kind (1.65) above the evaluation (1.6): no rest; the largest excess our build 0.5 over FMM3D's 0.2.
         assert abs(stages["the rest of the evaluation (ours: exchanges, waits)"][1]) < 1e-12
-        assert t.worst_stage[0] == "FMM3D's tree, lists and setup; our build" and abs(t.worst_stage[1] - 0.3) < 1e-12
+        assert t.worst_stage[0] == "FMM3D's tree and lists (the call less its steps); our build" and abs(t.worst_stage[1] - 0.3) < 1e-12
         # Levels: FMM3D 2 → our 2, 3 → 3, 4 unmatched; level 3's excess 0.35 − (0.15 + 0.05), level 2's 0.1.
         by = {(lv.level if lv else None): (theirs, ex) for lv, theirs, _, _, ex in t.levels}
         assert [int(x["ilev"]) for x in by[2][0]] == [2] and [int(x["ilev"]) for x in by[None][0]] == [4]
@@ -601,12 +704,16 @@ def selftest():
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             cmd_trace([str(d)])
-        assert excess_line(t) == ("Largest excess: stage FMM3D's tree, lists and setup; our build (+0.300 s); "
+        assert excess_line(t) == ("Largest excess: stage FMM3D's tree and lists (the call less its steps); our build (+0.300 s); "
                                   "level 3 (+0.1500 s)."), excess_line(t)
         below = t._replace(worst_stage=("P2P", -0.1), worst_level=(3, 0.0))
         assert excess_line(below) == ("Largest excess: no stage (ours at or below FMM3D on each); no level (ours at "
                                       "or below FMM3D on each).")
         assert "Largest excess" in out.getvalue() and "| P2P | 0.300 | 0.500 | 0.200 |" in out.getvalue()
+        # Yukawa: k = i κ, FMM3D's zkre 0 and zkim κ w; ours abs(k) w = κ w: matched by the modulus.
+        yk = [common.CompareLevel("1e-3", 2, 2.5, 10, 1, "RCR", {}), common.CompareLevel("1e-3", 3, 1.25, 8, 1, "RCR", {})]
+        lv = dict(timed.levels[0], zkre=0.0, zkim=1.25)
+        assert list(match_levels(yk, [lv])) == [3]
     print("ch9-1c-tables.py selftest: ok")
 
 

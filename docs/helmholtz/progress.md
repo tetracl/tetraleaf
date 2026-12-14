@@ -8280,7 +8280,7 @@ request, using this template:
   table "Levels" (ours per level and kind, the slowest rank's; what `Row` measured anyway).
   `tools/helmholtz/ch9-1c-tables.py`: `compare` (ours build + one evaluation over FMM3D's faster build's call at the
   closest and the fastest-within-5 % match, the evaluation over the call less the tree, n*, the memory), `flagged` (above
-  1.1× under either match: the trace list), `trace` (FMM3D's six step timers and its levels matched by k w beside ours
+  1.1× under either match: the trace list), `trace` (FMM3D's six step timers and its levels matched by |k| w beside ours
   by kind and level, the largest excess named), `accuracy`, `notrun`. `ch9-1-runs.sh` stage `trace`; `common.py`
   `compare_levels`, `fmm3d_timed`, `fmm3d_level_m2l`. Record `docs/helmholtz/tasks/CH9.1c1.md`.
 - Tests: `ch9-1c-tables.py selftest` and `common.py selftest` (synthetic outputs and a trimmed timed log).
@@ -8290,7 +8290,10 @@ request, using this template:
   workspace tests.
 - Decisions: the comparison's reading and the flag rule fixed in the record before the campaign (SKILL step 3, rule 8):
   CH4.5's ours and FMM3D readings, both matches, the faster build within a factor 10.
-- Deviation: the "Levels" sums 0.998–1.049 of the evaluation, not within +1 % (each kind the slowest rank's).
+- Deviations: the "Levels" sums 0.998–1.049 of the evaluation, not within +1 % (each kind the slowest rank's); the
+  self-review's amendments to the reading before any run (the factor 10 from the closest build's closest match, "no
+  call" where none is timed; n* strict; levels by |k| w for Yukawa; the trace at the flagged split; `notrun` per row).
+- Self-review by a subagent: no blocking finding; the six should-fixes and the nits taken (record).
 - Laplace: unchanged (an example's output and tools only).
 - Follow-ups: CH9.1c2 after CH9.1b and CH7.6 (the trace stage on each machine's flagged cases, the causes, the
   off-list ranking). If this merges before the campaign, its runs carry the "Levels" table.

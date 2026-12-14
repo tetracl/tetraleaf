@@ -55,11 +55,11 @@
 #             gives the seconds per launch that `ch9-1-tables.py matrix` turns into each row's time
 #   tier      problems, grid, ours, eps, time, t1, cross, levels, boxes, in order: a tier per launch
 #   trace     the trace of the flagged cases (Helmholtz CH9.1c1, not in `tier`): each line `<id> <node|t1> <build>
-#             <eps> <ε>` of <out-dir>/trace.txt (`ch9-1c-tables.py flagged`), the row from the matrix whatever TIER
-#             and ROWS: FMM3D's timed build of <build> at eps, REPEAT 1, every core (one thread for t1), into
-#             levels/trace-<id>-<kind>-<timed build>.log, and ours at ε with compare's "Levels" table at TRACE_SPLIT
-#             (default the first split of SPLITS; 1 × 1 for t1) into trace-<id>-<kind>-<ε>.md; `ch9-1c-tables.py trace`
-#             reads them
+#             <eps> <ε> <split>` of <out-dir>/trace.txt (`ch9-1c-tables.py flagged`; shorter lines skipped), the row
+#             from the matrix whatever TIER and ROWS: FMM3D's timed build of <build> at eps, REPEAT 1, every core (one
+#             thread for t1), into levels/trace-<id>-<kind>-<timed build>.log, and ours at ε with compare's "Levels"
+#             table at the flagged launch's <split> into trace-<id>-<kind>-<ε>.md, once per case and ε;
+#             `ch9-1c-tables.py trace` reads them
 #
 # The store (FMM3D_STORE, default $FMM3D_ROOT/store) keeps what does not depend on our code: the problem
 # files (store/problems/<name>.bin), FMM3D's grid outputs and its references
@@ -622,33 +622,32 @@ do_dry() {
 
 # `row_of <id>`: the matrix's row <id> as `rows` prints it, whatever TIER and ROWS.
 row_of() {
-    local TIER="1 2 3 4 5 6" ROWS="^$1\$"
+    local TIER ROWS="^$1\$"
+    TIER=$(awk '{ sub(/#.*/, "") } NF >= 10 { print $1 }' "$MATRIX" | sort -u | paste -sd ' ' -)
     rows any | head -n 1
 }
 
 # `do_trace`: the trace stage (module documentation).
 do_trace() {
-    local list=$out/trace.txt tid tkind tbuild teps tours rest found split threads tb
+    local list=$out/trace.txt tid tkind tbuild teps tours tsplit rest found threads tb
     local rid rcase rcharges rsources reps rruns rbuilds launched=" "
     [ -f "$list" ] || { note "trace: no $list (ch9-1c-tables.py flagged)"; return; }
-    while read -r tid tkind tbuild teps tours rest; do
+    while read -r tid tkind tbuild teps tours tsplit rest; do
         case "$tid" in '' | '#'*) continue ;; esac
+        [ -n "$tsplit" ] || { note "trace: skipped a short line of $list ($tid $tkind $tbuild $teps $tours)"; continue; }
         found=$(row_of "$tid")
         read -r rid rcase rcharges rsources reps rruns rbuilds <<< "$found"
         [ -n "$rid" ] || { note "trace: $tid is no row of this machine's matrix"; continue; }
         parse "$rid" "$rcase" "$rcharges" "$rsources"
         problem || continue
         tb=$(timed_build "$tbuild")
-        if [ "$tkind" = t1 ]; then
-            split=1x1 threads=1
-        else
-            split=${TRACE_SPLIT:-${SPLITS%% *}} threads=$cores
-        fi
+        threads=$cores
+        [ "$tkind" = t1 ] && threads=1
         driver "trace-$id-$tkind-$tb-$teps" "$out/levels/trace-$id-$tkind-$tb" "$tb" "$threads" "$teps" 1
         # Ours once per case and ε (both matches of a case may be listed).
         [[ "$launched" == *" trace-$id-$tkind-$tours "* ]] && continue
         launched="$launched trace-$id-$tkind-$tours "
-        ours_launch "trace-$id-$tkind-$tours" "$split" "$F" --eps "$tours" --evaluations 2
+        ours_launch "trace-$id-$tkind-$tours" "$tsplit" "$F" --eps "$tours" --evaluations 2
     done < "$list"
 }
 

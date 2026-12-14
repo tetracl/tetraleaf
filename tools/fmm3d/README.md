@@ -300,5 +300,4 @@ Helmholtz CH9.1c1 (docs/helmholtz/tasks/CH9.1c1.md) adds the report's tools: `to
 (`compare` at both matches, `flagged`: the cases where FMM3D is more than 1.1× faster, `trace`, `accuracy`,
 `notrun`) and the runs script's stage `trace`, which runs the timed builds above (`timed`, `fastker-timed`) at a
 flagged case's matched eps beside ours with `compare`'s table "Levels", FMM3D's step timers and levels matched
-to ours by k w (`zkre`).
-
+to ours by |k| w (`zkre`, `zkim`).

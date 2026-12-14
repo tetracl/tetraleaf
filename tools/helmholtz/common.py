@@ -15,7 +15,7 @@ off `sys.path`). The scripts written before CHA.10a keep their own copies, so th
 reproduction lines stay valid.
 
 What it reads (one launch per file, the harness examples of tetraleaf-validate):
-- every output: `tables` (each Markdown table, under its `## ` heading) and `find_table`;
+- every output: `tables` (each Markdown table, under its `## ` heading; `tables_text` of a text) and `find_table`;
 - `helmholtz_accuracy`: `accuracy_rows` (its first table, one row per run, the ε added) and
   `build_rows` (its "Build" table, one row per run: several runs may share an ε);
 - `helmholtz_boxes`: `boxes_runs` and `boxes_run` (the run rows: degrees, §9.1's ℓ2 errors, the
@@ -114,8 +114,13 @@ def tables(path) -> List[Table]:
     """Every Markdown table of an output, in order. A table is a run of lines starting with `|`;
     its first line is the header (repeated names numbered), a rule line (`| --- | ---: |`) is
     skipped."""
+    return tables_text(Path(path).read_text(encoding="utf-8"))
+
+
+def tables_text(text) -> List[Table]:
+    """`tables` of a text (a script's own output, as its selftest reads it; Helmholtz CH9.1c1)."""
     out, heading, current = [], "", None
-    for line in Path(path).read_text(encoding="utf-8").splitlines():
+    for line in text.splitlines():
         if not line.startswith("|"):
             current = None
             if line.startswith("## "):
@@ -385,7 +390,7 @@ class CompareLevel(NamedTuple):
 
     eps: str
     level: int
-    kw: float  # Re k times the level's box side (FMM3D's `zkre`)
+    kw: float  # |k| times the level's box side (`abs(k) w`; the modulus of FMM3D's `zk`)
     p: int
     v_pairs: int
     m2l: str  # the M2L that ran: "diagonal 34/34", "waves", "RCR", "Batched", "–"
@@ -398,7 +403,7 @@ def compare_levels(path) -> List[CompareLevel]:
     rows = []
     for r in t.rows if t else []:
         seconds = {k.replace(" s", ""): number(r.get(k), 0.0) for k in LEVEL_KINDS}
-        rows.append(CompareLevel(r["ε"], int(r["level"]), number(r["k w"], 0.0), int(r["p"]),
+        rows.append(CompareLevel(r["ε"], int(r["level"]), number(r["abs(k) w"], 0.0), int(r["p"]),
                                  int(r["V pairs"]), r["M2L"], seconds))
     return rows
 
@@ -616,7 +621,7 @@ def selftest():
         out.write_text(
             "# Helmholtz FMM beside FMM3D\n\n| Workload | N | kD | ε | code |\n| --- | --- | --- | --- | --- |\n"
             "| W1 | 10 | 100 | 1e-3 | ours (neon) |\n\n## Levels\n\nOurs per level.\n\n"
-            "| ε | level | k w | p | V pairs | M2L | P2M | M2M | M2L s | L2L | L2P | P2P | P2L | M2P |\n"
+            "| ε | level | abs(k) w | p | V pairs | M2L | P2M | M2M | M2L s | L2L | L2P | P2P | P2L | M2P |\n"
             "| --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |\n"
             "| 1e-3 | 2 | 25.00 | 28 | 2504 | diagonal 34/34 | 0.0000 | 0.0016 | 0.0060 | 0.0002 | 0.0000 | 0.0000 "
             "| 0.0000 | 0.0000 |\n"
