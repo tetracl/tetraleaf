@@ -133,7 +133,7 @@ Signed off 2026-12-14: "Accept as placement (Recommended)".
     still running. Rerun on the M6 (below).
   - 691567, `check.sbatch root strict` on the tree at 487725ce (node-c11a-050): fmt, Clippy, the examples' Clippy,
     the root `cargo test` (opt-level 0, 9,167 s), docs and the workspace's Clippy passed. `cargo test --workspace`
-    passed every executable up to `helmholtz_yukawa` when the four hours ran out (as at CH8.1d and CH8.2); no
+    passed every executable up to `helmholtz_yukawa` when the four hours ran out (as at CH8.1b and CH8.2; corrected at the HR, H0 and H8 gate, review 2026-12-14, G5); no
     failure.
   - 692052, `mpi.sbatch 1 2 4 8` on the final tree (18efb8f6, a tree of its own, `src/tbetcke_h-ch8-6-final`, so that
     it does not race the check), opt-level 1: every launch passed (2,332 s).

@@ -1234,6 +1234,8 @@ ranks per node are CH4.3f's.
   | full cube | 80 MiB | 237 MiB | 662 MiB |
   | W1 sphere surface (Section 9.1) | – | 93 MiB | 268 MiB |
 
+  These are the initial model's (the formula's p); the census gives 67 and 212 MiB on W1 at kD = 500 and 1000, and
+  CH8.1a measured 58–65 and 187–208 MiB per rank (amended at the HR, H0 and H8 gate).
   Real multipoles (real k with real charges) halve these. A node with R ranks holds R
   copies: with 40 ranks per node, the full-cube top at kD = 1000 is 26 GiB per node and
   W1's 10 GiB. The node budget of node-m2l.md therefore counts the replicated top with the
@@ -1245,7 +1247,9 @@ ranks per node are CH4.3f's.
   at most 1 GiB, each rank's at most 1 GiB over the ranks per node, the most-read boxes first (amended at CH8.2: 4 GiB
   per node, tetraleaf-validate/results/helmholtz-ch8-2.md §6, where at kD = 1000 the multipole exchange's buffers under
   1 GiB, 5.7–8.1 GiB per node, outweighed the larger top's);
-  Laplace keeps the box cap alone (CH8.1b).
+  Laplace keeps the box cap alone (CH8.1b). The multipole exchange's buffers are not under the cap: 5.7–8.1 GiB per node
+  at kD = 1000 at 40 ranks per node, 6.7–10.8 GiB at 160 (CH8.2 §4, counted); bounding them is the roadmap's CH8.8,
+  off the list (amended at the HR, H0 and H8 gate).
 - **Decided at CH8.1a** (amended at CH8.1a): on high-frequency levels ranks exchange
   multipoles and convert to signatures locally, not signatures. Measured, a signature holds
   7.75–7.98× a multipole's values on every level with the diagonal form; since CH8.0c2a the
@@ -1256,8 +1260,8 @@ ranks per node are CH4.3f's.
   rank invariance. (Before CH8.1a an open question for CH8.1.)
 - **The shared ancestors' locals on one rank each** (amended at CH8.6b;
   tetraleaf-validate/results/helmholtz-ch8-6.md): the `Global` boxes above the coarse blocks of several ranks had their
-  L2L, M2L and P2L rows on every sharer, 25–64 % of the busiest rank's modelled compute on W1 at kD = 500 and 1000 from one
-  Kathleen node to four (CH8.2). Each one of level 2 or finer is now formed by one sharer, chosen at build by the cost
+  L2L, M2L and P2L rows on every sharer, 25–52 % of the ranks' modelled compute and 32–64 % of the busiest rank's on W1 at
+  kD = 500 and 1000 from one Kathleen node to four (CH8.2; corrected at the HR, H0 and H8 gate). Each one of level 2 or finer is now formed by one sharer, chosen at build by the cost
   model's weight of its rows and balanced per level, and copied exactly to the sharers that read it (CH8.6a's
   `PlanRules::global_locals`; copies only, so every output bit for bit). The Helmholtz default by the reading signed off
   at CH8.6's plan: the evaluation 9–20 % faster at 4 × 40 on W1 and W3, AVX-512 and AVX2, and 2–13 % at one and two nodes;
@@ -1566,16 +1570,16 @@ What follows from these numbers:
 
 **H3 measurements (amended at H3.G).** The calibrated degrees of Section 3.5 on W1 at
 kD = 500, 10⁻⁶, are 131, 72, 41, 25, 16 and 15 on levels 2–7, against the formula's 144,
-82, 50, 33, 25 and 23 above. Counted the same way (2P³ complex multiply-adds per RCR pair,
+82, 50, 33, 25 and 23 (the initial model's, census Part 1). Counted the same way (2P³ complex multiply-adds per RCR pair,
 this section's box counts and V lists, every level on RCR as in H3), the low-frequency
 levels 6–7 fall from 125.8 to about 36.7 × 10⁹ and levels 2–5 from 61.5 to about
 37.0 × 10⁹: the low-frequency share of the far field from 67 % to about 50 %. This is an
 estimate from the degrees, not a measured time. The premise of D6 holds in a sharper form:
 most of D1's range lies at kD ≤ 100, where the levels are low frequency or intermediate,
 and there, at tight ε, the FMM is slowest against FMM3D (H3 gate report,
-`docs/helmholtz/gates/H3.md` §3.3). CH0.8b's final census, which replaces this section's
-numbers, uses the calibrated rule (`DegreeRule::CALIBRATED`), not S7's p, for the
-low-frequency levels. The tables above stay until it does.
+`docs/helmholtz/gates/H3.md` §3.3). CH0.8b's final census (this section's head) replaced
+those numbers, with the calibrated rule (`DegreeRule::CALIBRATED`) and the leaf rule of D11; this paragraph keeps the
+initial model's counts (amended at the HR, H0 and H8 gate).
 
 **H6 measurements (amended at H6.G).** The exponential M2L (Section 5.3) adds a transient that
 the tables above leave out: the waves of one frame of the largest level with waves, 8.9 GB on
@@ -1614,6 +1618,10 @@ diagonal form cut the evaluation to 0.37× the previous defaults' on W1 at kD = 
 0.47–0.74× at kD = 500 (CH4.3b2c), within CH4.0e's bound; at matched accuracy the FMM takes
 0.13–0.18× FMM3D's call for N ≥ 10⁶ on one node (CH4.5).
 
+The next three paragraphs (transfer functions, RCR, rotation blocks) keep the initial model's degrees, the formula's
+p = 144 at kD = 500 and 261 at kD = 1000; under the defaults the top levels run p = 129 and 241, and the census counts
+every table at 0.17 GiB (kD = 500) and 0.80 GiB (kD = 1000) per rank, one copy per node since CH8.0 (amended at the HR, H0 and H8 gate).
+
 **Transfer functions on the high-frequency levels**, only for the classes that use the
 diagonal form (counted here for every class; a hybrid level stores fewer):
 
@@ -1640,16 +1648,17 @@ p = 33, 1.35 MiB at p = 50, 5.8 MiB at p = 82, 31 MiB at p = 144, 183 MiB at p =
 **Replicated top**: per rank as in Section 6.6, multiplied by the ranks of a node in the
 node budget.
 
-**Where the time goes.** Gumerov and Duraiswami's fit of the matvec time to
-A(kD)³ + B(kD)² gave B/A ≈ 1.4·10³, so the high-frequency asymptotics appear only near
-kD ≈ 10³ at 10⁻⁴, and below that the near field and the low-frequency M2L carry up to 90 %
-of the time. Their fit comes from surface BEM runs, where N grows like (kD)²; for volume
-workloads the near field and the low-frequency levels grow like (kD)³ as well, so the
-crossover differs and S8 states it per workload. The W1 numbers above agree that below
-kD ≈ 10³ the far field is mostly low-frequency work. For the kD range of most acoustic
-applications, the performance of this design is the performance of its P2P and of its
-low-frequency M2L; the high-frequency levels have to be sound and must not blow the memory
-budget.
+**Where the time goes** (rewritten to the census, amended at the HR, H0 and H8 gate). Gumerov and Duraiswami's fit of the matvec
+time to A(kD)³ + B(kD)² gave B/A ≈ 1.4·10³, so in their runs the high-frequency asymptotics appear only near kD ≈ 10³
+at 10⁻⁴, and below that the near field and the low-frequency M2L carry up to 90 % of the time. This library's defaults
+do not reproduce that split on a surface: the leaf rule of D11 (c_leaf = 4) ends the tree where the diagonal form
+still pays, so on W1 at kD ≥ 50 every level with V pairs runs the diagonal form whole, and the low-frequency work the
+initial model counted has become P2P on the leaves. By the census's cost model at 10⁻⁶ (a model, not a measurement)
+the time on W1 at kD = 500 goes 48 % to the M2L, 22 % to P2P, 21 % to M2M and L2L and 9 % to the leaves; at kD = 1000
+M2M and L2L take 31 %. On volumes the low-frequency levels still carry most of the M2L (W3 at kD = 100: 49 of 50),
+and there the exponential M2L and P2P set the performance. So for a surface the performance of this design is that of
+its diagonal form, its P2P and its O(p³) translations on the coarse levels; for a volume, that of its P2P and its
+low-frequency M2L.
 
 **Build cost.** The transfer functions cost O(p³) per class and level (O(p²) with
 interpolation in ŝ · t̂, if S6 shows it keeps the bound); the coaxial tables O(p³) per
@@ -1999,6 +2008,10 @@ prescribed 10⁻⁴, where their switch and the bound of Section 3.6 agree. Unpr
 diagonal form at tighter tolerances, the high-frequency levels in parallel, translation
 operators on a GPU, and coaxial stability at large degree. S6, H0 and H8 address exactly
 these.
+
+Cecka and Darve's diagonal M2M and L2L have a measured price now: the census puts this library's O(p³) M2M and L2L at
+21 % (kD = 500) and 31 % (kD = 1000) of W1's modelled work at 10⁻⁶, on the coarse levels whose shared rows limit H8's
+scaling (Section 6.6) (amended at the HR, H0 and H8 gate). They stay the upgrade path, not a task.
 
 ## 12. Decisions needed
 
@@ -2506,6 +2519,12 @@ these.
 - **Amended at CH8.6b, 2026-12-14** (`tetraleaf-validate/results/helmholtz-ch8-6.md` §1; PR #352; the reading signed off
   by the user at CH8.6's plan, 2026-12-13, "As in the plan (Recommended)", with the approach "One rank per box
   (Recommended)"): Section 6.6 (the shared ancestors' locals formed on one sharer each and copied, the Helmholtz default).
+- **Amended at the HR, H0 and H8 gate, 2026-12-14** (`docs/helmholtz/gates/H8.md` §4; review
+  `docs/reviews/2026-12-14-H8.md`, M35, M36, A28, A29; the user, 2026-12-14: "Apply C1–C4 (Recommended)"): Section 7's
+  "Where the time goes" rewritten to the census, its H3 paragraph and its tables of the formula's p marked as the initial
+  model, and Section 6.6's top table given the census's and the measured figures (C1); Section 6.6's share of the shared
+  ancestors' rows corrected (C2); Section 11's diagonal translations given the census's M2M and L2L share (C3); Section
+  6.6's multipole exchange buffers stated as outside the cap, CH8.8 (C4).
 
 ## Appendix B. The stability check behind Section 3.6
 

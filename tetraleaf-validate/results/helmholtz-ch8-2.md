@@ -133,7 +133,7 @@ their share of the busiest rank's modelled compute and of the sum over the ranks
   27.4, 42.6 rank-seconds at 40, 80, 160 ranks), because a shared ancestor's level calls run on every rank that shares
   it, and the coarse levels at kD = 500–1000 run the diagonal form at p = 71–241 (the most expensive boxes of the tree).
   On W1 the model's busiest rank is the one with the most `Global` work (on W3 at 1 and 4 nodes not: ranks 35 against 16,
-  9 against 139), and the measured busiest rank carries 45–65 % `Global` work at 2 and 4 nodes; the cut, which moves blocks
+  9 against 139), and the measured busiest rank carries 43–64 % `Global` work by the model at 2 and 4 nodes (corrected at the HR, H0 and H8 gate, review 2026-12-14, B37); the cut, which moves blocks
   only, cannot reach it.
 - The rest of the evaluation (exchanges, waits) grows from 6–8 % to 18–22 %: partly the multipole exchange (§4, §7),
   partly the wait on the busiest rank that the measured max over mean shows.
@@ -333,7 +333,7 @@ The campaign and the gate cases took 2.1 node-hours of the plan's 12 (the runs a
 The checks (node-c11a-066 for 691361): `check.sbatch root strict` passed fmt, Clippy (default members, examples,
 workspace with every target), the docs and the root `cargo test` (opt-level 0, 9,163 s, every executable, the five
 Helmholtz FMM ones at one rank included); its `cargo test --workspace` passed every executable it reached, up to
-`helmholtz_yukawa`, when the job's four hours ran out (as at CH8.1d, job 690855). The workspace adds only
+`helmholtz_yukawa`, when the job's four hours ran out (as at CH8.1b, job 690855; corrected at the HR, H0 and H8 gate, review 2026-12-14, G5). The workspace adds only
 tetraleaf-kernels without a backend to the root's members, which CI's run-tests-kernels ran on this head.
 `mpi.sbatch 1 2 4 8` 691477 (node-c11a-012), on the head with the 4 GiB cap and `origin/main` merged: the MPI list at
 opt-level 1, every executable at 1, 2, 4 and 8 ranks passed (the Helmholtz five 16–250 s each). locust: four launches, 11 minutes.

@@ -264,7 +264,7 @@ left to another rank, 0, 2, 10 and 19 locals copied, every value bit for bit one
   of other assignees out), unless no box is left to another rank.
 
 ## Pending runs
-None. 691567 (`check.sbatch root strict`, node-c11a-050, at 487725ce): fmt, Clippy, Clippy of the examples, the root `cargo test` (opt-level 0, 9,167 s), docs and the workspace's Clippy passed; `cargo test --workspace` passed every executable up to `helmholtz_yukawa` when the four hours ran out (as at CH8.1d and CH8.2), no failure. 692052 (`mpi.sbatch 1 2 4 8`, the final tree 18efb8f6, opt-level 1): every launch passed (2,332 s).
+None. 691567 (`check.sbatch root strict`, node-c11a-050, at 487725ce): fmt, Clippy, Clippy of the examples, the root `cargo test` (opt-level 0, 9,167 s), docs and the workspace's Clippy passed; `cargo test --workspace` passed every executable up to `helmholtz_yukawa` when the four hours ran out (as at CH8.1b and CH8.2; corrected at the HR, H0 and H8 gate, review 2026-12-14, G5), no failure. 692052 (`mpi.sbatch 1 2 4 8`, the final tree 18efb8f6, opt-level 1): every launch passed (2,332 s).
 
 Done: D9 on locust and Kathleen (report §2; Kathleen 691566, 691599, 691600); `multi_rank` at 2, 4 and 8 in release on
 the M6 (Kathleen's 691569 was cut by its own timeout at 2 ranks); `mpi_regressions` at 1–8 on the M6.
@@ -347,8 +347,8 @@ still price the rows (modelled over measured 0.92–1.07 under both); the per-ra
 ## Pending runs (CH8.6b)
 None. 692075 (`check.sbatch root strict`, node-c11a-072, at b548e56f, the default still `Shared`): fmt, Clippy, Clippy of
 the examples, the root `cargo test` (opt-level 0, 9,347 s), docs and the workspace's Clippy passed; `cargo test
---workspace` passed every executable up to `helmholtz_yukawa` when the four hours ran out (as at CH8.6a, CH8.1d and
-CH8.2), no failure. 692074 (`mpi.sbatch 1 2 4 8` at b548e56f, node-c11b-001, 2,530 s) and 692077 (`mpi.sbatch 1 2 4 8` on the final
+--workspace` passed every executable up to `helmholtz_yukawa` when the four hours ran out (as at CH8.6a, CH8.1b and
+CH8.2; corrected at the HR, H0 and H8 gate, review 2026-12-14, G5), no failure. 692074 (`mpi.sbatch 1 2 4 8` at b548e56f, node-c11b-001, 2,530 s) and 692077 (`mpi.sbatch 1 2 4 8` on the final
 tree at 302b4426, `src/tbetcke_h-ch8-6b`, after the default changed, 2,637 s): every launch passed.
 
 ## Self-review (CH8.6b)
