@@ -1104,9 +1104,9 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
 - [x] **CH7.3b The device P2L and M2P kernels.** Record `docs/helmholtz/tasks/CH7.3b.md`. `helmholtz_p2l`, `helmholtz_m2p`
   (exact X and W frames, ĥₙ and k̂ₙ upward, the three paths, gradients, vectors, the stride): at most 0.15 of the plan's
   contract (C = 10) against `tetraleaf_ref::helmholtz::leaf::{p2l, m2p}` on the CPU runtime and CUDA.
-- [ ] **CH7.3c The device dipole terms of P2M and P2L.** *Done when:* against `tetraleaf_ref::helmholtz::leaf::
-  {p2m_dipoles, p2l_dipoles}` and their Yukawa forms within a contract stated in its plan, each entry's charges before
-  its moments, on the CPU runtime and CUDA. *Needs:* CH7.3b. *Machines:* locust.
+- [x] **CH7.3c The device dipole terms of P2M and P2L.** Record `docs/helmholtz/tasks/CH7.3c.md`. `source_kind` on
+  `HelmholtzP2mInputs` and `HelmholtzP2lInputs` (each entry's charges, then its moments; `default_layout_for`): at most
+  0.62 of the plan's contract (C = 10) against `p2m_dipoles`, `p2l_dipoles` and their Yukawa forms on the CPU runtime and CUDA.
 - [ ] **CH7.3d The leaf operators on the device.** `HelmholtzDevice` runs P2M, L2P, M2P and P2L by default
   (`host_fallback` the host's), the host stores' regions per call (CH7.3's decision). *Done when:* the device FMM against
   the host's within error and the direct sum's errors kept, P ranks the one-rank device FMM's bits, on the CPU runtime

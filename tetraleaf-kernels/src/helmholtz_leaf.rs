@@ -1,6 +1,7 @@
 //! The device leaf operators of the Helmholtz family: P2M and L2P (Helmholtz CH7.3a), a box's
 //! stored multipole from its leaf's points and a box's stored local at its leaf's targets, and P2L
-//! and M2P (Helmholtz CH7.3b, "P2L and M2P" below), for complex
+//! and M2P (Helmholtz CH7.3b, "P2L and M2P" below), with dipole sources in P2M and P2L (Helmholtz
+//! CH7.3c, "Dipoles" below), for complex
 //! k (the complex path, real or complex charges) and Yukawa (k = iκ, the real path), in f64, on
 //! the GPU layout [`LeafLayout::Cube`] (CONVENTIONS §3.13, "Device kernels", and §3.15, "Radial
 //! functions and scaling", "Storage" and "Angular basis"; docs/design/helmholtz-fmm-proposal.md
@@ -78,6 +79,37 @@
 //! staged tile by tile), M2P L2P's (each target adds its entries in row order). The host has no
 //! batched kernel for either; the contract is docs/helmholtz/tasks/CH7.3b.md's, of the form above.
 //!
+//! # Dipoles
+//!
+//! With dipole sources (Helmholtz CH7.3c; [`HelmholtzP2mInputs::source_kind`],
+//! [`HelmholtzP2lInputs::source_kind`]; CONVENTIONS §3.15, "Dipole sources") P2M and P2L add
+//! `tetraleaf_ref::helmholtz::leaf::{p2m_dipoles, p2l_dipoles}` (and their `_yukawa` forms),
+//!
+//! ```text
+//! P2M   M̂ₙᵐ += Σⱼ e^{Im(k̂)ρⱼ − β} dⱼ · ∇̂(ĵₙ(k̂ρ) Yₙᵐ(ρ̂))(ρⱼ)
+//! P2L   L̂ₙᵐ += 4π ik̂ Σⱼ e^{β − Im(k̂)ρⱼ} dⱼ r̂ · ∇̂(ĥₙ(k̂ρ) Yₙᵐ(ρ̂))(ρⱼ)
+//! ```
+//!
+//! with ∇̂(fₙ Yₙᵐ) = k̂ fₙ′ Yₙᵐ ρ̂ + tₙ (∂θ Yₙᵐ θ̂ + (1/sin θ) ∂φ Yₙᵐ φ̂), tₙ = fₙ/ρ (P2M's limit
+//! k̂/(3s) for n = 1 at ρ = 0). The source store is `tetraleaf-exec`'s densities': after a leaf's
+//! triples its w charges per point (with charges), then per point its 3w moment values, component a
+//! of column c at 3w j + w a + c (one vector on the complex path, Re d and Im d for complex
+//! moments; Yukawa's columns each their own real moment), the moments in the leaf's units (P2L
+//! takes d r̂(t|s), exact). The kernels take comptime flags for charges and dipoles, the charge
+//! pass's operations unchanged: per entry its charges' tiles, then its moments' tiles, so a call
+//! with both is the charges' launch and then the moments' launch, entry by entry (the host's
+//! order). The moments' pass projects the moment on ρ̂, θ̂ and φ̂ once per point and stages per
+//! degree Aₙ = (W k̂ d_r) fₙ′ and tₙ, and per point W d_θ and W d_φ (W the point's e, or 4π ik̂ e),
+//! with the diagonal and the phases; the owner of order m forms Bₙ = (W d_θ) tₙ and
+//! Cₙ = (W d_φ) tₙ, runs the column Q̄ₙᵐ with L2P's derivative columns Uₙᵐ and ∂θ Q̄ₙᵐ (order 0 with
+//! order 1's column) and adds
+//! Aₙ Q̄ₙᵐ cos mφ + Bₙ ∂θQ̄ₙᵐ cos mφ − Cₙ m Uₙᵐ sin mφ into (n, m) and
+//! Aₙ Q̄ₙᵐ sin mφ + Bₙ ∂θQ̄ₙᵐ sin mφ + Cₙ m Uₙᵐ cos mφ into (n, −m). A staged point then holds
+//! 7 cap + 5 values, not 5 cap + 1 ([`default_layout_for`] fits the tile; 28.7 kB at capacity 512,
+//! within a 32 kB L1 data cache, the CPU runtime's shared memory). The projections are not
+//! the reference's order (its Cartesian gradient per slot, then the dot product); the contract is
+//! docs/helmholtz/tasks/CH7.3c.md's.
+//!
 //! # Layout and order
 //!
 //! [`LeafLayout::Cube`] only (the Helmholtz kernels have no CPU layout; CH7.5f's note), f64 only
@@ -110,6 +142,7 @@ use crate::device::{BackendKind, Device, DeviceInfo, Precision};
 use crate::error::KernelError;
 use crate::leaf::LeafLayout;
 use crate::p2p::cube_grid;
+use crate::sources::SourceKind;
 use crate::view::{BoxCoordinates, IndexView, LeafCoordinates, PointOffsets};
 
 /// The comptime capacities of the per-unit arrays: a launch at degree p takes the smallest
@@ -282,9 +315,12 @@ pub struct HelmholtzP2mInputs<'a, T: DeviceFloat> {
     pub view: &'a IndexView,
     /// The point offsets of the source store, by leaf.
     pub source_offsets: &'a PointOffsets,
-    /// The source store: per leaf of n points, n leaf-scaled triples, then per point its
-    /// [`HelmholtzLeafKind::charge_columns`] real charges.
+    /// The source store: per leaf of n points, n leaf-scaled triples, then per point its w =
+    /// [`HelmholtzLeafKind::charge_columns`] real charges (with charges), then per point its 3w
+    /// moment values (with dipoles; module documentation, "Dipoles").
     pub sources: DeviceSlice<'a, T>,
+    /// The strengths of the source store (Helmholtz CH7.3c): charges, dipoles or both.
+    pub source_kind: SourceKind,
     /// The path, its wavenumber and its columns.
     pub kind: HelmholtzLeafKind,
     /// The level's scale and damping.
@@ -319,16 +355,27 @@ pub struct HelmholtzL2pInputs<'a, T: DeviceFloat> {
     pub stride_degree: usize,
 }
 
-/// The default layout on `info` at degree p: on CUDA a cube of [`CUDA_HELMHOLTZ_LEAF_UNITS`]
-/// units (fewer if the device allows fewer) with a tile of up to [`HELMHOLTZ_LEAF_TILE`] points
-/// that fits the shared memory; on the CPU runtime one unit and a tile of one (a multi-unit
-/// cube's `sync_cube` spins there: correctness only); on Metal the CUDA layout, which the f64
-/// refusal stops first.
+/// The default layout on `info` at degree p for charges: on CUDA a cube of
+/// [`CUDA_HELMHOLTZ_LEAF_UNITS`] units (fewer if the device allows fewer) with a tile of up to
+/// [`HELMHOLTZ_LEAF_TILE`] points that fits the shared memory; on the CPU runtime one unit and a
+/// tile of one (a multi-unit cube's `sync_cube` spins there: correctness only); on Metal the CUDA
+/// layout, which the f64 refusal stops first. [`default_layout_for`] of [`SourceKind::Charges`].
 ///
 /// # Panics
 ///
 /// If p exceeds [`HELMHOLTZ_LEAF_MAX_DEGREE`].
 pub fn default_layout(info: &DeviceInfo, p: usize) -> LeafLayout {
+    default_layout_for(info, p, SourceKind::Charges)
+}
+
+/// The default layout on `info` at degree p for the sources `source_kind` (Helmholtz CH7.3c):
+/// as [`default_layout`], the tile fitted to the shared memory P2M and P2L stage per point,
+/// which dipoles enlarge (module documentation, "Dipoles"). L2P and M2P read no tile.
+///
+/// # Panics
+///
+/// If p exceeds [`HELMHOLTZ_LEAF_MAX_DEGREE`].
+pub fn default_layout_for(info: &DeviceInfo, p: usize, source_kind: SourceKind) -> LeafLayout {
     assert!(
         p <= HELMHOLTZ_LEAF_MAX_DEGREE,
         "degree {p} above {HELMHOLTZ_LEAF_MAX_DEGREE}"
@@ -337,7 +384,7 @@ pub fn default_layout(info: &DeviceInfo, p: usize) -> LeafLayout {
         return LeafLayout::Cube { units: 1, tile: 1 };
     }
     let units = CUDA_HELMHOLTZ_LEAF_UNITS.min(info.max_units_per_cube.max(1));
-    let per_point = tile_values(capacity(p)) * size_of::<f64>();
+    let per_point = tile_values(capacity(p), source_kind.has_dipoles()) * size_of::<f64>();
     let fit = (info.max_shared_memory / per_point).max(1) as u32;
     LeafLayout::Cube {
         units,
@@ -345,17 +392,21 @@ pub fn default_layout(info: &DeviceInfo, p: usize) -> LeafLayout {
     }
 }
 
-/// The shared-memory values per staged point of P2M at capacity `cap`.
-fn tile_values(cap: usize) -> usize {
-    5 * cap + 1
+/// The shared-memory values per staged point of P2M and P2L at capacity `cap`: the weights, the
+/// diagonal, the phases and cos θ, and with `dipoles` the dipole terms' tₙ (complex) and the
+/// point's W d_θ and W d_φ (complex).
+fn tile_values(cap: usize, dipoles: bool) -> usize {
+    if dipoles { 7 * cap + 5 } else { 5 * cap + 1 }
 }
 
-/// Checks the layout for P2M (`tile` staged points) or L2P on `device` at degree p.
+/// Checks the layout for P2M and P2L (`tile` staged points, `dipoles` their staged size) or L2P
+/// and M2P on `device` at degree p.
 fn check_layout(
     info: &DeviceInfo,
     layout: LeafLayout,
     p: usize,
     staged: bool,
+    dipoles: bool,
 ) -> Result<(u32, u32), KernelError> {
     let refuse = |reason: String| KernelError::UnsupportedLayout {
         layout: format!("{layout:?}"),
@@ -381,7 +432,7 @@ fn check_layout(
         if tile == 0 || tile > units {
             return Err(refuse(format!("a tile of {tile} points for {units} units")));
         }
-        let shared = tile as usize * tile_values(capacity(p)) * size_of::<f64>();
+        let shared = tile as usize * tile_values(capacity(p), dipoles) * size_of::<f64>();
         if shared > info.max_shared_memory {
             return Err(refuse(format!(
                 "{shared} B of shared memory for the tile, the device has {}",
@@ -766,6 +817,299 @@ fn directions<F: Float>(x: F, y: F, z: F, dir: &mut Array<F>, big: F, min: F) {
     dir[3] = select(rho_s > zero, ys / rho_safe, zero);
 }
 
+// --- The dipole terms (Helmholtz CH7.3c) -------------------------------------------------
+
+/// Stages one point's harmonic diagonal Q̄ₘᵐ, cos mφ and sin mφ (m ≤ p) at `at` and its cos θ
+/// at `slot`, from its directions `dir`: the charge passes' staging, restated for the dipole
+/// passes.
+#[cube]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the routine's buffers and scalars; #[cube] code has no tuples to return"
+)]
+fn stage_angles<F: Float>(
+    dir: &Array<F>,
+    p: usize,
+    at: usize,
+    slot: usize,
+    y00: F,
+    tau: F,
+    dg: &mut Shared<[F]>,
+    cm: &mut Shared<[F]>,
+    sm: &mut Shared<[F]>,
+    ct: &mut Shared<[F]>,
+) {
+    let zero = F::new(0.0f32);
+    let one = F::new(1.0f32);
+    let st = dir[1];
+    let cp = dir[2];
+    let sp = dir[3];
+    let mut diag = y00;
+    let mut cos_m = one;
+    let mut sin_m = zero;
+    dg[at] = diag;
+    cm[at] = cos_m;
+    sm[at] = sin_m;
+    for m in 1..p + 1 {
+        let next = diagonal_factor::<F>(m) * st * diag;
+        diag = select(F::abs(next) < tau, zero, next);
+        let c = cos_m;
+        let sn = sin_m;
+        cos_m = c * cp - sn * sp;
+        sin_m = sn * cp + c * sp;
+        dg[at + m] = diag;
+        cm[at + m] = cos_m;
+        sm[at + m] = sin_m;
+    }
+    ct[slot] = dir[0];
+}
+
+/// Stages one dipole's weights at `at` (per degree) and `slot` (per point) (module documentation,
+/// "Dipoles"): with the point's weight W = (`wr`, `wi`), W k̂ = (`wkr`, `wki`), the moment d (`d`:
+/// the x, y and z components as (re, im) pairs) projected once on ρ̂, θ̂ and φ̂ of `dir`, and the
+/// radial values fₙ and derivatives fₙ′ (`fr`, `fi`, `dfr`, `dfi`): Aₙ = (W k̂ d_r) fₙ′ and tₙ = fₙ/ρ
+/// (at ρ = 0 `centre` for n = 1 and zero otherwise) for n ≤ p, and the point's W d_θ and W d_φ at
+/// 4 `slot` in `pq`, of which the owners form Bₙ = (W d_θ) tₙ and Cₙ = (W d_φ) tₙ. On Yukawa's
+/// path everything is real (the imaginary parts are neither read nor written).
+#[cube]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the routine's buffers and scalars; #[cube] code has no tuples to return"
+)]
+fn stage_dipole<F: Float>(
+    fr: &Array<F>,
+    fi: &Array<F>,
+    dfr: &Array<F>,
+    dfi: &Array<F>,
+    p: usize,
+    at: usize,
+    dir: &Array<F>,
+    r: F,
+    d: &Array<F>,
+    wr: F,
+    wi: F,
+    wkr: F,
+    wki: F,
+    centre_r: F,
+    centre_i: F,
+    slot: usize,
+    a_re: &mut Shared<[F]>,
+    a_im: &mut Shared<[F]>,
+    t_re: &mut Shared<[F]>,
+    t_im: &mut Shared<[F]>,
+    pq: &mut Shared<[F]>,
+    #[comptime] yukawa: bool,
+) {
+    let zero = F::new(0.0f32);
+    let one = F::new(1.0f32);
+    let ct = dir[0];
+    let st = dir[1];
+    let cp = dir[2];
+    let sp = dir[3];
+    // ρ̂ = (st cp, st sp, ct), θ̂ = (ct cp, ct sp, −st), φ̂ = (−sp, cp, 0).
+    let rx = st * cp;
+    let ry = st * sp;
+    let tx = ct * cp;
+    let ty = ct * sp;
+    let dr_r = d[0] * rx + d[2] * ry + d[4] * ct;
+    let dt_r = d[0] * tx + d[2] * ty - d[4] * st;
+    let dp_r = d[2] * cp - d[0] * sp;
+    let inv_r = select(r > zero, one / select(r > zero, r, one), zero);
+    if yukawa {
+        let pa = wkr * dr_r;
+        pq[4 * slot] = wr * dt_r;
+        pq[4 * slot + 2] = wr * dp_r;
+        for n in 0..p + 1 {
+            let mut t = zero;
+            if r > zero {
+                t = fr[n] * inv_r;
+            } else if n == 1 {
+                t = centre_r;
+            }
+            a_re[at + n] = pa * dfr[n];
+            t_re[at + n] = t;
+        }
+    } else {
+        let dr_i = d[1] * rx + d[3] * ry + d[5] * ct;
+        let dt_i = d[1] * tx + d[3] * ty - d[5] * st;
+        let dp_i = d[3] * cp - d[1] * sp;
+        let par = wkr * dr_r - wki * dr_i;
+        let pai = wkr * dr_i + wki * dr_r;
+        pq[4 * slot] = wr * dt_r - wi * dt_i;
+        pq[4 * slot + 1] = wr * dt_i + wi * dt_r;
+        pq[4 * slot + 2] = wr * dp_r - wi * dp_i;
+        pq[4 * slot + 3] = wr * dp_i + wi * dp_r;
+        for n in 0..p + 1 {
+            let mut tr = zero;
+            let mut ti = zero;
+            if r > zero {
+                tr = fr[n] * inv_r;
+                ti = fi[n] * inv_r;
+            } else if n == 1 {
+                tr = centre_r;
+                ti = centre_i;
+            }
+            let gr = dfr[n];
+            let gi = dfi[n];
+            a_re[at + n] = par * gr - pai * gi;
+            a_im[at + n] = par * gi + pai * gr;
+            t_re[at + n] = tr;
+            t_im[at + n] = ti;
+        }
+    }
+}
+
+/// The owner's dipole terms of one staged point (at `at` and `slot`, cos θ `cos_theta`) and one
+/// order m: the column Q̄ₙᵐ and the derivative columns Uₙᵐ and ∂θ Q̄ₙᵐ (L2P's; order 0 runs order 1's
+/// column alongside for ∂θ Q̄ₙ⁰ = −√(n(n + 1)/2) Q̄ₙ¹), and Bₙ = (W d_θ) tₙ and Cₙ = (W d_φ) tₙ from
+/// the staged tₙ, adding Aₙ Q̄ cos mφ + Bₙ ∂θQ̄ cos mφ − Cₙ m U sin mφ into (n, m) and
+/// Aₙ Q̄ sin mφ + Bₙ ∂θQ̄ sin mφ + Cₙ m U cos mφ into (n, −m) of the expansion at `first`, its
+/// imaginary plane `stride` on when `two_planes` (complex: `two_planes` or the complex path's one
+/// plane of a real multipole, `yukawa` the real path).
+#[cube]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the routine's buffers and scalars; #[cube] code has no tuples to return"
+)]
+fn add_dipole_order<F: Float>(
+    out: &mut [F],
+    first: usize,
+    stride: usize,
+    p: usize,
+    m: usize,
+    at: usize,
+    slot: usize,
+    cos_theta: F,
+    tau: F,
+    dg: &Shared<[F]>,
+    cm: &Shared<[F]>,
+    sm: &Shared<[F]>,
+    a_re: &Shared<[F]>,
+    a_im: &Shared<[F]>,
+    t_re: &Shared<[F]>,
+    t_im: &Shared<[F]>,
+    pq: &Shared<[F]>,
+    #[comptime] two_planes: bool,
+    #[comptime] yukawa: bool,
+) {
+    let zero = F::new(0.0f32);
+    let pbr = pq[4 * slot];
+    let pcr = pq[4 * slot + 2];
+    let mut pbi = zero;
+    let mut pci = zero;
+    if !yukawa {
+        pbi = pq[4 * slot + 1];
+        pci = pq[4 * slot + 3];
+    }
+    if m == 0 {
+        // Q̄ₙ⁰ and, for n ≥ 1, Q̄ₙ¹ from the diagonal Q̄₁¹.
+        let mut a2 = zero;
+        let mut a1 = zero;
+        let mut b2 = zero;
+        let mut b1 = zero;
+        for n in 0..p + 1 {
+            let mut q0 = dg[at];
+            if n == 1 {
+                q0 = F::sqrt(F::new(3.0f32)) * cos_theta * a1;
+            } else if n > 1 {
+                q0 = step_a::<F>(n, 0usize) * cos_theta * a1 - step_b::<F>(n, 0usize) * a2;
+            }
+            a2 = a1;
+            a1 = q0;
+            let mut d0 = zero;
+            if n >= 1 {
+                let mut q1 = dg[at + 1];
+                if n == 2 {
+                    q1 = F::sqrt(F::new(5.0f32)) * cos_theta * b1;
+                } else if n > 2 {
+                    q1 = step_a::<F>(n, 1usize) * cos_theta * b1 - step_b::<F>(n, 1usize) * b2;
+                }
+                b2 = b1;
+                b1 = q1;
+                let ladder = F::sqrt(F::cast_from(n * (n + 1)) / F::new(2.0f32));
+                d0 = zero - ladder * q1;
+            }
+            // Bₙ = (W d_θ) tₙ.
+            let tr = t_re[at + n];
+            let mut br = pbr * tr;
+            let mut bi = zero;
+            if !yukawa {
+                let ti = t_im[at + n];
+                br = pbr * tr - pbi * ti;
+                bi = pbr * ti + pbi * tr;
+            }
+            let pos = first + n * n + n;
+            out[pos] += a_re[at + n] * q0 + br * d0;
+            if two_planes {
+                out[pos + stride] += a_im[at + n] * q0 + bi * d0;
+            }
+        }
+    } else {
+        let cos_m = cm[at + m];
+        let sin_m = sm[at + m];
+        let over = diagonal_factor::<F>(m) * dg[at + m - 1];
+        let u_start = select(F::abs(over) < tau, zero, over);
+        let mf = F::cast_from(m);
+        let mut q2 = zero;
+        let mut q1 = zero;
+        let mut u2 = zero;
+        let mut u1 = zero;
+        for n in m..p + 1 {
+            let mut qn = dg[at + m];
+            let mut un = u_start;
+            if n == m + 1 {
+                let f = F::sqrt(F::cast_from(2 * m + 3));
+                qn = f * cos_theta * q1;
+                un = f * cos_theta * u1;
+            } else if n > m + 1 {
+                let a = step_a::<F>(n, m);
+                let bb = step_b::<F>(n, m);
+                qn = a * cos_theta * q1 - bb * q2;
+                un = a * cos_theta * u1 - bb * u2;
+            }
+            let u_prev = u1;
+            q2 = q1;
+            q1 = qn;
+            u2 = u1;
+            u1 = un;
+            let mut dth = F::cast_from(n) * cos_theta * un;
+            if n > m {
+                dth -= over_sin_c::<F>(n, m) * u_prev;
+            }
+            let wm = mf * un;
+            let y_pos = qn * cos_m;
+            let y_neg = qn * sin_m;
+            let t_pos = dth * cos_m;
+            let t_neg = dth * sin_m;
+            let w_pos = zero - wm * sin_m;
+            let w_neg = wm * cos_m;
+            let pos = first + n * n + n + m;
+            let neg = first + n * n + n - m;
+            // Bₙ = (W d_θ) tₙ and Cₙ = (W d_φ) tₙ.
+            let tr = t_re[at + n];
+            let mut br = pbr * tr;
+            let mut bi = zero;
+            let mut cr = pcr * tr;
+            let mut ci = zero;
+            if !yukawa {
+                let ti = t_im[at + n];
+                br = pbr * tr - pbi * ti;
+                bi = pbr * ti + pbi * tr;
+                cr = pcr * tr - pci * ti;
+                ci = pcr * ti + pci * tr;
+            }
+            let ar = a_re[at + n];
+            out[pos] += ar * y_pos + br * t_pos + cr * w_pos;
+            out[neg] += ar * y_neg + br * t_neg + cr * w_neg;
+            if two_planes {
+                let ai = a_im[at + n];
+                out[pos + stride] += ai * y_pos + bi * t_pos + ci * w_pos;
+                out[neg + stride] += ai * y_neg + bi * t_neg + ci * w_neg;
+            }
+        }
+    }
+}
+
 // --- P2M ---------------------------------------------------------------------------------
 
 /// P2M in the cube layout (module documentation, "Layout and order"): one cube per box, the
@@ -807,6 +1151,8 @@ fn helmholtz_p2m_kernel<F: Float>(
     #[comptime] yukawa: bool,
     #[comptime] complex: bool,
     #[comptime] two_planes: bool,
+    #[comptime] charges: bool,
+    #[comptime] dipoles: bool,
 ) {
     let mut w_re = Shared::<[F]>::new_slice(tile * cap);
     let mut w_im = Shared::<[F]>::new_slice(tile * cap);
@@ -814,10 +1160,17 @@ fn helmholtz_p2m_kernel<F: Float>(
     let mut cm = Shared::<[F]>::new_slice(tile * cap);
     let mut sm = Shared::<[F]>::new_slice(tile * cap);
     let mut ct = Shared::<[F]>::new_slice(tile);
+    // The dipole pass's tₙ and per point W d_θ and W d_φ (its Aₙ in w_re and w_im).
+    let mut t_re = Shared::<[F]>::new_slice(comptime!(if dipoles { tile * cap } else { 1 }));
+    let mut t_im = Shared::<[F]>::new_slice(comptime!(if dipoles { tile * cap } else { 1 }));
+    let mut pq = Shared::<[F]>::new_slice(comptime!(if dipoles { tile * 4 } else { 1 }));
     let mut jr = Array::<F>::new(cap);
     let mut ji = Array::<F>::new(cap);
     let mut unused = Array::<F>::new(1usize);
     let mut unused2 = Array::<F>::new(1usize);
+    let mut djr = Array::<F>::new(comptime!(if dipoles { cap } else { 1 }));
+    let mut dji = Array::<F>::new(comptime!(if dipoles { cap } else { 1 }));
+    let mut moment = Array::<F>::new(6usize);
     let mut dir = Array::<F>::new(4usize);
     let zero = F::new(0.0f32);
     let one = F::new(1.0f32);
@@ -850,6 +1203,20 @@ fn helmholtz_p2m_kernel<F: Float>(
             q_col = 2 * v;
         }
     }
+    // The values per point: the triple, the w charges, the 3w moment values (CONVENTIONS §3.13,
+    // "Source chunks"; module documentation, "Dipoles").
+    let mut charge_values = 0usize;
+    if charges {
+        charge_values = w;
+    }
+    let mut point_size = 3 + charge_values;
+    if dipoles {
+        point_size += 3 * w;
+    }
+    // The tangential factor's limit at the centre, k̂/(3s) for n = 1.
+    let three_s = F::new(3.0f32) * s;
+    let centre_r = k_re * (one / three_s);
+    let centre_i = k_im * (one / three_s);
     // The row condition is the same for every unit of the cube: every barrier below is
     // reached by all of them or by none.
     if row < nrows as usize {
@@ -857,8 +1224,11 @@ fn helmholtz_p2m_kernel<F: Float>(
             let leaf = entries[e] as usize;
             let p_first = source_offsets[leaf] as usize;
             let n_s = source_offsets[leaf + 1] as usize - p_first;
-            let chunk = source_base as usize + (3 + w) * p_first;
+            let chunk = source_base as usize + point_size * p_first;
             let mut k0 = 0usize;
+            if !charges {
+                k0 = n_s;
+            }
             while k0 < n_s {
                 let mut count = n_s - k0;
                 if count > tile {
@@ -972,6 +1342,133 @@ fn helmholtz_p2m_kernel<F: Float>(
                 }
                 sync_cube();
                 k0 += tile;
+            }
+            // The entry's moments, after its charges.
+            if dipoles {
+                let moments = chunk + (3 + charge_values) * n_s;
+                let mut k0 = 0usize;
+                while k0 < n_s {
+                    let mut count = n_s - k0;
+                    if count > tile {
+                        count = tile;
+                    }
+                    if u < count {
+                        let j = k0 + u;
+                        let x = sources[chunk + 3 * j];
+                        let y = sources[chunk + 3 * j + 1];
+                        let z = sources[chunk + 3 * j + 2];
+                        directions::<F>(x, y, z, &mut dir, big, min);
+                        let r = F::sqrt(x * x + y * y + z * z);
+                        let m_at = moments + 3 * w * j + q_col;
+                        for a in 0..3usize {
+                            moment[2 * a] = sources[m_at + a * w];
+                            moment[2 * a + 1] = zero;
+                            if complex {
+                                moment[2 * a + 1] = sources[m_at + a * w + 1];
+                            }
+                        }
+                        let at = u * cap;
+                        let ex = F::exp(k_im * r - beta);
+                        if yukawa {
+                            modified_i::<F>(k_im * r, s, p + 1, &mut jr, &mut djr, growth, true);
+                            stage_dipole::<F>(
+                                &jr,
+                                &ji,
+                                &djr,
+                                &dji,
+                                p,
+                                at,
+                                &dir,
+                                r,
+                                &moment,
+                                ex,
+                                zero,
+                                ex * k_im,
+                                zero,
+                                centre_i,
+                                zero,
+                                u,
+                                &mut w_re,
+                                &mut w_im,
+                                &mut t_re,
+                                &mut t_im,
+                                &mut pq,
+                                true,
+                            );
+                        } else {
+                            bessel_j::<F>(
+                                k_re * r,
+                                k_im * r,
+                                s,
+                                p + 1,
+                                &mut jr,
+                                &mut ji,
+                                &mut djr,
+                                &mut dji,
+                                eps,
+                                growth,
+                                true,
+                            );
+                            stage_dipole::<F>(
+                                &jr,
+                                &ji,
+                                &djr,
+                                &dji,
+                                p,
+                                at,
+                                &dir,
+                                r,
+                                &moment,
+                                ex,
+                                zero,
+                                ex * k_re,
+                                ex * k_im,
+                                centre_r,
+                                centre_i,
+                                u,
+                                &mut w_re,
+                                &mut w_im,
+                                &mut t_re,
+                                &mut t_im,
+                                &mut pq,
+                                false,
+                            );
+                        }
+                        stage_angles::<F>(
+                            &dir, p, at, u, y00, tau, &mut dg, &mut cm, &mut sm, &mut ct,
+                        );
+                    }
+                    sync_cube();
+                    let mut m = u;
+                    while m <= p {
+                        for i in 0..count {
+                            add_dipole_order::<F>(
+                                out,
+                                first,
+                                stride,
+                                p,
+                                m,
+                                i * cap,
+                                i,
+                                ct[i],
+                                tau,
+                                &dg,
+                                &cm,
+                                &sm,
+                                &w_re,
+                                &w_im,
+                                &t_re,
+                                &t_im,
+                                &pq,
+                                two_planes,
+                                yukawa,
+                            );
+                        }
+                        m += units;
+                    }
+                    sync_cube();
+                    k0 += tile;
+                }
             }
         }
     }
@@ -1480,6 +1977,8 @@ fn helmholtz_p2l_kernel<F: Float>(
     #[comptime] cap: usize,
     #[comptime] yukawa: bool,
     #[comptime] complex: bool,
+    #[comptime] charges: bool,
+    #[comptime] dipoles: bool,
 ) {
     let mut w_re = Shared::<[F]>::new_slice(tile * cap);
     let mut w_im = Shared::<[F]>::new_slice(tile * cap);
@@ -1487,10 +1986,17 @@ fn helmholtz_p2l_kernel<F: Float>(
     let mut cm = Shared::<[F]>::new_slice(tile * cap);
     let mut sm = Shared::<[F]>::new_slice(tile * cap);
     let mut ct = Shared::<[F]>::new_slice(tile);
+    // The dipole pass's tₙ and per point W d_θ and W d_φ (its Aₙ in w_re and w_im).
+    let mut t_re = Shared::<[F]>::new_slice(comptime!(if dipoles { tile * cap } else { 1 }));
+    let mut t_im = Shared::<[F]>::new_slice(comptime!(if dipoles { tile * cap } else { 1 }));
+    let mut pq = Shared::<[F]>::new_slice(comptime!(if dipoles { tile * 4 } else { 1 }));
     let mut hr = Array::<F>::new(cap);
     let mut hi = Array::<F>::new(cap);
     let mut unused = Array::<F>::new(1usize);
     let mut unused2 = Array::<F>::new(1usize);
+    let mut dhr = Array::<F>::new(comptime!(if dipoles { cap } else { 1 }));
+    let mut dhi = Array::<F>::new(comptime!(if dipoles { cap } else { 1 }));
+    let mut moment = Array::<F>::new(6usize);
     let mut dir = Array::<F>::new(4usize);
     let zero = F::new(0.0f32);
     let one = F::new(1.0f32);
@@ -1520,6 +2026,15 @@ fn helmholtz_p2l_kernel<F: Float>(
             q_col = 2 * v;
         }
     }
+    // The values per point: the triple, the w charges, the 3w moment values.
+    let mut charge_values = 0usize;
+    if charges {
+        charge_values = w;
+    }
+    let mut point_size = 3 + charge_values;
+    if dipoles {
+        point_size += 3 * w;
+    }
     // The row condition is the same for every unit of the cube.
     if row < nrows as usize {
         let t = box_base as usize + first_box as usize + row;
@@ -1536,8 +2051,11 @@ fn helmholtz_p2l_kernel<F: Float>(
             let ratio = crate::frame::ratio::<F>(level, ls);
             let p_first = source_offsets[leaf] as usize;
             let n_s = source_offsets[leaf + 1] as usize - p_first;
-            let chunk = source_base as usize + (3 + w) * p_first;
+            let chunk = source_base as usize + point_size * p_first;
             let mut k0 = 0usize;
+            if !charges {
+                k0 = n_s;
+            }
             while k0 < n_s {
                 let mut count = n_s - k0;
                 if count > tile {
@@ -1649,6 +2167,135 @@ fn helmholtz_p2l_kernel<F: Float>(
                 }
                 sync_cube();
                 k0 += tile;
+            }
+            // The entry's moments, after its charges: d̂ r̂(t|s) in the box's units, exact.
+            if dipoles {
+                let moments = chunk + (3 + charge_values) * n_s;
+                let mut k0 = 0usize;
+                while k0 < n_s {
+                    let mut count = n_s - k0;
+                    if count > tile {
+                        count = tile;
+                    }
+                    if u < count {
+                        let j = k0 + u;
+                        let x = sources[chunk + 3 * j] - c0;
+                        let y = sources[chunk + 3 * j + 1] - c1;
+                        let z = sources[chunk + 3 * j + 2] - c2;
+                        directions::<F>(x, y, z, &mut dir, big, min);
+                        let r = F::sqrt(x * x + y * y + z * z);
+                        let m_at = moments + 3 * w * j + q_col;
+                        for a in 0..3usize {
+                            moment[2 * a] = sources[m_at + a * w] * ratio;
+                            moment[2 * a + 1] = zero;
+                            if complex {
+                                moment[2 * a + 1] = sources[m_at + a * w + 1] * ratio;
+                            }
+                        }
+                        let at = u * cap;
+                        let ex = F::exp(beta - k_im * r);
+                        if yukawa {
+                            modified_k::<F>(k_im * r, s, p + 1, &mut hr, &mut dhr, true);
+                            let wq = four_pi * k_im * ex;
+                            stage_dipole::<F>(
+                                &hr,
+                                &hi,
+                                &dhr,
+                                &dhi,
+                                p,
+                                at,
+                                &dir,
+                                r,
+                                &moment,
+                                wq,
+                                zero,
+                                wq * k_im,
+                                zero,
+                                zero,
+                                zero,
+                                u,
+                                &mut w_re,
+                                &mut w_im,
+                                &mut t_re,
+                                &mut t_im,
+                                &mut pq,
+                                true,
+                            );
+                        } else {
+                            hankel_h::<F>(
+                                k_re * r,
+                                k_im * r,
+                                s,
+                                p + 1,
+                                &mut hr,
+                                &mut hi,
+                                &mut dhr,
+                                &mut dhi,
+                                true,
+                            );
+                            // W = (4π ik̂) e, and W k̂.
+                            let wr = f_re * ex;
+                            let wi = f_im * ex;
+                            stage_dipole::<F>(
+                                &hr,
+                                &hi,
+                                &dhr,
+                                &dhi,
+                                p,
+                                at,
+                                &dir,
+                                r,
+                                &moment,
+                                wr,
+                                wi,
+                                wr * k_re - wi * k_im,
+                                wr * k_im + wi * k_re,
+                                zero,
+                                zero,
+                                u,
+                                &mut w_re,
+                                &mut w_im,
+                                &mut t_re,
+                                &mut t_im,
+                                &mut pq,
+                                false,
+                            );
+                        }
+                        stage_angles::<F>(
+                            &dir, p, at, u, y00, tau, &mut dg, &mut cm, &mut sm, &mut ct,
+                        );
+                    }
+                    sync_cube();
+                    let mut m = u;
+                    while m <= p {
+                        for i in 0..count {
+                            add_dipole_order::<F>(
+                                out,
+                                first,
+                                stride,
+                                p,
+                                m,
+                                i * cap,
+                                i,
+                                ct[i],
+                                tau,
+                                &dg,
+                                &cm,
+                                &sm,
+                                &w_re,
+                                &w_im,
+                                &t_re,
+                                &t_im,
+                                &pq,
+                                !yukawa,
+                                yukawa,
+                            );
+                        }
+                        m += units;
+                    }
+                    sync_cube();
+                    k0 += tile;
+                }
             }
         }
     }
@@ -2033,6 +2680,36 @@ fn check_level(what: &str, level: HelmholtzLeafLevel, p: usize, q: usize) {
     assert!(q >= p, "{what}: the stride degree {q} below the degree {p}");
 }
 
+/// Checks the source store against its kind (Helmholtz CH7.3c): one vector with dipoles on the
+/// complex path, and 3 + w (charges) + 3w (dipoles) values per point, w the charge columns.
+fn check_sources(
+    what: &str,
+    kind: HelmholtzLeafKind,
+    source_kind: SourceKind,
+    len: usize,
+    points: usize,
+) {
+    if let HelmholtzLeafKind::Complex { vectors, .. } = kind {
+        assert!(
+            vectors == 1 || !source_kind.has_dipoles(),
+            "{what}: {source_kind} with {vectors} vectors: dipoles carry one set of strengths"
+        );
+    }
+    let w = kind.charge_columns();
+    let point_size = source_point_size(source_kind, w);
+    assert_eq!(
+        len,
+        point_size * points,
+        "{what}: the source store holds {point_size} values per point ({source_kind})"
+    );
+}
+
+/// The values per source point: the triple, then w charges and 3w moment values as present.
+fn source_point_size(source_kind: SourceKind, w: usize) -> usize {
+    3 + if source_kind.has_charges() { w } else { 0 }
+        + if source_kind.has_dipoles() { 3 * w } else { 0 }
+}
+
 /// One level's Helmholtz P2M: adds the stored multipoles of the rows' leaves' points into
 /// `multipoles` (module documentation), in `layout`. `multipoles` holds one block per row
 /// (box): m expansions (Yukawa: w) of [`HelmholtzLeafKind::multipole_planes`] planes of
@@ -2051,8 +2728,9 @@ fn check_level(what: &str, level: HelmholtzLeafLevel, p: usize, q: usize) {
 /// If an entry addresses no leaf of the source offsets, the path has no columns or other than
 /// one or two charge columns per vector, a one-plane multipole has complex charges or complex
 /// k, k̂ is not finite or has a negative part, the level's scale is outside (0, 1] or its damping
-/// negative, q < p, or a store does not hold its values: 3 + w per source point (w the charge
-/// columns), a block per row in the multipoles.
+/// negative, q < p, dipoles come with more than one vector on the complex path, or a store does
+/// not hold its values: 3 + w per source point with charges, 3 + 3w with dipoles, 3 + 4w with both
+/// (w the charge columns), a block per row in the multipoles.
 pub fn helmholtz_p2m<T: DeviceFloat>(
     device: &mut Device,
     layout: LeafLayout,
@@ -2063,6 +2741,7 @@ pub fn helmholtz_p2m<T: DeviceFloat>(
         view,
         source_offsets,
         sources,
+        source_kind,
         kind,
         level,
         degree: p,
@@ -2079,7 +2758,7 @@ pub fn helmholtz_p2m<T: DeviceFloat>(
     }
     check_precision::<T>(device)?;
     let info = device.info().clone();
-    let (units, tile) = check_layout(&info, layout, p, true)?;
+    let (units, tile) = check_layout(&info, layout, p, true, source_kind.has_dipoles())?;
     kind.check("helmholtz_p2m", true);
     check_level("helmholtz_p2m", level, p, q);
     let nrows = view.nrows();
@@ -2090,11 +2769,12 @@ pub fn helmholtz_p2m<T: DeviceFloat>(
         source_offsets.nleaves()
     );
     let w = kind.charge_columns();
-    assert_eq!(
+    check_sources(
+        "helmholtz_p2m",
+        kind,
+        source_kind,
         sources.len(),
-        (3 + w) * source_offsets.total(),
-        "helmholtz_p2m: the source store holds {} values per point",
-        3 + w
+        source_offsets.total(),
     );
     let stride = (q + 1) * (q + 1);
     let block = kind.launches() * kind.multipole_planes() * stride;
@@ -2133,12 +2813,14 @@ pub fn helmholtz_p2m<T: DeviceFloat>(
     // requires. The kernel reads row offsets r and r + 1 of rows r < nrows (the view has
     // nrows + 1, validated CSR) and their entries, each a leaf below the source offsets' bound
     // (asserted), and the offsets at j and j + 1. Offsets are validated CSR (`PointOffsets`),
-    // so each leaf's chunk of (3 + w) n values lies within the source store, whose length was
-    // asserted against the total; the cube's charge column (and its imaginary part) lies below
-    // w (c v + a < c m = w, or v < w on Yukawa's path, v below the z extent). The coefficients
+    // so each leaf's chunk of s n values (s = 3 + w, 3 + 3w or 3 + 4w by the source kind) lies
+    // within the source store, whose length was asserted against the total; the cube's charge
+    // column (and its imaginary part) lies below w (c v + a < c m = w, or v < w on Yukawa's
+    // path, v below the z extent), and point j's moment values at 3w j + w a + column (a < 3)
+    // within the chunk's 3w n moments (dipoles have one vector on the complex path). The coefficients
     // of row r, vector v, plane a and slot n² + n ± m (n ≤ p ≤ q) lie at
     // offset + r block + (v planes + a) (q + 1)² + slot < offset + nrows block, the length
-    // asserted. Shared memory holds tile · cap values per array (checked against the device
+    // asserted. Shared memory holds tile · cap values per array, two more and 4 values with dipoles (three of one value without; 24 B, not counted) (checked against the device
     // with the layout); a unit below the tile writes its own region, the owners read after
     // `sync_cube`, and each owner writes only the slots of its orders. The local arrays hold
     // cap ≥ p + 2 values (`capacity`), Miller's ratios and values at most p + 1 of them. Rows
@@ -2176,6 +2858,8 @@ pub fn helmholtz_p2m<T: DeviceFloat>(
             yukawa,
             complex,
             two_planes,
+            source_kind.has_charges(),
+            source_kind.has_dipoles(),
         );
     }
     device.count_launch();
@@ -2233,7 +2917,7 @@ pub fn helmholtz_l2p<T: DeviceFloat>(
     }
     check_precision::<T>(device)?;
     let info = device.info().clone();
-    let (units, _) = check_layout(&info, layout, p, false)?;
+    let (units, _) = check_layout(&info, layout, p, false, false)?;
     kind.check("helmholtz_l2p", false);
     check_level("helmholtz_l2p", level, p, q);
     let nrows = view.nrows();
@@ -2371,6 +3055,8 @@ pub struct HelmholtzP2lInputs<'a, T: DeviceFloat> {
     pub source_offsets: &'a PointOffsets,
     /// The source store, as [`HelmholtzP2mInputs::sources`].
     pub sources: DeviceSlice<'a, T>,
+    /// The strengths of the source store (Helmholtz CH7.3c): charges, dipoles or both.
+    pub source_kind: SourceKind,
     /// The path, its wavenumber k̂ in the X leaves' units (their level's) and its columns; the
     /// locals have 2 planes per vector (one per Yukawa column), whatever `multipole_planes`.
     pub kind: HelmholtzLeafKind,
@@ -2435,8 +3121,8 @@ fn four_pi() -> f64 {
 /// If the rows exceed the level's boxes, an entry addresses no leaf of the source offsets or
 /// the coordinates, the path has no columns or other than one or two charge columns per vector,
 /// k̂ is zero, not finite or has a negative part, the level's scale is outside (0, 1] or its
-/// damping negative, q < p, or a store does not hold its values: 3 + w per source point, a block
-/// per row in the locals.
+/// damping negative, q < p, dipoles come with more than one vector on the complex path, or a
+/// store does not hold its values (as [`helmholtz_p2m`]'s), a block per row in the locals.
 pub fn helmholtz_p2l<T: DeviceFloat>(
     device: &mut Device,
     layout: LeafLayout,
@@ -2451,6 +3137,7 @@ pub fn helmholtz_p2l<T: DeviceFloat>(
         leaves,
         source_offsets,
         sources,
+        source_kind,
         kind,
         level,
         degree: p,
@@ -2469,7 +3156,7 @@ pub fn helmholtz_p2l<T: DeviceFloat>(
     }
     check_precision::<T>(device)?;
     let info = device.info().clone();
-    let (units, tile) = check_layout(&info, layout, p, true)?;
+    let (units, tile) = check_layout(&info, layout, p, true, source_kind.has_dipoles())?;
     kind.check("helmholtz_p2l", false);
     let [k_re0, k_im0] = kind.k();
     assert!(
@@ -2490,11 +3177,12 @@ pub fn helmholtz_p2l<T: DeviceFloat>(
         view.entries().bound().saturating_sub(1)
     );
     let w = kind.charge_columns();
-    assert_eq!(
+    check_sources(
+        "helmholtz_p2l",
+        kind,
+        source_kind,
         sources.len(),
-        (3 + w) * source_offsets.total(),
-        "helmholtz_p2l: the source store holds {} values per point",
-        3 + w
+        source_offsets.total(),
     );
     let stride = (q + 1) * (q + 1);
     let block = kind.launches() * kind.local_planes() * stride;
@@ -2533,11 +3221,12 @@ pub fn helmholtz_p2l<T: DeviceFloat>(
     // their entries, each a leaf below the source offsets' and the coordinates' bounds (asserted):
     // its coordinates at 4 j + c and its offsets at j and j + 1. The row's box has coordinates at
     // 3 (offset(box_level) + first_box + r) + k, within the level's boxes (asserted). Offsets are
-    // validated CSR, so each leaf's chunk of (3 + w) n values lies within the source store, whose
-    // length was asserted; the cube's charge column (and its imaginary part) lies below w. The
+    // validated CSR, so each leaf's chunk of s n values (s by the source kind, as P2M's) lies
+    // within the source store, whose length was asserted; the cube's charge column (and its
+    // imaginary part) lies below w, and the moments as P2M's. The
     // coefficients of row r, vector v, plane a < planes and slot n² + n ± m (n ≤ p ≤ q) lie at
     // offset + r block + (v planes + a) (q + 1)² + slot < offset + nrows block, the length
-    // asserted. Shared memory holds tile · cap values per array (checked with the layout); units
+    // asserted. Shared memory holds tile · cap values per array, two more and 4 values with dipoles (three of one value without; 24 B, not counted) (checked with the layout); units
     // below the tile write their own region, the owners read after `sync_cube`, and each owner
     // writes only the slots of its orders. The local arrays hold cap ≥ p + 2 values. Rows at or
     // past nrows do nothing.
@@ -2577,6 +3266,8 @@ pub fn helmholtz_p2l<T: DeviceFloat>(
             cap,
             yukawa,
             complex,
+            source_kind.has_charges(),
+            source_kind.has_dipoles(),
         );
     }
     device.count_launch();
@@ -2641,7 +3332,7 @@ pub fn helmholtz_m2p<T: DeviceFloat>(
     }
     check_precision::<T>(device)?;
     let info = device.info().clone();
-    let (units, _) = check_layout(&info, layout, p, false)?;
+    let (units, _) = check_layout(&info, layout, p, false, false)?;
     kind.check("helmholtz_m2p", true);
     let [k_re0, k_im0] = kind.k();
     assert!(

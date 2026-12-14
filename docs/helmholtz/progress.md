@@ -8508,3 +8508,36 @@ request, using this template:
 - Follow-ups: CH9.0c2 (roadmap). The FMM's dipole P2P on these kernels under every `P2pChoice` but `Reference`, with
   errors within 1.01× the reference's; the near rules' and the cost model's dipole prices per class; the times on locust
   and Kathleen. CH9.1b's dipole rows stay labelled as the reference P2P until then.
+
+## 2026-12-14: CH7.3c The device dipole terms of P2M and P2L
+- **Done:** `tetraleaf_kernels::helmholtz_leaf`'s P2M and P2L take dipole sources. Record
+  `docs/helmholtz/tasks/CH7.3c.md`.
+  - `HelmholtzP2mInputs::source_kind` and `HelmholtzP2lInputs::source_kind`: the densities' chunk (3w moment values per
+    point after the charges, one vector on the complex path), checked in the wrappers.
+  - Comptime `charges` and `dipoles` flags, the charge pass unchanged; per entry its charges, then its moments.
+  - The moments' projections on ρ̂, θ̂ and φ̂ formed once per point; the owners run L2P's derivative columns.
+  - 7 cap + 5 staged values per point with dipoles (28.7 kB at capacity 512, within CI's 32 kB L1d); `default_layout_for`
+    fits the tile.
+- **Tests:** `tests/kernels/leaf/helmholtz/dipoles.rs`:
+  - against the reference within the plan's contract (C = 10), stated before the runs, dipoles alone and with charges;
+  - P2M's leaves with the centre, corners and z-axis; P2L's target boxes on levels 2, 9 and 16; p up to 62, then 120, 245
+    and 300; every path, Yukawa's two columns included;
+  - the order against the charges' launch then the moments' per entry, Yukawa's columns, splits, repeats, the stride,
+    the layouts, adding; the refusals and panics.
+- **Checks:**
+  - **The M6:** fmt; Clippy without features, with `cpu` and `cpu,metal`; the `cuda` checks; docs; the leaf tests (16 of
+    16).
+  - **locust:** the leaf tests per backend; the kernels with `cpu,cuda` and the ignored tests (265); Clippy of the kernels,
+    `tetraleaf-exec` and the workspace; docs; `cargo test --workspace` at opt-level 1 (1715 passed); the final tree's
+    dipole tests and Clippy.
+- **Findings:**
+  - Worst ratio to the contract, times C (it allows 10): P2M 0.62, P2L 0.56, the same on the CPU runtime and CUDA; at
+    p ≥ 120 at most 0.28.
+  - Every identity bit for bit on CUDA; across kernels within `SPLIT_ULPS` on the AArch64 CPU runtime.
+  - First-run compile per dipole variant: CUDA 0.21–0.91 s, Grace's CPU runtime 0.08–0.20 s.
+- **Decisions:** none asked. The contract was stated in the plan before the runs.
+- **Deviations:** the plan's 9 cap + 1 staged values per point became 7 cap + 5: at 9 cap + 1 CI's CPU runtime (32 kB
+  L1d) refused p = 300 with dipoles (record, "Deviations").
+- **Self-review by a subagent:** nothing blocking; the should-fixes and most nits taken (record).
+- **Laplace:** not touched (the Helmholtz module of `tetraleaf-kernels`).
+- **Follow-ups:** CH7.3d, the four leaf kinds on the device in `HelmholtzDevice`, next in the locust lane.
