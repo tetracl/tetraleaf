@@ -345,9 +345,10 @@ still price the rows (modelled over measured 0.92–1.07 under both); the per-ra
 (question 1).
 
 ## Pending runs (CH8.6b)
-- Kathleen 692075 (`check.sbatch root strict`, node-c11a-072), on the tree at b548e56f (the default still `Shared`).
-
-Done: 692074 (`mpi.sbatch 1 2 4 8` at b548e56f, node-c11b-001, 2,530 s) and 692077 (`mpi.sbatch 1 2 4 8` on the final
+None. 692075 (`check.sbatch root strict`, node-c11a-072, at b548e56f, the default still `Shared`): fmt, Clippy, Clippy of
+the examples, the root `cargo test` (opt-level 0, 9,347 s), docs and the workspace's Clippy passed; `cargo test
+--workspace` passed every executable up to `helmholtz_yukawa` when the four hours ran out (as at CH8.6a, CH8.1d and
+CH8.2), no failure. 692074 (`mpi.sbatch 1 2 4 8` at b548e56f, node-c11b-001, 2,530 s) and 692077 (`mpi.sbatch 1 2 4 8` on the final
 tree at 302b4426, `src/tbetcke_h-ch8-6b`, after the default changed, 2,637 s): every launch passed.
 
 ## Self-review (CH8.6b)

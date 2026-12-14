@@ -15,7 +15,7 @@ off `sys.path`). The scripts written before CHA.10a keep their own copies, so th
 reproduction lines stay valid.
 
 What it reads (one launch per file, the harness examples of tetraleaf-validate):
-- every output: `tables` (each Markdown table, under its `## ` heading) and `find_table`;
+- every output: `tables` (each Markdown table, under its `## ` heading; `tables_text` of a text) and `find_table`;
 - `helmholtz_accuracy`: `accuracy_rows` (its first table, one row per run, the ε added) and
   `build_rows` (its "Build" table, one row per run: several runs may share an ε);
 - `helmholtz_boxes`: `boxes_runs` and `boxes_run` (the run rows: degrees, §9.1's ℓ2 errors, the
@@ -23,7 +23,8 @@ What it reads (one launch per file, the harness examples of tetraleaf-validate):
   the `- regimes, <run>: …` lines; Helmholtz CH5.1a) and `boxes_classes` (each run's diagonal classes
   by level, the `- classes, <run>: …` lines; Helmholtz CH5.1c2);
 - `helmholtz_fmm3d compare`: `compare_rows` (one row per ε and code, ours and FMM3D's variants)
-  and `build_rows` (its "Build" table, one row per ε); `compare_reference` (the crosscheck's
+  and `build_rows` (its "Build" table, one row per ε), `compare_levels` (its "Levels" table: ours per
+  ε and level, the seconds per kind; Helmholtz CH9.1c1); `compare_reference` (the crosscheck's
   reference line), `compare_sources` (the sources and moments from the same name; Helmholtz CH9.0b2)
   and `compare_case` (the case from `tools/fmm3d/run.sh`'s file name: real,
   imaginary or complex kD; Helmholtz CH5.3);
@@ -32,6 +33,8 @@ What it reads (one launch per file, the harness examples of tetraleaf-validate):
 - `helmholtz_calibrate`'s Yukawa level scans: `yukawa_points` (the `point: yukawa` lines), with
   `plateau` (the default rule's) and `yukawa_degree` (the plateau under the Yukawa term,
   `DegreeRule::degree_for`; Helmholtz CH2.3d1, CH2.3d2);
+- FMM3D's driver logs of the timed builds (`tools/fmm3d/hfmm3d-levels.patch`, CH6.2d): `fmm3d_timed`
+  (per eps token the last call's six step timers, its levels and the driver's seconds; Helmholtz CH9.1c1);
 - every output: `machine_class` (`neon` or `x86` from its "Machine:" line), `cost_class` (the cost
   model's class: `avx2` where an x86 output's first table names the P2P kernel `avx2`, else
   `machine_class`; Helmholtz CHA.7d3) and `rank_threads` (a row's `ranks × threads` as one count;
@@ -111,8 +114,13 @@ def tables(path) -> List[Table]:
     """Every Markdown table of an output, in order. A table is a run of lines starting with `|`;
     its first line is the header (repeated names numbered), a rule line (`| --- | ---: |`) is
     skipped."""
+    return tables_text(Path(path).read_text(encoding="utf-8"))
+
+
+def tables_text(text) -> List[Table]:
+    """`tables` of a text (a script's own output, as its selftest reads it; Helmholtz CH9.1c1)."""
     out, heading, current = [], "", None
-    for line in Path(path).read_text(encoding="utf-8").splitlines():
+    for line in text.splitlines():
         if not line.startswith("|"):
             current = None
             if line.startswith("## "):
@@ -374,6 +382,91 @@ def compare_reference(path):
     return None
 
 
+LEVEL_KINDS = ("P2M", "M2M", "M2L s", "L2L", "L2P", "P2P", "P2L", "M2P")
+
+
+class CompareLevel(NamedTuple):
+    """A row of `helmholtz_fmm3d compare`'s "Levels" table (Helmholtz CH9.1c1): ours on one level."""
+
+    eps: str
+    level: int
+    kw: float  # |k| times the level's box side (`abs(k) w`; the modulus of FMM3D's `zk`)
+    p: int
+    v_pairs: int
+    m2l: str  # the M2L that ran: "diagonal 34/34", "waves", "RCR", "Batched", "–"
+    seconds: Dict[str, float]  # by kind (LEVEL_KINDS, "M2L s" as "M2L"), each the slowest rank's
+
+
+def compare_levels(path) -> List[CompareLevel]:
+    """`helmholtz_fmm3d compare`'s "Levels" table, in order; empty for outputs before CH9.1c1."""
+    t = find_table(tables(path), heading="Levels")
+    rows = []
+    for r in t.rows if t else []:
+        seconds = {k.replace(" s", ""): number(r.get(k), 0.0) for k in LEVEL_KINDS}
+        rows.append(CompareLevel(r["ε"], int(r["level"]), number(r["abs(k) w"], 0.0), int(r["p"]),
+                                 int(r["V pairs"]), r["M2L"], seconds))
+    return rows
+
+
+FMM3D_LEVEL_FIELDS = ("ilev", "zkre", "zkim", "nterms", "mode", "nlams", "nwaves", "nboxes", "setup",
+                      "list4", "m2e", "gather", "pw_ts", "list3_ts", "ps", "ps_list3", "hf_list4")
+
+
+def _keyvalues(line):
+    tokens = line.split()
+    return {t[:-1]: tokens[i + 1] for i, t in enumerate(tokens[:-1]) if t.endswith("=")}
+
+
+class Fmm3dTimed(NamedTuple):
+    """One eps token of a timed build's driver log: its last call (Helmholtz CH9.1c1)."""
+
+    steps: List[float]  # `timeinfo` 1–6: P2M, M2M, M2L with lists 3 and 4, L2L, L2P, P2P (hfmm3d.f)
+    levels: List[Dict[str, float]]  # the `hfmm3d-level:` lines, FMM3D_LEVEL_FIELDS
+    seconds: float  # the driver's seconds per call (`helmholtz: token=… seconds=`)
+
+
+def fmm3d_timed(path) -> Dict[str, Fmm3dTimed]:
+    """{eps token: its last call} of a timed build's driver log (CH6.2d's `hfmm3d-steps:` line, then
+    its `hfmm3d-level:` lines, per call; the driver's checks before `helmholtz: problem` skipped; the
+    `helmholtz: token=` line ends a launch). A launch that printed no such line is left out."""
+    result, calls, on = {}, [], False
+    for line in Path(path).read_text(encoding="utf-8", errors="replace").splitlines():
+        line = line.strip()
+        if line.startswith("helmholtz: problem"):
+            on, calls = True, []
+        elif line.startswith("# "):
+            on, calls = False, []
+        elif not on:
+            continue
+        elif line.startswith("hfmm3d-steps:"):
+            kv = _keyvalues(line)
+            calls.append(([float(kv[f"t{i}"]) for i in range(1, 7)], []))
+        elif line.startswith("hfmm3d-level:") and calls:
+            kv = _keyvalues(line)
+            calls[-1][1].append({k: float(kv[k]) for k in FMM3D_LEVEL_FIELDS})
+        elif line.startswith("helmholtz: token=") and calls:
+            # `token=1e-3 threads=40 repeat=1 seconds=  9.05E-01`: joined and spaced values.
+            m = re.match(r"helmholtz: token=(\S+) .*seconds=\s*(\S+)", line)
+            steps, levels = calls[-1]
+            result[m.group(1)] = Fmm3dTimed(steps, levels, float(m.group(2)))
+            on, calls = False, []
+    return result
+
+
+def fmm3d_level_m2l(level) -> tuple:
+    """FMM3D's M2L on one of its levels (CH6.2d's reading): (M2L, list 3, list 4, setup) seconds; on a
+    plane-wave level (mode 1) the multipoles to waves plus the parents' loop times its plane-wave share
+    of the thread-seconds, the rest of that loop list 3; on a point-and-shoot level (mode 2) its loops."""
+    if level["mode"] == 1:
+        busy = level["pw_ts"] + level["list3_ts"]
+        share = level["pw_ts"] / busy if busy > 0 else 1.0
+        return (level["m2e"] + level["gather"] * share, level["gather"] * (1 - share), level["list4"],
+                level["setup"])
+    if level["mode"] == 2:
+        return level["ps"], level["ps_list3"], level["hf_list4"], level["setup"]
+    return 0.0, 0.0, 0.0, level["setup"]
+
+
 def machine_class(path):
     """`neon` where the output's "Machine:" line names aarch64, else `x86` (also without the line)."""
     for line in Path(path).read_text(encoding="utf-8").splitlines():
@@ -521,6 +614,51 @@ def selftest():
     assert compare_sources("helmholtz-w1-kd10-both-normal-n16.md") == ("both", "normal")
     assert compare_sources("helmholtz-w1-kd500.md") == ("charges", None)
     assert compare_sources("runs.md") is None
+
+    # compare's "Levels" (Helmholtz CH9.1c1) and a timed build's log (CH6.2d's lines, trimmed).
+    with tempfile.TemporaryDirectory() as d:
+        out = Path(d) / "c.md"
+        out.write_text(
+            "# Helmholtz FMM beside FMM3D\n\n| Workload | N | kD | ε | code |\n| --- | --- | --- | --- | --- |\n"
+            "| W1 | 10 | 100 | 1e-3 | ours (neon) |\n\n## Levels\n\nOurs per level.\n\n"
+            "| ε | level | abs(k) w | p | V pairs | M2L | P2M | M2M | M2L s | L2L | L2P | P2P | P2L | M2P |\n"
+            "| --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |\n"
+            "| 1e-3 | 2 | 25.00 | 28 | 2504 | diagonal 34/34 | 0.0000 | 0.0016 | 0.0060 | 0.0002 | 0.0000 | 0.0000 "
+            "| 0.0000 | 0.0000 |\n"
+            "| 1e-3 | 4 | 6.25 | 11 | 50562 | waves | 0.0023 | 0.0002 | 0.0150 | 0.0017 | 0.0043 | 0.0627 "
+            "| 0.0012 | 0.0000 |\n", encoding="utf-8")
+        levels = compare_levels(out)
+        assert [(r.level, r.kw, r.p, r.v_pairs, r.m2l) for r in levels] == [
+            (2, 25.0, 28, 2504, "diagonal 34/34"), (4, 6.25, 11, 50562, "waves")]
+        assert levels[1].seconds == {"P2M": 0.0023, "M2M": 0.0002, "M2L": 0.015, "L2L": 0.0017,
+                                     "L2P": 0.0043, "P2P": 0.0627, "P2L": 0.0012, "M2P": 0.0}
+        before = Path(d) / "before.md"
+        before.write_text("# An output before CH9.1c1\n\n| ε | build |\n| --- | ---: |\n| 1e-3 | 0.1 |\n",
+                          encoding="utf-8")
+        assert compare_levels(before) == []
+        log = Path(d) / "timed.log"
+        level = (" hfmm3d-level: ilev= {} zkre= {} zkim= 0.0 nterms= 35 mode= {} nlams= 41 nwaves= 3934 "
+                 "nboxes= 64 setup= 0.17 list4= 0.5E-3 m2e= 0.006 gather= 0.02 pw_ts= 0.6 list3_ts= 0.2 "
+                 "ps= 0.0 ps_list3= 0.0 hf_list4= 0.0\n")
+        steps = " hfmm3d-steps: pwlevel= -2 t1= {} t2= 0.1 t3= 0.5 t4= 0.2 t5= 0.01 t6= 0.06\n"
+        log.write_text(
+            "# 2026-12-13 10:05:21 node job 1\n# env … token=1e-3\n"
+            + steps.format("9.0") + level.format(0, 1.0, 0)
+            + "helmholtz: problem n=79578 sampled=1000 targets=0 seed=1 zk= 1.0E+02 0.0E+00\n"
+            + steps.format("0.001") + level.format(0, 99.99, 0) + level.format(2, 24.99, 1)
+            + steps.format("0.002") + level.format(0, 99.99, 0) + level.format(2, 24.99, 1)
+            + "helmholtz: token=1e-3 threads=40 repeat=2 seconds=  9.05E-01 out=x-1e-3.out\n"
+            + "maxrss: token=1e-3 kb=3432140\n# 2026-12-13 10:05:22 node job 1\n"
+            + "helmholtz: problem n=79578 sampled=1000 targets=0 seed=1 zk= 1.0E+02 0.0E+00\n"
+            + steps.format("0.003") + "FAILED: exit 137\n", encoding="utf-8")
+        timed = fmm3d_timed(log)
+        assert list(timed) == ["1e-3"], timed  # the second launch printed no token line
+        assert timed["1e-3"].steps == [0.002, 0.1, 0.5, 0.2, 0.01, 0.06] and timed["1e-3"].seconds == 0.905
+        assert [lv["ilev"] for lv in timed["1e-3"].levels] == [0, 2]
+        m2l, list3, list4, setup = fmm3d_level_m2l(timed["1e-3"].levels[1])
+        assert abs(m2l - (0.006 + 0.02 * 0.75)) < 1e-12 and abs(list3 - 0.005) < 1e-12
+        assert list4 == 0.5e-3 and setup == 0.17
+        assert fmm3d_level_m2l(timed["1e-3"].levels[0]) == (0.0, 0.0, 0.0, 0.17)
 
     # The plateau and the term by hand (tests/helmholtz/degree.rs' `a_yukawa_term_by_hand`).
     assert plateau(1e-6) == 15 and plateau(1e-3) == 7 and plateau(1e-8) == 24

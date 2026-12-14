@@ -17,12 +17,12 @@ CH8.2 (H8's timing campaign: strong efficiency 1→4 0.56–0.68, limited by the
 per node) and CH8.6 (CH8.6a: each `Global` box's local formed on one sharer, a plan rule; CH8.6b: the Helmholtz default
 since 2026-12-14, the evaluation 9–20 % faster at 4 × 40, strong efficiency 1→4 0.63–0.74, bit for bit) done; next one
 gate run for HR, H0 and H8, then CH9.1b. locust lane (item 22):
-CH7.5f, CH0.5, CH7.2a, CH7.2b1 and CH7.2b2 done; next CH7.2c, CH7.3, CH7.1, CH7.4, CH7.5d, CH7.5e, CH7.6, H7.G. Mac lane (item 23): CH9.0a, CH0.8b,
-CH9.0b and CH9.1a (CH9.1a1) done; next CH9.1c, H9.G. No timed run on the M6. CHR.3 and CH8.1c closed unrun (into CH4.6b and CH8.2); D10 signed
+CH7.5f, CH0.5 and CH7.2 (CH7.2a–c, Helmholtz P2P on the device by default) done; next CH7.3, CH7.1, CH7.4, CH7.5d, CH7.5e, CH7.6, H7.G. Mac lane (item 23): CH9.0a, CH0.8b,
+CH9.0b, CH9.1a (CH9.1a1) and CH9.1c1 done; next CH9.1c2, H9.G. No timed run on the M6. CHR.3 and CH8.1c closed unrun (into CH4.6b and CH8.2); D10 signed
 off (the transform as a GEMM); the Helmholtz device path f64 only at H7's close (D3; CH7.7 off the list). CHA.7d4 and
 CHA.7d5 off the list.
 Eight H4 tasks stay open off the list, and so do CH4.9c, CH8.3, CH8.4, CH6.1i, CH2.3e, CH2.3g, CH2.3h, CH2.1d3d and CH2.1d3c3. The project was renamed tetraleaf on 2026-11-21. Of H0, CH0.4, CH0.5, CH0.6 and CH0.9
-are done, of H7, CH7.5a–c and CH7.5f, and of H8, CH8.0 (CH8.0a–d), CH8.1a, CH8.1b, CH8.1d, CH8.2 and CH8.6, and of H9, CH9.0a, CH9.0b and CH9.1a. The history of this line until H6.G is in
+are done, of H7, CH7.2, CH7.5a–c and CH7.5f, and of H8, CH8.0 (CH8.0a–d), CH8.1a, CH8.1b, CH8.1d, CH8.2 and CH8.6, and of H9, CH9.0a, CH9.0b and CH9.1a. The history of this line until H6.G is in
 `progress.md` and in this file's history (`git show 4b5b37f:docs/helmholtz/roadmap.md`); until H1.G
 in `git show 8475009:docs/helmholtz/roadmap.md`; until the H4 gate in `git show
 4d28d41:docs/helmholtz/roadmap.md`; until its second run in `git show 03bc2bd:docs/helmholtz/roadmap.md`;
@@ -1075,7 +1075,9 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
 
 - [ ] **CH7.1 Rotation and translation kernels on complex planes.** Real coaxial steps of
   M2M and L2L, the complex (S|R) step of the M2L, the stacked GEMM where Dense applies.
-  *Done when:* device output within the host's error. Also (review 2026-11-12, M9): in
+  *Done when:* device output within the host's error. Also (CH7.2c, 2026-12-14): the kernels' compile time on the first
+  device run stated per backend and degree (CH7.2's note: a compile per degree, Helmholtz a degree per level; P2P's
+  variants have no degree, CH7.2c's record). Also (review 2026-11-12, M9): in
   f32 the stored low-frequency quantities carry 1/(2n + 1)!!, about 10⁻⁴¹ at n = 30, below
   f32's normal range, and the raised degrees are 28 and 32; the degrees f32 supports
   stated and refused beyond; CH2.3b's probe: the RCR tables in f32 (the f64 tables rounded, not
@@ -1089,7 +1091,7 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   `tetraleaf_kernels::plane_wave`, not per-layout pairs. Also (the H5 gate's triage, the user, 2026-12-07: "Accept all (Recommended)"; review 2026-12-06, M30 and
   risk 1): the f32 identity tests do not take the `Far` placement at 2E (up to 2.3 E in f64, CH5.1c1 §3); f32 on
   complex k under the complex-k term, whose ε_l reaches ε/250 at kD = 500 (corrected at the H5 gate's second run, the user, 2026-12-08: "Accept all (Recommended)"; review 2026-12-08, M34 and risk 1: under `DiagonalTolerance::Level` a damped level with ε_l < 10⁻⁴ takes no form in f32, so D3's f32 form on complex k is void beyond Im kD ≈ 1). Also (the plan to H9.G, 2026-12-12, decisions 7 and 11): f64 only, on CUDA and the CPU runtime, on CH7.2's skeleton; a Helmholtz device operator in f32 or on Metal is refused before the build, and the f32 items above (M9's degrees, the f32 RCR tables beyond that refusal, M30, M34) are CH7.7's; §3.15 "Precision and range" goes into CH9.0a's version bump, the one CONVENTIONS change of the plan; correctness against the host here, the kernels' times in CH7.6. *Needs:* CH3.1, D3, CH7.2. *Machines:* locust.
-- [ ] **CH7.2 Device P2P for Helmholtz and Yukawa.** *Done when:* an accuracy contract as the
+- [x] **CH7.2 Device P2P for Helmholtz and Yukawa.** Done with CH7.2a–c (2026-12-14). *Done when:* an accuracy contract as the
   host's; cost per pair against the host and Laplace's device P2P. Also (review 2026-11-19,
   A7; corrected at the H4 gate for c_leaf 4, review 2026-11-24, M17): in f32 the phase bound at
   the default c_leaf = 4 with V pairs as near pairs (Re(k) r ≤ 176, about 1.3·10⁻⁴ per term,
@@ -1129,17 +1131,16 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
 - [x] **CH7.2b2 The device P2P kernels for dipoles.** Record `docs/helmholtz/tasks/CH7.2b2.md`. `helmholtz_p2p` with
   `source_kind` (a dipole kernel of its own, charges then moments per entry): pair terms at most 0.25 of the plan's
   contract ((32 + 12 |k̂| r) / (176 + 12 |k̂| r) u_T) on the CPU runtime and CUDA, sums within 5.3·10⁻¹⁵ (the terms' bounds).
-- [ ] **CH7.2c Helmholtz P2P on the device.** P2P on the device by default in CH7.2a's operator, dipole sources
-  included (the host P2P by `host_fallback`); the near views, leaf coordinates and k̂ per level uploaded at build.
-  *Done when:* the device FMM against the host FMM of the same settings within relative L2 10⁻¹² (φ and ∇φ) and
-  its errors against the direct sum within 0.1 % of the host's (docs/phase4/README.md's measures), on real k,
-  complex k and Yukawa, charges and dipoles, at 1 and 2 ranks, on the CPU runtime (CI) and CUDA; the kernels' compile time on the first
-  device run stated per backend. *Needs:* CH7.2a, CH7.2b. *Machines:* locust.
+- [x] **CH7.2c Helmholtz P2P on the device.** Record `docs/helmholtz/tasks/CH7.2c.md`. P2P on the device by default
+  (`HelmholtzFmmBuilder::host_fallback` the host's), charges and dipoles: against the host FMM within 5.7·10⁻¹⁶ relative
+  L2, errors against the direct sum within 2·10⁻¹⁰ of the host's, P ranks the one-rank device FMM's bits, on the CPU
+  runtime (M6, Grace) and CUDA; first-run P2P compile at most 0.084 s (CPU runtime) and 0.144 s (CUDA) per FMM.
 - [ ] **CH7.3 Device leaf operators.** P2M, L2P, M2P, P2L with radial recursions. *Done
   when:* against the host operators within error; f64, on CH7.2's skeleton (the plan to H9.G, 2026-12-12). Also (CH7.2a's plan, 2026-12-13): the skeleton keeps the multipoles and locals in the evaluator's host stores; P2M and P2L on the device are the first kinds that write them there, so this task mirrors the exchanges of several ranks (Laplace's Phase 5 T8) or refuses a device on several ranks, decided at its plan. Also (CH8.6a, 2026-12-13): under `PlanRules::global_locals` the evaluator copies the assigned `Global` locals between ranks in the host stores, with the events `SendGlobalLocals` and `ReceivedGlobalLocals` (`tests/shadow/` mirrors them); a device that keeps the locals mirrors them too: CH8.6b made the rule the Helmholtz default (2026-12-14). *Needs:* CH3.1, CH7.2. *Machines:* locust.
 - [ ] **CH7.4 Diagonal M2L and the transforms on the device.** cubek-fft where D10 adopted it,
   else the transform as a GEMM. *Done when:* as CH4.2 on the device; device locals against
-  the host's within error. D10 (signed off 2026-12-12): the transform as a GEMM. Also (CH0.5, report §3, §6):
+  the host's within error. D10 (signed off 2026-12-12): the transform as a GEMM. Also (CH7.2c, 2026-12-14): the
+  kernels' compile time on the first device run stated per backend and degree, as CH7.1's. Also (CH0.5, report §3, §6):
   in f64 cubek-matmul refuses CMMA and its unit strategies run 1.7–13× a plain shared-memory tiled kernel on the
   H100, so the transform's GEMM wants a hand-written kernel; the spike's (`spikes/fft-device`, `gemm_tiled_kernel`)
   ran 11 TFLOP/s at p = 249. *Needs:* CH4.2b, CH7.1, D10 (not CH0.5: the plan to H9.G, decision 6). *Machines:* locust.
@@ -1519,7 +1520,19 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
 - [ ] **CH9.1c The report.** *Done when:* CH9.1's *Done when* on the two machines, from CH9.1b's and CH7.6's tables:
   every case where FMM3D is more than 1.1× faster at matched accuracy traced to its stage and level, with its cause or a
   follow-up task; the rows not run listed, each with a follow-up; the open tasks off the list ranked by the cases they
-  would move. *Needs:* CH9.1b, CH7.6, CH9.0b, H7.G, H8.G.
+  would move. *Needs:* CH9.1b, CH7.6, CH9.0b, H7.G, H8.G. Split on 2026-12-14 into CH9.1c1 and CH9.1c2 (the Mac lane,
+  to have the tools ready before the campaign lands; the user: "yes, start option 1"; record `docs/helmholtz/tasks/CH9.1c1.md`).
+- [x] **CH9.1c1 The report's tools.** Record `docs/helmholtz/tasks/CH9.1c1.md`. *Done when:* `helmholtz_fmm3d compare` prints our seconds per level and kind
+  (table "Levels"); `tools/helmholtz/ch9-1c-tables.py` makes the comparison at both matches (ours build + one evaluation
+  over FMM3D's faster build's call, the evaluations after which ours is ahead, the memory), flags every case above 1.1×
+  under either match (the rule in the record, fixed before the runs), lists the flagged cases for `ch9-1-runs.sh`'s new
+  stage `trace` (FMM3D's timed builds and ours, one launch each) and makes the trace by stage and level, the accuracy
+  table and the rows not run with their follow-ups, each with a selftest case; an M6 smoke run through every stage and
+  table (correctness only). *Needs:* CH9.1a1. *Machines:* none timed.
+- [ ] **CH9.1c2 The report from the campaign.** CH9.1c's *Done when* on CH9.1c1's tools: the `trace` stage on each
+  machine's flagged cases, each traced case's cause or follow-up task, the rows not run each with its follow-up, the
+  off-list tasks ranked by the cases they would move. *Needs:* CH9.1c1, CH9.1b, CH7.6, CH9.0b, H7.G, H8.G.
+  *Machines:* Kathleen, locust (the trace only).
 - [ ] **CH9.1d The matrix beyond the two-hour budget.** Added at CH9.1a1 (the user on #344, 2026-12-13, given in the Kathleen lane and relayed by it: Q1 "Yes", Q2 "Yes", Q3 "the two-hour budget (Kathleen lane's proposal)"), off the priority list and not
   in H9.G's *Needs*. *Done when:* the rows of `tools/helmholtz/ch9-1-matrix.txt` the two-hour campaign leaves out run
   or each closed with a reason, among them the gates' findings that asked CH9.1 for them: the H4 gate's B11 (both FMM3D

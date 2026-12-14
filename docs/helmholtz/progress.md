@@ -8303,6 +8303,60 @@ request, using this template:
   Laplace's kernel tests unchanged and passing).
 - Follow-ups: CH7.2c next (P2P on the device in CH7.2a's operator, dipoles included).
 
+## 2026-12-14: CH9.1c1 The report's tools
+- Done: CH9.1c split into CH9.1c1 (the tools) and CH9.1c2 (the report from CH9.1b's and CH7.6's tables), the Mac lane
+  preparing CH9.1c while the campaign waits (the user: "yes, start option 1"). `helmholtz_fmm3d compare` prints a
+  table "Levels" (ours per level and kind, the slowest rank's; what `Row` measured anyway).
+  `tools/helmholtz/ch9-1c-tables.py`: `compare` (ours build + one evaluation over FMM3D's faster build's call at the
+  closest and the fastest-within-5 % match, the evaluation over the call less the tree, n*, the memory), `flagged` (above
+  1.1× under either match: the trace list), `trace` (FMM3D's six step timers and its levels matched by |k| w beside ours
+  by kind and level, the largest excess named), `accuracy`, `notrun`. `ch9-1-runs.sh` stage `trace`; `common.py`
+  `compare_levels`, `fmm3d_timed`, `fmm3d_level_m2l`. Record `docs/helmholtz/tasks/CH9.1c1.md`.
+- Tests: `ch9-1c-tables.py selftest` and `common.py selftest` (synthetic outputs and a trimmed timed log).
+- Checks (the M6): fmt; Clippy of `tetraleaf-validate` all targets, with and without `rustfft`; its docs `-D warnings`;
+  `shellcheck`; both selftests; `main`'s and this `compare` at 2 ranks: the same degrees, errors and checksums; the M6
+  smoke through `tier`, `trace` and every table (correctness only). No library crate changed: no MPI script, no
+  workspace tests.
+- Decisions: the comparison's reading and the flag rule fixed in the record before the campaign (SKILL step 3, rule 8):
+  CH4.5's ours and FMM3D readings, both matches, the faster build within a factor 10.
+- Deviations: the "Levels" sums 0.998–1.049 of the evaluation, not within +1 % (each kind the slowest rank's); the
+  self-review's amendments to the reading before any run (the factor 10 from the closest build's closest match, "no
+  call" where none is timed; n* strict; levels by |k| w for Yukawa; the trace at the flagged split; `notrun` per row).
+- Self-review by a subagent: no blocking finding; the six should-fixes and the nits taken (record).
+- The M6's cores (the user: three core types): `ch9-1-runs.sh` read level 0 alone (the 2 Super cores); it now sums
+  every level but Efficiency (6, as `bench::performance_cores`).
+- Laplace: unchanged (an example's output and tools only).
+- Follow-ups: CH9.1c2 after CH9.1b and CH7.6 (the trace stage on each machine's flagged cases, the causes, the
+  off-list ranking). If this merges before the campaign, its runs carry the "Levels" table.
+
+## 2026-12-14: CH7.2c Helmholtz P2P on the device
+- Done: `tetraleaf-exec`: the Helmholtz device operator runs P2P with `tetraleaf_kernels::helmholtz_p2p` by default
+  (one launch per level with targets and near entries; the plan's near views, leaf coordinates and point offsets
+  uploaded at attach, k̂ per level from the tables; Yukawa's real path at κ̂ = Im k̂ or the complex path; charges,
+  dipoles or both; a one-unit cube on the CPU runtime, Laplace's default layout on CUDA, checked at attach);
+  `HelmholtzFmmBuilder::host_fallback` (every kind on the host: the host FMM's bits). No Laplace file changed. Record
+  `docs/helmholtz/tasks/CH7.2c.md`. CH7.2 done (CH7.2a–c).
+- Tests: `tests/helmholtz_device.rs`: CH7.2a's bit-for-bit checks under `host_fallback`; `check_device_p2p` (real k,
+  complex k, Yukawa real and complex charges, 1 and 3 vectors, the cube at ε = 10⁻⁶ and the defaults at kD = 100 in
+  release) and `check_device_dipoles` (dipoles alone and with charges, real and complex moments, each kind of k): the
+  device FMM against the host's within 10⁻¹² relative L2 (φ, ∇φ, every target), errors against the direct sum within
+  0.1 % of the host's (every target, per vector), two evaluations bit for bit, P ranks bit for bit the one-rank device
+  FMM; the placement and transfers with P2P on the device.
+- Checks: the M6: fmt; Clippy of `tetraleaf-exec` without features and `cpu,metal`; `check --features cuda`; docs
+  `-D warnings` with and without `cpu`; `helmholtz_device` (`cpu`, release) at 1, 2 and 4 ranks. locust: the `cuda`-
+  and `cpu`-only executables at one rank (the compile logs), `cpu,cuda` at 1, 2 and 4 ranks, Clippy `cpu,cuda` and of
+  the workspace, `cargo test --workspace` at opt-level 1 (1714 passed) and doctests; locust's `/data` then full (the
+  user: "Delete those 4 target/", the merged lane trees' build output), and on the final tree `cpu,cuda` at 1 and 2
+  ranks, docs and the MPI list at 2 and 4 (36 of 36). CI green (`helmholtz_device` 16.2 s). Self-review by a subagent: nothing blocking; the layout check per source kind, the zero
+  errors, two docs taken; the plan's locust text corrected to the runs as executed (release, one backend per log).
+- Findings: device − host at most 5.6·10⁻¹⁶ (φ) and 4.2·10⁻¹⁶ (∇φ) on the CPU runtime, 5.7·10⁻¹⁶ and 4.2·10⁻¹⁶ on
+  CUDA; the error ratios within 2·10⁻¹⁰ (the worst at kD = 100, ε = 10⁻⁶). First-run compile per P2P variant 0.038–0.084 s
+  (CPU runtime, Grace) and 0.065–0.144 s (CUDA); one variant per FMM (no degree dependence).
+- Decisions: none asked (the plan's reading stated before the runs and met).
+- Laplace: not touched (the Helmholtz device module, the Helmholtz builder, its test executable and docs).
+- Follow-ups: CH7.1 and CH7.4 state their kernels' compile time per degree on the first device run (Also on their
+  lines); CH7.3 next (locust lane); the cost per pair in CH7.6.
+
 ## 2026-12-14: CH8.6b The Helmholtz FMM on the assigned locals
 - Done: `GlobalAssignment::{Shared, Assigned}`, `HelmholtzFmmBuilder::global_assignment` (agreed in step 2;
   `HelmholtzFmmError::GlobalAssignment`), `HelmholtzFmm::{global_assignment, global_locals}`; the rule on the plan the

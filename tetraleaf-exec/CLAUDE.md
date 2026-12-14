@@ -33,7 +33,7 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
   private `operator_plane_wave.rs`, `operator_rcr.rs`, `operator_diagonal.rs`, `operator_phi.rs`,
   `operator_yukawa.rs`, `batched.rs`), `node_tables` (private: the tables per node, CH8.0b),
   `node_signatures` (private: the diagonal form's source signatures per node, CH8.0c2a), `device` (feature `gpu`: the
-  Helmholtz device operator, CH7.2a), `fmm` (with the private `near.rs`,
+  Helmholtz device operator, CH7.2a; P2P on the device, CH7.2c), `fmm` (with the private `near.rs`,
   the V rule's counting, CHA.7a1; and `fmm/build.rs`, the steps
   of `HelmholtzFmmBuilder::build`, CHA.7a2), `pruning`.
 
@@ -303,7 +303,8 @@ module docs `helmholtz::operator` unless named):
   operators in P2M, P2L and P2P after the charges'): `helmholtz::fmm`, `densities`, `operator`, "Dipoles";
   `tests/helmholtz/densities.rs`' `dipole_*`, `helmholtz_common/dipoles.rs` (run by `helmholtz_fmm.rs`).
 - The device path's skeleton (CH7.2a; `HelmholtzFmmBuilder::backend`, `helmholtz::device`, `HelmholtzFmm::device_counters`,
-  `placement`): `helmholtz::device`; `tests/helmholtz_device.rs` (its own MPI executable).
+  `placement`): `helmholtz::device`; `tests/helmholtz_device.rs` (its own MPI executable). P2P on the device (CH7.2c;
+  `HelmholtzFmmBuilder::host_fallback`): `check_device_p2p`, `check_device_dipoles`.
 - f64 range (CH2.3b): `tests/helmholtz/range.rs`, `check_errors`. The diagonal form under strong damping
   (CH5.5; the bound and transfer series in `tetraleaf_ref::helmholtz::diagonal`): `the_rule_at_strong_damping`,
   `check_diagonal_range` (`helmholtz_m2l`).
@@ -426,13 +427,20 @@ and runs unchanged. Requirements 3–9 of docs/phase4/README.md; design docs/des
   in step 2 (`BackendDiffers`); the f32 contracts are
   CH7.7's.
 - A kind runs on the device only where its kernel exists; every other kind is the wrapped `HelmholtzOperator`'s on
-  the same data, so with every kind on the host the output is the host FMM's bit for bit (`tests/helmholtz_device.rs`
-  at 1, 2 and 4 ranks, one and three vectors, real and complex k, Yukawa).
+  the same data, so with every kind on the host (`host_fallback`) the output is the host FMM's bit for bit
+  (`tests/helmholtz_device.rs` at 1, 2 and 4 ranks, one and three vectors, real and complex k, Yukawa).
+- P2P runs on the device by default (CH7.2c): one `helmholtz_p2p` launch per level with targets and near entries, the
+  plan's near views, leaf coordinates and point offsets uploaded at attach, k̂ per level from the tables; a cube of
+  one unit on the CPU runtime (correctness only; no CPU layout, and a multi-unit cube spins), Laplace's default
+  layout on CUDA. Its checks: against the host FMM of the same settings within 10⁻¹² relative L2 (φ, ∇φ, every
+  target), errors against the direct sum within 0.1 % of the host's (every target, per vector), P ranks bit for bit
+  the one-rank device FMM, charges and dipoles.
 - The multipoles and locals stay in the evaluator's host stores until a kind that writes or reads them runs on the
   device (CH7.3 decides the exchanges then); the leaf stores and the target output are on the device. A
   host-fallback call of L2P, M2P or P2P moves its leaves' region of the target output through the mirror.
-- Never return early from a level call before it reaches the host operator: a diagonal level with source
-  signatures per node is a collective over the node inside `m2l`.
+- Never return early from a host-placed level call before it reaches the host operator: a diagonal level with
+  source signatures per node is a collective over the node inside `m2l`. A kind on the device replaces its host
+  call (P2P, which holds no collective); M2L keeps every call on every rank when it moves (CH7.1, CH7.4).
 - Device errors agreed after the output's download (`inject_device_error` the hook), as Laplace's.
 
 ## CUDA
