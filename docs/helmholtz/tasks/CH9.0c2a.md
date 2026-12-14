@@ -146,7 +146,55 @@ tolerance.
 
 ## Pending runs
 
-(filled in step 6)
+None.
+
+## Done (2026-12-14)
+
+Report `tetraleaf-validate/results/helmholtz-ch9-0c2a.md`. Every acceptance item is met.
+
+- **The operator** runs the dipoles' P2P on the kernels under every `P2pChoice` but `Reference`:
+  - the complex path is one `evaluate_helmholtz_dipoles` call per leaf pair into the vector's two planes, the chunk's
+    moments as they are for s = t, else times r̂(s|t) in scratch;
+  - Yukawa is `evaluate_yukawa_dipoles` per column;
+  - `Reference` keeps the reference per target.
+- **Tests** (`check_dipole_kernels`, the MPI list at 1, 2 and 4 ranks on the M6):
+  - every ISA (scalar, NEON) against `Reference` within 10⁻¹³ relative L2: measured at most 5.8·10⁻¹⁶ (φ) and
+    3.9·10⁻¹⁶ (∇φ);
+  - `Isa::Scalar` with the reference's leaves equals `Reference` bit for bit, and `Auto` equals NEON's bits;
+  - `check_dipoles`' 2 threads and one-rank bit identities now run the kernels.
+- **The matrix**: 489 rows, none outside 1.01× + 10⁻¹⁵ (NEON 210, AVX-512 255, AVX2 24). Ratios are 0.989–1.0084
+  where the errors exceed 10⁻¹⁴; the floor decided 15 rows at kD 10, with errors of about 2·10⁻¹⁵.
+- **Times.**
+  - FMM P2P: 10.2–10.8× faster on Kathleen and 2.7–3.1× on locust; the evaluation 3.5–3.9× and 1.9–2.1×.
+  - Per pair against the reference: AVX-512 6.2–20.8×, AVX2 2.3–10.5×, NEON 1.1–4.8×.
+  - A dipole costs 1.1–1.6× a charge (CH9.0c2b's input).
+
+### Checks run
+
+| command | where | result |
+| --- | --- | --- |
+| `cargo fmt --all -- --check` | M6 | passed |
+| `cargo clippy -p tetraleaf-exec --all-targets`, `-p tetraleaf-validate --all-targets`, `--workspace --all-targets`, all `-D warnings` | M6 | passed |
+| `cargo doc --no-deps -p tetraleaf-exec` | M6 | passed |
+| `run-mpi-tests.sh run <list> 1 2` and `4` (opt-level 1: every MPI executable, the four Helmholtz FMM ones, `helmholtz_node`, `helmholtz_device`, `mpi_exec`, `invariance`) | M6 | passed |
+| `cargo test -p tetraleaf-exec --lib --test helmholtz --test operator`, `cargo test -p tetraleaf-validate` (opt-level 1) | M6 | passed |
+| `cargo test -p tetraleaf-validate --example helmholtz_dipole_p2p` (the example's check) | M6 | passed |
+| `shellcheck`, `ch9-0c2a-tables.py selftest`, the runs script's dry run | M6 | passed |
+| the accuracy matrix | M6, Kathleen 692455 | passed (above) |
+| the timed runs | Kathleen 692456, locust | done (report §3, §4) |
+
+`helmholtz_fmm` took 23.8, 22.6 and 20.4 s at 1, 2 and 4 ranks (opt-level 1, M6, loaded); before this task it took 9 s at
+one rank at CHA.8a, which ran fewer checks. `check_dipole_kernels` builds 2 + 2 ISAs' FMMs per scenario and source type
+on small trees. The device path's host fallback (`helmholtz_device`) passed at 1, 2 and 4 ranks; its CPU-runtime run is
+CI's.
+
+### Deviations
+
+- **The reference of the runs** is `main`'s binary, not `--p2p reference`: amended before any run (above).
+- **The floor** decided 15 rows (W1 at kD 10 and 10 + i, real moments), as the plan allowed. Their errors are about
+  2·10⁻¹⁵ and are printed to three digits.
+- **The FMM's evaluation on Kathleen** is the last of three, as planned. The report gives the P2P's share
+  (80–84 % of the reference's evaluation, 28–31 % of the kernels').
 
 ## Open questions
 
