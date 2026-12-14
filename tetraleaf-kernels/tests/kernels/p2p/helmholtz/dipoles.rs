@@ -19,7 +19,11 @@
 //! - **bits**: the order (charges and dipoles in one launch against, entry by entry, the charge
 //!   launch and then the dipole launch), the entries of each row over two launches, repeated
 //!   launches, the layouts against each other, Yukawa's column v against the one-column launch, a
-//!   coincident pair, an empty call.
+//!   coincident pair, an empty call. On the CPU runtime on AArch64, where LLVM may split an
+//!   explicit `fma` (`fma_may_split`; the crate's rule since Helmholtz CH7.5f), launches of
+//!   different shapes are held to each other within `SPLIT_ULPS` u_T of the largest value
+//!   (`assert_same_or_split`); a repeated launch stays bit for bit there, and every identity holds
+//!   bit for bit on x86 and the GPUs.
 
 use tetraleaf_kernels::helmholtz_p2p::{HelmholtzP2pInputs, HelmholtzP2pKind, helmholtz_p2p};
 use tetraleaf_kernels::p2p::P2pLayout;
@@ -34,7 +38,7 @@ use super::{
     cube_columns, device_values, download, gpu_layouts, helmholtz_rows, kinds_at, launch,
     magnitudes, reference, run, uniform, upload, wavenumber,
 };
-use crate::common::{Rng, tests_on};
+use crate::common::{Rng, assert_same_or_split, fma_may_split, tests_on};
 
 /// The complex path's kinds at `k` with dipoles: real and complex moments, one vector.
 fn complex_kinds(k: [f64; 2]) -> [HelmholtzP2pKind; 2] {
@@ -414,6 +418,7 @@ fn bit_kinds() -> Vec<HelmholtzP2pKind> {
 /// kernel) of the entry and then the dipole launch of it, from random initial outputs.
 fn order(device: &mut Device) {
     let layouts = gpu_layouts(device);
+    let split = fma_may_split(device.backend());
     for (case, kind) in bit_kinds().into_iter().enumerate() {
         let mut rng = Rng::new(0x4e1_0103 ^ case as u64);
         let tile = layouts[0].tile(device.info(), Precision::F64);
@@ -446,7 +451,8 @@ fn order(device: &mut Device) {
                         out = download(device, &on);
                     }
                 }
-                assert_same_bits(
+                assert_same_or_split(
+                    split,
                     &format!(
                         "{layout}, {kind:?}, gradients {gradients}: charges and dipoles against the charges and then \
                          the moments of each entry"
@@ -456,7 +462,14 @@ fn order(device: &mut Device) {
                 );
             }
         }
-        println!("  {kind:?}: charges then moments per entry, bit for bit, every layout");
+        println!(
+            "  {kind:?}: charges then moments per entry, every layout, {}",
+            if split {
+                "bit for bit or within SPLIT_ULPS (fma may split)"
+            } else {
+                "bit for bit"
+            }
+        );
     }
 }
 
@@ -465,6 +478,7 @@ fn order(device: &mut Device) {
 /// two-column launch against the one-column launch on column v.
 fn invariance_and_layouts(device: &mut Device) {
     let layouts = gpu_layouts(device);
+    let split = fma_may_split(device.backend());
     for (case, kind) in bit_kinds().into_iter().enumerate() {
         for source_kind in [SourceKind::Dipoles, SourceKind::ChargesAndDipoles] {
             let mut rng =
@@ -496,18 +510,22 @@ fn invariance_and_layouts(device: &mut Device) {
                     let between = download(device, &on);
                     let mut on = upload(device, &problem, &half(false), &between);
                     launch(device, &mut on, problem.first, kind, layout, gradients).unwrap();
-                    assert_same_bits(
+                    assert_same_or_split(
+                        split,
                         &format!("{what}: split rows"),
                         &download(device, &on),
                         &whole,
                     );
                     match &first {
                         None => first = Some(whole),
-                        Some(want) => assert_same_bits(
-                            &format!("{what} against {}", layouts[0]),
-                            &whole,
-                            want,
-                        ),
+                        Some(want) => {
+                            assert_same_or_split(
+                                split,
+                                &format!("{what} against {}", layouts[0]),
+                                &whole,
+                                want,
+                            );
+                        }
                     }
                 }
             }
@@ -531,25 +549,32 @@ fn invariance_and_layouts(device: &mut Device) {
                     };
                     let one = run(device, &single, layout, true, None);
                     for j in 0..problem.leaves.len() {
-                        let bits = |values: Vec<(C, [C; 3])>| -> Vec<u64> {
+                        let values = |values: Vec<(C, [C; 3])>| -> Vec<f64> {
                             values
                                 .iter()
                                 .flat_map(|(p, g)| {
                                     std::iter::once(p.re).chain(g.iter().map(|c| c.re))
                                 })
-                                .map(f64::to_bits)
                                 .collect()
                         };
-                        assert_eq!(
-                            bits(device_values(&problem, &all, j, (v, None), true)),
-                            bits(device_values(&single, &one, j, (0, None), true)),
-                            "{kind:?}, {source_kind}: column {v} of leaf {j}"
+                        assert_same_or_split(
+                            split,
+                            &format!("{kind:?}, {source_kind}: column {v} of leaf {j}"),
+                            &values(device_values(&problem, &all, j, (v, None), true)),
+                            &values(device_values(&single, &one, j, (0, None), true)),
                         );
                     }
                 }
             }
         }
-        println!("  {kind:?}: split, repeated, every layout (and every column) bit for bit");
+        println!(
+            "  {kind:?}: repeated bit for bit; split, every layout (and every column) {}",
+            if split {
+                "bit for bit or within SPLIT_ULPS (fma may split)"
+            } else {
+                "bit for bit"
+            }
+        );
     }
 }
 
