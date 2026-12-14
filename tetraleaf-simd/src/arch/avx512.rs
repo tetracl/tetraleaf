@@ -636,6 +636,10 @@ p2p_yukawa_entries!(p2p_yukawa_f64, p2p_yukawa_f64_gradient, f64);
 /// second (geometric means).
 pub(crate) const HELMHOLTZ_K: usize = 1;
 
+// The Helmholtz family's dipole P2P entry points (Helmholtz CH9.0c1; `arch::dipoles`), one
+// target vector per block, as the charges' (`HELMHOLTZ_K`).
+super::dipoles::helmholtz_dipole_entries!("avx512f", Avx512);
+
 /// Generates the Helmholtz P2P entry points of one precision, charge planes (`$qp`: 1 real,
 /// 2 complex) and damping (`$damped`: Im k > 0), potential only and with gradients
 /// (Helmholtz CH3.4b).

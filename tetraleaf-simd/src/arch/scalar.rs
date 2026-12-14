@@ -335,6 +335,169 @@ pub(crate) fn p2p_helmholtz<T: RealScalar>(
     }
 }
 
+/// The Helmholtz dipole term of `tetraleaf_ref::helmholtz::p2p::p2p_dipoles` for the pair
+/// (x, y) with r² ≠ 0, in its operations (Helmholtz CH9.0c1): w, r², r³ = r² r, e^{ikr},
+/// 1 − ikr and c = 3 (ikr − 1) − (ikr)².
+struct DipoleTerm<T> {
+    w: [T; 3],
+    r2: T,
+    r3: T,
+    e: Complex<T>,
+    one_minus: Complex<T>,
+    c: Complex<T>,
+}
+
+impl<T: RealScalar> DipoleTerm<T> {
+    /// The term at (x, y), or `None` where r² = 0.
+    #[inline]
+    fn new(re_k: T, im_k: T, x: [T; 3], y: [T; 3]) -> Option<Self> {
+        let (w, r2) = separation(x, y);
+        if r2 == T::zero() {
+            return None;
+        }
+        let r = r2.sqrt();
+        let damping = -(im_k * r);
+        let phase = re_k * r;
+        let decay = damping.exp();
+        let a = Complex::new(damping, phase);
+        let one = Complex::new(T::one(), T::zero());
+        Some(Self {
+            w,
+            r2,
+            r3: r2 * r,
+            e: Complex::new(decay * phase.cos(), decay * phase.sin()),
+            one_minus: Complex::new(T::one() - a.re, -a.im),
+            c: (a - one) * T::from_f64(3.0) - a * a,
+        })
+    }
+
+    /// s = (d₀ w₀ + d₁ w₁) + d₂ w₂.
+    #[inline]
+    fn s(&self, d: [Complex<T>; 3]) -> Complex<T> {
+        d[0] * self.w[0] + d[1] * self.w[1] + d[2] * self.w[2]
+    }
+
+    /// (s ((1 − ikr) e)) / r³.
+    #[inline]
+    fn potential(&self, d: [Complex<T>; 3]) -> Complex<T> {
+        self.s(d) * (self.one_minus * self.e) / self.r3
+    }
+
+    /// (((1 − ikr) dₖ + ((s c) / r²) wₖ) e) / r³.
+    #[inline]
+    fn gradient(&self, d: [Complex<T>; 3]) -> [Complex<T>; 3] {
+        let q = self.s(d) * self.c / self.r2;
+        core::array::from_fn(|i| (self.one_minus * d[i] + q * self.w[i]) * self.e / self.r3)
+    }
+}
+
+/// Helmholtz dipole P2P with the scalar path (`P2pKernel::evaluate_helmholtz_dipoles`;
+/// Helmholtz CH9.0c1), with lengths and k already checked by the caller: the term and the
+/// order of `tetraleaf_ref::helmholtz::p2p::p2p_dipoles` in [`Complex`] arithmetic, a real
+/// moment as the complex one with Im d = 0, so on pairs with r² ≠ 0 the result is the
+/// reference's bit for bit. A pair with r² = 0 is skipped. `moments` holds Re d_x, Im d_x,
+/// Re d_y, Im d_y, Re d_z, Im d_z of each source if `complex`, else d_x, d_y, d_z;
+/// `potential` and `gradient` the real plane, then the imaginary one.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the shape of `P2pKernel::evaluate_helmholtz_dipoles`"
+)]
+pub(crate) fn p2p_helmholtz_dipoles<T: RealScalar>(
+    re_k: T,
+    im_k: T,
+    complex: bool,
+    sources: &[[T; 3]],
+    moments: &[T],
+    targets: &[[T; 3]],
+    potential: &mut [T],
+    gradient: Option<&mut [[T; 3]]>,
+) {
+    let n = targets.len();
+    let moment = |j: usize| -> [Complex<T>; 3] {
+        core::array::from_fn(|axis| {
+            if complex {
+                Complex::new(moments[6 * j + 2 * axis], moments[6 * j + 2 * axis + 1])
+            } else {
+                Complex::new(moments[3 * j + axis], T::zero())
+            }
+        })
+    };
+    let (re, im) = potential.split_at_mut(n);
+    match gradient {
+        None => {
+            for (i, &x) in targets.iter().enumerate() {
+                let mut phi = Complex::new(re[i], im[i]);
+                for (j, &y) in sources.iter().enumerate() {
+                    if let Some(term) = DipoleTerm::new(re_k, im_k, x, y) {
+                        phi = phi + term.potential(moment(j));
+                    }
+                }
+                (re[i], im[i]) = (phi.re, phi.im);
+            }
+        }
+        Some(gradient) => {
+            let (gre, gim) = gradient.split_at_mut(n);
+            for (i, &x) in targets.iter().enumerate() {
+                let mut phi = Complex::new(re[i], im[i]);
+                let mut g: [Complex<T>; 3] =
+                    core::array::from_fn(|axis| Complex::new(gre[i][axis], gim[i][axis]));
+                for (j, &y) in sources.iter().enumerate() {
+                    if let Some(term) = DipoleTerm::new(re_k, im_k, x, y) {
+                        let d = moment(j);
+                        phi = phi + term.potential(d);
+                        for (gk, dgk) in g.iter_mut().zip(term.gradient(d)) {
+                            *gk = *gk + dgk;
+                        }
+                    }
+                }
+                (re[i], im[i]) = (phi.re, phi.im);
+                for axis in 0..3 {
+                    (gre[i][axis], gim[i][axis]) = (g[axis].re, g[axis].im);
+                }
+            }
+        }
+    }
+}
+
+/// Yukawa dipole P2P with the scalar path (`P2pKernel::evaluate_yukawa_dipoles`; Helmholtz
+/// CH9.0c1), with lengths and κ ≥ 0 already checked by the caller: the term and the order of
+/// `tetraleaf_ref::helmholtz::p2p::p2p_dipoles_yukawa` (a = −κr, e = e^a, 1 − a and
+/// c = 3 (a − 1) − a a; the potential (s ((1 − a) e)) / r³, the gradient
+/// (((1 − a) dₖ + ((s c) / r²) wₖ) e) / r³), so on pairs with r² ≠ 0 the result is the
+/// reference's bit for bit. A pair with r² = 0 is skipped. `moments` holds d_x, d_y, d_z of
+/// each source.
+pub(crate) fn p2p_yukawa_dipoles<T: RealScalar>(
+    kappa: T,
+    sources: &[[T; 3]],
+    moments: &[T],
+    targets: &[[T; 3]],
+    potential: &mut [T],
+    mut gradient: Option<&mut [[T; 3]]>,
+) {
+    for (i, &x) in targets.iter().enumerate() {
+        for (y, d) in sources.iter().zip(moments.as_chunks::<3>().0) {
+            let (w, r2) = separation(x, *y);
+            if r2 == T::zero() {
+                continue;
+            }
+            let r = r2.sqrt();
+            let a = -(kappa * r);
+            let r3 = r2 * r;
+            let e = a.exp();
+            let one_minus = T::one() - a;
+            let s = d[0] * w[0] + d[1] * w[1] + d[2] * w[2];
+            potential[i] = potential[i] + s * (one_minus * e) / r3;
+            if let Some(gradient) = gradient.as_deref_mut() {
+                let c = (a - T::one()) * T::from_f64(3.0) - a * a;
+                let q = s * c / r2;
+                for (gk, (dk, wk)) in gradient[i].iter_mut().zip(d.iter().zip(w)) {
+                    *gk = *gk + (one_minus * *dk + q * wk) * e / r3;
+                }
+            }
+        }
+    }
+}
+
 /// P2P of m charge vectors with the scalar path (`P2pKernel::evaluate_many`), with lengths
 /// already checked by the caller: `charges[j m + v]`, `potential[v n + i]` and
 /// `gradient[v n + i]`. Each (target, source) pair forms d, r² and r once and then adds

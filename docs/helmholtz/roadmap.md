@@ -1347,7 +1347,18 @@ Condensed at the gate (2026-12-14); the lines in full in `git show 28debd14:docs
   cost model's prices for dipoles. *Done when:* the kernel within its accuracy contract of the reference on every
   ISA, the FMM's dipole errors within 1.01× the reference's, Laplace's kernels unchanged bit for bit (constraint 1:
   `tetraleaf-simd` is Laplace's path), the dipole P2P's time against the reference's on locust and Kathleen.
-  *Needs:* CH9.0b1. *Machines:* locust, Kathleen.
+  *Needs:* CH9.0b1. *Machines:* locust, Kathleen. Taken by name on 2026-12-14 (the user: `/next-task CH9.0c`) and
+  split into CH9.0c1 and CH9.0c2 (its plan: one PR too large), both off the list.
+- [x] **CH9.0c1 The Helmholtz and Yukawa dipole P2P kernels.** Record `docs/helmholtz/tasks/CH9.0c1.md`; design
+  `docs/design/simd-p2p.md` §4.13. `evaluate_helmholtz_dipoles` and `evaluate_yukawa_dipoles`. Errors at most 10.5u and
+  35.1u, plus 8.6u and 15.3u per unit |k| r, against the derived (76 + 12 |k| r) u_T and (400 + 48 |k| r) u_T (NEON on
+  the M6; AVX2 and AVX-512 on Kathleen, 692347). Laplace's code is `main`'s, so no D9. Signed off at its plan on
+  2026-12-14: "Go ahead (Recommended)", "Split c1/c2 (Recommended)".
+- [ ] **CH9.0c2 The FMM's dipole P2P on the kernels, its prices and times.** *Done when:* the Helmholtz operator's
+  dipole P2P on CH9.0c1's kernels under every `P2pChoice` but `Reference` (which keeps the reference), the FMM's
+  dipole errors within 1.01× the reference's (W1 and W3, real, complex and imaginary k, the ε of CH9.0b2), threads and
+  ranks bit for bit, the near rules' and the cost model's prices for dipoles per machine class, and the dipole P2P's
+  time against the reference's on locust and Kathleen. *Needs:* CH9.0c1. *Machines:* locust, Kathleen.
 - [ ] **CH9.1 The final comparison with FMM3D.** Added on 2026-11-07 (the user: "can you
   schedule an in depth comparison with fmm3d when all optimizations are applied?"), after the
   last optimisation: H4 to H8 closed and every default signed off (D7, D8, the device

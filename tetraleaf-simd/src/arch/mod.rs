@@ -23,7 +23,10 @@
 //! [`p2p::p2p_skeleton`] with [`p2p::Yukawa`], which also runs Laplace's [`p2p::p2p_body`];
 //! Helmholtz CH2.4b), [`p2p_helmholtz_f32`] and [`p2p_helmholtz_f64`] to each ISA's choice
 //! among the Helmholtz ones (the skeleton with [`p2p::Helmholtz`], two output planes;
-//! Helmholtz CH3.4b), [`accumulate_f32`] and
+//! Helmholtz CH3.4b), [`p2p_helmholtz_dipoles_f32`] and [`p2p_helmholtz_dipoles_f64`] to each
+//! ISA's choice among the Helmholtz family's dipole ones and [`p2p_yukawa_dipoles_f32`] and
+//! [`p2p_yukawa_dipoles_f64`] to Yukawa's (the skeleton with [`p2p::HelmholtzDipole`] and
+//! [`p2p::YukawaDipole`], generated per ISA by [`dipoles`]; Helmholtz CH9.0c1), [`accumulate_f32`] and
 //! [`accumulate_f64`] to the matrix ones, and [`exp_slice_f32`] and [`exp_slice_f64`] to
 //! those of the exponential (the body [`exp::exp_body`]; Helmholtz CH2.4a), which the
 //! scalar ISA runs on the scalar layer. The
@@ -35,7 +38,9 @@
 //! `tetraleaf_ref::p2p::p2p` bit for bit wherever r² ≠ 0 (dipoles by [`scalar::p2p_dipoles`],
 //! `tetraleaf_ref::p2p::p2p_dipoles`'s loop; Yukawa by [`scalar::p2p_yukawa`],
 //! `tetraleaf_ref::helmholtz::p2p::p2p_yukawa`'s loop; Helmholtz by [`scalar::p2p_helmholtz`],
-//! `tetraleaf_ref::helmholtz::p2p::p2p`'s loop), not by the generic body at
+//! `tetraleaf_ref::helmholtz::p2p::p2p`'s loop; the Helmholtz family's dipoles by
+//! [`scalar::p2p_helmholtz_dipoles`] and [`scalar::p2p_yukawa_dipoles`], the loops of
+//! `p2p_dipoles` and `p2p_dipoles_yukawa` there), not by the generic body at
 //! W = 1: that body forms r² with fma and the gradient term as (q ρ) ρ² d, so it
 //! rounds differently. The tests run the generic body on the scalar layer as well.
 //!
@@ -53,6 +58,7 @@
 pub(crate) mod avx2;
 #[cfg(target_arch = "x86_64")]
 pub(crate) mod avx512;
+pub(crate) mod dipoles;
 pub(crate) mod exp;
 pub(crate) mod matrix;
 #[cfg(target_arch = "aarch64")]
@@ -596,6 +602,89 @@ macro_rules! p2p_helmholtz_dispatch {
 
 p2p_helmholtz_dispatch!(p2p_helmholtz_f32, f32);
 p2p_helmholtz_dispatch!(p2p_helmholtz_f64, f64);
+
+/// Generates the dispatch of the Helmholtz family's dipole P2P for one precision (Helmholtz
+/// CH9.0c1): each ISA's choice of entry point by the moments, the damping and the gradients
+/// (`arch::dipoles`), and Yukawa's.
+macro_rules! p2p_helmholtz_dipoles_dispatch {
+    ($name:ident, $yukawa:ident, $t:ty) => {
+        /// Helmholtz dipole P2P on `isa`
+        /// ([`P2pKernel::evaluate_helmholtz_dipoles`](crate::P2pKernel::evaluate_helmholtz_dipoles))
+        /// in the precision of its name, with lengths and k already checked by the caller:
+        /// `moments` holds six values per source if `complex` (Re and Im of each component),
+        /// else three; `potential` and `gradient` the real plane, then the imaginary one.
+        #[expect(
+            clippy::too_many_arguments,
+            reason = "the shape of `P2pKernel::evaluate_helmholtz_dipoles`, plus the ISA"
+        )]
+        pub(crate) fn $name(
+            isa: AvailableIsa,
+            re_k: $t,
+            im_k: $t,
+            complex: bool,
+            sources: &[[$t; 3]],
+            moments: &[$t],
+            targets: &[[$t; 3]],
+            potential: &mut [$t],
+            gradient: Option<&mut [[$t; 3]]>,
+        ) {
+            let (x, d, y, p, g) = (sources, moments, targets, potential, gradient);
+            match isa.0 {
+                Isa::Scalar => scalar::p2p_helmholtz_dipoles(re_k, im_k, complex, x, d, y, p, g),
+                #[cfg(target_arch = "aarch64")]
+                // SAFETY: `isa` is available (`AvailableIsa`), so the CPU has NEON, the
+                // feature the function enables.
+                Isa::Neon => unsafe { neon::$name(re_k, im_k, complex, x, d, y, p, g) },
+                #[cfg(target_arch = "x86_64")]
+                // SAFETY: `isa` is available (`AvailableIsa`), so the CPU has AVX2 and
+                // FMA, the features the function enables.
+                Isa::Avx2 => unsafe { avx2::$name(re_k, im_k, complex, x, d, y, p, g) },
+                #[cfg(target_arch = "x86_64")]
+                // SAFETY: `isa` is available (`AvailableIsa`), so the CPU has AVX-512F,
+                // AVX2 and FMA, the features the function enables or implies.
+                Isa::Avx512 => unsafe { avx512::$name(re_k, im_k, complex, x, d, y, p, g) },
+                // The ISAs of other architectures, which are never available.
+                isa => unreachable!("`{isa}` is not available on this machine"),
+            }
+        }
+
+        /// Yukawa dipole P2P on `isa`
+        /// ([`P2pKernel::evaluate_yukawa_dipoles`](crate::P2pKernel::evaluate_yukawa_dipoles))
+        /// in the precision of its name, with lengths and κ ≥ 0 already checked by the caller:
+        /// `moments` holds three values per source.
+        pub(crate) fn $yukawa(
+            isa: AvailableIsa,
+            kappa: $t,
+            sources: &[[$t; 3]],
+            moments: &[$t],
+            targets: &[[$t; 3]],
+            potential: &mut [$t],
+            gradient: Option<&mut [[$t; 3]]>,
+        ) {
+            let (x, d, y, p, g) = (sources, moments, targets, potential, gradient);
+            match isa.0 {
+                Isa::Scalar => scalar::p2p_yukawa_dipoles(kappa, x, d, y, p, g),
+                #[cfg(target_arch = "aarch64")]
+                // SAFETY: `isa` is available (`AvailableIsa`), so the CPU has NEON, the
+                // feature the function enables.
+                Isa::Neon => unsafe { neon::$yukawa(kappa, x, d, y, p, g) },
+                #[cfg(target_arch = "x86_64")]
+                // SAFETY: `isa` is available (`AvailableIsa`), so the CPU has AVX2 and
+                // FMA, the features the function enables.
+                Isa::Avx2 => unsafe { avx2::$yukawa(kappa, x, d, y, p, g) },
+                #[cfg(target_arch = "x86_64")]
+                // SAFETY: `isa` is available (`AvailableIsa`), so the CPU has AVX-512F,
+                // AVX2 and FMA, the features the function enables or implies.
+                Isa::Avx512 => unsafe { avx512::$yukawa(kappa, x, d, y, p, g) },
+                // The ISAs of other architectures, which are never available.
+                isa => unreachable!("`{isa}` is not available on this machine"),
+            }
+        }
+    };
+}
+
+p2p_helmholtz_dipoles_dispatch!(p2p_helmholtz_dipoles_f32, p2p_yukawa_dipoles_f32, f32);
+p2p_helmholtz_dipoles_dispatch!(p2p_helmholtz_dipoles_f64, p2p_yukawa_dipoles_f64, f64);
 
 /// Generates the dispatch of the entry points of the P2P of several charge vectors for one
 /// precision (Phase 6 T5).
