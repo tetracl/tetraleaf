@@ -1516,7 +1516,7 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   follow-up task; the rows not run listed, each with a follow-up; the open tasks off the list ranked by the cases they
   would move. *Needs:* CH9.1b, CH7.6, CH9.0b, H7.G, H8.G. Split on 2026-12-14 into CH9.1c1 and CH9.1c2 (the Mac lane,
   to have the tools ready before the campaign lands; the user: "yes, start option 1"; record `docs/helmholtz/tasks/CH9.1c1.md`).
-- [ ] **CH9.1c1 The report's tools.** *Done when:* `helmholtz_fmm3d compare` prints our seconds per level and kind
+- [x] **CH9.1c1 The report's tools.** Record `docs/helmholtz/tasks/CH9.1c1.md`. *Done when:* `helmholtz_fmm3d compare` prints our seconds per level and kind
   (table "Levels"); `tools/helmholtz/ch9-1c-tables.py` makes the comparison at both matches (ours build + one evaluation
   over FMM3D's faster build's call, the evaluations after which ours is ahead, the memory), flags every case above 1.1×
   under either match (the rule in the record, fixed before the runs), lists the flagged cases for `ch9-1-runs.sh`'s new

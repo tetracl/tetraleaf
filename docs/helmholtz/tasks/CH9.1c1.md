@@ -95,6 +95,33 @@ None timed. The M6 smoke (correctness only): `tier` on W1 at kD = 10, then `flag
   timed builds; if not, `trace` reruns ours too (it always does: one launch per flagged case and ε, minutes).
 - The flag rule is fixed here; CH9.1c2 reports under it and names any deviation.
 
+## Done (2026-12-14)
+- `helmholtz_fmm3d compare`'s table "Levels" (`level_rows`), after "Build"; module docs.
+- `common.py`: `compare_levels` (`CompareLevel`, `LEVEL_KINDS`), `fmm3d_timed` (`Fmm3dTimed`, the timed log's last call
+  per token; the driver's checks before `helmholtz: problem` and a launch without its token line left out),
+  `fmm3d_level_m2l` (CH6.2d's reading), each with a selftest case.
+- `tools/helmholtz/ch9-1c-tables.py`: `compare`, `flagged`, `trace`, `accuracy`, `notrun`, `selftest` (on synthetic
+  outputs: the launches' minimum, the factor-10 build choice, both matches differing, a failed FMM3D call, the flag,
+  n* ahead at once / after n / never, the trace list, the stage and level tables with an unmatched FMM3D level, the
+  excess line, the rows not run: partly run with its failed launch, beyond the budget, after CH9.1a2).
+- `ch9-1-runs.sh`: stage `trace` (`row_of`, `do_trace`; our launch once per case and ε), not in `tier`.
+
+## Results of the checks
+- The "Levels" table changes nothing else: `main`'s binary and this one, W1 at kD = 100, 2 ranks × 3 threads, ε 10⁻³
+  and 10⁻⁶ on the M6: the same degrees, errors and checksums (6a9aee5ddc519f06, f0bc40426e97730d).
+- The M6 smoke (correctness only, no time read): `tier` on `w1-100` and `lv-w1-100` at ε 10⁻³ (GRID 3e-3…1e-4, SPLITS
+  2x3, REPEAT 1, a scratch store), exit 0, every launch exit 0; `compare`, `flagged --threshold 0` (one line),
+  `trace` (both builds: FMM3D's levels 0–4 matched one to one to ours by k w, our level 5 without one), `accuracy`,
+  `notrun` (2 rows run, 97 not run) all read their outputs. The M6's `cores` came out 2
+  (`hw.perflevel0.physicalcpu`, the M6's first core level; the script's, unchanged since CH9.1a1): FMM3D ran on two
+  threads in the smoke, which reads no time.
+
+## Deviations
+- **The "Levels" sums.** The plan expected the per-level sums within the evaluation +1 %; they are 0.998–1.049 of it
+  (five outputs). Each kind's seconds are the slowest rank's, so their sum can pass the slowest rank's evaluation by
+  the ranks' imbalance (it stays below ranks × the evaluation); the rounding to 0.1 ms explains up to 2 %. The trace's
+  text says so, and its "rest of the evaluation" is then 0.
+
 ## Pending runs
 None.
 

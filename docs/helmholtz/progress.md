@@ -8273,3 +8273,25 @@ request, using this template:
   sides' loops aligned: code placement (signed off).
 - Follow-ups: CH8.6b next (the Helmholtz FMM on the rule, its Kathleen runs, the default by the plan's reading); CH8.6c
   off the list; CH7.3's Also (a device that keeps the locals mirrors the two events).
+
+## 2026-12-14: CH9.1c1 The report's tools
+- Done: CH9.1c split into CH9.1c1 (the tools) and CH9.1c2 (the report from CH9.1b's and CH7.6's tables), the Mac lane
+  preparing CH9.1c while the campaign waits (the user: "yes, start option 1"). `helmholtz_fmm3d compare` prints a
+  table "Levels" (ours per level and kind, the slowest rank's; what `Row` measured anyway).
+  `tools/helmholtz/ch9-1c-tables.py`: `compare` (ours build + one evaluation over FMM3D's faster build's call at the
+  closest and the fastest-within-5 % match, the evaluation over the call less the tree, n*, the memory), `flagged` (above
+  1.1× under either match: the trace list), `trace` (FMM3D's six step timers and its levels matched by k w beside ours
+  by kind and level, the largest excess named), `accuracy`, `notrun`. `ch9-1-runs.sh` stage `trace`; `common.py`
+  `compare_levels`, `fmm3d_timed`, `fmm3d_level_m2l`. Record `docs/helmholtz/tasks/CH9.1c1.md`.
+- Tests: `ch9-1c-tables.py selftest` and `common.py selftest` (synthetic outputs and a trimmed timed log).
+- Checks (the M6): fmt; Clippy of `tetraleaf-validate` all targets, with and without `rustfft`; its docs `-D warnings`;
+  `shellcheck`; both selftests; `main`'s and this `compare` at 2 ranks: the same degrees, errors and checksums; the M6
+  smoke through `tier`, `trace` and every table (correctness only). No library crate changed: no MPI script, no
+  workspace tests.
+- Decisions: the comparison's reading and the flag rule fixed in the record before the campaign (SKILL step 3, rule 8):
+  CH4.5's ours and FMM3D readings, both matches, the faster build within a factor 10.
+- Deviation: the "Levels" sums 0.998–1.049 of the evaluation, not within +1 % (each kind the slowest rank's).
+- Laplace: unchanged (an example's output and tools only).
+- Follow-ups: CH9.1c2 after CH9.1b and CH7.6 (the trace stage on each machine's flagged cases, the causes, the
+  off-list ranking). If this merges before the campaign, its runs carry the "Levels" table.
+

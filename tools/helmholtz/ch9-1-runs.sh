@@ -54,6 +54,12 @@
 #             last ε where `levels`, `helmholtz_boxes` at the first and last ε where `boxes`. Its runs.log
 #             gives the seconds per launch that `ch9-1-tables.py matrix` turns into each row's time
 #   tier      problems, grid, ours, eps, time, t1, cross, levels, boxes, in order: a tier per launch
+#   trace     the trace of the flagged cases (Helmholtz CH9.1c1, not in `tier`): each line `<id> <node|t1> <build>
+#             <eps> <ε>` of <out-dir>/trace.txt (`ch9-1c-tables.py flagged`), the row from the matrix whatever TIER
+#             and ROWS: FMM3D's timed build of <build> at eps, REPEAT 1, every core (one thread for t1), into
+#             levels/trace-<id>-<kind>-<timed build>.log, and ours at ε with compare's "Levels" table at TRACE_SPLIT
+#             (default the first split of SPLITS; 1 × 1 for t1) into trace-<id>-<kind>-<ε>.md; `ch9-1c-tables.py trace`
+#             reads them
 #
 # The store (FMM3D_STORE, default $FMM3D_ROOT/store) keeps what does not depend on our code: the problem
 # files (store/problems/<name>.bin), FMM3D's grid outputs and its references
@@ -614,6 +620,38 @@ do_dry() {
     fi
 }
 
+# `row_of <id>`: the matrix's row <id> as `rows` prints it, whatever TIER and ROWS.
+row_of() {
+    local TIER="1 2 3 4 5 6" ROWS="^$1\$"
+    rows any | head -n 1
+}
+
+# `do_trace`: the trace stage (module documentation).
+do_trace() {
+    local list=$out/trace.txt tid tkind tbuild teps tours rest found split threads tb
+    local rid rcase rcharges rsources reps rruns rbuilds launched=" "
+    [ -f "$list" ] || { note "trace: no $list (ch9-1c-tables.py flagged)"; return; }
+    while read -r tid tkind tbuild teps tours rest; do
+        case "$tid" in '' | '#'*) continue ;; esac
+        found=$(row_of "$tid")
+        read -r rid rcase rcharges rsources reps rruns rbuilds <<< "$found"
+        [ -n "$rid" ] || { note "trace: $tid is no row of this machine's matrix"; continue; }
+        parse "$rid" "$rcase" "$rcharges" "$rsources"
+        problem || continue
+        tb=$(timed_build "$tbuild")
+        if [ "$tkind" = t1 ]; then
+            split=1x1 threads=1
+        else
+            split=${TRACE_SPLIT:-${SPLITS%% *}} threads=$cores
+        fi
+        driver "trace-$id-$tkind-$tb-$teps" "$out/levels/trace-$id-$tkind-$tb" "$tb" "$threads" "$teps" 1
+        # Ours once per case and ε (both matches of a case may be listed).
+        [[ "$launched" == *" trace-$id-$tkind-$tours "* ]] && continue
+        launched="$launched trace-$id-$tkind-$tours "
+        ours_launch "trace-$id-$tkind-$tours" "$split" "$F" --eps "$tours" --evaluations 2
+    done < "$list"
+}
+
 stage() {
     case "$1" in
     problems) each any do_problems ;;
@@ -632,13 +670,14 @@ stage() {
     levels) each levels do_levels ;;
     boxes) each boxes do_boxes ;;
     dry) each any do_dry ;;
+    trace) do_trace ;;
     tier)
         local part parts="problems grid ours eps time t1 cross levels boxes"
         [ -z "${GRID_DIR:-}" ] || parts=${parts/grid /}
         for part in $parts; do stage "$part"; done
         ;;
     *)
-        echo "ch9-1-runs.sh: unknown stage $1 (problems grid ours eps time t1 cross levels boxes dry tier)" >&2
+        echo "ch9-1-runs.sh: unknown stage $1 (problems grid ours eps time t1 cross levels boxes dry tier trace)" >&2
         exit 2
         ;;
     esac
