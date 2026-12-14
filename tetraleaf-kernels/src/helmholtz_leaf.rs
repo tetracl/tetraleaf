@@ -1,5 +1,6 @@
-//! The device P2M and L2P of the Helmholtz family (Helmholtz CH7.3a): a box's stored
-//! multipole from its leaf's points, and a box's stored local at its leaf's targets, for complex
+//! The device leaf operators of the Helmholtz family: P2M and L2P (Helmholtz CH7.3a), a box's
+//! stored multipole from its leaf's points and a box's stored local at its leaf's targets, and P2L
+//! and M2P (Helmholtz CH7.3b, "P2L and M2P" below), for complex
 //! k (the complex path, real or complex charges) and Yukawa (k = iκ, the real path), in f64, on
 //! the GPU layout [`LeafLayout::Cube`] (CONVENTIONS §3.13, "Device kernels", and §3.15, "Radial
 //! functions and scaling", "Storage" and "Angular basis"; docs/design/helmholtz-fmm-proposal.md
@@ -56,6 +57,26 @@
 //! reference's `hypot`), and any lone a · b ± c may be fused by cubecl-opt (§3.13). So the
 //! values agree with the reference to the contracts of `tetraleaf_tables::helmholtz::leaf` (per
 //! term for P2M, per target for L2P), the host batched kernels', not bit for bit.
+//!
+//! # P2L and M2P
+//!
+//! [`helmholtz_p2l`] adds the stored local of the points of each row's X-list leaves (on the level
+//! above) and [`helmholtz_m2p`] the potential and gradient of each row's W-list multipoles (on the
+//! level below) at its targets, as the host's operator calls `tetraleaf_ref::helmholtz::leaf`:
+//!
+//! ```text
+//! P2L   L̂ₙᵐ += 4π ik̂ Σⱼ qⱼ r̂ ĥₙ(k̂ρⱼ) e^{β − Im(k̂)ρⱼ} Yₙᵐ(ρ̂ⱼ),   ρⱼ = uⱼ − ĉ(t|s), in the leaf's units
+//! M2P   φ̃   += 4π ik̂ Σ M̂ₙᵐ ĥₙ(k̂|v|) e^{β − Im(k̂)|v|} Yₙᵐ(v̂),     v = x − ĉ(s|t), in the leaf's units
+//! ```
+//!
+//! (Yukawa: k̂ₙ, κ̂ and 4πκ̂), with r̂ = r̂(t|s) and the level of `Level::new(k̂, 1/2)`: k̂, s and β are
+//! the leaf's, passed per call, and every entry lies one level from its row. The frames are exact,
+//! formed in the kernel from the integer coordinates ([`BoxCoordinates`], [`LeafCoordinates`];
+//! CONVENTIONS §3.13, "Relative frames"), and the charges times r̂ are exact. ĥₙ and k̂ₙ are
+//! `radial::hankel_h`'s and `radial::modified_k`'s upward recursions from their closed forms; a
+//! one-plane multipole is read with a zero imaginary plane. P2L has P2M's layout (each entry's points
+//! staged tile by tile), M2P L2P's (each target adds its entries in row order). The host has no
+//! batched kernel for either; the contract is docs/helmholtz/tasks/CH7.3b.md's, of the form above.
 //!
 //! # Layout and order
 //!

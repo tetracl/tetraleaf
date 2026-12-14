@@ -17,8 +17,8 @@ output gather) and C6.1 (T7: the fused gather, the reduction by chunk and the sh
 GEMM of the grouped translations) and C6.4 (T8d: dipole sources in P2P, P2M and P2L);
 Helmholtz CH7.5a (docs/helmholtz/tasks/CH7.5a.md: the plane-wave kernels, which CH7.5b
 runs in `tetraleaf-exec` and CH7.5c measures); Helmholtz CH7.2b1 and CH7.2b2 (the Helmholtz and
-Yukawa P2P, `helmholtz_p2p`, for charges and dipoles); Helmholtz CH7.3a (the Helmholtz and Yukawa P2M and L2P,
-`helmholtz_leaf`).
+Yukawa P2P, `helmholtz_p2p`, for charges and dipoles); Helmholtz CH7.3a and CH7.3b (the Helmholtz and Yukawa
+P2M, L2P, P2L and M2P, `helmholtz_leaf`).
 
 ## Rules
 - Read docs/CONVENTIONS.md before changing any formula; never change a convention here.
@@ -108,8 +108,12 @@ Yukawa P2P, `helmholtz_p2p`, for charges and dipoles); Helmholtz CH7.3a (the Hel
   L2P: a unit per target), f64 only, the cubes along z the vectors. Tests `tests/kernels/leaf/helmholtz.rs`: against
   `tetraleaf_ref::helmholtz::leaf` within the host batched kernels' contracts (C = 10), from zero outputs; adding into
   initial values; vectors, splits, repeats and the stride bit for bit; the potentials with gradients and the layouts
-  bit for bit but under `fma_may_split`; p = 120 and 245 (under a second on the CPU runtime). Do not change the
-  arithmetic or the order without a sign-off.
+  bit for bit but under `fma_may_split`; p = 120 and 245 (under a second on the CPU runtime). P2L and M2P (Helmholtz
+  CH7.3b; docs/helmholtz/tasks/CH7.3b.md): the X and W lists' exact frames from `BoxCoordinates` and `LeafCoordinates`,
+  ĥₙ and k̂ₙ upward, the factor 4π ik̂ (4πκ̂), k̂, s and β of the leaf per call (`Level::new(k̂, 1/2)`); tests
+  `tests/kernels/leaf/helmholtz/far.rs` against `tetraleaf_ref::helmholtz::leaf::{p2l, m2p}` within the plan's contract
+  (C = 10) on levels 2, 9 and 16, and the identities as P2M's and L2P's. Do not change the arithmetic or the order
+  without a sign-off.
 - Several charge vectors (Phase 6 T5; `SourceInputs::vectors`, `TargetInputs::vectors`,
   `P2pInputs::vectors`, `movement::gather_output`'s `(gradients, vectors)`; CONVENTIONS
   §3.13, "Several charge vectors"): one launch per level call as before, the grid of one
