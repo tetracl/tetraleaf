@@ -7,20 +7,21 @@ Progress is logged in `docs/helmholtz/progress.md`; each task's plan is
 `docs/helmholtz/tasks/<ID>.md`; each milestone's gate report is
 `docs/helmholtz/gates/<milestone>.md`.
 
-Status (2026-12-13, the plan to H9.G): **H1, H2, H3, H4, H5 and H6 closed** (`docs/helmholtz/gates/H1.md`,
+Status (2026-12-14, the plan to H9.G): **H1, H2, H3, H4, H5 and H6 closed** (`docs/helmholtz/gates/H1.md`,
 2026-11-19; `gates/H2.md`, 2026-12-04; `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H5.md`,
 2026-12-08, review `docs/reviews/2026-12-08-H5.md`; `gates/H6.md`, 2026-11-12). HR, H0, H7, H8 and H9 are open and run
 in three lanes from 2026-12-12, to close by 2026-12-18 ("The plan to H9.G" below; the user, 2026-12-12: "All decisions
 as recommended, apart from the M6 timed run"). Kathleen lane (item 21): CH8.0 (a–d), CHA.7b–e2, CH8.1a, CH8.1b (the
 byte cap, 1 GiB per node), CH8.1d (no ghost holds a local), CHA.18 (`helmholtz_m2l` above four ranks per node) and
 CH8.2 (H8's timing campaign: strong efficiency 1→4 0.56–0.68, limited by the `Global` boxes' rows; the top's cap 4 GiB
-per node) done; next CH8.6 (the `Global` boxes' work, before H8.G), one gate run for HR, H0 and H8, then CH9.1b. locust lane (item 22): CH7.5f and CH0.5 done; next CH7.2 (with
-the device operator's skeleton), CH7.3, CH7.1, CH7.4, CH7.5d, CH7.5e, CH7.6, H7.G. Mac lane (item 23): CH9.0a, CH0.8b,
+per node) and CH8.6a (each `Global` box's local formed on one sharer, an opt-in plan rule; D9 placement) done; next
+CH8.6b (the Helmholtz FMM on it, the Kathleen runs), one gate run for HR, H0 and H8, then CH9.1b. locust lane (item 22):
+CH7.5f, CH0.5, CH7.2a and CH7.2b1 done; next CH7.2b2, CH7.2c, CH7.3, CH7.1, CH7.4, CH7.5d, CH7.5e, CH7.6, H7.G. Mac lane (item 23): CH9.0a, CH0.8b,
 CH9.0b and CH9.1a (CH9.1a1) done; next CH9.1c, H9.G. No timed run on the M6. CHR.3 and CH8.1c closed unrun (into CH4.6b and CH8.2); D10 signed
 off (the transform as a GEMM); the Helmholtz device path f64 only at H7's close (D3; CH7.7 off the list). CHA.7d4 and
 CHA.7d5 off the list.
 Eight H4 tasks stay open off the list, and so do CH4.9c, CH8.3, CH8.4, CH6.1i, CH2.3e, CH2.3g, CH2.3h, CH2.1d3d and CH2.1d3c3. The project was renamed tetraleaf on 2026-11-21. Of H0, CH0.4, CH0.5, CH0.6 and CH0.9
-are done, of H7, CH7.5a–c and CH7.5f, and of H8, CH8.0 (CH8.0a–d), CH8.1a, CH8.1b, CH8.1d and CH8.2, and of H9, CH9.0a, CH9.0b and CH9.1a. The history of this line until H6.G is in
+are done, of H7, CH7.5a–c and CH7.5f, and of H8, CH8.0 (CH8.0a–d), CH8.1a, CH8.1b, CH8.1d, CH8.2 and CH8.6a, and of H9, CH9.0a, CH9.0b and CH9.1a. The history of this line until H6.G is in
 `progress.md` and in this file's history (`git show 4b5b37f:docs/helmholtz/roadmap.md`); until H1.G
 in `git show 8475009:docs/helmholtz/roadmap.md`; until the H4 gate in `git show
 4d28d41:docs/helmholtz/roadmap.md`; until its second run in `git show 03bc2bd:docs/helmholtz/roadmap.md`;
@@ -1381,12 +1382,12 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   CH8.2's; or the reason none pays. *Needs:* CH8.2. Split on 2026-12-13 into CH8.6a–b (the plan, the user:
   "One rank per box (Recommended)", "CH8.6a / CH8.6b (Recommended)", "As in the plan (Recommended)"; record
   `docs/helmholtz/tasks/CH8.6.md`): each `Global` box of level ≥ 2 computed by one of its sharers, exact copies down.
-- [ ] **CH8.6a The assigned `Global` locals in `tetraleaf-plan`.** An opt-in plan rule (`PlanRules::global_locals`, the
-  operator's weight per box): each `Global` box of level ≥ 2 gets its L2L, V and X rows on one sharer, by a fixed
-  greedy agreed on every rank; a per-level downward exchange copies its local to the sharers that read it; the
-  evaluator's events; `evaluate_overlapped` refuses the rule. *Done when:* `mpi_regressions` with the rule at 2, 4, 8
-  ranks bit for bit against one rank, every `Global` pair of level ≥ 2 issued once over the ranks; Laplace's plan, events and outputs
-  bit for bit with the rule off; D9 on locust and Kathleen. *Needs:* CH8.2.
+- [x] **CH8.6a The assigned `Global` locals in `tetraleaf-plan`.** `PlanRules::global_locals` (opt-in, Laplace off),
+  `LocalExchange`, the two events; `mpi_regressions` at 1–8 ranks bit for bit one rank's, alone and with the empty-box
+  rule, each pair of level ≥ 2 once; Laplace bit for bit (`multi_rank` 2, 4, 8); D9 locust within noise, Kathleen within
+  noise aligned. Report `tetraleaf-validate/results/helmholtz-ch8-6a.md`; record `docs/helmholtz/tasks/CH8.6.md`.
+  *Sign-off:* the plan, 2026-12-13 (above); the PR's, 2026-12-14: "Accept as placement (Recommended)", "Panic is fine
+  (Recommended)".
 - [ ] **CH8.6b The Helmholtz FMM on the assigned locals.** The builder setting, the weights from the cost model, the
   harness; Kathleen 1, 2, 4 nodes against CH8.2's, the default by the plan's reading. *Done when:* CH8.6's *Done when*.
   *Needs:* CH8.6a.

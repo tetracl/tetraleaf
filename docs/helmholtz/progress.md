@@ -8243,3 +8243,32 @@ request, using this template:
 - Decisions: CH7.2a's question 2 applied ("CubeCL built-ins + rule (Recommended)"): the rule decides for the built-ins.
 - Laplace: not touched (a new module; `check_rows`' visibility; Laplace's kernel tests unchanged and passing).
 - Follow-ups: CH7.2b2 next (the dipoles on these kernels), then CH7.2c.
+
+## 2026-12-14: CH8.6a The assigned `Global` locals in `tetraleaf-plan`
+- Done: CH8.6 split into CH8.6a–b (the plan, 2026-12-13), CH8.6c off the list. `tetraleaf-plan`: the module `global`
+  (`GlobalBox`, `GlobalLocals`, the assignment per level by weight, agreed on every rank from one all-gather of the
+  offers), `PlanRules::global_locals` (a second build with the boxes left to other ranks treated as P2's),
+  `Plan::{assigns_global_locals, global_assignee, global_assignees, global_local_levels}`, `exchange::LocalExchange`
+  (each level's assigned locals copied to the ranks whose L2L rows read them), the evaluator's `downward` with the
+  copies, `HostData::{SendGlobalLocals, ReceivedGlobalLocals}`; the overlapped stages panic on such a plan. In
+  `tetraleaf-exec` only the events' arms. `cha-7c-d9.sh` gains `GATE=1`. Report
+  `tetraleaf-validate/results/helmholtz-ch8-6a.md`; record `docs/helmholtz/tasks/CH8.6.md`.
+- Tests: `check_global_locals` in `mpi_regressions` (every scenario, the cube, the Plummer sphere; alone and with the
+  empty-box rule): rows by key, one agreed assignee per shared ancestor, each downward pair of level ≥ 2 once over the
+  ranks, calls and events in order, the `Mixer` stores bit for bit the one-rank plan's, repeated and under `Direct`, the
+  overlapped evaluation refused; four unit tests of the assignment (`global_tests.rs`). At 8 ranks 26 boxes left, 19
+  locals copied, 8 on level ≥ 3, 9 assigned boxes reading a copied parent.
+- Checks: the M6: fmt; Clippy of plan and exec all targets (exec also `cpu,metal`), `cuda` check of exec, plan docs
+  `-D warnings`, plan's 72 unit tests, `mpi_regressions` at 1, 2, 4, 8, `multi_rank` (release, ignored) at 2, 4, 8 (every
+  row equal to one rank). Kathleen: D9 691566, 691599, 691600; 691569 (`multi_rank`) cut by its own timeout at 2 ranks,
+  rerun on the M6; pending 691567 (`check.sbatch root strict`) and 692052 (`mpi.sbatch 1 2 4 8` on the final tree).
+  locust: D9 and its repeat. Self-review by a subagent: no blocking finding; the should-fixes and nits taken (record).
+- Decisions: the plan, 2026-12-13: "One rank per box (Recommended)", "CH8.6a / CH8.6b (Recommended)", "As in the plan
+  (Recommended)", the overlapped path "ok. as recommended by you" (CH8.6c). The PR's, 2026-12-14: "Accept as placement
+  (Recommended)" (D9 on Kathleen), "Panic is fine (Recommended)" (the refusal).
+- Laplace: unchanged bit for bit (no rule: no row, collective or event changes; `mpi_exec`, `invariance`, the shadow
+  check, `multi_rank` at 2, 4, 8); D9 locust within noise (one row within noise on its repeat), Kathleen f64 p = 6 Classes
+  +7–10 %, Dense +5–7 %, f32 Rotation +3–4 %, f64 Rotation 3–4 % faster unaligned, every row within noise with both
+  sides' loops aligned: code placement (signed off).
+- Follow-ups: CH8.6b next (the Helmholtz FMM on the rule, its Kathleen runs, the default by the plan's reading); CH8.6c
+  off the list; CH7.3's Also (a device that keeps the locals mirrors the two events).
