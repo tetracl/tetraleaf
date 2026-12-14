@@ -101,7 +101,7 @@ layout `layouts` gives); every test prints the device and its worst errors:
 - **Pair terms** against `p2p_dipoles` (`p2p_dipoles_yukawa`) in f64: one source and one target per row (the leaf
   itself, and a mapped source leaf at r̂ ≠ 1 so that d_t = r̂ d̂ is exercised), r² log-uniform over 2⁻¹⁰⁸ … 2⁷, moment
   components with 2⁻²⁰ ≤ |dₖ| ≤ 1 and random signs (zeros one time in 64, and whole zero moments), at the CH7.2b1 grid
-  of k̂ (Re k̂ ∈ {0, 10⁻³, 1, 30, 300, 1000} × Im k̂ ∈ {0, 0.1, 10, 100}, and Yukawa at κ̂ ∈ {10⁻³, 1, 10, 100}),
+  of k̂ (Re k̂ ∈ {0, 10⁻³, 1, 30, 300, 1000} × Im k̂ ∈ {0, 0.1, 10, 100}, with 10 + 10i and 100 + 100i, and Yukawa at κ̂ ∈ {10⁻³, 1, 10, 100}),
   real and complex moments, potential only and with gradients: every term within the contract above; the maxima, at
   |k̂| r < 1 and per unit |k̂| r above, go to the record. A zero moment gives an exact zero term.
 - **Sums** against `direct_sum_dipoles` (`direct_sum_dipoles_yukawa`), plus `direct_sum` for the charges with both
@@ -141,7 +141,7 @@ locust: the CUDA tests (correctness). No timed run.
 - Constraint 1: no Laplace code changes (`p2p.rs`, `sources.rs` unchanged); Laplace's kernel tests pass unchanged.
 - Constraint 4: real arithmetic on split planes. Constraint 8: f64 on the CPU runtime and CUDA; f32 refused (CH7.7).
 - Risk: cancellation in cᵣ = θ² − m² − 3 − 3m near θ ≈ m on damped k̂; bounded relative to (1 + |k̂| r)², which the
-  contract's magnitude carries. The pair test runs Re k̂ = Im k̂ cases (10 + 10i at the grid's 10 × 10 and 100 × 100).
+  contract's magnitude carries. The pair test adds k̂ = 10 + 10i and 100 + 100i to CH7.2b1's grid for it.
 - Risk: the test budget on the CPU runtime (f64 sin, cos and exp; four new comptime families); the pair test
   takes about 2 × 10⁵ terms per layout, as CH7.2b1's.
 
