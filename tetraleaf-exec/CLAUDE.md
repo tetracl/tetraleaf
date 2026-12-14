@@ -432,8 +432,9 @@ and runs unchanged. Requirements 3–9 of docs/phase4/README.md; design docs/des
 - The multipoles and locals stay in the evaluator's host stores until a kind that writes or reads them runs on the
   device (CH7.3 decides the exchanges then); the leaf stores and the target output are on the device. A
   host-fallback call of L2P, M2P or P2P moves its leaves' region of the target output through the mirror.
-- Never return early from a level call before it reaches the host operator: a diagonal level with source
-  signatures per node is a collective over the node inside `m2l`.
+- Never return early from a host-placed level call before it reaches the host operator: a diagonal level with
+  source signatures per node is a collective over the node inside `m2l`. A kind on the device replaces its host
+  call (P2P, which holds no collective); M2L keeps every call on every rank when it moves (CH7.1, CH7.4).
 - Device errors agreed after the output's download (`inject_device_error` the hook), as Laplace's.
 
 ## CUDA
