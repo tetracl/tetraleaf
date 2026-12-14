@@ -17,8 +17,8 @@ output gather) and C6.1 (T7: the fused gather, the reduction by chunk and the sh
 GEMM of the grouped translations) and C6.4 (T8d: dipole sources in P2P, P2M and P2L);
 Helmholtz CH7.5a (docs/helmholtz/tasks/CH7.5a.md: the plane-wave kernels, which CH7.5b
 runs in `tetraleaf-exec` and CH7.5c measures); Helmholtz CH7.2b1 and CH7.2b2 (the Helmholtz and
-Yukawa P2P, `helmholtz_p2p`, for charges and dipoles); Helmholtz CH7.3a and CH7.3b (the Helmholtz and Yukawa
-P2M, L2P, P2L and M2P, `helmholtz_leaf`).
+Yukawa P2P, `helmholtz_p2p`, for charges and dipoles); Helmholtz CH7.3a, CH7.3b and CH7.3c (the Helmholtz and Yukawa
+P2M, L2P, P2L and M2P, `helmholtz_leaf`, with dipoles in P2M and P2L).
 
 ## Rules
 - Read docs/CONVENTIONS.md before changing any formula; never change a convention here.
@@ -112,7 +112,13 @@ P2M, L2P, P2L and M2P, `helmholtz_leaf`).
   CH7.3b; docs/helmholtz/tasks/CH7.3b.md): the X and W lists' exact frames from `BoxCoordinates` and `LeafCoordinates`,
   ĥₙ and k̂ₙ upward, the factor 4π ik̂ (4πκ̂), k̂, s and β of the leaf per call (`Level::new(k̂, 1/2)`); tests
   `tests/kernels/leaf/helmholtz/far.rs` against `tetraleaf_ref::helmholtz::leaf::{p2l, m2p}` within the plan's contract
-  (C = 10) on levels 2, 9 and 16 (M2P's leaves on 15), and the identities as P2M's and L2P's. Do not change the arithmetic or the order
+  (C = 10) on levels 2, 9 and 16 (M2P's leaves on 15), and the identities as P2M's and L2P's. Dipoles in P2M and P2L
+  (Helmholtz CH7.3c; docs/helmholtz/tasks/CH7.3c.md): `source_kind` on their inputs (the densities' chunk, 3w moment
+  values per point after the charges, one vector on the complex path), comptime flags, the charge pass unchanged, per
+  entry its charges then its moments (the moments' projections formed once per point, L2P's derivative columns per
+  owner; 9 cap + 1 staged values per point, `default_layout_for`); tests `tests/kernels/leaf/helmholtz/dipoles.rs`
+  against `p2m_dipoles`, `p2l_dipoles` and their Yukawa forms within the plan's contract (C = 10), the order against
+  the charges' launch then the moments' per entry. Do not change the arithmetic or the order
   without a sign-off.
 - Several charge vectors (Phase 6 T5; `SourceInputs::vectors`, `TargetInputs::vectors`,
   `P2pInputs::vectors`, `movement::gather_output`'s `(gradients, vectors)`; CONVENTIONS
