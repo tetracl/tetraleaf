@@ -16,10 +16,11 @@
 //!
 //! Every operator kind runs on the host path unless its device kernel exists: the wrapped
 //! [`HelmholtzOperator`] runs it, on the same data, in the same order, so a kind on the host
-//! gives the host FMM's bits. P2P runs on the device (Helmholtz CH7.2c, below), every other kind
-//! on the host ([`HelmholtzFmm::placement`](super::fmm::HelmholtzFmm::placement));
-//! [`HelmholtzFmmBuilder::host_fallback`](super::fmm::HelmholtzFmmBuilder::host_fallback) puts P2P
-//! on the host too, and then the output is the host FMM's bit for bit.
+//! gives the host FMM's bits. P2P (Helmholtz CH7.2c) and the leaf operators P2M, L2P, M2P and
+//! P2L (CH7.3d) run on the device, M2M, M2L and L2L on the host
+//! ([`HelmholtzFmm::placement`](super::fmm::HelmholtzFmm::placement));
+//! [`HelmholtzFmmBuilder::host_fallback`](super::fmm::HelmholtzFmmBuilder::host_fallback) puts any
+//! of the five on the host, and with all five there the output is the host FMM's bit for bit.
 //!
 //! # P2P on the device (Helmholtz CH7.2c)
 //!
@@ -29,8 +30,8 @@
 //! the target input on the device, k̂ of the level in f64 (`HelmholtzTables::k_hat`), on Yukawa
 //! the real path at κ̂ = Im k̂ with the c m real columns, else the complex path with c columns
 //! per vector and m vectors; charges, dipoles or both as the densities say (the kernels' source
-//! chunk is the densities'). It adds into the device target output after the L2P and M2P
-//! fallbacks' uploads, in the evaluator's order, and moves nothing. The kernels' accuracy
+//! chunk is the densities'). It adds into the device target output in the evaluator's order,
+//! and moves nothing. The kernels' accuracy
 //! contract is the host kernel's (`tetraleaf_kernels::helmholtz_p2p`, "Contract"), so the
 //! output is the host FMM's to rounding, not bit for bit: within 10⁻¹² relative L2 and with the
 //! host's errors against the direct sum to 0.1 % (`tests/helmholtz_device.rs`). The kernel is
@@ -43,23 +44,51 @@
 //! slower in Phase 6 T7): the CPU runtime is for correctness. Checked when the stores are
 //! attached, a refusal the build's `FmmError::Device`.
 //!
+//! # The leaf operators on the device (Helmholtz CH7.3d)
+//!
+//! One launch of `tetraleaf_kernels::helmholtz_leaf`'s kernel per level call with rows, entries
+//! and (L2P, M2P) targets, as the host's level call: none on a pruned level
+//! ([`HelmholtzOperator`]'s `skips`). Each takes the degree p of the level's leaf operators and
+//! the stride q of its stores (p < q on a level raised under `PlaneWaveRaise::M2l`), the stored
+//! form's s and β of `tetraleaf_ref::helmholtz::Level` in f64, and the densities' path, columns
+//! and sources, as the host forms them:
+//!
+//! | Kind | Rows, entries (the plan's view) | k̂, units | p, q | Moves |
+//! | --- | --- | --- | --- | --- |
+//! | P2M on level l | every box of l, its local leaf (`p2m`) | k r_l, `Level::new(k̂, 1)` | l's | the level's multipoles up, then down |
+//! | P2L on level l | the boxes of l's local window, their X lists (`x`, re-based) | `k_hat(l − 1)`, `Level::new(k̂, 1/2)` | l's | the window's locals up, then down |
+//! | L2P on level l | the local leaves, their box (`l2p`) | k r_l, `Level::new(k̂, 1)` | l's | the window's locals up |
+//! | M2P on level l | the local leaves, their W lists (`w`) | `k_hat(l)`, `Level::new(k̂, 1/2)` | l + 1's | level l + 1's multipoles up |
+//!
+//! The layout is `default_layout_for` at p and the densities' sources (on the CPU runtime a cube
+//! of one unit and a tile of one, correctness only; on CUDA 32 units and a tile fitted to the
+//! shared memory). A level whose leaf degree exceeds `HELMHOLTZ_LEAF_MAX_DEGREE` (510) runs that
+//! call on the host operator (P2M and P2L on the host stores; L2P and M2P through the mirror,
+//! below): the kernels' capacities stop there. The kernels' contracts are per term or per
+//! target (C = 10; docs/helmholtz/tasks/CH7.3a.md to CH7.3c.md), so the output is the host
+//! FMM's within its error, not bit for bit (docs/helmholtz/tasks/CH7.3d.md); every output value
+//! has one owner and depends on its row's entries in their order alone, so P ranks give the
+//! one-rank device FMM's bits.
+//!
 //! # Residency
 //!
 //! | Data | On the device | Uploaded | Downloaded |
 //! | --- | --- | --- | --- |
 //! | source store | every leaf of the numbering, the `LeafStore` layout (CONVENTIONS §3.13, §3.15) | the local leaves every evaluation (coordinates and strengths); on several ranks the ghost tail at `HostData::ReceivedSources` | never |
 //! | target input | the `LeafStore` layout | once at build | never |
-//! | views | per level the near view (`IndexView`), the leaves' levels and indices (`LeafCoordinates`), the source and target point offsets (`PointOffsets`) | once at build | never |
+//! | views | per level the near, P2M, P2L, M2P and L2P views (`IndexView`), every box's index (`BoxCoordinates`), the leaves' levels and indices (`LeafCoordinates`), the source and target point offsets (`PointOffsets`) | once at build | never |
 //! | target output | the `LeafStore` layout | by host-fallback calls of L2P, M2P and P2P | once per evaluation, and by host-fallback calls |
-//! | multipoles, locals | not on the device: the evaluator's host stores | never | never |
+//! | multipoles, locals | the evaluator's host stores; one device buffer for the region of a call (the largest of a level's multipoles and a window's locals) | by each leaf call on the device, its region | by P2M and P2L on the device, their region |
 //!
-//! The multipoles and locals stay in the evaluator's host stores until a kind that writes or
-//! reads them runs on the device (CH7.3's P2M is the first). So P2M, M2M, M2L, P2L and L2L
-//! hand their batch to the host operator unchanged and move nothing, and on several ranks every
-//! exchange but the sources' runs on the host stores as it does without a device; the source
-//! exchange's ghost tail is uploaded when it arrives. Every M2L call reaches the host operator,
-//! with no early return here: a level with the diagonal form's source signatures per node is a
-//! collective over the node there (Helmholtz CH8.0c2a).
+//! The multipoles and locals stay in the evaluator's host stores (CH7.3's decision, its plan
+//! `docs/helmholtz/tasks/CH7.3a.md`): each leaf call on the device uploads the region it reads or
+//! adds into and P2M and P2L download what they added, so M2M, M2L and L2L run on the host stores
+//! and on several ranks every exchange but the sources' runs on them as it does without a
+//! device (`host_data` lists each event and why it moves nothing); the source exchange's ghost
+//! tail is uploaded when it arrives. Making the expansions resident on the device, and
+//! mirroring the exchanges, is CH7.1's (the roadmap), when M2M and L2L move. Every M2L call
+//! reaches the host operator, with no early return here: a level with the diagonal form's source
+//! signatures per node is a collective over the node there (Helmholtz CH8.0c2a).
 //!
 //! A host-fallback call of L2P, M2P or P2P downloads its leaves' region of the device target
 //! output into a host mirror (one sync), runs the host operator on the mirror, and uploads the
@@ -67,16 +96,19 @@
 //! the device operator downloads the whole target output into the mirror, and the FMM's output
 //! pass reads it there: the host output pass, unchanged.
 //!
-//! A host-fallback upload copies its region (`Device::write`), an allocation inside the level
-//! call that the crate's rules otherwise forbid: the fallback is the skeleton's transitional
-//! path, which the device kernels replace kind by kind. With [`Backend::Cpu`](crate::fmm::Backend::Cpu)
-//! the FMM keeps its rayon pool, unlike Laplace's device path, since every kind but those on
-//! the device runs on the host: the CPU runtime and the pool then share the cores.
+//! An upload of a region copies it (`Device::write`), an allocation inside the level call that
+//! the crate's rules otherwise forbid: the host-fallback calls and the expansions' regions are
+//! the transitional path, which resident expansions (CH7.1) and the device kernels replace. With
+//! [`Backend::Cpu`](crate::fmm::Backend::Cpu) the FMM keeps its rayon pool, unlike Laplace's
+//! device path, since M2M, M2L and L2L run on the host: the CPU runtime and the pool then share
+//! the cores.
 //!
-//! **Per evaluation**: one upload of the local source store (its coordinates and strengths), one
-//! download of the target output, and per level with targets one download and one upload for each
-//! of L2P and M2P (and P2P on the host fallback), one P2P launch per level with targets and near
-//! entries; on several ranks one upload of the ghost tail.
+//! **Per evaluation** (the default placement): one upload of the local source store (its
+//! coordinates and strengths), the zeroing launch, one download of the target output, and per
+//! level with work one upload, one launch and one download for each of P2M and P2L, one upload
+//! and one launch for each of L2P and M2P, one P2P launch; on several ranks one upload of the
+//! ghost tail. One sync per download. A kind on the host fallback instead moves, for L2P, M2P
+//! and P2P, its leaves' region of the target output down and up, and for P2M and P2L nothing.
 //!
 //! # Device errors
 //!
@@ -91,18 +123,27 @@ use std::any::{Any, TypeId};
 use std::ops::Range;
 
 use mpi::traits::Equivalence;
+use tetraleaf_kernels::helmholtz_leaf::{
+    HELMHOLTZ_LEAF_MAX_DEGREE, HelmholtzL2pInputs, HelmholtzLeafKind, HelmholtzLeafLevel,
+    HelmholtzM2pInputs, HelmholtzP2lInputs, HelmholtzP2mInputs, default_layout_for, helmholtz_l2p,
+    helmholtz_m2p, helmholtz_p2l, helmholtz_p2m,
+};
 use tetraleaf_kernels::helmholtz_p2p::{HelmholtzP2pInputs, HelmholtzP2pKind, helmholtz_p2p};
+use tetraleaf_kernels::leaf::LeafLayout;
 use tetraleaf_kernels::p2p::P2pLayout;
-use tetraleaf_kernels::view::{IndexView, LeafCoordinates, PointOffsets};
+use tetraleaf_kernels::view::{BoxCoordinates, IndexView, LeafCoordinates, PointOffsets};
 use tetraleaf_kernels::{
     BackendKind, Device, DeviceBuffer, KernelError, Precision, SourceKind, movement,
 };
+use tetraleaf_math::Complex;
 use tetraleaf_octree::morton;
+use tetraleaf_plan::lists::Csr;
 use tetraleaf_plan::operator::{
     FmmOperator, FmmSizes, HostData, L2l, L2p, M2l, M2m, M2p, P2l, P2m, P2p,
 };
 use tetraleaf_plan::plan::Plan;
 use tetraleaf_plan::store::LeafStore;
+use tetraleaf_ref::helmholtz::Level;
 
 use super::WavenumberKind;
 use super::operator::HelmholtzOperator;
@@ -129,7 +170,8 @@ pub(crate) trait HelmholtzDriver<T: SimdScalar>: FmmOperator<Value = T> + Send {
     /// Where `kind` runs.
     fn placement(&self, kind: OperatorKind) -> Placement;
     /// Allocates the device's stores once the evaluator exists, and uploads its copy of the
-    /// target input after step 8 and the plan's views (Helmholtz CH7.2c): `source_counts` the
+    /// target input after step 8 and the plan's views (Helmholtz CH7.2c, CH7.3d), and allocates
+    /// the buffer of the expansions' regions (CH7.3d): `source_counts` the
     /// points of every leaf of the source store's numbering, of which the first
     /// `local_sources` are local (the ghost tail after them); the source store's coordinates
     /// follow with every evaluation. No level call runs before it.
@@ -162,6 +204,32 @@ pub(crate) trait HelmholtzDriver<T: SimdScalar>: FmmOperator<Value = T> + Send {
 
 /// Why a level call finds the stores: the build attaches them before the evaluator runs.
 const ATTACHED: &str = "the build attaches the stores before any call";
+
+/// The kinds with a device kernel, on the device unless `host_fallback` names them: P2P
+/// (Helmholtz CH7.2c) and the leaf operators (CH7.3d).
+const ON_DEVICE: [OperatorKind; 5] = [
+    OperatorKind::P2m,
+    OperatorKind::P2l,
+    OperatorKind::L2p,
+    OperatorKind::M2p,
+    OperatorKind::P2p,
+];
+
+/// Whether the device's leaf kernels take degree `p` (module documentation, "The leaf
+/// operators on the device"): a call above runs the host operator.
+fn within_leaf_degrees(p: usize) -> bool {
+    p <= HELMHOLTZ_LEAF_MAX_DEGREE
+}
+
+/// The stored form's s and β of `Level::new(k̂, radius)` (`tetraleaf_ref::helmholtz::Level`), as
+/// the host's leaf calls form them.
+fn leaf_level(k: Complex<f64>, radius: f64) -> HelmholtzLeafLevel {
+    let level = Level::new(k, radius);
+    HelmholtzLeafLevel {
+        scale: level.scale(),
+        damping: level.damping(),
+    }
+}
 
 /// The device and the first error of its operations.
 struct Link {
@@ -200,37 +268,85 @@ fn values_of(point_offsets: &[usize], point_size: usize, leaves: Range<usize>) -
     point_size * point_offsets[leaves.start]..point_size * point_offsets[leaves.end]
 }
 
-/// The plan's views as the device takes them (Helmholtz CH7.2c), copied out of the plan before
-/// the build borrows the evaluator's operator.
+/// A CSR's row offsets and entries, as the device uploads them.
+type CsrArrays = (Vec<u32>, Vec<u32>);
+
+/// The arrays of `csr`.
+fn csr_arrays(csr: &Csr) -> CsrArrays {
+    (csr.row_offsets().to_vec(), csr.entries().to_vec())
+}
+
+/// The rows `window` of `csr`, re-based so that row r is row `window.start + r`; every other
+/// row is empty (the X lists outside the local window, `Plan::local_window`).
+fn window_rows(csr: &Csr, window: &Range<usize>) -> CsrArrays {
+    let offsets = csr.row_offsets();
+    let (first, last) = (offsets[window.start], offsets[window.end]);
+    assert!(
+        first == 0 && last as usize == csr.len(),
+        "the X lists outside the level's local window are empty"
+    );
+    (
+        offsets[window.start..=window.end].to_vec(),
+        csr.entries().to_vec(),
+    )
+}
+
+/// The plan's views as the device takes them (Helmholtz CH7.2c, CH7.3d), copied out of the plan
+/// before the build borrows the evaluator's operator.
 pub(crate) struct PlanArrays {
-    /// Per level the near view's row offsets and entries (leaf indices).
-    near: Vec<(Vec<u32>, Vec<u32>)>,
+    /// Per level the near view (P2P).
+    near: Vec<CsrArrays>,
+    /// Per level every box's local leaf (P2M), rows every box of the level.
+    p2m: Vec<CsrArrays>,
+    /// Per level the X lists of the boxes of the local window (P2L), row r box
+    /// `windows[level].start + r`.
+    x: Vec<CsrArrays>,
+    /// Per level the W lists of the local leaves (M2P), as boxes of the next finer level.
+    w: Vec<CsrArrays>,
+    /// Per level the box of each local leaf (L2P).
+    l2p: Vec<CsrArrays>,
     /// Every leaf of the numbering: its level and index on the level.
     leaves: Vec<(u32, [u32; 3])>,
+    /// Every box of every level: its index on the level.
+    boxes: Vec<Vec<[u32; 3]>>,
+    /// Per level the local window (`Plan::local_window`), the boxes whose locals the
+    /// evaluator holds.
+    windows: Vec<Range<usize>>,
 }
 
 impl PlanArrays {
     /// The arrays of `plan`.
     pub(crate) fn of(plan: &Plan) -> Self {
+        let index = plan.index();
+        let levels = plan.levels();
+        let windows: Vec<Range<usize>> = (0..levels.len()).map(|l| plan.local_window(l)).collect();
+        let decode = |key| {
+            let (level, index) = morton::decode(key);
+            (level as u32, index.map(|c| c as u32))
+        };
         Self {
-            near: plan
-                .levels()
+            near: levels
                 .iter()
-                .map(|lists| {
-                    let near = lists.near();
-                    (near.row_offsets().to_vec(), near.entries().to_vec())
-                })
+                .map(|lists| csr_arrays(lists.near()))
                 .collect(),
-            leaves: plan
-                .index()
+            p2m: levels.iter().map(|lists| csr_arrays(lists.p2m())).collect(),
+            x: levels
+                .iter()
+                .zip(&windows)
+                .map(|(lists, window)| window_rows(lists.x(), window))
+                .collect(),
+            w: levels.iter().map(|lists| csr_arrays(lists.w())).collect(),
+            l2p: levels.iter().map(|lists| csr_arrays(lists.l2p())).collect(),
+            leaves: index
                 .leaves()
                 .keys()
                 .iter()
-                .map(|&key| {
-                    let (level, index) = morton::decode(key);
-                    (level as u32, index.map(|c| c as u32))
-                })
+                .map(|&key| decode(key))
                 .collect(),
+            boxes: (0..levels.len())
+                .map(|l| index.keys(l).iter().map(|&key| decode(key).1).collect())
+                .collect(),
+            windows,
         }
     }
 }
@@ -268,12 +384,22 @@ fn p2p_layout(device: &Device) -> P2pLayout {
     }
 }
 
-/// The plan's views on the device (Helmholtz CH7.2c).
+/// The plan's views on the device (Helmholtz CH7.2c, CH7.3d).
 struct Views {
     /// Per level the near view.
     near: Vec<IndexView>,
+    /// Per level the P2M view, a row per box of the level.
+    p2m: Vec<IndexView>,
+    /// Per level the P2L view, a row per box of the local window.
+    x: Vec<IndexView>,
+    /// Per level the M2P view, a row per local leaf.
+    w: Vec<IndexView>,
+    /// Per level the L2P view, a row per local leaf.
+    l2p: Vec<IndexView>,
     /// Every leaf of the numbering.
     leaves: LeafCoordinates,
+    /// Every box of every level (the frames of P2L and M2P).
+    boxes: BoxCoordinates,
     /// The source store's point offsets, every leaf of the numbering.
     source_offsets: PointOffsets,
     /// The target stores' point offsets, the local leaves.
@@ -295,6 +421,9 @@ struct Stores {
     target_output: DeviceBuffer<f64>,
     /// The host mirror of the target output: the host-fallback calls' and the output pass's.
     mirror: LeafStore<f64>,
+    /// The region of the host stores' expansions a leaf call on the device reads or adds into
+    /// (Helmholtz CH7.3d): the largest of a level's multipoles and a local window's locals.
+    expansions: DeviceBuffer<f64>,
     views: Views,
 }
 
@@ -317,12 +446,14 @@ struct HelmholtzDevice {
 }
 
 impl HelmholtzDevice {
-    /// The device operator of `host` on `device`, P2P on the device unless `host_fallback` names
-    /// it, its stores not yet allocated.
+    /// The device operator of `host` on `device`, P2P, P2M, L2P, M2P and P2L on the device
+    /// unless `host_fallback` names them, its stores not yet allocated.
     fn new(host: HelmholtzOperator<f64>, device: Device, host_fallback: &[OperatorKind]) -> Self {
         let mut placement = [Placement::Host; OperatorKind::ALL.len()];
-        if !host_fallback.contains(&OperatorKind::P2p) {
-            placement[OperatorKind::P2p as usize] = Placement::Device;
+        for kind in ON_DEVICE {
+            if !host_fallback.contains(&kind) {
+                placement[kind as usize] = Placement::Device;
+            }
         }
         Self {
             host,
@@ -411,6 +542,249 @@ impl HelmholtzDevice {
     }
 }
 
+impl HelmholtzDevice {
+    /// Whether a call of `kind` at leaf degree `p` runs on the device: placed there, and p within
+    /// the kernels' degrees (module documentation, "The leaf operators on the device").
+    fn leaf_on_device(&self, kind: OperatorKind, p: usize) -> bool {
+        self.placement(kind) == Placement::Device && within_leaf_degrees(p)
+    }
+
+    /// The path of a leaf call at k̂ = `k` (the densities' columns and planes; on Yukawa the real
+    /// path at κ̂ = Im k̂).
+    fn leaf_kind(&self, k: Complex<f64>) -> HelmholtzLeafKind {
+        let densities = self.host.densities();
+        if self.host.wavenumber().kind() == WavenumberKind::Yukawa {
+            HelmholtzLeafKind::Yukawa {
+                kappa: k.im,
+                columns: densities.columns(),
+            }
+        } else {
+            HelmholtzLeafKind::Complex {
+                k: [k.re, k.im],
+                charges: densities.columns() / densities.vectors(),
+                vectors: densities.vectors(),
+                multipole_planes: densities.multipole_planes(),
+            }
+        }
+    }
+
+    /// k̂ = k r_l of `level`'s boxes, P2M's and L2P's (`Densities::leaf_level`'s product).
+    fn box_k(&self, level: usize) -> Complex<f64> {
+        let (k, r) = (self.host.wavenumber(), self.host.radius(level));
+        Complex::new(k.re() * r, k.im() * r)
+    }
+
+    /// The layout of a leaf call at degree p: `default_layout_for` of the densities' sources.
+    fn leaf_layout(&self, p: usize) -> LeafLayout {
+        let sources = source_kind(self.host.densities().sources());
+        default_layout_for(self.link.device.info(), p, sources)
+    }
+
+    /// The device P2M of `level` into `multipoles`, the level's host store (module documentation,
+    /// "The leaf operators on the device"): the level's multipoles up, one launch, the level's
+    /// multipoles down. False, and nothing done, where the degree asks for the host operator.
+    fn p2m_on_device(&mut self, level: usize, multipoles: &mut [f64]) -> bool {
+        let p = self.host.leaf_degree(level);
+        if !self.leaf_on_device(OperatorKind::P2m, p) {
+            return false;
+        }
+        let stores = self.stores.as_ref().expect(ATTACHED);
+        if self.host.skips(OperatorKind::P2m, level, false) || stores.views.p2m[level].is_empty() {
+            return true;
+        }
+        let k = self.box_k(level);
+        let (kind, layout) = (self.leaf_kind(k), self.leaf_layout(p));
+        let sources = source_kind(self.host.densities().sources());
+        let q = self.host.degree(level);
+        let Stores {
+            sources: store,
+            expansions,
+            views,
+            ..
+        } = self.stores.as_mut().expect(ATTACHED);
+        let n = multipoles.len();
+        let inputs = HelmholtzP2mInputs {
+            view: &views.p2m[level],
+            source_offsets: &views.source_offsets,
+            sources: store.as_slice(),
+            source_kind: sources,
+            kind,
+            level: leaf_level(k, 1.0),
+            degree: p,
+            stride_degree: q,
+        };
+        self.link
+            .run(|d| d.write(expansions.slice_mut(..n), multipoles));
+        self.link
+            .run(|d| helmholtz_p2m(d, layout, &inputs, expansions.slice_mut(..n)));
+        self.link
+            .run(|d| d.download(expansions.slice(..n), multipoles));
+        true
+    }
+
+    /// The device P2L of `level` into `locals`, the level's local window from box `first_box`
+    /// (module documentation, "The leaf operators on the device"): the window's locals up, one
+    /// launch, the window's locals down. False, and nothing done, where the degree asks for the
+    /// host operator.
+    fn p2l_on_device(&mut self, level: usize, first_box: usize, locals: &mut [f64]) -> bool {
+        let p = self.host.leaf_degree(level);
+        if !self.leaf_on_device(OperatorKind::P2l, p) {
+            return false;
+        }
+        let stores = self.stores.as_ref().expect(ATTACHED);
+        let view = &stores.views.x[level];
+        if self.host.skips(OperatorKind::P2l, level, false) || view.is_empty() {
+            return true;
+        }
+        assert_eq!(
+            locals.len(),
+            view.nrows() * self.host.local_size(level),
+            "the P2L view, a row per box of the local window"
+        );
+        // The X leaves lie one level up: k̂ of their level, their units (r̂(t|s) = 1/2).
+        let k = self.host.tables().k_hat(level - 1);
+        let (kind, layout) = (self.leaf_kind(k), self.leaf_layout(p));
+        let sources = source_kind(self.host.densities().sources());
+        let q = self.host.degree(level);
+        let Stores {
+            sources: store,
+            expansions,
+            views,
+            ..
+        } = self.stores.as_mut().expect(ATTACHED);
+        let n = locals.len();
+        let inputs = HelmholtzP2lInputs {
+            view: &views.x[level],
+            box_level: level,
+            first_box,
+            boxes: &views.boxes,
+            leaves: &views.leaves,
+            source_offsets: &views.source_offsets,
+            sources: store.as_slice(),
+            source_kind: sources,
+            kind,
+            level: leaf_level(k, 0.5),
+            degree: p,
+            stride_degree: q,
+        };
+        self.link
+            .run(|d| d.write(expansions.slice_mut(..n), locals));
+        self.link
+            .run(|d| helmholtz_p2l(d, layout, &inputs, expansions.slice_mut(..n)));
+        self.link.run(|d| d.download(expansions.slice(..n), locals));
+        true
+    }
+
+    /// The device L2P of `level` on `leaves` from `locals`, the level's local window from box
+    /// `first_box` (module documentation, "The leaf operators on the device"): the window's
+    /// locals up, one launch into the device target output. False, and nothing done, where the
+    /// degree asks for the host operator.
+    fn l2p_on_device(
+        &mut self,
+        level: usize,
+        leaves: Range<usize>,
+        first_box: usize,
+        locals: &[f64],
+    ) -> bool {
+        let p = self.host.leaf_degree(level);
+        if !self.leaf_on_device(OperatorKind::L2p, p) {
+            return false;
+        }
+        let stores = self.stores.as_ref().expect(ATTACHED);
+        let size = stores.mirror.point_size();
+        let values = values_of(stores.mirror.point_offsets(), size, leaves.clone());
+        let view = &stores.views.l2p[level];
+        if self.host.skips(OperatorKind::L2p, level, false) || values.is_empty() || view.is_empty()
+        {
+            return true;
+        }
+        assert_eq!(view.nrows(), leaves.len(), "the L2P view, a row per leaf");
+        let k = self.box_k(level);
+        let (kind, layout) = (self.leaf_kind(k), self.leaf_layout(p));
+        let (q, gradients) = (self.host.degree(level), self.host.gradients());
+        let Stores {
+            target_input,
+            target_output,
+            expansions,
+            views,
+            ..
+        } = self.stores.as_mut().expect(ATTACHED);
+        let n = locals.len();
+        let inputs = HelmholtzL2pInputs {
+            view: &views.l2p[level],
+            first_leaf: leaves.start,
+            first_box,
+            target_offsets: &views.target_offsets,
+            target_input: target_input.as_slice(),
+            kind,
+            level: leaf_level(k, 1.0),
+            degree: p,
+            stride_degree: q,
+        };
+        self.link
+            .run(|d| d.write(expansions.slice_mut(..n), locals));
+        let output = target_output.as_slice_mut();
+        self.link
+            .run(|d| helmholtz_l2p(d, layout, gradients, &inputs, expansions.slice(..n), output));
+        true
+    }
+
+    /// The device M2P of `level` on `leaves` from `multipoles`, level + 1's host store (module
+    /// documentation, "The leaf operators on the device"): those multipoles up, one launch into
+    /// the device target output. False, and nothing done, where the degree asks for the host
+    /// operator.
+    fn m2p_on_device(&mut self, level: usize, leaves: Range<usize>, multipoles: &[f64]) -> bool {
+        if self.placement(OperatorKind::M2p) == Placement::Host {
+            return false;
+        }
+        let stores = self.stores.as_ref().expect(ATTACHED);
+        let size = stores.mirror.point_size();
+        let values = values_of(stores.mirror.point_offsets(), size, leaves.clone());
+        let view = &stores.views.w[level];
+        if self.host.skips(OperatorKind::M2p, level, false) || values.is_empty() || view.is_empty()
+        {
+            return true;
+        }
+        // A non-empty W list names boxes of level + 1, which then exists.
+        let p = self.host.leaf_degree(level + 1);
+        if !within_leaf_degrees(p) {
+            return false;
+        }
+        assert_eq!(view.nrows(), leaves.len(), "the M2P view, a row per leaf");
+        // The target leaves' k̂ and units (r̂(s|t) = 1/2); the degree the W boxes' level's.
+        let k = self.host.tables().k_hat(level);
+        let (kind, layout) = (self.leaf_kind(k), self.leaf_layout(p));
+        let (q, gradients) = (self.host.degree(level + 1), self.host.gradients());
+        let Stores {
+            target_input,
+            target_output,
+            expansions,
+            views,
+            ..
+        } = self.stores.as_mut().expect(ATTACHED);
+        let n = multipoles.len();
+        let inputs = HelmholtzM2pInputs {
+            view: &views.w[level],
+            box_level: level + 1,
+            first_leaf: leaves.start,
+            boxes: &views.boxes,
+            leaves: &views.leaves,
+            target_offsets: &views.target_offsets,
+            target_input: target_input.as_slice(),
+            kind,
+            level: leaf_level(k, 0.5),
+            degree: p,
+            stride_degree: q,
+        };
+        self.link
+            .run(|d| d.write(expansions.slice_mut(..n), multipoles));
+        let output = target_output.as_slice_mut();
+        self.link
+            .run(|d| helmholtz_m2p(d, layout, gradients, &inputs, expansions.slice(..n), output));
+        true
+    }
+}
+
 /// The counters between two readings.
 fn counters_between(before: Counters, after: Counters) -> Counters {
     Counters {
@@ -449,10 +823,14 @@ impl FmmSizes for HelmholtzDevice {
 }
 
 impl FmmOperator for HelmholtzDevice {
-    // The kinds that write the multipoles or locals: the host operator on the batch as given
-    // (the expansions live in the evaluator's host stores; module documentation).
-    fn p2m(&mut self, batch: P2m<'_, f64>) {
-        self.host.p2m(batch);
+    // The kinds that write the multipoles or locals: on the device, the host stores' region
+    // through the device (P2M, P2L), else the host operator on the batch as given (the
+    // expansions live in the evaluator's host stores; module documentation).
+    fn p2m(&mut self, mut batch: P2m<'_, f64>) {
+        debug_assert_eq!(batch.multipoles.first(), 0, "P2M's multipoles from box 0");
+        if !self.p2m_on_device(batch.level, batch.multipoles.as_mut_slice()) {
+            self.host.p2m(batch);
+        }
     }
 
     fn m2m(&mut self, batch: M2m<'_, f64>) {
@@ -464,8 +842,11 @@ impl FmmOperator for HelmholtzDevice {
         self.host.m2l(batch);
     }
 
-    fn p2l(&mut self, batch: P2l<'_, f64>) {
-        self.host.p2l(batch);
+    fn p2l(&mut self, mut batch: P2l<'_, f64>) {
+        let first_box = batch.locals.first();
+        if !self.p2l_on_device(batch.level, first_box, batch.locals.as_mut_slice()) {
+            self.host.p2l(batch);
+        }
     }
 
     fn l2l(&mut self, batch: L2l<'_, f64>) {
@@ -475,6 +856,10 @@ impl FmmOperator for HelmholtzDevice {
     // The kinds that add into the target output, which lives on the device.
     fn l2p(&mut self, batch: L2p<'_, f64>) {
         let leaves = batch.leaves.clone();
+        let (level, first_box) = (batch.level, batch.locals.first());
+        if self.l2p_on_device(level, leaves.clone(), first_box, batch.locals.as_slice()) {
+            return;
+        }
         self.on_output(leaves.clone(), |host, mirror| {
             host.l2p(L2p {
                 target_output: mirror.range_mut(leaves),
@@ -485,6 +870,10 @@ impl FmmOperator for HelmholtzDevice {
 
     fn m2p(&mut self, batch: M2p<'_, f64>) {
         let leaves = batch.leaves.clone();
+        debug_assert_eq!(batch.multipoles.first(), 0, "M2P's multipoles from box 0");
+        if self.m2p_on_device(batch.level, leaves.clone(), batch.multipoles.as_slice()) {
+            return;
+        }
         self.on_output(leaves.clone(), |host, mirror| {
             host.m2p(M2p {
                 target_output: mirror.range_mut(leaves),
@@ -525,15 +914,27 @@ impl FmmOperator for HelmholtzDevice {
                     self.link.run(|d| d.write(slice, ghosts.as_slice()));
                 }
             }
-            // The expansions live in the evaluator's host stores, and the source exchange
-            // reads the host's source store, which the FMM keeps current.
-            _ => {}
+            // The source exchange reads the host's source store, which the FMM keeps current.
+            HostData::SendSources { .. } => {}
+            // The expansions live in the evaluator's host stores (CH7.3's decision): every
+            // exchange of multipoles or locals runs on them unchanged, and each device call
+            // uploads the region it reads or adds into from them (module documentation,
+            // "Residency"). A kind that keeps expansions on the device decides each event
+            // anew: the assigned `Global` locals (`SendGlobalLocals`, `ReceivedGlobalLocals`)
+            // are the default since Helmholtz CH8.6b (review 2026-12-14, C18).
+            HostData::SendReduction { .. }
+            | HostData::ReceivedReduction { .. }
+            | HostData::SendMultipoles { .. }
+            | HostData::ReceivedTop { .. }
+            | HostData::ReceivedMultipoles { .. }
+            | HostData::SendGlobalLocals { .. }
+            | HostData::ReceivedGlobalLocals { .. } => {}
         }
     }
 }
 
 impl HelmholtzDevice {
-    /// Uploads the plan's views (Helmholtz CH7.2c) and checks the P2P layout on the device for
+    /// Uploads the plan's views (Helmholtz CH7.2c, CH7.3d) and checks the P2P layout on the device for
     /// the densities' sources (the kernel's own check of the dipole tile's shared memory follows
     /// at each launch).
     fn upload_views(
@@ -550,17 +951,29 @@ impl HelmholtzDevice {
             .check_sources(&info, Precision::F64, kind)
             .map_err(device_error)?;
         let nleaves = views.leaves.len();
-        let mut near = Vec::with_capacity(views.near.len());
-        for (offsets, entries) in &views.near {
-            near.push(
-                self.link
-                    .build(|d| IndexView::upload(d, offsets, entries, nleaves))?,
-            );
-        }
+        let nlevels = views.near.len();
+        let nboxes = |level: usize| views.boxes.get(level).map_or(0, Vec::len);
+        // Each view's entries bounded by what they address: leaves, or the boxes of a level.
+        let mut upload = |lists: &[CsrArrays], bound: &dyn Fn(usize) -> usize| {
+            let mut uploaded = Vec::with_capacity(lists.len());
+            for (level, (offsets, entries)) in lists.iter().enumerate() {
+                let columns = bound(level);
+                uploaded.push(
+                    self.link
+                        .build(|d| IndexView::upload(d, offsets, entries, columns))?,
+                );
+            }
+            Ok::<_, FmmError>(uploaded)
+        };
+        let near = upload(&views.near, &|_| nleaves)?;
+        let p2m = upload(&views.p2m, &|_| nleaves)?;
+        let x = upload(&views.x, &|_| nleaves)?;
+        let w = upload(&views.w, &|level| nboxes(level + 1))?;
+        let l2p = upload(&views.l2p, &nboxes)?;
         let sources = point_offsets(source_counts).map_err(device_error)?;
         let targets = point_offsets(target_counts).map_err(device_error)?;
         let tables = self.host.tables();
-        let k_hat = (0..views.near.len())
+        let k_hat = (0..nlevels)
             .map(|level| {
                 let k = tables.k_hat(level);
                 [k.re, k.im]
@@ -568,9 +981,16 @@ impl HelmholtzDevice {
             .collect();
         Ok(Views {
             near,
+            p2m,
+            x,
+            w,
+            l2p,
             leaves: self
                 .link
                 .build(|d| LeafCoordinates::upload(d, &views.leaves))?,
+            boxes: self
+                .link
+                .build(|d| BoxCoordinates::upload(d, &views.boxes))?,
             source_offsets: self.link.build(|d| PointOffsets::upload(d, &sources))?,
             target_offsets: self.link.build(|d| PointOffsets::upload(d, &targets))?,
             k_hat,
@@ -614,6 +1034,15 @@ impl HelmholtzDriver<f64> for HelmholtzDevice {
         let sources = self.link.build(|d| d.alloc(nsources))?;
         let target_output = self.link.build(|d| d.alloc(output_size * npoints))?;
         let target_input = self.link.build(|d| d.upload(input.as_slice()))?;
+        // The largest region a leaf call moves: a level's multipoles (P2M; M2P's of the next
+        // level) or a local window's locals (P2L, L2P).
+        let regions = (0..views.near.len()).map(|level| {
+            let multipoles = views.boxes[level].len() * self.host.multipole_size(level);
+            let locals = views.windows[level].len() * self.host.local_size(level);
+            multipoles.max(locals)
+        });
+        let nexpansions = regions.max().unwrap_or(0);
+        let expansions = self.link.build(|d| d.alloc(nexpansions))?;
         let views = self.upload_views(views, source_counts, &target_counts)?;
         self.stores = Some(Stores {
             sources,
@@ -622,6 +1051,7 @@ impl HelmholtzDriver<f64> for HelmholtzDevice {
             target_input,
             target_output,
             mirror,
+            expansions,
             views,
         });
         self.build = counters_between(self.opened, self.link.device.counters());
@@ -709,4 +1139,18 @@ where
     let boxed: Box<dyn HelmholtzDriver<f64>> =
         Box::new(HelmholtzDevice::new(host, device, host_fallback));
     same_type(boxed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The leaf kernels' degrees: to `HELMHOLTZ_LEAF_MAX_DEGREE` on the device, above it the host
+    /// operator (module documentation, "The leaf operators on the device").
+    #[test]
+    fn the_largest_leaf_degree_on_the_device() {
+        assert!(within_leaf_degrees(0));
+        assert!(within_leaf_degrees(HELMHOLTZ_LEAF_MAX_DEGREE));
+        assert!(!within_leaf_degrees(HELMHOLTZ_LEAF_MAX_DEGREE + 1));
+    }
 }
