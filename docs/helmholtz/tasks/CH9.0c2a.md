@@ -41,7 +41,7 @@ stay those of the reference P2P, and the P2P is faster.
   - NEON on the M6: `w1` to kD 100 (`MAX_W1_KD=100`), `w1-normal` to kD 100, `w3`. Accuracy only.
   - AVX-512 on Kathleen: every case of `w1`, `w1-normal` and `w3` (kD to 500; CH9.0b2's slowest launch there took
     74 s).
-  - AVX2 on Kathleen (`--p2p avx2` against `--p2p reference`): CH9.0b2's eight AVX2 cases (its report §3: the worst of
+  - AVX2 on Kathleen (`--p2p avx2` on both binaries): CH9.0b2's eight AVX2 cases (its report §3: the worst of
     NEON and AVX-512 and the worst of each kind of k).
 - **Why not `--p2p reference`.** `P2pChoice::Reference` takes the scalar kernel's machine class, x86's
   (`default_max_points_per_leaf`, the cost classes). On NEON and AVX2 it would build another tree than the kernels'
@@ -78,8 +78,8 @@ stay those of the reference P2P, and the P2P is faster.
     per-target `p2p_dipoles`, the charges' kernel and Laplace's dipole kernel, on the W1 cells of `p2p_kernels`, one
     thread. Every kernel is checked against `direct_sum_dipoles` first.
 - **`tools/helmholtz/`**:
-  - `ch9-0b2-runs.sh` gains `ARGS` (default empty), appended to every launch, so that `ARGS='--p2p reference'` reruns a
-    stage on the reference;
+  - `ch9-0b2-runs.sh` unchanged: its `BIN`, `CASES`, `SUFFIX` and `AGAIN` run both binaries (the plan's `ARGS` was
+    dropped with the amendment);
   - `ch9-0c2a-runs.sh` holds the stages: `accuracy` (the two settings through `ch9-0b2-runs.sh`), `pairs` (the
     example), `fmm` (the timed FMM pairs);
   - `ch9-0c2a-tables.py` on `common.py`: the ratio table, the pass and the times.
@@ -188,6 +188,32 @@ one rank at CHA.8a, which ran fewer checks. `check_dipole_kernels` builds 2 + 2 
 on small trees. The device path's host fallback (`helmholtz_device`) passed at 1, 2 and 4 ranks; its CPU-runtime run is
 CI's.
 
+### Self-review
+
+By a subagent: no blocking finding; the operator path checked against the chunk layout, the scale, the planes and the
+order. Taken:
+- the stale docs (operator "Dipoles", `p2p_yukawa`, `fmm` "Operators");
+- `check_dipole_kernels` on real moments with gradients and on Yukawa with complex moments (its second column), and
+  the `leaves_batched` assert;
+- the example's check of every timed dipole variant (real d and damped d at the damped k were timed unchecked), and
+  `test = true` so that `cargo test` runs it;
+- the runs script refusing `pairs` and `fmm` on the Mac, recording both binaries' revisions in `env.txt`, and naming
+  the macOS split;
+- the tables script refusing rows whose two runs differ in class or degrees (none did), and no `inf` ratio for equal
+  zeros;
+- the plan's stale text.
+
+After the fixes, `helmholtz_fmm` passed again at 1, 2 and 4 ranks (24.1, 22.5, 20.5 s), with 12 kernel checks.
+
+Left:
+- the example builds `P2pKernel::new` inside the timed call: cheap, and the same for every code;
+- the reference's per-pair timing leaves out the operator's `moments_of` and per-target plane copies, so the FMM's P2P
+  ratio (report §4) is the operator's;
+- reference files without a kernel counterpart are not listed (none exist).
+
+The timed runs used the example before its check widened. Its timed code is unchanged; the widened check passed on the
+M6.
+
 ### Deviations
 
 - **The reference of the runs** is `main`'s binary, not `--p2p reference`: amended before any run (above).
@@ -206,3 +232,4 @@ None.
   defaults, replacing `--p2p reference`. `P2pChoice::Reference` takes x86's class, and its tree differs on NEON and
   AVX2 (found reading `default_max_points_per_leaf` while writing the tables script).
 - The AVX2 cases are CH9.0b2's eight (its report §3), not "six".
+- `ch9-0b2-runs.sh`'s `ARGS` was not added: the two binaries run through its `BIN`.

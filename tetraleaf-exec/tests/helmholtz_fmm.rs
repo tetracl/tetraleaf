@@ -1626,10 +1626,20 @@ fn helmholtz_fmm() {
         check_dipoles(scenario, bound, &comm);
     }
     // The dipoles' P2P kernels against the reference's (CH9.0c2a): complex k with complex moments,
-    // real k with real moments, Yukawa.
+    // real k with real moments and gradients, Yukawa with real and with complex moments (its second
+    // column).
     check_dipole_kernels(&scenarios()[0], ERROR_FACTOR * 1e-3, &comm);
-    check_dipole_kernels(&scenarios()[2], P8_BOUND, &comm);
+    check_dipole_kernels(
+        &Scenario {
+            name: "clusters, kD = 20, p = 8, real charges, separate targets, gradients",
+            gradients: true,
+            ..scenarios()[2].clone()
+        },
+        P8_BOUND,
+        &comm,
+    );
     check_dipole_kernels(&yukawa_scenarios()[0], ERROR_FACTOR * 1e-3, &comm);
+    check_dipole_kernels(&yukawa_scenarios()[1], ERROR_FACTOR * 1e-6, &comm);
     check_dipole_defaults(&scenarios()[0], ERROR_FACTOR * 1e-3, &comm);
     check_dipole_defaults(&sphere_scenario(), ERROR_FACTOR * 1e-3, &comm);
     check_dipole_defaults(&yukawa_scenarios()[1], ERROR_FACTOR * 1e-6, &comm);

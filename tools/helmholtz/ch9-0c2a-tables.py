@@ -60,6 +60,10 @@ def ratio_rows(out_dir):
             if a is None or b is None or None in (a.phi, a.grad, b.phi, b.grad):
                 missing.append(f"{path} or {reference} at {e}")
                 continue
+            if (a.code, a.p) != (b.code, b.p):
+                missing.append(f"{path} at {e}: not the reference's class and degrees ({a.code}, {a.p} against "
+                               f"{b.code}, {b.p})")
+                continue
             isa = a.code[a.code.find("(") + 1:a.code.find(")")] if "(" in a.code else "?"
             rows.append((name, e, isa, a.phi, b.phi, a.grad, b.grad))
     return rows, missing
@@ -80,7 +84,8 @@ def cmd_ratios(dirs):
             bad += not ok
             if f_p or f_g:
                 floor.append(f"{name} {e}")
-            rp, rg = pk / pr if pr else float("inf"), gk / gr if gr else float("inf")
+            rp = pk / pr if pr else (1.0 if pk == pr else float("inf"))
+            rg = gk / gr if gr else (1.0 if gk == gr else float("inf"))
             for r in (rp, rg):
                 if r > worst[0]:
                     worst = (r, f"{name} {e} ({isa})")

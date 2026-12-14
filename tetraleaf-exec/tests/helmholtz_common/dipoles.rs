@@ -381,7 +381,9 @@ pub fn check_dipole_kernels(scenario: &Scenario, bound: f64, comm: &SimpleCommun
             assert_errors(&format!("{what}, {isa}"), errors, bound, comm);
             if isa == Isa::Scalar {
                 let scalar_builder = isa_builder.clone().reference_leaves(true);
-                let (_, scalar) = run_sources(&scalar_builder, &inputs, (kind, sources), comm);
+                let (fmm, scalar) = run_sources(&scalar_builder, &inputs, (kind, sources), comm);
+                assert!(!fmm.operator().leaves_batched());
+                drop(fmm);
                 assert_same(
                     &format!("{what}: Isa::Scalar with the reference's leaves against Reference"),
                     &scalar,

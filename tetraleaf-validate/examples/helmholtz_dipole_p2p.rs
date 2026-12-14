@@ -24,8 +24,10 @@
 //! "speed-up" is the kernel's pairs per second over the reference's on the same variant and cell;
 //! "d / q" the dipole kernel's time per pair over the charges' kernel's of the same kind and ISA
 //! (real d / real q, complex d / complex q, damped d / damped q, Yukawa d / Yukawa q). Before any
-//! timing, each kernel's complex d and Yukawa d, and the reference's, are measured against
-//! `direct_sum_dipoles` and `direct_sum_dipoles_yukawa` on the first four sets of the cell: the
+//! timing, every dipole variant of each code (the kernels' four, the reference's three) is measured
+//! against
+//! `direct_sum_dipoles` and `direct_sum_dipoles_yukawa` on the first four sets of the cell (the
+//! charges' kernels are CH3.4b's and CH2.4b's, checked in their own tests): the
 //! largest error of either part, relative per target to Σ |d| (1 + |k| r) e^{−Im(k) r} / r² (φ) and
 //! Σ |d| (1 + |k| r)² e^{−Im(k) r} / r³ (each part of each ∇φ component), within 1e-5 (f32) and
 //! 1e-13 (f64), CH9.0c1's sum tolerances; the example stops otherwise.
@@ -293,6 +295,7 @@ fn evaluate<T: SimdScalar>(
 fn errors<T: SimdScalar>(
     k: Complex<f64>,
     yukawa: bool,
+    kind: Moments,
     set: &Set<T>,
     calls: &[Call<T>],
     potential: &[Complex<f64>],
@@ -312,7 +315,14 @@ fn errors<T: SimdScalar>(
             .triples
             .iter()
             .map(|d| {
-                d.map(|c| Complex::new(c.re.to_f64(), if yukawa { 0.0 } else { c.im.to_f64() }))
+                d.map(|c| {
+                    let im = if yukawa || kind == Moments::Real {
+                        0.0
+                    } else {
+                        c.im.to_f64()
+                    };
+                    Complex::new(c.re.to_f64(), im)
+                })
             })
             .collect();
         if yukawa {
@@ -367,7 +377,7 @@ fn errors<T: SimdScalar>(
 /// φ and, with gradients, ∇φ as complex values in f64.
 type Complex64Outputs = (Vec<Complex<f64>>, Option<Vec<[Complex<f64>; 3]>>);
 
-/// `code`'s outputs of `variant` (complex d or Yukawa d) as complex values in f64.
+/// `code`'s outputs of a dipole `variant` as complex values in f64.
 fn outputs_f64<T: SimdScalar>(
     code: Code,
     variant: Variant,
@@ -404,7 +414,8 @@ fn outputs_f64<T: SimdScalar>(
     (p, gr)
 }
 
-/// The largest errors of `code` on complex d and Yukawa d over the first [`CHECKED_SETS`] sets.
+/// The largest errors of `code` over the first [`CHECKED_SETS`] sets, on every dipole variant it
+/// runs (real d, complex d and Yukawa d at real k or κ = Re k, damped d at k), against the direct sums.
 fn accuracy<T: SimdScalar>(
     code: Code,
     k: Complex<T>,
@@ -413,17 +424,36 @@ fn accuracy<T: SimdScalar>(
     g: bool,
 ) -> (f64, f64) {
     let mut worst = (0.0f64, 0.0f64);
-    let k64 = Complex::new(k.re.to_f64(), 0.0);
     for set in pool.iter().take(CHECKED_SETS) {
         let n = set.targets.len();
         let calls = calls(set, form);
-        for variant in [Variant::ComplexD, Variant::YukawaD] {
+        for variant in [
+            Variant::RealD,
+            Variant::ComplexD,
+            Variant::DampedD,
+            Variant::YukawaD,
+        ] {
+            if code == Code::Reference && !variant.has_reference() {
+                continue;
+            }
             let mut out = Outputs::new(n);
             evaluate(code, variant, k, set, &calls, g, &mut out);
             let (p, gr) = outputs_f64(code, variant, n, &out, g);
+            let im = if variant == Variant::DampedD {
+                k.im.to_f64()
+            } else {
+                0.0
+            };
+            let k64 = Complex::new(k.re.to_f64(), im);
+            let moments = if variant == Variant::RealD {
+                Moments::Real
+            } else {
+                Moments::Complex
+            };
             let e = errors(
                 k64,
                 variant == Variant::YukawaD,
+                moments,
                 set,
                 &calls,
                 &p,
@@ -433,6 +463,13 @@ fn accuracy<T: SimdScalar>(
         }
     }
     worst
+}
+
+/// The moments a check compares with: the real parts alone (real d, Yukawa d) or complex ones.
+#[derive(Clone, Copy, PartialEq)]
+enum Moments {
+    Real,
+    Complex,
 }
 
 /// One code on one cell and output: Gpairs/s per variant (NaN where the code has none) and its
@@ -608,7 +645,7 @@ fn print_header(quick: bool, re_k: f64, im_k: f64) {
          `p2p_dipoles` per target (complex d, damped d) and `p2p_dipoles_yukawa` (Yukawa d)."
     );
     println!(
-        "- Accuracy (complex d and Yukawa d) against the direct sums on the first {CHECKED_SETS} \
+        "- Accuracy (every dipole variant of the code) against the direct sums on the first {CHECKED_SETS} \
          sets, relative per target to Σ |d| (1 + |k| r) e^(−Im(k) r) / r² (φ) and \
          Σ |d| (1 + |k| r)² e^(−Im(k) r) / r³ (∇φ), checked before timing."
     );

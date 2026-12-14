@@ -51,9 +51,10 @@
 //! With dipole sources (Helmholtz CH9.0b1; [`Densities::with_sources`], CONVENTIONS §3.15
 //! "Dipole sources") the source chunk holds the moments in the leaf's units d̂ = d / r_s after
 //! the charges ([`Densities`], "Dipoles"), and only P2M, P2L and P2P change: each adds the leaf's
-//! charge terms first, by the bodies above, and then its dipole terms, by the reference's dipole
-//! operators of `tetraleaf_ref::helmholtz` per source in point order, as Laplace's operator does
-//! (its "Dipoles"):
+//! charge terms first, by the bodies above, and then its dipole terms: P2M and P2L by the
+//! reference's dipole operators of `tetraleaf_ref::helmholtz` per source in point order, as
+//! Laplace's operator does (its "Dipoles"), and P2P by `tetraleaf-simd`'s dipole kernels (the
+//! reference's under [`P2pChoice::Reference`]; Helmholtz CH9.0c2a):
 //!
 //! | Kind | Dipole part, after the charges' |
 //! | --- | --- |
@@ -4822,7 +4823,7 @@ impl<T: SimdScalar> Kernel<T> {
     /// Yukawa's P2P at κ̂ = `kappa` (module documentation, "Yukawa"): per real charge column j
     /// into output column j, by the kernel or the reference; `points` the sources in the
     /// target's units. With dipoles (Helmholtz CH9.0b1) then column j's moments times `scale`
-    /// (r̂(s|t)) by the reference.
+    /// (r̂(s|t)), by the kernel (Helmholtz CH9.0c2a) or the reference.
     fn p2p_yukawa(
         &self,
         (kappa, scale): (T, T),

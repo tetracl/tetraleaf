@@ -23,7 +23,7 @@
 #             (`fmm-real`): `helmholtz_fmm3d compare --settings defaults --evaluations 3`, A = this branch's binary
 #             (the kernels), B = REFERENCE, in A B B A A B, one setting per launch, into
 #             <out-dir>/fmm/<case>-<A|B>.<n>.md. Timed: never on the M6.
-# SPLIT (ranks x threads; default 4x10 under Slurm, else 8x9), GATE=1 (the quiet gate of ch8-6-runs.sh, for a shared
+# SPLIT (ranks x threads; default 4x10 under Slurm, 1x6 on macOS, else 8x9), GATE=1 (the quiet gate of ch8-6-runs.sh, for a shared
 # machine such as locust), TIMEOUT (per timed launch, default 3600 s) and DRY_RUN (print the launches) pass through.
 # On Kathleen inside a job, <out-dir> outside the synced tree, for example
 #
@@ -81,6 +81,9 @@ others() {
 if [ -z "${DRY_RUN:-}" ]; then
     {
         echo "# $(date '+%Y-%m-%d %H:%M:%S') $(hostname) job ${SLURM_JOB_ID:-none} nodes ${SLURM_JOB_NODELIST:-$(hostname)} split $split"
+        echo "# this binary: $fmm3d ($(git describe --always --dirty 2> /dev/null || head -n 1 .source-revision 2> /dev/null))"
+        echo "# REFERENCE: $reference ($(git -C "$(dirname "$reference")" describe --always 2> /dev/null ||
+            head -n 1 "${reference%/target/*}/.source-revision" 2> /dev/null))"
         uname -r
         uptime
     } >> "$out/env.txt"
@@ -110,6 +113,10 @@ timed() {
 }
 
 for stage in "$@"; do
+    if [ "$(uname)" = Darwin ] && { [ "$stage" = pairs ] || [ "$stage" = fmm ]; } && [ -z "${DRY_RUN:-}" ]; then
+        echo "stage $stage is timed: never on the development Mac (root CLAUDE.md)" >&2
+        exit 2
+    fi
     echo "=== $(date '+%Y-%m-%d %H:%M:%S') stage $stage ($split)" | tee -a "$out/runs.log"
     case $stage in
     accuracy)

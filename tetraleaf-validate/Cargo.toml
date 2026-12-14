@@ -55,6 +55,12 @@ name = "scaling"
 [[example]]
 name = "helmholtz_accuracy"
 
+# The cost per pair of the Helmholtz family's dipole P2P (Helmholtz CH9.0c2a): a timing example, run by
+# hand; `test = true` so that `cargo test` runs its check of every timed kernel against the direct sums.
+[[example]]
+name = "helmholtz_dipole_p2p"
+test = true
+
 # The calibration of the Helmholtz FMM's per-level degree (Helmholtz CH3.3): scans of the
 # full FMM per degree, for minutes per workload, so not registered with
 # templated-examples; run by hand.
