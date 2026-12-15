@@ -42,10 +42,12 @@
 //!
 //! # Contract
 //!
-//! The kernel is the application's operations in its order, with any lone a · b ± c possibly
-//! fused (CONVENTIONS §3.13, "Device kernels") and the sums written as explicit `fma` chains:
-//! columns ascending in a y-block row, input degrees ascending in the coaxial step, the complex
-//! product re · x_r − im · x_i then re · x_i + im · x_r. So it agrees with the tables to
+//! The kernel is the application's steps in its order, with any lone a · b ± c possibly fused
+//! (CONVENTIONS §3.13, "Device kernels") and the sums written as explicit `fma` chains: columns
+//! ascending in a y-block row, input degrees ascending in the coaxial step. The complex step is
+//! re-associated as well as fused: per term the real part adds re · x_r and then −im · x_i into
+//! the sum, and the imaginary part re · x_i and then im · x_r, where the application rounds the
+//! complex product before adding it (the magnitude chain A bounds both orders). So it agrees with the tables to
 //! rounding, not bit for bit: every output value i within C (p + 1) u A_i, C = 10, u = 2⁻⁵³,
 //! p = max(p_in, p_out), A the same steps on absolute values summed over the row's entries
 //! plus |the initial output| (docs/helmholtz/tasks/CH7.1a.md; `tests/kernels/translate/
@@ -180,8 +182,8 @@ impl fmt::Display for HelmholtzRcrKind {
     }
 }
 
-/// The shift of one group: its coaxial step, its block set and its azimuth (`tetraleaf_tables::
-/// helmholtz::device::ShiftGeometry`).
+/// The shift of one group: its coaxial step, its block set and its azimuth (the tables'
+/// `ShiftGeometry`, `tetraleaf_tables::helmholtz::device`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RcrSelector<T> {
     /// The index of the group's coaxial step.
@@ -244,7 +246,8 @@ impl<T: DeviceFloat> HelmholtzRcrTables<T> {
     ///
     /// If the coaxial parts are not whole steps (or the imaginary parts not as many as the
     /// real ones), the blocks not whole sets of `block_len` ≥ [`compact_blocks_len`] of the
-    /// larger degree, or a selector's step or block set out of range.
+    /// larger degree, a selector's step or block set out of range, or the coaxial values or the
+    /// blocks beyond the 32-bit index range.
     pub fn upload(
         device: &mut Device,
         arrays: &HelmholtzRcrArrays<'_, T>,
@@ -282,6 +285,10 @@ impl<T: DeviceFloat> HelmholtzRcrTables<T> {
             p_in.max(p_out)
         );
         let sets = blocks.len() / block_len;
+        assert!(
+            u32::try_from(coaxial_re.len()).is_ok() && u32::try_from(blocks.len()).is_ok(),
+            "HelmholtzRcrTables: the tables exceed the 32-bit index range"
+        );
         let mut indices = Vec::with_capacity(2 * selectors.len());
         let mut azimuths = Vec::with_capacity(2 * selectors.len());
         for (g, s) in selectors.iter().enumerate() {
@@ -571,7 +578,8 @@ pub struct HelmholtzRcrInputs<'a, T: DeviceFloat> {
 ///
 /// If the plan was not built for the view, the view has more groups than the tables, the kind
 /// does not match the tables (real or complex) or has other than 1 or 2 input planes, a stride
-/// degree is below its step's, `first_input` exceeds the plan's first source, no vector, or
+/// degree is below its step's, `first_input` exceeds the plan's first source, no vector or more
+/// than the device's cubes along z, or
 /// a slice does not hold its boxes' expansions: the input `(sources_bound − first_input)`
 /// blocks of m · in planes · (q_in + 1)², the output one block of m · out planes ·
 /// (q_out + 1)² per row.
@@ -617,8 +625,7 @@ pub fn helmholtz_rcr<T: DeviceFloat>(
     kind.check();
     let (p_in, p_out) = (tables.p_in, tables.p_out);
     let p = p_in.max(p_out);
-    let info = device.info().clone();
-    layout.check(&info, p, kind, T::FLOAT)?;
+    layout.check(device.info(), p, kind, T::FLOAT)?;
     assert!(
         view.nrows() == plan.nrows
             && view.len() == plan.len
@@ -637,7 +644,11 @@ pub fn helmholtz_rcr<T: DeviceFloat>(
         "helmholtz_rcr: a {kind} call with {} tables",
         if tables.complex { "complex" } else { "real" }
     );
-    assert!(vectors > 0, "helmholtz_rcr: no vector");
+    assert!(
+        vectors > 0 && vectors <= device.info().max_cube_count.2 as usize,
+        "helmholtz_rcr: {vectors} vectors, the cubes along z take 1 to {}",
+        device.info().max_cube_count.2
+    );
     assert!(
         input_degree >= p_in && output_degree >= p_out,
         "helmholtz_rcr: stride degrees {input_degree} and {output_degree} for a step from \
@@ -681,7 +692,7 @@ pub fn helmholtz_rcr<T: DeviceFloat>(
     let cap = capacity(p).expect("checked by the layout");
     let RcrLayout::Cube { units } = layout;
     let active = plan.rows.len();
-    let (cubes_x, cubes_y) = cube_grid(&info, active);
+    let (cubes_x, cubes_y) = cube_grid(device.info(), active);
     let launches = u32::try_from(vectors).expect("the vectors fit in u32");
     let (complex, planes) = match kind {
         HelmholtzRcrKind::Real { planes } => (false, planes),
@@ -723,8 +734,9 @@ pub fn helmholtz_rcr<T: DeviceFloat>(
     // reads within one step (the starts of the min(p_in, p_out) + 1 orders, uploaded for these
     // degrees, and row offsets within the step's coaxial_len values) and within one set (degree
     // n ≤ max(p_in, p_out) at compact_offset(n + 1) ≤ block_len, checked at upload); a real
-    // call reads no imaginary part. Sources s lie in [first_input, sources_bound) (the plan's
-    // first source, asserted), so the input is read at its offset plus (s − first_input) in_box
+    // call reads no imaginary part. Sources s lie below sources_bound (the view's validated bound,
+    // the plan's, asserted), and the kernel skips an entry with s < first_input, so the input is
+    // read at its offset plus (s − first_input) in_box
     // + v · in planes · in_stride + plane · in_stride + k, k < (p_in + 1)² ≤ in_stride, within
     // input.len() (asserted), and row t's output at its offset plus t out_box + the same within
     // the out block, within output.len() (asserted); every such offset fits in u32 (asserted).
@@ -947,145 +959,57 @@ fn rcr_cube_kernel<F: Float>(
             }
         }
         for e in row_offsets[t] as usize..row_offsets[t + 1] as usize {
-            let s = sources[e] as usize - first_input as usize;
-            let x0 = input_offset as usize + s * in_box as usize + v * in_vector;
-            let g = groups[e] as usize;
-            let c0 = selectors[2 * g] as usize * step_len as usize;
-            let b0 = selectors[2 * g + 1] as usize * block_len as usize;
-            let c1 = azimuths[2 * g];
-            let s1 = azimuths[2 * g + 1];
-            if complex {
-                // 1. Each input plane: z by −φ into `first`, the transposed y-block into
-                // `second`.
-                for plane in 0..planes {
-                    for q in 0..per_unit {
-                        let k = unit + q * units;
-                        if k < n_in {
-                            let n = degree_of(k);
-                            let m = k as i32 - (n * n + n) as i32;
-                            first[plane * slots + k] =
-                                rotate_z::<F, [F]>(input, x0 + plane * in_stride, n, m, c1, -s1);
-                        }
-                    }
-                }
-                sync_cube();
-                for plane in 0..planes {
-                    for q in 0..per_unit {
-                        let k = unit + q * units;
-                        if k < n_in {
-                            let n = degree_of(k);
-                            let m = k as i32 - (n * n + n) as i32;
-                            second[plane * slots + k] = y_block::<F, Shared<[F]>>(
-                                &first,
-                                plane * slots,
-                                blocks,
-                                b0,
-                                n,
-                                m,
-                                true,
-                            );
-                        }
-                    }
-                }
-                sync_cube();
-                // 2. The complex coaxial step into `first`'s two planes.
-                for q in 0..per_unit {
-                    let k = unit + q * units;
-                    if k < n_out {
-                        let n = degree_of(k);
-                        let m = k as i32 - (n * n + n) as i32;
-                        let mut order = m;
-                        if m < 0 {
-                            order = -m;
-                        }
-                        let mm = order as usize;
-                        let mut sr = F::new(0.0f32);
-                        let mut si = F::new(0.0f32);
-                        if mm <= p_in {
-                            let width = p_in + 1 - mm;
-                            let row = c0 + starts[mm] as usize + (n - mm) * width;
-                            for j in 0..width {
-                                let n2 = mm + j;
-                                let at = n2 * n2 + n2;
-                                let mut slot = at + mm;
-                                if m < 0 {
-                                    slot = at - mm;
-                                }
-                                let re = coaxial_re[row + j];
-                                let im = coaxial_im[row + j];
-                                let xr = second[slot];
-                                if comptime!(planes == 2) {
-                                    let xi = second[slots + slot];
-                                    sr = fma(re, xr, sr);
-                                    sr = fma(-im, xi, sr);
-                                    si = fma(re, xi, si);
-                                    si = fma(im, xr, si);
-                                } else {
-                                    sr = fma(re, xr, sr);
-                                    si = fma(im, xr, si);
-                                }
+            // An entry below the input slice (a plan of another view) is skipped: the
+            // entry is the cube's, so every unit skips it alike.
+            if sources[e] >= first_input {
+                let s = sources[e] as usize - first_input as usize;
+                let x0 = input_offset as usize + s * in_box as usize + v * in_vector;
+                let g = groups[e] as usize;
+                let c0 = selectors[2 * g] as usize * step_len as usize;
+                let b0 = selectors[2 * g + 1] as usize * block_len as usize;
+                let c1 = azimuths[2 * g];
+                let s1 = azimuths[2 * g + 1];
+                if complex {
+                    // 1. Each input plane: z by −φ into `first`, the transposed y-block into
+                    // `second`.
+                    for plane in 0..planes {
+                        for q in 0..per_unit {
+                            let k = unit + q * units;
+                            if k < n_in {
+                                let n = degree_of(k);
+                                let m = k as i32 - (n * n + n) as i32;
+                                first[plane * slots + k] = rotate_z::<F, [F]>(
+                                    input,
+                                    x0 + plane * in_stride,
+                                    n,
+                                    m,
+                                    c1,
+                                    -s1,
+                                );
                             }
                         }
-                        first[k] = sr;
-                        first[slots + k] = si;
                     }
-                }
-                sync_cube();
-                // 3. Each output plane: the y-block into `second`, then z by φ, added.
-                for plane in 0..2usize {
-                    for q in 0..per_unit {
-                        let k = unit + q * units;
-                        if k < n_out {
-                            let n = degree_of(k);
-                            let m = k as i32 - (n * n + n) as i32;
-                            second[plane * slots + k] = y_block::<F, Shared<[F]>>(
-                                &first,
-                                plane * slots,
-                                blocks,
-                                b0,
-                                n,
-                                m,
-                                false,
-                            );
-                        }
-                    }
-                }
-                sync_cube();
-                for plane in 0..2usize {
-                    for q in 0..per_unit {
-                        let k = unit + q * units;
-                        if k < n_out {
-                            let n = degree_of(k);
-                            let m = k as i32 - (n * n + n) as i32;
-                            let y =
-                                rotate_z::<F, Shared<[F]>>(&second, plane * slots, n, m, c1, s1);
-                            acc[q * 2 + plane] += y;
-                        }
-                    }
-                }
-            } else {
-                // The real path: each plane translated in turn.
-                for plane in 0..planes {
-                    for q in 0..per_unit {
-                        let k = unit + q * units;
-                        if k < n_in {
-                            let n = degree_of(k);
-                            let m = k as i32 - (n * n + n) as i32;
-                            first[k] =
-                                rotate_z::<F, [F]>(input, x0 + plane * in_stride, n, m, c1, -s1);
+                    sync_cube();
+                    for plane in 0..planes {
+                        for q in 0..per_unit {
+                            let k = unit + q * units;
+                            if k < n_in {
+                                let n = degree_of(k);
+                                let m = k as i32 - (n * n + n) as i32;
+                                second[plane * slots + k] = y_block::<F, Shared<[F]>>(
+                                    &first,
+                                    plane * slots,
+                                    blocks,
+                                    b0,
+                                    n,
+                                    m,
+                                    true,
+                                );
+                            }
                         }
                     }
                     sync_cube();
-                    for q in 0..per_unit {
-                        let k = unit + q * units;
-                        if k < n_in {
-                            let n = degree_of(k);
-                            let m = k as i32 - (n * n + n) as i32;
-                            second[k] =
-                                y_block::<F, Shared<[F]>>(&first, 0, blocks, b0, n, m, true);
-                        }
-                    }
-                    sync_cube();
+                    // 2. The complex coaxial step into `first`'s two planes.
                     for q in 0..per_unit {
                         let k = unit + q * units;
                         if k < n_out {
@@ -1096,7 +1020,8 @@ fn rcr_cube_kernel<F: Float>(
                                 order = -m;
                             }
                             let mm = order as usize;
-                            let mut sum = F::new(0.0f32);
+                            let mut sr = F::new(0.0f32);
+                            let mut si = F::new(0.0f32);
                             if mm <= p_in {
                                 let width = p_in + 1 - mm;
                                 let row = c0 + starts[mm] as usize + (n - mm) * width;
@@ -1107,30 +1032,139 @@ fn rcr_cube_kernel<F: Float>(
                                     if m < 0 {
                                         slot = at - mm;
                                     }
-                                    sum = fma(coaxial_re[row + j], second[slot], sum);
+                                    let re = coaxial_re[row + j];
+                                    let im = coaxial_im[row + j];
+                                    let xr = second[slot];
+                                    if comptime!(planes == 2) {
+                                        let xi = second[slots + slot];
+                                        sr = fma(re, xr, sr);
+                                        sr = fma(-im, xi, sr);
+                                        si = fma(re, xi, si);
+                                        si = fma(im, xr, si);
+                                    } else {
+                                        sr = fma(re, xr, sr);
+                                        si = fma(im, xr, si);
+                                    }
                                 }
                             }
-                            first[k] = sum;
+                            first[k] = sr;
+                            first[slots + k] = si;
                         }
                     }
                     sync_cube();
-                    for q in 0..per_unit {
-                        let k = unit + q * units;
-                        if k < n_out {
-                            let n = degree_of(k);
-                            let m = k as i32 - (n * n + n) as i32;
-                            second[k] =
-                                y_block::<F, Shared<[F]>>(&first, 0, blocks, b0, n, m, false);
+                    // 3. Each output plane: the y-block into `second`, then z by φ, added.
+                    for plane in 0..2usize {
+                        for q in 0..per_unit {
+                            let k = unit + q * units;
+                            if k < n_out {
+                                let n = degree_of(k);
+                                let m = k as i32 - (n * n + n) as i32;
+                                second[plane * slots + k] = y_block::<F, Shared<[F]>>(
+                                    &first,
+                                    plane * slots,
+                                    blocks,
+                                    b0,
+                                    n,
+                                    m,
+                                    false,
+                                );
+                            }
                         }
                     }
                     sync_cube();
-                    for q in 0..per_unit {
-                        let k = unit + q * units;
-                        if k < n_out {
-                            let n = degree_of(k);
-                            let m = k as i32 - (n * n + n) as i32;
-                            let y = rotate_z::<F, Shared<[F]>>(&second, 0, n, m, c1, s1);
-                            acc[q * out_planes + plane] += y;
+                    for plane in 0..2usize {
+                        for q in 0..per_unit {
+                            let k = unit + q * units;
+                            if k < n_out {
+                                let n = degree_of(k);
+                                let m = k as i32 - (n * n + n) as i32;
+                                let y = rotate_z::<F, Shared<[F]>>(
+                                    &second,
+                                    plane * slots,
+                                    n,
+                                    m,
+                                    c1,
+                                    s1,
+                                );
+                                acc[q * 2 + plane] += y;
+                            }
+                        }
+                    }
+                } else {
+                    // The real path: each plane translated in turn.
+                    for plane in 0..planes {
+                        for q in 0..per_unit {
+                            let k = unit + q * units;
+                            if k < n_in {
+                                let n = degree_of(k);
+                                let m = k as i32 - (n * n + n) as i32;
+                                first[k] = rotate_z::<F, [F]>(
+                                    input,
+                                    x0 + plane * in_stride,
+                                    n,
+                                    m,
+                                    c1,
+                                    -s1,
+                                );
+                            }
+                        }
+                        sync_cube();
+                        for q in 0..per_unit {
+                            let k = unit + q * units;
+                            if k < n_in {
+                                let n = degree_of(k);
+                                let m = k as i32 - (n * n + n) as i32;
+                                second[k] =
+                                    y_block::<F, Shared<[F]>>(&first, 0, blocks, b0, n, m, true);
+                            }
+                        }
+                        sync_cube();
+                        for q in 0..per_unit {
+                            let k = unit + q * units;
+                            if k < n_out {
+                                let n = degree_of(k);
+                                let m = k as i32 - (n * n + n) as i32;
+                                let mut order = m;
+                                if m < 0 {
+                                    order = -m;
+                                }
+                                let mm = order as usize;
+                                let mut sum = F::new(0.0f32);
+                                if mm <= p_in {
+                                    let width = p_in + 1 - mm;
+                                    let row = c0 + starts[mm] as usize + (n - mm) * width;
+                                    for j in 0..width {
+                                        let n2 = mm + j;
+                                        let at = n2 * n2 + n2;
+                                        let mut slot = at + mm;
+                                        if m < 0 {
+                                            slot = at - mm;
+                                        }
+                                        sum = fma(coaxial_re[row + j], second[slot], sum);
+                                    }
+                                }
+                                first[k] = sum;
+                            }
+                        }
+                        sync_cube();
+                        for q in 0..per_unit {
+                            let k = unit + q * units;
+                            if k < n_out {
+                                let n = degree_of(k);
+                                let m = k as i32 - (n * n + n) as i32;
+                                second[k] =
+                                    y_block::<F, Shared<[F]>>(&first, 0, blocks, b0, n, m, false);
+                            }
+                        }
+                        sync_cube();
+                        for q in 0..per_unit {
+                            let k = unit + q * units;
+                            if k < n_out {
+                                let n = degree_of(k);
+                                let m = k as i32 - (n * n + n) as i32;
+                                let y = rotate_z::<F, Shared<[F]>>(&second, 0, n, m, c1, s1);
+                                acc[q * out_planes + plane] += y;
+                            }
                         }
                     }
                 }

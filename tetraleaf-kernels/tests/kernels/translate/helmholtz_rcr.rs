@@ -9,17 +9,20 @@
 //!   cases: real k (kD = 20: real M2M and L2L, one and two planes), complex k (kD = 20 + 2i),
 //!   Yukawa (κD = 1 and 30), low frequency (kD = 0.1); M2M and L2L into levels 2–4 of a full
 //!   and an adaptive tree with p_in ≠ p_out, and a level whose M2L degree is raised above its
-//!   translations'; M2L over the 316 offsets at q = 3, 8, 16 and 31 (on CUDA also 48 and 84),
-//!   stored and per-call blocks, one and two multipole planes; one and three vectors. The
-//!   worst ratio per case is printed (the record's table).
+//!   translations', and M2M and L2L at q = 16 and 31 (on CUDA 48 and 84) with the child two
+//!   degrees below the parent; M2L over the 316 offsets at q = 3, 8, 16 and 31 (on CUDA also
+//!   48 and 84), stored and per-call blocks, one and two multipole planes; one and three
+//!   vectors. The worst ratio per case is printed (the record's table).
 //! - **The range**: M2M and L2L at the translations' limit of f64's range at k̂₂ = 10⁻⁸
 //!   (`range::translation_limit`), and M2L on level 2 at the largest degree the device takes
 //!   below the M2L tables' limit (`range::m2l_limit`), real k, complex k, Yukawa.
 //! - **Identities**, bit for bit (on the AArch64 CPU runtime within `SPLIT_ULPS`, cubecl #1833):
 //!   two launches; a view split into two launches by rows; vector v of three against the
-//!   one-vector launch; other units per cube.
+//!   one-vector launch; other units per cube; on complex k, real k (one and two planes) and
+//!   Yukawa.
 //! - **Refusals and panics**: f32, a degree above every capacity, a degree above the device's
-//!   shared memory, mismatched lengths, a selector past the tables, an input past its start.
+//!   shared memory, mismatched lengths, a selector past the tables, an input past its start, no
+//!   vector, a stride below the step's degree, more groups in the view than in the tables.
 //!
 //! Values are uniform in [−1, 1]; the tables are built in the test from k̂₀ = k r₀ = kD/2.
 
@@ -699,6 +702,41 @@ fn translations_within_the_contract(device: &mut Device) {
     println!("translations: worst {worst:.4} of C = {C}");
 }
 
+/// M2M into level 1 and L2L into level 2 at the M2L test's degrees (16 and 31; on CUDA 48 and
+/// 84), the child's degree two below the parent's (M2M from q − 2 to q, L2L from q to q − 2),
+/// on real k (one and two planes), complex k and Yukawa, where the device's shared memory
+/// takes the degree.
+fn translations_at_high_degrees(device: &mut Device) {
+    let mut worst = 0.0f64;
+    for (name, k) in wavenumbers().into_iter().take(4) {
+        for q in m2l_degrees(device).into_iter().filter(|&q| q >= 16) {
+            let tables = HelmholtzTables::build(k * 2.0, &[3, q, q - 2], DEFAULT_BLOCK_BUDGET);
+            let call = Call::new(&tables, Op::M2m, 1);
+            if q > rcr_max_degree(device.info(), call.kind(2)).unwrap_or(0) {
+                println!("  {name}: q = {q} above the device's shared memory, not run");
+                continue;
+            }
+            let what = format!("{name}, q = {q}");
+            for (op, level) in [(Op::M2m, 1), (Op::L2l, 2)] {
+                worst = worst.max(
+                    run_cases(
+                        device,
+                        &what,
+                        &tables,
+                        op,
+                        &[level],
+                        &[1],
+                        &[true],
+                        q as u64,
+                    )
+                    .unwrap(),
+                );
+            }
+        }
+    }
+    println!("translations at high degrees: worst {worst:.4} of C = {C}");
+}
+
 /// The M2L degrees of the backend: 3, 8, 16 and 31, and on CUDA also 48 and 84.
 fn m2l_degrees(device: &Device) -> Vec<usize> {
     let mut degrees = vec![3, 8, 16, 31];
@@ -796,16 +834,18 @@ fn at_the_range(device: &mut Device) {
 fn identities(device: &mut Device) {
     let split = fma_may_split(device.backend());
     let mut rng = Rng::new(99);
-    for (name, k) in [
-        ("complex k", Complex::new(10.0, 1.0)),
-        ("real k", Complex::new(10.0, 0.0)),
+    for (name, k, planes) in [
+        ("complex k", Complex::new(10.0, 1.0), 2),
+        ("real k", Complex::new(10.0, 0.0), 2),
+        ("real k, one plane", Complex::new(10.0, 0.0), 1),
+        ("Yukawa", Complex::new(0.0, 15.0), 1),
     ] {
         let tables = HelmholtzTables::build(k, &[3, 4, 8, 6], DEFAULT_BLOCK_BUDGET);
         for (op, level) in [(Op::M2m, 2), (Op::L2l, 3), (Op::M2l, 2)] {
             let call = Call::new(&tables, op, level);
             let p = call.p_in.max(call.p_out);
             let layout = RcrLayout::default_for(device.info(), p);
-            let kind = call.kind(2);
+            let kind = call.kind(planes);
             let first = if op == Op::M2l { 5 } else { 0 };
             let (rows, bound) = rows_of(op, level, true, &mut rng, first as u32);
             let vectors = 3;
@@ -1035,6 +1075,42 @@ fn refusals(device: &mut Device) {
         };
         let _ = HelmholtzRcrTables::upload(device, &arrays);
     }));
+    // No vector; a stride degree below the step's; the input's start past the first source
+    // with an input of the right length for it; more groups in the view than in the tables.
+    assert!(panics(&mut || {
+        let bad = HelmholtzRcrInputs {
+            vectors: 0,
+            ..inputs
+        };
+        let _ = helmholtz_rcr(device, layout, &bad, out64.as_slice_mut());
+    }));
+    assert!(panics(&mut || {
+        let bad = HelmholtzRcrInputs {
+            input_degree: call.p_in - 1,
+            ..inputs
+        };
+        let _ = helmholtz_rcr(device, layout, &bad, out64.as_slice_mut());
+    }));
+    let after_first = device.upload(&input[in_box..]).unwrap();
+    assert!(panics(&mut || {
+        let bad = HelmholtzRcrInputs {
+            first_input: 1,
+            input: after_first.as_slice(),
+            ..inputs
+        };
+        let _ = helmholtz_rcr(device, layout, &bad, out64.as_slice_mut());
+    }));
+    let ninth: Rows = vec![vec![(0, 8)]];
+    let (view9, plan9) = upload_view(device, &ninth, 9, bound).unwrap();
+    let mut out9 = device.upload(&initial[..out_box]).unwrap();
+    assert!(panics(&mut || {
+        let bad = HelmholtzRcrInputs {
+            plan: &plan9,
+            view: &view9,
+            ..inputs
+        };
+        let _ = helmholtz_rcr(device, layout, &bad, out9.as_slice_mut());
+    }));
     // A view with fewer groups than the tables runs; with an empty view nothing launches.
     let empty: Rows = vec![Vec::new(); rows.len()];
     let before = device.counters().launches;
@@ -1052,6 +1128,7 @@ fn refusals(device: &mut Device) {
 
 tests_on!(
     cpu: translations_within_the_contract,
+    translations_at_high_degrees,
     m2l_within_the_contract,
     at_the_range,
     identities,
@@ -1059,6 +1136,7 @@ tests_on!(
 );
 tests_on!(
     cuda: translations_within_the_contract,
+    translations_at_high_degrees,
     m2l_within_the_contract,
     at_the_range,
     identities,
