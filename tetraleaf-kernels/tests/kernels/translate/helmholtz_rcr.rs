@@ -12,6 +12,9 @@
 //!   translations'; M2L over the 316 offsets at q = 3, 8, 16 and 31 (on CUDA also 48 and 84),
 //!   stored and per-call blocks, one and two multipole planes; one and three vectors. The
 //!   worst ratio per case is printed (the record's table).
+//! - **The range**: M2M and L2L at the translations' limit of f64's range at k̂₂ = 10⁻⁸
+//!   (`range::translation_limit`), and M2L on level 2 at the largest degree the device takes
+//!   below the M2L tables' limit (`range::m2l_limit`), real k, complex k, Yukawa.
 //! - **Identities**, bit for bit (on the AArch64 CPU runtime within `SPLIT_ULPS`, cubecl #1833):
 //!   two launches; a view split into two launches by rows; vector v of three against the
 //!   one-vector launch; other units per cube.
@@ -31,6 +34,7 @@ use tetraleaf_math::orthonormal::rotation::{Scratch, compact_offset, y_blocks};
 use tetraleaf_math::{Complex, Layout};
 use tetraleaf_tables::geometry::{M2L_OFFSET_COUNT, OCTANT_COUNT};
 use tetraleaf_tables::helmholtz::device::{RcrStep, ShiftGeometry};
+use tetraleaf_tables::helmholtz::range::{m2l_limit, translation_limit};
 use tetraleaf_tables::helmholtz::{DEFAULT_BLOCK_BUDGET, HelmholtzScratch, HelmholtzTables};
 
 use crate::common::{Rng, assert_same_or_split, fma_may_split, tests_on};
@@ -745,6 +749,52 @@ fn m2l_within_the_contract(device: &mut Device) {
     println!("M2L: worst {worst:.4} of C = {C}");
 }
 
+/// The translations and the M2L at the top of f64's range (`tetraleaf_tables::helmholtz::range`;
+/// the plan's worst case of the record): M2M into level 1 and L2L into level 2 at the largest
+/// parent degree whose translation factor s_P^{−q} stays finite (`translation_limit`, 41 at
+/// k̂₂ = 10⁻⁸), and M2L on level 2 at the largest degree the device takes below the M2L tables'
+/// limit (`m2l_limit`, 86–87 for k̂₂ ≤ 10⁻²: the capacity binds first, 84 on the H100), on real
+/// k, complex k and Yukawa.
+fn at_the_range(device: &mut Device) {
+    let mut worst = 0.0f64;
+    let largest = rcr_max_degree(device.info(), HelmholtzRcrKind::Complex { in_planes: 2 })
+        .expect("a capacity fits");
+    for (name, k2) in [("real k", 1.0), ("complex k", 1.0), ("Yukawa", 1.0)].map(|(name, _)| {
+        let z = match name {
+            "real k" => Complex::new(1e-8, 0.0),
+            "complex k" => Complex::new(1e-8, 2e-9),
+            _ => Complex::new(0.0, 1e-8),
+        };
+        (name, z)
+    }) {
+        let q = translation_limit(k2, largest + 1).expect("a degree in range");
+        let tables = HelmholtzTables::build(k2 * 4.0, &[3, q, q], DEFAULT_BLOCK_BUDGET);
+        let what = format!(
+            "{name} at k̂₂ = {k2}, translations at q = {q} (their limit below {})",
+            largest + 1
+        );
+        worst =
+            worst.max(run_cases(device, &what, &tables, Op::M2m, &[1], &[1], &[false], 3).unwrap());
+        worst =
+            worst.max(run_cases(device, &what, &tables, Op::L2l, &[2], &[1], &[false], 4).unwrap());
+    }
+    for (name, k2) in [
+        ("real k", Complex::new(0.01, 0.0)),
+        ("complex k", Complex::new(0.01, 0.002)),
+        ("Yukawa", Complex::new(0.0, 0.01)),
+    ] {
+        let limit = m2l_limit(k2, largest + 1).expect("a degree in range");
+        let tables = HelmholtzTables::build(k2 * 4.0, &[3, 3, limit], DEFAULT_BLOCK_BUDGET);
+        let what = format!(
+            "{name} at k̂₂ = {k2}, M2L at q = {limit} (in range below {})",
+            largest + 1
+        );
+        worst =
+            worst.max(run_cases(device, &what, &tables, Op::M2l, &[2], &[1], &[false], 3).unwrap());
+    }
+    println!("at the range: worst {worst:.4} of C = {C}");
+}
+
 /// The identities: two launches, a split by rows, vector v against one vector, other units.
 fn identities(device: &mut Device) {
     let split = fma_may_split(device.backend());
@@ -1006,12 +1056,14 @@ fn refusals(device: &mut Device) {
 tests_on!(
     cpu: translations_within_the_contract,
     m2l_within_the_contract,
+    at_the_range,
     identities,
     refusals,
 );
 tests_on!(
     cuda: translations_within_the_contract,
     m2l_within_the_contract,
+    at_the_range,
     identities,
     refusals,
 );
