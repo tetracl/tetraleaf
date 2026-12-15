@@ -1509,3 +1509,121 @@ fn the_level_tolerance_against_the_removed_derivation() {
         "level tolerances: {differ} of {compared} differ from the removed derivation, at most {worst} ulps"
     );
 }
+
+/// A rule with every field named (Helmholtz CHA.5a's pinning test).
+#[allow(clippy::too_many_arguments)]
+fn rule_of(
+    [gamma, alpha, beta, c, a, b, d]: [f64; 7],
+    cap: Option<f64>,
+    margin: usize,
+    yukawa: Option<YukawaTerm>,
+    complex: ComplexDegrees,
+) -> DegreeRule {
+    DegreeRule {
+        gamma,
+        alpha,
+        beta,
+        c,
+        a,
+        b,
+        d,
+        cap,
+        margin,
+        yukawa,
+        complex,
+    }
+}
+
+/// Every named rule and complex-k term equal, field by field, to its values before Helmholtz CHA.5a wrote
+/// `CALIBRATED` and `CH5_4B_COMPLEX` in literals and derived the history from them: the default's
+/// degrees and every superseded rule's stay bit for bit.
+#[test]
+fn the_named_rules_keep_their_fields() {
+    let plateau_branch = [0.30, 0.25, 2.60, 2.00, -0.55, -4.66, 2.0];
+    let real = ComplexDegrees::RealPart;
+    let ch5_1b = ComplexTerm {
+        scale: 12.0,
+        damping: 0.10,
+        cap: 100.0,
+        norm: None,
+    };
+    let ch5_4b = ComplexTerm {
+        norm: Some(FieldNorm::MODEL),
+        ..ch5_1b
+    };
+    assert_eq!(CH5_1B_COMPLEX, ch5_1b);
+    assert_eq!(CH5_4B_COMPLEX, ch5_4b);
+    let ch2_3d2_yukawa = YukawaTerm {
+        scale: 0.5,
+        damping: 0.10,
+    };
+    let ch2_3d1_yukawa = YukawaTerm {
+        scale: 0.5,
+        damping: 0.15,
+    };
+    assert_eq!(CH2_3D2_YUKAWA, ch2_3d2_yukawa);
+    assert_eq!(CH2_3D1_YUKAWA, ch2_3d1_yukawa);
+    let cases = [
+        (
+            "CH3_3",
+            DegreeRule::CH3_3,
+            rule_of([0.30, 0.25, 2.60, 0.80, 0.0, 0.0, 0.0], None, 0, None, real),
+        ),
+        (
+            "CH4_3C2",
+            DegreeRule::CH4_3C2,
+            rule_of(
+                [0.30, 0.25, 2.60, 2.30, -0.75, -5.73, 5.0],
+                Some(0.80),
+                0,
+                None,
+                real,
+            ),
+        ),
+        (
+            "CH4_3C3",
+            DegreeRule::CH4_3C3,
+            rule_of(plateau_branch, Some(0.82), 0, None, real),
+        ),
+        (
+            "CH4_8B",
+            DegreeRule::CH4_8B,
+            rule_of(plateau_branch, Some(0.82), 1, None, real),
+        ),
+        (
+            "CH2_3D1",
+            DegreeRule::CH2_3D1,
+            rule_of(plateau_branch, Some(0.82), 1, Some(ch2_3d1_yukawa), real),
+        ),
+        (
+            "CH2_3D2",
+            DegreeRule::CH2_3D2,
+            rule_of(plateau_branch, Some(0.82), 1, Some(ch2_3d2_yukawa), real),
+        ),
+        (
+            "CH5_1B",
+            DegreeRule::CH5_1B,
+            rule_of(
+                plateau_branch,
+                Some(0.82),
+                1,
+                Some(ch2_3d2_yukawa),
+                ComplexDegrees::Scaled(ch5_1b),
+            ),
+        ),
+        (
+            "CALIBRATED",
+            DegreeRule::CALIBRATED,
+            rule_of(
+                plateau_branch,
+                Some(0.82),
+                1,
+                Some(ch2_3d2_yukawa),
+                ComplexDegrees::Scaled(ch5_4b),
+            ),
+        ),
+    ];
+    for (name, rule, fields) in cases {
+        assert_eq!(rule, fields, "{name}");
+    }
+}

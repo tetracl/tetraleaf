@@ -8988,6 +8988,31 @@ request, using this template:
   changed.
 - Follow-ups: none. CH8.8 stays off the list.
 
+## 2026-12-15: CHA.5a The default degree rule in literals; the superseded items kept and marked
+- **Done:**
+  - `DegreeRule::CALIBRATED` and `CH5_4B_COMPLEX` in literal fields; the historical rules (`CH5_1B`, `CH2_3D2`,
+    `CH4_8B`, `CH2_3D1`, `CH4_3C3`, `CH4_3C2`) are `CALIBRATED` with the fields that differed, and `CH5_1B_COMPLEX` is
+    `CH5_4B_COMPLEX` without the field norm.
+  - `DiagonalTolerance`'s `#[default]` is `Level`, the builder's; the operator keeps `Fmm` before a setter.
+  - The superseded items and the operator's own defaults are documented.
+  - Split from CHA.5 (review 2026-12-08, P18, P19). Record `docs/helmholtz/tasks/CHA.5a.md`.
+- **Tests:** `the_named_rules_keep_their_fields` (every named rule and term field by field, written first on `main`)
+  and `the_tolerance_default_is_the_builders`.
+- **Checks (the M6):**
+  - fmt, Clippy (default, examples, workspace all targets), docs `-D warnings`;
+  - `cargo test` and `--workspace` at opt-level 1, the MPI list at 2 and 4 ranks (36 passed), on the implementation
+    commit;
+  - fmt, Clippy, docs and the lib and operator tests (30, 177) on the final tree, after the self-review's whitespace
+    and doc fixes.
+- **Decisions** (the user, 2026-12-15, given in this session before the plan):
+  - "Keep, marked (Recommended)": the five superseded items stay.
+  - "Keep, fix #[default] (Recommended)": the operator's defaults stay, the enum's `Default` becomes `Level`.
+  - "Stay in exec, derived (Recommended)": the historical rules stay in exec. This departs from the H4 gate's P12
+    move to validate, recorded on CHA.5's line.
+- **Deviations:** none beyond the P12 departure; no checksum run, since the pinning test fixes every value.
+- **Laplace:** not touched; no D9.
+- **Follow-ups:** none (the rest of CHA.5 stays on its line).
+
 ## 2026-12-15: CH7.5d1 The device kernels of the Helmholtz exponential M2L
 - **Done:** CH7.5d split into d1 (the kernels) and d2 (the device operator), as CH7.4a–b. `tetraleaf-kernels`' new module
   `helmholtz_plane_wave`: the outgoing waves (`rotate_multipole`, `outgoing_modes`, `waves_from_modes`), merge, gather and

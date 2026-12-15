@@ -145,16 +145,18 @@ impl HelmholtzDiagonal {
 /// The tolerance the diagonal form's classes are tested at on each level (Helmholtz CH5.4b1,
 /// docs/helmholtz/tasks/CH5.4b1.md): the rule takes the classes with E(l, c) ≤ θ ε_form
 /// ([`diagonal_rule_classes`]). Under a named [`HelmholtzDiagonal::Tolerance`] ε_form is the named
-/// tolerance on every level whatever this says.
+/// tolerance on every level whatever this says. `Default` is the builder's default, [`Self::Level`]
+/// (Helmholtz CHA.5a); `HelmholtzOperator` before a setter keeps [`Self::Fmm`], its own.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum DiagonalTolerance {
     /// ε_form the FMM's tolerance ε on every level (every release before Helmholtz CH5.4b1; the
-    /// operator's own default, and `HelmholtzFmmBuilder`'s until Helmholtz CH5.4b2). On
+    /// operator's own default before a setter, and `HelmholtzFmmBuilder`'s until Helmholtz CH5.4b2).
+    /// Superseded by [`Self::Level`] as the builder's default; kept for the tests that compare the
+    /// two and the runs before and after CH5.4b2 (`--diagonal fmm`; the user, 2026-12-15). On
     /// complex k the degrees and the waves read the complex-k term's tighter ε_l (Helmholtz
     /// CH5.1b), so the form's error stays at the scale of ε where the truncation's falls below it:
     /// on W1's constant density at 500 + 7i and 10⁻³ the form adds 0.54 ε under CH5.4a's candidate
     /// term (CH5.4b1's report).
-    #[default]
     Fmm,
     /// ε_form the level's tolerance of the degree rule's term (`HelmholtzFmmBuilder`'s default
     /// since Helmholtz CH5.4b2, with [`CH5_4B_COMPLEX`](crate::helmholtz::CH5_4B_COMPLEX);
@@ -165,6 +167,7 @@ pub enum DiagonalTolerance {
     /// no form) ε. A function of k, the domain and ε alone (constraint 9). In f32 D3's floor
     /// ([`DIAGONAL_F32_MIN_TOLERANCE`]) applies to ε_form, so a damped level whose ε_l lies below
     /// 10⁻⁴ takes no form in f32 (its pairs on RCR; `the_form_in_f32_at_the_levels_tolerance`).
+    #[default]
     Level,
 }
 
