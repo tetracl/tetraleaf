@@ -1256,7 +1256,11 @@ ranks per node are CH4.3f's.
   1 GiB, 5.7–8.1 GiB per node, outweighed the larger top's);
   Laplace keeps the box cap alone (CH8.1b). The multipole exchange's buffers are not under the cap: 5.7–8.1 GiB per node
   at kD = 1000 at 40 ranks per node, 6.7–10.8 GiB at 160 (CH8.2 §4, counted); bounding them is the roadmap's CH8.8,
-  off the list (amended at the HR, H0 and H8 gate).
+  off the list (amended at the HR, H0 and H8 gate). Since CH8.8 the Helmholtz FMM's exchange holds one level's buffers
+  at a time (`MultipoleBuffers::Shared`, one scratch and one receive buffer each sized to the largest level): a bound by
+  the largest level, not a configured cap, 0.33–0.37× the values per node on W1 at kD = 1000 under the 4 GiB cap and
+  the node's peak 1.4–2.2 GB lower (tetraleaf-validate/results/helmholtz-ch8-8.md); Laplace keeps every level's (amended
+  at CH8.8).
 - **Decided at CH8.1a** (amended at CH8.1a): on high-frequency levels ranks exchange
   multipoles and convert to signatures locally, not signatures. Measured, a signature holds
   7.75–7.98× a multipole's values on every level with the diagonal form; since CH8.0c2a the
@@ -2536,6 +2540,9 @@ scaling (Section 6.6) (amended at the HR, H0 and H8 gate). They stay the upgrade
   "Q1 as recommended"): Section 6.5's "Split planes, real kernels" names the device's form of the matrix M2L levels
   (Laplace's grouped GEMM on the split planes' columns, the four real products as entries, −A_i stored: 1.5 times
   Batched's table bytes for two planes; p > 20 and Classes on the host).
+- **Amended at CH8.8, 2026-12-15** (`tetraleaf-validate/results/helmholtz-ch8-8.md`; the CH8.8 PR; the user, 2026-12-15:
+  "A: one level at a time (Recommended)" at the plan, "Adopt Shared (Recommended)" on the runs): Section 6.6's multipole
+  exchange buffers held one level's at a time in the Helmholtz FMM, with the measured bound.
 
 ## Appendix B. The stability check behind Section 3.6
 

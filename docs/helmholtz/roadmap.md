@@ -15,13 +15,15 @@ H9.G" below; the user, 2026-12-12: "All decisions as recommended, apart from the
 its list done: CH9.1b (CH9.1's Kathleen campaign: 20 rows on one node, ours at four splits, 4 × 10 the node's split under
 `Assigned`, 9 cases above 1.1× for CH9.1c2) and CHA.20 (`check.sbatch`'s tests at CI's opt-level 1, `root strict` in
 38.5 min); off the list, CH8.7 by name (the cut stays off and the 4 GiB cap stays under `Assigned`, 40 × 1 the faster
-split at four nodes, the rule on the plan in hand); it waits for H7.G and H9.G. locust lane (item 22): CH7.5f, CH0.5, CH7.2, CH7.3, CH7.1 (CH7.1a–c) and CH7.4
+split at four nodes, the rule on the plan in hand) and CH8.8 by name (the multipole exchange holds one level's buffers,
+`MultipoleBuffers::Shared` the Helmholtz default: −1.4 to −2.2 GB of a node's peak on W1 kD = 1000; CH8.9 reads the cap
+again under it, off the list); it waits for H7.G and H9.G. locust lane (item 22): CH7.5f, CH0.5, CH7.2, CH7.3, CH7.1 (CH7.1a–c) and CH7.4
 (CH7.4a, CH7.4b) done; next CH7.5d, CH7.5e, CH7.6 (at four splits, as CH9.1b), H7.G. Mac lane (item 23): CH9.0a, CH0.8b, CH9.0b,
 CH9.1a (CH9.1a1) and CH9.1c1 done (and, off the list, CH9.0c1, CH9.0c2a and CH9.0c2b, the dipoles' P2P and prices);
 next CH9.1c2 (waits CH7.6, H7.G), H9.G. No timed run on the M6. CHR.3 and CH8.1c closed unrun (into
 CH4.6b and CH8.2); D10 signed off (the transform as a GEMM); the Helmholtz device path f64 only at H7's close (D3; CH7.7
 off the list). Off the list: eight H4 tasks, CH4.6b, CH4.9c, CH6.1i, CH2.3e, CH2.3g, CH2.3h, CH2.1d3d, CH2.1d3c3,
-CHA.7d4, CHA.7d5, CH8.3, CH8.4, CH8.5, CH8.6c, CH8.8 (added at the gate; CH8.7, added with it, done), CH9.0c, CH9.1a2 and
+CHA.7d4, CHA.7d5, CH8.3, CH8.4, CH8.5, CH8.6c, CH8.9 (added at CH8.8; CH8.7 and CH8.8, added at the gate, done), CH9.0c, CH9.1a2 and
 CH9.1d (which holds the earlier reviews' Alsos for CH9.1: the gate's risk 1, kept off by the user, 2026-12-14). The
 project was renamed tetraleaf on 2026-11-21. Of H7, CH7.1, CH7.2, CH7.3, CH7.4, CH7.5a–c and CH7.5f are done, and of H9, CH9.0a,
 CH9.0b, CH9.1a1, CH9.1b and CH9.1c1. The history of this line until H6.G is in
@@ -223,7 +225,8 @@ CH4.0g (after CH4.0d1, through its *Needs*); CH6.1i (added at CH2.1d2b, its ques
 CH2.1d3b, its question 3); CH2.1d3c3 (added at CH2.1d3c2, its question 1, signed off 2026-12-03); CH2.3g
 (added at the H2 gate, 2026-12-04); CH2.3h (added at CH2.3f1, its question 3, the user on #302, 2026-12-04: "Q1-4 as recommended"); CH7.7 (added on 2026-12-12 by the plan to H9.G, decision 7); CH9.1a2 and CH9.1d (CH9.1a1's question 3, 2026-12-13); CH9.0c (added at CH9.0b1, its question 1); CHA.4 to CHA.6, CHA.8 to CHA.10, CHA.12,
 CHA.13, CHA.14 and CHA.16 (CHA.6 recommended before CH7.5d); CH8.3 (added at CH8.0c3); CH8.4 (added at CH8.0d); CHA.7d4 (added at CHA.7d2, the user on #329: "Q1-4 as recommended"); CHA.7d5 (added at CHA.7d3, the user on #330: "Q1-3 as recommended"); CH8.5 (added at CH0.8b); CH8.6c (added at
-CH8.6's plan); CH8.7 and CH8.8 (added at the HR, H0 and H8 gate, 2026-12-14, the user: "Accept all (Recommended)").
+CH8.6's plan); CH8.7 and CH8.8 (added at the HR, H0 and H8 gate, 2026-12-14, the user: "Accept all (Recommended)"); CH8.9 (added at
+CH8.8, the user, 2026-12-15: "Follow-up task (Recommended)").
 
 ## Decisions
 
@@ -1340,11 +1343,17 @@ Condensed at the gate (2026-12-14); the lines in full in `git show 28debd14:docs
   at 4 × 40), the 4 GiB cap stays (±0.3 %), 40 × 1 beats 4 × 10 at 4 nodes by 4.8–8.2 %, 10⁻⁸ and complex k bit for bit
   over 160 and 40 ranks; the rule on the plan in hand (`Plan::with_global_locals_on`). *Sign-off:* "Add it (Recommended)",
   "As proposed (Recommended)" ×2 at the plan, "Keep off (Recommended)", 2026-12-15.
-- [ ] **CH8.8 The multipole exchange's buffers per node.** Added at the HR, H0 and H8 gate (review 2026-12-14, A28), off the
-  priority list. The exchange's buffers are not under the byte cap: 5.7–8.1 GiB per node at kD = 1000 at 40 ranks per node,
-  6.7–10.8 GiB at 160 (CH8.2 §4, counted). *Done when:* the buffers bounded per node (a cap, or the exchange in rounds),
-  the outputs bit for bit, the node's Pss on W1 at kD = 1000 measured before and after; or the reason a bound is not worth
-  it. *Needs:* none.
+- [x] **CH8.8 The multipole exchange's buffers per node.** `helmholtz-ch8-8.md`, record `docs/helmholtz/tasks/CH8.8.md`:
+  `MultipoleBuffers::Shared` (one level's buffers at a time) the Helmholtz default, held 0.33–0.37× per node, the node's
+  peak −1.4 to −2.2 GB on W1 kD = 1000, time −0.1 %, bit for bit; Laplace keeps `PerLevel`. *Sign-off:* "A: one level at a
+  time (Recommended)", "As proposed (Recommended)", "Panic is fine (Recommended)" at the plan; "Adopt Shared
+  (Recommended)", "Follow-up task (Recommended)", "Accept as placement (Recommended)", 2026-12-15.
+- [ ] **CH8.9 The top's byte cap under the shared exchange buffers.** Added at CH8.8 (its report §3; the user, 2026-12-15:
+  "Follow-up task (Recommended)"), off the priority list and not in a gate's *Needs*. Under `MultipoleBuffers::Shared` the
+  1 GiB cap gave the lower node peak at 4 × 40 on W1 kD = 1000 (32.1 against 33.9 GB, one launch each); 4 GiB was chosen
+  at CH8.2 when the exchange held every level's buffers. *Done when:* the cap at 1 and 4 GiB per node under `Shared` on W1
+  at kD = 1000 and W3 at kD = 500 at 1, 2 and 4 nodes × 40: the node's peak Pss (one launch each) and three timed launches
+  per setting at 4 × 40, with the reading stated before the runs; the default kept or changed by it. *Needs:* CH8.8.
 - [x] **H8.G Gate.** Report `docs/helmholtz/gates/H8.md` (with HR's and H0's); review `docs/reviews/2026-12-14-H8.md`.
   Closed 2026-12-14 (the user, 2026-12-14: "Close all three (Recommended)", "Apply C1–C4 (Recommended)", "Accept all (Recommended)", "Keep CH9.1d off (Recommended)"): corrections C1–C4 (proposal Appendix A); the gate's runs on Kathleen (692266: the H2
   and H5 gates' cases at 4 × 10 under the 4 GiB cap and `Assigned`, 72 of 72 rows identical; 692267, 692286: the 2-node

@@ -127,7 +127,29 @@ The Pss saving is reported against the estimate above (~1.4–1.6 GiB a node at 
 - Kathleen jobs at most 4 nodes (`small`); the timed and memory stages in separate launches.
 
 ## Pending runs
-<filled in step 6>
+Kathleen: `check.sbatch root strict` (job 693028) and then `mpi.sbatch 1 2 4 8`, on the tree at `f2ae49dd` (every later
+commit changes docs, records and scripts, and the merge of `origin/main` brings CHA.13; CI runs the merged tree). The
+results go below when they finish.
+
+## Results (2026-12-15; report `tetraleaf-validate/results/helmholtz-ch8-8.md`)
+- Kathleen: the release binary by job 693027 (`f2ae49dd`); the campaign jobs 693038 (4 nodes,
+  node-c11a-[003,005,049,059], 409 s), 693036 (2 nodes, node-c11a-[049,059], 53 s), 693037 (1 node, node-c11a-043,
+  73 s); 17 launches, every one exit 0.
+- Memory (one launch per setting, 4 GiB cap): W1 kD = 1000 the node's peak −2.24, −1.53, −1.40 GB (−5.0, −3.9, −4.0 %) at
+  1, 2, 4 nodes × 40, the held values 0.33–0.37× per node (their fall, 2.1, 1.4, 1.3 GiB, is the peak's); W1 kD = 500 at
+  160 ranks per node −0.90 GB (−2.1 %, held 0.44×); W3 kD = 500 unchanged (+4 MB): under the 4 GiB cap its exchange's
+  values sit on one level, so `Shared` holds what `PerLevel` held (450.6 MiB per node both).
+- Time: W1 kD = 1000 at 4 × 40, 4.577 against 4.583 s (−0.1 %, margin 0.6 %).
+- Bits: every checksum the same under both settings and CH8.1d's.
+- The reading: (a) and (c) pass; (b) misses on W3 only, which the setting cannot change. A miss goes to the user (the
+  plan): question 4 below.
+- The cap under `Shared`: 1 GiB gave the lower peak at 4 × 40 on W1 kD = 1000 (32.1 against 33.9 GB): question 5.
+- The M6 (opt-level 1): `mpi_regressions` at 1, 2, 4, 8; `helmholtz_fmm` at 1, 2, 4, 8 (and 2, 4 after the merge of
+  `origin/main`); `helmholtz_node`, `invariance`, `mpi_exec` at 1, 2, 4; `tetraleaf-validate`'s `helmholtz_accuracy`
+  at 1 (50 s); workspace Clippy, `cpu,metal`, `cuda`, the `cpu` check, docs, fmt. The campaign's smoke (W1 kD = 100,
+  `SMOKE=1`, untimed).
+- Deviations from the plan: the many-ranks case at kD = 500 (recorded before the runs, "Machine runs"); the default set
+  to `Shared` in the code before the runs (recorded under "Changes").
 
 ## Open questions
 At the plan (the user, 2026-12-15):
@@ -135,3 +157,9 @@ At the plan (the user, 2026-12-15):
 2. The reading for the default, as stated under "Machine runs": "As proposed (Recommended)".
 3. Under `Shared`, `forward_all_overlapped` panics on every rank before any communication: "Panic is fine
    (Recommended)".
+
+On the runs (the user, 2026-12-15):
+4. The default, with (b)'s miss on W3: "Adopt Shared (Recommended)".
+5. The cap under `Shared`: "Follow-up task (Recommended)": CH8.9, off the list; 4 GiB stays until it runs.
+6. Constraint 1 without D9 (the `PerLevel` path's messages, copies and order unchanged; the tree's blocking body moved
+   into `TreeLevel::exchange`, two more values in the build's all-reduce): "Accept as placement (Recommended)".

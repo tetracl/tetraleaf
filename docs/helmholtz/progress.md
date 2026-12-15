@@ -8987,3 +8987,32 @@ request, using this template:
   the new method. `mpi_regressions` passes at 1–8 ranks and the strict check passes. No D9: no code Laplace runs
   changed.
 - Follow-ups: none. CH8.8 stays off the list.
+
+## 2026-12-15: CH8.8 The multipole exchange's buffers per node
+- Done: the H8 gate's follow-up (review 2026-12-14, A28), off the list, taken by name on the Kathleen lane. Report
+  `tetraleaf-validate/results/helmholtz-ch8-8.md`, record `docs/helmholtz/tasks/CH8.8.md`; runs
+  `tools/helmholtz/ch8-8-runs.sh`, `ch8-8-campaign.sh`, `ch8-8-tables.py`.
+  - `tetraleaf-plan`: `MultipoleBuffers { PerLevel, Shared }` (`ExchangeOptions::multipole_buffers`, agreed in
+    `MultipoleExchange::new`). `Shared` keeps one scratch (send, forward, staging) and one receive buffer, each the largest
+    level's, reused by the blocking forward; `held_values`; the overlapped exchange and stages refuse it on every rank
+    before any communication. `PerLevel` stays the default and Laplace's.
+  - `tetraleaf-exec`: `HelmholtzFmmBuilder::multipole_buffers`, default `Shared`; `HelmholtzFmm::multipole_buffers`,
+    `exchange_held`. `tetraleaf-validate`: `Case::multipole_buffers`, `--multipole-buffers`, `RankMemory::held`.
+  - Kathleen 693036–693038, 17 launches: on W1 kD = 1000 the node's peak −1.4 to −2.2 GB (−4.0 to −5.0 %) at 1, 2, 4 ×
+    40, the exchange's values held 0.33–0.37× per node; 160 ranks per node −0.9 GB; W3 unchanged (one level exchanges
+    under the 4 GiB cap); time −0.1 %; every checksum the same.
+  - Under `Shared` the 1 GiB cap gave the lower peak at 4 × 40 (32.1 against 33.9 GB, one launch each): CH8.9.
+- Tests: `mpi_regressions` (`check_multipole_exchange`, `check_repeated_evaluation`, `check_global_locals`,
+  `check_batches` under `Shared` and every routing, the overlapped refusals; a mutation caught), `helmholtz_fmm`'s
+  `check_multipole_buffers`, `tetraleaf-validate`'s `check_top`.
+- Checks: ran on the M6 `mpi_regressions` at 1, 2, 4, 8; `helmholtz_fmm` at 1, 2, 4, 8; `helmholtz_node`, `invariance`,
+  `mpi_exec` at 1, 2, 4; the harness test; Clippy (workspace, `cpu,metal`), `cuda` and `cpu` checks, docs, fmt.
+  Kathleen `check.sbatch root strict` (693028) and `mpi.sbatch 1 2 4 8`: in the record.
+- Decisions: at the plan (the user, 2026-12-15) "A: one level at a time (Recommended)", "As proposed (Recommended)",
+  "Panic is fine (Recommended)"; on the runs "Adopt Shared (Recommended)" (rule (b) missed on W3 only, where the setting
+  cannot differ), "Follow-up task (Recommended)", "Accept as placement (Recommended)". Proposal §6.6 amended.
+- Laplace: `PerLevel`'s messages, copies and order are unchanged (`TreeLevel::exchange` holds the old blocking body; the
+  build's all-reduce carries two more values); Laplace's `fmm.rs` untouched. `mpi_regressions`, `mpi_exec`, `invariance`
+  pass at 1–8 ranks; no D9 (signed off as placement).
+- Follow-ups: CH8.9 (the top's byte cap under `Shared`), off the list.
+
