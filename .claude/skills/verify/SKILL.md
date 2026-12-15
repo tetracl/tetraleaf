@@ -54,7 +54,8 @@ executables (`helmholtz_fmm`, `helmholtz_m2l`, `helmholtz_near`, `helmholtz_yuka
   external timeout. For distributed changes also 8 ranks by hand.
 - **Debug test time**: for each test executable the change adds to, time its one-rank
   debug run at opt-level 0 (unset `CARGO_PROFILE_DEV_OPT_LEVEL`, the default target
-  directory: the tests' `cfg!(debug_assertions)` budgets are set there) and report it
+  directory: the tests' `cfg!(debug_assertions)` budgets are set there, and tetraleaf-exec's
+  `cfg(tetraleaf_unoptimized)`, under which `helmholtz_node` names the cases it leaves out) and report it
   beside the figure the crate's `CLAUDE.md` records, with the machine's load. Flag a run
   above the crate's budget (tetraleaf-exec: the debug run under a minute) or one that grew
   by more than about 20 %.

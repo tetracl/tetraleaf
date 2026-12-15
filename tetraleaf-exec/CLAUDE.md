@@ -373,6 +373,9 @@ The root rules apply ("MPI").
   one rank, opt-level 0, on the M6 before CHA.8a; at opt-level 1 at CHA.8a, on a loaded M6: the core
   9 s, `helmholtz_m2l` 66 s, `helmholtz_near` 13 s, `helmholtz_yukawa` 64 s): record their times at each
   change in the task record.
+- `cfg(tetraleaf_unoptimized)` (set by `build.rs` at opt-level 0, Helmholtz CHA.16) lets an MPI test leave its slowest
+  cases to the opt-level-1 runs (CI, Kathleen, `/verify`'s tests), each named in its output (`helmholtz_node.rs`'
+  `runs_here`); never in library code, and never `cfg!(debug_assertions)` for this, which CI's opt-level 1 also sets.
 
 ## The device path
 Features `gpu` (`tetraleaf-kernels`) and `cpu`, `metal`, `cuda`, each enabling `gpu` and its backend;
