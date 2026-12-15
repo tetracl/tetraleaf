@@ -11,8 +11,10 @@
 # (CARGO_PROFILE_DEV_OPT_LEVEL=1, CARGO_PROFILE_DEV_DEBUG=line-tables-only unless the
 # submission exports others; Helmholtz CHA.18: at opt-level 0 three Helmholtz
 # executables exceeded 900 s, CH8.1b's job 690875), in a target directory of its own
-# (CARGO_TARGET_DIR, target/opt1 unless exported: an opt-level 0 build in the same tree,
-# check.sbatch's, would re-link the examples this job launches), into a list file of its
+# (CARGO_TARGET_DIR, target/opt1 unless exported; check.sbatch's test steps build there too,
+# at the same profile but with the workspace's features, and re-link the octree examples
+# this job launches from target/opt1/debug/examples: run the two one after the other in a
+# tree, or give one its own directory; Helmholtz CHA.20, job 692668), into a list file of its
 # own (target/mpi-executables-<job id>.txt: two jobs in one tree raced on one file,
 # CH8.1b), then runs every executable at each rank count under
 # `timeout` (RUN_TIMEOUT, here 900 s unless the submission exports another; CI's 300 s
