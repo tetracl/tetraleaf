@@ -225,6 +225,11 @@ use tetraleaf_kernels::helmholtz_leaf::{
     helmholtz_m2p, helmholtz_p2l, helmholtz_p2m,
 };
 use tetraleaf_kernels::helmholtz_p2p::{HelmholtzP2pInputs, HelmholtzP2pKind, helmholtz_p2p};
+use tetraleaf_kernels::helmholtz_plane_wave::{
+    HelmholtzPlaneWaveArrays, HelmholtzPlaneWaveLayout, HelmholtzPlaneWaveNode,
+    HelmholtzPlaneWavePlan, HelmholtzPlaneWaveScratch, HelmholtzPlaneWaveTables,
+    helmholtz_plane_wave_max_degree,
+};
 use tetraleaf_kernels::helmholtz_rcr::{
     HelmholtzRcrArrays, HelmholtzRcrInputs, HelmholtzRcrKind, HelmholtzRcrPlan, HelmholtzRcrTables,
     RcrLayout, RcrSelector, helmholtz_rcr, rcr_max_degree,
@@ -267,6 +272,7 @@ use crate::operator::{SimdScalar, SourceType};
 use crate::tune::{static_gather, static_layout};
 
 mod matrix;
+mod plane_wave;
 
 /// The transfers, launches and syncs of the Helmholtz device operator: of its build and of
 /// the last evaluation.
@@ -288,6 +294,10 @@ pub struct HelmholtzDeviceCounters {
     /// (Helmholtz CH7.1c): three per chunk of Laplace's grouped GEMM (two with the fused gather),
     /// within `evaluation`'s.
     pub matrix_launches: u64,
+    /// The launches of the last evaluation inside the exponential M2L's level calls on the device
+    /// (Helmholtz CH7.5d2): four per chunk of parents (the outgoing waves, merge, gather, the
+    /// locals), within `evaluation`'s.
+    pub plane_wave_launches: u64,
 }
 
 /// The Helmholtz device operator as the FMM drives it, for any `T` of the FMM; only f64 has
@@ -839,6 +849,19 @@ struct Translations {
     matrix: Vec<Option<MatrixCall>>,
     /// The grouped GEMM's chunk scratch, shared by the matrix levels (the largest plan's).
     matrix_scratch: Option<TranslationScratch<f64>>,
+    /// The M2L of the levels with waves (Helmholtz CH7.5d2): `None` where M2L is on the host, the
+    /// level has no waves or no V pair, or its degree is above the kernels'.
+    plane_wave: Vec<Option<PlaneWaveCall>>,
+}
+
+/// One level's exponential M2L on the device (Helmholtz CH7.5d2; module documentation, "The
+/// exponential M2L on the device"): the level's tables, a plan per chunk of whole parents, the
+/// working buffers of the widest chunk.
+struct PlaneWaveCall {
+    tables: HelmholtzPlaneWaveTables<f64>,
+    plans: Vec<HelmholtzPlaneWavePlan>,
+    scratch: HelmholtzPlaneWaveScratch<f64>,
+    layout: HelmholtzPlaneWaveLayout,
 }
 
 /// One matrix level's M2L on the device (Helmholtz CH7.1c; module documentation, "The matrix
@@ -937,6 +960,9 @@ struct HelmholtzDevice {
     diagonal_host_pairs: u64,
     /// The launches of the matrix level calls since the evaluation's start (Helmholtz CH7.1c).
     matrix_launches: u64,
+    /// The launches of the exponential M2L's level calls since the evaluation's start (Helmholtz
+    /// CH7.5d2).
+    plane_wave_launches: u64,
     /// A diagonal level's other pairs on the host at every degree (the builder's test aid).
     diagonal_rcr_on_host: bool,
     inject: bool,
@@ -973,6 +999,7 @@ impl HelmholtzDevice {
             diagonal_launches: 0,
             diagonal_host_pairs: 0,
             matrix_launches: 0,
+            plane_wave_launches: 0,
             diagonal_rcr_on_host,
             inject: false,
         }
@@ -1373,6 +1400,7 @@ impl FmmOperator for HelmholtzDevice {
             batch.locals.as_mut_slice(),
         ) && !self.diagonal_on_device(batch.level, multipoles, batch.locals.as_mut_slice())
             && !self.matrix_on_device(batch.level, multipoles, batch.locals.as_mut_slice())
+            && !self.plane_wave_on_device(batch.level, multipoles, batch.locals.as_mut_slice())
         {
             self.host.m2l(batch);
         }
@@ -1556,7 +1584,7 @@ impl HelmholtzDevice {
     fn upload_translations(&mut self, views: &PlanArrays) -> Result<Translations, FmmError> {
         let nlevels = views.boxes.len();
         let (mut m2m, mut l2l, mut m2l) = (Vec::new(), Vec::new(), Vec::new());
-        let (mut diagonal, mut matrix) = (Vec::new(), Vec::new());
+        let (mut diagonal, mut matrix, mut plane_wave) = (Vec::new(), Vec::new(), Vec::new());
         for level in 0..nlevels {
             // M2M into the level from level + 1: the child level's multipoles from box 0.
             let call = if level + 1 < nlevels {
@@ -1598,6 +1626,13 @@ impl HelmholtzDevice {
             )?);
             // M2L on a Batched or Dense level (Helmholtz CH7.1c).
             matrix.push(self.matrix_call(level, &views.v[level], views.boxes[level].len())?);
+            // M2L on a level with waves (Helmholtz CH7.5d2).
+            plane_wave.push(self.plane_wave_call(
+                level,
+                &views.v[level],
+                &views.boxes[level],
+                &views.windows[level],
+            )?);
         }
         // One chunk scratch for every matrix level, the largest plan's.
         let (gathered, products) = matrix.iter().flatten().fold((0, 0), |(g, p), call| {
@@ -1621,6 +1656,7 @@ impl HelmholtzDevice {
             diagonal,
             matrix,
             matrix_scratch,
+            plane_wave,
         })
     }
 
@@ -2180,6 +2216,162 @@ impl HelmholtzDevice {
     }
 }
 
+impl HelmholtzDevice {
+    /// One level's exponential M2L on the device, or `None` where it runs on the host (module
+    /// documentation, "The exponential M2L on the device"): M2L on the host, a level whose M2L is
+    /// not the waves (`HelmholtzOperator::plane_wave_device_level`), one without a V pair, or one
+    /// whose degree is above the kernels' on this device (`helmholtz_plane_wave_max_degree`). `v`
+    /// is the level's V view of its local `window`, `boxes` the level's boxes. The level's tables
+    /// uploaded once, its lists by chunks of whole parents within the host's waves bound
+    /// (`HelmholtzOperator::plane_wave_buffer`) over a source column's six blocks of 2W values,
+    /// one plan per chunk and the working buffers of the widest.
+    fn plane_wave_call(
+        &mut self,
+        level: usize,
+        v: &GroupedHost,
+        boxes: &[[u32; 3]],
+        window: &Range<usize>,
+    ) -> Result<Option<PlaneWaveCall>, FmmError> {
+        if self.placement(OperatorKind::M2l) != Placement::Device || v.is_empty() {
+            return Ok(None);
+        }
+        let Some((merge, geometry)) = self.host.plane_wave_device_level(level) else {
+            return Ok(None);
+        };
+        let t = merge.tables();
+        let p = t.p();
+        let info = self.link.device.info().clone();
+        if helmholtz_plane_wave_max_degree(&info).is_none_or(|max| p > max) {
+            return Ok(None);
+        }
+        let n = (p + 1) * (p + 1);
+        let (planes, vectors) = self.host.multipole_columns();
+        assert_eq!(
+            self.host.multipole_size(level),
+            vectors * planes * n,
+            "a level with waves holds its multipoles at the waves' degree"
+        );
+        assert_eq!(
+            self.host.local_size(level),
+            vectors * t.local_planes() * n,
+            "a level with waves holds its locals at the waves' degree"
+        );
+        let column_bytes = 6 * t.wave_len() * size_of::<f64>();
+        let capacity = self
+            .host
+            .plane_wave_buffer()
+            .map_or(usize::MAX, |bytes| bytes / column_bytes);
+        let lists = plane_wave::chunks(v, boxes, window, (merge, geometry), vectors, capacity);
+        if lists.is_empty() {
+            return Ok(None);
+        }
+        let nodes: Vec<HelmholtzPlaneWaveNode> = t
+            .blocks()
+            .iter()
+            .map(|b| HelmholtzPlaneWaveNode {
+                start: b.start,
+                len: b.len,
+                orders: b.orders,
+                mode_start: b.mode_start,
+                trig: b.trig,
+                factor: b.factor,
+            })
+            .collect();
+        let source_shifts: Vec<f64> = (0..merge.source_shift_count())
+            .flat_map(|i| merge.source_shift_at(i).iter().copied())
+            .collect();
+        let child_shifts: Vec<f64> = tetraleaf_tables::plane_wave::Direction::ALL
+            .into_iter()
+            .flat_map(|d| {
+                (0..tetraleaf_tables::plane_wave::CHILDREN)
+                    .flat_map(move |o| merge.child_shift(d, o).iter().copied())
+            })
+            .collect();
+        let (out_re, out_im) = t.outgoing_factors();
+        let (in_re, in_im) = t.incoming_factors();
+        let arrays = HelmholtzPlaneWaveArrays {
+            p,
+            yukawa: t.is_yukawa(),
+            nodes: &nodes,
+            cos: t.cos_table(),
+            sin: t.sin_table(),
+            outgoing: [out_re, out_im],
+            incoming: [in_re, in_im],
+            frames: [t.frame_blocks(1), t.frame_blocks(2)],
+            source_shifts: &source_shifts,
+            child_shifts: &child_shifts,
+        };
+        let (sources_bound, locals_bound) = (boxes.len() * vectors, window.len() * vectors);
+        let link = &mut self.link;
+        let tables = link.build(|d| HelmholtzPlaneWaveTables::upload(d, &arrays))?;
+        let mut plans = Vec::with_capacity(lists.len());
+        for chunk in &lists {
+            plans.push(link.build(|d| {
+                HelmholtzPlaneWavePlan::new(
+                    d,
+                    &chunk.view(),
+                    &tables,
+                    planes,
+                    sources_bound,
+                    locals_bound,
+                )
+            })?);
+        }
+        let block_len = tables.block_len();
+        let scratch = link.build(|d| HelmholtzPlaneWaveScratch::covering(d, &plans, block_len))?;
+        Ok(Some(PlaneWaveCall {
+            tables,
+            plans,
+            scratch,
+            layout: HelmholtzPlaneWaveLayout::default_for(&info),
+        }))
+    }
+
+    /// The device's M2L on a level with waves (module documentation, "The exponential M2L on the
+    /// device") from `multipoles` (the level's, from box 0) into `locals` (the window's): both up,
+    /// the four launches per chunk of parents, the locals down. False, and nothing done, where the
+    /// level's M2L runs on the host.
+    fn plane_wave_on_device(
+        &mut self,
+        level: usize,
+        multipoles: &[f64],
+        locals: &mut [f64],
+    ) -> bool {
+        let Stores {
+            expansions,
+            inputs,
+            translations,
+            ..
+        } = self.stores.as_mut().expect(ATTACHED);
+        let Some(call) = translations.plane_wave[level].as_mut() else {
+            return false;
+        };
+        let before = self.link.device.counters().launches;
+        let (nin, nout) = (multipoles.len(), locals.len());
+        self.link
+            .run(|d| d.write(inputs.slice_mut(..nin), multipoles));
+        self.link
+            .run(|d| d.write(expansions.slice_mut(..nout), locals));
+        for plan in &call.plans {
+            self.link.run(|d| {
+                tetraleaf_kernels::helmholtz_plane_wave::m2l(
+                    d,
+                    call.layout,
+                    plan,
+                    &call.tables,
+                    inputs.slice(..nin),
+                    expansions.slice_mut(..nout),
+                    &mut call.scratch,
+                )
+            });
+        }
+        self.link
+            .run(|d| d.download(expansions.slice(..nout), locals));
+        self.plane_wave_launches += self.link.device.counters().launches - before;
+        true
+    }
+}
+
 impl HelmholtzDriver<f64> for HelmholtzDevice {
     fn host(&self) -> &HelmholtzOperator<f64> {
         &self.host
@@ -2249,6 +2441,7 @@ impl HelmholtzDriver<f64> for HelmholtzDevice {
         self.diagonal_launches = 0;
         self.diagonal_host_pairs = 0;
         self.matrix_launches = 0;
+        self.plane_wave_launches = 0;
         let size = self.host.source_point_size();
         let stores = self.stores.as_mut().expect(ATTACHED);
         let local = values_of(&stores.source_offsets, size, 0..stores.local_sources);
@@ -2290,6 +2483,7 @@ impl HelmholtzDriver<f64> for HelmholtzDevice {
             diagonal_launches: self.diagonal_launches,
             diagonal_host_pairs: self.diagonal_host_pairs,
             matrix_launches: self.matrix_launches,
+            plane_wave_launches: self.plane_wave_launches,
         }
     }
 

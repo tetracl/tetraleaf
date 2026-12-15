@@ -568,6 +568,8 @@ use tetraleaf_tables::helmholtz::dense::DenseM2l;
 use tetraleaf_tables::helmholtz::diagonal::Conversions;
 use tetraleaf_tables::helmholtz::leaf::LeafMoments;
 use tetraleaf_tables::helmholtz::plane_wave::Precision;
+#[cfg(feature = "gpu")]
+use tetraleaf_tables::helmholtz::plane_wave::merge::MergeLevel;
 use tetraleaf_tables::helmholtz::plane_wave::merge::{
     PlaneWaveM2l, RESOLVING_MIN_TOLERANCE, RESOLVING_STEP_TOLERANCE, plane_wave_degree,
     precision_for_tolerance, select,
@@ -582,6 +584,8 @@ use tetraleaf_tables::helmholtz::{
     DEFAULT_BLOCK_BUDGET, HelmholtzScratch, HelmholtzTables, TableChoice,
 };
 use tetraleaf_tables::parts::Parts;
+#[cfg(feature = "gpu")]
+use tetraleaf_tables::plane_wave::MergeGeometry;
 use thiserror::Error;
 
 use super::batched::Batched;
@@ -3566,6 +3570,23 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
             return None;
         }
         kernel.diagonal_level(level)
+    }
+
+    /// The exponential M2L's tables of `level` and the merge's geometry where
+    /// [`FmmOperator::m2l`]'s dispatch reaches merge and shift (not pruned, no override leaving it
+    /// out, the level's waves), else `None`. The device operator's exponential M2L (Helmholtz
+    /// CH7.5d2).
+    #[cfg(feature = "gpu")]
+    pub(in crate::helmholtz) fn plane_wave_device_level(
+        &self,
+        level: usize,
+    ) -> Option<(&MergeLevel<T>, &MergeGeometry)> {
+        let kernel = &self.kernel;
+        if kernel.pruned(level) || kernel.m2l_off(level) {
+            return None;
+        }
+        let m2l = kernel.plane_waves.as_ref()?;
+        m2l.level(level).map(|merge| (merge, m2l.geometry()))
     }
 
     /// The planes and vectors of the multipoles as the RCR tables take them (one plane per real
