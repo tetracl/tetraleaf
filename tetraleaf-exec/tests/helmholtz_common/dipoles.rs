@@ -11,7 +11,7 @@ use std::f64::consts::PI;
 
 use mpi::topology::SimpleCommunicator;
 use mpi::traits::Communicator;
-use tetraleaf_exec::fmm::{FmmError, SettingsError};
+use tetraleaf_exec::fmm::{FmmError, OperatorKind, SettingsError};
 use tetraleaf_exec::helmholtz::{
     ChargeKind, Charges, Degrees, DensityError, Dipoles, HelmholtzFmm, HelmholtzFmmBuilder,
     HelmholtzFmmError, HelmholtzM2l, HelmholtzSources, Output, PlaneWaveRaise, SourceType,
@@ -407,6 +407,63 @@ pub fn check_dipole_kernels(scenario: &Scenario, bound: f64, comm: &SimpleCommun
         println!("{}: dipole P2P kernels passed", scenario.name);
     }
 }
+
+/// The dipoles' errors with the batched leaf kernels (the default; the dipole P2M and P2L by
+/// `LeafDipoles`, Helmholtz CH9.0c3) against the direct sum at most [`LEAVES_RATIO`] times the per-point
+/// reference leaves' (`reference_leaves`) of the same settings, φ and ∇φ, each source type with
+/// dipoles; the P2L rows of the plan summed over the ranks are returned (the near rules off, so that
+/// X pairs run P2L).
+pub fn check_dipole_leaves(scenario: &Scenario, comm: &SimpleCommunicator) -> u64 {
+    let inputs = DipoleInputs::new(scenario, comm);
+    let kind = scenario.charges;
+    let batched = builder(scenario);
+    let mut p2l = 0;
+    for sources in DIPOLE_TYPES {
+        let what = format!("{}, {sources}", scenario.name);
+        let (fmm, reference) = run_sources(
+            &batched.clone().reference_leaves(true),
+            &inputs,
+            (kind, sources),
+            comm,
+        );
+        assert!(!fmm.operator().leaves_batched());
+        drop(fmm);
+        let (fmm, output) = run_sources(&batched, &inputs, (kind, sources), comm);
+        assert!(
+            fmm.operator().leaves_batched(),
+            "{what}: the default leaves"
+        );
+        let rows: u64 = fmm
+            .level_counts()
+            .iter()
+            .map(|c| c.kinds.get(OperatorKind::P2l))
+            .sum();
+        p2l = global_sum(rows as f64, comm) as u64;
+        drop(fmm);
+        let (phi, grad) = difference(&output, &reference, comm);
+        let want = dipole_errors(scenario, &inputs, sources, &reference, comm);
+        let got = dipole_errors(scenario, &inputs, sources, &output, comm);
+        if comm.rank() == 0 {
+            println!(
+                "{what}: batched leaves against the reference's: relative L2 φ {phi:.2e}, ∇φ \
+                 {grad:.2e}; against the direct sum φ {:.3e} ({:.3e}), ∇φ {:.3e} ({:.3e}); {p2l} P2L rows",
+                got.0, want.0, got.1, want.1
+            );
+        }
+        assert!(
+            got.0 <= LEAVES_RATIO * want.0 && got.1 <= LEAVES_RATIO * want.1,
+            "{what}: the batched leaves' errors φ {:e}, ∇φ {:e} against the reference leaves' {:e}, {:e}",
+            got.0,
+            got.1,
+            want.0,
+            want.1
+        );
+    }
+    p2l
+}
+
+/// The batched leaves' FMM errors over the reference leaves' (Helmholtz CH9.0c3's *Done when*).
+pub const LEAVES_RATIO: f64 = 1.01;
 
 /// The relative L2 differences of φ and ∇φ of a real-path output `real` (one column per vector on
 /// Yukawa's real path, else two) from `complex`'s, over every rank's targets.

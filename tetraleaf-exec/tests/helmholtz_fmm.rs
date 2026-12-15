@@ -81,8 +81,8 @@ use tetraleaf_ref::helmholtz::diagonal::azimuth_count;
 mod helmholtz_common;
 use helmholtz_common::checks::*;
 use helmholtz_common::dipoles::{
-    check_dipole_defaults, check_dipole_errors, check_dipole_kernels, check_dipole_raise,
-    check_dipoles,
+    check_dipole_defaults, check_dipole_errors, check_dipole_kernels, check_dipole_leaves,
+    check_dipole_raise, check_dipoles,
 };
 use helmholtz_common::*;
 
@@ -1640,6 +1640,26 @@ fn helmholtz_fmm() {
     );
     check_dipole_kernels(&yukawa_scenarios()[0], ERROR_FACTOR * 1e-3, &comm);
     check_dipole_kernels(&yukawa_scenarios()[1], ERROR_FACTOR * 1e-6, &comm);
+    // The batched dipole P2M and P2L against the reference's per point (CH9.0c3): complex k with
+    // complex moments, real k with real moments and gradients (one plane), Yukawa with real and with
+    // complex moments; P2L rows on at least one.
+    let p2l = [
+        check_dipole_leaves(&scenarios()[0], &comm),
+        check_dipole_leaves(
+            &Scenario {
+                name: "clusters, kD = 20, p = 8, real charges, separate targets, gradients",
+                gradients: true,
+                ..scenarios()[2].clone()
+            },
+            &comm,
+        ),
+        check_dipole_leaves(&yukawa_scenarios()[0], &comm),
+        check_dipole_leaves(&yukawa_scenarios()[1], &comm),
+    ];
+    assert!(
+        p2l.iter().any(|&rows| rows > 0),
+        "no scenario ran P2L: {p2l:?}"
+    );
     check_dipole_defaults(&scenarios()[0], ERROR_FACTOR * 1e-3, &comm);
     check_dipole_defaults(&sphere_scenario(), ERROR_FACTOR * 1e-3, &comm);
     check_dipole_defaults(&yukawa_scenarios()[1], ERROR_FACTOR * 1e-6, &comm);
