@@ -24,7 +24,9 @@ scripts, docs and tests only). **Timed across nodes**, 82 launches, every one ex
 --diagonal-build interpolated --pruning default --node-tables auto --global-assignment default`, so `Assigned`, and
 `--top-bytes default`, 4 GiB per node, unless the setting names the cap), `--work --levels --top`; timed launches
 `--evaluations 3`, ε = 10⁻⁶; the setting `--work-cut off|on`, `--top-bytes node:1024`, `--p2p avx2` for the AVX2 class.
-One setting per launch, per case A B B A A B. A launch's time is the slowest rank's last evaluation of three; a
+One setting per launch, per case A B B A A B. §1–§3 and §6 are the tables script's output; §4's φ and ∇φ columns are
+the runs' rows, and §5's merged rows (a setting run in two parts) and the comparison with CH8.6 were formed by hand from
+the same outputs (`statistics.median` over the launches). A launch's time is the slowest rank's last evaluation of three; a
 setting's time the median of its three launches, its spread the largest over the smallest minus one; a pair's margin
 max(2 %, the larger spread). Cases: W1 at kD = 500 and 1000 (N = 1.99 and 7.96 M), W2 at kD = 500 (§9.1's N, 3.2 M),
 W3 at kD = 500 with 10⁶ points, W4's Plummer sphere at 10⁷ points and kD = 100.
@@ -32,7 +34,7 @@ W3 at kD = 500 with 10⁶ points, W4's Plummer sphere at 10⁷ points and kD = 1
 ## Summary
 
 - **The cut** (§1, the plan's question 2): **it stays off.** Under `Assigned` it is slower at 4 × 40 on W1 kD = 500
-  (+8.0 % AVX-512, +7.4 % AVX2) and even on W2 (+0.4 %); it is faster only on the Plummer sphere with AVX-512
+  (+8.0 % AVX-512, +7.4 % AVX2) and not faster on W2 (+0.4 %, within the 2 % margin); it is faster only on the Plummer sphere with AVX-512
   (−6.7 %), where AVX2 is slower (+4.3 %) and 2 × 40 is slower (+7.5 %). A24's gain was read under `Shared` (CH8.2: 4.6–5.5 %
   at four nodes) and does not survive `Assigned`. The one faster case was put to the user: "Keep off (Recommended)",
   2026-12-15.

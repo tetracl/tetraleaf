@@ -434,7 +434,8 @@ impl Plan {
     /// box to another rank. With `rules.global_locals` `None`, `self` unchanged, with no
     /// collective. Every rank passes a rule or none, and the same `rules` as its `self`
     /// was built on; the plan cannot check that, and with other rules the result is the
-    /// plan of neither.
+    /// plan of neither. The index is checked against this plan's level count, which for a plan
+    /// of `octree` is its global level count (so no collective for it).
     ///
     /// # Collective operation
     /// With a rule: one all-reduce (the index's check), an all-gather and an all-gather-v
