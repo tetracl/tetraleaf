@@ -189,6 +189,9 @@
 
 use core::array;
 
+pub mod dipoles;
+
+pub use dipoles::{DipoleScratch, LeafDipoles, LeafMoments};
 use tetraleaf_math::orthonormal::{LeafDirections, LeafHarmonics, LeafScratch};
 use tetraleaf_math::radial::{bessel_j, bessel_j_real, bessel_j_real_derivatives, modified_i};
 use tetraleaf_math::{Complex, Layout, RealScalar};

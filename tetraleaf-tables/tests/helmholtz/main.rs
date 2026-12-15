@@ -35,6 +35,7 @@ mod diagonal_transfer;
 mod l2p;
 mod l2p_yukawa;
 mod leaf;
+mod leaf_dipoles;
 mod leaf_yukawa;
 mod m2l_store;
 mod parts;

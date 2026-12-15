@@ -1380,13 +1380,11 @@ Condensed at the gate (2026-12-14); the lines in full in `git show 28debd14:docs
   `docs/helmholtz/tasks/CH9.0c2b.md`. A dipole costs P2P 1.28–1.59× and P2M 8.2–11.3× a charge in the FMM (P2L
   unmeasured). With these prices no class's evaluations were faster (A/B 1.010×, 0.994×, 1.002×), so the default stays
   `DipolePricing::Charges` and `Measured` is opt-in. Signed off on #365, 2026-12-15: "1-3 as recommended".
-- [ ] **CH9.0c3 A batched host dipole P2M and P2L.** Added at CH9.0c2b (its question 2; the user on #365, 2026-12-15:
-  "1-3 as recommended"), off the list: the dipole terms
-  of P2M and P2L by a batched kernel of `tetraleaf_tables::helmholtz::leaf` (the charges' `LeafP2m` the pattern) in place
-  of the reference per source point, which costs 8–11× a charge's P2M (CH9.0c2b's report §2). *Done when:* the kernel
-  within a derived contract of the reference, the FMM's dipole errors within 1.01× the reference's, the dipoles' P2M
-  (and P2L) ratios and `DipolePrices` remeasured, the time on locust and Kathleen. *Needs:* CH9.0c2b.
-  *Machines:* locust, Kathleen.
+- [x] **CH9.0c3 A batched host dipole P2M and P2L.** Report `tetraleaf-validate/results/helmholtz-ch9-0c3.md`, record
+  `docs/helmholtz/tasks/CH9.0c3.md`. `LeafDipoles` in `tetraleaf_tables::helmholtz::leaf` (contract C = 10, worst 0.43);
+  the dipoles' P2M 0.18–0.24× `main`'s and the evaluations 0.77–0.99×, with the errors equal (Kathleen 692691, locust).
+  A dipole's P2M now costs 1.8–2.3× a charge's (it was 8–11×); P2L is still too rare to measure. Off the list (the user
+  on #365: "1-3 as recommended").
 - [ ] **CH9.1 The final comparison with FMM3D.** Added on 2026-11-07 (the user: "can you
   schedule an in depth comparison with fmm3d when all optimizations are applied?"), after the
   last optimisation: H4 to H8 closed and every default signed off (D7, D8, the device

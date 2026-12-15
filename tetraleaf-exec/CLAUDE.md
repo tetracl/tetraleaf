@@ -193,8 +193,8 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
   before and after. The free `degree` has no domain: the plateau on Yukawa, Re(k) a at ε on complex k.
 - The f64 range of the RCR tables is checked before any table is built (`check_range`, agreed over the
   ranks in `build`); `select_tables` panics on it.
-- Leaf kernels: the batched P2M and L2P run under every ISA; `P2pChoice::Reference` and
-  `reference_leaves` keep the per-point reference, the trusted path (`Isa::Scalar` is `Reference`'s
+- Leaf kernels: the batched P2M and L2P (and the dipoles' P2M and P2L, CH9.0c3) run under every ISA;
+  `P2pChoice::Reference` and `reference_leaves` keep the per-point reference, the trusted path (`Isa::Scalar` is `Reference`'s
   output bit for bit only with `reference_leaves`).
 - The φ step: `HelmholtzPhiStep::Product` is the default and the reference, always built; rustfft only
   with the optional feature `rustfft`; a level whose fingerprints differ over the ranks runs the product
@@ -305,7 +305,8 @@ module docs `helmholtz::operator` unless named):
   operators in P2M, P2L and P2P after the charges'; P2P on `tetraleaf-simd`'s dipole kernels under every `P2pChoice`
   but `Reference` since CH9.0c2a): `helmholtz::fmm`, `densities`, `operator`, "Dipoles";
   `tests/helmholtz/densities.rs`' `dipole_*`, `helmholtz_common/dipoles.rs` (run by `helmholtz_fmm.rs`;
-  `check_dipole_kernels`). The dipoles' prices (CH9.0c2b; `DipolePrices` in `cost/helmholtz.rs`,
+  `check_dipole_kernels`). P2M and P2L on `tetraleaf_tables`' `LeafDipoles` under batched leaves (CH9.0c3; the errors
+  within 1.01× `reference_leaves`'): `check_dipole_leaves`. The dipoles' prices (CH9.0c2b; `DipolePrices` in `cost/helmholtz.rs`,
   `HelmholtzFmmBuilder::dipole_prices`, `priced_near_costs`, `priced_cost_model`; only choices move, never a converted
   pair's exactness): `tests/helmholtz/dipole_prices.rs`, `helmholtz_near`'s `check_dipole_prices`.
 - The device path's skeleton (CH7.2a; `HelmholtzFmmBuilder::backend`, `helmholtz::device`, `HelmholtzFmm::device_counters`,

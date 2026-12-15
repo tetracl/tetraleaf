@@ -14,6 +14,8 @@
 #   ratios  A = `--sources charges`, B = `--sources dipoles`: the same tree and near pairs (the prices before this task
 #           ignore the source type), so the work table's seconds give the dipole-to-charge ratio per level and kind
 #   ab      the dipole cases, A = `--dipole-prices measured` (the new default), B = `--dipole-prices charges`
+#   kernel  (Helmholtz CH9.0c3) the dipole cases under the defaults, A = this branch's binary (BIN, the batched dipole
+#           P2M and P2L), B = REFERENCE (`main`'s `helmholtz_accuracy` at the merge base, the reference per point)
 # Cases (CASES, default all):
 #   w1k100 w1k500  W1 at kD 100, 500, complex charges and moments
 #   w3k100 w3k500  W3 (w3:1000000) at kD 100, 500, complex charges and moments
@@ -59,10 +61,16 @@ others() {
          !($3 == user && $4 ~ /^(helmholtz_|prterun|prted)/) { s += $1 } END { printf "%d", s }'
 }
 
+case " $* " in
+*" kernel "*)
+    reference=${REFERENCE:?the stage kernel needs REFERENCE, main\'s helmholtz_accuracy}
+    [ -x "$reference" ] || [ -n "${DRY_RUN:-}" ] || { echo "REFERENCE $reference is not executable" >&2; exit 2; }
+    ;;
+esac
 if [ -z "${DRY_RUN:-}" ]; then
     {
         echo "# $(date '+%Y-%m-%d %H:%M:%S') $(hostname) job ${SLURM_JOB_ID:-none} nodes ${SLURM_JOB_NODELIST:-$(hostname)} ranks $ranks extra '${EXTRA:-}'"
-        echo "# binary: $bin ($(git describe --always --dirty 2> /dev/null || head -n 1 .source-revision 2> /dev/null))"
+        echo "# binary: $bin ($(git describe --always --dirty 2> /dev/null || head -n 1 .source-revision 2> /dev/null)); reference ${REFERENCE:-none} ($(head -n 1 "$(dirname "${REFERENCE:-.}")/../../../.source-revision" 2> /dev/null || echo unknown))"
         uname -r
         uptime
     } >> "$out/env.txt"
@@ -74,7 +82,7 @@ record() {
     shift 2
     mkdir -p "$out/$stage"
     while [ -e "$out/$stage/$name.$n.md" ]; do n=$((n + 1)); done
-    local command=("${launch[@]}" "$bin" --threads 1 "$@" ${extra[@]+"${extra[@]}"})
+    local command=("${launch[@]}" "${binary:-$bin}" --threads 1 "$@" ${extra[@]+"${extra[@]}"})
     if [ -n "${DRY_RUN:-}" ]; then
         echo "$stage/$name.$n: ${command[*]}"
         return 0
@@ -114,6 +122,7 @@ for stage in "$@"; do
         # shellcheck disable=SC2207 # the problem's words
         args=($(problem "$c"))
         for setting in A B B A A B; do
+            binary=$bin
             case $stage in
             ratios)
                 if [ "$setting" = A ]; then s=(--sources charges); else s=(--sources dipoles); fi
@@ -125,8 +134,12 @@ for stage in "$@"; do
                     s=(--sources dipoles --dipole-prices charges)
                 fi
                 ;;
+            kernel)
+                s=(--sources dipoles)
+                [ "$setting" = B ] && binary=${REFERENCE:?REFERENCE names main\'s binary}
+                ;;
             *)
-                echo "unknown stage $stage (ratios, ab)" >&2
+                echo "unknown stage $stage (ratios, ab, kernel)" >&2
                 exit 2
                 ;;
             esac

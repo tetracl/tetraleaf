@@ -22,7 +22,7 @@ was added and what was measured, in the task record that added it (Laplace: `doc
   (`TableStore`), `range` (the f64 limits), `dense`, `batched`, `classes` (the matrix M2L families),
   `shared` (their values owned or held by a caller, CH8.0b; the diagonal form's CH8.0c1),
   `plane_wave` (with `quadrature`, `pair`, `merge`: the exponential M2L), `diagonal` (with `level`,
-  `transfer`, `symmetry`: the diagonal form), `leaf` (`LeafP2m`, `LeafL2p`), `device` (read-only arrays of the RCR
+  `transfer`, `symmetry`: the diagonal form), `leaf` (`LeafP2m`, `LeafL2p`, `LeafDipoles`), `device` (read-only arrays of the RCR
   translations for `tetraleaf-kernels`' `helmholtz_rcr`, CH7.1a).
 
 ## Rules
@@ -57,7 +57,9 @@ was added and what was measured, in the task record that added it (Laplace: `doc
     agree to rounding.
   - `helmholtz::leaf`: `LeafP2m` and `LeafL2p` restate `tetraleaf_ref::helmholtz::leaf::{p2m, l2p}`
     (and their `_yukawa` forms) in the reference's order of products, for a leaf's points 16 lanes at a
-    time; no table but the harmonics' coefficients. ρ is `sqrt` of the squares (ref: `hypot`), so they
+    time; no table but the harmonics' coefficients. `LeafDipoles` (CH9.0c3) restates `p2m_dipoles` and
+    `p2l_dipoles` (and the `_yukawa` forms) on the same routines, the gradient projected on ρ̂, θ̂, φ̂
+    rather than formed in Cartesian components. ρ is `sqrt` of the squares (ref: `hypot`), so they
     meet a contract (the module docs', C = 10), not ref's bits. The under-range τ (2⁻¹⁰⁰ in f32, 2⁻⁹⁰⁰
     in f64) is restated from tetraleaf-math.
 - Fixture data are regenerated only by their scripts, their notices kept: FMM3D's Laplace quadratures
@@ -194,7 +196,9 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`; tests in `tests/helmholtz/`):
   ring CH4.2c1; bound on the FMM's levels CH4.3a), `diagonal::transfer`, `diagonal_transfer.rs` (within
   2E of RCR; ignored large degrees, `time_one_class`, `the_bound_on_the_fmms_levels`, 9–15 min).
 - Leaf P2M and L2P (CH4.9a2b, CH4.9b2; Yukawa CH2.1c, CH2.1e): `leaf`; `leaf.rs`, `l2p.rs`,
-  `leaf_yukawa.rs`, `l2p_yukawa.rs` (the module docs' contracts, C = 10).
+  `leaf_yukawa.rs`, `l2p_yukawa.rs` (the module docs' contracts, C = 10). The dipoles' P2M and P2L
+  (CH9.0c3): `leaf::dipoles`; `leaf_dipoles.rs` (the contract, C = 10; real moments as complex ones'
+  real plane, Yukawa's columns, bit for bit).
 
 ## Tests
 - Every fast path is tested against a slower trusted path ("Test oracle"); a test names its error

@@ -51,15 +51,17 @@
 //! With dipole sources (Helmholtz CH9.0b1; [`Densities::with_sources`], CONVENTIONS §3.15
 //! "Dipole sources") the source chunk holds the moments in the leaf's units d̂ = d / r_s after
 //! the charges ([`Densities`], "Dipoles"), and only P2M, P2L and P2P change: each adds the leaf's
-//! charge terms first, by the bodies above, and then its dipole terms: P2M and P2L by the
-//! reference's dipole operators of `tetraleaf_ref::helmholtz` per source in point order, as
-//! Laplace's operator does (its "Dipoles"), and P2P by `tetraleaf-simd`'s dipole kernels (the
-//! reference's under [`P2pChoice::Reference`]; Helmholtz CH9.0c2a):
+//! charge terms first, by the bodies above, and then its dipole terms: P2M and P2L by the batched
+//! kernel `tetraleaf_tables::helmholtz::leaf::LeafDipoles` where the leaves are batched (Helmholtz
+//! CH9.0c3; the reference's values to its contract), else by the reference's dipole operators of
+//! `tetraleaf_ref::helmholtz` per source in point order, as Laplace's operator does (its
+//! "Dipoles"), and P2P by `tetraleaf-simd`'s dipole kernels (the reference's under
+//! [`P2pChoice::Reference`]; Helmholtz CH9.0c2a):
 //!
 //! | Kind | Dipole part, after the charges' |
 //! | --- | --- |
-//! | P2M | [`Densities::p2m_dipoles`] in the leaf's own frame, d̂ (`leaf::p2m_dipoles`, Yukawa's `p2m_dipoles_yukawa` per real column) |
-//! | P2L | `leaf::p2l_dipoles` (Yukawa's `p2l_dipoles_yukawa` per column) at (ĉ(t\|s), r̂(t\|s)), the moments times r̂(t\|s) as the charges |
+//! | P2M | [`Densities::p2m_dipoles_kernel`] in the leaf's own frame, d̂ (`LeafDipoles::p2m` over the leaf), or [`Densities::p2m_dipoles`] (`leaf::p2m_dipoles`, Yukawa's `p2m_dipoles_yukawa` per real column) with the reference's leaves |
+//! | P2L | `LeafDipoles::p2l` on the offsets from ĉ(t\|s) at r̂(t\|s) (per real column on Yukawa), or `leaf::p2l_dipoles` (Yukawa's `p2l_dipoles_yukawa` per column) at (ĉ(t\|s), r̂(t\|s)) with the reference's leaves; the moments times r̂(t\|s) as the charges |
 //! | P2P | `tetraleaf_simd::P2pKernel::evaluate_helmholtz_dipoles` over the leaf's targets into the vector's two output planes (Yukawa's `evaluate_yukawa_dipoles` per column), or `p2p::p2p_dipoles` per target (Yukawa's `p2p_dipoles_yukawa`) for [`P2pChoice::Reference`]; the sources mapped and the moments times r̂(s\|t) (the chunk's own for s = t) |
 //!
 //! The dipoles' P2P runs the kernels of the [`P2pChoice`]'s ISA since Helmholtz CH9.0c2a, the
@@ -554,6 +556,7 @@ use tetraleaf_tables::helmholtz::batched::BatchedM2l;
 use tetraleaf_tables::helmholtz::classes::{ClassM2l, ClassScratch};
 use tetraleaf_tables::helmholtz::dense::DenseM2l;
 use tetraleaf_tables::helmholtz::diagonal::Conversions;
+use tetraleaf_tables::helmholtz::leaf::LeafMoments;
 use tetraleaf_tables::helmholtz::plane_wave::Precision;
 use tetraleaf_tables::helmholtz::plane_wave::merge::{
     PlaneWaveM2l, RESOLVING_MIN_TOLERANCE, RESOLVING_STEP_TOLERANCE, plane_wave_degree,
@@ -3518,7 +3521,7 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
 
     /// Whether P2M and L2P run the batched kernels: a P2P kernel of `tetraleaf-simd` and no
     /// [`with_reference_leaves`](Self::with_reference_leaves); on Yukawa too, since Helmholtz
-    /// CH2.1c (P2M) and CH2.1e (L2P).
+    /// CH2.1c (P2M) and CH2.1e (L2P); and the dipoles' P2M and P2L, since Helmholtz CH9.0c3.
     pub fn leaves_batched(&self) -> bool {
         self.kernel.leaves_batched()
     }
@@ -4333,6 +4336,44 @@ impl<T: SimdScalar> Kernel<T> {
         }
     }
 
+    /// The n source points' offsets y − ĉ from `frame`'s centre into `out`, as the reference's
+    /// leaf operators form them (Helmholtz CH9.0c3: the batched dipole P2L's points).
+    fn offsets(points: &[[T; 3]], frame: &Frame<T>, out: &mut [[T; 3]]) {
+        assert!(
+            points.len() <= out.len(),
+            "a leaf has {} source points, more than max_leaf_points = {}",
+            points.len(),
+            out.len()
+        );
+        for (o, y) in out.iter_mut().zip(points) {
+            *o = core::array::from_fn(|i| y[i] - frame.centre[i]);
+        }
+    }
+
+    /// The n sources' moments of `sources` times `scale` into `out` in the chunk's order, 3 or 6
+    /// values per point (Helmholtz CH9.0c3: the batched dipole P2L's moments; each product as
+    /// [`moments_of`](Self::moments_of) rounds it).
+    fn scaled_moments(&self, sources: &[T], n: usize, scale: T, out: &mut [T]) {
+        let d = &self.densities;
+        let c = if d.charges() == super::ChargeKind::Complex {
+            2
+        } else {
+            1
+        };
+        let start = d.moment_index(n, 0, 0, 0);
+        assert!(
+            3 * c * n <= out.len(),
+            "a leaf has {n} source points, more than max_leaf_points = {}",
+            out.len() / 6
+        );
+        for (m, &v) in out[..3 * c * n]
+            .iter_mut()
+            .zip(&sources[start..start + 3 * c * n])
+        {
+            *m = v * scale;
+        }
+    }
+
     /// Column `part`'s moments (0 Re d, 1 Im d) of the n sources of `sources` times `scale` into
     /// `out`, Yukawa's real triples (Helmholtz CH9.0b1).
     fn moment_column(&self, sources: &[T], n: usize, part: usize, scale: T, out: &mut [[T; 3]]) {
@@ -4366,8 +4407,14 @@ impl<T: SimdScalar> Kernel<T> {
                 p2m(&self.densities, k, radius, p, sources, n, leaf, out);
             }
             if sources_of.has_dipoles() {
-                self.densities
-                    .p2m_dipoles(k, radius, p, sources, n, leaf, out);
+                // By the batched kernel (Helmholtz CH9.0c3), or by the reference per point.
+                if self.leaves_batched() {
+                    self.densities
+                        .p2m_dipoles_kernel(k, radius, p, sources, n, leaf, out);
+                } else {
+                    self.densities
+                        .p2m_dipoles(k, radius, p, sources, n, leaf, out);
+                }
             }
         };
         if p == q {
@@ -4483,13 +4530,22 @@ impl<T: SimdScalar> Kernel<T> {
         }
         let size = self.densities.local_size(q) / self.densities.vectors();
         let sources_of = self.densities.sources();
+        let batched = self.leaves_batched();
         let Scratch {
+            leaf: leaf_scratch,
             workspace,
             charges,
             moments,
+            mapped,
+            kernel_moments,
             first,
             ..
         } = s;
+        // The batched dipole kernel's inputs (Helmholtz CH9.0c3): the points' offsets from ĉ(t|s),
+        // as the reference forms them.
+        if batched && sources_of.has_dipoles() {
+            Self::offsets(points, frame, mapped);
+        }
         for (v, local) in local.chunks_exact_mut(size).enumerate() {
             // In the leaf's units the reference forms r_s φ̃; the box holds r_t φ̃: the charges
             // and the moments times r̂(t|s), exactly (a power of two). The charges' terms, then
@@ -4500,15 +4556,27 @@ impl<T: SimdScalar> Kernel<T> {
                     *q = *q * frame.radius;
                 }
             }
+            let complex = self.densities.charges() == super::ChargeKind::Complex;
             if sources_of.has_dipoles() {
-                self.moments_of(sources, n, frame.radius, moments);
+                if batched {
+                    self.scaled_moments(sources, n, frame.radius, kernel_moments);
+                } else {
+                    self.moments_of(sources, n, frame.radius, moments);
+                }
             }
             let mut add = |out: &mut [T]| {
                 if sources_of.has_charges() {
                     leaf::p2l(p, &units, frame, points, &charges[..n], workspace, out);
                 }
                 if sources_of.has_dipoles() {
-                    leaf::p2l_dipoles(p, &units, frame, points, &moments[..n], workspace, out);
+                    if batched {
+                        let values = &kernel_moments[..if complex { 6 } else { 3 } * n];
+                        let (kernel, scratch) = leaf_scratch.dipole_kernel();
+                        let d = LeafMoments { values, complex };
+                        kernel.p2l(p, &units, &mapped[..n], d, scratch, out);
+                    } else {
+                        leaf::p2l_dipoles(p, &units, frame, points, &moments[..n], workspace, out);
+                    }
                 }
             };
             if p == q {
@@ -4543,13 +4611,19 @@ impl<T: SimdScalar> Kernel<T> {
             s.strengths.len() / 2
         );
         let sources_of = self.densities.sources();
+        let batched = self.leaves_batched();
         let Scratch {
+            leaf: leaf_scratch,
             workspace,
             strengths,
             real_moments,
+            mapped,
             first,
             ..
         } = s;
+        if batched && sources_of.has_dipoles() {
+            Self::offsets(points, frame, mapped);
+        }
         for (j, local) in local.chunks_exact_mut(Layout::new(q).len()).enumerate() {
             // In the leaf's units the reference forms r_s φ̃; the box holds r_t φ̃: the charges
             // and the moments times r̂(t|s), exactly (a power of two). The charges' terms, then
@@ -4569,7 +4643,17 @@ impl<T: SimdScalar> Kernel<T> {
                 }
                 if sources_of.has_dipoles() {
                     let d = &real_moments[..n];
-                    leaf::p2l_dipoles_yukawa(p, units, frame, points, d, workspace, out);
+                    if batched {
+                        // The column's real moments by the batched kernel (Helmholtz CH9.0c3).
+                        let (kernel, scratch) = leaf_scratch.dipole_kernel();
+                        let d = LeafMoments {
+                            values: d.as_flattened(),
+                            complex: false,
+                        };
+                        kernel.p2l(p, units, &mapped[..n], d, scratch, out);
+                    } else {
+                        leaf::p2l_dipoles_yukawa(p, units, frame, points, d, workspace, out);
+                    }
                 }
             };
             if p == q {

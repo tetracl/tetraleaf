@@ -100,7 +100,9 @@
 //! batched kernels of `tetraleaf_tables::helmholtz::leaf` (all the leaf's points and vectors in one
 //! call, 16 points at a time; the reference's values to the kernels' contracts, not their bits);
 //! on the Yukawa path P2M runs its kernel too (Helmholtz CH2.1c), and so does L2P (Helmholtz
-//! CH2.1e). Their scratch is a [`LeafScratch`], sized at construction. The
+//! CH2.1e). [`Densities::p2m_dipoles_kernel`] (Helmholtz CH9.0c3) forms the dipoles' multipole by
+//! the batched dipole kernel `LeafDipoles`. Their scratch is a [`LeafScratch`], sized at
+//! construction. The
 //! operators that need a second box's frame (P2L, M2P, P2P) belong to the Helmholtz operator
 //! (CH3.1), which chooses between the two P2Ms.
 
@@ -110,7 +112,8 @@ use tetraleaf_math::{Complex, Layout, RealScalar};
 use tetraleaf_ref::Frame;
 use tetraleaf_ref::helmholtz::{Level, Workspace, leaf};
 use tetraleaf_tables::helmholtz::leaf::{
-    L2pScratch, LeafCharges, LeafL2p, LeafOutput, LeafP2m, P2mScratch,
+    DipoleScratch, L2pScratch, LeafCharges, LeafDipoles, LeafL2p, LeafMoments, LeafOutput, LeafP2m,
+    P2mScratch,
 };
 use thiserror::Error;
 
@@ -832,6 +835,56 @@ impl Densities {
         }
     }
 
+    /// Dipole P2M in a leaf's own frame by the batched kernel (Helmholtz CH9.0c3): adds what
+    /// [`p2m_dipoles`](Self::p2m_dipoles) adds, the multipole of degree p of the leaf's n dipoles,
+    /// by one call of `tetraleaf_tables::helmholtz::leaf::LeafDipoles::p2m` on the leaf's points and
+    /// the chunk's moments: on Yukawa's path with complex moments its two planes are the real
+    /// multipoles of Re d and Im d, as the reference's per column. Within the kernel's contract of
+    /// the reference's values, not its bits; a leaf's values depend on its chunk alone.
+    ///
+    /// # Panics
+    ///
+    /// As [`p2m_dipoles`](Self::p2m_dipoles).
+    #[allow(clippy::too_many_arguments)]
+    pub fn p2m_dipoles_kernel<T: SimdScalar>(
+        &self,
+        k: &Wavenumber,
+        radius: f64,
+        p: usize,
+        chunk: &[T],
+        n: usize,
+        scratch: &mut LeafScratch<T>,
+        multipole: &mut [T],
+    ) {
+        let (level, _) = self.leaf_level::<T>(k, radius);
+        assert!(scratch.p >= p, "scratch for degree {}, not {p}", scratch.p);
+        assert_eq!(multipole.len(), self.multipole_size(p), "multipoles");
+        assert!(
+            chunk.len() >= n * self.source_point_size(),
+            "the source chunk"
+        );
+        let complex = self.charges == ChargeKind::Complex;
+        let start = self.moment_index(n, 0, 0, 0);
+        let moments = LeafMoments {
+            values: &chunk[start..start + 3 * self.charge_planes() * n],
+            complex,
+        };
+        assert_eq!(
+            LeafDipoles::p2m_planes(&level, complex),
+            self.multipole_planes(),
+            "k̂ = k r rounded to T changed the kind of k"
+        );
+        let points = &chunk[..3 * n].as_chunks::<3>().0;
+        scratch.dipoles.p2m(
+            p,
+            &level,
+            points,
+            moments,
+            &mut scratch.dipole_batch,
+            multipole,
+        );
+    }
+
     /// P2M in a leaf's own frame by the batched kernel (Helmholtz CH4.9a2b): adds what
     /// [`p2m`](Self::p2m) adds, the m multipoles of degree p of the leaf's n sources, by one call
     /// of `tetraleaf_tables::helmholtz::leaf::LeafP2m::p2m` on the leaf's points and every
@@ -1116,6 +1169,10 @@ pub struct LeafScratch<T: SimdScalar> {
     l2p: LeafL2p<T>,
     /// The batched L2P's scratch.
     l2p_batch: L2pScratch<T>,
+    /// The batched dipole P2M and P2L's table (Helmholtz CH9.0c3).
+    dipoles: LeafDipoles<T>,
+    /// The batched dipole P2M and P2L's scratch.
+    dipole_batch: DipoleScratch<T>,
 }
 
 impl<T: SimdScalar> LeafScratch<T> {
@@ -1134,7 +1191,14 @@ impl<T: SimdScalar> LeafScratch<T> {
             batch: P2mScratch::new(p, vectors),
             l2p: LeafL2p::new(p),
             l2p_batch: L2pScratch::new(p, vectors),
+            dipoles: LeafDipoles::new(p),
+            dipole_batch: DipoleScratch::new(p),
         }
+    }
+
+    /// The batched dipole kernel and its scratch (Helmholtz CH9.0c3), for the operator's P2L.
+    pub(crate) fn dipole_kernel(&mut self) -> (&LeafDipoles<T>, &mut DipoleScratch<T>) {
+        (&self.dipoles, &mut self.dipole_batch)
     }
 }
 
