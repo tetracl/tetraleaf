@@ -105,5 +105,7 @@ re-opened. Times:
 ## 5. Checks
 
 The default's change is `TOP_NODE_BYTES` (`tetraleaf-exec/src/helmholtz/fmm.rs`) and the docs that name it; the tests
-read the constant (`helmholtz_fmm`'s `check_top_cap`, `tetraleaf-validate`'s `check_top` and `check_defaults`). See the
-record's "Pending runs" and "Results" for the jobs that ran them.
+read the constant (`helmholtz_fmm`'s `check_top_cap`, `tetraleaf-validate`'s `check_top` and `check_defaults`). Kathleen
+on the 1 GiB tree (`41d2906b`, node-c11a-004): `check.sbatch root strict` 693067 (every step passed, 39.7 min), then
+`mpi.sbatch 1 2 4 8` 693080 (the MPI list, `helmholtz_fmm` and `helmholtz_node` among it, at 1, 2, 4, 8 ranks, passed,
+44 min).

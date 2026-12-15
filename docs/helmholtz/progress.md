@@ -9142,7 +9142,8 @@ request, using this template:
     and the harness's; proposal §6.6 amended.
 - Tests: none new (the constant is read by `check_top_cap`, `check_top`, `check_defaults`); the tables' `selftest`.
 - Checks: the M6 fmt, Clippy and docs of `tetraleaf-exec` and `tetraleaf-validate`, shellcheck, the smoke (job 693058).
-  Kathleen `check.sbatch root strict` and `mpi.sbatch 1 2 4 8` on the 1 GiB tree: see the record.
+  Kathleen on the 1 GiB tree: `check.sbatch root strict` (693067) passed every step in 40 min; `mpi.sbatch 1 2 4 8`
+  (693080) after it in the same tree passed in 44 min. Nothing pending.
 - Decisions: at the plan (the user, 2026-12-15) the reading, "As proposed (Recommended)".
 - Laplace: untouched (`TOP_NODE_BYTES` is the Helmholtz FMM's only).
 - Follow-ups: none new; "Also" lines on CH9.1c2 (CH9.1b's multi-node rows under 4 GiB) and CH7.6 (its record names the

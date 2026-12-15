@@ -120,8 +120,9 @@ If 1 GiB is adopted, the report says for each whether it still binds:
 - Out of scope: a cap between 1 and 4 GiB (the *Done when* names two); `PerLevel` under the caps (CH8.2 measured it).
 
 ## Pending runs
-Kathleen, on the tree with the 1 GiB default (`41d2906b`): `check.sbatch root strict`, then `mpi.sbatch 1 2 4 8` in the
-same tree (job ids below when they finish).
+None. Kathleen, on the tree with the 1 GiB default (`41d2906b`, node-c11a-004): `check.sbatch root strict` 693067 (every
+step passed, 39.7 min), then `mpi.sbatch 1 2 4 8` 693080 in the same tree (the MPI list at 1, 2, 4 and 8 ranks, passed,
+44 min). CI on the merge with `origin/main` (`b3006ba3`): every job green, `run-tests-simd` skipped.
 
 ## Results (2026-12-15; report `tetraleaf-validate/results/helmholtz-ch8-9.md`)
 - Kathleen: the release binary and the campaign's smoke by job 693058 (`9796d755`, node-c11b-048); the campaign jobs
