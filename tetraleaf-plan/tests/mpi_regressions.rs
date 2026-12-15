@@ -19,8 +19,8 @@ use tetraleaf_plan::{
     empty::EmptyBoxes,
     evaluator::{Evaluator, ExchangeOptions},
     exchange::{
-        self, ExchangeError, LocalExchange, MultipoleExchange, MultipoleRouting, ReductionExchange,
-        SourceExchange, TOP_MAX_BOXES, TOP_READER_FRACTION, TopCap, TopExchange,
+        self, ExchangeError, LocalExchange, MultipoleBuffers, MultipoleExchange, MultipoleRouting,
+        ReductionExchange, SourceExchange, TOP_MAX_BOXES, TOP_READER_FRACTION, TopCap, TopExchange,
     },
     global::{GlobalBox, GlobalLocals},
     index::BoxIndex,
@@ -44,6 +44,7 @@ fn narrow_tree<C: Communicator>(comm: &C) -> ExchangeOptions {
         routing: MultipoleRouting::Tree { fan_out: 2 },
         node: comm.rank() as usize / 2,
         top_cap: TopCap::default(),
+        multipole_buffers: MultipoleBuffers::PerLevel,
     }
 }
 
@@ -55,6 +56,25 @@ fn default_routing<C: Communicator>(comm: &C) -> ExchangeOptions {
 /// `options` with the replicated top's cap `top_cap` (Helmholtz CH8.1b).
 fn capped(options: ExchangeOptions, top_cap: TopCap) -> ExchangeOptions {
     ExchangeOptions { top_cap, ..options }
+}
+
+/// `options` with the multipole exchange's buffers shared between the levels (Helmholtz
+/// CH8.8).
+fn shared(options: ExchangeOptions) -> ExchangeOptions {
+    ExchangeOptions {
+        multipole_buffers: MultipoleBuffers::Shared,
+        ..options
+    }
+}
+
+/// The direct multipole exchange (the tree's oracle), every rank a node of its own.
+fn direct_routing() -> ExchangeOptions {
+    ExchangeOptions {
+        routing: MultipoleRouting::Direct,
+        node: 0,
+        top_cap: TopCap::default(),
+        multipole_buffers: MultipoleBuffers::PerLevel,
+    }
 }
 
 /// Check what the multipole exchange of `level` reports about its traffic: the values
@@ -1270,10 +1290,13 @@ fn check_multipole_exchange<C: CommunicatorCollectives>(
     let comm = octree.comm();
     let index = plan.index();
     let direct = (MultipoleRouting::Direct, 0);
-    let build = |(routing, node): (MultipoleRouting, usize)| {
-        MultipoleExchange::<u64>::new(plan, comm, sizes, reduction, top, routing, node)
-            .unwrap_or_else(|error| panic!("{name}: multipole exchange {routing:?}: {error}"))
+    let build_with = |(routing, node): (MultipoleRouting, usize), buffers: MultipoleBuffers| {
+        MultipoleExchange::<u64>::new(plan, comm, sizes, reduction, top, routing, node, buffers)
+            .unwrap_or_else(|error| {
+                panic!("{name}: multipole exchange {routing:?}, {buffers:?}: {error}")
+            })
     };
+    let build = |routing| build_with(routing, MultipoleBuffers::PerLevel);
     let mut exchange = build(direct);
     let mut multipoles = seeded_multipoles(octree, all_keys, plan, sizes);
     let mut overlapped = multipoles.clone();
@@ -1364,6 +1387,85 @@ fn check_multipole_exchange<C: CommunicatorCollectives>(
     }
     let mut total_forwarded = 0usize;
     comm.all_reduce_into(&forwarded, &mut total_forwarded, SystemOperation::sum());
+
+    // The buffers shared between the levels (Helmholtz CH8.8), under every routing:
+    // blocking, level by level, the same receive buffer as the direct exchange's right after
+    // each level's forward and none for any other level, the same stores, and the values
+    // held those of the largest level's scratch (send, forward, staging) and receive buffer,
+    // at most every level's held; the overlapped exchange refused on every rank before any
+    // communication.
+    for (label, options) in [
+        ("direct", direct_routing()),
+        ("tree", default_routing(comm)),
+        ("narrow tree", narrow_tree(comm)),
+    ] {
+        let name = &format!("{name}, {label}, shared buffers");
+        let routing = (options.routing, options.node);
+        let per_level = build(routing);
+        let mut tree = build_with(routing, MultipoleBuffers::Shared);
+        assert_eq!(tree.buffers(), MultipoleBuffers::Shared, "{name}");
+        let mut blocking = seeded_multipoles(octree, all_keys, plan, sizes);
+        for level in 0..nlevels {
+            tree.forward(level, &mut blocking);
+            assert_eq!(
+                tree.receive_buffer(level),
+                exchange.receive_buffer(level),
+                "{name}: receive buffer of level {level}"
+            );
+            for other in (0..nlevels).filter(|&l| l != level) {
+                assert!(
+                    tree.receive_buffer(other).is_empty(),
+                    "{name}: level {other}'s receive buffer after level {level}'s forward"
+                );
+            }
+        }
+        assert!(
+            blocking == multipoles,
+            "{name}: the stores differ from the direct exchange's"
+        );
+        let mut again = seeded_multipoles(octree, all_keys, plan, sizes);
+        tree.forward_all(&mut again);
+        assert!(again == multipoles, "{name}: a second exchange differs");
+        // Per level the scratch (under the tree the send, forward and staging values,
+        // under the direct exchange the send values) and the receive buffer.
+        let needs: Vec<(usize, usize)> = (0..nlevels)
+            .map(|l| {
+                let size = tree.size(l);
+                let received = tree.receive_boxes(l).len() * size;
+                let sent = (tree.send_boxes(l).len() + tree.forwarded(l)) * size;
+                match options.routing {
+                    MultipoleRouting::Direct => (sent, received),
+                    MultipoleRouting::Tree { .. } => (sent + received, received),
+                }
+            })
+            .collect();
+        let expected = needs.iter().map(|n| n.0).max().unwrap_or(0)
+            + needs.iter().map(|n| n.1).max().unwrap_or(0);
+        assert_eq!(tree.held_values(), expected, "{name}: values held");
+        let every: usize = needs.iter().map(|n| n.0 + n.1).sum();
+        assert_eq!(
+            per_level.held_values(),
+            every,
+            "{name}: values held per level"
+        );
+        assert!(
+            tree.held_values() <= every,
+            "{name}: shared above per level"
+        );
+        if needs.iter().filter(|n| n.0 > 0).count() > 1 {
+            assert!(
+                tree.held_values() < every,
+                "{name}: shared not below per level"
+            );
+        }
+        let mut refused = seeded_multipoles(octree, all_keys, plan, sizes);
+        assert!(
+            panics(|| {
+                tree.forward_all_overlapped(&mut refused, |_, _| ());
+            }),
+            "{name}: the overlapped exchange was not refused"
+        );
+    }
 
     // The boxes of the V- and W-lists that other ranks compute, by level; those the
     // multipole exchange receives are the rest after the reduction and the top.
@@ -1633,11 +1735,7 @@ fn check_repeated_evaluation<C: CommunicatorCollectives>(name: &str, comm: &C, p
 
     // Every routing of the multipole exchange gives the stores of the default bit for bit
     // (Phase 5S T8s), blocking and overlapped.
-    let direct = ExchangeOptions {
-        routing: MultipoleRouting::Direct,
-        node: 0,
-        top_cap: TopCap::default(),
-    };
+    let direct = direct_routing();
     for (label, options) in [("direct", direct), ("narrow tree", narrow_tree(comm))] {
         let mut other =
             Evaluator::with_options(plan, comm, PerPair(Mixer), &sources, &targets, options)
@@ -1653,6 +1751,40 @@ fn check_repeated_evaluation<C: CommunicatorCollectives>(name: &str, comm: &C, p
         assert!(
             stores(&other) == first,
             "{name}, {label}: the overlapped stores differ"
+        );
+    }
+
+    // The buffers shared between the levels (Helmholtz CH8.8) under every routing: the
+    // stores of the default, repeated, and the overlapped evaluation refused on every rank,
+    // after which a blocking one still gives them.
+    for (label, options) in [
+        ("shared", shared(default_routing(comm))),
+        ("direct, shared", shared(direct)),
+        ("narrow tree, shared", shared(narrow_tree(comm))),
+    ] {
+        let mut other =
+            Evaluator::with_options(plan, comm, PerPair(Mixer), &sources, &targets, options)
+                .unwrap_or_else(|error| panic!("{name}, {label}: evaluator: {error}"));
+        fill_by_key(plan, other.local_sources_mut(), 0);
+        fill_by_key(plan, other.local_target_inputs_mut(), 1);
+        other.evaluate();
+        assert!(
+            stores(&other) == first,
+            "{name}, {label}: the stores differ"
+        );
+        other.evaluate();
+        assert!(
+            stores(&other) == first,
+            "{name}, {label}: two evaluations differ"
+        );
+        assert!(
+            panics(|| other.evaluate_overlapped()),
+            "{name}, {label}: the overlapped evaluation was not refused"
+        );
+        other.evaluate();
+        assert!(
+            stores(&other) == first,
+            "{name}, {label}: an evaluation after the refusal differs"
         );
     }
 }
@@ -2169,12 +2301,12 @@ fn check_global_locals<C: CommunicatorCollectives>(
     let targets: Vec<usize> = (0..nlocal)
         .map(|j| hashed_target_count(leaves.key(j)))
         .collect();
-    let direct = ExchangeOptions {
-        routing: MultipoleRouting::Direct,
-        node: 0,
-        top_cap: TopCap::default(),
-    };
-    for (label, options) in [("default", default_routing(comm)), ("direct", direct)] {
+    let direct = direct_routing();
+    for (label, options) in [
+        ("default", default_routing(comm)),
+        ("direct", direct),
+        ("shared", shared(default_routing(comm))),
+    ] {
         let mut evaluator =
             Evaluator::with_options(&assigned, comm, PerPair(Mixer), &sources, &targets, options)
                 .unwrap_or_else(|error| panic!("{name}, {label}: evaluator: {error}"));
@@ -2768,6 +2900,7 @@ fn expected_events<C: CommunicatorCollectives>(
         routing,
         node,
         top_cap,
+        multipole_buffers,
     } = options;
     let nlevels = plan.nlevels();
     let sizes = vec![1; nlevels];
@@ -2777,9 +2910,17 @@ fn expected_events<C: CommunicatorCollectives>(
         .unwrap_or_else(|error| panic!("{name}: reduction: {error}"));
     let top = TopExchange::<u32>::with_cap(plan, comm, &sizes, &reduction, top_cap)
         .unwrap_or_else(|error| panic!("{name}: replicated top: {error}"));
-    let multipoles =
-        MultipoleExchange::<u32>::new(plan, comm, &sizes, &reduction, &top, routing, node)
-            .unwrap_or_else(|error| panic!("{name}: multipole exchange: {error}"));
+    let multipoles = MultipoleExchange::<u32>::new(
+        plan,
+        comm,
+        &sizes,
+        &reduction,
+        &top,
+        routing,
+        node,
+        multipole_buffers,
+    )
+    .unwrap_or_else(|error| panic!("{name}: multipole exchange: {error}"));
     event_lists(nlevels, &sources, &reduction, &top, &multipoles)
 }
 
@@ -4508,6 +4649,24 @@ fn distributed_tree_regressions() {
             &plan,
             true,
             narrow_tree(&comm),
+        );
+        // The buffers shared between the levels (Helmholtz CH8.8): the same calls, pairs,
+        // groupings, events and lists, blocking.
+        check_batches(
+            &format!("{name}, shared buffers"),
+            &octree,
+            (&oracle, None),
+            &plan,
+            false,
+            shared(default_routing(&comm)),
+        );
+        check_batches(
+            &format!("{name}, narrow tree, shared buffers"),
+            &octree,
+            (&oracle, None),
+            &plan,
+            false,
+            shared(narrow_tree(&comm)),
         );
 
         // The near rule (Phase 6 T12, C6.9), with counts per leaf from the scenario's points.
