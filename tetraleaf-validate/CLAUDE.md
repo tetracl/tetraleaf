@@ -185,6 +185,8 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`, reports `results/helmholtz-<i
 - The final comparison's report tools (CH9.1c1; `docs/helmholtz/tasks/CH9.1c1.md`): `compare`'s table "Levels"
   (ours per level and kind, `Row::kind_seconds`, `m2l_seconds`, `p2p_seconds`); `ch9-1-runs.sh`'s stage `trace`;
   `tools/helmholtz/ch9-1c-tables.py` (the comparison, the flags above 1.1×, the trace by stage and level).
+- The Kathleen runs (CH9.1b; `results/helmholtz-ch9-1b.md`): `ch9-1-runs.sh`'s `NODES` (ours over several nodes, the
+  split's ranks the total); `ch9-1c-tables.py splits` (the node's split) and `nodes` (the multi-node rows' efficiency).
 
 ## Tests
 - Building this crate, and so `cargo test -p tetraleaf-validate`, needs MPI. One MPI-initialising test

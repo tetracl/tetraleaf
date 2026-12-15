@@ -114,7 +114,28 @@ Outputs to `~/projects/fmm-archive/kathleen/runs/ch9-1b/`; the report carries th
 
 ## Pending runs
 
-(filled in step 6)
+None. Ran on 2026-12-15 (report `tetraleaf-validate/results/helmholtz-ch9-1b.md`): Kathleen 692476 (the builds,
+node-c11a-091, 126 s), 692477 (the campaign, node-c11a-091, 1 h 26 min, 1,031 launches, all exit 0), 692478 (the
+multi-node rows, node-c11a-098, -099, -101, -103, 8 min 27 s, 96 launches, all exit 0). Outputs in
+`fmm-archive/kathleen/runs/ch9-1b/`.
+
+## Results
+
+- The node's split under `Assigned`: 4 × 10 (geometric mean 1.070 of each case's best over 51 cases; 2 × 20 1.187, 1 × 40
+  1.229, 40 × 1 1.943; no tie within 3 %), read as the plan fixed it.
+- The comparison (CH9.1c1's reading, each case's best split): ours ÷ FMM3D gmean 0.53 (closest) and 0.58 (within 5 %)
+  over 51 cases; 11 flagged above 1.1× (the kD = 10 rows, W4's sphere at 10⁻³, the dipole rows at 10⁻⁸), for CH9.1c2.
+- Multi-node: strong efficiency to 4 nodes 0.46–0.74 (build + evaluation), 0.61–0.92 (evaluation).
+- Every case of ours one checksum over splits, launches and node counts; ours within ε at the samples (≤ 0.335 ε) and
+  every target (≤ 0.24 ε); worst box ≤ 15.7 ε.
+
+## Deviations
+
+- Ours at four splits in place of #344's one (the user, 2026-12-15); the crosscheck at 2 × 20 (`CROSS_SPLIT`).
+- The login node's `DRY_RUN=1` of the campaign ran the `grid` stage's import, which copied CH4.5's grid outputs into the
+  store (the same files the job's stage would have copied; the import is not guarded by `DRY_RUN`).
+- The plan's risk line on FMM3D `default` at W2 kD = 500: the matrix runs `fastker` alone there on Kathleen, so no
+  `default` launch was made.
 
 ## Open questions
 
