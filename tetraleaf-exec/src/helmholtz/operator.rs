@@ -904,6 +904,17 @@ pub fn auto_yukawa_batched_max_degree(isa: Isa) -> usize {
 /// such levels run Batched or RCR.
 pub const AUTO_PLANE_WAVE_MAX_IM_KAPPA: f64 = 5.0 * std::f64::consts::PI;
 
+/// A level's matrix M2L tables, as the device operator reads them (Helmholtz CH7.1c;
+/// [`HelmholtzOperator`]'s `matrix_device_level`).
+#[cfg(feature = "gpu")]
+#[derive(Clone, Copy, Debug)]
+pub(in crate::helmholtz) enum MatrixTables<'a, T: SimdScalar> {
+    /// Batched's split planes: per offset A_r then A_i, each n × n column-major (Yukawa's one n × n).
+    Batched(&'a BatchedM2l<T>),
+    /// Dense's matrices: per offset [A_r; A_i], 2n × n column-major (Yukawa's one n × n).
+    Dense(&'a DenseM2l<T>),
+}
+
 /// The settings that choose the levels whose M2L is the exponential one ([`wave_levels`]):
 /// those of [`HelmholtzOperator`] and `HelmholtzFmmBuilder` alike, the builder's agreed over
 /// the ranks (Helmholtz CHA.11).
@@ -3502,6 +3513,34 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
             && kernel.batched(level).is_none()
             && self.m2l_on(level) == HelmholtzM2l::Rotation
             && kernel.tables.has_m2l(level)
+    }
+
+    /// The matrix tables of `level` where [`FmmOperator::m2l`]'s dispatch reaches Batched's level
+    /// call or Dense's pairs (not pruned, no override leaving it out, no waves, no diagonal form),
+    /// else `None` (Classes' levels too). The device operator's matrix M2L (Helmholtz CH7.1c).
+    #[cfg(feature = "gpu")]
+    pub(in crate::helmholtz) fn matrix_device_level(
+        &self,
+        level: usize,
+    ) -> Option<MatrixTables<'_, T>> {
+        let kernel = &self.kernel;
+        if level < 2
+            || kernel.pruned(level)
+            || kernel.m2l_off(level)
+            || kernel.plane_wave_level(level).is_some()
+            || kernel.diagonal_level(level).is_some()
+        {
+            return None;
+        }
+        if let Some(batched) = kernel.batched.as_ref().filter(|b| b.is_batched(level)) {
+            return Some(MatrixTables::Batched(batched));
+        }
+        // Dense's pairs (`driver::m2l` through `Kernel::m2l`, Dense before Classes as there).
+        kernel
+            .dense
+            .as_ref()
+            .filter(|dense| dense.is_dense(level))
+            .map(MatrixTables::Dense)
     }
 
     /// The diagonal form's tables of `level` where [`FmmOperator::m2l`]'s dispatch reaches the

@@ -1195,6 +1195,13 @@ ranks per node are CH4.3f's.
   that forms Y_r = A_r X_r − A_i X_i and Y_i = A_i X_r + A_r X_i. That reuses the
   hand-written comptime-p GEMM without duplicating table storage; a dedicated complex
   kernel (3M, or fused complex FMAs) replaces it only if it measures faster.
+  The device takes neither the stacked table nor the 2n × 2n real block form (amended at CH7.1c): a level whose
+  host M2L is Batched's or Dense's runs Laplace's square grouped GEMM unchanged on the split planes as columns of n
+  values, each real product of a pair an entry of its own and the offset's tables its groups (A_i, A_r, −A_i for
+  two multipole planes; A_r, A_i for one; Yukawa's A), so each local plane takes the host's products in the host's
+  order with no epilogue. The two-plane levels store −A_i beside A_i, 1.5 times Batched's table bytes (about
+  0.5 GB a level at p = 15 in f64); the GEMM's largest order, 441, leaves p > 20 on the host, and Classes' levels
+  stay there.
 - **Rotation and coaxial kernels.** Real orthogonal blocks on both planes; for real k and
   Yukawa the coaxial step of M2M and L2L is real as well. Only the (S|R) step of the M2L,
   and every step for complex k, is a small complex kernel per order.
@@ -2525,6 +2532,10 @@ scaling (Section 6.6) (amended at the HR, H0 and H8 gate). They stay the upgrade
   model, and Section 6.6's top table given the census's and the measured figures (C1); Section 6.6's share of the shared
   ancestors' rows corrected (C2); Section 11's diagonal translations given the census's M2M and L2L share (C3); Section
   6.6's multipole exchange buffers stated as outside the cap, CH8.8 (C4).
+- **Amended at CH7.1c, 2026-12-15** (`docs/helmholtz/tasks/CH7.1c.md`; PR #371, question 1; the user, 2026-12-15:
+  "Q1 as recommended"): Section 6.5's "Split planes, real kernels" names the device's form of the matrix M2L levels
+  (Laplace's grouped GEMM on the split planes' columns, the four real products as entries, −A_i stored: 1.5 times
+  Batched's table bytes for two planes; p > 20 and Classes on the host).
 
 ## Appendix B. The stability check behind Section 3.6
 

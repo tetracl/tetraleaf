@@ -1028,7 +1028,7 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
 
 **Gate:** CH7.6, the device path against FMM3D at matched accuracy.
 
-- [ ] **CH7.1 Rotation and translation kernels on complex planes.** Real coaxial steps of
+- [x] **CH7.1 Rotation and translation kernels on complex planes.** Done with CH7.1a–c (2026-12-15). Real coaxial steps of
   M2M and L2L, the complex (S|R) step of the M2L, the stacked GEMM where Dense applies.
   *Done when:* device output within the host's error. Also (CH7.3a's plan, 2026-12-14): with M2M and L2L on the device
   the expansions become resident there, and the exchanges of several ranks (the ghost multipoles, the coarse blocks,
@@ -1061,11 +1061,11 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   M2M (each pass), L2L and the Rotation levels' M2L on `helmholtz_rcr` by default, the host stores' regions per call; the
   device FMM within 1.1·10⁻³ of the host's error (CH7.3d's P2M case; the translations ≤ 2.3·10⁻⁴), P ranks bit for bit, on
   the CPU runtime and CUDA (M6, Grace, H100, dps31); RCR compile 0.05–0.32 s per capacity variant.
-- [ ] **CH7.1c The stacked GEMM of the matrix M2L levels on the device.** Proposal §6.5 ("Split planes, real
-  kernels"): the levels whose host M2L is Batched or Dense run one real GEMM per offset on the device (the stacked table
-  [A_r; A_i] with the columns [X_r, X_i] and the epilogue, or Laplace's grouped GEMM on the real block form, unchanged),
-  Batched's split tables uploaded once. *Done when:* device locals within the host's error on those levels, the device
-  FMM as CH7.1b's reading. *Needs:* CH7.1b, CH7.4 (the order, the user, 2026-12-15). *Machines:* locust.
+- [x] **CH7.1c The stacked GEMM of the matrix M2L levels on the device.** Record `docs/helmholtz/tasks/CH7.1c.md`. Batched's
+  and Dense's levels (not Classes') run M2L on Laplace's grouped GEMM unchanged, the split planes as columns of n values,
+  per offset A_i, A_r, −A_i (two planes; one: A_r, A_i; Yukawa: A) as groups, n ≤ 441 else the host: locals within
+  4.5·10⁻¹⁵ of the host's, the FMM by CH7.1b's reading (≤ 4.6·10⁻⁸ of the host's error), P ranks bit for bit, CPU runtime
+  (M6, Grace, x86) and CUDA (H100, A4000); the GEMM 0.05–0.10 s per order. Proposal §6.5 amended (#371's question 1, the user, 2026-12-15: "Q1 as recommended").
 - [x] **CH7.2 Device P2P for Helmholtz and Yukawa.** Done with CH7.2a–c (2026-12-14). *Done when:* an accuracy contract as the
   host's; cost per pair against the host and Laplace's device P2P. Also (review 2026-11-19,
   A7; corrected at the H4 gate for c_leaf 4, review 2026-11-24, M17): in f32 the phase bound at
