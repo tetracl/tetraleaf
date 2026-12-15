@@ -1758,13 +1758,15 @@ item is removed only where the task names it.
   `target_feature` literal and the block constants. *Done when:* every kernel bit for bit on
   both architectures (CI's x86_64 and arm64 jobs); D9's protocol on the three machines
   (code placement). *Machines:* locust, Kathleen.
-- [ ] **CHA.13 The machine-class constants in one place.** Added at the H4 gate (the user on #258, 2026-11-24: "Accept all (Recommended)"; review 2026-11-24, C8). The constants keyed on `Isa` as a proxy for the machine class
-  (`V_COSTS_*`, `WX_COSTS_*` in `helmholtz/fmm.rs`, `DIAGONAL_COSTS_*` in
-  `helmholtz/operator_diagonal.rs`, the Auto thresholds of `helmholtz/operator.rs`,
-  `default_max_points_per_leaf`'s choice) in one crate-private `machine` module of
-  `helmholtz/` with one `MachineClass::of(isa)`, moved, not changed; Laplace's `CALIBRATIONS`
-  (`cost.rs`) named beside it. *Done when:* every output bit for bit on both architectures (CI's
-  x86_64 and arm64 jobs and the MPI list); Laplace untouched. Also (the H2 gate's triage, the user, 2026-12-04: "Accept all (Recommended)"; review 2026-12-03, C8, L10): Yukawa's three-class partition (`YUKAWA_M2L_COSTS` by AVX-512, AVX2, NEON) in the one `MachineClass`; the constants shaped per kind so that a later work cut (H8) can read them; `wx_crossovers` on `near_crossovers`' ratio. Also (review 2026-12-14, L13): one `MachineClass` per class holding every Helmholtz cost table (`DiagonalCosts`, `HelmholtzCosts`, `YukawaM2lCosts`, `VCosts`, `WxCosts`), bit for bit, and a test relating the two models' RCR-pair and diagonal-pair prices per class.
+- [x] **CHA.13 The machine-class constants in one place.** Review 2026-11-24, C8; 2026-12-03, C8, L10; 2026-12-14, L13.
+  Record `docs/helmholtz/tasks/CHA.13.md`. `helmholtz/machine.rs`: one `MachineClass::of(isa)` and one table per class
+  for every class-chosen constant, partitions pinned (`tests/helmholtz/machine.rs`), every output bit for bit `main`'s;
+  the two cost models' diagonal-over-RCR prices related by a test (they differ 1.4–4.2×, CHA.13a).
+- [ ] **CHA.13a The two cost models' diagonal pair.** Added at CHA.13 (its record, "Results"), off the priority list
+  and not in H9.G's *Needs*. The time rule (`DiagonalCosts`) prices a diagonal pair at 0.09–0.26 of an RCR pair, the
+  cut's model (`HelmholtzCosts`) at 0.16–0.43, up to 4.2× more on x86 from its step at q ≥ 90. *Done when:* the step's
+  cause found and the time rule refitted on it, or the difference kept and stated as two measures; the
+  `the_two_models_price_the_pairs_alike` band moved with the record. *Needs:* CHA.13. *Machines:* Kathleen, locust.
 - [ ] **CHA.14 The octree's neighbour map built on first use.** Added at the H4 gate's second run
   (the user on #262, 2026-11-25: "Accept all (Recommended)"; review 2026-11-25, C10).
   `Octree::new` and `repartition` (`tetraleaf-octree/src/octree.rs:629`, `:797`) build
