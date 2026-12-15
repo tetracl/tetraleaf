@@ -67,6 +67,43 @@ limit is raised (the project's margin for limits).
 - Quota: `target/opt1` already exists in trees that ran `mpi.sbatch`; a tree's `target/debug` from `check.sbatch` shrinks
   to Clippy's and the docs' metadata. README's cleanup paragraph already names `target/opt1`.
 
+## Results
+
+Kathleen, on the branch's tree (`60fc6098-dirty`: the plan and the changed `check.sbatch`), nothing exported:
+
+1. **`check.sbatch root strict`, job 692652** (node-c11a-134, `singlenode`): every step passed, 2,311 s (38.5 min) of its
+   04:00:00. The log's `=== test steps' dev profile` line and both test steps' command lines name
+   `CARGO_PROFILE_DEV_OPT_LEVEL=1 CARGO_PROFILE_DEV_DEBUG=line-tables-only CARGO_TARGET_DIR=target/opt1`; cargo reports the
+   `test` profile "[optimized + debuginfo]".
+
+   | step | seconds |
+   | --- | ---: |
+   | fmt | 10.3 |
+   | clippy | 60.1 |
+   | clippy-examples | 6.9 |
+   | test | 1,071.1 |
+   | doc | 10.8 |
+   | clippy-workspace | 72.2 |
+   | test-workspace | 1,078.7 |
+
+   The tree started cold (a new tree; only the registry and toolchain warm), so the build is inside these times. By the
+   reading set before the runs, `--time` stays 04:00:00 (38.5 min is below 160 min).
+2. **`mpi.sbatch 1 2`, job 692668** (node-c11a-135), after it in the same tree: the 36 launches (the 11 test executables
+   and 7 octree examples at 1 and 2 ranks) passed; build 92 s, runs 1,404 s. The build recompiled `mpi`, `rlst`, the num
+   crates, `tetraleaf-node`, `tetraleaf-plan` and `tetraleaf-octree` with its 7 examples: `cargo test --workspace` unifies
+   other features than the per-package builds of `run-mpi-tests.sh`. The tests launch from hashed paths
+   (`target/opt1/debug/deps/<name>-<hash>`), which never collide; the examples launch from the uplifted
+   `target/opt1/debug/examples/<name>`, which either job's build re-links. So the two jobs share `target/opt1` one after
+   the other, never at once; `TEST_TARGET_DIR`, `CARGO_TARGET_DIR` (`mpi.sbatch`) and `MPI_TARGET_DIR`
+   (`correctness.sbatch`) separate them. The scripts' headers and README's "Timeouts" say so.
+
+Housekeeping before the runs: `lquota` stood at 204 GiB of 250; removing `target/{debug,opt1,tmp,doc}` of the 18 merged
+tasks' trees that still held them (README's cleanup paragraph) brought it to 85 GiB.
+
+Deviation from the plan: none. No question for the user.
+
 ## Pending runs
+None.
 
 ## Open questions
+None.
