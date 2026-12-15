@@ -1056,14 +1056,10 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   L2L, Rotation's M2L; real k, complex k, Yukawa; raised levels; capacities to 119, shared memory bounding the degree) and
   `tetraleaf_tables::helmholtz::device`: every value within 0.67 of the contract C (p + 1) u A (C = 10) on the CPU runtime
   and CUDA, q to 84 and at f64's range, the identities bit for bit; compile 0.09–1.44 s per variant (CUDA).
-- [ ] **CH7.1b M2M, L2L and Rotation's M2L on the device.** `HelmholtzDevice` runs CH7.1a's kernels by default
-  (`host_fallback` the host's): M2M and L2L on every level pair, M2L on the levels whose host M2L is Rotation's (the
-  others, Batched, Dense, Classes, the waves and the diagonal form, on the host per level until CH7.1c, CH7.5d and
-  CH7.4), a level above the kernels' degree on the host; the host stores' regions per call; every M2L call still
-  reaching every rank (a diagonal level is a collective over the node). *Done when:* the device FMM within the host's
-  error and the direct sum's errors kept, as CH7.3d's reading, P ranks bit for bit, on the CPU runtime and CUDA; the
-  kernels' compile time on the first device run stated per backend and degree (CH7.2c's Also). *Needs:* CH7.1a.
-  *Machines:* locust.
+- [x] **CH7.1b M2M, L2L and Rotation's M2L on the device.** Record `docs/helmholtz/tasks/CH7.1b.md`. `HelmholtzDevice` runs
+  M2M (each pass), L2L and the Rotation levels' M2L on `helmholtz_rcr` by default, the host stores' regions per call; the
+  device FMM within 1.1·10⁻³ of the host's error (CH7.3d's P2M case; the translations ≤ 2.3·10⁻⁴), P ranks bit for bit, on
+  the CPU runtime and CUDA (M6, Grace, H100, dps31); RCR compile 0.05–0.32 s per capacity variant.
 - [ ] **CH7.1c The stacked GEMM of the matrix M2L levels on the device.** Proposal §6.5 ("Split planes, real
   kernels"): the levels whose host M2L is Batched or Dense run one real GEMM per offset on the device (the stacked table
   [A_r; A_i] with the columns [X_r, X_i] and the epilogue, or Laplace's grouped GEMM on the real block form, unchanged),
