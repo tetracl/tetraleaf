@@ -1223,6 +1223,23 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   CH6.2, CH7.1b, D8. *Machines:* locust. Leaves H7.G's
   *Needs* after CH7.5e if not merged by the night of 2026-12-16 (the plan to H9.G, decision 8). CHA.6 (one plane-wave
   traversal) is recommended before it and is not a *Need*.
+  Split on 2026-12-15 at its plan (two crates' worth of change each, as CH7.4a–b and CH7.1a–b); CH7.5d is done when
+  both are:
+- [ ] **CH7.5d1 The device kernels of the Helmholtz exponential M2L.** `tetraleaf-kernels`' `helmholtz_plane_wave`: the
+  outgoing waves (`rotate_multipole`, `outgoing_modes`, `waves_from_modes`), merge, gather (CH7.5a's lists and their
+  complex products) and the local (`sums_from_waves`, `add_local_from_sums`, `add_local_from_frame`) of
+  `tetraleaf_tables::helmholtz::plane_wave` on one level's tables, real and complex k and Yukawa, one or two multipole
+  planes, with read-only accessors of `PlaneWaveLevel` and `MergeLevel` in `tetraleaf-tables`. *Done when:* every step
+  bit for bit a host `mul_add` replica of its order (`fma_may_split`) and within its stated contract of the tables'
+  function; a level call over a full and an adaptive level within its contract of the host's merge and shift and within
+  1.01× the host's error against RCR per target; GPU layouts, f64, the CPU runtime (CI) and CUDA (locust). No
+  `tetraleaf-exec` change. *Needs:* CH7.5a, CH6.1d. *Machines:* locust.
+- [ ] **CH7.5d2 The exponential M2L on the device.** `HelmholtzDevice` runs the M2L of the levels whose host M2L is the
+  waves on CH7.5d1's kernels by default (the lists from the local window's V view and the merge geometry, the waves
+  buffer in chunks of whole parents under a device budget, the host-store regions per call as CH7.4b's). *Done when:* as
+  CH6.1 on the device: the device FMM's errors within `PLANE_WAVE_RATIO` (1.1) of the device's Rotation's, the locals
+  within the host waves' error of the host's (CH7.4b's reading), P ranks bit for bit the one-rank device FMM, at ε =
+  10⁻³ to 10⁻⁸ (the raised degrees) on real and complex k and Yukawa. *Needs:* CH7.5d1. *Machines:* locust.
 - [x] **CH7.5f CubeCL 0.11.4 and cubek 0.3.1.** Record: `docs/helmholtz/tasks/CH7.5f.md`; report
   `tetraleaf-validate/results/helmholtz-ch7-5f.md`. Pins `=0.11.4` (the user: "=0.11.4 (Recommended)", over the
   0.11.3 first named) and `=0.3.1`; GPU outputs bit for bit 0.11.0's. The CPU runtime on AArch64 splits explicit fmas
