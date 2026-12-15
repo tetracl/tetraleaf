@@ -27,7 +27,7 @@ added, in the task record that added it and in its report under `results/` (Lapl
   `m2l_kernels`, `rotation_kernels`, `autotune`, `device_fmm`, `gemm_variants`, `layout_sweep`.
 - MPI-free examples: `accuracy`, `timing`, `tables`, `plane_wave_parts`, `helmholtz_m2l`,
   `helmholtz_rcr_pair`, `helmholtz_conversions`, `helmholtz_leaf`, `helmholtz_yukawa_pairs`,
-  `helmholtz_diagonal_pairs`.
+  `helmholtz_diagonal_pairs`, `helmholtz_dipole_p2p`.
 
 ## Rules
 - `publish = false`. No library crate depends on this crate, not even as a dev-dependency (it depends
@@ -171,7 +171,8 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`, reports `results/helmholtz-<i
 - The diagonal form's damping factor per pair (CH5.1c1): `helmholtz_diagonal_pairs`; its example
   (`tools/helmholtz/ch5-1c1-runs.sh`); `tests/helmholtz_diagonal_pairs.rs` (no MPI).
 - Per-pair and per-point timings, MPI-free: `helmholtz_m2l` (CH3.2a–c, CH2.1d3a), `helmholtz_rcr_pair`
-  (CH4.0i), `helmholtz_conversions` (CH4.1a), `helmholtz_leaf` (CH4.9a1, a2a, a2b, b1, b2, CH2.1e); all
+  (CH4.0i), `helmholtz_conversions` (CH4.1a), `helmholtz_leaf` (CH4.9a1, a2a, a2b, b1, b2, CH2.1e),
+  `helmholtz_dipole_p2p` (CH9.0c2a: the dipole kernels against the reference and the charges' kernels); all
   but `helmholtz_rcr_pair` check their fast paths against the reference before timing.
 - The φ step's rustfft (CH4.6a2): feature `rustfft`, passed to tetraleaf-exec; `check_rustfft` (with the
   feature), `check_phi_steps`.

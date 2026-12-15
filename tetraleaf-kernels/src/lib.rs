@@ -206,6 +206,7 @@ mod error;
 mod frame;
 pub mod helmholtz_leaf;
 pub mod helmholtz_p2p;
+pub mod helmholtz_rcr;
 pub mod leaf;
 pub mod movement;
 pub mod p2p;

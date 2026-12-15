@@ -8541,3 +8541,101 @@ request, using this template:
 - **Self-review by a subagent:** nothing blocking; the should-fixes and most nits taken (record).
 - **Laplace:** not touched (the Helmholtz module of `tetraleaf-kernels`).
 - **Follow-ups:** CH7.3d, the four leaf kinds on the device in `HelmholtzDevice`, next in the locust lane.
+
+## 2026-12-14: CH7.3d The leaf operators on the device
+- **Done:** `HelmholtzDevice` (`tetraleaf-exec/src/helmholtz/device.rs`) runs P2M, L2P, M2P and P2L with CH7.3a–c's kernels
+  by default, beside CH7.2c's P2P; `HelmholtzFmmBuilder::host_fallback` puts any of the five on the host. CH7.3 is done
+  (CH7.3a–d). Record `docs/helmholtz/tasks/CH7.3d.md`.
+  - Each call as the host's level call: the host's k̂, s, β, leaf degree p and stride q (k r_l and `Level::new(k̂, 1)` for
+    P2M and L2P; the leaves' `k_hat` and `Level::new(k̂, 1/2)` for P2L and M2P), none on a pruned level, the host operator
+    above the kernels' degree 510.
+  - The expansions stay in the evaluator's host stores (CH7.3's decision): per call the level's multipoles or the
+    window's locals up to one device buffer, P2M and P2L download them; every exchange runs on the host stores.
+  - The views `p2m`, `x` (re-based to the local window), `w`, `l2p` and `BoxCoordinates` uploaded at attach.
+  - `host_data` lists its ten events, each no-op with its reason (review 2026-12-14, C18).
+- **Tests:** `tests/helmholtz_device.rs`: `check_device` (P2P alone against 10⁻¹², CH7.2c's; the default placement by the
+  plan's reading), each leaf kind alone (`check_each_kind`), the stride path at ε = 10⁻⁸ under `PlaneWaveRaise::M2l`
+  (`check_raised`), dipoles on both placements, the defaults at kD = 100 and on Yukawa at κD = 30 (pruning asserted).
+- **Checks:**
+  - **The M6:** fmt; Clippy of `tetraleaf-exec` without features, `cpu` and `cpu,metal`; the `cuda` check; docs; the unit
+    test; `helmholtz_device` with `cpu` in release at 1, 2 and 4 ranks.
+  - **locust:** `helmholtz_device` with `cuda`, `cpu` and `cpu,cuda` (1, 2 and 4 ranks); Clippy of `tetraleaf-exec` with
+    `cpu,cuda` and of the workspace; `cargo test --workspace` at opt-level 1 (1741 passed) and the doctests (184); the
+    MPI list at 2 and 4 ranks (36 of 36); docs; the final tree's `helmholtz_device` at 1 and 2 ranks and Clippy.
+- **Findings:**
+  - With the five kinds on the device, device − host 0.4–5.8·10⁻¹⁶ relative L2 on every case but the defaults at kD = 100:
+    2.9–3.1·10⁻¹¹, 1.0–1.1·10⁻³ of the host's error, all from P2M. The host's own two P2M paths (batched, reference) differ
+    by 2.9–3.0·10⁻¹¹ there. Errors against the direct sum within 8.4·10⁻⁶ of the host's; P ranks bit for bit.
+  - First-run compile per variant: CUDA 0.14–0.54 s, Grace's CPU runtime 0.06–0.16 s; capacity 32 everywhere but the stride
+    case's 64 (47 variants in the test).
+- **Decisions:** none asked. The reading (a hundredth of the host's error; the errors within 0.1 %) was stated in the plan
+  before the runs.
+- **Deviations:** the plan's pruned case cannot exercise the skip: pruning stops above the coarsest occupied leaf, so no
+  leaf call has work on a pruned level (record, "Pruning"). Diagnostics added after the first run: each kind alone and the
+  host's two P2M paths at kD = 100.
+- **Self-review by a subagent:** nothing blocking; the should-fixes and most nits taken (record).
+- **Laplace:** not touched (`helmholtz/device.rs`, `helmholtz/fmm.rs`'s docs, two crate-private accessors in
+  `helmholtz/operator.rs`, the test, the crate's `CLAUDE.md`).
+- **Follow-ups:** none new. The expansions resident on the device and the exchanges mirrored are CH7.1's Also; the
+  per-call transfers' cost is CH7.6's. Next in the locust lane: CH7.1.
+
+## 2026-12-14: CH9.0c2a The FMM's dipole P2P on the SIMD kernels
+- Done: CH9.0c2 (off the list; taken by name, the user: `/next-task CH9.0c2`) split into CH9.0c2a (the operator on the
+  kernels, its accuracy and times) and CH9.0c2b (the dipoles' prices). The Helmholtz operator's dipole P2P now runs
+  `evaluate_helmholtz_dipoles` (one call per leaf pair into the vector's two planes, the chunk's moments as they are, or
+  times r̂(s|t)) and `evaluate_yukawa_dipoles` (per column) under every `P2pChoice` but `Reference`.
+  `tetraleaf-validate`'s new MPI-free example `helmholtz_dipole_p2p` times the kernels per pair; `ch9-0c2a-runs.sh` and
+  `-tables.py` drive and read the runs. Report `tetraleaf-validate/results/helmholtz-ch9-0c2a.md`, record
+  `docs/helmholtz/tasks/CH9.0c2a.md`.
+- Tests: `check_dipole_kernels` (every ISA against `Reference` within 10⁻¹³, measured at most 5.8·10⁻¹⁶; Scalar with the
+  reference's leaves `Reference`'s bits; `Auto` the detected ISA's bits). `check_dipoles`' thread and one-rank
+  identities run the kernels. The MPI list passed at 1, 2 and 4 ranks on the M6.
+- Runs: CH9.0b2's matrix against `main`'s binary under the same defaults (the same class and tree; `--p2p reference`
+  takes x86's class, amended before any run). 489 rows within 1.01× + 10⁻¹⁵: NEON (M6) 210, AVX-512 (Kathleen 692455)
+  255, AVX2 24. Times on Kathleen 692456 and locust, three launches per setting, A B B A A B:
+  - the FMM's P2P 10.2–10.8× and 2.7–3.1× faster, the evaluation 3.5–3.9× and 1.9–2.1×;
+  - per pair, AVX-512 6.2–20.8×, AVX2 2.3–10.5×, NEON 1.1–4.8× faster;
+  - a dipole costs 1.1–1.6× a charge.
+- Decisions: none for sign-off; the plan's reading was fixed before the runs (record).
+- Laplace: unchanged (Helmholtz files, an example, tools).
+- Follow-ups: CH9.0c2b (roadmap), the dipoles' prices from these ratios. CH9.1b's dipole rows run the kernels if it
+  launches after this merges.
+
+## 2026-12-15: CH7.1a The device RCR kernels
+- **Done:** CH7.1 split into CH7.1a–c and CH7.8 added (the user, 2026-12-15: "a, b; c after CH7.4", "Keep per-call
+  regions (Recommended)"); CH7.1a's kernels. Record `docs/helmholtz/tasks/CH7.1a.md`.
+  - `tetraleaf_kernels::helmholtz_rcr`: M2M, L2L and Rotation's M2L as one level call each, `HelmholtzTables`' three steps
+    (z by −φ, the transposed y-block, the coaxial step real per plane or complex on the parts, the y-block, z by φ, added);
+    real k, complex k and Yukawa; one or two planes; p_in ≠ p_out and raised levels (q ≥ p).
+  - The degree a run-time scalar within comptime `CAPACITIES` (7 to 119). Shared memory bounds it: `rcr_max_degree`
+    gives 31 on CI's and Grace's CPU runtime, 47 on the M6's, 84 on the H100 (the real path 119).
+  - `RcrLayout::Cube`, one unit on the CPU runtime; f64 only.
+  - `tetraleaf_tables::helmholtz::device`: read-only arrays of the coaxial steps, the block sets and each shift's
+    geometry, which restate the applications bit for bit.
+- **Tests:** `tests/kernels/translate/helmholtz_rcr.rs` and the tables' `device_arrays.rs`. The contract was stated
+  before the runs: every value within C (p + 1) u A of the tables, C = 10, A the magnitude chain.
+  - M2M and L2L on levels 2–4 (full, adaptive, raised) and at q to 84.
+  - M2L over the 316 offsets at q = 3–84, stored and per-call blocks.
+  - Both at f64's range: the translations at q = 41, the M2L at the capacity below its limit of 86–87.
+  - The identities and the refusals.
+- **Checks:**
+  - **The M6:** fmt; Clippy and docs of both crates (kernels without features and with `cpu,metal`); the `cuda` check;
+    the tables' tests; the kernels' suite with `cpu` (118); `print_the_hashes` against `main`.
+  - **locust:** the kernels with `cpu,cuda` and the ignored tests (277); Clippy of the kernels (`cpu,cuda`) and of the
+    workspace; the tables (385); `cargo test --workspace` at opt-level 1 (1748); the doctests (184); the final tree's
+    RCR tests per backend and Clippy.
+- **Findings:**
+  - Worst 0.674 of C = 10 at q = 3 (Yukawa κD = 30, the cancelling case), falling to 0.043 at q = 84. The same on the M6,
+    Grace and the H100.
+  - Every identity bit for bit, with no fma split on AArch64.
+  - First-run compile per variant: CUDA 0.09–1.44 s (27 variants), Grace's CPU runtime 0.09–0.41 s (16). One variant per
+    capacity, not per degree.
+  - The tables' hashes are `main`'s.
+- **Decisions:** the split and the residency, as given above. No question for sign-off.
+- **Deviations:** "into a non-zero output against zero plus the add" is not an identity (the contract covers it); levels
+  2–4, not 2–5; the range case at the capacity below the M2L's limit, with the translations at theirs added.
+- **Self-review by a subagent:** one blocking defect, fixed. A plan of another view could let a source fall below the input
+  slice; the kernel now skips such an entry. Its should-fixes taken (record).
+- **Laplace:** not touched (new modules; the tables' bits unchanged).
+- **Follow-ups:** CH7.1b (the wiring into `HelmholtzDevice`, with the compile time per backend and degree on the first
+  device FMM), next in the locust lane; then CH7.4, CH7.1c.
