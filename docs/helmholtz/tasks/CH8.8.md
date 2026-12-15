@@ -127,9 +127,9 @@ The Pss saving is reported against the estimate above (~1.4–1.6 GiB a node at 
 - Kathleen jobs at most 4 nodes (`small`); the timed and memory stages in separate launches.
 
 ## Pending runs
-Kathleen: `check.sbatch root strict` (job 693028) and then `mpi.sbatch 1 2 4 8`, on the tree at `f2ae49dd` (every later
-commit changes docs, records and scripts, and the merge of `origin/main` brings CHA.13; CI runs the merged tree). The
-results go below when they finish.
+None. Kathleen, on the tree at `f2ae49dd` (every later commit changes docs, records and scripts, and the merge of
+`origin/main` brings CHA.13; CI runs the merged tree): `check.sbatch root strict` 693028 (node-c11a-048, every step
+passed, 39 min), then `mpi.sbatch 1 2 4 8` 693050 (the MPI list at 1, 2, 4 and 8 ranks, passed, 43 min).
 
 ## Results (2026-12-15; report `tetraleaf-validate/results/helmholtz-ch8-8.md`)
 - Kathleen: the release binary by job 693027 (`f2ae49dd`); the campaign jobs 693038 (4 nodes,

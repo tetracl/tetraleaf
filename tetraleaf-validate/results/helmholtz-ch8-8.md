@@ -119,4 +119,5 @@ user, answered "Adopt Shared (Recommended)".
 ## 6. Jobs and checks
 
 Kathleen: the release binary by job 693027 (`f2ae49dd`, 65 s); the campaign jobs 693038, 693036, 693037 (above).
-`check.sbatch root strict` and `mpi.sbatch 1 2 4 8`: in the task record.
+`check.sbatch root strict` 693028 (every step passed, 39 min), then `mpi.sbatch 1 2 4 8` 693050 (passed, 43 min), on
+node-c11a-048 in the same tree.

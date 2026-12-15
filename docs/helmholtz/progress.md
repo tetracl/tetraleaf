@@ -9007,7 +9007,8 @@ request, using this template:
   `check_multipole_buffers`, `tetraleaf-validate`'s `check_top`.
 - Checks: ran on the M6 `mpi_regressions` at 1, 2, 4, 8; `helmholtz_fmm` at 1, 2, 4, 8; `helmholtz_node`, `invariance`,
   `mpi_exec` at 1, 2, 4; the harness test; Clippy (workspace, `cpu,metal`), `cuda` and `cpu` checks, docs, fmt.
-  Kathleen `check.sbatch root strict` (693028) and `mpi.sbatch 1 2 4 8`: in the record.
+  Kathleen `check.sbatch root strict` (693028) passed every step in 39 min; `mpi.sbatch 1 2 4 8` (693050) after it in the
+  same tree passed in 43 min. Nothing pending.
 - Decisions: at the plan (the user, 2026-12-15) "A: one level at a time (Recommended)", "As proposed (Recommended)",
   "Panic is fine (Recommended)"; on the runs "Adopt Shared (Recommended)" (rule (b) missed on W3 only, where the setting
   cannot differ), "Follow-up task (Recommended)", "Accept as placement (Recommended)". Proposal §6.6 amended.
