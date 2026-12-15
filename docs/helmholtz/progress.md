@@ -8739,6 +8739,50 @@ request, using this template:
 - Laplace: unchanged.
 - Follow-ups: CH9.0c3 (roadmap, question 2). CH9.0, CH9.0c and CH9.0c2 are done.
 
+## 2026-12-15: CHA.20 Kathleen's strict check at opt-level 1
+- Done: `tools/kathleen/jobs/check.sbatch` builds its two test steps (`root`'s `cargo test`, `strict`'s `cargo test
+  --workspace --no-fail-fast`) at CI's opt-level 1 with line tables only, into `target/opt1` (each the submission's where
+  it exports one; `TEST_TARGET_DIR` for the directory). Clippy, the docs, `simd-test` and the release steps keep `target/`
+  at the default profile, as in CI and `/verify`. A `=== test steps' dev profile` line opens the log. Updated: the
+  scripts' headers, `tools/kathleen/README.md` (the jobs table, "Timeouts") and the root `CLAUDE.md` ("Checks"). Record
+  `docs/helmholtz/tasks/CHA.20.md`.
+  - `check.sbatch root strict`, job 692652: every step passed in 38.5 min of its four hours, from a cold tree (at
+    opt-level 0 four tasks' jobs ran out of the four hours).
+  - `mpi.sbatch 1 2` after it in the same tree, job 692668: 36 launches passed. Its build re-linked the octree examples:
+    the workspace's features differ from the per-package builds, and the examples launch from the uplifted path. So the
+    two jobs share `target/opt1` one after the other, not at once; the scripts and README name the variables that
+    separate them.
+  - Kathleen's quota: 204 → 85 GiB after removing the build directories of 18 merged tasks' trees (README's cleanup).
+- Tests: no Rust changed. `bash -n` and `shellcheck` of the two scripts (info notes only, both pre-existing). The two
+  jobs are the test.
+- Checks: ran the two Kathleen jobs above. Not run: the M6's cargo checks (no Rust file changed); CI runs them on the PR.
+- Decisions: none; no question for sign-off.
+- Laplace: not touched (job scripts and documents). The tests build at CI's profile: debug assertions on, no float
+  result changes.
+- Follow-ups: none. The Kathleen lane's list is done; it waits for H7.G and H9.G.
+
+## 2026-12-15: CH9.0c3 A batched host dipole P2M and P2L
+- Done: `LeafDipoles` (`tetraleaf_tables::helmholtz::leaf::dipoles`). It forms the dipole terms of P2M and P2L for a
+  leaf's points 16 lanes at a time:
+  - the gradient of the basis functions projected on ρ̂, θ̂, φ̂;
+  - `derivative_columns` and the per-lane radial routines;
+  - the lanes summed in `LeafP2m`'s fixed order.
+
+  The operator's dipole P2M and P2L run on it under batched leaves; the reference per point stays with
+  `reference_leaves`. `DipolePrices`' P2M constants are remeasured. Report `tetraleaf-validate/results/helmholtz-ch9-0c3.md`,
+  record `docs/helmholtz/tasks/CH9.0c3.md`.
+- Runs (Kathleen 692691, locust):
+  - The dipoles' P2M 0.18–0.24× `main`'s, the evaluations 0.77–0.95× (AVX-512) and 0.89–0.99× (NEON), the errors
+    equal; the reading kept the kernel.
+  - A dipole's P2M costs 2.07 / 2.08 / 2.35 times a charge's on the complex path (AVX-512 / AVX2 / NEON), 1.80–1.86 on
+    Yukawa (8–11 before).
+  - P2L is still unmeasurable (no level reached 10⁴ units).
+- Tests: `leaf_dipoles.rs` (the contract, C = 10, worst 0.43); `check_dipole_leaves` (within 1.01× and 10⁻¹⁰ of the
+  reference leaves, P2L on real k, damped complex k and Yukawa).
+- Decisions: none needed (the reading fixed in the plan; `Measured` stays opt-in).
+- Laplace: unchanged.
+- Follow-ups: none.
+
 ## 2026-12-15: CH7.4a The device kernels of the diagonal form
 - **Done:** CH7.4 split into CH7.4a (the kernels) and CH7.4b (the wiring). `tetraleaf_kernels::helmholtz_diagonal`:
   S → F, the pairs and F → R of `tetraleaf_tables::helmholtz::diagonal` on the tables' own values, in f64. Record
