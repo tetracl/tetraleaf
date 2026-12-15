@@ -39,6 +39,7 @@ mod leaf_dipoles;
 mod leaf_yukawa;
 mod m2l_store;
 mod parts;
+mod plane_wave_device;
 mod plane_wave_merge;
 mod plane_wave_pair;
 mod plane_wave_quadrature;

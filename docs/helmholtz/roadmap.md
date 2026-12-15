@@ -1223,6 +1223,19 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   CH6.2, CH7.1b, D8. *Machines:* locust. Leaves H7.G's
   *Needs* after CH7.5e if not merged by the night of 2026-12-16 (the plan to H9.G, decision 8). CHA.6 (one plane-wave
   traversal) is recommended before it and is not a *Need*.
+  Split on 2026-12-15 at its plan (two crates' worth of change each, as CH7.4a–b and CH7.1a–b); CH7.5d is done when
+  both are:
+- [x] **CH7.5d1 The device kernels of the Helmholtz exponential M2L.** Record `docs/helmholtz/tasks/CH7.5d1.md`.
+  `tetraleaf_kernels::helmholtz_plane_wave` (outgoing, merge, gather, local on one level's tables, CH7.5a's lists; real,
+  complex k, Yukawa; p to 47 by capacity, 35 on a 32 kB cube): each step within 0.29 of 4 L u A of the host's and bit for
+  bit its `mul_add` replica (`fma_may_split`); level calls within 1.5e-14 of the host's merge and shift, device/host
+  against RCR ≤ 1.000016 (coefficients and potentials); CPU runtime, H100, RTX A4000; 44 variants in 2.0 s.
+- [ ] **CH7.5d2 The exponential M2L on the device.** `HelmholtzDevice` runs the M2L of the levels whose host M2L is the
+  waves on CH7.5d1's kernels by default (the lists from the local window's V view and the merge geometry, the waves
+  buffer in chunks of whole parents under a device budget, the host-store regions per call as CH7.4b's). *Done when:* as
+  CH6.1 on the device: the device FMM's errors within `PLANE_WAVE_RATIO` (1.1) of the device's Rotation's, the locals
+  within the host waves' error of the host's (CH7.4b's reading), P ranks bit for bit the one-rank device FMM, at ε =
+  10⁻³ to 10⁻⁸ (the raised degrees) on real and complex k and Yukawa. *Needs:* CH7.5d1. *Machines:* locust.
 - [x] **CH7.5f CubeCL 0.11.4 and cubek 0.3.1.** Record: `docs/helmholtz/tasks/CH7.5f.md`; report
   `tetraleaf-validate/results/helmholtz-ch7-5f.md`. Pins `=0.11.4` (the user: "=0.11.4 (Recommended)", over the
   0.11.3 first named) and `=0.3.1`; GPU outputs bit for bit 0.11.0's. The CPU runtime on AArch64 splits explicit fmas

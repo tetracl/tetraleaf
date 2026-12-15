@@ -976,3 +976,6 @@ mod helmholtz_rcr;
 
 /// The diagonal form's S → F, pair and F → R (Helmholtz CH7.4a).
 mod helmholtz_diagonal;
+
+/// The Helmholtz exponential M2L's merge and shift (Helmholtz CH7.5d1).
+mod helmholtz_plane_wave;
