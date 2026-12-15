@@ -1774,11 +1774,10 @@ item is removed only where the task names it.
   both `env.sh` and the M6 read (bump procedure in root `CLAUDE.md`); `run-tests-kernels` type-checks validate and bench with
   `cpu`; `check_defaults` also at 100 + 10i, 60 + 300i and Yukawa κD = 300, each shown to reach its setting on NEON and under
   x86's leaf size and costs. Signed off 2026-12-08 at the plan (the user: "1.99.0 (Recommended)").
-- [ ] **CHA.16 `helmholtz_node`'s debug time.** Added at CH8.0c2b: the executable's one-rank debug run (opt-level 0) took
-  42.4 s at CH8.0b, 70.4 s at CH8.0c1, 94.7 s at CH8.0c2a and 126.2 s at CH8.0c2b (the M6, load 3–4), and 193.8 s at
-  CH8.0c3 (load 17–21: a Rotation case, the private rebuild), each task adding a run per diagonal case, above tetraleaf-exec's minute (8 s at opt-level 1 in CI). *Done when:* the debug run under a
-  minute on the M6 with every check kept (a smaller diagonal scenario, shared runs between the checks, or the larger cases
-  behind the debug budgets of `tests/mpi_exec.rs`), the checks' coverage named before and after. *Needs:* none.
+- [x] **CHA.16 `helmholtz_node`'s debug time.** Record `docs/helmholtz/tasks/CHA.16.md`. The one-rank opt-level-0 run
+  141.5 → 41.1 s on the M6. At opt-level 0 (`cfg(tetraleaf_unoptimized)`, set by tetraleaf-exec's new build script) five
+  diagonal-scenario cases are left to the opt-level-1 runs (CI, Kathleen), each named; every case still runs at
+  opt-level 1.
 - [x] **CHA.17 dps31 as a CUDA test machine.** Added 2026-12-12 (the user: "Do the dps31 setup a small task on its own").
   Record: `docs/helmholtz/tasks/CHA.17.md`; machine record `tools/dps31/machine.md`. `tools/dps31/` (Spack v1.2.2, 54
   locked specs with Open MPI 5.0.10, OpenBLAS 0.3.33, FFTW 3.3.11, CUDA 12.6.3 / `CUDARC_CUDA_VERSION=12060`, Rust 1.99.0
