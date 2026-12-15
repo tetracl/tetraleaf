@@ -65,6 +65,14 @@
 //! 40 + 2i under the library's defaults per node (the form's signatures per node), `Assigned` bit for
 //! bit `Shared`.
 //!
+//! At opt-level 0 (`cfg(tetraleaf_unoptimized)`, set by tetraleaf-exec's build script; Helmholtz CHA.16), the
+//! local debug run, the cases whose runs take seconds unoptimised are left to the opt-level-1 runs (CI's
+//! `run-tests-mpi`, Kathleen's MPI list), each named in the output: the diagonal form by the direct build and
+//! `check_fill_store`, in f32 and at two threads, `check_assigned` and `check_signature_budget`. The library's
+//! defaults on the diagonal scenario (the form, its signatures per node and the parallel fill) and every other
+//! check run at every opt level. The optimisation level decides at build time, so an opt-level-1 run (whose
+//! debug assertions stay on) runs every case.
+//!
 //! Every comparison is agreed by an all-reduce, so a failure fails every rank. Run by hand:
 //! `.github/scripts/run-mpi-tests.sh build helmholtz_node`, then `run helmholtz_node 2 4 6`; on
 //! Kathleen at 2 nodes × 40 (`tools/kathleen/submit.sh --qos=test --nodes=2
@@ -101,6 +109,22 @@ use tetraleaf_tables::helmholtz::diagonal::{
 )]
 mod helmholtz_common;
 use helmholtz_common::*;
+
+/// Whether this build is unoptimised (opt-level 0, `cfg(tetraleaf_unoptimized)`; Helmholtz CHA.16): the same on
+/// every rank, so every rank leaves the same cases out.
+const UNOPTIMIZED: bool = cfg!(tetraleaf_unoptimized);
+
+/// Whether `name` runs in this build: at opt-level 0 it is left to the opt-level-1 runs, named in the output and
+/// in `skipped` (module documentation).
+fn runs_here(name: &str, skipped: &mut Vec<String>, comm: &SimpleCommunicator) -> bool {
+    if UNOPTIMIZED {
+        if comm.rank() == 0 {
+            println!("{name}: left to the opt-level-1 runs (this build is opt-level 0)");
+        }
+        skipped.push(name.to_string());
+    }
+    !UNOPTIMIZED
+}
 
 /// What a run gives the checks.
 struct Run {
@@ -1132,6 +1156,7 @@ fn helmholtz_node() {
     let comm = universe.world();
     let node = Node::split(&comm);
     let start = Instant::now();
+    let mut skipped = Vec::new();
     let sphere = sphere_scenario();
     let cube = scenarios()
         .into_iter()
@@ -1218,38 +1243,20 @@ fn helmholtz_node() {
     // library's defaults (its time rule).
     let high = diagonal_scenario();
     let ruled = builder(&high).diagonal(HelmholtzDiagonal::Rule);
-    check_case::<f64>(
-        "cube kD = 40 + 2i, the diagonal form, direct",
-        &high,
-        ruled.clone().diagonal_build(TransferBuild::Direct),
-        &[],
-        2,
-        &node,
-        &comm,
-    );
-    check_fill_store(
-        &high,
-        ruled.clone().diagonal_build(TransferBuild::Direct),
-        &comm,
-    );
-    check_case::<f32>(
-        "cube kD = 40 + 2i, the diagonal form, f32",
-        &high,
-        ruled.clone(),
-        &[],
-        1,
-        &node,
-        &comm,
-    );
-    check_case::<f64>(
-        "cube kD = 40 + 2i, the diagonal form, 2 threads",
-        &high,
-        ruled.threads(2),
-        &[],
-        2,
-        &node,
-        &comm,
-    );
+    let name = "cube kD = 40 + 2i, the diagonal form, direct";
+    if runs_here(name, &mut skipped, &comm) {
+        let direct = ruled.clone().diagonal_build(TransferBuild::Direct);
+        check_case::<f64>(name, &high, direct.clone(), &[], 2, &node, &comm);
+        check_fill_store(&high, direct, &comm);
+    }
+    let name = "cube kD = 40 + 2i, the diagonal form, f32";
+    if runs_here(name, &mut skipped, &comm) {
+        check_case::<f32>(name, &high, ruled.clone(), &[], 1, &node, &comm);
+    }
+    let name = "cube kD = 40 + 2i, the diagonal form, 2 threads";
+    if runs_here(name, &mut skipped, &comm) {
+        check_case::<f64>(name, &high, ruled.threads(2), &[], 2, &node, &comm);
+    }
     check_case::<f64>(
         "cube kD = 40 + 2i, the library's defaults",
         &high,
@@ -1268,22 +1275,28 @@ fn helmholtz_node() {
         empty_rank0: false,
         ..diagonal_scenario()
     };
-    check_assigned(
-        &blob,
-        library_builder(&blob).node_tables(NodeTables::PerNode),
-        &comm,
-    );
+    if runs_here("the assigned locals per node", &mut skipped, &comm) {
+        check_assigned(
+            &blob,
+            library_builder(&blob).node_tables(NodeTables::PerNode),
+            &comm,
+        );
+    }
     check_private_rebuild(&node, &comm);
     check_diagonal_wiring(&cube, &comm);
-    check_signature_budget(&high, &comm);
+    if runs_here("the signature budget per node", &mut skipped, &comm) {
+        check_signature_budget(&high, &comm);
+    }
     check_budget(&cube, &comm);
     check_default(&cube, &node, &comm);
     check_disagreement(&cube, &comm);
     if comm.rank() == 0 {
         println!(
-            "helmholtz_node: {} ranks, {:.1} s",
+            "helmholtz_node: {} ranks, {:.1} s; {} cases left to the opt-level-1 runs{}",
             comm.size(),
-            start.elapsed().as_secs_f64()
+            start.elapsed().as_secs_f64(),
+            skipped.len(),
+            if UNOPTIMIZED { " (opt-level 0)" } else { "" }
         );
     }
     drop(node);
