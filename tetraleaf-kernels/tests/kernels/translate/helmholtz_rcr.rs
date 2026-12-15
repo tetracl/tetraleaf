@@ -18,8 +18,8 @@
 //!   below the M2L tables' limit (`range::m2l_limit`), real k, complex k, Yukawa.
 //! - **Identities**, bit for bit (on the AArch64 CPU runtime within `SPLIT_ULPS`, cubecl #1833):
 //!   two launches; a view split into two launches by rows; vector v of three against the
-//!   one-vector launch; other units per cube; on complex k, real k (one and two planes) and
-//!   Yukawa.
+//!   one-vector launch; other units per cube (7, or the device's most); on complex k, real k
+//!   (one and two planes) and Yukawa.
 //! - **Refusals and panics**: f32, a degree above every capacity, a degree above the device's
 //!   shared memory, mismatched lengths, a selector past the tables, an input past its start, no
 //!   vector, a stride below the step's degree, more groups in the view than in the tables.
@@ -914,10 +914,13 @@ fn identities(device: &mut Device) {
                 );
             }
 
-            // Other units per cube.
-            let other = RcrLayout::Cube { units: 7 };
-            let units = run(device, other, &rows, &input, &initial, vectors);
-            assert_same_or_split(split, &format!("{what}: 7 units"), &units, &once);
+            // Other units per cube: 7, or as many as the device allows (4 on CI's CPU runtime).
+            let units = device.info().max_units_per_cube.min(7);
+            let other = RcrLayout::Cube { units };
+            if units > 1 && other != layout {
+                let got = run(device, other, &rows, &input, &initial, vectors);
+                assert_same_or_split(split, &format!("{what}: {units} units"), &got, &once);
+            }
         }
     }
 }

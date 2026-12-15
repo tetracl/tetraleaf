@@ -181,7 +181,7 @@ The worst values are at small p, where the contract's factor p + 1 is small: on 
 q = 3 to 0.423 (8), 0.195 (16), 0.107 (31), 0.058 (48) and 0.043 (84); the translations at q = 84 at most 0.022. Yukawa's
 M2L at κD = 30, the record's cancelling case, is the 0.674 (q = 3); the contract holds through A there.
 
-**Identities**: two launches, a split by rows, vector v of three against the one-vector launch, and 7 units against the
+**Identities**: two launches, a split by rows, vector v of three against the one-vector launch, and 7 units (CI's CPU runtime: 4, its most) against the
 default, bit for bit on CUDA and on both CPU runtimes (no value under `fma_may_split` on Grace or the M6), on complex k,
 real k with one and two planes, and Yukawa. **The arrays**: the three steps restated from
 `tetraleaf_tables::helmholtz::device`'s arrays give `HelmholtzTables::{m2m, l2l, m2l}` bit for bit. **The test catches a
@@ -241,6 +241,11 @@ groups than the tables, the input's start with an input of the right length; the
 re-association (each term's two products added in turn, not the rounded complex product); the 32-bit checks of the
 tables and the vectors against the cubes along z; no `DeviceInfo` clone in the wrapper. Its other notes are in the
 deviations above.
+
+## CI
+
+The first CI run (#362) failed `run-tests-kernels` on the identities: the test named 7 units per cube and CI's CPU runtime
+allows 4 (its cores). The test now takes 7 or the device's most, skipping the comparison where that is the default.
 
 ## Pending runs
 
