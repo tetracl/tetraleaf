@@ -8639,3 +8639,40 @@ request, using this template:
 - **Laplace:** not touched (new modules; the tables' bits unchanged).
 - **Follow-ups:** CH7.1b (the wiring into `HelmholtzDevice`, with the compile time per backend and degree on the first
   device FMM), next in the locust lane; then CH7.4, CH7.1c.
+
+## 2026-12-15: CH9.1b The Kathleen runs
+- Done: CH9.1's Kathleen campaign (the two-hour budget of #344) and our multi-node rows. Report
+  `tetraleaf-validate/results/helmholtz-ch9-1b.md`, record `docs/helmholtz/tasks/CH9.1b.md`; outputs in
+  `fmm-archive/kathleen/runs/ch9-1b/`. Tools: `ch9-1-runs.sh`'s `NODES` (ours over several nodes);
+  `ch9-1c-tables.py splits` and `nodes`, and one tie-break in `compare` and `splits`.
+  - One node (692477, node-c11a-091, 1 h 26 min): the 20 rows at T3, FMM3D at REPEAT 1, CH4.5's grid imported; 1,031
+    launches, none failed. Ours at 40 × 1, 4 × 10, 2 × 20 and 1 × 40.
+  - The node's split under `Assigned` (A27): 4 × 10, at a gmean of 1.070 of each case's best over 51 cases (2 × 20
+    1.187, 1 × 40 1.229, 40 × 1 1.943). 40 × 1 is best on W1 at kD = 500 and on W2 and W3's large rows at 10⁻³ and 10⁻⁶.
+  - The comparison (CH9.1c1's reading, each case's best split): ours ÷ FMM3D gmean 0.48 (closest) and 0.52 (within
+    5 %), 0.07–2.82; one thread 0.35. 9 cases above 1.1× (W1–W3 at kD = 10, W4's sphere at 10⁻³), for CH9.1c2.
+  - The dipole rows ran again (692513) after CH9.0c2a merged during the campaign. The reference P2P had flagged them at
+    10⁻⁸ (1.36, 1.55); on the SIMD P2P they are 0.33–0.65.
+  - Multi-node (692478, 4 nodes, labelled apart): strong efficiency to 4 nodes 0.46–0.74 on build + evaluation and
+    0.61–0.92 on the evaluation alone; to 2 nodes 0.74–0.95.
+- Tests: `ch9-1c-tables.py selftest` (splits: a tie, the means, the minimum per measure; nodes: the efficiency, a
+  missing count; compare's tie-break). `ch9-1-runs.sh` with `DRY_RUN=1` (the bindings at 1, 2 and 4 nodes, the
+  refusals) and `shellcheck`.
+- Runs' checks:
+  - Every case of ours has one checksum over splits, launches and 1, 2 and 4 nodes.
+  - Ours within ε: at most 0.335 ε at the samples over 606 launches, 0.24 ε at every target.
+  - The worst box at most 15.7 ε.
+- Checks:
+  - Ran: `cargo fmt --check`, `shellcheck` and the three Python selftests on the M6; the self-review regenerated every
+    table from the archive.
+  - Not run: Clippy, the docs, the workspace tests and the MPI script. No Rust differs from `main`; CI runs them on the
+    PR.
+- Decisions: the user, 2026-12-15, given in this session:
+  - "4 splits (Recommended)": ours at four splits on Kathleen;
+  - "As proposed (Recommended)": the multi-node rows;
+  - "4 splits (Recommended)": CH7.6 at four splits on locust too, an Also on its line.
+- Laplace: not touched (tools and documents).
+- Follow-ups:
+  - CH9.1c2: its Also names Kathleen's out-dir and trace list.
+  - CH7.6: its Also (four splits).
+  - CHA.20: next in the Kathleen lane.
