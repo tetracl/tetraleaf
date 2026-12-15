@@ -18,7 +18,8 @@ GEMM of the grouped translations) and C6.4 (T8d: dipole sources in P2P, P2M and 
 Helmholtz CH7.5a (docs/helmholtz/tasks/CH7.5a.md: the plane-wave kernels, which CH7.5b
 runs in `tetraleaf-exec` and CH7.5c measures); Helmholtz CH7.2b1 and CH7.2b2 (the Helmholtz and
 Yukawa P2P, `helmholtz_p2p`, for charges and dipoles); Helmholtz CH7.3a, CH7.3b and CH7.3c (the Helmholtz and Yukawa
-P2M, L2P, P2L and M2P, `helmholtz_leaf`, with dipoles in P2M and P2L).
+P2M, L2P, P2L and M2P, `helmholtz_leaf`, with dipoles in P2M and P2L); Helmholtz CH7.1a (the Helmholtz family's RCR
+M2M, L2L and Rotation M2L, `helmholtz_rcr`).
 
 ## Rules
 - Read docs/CONVENTIONS.md before changing any formula; never change a convention here.
@@ -120,6 +121,19 @@ P2M, L2P, P2L and M2P, `helmholtz_leaf`, with dipoles in P2M and P2L).
   against `p2m_dipoles`, `p2l_dipoles` and their Yukawa forms within the plan's contract (C = 10), the order against
   the charges' launch then the moments' per entry. Do not change the arithmetic or the order
   without a sign-off.
+- The Helmholtz RCR translations (Helmholtz CH7.1a, `helmholtz_rcr`; docs/helmholtz/tasks/CH7.1a.md): M2M, L2L and
+  Rotation's M2L as one level call each over a grouped view (rows the output boxes, entries (input box, group): the
+  octant, or the V offset index), `HelmholtzTables`' three steps (z by −φ by the phase recursion, the transposed y-block,
+  the coaxial step real per plane or complex on the parts, the y-block, z by φ, added) from `HelmholtzRcrArrays`, the
+  tables' own values (`tetraleaf_tables::helmholtz::device`, handed over by `tetraleaf-exec`; no tables dependency),
+  `RcrSelector` per group; p_in ≠ p_out and stride degrees q ≥ p (raised levels); the degrees run-time scalars within
+  comptime `CAPACITIES` (7 to 119), the working vectors in shared memory (refused where they do not fit:
+  `rcr_max_degree`, 31 on CI's 32 kB, 84 complex and 119 real on the H100); `RcrLayout::Cube` only (one unit on the CPU
+  runtime), the cubes along z the vectors, f64 only (f32 refused; CH7.7). Contract: every value within C (p + 1) u A of
+  the tables (C = 10, A the magnitude chain). Tests `tests/kernels/translate/helmholtz_rcr.rs`: the contract on real k,
+  complex k, Yukawa and low frequency, M2M and L2L on levels 2–4 (full and adaptive, a raised level), M2L over the 316
+  offsets at q = 3, 8, 16, 31 (CUDA also 48, 84), stored and per-call blocks; two launches, a split by rows, vectors
+  and units bit for bit (`fma_may_split`); refusals and panics. Do not change the step order without a sign-off.
 - Several charge vectors (Phase 6 T5; `SourceInputs::vectors`, `TargetInputs::vectors`,
   `P2pInputs::vectors`, `movement::gather_output`'s `(gradients, vectors)`; CONVENTIONS
   §3.13, "Several charge vectors"): one launch per level call as before, the grid of one
