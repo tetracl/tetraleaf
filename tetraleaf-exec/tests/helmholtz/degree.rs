@@ -11,7 +11,8 @@
 use tetraleaf_exec::geometry::{Domain, radius};
 use tetraleaf_exec::helmholtz::{
     CH2_3D1_YUKAWA, CH2_3D2_YUKAWA, CH5_1B_COMPLEX, CH5_4B_COMPLEX, ComplexDegrees, ComplexTerm,
-    DegreeError, DegreeRule, Degrees, FieldNorm, Wavenumber, YukawaTerm, degree, s7_degree,
+    DegreeError, DegreeRule, Degrees, FieldNorm, Wavenumber, WavenumberKind, YukawaTerm, degree,
+    s7_degree,
 };
 use tetraleaf_octree::PhysicalBox;
 
@@ -1343,4 +1344,168 @@ fn the_default_complex_term() {
         }
     }
     assert!(higher > 0);
+}
+
+/// The rules whose level tolerances the tests below compare: the default, the superseded ones, the
+/// complex-k alternatives of Helmholtz CH5.1b (`Larger`, `Tightened`) and a rule without a term.
+fn tolerance_rules() -> Vec<(&'static str, DegreeRule)> {
+    vec![
+        ("CALIBRATED", DegreeRule::CALIBRATED),
+        ("CH5_1B", DegreeRule::CH5_1B),
+        ("CH2_3D2", DegreeRule::CH2_3D2),
+        ("CH4_8B", DegreeRule::CH4_8B),
+        (
+            "Larger",
+            DegreeRule {
+                complex: ComplexDegrees::Larger,
+                ..DegreeRule::CH2_3D2
+            },
+        ),
+        (
+            "Tightened",
+            DegreeRule {
+                complex: ComplexDegrees::Tightened,
+                ..DegreeRule::CH2_3D2
+            },
+        ),
+    ]
+}
+
+/// Real, damped and strongly damped complex k, and Yukawa.
+const TOLERANCE_KS: [(f64, f64); 7] = [
+    (100.0, 0.0),
+    (100.0, 2.0),
+    (300.0, 30.0),
+    (30.0, 400.0),
+    (0.0, 30.0),
+    (0.0, 300.0),
+    (0.0, 0.5),
+];
+
+/// Dyadic domains (sides 1 and 2⁻⁸) and others (0.73, 3.1·10⁻³, 517).
+const TOLERANCE_SIDES: [f64; 5] = [1.0, 0.00390625, 0.73, 3.1e-3, 517.0];
+
+/// The level tolerance derived once (Helmholtz CHA.7f; review 2026-12-08, L12):
+/// `Degrees::resolve_levels` gives `resolve_with`'s degrees and the tolerances
+/// `DegreeRule::level_tolerances` gives, ε_l the tolerance each degree meets: on complex k under
+/// `ComplexDegrees::Scaled` the degree is `degree(Re(k) a, ε_l)`, on Yukawa with a term
+/// `plateau(ε_l)`; real k, a rule without the term, and complex k under `RealPart`, `Larger` and
+/// `Tightened` have ε_l = ε on every level. Named degrees have no tolerances.
+#[test]
+fn the_level_tolerance_is_the_degrees() {
+    let nlevels = 8;
+    let mut tightened = 0;
+    for side in TOLERANCE_SIDES {
+        let domain = Domain::new(&PhysicalBox::new([0.0, 0.0, 0.0, side, side, side])).unwrap();
+        let a = |l: usize| 3f64.sqrt() * radius(l, &domain);
+        for (re, im) in TOLERANCE_KS {
+            // k in the domain's units, so that k r₀ is the same on every side.
+            let k = Wavenumber::new(re / side, im / side).unwrap();
+            for (name, rule) in tolerance_rules() {
+                for epsilon in [1e-3, 1e-6, 1e-8] {
+                    let case = format!("{name}, side {side}, k ({re} + {im}i)/side, ε {epsilon:e}");
+                    let degrees = Degrees::Tolerance(epsilon);
+                    let levels = degrees.resolve_levels(&rule, &k, &domain, nlevels).unwrap();
+                    assert_eq!(
+                        levels.degrees,
+                        degrees.resolve_with(&rule, &k, &domain, nlevels).unwrap(),
+                        "{case}"
+                    );
+                    let tolerances = levels.tolerances.expect("a tolerance");
+                    assert_eq!(
+                        tolerances,
+                        rule.level_tolerances(&k, &domain, nlevels, epsilon),
+                        "{case}"
+                    );
+                    assert_eq!(tolerances.epsilon(), epsilon, "{case}");
+                    assert_eq!(tolerances.levels().len(), nlevels, "{case}");
+                    let x = |l: usize| k.re() * a(l);
+                    let scaled = matches!(rule.complex, ComplexDegrees::Scaled(_));
+                    for l in 2..nlevels {
+                        let (p, e_l) = (levels.degrees[l], tolerances.level(l));
+                        match k.kind() {
+                            WavenumberKind::Complex if scaled => {
+                                assert_eq!(p, rule.degree(x(l), e_l), "{case}, level {l}")
+                            }
+                            WavenumberKind::Yukawa if rule.yukawa.is_some() => {
+                                assert_eq!(p, rule.plateau(e_l), "{case}, level {l}")
+                            }
+                            _ => assert_eq!(e_l, epsilon, "{case}, level {l}"),
+                        }
+                        assert!(e_l > 0.0 && e_l <= epsilon, "{case}, level {l}: {e_l:e}");
+                        tightened += usize::from(e_l < epsilon);
+                    }
+                }
+            }
+        }
+    }
+    assert!(tightened > 0, "no term tightened a level");
+    let named = Degrees::PerLevel(vec![0, 0, 4, 5, 6])
+        .resolve_levels(
+            &DegreeRule::CALIBRATED,
+            &Wavenumber::new(0.0, 30.0).unwrap(),
+            &Domain::new(&PhysicalBox::new([0.0, 0.0, 0.0, 1.0, 1.0, 1.0])).unwrap(),
+            5,
+        )
+        .unwrap();
+    assert_eq!(named.degrees, [0, 0, 4, 5, 6]);
+    assert_eq!(named.tolerances, None);
+}
+
+/// The second derivation that Helmholtz CHA.7f removed (`operator::term_tolerance` until then): from
+/// k̂₀ = k r₀ (`HelmholtzOperator::new`'s `k_root`) with its own √3 and 2⁻ˡ, the operator's Yukawa term
+/// on Yukawa and its complex-k term (`ComplexDegrees::term`) on complex k, else ε.
+fn removed_term_tolerance(rule: &DegreeRule, k: &Wavenumber, r0: f64, l: usize, e: f64) -> f64 {
+    let (re, im) = (k.re() * r0, k.im() * r0);
+    let im_a0 = 3f64.sqrt() * im;
+    let im_a = im_a0 * (0.5f64).powi(l as i32);
+    match (&rule.yukawa, rule.complex.term()) {
+        (Some(term), _) if re == 0.0 && im > 0.0 => term.tolerance(im_a, im_a0, e),
+        (_, Some(term)) if re > 0.0 && im > 0.0 => {
+            term.tolerance(im_a, im_a0, 3f64.sqrt() * re.hypot(im), e)
+        }
+        _ => e,
+    }
+}
+
+/// The one derivation against the removed one (Helmholtz CHA.7f): bit for bit on the dyadic
+/// domains, where the two orders of the products round alike; elsewhere they may differ in the last
+/// bits (the arguments Im(k) (√3 r_l) against √3 (Im(k) r₀) 2⁻ˡ), within 8 ulps of ε_l here (3 at
+/// CHA.7f), which this test prints. Every reader of ε_l is a discrete choice (a precision by
+/// thresholds, a degree by a ceiling, a class by a bound), so such a difference moves an output
+/// only at a tie; CHA.7f's checksums against `main` showed none (docs/helmholtz/tasks/CHA.7f.md).
+#[test]
+fn the_level_tolerance_against_the_removed_derivation() {
+    let nlevels = 8;
+    let (mut differ, mut compared, mut worst) = (0usize, 0usize, 0u64);
+    for side in TOLERANCE_SIDES {
+        let domain = Domain::new(&PhysicalBox::new([0.0, 0.0, 0.0, side, side, side])).unwrap();
+        let dyadic = side.log2().fract() == 0.0;
+        for (re, im) in TOLERANCE_KS {
+            let k = Wavenumber::new(re / side, im / side).unwrap();
+            for (name, rule) in tolerance_rules() {
+                for epsilon in [1e-3, 1e-6, 1e-8] {
+                    let tolerances = rule.level_tolerances(&k, &domain, nlevels, epsilon);
+                    for l in 0..nlevels {
+                        let old = removed_term_tolerance(&rule, &k, radius(0, &domain), l, epsilon);
+                        let new = tolerances.level(l);
+                        let ulps = old.to_bits().abs_diff(new.to_bits());
+                        let case = format!(
+                            "{name}, side {side}, k ({re} + {im}i)/side, ε {epsilon:e}, level {l}"
+                        );
+                        if dyadic {
+                            assert_eq!(new.to_bits(), old.to_bits(), "{case}");
+                        }
+                        assert!(ulps <= 8, "{case}: {new:e} against {old:e}");
+                        compared += 1;
+                        differ += usize::from(ulps > 0);
+                        worst = worst.max(ulps);
+                    }
+                }
+            }
+        }
+    }
+    println!(
+        "level tolerances: {differ} of {compared} differ from the removed derivation, at most {worst} ulps"
+    );
 }

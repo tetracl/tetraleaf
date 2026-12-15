@@ -525,7 +525,13 @@ fn check_yukawa_term_waves(scenario: &Scenario, comm: &SimpleCommunicator) -> bo
     let tables = rule.clone().m2l(HelmholtzM2l::PlaneWave);
     let (fmm, output) = run(&tables, &inputs, kind, comm);
     let op = fmm.operator();
-    assert_eq!(op.plane_wave_term(), Some(CH2_3D2_YUKAWA), "{name}");
+    // The operator's tolerances are the degrees' (Helmholtz CHA.7f), the by-hand values below.
+    let k = Wavenumber::new(scenario.k.0, scenario.k.1).unwrap();
+    let handed = Degrees::Tolerance(epsilon)
+        .resolve_levels(&DegreeRule::CALIBRATED, &k, fmm.domain(), fmm.nlevels())
+        .unwrap()
+        .tolerances;
+    assert_eq!(op.level_tolerances(), handed.as_ref(), "{name}");
     let mask = select(k_root, &base, Some(epsilon));
     let mut tightened = false;
     for l in 2..base.len() {

@@ -109,8 +109,8 @@ pub enum HelmholtzDiagonal {
     /// Helmholtz CH4.3b2c).
     Off,
     /// The rule at the FMM's tolerance
-    /// ([`with_plane_wave_tolerance`](super::HelmholtzOperator::with_plane_wave_tolerance),
-    /// which `HelmholtzFmmBuilder` sets from `Degrees::Tolerance`); with named degrees and no
+    /// ([`with_level_tolerances`](super::HelmholtzOperator::with_level_tolerances), which
+    /// `HelmholtzFmmBuilder` sets from `Degrees::Tolerance`); with named degrees and no
     /// tolerance no level.
     Rule,
     /// The rule at the named tolerance ε (for the tests and the measurements, with named
@@ -157,11 +157,12 @@ pub enum DiagonalTolerance {
     #[default]
     Fmm,
     /// ε_form the level's tolerance of the degree rule's term (`HelmholtzFmmBuilder`'s default
-    /// since Helmholtz CH5.4b2, with [`CH5_4B_COMPLEX`](crate::helmholtz::CH5_4B_COMPLEX); `operator::term_tolerance`, the
-    /// tolerance the level's degree meets): on complex k the complex-k term's ε_l, without the
-    /// waves' floor at min(ε, 10⁻⁸) (the bound has no quadrature's range to keep within, and a
-    /// smaller ε_form only moves classes to RCR); on real k (and Yukawa, which takes no form) ε. A
-    /// function of k, the domain and ε alone (constraint 9). In f32 D3's floor
+    /// since Helmholtz CH5.4b2, with [`CH5_4B_COMPLEX`](crate::helmholtz::CH5_4B_COMPLEX);
+    /// `DegreeRule::level_tolerance`, the tolerance the level's degree meets, handed to the
+    /// operator by `with_level_tolerances`, Helmholtz CHA.7f): on complex k the complex-k term's
+    /// ε_l, without the waves' floor at min(ε, 10⁻⁸) (the bound has no quadrature's range to keep
+    /// within, and a smaller ε_form only moves classes to RCR); on real k (and Yukawa, which takes
+    /// no form) ε. A function of k, the domain and ε alone (constraint 9). In f32 D3's floor
     /// ([`DIAGONAL_F32_MIN_TOLERANCE`]) applies to ε_form, so a damped level whose ε_l lies below
     /// 10⁻⁴ takes no form in f32 (its pairs on RCR; `the_form_in_f32_at_the_levels_tolerance`).
     Level,

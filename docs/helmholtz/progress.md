@@ -8869,6 +8869,33 @@ request, using this template:
 - **Follow-ups:** CH7.8's Also (the host's unused per-rank signature store with a device). Next in the locust lane:
   CH7.1c.
 
+## 2026-12-15: CHA.7f The level tolerance once
+- **Done:** each level's tolerance ε_l is derived once, by the degree rule (`DegreeRule::level_tolerance`, on every level
+  `level_tolerances`), and returned with the degrees (`Degrees::resolve_levels` → `ResolvedDegrees`). The builder hands
+  it to `HelmholtzOperator` in one setter, `with_level_tolerances`, in place of the FMM's ε and the two terms
+  (`with_plane_wave_term`, `with_plane_wave_complex_term`, removed). The operator's `term_tolerance` no longer derives it
+  from k̂₀, and the builder's waves before the plan read the same vector. Record `docs/helmholtz/tasks/CHA.7f.md`
+  (review 2026-12-08, L12, with P19's setter drift).
+- **Tests:** `tests/helmholtz/degree.rs`' `the_level_tolerance_is_the_degrees` (each degree meets its ε_l; ε elsewhere)
+  and `the_level_tolerance_against_the_removed_derivation`. The second is bit for bit on dyadic domains; 134 of 5,040
+  differ elsewhere, by at most 3 ulps (bound 8). `check_complex_pruning_default` and `check_yukawa_term_waves` hold the
+  operator's vector equal to the degrees'.
+- **Bits:** every output bit for bit `main`'s. `helmholtz_accuracy`'s checksums against `main`'s binary
+  (`cha-7a2-runs.sh` stages real, yukawa, complex, trees at 1 and 2 ranks on the M6): 8,760 cells, 55 checksums, all
+  equal, on the points' bounding-box domains (not dyadic).
+- **Checks (the M6):**
+  - fmt, Clippy (default, examples, workspace all targets; `rustfft`; validate), docs `-D warnings`, the `cuda` check;
+  - `cargo test` and `--workspace` at opt-level 1;
+  - the MPI list at 2 and 4 ranks (36 runs passed: the Helmholtz core 31.9 and 26.8 s, M2L 75.9 and 70.2 s, near
+    12.5 and 11.0 s, Yukawa 69.9 and 61.8 s).
+  - The two new tests run in under 0.01 s at opt-level 0 (`tests/helmholtz`, no debug-time change).
+- **Decisions:** none.
+- **Deviations:**
+  - `resolve_levels` is a new method beside `resolve_with`, not a new return type of `resolve_with`.
+  - `with_plane_wave_tolerance` now refuses ε outside (0, 1).
+  - ε_l bit for bit only on dyadic domains; the outputs bit for bit everywhere run.
+- **Laplace:** not touched (only `helmholtz/` and its tests); no D9.
+- **Follow-ups:** none.
 
 ## 2026-12-15: CH8.7 The cut and the assigned locals beyond uniform workloads
 - Done: the H8 gate's follow-up (review 2026-12-14, A24–A27, B35, L15), off the list, taken by name on the Kathleen
