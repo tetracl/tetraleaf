@@ -139,6 +139,7 @@ default here.
 (filled in step 6)
 
 ## Open questions
-1. The new public method `Plan::with_global_locals_on` on `tetraleaf-plan` (Changes, 1).
-2. The cut's reading (Machine runs, "The cut").
-3. The cap's reading (Machine runs, "The cap").
+None open. Signed off at the plan, 2026-12-15 (the user): question 1, the new public method
+`Plan::with_global_locals_on` on `tetraleaf-plan` (Changes, 1): "Add it (Recommended)"; question 2, the cut's reading
+(Machine runs, "The cut"): "As proposed (Recommended)"; question 3, the cap's reading (Machine runs, "The cap"): "As
+proposed (Recommended)".
