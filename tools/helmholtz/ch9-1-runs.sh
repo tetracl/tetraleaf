@@ -701,6 +701,15 @@ if [ -z "$FMM3D_ROOT" ] && [ -z "${DRY_RUN:-}" ]; then
 fi
 [ -f "$MATRIX" ] || { echo "ch9-1-runs.sh: no matrix $MATRIX" >&2; exit 2; }
 if [ "$NODES" != 1 ]; then
+    case "$NODES" in
+    *[!0-9]* | '' | 0) echo "ch9-1-runs.sh: NODES=$NODES is not a positive count" >&2; exit 2 ;;
+    esac
+    for s in "$@"; do
+        case "$s" in
+        problems | ours) ;;
+        *) echo "ch9-1-runs.sh: NODES=$NODES runs the stages problems and ours only, not $s" >&2; exit 2 ;;
+        esac
+    done
     # shellcheck disable=SC2086 # the splits are words
     for s in $SPLITS; do
         if [ "$slurm" != 1 ] || [ $((${s%x*} % (2 * NODES))) -ne 0 ]; then

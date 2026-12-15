@@ -111,8 +111,15 @@ def kind_of(split):
     return "t1" if split == "1x1" else "node"
 
 
+def split_ranks(split):
+    """The order of `ch9-1-runs.sh`'s SPLITS (more ranks first): a tie at the digits shown goes to the earlier split."""
+    r, t = split.split("x")
+    return (-int(r), int(t))
+
+
 def ours_best(directory, rid) -> Dict[tuple, Ours]:
-    """{(code, ε, kind): the launch with the smallest build + evaluation} of a row's `ours` launches."""
+    """{(code, ε, kind): the launch with the smallest build + evaluation} of a row's `ours` launches; a tie to the split
+    with more ranks, then launch a (`split_ranks`, as `splits`)."""
     best: Dict[tuple, Ours] = {}
     for path in sorted(Path(directory).glob(f"ours-{rid}-*.md")):
         m = OURS_FILE.match(path.name)
@@ -123,7 +130,8 @@ def ours_best(directory, rid) -> Dict[tuple, Ours]:
                 continue
             o = Ours(m.group(3), m.group(4), r.build, r.run, r.phi, r.grad, r.memory)
             key = (r.code, r.eps, kind_of(m.group(3)))
-            if key not in best or o.total < best[key].total:
+            if key not in best or (o.total, split_ranks(o.split), o.launch) < (
+                    best[key].total, split_ranks(best[key].split), best[key].launch):
                 best[key] = o
     return best
 
@@ -575,11 +583,6 @@ def split_times(directory) -> Dict[tuple, SplitTime]:
     return out
 
 
-def split_ranks(split):
-    r, t = split.split("x")
-    return (-int(r), int(t))
-
-
 def cmd_splits(args):
     out_dir, opts = args[0], dict(zip(args[1::2], args[2::2]))
     tie = float(opts.get("--tie", 0.03))
@@ -634,32 +637,33 @@ def cmd_nodes(args):
     best: Dict[int, Dict[tuple, tuple]] = {}
     for n, times in dirs.items():
         per: Dict[tuple, tuple] = {}
-        for (rid, code, eps, split), t in times.items():
-            key = (rid, eps)
+        for (rid, code, eps, split), t in sorted(times.items(), key=lambda kv: split_ranks(kv[0][3])):
+            key = (rid, code, eps)
             old = per.get(key)
             total = (t.total, split) if old is None or t.total < old[0][0] else old[0]
-            run = t.run if old is None else min(t.run, old[1])
-            per[key] = (total, run, code)
+            run = (t.run, split) if old is None or t.run < old[1][0] else old[1]
+            per[key] = (total, run)
         best[n] = per
-    multi = sorted({k for n in best if n > 1 for k in best[n]}, key=lambda k: (k[0], -float(k[1])))
+    multi = sorted({k for n in best if n > 1 for k in best[n]}, key=lambda k: (k[0], k[1], -float(k[2])))
     counts = sorted(best)
     print("Ours on 1 and several Kathleen nodes (multi-node rows, labelled apart: FMM3D runs on one node); per node "
           "count the best split on build + evaluation (minimum over launches a and b) and the smallest evaluation; "
           "efficiency T₁ ÷ (n · Tₙ) against one node's best (docs/helmholtz/tasks/CH9.1b.md).")
     print()
-    print("| row | ε | nodes | split | build + eval s | efficiency | eval s | efficiency |")
-    print("| --- | --- | ---: | --- | ---: | ---: | ---: | ---: |")
+    print("| row | code | ε | nodes | split | build + eval s | efficiency | eval split | eval s | efficiency |")
+    print("| --- | --- | --- | ---: | --- | ---: | ---: | --- | ---: | ---: |")
     for key in multi:
         one = best[1].get(key)
         for n in counts:
             here = best[n].get(key)
             if here is None:
-                print(f"| {key[0]} | {key[1]} | {n} | – | – | – | – | – |")
+                print(f"| {key[0]} | {key[1]} | {key[2]} | {n} | – | – | – | – | – | – |")
                 continue
-            (total, split), run, _ = here
+            (total, split), (run, run_split) = here
             e_total = one[0][0] / (n * total) if one else None
-            e_run = one[1] / (n * run) if one else None
-            print(f"| {key[0]} | {key[1]} | {n} | {split} | {f(total)} | {f(e_total, 2)} | {f(run)} | {f(e_run, 2)} |")
+            e_run = one[1][0] / (n * run) if one else None
+            print(f"| {key[0]} | {key[1]} | {key[2]} | {n} | {split} | {f(total)} | {f(e_total, 2)} | {run_split} "
+                  f"| {f(run)} | {f(e_run, 2)} |")
 
 
 # --- selftest ---------------------------------------------------------------------------------------
@@ -850,6 +854,12 @@ def selftest():
             (d / f"ours-w1-10-{eps}-{split}-b.md").write_text(
                 _ours(eps, f"{build + 0.2:.3f}", f"{b_run:.3f}", "1e-4", "2e-4"))
         (d / "ours-w1-10-1e-3-1x1-a.md").write_text(_ours("1e-3", "9.000", "9.000", "1e-4", "2e-4"))
+        # compare's choice and splits' agree on a tie: 2x20 and 1x40 equal at 1e-3 in a separate row, 2x20 (more ranks).
+        (d / "ours-w2-10-1e-3-1x40-a.md").write_text(_ours("1e-3", "0.300", "0.300", "1e-4", "2e-4"))
+        (d / "ours-w2-10-1e-3-2x20-a.md").write_text(_ours("1e-3", "0.300", "0.300", "1e-4", "2e-4"))
+        assert ours_best(d, "w2-10")[("ours (neon)", "1e-3", "node")].split == "2x20"
+        for path in d.glob("ours-w2-10-*"):
+            path.unlink()
         t = split_times(d)
         assert len(t) == 8 and abs(t[("w1-10", "ours (neon)", "1e-3", "40x1")].run - 0.35) < 1e-12
         assert abs(t[("w1-10", "ours (neon)", "1e-3", "4x10")].total - 0.80) < 1e-12
@@ -875,9 +885,21 @@ def selftest():
         with contextlib.redirect_stdout(out):
             cmd_nodes([f"1={d}", f"2={two}"])
         text = out.getvalue()
-        assert "| w1-10 | 1e-3 | 1 | 4x10 | 0.800 | 1.00 | 0.350 | 1.00 |" in text, text
-        assert "| w1-10 | 1e-3 | 2 | 8x10 | 0.450 | 0.89 | 0.250 | 0.70 |" in text, text
-        assert "| w1-10 | 1e-6 |" not in text  # one node only: not a multi-node case
+        assert "| w1-10 | ours (neon) | 1e-3 | 1 | 4x10 | 0.800 | 1.00 | 40x1 | 0.350 | 1.00 |" in text, text
+        # 80x1 and 8x10 tie on the evaluation (0.25): the split with more ranks.
+        assert "| w1-10 | ours (neon) | 1e-3 | 2 | 8x10 | 0.450 | 0.89 | 80x1 | 0.250 | 0.70 |" in text, text
+        assert "| w1-10 | ours (neon) | 1e-6 |" not in text  # one node only: not a multi-node case
+        # A node count without the case shows "–"; a multi-node case without one node's has no efficiency.
+        four = d / "n4"
+        four.mkdir()
+        (four / "ours-w1-30-1e-3-160x1-a.md").write_text(_ours("1e-3", "0.100", "0.100", "1e-4", "2e-4"))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            cmd_nodes([f"1={d}", f"2={two}", f"4={four}"])
+        text = out.getvalue()
+        assert "| w1-10 | ours (neon) | 1e-3 | 4 | – | – | – | – | – | – |" in text, text
+        assert "| w1-30 | ours (neon) | 1e-3 | 1 | – |" in text and "| w1-30 | ours (neon) | 1e-3 | 2 | – |" in text
+        assert "| w1-30 | ours (neon) | 1e-3 | 4 | 160x1 | 0.200 | – | 160x1 | 0.100 | – |" in text, text
     print("ch9-1c-tables.py selftest: ok")
 
 
