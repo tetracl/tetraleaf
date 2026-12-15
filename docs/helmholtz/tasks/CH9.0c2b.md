@@ -157,7 +157,8 @@ None.
 
 ## Open questions
 
-For sign-off, in the PR:
+None. Signed off on #365, 2026-12-15, the user: "1-3 as recommended". The default stays `Charges` with `Measured`
+opt-in; CH9.0c3 is added off the list; no fuller P2M form. The questions as asked:
 1. **Adoption.** No class passed the plan's reading, so the default stays `DipolePricing::Charges`, with `Measured`
    (the ratios) opt-in. Recommended: as read. Alternative: make `Measured` the default anyway; the effect is within
    about ±2 % and its sign varies.

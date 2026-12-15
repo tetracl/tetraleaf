@@ -8734,7 +8734,7 @@ request, using this template:
     the wrong way (found by the self-review).
 - Tests: `the_dipoles_prices`, `the_measured_dipole_prices`, `tests/helmholtz/dipole_prices.rs`, `check_dipole_prices`
   (`helmholtz_near`), `check_defaults_dipoles` (the harness).
-- Questions (PR): the adoption as read; CH9.0c3 (a batched host dipole P2M and P2L, off the list); x86's P2M spread
-  (moot).
+- Decisions: signed off on #365 (the user: "1-3 as recommended"): the adoption as read (`Charges` the default); CH9.0c3
+  added off the list; no fuller P2M form.
 - Laplace: unchanged.
 - Follow-ups: CH9.0c3 (roadmap, question 2). CH9.0, CH9.0c and CH9.0c2 are done.
