@@ -1156,6 +1156,39 @@ impl HelmholtzFmmBuilder {
         self
     }
 
+    /// The near rules' cost models this builder applies on `isa`'s class (Helmholtz CH9.0c2b): the
+    /// named [`v_costs`](Self::v_costs) and [`wx_costs`](Self::wx_costs) or the class's for k's kind
+    /// ([`v_costs_for`], [`wx_costs_for`]), scaled for the sources by the dipoles' prices
+    /// ([`dipole_prices`](Self::dipole_prices)). The build agrees what it derives from them over the
+    /// ranks.
+    pub fn priced_near_costs(&self, isa: Isa) -> (VCosts, WxCosts) {
+        let v = self
+            .v_costs
+            .unwrap_or_else(|| v_costs_for(self.k.kind(), isa));
+        let wx = self
+            .wx_costs
+            .unwrap_or_else(|| wx_costs_for(self.k.kind(), isa));
+        match self.resolved_dipole_prices(isa) {
+            Some(prices) => (
+                prices.v_costs(v, self.sources),
+                prices.wx_costs(wx, self.sources),
+            ),
+            None => (v, wx),
+        }
+    }
+
+    /// The cost model's constants this builder applies on `isa`'s class (Helmholtz CH9.0c2b): the
+    /// named [`cost_model`](Self::cost_model) or the class's ([`helmholtz_costs`]), scaled for the
+    /// sources by the dipoles' prices; the weights of the work-weighted cut and of the assigned
+    /// `Global` locals.
+    pub fn priced_cost_model(&self, isa: Isa) -> HelmholtzCosts {
+        let costs = self.cost_model.unwrap_or_else(|| helmholtz_costs(isa));
+        match self.resolved_dipole_prices(isa) {
+            Some(prices) => prices.helmholtz_costs(costs, self.sources, self.gradients),
+            None => costs,
+        }
+    }
+
     /// The [`DipolePrices`] this builder applies on `isa`'s class, `None` where it prices every
     /// source point as a charge (charges alone, or [`DipolePricing::Charges`]).
     pub(super) fn resolved_dipole_prices(&self, isa: Isa) -> Option<DipolePrices> {

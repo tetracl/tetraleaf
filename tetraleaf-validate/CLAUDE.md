@@ -178,7 +178,9 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`, reports `results/helmholtz-<i
   feature), `check_phi_steps`.
 - Dipoles (CH9.0b2; `results/helmholtz-ch9-0b2.md`): `Case::sources`, `Case::moments`, the oracle's
   `direct_sum_dipoles`; `--sources`, `--moments` in `helmholtz_accuracy` and `helmholtz_fmm3d` (the driver's
-  `NDFMMHD1`, `tools/fmm3d/run.sh`'s `H_SOURCES`); `check_dipoles`.
+  `NDFMMHD1`, `tools/fmm3d/run.sh`'s `H_SOURCES`); `check_dipoles`. The dipoles' prices (CH9.0c2b;
+  `results/helmholtz-ch9-0c2b.md`): `Case::dipole_prices` (`Charges` in `Case::new`, the library's in `Case::defaults`),
+  `--dipole-prices`; `check_defaults_dipoles`; `tools/helmholtz/ch9-0c2b-runs.sh`, `ch9-0c2b-tables.py`.
 - The final comparison's harness (CH9.1a1; `results/helmholtz-ch9-1a.md`): the oracle's cache
   (`Oracle::cached`, `Problem::fingerprint`, `oracle_path`; `helmholtz_fmm3d --oracle-cache`), `compare
   --phi-step` and the φ step in its header; `tools/helmholtz/ch9-1-runs.sh`, `ch9-1-matrix.txt`,
