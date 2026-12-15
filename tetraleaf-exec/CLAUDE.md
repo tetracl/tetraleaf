@@ -160,7 +160,7 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
   and freed when the FMM drops (a collective over the node). Never clone a table into a rayon worker
   (its drop could free a window off the MPI thread), and keep the shared parts out of the table store.
 - Source signatures per node (CH8.0c2a, `node_signatures.rs`): under `PerNode` (not
-  `signatures_per_rank`, not `pair_calls`) each diagonal level's signatures are formed once per node
+  `signatures_per_rank`, not `pair_calls`, not a device backend, CH7.4b) each diagonal level's signatures are formed once per node
   into a `tetraleaf_node::NodeBuffer`, its owners assigned at build on the final plan; every level
   call of a level with the form is then a collective over the node (`NodeBuffer::write`, two barriers),
   so it must stay reached on every rank alike (the evaluator calls every level's M2L on every rank;
@@ -313,7 +313,8 @@ module docs `helmholtz::operator` unless named):
   `placement`): `helmholtz::device`; `tests/helmholtz_device.rs` (its own MPI executable). P2P on the device (CH7.2c;
   `HelmholtzFmmBuilder::host_fallback`): `check_device`, `check_device_dipoles` (the leaf kinds named). The leaf
   operators on the device (CH7.3d; the host stores' regions per call): the same with no fallback, `check_each_kind`, `check_raised`.
-  M2M, L2L and Rotation's M2L on the device (CH7.1b): the same, `check_translations_launch`.
+  M2M, L2L and Rotation's M2L on the device (CH7.1b): the same, `check_translations_launch`. The diagonal form's
+  M2L on the device (CH7.4b): the same, `check_diagonal_launch`.
 - f64 range (CH2.3b): `tests/helmholtz/range.rs`, `check_errors`. The diagonal form under strong damping
   (CH5.5; the bound and transfer series in `tetraleaf_ref::helmholtz::diagonal`): `the_rule_at_strong_damping`,
   `check_diagonal_range` (`helmholtz_m2l`).
@@ -466,10 +467,16 @@ and runs unchanged. Requirements 3–9 of docs/phase4/README.md; design docs/des
   the host stores; `host_data` lists each event with its reason, and resident expansions (CH7.8) decide each anew.
   The leaf stores and the target output are on the device. A host-fallback call of L2P, M2P or P2P moves its leaves'
   region of the target output through the mirror.
-- Never return early from a host-placed level call before it reaches the host operator: a diagonal level with
-  source signatures per node is a collective over the node inside `m2l`. A kind on the device replaces its host
-  call (P2P, the leaf operators and the translations on their levels, which hold no collective); an M2L level the
-  device does not take reaches the host operator on every rank (CH7.1b; CH7.4 keeps it).
+- Never return early from a host-placed level call before it reaches the host operator. A kind on the device
+  replaces its host call (P2P, the leaf operators and the translations on their levels, which hold no
+  collective); an M2L level the device does not take reaches the host operator on every rank (CH7.1b). With a
+  device backend the diagonal form's source signatures are per rank (`signatures_per_node` false, CH7.4b), so no
+  diagonal level call is a collective over the node.
+- The diagonal levels' M2L runs on the device by default (CH7.4b; `HelmholtzOperator::diagonal_device_level`):
+  CH7.4a's kernels at attach and per call as the module docs' "The diagonal form on the device" says, the level's
+  other pairs on `helmholtz_rcr` within `rcr_max_degree`, else on the host after the download, each target's
+  order the host's; `HelmholtzDeviceCounters::diagonal_launches`; checks `check_diagonal_launch` and the
+  diagonal cases of `tests/helmholtz_device.rs` (docs/helmholtz/tasks/CH7.4b.md).
 - Device errors agreed after the output's download (`inject_device_error` the hook), as Laplace's.
 
 ## CUDA

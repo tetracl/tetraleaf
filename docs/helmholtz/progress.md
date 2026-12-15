@@ -8835,3 +8835,37 @@ request, using this template:
 - Laplace: unchanged (a build script setting a cfg that one test reads).
 - Follow-ups: none.
 
+## 2026-12-15: CH7.4b The diagonal form on the device
+- **Done:** `HelmholtzDevice` (`tetraleaf-exec/src/helmholtz/device.rs`) runs the M2L of every level whose host M2L is
+  the diagonal form on CH7.4a's kernels by default. Record `docs/helmholtz/tasks/CH7.4b.md`. CH7.4 is done (CH7.4a–b).
+  - **At attach, per level:** the conversions and transfer functions uploaded; from the plan's V view the slots (ascending
+    box index, the host's numbering), the targets with a diagonal pair and their entries in row order, and the other
+    pairs as a grouped view.
+  - **Per call:** S → F in batches, per chunk of targets the pairs and F → R (256 MiB per working buffer), then the other
+    pairs on `helmholtz_rcr`, or on the host after the download where the degree is above the kernels'; each target's
+    order the host's.
+  - **Signatures per rank with a device** (`signatures_per_node` false; the user at CH7.4a: "Per rank on device
+    (Recommended)"): no node collective in any diagonal level call.
+  - `HelmholtzDeviceCounters::diagonal_launches`, `diagonal_host_pairs`; the doc-hidden test aid
+    `HelmholtzFmmBuilder::diagonal_rcr_on_host`; `HelmholtzOperator::diagonal_device_level`.
+- **Tests:** `tests/helmholtz_device.rs`: `check_diagonal_launch` (the form taken, its calls launched, none with M2L on
+  the host) and `check_diagonal_device` on the cube at kD = 20 + 2i (whole level, debug), the cube at kD = 20, ε = 10⁻⁶
+  under Rotation and the rule (mixed, real k), the defaults on the clusters at kD = 100, 200 and 100 + 2i (mixed), and
+  the mixed cases with the other pairs on the host; the kD = 100 defaults with M2L on the host. Unit tests:
+  `keep_groups`, `signatures_per_node_only_on_the_host`.
+- **Findings:** device − host 2.5·10⁻¹³ to 4.9·10⁻⁹; within 0.08–0.14 % of the host's error on the cases at kD ≥ 100.
+  6.5 % on the low-frequency mixed case (degree 15 at k a ≈ 2–4), where the form's error is its rounding and the host's
+  own two φ-step paths differ by 3.8·10⁻⁹ against device − host 4.8·10⁻⁹. Every device error within 1.0032 of the
+  same FMM's without the form. P ranks bit for bit at 2 and 4 ranks on Grace and the H100.
+- **Checks:** the M6: fmt, Clippy (`cpu,metal`, none), the `cuda` check, docs, `helmholtz_device` at 1 rank (CPU
+  runtime). locust: Clippy `cpu,cuda`, `helmholtz_device` with CPU runtime and CUDA at 1, 2 and 4 ranks (the final tree),
+  the workspace's Clippy, docs, `cargo test` and `cargo test --workspace` at opt-level 1, the MPI list at 2 and 4.
+- **Decisions:** #370's question 1, the low-frequency case's reading after the data (the user, 2026-12-15, given in
+  this session: "Accept (Recommended)").
+- **Deviations:** that reading; the cases the test's clusters, not the harness's W1 (no Helmholtz device backend in
+  the harness); the plan's `Tolerance(0.1)` case dropped (the rule already took whole levels there); the test aid for the
+  host path.
+- **Laplace:** not touched (the Helmholtz device operator, builder and operator; the test).
+- **Follow-ups:** CH7.8's Also (the host's unused per-rank signature store with a device). Next in the locust lane:
+  CH7.1c.
+

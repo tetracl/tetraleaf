@@ -143,7 +143,9 @@
 //! formed by one rank that holds it, assigned at build on the final plan, into a buffer every rank
 //! of the node reads, and a level's conversions and the node's signatures count together against the
 //! `diagonal_budget` undivided, the rank's own scratch against its share; every level call of a
-//! level with the form is then collective over the node (two barriers). The waves and RCR budgets
+//! level with the form is then collective over the node (two barriers). With a device backend the
+//! signatures are each rank's instead (Helmholtz CH7.4b: no diagonal level call is a collective then).
+//! The waves and RCR budgets
 //! bound each rank's own buffers and stay divided. The RCR tables (M2M, L2L, the octant y-blocks,
 //! the M2L coaxial tables and the stored M2L y-blocks) are one copy per node too (Helmholtz CH8.0c3),
 //! built by the node's ranks each a share of their parts; the `block_budget` then bounds the node's
@@ -758,6 +760,9 @@ pub struct HelmholtzFmmBuilder {
     backend: Backend,
     /// The kinds a device backend runs on the host fallback (Helmholtz CH7.2c).
     host_fallback: Vec<OperatorKind>,
+    /// With a device backend, a diagonal level's other pairs on the host after its download, for
+    /// the tests (Helmholtz CH7.4b).
+    diagonal_rcr_on_host: bool,
     /// Under `NodeTables::PerNode`, the diagonal form's source signatures per rank, for the
     /// measurement (Helmholtz CH8.0c2a).
     signatures_per_rank: bool,
@@ -850,6 +855,7 @@ impl HelmholtzFmmBuilder {
             pair_calls: false,
             backend: Backend::Host,
             host_fallback: Vec::new(),
+            diagonal_rcr_on_host: false,
             signatures_per_rank: false,
             diagonal_tables_by_leader: false,
         }
@@ -1481,9 +1487,16 @@ impl HelmholtzFmmBuilder {
 
     /// Whether the diagonal form's source signatures are formed once per node: under
     /// [`NodeTables::PerNode`] (the resolved `node_tables`, Helmholtz CH8.0d) with level calls (not
-    /// [`pair_calls`](Self::pair_calls)), unless [`signatures_per_rank`](Self::signatures_per_rank).
+    /// [`pair_calls`](Self::pair_calls)) on the host backend, unless
+    /// [`signatures_per_rank`](Self::signatures_per_rank). With a device backend every rank forms its
+    /// own (Helmholtz CH7.4b; the user at CH7.4a, 2026-12-15: "Per rank on device (Recommended)"):
+    /// the device's diagonal level calls hold no collective over the node, and the host-fallback
+    /// ones form theirs per rank too, the outputs the per-node signatures' bits.
     pub(super) fn signatures_per_node(&self, node_tables: NodeTables) -> bool {
-        node_tables == NodeTables::PerNode && !self.pair_calls && !self.signatures_per_rank
+        node_tables == NodeTables::PerNode
+            && !self.pair_calls
+            && !self.signatures_per_rank
+            && self.backend == Backend::Host
     }
 
     /// The width of the diagonal level call's chunks of targets (`None`, the default: by the
@@ -1643,6 +1656,16 @@ impl HelmholtzFmmBuilder {
     /// every rank. Ignored by [`Backend::Host`].
     pub fn host_fallback(mut self, kinds: impl IntoIterator<Item = OperatorKind>) -> Self {
         self.host_fallback = kinds.into_iter().collect();
+        self
+    }
+
+    /// With a device backend, runs a diagonal level's other pairs (those not diagonal) on the host
+    /// after the level's download, as the device does where their degree is above the RCR kernels'
+    /// (Helmholtz CH7.4b; default false): a test aid, so that the path runs on every backend. It
+    /// changes the output to rounding only. Set it alike on every rank. Ignored by [`Backend::Host`].
+    #[doc(hidden)]
+    pub fn diagonal_rcr_on_host(mut self, on: bool) -> Self {
+        self.diagonal_rcr_on_host = on;
         self
     }
 
@@ -1865,9 +1888,12 @@ impl HelmholtzFmmBuilder {
         let calls = match agreed.device.take() {
             // The device operator (Helmholtz CH7.2a); its stores come after the evaluator.
             #[cfg(feature = "gpu")]
-            Some(device) => {
-                Calls::Device(super::device::driver(operator, device, &self.host_fallback))
-            }
+            Some(device) => Calls::Device(super::device::driver(
+                operator,
+                device,
+                &self.host_fallback,
+                self.diagonal_rcr_on_host,
+            )),
             #[cfg(not(feature = "gpu"))]
             Some(never) => match never {},
             None if self.pair_calls => Calls::Pairs(PerPair(operator)),
@@ -3255,5 +3281,42 @@ where
     /// This rank's sources and targets, as passed to the build.
     pub fn npoints(&self) -> (usize, usize) {
         (self.points.sources.nsent(), self.points.targets.nsent())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The diagonal form's source signatures once per node only on the host backend under
+    /// `NodeTables::PerNode` with level calls (Helmholtz CH7.4b): a device backend forms them per
+    /// rank, as `signatures_per_rank` and `pair_calls` do.
+    #[test]
+    fn signatures_per_node_only_on_the_host() {
+        let k = Wavenumber::new(10.0, 0.0).unwrap();
+        let builder = HelmholtzFmmBuilder::new(k, Degrees::Tolerance(1e-6));
+        assert!(builder.signatures_per_node(NodeTables::PerNode));
+        assert!(!builder.signatures_per_node(NodeTables::PerRank));
+        for backend in [Backend::Cpu, Backend::Cuda, Backend::Metal] {
+            assert!(
+                !builder
+                    .clone()
+                    .backend(backend)
+                    .signatures_per_node(NodeTables::PerNode),
+                "{backend}"
+            );
+        }
+        assert!(
+            !builder
+                .clone()
+                .signatures_per_rank(true)
+                .signatures_per_node(NodeTables::PerNode)
+        );
+        assert!(
+            !builder
+                .clone()
+                .pair_calls(true)
+                .signatures_per_node(NodeTables::PerNode)
+        );
     }
 }
