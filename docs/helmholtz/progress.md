@@ -9101,3 +9101,31 @@ request, using this template:
 - **Laplace:** not touched (the Helmholtz device operator, a crate-private predicate of the Helmholtz operator, the test).
 - **Follow-ups:** none. Next in the locust lane: CH7.5e, then CH7.6.
 
+## 2026-12-15: CHA.5b The measurement settings decided
+- **Done:**
+  - Split CHA.5 into CHA.5b–f (the user: "Split b–f, b first (Recommended)"); CHA.5c's tuning struct as "Closure over
+    setters (Recommended)", CHA.5f "Include, last, with D9 (Recommended)", both on their roadmap lines.
+  - Removed the plane-wave reach (builder, operator, harness `--reach`; `Row::plane_wave_reach` kept as a column, always
+    `RHO_MAX`), `VAfterPlan::{TakenLevels, AllLevels}`, `VLevelM2l` and `--v-after-plan taken|all`; CH6.2g's guard keeps
+    its checks on `Quadrature::with_reach`.
+  - Kept and documented: `PlaneWaveRaise::Level` (CH6.1h's oracle), `VRaisedPrice::PerPair` with
+    `VAfterPlan::RaisedLevels` (CH4.3b2d's trusted measure), `DampingFactor::RADII`, `ComplexDegrees::{Larger,
+    Tightened}`, `YukawaVPrice::Chosen`, `TransferBuild::Direct`. `VNear`'s and `WxNear`'s `Default` is `CostModel`.
+  - Record `docs/helmholtz/tasks/CHA.5b.md`; three scripts marked records (`ch6-2e`, `ch4-3b2b`, `cha-7a2`'s `after`).
+- **Tests:** `the_near_rules_default_to_the_builders` (failed first on `main`). The second plan's checks moved to
+  `RaisedLevels`: `check_v_raised`'s trusted run gains the invariants of `check_v_after_plan`'s removed cases (V pairs
+  at most, conversions at least, errors, crossovers); the CH8.6b search finds the sphere at 10⁻⁷ with 8 points per leaf
+  (2 boxes left at 4 ranks); `check_yukawa_v_chosen` asserts a `RaisedLevels` second plan on some scenario and `Chosen`'s
+  bits where none.
+- **Checks (the M6, on `faeb3c73`):**
+  - fmt; Clippy (default, examples, workspace all targets, exec and validate with `cpu`, validate with `rustfft`);
+    docs `-D warnings`;
+  - `cargo test` (CI's form), doc tests and `cargo test --workspace` at opt-level 1;
+  - the MPI list at 2 and 4 ranks (36 passed); `helmholtz_near` and `helmholtz_yukawa` also at 1 rank (10.6 s and
+    59.8 s at opt-level 1, below CHA.8a's 13 s and 64 s); at opt-level 0, one rank, load 2.5–4.5: 173 s and 970 s
+    (above the crate's minute, as before; `main` not timed there, so no growth stated).
+- **Decisions** (the user, 2026-12-15, given in this session before the plan): "Remove (Recommended)" (the reach),
+  "Remove the two (Recommended)" (`VAfterPlan`), "Keep, marked (Recommended)" (`ComplexDegrees`).
+- **Deviations:** `RADII` documented on the builder's `diagonal_damping`, not in `operator_diagonal.rs`.
+- **Laplace:** not touched (one doc line in tetraleaf-tables' Helmholtz `TransferBuild`); no D9.
+- **Follow-ups:** CHA.5c (the roadmap), then CHA.5d, CHA.5e, CHA.5f.

@@ -71,7 +71,7 @@ use super::super::{
 };
 use super::{
     HelmholtzFmmBuilder, HelmholtzFmmError, LeafVShape, MAX_TERM_DEGREE, OpenedDevice, VAfterPlan,
-    VCosts, VLevelM2l, VNear, VRaisedPrice, WxNear, YukawaVPrice, open_device, raised_crossover,
+    VCosts, VNear, VRaisedPrice, WxNear, YukawaVPrice, open_device, raised_crossover,
     v_after_plan_crossover, v_crossover, wx_crossovers, yukawa_raised_crossover,
 };
 use crate::cost::helmholtz::{LevelCosts, block_level_counts, block_weights, global_weight};
@@ -433,13 +433,13 @@ impl Levels {
     /// The waves per direction of the levels `mask` names with waves (Yukawa's per-box price of
     /// the waves, Helmholtz CH2.1d3c2), as the operator counts them: each level's quadrature
     /// once, on the pool (0 elsewhere).
-    fn wave_counts(&self, mask: &[bool], reach: f64, pool: Option<&ThreadPool>) -> Vec<usize> {
+    fn wave_counts(&self, mask: &[bool], pool: Option<&ThreadPool>) -> Vec<usize> {
         let count = |l: usize| {
             self.wave_precisions
                 .as_ref()
                 .and_then(|levels| levels[l])
                 .filter(|_| mask[l])
-                .map_or(0, |q| level_wave_count(self.k_root, l, q, reach))
+                .map_or(0, |q| level_wave_count(self.k_root, l, q))
         };
         match pool {
             Some(pool) => pool.install(|| (0..mask.len()).into_par_iter().map(count).collect()),
@@ -933,11 +933,7 @@ impl HelmholtzFmmBuilder {
         let crossovers = match &raised_v_shapes {
             Some(shapes) => {
                 let waves = if levels.yukawa {
-                    levels.wave_counts(
-                        &raised_levels,
-                        self.plane_wave_reach,
-                        agreed.pool.as_deref(),
-                    )
+                    levels.wave_counts(&raised_levels, agreed.pool.as_deref())
                 } else {
                     vec![0; raised_levels.len()]
                 };
@@ -1194,7 +1190,6 @@ impl HelmholtzFmmBuilder {
         .with_auto_plane_wave(self.auto_plane_wave)
         .with_plane_wave_precision(self.plane_wave_precision.clone())
         .with_level_tolerances(levels.tolerances.clone())
-        .with_plane_wave_reach(self.plane_wave_reach)
         .with_plane_wave_split(self.plane_wave_split)
         .with_plane_wave_raise(self.plane_wave_raise)
         .with_m2l_min_columns(Some(shapes.min_columns))
@@ -1462,8 +1457,9 @@ impl HelmholtzFmmBuilder {
         Ok((operator, degrees))
     }
 
-    /// The V rule after the plan (Helmholtz CH4.3b2b): each level `v_after_plan` names gets the
-    /// crossover of the M2L the operator runs there where that is higher, from the agreed costs
+    /// The V rule after the plan (Helmholtz CH4.3b2b, CH4.3b2d): each raised level that keeps its
+    /// waves (`VAfterPlan::RaisedLevels`, the one setting on since CHA.5b) gets the waves' level
+    /// cost over its pairs as its crossover where that is higher, from the agreed costs
     /// and V lists alone, so every rank raises the same levels and builds the second plan or
     /// none (constraints 2 and 9). A level whose first plan holds no V pair between two leaves
     /// (over every rank) has nothing more to convert and keeps its crossover, so that no second
@@ -1521,30 +1517,16 @@ impl HelmholtzFmmBuilder {
                     if v_leaf_pairs.get(l).is_none_or(|&n| n == 0) {
                         return crossovers[l];
                     }
-                    let run = if operator.taken_from_waves(l)
-                        && self.v_after_plan != VAfterPlan::RaisedLevels
-                    {
-                        Some(if operator.diagonal_classes(l).is_some() {
-                            VLevelM2l::Form
-                        } else {
-                            VLevelM2l::Rcr
-                        })
-                    } else if levels.waves[l]
+                    // The raised levels that keep their waves (`VAfterPlan::RaisedLevels`, the
+                    // one setting on).
+                    let keeps = levels.waves[l]
                         && operator.m2l_on(l) == HelmholtzM2l::PlaneWave
-                        && (self.v_after_plan == VAfterPlan::AllLevels
-                            || (self.v_after_plan == VAfterPlan::RaisedLevels
-                                && near.raised_waves[l]))
-                    {
-                        Some(VLevelM2l::Waves)
-                    } else {
-                        None
-                    };
+                        && near.raised_waves[l];
                     let shape = shapes.and_then(|s| s.get(l)).copied();
-                    match (run, shape) {
-                        (Some(run), Some(shape)) => crossovers[l].max(v_after_plan_crossover(
+                    match (keeps, shape) {
+                        (true, Some(shape)) => crossovers[l].max(v_after_plan_crossover(
                             &near.v_cost_model,
                             &levels.costs,
-                            run,
                             operator.degree(l),
                             &shape,
                             self.gradients,

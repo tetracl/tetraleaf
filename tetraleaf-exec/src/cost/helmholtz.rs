@@ -22,8 +22,7 @@ use super::{LevelCounts, visit_rows};
 use crate::fmm::OperatorKind;
 use crate::helmholtz::machine::MachineClass;
 use crate::helmholtz::{
-    DiagonalCosts, DiagonalShape, HelmholtzM2l, LeafVShape, VLevelM2l, WavenumberKind,
-    YukawaM2lCosts,
+    DiagonalCosts, DiagonalShape, HelmholtzM2l, LeafVShape, WavenumberKind, YukawaM2lCosts,
 };
 use crate::operator::{Isa, SourceType};
 
@@ -221,33 +220,27 @@ pub fn v_crossover(costs: &VCosts, m2l: HelmholtzM2l, p: usize, gradients: bool)
     m2l / p2p
 }
 
-/// The crossover of n_s n_t after the plan on a level that runs `m2l` at degree `p` with V
-/// lists `shape` (Helmholtz CH4.3b2b, [`VAfterPlan`]): the M2L's thread time per pair over the
-/// P2P's per interaction, with or without gradients. The diagonal form's pair and the waves'
-/// cost per box with a V row from the time rule's `diagonal` costs (the waves' over the
-/// level's pairs, their mean per pair; 0 on a level without pairs), RCR's pair from `v`'s
-/// (as [`v_crossover`]). A function of its arguments alone (constraint 9).
+/// The crossover of n_s n_t after the plan on a level that keeps its waves at degree `p` with V
+/// lists `shape` (Helmholtz CH4.3b2b, CH4.3b2d; [`VAfterPlan::RaisedLevels`]): the waves' cost
+/// per box with a V row from the time rule's `diagonal` costs over the level's pairs, their mean
+/// per pair (0 on a level without pairs), over the P2P's per interaction from `v`, with or
+/// without gradients. A function of its arguments alone (constraint 9). The diagonal form's and
+/// RCR's prices of CH4.3b2b's `VAfterPlan` levels taken from the waves went with them at
+/// Helmholtz CHA.5b.
 ///
-/// [`VAfterPlan`]: crate::helmholtz::VAfterPlan
+/// [`VAfterPlan::RaisedLevels`]: crate::helmholtz::VAfterPlan::RaisedLevels
 pub fn v_after_plan_crossover(
     v: &VCosts,
     diagonal: &DiagonalCosts,
-    m2l: VLevelM2l,
     p: usize,
     shape: &DiagonalShape,
     gradients: bool,
 ) -> f64 {
-    let pair = match m2l {
-        VLevelM2l::Waves => {
-            let pairs: u64 = shape.class_pairs.iter().sum();
-            if pairs == 0 {
-                return 0.0;
-            }
-            DiagonalCosts::unit(diagonal.plane_wave, p) * shape.targets as f64 / pairs as f64
-        }
-        VLevelM2l::Form => DiagonalCosts::unit(diagonal.pair, p),
-        VLevelM2l::Rcr => return v_crossover(v, HelmholtzM2l::Rotation, p, gradients),
-    };
+    let pairs: u64 = shape.class_pairs.iter().sum();
+    if pairs == 0 {
+        return 0.0;
+    }
+    let pair = DiagonalCosts::unit(diagonal.plane_wave, p) * shape.targets as f64 / pairs as f64;
     let p2p = if gradients {
         v.p2p
     } else {
