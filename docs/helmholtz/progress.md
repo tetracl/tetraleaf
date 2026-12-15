@@ -8766,10 +8766,13 @@ request, using this template:
   - **locust:** the strict Clippy, docs, `cargo test` and `cargo test --workspace` at opt-level 1; the kernels' suite
     with `cpu,cuda --include-ignored` (248 tests); the new tests again on the final tree.
   - **Not run:** Metal (the module is f64 only), the MPI script and D9 (no exec, plan, octree or Laplace path changed).
-- **Decisions:** question 1 for sign-off, the chain's reading after the data (Deviations: 256 u and 1.01× were below
-  the form's own rounding).
+- **Decisions** (the user, 2026-12-15, given in this session):
+  - "Accept (Recommended)": #367's question 1, the chain's reading after the data (Deviations: 256 u and 1.01× were
+    below the form's own rounding).
+  - "Per rank on device (Recommended)": CH7.4b's source signatures, per rank on the device under every `NodeTables`
+    (its roadmap line).
 - **Deviations:** the chain's reading; the formula's degree; no β; `Cube { side }`. The self-review found two
   release-build out-of-bounds paths (a box below `first_box`, a pairs view used with other transfers), fixed and tested.
 - **Laplace:** not touched (a new module in `tetraleaf-kernels`, read-only accessors in the Helmholtz part of
   `tetraleaf-tables`; the tables' bits unchanged).
-- **Follow-ups:** CH7.4b (the wiring, the source signatures per node decided at its plan), then CH7.1c.
+- **Follow-ups:** CH7.4b (the wiring; the source signatures per rank on the device, decided), then CH7.1c.

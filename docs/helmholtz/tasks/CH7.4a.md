@@ -234,3 +234,4 @@ None.
 
 1. The chain's reading (Deviations): per offset the device local within 0.1 E of the host chain's, within 2E of RCR and
    within 1.1 times the host's error, and the same for a whole row against Σ E ‖RCR‖. Recommended: accept.
+   Signed off 2026-12-15 (the user: "Accept (Recommended)").
