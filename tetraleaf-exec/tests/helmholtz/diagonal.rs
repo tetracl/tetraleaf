@@ -1160,3 +1160,14 @@ fn the_pair_body_against_rotation_within_the_bound() {
         );
     }
 }
+
+/// `DiagonalTolerance`'s `#[default]` is the builder's `Level` (Helmholtz CHA.5a; review 2026-12-08,
+/// P19), while the operator keeps its own explicit default, `Fmm`, before any setter (the user,
+/// 2026-12-15: "Keep, fix #[default]").
+#[test]
+fn the_tolerance_default_is_the_builders() {
+    assert_eq!(DiagonalTolerance::default(), DiagonalTolerance::Level);
+    let k = Wavenumber::new(40.0, 4.0).unwrap();
+    let op = operator::<f64>(k, ChargeKind::Complex, 1, HelmholtzDiagonal::Rule);
+    assert_eq!(op.diagonal_tolerance(), DiagonalTolerance::Fmm);
+}
