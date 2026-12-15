@@ -1657,10 +1657,9 @@ item is removed only where the task names it.
   record `docs/helmholtz/tasks/CHA.7e2.md`. Weights by the model of `planned_level_work`; bit for bit at 1–6 ranks and 80 against
   40, 20, 10 (W1 kD = 500); busiest rank's compute −2.4 % AVX-512, −3.4 % AVX2 (2 × 40), −1.8 % NEON (72 × 1); default off
   by the plan's reading. *Sign-off:* signed off 2026-12-12: "Q1 and Q2 as recommended" (PR #332: off; decided again in CH8.2).
-- [ ] **CHA.7f The level tolerance once.** Split from CHA.7 on 2026-12-10. Review 2026-12-08, L12: ε_l computed once
-  (`Degrees::resolve_with` returns it with the degrees) and handed to the operator in one setter, in place of
-  `degree_for`'s and `operator::term_tolerance`'s two derivations, every output bit for bit. *Needs:* none. Not a *Need*
-  of CH8.1.
+- [x] **CHA.7f The level tolerance once.** Review 2026-12-08, L12. Record `docs/helmholtz/tasks/CHA.7f.md`. ε_l derived once,
+  `DegreeRule::level_tolerance` (`Degrees::resolve_levels`, `LevelTolerances`), handed to the operator by its one setter
+  `with_level_tolerances` (the two term setters removed); every output bit for bit `main`'s (checksums, 8,760 cells, M6).
 - [ ] **CHA.8 The large files of tetraleaf-exec split.** Review C2, K4, T2, U2. `device.rs`
   into modules and `DeviceOperator::new` into staged constructors; `fmm.rs`'s option enums
   and report types into submodules; `tests/mpi_exec.rs` into `tests/mpi_exec/main.rs` with

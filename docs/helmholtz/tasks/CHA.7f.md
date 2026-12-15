@@ -110,6 +110,36 @@ moved on the M6 or the difference sits on a level whose choice is x86's alone (t
 - Risk: an ulp of ε_l at a tie of a discrete choice on a non-dyadic domain; the old-against-new test and the
   checksums show it or its absence.
 
+## Results (2026-12-15)
+- **The derivation:** `DegreeRule::level_tolerance` is the one formula; `degree_for` reads it on its `Scaled` and
+  Yukawa branches, `level_tolerances` on every level, `Degrees::resolve_levels` returns it with the degrees
+  (`ResolvedDegrees`). The builder takes both in step `levels`, its waves read the vector (`WaveSettings::tolerances`),
+  and the operator step calls `with_level_tolerances` once. The operator's `term_tolerance` and `wave_tolerance` read
+  the vector (no k̂₀, no √3); `with_plane_wave_term`, `with_plane_wave_complex_term` and their getters are gone.
+  `with_plane_wave_tolerance` stays as the uniform form.
+- **Old against new** (`the_level_tolerance_against_the_removed_derivation`, 5,040 tolerances: 5 sides × 7 k × 6
+  rules × 3 ε × 8 levels): bit for bit on the dyadic sides. 134 differ on the others, by at most 3 ulps; the test
+  bounds it at 8. The review's "bit for bit by construction" holds for ε_l on dyadic domains only. Elsewhere the
+  outputs are bit for bit because no discrete choice sat at a tie, as the checksums show.
+- **Checksums against `main`** (`main` at f9202510 built in its own worktree; `tools/helmholtz/cha-7a2-runs.sh` stages
+  `real`, `yukawa`, `complex`, `trees` at 1 and 2 ranks × 1 thread on the M6, not timed; `cha-7a2-compare.py`):
+  every compared cell is equal. 12 files, 8,760 cells, 55 checksums; Yukawa's Chosen second plan fired (108 M2L cells
+  `/vchosen2`). The harness passes no domain, so each run's domain is the points' bounding box, a side that is not a
+  power of two: the case where ε_l may move by an ulp. Raw outputs: `~/projects/fmm-archive/m6/cha-7f/`.
+- **The FMM hands the vector:** `check_complex_pruning_default` (the defaults on complex k) and
+  `check_yukawa_term_waves` hold the operator's `level_tolerances()` equal to `resolve_levels`' bit for bit.
+- **The operator tests** that set a term (`plane_wave.rs`' three, `diagonal.rs`' three) take their vector from
+  `DegreeRule::level_tolerances` on their unit cube. Their by-hand ε_l are unchanged and pass.
+
+## Deviations
+- `Degrees::resolve_levels` is a new method. `resolve_with` keeps its return type and returns its degrees, so its
+  ten callers stay. The roadmap's wording had `resolve_with` return ε_l itself.
+- The public result type is `ResolvedDegrees`, not the plan's `LevelDegrees`: the self-review found a private
+  `operator::LevelDegrees`.
+- `with_plane_wave_tolerance(Some(ε))` now panics unless 0 < ε < 1 (through `LevelTolerances::uniform`; documented).
+  No caller passes any other ε, and the builder refuses one in `Degrees::resolve`.
+- No Kathleen checksums: ε_l reads no machine class, and the M6's checksums moved no cell (plan, "Machine runs").
+
 ## Pending runs
 None.
 
