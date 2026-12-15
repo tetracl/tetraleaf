@@ -600,6 +600,44 @@ impl<T: RealScalar> PlaneWaveLevel<T> {
         4 * self.orders
     }
 
+    /// cos mαⱼ per node, order and value, row m of node k at [`NodeBlock::trig`] + m Nₖ: the
+    /// table [`waves_from_modes`](Self::waves_from_modes) and
+    /// [`sums_from_waves`](Self::sums_from_waves) read (Helmholtz CH7.5d1, for a device).
+    pub fn cos_table(&self) -> &[T] {
+        &self.cos
+    }
+
+    /// sin mαⱼ, as [`cos_table`](Self::cos_table).
+    pub fn sin_table(&self) -> &[T] {
+        &self.sin
+    }
+
+    /// The outgoing factors 2π e^β (wₖ/Nₖ) Pₖ(n, m), real and imaginary parts, per node k
+    /// from [`NodeBlock::factor`], for m = 0..`orders` the degrees n = m..=p: the factors
+    /// [`outgoing_modes`](Self::outgoing_modes) reads (Helmholtz CH7.5d1, for a device).
+    pub fn outgoing_factors(&self) -> (&[T], &[T]) {
+        (&self.out_re, &self.out_im)
+    }
+
+    /// The incoming factors 4π e^β (−1)ⁿ Pₖ(n, m) (on Yukawa with iⁿ folded in), as
+    /// [`outgoing_factors`](Self::outgoing_factors): the factors
+    /// [`add_local_from_sums`](Self::add_local_from_sums) reads.
+    pub fn incoming_factors(&self) -> (&[T], &[T]) {
+        (&self.in_re, &self.in_im)
+    }
+
+    /// Oⁿ(Q) of `frame` (1 or 2), per degree row-major at Σ_{i<n} (2i + 1)²: the blocks
+    /// [`rotate_multipole`](Self::rotate_multipole) and
+    /// [`add_local_from_frame`](Self::add_local_from_frame) read (Helmholtz CH7.5d1).
+    ///
+    /// # Panics
+    ///
+    /// If `frame` is not 1 or 2.
+    pub fn frame_blocks(&self, frame: usize) -> &[T] {
+        assert!(matches!(frame, 1 | 2), "frame {frame}");
+        &self.frames[frame - 1]
+    }
+
     /// The bytes of the tables: the nodes and the α angles in f64, the cos, sin, factor
     /// and frame tables in T.
     pub fn bytes(&self) -> usize {

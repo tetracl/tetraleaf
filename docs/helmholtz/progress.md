@@ -9012,3 +9012,37 @@ request, using this template:
 - **Deviations:** none beyond the P12 departure; no checksum run, since the pinning test fixes every value.
 - **Laplace:** not touched; no D9.
 - **Follow-ups:** none (the rest of CHA.5 stays on its line).
+
+## 2026-12-15: CH7.5d1 The device kernels of the Helmholtz exponential M2L
+- **Done:** CH7.5d split into d1 (the kernels) and d2 (the device operator), as CH7.4a–b. `tetraleaf-kernels`' new module
+  `helmholtz_plane_wave`: the outgoing waves (`rotate_multipole`, `outgoing_modes`, `waves_from_modes`), merge, gather and
+  the local step (`sums_from_waves`, `add_local_from_sums`, `add_local_from_frame`) of
+  `tetraleaf_tables::helmholtz::plane_wave` on one level's tables (`HelmholtzPlaneWaveArrays` → `HelmholtzPlaneWaveTables`),
+  over CH7.5a's `PlaneWaveLists` (the type reused; merge and gather restated in the module, Laplace's `plane_wave.rs`
+  untouched); `HelmholtzPlaneWavePlan`, `HelmholtzPlaneWaveScratch` (`covering`, `bytes_of`), `HelmholtzPlaneWaveLayout`
+  (`Cube` only, one unit on the CPU runtime), `helmholtz_plane_wave_max_degree`; f64 only. The degree a run-time scalar
+  within comptime capacities 7–47 (shared memory 2 (P + 1)² + 8 (P + 1) values). `tetraleaf-tables`: read-only accessors
+  (`PlaneWaveLevel::{cos_table, sin_table, outgoing_factors, incoming_factors, frame_blocks}`,
+  `MergeLevel::{source_shift_index, source_shift_at}`). Record `docs/helmholtz/tasks/CH7.5d1.md`.
+- **Tests:** `tetraleaf-kernels/tests/kernels/translate/helmholtz_plane_wave.rs` (level calls on full and adaptive
+  regions at p = 3, 8 for real k with one and two planes, complex k and Yukawa; p = 15 complex, p = 28 real at iprec 3;
+  vectors; refusals) and three unit tests; `tetraleaf-tables/tests/helmholtz/plane_wave_device.rs` (the accessors restate
+  the steps bit for bit).
+- **Findings:** contract 1 (each step on the device's own inputs) at most 0.29 L u A against the bound 4; bit for bit the
+  `mul_add` replica on the H100, the RTX A4000 and x86's CPU runtime, within CH7.5f's AArch64 split on the M6 and Grace
+  (≤ 42.1 u_T at p = 28, `SPLIT_ULPS` 64); level calls within 1.5e-14 of the host's merge and shift (contract 2, 10⁻¹²);
+  against RCR device/host ≤ 1.000000 on the coefficients and ≤ 1.000016 on the potentials at points (the host's own
+  error 8e-9 to 1e-7 at iprec 2, 2e-10 at iprec 3). Layouts (1, 4; 32, 128, 256 units), two launches, a split local step
+  and vector v of three bit for bit. 44 variants compile in 2.04 s on locust (slowest 0.14 s); the new tests 2.6–6 s.
+- **Checks:** the M6: fmt, Clippy (default, examples, workspace all targets; kernels with `cpu,metal`), the `cuda` check,
+  docs, `tetraleaf-tables`' tests, the kernels' tests with and without `cpu`. locust: Clippy `cpu,cuda`, the whole
+  `tetraleaf-kernels` suite with `--include-ignored` (CUDA and Grace, 256 passed), the new tests again on the final tree,
+  `cargo test` and `cargo test --workspace` at opt-level 1 (see the PR). dps31: the new tests on x86 and the RTX A4000.
+  Metal not run: the module is f64 only, which Metal lacks (no Laplace kernel changed).
+- **Decisions:** none. Contract 3's coefficient measure kept as stated; the potentials at points added beside it after
+  the data, the stated measure still deciding (the record).
+- **Deviations:** the split; the plan's case k̂ values, accessor names and shared-memory figure (the record); merge and
+  gather restated rather than shared, so that Laplace's kernel file stays untouched.
+- **Laplace:** not touched (a new kernel module; read-only accessors of the Helmholtz tables). No D9.
+- **Follow-ups:** CH7.5d2 (the roadmap). Next in the locust lane: CH7.5d2, then CH7.5e, CH7.6.
+

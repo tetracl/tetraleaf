@@ -20,7 +20,7 @@ runs in `tetraleaf-exec` and CH7.5c measures); Helmholtz CH7.2b1 and CH7.2b2 (th
 Yukawa P2P, `helmholtz_p2p`, for charges and dipoles); Helmholtz CH7.3a, CH7.3b and CH7.3c (the Helmholtz and Yukawa
 P2M, L2P, P2L and M2P, `helmholtz_leaf`, with dipoles in P2M and P2L); Helmholtz CH7.1a (the Helmholtz family's RCR
 M2M, L2L and Rotation M2L, `helmholtz_rcr`); Helmholtz CH7.4a (the diagonal form's S → F, pairs and F → R,
-`helmholtz_diagonal`).
+`helmholtz_diagonal`); Helmholtz CH7.5d1 (the Helmholtz exponential M2L's merge and shift, `helmholtz_plane_wave`).
 
 ## Rules
 - Read docs/CONVENTIONS.md before changing any formula; never change a convention here.
@@ -151,6 +151,20 @@ M2M, L2L and Rotation M2L, `helmholtz_rcr`); Helmholtz CH7.4a (the diagonal form
   below `first_box` skipped, refusals (5 s on the M6's CPU runtime, 71 s on locust with CUDA); the GEMM's unit test
   against a host loop (3 s). Every GEMM launch checks its descriptors against the operands' lengths, and a pairs view
   panics with transfers that lack one of its classes. Do not change the order of a step without a sign-off.
+- The Helmholtz exponential M2L (Helmholtz CH7.5d1, `helmholtz_plane_wave`; docs/helmholtz/tasks/CH7.5d1.md): the
+  outgoing waves, merge, gather and local steps of `tetraleaf_tables::helmholtz::plane_wave` on one level's tables
+  (`HelmholtzPlaneWaveArrays`: the accessors of `PlaneWaveLevel` and `MergeLevel`; no tables dependency), over CH7.5a's
+  `PlaneWaveLists` (the type reused; merge and gather restated in the module, CH7.5a's Laplace kernels untouched); real
+  and complex k, Yukawa's real path, one or two multipole planes, vectors as the caller's columns. Blocks of 2W (every
+  wave complex, none halved); the outgoing step stages the rotated multipole and one node's modes, the local step the
+  frame's local and one node's sums (the up block's nodes before the down block's), in shared memory sized by the
+  comptime capacity (`CAPACITIES` 7 to 47; the degree a run-time scalar; `helmholtz_plane_wave_max_degree`, 35 on a
+  32 kB cube, 47 on the H100). `Cube` only (one unit on the CPU runtime), f64 only. Every term an explicit `fma` in
+  the host's order: bit for bit a host `mul_add` replica of each step (`fma_may_split`), every value within 4 L u A of
+  the host's steps; a level call within 10⁻¹² of the host's merge and shift and within 1.01× its error against RCR (the
+  coefficients and the potentials at points). Tests `tests/kernels/translate/helmholtz_plane_wave.rs` (full and
+  adaptive regions, p = 3, 8, 15 and the raised 28; layouts, vectors, a split local step bit for bit; refusals; 2.6 s
+  on the M6's CPU runtime). Do not change a step's order without a sign-off.
 - Several charge vectors (Phase 6 T5; `SourceInputs::vectors`, `TargetInputs::vectors`,
   `P2pInputs::vectors`, `movement::gather_output`'s `(gradients, vectors)`; CONVENTIONS
   §3.13, "Several charge vectors"): one launch per level call as before, the grid of one
