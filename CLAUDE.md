@@ -347,11 +347,15 @@ checks above run as Slurm jobs, never on the login node (tools/kathleen/README.m
 
 ```sh
 tools/kathleen/submit.sh build.sbatch                       # build, tetraleaf-math tests
-tools/kathleen/submit.sh check.sbatch                       # root, strict, simd, kernels
+tools/kathleen/submit.sh check.sbatch                       # root, strict, simd, kernels (tests at opt-level 1)
 tools/kathleen/submit.sh mpi.sbatch 1 2 4 8                 # MPI test list on one node
 tools/kathleen/submit.sh --qos=test --nodes=2 --time=00:30:00 -- mpi.sbatch 80   # 2 nodes x 40 ranks
 tools/kathleen/submit.sh correctness.sbatch                 # 2 nodes: Phase 5S T2's job
 ```
+
+`check.sbatch` builds its two test steps (`root`'s `cargo test`, `strict`'s `cargo test --workspace`) and `mpi.sbatch`
+the MPI list in CI's dev profile (opt-level 1, line tables only) into `target/opt1` (Helmholtz CHA.20, CHA.18): at
+opt-level 0 `check.sbatch root strict` ran out of its four hours.
 
 `correctness.sbatch` (Phase 5S T2) is the correctness job of every structural task: at 2
 nodes in `test`, the MPI test list at 2, 4, 8 and 80 ranks, rank-count invariance at 80

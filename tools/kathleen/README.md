@@ -25,7 +25,7 @@ lifted from Phase 5N's 2 nodes. 4-node jobs run in `small` ("Jobs and QoS").
 | `submit.sh` | M3 Max | submits a job script from that copy, waits for it (polling `sacct`), prints its times, wait, state and the output's tail |
 | `jobs/lib.sh` | jobs | shared by the job scripts: `env.sh`, the per-job `TMPDIR` on every node, the batch shell bound to the physical cores, `step` (timed, recorded, carries on), the summary table at exit |
 | `jobs/build.sbatch` | 1 node, `singlenode` | fetch, release build, `cargo test -p tetraleaf-math`, every test executable, the release examples, sizes |
-| `jobs/check.sbatch` | 1 node, `singlenode` | the CPU-side checks of root CLAUDE.md in groups: `root`, `strict`, `simd`, `kernels` |
+| `jobs/check.sbatch` | 1 node, `singlenode` | the CPU-side checks of root CLAUDE.md in groups: `root`, `strict`, `simd`, `kernels`; the test steps of `root` and `strict` in CI's dev profile (opt-level 1) in `target/opt1` |
 | `jobs/mpi.sbatch` | 1 node `singlenode`, 2 nodes `test`, or 4 nodes `small` | `.github/scripts/run-mpi-tests.sh` build (CI's dev profile, opt-level 1), then run at the given rank counts with `mpirun --bind-to core` |
 | `jobs/launcher.sbatch` | 2 nodes, `test` (2 × 40 ranks fixed: a record of decision 4, not run at 4 nodes) | decision 4: `mpirun` against `srun --mpi=pmix` at 2 × 40 ranks, the bindings, the transport between and within nodes |
 | `jobs/scaling.sbatch` | 2 nodes `test`, or 4 nodes `small` | one `scaling` launch, 2 ranks × 20 threads on each node of the job, the N = 10⁶ cube, f64, p = 3, `--reference --errors 8` |
