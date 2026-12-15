@@ -1626,20 +1626,21 @@ impl HelmholtzFmmBuilder {
     /// ([`HelmholtzFmmError::DevicePrecision`]), a backend not compiled in or without a device
     /// (`SettingsError::BackendNotCompiled`, `SettingsError::NoDevice`) and
     /// [`pair_calls`](Self::pair_calls) with a device ([`HelmholtzFmmError::DevicePairCalls`]),
-    /// agreed on every rank in step 1. P2P (Helmholtz CH7.2c) and the leaf operators P2M, L2P,
-    /// M2P and P2L (CH7.3d) run on the device, every other kind on the host; with every kind on
-    /// the host ([`host_fallback`](Self::host_fallback)) the output is the host path's bit for
-    /// bit.
+    /// agreed on every rank in step 1. P2P (Helmholtz CH7.2c), the leaf operators P2M, L2P,
+    /// M2P and P2L (CH7.3d) and the translations M2M, L2L and M2L (CH7.1b; M2L on the levels
+    /// whose M2L is Rotation's, the others' on the host per level) run on the device; with every
+    /// kind on the host ([`host_fallback`](Self::host_fallback)) the output is the host path's
+    /// bit for bit.
     pub fn backend(mut self, backend: Backend) -> Self {
         self.backend = backend;
         self
     }
 
     /// Runs these operator kinds on the host fallback even with a device backend (Helmholtz
-    /// CH7.2c; Laplace's `FmmBuilder::host_fallback`): a test aid. P2P, P2M, L2P, M2P and P2L
-    /// have device kernels (CH7.2c, CH7.3d); with all five named every kind runs on the host,
-    /// and the output is the host path's bit for bit. Set it alike on every rank. Ignored by
-    /// [`Backend::Host`].
+    /// CH7.2c; Laplace's `FmmBuilder::host_fallback`): a test aid. Every kind has a device kernel
+    /// (P2P CH7.2c; P2M, L2P, M2P, P2L CH7.3d; M2M, L2L, M2L CH7.1b); with all eight named every
+    /// kind runs on the host, and the output is the host path's bit for bit. Set it alike on
+    /// every rank. Ignored by [`Backend::Host`].
     pub fn host_fallback(mut self, kinds: impl IntoIterator<Item = OperatorKind>) -> Self {
         self.host_fallback = kinds.into_iter().collect();
         self
@@ -2688,7 +2689,9 @@ where
     }
 
     /// With a device backend (Helmholtz CH7.2a), where `kind` runs; [`Placement::Host`] on the
-    /// host.
+    /// host. M2L's [`Placement::Device`] holds on the levels whose M2L is Rotation's and whose
+    /// degree the device's kernels take; its other levels run on the host (Helmholtz CH7.1b), as
+    /// a level of M2M or L2L above the kernels' degree.
     pub fn placement(&self, kind: OperatorKind) -> Placement {
         self.evaluator.operator().inner.placement(kind)
     }

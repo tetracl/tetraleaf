@@ -8,6 +8,8 @@ the output directories of tools/helmholtz/ch9-1-runs.sh (CH9.1b on Kathleen, CH7
     python3 tools/helmholtz/ch9-1c-tables.py trace <out-dir> [--matrix M]
     python3 tools/helmholtz/ch9-1c-tables.py accuracy <out-dir>
     python3 tools/helmholtz/ch9-1c-tables.py notrun K=<dir> L=<dir> [--rows "K=<regex>;L=<regex>"] [--matrix M]
+    python3 tools/helmholtz/ch9-1c-tables.py splits <out-dir> [--tie 0.03]
+    python3 tools/helmholtz/ch9-1c-tables.py nodes 1=<dir> 2=<dir> 4=<dir>
     python3 tools/helmholtz/ch9-1c-tables.py selftest
 
 The reading, fixed before the campaign's runs (the record's "How the comparison reads"):
@@ -40,6 +42,13 @@ crosscheck's cells per row, ε and code (`cross-<id>.md`: the samples, every tar
 worst box). `notrun`: each matrix row per machine, run or not, and the follow-up of each row not run (CH9.1d,
 after CH9.1a2 where marked; a row of the campaign without its outputs, or whose FMM3D tables hold no call, named with
 its failed launches, each launch of runs.log resolved to its row by the stage names of `ch9-1-runs.sh`).
+`splits` (Helmholtz CH9.1b, review 2026-12-14 A27 and 2026-11-19 B6; docs/helmholtz/tasks/CH9.1b.md): ours per row, ε and
+split of the out-dir's `node` launches, build + evaluation and the evaluation, each the minimum over launches a and b;
+per split the geometric mean over the cases of its time ÷ the case's best and the cases it is best on; the split with
+the smallest mean on build + evaluation is the node's best, splits within `--tie` (3 %) of it a tie. `nodes`: per row and
+ε and per node count (each `<n>=<out-dir>` of `ch9-1-runs.sh` with NODES=n, the splits' ranks the total) the best split
+on build + evaluation, and the strong efficiency T₁ ÷ (n · Tₙ) against the one node's best, on build + evaluation and
+on the evaluation alone (each the best split's on its own measure).
 
 Python 3.9 standard library only; imports tools/helmholtz/common.py and ch9-1-tables.py.
 """
@@ -102,8 +111,15 @@ def kind_of(split):
     return "t1" if split == "1x1" else "node"
 
 
+def split_ranks(split):
+    """The order of `ch9-1-runs.sh`'s SPLITS (more ranks first): a tie at the digits shown goes to the earlier split."""
+    r, t = split.split("x")
+    return (-int(r), int(t))
+
+
 def ours_best(directory, rid) -> Dict[tuple, Ours]:
-    """{(code, ε, kind): the launch with the smallest build + evaluation} of a row's `ours` launches."""
+    """{(code, ε, kind): the launch with the smallest build + evaluation} of a row's `ours` launches; a tie to the split
+    with more ranks, then launch a (`split_ranks`, as `splits`)."""
     best: Dict[tuple, Ours] = {}
     for path in sorted(Path(directory).glob(f"ours-{rid}-*.md")):
         m = OURS_FILE.match(path.name)
@@ -114,7 +130,8 @@ def ours_best(directory, rid) -> Dict[tuple, Ours]:
                 continue
             o = Ours(m.group(3), m.group(4), r.build, r.run, r.phi, r.grad, r.memory)
             key = (r.code, r.eps, kind_of(m.group(3)))
-            if key not in best or o.total < best[key].total:
+            if key not in best or (o.total, split_ranks(o.split), o.launch) < (
+                    best[key].total, split_ranks(best[key].split), best[key].launch):
                 best[key] = o
     return best
 
@@ -540,6 +557,115 @@ def cmd_notrun(args):
         print(f"- {m}: " + ", ".join(f"{k} {v}" for k, v in sorted(counts[m].items())))
 
 
+# --- splits and nodes (CH9.1b) ------------------------------------------------------------------------
+
+
+class SplitTime(NamedTuple):
+    build: float  # the launch's with the smaller build + evaluation
+    run: float  # the smaller evaluation of launches a and b
+    total: float  # the smaller build + evaluation of launches a and b
+
+
+def split_times(directory) -> Dict[tuple, SplitTime]:
+    """{(row, code, ε, split): SplitTime} of an out-dir's `node` launches of ours (1 × 1 left out)."""
+    found: Dict[tuple, list] = {}
+    for path in sorted(Path(directory).glob("ours-*.md")):
+        m = OURS_FILE.match(path.name)
+        if not m or m.group(3) == "1x1":
+            continue
+        for r in common.compare_rows(path):
+            if r.code.startswith("ours") and r.build is not None and r.run is not None:
+                found.setdefault((m.group(1), r.code, r.eps, m.group(3)), []).append((r.build + r.run, r.build, r.run))
+    out = {}
+    for key, launches in found.items():
+        total, build, _ = min(launches)
+        out[key] = SplitTime(build, min(x[2] for x in launches), total)
+    return out
+
+
+def cmd_splits(args):
+    out_dir, opts = args[0], dict(zip(args[1::2], args[2::2]))
+    tie = float(opts.get("--tie", 0.03))
+    times = split_times(out_dir)
+    cases_ = sorted({k[:3] for k in times}, key=lambda k: (k[0], k[1], -float(k[2])))
+    splits = sorted({k[3] for k in times}, key=split_ranks)
+    ratios = {s: {"total": [], "run": []} for s in splits}
+    best_on = {s: {"total": 0, "run": 0} for s in splits}
+    print("Ours per split, each the minimum over launches a and b; ÷ best: the case's best split on the same measure "
+          "(docs/helmholtz/tasks/CH9.1b.md).")
+    print()
+    print("| row | code | ε | " + " | ".join(f"{s} build + eval s (÷ best)" for s in splits) + " | "
+          + " | ".join(f"{s} eval s (÷ best)" for s in splits) + " | best |")
+    print("| --- | --- | --- | " + " | ".join("---:" for _ in splits * 2) + " | --- |")
+    for case in cases_:
+        here = {s: times[case + (s,)] for s in splits if case + (s,) in times}
+        cells = []
+        for measure in ("total", "run"):
+            best = min(getattr(t, measure) for t in here.values())
+            for s in splits:
+                if s not in here:
+                    cells.append("–")
+                    continue
+                v = getattr(here[s], measure)
+                ratios[s][measure].append(v / best)
+                if v == best:
+                    best_on[s][measure] += 1
+                cells.append(f"{f(v)} ({f(v / best, 2)})")
+        winner = min(here, key=lambda s: here[s].total)
+        print(f"| {case[0]} | {case[1]} | {case[2]} | " + " | ".join(cells) + f" | {winner} |")
+    print()
+    means = {s: common.gmean(ratios[s]["total"]) if ratios[s]["total"] else math.nan for s in splits}
+    for s in splits:
+        print(f"- {s}: build + evaluation gmean ÷ best {f(means[s], 3)} over {len(ratios[s]['total'])} cases, best on "
+              f"{best_on[s]['total']}; evaluation gmean ÷ best "
+              f"{f(common.gmean(ratios[s]['run']) if ratios[s]['run'] else None, 3)}, best on {best_on[s]['run']}")
+    finite = [s for s in splits if not math.isnan(means[s])]
+    if finite:
+        top = min(finite, key=lambda s: means[s])
+        ties = [s for s in finite if s != top and means[s] <= means[top] * (1 + tie)]
+        print(f"- The node's best split: {top}" + (f"; within {tie:.0%} of it (a tie): {', '.join(ties)}" if ties
+                                                    else f"; none within {tie:.0%} of it"))
+
+
+def cmd_nodes(args):
+    dirs = {}
+    for a in args:
+        n, _, d = a.partition("=")
+        dirs[int(n)] = split_times(d)
+    if 1 not in dirs:
+        raise SystemExit("ch9-1c-tables.py nodes: needs 1=<one node's out-dir>")
+    best: Dict[int, Dict[tuple, tuple]] = {}
+    for n, times in dirs.items():
+        per: Dict[tuple, tuple] = {}
+        for (rid, code, eps, split), t in sorted(times.items(), key=lambda kv: split_ranks(kv[0][3])):
+            key = (rid, code, eps)
+            old = per.get(key)
+            total = (t.total, split) if old is None or t.total < old[0][0] else old[0]
+            run = (t.run, split) if old is None or t.run < old[1][0] else old[1]
+            per[key] = (total, run)
+        best[n] = per
+    multi = sorted({k for n in best if n > 1 for k in best[n]}, key=lambda k: (k[0], k[1], -float(k[2])))
+    counts = sorted(best)
+    print("Ours on 1 and several Kathleen nodes (multi-node rows, labelled apart: FMM3D runs on one node); per node "
+          "count the best split on build + evaluation (minimum over launches a and b) and the smallest evaluation; "
+          "efficiency T₁ ÷ (n · Tₙ) against one node's best (docs/helmholtz/tasks/CH9.1b.md).")
+    print()
+    print("| row | code | ε | nodes | split | build + eval s | efficiency | eval split | eval s | efficiency |")
+    print("| --- | --- | --- | ---: | --- | ---: | ---: | --- | ---: | ---: |")
+    for key in multi:
+        one = best[1].get(key)
+        for n in counts:
+            here = best[n].get(key)
+            if here is None:
+                print(f"| {key[0]} | {key[1]} | {key[2]} | {n} | – | – | – | – | – | – |")
+                continue
+            (total, split), (run, run_split) = here
+            e_total = one[0][0] / (n * total) if one else None
+            e_run = one[1][0] / (n * run) if one else None
+            print(f"| {key[0]} | {key[1]} | {key[2]} | {n} | {split} | {f(total)} | {f(e_total, 2)} | {run_split} "
+                  f"| {f(run)} | {f(e_run, 2)} |")
+
+
 # --- selftest ---------------------------------------------------------------------------------------
 
 COMPARE_HEAD = ("# Helmholtz FMM beside FMM3D\n\n| Workload | N | kD | ε | code | threads | p by level | build s | run s "
@@ -714,6 +840,66 @@ def selftest():
         yk = [common.CompareLevel("1e-3", 2, 2.5, 10, 1, "RCR", {}), common.CompareLevel("1e-3", 3, 1.25, 8, 1, "RCR", {})]
         lv = dict(timed.levels[0], zkre=0.0, zkim=1.25)
         assert list(match_levels(yk, [lv])) == [3]
+    # splits: four splits on one row at two ε; 4x10 best at 1e-3 on build + evaluation (the evaluation's best 40x1),
+    # 2x20 at 1e-6; the means put 4x10 first and 2x20 within 3 %.
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        rows = {("1e-3", "40x1"): (0.60, 0.40), ("1e-3", "4x10"): (0.30, 0.50), ("1e-3", "2x20"): (0.35, 0.50),
+                ("1e-3", "1x40"): (0.50, 0.70), ("1e-6", "40x1"): (0.80, 1.00), ("1e-6", "4x10"): (0.50, 0.90),
+                ("1e-6", "2x20"): (0.40, 0.95), ("1e-6", "1x40"): (0.60, 1.40)}
+        for (eps, split), (build, run) in rows.items():
+            (d / f"ours-w1-10-{eps}-{split}-a.md").write_text(_ours(eps, f"{build:.3f}", f"{run:.3f}", "1e-4", "2e-4"))
+            # Launch b slower in total, its evaluation faster on 40x1 at 1e-3: the minimum per measure.
+            b_run = run - 0.05 if (eps, split) == ("1e-3", "40x1") else run + 0.1
+            (d / f"ours-w1-10-{eps}-{split}-b.md").write_text(
+                _ours(eps, f"{build + 0.2:.3f}", f"{b_run:.3f}", "1e-4", "2e-4"))
+        (d / "ours-w1-10-1e-3-1x1-a.md").write_text(_ours("1e-3", "9.000", "9.000", "1e-4", "2e-4"))
+        # compare's choice and splits' agree on a tie: 2x20 and 1x40 equal at 1e-3 in a separate row, 2x20 (more ranks).
+        (d / "ours-w2-10-1e-3-1x40-a.md").write_text(_ours("1e-3", "0.300", "0.300", "1e-4", "2e-4"))
+        (d / "ours-w2-10-1e-3-2x20-a.md").write_text(_ours("1e-3", "0.300", "0.300", "1e-4", "2e-4"))
+        assert ours_best(d, "w2-10")[("ours (neon)", "1e-3", "node")].split == "2x20"
+        for path in d.glob("ours-w2-10-*"):
+            path.unlink()
+        t = split_times(d)
+        assert len(t) == 8 and abs(t[("w1-10", "ours (neon)", "1e-3", "40x1")].run - 0.35) < 1e-12
+        assert abs(t[("w1-10", "ours (neon)", "1e-3", "4x10")].total - 0.80) < 1e-12
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            cmd_splits([str(d)])
+        text = out.getvalue()
+        assert "| w1-10 | ours (neon) | 1e-3 | 1.000 (1.25) | 0.800 (1.00) | 0.850 (1.06) | 1.200 (1.50) " in text, text
+        # 4x10: 1.00 and 1.40 ÷ 1.35 → gmean √(1.037) ≈ 1.018; 2x20: 1.0625 and 1.00 → 1.031: within 3 % of 1.018.
+        assert "- The node's best split: 4x10; within 3% of it (a tie): 2x20" in text, text
+        assert "- 40x1: build + evaluation" in text and "best on 1" in text
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            cmd_splits([str(d), "--tie", "0.01"])
+        assert "- The node's best split: 4x10; none within 1% of it" in out.getvalue()
+        # nodes: two nodes at 40x1 per node (80x1) 0.55 s, 4x10 (8x10) 0.45 s, both evaluations 0.25 s; one node's
+        # best 0.80 (4x10), its smallest evaluation 0.35: efficiency 0.80 ÷ (2 · 0.45) and 0.35 ÷ (2 · 0.25).
+        two = d / "n2"
+        two.mkdir()
+        (two / "ours-w1-10-1e-3-80x1-a.md").write_text(_ours("1e-3", "0.300", "0.250", "1e-4", "2e-4"))
+        (two / "ours-w1-10-1e-3-8x10-a.md").write_text(_ours("1e-3", "0.200", "0.250", "1e-4", "2e-4"))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            cmd_nodes([f"1={d}", f"2={two}"])
+        text = out.getvalue()
+        assert "| w1-10 | ours (neon) | 1e-3 | 1 | 4x10 | 0.800 | 1.00 | 40x1 | 0.350 | 1.00 |" in text, text
+        # 80x1 and 8x10 tie on the evaluation (0.25): the split with more ranks.
+        assert "| w1-10 | ours (neon) | 1e-3 | 2 | 8x10 | 0.450 | 0.89 | 80x1 | 0.250 | 0.70 |" in text, text
+        assert "| w1-10 | ours (neon) | 1e-6 |" not in text  # one node only: not a multi-node case
+        # A node count without the case shows "–"; a multi-node case without one node's has no efficiency.
+        four = d / "n4"
+        four.mkdir()
+        (four / "ours-w1-30-1e-3-160x1-a.md").write_text(_ours("1e-3", "0.100", "0.100", "1e-4", "2e-4"))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            cmd_nodes([f"1={d}", f"2={two}", f"4={four}"])
+        text = out.getvalue()
+        assert "| w1-10 | ours (neon) | 1e-3 | 4 | – | – | – | – | – | – |" in text, text
+        assert "| w1-30 | ours (neon) | 1e-3 | 1 | – |" in text and "| w1-30 | ours (neon) | 1e-3 | 2 | – |" in text
+        assert "| w1-30 | ours (neon) | 1e-3 | 4 | 160x1 | 0.200 | – | 160x1 | 0.100 | – |" in text, text
     print("ch9-1c-tables.py selftest: ok")
 
 
@@ -723,7 +909,7 @@ def main():
         sys.exit(2)
     command, args = sys.argv[1], sys.argv[2:]
     commands = {"compare": cmd_compare, "flagged": cmd_flagged, "trace": cmd_trace, "accuracy": cmd_accuracy,
-                "notrun": cmd_notrun}
+                "notrun": cmd_notrun, "splits": cmd_splits, "nodes": cmd_nodes}
     if command == "selftest":
         selftest()
     elif command in commands and (args or command == "selftest"):

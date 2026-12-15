@@ -7,22 +7,22 @@ Progress is logged in `docs/helmholtz/progress.md`; each task's plan is
 `docs/helmholtz/tasks/<ID>.md`; each milestone's gate report is
 `docs/helmholtz/gates/<milestone>.md`.
 
-Status (2026-12-14, the plan to H9.G): **HR, H0, H1, H2, H3, H4, H5, H6 and H8 closed** (HR, H0 and H8 in one gate run,
+Status (2026-12-15, the plan to H9.G): **HR, H0, H1, H2, H3, H4, H5, H6 and H8 closed** (HR, H0 and H8 in one gate run,
 2026-12-14: `docs/helmholtz/gates/HR.md`, `gates/H0.md`, `gates/H8.md`, review `docs/reviews/2026-12-14-H8.md`;
 `gates/H1.md`, 2026-11-19; `gates/H2.md`, 2026-12-04; `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H5.md`,
 2026-12-08; `gates/H6.md`, 2026-11-12). H7 and H9 are open and run in three lanes, to close by 2026-12-18 ("The plan to
 H9.G" below; the user, 2026-12-12: "All decisions as recommended, apart from the M6 timed run"). Kathleen lane (item 21):
-H8 closed (strong efficiency 1→4 Kathleen nodes 0.63–0.74 under `GlobalAssignment::Assigned`, checksums the same over
-40–640 ranks); next CH9.1b, then CHA.20 (Kathleen's strict check at opt-level 1, added at the gate). locust lane (item
-22): CH7.5f, CH0.5 and CH7.2 (CH7.2a–c, Helmholtz P2P on the device by default) done; next CH7.3c–d (CH7.3a and CH7.3b done; the gate's Also
-on CH7.3d: the device's explicit event list), CH7.1, CH7.4, CH7.5d, CH7.5e, CH7.6, H7.G. Mac lane (item 23): CH9.0a, CH0.8b, CH9.0b,
-CH9.1a (CH9.1a1) and CH9.1c1 done; next CH9.1c2, H9.G. No timed run on the M6. CHR.3 and CH8.1c closed unrun (into
+CH9.1b done (CH9.1's Kathleen campaign: 20 rows on one node, ours at four splits, 4 × 10 the node's split under
+`Assigned`, 9 cases above 1.1× for CH9.1c2; 2 and 4 nodes apart); next CHA.20 (Kathleen's strict check at opt-level 1).
+locust lane (item 22): CH7.5f, CH0.5, CH7.2, CH7.3 and CH7.1a done; next CH7.1b–c, CH7.4, CH7.5d, CH7.5e, CH7.6 (now at
+four splits, as CH9.1b), H7.G. Mac lane (item 23): CH9.0a, CH0.8b, CH9.0b, CH9.1a (CH9.1a1) and CH9.1c1 done (and,
+off the list, CH9.0c1 and CH9.0c2a, the dipole P2P on SIMD); next CH9.1c2 (waits CH7.6, H7.G), H9.G. No timed run on the M6. CHR.3 and CH8.1c closed unrun (into
 CH4.6b and CH8.2); D10 signed off (the transform as a GEMM); the Helmholtz device path f64 only at H7's close (D3; CH7.7
 off the list). Off the list: eight H4 tasks, CH4.6b, CH4.9c, CH6.1i, CH2.3e, CH2.3g, CH2.3h, CH2.1d3d, CH2.1d3c3,
 CHA.7d4, CHA.7d5, CH8.3, CH8.4, CH8.5, CH8.6c, CH8.7 and CH8.8 (the last two added at the gate), CH9.0c, CH9.1a2 and
 CH9.1d (which holds the earlier reviews' Alsos for CH9.1: the gate's risk 1, kept off by the user, 2026-12-14). The
-project was renamed tetraleaf on 2026-11-21. Of H7, CH7.2, CH7.3a, CH7.5a–c and CH7.5f are done, and of H9, CH9.0a, CH9.0b,
-CH9.1a1 and CH9.1c1. The history of this line until H6.G is in
+project was renamed tetraleaf on 2026-11-21. Of H7, CH7.1a, CH7.2, CH7.3, CH7.5a–c and CH7.5f are done, and of H9, CH9.0a,
+CH9.0b, CH9.1a1, CH9.1b and CH9.1c1. The history of this line until H6.G is in
 `progress.md` and in this file's history (`git show 4b5b37f:docs/helmholtz/roadmap.md`); until H1.G
 in `git show 8475009:docs/helmholtz/roadmap.md`; until the H4 gate in `git show
 4d28d41:docs/helmholtz/roadmap.md`; until its second run in `git show 03bc2bd:docs/helmholtz/roadmap.md`;
@@ -1056,14 +1056,10 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   L2L, Rotation's M2L; real k, complex k, Yukawa; raised levels; capacities to 119, shared memory bounding the degree) and
   `tetraleaf_tables::helmholtz::device`: every value within 0.67 of the contract C (p + 1) u A (C = 10) on the CPU runtime
   and CUDA, q to 84 and at f64's range, the identities bit for bit; compile 0.09–1.44 s per variant (CUDA).
-- [ ] **CH7.1b M2M, L2L and Rotation's M2L on the device.** `HelmholtzDevice` runs CH7.1a's kernels by default
-  (`host_fallback` the host's): M2M and L2L on every level pair, M2L on the levels whose host M2L is Rotation's (the
-  others, Batched, Dense, Classes, the waves and the diagonal form, on the host per level until CH7.1c, CH7.5d and
-  CH7.4), a level above the kernels' degree on the host; the host stores' regions per call; every M2L call still
-  reaching every rank (a diagonal level is a collective over the node). *Done when:* the device FMM within the host's
-  error and the direct sum's errors kept, as CH7.3d's reading, P ranks bit for bit, on the CPU runtime and CUDA; the
-  kernels' compile time on the first device run stated per backend and degree (CH7.2c's Also). *Needs:* CH7.1a.
-  *Machines:* locust.
+- [x] **CH7.1b M2M, L2L and Rotation's M2L on the device.** Record `docs/helmholtz/tasks/CH7.1b.md`. `HelmholtzDevice` runs
+  M2M (each pass), L2L and the Rotation levels' M2L on `helmholtz_rcr` by default, the host stores' regions per call; the
+  device FMM within 1.1·10⁻³ of the host's error (CH7.3d's P2M case; the translations ≤ 2.3·10⁻⁴), P ranks bit for bit, on
+  the CPU runtime and CUDA (M6, Grace, H100, dps31); RCR compile 0.05–0.32 s per capacity variant.
 - [ ] **CH7.1c The stacked GEMM of the matrix M2L levels on the device.** Proposal §6.5 ("Split planes, real
   kernels"): the levels whose host M2L is Batched or Dense run one real GEMM per offset on the device (the stacked table
   [A_r; A_i] with the columns [X_r, X_i] and the epilogue, or Laplace's grouped GEMM on the real block form, unchanged),
@@ -1244,7 +1240,9 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   CH9.0b2's dipoles), the matches from Kathleen's grid (`GRID_DIR`), and the campaign announced to the other lanes (the
   quiet gate cannot see another lane's `helmholtz_*` launches: one user). From CH9.1a1's question 3 (the two-hour budget):
   the 16 host and FMM3D rows of `helmholtz-ch9-1a.md` §6, `EPS=T3 SPLITS=2x36 REPEAT=1`, about 1.64 h, the device rows
-  beside them. *Needs:* CH7.2, CH7.3, CH7.4, CH4.5, CH9.1a.
+  beside them. Also (CH9.1b; the user, 2026-12-15: "4 splits (Recommended)"): ours at four splits, `SPLITS="72x1 4x18
+  2x36 1x72"` (`CROSS_SPLIT=2x36`), read at each case's best as on Kathleen (2 × 20 was 1.19× the best there under
+  `Assigned`), about 2.2 h. *Needs:* CH7.2, CH7.3, CH7.4, CH4.5, CH9.1a.
   *Machines:* locust.
 - [ ] **CH7.7 Helmholtz on the device in f32 and on Metal.** Added on 2026-12-12 by the plan to H9.G (decision 7), off
   the priority list and not in H7.G's *Needs*. *Done when:* the f32 items of CH7.1 (review 2026-11-12, M9: the degrees
@@ -1445,12 +1443,11 @@ Condensed at the gate (2026-12-14); the lines in full in `git show 28debd14:docs
   constant density in Laplace's T9 problems (B15) and its sweep under Laplace's defaults (PlaneWave, B14; T9's is
   `--strategy batched`); each with its dry-run seconds on Kathleen and locust and the matrix's cut redone. *Needs:*
   CH9.1a1. *Machines:* Kathleen, locust.
-- [ ] **CH9.1b The Kathleen runs.** *Done when:* the tiers on one Kathleen node and our multi-node rows (H8, labelled
-  apart), the node quiet for each run, the jobs and nodes named; the dipole rows once CH9.0b is merged, labelled as the reference P2P's until CH9.0c (CH9.0b1's question 1; the kernels since CH9.0c2a, 2026-12-15). From CH9.1a1's question 3 (the two-hour budget): the 20 rows of
-  `tetraleaf-validate/results/helmholtz-ch9-1a.md` §6 (W1, W2, W3 at kD = 10, 100, 500 with W3 at N = 10⁶, kD = 200;
-  W4's four at kD = 10; W1 at kD = 100 per level and on one thread; complex k, Yukawa, dipoles, charges and dipoles,
-  rustfft), `EPS=T3 SPLITS=2x20 REPEAT=1`, CH4.5's grid imported, about 1.75 h. Also (review 2026-12-14, A27, risk 2): the split read under `GlobalAssignment::Assigned`, which reversed 40 × 1 against 4 × 10 at four nodes (CH8.6b). *Needs:* CH9.1a,
-  CH8.2 (H8's defaults final). *Machines:* Kathleen.
+- [x] **CH9.1b The Kathleen runs.** Report `tetraleaf-validate/results/helmholtz-ch9-1b.md`, record
+  `docs/helmholtz/tasks/CH9.1b.md`. The 20 rows of the two-hour budget on one node (692477, 1 h 26 min, no launch failed),
+  ours at four splits (the user, 2026-12-15: "4 splits (Recommended)"): 4 × 10 the node's split under `Assigned` (A27);
+  ours ÷ FMM3D gmean 0.48–0.52, 9 cases flagged (kD = 10, W4's sphere), the dipole rows rerun on CH9.0c2a's P2P; 2 and 4
+  nodes labelled apart (the user: "As proposed (Recommended)"), efficiency to 4 nodes 0.46–0.74.
 - [ ] **CH9.1c The report.** *Done when:* CH9.1's *Done when* on the two machines, from CH9.1b's and CH7.6's tables:
   every case where FMM3D is more than 1.1× faster at matched accuracy traced to its stage and level, with its cause or a
   follow-up task; the rows not run listed, each with a follow-up; the open tasks off the list ranked by the cases they
@@ -1465,7 +1462,9 @@ Condensed at the gate (2026-12-14); the lines in full in `git show 28debd14:docs
   table (correctness only). *Needs:* CH9.1a1. *Machines:* none timed.
 - [ ] **CH9.1c2 The report from the campaign.** CH9.1c's *Done when* on CH9.1c1's tools: the `trace` stage on each
   machine's flagged cases, each traced case's cause or follow-up task, the rows not run each with its follow-up, the
-  off-list tasks ranked by the cases they would move. Also (review 2026-12-14, B34): the memory column names peak or growth, on both sides. *Needs:* CH9.1c1, CH9.1b, CH7.6, CH9.0b, H7.G, H8.G.
+  off-list tasks ranked by the cases they would move. Also (review 2026-12-14, B34): the memory column names peak or growth, on both sides. Also (CH9.1b): Kathleen's
+  out-dir is `fmm-archive/kathleen/runs/ch9-1b/node-current` (the dipole rows on CH9.0c2a's P2P), its trace list the
+  report's §3; ours read at each case's best split of four, ties to the split with more ranks. *Needs:* CH9.1c1, CH9.1b, CH7.6, CH9.0b, H7.G, H8.G.
   *Machines:* Kathleen, locust (the trace only).
 - [ ] **CH9.1d The matrix beyond the two-hour budget.** Added at CH9.1a1 (the user on #344, 2026-12-13, given in the Kathleen lane and relayed by it: Q1 "Yes", Q2 "Yes", Q3 "the two-hour budget (Kathleen lane's proposal)"), off the priority list and not
   in H9.G's *Needs*. *Done when:* the rows of `tools/helmholtz/ch9-1-matrix.txt` the two-hour campaign leaves out run
