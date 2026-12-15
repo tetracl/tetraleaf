@@ -267,7 +267,8 @@ module docs `helmholtz::operator` unless named):
   `check_plane_wave`, `check_auto_plane_wave`, `check_resolving_degree`, `check_m2l_raise`.
 - The level tolerance ε_l derived once (CHA.7f; `DegreeRule::level_tolerance(s)`, `Degrees::resolve_levels`,
   `LevelTolerances`, handed to the operator by `with_level_tolerances`, its one setter; never derived again in
-  the operator): `helmholtz::degree`; `the_level_tolerance_is_the_degrees`, `check_complex_pruning_default`.
+  the operator): `helmholtz::degree`; `the_level_tolerance_is_the_degrees`,
+  `the_level_tolerance_against_the_removed_derivation`, `check_complex_pruning_default`, `check_yukawa_term_waves`.
 - Degree rule (CH3.3, CH4.3c3, CH4.8b, CH2.3d1–d2; complex k's `ComplexDegrees`, the default's
   `CH5_1B_COMPLEX` and the waves' complex-k term CH5.1b; `CH5_4B_COMPLEX`, the model's field norm, the default's
   since CH5.4b2, `DegreeRule::CH5_1B` the rule before): `helmholtz::degree`; `tests/helmholtz/degree.rs`,

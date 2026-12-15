@@ -1468,12 +1468,12 @@ fn removed_term_tolerance(rule: &DegreeRule, k: &Wavenumber, r0: f64, l: usize, 
     }
 }
 
-/// The one derivation against the removed one (Helmholtz CHA.7f): bit for bit on the dyadic domains,
-/// where the two orders of the products round alike; elsewhere they may differ in the last bits (the
-/// arguments Im(k) (√3 r_l) against √3 (Im(k) r₀) 2⁻ˡ), within 8 ulps of ε_l here (3 at CHA.7f), which this test
-/// prints. Every reader of ε_l is a discrete choice (a precision by thresholds, a degree by a ceiling, a
-/// class by a bound), so such a difference moves an output only at a tie; CHA.7f's checksums against
-/// `main` showed none (docs/helmholtz/tasks/CHA.7f.md).
+/// The one derivation against the removed one (Helmholtz CHA.7f): bit for bit on the dyadic
+/// domains, where the two orders of the products round alike; elsewhere they may differ in the last
+/// bits (the arguments Im(k) (√3 r_l) against √3 (Im(k) r₀) 2⁻ˡ), within 8 ulps of ε_l here (3 at
+/// CHA.7f), which this test prints. Every reader of ε_l is a discrete choice (a precision by
+/// thresholds, a degree by a ceiling, a class by a bound), so such a difference moves an output
+/// only at a tie; CHA.7f's checksums against `main` showed none (docs/helmholtz/tasks/CHA.7f.md).
 #[test]
 fn the_level_tolerance_against_the_removed_derivation() {
     let nlevels = 8;

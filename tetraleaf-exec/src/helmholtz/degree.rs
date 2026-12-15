@@ -224,7 +224,7 @@ impl Degrees {
         k: &Wavenumber,
         domain: &Domain,
         nlevels: usize,
-    ) -> Result<LevelDegrees, DegreeError> {
+    ) -> Result<ResolvedDegrees, DegreeError> {
         match self {
             Self::Tolerance(epsilon) => {
                 check_tolerance(*epsilon)?;
@@ -242,7 +242,7 @@ impl Degrees {
                         }
                     })
                     .collect();
-                Ok(LevelDegrees {
+                Ok(ResolvedDegrees {
                     degrees,
                     tolerances: Some(rule.level_tolerances(k, domain, nlevels, *epsilon)),
                 })
@@ -251,7 +251,7 @@ impl Degrees {
                 given: degrees.len(),
                 levels: nlevels,
             }),
-            Self::PerLevel(degrees) => Ok(LevelDegrees {
+            Self::PerLevel(degrees) => Ok(ResolvedDegrees {
                 degrees: degrees[..nlevels].to_vec(),
                 tolerances: None,
             }),
@@ -267,7 +267,7 @@ fn circumradius(level: usize, domain: &Domain) -> f64 {
 /// The degrees of an FMM's levels and the tolerances ε_l they meet ([`Degrees::resolve_levels`];
 /// Helmholtz CHA.7f).
 #[derive(Clone, Debug, PartialEq)]
-pub struct LevelDegrees {
+pub struct ResolvedDegrees {
     /// The degree of each level, from level 0.
     pub degrees: Vec<usize>,
     /// The levels' tolerances under [`Degrees::Tolerance`], `None` for named degrees.

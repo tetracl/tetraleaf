@@ -62,7 +62,7 @@ use tetraleaf_tables::helmholtz::plane_wave::quadrature::Precision;
 
 use super::super::{
     DIAGONAL_COST_CONSTANTS, Degrees, Densities, DiagonalCosts, DiagonalShape, HelmholtzM2l,
-    HelmholtzOperator, LevelDegrees, LevelShape, LevelTolerances, NodeTables, Pruning,
+    HelmholtzOperator, LevelShape, LevelTolerances, NodeTables, Pruning, ResolvedDegrees,
     WavenumberKind, YUKAWA_M2L_COST_CONSTANTS, YukawaM2lCosts, auto_batched_max_degree,
     auto_batched_min_columns, auto_plane_wave_min_degree, auto_yukawa_batched_max_degree,
     auto_yukawa_batched_min_columns, diagonal_costs, min_leaf_level, offset_class, pruned_levels,
@@ -670,7 +670,7 @@ impl HelmholtzFmmBuilder {
         let mut max_leaf_points = 0usize;
         comm.all_reduce_into(&local, &mut max_leaf_points, SystemOperation::max());
         // The degrees and the levels' tolerances ε_l they meet, derived once (Helmholtz CHA.7f).
-        let LevelDegrees {
+        let ResolvedDegrees {
             mut degrees,
             tolerances,
         } = agree(

@@ -476,7 +476,8 @@
 //! as for real k, a level with κ_l beyond the tables on RCR). Since Helmholtz CH2.1d2b, with a
 //! tolerance and the degree rule's Yukawa term (the levels' tolerances
 //! [`with_level_tolerances`](HelmholtzOperator::with_level_tolerances), the builder's
-//! `degree_rule`'s; Helmholtz CHA.7f), each level's precision, resolving degree and raise form read the term's
+//! `degree_rule`'s; Helmholtz CHA.7f), each level's precision, resolving degree and raise form
+//! read the term's
 //! ε_l = ε min(1, e^{c₂ κ a}/max(1, c κ a₀)), the tolerance its degree meets, kept at min(ε, 10⁻⁸)
 //! or above, in place of ε ([`plane_wave_tolerance`](HelmholtzOperator::plane_wave_tolerance)):
 //! read from ε, the waves stopped at the quadrature's error while Rotation at the same degrees
@@ -2034,6 +2035,10 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
 
     /// [`with_level_tolerances`](Self::with_level_tolerances) with ε on every level
     /// ([`LevelTolerances::uniform`]: the tolerances without a degree rule's term), or `None`.
+    ///
+    /// # Panics
+    ///
+    /// Unless 0 < ε < 1 (since Helmholtz CHA.7f; `Degrees::Tolerance` refuses any other).
     pub fn with_plane_wave_tolerance(self, tolerance: Option<f64>) -> Self {
         let nlevels = self.nlevels();
         self.with_level_tolerances(tolerance.map(|e| LevelTolerances::uniform(e, nlevels)))
@@ -2049,6 +2054,10 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
     /// form (Helmholtz CH2.1d2b): on Yukawa with the term ε_l, and on complex k with the
     /// complex-k term ε_l (Helmholtz CH5.1b), each kept at min(ε, 10⁻⁸) or above; else the FMM's
     /// ε; `None` without a tolerance. Defined on every level, with waves or not.
+    ///
+    /// # Panics
+    ///
+    /// Beyond the operator's levels, with a tolerance.
     pub fn plane_wave_tolerance(&self, level: usize) -> Option<f64> {
         self.kernel.wave_tolerance(level)
     }

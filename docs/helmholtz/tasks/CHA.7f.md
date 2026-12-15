@@ -47,7 +47,7 @@ place of `degree_for`'s and `operator::term_tolerance`'s two derivations, every 
     as now). `degree_for` reads it on its `Scaled` and Yukawa branches (same arguments, so its degrees keep their
     bits); `Larger` and `Tightened` keep their own Yukawa tolerance, documented.
   - `DegreeRule::level_tolerances(k, domain, nlevels, ε)` and `Degrees::resolve_levels(rule, k, domain, nlevels)
-    -> LevelDegrees { degrees, tolerances: Option<LevelTolerances> }` (`None` for named degrees);
+    -> ResolvedDegrees { degrees, tolerances: Option<LevelTolerances> }` (`None` for named degrees);
     `resolve_with` returns `resolve_levels(…).degrees`, so its callers stay (a new method in place of a new return
     type of `resolve_with`: the degrees and ε_l from one call, without changing ten callers).
 - `operator.rs`:
@@ -62,7 +62,7 @@ place of `degree_for`'s and `operator::term_tolerance`'s two derivations, every 
   `WaveSettings` reads it; the operator step calls `with_level_tolerances` once in place of the three setters.
 - Conventions: none. Public API: `HelmholtzOperator`'s two term setters and getters removed (the review's P19 asks
   for the setters' drift to be cut with L12), `with_level_tolerances`, `level_tolerances`, `LevelTolerances`,
-  `LevelDegrees`, `DegreeRule::level_tolerance(s)`, `Degrees::resolve_levels` added.
+  `ResolvedDegrees`, `DegreeRule::level_tolerance(s)`, `Degrees::resolve_levels` added.
 
 ## Tests that prove it
 - **One derivation, handed** (new, `tests/helmholtz/degree.rs`, no MPI): over real, complex and Yukawa k (with and
