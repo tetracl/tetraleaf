@@ -19,6 +19,7 @@ mod diagonal;
 mod dipole_prices;
 mod leaf_rule;
 mod m2l_override;
+mod machine;
 mod operator;
 mod p2p;
 mod plane_wave;
