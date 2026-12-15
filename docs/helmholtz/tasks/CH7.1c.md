@@ -151,6 +151,51 @@ per backend and order. dps31: `helmholtz_device` on its CPU runtime and RTX A400
 - Calibrations under an old default: none changes (the placement is the device's; no rule, crossover or cost constant
   moves; the host's choice of levels is unchanged).
 
-## Pending runs
+## Results
+
+`tests/helmholtz_device.rs`, release, every check passed: the M6's CPU runtime at 1 rank (81 s); locust (Grace's CPU
+runtime and the H100 in one process) at 1, 2 and 4 ranks (280, 315 and 272 s); dps31 (x86: its CPU runtime and the RTX
+A4000) at 1 rank (445 s). The matrix cases are 16 `check_device` runs per backend (5 scenarios under Batched with 1 and 3
+vectors and under Dense with 1, and in release Batched on the cube at kD = 20, ε = 10⁻⁶); their levels and degrees:
+
+| Case | Matrix levels (level, p) | n |
+| --- | --- | --- |
+| cube, kD = 1, ε = 10⁻³, complex charges (two multipole planes) | (2, 7) | 64 |
+| clusters, kD = 20, p = 8, real charges (one plane) | (2–5, 8) | 81 |
+| cube, kD = 20 + 2i, ε = 10⁻³ (complex k) | (2, 9) | 100 |
+| Yukawa, κD = 1, real charges (one real column) | (2, 7) | 64 |
+| Yukawa, κD = 30, complex charges (two real columns) | (2–5, 15) | 256 |
+| cube, kD = 20, ε = 10⁻⁶ (release) | (2–3, 15) | 256 |
+
+The reading, worst over the cases, per backend and machine:
+
+| Machine, ranks | Backend | Locals, M2L alone (≤ 10⁻¹²) | device − host / host error (≤ 10⁻²) | \|e_d / e_h − 1\| (≤ 10⁻³) |
+| --- | --- | --- | --- | --- |
+| M6, 1 | CPU runtime | 4.46·10⁻¹⁵ | 4.53·10⁻⁸ | 6.2·10⁻¹⁰ |
+| locust, 1 | CPU runtime / H100 | 4.45·10⁻¹⁵ / 4.45·10⁻¹⁵ | 4.52·10⁻⁸ / 4.52·10⁻⁸ | 6.6·10⁻¹⁰ / 7.4·10⁻¹⁰ |
+| locust, 2 | CPU runtime / H100 | 4.44·10⁻¹⁵ / 4.44·10⁻¹⁵ | 4.55·10⁻⁸ / 4.55·10⁻⁸ | 4.3·10⁻¹⁰ / 6.0·10⁻¹⁰ |
+| locust, 4 | CPU runtime / H100 | 4.42·10⁻¹⁵ / 4.42·10⁻¹⁵ | 4.58·10⁻⁸ / 4.58·10⁻⁸ | 6.5·10⁻¹⁰ / 7.5·10⁻¹⁰ |
+| dps31, 1 | CPU runtime / RTX A4000 | 4.45·10⁻¹⁵ / 4.45·10⁻¹⁵ | 4.58·10⁻⁸ / 4.57·10⁻⁸ | 6.0·10⁻¹⁰ / 6.4·10⁻¹⁰ |
+
+The locals' worst is the Batched release case at n = 256 (two planes); per case 1.3–4.5·10⁻¹⁵. The largest absolute
+difference is the release case: device − host 3.4·10⁻¹⁵ (φ) and 2.6·10⁻¹⁵ (∇φ) relative L2 under Batched, against
+4.8·10⁻¹⁶ and 3.8·10⁻¹⁶ for the same tree under `default_builder` on the M6 (its levels by NEON's choice), against a host
+error of 7.5·10⁻⁸ (φ). P ranks bit for bit the one-rank device FMM at 2 and 4 ranks (locust), two evaluations bit for bit, every
+`matrix_launches` > 0 with M2L on the device and 0 with it on the host, the transfers within their bounds.
+
+**Compile time** (locust, `CUBECL_DEBUG_LOG`, the first launch of each variant, compilation included): the GEMM compiles
+once per order n, four orders here (64, 81, 100, 256): Grace's CPU runtime (`GemmCpuKernel`) 0.047–0.065 s each, the
+H100 (`GemmCubeKernel`) 0.091–0.100 s each; the gather and the reduction by chunk one variant per order and backend,
+0.011–0.023 s each. The whole test's 163 variants take 12.95 s of first launches.
+
+## Deviations
+
+- The form: neither of the roadmap's two named forms but Laplace's grouped GEMM unchanged on the planes as columns of n
+  values ("The form", above), decided at the plan; the two-plane levels store −A_i beside A_i (1.5× Batched's bytes),
+  against proposal §6.5's "without duplicating table storage" (the PR's question 1).
+- Classes stays on the host (the roadmap names Batched and Dense).
 
 ## Open questions
+
+1. Proposal §6.5 ("Split planes, real kernels"): amend to name the device's form at CH7.1c (Laplace's grouped GEMM on
+   the split planes, four real products per offset as entries, −A_i stored: 1.5× Batched's table bytes for two planes)?

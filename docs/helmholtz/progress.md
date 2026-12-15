@@ -8869,3 +8869,38 @@ request, using this template:
 - **Follow-ups:** CH7.8's Also (the host's unused per-rank signature store with a device). Next in the locust lane:
   CH7.1c.
 
+
+## 2026-12-15: CH7.1c The stacked GEMM of the matrix M2L levels on the device
+- **Done:** `HelmholtzDevice` runs the M2L of every level whose host M2L is Batched's or Dense's on the device, on
+  Laplace's grouped GEMM (`tetraleaf_kernels::translate::grouped`), unchanged. Record `docs/helmholtz/tasks/CH7.1c.md`.
+  CH7.1 is done (CH7.1a–c).
+  - **The form** (decided at the plan, within the roadmap's choice): the split planes as columns of n values. Per V offset
+    d, the real products of proposal §4 are entries of their own, with the tables as groups: A_i, A_r, −A_i for two
+    multipole planes; Batched's A_r, A_i for one; Yukawa's A. Each local plane takes the host's products in the host's
+    order.
+  - **Storage:** the two-plane levels hold −A_i beside A_i (1.5× Batched's bytes).
+  - **Placement:** Classes stays on the host, and so does a level above order 441 (p > 20).
+  - **New API:** `HelmholtzOperator::matrix_device_level` (crate-private), the private `helmholtz/device/matrix.rs`
+    (the tables' layout and the view), and `HelmholtzDeviceCounters::matrix_launches`.
+- **Tests:** `tests/helmholtz_device.rs`:
+  - `check_matrix_launch` (launches with M2L on the device, none without);
+  - `check_matrix_locals` (M2L alone on the device: the locals of every matrix level within 10⁻¹² relative L2 of the
+    host's);
+  - `check_device` under `HelmholtzM2l::Batched` (1 and 3 vectors) and `Dense` on real k with two and one multipole
+    planes, complex k, and Yukawa with one and two columns; in release Batched at kD = 20, ε = 10⁻⁶.
+  - Unit tests: the view's rows and groups, and the tables' layouts against `BatchedM2l` and `DenseM2l`.
+- **Findings:**
+  - Locals within 1.3–4.5·10⁻¹⁵ of the host's.
+  - The device FMM within 4.6·10⁻⁸ of the host's error; error ratios ≤ 7.5·10⁻¹⁰.
+  - P ranks bit for bit at 2 and 4 ranks.
+  - The same on the M6, on Grace and the H100, and on dps31 (x86 and the RTX A4000).
+  - The GEMM compiles once per order (n = 64, 81, 100, 256 here): 0.047–0.065 s each on Grace's CPU runtime,
+    0.091–0.100 s on the H100.
+- **Checks:** see the PR (the M6: fmt, Clippy, the `cuda` check, docs, `helmholtz_device` at 1 rank; locust:
+  `helmholtz_device` with `cpu,cuda` at 1, 2 and 4 ranks, the workspace's checks at opt-level 1, the MPI list at 2 and 4;
+  dps31: `helmholtz_device` with `cpu,cuda`).
+- **Decisions:** none signed off; the PR's question 1, proposal §6.5's wording (the device's form, −A_i stored).
+- **Deviations:** the form (neither named form; Laplace's GEMM on the planes' columns); Classes on the host.
+- **Laplace:** not touched (the Helmholtz device operator, a crate-private predicate of the Helmholtz operator, the
+  test; Laplace's kernels and static rule called, not changed).
+- **Follow-ups:** none. Next in the locust lane: CH7.5d, CH7.5e, CH7.6.
