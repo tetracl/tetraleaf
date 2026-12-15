@@ -861,8 +861,13 @@ fn check_translations_launch(
     }
 }
 
-/// The levels of `fmm` whose M2L is Batched's or Dense's with V pairs on some rank, with their
-/// degrees (the same on every rank: the levels' M2L is agreed).
+/// The largest degree of a matrix level the device's grouped GEMM takes (order (p + 1)² ≤ 441): a
+/// level above runs its M2L on the host (Helmholtz CH7.1c).
+const MATRIX_MAX_DEGREE: usize = 20;
+
+/// The levels of `fmm` whose M2L is Batched's or Dense's with V pairs on some rank and whose degree
+/// the device's GEMM takes ([`MATRIX_MAX_DEGREE`]), with their degrees (the same on every rank: the
+/// levels' M2L is agreed).
 fn matrix_levels(fmm: &HelmholtzFmm<'_, f64>, comm: &SimpleCommunicator) -> Vec<(usize, usize)> {
     let operator = fmm.operator();
     let lists = fmm.plan().levels();
@@ -874,6 +879,7 @@ fn matrix_levels(fmm: &HelmholtzFmm<'_, f64>, comm: &SimpleCommunicator) -> Vec<
             ) && !everywhere(lists[l].v().is_empty(), comm)
         })
         .map(|l| (l, operator.degree(l)))
+        .filter(|&(_, p)| p <= MATRIX_MAX_DEGREE)
         .collect()
 }
 
@@ -964,7 +970,11 @@ fn check_matrix_locals(
     let mut worst = (0.0f64, 0);
     for &(level, _) in &levels {
         let (d, h) = (device.expansions(level).1, host.expansions(level).1);
-        assert_eq!(d.len(), h.len(), "{what}: level {level}'s locals");
+        // Agreed before the sums, so that a failure stops every rank.
+        assert!(
+            everywhere(d.len() == h.len(), comm),
+            "{what}: level {level}'s locals differ in length on some rank"
+        );
         let squares = |x: &[f64]| x.iter().map(|v| v * v).sum::<f64>();
         let diff: Vec<f64> = d.iter().zip(h).map(|(a, b)| a - b).collect();
         let (diff, norm) = (

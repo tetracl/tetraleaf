@@ -3628,11 +3628,12 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
         if let Some(batched) = kernel.batched.as_ref().filter(|b| b.is_batched(level)) {
             return Some(MatrixTables::Batched(batched));
         }
-        // Dense's pairs (`driver::m2l` through `Kernel::m2l`), where Classes does not take the level.
-        match (&kernel.dense, &kernel.classes) {
-            (Some(dense), _) if dense.is_dense(level) => Some(MatrixTables::Dense(dense)),
-            _ => None,
-        }
+        // Dense's pairs (`driver::m2l` through `Kernel::m2l`, Dense before Classes as there).
+        kernel
+            .dense
+            .as_ref()
+            .filter(|dense| dense.is_dense(level))
+            .map(MatrixTables::Dense)
     }
 
     /// The diagonal form's tables of `level` where [`FmmOperator::m2l`]'s dispatch reaches the

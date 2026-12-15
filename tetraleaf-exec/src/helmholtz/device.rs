@@ -90,8 +90,9 @@
 //! transfer, where the host skips it (a pruned level; M2L's override `Off`), where the level's
 //! degree exceeds what the kernels take on the device (`rcr_max_degree`: the working vectors in
 //! shared memory, 31 on a 32 kB CPU runtime, 84 on the H100 for the complex path), and for M2L
-//! wherever the level's M2L is not Rotation's (the waves, CH7.5d; the diagonal form, Batched and
-//! Dense, below; Classes on the host). Such an M2L reaches the host operator on every rank. The kernel's contract is per value
+//! wherever the level's M2L is not Rotation's: the waves (CH7.5d) and Classes on the host; the
+//! diagonal form, Batched and Dense on their own device calls (below), each on the host where its
+//! kernels do not take the level. Such an M2L reaches the host operator on every rank. The kernel's contract is per value
 //! (C (p + 1) u A, docs/helmholtz/tasks/CH7.1a.md), so the output is the host FMM's within its
 //! error, and each value has one owner adding its row's entries in order: P ranks give the one-rank
 //! device FMM's bits. The M2L's block sets of a level without stored blocks are formed on the host
