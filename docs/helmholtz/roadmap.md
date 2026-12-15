@@ -1141,7 +1141,7 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   `tetraleaf_kernels::helmholtz_diagonal` (S → F, the pairs, F → R on `Conversions`' and `DiagonalM2l`'s own values, one
   batched GEMM, no variant per degree): conversions within 6.3 u of 256 against the host and ref (p to 245), the pair
   within 1.47 of 4 (n + 1) u A, the chain within 0.1 E of the host's and 2E of RCR (the host's own worst; read after the
-  data, #PR's question 1), host `mul_add` replicas bit for bit, CPU runtime and CUDA; 27 variants compile in 0.65 s.
+  data, #367's question 1), host `mul_add` replicas bit for bit, CPU runtime and CUDA; 27 variants compile in 0.65 s.
 - [ ] **CH7.4b The diagonal form on the device.** `HelmholtzDevice` runs the diagonal levels' M2L on CH7.4a's kernels by
   default (S → F of the level's diagonal sources in batches under a device budget, the pairs, F → R, then the level's
   RCR pairs on `helmholtz_rcr` in row order), the host stores' regions per call; the source signatures per node
