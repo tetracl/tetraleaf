@@ -201,10 +201,11 @@ ranks (36 runs): every one passed. The final tree's `helmholtz_device` (`cpu,cud
 
 - The form: neither of the roadmap's two named forms but Laplace's grouped GEMM unchanged on the planes as columns of n
   values ("The form", above), decided at the plan; the two-plane levels store −A_i beside A_i (1.5× Batched's bytes),
-  against proposal §6.5's "without duplicating table storage" (the PR's question 1).
+  against proposal §6.5's "without duplicating table storage" (the PR's question 1; §6.5 amended, below).
 - Classes stays on the host (the roadmap names Batched and Dense).
 
-## Open questions
+## Decisions
 
-1. Proposal §6.5 ("Split planes, real kernels"): amend to name the device's form at CH7.1c (Laplace's grouped GEMM on
-   the split planes, four real products per offset as entries, −A_i stored: 1.5× Batched's table bytes for two planes)?
+1. Proposal §6.5 ("Split planes, real kernels") amended to name the device's form (Laplace's grouped GEMM on the split
+   planes, the real products per offset as entries, −A_i stored: 1.5× Batched's table bytes for two planes; p > 20 and
+   Classes on the host), with an Appendix A line: #371's question 1, the user, 2026-12-15: "Q1 as recommended".

@@ -1065,7 +1065,7 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   and Dense's levels (not Classes') run M2L on Laplace's grouped GEMM unchanged, the split planes as columns of n values,
   per offset A_i, A_r, −A_i (two planes; one: A_r, A_i; Yukawa: A) as groups, n ≤ 441 else the host: locals within
   4.5·10⁻¹⁵ of the host's, the FMM by CH7.1b's reading (≤ 4.6·10⁻⁸ of the host's error), P ranks bit for bit, CPU runtime
-  (M6, Grace, x86) and CUDA (H100, A4000); the GEMM 0.05–0.10 s per order. Proposal §6.5's wording: #371's question 1.
+  (M6, Grace, x86) and CUDA (H100, A4000); the GEMM 0.05–0.10 s per order. Proposal §6.5 amended (#371's question 1, the user, 2026-12-15: "Q1 as recommended").
 - [x] **CH7.2 Device P2P for Helmholtz and Yukawa.** Done with CH7.2a–c (2026-12-14). *Done when:* an accuracy contract as the
   host's; cost per pair against the host and Laplace's device P2P. Also (review 2026-11-19,
   A7; corrected at the H4 gate for c_leaf 4, review 2026-11-24, M17): in f32 the phase bound at

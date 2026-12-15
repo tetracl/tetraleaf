@@ -8899,7 +8899,8 @@ request, using this template:
 - **Checks:** see the PR (the M6: fmt, Clippy, the `cuda` check, docs, `helmholtz_device` at 1 rank; locust:
   `helmholtz_device` with `cpu,cuda` at 1, 2 and 4 ranks, the workspace's checks at opt-level 1, the MPI list at 2 and 4;
   dps31: `helmholtz_device` with `cpu,cuda`).
-- **Decisions:** none signed off; the PR's question 1, proposal §6.5's wording (the device's form, −A_i stored).
+- **Decisions:** #371's question 1 (the user, 2026-12-15, given in this session: "Q1 as recommended"): proposal §6.5
+  amended to name the device's form and its storage (−A_i stored), with an Appendix A line.
 - **Deviations:** the form (neither named form; Laplace's GEMM on the planes' columns); Classes on the host.
 - **Laplace:** not touched (the Helmholtz device operator, a crate-private predicate of the Helmholtz operator, the
   test; Laplace's kernels and static rule called, not changed).
