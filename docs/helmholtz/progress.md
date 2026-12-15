@@ -912,7 +912,6 @@ request, using this template:
   - The dipole and several-vector bodies could move onto the skeleton later (rule of two).
   - CH3.4 (Helmholtz P2P) builds on the same skeleton with a sincos.
 
-
 ## 2026-10-31: CH3.0a nd-octree's maximum leaf width
 - Done:
   - D1 signed off: kD ≤ 500 at 10⁻³ to 10⁻⁸, as recommended.
@@ -1729,7 +1728,6 @@ request, using this template:
   - CH4.0: the rule's sparse-level term (the roadmap).
   - The crossovers are f64's; f32 takes them unmeasured (D3: f64 until H7).
 
-
 ## 2026-11-02: H3.G Gate
 - Done:
   - `/milestone-gate H3`, the first Helmholtz gate. Report `docs/helmholtz/gates/H3.md`: the
@@ -2003,7 +2001,6 @@ request, using this template:
   - f32 under `PlaneWave` is untested and not refused (factors to about 10³⁴): D3 and
     CH7.1 (§3.15 "Precision and range", f64 only until then).
 
-
 ## 2026-11-03: CH6.1e The quadrature per level, measured
 - Done:
   - The fifth and last task of CH6.1 (priority list item 2): the precision rule of
@@ -2112,7 +2109,6 @@ request, using this template:
     it), and a chunk's halo is recomputed; a cut by spatial blocks rather than Morton runs
     could lower it if CH6.2b finds the cost matters (the report's §3).
 
-
 ## 2026-11-04: CH6.2b The M2L timed per level
 - Done:
   - CH6.2b (priority list item 3) split on this branch into our strategies timed per level
@@ -2162,7 +2158,6 @@ request, using this template:
     CH6.2c's line).
   - Kathleen's runs (fetch job 628611, `large` at 4 × 10 and 40 × 1, the report's §5):
     a sentence in CH6.2c's line.
-
 
 ## 2026-11-05: CH7.5a The plane-wave kernels
 - Done:
@@ -2676,7 +2671,6 @@ request, using this template:
 - Laplace: changed on the plane-wave level call, outputs bit for bit at every split (tests),
   D9 as above.
 - Follow-ups: none.
-
 
 ## 2026-11-09: CH6.1f The quadratures below 10⁻⁶ on the pair chain
 - Done:
@@ -5032,7 +5026,6 @@ request, using this template:
 - Laplace: not touched (the harness, a new example, scripts and documents).
 - Follow-ups: CH4.9a2 (its design by question 1, written into its roadmap line), with an Also: the
   f32 subnormal slowdown on x86; CH4.9b reuses its routine (question 2).
-
 
 ## 2026-11-27: CH4.9a2a The leaf harmonics and the real radial functions, batched over points
 - Done:
@@ -7691,7 +7684,6 @@ request, using this template:
 - Laplace: not touched (`cost.rs` and every Laplace path unchanged); no D9 runs.
 - Follow-ups: CHA.7d3 (the forms refitted, AVX2's class), before CHA.7e; CHA.7d4 (Yukawa's constants), off the list.
 
-
 ## 2026-12-11: CHA.7d3 The cost model's forms refitted
 - Done: `HelmholtzCosts`' new terms (`m2m_knees`, `l2l_knees`: h max(0, Q³ − K³) on the translations and on `top`;
   `diagonal_step`, `batched_step`, `dense_step`: s q² or s q⁴ from q ≥ K; `batched_call`: c q⁴ per level call),
@@ -8869,7 +8861,6 @@ request, using this template:
 - **Follow-ups:** CH7.8's Also (the host's unused per-rank signature store with a device). Next in the locust lane:
   CH7.1c.
 
-
 ## 2026-12-15: CHA.7f The level tolerance once
 - **Done:** each level's tolerance ε_l is derived once, by the degree rule (`DegreeRule::level_tolerance`, on every level
   `level_tolerances`), and returned with the degrees (`Degrees::resolve_levels` → `ResolvedDegrees`). The builder hands
@@ -8963,3 +8954,36 @@ request, using this template:
 - **Laplace:** not touched (the Helmholtz device operator, a crate-private predicate of the Helmholtz operator, the
   test; Laplace's kernels and static rule called, not changed).
 - **Follow-ups:** none. Next in the locust lane: CH7.5d, CH7.5e, CH7.6.
+
+## 2026-12-15: CH8.7 The cut and the assigned locals beyond uniform workloads
+- Done: the H8 gate's follow-up (review 2026-12-14, A24–A27, B35, L15), off the list, taken by name on the Kathleen
+  lane. Report `tetraleaf-validate/results/helmholtz-ch8-7.md`, record `docs/helmholtz/tasks/CH8.7.md`; runs
+  `tools/helmholtz/ch8-7-runs.sh`, `ch8-7-campaign.sh`, `ch8-7-tables.py`.
+  - `tetraleaf-plan`: `Plan::with_global_locals_on` applies the assigned `Global` locals to a plan built without them,
+    `with_rules_on`'s plan bit for bit. `tetraleaf-exec`'s `replan_after` uses it on the plan in hand where no V level
+    is raised, instead of building that plan again: the default multi-rank build builds one plan fewer. At 4 × 10 the
+    build's `replan` part falls 0.154 → 0.037 s on W3 (no box left, no second plan) and 0.564 → 0.315 s on W1 kD = 1000.
+  - Kathleen 692963 (4 nodes) and 692964 (2 nodes), 82 launches, under `Assigned`. The cut stays off: +8.0 % on W1
+    kD = 500 at 4 × 40 (+7.4 % AVX2), +0.4 % on W2. Only the Plummer sphere on AVX-512 is faster with it (−6.7 %); AVX2
+    there is +4.3 % and 2 × 40 is +7.5 %. A24's gain was read under `Shared`.
+  - The 4 GiB cap stays: −0.3 % and +0.3 % against 1 GiB at 2 and 4 nodes, so A26's 3.6 % was drift.
+  - At 4 nodes 40 × 1 is faster than 4 × 10 by 4.8–8.2 % (A27's reversal, beyond the margin on all three cases).
+  - 10⁻⁸ and complex k (kD = 500 + 10i) at 4 × 40: the same checksums at 160 and 40 ranks, 0.059 ε and 5.4e-5 ε, the
+    node's Pss 14.8 and 15.2 GB.
+  - Every checksum is the same over the cut, the cap, the splits and the rank counts, and W1's and W3's are CH8.1d's.
+- Tests: `mpi_regressions`' `check_global_locals` holds `with_global_locals_on` on the rule-less plan to `with_rules_on`
+  (every scenario, the cube, the Plummer sphere), with no rule to the plan given, and on another tree's index to
+  `IndexMismatch` (`check_redistribution_errors`). The Helmholtz `check_global_locals` and `helmholtz_node`'s
+  `check_assigned` are unchanged and passing.
+- Checks, M6: fmt; Clippy of `tetraleaf-plan` and `tetraleaf-exec` (all targets; exec also `cpu,metal`) and
+  `tetraleaf-validate`; `cargo check -p tetraleaf-exec --features cuda`; docs. `mpi_regressions` at 1, 2, 4, 8 ranks.
+  `helmholtz_fmm` at 1, 2, 4, 8 and `helmholtz_node` at 1, 2, 4 (opt-level 1). The scripts' smoke at 4 ranks (untimed).
+- Checks, Kathleen: `check.sbatch root strict` (692965) passed every step in 38 min; `mpi.sbatch 1 2 4 8` (692985) passed
+  all 72 launches (18 executables at 1, 2, 4, 8 ranks).
+- Decisions: at the plan (the user, 2026-12-15): question 1, the new `tetraleaf-plan` method, "Add it (Recommended)";
+  questions 2 and 3, the cut's and the cap's readings, "As proposed (Recommended)". On the results, the cut's one faster
+  case: "Keep off (Recommended)". No default changes.
+- Laplace: `Plan::new`, `with_rules`, `with_rules_on`, the evaluator and the exchanges are unchanged; Laplace never calls
+  the new method. `mpi_regressions` passes at 1–8 ranks and the strict check passes. No D9: no code Laplace runs
+  changed.
+- Follow-ups: none. CH8.8 stays off the list.

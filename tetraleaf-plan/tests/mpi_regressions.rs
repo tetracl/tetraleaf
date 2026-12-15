@@ -1919,6 +1919,21 @@ fn check_global_locals<C: CommunicatorCollectives>(
     let on = Plan::with_rules_on(octree, index, &rules)
         .unwrap_or_else(|error| panic!("{name}: global locals on the index: {error}"));
     assert!(on == assigned, "{name}: with_rules_on is with_rules");
+    // The rule on the plan in hand (Helmholtz CH8.7): `plan` is built on `extra`, without it.
+    let index = BoxIndex::of_octree(octree).unwrap_or_else(|error| panic!("{name}: {error}"));
+    let later = plan
+        .clone()
+        .with_global_locals_on(octree, index.clone(), &rules)
+        .unwrap_or_else(|error| panic!("{name}: global locals on the plan in hand: {error}"));
+    assert!(
+        later == assigned,
+        "{name}: with_global_locals_on is with_rules"
+    );
+    let unchanged = plan
+        .clone()
+        .with_global_locals_on(octree, index, &extra)
+        .unwrap_or_else(|error| panic!("{name}: no rule on the plan in hand: {error}"));
+    assert!(unchanged == *plan, "{name}: with no rule, the plan given");
     assert!(
         !plan.assigns_global_locals() && plan.global_local_levels().is_empty(),
         "{name}: the plan without the rule assigns nothing"
@@ -4045,6 +4060,22 @@ fn check_redistribution_errors<C: CommunicatorCollectives>(
     assert_eq!(
         error, expected,
         "{name}: a plan on the index of another tree"
+    );
+    // The assigned `Global` locals on the plan in hand, on that index (Helmholtz CH8.7): the
+    // same check, before the offers.
+    let weight = global_weight;
+    let rule = GlobalLocals::new(&weight);
+    let rules = PlanRules {
+        global_locals: Some(&rule),
+        ..PlanRules::default()
+    };
+    let error = plan
+        .clone()
+        .with_global_locals_on(octree, other.index().clone(), &rules)
+        .err();
+    assert_eq!(
+        error, expected,
+        "{name}: the global locals on the index of another tree"
     );
 
     let redistribution =

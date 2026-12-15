@@ -258,8 +258,8 @@ module docs `helmholtz::operator` unless named):
   `ranks_per_node` (1 GiB until CH8.2); `HelmholtzFmm::top_cap`, `top_threshold`; only routes change, never a bit): `check_top_cap`.
 - The assigned `Global` locals (CH8.6b; `HelmholtzFmmBuilder::global_assignment`, `GlobalAssignment`, default `Assigned`;
   `HelmholtzFmm::global_locals`): the rule (`tetraleaf_plan::global`) goes on the plan the evaluator runs only, rebuilt in
-  `replan_after` with the near rules of the plan it replaces, after every choice the build makes from a plan, so those stay
-  `Shared`'s; weights `cost::helmholtz::global_weight` of the agreed constants; agreed in step 2; only rows move, never a bit:
+  `replan_after` with the near rules of the plan it replaces (on the plan in hand where no level is raised, CH8.7:
+  `Plan::with_global_locals_on`), after every choice the build makes from a plan, so those stay `Shared`'s; weights `cost::helmholtz::global_weight` of the agreed constants; agreed in step 2; only rows move, never a bit:
   `check_global_locals`, `helmholtz_node`'s `check_assigned`.
 - The local store's windows (CH8.1d; `tetraleaf-plan`'s `Plan::local_window`: no ghost holds a local): code that walks a
   level's locals by position takes the slice's `first()` (`driver::Execution::boxes`, `blocks`, `parents` do);

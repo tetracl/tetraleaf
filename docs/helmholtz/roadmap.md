@@ -14,15 +14,16 @@ Status (2026-12-15, the plan to H9.G): **HR, H0, H1, H2, H3, H4, H5, H6 and H8 c
 H9.G" below; the user, 2026-12-12: "All decisions as recommended, apart from the M6 timed run"). Kathleen lane (item 21):
 its list done: CH9.1b (CH9.1's Kathleen campaign: 20 rows on one node, ours at four splits, 4 × 10 the node's split under
 `Assigned`, 9 cases above 1.1× for CH9.1c2) and CHA.20 (`check.sbatch`'s tests at CI's opt-level 1, `root strict` in
-38.5 min); it waits for H7.G and H9.G. locust lane (item 22): CH7.5f, CH0.5, CH7.2, CH7.3, CH7.1a and CH7.1b done; next
-CH7.4, CH7.1c, CH7.5d, CH7.5e, CH7.6 (at four splits, as CH9.1b), H7.G. Mac lane (item 23): CH9.0a, CH0.8b, CH9.0b,
+38.5 min); off the list, CH8.7 by name (the cut stays off and the 4 GiB cap stays under `Assigned`, 40 × 1 the faster
+split at four nodes, the rule on the plan in hand); it waits for H7.G and H9.G. locust lane (item 22): CH7.5f, CH0.5, CH7.2, CH7.3, CH7.1 (CH7.1a–c) and CH7.4
+(CH7.4a, CH7.4b) done; next CH7.5d, CH7.5e, CH7.6 (at four splits, as CH9.1b), H7.G. Mac lane (item 23): CH9.0a, CH0.8b, CH9.0b,
 CH9.1a (CH9.1a1) and CH9.1c1 done (and, off the list, CH9.0c1, CH9.0c2a and CH9.0c2b, the dipoles' P2P and prices);
 next CH9.1c2 (waits CH7.6, H7.G), H9.G. No timed run on the M6. CHR.3 and CH8.1c closed unrun (into
 CH4.6b and CH8.2); D10 signed off (the transform as a GEMM); the Helmholtz device path f64 only at H7's close (D3; CH7.7
 off the list). Off the list: eight H4 tasks, CH4.6b, CH4.9c, CH6.1i, CH2.3e, CH2.3g, CH2.3h, CH2.1d3d, CH2.1d3c3,
-CHA.7d4, CHA.7d5, CH8.3, CH8.4, CH8.5, CH8.6c, CH8.7 and CH8.8 (the last two added at the gate), CH9.0c, CH9.1a2 and
+CHA.7d4, CHA.7d5, CH8.3, CH8.4, CH8.5, CH8.6c, CH8.8 (added at the gate; CH8.7, added with it, done), CH9.0c, CH9.1a2 and
 CH9.1d (which holds the earlier reviews' Alsos for CH9.1: the gate's risk 1, kept off by the user, 2026-12-14). The
-project was renamed tetraleaf on 2026-11-21. Of H7, CH7.1a, CH7.1b, CH7.2, CH7.3, CH7.5a–c and CH7.5f are done, and of H9, CH9.0a,
+project was renamed tetraleaf on 2026-11-21. Of H7, CH7.1, CH7.2, CH7.3, CH7.4, CH7.5a–c and CH7.5f are done, and of H9, CH9.0a,
 CH9.0b, CH9.1a1, CH9.1b and CH9.1c1. The history of this line until H6.G is in
 `progress.md` and in this file's history (`git show 4b5b37f:docs/helmholtz/roadmap.md`); until H1.G
 in `git show 8475009:docs/helmholtz/roadmap.md`; until the H4 gate in `git show
@@ -1334,15 +1335,11 @@ Condensed at the gate (2026-12-14); the lines in full in `git show 28debd14:docs
   10⁶ points and kD = 500. *Done when:* the waves buffer and the waves tables sized and built only for the levels that keep
   V pairs after the near rules, the outputs bit for bit, and the node's Pss on W1 at kD = 1000, 10⁻⁸ measured before and
   after (or the reason the pages were never resident). *Needs:* none.
-- [ ] **CH8.7 The cut and the assigned locals beyond uniform workloads.** Added at the HR, H0 and H8 gate (review
-  2026-12-14, A24, A25, A26, B35; the user, 2026-12-14: "Accept all (Recommended)"), off the priority list. CH8.2 kept the
-  work-weighted cut off by the busiest rank's net compute while the evaluation was 4.6–5.5 % faster with it at four nodes,
-  under `Shared`; H8 ran no non-uniform workload on several nodes, and the 4 GiB cap rests on one case. *Done when:* at
-  4 × 40 on Kathleen under `Assigned`, the cut off and on on W1 and W2 at kD = 500 and W4's Plummer sphere, three launches
-  per setting, read on the evaluation time (a reading stated before the runs); the cap 1 against 4 GiB on W1 at kD = 1000,
-  three launches each; one launch at 10⁻⁸ and one at complex k at 4 × 40, bits against fewer ranks and memory, untimed.
-  Also (A27, L15): the second plan skipped where no box would be copied (4 × 10 copies none), and the 40 × 1 against 4 × 10
-  reversal under `Assigned` measured. *Needs:* none.
+- [x] **CH8.7 The cut and the assigned locals beyond uniform workloads.** `helmholtz-ch8-7.md`, record
+  `docs/helmholtz/tasks/CH8.7.md`: under `Assigned` the cut stays off (+8.0 % W1, +0.4 % W2, −6.7 % Plummer on AVX-512 only
+  at 4 × 40), the 4 GiB cap stays (±0.3 %), 40 × 1 beats 4 × 10 at 4 nodes by 4.8–8.2 %, 10⁻⁸ and complex k bit for bit
+  over 160 and 40 ranks; the rule on the plan in hand (`Plan::with_global_locals_on`). *Sign-off:* "Add it (Recommended)",
+  "As proposed (Recommended)" ×2 at the plan, "Keep off (Recommended)", 2026-12-15.
 - [ ] **CH8.8 The multipole exchange's buffers per node.** Added at the HR, H0 and H8 gate (review 2026-12-14, A28), off the
   priority list. The exchange's buffers are not under the byte cap: 5.7–8.1 GiB per node at kD = 1000 at 40 ranks per node,
   6.7–10.8 GiB at 160 (CH8.2 §4, counted). *Done when:* the buffers bounded per node (a cap, or the exchange in rounds),
