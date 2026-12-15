@@ -153,8 +153,83 @@ No convention, dependency or Laplace path changes.
 
 ## Pending runs
 
-(filled in step 6)
+None.
 
 ## Open questions
 
-(filled when they arise)
+For sign-off, in the PR:
+1. **x86's P2M spread.** x86's complex-path P2M ratio spreads by 1.27, above the plan's 25 %: 12.1–12.3 at p = 22–26 and
+   9.6–11.1 at p = 15.
+   - Recommended: no degree-dependent form now. It is moot while x86 keeps the charges' prices, and CH9.0c3 would change
+     P2M's cost anyway.
+   - Alternative: fit a + b q² for the dipole term's P2M on x86 in a later task.
+2. **CH9.0c3**, a batched host dipole P2M and P2L, off the list. The dipoles' P2M runs the reference per source point
+   and costs 8–11× a charge's. Recommended: add it off the list. Alternative: no task.
+3. **Adoption.** Recommended: as the plan's reading gives it, NEON takes the measured prices and x86 the charges'.
+   Alternative: the charges' prices on every class, since NEON's gain is 0.3 % on the geometric mean.
+
+## Done (2026-12-15)
+
+Report `tetraleaf-validate/results/helmholtz-ch9-0c2b.md`.
+
+- **Code.**
+  - `DipolePrices` (the ratios, their scaling of `VCosts`, `WxCosts` and `HelmholtzCosts` by the source type), the
+    constants per class and kind of k, `dipole_prices_for` (the ratios) and `adopted_dipole_prices` (NEON's; `None` on
+    x86).
+  - `HelmholtzFmmBuilder::dipole_prices(DipolePricing)`: `Measured` (the default), `Charges` (the old behaviour) and
+    `Named`; `HelmholtzFmm::dipole_prices`.
+  - The harness's `Case::dipole_prices` (`Charges` in `Case::new`, the library's in `Case::defaults`) and
+    `--dipole-prices`.
+- **Tests.**
+  - `the_dipoles_prices`: the scaling, the crossovers' factors, `SAME`.
+  - `the_adopted_dipole_prices`: NEON's ratios; none on x86 or the scalar ISA.
+  - `check_dipole_prices` (`helmholtz_near`, 1, 2 and 4 ranks):
+    - with charges alone the default's crossovers are `Charges`' bit for bit;
+    - named ratios move the V, W and X crossovers by the factors, to 10⁻¹²;
+    - both prices' outputs are within `NEAR_ERROR_BOUND` of the rules off; the one-rank FMM's bits;
+    - the choices move: the sphere converts 5,810 and 4,978 V pairs against 6,094.
+- **The ratios** (the in-FMM medians, f64, gradients):
+
+  | class | P2P complex | P2P Yukawa | P2M complex | P2M Yukawa |
+  | --- | ---: | ---: | ---: | ---: |
+  | AVX-512 | 1.309 | 1.450 | 11.04 | 8.79 |
+  | AVX2 | 1.592 | 1.284 | 11.01 | 8.75 |
+  | NEON | 1.349 | 1.321 | 11.29 | 8.19 |
+
+  The potential's P2P is CH9.0c2a's per-pair φ ratio; P2L is 1.
+- **The A/B**, geometric mean of A / B over the cases whose pairs differ:
+
+  | class | geometric mean | slower beyond the spread | reading |
+  | --- | ---: | --- | --- |
+  | NEON | 0.997 | none | adopt |
+  | AVX-512 | 1.010 | W3 at kD 100 and 500 | keep `Charges` |
+  | AVX2 | 0.994 | W3 at kD 500 | keep `Charges` |
+
+  Every A run is within ε.
+
+### Checks run
+
+| command | where | result |
+| --- | --- | --- |
+| `cargo fmt --all -- --check`; `cargo clippy --workspace --all-targets -- -D warnings` | M6 | passed |
+| `cargo test -p tetraleaf-exec --lib` (the two unit tests) | M6 | passed |
+| `run-mpi-tests.sh` (opt-level 1): the whole list at 1, 2 and 4 ranks | M6 | passed |
+| `cargo test -p tetraleaf-exec --lib --test helmholtz --test operator`; `cargo test -p tetraleaf-validate` (opt-level 1) | M6 | passed |
+| `shellcheck`; `ch9-0c2b-tables.py selftest` | M6 | passed |
+| the ratios | Kathleen 692634; locust | done |
+| the A/B | Kathleen 692642; locust (rerun) | done |
+
+### Deviations
+
+- **P2L** has no counted level on any class: the W/X rule converts nearly every X pair. Only NEON's W1 at kD 100 ran
+  4,219 units (ratio 2.43). The plan's fallback (the other class's) had nothing to take, so P2L stays at the charges'
+  price (ratio 1) everywhere.
+- **A failing class resolves to no scaling** (`adopted_dipole_prices` returns `None`), not to "ratios set to 1" as the
+  plan worded it. Ratios of 1 price a point with a charge and a dipole as two charges, not as the one charge of the
+  prices before this task.
+- **The potential's P2P ratio** is CH9.0c2a's per-pair f64 φ ratio, because the runs had gradients. On AVX-512 the
+  in-FMM gradient ratio (1.31) matches the per-pair one (1.31).
+- **locust's first A/B pass** (07:10–07:18) overlapped the locust lane's builds and is set aside unread. The rerun ran
+  with the lane off locust, at load 2.15 before its first launch.
+- **The A/B reader** was written against the harness's "Leaves" and "Near pairs" tables after a first draft read a line
+  that does not exist, before any A/B output was read.

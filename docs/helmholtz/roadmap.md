@@ -1363,34 +1363,30 @@ Condensed at the gate (2026-12-14); the lines in full in `git show 28debd14:docs
   defaults every one of 498 rows (W1 and W3, real, complex and imaginary k, 10⁻³–10⁻⁸, real, complex and normal moments;
   NEON, AVX-512, AVX2) within ε, at most 0.363 ε; no dipole degree term needed. FMM3D's `dipvec` is §3.15's d (3·10⁻¹⁶)
   and meets its eps but at 10⁻³ on kD 100, as its charges.
-- [ ] **CH9.0c A SIMD dipole P2P for Helmholtz.** Added at CH9.0b1, off the list (its question 1; the user on #340,
-  2026-12-12: "Q1 as recommended"; CH9.1b's dipole rows labelled as the reference P2P's): the dipole P2P of
-  `tetraleaf-simd`'s `P2pKernel` for the Helmholtz family (complex k and Yukawa, real and complex moments; Laplace's
-  `evaluate_dipoles` the pattern), in place of the reference's per-target `p2p_dipoles`, with the near rules' and the
-  cost model's prices for dipoles. *Done when:* the kernel within its accuracy contract of the reference on every
-  ISA, the FMM's dipole errors within 1.01× the reference's, Laplace's kernels unchanged bit for bit (constraint 1:
-  `tetraleaf-simd` is Laplace's path), the dipole P2P's time against the reference's on locust and Kathleen.
-  *Needs:* CH9.0b1. *Machines:* locust, Kathleen. Taken by name on 2026-12-14 (the user: `/next-task CH9.0c`) and
-  split into CH9.0c1 and CH9.0c2 (its plan: one PR too large), both off the list.
+- [x] **CH9.0c A SIMD dipole P2P for Helmholtz.** Added at CH9.0b1, off the list (its question 1; the user on #340,
+  2026-12-12: "Q1 as recommended"); taken by name on 2026-12-14 (`/next-task CH9.0c`). Done in CH9.0c1 (the kernels) and
+  CH9.0c2 (CH9.0c2a, the FMM on them; CH9.0c2b, the dipoles' prices).
 - [x] **CH9.0c1 The Helmholtz and Yukawa dipole P2P kernels.** Record `docs/helmholtz/tasks/CH9.0c1.md`; design
   `docs/design/simd-p2p.md` §4.13. `evaluate_helmholtz_dipoles` and `evaluate_yukawa_dipoles`. Errors at most 10.5u and
   35.1u, plus 8.6u and 15.3u per unit |k| r, against the derived (76 + 12 |k| r) u_T and (400 + 48 |k| r) u_T (NEON on
   the M6; AVX2 and AVX-512 on Kathleen, 692347). Laplace's code is `main`'s, so no D9. Signed off at its plan on
   2026-12-14: "Go ahead (Recommended)", "Split c1/c2 (Recommended)".
-- [ ] **CH9.0c2 The FMM's dipole P2P on the kernels, its prices and times.** *Done when:* the Helmholtz operator's
-  dipole P2P on CH9.0c1's kernels under every `P2pChoice` but `Reference` (which keeps the reference), the FMM's
-  dipole errors within 1.01× the reference's (W1 and W3, real, complex and imaginary k, the ε of CH9.0b2), threads and
-  ranks bit for bit, the near rules' and the cost model's prices for dipoles per machine class, and the dipole P2P's
-  time against the reference's on locust and Kathleen. *Needs:* CH9.0c1. *Machines:* locust, Kathleen. Split on 2026-12-14 into
-  CH9.0c2a and CH9.0c2b (its plan: an operator path, a matrix, two machines' times and two price tables), off the list.
+- [x] **CH9.0c2 The FMM's dipole P2P on the kernels, its prices and times.** Done in CH9.0c2a and CH9.0c2b (split on
+  2026-12-14, its plan).
 - [x] **CH9.0c2a The FMM's dipole P2P on the kernels.** Report `tetraleaf-validate/results/helmholtz-ch9-0c2a.md`,
   record `docs/helmholtz/tasks/CH9.0c2a.md`. Errors on CH9.0b2's 489 rows within 1.01× the reference P2P's (NEON,
   AVX-512, AVX2). The FMM's P2P 10.2–10.8× faster on Kathleen and 2.7–3.1× on locust; a dipole costs 1.1–1.6× a
   charge (CH9.0c2b's input).
-- [ ] **CH9.0c2b The dipoles' prices.** Record `docs/helmholtz/tasks/CH9.0c2b.md`. *Done when:* the near rules' (V, W/X) and the cost model's P2P (and P2M, P2L)
-  prices for dipole sources per machine class, from CH9.0c2a's measured ratios; the converted pairs within
-  `NEAR_ERROR_BOUND`; the choices and the time effect on W1 and W3 with dipoles on locust and Kathleen. *Needs:*
-  CH9.0c2a. *Machines:* locust, Kathleen.
+- [x] **CH9.0c2b The dipoles' prices.** Report `tetraleaf-validate/results/helmholtz-ch9-0c2b.md`, record
+  `docs/helmholtz/tasks/CH9.0c2b.md`. A dipole costs P2P 1.28–1.59× and P2M 8.2–11.3× a charge in the FMM (P2L
+  unmeasured, kept). `DipolePricing::Measured` adopted on NEON (0.997×); x86 keeps the charges' prices (its A/B 1.010×
+  and 0.994×, W3 slower beyond the spread).
+- [ ] **CH9.0c3 A batched host dipole P2M and P2L.** Added at CH9.0c2b (its question 2), off the list: the dipole terms
+  of P2M and P2L by a batched kernel of `tetraleaf_tables::helmholtz::leaf` (the charges' `LeafP2m` the pattern) in place
+  of the reference per source point, which costs 8–11× a charge's P2M (CH9.0c2b's report §2). *Done when:* the kernel
+  within a derived contract of the reference, the FMM's dipole errors within 1.01× the reference's, the dipoles' P2M
+  (and P2L) ratios and `DipolePrices` remeasured, the time on locust and Kathleen. *Needs:* CH9.0c2b.
+  *Machines:* locust, Kathleen.
 - [ ] **CH9.1 The final comparison with FMM3D.** Added on 2026-11-07 (the user: "can you
   schedule an in depth comparison with fmm3d when all optimizations are applied?"), after the
   last optimisation: H4 to H8 closed and every default signed off (D7, D8, the device
@@ -1450,7 +1446,7 @@ Condensed at the gate (2026-12-14); the lines in full in `git show 28debd14:docs
   `--strategy batched`); each with its dry-run seconds on Kathleen and locust and the matrix's cut redone. *Needs:*
   CH9.1a1. *Machines:* Kathleen, locust.
 - [ ] **CH9.1b The Kathleen runs.** *Done when:* the tiers on one Kathleen node and our multi-node rows (H8, labelled
-  apart), the node quiet for each run, the jobs and nodes named; the dipole rows once CH9.0b is merged, labelled as the reference P2P's until CH9.0c (CH9.0b1's question 1). From CH9.1a1's question 3 (the two-hour budget): the 20 rows of
+  apart), the node quiet for each run, the jobs and nodes named; the dipole rows once CH9.0b is merged, labelled as the reference P2P's until CH9.0c (CH9.0b1's question 1; the kernels since CH9.0c2a, 2026-12-15). From CH9.1a1's question 3 (the two-hour budget): the 20 rows of
   `tetraleaf-validate/results/helmholtz-ch9-1a.md` §6 (W1, W2, W3 at kD = 10, 100, 500 with W3 at N = 10⁶, kD = 200;
   W4's four at kD = 10; W1 at kD = 100 per level and on one thread; complex k, Yukawa, dipoles, charges and dipoles,
   rustfft), `EPS=T3 SPLITS=2x20 REPEAT=1`, CH4.5's grid imported, about 1.75 h. Also (review 2026-12-14, A27, risk 2): the split read under `GlobalAssignment::Assigned`, which reversed 40 × 1 against 4 × 10 at four nodes (CH8.6b). *Needs:* CH9.1a,
@@ -1482,7 +1478,7 @@ Condensed at the gate (2026-12-14); the lines in full in `git show 28debd14:docs
   rows; tier 1's kD = 30, 250 and W3 at N = 10⁶, kD = 500, W4 at kD = 1 and 100; the rest of tier 2; tier 6; D1's six ε
   and the four splits on the core rows. Report CH9.1a1's dry-run times (`helmholtz-ch9-1a.md`). *Needs:* CH9.1a2 (for its
   rows), CH9.1b, CH7.6. *Machines:* Kathleen, locust.
-- [ ] **H9.G Gate.** `/milestone-gate H9`. *Needs:* every task above but CH9.0c, CH9.1a2 and CH9.1d (off the list). On H7.G's two review passes, none of its own (the plan to H9.G, decision 10).
+- [ ] **H9.G Gate.** `/milestone-gate H9`. *Needs:* every task above but CH9.0c, CH9.0c3, CH9.1a2 and CH9.1d (off the list). On H7.G's two review passes, none of its own (the plan to H9.G, decision 10).
 
 ## Architecture and cleanup (HA)
 

@@ -8639,3 +8639,24 @@ request, using this template:
 - **Laplace:** not touched (new modules; the tables' bits unchanged).
 - **Follow-ups:** CH7.1b (the wiring into `HelmholtzDevice`, with the compile time per backend and degree on the first
   device FMM), next in the locust lane; then CH7.4, CH7.1c.
+
+## 2026-12-15: CH9.0c2b The dipoles' prices
+- Done: the near rules and the cost model price dipole sources by `DipolePrices` (per unit, the dipole part's cost over
+  the charge's: P2P, its potential, P2M and P2L per source point; × r for dipoles, × (1 + r) for both), per class and kind
+  of k. `HelmholtzFmmBuilder::dipole_prices(DipolePricing::{Measured, Charges, Named})`, with `Measured` the default
+  through `adopted_dipole_prices`. The harness's `--dipole-prices`. Report `tetraleaf-validate/results/helmholtz-ch9-0c2b.md`,
+  record `docs/helmholtz/tasks/CH9.0c2b.md`.
+- Runs: the ratios from the same trees with charges and with dipoles, in the FMM (Kathleen 692634, locust):
+  - P2P 1.31, 1.59 and 1.35 on the complex path (AVX-512, AVX2, NEON); P2M about 11 (Yukawa 8.2–8.8);
+  - P2L unmeasured (no level ran 10⁴ units).
+
+  The A/B, measured against charge prices (Kathleen 692642; locust after a rerun, the first pass overlapping the locust
+  lane's builds):
+  - NEON 0.997× and adopted;
+  - AVX-512 1.010× and AVX2 0.994×, W3 slower beyond the spread, so x86 keeps the charges' prices.
+- Tests: `the_dipoles_prices`, `the_adopted_dipole_prices`, `check_dipole_prices` (`helmholtz_near`, the crossovers by the
+  factors, the outputs within `NEAR_ERROR_BOUND`, the one-rank bits); the MPI list at 1, 2 and 4 ranks on the M6.
+- Questions (PR): x86's P2M spread (a degree form, moot now); CH9.0c3 (a batched host dipole P2M and P2L, off the list);
+  the adoption as the reading gives it.
+- Laplace: unchanged (`cost/helmholtz.rs` and the Helmholtz builder; no Laplace path).
+- Follow-ups: CH9.0c3 (roadmap, question 2). CH9.0, CH9.0c and CH9.0c2 are done.

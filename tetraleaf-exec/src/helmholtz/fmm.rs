@@ -254,9 +254,9 @@ pub use crate::cost::helmholtz::{
     HelmholtzCosts, LevelCosts, LevelM2l, LevelWork, V_COSTS_NEON, V_COSTS_X86,
     V_P2P_POTENTIAL_SHARE, VCosts, WX_COSTS_NEON, WX_COSTS_X86, WxCosts, YUKAWA_DIPOLE_PRICES_AVX2,
     YUKAWA_DIPOLE_PRICES_NEON, YUKAWA_DIPOLE_PRICES_X86, YUKAWA_V_COSTS_NEON, YUKAWA_V_COSTS_X86,
-    YUKAWA_WX_COSTS_NEON, YUKAWA_WX_COSTS_X86, dipole_prices_for, helmholtz_costs,
-    raised_crossover, v_after_plan_crossover, v_costs, v_costs_for, v_crossover, wx_costs,
-    wx_costs_for, wx_crossovers, yukawa_raised_crossover,
+    YUKAWA_WX_COSTS_NEON, YUKAWA_WX_COSTS_X86, adopted_dipole_prices, dipole_prices_for,
+    helmholtz_costs, raised_crossover, v_after_plan_crossover, v_costs, v_costs_for, v_crossover,
+    wx_costs, wx_costs_for, wx_crossovers, yukawa_raised_crossover,
 };
 
 mod build;
@@ -499,7 +499,8 @@ pub enum VRaisedPrice {
 /// [`HelmholtzCosts`] was measured with charges.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum DipolePricing {
-    /// The machine class's measured [`DipolePrices`] for k's kind ([`dipole_prices_for`]): the
+    /// The machine class's measured [`DipolePrices`] for k's kind where its A/B adopted them
+    /// ([`adopted_dipole_prices`]; the ratios [`dipole_prices_for`]), else the charges' prices: the
     /// default since Helmholtz CH9.0c2b.
     #[default]
     Measured,
@@ -1163,7 +1164,7 @@ impl HelmholtzFmmBuilder {
         }
         match self.dipole_pricing {
             DipolePricing::Charges => None,
-            DipolePricing::Measured => Some(dipole_prices_for(self.k.kind(), isa)),
+            DipolePricing::Measured => adopted_dipole_prices(self.k.kind(), isa),
             DipolePricing::Named(prices) => Some(prices),
         }
     }

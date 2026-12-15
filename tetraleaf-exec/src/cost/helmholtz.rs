@@ -940,6 +940,20 @@ pub fn dipole_prices_for(kind: WavenumberKind, isa: Isa) -> DipolePrices {
     }
 }
 
+/// The [`DipolePrices`] the builder's `DipolePricing::Measured` applies on the machine class of
+/// `isa` for k's `kind` (Helmholtz CH9.0c2b): the class's measured ratios ([`dipole_prices_for`])
+/// where its A/B adopted them, `None` (every source point priced as a charge, the prices before
+/// CH9.0c2b) where it did not. x86's AVX-512 and AVX2 kept the charges' prices: with the measured
+/// ratios their evaluations were not faster (geometric means 1.010 and 0.994, W3 slower beyond the
+/// launches' spread); NEON adopted them (0.997, no case slower beyond the spread;
+/// tetraleaf-validate/results/helmholtz-ch9-0c2b.md).
+pub fn adopted_dipole_prices(kind: WavenumberKind, isa: Isa) -> Option<DipolePrices> {
+    match isa {
+        Isa::Neon => Some(dipole_prices_for(kind, isa)),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1265,6 +1279,32 @@ mod tests {
         assert_eq!(
             DipolePrices::factor(3.0, SourceType::ChargesAndDipoles),
             4.0
+        );
+    }
+
+    /// The classes' adoption (Helmholtz CH9.0c2b): NEON's measured ratios, none on x86.
+    #[test]
+    fn the_adopted_dipole_prices() {
+        for kind in [
+            WavenumberKind::Real,
+            WavenumberKind::Complex,
+            WavenumberKind::Yukawa,
+        ] {
+            assert_eq!(
+                adopted_dipole_prices(kind, Isa::Neon),
+                Some(dipole_prices_for(kind, Isa::Neon))
+            );
+            for isa in [Isa::Avx512, Isa::Avx2, Isa::Scalar] {
+                assert_eq!(adopted_dipole_prices(kind, isa), None, "{isa}");
+            }
+        }
+        assert_eq!(
+            dipole_prices_for(WavenumberKind::Yukawa, Isa::Neon),
+            YUKAWA_DIPOLE_PRICES_NEON
+        );
+        assert_eq!(
+            dipole_prices_for(WavenumberKind::Complex, Isa::Avx2),
+            DIPOLE_PRICES_AVX2
         );
     }
 }
