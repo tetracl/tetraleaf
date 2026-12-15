@@ -136,6 +136,14 @@ before the check changes.
 - **Scripts:** `ch6-2e-runs.sh`, `ch4-3b2b-runs.sh` and `cha-7a2-runs.sh`'s stage `after` are records, their headers
   naming commit `6e0b1144` as the last that runs them.
 
+## Checks run (the M6, on `faeb3c73`)
+All passed: fmt; Clippy (default, examples, workspace all targets, exec and validate `--features cpu`, validate
+`--features rustfft`); `cargo doc --no-deps` with `-D warnings`; at opt-level 1 (`target/opt1`) CI's `cargo test`, the doc
+tests and `cargo test --workspace`; the MPI list at 2 and 4 ranks (36 launches passed; `helmholtz_near` 11.1 and 10.6 s,
+`helmholtz_yukawa` 51.9 and 46.3 s). One rank at opt-level 1: `helmholtz_near` 10.6 s, `helmholtz_yukawa` 59.8 s (CHA.8a:
+13 s, 64 s). One rank at opt-level 0, load 2.5–4.5: 173 s and 970 s (above the crate's minute, as these executables were
+before; `main` not timed at opt-level 0). Not run: machine runs (none planned), Metal and CUDA (no device code changed).
+
 ## Deviations
 - The plan named the docs of `operator_diagonal.rs`; `DampingFactor::RADII` is documented on the builder's
   `diagonal_damping` instead (its type is tetraleaf-ref's, whose doc already calls it an option for studies).
