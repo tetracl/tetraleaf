@@ -1545,8 +1545,8 @@ impl HelmholtzDriver<f64> for HelmholtzDevice {
         let sources = self.link.build(|d| d.alloc(nsources))?;
         let target_output = self.link.build(|d| d.alloc(output_size * npoints))?;
         let target_input = self.link.build(|d| d.upload(input.as_slice()))?;
-        // The largest region a leaf call moves: a level's multipoles (P2M; M2P's of the next
-        // level) or a local window's locals (P2L, L2P).
+        // The largest region a leaf call or a translation moves: a level's multipoles (P2M; M2P's
+        // of the next level; M2M's and M2L's) or a local window's locals (P2L, L2P, L2L, M2L).
         let regions = (0..views.near.len()).map(|level| {
             let multipoles = views.boxes[level].len() * self.host.multipole_size(level);
             let locals = views.windows[level].len() * self.host.local_size(level);
@@ -1660,8 +1660,6 @@ where
 mod tests {
     use super::*;
 
-    /// The leaf kernels' degrees: to `HELMHOLTZ_LEAF_MAX_DEGREE` on the device, above it the host
-    /// operator (module documentation, "The leaf operators on the device").
     /// The translations' degrees: to `rcr_max_degree` of the device and the path, above it the
     /// host operator (module documentation, "The translations on the device").
     #[test]
@@ -1692,6 +1690,8 @@ mod tests {
         assert!(!within_rcr_degrees(&info, 0, real));
     }
 
+    /// The leaf kernels' degrees: to `HELMHOLTZ_LEAF_MAX_DEGREE` on the device, above it the host
+    /// operator (module documentation, "The leaf operators on the device").
     #[test]
     fn the_largest_leaf_degree_on_the_device() {
         assert!(within_leaf_degrees(0));

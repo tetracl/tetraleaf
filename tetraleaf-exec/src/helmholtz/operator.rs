@@ -3579,7 +3579,8 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
 
     /// Whether `level`'s M2L level call is Rotation's ([`FmmOperator::m2l`]'s dispatch: not
     /// pruned, no override leaving it out, no waves, no diagonal form, no Batched, Dense or
-    /// Classes tables on it). The device operator's M2L (Helmholtz CH7.1b).
+    /// Classes tables on it), on a level with M2L (from 2) and RCR M2L tables (`has_m2l`, which
+    /// such a level always holds). The device operator's M2L (Helmholtz CH7.1b).
     #[cfg(feature = "gpu")]
     pub(crate) fn rotation_level(&self, level: usize) -> bool {
         let kernel = &self.kernel;

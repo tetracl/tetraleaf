@@ -36,7 +36,8 @@
 //! - **The translations on the device** (CH7.1b, now the default placement with the leaf
 //!   operators: M2M, L2L, and M2L on the levels whose M2L is Rotation's): the same cases and
 //!   reading; the same under `HelmholtzM2l::Rotation`, so that the device's M2L runs on every level
-//!   (asserted that a level with V pairs runs Rotation); each of the seven kinds that move the
+//!   (asserted per kind that the default placement launches more than the same FMM with M2M, L2L
+//!   or M2L on the host, on some rank); each of the seven kinds that move the
 //!   expansions alone beside P2P under Rotation; the transfers with two uploads, a launch and a
 //!   download per translation call (M2M per pass).
 //! - **Charges and dipoles** at every source on the cube at kD = 1, bit for bit, and the output
@@ -580,21 +581,58 @@ fn check_each_kind(
     }
 }
 
-/// That `builder`'s M2L is Rotation's on a level with V pairs on some rank (so that the device's
-/// M2L runs there; Helmholtz CH7.1b), agreed; prints the Rotation levels.
-fn check_rotation(scenario: &Scenario, builder: &HelmholtzFmmBuilder, comm: &SimpleCommunicator) {
+/// On `backend`, that each translation of `builder` runs on the device somewhere (Helmholtz
+/// CH7.1b): the default placement's evaluation launches more kernels than the same FMM with that
+/// kind on the host, on some rank (agreed), for M2M, L2L and M2L (under `HelmholtzM2l::Rotation`,
+/// the device's M2L on every level whose degree its kernels take). Prints the levels whose M2L is
+/// Rotation's with V pairs and the launches (rank 0).
+fn check_translations_launch(
+    scenario: &Scenario,
+    builder: &HelmholtzFmmBuilder,
+    backend: Backend,
+    comm: &SimpleCommunicator,
+) {
     let inputs = Inputs::new(scenario, 1, comm);
-    let (fmm, _) = run(builder, &inputs, scenario.charges, comm);
+    let device = builder.clone().backend(backend);
+    let (fmm, _) = run(&device, &inputs, scenario.charges, comm);
     let operator = fmm.operator();
     let lists = fmm.plan().levels();
     let rotation: Vec<usize> = (2..operator.nlevels())
         .filter(|&l| operator.m2l_on(l) == HelmholtzM2l::Rotation && !lists[l].v().is_empty())
         .collect();
-    assert!(
-        !everywhere(rotation.is_empty(), comm),
-        "{}: no level with V pairs runs Rotation's M2L",
-        scenario.name
-    );
+    #[cfg(feature = "gpu")]
+    {
+        let launches = |fmm: &HelmholtzFmm<'_, f64>| {
+            fmm.device_counters()
+                .expect("a device FMM")
+                .evaluation
+                .launches
+        };
+        let all = launches(&fmm);
+        drop(fmm);
+        for kind in [OperatorKind::M2m, OperatorKind::L2l, OperatorKind::M2l] {
+            let (without, _) = run(
+                &device.clone().host_fallback([kind]),
+                &inputs,
+                scenario.charges,
+                comm,
+            );
+            let fewer = launches(&without);
+            assert!(
+                !everywhere(all == fewer, comm),
+                "{backend}: {}: {kind:?} launches nothing on the device ({all} launches with it, \
+                 {fewer} without, on every rank)",
+                scenario.name
+            );
+            if comm.rank() == 0 {
+                println!(
+                    "{backend}: {}: {kind:?} on the device, rank 0 {all} launches, {fewer} with it \
+                     on the host",
+                    scenario.name
+                );
+            }
+        }
+    }
     if comm.rank() == 0 {
         println!(
             "{}: Rotation's M2L with V pairs on levels {rotation:?} (rank 0)",
@@ -738,7 +776,7 @@ fn helmholtz_device() {
                 check_device(scenario, &builder, m, &[], backend, &comm);
                 let rotation = builder.clone().m2l(HelmholtzM2l::Rotation);
                 if m == 1 {
-                    check_rotation(scenario, &rotation, &comm);
+                    check_translations_launch(scenario, &rotation, backend, &comm);
                 }
                 check_device(scenario, &rotation, m, &[], backend, &comm);
             }
