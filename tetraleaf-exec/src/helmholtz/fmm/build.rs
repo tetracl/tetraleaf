@@ -62,10 +62,11 @@ use tetraleaf_tables::helmholtz::plane_wave::quadrature::Precision;
 
 use super::super::{
     DIAGONAL_COST_CONSTANTS, Degrees, Densities, DiagonalCosts, DiagonalShape, HelmholtzM2l,
-    HelmholtzOperator, LevelShape, NodeTables, Pruning, WavenumberKind, YUKAWA_M2L_COST_CONSTANTS,
-    YukawaM2lCosts, auto_batched_max_degree, auto_batched_min_columns, auto_plane_wave_min_degree,
-    auto_yukawa_batched_max_degree, auto_yukawa_batched_min_columns, diagonal_costs,
-    min_leaf_level, offset_class, pruned_levels, yukawa_m2l_costs,
+    HelmholtzOperator, LevelShape, LevelTolerances, NodeTables, Pruning, ResolvedDegrees,
+    WavenumberKind, YUKAWA_M2L_COST_CONSTANTS, YukawaM2lCosts, auto_batched_max_degree,
+    auto_batched_min_columns, auto_plane_wave_min_degree, auto_yukawa_batched_max_degree,
+    auto_yukawa_batched_min_columns, diagonal_costs, min_leaf_level, offset_class, pruned_levels,
+    yukawa_m2l_costs,
 };
 use super::{
     HelmholtzFmmBuilder, HelmholtzFmmError, LeafVShape, MAX_TERM_DEGREE, OpenedDevice, VAfterPlan,
@@ -146,6 +147,9 @@ pub(super) struct Levels {
     pub(super) max_leaf_points: usize,
     /// The degrees, with the overrides' (before the exponential M2L's raise).
     pub(super) degrees: Vec<usize>,
+    /// The FMM's tolerance and the levels' ε_l, the rule's degrees' (`Degrees::resolve_levels`;
+    /// Helmholtz CHA.7f), if it has a tolerance: the waves' and the operator's.
+    pub(super) tolerances: Option<LevelTolerances>,
     /// Whether k is Yukawa's.
     pub(super) yukawa: bool,
     /// Whether k is Yukawa's under [`HelmholtzM2l::Auto`].
@@ -665,10 +669,14 @@ impl HelmholtzFmmBuilder {
         let local = sources.iter().copied().max().unwrap_or(0);
         let mut max_leaf_points = 0usize;
         comm.all_reduce_into(&local, &mut max_leaf_points, SystemOperation::max());
-        let mut degrees = agree(
+        // The degrees and the levels' tolerances ε_l they meet, derived once (Helmholtz CHA.7f).
+        let ResolvedDegrees {
+            mut degrees,
+            tolerances,
+        } = agree(
             comm,
             self.degrees
-                .resolve_with(&self.degree_rule, &self.k, domain, nlevels)
+                .resolve_levels(&self.degree_rule, &self.k, domain, nlevels)
                 .map_err(HelmholtzFmmError::from),
         )?;
         // An override's degree in place of the rule's (Helmholtz CH4.4b), before every rule
@@ -725,17 +733,14 @@ impl HelmholtzFmmBuilder {
         let mut agreed_costs = [0.0f64; YUKAWA_M2L_COST_CONSTANTS];
         comm.all_reduce_into(&local[..], &mut agreed_costs[..], SystemOperation::max());
         let yukawa_costs = YukawaM2lCosts::from_array(agreed_costs);
-        // On Yukawa each level's waves read the degree rule's term (Helmholtz CH2.1d2b), on complex
-        // k its complex-k term (CH5.1b), as the operator's do (`with_plane_wave_term`,
-        // `with_plane_wave_complex_term`).
+        // On Yukawa each level's waves read the degree rule's term's ε_l (Helmholtz CH2.1d2b), on
+        // complex k its complex-k term's (CH5.1b), as the operator's do (`with_level_tolerances`).
         let wave_settings = WaveSettings {
             m2l: self.m2l,
             precision: &self.plane_wave_precision,
             auto_plane_wave: self.auto_plane_wave,
             min_degree: usize::try_from(plane_wave_min_degree).unwrap_or(usize::MAX),
-            tolerance: agreed.tolerance,
-            yukawa: self.degree_rule.yukawa,
-            complex: self.degree_rule.complex.term(),
+            tolerances: tolerances.as_ref(),
         };
         let wave_precisions = wave_levels::<T>(&wave_settings, k_root, &degrees);
         let waves: Vec<bool> = match &wave_precisions {
@@ -745,7 +750,7 @@ impl HelmholtzFmmBuilder {
         // The degree of each level's waves where predicted (p_w, CH6.1g, at the level's waves'
         // tolerance, CH2.1d2b; the degree given elsewhere).
         let wave_degrees = (0..degrees.len())
-            .map(|l| match wave_settings.level_tolerance(k_root, l) {
+            .map(|l| match wave_settings.level_tolerance(l) {
                 Some(epsilon) if waves[l] => plane_wave_degree(degrees[l], epsilon),
                 _ => degrees[l],
             })
@@ -756,6 +761,7 @@ impl HelmholtzFmmBuilder {
         Ok(Levels {
             max_leaf_points,
             degrees,
+            tolerances,
             yukawa,
             yukawa_auto,
             max_degree,
@@ -1155,12 +1161,7 @@ impl HelmholtzFmmBuilder {
         ))
         .with_auto_plane_wave(self.auto_plane_wave)
         .with_plane_wave_precision(self.plane_wave_precision.clone())
-        .with_plane_wave_tolerance(match self.degrees {
-            Degrees::Tolerance(epsilon) => Some(epsilon),
-            Degrees::PerLevel(_) => None,
-        })
-        .with_plane_wave_term(self.degree_rule.yukawa)
-        .with_plane_wave_complex_term(self.degree_rule.complex.term())
+        .with_level_tolerances(levels.tolerances.clone())
         .with_plane_wave_reach(self.plane_wave_reach)
         .with_plane_wave_split(self.plane_wave_split)
         .with_plane_wave_raise(self.plane_wave_raise)
