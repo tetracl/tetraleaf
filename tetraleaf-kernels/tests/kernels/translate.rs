@@ -973,3 +973,6 @@ mod plane_wave;
 
 /// The Helmholtz family's RCR translations (Helmholtz CH7.1a): M2M, L2L and Rotation's M2L.
 mod helmholtz_rcr;
+
+/// The diagonal form's S → F, pair and F → R (Helmholtz CH7.4a).
+mod helmholtz_diagonal;

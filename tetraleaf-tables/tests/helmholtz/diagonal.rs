@@ -314,3 +314,290 @@ fn refuses_another_degrees_scratch() {
     let signatures = vec![Complex::new(0.0, 0.0); conversions.samples()];
     conversions.f2r(&signatures, &mut locals, &mut scratch);
 }
+
+/// S → F and F → R of one box restated in plain loops from the accessors of the conversions'
+/// layout (`legendre_offsets`, `phi_offsets`, `bases`, `azimuth_map`; Helmholtz CH7.4a, the
+/// device's restatement): `s2f` and `f2r` bit for bit, so the accessors are the transforms' own.
+#[test]
+fn the_layout_accessors_restate_the_transforms() {
+    for (p, below_one) in [
+        (0, false),
+        (1, false),
+        (3, true),
+        (8, false),
+        (17, false),
+        (33, true),
+    ] {
+        let level = level(below_one);
+        let conversions = Conversions::<f64>::new(p, level.scale());
+        let mut scratch = ConversionScratch::new(&conversions);
+        let (len, samples) = (conversions.expansion_len(), conversions.samples());
+        let multipole = values(len, 7 + p as u64);
+        let mut expected = vec![Complex::new(0.0, 0.0); samples];
+        conversions.s2f(&multipole, &mut expected, &mut scratch);
+        let restated = restate::s2f(&conversions, &multipole);
+        assert!(
+            restated
+                .iter()
+                .zip(&expected)
+                .all(|(a, b)| a.re.to_bits() == b.re.to_bits() && a.im.to_bits() == b.im.to_bits()),
+            "S → F restated at p = {p}"
+        );
+        let signature = signatures_of(samples, 11 + p as u64);
+        let initial = values(len, 13 + p as u64);
+        let mut expected = initial.clone();
+        conversions.f2r(&signature, &mut expected, &mut scratch);
+        let mut restated = initial;
+        restate::f2r(&conversions, &signature, &mut restated);
+        assert!(
+            restated
+                .iter()
+                .zip(&expected)
+                .all(|(a, b)| a.to_bits() == b.to_bits()),
+            "F → R restated at p = {p}"
+        );
+    }
+}
+
+/// The transforms restated from the layout accessors, one box, products and sums rounded apart.
+mod restate {
+    use tetraleaf_math::Complex;
+    use tetraleaf_tables::helmholtz::diagonal::Conversions;
+
+    fn index(n: usize, m: usize) -> usize {
+        n * n + n + m
+    }
+
+    fn index_negative(n: usize, m: usize) -> usize {
+        n * n + n - m
+    }
+
+    fn times_i_pow(re: f64, im: f64, n: usize) -> (f64, f64) {
+        match n % 4 {
+            0 => (re, im),
+            1 => (-im, re),
+            2 => (-re, -im),
+            _ => (im, -re),
+        }
+    }
+
+    fn orders(p: usize, r: usize) -> usize {
+        if r > p { 0 } else { (p - r) / 4 + 1 }
+    }
+
+    fn combine(t: usize, reflected: bool, ca: f64, sa: f64, cb: f64, sb: f64) -> f64 {
+        match (t, reflected) {
+            (0, false) => ca + sb,
+            (0, true) => ca - sb,
+            (1, false) => cb - sa,
+            (1, true) => cb + sa,
+            (2, false) => -(ca + sb),
+            (2, true) => -(ca - sb),
+            (3, false) => -(cb - sa),
+            _ => -(cb + sa),
+        }
+    }
+
+    /// The ring of slot s: ring i for s = 2i, ring 2p − i for s = 2i + 1.
+    fn ring_of(p: usize, s: usize) -> usize {
+        if s.is_multiple_of(2) {
+            s / 2
+        } else {
+            2 * p - s / 2
+        }
+    }
+
+    /// Per order μ (index μ) the four planes of every ring slot s = 0..2(p + 1).
+    type Rings = Vec<Vec<[f64; 4]>>;
+
+    #[allow(
+        clippy::needless_range_loop,
+        reason = "slot s indexes the rows j and bases + j of Z, as the transforms do"
+    )]
+    pub fn s2f(c: &Conversions<f64>, m: &[f64]) -> Vec<Complex<f64>> {
+        let p = c.degree();
+        let half = (p + 1) * (p + 1);
+        let (legendre, phi) = (c.legendre_values(), c.phi_values());
+        let (at, phi_at, bases, n_phi) = (
+            c.legendre_offsets(),
+            c.phi_offsets(),
+            c.bases(),
+            c.azimuths(),
+        );
+        let map: Vec<_> = c.azimuth_map().collect();
+        let mut y: Rings = vec![vec![[0.0; 4]; 2 * (p + 1)]; p + 1];
+        for mu in 0..=p {
+            let mut sums = vec![[[0.0f64; 4]; 2]; p + 1];
+            for parity in 0..2 {
+                let degrees: Vec<usize> = (mu + parity..=p).step_by(2).collect();
+                for (i, sum) in sums.iter_mut().enumerate() {
+                    for (e, &n) in degrees.iter().enumerate() {
+                        let a = legendre[at[mu][parity] + i * degrees.len() + e];
+                        let x = |re: f64, im: f64| times_i_pow(re, im, (3 * (n % 4)) % 4);
+                        let plus = x(m[index(n, mu)], m[half + index(n, mu)]);
+                        let minus = if mu == 0 {
+                            (0.0, 0.0)
+                        } else {
+                            x(m[index_negative(n, mu)], m[half + index_negative(n, mu)])
+                        };
+                        for (c, v) in [plus.0, plus.1, minus.0, minus.1].into_iter().enumerate() {
+                            sum[parity][c] += a * v;
+                        }
+                    }
+                }
+            }
+            for (i, sum) in sums.iter().enumerate() {
+                for c in 0..4 {
+                    y[mu][2 * i][c] = sum[0][c] + sum[1][c];
+                    y[mu][2 * i + 1][c] = sum[0][c] - sum[1][c];
+                }
+            }
+        }
+        let mut out = vec![Complex::new(0.0, 0.0); (2 * p + 1) * n_phi];
+        for r in 0..4 {
+            let count = orders(p, r);
+            if count == 0 {
+                continue;
+            }
+            let mut z = vec![vec![[0.0f64; 4]; 2 * (p + 1)]; 2 * bases];
+            for (row, zrow) in z.iter_mut().enumerate() {
+                for (s, zs) in zrow.iter_mut().enumerate() {
+                    for t in 0..count {
+                        let a = phi[phi_at[r][0] + row * count + t];
+                        for cc in 0..4 {
+                            zs[cc] += a * y[r + 4 * t][s][cc];
+                        }
+                    }
+                }
+            }
+            for s in 0..2 * (p + 1) {
+                if s == 2 * p + 1 {
+                    continue; // the equator's partner
+                }
+                let ring = ring_of(p, s);
+                for (jj, &(j, reflected, q)) in map.iter().enumerate() {
+                    let t = (r * q) % 4;
+                    let part = |c: usize| {
+                        combine(
+                            t,
+                            reflected,
+                            z[j][s][c],
+                            z[bases + j][s][c],
+                            z[j][s][2 + c],
+                            z[bases + j][s][2 + c],
+                        )
+                    };
+                    let value = Complex::new(part(0), part(1));
+                    let sample = &mut out[ring * n_phi + jj];
+                    *sample = if r == 0 { value } else { *sample + value };
+                }
+            }
+        }
+        out
+    }
+
+    #[allow(
+        clippy::needless_range_loop,
+        reason = "slot s indexes the rows j and bases + j of Z, as the transforms do"
+    )]
+    pub fn f2r(c: &Conversions<f64>, g: &[Complex<f64>], local: &mut [f64]) {
+        let p = c.degree();
+        let half = (p + 1) * (p + 1);
+        let (legendre, phi) = (c.legendre_values(), c.phi_values());
+        let (at, phi_at, bases, n_phi) = (
+            c.legendre_offsets(),
+            c.phi_offsets(),
+            c.bases(),
+            c.azimuths(),
+        );
+        let map: Vec<_> = c.azimuth_map().collect();
+        let mut y: Rings = vec![vec![[0.0; 4]; 2 * (p + 1)]; p + 1];
+        for r in 0..4 {
+            let count = orders(p, r);
+            if count == 0 {
+                continue;
+            }
+            let mut z = vec![vec![[0.0f64; 4]; 2 * (p + 1)]; 2 * bases];
+            for s in 0..2 * (p + 1) {
+                if s == 2 * p + 1 {
+                    continue;
+                }
+                let ring = ring_of(p, s);
+                for (jj, &(j, reflected, q)) in map.iter().enumerate() {
+                    let t = (r * q) % 4;
+                    let value = g[ring * n_phi + jj];
+                    for (c, v) in [(0, value.re), (1, value.im)] {
+                        let w = if reflected { -v } else { v };
+                        let (cos, sin) = (j, bases + j);
+                        match t {
+                            0 => {
+                                z[cos][s][c] += v;
+                                z[sin][s][2 + c] += w;
+                            }
+                            1 => {
+                                z[cos][s][2 + c] += v;
+                                z[sin][s][c] -= w;
+                            }
+                            2 => {
+                                z[cos][s][c] -= v;
+                                z[sin][s][2 + c] -= w;
+                            }
+                            _ => {
+                                z[cos][s][2 + c] -= v;
+                                z[sin][s][c] += w;
+                            }
+                        }
+                    }
+                }
+            }
+            for t in 0..count {
+                for s in 0..2 * (p + 1) {
+                    let mut acc = [0.0f64; 4];
+                    for (row, zrow) in z.iter().enumerate() {
+                        let a = phi[phi_at[r][1] + t * 2 * bases + row];
+                        for cc in 0..4 {
+                            acc[cc] += a * zrow[s][cc];
+                        }
+                    }
+                    y[r + 4 * t][s] = acc;
+                }
+            }
+        }
+        for mu in 0..=p {
+            let mut eo = vec![[[0.0f64; 4]; 2]; p + 1];
+            for (i, eo) in eo.iter_mut().enumerate() {
+                for c in 0..4 {
+                    let near = y[mu][2 * i][c];
+                    if i == p {
+                        eo[0][c] = near;
+                        eo[1][c] = near;
+                    } else {
+                        let far = y[mu][2 * i + 1][c];
+                        eo[0][c] = near + far;
+                        eo[1][c] = near - far;
+                    }
+                }
+            }
+            for parity in 0..2 {
+                for (e, n) in (mu + parity..=p).step_by(2).enumerate() {
+                    let mut acc = [0.0f64; 4];
+                    for (i, eo) in eo.iter().enumerate() {
+                        let a = legendre[at[mu][2 + parity] + e * (p + 1) + i];
+                        for cc in 0..4 {
+                            acc[cc] += a * eo[parity][cc];
+                        }
+                    }
+                    let (re, im) = times_i_pow(acc[0], acc[1], n);
+                    local[index(n, mu)] = local[index(n, mu)] + re;
+                    local[half + index(n, mu)] = local[half + index(n, mu)] + im;
+                    if mu > 0 {
+                        let (re, im) = times_i_pow(acc[2], acc[3], n);
+                        local[index_negative(n, mu)] = local[index_negative(n, mu)] + re;
+                        local[half + index_negative(n, mu)] =
+                            local[half + index_negative(n, mu)] + im;
+                    }
+                }
+            }
+        }
+    }
+}
