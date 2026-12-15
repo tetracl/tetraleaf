@@ -19,8 +19,8 @@
 //! gives the host FMM's bits. P2P (Helmholtz CH7.2c), the leaf operators P2M, L2P, M2P and
 //! P2L (CH7.3d) and the translations M2M, L2L and M2L (CH7.1b) run on the device
 //! ([`HelmholtzFmm::placement`](super::fmm::HelmholtzFmm::placement)), M2L on the levels whose M2L
-//! is Rotation's (CH7.1b), the diagonal form's (CH7.4b), Batched's or Dense's (CH7.1c) and the
-//! other levels' (the waves, Classes) on the host;
+//! is Rotation's (CH7.1b), the diagonal form's (CH7.4b), Batched's or Dense's (CH7.1c) or the
+//! exponential M2L's (CH7.5d2), and Classes' levels on the host;
 //! [`HelmholtzFmmBuilder::host_fallback`](super::fmm::HelmholtzFmmBuilder::host_fallback) puts any
 //! kind on the host, and with all eight there the output is the host FMM's bit for bit.
 //!
@@ -90,7 +90,7 @@
 //! transfer, where the host skips it (a pruned level; M2L's override `Off`), where the level's
 //! degree exceeds what the kernels take on the device (`rcr_max_degree`: the working vectors in
 //! shared memory, 31 on a 32 kB CPU runtime, 84 on the H100 for the complex path), and for M2L
-//! wherever the level's M2L is not Rotation's: the waves (CH7.5d) and Classes on the host; the
+//! wherever the level's M2L is not Rotation's: Classes on the host; the waves (CH7.5d2),
 //! diagonal form, Batched and Dense on their own device calls (below), each on the host where its
 //! kernels do not take the level. Such an M2L reaches the host operator on every rank. The kernel's contract is per value
 //! (C (p + 1) u A, docs/helmholtz/tasks/CH7.1a.md), so the output is the host FMM's within its
@@ -154,6 +154,31 @@
 //! bits. The GEMM compiles per order n: one variant per distinct degree of the matrix levels. Classes
 //! (`HelmholtzM2l::Classes`) stays on the host.
 //!
+//! # The exponential M2L on the device (Helmholtz CH7.5d2)
+//!
+//! A level whose host M2L is the exponential M2L (`HelmholtzOperator::plane_wave_device_level`: not
+//! pruned, not left out, the level's waves) runs merge and shift on `tetraleaf_kernels::
+//! helmholtz_plane_wave` (CH7.5d1), the host level call restated: at attach the level's tables
+//! (`PlaneWaveLevel`'s and `MergeLevel`'s arrays, the host's own) are uploaded, and the window's V
+//! view is cut into chunks of whole parents (the private module `plane_wave`): the parents in the
+//! window's order while their computed children's distinct sources, times the vectors, fit the
+//! host's waves bound (`HelmholtzOperator::plane_wave_buffer`, the builder's `plane_wave_budget` over
+//! the ranks per node) over a source column's six blocks of 2W values, one parent always. Each
+//! chunk's lists are CH7.5d1's, per vector in turn in the host's order (`PlaneBuffer::chunk`,
+//! `sources_by_slot`, `parent_call`): the sources in their order of first reading, each parent's
+//! slots from its children's rows, per direction the geometry's accumulators whose mask meets the
+//! computed children over their slots ascending, per computed child its accumulators in mask
+//! order; source box b is multipole column b m + v of the level (from box 0), target t local
+//! column (t − window start) m + v. One plan per chunk, the working buffers of the widest. Per
+//! level call, as a translation's: the level's multipoles and the window's locals up, four launches
+//! per chunk (`HelmholtzDeviceCounters::plane_wave_launches`), the locals down. A level whose degree
+//! is above the kernels' on the device (`helmholtz_plane_wave_max_degree`: 35 on a 32 kB cube, 47 on
+//! the H100) runs on the host. Each target's local is its frames' waves in the host's order and
+//! depends on its parent's sources alone, so chunks, budgets and P ranks change no bit; the kernels
+//! agree with the host's steps to rounding (CH7.5d1's contracts), so the output is the host FMM's
+//! within its error (docs/helmholtz/tasks/CH7.5d2.md). The host operator's waves counts and times
+//! (`plane_wave_counts`, `plane_wave_times`) stay zero for the levels the device takes.
+//!
 //! # Residency
 //!
 //! | Data | On the device | Uploaded | Downloaded |
@@ -166,6 +191,7 @@
 //! | translations' tables | per level and kind on the device: the coaxial steps, the block sets, a selector per group | once at build | never |
 //! | the diagonal form's | per diagonal level: the conversions, the transfer functions, the slots, targets and pairs, the slots' signatures, a batch's scratch and a chunk's accumulators | once at build (the buffers allocated) | never |
 //! | the matrix levels' | per Batched or Dense level: the tables in the GEMM's groups, the view and its plan; one chunk scratch | once at build | never |
+//! | the exponential M2L's | per level with waves: its tables, a plan per chunk of parents, the waves, accumulators and incoming blocks of the widest chunk | once at build | never |
 //!
 //! The multipoles and locals stay in the evaluator's host stores (CH7.3's decision, its plan
 //! `docs/helmholtz/tasks/CH7.3a.md`, kept for the translations at CH7.1b's plan, the user,
@@ -197,7 +223,7 @@
 //! and one launch for each of L2P and M2P, one P2P launch, and two uploads, one launch and one
 //! download for each translation call on the device (M2M per pass, L2L, M2L; a diagonal level's
 //! M2L the same, its launches several, `HelmholtzDeviceCounters::diagonal_launches`, and a matrix
-//! level's, `matrix_launches`); on several ranks one
+//! level's, `matrix_launches`, and a level with waves', `plane_wave_launches`); on several ranks one
 //! upload of the ghost tail. One sync per download. A kind on the host fallback instead moves, for L2P, M2P
 //! and P2P, its leaves' region of the target output down and up, and for P2M and P2L nothing.
 //!

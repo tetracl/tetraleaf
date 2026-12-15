@@ -313,9 +313,13 @@ fn check_transfers(
     let launches = 1 + (count(&DEVICE_KINDS) + count(&[OperatorKind::M2m])) * nlevels;
     let mut checks = vec![
         (
-            evaluation.launches - counters.diagonal_launches - counters.matrix_launches <= launches,
+            evaluation.launches
+                - counters.diagonal_launches
+                - counters.matrix_launches
+                - counters.plane_wave_launches
+                <= launches,
             "at most the zeroing launch and a launch per level and kind on the device, beside the \
-             diagonal and matrix level calls' launches",
+             diagonal, matrix and exponential level calls' launches",
         ),
         (
             counters.diagonal_launches == 0 || placed(OperatorKind::M2l),
@@ -324,6 +328,10 @@ fn check_transfers(
         (
             counters.matrix_launches == 0 || placed(OperatorKind::M2l),
             "matrix launches only with M2L on the device",
+        ),
+        (
+            counters.plane_wave_launches == 0 || placed(OperatorKind::M2l),
+            "exponential M2L launches only with M2L on the device",
         ),
         (
             evaluation.syncs == evaluation.downloads,
@@ -1000,6 +1008,208 @@ fn check_matrix_locals(
     }
 }
 
+/// The levels of `fmm` whose M2L is the exponential M2L with V pairs on some rank, with their
+/// degrees (the same on every rank: the levels' M2L is agreed). Every such level's degree is within
+/// the device kernels' (at most 32, the raised degree; the CPU runtime's 32 kB cube takes 35).
+fn plane_wave_levels(
+    fmm: &HelmholtzFmm<'_, f64>,
+    comm: &SimpleCommunicator,
+) -> Vec<(usize, usize)> {
+    let operator = fmm.operator();
+    let lists = fmm.plan().levels();
+    (2..operator.nlevels())
+        .filter(|&l| {
+            operator.m2l_on(l) == HelmholtzM2l::PlaneWave
+                && !everywhere(lists[l].v().is_empty(), comm)
+        })
+        .map(|l| (l, operator.degree(l)))
+        .collect()
+}
+
+/// The exponential M2L's builder on `scenario` (the host's `check_plane_wave`'s: `PlaneWave`
+/// named on the plan without the empty-box rule).
+fn plane_wave_builder(scenario: &Scenario) -> HelmholtzFmmBuilder {
+    builder(scenario)
+        .empty_boxes(false)
+        .m2l(HelmholtzM2l::PlaneWave)
+}
+
+/// On `backend`, that the exponential M2L of `builder` runs on the device (Helmholtz CH7.5d2): some
+/// level has waves, the default placement's evaluation launches inside the waves' level calls on
+/// some rank (agreed), and with M2L on the host none. Prints the levels, their degrees and the
+/// launches (rank 0).
+fn check_plane_wave_launch(
+    scenario: &Scenario,
+    builder: &HelmholtzFmmBuilder,
+    backend: Backend,
+    comm: &SimpleCommunicator,
+) {
+    let inputs = Inputs::new(scenario, 1, comm);
+    let device = builder.clone().backend(backend);
+    let (fmm, _) = run(&device, &inputs, scenario.charges, comm);
+    let levels = plane_wave_levels(&fmm, comm);
+    assert!(
+        !levels.is_empty(),
+        "{backend}: {}: no level has waves",
+        scenario.name
+    );
+    #[cfg(feature = "gpu")]
+    {
+        let launches = |fmm: &HelmholtzFmm<'_, f64>| {
+            fmm.device_counters()
+                .expect("a device FMM")
+                .plane_wave_launches
+        };
+        let with = launches(&fmm);
+        drop(fmm);
+        assert!(
+            !everywhere(with == 0, comm),
+            "{backend}: {}: the waves launch nothing on the device",
+            scenario.name
+        );
+        let (without, _) = run(
+            &device.clone().host_fallback([OperatorKind::M2l]),
+            &inputs,
+            scenario.charges,
+            comm,
+        );
+        assert!(
+            everywhere(launches(&without) == 0, comm),
+            "{backend}: {}: exponential M2L launches with M2L on the host",
+            scenario.name
+        );
+        if comm.rank() == 0 {
+            println!(
+                "{backend}: {}: the waves on levels (level, degree) {levels:?}, rank 0 {with} \
+                 exponential M2L launches",
+                scenario.name
+            );
+        }
+    }
+}
+
+/// The relative L2 difference of the locals on the levels with waves, M2L alone on the device, from
+/// the host FMM's of the same settings (Helmholtz CH7.5d2's reading, stated before the runs;
+/// CH7.5d1 measured 1.5·10⁻¹⁴ per column).
+const PLANE_WAVE_LOCALS_DIFFERENCE: f64 = 1e-12;
+
+/// On `backend`, M2L alone on the device (every other kind on the host, so that the multipoles are
+/// the host's bits): on every level with waves of `builder` with `m` vectors, the window's locals
+/// (every vector and plane, summed over the ranks) within [`PLANE_WAVE_LOCALS_DIFFERENCE`] relative
+/// L2 of the host FMM's. Prints the worst level (rank 0).
+fn check_plane_wave_locals(
+    scenario: &Scenario,
+    builder: &HelmholtzFmmBuilder,
+    m: usize,
+    backend: Backend,
+    comm: &SimpleCommunicator,
+) {
+    let what = format!("{backend}: {} with {m} vectors", scenario.name);
+    let inputs = Inputs::new(scenario, m, comm);
+    let fallback: Vec<_> = EVERY_KIND
+        .into_iter()
+        .filter(|&kind| kind != OperatorKind::M2l)
+        .collect();
+    let builder = builder.clone().vectors(m).host_fallback(fallback);
+    let (host, _) = run(&builder, &inputs, scenario.charges, comm);
+    let (device, _) = run(
+        &builder.clone().backend(backend),
+        &inputs,
+        scenario.charges,
+        comm,
+    );
+    let levels = plane_wave_levels(&device, comm);
+    assert!(!levels.is_empty(), "{what}: no level with waves");
+    let mut worst = (0.0f64, 0);
+    for &(level, _) in &levels {
+        let (d, h) = (device.expansions(level).1, host.expansions(level).1);
+        assert!(
+            everywhere(d.len() == h.len(), comm),
+            "{what}: level {level}'s locals differ in length on some rank"
+        );
+        let squares = |x: &[f64]| x.iter().map(|v| v * v).sum::<f64>();
+        let diff: Vec<f64> = d.iter().zip(h).map(|(a, b)| a - b).collect();
+        let (diff, norm) = (
+            global_sum(squares(&diff), comm).sqrt(),
+            global_sum(squares(h), comm).sqrt(),
+        );
+        let relative = if norm == 0.0 { diff } else { diff / norm };
+        assert!(
+            relative <= PLANE_WAVE_LOCALS_DIFFERENCE,
+            "{what}: level {level}'s locals differ from the host's by {relative:.2e} relative L2"
+        );
+        if relative >= worst.0 {
+            worst = (relative, level);
+        }
+    }
+    if comm.rank() == 0 {
+        println!(
+            "{what}: M2L alone on the device: the locals on the levels with waves {levels:?} within \
+             {:.2e} of the host's (level {})",
+            worst.0, worst.1
+        );
+    }
+}
+
+/// The exponential M2L on the device (Helmholtz CH7.5d2), every kind on the device: CH7.1b's
+/// reading against the host FMM of the same settings with two evaluations, the transfers,
+/// `reference_output` and the one-rank device FMM on P ranks ([`check_device`]); per vector, φ and
+/// ∇φ over every target against the direct sum, the device's errors within [`PLANE_WAVE_RATIO`] of
+/// the device FMM's under Rotation ("as CH6.1 on the device"); and the device's output at the waves
+/// budget's floor (one parent per chunk) bit for bit the default budget's.
+fn check_plane_wave_device(
+    scenario: &Scenario,
+    builder: &HelmholtzFmmBuilder,
+    m: usize,
+    backend: Backend,
+    comm: &SimpleCommunicator,
+) {
+    check_device(scenario, builder, m, &[], backend, comm);
+    let what = format!(
+        "{backend}, the exponential M2L on the device: {} with {m} vectors",
+        scenario.name
+    );
+    let inputs = Inputs::new(scenario, m, comm);
+    let kind = scenario.charges;
+    let waves = builder.clone().vectors(m).backend(backend);
+    let (_, device) = run(&waves, &inputs, kind, comm);
+    let (_, rotation) = run(
+        &waves.clone().m2l(HelmholtzM2l::Rotation),
+        &inputs,
+        kind,
+        comm,
+    );
+    let mut worst = 0.0f64;
+    for v in 0..m {
+        let d = errors(scenario, &inputs, &device, v, comm);
+        let r = errors(scenario, &inputs, &rotation, v, comm);
+        assert!(
+            d.0 <= PLANE_WAVE_RATIO * r.0 && d.1 <= PLANE_WAVE_RATIO * r.1,
+            "{what}, vector {v}: errors against the direct sum {d:?} (waves), {r:?} (Rotation)"
+        );
+        let ratio = |a: f64, b: f64| if b == 0.0 { 0.0 } else { a / b };
+        worst = worst.max(ratio(d.0, r.0)).max(ratio(d.1, r.1));
+    }
+    let (fmm, floor) = run(&waves.clone().plane_wave_budget(0), &inputs, kind, comm);
+    drop(fmm);
+    assert_same(
+        &format!("{what}: the budget's floor"),
+        &floor,
+        &device,
+        comm,
+    );
+    if comm.rank() == 0 {
+        let e = errors(scenario, &inputs, &device, 0, comm);
+        println!(
+            "{what}: device error (vector 0) {:.2e} (φ), {:.2e} (∇φ); over the device's Rotation's \
+             ≤ {worst:.4}; the budget's floor bit for bit",
+            e.0, e.1
+        );
+    } else {
+        let _ = errors(scenario, &inputs, &device, 0, comm);
+    }
+}
+
 /// Prints the host FMM's relative L2 difference between its batched leaf kernels and the
 /// per-point reference (`reference_leaves`), the host's own spread of P2M and L2P, beside the
 /// device's (CH7.3d's record; not a pass).
@@ -1288,6 +1498,46 @@ fn helmholtz_device() {
             for &m in *vectors {
                 check_matrix_locals(scenario, &builder, m, backend, &comm);
                 check_device(scenario, &builder, m, &[], backend, &comm);
+            }
+        }
+        // The exponential M2L on the device (CH7.5d2): `PlaneWave` named on the host check's plan
+        // (`check_plane_wave`'s), ε = 10⁻³ on the cube at kD = 20 + 2i (complex k, rank 0 empty;
+        // one and three vectors) and the clusters at kD = 20, p = 8 (real k, one plane), Yukawa at
+        // κD = 1, the resolving degrees at 10⁻⁷ and 10⁻⁸ (raised to 28 and 32: the clusters at
+        // kD = 1, deep levels at κ_l ≤ 0.08, and the cube at kD = 20 + 2i); in release ε = 10⁻⁶ on
+        // the cube at kD = 20 and Yukawa's clusters at κD = 30, 10⁻⁷ (raised).
+        let mut wave_cases: Vec<(Scenario, &[usize])> = vec![
+            (scenarios()[0].clone(), &[1, 3]),
+            (scenarios()[2].clone(), &[1]),
+            (yukawa_scenarios()[0].clone(), &[1]),
+        ];
+        for scenario in resolving_scenarios() {
+            wave_cases.push((scenario, &[1]));
+        }
+        if release {
+            wave_cases.push((scenarios()[4].clone(), &[1]));
+            wave_cases.push((
+                Scenario {
+                    name: "Yukawa, clusters, κD = 30, ε = 1e-7, real charges, gradients",
+                    layout: Layout::Clusters,
+                    n: (1000, None),
+                    k: (0.0, 30.0),
+                    degrees: Degrees::Tolerance(1e-7),
+                    bound: ERROR_FACTOR * 1e-7,
+                    charges: ChargeKind::Real,
+                    gradients: true,
+                    debug: true,
+                    empty_rank0: false,
+                },
+                &[1],
+            ));
+        }
+        for (scenario, vectors) in &wave_cases {
+            let builder = plane_wave_builder(scenario);
+            check_plane_wave_launch(scenario, &builder, backend, &comm);
+            for &m in *vectors {
+                check_plane_wave_locals(scenario, &builder, m, backend, &comm);
+                check_plane_wave_device(scenario, &builder, m, backend, &comm);
             }
         }
         check_dipoles(backend, &comm);
