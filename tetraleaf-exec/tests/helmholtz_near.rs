@@ -9,13 +9,12 @@
 //! it checks.
 //!
 //! The V rule after the plan (Helmholtz CH4.3b2b, `check_v_after_plan`): on the sphere at
-//! kD = 30 under the cost model's V rule, Auto with waves from degree 0 and the time rule at
-//! named costs (the form taking the levels with waves with a dear pair; RCR taking them; the
-//! form dearer than the waves), `VAfterPlan::TakenLevels` and `AllLevels`: the M2L per level the setting off's,
-//! the crossovers raised on the levels named and nowhere else, the V pairs per level at most
-//! and the converted pairs and near interactions at least the setting off's, the errors within
-//! `NEAR_ERROR_BOUND` of them, 2 threads and the one-rank FMM bit for bit; under Rotation
-//! nothing raised, no second plan, the setting off's output bit for bit.
+//! kD = 30 (ε ≥ 10⁻⁶, no raised level) under the cost model's V rule, Auto with waves from degree
+//! 0 and the time rule at named costs (the form taking the levels with waves with a dear pair; the
+//! form dearer than the waves) and under Rotation, `VAfterPlan::RaisedLevels` raises nothing: the
+//! M2L per level and the crossovers the setting off's, no second plan, its output bit for bit. Its
+//! second plan on raised levels is `check_v_raised`'s; CH4.3b2b's `TakenLevels` and `AllLevels`
+//! went at Helmholtz CHA.5b.
 //!
 //! Every comparison is agreed by an all-reduce, so a failure fails every rank. Run by hand as
 //! `helmholtz_fmm.rs`'s module docs say.
@@ -43,8 +42,9 @@ use helmholtz_common::checks::check_global_locals;
 use helmholtz_common::*;
 
 /// Costs under which the form takes every level with waves where a class passes (the waves and
-/// RCR far dearer) with a pair far dearer than the V rule's per-pair constant of the waves, so
-/// that the crossover after the plan rises on those levels.
+/// RCR far dearer) with a pair far dearer than the V rule's per-pair constant of the waves (under
+/// CH4.3b2b's `TakenLevels`, removed at CHA.5b, the crossover after the plan rose on those
+/// levels).
 const DEAR_FORM_PAIR: DiagonalCosts = DiagonalCosts {
     s2f: [0.0, 0.0],
     f2r: [0.0, 0.0],
@@ -53,28 +53,22 @@ const DEAR_FORM_PAIR: DiagonalCosts = DiagonalCosts {
     plane_wave: [1e12, 1e12],
 };
 
-/// Costs under which every level keeps its waves (the form dearer still), so that only
-/// `VAfterPlan::AllLevels` raises a crossover: the waves' level cost over its pairs.
+/// Costs under which every level keeps its waves (the form dearer still): on raised levels
+/// `VAfterPlan::RaisedLevels` prices them by the waves' level cost over their pairs.
 const DEARER_FORM: DiagonalCosts = DiagonalCosts {
     pair: [1e14, 1e14],
     ..DEAR_FORM_PAIR
 };
 
-/// The V rule after the plan (Helmholtz CH4.3b2b; `HelmholtzFmmBuilder::v_after_plan`) on
-/// `scenario` under the cost model's V rule: Auto with waves from degree 0 and the time rule at
-/// [`DEAR_FORM_PAIR`] (the form takes levels with waves) under `TakenLevels` and `AllLevels`, at
-/// [`FREE_RCR`] (RCR takes them) under `TakenLevels`, and at [`DEARER_FORM`] (the waves kept) under `AllLevels`: the M2L per level the setting
-/// off's; the crossovers after the plan at least those before, above them exactly on the levels
-/// the setting names whose first plan holds V pairs between leaves (the levels taken, and under `AllLevels` those that keep
-/// their waves), a second plan exactly then; the V pairs of every level at most, the converted V
-/// pairs and the near interactions at least the setting off's; the errors against the direct sum
-/// within [`NEAR_ERROR_BOUND`] of the setting off's; 2 threads and on P ranks the one-rank FMM
-/// bit for bit. Under Rotation nothing rises: no second plan, the setting off's output bit for
-/// bit. `RaisedLevels` (Helmholtz CH4.3b2d) at both [`DEAR_FORM_PAIR`] and [`DEARER_FORM`] names
-/// neither the levels taken nor the levels that keep their waves at the degree given, so on a
-/// scenario without raised levels (ε ≥ 10⁻⁶) nothing rises where `TakenLevels` and `AllLevels`
-/// do; and `VRaisedPrice::PerBox` counts nothing there, the per-pair price's output bit for bit.
-/// The V costs are named (NEON's), so the plans do not depend on the machine class.
+/// The V rule after the plan (Helmholtz CH4.3b2b, CH4.3b2d; `HelmholtzFmmBuilder::v_after_plan`)
+/// on `scenario`, a scenario without raised levels (ε ≥ 10⁻⁶), under the cost model's V rule:
+/// `RaisedLevels` with Auto's waves from degree 0 and the time rule at [`DEAR_FORM_PAIR`] (the
+/// form takes levels with waves) and at [`DEARER_FORM`] (the waves kept), and under Rotation,
+/// names no level, so nothing rises: the M2L per level and the crossovers before the plan the
+/// setting off's, the crossovers after it the same, no second plan, the setting off's output bit
+/// for bit. And `VRaisedPrice::PerBox` counts nothing there, the per-pair price's output bit for
+/// bit. The second plan on raised levels is [`check_v_raised`]'s. The V costs are named (NEON's),
+/// so the plans do not depend on the machine class.
 fn check_v_after_plan(scenario: &Scenario, comm: &SimpleCommunicator) {
     let inputs = &Inputs::new(scenario, 1, comm);
     let kind = scenario.charges;
@@ -89,52 +83,18 @@ fn check_v_after_plan(scenario: &Scenario, comm: &SimpleCommunicator) {
         .clone()
         .m2l_plane_wave_min_degree(0)
         .diagonal(HelmholtzDiagonal::Auto);
-    let sum = |x: u64| {
-        let mut total = 0u64;
-        comm.all_reduce_into(&x, &mut total, SystemOperation::sum());
-        total
-    };
-    let mut raised_any = [false; 2];
-    for (setting, off, choice) in [
+    for (setting, off) in [
         (
             "the form taking the waves",
             auto.clone().diagonal_costs(Some(DEAR_FORM_PAIR)),
-            VAfterPlan::TakenLevels,
-        ),
-        (
-            "the form taking the waves",
-            auto.clone().diagonal_costs(Some(DEAR_FORM_PAIR)),
-            VAfterPlan::AllLevels,
-        ),
-        // RCR taking the levels the form would (`FREE_RCR`): RCR's pair after the plan.
-        (
-            "RCR taking the waves",
-            auto.clone().diagonal_costs(Some(FREE_RCR)),
-            VAfterPlan::TakenLevels,
         ),
         (
             "the waves kept",
             auto.clone().diagonal_costs(Some(DEARER_FORM)),
-            VAfterPlan::AllLevels,
         ),
-        // `RaisedLevels` (CH4.3b2d): neither the levels taken nor those that keep their waves
-        // unraised.
-        (
-            "the form taking the waves",
-            auto.clone().diagonal_costs(Some(DEAR_FORM_PAIR)),
-            VAfterPlan::RaisedLevels,
-        ),
-        (
-            "the waves kept",
-            auto.clone().diagonal_costs(Some(DEARER_FORM)),
-            VAfterPlan::RaisedLevels,
-        ),
-        (
-            "Rotation",
-            base.clone().m2l(HelmholtzM2l::Rotation),
-            VAfterPlan::AllLevels,
-        ),
+        ("Rotation", base.clone().m2l(HelmholtzM2l::Rotation)),
     ] {
+        let choice = VAfterPlan::RaisedLevels;
         let what = format!(
             "{}, {setting}, the V rule after the plan {choice}",
             scenario.name
@@ -150,30 +110,8 @@ fn check_v_after_plan(scenario: &Scenario, comm: &SimpleCommunicator) {
         let m2l_off: Vec<(HelmholtzM2l, Option<Vec<usize>>, bool)> = (0..nlevels)
             .map(|l| (op.m2l_on(l), op.diagonal_classes(l), op.taken_from_waves(l)))
             .collect();
-        let pairs_off: Vec<u64> = (0..nlevels)
-            .map(|l| sum(fmm_off.plan().level(l).v().len() as u64))
-            .collect();
-        let converted_off = sum(fmm_off.plan().near_pairs().v_converted as u64);
-        let interactions_off = sum(fmm_off.near_interactions().iter().sum());
         let planned = fmm_off.v_crossovers().to_vec();
-        // The V pairs between two leaves per level, over every rank: only those can convert.
-        let plan = fmm_off.plan();
-        let index = plan.index();
-        let leaf = |l: usize, i: usize| {
-            matches!(index.kind(l, i), KeyType::LocalLeaf | KeyType::GhostLeaf(_))
-        };
-        let leaf_pairs: Vec<u64> = (0..nlevels)
-            .map(|l| {
-                let v = plan.level(l).v();
-                let local = (0..v.nrows())
-                    .filter(|&t| plan.computes(l, t) && leaf(l, t))
-                    .map(|t| v.row(t).0.iter().filter(|&&s| leaf(l, s as usize)).count())
-                    .sum::<usize>();
-                sum(local as u64)
-            })
-            .collect();
         drop(fmm_off);
-        let errors_off = errors(scenario, inputs, &output_off, 0, comm);
 
         let on = off.clone().v_after_plan(choice);
         let (fmm, output) = run(&on, inputs, kind, comm);
@@ -188,89 +126,24 @@ fn check_v_after_plan(scenario: &Scenario, comm: &SimpleCommunicator) {
             &planned[..],
             "{what}: the crossovers before the plan"
         );
+        // The scenario raises no level (ε ≥ 10⁻⁶), so `RaisedLevels` names none.
         let after = fmm
             .v_crossovers_after_plan()
             .unwrap_or_else(|| panic!("{what}: no crossovers after the plan"))
             .to_vec();
-        // The levels the setting names: taken from the waves, and under `AllLevels` those that
-        // keep them; a level without V pairs between leaves has nothing more to convert.
-        let named: Vec<bool> = (0..nlevels)
-            .map(|l| {
-                let (m2l, _, taken) = &m2l[l];
-                let keeps = choice == VAfterPlan::AllLevels && *m2l == HelmholtzM2l::PlaneWave;
-                // The scenario raises no level (ε ≥ 10⁻⁶), so `RaisedLevels` names none.
-                let taken = *taken && choice != VAfterPlan::RaisedLevels;
-                (taken || keeps) && leaf_pairs[l] > 0
-            })
-            .collect();
-        let raised: Vec<bool> = after.iter().zip(&planned).map(|(a, p)| a > p).collect();
-        assert!(
-            after.iter().zip(&planned).all(|(a, p)| a >= p),
-            "{what}: a crossover fell: {planned:?} → {after:?}"
-        );
-        assert_eq!(
-            raised, named,
-            "{what}: the raised levels ({planned:?} → {after:?})"
-        );
-        let replanned = raised.contains(&true);
-        assert_eq!(fmm.replanned(), replanned, "{what}: the second plan");
-        if setting == "Rotation" {
-            assert!(!replanned, "{what}: nothing to raise under Rotation");
-        } else if choice == VAfterPlan::RaisedLevels {
-            assert!(!replanned, "{what}: no raised level");
-        } else {
-            raised_any[usize::from(setting == "the waves kept")] |= replanned;
-        }
-        let pairs: Vec<u64> = (0..nlevels)
-            .map(|l| sum(fmm.plan().level(l).v().len() as u64))
-            .collect();
-        assert!(
-            pairs.iter().zip(&pairs_off).all(|(a, b)| a <= b),
-            "{what}: V pairs per level {pairs:?} against {pairs_off:?}"
-        );
-        let converted = sum(fmm.plan().near_pairs().v_converted as u64);
-        let interactions = sum(fmm.near_interactions().iter().sum());
-        assert!(
-            converted >= converted_off && interactions >= interactions_off,
-            "{what}: {converted} converted and {interactions} near interactions against \
-             {converted_off} and {interactions_off}"
-        );
+        assert_eq!(after, planned, "{what}: a crossover rose");
+        assert!(!fmm.replanned(), "{what}: a second plan");
         drop(fmm);
-        if !replanned {
-            assert_same(
-                &format!("{what}: nothing raised"),
-                &output,
-                &output_off,
-                comm,
-            );
-        }
-        let errors = errors(scenario, inputs, &output, 0, comm);
-        if comm.rank() == 0 {
-            println!(
-                "{what}: crossovers {planned:.0?} → {after:.0?}; V pairs per level {pairs_off:?} \
-                 → {pairs:?}; converted {converted_off} → {converted}; φ {:.3e} against {:.3e}, \
-                 ∇φ {:.3e} against {:.3e}",
-                errors.0, errors_off.0, errors.1, errors_off.1
-            );
-        }
-        assert!(
-            errors.0 <= NEAR_ERROR_BOUND * errors_off.0
-                && errors.1 <= NEAR_ERROR_BOUND * errors_off.1,
-            "{what}: errors {errors:?} against the setting off's {errors_off:?}"
+        assert_same(
+            &format!("{what}: nothing raised"),
+            &output,
+            &output_off,
+            comm,
         );
-        if replanned {
-            let (_, threaded) = run(&on.clone().threads(2), inputs, kind, comm);
-            assert_same(&format!("{what}, 2 threads"), &threaded, &output, comm);
-            check_one_rank(&what, &on, inputs, kind, &output, comm);
+        if comm.rank() == 0 {
+            println!("{what}: crossovers {planned:.0?}, nothing raised");
         }
     }
-    assert!(
-        raised_any[0] && raised_any[1],
-        "{}: no second plan for the levels taken ({}) or kept ({})",
-        scenario.name,
-        raised_any[0],
-        raised_any[1]
-    );
     // The per-box price (CH4.3b2d) without a raised level: nothing counted, one plan, the
     // per-pair price's output bit for bit.
     let what = format!("{}, the V rule's price per box", scenario.name);
@@ -966,33 +839,28 @@ fn helmholtz_near() {
     // The V rule's price per box on raised levels (CH4.3b2d): the sphere at 10⁻⁷.
     check_v_raised(&raised_v_scenario(), &comm);
     // The assigned `Global` locals sharing `VAfterPlan`'s second plan (CH8.6b; the core's
-    // `check_global_locals` runs the other paths): `check_v_after_plan`'s settings on the sphere and
-    // the cube and blob at 8 points per leaf (deep blocks), until a build plans twice (and from 4 ranks
-    // leaves a box to another rank).
+    // `check_global_locals` runs the other paths): `check_v_raised`'s settings with
+    // `VAfterPlan::RaisedLevels` (the one setting that plans twice since CHA.5b) on the sphere and
+    // the cube and blob at ε = 10⁻⁷ (raised levels with waves), at 8 points per leaf (deep blocks)
+    // and at 128, until a build plans twice (and from 4 ranks leaves a box to another rank).
     let mut after = None;
-    'search: for scenario in [sphere_scenario(), blob_scenario()] {
-        let base = default_builder(&scenario)
-            .near_v(VNear::CostModel)
-            .v_raised_price(VRaisedPrice::PerPair)
-            .v_costs(Some(V_COSTS_NEON))
-            .max_points_per_leaf(8);
-        let auto = base
-            .clone()
-            .m2l_plane_wave_min_degree(0)
-            .diagonal(HelmholtzDiagonal::Auto);
-        for (label, builder) in [
-            ("Rotation", base.clone().m2l(HelmholtzM2l::Rotation)),
-            (
-                "the waves kept",
-                auto.clone().diagonal_costs(Some(DEARER_FORM)),
-            ),
-            (
-                "the form taking the waves",
-                auto.clone().diagonal_costs(Some(DEAR_FORM_PAIR)),
-            ),
-        ] {
-            let label = format!("VAfterPlan, {label}");
-            let builder = builder.v_after_plan(VAfterPlan::AllLevels);
+    let blob = Scenario {
+        name: "cube and blob, kD = 20, ε = 1e-7, complex charges, gradients",
+        degrees: Degrees::Tolerance(1e-7),
+        bound: ERROR_FACTOR * 1e-7,
+        ..blob_scenario()
+    };
+    'search: for scenario in [raised_v_scenario(), blob] {
+        for leaf in [8, 128] {
+            let builder = default_builder(&scenario)
+                .max_points_per_leaf(leaf)
+                .near_v(VNear::CostModel)
+                .v_raised_price(VRaisedPrice::PerPair)
+                .v_costs(Some(V_COSTS_NEON))
+                .diagonal_costs(Some(DIAGONAL_COSTS_NEON))
+                .m2l_plane_wave_min_degree(0)
+                .v_after_plan(VAfterPlan::RaisedLevels);
+            let label = format!("VAfterPlan, {leaf} points per leaf");
             let got = check_global_locals(&label, &scenario, builder, &comm);
             if got.replanned && (comm.size() < 4 || got.left > 0) {
                 after = Some(got);

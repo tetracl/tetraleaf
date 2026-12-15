@@ -1,4 +1,6 @@
 #!/bin/bash
+# A record since Helmholtz CHA.5b removed `--reach`: it runs on commit 6e0b1144 or earlier.
+#
 # tools/helmholtz/ch6-2e-runs.sh: the machine runs of Helmholtz CH6.2e
 # (docs/helmholtz/tasks/CH6.2e.md, "Machine runs"), from the repository root after the
 # example was built in release:

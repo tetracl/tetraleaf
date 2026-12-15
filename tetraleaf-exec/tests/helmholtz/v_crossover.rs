@@ -11,13 +11,21 @@
 
 use tetraleaf_exec::helmholtz::{
     DIAGONAL_COSTS_NEON, DIAGONAL_COSTS_X86, DiagonalCosts, DiagonalShape, HelmholtzM2l,
-    LeafVShape, V_COSTS_NEON, V_COSTS_X86, V_P2P_POTENTIAL_SHARE, VLevelM2l, WX_COSTS_NEON,
-    WX_COSTS_X86, WavenumberKind, YUKAWA_M2L_COSTS_AVX2, YUKAWA_M2L_COSTS_AVX512,
-    YUKAWA_M2L_COSTS_NEON, YUKAWA_V_COSTS_NEON, YUKAWA_V_COSTS_X86, YUKAWA_WX_COSTS_NEON,
-    YUKAWA_WX_COSTS_X86, raised_crossover, v_after_plan_crossover, v_costs, v_costs_for,
-    v_crossover, wx_costs, wx_costs_for, wx_crossovers, yukawa_raised_crossover,
+    LeafVShape, V_COSTS_NEON, V_COSTS_X86, V_P2P_POTENTIAL_SHARE, WX_COSTS_NEON, WX_COSTS_X86,
+    WavenumberKind, YUKAWA_M2L_COSTS_AVX2, YUKAWA_M2L_COSTS_AVX512, YUKAWA_M2L_COSTS_NEON,
+    YUKAWA_V_COSTS_NEON, YUKAWA_V_COSTS_X86, YUKAWA_WX_COSTS_NEON, YUKAWA_WX_COSTS_X86,
+    raised_crossover, v_after_plan_crossover, v_costs, v_costs_for, v_crossover, wx_costs,
+    wx_costs_for, wx_crossovers, yukawa_raised_crossover,
 };
+use tetraleaf_exec::helmholtz::{VNear, WxNear};
 use tetraleaf_exec::operator::Isa;
+
+/// The near rules' enums default to the builder's choice (Helmholtz CHA.5b): the cost model's.
+#[test]
+fn the_near_rules_default_to_the_builders() {
+    assert_eq!(VNear::default(), VNear::CostModel);
+    assert_eq!(WxNear::default(), WxNear::CostModel);
+}
 
 #[test]
 fn the_crossover_is_the_m2ls_time_over_the_p2ps() {
@@ -88,10 +96,9 @@ fn the_w_and_x_crossovers_are_the_leaf_operators_time_over_the_p2ps() {
     assert_eq!(wx_costs(Isa::Neon), WX_COSTS_NEON);
 }
 
-/// After the plan (Helmholtz CH4.3b2b): the form's pair a (p + 1)² + b (p + 1)³ and the waves'
-/// cost per box with a V row times those boxes over the level's pairs, each over the P2P's per
-/// interaction (without gradients over its potential share), RCR's `v_crossover`'s; a level
-/// without pairs 0. The waves' crossover falls as the pairs per box rise, so a sparse level's
+/// After the plan (Helmholtz CH4.3b2b, CH4.3b2d): the waves' cost per box with a V row times
+/// those boxes over the level's pairs, over the P2P's per interaction (without gradients over its
+/// potential share); a level without pairs 0. The waves' crossover falls as the pairs per box rise, so a sparse level's
 /// lies far above the per-pair constant of the plan (`VCosts::plane_wave`), a dense one's near it.
 #[test]
 fn the_crossover_after_the_plan_is_the_runs_time_over_the_p2ps() {
@@ -111,32 +118,18 @@ fn the_crossover_after_the_plan_is_the_runs_time_over_the_p2ps() {
         (V_COSTS_NEON, DIAGONAL_COSTS_NEON),
     ] {
         for p in [8usize, 15, 22, 32, 44] {
-            let q = (p + 1) as f64;
-            let at = |m2l, s: &DiagonalShape, gradients| {
-                v_after_plan_crossover(&v, &d, m2l, p, s, gradients)
-            };
+            let at = |s: &DiagonalShape, gradients| v_after_plan_crossover(&v, &d, p, s, gradients);
             let level = shape(1_000, 45_000);
-            let form = (d.pair[0] * q * q + d.pair[1] * q.powi(3)) / v.p2p;
-            assert!(close(at(VLevelM2l::Form, &level, true), form), "p = {p}");
-            assert!(close(
-                at(VLevelM2l::Form, &level, false),
-                form / V_P2P_POTENTIAL_SHARE
-            ));
-            assert!(close(
-                at(VLevelM2l::Rcr, &level, true),
-                v_crossover(&v, HelmholtzM2l::Rotation, p, true)
-            ));
             let waves = DiagonalCosts::unit(d.plane_wave, p) / 45.0 / v.p2p;
-            assert!(close(at(VLevelM2l::Waves, &level, true), waves), "p = {p}");
+            assert!(close(at(&level, true), waves), "p = {p}");
+            // Without gradients the P2P is cheaper, so more pairs convert.
+            assert!(close(at(&level, false), waves / V_P2P_POTENTIAL_SHARE));
             // Four times the pairs per box, a quarter of the crossover.
             let dense = shape(1_000, 180_000);
-            assert!(close(at(VLevelM2l::Waves, &dense, true), waves / 4.0));
-            assert_eq!(at(VLevelM2l::Waves, &shape(10, 0), true), 0.0);
+            assert!(close(at(&dense, true), waves / 4.0));
+            assert_eq!(at(&shape(10, 0), true), 0.0);
             // At W1's 45 pairs per box the waves' mean exceeds the plan's per-pair constant.
-            assert!(
-                at(VLevelM2l::Waves, &level, true)
-                    > v_crossover(&v, HelmholtzM2l::PlaneWave, p, true)
-            );
+            assert!(at(&level, true) > v_crossover(&v, HelmholtzM2l::PlaneWave, p, true));
         }
     }
 }
@@ -178,7 +171,7 @@ fn the_raised_crossover_is_the_waves_cost_per_box_over_the_pairs_per_leaf() {
             };
             assert!(close(
                 at(sparse, true),
-                v_after_plan_crossover(&v, &d, VLevelM2l::Waves, p_w, &level, true)
+                v_after_plan_crossover(&v, &d, p_w, &level, true)
             ));
             let per_pair = v_crossover(&v, HelmholtzM2l::PlaneWave, p_w, true);
             assert!(at(sparse, true) > 5.0 * per_pair, "p_w = {p_w}");

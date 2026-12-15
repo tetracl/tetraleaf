@@ -53,9 +53,10 @@
 //!   [`Case::m2l_max_degree`] (fused by default); [`Row::m2l_max_degree`] the agreed one.
 //!   The exponential M2L (Helmholtz CH6.1e), each level's quadrature by
 //!   [`Case::plane_wave`] (the rule by default, or named per level); [`Row::plane_wave`] the
-//!   precision each level ran. [`Case::plane_wave_reach`] (Helmholtz CH6.2e) the lateral
-//!   reach of the quadratures' α counts (the corner's by default); [`Row::plane_wave_reach`]
-//!   the one built and [`Row::plane_wave_waves`] each level's waves per direction.
+//!   precision each level ran. [`Row::plane_wave_reach`] the lateral reach of the
+//!   quadratures' α counts, the corner's (Helmholtz CH6.2e's setting of a smaller reach went at
+//!   CHA.5b; the column stays for the earlier reports' scripts), and
+//!   [`Row::plane_wave_waves`] each level's waves per direction.
 //!   [`Case::rcr_split`] (Helmholtz CH4.0i) how the Rotation M2L's level calls split over
 //!   the threads (the library's `Auto` by default); [`Row::rcr_split`] the setting and
 //!   [`Row::rcr_by_pairs`] per level whether a level call ran by pairs;
@@ -97,8 +98,8 @@
 //!   the library's), [`Row::wx_near`] the pairs offered and converted and
 //!   [`Row::far_interactions`] the P2L and M2P point interactions per level, for the rule's
 //!   cost model.
-//!   [`Case::v_after_plan`] (Helmholtz CH4.3b2b) whether the V rule's crossovers are decided
-//!   again after the plan; [`Row::v_crossovers`] the crossovers before and after it and
+//!   [`Case::v_after_plan`] (Helmholtz CH4.3b2b, CH4.3b2d) whether the V rule's crossovers are
+//!   decided again after the plan on the raised levels; [`Row::v_crossovers`] the crossovers before and after it and
 //!   [`Row::replanned`] whether the plan was built again (the build part "replan").
 //!   [`Case::v_raised_price`] (Helmholtz CH4.3b2d) how the V rule prices a pair before the plan
 //!   on a level whose waves are raised; [`Row::raised_v_shapes`] the leaves and V entries it
@@ -137,6 +138,7 @@ use tetraleaf_tables::helmholtz::diagonal::{
 };
 use tetraleaf_tables::helmholtz::plane_wave::Precision;
 use tetraleaf_tables::helmholtz::plane_wave::merge::plane_wave_degree;
+use tetraleaf_tables::helmholtz::plane_wave::quadrature::RHO_MAX;
 use tetraleaf_tables::helmholtz::store::TableBuild;
 
 use crate::SplitMix64;
@@ -215,10 +217,6 @@ pub struct Case {
     /// The bytes per node of its waves buffer (`HelmholtzFmmBuilder::plane_wave_budget`,
     /// Helmholtz CH6.2a; `None` the library's default, `usize::MAX` a whole level).
     pub plane_wave_budget: Option<usize>,
-    /// The lateral reach of the quadratures' α counts under [`HelmholtzM2l::PlaneWave`]
-    /// (`HelmholtzFmmBuilder::plane_wave_reach`, Helmholtz CH6.2e; `None` the library's, the
-    /// region's corner 4√2).
-    pub plane_wave_reach: Option<f64>,
     /// How merge and shift splits over the threads under [`HelmholtzM2l::PlaneWave`]
     /// (`HelmholtzFmmBuilder::plane_wave_split`, Helmholtz CH6.2f; `None` the library's,
     /// `Auto`). No bit depends on it.
@@ -420,7 +418,6 @@ impl Case {
             m2l_block_targets: None,
             plane_wave: PlaneWavePrecision::Rule,
             plane_wave_budget: None,
-            plane_wave_reach: None,
             plane_wave_split: None,
             plane_wave_raise: None,
             evaluations: 1,
@@ -1421,7 +1418,9 @@ pub struct Row {
     /// The exponential M2L's level calls, chunks and waves computed in the evaluation, this
     /// rank's (Helmholtz CH6.2a).
     pub plane_wave_counts: PlaneWaveCounts,
-    /// The lateral reach of the quadratures' α counts as built (Helmholtz CH6.2e).
+    /// The lateral reach of the quadratures' α counts as built (Helmholtz CH6.2e): the region's
+    /// corner `RHO_MAX` since CHA.5b removed the setting, kept as a column for the earlier
+    /// reports' scripts.
     pub plane_wave_reach: f64,
     /// How merge and shift split over the threads (Helmholtz CH6.2f).
     pub plane_wave_split: PlaneWaveSplit,
@@ -2428,9 +2427,6 @@ pub fn run_output<C: CommunicatorCollectives>(
     if let Some(budget) = case.block_budget {
         builder = builder.block_budget(budget);
     }
-    if let Some(reach) = case.plane_wave_reach {
-        builder = builder.plane_wave_reach(reach);
-    }
     if let Some(split) = case.plane_wave_split {
         builder = builder.plane_wave_split(split);
     }
@@ -2796,7 +2792,7 @@ pub fn run_output<C: CommunicatorCollectives>(
             .collect(),
         plane_wave_buffer: fmm.operator().plane_wave_buffer_bytes(),
         plane_wave_counts: fmm.operator().plane_wave_counts(),
-        plane_wave_reach: fmm.operator().plane_wave_reach(),
+        plane_wave_reach: RHO_MAX,
         plane_wave_split: fmm.operator().plane_wave_split(),
         plane_wave_raise: fmm.operator().plane_wave_raise(),
         translation_degrees: (0..fmm.nlevels())

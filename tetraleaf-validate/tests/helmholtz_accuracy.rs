@@ -476,39 +476,11 @@ fn check_plane_wave(world: &SimpleCommunicator) {
         if eps == 1e-6 {
             check_fmm(world, &case);
         }
-        // The counts' reach (Helmholtz CH6.2e): the corner's by default; at 4 at most the
-        // corner's waves on every level with waves, fewer in all, within PLANE_WAVE_RATIO of
-        // Rotation's errors on W1.
+        // The counts' reach (Helmholtz CH6.2e): the corner's, the one left since CHA.5b removed
+        // the setting; each level with waves has waves.
         assert_eq!(row.plane_wave_reach, RHO_MAX);
         for (l, &w) in row.plane_wave_waves.iter().enumerate() {
             assert_eq!(w > 0, row.plane_wave[l].is_some(), "level {l}");
-        }
-        case.plane_wave_reach = Some(4.0);
-        let reach = run(&case, &problem, &oracle, 1, world).expect("the FMM runs");
-        case.plane_wave_reach = None;
-        assert_eq!(reach.plane_wave_reach, 4.0);
-        assert_eq!(reach.plane_wave, row.plane_wave);
-        assert!(
-            reach
-                .plane_wave_waves
-                .iter()
-                .zip(&row.plane_wave_waves)
-                .all(|(a, b)| a <= b)
-                && reach.plane_wave_waves.iter().sum::<usize>()
-                    < row.plane_wave_waves.iter().sum::<usize>(),
-            "{workload:?} at ε = {eps}: waves at reach 4 {:?}, at the corner {:?}",
-            reach.plane_wave_waves,
-            row.plane_wave_waves
-        );
-        if workload == Workload::W1 {
-            let all = reach.errors.last().unwrap();
-            for j in 0..2 {
-                assert!(
-                    all[j] <= PLANE_WAVE_RATIO * reference[j],
-                    "{workload:?} at ε = {eps}, reach 4: errors {all:?} against Rotation's \
-                     {reference:?}"
-                );
-            }
         }
         // The split by child (CH6.2f): the default's output at 2 threads.
         assert_eq!(row.plane_wave_split, PlaneWaveSplit::Auto);
@@ -2623,9 +2595,10 @@ fn check_diagonal(world: &SimpleCommunicator) {
             );
         }
     }
-    // The V rule after the plan (Helmholtz CH4.3b2b): under the defaults at 10⁻⁷ with the cost
-    // model's V rule, `AllLevels` keeps the crossovers before the plan, raises those of the
-    // levels that keep their waves (none falls), builds the plan again (its part timed),
+    // The V rule after the plan (Helmholtz CH4.3b2b, CH4.3b2d): under the defaults at 10⁻⁷ with
+    // the cost model's V rule, `RaisedLevels` (`AllLevels` until CHA.5b) keeps the crossovers
+    // before the plan, raises those of the raised levels that keep their waves (none falls),
+    // builds the plan again (its part timed),
     // converts at least as many V pairs, and errs within 1.1× the setting off's. NEON's V costs
     // named, so the plans are the same on every machine class (x86's first plan converts every
     // leaf pair the raise would add, and nothing rises).
@@ -2638,7 +2611,7 @@ fn check_diagonal(world: &SimpleCommunicator) {
     };
     assert_eq!(near.v_after_plan, VAfterPlan::Off, "Case::new's");
     let after = Case {
-        v_after_plan: VAfterPlan::AllLevels,
+        v_after_plan: VAfterPlan::RaisedLevels,
         ..near.clone()
     };
     let row_n = run(&near, &problem, &oracle, 1, world).expect("the FMM runs");
@@ -2646,7 +2619,7 @@ fn check_diagonal(world: &SimpleCommunicator) {
     assert_eq!(row_n.v_after_plan, VAfterPlan::Off);
     assert!(!row_n.replanned);
     assert!(row_n.v_crossovers.iter().all(|[b, a]| a == b));
-    assert_eq!(row_v.v_after_plan, VAfterPlan::AllLevels);
+    assert_eq!(row_v.v_after_plan, VAfterPlan::RaisedLevels);
     assert!(row_v.replanned, "no second plan: {:?}", row_v.v_crossovers);
     for (l, ([b, a], [n, _])) in row_v
         .v_crossovers

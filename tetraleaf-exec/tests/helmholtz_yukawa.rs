@@ -186,7 +186,7 @@ fn check_yukawa_near_costs(scenario: &Scenario, comm: &SimpleCommunicator) -> us
 /// to the crossover, Rotation above: `Before`'s prices) one plan and `Before`'s bits. Returns whether
 /// some run built a second plan and whether some run was compared with the rules off. Also: the
 /// buffers sized from the plan evaluated (the evaluation grew none); at the machine's costs
-/// `VAfterPlan::AllLevels` on top within the bound and the one-rank FMM; named PlaneWave's raised
+/// `VAfterPlan::RaisedLevels` on top within the bound and the one-rank FMM (`AllLevels` until CHA.5b); named PlaneWave's raised
 /// levels priced per box by `yukawa_raised_crossover` (the third value returned: some level was).
 fn check_yukawa_v_chosen(scenario: &Scenario, comm: &SimpleCommunicator) -> (bool, bool, bool) {
     assert_eq!(scenario.k.0, 0.0, "a Yukawa scenario");
@@ -336,7 +336,7 @@ fn check_yukawa_v_chosen(scenario: &Scenario, comm: &SimpleCommunicator) -> (boo
             assert_same(&format!("{name}, 2 threads"), &threaded, &output, comm);
             check_one_rank(&name, &chosen, &inputs, kind, &output, comm);
             // With the V rule after the plan on top (its second plan from `Chosen`'s rule).
-            let after = chosen.clone().v_after_plan(VAfterPlan::AllLevels);
+            let after = chosen.clone().v_after_plan(VAfterPlan::RaisedLevels);
             let (_, output_after) = run(&after, &inputs, kind, comm);
             let (phi_after, grad_after) = errors(scenario, &inputs, &output_after, 0, comm);
             assert!(

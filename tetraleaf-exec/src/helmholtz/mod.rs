@@ -92,11 +92,11 @@ pub use fmm::{
     HelmholtzBuildTimings, HelmholtzCosts, HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzFmmError,
     LeafVShape, LevelCosts, LevelM2l, LevelMemory, LevelWork, TOP_MAX_BOXES, TOP_NODE_BYTES,
     TableStores, TopBytes, TopCap, V_COSTS_NEON, V_COSTS_X86, V_P2P_POTENTIAL_SHARE, VAfterPlan,
-    VCosts, VLevelM2l, VNear, VRaisedPrice, WX_COSTS_NEON, WX_COSTS_X86, WxCosts, WxNear,
-    YUKAWA_V_COSTS_NEON, YUKAWA_V_COSTS_X86, YUKAWA_WX_COSTS_NEON, YUKAWA_WX_COSTS_X86,
-    YukawaVPrice, default_max_points_per_leaf, dipole_prices_for, helmholtz_costs,
-    raised_crossover, v_after_plan_crossover, v_costs, v_costs_for, v_crossover, wx_costs,
-    wx_costs_for, wx_crossovers, yukawa_raised_crossover,
+    VCosts, VNear, VRaisedPrice, WX_COSTS_NEON, WX_COSTS_X86, WxCosts, WxNear, YUKAWA_V_COSTS_NEON,
+    YUKAWA_V_COSTS_X86, YUKAWA_WX_COSTS_NEON, YUKAWA_WX_COSTS_X86, YukawaVPrice,
+    default_max_points_per_leaf, dipole_prices_for, helmholtz_costs, raised_crossover,
+    v_after_plan_crossover, v_costs, v_costs_for, v_crossover, wx_costs, wx_costs_for,
+    wx_crossovers, yukawa_raised_crossover,
 };
 pub use node_tables::NodeTables;
 pub use operator::{
