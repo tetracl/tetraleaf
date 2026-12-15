@@ -337,7 +337,7 @@
 //!
 //! `--top-bytes off|default|node:MiB` (Helmholtz CH8.1b, `Case::top_bytes`,
 //! `HelmholtzFmmBuilder::top_bytes`): the replicated top's byte cap, `off` (no byte cap, the top
-//! before CH8.1b) by default, `default` the library's (4 GiB per node since Helmholtz CH8.2, 1 GiB before), `node:MiB` that many MiB of
+//! before CH8.1b) by default, `default` the library's (1 GiB per node; 4 GiB from Helmholtz CH8.2 to CH8.9), `node:MiB` that many MiB of
 //! all-gather buffers per node.
 //!
 //! `--routing direct|tree|tree<F>` (Helmholtz CH8.2, `Case::routing`,

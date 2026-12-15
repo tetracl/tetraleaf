@@ -1366,7 +1366,7 @@ fn check_node_tables(world: &SimpleCommunicator) {
 /// byte cap (Helmholtz CH8.1b, `Case::top_bytes`, `Row::top`): `Case::new`'s top unbounded
 /// (`TopCap::default()`), the multipole exchange's messages per level and rank; under a cap of 0
 /// bytes per node no box of R and at least the unbounded run's exchanged values, under the
-/// library's default a cap per rank of `TOP_NODE_BYTES` (4 GiB) over at most the ranks, and both the same checksum.
+/// library's default a cap per rank of `TOP_NODE_BYTES` (1 GiB) over at most the ranks, and both the same checksum.
 /// The exchange's buffers (Helmholtz CH8.2, `RankMemory::sent`): per level the values sent summed
 /// over the ranks those received, none on one rank. The routing (Helmholtz CH8.2, `Case::routing`,
 /// `Row::routing`): the library's tree by default, `Direct` and the tree with fan-out 2 the same
