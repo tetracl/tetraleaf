@@ -425,6 +425,49 @@ impl Plan {
         }
     }
 
+    /// Apply [`PlanRules::global_locals`] to this plan, built without it (Helmholtz CH8.7):
+    /// with `self` the plan of [`with_rules_on`](Self::with_rules_on) on `octree` and the
+    /// rules of `rules` but [`global_locals`](PlanRules::global_locals) (`None` there),
+    /// return what [`with_rules_on`](Self::with_rules_on)`(octree, index, rules)` returns,
+    /// bit for bit, without building the rule-less plan again: the offers are this plan's,
+    /// and the plan is built once more, on `index`, only on a rank the assignment leaves a
+    /// box to another rank. With `rules.global_locals` `None`, `self` unchanged, with no
+    /// collective. Every rank passes a rule or none, and the same `rules` as its `self`
+    /// was built on; the plan cannot check that, and with other rules the result is the
+    /// plan of neither.
+    ///
+    /// # Collective operation
+    /// With a rule: one all-reduce (the index's check), an all-gather and an all-gather-v
+    /// (the offers) and one more all-reduce (the second build's validity), on every rank.
+    ///
+    /// # Errors
+    /// With a rule, [`PlanError::IndexMismatch`] if `index` is not the index of the
+    /// octree's held keys on its global level count (as [`with_rules_on`](Self::with_rules_on)
+    /// checks it), on the rank that found it, [`PlanError::OtherRank`] on the others, before
+    /// the offers; then [`PlanError::GlobalWeights`] and [`PlanError::GlobalGather`] and the
+    /// second build's errors, on every rank.
+    pub fn with_global_locals_on<C: CommunicatorCollectives>(
+        self,
+        octree: &Octree<'_, C>,
+        index: BoxIndex,
+        rules: &PlanRules<'_>,
+    ) -> Result<Self, PlanError> {
+        let Some(rule) = rules.global_locals else {
+            return Ok(self);
+        };
+        let nlevels = self.nlevels();
+        let checked = if index.is_index_of(octree.all_keys(), nlevels) {
+            Ok(())
+        } else {
+            Err(PlanError::IndexMismatch)
+        };
+        agree(octree, checked)?;
+        let map = octree.partition_map();
+        self.with_assignment(octree, rule, |assignment| {
+            Self::build(index, octree.all_keys(), map, rules, Some(assignment))
+        })
+    }
+
     /// Build the plan from a key classification and a partition map; local, for tests on
     /// hand-built maps.
     ///

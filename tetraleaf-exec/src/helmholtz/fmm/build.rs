@@ -29,7 +29,8 @@
 //! 8. [`tables`](HelmholtzFmmBuilder::tables): the f64 range, the tables and the φ step's
 //!    agreement;
 //! 9. [`replan_after`](HelmholtzFmmBuilder::replan_after): the V rule after the plan and its
-//!    second plan, and the plan with the assigned `Global` locals (Helmholtz CH8.6b).
+//!    second plan, and the plan with the assigned `Global` locals (Helmholtz CH8.6b; on the
+//!    plan in hand, CH8.7).
 //!
 //! `build` runs them, reads the clock between them, and builds the evaluator, the coordinates and
 //! the [`HelmholtzFmm`](super::HelmholtzFmm). Every collective of a step runs on every rank in
@@ -55,7 +56,7 @@ use tetraleaf_plan::exchange::SourceExchange;
 use tetraleaf_plan::global::{GlobalBox, GlobalLocals};
 use tetraleaf_plan::index::BoxIndex;
 use tetraleaf_plan::near::{LeafCounts, LeafPair, NearRule, VPair};
-use tetraleaf_plan::plan::{Plan, PlanRules};
+use tetraleaf_plan::plan::{Plan, PlanError, PlanRules};
 use tetraleaf_tables::helmholtz::diagonal::CLASS_COUNT;
 use tetraleaf_tables::helmholtz::plane_wave::merge::plane_wave_degree;
 use tetraleaf_tables::helmholtz::plane_wave::quadrature::Precision;
@@ -259,8 +260,39 @@ pub(super) fn plan_on<C: CommunicatorCollectives>(
     index: BoxIndex,
     counts: Option<&LeafCounts>,
     empty_boxes: bool,
+    predicates: NearPredicates<'_>,
+    global: Option<&GlobalLocals<'_>>,
+) -> Result<Plan, FmmError> {
+    with_plan_rules(counts, empty_boxes, predicates, global, |rules| {
+        Plan::with_rules_on(octree, index, rules)
+    })
+}
+
+/// The assigned `Global` locals of `global` on `plan` (Helmholtz CH8.7;
+/// `Plan::with_global_locals_on`): `plan` built by [`plan_on`] on `octree` with the same
+/// counts, empty-box rule and near rules and no `global`, the result [`plan_on`]'s with
+/// `global`, bit for bit, built once more on `index` only where a box is left to another rank.
+fn assign_on<C: CommunicatorCollectives>(
+    plan: Plan,
+    (octree, index): (&Octree<'_, C>, BoxIndex),
+    counts: Option<&LeafCounts>,
+    empty_boxes: bool,
+    predicates: NearPredicates<'_>,
+    global: Option<&GlobalLocals<'_>>,
+) -> Result<Plan, FmmError> {
+    with_plan_rules(counts, empty_boxes, predicates, global, |rules| {
+        plan.with_global_locals_on(octree, index, rules)
+    })
+}
+
+/// `build` on the plan rules of the counts, the empty-box rule (where `empty_boxes`), the near
+/// rule of `leaf_pairs` and `v_pairs` (none without counts or W and X predicate) and `global`.
+fn with_plan_rules(
+    counts: Option<&LeafCounts>,
+    empty_boxes: bool,
     (leaf_pairs, v_pairs): NearPredicates<'_>,
     global: Option<&GlobalLocals<'_>>,
+    build: impl FnOnce(&PlanRules<'_>) -> Result<Plan, PlanError>,
 ) -> Result<Plan, FmmError> {
     let near = counts.zip(leaf_pairs).map(|(counts, leaf_pairs)| {
         let near = NearRule::new(counts, leaf_pairs);
@@ -274,7 +306,7 @@ pub(super) fn plan_on<C: CommunicatorCollectives>(
         empty_boxes: counts.filter(|_| empty_boxes),
         global_locals: global,
     };
-    Plan::with_rules_on(octree, index, &rules).map_err(FmmError::Plan)
+    build(&rules).map_err(FmmError::Plan)
 }
 
 /// The plan of the Helmholtz build (Helmholtz CHA.7e1, [`pipeline::cut_plan`]): on the first
@@ -1437,8 +1469,9 @@ impl HelmholtzFmmBuilder {
     /// plan is built for nothing.
     ///
     /// With [`GlobalAssignment::Assigned`](super::GlobalAssignment::Assigned) on several ranks
-    /// (Helmholtz CH8.6b) the plan the evaluator runs is built once more (or the second plan is
-    /// built so) with the assigned `Global` locals, weighed by the cost model's agreed constants
+    /// (Helmholtz CH8.6b) the plan the evaluator runs gets the assigned `Global` locals (the plan
+    /// in hand, rebuilt only where a box is left to another rank, CH8.7; or the second plan is
+    /// built so), weighed by the cost model's agreed constants
     /// ([`agreed_level_costs`](Self::agreed_level_costs), `global_weight`), and the same near rules
     /// as the plan it replaces: every choice made from the earlier plans is
     /// [`Shared`](super::GlobalAssignment::Shared)'s, and the rule only empties rows, so every buffer
@@ -1553,7 +1586,7 @@ impl HelmholtzFmmBuilder {
         };
         let rule = GlobalLocals::new(&weight);
         let global = assign.then_some(&rule);
-        let plan = if replanned || assign {
+        let plan = if replanned {
             // The first plan goes before the second is built (constraint 7). Its index has the
             // ghost leaves numbered, so the second plan takes a fresh index of the octree.
             drop(plan);
@@ -1579,21 +1612,31 @@ impl HelmholtzFmmBuilder {
                 }
             };
             let leaf_pairs = |pair: LeafPair| near.leaf_pair(pair);
-            // Without a raised level, the near rules of the plan in hand: `first_plan`'s (or
-            // `YukawaVPrice::Chosen`'s second plan's, which `v_final` is), whose V rule `v_final`
-            // gives on every unpruned level holding an occupied leaf, the levels where a V pair
-            // between leaves can convert (as `yukawa_chosen`'s `changed` and the second plan above
-            // rely on), so that the rule alone changes rows.
-            let near_on = self.near_v != VNear::Off || self.near_wx != WxNear::Off;
-            let rules: NearPredicates<'_> = if replanned {
-                (Some(&leaf_pairs), Some(&v_pairs_after))
-            } else {
-                (
-                    near_on.then_some(&leaf_pairs as &dyn Fn(LeafPair) -> bool),
-                    (self.near_v != VNear::Off).then_some(&v_final as &dyn Fn(VPair) -> bool),
-                )
-            };
+            let rules: NearPredicates<'_> = (Some(&leaf_pairs), Some(&v_pairs_after));
             plan_on(&tree.octree, index, counts, self.empty_boxes, rules, global)?
+        } else if assign {
+            // Without a raised level the rule goes on the plan in hand (Helmholtz CH8.7), with
+            // its near rules: `first_plan`'s (or `YukawaVPrice::Chosen`'s second plan's, which
+            // `v_final` is), whose V rule `v_final` gives on every unpruned level holding an
+            // occupied leaf, the levels where a V pair between leaves can convert (as
+            // `yukawa_chosen`'s `changed` and the second plan above rely on). The plan is built
+            // once more only where the assignment leaves a box to another rank; its index has
+            // the ghost leaves numbered, so that build takes a fresh index of the octree.
+            let index = BoxIndex::of_octree(&tree.octree).map_err(FmmError::Plan)?;
+            let leaf_pairs = |pair: LeafPair| near.leaf_pair(pair);
+            let near_on = self.near_v != VNear::Off || self.near_wx != WxNear::Off;
+            let rules: NearPredicates<'_> = (
+                near_on.then_some(&leaf_pairs as &dyn Fn(LeafPair) -> bool),
+                (self.near_v != VNear::Off).then_some(&v_final as &dyn Fn(VPair) -> bool),
+            );
+            assign_on(
+                plan,
+                (&tree.octree, index),
+                counts,
+                self.empty_boxes,
+                rules,
+                global,
+            )?
         } else {
             plan
         };
