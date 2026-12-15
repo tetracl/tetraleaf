@@ -8578,3 +8578,25 @@ request, using this template:
   `helmholtz/operator.rs`, the test, the crate's `CLAUDE.md`).
 - **Follow-ups:** none new. The expansions resident on the device and the exchanges mirrored are CH7.1's Also; the
   per-call transfers' cost is CH7.6's. Next in the locust lane: CH7.1.
+
+## 2026-12-14: CH9.0c2a The FMM's dipole P2P on the SIMD kernels
+- Done: CH9.0c2 (off the list; taken by name, the user: `/next-task CH9.0c2`) split into CH9.0c2a (the operator on the
+  kernels, its accuracy and times) and CH9.0c2b (the dipoles' prices). The Helmholtz operator's dipole P2P now runs
+  `evaluate_helmholtz_dipoles` (one call per leaf pair into the vector's two planes, the chunk's moments as they are, or
+  times r̂(s|t)) and `evaluate_yukawa_dipoles` (per column) under every `P2pChoice` but `Reference`.
+  `tetraleaf-validate`'s new MPI-free example `helmholtz_dipole_p2p` times the kernels per pair; `ch9-0c2a-runs.sh` and
+  `-tables.py` drive and read the runs. Report `tetraleaf-validate/results/helmholtz-ch9-0c2a.md`, record
+  `docs/helmholtz/tasks/CH9.0c2a.md`.
+- Tests: `check_dipole_kernels` (every ISA against `Reference` within 10⁻¹³, measured at most 5.8·10⁻¹⁶; Scalar with the
+  reference's leaves `Reference`'s bits; `Auto` the detected ISA's bits). `check_dipoles`' thread and one-rank
+  identities run the kernels. The MPI list passed at 1, 2 and 4 ranks on the M6.
+- Runs: CH9.0b2's matrix against `main`'s binary under the same defaults (the same class and tree; `--p2p reference`
+  takes x86's class, amended before any run). 489 rows within 1.01× + 10⁻¹⁵: NEON (M6) 210, AVX-512 (Kathleen 692455)
+  255, AVX2 24. Times on Kathleen 692456 and locust, three launches per setting, A B B A A B:
+  - the FMM's P2P 10.2–10.8× and 2.7–3.1× faster, the evaluation 3.5–3.9× and 1.9–2.1×;
+  - per pair, AVX-512 6.2–20.8×, AVX2 2.3–10.5×, NEON 1.1–4.8× faster;
+  - a dipole costs 1.1–1.6× a charge.
+- Decisions: none for sign-off; the plan's reading was fixed before the runs (record).
+- Laplace: unchanged (Helmholtz files, an example, tools).
+- Follow-ups: CH9.0c2b (roadmap), the dipoles' prices from these ratios. CH9.1b's dipole rows run the kernels if it
+  launches after this merges.
