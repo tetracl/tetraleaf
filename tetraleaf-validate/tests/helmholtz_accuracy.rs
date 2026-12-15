@@ -40,13 +40,13 @@ use tetraleaf_exec::cost::M2lUnit;
 use tetraleaf_exec::fmm::{FmmError, MultipoleRouting, OperatorKind, SettingsError};
 use tetraleaf_exec::helmholtz::{
     ChargeKind, Charges, DEFAULT_C_LEAF, DEFAULT_DIAGONAL_BUILD, DEFAULT_DIAGONAL_DAMPING,
-    DampingFactor, Degrees, Densities, GlobalAssignment, GlobalLocalsReport, HelmholtzDiagonal,
-    HelmholtzFmmBuilder, HelmholtzFmmError, HelmholtzM2l, HelmholtzPhiStep, LevelShape,
-    M2lOverride, NodeTables, Output, OverrideM2l, PlaneWavePrecision, PlaneWaveRaise,
-    PlaneWaveSplit, RcrSplit, SourceType, TOP_NODE_BYTES, TableStores, TopBytes, TopCap,
-    TransferBuild, V_COSTS_NEON, VAfterPlan, VNear, VRaisedPrice, Wavenumber, WavenumberKind,
-    WxNear, YukawaVPrice, auto_m2l_mul_add, s7_degree, v_costs, v_costs_for, wx_costs,
-    wx_costs_for, wx_crossovers,
+    DampingFactor, Degrees, Densities, DipolePricing, Dipoles, GlobalAssignment,
+    GlobalLocalsReport, HelmholtzDiagonal, HelmholtzFmmBuilder, HelmholtzFmmError, HelmholtzM2l,
+    HelmholtzPhiStep, HelmholtzSources, LevelShape, M2lOverride, NodeTables, Output, OverrideM2l,
+    PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit, RcrSplit, SourceType, TOP_NODE_BYTES,
+    TableStores, TopBytes, TopCap, TransferBuild, V_COSTS_NEON, VAfterPlan, VNear, VRaisedPrice,
+    Wavenumber, WavenumberKind, WxNear, YukawaVPrice, auto_m2l_mul_add, dipole_prices_for,
+    s7_degree, v_costs, v_costs_for, wx_costs, wx_costs_for, wx_crossovers,
 };
 use tetraleaf_exec::operator::Isa;
 use tetraleaf_tables::helmholtz::plane_wave::merge::{plane_wave_degree, precision_for_tolerance};
@@ -785,6 +785,7 @@ fn helmholtz_accuracy_harness() {
     check_yukawa_rule(&world);
     check_yukawa_plane_wave(&world);
     check_dipoles(&world);
+    check_defaults_dipoles(&world);
     check_oracle_cache(&world);
 }
 
@@ -1009,6 +1010,74 @@ fn check_defaults_damped(world: &SimpleCommunicator) {
             row.levels,
             row.pruned_levels,
             row.v_pairs
+        );
+    }
+}
+
+/// `Case::defaults` with dipole sources (Helmholtz CH9.0c2b; W1 at 6,000 points, kD = 30, ε = 10⁻⁶,
+/// complex moments): its checksum the library's `HelmholtzFmmBuilder::new` with only the charge kind,
+/// the gradients, the threads and the sources set, evaluated by `evaluate_sources` on the same moments;
+/// its errors within ε; the library prices dipoles as charges (`DipolePricing::Charges`). Under
+/// `DipolePricing::Measured` the errors within ε and the V crossovers divided by the class's P2P ratio.
+fn check_defaults_dipoles(world: &SimpleCommunicator) {
+    let (epsilon, threads) = (1e-6, 2);
+    let case = Case {
+        samples: 200,
+        sources: SourceType::Dipoles,
+        ..Case::defaults(
+            Workload::W1n { n: 6000 },
+            (30.0, 0.0),
+            Degrees::Tolerance(epsilon),
+        )
+    };
+    let problem = Problem::new(&case);
+    let oracle = Oracle::sharded(complex_k(&case), &problem, case.gradients, threads, world);
+    let row = run(&case, &problem, &oracle, threads, world).expect("the FMM runs");
+    let errors = row.errors.last().expect("over all vectors");
+    assert!(errors.iter().all(|&e| e <= epsilon), "{errors:?}");
+    let block = problem.block(world.rank() as usize, world.size() as usize);
+    let points = &problem.points[block.clone()];
+    let mut fmm = HelmholtzFmmBuilder::new(
+        Wavenumber::new(case.k.0, case.k.1).expect("a wavenumber"),
+        Degrees::Tolerance(epsilon),
+    )
+    .charges(case.charges)
+    .gradients(case.gradients)
+    .threads(threads)
+    .sources(SourceType::Dipoles)
+    .build(points, points, world)
+    .expect("the library's defaults build");
+    assert_eq!(
+        fmm.dipole_prices(),
+        None,
+        "the default prices dipoles as charges"
+    );
+    let output = fmm
+        .evaluate_sources(&HelmholtzSources::dipoles(Dipoles::Complex {
+            re: &problem.dipole_re[block.clone()],
+            im: &problem.dipole_im[block.clone()],
+        }))
+        .expect("the library's defaults evaluate");
+    assert_eq!(
+        reduce_checksum(checksum(&output, block.start), world),
+        row.checksum,
+        "Case::defaults with dipoles is not the library's defaults"
+    );
+    // `DipolePricing::Measured`: the V crossovers before the plan divided by the class's P2P ratio.
+    let measured = Case {
+        dipole_prices: Some(DipolePricing::Measured),
+        ..case.clone()
+    };
+    let other = run(&measured, &problem, &oracle, threads, world).expect("the FMM runs");
+    let errors = other.errors.last().expect("over all vectors");
+    assert!(errors.iter().all(|&e| e <= epsilon), "{errors:?}");
+    let ratio = dipole_prices_for(WavenumberKind::Real, Isa::detect()).p2p;
+    for (got, want) in other.v_crossovers.iter().zip(&row.v_crossovers) {
+        assert!(
+            (got[0] - want[0] / ratio).abs() <= 1e-12 * want[0],
+            "V crossover {} against {} / {ratio}",
+            got[0],
+            want[0]
         );
     }
 }

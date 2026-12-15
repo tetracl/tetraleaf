@@ -1056,14 +1056,10 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   L2L, Rotation's M2L; real k, complex k, Yukawa; raised levels; capacities to 119, shared memory bounding the degree) and
   `tetraleaf_tables::helmholtz::device`: every value within 0.67 of the contract C (p + 1) u A (C = 10) on the CPU runtime
   and CUDA, q to 84 and at f64's range, the identities bit for bit; compile 0.09–1.44 s per variant (CUDA).
-- [ ] **CH7.1b M2M, L2L and Rotation's M2L on the device.** `HelmholtzDevice` runs CH7.1a's kernels by default
-  (`host_fallback` the host's): M2M and L2L on every level pair, M2L on the levels whose host M2L is Rotation's (the
-  others, Batched, Dense, Classes, the waves and the diagonal form, on the host per level until CH7.1c, CH7.5d and
-  CH7.4), a level above the kernels' degree on the host; the host stores' regions per call; every M2L call still
-  reaching every rank (a diagonal level is a collective over the node). *Done when:* the device FMM within the host's
-  error and the direct sum's errors kept, as CH7.3d's reading, P ranks bit for bit, on the CPU runtime and CUDA; the
-  kernels' compile time on the first device run stated per backend and degree (CH7.2c's Also). *Needs:* CH7.1a.
-  *Machines:* locust.
+- [x] **CH7.1b M2M, L2L and Rotation's M2L on the device.** Record `docs/helmholtz/tasks/CH7.1b.md`. `HelmholtzDevice` runs
+  M2M (each pass), L2L and the Rotation levels' M2L on `helmholtz_rcr` by default, the host stores' regions per call; the
+  device FMM within 1.1·10⁻³ of the host's error (CH7.3d's P2M case; the translations ≤ 2.3·10⁻⁴), P ranks bit for bit, on
+  the CPU runtime and CUDA (M6, Grace, H100, dps31); RCR compile 0.05–0.32 s per capacity variant.
 - [ ] **CH7.1c The stacked GEMM of the matrix M2L levels on the device.** Proposal §6.5 ("Split planes, real
   kernels"): the levels whose host M2L is Batched or Dense run one real GEMM per offset on the device (the stacked table
   [A_r; A_i] with the columns [X_r, X_i] and the epilogue, or Laplace's grouped GEMM on the real block form, unchanged),
@@ -1365,34 +1361,31 @@ Condensed at the gate (2026-12-14); the lines in full in `git show 28debd14:docs
   defaults every one of 498 rows (W1 and W3, real, complex and imaginary k, 10⁻³–10⁻⁸, real, complex and normal moments;
   NEON, AVX-512, AVX2) within ε, at most 0.363 ε; no dipole degree term needed. FMM3D's `dipvec` is §3.15's d (3·10⁻¹⁶)
   and meets its eps but at 10⁻³ on kD 100, as its charges.
-- [ ] **CH9.0c A SIMD dipole P2P for Helmholtz.** Added at CH9.0b1, off the list (its question 1; the user on #340,
-  2026-12-12: "Q1 as recommended"; CH9.1b's dipole rows labelled as the reference P2P's): the dipole P2P of
-  `tetraleaf-simd`'s `P2pKernel` for the Helmholtz family (complex k and Yukawa, real and complex moments; Laplace's
-  `evaluate_dipoles` the pattern), in place of the reference's per-target `p2p_dipoles`, with the near rules' and the
-  cost model's prices for dipoles. *Done when:* the kernel within its accuracy contract of the reference on every
-  ISA, the FMM's dipole errors within 1.01× the reference's, Laplace's kernels unchanged bit for bit (constraint 1:
-  `tetraleaf-simd` is Laplace's path), the dipole P2P's time against the reference's on locust and Kathleen.
-  *Needs:* CH9.0b1. *Machines:* locust, Kathleen. Taken by name on 2026-12-14 (the user: `/next-task CH9.0c`) and
-  split into CH9.0c1 and CH9.0c2 (its plan: one PR too large), both off the list.
+- [x] **CH9.0c A SIMD dipole P2P for Helmholtz.** Added at CH9.0b1, off the list (its question 1; the user on #340,
+  2026-12-12: "Q1 as recommended"); taken by name on 2026-12-14 (`/next-task CH9.0c`). Done in CH9.0c1 (the kernels) and
+  CH9.0c2 (CH9.0c2a, the FMM on them; CH9.0c2b, the dipoles' prices).
 - [x] **CH9.0c1 The Helmholtz and Yukawa dipole P2P kernels.** Record `docs/helmholtz/tasks/CH9.0c1.md`; design
   `docs/design/simd-p2p.md` §4.13. `evaluate_helmholtz_dipoles` and `evaluate_yukawa_dipoles`. Errors at most 10.5u and
   35.1u, plus 8.6u and 15.3u per unit |k| r, against the derived (76 + 12 |k| r) u_T and (400 + 48 |k| r) u_T (NEON on
   the M6; AVX2 and AVX-512 on Kathleen, 692347). Laplace's code is `main`'s, so no D9. Signed off at its plan on
   2026-12-14: "Go ahead (Recommended)", "Split c1/c2 (Recommended)".
-- [ ] **CH9.0c2 The FMM's dipole P2P on the kernels, its prices and times.** *Done when:* the Helmholtz operator's
-  dipole P2P on CH9.0c1's kernels under every `P2pChoice` but `Reference` (which keeps the reference), the FMM's
-  dipole errors within 1.01× the reference's (W1 and W3, real, complex and imaginary k, the ε of CH9.0b2), threads and
-  ranks bit for bit, the near rules' and the cost model's prices for dipoles per machine class, and the dipole P2P's
-  time against the reference's on locust and Kathleen. *Needs:* CH9.0c1. *Machines:* locust, Kathleen. Split on 2026-12-14 into
-  CH9.0c2a and CH9.0c2b (its plan: an operator path, a matrix, two machines' times and two price tables), off the list.
+- [x] **CH9.0c2 The FMM's dipole P2P on the kernels, its prices and times.** Done in CH9.0c2a and CH9.0c2b (split on
+  2026-12-14, its plan).
 - [x] **CH9.0c2a The FMM's dipole P2P on the kernels.** Report `tetraleaf-validate/results/helmholtz-ch9-0c2a.md`,
   record `docs/helmholtz/tasks/CH9.0c2a.md`. Errors on CH9.0b2's 489 rows within 1.01× the reference P2P's (NEON,
   AVX-512, AVX2). The FMM's P2P 10.2–10.8× faster on Kathleen and 2.7–3.1× on locust; a dipole costs 1.1–1.6× a
   charge (CH9.0c2b's input).
-- [ ] **CH9.0c2b The dipoles' prices.** *Done when:* the near rules' (V, W/X) and the cost model's P2P (and P2M, P2L)
-  prices for dipole sources per machine class, from CH9.0c2a's measured ratios; the converted pairs within
-  `NEAR_ERROR_BOUND`; the choices and the time effect on W1 and W3 with dipoles on locust and Kathleen. *Needs:*
-  CH9.0c2a. *Machines:* locust, Kathleen.
+- [x] **CH9.0c2b The dipoles' prices.** Report `tetraleaf-validate/results/helmholtz-ch9-0c2b.md`, record
+  `docs/helmholtz/tasks/CH9.0c2b.md`. A dipole costs P2P 1.28–1.59× and P2M 8.2–11.3× a charge in the FMM (P2L
+  unmeasured). With these prices no class's evaluations were faster (A/B 1.010×, 0.994×, 1.002×), so the default stays
+  `DipolePricing::Charges` and `Measured` is opt-in. Signed off on #365, 2026-12-15: "1-3 as recommended".
+- [ ] **CH9.0c3 A batched host dipole P2M and P2L.** Added at CH9.0c2b (its question 2; the user on #365, 2026-12-15:
+  "1-3 as recommended"), off the list: the dipole terms
+  of P2M and P2L by a batched kernel of `tetraleaf_tables::helmholtz::leaf` (the charges' `LeafP2m` the pattern) in place
+  of the reference per source point, which costs 8–11× a charge's P2M (CH9.0c2b's report §2). *Done when:* the kernel
+  within a derived contract of the reference, the FMM's dipole errors within 1.01× the reference's, the dipoles' P2M
+  (and P2L) ratios and `DipolePrices` remeasured, the time on locust and Kathleen. *Needs:* CH9.0c2b.
+  *Machines:* locust, Kathleen.
 - [ ] **CH9.1 The final comparison with FMM3D.** Added on 2026-11-07 (the user: "can you
   schedule an in depth comparison with fmm3d when all optimizations are applied?"), after the
   last optimisation: H4 to H8 closed and every default signed off (D7, D8, the device
@@ -1485,7 +1478,7 @@ Condensed at the gate (2026-12-14); the lines in full in `git show 28debd14:docs
   rows; tier 1's kD = 30, 250 and W3 at N = 10⁶, kD = 500, W4 at kD = 1 and 100; the rest of tier 2; tier 6; D1's six ε
   and the four splits on the core rows. Report CH9.1a1's dry-run times (`helmholtz-ch9-1a.md`). *Needs:* CH9.1a2 (for its
   rows), CH9.1b, CH7.6. *Machines:* Kathleen, locust.
-- [ ] **H9.G Gate.** `/milestone-gate H9`. *Needs:* every task above but CH9.0c, CH9.1a2 and CH9.1d (off the list). On H7.G's two review passes, none of its own (the plan to H9.G, decision 10).
+- [ ] **H9.G Gate.** `/milestone-gate H9`. *Needs:* every task above but CH9.0c, CH9.0c3, CH9.1a2 and CH9.1d (off the list). On H7.G's two review passes, none of its own (the plan to H9.G, decision 10).
 
 ## Architecture and cleanup (HA)
 

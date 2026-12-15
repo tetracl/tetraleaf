@@ -3577,6 +3577,37 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
         self.kernel.radii[level]
     }
 
+    /// Whether `level`'s M2L level call is Rotation's ([`FmmOperator::m2l`]'s dispatch: not
+    /// pruned, no override leaving it out, no waves, no diagonal form, no Batched, Dense or
+    /// Classes tables on it), on a level with M2L (from 2) and RCR M2L tables (`has_m2l`, which
+    /// such a level always holds). The device operator's M2L (Helmholtz CH7.1b).
+    #[cfg(feature = "gpu")]
+    pub(crate) fn rotation_level(&self, level: usize) -> bool {
+        let kernel = &self.kernel;
+        level >= 2
+            && !kernel.pruned(level)
+            && !kernel.m2l_off(level)
+            && kernel.plane_wave_level(level).is_none()
+            && kernel.diagonal_level(level).is_none()
+            && kernel.batched(level).is_none()
+            && self.m2l_on(level) == HelmholtzM2l::Rotation
+            && kernel.tables.has_m2l(level)
+    }
+
+    /// The planes and vectors of the multipoles as the RCR tables take them (one plane per real
+    /// charge column on Yukawa). The device operator's translations (Helmholtz CH7.1b).
+    #[cfg(feature = "gpu")]
+    pub(crate) fn multipole_columns(&self) -> (usize, usize) {
+        self.kernel.multipole_columns()
+    }
+
+    /// The planes and vectors of the locals as the RCR tables take them. The device operator's
+    /// translations (Helmholtz CH7.1b).
+    #[cfg(feature = "gpu")]
+    pub(crate) fn local_columns(&self) -> (usize, usize) {
+        self.kernel.local_columns()
+    }
+
     /// The path.
     pub fn densities(&self) -> &Densities {
         &self.kernel.densities

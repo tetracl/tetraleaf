@@ -70,12 +70,9 @@ use super::super::{
 use super::{
     HelmholtzFmmBuilder, HelmholtzFmmError, LeafVShape, MAX_TERM_DEGREE, OpenedDevice, VAfterPlan,
     VCosts, VLevelM2l, VNear, VRaisedPrice, WxNear, YukawaVPrice, open_device, raised_crossover,
-    v_after_plan_crossover, v_costs_for, v_crossover, wx_costs_for, wx_crossovers,
-    yukawa_raised_crossover,
+    v_after_plan_crossover, v_crossover, wx_crossovers, yukawa_raised_crossover,
 };
-use crate::cost::helmholtz::{
-    LevelCosts, block_level_counts, block_weights, global_weight, helmholtz_costs,
-};
+use crate::cost::helmholtz::{LevelCosts, block_level_counts, block_weights, global_weight};
 use crate::fmm::{FmmError, PointSet};
 use crate::geometry::{Domain, radius};
 use crate::helmholtz::near::{PlanBuffers, leaf_v_shapes, v_group, v_rule};
@@ -808,12 +805,8 @@ impl HelmholtzFmmBuilder {
         // level: named, or the cost model's at the level's degree; agreed over the ranks.
         // The near rules' cost model: named, or the machine class's for k's kind.
         // Yukawa's own since Helmholtz CH2.1d3c1.
-        let v_cost_model = self
-            .v_costs
-            .unwrap_or_else(|| v_costs_for(self.k.kind(), isa));
-        let wx_cost_model = self
-            .wx_costs
-            .unwrap_or_else(|| wx_costs_for(self.k.kind(), isa));
+        // Dipole sources scale the P2P and the P2L (Helmholtz CH9.0c2b).
+        let (v_cost_model, wx_cost_model) = self.priced_near_costs(isa);
         // The degrees are those given, before the exponential M2L's raise: where a raised
         // level runs M2P and P2L at p_w (`PlaneWaveRaise::Level`, `Leaves`), the crossovers
         // are low, which converts fewer pairs, never a wrong one.
@@ -954,9 +947,9 @@ impl HelmholtzFmmBuilder {
         C: CommunicatorCollectives,
     {
         let work = operator.planned_level_work(self.pair_calls);
+        // Dipole sources scale P2P, P2M and P2L (Helmholtz CH9.0c2b).
         let local = self
-            .cost_model
-            .unwrap_or_else(|| helmholtz_costs(isa))
+            .priced_cost_model(isa)
             .level_costs(&work, self.gradients);
         let flat: Vec<f64> = local
             .iter()

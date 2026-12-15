@@ -16,11 +16,12 @@
 //!
 //! Every operator kind runs on the host path unless its device kernel exists: the wrapped
 //! [`HelmholtzOperator`] runs it, on the same data, in the same order, so a kind on the host
-//! gives the host FMM's bits. P2P (Helmholtz CH7.2c) and the leaf operators P2M, L2P, M2P and
-//! P2L (CH7.3d) run on the device, M2M, M2L and L2L on the host
-//! ([`HelmholtzFmm::placement`](super::fmm::HelmholtzFmm::placement));
+//! gives the host FMM's bits. P2P (Helmholtz CH7.2c), the leaf operators P2M, L2P, M2P and
+//! P2L (CH7.3d) and the translations M2M, L2L and M2L (CH7.1b) run on the device
+//! ([`HelmholtzFmm::placement`](super::fmm::HelmholtzFmm::placement)), M2L on the levels whose M2L
+//! is Rotation's and the other levels' on the host;
 //! [`HelmholtzFmmBuilder::host_fallback`](super::fmm::HelmholtzFmmBuilder::host_fallback) puts any
-//! of the five on the host, and with all five there the output is the host FMM's bit for bit.
+//! kind on the host, and with all eight there the output is the host FMM's bit for bit.
 //!
 //! # P2P on the device (Helmholtz CH7.2c)
 //!
@@ -70,6 +71,32 @@
 //! has one owner and depends on its row's entries in their order alone, so P ranks give the
 //! one-rank device FMM's bits.
 //!
+//! # The translations on the device (Helmholtz CH7.1b)
+//!
+//! One launch of `tetraleaf_kernels::helmholtz_rcr` per level call (M2M once per upward pass) with
+//! entries, as the host's level call, from the RCR tables' own arrays
+//! (`tetraleaf_tables::helmholtz::device`), uploaded at attach with the plan's grouped views:
+//!
+//! | Kind | Rows, entries (the plan's view) | Input region (first box) | Output region | Path |
+//! | --- | --- | --- | --- | --- |
+//! | M2M into level l, each pass | every box of l, its children and octants (`m2m_local`, `m2m_global`) | level l + 1's multipoles (0) | level l's multipoles | real steps for real k and Yukawa, else complex; the multipoles' planes |
+//! | L2L into level l | the boxes of l's local window, their parent and octant (`l2l`, re-based) | level l − 1's window's locals (its start) | the window's locals | as M2M, the locals' planes |
+//! | M2L on level l | the boxes of l's local window, their V lists (`v`, re-based) | level l's multipoles (0) | the window's locals | complex (one or two planes in), Yukawa real |
+//!
+//! Each takes the tables' degrees (p_in, p_out of the coaxial step; the stride degrees q of the
+//! levels' expansions, p < q on a raised level) and the columns of the RCR tables (one plane per
+//! real charge column on Yukawa). A call runs on the host operator, on the host stores and with no
+//! transfer, where the host skips it (a pruned level; M2L's override `Off`), where the level's
+//! degree exceeds what the kernels take on the device (`rcr_max_degree`: the working vectors in
+//! shared memory, 31 on a 32 kB CPU runtime, 84 on the H100 for the complex path), and for M2L
+//! wherever the level's M2L is not Rotation's (the waves, the diagonal form, Batched, Dense,
+//! Classes: CH7.5d, CH7.4, CH7.1c). Such an M2L reaches the host operator on every rank, so a
+//! diagonal level's collective over the node is met. The kernel's contract is per value
+//! (C (p + 1) u A, docs/helmholtz/tasks/CH7.1a.md), so the output is the host FMM's within its
+//! error, and each value has one owner adding its row's entries in order: P ranks give the one-rank
+//! device FMM's bits. The M2L's block sets of a level without stored blocks are formed on the host
+//! at attach, as the application forms them.
+//!
 //! # Residency
 //!
 //! | Data | On the device | Uploaded | Downloaded |
@@ -78,17 +105,19 @@
 //! | target input | the `LeafStore` layout | once at build | never |
 //! | views | per level the near, P2M, P2L, M2P and L2P views (`IndexView`), every box's index (`BoxCoordinates`), the leaves' levels and indices (`LeafCoordinates`), the source and target point offsets (`PointOffsets`) | once at build | never |
 //! | target output | the `LeafStore` layout | by host-fallback calls of L2P, M2P and P2P | once per evaluation, and by host-fallback calls |
-//! | multipoles, locals | the evaluator's host stores; one device buffer for the region of a call (the largest of a level's multipoles and a window's locals) | by each leaf call on the device, its region | by P2M and P2L on the device, their region |
+//! | multipoles, locals | the evaluator's host stores; two device buffers for the regions of a call (each the largest of a level's multipoles and a window's locals) | by each leaf call on the device, its region; by each translation, its input and output regions | by P2M and P2L on the device, and by each translation, their output region |
+//! | translations' tables | per level and kind on the device: the coaxial steps, the block sets, a selector per group | once at build | never |
 //!
 //! The multipoles and locals stay in the evaluator's host stores (CH7.3's decision, its plan
-//! `docs/helmholtz/tasks/CH7.3a.md`): each leaf call on the device uploads the region it reads or
-//! adds into and P2M and P2L download what they added, so M2M, M2L and L2L run on the host stores
-//! and on several ranks every exchange but the sources' runs on them as it does without a
-//! device (`host_data` lists each event and why it moves nothing); the source exchange's ghost
-//! tail is uploaded when it arrives. Making the expansions resident on the device, and
-//! mirroring the exchanges, is CH7.1's (the roadmap), when M2M and L2L move. Every M2L call
-//! reaches the host operator, with no early return here: a level with the diagonal form's source
-//! signatures per node is a collective over the node there (Helmholtz CH8.0c2a).
+//! `docs/helmholtz/tasks/CH7.3a.md`, kept for the translations at CH7.1b's plan, the user,
+//! 2026-12-15: "Keep per-call regions (Recommended)"): each leaf call and translation on the device
+//! uploads the regions it reads and adds into and downloads what it added, so on several ranks
+//! every exchange but the sources' runs on the host stores as it does without a device
+//! (`host_data` lists each event and why it moves nothing); the source exchange's ghost tail is
+//! uploaded when it arrives. Making the expansions resident on the device, and mirroring the
+//! exchanges, is the roadmap's CH7.8. An M2L call the device does not take reaches the host
+//! operator, with no early return here: a level with the diagonal form's source signatures per
+//! node is a collective over the node there (Helmholtz CH8.0c2a).
 //!
 //! A host-fallback call of L2P, M2P or P2P downloads its leaves' region of the device target
 //! output into a host mirror (one sync), runs the host operator on the mirror, and uploads the
@@ -98,16 +127,17 @@
 //!
 //! An upload of a region copies it (`Device::write`), an allocation inside the level call that
 //! the crate's rules otherwise forbid: the host-fallback calls and the expansions' regions are
-//! the transitional path, which resident expansions (CH7.1) and the device kernels replace. With
+//! the transitional path, which resident expansions (CH7.8) and the device kernels replace. With
 //! [`Backend::Cpu`](crate::fmm::Backend::Cpu) the FMM keeps its rayon pool, unlike Laplace's
-//! device path, since M2M, M2L and L2L run on the host: the CPU runtime and the pool then share
-//! the cores.
+//! device path, since the M2L of the levels the device does not take runs on the host: the CPU
+//! runtime and the pool then share the cores.
 //!
 //! **Per evaluation** (the default placement): one upload of the local source store (its
 //! coordinates and strengths), the zeroing launch, one download of the target output, and per
 //! level with work one upload, one launch and one download for each of P2M and P2L, one upload
-//! and one launch for each of L2P and M2P, one P2P launch; on several ranks one upload of the
-//! ghost tail. One sync per download. A kind on the host fallback instead moves, for L2P, M2P
+//! and one launch for each of L2P and M2P, one P2P launch, and two uploads, one launch and one
+//! download for each translation call on the device (M2M per pass, L2L, M2L); on several ranks one
+//! upload of the ghost tail. One sync per download. A kind on the host fallback instead moves, for L2P, M2P
 //! and P2P, its leaves' region of the target output down and up, and for P2M and P2L nothing.
 //!
 //! # Device errors
@@ -129,21 +159,33 @@ use tetraleaf_kernels::helmholtz_leaf::{
     helmholtz_m2p, helmholtz_p2l, helmholtz_p2m,
 };
 use tetraleaf_kernels::helmholtz_p2p::{HelmholtzP2pInputs, HelmholtzP2pKind, helmholtz_p2p};
+use tetraleaf_kernels::helmholtz_rcr::{
+    HelmholtzRcrArrays, HelmholtzRcrInputs, HelmholtzRcrKind, HelmholtzRcrPlan, HelmholtzRcrTables,
+    RcrLayout, RcrSelector, helmholtz_rcr, rcr_max_degree,
+};
 use tetraleaf_kernels::leaf::LeafLayout;
 use tetraleaf_kernels::p2p::P2pLayout;
-use tetraleaf_kernels::view::{BoxCoordinates, IndexView, LeafCoordinates, PointOffsets};
+use tetraleaf_kernels::view::{
+    BoxCoordinates, GroupedArrays, GroupedView, IndexView, LeafCoordinates, PointOffsets,
+};
 use tetraleaf_kernels::{
     BackendKind, Device, DeviceBuffer, KernelError, Precision, SourceKind, movement,
 };
 use tetraleaf_math::Complex;
+use tetraleaf_math::orthonormal::rotation::{
+    Scratch as BlockScratch, compact_blocks_len, y_blocks,
+};
 use tetraleaf_octree::morton;
-use tetraleaf_plan::lists::Csr;
+use tetraleaf_plan::lists::{Csr, GroupedCsr};
 use tetraleaf_plan::operator::{
-    FmmOperator, FmmSizes, HostData, L2l, L2p, M2l, M2m, M2p, P2l, P2m, P2p,
+    FmmOperator, FmmSizes, HostData, L2l, L2p, M2l, M2m, M2p, P2l, P2m, P2p, UpwardPass,
 };
 use tetraleaf_plan::plan::Plan;
 use tetraleaf_plan::store::LeafStore;
 use tetraleaf_ref::helmholtz::Level;
+use tetraleaf_tables::geometry::{M2L_OFFSET_COUNT, OCTANT_COUNT};
+use tetraleaf_tables::helmholtz::HelmholtzTables;
+use tetraleaf_tables::helmholtz::device::{RcrStep, ShiftGeometry};
 
 use super::WavenumberKind;
 use super::operator::HelmholtzOperator;
@@ -206,10 +248,14 @@ pub(crate) trait HelmholtzDriver<T: SimdScalar>: FmmOperator<Value = T> + Send {
 const ATTACHED: &str = "the build attaches the stores before any call";
 
 /// The kinds with a device kernel, on the device unless `host_fallback` names them: P2P
-/// (Helmholtz CH7.2c) and the leaf operators (CH7.3d).
-const ON_DEVICE: [OperatorKind; 5] = [
+/// (Helmholtz CH7.2c), the leaf operators (CH7.3d) and the translations (CH7.1b; M2L on the
+/// levels whose M2L is Rotation's).
+const ON_DEVICE: [OperatorKind; 8] = [
     OperatorKind::P2m,
+    OperatorKind::M2m,
+    OperatorKind::M2l,
     OperatorKind::P2l,
+    OperatorKind::L2l,
     OperatorKind::L2p,
     OperatorKind::M2p,
     OperatorKind::P2p,
@@ -291,6 +337,205 @@ fn window_rows(csr: &Csr, window: &Range<usize>) -> CsrArrays {
     )
 }
 
+/// A grouped view's arrays (`tetraleaf_plan::lists::GroupedCsr`: the children of an upward
+/// pass, the parents of L2L, the V lists), as the device uploads them (Helmholtz CH7.1b).
+pub(crate) struct GroupedHost {
+    row_offsets: Vec<u32>,
+    sources: Vec<u32>,
+    groups: Vec<u32>,
+    batch_offsets: Vec<u32>,
+    batch_targets: Vec<u32>,
+    batch_sources: Vec<u32>,
+}
+
+impl GroupedHost {
+    /// The arrays of `csr`, its groups widened.
+    fn of<G: Copy + Into<usize>>(csr: &GroupedCsr<G>) -> Self {
+        let widen = |g: &G| u32::try_from((*g).into()).expect("a group fits in u32");
+        Self {
+            row_offsets: csr.row_offsets().to_vec(),
+            sources: csr.sources().to_vec(),
+            groups: csr.groups().iter().map(widen).collect(),
+            batch_offsets: csr.batch_offsets().to_vec(),
+            batch_targets: csr.batch_targets().to_vec(),
+            batch_sources: csr.batch_sources().to_vec(),
+        }
+    }
+
+    /// The rows `window` of `csr`, re-based so that row r is row `window.start + r` (the boxes of
+    /// the level's local window, L2L's and M2L's outputs); every other row is empty
+    /// (`Plan::local_window`: no ghost holds a local).
+    fn window<G: Copy + Into<usize>>(csr: &GroupedCsr<G>, window: &Range<usize>) -> Self {
+        let mut arrays = Self::of(csr);
+        let offsets = &arrays.row_offsets;
+        assert!(
+            offsets[window.start] == 0 && offsets[window.end] as usize == csr.len(),
+            "the rows outside the level's local window are empty"
+        );
+        arrays.row_offsets = offsets[window.start..=window.end].to_vec();
+        let start = u32::try_from(window.start).expect("a box index fits in u32");
+        for t in &mut arrays.batch_targets {
+            *t -= start;
+        }
+        arrays
+    }
+
+    fn arrays(&self) -> GroupedArrays<'_, u32> {
+        GroupedArrays {
+            row_offsets: &self.row_offsets,
+            sources: &self.sources,
+            groups: &self.groups,
+            batch_offsets: &self.batch_offsets,
+            batch_targets: &self.batch_targets,
+            batch_sources: &self.batch_sources,
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        self.sources.is_empty()
+    }
+}
+
+/// A translation of the RCR tables (Helmholtz CH7.1b).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Translation {
+    /// M2M into the level from its children.
+    M2m,
+    /// L2L into the level from its parents.
+    L2l,
+    /// M2L on the level.
+    M2l,
+}
+
+/// The device kernel's arrays of `translation` into (or on) `level` of `tables`
+/// (`tetraleaf_tables::helmholtz::device`): its coaxial steps, its block sets (the M2L's formed
+/// by `y_blocks` where the level holds none, as the application forms them) and a selector per
+/// group (octant or offset index).
+struct RcrHostArrays {
+    p_in: usize,
+    p_out: usize,
+    re: Vec<f64>,
+    im: Vec<f64>,
+    blocks: Vec<f64>,
+    block_len: usize,
+    selectors: Vec<RcrSelector<f64>>,
+}
+
+impl RcrHostArrays {
+    fn of(tables: &HelmholtzTables<f64>, translation: Translation, level: usize) -> Self {
+        let (geometry, steps, sets): (Vec<ShiftGeometry<f64>>, Vec<RcrStep>, Vec<Vec<f64>>) =
+            match translation {
+                Translation::M2m => (
+                    (0..OCTANT_COUNT)
+                        .map(|o| tables.octant_geometry(o, false))
+                        .collect(),
+                    vec![RcrStep::M2m(level)],
+                    (0..2)
+                        .map(|key| tables.pair_blocks(level, key).to_vec())
+                        .collect(),
+                ),
+                Translation::L2l => (
+                    (0..OCTANT_COUNT)
+                        .map(|o| tables.octant_geometry(o, true))
+                        .collect(),
+                    vec![RcrStep::L2l(level)],
+                    (0..2)
+                        .map(|key| tables.pair_blocks(level - 1, key).to_vec())
+                        .collect(),
+                ),
+                Translation::M2l => {
+                    let q = tables.m2l_degree(level);
+                    let mut scratch = BlockScratch::new(q);
+                    let sets = (0..tables.m2l_polar_angles())
+                        .map(|angle| match tables.m2l_blocks(level, angle) {
+                            Some(blocks) => blocks.to_vec(),
+                            None => {
+                                let (c, s) = tables.m2l_angle(angle);
+                                let mut out = vec![0.0; compact_blocks_len(q)];
+                                y_blocks(q, c, s, &mut out, &mut scratch);
+                                out
+                            }
+                        })
+                        .collect();
+                    (
+                        (0..M2L_OFFSET_COUNT)
+                            .map(|d| tables.m2l_geometry(d))
+                            .collect(),
+                        (0..tables.m2l_distances())
+                            .map(|distance| RcrStep::M2l(level, distance))
+                            .collect(),
+                        sets,
+                    )
+                }
+            };
+        let (mut re, mut im) = (Vec::new(), Vec::new());
+        let (mut p_in, mut p_out) = (0, 0);
+        for step in steps {
+            let arrays = tables.coaxial(step);
+            (p_in, p_out) = (arrays.p_in, arrays.p_out);
+            re.extend_from_slice(arrays.re);
+            im.extend_from_slice(arrays.im);
+        }
+        let block_len = sets.iter().map(Vec::len).max().unwrap_or(0);
+        // The octant sets of a level pair share their degree; the M2L's are all at q_l.
+        assert!(
+            sets.iter().all(|set| set.len() == block_len),
+            "the block sets of one level call share their length"
+        );
+        let selectors = geometry
+            .iter()
+            .map(|g| RcrSelector {
+                step: g.step as u32,
+                blocks: g.blocks as u32,
+                cos_phi: g.cos_phi,
+                sin_phi: g.sin_phi,
+            })
+            .collect();
+        Self {
+            p_in,
+            p_out,
+            re,
+            im,
+            blocks: sets.concat(),
+            block_len,
+            selectors,
+        }
+    }
+
+    fn arrays(&self) -> HelmholtzRcrArrays<'_, f64> {
+        HelmholtzRcrArrays {
+            p_in: self.p_in,
+            p_out: self.p_out,
+            coaxial_re: &self.re,
+            coaxial_im: &self.im,
+            blocks: &self.blocks,
+            block_len: self.block_len,
+            selectors: &self.selectors,
+        }
+    }
+
+    /// The kernel's path for `planes` input planes: real for real steps (real k's M2M and L2L,
+    /// every step of Yukawa), complex else.
+    fn kind(&self, planes: usize) -> HelmholtzRcrKind {
+        if self.im.is_empty() {
+            HelmholtzRcrKind::Real { planes }
+        } else {
+            HelmholtzRcrKind::Complex { in_planes: planes }
+        }
+    }
+}
+
+/// Whether the device's RCR kernels take a call of degree `p` on the path `kind` (module
+/// documentation, "The translations on the device"): the working vectors in the device's shared
+/// memory (`rcr_max_degree`); a level above runs the host operator.
+fn within_rcr_degrees(
+    info: &tetraleaf_kernels::DeviceInfo,
+    p: usize,
+    kind: HelmholtzRcrKind,
+) -> bool {
+    rcr_max_degree(info, kind).is_some_and(|max| p <= max)
+}
+
 /// The plan's views as the device takes them (Helmholtz CH7.2c, CH7.3d), copied out of the plan
 /// before the build borrows the evaluator's operator.
 pub(crate) struct PlanArrays {
@@ -312,6 +557,13 @@ pub(crate) struct PlanArrays {
     /// Per level the local window (`Plan::local_window`), the boxes whose locals the
     /// evaluator holds.
     windows: Vec<Range<usize>>,
+    /// Per level the children of the two upward passes (M2M into the level: local, then
+    /// global), rows every box of the level (Helmholtz CH7.1b).
+    m2m: Vec<[GroupedHost; 2]>,
+    /// Per level the parents (L2L into the level), rows the boxes of its local window.
+    l2l: Vec<GroupedHost>,
+    /// Per level the V lists (M2L), rows the boxes of its local window.
+    v: Vec<GroupedHost>,
 }
 
 impl PlanArrays {
@@ -345,6 +597,25 @@ impl PlanArrays {
                 .collect(),
             boxes: (0..levels.len())
                 .map(|l| index.keys(l).iter().map(|&key| decode(key).1).collect())
+                .collect(),
+            m2m: levels
+                .iter()
+                .map(|lists| {
+                    [
+                        GroupedHost::of(lists.m2m_local()),
+                        GroupedHost::of(lists.m2m_global()),
+                    ]
+                })
+                .collect(),
+            l2l: levels
+                .iter()
+                .zip(&windows)
+                .map(|(lists, window)| GroupedHost::window(lists.l2l(), window))
+                .collect(),
+            v: levels
+                .iter()
+                .zip(&windows)
+                .map(|(lists, window)| GroupedHost::window(lists.v(), window))
                 .collect(),
             windows,
         }
@@ -410,6 +681,36 @@ struct Views {
     k_hat: Vec<[f64; 2]>,
 }
 
+/// A grouped view on the device and its schedule (Helmholtz CH7.1b).
+struct RcrView {
+    view: GroupedView,
+    plan: HelmholtzRcrPlan,
+}
+
+/// One level's translation on the device (Helmholtz CH7.1b): its tables, path, columns and
+/// stride degrees, and its views (M2M's two passes; one for L2L and M2L).
+struct RcrCall {
+    tables: HelmholtzRcrTables<f64>,
+    kind: HelmholtzRcrKind,
+    vectors: usize,
+    /// The stride degrees of the input and the output expansions.
+    degrees: (usize, usize),
+    /// The box of the input region's first box: 0 for the multipoles, the parent window's start
+    /// for L2L.
+    first_input: usize,
+    layout: RcrLayout,
+    views: Vec<RcrView>,
+}
+
+/// The translations on the device, per level (Helmholtz CH7.1b): `None` where the kind is on
+/// the host, the level has no work, its degree is above the kernels' or (M2L) its M2L is not
+/// Rotation's.
+struct Translations {
+    m2m: Vec<Option<RcrCall>>,
+    l2l: Vec<Option<RcrCall>>,
+    m2l: Vec<Option<RcrCall>>,
+}
+
 /// The device's stores and the host mirror of the target output, allocated by
 /// [`HelmholtzDriver::attach`].
 struct Stores {
@@ -424,9 +725,13 @@ struct Stores {
     /// The host mirror of the target output: the host-fallback calls' and the output pass's.
     mirror: LeafStore<f64>,
     /// The region of the host stores' expansions a leaf call on the device reads or adds into
-    /// (Helmholtz CH7.3d): the largest of a level's multipoles and a local window's locals.
+    /// (Helmholtz CH7.3d), or a translation adds into (CH7.1b): the largest of a level's
+    /// multipoles and a local window's locals.
     expansions: DeviceBuffer<f64>,
+    /// The region a translation reads (Helmholtz CH7.1b), of `expansions`' length.
+    inputs: DeviceBuffer<f64>,
     views: Views,
+    translations: Translations,
 }
 
 /// The Helmholtz device operator in f64 ([module documentation](self)).
@@ -835,13 +1140,41 @@ impl FmmOperator for HelmholtzDevice {
         }
     }
 
-    fn m2m(&mut self, batch: M2m<'_, f64>) {
-        self.host.m2m(batch);
+    fn m2m(&mut self, mut batch: M2m<'_, f64>) {
+        debug_assert!(
+            batch.multipoles.first() == 0 && batch.child_multipoles.first() == 0,
+            "M2M's multipoles from box 0"
+        );
+        let pass = match batch.pass {
+            UpwardPass::Local => 0,
+            UpwardPass::Global => 1,
+        };
+        let child = batch.child_multipoles.as_slice();
+        if !self.translate_on_device(
+            Translation::M2m,
+            batch.level,
+            pass,
+            child,
+            batch.multipoles.as_mut_slice(),
+        ) {
+            self.host.m2m(batch);
+        }
     }
 
-    fn m2l(&mut self, batch: M2l<'_, f64>) {
-        // No early return: a level with source signatures per node is a collective there.
-        self.host.m2l(batch);
+    fn m2l(&mut self, mut batch: M2l<'_, f64>) {
+        debug_assert_eq!(batch.multipoles.first(), 0, "M2L's multipoles from box 0");
+        let multipoles = batch.multipoles.as_slice();
+        // A level the device does not take reaches the host operator: a level with source
+        // signatures per node is a collective there.
+        if !self.translate_on_device(
+            Translation::M2l,
+            batch.level,
+            0,
+            multipoles,
+            batch.locals.as_mut_slice(),
+        ) {
+            self.host.m2l(batch);
+        }
     }
 
     fn p2l(&mut self, mut batch: P2l<'_, f64>) {
@@ -856,8 +1189,17 @@ impl FmmOperator for HelmholtzDevice {
         }
     }
 
-    fn l2l(&mut self, batch: L2l<'_, f64>) {
-        self.host.l2l(batch);
+    fn l2l(&mut self, mut batch: L2l<'_, f64>) {
+        let parents = batch.parent_locals.as_slice();
+        if !self.translate_on_device(
+            Translation::L2l,
+            batch.level,
+            0,
+            parents,
+            batch.locals.as_mut_slice(),
+        ) {
+            self.host.l2l(batch);
+        }
     }
 
     // The kinds that add into the target output, which lives on the device.
@@ -923,12 +1265,13 @@ impl FmmOperator for HelmholtzDevice {
             }
             // The source exchange reads the host's source store, which the FMM keeps current.
             HostData::SendSources { .. } => {}
-            // The expansions live in the evaluator's host stores (CH7.3's decision): every
-            // exchange of multipoles or locals runs on them unchanged, and each device call
-            // uploads the region it reads or adds into from them (module documentation,
-            // "Residency"). A kind that keeps expansions on the device decides each event
-            // anew: the assigned `Global` locals (`SendGlobalLocals`, `ReceivedGlobalLocals`)
-            // are the default since Helmholtz CH8.6b (review 2026-12-14, C18).
+            // The expansions live in the evaluator's host stores (CH7.3's decision, kept for the
+            // translations at CH7.1b): every exchange of multipoles or locals runs on them
+            // unchanged, and each device call (leaf operator or translation) uploads the regions
+            // it reads or adds into from them and downloads what it added (module documentation,
+            // "Residency"). Resident expansions (CH7.8) decide each event anew: the assigned
+            // `Global` locals (`SendGlobalLocals`, `ReceivedGlobalLocals`) are the default since
+            // Helmholtz CH8.6b (review 2026-12-14, C18).
             HostData::SendReduction { .. }
             | HostData::ReceivedReduction { .. }
             | HostData::SendMultipoles { .. }
@@ -1006,6 +1349,166 @@ impl HelmholtzDevice {
     }
 }
 
+impl HelmholtzDevice {
+    /// The translations' tables and views on the device (Helmholtz CH7.1b; module documentation,
+    /// "The translations on the device"), per level and kind.
+    fn upload_translations(&mut self, views: &PlanArrays) -> Result<Translations, FmmError> {
+        let nlevels = views.boxes.len();
+        let (mut m2m, mut l2l, mut m2l) = (Vec::new(), Vec::new(), Vec::new());
+        for level in 0..nlevels {
+            // M2M into the level from level + 1: the child level's multipoles from box 0.
+            let call = if level + 1 < nlevels {
+                let [local, global] = &views.m2m[level];
+                let bound = views.boxes[level + 1].len();
+                self.rcr_call(Translation::M2m, level, &[local, global], bound, 0)?
+            } else {
+                None
+            };
+            m2m.push(call);
+            // L2L into the level from the parent window's locals.
+            let call = if level > 0 {
+                let parents = &views.windows[level - 1];
+                self.rcr_call(
+                    Translation::L2l,
+                    level,
+                    &[&views.l2l[level]],
+                    parents.end,
+                    parents.start,
+                )?
+            } else {
+                None
+            };
+            l2l.push(call);
+            // M2L on a Rotation level from its multipoles from box 0.
+            let call = if self.host.rotation_level(level) {
+                let bound = views.boxes[level].len();
+                self.rcr_call(Translation::M2l, level, &[&views.v[level]], bound, 0)?
+            } else {
+                None
+            };
+            m2l.push(call);
+        }
+        Ok(Translations { m2m, l2l, m2l })
+    }
+
+    /// One level's translation on the device, or `None` where it runs on the host: its kind on
+    /// the host, a level the host skips (pruned; the override `Off` is `rotation_level`'s), no
+    /// entry in its views, or a degree above the kernels'. `bound` is the boxes the views' inputs
+    /// address and `first_input` the input region's first box.
+    fn rcr_call(
+        &mut self,
+        translation: Translation,
+        level: usize,
+        grouped: &[&GroupedHost],
+        bound: usize,
+        first_input: usize,
+    ) -> Result<Option<RcrCall>, FmmError> {
+        let kind = match translation {
+            Translation::M2m => OperatorKind::M2m,
+            Translation::L2l => OperatorKind::L2l,
+            Translation::M2l => OperatorKind::M2l,
+        };
+        if self.placement(kind) != Placement::Device
+            || self.host.skips(kind, level, false)
+            || grouped.iter().all(|g| g.is_empty())
+        {
+            return Ok(None);
+        }
+        let tables = self.host.tables();
+        let arrays = RcrHostArrays::of(tables, translation, level);
+        let (planes, vectors) = match translation {
+            Translation::L2l => self.host.local_columns(),
+            Translation::M2m | Translation::M2l => self.host.multipole_columns(),
+        };
+        let path = arrays.kind(planes);
+        let p = arrays.p_in.max(arrays.p_out);
+        let info = self.link.device.info().clone();
+        if !within_rcr_degrees(&info, p, path) {
+            return Ok(None);
+        }
+        let degrees = match translation {
+            Translation::M2m => (tables.m2l_degree(level + 1), tables.m2l_degree(level)),
+            Translation::L2l => (tables.m2l_degree(level - 1), tables.m2l_degree(level)),
+            Translation::M2l => (tables.m2l_degree(level), tables.m2l_degree(level)),
+        };
+        let device_tables = self
+            .link
+            .build(|d| HelmholtzRcrTables::upload(d, &arrays.arrays()))?;
+        let mut device_views = Vec::with_capacity(grouped.len());
+        for g in grouped {
+            let host = g.arrays();
+            device_views.push(RcrView {
+                view: self.link.build(|d| GroupedView::upload(d, &host, bound))?,
+                plan: self
+                    .link
+                    .build(|d| HelmholtzRcrPlan::new(d, &host, bound))?,
+            });
+        }
+        Ok(Some(RcrCall {
+            tables: device_tables,
+            kind: path,
+            vectors,
+            degrees,
+            first_input,
+            layout: RcrLayout::default_for(&info, p),
+            views: device_views,
+        }))
+    }
+
+    /// The device's `translation` into (or on) `level` through view `view` (M2M's pass; 0 else)
+    /// from `input`, the region of the host stores it reads, into `output`, the region it adds
+    /// into (module documentation, "The translations on the device"): both up, one launch, the
+    /// output down. False, and nothing done, where the level's translation runs on the host.
+    fn translate_on_device(
+        &mut self,
+        translation: Translation,
+        level: usize,
+        view: usize,
+        input: &[f64],
+        output: &mut [f64],
+    ) -> bool {
+        let Stores {
+            expansions,
+            inputs,
+            translations,
+            ..
+        } = self.stores.as_mut().expect(ATTACHED);
+        let calls = match translation {
+            Translation::M2m => &translations.m2m,
+            Translation::L2l => &translations.l2l,
+            Translation::M2l => &translations.m2l,
+        };
+        let Some(call) = calls[level].as_ref() else {
+            return false;
+        };
+        let RcrView { view, plan } = &call.views[view];
+        if plan.is_empty() {
+            return true;
+        }
+        let (nin, nout) = (input.len(), output.len());
+        self.link.run(|d| d.write(inputs.slice_mut(..nin), input));
+        self.link
+            .run(|d| d.write(expansions.slice_mut(..nout), output));
+        let rcr = HelmholtzRcrInputs {
+            plan,
+            view,
+            tables: &call.tables,
+            kind: call.kind,
+            vectors: call.vectors,
+            input_degree: call.degrees.0,
+            output_degree: call.degrees.1,
+            first_input: call.first_input,
+            input: inputs.slice(..nin),
+        };
+        let layout = call.layout;
+        self.link
+            .run(|d| helmholtz_rcr(d, layout, &rcr, expansions.slice_mut(..nout)));
+        self.link
+            .run(|d| d.download(expansions.slice(..nout), output));
+        true
+    }
+}
+
 impl HelmholtzDriver<f64> for HelmholtzDevice {
     fn host(&self) -> &HelmholtzOperator<f64> {
         &self.host
@@ -1042,8 +1545,8 @@ impl HelmholtzDriver<f64> for HelmholtzDevice {
         let sources = self.link.build(|d| d.alloc(nsources))?;
         let target_output = self.link.build(|d| d.alloc(output_size * npoints))?;
         let target_input = self.link.build(|d| d.upload(input.as_slice()))?;
-        // The largest region a leaf call moves: a level's multipoles (P2M; M2P's of the next
-        // level) or a local window's locals (P2L, L2P).
+        // The largest region a leaf call or a translation moves: a level's multipoles (P2M; M2P's
+        // of the next level; M2M's and M2L's) or a local window's locals (P2L, L2P, L2L, M2L).
         let regions = (0..views.near.len()).map(|level| {
             let multipoles = views.boxes[level].len() * self.host.multipole_size(level);
             let locals = views.windows[level].len() * self.host.local_size(level);
@@ -1051,6 +1554,8 @@ impl HelmholtzDriver<f64> for HelmholtzDevice {
         });
         let nexpansions = regions.max().unwrap_or(0);
         let expansions = self.link.build(|d| d.alloc(nexpansions))?;
+        let inputs = self.link.build(|d| d.alloc(nexpansions))?;
+        let translations = self.upload_translations(views)?;
         let views = self.upload_views(views, source_counts, &target_counts)?;
         self.stores = Some(Stores {
             sources,
@@ -1060,7 +1565,9 @@ impl HelmholtzDriver<f64> for HelmholtzDevice {
             target_output,
             mirror,
             expansions,
+            inputs,
             views,
+            translations,
         });
         self.build = counters_between(self.opened, self.link.device.counters());
         Ok(())
@@ -1152,6 +1659,36 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The translations' degrees: to `rcr_max_degree` of the device and the path, above it the
+    /// host operator (module documentation, "The translations on the device").
+    #[test]
+    fn the_largest_rcr_degree_on_the_device() {
+        let mut info = tetraleaf_kernels::DeviceInfo {
+            backend: BackendKind::Cpu,
+            name: "test".into(),
+            compiler: "test".into(),
+            cubecl_version: "test",
+            f32: true,
+            f64: true,
+            plane_size: (1, 1),
+            max_shared_memory: 32 * 1024,
+            max_units_per_cube: 4,
+            max_cube_count: (65_535, 65_535, 65_535),
+            max_memory: None,
+        };
+        let complex = HelmholtzRcrKind::Complex { in_planes: 2 };
+        let real = HelmholtzRcrKind::Real { planes: 1 };
+        assert!(within_rcr_degrees(&info, 31, complex));
+        assert!(!within_rcr_degrees(&info, 32, complex));
+        assert!(within_rcr_degrees(&info, 31, real));
+        info.max_shared_memory = 232_448;
+        assert!(within_rcr_degrees(&info, 84, complex));
+        assert!(!within_rcr_degrees(&info, 85, complex));
+        assert!(within_rcr_degrees(&info, 119, real));
+        info.max_shared_memory = 0;
+        assert!(!within_rcr_degrees(&info, 0, real));
+    }
 
     /// The leaf kernels' degrees: to `HELMHOLTZ_LEAF_MAX_DEGREE` on the device, above it the host
     /// operator (module documentation, "The leaf operators on the device").

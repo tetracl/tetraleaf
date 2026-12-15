@@ -16,6 +16,7 @@ mod degree;
 mod dense;
 mod densities;
 mod diagonal;
+mod dipole_prices;
 mod leaf_rule;
 mod m2l_override;
 mod operator;
