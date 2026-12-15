@@ -155,7 +155,7 @@ per backend and order. dps31: `helmholtz_device` on its CPU runtime and RTX A400
 
 `tests/helmholtz_device.rs`, release, every check passed: the M6's CPU runtime at 1 rank (81 s); locust (Grace's CPU
 runtime and the H100 in one process) at 1, 2 and 4 ranks (280, 315 and 272 s); dps31 (x86: its CPU runtime and the RTX
-A4000) at 1 rank (445 s). The matrix cases are 16 `check_device` runs per backend (5 scenarios under Batched with 1 and 3
+A4000) at 1 and 2 ranks (445 and 484 s). The matrix cases are 16 `check_device` runs per backend (5 scenarios under Batched with 1 and 3
 vectors and under Dense with 1, and in release Batched on the cube at kD = 20, ε = 10⁻⁶); their levels and degrees:
 
 | Case | Matrix levels (level, p) | n |
@@ -187,6 +187,11 @@ error of 7.5·10⁻⁸ (φ). P ranks bit for bit the one-rank device FMM at 2 an
 once per order n, four orders here (64, 81, 100, 256): Grace's CPU runtime (`GemmCpuKernel`) 0.047–0.065 s each, the
 H100 (`GemmCubeKernel`) 0.091–0.100 s each; the gather and the reduction by chunk one variant per order and backend,
 0.011–0.023 s each. The whole test's 163 variants take 12.95 s of first launches.
+
+**The debug run** (opt-level 0, `--features cpu`, one rank, the M6 at load 12–15 from the other lanes): 1151 s with every
+matrix case, passed. Not a CI path (CI runs this executable in release with `cpu`; its default-feature debug run is the
+refusals only); the final tree runs the matrix cases in debug as Batched with one vector and Dense on the first case
+only, not re-timed.
 
 ## Deviations
 

@@ -54,7 +54,8 @@
 //!   (M2L alone on the device: the locals of every matrix level within 10⁻¹² relative L2 of the
 //!   host's) and the reading above, under `HelmholtzM2l::Batched` and `Dense` on real k with two
 //!   and one multipole planes, complex k and Yukawa (one and two real columns), Batched with one and
-//!   three vectors; in release Batched on the cube at kD = 20, ε = 10⁻⁶.
+//!   three vectors; in release Batched on the cube at kD = 20, ε = 10⁻⁶ (debug builds: Batched with one vector,
+//!   Dense on the first case).
 //! - **Charges and dipoles** at every source on the cube at kD = 1, bit for bit, and the output
 //!   pass's oracle `reference_output` on every case above, the evaluation's bits.
 //! - **A device error** (`inject_device_error` on rank 0): the evaluation fails on rank 0 with
@@ -1259,16 +1260,24 @@ fn helmholtz_device() {
         // at kD = 20, p = 8 (real charges: one plane), the cube at kD = 20 + 2i (complex k, rank 0
         // empty), Yukawa at κD = 1 (one real column) and κD = 30 (complex charges, two real columns);
         // Batched with one and three vectors; in release Batched on the cube at kD = 20, ε = 10⁻⁶.
+        // Debug builds run Batched with one vector and Dense on the first case alone (the opt-level 0
+        // run took 1151 s on a loaded M6 with every case; CI runs this executable in release).
         let mut matrix_cases: Vec<(Scenario, HelmholtzM2l, &[usize])> = Vec::new();
-        for scenario in [
+        let batched_vectors: &[usize] = if release { &[1, 3] } else { &[1] };
+        for (i, scenario) in [
             scenarios()[1].clone(),
             scenarios()[2].clone(),
             scenarios()[0].clone(),
             yukawa_scenarios()[0].clone(),
             yukawa_scenarios()[1].clone(),
-        ] {
-            matrix_cases.push((scenario.clone(), HelmholtzM2l::Batched, &[1, 3]));
-            matrix_cases.push((scenario, HelmholtzM2l::Dense, &[1]));
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            matrix_cases.push((scenario.clone(), HelmholtzM2l::Batched, batched_vectors));
+            if release || i == 0 {
+                matrix_cases.push((scenario, HelmholtzM2l::Dense, &[1]));
+            }
         }
         if release {
             matrix_cases.push((scenarios()[4].clone(), HelmholtzM2l::Batched, &[1]));
