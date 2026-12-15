@@ -241,9 +241,9 @@
 //! Rotation's at the degrees given on CH3.1c's cases (`tetraleaf-validate/results/helmholtz-ch6-1e.md`)
 //! and, below 10⁻⁶, on CH6.1e's cases at 10⁻⁷ and 10⁻⁸
 //! (`tetraleaf-validate/results/helmholtz-ch6-1g.md`). The quadratures' α counts bound the
-//! region's corner, lateral offsets to 4√2 box widths, unless
-//! [`with_plane_wave_reach`](HelmholtzOperator::with_plane_wave_reach) names a smaller reach
-//! (Helmholtz CH6.2e, for the measurements). Its level call restates Laplace's
+//! region's corner, lateral offsets to 4√2 box widths (`RHO_MAX`; CH6.2e's smaller reach, a
+//! measurement setting, was removed at Helmholtz CHA.5b, and CH6.2g's guard tests it on the
+//! quadratures alone). Its level call restates Laplace's
 //! (`crate::operator`, "The plane-wave M2L") without its vector kernels, by chunks of
 //! parents (Helmholtz CH6.2a): the level is cut, in index order, into chunks of consecutive
 //! whole parents whose computed children's distinct V sources fit the waves buffer (each
@@ -425,7 +425,7 @@
 //! [`diagonal_table_build`](HelmholtzOperator::diagonal_table_build) reports them per level. Since
 //! Helmholtz CH2.2b3a so are the tables of Dense, Classes and Batched (each level's matrices keyed
 //! by (the family, k̂_l, p_l), Classes' transforms by their degree) and of the exponential M2L
-//! (each level's keyed by (k̂_l, its degree, its precision, the reach)), reported by
+//! (each level's keyed by (k̂_l, its degree, its precision, the reach `RHO_MAX`)), reported by
 //! [`matrix_table_build`](HelmholtzOperator::matrix_table_build) and
 //! [`plane_wave_table_build`](HelmholtzOperator::plane_wave_table_build). The store is per
 //! process: each rank has its own. Since Helmholtz CH2.2c the operator's table builds (the
@@ -568,13 +568,13 @@ use tetraleaf_tables::helmholtz::dense::DenseM2l;
 use tetraleaf_tables::helmholtz::diagonal::Conversions;
 use tetraleaf_tables::helmholtz::leaf::LeafMoments;
 use tetraleaf_tables::helmholtz::plane_wave::Precision;
+#[cfg(feature = "gpu")]
+use tetraleaf_tables::helmholtz::plane_wave::merge::MergeLevel;
 use tetraleaf_tables::helmholtz::plane_wave::merge::{
     PlaneWaveM2l, RESOLVING_MIN_TOLERANCE, RESOLVING_STEP_TOLERANCE, plane_wave_degree,
     precision_for_tolerance, select,
 };
-use tetraleaf_tables::helmholtz::plane_wave::quadrature::{
-    Quadrature, RHO_MAX, assert_reach, domain_of,
-};
+use tetraleaf_tables::helmholtz::plane_wave::quadrature::{Quadrature, RHO_MAX, domain_of};
 use tetraleaf_tables::helmholtz::range;
 pub use tetraleaf_tables::helmholtz::range::{RangeError, RangeLimit};
 use tetraleaf_tables::helmholtz::store::{TableBuild, TableStore};
@@ -582,6 +582,8 @@ use tetraleaf_tables::helmholtz::{
     DEFAULT_BLOCK_BUDGET, HelmholtzScratch, HelmholtzTables, TableChoice,
 };
 use tetraleaf_tables::parts::Parts;
+#[cfg(feature = "gpu")]
+use tetraleaf_tables::plane_wave::MergeGeometry;
 use thiserror::Error;
 
 use super::batched::Batched;
@@ -839,7 +841,9 @@ pub enum PlaneWaveRaise {
     Rule,
     /// Every operator of the level at p_w (Helmholtz CH6.1g): also the M2M to its parent
     /// and the L2L from it, and its leaves' operators (P2M, L2P, P2L into and M2P from its
-    /// boxes).
+    /// boxes). Superseded by [`Self::Rule`] at CH6.1h and kept as the oracle of [`Self::Leaves`]
+    /// and [`Self::M2l`] (their raised stores, M2L and leaf operators `Level`'s bit for bit;
+    /// Helmholtz CHA.5b).
     Level,
     /// The leaves' operators at p_w, the M2M to the parent from the first p_l degrees and
     /// the L2L from the parent into them (Helmholtz CH6.1h).
@@ -1014,20 +1018,15 @@ fn level_kappa(k_root: Complex<f64>, level: usize) -> Complex<f64> {
     k_root * (0.5f64).powi(level as i32) * 2.0
 }
 
-/// The waves per direction of level `level`'s quadrature at `precision` and `reach`
+/// The waves per direction of level `level`'s quadrature at `precision`
 /// (`Quadrature::wave_count`), as the operator counts them for Yukawa's cost model (Helmholtz
 /// CH2.1d3b), for the builder's V rule before the operator exists (Helmholtz CH2.1d3c2).
 ///
 /// # Panics
 ///
 /// If κ_l lies outside the quadratures' tables: `wave_levels` gives a precision only inside.
-pub(crate) fn level_wave_count(
-    k_root: Complex<f64>,
-    level: usize,
-    precision: Precision,
-    reach: f64,
-) -> usize {
-    Quadrature::with_reach(level_kappa(k_root, level), precision, reach)
+pub(crate) fn level_wave_count(k_root: Complex<f64>, level: usize, precision: Precision) -> usize {
+    Quadrature::new(level_kappa(k_root, level), precision)
         .expect("a level with a precision has a quadrature")
         .wave_count()
 }
@@ -1274,9 +1273,9 @@ impl Parts for PoolParts<'_> {
     }
 }
 
-/// A quadrature's key in the wave counts' cache: κ_l's real and imaginary bits, the precision,
-/// the reach's bits (Helmholtz CH2.1d3b).
-type WaveKey = (u64, u64, Precision, u64);
+/// A quadrature's key in the wave counts' cache: κ_l's real and imaginary bits, the precision
+/// (Helmholtz CH2.1d3b; the reach's bits until CHA.5b removed the setting).
+type WaveKey = (u64, u64, Precision);
 
 /// The degrees and M2L choices of an operator's settings ([`Kernel::level_degrees`]).
 struct LevelDegrees {
@@ -1369,9 +1368,6 @@ struct Kernel<T: SimdScalar> {
     /// the waves' tolerance ([`wave_tolerance`]; Helmholtz CH2.1d2b, CH5.1b) and the diagonal
     /// form's under `DiagonalTolerance::Level` read, if it has one (Helmholtz CHA.7f).
     tolerances: Option<LevelTolerances>,
-    /// The lateral reach of the quadratures' α counts (`RHO_MAX`, the region's corner,
-    /// unless named; Helmholtz CH6.2e).
-    plane_wave_reach: f64,
     /// Which operators of a raised level run at p_w (Helmholtz CH6.1h).
     plane_wave_raise: PlaneWaveRaise,
     /// The exponential M2L's tables of the levels that have them, under
@@ -1388,8 +1384,8 @@ struct Kernel<T: SimdScalar> {
     yukawa_costs: Option<YukawaM2lCosts>,
     /// Yukawa's candidate levels' choices under Auto (Helmholtz CH2.1d3b), per level.
     yukawa_choices: Vec<Option<YukawaWaveChoice>>,
-    /// The quadratures' wave counts the cost model read, by (κ_l's bits, the precision, the
-    /// reach's bits): each computed once, the candidates of a call on the pool (Helmholtz
+    /// The quadratures' wave counts the cost model read, by (κ_l's bits, the precision):
+    /// each computed once, the candidates of a call on the pool (Helmholtz
     /// CH2.1d3b; about 20 ms each at iprec 3).
     wave_counts: Mutex<HashMap<WaveKey, usize>>,
     /// The levels' degrees or M2L in place of the setting's (Helmholtz CH4.4b), a
@@ -1597,7 +1593,6 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
             batched: None,
             plane_wave_precision: PlaneWavePrecision::Rule,
             tolerances: None,
-            plane_wave_reach: RHO_MAX,
             plane_wave_raise: PlaneWaveRaise::Rule,
             plane_waves: None,
             diagonal_settings: DiagonalSettings::default(),
@@ -2032,26 +2027,6 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
         self.kernel.wave_tolerance(level)
     }
 
-    /// Takes the α counts of every level's quadrature under [`HelmholtzM2l::PlaneWave`] for
-    /// the lateral offsets ρ ≤ `reach` (box widths; `Quadrature::with_reach`) in place of the
-    /// region's corner 4√2 (`RHO_MAX`, the default), before or after
-    /// [`with_m2l`](Self::with_m2l). The counts then bound the kernel on ρ ≤ `reach` only;
-    /// below the corner they are fewer where Im κ < π/2 (on some strongly damped levels
-    /// more; tetraleaf-validate/results/helmholtz-ch6-2e.md §1). For the measurements (Helmholtz
-    /// CH6.2e). Under PlaneWave the levels' tables are built again.
-    ///
-    /// # Panics
-    ///
-    /// If `reach` is not finite or not above the source's reach √2/2.
-    pub fn with_plane_wave_reach(mut self, reach: f64) -> Self {
-        assert_reach(reach);
-        self.kernel.plane_wave_reach = reach;
-        if self.kernel.m2l == HelmholtzM2l::PlaneWave || self.kernel.auto_takes_plane_waves() {
-            self.select_tables();
-        }
-        self
-    }
-
     /// Runs the translations of each raised level by `raise` (default
     /// [`PlaneWaveRaise::Rule`]; Helmholtz CH6.1h), before or after
     /// [`with_m2l`](Self::with_m2l). Where the rule raises a level (PlaneWave's rule below
@@ -2068,12 +2043,6 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
     /// ([`with_plane_wave_raise`](Self::with_plane_wave_raise)).
     pub fn plane_wave_raise(&self) -> PlaneWaveRaise {
         self.kernel.plane_wave_raise
-    }
-
-    /// The lateral reach of the quadratures' α counts
-    /// ([`with_plane_wave_reach`](Self::with_plane_wave_reach)).
-    pub fn plane_wave_reach(&self) -> f64 {
-        self.kernel.plane_wave_reach
     }
 
     /// The waves per direction of `level`, Σₖ Nₖ of its quadrature, under
@@ -2253,20 +2222,11 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
         let store = kernel.table_store.as_deref();
         kernel.plane_waves = precisions.as_ref().map(|precisions| match store {
             Some(store) => PlaneWaveM2l::build_with_reach_in(
-                k_root,
-                &degrees,
-                precisions,
-                kernel.plane_wave_reach,
-                &parts,
-                store,
+                k_root, &degrees, precisions, RHO_MAX, &parts, store,
             ),
-            None => PlaneWaveM2l::build_with_reach_on(
-                k_root,
-                &degrees,
-                precisions,
-                kernel.plane_wave_reach,
-                &parts,
-            ),
+            None => {
+                PlaneWaveM2l::build_with_reach_on(k_root, &degrees, precisions, RHO_MAX, &parts)
+            }
         });
         kernel.plane_wave_report = kernel.plane_waves.as_ref().map_or_else(
             || TableBuild {
@@ -3568,6 +3528,23 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
         kernel.diagonal_level(level)
     }
 
+    /// The exponential M2L's tables of `level` and the merge's geometry where
+    /// [`FmmOperator::m2l`]'s dispatch reaches merge and shift (not pruned, no override leaving it
+    /// out, the level's waves), else `None`. The device operator's exponential M2L (Helmholtz
+    /// CH7.5d2).
+    #[cfg(feature = "gpu")]
+    pub(in crate::helmholtz) fn plane_wave_device_level(
+        &self,
+        level: usize,
+    ) -> Option<(&MergeLevel<T>, &MergeGeometry)> {
+        let kernel = &self.kernel;
+        if kernel.pruned(level) || kernel.m2l_off(level) {
+            return None;
+        }
+        let m2l = kernel.plane_waves.as_ref()?;
+        m2l.level(level).map(|merge| (merge, m2l.geometry()))
+    }
+
     /// The planes and vectors of the multipoles as the RCR tables take them (one plane per real
     /// charge column on Yukawa). The device operator's translations (Helmholtz CH7.1b).
     #[cfg(feature = "gpu")]
@@ -3970,13 +3947,9 @@ impl<T: SimdScalar> Kernel<T> {
         precisions: &[Option<Precision>],
         parts: &PoolParts<'_>,
     ) -> Vec<usize> {
-        let reach = self.plane_wave_reach;
         let key = |l: usize, q: Precision| {
             let kappa = level_kappa(k_root, l);
-            (
-                kappa,
-                (kappa.re.to_bits(), kappa.im.to_bits(), q, reach.to_bits()),
-            )
+            (kappa, (kappa.re.to_bits(), kappa.im.to_bits(), q))
         };
         let mut cache = self.wave_counts.lock().expect("the wave counts' lock");
         let missing: Vec<(Complex<f64>, WaveKey)> = precisions
@@ -3986,9 +3959,9 @@ impl<T: SimdScalar> Kernel<T> {
             .filter(|(_, k)| !cache.contains_key(k))
             .collect();
         let counts = parts.map(missing.len(), &|i| {
-            let (kappa, (.., q, _)) = missing[i];
+            let (kappa, (.., q)) = missing[i];
             // A candidate's κ_l lies in the tables (`select` gives a precision only there).
-            Quadrature::with_reach(kappa, q, reach)
+            Quadrature::new(kappa, q)
                 .expect("a candidate level has a quadrature")
                 .wave_count()
         });

@@ -1221,7 +1221,8 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   `PlaneWave` stays `Dense` on the device and the kernels are dropped; the device `Auto`
   unchanged (a change to it is a sign-off). *Needs:* CH7.5b. *Machines:* locust, the M6.
   *Sign-off:* adoption on the device.
-- [ ] **CH7.5d Exponential M2L on the device**, if D8 adopted it on the host. On CH7.5a's
+- [x] **CH7.5d Exponential M2L on the device**, if D8 adopted it on the host. Done as CH7.5d1 (the kernels) and CH7.5d2 (the
+  device operator). On CH7.5a's
   merge and shift kernels, with the Helmholtz conversions (CH6.1c's pair chain) and the
   quadrature per level (CH6.1e). *Done when:* as CH6.1 on the device. *Needs:* CH7.5c,
   CH6.2, CH7.1b, D8. *Machines:* locust. Leaves H7.G's
@@ -1234,12 +1235,10 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   complex k, Yukawa; p to 47 by capacity, 35 on a 32 kB cube): each step within 0.29 of 4 L u A of the host's and bit for
   bit its `mul_add` replica (`fma_may_split`); level calls within 1.5e-14 of the host's merge and shift, device/host
   against RCR ≤ 1.000016 (coefficients and potentials); CPU runtime, H100, RTX A4000; 44 variants in 2.0 s.
-- [ ] **CH7.5d2 The exponential M2L on the device.** `HelmholtzDevice` runs the M2L of the levels whose host M2L is the
-  waves on CH7.5d1's kernels by default (the lists from the local window's V view and the merge geometry, the waves
-  buffer in chunks of whole parents under a device budget, the host-store regions per call as CH7.4b's). *Done when:* as
-  CH6.1 on the device: the device FMM's errors within `PLANE_WAVE_RATIO` (1.1) of the device's Rotation's, the locals
-  within the host waves' error of the host's (CH7.4b's reading), P ranks bit for bit the one-rank device FMM, at ε =
-  10⁻³ to 10⁻⁸ (the raised degrees) on real and complex k and Yukawa. *Needs:* CH7.5d1. *Machines:* locust.
+- [x] **CH7.5d2 The exponential M2L on the device.** Record `docs/helmholtz/tasks/CH7.5d2.md`. The waves' levels' M2L on
+  CH7.5d1's kernels by default, by chunks of whole parents within the host's waves bound: errors ≤ 1.0015× the device's
+  Rotation's (ε = 10⁻³ to 10⁻⁸, real and complex k, Yukawa), locals within 4.9e-15 of the host's, P ranks and the
+  budget's floor bit for bit; CPU runtime, H100 and RTX A4000.
 - [x] **CH7.5f CubeCL 0.11.4 and cubek 0.3.1.** Record: `docs/helmholtz/tasks/CH7.5f.md`; report
   `tetraleaf-validate/results/helmholtz-ch7-5f.md`. Pins `=0.11.4` (the user: "=0.11.4 (Recommended)", over the
   0.11.3 first named) and `=0.3.1`; GPU outputs bit for bit 0.11.0's. The CPU runtime on AArch64 splits explicit fmas
@@ -1365,7 +1364,7 @@ Condensed at the gate (2026-12-14); the lines in full in `git show 28debd14:docs
   (Recommended)", "Follow-up task (Recommended)", "Accept as placement (Recommended)", 2026-12-15.
 - [x] **CH8.9 The top's byte cap under the shared exchange buffers.** `helmholtz-ch8-9.md`, record
   `docs/helmholtz/tasks/CH8.9.md`: under `Shared` 1 GiB per node gives the lower peak in all eight cases (W1 kD = 1000,
-  W3 kD = 500 at 1, 2, 4 × 40, both at 160 per node; −1.2 to −2.8 GB), −1.1 % time on both at 4 × 40, bit for bit:
+  W3 kD = 500 at 1, 2, 4 × 40, W1 and W3 kD = 500 at 4 × 160; −1.2 to −2.8 GB), −1.1 % time on both at 4 × 40, bit for bit:
   `TOP_NODE_BYTES` 1 GiB again, §6.6 amended. *Sign-off:* the reading, "As proposed (Recommended)", 2026-12-15.
 - [x] **H8.G Gate.** Report `docs/helmholtz/gates/H8.md` (with HR's and H0's); review `docs/reviews/2026-12-14-H8.md`.
   Closed 2026-12-14 (the user, 2026-12-14: "Close all three (Recommended)", "Apply C1–C4 (Recommended)", "Accept all (Recommended)", "Keep CH9.1d off (Recommended)"): corrections C1–C4 (proposal Appendix A); the gate's runs on Kathleen (692266: the H2
@@ -1581,12 +1580,39 @@ item is removed only where the task names it.
   tetraleaf-exec, and one rule-name parse (now copied in three examples) moved to
   `tetraleaf_validate::helmholtz_calibration`; exec keeps `CALIBRATED` and `gd` (superseded at CHA.5a: the rules stay in
   exec, derived from `CALIBRATED`; the user, 2026-12-15: "Stay in exec, derived (Recommended)"). *Sign-off:* the settings
-  removed. Also (the H2 gate's triage, the user, 2026-12-04: "Accept all (Recommended)"; review 2026-12-03, P9, P12, P14, P15, K6): a decision per measurement setting (`VAfterPlan`, not adopted, a removal candidate: about 270 lines of `build` with `Chosen`, and `check_v_after_plan`; `YukawaVPrice::Chosen` kept until CH2.1d3c3 decides); `DegreeRule::CH4_8B` and `CH2_3D1` with the historical rules, the `--rule` parse once; a `helmholtz::rules` submodule for the constants and rule functions (126 flat re-exports); `FromStr` on the setting enums and one settings parser for the harness examples (`helmholtz_accuracy`'s `main` 1,445 lines, 42 flags). Also (the H5 gate's triage, the user, 2026-12-07: "Accept all (Recommended)"; review 2026-12-06, P16, G2): a decision per setting H5 left public (`DampingFactor::RADII`, refuted as a default at CH5.1c2; `ComplexDegrees::{Larger, Tightened}`); `helmholtz_boxes --settings defaults`, the library's every setting as `helmholtz_fmm3d`'s (its pruning is off unless told, the gate's G2). Also (the H5 gate's second run, its triage, the user, 2026-12-08: "Accept all (Recommended)"; review 2026-12-08, P18, P19, P20, B32): `DegreeRule::CALIBRATED` written with literal fields (today `CH2_3D2` with a complex term, itself `CH4_8B` and `CH4_3C3` underneath), the historical rules derived from it or moved, and a decision on `DiagonalTolerance::Fmm`, `DegreeRule::CH5_1B`, `CH5_1B_COMPLEX`, `--diagonal fmm`, `--rule ch5-1b` (keep `DampingFactor::RADII` at least as a test setting: `check_diagonal_range` needs it); `HelmholtzOperator`'s term setters and defaults against the builder's (`with_plane_wave_complex_term` re-selects the form's tables); one `build(…, parts, Option<&TableStore<T>>)` per Helmholtz table family in place of `build_on`/`build_by`/`build_in` at eight sites; a harness launch whose build fails exits non-zero (CH2.2b1's W3 at 5·10⁸ points exited 0), and W3's default N stated against §9.1's 10⁶. Also (review 2026-12-14, P2, K6): the builder's H8 settings among the measurement and oracle settings (`work_cut`, `GlobalAssignment::Shared`, `NodeTables::PerRank`, the node budgets); the harness's one flags-to-`Case` parser for `helmholtz_accuracy` and `helmholtz_boxes`. Its H5 gate's second run's P18 and P19 parts (`CALIBRATED` in literals, the decisions on `Fmm`, `CH5_1B`, `CH5_1B_COMPLEX`, the two flags, the operator's defaults) split off as CHA.5a on 2026-12-15 and done there; P19's `with_plane_wave_complex_term` went at CHA.7f.
+  removed. Also (the H2 gate's triage, the user, 2026-12-04: "Accept all (Recommended)"; review 2026-12-03, P9, P12, P14, P15, K6): a decision per measurement setting (`VAfterPlan`, not adopted, a removal candidate: about 270 lines of `build` with `Chosen`, and `check_v_after_plan`; `YukawaVPrice::Chosen` kept until CH2.1d3c3 decides); `DegreeRule::CH4_8B` and `CH2_3D1` with the historical rules, the `--rule` parse once; a `helmholtz::rules` submodule for the constants and rule functions (126 flat re-exports); `FromStr` on the setting enums and one settings parser for the harness examples (`helmholtz_accuracy`'s `main` 1,445 lines, 42 flags). Also (the H5 gate's triage, the user, 2026-12-07: "Accept all (Recommended)"; review 2026-12-06, P16, G2): a decision per setting H5 left public (`DampingFactor::RADII`, refuted as a default at CH5.1c2; `ComplexDegrees::{Larger, Tightened}`); `helmholtz_boxes --settings defaults`, the library's every setting as `helmholtz_fmm3d`'s (its pruning is off unless told, the gate's G2). Also (the H5 gate's second run, its triage, the user, 2026-12-08: "Accept all (Recommended)"; review 2026-12-08, P18, P19, P20, B32): `DegreeRule::CALIBRATED` written with literal fields (today `CH2_3D2` with a complex term, itself `CH4_8B` and `CH4_3C3` underneath), the historical rules derived from it or moved, and a decision on `DiagonalTolerance::Fmm`, `DegreeRule::CH5_1B`, `CH5_1B_COMPLEX`, `--diagonal fmm`, `--rule ch5-1b` (keep `DampingFactor::RADII` at least as a test setting: `check_diagonal_range` needs it); `HelmholtzOperator`'s term setters and defaults against the builder's (`with_plane_wave_complex_term` re-selects the form's tables); one `build(…, parts, Option<&TableStore<T>>)` per Helmholtz table family in place of `build_on`/`build_by`/`build_in` at eight sites; a harness launch whose build fails exits non-zero (CH2.2b1's W3 at 5·10⁸ points exited 0), and W3's default N stated against §9.1's 10⁶. Also (review 2026-12-14, P2, K6): the builder's H8 settings among the measurement and oracle settings (`work_cut`, `GlobalAssignment::Shared`, `NodeTables::PerRank`, the node budgets); the harness's one flags-to-`Case` parser for `helmholtz_accuracy` and `helmholtz_boxes`. Its H5 gate's second run's P18 and P19 parts (`CALIBRATED` in literals, the decisions on `Fmm`, `CH5_1B`, `CH5_1B_COMPLEX`, the two flags, the operator's defaults) split off as CHA.5a on 2026-12-15 and done there; P19's `with_plane_wave_complex_term` went at CHA.7f. The rest split on 2026-12-15 into CHA.5b–f below (the user: "Split b–f, b first (Recommended)"); this line is ticked with the last of them.
 - [x] **CHA.5a The default degree rule in literals; the superseded items kept and marked.** Split from CHA.5 on
   2026-12-15 (review 2026-12-08, P18, P19). Record `docs/helmholtz/tasks/CHA.5a.md`. `CALIBRATED` and `CH5_4B_COMPLEX` in
   literals, the history derived from them, every named rule pinned to `main`'s fields; `DiagonalTolerance`'s `Default`
   `Level`; the five superseded items and the operator's own defaults documented. *Sign-off:* the user, 2026-12-15: "Keep,
   marked (Recommended)", "Keep, fix #[default] (Recommended)", "Stay in exec, derived (Recommended)".
+- [x] **CHA.5b The measurement settings decided.** Split from CHA.5 on 2026-12-15 (review 2026-11-12, P2; 2026-11-24,
+  P9, P10; 2026-12-03, P9; 2026-12-06, P16). Record `docs/helmholtz/tasks/CHA.5b.md`. The plane-wave reach,
+  `VAfterPlan::{TakenLevels, AllLevels}` and `VLevelM2l` removed; `PlaneWaveRaise::Level`, `VRaisedPrice::PerPair` with
+  `VAfterPlan::RaisedLevels`, `DampingFactor::RADII`, `ComplexDegrees::{Larger, Tightened}`, `YukawaVPrice::Chosen` and
+  `TransferBuild::Direct` kept and documented; `VNear`'s and `WxNear`'s `Default` `CostModel`; outputs bit for bit.
+  *Sign-off:* the user, 2026-12-15: "Remove (Recommended)", "Remove the two (Recommended)", "Keep, marked (Recommended)".
+- [ ] **CHA.5c The builder's tuning struct.** Split from CHA.5 on 2026-12-15 (review 2026-11-12, P2, P5; 2026-11-19, P2,
+  P6, P7; 2026-11-24, P2; 2026-12-14, P2). *Done when:* `HelmholtzFmmBuilder` shows the user's settings; the measurement,
+  oracle and H8 settings of CHA.5's lists (as CHA.5b leaves them) and the on/off switches of signed-off rules on one
+  `#[doc(hidden)]` `HelmholtzTuning`, reached by `tune(|t| …)` and `tuning(t)` (the user, 2026-12-15: "Closure over
+  setters (Recommended)"); the harness, the tests, `spikes/census` and the current reports' scripts run; every output
+  bit for bit. *Needs:* CHA.5b.
+- [ ] **CHA.5d The harness's one settings parser.** Split from CHA.5 on 2026-12-15 (review 2026-11-24, P10, K6;
+  2026-12-03, P15, K6; 2026-12-06, G2; 2026-12-08, B32; 2026-12-14, K6). *Done when:* `FromStr` on the setting enums;
+  one flags-to-`Case` parser in `tetraleaf-validate/src` for `helmholtz_accuracy`, `helmholtz_boxes` and
+  `helmholtz_fmm3d`, the `--rule` parse once; `helmholtz_boxes --settings defaults` (the library's every setting, as
+  `helmholtz_fmm3d`'s); a launch whose build fails exits non-zero; W3's default N stated against §9.1's 10⁶; the
+  reports' current scripts run with the same rows. *Needs:* CHA.5c.
+- [ ] **CHA.5e The Helmholtz module's layout.** Split from CHA.5 on 2026-12-15 (review 2026-11-19, P7; 2026-12-03, P14;
+  2026-12-08, P20). *Done when:* a `helmholtz::rules` submodule for the constants and rule functions in place of the
+  flat re-exports; one `build(…, parts, Option<&TableStore<T>>)` per Helmholtz table family in place of
+  `build_on`/`build_by`/`build_in`; `HelmholtzOperator`'s unbuilt state a type that `build_tables` consumes; every output
+  bit for bit. *Needs:* CHA.5c.
+- [ ] **CHA.5f `Plan`'s near-rule forms folded.** Split from CHA.5 on 2026-12-15 (review 2026-11-19, P6). *Done when:*
+  `Plan`'s `with_near_rule` and `from_key_types_with_near_rule` folded into the `with_rules` forms (`tetraleaf-plan`'s
+  interface; constraint 1: Laplace's outputs bit for bit, D9 on locust and Kathleen). *Needs:* CHA.5e. *Machines:*
+  locust, Kathleen. *Sign-off:* the user, 2026-12-15: "Include, last, with D9 (Recommended)".
 - [ ] **CHA.6 One plane-wave M2L traversal.** Review L2. The slot table, the parent runs
   and the split by child of `operator_plane_wave.rs` and
   `helmholtz/operator_plane_wave.rs` in `driver.rs`, generic over a small kernel trait

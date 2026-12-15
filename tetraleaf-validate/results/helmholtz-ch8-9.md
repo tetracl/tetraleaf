@@ -48,7 +48,7 @@ largest over the smallest minus one. "Held" is what the multipole exchange's buf
 - **Time** (§2): at 4 × 40, W1 kD = 1000 4.602 against 4.655 s and W3 kD = 500 1.413 against 1.429 s, both −1.1 %,
   within the 2 % margin (spreads ≤ 0.8 %): no cost, a gain within the margin.
 - **Bits** (§3): every checksum CH8.1d's under both caps (28 launches).
-- Against CH8.2 (§4): its choice of 4 GiB rested on W1 at kD = 1000, where under `PerLevel` the smaller top's exchange
+- Against CH8.2's §4 and §6: its choice of 4 GiB rested on W1 at kD = 1000, where under `PerLevel` the smaller top's exchange
   held 5.7–8.1 GiB a node (counted); under `Shared` it holds 2.5–3.3 GiB, and the larger top's 5.8–6.4 GiB no longer
   pays for it.
 

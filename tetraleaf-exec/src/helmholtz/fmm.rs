@@ -225,7 +225,6 @@ use tetraleaf_plan::operator::{FmmSizes, PerPair};
 use tetraleaf_plan::plan::Plan;
 use tetraleaf_tables::helmholtz::DEFAULT_BLOCK_BUDGET;
 use tetraleaf_tables::helmholtz::diagonal::DEFAULT_SIGNATURE_NODE_BUDGET;
-use tetraleaf_tables::helmholtz::plane_wave::quadrature::{RHO_MAX, assert_reach};
 use tetraleaf_tables::helmholtz::store::{TableBuild, TableStore};
 use thiserror::Error;
 
@@ -415,8 +414,7 @@ pub enum HelmholtzFmmError {
 /// the user's choice on 2026-11-13, "Group per (parent, source)").
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum VNear {
-    /// No V pair converts (the default until CH4.0d2's sign-off).
-    #[default]
+    /// No V pair converts (the builder's default until CH4.0d2's sign-off).
     Off,
     /// The pairs with n_s n_t below this crossover on every level, for the measurements;
     /// `f64::INFINITY` converts every V pair between leaves.
@@ -424,7 +422,9 @@ pub enum VNear {
     /// The crossover of each level from the cost model ([`v_crossover`]): the thread time a
     /// V pair's M2L takes on the level, under the cheapest M2L the setting may run there,
     /// over the P2P's per interaction, from the [`VCosts`] of the machine class and k's kind
-    /// ([`v_costs_for`]: Yukawa's own since Helmholtz CH2.1d3c1).
+    /// ([`v_costs_for`]: Yukawa's own since Helmholtz CH2.1d3c1). The default, the builder's
+    /// (the enum's `Default` since Helmholtz CHA.5b).
+    #[default]
     CostModel,
 }
 
@@ -439,32 +439,24 @@ impl std::fmt::Display for VNear {
 }
 
 /// Whether the V rule of [`VNear::CostModel`] is decided again after the plan (Helmholtz
-/// CH4.3b2b; [`HelmholtzFmmBuilder::v_after_plan`]). Before the plan the builder knows the
-/// levels whose M2L may be the exponential one ([`HelmholtzFmmBuilder::near_v`]), and sets
-/// their crossover from the waves' per-pair constant, grouped per (parent, source); the time
-/// rule ([`HelmholtzDiagonal::Auto`]) decides from the plan's V lists which of them keep the
-/// waves. After the operator's choice, each level named below gets the crossover of the M2L
-/// it runs ([`v_after_plan_crossover`]) where that is higher (and where the first plan still
-/// holds a V pair between two leaves, on some rank), and the plan is built once more if any
-/// crossover rose: it converts the first plan's pairs and those the higher crossover
-/// adds (per pair on a level without waves, per (parent, source) on a level with them), so
-/// its V lists are within the first plan's and the operator's M2L per level and buffers
-/// hold. Opt-in, for CH4.3b2b's measurements and CH4.3b2d's trusted measure.
+/// CH4.3b2b, CH4.3b2d; [`HelmholtzFmmBuilder::v_after_plan`]), on the levels whose waves run at
+/// a raised degree p_w: after the operator's choice each such level that keeps its waves (and
+/// whose first plan still holds a V pair between two leaves, on some rank) gets the waves' level
+/// cost over its pairs as its crossover ([`v_after_plan_crossover`]) where that is higher, and
+/// the plan is built once more if any crossover rose: it converts the first plan's pairs and
+/// those the higher crossover adds, per (parent, source), so its V lists are within the first
+/// plan's and the operator's M2L per level and buffers hold. Opt-in: the trusted measure of
+/// [`VRaisedPrice::PerBox`] (under [`VRaisedPrice::PerPair`]), a test setting. CH4.3b2b's
+/// `TakenLevels` and `AllLevels` (the levels the time rule took from the waves, and every level
+/// with waves; not adopted) were removed at Helmholtz CHA.5b.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum VAfterPlan {
     /// The plan of the crossovers before it (the default).
     #[default]
     Off,
-    /// The levels the time rule took from the waves
-    /// ([`HelmholtzOperator::taken_from_waves`]): the diagonal form's pair, or RCR's where
-    /// no class takes the form, at the level's degree.
-    TakenLevels,
-    /// Those, and the levels that keep the waves: the waves' level cost by the time rule's
-    /// model over the level's pairs.
-    AllLevels,
     /// The levels that keep the waves at a raised degree (p_w above the degree given;
-    /// Helmholtz CH4.3b2d), alone: the waves' level cost over the level's pairs, as
-    /// `AllLevels` prices them. The trusted measure of [`VRaisedPrice::PerBox`].
+    /// Helmholtz CH4.3b2d): the waves' level cost over the level's pairs. The trusted measure
+    /// of [`VRaisedPrice::PerBox`].
     RaisedLevels,
 }
 
@@ -472,8 +464,6 @@ impl std::fmt::Display for VAfterPlan {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Off => write!(f, "off"),
-            Self::TakenLevels => write!(f, "taken"),
-            Self::AllLevels => write!(f, "all"),
             Self::RaisedLevels => write!(f, "raised"),
         }
     }
@@ -486,7 +476,8 @@ impl std::fmt::Display for VAfterPlan {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum VRaisedPrice {
     /// The waves' per-pair constant at p_w, [`VCosts::plane_wave`] b (p_w + 1)² (CH4.0d2's;
-    /// the default until CH4.3b2d).
+    /// the default until CH4.3b2d). Kept as a test setting: with [`VAfterPlan::RaisedLevels`]
+    /// the trusted measure of [`PerBox`](Self::PerBox).
     PerPair,
     /// The higher of that and the waves' cost per box with a V row at p_w
     /// ([`DiagonalCosts::plane_wave`]) over the V entries per leaf that the per-pair price
@@ -561,6 +552,7 @@ pub enum YukawaVPrice {
     /// again before the operator, which keeps the first plan's choice (its level and diagonal
     /// shapes) and sizes its buffers from the second plan
     /// ([`HelmholtzFmm::yukawa_replanned`]; its time in [`HelmholtzBuildTimings::replan`]).
+    /// A measurement setting, not adopted; kept until Helmholtz CH2.1d3c3 decides it (CHA.5b).
     Chosen,
 }
 
@@ -587,19 +579,6 @@ pub struct LeafVShape {
     pub pairs: u64,
 }
 
-/// The M2L a level runs, as [`v_after_plan_crossover`] prices a V pair of it (Helmholtz
-/// CH4.3b2b).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum VLevelM2l {
-    /// The exponential M2L: its cost per box with a V row, over the level's pairs.
-    Waves,
-    /// The diagonal form: its pair (on a level whose other classes run RCR too, the form's
-    /// pair prices them as well: lower than RCR's, so fewer of them convert).
-    Form,
-    /// RCR (Rotation): its pair.
-    Rcr,
-}
-
 /// Which W and X pairs between two leaves the plan makes near pairs (Helmholtz CH4.0d3;
 /// [`HelmholtzFmmBuilder::near_wx`]; `tetraleaf_plan::near::NearRule`, Laplace's mechanism of
 /// Phase 6 T12): a W pair (a leaf t and a finer leaf s of its W list) converts where s holds
@@ -610,8 +589,7 @@ pub enum VLevelM2l {
 /// interactions in place of one M2P (or each source point's n_t in place of one P2L).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum WxNear {
-    /// No W or X pair converts.
-    #[default]
+    /// No W or X pair converts (the rule off).
     Off,
     /// The W pairs whose finer leaf holds fewer than `w` source points and the X pairs whose
     /// finer leaf holds fewer than `x` target points, on every level, for the measurements;
@@ -625,7 +603,9 @@ pub enum WxNear {
     /// The crossovers of each level from the cost model ([`wx_crossovers`]): the thread time
     /// of an M2P (P2L) per point at the finer leaf's degree over the P2P's per interaction,
     /// from the [`WxCosts`] and [`VCosts`] of the machine class and k's kind ([`wx_costs_for`],
-    /// [`v_costs_for`]: Yukawa's own since Helmholtz CH2.1d3c1).
+    /// [`v_costs_for`]: Yukawa's own since Helmholtz CH2.1d3c1). The default, the builder's
+    /// (the enum's `Default` since Helmholtz CHA.5b).
+    #[default]
     CostModel,
 }
 
@@ -729,7 +709,6 @@ pub struct HelmholtzFmmBuilder {
     auto_plane_wave: bool,
     m2l_plane_wave_min_degree: Option<usize>,
     plane_wave_precision: PlaneWavePrecision,
-    plane_wave_reach: f64,
     plane_wave_budget: usize,
     plane_wave_split: PlaneWaveSplit,
     plane_wave_raise: PlaneWaveRaise,
@@ -827,7 +806,6 @@ impl HelmholtzFmmBuilder {
             auto_plane_wave: true,
             m2l_plane_wave_min_degree: None,
             plane_wave_precision: PlaneWavePrecision::Rule,
-            plane_wave_reach: RHO_MAX,
             plane_wave_budget: DEFAULT_PLANE_WAVE_NODE_BUDGET,
             plane_wave_split: PlaneWaveSplit::Auto,
             plane_wave_raise: PlaneWaveRaise::Rule,
@@ -1147,8 +1125,9 @@ impl HelmholtzFmmBuilder {
     }
 
     /// Whether [`VNear::CostModel`]'s crossovers are decided again after the plan, on the
-    /// levels [`VAfterPlan`] names (Helmholtz CH4.3b2b; default [`VAfterPlan::Off`]): the
-    /// crossover of the M2L the operator runs there where it is higher, and a second plan if
+    /// levels [`VAfterPlan`] names (Helmholtz CH4.3b2b, CH4.3b2d; default [`VAfterPlan::Off`]):
+    /// the waves' level cost over the pairs on the raised levels that keep their waves, where it
+    /// is higher, and a second plan if
     /// any rose ([`HelmholtzFmm::replanned`]; its time is
     /// [`HelmholtzBuildTimings::replan`]). The raised crossovers come from the agreed costs
     /// and V lists, so every rank decides alike, and the output on P ranks is the one-rank
@@ -1323,19 +1302,6 @@ impl HelmholtzFmmBuilder {
         self
     }
 
-    /// The lateral reach of the quadratures' α counts under [`HelmholtzM2l::PlaneWave`]
-    /// (default the region's corner 4√2; `HelmholtzOperator::with_plane_wave_reach`), for
-    /// the measurements (Helmholtz CH6.2e). The same on every rank.
-    ///
-    /// # Panics
-    ///
-    /// If `reach` is not finite or not above the source's reach √2/2.
-    pub fn plane_wave_reach(mut self, reach: f64) -> Self {
-        assert_reach(reach);
-        self.plane_wave_reach = reach;
-        self
-    }
-
     /// How the exponential M2L's merge and shift splits over the threads (default
     /// [`PlaneWaveSplit::Auto`]; `HelmholtzOperator::with_plane_wave_split`), for the
     /// measurements (Helmholtz CH6.2f). Every setting gives the same output bit for bit.
@@ -1426,7 +1392,8 @@ impl HelmholtzFmmBuilder {
     /// interpolated in ŝ · t̂ from a double-double table, faster to build (4.0–6.4× per W1 run on
     /// Kathleen) with the bound's C_T = 0.23, or [`TransferBuild::Direct`] per sample in
     /// double-double with C_T = 0.15, so a class may pass at a tighter tolerance. The rule reads
-    /// the build's constants.
+    /// the build's constants. `Direct` is the interpolated build's oracle, the tests' trusted
+    /// path (Helmholtz CHA.5b).
     pub fn diagonal_build(mut self, build: TransferBuild) -> Self {
         self.diagonal_build = build;
         self
@@ -1435,8 +1402,9 @@ impl HelmholtzFmmBuilder {
     /// The damping factor of the diagonal form's bound in f64 (default [`DEFAULT_DIAGONAL_DAMPING`],
     /// S6's e^{Im(k)(|t| + 2a)}; Helmholtz CH5.1c2; `HelmholtzOperator::with_diagonal_damping`):
     /// `DampingFactor::RADII`, e^{Im(k) 2a} (CH5.1c1's fit in the input-relative measure), takes more
-    /// classes on damped levels. A constant of the build, the same on every rank; f32 reads S6's, and
-    /// real k is the same under every factor.
+    /// classes on damped levels; refuted as a default at CH5.1c2 and kept as a test setting
+    /// (`check_diagonal_range` and `check_diagonal_damping` run it; Helmholtz CHA.5b). A constant of
+    /// the build, the same on every rank; f32 reads S6's, and real k is the same under every factor.
     pub fn diagonal_damping(mut self, damping: DampingFactor) -> Self {
         self.diagonal_damping = damping;
         self

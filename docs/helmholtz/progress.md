@@ -9075,6 +9075,60 @@ request, using this template:
   pass at 1–8 ranks; no D9 (signed off as placement).
 - Follow-ups: CH8.9 (the top's byte cap under `Shared`), off the list.
 
+## 2026-12-15: CH7.5d2 The exponential M2L on the device
+- **Done:** `HelmholtzDevice` runs the M2L of every level whose host M2L is the exponential M2L on CH7.5d1's kernels by
+  default (`HelmholtzOperator::plane_wave_device_level`; the private `helmholtz/device/plane_wave.rs`). CH7.5d is done
+  (CH7.5d1–d2). Record `docs/helmholtz/tasks/CH7.5d2.md`.
+  - **At attach, per level:** the level's tables uploaded; the window's V view cut into chunks of whole parents whose
+    blocks of 2W values (six per source, each parent's accumulators and incoming blocks) times m fit the host's waves
+    bound (`plane_wave_buffer`); per chunk CH7.5d1's lists per vector in the host's order; a plan per chunk, the
+    widest chunk's buffers. A degree above `helmholtz_plane_wave_max_degree` stays on the host.
+  - **Per call:** the level's multipoles and the window's locals up, four launches per chunk, the locals down;
+    `HelmholtzDeviceCounters::plane_wave_launches`.
+- **Tests:** `tests/helmholtz_device.rs`: `check_plane_wave_launch`, `check_plane_wave_locals` (M2L alone on the device,
+  10⁻¹²), `check_plane_wave_device` (CH7.1b's reading against the host, `PLANE_WAVE_RATIO` against the device's Rotation,
+  the budget's floor bit for bit and chunking more), on ten cases from ε = 10⁻³ to 10⁻⁸ (raised degrees 28 and 32), real
+  and complex k, Yukawa with real and complex charges, one and three vectors. Unit tests of the chunks.
+- **Findings:** device errors ≤ 1.0015× the device's Rotation's (0.0045–0.011× at 10⁻⁸, where the raised degree resolves
+  more); locals within 2.3e-16 to 4.9e-15 of the host's; P ranks bit for bit at 2 and 4 ranks on Grace and the H100.
+- **Checks:** the M6: fmt, Clippy (none, `cpu`, `cpu,metal`), the `cuda` check, docs with `cpu`, `helmholtz_device` at
+  1 rank (CPU runtime, 128 s). locust: `helmholtz_device` with `cpu,cuda` at 1, 2 and 4 ranks (381, 442, 368 s), the
+  workspace's checks at opt-level 1 and the MPI list at 2 and 4 (see the PR). dps31: `helmholtz_device` with `cpu,cuda`
+  at 1 rank (742 s).
+- **Decisions:** none.
+- **Deviations:** the chunk budget counts the accumulators and incoming blocks (the self-review's finding; the plan
+  counted the sources' waves alone); Yukawa with complex charges added to the cases.
+- **Laplace:** not touched (the Helmholtz device operator, a crate-private predicate of the Helmholtz operator, the test).
+- **Follow-ups:** none. Next in the locust lane: CH7.5e, then CH7.6.
+
+## 2026-12-15: CHA.5b The measurement settings decided
+- **Done:**
+  - Split CHA.5 into CHA.5b–f (the user: "Split b–f, b first (Recommended)"); CHA.5c's tuning struct as "Closure over
+    setters (Recommended)", CHA.5f "Include, last, with D9 (Recommended)", both on their roadmap lines.
+  - Removed the plane-wave reach (builder, operator, harness `--reach`; `Row::plane_wave_reach` kept as a column, always
+    `RHO_MAX`), `VAfterPlan::{TakenLevels, AllLevels}`, `VLevelM2l` and `--v-after-plan taken|all`; CH6.2g's guard keeps
+    its checks on `Quadrature::with_reach`.
+  - Kept and documented: `PlaneWaveRaise::Level` (CH6.1h's oracle), `VRaisedPrice::PerPair` with
+    `VAfterPlan::RaisedLevels` (CH4.3b2d's trusted measure), `DampingFactor::RADII`, `ComplexDegrees::{Larger,
+    Tightened}`, `YukawaVPrice::Chosen`, `TransferBuild::Direct`. `VNear`'s and `WxNear`'s `Default` is `CostModel`.
+  - Record `docs/helmholtz/tasks/CHA.5b.md`; three scripts marked records (`ch6-2e`, `ch4-3b2b`, `cha-7a2`'s `after`).
+- **Tests:** `the_near_rules_default_to_the_builders` (failed first on `main`). The second plan's checks moved to
+  `RaisedLevels`: `check_v_raised`'s trusted run gains the invariants of `check_v_after_plan`'s removed cases (V pairs
+  at most, conversions at least, errors, crossovers); the CH8.6b search finds the sphere at 10⁻⁷ with 8 points per leaf
+  (2 boxes left at 4 ranks); `check_yukawa_v_chosen` asserts a `RaisedLevels` second plan on some scenario and `Chosen`'s
+  bits where none.
+- **Checks (the M6, on `faeb3c73`):**
+  - fmt; Clippy (default, examples, workspace all targets, exec and validate with `cpu`, validate with `rustfft`);
+    docs `-D warnings`;
+  - `cargo test` (CI's form), doc tests and `cargo test --workspace` at opt-level 1;
+  - the MPI list at 2 and 4 ranks (36 passed); `helmholtz_near` and `helmholtz_yukawa` also at 1 rank (10.6 s and
+    59.8 s at opt-level 1, below CHA.8a's 13 s and 64 s); at opt-level 0, one rank, load 2.5–4.5: 173 s and 970 s
+    (above the crate's minute, as before; `main` not timed there, so no growth stated).
+- **Decisions** (the user, 2026-12-15, given in this session before the plan): "Remove (Recommended)" (the reach),
+  "Remove the two (Recommended)" (`VAfterPlan`), "Keep, marked (Recommended)" (`ComplexDegrees`).
+- **Deviations:** `RADII` documented on the builder's `diagonal_damping`, not in `operator_diagonal.rs`.
+- **Laplace:** not touched (one doc line in tetraleaf-tables' Helmholtz `TransferBuild`); no D9.
+- **Follow-ups:** CHA.5c (the roadmap), then CHA.5d, CHA.5e, CHA.5f.
 
 ## 2026-12-15: CH8.9 The top's byte cap under the shared exchange buffers
 - Done: CH8.8's follow-up, off the list, taken by name on the Kathleen lane. Report

@@ -34,7 +34,7 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
   `operator_yukawa.rs`, `batched.rs`), `machine` (crate-private: `MachineClass` and every constant the machine
   class chooses, one table per class, CHA.13), `node_tables` (private: the tables per node, CH8.0b),
   `node_signatures` (private: the diagonal form's source signatures per node, CH8.0c2a), `device` (feature `gpu`: the
-  Helmholtz device operator, CH7.2a; P2P on the device, CH7.2c; the leaf operators, CH7.3d; the translations, CH7.1b; the diagonal form, CH7.4b; the matrix levels, CH7.1c), `fmm` (with the private `near.rs`,
+  Helmholtz device operator, CH7.2a; P2P on the device, CH7.2c; the leaf operators, CH7.3d; the translations, CH7.1b; the diagonal form, CH7.4b; the matrix levels, CH7.1c; the waves, CH7.5d2), `fmm` (with the private `near.rs`,
   the V rule's counting, CHA.7a1; and `fmm/build.rs`, the steps
   of `HelmholtzFmmBuilder::build`, CHA.7a2), `pruning`.
 
@@ -188,9 +188,13 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
   ε ≥ 10⁻⁴, D3), and their FMM errors stay within `PLANE_WAVE_RATIO` and `DIAGONAL_RATIO` (1.1) of
   Rotation's. A converted near pair (V, W, X) is exact: within `NEAR_ERROR_BOUND` of the rules off.
 - Measurement and test settings are never rules, are off or empty by default and change no other
-  output: `M2lOverride`, `PlaneWavePrecision::PerLevel`, the plane-wave reach, `VAfterPlan`,
-  `reference_leaves`, `pair_calls`, `m2l_tables_everywhere`, `phi_fingerprint_salt`.
-  `TransferBuild::Direct` is the interpolated build's oracle.
+  output: `M2lOverride`, `PlaneWavePrecision::PerLevel`, `VAfterPlan`, `reference_leaves`, `pair_calls`,
+  `m2l_tables_everywhere`, `phi_fingerprint_salt`. `TransferBuild::Direct` is the interpolated build's oracle,
+  `PlaneWaveRaise::Level` that of `Leaves` and `M2l`, `VAfterPlan::RaisedLevels` under `VRaisedPrice::PerPair`
+  that of `PerBox`; `DampingFactor::RADII` is `check_diagonal_range`'s setting, `ComplexDegrees::{Larger,
+  Tightened}` and `YukawaVPrice::Chosen` measurement settings (CHA.5b). A setting removed (CHA.5b: the
+  plane-wave reach, `VAfterPlan::{TakenLevels, AllLevels}`) leaves its guard's check where the guard keeps it
+  without the setting (the reach on `tetraleaf-tables`' `Quadrature::with_reach`).
 - The degree rule: a change of its constants is a recalibration (rerun `tetraleaf-validate`'s
   `helmholtz_calibrate` and the report's verification, update `tests/helmholtz/degree.rs`'s `MEASURED`
   tables). Tests of single pairs or chains take `s7_degree`, tests of the whole FMM the default. The
@@ -270,7 +274,8 @@ module docs `helmholtz::operator` unless named):
   `LevelMemory::local_boxes`, `window_ghosts`, `HelmholtzFmm::local_window`; `Fmm::expansions` keeps every box: `check_level_memory`.
 - Dense, Classes, Batched (CH3.2a–c): "M2L"; `tests/helmholtz/dense.rs`, `check_tables`.
 - Auto, its crossover and sparse-level term (CH3.2d, CH4.0): "M2L"; `check_auto`, `check_batched_term`.
-- Exponential M2L, chunks, timings, reach, split, Auto's waves, raised degrees (CH6.1d, CH6.1e,
+- Exponential M2L, chunks, timings, the counts' reach (the quadratures' guard; the setting removed at
+  CHA.5b), split, Auto's waves, raised degrees (CH6.1d, CH6.1e,
   CH6.2a–i, CH6.1g, CH6.1h): "M2L"; `tests/helmholtz/plane_wave.rs`, `plane_wave_reach.rs`,
   `check_plane_wave`, `check_auto_plane_wave`, `check_resolving_degree`, `check_m2l_raise`.
 - The level tolerance ε_l derived once (CHA.7f; `DegreeRule::level_tolerance(s)`, `Degrees::resolve_levels`,
@@ -294,7 +299,7 @@ module docs `helmholtz::operator` unless named):
   the builder's `Level` since CH5.4b2, the degree term's ε_l without the waves' floor,
   `operator::term_tolerance`, ε_l handed in, CHA.7f): `operator_diagonal.rs`; `the_form_at_the_levels_tolerance`,
   `the_time_rule_at_the_levels_tolerance`, `the_form_in_f32_at_the_levels_tolerance`.
-- V rule after the plan, raised price (CH4.3b2b, b2d): `tests/helmholtz/v_crossover.rs`,
+- V rule after the plan (raised levels only since CHA.5b), raised price (CH4.3b2b, b2d): `tests/helmholtz/v_crossover.rs`,
   `check_v_after_plan`, `check_v_raised`.
 - M2L overrides (CH4.4b; `OverrideM2l::Off`, a level's M2L left out, CH2.3f1): `tests/helmholtz/m2l_override.rs`,
   `check_m2l_override`, `check_m2l_off`.
@@ -327,7 +332,8 @@ module docs `helmholtz::operator` unless named):
   operators on the device (CH7.3d; the host stores' regions per call): the same with no fallback, `check_each_kind`, `check_raised`.
   M2M, L2L and Rotation's M2L on the device (CH7.1b): the same, `check_translations_launch`. The diagonal form's
   M2L on the device (CH7.4b): the same, `check_diagonal_launch`. The matrix levels' M2L on the device (CH7.1c): the
-  same, `check_matrix_launch`, `check_matrix_locals`.
+  same, `check_matrix_launch`, `check_matrix_locals`. The exponential M2L on the device (CH7.5d2): the same,
+  `check_plane_wave_launch`, `check_plane_wave_locals`, `check_plane_wave_device`.
 - f64 range (CH2.3b): `tests/helmholtz/range.rs`, `check_errors`. The diagonal form under strong damping
   (CH5.5; the bound and transfer series in `tetraleaf_ref::helmholtz::diagonal`): `the_rule_at_strong_damping`,
   `check_diagonal_range` (`helmholtz_m2l`).
@@ -472,7 +478,7 @@ and runs unchanged. Requirements 3–9 of docs/phase4/README.md; design docs/des
   entries, the tables' own arrays (`tetraleaf_tables::helmholtz::device`) and the plan's grouped views (`m2m_local`,
   `m2m_global`; `l2l` and `v` re-based to the local window) uploaded at attach; M2L only where
   `HelmholtzOperator::rotation_level` holds (the waves, the diagonal form, Batched, Dense and Classes levels on the
-  host until CH7.4b and CH7.1c took the form's and the matrix levels'), a level above `rcr_max_degree` and a level the host skips on the host operator. Their checks: CH7.3d's
+  host until CH7.4b, CH7.1c and CH7.5d2 took the form's, the matrix levels' and the waves'), a level above `rcr_max_degree` and a level the host skips on the host operator. Their checks: CH7.3d's
   reading, also under `HelmholtzM2l::Rotation` (docs/helmholtz/tasks/CH7.1b.md).
 - The multipoles and locals stay in the evaluator's host stores (CH7.3's decision, kept at CH7.1b: "Keep per-call
   regions (Recommended)"): each leaf call and translation on the device uploads the regions it reads or adds into (a
@@ -495,6 +501,12 @@ and runs unchanged. Requirements 3–9 of docs/phase4/README.md; design docs/des
   columns of n values, the tables per offset as groups (A_i, A_r, −A_i; A_r, A_i; Yukawa's A), n ≤ 441 else the host;
   `HelmholtzDeviceCounters::matrix_launches`; checks `check_matrix_launch`, `check_matrix_locals` and the matrix cases of
   `tests/helmholtz_device.rs` (docs/helmholtz/tasks/CH7.1c.md).
+- The waves' levels' M2L runs on the device by default (CH7.5d2; `HelmholtzOperator::plane_wave_device_level`, the
+  private `helmholtz/device/plane_wave.rs`): CH7.5d1's kernels on chunks of whole parents within the host's waves bound
+  (`plane_wave_buffer`), CH7.5d1's lists per vector in the host's order, a degree above `helmholtz_plane_wave_max_degree`
+  on the host; `HelmholtzDeviceCounters::plane_wave_launches`; checks `check_plane_wave_launch`,
+  `check_plane_wave_locals`, `check_plane_wave_device` (Rotation's 1.1, the budget's floor bit for bit;
+  docs/helmholtz/tasks/CH7.5d2.md).
 - Device errors agreed after the output's download (`inject_device_error` the hook), as Laplace's.
 
 ## CUDA
@@ -539,6 +551,7 @@ Anything else needs a note in the PR.
   rounding or within the 1.1 ratios); the pair bodies (`pair_calls`) for the level calls (bit for bit,
   but to rounding under the exponential M2L and the diagonal form);
   `TransferBuild::Direct`, `HelmholtzPhiStep::Product`, `m2l_tables_everywhere` and the storeless
-  operator for their fast forms; `Fmm::reference_output` for the output pass.
+  operator for their fast forms; `PlaneWaveRaise::Level` for `Leaves` and `M2l`; `VAfterPlan::RaisedLevels`
+  under `VRaisedPrice::PerPair` for `PerBox`; `Fmm::reference_output` for the output pass.
 - `tetraleaf-octree` and `tetraleaf-plan` for the octant and offset order of the tables.
 - The single-translation prediction of Phase 1 (design §7) for the C3.2 gate.

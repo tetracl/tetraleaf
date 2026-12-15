@@ -17,7 +17,7 @@
 # Settings (the replicated top's byte cap per node, `--top-bytes node:<MiB>`, named so that the rows keep their meaning
 # if the default changes; timed ones `--evaluations 3`):
 #   c1      1 GiB per node, timed
-#   c4      4 GiB per node (the default from CH8.2), timed
+#   c4      4 GiB per node (the default from CH8.2 to CH8.9), timed
 #   c1mem   c1, `--evaluations 1 --node-memory 20` (the node's peak Pss; not timed)
 #   c4mem   c4, the same
 # LAUNCHER=oversubscribed launches more ranks per node than cores (`--oversubscribe --map-by ppr:<k>:node --bind-to

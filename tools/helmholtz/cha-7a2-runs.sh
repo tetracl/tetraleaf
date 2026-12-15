@@ -1,4 +1,7 @@
 #!/bin/bash
+# Stage `after` is a record since Helmholtz CHA.5b removed `--v-after-plan taken|all`: it runs on commit
+# 6e0b1144 or earlier; the other stages run on any later commit.
+#
 # tools/helmholtz/cha-7a2-runs.sh: the checksum runs of Helmholtz CHA.7a2 (docs/helmholtz/tasks/CHA.7a2.md,
 # "Tests that prove it"), from the repository root after building `helmholtz_accuracy` in release on
 # `main` and on the branch (each into its own target directory):

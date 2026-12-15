@@ -1,4 +1,7 @@
 #!/bin/bash
+# A record since Helmholtz CHA.5b removed `--v-after-plan taken|all`: it runs on commit 6e0b1144 or
+# earlier.
+#
 # tools/helmholtz/ch4-3b2b-runs.sh: the machine runs of Helmholtz CH4.3b2b, the V near rule on
 # the levels the time rule decides after the plan, and the defaults' errors at 10⁻⁶
 # (docs/helmholtz/tasks/CH4.3b2b.md, "Machine runs"), from the repository root after
