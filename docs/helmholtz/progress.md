@@ -912,7 +912,6 @@ request, using this template:
   - The dipole and several-vector bodies could move onto the skeleton later (rule of two).
   - CH3.4 (Helmholtz P2P) builds on the same skeleton with a sincos.
 
-
 ## 2026-10-31: CH3.0a nd-octree's maximum leaf width
 - Done:
   - D1 signed off: kD ≤ 500 at 10⁻³ to 10⁻⁸, as recommended.
@@ -1729,7 +1728,6 @@ request, using this template:
   - CH4.0: the rule's sparse-level term (the roadmap).
   - The crossovers are f64's; f32 takes them unmeasured (D3: f64 until H7).
 
-
 ## 2026-11-02: H3.G Gate
 - Done:
   - `/milestone-gate H3`, the first Helmholtz gate. Report `docs/helmholtz/gates/H3.md`: the
@@ -2003,7 +2001,6 @@ request, using this template:
   - f32 under `PlaneWave` is untested and not refused (factors to about 10³⁴): D3 and
     CH7.1 (§3.15 "Precision and range", f64 only until then).
 
-
 ## 2026-11-03: CH6.1e The quadrature per level, measured
 - Done:
   - The fifth and last task of CH6.1 (priority list item 2): the precision rule of
@@ -2112,7 +2109,6 @@ request, using this template:
     it), and a chunk's halo is recomputed; a cut by spatial blocks rather than Morton runs
     could lower it if CH6.2b finds the cost matters (the report's §3).
 
-
 ## 2026-11-04: CH6.2b The M2L timed per level
 - Done:
   - CH6.2b (priority list item 3) split on this branch into our strategies timed per level
@@ -2162,7 +2158,6 @@ request, using this template:
     CH6.2c's line).
   - Kathleen's runs (fetch job 628611, `large` at 4 × 10 and 40 × 1, the report's §5):
     a sentence in CH6.2c's line.
-
 
 ## 2026-11-05: CH7.5a The plane-wave kernels
 - Done:
@@ -2676,7 +2671,6 @@ request, using this template:
 - Laplace: changed on the plane-wave level call, outputs bit for bit at every split (tests),
   D9 as above.
 - Follow-ups: none.
-
 
 ## 2026-11-09: CH6.1f The quadratures below 10⁻⁶ on the pair chain
 - Done:
@@ -5032,7 +5026,6 @@ request, using this template:
 - Laplace: not touched (the harness, a new example, scripts and documents).
 - Follow-ups: CH4.9a2 (its design by question 1, written into its roadmap line), with an Also: the
   f32 subnormal slowdown on x86; CH4.9b reuses its routine (question 2).
-
 
 ## 2026-11-27: CH4.9a2a The leaf harmonics and the real radial functions, batched over points
 - Done:
@@ -7691,7 +7684,6 @@ request, using this template:
 - Laplace: not touched (`cost.rs` and every Laplace path unchanged); no D9 runs.
 - Follow-ups: CHA.7d3 (the forms refitted, AVX2's class), before CHA.7e; CHA.7d4 (Yukawa's constants), off the list.
 
-
 ## 2026-12-11: CHA.7d3 The cost model's forms refitted
 - Done: `HelmholtzCosts`' new terms (`m2m_knees`, `l2l_knees`: h max(0, Q³ − K³) on the translations and on `top`;
   `diagonal_step`, `batched_step`, `dense_step`: s q² or s q⁴ from q ≥ K; `batched_call`: c q⁴ per level call),
@@ -8896,6 +8888,42 @@ request, using this template:
   - ε_l bit for bit only on dyadic domains; the outputs bit for bit everywhere run.
 - **Laplace:** not touched (only `helmholtz/` and its tests); no D9.
 - **Follow-ups:** none.
+
+## 2026-12-15: CH7.1c The stacked GEMM of the matrix M2L levels on the device
+- **Done:** `HelmholtzDevice` runs the M2L of every level whose host M2L is Batched's or Dense's on the device, on
+  Laplace's grouped GEMM (`tetraleaf_kernels::translate::grouped`), unchanged. Record `docs/helmholtz/tasks/CH7.1c.md`.
+  CH7.1 is done (CH7.1a–c).
+  - **The form** (decided at the plan, within the roadmap's choice): the split planes as columns of n values. Per V offset
+    d, the real products of proposal §4 are entries of their own, with the tables as groups: A_i, A_r, −A_i for two
+    multipole planes; Batched's A_r, A_i for one; Yukawa's A. Each local plane takes the host's products in the host's
+    order.
+  - **Storage:** the two-plane levels hold −A_i beside A_i (1.5× Batched's bytes).
+  - **Placement:** Classes stays on the host, and so does a level above order 441 (p > 20).
+  - **New API:** `HelmholtzOperator::matrix_device_level` (crate-private), the private `helmholtz/device/matrix.rs`
+    (the tables' layout and the view), and `HelmholtzDeviceCounters::matrix_launches`.
+- **Tests:** `tests/helmholtz_device.rs`:
+  - `check_matrix_launch` (launches with M2L on the device, none without);
+  - `check_matrix_locals` (M2L alone on the device: the locals of every matrix level within 10⁻¹² relative L2 of the
+    host's);
+  - `check_device` under `HelmholtzM2l::Batched` (1 and 3 vectors) and `Dense` on real k with two and one multipole
+    planes, complex k, and Yukawa with one and two columns; in release Batched at kD = 20, ε = 10⁻⁶.
+  - Unit tests: the view's rows and groups, and the tables' layouts against `BatchedM2l` and `DenseM2l`.
+- **Findings:**
+  - Locals within 1.3–4.5·10⁻¹⁵ of the host's.
+  - The device FMM within 4.6·10⁻⁸ of the host's error; error ratios ≤ 7.5·10⁻¹⁰.
+  - P ranks bit for bit at 2 and 4 ranks.
+  - The same on the M6, on Grace and the H100, and on dps31 (x86 and the RTX A4000).
+  - The GEMM compiles once per order (n = 64, 81, 100, 256 here): 0.047–0.065 s each on Grace's CPU runtime,
+    0.091–0.100 s on the H100.
+- **Checks:** see the PR (the M6: fmt, Clippy, the `cuda` check, docs, `helmholtz_device` at 1 rank; locust:
+  `helmholtz_device` with `cpu,cuda` at 1, 2 and 4 ranks, the workspace's checks at opt-level 1, the MPI list at 2 and 4;
+  dps31: `helmholtz_device` with `cpu,cuda`).
+- **Decisions:** #371's question 1 (the user, 2026-12-15, given in this session: "Q1 as recommended"): proposal §6.5
+  amended to name the device's form and its storage (−A_i stored), with an Appendix A line.
+- **Deviations:** the form (neither named form; Laplace's GEMM on the planes' columns); Classes on the host.
+- **Laplace:** not touched (the Helmholtz device operator, a crate-private predicate of the Helmholtz operator, the
+  test; Laplace's kernels and static rule called, not changed).
+- **Follow-ups:** none. Next in the locust lane: CH7.5d, CH7.5e, CH7.6.
 
 ## 2026-12-15: CH8.7 The cut and the assigned locals beyond uniform workloads
 - Done: the H8 gate's follow-up (review 2026-12-14, A24–A27, B35, L15), off the list, taken by name on the Kathleen

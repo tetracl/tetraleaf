@@ -15,15 +15,15 @@ H9.G" below; the user, 2026-12-12: "All decisions as recommended, apart from the
 its list done: CH9.1b (CH9.1's Kathleen campaign: 20 rows on one node, ours at four splits, 4 × 10 the node's split under
 `Assigned`, 9 cases above 1.1× for CH9.1c2) and CHA.20 (`check.sbatch`'s tests at CI's opt-level 1, `root strict` in
 38.5 min); off the list, CH8.7 by name (the cut stays off and the 4 GiB cap stays under `Assigned`, 40 × 1 the faster
-split at four nodes, the rule on the plan in hand); it waits for H7.G and H9.G. locust lane (item 22): CH7.5f, CH0.5, CH7.2, CH7.3, CH7.1a, CH7.1b and CH7.4
-(CH7.4a, CH7.4b) done; next CH7.1c (#371), CH7.5d, CH7.5e, CH7.6 (at four splits, as CH9.1b), H7.G. Mac lane (item 23): CH9.0a, CH0.8b, CH9.0b,
+split at four nodes, the rule on the plan in hand); it waits for H7.G and H9.G. locust lane (item 22): CH7.5f, CH0.5, CH7.2, CH7.3, CH7.1 (CH7.1a–c) and CH7.4
+(CH7.4a, CH7.4b) done; next CH7.5d, CH7.5e, CH7.6 (at four splits, as CH9.1b), H7.G. Mac lane (item 23): CH9.0a, CH0.8b, CH9.0b,
 CH9.1a (CH9.1a1) and CH9.1c1 done (and, off the list, CH9.0c1, CH9.0c2a and CH9.0c2b, the dipoles' P2P and prices);
 next CH9.1c2 (waits CH7.6, H7.G), H9.G. No timed run on the M6. CHR.3 and CH8.1c closed unrun (into
 CH4.6b and CH8.2); D10 signed off (the transform as a GEMM); the Helmholtz device path f64 only at H7's close (D3; CH7.7
 off the list). Off the list: eight H4 tasks, CH4.6b, CH4.9c, CH6.1i, CH2.3e, CH2.3g, CH2.3h, CH2.1d3d, CH2.1d3c3,
 CHA.7d4, CHA.7d5, CH8.3, CH8.4, CH8.5, CH8.6c, CH8.8 (added at the gate; CH8.7, added with it, done), CH9.0c, CH9.1a2 and
 CH9.1d (which holds the earlier reviews' Alsos for CH9.1: the gate's risk 1, kept off by the user, 2026-12-14). The
-project was renamed tetraleaf on 2026-11-21. Of H7, CH7.1a, CH7.1b, CH7.2, CH7.3, CH7.4, CH7.5a–c and CH7.5f are done, and of H9, CH9.0a,
+project was renamed tetraleaf on 2026-11-21. Of H7, CH7.1, CH7.2, CH7.3, CH7.4, CH7.5a–c and CH7.5f are done, and of H9, CH9.0a,
 CH9.0b, CH9.1a1, CH9.1b and CH9.1c1. The history of this line until H6.G is in
 `progress.md` and in this file's history (`git show 4b5b37f:docs/helmholtz/roadmap.md`); until H1.G
 in `git show 8475009:docs/helmholtz/roadmap.md`; until the H4 gate in `git show
@@ -1029,7 +1029,7 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
 
 **Gate:** CH7.6, the device path against FMM3D at matched accuracy.
 
-- [ ] **CH7.1 Rotation and translation kernels on complex planes.** Real coaxial steps of
+- [x] **CH7.1 Rotation and translation kernels on complex planes.** Done with CH7.1a–c (2026-12-15). Real coaxial steps of
   M2M and L2L, the complex (S|R) step of the M2L, the stacked GEMM where Dense applies.
   *Done when:* device output within the host's error. Also (CH7.3a's plan, 2026-12-14): with M2M and L2L on the device
   the expansions become resident there, and the exchanges of several ranks (the ghost multipoles, the coarse blocks,
@@ -1062,11 +1062,11 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   M2M (each pass), L2L and the Rotation levels' M2L on `helmholtz_rcr` by default, the host stores' regions per call; the
   device FMM within 1.1·10⁻³ of the host's error (CH7.3d's P2M case; the translations ≤ 2.3·10⁻⁴), P ranks bit for bit, on
   the CPU runtime and CUDA (M6, Grace, H100, dps31); RCR compile 0.05–0.32 s per capacity variant.
-- [ ] **CH7.1c The stacked GEMM of the matrix M2L levels on the device.** Proposal §6.5 ("Split planes, real
-  kernels"): the levels whose host M2L is Batched or Dense run one real GEMM per offset on the device (the stacked table
-  [A_r; A_i] with the columns [X_r, X_i] and the epilogue, or Laplace's grouped GEMM on the real block form, unchanged),
-  Batched's split tables uploaded once. *Done when:* device locals within the host's error on those levels, the device
-  FMM as CH7.1b's reading. *Needs:* CH7.1b, CH7.4 (the order, the user, 2026-12-15). *Machines:* locust.
+- [x] **CH7.1c The stacked GEMM of the matrix M2L levels on the device.** Record `docs/helmholtz/tasks/CH7.1c.md`. Batched's
+  and Dense's levels (not Classes') run M2L on Laplace's grouped GEMM unchanged, the split planes as columns of n values,
+  per offset A_i, A_r, −A_i (two planes; one: A_r, A_i; Yukawa: A) as groups, n ≤ 441 else the host: locals within
+  4.5·10⁻¹⁵ of the host's, the FMM by CH7.1b's reading (≤ 4.6·10⁻⁸ of the host's error), P ranks bit for bit, CPU runtime
+  (M6, Grace, x86) and CUDA (H100, A4000); the GEMM 0.05–0.10 s per order. Proposal §6.5 amended (#371's question 1, the user, 2026-12-15: "Q1 as recommended").
 - [x] **CH7.2 Device P2P for Helmholtz and Yukawa.** Done with CH7.2a–c (2026-12-14). *Done when:* an accuracy contract as the
   host's; cost per pair against the host and Laplace's device P2P. Also (review 2026-11-19,
   A7; corrected at the H4 gate for c_leaf 4, review 2026-11-24, M17): in f32 the phase bound at
