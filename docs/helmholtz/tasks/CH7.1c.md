@@ -193,6 +193,10 @@ matrix case, passed. Not a CI path (CI runs this executable in release with `cpu
 refusals only); the final tree runs the matrix cases in debug as Batched with one vector and Dense on the first case
 only, not re-timed.
 
+**`/verify` on locust** (the tree before the debug trim): fmt check, Clippy (`tetraleaf-exec` `cpu,cuda`, the default
+members, examples, the workspace), docs, `cargo test` and `cargo test --workspace` at opt-level 1, the MPI list at 2 and 4
+ranks (36 runs): every one passed. The final tree's `helmholtz_device` (`cpu,cuda`, release, 1 rank): passed, 281 s.
+
 ## Deviations
 
 - The form: neither of the roadmap's two named forms but Laplace's grouped GEMM unchanged on the planes as columns of n
