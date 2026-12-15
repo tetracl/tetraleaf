@@ -8,11 +8,12 @@
 
 use tetraleaf_exec::geometry::{self, Domain, radius};
 use tetraleaf_exec::helmholtz::{
-    CH5_1B_COMPLEX, CH5_4B_COMPLEX, ChargeKind, Charges, ComplexTerm, DEFAULT_DIAGONAL_BUILD,
-    DEFAULT_DIAGONAL_DAMPING, DIAGONAL_F32_MIN_TOLERANCE, DampingFactor, Densities, DiagonalCosts,
-    DiagonalShape, DiagonalTolerance, FieldNorm, HelmholtzDiagonal, HelmholtzM2l,
-    HelmholtzOperator, TransferBuild, Wavenumber, degree, diagonal_auto_in_range,
-    diagonal_beats_rcr, diagonal_chunk_targets, diagonal_rule_classes, s7_degree,
+    CH5_1B_COMPLEX, CH5_4B_COMPLEX, ChargeKind, Charges, ComplexDegrees, ComplexTerm,
+    DEFAULT_DIAGONAL_BUILD, DEFAULT_DIAGONAL_DAMPING, DIAGONAL_F32_MIN_TOLERANCE, DampingFactor,
+    DegreeRule, Densities, DiagonalCosts, DiagonalShape, DiagonalTolerance, FieldNorm,
+    HelmholtzDiagonal, HelmholtzM2l, HelmholtzOperator, LevelTolerances, TransferBuild, Wavenumber,
+    degree, diagonal_auto_in_range, diagonal_beats_rcr, diagonal_chunk_targets,
+    diagonal_rule_classes, s7_degree,
 };
 use tetraleaf_math::Complex;
 use tetraleaf_octree::{MortonKey, PhysicalBox, morton};
@@ -178,14 +179,14 @@ fn the_form_at_the_levels_tolerance() {
             operator::<f64>(k, ChargeKind::Complex, 1, HelmholtzDiagonal::Rule)
                 .with_plane_wave_tolerance(Some(EPSILON))
         };
-        let fmm = rule().with_plane_wave_complex_term(Some(term));
+        let fmm = rule().with_level_tolerances(term_tolerances(term, &k, EPSILON));
         assert_eq!(fmm.diagonal_tolerance(), DiagonalTolerance::Fmm);
         // The term after the setting and before it give the same classes.
         let level = rule()
             .with_diagonal_tolerance(DiagonalTolerance::Level)
-            .with_plane_wave_complex_term(Some(term));
+            .with_level_tolerances(term_tolerances(term, &k, EPSILON));
         let level_first = rule()
-            .with_plane_wave_complex_term(Some(term))
+            .with_level_tolerances(term_tolerances(term, &k, EPSILON))
             .with_diagonal_tolerance(DiagonalTolerance::Level);
         assert_eq!(level.diagonal_tolerance(), DiagonalTolerance::Level);
         let named = || {
@@ -196,7 +197,7 @@ fn the_form_at_the_levels_tolerance() {
                 HelmholtzDiagonal::Tolerance(EPSILON),
             )
             .with_plane_wave_tolerance(Some(EPSILON))
-            .with_plane_wave_complex_term(Some(term))
+            .with_level_tolerances(term_tolerances(term, &k, EPSILON))
         };
         let (named, named_level) = (
             named(),
@@ -235,6 +236,17 @@ fn the_form_at_the_levels_tolerance() {
     assert!(fewer > 0, "no damped level took fewer classes");
 }
 
+/// The levels' tolerances under the complex-k term `term` on the tests' unit cube at k
+/// (`DegreeRule::level_tolerances` of a rule with `ComplexDegrees::Scaled(term)`, as
+/// `HelmholtzFmmBuilder` hands them to the operator; Helmholtz CHA.7f).
+fn term_tolerances(term: ComplexTerm, k: &Wavenumber, epsilon: f64) -> Option<LevelTolerances> {
+    let rule = DegreeRule {
+        complex: ComplexDegrees::Scaled(term),
+        ..DegreeRule::CALIBRATED
+    };
+    Some(rule.level_tolerances(k, &domain(), LEVELS, epsilon))
+}
+
 /// ε_l of the complex-k term on `level` of the tests' unit cube at k (ε for real k), without the
 /// waves' floor: the tolerance `DiagonalTolerance::Level` tests the form's classes at.
 fn level_tolerance(term: &ComplexTerm, k: &Wavenumber, level: usize, epsilon: f64) -> f64 {
@@ -269,7 +281,7 @@ fn the_time_rule_at_the_levels_tolerance() {
                 .with_m2l(HelmholtzM2l::Auto, 0)
                 .with_diagonal_costs(Some(FREE))
                 .with_diagonal_tolerance(tolerance)
-                .with_plane_wave_complex_term(Some(term))
+                .with_level_tolerances(term_tolerances(term, &k, EPSILON))
                 .with_diagonal(diagonal)
         };
         let off = auto(HelmholtzDiagonal::Off, DiagonalTolerance::Level);
@@ -346,7 +358,7 @@ fn the_form_in_f32_at_the_levels_tolerance() {
                 .with_m2l(HelmholtzM2l::Rotation, 0)
                 .with_plane_wave_tolerance(Some(epsilon))
                 .with_diagonal_tolerance(tolerance)
-                .with_plane_wave_complex_term(Some(term))
+                .with_level_tolerances(term_tolerances(term, &k, epsilon))
                 .with_diagonal(HelmholtzDiagonal::Rule)
         };
         let (fmm, level) = (rule(DiagonalTolerance::Fmm), rule(DiagonalTolerance::Level));

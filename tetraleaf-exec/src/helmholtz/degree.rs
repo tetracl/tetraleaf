@@ -192,7 +192,8 @@ impl Degrees {
 
     /// [`Degrees::resolve`] with `rule` in place of the default rule under a tolerance
     /// (Helmholtz CH4.3c2: `HelmholtzFmmBuilder::degree_rule`, for the measurements of a
-    /// rule against another); named degrees are returned as they are.
+    /// rule against another); named degrees are returned as they are. The degrees of
+    /// [`Degrees::resolve_levels`].
     ///
     /// # Errors
     ///
@@ -204,30 +205,129 @@ impl Degrees {
         domain: &Domain,
         nlevels: usize,
     ) -> Result<Vec<usize>, DegreeError> {
+        self.resolve_levels(rule, k, domain, nlevels)
+            .map(|levels| levels.degrees)
+    }
+
+    /// [`Degrees::resolve_with`]'s degrees with the levels' tolerances ε_l they meet
+    /// ([`DegreeRule::level_tolerances`]; Helmholtz CHA.7f): the one derivation of ε_l, which
+    /// `HelmholtzFmmBuilder` hands to the operator
+    /// ([`HelmholtzOperator::with_level_tolerances`](super::HelmholtzOperator::with_level_tolerances)).
+    /// Named degrees have no tolerance.
+    ///
+    /// # Errors
+    ///
+    /// As [`Degrees::resolve`].
+    pub fn resolve_levels(
+        &self,
+        rule: &DegreeRule,
+        k: &Wavenumber,
+        domain: &Domain,
+        nlevels: usize,
+    ) -> Result<LevelDegrees, DegreeError> {
         match self {
             Self::Tolerance(epsilon) => {
                 check_tolerance(*epsilon)?;
-                Ok((0..nlevels)
+                let degrees = (0..nlevels)
                     .map(|l| {
                         if l < 2 {
                             0
                         } else {
                             rule.degree_for(
                                 k,
-                                3f64.sqrt() * radius(l, domain),
-                                3f64.sqrt() * radius(0, domain),
+                                circumradius(l, domain),
+                                circumradius(0, domain),
                                 *epsilon,
                             )
                         }
                     })
-                    .collect())
+                    .collect();
+                Ok(LevelDegrees {
+                    degrees,
+                    tolerances: Some(rule.level_tolerances(k, domain, nlevels, *epsilon)),
+                })
             }
             Self::PerLevel(degrees) if degrees.len() < nlevels => Err(DegreeError::TooFewLevels {
                 given: degrees.len(),
                 levels: nlevels,
             }),
-            Self::PerLevel(degrees) => Ok(degrees[..nlevels].to_vec()),
+            Self::PerLevel(degrees) => Ok(LevelDegrees {
+                degrees: degrees[..nlevels].to_vec(),
+                tolerances: None,
+            }),
         }
+    }
+}
+
+/// The circumradius √3 r_l of level `level`'s boxes on `domain`, the a of [`DegreeRule::degree_for`].
+fn circumradius(level: usize, domain: &Domain) -> f64 {
+    3f64.sqrt() * radius(level, domain)
+}
+
+/// The degrees of an FMM's levels and the tolerances ε_l they meet ([`Degrees::resolve_levels`];
+/// Helmholtz CHA.7f).
+#[derive(Clone, Debug, PartialEq)]
+pub struct LevelDegrees {
+    /// The degree of each level, from level 0.
+    pub degrees: Vec<usize>,
+    /// The levels' tolerances under [`Degrees::Tolerance`], `None` for named degrees.
+    pub tolerances: Option<LevelTolerances>,
+}
+
+/// An FMM's tolerance ε and the tolerance ε_l of each of its levels (Helmholtz CHA.7f): the degree
+/// rule's term's ([`DegreeRule::level_tolerance`]), the tolerance a level's degree meets, which the
+/// operator's exponential M2L (its precision, resolving degree and raise form, with a floor) and the
+/// diagonal form's classes under `DiagonalTolerance::Level` read; ε on every level without a term.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LevelTolerances {
+    epsilon: f64,
+    levels: Vec<f64>,
+}
+
+impl LevelTolerances {
+    /// ε and the levels' ε_l, from level 0.
+    ///
+    /// # Panics
+    ///
+    /// Unless 0 < ε < 1 and every ε_l is finite and positive.
+    pub fn new(epsilon: f64, levels: Vec<f64>) -> Self {
+        assert!(
+            check_tolerance(epsilon).is_ok(),
+            "the tolerance must lie in (0, 1), got {epsilon}"
+        );
+        assert!(
+            levels.iter().all(|e| e.is_finite() && *e > 0.0),
+            "every level's tolerance must be finite and positive, got {levels:?}"
+        );
+        Self { epsilon, levels }
+    }
+
+    /// ε on each of `nlevels` levels: the tolerances without a term.
+    ///
+    /// # Panics
+    ///
+    /// Unless 0 < ε < 1.
+    pub fn uniform(epsilon: f64, nlevels: usize) -> Self {
+        Self::new(epsilon, vec![epsilon; nlevels])
+    }
+
+    /// The FMM's tolerance ε.
+    pub fn epsilon(&self) -> f64 {
+        self.epsilon
+    }
+
+    /// The tolerance ε_l of `level`.
+    ///
+    /// # Panics
+    ///
+    /// Beyond the levels given.
+    pub fn level(&self, level: usize) -> f64 {
+        self.levels[level]
+    }
+
+    /// Every level's ε_l, from level 0.
+    pub fn levels(&self) -> &[f64] {
+        &self.levels
     }
 }
 
@@ -329,8 +429,8 @@ pub enum ComplexDegrees {
 }
 
 impl ComplexDegrees {
-    /// The complex-k term of [`ComplexDegrees::Scaled`], which the waves' tolerance reads too
-    /// (`HelmholtzOperator::with_plane_wave_complex_term`); `None` for the others.
+    /// The complex-k term of [`ComplexDegrees::Scaled`], whose tolerance the waves and the form read
+    /// too ([`DegreeRule::level_tolerance`]); `None` for the others.
     pub fn term(&self) -> Option<ComplexTerm> {
         match self {
             Self::Scaled(term) => Some(*term),
@@ -635,10 +735,60 @@ impl DegreeRule {
         self.plateau(epsilon).max(self.high(x, epsilon))
     }
 
+    /// The tolerance ε_l a level's degree meets and the operator reads (Helmholtz CHA.7f, the one
+    /// derivation; [`LevelTolerances`]): on complex k under [`ComplexDegrees::Scaled`] the complex-k
+    /// term's [`ComplexTerm::tolerance`] at Im(k) a, Im(k) a₀ and |k| a₀; on Yukawa with a term the
+    /// term's [`YukawaTerm::tolerance`] at κ a and κ a₀; else ε, also on complex k under
+    /// [`ComplexDegrees::Larger`] and [`ComplexDegrees::Tightened`], whose degrees read the Yukawa
+    /// term but whose waves and form take ε (CH5.1b's measurement rules). `circumradius` is a, the
+    /// level's, and `domain_circumradius` a₀, the domain's, in the units of k.
+    pub fn level_tolerance(
+        &self,
+        k: &Wavenumber,
+        circumradius: f64,
+        domain_circumradius: f64,
+        epsilon: f64,
+    ) -> f64 {
+        let (im_a, im_a0) = (k.im() * circumradius, k.im() * domain_circumradius);
+        match (k.kind(), self.complex, &self.yukawa) {
+            (WavenumberKind::Complex, ComplexDegrees::Scaled(term), _) => {
+                let abs_a0 = k.re().hypot(k.im()) * domain_circumradius;
+                term.tolerance(im_a, im_a0, abs_a0, epsilon)
+            }
+            (WavenumberKind::Yukawa, _, Some(term)) => term.tolerance(im_a, im_a0, epsilon),
+            _ => epsilon,
+        }
+    }
+
+    /// [`DegreeRule::level_tolerance`] on each of the levels 0..`nlevels` of an octree on `domain`
+    /// at the FMM's tolerance ε, a = √3 r_l and a₀ = √3 r₀ as [`Degrees::resolve_levels`]' degrees
+    /// read them.
+    ///
+    /// # Panics
+    ///
+    /// Unless 0 < ε < 1.
+    pub fn level_tolerances(
+        &self,
+        k: &Wavenumber,
+        domain: &Domain,
+        nlevels: usize,
+        epsilon: f64,
+    ) -> LevelTolerances {
+        let a0 = circumradius(0, domain);
+        LevelTolerances::new(
+            epsilon,
+            (0..nlevels)
+                .map(|l| self.level_tolerance(k, circumradius(l, domain), a0, epsilon))
+                .collect(),
+        )
+    }
+
     /// A level's degree for k: on Yukawa with a term, [`DegreeRule::plateau`] at the term's
     /// [`YukawaTerm::tolerance`]; on complex k with a term, by [`DegreeRule::complex`] (Helmholtz
     /// CH5.1b); else [`DegreeRule::degree`] at x = Re(k) a. `circumradius` is a,
-    /// the level's, and `domain_circumradius` a₀, the domain's (level 0's), in the units of k.
+    /// the level's, and `domain_circumradius` a₀, the domain's (level 0's), in the units of k. Under
+    /// [`ComplexDegrees::Scaled`] and on Yukawa with a term the tolerance is
+    /// [`DegreeRule::level_tolerance`]'s.
     pub fn degree_for(
         &self,
         k: &Wavenumber,
@@ -647,21 +797,19 @@ impl DegreeRule {
         epsilon: f64,
     ) -> usize {
         let x = k.re() * circumradius;
-        let (im_a, im_a0) = (k.im() * circumradius, k.im() * domain_circumradius);
-        if let (WavenumberKind::Complex, ComplexDegrees::Scaled(term)) = (k.kind(), self.complex) {
-            let abs_a0 = k.re().hypot(k.im()) * domain_circumradius;
-            return self.degree(x, term.tolerance(im_a, im_a0, abs_a0, epsilon));
-        }
-        let Some(term) = &self.yukawa else {
-            return self.degree(x, epsilon);
+        let level = || self.level_tolerance(k, circumradius, domain_circumradius, epsilon);
+        let yukawa = |term: &YukawaTerm| {
+            term.tolerance(k.im() * circumradius, k.im() * domain_circumradius, epsilon)
         };
-        let tolerance = || term.tolerance(im_a, im_a0, epsilon);
-        match (k.kind(), self.complex) {
-            (WavenumberKind::Yukawa, _) => self.plateau(tolerance()),
-            (WavenumberKind::Complex, ComplexDegrees::Larger) => {
-                self.degree(x, epsilon).max(self.plateau(tolerance()))
+        match (k.kind(), self.complex, &self.yukawa) {
+            (WavenumberKind::Complex, ComplexDegrees::Scaled(_), _) => self.degree(x, level()),
+            (WavenumberKind::Yukawa, _, Some(_)) => self.plateau(level()),
+            (WavenumberKind::Complex, ComplexDegrees::Larger, Some(term)) => {
+                self.degree(x, epsilon).max(self.plateau(yukawa(term)))
             }
-            (WavenumberKind::Complex, ComplexDegrees::Tightened) => self.degree(x, tolerance()),
+            (WavenumberKind::Complex, ComplexDegrees::Tightened, Some(term)) => {
+                self.degree(x, yukawa(term))
+            }
             _ => self.degree(x, epsilon),
         }
     }

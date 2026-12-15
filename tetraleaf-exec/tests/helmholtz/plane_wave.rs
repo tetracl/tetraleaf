@@ -10,11 +10,11 @@
 
 use tetraleaf_exec::geometry::Domain;
 use tetraleaf_exec::helmholtz::{
-    AUTO_PLANE_WAVE_MAX_IM_KAPPA, CH2_3D2_YUKAWA, ChargeKind, ComplexTerm, DEFAULT_DENSE_BUDGET,
-    DegreeRule, Densities, FieldNorm, HelmholtzM2l, HelmholtzOperator, LevelShape,
-    MIN_BUFFER_BOXES, PlaneWaveCounts, PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit,
-    Wavenumber, YukawaM2lCosts, auto_batched_max_degree, auto_plane_wave_min_degree,
-    auto_yukawa_batched_max_degree,
+    AUTO_PLANE_WAVE_MAX_IM_KAPPA, CH2_3D2_YUKAWA, ChargeKind, ComplexDegrees, ComplexTerm,
+    DEFAULT_DENSE_BUDGET, DegreeRule, Densities, FieldNorm, HelmholtzM2l, HelmholtzOperator,
+    LevelShape, LevelTolerances, MIN_BUFFER_BOXES, PlaneWaveCounts, PlaneWavePrecision,
+    PlaneWaveRaise, PlaneWaveSplit, Wavenumber, YukawaM2lCosts, auto_batched_max_degree,
+    auto_plane_wave_min_degree, auto_yukawa_batched_max_degree,
 };
 use tetraleaf_exec::operator::P2pChoice;
 use tetraleaf_math::{Complex, Layout};
@@ -36,6 +36,16 @@ use Precision::{Iprec1, Iprec2, Iprec3};
 
 fn domain() -> Domain {
     Domain::new(&PhysicalBox::new([0.0, 0.0, 0.0, 1.0, 1.0, 1.0])).unwrap()
+}
+
+/// A rule with the complex-k term `term` and no Yukawa term, whose levels' tolerances
+/// (`DegreeRule::level_tolerances`) the builder would hand the operator (Helmholtz CHA.7f).
+fn scaled(term: ComplexTerm) -> DegreeRule {
+    DegreeRule {
+        yukawa: None,
+        complex: ComplexDegrees::Scaled(term),
+        ..DegreeRule::CALIBRATED
+    }
 }
 
 /// Degrees the rule gives waves without a tolerance, and one above them.
@@ -372,8 +382,18 @@ fn yukawas_levels_by_the_terms_tolerance() {
         let densities = Densities::new(k.kind(), ChargeKind::Real, 1);
         HelmholtzOperator::<f64>::new(k, densities, &domain(), &degrees, false, 8)
             .unwrap()
-            .with_plane_wave_tolerance(epsilon)
-            .with_plane_wave_term(with_term.then_some(term))
+            .with_level_tolerances(epsilon.map(|e| {
+                // The rule with the Yukawa term alone, as the builder hands its tolerances (CHA.7f).
+                let rule = DegreeRule {
+                    yukawa: Some(term),
+                    complex: ComplexDegrees::RealPart,
+                    ..DegreeRule::CALIBRATED
+                };
+                match with_term {
+                    true => rule.level_tolerances(&k, &domain(), degrees.len(), e),
+                    false => LevelTolerances::uniform(e, degrees.len()),
+                }
+            }))
             .with_plane_wave_raise(raise)
             .with_m2l(HelmholtzM2l::PlaneWave, 0)
     };
@@ -390,7 +410,7 @@ fn yukawas_levels_by_the_terms_tolerance() {
         let op = build(k, Some(epsilon), true, PlaneWaveRaise::Rule);
         let plain = build(k, Some(epsilon), false, PlaneWaveRaise::Rule);
         let level = build(k, Some(epsilon), true, PlaneWaveRaise::Level);
-        assert_eq!(op.plane_wave_term(), Some(term));
+        assert_eq!(op.level_tolerances().map(|t| t.epsilon()), Some(epsilon));
         for (l, &p_l) in degrees.iter().enumerate().skip(2) {
             let tolerance = by_hand(30.0, l, epsilon);
             assert!(
@@ -491,8 +511,10 @@ fn complex_levels_by_the_complex_terms_tolerance() {
         let densities = Densities::new(k.kind(), ChargeKind::Complex, 1);
         HelmholtzOperator::<f64>::new(k, densities, &domain(), &degrees, false, 8)
             .unwrap()
-            .with_plane_wave_tolerance(epsilon)
-            .with_plane_wave_complex_term(with_term.then_some(term))
+            .with_level_tolerances(epsilon.map(|e| match with_term {
+                true => scaled(term).level_tolerances(&k, &domain(), degrees.len(), e),
+                false => LevelTolerances::uniform(e, degrees.len()),
+            }))
             .with_m2l(HelmholtzM2l::PlaneWave, 0)
     };
     // r₀ = ½, so Im k̂₀ = Im k / 2: k = 20 + 10i gives Im(k) a₀ = 8.66, the scale capped at 100.
@@ -508,8 +530,7 @@ fn complex_levels_by_the_complex_terms_tolerance() {
             build(k, Some(epsilon), true),
             build(k, Some(epsilon), false),
         );
-        assert_eq!(op.plane_wave_complex_term(), Some(term));
-        assert_eq!(plain.plane_wave_complex_term(), None);
+        assert_ne!(op.level_tolerances(), plain.level_tolerances());
         for (l, &p_l) in degrees.iter().enumerate().skip(2) {
             let tolerance = by_hand(10.0, l, epsilon);
             assert!(tolerance < epsilon || epsilon <= 1e-8, "ε {epsilon}, l {l}");
@@ -569,8 +590,12 @@ fn complex_levels_by_the_field_norm() {
         let densities = Densities::new(k.kind(), ChargeKind::Complex, 1);
         HelmholtzOperator::<f64>::new(k, densities, &domain(), &degrees, false, 8)
             .unwrap()
-            .with_plane_wave_tolerance(Some(epsilon))
-            .with_plane_wave_complex_term(Some(term))
+            .with_level_tolerances(Some(scaled(term).level_tolerances(
+                &k,
+                &domain(),
+                degrees.len(),
+                epsilon,
+            )))
             .with_m2l(HelmholtzM2l::PlaneWave, 0)
     };
     let im_a0 = 3f64.sqrt() * 4.0 / 2.0;

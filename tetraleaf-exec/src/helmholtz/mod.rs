@@ -77,7 +77,8 @@ use crate::geometry::Domain;
 pub use crate::operator::SourceType;
 pub use degree::{
     CH2_3D1_YUKAWA, CH2_3D2_YUKAWA, CH5_1B_COMPLEX, CH5_4B_COMPLEX, ComplexDegrees, ComplexTerm,
-    DegreeError, DegreeRule, Degrees, FieldNorm, YukawaTerm, degree, s7_degree,
+    DegreeError, DegreeRule, Degrees, FieldNorm, LevelDegrees, LevelTolerances, YukawaTerm, degree,
+    s7_degree,
 };
 pub use densities::{
     ChargeKind, Charges, Densities, DensityError, Dipoles, HelmholtzSources, LeafScratch, Output,

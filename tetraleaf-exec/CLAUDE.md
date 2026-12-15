@@ -265,6 +265,9 @@ module docs `helmholtz::operator` unless named):
 - Exponential M2L, chunks, timings, reach, split, Auto's waves, raised degrees (CH6.1d, CH6.1e,
   CH6.2a–i, CH6.1g, CH6.1h): "M2L"; `tests/helmholtz/plane_wave.rs`, `plane_wave_reach.rs`,
   `check_plane_wave`, `check_auto_plane_wave`, `check_resolving_degree`, `check_m2l_raise`.
+- The level tolerance ε_l derived once (CHA.7f; `DegreeRule::level_tolerance(s)`, `Degrees::resolve_levels`,
+  `LevelTolerances`, handed to the operator by `with_level_tolerances`, its one setter; never derived again in
+  the operator): `helmholtz::degree`; `the_level_tolerance_is_the_degrees`, `check_complex_pruning_default`.
 - Degree rule (CH3.3, CH4.3c3, CH4.8b, CH2.3d1–d2; complex k's `ComplexDegrees`, the default's
   `CH5_1B_COMPLEX` and the waves' complex-k term CH5.1b; `CH5_4B_COMPLEX`, the model's field norm, the default's
   since CH5.4b2, `DegreeRule::CH5_1B` the rule before): `helmholtz::degree`; `tests/helmholtz/degree.rs`,
@@ -280,7 +283,7 @@ module docs `helmholtz::operator` unless named):
   `operator_diagonal.rs`; `the_damping_factor_of_the_rule`, `check_diagonal_damping` (`helmholtz_m2l`).
 - The form's classes at the level's tolerance (CH5.4b1; `DiagonalTolerance`, the operator's default `Fmm`,
   the builder's `Level` since CH5.4b2, the degree term's ε_l without the waves' floor,
-  `operator::term_tolerance`): `operator_diagonal.rs`; `the_form_at_the_levels_tolerance`,
+  `operator::term_tolerance`, ε_l handed in, CHA.7f): `operator_diagonal.rs`; `the_form_at_the_levels_tolerance`,
   `the_time_rule_at_the_levels_tolerance`, `the_form_in_f32_at_the_levels_tolerance`.
 - V rule after the plan, raised price (CH4.3b2b, b2d): `tests/helmholtz/v_crossover.rs`,
   `check_v_after_plan`, `check_v_raised`.

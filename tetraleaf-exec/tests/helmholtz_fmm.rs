@@ -61,8 +61,8 @@ use mpi::traits::{Communicator, CommunicatorCollectives, Group};
 use tetraleaf_exec::cost::M2lUnit;
 use tetraleaf_exec::fmm::{FmmError, MultipoleRouting, OperatorKind, SettingsError};
 use tetraleaf_exec::helmholtz::{
-    CH5_4B_COMPLEX, ChargeKind, Charges, DEFAULT_C_LEAF, DEFAULT_PRUNING_THRESHOLD, DegreeRule,
-    Degrees, DensityError, DiagonalTolerance, HELMHOLTZ_COSTS_AVX2, HELMHOLTZ_COSTS_NEON,
+    ChargeKind, Charges, DEFAULT_C_LEAF, DEFAULT_PRUNING_THRESHOLD, DegreeRule, Degrees,
+    DensityError, DiagonalTolerance, HELMHOLTZ_COSTS_AVX2, HELMHOLTZ_COSTS_NEON,
     HELMHOLTZ_COSTS_X86, HelmholtzDiagonal, HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzFmmError,
     HelmholtzM2l, NodeTables, OperatorError, Output, Pruning, RangeLimit, Regime, TOP_MAX_BOXES,
     TOP_NODE_BYTES, TopBytes, TopCap, V_COSTS_X86, VNear, VRaisedPrice, WX_COSTS_X86, Wavenumber,
@@ -644,10 +644,24 @@ fn check_complex_pruning_default(scenario: &Scenario, comm: &SimpleCommunicator)
         scaled.iter().zip(&real_part).all(|(s, r)| s >= r) && scaled != real_part,
         "{name}: the complex-k term's degrees {scaled:?}, at Re(k) a {real_part:?}"
     );
+    // The waves and the form read the levels' tolerances of the default's degrees, handed over once
+    // (Helmholtz CHA.7f): the complex-k term's (`CH5_4B_COMPLEX`) ε_l, the tolerance each degree meets.
+    let levels = scenario
+        .degrees
+        .resolve_levels(&DegreeRule::CALIBRATED, &k, fmm.domain(), fmm.nlevels())
+        .unwrap();
+    assert_eq!(levels.degrees, scaled, "{name}");
     assert_eq!(
-        fmm.operator().plane_wave_complex_term(),
-        Some(CH5_4B_COMPLEX),
-        "{name}: the waves' complex-k term"
+        fmm.operator().level_tolerances(),
+        levels.tolerances.as_ref(),
+        "{name}: the waves' and the form's tolerances"
+    );
+    assert!(
+        levels
+            .tolerances
+            .as_ref()
+            .is_some_and(|t| (2..fmm.nlevels()).any(|l| t.level(l) < epsilon)),
+        "{name}: the complex-k term tightens a level"
     );
     let n = fmm.pruned_levels();
     let local: Vec<u64> = fmm
