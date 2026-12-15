@@ -25,6 +25,7 @@ mod batched;
 mod classes;
 mod contribution;
 mod dense;
+mod device_arrays;
 mod diagonal;
 mod diagonal_level;
 mod diagonal_modes;

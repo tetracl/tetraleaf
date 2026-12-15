@@ -177,6 +177,12 @@
 //! tables in f64 (Helmholtz CH3.2a); [`batched`] the same matrices in split planes, for the
 //! batched M2L (Helmholtz CH3.2c).
 //!
+//! # The device's arrays
+//!
+//! [`device`] gives read-only views of what the applications read (the coaxial steps, the
+//! block sets and each shift's geometry), which `tetraleaf-kernels`' device RCR uploads as
+//! they are (Helmholtz CH7.1a).
+//!
 //! # The exponential M2L
 //!
 //! [`helmholtz::plane_wave`](self::plane_wave) holds the exponential (plane-wave) M2L of the
@@ -220,6 +226,7 @@
 pub mod batched;
 pub mod classes;
 pub mod dense;
+pub mod device;
 pub mod diagonal;
 pub mod leaf;
 pub mod plane_wave;
