@@ -207,6 +207,7 @@ mod frame;
 pub mod helmholtz_diagonal;
 pub mod helmholtz_leaf;
 pub mod helmholtz_p2p;
+pub mod helmholtz_plane_wave;
 pub mod helmholtz_rcr;
 pub mod leaf;
 pub mod movement;
