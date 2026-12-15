@@ -13,18 +13,26 @@
 //!   row's entries and A = |g₀| + Σ |w| |f|, h `DiagonalM2l::pair` entry by entry in row order;
 //!   rows with every one of the 316 offsets (each class, flip and direction), random rows and an
 //!   empty row; real and complex k̂; p = 8 and 33 (CUDA also 131); one and three vectors.
-//! - **The chain** (contract 3, "as CH4.2 on the device"): S → F of a multipole (P2M of charges
-//!   in the source box), the pair and F → R into a zero local, per V offset whose class the rule
-//!   takes at the tolerance; the device local within 256 u of the host chain's (relative ℓ2),
-//!   and its relative ℓ2 against RCR (`tetraleaf_ref::helmholtz::rcr::m2l`) within 1.01 times
-//!   the host chain's plus 256 u.
+//! - **The chain** (contract 3, "as CH4.2 on the device", as read at CH7.4a: the record's
+//!   deviation; the plan's 256 u and 1.01× were below the form's own rounding, which the
+//!   transfer function amplifies): S → F of a multipole (P2M of charges in the source box), the
+//!   pair and F → R into a zero local, per V offset whose class the rule takes at the tolerance:
+//!   the device local within 0.1 E of its class from the host chain's (relative ℓ2), against RCR
+//!   (`tetraleaf_ref::helmholtz::rcr::m2l`) within 2E (CH4.2's acceptance) and within 1.1 times
+//!   the host chain's error. Then one target with every diagonal offset a source of its own, one
+//!   accumulator and one F → R: the same three against Σ E ‖RCR's local‖ in absolute ℓ2.
 //! - **Identities**, bit for bit (on the AArch64 CPU runtime within `SPLIT_ULPS`, cubecl #1833):
 //!   every call against a host replica of its steps with `mul_add` in the kernels' order; two
 //!   launches; a batch against its columns launched apart; the pairs split by rows; vector v of
 //!   three against the one-vector launch; F → R into initial locals against F → R into zeros
-//!   plus the initial values; GEMM cubes of 1 × 1, 2 × 2 and 4 × 4 units against each other.
-//! - **Refusals and panics**: f32, a scratch of another degree or too few columns, a box past
-//!   the expansions, an offset not diagonal, a repeated F → R box (debug builds), short slices.
+//!   plus the initial values; GEMM cubes of 1, 2 and 4 units a side (on a GPU also 8 and 16)
+//!   against each other. The GEMM alone against a host loop: the unit test of the module.
+//! - **A box below the first box**: S → F reads zeros for it, F → R writes nothing.
+//! - **Refusals and panics**: f32, a layout the device cannot run, a scratch of another degree
+//!   or too few columns, a box past the expansions, a short or misstrided slice (signatures,
+//!   accumulators, locals), an offset not diagonal, a slot past its bound, a pairs view against
+//!   transfers that lack one of its classes, rows past the view, a repeated F → R box (debug
+//!   builds).
 
 use std::ops::Range;
 
@@ -761,7 +769,10 @@ fn pair_rows(rng: &mut Rng, slot_bound: usize) -> (Vec<u32>, Vec<u32>, Vec<u32>)
 
 /// The pairs of rows `rows` on the device into `initial` accumulators, the pairs view uploaded
 /// from the arrays.
-#[allow(clippy::too_many_arguments)]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "a launch's tables, view, range, inputs and strides"
+)]
 fn launch_pairs(
     device: &mut Device,
     transfers: &DiagonalTransfers<f64>,
@@ -1013,8 +1024,9 @@ struct Chain {
 }
 
 /// One target box's chain per V offset whose class the rule takes at ε (contract 3 as read at
-/// CH7.4a, the record's deviation): the device local within E of the class from the host chain's
-/// (relative ℓ2), and against RCR within 2E (CH4.2's acceptance, `diagonal_transfer.rs`).
+/// CH7.4a, the record's deviation): the device local within 0.1 E of the class from the host
+/// chain's (relative ℓ2), against RCR within 2E (CH4.2's acceptance, `diagonal_transfer.rs`) and
+/// within 1.1 times the host chain's error; then the whole row in one accumulator.
 fn check_chain(device: &mut Device, ka: f64, eta: f64, epsilon: f64, rng: &mut Rng) -> Chain {
     let a = 3f64.sqrt();
     let k = C::new(ka / a, eta * ka / a);
@@ -1122,15 +1134,8 @@ fn check_chain(device: &mut Device, ka: f64, eta: f64, epsilon: f64, rng: &mut R
         let e = bounds[m2l.offset_map(d).class];
         let against_host = rel_l2(&got, &host);
         let (device_error, host_error) = (rel_l2(&got, &reference), rel_l2(&host, &reference));
-        if std::env::var_os("CHAIN_DETAIL").is_some() {
-            println!(
-                "    {o:?} class {} E {e:.2e}: device − host {against_host:.2e}, host vs RCR \
-                 {host_error:.2e}, device vs RCR {device_error:.2e}",
-                m2l.offset_map(d).class,
-            );
-        }
         assert!(
-            against_host <= e,
+            against_host <= 0.1 * e,
             "chain k a {ka}, η {eta}, p {p}, offset {o:?}: {against_host:.2e} from the host's, E \
              {e:.2e}"
         );
@@ -1140,6 +1145,11 @@ fn check_chain(device: &mut Device, ka: f64, eta: f64, epsilon: f64, rng: &mut R
              {:.3e} (the host {host_error:.3e})",
             e / THETA
         );
+        assert!(
+            device_error <= 1.1 * host_error,
+            "chain k a {ka}, η {eta}, p {p}, offset {o:?}: against RCR {device_error:.3e}, 1.1 \
+             times the host's {host_error:.3e} exceeded"
+        );
         worst.host = worst.host.max(against_host / e);
         worst.rcr = worst.rcr.max(device_error * THETA / e);
         worst.host_rcr = worst.host_rcr.max(host_error * THETA / e);
@@ -1148,6 +1158,14 @@ fn check_chain(device: &mut Device, ka: f64, eta: f64, epsilon: f64, rng: &mut R
             worst.ratio.1.max(device_error / host_error),
         );
     }
+    check_row(
+        device,
+        (&device_conversions, &conversions, &transfers, &m2l),
+        &level,
+        &diagonal,
+        &bounds,
+        rng,
+    );
     println!(
         "  chain k a {ka}, η {eta}, ε {epsilon:e}, p {p}: {} classes, {} offsets; device − host \
          ≤ {:.4} E; against RCR the device ≤ {:.3} of 2E (the host {:.3}); device/host error \
@@ -1163,9 +1181,151 @@ fn check_chain(device: &mut Device, ka: f64, eta: f64, epsilon: f64, rng: &mut R
     worst
 }
 
+/// One target with every diagonal offset a source of its own (distinct multipoles), the pairs
+/// summed in one accumulator before one F → R: the device local against the host chain's and
+/// RCR's sum in absolute ℓ2, against Σ_d E_d ‖RCR's local of d‖.
+fn check_row(
+    device: &mut Device,
+    (device_conversions, conversions, transfers, m2l): (
+        &DiagonalConversions<f64>,
+        &Conversions<f64>,
+        &DiagonalTransfers<f64>,
+        &DiagonalM2l<f64>,
+    ),
+    level: &Level<f64>,
+    diagonal: &[usize],
+    bounds: &[f64],
+    rng: &mut Rng,
+) {
+    let p = conversions.degree();
+    let layout = DiagonalLayout::default_for(device.info());
+    let (len, samples) = (conversions.expansion_len(), conversions.samples());
+    let stride = SampleColumns { stride: samples };
+    let n = diagonal.len();
+    let sources: Vec<Vec<f64>> = (0..n).map(|_| physical_multipole(p, level, rng)).collect();
+    let flat: Vec<f64> = sources.iter().flatten().copied().collect();
+    let input = device.upload(&flat).unwrap();
+    let slots: Vec<u32> = (0..n as u32).collect();
+    let index = device.upload_indices(&slots).unwrap();
+    let mut scratch = DiagonalScratch::new(device, device_conversions, n).unwrap();
+    let columns = DiagonalColumns {
+        boxes: index.as_slice(),
+        vectors: 1,
+        planes: 2,
+        stride_degree: p,
+        first_box: 0,
+    };
+    let mut signatures = device.alloc::<f64>(2 * n * samples).unwrap();
+    diagonal_s2f(
+        device,
+        layout,
+        device_conversions,
+        &columns,
+        input.as_slice(),
+        &mut scratch,
+        signatures.as_slice_mut(),
+        stride,
+    )
+    .unwrap();
+    let offsets: Vec<u32> = diagonal.iter().map(|&d| d as u32).collect();
+    let view =
+        DiagonalPairs::upload(device, &[0, n as u32], &slots, &offsets, n, transfers).unwrap();
+    let mut accumulator = device.upload(&vec![0.0; 2 * samples]).unwrap();
+    diagonal_pairs(
+        device,
+        transfers,
+        &view,
+        0..1,
+        1,
+        signatures.as_slice(),
+        stride,
+        accumulator.as_slice_mut(),
+        stride,
+    )
+    .unwrap();
+    let target = device.upload_indices(&[0]).unwrap();
+    let target_columns = DiagonalColumns {
+        boxes: target.as_slice(),
+        ..columns
+    };
+    let mut local = device.upload(&vec![0.0; len]).unwrap();
+    diagonal_f2r(
+        device,
+        layout,
+        device_conversions,
+        accumulator.as_slice(),
+        stride,
+        &mut scratch,
+        &target_columns,
+        local.as_slice_mut(),
+    )
+    .unwrap();
+    let got = download(device, &local);
+
+    let mut host_scratch = ConversionScratch::new(conversions);
+    let mut signature = vec![C::new(0.0, 0.0); samples];
+    let mut g = vec![C::new(0.0, 0.0); samples];
+    let mut reference = vec![0.0; len];
+    let mut bound = 0.0;
+    let table_offsets = m2l_offsets();
+    for (multipole, &d) in sources.iter().zip(diagonal) {
+        conversions.s2f(multipole, &mut signature, &mut host_scratch);
+        m2l.pair(d, &signature, &mut g);
+        let o = table_offsets[d].map(|x| x as i32);
+        let (from, to) = (frame([0; 3]), frame(o));
+        let table = rcr::m2l_table(p, p, level, &from, &to);
+        let mut one = vec![0.0; len];
+        rcr::m2l(
+            p,
+            p,
+            level,
+            &from,
+            &to,
+            &table,
+            &mut Workspace::new(p),
+            multipole,
+            &mut one,
+        );
+        bound += bounds[m2l.offset_map(d).class] * one.iter().map(|x| x * x).sum::<f64>().sqrt();
+        for (r, x) in reference.iter_mut().zip(&one) {
+            *r += x;
+        }
+    }
+    let mut host = vec![0.0; len];
+    conversions.f2r(&g, &mut host, &mut host_scratch);
+    let distance = |a: &[f64], b: &[f64]| {
+        a.iter()
+            .zip(b)
+            .map(|(x, y)| (x - y) * (x - y))
+            .sum::<f64>()
+            .sqrt()
+    };
+    let (against_host, device_error, host_error) = (
+        distance(&got, &host),
+        distance(&got, &reference),
+        distance(&host, &reference),
+    );
+    println!(
+        "    the row of {n} offsets: device − host {:.4} of Σ E ‖RCR‖, against RCR {:.3} of 2 Σ E \
+         ‖RCR‖ (the host {:.3}), device/host error {:.3}",
+        against_host / bound,
+        device_error / (2.0 * bound),
+        host_error / (2.0 * bound),
+        device_error / host_error
+    );
+    assert!(
+        against_host <= 0.1 * bound
+            && device_error <= 2.0 * bound
+            && device_error <= 1.1 * host_error,
+        "the row of {n} offsets at p {p}: device − host {against_host:.3e}, device {device_error:.3e}, \
+         host {host_error:.3e} against RCR, Σ E ‖RCR‖ {bound:.3e}"
+    );
+}
+
 fn the_chain_against_rcr(device: &mut Device) {
     let mut rng = Rng::new(29);
     for (ka, eta, epsilon) in [
+        (20.0, 0.0, 1e-3),
         (6.0, 0.0, 1e-6),
         (20.0, 0.0, 1e-10),
         (20.0, 0.05, 1e-6),
@@ -1257,7 +1417,12 @@ fn identities(device: &mut Device) {
         );
     }
     let most = device.info().max_units_per_cube;
-    for side in [1u32, 2, 4] {
+    let sides: &[u32] = if device.info().backend.is_gpu() {
+        &[1, 2, 4, 8, 16]
+    } else {
+        &[1, 2, 4]
+    };
+    for &side in sides {
         if side * side > most {
             continue;
         }
@@ -1453,6 +1618,181 @@ fn refusals(device: &mut Device) {
     panics("a slot past its bound", &mut || {
         let _ = DiagonalPairs::upload(device, &[0, 1], &[1], &[stored], 1, &transfers);
     });
+    // A view against transfers that lack one of its classes, rows past the view, short slices.
+    let view = DiagonalPairs::upload(device, &[0, 1], &[0], &[stored], 1, &transfers).unwrap();
+    let other = DiagonalM2l::<f64>::build(p, C::new(20.0, 0.0), &[0]);
+    let other = upload_transfers(device, &other);
+    let pair_stride = SampleColumns { stride: samples };
+    let pair_signatures = device.upload(&vec![0.0; 2 * samples]).unwrap();
+    let mut pair_accumulators = device.upload(&vec![0.0; 2 * samples]).unwrap();
+    assert!(
+        diagonal_pairs(
+            device,
+            &transfers,
+            &view,
+            0..1,
+            1,
+            pair_signatures.as_slice(),
+            pair_stride,
+            pair_accumulators.as_slice_mut(),
+            pair_stride,
+        )
+        .is_ok()
+    );
+    panics("a view against transfers without its class", &mut || {
+        let _ = diagonal_pairs(
+            device,
+            &other,
+            &view,
+            0..1,
+            1,
+            pair_signatures.as_slice(),
+            pair_stride,
+            pair_accumulators.as_slice_mut(),
+            pair_stride,
+        );
+    });
+    panics("rows past the view", &mut || {
+        let _ = diagonal_pairs(
+            device,
+            &transfers,
+            &view,
+            0..2,
+            1,
+            pair_signatures.as_slice(),
+            pair_stride,
+            pair_accumulators.as_slice_mut(),
+            pair_stride,
+        );
+    });
+    panics("short accumulators of the pairs", &mut || {
+        let _ = diagonal_pairs(
+            device,
+            &transfers,
+            &view,
+            0..1,
+            1,
+            pair_signatures.as_slice(),
+            pair_stride,
+            pair_accumulators.slice_mut(..samples),
+            pair_stride,
+        );
+    });
+    panics("short signatures of the pairs", &mut || {
+        let _ = diagonal_pairs(
+            device,
+            &transfers,
+            &view,
+            0..1,
+            1,
+            pair_signatures.slice(..samples),
+            pair_stride,
+            pair_accumulators.as_slice_mut(),
+            pair_stride,
+        );
+    });
+    let accumulators = device.upload(&vec![0.0; 2 * samples]).unwrap();
+    let mut locals = device.upload(&vec![0.0; len]).unwrap();
+    panics("short accumulators of F → R", &mut || {
+        let _ = diagonal_f2r(
+            device,
+            layout,
+            &device_conversions,
+            accumulators.slice(..samples),
+            stride,
+            &mut scratch,
+            &columns,
+            locals.as_slice_mut(),
+        );
+    });
+    panics("locals not whole boxes", &mut || {
+        let _ = diagonal_f2r(
+            device,
+            layout,
+            &device_conversions,
+            accumulators.as_slice(),
+            stride,
+            &mut scratch,
+            &columns,
+            locals.slice_mut(..len - 1),
+        );
+    });
+}
+
+/// A column whose box lies below the expansions' first box: S → F reads zeros for it (a zero
+/// signature), F → R writes nothing; the other columns as launched alone, bit for bit.
+fn boxes_below_the_first_box(device: &mut Device) {
+    let p = 5;
+    let conversions = Conversions::<f64>::new(p, level(false).scale());
+    let device_conversions = upload_conversions(device, &conversions);
+    let (len, samples) = (conversions.expansion_len(), conversions.samples());
+    let stride = SampleColumns { stride: samples };
+    let layout = DiagonalLayout::default_for(device.info());
+    let mut rng = Rng::new(37);
+    let mut scratch = DiagonalScratch::new(device, &device_conversions, 2).unwrap();
+    // The expansions hold boxes 4 and 5; the batch names boxes 1 (below) and 5.
+    let multipoles = values(&mut rng, 2 * len);
+    let input = device.upload(&multipoles).unwrap();
+    let launch = |device: &mut Device, boxes: &[u32], scratch: &mut DiagonalScratch<f64>| {
+        let index = device.upload_indices(boxes).unwrap();
+        let columns = DiagonalColumns {
+            boxes: index.as_slice(),
+            vectors: 1,
+            planes: 2,
+            stride_degree: p,
+            first_box: 4,
+        };
+        let mut signatures = device
+            .upload(&vec![f64::NAN; 2 * boxes.len() * samples])
+            .unwrap();
+        diagonal_s2f(
+            device,
+            layout,
+            &device_conversions,
+            &columns,
+            input.as_slice(),
+            scratch,
+            signatures.as_slice_mut(),
+            stride,
+        )
+        .unwrap();
+        let accumulators = device
+            .upload(&values(&mut Rng::new(41), 2 * boxes.len() * samples))
+            .unwrap();
+        let mut locals = device.upload(&vec![0.5; 2 * len]).unwrap();
+        diagonal_f2r(
+            device,
+            layout,
+            &device_conversions,
+            accumulators.as_slice(),
+            stride,
+            scratch,
+            &columns,
+            locals.as_slice_mut(),
+        )
+        .unwrap();
+        (download(device, &signatures), download(device, &locals))
+    };
+    let (signatures, locals) = launch(device, &[1, 5], &mut scratch);
+    assert!(
+        signatures[..2 * samples].iter().all(|&x| x == 0.0),
+        "the column below the first box"
+    );
+    let (alone, _) = launch(device, &[5], &mut scratch);
+    assert_same_or_split(
+        fma_may_split(device.backend()),
+        "the column of box 5",
+        &signatures[2 * samples..],
+        &alone,
+    );
+    assert!(
+        locals[..len].iter().all(|&x| x == 0.5),
+        "F → R wrote box 4, which no column names"
+    );
+    assert!(
+        locals[len..].iter().any(|&x| x != 0.5),
+        "F → R left box 5 unchanged"
+    );
 }
 
 tests_on!(
@@ -1461,6 +1801,7 @@ tests_on!(
     pairs_within_the_contract,
     the_chain_against_rcr,
     identities,
+    boxes_below_the_first_box,
     refusals,
 );
 tests_on!(
@@ -1471,5 +1812,6 @@ tests_on!(
     pairs_at_high_degrees,
     the_chain_against_rcr,
     identities,
+    boxes_below_the_first_box,
     refusals,
 );

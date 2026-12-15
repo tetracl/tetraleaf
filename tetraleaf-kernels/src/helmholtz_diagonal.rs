@@ -50,7 +50,9 @@
 //! hold it to (docs/helmholtz/tasks/CH7.4a.md; `tests/kernels/translate/helmholtz_diagonal.rs`):
 //! S → F and F → R per box within 256 u of the box's largest value (the conversions' own
 //! contract against the reference); the pair within 4 (n + 1) u A per sample, n the target's
-//! entries and A = |g₀| + Σ |w| |f|.
+//! entries and A = |g₀| + Σ |w| |f|; the chain S → F, pair, F → R of a V offset within E of its
+//! class from the tables' chain (relative ℓ2: the transfer function amplifies the rounding of
+//! both, as the bound E's rounding term says) and within 2E of RCR, CH4.2's acceptance.
 //!
 //! # Layout ([`DiagonalLayout`])
 //!
@@ -72,7 +74,7 @@
 //!
 //! [`DiagonalConversions::upload`] and [`DiagonalTransfers::upload`] upload a level's tables
 //! once; [`DiagonalScratch::new`] allocates a batch's scratch; [`DiagonalPairs::upload`]
-//! validates and uploads a level's diagonal entries. [`diagonal_s2f`] is 2 + 2 · (residues)
+//! validates and uploads a level's diagonal entries. [`diagonal_s2f`] is 3 + 2 · (residues)
 //! launches, [`diagonal_f2r`] 3 + 2 · (residues), [`diagonal_pairs`] one; nothing for an empty
 //! batch, no allocation.
 
@@ -143,12 +145,14 @@ pub struct DiagonalConversions<T: DeviceFloat> {
     /// The GEMMs' descriptors: S → F's Legendre entries, then per residue the forward and the
     /// transposed φ entry (present residues only), then F → R's Legendre entries.
     descriptors: IndexBuffer,
+    /// The descriptors' words on the host, checked against the operands at every launch.
+    descriptor_words: Vec<u32>,
     /// Per residue the index of its forward φ entry, or none.
     phi_entry: [Option<usize>; 4],
 }
 
 impl<T: DeviceFloat> DiagonalConversions<T> {
-    /// Validates the arrays and uploads them (eight uploads).
+    /// Validates the arrays and uploads them (seven uploads).
     ///
     /// # Errors
     ///
@@ -333,6 +337,7 @@ impl<T: DeviceFloat> DiagonalConversions<T> {
             fold_offsets: device.upload_indices(&fold_offsets)?,
             fold: device.upload_indices(&fold)?,
             descriptors: device.upload_indices(&descriptors)?,
+            descriptor_words: descriptors,
             phi_entry,
         })
     }
@@ -502,6 +507,8 @@ impl<T: DeviceFloat> DiagonalTransfers<T> {
 /// and a V offset whose class is stored) in row order, uploaded once.
 #[derive(Debug)]
 pub struct DiagonalPairs {
+    /// The offsets the entries use: each must be stored in the transfers of a launch.
+    used: [bool; OFFSET_COUNT],
     row_offsets: IndexBuffer,
     slots: IndexBuffer,
     offsets: IndexBuffer,
@@ -548,7 +555,12 @@ impl DiagonalPairs {
             );
         }
         let pad = |x: &[u32]| if x.is_empty() { vec![0] } else { x.to_vec() };
+        let mut used = [false; OFFSET_COUNT];
+        for &d in offsets {
+            used[d as usize] = true;
+        }
         Ok(Self {
+            used,
             row_offsets: device.upload_indices(row_offsets)?,
             slots: device.upload_indices(&pad(slots))?,
             offsets: device.upload_indices(&pad(offsets))?,
@@ -751,7 +763,8 @@ pub struct DiagonalColumns<'a> {
     pub planes: usize,
     /// The stride degree q ≥ p: a plane holds (q + 1)² coefficients.
     pub stride_degree: usize,
-    /// The box index of the expansions' first box (at most every box of `boxes`).
+    /// The box index of the expansions' first box. A column whose box lies below it addresses
+    /// no expansion: S → F reads zeros for it (its signature is zero) and F → R adds nothing.
     pub first_box: usize,
 }
 
@@ -786,14 +799,11 @@ impl DiagonalColumns<'_> {
             self.first_box,
             self.first_box + boxes
         );
-        #[cfg(debug_assertions)]
         assert!(
-            self.boxes
-                .host()
-                .iter()
-                .all(|&b| b as usize >= self.first_box),
-            "{what}: a box below the expansions' first box {}",
-            self.first_box
+            u32::try_from(self.first_box + boxes).is_ok(),
+            "{what}: boxes {}..{} exceed the 32-bit index range",
+            self.first_box,
+            self.first_box + boxes
         );
     }
 }
@@ -807,7 +817,7 @@ pub struct SampleColumns {
 
 /// S → F of a batch (module documentation): writes the signature of every column of `columns`
 /// (column c of the batch into column c of `signatures`), from `multipoles`, in `layout`, through
-/// `scratch`. Nothing for an empty batch; else 2 + 2 r launches (r the residues with orders),
+/// `scratch`. Nothing for an empty batch; else 3 + 2 r launches (r the residues with orders),
 /// no allocation.
 ///
 /// # Errors
@@ -875,8 +885,9 @@ pub fn diagonal_s2f<T: DeviceFloat>(
     let (xh, xl) = scratch.x.as_slice().binding();
     // SAFETY: every handle is a whole buffer with its element count. Item e < work = rows(X) · b
     // reads the row map at e / b < rows(X) (its length), the box list at the slice's offset plus
-    // (e mod b) / m < boxes.len(), and the multipole of that box (at least first_box, below
-    // first_box + the expansions' boxes, checked) at its offset plus (box − first_box) box_len +
+    // (e mod b) / m < boxes.len(), and the multipole of a box at least first_box (a box below it
+    // reads nothing; the kernel selects first_box before it subtracts) and below first_box + the
+    // expansions' boxes (the index buffer's bound, checked) at its offset plus (box − first_box) box_len +
     // v planes qs + plane qs + idx(n, ±μ), idx ≤ (p + 1)² − 1 < qs, within multipoles.len()
     // (checked); it writes X at row · 4b + c b + (e mod b), c < 4, within X's x_rows(p) · 4
     // columns ≥ 4b values (the scratch's columns ≥ b, checked). Offsets fit in u32 (checked).
@@ -1128,8 +1139,9 @@ pub fn diagonal_f2r<T: DeviceFloat>(
     let (lh, ll) = locals.binding();
     // SAFETY: as the gather of `diagonal_s2f`, reading X and adding into the locals at the
     // slice's offset plus (box − first_box) box_len + v · 2 qs + plane qs + idx(n, ±μ), within
-    // locals.len() (checked). The boxes of the batch are distinct (checked in debug builds), so
-    // each local value has one owner (row (μ, n), column).
+    // locals.len() (checked); a box below first_box writes nothing (selected and skipped in the
+    // kernel). The boxes of the batch are distinct (checked in debug builds), so each local value
+    // has one owner (row (μ, n), column).
     unsafe {
         f2r_scatter_kernel::launch_unchecked::<T>(
             device.client(),
@@ -1167,7 +1179,8 @@ pub fn diagonal_f2r<T: DeviceFloat>(
 ///
 /// # Panics
 ///
-/// If the transfers' samples differ from the strides', a stride is below a signature, the range
+/// If the view uses an offset whose class `transfers` do not store, a stride is below a
+/// signature, the range
 /// is not within the view's rows, `vectors` is 0, the signatures do not hold the view's slot
 /// bound times m columns, the accumulators the range's rows times m columns, or an offset
 /// exceeds the 32-bit index range.
@@ -1199,6 +1212,10 @@ pub fn diagonal_pairs<T: DeviceFloat>(
     }
     refuse_f32::<T>(device)?;
     let what = "diagonal_pairs";
+    assert!(
+        (0..OFFSET_COUNT).all(|d| !pairs.used[d] || transfers.has_offset(d)),
+        "{what}: the view uses an offset whose class these transfers do not store"
+    );
     assert!(
         rows.start <= rows.end && rows.end <= pairs.nrows && vectors > 0,
         "{what}: rows {rows:?} of {} with {vectors} vectors",
@@ -1239,9 +1256,10 @@ pub fn diagonal_pairs<T: DeviceFloat>(
     // SAFETY: every handle is a whole buffer with its element count. Item e < work = rows ·
     // m · samples names row t = rows.start + e / (m samples) < nrows (asserted), whose row
     // offsets t and t + 1 lie in the validated CSR; each entry's slot is below slot_bound and its
-    // offset's class stored (validated at upload: its start s has 2 (s + samples) ≤ the values'
+    // offset's class stored (validated against these transfers: its start s has 2 (s + samples) ≤ the values'
     // length, and the sample read, ring′ N_φ + j′ with ring′ ≤ 2p and j′ < N_φ, lies below
-    // samples); the offsets' words 3 d + 0..3 < 948. It reads the signature at its offset plus
+    // samples; the view's offsets are asserted stored in these transfers above); the offsets'
+    // words 3 d + 0..3 < 948. It reads the signature at its offset plus
     // 2 ((slot m + v) stride + sample) + 0..2 < signatures.len() (checked: slot_bound · m
     // columns) and reads and writes the accumulator at its offset plus 2 ((t − rows.start) m + v)
     // stride + 2 sample + 0..2 < accumulators.len() (checked). One unit per accumulator sample.
@@ -1319,8 +1337,9 @@ enum Operand {
     Z,
 }
 
-/// One GEMM launch over the descriptor entries `entries` (module documentation, "Layout"), at
-/// the batch's width `w` (4 columns).
+/// One GEMM launch over the descriptor entries `entries` of `conversions` (module
+/// documentation, "Layout"), at the batch's width `w` (4 columns), A, B and C three different
+/// operands.
 #[allow(
     clippy::too_many_arguments,
     reason = "the launch's tables, operands and shape"
@@ -1336,24 +1355,7 @@ fn gemm<T: DeviceFloat>(
     scratch: &mut DiagonalScratch<T>,
     w: usize,
 ) {
-    if entries.is_empty() {
-        return;
-    }
-    let p = conversions.p;
-    let slots = 2 * (p + 1);
-    let DiagonalLayout::Cube { side } = layout;
-    let tile = BLOCK * side as usize;
-    // The widest entry and the most rows: the φ entries' columns are 2(p + 1) w, the Legendre
-    // entries' w; the rows at most max(p + 1, 2 bases).
-    let (n_max, m_max) = if a == Operand::Phi {
-        (slots * w, (2 * conversions.bases).max(p + 1))
-    } else {
-        (w, p + 1)
-    };
-    let column_tiles = n_max.div_ceil(tile);
-    let row_tiles = m_max.div_ceil(tile).max(1);
-    let max_x = device.info().max_cube_count.0.clamp(1, 65_535) as usize;
-    let cubes_x = column_tiles.min(max_x) as u32;
+    debug_assert!(a != b && a != c && b != c, "gemm: an operand repeats");
     let operand = |o: Operand| -> (cubecl::server::Handle, usize) {
         match o {
             Operand::Legendre => conversions.legendre.as_slice().binding(),
@@ -1363,19 +1365,90 @@ fn gemm<T: DeviceFloat>(
             Operand::Z => scratch.z.as_slice().binding(),
         }
     };
-    let ((ah, al), (bh, bl), (ch, cl)) = (operand(a), operand(b), operand(c));
-    let (dh, dl) = conversions.descriptors.as_slice().binding();
-    // SAFETY: every handle is a whole buffer with its element count, and C's buffer is none of
-    // A's or B's (the call sites name three different operands). The descriptors were built at
-    // upload from the conversions' validated layout: entry e < the descriptor count (the range is
-    // one of `legendre_entries` or a residue's φ entries) reads A at a0 + i lda + l with i < m,
-    // l < k within the table (checked at upload: each table's rows times its count lie within
-    // the values), B at (b0 + l ldb) w + j and writes C at (c0 + i ldc) w + j, j < n w, which lie
-    // within X's x_rows(p), Y's (p + 1) 2(p + 1) and Z's 2 bases 2(p + 1) rows of 4 columns ≥ w
-    // values (the descriptors' rows and strides are those of the scratch's layout, and the
-    // scratch holds at least the batch's columns, checked by the callers). Units load only
-    // elements with i < m, l < k and j < n w; every unit of a cube reaches every barrier (the
-    // cube's tile and entry are uniform).
+    gemm_launch::<T>(
+        device,
+        layout,
+        (&conversions.descriptor_words, &conversions.descriptors),
+        entries,
+        [operand(a), operand(b), operand(c)],
+        w,
+    );
+}
+
+/// Panics unless every descriptor entry in `entries` of `words` reads A, B and writes C within
+/// their lengths at width `w` (module documentation, "Layout"; the bounds `gemm_launch`'s
+/// launch relies on); returns the largest m and n of the entries.
+fn check_descriptors(
+    words: &[u32],
+    entries: Range<usize>,
+    [a, b, c]: [usize; 3],
+    w: usize,
+) -> (usize, usize) {
+    let (mut m_max, mut n_max) = (0, 0);
+    for e in entries {
+        let d: [usize; WORDS] = core::array::from_fn(|i| words[e * WORDS + i] as usize);
+        let [m, n_w, k, a0, lda, b0, ldb, c0, ldc] = d;
+        let n = n_w * w;
+        let fits = (m == 0 || k == 0 || a0 + (m - 1) * lda + k <= a)
+            && (k == 0 || n == 0 || (b0 + (k - 1) * ldb) * w + n <= b)
+            && (m == 0 || n == 0 || (c0 + (m - 1) * ldc) * w + n <= c)
+            && (k == 0 || lda >= k);
+        assert!(
+            fits,
+            "gemm: entry {e} {d:?} at width {w} past A, B or C of {a}, {b} and {c} values"
+        );
+        m_max = m_max.max(m);
+        n_max = n_max.max(n);
+    }
+    (m_max, n_max)
+}
+
+/// The GEMM launch over the entries `entries` of the descriptors (their host words and device
+/// buffer) on the operands' whole buffers `[A, B, C]`, at width `w`; C distinct from A and B.
+///
+/// # Panics
+///
+/// If an entry lies past its operands ([`check_descriptors`]), or there are more entries than
+/// the device's cubes along z.
+fn gemm_launch<T: DeviceFloat>(
+    device: &mut Device,
+    layout: DiagonalLayout,
+    (words, descriptors): (&[u32], &IndexBuffer),
+    entries: Range<usize>,
+    [(ah, al), (bh, bl), (ch, cl)]: [(cubecl::server::Handle, usize); 3],
+    w: usize,
+) {
+    if entries.is_empty() {
+        return;
+    }
+    assert!(
+        entries.end * WORDS <= words.len() && words.len() == descriptors.len(),
+        "gemm: entries {entries:?} of {} descriptors",
+        words.len() / WORDS
+    );
+    assert!(
+        entries.len() <= device.info().max_cube_count.2 as usize,
+        "gemm: {} entries, the device's cubes along z take {}",
+        entries.len(),
+        device.info().max_cube_count.2
+    );
+    let (m_max, n_max) = check_descriptors(words, entries.clone(), [al, bl, cl], w);
+    let DiagonalLayout::Cube { side } = layout;
+    let tile = BLOCK * side as usize;
+    let column_tiles = n_max.div_ceil(tile);
+    let row_tiles = m_max.div_ceil(tile).max(1);
+    let max_x = device.info().max_cube_count.0.clamp(1, 65_535) as usize;
+    let cubes_x = column_tiles.clamp(1, max_x) as u32;
+    let (dh, dl) = descriptors.as_slice().binding();
+    // SAFETY: every handle is a whole buffer with its element count (`binding`), and C's buffer
+    // is neither A's nor B's (the callers pass three different operands; the scratch's X, Y and Z
+    // are three allocations of one `DiagonalScratch::new`). Entry e of the range lies within the
+    // descriptors (asserted) and the kernel reads A at a0 + i lda + l (i < m, l < k), B at
+    // (b0 + l ldb) w + j and writes C at (c0 + i ldc) w + j (j < n w), all within the buffers'
+    // lengths (`check_descriptors`, every entry of the range, in every build). Units load and
+    // store only elements with i < m, l < k and j < n w; every unit of a cube reaches every
+    // barrier (the cube's entry, row tile and column tiles are uniform). The cubes along z are
+    // at most the device's (asserted).
     unsafe {
         gemm_kernel::launch_unchecked::<T>(
             device.client(),
@@ -1599,21 +1672,27 @@ fn s2f_gather_kernel<F: Float>(
             let n = word & 0xffff;
             let i = col / vectors as usize;
             let v = col % vectors as usize;
-            let bx = boxes[box_offset as usize + i] as usize - first_box as usize;
+            // A box below first_box addresses no expansion: its column reads zeros.
+            let raw = boxes[box_offset as usize + i] as usize;
+            let read = raw >= first_box as usize;
+            let bx = select(read, raw, first_box as usize) - first_box as usize;
             let base =
                 input_offset as usize + bx * box_len as usize + v * planes as usize * qs as usize;
             let k = (3 * (n % 4)) % 4;
             let centre = n * n + n;
             let zero = F::new(0.0f32);
-            let re = multipoles[base + centre + mu];
+            let mut re = zero;
             let mut im = zero;
-            if planes == 2 {
-                im = multipoles[base + qs as usize + centre + mu];
+            if read {
+                re = multipoles[base + centre + mu];
+                if planes == 2 {
+                    im = multipoles[base + qs as usize + centre + mu];
+                }
             }
             let (pr, pi) = times_i_pow::<F>(re, im, k);
             let mut mr = zero;
             let mut mi = zero;
-            if mu > 0 {
+            if mu > 0 && read {
                 let re = multipoles[base + centre - mu];
                 let mut im = zero;
                 if planes == 2 {
@@ -1914,15 +1993,20 @@ fn f2r_scatter_kernel<F: Float>(
             let n = word & 0xffff;
             let i = col / vectors as usize;
             let v = col % vectors as usize;
-            let bx = boxes[box_offset as usize + i] as usize - first_box as usize;
+            // A box below first_box addresses no local: skipped.
+            let raw = boxes[box_offset as usize + i] as usize;
+            let write = raw >= first_box as usize;
+            let bx = select(write, raw, first_box as usize) - first_box as usize;
             let base = output_offset as usize + bx * box_len as usize + v * 2 * qs;
             let at = row * 4 * columns + col;
             let centre = n * n + n;
             let k = n % 4;
             let (re, im) = times_i_pow::<F>(x[at], x[at + columns], k);
-            locals[base + centre + mu] += re;
-            locals[base + qs + centre + mu] += im;
-            if mu > 0 {
+            if write {
+                locals[base + centre + mu] += re;
+                locals[base + qs + centre + mu] += im;
+            }
+            if mu > 0 && write {
                 let (re, im) = times_i_pow::<F>(x[at + 2 * columns], x[at + 3 * columns], k);
                 locals[base + centre - mu] += re;
                 locals[base + qs + centre - mu] += im;
@@ -2011,5 +2095,106 @@ fn pair_kernel<F: Float>(
             accumulators[at + 1] = g_im;
         }
         start += stride;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Descriptors past their operands are refused before a launch.
+    #[test]
+    fn descriptors_past_their_operands_panic() {
+        let words = [2u32, 1, 3, 0, 3, 0, 1, 0, 1];
+        assert_eq!(
+            check_descriptors(&words, 0..1, [6, 3 * 4, 2 * 4], 4),
+            (2, 4)
+        );
+        for lens in [[5, 12, 8], [6, 11, 8], [6, 12, 7]] {
+            let result = std::panic::catch_unwind(|| check_descriptors(&words, 0..1, lens, 4));
+            assert!(result.is_err(), "{lens:?} passed");
+        }
+    }
+
+    /// The GEMM on the CPU runtime against a host `mul_add` loop with k ascending, bit for bit
+    /// (within 64 u_T of the largest value where the AArch64 CPU runtime splits the fma, CH7.5f),
+    /// at sides 1, 2 and 4 (8 and 16 in the kernel tests on a GPU), over shapes around the tiles' edges, with offsets and leading dimensions larger
+    /// than the shapes, several entries in one launch, and C's other values untouched.
+    #[cfg(feature = "cpu")]
+    #[test]
+    fn the_gemm_is_the_host_loop() {
+        let mut device = Device::open(BackendKind::Cpu).unwrap();
+        let split = cfg!(target_arch = "aarch64");
+        let mut state = 0x9E37_79B9_7F4A_7C15u64;
+        let mut value = || {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            (state >> 11) as f64 / (1u64 << 52) as f64 - 1.0
+        };
+        let sizes = [1usize, 3, 4, 5, 17, 33, 65];
+        let w = 2;
+        let mut checked = 0;
+        for (i, &m) in sizes.iter().enumerate() {
+            let n_w = sizes[(i + 2) % sizes.len()].div_ceil(w);
+            let k = sizes[(i + 4) % sizes.len()];
+            let n = n_w * w;
+            // Two entries: the second at offsets past the first.
+            let (lda, ldb, ldc) = (k + 3, n_w + 1, n_w + 2);
+            let a_len = 2 * m * lda + 7;
+            let b_len = (2 * k * ldb + 1) * w + 5;
+            let c_len = (2 * m * ldc + 2) * w + 3;
+            let entries = [
+                [m, n_w, k, 0, lda, 0, ldb, 0, ldc],
+                [m, n_w, k, m * lda, lda, k * ldb + 1, ldb, m * ldc + 2, ldc],
+            ];
+            let words: Vec<u32> = entries.iter().flatten().map(|&x| x as u32).collect();
+            let a: Vec<f64> = (0..a_len).map(|_| value()).collect();
+            let b: Vec<f64> = (0..b_len).map(|_| value()).collect();
+            let c0: Vec<f64> = (0..c_len).map(|_| value()).collect();
+            let mut want = c0.clone();
+            for d in &entries {
+                let [m, n_w, k, a0, lda, b0, ldb, c0, ldc] = *d;
+                for r in 0..m {
+                    for j in 0..n_w * w {
+                        let mut acc = 0.0f64;
+                        for l in 0..k {
+                            acc = a[a0 + r * lda + l].mul_add(b[(b0 + l * ldb) * w + j], acc);
+                        }
+                        want[(c0 + r * ldc) * w + j] = acc;
+                    }
+                }
+            }
+            let descriptors = device.upload_indices(&words).unwrap();
+            let a_buf = device.upload(&a).unwrap();
+            let b_buf = device.upload(&b).unwrap();
+            for side in [1u32, 2, 4] {
+                let c_buf = device.upload(&c0).unwrap();
+                gemm_launch::<f64>(
+                    &mut device,
+                    DiagonalLayout::Cube { side },
+                    (&words, &descriptors),
+                    0..2,
+                    [
+                        a_buf.as_slice().binding(),
+                        b_buf.as_slice().binding(),
+                        c_buf.as_slice().binding(),
+                    ],
+                    w,
+                );
+                let mut got = vec![0.0; c_len];
+                device.download(c_buf.as_slice(), &mut got).unwrap();
+                let scale = want.iter().fold(0.0f64, |s, x| s.max(x.abs()));
+                for (x, (g, h)) in got.iter().zip(&want).enumerate() {
+                    let same = g.to_bits() == h.to_bits();
+                    assert!(
+                        same || (split && (g - h).abs() <= 64.0 * f64::EPSILON / 2.0 * scale),
+                        "m {m}, n {n}, k {k}, side {side}: value {x} is {g}, the loop's {h}"
+                    );
+                }
+                checked += 1;
+            }
+        }
+        assert_eq!(checked, 3 * sizes.len());
     }
 }
