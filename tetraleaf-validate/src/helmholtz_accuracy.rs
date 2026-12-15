@@ -121,10 +121,10 @@ use tetraleaf_exec::helmholtz::{
     Degrees, DiagonalCosts, DiagonalCounts, DiagonalTimes, DiagonalTolerance, DipolePricing,
     Dipoles, GlobalAssignment, GlobalLocalsReport, HelmholtzDiagonal, HelmholtzFmm,
     HelmholtzFmmBuilder, HelmholtzFmmError, HelmholtzM2l, HelmholtzPhiStep, HelmholtzSources,
-    LevelCosts, LevelMemory, LevelShape, M2lOverride, NodeTables, Output, PlaneWaveCounts,
-    PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit, PlaneWaveTimes, Pruning, RcrSplit, Regime,
-    SourceType, TableStores, TopBytes, TopCap, TransferBuild, VAfterPlan, VCosts, VNear,
-    VRaisedPrice, Wavenumber, WxCosts, WxNear, YukawaVPrice, YukawaWaveChoice,
+    LevelCosts, LevelMemory, LevelShape, M2lOverride, MultipoleBuffers, NodeTables, Output,
+    PlaneWaveCounts, PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit, PlaneWaveTimes, Pruning,
+    RcrSplit, Regime, SourceType, TableStores, TopBytes, TopCap, TransferBuild, VAfterPlan, VCosts,
+    VNear, VRaisedPrice, Wavenumber, WxCosts, WxNear, YukawaVPrice, YukawaWaveChoice,
     diagonal_rule_classes, helmholtz_costs,
 };
 use tetraleaf_exec::operator::{Isa, M2L_BLOCK_TARGETS, MulAdd, P2pChoice};
@@ -339,6 +339,11 @@ pub struct Case {
     /// CH8.2): `None`, the library's (the forwarding tree with its default fan-out), in both
     /// constructors.
     pub routing: Option<MultipoleRouting>,
+    /// Where the multipole exchange keeps its buffers (`HelmholtzFmmBuilder::multipole_buffers`;
+    /// Helmholtz CH8.8): [`MultipoleBuffers::PerLevel`] in [`Case::new`] (every level's, as before
+    /// CH8.8), `None`, the library's ([`MultipoleBuffers::Shared`] since CH8.8), in
+    /// [`Case::defaults`].
+    pub multipole_buffers: Option<MultipoleBuffers>,
     /// Where the shared ancestors' locals are formed (`HelmholtzFmmBuilder::global_assignment`;
     /// Helmholtz CH8.6b): [`GlobalAssignment::Shared`] in [`Case::new`] (the plan before CH8.6),
     /// `None`, the library's ([`GlobalAssignment::Assigned`] since CH8.6b), in [`Case::defaults`].
@@ -452,6 +457,7 @@ impl Case {
             work_cut: false,
             top_bytes: Some(TopBytes::Unbounded),
             routing: None,
+            multipole_buffers: Some(MultipoleBuffers::PerLevel),
             global_assignment: Some(GlobalAssignment::Shared),
             dipole_prices: Some(DipolePricing::Charges),
             diagonal_budget: None,
@@ -480,6 +486,7 @@ impl Case {
             pruning: None,
             node_tables: NodeTables::Auto,
             top_bytes: None,
+            multipole_buffers: None,
             global_assignment: None,
             dipole_prices: None,
             ..Self::new(workload, k, degrees)
@@ -1728,6 +1735,9 @@ pub struct Row {
     /// (`HelmholtzFmm::global_locals`) summed over the ranks: the boxes assigned, those left to
     /// another rank, the locals sent and received per evaluation.
     pub global: (GlobalAssignment, GlobalLocalsReport),
+    /// Where the multipole exchange kept its buffers as built (`HelmholtzFmm::multipole_buffers`;
+    /// Helmholtz CH8.8, [`Case::multipole_buffers`]), the same on every rank.
+    pub multipole_buffers: MultipoleBuffers,
 }
 
 /// One rank's holdings per level of a [`Row`] (Helmholtz CH8.1a): `HelmholtzFmm::level_memory`
@@ -1748,6 +1758,11 @@ pub struct RankMemory {
     /// Per level, the values the multipole exchange sends per evaluation, a chunk sent to two
     /// ranks counted twice (`HelmholtzFmm::exchange_traffic`; Helmholtz CH8.2).
     pub sent: Vec<usize>,
+    /// The values the multipole exchange's buffers hold, measured from the buffers
+    /// (`HelmholtzFmm::exchange_held`; Helmholtz CH8.8): under the forwarding tree and
+    /// [`MultipoleBuffers::PerLevel`] [`exchange_buffers`](Self::exchange_buffers), under
+    /// [`MultipoleBuffers::Shared`] the largest level's scratch and receive buffer.
+    pub held: usize,
 }
 
 impl RankMemory {
@@ -2401,6 +2416,9 @@ pub fn run_output<C: CommunicatorCollectives>(
     if let Some(routing) = case.routing {
         builder = builder.multipole_routing(routing);
     }
+    if let Some(buffers) = case.multipole_buffers {
+        builder = builder.multipole_buffers(buffers);
+    }
     if let Some(assignment) = case.global_assignment {
         builder = builder.global_assignment(assignment);
     }
@@ -2946,6 +2964,7 @@ pub fn run_output<C: CommunicatorCollectives>(
         top: (fmm.top_cap(), fmm.top_threshold()),
         sources: case.sources,
         routing: fmm.multipole_routing(),
+        multipole_buffers: fmm.multipole_buffers(),
         global: {
             let report = fmm.global_locals();
             let local =
@@ -3054,7 +3073,8 @@ fn rank_work<C: CommunicatorCollectives>(
 }
 
 /// [`Row::rank_memory`] (Helmholtz CH8.1a): every rank's node, `level_memory` and exchanges'
-/// values received per level, all-gathered in rank order.
+/// values received per level, and the values the multipole exchange's buffers hold (Helmholtz
+/// CH8.8), all-gathered in rank order.
 fn rank_memory<C: CommunicatorCollectives>(
     comm: &C,
     fmm: &HelmholtzFmm<'_, f64, C>,
@@ -3088,12 +3108,13 @@ fn rank_memory<C: CommunicatorCollectives>(
             traffic.multipoles.get(l).map_or(0, |t| t.values_sent) as u64,
         ]);
     }
+    local.push(fmm.exchange_held() as u64);
     let size = comm.size() as usize;
     let mut all = vec![0u64; size * local.len()];
     comm.all_gather_into(&local[..], &mut all[..]);
     all.chunks(local.len())
         .map(|rank| {
-            let fields = rank[1..].as_chunks::<FIELDS>().0;
+            let fields = rank[1..rank.len() - 1].as_chunks::<FIELDS>().0;
             RankMemory {
                 node: rank[0] as usize,
                 levels: fields
@@ -3123,6 +3144,7 @@ fn rank_memory<C: CommunicatorCollectives>(
                     .map(|f| [f[13] as usize, f[14] as usize])
                     .collect(),
                 sent: fields.iter().map(|f| f[17] as usize).collect(),
+                held: rank[rank.len() - 1] as usize,
             }
         })
         .collect()

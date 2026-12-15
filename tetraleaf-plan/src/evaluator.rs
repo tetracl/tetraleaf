@@ -187,8 +187,8 @@ use mpi::{collective::SystemOperation, traits::CommunicatorCollectives};
 use tetraleaf_octree::constants::DEEPEST_LEVEL;
 
 use super::exchange::{
-    ExchangeError, ExchangeTimes, LocalExchange, MultipoleExchange, MultipoleRouting,
-    ReductionExchange, SourceExchange, TopCap, TopExchange,
+    ExchangeError, ExchangeTimes, LocalExchange, MultipoleBuffers, MultipoleExchange,
+    MultipoleRouting, ReductionExchange, SourceExchange, TopCap, TopExchange,
 };
 use super::operator::{FmmOperator, HostData, L2l, L2p, M2l, M2m, M2p, P2l, P2m, P2p, UpwardPass};
 use super::plan::Plan;
@@ -607,8 +607,9 @@ pub(crate) fn validate<Op: FmmOperator>(
 }
 
 /// How [`Evaluator::with_options`] builds the exchanges: the multipole exchange's routing
-/// and this rank's node (as [`Evaluator::with_routing`]), and the replicated top's cap
-/// (Helmholtz CH8.1b).
+/// and this rank's node (as [`Evaluator::with_routing`]), the replicated top's cap
+/// (Helmholtz CH8.1b), and where the multipole exchange keeps its buffers (Helmholtz
+/// CH8.8).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ExchangeOptions {
     /// How the multipole exchange moves each multipole to its readers.
@@ -617,16 +618,20 @@ pub struct ExchangeOptions {
     pub node: usize,
     /// The replicated top's cap.
     pub top_cap: TopCap,
+    /// Where the multipole exchange keeps its buffers; under
+    /// [`MultipoleBuffers::Shared`] the overlapped stages panic.
+    pub multipole_buffers: MultipoleBuffers,
 }
 
 impl ExchangeOptions {
     /// The options of [`Evaluator::new`] for the rank `rank`: the default routing, the rank
-    /// a node of its own, and the default cap.
+    /// a node of its own, the default cap, and every level's buffers held.
     pub fn default_for(rank: usize) -> Self {
         Self {
             routing: MultipoleRouting::default(),
             node: rank,
             top_cap: TopCap::default(),
+            multipole_buffers: MultipoleBuffers::PerLevel,
         }
     }
 }
@@ -724,6 +729,7 @@ impl<'p, C: CommunicatorCollectives, Op: FmmOperator, P: Borrow<Plan>> Evaluator
             routing,
             node,
             top_cap: TopCap::default(),
+            multipole_buffers: MultipoleBuffers::PerLevel,
         };
         Self::with_options(plan, comm, operator, source_counts, target_counts, options)
     }
@@ -751,6 +757,7 @@ impl<'p, C: CommunicatorCollectives, Op: FmmOperator, P: Borrow<Plan>> Evaluator
             routing,
             node,
             top_cap,
+            multipole_buffers,
         } = options;
         let planned: &Plan = plan.borrow();
         let local = validate(planned, &operator, source_counts, target_counts);
@@ -783,6 +790,7 @@ impl<'p, C: CommunicatorCollectives, Op: FmmOperator, P: Borrow<Plan>> Evaluator
             &top_exchange,
             routing,
             node,
+            multipole_buffers,
         )
         .map_err(EvaluatorError::Exchange)?;
         let (_, local_sizes) = level_sizes(&operator, planned.nlevels());
@@ -981,7 +989,9 @@ impl<'p, C: CommunicatorCollectives, Op: FmmOperator, P: Borrow<Plan>> Evaluator
     /// # Panics
     /// On every rank, before any communication, if the plan assigns the `Global` locals
     /// ([`Plan::assigns_global_locals`]; Helmholtz CH8.6a): the overlapped stages do not
-    /// copy them. So do [`exchange_sources_and_upward_local`](Self::exchange_sources_and_upward_local)
+    /// copy them; and if the multipole exchange shares its buffers between the levels
+    /// ([`MultipoleBuffers::Shared`]; Helmholtz CH8.8): every level in flight at once needs
+    /// its own. So do [`exchange_sources_and_upward_local`](Self::exchange_sources_and_upward_local)
     /// and [`far_field`](Self::far_field).
     pub fn evaluate_overlapped(&mut self) {
         self.reset();
@@ -1154,7 +1164,7 @@ impl<'p, C: CommunicatorCollectives, Op: FmmOperator, P: Borrow<Plan>> Evaluator
     /// call it, in place of [`exchange_sources`](Self::exchange_sources) and
     /// [`upward_local`](Self::upward_local).
     pub fn exchange_sources_and_upward_local(&mut self) {
-        self.refuse_assigned_locals();
+        self.refuse_overlap();
         self.enter(Stage::SourcesAndUpward);
         let Self {
             plan,
@@ -1206,7 +1216,7 @@ impl<'p, C: CommunicatorCollectives, Op: FmmOperator, P: Borrow<Plan>> Evaluator
     /// [`exchange_multipoles`](Self::exchange_multipoles) and
     /// [`downward`](Self::downward).
     pub fn far_field(&mut self) {
-        self.refuse_assigned_locals();
+        self.refuse_overlap();
         self.enter(Stage::FarField);
         let Self {
             plan,
@@ -1309,13 +1319,18 @@ impl<'p, C: CommunicatorCollectives, Op: FmmOperator, P: Borrow<Plan>> Evaluator
     }
 
     /// Panic, before any communication, if the plan assigns the `Global` locals: the
-    /// overlapped stages do not copy them (Helmholtz CH8.6a; CH8.6c would). The rule is the
-    /// same on every rank, so every rank panics.
-    fn refuse_assigned_locals(&self) {
+    /// overlapped stages do not copy them (Helmholtz CH8.6a; CH8.6c would); or if the
+    /// multipole exchange shares its buffers between the levels (Helmholtz CH8.8). The rule
+    /// and the buffers are the same on every rank, so every rank panics.
+    fn refuse_overlap(&self) {
         assert!(
             !self.plan().assigns_global_locals(),
             "the overlapped evaluation does not take a plan with the assigned `Global` locals \
              (`PlanRules::global_locals`); use `evaluate`"
+        );
+        assert!(
+            self.multipole_exchange.buffers() == MultipoleBuffers::PerLevel,
+            "the overlapped evaluation needs `MultipoleBuffers::PerLevel`; use `evaluate`"
         );
     }
 

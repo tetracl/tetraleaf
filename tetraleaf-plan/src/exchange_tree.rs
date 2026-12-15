@@ -49,7 +49,7 @@ use mpi::{
 use rlst::distributed_tools::{GhostCommunicator, sparse_all_to_allv};
 use tetraleaf_octree::MortonKey;
 
-use super::{ExchangeError, ExchangeTimes, InFlight, Pending, Traffic};
+use super::{ExchangeError, ExchangeTimes, InFlight, Pending, SharedBuffers, Traffic};
 use crate::plan::Plan;
 use crate::store::LevelBuffers;
 
@@ -308,26 +308,84 @@ impl<T: Equivalence + Copy + Default> TreeLevel<T> {
     }
 
     fn pack(&mut self, multipoles: &LevelBuffers<T>) {
-        let size = self.size;
+        let mut send = std::mem::take(&mut self.send_buffer);
+        self.pack_into(multipoles, &mut send);
+        self.send_buffer = send;
+    }
+
+    /// Gather the stage-0 chunks from `multipoles` into `send`, laid out as the send
+    /// buffer.
+    fn pack_into(&self, multipoles: &LevelBuffers<T>, send: &mut [T]) {
         let source = multipoles.level(self.level);
-        for (chunk, &i) in self
-            .send_buffer
-            .chunks_exact_mut(size)
-            .zip(&self.send_boxes)
-        {
+        for (chunk, &i) in send.chunks_exact_mut(self.size).zip(&self.send_boxes) {
             chunk.copy_from_slice(source.chunk(i as usize));
         }
     }
 
     pub(super) fn scatter(&self, multipoles: &mut LevelBuffers<T>) {
+        self.scatter_from(&self.receive_buffer, multipoles);
+    }
+
+    /// Write `received`, laid out as the receive buffer, into the slots of the received
+    /// boxes.
+    fn scatter_from(&self, received: &[T], multipoles: &mut LevelBuffers<T>) {
         let mut target = multipoles.level_mut(self.level);
-        for (chunk, &i) in self
-            .receive_buffer
-            .chunks_exact(self.size)
-            .zip(&self.receive_boxes)
-        {
+        for (chunk, &i) in received.chunks_exact(self.size).zip(&self.receive_boxes) {
             target.chunk_mut(i as usize).copy_from_slice(chunk);
         }
+    }
+
+    /// The values of the level's send, forward and receive buffers.
+    fn lengths(&self) -> [usize; 3] {
+        [
+            self.send_boxes.len() * self.size,
+            self.forwarded * self.size,
+            self.receive_boxes.len() * self.size,
+        ]
+    }
+
+    /// Give up the level's buffers for [`MultipoleBuffers::Shared`](super::MultipoleBuffers::Shared):
+    /// returns the values of its scratch (send, forward and staging, end to end) and of its
+    /// receive buffer.
+    pub(super) fn release(&mut self) -> (usize, usize) {
+        self.send_buffer = Vec::new();
+        self.forward_buffer = Vec::new();
+        self.staging = Vec::new();
+        self.receive_buffer = Vec::new();
+        let [send, forward, receive] = self.lengths();
+        (send + forward + receive, receive)
+    }
+
+    /// The values the level's own buffers hold.
+    pub(super) fn held_values(&self) -> usize {
+        self.send_buffer.len()
+            + self.forward_buffer.len()
+            + self.staging.len()
+            + self.receive_buffer.len()
+    }
+
+    /// Pack the stage-0 chunks into `send` (if `multipoles` has the layout), post every
+    /// message of the level, wait for the receives, forwarding as the copies arrive, and
+    /// copy them into `receive` in box order. The buffers are `[send, forward, staging,
+    /// receive]`, of the level's lengths.
+    fn exchange(
+        &mut self,
+        comm: &SimpleCommunicator,
+        multipoles: &LevelBuffers<T>,
+        layout: bool,
+        [send, forward, staging, receive]: [&mut [T]; 4],
+    ) {
+        if layout {
+            self.pack_into(multipoles, send);
+        }
+        let routes = std::mem::take(&mut self.routes);
+        mpi::request::scope(|scope| {
+            let mut flight = LevelFlight::post(scope, comm, &routes, send, staging, forward);
+            flight.wait_receives(scope, comm);
+            flight.copy_into(receive);
+            flight.wait_sends();
+        });
+        self.routes = routes;
     }
 
     pub(super) fn traffic(&self) -> Traffic {
@@ -675,40 +733,59 @@ impl<T: Equivalence + Copy + Default> TreeExchange<T> {
 
     /// The blocking exchange of `level`: pack, post every message of the level, wait for
     /// the receives, forwarding as the copies arrive, then write the receive buffer and
-    /// the slots. Panics, after taking part, if `multipoles` does not have the layout.
-    pub(super) fn forward(&mut self, level: usize, multipoles: &mut LevelBuffers<T>) {
+    /// the slots; in the level's own buffers, or in `shared`'s (Helmholtz CH8.8). Panics,
+    /// after taking part, if `multipoles` does not have the layout.
+    pub(super) fn forward(
+        &mut self,
+        level: usize,
+        multipoles: &mut LevelBuffers<T>,
+        shared: Option<&mut SharedBuffers<T>>,
+    ) {
+        let comm = self.comm.as_ref().expect("no exchange in flight");
         let exchange = &mut self.levels[level];
         let layout = exchange.has_layout(multipoles);
-        if layout {
-            exchange.pack(multipoles);
-        }
-        let routes = std::mem::take(&mut exchange.routes);
-        let mut staging = std::mem::take(&mut exchange.staging);
-        let mut forward = std::mem::take(&mut exchange.forward_buffer);
-        let receive_buffer = &mut exchange.receive_buffer;
-        let send_buffer = &exchange.send_buffer;
-        let comm = self.comm.as_ref().expect("no exchange in flight");
-        mpi::request::scope(|scope| {
-            let mut flight = LevelFlight::post(
-                scope,
+        let Some(shared) = shared else {
+            let mut send = std::mem::take(&mut exchange.send_buffer);
+            let mut forward = std::mem::take(&mut exchange.forward_buffer);
+            let mut staging = std::mem::take(&mut exchange.staging);
+            let mut receive = std::mem::take(&mut exchange.receive_buffer);
+            exchange.exchange(
                 comm,
-                &routes,
-                send_buffer,
-                &mut staging,
-                &mut forward,
+                multipoles,
+                layout,
+                [
+                    &mut send[..],
+                    &mut forward[..],
+                    &mut staging[..],
+                    &mut receive[..],
+                ],
             );
-            flight.wait_receives(scope, comm);
-            flight.copy_into(receive_buffer);
-            flight.wait_sends();
-        });
-        exchange.routes = routes;
-        exchange.staging = staging;
-        exchange.forward_buffer = forward;
+            exchange.send_buffer = send;
+            exchange.forward_buffer = forward;
+            exchange.staging = staging;
+            exchange.receive_buffer = receive;
+            assert!(
+                layout,
+                "the multipole buffers do not have the exchange layout"
+            );
+            exchange.scatter(multipoles);
+            return;
+        };
+        let [sent, forwarded, received] = exchange.lengths();
+        let (scratch, receive) = shared.level(level, sent + forwarded + received, received);
+        let (send, rest) = scratch.split_at_mut(sent);
+        let (forward, staging) = rest.split_at_mut(forwarded);
+        exchange.exchange(
+            comm,
+            multipoles,
+            layout,
+            [send, forward, staging, &mut *receive],
+        );
         assert!(
             layout,
             "the multipole buffers do not have the exchange layout"
         );
-        exchange.scatter(multipoles);
+        exchange.scatter_from(receive, multipoles);
     }
 
     /// Pack every level's stage-0 sends from `multipoles` (if it has the layout) and move
