@@ -808,12 +808,17 @@ impl HelmholtzFmmBuilder {
         // level: named, or the cost model's at the level's degree; agreed over the ranks.
         // The near rules' cost model: named, or the machine class's for k's kind.
         // Yukawa's own since Helmholtz CH2.1d3c1.
-        let v_cost_model = self
+        let mut v_cost_model = self
             .v_costs
             .unwrap_or_else(|| v_costs_for(self.k.kind(), isa));
-        let wx_cost_model = self
+        let mut wx_cost_model = self
             .wx_costs
             .unwrap_or_else(|| wx_costs_for(self.k.kind(), isa));
+        // Dipole sources scale the P2P and the P2L (Helmholtz CH9.0c2b).
+        if let Some(prices) = self.resolved_dipole_prices(isa) {
+            v_cost_model = prices.v_costs(v_cost_model, self.sources);
+            wx_cost_model = prices.wx_costs(wx_cost_model, self.sources);
+        }
         // The degrees are those given, before the exponential M2L's raise: where a raised
         // level runs M2P and P2L at p_w (`PlaneWaveRaise::Level`, `Leaves`), the crossovers
         // are low, which converts fewer pairs, never a wrong one.
@@ -954,10 +959,13 @@ impl HelmholtzFmmBuilder {
         C: CommunicatorCollectives,
     {
         let work = operator.planned_level_work(self.pair_calls);
-        let local = self
-            .cost_model
-            .unwrap_or_else(|| helmholtz_costs(isa))
-            .level_costs(&work, self.gradients);
+        let costs = self.cost_model.unwrap_or_else(|| helmholtz_costs(isa));
+        // Dipole sources scale P2P, P2M and P2L (Helmholtz CH9.0c2b).
+        let costs = match self.resolved_dipole_prices(isa) {
+            Some(prices) => prices.helmholtz_costs(costs, self.sources, self.gradients),
+            None => costs,
+        };
+        let local = costs.level_costs(&work, self.gradients);
         let flat: Vec<f64> = local
             .iter()
             .flat_map(|c| c.alpha.into_iter().chain([c.m2l_box, c.m2l_call]))

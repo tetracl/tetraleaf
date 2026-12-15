@@ -28,8 +28,9 @@ use mpi::topology::SimpleCommunicator;
 use mpi::traits::{Communicator, CommunicatorCollectives};
 use tetraleaf_exec::fmm::OperatorKind;
 use tetraleaf_exec::helmholtz::{
-    DIAGONAL_COSTS_NEON, Degrees, DiagonalCosts, HelmholtzDiagonal, HelmholtzFmm, HelmholtzM2l,
-    LeafVShape, V_COSTS_NEON, VAfterPlan, VNear, VRaisedPrice, WxNear, raised_crossover,
+    DIAGONAL_COSTS_NEON, Degrees, DiagonalCosts, DipolePrices, DipolePricing, HelmholtzDiagonal,
+    HelmholtzFmm, HelmholtzM2l, LeafVShape, SourceType, V_COSTS_NEON, VAfterPlan, VNear,
+    VRaisedPrice, WxNear, raised_crossover,
 };
 use tetraleaf_octree::octree::KeyType;
 
@@ -797,6 +798,114 @@ fn check_near_wx(scenario: &Scenario, crossover: f64, comm: &SimpleCommunicator)
     totals
 }
 
+/// The dipoles' prices (Helmholtz CH9.0c2b; `HelmholtzFmmBuilder::dipole_prices`): with charges alone
+/// the default's crossovers are `DipolePricing::Charges`' bit for bit and no prices apply; for each
+/// source type with dipoles, named ratios against `Charges`: the V crossovers divided by the P2P's
+/// factor (the potential's without gradients), W's by it, X's times the P2L's factor over it, to
+/// rounding; the outputs of both within [`NEAR_ERROR_BOUND`] of the rules off against the direct
+/// sum; on P ranks the one-rank FMM bit for bit; the converted pairs printed.
+fn check_dipole_prices(scenario: &Scenario, comm: &SimpleCommunicator) {
+    use helmholtz_common::dipoles::{
+        DIPOLE_TYPES, DipoleInputs, check_one_rank_sources, dipole_errors, run_sources,
+    };
+    let inputs = DipoleInputs::new(scenario, comm);
+    let kind = scenario.charges;
+    let base = builder(scenario)
+        .near_v(VNear::CostModel)
+        .near_wx(WxNear::CostModel);
+    let charges_priced = base.clone().dipole_prices(DipolePricing::Charges);
+    let prices = DipolePrices {
+        p2p: 1.5,
+        p2p_potential: 1.25,
+        p2m: 4.0,
+        p2l: 2.0,
+    };
+    let named = base.clone().dipole_prices(DipolePricing::Named(prices));
+    let crossovers =
+        |fmm: &HelmholtzFmm<'_, f64>| (fmm.v_crossovers().to_vec(), fmm.wx_crossovers().to_vec());
+    // Charges alone: nothing applies.
+    let (fmm, _) = run_sources(&base, &inputs, (kind, SourceType::Charges), comm);
+    assert_eq!(
+        fmm.dipole_prices(),
+        None,
+        "{}: charges alone",
+        scenario.name
+    );
+    let default = crossovers(&fmm);
+    drop(fmm);
+    let (fmm, _) = run_sources(&charges_priced, &inputs, (kind, SourceType::Charges), comm);
+    assert_eq!(
+        crossovers(&fmm),
+        default,
+        "{}: charges alone",
+        scenario.name
+    );
+    drop(fmm);
+    let close = |got: f64, want: f64| (got - want).abs() <= 1e-12 * want.abs();
+    for sources in DIPOLE_TYPES {
+        let what = format!("{}, {sources}", scenario.name);
+        let off = base.clone().near_v(VNear::Off).near_wx(WxNear::Off);
+        let (_, output_off) = run_sources(&off, &inputs, (kind, sources), comm);
+        let (phi_off, grad_off) = dipole_errors(scenario, &inputs, sources, &output_off, comm);
+        let (fmm, output_charges) = run_sources(&charges_priced, &inputs, (kind, sources), comm);
+        assert_eq!(fmm.dipole_prices(), None, "{what}: Charges");
+        let (v_charges, wx_charges) = crossovers(&fmm);
+        let pairs_charges = fmm.plan().near_pairs();
+        drop(fmm);
+        let (fmm, output) = run_sources(&named, &inputs, (kind, sources), comm);
+        assert_eq!(fmm.dipole_prices(), Some(prices), "{what}: named");
+        let (v, wx) = crossovers(&fmm);
+        let pairs = fmm.plan().near_pairs();
+        drop(fmm);
+        let p2p = if scenario.gradients {
+            prices.p2p
+        } else {
+            prices.p2p_potential
+        };
+        let f_p2p = DipolePrices::factor(p2p, sources);
+        let f_wx = DipolePrices::factor(prices.p2p, sources);
+        let f_p2l = DipolePrices::factor(prices.p2l, sources);
+        for (l, (&got, &want)) in v.iter().zip(&v_charges).enumerate() {
+            assert!(
+                close(got, want / f_p2p),
+                "{what}: level {l}'s V crossover {got} against {want} / {f_p2p}"
+            );
+        }
+        for (l, (&[w, x], &[w0, x0])) in wx.iter().zip(&wx_charges).enumerate() {
+            assert!(
+                close(w, w0 / f_wx) && close(x, x0 * f_p2l / f_wx),
+                "{what}: level {l}'s W and X crossovers {w}, {x} against {w0}, {x0}"
+            );
+        }
+        for (label, out) in [("Charges", &output_charges), ("named", &output)] {
+            let (phi, grad) = dipole_errors(scenario, &inputs, sources, out, comm);
+            if comm.rank() == 0 {
+                println!(
+                    "{what}, {label}: relative L2 φ {phi:.3e} (rules off {phi_off:.3e}), ∇φ \
+                     {grad:.3e} (off {grad_off:.3e})"
+                );
+            }
+            assert!(
+                phi <= NEAR_ERROR_BOUND * phi_off && grad <= NEAR_ERROR_BOUND * grad_off,
+                "{what}, {label}: φ {phi:.3e}, ∇φ {grad:.3e} against the rules off's"
+            );
+        }
+        let count = |p: &tetraleaf_plan::near::NearPairs| {
+            let local = [p.v_converted, p.w_converted, p.x_converted];
+            let mut summed = [0usize; 3];
+            comm.all_reduce_into(&local[..], &mut summed[..], SystemOperation::sum());
+            summed
+        };
+        let (c, n) = (count(&pairs_charges), count(&pairs));
+        if comm.rank() == 0 {
+            println!(
+                "{what}: converted V, W, X pairs: Charges {c:?}, named {n:?} (P2P × {f_p2p}, P2L × {f_p2l})"
+            );
+        }
+        check_one_rank_sources(&what, &named, &inputs, (kind, sources), &output, comm);
+    }
+}
+
 #[test]
 fn helmholtz_near() {
     let (universe, provided) = mpi::initialize_with_threading(Threading::Funneled)
@@ -848,6 +957,10 @@ fn helmholtz_near() {
         wx[3],
         wx[2]
     );
+    // The dipoles' prices (CH9.0c2b): the clusters with separate targets (W and X lists, the
+    // potential alone) and the sphere under the leaf rule.
+    check_dipole_prices(&scenarios()[2], &comm);
+    check_dipole_prices(&sphere_scenario(), &comm);
     // The V rule after the plan (CH4.3b2b): the sphere under the leaf rule.
     check_v_after_plan(&sphere_scenario(), &comm);
     // The V rule's price per box on raised levels (CH4.3b2d): the sphere at 10⁻⁷.

@@ -249,10 +249,12 @@ use crate::pipeline::{
 use crate::threading::REQUIRED_MPI_THREADING;
 
 pub use crate::cost::helmholtz::{
+    DIPOLE_PRICES_AVX2, DIPOLE_PRICES_NEON, DIPOLE_PRICES_X86, DipolePrices,
     HELMHOLTZ_COST_CONSTANTS, HELMHOLTZ_COSTS_AVX2, HELMHOLTZ_COSTS_NEON, HELMHOLTZ_COSTS_X86,
     HelmholtzCosts, LevelCosts, LevelM2l, LevelWork, V_COSTS_NEON, V_COSTS_X86,
-    V_P2P_POTENTIAL_SHARE, VCosts, WX_COSTS_NEON, WX_COSTS_X86, WxCosts, YUKAWA_V_COSTS_NEON,
-    YUKAWA_V_COSTS_X86, YUKAWA_WX_COSTS_NEON, YUKAWA_WX_COSTS_X86, helmholtz_costs,
+    V_P2P_POTENTIAL_SHARE, VCosts, WX_COSTS_NEON, WX_COSTS_X86, WxCosts, YUKAWA_DIPOLE_PRICES_AVX2,
+    YUKAWA_DIPOLE_PRICES_NEON, YUKAWA_DIPOLE_PRICES_X86, YUKAWA_V_COSTS_NEON, YUKAWA_V_COSTS_X86,
+    YUKAWA_WX_COSTS_NEON, YUKAWA_WX_COSTS_X86, dipole_prices_for, helmholtz_costs,
     raised_crossover, v_after_plan_crossover, v_costs, v_costs_for, v_crossover, wx_costs,
     wx_costs_for, wx_crossovers, yukawa_raised_crossover,
 };
@@ -492,6 +494,36 @@ pub enum VRaisedPrice {
     PerBox,
 }
 
+/// How the near rules and the cost model price dipole sources (Helmholtz CH9.0c2b;
+/// [`HelmholtzFmmBuilder::dipole_prices`]): every price of [`VCosts`], [`WxCosts`] and
+/// [`HelmholtzCosts`] was measured with charges.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum DipolePricing {
+    /// The machine class's measured [`DipolePrices`] for k's kind ([`dipole_prices_for`]): the
+    /// default since Helmholtz CH9.0c2b.
+    #[default]
+    Measured,
+    /// Every source point priced as one charge, whatever the source type: the prices before
+    /// Helmholtz CH9.0c2b.
+    Charges,
+    /// These ratios.
+    Named(DipolePrices),
+}
+
+impl std::fmt::Display for DipolePricing {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Measured => write!(f, "measured"),
+            Self::Charges => write!(f, "charges"),
+            Self::Named(p) => write!(
+                f,
+                "named ({}, {}, {}, {})",
+                p.p2p, p.p2p_potential, p.p2m, p.p2l
+            ),
+        }
+    }
+}
+
 impl std::fmt::Display for VRaisedPrice {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
@@ -717,6 +749,7 @@ pub struct HelmholtzFmmBuilder {
     v_after_plan: VAfterPlan,
     v_raised_price: VRaisedPrice,
     yukawa_v_price: YukawaVPrice,
+    dipole_pricing: DipolePricing,
     m2l_overrides: Vec<M2lOverride>,
     pruning: Pruning,
     pair_calls: bool,
@@ -810,6 +843,7 @@ impl HelmholtzFmmBuilder {
             v_after_plan: VAfterPlan::Off,
             v_raised_price: VRaisedPrice::PerBox,
             yukawa_v_price: YukawaVPrice::Before,
+            dipole_pricing: DipolePricing::Measured,
             m2l_overrides: Vec::new(),
             pruning: Pruning::default(),
             pair_calls: false,
@@ -1106,6 +1140,32 @@ impl HelmholtzFmmBuilder {
     pub fn v_raised_price(mut self, price: VRaisedPrice) -> Self {
         self.v_raised_price = price;
         self
+    }
+
+    /// How the near rules ([`VNear::CostModel`], [`WxNear::CostModel`]) and the cost model
+    /// ([`cost_model`](Self::cost_model)'s constants, the work-weighted cut's and the assigned
+    /// locals' weights) price dipole sources (Helmholtz CH9.0c2b, [`DipolePricing`]; default
+    /// [`DipolePricing::Measured`]): the P2P per interaction, the P2M and the P2L per source point
+    /// scaled by [`DipolePrices::factor`] of [`sources`](Self::sources), named constants
+    /// ([`v_costs`](Self::v_costs), [`wx_costs`](Self::wx_costs), `cost_model`) as the class's.
+    /// With [`SourceType::Charges`] nothing changes. Only choices move (converted pairs, the cut),
+    /// never a converted pair's exactness.
+    pub fn dipole_prices(mut self, pricing: DipolePricing) -> Self {
+        self.dipole_pricing = pricing;
+        self
+    }
+
+    /// The [`DipolePrices`] this builder applies on `isa`'s class, `None` where it prices every
+    /// source point as a charge (charges alone, or [`DipolePricing::Charges`]).
+    pub(super) fn resolved_dipole_prices(&self, isa: Isa) -> Option<DipolePrices> {
+        if self.sources == SourceType::Charges {
+            return None;
+        }
+        match self.dipole_pricing {
+            DipolePricing::Charges => None,
+            DipolePricing::Measured => Some(dipole_prices_for(self.k.kind(), isa)),
+            DipolePricing::Named(prices) => Some(prices),
+        }
     }
 
     /// How [`VNear::CostModel`] prices the V pairs on Yukawa under [`HelmholtzM2l::Auto`]
@@ -1846,6 +1906,7 @@ impl HelmholtzFmmBuilder {
             near_wx: self.near_wx,
             v_after_plan: self.v_after_plan,
             v_raised_price: self.v_raised_price,
+            dipole_prices: self.resolved_dipole_prices(agreed.isa),
             raised_v_shapes: chosen.v_shapes.or(near.raised_v_shapes),
             v_crossovers: chosen.crossovers,
             wx_crossovers: near.wx.as_chunks::<2>().0.to_vec(),
@@ -2241,6 +2302,8 @@ where
     v_after_plan: VAfterPlan,
     /// The V rule's price on raised levels as built (Helmholtz CH4.3b2d).
     v_raised_price: VRaisedPrice,
+    /// The dipoles' prices as applied (Helmholtz CH9.0c2b), `None` for charge prices.
+    dipole_prices: Option<DipolePrices>,
     /// The raised levels' leaves and V entries counted before the plan, summed over the
     /// ranks, under [`VRaisedPrice::PerBox`] where a level is raised.
     raised_v_shapes: Option<Vec<LeafVShape>>,
@@ -2977,6 +3040,13 @@ where
     /// The V rule's price on raised levels as built ([`HelmholtzFmmBuilder::v_raised_price`]).
     pub fn v_raised_price(&self) -> VRaisedPrice {
         self.v_raised_price
+    }
+
+    /// The dipoles' prices the near rules and the cost model applied (Helmholtz CH9.0c2b,
+    /// [`HelmholtzFmmBuilder::dipole_prices`]): `None` where every source point was priced as a
+    /// charge (charges alone, or [`DipolePricing::Charges`]).
+    pub fn dipole_prices(&self) -> Option<DipolePrices> {
+        self.dipole_prices
     }
 
     /// The leaves and V entries of each level as counted before the plan under

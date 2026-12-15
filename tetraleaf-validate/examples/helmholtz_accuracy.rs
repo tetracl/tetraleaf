@@ -351,6 +351,11 @@
 //! summed over the ranks (`Row::global`); "Work model per rank"'s `global modelled s` counts the rows
 //! the rank keeps, so under `assigned` the assigned ones.
 //!
+//! `--dipole-prices measured|charges|default` (Helmholtz CH9.0c2b, `Case::dipole_prices`,
+//! `HelmholtzFmmBuilder::dipole_prices`): how the near rules and the cost model price dipole sources,
+//! `charges` (every source point as one charge, `Case::new`'s) unless named, `measured` the machine
+//! class's ratios, `default` the library's (`measured`). Nothing changes with charges alone.
+//!
 //! `--top` (Helmholtz CH8.1a; `Row::rank_memory`, `HelmholtzFmm::level_memory`; proposal §6.6): a
 //! table "Top and stores per level", a row per run and level, in MiB of f64: a multipole's values,
 //! the most boxes a rank holds, the replicated top's boxes and its all-gather buffer (the same on
@@ -414,10 +419,11 @@ use tetraleaf_exec::cost::M2lUnit;
 use tetraleaf_exec::fmm::{MultipoleRouting, OperatorKind};
 use tetraleaf_exec::helmholtz::{
     ChargeKind, DEFAULT_DENSE_BUDGET, DIAGONAL_AUTO_MIN_KA, DegreeRule, Degrees, DiagonalCosts,
-    GlobalAssignment, HelmholtzDiagonal, HelmholtzM2l, HelmholtzPhiStep, LevelMemory, NodeTables,
-    PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit, Pruning, RUSTFFT_VERSION, RcrSplit,
-    SourceType, TableStores, TopBytes, TransferBuild, VAfterPlan, VNear, VRaisedPrice, Wavenumber,
-    WxNear, YukawaVPrice, rustfft_cpu_features, s7_degree, v_costs, wx_costs,
+    DipolePricing, GlobalAssignment, HelmholtzDiagonal, HelmholtzM2l, HelmholtzPhiStep,
+    LevelMemory, NodeTables, PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit, Pruning,
+    RUSTFFT_VERSION, RcrSplit, SourceType, TableStores, TopBytes, TransferBuild, VAfterPlan, VNear,
+    VRaisedPrice, Wavenumber, WxNear, YukawaVPrice, rustfft_cpu_features, s7_degree, v_costs,
+    wx_costs,
 };
 use tetraleaf_exec::operator::{Isa, MulAdd, P2pChoice};
 use tetraleaf_math::Complex;
@@ -514,6 +520,7 @@ struct Arguments {
     /// `--global-assignment shared|assigned` (Helmholtz CH8.6b): where the shared ancestors'
     /// locals are formed: unnamed, `Case::new`'s `Shared`; `Some(None)` (`default`) the library's.
     global_assignment: Option<Option<GlobalAssignment>>,
+    dipole_prices: Option<Option<DipolePricing>>,
     evaluations: usize,
     /// `--top` (Helmholtz CH8.1a): the tables "Top and stores per level" and "Top and stores per
     /// rank and node".
@@ -631,6 +638,7 @@ fn arguments() -> Arguments {
         top_bytes: Some(TopBytes::Unbounded),
         routing: None,
         global_assignment: None,
+        dipole_prices: None,
         plane_wave_budget: None,
         block_budget: None,
         reaches: vec![None],
@@ -858,6 +866,14 @@ fn arguments() -> Arguments {
                         _ => None,
                     }
                     .map(|assignment| parsed.global_assignment = Some(assignment))
+                    .is_some(),
+                    "--dipole-prices" => match value.as_str() {
+                        "measured" => Some(Some(DipolePricing::Measured)),
+                        "charges" => Some(Some(DipolePricing::Charges)),
+                        "default" => Some(None),
+                        _ => None,
+                    }
+                    .map(|pricing| parsed.dipole_prices = Some(pricing))
                     .is_some(),
                     "--node-tables" => match value.as_str() {
                         "auto" => Some(NodeTables::Auto),
@@ -1658,6 +1674,9 @@ fn main() {
             case.routing = arguments.routing;
             if let Some(assignment) = arguments.global_assignment {
                 case.global_assignment = assignment;
+            }
+            if let Some(pricing) = arguments.dipole_prices {
+                case.dipole_prices = pricing;
             }
             case.diagonal_budget = arguments.diagonal_budget;
             case.signatures_per_rank = arguments.signatures_per_rank;
