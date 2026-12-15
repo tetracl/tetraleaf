@@ -25,7 +25,7 @@ lifted from Phase 5N's 2 nodes. 4-node jobs run in `small` ("Jobs and QoS").
 | `submit.sh` | M3 Max | submits a job script from that copy, waits for it (polling `sacct`), prints its times, wait, state and the output's tail |
 | `jobs/lib.sh` | jobs | shared by the job scripts: `env.sh`, the per-job `TMPDIR` on every node, the batch shell bound to the physical cores, `step` (timed, recorded, carries on), the summary table at exit |
 | `jobs/build.sbatch` | 1 node, `singlenode` | fetch, release build, `cargo test -p tetraleaf-math`, every test executable, the release examples, sizes |
-| `jobs/check.sbatch` | 1 node, `singlenode` | the CPU-side checks of root CLAUDE.md in groups: `root`, `strict`, `simd`, `kernels` |
+| `jobs/check.sbatch` | 1 node, `singlenode` | the CPU-side checks of root CLAUDE.md in groups: `root`, `strict`, `simd`, `kernels`; the test steps of `root` and `strict` in CI's dev profile (opt-level 1) in `target/opt1` |
 | `jobs/mpi.sbatch` | 1 node `singlenode`, 2 nodes `test`, or 4 nodes `small` | `.github/scripts/run-mpi-tests.sh` build (CI's dev profile, opt-level 1), then run at the given rank counts with `mpirun --bind-to core` |
 | `jobs/launcher.sbatch` | 2 nodes, `test` (2 × 40 ranks fixed: a record of decision 4, not run at 4 nodes) | decision 4: `mpirun` against `srun --mpi=pmix` at 2 × 40 ranks, the bindings, the transport between and within nodes |
 | `jobs/scaling.sbatch` | 2 nodes `test`, or 4 nodes `small` | one `scaling` launch, 2 ranks × 20 threads on each node of the job, the N = 10⁶ cube, f64, p = 3, `--reference --errors 8` |
@@ -284,9 +284,21 @@ build the list as CI does, in the dev profile at opt-level 1 with line tables on
 (`CARGO_PROFILE_DEV_OPT_LEVEL`, `CARGO_PROFILE_DEV_DEBUG`; a submission's
 `--export=ALL,…` overrides them): at opt-level 0 three Helmholtz executables exceeded
 900 s (job 690875). They build into `target/opt1` (`CARGO_TARGET_DIR`, in
-`correctness.sbatch` `MPI_TARGET_DIR`), so that an opt-level 0 build in the same tree
-(`check.sbatch`) cannot re-link the examples they launch, and each job writes its own
-list, `target/mpi-executables-<job id>.txt`: two jobs in one tree raced on one file.
+`correctness.sbatch` `MPI_TARGET_DIR`), and each job writes its own list,
+`target/mpi-executables-<job id>.txt`: two jobs in one tree raced on one file.
+
+Since Helmholtz CHA.20 `jobs/check.sbatch` builds its two test steps (`root`'s `cargo
+test`, `strict`'s `cargo test --workspace`) the same way, into the same `target/opt1`
+(`TEST_TARGET_DIR`; the other steps stay in `target/` at the default profile, as in CI): at
+opt-level 0 `root strict` ran out of its four hours inside `cargo test --workspace` (jobs
+690855, 691361, 691567, 692075); at opt-level 1 it passed in 38.5 minutes (job 692652:
+`cargo test` 1,071 s, `cargo test --workspace` 1,079 s). The tests' executables are named
+by hash and never collide, but the workspace's features differ from the MPI jobs'
+per-package builds, so each build re-links the octree examples that the MPI jobs launch
+from `target/opt1/debug/examples` (job 692668 recompiled `mpi`, `rlst` and
+`tetraleaf-octree` after job 692652, 92 s): run `check.sbatch` and an MPI job one after the
+other in a tree, or separate them: `TEST_TARGET_DIR` for `check.sbatch`, `CARGO_TARGET_DIR`
+for `mpi.sbatch`, `MPI_TARGET_DIR` for `correctness.sbatch`.
 
 ## The correctness job
 
@@ -457,7 +469,7 @@ had grown `lquota` to 160.6 GiB; removing these three from every tree (43 direct
 compute node) brought it to 27.0 GiB:
 
 ```sh
-rm -rf /scratch/scratch/ucahtbe/fmm/src/<branch>/target/{debug,tmp,doc}
+rm -rf /scratch/scratch/ucahtbe/fmm/src/<branch>/target/{debug,opt1,tmp,doc}
 ```
 
 ## Checking for writes outside the root
