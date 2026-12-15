@@ -72,7 +72,9 @@ def launch(path):
     worst = common.accuracy_worst(path)
     values["worst"] = worst[0] if worst else None
     values["cut_on"] = values["setting"] in CUT_ON
-    if (values["cut"] == "on") != values["cut_on"]:
+    # The harness prints `on` for the cut on and no block moved, `recut` where it moved blocks.
+    values["recut"] = values["cut"] == "recut"
+    if (values["cut"] in ("on", "recut")) != values["cut_on"]:
         raise SystemExit(f"{path}: the cut {values['cut']!r}, the file name says {values['setting']!r}")
     if values["ranks"] > 1 and values["assignment"] != "assigned":
         raise SystemExit(f"{path}: built {values['assignment']!r}, not the default `assigned`")
@@ -129,10 +131,12 @@ def cut(parts):
         verdict = verdict and ok
         build_off = median(v["build"] for v in runs if not v["cut_on"])
         build_on = median(v["build"] for v in runs if v["cut_on"])
+        moved = sum(1 for v in runs if v["cut_on"] and v.get("recut"))
         rows.append([CASES.get(case, case), nodes, p2p or "–", f"{len(off)}/{len(on)}", f(t_off), f(t_on),
-                     pct(change), pct(margin), "pass" if ok else "fail", condition, f(build_off), f(build_on)])
+                     pct(change), pct(margin), "pass" if ok else "fail", condition, f(build_off), f(build_on),
+                     f"{moved}/{len(on)}"])
     header = ["case", "nodes", "P2P", "launches off/on", "off s", "on s", "change", "margin", "verdict", "condition",
-              "build off s", "build on s"]
+              "build off s", "build on s", "recut"]
     return table(header, rows), verdict
 
 
@@ -197,7 +201,7 @@ def stages(parts):
 def untimed(parts):
     rows = []
     for v in sorted(parts.get("untimed", []), key=lambda v: (v["case"], -v["ranks"])):
-        rows.append([CASES.get(v["case"], v["case"]), v["ranks"], v["nodes"], v["checksum"], f(v["worst"], 3),
+        rows.append([CASES.get(v["case"], v["case"]), v["ranks"], v["nodes"], v["checksum"], "–" if v["worst"] is None else f"{v['worst']:.3g}",
                      f(v["pss"], 2), f(v["top_node"], 0), f(v["buffers_node"], 0), v["left"], v["copied"]])
     return table(["case", "ranks", "nodes", "checksum", "worst error / ε", "Pss peak GB (node)", "top MiB/node",
                   "exchange buffers MiB/node", "boxes left", "locals copied"], rows)
@@ -284,13 +288,17 @@ def main(argv):
     text, verdict = cut(parts)
     print("## 1. The cut\n")
     print(text)
-    print(f"\nmissing launches: {missing_cut(parts.get('cut', []) + parts.get('avx2', [])) or 'none'}")
-    print(f"\nverdict: {'the cut becomes the default' if verdict else 'the cut stays off'}\n")
+    gone = missing_cut(parts.get("cut", []) + parts.get("avx2", []))
+    print(f"\nmissing launches: {gone or 'none'}")
+    outcome = "the cut becomes the default" if verdict else "the cut stays off"
+    print(f"\nverdict: {'no verdict (launches missing)' if gone else outcome}\n")
     text, verdict = cap(parts)
     print("## 2. The cap\n")
     print(text)
-    print(f"\nmissing launches: {missing_cap(parts.get('cap', [])) or 'none'}")
-    print(f"\nverdict: {'4 GiB stays the default' if verdict else '4 GiB slower: the PR asks'}\n")
+    gone = missing_cap(parts.get("cap", []))
+    print(f"\nmissing launches: {gone or 'none'}")
+    outcome = "4 GiB stays the default" if verdict else "4 GiB slower beyond the margin: the PR asks"
+    print(f"\nverdict: {'no verdict (launches missing)' if gone else outcome}\n")
     print("## 3. The split (4 nodes, Assigned)\n")
     print(split(parts))
     print("\n## 4. The evaluation by stage\n")

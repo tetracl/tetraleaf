@@ -74,7 +74,7 @@ for part in "${parts[@]}"; do
             done
             ;;
         avx2)
-            [ "$nodes" = 4 ] || continue
+            [ "$nodes" = 4 ] || [ "${SMOKE:-0}" = 1 ] || continue
             for w in w1k500 w4p; do
                 abbaab avx2 "$cores" avx2off avx2on "$w"
             done
@@ -83,7 +83,7 @@ for part in "${parts[@]}"; do
             abbaab cap "$cores" cap1024 cap4096 w1k1000
             ;;
         split)
-            [ "$nodes" = 4 ] || continue
+            [ "$nodes" = 4 ] || [ "${SMOKE:-0}" = 1 ] || continue
             for w in w1k500 w1k1000 w3k500; do
                 w=$(c "$w")
                 for s in a b b a a b; do
@@ -96,7 +96,7 @@ for part in "${parts[@]}"; do
             done
             ;;
         untimed)
-            [ "$nodes" = 4 ] || continue
+            [ "$nodes" = 4 ] || [ "${SMOKE:-0}" = 1 ] || continue
             for w in e8 cplx; do
                 runs untimed "$cores" 1 "mem-$(c "$w")"
                 runs untimed "$quarter" 1 "mem-$(c "$w")"
