@@ -17,12 +17,13 @@ use tetraleaf_exec::helmholtz::{
     HelmholtzFmmError, HelmholtzM2l, HelmholtzSources, Output, PlaneWaveRaise, SourceType,
     Wavenumber,
 };
+use tetraleaf_exec::operator::{Isa, P2pChoice};
 use tetraleaf_octree::PhysicalBox;
 use tetraleaf_ref::helmholtz::p2p;
 
 use super::{
-    C, Inputs, Scenario, assert_same, bits, builder, difference, everywhere, global_sum, share_of,
-    union, union_points, values,
+    C, Inputs, KERNEL_TOLERANCE, Scenario, assert_same, bits, builder, difference, everywhere,
+    global_sum, share_of, union, union_points, values,
 };
 
 /// The two source types with dipoles.
@@ -341,6 +342,70 @@ pub fn check_dipoles(scenario: &Scenario, bound: f64, comm: &SimpleCommunicator)
         "{}: the sum of the charges' and the dipoles' FMMs differs from both's by {phi:.1e}, {grad:.1e}",
         scenario.name
     );
+}
+
+/// The dipoles' P2P kernels (Helmholtz CH9.0c2a): for each source type with dipoles, every ISA this
+/// machine runs (`P2pChoice::Isa`, the kernels of `tetraleaf-simd`) against `P2pChoice::Reference`
+/// (the reference's dipole P2P) within [`KERNEL_TOLERANCE`] (relative L2 of φ and ∇φ over every
+/// rank's targets) and within `bound` of the direct sum; `Isa::Scalar` with the reference's leaves
+/// equals `Reference` bit for bit (its kernels are the reference's loops), and `Auto` equals
+/// `Isa::detect()`'s bits.
+pub fn check_dipole_kernels(scenario: &Scenario, bound: f64, comm: &SimpleCommunicator) {
+    let inputs = DipoleInputs::new(scenario, comm);
+    let kind = scenario.charges;
+    let rotation = builder(scenario);
+    for sources in DIPOLE_TYPES {
+        let what = format!("{}, {sources}", scenario.name);
+        let reference_builder = rotation.clone().p2p_kernel(P2pChoice::Reference);
+        let (fmm, reference) = run_sources(&reference_builder, &inputs, (kind, sources), comm);
+        assert_eq!(fmm.p2p_kernel(), P2pChoice::Reference);
+        drop(fmm);
+        for isa in Isa::all().filter(|isa| isa.is_available()) {
+            let isa_builder = rotation.clone().p2p_kernel(P2pChoice::Isa(isa));
+            let (fmm, output) = run_sources(&isa_builder, &inputs, (kind, sources), comm);
+            assert_eq!(fmm.p2p_kernel(), P2pChoice::Isa(isa));
+            drop(fmm);
+            let (phi, grad) = difference(&output, &reference, comm);
+            let errors = dipole_errors(scenario, &inputs, sources, &output, comm);
+            if comm.rank() == 0 {
+                println!(
+                    "{what}: {isa} against Reference: relative L2 φ {phi:.2e}, ∇φ {grad:.2e}; \
+                     against the direct sum φ {:.2e}, ∇φ {:.2e}",
+                    errors.0, errors.1
+                );
+            }
+            assert!(
+                phi <= KERNEL_TOLERANCE && grad <= KERNEL_TOLERANCE,
+                "{what}: {isa} against Reference: φ {phi:e}, ∇φ {grad:e}, tolerance {KERNEL_TOLERANCE:e}"
+            );
+            assert_errors(&format!("{what}, {isa}"), errors, bound, comm);
+            if isa == Isa::Scalar {
+                let scalar_builder = isa_builder.clone().reference_leaves(true);
+                let (fmm, scalar) = run_sources(&scalar_builder, &inputs, (kind, sources), comm);
+                assert!(!fmm.operator().leaves_batched());
+                drop(fmm);
+                assert_same(
+                    &format!("{what}: Isa::Scalar with the reference's leaves against Reference"),
+                    &scalar,
+                    &reference,
+                    comm,
+                );
+            }
+            if isa == Isa::detect() {
+                let (fmm, auto) = run_sources(&rotation, &inputs, (kind, sources), comm);
+                assert_eq!(fmm.p2p_kernel(), P2pChoice::Isa(isa));
+                assert_same(
+                    &format!("{what}: Auto against Isa({isa})"),
+                    &auto,
+                    &output,
+                    comm,
+                );
+            }
+        }
+    }
+    if comm.rank() == 0 {
+        println!("{}: dipole P2P kernels passed", scenario.name);
+    }
 }
 
 /// The relative L2 differences of φ and ∇φ of a real-path output `real` (one column per vector on

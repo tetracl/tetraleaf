@@ -108,8 +108,9 @@
 //!   the leaf's units d̂ = d / r_s, one rounding in f64 and one to T, as Laplace's charge load
 //!   (the `densities` module, "Dipoles"); the ghost exchange moves the chunks as they are.
 //! - **Operators.** Only P2M, P2L and P2P change, each adding the dipole terms after the charge
-//!   terms of a source leaf by the reference's dipole operators
-//!   ([`operator`](super::operator#dipoles)); the translations, M2L, M2P, L2P, the plan, the
+//!   terms of a source leaf: P2M and P2L by the reference's dipole operators, P2P by
+//!   `tetraleaf-simd`'s dipole kernels since Helmholtz CH9.0c2a (the reference's under
+//!   `P2pChoice::Reference`; [`operator`](super::operator#dipoles)); the translations, M2L, M2P, L2P, the plan, the
 //!   exchanges of expansions and the output pass are those of charges. The guarantees hold: the
 //!   same bits at every thread count, and on P ranks the one-rank FMM's over the union.
 //! - **Charges unchanged.** With [`SourceType::Charges`], the default, nothing changes:
