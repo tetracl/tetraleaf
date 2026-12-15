@@ -132,6 +132,14 @@ diagonal calls (24 to 96 launches per evaluation) and none with M2L on the host.
 other pairs on `helmholtz_rcr` (degree 15); the kD = 100 + 2i case's other pairs (degree above the CPU runtime's 31, within
 the H100's 84) run on the host loop on the CPU runtime and on the kernel on the H100: both paths.
 
+**The machine classes** (the rule's "a rule that reads the machine class runs its worst cases on every class"): the
+defaults' levels read the class (Batched's crossover, the waves, the form's time rule). NEON (the M6, Grace) takes the
+form on levels 2–3 at kD = 100 and 2–4 at kD = 200; AVX2 (dps31's x86 CPU runtime, correctness only) on level 2 at
+kD = 100 and 2–3 at kD = 200, with device − host 1.3·10⁻¹⁴ and 1.1·10⁻¹² (fractions 1.5·10⁻⁶ and 7.8·10⁻⁵ of the host's
+error), and there the other pairs' host path runs at the defaults' degrees too (5 pairs). CI's x86 runner took no form
+on the debug case under `default_builder`'s Auto (the first CI run); the case now runs under Rotation, the same levels
+on every class. AVX-512 (Kathleen) has no device and did not run.
+
 **Compile time** (`CUBECL_DEBUG_LOG`, locust, the first device FMM of each backend; a compile time, not a timing): one
 variant per diagonal kernel per backend, seven each, the same variant on every level and degree. Grace's CPU runtime:
 gather 19.7 ms, GEMM 58.9 ms, E ± O 14.2 ms, combination 19.2 ms, pairs 24.8 ms, fold 19.8 ms, scatter 18.1 ms
@@ -186,6 +194,7 @@ On the planned cases at kD ≥ 100 (W1's distribution) the fraction is 0.08–0.
 | `helmholtz_device` `--features cpu --release`, 1 rank; the lib's unit tests | M6 | passed (48 s) |
 | `cargo clippy -p tetraleaf-exec --all-targets --features cpu,cuda` | locust | passed (final tree) |
 | `helmholtz_device` `cpu,cuda` release at 1, 2, 4 ranks | locust (Grace, H100) | passed (final tree) |
+| `helmholtz_device` `--features cpu --release`, 1 rank (x86 AVX2) | dps31 | passed (132 s, the final tree) |
 | `cargo clippy -- -D warnings`, `--examples`, `--workspace --all-targets`; `cargo doc --no-deps`; `cargo test`, `cargo test --workspace` at opt-level 1 | locust | passed (the tree before the self-review's fixes, which touch only `helmholtz/device.rs`, `fmm.rs`'s setter and docs, and the test; their Clippy and tests reran above) |
 | MPI list (`run-mpi-tests.sh`, opt-level 1) at 2 and 4 ranks | locust | 36 of 36 passed (final tree) |
 | Metal, D9 | — | not run: f64 only; no Laplace path changed |
