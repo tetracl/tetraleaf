@@ -63,8 +63,9 @@ split applies, `fma_may_split`):
 ### `tetraleaf-tables` (read-only accessors; no table, build or application changes)
 
 `PlaneWaveLevel`: `cos_table()`, `sin_table()`, `outgoing_factors()` (re, im), `incoming_factors()` (re, im),
-`frame_blocks(frame)` (Oⁿ(Q) of frames 1, 2). `MergeLevel`: `source_shifts()` (the distinct source shifts, 2W reals
-each, in index order) and `source_shift_index(direction, slot)`, `child_shifts()` (48 × 2W, direction-major). A test
+`frame_blocks(frame)` (Oⁿ(Q) of frames 1, 2). `MergeLevel`: `source_shift_at(index)` (distinct source shift `index`,
+2W reals) and `source_shift_index(direction, slot)`; the child shifts are the existing `child_shift(direction, o)`
+(amended at the implementation: no new accessor needed). A test
 restates `outgoing_modes`, `waves_from_modes`, `sums_from_waves` and `add_local_from_sums` from the accessors and
 reproduces them bit for bit, and the shift accessors equal `source_shift` and `child_shift`.
 
@@ -81,8 +82,8 @@ reproduces them bit for bit, and the shift accessors equal `source_shift` and `c
 - The outgoing item (source, frame): the multipole rotated into the frame into shared memory (planes (p + 1)² values;
   per degree the slot's row of Oⁿ times the multipole, j ascending, one `fma` per term); then per node k the node's 8
   (Fₖ' + 1) modes into shared memory (each owner the even and odd n − m chains over n ascending, combined as the host
-  does), and its 2Nₖ wave values (orders ascending, A cos then B sin). Shared memory 8 B × (2 (p + 1)² + 8 (p + 1)):
-  19.5 kB at p = 32.
+  does), and its 2Nₖ wave values (orders ascending, A cos then B sin). Shared memory 8 B × (2 (P + 1)² + 8 (P + 1)) at
+  the capacity P ≥ p (`CAPACITIES` 7, 15, 23, 35, 47): 23 kB at P = 35 (p ≤ 35 on a 32 kB cube), 39.9 kB at P = 47.
 - The local item (target column): its local loaded per slot owner; per frame with an incoming block, the frame's local
   zeroed in shared memory; for the up block then the down block, per node k its 4 (Fₖ' + 1) sums into shared memory,
   then each slot owner adds its node-k terms (Yukawa: the real parts alone); then the frame's local rotated back and
@@ -95,8 +96,9 @@ reproduces them bit for bit, and the shift accessors equal `source_shift` and `c
 
 `tetraleaf-kernels/tests/kernels/translate/helmholtz_plane_wave.rs`, on the CPU runtime (CI, the M6; locust's Grace) and
 CUDA (locust's H100, ignored), f64:
-- **Cases**: real k (kD with k̂ on levels whose κ lies in the tables: k̂ = 0.4, 1.2), complex k (1.2 + 0.3i), Yukawa
-  (k̂ = 0.8i); p = 3, 8, 15 (iprec 2) and p = 28 (iprec 3, the raised degree); one and two multipole planes (Yukawa one).
+- **Cases** (as run; the plan's k̂ values changed at the implementation for level 3 of the RCR tables): real k (k̂ = 1.5;
+  0.75 at p = 28), complex k (1.5 + 0.25i), Yukawa (k̂ = 1.5i); p = 3, 8, 15 (iprec 2) and p = 28 (iprec 3, the raised
+  degree); one and two multipole planes (Yukawa one).
 - **Steps** (contract 1, bit for bit the `mul_add` replica): outgoing for every frame, merge, gather and local over a
   full level's lists.
 - **Level call** (contracts 2 and 3): a full level (a parent's 8 children with the 216 slots of its colleagues' children)
@@ -104,7 +106,8 @@ CUDA (locust's H100, ignored), f64:
   merge and shift and against RCR.
 - **Identities**: two launches; the local items in two launches; units 32, 128, 256 (and the CPU runtime's one); three
   vectors as columns against each vector alone.
-- **Refusals**: f32, a degree above the shared memory's, a plan against other tables.
+- **Refusals**: f32, a cube of no unit, a plan against other tables (on the device); a degree above the shared memory's
+  and above every capacity (`the_layout_refuses_what_the_device_cannot_run`, a unit test on a stated `DeviceInfo`).
 
 ## Checks
 
@@ -122,11 +125,57 @@ locust: the CUDA tests (correctness only; no timing in this sub-task, CH7.6 is H
 - Constraint 1: Laplace's kernels (`plane_wave.rs`) and every Laplace path untouched; `PlaneWaveLists` reused as a type.
   No D9.
 - Constraint 4: real scalars on the device (split planes). Constraint 8: f64 only (D3 on the device, CH7.7 the f32).
-- Risk: the shared-memory staging at p = 28–32 on the CPU runtime's 32 kB (CI): 19.5 kB at p = 32 fits; a refusal names
-  the degree. The raised levels' p_w = max(p_l, 32) is CH7.5d2's case.
+- Risk: the shared-memory staging at p = 28–32 on the CPU runtime's 32 kB (CI): 23 kB at capacity 35 fits; a refusal
+  names the degree. The raised levels' p_w = max(p_l, 32) is CH7.5d2's case.
 - Risk: the tests' compile time (variants per p): the degree is a run-time scalar within comptime capacities (as
   `helmholtz_rcr`), one variant per kernel.
 
+## Results
+
+Tests `tetraleaf-kernels/tests/kernels/translate/helmholtz_plane_wave.rs` (three runtime tests per backend:
+`helmholtz_plane_wave_level_calls`, `_large_degrees`, `_refused`) and `tetraleaf-tables/tests/helmholtz/plane_wave_device.rs`
+(the accessors restate the steps bit for bit; the shift accessors are `source_shift`'s).
+
+| Case | p | planes | W | contract 1 (worst, in L u A: waves, accumulators, incoming, locals) | contract 2 | host vs RCR (coefficients; potentials) | device/host vs RCR (coefficients; potentials) |
+| --- | ---: | ---: | ---: | --- | ---: | --- | --- |
+| real k, k̂ = 1.5, full / adaptive | 3 | 1 | 1590 | 0.22, 0.17, 0.29, 0.02 | ≤ 8.1e-16 | 4.3e-8; 7.7e-8 | 1.000000; 1.000000 |
+| real k, k̂ = 1.5 | 8 | 2 | 1590 | 0.08, 0.20, 0.29, 0.02 | ≤ 7.8e-16 | 3.8e-5; 5.6e-8 | 1.000000; 1.000000 |
+| complex k, k̂ = 1.5 + 0.25i | 8 | 2 | 1848 | 0.10, 0.18, 0.29, 0.02 | ≤ 8.0e-16 | 1.5e-5; 1.5e-8 | 1.000000; 1.000000 |
+| Yukawa, k̂ = 1.5i | 8 | 1 | 1579 | 0.08, 0.20, 0.29, 0.01 | ≤ 6.7e-16 | 5.0e-5; 1.0e-7 | 1.000000; 1.000000 |
+| complex k, full | 15 | 2 | 1848 | 0.06, 0.21, 0.29, 0.02 | ≤ 1.0e-15 | 6.7e-2; 1.4e-8 | 1.000000; 1.000000 |
+| real k, k̂ = 0.75, iprec 3 (the raised degree), full | 28 | 2 | 2730 | 0.04, 0.22, 0.29, 0.01 | ≤ 1.5e-14 | 0.99; 2.0e-10 | 1.000000; 1.000016 |
+
+The figures are the M6's CPU runtime; Grace's CPU runtime, the H100 and dps31's x86 CPU runtime and RTX A4000 give the
+same within the rounding (contract 2 at most 1.5e-14 on the H100 at p = 28). Contract 1's worst is 0.29 L u A against
+the bound 4.
+
+- **Bit for bit the `mul_add` replica**: on the H100, the RTX A4000 and the x86 CPU runtime every step of every case,
+  no value differs. On AArch64's CPU runtime (the M6, Grace) the waves step and, on Grace, the local step differ by the
+  fma split of CH7.5f (`fma_may_split`): at most 4.4 u_T of the block's largest value at p ≤ 15 and 42.1 u_T at p = 28
+  (`SPLIT_ULPS` 64); merge and gather never.
+- **Identities**: two launches bit for bit; the local items in two launches bit for bit the one launch; 1 and 4 units
+  (CPU runtime) and 32, 128 and 256 units (H100, A4000) bit for bit (on AArch64 within the split); vector v of three the
+  one-vector call's.
+- **Refusals**: a cube of no unit (`UnsupportedLayout`), f32 (`UnsupportedPrecision`), a plan of other tables (panic),
+  each before any launch.
+- **Contract 3's measure.** The plan stated it on the local coefficients' relative ℓ2. Read at the data, that measure
+  weights the high-degree local coefficients, which carry almost none of a target's potential, so the host's own error
+  against RCR reads 6.7e-2 at p = 15 and 0.99 at p = 28 while its potentials at eight points per target box are within
+  1.4e-8 and 2.0e-10 (iprec 2 and 3). The contract holds on the stated measure (device/host 1.000000); the test also
+  checks the same ratio on the potentials (`potential_errors`), the measure CH6.1's criterion reads, and reports both.
+  A measure added after the data, not a reading changed: the stated one still decides. At p ≥ 15 the coefficient
+  measure is loose (it would admit a device 1 % worse in absolute terms), so there the potentials and contract 2 (device
+  − host ≤ 1.5e-14) carry the conclusion; contract 3 follows from contract 2 by the triangle inequality wherever the
+  host's error is above 10⁻¹².
+
+## Checks run
+
+See the PR and the progress entry (filled at the end of the task).
+
 ## Pending runs
 
+None: the CUDA runs (locust's H100, dps31's RTX A4000) ran in this task.
+
 ## Open questions
+
+None.

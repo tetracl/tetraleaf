@@ -446,8 +446,10 @@ pub struct HelmholtzPlaneWavePlan {
     nlocals: usize,
     sources_bound: usize,
     locals_bound: usize,
-    /// The p, source shifts and block length of the tables the plan was validated against.
+    /// The p, path, source shifts and block length of the tables the plan was validated
+    /// against.
     p: usize,
+    yukawa: bool,
     source_shifts: usize,
     block_len: usize,
 }
@@ -601,6 +603,7 @@ impl HelmholtzPlaneWavePlan {
             sources_bound,
             locals_bound,
             p: tables.p,
+            yukawa: tables.yukawa,
             source_shifts: tables.source_shift_count,
             block_len: w,
         })
@@ -647,6 +650,7 @@ impl HelmholtzPlaneWavePlan {
     fn check_tables<T: DeviceFloat>(&self, tables: &HelmholtzPlaneWaveTables<T>) {
         assert!(
             self.p == tables.p
+                && self.yukawa == tables.yukawa
                 && self.source_shifts == tables.source_shift_count
                 && self.block_len == tables.block_len(),
             "helmholtz_plane_wave: the plan was validated against other tables"
@@ -1478,9 +1482,12 @@ fn local_kernel<F: Float>(
                             while s < nc {
                                 let n = degree_of(s);
                                 let positive = s >= n * n + n;
-                                let mut m = n * n + n - s;
+                                // The slot's place in its degree, then |m|; no subtraction wraps.
+                                let mut m = s - n * n;
                                 if positive {
-                                    m = s - n * n - n;
+                                    m -= n;
+                                } else {
+                                    m = n - m;
                                 }
                                 if m < orders {
                                     let f = factor + m * (2 * p + 3 - m) / 2 + (n - m);
@@ -1560,6 +1567,52 @@ mod tests {
         assert_eq!(helmholtz_plane_wave_max_degree(&info), Some(47));
         info.max_shared_memory = 512;
         assert_eq!(helmholtz_plane_wave_max_degree(&info), None);
+    }
+
+    #[test]
+    fn the_layout_refuses_what_the_device_cannot_run() {
+        let mut info = DeviceInfo {
+            backend: BackendKind::Cuda,
+            name: "test".into(),
+            compiler: "test".into(),
+            cubecl_version: "test",
+            f32: true,
+            f64: true,
+            plane_size: (32, 32),
+            max_shared_memory: 32 * 1024,
+            max_units_per_cube: 1024,
+            max_cube_count: (65_535, 65_535, 65_535),
+            max_memory: None,
+        };
+        let layout = HelmholtzPlaneWaveLayout::default_for(&info);
+        assert_eq!(layout, HelmholtzPlaneWaveLayout::Cube { units: GPU_UNITS });
+        assert!(layout.check(&info, 35, Precision::F64).is_ok());
+        let refused =
+            |r: Result<(), KernelError>| matches!(r, Err(KernelError::UnsupportedLayout { .. }));
+        // Degree 36 takes capacity 47: 39,936 bytes of staging on a 32 kB cube.
+        assert!(refused(layout.check(&info, 36, Precision::F64)));
+        assert!(
+            refused(layout.check(&info, 48, Precision::F64)),
+            "above every capacity"
+        );
+        assert!(refused(HelmholtzPlaneWaveLayout::Cube { units: 0 }.check(
+            &info,
+            3,
+            Precision::F64
+        )));
+        assert!(refused(
+            HelmholtzPlaneWaveLayout::Cube { units: 2048 }.check(&info, 3, Precision::F64)
+        ));
+        info.max_shared_memory = 512;
+        assert!(
+            refused(layout.check(&info, 0, Precision::F64)),
+            "no capacity fits"
+        );
+        info.backend = BackendKind::Cpu;
+        assert_eq!(
+            HelmholtzPlaneWaveLayout::default_for(&info),
+            HelmholtzPlaneWaveLayout::Cube { units: 1 }
+        );
     }
 
     #[test]
