@@ -138,5 +138,7 @@ processes named (memory: locust shared with tetraloma).
 
 ## Open questions
 
-1. Sign off the plan (constraint 1: a Laplace default on CUDA; the decision rule above; CUDA only).
-2. The near rule's device cost model: left out here as an off-list follow-up (proposed).
+1. Sign off the plan (constraint 1: a Laplace default on CUDA; the decision rule above; CUDA only). Signed off
+   2026-12-15 (the user: "Go ahead (Recommended)").
+2. The near rule's device cost model: left out here as an off-list follow-up. Signed off 2026-12-15 (the user:
+   "Off-list follow-up (Recommended)"): a roadmap line in step 8.
