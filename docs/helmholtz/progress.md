@@ -9129,3 +9129,22 @@ request, using this template:
 - **Deviations:** `RADII` documented on the builder's `diagonal_damping`, not in `operator_diagonal.rs`.
 - **Laplace:** not touched (one doc line in tetraleaf-tables' Helmholtz `TransferBuild`); no D9.
 - **Follow-ups:** CHA.5c (the roadmap), then CHA.5d, CHA.5e, CHA.5f.
+
+## 2026-12-15: CH8.9 The top's byte cap under the shared exchange buffers
+- Done: CH8.8's follow-up, off the list, taken by name on the Kathleen lane. Report
+  `tetraleaf-validate/results/helmholtz-ch8-9.md`, record `docs/helmholtz/tasks/CH8.9.md`; runs
+  `tools/helmholtz/ch8-9-runs.sh`, `ch8-9-campaign.sh`, `ch8-9-tables.py`.
+  - Kathleen 693059–693061, 28 launches under `Shared` and every default: 1 GiB per node lowers the node's peak Pss in all
+    eight cases (W1 kD = 1000 and W3 kD = 500 at 1, 2, 4 × 40, W1 and W3 kD = 500 at 4 × 160; −1.2 to −2.8 GB, −2.7 to
+    −20.8 %), the top's buffers −1.5 to −5.9 GiB a node against the exchange's held +0 to +2.5 GiB; time −1.1 % on both
+    timed cases at 4 × 40 (margin 2 %); every checksum CH8.1d's.
+  - By the reading signed off at the plan, `tetraleaf-exec`'s `TOP_NODE_BYTES` is 1 GiB again (4 GiB from CH8.2), its docs
+    and the harness's; proposal §6.6 amended.
+- Tests: none new (the constant is read by `check_top_cap`, `check_top`, `check_defaults`); the tables' `selftest`.
+- Checks: the M6 fmt, Clippy and docs of `tetraleaf-exec` and `tetraleaf-validate`, shellcheck, the smoke (job 693058).
+  Kathleen on the 1 GiB tree: `check.sbatch root strict` (693067) passed every step in 40 min; `mpi.sbatch 1 2 4 8`
+  (693080) after it in the same tree passed in 44 min. Nothing pending.
+- Decisions: at the plan (the user, 2026-12-15) the reading, "As proposed (Recommended)".
+- Laplace: untouched (`TOP_NODE_BYTES` is the Helmholtz FMM's only).
+- Follow-ups: none new; "Also" lines on CH9.1c2 (CH9.1b's multi-node rows under 4 GiB) and CH7.6 (its record names the
+  cap).
