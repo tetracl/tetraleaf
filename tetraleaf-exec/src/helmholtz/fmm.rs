@@ -3264,3 +3264,34 @@ where
         (self.points.sources.nsent(), self.points.targets.nsent())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The diagonal form's source signatures once per node only on the host backend under
+    /// `NodeTables::PerNode` with level calls (Helmholtz CH7.4b): a device backend forms them per
+    /// rank, as `signatures_per_rank` and `pair_calls` do.
+    #[test]
+    fn signatures_per_node_only_on_the_host() {
+        let k = Wavenumber::new(10.0, 0.0).unwrap();
+        let builder = HelmholtzFmmBuilder::new(k, Degrees::Tolerance(1e-6));
+        assert!(builder.signatures_per_node(NodeTables::PerNode));
+        assert!(!builder.signatures_per_node(NodeTables::PerRank));
+        for backend in [Backend::Cpu, Backend::Cuda, Backend::Metal] {
+            assert!(
+                !builder
+                    .clone()
+                    .backend(backend)
+                    .signatures_per_node(NodeTables::PerNode),
+                "{backend}"
+            );
+        }
+        assert!(
+            !builder
+                .clone()
+                .signatures_per_rank(true)
+                .signatures_per_node(NodeTables::PerNode)
+        );
+    }
+}
