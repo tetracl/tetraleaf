@@ -178,8 +178,8 @@ impl<T: RealScalar> LeafDipoles<T> {
     }
 
     /// Dipole P2L: adds the stored local of degree `p` of the dipoles `moments` at `points` (offsets
-    /// from the local's centre in the units of `level`, whose half-width is the local's box's, each
-    /// outside the box's sphere) to `local`, [`p2l_planes`](Self::p2l_planes) (p + 1)² values. The
+    /// from the local's centre in the units of `level`, whose half-width is the local's box's, none at
+    /// the centre; the FMM's lie outside the box) to `local`, [`p2l_planes`](Self::p2l_planes) (p + 1)² values. The
     /// sum of [`tetraleaf_ref::helmholtz::leaf::p2l_dipoles`] (Yukawa: `p2l_dipoles_yukawa` per real
     /// column) over the points, to the contract of the [module documentation](self).
     ///

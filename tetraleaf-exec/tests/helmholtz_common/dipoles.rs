@@ -410,9 +410,9 @@ pub fn check_dipole_kernels(scenario: &Scenario, bound: f64, comm: &SimpleCommun
 
 /// The dipoles' errors with the batched leaf kernels (the default; the dipole P2M and P2L by
 /// `LeafDipoles`, Helmholtz CH9.0c3) against the direct sum at most [`LEAVES_RATIO`] times the per-point
-/// reference leaves' (`reference_leaves`) of the same settings, φ and ∇φ, each source type with
-/// dipoles; the P2L rows of the plan summed over the ranks are returned (the near rules off, so that
-/// X pairs run P2L).
+/// reference leaves' (`reference_leaves`) of the same settings, φ and ∇φ, and the two outputs within
+/// [`LEAVES_TOLERANCE`] of each other, each source type with dipoles; the P2L rows of the plan summed
+/// over the ranks are returned (the near rules off, so that X pairs run P2L).
 pub fn check_dipole_leaves(scenario: &Scenario, comm: &SimpleCommunicator) -> u64 {
     let inputs = DipoleInputs::new(scenario, comm);
     let kind = scenario.charges;
@@ -438,7 +438,7 @@ pub fn check_dipole_leaves(scenario: &Scenario, comm: &SimpleCommunicator) -> u6
             .iter()
             .map(|c| c.kinds.get(OperatorKind::P2l))
             .sum();
-        p2l = global_sum(rows as f64, comm) as u64;
+        p2l = p2l.max(global_sum(rows as f64, comm) as u64);
         drop(fmm);
         let (phi, grad) = difference(&output, &reference, comm);
         let want = dipole_errors(scenario, &inputs, sources, &reference, comm);
@@ -450,6 +450,10 @@ pub fn check_dipole_leaves(scenario: &Scenario, comm: &SimpleCommunicator) -> u6
                 got.0, want.0, got.1, want.1
             );
         }
+        assert!(
+            phi <= LEAVES_TOLERANCE && grad <= LEAVES_TOLERANCE,
+            "{what}: the batched leaves against the reference's: φ {phi:e}, ∇φ {grad:e}"
+        );
         assert!(
             got.0 <= LEAVES_RATIO * want.0 && got.1 <= LEAVES_RATIO * want.1,
             "{what}: the batched leaves' errors φ {:e}, ∇φ {:e} against the reference leaves' {:e}, {:e}",
@@ -464,6 +468,10 @@ pub fn check_dipole_leaves(scenario: &Scenario, comm: &SimpleCommunicator) -> u6
 
 /// The batched leaves' FMM errors over the reference leaves' (Helmholtz CH9.0c3's *Done when*).
 pub const LEAVES_RATIO: f64 = 1.01;
+
+/// The batched leaves' output against the reference leaves' (relative L2 of φ and of ∇φ over every
+/// rank's targets): the kernel's contract, far below any FMM error (measured about 10⁻¹⁶ on the M6).
+pub const LEAVES_TOLERANCE: f64 = 1e-10;
 
 /// The relative L2 differences of φ and ∇φ of a real-path output `real` (one column per vector on
 /// Yukawa's real path, else two) from `complex`'s, over every rank's targets.

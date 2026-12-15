@@ -3521,7 +3521,7 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
 
     /// Whether P2M and L2P run the batched kernels: a P2P kernel of `tetraleaf-simd` and no
     /// [`with_reference_leaves`](Self::with_reference_leaves); on Yukawa too, since Helmholtz
-    /// CH2.1c (P2M) and CH2.1e (L2P).
+    /// CH2.1c (P2M) and CH2.1e (L2P); and the dipoles' P2M and P2L, since Helmholtz CH9.0c3.
     pub fn leaves_batched(&self) -> bool {
         self.kernel.leaves_batched()
     }

@@ -1642,24 +1642,27 @@ fn helmholtz_fmm() {
     check_dipole_kernels(&yukawa_scenarios()[1], ERROR_FACTOR * 1e-6, &comm);
     // The batched dipole P2M and P2L against the reference's per point (CH9.0c3): complex k with
     // complex moments, real k with real moments and gradients (one plane), Yukawa with real and with
-    // complex moments; P2L rows on at least one.
-    let p2l = [
-        check_dipole_leaves(&scenarios()[0], &comm),
-        check_dipole_leaves(
-            &Scenario {
-                name: "clusters, kD = 20, p = 8, real charges, separate targets, gradients",
-                gradients: true,
-                ..scenarios()[2].clone()
-            },
-            &comm,
-        ),
-        check_dipole_leaves(&yukawa_scenarios()[0], &comm),
-        check_dipole_leaves(&yukawa_scenarios()[1], &comm),
-    ];
-    assert!(
-        p2l.iter().any(|&rows| rows > 0),
-        "no scenario ran P2L: {p2l:?}"
-    );
+    // complex moments; P2L rows on each clusters scenario (real k, damped complex k, Yukawa).
+    check_dipole_leaves(&scenarios()[0], &comm);
+    check_dipole_leaves(&yukawa_scenarios()[0], &comm);
+    for scenario in [
+        Scenario {
+            name: "clusters, kD = 20, p = 8, real charges, separate targets, gradients",
+            gradients: true,
+            ..scenarios()[2].clone()
+        },
+        Scenario {
+            name: "clusters, kD = 20 + 2i, p = 8, complex charges, separate targets, gradients",
+            k: (20.0, 2.0),
+            charges: ChargeKind::Complex,
+            gradients: true,
+            ..scenarios()[2].clone()
+        },
+        yukawa_scenarios()[1].clone(),
+    ] {
+        let p2l = check_dipole_leaves(&scenario, &comm);
+        assert!(p2l > 0, "{}: no P2L row", scenario.name);
+    }
     check_dipole_defaults(&scenarios()[0], ERROR_FACTOR * 1e-3, &comm);
     check_dipole_defaults(&sphere_scenario(), ERROR_FACTOR * 1e-3, &comm);
     check_dipole_defaults(&yukawa_scenarios()[1], ERROR_FACTOR * 1e-6, &comm);

@@ -61,10 +61,16 @@ others() {
          !($3 == user && $4 ~ /^(helmholtz_|prterun|prted)/) { s += $1 } END { printf "%d", s }'
 }
 
+case " $* " in
+*" kernel "*)
+    reference=${REFERENCE:?the stage kernel needs REFERENCE, main\'s helmholtz_accuracy}
+    [ -x "$reference" ] || [ -n "${DRY_RUN:-}" ] || { echo "REFERENCE $reference is not executable" >&2; exit 2; }
+    ;;
+esac
 if [ -z "${DRY_RUN:-}" ]; then
     {
         echo "# $(date '+%Y-%m-%d %H:%M:%S') $(hostname) job ${SLURM_JOB_ID:-none} nodes ${SLURM_JOB_NODELIST:-$(hostname)} ranks $ranks extra '${EXTRA:-}'"
-        echo "# binary: $bin ($(git describe --always --dirty 2> /dev/null || head -n 1 .source-revision 2> /dev/null)); reference ${REFERENCE:-none}"
+        echo "# binary: $bin ($(git describe --always --dirty 2> /dev/null || head -n 1 .source-revision 2> /dev/null)); reference ${REFERENCE:-none} ($(head -n 1 "$(dirname "${REFERENCE:-.}")/../../../.source-revision" 2> /dev/null || echo unknown))"
         uname -r
         uptime
     } >> "$out/env.txt"

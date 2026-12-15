@@ -231,10 +231,11 @@ def cmd_kernel(dirs):
             if not pa < pb:
                 keep = False
                 failing.append(f"{case} P2M")
-            for x, y in zip(err_a, err_b):
-                if x is not None and y is not None and x > LEAVES_RATIO * y:
-                    keep = False
-                    failing.append(f"{case} errors")
+            for run in a:
+                for x, y in zip(run[3], err_b):
+                    if x is None or y is None or x > LEAVES_RATIO * y:
+                        keep = False
+                        failing.append(f"{case} errors")
         print()
         print(f"reading: {'keep the kernel' if keep else 'ask: ' + ', '.join(failing)}")
         print()
