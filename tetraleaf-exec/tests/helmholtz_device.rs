@@ -43,8 +43,8 @@
 //! - **The diagonal form on the device** (CH7.4b; its M2L by default on the device's diagonal
 //!   kernels, the source signatures per rank): `check_diagonal_launch` (some level takes the form,
 //!   the device's diagonal calls launch on some rank, and none with M2L on the host) and the same
-//!   reading as above, on the cube at kD = 20 + 2i, ε = 10⁻³ under `HelmholtzDiagonal::Rule`
-//!   (a whole level, one and three vectors), in release on the cube at kD = 20, ε = 10⁻⁶ under
+//!   reading as above, on the cube at kD = 20 + 2i, ε = 10⁻³ under Rotation and
+//!   `HelmholtzDiagonal::Rule` (a whole level, one and three vectors), in release on the cube at kD = 20, ε = 10⁻⁶ under
 //!   Rotation and the rule (mixed levels: the other pairs on RCR after F → R; one and three
 //!   vectors) and the defaults on the clusters at kD = 100 and 200 (whole levels) and 100 + 2i
 //!   (mixed); the transfers with the diagonal calls' launches beside the others'.
@@ -1050,13 +1050,17 @@ fn helmholtz_device() {
             check_pruned(scenario, &defaults, &comm);
             check_device(scenario, &defaults, 1, &[], backend, &comm);
         }
-        // The diagonal form on the device (CH7.4b): the cube at kD = 20 + 2i, ε = 10⁻³ under the rule
-        // (level 2 whole: all 34 classes), one and three vectors; in release the cube at kD = 20,
+        // The diagonal form on the device (CH7.4b): the cube at kD = 20 + 2i, ε = 10⁻³ under Rotation
+        // and the rule (level 2 whole: all 34 classes), one and three vectors; in release the cube at kD = 20,
         // ε = 10⁻⁶ under Rotation and the rule (levels 2 and 3 mixed: 29 and 1 classes, their other
         // pairs on RCR after F → R; real k), and the defaults on the clusters at kD = 100 and 200
         // (whole levels) and kD = 100 + 2i (level 2 mixed: 32 classes).
+        // Under Rotation, so that no level's M2L depends on the machine class (Batched's crossover
+        // and the waves read it, and CI's x86 runner took no form under `default_builder`).
         let scenario = &scenarios()[0];
-        let builder = default_builder(scenario).diagonal(HelmholtzDiagonal::Rule);
+        let builder = default_builder(scenario)
+            .m2l(HelmholtzM2l::Rotation)
+            .diagonal(HelmholtzDiagonal::Rule);
         check_diagonal_launch(scenario, &builder, backend, &comm);
         for m in [1, 3] {
             check_diagonal_device(scenario, &builder, m, true, backend, &comm);
