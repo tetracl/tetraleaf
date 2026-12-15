@@ -867,69 +867,75 @@ impl DipolePrices {
     }
 }
 
-/// [`DipolePrices`] of x86's AVX-512 on the complex path (measured at real k; complex k takes them) (Kathleen, job 692634; Helmholtz CH9.0c2b): P2P and P2M the medians of the
-/// in-FMM ratios over the counted levels, the potential's P2P CH9.0c2a's per pair (f64); P2L, which
+/// [`DipolePrices`] of x86's AVX-512 on the complex path (measured at real k; complex k takes them) (Kathleen, job 692634; Helmholtz CH9.0c2b): P2P the median of the
+/// in-FMM ratios over the counted levels (CH9.0c2b), P2M's with the batched dipole P2M (Helmholtz
+/// CH9.0c3; Kathleen job 692691, locust), the potential's P2P CH9.0c2a's per pair (f64); P2L, which
 /// no level ran enough of to measure, the P2P's, so that the X rule's choice is the charges'
-/// (tetraleaf-validate/results/helmholtz-ch9-0c2b.md).
+/// (tetraleaf-validate/results/helmholtz-ch9-0c2b.md, helmholtz-ch9-0c3.md).
 pub const DIPOLE_PRICES_X86: DipolePrices = DipolePrices {
     p2p: 1.309,
     p2p_potential: 1.18,
-    p2m: 11.04,
+    p2m: 2.074,
     p2l: 1.309,
 };
 
-/// [`DipolePrices`] of x86's AVX2 on the complex path (Kathleen with the AVX2 kernels (`--p2p avx2`), job 692634; Helmholtz CH9.0c2b): P2P and P2M the medians of the
-/// in-FMM ratios over the counted levels, the potential's P2P CH9.0c2a's per pair (f64); P2L, which
+/// [`DipolePrices`] of x86's AVX2 on the complex path (Kathleen with the AVX2 kernels (`--p2p avx2`), job 692634; Helmholtz CH9.0c2b): P2P the median of the
+/// in-FMM ratios over the counted levels (CH9.0c2b), P2M's with the batched dipole P2M (Helmholtz
+/// CH9.0c3; Kathleen job 692691, locust), the potential's P2P CH9.0c2a's per pair (f64); P2L, which
 /// no level ran enough of to measure, the P2P's, so that the X rule's choice is the charges'
-/// (tetraleaf-validate/results/helmholtz-ch9-0c2b.md).
+/// (tetraleaf-validate/results/helmholtz-ch9-0c2b.md, helmholtz-ch9-0c3.md).
 pub const DIPOLE_PRICES_AVX2: DipolePrices = DipolePrices {
     p2p: 1.592,
     p2p_potential: 1.07,
-    p2m: 11.01,
+    p2m: 2.084,
     p2l: 1.592,
 };
 
-/// [`DipolePrices`] of NEON on the complex path (locust; the M6 takes them unmeasured; Helmholtz CH9.0c2b): P2P and P2M the medians of the
-/// in-FMM ratios over the counted levels, the potential's P2P CH9.0c2a's per pair (f64); P2L, which
+/// [`DipolePrices`] of NEON on the complex path (locust; the M6 takes them unmeasured; Helmholtz CH9.0c2b): P2P the median of the
+/// in-FMM ratios over the counted levels (CH9.0c2b), P2M's with the batched dipole P2M (Helmholtz
+/// CH9.0c3; Kathleen job 692691, locust), the potential's P2P CH9.0c2a's per pair (f64); P2L, which
 /// no level ran enough of to measure, the P2P's, so that the X rule's choice is the charges'
-/// (tetraleaf-validate/results/helmholtz-ch9-0c2b.md).
+/// (tetraleaf-validate/results/helmholtz-ch9-0c2b.md, helmholtz-ch9-0c3.md).
 pub const DIPOLE_PRICES_NEON: DipolePrices = DipolePrices {
     p2p: 1.349,
     p2p_potential: 1.11,
-    p2m: 11.29,
+    p2m: 2.347,
     p2l: 1.349,
 };
 
-/// [`DipolePrices`] of x86's AVX-512 on Yukawa (Kathleen, job 692634; Helmholtz CH9.0c2b): P2P and P2M the medians of the
-/// in-FMM ratios over the counted levels, the potential's P2P CH9.0c2a's per pair (f64); P2L, which
+/// [`DipolePrices`] of x86's AVX-512 on Yukawa (Kathleen, job 692634; Helmholtz CH9.0c2b): P2P the median of the
+/// in-FMM ratios over the counted levels (CH9.0c2b), P2M's with the batched dipole P2M (Helmholtz
+/// CH9.0c3; Kathleen job 692691, locust), the potential's P2P CH9.0c2a's per pair (f64); P2L, which
 /// no level ran enough of to measure, the P2P's, so that the X rule's choice is the charges'
-/// (tetraleaf-validate/results/helmholtz-ch9-0c2b.md).
+/// (tetraleaf-validate/results/helmholtz-ch9-0c2b.md, helmholtz-ch9-0c3.md).
 pub const YUKAWA_DIPOLE_PRICES_X86: DipolePrices = DipolePrices {
     p2p: 1.45,
     p2p_potential: 1.26,
-    p2m: 8.79,
+    p2m: 1.801,
     p2l: 1.45,
 };
 
-/// [`DipolePrices`] of x86's AVX2 on Yukawa (Kathleen with the AVX2 kernels, job 692634; Helmholtz CH9.0c2b): P2P and P2M the medians of the
-/// in-FMM ratios over the counted levels, the potential's P2P CH9.0c2a's per pair (f64); P2L, which
+/// [`DipolePrices`] of x86's AVX2 on Yukawa (Kathleen with the AVX2 kernels, job 692634; Helmholtz CH9.0c2b): P2P the median of the
+/// in-FMM ratios over the counted levels (CH9.0c2b), P2M's with the batched dipole P2M (Helmholtz
+/// CH9.0c3; Kathleen job 692691, locust), the potential's P2P CH9.0c2a's per pair (f64); P2L, which
 /// no level ran enough of to measure, the P2P's, so that the X rule's choice is the charges'
-/// (tetraleaf-validate/results/helmholtz-ch9-0c2b.md).
+/// (tetraleaf-validate/results/helmholtz-ch9-0c2b.md, helmholtz-ch9-0c3.md).
 pub const YUKAWA_DIPOLE_PRICES_AVX2: DipolePrices = DipolePrices {
     p2p: 1.284,
     p2p_potential: 1.22,
-    p2m: 8.75,
+    p2m: 1.814,
     p2l: 1.284,
 };
 
-/// [`DipolePrices`] of NEON on Yukawa (locust; the M6 takes them unmeasured; Helmholtz CH9.0c2b): P2P and P2M the medians of the
-/// in-FMM ratios over the counted levels, the potential's P2P CH9.0c2a's per pair (f64); P2L, which
+/// [`DipolePrices`] of NEON on Yukawa (locust; the M6 takes them unmeasured; Helmholtz CH9.0c2b): P2P the median of the
+/// in-FMM ratios over the counted levels (CH9.0c2b), P2M's with the batched dipole P2M (Helmholtz
+/// CH9.0c3; Kathleen job 692691, locust), the potential's P2P CH9.0c2a's per pair (f64); P2L, which
 /// no level ran enough of to measure, the P2P's, so that the X rule's choice is the charges'
-/// (tetraleaf-validate/results/helmholtz-ch9-0c2b.md).
+/// (tetraleaf-validate/results/helmholtz-ch9-0c2b.md, helmholtz-ch9-0c3.md).
 pub const YUKAWA_DIPOLE_PRICES_NEON: DipolePrices = DipolePrices {
     p2p: 1.321,
     p2p_potential: 1.15,
-    p2m: 8.19,
+    p2m: 1.862,
     p2l: 1.321,
 };
 
