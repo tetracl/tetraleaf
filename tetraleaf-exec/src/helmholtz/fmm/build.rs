@@ -1457,8 +1457,9 @@ impl HelmholtzFmmBuilder {
         Ok((operator, degrees))
     }
 
-    /// The V rule after the plan (Helmholtz CH4.3b2b): each level `v_after_plan` names gets the
-    /// crossover of the M2L the operator runs there where that is higher, from the agreed costs
+    /// The V rule after the plan (Helmholtz CH4.3b2b, CH4.3b2d): each raised level that keeps its
+    /// waves (`VAfterPlan::RaisedLevels`, the one setting on since CHA.5b) gets the waves' level
+    /// cost over its pairs as its crossover where that is higher, from the agreed costs
     /// and V lists alone, so every rank raises the same levels and builds the second plan or
     /// none (constraints 2 and 9). A level whose first plan holds no V pair between two leaves
     /// (over every rank) has nothing more to convert and keeps its crossover, so that no second

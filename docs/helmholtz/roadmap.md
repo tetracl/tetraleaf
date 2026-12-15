@@ -1576,16 +1576,12 @@ item is removed only where the task names it.
   literals, the history derived from them, every named rule pinned to `main`'s fields; `DiagonalTolerance`'s `Default`
   `Level`; the five superseded items and the operator's own defaults documented. *Sign-off:* the user, 2026-12-15: "Keep,
   marked (Recommended)", "Keep, fix #[default] (Recommended)", "Stay in exec, derived (Recommended)".
-- [ ] **CHA.5b The measurement settings decided.** Split from CHA.5 on 2026-12-15 (review 2026-11-12, P2; 2026-11-24,
-  P9, P10; 2026-12-03, P9; 2026-12-06, P16). Record `docs/helmholtz/tasks/CHA.5b.md`. *Done when:* the plane-wave reach
-  removed from exec and the harness (CH6.2g's guard keeps its checks on `tetraleaf-tables`' `Quadrature::with_reach`);
-  `VAfterPlan::{TakenLevels, AllLevels}` and `VLevelM2l` (its `Form` and `Rcr`) removed (`RaisedLevels` and `VRaisedPrice::PerPair`
-  kept: CH4.3b2d's trusted measure of `PerBox`); `PlaneWaveRaise::Level` kept as CH6.1h's oracle, `DampingFactor::RADII`
-  as `check_diagonal_range`'s setting, `ComplexDegrees::{Larger, Tightened}` and `YukawaVPrice::Chosen` (until CH2.1d3c3)
-  as measurement settings, each documented so; `TransferBuild::Direct` documented as the interpolated build's oracle;
-  `VNear`'s and `WxNear`'s `#[default]` `CostModel`, the builder's; every remaining output bit for bit. *Sign-off:* the
-  user, 2026-12-15: "Remove (Recommended)" (the reach), "Remove the two (Recommended)" (`VAfterPlan`), "Keep, marked
-  (Recommended)" (`ComplexDegrees`).
+- [x] **CHA.5b The measurement settings decided.** Split from CHA.5 on 2026-12-15 (review 2026-11-12, P2; 2026-11-24,
+  P9, P10; 2026-12-03, P9; 2026-12-06, P16). Record `docs/helmholtz/tasks/CHA.5b.md`. The plane-wave reach,
+  `VAfterPlan::{TakenLevels, AllLevels}` and `VLevelM2l` removed; `PlaneWaveRaise::Level`, `VRaisedPrice::PerPair` with
+  `VAfterPlan::RaisedLevels`, `DampingFactor::RADII`, `ComplexDegrees::{Larger, Tightened}`, `YukawaVPrice::Chosen` and
+  `TransferBuild::Direct` kept and documented; `VNear`'s and `WxNear`'s `Default` `CostModel`; outputs bit for bit.
+  *Sign-off:* the user, 2026-12-15: "Remove (Recommended)", "Remove the two (Recommended)", "Keep, marked (Recommended)".
 - [ ] **CHA.5c The builder's tuning struct.** Split from CHA.5 on 2026-12-15 (review 2026-11-12, P2, P5; 2026-11-19, P2,
   P6, P7; 2026-11-24, P2; 2026-12-14, P2). *Done when:* `HelmholtzFmmBuilder` shows the user's settings; the measurement,
   oracle and H8 settings of CHA.5's lists (as CHA.5b leaves them) and the on/off switches of signed-off rules on one

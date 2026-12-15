@@ -11,7 +11,7 @@ as the measurement, oracle or test setting it is, every remaining output bit for
 
 ## Acceptance (the roadmap's CHA.5b, written at the split)
 The plane-wave reach removed from exec and the harness (CH6.2g's guard keeps its checks on `tetraleaf-tables`'
-`Quadrature::with_reach`); `VAfterPlan::{TakenLevels, AllLevels}` and `VLevelM2l::{Form, Rcr}` removed (`RaisedLevels`
+`Quadrature::with_reach`); `VAfterPlan::{TakenLevels, AllLevels}` and `VLevelM2l` (its `Form` and `Rcr`) removed (`RaisedLevels`
 and `VRaisedPrice::PerPair` kept: CH4.3b2d's trusted measure of `PerBox`); `PlaneWaveRaise::Level` kept as CH6.1h's
 oracle, `DampingFactor::RADII` as `check_diagonal_range`'s setting, `ComplexDegrees::{Larger, Tightened}` and
 `YukawaVPrice::Chosen` (until CH2.1d3c3) as measurement settings, each documented so; `TransferBuild::Direct` documented
@@ -111,6 +111,35 @@ Constraint 1: no Laplace path is touched (`cost/helmholtz.rs` is Helmholtz's; `t
 Helmholtz's `TransferBuild`). Risk: the CH8.6b search finds no `RaisedLevels` case that leaves a box at 4 ranks; then
 the plan's fallback is a scenario at ε = 10⁻⁷ with smaller leaves, and if none does, the question goes to the user
 before the check changes.
+
+## Results (2026-12-15)
+- **Removed:** the plane-wave reach (the builder's `plane_wave_reach`, the operator's `with_plane_wave_reach`, its getter
+  and kernel field; the harness's `--reach` and `Case::plane_wave_reach`; `Row::plane_wave_reach` kept as a column, always
+  `RHO_MAX`); `VAfterPlan::{TakenLevels, AllLevels}`, `VLevelM2l` (and `v_after_plan_crossover`'s `m2l` argument, the
+  waves' price alone); `--v-after-plan taken|all`. The waves' tables are built with `RHO_MAX`, the quadratures by
+  `Quadrature::new` (`with_reach(…, RHO_MAX)` by its definition): the same calls with the removed field's one value.
+- **Kept, documented:** `PlaneWaveRaise::Level`, `VRaisedPrice::PerPair`, `VAfterPlan::RaisedLevels`,
+  `DampingFactor::RADII` (on the builder's `diagonal_damping`), `ComplexDegrees::{Larger, Tightened}`,
+  `YukawaVPrice::Chosen`, `TransferBuild::Direct` (on the builder's `diagonal_build` and in tetraleaf-tables' enum); exec's
+  `CLAUDE.md` lists them with their roles and its oracle list adds `Level` and `RaisedLevels` under `PerPair`.
+- **Defaults:** `VNear` and `WxNear` derive `Default` as `CostModel`; `the_near_rules_default_to_the_builders` failed
+  first on `main`'s `Off`, then passed.
+- **The second plan stays covered:** the CH8.6b search finds its case first: the sphere at kD = 30, ε = 10⁻⁷, 8 points
+  per leaf, under `RaisedLevels` and `PerPair`, plans twice at 1, 2 and 4 ranks and at 4 ranks leaves 2 boxes to another
+  rank (2 locals copied). `check_v_raised`'s trusted run now also asserts, against `PerPair`'s plan, what
+  `check_v_after_plan`'s removed cases asserted on their second plans: the crossovers before the plan and the M2L per
+  level unchanged, none fallen, V pairs per level at most, conversions and near interactions at least, errors within
+  `NEAR_ERROR_BOUND` (the self-review's finding). `check_yukawa_v_chosen`'s "VAfterPlan on top" runs `RaisedLevels` and
+  asserts a second plan on some scenario (Yukawa's levels are raised at ε = 10⁻⁶, its ε_l being tighter) and `Chosen`'s
+  output bit for bit where it plans once (the self-review's finding). Validate's V-rule-after-the-plan case runs
+  `RaisedLevels` at the defaults at 10⁻⁷ under `PerPair` with its assertions unchanged.
+- **Scripts:** `ch6-2e-runs.sh`, `ch4-3b2b-runs.sh` and `cha-7a2-runs.sh`'s stage `after` are records, their headers
+  naming commit `6e0b1144` as the last that runs them.
+
+## Deviations
+- The plan named the docs of `operator_diagonal.rs`; `DampingFactor::RADII` is documented on the builder's
+  `diagonal_damping` instead (its type is tetraleaf-ref's, whose doc already calls it an option for studies).
+- `VLevelM2l` with one variant left was removed whole (the roadmap's line says so since the plan's commit).
 
 ## Pending runs
 None planned.

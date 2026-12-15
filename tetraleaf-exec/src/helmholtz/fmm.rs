@@ -1106,8 +1106,9 @@ impl HelmholtzFmmBuilder {
     }
 
     /// Whether [`VNear::CostModel`]'s crossovers are decided again after the plan, on the
-    /// levels [`VAfterPlan`] names (Helmholtz CH4.3b2b; default [`VAfterPlan::Off`]): the
-    /// crossover of the M2L the operator runs there where it is higher, and a second plan if
+    /// levels [`VAfterPlan`] names (Helmholtz CH4.3b2b, CH4.3b2d; default [`VAfterPlan::Off`]):
+    /// the waves' level cost over the pairs on the raised levels that keep their waves, where it
+    /// is higher, and a second plan if
     /// any rose ([`HelmholtzFmm::replanned`]; its time is
     /// [`HelmholtzBuildTimings::replan`]). The raised crossovers come from the agreed costs
     /// and V lists, so every rank decides alike, and the output on P ranks is the one-rank

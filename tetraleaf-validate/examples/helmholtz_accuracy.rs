@@ -1360,8 +1360,8 @@ fn auto_name(row: &Row) -> Option<String> {
     })
 }
 
-/// For an exponential-M2L row (or Auto's with waves), ` ρ r` where its counts' reach is not
-/// the corner's, `/parents` or `/children` where its split is named and `/level`, `/leaves`
+/// For an exponential-M2L row (or Auto's with waves), `/parents` or `/children` where its split
+/// is named (and ` ρ r` where its counts' reach was not the corner's, until Helmholtz CHA.5b) and `/level`, `/leaves`
 /// or `/m2l` where the raised levels' form is; else empty.
 fn reach_suffix(row: &Row) -> String {
     if row.m2l != HelmholtzM2l::PlaneWave && row.m2l_plane_wave_min_degree.is_none() {
@@ -1392,7 +1392,7 @@ fn p2p_name(row: &Row) -> String {
 
 /// The setting of a row in one word: `rotation`, `dense`, `classes`, `batched`,
 /// `batched-fused`, `auto ≤ d` (`auto ≤ d, pw ≥ e` with waves) or `planewave` (with ` ρ r`
-/// at another reach), ending with `/rcr-boxes` or `/rcr-pairs` where the Rotation M2L's
+/// at another reach until Helmholtz CHA.5b), ending with `/rcr-boxes` or `/rcr-pairs` where the Rotation M2L's
 /// split is named (Helmholtz CH4.0i).
 fn setting_name(row: &Row) -> String {
     let split = match row.rcr_split {

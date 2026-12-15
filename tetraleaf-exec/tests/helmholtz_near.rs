@@ -190,9 +190,11 @@ fn raised_v_scenario() -> Scenario {
 ///   least `PerPair`'s; one plan; the errors within `NEAR_ERROR_BOUND`; 2 threads and on P
 ///   ranks the one-rank FMM bit for bit;
 /// - under Rotation (no waves) `PerBox` counts nothing and is `PerPair`'s output bit for bit;
-/// - `VAfterPlan::RaisedLevels` (CH4.3b2d's trusted measure) under `PerPair`: raised exactly the
-///   raised levels with waves and V pairs between leaves, a second plan; 2 threads and the
-///   one-rank FMM bit for bit.
+/// - `VAfterPlan::RaisedLevels` (CH4.3b2d's trusted measure) under `PerPair`: the crossovers
+///   before the plan and the M2L per level `PerPair`'s; raised exactly the raised levels with
+///   waves and V pairs between leaves, none fallen, a second plan; V pairs per level at most and
+///   conversions and near interactions at least `PerPair`'s; the errors within
+///   `NEAR_ERROR_BOUND`; 2 threads and the one-rank FMM bit for bit.
 fn check_v_raised(scenario: &Scenario, comm: &SimpleCommunicator) {
     let inputs = &Inputs::new(scenario, 1, comm);
     let kind = scenario.charges;
@@ -258,6 +260,7 @@ fn check_v_raised(scenario: &Scenario, comm: &SimpleCommunicator) {
         .map(|l| sum(fmm_pair.plan().level(l).v().len() as u64))
         .collect();
     let converted_pair = sum(fmm_pair.plan().near_pairs().v_converted as u64);
+    let interactions_pair = sum(fmm_pair.near_interactions().iter().sum());
     let crossovers_pair = fmm_pair.v_crossovers().to_vec();
     // The counts against the per-pair plan's own V rows: per level its computed local leaves
     // with a V entry left, and those entries.
@@ -373,6 +376,13 @@ fn check_v_raised(scenario: &Scenario, comm: &SimpleCommunicator) {
     );
     let trusted = base.clone().v_after_plan(VAfterPlan::RaisedLevels);
     let (fmm, output) = run(&trusted, inputs, kind, comm);
+    // The first plan's crossovers and the operator's M2L per level: `PerPair`'s (Helmholtz
+    // CHA.5b moved these assertions here from `check_v_after_plan`'s removed `AllLevels` cases).
+    assert_eq!(fmm.v_crossovers(), &crossovers_pair[..], "{what}: before");
+    let op = fmm.operator();
+    let m2l_after: Vec<(HelmholtzM2l, usize)> =
+        (0..nlevels).map(|l| (op.m2l_on(l), op.degree(l))).collect();
+    assert_eq!(m2l_after, m2l_pair, "{what}: the M2L and degree per level");
     let after = fmm
         .v_crossovers_after_plan()
         .unwrap_or_else(|| panic!("{what}: no crossovers after the plan"))
@@ -392,6 +402,26 @@ fn check_v_raised(scenario: &Scenario, comm: &SimpleCommunicator) {
         "{what}: {crossovers_pair:?} → {after:?}"
     );
     assert!(fmm.replanned(), "{what}: no second plan");
+    assert!(
+        after.iter().zip(&crossovers_pair).all(|(a, p)| a >= p),
+        "{what}: a crossover fell: {crossovers_pair:?} → {after:?}"
+    );
+    // The second plan's V lists within the first plan's (the operator's buffers hold), and at
+    // least its conversions.
+    let pairs_after: Vec<u64> = (0..nlevels)
+        .map(|l| sum(fmm.plan().level(l).v().len() as u64))
+        .collect();
+    assert!(
+        pairs_after.iter().zip(&pairs_pair).all(|(a, b)| a <= b),
+        "{what}: V pairs per level {pairs_after:?} against {pairs_pair:?}"
+    );
+    let converted_after = sum(fmm.plan().near_pairs().v_converted as u64);
+    let interactions_after = sum(fmm.near_interactions().iter().sum());
+    assert!(
+        converted_after >= converted_pair && interactions_after >= interactions_pair,
+        "{what}: {converted_after} converted and {interactions_after} near interactions against \
+         {converted_pair} and {interactions_pair}"
+    );
     // The per-box price before the plan counts what the per-pair plan leaves, so where a
     // raised level's boxes with a V row are leaves (on this tree), it is the trusted measure's
     // crossover after the plan.
@@ -404,9 +434,18 @@ fn check_v_raised(scenario: &Scenario, comm: &SimpleCommunicator) {
         );
     }
     drop(fmm);
+    let errors_after = helmholtz_common::errors(scenario, inputs, &output, 0, comm);
     if comm.rank() == 0 {
-        println!("{what}: crossovers {crossovers_pair:.0?} → {after:.0?}");
+        println!(
+            "{what}: crossovers {crossovers_pair:.0?} → {after:.0?}; V pairs per level \
+             {pairs_pair:?} → {pairs_after:?}; converted {converted_pair} → {converted_after}"
+        );
     }
+    assert!(
+        errors_after.0 <= NEAR_ERROR_BOUND * errors_pair.0
+            && errors_after.1 <= NEAR_ERROR_BOUND * errors_pair.1,
+        "{what}: errors {errors_after:?} against PerPair's {errors_pair:?}"
+    );
     let (_, threaded) = run(&trusted.clone().threads(2), inputs, kind, comm);
     assert_same(&format!("{what}, 2 threads"), &threaded, &output, comm);
     check_one_rank(&what, &trusted, inputs, kind, &output, comm);

@@ -186,9 +186,14 @@ fn check_yukawa_near_costs(scenario: &Scenario, comm: &SimpleCommunicator) -> us
 /// to the crossover, Rotation above: `Before`'s prices) one plan and `Before`'s bits. Returns whether
 /// some run built a second plan and whether some run was compared with the rules off. Also: the
 /// buffers sized from the plan evaluated (the evaluation grew none); at the machine's costs
-/// `VAfterPlan::RaisedLevels` on top within the bound and the one-rank FMM (`AllLevels` until CHA.5b); named PlaneWave's raised
+/// `VAfterPlan::RaisedLevels` on top within the bound and the one-rank FMM, `Chosen`'s output bit
+/// for bit where it plans once (`AllLevels` until CHA.5b; the fourth value returned: some run
+/// planned twice); named PlaneWave's raised
 /// levels priced per box by `yukawa_raised_crossover` (the third value returned: some level was).
-fn check_yukawa_v_chosen(scenario: &Scenario, comm: &SimpleCommunicator) -> (bool, bool, bool) {
+fn check_yukawa_v_chosen(
+    scenario: &Scenario,
+    comm: &SimpleCommunicator,
+) -> (bool, bool, bool, bool) {
     assert_eq!(scenario.k.0, 0.0, "a Yukawa scenario");
     let inputs = Inputs::new(scenario, 1, comm);
     let kind = scenario.charges;
@@ -200,6 +205,7 @@ fn check_yukawa_v_chosen(scenario: &Scenario, comm: &SimpleCommunicator) -> (boo
         .v_costs(Some(V_COSTS_NEON))
         .v_raised_price(VRaisedPrice::PerBox);
     let (mut replanned, mut compared, mut raised_named) = (false, false, false);
+    let mut after_replanned = false;
     // Batched's term and Auto's waves off: the operator runs the M2L `Before` prices by, so one
     // plan and `Before`'s bits.
     let plain = base.clone().batched_term(false).auto_plane_wave(false);
@@ -337,7 +343,19 @@ fn check_yukawa_v_chosen(scenario: &Scenario, comm: &SimpleCommunicator) -> (boo
             check_one_rank(&name, &chosen, &inputs, kind, &output, comm);
             // With the V rule after the plan on top (its second plan from `Chosen`'s rule).
             let after = chosen.clone().v_after_plan(VAfterPlan::RaisedLevels);
-            let (_, output_after) = run(&after, &inputs, kind, comm);
+            let (fmm_after, output_after) = run(&after, &inputs, kind, comm);
+            let planned_twice = fmm_after.replanned();
+            drop(fmm_after);
+            after_replanned |= planned_twice;
+            // Where no raised level rises, `Chosen`'s output bit for bit.
+            if !planned_twice {
+                assert_same(
+                    &format!("{name}, VAfterPlan: nothing raised"),
+                    &output_after,
+                    &output,
+                    comm,
+                );
+            }
             let (phi_after, grad_after) = errors(scenario, &inputs, &output_after, 0, comm);
             assert!(
                 phi_after < scenario.bound && grad_after < scenario.bound,
@@ -399,7 +417,7 @@ fn check_yukawa_v_chosen(scenario: &Scenario, comm: &SimpleCommunicator) -> (boo
         );
     }
     drop(fmm);
-    (replanned, compared, raised_named)
+    (replanned, compared, raised_named, after_replanned)
 }
 
 /// Real and complex k ignore `YukawaVPrice` (Helmholtz CH2.1d3c2): `scenario` under the cost
@@ -1299,15 +1317,21 @@ fn helmholtz_yukawa() {
     // The V rule on Yukawa priced by the M2L run (CH2.1d3c2): the term's scenarios and the
     // strongly damped cube at κD = 150; real and complex k ignore it.
     let (mut replanned, mut compared, mut raised_named) = (false, false, false);
+    let mut after_replanned = false;
     for scenario in yukawa_term_scenarios()
         .into_iter()
         .chain([yukawa_plane_wave_scenarios()[3].clone()])
     {
-        let (r, c, n) = check_yukawa_v_chosen(&scenario, &comm);
+        let (r, c, n, a) = check_yukawa_v_chosen(&scenario, &comm);
         replanned |= r;
         compared |= c;
         raised_named |= n;
+        after_replanned |= a;
     }
+    assert!(
+        after_replanned,
+        "VAfterPlan::RaisedLevels on top of Chosen built no second plan"
+    );
     assert!(replanned, "Chosen built no second plan");
     assert!(raised_named, "named PlaneWave raised no Yukawa level");
     assert!(compared, "no Chosen run had the rules off's M2L per level");
