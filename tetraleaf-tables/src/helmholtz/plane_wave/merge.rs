@@ -307,6 +307,23 @@ impl<T: RealScalar> MergeLevel<T> {
         self.source_shifts.0.len()
     }
 
+    /// The index among the distinct source shifts of `slot`'s in `direction`, or `None` as
+    /// [`source_shift`](Self::source_shift) (Helmholtz CH7.5d1, for a device).
+    pub fn source_shift_index(&self, direction: Direction, slot: usize) -> Option<usize> {
+        let index = self.source_index[direction.index()][slot];
+        (index != u16::MAX).then_some(index as usize)
+    }
+
+    /// Distinct source shift `index` (2W reals), `index` below
+    /// [`source_shift_count`](Self::source_shift_count).
+    ///
+    /// # Panics
+    ///
+    /// If `index` is out of range.
+    pub fn source_shift_at(&self, index: usize) -> &[T] {
+        &self.source_shifts.0[index]
+    }
+
     /// The child shift of `child` in `direction` (2W reals).
     pub fn child_shift(&self, direction: Direction, child: usize) -> &[T] {
         &self.child_shifts.0[direction.index() * CHILDREN + child]
