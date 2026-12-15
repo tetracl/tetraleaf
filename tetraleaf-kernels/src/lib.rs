@@ -177,6 +177,13 @@
 //! multiply–add is an explicit fma, so each step equals a host `mul_add` replica of its
 //! order bit for bit and the tables' steps to rounding.
 //!
+//! ## The Helmholtz exponential M2L (Helmholtz CH7.5d1)
+//!
+//! [`helmholtz_plane_wave::m2l`] runs one level call of the Helmholtz family's merge and shift
+//! on one level's tables of `tetraleaf_tables::helmholtz::plane_wave`, over CH7.5a's lists, in
+//! four launches as [`plane_wave::m2l`], f64 only; each step equals a host `mul_add` replica of
+//! its order bit for bit and the tables' steps to rounding.
+//!
 //! ## Tests on each backend
 //!
 //! From the repository root (`cargo test` prints the backends it ran with

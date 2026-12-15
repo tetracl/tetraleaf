@@ -186,7 +186,9 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`; tests in `tests/helmholtz/`):
   `the_counts_for_a_smaller_reach_on_every_domain`, about 8 min); the pair (CH6.1c; degree-matched
   study CH6.1f), `pair`, `plane_wave_pair.rs` (RCR within 3× the stated error at resolving degrees;
   ignored `degree_study`, `degree_matched_study`, about 35 min); the merge and its precision rule
-  (CH6.1d, CH6.1e, CH6.1g), `merge`, `plane_wave_merge.rs`; Yukawa (CH2.1d2, CH2.1d2b),
+  (CH6.1d, CH6.1e, CH6.1g), `merge`, `plane_wave_merge.rs`; the read-only accessors for a device (CH7.5d1:
+  `cos_table`, `sin_table`, `outgoing_factors`, `incoming_factors`, `frame_blocks`, `source_shift_index`,
+  `source_shift_at`), restated bit for bit by `plane_wave_device.rs`; Yukawa (CH2.1d2, CH2.1d2b),
   `pair` "Yukawa", `plane_wave_yukawa.rs` (ignored `yukawa_against_rcr_on_every_domain`,
   `yukawa_pairs_at_the_fmms_degrees`).
 - Diagonal form: conversions (CH4.1a; modes CH4.6a1; the layout's accessors for a device, CH7.4a:
