@@ -31,7 +31,8 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
   autotuner and its cache.
 - `helmholtz`: `Wavenumber` and the leaf rule (`mod.rs`), `degree`, `densities`, `operator` (with the
   private `operator_plane_wave.rs`, `operator_rcr.rs`, `operator_diagonal.rs`, `operator_phi.rs`,
-  `operator_yukawa.rs`, `batched.rs`), `node_tables` (private: the tables per node, CH8.0b),
+  `operator_yukawa.rs`, `batched.rs`), `machine` (crate-private: `MachineClass` and every constant the machine
+  class chooses, one table per class, CHA.13), `node_tables` (private: the tables per node, CH8.0b),
   `node_signatures` (private: the diagonal form's source signatures per node, CH8.0c2a), `device` (feature `gpu`: the
   Helmholtz device operator, CH7.2a; P2P on the device, CH7.2c; the leaf operators, CH7.3d; the translations, CH7.1b), `fmm` (with the private `near.rs`,
   the V rule's counting, CHA.7a1; and `fmm/build.rs`, the steps
@@ -136,7 +137,9 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
   need it (`check_plane_wave` the empty-box rule off, `check_v_after_plan` `PerPair`). `check_defaults`
   (and the feature's own check) tests the default. A new default names its old value in
   `default_builder` or in the checks it would change.
-- Defaults that read the machine class (`Isa`; constraint 9): Batched's crossover and m*, the waves'
+- Defaults that read the machine class (`Isa`; constraint 9; one table per class in `helmholtz/machine.rs`, read through
+  `MachineClass::of`, CHA.13: a new class-chosen constant goes there, never in a `match isa` of its own; its partitions
+  pinned by `tests/helmholtz/machine.rs`): Batched's crossover and m*, the waves'
   smallest degree, the diagonal form's, V and W/X costs, Yukawa's M2L costs, the points per leaf, and under
   `DipolePricing::Measured` the dipoles' prices (`dipole_prices_for`, CH9.0c2b). The
   builder agrees each over the ranks. A test whose plan or levels must not depend on the machine names
