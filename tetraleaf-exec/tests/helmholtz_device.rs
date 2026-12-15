@@ -1,4 +1,4 @@
-//! The Helmholtz FMM's device path (Helmholtz CH7.2a, CH7.2c): its own executable, whose one test
+//! The Helmholtz FMM's device path (Helmholtz CH7.2a, CH7.2c, CH7.3d): its own executable, whose one test
 //! initialises MPI at `Threading::Funneled`, over the scenarios of `helmholtz_common/`.
 //!
 //! - **The refusals** (every build, every rank, before any table): f32 with a device backend
@@ -7,7 +7,7 @@
 //!   (`HelmholtzFmmError::DevicePairCalls`), a device on some ranks only
 //!   (`HelmholtzFmmError::BackendDiffers`, several ranks).
 //! - **Every kind on the host** (CH7.2a's placement, by `host_fallback` since CH7.2c, which puts
-//!   P2P on the device by default): on each device backend compiled in and
+//!   P2P on the device by default, and CH7.3d the leaf operators): on each device backend compiled in and
 //!   present (the CPU runtime; CUDA where built with `cuda`, on locust), the device FMM's output
 //!   is the host FMM's of the same settings bit for bit, on real k, complex k and Yukawa (the
 //!   one-plane path and complex charges), one and three vectors, with and without gradients, on
@@ -16,16 +16,23 @@
 //!   diagonal form, its source signatures per node on several ranks of one node: every M2L call
 //!   reaches the host operator, a collective over the node there), in release builds.
 //! - **The transfers** of an evaluation: one upload of the local source store, one zeroing
-//!   launch, per level with targets one download and one upload for each of L2P, M2P and P2P
-//!   (with P2P on the device: L2P and M2P, and at most one P2P launch per level), the output's
-//!   download, and on several ranks one upload of the ghost tail.
-//! - **P2P on the device** (CH7.2c, the default placement): on each backend the device FMM
-//!   against the host FMM of the same settings, φ and ∇φ within 10⁻¹² relative L2 over every
-//!   target (`difference`), and the errors of both against the direct sum, every target, per
-//!   vector (`errors`, `dipole_errors`), within 0.1 % of each other (|e_d / e_h − 1| ≤ 10⁻³);
-//!   two evaluations bit for bit; on P ranks the one-rank device FMM bit for bit. Real k, complex
-//!   k and Yukawa (real and complex charges), one and three vectors, the defaults at kD = 100
-//!   (release); dipoles alone and with charges, real and complex moments, on each kind of k.
+//!   launch, per level with targets one download and one upload for each of L2P, M2P and P2P on
+//!   the host, per level at most a launch for each kind on the device, an upload for each leaf
+//!   kind there and a download for P2M and P2L there, the output's download, and on several ranks
+//!   one upload of the ghost tail; one sync per download; each kind's `placement`.
+//! - **P2P alone on the device** (CH7.2c; the leaf operators by `host_fallback`): on each backend
+//!   the device FMM against the host FMM of the same settings, φ and ∇φ within 10⁻¹² relative L2
+//!   over every target (`difference`), and the errors of both against the direct sum, every
+//!   target, per vector (`errors`, `dipole_errors`), within 0.1 % of each other
+//!   (|e_d / e_h − 1| ≤ 10⁻³); two evaluations bit for bit; on P ranks the one-rank device FMM
+//!   bit for bit. Real k, complex k and Yukawa (real and complex charges), one and three vectors,
+//!   the defaults at kD = 100 (release); dipoles alone and with charges, real and complex moments,
+//!   on each kind of k.
+//! - **The leaf operators on the device** (CH7.3d, the default placement: P2P, P2M, L2P, M2P and
+//!   P2L): the same cases and measures, the difference from the host FMM within a hundredth of
+//!   the host's error against the direct sum (docs/helmholtz/tasks/CH7.3d.md, "The reading");
+//!   each leaf kind alone beside P2P; the stride path (p < q under `PlaneWaveRaise::M2l`) at
+//!   ε = 10⁻⁸; the defaults on Yukawa at κD = 30 (pruning on; release).
 //! - **Charges and dipoles** at every source on the cube at kD = 1, bit for bit, and the output
 //!   pass's oracle `reference_output` on every case above, the evaluation's bits.
 //! - **A device error** (`inject_device_error` on rank 0): the evaluation fails on rank 0 with
@@ -50,8 +57,8 @@ use mpi::traits::Communicator;
 use tetraleaf_exec::fmm::Placement;
 use tetraleaf_exec::fmm::{Backend, FmmError, OperatorKind, SettingsError};
 use tetraleaf_exec::helmholtz::{
-    ChargeKind, Degrees, HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzFmmError, Output, SourceType,
-    Wavenumber,
+    ChargeKind, Degrees, HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzFmmError, Output,
+    PlaneWaveRaise, SourceType, Wavenumber,
 };
 
 #[allow(
@@ -192,8 +199,13 @@ fn run_twice<'o>(
 }
 
 /// The device FMM's relative L2 difference from the host FMM of the same settings, φ and ∇φ
-/// over every target (Helmholtz CH7.2c's acceptance).
+/// over every target, with P2P alone on the device (Helmholtz CH7.2c's acceptance).
 const DEVICE_DIFFERENCE: f64 = 1e-12;
+
+/// With the leaf operators on the device (Helmholtz CH7.3d's acceptance, "within error"): the
+/// device FMM's relative L2 difference from the host FMM, φ and ∇φ over every target, at most this
+/// fraction of the host FMM's relative L2 error against the direct sum (the worst vector's).
+const ERROR_FRACTION: f64 = 1e-2;
 
 /// The device FMM's errors against the direct sum may differ from the host FMM's by this
 /// fraction of the host's (Helmholtz CH7.2c's acceptance, docs/phase4/README.md's 0.1 %).
@@ -202,42 +214,69 @@ const ERROR_RATIO: f64 = 1e-3;
 /// Every kind on the host fallback: the host FMM's bits.
 const EVERY_KIND: [OperatorKind; 8] = OperatorKind::ALL;
 
-/// The transfers of the last evaluation of `fmm`, agreed by every rank: at most one upload of
-/// the local source store and one zeroing launch (none where the rank holds no value), per
-/// level whose local leaves hold a target a download and an upload for each of L2P, M2P and,
-/// with `p2p_on_device` false, P2P (a call whose leaves hold no target moves nothing: a balanced
-/// tree has empty leaves), with it at most one P2P launch per such level, the output's download,
-/// on several ranks at most one upload of the ghost tail; one sync per download; P2P where
-/// `p2p_on_device` says and every other kind on the host. The bytes are not asserted.
+/// The leaf operators with device kernels (Helmholtz CH7.3d), on the device by default.
+const LEAF_KINDS: [OperatorKind; 4] = [
+    OperatorKind::P2m,
+    OperatorKind::P2l,
+    OperatorKind::L2p,
+    OperatorKind::M2p,
+];
+
+/// The kinds with device kernels: P2P (Helmholtz CH7.2c) and the leaf operators (CH7.3d).
+const DEVICE_KINDS: [OperatorKind; 5] = [
+    OperatorKind::P2m,
+    OperatorKind::P2l,
+    OperatorKind::L2p,
+    OperatorKind::M2p,
+    OperatorKind::P2p,
+];
+
+/// The kinds of [`DEVICE_KINDS`] not named in `fallback`: those a device FMM with
+/// `host_fallback(fallback)` runs on the device.
+fn on_device(fallback: &[OperatorKind]) -> Vec<OperatorKind> {
+    DEVICE_KINDS
+        .into_iter()
+        .filter(|kind| !fallback.contains(kind))
+        .collect()
+}
+
+/// The transfers of the last evaluation of `fmm`, agreed by every rank, with the kinds
+/// `device` on the device and every other kind on the host (`placement`). At most one upload of
+/// the local source store and one zeroing launch (none where the rank holds no value); per level
+/// whose local leaves hold a target a download and an upload for each of L2P, M2P and P2P on the
+/// host (a call whose leaves hold no target moves nothing: a balanced tree has empty leaves);
+/// per level at most one launch for each kind on the device, one upload for each leaf kind on the
+/// device and one download for P2M and P2L on the device; the output's download; on several
+/// ranks at most one upload of the ghost tail; one sync per download. Without a leaf kind on the
+/// device, the downloads of the host-fallback calls come in whole levels (CH7.2a's count). The
+/// bytes are not asserted.
 #[cfg(feature = "gpu")]
 fn check_transfers(
     fmm: &HelmholtzFmm<'_, f64>,
     what: &str,
-    p2p_on_device: bool,
+    device: &[OperatorKind],
     comm: &SimpleCommunicator,
 ) {
     let evaluation = fmm.device_counters().expect("a device FMM").evaluation;
     let leaves = fmm.plan().index().leaves();
+    let nlevels = fmm.plan().nlevels() as u64;
     let levels = (0..fmm.plan().nlevels())
         .filter(|&level| !leaves.local(level).is_empty())
         .count() as u64;
     let ghosts = u64::from(!leaves.ghosts().is_empty());
+    let placed = |kind: OperatorKind| device.contains(&kind);
+    let count = |kinds: &[OperatorKind]| kinds.iter().filter(|&&kind| placed(kind)).count() as u64;
+    // The host-fallback kinds that move the target output: a download and an upload per level.
+    let output_kinds = 3 - count(&[OperatorKind::L2p, OperatorKind::M2p, OperatorKind::P2p]);
+    let leaf_kinds = count(&LEAF_KINDS);
+    let expanding = count(&[OperatorKind::P2m, OperatorKind::P2l]);
     let fallback = evaluation.downloads.saturating_sub(1);
-    let extra = evaluation.uploads.checked_sub(fallback);
-    // The fallback kinds with a download and an upload per level: L2P, M2P and P2P on the host.
-    let kinds = if p2p_on_device { 2 } else { 3 };
-    let launches = if p2p_on_device { 1 + levels } else { 1 };
-    let placed = |kind: OperatorKind| {
-        if kind == OperatorKind::P2p && p2p_on_device {
-            Placement::Device
-        } else {
-            Placement::Host
-        }
-    };
-    let checks = [
+    let uploads = evaluation.uploads;
+    let launches = 1 + count(&DEVICE_KINDS) * nlevels;
+    let mut checks = vec![
         (
             evaluation.launches <= launches,
-            "at most the zeroing launch and a P2P launch per level",
+            "at most the zeroing launch and a launch per level and kind on the device",
         ),
         (
             evaluation.syncs == evaluation.downloads,
@@ -245,24 +284,36 @@ fn check_transfers(
         ),
         (evaluation.downloads >= 1, "the output's download"),
         (
-            fallback.is_multiple_of(kinds),
-            "a download per host-fallback kind and level",
+            fallback <= output_kinds * levels + expanding * nlevels,
+            "at most a download per level and kind",
         ),
         (
-            fallback <= kinds * levels,
-            "at most the levels with local leaves",
+            uploads <= 1 + ghosts + output_kinds * levels + leaf_kinds * nlevels,
+            "the uploads: the fallbacks', the leaf calls', the sources' and the ghosts'",
         ),
         (
-            extra.is_some_and(|extra| extra <= 1 + ghosts),
-            "the uploads: the fallbacks', the sources' and the ghosts'",
-        ),
-        (
-            OperatorKind::ALL
-                .iter()
-                .all(|&kind| fmm.placement(kind) == placed(kind)),
-            "P2P where placed, every other kind on the host",
+            OperatorKind::ALL.iter().all(|&kind| {
+                fmm.placement(kind)
+                    == if placed(kind) {
+                        Placement::Device
+                    } else {
+                        Placement::Host
+                    }
+            }),
+            "each kind where placed",
         ),
     ];
+    if leaf_kinds == 0 {
+        let extra = uploads.checked_sub(fallback);
+        checks.push((
+            output_kinds == 0 || fallback.is_multiple_of(output_kinds),
+            "a download per host-fallback kind and level",
+        ));
+        checks.push((
+            extra.is_some_and(|extra| extra <= 1 + ghosts),
+            "the uploads: the fallbacks', the sources' and the ghosts'",
+        ));
+    }
     let failed: Vec<&str> = checks
         .iter()
         .filter(|(ok, _)| !ok)
@@ -291,7 +342,7 @@ fn check_host_bits(
     let (fmm, device) = run_twice(&builder, backend, &inputs, kind, comm);
     assert_same(&what, &device, &host, comm);
     #[cfg(feature = "gpu")]
-    check_transfers(&fmm, &what, false, comm);
+    check_transfers(&fmm, &what, &[], comm);
     // The output pass's oracle reads the device's output too.
     assert_same(
         &format!("{what}: reference_output"),
@@ -334,19 +385,32 @@ fn check_dipoles(backend: Backend, comm: &SimpleCommunicator) {
 type ErrorPair = ((f64, f64), (f64, f64));
 
 /// The device FMM's output `device` against the host FMM's `host` of the same settings: φ and ∇φ
-/// within [`DEVICE_DIFFERENCE`] relative L2 over every target, and each pair of errors against the
-/// direct sum (φ, ∇φ; per vector) within [`ERROR_RATIO`] of the host's; agreed (the measures are
-/// global sums). Prints the worst of each on rank 0.
+/// within [`DEVICE_DIFFERENCE`] relative L2 over every target with P2P alone on the device
+/// (`leaves` false), else within [`ERROR_FRACTION`] of the host's error against the direct sum
+/// (the worst vector's, φ and ∇φ apart); and each pair of errors against the direct sum (φ, ∇φ;
+/// per vector) within [`ERROR_RATIO`] of the host's; agreed (the measures are global sums).
+/// Prints the worst of each on rank 0.
 fn check_close(
     what: &str,
     (device, host): (&Output<f64>, &Output<f64>),
     errors: &[ErrorPair],
+    leaves: bool,
     comm: &SimpleCommunicator,
 ) {
     let (phi, grad) = difference(device, host, comm);
+    let worst_host = |part: fn(&ErrorPair) -> f64| errors.iter().map(part).fold(0.0, f64::max);
+    let (bound_phi, bound_grad) = if leaves {
+        (
+            ERROR_FRACTION * worst_host(|e| e.1.0),
+            ERROR_FRACTION * worst_host(|e| e.1.1),
+        )
+    } else {
+        (DEVICE_DIFFERENCE, DEVICE_DIFFERENCE)
+    };
     assert!(
-        phi <= DEVICE_DIFFERENCE && grad <= DEVICE_DIFFERENCE,
-        "{what}: the device FMM differs from the host's by {phi:.2e} (φ), {grad:.2e} (∇φ)"
+        phi <= bound_phi && grad <= bound_grad,
+        "{what}: the device FMM differs from the host's by {phi:.2e} (φ), {grad:.2e} (∇φ), \
+         bounds {bound_phi:.2e}, {bound_grad:.2e}"
     );
     // A zero host error (∇φ without gradients) asks for a zero device error.
     let ratio = |d: f64, h: f64| {
@@ -367,35 +431,43 @@ fn check_close(
         worst = worst.max(r);
     }
     if comm.rank() == 0 {
-        let (e_phi, e_grad) = errors[0].1;
+        let (e_phi, e_grad) = (worst_host(|e| e.1.0), worst_host(|e| e.1.1));
+        // The difference as a fraction of the host's error (CH7.3d's reading).
+        let fraction = |d: f64, e: f64| if e == 0.0 { 0.0 } else { d / e };
         println!(
             "{what}: device − host {phi:.2e} (φ), {grad:.2e} (∇φ); host errors {e_phi:.2e}, \
-             {e_grad:.2e}; error ratios within {worst:.2e}"
+             {e_grad:.2e}; fractions {:.2e}, {:.2e}; error ratios within {worst:.2e}",
+            fraction(phi, e_phi),
+            fraction(grad, e_grad)
         );
     }
 }
 
-/// On `backend`, P2P on the device (the default placement, Helmholtz CH7.2c): the device FMM of
-/// `builder` with `m` vectors against the host FMM ([`check_close`]), two evaluations bit for bit,
-/// the placement and transfers, `reference_output`, and on P ranks the one-rank device FMM.
-fn check_device_p2p(
+/// On `backend`, the kinds of [`DEVICE_KINDS`] not in `fallback` on the device (P2P alone with
+/// `fallback` [`LEAF_KINDS`], Helmholtz CH7.2c; the default placement with `fallback` empty,
+/// CH7.3d): the device FMM of `builder` with `m` vectors against the host FMM ([`check_close`]),
+/// two evaluations bit for bit, the placement and transfers, `reference_output`, and on P ranks
+/// the one-rank device FMM.
+fn check_device(
     scenario: &Scenario,
     builder: &HelmholtzFmmBuilder,
     m: usize,
+    fallback: &[OperatorKind],
     backend: Backend,
     comm: &SimpleCommunicator,
 ) {
+    let device_kinds = on_device(fallback);
     let what = format!(
-        "{backend}, P2P on the device: {} with {m} vectors",
+        "{backend}, {device_kinds:?} on the device: {} with {m} vectors",
         scenario.name
     );
     let inputs = Inputs::new(scenario, m, comm);
     let kind = scenario.charges;
-    let builder = builder.clone().vectors(m);
+    let builder = builder.clone().vectors(m).host_fallback(fallback.to_vec());
     let (_, host) = run(&builder, &inputs, kind, comm);
     let (fmm, device) = run_twice(&builder, backend, &inputs, kind, comm);
     #[cfg(feature = "gpu")]
-    check_transfers(&fmm, &what, true, comm);
+    check_transfers(&fmm, &what, &device_kinds, comm);
     assert_same(
         &format!("{what}: reference_output"),
         &fmm.reference_output(),
@@ -411,7 +483,8 @@ fn check_device_p2p(
             )
         })
         .collect();
-    check_close(&what, (&device, &host), &errors, comm);
+    let leaves = device_kinds.len() > 1;
+    check_close(&what, (&device, &host), &errors, leaves, comm);
     check_one_rank(
         &what,
         &builder.backend(backend),
@@ -422,31 +495,136 @@ fn check_device_p2p(
     );
 }
 
-/// On `backend`, P2P on the device with `sources` (dipoles alone, or charges and dipoles; real or
-/// complex moments as the scenario's charges): the device FMM against the host FMM
-/// ([`check_close`] with `dipole_errors`), and on P ranks the one-rank device FMM.
+/// On `backend`, with `sources` (dipoles alone, or charges and dipoles; real or complex moments as
+/// the scenario's charges) and the kinds of [`DEVICE_KINDS`] not in `fallback` on the device: the
+/// device FMM against the host FMM ([`check_close`] with `dipole_errors`), and on P ranks the
+/// one-rank device FMM.
 fn check_device_dipoles(
     scenario: &Scenario,
     sources: SourceType,
+    fallback: &[OperatorKind],
     backend: Backend,
     comm: &SimpleCommunicator,
 ) {
-    let what = format!("{backend}, P2P on the device: {}, {sources}", scenario.name);
+    let device_kinds = on_device(fallback);
+    let what = format!(
+        "{backend}, {device_kinds:?} on the device: {}, {sources}",
+        scenario.name
+    );
     let inputs = DipoleInputs::new(scenario, comm);
     let how = (scenario.charges, sources);
-    let builder = default_builder(scenario);
+    let builder = default_builder(scenario).host_fallback(fallback.to_vec());
     let (_, host) = run_sources(&builder, &inputs, how, comm);
     let device_builder = builder.backend(backend);
     let (fmm, device) = run_sources(&device_builder, &inputs, how, comm);
     #[cfg(feature = "gpu")]
-    check_transfers(&fmm, &what, true, comm);
+    check_transfers(&fmm, &what, &device_kinds, comm);
     drop(fmm);
     let errors = [(
         dipole_errors(scenario, &inputs, sources, &device, comm),
         dipole_errors(scenario, &inputs, sources, &host, comm),
     )];
-    check_close(&what, (&device, &host), &errors, comm);
+    let leaves = device_kinds.len() > 1;
+    check_close(&what, (&device, &host), &errors, leaves, comm);
     check_one_rank_sources(&what, &device_builder, &inputs, how, &device, comm);
+}
+
+/// The library's defaults at the scenario's wavenumber, ε = 10⁻⁶, its charges and gradients.
+fn library_defaults(scenario: &Scenario) -> HelmholtzFmmBuilder {
+    let k = Wavenumber::new(scenario.k.0, scenario.k.1).unwrap();
+    HelmholtzFmmBuilder::new(k, Degrees::Tolerance(1e-6))
+        .charges(scenario.charges)
+        .gradients(scenario.gradients)
+}
+
+/// On `backend`, each leaf kind alone on the device beside P2P (the others by `host_fallback`), so
+/// that a failure names its kind ([`check_device`]).
+fn check_each_kind(
+    scenario: &Scenario,
+    builder: &HelmholtzFmmBuilder,
+    backend: Backend,
+    comm: &SimpleCommunicator,
+) {
+    for kind in LEAF_KINDS {
+        let fallback: Vec<_> = LEAF_KINDS.into_iter().filter(|&k| k != kind).collect();
+        check_device(scenario, builder, 1, &fallback, backend, comm);
+    }
+}
+
+/// Prints the host FMM's relative L2 difference between its batched leaf kernels and the
+/// per-point reference (`reference_leaves`), the host's own spread of P2M and L2P, beside the
+/// device's (CH7.3d's record; not a pass).
+fn print_reference_leaves(
+    scenario: &Scenario,
+    builder: &HelmholtzFmmBuilder,
+    comm: &SimpleCommunicator,
+) {
+    let inputs = Inputs::new(scenario, 1, comm);
+    let (_, batched) = run(builder, &inputs, scenario.charges, comm);
+    let reference = builder.clone().reference_leaves(true);
+    let (_, per_point) = run(&reference, &inputs, scenario.charges, comm);
+    let (phi, grad) = difference(&batched, &per_point, comm);
+    if comm.rank() == 0 {
+        println!(
+            "{}: host batched leaves − reference leaves {phi:.2e} (φ), {grad:.2e} (∇φ)",
+            scenario.name
+        );
+    }
+}
+
+/// That `builder` prunes a level on the scenario (the defaults' pruning, CH7.3d), agreed, and
+/// prints how many. Pruning stops above the coarsest occupied leaf (`helmholtz::pruning`), so
+/// no leaf call has work on a pruned level: the device's skip mirrors the host's guard.
+fn check_pruned(scenario: &Scenario, builder: &HelmholtzFmmBuilder, comm: &SimpleCommunicator) {
+    let inputs = Inputs::new(scenario, 1, comm);
+    let (fmm, _) = run(builder, &inputs, scenario.charges, comm);
+    assert!(
+        everywhere(fmm.pruned_levels() > 0, comm),
+        "{}: the library's defaults prune no level",
+        scenario.name
+    );
+    if comm.rank() == 0 {
+        println!(
+            "{}, the library's defaults: {} pruned levels of {}",
+            scenario.name,
+            fmm.pruned_levels(),
+            fmm.nlevels()
+        );
+    }
+}
+
+/// That `builder` raises a level whose leaf operators stay at its translation degree (the
+/// stride path of the device's leaf calls, p < q) and that a raised level holds leaf work on
+/// some rank (local leaves, X lists, or W lists into it from the level above), on the host;
+/// agreed.
+fn check_raised(scenario: &Scenario, builder: &HelmholtzFmmBuilder, comm: &SimpleCommunicator) {
+    let inputs = Inputs::new(scenario, 1, comm);
+    let (fmm, _) = run(builder, &inputs, scenario.charges, comm);
+    let operator = fmm.operator();
+    let raised: Vec<usize> = (0..operator.nlevels())
+        .filter(|&l| operator.translation_degree(l) < operator.degree(l))
+        .collect();
+    assert!(
+        everywhere(!raised.is_empty(), comm),
+        "{}: no level raised under PlaneWaveRaise::M2l",
+        scenario.name
+    );
+    let plan = fmm.plan();
+    let lists = plan.levels();
+    let work = |l: usize| {
+        !plan.index().leaves().local(l).is_empty()
+            || !lists[l].x().is_empty()
+            || (l > 0 && !lists[l - 1].w().is_empty())
+    };
+    let here = raised.iter().any(|&l| work(l));
+    assert!(
+        !everywhere(!here, comm),
+        "{}: no raised level holds leaf work",
+        scenario.name
+    );
+    if comm.rank() == 0 {
+        println!("{}: raised levels {raised:?}", scenario.name);
+    }
 }
 
 /// On `backend`, a device error injected on rank 0 fails the evaluation on every rank.
@@ -500,19 +678,35 @@ fn helmholtz_device() {
     for &backend in &backends {
         for scenario in &cases {
             for m in [1, 3] {
-                check_host_bits(scenario, &default_builder(scenario), m, backend, &comm);
-                check_device_p2p(scenario, &default_builder(scenario), m, backend, &comm);
+                let builder = default_builder(scenario);
+                check_host_bits(scenario, &builder, m, backend, &comm);
+                // P2P alone on the device (CH7.2c), then the default placement (CH7.3d).
+                check_device(scenario, &builder, m, &LEAF_KINDS, backend, &comm);
+                check_device(scenario, &builder, m, &[], backend, &comm);
             }
         }
-        // The near field at ε = 10⁻⁶ (the kernel's contract against a tight FMM): the cube at
-        // kD = 20, complex charges, gradients.
+        // The near field and the leaf operators at ε = 10⁻⁶ (the kernels' contracts against a
+        // tight FMM): the cube at kD = 20, complex charges, gradients.
         if release {
             let scenario = &scenarios()[4];
-            check_device_p2p(scenario, &default_builder(scenario), 1, backend, &comm);
+            let builder = default_builder(scenario);
+            check_device(scenario, &builder, 1, &LEAF_KINDS, backend, &comm);
+            check_device(scenario, &builder, 1, &[], backend, &comm);
         }
+        // Each leaf kind alone on the device beside P2P (CH7.3d), so that a failure names its
+        // kind: the cube at kD = 20 + 2i, gradients, rank 0 empty.
+        let scenario = &scenarios()[0];
+        check_each_kind(scenario, &default_builder(scenario), backend, &comm);
+        // The stride path (leaf operators at p < q on the raised levels, `PlaneWaveRaise::M2l`)
+        // at the tightest shared tolerance, ε = 10⁻⁸: the cube at kD = 20 + 2i, real charges,
+        // gradients.
+        let scenario = &resolving_scenarios()[3];
+        let raised = default_builder(scenario).plane_wave_raise(PlaneWaveRaise::M2l);
+        check_raised(scenario, &raised, &comm);
+        check_device(scenario, &raised, 1, &[], backend, &comm);
         // Dipoles on the device: real k (real moments on the clusters at kD = 20; complex on the
         // cube at kD = 1), complex k (kD = 20 + 2i, rank 0 empty), Yukawa (κD = 1, real; κD = 30,
-        // complex), alone and with charges.
+        // complex), alone and with charges; P2P alone, then the default placement.
         for scenario in [
             &scenarios()[2],
             &scenarios()[1],
@@ -521,19 +715,27 @@ fn helmholtz_device() {
             &yukawa_scenarios()[1],
         ] {
             for sources in [SourceType::Dipoles, SourceType::ChargesAndDipoles] {
-                check_device_dipoles(scenario, sources, backend, &comm);
+                check_device_dipoles(scenario, sources, &LEAF_KINDS, backend, &comm);
+                check_device_dipoles(scenario, sources, &[], backend, &comm);
             }
         }
         // The library's defaults (the diagonal form; on several ranks of a node the tables and
-        // the source signatures per node) on the clusters at kD = 100.
+        // the source signatures per node) on the clusters at kD = 100, and on Yukawa at κD = 30
+        // (pruning on: the pruned levels' calls skipped as the host's).
         if release {
             let scenario = &scenarios()[5];
-            let k = Wavenumber::new(scenario.k.0, scenario.k.1).unwrap();
-            let defaults = HelmholtzFmmBuilder::new(k, Degrees::Tolerance(1e-6))
-                .charges(scenario.charges)
-                .gradients(scenario.gradients);
+            let defaults = library_defaults(scenario);
             check_host_bits(scenario, &defaults, 1, backend, &comm);
-            check_device_p2p(scenario, &defaults, 1, backend, &comm);
+            check_device(scenario, &defaults, 1, &LEAF_KINDS, backend, &comm);
+            check_device(scenario, &defaults, 1, &[], backend, &comm);
+            // The case whose device − host difference is the largest (CH7.3d's record): each
+            // kind alone, and the host's own two leaf paths' difference beside it.
+            check_each_kind(scenario, &defaults, backend, &comm);
+            print_reference_leaves(scenario, &defaults, &comm);
+            let scenario = &yukawa_scenarios()[1];
+            let defaults = library_defaults(scenario);
+            check_pruned(scenario, &defaults, &comm);
+            check_device(scenario, &defaults, 1, &[], backend, &comm);
         }
         check_dipoles(backend, &comm);
         check_device_error(backend, &comm);

@@ -33,7 +33,7 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
   private `operator_plane_wave.rs`, `operator_rcr.rs`, `operator_diagonal.rs`, `operator_phi.rs`,
   `operator_yukawa.rs`, `batched.rs`), `node_tables` (private: the tables per node, CH8.0b),
   `node_signatures` (private: the diagonal form's source signatures per node, CH8.0c2a), `device` (feature `gpu`: the
-  Helmholtz device operator, CH7.2a; P2P on the device, CH7.2c), `fmm` (with the private `near.rs`,
+  Helmholtz device operator, CH7.2a; P2P on the device, CH7.2c; the leaf operators, CH7.3d), `fmm` (with the private `near.rs`,
   the V rule's counting, CHA.7a1; and `fmm/build.rs`, the steps
   of `HelmholtzFmmBuilder::build`, CHA.7a2), `pruning`.
 
@@ -304,7 +304,8 @@ module docs `helmholtz::operator` unless named):
   `tests/helmholtz/densities.rs`' `dipole_*`, `helmholtz_common/dipoles.rs` (run by `helmholtz_fmm.rs`).
 - The device path's skeleton (CH7.2a; `HelmholtzFmmBuilder::backend`, `helmholtz::device`, `HelmholtzFmm::device_counters`,
   `placement`): `helmholtz::device`; `tests/helmholtz_device.rs` (its own MPI executable). P2P on the device (CH7.2c;
-  `HelmholtzFmmBuilder::host_fallback`): `check_device_p2p`, `check_device_dipoles`.
+  `HelmholtzFmmBuilder::host_fallback`): `check_device`, `check_device_dipoles` (the leaf kinds named). The leaf
+  operators on the device (CH7.3d; the host stores' regions per call): the same with no fallback, `check_each_kind`, `check_raised`.
 - f64 range (CH2.3b): `tests/helmholtz/range.rs`, `check_errors`. The diagonal form under strong damping
   (CH5.5; the bound and transfer series in `tetraleaf_ref::helmholtz::diagonal`): `the_rule_at_strong_damping`,
   `check_diagonal_range` (`helmholtz_m2l`).
@@ -369,9 +370,10 @@ Features `gpu` (`tetraleaf-kernels`) and `cpu`, `metal`, `cuda`, each enabling `
 none on by default. `Backend::Host` stays the default, and without the features the host path builds
 and runs unchanged. Requirements 3–9 of docs/phase4/README.md; design docs/design/device-path.md; the
 `device` and `tune` module docs.
-- Residency: plan views, geometry and tables uploaded once per `Fmm`, points once per build, charges
-  and output once per evaluation, one sync per evaluation (at the download); every other launch is
-  queued. A new launch belongs in `tests/device_common`'s transfer formula. On several ranks each
+- Residency (Laplace's device path): plan views, geometry and tables uploaded once per `Fmm`, points once
+  per build, charges and output once per evaluation, one sync per evaluation (at the download); every other
+  launch is queued. The Helmholtz device path's exception until its expansions are resident (CH7.1): a sync
+  at each P2M and P2L download and each host-fallback call (below, "The Helmholtz device path"). A new launch belongs in `tests/device_common`'s transfer formula. On several ranks each
   exchange event moves exactly what the exchange sends and receives (the `device` module docs,
   "Several ranks"; 1 + [anything sent] + r_s syncs per evaluation, at most 2 + r_s).
 - Accumulation, no atomics, determinism: tetraleaf-kernels/CLAUDE.md; every launch and transfer from the
@@ -435,12 +437,21 @@ and runs unchanged. Requirements 3–9 of docs/phase4/README.md; design docs/des
   layout on CUDA. Its checks: against the host FMM of the same settings within 10⁻¹² relative L2 (φ, ∇φ, every
   target), errors against the direct sum within 0.1 % of the host's (every target, per vector), P ranks bit for bit
   the one-rank device FMM, charges and dipoles.
-- The multipoles and locals stay in the evaluator's host stores until a kind that writes or reads them runs on the
-  device (CH7.3 decides the exchanges then); the leaf stores and the target output are on the device. A
-  host-fallback call of L2P, M2P or P2P moves its leaves' region of the target output through the mirror.
+- P2M, L2P, M2P and P2L run on the device by default (CH7.3d): one `helmholtz_leaf` launch per level call with work,
+  the host's k̂, s, β, leaf degree p and stride q (`Level::new(k̂, 1)` at k r_l for P2M and L2P, `Level::new(k̂, 1/2)` at
+  the leaves' `k_hat` for P2L and M2P), none on a pruned level (`skips`), the host operator above the kernels' degree
+  510; the views `p2m`, `x` (re-based to the local window), `w`, `l2p` and `BoxCoordinates` uploaded at attach. Their
+  checks: within a hundredth of the host's error against the direct sum of the host FMM (φ, ∇φ, every target), the
+  errors within 0.1 % of the host's, P ranks bit for bit the one-rank device FMM (docs/helmholtz/tasks/CH7.3d.md).
+- The multipoles and locals stay in the evaluator's host stores (CH7.3's decision): each leaf call on the device
+  uploads the region it reads or adds into (a level's multipoles, a window's locals) to one device buffer and P2M and
+  P2L download it, so every exchange runs on the host stores; `host_data` lists each event with its reason, and a kind
+  that keeps expansions on the device (CH7.1) decides each anew. The leaf stores and the target output are on the
+  device. A host-fallback call of L2P, M2P or P2P moves its leaves' region of the target output through the mirror.
 - Never return early from a host-placed level call before it reaches the host operator: a diagonal level with
   source signatures per node is a collective over the node inside `m2l`. A kind on the device replaces its host
-  call (P2P, which holds no collective); M2L keeps every call on every rank when it moves (CH7.1, CH7.4).
+  call (P2P and the leaf operators, which hold no collective); M2L keeps every call on every rank when it moves
+  (CH7.1, CH7.4).
 - Device errors agreed after the output's download (`inject_device_error` the hook), as Laplace's.
 
 ## CUDA
