@@ -759,14 +759,11 @@ fn at_the_range(device: &mut Device) {
     let mut worst = 0.0f64;
     let largest = rcr_max_degree(device.info(), HelmholtzRcrKind::Complex { in_planes: 2 })
         .expect("a capacity fits");
-    for (name, k2) in [("real k", 1.0), ("complex k", 1.0), ("Yukawa", 1.0)].map(|(name, _)| {
-        let z = match name {
-            "real k" => Complex::new(1e-8, 0.0),
-            "complex k" => Complex::new(1e-8, 2e-9),
-            _ => Complex::new(0.0, 1e-8),
-        };
-        (name, z)
-    }) {
+    for (name, k2) in [
+        ("real k", Complex::new(1e-8, 0.0)),
+        ("complex k", Complex::new(1e-8, 2e-9)),
+        ("Yukawa", Complex::new(0.0, 1e-8)),
+    ] {
         let q = translation_limit(k2, largest + 1).expect("a degree in range");
         let tables = HelmholtzTables::build(k2 * 4.0, &[3, q, q], DEFAULT_BLOCK_BUDGET);
         let what = format!(
