@@ -189,7 +189,9 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`; tests in `tests/helmholtz/`):
   (CH6.1d, CH6.1e, CH6.1g), `merge`, `plane_wave_merge.rs`; Yukawa (CH2.1d2, CH2.1d2b),
   `pair` "Yukawa", `plane_wave_yukawa.rs` (ignored `yukawa_against_rcr_on_every_domain`,
   `yukawa_pairs_at_the_fmms_degrees`).
-- Diagonal form: conversions (CH4.1a; modes CH4.6a1), `diagonal`, `diagonal.rs` (256 u),
+- Diagonal form: conversions (CH4.1a; modes CH4.6a1; the layout's accessors for a device, CH7.4a:
+  `legendre_offsets`, `phi_offsets`, `bases`, `azimuth_map`, restated bit for bit by
+  `the_layout_accessors_restate_the_transforms`), `diagonal`, `diagonal.rs` (256 u),
   `diagonal_modes.rs`; the level's buffers and driver (CH4.1b; strides and relayout CH4.2b1),
   `diagonal::level`, `diagonal_level.rs`; the classes as O_h elements (CH4.1b, review 2026-11-19, C5),
   `diagonal::symmetry`, `diagonal_level.rs`; transfer functions (CH4.2a; interpolated build and build by

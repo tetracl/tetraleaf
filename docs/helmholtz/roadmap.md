@@ -1136,6 +1136,22 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   in f64 cubek-matmul refuses CMMA and its unit strategies run 1.7–13× a plain shared-memory tiled kernel on the
   H100, so the transform's GEMM wants a hand-written kernel; the spike's (`spikes/fft-device`, `gemm_tiled_kernel`)
   ran 11 TFLOP/s at p = 249. *Needs:* CH4.2b, CH7.1b, D10 (not CH0.5: the plan to H9.G, decision 6). *Machines:* locust.
+  Split on 2026-12-15 into CH7.4a–b (its plan, `docs/helmholtz/tasks/CH7.4a.md`: the kernels and their wiring are two
+  crates' worth of change each, as CH7.1a–b and CH7.3a–d); CH7.4 is done when both are.
+- [x] **CH7.4a The device kernels of the diagonal form.** Record `docs/helmholtz/tasks/CH7.4a.md`.
+  `tetraleaf_kernels::helmholtz_diagonal` (S → F, the pairs, F → R on `Conversions`' and `DiagonalM2l`'s own values, one
+  batched GEMM, no variant per degree): conversions within 6.3 u of 256 against the host and ref (p to 245), the pair
+  within 1.47 of 4 (n + 1) u A, the chain within 0.1 E of the host's and 2E of RCR (the host's own worst; read after the
+  data, #367's question 1, the user, 2026-12-15: "Accept (Recommended)"), host `mul_add` replicas bit for bit, CPU runtime and CUDA; 27 variants compile in 0.65 s.
+- [ ] **CH7.4b The diagonal form on the device.** `HelmholtzDevice` runs the diagonal levels' M2L on CH7.4a's kernels by
+  default (S → F of the level's diagonal sources in batches under a device budget, the pairs, F → R, then the level's
+  RCR pairs on `helmholtz_rcr` in row order), the host stores' regions per call; the source signatures per rank
+  on the device under every `NodeTables` (no node collective in the device's M2L; the transfer functions and conversions
+  stay per node on the host, uploaded per rank; asked at CH7.4a, the user, 2026-12-15: "Per rank on device
+  (Recommended)"). *Done when:* the device FMM within the host's error by
+  CH7.1b's reading on diagonal cases (W1 at kD = 100 and above, real and complex k), P ranks bit for bit, on the CPU
+  runtime and CUDA; the kernels' first-run compile per backend (one variant per kernel, not per degree). *Needs:*
+  CH7.4a. *Machines:* locust.
 - CH7.5 Plane-wave M2L on the device: Laplace's first. Added on 2026-11-05 at the user's
   request, splitting CH7.5: the device kernels of merge and shift (the complex products over
   a box's waves, the merge lists per parent, the shifts to the children), built first on

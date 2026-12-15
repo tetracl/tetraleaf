@@ -19,7 +19,8 @@ Helmholtz CH7.5a (docs/helmholtz/tasks/CH7.5a.md: the plane-wave kernels, which 
 runs in `tetraleaf-exec` and CH7.5c measures); Helmholtz CH7.2b1 and CH7.2b2 (the Helmholtz and
 Yukawa P2P, `helmholtz_p2p`, for charges and dipoles); Helmholtz CH7.3a, CH7.3b and CH7.3c (the Helmholtz and Yukawa
 P2M, L2P, P2L and M2P, `helmholtz_leaf`, with dipoles in P2M and P2L); Helmholtz CH7.1a (the Helmholtz family's RCR
-M2M, L2L and Rotation M2L, `helmholtz_rcr`).
+M2M, L2L and Rotation M2L, `helmholtz_rcr`); Helmholtz CH7.4a (the diagonal form's S → F, pairs and F → R,
+`helmholtz_diagonal`).
 
 ## Rules
 - Read docs/CONVENTIONS.md before changing any formula; never change a convention here.
@@ -135,6 +136,21 @@ M2M, L2L and Rotation M2L, `helmholtz_rcr`).
   over the 316 offsets at q = 3, 8, 16, 31 (CUDA also 48, 84), stored and per-call blocks, both at f64's range; two
   launches, a split by rows, vectors and units bit for bit (`fma_may_split`); refusals and panics (17 s on Grace's CPU
   runtime, 91 s on CUDA). Do not change the step order without a sign-off.
+- The Helmholtz diagonal form (Helmholtz CH7.4a, `helmholtz_diagonal`; docs/helmholtz/tasks/CH7.4a.md): S → F, the pairs
+  and F → R of `tetraleaf_tables::helmholtz::diagonal` restated on the tables' own values (`DiagonalConversionArrays`
+  from `Conversions`' layout accessors, `DiagonalTransferArrays` from `DiagonalM2l`'s classes and offset maps; no tables
+  dependency): the gather, the Legendre and φ products as one batched shared-memory GEMM (`fma` with k ascending,
+  descriptors per level built at upload), E ± O, the azimuths' combination and fold (each base's azimuths ascending),
+  the scatter (+=, the batch's boxes distinct); the pair one unit per accumulator sample, the row's entries in row
+  order, the complex product as two `fma`s per part. The degree, N_φ and the batch are run-time scalars (one variant
+  per kernel and layout), `DiagonalScratch` per batch (`bytes` for a budget), `DiagonalLayout::Cube { side }` (16 on a
+  GPU, 1 on the CPU runtime), f64 only. Tests `tests/kernels/translate/helmholtz_diagonal.rs`: S → F and F → R within
+  256 u of a column's largest value against `Conversions` and ref's `diagonal` (p to 66; CUDA to 245), the pair within
+  4 (n + 1) u A, the chain within 0.1 E of the tables' and 2E of RCR (per offset and a whole row), every call bit for
+  bit a host `mul_add` replica (`fma_may_split`), batches, launches, rows, vectors and GEMM sides bit for bit, a box
+  below `first_box` skipped, refusals (5 s on the M6's CPU runtime, 71 s on locust with CUDA); the GEMM's unit test
+  against a host loop (3 s). Every GEMM launch checks its descriptors against the operands' lengths, and a pairs view
+  panics with transfers that lack one of its classes. Do not change the order of a step without a sign-off.
 - Several charge vectors (Phase 6 T5; `SourceInputs::vectors`, `TargetInputs::vectors`,
   `P2pInputs::vectors`, `movement::gather_output`'s `(gradients, vectors)`; CONVENTIONS
   §3.13, "Several charge vectors"): one launch per level call as before, the grid of one

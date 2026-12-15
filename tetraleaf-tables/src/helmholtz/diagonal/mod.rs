@@ -391,6 +391,36 @@ impl<T: RealScalar> Conversions<T> {
         &self.phi
     }
 
+    /// The Legendre tables' layout (Helmholtz CH7.4a, for a device's restatement of the
+    /// transforms): per order μ = 0..=p the offsets in [`legendre_values`](Self::legendre_values)
+    /// of [S → F even, S → F odd, F → R even, F → R odd]. S → F's table of a parity is rings
+    /// i = 0..=p by its degrees n = μ + parity, μ + parity + 2, … ≤ p, row-major; F → R's is its
+    /// degrees by the rings, row-major (module documentation, "Tables").
+    pub fn legendre_offsets(&self) -> &[[usize; 4]] {
+        &self.legendre_at
+    }
+
+    /// The φ tables' layout (Helmholtz CH7.4a): per residue r = 0..4 the offsets in
+    /// [`phi_values`](Self::phi_values) of the forward table (2 [`bases`](Self::bases) rows,
+    /// the cosines then the sines at the base azimuths, by the residue's orders μ = r, r + 4, …,
+    /// row-major) and the transposed one (the orders by the 2 bases, row-major).
+    pub fn phi_offsets(&self) -> [[usize; 2]; 4] {
+        self.phi_at
+    }
+
+    /// The number of base azimuths, ⌊N_φ/8⌋ + 1 (Helmholtz CH7.4a; module documentation).
+    pub fn bases(&self) -> usize {
+        self.bases
+    }
+
+    /// Per azimuth J = 0..N_φ (Helmholtz CH7.4a; module documentation, "φ step"): its base
+    /// azimuth j, whether it is reflected (σ = −1) and its quarter q, φ_J = σ φⱼ + q π/2.
+    pub fn azimuth_map(&self) -> impl ExactSizeIterator<Item = (usize, bool, usize)> + '_ {
+        self.map
+            .iter()
+            .map(|a| (a.base as usize, a.reflected, a.quarter as usize))
+    }
+
     /// The bytes this process allocated for the tables: [`bytes`](Self::bytes), with the values
     /// counted where it owns them (a caller's holder's
     /// [`bytes_on_rank`](crate::helmholtz::shared::ValuesHolder::bytes_on_rank) where it holds them;

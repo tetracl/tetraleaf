@@ -8783,3 +8783,40 @@ request, using this template:
 - Laplace: unchanged.
 - Follow-ups: none.
 
+## 2026-12-15: CH7.4a The device kernels of the diagonal form
+- **Done:** CH7.4 split into CH7.4a (the kernels) and CH7.4b (the wiring). `tetraleaf_kernels::helmholtz_diagonal`:
+  S → F, the pairs and F → R of `tetraleaf_tables::helmholtz::diagonal` on the tables' own values, in f64. Record
+  `docs/helmholtz/tasks/CH7.4a.md`.
+  - **The transforms** (D10: as a GEMM): the gather, the Legendre and φ products as one batched shared-memory GEMM
+    (`fma`, k ascending, descriptors per level built at upload and checked at every launch), E ± O, the azimuths'
+    combination and fold, the scatter.
+  - **The pairs:** one unit per accumulator sample, the row's entries in row order, offsets read through the classes'
+    maps.
+  - **Run-time degree:** no comptime degree, so one variant per kernel and layout: 28 variants compile in 0.63 s on
+    Grace and the H100.
+  - `tetraleaf-tables`: the conversions' layout accessors (`legendre_offsets`, `phi_offsets`, `bases`, `azimuth_map`),
+    restated bit for bit by a new test.
+- **Tests:** `tests/kernels/translate/helmholtz_diagonal.rs` (seven tests on the CPU runtime, nine on CUDA) and the
+  module's unit tests.
+  - Conversions within 6.3 u of their 256 u contract against `Conversions` and ref (p to 245).
+  - The pair within 1.47 of 4 (n + 1) u A.
+  - The chain per offset and per whole row: within 0.033 E of the host chain's, at the host's own worst against RCR
+    (0.480 of 2E), error ratio ≤ 1.07.
+  - Every call bit for bit a host `mul_add` replica on the M6 and the H100 (Grace within the fma split).
+  - Batches, launches, rows, vectors and GEMM sides bit for bit; refusals.
+- **Checks:**
+  - **The M6:** fmt; Clippy (kernels without features and `cpu,metal`; tables); the `cuda` check; docs; the two crates'
+    tests.
+  - **locust:** the strict Clippy, docs, `cargo test` and `cargo test --workspace` at opt-level 1; the kernels' suite
+    with `cpu,cuda --include-ignored` (248 tests); the new tests again on the final tree.
+  - **Not run:** Metal (the module is f64 only), the MPI script and D9 (no exec, plan, octree or Laplace path changed).
+- **Decisions** (the user, 2026-12-15, given in this session):
+  - "Accept (Recommended)": #367's question 1, the chain's reading after the data (Deviations: 256 u and 1.01× were
+    below the form's own rounding).
+  - "Per rank on device (Recommended)": CH7.4b's source signatures, per rank on the device under every `NodeTables`
+    (its roadmap line).
+- **Deviations:** the chain's reading; the formula's degree; no β; `Cube { side }`. The self-review found two
+  release-build out-of-bounds paths (a box below `first_box`, a pairs view used with other transfers), fixed and tested.
+- **Laplace:** not touched (a new module in `tetraleaf-kernels`, read-only accessors in the Helmholtz part of
+  `tetraleaf-tables`; the tables' bits unchanged).
+- **Follow-ups:** CH7.4b (the wiring; the source signatures per rank on the device, decided), then CH7.1c.
