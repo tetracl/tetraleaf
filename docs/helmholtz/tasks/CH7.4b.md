@@ -110,6 +110,70 @@ compile per backend. No timing (CH7.6).
   per rank (the choice's), not by the device's memory: a failed allocation is the build's `FmmError::Device`.
 - Risk: the host RCR loop (degree above the kernels') is serial; correct, and its time CH7.6's.
 
+## Results
+
+`tests/helmholtz_device.rs`, release, on the M6's CPU runtime (1 rank) and on locust (Grace's CPU runtime and the H100,
+one process with both backends, at 1, 2 and 4 ranks; 138 s, 145 s and 111 s). Every check passed. The measure is
+φ and ∇φ over every target, relative ℓ2, against the host FMM of the same settings; the errors are against the direct
+sum, every target, per vector; "the form's effect" is the host FMM with the form against the same host FMM without it
+(`HelmholtzDiagonal::Off`).
+
+| Case (the form's levels: classes) | device − host (φ) | host error (φ) | fraction | the form's effect | device error / without the form | / the host's |
+| --- | --- | --- | --- | --- | --- | --- |
+| cube kD = 20 + 2i, 10⁻³, the rule (2: 34) | 4.6·10⁻¹⁴ | 4.2·10⁻⁵ | 10⁻⁹ | 5.9·10⁻¹⁴ | 1.000 | 1.000 |
+| cube kD = 20, 10⁻⁶, Rotation and the rule (2: 29, 3: 1; degree 15) | 4.9·10⁻⁹ | 7.5·10⁻⁸ | 0.065 | 5.2·10⁻⁹ | ≤ 1.0032 | ≤ 1.0012 |
+| clusters kD = 100, the defaults (2: 34, 3: 34) | 3.1·10⁻¹¹ | 2.8·10⁻⁸ | 1.1·10⁻³ | 2.0·10⁻⁹ | 1.009 | 1.000 |
+| clusters kD = 200, the defaults (2, 3, 4: 34) | 3.1·10⁻¹¹ | 2.2·10⁻⁸ | 1.4·10⁻³ | 3.8·10⁻⁹ | 0.981 | 1.000 |
+| clusters kD = 100 + 2i, the defaults (2: 32) | 2.5·10⁻¹³ | 3.1·10⁻¹⁰ | 8·10⁻⁴ | 1.8·10⁻¹² | 1.000 | 1.000 |
+
+The same to two or three digits on all three backends; one and three vectors alike; P ranks bit for bit the one-rank
+device FMM at 2 and 4 ranks on both locust backends. `check_diagonal_launch`: every case launches the device's
+diagonal calls (24 to 96 launches per evaluation) and none with M2L on the host. The kD = 20 case at 10⁻⁶ runs its
+other pairs on `helmholtz_rcr` (degree 15); the kD = 100 + 2i case's other pairs (degree above the CPU runtime's 31, within
+the H100's 84) run on the host loop on the CPU runtime and on the kernel on the H100: both paths.
+
+**Compile time** (`CUBECL_DEBUG_LOG`, locust, the first device FMM of each backend; a compile time, not a timing): one
+variant per diagonal kernel per backend, seven each, the same variant on every level and degree. Grace's CPU runtime:
+gather 19.7 ms, GEMM 58.9 ms, E ± O 14.2 ms, combination 19.2 ms, pairs 24.8 ms, fold 19.8 ms, scatter 18.1 ms
+(174 ms in all). The H100: 27.2, 50.0, 14.4, 22.8, 23.3, 21.9 and 21.3 ms (181 ms in all).
+
+**Why one case's device − host is 6.5 % of the host's error, and why that is the form's rounding.** On the cube at
+kD = 20, ε = 10⁻⁶, the rule takes the form on low-frequency levels (k a ≈ 2–4, degree 15), where the form's error is
+its amplified rounding (CH7.4a: device − host per pair up to 0.033 E, E carrying the rounding term C_T u). There the
+form moves the host's output by 5.2·10⁻⁹ (its whole effect), and two roundings of it differ by about as much:
+- the host's own two φ-step paths, the product and rustfft (signed off as equal to rounding, CH4.6a1), on the same
+  tables, differ by 3.8·10⁻⁹ on this case (a run of the feature `rustfft`, the M6);
+- with M2L alone on the device the difference stays (4.5·10⁻⁹), and the device's Rotation M2L on the same levels
+  agrees with the host's to 5·10⁻¹⁶: it is the form's levels;
+- the device's error against the direct sum is the host's within 0.12 %, and within 0.32 % of the same FMM's without
+  the form.
+On the planned cases at kD ≥ 100 (W1's distribution) the fraction is 0.08–0.14 %, within CH7.1b's reading.
+
+## Deviations
+
+- **The reading on the diagonal cases, set after the data** (question 1). The plan stated CH7.1b's reading (device −
+  host within 1 % of the host's error). It holds on every planned case and on the whole-level debug case, and fails on
+  one case the work added to cover mixed levels at real k (the cube at kD = 20, ε = 10⁻⁶ under Rotation and the rule:
+  6.5 %), for the reason above. The test reads every diagonal case by the crate's acceptance of the form,
+  `check_diagonal_device`: per vector, φ and ∇φ, the device's error against the direct sum within `DIAGONAL_RATIO`
+  (1.1) of the same FMM's without the form and within 1.1 of the host's with it (measured ≤ 1.0091 and ≤ 1.0012), with
+  two evaluations, the transfers, `reference_output` and P ranks bit for bit as before; device − host is printed beside
+  the host's error and the form's effect. The kD = 100 defaults' `check_device` (default placement) and
+  `check_each_kind` now run with the form off, so they keep CH7.3d's and CH7.1b's reading on that case's other kinds;
+  its form is `check_diagonal_device`'s.
+- **"W1 at kD = 100 and above"**: `tetraleaf-validate`'s harness has no device backend for the Helmholtz FMM, so the
+  cases are the test's clusters (W1's distribution) at kD = 100 (3,000 points) and 200 (6,000), not the harness's W1.
+- **No `Tolerance(0.1)` case**: at kD = 20 + 2i, ε = 10⁻³ the rule already takes all 34 classes (any tolerance from
+  10⁻² to 10⁻⁸ did), so the whole-level case is the rule's; the mixed levels are the kD = 20 Rotation case's and the
+  kD = 100 + 2i defaults'.
+
 ## Pending runs
 
+None (`/verify`'s workspace checks and the MPI list on locust: see Checks).
+
 ## Open questions
+
+1. The reading on the diagonal cases (Deviations): the crate's acceptance of the form (errors within 1.1 of the FMM's
+   without the form and of the host's), with device − host printed. Recommended: accept. Alternative: keep CH7.1b's 1 %
+   on the cases at kD ≥ 100 as a second assertion (it holds there, ≤ 0.14 %) and the form's acceptance alone on the
+   low-frequency case.

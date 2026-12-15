@@ -115,7 +115,13 @@
 //! ranks give the one-rank device FMM's bits; batches and chunks (`DIAGONAL_DEVICE_BUDGET`, 256 MiB
 //! per working buffer) change no bit. The kernels agree with the host's tables to rounding
 //! (CH7.4a's contracts), so the output is the host FMM's within its error. The kernels take the
-//! degree at run time: one compile per kernel, not per level or degree.
+//! degree at run time: one compile per kernel, not per level or degree. The device's φ step is the
+//! product's (D10), whatever `HelmholtzPhiStep` names for the host. A level whose slots' signatures
+//! exceed the kernels' 32-bit index range runs on the host. The host operator's diagonal counts and
+//! times (`diagonal_counts`, `diagonal_times`) stay zero for the levels the device takes;
+//! `HelmholtzDeviceCounters::diagonal_launches` and `diagonal_host_pairs` count them. The host operator
+//! still sizes its per-rank signature store at build (the levels' choice reads the source counts),
+//! which a device-run level never fills: a known cost, the roadmap's CH7.8.
 //!
 //! With a device backend the source signatures are each rank's
 //! (`HelmholtzFmmBuilder`'s `signatures_per_node` is false; the user at CH7.4a, 2026-12-15: "Per
@@ -240,6 +246,9 @@ pub struct HelmholtzDeviceCounters {
     /// (Helmholtz CH7.4b): several per call (S → F per batch, the pairs and F → R per chunk of
     /// targets, the zeroing of the accumulators, the RCR pairs), within `evaluation`'s.
     pub diagonal_launches: u64,
+    /// The other pairs (not diagonal) of the last evaluation's diagonal level calls that ran on the
+    /// host after the download, the level's degree above the RCR kernels' (Helmholtz CH7.4b).
+    pub diagonal_host_pairs: u64,
 }
 
 /// The Helmholtz device operator as the FMM drives it, for any `T` of the FMM; only f64 has
@@ -870,13 +879,22 @@ struct HelmholtzDevice {
     evaluation: Counters,
     /// The launches of the diagonal level calls since the evaluation's start (Helmholtz CH7.4b).
     diagonal_launches: u64,
+    /// The other pairs of the diagonal level calls run on the host since the evaluation's start.
+    diagonal_host_pairs: u64,
+    /// A diagonal level's other pairs on the host at every degree (the builder's test aid).
+    diagonal_rcr_on_host: bool,
     inject: bool,
 }
 
 impl HelmholtzDevice {
     /// The device operator of `host` on `device`, P2P, P2M, L2P, M2P and P2L on the device
     /// unless `host_fallback` names them, its stores not yet allocated.
-    fn new(host: HelmholtzOperator<f64>, device: Device, host_fallback: &[OperatorKind]) -> Self {
+    fn new(
+        host: HelmholtzOperator<f64>,
+        device: Device,
+        host_fallback: &[OperatorKind],
+        diagonal_rcr_on_host: bool,
+    ) -> Self {
         let mut placement = [Placement::Host; OperatorKind::ALL.len()];
         for kind in ON_DEVICE {
             if !host_fallback.contains(&kind) {
@@ -897,6 +915,8 @@ impl HelmholtzDevice {
             start: Counters::default(),
             evaluation: Counters::default(),
             diagonal_launches: 0,
+            diagonal_host_pairs: 0,
+            diagonal_rcr_on_host,
             inject: false,
         }
     }
@@ -1648,7 +1668,8 @@ impl HelmholtzDevice {
 impl HelmholtzDevice {
     /// One diagonal level's M2L on the device, or `None` where it runs on the host (module
     /// documentation, "The diagonal form on the device"): M2L on the host, a level whose M2L
-    /// level call is not the diagonal form's, or one without a V pair. `v` is the level's V view
+    /// level call is not the diagonal form's, one without a V pair, or one whose slots' signatures
+    /// exceed the kernels' 32-bit index range. `v` is the level's V view
     /// re-based to its local `window`; the sources address `nboxes` boxes from box 0.
     fn diagonal_call(
         &mut self,
@@ -1706,6 +1727,15 @@ impl HelmholtzDevice {
             vectors * planes * (p + 1) * (p + 1),
             "a diagonal level's multipoles are of its degree"
         );
+        assert_eq!(
+            self.host.local_size(level),
+            vectors * 2 * (p + 1) * (p + 1),
+            "a diagonal level's locals are of its degree"
+        );
+        // The slots' signatures beyond the kernels' 32-bit index range: the level on the host.
+        if u32::try_from(2 * slots.len() * vectors * samples).is_err() {
+            return Ok(None);
+        }
         // The tables' arrays.
         let map: Vec<_> = conversions.azimuth_map().collect();
         let conversion_arrays = DiagonalConversionArrays {
@@ -1774,7 +1804,7 @@ impl HelmholtzDevice {
         let targets_buffer = link.build(|d| d.upload_indices(&targets))?;
         let layout = DiagonalLayout::default_for(link.device.info());
         // The level's other pairs: on `helmholtz_rcr` within its degrees, else on the host.
-        let rcr = if rest.is_empty() {
+        let rcr = if rest.is_empty() || self.diagonal_rcr_on_host {
             None
         } else {
             self.rcr_call(Translation::M2l, level, &[&rest], nboxes, 0)?
@@ -1931,6 +1961,7 @@ impl HelmholtzDevice {
             let tables = self.host.tables();
             let multipole_size = self.host.multipole_size(level);
             let local_size = self.host.local_size(level);
+            self.diagonal_host_pairs += rest.sources.len() as u64;
             for (r, row) in rest.row_offsets.windows(2).enumerate() {
                 let local = &mut locals[r * local_size..(r + 1) * local_size];
                 for e in row[0] as usize..row[1] as usize {
@@ -2018,6 +2049,7 @@ impl HelmholtzDriver<f64> for HelmholtzDevice {
     fn begin_evaluation(&mut self, values: Vec<f64>) {
         self.start = self.link.device.counters();
         self.diagonal_launches = 0;
+        self.diagonal_host_pairs = 0;
         let size = self.host.source_point_size();
         let stores = self.stores.as_mut().expect(ATTACHED);
         let local = values_of(&stores.source_offsets, size, 0..stores.local_sources);
@@ -2057,6 +2089,7 @@ impl HelmholtzDriver<f64> for HelmholtzDevice {
             build: self.build,
             evaluation: self.evaluation,
             diagonal_launches: self.diagonal_launches,
+            diagonal_host_pairs: self.diagonal_host_pairs,
         }
     }
 
@@ -2079,7 +2112,8 @@ pub(crate) fn is_f64<T: 'static>() -> bool {
 }
 
 /// The device operator of `host` on `device` for an FMM of `T`, which the build has checked
-/// to be f64, with the kinds of `host_fallback` on the host; its stores come with
+/// to be f64, with the kinds of `host_fallback` on the host (and a diagonal level's other pairs
+/// there with `diagonal_rcr_on_host`); its stores come with
 /// [`HelmholtzDriver::attach`].
 ///
 /// # Panics
@@ -2089,20 +2123,62 @@ pub(crate) fn driver<T>(
     host: HelmholtzOperator<T>,
     device: Device,
     host_fallback: &[OperatorKind],
+    diagonal_rcr_on_host: bool,
 ) -> Box<dyn HelmholtzDriver<T>>
 where
     T: SimdScalar + Equivalence + Default + 'static,
 {
     assert!(is_f64::<T>(), "the Helmholtz device path is f64 only");
     let host: HelmholtzOperator<f64> = same_type(host);
-    let boxed: Box<dyn HelmholtzDriver<f64>> =
-        Box::new(HelmholtzDevice::new(host, device, host_fallback));
+    let boxed: Box<dyn HelmholtzDriver<f64>> = Box::new(HelmholtzDevice::new(
+        host,
+        device,
+        host_fallback,
+        diagonal_rcr_on_host,
+    ));
     same_type(boxed)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `GroupedHost::keep_groups` (Helmholtz CH7.4b): each row's kept entries in order, the kept
+    /// groups' batches whole (their targets as given, re-based or not) and every other batch empty.
+    #[test]
+    fn keep_groups_keeps_rows_in_order_and_whole_batches() {
+        // Rows 0..3; groups 0..3; entries (row, source, group).
+        let v = GroupedHost {
+            row_offsets: vec![0, 3, 3, 5],
+            sources: vec![7, 8, 9, 7, 9],
+            groups: vec![0, 1, 2, 0, 2],
+            batch_offsets: vec![0, 2, 3, 5],
+            batch_targets: vec![0, 2, 0, 0, 2],
+            batch_sources: vec![7, 7, 8, 9, 9],
+        };
+        let kept = v.keep_groups(|g| g != 1);
+        assert_eq!(kept.row_offsets, [0, 2, 2, 4]);
+        assert_eq!(kept.sources, [7, 9, 7, 9]);
+        assert_eq!(kept.groups, [0, 2, 0, 2]);
+        assert_eq!(kept.batch_offsets, [0, 2, 2, 4]);
+        assert_eq!(kept.batch_targets, [0, 2, 0, 2]);
+        assert_eq!(kept.batch_sources, [7, 7, 9, 9]);
+        let none = v.keep_groups(|_| false);
+        assert!(
+            none.is_empty()
+                && none.row_offsets == [0, 0, 0, 0]
+                && none.batch_offsets == [0, 0, 0, 0]
+        );
+        let all = v.keep_groups(|_| true);
+        assert_eq!(
+            (all.row_offsets, all.sources, all.batch_targets),
+            (
+                v.row_offsets.clone(),
+                v.sources.clone(),
+                v.batch_targets.clone()
+            )
+        );
+    }
 
     /// The translations' degrees: to `rcr_max_degree` of the device and the path, above it the
     /// host operator (module documentation, "The translations on the device").

@@ -538,21 +538,27 @@ fn check_device(
     );
 }
 
+/// With the form taken on low-frequency levels (CH7.4b's one such case), the device FMM's
+/// relative L2 difference from the host's, φ and ∇φ over every target, at most this fraction of the
+/// host's error against the direct sum (the record's deviation: there the form's error is its
+/// rounding, and two roundings differ by about as much; measured 0.065).
+const LOW_FREQUENCY_FRACTION: f64 = 0.25;
+
 /// The diagonal form on the device (Helmholtz CH7.4b), every kind on the device: the device FMM
 /// of `builder` (the form on some level) with `m` vectors against the host FMM of the same settings
-/// and against the same FMM without the form (`HelmholtzDiagonal::Off`), by the crate's acceptance of
-/// the form (CH7.4b's reading, the record's deviation: the form amplifies its rounding, so two
-/// roundings of it differ by up to its own error, which CH7.1b's hundredth of the host's error does
-/// not hold): per vector, φ and ∇φ over every target against the direct sum, the device's error
-/// within [`DIAGONAL_RATIO`] of the FMM's without the form (the host's acceptance of the form) and
-/// within [`DIAGONAL_RATIO`] of the host's with it; two evaluations, the transfers,
-/// `reference_output` and on P ranks the one-rank device FMM bit for bit, as [`check_device`].
-/// Prints the device − host difference beside the host's error and the form's own effect on the
-/// host (host − host without the form).
+/// and against the same FMM without the form (`HelmholtzDiagonal::Off`). Per vector, φ and ∇φ over
+/// every target against the direct sum, the device's error within [`DIAGONAL_RATIO`] of the FMM's
+/// without the form (the crate's acceptance of the form, "as CH4.2") and of the host's with it; and
+/// with `strict` CH7.1b's reading ([`check_close`]), else (the low-frequency case, the record's
+/// deviation) device − host within [`LOW_FREQUENCY_FRACTION`] of the host's error. Two evaluations,
+/// the transfers, `reference_output` and on P ranks the one-rank device FMM bit for bit, as
+/// [`check_device`]. Prints the device − host difference beside the host's error and the form's own
+/// effect on the host (host − host without the form).
 fn check_diagonal_device(
     scenario: &Scenario,
     builder: &HelmholtzFmmBuilder,
     m: usize,
+    strict: bool,
     backend: Backend,
     comm: &SimpleCommunicator,
 ) {
@@ -577,9 +583,11 @@ fn check_diagonal_device(
     );
     drop(fmm);
     let mut worst = (0.0f64, 0.0f64);
+    let mut pairs = Vec::with_capacity(m);
     for v in 0..m {
         let d = errors(scenario, &inputs, &device, v, comm);
         let h = errors(scenario, &inputs, &host, v, comm);
+        pairs.push((d, h));
         let r = errors(scenario, &inputs, &plain, v, comm);
         let within = |e: (f64, f64), of: (f64, f64)| {
             e.0 <= DIAGONAL_RATIO * of.0 && e.1 <= DIAGONAL_RATIO * of.1
@@ -597,6 +605,22 @@ fn check_diagonal_device(
     }
     let (phi, grad) = difference(&device, &host, comm);
     let (form_phi, form_grad) = difference(&host, &plain, comm);
+    if strict {
+        // CH7.1b's reading (CH7.3d's): device − host within a hundredth of the host's error, the
+        // errors within 0.1 % of each other.
+        check_close(&what, (&device, &host), &pairs, true, comm);
+    } else {
+        // The low-frequency case, where the form's error is its rounding: device − host within a
+        // quarter of the host's smallest error over the vectors (measured 0.065).
+        let least =
+            |part: fn(&ErrorPair) -> f64| pairs.iter().map(part).fold(f64::INFINITY, f64::min);
+        let (h_phi, h_grad) = (least(|e| e.1.0), least(|e| e.1.1));
+        assert!(
+            phi <= LOW_FREQUENCY_FRACTION * h_phi && grad <= LOW_FREQUENCY_FRACTION * h_grad,
+            "{what}: device − host {phi:.2e} (φ), {grad:.2e} (∇φ) beyond {LOW_FREQUENCY_FRACTION} of \
+             the host's errors {h_phi:.2e}, {h_grad:.2e}"
+        );
+    }
     if comm.rank() == 0 {
         let e = errors(scenario, &inputs, &host, 0, comm);
         println!(
@@ -698,13 +722,14 @@ fn check_each_kind(
 /// On `backend`, that the diagonal form of `builder` runs on the device (Helmholtz CH7.4b): some
 /// level has the form (the levels are agreed over the ranks), the default placement's evaluation
 /// launches inside diagonal level calls on some rank (agreed), and with M2L on the host none.
-/// Prints the levels and their classes (rank 0).
+/// Prints the levels and their classes (rank 0); returns the other pairs the diagonal calls ran on
+/// the host (their degree above the RCR kernels'), summed over the ranks.
 fn check_diagonal_launch(
     scenario: &Scenario,
     builder: &HelmholtzFmmBuilder,
     backend: Backend,
     comm: &SimpleCommunicator,
-) {
+) -> u64 {
     let inputs = Inputs::new(scenario, 1, comm);
     let device = builder.clone().backend(backend);
     let (fmm, _) = run(&device, &inputs, scenario.charges, comm);
@@ -730,6 +755,11 @@ fn check_diagonal_launch(
                 .diagonal_launches
         };
         let with = launches(&fmm);
+        let host_pairs = fmm
+            .device_counters()
+            .expect("a device FMM")
+            .diagonal_host_pairs;
+        let host_pairs = global_sum(host_pairs as f64, comm) as u64;
         drop(fmm);
         assert!(
             !everywhere(with == 0, comm),
@@ -750,11 +780,14 @@ fn check_diagonal_launch(
         if comm.rank() == 0 {
             println!(
                 "{backend}: {}: the diagonal form on levels (level, classes) {levels:?}, rank 0 {with} \
-                 diagonal launches",
+                 diagonal launches, {host_pairs} other pairs on the host (all ranks)",
                 scenario.name
             );
         }
+        host_pairs
     }
+    #[cfg(not(feature = "gpu"))]
+    0
 }
 
 /// On `backend`, that each translation of `builder` runs on the device somewhere (Helmholtz
@@ -1005,6 +1038,9 @@ fn helmholtz_device() {
             // The case whose device − host difference is the largest (CH7.3d's record): each
             // kind alone, without the form (whose M2L on the device is read by CH7.4b's reading),
             // and the host's own two leaf paths' difference beside it.
+            // Every kind but M2L on the device beside the host's diagonal M2L (the coverage before
+            // CH7.4b), then without the form.
+            check_device(scenario, &defaults, 1, &[OperatorKind::M2l], backend, &comm);
             let without = defaults.clone().diagonal(HelmholtzDiagonal::Off);
             check_device(scenario, &without, 1, &[], backend, &comm);
             check_each_kind(scenario, &without, backend, &comm);
@@ -1023,21 +1059,46 @@ fn helmholtz_device() {
         let builder = default_builder(scenario).diagonal(HelmholtzDiagonal::Rule);
         check_diagonal_launch(scenario, &builder, backend, &comm);
         for m in [1, 3] {
-            check_diagonal_device(scenario, &builder, m, backend, &comm);
+            check_diagonal_device(scenario, &builder, m, true, backend, &comm);
         }
         if release {
             let scenario = &scenarios()[4];
             let builder = default_builder(scenario)
                 .m2l(HelmholtzM2l::Rotation)
                 .diagonal(HelmholtzDiagonal::Rule);
-            check_diagonal_launch(scenario, &builder, backend, &comm);
+            let mut host_pairs = check_diagonal_launch(scenario, &builder, backend, &comm);
             for m in [1, 3] {
-                check_diagonal_device(scenario, &builder, m, backend, &comm);
+                check_diagonal_device(scenario, &builder, m, false, backend, &comm);
             }
             for scenario in diagonal_scenarios() {
                 let defaults = library_defaults(&scenario);
-                check_diagonal_launch(&scenario, &defaults, backend, &comm);
-                check_diagonal_device(&scenario, &defaults, 1, backend, &comm);
+                host_pairs += check_diagonal_launch(&scenario, &defaults, backend, &comm);
+                check_diagonal_device(&scenario, &defaults, 1, true, backend, &comm);
+            }
+            // The other pairs' host path (a level's degree above the RCR kernels'), on every backend
+            // through the test aid: the mixed cases again, the host path asserted to run.
+            for (scenario, builder) in [
+                (scenarios()[4].clone(), builder.clone()),
+                (
+                    diagonal_scenarios()[2].clone(),
+                    library_defaults(&diagonal_scenarios()[2]),
+                ),
+            ] {
+                let on_host = builder.diagonal_rcr_on_host(true);
+                let pairs = check_diagonal_launch(&scenario, &on_host, backend, &comm);
+                assert!(
+                    pairs > 0,
+                    "{backend}: {}: no other pair on the host",
+                    scenario.name
+                );
+                let strict = scenario.k.0 >= 100.0;
+                check_diagonal_device(&scenario, &on_host, 1, strict, backend, &comm);
+            }
+            if comm.rank() == 0 {
+                println!(
+                    "{backend}: the diagonal levels' other pairs on the host at the defaults' degrees: \
+                     {host_pairs}"
+                );
             }
         }
         check_dipoles(backend, &comm);

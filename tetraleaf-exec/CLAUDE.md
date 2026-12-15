@@ -160,7 +160,7 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
   and freed when the FMM drops (a collective over the node). Never clone a table into a rayon worker
   (its drop could free a window off the MPI thread), and keep the shared parts out of the table store.
 - Source signatures per node (CH8.0c2a, `node_signatures.rs`): under `PerNode` (not
-  `signatures_per_rank`, not `pair_calls`) each diagonal level's signatures are formed once per node
+  `signatures_per_rank`, not `pair_calls`, not a device backend, CH7.4b) each diagonal level's signatures are formed once per node
   into a `tetraleaf_node::NodeBuffer`, its owners assigned at build on the final plan; every level
   call of a level with the form is then a collective over the node (`NodeBuffer::write`, two barriers),
   so it must stay reached on every rank alike (the evaluator calls every level's M2L on every rank;
