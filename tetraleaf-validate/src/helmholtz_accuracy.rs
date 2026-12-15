@@ -345,8 +345,9 @@ pub struct Case {
     pub global_assignment: Option<GlobalAssignment>,
     /// How the near rules and the cost model price dipole sources
     /// (`HelmholtzFmmBuilder::dipole_prices`; Helmholtz CH9.0c2b): [`DipolePricing::Charges`] in
-    /// [`Case::new`] (the prices before CH9.0c2b), `None`, the library's ([`DipolePricing::Measured`]
-    /// since CH9.0c2b), in [`Case::defaults`]. Nothing changes with charges alone.
+    /// [`Case::new`], `None`, the library's (also [`DipolePricing::Charges`]: CH9.0c2b's A/B kept it), in
+    /// [`Case::defaults`]. `--dipole-prices measured` runs the class's measured ratios. Nothing
+    /// changes with charges alone.
     pub dipole_prices: Option<DipolePricing>,
     /// The bytes per node of the diagonal form's scratch (`HelmholtzFmmBuilder::diagonal_budget`;
     /// `None` the library's `DEFAULT_SIGNATURE_NODE_BUDGET`, in both constructors; Helmholtz

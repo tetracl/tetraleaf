@@ -1,39 +1,54 @@
 # Helmholtz CH9.0c2b: the dipoles' prices
 
-Record: `docs/helmholtz/tasks/CH9.0c2b.md`. Runs, 2026-12-15, ε 10⁻⁶ under the library's defaults, one rank per core:
+Record: `docs/helmholtz/tasks/CH9.0c2b.md`. Runs, 2026-12-15, ε 10⁻⁶ under the library's defaults (as
+`tools/helmholtz/ch8-6-runs.sh` names them; the form's `DiagonalTolerance` stays the harness's `Fmm`, which the harness
+has no option for), one rank per core:
 - Kathleen jobs 692634 (the ratios, node-c11a-014) and 692642 (the A/B, node-c11a-011): AVX-512, and AVX2 by
   `--p2p avx2`; 40 × 1.
-- locust: NEON, 72 × 1, the quiet gate on. The ratios ran 06:54–07:08. The A/B ran 07:43–07:47, a rerun: the first
-  pass, 07:10–07:18, overlapped the locust lane's builds and is set aside as `ab-perturbed`, unread.
+- locust: NEON, 72 × 1, the quiet gate on.
+  - The ratios ran 06:54–07:08.
+  - The A/B ran three times:
+    - 07:10–07:18: overlapped the locust lane's builds; set aside unread (`ab-perturbed`);
+    - 07:43–07:47: clean, but with the unmeasured P2L at ratio 1, which moved the X rule the wrong way (§3); superseded
+      (`ab-p2l1`);
+    - 08:08–08:13: the reading's run, with P2L at the P2P's ratio.
 
 Raw outputs: `fmm-archive/{kathleen,locust}/ch9-0c2b/`. Tables: `tools/helmholtz/ch9-0c2b-tables.py ratios|ab`.
 
 ## 1. Summary
 
-- **What a dipole costs** (in the FMM, the same tree and pairs, dipoles over charges):
-  - P2P 1.31 (AVX-512), 1.59 (AVX2) and 1.35 (NEON) on the complex path; 1.45, 1.28 and 1.32 on Yukawa.
-  - P2M 11.0, 11.0 and 11.3 on the complex path; 8.8, 8.7 and 8.2 on Yukawa. The dipole terms run the reference per
+- **What a dipole costs.** In the FMM, on the same tree and pairs, a dipole costs:
+  - P2P: 1.31 (AVX-512), 1.59 (AVX2) and 1.35 (NEON) times a charge on the complex path; 1.45, 1.28 and 1.32 on Yukawa.
+  - P2M: 11.0, 11.0 and 11.3 on the complex path; 8.8, 8.7 and 8.2 on Yukawa. The dipole terms run the reference per
     source point, and the charges the batched kernel.
-  - P2L unmeasured: no level ran 10⁴ units (the W/X rule converts nearly every X pair). It stays at the charges' price.
-- **Adopted on NEON, not on x86** (the reading fixed in the plan):
-  - NEON: the evaluations are 0.997× (geometric mean) with the measured prices, and no case is slower beyond its spread.
-  - AVX-512: 1.010×, W3 at kD 100 and 500 slower beyond their spreads.
-  - AVX2: 0.994×, W3 at kD 500 slower beyond its spread.
+  - P2L: unmeasured. No level ran 10⁴ units, because the W/X rule converts nearly every X pair. It takes the P2P's ratio,
+    which leaves the X rule's choice as the charges'.
+- **No class adopts the measured prices** (the reading fixed in the plan):
 
-  `DipolePricing::Measured`, the default, applies NEON's ratios and leaves x86 at the charges' prices
-  (`adopted_dipole_prices`).
-- **The choices move as priced.** With the measured prices the V rule converts fewer pairs (W1 at kD 500 on NEON: 105,249
-  against 137,130; W3 at kD 100 on AVX-512: 26,682 against 135,935), and the X rule a few fewer. Every A run is within ε
-  (at most 3.6·10⁻⁷ at 10⁻⁶).
-- **The effect is small either way:** at most 4.9 % faster (AVX2, W3 at kD 100, where B's launches spread 17 %; on NEON
-  at most 1.2 %, Yukawa at κD 100) and 4 % slower (AVX-512, W1 at kD 500). The FMM's time on these cases is not in P2P's price. The large cost the runs show is the dipoles' P2M, 8–11×
-  the charges' per source point: a batched host dipole P2M (and P2L) is the follow-up worth having (question 2).
+  | class | evaluations, geometric mean A / B | slower beyond the spread |
+  | --- | ---: | --- |
+  | AVX-512 | 1.010 | W3 at kD 100 and 500 |
+  | AVX2 | 0.994 | W3 at kD 500 |
+  | NEON | 1.002 | none |
+
+  The default stays `DipolePricing::Charges`, the prices before this task. `DipolePricing::Measured` (the ratios above)
+  and `Named` are opt-in.
+- **The choices move as priced, and the times do not.**
+  - With the measured prices the V rule converts fewer pairs: W1 at kD 500 on NEON 105,249 against 137,130; W3 at kD 100
+    on AVX-512 26,682 against 135,935.
+  - The evaluations stay within −4.9 % and +4 %. At the far end, AVX2's W3 at kD 100 had a B spread of 17 % and
+    AVX-512's W1 at kD 500 was 4 % slower.
+  - Every A run is within ε, at most 3.6·10⁻⁷ at 10⁻⁶.
+  - The near rules' charge prices were as good for dipoles here.
+- **The large cost is the dipoles' P2M**, 8–11× a charge's per source point. A batched host dipole P2M (and P2L) is the
+  follow-up with a measurable gain (question 2).
 
 ## 2. The ratios
 
-`ratios`: the same case with `--sources charges` and `--sources dipoles`, three launches each, A B B A A B. The table
-"Work per level and kind", per kind and level with at least 10⁴ units, gives the median seconds (each the slowest rank's)
-and the ratio. The counts of the two settings agree on every level, so the trees and pairs are the same.
+`ratios`: the same case with `--sources charges` and `--sources dipoles`, three launches each, A B B A A B, on the binary
+before the pricing code (cdd92846). The table "Work per level and kind" gives the median seconds per kind and level
+with at least 10⁴ units, each the slowest rank's, and their ratio. The counts of the two settings agree on every level,
+so the trees and pairs are the same.
 
 Kathleen avx512:
 
@@ -62,9 +77,10 @@ locust neon:
 | complex | P2M | 11.285 | 11.061 | 12.701 | 5 | 1.15 |
 | complex | P2P | 1.349 | 1.341 | 1.353 | 7 | 1.01 |
 
-- **The spread.** x86's complex-path P2M spreads by 1.27 (9.6–12.3), above the plan's 25 %. Its ratio grows with the
-  degree: 12.1–12.3 at p = 22–26, 9.6–11.1 at p = 15. It is moot here, because x86 did not adopt (§3); question 1 asks
-  whether a degree-dependent form is wanted for later.
+- **The spread.** x86's complex-path P2M spreads by 1.27 (9.6–12.3), above the plan's 25 %:
+  - W1 at p = 22–26 gives 12.1–12.3, W3 at p = 26 10.7, and p = 15 9.6–11.1;
+  - so the ratio is not a function of the degree alone (the workload's points per leaf enter);
+  - question 1 asks whether a fuller form is wanted later, which is moot while no class adopts.
 - **The potential's P2P ratio.** The runs had gradients, so it is CH9.0c2a's per-pair f64 φ ratio: 1.18, 1.07 and 1.11
   (complex path), 1.26, 1.22 and 1.15 (Yukawa). On AVX-512 the in-FMM gradient ratio, 1.31, matches CH9.0c2a's per pair,
   1.31.
@@ -179,6 +195,10 @@ Every level's ratio:
 "Leaves" gives the evaluation, the build, the W and X entries left and the errors (the samples, §9.1), and "Near pairs"
 gives the V pairs converted.
 
+- Kathleen ran binary 5803b1ed: the measured ratios with P2L at 1. On x86 A and B leave the same W and X entries in
+  every case, so P2L's price did not enter there.
+- NEON's reading run is binary ca4f40d3, with P2L at the P2P's ratio.
+
 ### Kathleen avx512
 
 | case | evaluation s A (measured) | B (charges) | A / B | spreads A, B | build + evaluation A / B | V conv., W, X entries A | B | largest error A |
@@ -209,6 +229,25 @@ gives the V pairs converted.
 
 | case | evaluation s A (measured) | B (charges) | A / B | spreads A, B | build + evaluation A / B | V conv., W, X entries A | B | largest error A |
 | --- | ---: | ---: | ---: | --- | ---: | --- | --- | ---: |
+| w1k100 | 0.050 | 0.049 | 1.020 | 0.0%, 2.0% | 1.007 | 1307, 46, 717 | 2037, 46, 717 | 3.61e-07 |
+| w1k500 | 1.382 | 1.376 | 1.004 | 1.0%, 1.2% | 1.007 | 105249, 0, 32733 | 137130, 0, 32733 | 2.95e-07 |
+| w3k100 | 0.931 | 0.947 | 0.983 | 4.8%, 6.1% | 0.984 | 0, 0, 0 | 0, 0, 0 (same) | 2.09e-07 |
+| w3k500 | 7.405 | 7.362 | 1.006 | 1.0%, 0.4% | 1.006 | 0, 0, 0 | 0, 0, 0 (same) | 8.50e-08 |
+| y10 | 0.438 | 0.439 | 0.998 | 1.4%, 2.5% | 0.995 | 158475, 0, 8585 | 187306, 0, 8585 | 2.58e-08 |
+| y100 | 0.560 | 0.569 | 0.984 | 0.5%, 1.1% | 0.980 | 224151, 0, 8585 | 289599, 0, 8585 | 3.54e-09 |
+
+4 cases whose pairs differ; geometric mean A / B 1.002; slower beyond the spread: none; reading: keep Charges
+
+
+
+The superseded NEON pass (07:43–07:47, P2L at 1): the X rule kept 3,280 X entries against 717 on W1 at kD 100. P2L priced
+below P2P lowers X's crossover by 1/1.35, the wrong direction: the one measured level says dipole P2L costs 2.4× a
+charge's. Its reading would have been "adopt", from an X rule moving the wrong way:
+
+### locust neon, the superseded pass (P2L ratio 1)
+
+| case | evaluation s A (measured) | B (charges) | A / B | spreads A, B | build + evaluation A / B | V conv., W, X entries A | B | largest error A |
+| --- | ---: | ---: | ---: | --- | ---: | --- | --- | ---: |
 | w1k100 | 0.050 | 0.050 | 1.000 | 0.0%, 2.0% | 0.993 | 1307, 46, 3280 | 2037, 46, 717 | 3.61e-07 |
 | w1k500 | 1.372 | 1.366 | 1.004 | 0.1%, 0.7% | 1.006 | 105249, 0, 37200 | 137130, 0, 32733 | 2.95e-07 |
 | w3k100 | 0.928 | 0.928 | 1.000 | 0.3%, 0.6% | 0.999 | 0, 0, 0 | 0, 0, 0 (same) | 2.09e-07 |
@@ -229,7 +268,9 @@ no case's A is slower than its B by more than the larger spread. W3 on NEON conv
 ```sh
 cargo build --release -p tetraleaf-validate --example helmholtz_accuracy
 tools/kathleen/submit.sh --time=06:00:00 -- run.sbatch '<build>' 'tools/helmholtz/ch9-0c2b-runs.sh <out>/avx512 ratios' \
-    "EXTRA='--p2p avx2' tools/helmholtz/ch9-0c2b-runs.sh <out>/avx2 ratios"           # job 692634; ab: 692642
-GATE=1 tools/helmholtz/ch9-0c2b-runs.sh <out>/neon ratios ab                         # locust
+    "EXTRA='--p2p avx2' tools/helmholtz/ch9-0c2b-runs.sh <out>/avx2 ratios"     # job 692634 (cdd92846)
+# The same with `ab` (job 692642, binary 5803b1ed); with this branch's final binary
+# `--dipole-prices measured` runs the ratios with P2L at the P2P's.
+GATE=1 tools/helmholtz/ch9-0c2b-runs.sh <out>/neon ratios ab                   # locust (ab: ca4f40d3)
 tools/helmholtz/ch9-0c2b-tables.py ratios <out>/avx512 <out>/avx2 <out>/neon; … ab …
 ```

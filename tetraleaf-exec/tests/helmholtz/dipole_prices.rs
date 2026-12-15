@@ -1,13 +1,13 @@
 //! The dipoles' prices as the builder applies them (Helmholtz CH9.0c2b): `priced_near_costs` and
 //! `priced_cost_model`, the costs the near rules and the cost model's weights (the work-weighted cut,
 //! the assigned `Global` locals) read, scaled by `DipolePrices` of the source type under
-//! `DipolePricing::Measured` (the class's adopted ratios: NEON's, none on x86), `Named` and not under
-//! `Charges` or with charges alone.
+//! `DipolePricing::Measured` (the class's measured ratios) and `Named`, and not under `Charges` (the
+//! default) or with charges alone.
 
 use tetraleaf_exec::helmholtz::{
     Degrees, DipolePrices, DipolePricing, HELMHOLTZ_COSTS_NEON, HELMHOLTZ_COSTS_X86,
     HelmholtzFmmBuilder, SourceType, V_COSTS_NEON, V_COSTS_X86, WX_COSTS_NEON, WX_COSTS_X86,
-    Wavenumber, WavenumberKind, adopted_dipole_prices, dipole_prices_for,
+    Wavenumber, WavenumberKind, dipole_prices_for,
 };
 use tetraleaf_exec::operator::Isa;
 
@@ -63,37 +63,28 @@ fn the_builder_prices_dipoles_by_the_source_type() {
                 b.priced_cost_model(Isa::Avx512),
                 named.helmholtz_costs(HELMHOLTZ_COSTS_X86, sources, gradients)
             );
-            // Measured (the default): NEON's adopted ratios, the charges' costs on x86.
+            // The default is Charges.
             let b = builder(sources, gradients);
-            let neon = dipole_prices_for(WavenumberKind::Real, Isa::Neon);
-            assert_eq!(
-                adopted_dipole_prices(WavenumberKind::Real, Isa::Neon),
-                Some(neon)
-            );
-            assert_eq!(
-                b.priced_cost_model(Isa::Neon),
-                neon.helmholtz_costs(HELMHOLTZ_COSTS_NEON, sources, gradients)
-            );
             assert_eq!(
                 b.priced_near_costs(Isa::Neon),
-                (
-                    neon.v_costs(V_COSTS_NEON, sources),
-                    neon.wx_costs(WX_COSTS_NEON, sources)
-                )
+                (V_COSTS_NEON, WX_COSTS_NEON)
             );
-            for isa in [Isa::Avx512, Isa::Avx2] {
+            assert_eq!(b.priced_cost_model(Isa::Avx512), HELMHOLTZ_COSTS_X86);
+            // Measured: the class's ratios on every class.
+            let b = builder(sources, gradients).dipole_prices(DipolePricing::Measured);
+            for (isa, v, wx, costs) in [
+                (Isa::Neon, V_COSTS_NEON, WX_COSTS_NEON, HELMHOLTZ_COSTS_NEON),
+                (Isa::Avx512, V_COSTS_X86, WX_COSTS_X86, HELMHOLTZ_COSTS_X86),
+            ] {
+                let prices = dipole_prices_for(WavenumberKind::Real, isa);
                 assert_eq!(
                     b.priced_near_costs(isa),
-                    builder(sources, gradients)
-                        .dipole_prices(DipolePricing::Charges)
-                        .priced_near_costs(isa),
+                    (prices.v_costs(v, sources), prices.wx_costs(wx, sources)),
                     "{isa}"
                 );
                 assert_eq!(
                     b.priced_cost_model(isa),
-                    builder(sources, gradients)
-                        .dipole_prices(DipolePricing::Charges)
-                        .priced_cost_model(isa),
+                    prices.helmholtz_costs(costs, sources, gradients),
                     "{isa}"
                 );
             }
@@ -108,7 +99,7 @@ fn the_unmeasured_p2l_leaves_the_x_rule() {
     use tetraleaf_exec::helmholtz::wx_crossovers;
     let neon = dipole_prices_for(WavenumberKind::Real, Isa::Neon);
     assert_eq!(neon.p2l, neon.p2p);
-    let b = builder(SourceType::Dipoles, true);
+    let b = builder(SourceType::Dipoles, true).dipole_prices(DipolePricing::Measured);
     let (v, wx) = b.priced_near_costs(Isa::Neon);
     for p in [7usize, 15, 26] {
         let [w, x] = wx_crossovers(&wx, &v, p);

@@ -128,8 +128,8 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
   (CH5.1b; `CH5_4B_COMPLEX` since CH5.4b2; the waves at its ε_l), pruning on Yukawa and complex k, the empty-box rule, `VNear::CostModel`, `WxNear::CostModel`, `VRaisedPrice::PerBox`,
   `DEFAULT_C_LEAF` (4), `default_max_points_per_leaf(tolerance, isa)`, `GlobalAssignment::Assigned` (CH8.6b; the output
   `Shared`'s bit for bit, so `default_builder` keeps it) and `NodeTables::Auto` (CH8.0d: per node where a
-  node holds more than one rank, resolved in step 1; `default_builder` names `PerRank`) and `DipolePricing::Measured`
-  (CH9.0c2b: the class's adopted dipole prices, NEON's; `default_builder`'s near rules are off); the operator's own defaults
+  node holds more than one rank, resolved in step 1; `default_builder` names `PerRank`) and `DipolePricing::Charges`
+  (CH9.0c2b: dipoles priced as charges; `Measured` opt-in); the operator's own defaults
   before a setter are `Rotation` and the form `Off`. `tests/helmholtz_common/`'s `default_builder` names
   the settings before most default changes (the tree, the near rules, the form, pruning, the degree rule,
   Yukawa's waves), so that every check keeps its reference; other checks name the old setting where they
@@ -137,8 +137,8 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
   (and the feature's own check) tests the default. A new default names its old value in
   `default_builder` or in the checks it would change.
 - Defaults that read the machine class (`Isa`; constraint 9): Batched's crossover and m*, the waves'
-  smallest degree, the diagonal form's, V and W/X costs, Yukawa's M2L costs, the points per leaf, the dipoles'
-  prices (`adopted_dipole_prices`, CH9.0c2b). The
+  smallest degree, the diagonal form's, V and W/X costs, Yukawa's M2L costs, the points per leaf, and under
+  `DipolePricing::Measured` the dipoles' prices (`dipole_prices_for`, CH9.0c2b). The
   builder agrees each over the ranks. A test whose plan or levels must not depend on the machine names
   what reads it: the costs (`v_costs`, `wx_costs`, `diagonal_costs`, `yukawa_m2l_costs`), Batched's
   crossover and term (`m2l_max_degree`, `m2l_min_columns`, or `batched_term(false)` for CH3.2d's rule)

@@ -1379,8 +1379,8 @@ Condensed at the gate (2026-12-14); the lines in full in `git show 28debd14:docs
   charge (CH9.0c2b's input).
 - [x] **CH9.0c2b The dipoles' prices.** Report `tetraleaf-validate/results/helmholtz-ch9-0c2b.md`, record
   `docs/helmholtz/tasks/CH9.0c2b.md`. A dipole costs P2P 1.28–1.59× and P2M 8.2–11.3× a charge in the FMM (P2L
-  unmeasured, kept). `DipolePricing::Measured` adopted on NEON (0.997×); x86 keeps the charges' prices (its A/B 1.010×
-  and 0.994×, W3 slower beyond the spread).
+  unmeasured). With these prices no class's evaluations were faster (A/B 1.010×, 0.994×, 1.002×), so the default stays
+  `DipolePricing::Charges` and `Measured` is opt-in.
 - [ ] **CH9.0c3 A batched host dipole P2M and P2L.** Added at CH9.0c2b (its question 2), off the list: the dipole terms
   of P2M and P2L by a batched kernel of `tetraleaf_tables::helmholtz::leaf` (the charges' `LeafP2m` the pattern) in place
   of the reference per source point, which costs 8–11× a charge's P2M (CH9.0c2b's report §2). *Done when:* the kernel

@@ -158,15 +158,13 @@ None.
 ## Open questions
 
 For sign-off, in the PR:
-1. **x86's P2M spread.** x86's complex-path P2M ratio spreads by 1.27, above the plan's 25 %: 12.1–12.3 at p = 22–26 and
-   9.6–11.1 at p = 15.
-   - Recommended: no degree-dependent form now. It is moot while x86 keeps the charges' prices, and CH9.0c3 would change
-     P2M's cost anyway.
-   - Alternative: fit a + b q² for the dipole term's P2M on x86 in a later task.
+1. **Adoption.** No class passed the plan's reading, so the default stays `DipolePricing::Charges`, with `Measured`
+   (the ratios) opt-in. Recommended: as read. Alternative: make `Measured` the default anyway; the effect is within
+   about ±2 % and its sign varies.
 2. **CH9.0c3**, a batched host dipole P2M and P2L, off the list. The dipoles' P2M runs the reference per source point
    and costs 8–11× a charge's. Recommended: add it off the list. Alternative: no task.
-3. **Adoption.** Recommended: as the plan's reading gives it, NEON takes the measured prices and x86 the charges'.
-   Alternative: the charges' prices on every class, since NEON's gain is 0.3 % on the geometric mean.
+3. **x86's P2M spread** of 1.27, not a function of the degree alone. Recommended: no fuller form now; it is moot with no
+   class adopting, and CH9.0c3 would change P2M's cost. Alternative: a later task.
 
 ## Done (2026-12-15)
 
@@ -174,21 +172,24 @@ Report `tetraleaf-validate/results/helmholtz-ch9-0c2b.md`.
 
 - **Code.**
   - `DipolePrices` (the ratios, their scaling of `VCosts`, `WxCosts` and `HelmholtzCosts` by the source type), the
-    constants per class and kind of k, `dipole_prices_for` (the ratios) and `adopted_dipole_prices` (NEON's; `None` on
-    x86).
-  - `HelmholtzFmmBuilder::dipole_prices(DipolePricing)`: `Measured` (the default), `Charges` (the old behaviour) and
-    `Named`; `HelmholtzFmm::dipole_prices`.
-  - The harness's `Case::dipole_prices` (`Charges` in `Case::new`, the library's in `Case::defaults`) and
-    `--dipole-prices`.
+    measured constants per class and kind of k, and `dipole_prices_for`.
+  - `HelmholtzFmmBuilder::dipole_prices(DipolePricing)`: `Charges` (the default), `Measured` and `Named`.
+  - `priced_near_costs` and `priced_cost_model`, the costs the build applies; `HelmholtzFmm::dipole_prices`.
+  - The harness's `Case::dipole_prices` and `--dipole-prices`.
 - **Tests.**
-  - `the_dipoles_prices`: the scaling, the crossovers' factors, `SAME`.
-  - `the_adopted_dipole_prices`: NEON's ratios; none on x86 or the scalar ISA.
+  - `the_dipoles_prices`: the scaling and the crossovers' factors.
+  - `the_measured_dipole_prices`: the classes; P2L at the P2P's ratio.
+  - `tests/helmholtz/dipole_prices.rs` (the priced near costs and cost model per source type and pricing; the X rule
+    unchanged under the measured prices).
   - `check_dipole_prices` (`helmholtz_near`, 1, 2 and 4 ranks):
-    - with charges alone the default's crossovers are `Charges`' bit for bit;
-    - named ratios move the V, W and X crossovers by the factors, to 10⁻¹²;
-    - both prices' outputs are within `NEAR_ERROR_BOUND` of the rules off; the one-rank FMM's bits;
-    - the choices move: the sphere converts 5,810 and 4,978 V pairs against 6,094.
-- **The ratios** (the in-FMM medians, f64, gradients):
+    - charges alone unchanged;
+    - named ratios move the crossovers by their factors;
+    - both prices' outputs within `NEAR_ERROR_BOUND` of the rules off; the one-rank bits.
+  - `check_defaults_dipoles` (the harness):
+    - `Case::defaults` with dipoles is the library's bit for bit;
+    - errors within ε;
+    - `Measured` divides the V crossovers by the class's ratio.
+- **The ratios** (the in-FMM medians, f64, gradients; the potential's P2P CH9.0c2a's per pair; P2L the P2P's):
 
   | class | P2P complex | P2P Yukawa | P2M complex | P2M Yukawa |
   | --- | ---: | ---: | ---: | ---: |
@@ -196,14 +197,13 @@ Report `tetraleaf-validate/results/helmholtz-ch9-0c2b.md`.
   | AVX2 | 1.592 | 1.284 | 11.01 | 8.75 |
   | NEON | 1.349 | 1.321 | 11.29 | 8.19 |
 
-  The potential's P2P is CH9.0c2a's per-pair φ ratio; P2L is 1.
-- **The A/B**, geometric mean of A / B over the cases whose pairs differ:
+- **The A/B.**
 
-  | class | geometric mean | slower beyond the spread | reading |
+  | class | geometric mean A / B | slower beyond the spread | reading |
   | --- | ---: | --- | --- |
-  | NEON | 0.997 | none | adopt |
   | AVX-512 | 1.010 | W3 at kD 100 and 500 | keep `Charges` |
   | AVX2 | 0.994 | W3 at kD 500 | keep `Charges` |
+  | NEON | 1.002 | none | keep `Charges`: the mean is above 1.00 |
 
   Every A run is within ε.
 
@@ -211,25 +211,44 @@ Report `tetraleaf-validate/results/helmholtz-ch9-0c2b.md`.
 
 | command | where | result |
 | --- | --- | --- |
-| `cargo fmt --all -- --check`; `cargo clippy --workspace --all-targets -- -D warnings` | M6 | passed |
-| `cargo test -p tetraleaf-exec --lib` (the two unit tests) | M6 | passed |
-| `run-mpi-tests.sh` (opt-level 1): the whole list at 1, 2 and 4 ranks | M6 | passed |
-| `cargo test -p tetraleaf-exec --lib --test helmholtz --test operator`; `cargo test -p tetraleaf-validate` (opt-level 1) | M6 | passed |
+| `cargo fmt --all -- --check`; `cargo clippy -p tetraleaf-exec -p tetraleaf-validate --all-targets -- -D warnings` | M6 | passed |
+| `cargo clippy --workspace --all-targets -- -D warnings` (before the final default change) | M6 | passed |
+| `cargo test -p tetraleaf-exec --lib dipole`; `--test helmholtz dipole_prices` | M6 | passed |
+| `run-mpi-tests.sh` (opt-level 1): the whole list at 1, 2 and 4 ranks (before the final default change); `helmholtz_near` and `helmholtz_fmm` at 1, 2, 4 after it | M6 | passed |
+| `cargo test -p tetraleaf-validate --test helmholtz_accuracy` (opt-level 1, with `check_defaults_dipoles`) | M6 | passed (43.6 s) |
 | `shellcheck`; `ch9-0c2b-tables.py selftest` | M6 | passed |
 | the ratios | Kathleen 692634; locust | done |
-| the A/B | Kathleen 692642; locust (rerun) | done |
+| the A/B | Kathleen 692642; locust (the third pass) | done |
 
 ### Deviations
 
-- **P2L** has no counted level on any class: the W/X rule converts nearly every X pair. Only NEON's W1 at kD 100 ran
-  4,219 units (ratio 2.43). The plan's fallback (the other class's) had nothing to take, so P2L stays at the charges'
-  price (ratio 1) everywhere.
-- **A failing class resolves to no scaling** (`adopted_dipole_prices` returns `None`), not to "ratios set to 1" as the
-  plan worded it. Ratios of 1 price a point with a charge and a dipole as two charges, not as the one charge of the
-  prices before this task.
-- **The potential's P2P ratio** is CH9.0c2a's per-pair f64 φ ratio, because the runs had gradients. On AVX-512 the
-  in-FMM gradient ratio (1.31) matches the per-pair one (1.31).
-- **locust's first A/B pass** (07:10–07:18) overlapped the locust lane's builds and is set aside unread. The rerun ran
-  with the lane off locust, at load 2.15 before its first launch.
-- **The A/B reader** was written against the harness's "Leaves" and "Near pairs" tables after a first draft read a line
-  that does not exist, before any A/B output was read.
+- **P2L** has no counted level on any class: the W/X rule converts nearly every X pair. NEON's W1 at kD 100 ran 4,219
+  units (ratio 2.43). It first stayed at ratio 1, which lowers the X rule's crossover by 1/r_P2P, the wrong direction.
+  The self-review found it; P2L now takes the P2P's ratio, leaving the X rule's choice as the charges'. NEON's A/B was
+  rerun with it: 0.997 became 1.002, and adopt became keep. x86's A/B was not rerun: there A and B leave the same W and X
+  entries in every case.
+- **No class adopted**, so the default is `Charges` and `Measured` is opt-in. The plan had `Measured` as the default and
+  "a failing class keeps `Charges`' prices (its ratios set to 1)". Ratios of 1 would price a point with a charge and a
+  dipole as two charges, so the old behaviour is `Charges`, not a ratio set.
+- **The potential's P2P ratio** is CH9.0c2a's per-pair f64 φ ratio, because the runs had gradients.
+- **locust's A/B** ran three times (report header): one pass overlapped the locust lane's builds and one used P2L at 1.
+  The reading's run is the third.
+- **The A/B reader** was written against the harness's "Leaves" and "Near pairs" tables before any A/B output was read
+  (a first draft read a line that does not exist).
+- **"The library's defaults"** of the runs keep the harness's `DiagonalTolerance::Fmm`, which the harness has no option
+  for (as CH8.6b's runs). It cannot move the ratios, which compare one tree with itself.
+- **The plan's step-1 agreement** of the pricing was not added: every price it scales feeds a reduction that is already
+  agreed (crossovers by minimum, level costs by maximum). `HelmholtzFmm::dipole_prices` is the rank's own.
+
+### Self-review
+
+By a subagent. No blocking finding; the scaling was checked at every reader, with nothing doubled or missed. Taken:
+- the P2L direction (above);
+- the missing plan tests: `priced_cost_model` and `priced_near_costs` with their tests, and `check_defaults_dipoles`;
+- the misstated degree trend of question 1;
+- the report's reproduction now names the A/B's binaries;
+- the CLAUDE.md lines;
+- the "real and complex k" wording of the x86 constant.
+
+Left (nits): `check_dipole_prices`' exact V factor holds on levels without a raised price, and its scenarios have none;
+the A/B's "same" compares totals.

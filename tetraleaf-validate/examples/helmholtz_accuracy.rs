@@ -353,8 +353,8 @@
 //!
 //! `--dipole-prices measured|charges|default` (Helmholtz CH9.0c2b, `Case::dipole_prices`,
 //! `HelmholtzFmmBuilder::dipole_prices`): how the near rules and the cost model price dipole sources,
-//! `charges` (every source point as one charge, `Case::new`'s) unless named, `measured` the machine
-//! class's ratios, `default` the library's (`measured`). Nothing changes with charges alone.
+//! `charges` (every source point as one charge, `Case::new`'s and the library's) unless named,
+//! `measured` the machine class's ratios, `default` the library's. Nothing changes with charges alone.
 //!
 //! `--top` (Helmholtz CH8.1a; `Row::rank_memory`, `HelmholtzFmm::level_memory`; proposal §6.6): a
 //! table "Top and stores per level", a row per run and level, in MiB of f64: a multipole's values,

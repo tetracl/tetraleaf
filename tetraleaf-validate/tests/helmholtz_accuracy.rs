@@ -45,7 +45,7 @@ use tetraleaf_exec::helmholtz::{
     HelmholtzPhiStep, HelmholtzSources, LevelShape, M2lOverride, NodeTables, Output, OverrideM2l,
     PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit, RcrSplit, SourceType, TOP_NODE_BYTES,
     TableStores, TopBytes, TopCap, TransferBuild, V_COSTS_NEON, VAfterPlan, VNear, VRaisedPrice,
-    Wavenumber, WavenumberKind, WxNear, YukawaVPrice, adopted_dipole_prices, auto_m2l_mul_add,
+    Wavenumber, WavenumberKind, WxNear, YukawaVPrice, auto_m2l_mul_add, dipole_prices_for,
     s7_degree, v_costs, v_costs_for, wx_costs, wx_costs_for, wx_crossovers,
 };
 use tetraleaf_exec::operator::Isa;
@@ -1017,9 +1017,8 @@ fn check_defaults_damped(world: &SimpleCommunicator) {
 /// `Case::defaults` with dipole sources (Helmholtz CH9.0c2b; W1 at 6,000 points, kD = 30, ε = 10⁻⁶,
 /// complex moments): its checksum the library's `HelmholtzFmmBuilder::new` with only the charge kind,
 /// the gradients, the threads and the sources set, evaluated by `evaluate_sources` on the same moments;
-/// its errors within ε; the library applies the class's adopted dipole prices. Against `Case::new`'s
-/// `DipolePricing::Charges`, the V crossovers divided by the P2P's factor where the class adopted
-/// prices (NEON), the same crossovers and bits where it did not (x86).
+/// its errors within ε; the library prices dipoles as charges (`DipolePricing::Charges`). Under
+/// `DipolePricing::Measured` the errors within ε and the V crossovers divided by the class's P2P ratio.
 fn check_defaults_dipoles(world: &SimpleCommunicator) {
     let (epsilon, threads) = (1e-6, 2);
     let case = Case {
@@ -1050,7 +1049,8 @@ fn check_defaults_dipoles(world: &SimpleCommunicator) {
     .expect("the library's defaults build");
     assert_eq!(
         fmm.dipole_prices(),
-        adopted_dipole_prices(WavenumberKind::Real, Isa::detect())
+        None,
+        "the default prices dipoles as charges"
     );
     let output = fmm
         .evaluate_sources(&HelmholtzSources::dipoles(Dipoles::Complex {
@@ -1063,28 +1063,22 @@ fn check_defaults_dipoles(world: &SimpleCommunicator) {
         row.checksum,
         "Case::defaults with dipoles is not the library's defaults"
     );
-    let charges = Case {
-        dipole_prices: Some(DipolePricing::Charges),
+    // `DipolePricing::Measured`: the V crossovers before the plan divided by the class's P2P ratio.
+    let measured = Case {
+        dipole_prices: Some(DipolePricing::Measured),
         ..case.clone()
     };
-    let other = run(&charges, &problem, &oracle, threads, world).expect("the FMM runs");
-    // The V crossovers before the plan: divided by the P2P's factor where the class adopted
-    // prices (NEON), the same where it did not (x86, where the bits are the same too).
-    let before = |r: &Row| r.v_crossovers.iter().map(|c| c[0]).collect::<Vec<f64>>();
-    match adopted_dipole_prices(WavenumberKind::Real, Isa::detect()) {
-        Some(prices) => {
-            for (got, want) in before(&row).iter().zip(before(&other)) {
-                assert!(
-                    (got - want / prices.p2p).abs() <= 1e-12 * want,
-                    "V crossover {got} against {want} / {}",
-                    prices.p2p
-                );
-            }
-        }
-        None => {
-            assert_eq!(before(&row), before(&other), "x86 adopted no dipole prices");
-            assert_eq!(other.checksum, row.checksum, "x86 adopted no dipole prices");
-        }
+    let other = run(&measured, &problem, &oracle, threads, world).expect("the FMM runs");
+    let errors = other.errors.last().expect("over all vectors");
+    assert!(errors.iter().all(|&e| e <= epsilon), "{errors:?}");
+    let ratio = dipole_prices_for(WavenumberKind::Real, Isa::detect()).p2p;
+    for (got, want) in other.v_crossovers.iter().zip(&row.v_crossovers) {
+        assert!(
+            (got[0] - want[0] / ratio).abs() <= 1e-12 * want[0],
+            "V crossover {} against {} / {ratio}",
+            got[0],
+            want[0]
+        );
     }
 }
 

@@ -254,9 +254,9 @@ pub use crate::cost::helmholtz::{
     HelmholtzCosts, LevelCosts, LevelM2l, LevelWork, V_COSTS_NEON, V_COSTS_X86,
     V_P2P_POTENTIAL_SHARE, VCosts, WX_COSTS_NEON, WX_COSTS_X86, WxCosts, YUKAWA_DIPOLE_PRICES_AVX2,
     YUKAWA_DIPOLE_PRICES_NEON, YUKAWA_DIPOLE_PRICES_X86, YUKAWA_V_COSTS_NEON, YUKAWA_V_COSTS_X86,
-    YUKAWA_WX_COSTS_NEON, YUKAWA_WX_COSTS_X86, adopted_dipole_prices, dipole_prices_for,
-    helmholtz_costs, raised_crossover, v_after_plan_crossover, v_costs, v_costs_for, v_crossover,
-    wx_costs, wx_costs_for, wx_crossovers, yukawa_raised_crossover,
+    YUKAWA_WX_COSTS_NEON, YUKAWA_WX_COSTS_X86, dipole_prices_for, helmholtz_costs,
+    raised_crossover, v_after_plan_crossover, v_costs, v_costs_for, v_crossover, wx_costs,
+    wx_costs_for, wx_crossovers, yukawa_raised_crossover,
 };
 
 mod build;
@@ -499,13 +499,13 @@ pub enum VRaisedPrice {
 /// [`HelmholtzCosts`] was measured with charges.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum DipolePricing {
-    /// The machine class's measured [`DipolePrices`] for k's kind where its A/B adopted them
-    /// ([`adopted_dipole_prices`]; the ratios [`dipole_prices_for`]), else the charges' prices: the
-    /// default since Helmholtz CH9.0c2b.
-    #[default]
+    /// The machine class's measured [`DipolePrices`] for k's kind ([`dipole_prices_for`]).
+    /// Opt-in: no class's evaluations were faster with them (Helmholtz CH9.0c2b's A/B,
+    /// tetraleaf-validate/results/helmholtz-ch9-0c2b.md).
     Measured,
-    /// Every source point priced as one charge, whatever the source type: the prices before
-    /// Helmholtz CH9.0c2b.
+    /// Every source point priced as one charge, whatever the source type: the default, the prices
+    /// before Helmholtz CH9.0c2b and kept by its A/B.
+    #[default]
     Charges,
     /// These ratios.
     Named(DipolePrices),
@@ -844,7 +844,7 @@ impl HelmholtzFmmBuilder {
             v_after_plan: VAfterPlan::Off,
             v_raised_price: VRaisedPrice::PerBox,
             yukawa_v_price: YukawaVPrice::Before,
-            dipole_pricing: DipolePricing::Measured,
+            dipole_pricing: DipolePricing::Charges,
             m2l_overrides: Vec::new(),
             pruning: Pruning::default(),
             pair_calls: false,
@@ -1146,7 +1146,8 @@ impl HelmholtzFmmBuilder {
     /// How the near rules ([`VNear::CostModel`], [`WxNear::CostModel`]) and the cost model
     /// ([`cost_model`](Self::cost_model)'s constants, the work-weighted cut's and the assigned
     /// locals' weights) price dipole sources (Helmholtz CH9.0c2b, [`DipolePricing`]; default
-    /// [`DipolePricing::Measured`]): the P2P per interaction, the P2M and the P2L per source point
+    /// [`DipolePricing::Charges`], every source point as a charge): under `Measured` or `Named` the
+    /// P2P per interaction, the P2M and the P2L per source point
     /// scaled by [`DipolePrices::factor`] of [`sources`](Self::sources), named constants
     /// ([`v_costs`](Self::v_costs), [`wx_costs`](Self::wx_costs), `cost_model`) as the class's.
     /// With [`SourceType::Charges`] nothing changes. Only choices move (converted pairs, the cut),
@@ -1197,7 +1198,7 @@ impl HelmholtzFmmBuilder {
         }
         match self.dipole_pricing {
             DipolePricing::Charges => None,
-            DipolePricing::Measured => adopted_dipole_prices(self.k.kind(), isa),
+            DipolePricing::Measured => Some(dipole_prices_for(self.k.kind(), isa)),
             DipolePricing::Named(prices) => Some(prices),
         }
     }
