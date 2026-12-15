@@ -289,12 +289,12 @@ build the list as CI does, in the dev profile at opt-level 1 with line tables on
 
 Since Helmholtz CHA.20 `jobs/check.sbatch` builds its two test steps (`root`'s `cargo
 test`, `strict`'s `cargo test --workspace`) the same way, into the same `target/opt1`
-(`TEST_TARGET_DIR`; the other steps stay in `target/` at opt-level 0, as in CI): at
+(`TEST_TARGET_DIR`; the other steps stay in `target/` at the default profile, as in CI): at
 opt-level 0 `root strict` ran out of its four hours inside `cargo test --workspace` (jobs
 690855, 691361, 691567, 692075); at opt-level 1 it passed in 38.5 minutes (job 692652:
 `cargo test` 1,071 s, `cargo test --workspace` 1,079 s). The tests' executables are named
 by hash and never collide, but the workspace's features differ from the MPI jobs'
-per-package builds, so either job re-links the octree examples that the MPI jobs launch
+per-package builds, so each build re-links the octree examples that the MPI jobs launch
 from `target/opt1/debug/examples` (job 692668 recompiled `mpi`, `rlst` and
 `tetraleaf-octree` after job 692652, 92 s): run `check.sbatch` and an MPI job one after the
 other in a tree, or separate them: `TEST_TARGET_DIR` for `check.sbatch`, `CARGO_TARGET_DIR`
@@ -469,7 +469,7 @@ had grown `lquota` to 160.6 GiB; removing these three from every tree (43 direct
 compute node) brought it to 27.0 GiB:
 
 ```sh
-rm -rf /scratch/scratch/ucahtbe/fmm/src/<branch>/target/{debug,tmp,doc}
+rm -rf /scratch/scratch/ucahtbe/fmm/src/<branch>/target/{debug,opt1,tmp,doc}
 ```
 
 ## Checking for writes outside the root

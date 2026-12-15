@@ -1791,6 +1791,7 @@ item is removed only where the task names it.
   root `CLAUDE.md`, the crates' `CLAUDE.md` and CONVENTIONS §3.13's CPU-runtime column updated (the last a proposal for
   sign-off). Also (review 2026-12-14, T13): the per-PR device check that replaces the CPU runtime's (for example dps31 through `tools/dps31/remote.sh`, its result in `/verify`) decided before the runtime goes. *Needs:* CHA.17, H7.G (the H7 lane tests on the CPU runtime until then). *Machines:* locust, dps31, the M6
   (Metal). *Sign-off:* CI without device execution; the CONVENTIONS text.
-- [x] **CHA.20 Kathleen's strict check at opt-level 1.** Added at the HR, H0 and H8 gate (review 2026-12-14, G5). `check.sbatch`'s
-  two test steps build at CI's opt-level 1 in `target/opt1` by default, the log naming the profile; `root strict` passed in
-  38.5 min (job 692652). Shared with the MPI jobs one job after the other (692668). Record `docs/helmholtz/tasks/CHA.20.md`.
+- [x] **CHA.20 Kathleen's strict check at opt-level 1.** Added at the HR, H0 and H8 gate (review 2026-12-14, G5; the user:
+  "Accept all (Recommended)"). `check.sbatch`'s two test steps build at CI's opt-level 1 in `target/opt1` by default, the
+  log naming the profile; `root strict` passed in 38.5 min (job 692652). Shared with the MPI jobs one job after the other
+  (692668). Record `docs/helmholtz/tasks/CHA.20.md`.

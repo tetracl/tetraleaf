@@ -8760,4 +8760,3 @@ request, using this template:
 - Laplace: not touched (job scripts and documents). The tests build at CI's profile: debug assertions on, no float
   result changes.
 - Follow-ups: none. The Kathleen lane's list is done; it waits for H7.G and H9.G.
-

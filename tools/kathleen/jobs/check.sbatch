@@ -20,12 +20,13 @@
 # The test steps of `root` and `strict` build in the dev profile at CI's opt-level 1 with
 # line tables only (CARGO_PROFILE_DEV_OPT_LEVEL=1, CARGO_PROFILE_DEV_DEBUG=line-tables-only
 # unless the submission exports others), into target/opt1 (unless TEST_TARGET_DIR is exported;
-# mpi.sbatch's directory, at the same profile), as CI's run-tests and /verify do: at
+# mpi.sbatch's directory, at the same profile), as CI's run-tests does: at
 # opt-level 0 `root strict` ran out of four hours inside `cargo test --workspace` (Helmholtz
 # CHA.20; jobs 690855, 691361, 691567, 692075), at opt-level 1 it passed in 36 and 38.5
 # minutes (jobs 691283, 692652). The workspace's features differ from mpi.sbatch's
-# per-package builds, so each job re-links the octree examples the other launches (job
-# 692668): run the two one after the other in a tree, or export TEST_TARGET_DIR. The
+# per-package builds, so this job's test steps re-link the octree examples that mpi.sbatch
+# launches (job 692668): run the two one after the other in a tree, or export
+# TEST_TARGET_DIR. The
 # other steps keep target/ at the default profile: Clippy and the docs as in CI,
 # simd-test as run-tests-simd, the release builds (the dev profile's variables do not
 # reach them).
