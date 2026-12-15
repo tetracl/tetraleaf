@@ -1163,7 +1163,7 @@ fn the_pair_body_against_rotation_within_the_bound() {
 
 /// `DiagonalTolerance`'s `#[default]` is the builder's `Level` (Helmholtz CHA.5a; review 2026-12-08,
 /// P19), while the operator keeps its own explicit default, `Fmm`, before any setter (the user,
-/// 2026-12-15: "Keep, fix #[default]").
+/// 2026-12-15: "Keep, fix `#[default]`").
 #[test]
 fn the_tolerance_default_is_the_builders() {
     assert_eq!(DiagonalTolerance::default(), DiagonalTolerance::Level);

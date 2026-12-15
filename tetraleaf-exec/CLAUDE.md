@@ -131,7 +131,8 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
   `Shared`'s bit for bit, so `default_builder` keeps it) and `NodeTables::Auto` (CH8.0d: per node where a
   node holds more than one rank, resolved in step 1; `default_builder` names `PerRank`) and `DipolePricing::Charges`
   (CH9.0c2b: dipoles priced as charges; `Measured` opt-in); the operator's own defaults
-  before a setter are `Rotation` and the form `Off`. `tests/helmholtz_common/`'s `default_builder` names
+  before a setter are `Rotation`, the form `Off` and `DiagonalTolerance::Fmm`, on purpose (CHA.5a; the enum's
+  `Default` is the builder's `Level`). `tests/helmholtz_common/`'s `default_builder` names
   the settings before most default changes (the tree, the near rules, the form, pruning, the degree rule,
   Yukawa's waves), so that every check keeps its reference; other checks name the old setting where they
   need it (`check_plane_wave` the empty-box rule off, `check_v_after_plan` `PerPair`). `check_defaults`

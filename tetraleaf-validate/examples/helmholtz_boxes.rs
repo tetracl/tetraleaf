@@ -22,7 +22,8 @@
 //! each level's tolerance of the degree term (`DiagonalTolerance::Level`; on complex k the complex-k term's
 //! ε_l), the column "run" ending `, form level`. Helmholtz CH5.4b2: `fmm` the setting's form with its
 //! classes tested at the FMM's ε (`DiagonalTolerance::Fmm`, the default before CH5.4b2), named so that
-//! the runs of the old default repeat whatever the library's; the column "run" ending `, form fmm`. Below the table each run's diagonal classes by level (`- classes, <run>:
+//! the runs of the old default repeat whatever the library's (superseded, kept for the earlier reports:
+//! Helmholtz CHA.5a); the column "run" ending `, form fmm`. Below the table each run's diagonal classes by level (`- classes, <run>:
 //! c₂ c₃ …`, from level 0, `Row::diagonal_classes`), beside its regimes.
 //!
 //! Helmholtz CH5.1b: `--complex real|larger|tightened|scaled:c,c₂,F` runs `--rule`'s rule (default:
@@ -92,7 +93,8 @@
 //! `ch4-8b` (Helmholtz CH2.3d2) CH4.8b's rule (`DegreeRule::CH4_8B`), the default before CH2.3d2
 //! (Yukawa on the plateau);
 //! `ch5-1b` (Helmholtz CH5.4b2) CH5.1b's rule (`DegreeRule::CH5_1B`), the default before CH5.4b2
-//! (complex k at the tolerance of `CH5_1B_COMPLEX`, without the field-norm part);
+//! (complex k at the tolerance of `CH5_1B_COMPLEX`, without the field-norm part; superseded, kept for the
+//! earlier reports: Helmholtz CHA.5a);
 //! `--yukawa c,c₂` (Helmholtz CH2.3d2) runs `--rule`'s rule (default: the default's) with the Yukawa
 //! term of those constants (`YukawaTerm { scale: c, damping: c₂ }`), for the term's calibration.
 //! `--rule γ,α,β,C,a,b,d[,cap[,margin]]` a `DegreeRule` of those constants (the refit's offset
