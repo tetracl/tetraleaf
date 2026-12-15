@@ -47,7 +47,8 @@
 //!   as the default; the default's term since Helmholtz CH2.3d2 has c₂ = 0.10); `ch4-8b` (Helmholtz CH2.3d2) under
 //!   CH4.8b's rule (`DegreeRule::CH4_8B`, the default before CH2.3d2: Yukawa on the plateau, real
 //!   and complex k as the default); `ch5-1b` (Helmholtz CH5.4b2) under CH5.1b's rule
-//!   (`DegreeRule::CH5_1B`, the default before CH5.4b2: complex k at `CH5_1B_COMPLEX`'s tolerance);
+//!   (`DegreeRule::CH5_1B`, the default before CH5.4b2: complex k at `CH5_1B_COMPLEX`'s tolerance;
+//!   superseded, kept for the earlier reports: Helmholtz CHA.5a);
 //! - `--p2p auto|reference|<isa>,…` (default `auto`): the P2P kernels (Helmholtz CH3.4c),
 //!   each case run with each in turn; an ISA this machine lacks is refused before MPI
 //!   starts. The kernel also chooses P2M and L2P (Helmholtz CH4.9a2b, CH4.9b2): the batched

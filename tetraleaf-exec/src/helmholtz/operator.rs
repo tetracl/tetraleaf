@@ -104,6 +104,15 @@
 //! vector the one-vector FMM's. On Yukawa P2M (Helmholtz CH2.1c) and L2P (Helmholtz CH2.1e) follow
 //! the same choice.
 //!
+//! # Own defaults
+//!
+//! The operator's defaults before a setter are the trusted, low-level ones: [`HelmholtzM2l::Rotation`],
+//! the diagonal form [`HelmholtzDiagonal::Off`] and its classes at the FMM's ε
+//! ([`DiagonalTolerance::Fmm`]). They differ from `HelmholtzFmmBuilder`'s (Auto, the form's Auto,
+//! [`DiagonalTolerance::Level`], `DiagonalTolerance`'s `Default`) on purpose: the operator's tests take
+//! Rotation as their baseline, and the builder names every setting it changes (Helmholtz CHA.5a; review
+//! 2026-12-08, P19; the user, 2026-12-15: "Keep, fix `#[default]`").
+//!
 //! # M2L
 //!
 //! M2L runs by the level's RCR tables ([`HelmholtzM2l::Rotation`], the operator's default
