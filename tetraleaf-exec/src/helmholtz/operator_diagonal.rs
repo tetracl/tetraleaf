@@ -416,10 +416,9 @@ pub const DIAGONAL_COSTS_NEON: DiagonalCosts = DiagonalCosts {
 
 /// The [`DiagonalCosts`] of the machine class of `isa`: NEON's on NEON, x86's elsewhere.
 pub fn diagonal_costs(isa: Isa) -> DiagonalCosts {
-    match isa {
-        Isa::Neon => DIAGONAL_COSTS_NEON,
-        _ => DIAGONAL_COSTS_X86,
-    }
+    crate::helmholtz::machine::MachineClass::of(isa)
+        .constants()
+        .diagonal
 }
 
 /// Whether the time rule ([`HelmholtzDiagonal::Auto`]) takes a level of degree `p` and V

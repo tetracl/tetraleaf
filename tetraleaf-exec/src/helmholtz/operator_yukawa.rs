@@ -122,11 +122,9 @@ pub const YUKAWA_M2L_COSTS_NEON: YukawaM2lCosts = YukawaM2lCosts {
 /// The [`YukawaM2lCosts`] of the machine class of `isa` (the column kernel's): AVX-512's,
 /// AVX2's, else NEON's.
 pub fn yukawa_m2l_costs(isa: Isa) -> YukawaM2lCosts {
-    match isa {
-        Isa::Avx512 => YUKAWA_M2L_COSTS_AVX512,
-        Isa::Avx2 => YUKAWA_M2L_COSTS_AVX2,
-        _ => YUKAWA_M2L_COSTS_NEON,
-    }
+    crate::helmholtz::machine::MachineClass::of(isa)
+        .constants()
+        .yukawa_m2l
 }
 
 /// One candidate level's choice under [`HelmholtzM2l::Auto`] on Yukawa (Helmholtz CH2.1d3b):

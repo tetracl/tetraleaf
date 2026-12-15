@@ -1,0 +1,225 @@
+//! The machine classes of the Helmholtz FMM and every constant chosen by them, in one place
+//! (Helmholtz CHA.13; review 2026-11-24, C8; 2026-12-14, L13).
+//!
+//! The ISA of the column kernel stands for the machine class (proposal §2, constraint 9): the
+//! constants were measured on Kathleen (AVX-512, AVX2: Xeon Gold 6248), on locust (NEON:
+//! Neoverse-V2, which the M6 takes unmeasured) and, for a few, on the scalar kernel. Each class has
+//! one [`MachineConstants`]; [`MachineClass::of`] is the one map from an ISA to it, and the public
+//! functions that choose a constant by the ISA (`v_costs`, `diagonal_costs`, `helmholtz_costs`,
+//! `yukawa_m2l_costs`, `auto_batched_max_degree`, `default_max_points_per_leaf`, …) read it. The
+//! constants themselves stay defined beside their types, each with its calibration's record.
+//!
+//! The classes do not share one partition of the ISAs, and the tables below say so where they
+//! differ: the scalar kernel, unmeasured for most constants, takes x86's costs (the near rules, the
+//! time rule, the cost model, the dipoles' prices, the points per leaf) but NEON's Yukawa M2L costs
+//! and m* tables, and its own Batched crossovers; AVX2 takes x86's near-rule and time-rule costs, its
+//! own cost model, dipole prices, m* tables and two-plane crossover, and NEON's one-plane crossover.
+//! `tests/helmholtz/machine.rs` pins every function to these choices.
+//!
+//! Laplace's counterpart is `crate::cost::CALIBRATIONS` (its α per kind and machine), untouched by
+//! this module. `auto_m2l_mul_add` reads the scalar ISA with the target's hardware FMA, a property of
+//! the kernel rather than a calibrated constant, and stays where it is.
+
+use super::operator::{
+    DIAGONAL_COSTS_NEON, DIAGONAL_COSTS_X86, DiagonalCosts, YUKAWA_M2L_COSTS_AVX2,
+    YUKAWA_M2L_COSTS_AVX512, YUKAWA_M2L_COSTS_NEON, YukawaM2lCosts,
+};
+use crate::cost::helmholtz::{
+    DIPOLE_PRICES_AVX2, DIPOLE_PRICES_NEON, DIPOLE_PRICES_X86, DipolePrices, HELMHOLTZ_COSTS_AVX2,
+    HELMHOLTZ_COSTS_NEON, HELMHOLTZ_COSTS_X86, HelmholtzCosts, V_COSTS_NEON, V_COSTS_X86, VCosts,
+    WX_COSTS_NEON, WX_COSTS_X86, WxCosts, YUKAWA_DIPOLE_PRICES_AVX2, YUKAWA_DIPOLE_PRICES_NEON,
+    YUKAWA_DIPOLE_PRICES_X86, YUKAWA_V_COSTS_NEON, YUKAWA_V_COSTS_X86, YUKAWA_WX_COSTS_NEON,
+    YUKAWA_WX_COSTS_X86,
+};
+use crate::operator::Isa;
+
+/// A machine class: the class of the column kernel's ISA.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum MachineClass {
+    /// The portable scalar kernel (the reference).
+    Scalar,
+    /// NEON (locust; the M6 unmeasured).
+    Neon,
+    /// AVX2 with FMA (Kathleen with the harness naming the ISA).
+    Avx2,
+    /// AVX-512 (Kathleen).
+    Avx512,
+}
+
+impl MachineClass {
+    /// The class of `isa`, one per ISA; an ISA added later takes NEON's class until measured (the
+    /// crossovers' and m* tables' fallback before Helmholtz CHA.13).
+    pub(crate) fn of(isa: Isa) -> Self {
+        match isa {
+            Isa::Scalar => Self::Scalar,
+            Isa::Neon => Self::Neon,
+            Isa::Avx2 => Self::Avx2,
+            Isa::Avx512 => Self::Avx512,
+            _ => Self::Neon,
+        }
+    }
+
+    /// The class's constants.
+    pub(crate) fn constants(self) -> &'static MachineConstants {
+        match self {
+            Self::Scalar => &SCALAR,
+            Self::Neon => &NEON,
+            Self::Avx2 => &AVX2,
+            Self::Avx512 => &AVX512,
+        }
+    }
+}
+
+/// The constants of one machine class, each read by the public function named.
+#[derive(Debug)]
+pub(crate) struct MachineConstants {
+    /// The V near rule's costs on real and complex k (`v_costs`).
+    pub(crate) v: VCosts,
+    /// The W and X near rules' costs on real and complex k (`wx_costs`).
+    pub(crate) wx: WxCosts,
+    /// Yukawa's V costs (`v_costs_for`).
+    pub(crate) yukawa_v: VCosts,
+    /// Yukawa's W and X costs (`wx_costs_for`).
+    pub(crate) yukawa_wx: WxCosts,
+    /// The diagonal form's time rule (`diagonal_costs`).
+    pub(crate) diagonal: DiagonalCosts,
+    /// The cost model per level and kind (`helmholtz_costs`).
+    pub(crate) model: HelmholtzCosts,
+    /// Auto's waves on Yukawa (`yukawa_m2l_costs`).
+    pub(crate) yukawa_m2l: YukawaM2lCosts,
+    /// The dipoles' prices on real and complex k (`dipole_prices_for`).
+    pub(crate) dipoles: DipolePrices,
+    /// Yukawa's dipole prices (`dipole_prices_for`).
+    pub(crate) yukawa_dipoles: DipolePrices,
+    /// Batched's largest degree with one plane and with two (`auto_batched_max_degree`).
+    pub(crate) batched_max_degree: [usize; 2],
+    /// The waves' smallest degree with one plane and with two where it is not one above Batched's
+    /// crossover (`auto_plane_wave_min_degree`).
+    pub(crate) plane_wave_min_degree: [Option<usize>; 2],
+    /// Yukawa's Batched crossover (`auto_yukawa_batched_max_degree`).
+    pub(crate) yukawa_batched_max_degree: usize,
+    /// Batched's m* by degree with one plane and with two (`auto_batched_min_columns`).
+    pub(crate) batched_min_columns: [&'static [f64]; 2],
+    /// Yukawa's m* by degree (`auto_yukawa_batched_min_columns`).
+    pub(crate) yukawa_batched_min_columns: &'static [f64],
+    /// The points per leaf at ε ≥ 10⁻⁷ (or without a tolerance) and below
+    /// (`default_max_points_per_leaf`).
+    pub(crate) points_per_leaf: [usize; 2],
+}
+
+/// Batched's m* on AVX-512 with one plane (Helmholtz CH4.0).
+const AVX512_ONE: [f64; 16] = [
+    0.4, 0.4, 0.4, 0.4, 0.6, 0.8, 0.9, 1.1, 1.6, 2.5, 3.1, 3.8, 4.6, 5.4, 9.1, 11.8,
+];
+/// Batched's m* on AVX-512 with two planes.
+const AVX512_TWO: [f64; 16] = [
+    0.7, 0.7, 0.7, 0.7, 0.9, 1.2, 1.3, 1.6, 2.4, 3.9, 4.6, 5.7, 7.0, 10.4, 15.9, 28.2,
+];
+/// Batched's m* on AVX2 with one plane.
+const AVX2_ONE: [f64; 16] = [
+    0.3, 0.3, 0.3, 0.3, 0.5, 0.7, 0.9, 1.2, 1.9, 3.1, 3.9, 10.6, 14.5, 16.3, 32.3, 41.3,
+];
+/// Batched's m* on AVX2 with two planes.
+const AVX2_TWO: [f64; 16] = [
+    0.6, 0.6, 0.6, 0.6, 0.8, 1.0, 1.4, 2.1, 3.1, 5.6, 7.5, 37.5, 64.0, 64.0, 64.0, 64.0,
+];
+/// Batched's m* on NEON with one plane (also the scalar kernel's, unmeasured).
+const NEON_ONE: [f64; 16] = [
+    0.3, 0.3, 0.3, 0.3, 0.6, 0.8, 1.3, 2.1, 3.2, 8.0, 13.7, 13.7, 64.0, 64.0, 64.0, 64.0,
+];
+/// Batched's m* on NEON with two planes (also the scalar kernel's).
+const NEON_TWO: [f64; 16] = [
+    0.4, 0.4, 0.4, 0.4, 0.8, 1.2, 2.1, 3.9, 7.5, 23.7, 64.0, 64.0, 64.0, 64.0, 64.0, 64.0,
+];
+/// Yukawa's m* on AVX-512 (Helmholtz CH2.1d3a).
+const YUKAWA_AVX512: [f64; 15] = [
+    0.3, 0.3, 0.3, 0.3, 0.5, 0.7, 0.8, 0.9, 1.2, 1.5, 2.1, 2.9, 3.7, 4.6, 7.9,
+];
+/// Yukawa's m* on AVX2.
+const YUKAWA_AVX2: [f64; 15] = [
+    0.2, 0.2, 0.2, 0.2, 0.4, 0.6, 0.8, 1.0, 1.1, 1.5, 2.6, 8.0, 11.5, 13.4, 26.5,
+];
+/// Yukawa's m* on NEON (also the scalar kernel's, unmeasured).
+const YUKAWA_NEON: [f64; 13] = [
+    0.3, 0.3, 0.3, 0.3, 0.5, 0.7, 1.1, 1.3, 2.4, 3.0, 4.4, 7.0, 21.7,
+];
+
+/// The scalar kernel's class: x86's costs, NEON's Yukawa M2L costs and m* tables, its own
+/// crossovers (measured per pair on the M6 and Kathleen, Helmholtz CH3.2d).
+const SCALAR: MachineConstants = MachineConstants {
+    v: V_COSTS_X86,
+    wx: WX_COSTS_X86,
+    yukawa_v: YUKAWA_V_COSTS_X86,
+    yukawa_wx: YUKAWA_WX_COSTS_X86,
+    diagonal: DIAGONAL_COSTS_X86,
+    model: HELMHOLTZ_COSTS_X86,
+    yukawa_m2l: YUKAWA_M2L_COSTS_NEON,
+    dipoles: DIPOLE_PRICES_X86,
+    yukawa_dipoles: YUKAWA_DIPOLE_PRICES_X86,
+    batched_max_degree: [8, 6],
+    plane_wave_min_degree: [None, None],
+    // Unmeasured, kept below every measured class.
+    yukawa_batched_max_degree: 10,
+    batched_min_columns: [&NEON_ONE, &NEON_TWO],
+    yukawa_batched_min_columns: &YUKAWA_NEON,
+    points_per_leaf: [256, 256],
+};
+
+/// NEON's class (locust; the M6 takes it unmeasured).
+const NEON: MachineConstants = MachineConstants {
+    v: V_COSTS_NEON,
+    wx: WX_COSTS_NEON,
+    yukawa_v: YUKAWA_V_COSTS_NEON,
+    yukawa_wx: YUKAWA_WX_COSTS_NEON,
+    diagonal: DIAGONAL_COSTS_NEON,
+    model: HELMHOLTZ_COSTS_NEON,
+    yukawa_m2l: YUKAWA_M2L_COSTS_NEON,
+    dipoles: DIPOLE_PRICES_NEON,
+    yukawa_dipoles: YUKAWA_DIPOLE_PRICES_NEON,
+    batched_max_degree: [12, 10],
+    plane_wave_min_degree: [None, None],
+    yukawa_batched_max_degree: 12,
+    batched_min_columns: [&NEON_ONE, &NEON_TWO],
+    yukawa_batched_min_columns: &YUKAWA_NEON,
+    points_per_leaf: [128, 256],
+};
+
+/// AVX2's class: x86's near-rule and time-rule costs, its own cost model, dipole prices, m* tables
+/// and two-plane crossover; NEON's one-plane crossover.
+const AVX2: MachineConstants = MachineConstants {
+    v: V_COSTS_X86,
+    wx: WX_COSTS_X86,
+    yukawa_v: YUKAWA_V_COSTS_X86,
+    yukawa_wx: YUKAWA_WX_COSTS_X86,
+    diagonal: DIAGONAL_COSTS_X86,
+    model: HELMHOLTZ_COSTS_AVX2,
+    yukawa_m2l: YUKAWA_M2L_COSTS_AVX2,
+    dipoles: DIPOLE_PRICES_AVX2,
+    yukawa_dipoles: YUKAWA_DIPOLE_PRICES_AVX2,
+    batched_max_degree: [12, 11],
+    plane_wave_min_degree: [None, None],
+    yukawa_batched_max_degree: 14,
+    batched_min_columns: [&AVX2_ONE, &AVX2_TWO],
+    yukawa_batched_min_columns: &YUKAWA_AVX2,
+    points_per_leaf: [256, 256],
+};
+
+/// AVX-512's class (Kathleen): x86's costs; the waves from degree 12 with two planes, where they
+/// beat Batched on most levels of degree 13 to 15 (Helmholtz CH6.2h).
+const AVX512: MachineConstants = MachineConstants {
+    v: V_COSTS_X86,
+    wx: WX_COSTS_X86,
+    yukawa_v: YUKAWA_V_COSTS_X86,
+    yukawa_wx: YUKAWA_WX_COSTS_X86,
+    diagonal: DIAGONAL_COSTS_X86,
+    model: HELMHOLTZ_COSTS_X86,
+    yukawa_m2l: YUKAWA_M2L_COSTS_AVX512,
+    dipoles: DIPOLE_PRICES_X86,
+    yukawa_dipoles: YUKAWA_DIPOLE_PRICES_X86,
+    batched_max_degree: [15, 15],
+    plane_wave_min_degree: [None, Some(12)],
+    yukawa_batched_max_degree: 14,
+    batched_min_columns: [&AVX512_ONE, &AVX512_TWO],
+    yukawa_batched_min_columns: &YUKAWA_AVX512,
+    points_per_leaf: [256, 256],
+};
