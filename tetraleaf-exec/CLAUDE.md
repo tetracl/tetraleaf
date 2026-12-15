@@ -33,7 +33,7 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
   private `operator_plane_wave.rs`, `operator_rcr.rs`, `operator_diagonal.rs`, `operator_phi.rs`,
   `operator_yukawa.rs`, `batched.rs`), `node_tables` (private: the tables per node, CH8.0b),
   `node_signatures` (private: the diagonal form's source signatures per node, CH8.0c2a), `device` (feature `gpu`: the
-  Helmholtz device operator, CH7.2a; P2P on the device, CH7.2c; the leaf operators, CH7.3d; the translations, CH7.1b), `fmm` (with the private `near.rs`,
+  Helmholtz device operator, CH7.2a; P2P on the device, CH7.2c; the leaf operators, CH7.3d; the translations, CH7.1b; the diagonal form, CH7.4b; the matrix levels, CH7.1c), `fmm` (with the private `near.rs`,
   the V rule's counting, CHA.7a1; and `fmm/build.rs`, the steps
   of `HelmholtzFmmBuilder::build`, CHA.7a2), `pruning`.
 
@@ -318,7 +318,8 @@ module docs `helmholtz::operator` unless named):
   `HelmholtzFmmBuilder::host_fallback`): `check_device`, `check_device_dipoles` (the leaf kinds named). The leaf
   operators on the device (CH7.3d; the host stores' regions per call): the same with no fallback, `check_each_kind`, `check_raised`.
   M2M, L2L and Rotation's M2L on the device (CH7.1b): the same, `check_translations_launch`. The diagonal form's
-  M2L on the device (CH7.4b): the same, `check_diagonal_launch`.
+  M2L on the device (CH7.4b): the same, `check_diagonal_launch`. The matrix levels' M2L on the device (CH7.1c): the
+  same, `check_matrix_launch`, `check_matrix_locals`.
 - f64 range (CH2.3b): `tests/helmholtz/range.rs`, `check_errors`. The diagonal form under strong damping
   (CH5.5; the bound and transfer series in `tetraleaf_ref::helmholtz::diagonal`): `the_rule_at_strong_damping`,
   `check_diagonal_range` (`helmholtz_m2l`).
@@ -463,7 +464,7 @@ and runs unchanged. Requirements 3–9 of docs/phase4/README.md; design docs/des
   entries, the tables' own arrays (`tetraleaf_tables::helmholtz::device`) and the plan's grouped views (`m2m_local`,
   `m2m_global`; `l2l` and `v` re-based to the local window) uploaded at attach; M2L only where
   `HelmholtzOperator::rotation_level` holds (the waves, the diagonal form, Batched, Dense and Classes levels on the
-  host), a level above `rcr_max_degree` and a level the host skips on the host operator. Their checks: CH7.3d's
+  host until CH7.4b and CH7.1c took the form's and the matrix levels'), a level above `rcr_max_degree` and a level the host skips on the host operator. Their checks: CH7.3d's
   reading, also under `HelmholtzM2l::Rotation` (docs/helmholtz/tasks/CH7.1b.md).
 - The multipoles and locals stay in the evaluator's host stores (CH7.3's decision, kept at CH7.1b: "Keep per-call
   regions (Recommended)"): each leaf call and translation on the device uploads the regions it reads or adds into (a
@@ -481,6 +482,11 @@ and runs unchanged. Requirements 3–9 of docs/phase4/README.md; design docs/des
   other pairs on `helmholtz_rcr` within `rcr_max_degree`, else on the host after the download, each target's
   order the host's; `HelmholtzDeviceCounters::diagonal_launches`; checks `check_diagonal_launch` and the
   diagonal cases of `tests/helmholtz_device.rs` (docs/helmholtz/tasks/CH7.4b.md).
+- The matrix levels' M2L (Batched's, Dense's; not Classes') runs on the device by default (CH7.1c; `HelmholtzOperator`'s
+  `matrix_device_level`, the private `helmholtz/device/matrix.rs`): Laplace's grouped GEMM unchanged over the planes'
+  columns of n values, the tables per offset as groups (A_i, A_r, −A_i; A_r, A_i; Yukawa's A), n ≤ 441 else the host;
+  `HelmholtzDeviceCounters::matrix_launches`; checks `check_matrix_launch`, `check_matrix_locals` and the matrix cases of
+  `tests/helmholtz_device.rs` (docs/helmholtz/tasks/CH7.1c.md).
 - Device errors agreed after the output's download (`inject_device_error` the hook), as Laplace's.
 
 ## CUDA

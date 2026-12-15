@@ -1,4 +1,4 @@
-//! The Helmholtz FMM's device path (Helmholtz CH7.2a, CH7.2c, CH7.3d, CH7.1b): its own executable, whose one test
+//! The Helmholtz FMM's device path (Helmholtz CH7.2a, CH7.2c, CH7.3d, CH7.1b, CH7.4b, CH7.1c): its own executable, whose one test
 //! initialises MPI at `Threading::Funneled`, over the scenarios of `helmholtz_common/`.
 //!
 //! - **The refusals** (every build, every rank, before any table): f32 with a device backend
@@ -48,6 +48,14 @@
 //!   Rotation and the rule (mixed levels: the other pairs on RCR after F → R; one and three
 //!   vectors) and the defaults on the clusters at kD = 100 and 200 (whole levels) and 100 + 2i
 //!   (mixed); the transfers with the diagonal calls' launches beside the others'.
+//! - **The matrix levels on the device** (CH7.1c; the M2L of Batched's and Dense's levels by default
+//!   on Laplace's grouped GEMM over the planes' columns): `check_matrix_launch` (some level is a
+//!   matrix level, its calls launch on some rank, none with M2L on the host), `check_matrix_locals`
+//!   (M2L alone on the device: the locals of every matrix level within 10⁻¹² relative L2 of the
+//!   host's) and the reading above, under `HelmholtzM2l::Batched` and `Dense` on real k with two
+//!   and one multipole planes, complex k and Yukawa (one and two real columns), Batched with one and
+//!   three vectors; in release Batched on the cube at kD = 20, ε = 10⁻⁶ (debug builds: Batched with one vector,
+//!   Dense on the first case).
 //! - **Charges and dipoles** at every source on the cube at kD = 1, bit for bit, and the output
 //!   pass's oracle `reference_output` on every case above, the evaluation's bits.
 //! - **A device error** (`inject_device_error` on rank 0): the evaluation fails on rank 0 with
@@ -305,13 +313,17 @@ fn check_transfers(
     let launches = 1 + (count(&DEVICE_KINDS) + count(&[OperatorKind::M2m])) * nlevels;
     let mut checks = vec![
         (
-            evaluation.launches - counters.diagonal_launches <= launches,
+            evaluation.launches - counters.diagonal_launches - counters.matrix_launches <= launches,
             "at most the zeroing launch and a launch per level and kind on the device, beside the \
-             diagonal level calls' launches",
+             diagonal and matrix level calls' launches",
         ),
         (
             counters.diagonal_launches == 0 || placed(OperatorKind::M2l),
             "diagonal launches only with M2L on the device",
+        ),
+        (
+            counters.matrix_launches == 0 || placed(OperatorKind::M2l),
+            "matrix launches only with M2L on the device",
         ),
         (
             evaluation.syncs == evaluation.downloads,
@@ -850,6 +862,144 @@ fn check_translations_launch(
     }
 }
 
+/// The largest degree of a matrix level the device's grouped GEMM takes (order (p + 1)² ≤ 441): a
+/// level above runs its M2L on the host (Helmholtz CH7.1c).
+const MATRIX_MAX_DEGREE: usize = 20;
+
+/// The levels of `fmm` whose M2L is Batched's or Dense's with V pairs on some rank and whose degree
+/// the device's GEMM takes ([`MATRIX_MAX_DEGREE`]), with their degrees (the same on every rank: the
+/// levels' M2L is agreed).
+fn matrix_levels(fmm: &HelmholtzFmm<'_, f64>, comm: &SimpleCommunicator) -> Vec<(usize, usize)> {
+    let operator = fmm.operator();
+    let lists = fmm.plan().levels();
+    (2..operator.nlevels())
+        .filter(|&l| {
+            matches!(
+                operator.m2l_on(l),
+                HelmholtzM2l::Batched | HelmholtzM2l::Dense
+            ) && !everywhere(lists[l].v().is_empty(), comm)
+        })
+        .map(|l| (l, operator.degree(l)))
+        .filter(|&(_, p)| p <= MATRIX_MAX_DEGREE)
+        .collect()
+}
+
+/// On `backend`, that the matrix levels of `builder` (Batched's or Dense's M2L) run on the device's
+/// grouped GEMM (Helmholtz CH7.1c): some level has them, the default placement's evaluation launches
+/// inside matrix level calls on some rank (agreed), and with M2L on the host none. Prints the
+/// levels, their degrees and the launches (rank 0).
+fn check_matrix_launch(
+    scenario: &Scenario,
+    builder: &HelmholtzFmmBuilder,
+    backend: Backend,
+    comm: &SimpleCommunicator,
+) {
+    let inputs = Inputs::new(scenario, 1, comm);
+    let device = builder.clone().backend(backend);
+    let (fmm, _) = run(&device, &inputs, scenario.charges, comm);
+    let levels = matrix_levels(&fmm, comm);
+    assert!(
+        !levels.is_empty(),
+        "{backend}: {}: no level runs Batched's or Dense's M2L",
+        scenario.name
+    );
+    #[cfg(feature = "gpu")]
+    {
+        let launches = |fmm: &HelmholtzFmm<'_, f64>| {
+            fmm.device_counters().expect("a device FMM").matrix_launches
+        };
+        let with = launches(&fmm);
+        drop(fmm);
+        assert!(
+            !everywhere(with == 0, comm),
+            "{backend}: {}: the matrix levels launch nothing on the device",
+            scenario.name
+        );
+        let (without, _) = run(
+            &device.clone().host_fallback([OperatorKind::M2l]),
+            &inputs,
+            scenario.charges,
+            comm,
+        );
+        assert!(
+            everywhere(launches(&without) == 0, comm),
+            "{backend}: {}: matrix launches with M2L on the host",
+            scenario.name
+        );
+        if comm.rank() == 0 {
+            println!(
+                "{backend}: {}: the matrix levels (level, degree) {levels:?}, rank 0 {with} matrix \
+                 launches",
+                scenario.name
+            );
+        }
+    }
+}
+
+/// The relative L2 difference of the locals on the matrix levels, M2L alone on the device, from the
+/// host FMM's of the same settings (Helmholtz CH7.1c's reading, stated before the runs).
+const MATRIX_LOCALS_DIFFERENCE: f64 = 1e-12;
+
+/// On `backend`, M2L alone on the device (every other kind on the host, so that the multipoles are
+/// the host's bits): on every matrix level of `builder` with `m` vectors, the window's locals (every
+/// vector and plane, summed over the ranks) within [`MATRIX_LOCALS_DIFFERENCE`] relative L2 of the
+/// host FMM's (Helmholtz CH7.1c, "device locals within the host's error on those levels"). Prints
+/// the worst level (rank 0).
+fn check_matrix_locals(
+    scenario: &Scenario,
+    builder: &HelmholtzFmmBuilder,
+    m: usize,
+    backend: Backend,
+    comm: &SimpleCommunicator,
+) {
+    let what = format!("{backend}: {} with {m} vectors", scenario.name);
+    let inputs = Inputs::new(scenario, m, comm);
+    let fallback: Vec<_> = EVERY_KIND
+        .into_iter()
+        .filter(|&kind| kind != OperatorKind::M2l)
+        .collect();
+    let builder = builder.clone().vectors(m).host_fallback(fallback);
+    let (host, _) = run(&builder, &inputs, scenario.charges, comm);
+    let (device, _) = run(
+        &builder.clone().backend(backend),
+        &inputs,
+        scenario.charges,
+        comm,
+    );
+    let levels = matrix_levels(&device, comm);
+    assert!(!levels.is_empty(), "{what}: no matrix level");
+    let mut worst = (0.0f64, 0);
+    for &(level, _) in &levels {
+        let (d, h) = (device.expansions(level).1, host.expansions(level).1);
+        // Agreed before the sums, so that a failure stops every rank.
+        assert!(
+            everywhere(d.len() == h.len(), comm),
+            "{what}: level {level}'s locals differ in length on some rank"
+        );
+        let squares = |x: &[f64]| x.iter().map(|v| v * v).sum::<f64>();
+        let diff: Vec<f64> = d.iter().zip(h).map(|(a, b)| a - b).collect();
+        let (diff, norm) = (
+            global_sum(squares(&diff), comm).sqrt(),
+            global_sum(squares(h), comm).sqrt(),
+        );
+        let relative = if norm == 0.0 { diff } else { diff / norm };
+        assert!(
+            relative <= MATRIX_LOCALS_DIFFERENCE,
+            "{what}: level {level}'s locals differ from the host's by {relative:.2e} relative L2"
+        );
+        if relative >= worst.0 {
+            worst = (relative, level);
+        }
+    }
+    if comm.rank() == 0 {
+        println!(
+            "{what}: M2L alone on the device: the locals on the matrix levels {levels:?} within \
+             {:.2e} of the host's (level {})",
+            worst.0, worst.1
+        );
+    }
+}
+
 /// Prints the host FMM's relative L2 difference between its batched leaf kernels and the
 /// per-point reference (`reference_leaves`), the host's own spread of P2M and L2P, beside the
 /// device's (CH7.3d's record; not a pass).
@@ -1103,6 +1253,41 @@ fn helmholtz_device() {
                     "{backend}: the diagonal levels' other pairs on the host at the defaults' degrees: \
                      {host_pairs}"
                 );
+            }
+        }
+        // The matrix levels on the device (CH7.1c): Batched and Dense named (Auto's crossover reads the
+        // machine class), on the cube at kD = 1 (complex charges: two multipole planes), the clusters
+        // at kD = 20, p = 8 (real charges: one plane), the cube at kD = 20 + 2i (complex k, rank 0
+        // empty), Yukawa at κD = 1 (one real column) and κD = 30 (complex charges, two real columns);
+        // Batched with one and three vectors; in release Batched on the cube at kD = 20, ε = 10⁻⁶.
+        // Debug builds run Batched with one vector and Dense on the first case alone (the opt-level 0
+        // run took 1151 s on a loaded M6 with every case; CI runs this executable in release).
+        let mut matrix_cases: Vec<(Scenario, HelmholtzM2l, &[usize])> = Vec::new();
+        let batched_vectors: &[usize] = if release { &[1, 3] } else { &[1] };
+        for (i, scenario) in [
+            scenarios()[1].clone(),
+            scenarios()[2].clone(),
+            scenarios()[0].clone(),
+            yukawa_scenarios()[0].clone(),
+            yukawa_scenarios()[1].clone(),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            matrix_cases.push((scenario.clone(), HelmholtzM2l::Batched, batched_vectors));
+            if release || i == 0 {
+                matrix_cases.push((scenario, HelmholtzM2l::Dense, &[1]));
+            }
+        }
+        if release {
+            matrix_cases.push((scenarios()[4].clone(), HelmholtzM2l::Batched, &[1]));
+        }
+        for (scenario, m2l, vectors) in &matrix_cases {
+            let builder = default_builder(scenario).m2l(*m2l);
+            check_matrix_launch(scenario, &builder, backend, &comm);
+            for &m in *vectors {
+                check_matrix_locals(scenario, &builder, m, backend, &comm);
+                check_device(scenario, &builder, m, &[], backend, &comm);
             }
         }
         check_dipoles(backend, &comm);
