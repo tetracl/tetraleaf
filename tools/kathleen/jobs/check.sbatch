@@ -16,6 +16,20 @@
 #             tests in release
 # Every test that initialises MPI runs as a singleton here; the multi-rank tests are
 # mpi.sbatch. Each command is a step: a failure is reported and the job carries on.
+#
+# The test steps of `root` and `strict` build in the dev profile at CI's opt-level 1 with
+# line tables only (CARGO_PROFILE_DEV_OPT_LEVEL=1, CARGO_PROFILE_DEV_DEBUG=line-tables-only
+# unless the submission exports others), into target/opt1 (unless TEST_TARGET_DIR is exported;
+# mpi.sbatch's directory, at the same profile), as CI's run-tests does: at
+# opt-level 0 `root strict` ran out of four hours inside `cargo test --workspace` (Helmholtz
+# CHA.20; jobs 690855, 691361, 691567, 692075), at opt-level 1 it passed in 36 and 38.5
+# minutes (jobs 691283, 692652). The workspace's features differ from mpi.sbatch's
+# per-package builds, so this job's test steps re-link the octree examples that mpi.sbatch
+# launches (job 692668): run the two one after the other in a tree, or export
+# TEST_TARGET_DIR. The
+# other steps keep target/ at the default profile: Clippy and the docs as in CI,
+# simd-test as run-tests-simd, the release builds (the dev profile's variables do not
+# reach them).
 #SBATCH --job-name=tetraleaf-check
 #SBATCH --partition=kathleen
 #SBATCH --qos=singlenode
@@ -26,18 +40,22 @@
 cd "$SLURM_SUBMIT_DIR" && . tools/kathleen/jobs/lib.sh
 
 groups=${*:-root strict simd kernels}
+test_env="CARGO_PROFILE_DEV_OPT_LEVEL=${CARGO_PROFILE_DEV_OPT_LEVEL:-1}"
+test_env+=" CARGO_PROFILE_DEV_DEBUG=${CARGO_PROFILE_DEV_DEBUG:-line-tables-only}"
+test_env+=" CARGO_TARGET_DIR=${TEST_TARGET_DIR:-target/opt1}"
+echo "=== test steps' dev profile: $test_env; the other steps: opt-level ${CARGO_PROFILE_DEV_OPT_LEVEL:-0 (default)}, into ${CARGO_TARGET_DIR:-target}"
 for group in $groups; do
     case "$group" in
     root)
         step fmt 'cargo fmt -- --check'
         step clippy 'cargo clippy -- -D warnings'
         step clippy-examples 'cargo clippy --examples -- -D warnings'
-        step test 'cargo test'
+        step test "$test_env cargo test"
         step doc 'cargo doc --no-deps'
         ;;
     strict)
         step clippy-workspace 'cargo clippy --workspace --all-targets -- -D warnings'
-        step test-workspace 'cargo test --workspace --no-fail-fast'
+        step test-workspace "$test_env cargo test --workspace --no-fail-fast"
         ;;
     simd)
         step cpu 'lscpu | grep -E "Model name|Flags" | sed "s/Flags:.*\(avx2\).*\(avx512f\).*\(fma\).*/Flags: ... \1 ... \2 ... \3 .../"'

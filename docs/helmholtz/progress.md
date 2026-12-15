@@ -8738,3 +8738,25 @@ request, using this template:
   added off the list; no fuller P2M form.
 - Laplace: unchanged.
 - Follow-ups: CH9.0c3 (roadmap, question 2). CH9.0, CH9.0c and CH9.0c2 are done.
+
+## 2026-12-15: CHA.20 Kathleen's strict check at opt-level 1
+- Done: `tools/kathleen/jobs/check.sbatch` builds its two test steps (`root`'s `cargo test`, `strict`'s `cargo test
+  --workspace --no-fail-fast`) at CI's opt-level 1 with line tables only, into `target/opt1` (each the submission's where
+  it exports one; `TEST_TARGET_DIR` for the directory). Clippy, the docs, `simd-test` and the release steps keep `target/`
+  at the default profile, as in CI and `/verify`. A `=== test steps' dev profile` line opens the log. Updated: the
+  scripts' headers, `tools/kathleen/README.md` (the jobs table, "Timeouts") and the root `CLAUDE.md` ("Checks"). Record
+  `docs/helmholtz/tasks/CHA.20.md`.
+  - `check.sbatch root strict`, job 692652: every step passed in 38.5 min of its four hours, from a cold tree (at
+    opt-level 0 four tasks' jobs ran out of the four hours).
+  - `mpi.sbatch 1 2` after it in the same tree, job 692668: 36 launches passed. Its build re-linked the octree examples:
+    the workspace's features differ from the per-package builds, and the examples launch from the uplifted path. So the
+    two jobs share `target/opt1` one after the other, not at once; the scripts and README name the variables that
+    separate them.
+  - Kathleen's quota: 204 → 85 GiB after removing the build directories of 18 merged tasks' trees (README's cleanup).
+- Tests: no Rust changed. `bash -n` and `shellcheck` of the two scripts (info notes only, both pre-existing). The two
+  jobs are the test.
+- Checks: ran the two Kathleen jobs above. Not run: the M6's cargo checks (no Rust file changed); CI runs them on the PR.
+- Decisions: none; no question for sign-off.
+- Laplace: not touched (job scripts and documents). The tests build at CI's profile: debug assertions on, no float
+  result changes.
+- Follow-ups: none. The Kathleen lane's list is done; it waits for H7.G and H9.G.

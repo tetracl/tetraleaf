@@ -12,16 +12,17 @@ Status (2026-12-15, the plan to H9.G): **HR, H0, H1, H2, H3, H4, H5, H6 and H8 c
 `gates/H1.md`, 2026-11-19; `gates/H2.md`, 2026-12-04; `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H5.md`,
 2026-12-08; `gates/H6.md`, 2026-11-12). H7 and H9 are open and run in three lanes, to close by 2026-12-18 ("The plan to
 H9.G" below; the user, 2026-12-12: "All decisions as recommended, apart from the M6 timed run"). Kathleen lane (item 21):
-CH9.1b done (CH9.1's Kathleen campaign: 20 rows on one node, ours at four splits, 4 × 10 the node's split under
-`Assigned`, 9 cases above 1.1× for CH9.1c2; 2 and 4 nodes apart); next CHA.20 (Kathleen's strict check at opt-level 1).
-locust lane (item 22): CH7.5f, CH0.5, CH7.2, CH7.3 and CH7.1a done; next CH7.1b–c, CH7.4, CH7.5d, CH7.5e, CH7.6 (now at
-four splits, as CH9.1b), H7.G. Mac lane (item 23): CH9.0a, CH0.8b, CH9.0b, CH9.1a (CH9.1a1) and CH9.1c1 done (and,
-off the list, CH9.0c1 and CH9.0c2a, the dipole P2P on SIMD); next CH9.1c2 (waits CH7.6, H7.G), H9.G. No timed run on the M6. CHR.3 and CH8.1c closed unrun (into
+its list done: CH9.1b (CH9.1's Kathleen campaign: 20 rows on one node, ours at four splits, 4 × 10 the node's split under
+`Assigned`, 9 cases above 1.1× for CH9.1c2) and CHA.20 (`check.sbatch`'s tests at CI's opt-level 1, `root strict` in
+38.5 min); it waits for H7.G and H9.G. locust lane (item 22): CH7.5f, CH0.5, CH7.2, CH7.3, CH7.1a and CH7.1b done; next
+CH7.4, CH7.1c, CH7.5d, CH7.5e, CH7.6 (at four splits, as CH9.1b), H7.G. Mac lane (item 23): CH9.0a, CH0.8b, CH9.0b,
+CH9.1a (CH9.1a1) and CH9.1c1 done (and, off the list, CH9.0c1, CH9.0c2a and CH9.0c2b, the dipoles' P2P and prices);
+next CH9.1c2 (waits CH7.6, H7.G), H9.G. No timed run on the M6. CHR.3 and CH8.1c closed unrun (into
 CH4.6b and CH8.2); D10 signed off (the transform as a GEMM); the Helmholtz device path f64 only at H7's close (D3; CH7.7
 off the list). Off the list: eight H4 tasks, CH4.6b, CH4.9c, CH6.1i, CH2.3e, CH2.3g, CH2.3h, CH2.1d3d, CH2.1d3c3,
 CHA.7d4, CHA.7d5, CH8.3, CH8.4, CH8.5, CH8.6c, CH8.7 and CH8.8 (the last two added at the gate), CH9.0c, CH9.1a2 and
 CH9.1d (which holds the earlier reviews' Alsos for CH9.1: the gate's risk 1, kept off by the user, 2026-12-14). The
-project was renamed tetraleaf on 2026-11-21. Of H7, CH7.1a, CH7.2, CH7.3, CH7.5a–c and CH7.5f are done, and of H9, CH9.0a,
+project was renamed tetraleaf on 2026-11-21. Of H7, CH7.1a, CH7.1b, CH7.2, CH7.3, CH7.5a–c and CH7.5f are done, and of H9, CH9.0a,
 CH9.0b, CH9.1a1, CH9.1b and CH9.1c1. The history of this line until H6.G is in
 `progress.md` and in this file's history (`git show 4b5b37f:docs/helmholtz/roadmap.md`); until H1.G
 in `git show 8475009:docs/helmholtz/roadmap.md`; until the H4 gate in `git show
@@ -205,7 +206,7 @@ side; CH0.8b, CH0.5, H0.G, HR.G and H9 join the list; CHR.3 and CH8.1c are close
 21. CH8.0 (CH8.0a–d; split on 2026-12-09; CH8.0c as CH8.0c1–c3, split on 2026-12-09; CH8.0c2 as CH8.0c2a–b, split on 2026-12-09), CHA.7 (CHA.7b–f; split on 2026-12-10, the user: "b–f as proposed (Recommended)"; CHA.7d as CHA.7d1–d2, split on 2026-12-11; CHA.7d3 added at CHA.7d2, the user on #329: "Q1-4 as recommended"; CHA.7d5 added at CHA.7d3, the user on #330: "Q1-3 as recommended"; CHA.7e as CHA.7e1–e2, split on 2026-12-11), CH8.1 (CH8.1a–c; split on 2026-12-12), CH8.1d (added at CH8.1a, the user on #333: "Q1-3 as recommended"), CH8.2, CH8.6 (added at CH8.2, the user on #347: "Before H8.G") and H8.G The distributed path (H8 has no open decision; CH8.0 removes the node
     budget's push to Rotation at 40 ranks per node); from 2026-12-12 the Kathleen lane: CH8.1b, CH8.1d,
     CH8.2 (with CH8.1c's weights), CH8.6, then HR.G, H0.G and H8.G in one gate run (closed 2026-12-14), then CH9.1b
-    and CHA.20 (added at the gate, review 2026-12-14, G5)
+    and CHA.20 (added at the gate, review 2026-12-14, G5); done
 22. The locust lane (2026-12-12): CH7.5f, CH0.5, CH7.2 (with the device operator's skeleton; CH7.2a–c, split on 2026-12-13; CH7.2b as CH7.2b1–b2, split on 2026-12-13), CH7.3, CH7.1 (CH7.1a–b, then CH7.4, then CH7.1c; split on
     2026-12-15, the user: "a, b; c after CH7.4"), CH7.4, CH7.5d, CH7.5e, CH7.6 and H7.G The device path (D10 signed off on 2026-12-12: the transform as a GEMM, CH0.5 a
     bounded measurement; CH7.5e, then CH7.5d, leave H7.G's *Needs* if not merged by the night of 2026-12-16)
@@ -1790,10 +1791,7 @@ item is removed only where the task names it.
   root `CLAUDE.md`, the crates' `CLAUDE.md` and CONVENTIONS §3.13's CPU-runtime column updated (the last a proposal for
   sign-off). Also (review 2026-12-14, T13): the per-PR device check that replaces the CPU runtime's (for example dps31 through `tools/dps31/remote.sh`, its result in `/verify`) decided before the runtime goes. *Needs:* CHA.17, H7.G (the H7 lane tests on the CPU runtime until then). *Machines:* locust, dps31, the M6
   (Metal). *Sign-off:* CI without device execution; the CONVENTIONS text.
-- [ ] **CHA.20 Kathleen's strict check at opt-level 1.** Added at the HR, H0 and H8 gate (review 2026-12-14, G5; the user,
-  2026-12-14: "Accept all (Recommended)"), on the Kathleen lane after CH9.1b. `check.sbatch root strict` at the dev profile's
-  opt-level 0 runs out of its four hours inside `cargo test --workspace` (CH8.1b 690855, CH8.2 691361, CH8.6a 691567, CH8.6b
-  692075); at opt-level 1, set by hand, every step passed in 36 minutes (CH8.1d 691283). *Done when:* `check.sbatch`'s test
-  steps build at CI's opt-level 1 in `target/opt1` by default (as `mpi.sbatch` since CHA.18), its log naming the profile,
-  `tools/kathleen/README.md` and the root `CLAUDE.md` updated; one `check.sbatch root strict` completing within its limit.
-  *Needs:* none.
+- [x] **CHA.20 Kathleen's strict check at opt-level 1.** Added at the HR, H0 and H8 gate (review 2026-12-14, G5; the user:
+  "Accept all (Recommended)"). `check.sbatch`'s two test steps build at CI's opt-level 1 in `target/opt1` by default, the
+  log naming the profile; `root strict` passed in 38.5 min (job 692652). Shared with the MPI jobs one job after the other
+  (692668). Record `docs/helmholtz/tasks/CHA.20.md`.
