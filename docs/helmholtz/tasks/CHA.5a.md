@@ -35,7 +35,8 @@ moved to `Level`. Every output bit for bit; Laplace untouched.
 
 ## Changes
 `tetraleaf-exec` only (`helmholtz/degree.rs`, `helmholtz/operator_diagonal.rs`, `helmholtz/operator.rs`' docs), its
-tests, and the help text of `tetraleaf-validate`'s `helmholtz_accuracy` and `helmholtz_boxes` for the two flags.
+tests, `tetraleaf-exec/CLAUDE.md` (the operator's defaults), and the help text of `tetraleaf-validate`'s
+`helmholtz_accuracy` and `helmholtz_boxes` for the two flags.
 - `CALIBRATED`: every field a literal (γ 0.30, α 0.25, β 2.60, C 2.00, a −0.55, b −4.66, d 2, cap 0.82, margin 1, Yukawa
   term `CH2_3D2_YUKAWA`, `Scaled(CH5_4B_COMPLEX)`). Its docs give the fields' sources (CH3.3 plateau, CH4.3c3 branch,
   CH4.8b margin, CH2.3d2 term, CH5.4b2 term).
@@ -68,6 +69,21 @@ None.
 ## Constraints and risks
 Constraint 1: no Laplace path. Risk: a literal transcribed wrong; the pinning test, written against `main` first,
 guards it.
+
+## Results (2026-12-15)
+- `CALIBRATED` and `CH5_4B_COMPLEX` are written in literals, and the historical rules are `CALIBRATED` with the fields
+  that differed. `the_named_rules_keep_their_fields` was written first and passed on `main`'s definitions; it passes
+  on the branch's, so every value is bit for bit by construction.
+- `DiagonalTolerance`'s `#[default]` is `Level` (`the_tolerance_default_is_the_builders` failed first, then passed);
+  the operator before a setter still reads `Fmm`. The self-review found no caller of `DiagonalTolerance::default()`
+  but the new test.
+- Documented: the five superseded items (rustdoc and the harness help), and the operator's own defaults (a new "Own
+  defaults" section in `helmholtz::operator`'s module docs, and the crate `CLAUDE.md`). CHA.5's P12 clause is marked
+  superseded by sign-off 3.
+
+## Deviations
+- Sign-off 3 departs from the H4 gate's P12, as recorded above and on CHA.5's line.
+- No checksum run, as planned: the pinning test fixes every value the rules hold.
 
 ## Pending runs
 None.
