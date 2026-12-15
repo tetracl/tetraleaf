@@ -74,6 +74,9 @@
 # ε, SPLITS one split (2x20 on Kathleen, 2x36 on locust: the dry run's), REPEAT=1 for FMM3D's timed launches (A and
 # B kept), ROWS the machine's rows (tetraleaf-validate/results/helmholtz-ch9-1a.md §6).
 #
+# NODES (default 1; Helmholtz CH9.1b's multi-node rows, ours only, stage `ours`): the nodes a launch of ours spans
+# under Slurm, the split's ranks their total (`NODES=4 SPLITS="160x1 16x10"`: 40 × 1 and 4 × 10 per node).
+#
 # SPLITS defaults to "1x40 2x20 4x10 8x5" under Slurm and "1x72 2x36 4x18 8x9" on locust, "1x6 2x3"
 # elsewhere; CROSS_SPLIT and DRY_SPLIT to the second split. Under Slurm an even rank count is bound per
 # socket (`ppr:<r/2>:socket:PE=<t>`), elsewhere `slot:PE=<t>` (on macOS unbound). VARIANTS (default
@@ -138,6 +141,7 @@ DRY_SPLIT=${DRY_SPLIT:-$second}
 TIER=${TIER:-1}
 TIER=${TIER//,/ }
 TIMEOUT=${TIMEOUT:-7200}
+NODES=${NODES:-1}
 GRID=${GRID:-3e-3,1e-3,3e-4,1e-4,3e-5,1e-5,3e-6,1e-6,3e-7,1e-7,3e-8,1e-8,3e-9,1e-9}
 REFERENCE=${REFERENCE:-1e-12}
 VARIANTS=${VARIANTS:-"default fastker"}
@@ -235,13 +239,14 @@ ours_launch() {
         --settings defaults --problem "$prob" --threads "$t" --oracle-cache "$FMM3D_STORE/oracle" "$@"
 }
 
-# `mpi <ranks> <threads>`: the launcher of a split.
+# `mpi <ranks> <threads>`: the launcher of a split. Under Slurm the ranks are the total over NODES nodes (Helmholtz
+# CH9.1b's multi-node rows), the same number on each socket of each node.
 mpi() {
-    local r=$1 t=$2
+    local r=$1 t=$2 sockets=$((2 * NODES))
     if [ "$(uname)" = Darwin ]; then
         echo "mpirun --mca btl_tcp_if_include lo0 --mca oob_tcp_if_include lo0 --bind-to none --host localhost:$cores --map-by slot -n $r"
-    elif [ "$slurm" = 1 ] && [ $((r % 2)) -eq 0 ]; then
-        echo "mpirun --report-bindings --map-by ppr:$((r / 2)):socket:PE=$t --bind-to core -n $r"
+    elif [ "$slurm" = 1 ] && [ $((r % sockets)) -eq 0 ]; then
+        echo "mpirun --report-bindings --map-by ppr:$((r / sockets)):socket:PE=$t --bind-to core -n $r"
     else
         echo "mpirun --report-bindings --map-by slot:PE=$t --bind-to core -n $r"
     fi
@@ -695,9 +700,18 @@ if [ -z "$FMM3D_ROOT" ] && [ -z "${DRY_RUN:-}" ]; then
     exit 2
 fi
 [ -f "$MATRIX" ] || { echo "ch9-1-runs.sh: no matrix $MATRIX" >&2; exit 2; }
+if [ "$NODES" != 1 ]; then
+    # shellcheck disable=SC2086 # the splits are words
+    for s in $SPLITS; do
+        if [ "$slurm" != 1 ] || [ $((${s%x*} % (2 * NODES))) -ne 0 ]; then
+            echo "ch9-1-runs.sh: NODES=$NODES needs Slurm and every split's ranks a multiple of $((2 * NODES)) ($s)" >&2
+            exit 2
+        fi
+    done
+fi
 for s in "$@"; do
     note "=== $(date '+%Y-%m-%d %H:%M:%S') stage $s, tiers $TIER, rows ${ROWS:-all}, machine $MACHINE on" \
-        "$(hostname), job ${SLURM_JOB_ID:-none}, $cores cores, splits $SPLITS, source $(git -C "$root" rev-parse --short HEAD 2> /dev/null || head -n 1 "$root/.source-revision" 2> /dev/null)"
+        "$(hostname), job ${SLURM_JOB_ID:-none}, $cores cores, nodes $NODES, splits $SPLITS, source $(git -C "$root" rev-parse --short HEAD 2> /dev/null || head -n 1 "$root/.source-revision" 2> /dev/null)"
     rows_a2
     stage "$s"
 done
