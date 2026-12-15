@@ -2540,7 +2540,7 @@ scaling (Section 6.6) (amended at the HR, H0 and H8 gate). They stay the upgrade
   "Q1 as recommended"): Section 6.5's "Split planes, real kernels" names the device's form of the matrix M2L levels
   (Laplace's grouped GEMM on the split planes' columns, the four real products as entries, −A_i stored: 1.5 times
   Batched's table bytes for two planes; p > 20 and Classes on the host).
-- **Amended at CH8.8, 2026-12-15** (`tetraleaf-validate/results/helmholtz-ch8-8.md`; the CH8.8 PR; the user, 2026-12-15:
+- **Amended at CH8.8, 2026-12-15** (`tetraleaf-validate/results/helmholtz-ch8-8.md`; PR #377; the user, 2026-12-15:
   "A: one level at a time (Recommended)" at the plan, "Adopt Shared (Recommended)" on the runs): Section 6.6's multipole
   exchange buffers held one level's at a time in the Helmholtz FMM, with the measured bound.
 
