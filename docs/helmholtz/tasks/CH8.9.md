@@ -120,7 +120,21 @@ If 1 GiB is adopted, the report says for each whether it still binds:
 - Out of scope: a cap between 1 and 4 GiB (the *Done when* names two); `PerLevel` under the caps (CH8.2 measured it).
 
 ## Pending runs
-<filled in step 6>
+Kathleen, on the tree with the 1 GiB default (`41d2906b`): `check.sbatch root strict`, then `mpi.sbatch 1 2 4 8` in the
+same tree (job ids below when they finish).
+
+## Results (2026-12-15; report `tetraleaf-validate/results/helmholtz-ch8-9.md`)
+- Kathleen: the release binary and the campaign's smoke by job 693058 (`9796d755`, node-c11b-048); the campaign jobs
+  693059 (4 nodes, node-c11a-[121,124-125,129], 652 s), 693060 (2 nodes, node-c11a-[001,004], 73 s), 693061 (1 node,
+  node-c11b-048, 90 s); 28 launches, every one exit 0.
+- Memory: 1 GiB lowers the node's peak Pss in all eight cases: W1 kD = 1000 −1.15, −1.38, −1.81 GB at 1, 2, 4 × 40; W3
+  kD = 500 −1.39, −2.52, −2.70 GB; at 4 × 160 W1 kD = 500 −2.72 GB, W3 −2.79 GB. CH8.8 §3's pair reproduces within 6 MB.
+- Time at 4 × 40: W1 kD = 1000 4.602 against 4.655 s, W3 kD = 500 1.413 against 1.429 s, both −1.1 % (margin 2 %).
+- Bits: every checksum CH8.1d's under both caps.
+- The reading: (a), (b), (c) pass; by the signed-off rule `TOP_NODE_BYTES` is 1 GiB (commit `41d2906b`), proposal §6.6
+  amended (Appendix A). The calibrations under 4 GiB: none re-opened (report §4); "Also" lines on CH9.1c2 and CH7.6.
+- The M6: `cargo fmt --all -- --check`, Clippy of `tetraleaf-exec` and `tetraleaf-validate` (`--all-targets`, `-D
+  warnings`), their docs (`-D warnings`); the tables' `selftest`, shellcheck of both scripts, the reader on CH8.8's outputs.
 
 ## Open questions
 At the plan (the user, 2026-12-15):
