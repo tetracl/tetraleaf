@@ -68,8 +68,10 @@ kD = 1000 measured before and after; or the reason a bound is not worth it."
    counted). `forward_all_overlapped` under `Shared` panics on every rank before posting. Module docs and the crate
    `CLAUDE.md` row.
 2. **`tetraleaf-exec`**: `HelmholtzFmmBuilder::multipole_buffers(MultipoleBuffers)` and the field in the build's
-   `ExchangeOptions`; the default `PerLevel` until the runs, then the decision rule's; `HelmholtzFmm::exchange_held()` the
-   values held. Laplace's `Fmm` keeps `PerLevel` (it names it in its literal).
+   `ExchangeOptions`; the default the decision rule's (set to `Shared` in the code before the runs, so that the Kathleen
+   checks run the code to be merged; reverted to `PerLevel`, with its docs, if (a)–(c) fail);
+   `HelmholtzFmm::exchange_held()` the values held. Laplace's `Fmm` keeps `PerLevel`: it builds its evaluator with
+   `Evaluator::with_routing`, which sets it.
 3. **`tetraleaf-validate`**: `Case::multipole_buffers` (`PerLevel` in `Case::new`, the library's in `Case::defaults`),
    `--multipole-buffers per-level|shared`, a new column "exchange held MiB rank max" and "… node max" after the existing
    ones (`RankMemory::held`), the counted `exchange_buffers` unchanged in meaning. `check_defaults` follows the default.
@@ -101,13 +103,17 @@ check pass; no D9 unless the tree's `PerLevel` path changes beyond the buffers' 
 Kathleen, W1 at kD = 1000 (ε = 10⁻⁶, the defaults, `Assigned`, the 4 GiB cap, 40 ranks per node), the same build:
 - **memory** (untimed, `--node-memory 20`): `PerLevel` and `Shared` at 1, 2 and 4 nodes, one launch each; also W3 at
   kD = 500, N = 1 M at 4 nodes, and W1 kD = 1000 at 4 nodes × 160 ranks oversubscribed (as CH8.2's counted rows) for the
-  many-ranks case. Read: the node's peak Pss, the held and counted buffers, checksums.
+  many-ranks case. *Deviation, before the runs:* the many-ranks case runs W1 at kD = 500, CH8.2's own counted case
+  (`ch8-2-campaign.sh`'s `counted`: W1 and W3 at kD = 500), under the default 4 GiB cap (CH8.2's counted rows were under
+  1 GiB, the default then): W1 at kD = 1000 at 160 ranks per node would need about 140 GB of a node's 188 GB (CH8.2 §4's
+  3.8–3.9× from 40 to 160 ranks per node on 36–39 GB). Read: the node's peak Pss, the held and counted buffers, checksums.
 - **timed**: W1 kD = 1000 at 4 × 40, `PerLevel` and `Shared`, three launches each, one setting per launch, A B B A B A.
 
 **The reading, stated before the runs (question 2).** `Shared` becomes the Helmholtz default if (a) every checksum is
 `PerLevel`'s, (b) the node's peak Pss is lower under `Shared` in every memory case, and (c) the median evaluation time of
-the three timed launches is within the larger of the two settings' spreads (max − min over its three launches) of
-`PerLevel`'s. `Shared` adds no copy and no allocation, so (c) is expected to hold; a miss goes to the user as a question.
+the three timed launches is within the larger of the two settings' spreads of `PerLevel`'s: `Shared`'s median over
+`PerLevel`'s, less one, at most the larger relative spread (a setting's largest launch over its smallest, less one;
+`ch8-8-tables.py`, as `ch8-2-tables.py`'s `spread`). `Shared` adds no copy and no allocation, so (c) is expected to hold; a miss goes to the user as a question.
 The Pss saving is reported against the estimate above (~1.4–1.6 GiB a node at 40 ranks per node).
 
 ## Constraints and risks

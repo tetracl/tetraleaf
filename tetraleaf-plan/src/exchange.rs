@@ -167,9 +167,10 @@
 //! and needs them all. Under [`MultipoleBuffers::Shared`] (Helmholtz CH8.8) the blocking
 //! [`forward`](MultipoleExchange::forward) of each level uses one scratch buffer (the
 //! send, forward and staging values end to end) and one receive buffer, each sized at
-//! build to the largest level and reused level after level: a rank holds max_l (sent +
-//! forwarded + received) + max_l received values instead of the sum over the levels
-//! ([`MultipoleExchange::held_values`]). The messages, the bits and the slots are the
+//! build to the largest level and reused level after level: under the tree a rank holds
+//! max_l (sent + forwarded + received) + max_l received values instead of the sum over the
+//! levels, under [`MultipoleRouting::Direct`] (whose scratch is the send buffer) max_l sent
+//! + max_l received ([`MultipoleExchange::held_values`]). The messages, the bits and the slots are the
 //! same; [`MultipoleExchange::receive_buffer`] holds a level's values from its forward to
 //! the next level's, and the overlapped path refuses it.
 //!
