@@ -537,9 +537,9 @@ pub const CH2_3D2_YUKAWA: YukawaTerm = YukawaTerm {
     damping: 0.10,
 };
 
-/// CH5.1b's complex-k term, the default's until CH5.4b2, superseded by [`CH5_4B_COMPLEX`] and kept for the
-/// runs before and after it (Helmholtz CHA.5a: [`CH5_4B_COMPLEX`] without its field-norm part;
-/// [`DegreeRule::CH5_1B`], `ComplexDegrees::Scaled`;
+/// CH5.1b's complex-k term, the default's until CH5.4b2: [`CH5_4B_COMPLEX`] without its field-norm part
+/// (Helmholtz CHA.5a). Superseded by [`CH5_4B_COMPLEX`], kept for the runs before and after it
+/// ([`DegreeRule::CH5_1B`], `ComplexDegrees::Scaled`;
 /// Helmholtz CH5.1b, `tetraleaf-validate/results/helmholtz-ch5-1b.md`, signed off 2026-12-05): c = 12,
 /// c₂ = 0.10, F = 100. Its shape is the report's factor stage (§5): W1@16's levels need about 10×
 /// in ε at Im kD ≈ 1–3 and about 100× from Im kD ≈ 10, not growing with Im k, so c = 12 puts
@@ -631,6 +631,7 @@ impl DegreeRule {
         yukawa: Some(CH2_3D2_YUKAWA),
         complex: ComplexDegrees::Scaled(CH5_4B_COMPLEX),
     };
+
     /// CH5.1b's rule, the default's until CH5.4b2: [`DegreeRule::CALIBRATED`] with complex k at the
     /// tolerance of [`CH5_1B_COMPLEX`] (`ComplexDegrees::Scaled`; Helmholtz CH5.1b,
     /// `tetraleaf-validate/results/helmholtz-ch5-1b.md`). Superseded, kept for the runs before and
@@ -639,6 +640,7 @@ impl DegreeRule {
         complex: ComplexDegrees::Scaled(CH5_1B_COMPLEX),
         ..Self::CALIBRATED
     };
+
     /// CH2.3d2's rule, the default until CH5.1b: [`DegreeRule::CALIBRATED`] with complex k at Re(k) a
     /// (`ComplexDegrees::RealPart`); on Yukawa the plateau with [`CH2_3D2_YUKAWA`] (Helmholtz CH2.3d1's
     /// term, `tetraleaf-validate/results/helmholtz-ch2-3d1.md`, with c₂ lowered and made the default in
@@ -647,6 +649,7 @@ impl DegreeRule {
         complex: ComplexDegrees::RealPart,
         ..Self::CALIBRATED
     };
+
     /// CH4.8b's rule (Helmholtz CH4.8b, CH4.8a's `h1`, `tetraleaf-validate/results/helmholtz-ch4-8a.md`
     /// and `helmholtz-ch4-8b.md`): [`DegreeRule::CALIBRATED`] without its terms, so Yukawa on the
     /// plateau and complex k at Re(k) a; the default until CH2.3d2, and the default's degrees for real k
@@ -656,6 +659,7 @@ impl DegreeRule {
         complex: ComplexDegrees::RealPart,
         ..Self::CALIBRATED
     };
+
     /// CH2.3d1's rule (Helmholtz CH2.3d1, `tetraleaf-validate/results/helmholtz-ch2-3d1.md`):
     /// [`DegreeRule::CH4_8B`] for real and complex k, the plateau plus [`CH2_3D1_YUKAWA`] on Yukawa
     /// (c₂ = 0.15). Opt-in; CH2.3d2 made the term the default with c₂ = 0.10
@@ -665,6 +669,7 @@ impl DegreeRule {
         complex: ComplexDegrees::RealPart,
         ..Self::CALIBRATED
     };
+
     /// CH4.3c3's rule (Helmholtz CH4.3c3, `tetraleaf-validate/results/helmholtz-ch4-3c3.md`):
     /// [`DegreeRule::CALIBRATED`]'s plateau and branch without its margin and terms (the branch
     /// refitted on the worst density); the default until CH4.8b.
@@ -674,6 +679,7 @@ impl DegreeRule {
         complex: ComplexDegrees::RealPart,
         ..Self::CALIBRATED
     };
+
     /// CH4.3c2's rule (Helmholtz CH4.3c2, `tetraleaf-validate/results/helmholtz-ch4-3c2.md`):
     /// [`DegreeRule::CALIBRATED`]'s plateau and the branch fitted to random charges, C = 2.30,
     /// a = −0.75, b = −5.73, d = 5 (the fit's 3 raised by 2 by hand for W1's constant density),
@@ -689,6 +695,7 @@ impl DegreeRule {
         complex: ComplexDegrees::RealPart,
         ..Self::CALIBRATED
     };
+
     /// CH3.3's calibrated rule (Helmholtz CH3.3, `tetraleaf-validate/results/helmholtz-ch3-3.md`):
     /// γ = 0.30, α = 0.25, β = 2.60, C = 0.80, the default until CH4.3c2.
     pub const CH3_3: Self = Self::gd(0.30, 0.25, 2.60, 0.80);
