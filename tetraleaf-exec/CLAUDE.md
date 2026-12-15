@@ -128,7 +128,8 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
   (CH5.1b; `CH5_4B_COMPLEX` since CH5.4b2; the waves at its ε_l), pruning on Yukawa and complex k, the empty-box rule, `VNear::CostModel`, `WxNear::CostModel`, `VRaisedPrice::PerBox`,
   `DEFAULT_C_LEAF` (4), `default_max_points_per_leaf(tolerance, isa)`, `GlobalAssignment::Assigned` (CH8.6b; the output
   `Shared`'s bit for bit, so `default_builder` keeps it) and `NodeTables::Auto` (CH8.0d: per node where a
-  node holds more than one rank, resolved in step 1; `default_builder` names `PerRank`); the operator's own defaults
+  node holds more than one rank, resolved in step 1; `default_builder` names `PerRank`) and `DipolePricing::Charges`
+  (CH9.0c2b: dipoles priced as charges; `Measured` opt-in); the operator's own defaults
   before a setter are `Rotation` and the form `Off`. `tests/helmholtz_common/`'s `default_builder` names
   the settings before most default changes (the tree, the near rules, the form, pruning, the degree rule,
   Yukawa's waves), so that every check keeps its reference; other checks name the old setting where they
@@ -136,7 +137,8 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
   (and the feature's own check) tests the default. A new default names its old value in
   `default_builder` or in the checks it would change.
 - Defaults that read the machine class (`Isa`; constraint 9): Batched's crossover and m*, the waves'
-  smallest degree, the diagonal form's, V and W/X costs, Yukawa's M2L costs, the points per leaf. The
+  smallest degree, the diagonal form's, V and W/X costs, Yukawa's M2L costs, the points per leaf, and under
+  `DipolePricing::Measured` the dipoles' prices (`dipole_prices_for`, CH9.0c2b). The
   builder agrees each over the ranks. A test whose plan or levels must not depend on the machine names
   what reads it: the costs (`v_costs`, `wx_costs`, `diagonal_costs`, `yukawa_m2l_costs`), Batched's
   crossover and term (`m2l_max_degree`, `m2l_min_columns`, or `batched_term(false)` for CH3.2d's rule)
@@ -303,7 +305,9 @@ module docs `helmholtz::operator` unless named):
   operators in P2M, P2L and P2P after the charges'; P2P on `tetraleaf-simd`'s dipole kernels under every `P2pChoice`
   but `Reference` since CH9.0c2a): `helmholtz::fmm`, `densities`, `operator`, "Dipoles";
   `tests/helmholtz/densities.rs`' `dipole_*`, `helmholtz_common/dipoles.rs` (run by `helmholtz_fmm.rs`;
-  `check_dipole_kernels`).
+  `check_dipole_kernels`). The dipoles' prices (CH9.0c2b; `DipolePrices` in `cost/helmholtz.rs`,
+  `HelmholtzFmmBuilder::dipole_prices`, `priced_near_costs`, `priced_cost_model`; only choices move, never a converted
+  pair's exactness): `tests/helmholtz/dipole_prices.rs`, `helmholtz_near`'s `check_dipole_prices`.
 - The device path's skeleton (CH7.2a; `HelmholtzFmmBuilder::backend`, `helmholtz::device`, `HelmholtzFmm::device_counters`,
   `placement`): `helmholtz::device`; `tests/helmholtz_device.rs` (its own MPI executable). P2P on the device (CH7.2c;
   `HelmholtzFmmBuilder::host_fallback`): `check_device`, `check_device_dipoles` (the leaf kinds named). The leaf

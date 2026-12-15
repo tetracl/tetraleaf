@@ -118,14 +118,14 @@ use tetraleaf_exec::fmm::{MultipoleRouting, OperatorKind};
 use tetraleaf_exec::geometry::{Domain, radius};
 use tetraleaf_exec::helmholtz::{
     ChargeKind, Charges, DEFAULT_DENSE_BUDGET, DEFAULT_DIAGONAL_BUILD, DampingFactor, DegreeRule,
-    Degrees, DiagonalCosts, DiagonalCounts, DiagonalTimes, DiagonalTolerance, Dipoles,
-    GlobalAssignment, GlobalLocalsReport, HelmholtzDiagonal, HelmholtzFmm, HelmholtzFmmBuilder,
-    HelmholtzFmmError, HelmholtzM2l, HelmholtzPhiStep, HelmholtzSources, LevelCosts, LevelMemory,
-    LevelShape, M2lOverride, NodeTables, Output, PlaneWaveCounts, PlaneWavePrecision,
-    PlaneWaveRaise, PlaneWaveSplit, PlaneWaveTimes, Pruning, RcrSplit, Regime, SourceType,
-    TableStores, TopBytes, TopCap, TransferBuild, VAfterPlan, VCosts, VNear, VRaisedPrice,
-    Wavenumber, WxCosts, WxNear, YukawaVPrice, YukawaWaveChoice, diagonal_rule_classes,
-    helmholtz_costs,
+    Degrees, DiagonalCosts, DiagonalCounts, DiagonalTimes, DiagonalTolerance, DipolePricing,
+    Dipoles, GlobalAssignment, GlobalLocalsReport, HelmholtzDiagonal, HelmholtzFmm,
+    HelmholtzFmmBuilder, HelmholtzFmmError, HelmholtzM2l, HelmholtzPhiStep, HelmholtzSources,
+    LevelCosts, LevelMemory, LevelShape, M2lOverride, NodeTables, Output, PlaneWaveCounts,
+    PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit, PlaneWaveTimes, Pruning, RcrSplit, Regime,
+    SourceType, TableStores, TopBytes, TopCap, TransferBuild, VAfterPlan, VCosts, VNear,
+    VRaisedPrice, Wavenumber, WxCosts, WxNear, YukawaVPrice, YukawaWaveChoice,
+    diagonal_rule_classes, helmholtz_costs,
 };
 use tetraleaf_exec::operator::{Isa, M2L_BLOCK_TARGETS, MulAdd, P2pChoice};
 use tetraleaf_math::Complex;
@@ -343,6 +343,12 @@ pub struct Case {
     /// Helmholtz CH8.6b): [`GlobalAssignment::Shared`] in [`Case::new`] (the plan before CH8.6),
     /// `None`, the library's ([`GlobalAssignment::Assigned`] since CH8.6b), in [`Case::defaults`].
     pub global_assignment: Option<GlobalAssignment>,
+    /// How the near rules and the cost model price dipole sources
+    /// (`HelmholtzFmmBuilder::dipole_prices`; Helmholtz CH9.0c2b): [`DipolePricing::Charges`] in
+    /// [`Case::new`], `None`, the library's (also [`DipolePricing::Charges`]: CH9.0c2b's A/B kept it), in
+    /// [`Case::defaults`]. `--dipole-prices measured` runs the class's measured ratios. Nothing
+    /// changes with charges alone.
+    pub dipole_prices: Option<DipolePricing>,
     /// The bytes per node of the diagonal form's scratch (`HelmholtzFmmBuilder::diagonal_budget`;
     /// `None` the library's `DEFAULT_SIGNATURE_NODE_BUDGET`, in both constructors; Helmholtz
     /// CH8.0c1).
@@ -447,6 +453,7 @@ impl Case {
             top_bytes: Some(TopBytes::Unbounded),
             routing: None,
             global_assignment: Some(GlobalAssignment::Shared),
+            dipole_prices: Some(DipolePricing::Charges),
             diagonal_budget: None,
             signatures_per_rank: false,
             diagonal_tables_by_leader: false,
@@ -474,6 +481,7 @@ impl Case {
             node_tables: NodeTables::Auto,
             top_bytes: None,
             global_assignment: None,
+            dipole_prices: None,
             ..Self::new(workload, k, degrees)
         }
     }
@@ -2395,6 +2403,9 @@ pub fn run_output<C: CommunicatorCollectives>(
     }
     if let Some(assignment) = case.global_assignment {
         builder = builder.global_assignment(assignment);
+    }
+    if let Some(pricing) = case.dipole_prices {
+        builder = builder.dipole_prices(pricing);
     }
     if let Some(bytes) = case.diagonal_budget {
         builder = builder.diagonal_budget(bytes);

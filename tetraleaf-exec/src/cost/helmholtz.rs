@@ -12,7 +12,8 @@
 //!
 //! Since Helmholtz CHA.7d2 also the cost model of a rank's compute per level and kind
 //! ([`HelmholtzCosts`], [`LevelCosts`]; review 2026-12-03, L10), and since CHA.7e2 the weights of
-//! the work-weighted cut by it ([`block_weights`]).
+//! the work-weighted cut by it ([`block_weights`]). Since Helmholtz CH9.0c2b dipole sources scale
+//! the P2P, P2M and P2L prices of all three ([`DipolePrices`]).
 
 use tetraleaf_octree::{MortonKey, morton};
 use tetraleaf_plan::plan::Plan;
@@ -23,7 +24,7 @@ use crate::helmholtz::{
     DiagonalCosts, DiagonalShape, HelmholtzM2l, LeafVShape, VLevelM2l, WavenumberKind,
     YukawaM2lCosts,
 };
-use crate::operator::Isa;
+use crate::operator::{Isa, SourceType};
 
 /// The constants of [`VNear::CostModel`] for one machine class (Helmholtz CH4.0d2), in
 /// thread-nanoseconds: the P2P's per interaction (complex charges with gradients, f64), and
@@ -774,6 +775,177 @@ pub(crate) fn global_weight(
     ns.round() as u64
 }
 
+/// The prices of dipole sources (Helmholtz CH9.0c2b): per unit of P2P, P2M and P2L, the dipole
+/// part's cost over the charge's, for one machine class and kind of k. Every price of the near
+/// rules ([`VCosts`], [`WxCosts`]) and of the cost model ([`HelmholtzCosts`]) was measured with
+/// charges; with dipole sources the builder scales the P2P per interaction, the P2M per source
+/// point and the P2L per source point by [`factor`](Self::factor) of the source type: 1 for charges,
+/// the ratio r for dipoles, 1 + r for a charge and a dipole at each point. M2P (the W rule's other
+/// side), M2M, M2L, L2L and L2P do not read the sources (CONVENTIONS §3.15: the expansions are the
+/// charges'). Measured from the same trees with charges and with dipoles
+/// (tetraleaf-validate/results/helmholtz-ch9-0c2b.md).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DipolePrices {
+    /// P2P per interaction, with gradients.
+    pub p2p: f64,
+    /// P2P per interaction, the potential alone.
+    pub p2p_potential: f64,
+    /// P2M per source point.
+    pub p2m: f64,
+    /// P2L per source point.
+    pub p2l: f64,
+}
+
+impl DipolePrices {
+    /// A dipole priced as a charge (every ratio 1; a charge and a dipole at a point then cost two
+    /// charges). The builder's `DipolePricing::Charges`, the prices before Helmholtz CH9.0c2b, does
+    /// not scale at all: it prices every source point as one charge.
+    pub const SAME: Self = Self {
+        p2p: 1.0,
+        p2p_potential: 1.0,
+        p2m: 1.0,
+        p2l: 1.0,
+    };
+
+    /// The factor of a unit priced `ratio` for a dipole: 1 for charges, `ratio` for dipoles,
+    /// 1 + `ratio` for a charge and a dipole at each point.
+    pub fn factor(ratio: f64, sources: SourceType) -> f64 {
+        match sources {
+            SourceType::Charges => 1.0,
+            SourceType::Dipoles => ratio,
+            SourceType::ChargesAndDipoles => 1.0 + ratio,
+        }
+    }
+
+    /// `costs` for `sources`: the P2P per interaction by [`p2p`](Self::p2p)'s factor, its potential
+    /// share so that the potential alone takes [`p2p_potential`](Self::p2p_potential)'s.
+    pub fn v_costs(&self, costs: VCosts, sources: SourceType) -> VCosts {
+        let gradient = Self::factor(self.p2p, sources);
+        let potential = Self::factor(self.p2p_potential, sources);
+        VCosts {
+            p2p: costs.p2p * gradient,
+            p2p_potential_share: costs.p2p_potential_share * potential / gradient,
+            ..costs
+        }
+    }
+
+    /// `costs` for `sources`: the P2L per source point by [`p2l`](Self::p2l)'s factor; M2P, per
+    /// target point, as it is.
+    pub fn wx_costs(&self, costs: WxCosts, sources: SourceType) -> WxCosts {
+        let f = Self::factor(self.p2l, sources);
+        WxCosts {
+            p2l: costs.p2l.map(|c| c * f),
+            ..costs
+        }
+    }
+
+    /// `costs` for `sources`, with or without `gradients`: P2P per interaction, P2M and P2L per
+    /// source point by their factors (the P2P's potential alone by
+    /// [`p2p_potential`](Self::p2p_potential)'s, as [`HelmholtzCosts::level_costs`] charges it the
+    /// potential share).
+    pub fn helmholtz_costs(
+        &self,
+        costs: HelmholtzCosts,
+        sources: SourceType,
+        gradients: bool,
+    ) -> HelmholtzCosts {
+        let p2p = if gradients {
+            self.p2p
+        } else {
+            self.p2p_potential
+        };
+        let (p2m, p2l) = (
+            Self::factor(self.p2m, sources),
+            Self::factor(self.p2l, sources),
+        );
+        HelmholtzCosts {
+            p2p: costs.p2p * Self::factor(p2p, sources),
+            p2m: costs.p2m.map(|c| c * p2m),
+            p2l: costs.p2l.map(|c| c * p2l),
+            ..costs
+        }
+    }
+}
+
+/// [`DipolePrices`] of x86's AVX-512 on the complex path (measured at real k; complex k takes them) (Kathleen, job 692634; Helmholtz CH9.0c2b): P2P and P2M the medians of the
+/// in-FMM ratios over the counted levels, the potential's P2P CH9.0c2a's per pair (f64); P2L, which
+/// no level ran enough of to measure, the P2P's, so that the X rule's choice is the charges'
+/// (tetraleaf-validate/results/helmholtz-ch9-0c2b.md).
+pub const DIPOLE_PRICES_X86: DipolePrices = DipolePrices {
+    p2p: 1.309,
+    p2p_potential: 1.18,
+    p2m: 11.04,
+    p2l: 1.309,
+};
+
+/// [`DipolePrices`] of x86's AVX2 on the complex path (Kathleen with the AVX2 kernels (`--p2p avx2`), job 692634; Helmholtz CH9.0c2b): P2P and P2M the medians of the
+/// in-FMM ratios over the counted levels, the potential's P2P CH9.0c2a's per pair (f64); P2L, which
+/// no level ran enough of to measure, the P2P's, so that the X rule's choice is the charges'
+/// (tetraleaf-validate/results/helmholtz-ch9-0c2b.md).
+pub const DIPOLE_PRICES_AVX2: DipolePrices = DipolePrices {
+    p2p: 1.592,
+    p2p_potential: 1.07,
+    p2m: 11.01,
+    p2l: 1.592,
+};
+
+/// [`DipolePrices`] of NEON on the complex path (locust; the M6 takes them unmeasured; Helmholtz CH9.0c2b): P2P and P2M the medians of the
+/// in-FMM ratios over the counted levels, the potential's P2P CH9.0c2a's per pair (f64); P2L, which
+/// no level ran enough of to measure, the P2P's, so that the X rule's choice is the charges'
+/// (tetraleaf-validate/results/helmholtz-ch9-0c2b.md).
+pub const DIPOLE_PRICES_NEON: DipolePrices = DipolePrices {
+    p2p: 1.349,
+    p2p_potential: 1.11,
+    p2m: 11.29,
+    p2l: 1.349,
+};
+
+/// [`DipolePrices`] of x86's AVX-512 on Yukawa (Kathleen, job 692634; Helmholtz CH9.0c2b): P2P and P2M the medians of the
+/// in-FMM ratios over the counted levels, the potential's P2P CH9.0c2a's per pair (f64); P2L, which
+/// no level ran enough of to measure, the P2P's, so that the X rule's choice is the charges'
+/// (tetraleaf-validate/results/helmholtz-ch9-0c2b.md).
+pub const YUKAWA_DIPOLE_PRICES_X86: DipolePrices = DipolePrices {
+    p2p: 1.45,
+    p2p_potential: 1.26,
+    p2m: 8.79,
+    p2l: 1.45,
+};
+
+/// [`DipolePrices`] of x86's AVX2 on Yukawa (Kathleen with the AVX2 kernels, job 692634; Helmholtz CH9.0c2b): P2P and P2M the medians of the
+/// in-FMM ratios over the counted levels, the potential's P2P CH9.0c2a's per pair (f64); P2L, which
+/// no level ran enough of to measure, the P2P's, so that the X rule's choice is the charges'
+/// (tetraleaf-validate/results/helmholtz-ch9-0c2b.md).
+pub const YUKAWA_DIPOLE_PRICES_AVX2: DipolePrices = DipolePrices {
+    p2p: 1.284,
+    p2p_potential: 1.22,
+    p2m: 8.75,
+    p2l: 1.284,
+};
+
+/// [`DipolePrices`] of NEON on Yukawa (locust; the M6 takes them unmeasured; Helmholtz CH9.0c2b): P2P and P2M the medians of the
+/// in-FMM ratios over the counted levels, the potential's P2P CH9.0c2a's per pair (f64); P2L, which
+/// no level ran enough of to measure, the P2P's, so that the X rule's choice is the charges'
+/// (tetraleaf-validate/results/helmholtz-ch9-0c2b.md).
+pub const YUKAWA_DIPOLE_PRICES_NEON: DipolePrices = DipolePrices {
+    p2p: 1.321,
+    p2p_potential: 1.15,
+    p2m: 8.19,
+    p2l: 1.321,
+};
+
+/// The [`DipolePrices`] of the machine class of `isa` for k's `kind` (Helmholtz CH9.0c2b): NEON's,
+/// AVX2's, or x86's (AVX-512's, also the scalar ISA's), Yukawa's own on Yukawa.
+pub fn dipole_prices_for(kind: WavenumberKind, isa: Isa) -> DipolePrices {
+    match (kind, isa) {
+        (WavenumberKind::Yukawa, Isa::Neon) => YUKAWA_DIPOLE_PRICES_NEON,
+        (WavenumberKind::Yukawa, Isa::Avx2) => YUKAWA_DIPOLE_PRICES_AVX2,
+        (WavenumberKind::Yukawa, _) => YUKAWA_DIPOLE_PRICES_X86,
+        (_, Isa::Neon) => DIPOLE_PRICES_NEON,
+        (_, Isa::Avx2) => DIPOLE_PRICES_AVX2,
+        _ => DIPOLE_PRICES_X86,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1034,5 +1206,95 @@ mod tests {
             ..costs
         };
         assert_eq!(global_weight(&half, (false, 3, 0), 16), 11);
+    }
+
+    /// The dipoles' prices (Helmholtz CH9.0c2b): × 1 for charges, × r for dipoles, × (1 + r) for
+    /// both, on the P2P, P2M and P2L prices only; `SAME` prices dipoles as charges; the crossovers
+    /// move by the ratios of the factors.
+    #[test]
+    fn the_dipoles_prices() {
+        let prices = DipolePrices {
+            p2p: 1.5,
+            p2p_potential: 1.25,
+            p2m: 4.0,
+            p2l: 2.0,
+        };
+        for sources in [
+            SourceType::Charges,
+            SourceType::Dipoles,
+            SourceType::ChargesAndDipoles,
+        ] {
+            assert_eq!(
+                DipolePrices::SAME.v_costs(V_COSTS_X86, SourceType::Charges),
+                V_COSTS_X86
+            );
+            assert_eq!(
+                DipolePrices::SAME.v_costs(V_COSTS_X86, SourceType::Dipoles),
+                V_COSTS_X86
+            );
+            let charge = |r: f64| DipolePrices::factor(r, sources);
+            let v = prices.v_costs(V_COSTS_X86, sources);
+            assert_eq!(v.p2p, V_COSTS_X86.p2p * charge(1.5));
+            assert!(
+                (v.p2p * v.p2p_potential_share
+                    - V_COSTS_X86.p2p * V_COSTS_X86.p2p_potential_share * charge(1.25))
+                .abs()
+                    < 1e-12
+            );
+            assert_eq!(
+                (v.rotation, v.batched),
+                (V_COSTS_X86.rotation, V_COSTS_X86.batched)
+            );
+            let wx = prices.wx_costs(WX_COSTS_X86, sources);
+            assert_eq!(wx.m2p, WX_COSTS_X86.m2p);
+            assert_eq!(wx.p2l, WX_COSTS_X86.p2l.map(|c| c * charge(2.0)));
+            let [w, x] = wx_crossovers(&wx, &v, 10);
+            let [w0, x0] = wx_crossovers(&WX_COSTS_X86, &V_COSTS_X86, 10);
+            assert!((w - w0 / charge(1.5)).abs() < 1e-9 * w0);
+            assert!((x - x0 * charge(2.0) / charge(1.5)).abs() < 1e-9 * x0);
+            let v0 = v_crossover(&V_COSTS_X86, HelmholtzM2l::Rotation, 10, true);
+            let v1 = v_crossover(&v, HelmholtzM2l::Rotation, 10, true);
+            assert!((v1 - v0 / charge(1.5)).abs() < 1e-9 * v0);
+            for gradients in [false, true] {
+                let c = prices.helmholtz_costs(SIMPLE, sources, gradients);
+                let r = if gradients { 1.5 } else { 1.25 };
+                assert_eq!(c.p2p, SIMPLE.p2p * charge(r));
+                assert_eq!(c.p2m, SIMPLE.p2m.map(|x| x * charge(4.0)));
+                assert_eq!(c.p2l, SIMPLE.p2l.map(|x| x * charge(2.0)));
+                assert_eq!((c.l2p, c.m2p, c.m2m), (SIMPLE.l2p, SIMPLE.m2p, SIMPLE.m2m));
+                let same = DipolePrices::SAME.helmholtz_costs(SIMPLE, sources, gradients);
+                assert_eq!(same.p2p, SIMPLE.p2p * DipolePrices::factor(1.0, sources));
+            }
+        }
+        assert_eq!(DipolePrices::factor(3.0, SourceType::Charges), 1.0);
+        assert_eq!(DipolePrices::factor(3.0, SourceType::Dipoles), 3.0);
+        assert_eq!(
+            DipolePrices::factor(3.0, SourceType::ChargesAndDipoles),
+            4.0
+        );
+    }
+
+    /// The measured ratios per class and kind (Helmholtz CH9.0c2b).
+    #[test]
+    fn the_measured_dipole_prices() {
+        assert_eq!(
+            dipole_prices_for(WavenumberKind::Yukawa, Isa::Neon),
+            YUKAWA_DIPOLE_PRICES_NEON
+        );
+        assert_eq!(
+            dipole_prices_for(WavenumberKind::Complex, Isa::Avx2),
+            DIPOLE_PRICES_AVX2
+        );
+        assert_eq!(
+            dipole_prices_for(WavenumberKind::Real, Isa::Scalar),
+            DIPOLE_PRICES_X86
+        );
+        for kind in [WavenumberKind::Real, WavenumberKind::Yukawa] {
+            for isa in [Isa::Neon, Isa::Avx2, Isa::Avx512] {
+                let p = dipole_prices_for(kind, isa);
+                assert_eq!(p.p2l, p.p2p, "the unmeasured P2L takes the P2P's ratio");
+                assert!(p.p2p > 1.0 && p.p2m > p.p2p, "{kind:?} {isa}");
+            }
+        }
     }
 }

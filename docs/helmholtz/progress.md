@@ -8716,3 +8716,25 @@ request, using this template:
 - **Laplace:** not touched (`helmholtz/device.rs`, crate-private accessors in `helmholtz/operator.rs`, docs, the test).
 - **Follow-ups:** none new. CH7.4 is next in the locust lane (its *Needs*, CH7.1b, now met), then CH7.1c. The transfers'
   cost is CH7.6's; resident expansions are CH7.8's.
+
+## 2026-12-15: CH9.0c2b The dipoles' prices
+- Done: `DipolePrices`, the ratios per unit of the dipole part's cost over the charge's, for P2P, its potential, P2M and
+  P2L per source point; × r for dipoles, × (1 + r) for both.
+  - It scales the near rules' and the cost model's prices per class and kind of k.
+  - `HelmholtzFmmBuilder::dipole_prices(DipolePricing::{Charges, Measured, Named})` and `priced_near_costs`,
+    `priced_cost_model`.
+  - The harness's `--dipole-prices`.
+  - Report `tetraleaf-validate/results/helmholtz-ch9-0c2b.md`, record `docs/helmholtz/tasks/CH9.0c2b.md`.
+- Runs:
+  - The ratios: in the FMM, the same trees with charges and with dipoles (Kathleen 692634, locust). P2P 1.31, 1.59 and
+    1.35 on the complex path (AVX-512, AVX2, NEON); P2M about 11 (Yukawa 8.2–8.8); P2L unmeasured, taking the P2P's.
+  - The A/B, measured against charge prices (Kathleen 692642, locust): 1.010×, 0.994× and 1.002×, so no class adopts and
+    the default stays `Charges`.
+  - locust's A/B ran three times: one pass overlapped the locust lane's builds, one used P2L at 1, which moved the X rule
+    the wrong way (found by the self-review).
+- Tests: `the_dipoles_prices`, `the_measured_dipole_prices`, `tests/helmholtz/dipole_prices.rs`, `check_dipole_prices`
+  (`helmholtz_near`), `check_defaults_dipoles` (the harness).
+- Decisions: signed off on #365 (the user: "1-3 as recommended"): the adoption as read (`Charges` the default); CH9.0c3
+  added off the list; no fuller P2M form.
+- Laplace: unchanged.
+- Follow-ups: CH9.0c3 (roadmap, question 2). CH9.0, CH9.0c and CH9.0c2 are done.
