@@ -19,7 +19,8 @@
 //! gives the host FMM's bits. P2P (Helmholtz CH7.2c), the leaf operators P2M, L2P, M2P and
 //! P2L (CH7.3d) and the translations M2M, L2L and M2L (CH7.1b) run on the device
 //! ([`HelmholtzFmm::placement`](super::fmm::HelmholtzFmm::placement)), M2L on the levels whose M2L
-//! is Rotation's (CH7.1b) or the diagonal form's (CH7.4b) and the other levels' on the host;
+//! is Rotation's (CH7.1b), the diagonal form's (CH7.4b), Batched's or Dense's (CH7.1c) and the
+//! other levels' (the waves, Classes) on the host;
 //! [`HelmholtzFmmBuilder::host_fallback`](super::fmm::HelmholtzFmmBuilder::host_fallback) puts any
 //! kind on the host, and with all eight there the output is the host FMM's bit for bit.
 //!
@@ -89,8 +90,8 @@
 //! transfer, where the host skips it (a pruned level; M2L's override `Off`), where the level's
 //! degree exceeds what the kernels take on the device (`rcr_max_degree`: the working vectors in
 //! shared memory, 31 on a 32 kB CPU runtime, 84 on the H100 for the complex path), and for M2L
-//! wherever the level's M2L is neither Rotation's nor the diagonal form's (the waves, Batched,
-//! Dense, Classes: CH7.5d, CH7.1c). Such an M2L reaches the host operator on every rank. The kernel's contract is per value
+//! wherever the level's M2L is not Rotation's (the waves, CH7.5d; the diagonal form, Batched and
+//! Dense, below; Classes on the host). Such an M2L reaches the host operator on every rank. The kernel's contract is per value
 //! (C (p + 1) u A, docs/helmholtz/tasks/CH7.1a.md), so the output is the host FMM's within its
 //! error, and each value has one owner adding its row's entries in order: P ranks give the one-rank
 //! device FMM's bits. The M2L's block sets of a level without stored blocks are formed on the host
@@ -129,6 +130,29 @@
 //! is a collective over the node. The levels the form takes are the host operator's choice under
 //! that setting, on every rank alike.
 //!
+//! # The matrix levels on the device (Helmholtz CH7.1c)
+//!
+//! A level whose host M2L is Batched's level call or Dense's pairs (`HelmholtzOperator`'s
+//! `matrix_device_level`: not pruned, not left out, no waves, no diagonal form) runs its M2L on
+//! Laplace's grouped GEMM (`tetraleaf_kernels::translate::grouped`), unchanged, over the split planes
+//! as columns of n = (p + 1)² values: per box and vector each multipole plane is a source column and
+//! each local plane a row, and per V offset d the real products of proposal §4 are entries of their
+//! own, with the tables as groups (the private module `matrix`'s table): A_i, A_r and −A_i per
+//! offset for two multipole planes, Batched's A_r and A_i for one, one real matrix for Yukawa. So
+//! each local plane adds, per offset in row order, the host's products in the host's order (Batched's
+//! L_r += A_r M_r − A_i M_i, L_i += A_i M_r + A_r M_i), each product a GEMM column (an `fma` chain
+//! from zero, k ascending) added by the reduction: the host's locals to rounding, not bit for bit.
+//! At attach, per such level with a V pair and n ≤ 441 (the GEMM's largest order; a larger level runs
+//! on the host): the tables (Batched's split planes, Dense's [A_r; A_i] split; −A_i stored, so two
+//! planes hold 1.5× Batched's bytes), the view and its plan under Laplace's static rule for f64
+//! (`tune::static_layout`, `static_gather`, the hand-written GEMM, `default_scratch_bytes`), one chunk
+//! scratch for all such levels (the largest plan's). Per level call, as a translation's: the level's
+//! multipoles and the window's locals up, the GEMM's launches (three per chunk, two with the fused
+//! gather; `HelmholtzDeviceCounters::matrix_launches`), the locals down. Each local value has one
+//! owner adding its row in order and chunks change no bit, so P ranks give the one-rank device FMM's
+//! bits. The GEMM compiles per order n: one variant per distinct degree of the matrix levels. Classes
+//! (`HelmholtzM2l::Classes`) stays on the host.
+//!
 //! # Residency
 //!
 //! | Data | On the device | Uploaded | Downloaded |
@@ -140,6 +164,7 @@
 //! | multipoles, locals | the evaluator's host stores; two device buffers for the regions of a call (each the largest of a level's multipoles and a window's locals) | by each leaf call on the device, its region; by each translation, its input and output regions | by P2M and P2L on the device, and by each translation, their output region |
 //! | translations' tables | per level and kind on the device: the coaxial steps, the block sets, a selector per group | once at build | never |
 //! | the diagonal form's | per diagonal level: the conversions, the transfer functions, the slots, targets and pairs, the slots' signatures, a batch's scratch and a chunk's accumulators | once at build (the buffers allocated) | never |
+//! | the matrix levels' | per Batched or Dense level: the tables in the GEMM's groups, the view and its plan; one chunk scratch | once at build | never |
 //!
 //! The multipoles and locals stay in the evaluator's host stores (CH7.3's decision, its plan
 //! `docs/helmholtz/tasks/CH7.3a.md`, kept for the translations at CH7.1b's plan, the user,
@@ -170,7 +195,8 @@
 //! level with work one upload, one launch and one download for each of P2M and P2L, one upload
 //! and one launch for each of L2P and M2P, one P2P launch, and two uploads, one launch and one
 //! download for each translation call on the device (M2M per pass, L2L, M2L; a diagonal level's
-//! M2L the same, its launches several, `HelmholtzDeviceCounters::diagonal_launches`); on several ranks one
+//! M2L the same, its launches several, `HelmholtzDeviceCounters::diagonal_launches`, and a matrix
+//! level's, `matrix_launches`); on several ranks one
 //! upload of the ghost tail. One sync per download. A kind on the host fallback instead moves, for L2P, M2P
 //! and P2P, its leaves' region of the target output down and up, and for P2M and P2L nothing.
 //!
@@ -204,6 +230,10 @@ use tetraleaf_kernels::helmholtz_rcr::{
 };
 use tetraleaf_kernels::leaf::LeafLayout;
 use tetraleaf_kernels::p2p::P2pLayout;
+use tetraleaf_kernels::translate::{
+    Accumulate, GemmPolicy, GroupedPlan, Operands, PlanSettings, Tables, TranslationScratch,
+    default_scratch_bytes, grouped,
+};
 use tetraleaf_kernels::view::{
     BoxCoordinates, GroupedArrays, GroupedView, IndexView, LeafCoordinates, PointOffsets,
 };
@@ -227,11 +257,15 @@ use tetraleaf_tables::helmholtz::device::{RcrStep, ShiftGeometry};
 use tetraleaf_tables::helmholtz::diagonal::CLASS_COUNT;
 use tetraleaf_tables::helmholtz::{HelmholtzScratch, HelmholtzTables};
 
+use self::matrix::Form;
 use super::WavenumberKind;
-use super::operator::HelmholtzOperator;
+use super::operator::{HelmholtzOperator, MatrixTables};
 use crate::device::Counters;
 use crate::fmm::{FmmError, OperatorKind, Placement};
 use crate::operator::{SimdScalar, SourceType};
+use crate::tune::{static_gather, static_layout};
+
+mod matrix;
 
 /// The transfers, launches and syncs of the Helmholtz device operator: of its build and of
 /// the last evaluation.
@@ -249,6 +283,10 @@ pub struct HelmholtzDeviceCounters {
     /// The other pairs (not diagonal) of the last evaluation's diagonal level calls that ran on the
     /// host after the download, the level's degree above the RCR kernels' (Helmholtz CH7.4b).
     pub diagonal_host_pairs: u64,
+    /// The launches of the last evaluation inside the matrix levels' M2L calls on the device
+    /// (Helmholtz CH7.1c): three per chunk of Laplace's grouped GEMM (two with the fused gather),
+    /// within `evaluation`'s.
+    pub matrix_launches: u64,
 }
 
 /// The Helmholtz device operator as the FMM drives it, for any `T` of the FMM; only f64 has
@@ -795,6 +833,21 @@ struct Translations {
     /// The M2L of the diagonal levels (Helmholtz CH7.4b): `None` where M2L is on the host, the
     /// level's M2L is not the diagonal form's or it has no V pair.
     diagonal: Vec<Option<DiagonalCall>>,
+    /// The M2L of the matrix levels (Helmholtz CH7.1c): `None` where M2L is on the host, the
+    /// level's M2L is not Batched's or Dense's, its order is above the GEMM's or it has no V pair.
+    matrix: Vec<Option<MatrixCall>>,
+    /// The grouped GEMM's chunk scratch, shared by the matrix levels (the largest plan's).
+    matrix_scratch: Option<TranslationScratch<f64>>,
+}
+
+/// One matrix level's M2L on the device (Helmholtz CH7.1c; module documentation, "The matrix
+/// levels on the device"): Laplace's grouped GEMM over the level's planes as columns of n values.
+struct MatrixCall {
+    tables: Tables<f64>,
+    view: GroupedView,
+    plan: GroupedPlan,
+    /// The order n = (p + 1)² of the tables and the planes' columns.
+    n: usize,
 }
 
 /// The bytes of each of a diagonal level's working buffers on the device (Helmholtz CH7.4b): the
@@ -881,6 +934,8 @@ struct HelmholtzDevice {
     diagonal_launches: u64,
     /// The other pairs of the diagonal level calls run on the host since the evaluation's start.
     diagonal_host_pairs: u64,
+    /// The launches of the matrix level calls since the evaluation's start (Helmholtz CH7.1c).
+    matrix_launches: u64,
     /// A diagonal level's other pairs on the host at every degree (the builder's test aid).
     diagonal_rcr_on_host: bool,
     inject: bool,
@@ -916,6 +971,7 @@ impl HelmholtzDevice {
             evaluation: Counters::default(),
             diagonal_launches: 0,
             diagonal_host_pairs: 0,
+            matrix_launches: 0,
             diagonal_rcr_on_host,
             inject: false,
         }
@@ -1315,6 +1371,7 @@ impl FmmOperator for HelmholtzDevice {
             multipoles,
             batch.locals.as_mut_slice(),
         ) && !self.diagonal_on_device(batch.level, multipoles, batch.locals.as_mut_slice())
+            && !self.matrix_on_device(batch.level, multipoles, batch.locals.as_mut_slice())
         {
             self.host.m2l(batch);
         }
@@ -1498,7 +1555,7 @@ impl HelmholtzDevice {
     fn upload_translations(&mut self, views: &PlanArrays) -> Result<Translations, FmmError> {
         let nlevels = views.boxes.len();
         let (mut m2m, mut l2l, mut m2l) = (Vec::new(), Vec::new(), Vec::new());
-        let mut diagonal = Vec::new();
+        let (mut diagonal, mut matrix) = (Vec::new(), Vec::new());
         for level in 0..nlevels {
             // M2M into the level from level + 1: the child level's multipoles from box 0.
             let call = if level + 1 < nlevels {
@@ -1538,13 +1595,153 @@ impl HelmholtzDevice {
                 &views.windows[level],
                 views.boxes[level].len(),
             )?);
+            // M2L on a Batched or Dense level (Helmholtz CH7.1c).
+            matrix.push(self.matrix_call(level, &views.v[level], views.boxes[level].len())?);
         }
+        // One chunk scratch for every matrix level, the largest plan's.
+        let (gathered, products) = matrix.iter().flatten().fold((0, 0), |(g, p), call| {
+            (
+                g.max(call.plan.gathered_columns() * call.n),
+                p.max(call.plan.columns() * call.n),
+            )
+        });
+        let matrix_scratch = if matrix.iter().any(Option::is_some) {
+            Some(
+                self.link
+                    .build(|d| TranslationScratch::split(d, gathered, products))?,
+            )
+        } else {
+            None
+        };
         Ok(Translations {
             m2m,
             l2l,
             m2l,
             diagonal,
+            matrix,
+            matrix_scratch,
         })
+    }
+
+    /// One matrix level's M2L on the device, or `None` where it runs on the host (module
+    /// documentation, "The matrix levels on the device"): M2L on the host, a level whose M2L is
+    /// not Batched's or Dense's (`HelmholtzOperator::matrix_device_level`), one of an order above
+    /// the grouped GEMM's ([`matrix::within_order`]) or without a V pair. `v` is the level's V
+    /// view re-based to its local window; the sources address `nboxes` boxes from box 0. The
+    /// tables in the groups of the level's form, the view over its planes' columns and its plan
+    /// under Laplace's static rule for f64 (`tune::static_layout`, `static_gather`, the
+    /// hand-written GEMM, `default_scratch_bytes`).
+    fn matrix_call(
+        &mut self,
+        level: usize,
+        v: &GroupedHost,
+        nboxes: usize,
+    ) -> Result<Option<MatrixCall>, FmmError> {
+        if self.placement(OperatorKind::M2l) != Placement::Device || v.is_empty() {
+            return Ok(None);
+        }
+        let Some(tables) = self.host.matrix_device_level(level) else {
+            return Ok(None);
+        };
+        let p = match tables {
+            MatrixTables::Batched(batched) => batched.degree(level),
+            MatrixTables::Dense(dense) => dense.degree(level),
+        };
+        if !matrix::within_order(p) {
+            return Ok(None);
+        }
+        let n = (p + 1) * (p + 1);
+        let (planes, vectors) = self.host.multipole_columns();
+        let form = Form::of(planes, self.host.local_columns().0);
+        assert_eq!(
+            self.host.multipole_size(level),
+            vectors * planes * n,
+            "a matrix level's multipoles are of its tables' degree"
+        );
+        assert_eq!(
+            self.host.local_size(level),
+            vectors * form.local_planes() * n,
+            "a matrix level's locals are of its tables' degree"
+        );
+        let values = matrix::tables(tables, level, n, form);
+        let host_view = matrix::view(v, form, vectors);
+        let arrays = host_view.arrays();
+        let bound = nboxes * vectors * planes;
+        let info = self.link.device.info().clone();
+        let settings = PlanSettings {
+            gather: static_gather(info.backend, Precision::F64, n),
+            ..PlanSettings::new(
+                n,
+                static_layout(&info, Precision::F64, n),
+                GemmPolicy::HandWritten,
+                default_scratch_bytes(&info),
+            )
+        };
+        let link = &mut self.link;
+        let device_tables = link.build(|d| Tables::upload(d, &values, n, false))?;
+        let view = link.build(|d| GroupedView::upload(d, &arrays, bound))?;
+        // The hand-written GEMM probes nothing: an empty scratch for the plan's build.
+        let mut probe = link.build(|d| TranslationScratch::new(d, 0))?;
+        let plan = link.build(|d| {
+            GroupedPlan::new(d, &arrays, bound, &settings, &device_tables, &mut probe)
+        })?;
+        Ok(Some(MatrixCall {
+            tables: device_tables,
+            view,
+            plan,
+            n,
+        }))
+    }
+
+    /// The device's M2L on a matrix level (module documentation, "The matrix levels on the
+    /// device") from `multipoles` (the level's, from box 0) into `locals` (the window's): both up,
+    /// Laplace's grouped GEMM (three launches per chunk, two with the fused gather), the locals
+    /// down. False, and nothing done, where the level's M2L runs on the host.
+    fn matrix_on_device(&mut self, level: usize, multipoles: &[f64], locals: &mut [f64]) -> bool {
+        let Stores {
+            expansions,
+            inputs,
+            translations,
+            ..
+        } = self.stores.as_mut().expect(ATTACHED);
+        let Translations {
+            matrix,
+            matrix_scratch,
+            ..
+        } = translations;
+        let Some(call) = matrix[level].as_ref() else {
+            return false;
+        };
+        if call.plan.is_empty() {
+            return true;
+        }
+        let scratch = matrix_scratch
+            .as_mut()
+            .expect("a chunk scratch with a matrix level");
+        let before = self.link.device.counters().launches;
+        let (nin, nout) = (multipoles.len(), locals.len());
+        self.link
+            .run(|d| d.write(inputs.slice_mut(..nin), multipoles));
+        self.link
+            .run(|d| d.write(expansions.slice_mut(..nout), locals));
+        self.link.run(|d| {
+            grouped(
+                d,
+                &call.plan,
+                &call.view,
+                Accumulate::Rows,
+                &call.tables,
+                Operands::Separate {
+                    input: inputs.slice(..nin),
+                    output: expansions.slice_mut(..nout),
+                },
+                scratch,
+            )
+        });
+        self.link
+            .run(|d| d.download(expansions.slice(..nout), locals));
+        self.matrix_launches += self.link.device.counters().launches - before;
+        true
     }
 
     /// One level's translation on the device, or `None` where it runs on the host: its kind on
@@ -2050,6 +2247,7 @@ impl HelmholtzDriver<f64> for HelmholtzDevice {
         self.start = self.link.device.counters();
         self.diagonal_launches = 0;
         self.diagonal_host_pairs = 0;
+        self.matrix_launches = 0;
         let size = self.host.source_point_size();
         let stores = self.stores.as_mut().expect(ATTACHED);
         let local = values_of(&stores.source_offsets, size, 0..stores.local_sources);
@@ -2090,6 +2288,7 @@ impl HelmholtzDriver<f64> for HelmholtzDevice {
             evaluation: self.evaluation,
             diagonal_launches: self.diagonal_launches,
             diagonal_host_pairs: self.diagonal_host_pairs,
+            matrix_launches: self.matrix_launches,
         }
     }
 
