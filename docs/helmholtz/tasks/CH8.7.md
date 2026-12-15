@@ -136,7 +136,23 @@ default here.
 - Risk (B12, CH4.3b2c): the same setting runs slower later in a launch on Kathleen; one setting per launch, A B B A A B.
 
 ## Pending runs
-(filled in step 6)
+None. Kathleen: the release binary by job 692962 (`ebc451ea`); the campaign jobs 692963 (4 nodes,
+node-c11a-[098-099,101,103], 798 s) and 692964 (2 nodes, node-c11b-[022,024], 554 s), 82 launches, every one exit 0;
+`check.sbatch root strict` 692965 (every step passed, 38 min); `mpi.sbatch 1 2 4 8` 692985.
+
+## Results (2026-12-15; report `tetraleaf-validate/results/helmholtz-ch8-7.md`)
+- The cut, by the reading: it stays off. At 4 × 40: W1 kD = 500 +8.0 % (AVX2 +7.4 %), W2 +0.4 %, the Plummer sphere
+  −6.7 % (AVX2 +4.3 %); at 2 × 40: W1 −1.8 %, W2 −2.1 %, the Plummer sphere +7.5 %. The one faster case went to the
+  user as the plan said: "Keep off (Recommended)", 2026-12-15.
+- The cap, by the reading: 4 GiB stays (−0.3 % at 2 × 40, +0.3 % at 4 × 40 against 1 GiB, margin 2 %).
+- The split at 4 nodes: 40 × 1 faster than 4 × 10 by 4.8–8.2 %, beyond the margin on all three cases.
+- 10⁻⁸ and complex k at 4 × 40: the checksums equal at 160 and 40 ranks; 0.059 ε and 5.4 · 10⁻⁵ ε; Pss 14.8 and
+  15.2 GB per node at 40 ranks per node.
+- The plan in hand: the build's `replan` part at 4 × 10 0.154 → 0.037 s (W3), 0.133 → 0.080 s and 0.564 → 0.315 s (W1
+  kD = 500, 1000) against CH8.6's (other jobs); at 40 × 1 within the drift between jobs.
+- Bits: every case's checksum the same over every launch of its class; W1's and W3's CH8.1d's.
+- Deviations from the plan: none in the readings. The campaign script's smoke option (`SMOKE=1`) was added for the M6's
+  untimed check of the scripts and tables; the Kathleen jobs ran without it.
 
 ## Open questions
 None open. Signed off at the plan, 2026-12-15 (the user): question 1, the new public method

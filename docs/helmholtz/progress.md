@@ -8869,3 +8869,36 @@ request, using this template:
 - **Follow-ups:** CH7.8's Also (the host's unused per-rank signature store with a device). Next in the locust lane:
   CH7.1c.
 
+
+## 2026-12-15: CH8.7 The cut and the assigned locals beyond uniform workloads
+- Done: the H8 gate's follow-up (review 2026-12-14, A24–A27, B35, L15), off the list, taken by name on the Kathleen
+  lane. Report `tetraleaf-validate/results/helmholtz-ch8-7.md`, record `docs/helmholtz/tasks/CH8.7.md`; runs
+  `tools/helmholtz/ch8-7-runs.sh`, `ch8-7-campaign.sh`, `ch8-7-tables.py`.
+  - `tetraleaf-plan`: `Plan::with_global_locals_on` applies the assigned `Global` locals to a plan built without them,
+    `with_rules_on`'s plan bit for bit. `tetraleaf-exec`'s `replan_after` uses it on the plan in hand where no V level
+    is raised, instead of building that plan again: the default multi-rank build builds one plan fewer. At 4 × 10 the
+    build's `replan` part falls 0.154 → 0.037 s on W3 (no box left, no second plan) and 0.564 → 0.315 s on W1 kD = 1000.
+  - Kathleen 692963 (4 nodes) and 692964 (2 nodes), 82 launches, under `Assigned`. The cut stays off: +8.0 % on W1
+    kD = 500 at 4 × 40 (+7.4 % AVX2), +0.4 % on W2. Only the Plummer sphere on AVX-512 is faster with it (−6.7 %); AVX2
+    there is +4.3 % and 2 × 40 is +7.5 %. A24's gain was read under `Shared`.
+  - The 4 GiB cap stays: −0.3 % and +0.3 % against 1 GiB at 2 and 4 nodes, so A26's 3.6 % was drift.
+  - At 4 nodes 40 × 1 is faster than 4 × 10 by 4.8–8.2 % (A27's reversal, beyond the margin on all three cases).
+  - 10⁻⁸ and complex k (kD = 500 + 10i) at 4 × 40: the same checksums at 160 and 40 ranks, 0.059 ε and 5.4e-5 ε, the
+    node's Pss 14.8 and 15.2 GB.
+  - Every checksum is the same over the cut, the cap, the splits and the rank counts, and W1's and W3's are CH8.1d's.
+- Tests: `mpi_regressions`' `check_global_locals` holds `with_global_locals_on` on the rule-less plan to `with_rules_on`
+  (every scenario, the cube, the Plummer sphere), with no rule to the plan given, and on another tree's index to
+  `IndexMismatch` (`check_redistribution_errors`). The Helmholtz `check_global_locals` and `helmholtz_node`'s
+  `check_assigned` are unchanged and passing.
+- Checks, M6: fmt; Clippy of `tetraleaf-plan` and `tetraleaf-exec` (all targets; exec also `cpu,metal`) and
+  `tetraleaf-validate`; `cargo check -p tetraleaf-exec --features cuda`; docs. `mpi_regressions` at 1, 2, 4, 8 ranks.
+  `helmholtz_fmm` at 1, 2, 4, 8 and `helmholtz_node` at 1, 2, 4 (opt-level 1). The scripts' smoke at 4 ranks (untimed).
+- Checks, Kathleen: `check.sbatch root strict` (692965) passed every step in 38 min; `mpi.sbatch 1 2 4 8` (692985) see
+  the record.
+- Decisions: at the plan (the user, 2026-12-15): question 1, the new `tetraleaf-plan` method, "Add it (Recommended)";
+  questions 2 and 3, the cut's and the cap's readings, "As proposed (Recommended)". On the results, the cut's one faster
+  case: "Keep off (Recommended)". No default changes.
+- Laplace: `Plan::new`, `with_rules`, `with_rules_on`, the evaluator and the exchanges are unchanged; Laplace never calls
+  the new method. `mpi_regressions` passes at 1–8 ranks and the strict check passes. No D9: no code Laplace runs
+  changed.
+- Follow-ups: none. CH8.8 stays off the list.
