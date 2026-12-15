@@ -157,7 +157,9 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`, reports `results/helmholtz-<i
   `modelled_rest`, `per_call`; "Work model"'s Global columns): `check_top`, `check_work`; `tools/helmholtz/ch8-2-runs.sh`,
   `ch8-2-campaign.sh`. The assigned `Global` locals (CH8.6b; `Case::global_assignment`, `Shared` in `Case::new`,
   `--global-assignment`, `Row::global`, "Work model"'s last three columns): `check_top`; `tools/helmholtz/ch8-6-runs.sh`,
-  `ch8-6-campaign.sh`, `ch8-6-tables.py`.
+  `ch8-6-campaign.sh`, `ch8-6-tables.py`. The multipole exchange's buffers (CH8.8; `Case::multipole_buffers`, `PerLevel` in
+  `Case::new`, `--multipole-buffers`, `RankMemory::held`, `Row::multipole_buffers`, "Top and stores per rank and node"'s last
+  three columns): `check_top`; `tools/helmholtz/ch8-8-runs.sh`, `ch8-8-campaign.sh`, `ch8-8-tables.py`.
 - Degree calibration (CH3.3, CH4.3c2, CH4.3c3, CH2.3d1, CH2.3d2): `helmholtz_calibration`;
   `helmholtz_calibrate` (`fit`, `refit`); `check_calibration_scan`, `check_yukawa_rule`.
 - FMM3D comparison (CH3.6, CH6.2d, CH4.4a, CH4.5, CH2.5, CH5.3): `helmholtz_fmm3d`; `helmholtz_fmm3d`

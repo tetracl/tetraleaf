@@ -257,6 +257,9 @@ module docs `helmholtz::operator` unless named):
   node, `exchange_traffic` one function with `Fmm`'s): `helmholtz::fmm`, "Build"; `check_routing`.
 - The replicated top's byte cap (CH8.1b; `HelmholtzFmmBuilder::top_bytes`, `TopBytes`, default 4 GiB per node over
   `ranks_per_node` (1 GiB until CH8.2); `HelmholtzFmm::top_cap`, `top_threshold`; only routes change, never a bit): `check_top_cap`.
+- The multipole exchange's buffers (CH8.8; `HelmholtzFmmBuilder::multipole_buffers`, `MultipoleBuffers`, default `Shared`, one
+  level's at a time; `HelmholtzFmm::multipole_buffers`, `exchange_held`; only where the buffers sit changes, never a bit):
+  `check_multipole_buffers`.
 - The assigned `Global` locals (CH8.6b; `HelmholtzFmmBuilder::global_assignment`, `GlobalAssignment`, default `Assigned`;
   `HelmholtzFmm::global_locals`): the rule (`tetraleaf_plan::global`) goes on the plan the evaluator runs only, rebuilt in
   `replan_after` with the near rules of the plan it replaces (on the plan in hand where no level is raised, CH8.7:

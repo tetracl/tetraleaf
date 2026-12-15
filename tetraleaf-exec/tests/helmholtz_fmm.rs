@@ -42,8 +42,9 @@
 //! `check_routing`) and the work counts per level and kind (Helmholtz CHA.7d1, `check_level_counts`,
 //! with the cost model's constants per level since CHA.7d2) and the work-weighted cut (Helmholtz
 //! CHA.7e2, `check_work_cut`) and what a rank holds per level (Helmholtz CH8.1a,
-//! `check_level_memory`) and the assigned `Global` locals (Helmholtz CH8.6b, `check_global_locals`):
-//! each function's docs say what it checks.
+//! `check_level_memory`) and the assigned `Global` locals (Helmholtz CH8.6b, `check_global_locals`)
+//! and the multipole exchange's buffers (Helmholtz CH8.8, `check_multipole_buffers`): each
+//! function's docs say what it checks.
 //!
 //! Every comparison is agreed by an all-reduce, so a failure fails every rank. Run by hand
 //! at several ranks under a timeout, e.g. on macOS
@@ -64,9 +65,9 @@ use tetraleaf_exec::helmholtz::{
     ChargeKind, Charges, DEFAULT_C_LEAF, DEFAULT_PRUNING_THRESHOLD, DegreeRule, Degrees,
     DensityError, DiagonalTolerance, HELMHOLTZ_COSTS_AVX2, HELMHOLTZ_COSTS_NEON,
     HELMHOLTZ_COSTS_X86, HelmholtzDiagonal, HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzFmmError,
-    HelmholtzM2l, NodeTables, OperatorError, Output, Pruning, RangeLimit, Regime, TOP_MAX_BOXES,
-    TOP_NODE_BYTES, TopBytes, TopCap, V_COSTS_X86, VNear, VRaisedPrice, WX_COSTS_X86, Wavenumber,
-    WavenumberKind, WxNear, default_max_points_per_leaf, pruned_levels,
+    HelmholtzM2l, MultipoleBuffers, NodeTables, OperatorError, Output, Pruning, RangeLimit, Regime,
+    TOP_MAX_BOXES, TOP_NODE_BYTES, TopBytes, TopCap, V_COSTS_X86, VNear, VRaisedPrice,
+    WX_COSTS_X86, Wavenumber, WavenumberKind, WxNear, default_max_points_per_leaf, pruned_levels,
 };
 use tetraleaf_exec::operator::{Isa, P2pChoice};
 use tetraleaf_octree::PhysicalBox;
@@ -1011,6 +1012,99 @@ fn check_top_cap(scenario: &Scenario, comm: &SimpleCommunicator) {
     }
 }
 
+/// The multipole exchange's buffers (Helmholtz CH8.8, `HelmholtzFmmBuilder::multipole_buffers`),
+/// under `default_builder`'s settings with `ROUTING_LEAF_POINTS` points per leaf, under the default
+/// routing and the narrow tree (`Tree { fan_out: 2 }`): `MultipoleBuffers::Shared` (the library's
+/// default, which `default_builder` keeps) and `PerLevel` each report their setting, give the same
+/// output bit for bit, and `Shared`'s is the one-rank FMM's; `Shared` holds at most `PerLevel`'s
+/// values, and fewer on every rank whose exchange receives on two levels or more (printed, summed
+/// over the ranks). Ranks that pass different settings fail the build on every rank. On every rank
+/// or none.
+fn check_multipole_buffers(scenario: &Scenario, comm: &SimpleCommunicator) {
+    let (rank, size) = (comm.rank(), comm.size());
+    let inputs = Inputs::new(scenario, 1, comm);
+    let kind = scenario.charges;
+    let name = &format!("{}, the multipole exchange's buffers", scenario.name);
+    let k = Wavenumber::new(scenario.k.0, scenario.k.1).unwrap();
+    let defaults = HelmholtzFmmBuilder::new(k, scenario.degrees.clone())
+        .charges(scenario.charges)
+        .build::<f64, _>(&inputs.sources, &inputs.targets, comm);
+    assert!(
+        everywhere(
+            defaults.is_ok_and(|fmm| fmm.multipole_buffers() == MultipoleBuffers::Shared),
+            comm
+        ),
+        "{name}: the library's default"
+    );
+    let mut lines = Vec::new();
+    for routing in [
+        MultipoleRouting::default(),
+        MultipoleRouting::Tree { fan_out: 2 },
+    ] {
+        let builder = |buffers| {
+            default_builder(scenario)
+                .max_points_per_leaf(ROUTING_LEAF_POINTS)
+                .multipole_routing(routing)
+                .multipole_buffers(buffers)
+        };
+        let (per_level, reference) = run(&builder(MultipoleBuffers::PerLevel), &inputs, kind, comm);
+        let shared_builder = builder(MultipoleBuffers::Shared);
+        let (shared, output) = run(&shared_builder, &inputs, kind, comm);
+        let levels = shared
+            .exchange_traffic()
+            .multipoles
+            .iter()
+            .filter(|t| t.values_received > 0)
+            .count();
+        let (held, every) = (shared.exchange_held(), per_level.exchange_held());
+        let good = per_level.multipole_buffers() == MultipoleBuffers::PerLevel
+            && shared.multipole_buffers() == MultipoleBuffers::Shared
+            && held <= every
+            && (levels < 2 || held < every);
+        assert!(
+            everywhere(good, comm),
+            "{name}: {routing:?} (rank {rank}: {:?} and {:?}, {held} against {every} values held, \
+             {levels} levels received)",
+            per_level.multipole_buffers(),
+            shared.multipole_buffers()
+        );
+        let label = &format!("{name}: {routing:?}, shared against per level");
+        assert_same(label, &output, &reference, comm);
+        check_one_rank(label, &shared_builder, &inputs, kind, &output, comm);
+        lines.push(format!(
+            "{routing:?}: {} against {} values held over the ranks",
+            global_sum(held as f64, comm) as usize,
+            global_sum(every as f64, comm) as usize
+        ));
+    }
+    let buffers = if rank == 0 {
+        MultipoleBuffers::PerLevel
+    } else {
+        MultipoleBuffers::Shared
+    };
+    if size > 1 {
+        let error = default_builder(scenario)
+            .multipole_buffers(buffers)
+            .build::<f64, _>(&inputs.sources, &inputs.targets, comm)
+            .err();
+        let refused = matches!(
+            error,
+            Some(HelmholtzFmmError::Build(FmmError::Evaluator(
+                EvaluatorError::Exchange(ExchangeError::SizesDisagree | ExchangeError::OtherRank)
+            )))
+        );
+        assert!(
+            everywhere(refused, comm),
+            "{name}: buffers that differ on rank {rank}: {error:?}"
+        );
+    }
+    if rank == 0 {
+        for line in lines {
+            println!("{name} on {size} ranks: {line}");
+        }
+    }
+}
+
 /// The work counts per level and kind (Helmholtz CHA.7d1, `HelmholtzFmm::level_counts`), under
 /// `default_builder` and the library's defaults (the near rules on): on every rank, level by level,
 /// P2P is `near_interactions`, P2L and M2P are `far_interactions`, and M2L is the V rows' pairs,
@@ -1548,6 +1642,9 @@ fn helmholtz_fmm() {
     // The replicated top's byte cap (CH8.1b): a cube and the sphere.
     check_top_cap(&scenarios()[1], &comm);
     check_top_cap(&sphere_scenario(), &comm);
+    // The multipole exchange's buffers (CH8.8): a cube and the sphere.
+    check_multipole_buffers(&scenarios()[1], &comm);
+    check_multipole_buffers(&sphere_scenario(), &comm);
     // The assigned `Global` locals (CH8.6b), `ROUTING_LEAF_POINTS` per leaf (so that the blocks lie deep
     // enough to leave shared ancestors of level ≥ 2): complex k (rank 0 empty), real k on the cube and
     // blob with the near rules (the library's) and with the work-weighted cut (Rotation, x86's constants:

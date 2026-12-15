@@ -345,6 +345,13 @@
 //! forwarding tree with its default fan-out) unless named; `tree<F>` the tree with fan-out F. The
 //! tables "Work model" and "Top and stores per rank and node" end with it.
 //!
+//! `--multipole-buffers per-level|shared|default` (Helmholtz CH8.8, `Case::multipole_buffers`,
+//! `HelmholtzFmmBuilder::multipole_buffers`): where the multipole exchange keeps its buffers,
+//! `per-level` (every level's, `Case::new`'s) unless named, `shared` one level's at a time, `default`
+//! the library's (`shared` since CH8.8). "Top and stores per rank and node" ends with the values its
+//! buffers hold (MiB, `RankMemory::held`, measured) of the largest rank and the largest node, and the
+//! setting.
+//!
 //! `--global-assignment shared|assigned|default` (Helmholtz CH8.6b, `Case::global_assignment`,
 //! `HelmholtzFmmBuilder::global_assignment`): where the shared ancestors' locals are formed, `shared`
 //! (every sharer, `Case::new`'s) unless named, `default` the library's. The table "Work model" ends
@@ -421,10 +428,10 @@ use tetraleaf_exec::fmm::{MultipoleRouting, OperatorKind};
 use tetraleaf_exec::helmholtz::{
     ChargeKind, DEFAULT_DENSE_BUDGET, DIAGONAL_AUTO_MIN_KA, DegreeRule, Degrees, DiagonalCosts,
     DipolePricing, GlobalAssignment, HelmholtzDiagonal, HelmholtzM2l, HelmholtzPhiStep,
-    LevelMemory, NodeTables, PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit, Pruning,
-    RUSTFFT_VERSION, RcrSplit, SourceType, TableStores, TopBytes, TransferBuild, VAfterPlan, VNear,
-    VRaisedPrice, Wavenumber, WxNear, YukawaVPrice, rustfft_cpu_features, s7_degree, v_costs,
-    wx_costs,
+    LevelMemory, MultipoleBuffers, NodeTables, PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit,
+    Pruning, RUSTFFT_VERSION, RcrSplit, SourceType, TableStores, TopBytes, TransferBuild,
+    VAfterPlan, VNear, VRaisedPrice, Wavenumber, WxNear, YukawaVPrice, rustfft_cpu_features,
+    s7_degree, v_costs, wx_costs,
 };
 use tetraleaf_exec::operator::{Isa, MulAdd, P2pChoice};
 use tetraleaf_math::Complex;
@@ -521,6 +528,10 @@ struct Arguments {
     /// `--global-assignment shared|assigned` (Helmholtz CH8.6b): where the shared ancestors'
     /// locals are formed: unnamed, `Case::new`'s `Shared`; `Some(None)` (`default`) the library's.
     global_assignment: Option<Option<GlobalAssignment>>,
+    /// `--multipole-buffers per-level|shared|default` (Helmholtz CH8.8): where the multipole
+    /// exchange keeps its buffers: unnamed, `Case::new`'s `PerLevel`; `Some(None)` (`default`) the
+    /// library's.
+    multipole_buffers: Option<Option<MultipoleBuffers>>,
     dipole_prices: Option<Option<DipolePricing>>,
     evaluations: usize,
     /// `--top` (Helmholtz CH8.1a): the tables "Top and stores per level" and "Top and stores per
@@ -605,7 +616,7 @@ fn arguments() -> Arguments {
              [--diagonal-build direct|interpolated,…] [--phi-step product|rustfft,…] \
              [--term on|off,…] [--block auto|w,…] [--empty-boxes on|off,…] [--near-v off|cost|n|inf,…] [--near-wx off|cost|n|inf,…] \
              [--v-after-plan off|taken|all,…] [--leaf-size auto|n,…] [--c-leaf auto|c,…] [--levels] [--work] \
-             [--work-cut off|on] [--top-bytes off|default|node:MiB] [--routing direct|tree|treeF] [--global-assignment shared|assigned|default] [--evaluations n] [--table-store MB] [--pruning off|default|θ,…] [--node-memory ms]; \
+             [--work-cut off|on] [--top-bytes off|default|node:MiB] [--routing direct|tree|treeF] [--global-assignment shared|assigned|default] [--multipole-buffers per-level|shared|default] [--evaluations n] [--table-store MB] [--pruning off|default|θ,…] [--node-memory ms]; \
              got {args:?}"
         );
         std::process::exit(2);
@@ -639,6 +650,7 @@ fn arguments() -> Arguments {
         top_bytes: Some(TopBytes::Unbounded),
         routing: None,
         global_assignment: None,
+        multipole_buffers: None,
         dipole_prices: None,
         plane_wave_budget: None,
         block_budget: None,
@@ -867,6 +879,14 @@ fn arguments() -> Arguments {
                         _ => None,
                     }
                     .map(|assignment| parsed.global_assignment = Some(assignment))
+                    .is_some(),
+                    "--multipole-buffers" => match value.as_str() {
+                        "per-level" => Some(Some(MultipoleBuffers::PerLevel)),
+                        "shared" => Some(Some(MultipoleBuffers::Shared)),
+                        "default" => Some(None),
+                        _ => None,
+                    }
+                    .map(|buffers| parsed.multipole_buffers = Some(buffers))
                     .is_some(),
                     "--dipole-prices" => match value.as_str() {
                         "measured" => Some(Some(DipolePricing::Measured)),
@@ -1676,6 +1696,9 @@ fn main() {
             if let Some(assignment) = arguments.global_assignment {
                 case.global_assignment = assignment;
             }
+            if let Some(buffers) = arguments.multipole_buffers {
+                case.multipole_buffers = buffers;
+            }
             if let Some(pricing) = arguments.dipole_prices {
                 case.dipole_prices = pricing;
             }
@@ -2306,10 +2329,13 @@ fn main() {
                         .flat_map(|r| r.messages.iter().map(|m| m[1]))
                         .sum::<usize>(),
                 ) + &format!(
-                    " {} | {} | {} |",
+                    " {} | {} | {} | {} | {} | {} |",
                     mib(row.largest_rank(RankMemory::exchange_buffers)),
                     mib(row.largest_node(RankMemory::exchange_buffers)),
                     routing_name(row.routing),
+                    mib(row.largest_rank(|r| r.held)),
+                    mib(row.largest_node(|r| r.held)),
+                    buffers_name(row.multipole_buffers),
                 )
             };
             // The row of the table "Node memory" (Helmholtz CH8.0d): the node's summed
@@ -3418,12 +3444,13 @@ fn main() {
                  | stores MiB node max | top / stores, node | Pss peak GB | top / Pss peak \
                  | evaluate s | checksum | top cap bytes rank | top buffer bytes rank | top threshold \
                  | exchange MiB received | exchange messages received | exchange buffers MiB rank max \
-                 | exchange buffers MiB node max | routing |"
+                 | exchange buffers MiB node max | routing | exchange held MiB rank max \
+                 | exchange held MiB node max | buffers |"
             );
             println!(
                 "| --- | ---: | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: \
                  | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: \
-                 | ---: | --- |"
+                 | ---: | --- | ---: | ---: | --- |"
             );
             for line in &top_rows {
                 println!("{line}");
@@ -3544,5 +3571,13 @@ fn main() {
                 ""
             }
         );
+    }
+}
+
+/// The name of a [`MultipoleBuffers`] in the tables (Helmholtz CH8.8): `--multipole-buffers`'s.
+fn buffers_name(buffers: MultipoleBuffers) -> &'static str {
+    match buffers {
+        MultipoleBuffers::PerLevel => "per-level",
+        MultipoleBuffers::Shared => "shared",
     }
 }
