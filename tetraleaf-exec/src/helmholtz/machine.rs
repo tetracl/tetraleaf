@@ -3,7 +3,8 @@
 //!
 //! The ISA of the column kernel stands for the machine class (proposal §2, constraint 9): the
 //! constants were measured on Kathleen (AVX-512, AVX2: Xeon Gold 6248), on locust (NEON:
-//! Neoverse-V2, which the M6 takes unmeasured) and, for a few, on the scalar kernel. Each class has
+//! Neoverse-V2; the M6 takes NEON's, measured there only for Batched's crossovers and m*) and, for a
+//! few, on the scalar kernel. Each class has
 //! one [`MachineConstants`]; [`MachineClass::of`] is the one map from an ISA to it, and the public
 //! functions that choose a constant by the ISA (`v_costs`, `diagonal_costs`, `helmholtz_costs`,
 //! `yukawa_m2l_costs`, `auto_batched_max_degree`, `default_max_points_per_leaf`, …) read it. The
@@ -12,8 +13,14 @@
 //! The classes do not share one partition of the ISAs, and the tables below say so where they
 //! differ: the scalar kernel, unmeasured for most constants, takes x86's costs (the near rules, the
 //! time rule, the cost model, the dipoles' prices, the points per leaf) but NEON's Yukawa M2L costs
-//! and m* tables, and its own Batched crossovers; AVX2 takes x86's near-rule and time-rule costs, its
-//! own cost model, dipole prices, m* tables and two-plane crossover, and NEON's one-plane crossover.
+//! and m* tables, and its own Batched and Yukawa crossovers; AVX2 takes x86's near-rule and time-rule
+//! costs, its own cost model, dipole prices, Yukawa M2L costs, m* tables (Yukawa's too) and two-plane
+//! crossover, NEON's one-plane crossover and AVX-512's Yukawa crossover (14).
+//!
+//! An ISA added later takes NEON's class until measured. Before Helmholtz CHA.13 each function had
+//! its own fallback (NEON's for the crossovers, the m* tables and Yukawa's M2L costs; x86's for the
+//! near rules, the time rule, the cost model, the dipoles' prices and the points per leaf), which no
+//! one class can repeat; `Isa` has four variants, so no output depends on it.
 //! `tests/helmholtz/machine.rs` pins every function to these choices.
 //!
 //! Laplace's counterpart is `crate::cost::CALIBRATIONS` (its α per kind and machine), untouched by
@@ -165,7 +172,7 @@ const SCALAR: MachineConstants = MachineConstants {
     points_per_leaf: [256, 256],
 };
 
-/// NEON's class (locust; the M6 takes it unmeasured).
+/// NEON's class (locust; the M6 takes it, measured there for Batched's crossovers and m*).
 const NEON: MachineConstants = MachineConstants {
     v: V_COSTS_NEON,
     wx: WX_COSTS_NEON,
@@ -223,3 +230,45 @@ const AVX512: MachineConstants = MachineConstants {
     yukawa_batched_min_columns: &YUKAWA_AVX512,
     points_per_leaf: [256, 256],
 };
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::helmholtz::{WavenumberKind, dipole_prices_for};
+
+    /// The dipoles' prices by class, by name (Helmholtz CHA.13; their constants are crate-private, so
+    /// `tests/helmholtz/machine.rs` relates them only): x86's for AVX-512 and the scalar kernel,
+    /// AVX2's and NEON's own, Yukawa's on Yukawa and the complex path's on real and complex k.
+    #[test]
+    fn the_dipole_prices_by_name() {
+        let cases = [
+            (Isa::Scalar, DIPOLE_PRICES_X86, YUKAWA_DIPOLE_PRICES_X86),
+            (Isa::Avx512, DIPOLE_PRICES_X86, YUKAWA_DIPOLE_PRICES_X86),
+            (Isa::Avx2, DIPOLE_PRICES_AVX2, YUKAWA_DIPOLE_PRICES_AVX2),
+            (Isa::Neon, DIPOLE_PRICES_NEON, YUKAWA_DIPOLE_PRICES_NEON),
+        ];
+        for (isa, complex, yukawa) in cases {
+            for kind in [WavenumberKind::Real, WavenumberKind::Complex] {
+                assert_eq!(dipole_prices_for(kind, isa), complex, "{isa:?}, {kind:?}");
+            }
+            assert_eq!(
+                dipole_prices_for(WavenumberKind::Yukawa, isa),
+                yukawa,
+                "{isa:?}"
+            );
+        }
+        let distinct = [
+            DIPOLE_PRICES_X86,
+            DIPOLE_PRICES_AVX2,
+            DIPOLE_PRICES_NEON,
+            YUKAWA_DIPOLE_PRICES_X86,
+            YUKAWA_DIPOLE_PRICES_AVX2,
+            YUKAWA_DIPOLE_PRICES_NEON,
+        ];
+        for (i, a) in distinct.iter().enumerate() {
+            for b in &distinct[i + 1..] {
+                assert_ne!(a, b);
+            }
+        }
+    }
+}

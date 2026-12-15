@@ -104,7 +104,8 @@ pub const WX_COSTS_NEON: WxCosts = WxCosts {
     p2l: [129.0, 5.67],
 };
 
-/// The [`WxCosts`] of the machine class of `isa` (NEON's for NEON, x86's otherwise).
+/// The [`WxCosts`] of the machine class of `isa` (NEON's for NEON, x86's for AVX-512, AVX2 and the
+/// scalar kernel; the class tables of `helmholtz/machine.rs`, Helmholtz CHA.13).
 pub fn wx_costs(isa: Isa) -> WxCosts {
     MachineClass::of(isa).constants().wx
 }
@@ -129,7 +130,8 @@ pub fn wx_crossovers(costs: &WxCosts, v_costs: &VCosts, p: usize) -> [f64; 2] {
 /// against 0.60 ns).
 pub const V_P2P_POTENTIAL_SHARE: f64 = 0.67;
 
-/// The [`VCosts`] of the machine class of `isa` (NEON's for NEON, x86's otherwise).
+/// The [`VCosts`] of the machine class of `isa` (NEON's for NEON, x86's for AVX-512, AVX2 and the
+/// scalar kernel; the class tables of `helmholtz/machine.rs`, Helmholtz CHA.13).
 pub fn v_costs(isa: Isa) -> VCosts {
     MachineClass::of(isa).constants().v
 }
@@ -677,7 +679,7 @@ pub const HELMHOLTZ_COSTS_NEON: HelmholtzCosts = HelmholtzCosts {
 };
 
 /// The [`HelmholtzCosts`] of the machine class of `isa`: NEON's for NEON, AVX2's for AVX2 (Helmholtz
-/// CHA.7d3), x86's (AVX-512's) otherwise.
+/// CHA.7d3), x86's (AVX-512's) for AVX-512 and the scalar kernel (`helmholtz/machine.rs`, Helmholtz CHA.13).
 pub fn helmholtz_costs(isa: Isa) -> HelmholtzCosts {
     MachineClass::of(isa).constants().model
 }

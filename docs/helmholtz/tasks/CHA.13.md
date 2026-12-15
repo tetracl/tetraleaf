@@ -48,7 +48,7 @@ Helmholtz cost table, bit for bit; a test relating the two models' RCR-pair and 
   differ, so they are related by the unit-free price of a diagonal pair over an RCR pair at one degree. Computed
   from the constants on 2026-12-15, at p = 20–130:
   - time rule: 0.09–0.23 (x86), 0.10–0.26 (NEON);
-  - cut model: 0.30–0.43 (x86), 0.19–0.39 (NEON);
+  - cut model: 0.28–0.43 (x86), 0.16–0.39 (NEON) (corrected after the self-review's recomputation);
   - cut model over time rule: 1.9–4.2 (x86), 1.4–2.4 (NEON), largest above the step's q ≥ 90.
 
 ## Changes
@@ -75,6 +75,8 @@ Helmholtz cost table, bit for bit; a test relating the two models' RCR-pair and 
   - `wx_crossovers` on `near_crossovers`' ratio: sharing the ratio means a helper in `cost.rs`, a Laplace path. It
     stays a four-line ratio, recorded.
   - L10's "constants shaped per kind": `HelmholtzCosts` is per (level, kind) since CHA.7d2.
+  - The 2026-12-03 review's C8 "agreed once" (one agreement of every class constant in the build): the roadmap line
+    did not carry it, and the build's agreements are unchanged here.
 - Conventions: none. Public API: unchanged (signatures, constants, values).
 
 ## Tests that prove it
@@ -118,6 +120,30 @@ needed for a mapping whose values the test fixes.
 - Constraint 1: no Laplace path; `cost.rs` and `CALIBRATIONS` untouched, only named. No D9.
 - Constraint 9: unchanged (the same class → constant map, now in one place).
 - Risk: a class mapped differently in the move. The pinning test, written against `main` first, guards it.
+
+## Results (2026-12-15)
+- **The table:** `helmholtz/machine.rs` (`MachineClass`, `of`, `constants`, four `MachineConstants`, the nine m* tables).
+  Every function in "Read first"'s table reads it, with no `match isa` left. Outside tests, three `Isa` sites remain
+  in `helmholtz/` and `cost/helmholtz.rs`, none a class constant: the reference's ISA in two places, and the scalar
+  kernel's hardware FMA in `auto_m2l_mul_add`. There were 45 sites before, tests included.
+- **Pinned:**
+  - `tests/helmholtz/machine.rs`: five tests written on `main`'s functions first; they pass on `main` and on the
+    branch.
+  - `machine.rs`' `the_dipole_prices_by_name`: the dipole constants are crate-private, so this is a unit test.
+- **The relation** (`the_two_models_price_the_pairs_alike`, every class): the cut model's price of a diagonal pair over
+  an RCR pair against the time rule's. 1.66–4.24 on x86 (AVX2 takes x86's in both models), 1.38–2.43 on NEON, all
+  inside the band [1, 5] set in the plan. The models disagree by up to 4.2×, largest from the cut model's step at
+  q ≥ 90, which the time rule has no counterpart for. This is the PR's finding, not a change.
+- **Checksums against `main`** (0b3984a8 built in its own worktree; `cha-7a2-runs.sh` stages real, yukawa, complex and
+  trees at 1 rank × 1 thread on the M6, not timed): every cell equal. 6 files, 4,380 cells, 53 checksums; Yukawa's
+  second plan fired. Raw outputs: `~/projects/fmm-archive/m6/cha-13/`.
+
+## Deviations
+- The public constants stay where they are defined; the class tables reference them ("Changes" gives the reason).
+- An ISA added later takes NEON's class. Before, each function had its own fallback: NEON's for the crossovers, the
+  m* tables and Yukawa's M2L costs; x86's for the rest. No one class repeats that. `Isa` has four variants, so no
+  output changes; recorded in `machine.rs` and in the four functions' docs, reworded.
+- `wx_crossovers` stays its own ratio (constraint 1, "Changes").
 
 ## Pending runs
 None.

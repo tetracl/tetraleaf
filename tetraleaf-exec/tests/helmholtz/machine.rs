@@ -85,9 +85,15 @@ fn the_cost_tables_by_class() {
     }
     // The tables of different classes differ, so that the equalities above pin the partition.
     assert_ne!(V_COSTS_NEON, V_COSTS_X86);
+    assert_ne!(WX_COSTS_NEON, WX_COSTS_X86);
+    assert_ne!(YUKAWA_V_COSTS_NEON, YUKAWA_V_COSTS_X86);
+    assert_ne!(YUKAWA_WX_COSTS_NEON, YUKAWA_WX_COSTS_X86);
     assert_ne!(DIAGONAL_COSTS_NEON, DIAGONAL_COSTS_X86);
     assert_ne!(HELMHOLTZ_COSTS_AVX2, HELMHOLTZ_COSTS_X86);
+    assert_ne!(HELMHOLTZ_COSTS_NEON, HELMHOLTZ_COSTS_X86);
     assert_ne!(YUKAWA_M2L_COSTS_AVX512, YUKAWA_M2L_COSTS_AVX2);
+    assert_ne!(YUKAWA_M2L_COSTS_NEON, YUKAWA_M2L_COSTS_AVX512);
+    assert_ne!(YUKAWA_M2L_COSTS_NEON, YUKAWA_M2L_COSTS_AVX2);
 }
 
 /// The dipoles' prices by class (Helmholtz CH9.0c2b): NEON's, AVX2's, and x86's for AVX-512 and the
@@ -185,28 +191,32 @@ fn the_fewest_columns_by_class() {
             );
         }
     }
-    // Yukawa's: AVX-512's and AVX2's own, NEON's for NEON and the scalar kernel.
-    for p in 0..=18 {
-        assert_eq!(
-            auto_yukawa_batched_min_columns(Scalar, p),
-            auto_yukawa_batched_min_columns(Neon, p),
-            "p {p}"
-        );
+    // Yukawa's (Helmholtz CH2.1d3a): AVX-512's and AVX2's own, NEON's for NEON and the scalar kernel.
+    const YUKAWA_AVX512: [f64; 15] = [
+        0.3, 0.3, 0.3, 0.3, 0.5, 0.7, 0.8, 0.9, 1.2, 1.5, 2.1, 2.9, 3.7, 4.6, 7.9,
+    ];
+    const YUKAWA_AVX2: [f64; 15] = [
+        0.2, 0.2, 0.2, 0.2, 0.4, 0.6, 0.8, 1.0, 1.1, 1.5, 2.6, 8.0, 11.5, 13.4, 26.5,
+    ];
+    const YUKAWA_NEON: [f64; 13] = [
+        0.3, 0.3, 0.3, 0.3, 0.5, 0.7, 1.1, 1.3, 2.4, 3.0, 4.4, 7.0, 21.7,
+    ];
+    let yukawa: [(Isa, &[f64]); 4] = [
+        (Scalar, &YUKAWA_NEON),
+        (Neon, &YUKAWA_NEON),
+        (Avx2, &YUKAWA_AVX2),
+        (Avx512, &YUKAWA_AVX512),
+    ];
+    for (isa, table) in yukawa {
+        for p in 0..=20 {
+            let want = table.get(p).copied().unwrap_or(64.0);
+            assert_eq!(
+                auto_yukawa_batched_min_columns(isa, p),
+                want,
+                "{isa:?}, p {p}"
+            );
+        }
     }
-    for (isa, p, m) in [
-        (Avx512, 0, 0.3),
-        (Avx512, 14, 7.9),
-        (Avx2, 0, 0.2),
-        (Avx2, 14, 26.5),
-        (Neon, 15, 64.0),
-        (Avx512, 18, 64.0),
-    ] {
-        assert_eq!(auto_yukawa_batched_min_columns(isa, p), m, "{isa:?}, p {p}");
-    }
-    assert_ne!(
-        auto_yukawa_batched_min_columns(Neon, 8),
-        auto_yukawa_batched_min_columns(Avx512, 8)
-    );
 }
 
 /// The points per leaf by class (Helmholtz CH4.0d3): NEON's 128, 256 below ε = 10⁻⁷; 256 on every
@@ -257,7 +267,7 @@ fn model_pair(costs: &HelmholtzCosts, p: usize, m2l: LevelM2l) -> f64 {
 #[test]
 fn the_two_models_price_the_pairs_alike() {
     let degrees = [10, 20, 30, 40, 60, 80, 88, 89, 90, 100, 115, 130];
-    for isa in [Neon, Avx2, Avx512] {
+    for isa in ISAS {
         let (rule, model) = (diagonal_costs(isa), helmholtz_costs(isa));
         for p in degrees {
             let in_rule = DiagonalCosts::unit(rule.pair, p) / DiagonalCosts::unit(rule.rotation, p);

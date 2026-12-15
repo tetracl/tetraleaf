@@ -139,7 +139,8 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
   `default_builder` or in the checks it would change.
 - Defaults that read the machine class (`Isa`; constraint 9; one table per class in `helmholtz/machine.rs`, read through
   `MachineClass::of`, CHA.13: a new class-chosen constant goes there, never in a `match isa` of its own; its partitions
-  pinned by `tests/helmholtz/machine.rs`): Batched's crossover and m*, the waves'
+  pinned by `tests/helmholtz/machine.rs`): Batched's crossover and m*, the cost model per level and kind (the cut, the
+  assigned `Global` locals), the waves'
   smallest degree, the diagonal form's, V and W/X costs, Yukawa's M2L costs, the points per leaf, and under
   `DipolePricing::Measured` the dipoles' prices (`dipole_prices_for`, CH9.0c2b). The
   builder agrees each over the ranks. A test whose plan or levels must not depend on the machine names
