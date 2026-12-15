@@ -67,8 +67,9 @@
 //!
 //! At opt-level 0 (`cfg(tetraleaf_unoptimized)`, set by tetraleaf-exec's build script; Helmholtz CHA.16), the
 //! local debug run, the cases whose runs take seconds unoptimised are left to the opt-level-1 runs (CI's
-//! `run-tests-mpi`, Kathleen's MPI list), each named in the output: the diagonal form by the direct build and
-//! `check_fill_store`, in f32 and at two threads, `check_assigned` and `check_signature_budget`. The library's
+//! `run-tests-mpi`, Kathleen's MPI list), each named in the output: the diagonal form by the direct build (with
+//! `check_fill_store`), the diagonal form in f32, the diagonal form at two threads, `check_assigned` and
+//! `check_signature_budget`. The library's
 //! defaults on the diagonal scenario (the form, its signatures per node and the parallel fill) and every other
 //! check run at every opt level. The optimisation level decides at build time, so an opt-level-1 run (whose
 //! debug assertions stay on) runs every case.

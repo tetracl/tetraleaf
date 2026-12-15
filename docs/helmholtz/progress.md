@@ -8820,3 +8820,18 @@ request, using this template:
 - **Laplace:** not touched (a new module in `tetraleaf-kernels`, read-only accessors in the Helmholtz part of
   `tetraleaf-tables`; the tables' bits unchanged).
 - **Follow-ups:** CH7.4b (the wiring; the source signatures per rank on the device, decided), then CH7.1c.
+
+## 2026-12-15: CHA.16 `helmholtz_node`'s debug time
+- Done: `tetraleaf-exec/build.rs` sets `cfg(tetraleaf_unoptimized)` at opt-level 0.
+  - Under it `helmholtz_node` leaves to the opt-level-1 runs its five cases whose runs take seconds unoptimised, each
+    named: the diagonal form direct with `check_fill_store`, in f32, at two threads; `check_assigned`;
+    `check_signature_budget`.
+  - Record `docs/helmholtz/tasks/CHA.16.md` (the coverage before and after).
+- Runs (the M6, test durations):
+  - The one-rank opt-level-0 run takes 41.1 s at load 5–6, against 141.5 s at load 2 before.
+  - At opt-level 1 every case runs at 1, 2 and 4 ranks (8.5, 7.4, 6.1 s).
+- Decisions: none. The *Done when*'s debug-budget option, with the optimisation level, not a time, deciding (`mpi_exec`'s
+  budgets would also skip in CI).
+- Laplace: unchanged (a build script setting a cfg that one test reads).
+- Follow-ups: none.
+

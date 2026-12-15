@@ -10,8 +10,9 @@ proposal §10 entry and no issue; its acceptance is the *Done when* with constra
 
 ## Goal
 
-`tetraleaf-exec/tests/helmholtz_node.rs`'s one-rank debug run (opt-level 0, `cargo test --workspace` on the M6) under a
-minute, every check still run by CI's and Kathleen's opt-level-1 runs.
+`tetraleaf-exec/tests/helmholtz_node.rs`'s one-rank debug run (opt-level 0 on the M6: a local `cargo test` and
+`/verify`'s debug-time check; `/verify`'s tests run at opt-level 1) under a minute, every check still run by the
+opt-level-1 runs (CI, Kathleen, `/verify`).
 
 ## Acceptance (the roadmap's *Done when*)
 
@@ -52,7 +53,7 @@ would move the levels the cases need (two with the form, so that a window holds 
 - **A build script for tetraleaf-exec** (`tetraleaf-exec/build.rs`, new): it declares `cfg(tetraleaf_unoptimized)` and
   sets it where cargo's `OPT_LEVEL` is 0. No library code reads it; it gates tests only.
 - **`helmholtz_node.rs`**: under `tetraleaf_unoptimized` the cases whose runs take seconds unoptimised are left to the
-  opt-level-1 runs, each named in the output (`UNOPTIMIZED_SKIPPED`), and the end line says how many:
+  opt-level-1 runs, each named in the output (`runs_here`), and the end line says how many:
   - the diagonal form by the direct build and `check_fill_store`;
   - the diagonal form in f32 and at two threads;
   - `check_assigned`;
@@ -98,3 +99,51 @@ None.
 ## Open questions
 
 None.
+
+## Done (2026-12-15)
+
+- **After**: the one-rank opt-level-0 run on the M6 takes **41.1 s** at load 5–6 (65.5 s at load 25, another lane
+  building), against 141.5 s on `main` at load 2. Its output names the five cases left out.
+- **At opt-level 1** (`run-mpi-tests.sh` on the M6): every case runs ("0 cases left to the opt-level-1 runs") at 1, 2
+  and 4 ranks, in 8.5, 7.4 and 6.1 s.
+
+### Coverage before and after
+
+| check | opt-level 0 before | opt-level 0 after | opt-level 1 (CI at 2 and 4 ranks, Kathleen's list, by hand) |
+| --- | --- | --- | --- |
+| the matrix cases (Dense, Classes, Batched; f32; 2 threads; Rotation; Auto; the waves; Yukawa ×2) | run | run | run |
+| the library's defaults on the diagonal scenario (the form, signatures per node, the parallel fill, `check_rcr`) | run | run | run |
+| the diagonal form by the direct build, and `check_fill_store` | run | left out, named | run |
+| the diagonal form in f32 | run | left out, named | run |
+| the diagonal form at two threads | run | left out, named | run |
+| `check_assigned` | run | left out, named | run |
+| `check_signature_budget` | run | left out, named | run |
+| `check_private_rebuild`, `check_diagonal_wiring`, `check_budget`, `check_default`, `check_disagreement` | run | run | run |
+
+### Checks run
+
+| command | where | result |
+| --- | --- | --- |
+| `cargo fmt --all -- --check`; `cargo clippy -p tetraleaf-exec --all-targets -- -D warnings` at opt-level 0 and 1 | M6 | passed |
+| `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps -p tetraleaf-exec`; `cargo test -p tetraleaf-exec --lib` | M6 | passed |
+| `cargo test -p tetraleaf-exec --test helmholtz_node` (opt-level 0, one rank) | M6 | passed, 41.1 s |
+| `run-mpi-tests.sh` (opt-level 1) `helmholtz_node` at 1, 2 and 4 ranks | M6 | passed |
+| the workspace's checks | CI | on the PR |
+
+### Deviations
+
+- **The optimisation level, not a time, decides.** The *Done when* offered `mpi_exec`'s debug budgets. Those are
+  `cfg!(debug_assertions)` plus a time, which CI's opt-level 1 also meets, and `helmholtz_node` has no release run to
+  leave the cases to. The build script's cfg keeps every case in CI and on Kathleen.
+- **A build script in tetraleaf-exec**: new, with no dependency, and no library code reads its cfg.
+- **The margin**: the run is 41.1 s at load 5–6 and 65.5 s at load 25, so the minute holds on a quiet M6 but not with
+  another lane building.
+
+### Self-review
+
+By a subagent; nothing blocking. It built a test crate with this `build.rs` on cargo 1.99.0 in one target directory:
+the cfg is set at opt-level 0 and not at opt-level 1 (with or without `line-tables-only`) or in release, with no stale
+output when switching. CI, Kathleen and `/verify`'s tests build at opt-level 1, so every case runs there. Taken: the
+Goal's wording (the opt-level-0 run is a local `cargo test` and `/verify`'s debug-time check), the note in `/verify`'s
+debug-time item and the root CLAUDE.md, the CLAUDE.md rule as its own bullet, the module docs' list, the record's name
+of `runs_here`, and the margin with its load.
