@@ -1387,7 +1387,7 @@ Condensed at the gate (2026-12-14); the lines in full in `git show 28debd14:docs
   record `docs/helmholtz/tasks/CH9.0c2a.md`. Errors on CH9.0b2's 489 rows within 1.01× the reference P2P's (NEON,
   AVX-512, AVX2). The FMM's P2P 10.2–10.8× faster on Kathleen and 2.7–3.1× on locust; a dipole costs 1.1–1.6× a
   charge (CH9.0c2b's input).
-- [ ] **CH9.0c2b The dipoles' prices.** *Done when:* the near rules' (V, W/X) and the cost model's P2P (and P2M, P2L)
+- [ ] **CH9.0c2b The dipoles' prices.** Record `docs/helmholtz/tasks/CH9.0c2b.md`. *Done when:* the near rules' (V, W/X) and the cost model's P2P (and P2M, P2L)
   prices for dipole sources per machine class, from CH9.0c2a's measured ratios; the converted pairs within
   `NEAR_ERROR_BOUND`; the choices and the time effect on W1 and W3 with dipoles on locust and Kathleen. *Needs:*
   CH9.0c2a. *Machines:* locust, Kathleen.
