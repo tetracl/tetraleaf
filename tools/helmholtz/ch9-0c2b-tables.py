@@ -121,20 +121,20 @@ def cmd_ratios(dirs):
 
 
 def ab_launch(path):
-    """(evaluation s, build + evaluation s, (V, W, X converted)) of an `ab` launch."""
-    rows = common.accuracy_rows(path)
-    if not rows:
+    """(evaluation s, build + evaluation s, (V converted, W entries, X entries), (φ, ∇φ)) of an `ab` launch: the times,
+    the W and X entries left and the errors (§9.1, the samples) from the table "Leaves", the converted V pairs from
+    "Near pairs"' Σ row."""
+    ts = common.tables(path)
+    leaves = common.find_table(ts, heading="Leaves")
+    near = common.find_table(ts, heading="Near pairs")
+    if not leaves or not leaves.rows or not near:
         return None
-    r = rows[0]
-    evaluation = common.number(r.get("evaluate s") or r.get("evaluation s"))
-    build = common.number(r.get("build s"))
-    text = Path(path).read_text(encoding="utf-8")
-    converted = None
-    for line in text.splitlines():
-        if line.startswith("Near pairs converted:"):
-            converted = line.split(":", 1)[1].strip()
+    r = leaves.rows[0]
+    v = next((row.get("converted") for row in near.rows if row.get("level") == "Σ"), None)
+    evaluation, build = common.number(r.get("evaluate s")), common.number(r.get("build s"))
     total = None if evaluation is None or build is None else evaluation + build
-    return evaluation, total, converted
+    pairs = (v, r.get("W entries"), r.get("X entries"))
+    return evaluation, total, pairs, (common.number(r.get("φ")), common.number(r.get("∇φ")))
 
 
 def spread(values):
@@ -148,28 +148,33 @@ def cmd_ab(dirs):
         print(f"### {d}")
         print()
         print("| case | evaluation s A (measured) | B (charges) | A / B | spreads A, B | build + evaluation A / B | "
-              "pairs A | pairs B |")
-        print("| --- | ---: | ---: | ---: | --- | ---: | --- | --- |")
-        counted, slower = [], []
+              "V conv., W, X entries A | B | largest error A |")
+        print("| --- | ---: | ---: | ---: | --- | ---: | --- | --- | ---: |")
+        counted, slower, outside = [], [], []
         for case in cases(stage):
             a = [x for x in (ab_launch(p) for p in launches(stage, case, "A")) if x]
             b = [x for x in (ab_launch(p) for p in launches(stage, case, "B")) if x]
             if not a or not b or None in [x[0] for x in a + b]:
-                print(f"| {case} | missing | | | | | | |")
+                print(f"| {case} | missing | | | | | | | |")
                 continue
             ea, eb = [x[0] for x in a], [x[0] for x in b]
             ta, tb = [x[1] for x in a], [x[1] for x in b]
             ma, mb = statistics.median(ea), statistics.median(eb)
             sa, sb = spread(ea), spread(eb)
             same = a[0][2] == b[0][2]
+            error = max(max(x[3]) for x in a)
+            if error > 1e-6:
+                outside.append(case)
             print(f"| {case} | {ma:.3f} | {mb:.3f} | {ma / mb:.3f} | {sa:.1%}, {sb:.1%} | "
-                  f"{statistics.median(ta) / statistics.median(tb):.3f} | {a[0][2]} | {b[0][2]}"
-                  f"{' (same)' if same else ''} |")
+                  f"{statistics.median(ta) / statistics.median(tb):.3f} | {', '.join(map(str, a[0][2]))} | "
+                  f"{', '.join(map(str, b[0][2]))}{' (same)' if same else ''} | {error:.2e} |")
             if not same:
                 counted.append(ma / mb)
                 if ma > mb * (1 + max(sa, sb)):
                     slower.append(case)
         print()
+        if outside:
+            print(f"errors above ε = 1e-6 under the measured prices: {', '.join(outside)}")
         if counted:
             mean = common.gmean(counted)
             adopt = mean <= 1.0 and not slower
@@ -212,6 +217,22 @@ def selftest():
         c = constants({"w1k100": rows, "y10": [("P2P", 5, 15, 10 ** 8, 1.0, 1.2, 1.2)]})
         assert c[("complex", "P2P")][0] == 1.3 and c[("Yukawa", "P2P")][0] == 1.2, c
         assert abs(spread([1.0, 1.1, 0.9]) - 0.2) < 1e-12
+        leaves_h = ("| Workload | N | kD | degrees | M2L | ranks × threads | X entries | W entries | build s | evaluate s | φ | "
+                    "∇φ |")
+        near_h = "| Workload | N | kD | degrees | M2L | ranks × threads | level | converted | evaluate s |"
+
+        def ab_out(evaluation, v, w, x):
+            return "\n".join(["# t", "", "## Near pairs", "", near_h, "| --- |" * 9,
+                              f"| W1 | 1 | 1 | e | m | 1 × 1 | Σ | {v} | {evaluation} |", "", "## Leaves", "", leaves_h,
+                              "| --- |" * 12, f"| W1 | 1 | 1 | e | m | 1 × 1 | {x} | {w} | 0.5 | {evaluation} | 1e-7 | 2e-7 |",
+                              ""])
+        ab = Path(tmp) / "c" / "ab"
+        ab.mkdir()
+        for n, (ea, eb) in enumerate([(1.0, 1.1), (1.02, 1.12), (0.98, 1.08)], 1):
+            (ab / f"w1k100-A.{n}.md").write_text(ab_out(ea, 10, 3, 4))
+            (ab / f"w1k100-B.{n}.md").write_text(ab_out(eb, 12, 3, 4))
+        got = ab_launch(ab / "w1k100-A.2.md")
+        assert got == (1.02, 1.52, ("10", "3", "4"), (1e-7, 2e-7)), got
     print("selftest passed")
     return 0
 
