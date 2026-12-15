@@ -138,7 +138,8 @@ default here.
 ## Pending runs
 None. Kathleen: the release binary by job 692962 (`ebc451ea`); the campaign jobs 692963 (4 nodes,
 node-c11a-[098-099,101,103], 798 s) and 692964 (2 nodes, node-c11b-[022,024], 554 s), 82 launches, every one exit 0;
-`check.sbatch root strict` 692965 (every step passed, 38 min); `mpi.sbatch 1 2 4 8` 692985.
+`check.sbatch root strict` 692965 (every step passed, 38 min); `mpi.sbatch 1 2 4 8` 692985 after it in the same tree
+(the MPI list, 18 executables at 1, 2, 4 and 8 ranks: 72 launches passed, 42 min).
 
 ## Results (2026-12-15; report `tetraleaf-validate/results/helmholtz-ch8-7.md`)
 - The cut, by the reading: it stays off. At 4 × 40: W1 kD = 500 +8.0 % (AVX2 +7.4 %), W2 +0.4 %, the Plummer sphere

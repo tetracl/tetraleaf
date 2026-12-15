@@ -8893,8 +8893,8 @@ request, using this template:
 - Checks, M6: fmt; Clippy of `tetraleaf-plan` and `tetraleaf-exec` (all targets; exec also `cpu,metal`) and
   `tetraleaf-validate`; `cargo check -p tetraleaf-exec --features cuda`; docs. `mpi_regressions` at 1, 2, 4, 8 ranks.
   `helmholtz_fmm` at 1, 2, 4, 8 and `helmholtz_node` at 1, 2, 4 (opt-level 1). The scripts' smoke at 4 ranks (untimed).
-- Checks, Kathleen: `check.sbatch root strict` (692965) passed every step in 38 min; `mpi.sbatch 1 2 4 8` (692985) see
-  the record.
+- Checks, Kathleen: `check.sbatch root strict` (692965) passed every step in 38 min; `mpi.sbatch 1 2 4 8` (692985) passed
+  all 72 launches (18 executables at 1, 2, 4, 8 ranks).
 - Decisions: at the plan (the user, 2026-12-15): question 1, the new `tetraleaf-plan` method, "Add it (Recommended)";
   questions 2 and 3, the cut's and the cap's readings, "As proposed (Recommended)". On the results, the cut's one faster
   case: "Keep off (Recommended)". No default changes.
