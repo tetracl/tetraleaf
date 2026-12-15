@@ -42,11 +42,11 @@ use tetraleaf_exec::helmholtz::{
     ChargeKind, Charges, DEFAULT_C_LEAF, DEFAULT_DIAGONAL_BUILD, DEFAULT_DIAGONAL_DAMPING,
     DampingFactor, Degrees, Densities, DipolePricing, Dipoles, GlobalAssignment,
     GlobalLocalsReport, HelmholtzDiagonal, HelmholtzFmmBuilder, HelmholtzFmmError, HelmholtzM2l,
-    HelmholtzPhiStep, HelmholtzSources, LevelShape, M2lOverride, NodeTables, Output, OverrideM2l,
-    PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit, RcrSplit, SourceType, TOP_NODE_BYTES,
-    TableStores, TopBytes, TopCap, TransferBuild, V_COSTS_NEON, VAfterPlan, VNear, VRaisedPrice,
-    Wavenumber, WavenumberKind, WxNear, YukawaVPrice, auto_m2l_mul_add, dipole_prices_for,
-    s7_degree, v_costs, v_costs_for, wx_costs, wx_costs_for, wx_crossovers,
+    HelmholtzPhiStep, HelmholtzSources, LevelShape, M2lOverride, MultipoleBuffers, NodeTables,
+    Output, OverrideM2l, PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit, RcrSplit, SourceType,
+    TOP_NODE_BYTES, TableStores, TopBytes, TopCap, TransferBuild, V_COSTS_NEON, VAfterPlan, VNear,
+    VRaisedPrice, Wavenumber, WavenumberKind, WxNear, YukawaVPrice, auto_m2l_mul_add,
+    dipole_prices_for, s7_degree, v_costs, v_costs_for, wx_costs, wx_costs_for, wx_crossovers,
 };
 use tetraleaf_exec::operator::Isa;
 use tetraleaf_tables::helmholtz::plane_wave::merge::{plane_wave_degree, precision_for_tolerance};
@@ -1567,6 +1567,41 @@ fn check_top(world: &SimpleCommunicator) {
             let received: usize = other.rank_memory.iter().map(|r| r.received[l][0]).sum();
             assert_eq!(sent, received, "{routing:?}, level {l}: sent and received");
         }
+    }
+
+    // The exchange's buffers (CH8.8): `Case::new`'s every level's, whose values held under the tree
+    // are the counted `exchange_buffers`; the library's one level's at a time (`Shared`), the same
+    // checksum, at most as many values held on every rank.
+    assert_eq!(
+        row.multipole_buffers,
+        MultipoleBuffers::PerLevel,
+        "Case::new's buffers"
+    );
+    for rank in &row.rank_memory {
+        assert_eq!(
+            rank.held,
+            rank.exchange_buffers(),
+            "the values held per level"
+        );
+    }
+    let shared = Case {
+        multipole_buffers: None,
+        ..case.clone()
+    };
+    let other = run(&shared, &problem, &oracle, 1, world).expect("the FMM runs");
+    assert_eq!(other.checksum, row.checksum, "shared buffers: the checksum");
+    assert_eq!(
+        other.multipole_buffers,
+        MultipoleBuffers::Shared,
+        "the library's buffers"
+    );
+    for (r, (shared, per_level)) in other.rank_memory.iter().zip(&row.rank_memory).enumerate() {
+        assert!(
+            shared.held <= per_level.held,
+            "rank {r}: {} values held shared, {} per level",
+            shared.held,
+            per_level.held
+        );
     }
 }
 

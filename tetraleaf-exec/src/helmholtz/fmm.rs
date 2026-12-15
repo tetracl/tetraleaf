@@ -40,7 +40,9 @@
 //!    tables, on the pool, and the evaluator, whose multipole exchange is routed by
 //!    [`HelmholtzFmmBuilder::multipole_routing`] with the node of step 1's `split_shared`, as
 //!    Laplace's (Helmholtz CHA.7b), and whose replicated top is capped at 4 GiB of all-gather
-//!    buffers per node ([`HelmholtzFmmBuilder::top_bytes`], Helmholtz CH8.1b; 4 GiB since CH8.2); the largest leaf is agreed on every rank, and so
+//!    buffers per node ([`HelmholtzFmmBuilder::top_bytes`], Helmholtz CH8.1b; 4 GiB since CH8.2), and
+//!    whose multipole exchange holds one level's buffers at a time
+//!    ([`HelmholtzFmmBuilder::multipole_buffers`], Helmholtz CH8.8); the largest leaf is agreed on every rank, and so
 //!    is the coarsest level holding an occupied leaf, from which [`HelmholtzFmmBuilder::pruning`]
 //!    prunes the coarse levels of Yukawa and complex k (Helmholtz CH2.3a, CH5.1a,
 //!    [`pruning`](super::pruning)).
@@ -218,7 +220,7 @@ use rayon::{ThreadPool, ThreadPoolBuilder};
 use tetraleaf_octree::constants::DEEPEST_LEVEL;
 use tetraleaf_octree::{Octree, PhysicalBox};
 use tetraleaf_plan::evaluator::{Evaluator, ExchangeOptions};
-pub use tetraleaf_plan::exchange::{TOP_MAX_BOXES, TopCap};
+pub use tetraleaf_plan::exchange::{MultipoleBuffers, TOP_MAX_BOXES, TopCap};
 use tetraleaf_plan::operator::{FmmSizes, PerPair};
 use tetraleaf_plan::plan::Plan;
 use tetraleaf_tables::helmholtz::DEFAULT_BLOCK_BUDGET;
@@ -694,6 +696,8 @@ pub struct HelmholtzFmmBuilder {
     node_tables: NodeTables,
     multipole_routing: MultipoleRouting,
     top_bytes: TopBytes,
+    /// Where the multipole exchange keeps its buffers (Helmholtz CH8.8).
+    multipole_buffers: MultipoleBuffers,
     /// Where the shared ancestors' locals are formed (Helmholtz CH8.6b).
     global_assignment: GlobalAssignment,
     work_cut: bool,
@@ -791,6 +795,7 @@ impl HelmholtzFmmBuilder {
             node_tables: NodeTables::Auto,
             multipole_routing: MultipoleRouting::default(),
             top_bytes: TopBytes::default(),
+            multipole_buffers: MultipoleBuffers::Shared,
             global_assignment: GlobalAssignment::Assigned,
             work_cut: false,
             cost_model: None,
@@ -996,6 +1001,20 @@ impl HelmholtzFmmBuilder {
     /// [`HelmholtzFmm::level_memory`] R's boxes). Every rank must pass the same cap.
     pub fn top_bytes(mut self, bytes: TopBytes) -> Self {
         self.top_bytes = bytes;
+        self
+    }
+
+    /// Where the multipole exchange keeps its buffers (Helmholtz CH8.8;
+    /// `tetraleaf_plan::exchange`, "The multipole exchange's buffers"): by default
+    /// [`MultipoleBuffers::Shared`], one scratch and one receive buffer, each the largest
+    /// level's, reused level after level, so that a rank holds one level's buffers instead of
+    /// every level's; [`MultipoleBuffers::PerLevel`] holds every level's for the FMM's life, as
+    /// before CH8.8 and as Laplace's. The messages and the output are the same bit for bit
+    /// ([`HelmholtzFmm::exchange_held`] gives the values held). Every rank must pass the same
+    /// setting; ranks that differ fail the build on every rank (the exchange's
+    /// `SizesDisagree`).
+    pub fn multipole_buffers(mut self, buffers: MultipoleBuffers) -> Self {
+        self.multipole_buffers = buffers;
         self
     }
 
@@ -1879,6 +1898,7 @@ impl HelmholtzFmmBuilder {
             routing: self.multipole_routing,
             node: agreed.node_id,
             top_cap: self.top_bytes.cap(agreed.ranks_per_node),
+            multipole_buffers: self.multipole_buffers,
         };
         let mut evaluator = Evaluator::with_options(
             after.plan,
@@ -2771,6 +2791,20 @@ where
     /// ([`HelmholtzFmmBuilder::multipole_routing`]; Helmholtz CHA.7b).
     pub fn multipole_routing(&self) -> MultipoleRouting {
         self.evaluator.multipole_exchange().routing()
+    }
+
+    /// Where the multipole exchange keeps its buffers, as built
+    /// ([`HelmholtzFmmBuilder::multipole_buffers`]; Helmholtz CH8.8).
+    pub fn multipole_buffers(&self) -> MultipoleBuffers {
+        self.evaluator.multipole_exchange().buffers()
+    }
+
+    /// The values the multipole exchange's buffers hold on this rank (Helmholtz CH8.8), complex
+    /// values as two: under [`MultipoleBuffers::PerLevel`] every level's send, forward, staging
+    /// and receive buffers, under [`MultipoleBuffers::Shared`] the largest level's scratch and
+    /// receive buffer. Measured from the buffers, not counted from the traffic.
+    pub fn exchange_held(&self) -> usize {
+        self.evaluator.multipole_exchange().held_values()
     }
 
     /// The replicated top's cap as built ([`HelmholtzFmmBuilder::top_bytes`]; Helmholtz CH8.1b):

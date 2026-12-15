@@ -156,6 +156,24 @@
 //!   [`fan_out`](MultipoleExchange::fan_out) and
 //!   [`forwarded`](MultipoleExchange::forwarded).
 //!
+//! # The multipole exchange's buffers
+//!
+//! Under [`MultipoleBuffers::PerLevel`] (the default, Laplace's) every level of the
+//! multipole exchange holds its buffers for the exchange's life: under the tree a send
+//! buffer (the stage-0 chunks), a forward buffer, a staging buffer (every receive, by
+//! stage and peer) and the receive buffer (the same values in box order); under
+//! [`MultipoleRouting::Direct`] a send and a receive buffer (and, from the first
+//! overlapped call, a staging buffer). The overlapped path posts every level at once
+//! and needs them all. Under [`MultipoleBuffers::Shared`] (Helmholtz CH8.8) the blocking
+//! [`forward`](MultipoleExchange::forward) of each level uses one scratch buffer (the
+//! send, forward and staging values end to end) and one receive buffer, each sized at
+//! build to the largest level and reused level after level: under the tree a rank holds
+//! max_l (sent + forwarded + received) + max_l received values instead of the sum over the
+//! levels, under [`MultipoleRouting::Direct`] (whose scratch is the send buffer) the largest
+//! level's sends plus the largest level's receives ([`MultipoleExchange::held_values`]). The messages, the bits and the slots are the
+//! same; [`MultipoleExchange::receive_buffer`] holds a level's values from its forward to
+//! the next level's, and the overlapped path refuses it.
+//!
 //! # Guarantees
 //!
 //! - **Index order.** Every send and receive buffer is flat and contiguous, in leaf or
@@ -1337,30 +1355,66 @@ impl<T: Equivalence + Copy + Default> LevelExchange<T> {
 
     /// Write the receive buffer into the slots of the receive boxes.
     fn scatter(&self, multipoles: &mut LevelBuffers<T>) {
+        self.scatter_from(&self.receive_buffer, multipoles);
+    }
+
+    /// Write `received`, laid out as the receive buffer, into the slots of the receive
+    /// boxes.
+    fn scatter_from(&self, received: &[T], multipoles: &mut LevelBuffers<T>) {
         let mut target = multipoles.level_mut(self.level);
-        for (chunk, &i) in self
-            .receive_buffer
-            .chunks_exact(self.size)
-            .zip(&self.receive_boxes)
-        {
+        for (chunk, &i) in received.chunks_exact(self.size).zip(&self.receive_boxes) {
             target.chunk_mut(i as usize).copy_from_slice(chunk);
         }
     }
 
-    /// The blocking exchange: pack, one neighbour all-to-all, scatter. Panics, after
-    /// taking part, if `multipoles` does not have the layout.
-    fn forward(&mut self, multipoles: &mut LevelBuffers<T>) {
+    /// The blocking exchange: pack, one neighbour all-to-all, scatter; in the level's own
+    /// buffers, or in `shared`'s (Helmholtz CH8.8). Panics, after taking part, if
+    /// `multipoles` does not have the layout.
+    fn forward(&mut self, multipoles: &mut LevelBuffers<T>, shared: Option<&mut SharedBuffers<T>>) {
         let layout = self.has_layout(multipoles);
+        let Some(shared) = shared else {
+            if layout {
+                self.pack(multipoles);
+            }
+            self.communicator
+                .forward_send_values(&self.send_buffer, &mut self.receive_buffer);
+            assert!(
+                layout,
+                "the multipole buffers do not have the exchange layout"
+            );
+            self.scatter(multipoles);
+            return;
+        };
+        let (send, receive) = shared.level(
+            self.level,
+            self.communicator.send_buffer_len(),
+            self.communicator.receive_buffer_len(),
+        );
         if layout {
-            self.pack(multipoles);
+            self.pack_into(multipoles, send);
         }
-        self.communicator
-            .forward_send_values(&self.send_buffer, &mut self.receive_buffer);
+        self.communicator.forward_send_values(send, receive);
         assert!(
             layout,
             "the multipole buffers do not have the exchange layout"
         );
-        self.scatter(multipoles);
+        self.scatter_from(receive, multipoles);
+    }
+
+    /// Give up the level's buffers for [`MultipoleBuffers::Shared`]: returns the values of
+    /// its scratch (the send buffer) and of its receive buffer.
+    fn release(&mut self) -> (usize, usize) {
+        self.send_buffer = Vec::new();
+        self.receive_buffer = Vec::new();
+        (
+            self.communicator.send_buffer_len(),
+            self.communicator.receive_buffer_len(),
+        )
+    }
+
+    /// The values the level's own buffers hold.
+    fn held_values(&self) -> usize {
+        self.send_buffer.len() + self.receive_buffer.len() + self.staging.len()
     }
 
     /// Whether box `i` is one this exchange writes.
@@ -1401,6 +1455,63 @@ impl Default for MultipoleRouting {
     }
 }
 
+/// Where the [`MultipoleExchange`] keeps its buffers (Helmholtz CH8.8;
+/// [The multipole exchange's buffers](self#the-multipole-exchanges-buffers)).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum MultipoleBuffers {
+    /// Every level's buffers held for the exchange's life, as the overlapped path needs
+    /// them. The default.
+    #[default]
+    PerLevel,
+    /// One scratch buffer and one receive buffer, each sized to the largest level, reused
+    /// by the blocking exchange level after level. [`MultipoleExchange::receive_buffer`]
+    /// holds a level's values until another level's forward; the overlapped path refuses
+    /// it.
+    Shared,
+}
+
+/// The buffers of a [`MultipoleExchange`] under [`MultipoleBuffers::Shared`].
+struct SharedBuffers<T> {
+    /// The level being exchanged: its send, forward and staging values, end to end.
+    scratch: Vec<T>,
+    /// The receive buffer of the level last exchanged, its first values.
+    receive: Vec<T>,
+    /// That level and its number of values.
+    held: Option<(usize, usize)>,
+}
+
+impl<T: Copy + Default> SharedBuffers<T> {
+    /// Buffers for levels that need `(scratch, receive)` values each: the largest of each.
+    fn new(needs: impl Iterator<Item = (usize, usize)>) -> Self {
+        let (scratch, receive) = needs.fold((0, 0), |(s, r), (ls, lr)| (s.max(ls), r.max(lr)));
+        Self {
+            scratch: vec![T::default(); scratch],
+            receive: vec![T::default(); receive],
+            held: None,
+        }
+    }
+
+    /// The first `scratch` values of the scratch and the first `received` of the receive
+    /// buffer, for the exchange of `level`, which the receive buffer then holds.
+    fn level(&mut self, level: usize, scratch: usize, received: usize) -> (&mut [T], &mut [T]) {
+        self.held = Some((level, received));
+        (&mut self.scratch[..scratch], &mut self.receive[..received])
+    }
+
+    /// The receive buffer of `level` if it holds that level's values, empty otherwise.
+    fn receive_buffer(&self, level: usize) -> &[T] {
+        match self.held {
+            Some((l, n)) if l == level => &self.receive[..n],
+            _ => &[],
+        }
+    }
+
+    /// The values held.
+    fn held_values(&self) -> usize {
+        self.scratch.len() + self.receive.len()
+    }
+}
+
 /// The levels of a [`MultipoleExchange`], by routing.
 enum Routed<T> {
     Direct(Vec<LevelExchange<T>>),
@@ -1416,6 +1527,9 @@ enum Routed<T> {
 pub struct MultipoleExchange<T> {
     routing: MultipoleRouting,
     routed: Routed<T>,
+    buffers: MultipoleBuffers,
+    /// The buffers under [`MultipoleBuffers::Shared`]; the levels then hold none.
+    shared: Option<SharedBuffers<T>>,
 }
 
 impl<T: Equivalence + Copy + Default> MultipoleExchange<T> {
@@ -1424,7 +1538,8 @@ impl<T: Equivalence + Copy + Default> MultipoleExchange<T> {
     /// `reduction` and `top` deliver: every multipole a row reads reaches this rank once.
     /// `routing` is how the multipoles travel; `node` identifies this rank's node for the
     /// tree (ranks with the same `node` share a node; any value under
-    /// [`MultipoleRouting::Direct`]).
+    /// [`MultipoleRouting::Direct`]); `buffers` where the exchange keeps its buffers
+    /// (Helmholtz CH8.8).
     ///
     /// # Collective operation
     /// On `comm`, the communicator of the octree of `plan`; see the
@@ -1432,9 +1547,10 @@ impl<T: Equivalence + Copy + Default> MultipoleExchange<T> {
     ///
     /// # Errors
     /// Returned on every rank if, on any rank, `sizes` does not have one positive entry
-    /// per level, the sizes or the routing differ between ranks, a tree's fan-out is below
-    /// 2, a rank is asked for a key whose multipole it does not compute, or the ghosts do
-    /// not arrive in box order.
+    /// per level, the sizes, the routing or the buffers differ between ranks, a tree's
+    /// fan-out is below 2, a rank is asked for a key whose multipole it does not compute,
+    /// or the ghosts do not arrive in box order.
+    #[allow(clippy::too_many_arguments)]
     pub fn new<C: CommunicatorCollectives>(
         plan: &Plan,
         comm: &C,
@@ -1443,6 +1559,7 @@ impl<T: Equivalence + Copy + Default> MultipoleExchange<T> {
         top: &TopExchange<T>,
         routing: MultipoleRouting,
         node: usize,
+        buffers: MultipoleBuffers,
     ) -> Result<Self, ExchangeError> {
         let index = plan.index();
         let nlevels = index.nlevels();
@@ -1456,6 +1573,10 @@ impl<T: Equivalence + Copy + Default> MultipoleExchange<T> {
         agreed.push(match routing {
             MultipoleRouting::Direct => 0,
             MultipoleRouting::Tree { fan_out } => fan_out,
+        });
+        agreed.push(match buffers {
+            MultipoleBuffers::PerLevel => 0,
+            MultipoleBuffers::Shared => 1,
         });
         agree(comm, local, &agreed)?;
         let sizes = &agreed[..nlevels];
@@ -1492,12 +1613,46 @@ impl<T: Equivalence + Copy + Default> MultipoleExchange<T> {
             )),
         };
         agree_valid(comm, layout)?;
-        Ok(Self { routing, routed })
+        let mut routed = routed;
+        let shared = match buffers {
+            MultipoleBuffers::PerLevel => None,
+            MultipoleBuffers::Shared => Some(match &mut routed {
+                Routed::Direct(levels) => {
+                    SharedBuffers::new(levels.iter_mut().map(LevelExchange::release))
+                }
+                Routed::Tree(tree) => {
+                    SharedBuffers::new(tree.levels.iter_mut().map(|l| l.release()))
+                }
+            }),
+        };
+        Ok(Self {
+            routing,
+            routed,
+            buffers,
+            shared,
+        })
     }
 
     /// Return how the multipoles travel.
     pub fn routing(&self) -> MultipoleRouting {
         self.routing
+    }
+
+    /// Return where the exchange keeps its buffers (Helmholtz CH8.8).
+    pub fn buffers(&self) -> MultipoleBuffers {
+        self.buffers
+    }
+
+    /// Return the values the exchange's buffers hold on this rank (Helmholtz CH8.8): under
+    /// [`MultipoleBuffers::PerLevel`] every level's send, forward, staging and receive
+    /// buffers, under [`MultipoleBuffers::Shared`] the scratch and the receive buffer.
+    /// rlst's own buffers under [`MultipoleRouting::Direct`] are not counted.
+    pub fn held_values(&self) -> usize {
+        let levels: usize = match &self.routed {
+            Routed::Direct(levels) => levels.iter().map(LevelExchange::held_values).sum(),
+            Routed::Tree(tree) => tree.levels.iter().map(|l| l.held_values()).sum(),
+        };
+        levels + self.shared.as_ref().map_or(0, SharedBuffers::held_values)
     }
 
     /// Return the number of levels.
@@ -1535,8 +1690,13 @@ impl<T: Equivalence + Copy + Default> MultipoleExchange<T> {
         }
     }
 
-    /// Return the receive buffer of `level`, as of the last exchange.
+    /// Return the receive buffer of `level`, as of the last exchange. Under
+    /// [`MultipoleBuffers::Shared`] only the level last exchanged has one; every other
+    /// level's is empty.
     pub fn receive_buffer(&self, level: usize) -> &[T] {
+        if let Some(shared) = &self.shared {
+            return shared.receive_buffer(level);
+        }
         match &self.routed {
             Routed::Direct(levels) => &levels[level].receive_buffer,
             Routed::Tree(tree) => &tree.levels[level].receive_buffer,
@@ -1658,8 +1818,8 @@ impl<T: Equivalence + Copy + Default> MultipoleExchange<T> {
     /// plan's number of levels and boxes and this exchange's sizes.
     pub fn forward(&mut self, level: usize, multipoles: &mut LevelBuffers<T>) {
         match &mut self.routed {
-            Routed::Direct(levels) => levels[level].forward(multipoles),
-            Routed::Tree(tree) => tree.forward(level, multipoles),
+            Routed::Direct(levels) => levels[level].forward(multipoles, self.shared.as_mut()),
+            Routed::Tree(tree) => tree.forward(level, multipoles, self.shared.as_mut()),
         }
     }
 
@@ -1692,12 +1852,18 @@ impl<T: Equivalence + Copy + Default> MultipoleExchange<T> {
     /// Panics, after the exchange has completed, if `work` did not wait for every level
     /// (whose values then reach only the receive buffer), or if a store passed here or to
     /// `wait` does not have the plan's number of levels and boxes and this exchange's
-    /// sizes; the rank sends what its send buffers held before.
+    /// sizes; the rank sends what its send buffers held before. Panics before any
+    /// communication under [`MultipoleBuffers::Shared`], which every rank has agreed
+    /// (Helmholtz CH8.8): every level in flight at once needs every level's buffers.
     pub fn forward_all_overlapped<R>(
         &mut self,
         multipoles: &mut LevelBuffers<T>,
         work: impl FnOnce(&mut MultipolesInFlight<'_, T>, &mut LevelBuffers<T>) -> R,
     ) -> (R, ExchangeTimes) {
+        assert!(
+            self.buffers == MultipoleBuffers::PerLevel,
+            "the overlapped multipole exchange needs `MultipoleBuffers::PerLevel`"
+        );
         let nlevels = self.nlevels();
         let layout = (0..nlevels).all(|level| self.has_layout(level, multipoles));
         let (result, times, written) = match &mut self.routed {
@@ -1949,7 +2115,7 @@ impl<T: Equivalence + Copy + Default> ReductionExchange<T> {
     /// plan's number of levels and boxes and this exchange's sizes.
     pub fn forward(&mut self, level: usize, multipoles: &mut LevelBuffers<T>) {
         let k = self.position(level);
-        self.levels[k].forward(multipoles);
+        self.levels[k].forward(multipoles, None);
     }
 
     /// The reduction without blocking: post the receives of every level, and run `work`,
