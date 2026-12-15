@@ -1137,15 +1137,11 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   ran 11 TFLOP/s at p = 249. *Needs:* CH4.2b, CH7.1b, D10 (not CH0.5: the plan to H9.G, decision 6). *Machines:* locust.
   Split on 2026-12-15 into CH7.4a–b (its plan, `docs/helmholtz/tasks/CH7.4a.md`: the kernels and their wiring are two
   crates' worth of change each, as CH7.1a–b and CH7.3a–d); CH7.4 is done when both are.
-- [ ] **CH7.4a The device kernels of the diagonal form.** `tetraleaf_kernels::helmholtz_diagonal`: S → F and F → R as
-  the host's products (the Legendre step per order and parity, the φ step per residue, a batched shared-memory tiled
-  GEMM with k ascending; the gather, the rings' E ± O, the azimuths' combination and fold, the scatter as their own
-  launches) on `Conversions`' own tables, and the pair (g += W_o(S ŝ) f over a target's diagonal entries in row order,
-  through `DiagonalM2l`'s offset maps); `tetraleaf-tables` exposes the conversions' layout read-only. *Done when:* S → F
-  and F → R within the conversions' own contract (256 u of each box's largest value) against `Conversions` and ref's
-  `diagonal::{s2f, f2r}`, the pair within 4 (n + 1) u A of `DiagonalM2l::pair`, the chain S → F, pair, F → R within
-  256 u of the host chain's local (relative ℓ2) with its error against RCR the host's, p to 66 on the CPU runtime and
-  to 245 on CUDA; the identities bit for bit. *Needs:* CH4.2b, CH7.1b, D10. *Machines:* locust.
+- [x] **CH7.4a The device kernels of the diagonal form.** Record `docs/helmholtz/tasks/CH7.4a.md`.
+  `tetraleaf_kernels::helmholtz_diagonal` (S → F, the pairs, F → R on `Conversions`' and `DiagonalM2l`'s own values, one
+  batched GEMM, no variant per degree): conversions within 6.3 u of 256 against the host and ref (p to 245), the pair
+  within 1.47 of 4 (n + 1) u A, the chain within 0.1 E of the host's and 2E of RCR (the host's own worst; read after the
+  data, #PR's question 1), host `mul_add` replicas bit for bit, CPU runtime and CUDA; 27 variants compile in 0.65 s.
 - [ ] **CH7.4b The diagonal form on the device.** `HelmholtzDevice` runs the diagonal levels' M2L on CH7.4a's kernels by
   default (S → F of the level's diagonal sources in batches under a device budget, the pairs, F → R, then the level's
   RCR pairs on `helmholtz_rcr` in row order), the host stores' regions per call; the source signatures per node

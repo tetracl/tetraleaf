@@ -146,9 +146,11 @@ M2M, L2L and Rotation M2L, `helmholtz_rcr`); Helmholtz CH7.4a (the diagonal form
   per kernel and layout), `DiagonalScratch` per batch (`bytes` for a budget), `DiagonalLayout::Cube { side }` (16 on a
   GPU, 1 on the CPU runtime), f64 only. Tests `tests/kernels/translate/helmholtz_diagonal.rs`: S → F and F → R within
   256 u of a column's largest value against `Conversions` and ref's `diagonal` (p to 66; CUDA to 245), the pair within
-  4 (n + 1) u A, the chain within E of the tables' and 2E of RCR, every call bit for bit a host `mul_add` replica
-  (`fma_may_split`), batches, launches, rows, vectors and GEMM sides bit for bit, refusals (4 s on the M6's CPU
-  runtime). Do not change the order of a step without a sign-off.
+  4 (n + 1) u A, the chain within 0.1 E of the tables' and 2E of RCR (per offset and a whole row), every call bit for
+  bit a host `mul_add` replica (`fma_may_split`), batches, launches, rows, vectors and GEMM sides bit for bit, a box
+  below `first_box` skipped, refusals (5 s on the M6's CPU runtime, 71 s on locust with CUDA); the GEMM's unit test
+  against a host loop (3 s). Every GEMM launch checks its descriptors against the operands' lengths, and a pairs view
+  panics with transfers that lack one of its classes. Do not change the order of a step without a sign-off.
 - Several charge vectors (Phase 6 T5; `SourceInputs::vectors`, `TargetInputs::vectors`,
   `P2pInputs::vectors`, `movement::gather_output`'s `(gradients, vectors)`; CONVENTIONS
   §3.13, "Several charge vectors"): one launch per level call as before, the grid of one

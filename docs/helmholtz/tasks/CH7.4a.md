@@ -149,6 +149,88 @@ locust: the new tests with `cpu,cuda` (correctness), and once with `CUBECL_DEBUG
 - Risk: the CPU runtime with one unit per cube and many cubes runs the large-degree tests slowly; p ≥ 131 runs on CUDA
   only (ignored there), as CH7.1a kept its large capacities.
 
+## Results
+
+Tests `tetraleaf-kernels/tests/kernels/translate/helmholtz_diagonal.rs` (seven on the CPU runtime, nine on CUDA), the
+module's unit tests (the GEMM against a host `mul_add` loop at sides 1, 2 and 4 over (m, n, k) from 1 to 65 with larger
+offsets and leading dimensions, two entries per launch, C's other values untouched; the descriptors' bounds), and
+`tetraleaf-tables/tests/helmholtz/diagonal.rs`' `the_layout_accessors_restate_the_transforms` (the accessors restate
+`s2f` and `f2r` bit for bit at p = 0, 1, 3, 8, 17, 33). Backends: the M6's CPU runtime, Grace's CPU runtime and the H100
+(locust, 2026-12-15; another user's vLLM held 63 GB of the GPU, correctness only). The final tree's runs: the M6 and
+locust (Grace and the H100, one test at a time).
+
+| Measure | Contract | M6 CPU runtime | Grace CPU runtime | H100 |
+| --- | --- | --- | --- | --- |
+| S → F against `Conversions` (p 0–66), u of a column's largest value | 256 | ≤ 4.1 | ≤ 2.7 | ≤ 5.1 |
+| F → R against `Conversions` (p 0–66) | 256 | ≤ 4.7 | ≤ 1.9 | ≤ 5.3 |
+| S → F, F → R at p = 131 and 245 | 256 | — | — | 3.8, 4.6; 5.0, 6.3 |
+| The pair, (n + 1) u A (p 1, 8, 33; CUDA 131) | 4 | ≤ 1.47 | ≤ 1.47 | ≤ 1.47 (131: 1.03) |
+| The chain per offset, device − host over E (relative ℓ2) | 0.1 (read at CH7.4a) | ≤ 0.032 | ≤ 0.021 | ≤ 0.033 |
+| The chain per offset against RCR, over 2E | 1 (CH4.2's) | ≤ 0.480 (host 0.480) | ≤ 0.480 (host 0.480) | ≤ 0.480 (host 0.480) |
+| The chain per offset, device error over the host's | 1.1 | 0.98–1.03 | 0.98–1.01 | 0.96–1.03 |
+| The whole row in one accumulator, device − host over Σ E ‖RCR‖ | 0.1 | ≤ 0.026 | ≤ 0.026 | ≤ 0.027 |
+| The whole row, device error over the host's | 1.1 | ≤ 1.069 | ≤ 1.068 | ≤ 1.061 |
+
+The same against ref's `diagonal::{s2f, f2r}` within 256 u everywhere. On Grace's CPU runtime LLVM splits the fma
+(CH7.5f), so the device rounds the products apart as the tables do and often equals them bit for bit. Every call is its
+host `mul_add` replica bit for bit on the M6's CPU runtime and the H100 (within 5.5 u_T of it on Grace, `SPLIT_ULPS`
+64). The batch against its columns launched apart, two launches, rows split, vector v of three, F → R into initial
+locals and GEMM cubes of 1, 2 and 4 units a side (on the H100 also 8 and 16): bit for bit (under the split on Grace). A
+box below `first_box`: a zero signature and no write, the other column as launched alone. The chain cases (the degree by
+proposal §3.5's formula): k a = 20 at ε 10⁻³ (p 33, all 34 classes, 316 offsets), k a = 6 at 10⁻⁶ (p 25, 9 classes, 92
+offsets), k a = 20 at 10⁻¹⁰ (p 51, 15 classes, 164 offsets) and 10⁻⁶ (p 41, 29 classes, 286 offsets), and k a = 20 with
+Im(k) a = 1 at 10⁻⁶ (p 41, 27 classes, 262 offsets); per offset one pair, then the whole row (every diagonal offset a
+source with its own multipole) in one accumulator and one F → R.
+
+**Compile time** (`CUBECL_DEBUG_LOG`, `compile_times.awk`, locust, the final tree): 28 variants over Grace's CPU runtime
+and the H100 together (the GEMM at sides 1, 2, 4, 8 and 16; the six elementwise kernels at their grids), first launches
+0.63 s in all, the slowest 0.062 s (the GEMM, f64). No variant depends on the degree. Test times: 5.1 s on the M6's CPU
+runtime (seven tests) and 3.1 s for the unit tests; 71 s on locust (sixteen, both backends, one at a time, release).
+
+## Deviations
+
+- **Contract 3 read after the data** (a deviation in the record, the rule of `/next-task` step 3). The plan asked the
+  chain's device local within 256 u of the host chain's and its error against RCR within 1.01 times the host's plus
+  256 u. The first run measured 1500 u to 3.9·10⁶ u (k a = 6: 4·10⁻¹⁰ relative at E = 2.9·10⁻⁸) and 0.96–1.04 times the
+  host's error. Both are the diagonal form's own rounding, which the transfer function amplifies (the bound E's
+  rounding term C_T u carries it): two chains that round apart differ by that much. The test now asserts, per offset,
+  the device local within 0.1 E of its class from the host chain's (measured ≤ 0.033), within 2E of RCR (CH4.2's
+  acceptance; measured ≤ 0.480, the host's own worst) and its error within 1.1 times the host's (measured ≤ 1.03); and
+  for a whole row in one accumulator the same against Σ E ‖RCR's local‖ (≤ 0.027; ≤ 1.069). The PR asks for this
+  reading (question 1). The 0.1 E and 1.1 were set after the first data too (the self-review asked for bounds that still
+  discriminate); they leave 3× and 1.03× of margin.
+- The chain's degree is proposal §3.5's formula (the tables' tests' `formula_degree`), not the calibrated rule: the rule
+  lives in `tetraleaf-exec`, which the kernels' tests do not depend on.
+- The GEMM writes C = A B (no β): every product of the transforms starts from zero, as the tables' `gemm_acc` calls do
+  after their fills, so the plan's β = 1 has no caller. The layout is `DiagonalLayout::Cube { side }` (units per side),
+  not `{ units }`.
+- The pairs view is bound to the offsets it uses: a launch with transfers that lack one of them panics (found by the
+  self-review, with a box below `first_box`, which read and wrote out of bounds in release builds before the fix; both
+  now tested).
+
 ## Pending runs
 
+None.
+
+## Checks
+
+| Command | Where | Result |
+| --- | --- | --- |
+| `cargo fmt --all -- --check` | M6 | passed |
+| `cargo clippy -p tetraleaf-kernels --all-targets` without features, `--features cpu,metal` | M6 | passed |
+| `cargo clippy -p tetraleaf-tables --all-targets -- -D warnings` | M6 | passed |
+| `cargo check -p tetraleaf-kernels --features cuda` | M6 | passed |
+| `cargo doc -p tetraleaf-kernels -p tetraleaf-tables --no-deps` (`-D warnings`) | M6 | passed |
+| `cargo test -p tetraleaf-tables`; `cargo test -p tetraleaf-kernels`; `--features cpu --release` | M6 | passed (the last 126 + 7 tests, 84 s) |
+| `cargo clippy -- -D warnings`, `--examples`, `--workspace --all-targets`; `cargo doc --no-deps` | locust | passed |
+| `cargo clippy -p tetraleaf-kernels --all-targets --features cpu,cuda -- -D warnings` | locust | passed (both trees) |
+| `cargo test -p tetraleaf-kernels --release --features cpu,cuda -- --include-ignored` | locust | 248 passed, 861 s (the first tree) |
+| the new tests and unit tests, `cpu,cuda`, `--include-ignored`, one at a time | locust | 16 + 2 passed (the final tree) |
+| `cargo test`, `cargo test --workspace` at opt-level 1 (`target/opt1`), doctests included | locust | passed (the first tree; the fixes touch only `tetraleaf-kernels`' new module and tests) |
+| Metal (`--features metal -- --ignored`) | — | not run: the module is f64 only and has no Metal test |
+| MPI script, D9 | — | not run: no `tetraleaf-exec`, `-plan`, `-octree` or Laplace path changed |
+
 ## Open questions
+
+1. The chain's reading (Deviations): per offset the device local within 0.1 E of the host chain's, within 2E of RCR and
+   within 1.1 times the host's error, and the same for a whole row against Σ E ‖RCR‖. Recommended: accept.
