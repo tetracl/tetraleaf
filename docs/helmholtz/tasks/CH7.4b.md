@@ -113,7 +113,7 @@ compile per backend. No timing (CH7.6).
 ## Results
 
 `tests/helmholtz_device.rs`, release, on the M6's CPU runtime (1 rank) and on locust (Grace's CPU runtime and the H100,
-one process with both backends, at 1, 2 and 4 ranks; 138 s, 145 s and 111 s). Every check passed. The measure is
+one process with both backends, at 1, 2 and 4 ranks; the final tree 150 s, 156 s and 120 s). Every check passed. The measure is
 φ and ∇φ over every target, relative ℓ2, against the host FMM of the same settings; the errors are against the direct
 sum, every target, per vector; "the form's effect" is the host FMM with the form against the same host FMM without it
 (`HelmholtzDiagonal::Off`).
@@ -151,29 +151,53 @@ On the planned cases at kD ≥ 100 (W1's distribution) the fraction is 0.08–0.
 
 ## Deviations
 
-- **The reading on the diagonal cases, set after the data** (question 1). The plan stated CH7.1b's reading (device −
-  host within 1 % of the host's error). It holds on every planned case and on the whole-level debug case, and fails on
-  one case the work added to cover mixed levels at real k (the cube at kD = 20, ε = 10⁻⁶ under Rotation and the rule:
-  6.5 %), for the reason above. The test reads every diagonal case by the crate's acceptance of the form,
-  `check_diagonal_device`: per vector, φ and ∇φ, the device's error against the direct sum within `DIAGONAL_RATIO`
-  (1.1) of the same FMM's without the form and within 1.1 of the host's with it (measured ≤ 1.0091 and ≤ 1.0012), with
-  two evaluations, the transfers, `reference_output` and P ranks bit for bit as before; device − host is printed beside
-  the host's error and the form's effect. The kD = 100 defaults' `check_device` (default placement) and
-  `check_each_kind` now run with the form off, so they keep CH7.3d's and CH7.1b's reading on that case's other kinds;
-  its form is `check_diagonal_device`'s.
+- **The reading of one case, set after the data** (question 1). The plan stated CH7.1b's reading (device − host
+  within 1 % of the host's error, the errors within 0.1 % of each other). It holds on every planned case and on the
+  whole-level debug case, and the test asserts it there (`check_diagonal_device` with `strict`). It fails on one case
+  the work added to cover mixed levels at real k (the cube at kD = 20, ε = 10⁻⁶ under Rotation and the rule, the form on
+  levels at k a ≈ 2–4, degree 15: 6.5 %; error ratio 1.0012), for the reason above. That case is asserted by the
+  crate's acceptance of the form ("as CH4.2"): per vector, φ and ∇φ, the device's error against the direct sum within
+  `DIAGONAL_RATIO` (1.1) of the same FMM's without the form and of the host's (measured ≤ 1.0032 and ≤ 1.0012), and
+  device − host within a quarter of the host's error (`LOW_FREQUENCY_FRACTION`; measured 0.065). Every diagonal case
+  also asserts the form's acceptance. The bounds 1.1 and 0.25 were set after the data (the self-review asked for a
+  bound on device − host that still discriminates).
+- **The kD = 100 defaults' other checks**: `check_device` with M2L on the host (every other kind on the device beside
+  the host's diagonal M2L: the coverage before CH7.4b), then the default placement and `check_each_kind` without the
+  form, so they keep CH7.3d's and CH7.1b's reading on that case's other kinds; its form on the device is
+  `check_diagonal_device`'s (strict).
+- **The other pairs' host path** (a diagonal level's degree above the RCR kernels'): no case's degree reaches it on the
+  M6's CPU runtime or the H100, so a doc-hidden test aid, `HelmholtzFmmBuilder::diagonal_rcr_on_host`, sends them there;
+  the mixed cases run with it too (9,136 and 18 pairs on the host; `diagonal_host_pairs`), asserted to run.
+- **A known cost, CH7.8's**: with a device the host operator still sizes its per-rank signature store at build (the
+  levels' choice reads the source counts), which a device-run level never fills; per node before CH7.4b (one
+  `NodeBuffer`), per rank now.
 - **"W1 at kD = 100 and above"**: `tetraleaf-validate`'s harness has no device backend for the Helmholtz FMM, so the
   cases are the test's clusters (W1's distribution) at kD = 100 (3,000 points) and 200 (6,000), not the harness's W1.
 - **No `Tolerance(0.1)` case**: at kD = 20 + 2i, ε = 10⁻³ the rule already takes all 34 classes (any tolerance from
   10⁻² to 10⁻⁸ did), so the whole-level case is the rule's; the mixed levels are the kD = 20 Rotation case's and the
   kD = 100 + 2i defaults'.
 
+## Checks
+
+| Command | Where | Result |
+| --- | --- | --- |
+| `cargo fmt --all -- --check` | M6 | passed |
+| `cargo clippy -p tetraleaf-exec --all-targets` (none; `cpu,metal`); `cargo check -p tetraleaf-exec --features cuda`; docs `--features cpu` | M6 | passed |
+| `helmholtz_device` `--features cpu --release`, 1 rank; the lib's unit tests | M6 | passed (48 s) |
+| `cargo clippy -p tetraleaf-exec --all-targets --features cpu,cuda` | locust | passed (final tree) |
+| `helmholtz_device` `cpu,cuda` release at 1, 2, 4 ranks | locust (Grace, H100) | passed (final tree) |
+| `cargo clippy -- -D warnings`, `--examples`, `--workspace --all-targets`; `cargo doc --no-deps`; `cargo test`, `cargo test --workspace` at opt-level 1 | locust | passed (the tree before the self-review's fixes, which touch only `helmholtz/device.rs`, `fmm.rs`'s setter and docs, and the test; their Clippy and tests reran above) |
+| MPI list (`run-mpi-tests.sh`, opt-level 1) at 2 and 4 ranks | locust | 36 of 36 passed (final tree) |
+| Metal, D9 | — | not run: f64 only; no Laplace path changed |
+
 ## Pending runs
 
-None (`/verify`'s workspace checks and the MPI list on locust: see Checks).
+None.
 
 ## Open questions
 
-1. The reading on the diagonal cases (Deviations): the crate's acceptance of the form (errors within 1.1 of the FMM's
-   without the form and of the host's), with device − host printed. Recommended: accept. Alternative: keep CH7.1b's 1 %
-   on the cases at kD ≥ 100 as a second assertion (it holds there, ≤ 0.14 %) and the form's acceptance alone on the
-   low-frequency case.
+1. The reading of the low-frequency case (Deviations): the form's acceptance (errors within 1.1 of the FMM's without
+   the form and of the host's) and device − host within a quarter of the host's error, where CH7.1b's reading holds on
+   every other case. Recommended: accept. Alternative: drop the case (the rule forced on levels the defaults' time rule
+   leaves to other M2Ls at this size: level 3's k a ≈ 2.2 is below `DIAGONAL_AUTO_MIN_KA`, 2.8) and find a mixed real-k
+   case at kD ≥ 100.

@@ -1129,7 +1129,7 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   device by default (`host_fallback` the host's), the host stores' regions per call, `host_data`'s ten events listed (C18):
   within 1.1·10⁻³ of the host's error (kD = 100 defaults, P2M, as the host's own two P2M paths differ; elsewhere ≤ 8.6·10⁻⁶),
   errors within 8.4·10⁻⁶ of the host's, P ranks bit for bit, CPU runtime (M6, Grace) and CUDA; compile ≤ 0.54 s per variant.
-- [ ] **CH7.4 Diagonal M2L and the transforms on the device.** cubek-fft where D10 adopted it,
+- [x] **CH7.4 Diagonal M2L and the transforms on the device.** Done with CH7.4a–b (2026-12-15). cubek-fft where D10 adopted it,
   else the transform as a GEMM. *Done when:* as CH4.2 on the device; device locals against
   the host's within error. D10 (signed off 2026-12-12): the transform as a GEMM. Also (CH7.2c, 2026-12-14): the
   kernels' compile time on the first device run stated per backend and degree, as CH7.1's. Also (CH0.5, report §3, §6):
@@ -1143,15 +1143,10 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   batched GEMM, no variant per degree): conversions within 6.3 u of 256 against the host and ref (p to 245), the pair
   within 1.47 of 4 (n + 1) u A, the chain within 0.1 E of the host's and 2E of RCR (the host's own worst; read after the
   data, #367's question 1, the user, 2026-12-15: "Accept (Recommended)"), host `mul_add` replicas bit for bit, CPU runtime and CUDA; 27 variants compile in 0.65 s.
-- [ ] **CH7.4b The diagonal form on the device.** `HelmholtzDevice` runs the diagonal levels' M2L on CH7.4a's kernels by
-  default (S → F of the level's diagonal sources in batches under a device budget, the pairs, F → R, then the level's
-  RCR pairs on `helmholtz_rcr` in row order), the host stores' regions per call; the source signatures per rank
-  on the device under every `NodeTables` (no node collective in the device's M2L; the transfer functions and conversions
-  stay per node on the host, uploaded per rank; asked at CH7.4a, the user, 2026-12-15: "Per rank on device
-  (Recommended)"). *Done when:* the device FMM within the host's error by
-  CH7.1b's reading on diagonal cases (W1 at kD = 100 and above, real and complex k), P ranks bit for bit, on the CPU
-  runtime and CUDA; the kernels' first-run compile per backend (one variant per kernel, not per degree). *Needs:*
-  CH7.4a. *Machines:* locust.
+- [x] **CH7.4b The diagonal form on the device.** Record `docs/helmholtz/tasks/CH7.4b.md`. The diagonal levels' M2L
+  on CH7.4a's kernels by default, signatures per rank with a device (the user at CH7.4a: "Per rank on device
+  (Recommended)"): CH7.1b's reading on every planned case (kD = 100, 200, 100 + 2i at ≤ 0.14 % of the host's error), one
+  low-frequency case by the form's acceptance (#PR's question 1); P ranks bit for bit; 7 variants per backend, 14–59 ms each.
 - CH7.5 Plane-wave M2L on the device: Laplace's first. Added on 2026-11-05 at the user's
   request, splitting CH7.5: the device kernels of merge and shift (the complex products over
   a box's waves, the merge lists per parent, the shifts to the children), built first on
@@ -1271,7 +1266,9 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   calls move the host stores' regions (a level's multipoles, a window's locals) per call. *Done when:* the multipoles and
   locals resident on the device, every `HostData` event moving exactly what its exchange sends and receives (Laplace's
   Phase 5 T8; the assigned `Global` locals of CH8.6b), the host-fallback kinds through a mirror, P ranks bit for bit;
-  the transfers per evaluation against CH7.6's. *Needs:* CH7.1b, CH7.6 (its transfers' share). *Machines:* locust.
+  the transfers per evaluation against CH7.6's. Also (CH7.4b): with a device the host operator still sizes its per-rank
+  signature store at build, which a device-run diagonal level never fills (per node before CH7.4b): skip it where the
+  device takes the level. *Needs:* CH7.1b, CH7.6 (its transfers' share). *Machines:* locust.
 - [ ] **H7.G Gate.** `/milestone-gate H7`. *Needs:* every task above but CH7.7 and CH7.8; CH7.5e, then CH7.5d, leave this line if
   not merged by the night of 2026-12-16 (the plan to H9.G, decision 8) and stay open off the list.
 
