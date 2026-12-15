@@ -20,6 +20,7 @@ use tetraleaf_plan::plan::Plan;
 
 use super::{LevelCounts, visit_rows};
 use crate::fmm::OperatorKind;
+use crate::helmholtz::machine::MachineClass;
 use crate::helmholtz::{
     DiagonalCosts, DiagonalShape, HelmholtzM2l, LeafVShape, VLevelM2l, WavenumberKind,
     YukawaM2lCosts,
@@ -103,12 +104,10 @@ pub const WX_COSTS_NEON: WxCosts = WxCosts {
     p2l: [129.0, 5.67],
 };
 
-/// The [`WxCosts`] of the machine class of `isa` (NEON's for NEON, x86's otherwise).
+/// The [`WxCosts`] of the machine class of `isa` (NEON's for NEON, x86's for AVX-512, AVX2 and the
+/// scalar kernel; the class tables of `helmholtz/machine.rs`, Helmholtz CHA.13).
 pub fn wx_costs(isa: Isa) -> WxCosts {
-    match isa {
-        Isa::Neon => WX_COSTS_NEON,
-        _ => WX_COSTS_X86,
-    }
+    MachineClass::of(isa).constants().wx
 }
 
 /// The crossovers [W, X] of a level of degree `p` (Helmholtz CH4.0d3, [`WxNear::CostModel`]):
@@ -131,12 +130,10 @@ pub fn wx_crossovers(costs: &WxCosts, v_costs: &VCosts, p: usize) -> [f64; 2] {
 /// against 0.60 ns).
 pub const V_P2P_POTENTIAL_SHARE: f64 = 0.67;
 
-/// The [`VCosts`] of the machine class of `isa` (NEON's for NEON, x86's otherwise).
+/// The [`VCosts`] of the machine class of `isa` (NEON's for NEON, x86's for AVX-512, AVX2 and the
+/// scalar kernel; the class tables of `helmholtz/machine.rs`, Helmholtz CHA.13).
 pub fn v_costs(isa: Isa) -> VCosts {
-    match isa {
-        Isa::Neon => V_COSTS_NEON,
-        _ => V_COSTS_X86,
-    }
+    MachineClass::of(isa).constants().v
 }
 
 /// [`VCosts`] of Yukawa's path on x86 (Helmholtz CH2.1d3c1; AVX-512 and AVX2, measured on AVX-512 on
@@ -186,20 +183,20 @@ pub const YUKAWA_WX_COSTS_NEON: WxCosts = WxCosts {
 /// ([`YUKAWA_V_COSTS_X86`], [`YUKAWA_V_COSTS_NEON`]) on Yukawa, [`v_costs`] (the complex path's,
 /// CH4.0d2) on real and complex k.
 pub fn v_costs_for(kind: WavenumberKind, isa: Isa) -> VCosts {
-    match (kind, isa) {
-        (WavenumberKind::Yukawa, Isa::Neon) => YUKAWA_V_COSTS_NEON,
-        (WavenumberKind::Yukawa, _) => YUKAWA_V_COSTS_X86,
-        _ => v_costs(isa),
+    let class = MachineClass::of(isa).constants();
+    match kind {
+        WavenumberKind::Yukawa => class.yukawa_v,
+        _ => class.v,
     }
 }
 
 /// The [`WxCosts`] of the machine class of `isa` for k's `kind` (Helmholtz CH2.1d3c1): Yukawa's own
 /// on Yukawa, [`wx_costs`] (the complex path's, CH4.0d3) on real and complex k.
 pub fn wx_costs_for(kind: WavenumberKind, isa: Isa) -> WxCosts {
-    match (kind, isa) {
-        (WavenumberKind::Yukawa, Isa::Neon) => YUKAWA_WX_COSTS_NEON,
-        (WavenumberKind::Yukawa, _) => YUKAWA_WX_COSTS_X86,
-        _ => wx_costs(isa),
+    let class = MachineClass::of(isa).constants();
+    match kind {
+        WavenumberKind::Yukawa => class.yukawa_wx,
+        _ => class.wx,
     }
 }
 
@@ -682,13 +679,9 @@ pub const HELMHOLTZ_COSTS_NEON: HelmholtzCosts = HelmholtzCosts {
 };
 
 /// The [`HelmholtzCosts`] of the machine class of `isa`: NEON's for NEON, AVX2's for AVX2 (Helmholtz
-/// CHA.7d3), x86's (AVX-512's) otherwise.
+/// CHA.7d3), x86's (AVX-512's) for AVX-512 and the scalar kernel (`helmholtz/machine.rs`, Helmholtz CHA.13).
 pub fn helmholtz_costs(isa: Isa) -> HelmholtzCosts {
-    match isa {
-        Isa::Neon => HELMHOLTZ_COSTS_NEON,
-        Isa::Avx2 => HELMHOLTZ_COSTS_AVX2,
-        _ => HELMHOLTZ_COSTS_X86,
-    }
+    MachineClass::of(isa).constants().model
 }
 
 /// The work of every own block of a rank's plan per level (Helmholtz CHA.7e2): the rows of
@@ -942,13 +935,10 @@ pub const YUKAWA_DIPOLE_PRICES_NEON: DipolePrices = DipolePrices {
 /// The [`DipolePrices`] of the machine class of `isa` for k's `kind` (Helmholtz CH9.0c2b): NEON's,
 /// AVX2's, or x86's (AVX-512's, also the scalar ISA's), Yukawa's own on Yukawa.
 pub fn dipole_prices_for(kind: WavenumberKind, isa: Isa) -> DipolePrices {
-    match (kind, isa) {
-        (WavenumberKind::Yukawa, Isa::Neon) => YUKAWA_DIPOLE_PRICES_NEON,
-        (WavenumberKind::Yukawa, Isa::Avx2) => YUKAWA_DIPOLE_PRICES_AVX2,
-        (WavenumberKind::Yukawa, _) => YUKAWA_DIPOLE_PRICES_X86,
-        (_, Isa::Neon) => DIPOLE_PRICES_NEON,
-        (_, Isa::Avx2) => DIPOLE_PRICES_AVX2,
-        _ => DIPOLE_PRICES_X86,
+    let class = MachineClass::of(isa).constants();
+    match kind {
+        WavenumberKind::Yukawa => class.yukawa_dipoles,
+        _ => class.dipoles,
     }
 }
 

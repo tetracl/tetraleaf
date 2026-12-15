@@ -308,10 +308,12 @@ pub const DEFAULT_C_LEAF: f64 = 4.0;
 /// assert_eq!(default_max_points_per_leaf(None, Isa::Neon), 128);
 /// ```
 pub fn default_max_points_per_leaf(tolerance: Option<f64>, isa: Isa) -> usize {
-    match (isa, tolerance) {
-        (Isa::Neon, Some(epsilon)) if epsilon < 1e-7 => 256,
-        (Isa::Neon, _) => 128,
-        _ => 256,
+    let [coarse, fine] = super::machine::MachineClass::of(isa)
+        .constants()
+        .points_per_leaf;
+    match tolerance {
+        Some(epsilon) if epsilon < 1e-7 => fine,
+        _ => coarse,
     }
 }
 

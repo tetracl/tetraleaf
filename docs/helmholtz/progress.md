@@ -8889,6 +8889,36 @@ request, using this template:
 - **Laplace:** not touched (only `helmholtz/` and its tests); no D9.
 - **Follow-ups:** none.
 
+## 2026-12-15: CHA.13 The machine-class constants in one place
+- **Done:** `tetraleaf-exec/src/helmholtz/machine.rs` (crate-private): `MachineClass` (scalar, NEON, AVX2, AVX-512),
+  `MachineClass::of(isa)`, and one `MachineConstants` per class. Each table holds every constant the class chooses:
+  - the near rules' costs (and Yukawa's), the time rule's, the cost model, Yukawa's M2L costs, the dipoles' prices;
+  - Batched's and Yukawa's crossovers, the waves' override, the m* tables, the points per leaf.
+  The fourteen public functions keep their signatures and read it; no `match isa` is left in them. The public
+  constants stay beside their types. Record `docs/helmholtz/tasks/CHA.13.md` (reviews C8, L10, L13).
+- **Tests:**
+  - `tests/helmholtz/machine.rs` pins every function's partition for each ISA. Its five tests were written on
+    `main`'s functions first; `machine.rs`' unit test pins the dipole prices by name.
+  - `the_two_models_price_the_pairs_alike` relates the time rule's and the cut model's diagonal-over-RCR price per
+    class (band [1, 5], set before the test).
+- **Finding:** the two models disagree by 1.66–4.24× (x86) and 1.38–2.43× (NEON), the largest part from the cut
+  model's step at q ≥ 90. Not changed here: CHA.13a, off the list.
+- **Bits:** every output bit for bit `main`'s. `helmholtz_accuracy`'s checksums against `main`'s binary
+  (`cha-7a2-runs.sh` real, yukawa, complex, trees, 1 rank, M6): 4,380 cells, 53 checksums, equal.
+- **Checks (the M6):**
+  - fmt, Clippy (default, examples, workspace all targets, `rustfft`), docs `-D warnings`, the `cuda` check;
+  - `cargo test` and `--workspace` at opt-level 1, and the MPI list at 2 and 4 ranks (36 passed), on the code
+    commit;
+  - the lib and operator tests (30, 175) on the final tree, after the self-review's test and doc fixes.
+- **Decisions:** none (the user asked for an off-list task for the Mac lane and named it).
+- **Deviations:**
+  - The constants are referenced from the class tables, not moved.
+  - A later ISA takes NEON's class (before, each function had its own fallback; no output changes).
+  - `wx_crossovers` stays its own ratio (constraint 1).
+  - The 2026-12-03 C8 "agreed once" is not done.
+- **Laplace:** not touched (`CALIBRATIONS` named only); no D9.
+- **Follow-ups:** CHA.13a (the two models' diagonal pair; off the list).
+
 ## 2026-12-15: CH7.1c The stacked GEMM of the matrix M2L levels on the device
 - **Done:** `HelmholtzDevice` runs the M2L of every level whose host M2L is Batched's or Dense's on the device, on
   Laplace's grouped GEMM (`tetraleaf_kernels::translate::grouped`), unchanged. Record `docs/helmholtz/tasks/CH7.1c.md`.

@@ -61,6 +61,7 @@ pub mod densities;
 #[cfg(feature = "gpu")]
 pub mod device;
 pub mod fmm;
+pub(crate) mod machine;
 mod near;
 mod node_signatures;
 mod node_tables;
