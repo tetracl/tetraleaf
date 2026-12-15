@@ -86,7 +86,7 @@ the default changes). One rank per core (`ppr:20:socket:PE=1 --bind-to core`), B
   4 1 1 4 1 4 (A B B A B A, A the current default): 12 launches.
 - Jobs: 4 nodes (`small`): timed, memory, counted; 2 nodes (`small`) and 1 node (`singlenode`): memory.
 
-**The reading, stated before the runs (question 1).** A launch's time is the slowest rank's last evaluation of three; a
+**The reading, stated before the runs (question 1; the user, 2026-12-15: "As proposed (Recommended)").** A launch's time is the slowest rank's last evaluation of three; a
 setting's time the median of its three launches; its spread the largest launch over the smallest, less one. 1 GiB per
 node becomes the Helmholtz default if
 - (a) every case's checksum is the same over every launch and CH8.1d's;
@@ -123,5 +123,5 @@ If 1 GiB is adopted, the report says for each whether it still binds:
 <filled in step 6>
 
 ## Open questions
-At the plan:
-1. The reading above.
+At the plan (the user, 2026-12-15):
+1. The reading under "Machine runs": "As proposed (Recommended)".
