@@ -1481,9 +1481,16 @@ impl HelmholtzFmmBuilder {
 
     /// Whether the diagonal form's source signatures are formed once per node: under
     /// [`NodeTables::PerNode`] (the resolved `node_tables`, Helmholtz CH8.0d) with level calls (not
-    /// [`pair_calls`](Self::pair_calls)), unless [`signatures_per_rank`](Self::signatures_per_rank).
+    /// [`pair_calls`](Self::pair_calls)) on the host backend, unless
+    /// [`signatures_per_rank`](Self::signatures_per_rank). With a device backend every rank forms its
+    /// own (Helmholtz CH7.4b; the user at CH7.4a, 2026-12-15: "Per rank on device (Recommended)"):
+    /// the device's diagonal level calls hold no collective over the node, and the host-fallback
+    /// ones form theirs per rank too, the outputs the per-node signatures' bits.
     pub(super) fn signatures_per_node(&self, node_tables: NodeTables) -> bool {
-        node_tables == NodeTables::PerNode && !self.pair_calls && !self.signatures_per_rank
+        node_tables == NodeTables::PerNode
+            && !self.pair_calls
+            && !self.signatures_per_rank
+            && self.backend == Backend::Host
     }
 
     /// The width of the diagonal level call's chunks of targets (`None`, the default: by the

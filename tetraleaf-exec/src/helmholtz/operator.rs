@@ -3597,6 +3597,22 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
             && kernel.tables.has_m2l(level)
     }
 
+    /// The diagonal form's tables of `level` where [`FmmOperator::m2l`]'s dispatch reaches the
+    /// diagonal level call (not pruned, no override leaving it out, no waves, the form's tables),
+    /// else `None`. The device operator's diagonal M2L (Helmholtz CH7.4b).
+    #[cfg(feature = "gpu")]
+    pub(in crate::helmholtz) fn diagonal_device_level(
+        &self,
+        level: usize,
+    ) -> Option<&DiagonalLevel<T>> {
+        let kernel = &self.kernel;
+        if kernel.pruned(level) || kernel.m2l_off(level) || kernel.plane_wave_level(level).is_some()
+        {
+            return None;
+        }
+        kernel.diagonal_level(level)
+    }
+
     /// The planes and vectors of the multipoles as the RCR tables take them (one plane per real
     /// charge column on Yukawa). The device operator's translations (Helmholtz CH7.1b).
     #[cfg(feature = "gpu")]
