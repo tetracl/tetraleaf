@@ -206,13 +206,13 @@ side; CH0.8b, CH0.5, H0.G, HR.G and H9 join the list; CHR.3 and CH8.1c are close
     budget's push to Rotation at 40 ranks per node); from 2026-12-12 the Kathleen lane: CH8.1b, CH8.1d,
     CH8.2 (with CH8.1c's weights), CH8.6, then HR.G, H0.G and H8.G in one gate run (closed 2026-12-14), then CH9.1b
     and CHA.20 (added at the gate, review 2026-12-14, G5)
-22. The locust lane (2026-12-12): CH7.5f, CH0.5, CH7.2 (with the device operator's skeleton; CH7.2a–c, split on 2026-12-13; CH7.2b as CH7.2b1–b2, split on 2026-12-13), CH7.3, CH7.1, CH7.4,
-    CH7.5d, CH7.5e, CH7.6 and H7.G The device path (D10 signed off on 2026-12-12: the transform as a GEMM, CH0.5 a
+22. The locust lane (2026-12-12): CH7.5f, CH0.5, CH7.2 (with the device operator's skeleton; CH7.2a–c, split on 2026-12-13; CH7.2b as CH7.2b1–b2, split on 2026-12-13), CH7.3, CH7.1 (CH7.1a–b, then CH7.4, then CH7.1c; split on
+    2026-12-15, the user: "a, b; c after CH7.4"), CH7.4, CH7.5d, CH7.5e, CH7.6 and H7.G The device path (D10 signed off on 2026-12-12: the transform as a GEMM, CH0.5 a
     bounded measurement; CH7.5e, then CH7.5d, leave H7.G's *Needs* if not merged by the night of 2026-12-16)
 23. The Mac lane (2026-12-12): CH9.0a, CH0.8b, CH9.0b (CH9.0b1–b2; split on 2026-12-12), CH9.1a (CH9.1a1; CH9.1a2 off the list at CH9.1a1's question 3), CH9.1c and H9.G The dipoles, the census's final pass and
     the final comparison (CH9.1b is in the Kathleen lane; CH7.6 is its locust part)
 
-Off the list, in file order: CH4.6b (moved off at CH0.9 by D7, the user on #264, 2026-11-26: "Q1-3 as recommended"; it holds CHR.3's wrapper since 2026-12-12); CH4.0f (the user, 2026-11-12, on #211);
+Off the list, in file order: CH7.8 (added at CH7.1a's plan, the user, 2026-12-15: "Keep per-call regions (Recommended)"); CH4.6b (moved off at CH0.9 by D7, the user on #264, 2026-11-26: "Q1-3 as recommended"; it holds CHR.3's wrapper since 2026-12-12); CH4.0f (the user, 2026-11-12, on #211);
 CH4.7 (added at CH4.5, its question 4; the user on #257, 2026-11-24: "Accept all 4 decisions as recommended."); CH4.3f (added at CH4.3b2c, off the list until CH4.5, kept off at CH4.5, its question 3, by the user on #257, 2026-11-24: "Accept all 4 decisions as recommended."; the user on #251, 2026-11-22: "Q1-5 as recommended"); CH4.2d (added at CH4.2b2, off the list until CH4.5, kept off at CH4.5, its question 2, by the user on #257, 2026-11-24: "Accept all 4 decisions as recommended."; the user on #239, 2026-11-20: "All 4 questions as recommended.");
 CH4.0k (added at CH4.0h; the user, 2026-11-16, on #221: off the list; kept off at CH4.0j, on
 #223); CH4.0l (added at CH4.0i;
@@ -1048,6 +1048,27 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   `tetraleaf_kernels::plane_wave`, not per-layout pairs. Also (the H5 gate's triage, the user, 2026-12-07: "Accept all (Recommended)"; review 2026-12-06, M30 and
   risk 1): the f32 identity tests do not take the `Far` placement at 2E (up to 2.3 E in f64, CH5.1c1 §3); f32 on
   complex k under the complex-k term, whose ε_l reaches ε/250 at kD = 500 (corrected at the H5 gate's second run, the user, 2026-12-08: "Accept all (Recommended)"; review 2026-12-08, M34 and risk 1: under `DiagonalTolerance::Level` a damped level with ε_l < 10⁻⁴ takes no form in f32, so D3's f32 form on complex k is void beyond Im kD ≈ 1). Also (the plan to H9.G, 2026-12-12, decisions 7 and 11): f64 only, on CUDA and the CPU runtime, on CH7.2's skeleton; a Helmholtz device operator in f32 or on Metal is refused before the build, and the f32 items above (M9's degrees, the f32 RCR tables beyond that refusal, M30, M34) are CH7.7's; §3.15 "Precision and range" goes into CH9.0a's version bump, the one CONVENTIONS change of the plan; correctness against the host here, the kernels' times in CH7.6. *Needs:* CH3.1, D3, CH7.2. *Machines:* locust.
+  Split on 2026-12-15 into CH7.1a–c (its plan, `docs/helmholtz/tasks/CH7.1a.md`; the user: "a, b; c after CH7.4"); CH7.1
+  is done when all three are, and CH7.4 and CH7.5d need CH7.1b. Decided at the plan (the user, 2026-12-15: "Keep per-call
+  regions (Recommended)"): the expansions stay in the evaluator's host stores, each device call moving its region, as
+  CH7.3's; resident expansions with mirrored exchanges are CH7.8, off the list.
+- [x] **CH7.1a The device RCR kernels.** Record `docs/helmholtz/tasks/CH7.1a.md`. `tetraleaf_kernels::helmholtz_rcr` (M2M,
+  L2L, Rotation's M2L; real k, complex k, Yukawa; raised levels; capacities to 119, shared memory bounding the degree) and
+  `tetraleaf_tables::helmholtz::device`: every value within 0.67 of the contract C (p + 1) u A (C = 10) on the CPU runtime
+  and CUDA, q to 84 and at f64's range, the identities bit for bit; compile 0.09–1.44 s per variant (CUDA).
+- [ ] **CH7.1b M2M, L2L and Rotation's M2L on the device.** `HelmholtzDevice` runs CH7.1a's kernels by default
+  (`host_fallback` the host's): M2M and L2L on every level pair, M2L on the levels whose host M2L is Rotation's (the
+  others, Batched, Dense, Classes, the waves and the diagonal form, on the host per level until CH7.1c, CH7.5d and
+  CH7.4), a level above the kernels' degree on the host; the host stores' regions per call; every M2L call still
+  reaching every rank (a diagonal level is a collective over the node). *Done when:* the device FMM within the host's
+  error and the direct sum's errors kept, as CH7.3d's reading, P ranks bit for bit, on the CPU runtime and CUDA; the
+  kernels' compile time on the first device run stated per backend and degree (CH7.2c's Also). *Needs:* CH7.1a.
+  *Machines:* locust.
+- [ ] **CH7.1c The stacked GEMM of the matrix M2L levels on the device.** Proposal §6.5 ("Split planes, real
+  kernels"): the levels whose host M2L is Batched or Dense run one real GEMM per offset on the device (the stacked table
+  [A_r; A_i] with the columns [X_r, X_i] and the epilogue, or Laplace's grouped GEMM on the real block form, unchanged),
+  Batched's split tables uploaded once. *Done when:* device locals within the host's error on those levels, the device
+  FMM as CH7.1b's reading. *Needs:* CH7.1b, CH7.4 (the order, the user, 2026-12-15). *Machines:* locust.
 - [x] **CH7.2 Device P2P for Helmholtz and Yukawa.** Done with CH7.2a–c (2026-12-14). *Done when:* an accuracy contract as the
   host's; cost per pair against the host and Laplace's device P2P. Also (review 2026-11-19,
   A7; corrected at the H4 gate for c_leaf 4, review 2026-11-24, M17): in f32 the phase bound at
@@ -1117,7 +1138,7 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   kernels' compile time on the first device run stated per backend and degree, as CH7.1's. Also (CH0.5, report §3, §6):
   in f64 cubek-matmul refuses CMMA and its unit strategies run 1.7–13× a plain shared-memory tiled kernel on the
   H100, so the transform's GEMM wants a hand-written kernel; the spike's (`spikes/fft-device`, `gemm_tiled_kernel`)
-  ran 11 TFLOP/s at p = 249. *Needs:* CH4.2b, CH7.1, D10 (not CH0.5: the plan to H9.G, decision 6). *Machines:* locust.
+  ran 11 TFLOP/s at p = 249. *Needs:* CH4.2b, CH7.1b, D10 (not CH0.5: the plan to H9.G, decision 6). *Machines:* locust.
 - CH7.5 Plane-wave M2L on the device: Laplace's first. Added on 2026-11-05 at the user's
   request, splitting CH7.5: the device kernels of merge and shift (the complex products over
   a box's waves, the merge lists per parent, the shifts to the children), built first on
@@ -1190,7 +1211,7 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
 - [ ] **CH7.5d Exponential M2L on the device**, if D8 adopted it on the host. On CH7.5a's
   merge and shift kernels, with the Helmholtz conversions (CH6.1c's pair chain) and the
   quadrature per level (CH6.1e). *Done when:* as CH6.1 on the device. *Needs:* CH7.5c,
-  CH6.2, CH7.1, D8. *Machines:* locust. Leaves H7.G's
+  CH6.2, CH7.1b, D8. *Machines:* locust. Leaves H7.G's
   *Needs* after CH7.5e if not merged by the night of 2026-12-16 (the plan to H9.G, decision 8). CHA.6 (one plane-wave
   traversal) is recommended before it and is not a *Need*.
 - [x] **CH7.5f CubeCL 0.11.4 and cubek 0.3.1.** Record: `docs/helmholtz/tasks/CH7.5f.md`; report
@@ -1230,7 +1251,13 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   f32 supports; the f32 RCR tables of CH2.3b's probe; M30; M34) and of CH7.2 (A7, M17: the phase bound at c_leaf = 4)
   settled as accuracy contracts or refusals; f32 on CUDA and on Metal within them, or refused; D3 read again. *Needs:*
   CH7.1, CH7.2, CH7.3. *Machines:* locust, the M6 (Metal).
-- [ ] **H7.G Gate.** `/milestone-gate H7`. *Needs:* every task above but CH7.7; CH7.5e, then CH7.5d, leave this line if
+- [ ] **CH7.8 The Helmholtz expansions resident on the device.** Added on 2026-12-15 at CH7.1a's plan (the user: "Keep
+  per-call regions (Recommended)"), off the priority list and not in H7.G's *Needs*. With CH7.1b and CH7.3d the device
+  calls move the host stores' regions (a level's multipoles, a window's locals) per call. *Done when:* the multipoles and
+  locals resident on the device, every `HostData` event moving exactly what its exchange sends and receives (Laplace's
+  Phase 5 T8; the assigned `Global` locals of CH8.6b), the host-fallback kinds through a mirror, P ranks bit for bit;
+  the transfers per evaluation against CH7.6's. *Needs:* CH7.1b, CH7.6 (its transfers' share). *Machines:* locust.
+- [ ] **H7.G Gate.** `/milestone-gate H7`. *Needs:* every task above but CH7.7 and CH7.8; CH7.5e, then CH7.5d, leave this line if
   not merged by the night of 2026-12-16 (the plan to H9.G, decision 8) and stay open off the list.
 
 ## H8: Distributed path

@@ -22,7 +22,8 @@ was added and what was measured, in the task record that added it (Laplace: `doc
   (`TableStore`), `range` (the f64 limits), `dense`, `batched`, `classes` (the matrix M2L families),
   `shared` (their values owned or held by a caller, CH8.0b; the diagonal form's CH8.0c1),
   `plane_wave` (with `quadrature`, `pair`, `merge`: the exponential M2L), `diagonal` (with `level`,
-  `transfer`, `symmetry`: the diagonal form), `leaf` (`LeafP2m`, `LeafL2p`).
+  `transfer`, `symmetry`: the diagonal form), `leaf` (`LeafP2m`, `LeafL2p`), `device` (read-only arrays of the RCR
+  translations for `tetraleaf-kernels`' `helmholtz_rcr`, CH7.1a).
 
 ## Rules
 - Conventions: read docs/CONVENTIONS.md before changing any formula, cite it as `CONVENTIONS §3.x`, and
@@ -85,7 +86,7 @@ was added and what was measured, in the task record that added it (Laplace: `doc
 - `helmholtz::range` states the f64 limits of the RCR tables (the translations' power factor, the M2L's
   recursion) and `check` refuses a tree's degrees before any table is built, from k̂₀, the degrees and
   the levels alone (constraint 9). Keep it in step with `build_by`'s parts; `Shift::new`'s finiteness
-  assert is the net under it. f32 ranges are not checked here (CH7.1).
+  assert is the net under it. f32 ranges are not checked here (CH7.7).
 
 ### Order of operations and bits
 - Builds are deterministic: the same inputs give bit-identical tables and cache files. The crate runs no
@@ -164,6 +165,8 @@ Laplace (records `docs/phase2/T*.md`, `docs/phase6/T13-plane-wave-m2l.md`):
 Helmholtz (records `docs/helmholtz/tasks/<ID>.md`; tests in `tests/helmholtz/`):
 - RCR tables (CH3.1a; two degrees CH6.1h; contributions CH4.0i): `helmholtz`; `main.rs` (against `rcr`
   within 2e-13 × max(1, |k̂| a) in the FMM-weighted measure), `contribution.rs`.
+- The device's arrays (CH7.1a): `helmholtz::device`; `device_arrays.rs` (the three steps restated from them, the
+  applications bit for bit). Keep them in step with `translate`'s order.
 - Yukawa's tables (CH2.1a; Batched and Classes CH2.1d1): `helmholtz`, "Yukawa"; `yukawa.rs`.
 - Dense, Batched, Classes (CH3.2a, CH3.2c, CH3.2b; `select_within` CH3.2d): `dense`, `batched`,
   `classes`; `dense.rs`, `batched.rs`, `classes.rs`.

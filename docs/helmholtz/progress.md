@@ -8600,3 +8600,42 @@ request, using this template:
 - Laplace: unchanged (Helmholtz files, an example, tools).
 - Follow-ups: CH9.0c2b (roadmap), the dipoles' prices from these ratios. CH9.1b's dipole rows run the kernels if it
   launches after this merges.
+
+## 2026-12-15: CH7.1a The device RCR kernels
+- **Done:** CH7.1 split into CH7.1a–c and CH7.8 added (the user, 2026-12-15: "a, b; c after CH7.4", "Keep per-call
+  regions (Recommended)"); CH7.1a's kernels. Record `docs/helmholtz/tasks/CH7.1a.md`.
+  - `tetraleaf_kernels::helmholtz_rcr`: M2M, L2L and Rotation's M2L as one level call each, `HelmholtzTables`' three steps
+    (z by −φ, the transposed y-block, the coaxial step real per plane or complex on the parts, the y-block, z by φ, added);
+    real k, complex k and Yukawa; one or two planes; p_in ≠ p_out and raised levels (q ≥ p).
+  - The degree a run-time scalar within comptime `CAPACITIES` (7 to 119). Shared memory bounds it: `rcr_max_degree`
+    gives 31 on CI's and Grace's CPU runtime, 47 on the M6's, 84 on the H100 (the real path 119).
+  - `RcrLayout::Cube`, one unit on the CPU runtime; f64 only.
+  - `tetraleaf_tables::helmholtz::device`: read-only arrays of the coaxial steps, the block sets and each shift's
+    geometry, which restate the applications bit for bit.
+- **Tests:** `tests/kernels/translate/helmholtz_rcr.rs` and the tables' `device_arrays.rs`. The contract was stated
+  before the runs: every value within C (p + 1) u A of the tables, C = 10, A the magnitude chain.
+  - M2M and L2L on levels 2–4 (full, adaptive, raised) and at q to 84.
+  - M2L over the 316 offsets at q = 3–84, stored and per-call blocks.
+  - Both at f64's range: the translations at q = 41, the M2L at the capacity below its limit of 86–87.
+  - The identities and the refusals.
+- **Checks:**
+  - **The M6:** fmt; Clippy and docs of both crates (kernels without features and with `cpu,metal`); the `cuda` check;
+    the tables' tests; the kernels' suite with `cpu` (118); `print_the_hashes` against `main`.
+  - **locust:** the kernels with `cpu,cuda` and the ignored tests (277); Clippy of the kernels (`cpu,cuda`) and of the
+    workspace; the tables (385); `cargo test --workspace` at opt-level 1 (1748); the doctests (184); the final tree's
+    RCR tests per backend and Clippy.
+- **Findings:**
+  - Worst 0.674 of C = 10 at q = 3 (Yukawa κD = 30, the cancelling case), falling to 0.043 at q = 84. The same on the M6,
+    Grace and the H100.
+  - Every identity bit for bit, with no fma split on AArch64.
+  - First-run compile per variant: CUDA 0.09–1.44 s (27 variants), Grace's CPU runtime 0.09–0.41 s (16). One variant per
+    capacity, not per degree.
+  - The tables' hashes are `main`'s.
+- **Decisions:** the split and the residency, as given above. No question for sign-off.
+- **Deviations:** "into a non-zero output against zero plus the add" is not an identity (the contract covers it); levels
+  2–4, not 2–5; the range case at the capacity below the M2L's limit, with the translations at theirs added.
+- **Self-review by a subagent:** one blocking defect, fixed. A plan of another view could let a source fall below the input
+  slice; the kernel now skips such an entry. Its should-fixes taken (record).
+- **Laplace:** not touched (new modules; the tables' bits unchanged).
+- **Follow-ups:** CH7.1b (the wiring into `HelmholtzDevice`, with the compile time per backend and degree on the first
+  device FMM), next in the locust lane; then CH7.4, CH7.1c.
