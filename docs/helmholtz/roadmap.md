@@ -1146,7 +1146,7 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
 - [x] **CH7.4b The diagonal form on the device.** Record `docs/helmholtz/tasks/CH7.4b.md`. The diagonal levels' M2L
   on CH7.4a's kernels by default, signatures per rank with a device (the user at CH7.4a: "Per rank on device
   (Recommended)"): CH7.1b's reading on every planned case (kD = 100, 200, 100 + 2i at ≤ 0.14 % of the host's error), one
-  low-frequency case by the form's acceptance (#370's question 1); P ranks bit for bit; 7 variants per backend, 14–59 ms each.
+  low-frequency case by the form's acceptance (#370's question 1, the user, 2026-12-15: "Accept (Recommended)"); P ranks bit for bit; 7 variants per backend, 14–59 ms each.
 - CH7.5 Plane-wave M2L on the device: Laplace's first. Added on 2026-11-05 at the user's
   request, splitting CH7.5: the device kernels of merge and shift (the complex products over
   a box's waves, the merge lists per parent, the shifts to the children), built first on

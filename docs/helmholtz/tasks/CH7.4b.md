@@ -201,3 +201,4 @@ None.
    every other case. Recommended: accept. Alternative: drop the case (the rule forced on levels the defaults' time rule
    leaves to other M2Ls at this size: level 3's k a ≈ 2.2 is below `DIAGONAL_AUTO_MIN_KA`, 2.8) and find a mixed real-k
    case at kD ≥ 100.
+   Signed off 2026-12-15 (the user: "Accept (Recommended)").

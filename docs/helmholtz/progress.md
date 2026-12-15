@@ -8860,7 +8860,8 @@ request, using this template:
 - **Checks:** the M6: fmt, Clippy (`cpu,metal`, none), the `cuda` check, docs, `helmholtz_device` at 1 rank (CPU
   runtime). locust: Clippy `cpu,cuda`, `helmholtz_device` with CPU runtime and CUDA at 1, 2 and 4 ranks (the final tree),
   the workspace's Clippy, docs, `cargo test` and `cargo test --workspace` at opt-level 1, the MPI list at 2 and 4.
-- **Decisions:** question 1 for sign-off: the low-frequency case's reading after the data.
+- **Decisions:** #370's question 1, the low-frequency case's reading after the data (the user, 2026-12-15, given in
+  this session: "Accept (Recommended)").
 - **Deviations:** that reading; the cases the test's clusters, not the harness's W1 (no Helmholtz device backend in
   the harness); the plan's `Tolerance(0.1)` case dropped (the rule already took whole levels there); the test aid for the
   host path.
