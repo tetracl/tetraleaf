@@ -56,9 +56,10 @@ roadmap's *Done when* states, before the runs:
   order grouped by parent (equal coordinates / 2), each child by its coordinates' parity (`child_bits`), its V row's
   sources into the parent's slots (`slot_of` of the child and the offset), per direction the geometry's accumulators whose
   mask meets the computed children over their slots ascending, per computed child its accumulators in mask order.
-  A chunk takes whole parents while its distinct sources × m columns fit the capacity, at least one parent: capacity =
-  the operator's waves bound (`plane_wave_buffer`, the builder's `plane_wave_budget` over the ranks per node) over the
-  6 · 2W · 8 bytes of a source column.
+  A chunk takes whole parents while its blocks of 2W values (six per distinct source, and per parent its accumulators
+  and incoming blocks), times m, fit the operator's waves bound (`plane_wave_buffer`, the builder's `plane_wave_budget`
+  over the ranks per node), at least one parent (amended at the self-review: the first build counted the sources'
+  waves alone).
 - `HelmholtzDevice`: a `PlaneWaveCall` per level (its tables, one plan per chunk, a scratch covering the chunks, the
   layout) built at attach where M2L is on the device, the level has waves and V pairs, and its degree is within
   `helmholtz_plane_wave_max_degree`; per level call the level's multipoles and the window's locals up, `m2l` per chunk,
@@ -79,7 +80,9 @@ predicate of the Helmholtz operator, the test).
   for bit, and on P ranks the one-rank device FMM.
 - Cases (item 5), each under `HelmholtzM2l::PlaneWave` named on the plan without the empty-box rule (as the host's
   `check_plane_wave`): `scenarios()[0]` (one and three vectors), `scenarios()[2]`, `yukawa_scenarios()[0]`,
-  `resolving_scenarios()` (four), Yukawa at κD = 30, 10⁻⁷ (the clusters, raised; release), `scenarios()[4]` (release).
+  `yukawa_scenarios()[1]` (complex charges, two real columns per vector; one and three vectors; added at the
+  self-review), `resolving_scenarios()` (four), Yukawa at κD = 30, 10⁻⁷ (the clusters, raised; release),
+  `scenarios()[4]` (release).
   The default placement's existing cases (`check_device` under `default_builder`, D8's `Auto`) now run their waves levels
   on the device where `Auto` takes them, under CH7.3d's reading, unchanged.
 
@@ -105,6 +108,40 @@ locust and dps31, correctness only (no timing: CH7.6 is H7's campaign).
 - Risk: the waves buffer at the default budget on a GPU shared by several ranks (8 GiB per node over the ranks per node):
   the same bound as the host's; a device out of memory is a `FmmError::Device` at attach.
 
+## Results
+
+`tests/helmholtz_device.rs`, CPU runtime (the M6, Grace, x86) and CUDA (the H100, the RTX A4000), every kind on the
+device. Per case: the levels with waves (level, degree), the locals with M2L alone on the device against the host's
+(relative L2, item 3), the device's errors over the device's Rotation's (item 1, worst of φ and ∇φ over the vectors).
+
+| Case | Levels (degree) | Locals vs host | Device / device-Rotation |
+| --- | --- | ---: | ---: |
+| cube, kD = 20 + 2i, ε = 10⁻³, complex charges (1 and 3 vectors) | 2 (9) | 4.3e-16 | 1.0000 |
+| clusters, kD = 20, p = 8, real charges (one plane) | 2–5 (8) | 4.4e-16 | 1.0000 |
+| Yukawa, cube, κD = 1, ε = 10⁻³, real charges | 2 (7) | 2.3e-16 | 1.0000 |
+| Yukawa, clusters, κD = 30, ε = 10⁻⁶, complex charges (two columns per vector; 1 and 3 vectors) | 2–5 (15) | 5.2e-16 | 0.9731 |
+| clusters, kD = 1, ε = 10⁻⁷ (raised) | 2–4 (28) | 3.1e-15 | 0.9849 |
+| cube, kD = 20 + 2i, ε = 10⁻⁷ (raised) | 2 (28) | 4.5e-16 | 0.9871 |
+| clusters, kD = 1, ε = 10⁻⁸ (raised) | 2–4 (32) | 4.9e-15 | 0.0045 |
+| cube, kD = 20 + 2i, ε = 10⁻⁸ (raised) | 2 (32) | 3.4e-15 | 0.0109 |
+| cube, kD = 20, ε = 10⁻⁶ (release) | 2–3 (15) | 5.0e-16 | 0.9868 |
+| Yukawa, clusters, κD = 30, ε = 10⁻⁷ (raised; release) | 2–4 (28) | 1.4e-15 | 1.0015 |
+
+At 10⁻⁸ the waves' error is far below Rotation's (0.0045, 0.0109): the raised degree 32 resolves more than Rotation's
+degree there, as on the host (CH6.1g). Items 2 and 4 (`check_device`'s reading against the host FMM, two evaluations,
+`reference_output`, the one-rank device FMM on P ranks) and the budget's floor bit for bit pass on every case; the floor
+launches more than the default on some rank (one parent per chunk). The existing checks under `default_builder` (D8's
+`Auto`) run their waves levels on the device where `Auto` takes them, under CH7.3d's reading, unchanged.
+
+The waves' working memory: the review (step 7) found the first build held only the sources' waves to the bound, not the
+chunk's accumulators and incoming blocks (several times the waves in a dense region). The chunks now count every block
+of 2W values (six per source, and per parent its accumulators and six incoming blocks per computed child, an upper
+count), so a chunk's buffers stay within the host's waves bound.
+
 ## Pending runs
 
+None.
+
 ## Open questions
+
+None.

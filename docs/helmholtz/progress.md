@@ -9046,3 +9046,29 @@ request, using this template:
 - **Laplace:** not touched (a new kernel module; read-only accessors of the Helmholtz tables). No D9.
 - **Follow-ups:** CH7.5d2 (the roadmap). Next in the locust lane: CH7.5d2, then CH7.5e, CH7.6.
 
+## 2026-12-15: CH7.5d2 The exponential M2L on the device
+- **Done:** `HelmholtzDevice` runs the M2L of every level whose host M2L is the exponential M2L on CH7.5d1's kernels by
+  default (`HelmholtzOperator::plane_wave_device_level`; the private `helmholtz/device/plane_wave.rs`). CH7.5d is done
+  (CH7.5d1–d2). Record `docs/helmholtz/tasks/CH7.5d2.md`.
+  - **At attach, per level:** the level's tables uploaded; the window's V view cut into chunks of whole parents whose
+    blocks of 2W values (six per source, each parent's accumulators and incoming blocks) times m fit the host's waves
+    bound (`plane_wave_buffer`); per chunk CH7.5d1's lists per vector in the host's order; a plan per chunk, the
+    widest chunk's buffers. A degree above `helmholtz_plane_wave_max_degree` stays on the host.
+  - **Per call:** the level's multipoles and the window's locals up, four launches per chunk, the locals down;
+    `HelmholtzDeviceCounters::plane_wave_launches`.
+- **Tests:** `tests/helmholtz_device.rs`: `check_plane_wave_launch`, `check_plane_wave_locals` (M2L alone on the device,
+  10⁻¹²), `check_plane_wave_device` (CH7.1b's reading against the host, `PLANE_WAVE_RATIO` against the device's Rotation,
+  the budget's floor bit for bit and chunking more), on ten cases from ε = 10⁻³ to 10⁻⁸ (raised degrees 28 and 32), real
+  and complex k, Yukawa with real and complex charges, one and three vectors. Unit tests of the chunks.
+- **Findings:** device errors ≤ 1.0015× the device's Rotation's (0.0045–0.011× at 10⁻⁸, where the raised degree resolves
+  more); locals within 2.3e-16 to 4.9e-15 of the host's; P ranks bit for bit at 2 and 4 ranks on Grace and the H100.
+- **Checks:** the M6: fmt, Clippy (none, `cpu`, `cpu,metal`), the `cuda` check, docs with `cpu`, `helmholtz_device` at
+  1 rank (CPU runtime, 128 s). locust: `helmholtz_device` with `cpu,cuda` at 1, 2 and 4 ranks (381, 442, 368 s), the
+  workspace's checks at opt-level 1 and the MPI list at 2 and 4 (see the PR). dps31: `helmholtz_device` with `cpu,cuda`
+  at 1 rank (742 s).
+- **Decisions:** none.
+- **Deviations:** the chunk budget counts the accumulators and incoming blocks (the self-review's finding; the plan
+  counted the sources' waves alone); Yukawa with complex charges added to the cases.
+- **Laplace:** not touched (the Helmholtz device operator, a crate-private predicate of the Helmholtz operator, the test).
+- **Follow-ups:** none. Next in the locust lane: CH7.5e, then CH7.6.
+

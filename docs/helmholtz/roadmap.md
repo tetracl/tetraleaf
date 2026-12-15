@@ -1217,7 +1217,8 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   `PlaneWave` stays `Dense` on the device and the kernels are dropped; the device `Auto`
   unchanged (a change to it is a sign-off). *Needs:* CH7.5b. *Machines:* locust, the M6.
   *Sign-off:* adoption on the device.
-- [ ] **CH7.5d Exponential M2L on the device**, if D8 adopted it on the host. On CH7.5a's
+- [x] **CH7.5d Exponential M2L on the device**, if D8 adopted it on the host. Done as CH7.5d1 (the kernels) and CH7.5d2 (the
+  device operator). On CH7.5a's
   merge and shift kernels, with the Helmholtz conversions (CH6.1c's pair chain) and the
   quadrature per level (CH6.1e). *Done when:* as CH6.1 on the device. *Needs:* CH7.5c,
   CH6.2, CH7.1b, D8. *Machines:* locust. Leaves H7.G's
@@ -1230,12 +1231,10 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   complex k, Yukawa; p to 47 by capacity, 35 on a 32 kB cube): each step within 0.29 of 4 L u A of the host's and bit for
   bit its `mul_add` replica (`fma_may_split`); level calls within 1.5e-14 of the host's merge and shift, device/host
   against RCR ≤ 1.000016 (coefficients and potentials); CPU runtime, H100, RTX A4000; 44 variants in 2.0 s.
-- [ ] **CH7.5d2 The exponential M2L on the device.** `HelmholtzDevice` runs the M2L of the levels whose host M2L is the
-  waves on CH7.5d1's kernels by default (the lists from the local window's V view and the merge geometry, the waves
-  buffer in chunks of whole parents under a device budget, the host-store regions per call as CH7.4b's). *Done when:* as
-  CH6.1 on the device: the device FMM's errors within `PLANE_WAVE_RATIO` (1.1) of the device's Rotation's, the locals
-  within the host waves' error of the host's (CH7.4b's reading), P ranks bit for bit the one-rank device FMM, at ε =
-  10⁻³ to 10⁻⁸ (the raised degrees) on real and complex k and Yukawa. *Needs:* CH7.5d1. *Machines:* locust.
+- [x] **CH7.5d2 The exponential M2L on the device.** Record `docs/helmholtz/tasks/CH7.5d2.md`. The waves' levels' M2L on
+  CH7.5d1's kernels by default, by chunks of whole parents within the host's waves bound: errors ≤ 1.0015× the device's
+  Rotation's (ε = 10⁻³ to 10⁻⁸, real and complex k, Yukawa), locals within 4.9e-15 of the host's, P ranks and the
+  budget's floor bit for bit; CPU runtime, H100 and RTX A4000.
 - [x] **CH7.5f CubeCL 0.11.4 and cubek 0.3.1.** Record: `docs/helmholtz/tasks/CH7.5f.md`; report
   `tetraleaf-validate/results/helmholtz-ch7-5f.md`. Pins `=0.11.4` (the user: "=0.11.4 (Recommended)", over the
   0.11.3 first named) and `=0.3.1`; GPU outputs bit for bit 0.11.0's. The CPU runtime on AArch64 splits explicit fmas
