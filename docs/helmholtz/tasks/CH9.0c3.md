@@ -106,8 +106,78 @@ crates' checks).
 
 ## Pending runs
 
-None yet.
+None: the runs are done (below).
 
 ## Open questions
 
-None yet.
+None: the reading fixed in the plan kept the kernel on every class, and no default reads the new P2M constants
+(`DipolePricing::Measured` is opt-in).
+
+## Done (2026-12-15)
+
+Report `tetraleaf-validate/results/helmholtz-ch9-0c3.md`.
+
+- **Code.**
+  - `tetraleaf_tables::helmholtz::leaf::dipoles`: `LeafDipoles` (`p2m`, `p2l`, `p2m_planes`, `p2l_planes`),
+    `DipoleScratch`, `LeafMoments`.
+  - `Densities::p2m_dipoles_kernel`. The operator's dipole P2M and P2L (Yukawa's per column) run on the kernel where the
+    leaves are batched; `reference_leaves` and `P2pChoice::Reference` keep the per-point reference.
+  - `DipolePrices`' P2M constants remeasured.
+  - The runs script's stage `kernel` and the tables' command `kernel`.
+- **Tests.**
+  - `leaf_dipoles.rs`, against the reference (the derived contract, C = 10). Worst error before C:
+    - P2M: 0.42 in f64, 0.43 in f32;
+    - P2L: 0.36 in f64, 0.23 in f32;
+    - Yukawa at κa = 250: 0.33.
+
+    It also checks bit for bit: real moments as complex ones' real plane; Yukawa's columns; accumulation; the scratch.
+  - `check_dipole_leaves` (`helmholtz_fmm`, 1, 2 and 4 ranks):
+    - the batched leaves against the reference leaves within 10⁻¹⁰ relative L2 (measured ≤ 1.6·10⁻¹⁶);
+    - errors against the direct sum within 1.01× (equal to four digits);
+    - P2L rows on each clusters scenario (real k, damped complex k, Yukawa).
+- **The runs** (Kathleen job 692691; locust, NEON):
+
+  | class | dipoles' P2M A / B | evaluations A / B | errors | P2M ratio complex, Yukawa |
+  | --- | --- | --- | --- | --- |
+  | AVX-512 | 0.195–0.226 | 0.767–0.952 | equal | 2.074, 1.801 |
+  | AVX2 | not run (the same code) | – | – | 2.084, 1.814 |
+  | NEON | 0.183–0.239 | 0.890–0.991 | equal | 2.347, 1.862 |
+
+### Checks run
+
+| command | where | result |
+| --- | --- | --- |
+| `cargo fmt --all -- --check`; `cargo clippy -p tetraleaf-tables -p tetraleaf-exec --all-targets -- -D warnings` | M6 | passed |
+| `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps -p tetraleaf-tables -p tetraleaf-exec` | M6 | passed |
+| `cargo test -p tetraleaf-tables` (debug; `leaf_dipoles` 4.6 s, also in release) | M6 | passed |
+| `cargo test -p tetraleaf-exec --lib dipole`; `--test helmholtz dipole_prices` | M6 | passed |
+| `run-mpi-tests.sh` (opt-level 1): `helmholtz_fmm`, `helmholtz_near`, `helmholtz_yukawa`, `helmholtz_m2l`, `helmholtz_node` at 2 and 4 ranks; `helmholtz_fmm` at 1, 2 and 4 after the review's fixes | M6 | passed |
+| `shellcheck tools/helmholtz/ch9-0c2b-runs.sh`; `ch9-0c2b-tables.py selftest` | M6 | passed |
+| workspace Clippy and tests, the kernels and device jobs | CI | on the PR |
+
+### Deviations
+
+- **P2L's ratio is still unmeasured.** No level reached 10⁴ P2L units on any class (the W/X rule converts nearly every X
+  pair), so its price stays the P2P's ratio. The kernel runs P2L, checked by the contract test and `check_dipole_leaves`.
+  The A/B's largest P2L time is 0.015 s (NEON W1 at kD 100, A 0.0053 s).
+- **AVX2's kernel A/B was not run.** The leaf kernels read no machine class, so `--p2p avx2` runs the same leaf code on the
+  same node; its P2M ratio was measured.
+- **The P2P constants stay CH9.0c2b's.** This task's ratios reproduce them within 3 %.
+- **The f32 tests run a narrower range than f64**: p ≤ 17, N ∈ {1, 16, 40}, and wavenumbers to κa = 16 (the charges'
+  f32 tests' scope); f64 runs p to 45 and κa to 250.
+
+### Self-review
+
+By a subagent; no blocking finding, and the mathematics checked against the reference term by term. Taken:
+- P2L asserted on each clusters scenario, with a damped complex-k clusters scenario added (its two-plane `hankel_h` path in
+  the FMM);
+- a tight bound on the batched against the reference leaves (10⁻¹⁰);
+- the pending runs listed;
+- `REFERENCE` checked before the first launch, with its revision in `env.txt`;
+- the table reader checks every A run's errors and fails on a missing one;
+- the docs of `leaves_batched` and `p2l`.
+
+Left (nits, in the PR):
+- `LeafDirections::of` runs twice per batch (in the kernel and in `derivative_columns`);
+- `LeafScratch` builds the dipole kernel also without dipoles (O(p²) memory per thread);
+- Yukawa's column identity holds up to the sign of a zero in all-zero sums.

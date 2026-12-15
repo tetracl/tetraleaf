@@ -8738,3 +8738,26 @@ request, using this template:
   added off the list; no fuller P2M form.
 - Laplace: unchanged.
 - Follow-ups: CH9.0c3 (roadmap, question 2). CH9.0, CH9.0c and CH9.0c2 are done.
+
+## 2026-12-15: CH9.0c3 A batched host dipole P2M and P2L
+- Done: `LeafDipoles` (`tetraleaf_tables::helmholtz::leaf::dipoles`). It forms the dipole terms of P2M and P2L for a
+  leaf's points 16 lanes at a time:
+  - the gradient of the basis functions projected on ρ̂, θ̂, φ̂;
+  - `derivative_columns` and the per-lane radial routines;
+  - the lanes summed in `LeafP2m`'s fixed order.
+
+  The operator's dipole P2M and P2L run on it under batched leaves; the reference per point stays with
+  `reference_leaves`. `DipolePrices`' P2M constants are remeasured. Report `tetraleaf-validate/results/helmholtz-ch9-0c3.md`,
+  record `docs/helmholtz/tasks/CH9.0c3.md`.
+- Runs (Kathleen 692691, locust):
+  - The dipoles' P2M 0.18–0.24× `main`'s, the evaluations 0.77–0.95× (AVX-512) and 0.89–0.99× (NEON), the errors
+    equal; the reading kept the kernel.
+  - A dipole's P2M costs 2.07 / 2.08 / 2.35 times a charge's on the complex path (AVX-512 / AVX2 / NEON), 1.80–1.86 on
+    Yukawa (8–11 before).
+  - P2L is still unmeasurable (no level reached 10⁴ units).
+- Tests: `leaf_dipoles.rs` (the contract, C = 10, worst 0.43); `check_dipole_leaves` (within 1.01× and 10⁻¹⁰ of the
+  reference leaves, P2L on real k, damped complex k and Yukawa).
+- Decisions: none needed (the reading fixed in the plan; `Measured` stays opt-in).
+- Laplace: unchanged.
+- Follow-ups: none.
+
