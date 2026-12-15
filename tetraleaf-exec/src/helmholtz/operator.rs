@@ -3561,6 +3561,22 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
         self.kernel.tables.nlevels()
     }
 
+    /// The degree of `level`'s leaf operators (P2M, L2P, P2L into and M2P from its boxes):
+    /// [`degree`](Self::degree) unless [`PlaneWaveRaise::M2l`] keeps a raised level's at
+    /// [`translation_degree`](Self::translation_degree) (Helmholtz CH6.1h). The device operator's
+    /// leaf calls (Helmholtz CH7.3d).
+    #[cfg(feature = "gpu")]
+    pub(crate) fn leaf_degree(&self, level: usize) -> usize {
+        self.kernel.leaf_degree(level)
+    }
+
+    /// The half-width r_l of `level`'s boxes, of which P2M and L2P form k̂ = k r_l
+    /// (`Densities::leaf_level`). The device operator's leaf calls (Helmholtz CH7.3d).
+    #[cfg(feature = "gpu")]
+    pub(crate) fn radius(&self, level: usize) -> f64 {
+        self.kernel.radii[level]
+    }
+
     /// The path.
     pub fn densities(&self) -> &Densities {
         &self.kernel.densities
