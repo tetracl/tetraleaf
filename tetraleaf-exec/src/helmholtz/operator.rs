@@ -51,15 +51,17 @@
 //! With dipole sources (Helmholtz CH9.0b1; [`Densities::with_sources`], CONVENTIONS §3.15
 //! "Dipole sources") the source chunk holds the moments in the leaf's units d̂ = d / r_s after
 //! the charges ([`Densities`], "Dipoles"), and only P2M, P2L and P2P change: each adds the leaf's
-//! charge terms first, by the bodies above, and then its dipole terms: P2M and P2L by the
-//! reference's dipole operators of `tetraleaf_ref::helmholtz` per source in point order, as
-//! Laplace's operator does (its "Dipoles"), and P2P by `tetraleaf-simd`'s dipole kernels (the
-//! reference's under [`P2pChoice::Reference`]; Helmholtz CH9.0c2a):
+//! charge terms first, by the bodies above, and then its dipole terms: P2M and P2L by the batched
+//! kernel `tetraleaf_tables::helmholtz::leaf::LeafDipoles` where the leaves are batched (Helmholtz
+//! CH9.0c3; the reference's values to its contract), else by the reference's dipole operators of
+//! `tetraleaf_ref::helmholtz` per source in point order, as Laplace's operator does (its
+//! "Dipoles"), and P2P by `tetraleaf-simd`'s dipole kernels (the reference's under
+//! [`P2pChoice::Reference`]; Helmholtz CH9.0c2a):
 //!
 //! | Kind | Dipole part, after the charges' |
 //! | --- | --- |
-//! | P2M | [`Densities::p2m_dipoles`] in the leaf's own frame, d̂ (`leaf::p2m_dipoles`, Yukawa's `p2m_dipoles_yukawa` per real column) |
-//! | P2L | `leaf::p2l_dipoles` (Yukawa's `p2l_dipoles_yukawa` per column) at (ĉ(t\|s), r̂(t\|s)), the moments times r̂(t\|s) as the charges |
+//! | P2M | [`Densities::p2m_dipoles_kernel`] in the leaf's own frame, d̂ (`LeafDipoles::p2m` over the leaf), or [`Densities::p2m_dipoles`] (`leaf::p2m_dipoles`, Yukawa's `p2m_dipoles_yukawa` per real column) with the reference's leaves |
+//! | P2L | `LeafDipoles::p2l` on the offsets from ĉ(t\|s) at r̂(t\|s) (per real column on Yukawa), or `leaf::p2l_dipoles` (Yukawa's `p2l_dipoles_yukawa` per column) at (ĉ(t\|s), r̂(t\|s)) with the reference's leaves; the moments times r̂(t\|s) as the charges |
 //! | P2P | `tetraleaf_simd::P2pKernel::evaluate_helmholtz_dipoles` over the leaf's targets into the vector's two output planes (Yukawa's `evaluate_yukawa_dipoles` per column), or `p2p::p2p_dipoles` per target (Yukawa's `p2p_dipoles_yukawa`) for [`P2pChoice::Reference`]; the sources mapped and the moments times r̂(s\|t) (the chunk's own for s = t) |
 //!
 //! The dipoles' P2P runs the kernels of the [`P2pChoice`]'s ISA since Helmholtz CH9.0c2a, the

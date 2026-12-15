@@ -189,7 +189,7 @@
 
 use core::array;
 
-mod dipoles;
+pub mod dipoles;
 
 pub use dipoles::{DipoleScratch, LeafDipoles, LeafMoments};
 use tetraleaf_math::orthonormal::{LeafDirections, LeafHarmonics, LeafScratch};

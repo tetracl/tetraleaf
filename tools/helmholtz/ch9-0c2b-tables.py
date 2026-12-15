@@ -4,6 +4,7 @@
 
     tools/helmholtz/ch9-0c2b-tables.py ratios <class-dir>…   the stage ratios, one directory per machine class
     tools/helmholtz/ch9-0c2b-tables.py ab <class-dir>…       the stage ab
+    tools/helmholtz/ch9-0c2b-tables.py kernel <class-dir>…   the stage kernel (Helmholtz CH9.0c3)
     tools/helmholtz/ch9-0c2b-tables.py selftest
 
 ratios: per case, kind (P2P, P2M, P2L) and level with at least 10⁴ units, the median seconds of the three charge
@@ -16,6 +17,11 @@ ab: per case, the evaluation's and build + evaluation's medians of A (`--dipole-
 the spreads (max − min over the median), the ratio A / B and the converted V, W, X pairs of each; then per class the
 geometric mean of A / B over the cases whose pairs differ, and the plan's reading: adopt if that mean is at most 1.00 and
 no such case's A is slower than B by more than the larger spread.
+
+kernel (Helmholtz CH9.0c3): per case the dipoles' P2M and P2L seconds (the table "Work per level and kind", summed over
+the levels, the median of three launches) of A (the batched kernel) and B (`main`'s reference per point), A / B, the
+evaluation's medians and A / B, and the errors (the samples, φ and ∇φ) of each; then the plan's reading per class: the
+kernel is kept if every case's P2M A < B and every A's errors are at most 1.01× B's.
 
 Python 3.9 standard library only.
 """
@@ -186,6 +192,55 @@ def cmd_ab(dirs):
     return 0
 
 
+LEAVES_RATIO = 1.01
+
+
+def kind_seconds(path, kind):
+    """The seconds of `kind` summed over the levels of a launch's work table."""
+    return sum(s for (_, k), (_, _, s) in work_rows(path).items() if k == kind)
+
+
+def cmd_kernel(dirs):
+    for d in dirs:
+        stage = Path(d) / "kernel"
+        print(f"### {d}")
+        print()
+        print("| case | P2M s A (kernel) | B (reference) | A / B | P2L s A | B | evaluation s A | B | A / B | "
+              "φ, ∇φ error A | B |")
+        print("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |")
+        keep, failing = True, []
+        for case in cases(stage):
+            la, lb = launches(stage, case, "A"), launches(stage, case, "B")
+            a = [x for x in (ab_launch(p) for p in la) if x]
+            b = [x for x in (ab_launch(p) for p in lb) if x]
+            if not a or not b or None in [x[0] for x in a + b]:
+                print(f"| {case} | missing | | | | | | | | | |")
+                keep = False
+                failing.append(f"{case} missing")
+                continue
+            pa = statistics.median(kind_seconds(p, "P2M") for p in la)
+            pb = statistics.median(kind_seconds(p, "P2M") for p in lb)
+            qa = statistics.median(kind_seconds(p, "P2L") for p in la)
+            qb = statistics.median(kind_seconds(p, "P2L") for p in lb)
+            ea = statistics.median(x[0] for x in a)
+            eb = statistics.median(x[0] for x in b)
+            err_a, err_b = a[0][3], b[0][3]
+            print(f"| {case} | {pa:.4f} | {pb:.4f} | {pa / pb if pb else float('inf'):.3f} | {qa:.4f} | {qb:.4f} | "
+                  f"{ea:.3f} | {eb:.3f} | {ea / eb:.3f} | {err_a[0]:.3e}, {err_a[1]:.3e} | "
+                  f"{err_b[0]:.3e}, {err_b[1]:.3e} |")
+            if not pa < pb:
+                keep = False
+                failing.append(f"{case} P2M")
+            for x, y in zip(err_a, err_b):
+                if x is not None and y is not None and x > LEAVES_RATIO * y:
+                    keep = False
+                    failing.append(f"{case} errors")
+        print()
+        print(f"reading: {'keep the kernel' if keep else 'ask: ' + ', '.join(failing)}")
+        print()
+    return 0
+
+
 def selftest():
     header = ("| Workload | N | kD | degrees | M2L | ranks × threads | level | p | ran | kind | count | V boxes | seconds | "
               "ns per unit | barriers s | model ns per unit | modelled s |")
@@ -240,8 +295,8 @@ def selftest():
 def main(argv):
     if len(argv) >= 2 and argv[1] == "selftest":
         return selftest()
-    if len(argv) >= 3 and argv[1] in ("ratios", "ab"):
-        return {"ratios": cmd_ratios, "ab": cmd_ab}[argv[1]](argv[2:])
+    if len(argv) >= 3 and argv[1] in ("ratios", "ab", "kernel"):
+        return {"ratios": cmd_ratios, "ab": cmd_ab, "kernel": cmd_kernel}[argv[1]](argv[2:])
     print(__doc__, file=sys.stderr)
     return 2
 

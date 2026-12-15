@@ -100,7 +100,9 @@
 //! batched kernels of `tetraleaf_tables::helmholtz::leaf` (all the leaf's points and vectors in one
 //! call, 16 points at a time; the reference's values to the kernels' contracts, not their bits);
 //! on the Yukawa path P2M runs its kernel too (Helmholtz CH2.1c), and so does L2P (Helmholtz
-//! CH2.1e). Their scratch is a [`LeafScratch`], sized at construction. The
+//! CH2.1e). [`Densities::p2m_dipoles_kernel`] (Helmholtz CH9.0c3) forms the dipoles' multipole by
+//! the batched dipole kernel `LeafDipoles`. Their scratch is a [`LeafScratch`], sized at
+//! construction. The
 //! operators that need a second box's frame (P2L, M2P, P2P) belong to the Helmholtz operator
 //! (CH3.1), which chooses between the two P2Ms.
 
