@@ -161,9 +161,11 @@
 //! helmholtz_plane_wave` (CH7.5d1), the host level call restated: at attach the level's tables
 //! (`PlaneWaveLevel`'s and `MergeLevel`'s arrays, the host's own) are uploaded, and the window's V
 //! view is cut into chunks of whole parents (the private module `plane_wave`): the parents in the
-//! window's order while their computed children's distinct sources, times the vectors, fit the
-//! host's waves bound (`HelmholtzOperator::plane_wave_buffer`, the builder's `plane_wave_budget` over
-//! the ranks per node) over a source column's six blocks of 2W values, one parent always. Each
+//! window's order while their working blocks of 2W values, times the vectors, fit the host's waves
+//! bound (`HelmholtzOperator::plane_wave_buffer`, the builder's `plane_wave_budget` over the ranks per
+//! node): six wave blocks per distinct source, and each parent's accumulators and incoming blocks
+//! (an upper count), so a chunk's waves, accumulators and incoming blocks together stay within it;
+//! one parent always. Each
 //! chunk's lists are CH7.5d1's, per vector in turn in the host's order (`PlaneBuffer::chunk`,
 //! `sources_by_slot`, `parent_call`): the sources in their order of first reading, each parent's
 //! slots from its children's rows, per direction the geometry's accumulators whose mask meets the
@@ -2248,8 +2250,8 @@ impl HelmholtzDevice {
     /// not the waves (`HelmholtzOperator::plane_wave_device_level`), one without a V pair, or one
     /// whose degree is above the kernels' on this device (`helmholtz_plane_wave_max_degree`). `v`
     /// is the level's V view of its local `window`, `boxes` the level's boxes. The level's tables
-    /// uploaded once, its lists by chunks of whole parents within the host's waves bound
-    /// (`HelmholtzOperator::plane_wave_buffer`) over a source column's six blocks of 2W values,
+    /// uploaded once, its lists by chunks of whole parents whose waves, accumulators and incoming
+    /// blocks (2W values each) fit the host's waves bound (`HelmholtzOperator::plane_wave_buffer`),
     /// one plan per chunk and the working buffers of the widest.
     fn plane_wave_call(
         &mut self,
@@ -2282,11 +2284,12 @@ impl HelmholtzDevice {
             vectors * t.local_planes() * n,
             "a level with waves holds its locals at the waves' degree"
         );
-        let column_bytes = 6 * t.wave_len() * size_of::<f64>();
+        // The bound in blocks of 2W values: the waves, accumulators and incoming blocks of a chunk.
+        let block_bytes = t.wave_len() * size_of::<f64>();
         let capacity = self
             .host
             .plane_wave_buffer()
-            .map_or(usize::MAX, |bytes| bytes / column_bytes);
+            .map_or(usize::MAX, |bytes| bytes / block_bytes);
         let lists = plane_wave::chunks(v, boxes, window, (merge, geometry), vectors, capacity);
         if lists.is_empty() {
             return Ok(None);

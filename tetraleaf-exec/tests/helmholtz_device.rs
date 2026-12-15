@@ -1008,6 +1008,11 @@ fn check_matrix_locals(
     }
 }
 
+/// The degree every device of the tests takes in the exponential M2L's kernels: the smallest of
+/// `helmholtz_plane_wave_max_degree` over them (a 32 kB cube; the H100 takes 47). A level above it
+/// would run on the host and leave the device's checks without their level.
+const PLANE_WAVE_DEVICE_DEGREE: usize = 35;
+
 /// The levels of `fmm` whose M2L is the exponential M2L with V pairs on some rank, with their
 /// degrees (the same on every rank: the levels' M2L is agreed). Every such level's degree is within
 /// the device kernels' (at most 32, the raised degree; the CPU runtime's 32 kB cube takes 35).
@@ -1051,6 +1056,11 @@ fn check_plane_wave_launch(
     assert!(
         !levels.is_empty(),
         "{backend}: {}: no level has waves",
+        scenario.name
+    );
+    assert!(
+        levels.iter().all(|&(_, p)| p <= PLANE_WAVE_DEVICE_DEGREE),
+        "{backend}: {}: a level with waves above the device kernels' degree: {levels:?}",
         scenario.name
     );
     #[cfg(feature = "gpu")]
@@ -1191,6 +1201,21 @@ fn check_plane_wave_device(
         worst = worst.max(ratio(d.0, r.0)).max(ratio(d.1, r.1));
     }
     let (fmm, floor) = run(&waves.clone().plane_wave_budget(0), &inputs, kind, comm);
+    #[cfg(feature = "gpu")]
+    {
+        // The floor takes one parent per chunk: more launches than the default's, on some rank.
+        let launches = |fmm: &HelmholtzFmm<'_, f64>| {
+            fmm.device_counters()
+                .expect("a device FMM")
+                .plane_wave_launches
+        };
+        let (default_fmm, _) = run(&waves, &inputs, kind, comm);
+        let more = launches(&fmm) > launches(&default_fmm);
+        assert!(
+            !everywhere(!more, comm),
+            "{what}: the budget's floor chunks no more than the default"
+        );
+    }
     drop(fmm);
     assert_same(
         &format!("{what}: the budget's floor"),
@@ -1503,13 +1528,16 @@ fn helmholtz_device() {
         // The exponential M2L on the device (CH7.5d2): `PlaneWave` named on the host check's plan
         // (`check_plane_wave`'s), ε = 10⁻³ on the cube at kD = 20 + 2i (complex k, rank 0 empty;
         // one and three vectors) and the clusters at kD = 20, p = 8 (real k, one plane), Yukawa at
-        // κD = 1, the resolving degrees at 10⁻⁷ and 10⁻⁸ (raised to 28 and 32: the clusters at
+        // κD = 1 (real charges) and κD = 30 (complex charges: two real columns per vector; one and
+        // three vectors), the resolving degrees at 10⁻⁷ and 10⁻⁸ (raised to 28 and 32: the clusters at
         // kD = 1, deep levels at κ_l ≤ 0.08, and the cube at kD = 20 + 2i); in release ε = 10⁻⁶ on
         // the cube at kD = 20 and Yukawa's clusters at κD = 30, 10⁻⁷ (raised).
         let mut wave_cases: Vec<(Scenario, &[usize])> = vec![
             (scenarios()[0].clone(), &[1, 3]),
             (scenarios()[2].clone(), &[1]),
             (yukawa_scenarios()[0].clone(), &[1]),
+            // Yukawa with complex charges: two real columns per vector.
+            (yukawa_scenarios()[1].clone(), &[1, 3]),
         ];
         for scenario in resolving_scenarios() {
             wave_cases.push((scenario, &[1]));

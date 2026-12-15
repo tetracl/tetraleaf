@@ -97,11 +97,37 @@ fn row(v: &GroupedHost, r: usize) -> (&[u32], &[u32]) {
     (&v.sources[range.clone()], &v.groups[range])
 }
 
+/// The working blocks (of 2W values) a parent adds to a chunk besides its new sources' waves, at
+/// most: per direction the geometry's accumulators whose mask meets its computed children, and six
+/// incoming blocks per computed child.
+fn parent_blocks(v: &GroupedHost, parent: &Parent, geometry: &MergeGeometry) -> usize {
+    let mut computed = 0u8;
+    for (o, r) in parent.rows.iter().enumerate() {
+        if r.is_some_and(|r| !row(v, r).0.is_empty()) {
+            computed |= 1 << o;
+        }
+    }
+    let accumulators: usize = Direction::ALL
+        .into_iter()
+        .map(|d| {
+            geometry
+                .accumulators(d)
+                .iter()
+                .filter(|a| a.mask & computed != 0)
+                .count()
+        })
+        .sum();
+    accumulators + 6 * computed.count_ones() as usize
+}
+
 /// The level's lists in chunks of whole parents (module documentation): the parents in the
-/// window's order while their computed children's distinct sources, times `vectors`, fit
-/// `capacity` source columns (one parent always does). `v` is the level's V view of its window
-/// (row r box `window.start + r`), `nboxes` the level's boxes. Per chunk and vector v in turn:
-/// source box b is multipole column b m + v, target t local column (t − window.start) m + v.
+/// window's order while their working blocks, times `vectors`, fit `capacity` blocks of 2W values
+/// (one parent always does): six wave blocks per distinct source of their computed children, and
+/// each parent's accumulators and incoming blocks ([`parent_blocks`]), so that the waves, the
+/// accumulators and the incoming blocks of a chunk together stay within the bound. `v` is the
+/// level's V view of its window (row r box `window.start + r`), `boxes` the level's boxes. Per
+/// chunk and vector v in turn: source box b is multipole column b m + v, target t local column
+/// (t − window.start) m + v.
 pub(super) fn chunks(
     v: &GroupedHost,
     boxes: &[[u32; 3]],
@@ -115,8 +141,8 @@ pub(super) fn chunks(
     let mut out = Vec::new();
     let mut start = 0;
     while start < parents.len() {
-        // The chunk's parents: whole parents while their distinct sources fit.
-        let mut count = 0usize;
+        // The chunk's parents: whole parents while their blocks fit.
+        let (mut count, mut blocks) = (0usize, 0usize);
         let mut end = start;
         let mut read = Vec::new();
         while end < parents.len() {
@@ -130,7 +156,8 @@ pub(super) fn chunks(
                 }
             }
             let added = read.len() - before;
-            if end > start && (count + added) * vectors > capacity {
+            let more = 6 * added + parent_blocks(v, &parents[end], geometry);
+            if end > start && (blocks + more).saturating_mul(vectors) > capacity {
                 for &s in &read[before..] {
                     position[s as usize] = NONE;
                 }
@@ -138,6 +165,7 @@ pub(super) fn chunks(
                 break;
             }
             count += added;
+            blocks += more;
             end += 1;
         }
         for &s in &read {
