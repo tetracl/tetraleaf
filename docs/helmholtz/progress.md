@@ -8639,3 +8639,43 @@ request, using this template:
 - **Laplace:** not touched (new modules; the tables' bits unchanged).
 - **Follow-ups:** CH7.1b (the wiring into `HelmholtzDevice`, with the compile time per backend and degree on the first
   device FMM), next in the locust lane; then CH7.4, CH7.1c.
+
+## 2026-12-15: CH7.1b M2M, L2L and Rotation's M2L on the device
+- **Done:** `HelmholtzDevice` (`tetraleaf-exec/src/helmholtz/device.rs`) runs M2M (each upward pass), L2L and the
+  Rotation levels' M2L with CH7.1a's `helmholtz_rcr` by default, beside P2P and the leaf operators;
+  `host_fallback` takes any of them back to the host. Record `docs/helmholtz/tasks/CH7.1b.md`.
+  - **At attach:** the plan's grouped views (`m2m_local`, `m2m_global`; `l2l` and `v` re-based to the local window) and
+    per level the RCR tables' arrays (`tetraleaf_tables::helmholtz::device`; M2L blocks formed by `y_blocks` where the
+    level stores none).
+  - **Per call:** the host stores' input and output regions up, one launch, the output down (the user, 2026-12-15:
+    "Keep per-call regions (Recommended)").
+  - **On the host:** pruned levels, M2L's override `Off`, any level above `rcr_max_degree`, and every M2L level that is
+    not Rotation's (the waves, the diagonal form, Batched, Dense, Classes). Those M2L calls reach the host operator on
+    every rank.
+  - `HelmholtzOperator::rotation_level` mirrors the host's M2L dispatch.
+- **Tests:** `tests/helmholtz_device.rs`, by CH7.3d's reading (stated in the plan before the runs):
+  - every case on the default placement with all eight kinds on the device, and again under `HelmholtzM2l::Rotation`;
+  - each of the seven expansion kinds alone beside P2P;
+  - `check_translations_launch`: each translation launches more than its host fallback;
+  - the transfer formula with the translations; the unit test of the degree rule.
+- **Checks:**
+  - **The M6:** `helmholtz_device` at 1 and 2 ranks; Clippy; the `cuda` check; docs; unit tests.
+  - **dps31** (correctness): `helmholtz_device` at 1, 2 and 4 ranks; Clippy; `cargo test --workspace` at opt-level 1
+    (1749); doctests (184); MPI list (36 of 36).
+  - **locust:** `helmholtz_device` at 1, 2 and 4 ranks, and the final tree at 1 and 2; the compile-time runs; Clippy.
+- **Findings:**
+  - The worst fraction is 1.1·10⁻³ of the host's error: CH7.3d's P2M at kD = 100, the host's own two-path spread.
+  - The translations are at most 2.3·10⁻⁴ (M2M at kD = 100), elsewhere ≤ 3·10⁻⁶.
+  - Error ratios ≤ 8.5·10⁻⁶; P ranks bit for bit on every backend.
+  - RCR first-run compile, measured on a quiet node: CUDA 0.05–0.30 s and Grace 0.09–0.32 s per variant, 11 variants
+    each, one variant per capacity.
+- **Decisions:** none asked.
+- **Deviations:**
+  - The workspace checks ran on dps31: locust was busy with the Mac lane's CH9.0c2b timing campaign.
+  - My first locust run overlapped that lane's A/B phase. The lane reran it after a message between the sessions; my
+    final run gated on a quiet node; the first run's compile times are discarded.
+- **Self-review by a subagent:** nothing blocking. Its should-fix taken: assert each translation's launches, not only that
+  a Rotation level exists.
+- **Laplace:** not touched (`helmholtz/device.rs`, crate-private accessors in `helmholtz/operator.rs`, docs, the test).
+- **Follow-ups:** none new. CH7.4 is next in the locust lane (its *Needs*, CH7.1b, now met), then CH7.1c. The transfers'
+  cost is CH7.6's; resident expansions are CH7.8's.

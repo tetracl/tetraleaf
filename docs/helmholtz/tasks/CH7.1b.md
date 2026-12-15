@@ -120,6 +120,89 @@ with `CUBECL_DEBUG_LOG` for the compile time per variant (a compile time, not a 
   q = 40) are uploaded once per FMM.
 - No default of the host path changes, so no calibration re-opens.
 
+## Results
+
+Correctness only. The numbers are the test's own printout (rank 0). "Fraction" is the device − host difference over the
+host's error against the direct sum (relative L2, every target), the plan's reading (≤ 10⁻²); "error ratio" is
+|e_d / e_h − 1| (≤ 10⁻³). Worst over every case with more than P2P on the device:
+
+| | CPU runtime (M6) | CPU runtime (Grace) | CPU runtime (dps31, x86) | CUDA (H100) | CUDA (dps31, A4000) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Worst fraction | 1.1·10⁻³ | 1.05·10⁻³ | 6.8·10⁻⁵ | 1.05·10⁻³ | 6.6·10⁻⁵ |
+| Worst error ratio | 6.3·10⁻⁶ | 6.4·10⁻⁶ | 3.2·10⁻⁷ | 8.5·10⁻⁶ | 2.2·10⁻⁷ |
+| P2P alone, device − host (worst) | 3.1·10⁻¹⁶ | 3.0·10⁻¹⁶ | 9.4·10⁻¹⁶ | 3.6·10⁻¹⁶ | 9.4·10⁻¹⁶ |
+
+- **The worst fraction** is CH7.3d's case, P2M at kD = 100 under the defaults: P2M alone gives 1.12·10⁻³ on the M6, which
+  matches the host's own two P2M paths (batched against reference, 2.93·10⁻¹¹ relative L2). The worst new kind there is
+  M2M alone, at 2.3·10⁻⁴ (device − host 6.4·10⁻¹²). On every other case the fractions are at most 3·10⁻⁶ (the raised case
+  at ε = 10⁻⁸). On x86 (dps31) the host's own P2M spread is smaller, and so is the worst fraction.
+- **P ranks and repeats**: the device FMM at 2 and 4 ranks is bit for bit the one-rank device FMM, and two evaluations
+  are bit for bit, on every backend.
+- **The kernels run on the device** (`check_translations_launch`): with Rotation on every level, the default placement
+  launches more kernels than the same FMM with M2M, L2L or M2L on the host, on every case. For example, on the clusters at
+  kD = 20 on the M6: 30 launches, against 25 without M2M, 25 without L2L, and 26 without M2L.
+- **Rotation's levels with V pairs** (rank 0): levels 2–5 on the clusters (kD = 20; Yukawa κD = 30), level 2 on the cubes.
+- **Compile time on the first device run**. Measured on locust with the node quiet (load 1.3–1.5, after the quiet gate
+  below), one rank, one executable per backend, `CUBECL_DEBUG_LOG` and `compile_times.awk`:
+  - **CUDA**: 11 RCR variants of the 58 in the run, 0.048–0.299 s each, 1.03 s in all; every kernel 4.85 s.
+  - **Grace's CPU runtime**: 11 RCR variants, 0.087–0.318 s each, 1.61 s in all; every kernel 5.16 s.
+  - **Per degree**: a variant is (path, input planes, capacity), so a degree compiles its capacity's variant. Degrees
+    0–7 use capacity 7, 8–15 use 15, 16–31 use 31, 32–47 use 47, 48–63 use 63, 64–84 use 84 (85–119 real only, 119).
+    Per FMM the variants are the levels' capacities times the kinds' paths, not one per level.
+  - An earlier run under load 38–60, overlapping another lane's timed runs, gave up to 1.55 s; it is discarded.
+
+## Checks run
+
+- **The M6** (CPU runtime, release): `helmholtz_device` at 1 and 2 ranks (`mpirun --host localhost:6`), on fdbfe7f5 and
+  again on the final tree 9e77c305. Clippy of `tetraleaf-exec` without features and with `cpu,metal`;
+  `check --features cuda`; docs `-D warnings` with `cpu`; the unit tests `the_largest_rcr_degree_on_the_device` and
+  `the_largest_leaf_degree_on_the_device`.
+- **dps31** (correctness only; fdbfe7f5; `/local/betcke/fmm/runs/ch7-1b/`):
+  - `helmholtz_device` with `cpu,cuda` at 1, 2 and 4 ranks (A4000 and x86 CPU runtime);
+  - the crate's unit tests;
+  - Clippy of `tetraleaf-exec` with `cpu,cuda`, and of the workspace;
+  - `cargo test --workspace` at CI's opt-level 1 (1749 passed, 0 failed, 120 ignored), and the doctests (184 passed);
+  - the MPI list at 2 and 4 ranks (36 of 36 launches passed).
+- **locust** (`/data/ucahtbe/fmm/runs/ch7-1b/`):
+  - fdbfe7f5: `helmholtz_device` with `cpu,cuda` at 1, 2 and 4 ranks, the `cuda`-only and `cpu`-only executables, Clippy
+    `cpu,cuda`;
+  - the final tree 9e77c305 (`final/`): the two compile-time runs, `helmholtz_device` with `cpu,cuda` at 1 and 2 ranks,
+    and Clippy `cpu,cuda`.
+
+## Deviations
+
+- **The workspace checks** ran on dps31, not locust. locust was running another lane's timing campaign (CH9.0c2b), so I
+  moved the checks off it. dps31 is the correctness machine the root `CLAUDE.md` names for these checks.
+- **A collision on locust**:
+  - My first locust run (07:09–07:21) overlapped the other lane's A/B phase (07:10–07:18). That lane reran the phase
+    (07:43–07:47) after a message between the sessions.
+  - My final run waited for a quiet node (load below 2 and no `examples/helmholtz_*` process) before its compile-time
+    step, and ended at 07:43:08, before that rerun.
+  - The first run's compile times are discarded.
+- **The degree rule's host path** is not asserted by a test that forces a level above the cap. The unit test checks the
+  rule, and the kD = 100 defaults run levels above CI's capacity on the host there, but assert nothing about it
+  (self-review).
+
+## Self-review
+
+A subagent (the plan, proposal §10 and §2, the branch) found nothing blocking. It verified:
+- the equivalence with the host's calls: levels, skips, regions, re-based rows, planes, degrees, and the blocks formed at
+  attach;
+- the collectives;
+- the transfer formula.
+
+Its should-fixes, taken:
+- `check_rotation` asserted only that some level is Rotation's, not that the device's M2L ran; it is now
+  `check_translations_launch`, launches against each kind's host fallback, agreed across ranks;
+- the docs' nits: the unit tests' doc comments, the region comment, `rotation_level`'s doc, the crate `CLAUDE.md` map.
+
+Not taken: allocating `inputs` only when some translation runs on the device. It costs one buffer of the expansions'
+size per FMM.
+
 ## Pending runs
 
+None.
+
 ## Open questions
+
+None.
