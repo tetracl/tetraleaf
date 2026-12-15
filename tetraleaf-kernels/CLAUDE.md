@@ -131,9 +131,10 @@ M2M, L2L and Rotation M2L, `helmholtz_rcr`).
   `rcr_max_degree`, 31 on CI's 32 kB, 84 complex and 119 real on the H100); `RcrLayout::Cube` only (one unit on the CPU
   runtime), the cubes along z the vectors, f64 only (f32 refused; CH7.7). Contract: every value within C (p + 1) u A of
   the tables (C = 10, A the magnitude chain). Tests `tests/kernels/translate/helmholtz_rcr.rs`: the contract on real k,
-  complex k, Yukawa and low frequency, M2M and L2L on levels 2–4 (full and adaptive, a raised level), M2L over the 316
-  offsets at q = 3, 8, 16, 31 (CUDA also 48, 84), stored and per-call blocks; two launches, a split by rows, vectors
-  and units bit for bit (`fma_may_split`); refusals and panics. Do not change the step order without a sign-off.
+  complex k, Yukawa and low frequency, M2M and L2L on levels 2–4 (full and adaptive, a raised level) and at q to 84, M2L
+  over the 316 offsets at q = 3, 8, 16, 31 (CUDA also 48, 84), stored and per-call blocks, both at f64's range; two
+  launches, a split by rows, vectors and units bit for bit (`fma_may_split`); refusals and panics (17 s on Grace's CPU
+  runtime, 91 s on CUDA). Do not change the step order without a sign-off.
 - Several charge vectors (Phase 6 T5; `SourceInputs::vectors`, `TargetInputs::vectors`,
   `P2pInputs::vectors`, `movement::gather_output`'s `(gradients, vectors)`; CONVENTIONS
   §3.13, "Several charge vectors"): one launch per level call as before, the grid of one

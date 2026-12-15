@@ -1052,13 +1052,10 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   is done when all three are, and CH7.4 and CH7.5d need CH7.1b. Decided at the plan (the user, 2026-12-15: "Keep per-call
   regions (Recommended)"): the expansions stay in the evaluator's host stores, each device call moving its region, as
   CH7.3's; resident expansions with mirrored exchanges are CH7.8, off the list.
-- [ ] **CH7.1a The device RCR kernels.** `tetraleaf_kernels::helmholtz_rcr`: M2M, L2L and Rotation's M2L as one level
-  call each (rotate, the coaxial step real per plane or complex on the parts, rotate back), real k, complex k and Yukawa,
-  one or two planes, the raised levels' two degrees, GPU layouts in the single-body `#[comptime]` form (L9), f64 only;
-  read-only arrays of `HelmholtzTables` in `tetraleaf_tables::helmholtz::device`. *Done when:* every output value
-  within C (p + 1) u A of `HelmholtzTables::{m2m, l2l, m2l}` (C = 10, A the magnitude chain; the plan) on the CPU
-  runtime and CUDA, the identities bit for bit, the arrays restating the host application bit for bit, the compile
-  time per variant stated. *Needs:* CH7.2. *Machines:* locust.
+- [x] **CH7.1a The device RCR kernels.** Record `docs/helmholtz/tasks/CH7.1a.md`. `tetraleaf_kernels::helmholtz_rcr` (M2M,
+  L2L, Rotation's M2L; real k, complex k, Yukawa; raised levels; capacities to 119, shared memory bounding the degree) and
+  `tetraleaf_tables::helmholtz::device`: every value within 0.67 of the contract C (p + 1) u A (C = 10) on the CPU runtime
+  and CUDA, q to 84 and at f64's range, the identities bit for bit; compile 0.09–1.44 s per variant (CUDA).
 - [ ] **CH7.1b M2M, L2L and Rotation's M2L on the device.** `HelmholtzDevice` runs CH7.1a's kernels by default
   (`host_fallback` the host's): M2M and L2L on every level pair, M2L on the levels whose host M2L is Rotation's (the
   others, Batched, Dense, Classes, the waves and the diagonal form, on the host per level until CH7.1c, CH7.5d and

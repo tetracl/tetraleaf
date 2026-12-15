@@ -165,6 +165,87 @@ timing (CH7.6).
   sources of blocks.
 - No default of the host path changes, so no calibration re-opens.
 
+## Results
+
+Final tree b64819fb. The worst ratio |d − h| / ((p + 1) u A) over every value of every case (the contract allows C = 10),
+from the tests' printed lines (locust: `/data/ucahtbe/fmm/runs/ch7-1a/final/rcr-{cpu,cuda}.log`):
+
+| Test | CPU runtime (M6) | CPU runtime (Grace) | CUDA (H100) |
+| --- | ---: | ---: | ---: |
+| M2M and L2L, levels 2–4, every wavenumber, raised level | 0.596 | 0.596 | 0.596 |
+| M2M and L2L at q = 16, 31 (CUDA also 48, 84), child two degrees below | 0.106 | 0.106 | 0.106 |
+| M2L, 316 offsets, q = 3, 8, 16, 31 (CUDA also 48, 84), stored and per-call blocks | 0.674 | 0.674 | 0.674 |
+| At f64's range: translations at q = 41 (at most the capacity), M2L at the capacity below the M2L limit 86–87 | 0.074 (q = 41, 47) | 0.101 (q = 31) | 0.099 (q = 41, 84) |
+
+The worst values are at small p, where the contract's factor p + 1 is small: on CUDA the M2L's worst falls from 0.674 at
+q = 3 to 0.423 (8), 0.195 (16), 0.107 (31), 0.058 (48) and 0.043 (84); the translations at q = 84 at most 0.022. Yukawa's
+M2L at κD = 30, the record's cancelling case, is the 0.674 (q = 3); the contract holds through A there.
+
+**Identities**: two launches, a split by rows, vector v of three against the one-vector launch, and 7 units against the
+default, bit for bit on CUDA and on both CPU runtimes (no value under `fma_may_split` on Grace or the M6), on complex k,
+real k with one and two planes, and Yukawa. **The arrays**: the three steps restated from
+`tetraleaf_tables::helmholtz::device`'s arrays give `HelmholtzTables::{m2m, l2l, m2l}` bit for bit. **The test catches a
+defect**: with the sign of the z-rotation's −m slot flipped the M2L test fails at its first case by 1.8·10¹² of the
+contract (checked by hand on the M6, then restored).
+
+**Capacity** (`rcr_max_degree`): the complex path to 31 on CI's 32 kB (the CPU runtime's shared memory is its L1d), 31 on
+Grace, 47 on the M6 (the range test's "below 32" and "below 48"), 84 on the H100; the real path to 31 on CI and 119 on the H100 (the unit
+test's figures). The M2L tables' f64 limit lies at 86–87 for every
+k̂₂ ≤ 10⁻² (`range::m2l_limit`), so the device's capacity binds first everywhere; the translations' limit (41 at
+k̂₂ = 10⁻⁸) is within the capacities of the M6 and the H100, not of CI or Grace (31).
+
+**Compile time** (the first launch of each variant, compilation included; `CUBECL_DEBUG_LOG` and
+`compile_times.awk`, one test thread per backend on locust): CUDA 27 variants, 0.09–1.44 s each, 13.1 s in all; Grace's
+CPU runtime 16 variants, 0.09–0.41 s, 2.4 s in all. A variant is (path, input planes, capacity, units): one compile per
+capacity, not per degree; the larger capacities compile longest. CH7.1b states it per backend and degree on the first
+device FMM.
+
+**Constraint 1**: `tests/helmholtz/parts.rs`' ignored `print_the_hashes` gives the same eleven hashes on `main` (c468452e)
+and the branch on the M6 (the accessors read, never build).
+
+## Checks run
+
+- **The M6**: `cargo fmt --all`; Clippy of `tetraleaf-tables` and of `tetraleaf-kernels` without features and with
+  `cpu,metal`; `cargo check -p tetraleaf-kernels --features cuda`; docs of both with `-D warnings`; `cargo test -p
+  tetraleaf-tables` (debug: 238 + 39 + 24 + 18 passed); `cargo test -p tetraleaf-kernels` (no features) and with `cpu` in
+  release (118 passed, on 877534b1; the RCR tests again on b64819fb, 6 of 6); `print_the_hashes` on both trees.
+- **locust** (877534b1, `/data/ucahtbe/fmm/runs/ch7-1a/`): the RCR tests with `cpu,cuda` and `--include-ignored` (8 of 8);
+  `cargo test -p tetraleaf-kernels --release --features cpu,cuda -- --include-ignored` (277 passed); Clippy of the kernels
+  with `cpu,cuda` and of the workspace; `cargo test -p tetraleaf-tables --release` (385 passed); `cargo test --workspace`
+  at CI's opt-level 1 (1748 passed, 120 ignored); the doctests (184 passed). On b64819fb (`final/`): the RCR tests per
+  backend (6 of 6 each) and Clippy with `cpu,cuda`.
+- Not run: the MPI list (no MPI crate changed; CI's `run-tests-mpi`), Metal (f64 only).
+
+## Deviations
+
+- **The identity "into a non-zero output against zero plus the add"** is not an identity: the owner starts from the
+  output and adds each entry, so (X + y₁) + y₂ ≠ ((0 + y₁) + y₂) + X in general. The contract covers the non-zero initial
+  output instead (every case starts from random outputs).
+- **M2M and L2L on levels 2–4**, not 2–5: level 5 would be 32,768 parents per call; the levels' work is the same per
+  entry, and the high-degree cases (q to 84) run at levels 1 and 2.
+- **The worst case at f64's range**: the plan named complex k's M2L at the range's top at kD = 100. At kD = 100 level 2 is
+  not a recursion level, and the M2L tables' limit is 86–87 at small k̂ (above every capacity), so the test runs the M2L
+  at the largest capacity below it (84 on the H100, three degrees below), and adds the translations at their own limit
+  (q = 41 at k̂₂ = 10⁻⁸), which the M6 and the H100 take (CI and Grace stop at 31).
+- **Added after the self-review**: the high-degree translations, the identities on Yukawa and one plane, four refusals,
+  and the kernel's skip of an entry below the input slice (below).
+
+## Self-review
+
+A subagent (the plan, proposal §10 and §2, the branch) found one blocking defect: the wrapper checked the plan against the
+view by their counts only, and the plan's smallest source came from the plan's own arrays, so a plan of another view of the
+same shape could let `sources[e] − first_input` underflow and read out of bounds from a safe function. Fixed: the kernel
+skips an entry below the input slice (the entry is the cube's, so every unit skips it alike), and the SAFETY comment states
+it. Its should-fixes taken: the high-degree M2M and L2L (q to 84), the refusals of no vector, a stride below the step, more
+groups than the tables, the input's start with an input of the right length; the module docs on the complex step's
+re-association (each term's two products added in turn, not the rounded complex product); the 32-bit checks of the
+tables and the vectors against the cubes along z; no `DeviceInfo` clone in the wrapper. Its other notes are in the
+deviations above.
+
 ## Pending runs
 
+None.
+
 ## Open questions
+
+None.
