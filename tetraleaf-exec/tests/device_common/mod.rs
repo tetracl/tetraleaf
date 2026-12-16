@@ -2109,7 +2109,8 @@ pub static DIPOLE_DEVICE_CHECKS: std::sync::atomic::AtomicUsize =
 /// cube of `n` seeded points, sources equal to targets, each rank its every-`size`-th
 /// share, moments and charges uniform in [−1, 1)³ and [−1, 1), degree `p` with gradients,
 /// for `SourceType::Dipoles` and `ChargesAndDipoles`: the host `Fmm`'s evaluation at one
-/// thread, then [`check_dipoles`] on `backend`. Prints a line per source type.
+/// thread, then [`check_dipoles`] on `backend`, every build naming the device's strategy
+/// where its `Auto` resolves otherwise than the host's. Prints a line per source type.
 pub fn dipole_scenario<T: Stored + SimdScalar + Equivalence + Default>(
     n: usize,
     p: usize,
@@ -2140,6 +2141,27 @@ pub fn dipole_scenario<T: Stored + SimdScalar + Equivalence + Default>(
             _ => Sources::charges_and_dipoles(&local_q, &local_d),
         };
         let builder = FmmBuilder::<T>::new(p).gradients(true).sources(kind);
+        // The device's strategy, named for every build (the host reference, the fallback and
+        // the device), where `Auto` resolves differently on the device and the host (since
+        // Helmholtz CH7.5e `PlaneWave` on CUDA at f64 p = 6, where the host takes `Batched`):
+        // the check compares placements of one strategy.
+        let device_strategy = builder
+            .clone()
+            .threads(1)
+            .backend(backend)
+            .build(&local, &local, comm)
+            .unwrap_or_else(|error| panic!("the device dipole FMM: {error}"))
+            .strategy();
+        let host_strategy = builder
+            .clone()
+            .build(&local, &local, comm)
+            .unwrap_or_else(|error| panic!("the host dipole FMM: {error}"))
+            .strategy();
+        let builder = if device_strategy == host_strategy {
+            builder
+        } else {
+            builder.strategy(device_strategy)
+        };
         let mut host = builder
             .clone()
             .build(&local, &local, comm)
