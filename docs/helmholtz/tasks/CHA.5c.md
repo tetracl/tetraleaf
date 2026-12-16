@@ -89,6 +89,34 @@ Constraint 1: no Laplace path; Laplace's builder and files are left alone (the n
 rewrite catching a Laplace call of the same name; the compiler rejects `.tune` on `FmmBuilder`, and the plan excludes
 Laplace's files.
 
+## Results (2026-12-16)
+- `HelmholtzFmmBuilder` has 16 user setters, `new`, `build`, the getters `priced_near_costs` and `priced_cost_model`, and
+  the hidden `tune` and `tuning`. `HelmholtzTuning` (`#[doc(hidden)]`, `Clone`, `Debug`, `Default`) has the 48 setters,
+  moved by a script with their bodies and docs (links to the builder's methods renamed). Its `Default` is `main`'s
+  `new()` values field for field (the self-review compared all 66 fields).
+- The build steps read `self.tuning.<field>`; no builder method writes a tuning field, so `tuning(t)` is not
+  order-dependent.
+- The callers were rewritten by a script that wraps a tuning setter with arguments in `.tune(|t| …)` and merges
+  consecutive ones. It skips the operator's `plane_wave_precision(l)` and `DipolePrices::{v_costs, wx_costs}(costs,
+  sources)`, whose names clash. The rewrite covers exec's Helmholtz tests (about 300 calls), validate's `run`
+  (40) and `spikes/census` (4). Laplace's files and tetraleaf-plan are untouched. The harness's flags are unchanged.
+- Public rustdoc names the hidden type in code text, never as a link: rustdoc renders a link to a hidden item as a
+  dangling href, without a warning.
+- `tests/helmholtz/tuning.rs` (two tests) failed to compile on `main`, then passed.
+
+## Checks run (the M6, on `df50c9b2`)
+All passed:
+- fmt; Clippy (default, examples, workspace all targets, exec and validate `--features cpu`, validate `--features rustfft`);
+  `cargo doc --no-deps` `-D warnings`.
+- At opt-level 1: CI's `cargo test`, the doc tests and `cargo test --workspace`.
+- The MPI list at 2 and 4 ranks (36 launches).
+- `spikes/census` from `spikes/`: Clippy `-D warnings` and `cargo test -p tetraleaf-spike-census` (8 tests).
+
+After the self-review's comment fixes (the next commit): fmt, exec's Clippy, exec's docs and `cargo check --features cpu`.
+
+## Deviations
+- The test is in a new `tests/helmholtz/tuning.rs` rather than `build.rs` (which tests the operator's build).
+
 ## Pending runs
 None planned.
 
