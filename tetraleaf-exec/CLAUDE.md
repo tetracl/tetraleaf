@@ -202,7 +202,7 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
   holds the round trip. A type of `tetraleaf-plan` or of Laplace's paths gets no impl here (the harness parses it).
 - Measurement and test settings are never rules, are off or empty by default and change no other
   output: `M2lOverride`, `PlaneWavePrecision::PerLevel`, `VAfterPlan`, `reference_leaves`, `pair_calls`,
-  `m2l_tables_everywhere`, `phi_fingerprint_salt`. `TransferBuild::Direct` is the interpolated build's oracle,
+  `m2l_tables_everywhere`, `translations_everywhere`, `phi_fingerprint_salt`. `TransferBuild::Direct` is the interpolated build's oracle,
   `PlaneWaveRaise::Level` that of `Leaves` and `M2l`, `VAfterPlan::RaisedLevels` under `VRaisedPrice::PerPair`
   that of `PerBox`; `DampingFactor::RADII` is `check_diagonal_range`'s setting, `ComplexDegrees::{Larger,
   Tightened}` and `YukawaVPrice::Chosen` measurement settings (CHA.5b). A setting removed (CHA.5b: the
@@ -294,6 +294,10 @@ module docs `helmholtz::operator` unless named):
 - The waves' tables, buffer and scratch only on the levels with V pairs (CH8.5; the agreed counts of
   `with_diagonal_sources`, 0: none on any rank; such a level keeps its M2L choice, degrees and cost, its level call
   returns; `m2l_tables_everywhere` the trusted path): `the_waves_only_where_v_pairs`, `check_wave_tables`.
+- The translations from the first far level alone (CH8.3; `with_first_far_level`, the coarsest level whose expansions a
+  V, W or X pair reads, counted by `PlanBuffers::of` and agreed; no M2M into or L2L out of a level above it or a pruned
+  one, no table between them; `translations_everywhere` the trusted path): `the_translations_from_the_first_far_level`,
+  `check_translations`.
 - The level tolerance ε_l derived once (CHA.7f; `DegreeRule::level_tolerance(s)`, `Degrees::resolve_levels`,
   `LevelTolerances`, handed to the operator by `with_level_tolerances`, its one setter; never derived again in
   the operator): `helmholtz::degree`; `the_level_tolerance_is_the_degrees`,
@@ -568,7 +572,7 @@ Anything else needs a note in the PR.
 - Within a family: `Dense` for `Batched`; Rotation for the other Helmholtz M2Ls (bit for bit, to
   rounding or within the 1.1 ratios); the pair bodies (`pair_calls`) for the level calls (bit for bit,
   but to rounding under the exponential M2L and the diagonal form);
-  `TransferBuild::Direct`, `HelmholtzPhiStep::Product`, `m2l_tables_everywhere` and the storeless
+  `TransferBuild::Direct`, `HelmholtzPhiStep::Product`, `m2l_tables_everywhere`, `translations_everywhere` and the storeless
   operator for their fast forms; `PlaneWaveRaise::Level` for `Leaves` and `M2l`; `VAfterPlan::RaisedLevels`
   under `VRaisedPrice::PerPair` for `PerBox`; `Fmm::reference_output` for the output pass.
 - `tetraleaf-octree` and `tetraleaf-plan` for the octant and offset order of the tables.

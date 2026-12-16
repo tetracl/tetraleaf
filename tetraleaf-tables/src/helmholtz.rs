@@ -128,7 +128,10 @@
 //! inputs alone by the functions of the serial build, so the tables are the same bits on
 //! any map. A build may also leave out the translations and the M2L tables of some levels
 //! ([`TableChoice`]): `dense`, `classes` and `batched` build f64 tables with the M2L of their
-//! own levels alone. [`Serial`](crate::parts::Serial) is the serial map.
+//! own levels alone. Since Helmholtz CH8.3 it may leave out the translations of some level pairs
+//! alone ([`TableChoice::translation_levels`]: `tetraleaf-exec` builds none above the coarsest
+//! level whose expansions a V, W or X pair reads); the parts of the pairs it builds are the same.
+//! [`Serial`](crate::parts::Serial) is the serial map.
 //!
 //! # Held values
 //!
@@ -292,6 +295,12 @@ pub struct TableChoice<'a> {
     /// blocks. Without them [`m2m`](HelmholtzTables::m2m) and [`l2l`](HelmholtzTables::l2l)
     /// panic (the M2L tables of Dense, Classes and Batched need none).
     pub translations: bool,
+    /// The level pairs whose translations to build, one entry per level: level l's entry names
+    /// the pair l ↔ l + 1 (its M2M into level l, its L2L out of it and its octant blocks; the
+    /// finest level's entry is never read). `None`: every pair (Helmholtz CH8.3). With
+    /// [`translations`](Self::translations) off no pair is built. On a pair left out
+    /// [`m2m`](HelmholtzTables::m2m) and [`l2l`](HelmholtzTables::l2l) panic.
+    pub translation_levels: Option<&'a [bool]>,
     /// The levels with M2L tables, one entry per level (`None`: every level from 2). On
     /// another level [`m2l`](HelmholtzTables::m2l) panics.
     pub m2l_levels: Option<&'a [bool]>,
@@ -308,6 +317,7 @@ impl<'a> TableChoice<'a> {
             m2l_degrees: None,
             block_budget,
             translations: true,
+            translation_levels: None,
             m2l_levels: None,
             block_levels: None,
         }
@@ -453,6 +463,8 @@ struct BuildPlan<T> {
     degrees: Vec<usize>,
     m2l_degrees: Vec<usize>,
     translations: bool,
+    /// Per level whether the pair l ↔ l + 1 is built (`TableChoice::translation_levels`).
+    translated: Vec<bool>,
     yukawa: bool,
     real_shifts: bool,
     octants: [(Azimuth<T>, usize); OCTANT_COUNT],
@@ -485,9 +497,13 @@ impl<T: RealScalar> BuildPlan<T> {
             "the M2L degrees {m2l_degrees:?} must be at least the degrees {degrees:?}, one per level"
         );
         let nlevels = degrees.len();
-        for mask in [choice.m2l_levels, choice.block_levels]
-            .into_iter()
-            .flatten()
+        for mask in [
+            choice.translation_levels,
+            choice.m2l_levels,
+            choice.block_levels,
+        ]
+        .into_iter()
+        .flatten()
         {
             assert_eq!(mask.len(), nlevels, "one entry per level in a level mask");
         }
@@ -536,10 +552,19 @@ impl<T: RealScalar> BuildPlan<T> {
             choice.block_budget,
         );
 
+        // The level pairs translated: every pair but those `translation_levels` leaves out.
+        let translated: Vec<bool> = (0..nlevels)
+            .map(|l| {
+                choice.translations
+                    && l + 1 < nlevels
+                    && choice.translation_levels.is_none_or(|m| m[l])
+            })
+            .collect();
+
         // The parts, each a function of its own inputs (module documentation, "Parts").
         let mut tasks: Vec<Task> = Vec::new();
         for l in 0..nlevels {
-            if choice.translations && l + 1 < nlevels {
+            if translated[l] {
                 tasks.extend([
                     Task::Up(l),
                     Task::Down(l),
@@ -559,6 +584,7 @@ impl<T: RealScalar> BuildPlan<T> {
             degrees: degrees.to_vec(),
             m2l_degrees: m2l_degrees.to_vec(),
             translations: choice.translations,
+            translated,
             yukawa,
             real_shifts,
             octants,
@@ -791,7 +817,7 @@ impl<T: RealScalar> BuildPlan<T> {
         let empty = || SharedValues::owned(Arc::default());
         let levels: Vec<LevelTables<T>> = (0..nlevels)
             .map(|l| {
-                let (up, down, pair_blocks) = if self.translations && l + 1 < nlevels {
+                let (up, down, pair_blocks) = if self.translated[l] {
                     let up = values.next().map(Value::shift);
                     let down = values.next().map(Value::shift);
                     let pair = [(); 2].map(|()| values.next().map_or_else(empty, Value::blocks));
@@ -1009,7 +1035,7 @@ impl<T: RealScalar> HelmholtzTables<T> {
     /// documentation, "Parts" and "Held values"), in the build's order of its parts: per level
     /// from the coarsest, its pair's M2M and L2L steps (each its real parts, then its imaginary
     /// parts where complex) and its two octant block sets (where `choice` builds the
-    /// translations and the level has a child level), its M2L steps by distance key, then its
+    /// translations of the level's pair with its child level), its M2L steps by distance key, then its
     /// stored M2L block sets by polar-angle key. A function of the inputs alone, cheap (no part
     /// is computed): the layout of [`build_share`](Self::build_share)'s values and of
     /// [`from_shared`](Self::from_shared)'s.
@@ -1258,6 +1284,14 @@ impl<T: RealScalar> HelmholtzTables<T> {
         self.translations
     }
 
+    /// Whether the translations between `level` and `level` + 1 were built: the M2M into `level`,
+    /// the L2L out of it and their octant blocks (every pair but the finest level's, unless
+    /// [`TableChoice::translations`] is off or [`TableChoice::translation_levels`] left the pair
+    /// out; Helmholtz CH8.3).
+    pub fn has_translation(&self, level: usize) -> bool {
+        self.levels[level].up.is_some()
+    }
+
     /// Whether `level` has M2L tables (levels from 2, all unless
     /// [`TableChoice::m2l_levels`] named some).
     pub fn has_m2l(&self, level: usize) -> bool {
@@ -1399,6 +1433,21 @@ impl<T: RealScalar> HelmholtzTables<T> {
         }
     }
 
+    /// Panics on a translation of the pair `level` ↔ `level` + 1 that the tables do not hold.
+    fn no_translation(&self, level: usize) -> ! {
+        if !self.translations {
+            panic!("M2M or L2L on tables built without translations")
+        } else if level + 1 >= self.levels.len() {
+            panic!("M2M into the finest level {level}")
+        } else {
+            panic!(
+                "M2M or L2L of the level pair {level} ↔ {} left out of the build \
+                 (`TableChoice::translation_levels`)",
+                level + 1
+            )
+        }
+    }
+
     /// M2M: adds the `vectors` multipoles of child `o` (on `level` + 1) to those of its
     /// parent on `level`, each of `planes` planes (2, or 1 for the real multipoles of real
     /// k and real charges): degrees ≤ p_{l+1} of the child's into the parent's, each slice's
@@ -1406,9 +1455,10 @@ impl<T: RealScalar> HelmholtzTables<T> {
     ///
     /// # Panics
     ///
-    /// If `level` has no child level, o ≥ 8, `planes` is not 1 or 2 (1 only with real
-    /// shifts; only 1 for Yukawa), or a slice is not `vectors` expansions of `planes` planes at its level's
-    /// [`m2l_degree`](Self::m2l_degree).
+    /// If `level` has no child level, the tables have no translations or the build left out the
+    /// pair `level` ↔ `level` + 1 ([`has_translation`](Self::has_translation)), o ≥ 8, `planes`
+    /// is not 1 or 2 (1 only with real shifts; only 1 for Yukawa), or a slice is not `vectors`
+    /// expansions of `planes` planes at its level's [`m2l_degree`](Self::m2l_degree).
     #[allow(clippy::too_many_arguments)]
     pub fn m2m(
         &self,
@@ -1424,7 +1474,7 @@ impl<T: RealScalar> HelmholtzTables<T> {
         let shift = tables
             .up
             .as_ref()
-            .expect("M2M into the finest level, or tables built without translations");
+            .unwrap_or_else(|| self.no_translation(level));
         let (azimuth, key) = self.octants[o];
         self.translate(
             shift,
@@ -1462,7 +1512,7 @@ impl<T: RealScalar> HelmholtzTables<T> {
         let shift = tables
             .down
             .as_ref()
-            .expect("L2L from a parent level of tables built with translations");
+            .unwrap_or_else(|| self.no_translation(level - 1));
         // The shift s_o is −(M2M's): the opposite polar angle and azimuth.
         let (azimuth, key) = self.octants[o];
         let azimuth = Azimuth {

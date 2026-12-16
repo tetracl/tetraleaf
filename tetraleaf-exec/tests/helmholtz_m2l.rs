@@ -2104,6 +2104,11 @@ fn damping_scenario() -> Scenario {
 /// rank builds its share of the RCR parts (CH8.0c3) and its report counts that share: a rank's
 /// share may be empty (at 8 ranks on a node), so the cold build's parts are counted over the node
 /// (Helmholtz CHA.18); Rotation names the tables per rank and counts each rank's.
+///
+/// The defaults run here with every level pair's translations (the hook `translations_everywhere`):
+/// under the defaults alone the sphere builds no RCR part (no translation above its first far
+/// level, Helmholtz CH8.3, and its M2L levels take other families), so the store would hold
+/// nothing to count.
 fn check_table_store(scenario: &Scenario, comm: &SimpleCommunicator) {
     let kind = scenario.charges;
     let node = Node::split(comm);
@@ -2112,7 +2117,8 @@ fn check_table_store(scenario: &Scenario, comm: &SimpleCommunicator) {
     let defaults = HelmholtzFmmBuilder::new(k, scenario.degrees.clone())
         .charges(scenario.charges)
         .gradients(scenario.gradients)
-        .domain(PhysicalBox::new([0.0, 0.0, 0.0, 1.0, 1.0, 1.0]));
+        .domain(PhysicalBox::new([0.0, 0.0, 0.0, 1.0, 1.0, 1.0]))
+        .tune(|t| t.translations_everywhere(true));
     for (setting, plain) in [("the defaults", defaults), ("Rotation", builder(scenario))] {
         let name = &format!("{}, the table store, {setting}", scenario.name);
         let (fmm, expected) = run(&plain, &inputs, kind, comm);

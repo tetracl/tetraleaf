@@ -1113,6 +1113,105 @@ fn check_multipole_buffers(scenario: &Scenario, comm: &SimpleCommunicator) {
     }
 }
 
+/// The translations from the first far level alone (Helmholtz CH8.3), under `default_builder` or
+/// (`defaults`) the library's defaults with 32 points per leaf (the near rules, the pruning and the
+/// tables per node on): the operator's first far level is the coarsest level of the FMM's plan with a
+/// V pair, an X pair into it or a W pair from it (M2P's level + 1), the smallest over the ranks, at
+/// least 2; the tables hold exactly the translations of the level pairs from the larger of it and the
+/// pruned levels; the output is the test hook's (`translations_everywhere`, every pair's tables,
+/// more bytes) bit for bit, and at 2 threads, and the one-rank FMM's. The points are the scenario's
+/// times `scale` in the unit domain (below 1: a corner of it, so that the coarse levels hold no V
+/// pair). Returns the first level translated and the first far level. On every rank or none.
+fn check_translations(
+    scenario: &Scenario,
+    defaults: bool,
+    scale: f64,
+    comm: &SimpleCommunicator,
+) -> (usize, usize) {
+    let rank = comm.rank();
+    let mut inputs = Inputs::new(scenario, 1, comm);
+    for point in inputs.sources.iter_mut().chain(inputs.targets.iter_mut()) {
+        *point = point.map(|x| x * scale);
+    }
+    let kind = scenario.charges;
+    let what = if defaults {
+        "the defaults"
+    } else {
+        "default_builder"
+    };
+    let name = &format!(
+        "{}, {what}, scaled by {scale}: the translations from the first far level",
+        scenario.name
+    );
+    let builder = if defaults {
+        let k = Wavenumber::new(scenario.k.0, scenario.k.1).unwrap();
+        HelmholtzFmmBuilder::new(k, scenario.degrees.clone())
+            .charges(scenario.charges)
+            .gradients(scenario.gradients)
+            .domain(PhysicalBox::new([0.0, 0.0, 0.0, 1.0, 1.0, 1.0]))
+            .max_points_per_leaf(32)
+    } else {
+        default_builder(scenario)
+    };
+    let (fmm, output) = run(&builder, &inputs, kind, comm);
+    // The tables' plan is the FMM's: no setting here builds a second plan after the tables but the
+    // assigned `Global` locals', which moves a pair from one rank to another.
+    let plan = fmm.plan();
+    let nlevels = plan.nlevels();
+    let local = (0..nlevels)
+        .filter_map(|l| {
+            let lists = plan.level(l);
+            if !lists.v().is_empty() || !lists.x().is_empty() {
+                Some(l)
+            } else {
+                (!lists.w().is_empty()).then_some(l + 1)
+            }
+        })
+        .min()
+        .unwrap_or(nlevels) as u64;
+    let mut expected = 0u64;
+    comm.all_reduce_into(&local, &mut expected, SystemOperation::min());
+    let op = fmm.operator();
+    let first = op.first_far_level();
+    let from = first.max(op.pruned_levels());
+    let pairs: Vec<bool> = (0..nlevels)
+        .map(|l| op.tables().has_translation(l))
+        .collect();
+    let good = first as u64 == expected
+        && first >= 2
+        && (0..nlevels).all(|l| pairs[l] == (l >= from && l + 1 < nlevels));
+    assert!(
+        everywhere(good, comm),
+        "{name}: rank {rank}: first far level {first}, the plan's {expected}, {} pruned, pairs \
+         {pairs:?}",
+        op.pruned_levels()
+    );
+    let bytes = op.tables().bytes();
+    let hook = builder.clone().tune(|t| t.translations_everywhere(true));
+    let (all, reference) = run(&hook, &inputs, kind, comm);
+    let every = (0..nlevels - 1).all(|l| all.operator().tables().has_translation(l));
+    let more = all.operator().tables().bytes() > bytes;
+    assert!(
+        everywhere(every && more, comm),
+        "{name}: the hook on rank {rank}: every pair {every}, {} against {bytes} bytes",
+        all.operator().tables().bytes()
+    );
+    assert_same(&format!("{name}: the hook"), &output, &reference, comm);
+    let (_, threaded) = run(&builder.clone().threads(2), &inputs, kind, comm);
+    assert_same(&format!("{name}: 2 threads"), &threaded, &output, comm);
+    check_one_rank(name, &builder, &inputs, kind, &output, comm);
+    if rank == 0 {
+        println!(
+            "{name}: from level {from} (first far level {first}, {} pruned), {:.1} against {:.1} \
+             kB of tables on rank 0",
+            op.pruned_levels(),
+            bytes as f64 / 1e3,
+            all.operator().tables().bytes() as f64 / 1e3
+        );
+    }
+    (from, first)
+}
+
 /// The work counts per level and kind (Helmholtz CHA.7d1, `HelmholtzFmm::level_counts`), under
 /// `default_builder` and the library's defaults (the near rules on): on every rank, level by level,
 /// P2P is `near_interactions`, P2L and M2P are `far_interactions`, and M2L is the V rows' pairs,
@@ -1707,6 +1806,19 @@ fn helmholtz_fmm() {
             comm.size()
         );
     }
+    // The translations from the first far level alone (Helmholtz CH8.3): the coarse levels of a
+    // tree in a corner of its domain hold no V pair (first far level above 2), and complex k's
+    // pruning leaves out more.
+    let (_, cornered) = check_translations(&scenarios()[1], false, 0.2, &comm);
+    assert!(
+        cornered > 2,
+        "the cornered tree's first far level {cornered}"
+    );
+    check_translations(&scenarios()[1], false, 1.0, &comm);
+    check_translations(&sphere_scenario(), true, 1.0, &comm);
+    check_translations(&scenarios()[2], true, 1.0, &comm);
+    let (from, _) = check_translations(&complex_pruning_scenario(), true, 1.0, &comm);
+    assert!(from > 2, "complex k's pruned levels: from level {from}");
     // The work counts per level and kind (CHA.7d1): the sphere and a cube.
     check_level_counts(&sphere_scenario(), &comm);
     check_level_counts(&scenarios()[1], &comm);

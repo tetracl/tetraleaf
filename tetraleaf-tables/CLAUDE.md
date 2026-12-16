@@ -165,8 +165,9 @@ Laplace (records `docs/phase2/T*.md`, `docs/phase6/T13-plane-wave-m2l.md`):
   `child_shifts`, checked by `arrays_match_the_steps`.
 
 Helmholtz (records `docs/helmholtz/tasks/<ID>.md`; tests in `tests/helmholtz/`):
-- RCR tables (CH3.1a; two degrees CH6.1h; contributions CH4.0i): `helmholtz`; `main.rs` (against `rcr`
-  within 2e-13 × max(1, |k̂| a) in the FMM-weighted measure), `contribution.rs`.
+- RCR tables (CH3.1a; two degrees CH6.1h; contributions CH4.0i; some level pairs' translations alone,
+  `TableChoice::translation_levels`, CH8.3): `helmholtz`; `main.rs` (against `rcr` within 2e-13 × max(1, |k̂| a) in
+  the FMM-weighted measure), `contribution.rs`, `parts.rs`' `the_translations_of_some_level_pairs_alone`.
 - The device's arrays (CH7.1a): `helmholtz::device`; `device_arrays.rs` (the three steps restated from them, the
   applications bit for bit). Keep them in step with `translate`'s order.
 - Yukawa's tables (CH2.1a; Batched and Classes CH2.1d1): `helmholtz`, "Yukawa"; `yukawa.rs`.

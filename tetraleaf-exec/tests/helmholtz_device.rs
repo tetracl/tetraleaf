@@ -813,8 +813,10 @@ fn check_diagonal_launch(
 /// On `backend`, that each translation of `builder` runs on the device somewhere (Helmholtz
 /// CH7.1b): the default placement's evaluation launches more kernels than the same FMM with that
 /// kind on the host, on some rank (agreed), for M2M, L2L and M2L (under `HelmholtzM2l::Rotation`,
-/// the device's M2L on every level whose degree its kernels take). Prints the levels whose M2L is
-/// Rotation's with V pairs and the launches (rank 0).
+/// the device's M2L on every level whose degree its kernels take). M2M and L2L run only between
+/// the levels from the first far level and the pruned ones down (Helmholtz CH8.3): where no level
+/// pair is translated (a tree of three levels), neither launches anything, on every rank. Prints
+/// the levels whose M2L is Rotation's with V pairs and the launches (rank 0).
 fn check_translations_launch(
     scenario: &Scenario,
     builder: &HelmholtzFmmBuilder,
@@ -831,6 +833,9 @@ fn check_translations_launch(
         .collect();
     #[cfg(feature = "gpu")]
     {
+        // Some level pair l ↔ l + 1 translated: l from the first far level and the pruned ones.
+        let translated =
+            operator.first_far_level().max(operator.pruned_levels()) + 1 < operator.nlevels();
         let launches = |fmm: &HelmholtzFmm<'_, f64>| {
             fmm.device_counters()
                 .expect("a device FMM")
@@ -847,6 +852,15 @@ fn check_translations_launch(
                 comm,
             );
             let fewer = launches(&without);
+            if kind != OperatorKind::M2l && !translated {
+                assert!(
+                    everywhere(all == fewer, comm),
+                    "{backend}: {}: {kind:?} launches on the device with no level pair translated \
+                     ({all} launches with it, {fewer} without)",
+                    scenario.name
+                );
+                continue;
+            }
             assert!(
                 !everywhere(all == fewer, comm),
                 "{backend}: {}: {kind:?} launches nothing on the device ({all} launches with it, \

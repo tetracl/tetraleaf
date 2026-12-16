@@ -11,7 +11,8 @@
 //! (Helmholtz CH2.2b2) the diagonal form's tables in the store: the operator without one bit for
 //! bit, cold, warm and at k doubled, and the diagonal parts reused per level. And (Helmholtz
 //! CH2.2c) a store capped below one operator's tables: the octave's reuse kept, warm the parts the
-//! store dropped built again, bit for bit.
+//! store dropped built again, bit for bit. And (Helmholtz CH8.3) the translations from the first
+//! far level alone.
 
 use std::sync::Arc;
 
@@ -288,6 +289,162 @@ fn the_rcr_m2l_tables_are_built_where_read() {
     assert!(whole > 0, "no level the diagonal form takes whole");
     assert!(part > 0, "no level the diagonal form takes in part");
     assert!(dropped > whole, "no level of another M2L lost its tables");
+}
+
+/// The M2M into `level` and the L2L out of it, through the pair bodies, of one child per octant,
+/// on random expansions.
+fn translation_outputs(op: &mut HelmholtzOperator<f64>, level: usize) -> Vec<f64> {
+    let mut rng = Rng(23);
+    let mut out = Vec::new();
+    for o in 0..8 {
+        let child = morton::from_index_and_level([o & 1, (o >> 1) & 1, o >> 2], level + 1);
+        let parent = morton::parent(child).expect("level ≥ 1");
+        let multipole: Vec<f64> = (0..op.multipole_size(level + 1))
+            .map(|_| rng.next())
+            .collect();
+        let mut up = vec![0.0; op.multipole_size(level)];
+        op.m2m(
+            child,
+            parent,
+            morton::child_index(child),
+            &multipole,
+            &mut up,
+        );
+        out.extend(up);
+        let local: Vec<f64> = (0..op.local_size(level)).map(|_| rng.next()).collect();
+        let mut down = vec![0.0; op.local_size(level + 1)];
+        op.l2l(parent, child, morton::child_index(child), &local, &mut down);
+        out.extend(down);
+    }
+    out
+}
+
+/// The translations from the first far level alone (Helmholtz CH8.3,
+/// `HelmholtzOperator::with_first_far_level`): above it, and above the pruned levels, no level pair
+/// has translation tables, its M2M and L2L calls do nothing (the pair bodies leave the output
+/// untouched; `level_work` skips them, as `planned_level_work`), and its levels' bytes drop; every
+/// other pair's translations, and every level's degrees, M2L and M2L tables, are the operator's
+/// without it, bit for bit; `with_translations_everywhere` builds and runs every pair again.
+#[test]
+fn the_translations_from_the_first_far_level() {
+    use tetraleaf_exec::fmm::OperatorKind;
+    let k = Wavenumber::new(20.0, 0.0).unwrap();
+    let degrees = [0, 0, 9, 8, 7, 6];
+    let n = degrees.len();
+    let densities = Densities::new(k.kind(), ChargeKind::Complex, 1);
+    let make = || {
+        HelmholtzOperator::<f64>::new(k, densities, &domain(), &degrees, false, 8)
+            .unwrap()
+            .with_m2l(HelmholtzM2l::Rotation, 0)
+    };
+    let report = |op: &HelmholtzOperator<f64>| -> Vec<_> {
+        (0..n)
+            .map(|l| {
+                (
+                    op.m2l_on(l),
+                    op.degree(l),
+                    op.translation_degree(l),
+                    op.tables().m2l_degree(l),
+                    op.tables().has_m2l(l),
+                )
+            })
+            .collect()
+    };
+    let mut full = make();
+    assert_eq!(full.first_far_level(), 0, "every pair by default");
+    let full_bytes: Vec<usize> = (0..n).map(|l| full.tables().level_bytes(l)).collect();
+    let reference: Vec<Vec<f64>> = (0..n - 1)
+        .map(|l| translation_outputs(&mut full, l))
+        .collect();
+    let m2m = OperatorKind::M2m as usize;
+    let l2l = OperatorKind::L2l as usize;
+    // (first far level, pruned levels): the pairs from the larger of the two.
+    for (first, pruned) in [(2, 0), (3, 0), (4, 0), (2, 3), (4, 3)] {
+        let what = format!("first far level {first}, {pruned} levels pruned");
+        let from = first.max(pruned);
+        // The same pruned levels, every pair's tables (before CH8.3 a pruned level kept them).
+        let base = make()
+            .with_pruned_levels(pruned)
+            .with_translations_everywhere(true);
+        let base_work = base.level_work(false);
+        let mut op = make()
+            .with_pruned_levels(pruned)
+            .with_first_far_level(first);
+        assert_eq!(op.first_far_level(), first, "{what}");
+        assert_eq!(report(&op), report(&base), "{what}");
+        let work = op.level_work(false);
+        assert_eq!(op.planned_level_work(false), work, "{what}");
+        for l in 0..n {
+            let kept = l >= from && l + 1 < n;
+            assert_eq!(op.tables().has_translation(l), kept, "{what}: pair {l}");
+            assert_eq!(work[l].skipped[m2m], l < from, "{what}: M2M into level {l}");
+            assert_eq!(
+                work[l].skipped[l2l],
+                l > 0 && l <= from,
+                "{what}: L2L into {l}"
+            );
+            for kind in OperatorKind::ALL.map(|kind| kind as usize) {
+                if kind != m2m && kind != l2l {
+                    assert_eq!(work[l].skipped[kind], base_work[l].skipped[kind], "{what}");
+                }
+            }
+            assert_eq!(work[l].m2l, base_work[l].m2l, "{what}: level {l}");
+            if l + 1 == n {
+                continue;
+            }
+            let out = translation_outputs(&mut op, l);
+            if kept {
+                assert!(out == reference[l], "{what}: pair {l}'s bits");
+                assert_eq!(op.tables().level_bytes(l), full_bytes[l], "{what}");
+            } else {
+                assert!(out.iter().all(|&x| x == 0.0), "{what}: pair {l} ran");
+                assert!(
+                    op.tables().level_bytes(l) < base.tables().level_bytes(l),
+                    "{what}: level {l}"
+                );
+            }
+        }
+        // The test hook: every pair's tables, and the calls but the pruned levels'.
+        let mut hook = make()
+            .with_pruned_levels(pruned)
+            .with_first_far_level(first)
+            .with_translations_everywhere(true);
+        let work = hook.level_work(false);
+        for l in 0..n - 1 {
+            assert!(
+                hook.tables().has_translation(l),
+                "{what}, the hook: pair {l}"
+            );
+            assert_eq!(work[l].skipped[m2m], l < pruned, "{what}, the hook");
+            assert_eq!(
+                hook.tables().level_bytes(l),
+                base.tables().level_bytes(l),
+                "{what}, the hook"
+            );
+            if l >= pruned {
+                assert!(
+                    translation_outputs(&mut hook, l) == reference[l],
+                    "{what}, the hook: pair {l}'s bits"
+                );
+            }
+        }
+    }
+}
+
+/// A V pair above the first far level is refused (Helmholtz CH8.3): its multipoles would come from
+/// no M2M.
+#[test]
+#[should_panic(expected = "above the first far level 3")]
+fn a_v_pair_above_the_first_far_level_is_refused() {
+    let k = Wavenumber::new(20.0, 0.0).unwrap();
+    let densities = Densities::new(k.kind(), ChargeKind::Complex, 1);
+    let mut op = HelmholtzOperator::<f64>::new(k, densities, &domain(), &[0, 0, 9, 8], false, 8)
+        .unwrap()
+        .with_first_far_level(3);
+    let (source, target) = pair(2, 0);
+    let multipole = vec![1.0; op.multipole_size(2)];
+    let mut local = vec![0.0; op.local_size(2)];
+    op.m2l(source, target, 0, &multipole, &mut local);
 }
 
 /// An operator of `k`'s kind and `degrees`, under `m2l` at `tolerance`, its tables built on

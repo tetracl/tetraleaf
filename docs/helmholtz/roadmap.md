@@ -19,16 +19,18 @@ split at four nodes, the rule on the plan in hand), CH8.8 by name (the multipole
 `MultipoleBuffers::Shared` the Helmholtz default: −1.4 to −2.2 GB of a node's peak on W1 kD = 1000) and CH8.9 by name (under
 `Shared` the top's byte cap 1 GiB per node again: the node's peak 1.2–2.8 GB lower in every case, −1.1 % time, bit for
 bit), and CH8.5 by name (the waves' tables, buffer and scratch only on the levels with V pairs: on W1 at 10⁻⁸ the
-leaf level's 0.6 GB of tables a node gone, its 8.6 GB buffer never resident, bit for bit); it waits for H7.G and H9.G.
-locust lane (item 22): CH7.5f, CH0.5, CH7.2, CH7.3, CH7.1 (CH7.1a–c), CH7.4 (CH7.4a, CH7.4b), CH7.5d and CH7.5e done;
-next CH7.6 (at four splits, as CH9.1b), H7.G. Mac lane (item 23): CH9.0a, CH0.8b, CH9.0b,
+leaf level's 0.6 GB of tables a node gone, its 8.6 GB buffer never resident, bit for bit) and CH8.3 by name (no
+translation tables or calls above the first far level, the coarsest a V, W or X pair reads: on W1 at kD = 1000 level 1's
+151 MB a node and 0.9 s of M2M and L2L gone, bit for bit); it waits for H7.G and H9.G. locust lane (item 22): CH7.5f,
+CH0.5, CH7.2, CH7.3, CH7.1 (CH7.1a–c), CH7.4 (CH7.4a, CH7.4b), CH7.5d, CH7.5e and CH7.6 (H7's campaign: the host 0.33 of
+FMM3D's time, the device 1.87) done; next H7.G. Mac lane (item 23): CH9.0a, CH0.8b, CH9.0b,
 CH9.1a (CH9.1a1) and CH9.1c1 done (and, off the list, CH9.0c1, CH9.0c2a and CH9.0c2b, the dipoles' P2P and prices);
-next CH9.1c2 (waits CH7.6, H7.G), H9.G. No timed run on the M6. CHR.3 and CH8.1c closed unrun (into
+next CH9.1c2 (waits H7.G), H9.G. No timed run on the M6. CHR.3 and CH8.1c closed unrun (into
 CH4.6b and CH8.2); D10 signed off (the transform as a GEMM); the Helmholtz device path f64 only at H7's close (D3; CH7.7
 off the list). Off the list: eight H4 tasks, CH4.6b, CH4.9c, CH6.1i, CH2.3e, CH2.3g, CH2.3h, CH2.1d3d, CH2.1d3c3,
-CHA.7d4, CHA.7d5, CH8.3, CH8.4, CH8.6c (CH8.5, CH8.7, CH8.8 and CH8.9 done), CH9.0c, CH9.1a2 and
+CHA.7d4, CHA.7d5, CH8.4, CH8.6c (CH8.3, CH8.5, CH8.7, CH8.8 and CH8.9 done), CH9.0c, CH9.1a2 and
 CH9.1d (which holds the earlier reviews' Alsos for CH9.1: the gate's risk 1, kept off by the user, 2026-12-14). The
-project was renamed tetraleaf on 2026-11-21. Of H7, CH7.1, CH7.2, CH7.3, CH7.4 and CH7.5a–f are done, and of H9, CH9.0a,
+project was renamed tetraleaf on 2026-11-21. Of H7, CH7.1, CH7.2, CH7.3, CH7.4, CH7.5a–f and CH7.6 are done, and of H9, CH9.0a,
 CH9.0b, CH9.1a1, CH9.1b and CH9.1c1. The history of this line until H6.G is in
 `progress.md` and in this file's history (`git show 4b5b37f:docs/helmholtz/roadmap.md`); until H1.G
 in `git show 8475009:docs/helmholtz/roadmap.md`; until the H4 gate in `git show
@@ -1334,12 +1336,10 @@ Condensed at the gate (2026-12-14); the lines in full in `git show 28debd14:docs
   `evaluate_overlapped` under the rule (no caller: the Helmholtz FMM has no overlapped path, Laplace never sets it).
   *Done when:* `far_field` posts each level's copies after its calls and waits before the next level's L2L, the events in
   order, the overlapped recorder and the shadow check passing, bit for bit with the blocking path. *Needs:* CH8.6a.
-- [ ] **CH8.3 The translations above level 2.** Added at CH8.0c3 (its report §5), off the priority list and not in
-  H8.G's *Needs*. At kD = 1000 on W1 the defaults hold 151 MB a rank on level 1: the octant y-blocks of degree
-  max(q₁, p₂) = 241 for the M2M from level 2 into level 1 (degree 0, no V list) and the L2L back. *Done when:* the
-  translations into and out of the levels without a V list measured (bytes per level, their level calls' seconds) on W1 at
-  kD = 500 and 1000, and left out where no output reads them, the outputs bit for bit, or kept with the reason. *Needs:*
-  none.
+- [x] **CH8.3 The translations above level 2.** `helmholtz-ch8-3.md`, record `docs/helmholtz/tasks/CH8.3.md`: no M2M
+  into or L2L out of a level above the first far level (the coarsest a V, W or X pair reads, agreed) or a pruned one, and
+  no table between them; W1 at kD = 1000 (Kathleen 1 × 40) level 1's 151.2 MB a node and 0.82 + 0.09 s of calls gone,
+  bit for bit.
 - [ ] **CH8.4 The table store under the tables per node.** Added at CH8.0d (its record, "The sign-off and the default"),
   off the priority list and not in H8.G's *Needs*. Under the default (`NodeTables::Auto`, per node above one rank per node)
   each rank's store holds only its share of the diagonal and RCR parts (`assign_units`, by the node's size and the choice),
