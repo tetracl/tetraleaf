@@ -9356,12 +9356,17 @@ request, using this template:
   - The M6: fmt, Clippy (workspace, `cpu`, `cpu,metal`), the `cuda` check, docs, `tetraleaf-tables`' tests,
     `tests/helmholtz`.
   - `helmholtz_fmm` at 1, 2 and 4 ranks (opt-level 1; again after the self-review).
-  - Kathleen `check.sbatch root strict` and `mpi.sbatch 1 2 4 8` at `570d7ae0` (the record).
+  - Kathleen at `570d7ae0` (jobs 693258, 693260): three tests failed that assumed some RCR part on three-level trees
+    (`helmholtz_m2l`, `helmholtz_node`, validate's table store check); fixed. On the merge with CHA.5e (`3f07f4ba`):
+    `check.sbatch root strict` (693269) and `mpi.sbatch 1 2 4 8` (693272) passed.
+  - CI's `run-tests-kernels` on the merge: `helmholtz_device` expected device M2M on a three-level tree; fixed, and
+    run on the M6's CPU runtime.
 - **Decisions:** none.
 - **Deviations:**
   - The assigned `Global` locals' weights now price the skipped L2L at 0, so a shared box's assignee may move; only
     rows move, never a bit.
   - The cornered FMM case was added after the self-review.
   - The device's own level calls run no guard.
+  - Four tests that assumed RCR parts or device translations on three-level trees now state CH8.3's behaviour.
 - **Laplace:** not touched (`tetraleaf-tables`' Helmholtz module, `tetraleaf-exec`'s `helmholtz`, tests, tools).
 - **Follow-ups:** none. `range::check` still refuses on every pair's translations (conservative); noted in the report.

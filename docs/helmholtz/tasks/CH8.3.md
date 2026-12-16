@@ -160,7 +160,31 @@ Report `tetraleaf-validate/results/helmholtz-ch8-3.md`; raw outputs `~/projects/
   - MPI: `helmholtz_fmm` at opt-level 1 at 1, 2 and 4 ranks (47.8, 32.1, 29.1 s), and again after the self-review's
     fixes with the cornered case (29.0, 30.4, 24.6 s; all passed).
   - Scripts: `ch8-3-tables.py selftest`; shellcheck.
-- **Kathleen** at `570d7ae0`: `check.sbatch root strict` and `mpi.sbatch 1 2 4 8` (below).
+  - After the Kathleen failures below: `helmholtz_node`, `helmholtz_m2l` (opt-level 1, one rank) and
+    `tetraleaf-validate`'s `helmholtz_accuracy` passed; after the merge of `origin/main` (CHA.5e), `tetraleaf-tables`'
+    tests and `tests/helmholtz` (185 passed: CHA.5e removed one) passed, Clippy on the three crates and the docs clean.
+  - After CI's device failure below: Clippy on `tetraleaf-exec` with and without `cpu`; `helmholtz_device` on the CPU
+    runtime (release, one rank), as CI's `run-tests-kernels` runs it.
+- **Kathleen, first run** at `570d7ae0`: `check.sbatch root strict` (job 693258) and `mpi.sbatch 1 2 4 8` (job 693260)
+  failed in three tests that the M6 checks had not run, each asserting that some RCR part is built:
+  `helmholtz_m2l`'s table store check (the sphere under the defaults), `helmholtz_node`'s `check_rcr` (Yukawa's cube
+  under Dense) and `tetraleaf-validate`'s table store check (W1 under the defaults). Each tree has three levels and
+  its first far level is 2, so it now builds no translation, and those cases no RCR part at all. Every other step
+  and executable passed (`strict` runs `--no-fail-fast`). Fixed in `f49671b9`:
+  - `helmholtz_m2l` runs the defaults with the hook `translations_everywhere`, so the store still has parts to
+    count;
+  - `check_rcr` asks for bytes exactly where the per-rank build has parts;
+  - the validate check asserts that levels 0–1 hold no part under the defaults.
+- **Kathleen, on the merge** `3f07f4ba` (`origin/main` with CHA.5e): `check.sbatch root strict` (job 693269,
+  node-c11a-011, 2,134 s: fmt, Clippy, Clippy on the examples, `cargo test`, docs, Clippy on the workspace,
+  `cargo test --workspace`, all passed) and `mpi.sbatch 1 2 4 8` (job 693272, node-c11a-051, 2,610 s: the MPI list at
+  1, 2, 4 and 8 ranks, all passed).
+- **CI** on `3f07f4ba`: every job passed but `run-tests-kernels`, whose `helmholtz_device` (the device FMM on the CPU
+  runtime, which neither the M6 nor Kathleen runs) asserted that M2M launches on the device for the complex-k cube.
+  Its tree also has three levels, so no level pair is translated and the host runs no M2M or L2L either.
+  `check_translations_launch` now expects launches only where some pair is translated, and otherwise asserts that the
+  device launches none for that kind. The change is under the `gpu` feature, which the Kathleen jobs above do not
+  build.
 
 ## Deviations
 - **The assigned `Global` locals.** Their weights read the cost model per level and kind, which now gives the skipped
@@ -171,6 +195,10 @@ Report `tetraleaf-validate/results/helmholtz-ch8-3.md`; raw outputs `~/projects/
   - The plan's "the plan ... unchanged" holds for the near rules' plan, not the assigned plan.
 - **The cornered case.** The FMM check's case in a corner of its domain (first far level 4 without pruning) was added
   after the self-review, which noted that only pruning had raised the first translated level above 2.
+- **Four tests assumed RCR parts or device translations** on three-level trees (above); the M6 checks of the plan
+  had not run them, Kathleen and CI did. Each now states CH8.3's behaviour. `helmholtz_m2l` keeps the store's count
+  through the hook; the others keep RCR parts, the store's reuse and device translations in their cases that have
+  them (Rotation's, the deeper trees).
 - **The device's guard.** The device's own level calls of M2L, P2L and M2P do not run the guard; the docs say so.
   The builder's level is counted on the plan, so the guard there only matters for a level given by hand.
 
