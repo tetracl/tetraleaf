@@ -9197,6 +9197,44 @@ request, using this template:
 - **Deviations:** the test file (`tuning.rs`, not `build.rs`).
 - **Laplace:** not touched; no D9.
 - **Follow-ups:** CHA.5d, CHA.5e, then CHA.5f (the roadmap).
+
+## 2026-12-16: CHA.5d The harness's one settings parser
+- **Done:**
+  - `FromStr` on 14 Helmholtz setting enums, each parsing its `Display` form and the harness's words; `Display` added
+    where it was missing; one error `UnknownSetting` (tetraleaf-exec's new `helmholtz/names.rs`).
+  - `tetraleaf_validate::helmholtz_flags`: one parser for every flag that `helmholtz_accuracy`, `helmholtz_boxes` and
+    `helmholtz_fmm3d` share (problem, resources, every builder setting; the `--rule` parse with `--yukawa` and `--complex`
+    once). A setting not named takes the base case's value (`--settings harness|defaults`: `Case::new` or
+    `Case::defaults`), so the examples keep no literal default of a `Case` field. Each example keeps only its own flags.
+  - `helmholtz_boxes --settings defaults` (the unnamed `--m2l` is `defaults`, the unnamed `--pruning` `default`; the H5
+    gate's G2), and `helmholtz_accuracy` also takes it.
+  - `helmholtz_accuracy` exits 1 after its tables when a run failed (B32). W3's default N stated against §9.1's 10⁶.
+  - Record `docs/helmholtz/tasks/CHA.5d.md`.
+- **Tests:** `tests/helmholtz/names.rs` (the round trips, the harness's words, the refusals); `helmholtz_flags`' unit
+  tests (no flags give `Case::new`, `--settings defaults` gives `Case::defaults`, each flag sets its field, the rule,
+  refusals).
+- **Evidence:**
+  - `tools/helmholtz/cha-5d-ab.py`: `main`'s and the branch's binaries on 93 command lines covering every flag and word.
+    The rows are the same (times masked) and the exit codes equal.
+  - Boxes' `--settings defaults` gives the rows of `--m2l defaults --pruning default`.
+  - Accuracy's `--settings defaults` gives checksums equal to `main`'s `helmholtz_fmm3d --settings defaults` on real k,
+    complex k and Yukawa.
+  - A forced failure exits 1 at one and two ranks; `main` exited 0.
+- **Checks (the M6):**
+  - fmt; Clippy (default, examples, workspace all targets, validate and exec with `rustfft`); the `cpu` check of exec,
+    validate and bench; docs with `-D warnings`.
+  - At opt-level 1: CI's tests (1,738 passed), the doc tests, `--workspace` (1,790 passed, 0 failed); the MPI list at 2
+    and 4 ranks (see the PR).
+  - exec's `tests/helmholtz` at opt-level 0: 183 s on a loaded M6 (load 4–4.6); the 3 new tests take 0.00 s.
+- **Decisions:** none asked (no Laplace path, convention, dependency or `tetraleaf-plan` interface touched).
+- **Deviations:**
+  - The plan named accuracy's `--settings defaults` against every setting by flags. `diagonal_tolerance` and
+    `diagonal_damping` have no flag, so it was checked against `main`'s `helmholtz_fmm3d --settings defaults` instead.
+  - The A/B's mask was widened to the timed columns by their header after the first pass.
+  - The self-review's fixes: boxes refuses `--sources`, `--moments` and `--samples`; accuracy's "Settings named:" line.
+  - Laplace's `M2lStrategy` got no `FromStr`: constraint 1, and its parsers are Laplace's harness.
+- **Laplace:** not touched; no D9.
+- **Follow-ups:** CHA.5e, then CHA.5f (the roadmap).
 ## 2026-12-16: CH8.5 The waves buffer for the levels with V pairs
 - **Done:** off the list, taken by name on the Kathleen lane (added at CH0.8b, its report §2.5). A level whose M2L is the
   exponential one but which has no V pair on any rank (the agreed counts of `with_diagonal_sources`, 0) takes no waves

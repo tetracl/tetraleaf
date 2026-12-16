@@ -1591,12 +1591,11 @@ item is removed only where the task names it.
   measurement, oracle, H8 and rule settings on the hidden `HelmholtzTuning`, set by `tune(|t| …)` or `tuning(t)`; outputs
   bit for bit. *Sign-off:* the user, 2026-12-15: "Closure over setters (Recommended)"; 2026-12-16: "Problem, resources,
   method (Recommended)".
-- [ ] **CHA.5d The harness's one settings parser.** Split from CHA.5 on 2026-12-15 (review 2026-11-24, P10, K6;
-  2026-12-03, P15, K6; 2026-12-06, G2; 2026-12-08, B32; 2026-12-14, K6). *Done when:* `FromStr` on the setting enums;
-  one flags-to-`Case` parser in `tetraleaf-validate/src` for `helmholtz_accuracy`, `helmholtz_boxes` and
-  `helmholtz_fmm3d`, the `--rule` parse once; `helmholtz_boxes --settings defaults` (the library's every setting, as
-  `helmholtz_fmm3d`'s); a launch whose build fails exits non-zero; W3's default N stated against §9.1's 10⁶; the
-  reports' current scripts run with the same rows. *Needs:* CHA.5c.
+- [x] **CHA.5d The harness's one settings parser.** Split from CHA.5 on 2026-12-15 (review 2026-11-24, P10, K6;
+  2026-12-03, P15, K6; 2026-12-06, G2; 2026-12-08, B32; 2026-12-14, K6). Record `docs/helmholtz/tasks/CHA.5d.md`.
+  `FromStr` on 14 Helmholtz setting enums (`helmholtz/names.rs`); `tetraleaf_validate::helmholtz_flags` the three
+  examples' one parser (the `--rule` parse once; an unnamed setting the base case's), `helmholtz_boxes --settings
+  defaults`, a failed run exits 1, W3's N stated; 91 command lines' rows the same as `main`'s (`tools/helmholtz/cha-5d-ab.py`).
 - [ ] **CHA.5e The Helmholtz module's layout.** Split from CHA.5 on 2026-12-15 (review 2026-11-19, P7; 2026-12-03, P14;
   2026-12-08, P20). *Done when:* a `helmholtz::rules` submodule for the constants and rule functions in place of the
   flat re-exports; one `build(…, parts, Option<&TableStore<T>>)` per Helmholtz table family in place of

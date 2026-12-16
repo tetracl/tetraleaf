@@ -62,6 +62,7 @@ pub mod densities;
 pub mod device;
 pub mod fmm;
 pub(crate) mod machine;
+mod names;
 mod near;
 mod node_signatures;
 mod node_tables;
@@ -98,6 +99,7 @@ pub use fmm::{
     helmholtz_costs, raised_crossover, v_after_plan_crossover, v_costs, v_costs_for, v_crossover,
     wx_costs, wx_costs_for, wx_crossovers, yukawa_raised_crossover,
 };
+pub use names::UnknownSetting;
 pub use node_tables::NodeTables;
 pub use operator::{
     AUTO_PLANE_WAVE_MAX_IM_KAPPA, DEFAULT_DENSE_BUDGET, DEFAULT_DIAGONAL_BUILD,
