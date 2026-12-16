@@ -1249,7 +1249,7 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   `tetraleaf-validate/results/helmholtz-ch7-5e.md`. On CUDA `Auto` takes `PlaneWave` on merge and shift at f64 p = 6–20 and
   f32 p = 6–10 (`tune::CUDA_PLANE_WAVE_F64`, `CUDA_PLANE_WAVE_F32`), `Dense` elsewhere, no N term (with `Auto`'s near pairs the
   evaluation 0.37–0.93× at N ≥ 10⁶, ≤ 1.00× below; errors ≤ 1.07× `Dense`'s); the strategy decision static there; Metal and the
-  CPU runtime unchanged. <SIGNOFF> Follow-up CH7.5g.
+  CPU runtime unchanged. Adoption pending sign-off (the PR's questions 1–2). Follow-up CH7.5g.
 - [ ] **CH7.5g The near rule's cost model on the device.** Added on 2026-12-16 at CH7.5e's plan (the user: "Off-list
   follow-up (Recommended)"; off the priority list): under `Auto` a device build converts the W and X pairs by the host rule's
   cost model (Kathleen's constants), whatever the device resolves to, and a named strategy by its own host model. Measure the

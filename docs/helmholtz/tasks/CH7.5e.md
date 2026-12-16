@@ -132,9 +132,22 @@ processes named (memory: locust shared with tetraloma).
 - Time: the sweep is the long part; if it runs past the night of 2026-12-16 the task leaves H7.G's *Needs*
   (decision 8).
 
+## Results
+
+- The sweep (48 launches, locust, 2026-12-15 22:41 – 2026-12-16 02:12 UTC): the rule read as stated, f64 p = 6–20 and f32
+  p = 6–10, no N term; report §2.
+- D9 (30 launches, 2026-12-16 03:44–04:00 UTC): within `main`'s spread where the rule changes nothing, 1.19–1.73× faster
+  where it does; report §4.
+- The CUDA gates: passed after two test helpers learned a device `PlaneWave` (report §5).
+- Self-review (a subagent on the plan, the proposal's §2 and §10 and the branch): fixed: D9's reading without the 3 %
+  floor this plan never stated (D9 is the spread alone), the docs that still stated the old CUDA rule (`fmm.rs`,
+  `device.rs`, `tune.rs`, the gates' module docs, device-path.md §18.2 and its tables, docs/phase4/README.md), an offered
+  `PlaneWave` candidate refused rather than timed as Rotation, the near-pair check made to fail a row, the report's
+  details. Left: the proposal's §10 CH7.5a–c row says "at p ≥ 12" (the PR's question 2).
+
 ## Pending runs
 
-(filled in step 6)
+None (the verify chain on locust is reported in the PR).
 
 ## Open questions
 

@@ -179,8 +179,8 @@ def report(rows):
             print()
         print(f"## {precision}: errors and builds")
         print()
-        print("| p | errors PlaneWave / Auto, largest (φ, ∇φ) | near pairs kept | Auto ms 10^6 cube | "
-              "PlaneWave ms 10^6 cube | Auto build s 10^6 | PlaneWave build s 10^6 |")
+        print("| p | errors PlaneWave / Auto, largest (φ, ∇φ; relative ℓ2 at the samples) | near pairs kept | "
+              "Auto ms 10^6 cube | PlaneWave ms 10^6 cube | Auto build s 10^6 cube | PlaneWave build s 10^6 cube |")
         print("| ---: | ---: | --- | ---: | ---: | ---: | ---: |")
         for p in ps:
             lines = [line for k in keys if k[3] == p for line in rows[k]]

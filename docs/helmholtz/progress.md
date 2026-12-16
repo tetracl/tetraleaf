@@ -9148,3 +9148,33 @@ request, using this template:
 - Laplace: untouched (`TOP_NODE_BYTES` is the Helmholtz FMM's only).
 - Follow-ups: none new; "Also" lines on CH9.1c2 (CH9.1b's multi-node rows under 4 GiB) and CH7.6 (its record names the
   cap).
+
+## 2026-12-16: CH7.5e The device `Auto` on `PlaneWave`
+- **Done:** on CUDA the device's `M2lStrategy::Auto` resolves to `PlaneWave` on merge and shift at f64 p = 6–20 and f32
+  p = 6–10 (`tune::static_strategy`, `CUDA_PLANE_WAVE_F64`, `CUDA_PLANE_WAVE_F32`) and to `Dense` at the other degrees
+  (Phase 4S decision 9's `Dense` at every p before); where it gives `PlaneWave` the strategy decision is static
+  (`Candidate::PlaneWave`, never timed, stored or read from a cache). Metal, the CPU runtime and the host unchanged.
+  Record `docs/helmholtz/tasks/CH7.5e.md`; report `tetraleaf-validate/results/helmholtz-ch7-5e.md`.
+  - **The sweep:** `layout_sweep --part auto`: `Auto` as it was against `PlaneWave` with `Auto`'s cost model, so both
+    convert the same near pairs (under `Auto` the near rule's model is the host rule's whatever the device resolves to);
+    f64 p = 4–20, f32 p = 4–10, N = 10⁴–10⁷, cube and Plummer sphere, three launches (48, 3.5 h on locust); the reading
+    stated at the plan, applied by `tools/helmholtz/ch7-5e-tables.py`.
+- **Findings:** the evaluation 0.37–0.93× at N ≥ 10⁶ in the adopted range, ≤ 1.00× (medians) at 10⁴ and 10⁵: no N term.
+  CH7.5c's losses at N = 10⁵ were the two named strategies' different near pairs. p = 4 stays `Dense` (f64 1.07×, f32 a
+  tie). Errors within 1.067× `Dense`'s at every case. D9: the unchanged rows (p = 4, f32 p = 12) within `main`'s spread,
+  the changed rows 1.19–1.73× faster with the same errors.
+- **Tests:** `tune.rs`' rule test (every backend, p ≤ 24); `device_cuda.rs`' f64 p = 12 strategy (static `PlaneWave`
+  with and without a table cache, errors within 1.1× the named `Dense`'s) and a tuned f64 p = 4 tuner scenario; the
+  helpers `check_backend` and `dipole_scenario` name a device `PlaneWave` (they assumed `Dense` or `Rotation`).
+- **Checks:** the M6: fmt, Clippy (default, examples, workspace, `cpu`, `cpu,metal`, `cpu,cuda`), docs, the `cuda` check,
+  the rule's unit test. locust: Clippy with `cpu,cuda`, `tetraleaf-exec --features cuda --release` and `-- --ignored`,
+  `device_ranks` at 1, 2 and 4 ranks; the workspace checks at opt-level 1, the CPU-runtime tests and the MPI list at 2
+  and 4 (see the PR).
+- **Decisions:** at the plan (the user, 2026-12-15): the plan and its reading, "Go ahead (Recommended)"; the near rule's
+  device model "Off-list follow-up (Recommended)". The rule's adoption: pending (the PR's questions 1–2).
+- **Deviations:** D9's script first ran six launches; restarted at ten (D9's five per side) before any was read. The
+  plan's dated notes went to docs/phase4/README.md and device-path.md §18.2 as planned, and also to docs/phase4s/README.md
+  decision 9, device-path.md §10.5 and its tables, laplace-fmm-plan.md and workspace-structure.md.
+- **Laplace:** changed by design on CUDA only (the device `Auto`'s output at the adopted degrees is `PlaneWave`'s, within
+  1.07× `Dense`'s errors); the host, Metal, the CPU runtime and every named strategy unchanged; D9 above.
+- **Follow-ups:** CH7.5g (the near rule's cost model on the device, off the list). Next in the locust lane: CH7.6.

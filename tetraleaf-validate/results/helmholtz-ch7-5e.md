@@ -20,13 +20,14 @@ at most 2.6.
    Plummer sphere (medians of three launches); M2L alone 0.15–0.61×. At N = 10⁴ and 10⁵ it is at most 1.00× (the
    median) in that range, so the rule needs no N term: CH7.5c's losses at N = 10⁵ came from the two strategies' own near
    pairs, which `Auto` does not have (its cost model is the host rule's whatever the device resolves to).
-2. **At p = 4 `Dense` holds**: 1.07× in f64 at N = 10⁶ on the cube (Dense faster), a tie in f32 (≤ 1.00).
+2. **At p = 4 `Dense` holds**: 1.07× in f64 at N = 10⁶ on the cube (Dense faster; a noisy row, its launches 0.84–1.08,
+   but its median reads the rule), a tie in f32 (≤ 1.00).
 3. **Errors**: `PlaneWave`'s φ and ∇φ errors at the samples within 1.067× `Auto`'s at every case run (largest at f64
    p = 12), so within CH7.5b's 1.1 at every p the rule takes, including those CH7.5b did not run (f64 p = 6, 7, 10, 14,
    16, 20; f32 p = 6, 7, 10). The near pairs (W and X converted) were the same in every launch.
-4. **Builds**: at p ≥ 12 `PlaneWave` needs no dense tables; with a table cache the builds differ by less than 0.6 s
-   at N = 10⁶ (Auto 2.05–2.64 s, PlaneWave 1.97–2.03 s at f64 p = 12 to 20); without one the dense build at f64 p = 20
-   took 32 s on locust's Grace once (the smoke run).
+4. **Builds**: at p ≥ 12 `PlaneWave` needs no dense tables; with the table cache the sweep's builds at N = 10⁶ on the
+   cube differ by at most 0.61 s (Auto 2.05–2.64 s, PlaneWave 1.97–2.03 s at f64 p = 12 to 20); without a cache `Dense`
+   computes its tables on the host first (the sweep's first build at f64 p = 20 filled the cache).
 5. **Proposed rule** (the PR's question 1): on CUDA `Auto` resolves to `PlaneWave` at f64 p = 6 to 20 and f32 p = 6 to
    10 (the largest f32 degree measured), `Dense` at the others; where it gives `PlaneWave` the strategy decision is
    not tuned and a cached strategy does not override it; Metal and the CPU runtime unchanged.
@@ -87,7 +88,7 @@ p = 16 2,141 → 1,016, p = 20 3,202 → 1,433; the Plummer sphere 916 → 750, 
 
 ### f64: errors and builds
 
-| p | errors PlaneWave / Auto, largest (φ, ∇φ) | near pairs kept | Auto ms 10^6 cube | PlaneWave ms 10^6 cube | Auto build s 10^6 | PlaneWave build s 10^6 |
+| p | errors PlaneWave / Auto, largest (φ, ∇φ; relative ℓ2 at the samples) | near pairs kept | Auto ms 10^6 cube | PlaneWave ms 10^6 cube | Auto build s 10^6 cube | PlaneWave build s 10^6 cube |
 | ---: | ---: | --- | ---: | ---: | ---: | ---: |
 | 4 | 1.006 | yes | 41.70 | 43.92 | 1.94 | 1.94 |
 | 6 | 1.003 | yes | 49.04 | 45.75 | 1.92 | 1.95 |
@@ -127,7 +128,7 @@ p = 16 2,141 → 1,016, p = 20 3,202 → 1,433; the Plummer sphere 916 → 750, 
 
 ### f32: errors and builds
 
-| p | errors PlaneWave / Auto, largest (φ, ∇φ) | near pairs kept | Auto ms 10^6 cube | PlaneWave ms 10^6 cube | Auto build s 10^6 | PlaneWave build s 10^6 |
+| p | errors PlaneWave / Auto, largest (φ, ∇φ; relative ℓ2 at the samples) | near pairs kept | Auto ms 10^6 cube | PlaneWave ms 10^6 cube | Auto build s 10^6 cube | PlaneWave build s 10^6 cube |
 | ---: | ---: | --- | ---: | ---: | ---: | ---: |
 | 4 | 1.006 | yes | 24.28 | 23.62 | 1.92 | 1.91 |
 | 6 | 1.003 | yes | 26.95 | 25.93 | 1.87 | 1.93 |
@@ -154,10 +155,45 @@ p = 16 2,141 → 1,016, p = 20 3,202 → 1,433; the Plummer sphere 916 → 750, 
 - Not measured: f32 above p = 10 (keeps `Dense`), Rotation (Phase 4S T7: slower than `Dense` at every p on the H100),
   the near rule's cost model on the device (an off-list follow-up, CH7.5g, signed off at the plan).
 
-## 4. D9 and the gates
+## 4. D9
 
-See §5 (filled from the runs after the rule: `tetraleaf-bench --backend cuda` A B B A against `main`, and the CUDA
-gates).
+locust's H100, 2026-12-16 03:44–04:00 UTC, `tools/helmholtz/ch7-5e-runs.sh d9` with `DEGREES="4 8 12"`: A = `main`
+dca9aa44 (built in its own tree), B = the branch's binary built at 80cfaf33 (the rule; the later commits change tests,
+docs and the tuner's handling of an offered `PlaneWave`, which a run without a tuning cache never reaches; B's reports
+name the tree's revision at run time, 6022a165). `tetraleaf-bench --backend cuda --precision f32,f64 --degree <p> --n
+1000000` (`Auto`; the uniform cube; 72 host threads; 2 warm-ups, the median of 10 evaluations per launch), ten launches A
+B B A A B B A A B per degree, all exit 0, the GPU free of other compute processes before each and the other processes at
+most 4 % of a core. **Reading** (roadmap D9): per row the median of the five runs' medians per side; outside when B is
+slower than A by more than `main`'s spread (max − min of its five run medians); a row whose strategy the rule changed is
+reported with its gain. `tools/helmholtz/ch7-5e-tables.py d9`:
+
+| precision, p | strategy A → B | A median ms (runs, range) | B median ms (runs, range) | B / A | limit ms | reading | M2L ms A → B | error φ A → B | bit-identical |
+| --- | --- | ---: | ---: | ---: | ---: | --- | --- | --- | --- |
+| f32, 4 | Dense → Dense | 23.768 (5, 22.61–24.27) | 23.782 (5, 23.31–24.04) | 1.001 | 1.66 | within | 2.006 → 2.004 | 6.62e-4 → 6.62e-4 | yes |
+| f32, 8 | Dense → PlaneWave | 31.720 (5, 31.35–31.99) | 26.007 (5, 25.62–26.41) | 0.820 | 0.64 | rule changed: 1.22× faster | 9.357 → 3.383 | 1.36e-5 → 1.36e-5 | yes |
+| f32, 12 | Dense → Dense | 58.709 (5, 58.53–64.59) | 59.282 (5, 58.77–59.55) | 1.010 | 6.06 | within | 32.327 → 32.327 | 1.02e-6 → 1.02e-6 | yes |
+| f64, 4 | Dense → Dense | 44.923 (5, 41.72–45.35) | 45.207 (5, 44.84–45.29) | 1.006 | 3.63 | within | 2.826 → 2.826 | 6.62e-4 → 6.62e-4 | yes |
+| f64, 8 | Dense → PlaneWave | 57.869 (5, 54.19–58.46) | 48.668 (5, 45.62–48.95) | 0.841 | 4.27 | rule changed: 1.19× faster | 14.011 → 4.657 | 1.36e-5 → 1.36e-5 | yes |
+| f64, 12 | Dense → PlaneWave | 98.607 (5, 95.51–105.02) | 57.163 (5, 56.77–60.22) | 0.580 | 9.51 | rule changed: 1.73× faster | 48.124 → 9.996 | 4.35e-7 → 4.47e-7 | yes |
+
+"PlaneWave" is the bench's "PlaneWave, merge and shift on the device". Errors: relative ℓ2 of φ at the bench's 1,000
+sampled targets against the f64 direct sum. M2L: the `sync` build's mean per evaluation, the median of the five runs.
+The rows the rule leaves (p = 4, f32 p = 12) are within `main`'s spread; the rows it changes are 1.19–1.73× faster with
+the same errors to three digits (f64 p = 12: 1.03×).
+
+## 5. The CUDA gates
+
+On locust (H100), `cargo test -p tetraleaf-exec --features cuda --release` (passed) and `-- --ignored` with
+`--no-fail-fast`: the C3.2 and C3.3 gates (`accuracy.rs`, `adaptive.rs`, now under `PlaneWave` on CUDA at p ≥ 6 against
+the host's `PlaneWave`), `device_fmm.rs`, `dipoles.rs`, `multi_rank.rs`, the operator tests passed; `device_cuda.rs` and
+`device_ranks.rs` failed first on two test helpers that assumed a device `Auto` resolves to `Dense` or `Rotation`
+(`device_common::check_backend`'s strategy name and M2L entries; `dipole_scenario`'s host reference, the host's `Auto`,
+`Batched` at f64 p = 6, against the device's `PlaneWave`: 7.6e-6, two methods). With the helpers naming the device's
+strategy, `device_cuda.rs` and `device_ranks.rs` at 1, 2 and 4 ranks passed: the dipoles 1.4–1.6e-16 from the host's
+`PlaneWave` at f64 p = 6; at f64 p = 12 `Auto` resolves to `PlaneWave` with and without a table cache, untuned, its errors
+against the direct sum (every target, the near rule off) 3.85e-8 (φ) and 1.18e-6 (∇φ) against the named `Dense`'s
+3.98e-8 and 1.21e-6. The tuner scenarios at f32 p = 8 and f64 p = 6 (now static `PlaneWave`), f32 p = 3 and the added
+f64 p = 4 (tuned) passed.
 
 ## 6. Reproducing
 
