@@ -119,6 +119,10 @@ impl<T: SimdScalar> PlaneScratch<T> {
     }
 }
 
+/// Per level, the precision and waves per direction of a level with waves left without its
+/// tables, having no V pair on any rank (Helmholtz CH8.5); `None` elsewhere.
+pub(super) type WavesLeftOut = Vec<Option<(Precision, usize)>>;
+
 impl<T: SimdScalar> Kernel<T> {
     /// The exponential M2L's tables of `level`, or `None` where the level runs another M2L.
     #[inline]
@@ -152,10 +156,7 @@ impl<T: SimdScalar> Kernel<T> {
         k_root: Complex<f64>,
         precisions: Option<&[Option<Precision>]>,
         parts: &PoolParts<'_>,
-    ) -> (
-        Option<Vec<Option<Precision>>>,
-        Vec<Option<(Precision, usize)>>,
-    ) {
+    ) -> (Option<Vec<Option<Precision>>>, WavesLeftOut) {
         let Some(precisions) = precisions else {
             return (None, Vec::new());
         };

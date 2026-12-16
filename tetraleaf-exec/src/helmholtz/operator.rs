@@ -626,7 +626,7 @@ pub use diagonal::{
 use diagonal::{DiagonalBuffer, DiagonalLevel, DiagonalScratch, DiagonalSettings};
 pub use phi::{HelmholtzPhiStep, RUSTFFT_VERSION, rustfft_cpu_features};
 pub use plane_wave::{MIN_BUFFER_BOXES, PlaneWaveCounts, PlaneWaveSplit, PlaneWaveTimes};
-use plane_wave::{PlaneBuffer, PlaneScratch};
+use plane_wave::{PlaneBuffer, PlaneScratch, WavesLeftOut};
 use rcr::RcrBuffer;
 pub use rcr::{
     DEFAULT_RCR_BUFFER, RCR_PAIR_FEW_DEGREE, RCR_PAIR_MIN_DEGREE, RCR_PAIR_SHARE, RcrCounts,
@@ -1384,7 +1384,7 @@ struct Kernel<T: SimdScalar> {
     /// on any rank (Helmholtz CH8.5; `with_diagonal_sources`' count 0): each with its
     /// quadrature's precision and waves per direction, so that it reports and costs its M2L as
     /// a built level does. Empty where every level with waves has its tables.
-    waves_left_out: Vec<Option<(Precision, usize)>>,
+    waves_left_out: WavesLeftOut,
     /// The diagonal M2L's settings (Helmholtz CH4.2b1).
     diagonal_settings: DiagonalSettings,
     /// The diagonal M2L's tables per level, where a level takes it.
