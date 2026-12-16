@@ -104,6 +104,13 @@
 //! against the direct sum within `DIAGONAL_RATIO` of the form off, 2 threads and the one-rank FMM bit
 //! for bit; S6's factor named is the default's bits.
 //!
+//! The waves only on the levels with V pairs (Helmholtz CH8.5, `check_wave_tables`): on the 10⁻⁸
+//! scenarios of the resolving degree, under PlaneWave and the library's Auto with every V pair
+//! between leaves converted (`VNear::Crossover(∞)`), a level with waves holds its tables exactly
+//! where some rank has a V pair there, and keeps its M2L either way; the FMM with the tables on
+//! every level with waves (the test hook, the tables before CH8.5) bit for bit with at least the
+//! bytes; 2 threads and the one-rank FMM bit for bit.
+//!
 //! The diagonal form's time rule on raised levels (Helmholtz CH4.3b2a, `check_time_rule_raised`),
 //! leaves on the form's levels (Helmholtz CH4.3e, `check_form_leaves`), the RCR tables in a store
 //! (Helmholtz CH2.2a, `check_table_store`) and the M2L families in a store (Helmholtz CH2.2b3a,
@@ -175,8 +182,7 @@ fn check_auto_plane_wave(scenario: &Scenario, comm: &SimpleCommunicator) {
     // `check_batched_term`).
     let auto = builder(scenario)
         .m2l(HelmholtzM2l::Auto)
-        .auto_plane_wave(true)
-        .batched_term(false);
+        .tune(|t| t.auto_plane_wave(true).batched_term(false));
 
     // Every level the rule gives waves: PlaneWave's output.
     let (_, plane_wave) = run(
@@ -185,7 +191,9 @@ fn check_auto_plane_wave(scenario: &Scenario, comm: &SimpleCommunicator) {
         kind,
         comm,
     );
-    let every = auto.clone().m2l_max_degree(0).m2l_plane_wave_min_degree(0);
+    let every = auto
+        .clone()
+        .tune(|t| t.m2l_max_degree(0).m2l_plane_wave_min_degree(0));
     let (fmm, output) = run(&every, &inputs, kind, comm);
     assert_eq!(fmm.m2l_plane_wave_min_degree(), Some(0));
     for (level, &precision) in rule.iter().enumerate().skip(2) {
@@ -196,10 +204,10 @@ fn check_auto_plane_wave(scenario: &Scenario, comm: &SimpleCommunicator) {
 
     // The rule: Batched to the finest level's degree, waves above it.
     let (_, rotation) = run(&builder(scenario), &inputs, kind, comm);
-    let split = auto
-        .clone()
-        .m2l_max_degree(crossover)
-        .m2l_plane_wave_min_degree(crossover + 1);
+    let split = auto.clone().tune(|t| {
+        t.m2l_max_degree(crossover)
+            .m2l_plane_wave_min_degree(crossover + 1)
+    });
     let (fmm, output) = run(&split, &inputs, kind, comm);
     let op = fmm.operator();
     let mut methods = Vec::new();
@@ -238,16 +246,16 @@ fn check_auto_plane_wave(scenario: &Scenario, comm: &SimpleCommunicator) {
     // The smallest degree above every level's: today's Auto bit for bit.
     let above = degrees.iter().max().unwrap() + 1;
     let (_, none) = run(
-        &split.clone().m2l_plane_wave_min_degree(above),
+        &split.clone().tune(|t| t.m2l_plane_wave_min_degree(above)),
         &inputs,
         kind,
         comm,
     );
-    let today = builder(scenario)
-        .m2l(HelmholtzM2l::Auto)
-        .auto_plane_wave(false)
-        .batched_term(false)
-        .m2l_max_degree(crossover);
+    let today = builder(scenario).m2l(HelmholtzM2l::Auto).tune(|t| {
+        t.auto_plane_wave(false)
+            .batched_term(false)
+            .m2l_max_degree(crossover)
+    });
     let (_, today) = run(&today, &inputs, kind, comm);
     assert_same(&format!("{name}, above every degree"), &none, &today, comm);
 
@@ -270,7 +278,8 @@ fn check_auto_plane_wave(scenario: &Scenario, comm: &SimpleCommunicator) {
         "{name}: on by default"
     );
     assert_eq!(
-        built(&default_builder(scenario).auto_plane_wave(false)).m2l_plane_wave_min_degree(),
+        built(&default_builder(scenario).tune(|t| t.auto_plane_wave(false)))
+            .m2l_plane_wave_min_degree(),
         None,
         "{name}: off"
     );
@@ -445,7 +454,7 @@ fn check_time_rule_raised(scenario: &Scenario, comm: &SimpleCommunicator) -> usi
         let rule = defaults
             .clone()
             .diagonal(HelmholtzDiagonal::Auto)
-            .diagonal_costs(costs);
+            .tune(|t| t.diagonal_costs(costs));
         let (fmm, want) = run(&rule, inputs, kind, comm);
         let op = fmm.operator();
         assert_eq!(fmm.degrees(), &raised[..], "{what}: the degrees");
@@ -509,7 +518,12 @@ fn check_time_rule_raised(scenario: &Scenario, comm: &SimpleCommunicator) -> usi
             assert_same(&format!("{what}, 2 threads"), &threaded, &want, comm);
         }
         if costs == Some(FREE_DIAGONAL) {
-            let (_, chunked) = run(&rule.clone().diagonal_chunk(Some(3)), inputs, kind, comm);
+            let (_, chunked) = run(
+                &rule.clone().tune(|t| t.diagonal_chunk(Some(3))),
+                inputs,
+                kind,
+                comm,
+            );
             assert_same(&format!("{what}, chunks of 3"), &chunked, &want, comm);
         }
         if costs.is_some() {
@@ -527,7 +541,7 @@ fn check_m2l_override(scenario: &Scenario, comm: &SimpleCommunicator) -> usize {
     let debug = cfg!(debug_assertions);
     let rule = default_builder(scenario)
         .diagonal(HelmholtzDiagonal::Auto)
-        .diagonal_costs(Some(FREE_DIAGONAL));
+        .tune(|t| t.diagonal_costs(Some(FREE_DIAGONAL)));
     let (fmm, base) = run(&rule, inputs, kind, comm);
     let op = fmm.operator();
     let nlevels = fmm.nlevels();
@@ -557,10 +571,15 @@ fn check_m2l_override(scenario: &Scenario, comm: &SimpleCommunicator) -> usize {
             assert_eq!(fmm.degrees()[l], degrees[l], "{what}: level {l}'s degree");
         }
     };
-    let overridden = |o: M2lOverride| rule.clone().m2l_overrides(vec![o]);
+    let overridden = |o: M2lOverride| rule.clone().tune(|t| t.m2l_overrides(vec![o]));
 
     // No override: the setting's bits.
-    let (_, none) = run(&rule.clone().m2l_overrides(Vec::new()), inputs, kind, comm);
+    let (_, none) = run(
+        &rule.clone().tune(|t| t.m2l_overrides(Vec::new())),
+        inputs,
+        kind,
+        comm,
+    );
     assert_same("no override", &none, &base, comm);
 
     // RCR on the form's level: the time rule's own RCR there (free RCR costs, which put RCR on
@@ -592,7 +611,7 @@ fn check_m2l_override(scenario: &Scenario, comm: &SimpleCommunicator) -> usize {
     drop(fmm);
     let free_rcr = default_builder(scenario)
         .diagonal(HelmholtzDiagonal::Auto)
-        .diagonal_costs(Some(FREE_RCR));
+        .tune(|t| t.diagonal_costs(Some(FREE_RCR)));
     let (fmm, want) = run(&free_rcr, inputs, kind, comm);
     let only_form = (2..nlevels).all(|l| {
         let op = fmm.operator();
@@ -725,11 +744,13 @@ fn check_m2l_override(scenario: &Scenario, comm: &SimpleCommunicator) -> usize {
             "{}: level {level} at degree {raised}, {m2l:?}",
             scenario.name
         );
-        let raise = rotation.clone().m2l_overrides(vec![M2lOverride {
-            level,
-            degree: Some(raised),
-            m2l,
-        }]);
+        let raise = rotation.clone().tune(|t| {
+            t.m2l_overrides(vec![M2lOverride {
+                level,
+                degree: Some(raised),
+                m2l,
+            }])
+        });
         let (fmm, got) = run(&raise, inputs, kind, comm);
         assert_eq!(fmm.degrees()[level], raised, "{what}");
         assert_eq!(fmm.operator().translation_degree(level), raised, "{what}");
@@ -744,11 +765,13 @@ fn check_m2l_override(scenario: &Scenario, comm: &SimpleCommunicator) -> usize {
     // Refused on every rank, before any collective.
     let refused = rule
         .clone()
-        .m2l_overrides(vec![M2lOverride {
-            level: 1,
-            degree: None,
-            m2l: OverrideM2l::Rcr,
-        }])
+        .tune(|t| {
+            t.m2l_overrides(vec![M2lOverride {
+                level: 1,
+                degree: None,
+                m2l: OverrideM2l::Rcr,
+            }])
+        })
         .build::<f64, _>(&inputs.sources, &inputs.targets, comm);
     assert!(
         matches!(
@@ -859,15 +882,17 @@ fn check_m2l_off(scenario: &Scenario, comm: &SimpleCommunicator) -> usize {
         scenario.name
     );
     let off = |levels: std::ops::Range<usize>| {
-        uniform.clone().m2l_overrides(
-            levels
-                .map(|level| M2lOverride {
-                    level,
-                    degree: None,
-                    m2l: OverrideM2l::Off,
-                })
-                .collect(),
-        )
+        uniform.clone().tune(|t| {
+            t.m2l_overrides(
+                levels
+                    .map(|level| M2lOverride {
+                        level,
+                        degree: None,
+                        m2l: OverrideM2l::Off,
+                    })
+                    .collect(),
+            )
+        })
     };
     // Every level left out: the near field.
     let all_off = off(2..nlevels);
@@ -990,7 +1015,10 @@ fn check_diagonal(scenario: &Scenario, comm: &SimpleCommunicator) -> usize {
     let mut taken = 0;
     for (setting, base) in [
         ("Rotation", builder(scenario)),
-        ("Auto", default_builder(scenario).near_v(VNear::Off)),
+        (
+            "Auto",
+            default_builder(scenario).tune(|t| t.near_v(VNear::Off)),
+        ),
     ] {
         let (fmm, plain) = run(&base, &inputs, kind, comm);
         let plain_errors = errors(scenario, &inputs, &plain, 0, comm);
@@ -998,7 +1026,9 @@ fn check_diagonal(scenario: &Scenario, comm: &SimpleCommunicator) -> usize {
         // The direct build named: the trusted path (the library's default build, interpolated
         // since Helmholtz CH4.2c2's sign-off, is `check_interpolated`'s).
         let ruled = base.clone().diagonal(HelmholtzDiagonal::Rule);
-        let diagonal = ruled.clone().diagonal_build(TransferBuild::Direct);
+        let diagonal = ruled
+            .clone()
+            .tune(|t| t.diagonal_build(TransferBuild::Direct));
         let (mut fmm, want) = run(&diagonal, &inputs, kind, comm);
         let what = format!("{name}, {setting} with the diagonal M2L");
         // The times of the one evaluation, before the second: the diagonal times since the
@@ -1107,7 +1137,10 @@ fn check_diagonal(scenario: &Scenario, comm: &SimpleCommunicator) -> usize {
         }
         runs.push((2, Some(3)));
         for (threads, chunk) in runs {
-            let named = diagonal.clone().threads(threads).diagonal_chunk(chunk);
+            let named = diagonal
+                .clone()
+                .threads(threads)
+                .tune(|t| t.diagonal_chunk(chunk));
             let (fmm, got) = run(&named, &inputs, kind, comm);
             check_diagonal_times(&what, &fmm, threads, 1, comm);
             drop(fmm);
@@ -1135,7 +1168,12 @@ fn check_diagonal(scenario: &Scenario, comm: &SimpleCommunicator) -> usize {
                 check_diagonal_store(&what, scenario, build, &inputs, comm);
             }
             // The budget's floor: every level falls back to RCR, Rotation's bits.
-            let (fmm, floor) = run(&diagonal.clone().diagonal_budget(0), &inputs, kind, comm);
+            let (fmm, floor) = run(
+                &diagonal.clone().tune(|t| t.diagonal_budget(0)),
+                &inputs,
+                kind,
+                comm,
+            );
             assert!(
                 (0..fmm.nlevels()).all(|l| fmm.operator().diagonal_classes(l).is_none()),
                 "{what}: a level diagonal at the budget's floor"
@@ -1204,6 +1242,94 @@ fn check_diagonal(scenario: &Scenario, comm: &SimpleCommunicator) -> usize {
     mixed_anywhere
 }
 
+/// The exponential M2L's tables, buffer and scratch only on the levels with V pairs (Helmholtz
+/// CH8.5), on `scenario` under PlaneWave and under the library's Auto, each with every V pair
+/// between leaves converted (`VNear::Crossover(∞)`: a level whose parents have leaves alone for
+/// children loses every pair): on every rank a level with waves (`m2l_on`) has its tables
+/// (`plane_wave_table_build`) exactly where some rank's plan has a V pair on it; the FMM with
+/// the test hook (`m2l_tables_everywhere`: the waves' tables on every level with waves, the
+/// tables before CH8.5) has them on every such level, the same M2L per level, at least the
+/// waves' bytes and buffer, and the output bit for bit; 2 threads and the one-rank FMM bit for
+/// bit. Returns the levels left out (with waves, without V pairs) over both settings.
+fn check_wave_tables(scenario: &Scenario, comm: &SimpleCommunicator) -> usize {
+    let start = Instant::now();
+    let inputs = Inputs::new(scenario, 1, comm);
+    let kind = scenario.charges;
+    let mut left_out = 0;
+    for (setting, base) in [
+        ("PlaneWave", builder(scenario).m2l(HelmholtzM2l::PlaneWave)),
+        ("Auto", default_builder(scenario)),
+    ] {
+        let what = format!("{}: the waves where V pairs, {setting}", scenario.name);
+        let settings = base.tune(|t| t.near_v(VNear::Crossover(f64::INFINITY)));
+        let (fmm, output) = run(&settings, &inputs, kind, comm);
+        let op = fmm.operator();
+        let nlevels = fmm.nlevels();
+        let built = |op: &tetraleaf_exec::helmholtz::HelmholtzOperator<f64>, l: usize| {
+            op.plane_wave_table_build()
+                .levels
+                .get(l)
+                .is_some_and(|b| b.bytes > 0)
+        };
+        // The plan the evaluator runs is the one the tables were sized from: no V rule after the
+        // plan runs under a named crossover (`VAfterPlan` reads `VNear::CostModel`'s), and the
+        // assigned `Global` locals only move rows, never a pair between ranks' unions.
+        let local: Vec<u64> = (0..nlevels)
+            .map(|l| fmm.plan().level(l).v().len() as u64)
+            .collect();
+        let mut pairs = vec![0u64; nlevels];
+        comm.all_reduce_into(&local[..], &mut pairs[..], SystemOperation::max());
+        let waves: Vec<bool> = (0..nlevels)
+            .map(|l| op.m2l_on(l) == HelmholtzM2l::PlaneWave)
+            .collect();
+        let ok = (0..nlevels).all(|l| built(op, l) == (waves[l] && pairs[l] > 0));
+        assert!(
+            everywhere(ok, comm),
+            "{what}: waves' tables on a level without V pairs, or none on one with \
+             (waves {waves:?}, V pairs {pairs:?})"
+        );
+        let here = (0..nlevels).filter(|&l| waves[l] && pairs[l] == 0).count();
+        left_out += here;
+        let (bytes, buffer) = (op.plane_wave_bytes(), op.plane_wave_buffer_bytes());
+        let (all, got) = run(
+            &settings.clone().tune(|t| t.m2l_tables_everywhere(true)),
+            &inputs,
+            kind,
+            comm,
+        );
+        let hook = all.operator();
+        let ok = (0..nlevels).all(|l| hook.m2l_on(l) == op.m2l_on(l) && built(hook, l) == waves[l])
+            && hook.plane_wave_bytes() >= bytes
+            && hook.plane_wave_buffer_bytes() >= buffer
+            && (here == 0 || hook.plane_wave_bytes() > bytes);
+        assert!(
+            everywhere(ok, comm),
+            "{what}: the hook's waves not on every level with waves, or not more bytes"
+        );
+        let hook_bytes = hook.plane_wave_bytes();
+        drop(all);
+        drop(fmm);
+        assert_same(&format!("{what}: the hook"), &got, &output, comm);
+        let (_, threaded) = run(&settings.clone().threads(2), &inputs, kind, comm);
+        assert_same(&format!("{what}, 2 threads"), &threaded, &output, comm);
+        check_one_rank(&what, &settings, &inputs, kind, &output, comm);
+        if comm.rank() == 0 {
+            println!(
+                "{what}: {here} levels with waves left out (waves {waves:?}, V pairs {pairs:?}), \
+                 {bytes} bytes of waves against {hook_bytes} with them everywhere"
+            );
+        }
+    }
+    if comm.rank() == 0 {
+        println!(
+            "{}: the waves where V pairs, checks passed in {:.1?}",
+            scenario.name,
+            start.elapsed()
+        );
+    }
+    left_out
+}
+
 /// The diagonal form's tolerance at which some level of each diagonal scenario takes all 34
 /// classes (Helmholtz CH2.2b1; its errors are not checked).
 const WHOLE_LEVEL_TOLERANCE: f64 = 0.1;
@@ -1239,7 +1365,7 @@ fn check_m2l_tables(
         .collect();
     let bytes = op.tables().bytes();
     let (all, got) = run(
-        &builder.clone().m2l_tables_everywhere(true),
+        &builder.clone().tune(|t| t.m2l_tables_everywhere(true)),
         inputs,
         kind,
         comm,
@@ -1351,7 +1477,9 @@ fn check_phi_step(
     }
     for (threads, chunk) in runs {
         let (_, again) = run(
-            &fft.clone().threads(threads).diagonal_chunk(chunk),
+            &fft.clone()
+                .threads(threads)
+                .tune(|t| t.diagonal_chunk(chunk)),
             inputs,
             kind,
             comm,
@@ -1367,7 +1495,7 @@ fn check_phi_step(
     // The hook: rank 0's fingerprints salted.
     let salted = fft
         .clone()
-        .phi_fingerprint_salt(if comm.rank() == 0 { 0x5a17 } else { 0 });
+        .tune(|t| t.phi_fingerprint_salt(if comm.rank() == 0 { 0x5a17 } else { 0 }));
     let (fmm, product) = run(&salted, inputs, kind, comm);
     let on = steps(&fmm);
     drop(fmm);
@@ -1424,7 +1552,7 @@ fn check_diagonal_auto(
         let auto = base
             .clone()
             .diagonal(HelmholtzDiagonal::Auto)
-            .diagonal_costs(costs);
+            .tune(|t| t.diagonal_costs(costs));
         let (fmm, want) = run(&auto, inputs, kind, comm);
         let op = fmm.operator();
         let nlevels = fmm.nlevels();
@@ -1519,7 +1647,10 @@ fn check_diagonal_auto(
         if costs.is_some() {
             taken_free = levels.len();
             for (threads, chunk) in [(2, None), (1, Some(3)), (2, Some(1))] {
-                let named = auto.clone().threads(threads).diagonal_chunk(chunk);
+                let named = auto
+                    .clone()
+                    .threads(threads)
+                    .tune(|t| t.diagonal_chunk(chunk));
                 let (fmm, got) = run(&named, inputs, kind, comm);
                 drop(fmm);
                 assert_same(
@@ -1719,7 +1850,7 @@ fn check_diagonal_damping(scenario: &Scenario, comm: &SimpleCommunicator) -> usi
         ("Rotation", builder(scenario), HelmholtzDiagonal::Rule),
         (
             "Auto",
-            default_builder(scenario).diagonal_costs(Some(free)),
+            default_builder(scenario).tune(|t| t.diagonal_costs(Some(free))),
             HelmholtzDiagonal::Auto,
         ),
     ] {
@@ -1730,7 +1861,7 @@ fn check_diagonal_damping(scenario: &Scenario, comm: &SimpleCommunicator) -> usi
         let ruled = base
             .clone()
             .diagonal(form)
-            .diagonal_build(TransferBuild::Direct);
+            .tune(|t| t.diagonal_build(TransferBuild::Direct));
         let (fmm, s6) = run(&ruled, &inputs, kind, comm);
         let s6_classes: Vec<Vec<usize>> = (0..fmm.nlevels())
             .map(|l| fmm.operator().diagonal_classes(l).unwrap_or_default())
@@ -1738,14 +1869,18 @@ fn check_diagonal_damping(scenario: &Scenario, comm: &SimpleCommunicator) -> usi
         drop(fmm);
         // S6's factor named: the default's bits.
         let (fmm, named) = run(
-            &ruled.clone().diagonal_damping(DampingFactor::S6),
+            &ruled
+                .clone()
+                .tune(|t| t.diagonal_damping(DampingFactor::S6)),
             &inputs,
             kind,
             comm,
         );
         drop(fmm);
         assert_same(&format!("{what}: S6's named"), &named, &s6, comm);
-        let radii = ruled.clone().diagonal_damping(DampingFactor::RADII);
+        let radii = ruled
+            .clone()
+            .tune(|t| t.diagonal_damping(DampingFactor::RADII));
         let (fmm, want) = run(&radii, &inputs, kind, comm);
         assert_eq!(fmm.operator().diagonal_damping(), DampingFactor::RADII);
         let radii_classes: Vec<Vec<usize>> = (0..fmm.nlevels())
@@ -1813,17 +1948,21 @@ fn check_diagonal_range(scenario: &Scenario, comm: &SimpleCommunicator) -> usize
         .max_points_per_leaf(32);
     // The time rule at free form costs: W1 at §9.1's N (7,162 points) took level 2 to the form under
     // the defaults (CH5.4b2); on this smaller tree the time rule keeps it on RCR at the default costs.
-    let free = defaults.clone().diagonal_costs(Some(DiagonalCosts {
-        s2f: [0.0, 0.0],
-        f2r: [0.0, 0.0],
-        pair: [0.0, 0.0],
-        rotation: [1.0, 1.0],
-        plane_wave: [1e12, 1e12],
-    }));
+    let free = defaults.clone().tune(|t| {
+        t.diagonal_costs(Some(DiagonalCosts {
+            s2f: [0.0, 0.0],
+            f2r: [0.0, 0.0],
+            pair: [0.0, 0.0],
+            rotation: [1.0, 1.0],
+            plane_wave: [1e12, 1e12],
+        }))
+    });
     let off = builder(scenario)
-        .pruning(Pruning::Off)
+        .tune(|t| t.pruning(Pruning::Off))
         .diagonal(HelmholtzDiagonal::Rule);
-    let radii = off.clone().diagonal_damping(DampingFactor::RADII);
+    let radii = off
+        .clone()
+        .tune(|t| t.diagonal_damping(DampingFactor::RADII));
     let mut levels_on_the_form = 0;
     for (setting, settings, s6) in [
         ("the defaults", &defaults, true),
@@ -2028,18 +2167,16 @@ fn check_table_store(scenario: &Scenario, comm: &SimpleCommunicator) {
             .gradients(scenario.gradients)
             .domain(PhysicalBox::new([0.0, 0.0, 0.0, 1.0, 1.0, 1.0]))
             .max_points_per_leaf(32)
-            .c_leaf(C_LEAF)
-            .near_v(VNear::Off)
-            .near_wx(WxNear::Off)
+            .tune(|t| t.c_leaf(C_LEAF).near_v(VNear::Off).near_wx(WxNear::Off))
             .diagonal(HelmholtzDiagonal::Off)
             // The degrees of `default_builder` (Helmholtz CH2.3d2): under the default's Yukawa
             // term the degrees vary with κ a₀, so the doubled κ's levels would not match the
             // first κ's octave.
-            .degree_rule(DegreeRule::CH4_8B)
+            .tune(|t| t.degree_rule(DegreeRule::CH4_8B))
             .m2l(HelmholtzM2l::Rotation)
             // `builder`'s tables per rank (`default_builder`; Helmholtz CH8.0d's default takes them
             // per node, each rank's store its share).
-            .node_tables(NodeTables::PerRank);
+            .tune(|t| t.node_tables(NodeTables::PerRank));
         let (_, fresh) = run(&doubled, &inputs, kind, comm);
         let (fmm, output) = run(
             &doubled.clone().table_store(stores.clone()),
@@ -2097,18 +2234,20 @@ fn check_diagonal_store(
             .gradients(scenario.gradients)
             .domain(PhysicalBox::new([0.0, 0.0, 0.0, 1.0, 1.0, 1.0]))
             .max_points_per_leaf(32)
-            .c_leaf(C_LEAF)
-            .near_v(VNear::Off)
-            .near_wx(WxNear::Off)
-            .degree_rule(DegreeRule::CH2_3D2)
+            .tune(|t| {
+                t.c_leaf(C_LEAF)
+                    .near_v(VNear::Off)
+                    .near_wx(WxNear::Off)
+                    .degree_rule(DegreeRule::CH2_3D2)
+            })
             .m2l(HelmholtzM2l::Rotation)
             .diagonal(HelmholtzDiagonal::Rule)
-            .diagonal_build(build)
+            .tune(|t| t.diagonal_build(build))
             // The tables per rank, the default before Helmholtz CH8.0d: per node each rank's store
             // holds its share of the parts, and at k doubled the shares fall to other ranks, so the
             // octave is taken from the stores only in part (`helmholtz_node`'s `check_fill_store`
             // holds the per-node store on one k).
-            .node_tables(NodeTables::PerRank)
+            .tune(|t| t.node_tables(NodeTables::PerRank))
     };
     let plain = at(Wavenumber::new(scenario.k.0, scenario.k.1).unwrap());
     let (fmm, expected) = run(&plain, inputs, kind, comm);
@@ -2294,7 +2433,7 @@ fn check_form_leaves(scenario: &Scenario, comm: &SimpleCommunicator) -> [usize; 
     let inputs = Inputs::new(scenario, 1, comm);
     let base = default_builder(scenario)
         .max_points_per_leaf(64)
-        .c_leaf(DEFAULT_C_LEAF);
+        .tune(|t| t.c_leaf(DEFAULT_C_LEAF));
     let (fmm, plain) = run(&base, &inputs, kind, comm);
     let plain_errors = errors(scenario, &inputs, &plain, 0, comm);
     drop(fmm);
@@ -2307,7 +2446,7 @@ fn check_form_leaves(scenario: &Scenario, comm: &SimpleCommunicator) -> [usize; 
         let form = base
             .clone()
             .diagonal(HelmholtzDiagonal::Auto)
-            .diagonal_costs(costs);
+            .tune(|t| t.diagonal_costs(costs));
         let (fmm, want) = run(&form, &inputs, kind, comm);
         let nlevels = fmm.nlevels();
         let op = fmm.operator();
@@ -2420,6 +2559,13 @@ fn helmholtz_m2l() {
             );
         }
     }
+    // The waves only on the levels with V pairs (CH8.5): some level left out at 10⁻⁸.
+    let left_out: usize = resolving_scenarios()
+        .iter()
+        .filter(|scenario| matches!(scenario.degrees, Degrees::Tolerance(e) if e < 1e-7))
+        .map(|scenario| check_wave_tables(scenario, &comm))
+        .sum();
+    assert!(left_out > 0, "no level with waves lost every V pair");
     // The exponential M2L's bounded buffer chunked a level call (CH6.2a): on one rank the
     // clusters' finest level with waves has more sources than the floor holds; on several
     // ranks the one-rank reference of the floor chunks it.

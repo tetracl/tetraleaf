@@ -16,7 +16,7 @@
 //!      crossovers before the plan;
 //!    - [`first_plan`](HelmholtzFmmBuilder::first_plan): the plan, once, on the index
 //!      ([`plan_on`], which the two later plans also use);
-//!    - with [`work_cut`](HelmholtzFmmBuilder::work_cut) on several ranks (Helmholtz CHA.7e2),
+//!    - with `HelmholtzTuning::work_cut` on several ranks (Helmholtz CHA.7e2),
 //!      [`HelmholtzPlan`]'s block weights by the cost model per level and kind, the blocks cut again
 //!      (`Octree::repartition`) and, where they moved, the box counts and the plan again on the new
 //!      cut (the levels and the near rules' prices kept: agreed, the same for every cut);
@@ -389,7 +389,7 @@ where
         Ok(plan)
     }
 
-    /// The work-weighted cut's weights (Helmholtz CHA.7e2, [`HelmholtzFmmBuilder::work_cut`]): on
+    /// The work-weighted cut's weights (Helmholtz CHA.7e2, `HelmholtzTuning::work_cut`): on
     /// the plan of the cut by points, what the operator reads from it
     /// ([`plan_shapes`](HelmholtzFmmBuilder::plan_shapes)) and the operator's settings, unbuilt
     /// ([`operator`](HelmholtzFmmBuilder::operator)), as the build makes them after the routes;
@@ -513,7 +513,7 @@ impl HelmholtzFmmBuilder {
             let supplied = supplied.transpose().map_err(FmmError::from)?;
             // A device backend is opened here, so that its refusals are input errors of this
             // rank agreed by the same all-reduce (Helmholtz CH7.2a, as Laplace's).
-            let device = open_device::<T>(self.backend, self.threads, self.pair_calls)?;
+            let device = open_device::<T>(self.backend, self.threads, self.tuning.pair_calls)?;
             Ok((pool, supplied, device))
         });
         let (pool, supplied, device) = agree(comm, local)?;
@@ -547,13 +547,13 @@ impl HelmholtzFmmBuilder {
         // before the flags below that the resolved setting decides. A rank whose setting differs
         // fails every rank here.
         let requested = [NodeTables::Auto, NodeTables::PerRank, NodeTables::PerNode]
-            .map(|tables| u64::from(self.node_tables == tables));
+            .map(|tables| u64::from(self.tuning.node_tables == tables));
         let local = [requested[0], requested[1], requested[2], node.size() as u64];
         let set = reduced(comm, &local, SystemOperation::max());
         if set[..3].iter().sum::<u64>() != 1 {
             return Err(HelmholtzFmmError::NodeTables);
         }
-        let node_tables = match self.node_tables {
+        let node_tables = match self.tuning.node_tables {
             NodeTables::Auto if set[3] > 1 => NodeTables::PerNode,
             NodeTables::Auto => NodeTables::PerRank,
             tables => tables,
@@ -563,13 +563,14 @@ impl HelmholtzFmmBuilder {
         // collectives the build runs, so a rank that differs fails every rank here, before them.
         let per_node = u64::from(node_tables == NodeTables::PerNode);
         let signatures = u64::from(self.signatures_per_node(node_tables));
-        let counted =
-            u64::from(self.signatures_per_node(node_tables) && self.diagonal_budget != usize::MAX);
+        let counted = u64::from(
+            self.signatures_per_node(node_tables) && self.tuning.diagonal_budget != usize::MAX,
+        );
         // The diagonal tables' fill (Helmholtz CH8.0c2b): the leader's runs other collectives.
-        let leader = u64::from(per_node == 1 && self.diagonal_tables_by_leader);
-        let assigned = self.global_assignment == super::GlobalAssignment::Assigned;
+        let leader = u64::from(per_node == 1 && self.tuning.diagonal_tables_by_leader);
+        let assigned = self.tuning.global_assignment == super::GlobalAssignment::Assigned;
         let budget = if signatures == 1 {
-            self.diagonal_budget as u64
+            self.tuning.diagonal_budget as u64
         } else {
             0
         };
@@ -645,7 +646,7 @@ impl HelmholtzFmmBuilder {
         max_points_per_leaf: usize,
         comm: &'o C,
     ) -> (Vec<MortonKey>, Tree<'o, C>) {
-        let leaf_level = min_leaf_level(&self.k, domain, self.c_leaf);
+        let leaf_level = min_leaf_level(&self.k, domain, self.tuning.c_leaf);
         let options = OctreeOptions::new()
             .with_max_level(self.max_level)
             .with_max_fine_keys(max_points_per_leaf)
@@ -708,12 +709,12 @@ impl HelmholtzFmmBuilder {
         } = agree(
             comm,
             self.degrees
-                .resolve_levels(&self.degree_rule, &self.k, domain, nlevels)
+                .resolve_levels(&self.tuning.degree_rule, &self.k, domain, nlevels)
                 .map_err(HelmholtzFmmError::from),
         )?;
         // An override's degree in place of the rule's (Helmholtz CH4.4b), before every rule
         // that reads the degrees.
-        for o in &self.m2l_overrides {
+        for o in &self.tuning.m2l_overrides {
             if let (Some(p), Some(slot)) = (o.degree, degrees.get_mut(o.level)) {
                 *slot = p;
             }
@@ -722,7 +723,7 @@ impl HelmholtzFmmBuilder {
         // every rank's, which differ only where the ranks' ISAs do.
         // Yukawa's constants are a class of their own (Helmholtz CH2.1d3a).
         let yukawa = self.k.kind() == WavenumberKind::Yukawa;
-        let local = self.m2l_max_degree.unwrap_or_else(|| {
+        let local = self.tuning.m2l_max_degree.unwrap_or_else(|| {
             if yukawa {
                 auto_yukawa_batched_max_degree(isa)
             } else {
@@ -733,6 +734,7 @@ impl HelmholtzFmmBuilder {
         comm.all_reduce_into(&local, &mut max_degree, SystemOperation::min());
         // And the smallest degree of Auto's exponential M2L, agreed alike (Helmholtz CH6.2h).
         let local = self
+            .tuning
             .m2l_plane_wave_min_degree
             .unwrap_or_else(|| auto_plane_wave_min_degree(isa, densities.multipole_planes()))
             as u64;
@@ -751,6 +753,7 @@ impl HelmholtzFmmBuilder {
         // The diagonal form's time rule's costs (Helmholtz CH4.3b1), agreed alike (the
         // largest of each constant).
         let local = self
+            .tuning
             .diagonal_costs
             .unwrap_or_else(|| diagonal_costs(isa))
             .to_array();
@@ -759,6 +762,7 @@ impl HelmholtzFmmBuilder {
         let costs = DiagonalCosts::from_array(agreed_costs);
         // The cost model of Auto's waves on Yukawa (Helmholtz CH2.1d3b), agreed alike.
         let local = self
+            .tuning
             .yukawa_m2l_costs
             .unwrap_or_else(|| yukawa_m2l_costs(isa))
             .to_array();
@@ -769,8 +773,8 @@ impl HelmholtzFmmBuilder {
         // complex k its complex-k term's (CH5.1b), as the operator's do (`with_level_tolerances`).
         let wave_settings = WaveSettings {
             m2l: self.m2l,
-            precision: &self.plane_wave_precision,
-            auto_plane_wave: self.auto_plane_wave,
+            precision: &self.tuning.plane_wave_precision,
+            auto_plane_wave: self.tuning.auto_plane_wave,
             min_degree: usize::try_from(plane_wave_min_degree).unwrap_or(usize::MAX),
             tolerances: tolerances.as_ref(),
         };
@@ -818,7 +822,10 @@ impl HelmholtzFmmBuilder {
         // the points per local leaf, counted before they move (Helmholtz CHA.7e1). Every plan
         // of the octree has the index's local leaves, so the counts, the routes and the leaf
         // ranges hold for it.
-        if self.empty_boxes || self.near_v != VNear::Off || self.near_wx != WxNear::Off {
+        if self.tuning.empty_boxes
+            || self.tuning.near_v != VNear::Off
+            || self.tuning.near_wx != WxNear::Off
+        {
             let counts = LeafCounts::exchange_with_boxes(octree, index, sources, targets)
                 .map_err(|error| FmmError::Evaluator(EvaluatorError::Exchange(error)))?;
             Ok(Some(counts))
@@ -849,7 +856,7 @@ impl HelmholtzFmmBuilder {
         // level runs M2P and P2L at p_w (`PlaneWaveRaise::Level`, `Leaves`), the crossovers
         // are low, which converts fewer pairs, never a wrong one.
         let local: Vec<f64> = (0..degrees.len())
-            .flat_map(|l| match self.near_wx {
+            .flat_map(|l| match self.tuning.near_wx {
                 WxNear::Off => [0.0, 0.0],
                 WxNear::Crossovers { w, x } => [w, x],
                 WxNear::CostModel => wx_crossovers(&wx_cost_model, &v_cost_model, degrees[l]),
@@ -871,15 +878,15 @@ impl HelmholtzFmmBuilder {
             .map(|&raised| {
                 raised
                     && !yukawa_auto
-                    && self.near_v == VNear::CostModel
-                    && self.v_raised_price == VRaisedPrice::PerBox
+                    && self.tuning.near_v == VNear::CostModel
+                    && self.tuning.v_raised_price == VRaisedPrice::PerBox
             })
             .collect();
         // The crossover of each level: named, or the cost model's for the cheapest M2L the
         // setting may run there (Auto's choice after the plan reads the pairs left, so a
         // dearer one only means that more pairs would have paid).
         let crossovers: Vec<f64> = (0..degrees.len())
-            .map(|l| match self.near_v {
+            .map(|l| match self.tuning.near_v {
                 VNear::Off => 0.0,
                 VNear::Crossover(n) => n,
                 VNear::CostModel => {
@@ -921,7 +928,7 @@ impl HelmholtzFmmBuilder {
             let local = leaf_v_shapes(
                 octree.all_keys(),
                 counts.as_ref(),
-                self.empty_boxes,
+                self.tuning.empty_boxes,
                 &raised_levels,
                 &crossovers,
                 agreed.pool.as_deref(),
@@ -966,7 +973,7 @@ impl HelmholtzFmmBuilder {
     }
 
     /// The cost model's constants of `operator`'s levels ([`HelmholtzOperator::planned_level_work`],
-    /// `HelmholtzCosts::level_costs` with [`cost_model`](HelmholtzFmmBuilder::cost_model)'s
+    /// `HelmholtzCosts::level_costs` with `HelmholtzTuning::cost_model`'s
     /// constants or those of `isa`'s class), the largest of each over the ranks (one all-reduce;
     /// constraint 9: ranks of different classes weigh alike). The weights of the work-weighted cut
     /// (Helmholtz CHA.7e2) and of the assigned `Global` locals (CH8.6b).
@@ -980,7 +987,7 @@ impl HelmholtzFmmBuilder {
         T: SimdScalar + Equivalence + Default,
         C: CommunicatorCollectives,
     {
-        let work = operator.planned_level_work(self.pair_calls);
+        let work = operator.planned_level_work(self.tuning.pair_calls);
         // Dipole sources scale P2P, P2M and P2L (Helmholtz CH9.0c2b).
         let local = self
             .priced_cost_model(isa)
@@ -1021,15 +1028,15 @@ impl HelmholtzFmmBuilder {
                 &near.parent,
             )
         };
-        let near_on = self.near_v != VNear::Off || self.near_wx != WxNear::Off;
+        let near_on = self.tuning.near_v != VNear::Off || self.tuning.near_wx != WxNear::Off;
         let plan = plan_on(
             octree,
             index,
             near.counts.as_ref(),
-            self.empty_boxes,
+            self.tuning.empty_boxes,
             (
                 near_on.then_some(&leaf_pairs as &dyn Fn(LeafPair) -> bool),
-                (self.near_v != VNear::Off).then_some(&v_pairs as &dyn Fn(VPair) -> bool),
+                (self.tuning.near_v != VNear::Off).then_some(&v_pairs as &dyn Fn(VPair) -> bool),
             ),
             None,
         )?;
@@ -1051,7 +1058,7 @@ impl HelmholtzFmmBuilder {
         let isa = agreed.isa;
         // Auto's term for Batched (Helmholtz CH4.0): each level's V pairs and boxes, each
         // box counted by the rank that computes it, summed over the ranks.
-        let shapes = if self.batched_term {
+        let shapes = if self.tuning.batched_term {
             let nlevels = plan.nlevels();
             let mut local = vec![0u64; 2 * nlevels];
             for (l, counts) in local.as_chunks_mut::<2>().0.iter_mut().enumerate() {
@@ -1091,10 +1098,10 @@ impl HelmholtzFmmBuilder {
         // (constraint 7); with the tables per node, the node's one copy, at most the node's budget,
         // undivided (Helmholtz CH8.0b).
         let dense_budget = match agreed.node_tables {
-            NodeTables::PerNode => self.dense_budget.min(self.dense_node_budget),
+            NodeTables::PerNode => self.dense_budget.min(self.tuning.dense_node_budget),
             _ => self
                 .dense_budget
-                .min(self.dense_node_budget / agreed.ranks_per_node),
+                .min(self.tuning.dense_node_budget / agreed.ranks_per_node),
         };
         // The operator's buffers from the plan (`PlanBuffers`), counted on every rank; the node's
         // union of the sources where the signatures are counted per node (Helmholtz CH8.0c2a).
@@ -1135,7 +1142,7 @@ impl HelmholtzFmmBuilder {
             .unwrap_or(u64::MAX);
         let mut occupied_level = 0u64;
         comm.all_reduce_into(&local, &mut occupied_level, SystemOperation::min());
-        let pruned = match (self.pruning, agreed.tolerance) {
+        let pruned = match (self.tuning.pruning, agreed.tolerance) {
             (Pruning::Threshold(theta), Some(epsilon)) if occupied_level != u64::MAX => {
                 pruned_levels(&self.k, domain, epsilon, theta, occupied_level as usize)
             }
@@ -1170,12 +1177,12 @@ impl HelmholtzFmmBuilder {
             &levels.degrees,
             self.gradients,
             levels.max_leaf_points,
-            self.block_budget,
+            self.tuning.block_budget,
         )?
         .with_p2p(self.p2p)
         .expect("the P2P kernel's ISA is available (checked in step 1)")
-        .with_reference_leaves(self.reference_leaves)
-        .with_m2l_tables_everywhere(self.m2l_tables_everywhere)
+        .with_reference_leaves(self.tuning.reference_leaves)
+        .with_m2l_tables_everywhere(self.tuning.m2l_tables_everywhere)
         .with_table_store_option(
             self.table_stores
                 .as_ref()
@@ -1187,49 +1194,54 @@ impl HelmholtzFmmBuilder {
         .with_m2l_plane_wave_min_degree(Some(
             usize::try_from(levels.plane_wave_min_degree).unwrap_or(usize::MAX),
         ))
-        .with_auto_plane_wave(self.auto_plane_wave)
-        .with_plane_wave_precision(self.plane_wave_precision.clone())
+        .with_auto_plane_wave(self.tuning.auto_plane_wave)
+        .with_plane_wave_precision(self.tuning.plane_wave_precision.clone())
         .with_level_tolerances(levels.tolerances.clone())
-        .with_plane_wave_split(self.plane_wave_split)
-        .with_plane_wave_raise(self.plane_wave_raise)
+        .with_plane_wave_split(self.tuning.plane_wave_split)
+        .with_plane_wave_raise(self.tuning.plane_wave_raise)
         .with_m2l_min_columns(Some(shapes.min_columns))
         .with_level_shapes(shapes.shapes)
-        .with_m2l_block_targets(self.m2l_block_targets)
+        .with_m2l_block_targets(self.tuning.m2l_block_targets)
         .with_m2l(self.m2l, shapes.dense_budget)
         // The bound first: sized for the boxes without it, the buffer would hold every box of
         // the largest level until the bound came (218 GB on W3 at kD = 500; Helmholtz CH4.0c).
         .with_plane_wave_buffer(
-            (self.plane_wave_budget != usize::MAX).then(|| self.plane_wave_budget / ranks_per_node),
+            (self.tuning.plane_wave_budget != usize::MAX)
+                .then(|| self.tuning.plane_wave_budget / ranks_per_node),
         )
         .with_plane_wave_boxes(&buffers.level_boxes)
-        .with_rcr_split(self.rcr_split)
-        .with_rcr_buffer((self.rcr_budget != usize::MAX).then(|| self.rcr_budget / ranks_per_node))
+        .with_rcr_split(self.tuning.rcr_split)
+        .with_rcr_buffer(
+            (self.tuning.rcr_budget != usize::MAX).then(|| self.tuning.rcr_budget / ranks_per_node),
+        )
         .with_rcr_levels(&buffers.rcr_levels)
         .with_diagonal_budget(
-            (self.diagonal_budget != usize::MAX).then(|| self.diagonal_budget / ranks_per_node),
+            (self.tuning.diagonal_budget != usize::MAX)
+                .then(|| self.tuning.diagonal_budget / ranks_per_node),
         )
         // One copy of the conversions per node under `NodeTables::PerNode` (Helmholtz CH8.0c1):
         // counted once per node, against the node's budget undivided.
         .with_diagonal_tables_budget(
-            (agreed.node_tables == NodeTables::PerNode && self.diagonal_budget != usize::MAX)
-                .then_some(self.diagonal_budget),
+            (agreed.node_tables == NodeTables::PerNode
+                && self.tuning.diagonal_budget != usize::MAX)
+                .then_some(self.tuning.diagonal_budget),
         )
         .with_diagonal_sources(Some(buffers.diagonal_sources.clone()))
         .with_diagonal_node_sources(buffers.diagonal_node_sources.clone())
         .with_signatures_per_node(agreed.signature_node.is_some())
-        .with_diagonal_tables_by_leader(self.diagonal_tables_by_leader)
+        .with_diagonal_tables_by_leader(self.tuning.diagonal_tables_by_leader)
         .with_diagonal_costs(Some(levels.costs))
         .with_diagonal_shapes(Some(shapes.diagonal_shapes))
         .with_yukawa_m2l_costs(Some(levels.yukawa_costs))
-        .with_diagonal_chunk(self.diagonal_chunk)
-        .with_diagonal_build(self.diagonal_build)
-        .with_diagonal_damping(self.diagonal_damping)
-        .with_diagonal_tolerance(self.diagonal_tolerance)
+        .with_diagonal_chunk(self.tuning.diagonal_chunk)
+        .with_diagonal_build(self.tuning.diagonal_build)
+        .with_diagonal_damping(self.tuning.diagonal_damping)
+        .with_diagonal_tolerance(self.tuning.diagonal_tolerance)
         .with_diagonal(self.diagonal)
         .with_phi_step(self.phi_step)
-        .with_m2l_overrides(self.m2l_overrides.clone())
+        .with_m2l_overrides(self.tuning.m2l_overrides.clone())
         .with_pruned_levels(shapes.pruned);
-        if let Some(mul_add) = self.m2l_mul_add {
+        if let Some(mul_add) = self.tuning.m2l_mul_add {
             operator = operator.with_m2l_mul_add(mul_add);
         }
         if let Some(pool) = &agreed.pool {
@@ -1269,8 +1281,8 @@ impl HelmholtzFmmBuilder {
         let mut operator = operator;
         let degrees = &levels.degrees;
         let chosen_on = levels.yukawa_auto
-            && self.near_v == VNear::CostModel
-            && self.yukawa_v_price == YukawaVPrice::Chosen;
+            && self.tuning.near_v == VNear::CostModel
+            && self.tuning.yukawa_v_price == YukawaVPrice::Chosen;
         if !chosen_on {
             return Ok((
                 operator,
@@ -1308,7 +1320,7 @@ impl HelmholtzFmmBuilder {
             .map(|l| {
                 runs_waves[l]
                     && levels.wave_degrees[l] > degrees[l]
-                    && self.v_raised_price == VRaisedPrice::PerBox
+                    && self.tuning.v_raised_price == VRaisedPrice::PerBox
             })
             .collect();
         let mut chosen_v_shapes = None;
@@ -1319,7 +1331,7 @@ impl HelmholtzFmmBuilder {
             let local = leaf_v_shapes(
                 all_keys,
                 near.counts.as_ref(),
-                self.empty_boxes,
+                self.tuning.empty_boxes,
                 &raised,
                 &per_pair,
                 pool,
@@ -1380,7 +1392,7 @@ impl HelmholtzFmmBuilder {
                 &tree.octree,
                 index,
                 near.counts.as_ref(),
-                self.empty_boxes,
+                self.tuning.empty_boxes,
                 (Some(&leaf_pairs), Some(&v_pairs)),
                 None,
             )?;
@@ -1447,7 +1459,7 @@ impl HelmholtzFmmBuilder {
         // is nothing to agree.
         #[cfg(feature = "rustfft")]
         let operator = {
-            let local = operator.phi_fingerprints(self.phi_salt);
+            let local = operator.phi_fingerprints(self.tuning.phi_salt);
             let low = reduced(comm, &local, SystemOperation::min());
             let high = reduced(comm, &local, SystemOperation::max());
             let product: Vec<bool> = low.iter().zip(&high).map(|(a, b)| a != b).collect();
@@ -1488,7 +1500,8 @@ impl HelmholtzFmmBuilder {
     {
         let (crossovers, grouped) = (&chosen.crossovers, &chosen.grouped);
         let (counts, all_keys) = (near.counts.as_ref(), tree.octree.all_keys());
-        let on = self.near_v == VNear::CostModel && self.v_after_plan != VAfterPlan::Off;
+        let on =
+            self.tuning.near_v == VNear::CostModel && self.tuning.v_after_plan != VAfterPlan::Off;
         let v_leaf_pairs: Vec<u64> = if on {
             let index = plan.index();
             let leaf = |l: usize, i: usize| {
@@ -1554,7 +1567,8 @@ impl HelmholtzFmmBuilder {
             |pair: VPair| v_rule(pair, crossovers, grouped, (all_keys, counts), &final_parent);
         // The assigned `Global` locals (Helmholtz CH8.6b): the setting is agreed in step 2, the
         // constants by one all-reduce, so every rank weighs every box alike.
-        let assign = self.global_assignment == super::GlobalAssignment::Assigned && comm.size() > 1;
+        let assign =
+            self.tuning.global_assignment == super::GlobalAssignment::Assigned && comm.size() > 1;
         let costs = assign.then(|| self.agreed_level_costs(operator, agreed.isa, comm));
         let leaf_points = agreed.max_points_per_leaf;
         let weight = |global: GlobalBox| {
@@ -1596,7 +1610,14 @@ impl HelmholtzFmmBuilder {
             };
             let leaf_pairs = |pair: LeafPair| near.leaf_pair(pair);
             let rules: NearPredicates<'_> = (Some(&leaf_pairs), Some(&v_pairs_after));
-            plan_on(&tree.octree, index, counts, self.empty_boxes, rules, global)?
+            plan_on(
+                &tree.octree,
+                index,
+                counts,
+                self.tuning.empty_boxes,
+                rules,
+                global,
+            )?
         } else if assign {
             // Without a raised level the rule goes on the plan in hand (Helmholtz CH8.7), with
             // its near rules: `first_plan`'s (or `YukawaVPrice::Chosen`'s second plan's, which
@@ -1607,16 +1628,16 @@ impl HelmholtzFmmBuilder {
             // the ghost leaves numbered, so that build takes a fresh index of the octree.
             let index = BoxIndex::of_octree(&tree.octree).map_err(FmmError::Plan)?;
             let leaf_pairs = |pair: LeafPair| near.leaf_pair(pair);
-            let near_on = self.near_v != VNear::Off || self.near_wx != WxNear::Off;
+            let near_on = self.tuning.near_v != VNear::Off || self.tuning.near_wx != WxNear::Off;
             let rules: NearPredicates<'_> = (
                 near_on.then_some(&leaf_pairs as &dyn Fn(LeafPair) -> bool),
-                (self.near_v != VNear::Off).then_some(&v_final as &dyn Fn(VPair) -> bool),
+                (self.tuning.near_v != VNear::Off).then_some(&v_final as &dyn Fn(VPair) -> bool),
             );
             assign_on(
                 plan,
                 (&tree.octree, index),
                 counts,
-                self.empty_boxes,
+                self.tuning.empty_boxes,
                 rules,
                 global,
             )?

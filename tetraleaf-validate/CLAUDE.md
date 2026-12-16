@@ -15,7 +15,8 @@ added, in the task record that added it and in its report under `results/` (Lapl
 - Laplace: `accuracy` (single translations), `fmm_accuracy` (the complete FMM), `calibration` (p and
   the leaf size), `p2p_kernels`, `p2p_device` and `device_fmm` (both feature `gpu`), `peaks`
   (per-device peaks), `scaling` (the distributed FMM at scale).
-- Helmholtz: `helmholtz_workloads` (W1–W4 of proposal §9.1), `helmholtz_accuracy` (the FMM against the
+- Helmholtz: `helmholtz_workloads` (W1–W4 of proposal §9.1), `helmholtz_flags` (the harness examples'
+  one settings parser, Helmholtz CHA.5d), `helmholtz_accuracy` (the FMM against the
   sampled direct sum), `helmholtz_boxes` (the box measure and the level study), `helmholtz_calibration`
   (the degree rule's fits), `helmholtz_fmm3d` (FMM3D's files and the crosscheck),
   `helmholtz_yukawa_pairs` (Yukawa's truncation per pair), `helmholtz_diagonal_pairs` (the diagonal form's
@@ -69,9 +70,18 @@ added, in the task record that added it and in its report under `results/` (Lapl
   shown to reach the settings it holds (Helmholtz CHA.15). A changed library default updates `Case::defaults`
   and leaves `Case::new`; the examples' own defaults stay as they are for the same reason (their docs
   name them).
-- A new builder setting gets a `Case` field (`None` the library's, or the old value named in
-  `Case::new`) and, where a run varies it, an example option; a measurement setting of the library
-  (`M2lOverride`, `VAfterPlan`, `reference_leaves`, …) is empty or off in both constructors.
+- A new builder setting (most go on `HelmholtzTuning`, set in `run` through `tune`, Helmholtz CHA.5c)
+  gets a `Case` field (`None` the library's, or the old value named in `Case::new`) and, where a run
+  varies it, an option in `helmholtz_flags` (a field of `HarnessFlags`, its words, `apply`, a row of
+  its tests and of its module table), never one example's own parse; a measurement setting of the
+  library (`M2lOverride`, `VAfterPlan`, `reference_leaves`, …) is empty or off in both constructors.
+- `helmholtz_flags` is the one parser of `helmholtz_accuracy`, `helmholtz_boxes` and `helmholtz_fmm3d`
+  (Helmholtz CHA.5d): each shared flag's words once, a setting not named the base case's
+  (`--settings harness|defaults`: `Case::new` or `Case::defaults`), so an example keeps no literal default
+  of a `Case` field. An example keeps its own flags (`OWN`) only where its words differ; boxes and fmm3d
+  name the shared settings beyond their older ones in a line "Settings named:". A launch whose run fails
+  exits non-zero on every rank. `tools/helmholtz/cha-5d-ab.py` with `cha-5d-lines.txt` compares two builds'
+  rows line for line (times masked): rerun it when a parse changes.
 - New `Row` fields, table columns and summary keys go after the existing ones, which keep their order and
   meaning, so that the earlier reports' scripts read old and new outputs alike. `helmholtz_calibrate`'s
   `point:` lines stay readable by `fit` and `refit` in every earlier form.

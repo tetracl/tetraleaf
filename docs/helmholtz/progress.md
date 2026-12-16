@@ -9178,3 +9178,84 @@ request, using this template:
 - **Laplace:** changed by design on CUDA only (the device `Auto`'s output at the adopted degrees is `PlaneWave`'s, within
   1.07× `Dense`'s errors); the host, Metal, the CPU runtime and every named strategy unchanged; D9 above.
 - **Follow-ups:** CH7.5g (the near rule's cost model on the device, off the list). Next in the locust lane: CH7.6.
+
+## 2026-12-16: CHA.5c The builder's tuning struct
+- **Done:**
+  - `HelmholtzFmmBuilder` keeps the user's settings: 16 setters for the problem, the resources and the M2L picked.
+  - 48 measurement, oracle, H8 and rule settings moved verbatim onto the hidden `HelmholtzTuning`, set by
+    `builder.tune(|t| …)` or `tuning(t)`.
+  - The callers were rewritten by a script (exec's Helmholtz tests, validate's `run`, `spikes/census`); Laplace's files
+    were untouched.
+  - Record `docs/helmholtz/tasks/CHA.5c.md`.
+- **Tests:** `tests/helmholtz/tuning.rs`: the default is the builder's; `tune` equals a named `tuning`; a later
+  `tuning` replaces an earlier `tune` (by `Debug`). Outputs are bit for bit by construction, held by `check_defaults` and
+  the MPI list.
+- **Checks (the M6):** fmt, Clippy (all targets, `cpu`, `rustfft`), docs `-D warnings`, CI's tests, the doc tests and
+  `--workspace` at opt-level 1, the MPI list at 2 and 4 ranks (36 passed), `spikes/census` Clippy and tests.
+- **Decisions:** "Closure over setters (Recommended)" (2026-12-15); "Problem, resources, method (Recommended)" (the
+  user, 2026-12-16, given in this session before the plan).
+- **Deviations:** the test file (`tuning.rs`, not `build.rs`).
+- **Laplace:** not touched; no D9.
+- **Follow-ups:** CHA.5d, CHA.5e, then CHA.5f (the roadmap).
+
+## 2026-12-16: CHA.5d The harness's one settings parser
+- **Done:**
+  - `FromStr` on 14 Helmholtz setting enums, each parsing its `Display` form and the harness's words; `Display` added
+    where it was missing; one error `UnknownSetting` (tetraleaf-exec's new `helmholtz/names.rs`).
+  - `tetraleaf_validate::helmholtz_flags`: one parser for every flag that `helmholtz_accuracy`, `helmholtz_boxes` and
+    `helmholtz_fmm3d` share (problem, resources, every builder setting; the `--rule` parse with `--yukawa` and `--complex`
+    once). A setting not named takes the base case's value (`--settings harness|defaults`: `Case::new` or
+    `Case::defaults`), so the examples keep no literal default of a `Case` field. Each example keeps only its own flags.
+  - `helmholtz_boxes --settings defaults` (the unnamed `--m2l` is `defaults`, the unnamed `--pruning` `default`; the H5
+    gate's G2), and `helmholtz_accuracy` also takes it.
+  - `helmholtz_accuracy` exits 1 after its tables when a run failed (B32). W3's default N stated against §9.1's 10⁶.
+  - Record `docs/helmholtz/tasks/CHA.5d.md`.
+- **Tests:** `tests/helmholtz/names.rs` (the round trips, the harness's words, the refusals); `helmholtz_flags`' unit
+  tests (no flags give `Case::new`, `--settings defaults` gives `Case::defaults`, each flag sets its field, the rule,
+  refusals).
+- **Evidence:**
+  - `tools/helmholtz/cha-5d-ab.py`: `main`'s and the branch's binaries on 93 command lines covering every flag and word.
+    The rows are the same (times masked) and the exit codes equal.
+  - Boxes' `--settings defaults` gives the rows of `--m2l defaults --pruning default`.
+  - Accuracy's `--settings defaults` gives checksums equal to `main`'s `helmholtz_fmm3d --settings defaults` on real k,
+    complex k and Yukawa.
+  - A forced failure exits 1 at one and two ranks; `main` exited 0.
+- **Checks (the M6):**
+  - fmt; Clippy (default, examples, workspace all targets, validate and exec with `rustfft`); the `cpu` check of exec,
+    validate and bench; docs with `-D warnings`.
+  - At opt-level 1: CI's tests (1,738 passed), the doc tests, `--workspace` (1,790 passed, 0 failed); the MPI list at 2
+    and 4 ranks (see the PR).
+  - exec's `tests/helmholtz` at opt-level 0: 183 s on a loaded M6 (load 4–4.6); the 3 new tests take 0.00 s.
+- **Decisions:** none asked (no Laplace path, convention, dependency or `tetraleaf-plan` interface touched).
+- **Deviations:**
+  - The plan named accuracy's `--settings defaults` against every setting by flags. `diagonal_tolerance` and
+    `diagonal_damping` have no flag, so it was checked against `main`'s `helmholtz_fmm3d --settings defaults` instead.
+  - The A/B's mask was widened to the timed columns by their header after the first pass.
+  - The self-review's fixes: boxes refuses `--sources`, `--moments` and `--samples`; accuracy's "Settings named:" line.
+  - Laplace's `M2lStrategy` got no `FromStr`: constraint 1, and its parsers are Laplace's harness.
+- **Laplace:** not touched; no D9.
+- **Follow-ups:** CHA.5e, then CHA.5f (the roadmap).
+## 2026-12-16: CH8.5 The waves buffer for the levels with V pairs
+- **Done:** off the list, taken by name on the Kathleen lane (added at CH0.8b, its report §2.5). A level whose M2L is the
+  exponential one but which has no V pair on any rank (the agreed counts of `with_diagonal_sources`, 0) takes no waves
+  tables, buffer or scratch; it keeps its choice (`m2l_on`, precision, waves per direction, the degrees and RCR tables at
+  p_w, `level_work` = `planned_level_work`), and its level call returns (an `assert!` that it has no pair).
+  `m2l_tables_everywhere` builds them back, the trusted path. Record `docs/helmholtz/tasks/CH8.5.md`; report
+  `tetraleaf-validate/results/helmholtz-ch8-5.md`; runs `tools/helmholtz/ch8-5-runs.sh`, `ch8-5-tables.py`.
+- **Findings** (Kathleen 693181, 1 × 40, every default, before/after one launch each, untimed): W1 at kD = 1000 and 500,
+  10⁻⁸: the waves' leaf level (p_w = 32) loses 230 and 172 MB a rank (the buffer 215 and 157 MB, 8.6 and 6.3 GB a node);
+  the node's peak Pss −0.586 and −0.585 GB against 0.600 GB of tables removed: the buffer's pages were never resident
+  (zeroed allocation; the call returns before writing). Every checksum the same. W3 (10⁶) at kD = 500, 10⁻⁶ runs no
+  waves under today's defaults (the time rule gives level 5 to RCR): the census's 3.85 GiB no longer arises.
+- **Tests:** `the_waves_only_where_v_pairs` (`tests/helmholtz/plane_wave.rs`; failed on the old behaviour);
+  `check_wave_tables` (`helmholtz_m2l`: the 10⁻⁸ scenarios under PlaneWave and Auto with `VNear::Crossover(∞)`, tables
+  exactly where V pairs, the hook bit for bit, 2 threads, the one-rank FMM).
+- **Checks:** the M6: fmt, Clippy (workspace, `cpu`, `cpu,metal`), the `cuda` check, docs, `tests/helmholtz`,
+  `helmholtz_device` (CPU runtime, 1 rank), `helmholtz_m2l` at 1, 2, 4 ranks (64.1, 71.6, 66.6 s at opt-level 1).
+  Kathleen at `83a4deba`: `check.sbatch root strict` 693182 (every step passed, 38 min), then `mpi.sbatch 1 2 4 8` 693193
+  (74 launches passed, 44 min); the self-review's fixes after it rerun on the M6 (`plane_wave::`, `helmholtz_m2l` at 1, 2, 4).
+- **Decisions:** none.
+- **Deviations:** the MPI check by `VNear::Crossover(∞)`, not named costs (every class alike); the tables script reads a
+  case without waves as "no waves"; the self-review's fixes (the check an `assert!`, the docs, the Pss reading two-sided).
+- **Laplace:** not touched (Helmholtz operator, its waves module, tests, tools).
+- **Follow-ups:** none.

@@ -78,7 +78,7 @@
 //!   [`Row::diagonal_conversions`] the conversions computed, [`Row::diagonal_build`] the
 //!   tables' build and [`Row::diagonal_multiply_adds`] a conversion's multiply-adds;
 //!   [`Case::diagonal_build`] (Helmholtz CH4.2c2) the transfer functions' build
-//!   (`HelmholtzFmmBuilder::diagonal_build`, direct or interpolated), [`Row::diagonal_build_kind`]
+//!   (`HelmholtzTuning::diagonal_build`, direct or interpolated), [`Row::diagonal_build_kind`]
 //!   as built; [`Case::phi_step`] (Helmholtz CH4.6a2) the φ step of the form's conversions
 //!   (`HelmholtzFmmBuilder::phi_step`: the product, or rustfft with this crate's feature
 //!   `rustfft`), [`Row::phi_step`] as built and [`Row::phi_steps`] per level as run.
@@ -155,10 +155,10 @@ pub struct Case {
     pub k: (f64, f64),
     /// The degrees of the FMM's levels.
     pub degrees: Degrees,
-    /// The degree rule under a tolerance (`HelmholtzFmmBuilder::degree_rule`, Helmholtz
+    /// The degree rule under a tolerance (`HelmholtzTuning::degree_rule`, Helmholtz
     /// CH4.3c2; `None` the library's, `DegreeRule::CALIBRATED`).
     pub degree_rule: Option<DegreeRule>,
-    /// Levels' degrees or M2L in place of the setting's (`HelmholtzFmmBuilder::m2l_overrides`,
+    /// Levels' degrees or M2L in place of the setting's (`HelmholtzTuning::m2l_overrides`,
     /// Helmholtz CH4.4b; a measurement setting, none in [`Case::new`] and [`Case::defaults`]).
     pub m2l_overrides: Vec<M2lOverride>,
     /// Real or complex charges.
@@ -183,7 +183,7 @@ pub struct Case {
     /// The FMM's P2P kernel.
     pub p2p: P2pChoice,
     /// P2M and L2P by the reference's per-point calls whatever the P2P kernel
-    /// (`HelmholtzFmmBuilder::reference_leaves`, Helmholtz CH4.9a2b, CH4.9b2; `false` in
+    /// (`HelmholtzTuning::reference_leaves`, Helmholtz CH4.9a2b, CH4.9b2; `false` in
     /// [`Case::new`] and [`Case::defaults`], the library's default: the batched kernels under every
     /// ISA).
     pub reference_leaves: bool,
@@ -198,31 +198,31 @@ pub struct Case {
     /// The crossover degree of [`HelmholtzM2l::Auto`] (`None` the rule's).
     pub m2l_max_degree: Option<usize>,
     /// Whether [`HelmholtzM2l::Auto`] takes the exponential M2L
-    /// (`HelmholtzFmmBuilder::auto_plane_wave`, Helmholtz CH6.2h; `true` in [`Case::new`], the
+    /// (`HelmholtzTuning::auto_plane_wave`, Helmholtz CH6.2h; `true` in [`Case::new`], the
     /// library's default since D8); named always, so that the earlier reports' `auto` runs
     /// repeat whatever the library's default.
     pub auto_plane_wave: bool,
     /// The smallest degree at which Auto takes the exponential M2L (`None` the rule's).
     pub m2l_plane_wave_min_degree: Option<usize>,
     /// Whether [`HelmholtzM2l::Auto`] reads the levels' V lists
-    /// (`HelmholtzFmmBuilder::batched_term`, Helmholtz CH4.0; `true` in [`Case::new`], the
+    /// (`HelmholtzTuning::batched_term`, Helmholtz CH4.0; `true` in [`Case::new`], the
     /// library's default); named always, as `auto_plane_wave`.
     pub batched_term: bool,
-    /// The width of Batched's blocks (`HelmholtzFmmBuilder::m2l_block_targets`, Helmholtz
+    /// The width of Batched's blocks (`HelmholtzTuning::m2l_block_targets`, Helmholtz
     /// CH4.0; `None` the library's split). No bit depends on it.
     pub m2l_block_targets: Option<usize>,
     /// The precision of each level's quadrature under [`HelmholtzM2l::PlaneWave`]
     /// (Helmholtz CH6.1e).
     pub plane_wave: PlaneWavePrecision,
-    /// The bytes per node of its waves buffer (`HelmholtzFmmBuilder::plane_wave_budget`,
+    /// The bytes per node of its waves buffer (`HelmholtzTuning::plane_wave_budget`,
     /// Helmholtz CH6.2a; `None` the library's default, `usize::MAX` a whole level).
     pub plane_wave_budget: Option<usize>,
     /// How merge and shift splits over the threads under [`HelmholtzM2l::PlaneWave`]
-    /// (`HelmholtzFmmBuilder::plane_wave_split`, Helmholtz CH6.2f; `None` the library's,
+    /// (`HelmholtzTuning::plane_wave_split`, Helmholtz CH6.2f; `None` the library's,
     /// `Auto`). No bit depends on it.
     pub plane_wave_split: Option<PlaneWaveSplit>,
     /// Which operators of a level the rule raises below 10⁻⁶ run at the raised degree
-    /// (`HelmholtzFmmBuilder::plane_wave_raise`, Helmholtz CH6.1h; `None` the library's,
+    /// (`HelmholtzTuning::plane_wave_raise`, Helmholtz CH6.1h; `None` the library's,
     /// `Rule`).
     pub plane_wave_raise: Option<PlaneWaveRaise>,
     /// The evaluations of one build (at least 1; Helmholtz CH6.2b): the row's times and
@@ -235,29 +235,29 @@ pub struct Case {
     /// The points per leaf (`HelmholtzFmmBuilder::max_points_per_leaf`, Helmholtz CH4.0b;
     /// `None` the library's); above N, a tree of leaves on the leaf rule's level alone.
     pub max_points_per_leaf: Option<usize>,
-    /// The maximum leaf width in wavelengths (`HelmholtzFmmBuilder::c_leaf`, Helmholtz
+    /// The maximum leaf width in wavelengths (`HelmholtzTuning::c_leaf`, Helmholtz
     /// CH4.0d3; `None` the library's, `DEFAULT_C_LEAF`).
     pub c_leaf: Option<f64>,
     /// Whether the plan leaves out the work of empty boxes
-    /// (`HelmholtzFmmBuilder::empty_boxes`, Helmholtz CH4.0d1; `true` in [`Case::new`], the
+    /// (`HelmholtzTuning::empty_boxes`, Helmholtz CH4.0d1; `true` in [`Case::new`], the
     /// library's default); named always, as `auto_plane_wave`.
     pub empty_boxes: bool,
-    /// Which V pairs between leaves become near pairs (`HelmholtzFmmBuilder::near_v`,
+    /// Which V pairs between leaves become near pairs (`HelmholtzTuning::near_v`,
     /// Helmholtz CH4.0d2; [`VNear::Off`] in [`Case::new`], the library's default before
     /// Helmholtz CH4.0d3, `VNear::CostModel` since; named always, so a case's pairs do not
     /// move with the library's default).
     pub near_v: VNear,
-    /// Which W and X pairs between leaves become near pairs (`HelmholtzFmmBuilder::near_wx`,
+    /// Which W and X pairs between leaves become near pairs (`HelmholtzTuning::near_wx`,
     /// Helmholtz CH4.0d3; [`WxNear::Off`] in [`Case::new`]; the library's default is
     /// `WxNear::CostModel`; named always, as `near_v`).
     pub near_wx: WxNear,
     /// The bytes of the M2L's stored rotation blocks per rank
-    /// (`HelmholtzFmmBuilder::block_budget`, Helmholtz CH4.0e; `None` the library's,
+    /// (`HelmholtzTuning::block_budget`, Helmholtz CH4.0e; `None` the library's,
     /// `DEFAULT_BLOCK_BUDGET`). A level whose blocks do not fit forms them per V pair; no bit
     /// depends on it.
     pub block_budget: Option<usize>,
     /// How the Rotation M2L's level calls split over the threads
-    /// (`HelmholtzFmmBuilder::rcr_split`, Helmholtz CH4.0i; `None` the library's, `Auto`). No
+    /// (`HelmholtzTuning::rcr_split`, Helmholtz CH4.0i; `None` the library's, `Auto`). No
     /// bit depends on it.
     pub rcr_split: Option<RcrSplit>,
     /// The diagonal M2L on the RCR levels (`HelmholtzFmmBuilder::diagonal`, Helmholtz
@@ -265,16 +265,16 @@ pub struct Case {
     /// Helmholtz CH4.3b2c, whose default is [`HelmholtzDiagonal::Auto`]; named always, as
     /// `near_v`, so that the earlier reports' runs repeat).
     pub diagonal: HelmholtzDiagonal,
-    /// The diagonal M2L's transfer functions' build (`HelmholtzFmmBuilder::diagonal_build`,
+    /// The diagonal M2L's transfer functions' build (`HelmholtzTuning::diagonal_build`,
     /// Helmholtz CH4.2c2; [`TransferBuild::Direct`] in [`Case::new`], named always, so that
     /// CH4.2b2's runs repeat; the library's default is interpolated since CH4.2c2's sign-off).
     pub diagonal_build: TransferBuild,
-    /// The damping factor of the diagonal form's bound in f64 (`HelmholtzFmmBuilder::diagonal_damping`,
+    /// The damping factor of the diagonal form's bound in f64 (`HelmholtzTuning::diagonal_damping`,
     /// Helmholtz CH5.1c2; [`DampingFactor::S6`] in [`Case::new`], named so that the earlier reports'
     /// runs repeat whatever the library's default; `None` the library's, in [`Case::defaults`]).
     pub diagonal_damping: Option<DampingFactor>,
     /// The tolerance the diagonal form's classes are tested at per level
-    /// (`HelmholtzFmmBuilder::diagonal_tolerance`, Helmholtz CH5.4b1; [`DiagonalTolerance::Fmm`] in
+    /// (`HelmholtzTuning::diagonal_tolerance`, Helmholtz CH5.4b1; [`DiagonalTolerance::Fmm`] in
     /// [`Case::new`], named so that the earlier reports' runs repeat whatever the library's default;
     /// `None` the library's, in [`Case::defaults`]).
     pub diagonal_tolerance: Option<DiagonalTolerance>,
@@ -282,26 +282,26 @@ pub struct Case {
     /// CH4.6a2; [`HelmholtzPhiStep::Product`] in [`Case::new`] and [`Case::defaults`], the
     /// library's default, named always; `RustFft` with the feature `rustfft`).
     pub phi_step: HelmholtzPhiStep,
-    /// The diagonal form's time rule's costs (`HelmholtzFmmBuilder::diagonal_costs`, Helmholtz
+    /// The diagonal form's time rule's costs (`HelmholtzTuning::diagonal_costs`, Helmholtz
     /// CH4.3b1; `None` in [`Case::new`], the machine class's; [`FORM_COSTS`] and [`RCR_COSTS`]
     /// force one option, Helmholtz CH4.3b2a).
     pub diagonal_costs: Option<DiagonalCosts>,
     /// Whether the V rule's crossovers are decided again after the plan
-    /// (`HelmholtzFmmBuilder::v_after_plan`, Helmholtz CH4.3b2b; [`VAfterPlan::Off`] in
+    /// (`HelmholtzTuning::v_after_plan`, Helmholtz CH4.3b2b; [`VAfterPlan::Off`] in
     /// [`Case::new`], the library's default).
     pub v_after_plan: VAfterPlan,
-    /// The near rules' costs (`HelmholtzFmmBuilder::v_costs`, Helmholtz CH4.3b2b; `None` in
+    /// The near rules' costs (`HelmholtzTuning::v_costs`, Helmholtz CH4.3b2b; `None` in
     /// [`Case::new`], the machine class's), for tests whose plans must not depend on it.
     pub v_costs: Option<VCosts>,
-    /// The W and X rule's costs (`HelmholtzFmmBuilder::wx_costs`, Helmholtz CH2.1d3c1; `None` in
+    /// The W and X rule's costs (`HelmholtzTuning::wx_costs`, Helmholtz CH2.1d3c1; `None` in
     /// [`Case::new`] and [`Case::defaults`], the machine class's for k's kind), for the comparison of
     /// Yukawa's constants with the complex path's.
     pub wx_costs: Option<WxCosts>,
     /// How the V rule prices a pair before the plan on a level whose waves are raised
-    /// (`HelmholtzFmmBuilder::v_raised_price`, Helmholtz CH4.3b2d; `None` in [`Case::new`], the
+    /// (`HelmholtzTuning::v_raised_price`, Helmholtz CH4.3b2d; `None` in [`Case::new`], the
     /// library's).
     pub v_raised_price: Option<VRaisedPrice>,
-    /// How the V rule prices Yukawa's levels under Auto (`HelmholtzFmmBuilder::yukawa_v_price`,
+    /// How the V rule prices Yukawa's levels under Auto (`HelmholtzTuning::yukawa_v_price`,
     /// Helmholtz CH2.1d3c2; `None` in [`Case::new`] and [`Case::defaults`], the library's).
     pub yukawa_v_price: Option<YukawaVPrice>,
     /// The stores of the RCR tables' parts, since Helmholtz CH2.2b2 the diagonal form's and since
@@ -311,57 +311,57 @@ pub struct Case {
     /// share the parts of their levels; every family counts against the store's cap.
     pub table_store: Option<TableStores>,
     /// The pruning of the coarse levels of Yukawa and, since Helmholtz CH5.1a, complex k
-    /// (`HelmholtzFmmBuilder::pruning`, Helmholtz CH2.3c; `Some(Pruning::Off)` in [`Case::new`],
+    /// (`HelmholtzTuning::pruning`, Helmholtz CH2.3c; `Some(Pruning::Off)` in [`Case::new`],
     /// named so that the earlier reports' runs repeat; `None` in [`Case::defaults`], the library's
     /// default).
     pub pruning: Option<Pruning>,
-    /// The dense, class and batched tables' bytes per node (`HelmholtzFmmBuilder::dense_node_budget`;
+    /// The dense, class and batched tables' bytes per node (`HelmholtzTuning::dense_node_budget`;
     /// `None` the library's [`DEFAULT_DENSE_NODE_BUDGET`](tetraleaf_exec::helmholtz::DEFAULT_DENSE_NODE_BUDGET),
     /// in both constructors; Helmholtz CH8.0b).
     pub dense_node_budget: Option<usize>,
-    /// Where the matrix M2L families' tables live (`HelmholtzFmmBuilder::node_tables`; Helmholtz
+    /// Where the matrix M2L families' tables live (`HelmholtzTuning::node_tables`; Helmholtz
     /// CH8.0b): [`NodeTables::PerRank`] in [`Case::new`], the library's default
     /// [`NodeTables::Auto`] in [`Case::defaults`] (Helmholtz CH8.0d: per node where a node holds more
     /// than one rank).
     pub node_tables: NodeTables,
     /// Whether the build cuts the blocks again by their modelled work
-    /// (`HelmholtzFmmBuilder::work_cut`; Helmholtz CHA.7e2): off in both constructors (the
+    /// (`HelmholtzTuning::work_cut`; Helmholtz CHA.7e2): off in both constructors (the
     /// library's default).
     pub work_cut: bool,
-    /// The replicated top's byte cap (`HelmholtzFmmBuilder::top_bytes`; Helmholtz CH8.1b):
+    /// The replicated top's byte cap (`HelmholtzTuning::top_bytes`; Helmholtz CH8.1b):
     /// [`TopBytes::Unbounded`] in [`Case::new`] (the top before CH8.1b), `None` (the library's,
     /// [`TOP_NODE_BYTES`](tetraleaf_exec::helmholtz::TOP_NODE_BYTES) per node, 1 GiB; 4 GiB from Helmholtz CH8.2 to CH8.9) in
     /// [`Case::defaults`].
     pub top_bytes: Option<TopBytes>,
-    /// The multipole exchange's routing (`HelmholtzFmmBuilder::multipole_routing`; Helmholtz
+    /// The multipole exchange's routing (`HelmholtzTuning::multipole_routing`; Helmholtz
     /// CH8.2): `None`, the library's (the forwarding tree with its default fan-out), in both
     /// constructors.
     pub routing: Option<MultipoleRouting>,
-    /// Where the multipole exchange keeps its buffers (`HelmholtzFmmBuilder::multipole_buffers`;
+    /// Where the multipole exchange keeps its buffers (`HelmholtzTuning::multipole_buffers`;
     /// Helmholtz CH8.8): [`MultipoleBuffers::PerLevel`] in [`Case::new`] (every level's, as before
     /// CH8.8), `None`, the library's ([`MultipoleBuffers::Shared`] since CH8.8), in
     /// [`Case::defaults`].
     pub multipole_buffers: Option<MultipoleBuffers>,
-    /// Where the shared ancestors' locals are formed (`HelmholtzFmmBuilder::global_assignment`;
+    /// Where the shared ancestors' locals are formed (`HelmholtzTuning::global_assignment`;
     /// Helmholtz CH8.6b): [`GlobalAssignment::Shared`] in [`Case::new`] (the plan before CH8.6),
     /// `None`, the library's ([`GlobalAssignment::Assigned`] since CH8.6b), in [`Case::defaults`].
     pub global_assignment: Option<GlobalAssignment>,
     /// How the near rules and the cost model price dipole sources
-    /// (`HelmholtzFmmBuilder::dipole_prices`; Helmholtz CH9.0c2b): [`DipolePricing::Charges`] in
+    /// (`HelmholtzTuning::dipole_prices`; Helmholtz CH9.0c2b): [`DipolePricing::Charges`] in
     /// [`Case::new`], `None`, the library's (also [`DipolePricing::Charges`]: CH9.0c2b's A/B kept it), in
     /// [`Case::defaults`]. `--dipole-prices measured` runs the class's measured ratios. Nothing
     /// changes with charges alone.
     pub dipole_prices: Option<DipolePricing>,
-    /// The bytes per node of the diagonal form's scratch (`HelmholtzFmmBuilder::diagonal_budget`;
+    /// The bytes per node of the diagonal form's scratch (`HelmholtzTuning::diagonal_budget`;
     /// `None` the library's `DEFAULT_SIGNATURE_NODE_BUDGET`, in both constructors; Helmholtz
     /// CH8.0c1).
     pub diagonal_budget: Option<usize>,
     /// Under [`NodeTables::PerNode`], the diagonal form's source signatures per rank rather than
-    /// once per node (`HelmholtzFmmBuilder::signatures_per_rank`, a measurement setting; Helmholtz
+    /// once per node (`HelmholtzTuning::signatures_per_rank`, a measurement setting; Helmholtz
     /// CH8.0c2a): false, the library's, in both constructors.
     pub signatures_per_rank: bool,
     /// Under [`NodeTables::PerNode`], the diagonal form's tables built by the node's leader alone
-    /// rather than by every rank of the node a share (`HelmholtzFmmBuilder::diagonal_tables_by_leader`,
+    /// rather than by every rank of the node a share (`HelmholtzTuning::diagonal_tables_by_leader`,
     /// a measurement setting; Helmholtz CH8.0c2b): false, the library's, in both constructors.
     pub diagonal_tables_by_leader: bool,
     /// The resident memory per node sampled at this interval over the build and evaluations
@@ -2447,92 +2447,96 @@ pub fn run_output<C: CommunicatorCollectives>(
         .gradients(case.gradients)
         .threads(threads)
         .p2p_kernel(case.p2p)
-        .reference_leaves(case.reference_leaves)
+        .tune(|t| t.reference_leaves(case.reference_leaves))
         .m2l(case.m2l)
         .dense_budget(case.dense_budget)
-        .node_tables(case.node_tables)
-        .work_cut(case.work_cut)
-        .signatures_per_rank(case.signatures_per_rank)
-        .diagonal_tables_by_leader(case.diagonal_tables_by_leader)
-        .auto_plane_wave(case.auto_plane_wave)
-        .batched_term(case.batched_term)
-        .empty_boxes(case.empty_boxes)
-        .near_v(case.near_v)
-        .near_wx(case.near_wx)
-        .plane_wave_precision(case.plane_wave.clone());
+        .tune(|t| {
+            t.node_tables(case.node_tables)
+                .work_cut(case.work_cut)
+                .signatures_per_rank(case.signatures_per_rank)
+                .diagonal_tables_by_leader(case.diagonal_tables_by_leader)
+                .auto_plane_wave(case.auto_plane_wave)
+                .batched_term(case.batched_term)
+                .empty_boxes(case.empty_boxes)
+                .near_v(case.near_v)
+                .near_wx(case.near_wx)
+                .plane_wave_precision(case.plane_wave.clone())
+        });
     if let Some(bytes) = case.dense_node_budget {
-        builder = builder.dense_node_budget(bytes);
+        builder = builder.tune(|t| t.dense_node_budget(bytes));
     }
     if let Some(bytes) = case.top_bytes {
-        builder = builder.top_bytes(bytes);
+        builder = builder.tune(|t| t.top_bytes(bytes));
     }
     if let Some(routing) = case.routing {
-        builder = builder.multipole_routing(routing);
+        builder = builder.tune(|t| t.multipole_routing(routing));
     }
     if let Some(buffers) = case.multipole_buffers {
-        builder = builder.multipole_buffers(buffers);
+        builder = builder.tune(|t| t.multipole_buffers(buffers));
     }
     if let Some(assignment) = case.global_assignment {
-        builder = builder.global_assignment(assignment);
+        builder = builder.tune(|t| t.global_assignment(assignment));
     }
     if let Some(pricing) = case.dipole_prices {
-        builder = builder.dipole_prices(pricing);
+        builder = builder.tune(|t| t.dipole_prices(pricing));
     }
     if let Some(bytes) = case.diagonal_budget {
-        builder = builder.diagonal_budget(bytes);
+        builder = builder.tune(|t| t.diagonal_budget(bytes));
     }
     if let Some(width) = case.m2l_block_targets {
-        builder = builder.m2l_block_targets(width);
+        builder = builder.tune(|t| t.m2l_block_targets(width));
     }
     if let Some(mul_add) = case.m2l_mul_add {
-        builder = builder.m2l_mul_add(mul_add);
+        builder = builder.tune(|t| t.m2l_mul_add(mul_add));
     }
     if let Some(max_degree) = case.m2l_max_degree {
-        builder = builder.m2l_max_degree(max_degree);
+        builder = builder.tune(|t| t.m2l_max_degree(max_degree));
     }
     if let Some(min_degree) = case.m2l_plane_wave_min_degree {
-        builder = builder.m2l_plane_wave_min_degree(min_degree);
+        builder = builder.tune(|t| t.m2l_plane_wave_min_degree(min_degree));
     }
     if let Some(budget) = case.plane_wave_budget {
-        builder = builder.plane_wave_budget(budget);
+        builder = builder.tune(|t| t.plane_wave_budget(budget));
     }
     if let Some(budget) = case.block_budget {
-        builder = builder.block_budget(budget);
+        builder = builder.tune(|t| t.block_budget(budget));
     }
     if let Some(split) = case.plane_wave_split {
-        builder = builder.plane_wave_split(split);
+        builder = builder.tune(|t| t.plane_wave_split(split));
     }
     if let Some(split) = case.rcr_split {
-        builder = builder.rcr_split(split);
+        builder = builder.tune(|t| t.rcr_split(split));
     }
     if let Some(damping) = case.diagonal_damping {
-        builder = builder.diagonal_damping(damping);
+        builder = builder.tune(|t| t.diagonal_damping(damping));
     }
     if let Some(tolerance) = case.diagonal_tolerance {
-        builder = builder.diagonal_tolerance(tolerance);
+        builder = builder.tune(|t| t.diagonal_tolerance(tolerance));
     }
     builder = builder
         .diagonal(case.diagonal)
-        .diagonal_build(case.diagonal_build)
+        .tune(|t| t.diagonal_build(case.diagonal_build))
         .phi_step(case.phi_step)
-        .diagonal_costs(case.diagonal_costs)
-        .v_after_plan(case.v_after_plan)
-        .v_costs(case.v_costs)
-        .wx_costs(case.wx_costs);
+        .tune(|t| {
+            t.diagonal_costs(case.diagonal_costs)
+                .v_after_plan(case.v_after_plan)
+                .v_costs(case.v_costs)
+                .wx_costs(case.wx_costs)
+        });
     if let Some(stores) = &case.table_store {
         builder = builder.table_store(stores.clone());
     }
     if let Some(pruning) = case.pruning {
-        builder = builder.pruning(pruning);
+        builder = builder.tune(|t| t.pruning(pruning));
     }
     if let Some(price) = case.v_raised_price {
-        builder = builder.v_raised_price(price);
+        builder = builder.tune(|t| t.v_raised_price(price));
     }
     if let Some(price) = case.yukawa_v_price {
-        builder = builder.yukawa_v_price(price);
+        builder = builder.tune(|t| t.yukawa_v_price(price));
     }
     if let Some(raise) = case.plane_wave_raise {
-        builder = builder.plane_wave_raise(raise);
+        builder = builder.tune(|t| t.plane_wave_raise(raise));
     }
     if let Some(domain) = case.domain {
         builder = builder.domain(PhysicalBox::new(domain));
@@ -2541,13 +2545,13 @@ pub fn run_output<C: CommunicatorCollectives>(
         builder = builder.max_points_per_leaf(points);
     }
     if let Some(c_leaf) = case.c_leaf {
-        builder = builder.c_leaf(c_leaf);
+        builder = builder.tune(|t| t.c_leaf(c_leaf));
     }
     if let Some(rule) = case.degree_rule {
-        builder = builder.degree_rule(rule);
+        builder = builder.tune(|t| t.degree_rule(rule));
     }
     if !case.m2l_overrides.is_empty() {
-        builder = builder.m2l_overrides(case.m2l_overrides.clone());
+        builder = builder.tune(|t| t.m2l_overrides(case.m2l_overrides.clone()));
     }
     let mut fmm: HelmholtzFmm<'_, f64, C> = builder.build(points, points, comm)?;
     let build = slowest(start.elapsed().as_secs_f64(), comm);

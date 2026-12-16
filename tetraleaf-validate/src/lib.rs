@@ -62,6 +62,9 @@
 //!   Helmholtz FMM (docs/design/helmholtz-fmm-proposal.md §9.1) in the root cube,
 //!   ported from the census spike; `tests/helmholtz_leaves.rs` checks the leaf rule on
 //!   their trees.
+//! - [`helmholtz_flags`] (Helmholtz CHA.5d): the one settings parser of the examples
+//!   `helmholtz_accuracy`, `helmholtz_boxes` and `helmholtz_fmm3d`: the shared flags into a
+//!   [`helmholtz_accuracy::Case`].
 //! - [`helmholtz_accuracy`] (Helmholtz CH3.1c): the Helmholtz FMM against the sampled
 //!   direct sum on those workloads, with a rank-invariant checksum of the output for
 //!   determinism, run by the `helmholtz_accuracy` example on any number of ranks.
@@ -120,6 +123,7 @@ pub mod helmholtz_accuracy;
 pub mod helmholtz_boxes;
 pub mod helmholtz_calibration;
 pub mod helmholtz_diagonal_pairs;
+pub mod helmholtz_flags;
 pub mod helmholtz_fmm3d;
 pub mod helmholtz_workloads;
 pub mod helmholtz_yukawa_pairs;

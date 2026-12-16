@@ -291,6 +291,12 @@
 //! [`plane_wave_bytes`](HelmholtzOperator::plane_wave_bytes) reports them with the tables,
 //! and [`plane_wave_counts`](HelmholtzOperator::plane_wave_counts) the chunks and the waves
 //! computed.
+//! A level with waves but no V pair on any rank (the near rules moved them all to P2P;
+//! [`with_diagonal_sources`](HelmholtzOperator::with_diagonal_sources)' count 0) takes no
+//! tables, buffer or scratch: its level call has no pair and returns, while it keeps the
+//! choice, its degrees and what [`m2l_on`](HelmholtzOperator::m2l_on), the precision, the
+//! waves per direction and the cost model report (Helmholtz CH8.5; the census found 8 GiB
+//! sized so on W1 at kD = 1000, 10⁻⁸).
 //! f64 only (§3.15, "Precision and range"): f32's range is untested (the factors reach
 //! about 10³⁴ at iprec 3).
 //!
@@ -620,7 +626,7 @@ pub use diagonal::{
 use diagonal::{DiagonalBuffer, DiagonalLevel, DiagonalScratch, DiagonalSettings};
 pub use phi::{HelmholtzPhiStep, RUSTFFT_VERSION, rustfft_cpu_features};
 pub use plane_wave::{MIN_BUFFER_BOXES, PlaneWaveCounts, PlaneWaveSplit, PlaneWaveTimes};
-use plane_wave::{PlaneBuffer, PlaneScratch};
+use plane_wave::{PlaneBuffer, PlaneScratch, WavesLeftOut};
 use rcr::RcrBuffer;
 pub use rcr::{
     DEFAULT_RCR_BUFFER, RCR_PAIR_FEW_DEGREE, RCR_PAIR_MIN_DEGREE, RCR_PAIR_SHARE, RcrCounts,
@@ -635,7 +641,7 @@ pub use yukawa::{
 };
 
 /// One level's degree or M2L in place of the setting's, a measurement setting (Helmholtz
-/// CH4.4b: the box errors mapped to levels and classes; `HelmholtzFmmBuilder::m2l_overrides`,
+/// CH4.4b: the box errors mapped to levels and classes; `HelmholtzTuning::m2l_overrides`,
 /// [`HelmholtzOperator::with_m2l_overrides`]). The other levels run as the setting gives them.
 /// Not a rule: no default sets one.
 #[derive(Clone, Debug, PartialEq)]
@@ -1332,8 +1338,9 @@ struct Kernel<T: SimdScalar> {
     table_store_bytes: Option<usize>,
     /// The build of the exponential M2L's tables per level (Helmholtz CH2.2b3a).
     plane_wave_report: TableBuild,
-    /// RCR M2L tables on every level from 2, read or not (the test hook
-    /// [`HelmholtzOperator::with_m2l_tables_everywhere`]; Helmholtz CH2.2b1).
+    /// RCR M2L tables on every level from 2, read or not, and the exponential M2L's on every
+    /// level with waves, V pairs or not (the test hook
+    /// [`HelmholtzOperator::with_m2l_tables_everywhere`]; Helmholtz CH2.2b1, CH8.5).
     m2l_tables_everywhere: bool,
     /// The M2L setting.
     m2l: HelmholtzM2l,
@@ -1373,6 +1380,11 @@ struct Kernel<T: SimdScalar> {
     /// The exponential M2L's tables of the levels that have them, under
     /// [`HelmholtzM2l::PlaneWave`].
     plane_waves: Option<PlaneWaveM2l<T>>,
+    /// The levels whose M2L is the exponential one but which take no tables, having no V pair
+    /// on any rank (Helmholtz CH8.5; `with_diagonal_sources`' count 0): each with its
+    /// quadrature's precision and waves per direction, so that it reports and costs its M2L as
+    /// a built level does. Empty where every level with waves has its tables.
+    waves_left_out: WavesLeftOut,
     /// The diagonal M2L's settings (Helmholtz CH4.2b1).
     diagonal_settings: DiagonalSettings,
     /// The diagonal M2L's tables per level, where a level takes it.
@@ -1595,6 +1607,7 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
             tolerances: None,
             plane_wave_raise: PlaneWaveRaise::Rule,
             plane_waves: None,
+            waves_left_out: Vec::new(),
             diagonal_settings: DiagonalSettings::default(),
             diagonal: Vec::new(),
             from_waves: Vec::new(),
@@ -2049,21 +2062,28 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
     /// [`HelmholtzM2l::PlaneWave`] (or [`HelmholtzM2l::Auto`] with waves); 0 where the level
     /// runs another M2L.
     pub fn plane_wave_waves(&self, level: usize) -> usize {
-        self.kernel
-            .plane_wave_level(level)
-            .map_or(0, |l| l.tables().wave_len() / 2)
+        let kernel = &self.kernel;
+        match kernel.plane_wave_level(level) {
+            Some(l) => l.tables().wave_len() / 2,
+            None => kernel.wave_left_out(level).map_or(0, |(_, waves)| waves),
+        }
     }
 
     /// The precision of `level`'s quadrature under [`HelmholtzM2l::PlaneWave`] (or
     /// [`HelmholtzM2l::Auto`] with waves), `None` where the level runs another M2L.
     pub fn plane_wave_precision(&self, level: usize) -> Option<Precision> {
-        self.kernel.plane_wave_level(level).map(|l| l.precision())
+        let kernel = &self.kernel;
+        match kernel.plane_wave_level(level) {
+            Some(l) => Some(l.precision()),
+            None => kernel.wave_left_out(level).map(|(precision, _)| precision),
+        }
     }
 
     /// Sizes the buffers of the exponential M2L's level call for levels of `boxes[l]` boxes
     /// (each level's own and ghost boxes), so that no level call grows them; nothing unless
     /// a level has waves ([`HelmholtzM2l::PlaneWave`], or [`HelmholtzM2l::Auto`] with
-    /// waves). `HelmholtzFmmBuilder` sizes them from the plan, after the bound
+    /// waves) and its tables (not a level without V pairs, Helmholtz CH8.5).
+    /// `HelmholtzFmmBuilder` sizes them from the plan, after the bound
     /// ([`with_plane_wave_buffer`](Self::with_plane_wave_buffer)): sized before it, the
     /// buffer holds every box of the largest level until the bound is set.
     pub fn with_plane_wave_boxes(mut self, boxes: &[usize]) -> Self {
@@ -2077,7 +2097,7 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
     /// sources' waves fit the bound, at least [`MIN_BUFFER_BOXES`] boxes of each level
     /// ("M2L" in the module documentation); the output is the same at every bound.
     /// `HelmholtzFmmBuilder` sets it from its node budget
-    /// ([`plane_wave_budget`](super::HelmholtzFmmBuilder::plane_wave_budget)).
+    /// (`HelmholtzTuning::plane_wave_budget`).
     pub fn with_plane_wave_buffer(mut self, bytes: Option<usize>) -> Self {
         self.plane_buffer.bound = bytes;
         self.plane_buffer.size(self.kernel.plane_waves.as_ref());
@@ -2104,7 +2124,8 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
     }
 
     /// The bytes of the waves buffer as sized (part of
-    /// [`plane_wave_bytes`](Self::plane_wave_bytes)).
+    /// [`plane_wave_bytes`](Self::plane_wave_bytes)), for the levels with waves and V pairs
+    /// (Helmholtz CH8.5).
     pub fn plane_wave_buffer_bytes(&self) -> usize {
         self.plane_buffer.wave_bytes()
     }
@@ -2152,7 +2173,8 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
 
     /// The bytes the exponential M2L holds: its tables, the level call's buffers (the waves,
     /// a position per box and the chunk's sources) and every scratch set's buffers (0 unless
-    /// a level has waves, under [`HelmholtzM2l::PlaneWave`] or [`HelmholtzM2l::Auto`]).
+    /// a level has waves, under [`HelmholtzM2l::PlaneWave`] or [`HelmholtzM2l::Auto`], and a V
+    /// pair on some rank: Helmholtz CH8.5).
     pub fn plane_wave_bytes(&self) -> usize {
         let tables = self
             .kernel
@@ -2220,7 +2242,12 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
         // M2L blocks for the levels whose M2L reads them alone.
         let clock = Instant::now();
         let store = kernel.table_store.as_deref();
-        kernel.plane_waves = precisions.as_ref().map(|precisions| match store {
+        // The levels with waves but no V pair on any rank take no tables, and so no buffer or
+        // scratch (Helmholtz CH8.5): their level calls have no pair. They keep the choice: the
+        // degrees, the RCR tables at them and the other families' levels read `precisions`.
+        let (built, left_out) = kernel.split_waves(k_root, precisions.as_deref(), &parts);
+        kernel.waves_left_out = left_out;
+        kernel.plane_waves = built.as_ref().map(|precisions| match store {
             Some(store) => PlaneWaveM2l::build_with_reach_in(
                 k_root, &degrees, precisions, RHO_MAX, &parts, store,
             ),
@@ -2303,11 +2330,12 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
         kernel.matrix_report = matrix_report;
         kernel.from_waves = from_waves;
         kernel.yukawa_choices = yukawa_choices;
-        // The levels whose M2L is RCR's under the setting.
+        // The levels whose M2L is RCR's under the setting (not those with waves, tables or none).
         let rcr: Vec<bool> = (0..degrees.len())
             .map(|l| {
                 l >= 2
                     && kernel.plane_wave_level(l).is_none()
+                    && kernel.wave_left_out(l).is_none()
                     && !kernel.dense.as_ref().is_some_and(|d| d.is_dense(l))
                     && !kernel.classes.as_ref().is_some_and(|c| c.is_class(l))
                     && kernel.batched(l).is_none()
@@ -2482,7 +2510,7 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
     /// [`DEFAULT_RCR_BUFFER`]; `None`: every pair of a level): a level call by pairs then
     /// runs by chunks of pairs whose contributions fit, at least one pair per thread. The
     /// output is the same at every bound. `HelmholtzFmmBuilder` sets it from its node budget
-    /// ([`rcr_budget`](super::HelmholtzFmmBuilder::rcr_budget)) and sizes it from the plan
+    /// (`HelmholtzTuning::rcr_budget`) and sizes it from the plan
     /// ([`with_rcr_levels`](Self::with_rcr_levels)); without the plan's levels the first level
     /// call by pairs of a level grows it, up to the bound.
     pub fn with_rcr_buffer(mut self, bytes: Option<usize>) -> Self {
@@ -2668,7 +2696,9 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
     /// Gives the diagonal form each level's distinct V sources (own and ghost boxes), the
     /// largest count over the ranks, which the budget's fallback reads and the buffer is sized
     /// for, so that every rank takes the same levels (proposal §2, constraints 2 and 9; a level
-    /// of count 0 has no V pairs on any rank and takes no tables). `HelmholtzFmmBuilder`
+    /// of count 0 has no V pairs on any rank and takes no tables: neither the form's nor, since
+    /// Helmholtz CH8.5, the exponential M2L's, its buffer or scratch; such a level's M2L level
+    /// call then runs nothing, and panics if the plan gives it a V pair). `HelmholtzFmmBuilder`
     /// counts them in its plan and agrees them (all-reduce max). The tables are chosen again.
     pub fn with_diagonal_sources(mut self, sources: Option<Vec<usize>>) -> Self {
         self.kernel.diagonal_settings.sources = sources;
@@ -3012,7 +3042,7 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
     /// waves), [`HelmholtzM2l::Rotation`] everywhere else (levels 0 and 1 have no M2L).
     pub fn m2l_on(&self, level: usize) -> HelmholtzM2l {
         let kernel = &self.kernel;
-        if kernel.plane_wave_level(level).is_some() {
+        if kernel.plane_wave_level(level).is_some() || kernel.wave_left_out(level).is_some() {
             return HelmholtzM2l::PlaneWave;
         }
         match (&kernel.dense, &kernel.classes, &kernel.batched) {
@@ -3100,7 +3130,7 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
     /// [`planned_m2l`](Self::planned_m2l), the waves per direction of its levels with waves, the
     /// diagonal form's classes of the choice the tables are built from, the same skips. Equal to
     /// `level_work` once the tables are built; the work-weighted cut
-    /// ([`HelmholtzFmmBuilder::work_cut`](crate::helmholtz::HelmholtzFmmBuilder::work_cut)) weighs
+    /// (`HelmholtzTuning::work_cut`) weighs
     /// the blocks by it before the points move.
     pub fn planned_level_work(&self, pairs: bool) -> Vec<LevelWork> {
         let kernel = &self.kernel;
@@ -3352,9 +3382,10 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
     }
 
     /// The build of the exponential M2L's tables per level (Helmholtz CH2.2b3a; [`TableBuild`]):
-    /// on each level with waves, its tables (one part: the quadrature, the conversions and the
-    /// shifts) built or taken from the store, the parts' thread-seconds and the level's bytes;
-    /// nothing on the other levels; and the store's bytes after this build (the first of the
+    /// on each level with waves and a V pair on some rank, its tables (one part: the quadrature,
+    /// the conversions and the shifts) built or taken from the store, the parts' thread-seconds
+    /// and the level's bytes; nothing on the other levels (a level with waves but no V pair takes
+    /// none, Helmholtz CH8.5); and the store's bytes after this build (the first of the
     /// tables'; inside the operator's store build, before its eviction). Of the last choice of the
     /// tables; this rank's.
     pub fn plane_wave_table_build(&self) -> &TableBuild {
@@ -3364,7 +3395,8 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
     /// Builds RCR's M2L tables on every level from 2 if `everywhere`, read or not, and lets
     /// every level whose M2L is RCR's store M2L blocks: the tables before Helmholtz CH2.2b1,
     /// which builds them only on the levels with an RCR pair (module documentation, "The
-    /// tables' build").
+    /// tables' build"); and the exponential M2L's tables, with their buffer, on every level
+    /// with waves, also those without a V pair: the tables before Helmholtz CH8.5.
     /// The tables are chosen again; no output changes. A test hook: the trusted path of the
     /// tests that hold the levels without them to every level's bits.
     #[doc(hidden)]
@@ -5168,6 +5200,17 @@ impl<T: SimdScalar + Equivalence + Default> FmmOperator for HelmholtzOperator<T>
         let level = batch.level;
         // A pruned level, or one whose M2L an override leaves out (Helmholtz CH2.3f1).
         if self.kernel.pruned(level) || self.kernel.m2l_off(level) {
+            return;
+        }
+        // A level with waves and no V pair on any rank, which took no tables (Helmholtz CH8.5).
+        if self.kernel.wave_left_out(level).is_some() {
+            // A count of 0 named for a level the plan gives V pairs would drop its M2L: refused,
+            // in every build (one test per level call).
+            assert!(
+                batch.pairs.is_empty(),
+                "level {level}: V pairs on a level whose V-source count was given as 0 \
+                 (`with_diagonal_sources`), which took no waves"
+            );
             return;
         }
         if self.kernel.plane_wave_level(level).is_some() {

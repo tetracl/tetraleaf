@@ -17,7 +17,7 @@
 //! (`HelmholtzDiagonal::Off`: its levels on RCR, the 1.1 ratio's reference), `default` the setting's own
 //! (unnamed, the only one), `s6`, `radii` and `β_t:β_a` the setting's form with the bound's damping factor
 //! e^{Im(k)(β_t |t| + β_a 2a)} (`DampingFactor::S6`, `RADII`, or the exponents named;
-//! `HelmholtzFmmBuilder::diagonal_damping`); the column "run" ends `, form off`, `, form s6`, `, form
+//! `HelmholtzTuning::diagonal_damping`); the column "run" ends `, form off`, `, form s6`, `, form
 //! radii` or `, form β_t:β_a`. Helmholtz CH5.4b1: `level` the setting's form with its classes tested at
 //! each level's tolerance of the degree term (`DiagonalTolerance::Level`; on complex k the complex-k term's
 //! ε_l), the column "run" ending `, form level`. Helmholtz CH5.4b2: `fmm` the setting's form with its
@@ -72,14 +72,14 @@
 //! reference (before `--refine`) in dir and reads it back in a launch of the same case and grid
 //! (another ε), whose header must match; the refinement is then computed for that launch.
 //!
-//! `--pruning off|default|θ,…` (Helmholtz CH2.3c; `HelmholtzFmmBuilder::pruning`): every ε and
+//! `--pruning off|default|θ,…` (Helmholtz CH2.3c; `HelmholtzTuning::pruning`): every ε and
 //! M2L run at each pruning in turn (`off`, the default here; `default` the library's; θ a
 //! threshold θ_D), the first of each list first; the column "run" names θ_D and the levels pruned.
 //! `--workload w1:<n>` (Helmholtz CH2.3c) is W1's sphere at n points, for Yukawa; `w2:<n>` and
 //! `w2:<n>x<r>` (Helmholtz CH2.3d2) W2's sphere at n points with the cap at 10 or r times the
 //! density (`Workload::from_name`).
 //!
-//! `--yukawa-v before|chosen` (Helmholtz CH2.1d3c2; `HelmholtzFmmBuilder::yukawa_v_price`): how the
+//! `--yukawa-v before|chosen` (Helmholtz CH2.1d3c2; `HelmholtzTuning::yukawa_v_price`): how the
 //! cost model's V rule prices Yukawa's levels under Auto, for every run (unnamed, the library's);
 //! the column "run" ends `, V by the M2L run` under `chosen`.
 //!
@@ -132,15 +132,26 @@
 //!
 //! Run in release mode on one rank (`mpirun -n 1`), with one BLAS thread. Accuracy only; the
 //! times are wall times, reported, never asserted.
+//!
+//! Helmholtz CHA.5d: the problem's options, `--eps`, `--threads`, `--rule`, `--yukawa`,
+//! `--complex`, `--pruning`, `--yukawa-v` and `--p2p` are parsed by
+//! `tetraleaf_validate::helmholtz_flags`, the three Helmholtz harness examples' one parser, and so
+//! are its other settings (each run's `Case` takes every one named; one value each, but `--eps`
+//! and `--pruning`; `--sources`, `--moments`, `--samples`, `--degree`, `--vectors`, `--no-gradients`,
+//! `--oracle-threads` and `--table-store` refused), named in a line "Settings named:" under the title when given; `--m2l`,
+//! `--diagonal` and `--leaf-size` keep this example's words. `--settings harness|defaults`:
+//! `harness` (the default) as above; `defaults` makes the unnamed `--m2l` `defaults` and the
+//! unnamed `--pruning` `default`, every setting the library's (the H5 gate's G2: `--m2l defaults`
+//! alone keeps the pruning off). `w3` is resolved at ten points per wavelength (5·10⁸ points at
+//! kD = 500); §9.1's W3 of 10⁶ points is `w3:1000000`.
 
 use std::time::Instant;
 
 use mpi::Threading;
 use mpi::traits::*;
 use tetraleaf_exec::helmholtz::{
-    ChargeKind, ComplexDegrees, ComplexTerm, DampingFactor, DegreeRule, Degrees, DiagonalTolerance,
-    FieldNorm, HelmholtzDiagonal, HelmholtzM2l, M2lOverride, OverrideM2l, Pruning, Wavenumber,
-    YukawaTerm, YukawaVPrice,
+    ChargeKind, ComplexDegrees, DampingFactor, DegreeRule, Degrees, DiagonalTolerance,
+    HelmholtzDiagonal, HelmholtzM2l, M2lOverride, OverrideM2l, Pruning, Wavenumber, YukawaVPrice,
 };
 use tetraleaf_exec::operator::P2pChoice;
 use tetraleaf_math::Complex;
@@ -152,11 +163,14 @@ use tetraleaf_validate::helmholtz_boxes::{
     BoxError, Errors, Reference, box_sample, cell, class_ratios, face_closeness, level_parts_at,
     level_shares, offsets, threshold_decade, worst_boxes,
 };
+use tetraleaf_validate::helmholtz_flags::{Arity, Base, HarnessFlags};
 use tetraleaf_validate::helmholtz_fmm3d::Grid;
 use tetraleaf_validate::helmholtz_workloads::{SEED, Workload};
 
 /// The command line.
 struct Arguments {
+    /// The shared flags (`helmholtz_flags`, Helmholtz CHA.5d): the problem and every setting.
+    flags: HarnessFlags,
     workload: String,
     kd: f64,
     kim: f64,
@@ -200,9 +214,6 @@ struct Arguments {
     /// A degree rule in place of the default (`--rule ch3-3` or the constants, Helmholtz
     /// CH4.3c2).
     degree_rule: Option<DegreeRule>,
-    /// `--yukawa c,c₂` (Helmholtz CH2.3d2): the Yukawa term of the rule run (`--rule`'s, or the
-    /// default's), its constants named; `None` the rule's own.
-    yukawa: Option<YukawaTerm>,
     /// `--complex real|larger|tightened|scaled:c,c₂,F|norm:c,c₂,F,s,n` (Helmholtz CH5.1b, CH5.4a): how the rule run
     /// (`--rule`'s, or the default's) reads complex k's damping; `None` the rule's own.
     complex: Option<ComplexDegrees>,
@@ -277,13 +288,57 @@ impl Setting {
     }
 }
 
+/// This example's own flags; every other is a shared one (`helmholtz_flags`).
+const OWN: [(&str, Arity); 20] = [
+    ("--m2l", Arity::Value),
+    ("--diagonal", Arity::Value),
+    ("--leaf-size", Arity::Value),
+    ("--study", Arity::Value),
+    ("--class-runs", Arity::Switch),
+    ("--refine", Arity::Value),
+    ("--refine-faces", Arity::Switch),
+    ("--refine-cells", Arity::Value),
+    ("--all-levels", Arity::Switch),
+    ("--raise-by", Arity::Value),
+    ("--raise-levels", Arity::Value),
+    ("--raise-together", Arity::Switch),
+    ("--reference-cache", Arity::Value),
+    ("--margin", Arity::Value),
+    ("--offset", Arity::Value),
+    ("--raise-factor", Arity::Value),
+    ("--worst", Arity::Value),
+    ("--per-box", Arity::Value),
+    ("--full-max", Arity::Value),
+    ("--m2l-off", Arity::Value),
+];
+
+/// The shared flags this example took before Helmholtz CHA.5d: any other named is listed under the
+/// header ("Settings named:").
+const NAMED_BEFORE: [&str; 13] = [
+    "--workload",
+    "--kd",
+    "--kim",
+    "--density",
+    "--charges",
+    "--eps",
+    "--threads",
+    "--rule",
+    "--yukawa",
+    "--complex",
+    "--pruning",
+    "--yukawa-v",
+    "--p2p",
+];
+
 /// Parses the options of the module documentation; exits with a message on anything else.
 fn arguments() -> Arguments {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let usage = || -> ! {
+    let usage = |why: &str| -> ! {
         eprintln!(
-            "usage: helmholtz_boxes [--workload w] [--kd x] [--kim y] \
+            "helmholtz_boxes: {why}\n\
+             usage: helmholtz_boxes [--workload w] [--kd x] [--kim y] \
              [--density random|planewave|constant] [--charges real|complex] [--eps e] \
+             [--settings harness|defaults] \
              [--m2l rotation|default|defaults|planewave] [--study single|levels|m2l|levels,m2l] \
              [--class-runs] [--refine n] [--refine-faces] [--refine-cells i,j,k;…] \
              [--all-levels] [--raise-by d,…] \
@@ -294,18 +349,50 @@ fn arguments() -> Arguments {
              [--rule calibrated|ch3-3|ch4-3c2|ch4-3c3|ch4-8b|ch2-3d1|ch5-1b|γ,α,β,C,a,b,d[,cap[,margin]]] [--threads t] \
              [--pruning off|default|θ,…] [--yukawa c,c₂] [--yukawa-v before|chosen] \
              [--p2p auto|reference|<isa>] [--m2l-off l,…] [--complex real|larger|tightened|scaled:c,c₂,F|norm:c,c₂,F,s,n] \
-             [--diagonal off|default|s6|radii|level|fmm|β_t:β_a,…]; got {args:?}"
+             [--diagonal off|default|s6|radii|level|fmm|β_t:β_a,…] [the other settings of helmholtz_flags]; got {args:?}"
         );
         std::process::exit(2);
     };
+    let (flags, own) = HarnessFlags::parse(&args, &OWN).unwrap_or_else(|e| usage(&e.to_string()));
+    // One setting per launch but ε and the pruning; the gradients on, one vector, the degrees
+    // by `--eps`, the oracle on `--threads`.
+    flags
+        .single(&["--eps", "--pruning"])
+        .and_then(|()| {
+            flags.refuse(&[
+                "--degree",
+                "--vectors",
+                "--no-gradients",
+                "--oracle-threads",
+                "--table-store",
+                // The box reference is the charges' direct sum on the case's grid, and its cache's
+                // header names neither the sources nor the samples.
+                "--sources",
+                "--moments",
+                "--samples",
+            ])
+        })
+        .unwrap_or_else(|e| usage(&e.to_string()));
+    if flags.s7() {
+        usage("`--rule s7` is helmholtz_accuracy's");
+    }
+    // `--settings defaults`: the library's pruning and every setting the library's (`--m2l
+    // defaults`) where unnamed (Helmholtz CHA.5d; the H5 gate's G2).
+    let defaults = flags.base == Base::Defaults;
     let mut parsed = Arguments {
-        workload: "w1".into(),
-        kd: 30.0,
-        kim: 0.0,
-        density: Density::Random,
-        charges: ChargeKind::Complex,
-        eps: vec![1e-6],
-        m2l: vec![Setting::Rotation],
+        workload: flags.workload.clone().unwrap_or_else(|| "w1".into()),
+        kd: flags.kd.as_ref().map_or(30.0, |v| v[0]),
+        kim: flags.kim.as_ref().map_or(0.0, |v| v[0]),
+        density: flags.density.unwrap_or(Density::Random),
+        charges: flags.charges.unwrap_or(ChargeKind::Complex),
+        eps: flags.eps.as_ref().map_or(vec![1e-6], |e| {
+            e.iter().map(|e| e.parse().expect("checked")).collect()
+        }),
+        m2l: vec![if defaults {
+            Setting::Defaults
+        } else {
+            Setting::Rotation
+        }],
         levels: false,
         m2l_study: false,
         class_runs: false,
@@ -324,59 +411,38 @@ fn arguments() -> Arguments {
         worst: 8,
         per_box: 2,
         full_max: 200_000,
-        threads: 1,
-        degree_rule: None,
-        yukawa: None,
-        complex: None,
-        prunings: vec![Some(Pruning::Off)],
-        yukawa_v: None,
-        p2p: None,
+        threads: flags.threads.as_ref().map_or(1, |t| t[0]),
+        degree_rule: flags.degree_rule(),
+        complex: flags.complex,
+        prunings: flags
+            .pruning
+            .clone()
+            .unwrap_or_else(|| vec![if defaults { None } else { Some(Pruning::Off) }]),
+        yukawa_v: flags.yukawa_v.as_ref().and_then(|v| v[0]),
+        p2p: flags.p2p.as_ref().map(|c| c[0]),
         m2l_off: Vec::new(),
         forms: vec![Form::Default],
+        flags,
     };
-    let mut rest = &args[..];
-    loop {
-        if let [flag, tail @ ..] = rest
-            && matches!(
-                flag.as_str(),
-                "--class-runs" | "--refine-faces" | "--raise-together" | "--all-levels"
-            )
-        {
-            match flag.as_str() {
-                "--class-runs" => parsed.class_runs = true,
-                "--refine-faces" => parsed.refine_faces = true,
-                "--all-levels" => parsed.all_levels = true,
-                _ => parsed.raise_together = true,
+    for flag in &own {
+        let value = flag.value();
+        let ok = match flag.name.as_str() {
+            "--class-runs" => {
+                parsed.class_runs = true;
+                true
             }
-            rest = tail;
-            continue;
-        }
-        let [flag, value, tail @ ..] = rest else {
-            break;
-        };
-        let ok = match flag.as_str() {
-            "--workload" => {
-                parsed.workload = value.clone();
-                Workload::from_name(value, 1.0).is_some()
+            "--refine-faces" => {
+                parsed.refine_faces = true;
+                true
             }
-            "--kd" => value.parse().map(|v| parsed.kd = v).is_ok(),
-            "--kim" => value.parse().map(|v| parsed.kim = v).is_ok(),
-            "--density" => Density::from_name(value)
-                .map(|d| parsed.density = d)
-                .is_some(),
-            "--charges" => match value.as_str() {
-                "real" => Some(ChargeKind::Real),
-                "complex" => Some(ChargeKind::Complex),
-                _ => None,
+            "--all-levels" => {
+                parsed.all_levels = true;
+                true
             }
-            .map(|c| parsed.charges = c)
-            .is_some(),
-            "--eps" => value
-                .split(',')
-                .map(|v| v.parse::<f64>().ok().filter(|&e| e > 0.0 && e < 1.0))
-                .collect::<Option<Vec<f64>>>()
-                .map(|e| parsed.eps = e)
-                .is_some(),
+            "--raise-together" => {
+                parsed.raise_together = true;
+                true
+            }
             "--m2l" => value
                 .split(',')
                 .map(|v| match v {
@@ -415,7 +481,7 @@ fn arguments() -> Arguments {
                 .map(|cells| parsed.refine_cells = cells)
                 .is_some(),
             "--reference-cache" => {
-                parsed.reference_cache = Some(value.clone());
+                parsed.reference_cache = Some(value.to_owned());
                 true
             }
             "--raise-by" => value
@@ -448,7 +514,7 @@ fn arguments() -> Arguments {
                     .is_some()
             }
             "--leaf-size" => {
-                parsed.leaf_size = Some(value.clone());
+                parsed.leaf_size = Some(value.to_owned());
                 value == "uniform" || value.parse::<usize>().is_ok_and(|n| n > 0)
             }
             "--raise-factor" => value
@@ -459,148 +525,7 @@ fn arguments() -> Arguments {
                 .is_some(),
             "--worst" => value.parse().map(|v| parsed.worst = v).is_ok(),
             "--per-box" => value.parse().map(|v| parsed.per_box = v).is_ok(),
-            "--yukawa-v" => match value.as_str() {
-                "before" => Some(YukawaVPrice::Before),
-                "chosen" => Some(YukawaVPrice::Chosen),
-                _ => None,
-            }
-            .map(|v| parsed.yukawa_v = Some(v))
-            .is_some(),
-            "--pruning" => value
-                .split(',')
-                .map(|v| match v {
-                    "off" => Some(Some(Pruning::Off)),
-                    "default" => Some(None),
-                    t => t
-                        .parse::<f64>()
-                        .ok()
-                        .map(Pruning::Threshold)
-                        .filter(|p| p.check().is_ok())
-                        .map(Some),
-                })
-                .collect::<Option<Vec<_>>>()
-                .map(|p| parsed.prunings = p)
-                .is_some(),
-            "--rule" => match value.as_str() {
-                "calibrated" => Some(None),
-                "ch3-3" => Some(Some(DegreeRule::CH3_3)),
-                "ch4-3c2" => Some(Some(DegreeRule::CH4_3C2)),
-                "ch4-3c3" => Some(Some(DegreeRule::CH4_3C3)),
-                "ch4-8b" => Some(Some(DegreeRule::CH4_8B)),
-                "ch2-3d1" => Some(Some(DegreeRule::CH2_3D1)),
-                "ch5-1b" => Some(Some(DegreeRule::CH5_1B)),
-                constants => match constants
-                    .split(',')
-                    .map(|v| v.parse::<f64>().ok())
-                    .collect::<Option<Vec<f64>>>()
-                    .as_deref()
-                {
-                    Some(&[gamma, alpha, beta, c, a, b, d]) => Some(Some(DegreeRule {
-                        gamma,
-                        alpha,
-                        beta,
-                        c,
-                        a,
-                        b,
-                        d,
-                        cap: None,
-                        margin: 0,
-                        yukawa: None,
-                        complex: ComplexDegrees::RealPart,
-                    })),
-                    Some(&[gamma, alpha, beta, c, a, b, d, cap]) => Some(Some(DegreeRule {
-                        gamma,
-                        alpha,
-                        beta,
-                        c,
-                        a,
-                        b,
-                        d,
-                        cap: Some(cap),
-                        margin: 0,
-                        yukawa: None,
-                        complex: ComplexDegrees::RealPart,
-                    })),
-                    Some(&[gamma, alpha, beta, c, a, b, d, cap, margin])
-                        if margin >= 0.0 && margin.fract() == 0.0 =>
-                    {
-                        Some(Some(DegreeRule {
-                            gamma,
-                            alpha,
-                            beta,
-                            c,
-                            a,
-                            b,
-                            d,
-                            cap: Some(cap),
-                            margin: margin as usize,
-                            yukawa: None,
-                            complex: ComplexDegrees::RealPart,
-                        }))
-                    }
-                    _ => None,
-                },
-            }
-            .map(|r| parsed.degree_rule = r)
-            .is_some(),
-            "--yukawa" => match value
-                .split(',')
-                .map(|v| v.parse::<f64>().ok())
-                .collect::<Option<Vec<f64>>>()
-                .as_deref()
-            {
-                Some(&[scale, damping]) if scale > 0.0 && damping >= 0.0 => {
-                    parsed.yukawa = Some(YukawaTerm { scale, damping });
-                    true
-                }
-                _ => false,
-            },
-            "--complex" => match value.as_str() {
-                "real" => Some(ComplexDegrees::RealPart),
-                "larger" => Some(ComplexDegrees::Larger),
-                "tightened" => Some(ComplexDegrees::Tightened),
-                term => {
-                    // `scaled:c,c₂,F` (CH5.1b) or `norm:c,c₂,F,s,n` (CH5.4a, with the field norm).
-                    let (constants, with_norm) = match term.strip_prefix("scaled:") {
-                        Some(c) => (Some(c), false),
-                        None => (term.strip_prefix("norm:"), true),
-                    };
-                    constants.and_then(|constants| {
-                        let values = constants
-                            .split(',')
-                            .map(|v| v.parse::<f64>().ok())
-                            .collect::<Option<Vec<f64>>>()?;
-                        let positive = |v: f64| v.is_finite() && v > 0.0;
-                        let (scale, damping, cap, norm) = match (values.as_slice(), with_norm) {
-                            (&[scale, damping, cap], false) => (scale, damping, cap, None),
-                            (&[scale, damping, cap, rate, size], true)
-                                if positive(rate) && positive(size) =>
-                            {
-                                (scale, damping, cap, Some(FieldNorm { rate, size }))
-                            }
-                            _ => return None,
-                        };
-                        (positive(scale) && damping >= 0.0 && cap >= 1.0).then_some(
-                            ComplexDegrees::Scaled(ComplexTerm {
-                                scale,
-                                damping,
-                                cap,
-                                norm,
-                            }),
-                        )
-                    })
-                }
-            }
-            .map(|c| parsed.complex = Some(c))
-            .is_some(),
             "--full-max" => value.parse().map(|v| parsed.full_max = v).is_ok(),
-            // The ISA must be this machine's: refused before MPI starts.
-            "--p2p" => value
-                .parse::<P2pChoice>()
-                .ok()
-                .filter(|c| c.resolve().is_ok())
-                .map(|c| parsed.p2p = Some(c))
-                .is_some(),
             // Levels from 2, each once: refused here, before MPI starts.
             "--m2l-off" => value
                 .split(',')
@@ -609,7 +534,6 @@ fn arguments() -> Arguments {
                 .filter(|v| v.iter().enumerate().all(|(i, l)| !v[..i].contains(l)))
                 .map(|v| parsed.m2l_off = v)
                 .is_some(),
-            "--threads" => value.parse().map(|v| parsed.threads = v).is_ok(),
             "--diagonal" => value
                 .split(',')
                 .map(|v| match v {
@@ -643,33 +567,13 @@ fn arguments() -> Arguments {
             _ => false,
         };
         if !ok {
-            usage();
+            usage(&format!("`{} {value}`: not a value of the flag", flag.name));
         }
-        rest = tail;
-    }
-    if !rest.is_empty() || parsed.threads == 0 {
-        usage();
     }
     // The level study's runs replace the run's overrides with their own (Helmholtz CH2.3f1).
     if !parsed.m2l_off.is_empty() && (parsed.levels || parsed.m2l_study) {
         eprintln!("helmholtz_boxes: --m2l-off with --study levels or m2l is not supported");
         std::process::exit(2);
-    }
-    if parsed.density == Density::PlaneWave && parsed.charges == ChargeKind::Real {
-        eprintln!("helmholtz_boxes: a plane wave's trace needs complex charges");
-        std::process::exit(2);
-    }
-    if let Some(term) = parsed.yukawa {
-        parsed.degree_rule = Some(DegreeRule {
-            yukawa: Some(term),
-            ..parsed.degree_rule.unwrap_or(DegreeRule::CALIBRATED)
-        });
-    }
-    if let Some(complex) = parsed.complex {
-        parsed.degree_rule = Some(DegreeRule {
-            complex,
-            ..parsed.degree_rule.unwrap_or(DegreeRule::CALIBRATED)
-        });
     }
     parsed
 }
@@ -1154,14 +1058,10 @@ fn main() {
                 ..Case::defaults(workload, (args.kd, args.kim), degrees)
             },
         };
-        case.charges = args.charges;
-        case.density = args.density;
-        case.degree_rule = args.degree_rule;
+        // Every named shared setting (Helmholtz CHA.5d): the charges, the density, the rule, the
+        // P2P kernel, Yukawa's V price and any other; then this run's pruning.
+        args.flags.apply(&mut case);
         case.pruning = pruning;
-        case.yukawa_v_price = args.yukawa_v;
-        if let Some(p2p) = args.p2p {
-            case.p2p = p2p;
-        }
         case.m2l_overrides = off_overrides(&[]);
         match form {
             Form::Default => {}
@@ -1214,6 +1114,16 @@ fn main() {
         args.density.name(),
         setting.name(),
     );
+    let others: Vec<String> = args
+        .flags
+        .named()
+        .filter(|(flag, _)| !NAMED_BEFORE.contains(flag))
+        .map(|(flag, value)| format!("{flag} {value}").trim_end().to_owned())
+        .collect();
+    if !others.is_empty() {
+        println!();
+        println!("Settings named: {}", others.join(" "));
+    }
     println!();
     println!(
         "Machine: {} ({} cores), 1 rank × {} threads. N = {n}. Domain: {}. Leaf size: {}.",
