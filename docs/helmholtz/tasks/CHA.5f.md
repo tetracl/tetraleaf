@@ -16,7 +16,7 @@ Kathleen). *Needs:* CHA.5e. *Machines:* locust, Kathleen. *Sign-off:* the user, 
 - Laplace within D9 on locust and Kathleen.
 
 ## Read first
-- Review 2026-11-19, P6 (`docs/reviews/2026-11-19-*.md`): "`Plan` has seven constructors. `with_near_rule` and
+- Review 2026-11-19, P6 (`docs/reviews/2026-11-19-H1.md`): "`Plan` has seven constructors. `with_near_rule` and
   `from_key_types_with_near_rule` have one use each in `src`, and the `with_rules` forms subsume them." Checked against
   the tree on 2026-12-16: still true. `src` has one caller of each (`tetraleaf-exec/src/fmm.rs`' `near_plan`, Laplace's
   near rule; `tetraleaf-plan/src/near_tests.rs`' `plan_with`), and `tests/mpi_regressions.rs` six of `with_near_rule`.
