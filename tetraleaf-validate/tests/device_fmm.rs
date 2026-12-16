@@ -186,7 +186,8 @@ fn check_helmholtz_case(k: (f64, f64), comm: &SimpleCommunicator) {
         summary.evaluation,
         summary.m2l
     );
-    assert!(host.levels > 3, "a tree with M2L levels");
+    // M2L on some level (the leaf rule reads the machine class: 4 levels on NEON, 3 on x86).
+    assert!(host.v_pairs.iter().sum::<usize>() > 0, "a tree with M2L");
     for (d, h) in device_errors.iter().zip(&host_errors) {
         assert!(
             *d <= 1.01 * h,
