@@ -15,7 +15,7 @@
 //!   evaluations bit-identical, the stages timed synchronously, the strategy as asked.
 //!
 //! And the Helmholtz harness's device backend (Helmholtz CH7.6, `Case::backend`,
-//! `helmholtz_fmm3d compare --backend`): `Case::defaults` on W1 with 6,000 points (a tree of
+//! `helmholtz_fmm3d compare --backend`): `Case::defaults` on W1 with 20,000 points (a tree of
 //! several levels, so that the errors are the FMM's, not round-off) at kD = 10 and 10 + 1i,
 //! ε = 10⁻⁶, on the CPU runtime against the host: the errors at the samples within 1.01× the
 //! host's (the device contracts' 0.1 %), the work counts per level and kind the host's, every
@@ -160,9 +160,9 @@ fn check(
 }
 
 /// The Helmholtz harness's device backend (Helmholtz CH7.6): `Case::defaults` at `k` on W1 with
-/// 6,000 points at ε = 10⁻⁶ on the CPU runtime against the host of the same case.
+/// 20,000 points at ε = 10⁻⁶ on the CPU runtime against the host of the same case.
 fn check_helmholtz_case(k: (f64, f64), comm: &SimpleCommunicator) {
-    let host_case = Case::defaults(Workload::W1n { n: 6000 }, k, Degrees::Tolerance(1e-6));
+    let host_case = Case::defaults(Workload::W1n { n: 20_000 }, k, Degrees::Tolerance(1e-6));
     assert_eq!(host_case.backend, Backend::Host, "the library's default");
     let device_case = Case {
         backend: Backend::Cpu,

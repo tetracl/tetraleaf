@@ -69,8 +69,10 @@ No library code; Laplace untouched.
     (the placement and the counts; its byte columns, named "… bytes", hold MB, as its text says) after "Work" (as
     built; the plan said a line "Device:").
   - `tests/device_fmm.rs` (feature `cpu`, its one MPI test): a check that `Case::defaults` with `Backend::Cpu` on a
-    small W1 (6,000 points, as built: W1 at kD = 10 alone is one leaf of 796 points, its errors round-off, so the first
-    version's 1.01× failed on round-off; 6,000 points give four levels; kD = 10, ε = 10⁻⁶, real and complex k) builds and evaluates, its errors within
+    small W1 (20,000 points, as built: W1 at kD = 10 alone is one leaf of 796 points, its errors round-off, so the
+    first version's 1.01× failed on round-off; at 6,000 points x86's leaf rule left k = 10 + 1i without M2L (dps31);
+    20,000 give four levels and M2L on NEON and x86, the check asserting V pairs; kD = 10, ε = 10⁻⁶, real and complex
+    k) builds and evaluates, its errors within
     1.01× the host `Case::defaults`' (the device's contracts give 0.1 %), its `Row::rank_work` counts equal to the
     host's, `Row::device` non-zero, every kind's placement `Device`.
 - `tools/helmholtz/ch9-1-runs.sh`: `DEVICE_SPLITS` (default empty: no device launch) and `F_DEVICE` (default
