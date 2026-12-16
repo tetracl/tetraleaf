@@ -61,13 +61,15 @@ use tetraleaf_tables::helmholtz::diagonal::CLASS_COUNT;
 use tetraleaf_tables::helmholtz::plane_wave::merge::plane_wave_degree;
 use tetraleaf_tables::helmholtz::plane_wave::quadrature::Precision;
 
-use super::super::{
-    DIAGONAL_COST_CONSTANTS, Degrees, Densities, DiagonalCosts, DiagonalShape, HelmholtzM2l,
-    HelmholtzOperator, LevelShape, LevelTolerances, NodeTables, Pruning, ResolvedDegrees,
-    WavenumberKind, YUKAWA_M2L_COST_CONSTANTS, YukawaM2lCosts, auto_batched_max_degree,
+use super::super::rules::{
+    DIAGONAL_COST_CONSTANTS, YUKAWA_M2L_COST_CONSTANTS, auto_batched_max_degree,
     auto_batched_min_columns, auto_plane_wave_min_degree, auto_yukawa_batched_max_degree,
     auto_yukawa_batched_min_columns, diagonal_costs, min_leaf_level, offset_class, pruned_levels,
     yukawa_m2l_costs,
+};
+use super::super::{
+    Degrees, Densities, DiagonalCosts, DiagonalShape, HelmholtzM2l, HelmholtzOperator, LevelShape,
+    LevelTolerances, NodeTables, Pruning, ResolvedDegrees, WavenumberKind, YukawaM2lCosts,
 };
 use super::{
     HelmholtzFmmBuilder, HelmholtzFmmError, LeafVShape, MAX_TERM_DEGREE, OpenedDevice, VAfterPlan,
@@ -78,7 +80,9 @@ use crate::cost::helmholtz::{LevelCosts, block_level_counts, block_weights, glob
 use crate::fmm::{FmmError, PointSet};
 use crate::geometry::{Domain, radius};
 use crate::helmholtz::near::{PlanBuffers, leaf_v_shapes, v_group, v_rule};
-use crate::helmholtz::operator::{WaveSettings, level_wave_count, wave_levels};
+use crate::helmholtz::operator::{
+    TableState, Unbuilt, WaveSettings, level_wave_count, wave_levels,
+};
 use crate::operator::{Isa, P2pChoice, SimdScalar};
 use crate::pipeline::{
     self, CutPlan, LeafPoints, OwnedCoordinates, PointCounts, Points, agree, check_finite,
@@ -977,14 +981,15 @@ impl HelmholtzFmmBuilder {
     /// constants or those of `isa`'s class), the largest of each over the ranks (one all-reduce;
     /// constraint 9: ranks of different classes weigh alike). The weights of the work-weighted cut
     /// (Helmholtz CHA.7e2) and of the assigned `Global` locals (CH8.6b).
-    pub(super) fn agreed_level_costs<T, C>(
+    pub(super) fn agreed_level_costs<T, S, C>(
         &self,
-        operator: &HelmholtzOperator<T>,
+        operator: &HelmholtzOperator<T, S>,
         isa: Isa,
         comm: &C,
     ) -> Vec<LevelCosts>
     where
         T: SimdScalar + Equivalence + Default,
+        S: TableState,
         C: CommunicatorCollectives,
     {
         let work = operator.planned_level_work(self.tuning.pair_calls);
@@ -1167,7 +1172,7 @@ impl HelmholtzFmmBuilder {
         levels: &Levels,
         agreed: &Agreed,
         shapes: PlanShapes,
-    ) -> Result<HelmholtzOperator<T>, HelmholtzFmmError> {
+    ) -> Result<HelmholtzOperator<T, Unbuilt>, HelmholtzFmmError> {
         let ranks_per_node = agreed.ranks_per_node;
         let buffers = shapes.buffers;
         let mut operator = HelmholtzOperator::unbuilt(
@@ -1183,6 +1188,7 @@ impl HelmholtzFmmBuilder {
         .expect("the P2P kernel's ISA is available (checked in step 1)")
         .with_reference_leaves(self.tuning.reference_leaves)
         .with_m2l_tables_everywhere(self.tuning.m2l_tables_everywhere)
+        .with_translations_everywhere(self.tuning.translations_everywhere)
         .with_table_store_option(
             self.table_stores
                 .as_ref()
@@ -1228,6 +1234,7 @@ impl HelmholtzFmmBuilder {
         )
         .with_diagonal_sources(Some(buffers.diagonal_sources.clone()))
         .with_diagonal_node_sources(buffers.diagonal_node_sources.clone())
+        .with_first_far_level(buffers.first_far_level)
         .with_signatures_per_node(agreed.signature_node.is_some())
         .with_diagonal_tables_by_leader(self.tuning.diagonal_tables_by_leader)
         .with_diagonal_costs(Some(levels.costs))
@@ -1261,7 +1268,7 @@ impl HelmholtzFmmBuilder {
     /// Elsewhere the first plan with its crossovers and levels with waves.
     pub(super) fn yukawa_chosen<T, C>(
         &self,
-        operator: HelmholtzOperator<T>,
+        operator: HelmholtzOperator<T, Unbuilt>,
         plan: Plan,
         (tree, (sources, targets), pruned, pool, node): (
             &Tree<'_, C>,
@@ -1273,7 +1280,7 @@ impl HelmholtzFmmBuilder {
         levels: &Levels,
         near: &NearPrices,
         comm: &C,
-    ) -> Result<(HelmholtzOperator<T>, Plan, Chosen), HelmholtzFmmError>
+    ) -> Result<(HelmholtzOperator<T, Unbuilt>, Plan, Chosen), HelmholtzFmmError>
     where
         T: SimdScalar + Equivalence + Default,
         C: CommunicatorCollectives,
@@ -1401,7 +1408,8 @@ impl HelmholtzFmmBuilder {
                 .with_plane_wave_boxes(&buffers.level_boxes)
                 .with_rcr_levels(&buffers.rcr_levels)
                 .with_diagonal_sources(Some(buffers.diagonal_sources))
-                .with_diagonal_node_sources(buffers.diagonal_node_sources);
+                .with_diagonal_node_sources(buffers.diagonal_node_sources)
+                .with_first_far_level(buffers.first_far_level);
             replanned = true;
             plan
         } else {
@@ -1425,7 +1433,7 @@ impl HelmholtzFmmBuilder {
     /// (raised on the levels with waves below 10⁻⁶).
     pub(super) fn tables<T, C>(
         &self,
-        operator: HelmholtzOperator<T>,
+        operator: HelmholtzOperator<T, Unbuilt>,
         nlevels: usize,
         node_tables: NodeTables,
         comm: &C,
@@ -1485,9 +1493,9 @@ impl HelmholtzFmmBuilder {
     /// as the plan it replaces: every choice made from the earlier plans is
     /// [`Shared`](super::GlobalAssignment::Shared)'s, and the rule only empties rows, so every buffer
     /// sized from them holds.
-    pub(super) fn replan_after<T, C>(
+    pub(super) fn replan_after<T, S, C>(
         &self,
-        operator: &HelmholtzOperator<T>,
+        operator: &HelmholtzOperator<T, S>,
         (plan, chosen): (Plan, &Chosen),
         (tree, agreed): (&Tree<'_, C>, &Agreed),
         levels: &Levels,
@@ -1496,6 +1504,7 @@ impl HelmholtzFmmBuilder {
     ) -> Result<After, HelmholtzFmmError>
     where
         T: SimdScalar + Equivalence + Default,
+        S: TableState,
         C: CommunicatorCollectives,
     {
         let (crossovers, grouped) = (&chosen.crossovers, &chosen.grouped);

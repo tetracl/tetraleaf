@@ -29,7 +29,7 @@
 //! `rcr::m2m_table(p_{l+1}, q_l, child)` and `rcr::l2l_table(q_l, p_{l+1}, child)` with
 //! child = `Level::new(k̂_{l+1}, 1)` and parent = `Level::new(k̂_{l+1}, 2)`.
 //!
-//! Each level has two degrees ([`HelmholtzTables::build_with_m2l_degrees`]; Helmholtz
+//! Each level has two degrees ([`TableChoice::with_m2l_degrees`]; Helmholtz
 //! CH6.1h): its expansions, and its M2L, have degree q_l (the
 //! [`m2l_degree`](HelmholtzTables::m2l_degree)), and the translations between it and its
 //! parent read or fill their first p_l ≤ q_l degrees (the [`degree`](HelmholtzTables::degree)):
@@ -121,14 +121,17 @@
 //!
 //! # Parts
 //!
-//! [`HelmholtzTables::build_by`] (Helmholtz CH4.0h) cuts a build into independent parts and
+//! [`HelmholtzTables::build`] (Helmholtz CH4.0h) cuts a build into independent parts and
 //! hands them to a caller's [`Parts`]: per level pair the M2M table, the L2L table and the two
 //! octant block sets; per level its 15 M2L tables, one per distance key; per level whose
 //! blocks it stores, one set per polar-angle key. Each part is computed from the build's
 //! inputs alone by the functions of the serial build, so the tables are the same bits on
 //! any map. A build may also leave out the translations and the M2L tables of some levels
 //! ([`TableChoice`]): `dense`, `classes` and `batched` build f64 tables with the M2L of their
-//! own levels alone. [`Serial`] is `build`'s map.
+//! own levels alone. Since Helmholtz CH8.3 it may leave out the translations of some level pairs
+//! alone ([`TableChoice::translation_levels`]: `tetraleaf-exec` builds none above the coarsest
+//! level whose expansions a V, W or X pair reads); the parts of the pairs it builds are the same.
+//! [`Serial`](crate::parts::Serial) is the serial map.
 //!
 //! # Held values
 //!
@@ -137,7 +140,7 @@
 //! store shares them, or held by a caller's [`shared::ValuesHolder`] (in tetraleaf-exec a range of a
 //! window of MPI's shared memory, one copy per node). [`HelmholtzTables::part_lens`] gives each
 //! part's values in the build's order of its parts, from the inputs alone;
-//! [`HelmholtzTables::build_share`] computes some of the parts (with a store, as `build_in`), each
+//! [`HelmholtzTables::build_share`] computes some of the parts (with a store, as `build`), each
 //! the full build's part bit for bit, so that a node's ranks may each build a share; and
 //! [`HelmholtzTables::from_shared`] makes the tables from one run of values per part. The private
 //! build and `from_shared` put the parts together by one function, and the applications take each
@@ -147,12 +150,12 @@
 //!
 //! # The store
 //!
-//! [`HelmholtzTables::build_in`] (Helmholtz CH2.2a) takes each part that a
+//! [`HelmholtzTables::build`] with a store (Helmholtz CH2.2a) takes each part that a
 //! [`TableStore`] holds from it and puts the parts it computes into it,
 //! keyed by the part's inputs alone ([`store`]'s module documentation, "Keys": k̂ of the
 //! level, the degrees, the integer class of the shift), so a later build, of the same
 //! wavenumber or of k doubled on one domain, takes the levels it shares with an earlier one;
-//! the tables are [`build_by`](HelmholtzTables::build_by)'s bit for bit. The levels hold their
+//! the tables are those built without it bit for bit. The levels hold their
 //! parts by [`Arc`], shared with the store and with other tables.
 //! [`HelmholtzTables::build_report`] gives the build per level, with or without a store: the
 //! parts computed and reused, the computed parts' time and the level's bytes
@@ -198,11 +201,13 @@
 //! use tetraleaf_math::Complex;
 //! use tetraleaf_ref::Frame;
 //! use tetraleaf_ref::helmholtz::{Level, Workspace, rcr};
-//! use tetraleaf_tables::helmholtz::{DEFAULT_BLOCK_BUDGET, HelmholtzTables};
+//! use tetraleaf_tables::helmholtz::{DEFAULT_BLOCK_BUDGET, HelmholtzTables, TableChoice};
+//! use tetraleaf_tables::parts::Serial;
 //!
 //! // Three levels for k̂₀ = k r₀ = 4 + 0.5i, degrees 0, 0 and 8.
 //! let k0 = Complex::new(4.0, 0.5);
-//! let tables = HelmholtzTables::<f64>::build(k0, &[0, 0, 8], DEFAULT_BLOCK_BUDGET);
+//! let choice = TableChoice::new(DEFAULT_BLOCK_BUDGET);
+//! let tables = HelmholtzTables::<f64>::build(k0, &[0, 0, 8], &choice, &Serial, None);
 //! let mut scratch = tables.scratch();
 //!
 //! // M2L on level 2 at the offset index 0, d = (−3, −3, −3), against rcr.
@@ -245,7 +250,7 @@ use tetraleaf_math::{Complex, Layout, RealScalar};
 use tetraleaf_ref::helmholtz::{Level, rcr};
 
 use crate::geometry::{M2L_OFFSET_COUNT, OCTANT_COUNT, m2l_offsets, octant_direction};
-use crate::parts::{Parts, Serial};
+use crate::parts::Parts;
 use shared::SharedValues;
 use store::{LevelBuild, PartKey, PolarKey, Stored, TableBuild, TableStore};
 
@@ -277,13 +282,12 @@ pub struct HelmholtzTables<T: RealScalar> {
     report: TableBuild,
 }
 
-/// Which tables a build of [`HelmholtzTables`] makes ([`HelmholtzTables::build_by`];
-/// Helmholtz CH4.0h). [`TableChoice::new`] names those of
-/// [`HelmholtzTables::build`]: every table, the M2L blocks within the budget.
+/// Which tables a build of [`HelmholtzTables`] makes ([`HelmholtzTables::build`];
+/// Helmholtz CH4.0h). [`TableChoice::new`] names every table, the M2L blocks within the budget.
 #[derive(Clone, Copy, Debug)]
 pub struct TableChoice<'a> {
     /// The degree q_l ≥ p_l of each level's expansions and M2L (`None`: the degrees p_l;
-    /// [`HelmholtzTables::build_with_m2l_degrees`]).
+    /// [`TableChoice::with_m2l_degrees`]).
     pub m2l_degrees: Option<&'a [usize]>,
     /// The byte budget of the stored M2L y-blocks, spent from the finest level up.
     pub block_budget: usize,
@@ -291,6 +295,12 @@ pub struct TableChoice<'a> {
     /// blocks. Without them [`m2m`](HelmholtzTables::m2m) and [`l2l`](HelmholtzTables::l2l)
     /// panic (the M2L tables of Dense, Classes and Batched need none).
     pub translations: bool,
+    /// The level pairs whose translations to build, one entry per level: level l's entry names
+    /// the pair l ↔ l + 1 (its M2M into level l, its L2L out of it and its octant blocks; the
+    /// finest level's entry is never read). `None`: every pair (Helmholtz CH8.3). With
+    /// [`translations`](Self::translations) off no pair is built. On a pair left out
+    /// [`m2m`](HelmholtzTables::m2m) and [`l2l`](HelmholtzTables::l2l) panic.
+    pub translation_levels: Option<&'a [bool]>,
     /// The levels with M2L tables, one entry per level (`None`: every level from 2). On
     /// another level [`m2l`](HelmholtzTables::m2l) panics.
     pub m2l_levels: Option<&'a [bool]>,
@@ -299,21 +309,31 @@ pub struct TableChoice<'a> {
     pub block_levels: Option<&'a [bool]>,
 }
 
-impl TableChoice<'_> {
+impl<'a> TableChoice<'a> {
     /// Every table, the M2L blocks stored within `block_budget` bytes from the finest level
-    /// up: [`HelmholtzTables::build`]'s choice.
+    /// up, each level at its degree p_l.
     pub fn new(block_budget: usize) -> Self {
         Self {
             m2l_degrees: None,
             block_budget,
             translations: true,
+            translation_levels: None,
             m2l_levels: None,
             block_levels: None,
         }
     }
+
+    /// This choice with the expansions and the M2L of level l at degree q_l = `m2l_degrees[l]` ≥ p_l
+    /// ([`HelmholtzTables::build`]; module documentation, "Levels and units"; Helmholtz CH6.1h).
+    pub fn with_m2l_degrees(self, m2l_degrees: &'a [usize]) -> Self {
+        Self {
+            m2l_degrees: Some(m2l_degrees),
+            ..self
+        }
+    }
 }
 
-/// A part of a build ([`HelmholtzTables::build_by`]).
+/// A part of a build ([`HelmholtzTables::build`]).
 #[derive(Clone, Copy, Debug)]
 enum Task {
     /// The M2M table from level l + 1 into level l.
@@ -434,15 +454,17 @@ enum Shape {
     Blocks(usize),
 }
 
-/// The plan of a build (Helmholtz CH8.0c3, cut from `build_with`): its levels, the shifts'
+/// The plan of a build (Helmholtz CH8.0c3, cut from the build): its levels, the shifts'
 /// classes, which levels have what, and its parts in their order, from the build's inputs
-/// alone; [`HelmholtzTables::build_by`], [`HelmholtzTables::build_share`] and
+/// alone; [`HelmholtzTables::build`], [`HelmholtzTables::build_share`] and
 /// [`HelmholtzTables::from_shared`] share it, and its [`assemble`](Self::assemble).
 struct BuildPlan<T> {
     k_root: Complex<f64>,
     degrees: Vec<usize>,
     m2l_degrees: Vec<usize>,
     translations: bool,
+    /// Per level whether the pair l ↔ l + 1 is built (`TableChoice::translation_levels`).
+    translated: Vec<bool>,
     yukawa: bool,
     real_shifts: bool,
     octants: [(Azimuth<T>, usize); OCTANT_COUNT],
@@ -475,9 +497,13 @@ impl<T: RealScalar> BuildPlan<T> {
             "the M2L degrees {m2l_degrees:?} must be at least the degrees {degrees:?}, one per level"
         );
         let nlevels = degrees.len();
-        for mask in [choice.m2l_levels, choice.block_levels]
-            .into_iter()
-            .flatten()
+        for mask in [
+            choice.translation_levels,
+            choice.m2l_levels,
+            choice.block_levels,
+        ]
+        .into_iter()
+        .flatten()
         {
             assert_eq!(mask.len(), nlevels, "one entry per level in a level mask");
         }
@@ -526,10 +552,19 @@ impl<T: RealScalar> BuildPlan<T> {
             choice.block_budget,
         );
 
+        // The level pairs translated: every pair but those `translation_levels` leaves out.
+        let translated: Vec<bool> = (0..nlevels)
+            .map(|l| {
+                choice.translations
+                    && l + 1 < nlevels
+                    && choice.translation_levels.is_none_or(|m| m[l])
+            })
+            .collect();
+
         // The parts, each a function of its own inputs (module documentation, "Parts").
         let mut tasks: Vec<Task> = Vec::new();
         for l in 0..nlevels {
-            if choice.translations && l + 1 < nlevels {
+            if translated[l] {
                 tasks.extend([
                     Task::Up(l),
                     Task::Down(l),
@@ -549,6 +584,7 @@ impl<T: RealScalar> BuildPlan<T> {
             degrees: degrees.to_vec(),
             m2l_degrees: m2l_degrees.to_vec(),
             translations: choice.translations,
+            translated,
             yukawa,
             real_shifts,
             octants,
@@ -781,7 +817,7 @@ impl<T: RealScalar> BuildPlan<T> {
         let empty = || SharedValues::owned(Arc::default());
         let levels: Vec<LevelTables<T>> = (0..nlevels)
             .map(|l| {
-                let (up, down, pair_blocks) = if self.translations && l + 1 < nlevels {
+                let (up, down, pair_blocks) = if self.translated[l] {
                     let up = values.next().map(Value::shift);
                     let down = values.next().map(Value::shift);
                     let pair = [(); 2].map(|()| values.next().map_or_else(empty, Value::blocks));
@@ -942,98 +978,46 @@ pub struct HelmholtzScratch<T: RealScalar> {
 }
 
 impl<T: RealScalar> HelmholtzTables<T> {
-    /// Builds the tables of the levels 0..`degrees.len()` for the root's k̂₀ = k r₀ (r₀ the
-    /// root's half-width, in f64) and the degrees p_l, storing M2L's y-blocks level by
-    /// level from the finest wherever they fit in what is left of `block_budget` bytes. M2L tables are
-    /// built on levels ≥ 2 only: no V list lies above level 2.
+    /// Builds the tables that `choice` names for the root's k̂₀ = k r₀ (r₀ the root's half-width,
+    /// in f64) and the degrees p_l of the levels 0..`degrees.len()`, its parts computed by `parts`
+    /// ([`Parts`]; module documentation, "Parts"), and with a `store` taking every part it holds
+    /// from it and putting the parts it computes into it (Helmholtz CH2.2a; [`store`]'s module
+    /// documentation).
     ///
-    /// Building is serial and deterministic ([`build_by`](Self::build_by) runs its parts on a
-    /// caller's threads, the same bits). Its cost is that of the coaxial tables, O(p³) per
-    /// table (a projection where Re(k̂) a > 40, CONVENTIONS §3.15), and of the blocks.
+    ///
+    /// [`TableChoice::new`] builds every table: M2M and L2L between the levels, and the M2L tables
+    /// on levels ≥ 2 only (no V list lies above level 2), storing M2L's y-blocks level by level
+    /// from the finest wherever they fit in what is left of the block budget.
+    /// [`TableChoice::with_m2l_degrees`] puts the expansions and the M2L of level l at degree
+    /// q_l ≥ p_l (module documentation, "Levels and units"; Helmholtz CH6.1h): the M2M into
+    /// level l fills degrees ≤ q_l from degrees ≤ p_{l+1} of the child's, and the L2L from level
+    /// l reads degrees ≤ q_l into degrees ≤ p_{l+1} of the child's; the M2M out of level l reads,
+    /// and the L2L into it fills, degrees ≤ p_l; with q = p it is the same tables bit for bit.
+    /// The choice may leave out the translations, the M2L tables of some levels, or the stored
+    /// y-blocks of some levels (the others neither store any nor spend the budget, Helmholtz
+    /// CH4.0h): a table it builds is the one every choice builds, bit for bit.
+    ///
+    /// Building is deterministic: the tables are the same bits on any map of `parts` and
+    /// whatever the store holds. Its cost is that of the coaxial tables, O(p³) per table (a
+    /// projection where Re(k̂) a > 40, CONVENTIONS §3.15), and of the blocks. With a store each
+    /// distinct part is computed once, so levels and builds of one key share it, and a part
+    /// another level of the same build computed is counted as reused
+    /// ([`build_report`](Self::build_report)). One call is one build of the store's
+    /// least-recently-used order, or part of an open store build ([`TableStore::begin_build`],
+    /// Helmholtz CH2.2c); the report's `store_bytes` is the store's bytes after the call, before
+    /// an open store build's eviction.
     ///
     /// # Panics
     ///
     /// Unless k̂₀ is finite and nonzero with Re ≥ 0 and Im ≥ 0 (Re = 0 is Yukawa's real path,
-    /// module documentation, "Yukawa"), and `degrees` is not empty; and as the coaxial
-    /// builders of `tetraleaf_math::coaxial` (for instance where the (S|R) start column leaves
-    /// the f64 range); and if a coefficient is not finite, as the M2M and L2L power factors
-    /// (s_c/s_P)ⁿ s_P^{n−n′} are where p log₁₀(1/s_P) exceeds about 300 (`rcr`'s limit, its
-    /// module documentation, "Tested range": at ε = 10⁻¹⁰ and S7's degrees from about level
-    /// 14 at kD = 0.1).
-    pub fn build(k_root: Complex<f64>, degrees: &[usize], block_budget: usize) -> Self {
-        Self::build_with_m2l_degrees(k_root, degrees, degrees, block_budget)
-    }
-
-    /// As [`build`](Self::build), with the expansions and the M2L of level l at degree
-    /// q_l = `m2l_degrees[l]` ≥ p_l = `degrees[l]` (module documentation, "Levels and units";
-    /// Helmholtz CH6.1h): the M2M into level l fills degrees ≤ q_l from degrees ≤ p_{l+1} of
-    /// the child's, and the L2L from level l reads degrees ≤ q_l into degrees ≤ p_{l+1} of the
-    /// child's; the M2M out of level l reads, and the L2L into it fills, degrees ≤ p_l. With
-    /// q = p it is `build`, bit for bit.
-    ///
-    /// # Panics
-    ///
-    /// As [`build`](Self::build), and unless `m2l_degrees` has one degree per level, each at
-    /// least the level's degree.
-    pub fn build_with_m2l_degrees(
-        k_root: Complex<f64>,
-        degrees: &[usize],
-        m2l_degrees: &[usize],
-        block_budget: usize,
-    ) -> Self {
-        let choice = TableChoice {
-            m2l_degrees: Some(m2l_degrees),
-            ..TableChoice::new(block_budget)
-        };
-        Self::build_by(k_root, degrees, &choice, &Serial)
-    }
-
-    /// As [`build_with_m2l_degrees`](Self::build_with_m2l_degrees), with the tables that
-    /// `choice` names (Helmholtz CH4.0h): the translations or none, the M2L tables of some
-    /// levels only, the M2L y-blocks of some levels only (the others neither store any nor
-    /// spend the budget), and its parts computed by `parts` ([`Parts`]; module
-    /// documentation, "Parts"). A table it builds is the one `build_with_m2l_degrees` builds,
-    /// bit for bit, whatever the map; with [`TableChoice::new`] and [`Serial`] it is
-    /// `build_with_m2l_degrees` itself.
-    ///
-    /// # Panics
-    ///
-    /// As [`build_with_m2l_degrees`](Self::build_with_m2l_degrees), and unless the level
-    /// masks have one entry per level.
-    pub fn build_by(
-        k_root: Complex<f64>,
-        degrees: &[usize],
-        choice: &TableChoice<'_>,
-        parts: &impl Parts,
-    ) -> Self {
-        Self::build_with(k_root, degrees, choice, parts, None)
-    }
-
-    /// As [`build_by`](Self::build_by), taking every part that `store` holds from it and putting
-    /// the parts it computes into it (Helmholtz CH2.2a; [`store`]'s module documentation): the
-    /// tables are `build_by`'s bit for bit, whatever the store holds. Each distinct part is
-    /// computed once, so levels and builds of one key share it, and a part another level of the
-    /// same build computed is counted as reused ([`build_report`](Self::build_report)). One call
-    /// is one build of the store's least-recently-used order, or part of an open store build
-    /// ([`TableStore::begin_build`], Helmholtz CH2.2c); the report's `store_bytes` is the store's
-    /// bytes after the call, before an open store build's eviction.
-    ///
-    /// # Panics
-    ///
-    /// As [`build_by`](Self::build_by).
-    pub fn build_in(
-        k_root: Complex<f64>,
-        degrees: &[usize],
-        choice: &TableChoice<'_>,
-        parts: &impl Parts,
-        store: &TableStore<T>,
-    ) -> Self {
-        Self::build_with(k_root, degrees, choice, parts, Some(store))
-    }
-
-    /// `build_by` with or without a store: the plan of the parts, each computed (or taken from
-    /// the store), put together in the parts' order.
-    fn build_with(
+    /// module documentation, "Yukawa"), and `degrees` is not empty; unless the choice's M2L
+    /// degrees have one degree per level, each at least the level's degree, and its level masks
+    /// one entry per level; and as the coaxial builders of `tetraleaf_math::coaxial` (for
+    /// instance where the (S|R) start column leaves the f64 range); and if a coefficient is not
+    /// finite, as the M2M and L2L power factors (s_c/s_P)ⁿ s_P^{n−n′} are where p log₁₀(1/s_P)
+    /// exceeds about 300 (`rcr`'s limit, its module documentation, "Tested range": at ε = 10⁻¹⁰
+    /// and S7's degrees from about level 14 at kD = 0.1).
+    pub fn build(
         k_root: Complex<f64>,
         degrees: &[usize],
         choice: &TableChoice<'_>,
@@ -1051,14 +1035,14 @@ impl<T: RealScalar> HelmholtzTables<T> {
     /// documentation, "Parts" and "Held values"), in the build's order of its parts: per level
     /// from the coarsest, its pair's M2M and L2L steps (each its real parts, then its imaginary
     /// parts where complex) and its two octant block sets (where `choice` builds the
-    /// translations and the level has a child level), its M2L steps by distance key, then its
+    /// translations of the level's pair with its child level), its M2L steps by distance key, then its
     /// stored M2L block sets by polar-angle key. A function of the inputs alone, cheap (no part
     /// is computed): the layout of [`build_share`](Self::build_share)'s values and of
     /// [`from_shared`](Self::from_shared)'s.
     ///
     /// # Panics
     ///
-    /// As [`build_by`](Self::build_by)'s checks of its inputs.
+    /// As [`build`](Self::build)'s checks of its inputs.
     pub fn part_lens(
         k_root: Complex<f64>,
         degrees: &[usize],
@@ -1070,9 +1054,9 @@ impl<T: RealScalar> HelmholtzTables<T> {
 
     /// The parts that `share` names (indices into [`part_lens`](Self::part_lens), strictly
     /// increasing) of the build of `choice`, computed by `parts` and, with a `store`, taken from
-    /// it where it holds them and put into it where computed, as [`build_in`](Self::build_in)
+    /// it where it holds them and put into it where computed, as [`build`](Self::build) with a store
     /// does (Helmholtz CH8.0c3): each part's values in `part_lens`' layout, in `share`'s order,
-    /// bit for bit the values of that part in [`build_by`](Self::build_by)'s tables (each part
+    /// bit for bit the values of that part in [`build`](Self::build)'s tables (each part
     /// is a function of its key alone); and the report of these parts (per level the parts
     /// computed and reused, their thread-seconds and the share's bytes; the store's bytes
     /// after it). A node's ranks each build a share of one build this way, and the tables are
@@ -1080,7 +1064,7 @@ impl<T: RealScalar> HelmholtzTables<T> {
     ///
     /// # Panics
     ///
-    /// As [`build_by`](Self::build_by), and unless `share` is strictly increasing and below the
+    /// As [`build`](Self::build), and unless `share` is strictly increasing and below the
     /// number of parts.
     pub fn build_share(
         k_root: Complex<f64>,
@@ -1116,12 +1100,12 @@ impl<T: RealScalar> HelmholtzTables<T> {
     /// module documentation, "Held values"), with `report` as their
     /// [`build_report`](Self::build_report) but for its bytes per level, which become
     /// [`level_bytes_on_rank`](Self::level_bytes_on_rank). Every application reads the values
-    /// as a built table reads its own, so with the values of [`build_by`](Self::build_by)'s
-    /// parts (in any holder) the tables are `build_by`'s bit for bit, every application.
+    /// as a built table reads its own, so with the values of [`build`](Self::build)'s
+    /// parts (in any holder) the tables are `build`'s bit for bit, every application.
     ///
     /// # Panics
     ///
-    /// As [`build_by`](Self::build_by)'s checks of its inputs, and unless there is one value
+    /// As [`build`](Self::build)'s checks of its inputs, and unless there is one value
     /// run per part, each of its part's length, and `report` has one entry per level.
     pub fn from_shared(
         k_root: Complex<f64>,
@@ -1188,37 +1172,17 @@ impl<T: RealScalar> HelmholtzTables<T> {
 
     /// Stores the M2L y-blocks of the levels `levels` names, from the finest level up
     /// wherever they fit in `block_budget` bytes, and drops every other level's (Helmholtz
-    /// CH4.0h): the blocks the tables would have had from [`build_by`](Self::build_by) with
+    /// CH4.0h): the blocks the tables would have had from [`build`](Self::build) with
     /// these block levels and budget, a level that keeps its blocks keeping them, the new
-    /// ones computed by `parts`. The applications do not change: a level without stored
-    /// blocks forms them per call, the same bits.
+    /// ones computed by `parts`. With a `store`, the block sets it holds are taken from it and
+    /// those computed put into it (Helmholtz CH2.2a), as [`build`](Self::build) does; the parts
+    /// it adds are added to the [`build_report`](Self::build_report). The applications do not
+    /// change: a level without stored blocks forms them per call, the same bits.
     ///
     /// # Panics
     ///
     /// Unless `levels` has one entry per level.
-    pub fn set_m2l_blocks(&mut self, levels: &[bool], block_budget: usize, parts: &impl Parts) {
-        self.set_m2l_blocks_with(levels, block_budget, parts, None);
-    }
-
-    /// As [`set_m2l_blocks`](Self::set_m2l_blocks), taking the block sets `store` holds from it
-    /// and putting those it computes into it (Helmholtz CH2.2a), as [`build_in`](Self::build_in)
-    /// does; the parts it adds are added to the [`build_report`](Self::build_report).
-    ///
-    /// # Panics
-    ///
-    /// As [`set_m2l_blocks`](Self::set_m2l_blocks).
-    pub fn set_m2l_blocks_in(
-        &mut self,
-        levels: &[bool],
-        block_budget: usize,
-        parts: &impl Parts,
-        store: &TableStore<T>,
-    ) {
-        self.set_m2l_blocks_with(levels, block_budget, parts, Some(store));
-    }
-
-    /// `set_m2l_blocks` with or without a store.
-    fn set_m2l_blocks_with(
+    pub fn set_m2l_blocks(
         &mut self,
         levels: &[bool],
         block_budget: usize,
@@ -1320,6 +1284,14 @@ impl<T: RealScalar> HelmholtzTables<T> {
         self.translations
     }
 
+    /// Whether the translations between `level` and `level` + 1 were built: the M2M into `level`,
+    /// the L2L out of it and their octant blocks (every pair but the finest level's, unless
+    /// [`TableChoice::translations`] is off or [`TableChoice::translation_levels`] left the pair
+    /// out; Helmholtz CH8.3).
+    pub fn has_translation(&self, level: usize) -> bool {
+        self.levels[level].up.is_some()
+    }
+
     /// Whether `level` has M2L tables (levels from 2, all unless
     /// [`TableChoice::m2l_levels`] named some).
     pub fn has_m2l(&self, level: usize) -> bool {
@@ -1333,7 +1305,7 @@ impl<T: RealScalar> HelmholtzTables<T> {
 
     /// The degree p_l of `level`'s translations to and from its parent level (module
     /// documentation, "Levels and units"), its expansions' unless
-    /// [`build_with_m2l_degrees`](Self::build_with_m2l_degrees) raised them.
+    /// [`TableChoice::with_m2l_degrees`] raised them.
     pub fn degree(&self, level: usize) -> usize {
         self.levels[level].p
     }
@@ -1391,7 +1363,7 @@ impl<T: RealScalar> HelmholtzTables<T> {
     }
 
     /// The bytes of every table and stored block, each level's counted whole, also where
-    /// levels or builds share a part ([`build_in`](Self::build_in)).
+    /// levels or builds share a part ([`build`](Self::build) with a store).
     pub fn bytes(&self) -> usize {
         (0..self.nlevels()).map(|l| self.level_bytes(l)).sum()
     }
@@ -1461,6 +1433,21 @@ impl<T: RealScalar> HelmholtzTables<T> {
         }
     }
 
+    /// Panics on a translation of the pair `level` ↔ `level` + 1 that the tables do not hold.
+    fn no_translation(&self, level: usize) -> ! {
+        if !self.translations {
+            panic!("M2M or L2L on tables built without translations")
+        } else if level + 1 >= self.levels.len() {
+            panic!("M2M into the finest level {level}")
+        } else {
+            panic!(
+                "M2M or L2L of the level pair {level} ↔ {} left out of the build \
+                 (`TableChoice::translation_levels`)",
+                level + 1
+            )
+        }
+    }
+
     /// M2M: adds the `vectors` multipoles of child `o` (on `level` + 1) to those of its
     /// parent on `level`, each of `planes` planes (2, or 1 for the real multipoles of real
     /// k and real charges): degrees ≤ p_{l+1} of the child's into the parent's, each slice's
@@ -1468,9 +1455,10 @@ impl<T: RealScalar> HelmholtzTables<T> {
     ///
     /// # Panics
     ///
-    /// If `level` has no child level, o ≥ 8, `planes` is not 1 or 2 (1 only with real
-    /// shifts; only 1 for Yukawa), or a slice is not `vectors` expansions of `planes` planes at its level's
-    /// [`m2l_degree`](Self::m2l_degree).
+    /// If `level` has no child level, the tables have no translations or the build left out the
+    /// pair `level` ↔ `level` + 1 ([`has_translation`](Self::has_translation)), o ≥ 8, `planes`
+    /// is not 1 or 2 (1 only with real shifts; only 1 for Yukawa), or a slice is not `vectors`
+    /// expansions of `planes` planes at its level's [`m2l_degree`](Self::m2l_degree).
     #[allow(clippy::too_many_arguments)]
     pub fn m2m(
         &self,
@@ -1486,7 +1474,7 @@ impl<T: RealScalar> HelmholtzTables<T> {
         let shift = tables
             .up
             .as_ref()
-            .expect("M2M into the finest level, or tables built without translations");
+            .unwrap_or_else(|| self.no_translation(level));
         let (azimuth, key) = self.octants[o];
         self.translate(
             shift,
@@ -1524,7 +1512,7 @@ impl<T: RealScalar> HelmholtzTables<T> {
         let shift = tables
             .down
             .as_ref()
-            .expect("L2L from a parent level of tables built with translations");
+            .unwrap_or_else(|| self.no_translation(level - 1));
         // The shift s_o is −(M2M's): the opposite polar angle and azimuth.
         let (azimuth, key) = self.octants[o];
         let azimuth = Azimuth {

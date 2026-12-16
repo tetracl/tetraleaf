@@ -28,6 +28,8 @@
 //! u = 2⁻⁵³.
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use tetraleaf_tables::helmholtz::TableChoice;
+use tetraleaf_tables::parts::Serial;
 
 use tetraleaf_kernels::helmholtz_plane_wave::{
     HelmholtzPlaneWaveArrays, HelmholtzPlaneWaveLayout, HelmholtzPlaneWaveNode,
@@ -87,7 +89,13 @@ impl Case {
         let degrees: Vec<usize> = (0..=level)
             .map(|l| if l == level { p } else { 0 })
             .collect();
-        let rcr = HelmholtzTables::<f64>::build(k_root, &degrees, DEFAULT_BLOCK_BUDGET);
+        let rcr = HelmholtzTables::<f64>::build(
+            k_root,
+            &degrees,
+            &TableChoice::new(DEFAULT_BLOCK_BUDGET),
+            &Serial,
+            None,
+        );
         let merge = MergeLevel::new(rcr.k_hat(level), p, precision, &MergeGeometry::new())
             .expect("κ lies in the tables");
         Self {

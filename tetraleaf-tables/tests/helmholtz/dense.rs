@@ -8,8 +8,10 @@ use tetraleaf_math::{Complex, Layout};
 use tetraleaf_ref::Frame;
 use tetraleaf_ref::helmholtz::{Level, Workspace, rcr};
 use tetraleaf_tables::geometry::{M2L_OFFSET_COUNT, m2l_offsets};
+use tetraleaf_tables::helmholtz::TableChoice;
 use tetraleaf_tables::helmholtz::dense::DenseM2l;
 use tetraleaf_tables::helmholtz::{DEFAULT_BLOCK_BUDGET, HelmholtzTables};
+use tetraleaf_tables::parts::Serial;
 
 use super::{BOUND, K_ROOTS, assert_same, compare, conditioning, input, weights, widened};
 
@@ -45,8 +47,20 @@ fn check_against_rotation(
 fn every_offset_matches_rotation() {
     for (re, im) in K_ROOTS {
         let k = Complex::new(re, im);
-        let tables = HelmholtzTables::<f64>::build(k, &DEGREES, DEFAULT_BLOCK_BUDGET);
-        let dense = DenseM2l::<f64>::build(k, &DEGREES, &[false, false, true, true, true]);
+        let tables = HelmholtzTables::<f64>::build(
+            k,
+            &DEGREES,
+            &TableChoice::new(DEFAULT_BLOCK_BUDGET),
+            &Serial,
+            None,
+        );
+        let dense = DenseM2l::<f64>::build(
+            k,
+            &DEGREES,
+            &[false, false, true, true, true],
+            &Serial,
+            None,
+        );
         let worst = (2..5)
             .map(|level| check_against_rotation(&tables, &dense, level))
             .fold(0.0, f64::max);
@@ -59,8 +73,14 @@ fn every_offset_matches_rotation() {
 fn a_sample_matches_rcr() {
     let k = Complex::new(8.0, 1.5);
     let degrees = [0, 0, 0, 9];
-    let dense = DenseM2l::<f64>::build(k, &degrees, &[false, false, false, true]);
-    let tables = HelmholtzTables::<f64>::build(k, &degrees, DEFAULT_BLOCK_BUDGET);
+    let dense = DenseM2l::<f64>::build(k, &degrees, &[false, false, false, true], &Serial, None);
+    let tables = HelmholtzTables::<f64>::build(
+        k,
+        &degrees,
+        &TableChoice::new(DEFAULT_BLOCK_BUDGET),
+        &Serial,
+        None,
+    );
     let (level, p) = (3, 9);
     let len = Layout::new(p).len();
     let k_level = Level::new(tables.k_hat(level), 1.0);
@@ -100,8 +120,14 @@ fn columns_are_rotation_of_unit_multipoles() {
     for (re, im) in [(2.0, 0.0), (8.0, 1.5)] {
         let k = Complex::new(re, im);
         let degrees = [0, 0, 5];
-        let tables = HelmholtzTables::<f64>::build(k, &degrees, DEFAULT_BLOCK_BUDGET);
-        let dense = DenseM2l::<f64>::build(k, &degrees, &[false, false, true]);
+        let tables = HelmholtzTables::<f64>::build(
+            k,
+            &degrees,
+            &TableChoice::new(DEFAULT_BLOCK_BUDGET),
+            &Serial,
+            None,
+        );
+        let dense = DenseM2l::<f64>::build(k, &degrees, &[false, false, true], &Serial, None);
         let n = Layout::new(5).len();
         let mut scratch = tables.scratch();
         for d in [0, 57, 158, 315] {
@@ -123,7 +149,7 @@ fn each_vector_is_the_one_vector_application() {
     for (re, im) in [(3.0, 0.0), (3.0, 0.7)] {
         let k = Complex::new(re, im);
         let degrees = [0, 0, 6, 8];
-        let dense = DenseM2l::<f64>::build(k, &degrees, &[false, false, true, true]);
+        let dense = DenseM2l::<f64>::build(k, &degrees, &[false, false, true, true], &Serial, None);
         let planes: &[usize] = if im == 0.0 { &[1, 2] } else { &[2] };
         for &planes in planes {
             let (vectors, len) = (3, Layout::new(8).len());
@@ -147,7 +173,7 @@ fn each_vector_is_the_one_vector_application() {
 fn one_plane_is_two_planes_with_zero_imaginary_part() {
     let k = Complex::new(2.0, 0.0);
     let degrees = [0, 0, 6];
-    let dense = DenseM2l::<f64>::build(k, &degrees, &[false, false, true]);
+    let dense = DenseM2l::<f64>::build(k, &degrees, &[false, false, true], &Serial, None);
     let len = Layout::new(6).len();
     for d in (0..M2L_OFFSET_COUNT).step_by(7) {
         let x = input(6, 1, d as u64);
@@ -165,8 +191,8 @@ fn f32_tables_are_the_f64_tables_rounded() {
     let degrees = [0, 0, 6];
     let levels = [false, false, true];
     let (d64, d32) = (
-        DenseM2l::<f64>::build(k, &degrees, &levels),
-        DenseM2l::<f32>::build(k, &degrees, &levels),
+        DenseM2l::<f64>::build(k, &degrees, &levels, &Serial, None),
+        DenseM2l::<f32>::build(k, &degrees, &levels, &Serial, None),
     );
     for d in 0..M2L_OFFSET_COUNT {
         for (a, b) in d64.matrix(2, d).iter().zip(d32.matrix(2, d)) {
@@ -196,7 +222,7 @@ fn levels_are_selected_from_the_finest_within_the_budget() {
 
     let k = Complex::new(1.0, 0.0);
     let levels = DenseM2l::<f64>::select(&degrees, budget);
-    let dense = DenseM2l::<f64>::build(k, &degrees, &levels);
+    let dense = DenseM2l::<f64>::build(k, &degrees, &levels, &Serial, None);
     assert_eq!(dense.nlevels(), 6);
     for (l, &on) in levels.iter().enumerate() {
         assert_eq!(dense.is_dense(l), on, "level {l}");
@@ -208,7 +234,13 @@ fn levels_are_selected_from_the_finest_within_the_budget() {
 #[test]
 #[should_panic(expected = "no dense M2L on level 2")]
 fn a_level_without_tables_is_refused() {
-    let dense = DenseM2l::<f64>::build(Complex::new(1.0, 0.0), &[0, 0, 3], &[false; 3]);
+    let dense = DenseM2l::<f64>::build(
+        Complex::new(1.0, 0.0),
+        &[0, 0, 3],
+        &[false; 3],
+        &Serial,
+        None,
+    );
     let len = Layout::new(3).len();
     dense.m2l(2, 0, &vec![0.0; len], 1, &mut vec![0.0; 2 * len], 1);
 }
@@ -216,7 +248,13 @@ fn a_level_without_tables_is_refused() {
 #[test]
 #[should_panic(expected = "multipole length")]
 fn a_short_multipole_is_refused() {
-    let dense = DenseM2l::<f64>::build(Complex::new(1.0, 0.0), &[0, 0, 3], &[false, false, true]);
+    let dense = DenseM2l::<f64>::build(
+        Complex::new(1.0, 0.0),
+        &[0, 0, 3],
+        &[false, false, true],
+        &Serial,
+        None,
+    );
     let len = Layout::new(3).len();
     dense.m2l(2, 0, &vec![0.0; len - 1], 1, &mut vec![0.0; 2 * len], 1);
 }
@@ -224,7 +262,13 @@ fn a_short_multipole_is_refused() {
 #[test]
 #[should_panic(expected = "local length")]
 fn a_one_plane_local_is_refused() {
-    let dense = DenseM2l::<f64>::build(Complex::new(1.0, 0.0), &[0, 0, 3], &[false, false, true]);
+    let dense = DenseM2l::<f64>::build(
+        Complex::new(1.0, 0.0),
+        &[0, 0, 3],
+        &[false, false, true],
+        &Serial,
+        None,
+    );
     let len = Layout::new(3).len();
     dense.m2l(2, 0, &vec![0.0; len], 1, &mut vec![0.0; len], 1);
 }
@@ -232,5 +276,11 @@ fn a_one_plane_local_is_refused() {
 #[test]
 #[should_panic(expected = "levels 0 and 1")]
 fn dense_tables_on_levels_0_and_1_are_refused() {
-    DenseM2l::<f64>::build(Complex::new(1.0, 0.0), &[0, 3, 3], &[false, true, true]);
+    DenseM2l::<f64>::build(
+        Complex::new(1.0, 0.0),
+        &[0, 3, 3],
+        &[false, true, true],
+        &Serial,
+        None,
+    );
 }

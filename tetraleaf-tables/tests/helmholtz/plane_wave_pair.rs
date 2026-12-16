@@ -17,11 +17,13 @@ use tetraleaf_ref::Frame;
 use tetraleaf_ref::helmholtz::plane_wave::{generate, generate_for_degree};
 use tetraleaf_ref::helmholtz::{Level, Workspace, leaf};
 use tetraleaf_tables::geometry::{M2L_OFFSET_COUNT, m2l_offsets};
+use tetraleaf_tables::helmholtz::TableChoice;
 use tetraleaf_tables::helmholtz::plane_wave::pair::{
     Nodes, PlaneWaveLevel, harmonic_factors, shift_add,
 };
 use tetraleaf_tables::helmholtz::plane_wave::{Precision, Quadrature};
 use tetraleaf_tables::helmholtz::{DEFAULT_BLOCK_BUDGET, HelmholtzTables};
+use tetraleaf_tables::parts::Serial;
 use tetraleaf_tables::plane_wave::geometry::{Direction, slot_of};
 
 type C = Complex<f64>;
@@ -205,7 +207,13 @@ fn check_fmm3d(
     step: usize,
 ) {
     let degrees = degrees(k_root, levels.end, base);
-    let rcr = HelmholtzTables::<f64>::build(k_root, &degrees, DEFAULT_BLOCK_BUDGET);
+    let rcr = HelmholtzTables::<f64>::build(
+        k_root,
+        &degrees,
+        &TableChoice::new(DEFAULT_BLOCK_BUDGET),
+        &Serial,
+        None,
+    );
     for level in levels {
         let p = rcr.degree(level);
         let k_hat = rcr.k_hat(level);
@@ -236,7 +244,9 @@ fn check_generated(k_root: C, level: usize, base: usize, eps: f64, step: usize) 
     let rcr = HelmholtzTables::<f64>::build(
         k_root,
         &degrees(k_root, level + 1, base),
-        DEFAULT_BLOCK_BUDGET,
+        &TableChoice::new(DEFAULT_BLOCK_BUDGET),
+        &Serial,
+        None,
     );
     let p = rcr.degree(level);
     let k_hat = rcr.k_hat(level);
@@ -277,7 +287,13 @@ fn check_generated(k_root: C, level: usize, base: usize, eps: f64, step: usize) 
 /// quadratures, fitted to the kernel, err on the truncated multipole's tail.
 fn check_degree_matched(k_root: C, level: usize, p: usize, eps: f64, step: usize) {
     let degrees: Vec<usize> = (0..=level).map(|l| if l < 2 { 0 } else { p }).collect();
-    let rcr = HelmholtzTables::<f64>::build(k_root, &degrees, DEFAULT_BLOCK_BUDGET);
+    let rcr = HelmholtzTables::<f64>::build(
+        k_root,
+        &degrees,
+        &TableChoice::new(DEFAULT_BLOCK_BUDGET),
+        &Serial,
+        None,
+    );
     let k_hat = rcr.k_hat(level);
     let q = generate_for_degree(2.0 * k_hat, eps, p);
     assert!(q.shortfall().is_none(), "{:?}", q.shortfall());
@@ -620,7 +636,13 @@ fn degree_study() {
 /// One row of [`degree_study`].
 fn study(k_root: C, level: usize, p: usize, precision: Precision) {
     let degrees: Vec<usize> = (0..=level).map(|l| if l < 2 { 0 } else { p }).collect();
-    let rcr = HelmholtzTables::<f64>::build(k_root, &degrees, DEFAULT_BLOCK_BUDGET);
+    let rcr = HelmholtzTables::<f64>::build(
+        k_root,
+        &degrees,
+        &TableChoice::new(DEFAULT_BLOCK_BUDGET),
+        &Serial,
+        None,
+    );
     let k_hat = rcr.k_hat(level);
     let quadrature = Quadrature::new(2.0 * k_hat, precision).expect("κ in the tables");
     let waves = PlaneWaveLevel::<f64>::new(k_hat, p, &quadrature);
@@ -732,7 +754,13 @@ fn against_direct_children(
 ) -> [f64; 2] {
     use tetraleaf_ref::helmholtz::rcr;
     let level = 2;
-    let rcr_tables = HelmholtzTables::<f64>::build(kappa * 2.0, &[0, 0, p], DEFAULT_BLOCK_BUDGET);
+    let rcr_tables = HelmholtzTables::<f64>::build(
+        kappa * 2.0,
+        &[0, 0, p],
+        &TableChoice::new(DEFAULT_BLOCK_BUDGET),
+        &Serial,
+        None,
+    );
     let k_hat = rcr_tables.k_hat(level);
     let (parent, child) = (Level::new(k_hat, 1.0), Level::new(k_hat, 0.5));
     let (points, charges) = sources(false, level as u64);

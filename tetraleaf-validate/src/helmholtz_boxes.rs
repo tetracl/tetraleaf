@@ -539,7 +539,7 @@ mod tests {
 
     #[test]
     fn class_ratios_and_the_rule() {
-        use tetraleaf_exec::helmholtz::diagonal_rule_classes;
+        use tetraleaf_exec::helmholtz::rules::diagonal_rule_classes;
         for (p, k_hat, epsilon) in [
             (32, Complex::new(7.8, 0.0), 1e-8),
             (44, Complex::new(15.6, 0.0), 1e-8),

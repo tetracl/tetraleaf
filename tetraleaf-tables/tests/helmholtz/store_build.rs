@@ -1,4 +1,5 @@
-//! A store build over several `build_in` calls (Helmholtz CH2.2c; `tetraleaf_tables::helmholtz::store`,
+//! A store build over several build calls with the store (Helmholtz CH2.2c;
+//! `tetraleaf_tables::helmholtz::store`,
 //! "Memory and eviction"; docs/helmholtz/tasks/CH2.2c.md): inside `TableStore::begin_build` every
 //! call takes one number of the least-recently-used order and puts its parts without evicting, and
 //! the store evicts when the last open build ends. So a store capped below one operator's tables
@@ -26,7 +27,7 @@ const FINE: [usize; 5] = [0, 0, 10, 8, 6];
 
 /// One operator's builds in `store`, in `select_tables`' order for the diagonal form and RCR
 /// (`tetraleaf-exec`): per level from 2, coarse first, every class's transfer functions and the
-/// conversions, each its own `build_in` call; then the RCR tables, one call over every level.
+/// conversions, each its own build call; then the RCR tables, one call over every level.
 struct Operator {
     /// Per level from 2: the diagonal tables (classes and conversions).
     diagonal: Vec<DiagonalM2l<f64>>,
@@ -42,9 +43,15 @@ impl Operator {
         let mut diagonal_parts = Vec::new();
         for (l, &p) in degrees.iter().enumerate().skip(2) {
             let k_hat = k_root / f64::from(1u32 << l);
-            let m2l =
-                DiagonalM2l::build_in(p, k_hat, &classes, TransferBuild::Direct, &Serial, store);
-            let (_, conversions) = Conversions::<f64>::build_in(p, 1.0, store);
+            let m2l = DiagonalM2l::build(
+                p,
+                k_hat,
+                &classes,
+                TransferBuild::Direct,
+                &Serial,
+                Some(store),
+            );
+            let (_, conversions) = Conversions::<f64>::build(p, 1.0, Some(store));
             let report = m2l.build_report();
             diagonal_parts.push((
                 report.built + conversions.built,
@@ -52,12 +59,12 @@ impl Operator {
             ));
             diagonal.push(m2l);
         }
-        let rcr = HelmholtzTables::build_in(
+        let rcr = HelmholtzTables::build(
             k_root,
             degrees,
             &TableChoice::new(DEFAULT_BLOCK_BUDGET),
             &Serial,
-            store,
+            Some(store),
         );
         Self {
             diagonal,
@@ -90,27 +97,29 @@ impl Operator {
 /// The storeless operator's tables as bits.
 fn plain_bits(k_root: C, degrees: &[usize]) -> Vec<u64> {
     let classes: Vec<usize> = (0..CLASS_COUNT).collect();
-    let mut out = applications(&HelmholtzTables::<f64>::build_by(
+    let mut out = applications(&HelmholtzTables::<f64>::build(
         k_root,
         degrees,
         &TableChoice::new(DEFAULT_BLOCK_BUDGET),
         &Serial,
+        None,
     ));
     for (l, &p) in degrees.iter().enumerate().skip(2) {
         let k_hat = k_root / f64::from(1u32 << l);
-        out.extend(bits(&DiagonalM2l::<f64>::build_by(
+        out.extend(bits(&DiagonalM2l::<f64>::build(
             p,
             k_hat,
             &classes,
             TransferBuild::Direct,
             &Serial,
+            None,
         )));
     }
     out
 }
 
 /// The octave in a store capped at the bytes of the operator at k̂₀ (it fits) but below the
-/// operator at 2k̂₀: each `build_in` its own build loses the finer levels' parts to the new coarse
+/// operator at 2k̂₀: each build call its own build loses the finer levels' parts to the new coarse
 /// level's insert (CH2.2b3b's report §5); one store build over the operator keeps every reuse of
 /// the unbounded store, and the store fits its cap once the build ends.
 #[test]
@@ -127,7 +136,7 @@ fn a_store_build_spans_several_builds() {
         assert_eq!(parts.0, 0, "level {}: {parts:?}", i + 2);
     }
 
-    // Each `build_in` a build of its own: level 2's insert evicts level 3's parts before they
+    // Each build call a build of its own: level 2's insert evicts level 3's parts before they
     // are read (level 3 at 2k̂₀ is level 2 at k̂₀, the oldest parts).
     let store = TableStore::<f64>::new(cap);
     Operator::build(k_root, &COARSE, &store);
@@ -165,17 +174,17 @@ fn eviction_at_the_end_of_a_store_build() {
         let _outer = none.begin_build();
         {
             let _inner = none.begin_build();
-            let (_, report) = Conversions::<f64>::build_in(6, 1.0, &none);
+            let (_, report) = Conversions::<f64>::build(6, 1.0, Some(&none));
             assert_eq!((report.built, report.reused), (1, 0));
         }
         assert_eq!(none.entries(), 1, "kept while the outer build is open");
-        let (_, report) = Conversions::<f64>::build_in(6, 1.0, &none);
+        let (_, report) = Conversions::<f64>::build(6, 1.0, Some(&none));
         assert_eq!((report.built, report.reused), (0, 1));
     }
     assert_eq!((none.entries(), none.bytes()), (0, 0));
     // Without a store build each call is its own: nothing shared under a cap of 0.
     for _ in 0..2 {
-        let (_, report) = Conversions::<f64>::build_in(6, 1.0, &none);
+        let (_, report) = Conversions::<f64>::build(6, 1.0, Some(&none));
         assert_eq!(report.built, 1);
     }
 
@@ -217,7 +226,8 @@ fn eviction_at_the_end_of_a_store_build() {
     }
 }
 
-/// `ClassM2l::build_in` puts its matrices and then looks its transforms up: one store build over
+/// `ClassM2l::build` with a store puts its matrices and then looks its transforms up: one store
+/// build over
 /// both (Helmholtz CH2.2c), so the matrices' insert never evicts the transforms before their lookup
 /// (each call was one LRU number already since CH2.2b3a, but the matrices' insert evicted).
 #[test]
@@ -230,15 +240,15 @@ fn the_class_matrices_never_evict_their_transforms() {
     let first = [false, false, true, false, false];
     let every = [false, false, true, true, true];
     let full = TableStore::<f64>::unbounded();
-    ClassM2l::build_in(C::new(6.0, 0.0), &degrees, &first, &Serial, &full);
+    ClassM2l::build(C::new(6.0, 0.0), &degrees, &first, &Serial, Some(&full));
     let store = TableStore::<f64>::new(full.bytes());
-    ClassM2l::build_in(C::new(6.0, 0.0), &degrees, &first, &Serial, &store);
+    ClassM2l::build(C::new(6.0, 0.0), &degrees, &first, &Serial, Some(&store));
     assert_eq!(store.bytes(), full.bytes());
-    let classes = ClassM2l::build_in(C::new(9.0, 0.0), &degrees, &every, &Serial, &store);
+    let classes = ClassM2l::build(C::new(9.0, 0.0), &degrees, &every, &Serial, Some(&store));
     let report = classes.build_report();
     // Level 2: its matrices built, the transforms reused.
     assert_eq!((report.levels[2].built, report.levels[2].reused), (1, 1));
     assert!(store.bytes() <= full.bytes());
-    let plain = ClassM2l::<f64>::build(C::new(9.0, 0.0), &degrees, &every);
+    let plain = ClassM2l::<f64>::build(C::new(9.0, 0.0), &degrees, &every, &Serial, None);
     assert_eq!(classes.bytes(), plain.bytes());
 }

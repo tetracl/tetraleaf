@@ -36,9 +36,11 @@ use tetraleaf_kernels::{BackendKind, Device, KernelError};
 use tetraleaf_math::orthonormal::rotation::{Scratch, compact_offset, y_blocks};
 use tetraleaf_math::{Complex, Layout};
 use tetraleaf_tables::geometry::{M2L_OFFSET_COUNT, OCTANT_COUNT};
+use tetraleaf_tables::helmholtz::TableChoice;
 use tetraleaf_tables::helmholtz::device::{RcrStep, ShiftGeometry};
 use tetraleaf_tables::helmholtz::range::{m2l_limit, translation_limit};
 use tetraleaf_tables::helmholtz::{DEFAULT_BLOCK_BUDGET, HelmholtzScratch, HelmholtzTables};
+use tetraleaf_tables::parts::Serial;
 
 use crate::common::{Rng, assert_same_or_split, fma_may_split, tests_on};
 
@@ -668,7 +670,13 @@ fn translations_within_the_contract(device: &mut Device) {
     let mut worst = 0.0f64;
     for (name, k) in wavenumbers() {
         let degrees = [3, 4, 5, 7, 8, 6];
-        let tables = HelmholtzTables::build(k, &degrees, DEFAULT_BLOCK_BUDGET);
+        let tables = HelmholtzTables::build(
+            k,
+            &degrees,
+            &TableChoice::new(DEFAULT_BLOCK_BUDGET),
+            &Serial,
+            None,
+        );
         for op in [Op::M2m, Op::L2l] {
             worst = worst.max(
                 run_cases(
@@ -687,11 +695,12 @@ fn translations_within_the_contract(device: &mut Device) {
                 worst.max(run_cases(device, name, &tables, op, &[4], &[1], &[true], 8).unwrap());
         }
         // Level 3 raised: its M2L degree 11 above its translations' 7.
-        let raised = HelmholtzTables::build_with_m2l_degrees(
+        let raised = HelmholtzTables::build(
             k,
             &degrees,
-            &[3, 4, 5, 11, 8, 6],
-            DEFAULT_BLOCK_BUDGET,
+            &TableChoice::new(DEFAULT_BLOCK_BUDGET).with_m2l_degrees(&[3, 4, 5, 11, 8, 6]),
+            &Serial,
+            None,
         );
         for (op, level) in [(Op::M2m, 2), (Op::M2m, 3), (Op::L2l, 3), (Op::L2l, 4)] {
             let what = format!("{name}, raised");
@@ -710,7 +719,13 @@ fn translations_at_high_degrees(device: &mut Device) {
     let mut worst = 0.0f64;
     for (name, k) in wavenumbers().into_iter().take(4) {
         for q in m2l_degrees(device).into_iter().filter(|&q| q >= 16) {
-            let tables = HelmholtzTables::build(k * 2.0, &[3, q, q - 2], DEFAULT_BLOCK_BUDGET);
+            let tables = HelmholtzTables::build(
+                k * 2.0,
+                &[3, q, q - 2],
+                &TableChoice::new(DEFAULT_BLOCK_BUDGET),
+                &Serial,
+                None,
+            );
             let call = Call::new(&tables, Op::M2m, 1);
             if q > rcr_max_degree(device.info(), call.kind(2)).unwrap_or(0) {
                 println!("  {name}: q = {q} above the device's shared memory, not run");
@@ -758,7 +773,8 @@ fn m2l_within_the_contract(device: &mut Device) {
                 continue;
             }
             for budget in [DEFAULT_BLOCK_BUDGET, 0] {
-                let tables = HelmholtzTables::build(k, &[3, 3, q], budget);
+                let tables =
+                    HelmholtzTables::build(k, &[3, 3, q], &TableChoice::new(budget), &Serial, None);
                 let what = format!(
                     "{name}, q = {q}, {}",
                     if budget == 0 {
@@ -803,7 +819,13 @@ fn at_the_range(device: &mut Device) {
         ("Yukawa", Complex::new(0.0, 1e-8)),
     ] {
         let q = translation_limit(k2, largest + 1).expect("a degree in range");
-        let tables = HelmholtzTables::build(k2 * 4.0, &[3, q, q], DEFAULT_BLOCK_BUDGET);
+        let tables = HelmholtzTables::build(
+            k2 * 4.0,
+            &[3, q, q],
+            &TableChoice::new(DEFAULT_BLOCK_BUDGET),
+            &Serial,
+            None,
+        );
         let what = format!(
             "{name} at k̂₂ = {k2}, translations at q = {q} (their limit below {})",
             largest + 1
@@ -819,7 +841,13 @@ fn at_the_range(device: &mut Device) {
         ("Yukawa", Complex::new(0.0, 0.01)),
     ] {
         let limit = m2l_limit(k2, largest + 1).expect("a degree in range");
-        let tables = HelmholtzTables::build(k2 * 4.0, &[3, 3, limit], DEFAULT_BLOCK_BUDGET);
+        let tables = HelmholtzTables::build(
+            k2 * 4.0,
+            &[3, 3, limit],
+            &TableChoice::new(DEFAULT_BLOCK_BUDGET),
+            &Serial,
+            None,
+        );
         let what = format!(
             "{name} at k̂₂ = {k2}, M2L at q = {limit} (in range below {})",
             largest + 1
@@ -840,7 +868,13 @@ fn identities(device: &mut Device) {
         ("real k, one plane", Complex::new(10.0, 0.0), 1),
         ("Yukawa", Complex::new(0.0, 15.0), 1),
     ] {
-        let tables = HelmholtzTables::build(k, &[3, 4, 8, 6], DEFAULT_BLOCK_BUDGET);
+        let tables = HelmholtzTables::build(
+            k,
+            &[3, 4, 8, 6],
+            &TableChoice::new(DEFAULT_BLOCK_BUDGET),
+            &Serial,
+            None,
+        );
         for (op, level) in [(Op::M2m, 2), (Op::L2l, 3), (Op::M2l, 2)] {
             let call = Call::new(&tables, op, level);
             let p = call.p_in.max(call.p_out);
@@ -927,8 +961,13 @@ fn identities(device: &mut Device) {
 
 /// The refusals and panics.
 fn refusals(device: &mut Device) {
-    let tables =
-        HelmholtzTables::build(Complex::new(10.0, 1.0), &[3, 4, 8, 6], DEFAULT_BLOCK_BUDGET);
+    let tables = HelmholtzTables::build(
+        Complex::new(10.0, 1.0),
+        &[3, 4, 8, 6],
+        &TableChoice::new(DEFAULT_BLOCK_BUDGET),
+        &Serial,
+        None,
+    );
     let call = Call::new(&tables, Op::M2m, 2);
     let kind = call.kind(2);
     let mut rng = Rng::new(5);

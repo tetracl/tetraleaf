@@ -9294,6 +9294,82 @@ request, using this template:
 - **Laplace:** not touched (the harness, tests and tools of tetraleaf-validate).
 - **Follow-ups:** H7.G (the gate; this report its component); CH9.1c2 reads §2–§3; CH7.8 (residency) has its transfer
   baseline.
+## 2026-12-16: CHA.5e The Helmholtz module's layout
+- **Done** (Mac lane, `/next-task CHA.5e`; review 2026-11-19, P7; 2026-12-03, P14; 2026-12-08, P20):
+  - One `build(…, parts, Option<&TableStore<T>>)` per Helmholtz table family of tetraleaf-tables (`HelmholtzTables`
+    with `TableChoice::with_m2l_degrees`, `DenseM2l`, `BatchedM2l`, `ClassM2l`, `DiagonalM2l`, `PlaneWaveM2l`,
+    `Conversions`) and `set_m2l_blocks(…, store)`; the `build_on`/`build_by`/`build_in`/`build_with_*` forms gone, and
+    exec's ten store matches single calls.
+  - `HelmholtzOperator<T, S: TableState = Built>`: `unbuilt` gives `HelmholtzOperator<T, Unbuilt>`, `build_tables`
+    and `build_tables_on_node` consume it; only `Built` is an `FmmOperator`, `PairOperator`, `FmmSizes`; the run-time
+    flag gone.
+  - `helmholtz::rules`: the leaf rule (`C_LEAF`, `min_leaf_level`) defined there, 78 constants and rule functions
+    re-exported; `helmholtz`'s flat re-exports the types alone. Callers in exec, validate, bench, kernels' Helmholtz
+    tests and `spikes/census` rewritten by script.
+  - Record `docs/helmholtz/tasks/CHA.5e.md`; A/B lines `tools/helmholtz/cha-5e-lines.txt` (CHA.5d's
+    `cha-5d-ab.py` reused).
+- **Tests:** doctests on `HelmholtzOperator`: `unbuilt(…).build_tables()` and `new` give a `HelmholtzOperator<f64>`
+  that runs level calls; two `compile_fail` blocks (an unbuilt operator is no `FmmOperator`; a built one has no
+  `build_tables`), each also compiled once as an ordinary doctest for its error (E0277, E0599). The families' store,
+  parts and held-values tests rewritten to the one `build`, their assertions kept.
+- **Evidence:** the tables' 11 hashes (`parts::print_the_hashes`, release) the same as `main`'s; 27 harness command
+  lines (`helmholtz_accuracy`, `helmholtz_boxes`, `helmholtz_fmm3d`, 5 at two ranks, 3 with tables per node and the
+  store) the same as `main`'s release binaries, exit codes equal (the M6, untimed).
+- **Checks (the M6):** fmt; Clippy (default, examples, workspace all targets; exec and validate with `cpu` and with
+  `rustfft`; kernels `cpu,metal`); the `cuda` check of kernels and exec, the `cpu` check of exec, validate, bench; docs
+  with `-D warnings` (and exec's with `cpu`); tables' tests; at opt-level 1 CI's tests (1,573 passed) and
+  `--workspace` (1,625 passed), the doc tests after the fix of `helmholtz::degree`'s doctest (its flat imports, the
+  one failure of the first run); the MPI list at 2 and 4 ranks (36 launches passed; `helmholtz_m2l` 61.7 and 61.3 s,
+  `helmholtz_yukawa` 52.4 and 46.4 s, on a loaded M6); kernels' Helmholtz translate tests on the CPU runtime (16,
+  release); `spikes/census` Clippy and tests. No test executable gained a test (one removed, doctests added).
+- **Decisions:** none asked (no Laplace path, convention, dependency or `tetraleaf-plan` interface touched).
+- **Deviations:** `PlaneWaveM2l` and `set_m2l_blocks` folded too; `unbuilt` stays on the built type's name (a default
+  type parameter applies in an expression path); `build_tables_on_a_built_operator_does_nothing` replaced by the
+  `compile_fail` doctest; one PR over about 2,600 lines and four crates (mechanical, three commits); the self-review's
+  fixes (the level calls' impls on `Built`, the doctest twin, the map, the wrapping). The record lists them.
+- **Laplace:** not touched (tetraleaf-tables' Helmholtz modules, exec's `helmholtz/`, Helmholtz tests); no D9.
+- **Follow-ups:** CHA.5f, then CHA.5 is ticked (the roadmap).
+
+## 2026-12-16: CH8.3 The translations above level 2
+- **Done:** off the list, taken by name on the Kathleen lane (added at CH8.0c3, its report §5). The operator's first far
+  level (`with_first_far_level`): the coarsest level whose expansions a V, W or X pair reads, counted by
+  `PlanBuffers::of` on every plan before the tables and agreed (all-reduce min; 2 or more in any octree). No M2M into or
+  L2L out of a level above it or a pruned one runs (`skips`, the level calls, the pair bodies), and the RCR tables hold no
+  translation between them (`tetraleaf-tables`' `TableChoice::translation_levels`, `HelmholtzTables::has_translation`).
+  V, W and X pairs above it panic on the host. `translations_everywhere` (test hook) is the trusted path. Record
+  `docs/helmholtz/tasks/CH8.3.md`; report `tetraleaf-validate/results/helmholtz-ch8-3.md`; runs
+  `tools/helmholtz/ch8-3-runs.sh`, `ch8-3-tables.py`.
+- **Findings** (Kathleen 693257, 1 × 40, every default, W1 at 10⁻⁶, one launch each before and after):
+  - kD = 1000: level 1's 151.2 MB a node gone (the octant y-blocks of degree 241; the RCR tables 363.5 → 212.3 MB). The
+    M2M into level 1 (0.818 s) and the L2L into level 2 (0.094 s) no longer run. The tables' build 1.100 → 0.913 s;
+    the node's peak Pss −0.143 GB.
+  - kD = 500: 23.4 MB, 0.060 + 0.013 s.
+  - Checksums the same (CH8.0c3's, CH8.1d's).
+- **Tests:**
+  - `tetraleaf-tables`: `the_translations_of_some_level_pairs_alone`, the two refusals, `rcr_shared.rs`' fourth choice;
+    `print_the_hashes` unchanged.
+  - `tetraleaf-exec`: `the_translations_from_the_first_far_level` and `a_v_pair_above_the_first_far_level_is_refused`
+    (`tests/helmholtz/build.rs`).
+  - `helmholtz_fmm`'s `check_translations`: five cases, a cube in a corner of its domain at first far level 4 among
+    them, against the hook bit for bit, at 2 threads, and against the one-rank FMM.
+- **Checks:**
+  - The M6: fmt, Clippy (workspace, `cpu`, `cpu,metal`), the `cuda` check, docs, `tetraleaf-tables`' tests,
+    `tests/helmholtz`.
+  - `helmholtz_fmm` at 1, 2 and 4 ranks (opt-level 1; again after the self-review).
+  - Kathleen at `570d7ae0` (jobs 693258, 693260): three tests failed that assumed some RCR part on three-level trees
+    (`helmholtz_m2l`, `helmholtz_node`, validate's table store check); fixed. On the merge with CHA.5e (`3f07f4ba`):
+    `check.sbatch root strict` (693269) and `mpi.sbatch 1 2 4 8` (693272) passed.
+  - CI's `run-tests-kernels` on the merge: `helmholtz_device` expected device M2M on a three-level tree; fixed, and
+    run on the M6's CPU runtime.
+- **Decisions:** none.
+- **Deviations:**
+  - The assigned `Global` locals' weights now price the skipped L2L at 0, so a shared box's assignee may move; only
+    rows move, never a bit.
+  - The cornered FMM case was added after the self-review.
+  - The device's own level calls run no guard.
+  - Four tests that assumed RCR parts or device translations on three-level trees now state CH8.3's behaviour.
+- **Laplace:** not touched (`tetraleaf-tables`' Helmholtz module, `tetraleaf-exec`'s `helmholtz`, tests, tools).
+- **Follow-ups:** none. `range::check` still refuses on every pair's translations (conservative); noted in the report.
 
 ## 2026-12-16: H7.G Gate (H7 closed)
 - Done: `/milestone-gate H7` (the locust lane's last item) on `main` at 225bcd35. Report `docs/helmholtz/gates/H7.md`;
@@ -9312,7 +9388,8 @@ request, using this template:
 - Decisions: the user, 2026-12-16: "Close, all off (Recommended)", "Apply C1–C3 (Recommended)", "Accept all
   (Recommended)", "Rerun on Kathleen (Recommended)". Proposal §6.5 and §10's CH7.2 row amended (C1–C3, Appendix A); D3's
   row: H7 closed f64 only, the f32 half CH7.7's; the triage applied (CH7.9 and CHA.21 off the list; Alsos on CH9.1c2, CH7.8,
-  CH4.7, CHA.13a, CHA.6, CHA.8, CHA.10, CHA.5e, CHA.19); CH7.5g, CH7.7, CH7.8 off the list, CH7.8 first for the device
+  CH4.7, CHA.13a, CHA.6, CHA.8, CHA.10, CHA.19; P22 and P23, triaged to CHA.5e, as CHA.5g off the list, since CHA.5e merged
+  first, #388); CH7.5g, CH7.7, CH7.8 off the list, CH7.8 first for the device
   after H9.G.
 - Corrections in the record: B43 (the Status's split result), B45 (`helmholtz-ch7-6.md` summary 4's ranges,
   `helmholtz-ch7-5e.md` §4's column "bit-identical run to run").

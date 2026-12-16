@@ -19,7 +19,9 @@ use tetraleaf_math::{Complex, Layout};
 use tetraleaf_ref::Frame;
 use tetraleaf_ref::helmholtz::{Level, Workspace, rcr};
 use tetraleaf_tables::geometry::{M2L_OFFSET_COUNT, OCTANT_COUNT, m2l_offsets, octant_direction};
+use tetraleaf_tables::helmholtz::TableChoice;
 use tetraleaf_tables::helmholtz::{DEFAULT_BLOCK_BUDGET, HelmholtzTables};
+use tetraleaf_tables::parts::Serial;
 
 mod batched;
 mod classes;
@@ -309,7 +311,9 @@ fn m2l_on_every_offset_matches_rcr() {
         let tables = HelmholtzTables::<f64>::build(
             Complex::new(re, im),
             &[0, 0, 7, 6, 5],
-            DEFAULT_BLOCK_BUDGET,
+            &TableChoice::new(DEFAULT_BLOCK_BUDGET),
+            &Serial,
+            None,
         );
         let worst = (2..5)
             .map(|level| {
@@ -328,7 +332,9 @@ fn m2m_and_l2l_on_every_octant_match_rcr() {
         let tables = HelmholtzTables::<f64>::build(
             Complex::new(re, im),
             &[2, 6, 9, 4, 7],
-            DEFAULT_BLOCK_BUDGET,
+            &TableChoice::new(DEFAULT_BLOCK_BUDGET),
+            &Serial,
+            None,
         );
         let worst = (0..4)
             .map(|level| check_shifts(&tables, level) / conditioning(&tables, level))
@@ -349,11 +355,12 @@ fn m2m_and_l2l_on_the_first_degrees_of_raised_levels() {
     let (degrees, raised) = ([2, 6, 9, 4, 7], [2, 8, 12, 4, 10]);
     for (re, im) in K_ROOTS {
         let k = Complex::new(re, im);
-        let tables = HelmholtzTables::<f64>::build_with_m2l_degrees(
+        let tables = HelmholtzTables::<f64>::build(
             k,
             &degrees,
-            &raised,
-            DEFAULT_BLOCK_BUDGET,
+            &TableChoice::new(DEFAULT_BLOCK_BUDGET).with_m2l_degrees(&raised),
+            &Serial,
+            None,
         );
         let worst = (0..4)
             .map(|level| check_shifts(&tables, level) / conditioning(&tables, level))
@@ -363,7 +370,13 @@ fn m2m_and_l2l_on_the_first_degrees_of_raised_levels() {
              rcr, worst {worst:.2e} per unit of conditioning"
         );
         assert!(worst <= BOUND, "k̂₀ = {re} + {im}i: {worst:e}");
-        let at_raised = HelmholtzTables::<f64>::build(k, &raised, DEFAULT_BLOCK_BUDGET);
+        let at_raised = HelmholtzTables::<f64>::build(
+            k,
+            &raised,
+            &TableChoice::new(DEFAULT_BLOCK_BUDGET),
+            &Serial,
+            None,
+        );
         let (mut a, mut b) = (tables.scratch(), at_raised.scratch());
         for level in 2..5 {
             assert_eq!(tables.degree(level), degrees[level]);
@@ -389,11 +402,12 @@ fn m2m_and_l2l_on_the_first_degrees_of_raised_levels() {
 #[test]
 #[should_panic(expected = "must be at least the degrees")]
 fn m2l_degrees_below_the_degrees_are_refused() {
-    let _ = HelmholtzTables::<f64>::build_with_m2l_degrees(
+    let _ = HelmholtzTables::<f64>::build(
         Complex::new(2.0, 0.0),
         &[0, 0, 8],
-        &[0, 0, 7],
-        DEFAULT_BLOCK_BUDGET,
+        &TableChoice::new(DEFAULT_BLOCK_BUDGET).with_m2l_degrees(&[0, 0, 7]),
+        &Serial,
+        None,
     );
 }
 
@@ -406,7 +420,9 @@ fn above_the_projection_threshold() {
         let tables = HelmholtzTables::<f64>::build(
             Complex::new(re, im),
             &[0, 0, 12, 10],
-            DEFAULT_BLOCK_BUDGET,
+            &TableChoice::new(DEFAULT_BLOCK_BUDGET),
+            &Serial,
+            None,
         );
         let c = conditioning(&tables, 2);
         let m2l = check_m2l(&tables, 2, 0..M2L_OFFSET_COUNT) / c;
@@ -419,15 +435,23 @@ fn above_the_projection_threshold() {
 #[test]
 fn stored_and_per_call_blocks_give_the_same_bits() {
     let k = Complex::new(6.0, 0.5);
-    let stored = HelmholtzTables::<f64>::build(k, &[0, 0, 9, 8], DEFAULT_BLOCK_BUDGET);
-    let per_call = HelmholtzTables::<f64>::build(k, &[0, 0, 9, 8], 0);
+    let stored = HelmholtzTables::<f64>::build(
+        k,
+        &[0, 0, 9, 8],
+        &TableChoice::new(DEFAULT_BLOCK_BUDGET),
+        &Serial,
+        None,
+    );
+    let per_call =
+        HelmholtzTables::<f64>::build(k, &[0, 0, 9, 8], &TableChoice::new(0), &Serial, None);
     assert!(stored.m2l_blocks_stored(2) && stored.m2l_blocks_stored(3));
     assert!(!per_call.m2l_blocks_stored(2) && !per_call.m2l_blocks_stored(3));
     // A budget that holds the finest level only.
     let one = stored.m2l_polar_angles()
         * tetraleaf_math::orthonormal::rotation::compact_blocks_len(8)
         * size_of::<f64>();
-    let finest = HelmholtzTables::<f64>::build(k, &[0, 0, 9, 8], one);
+    let finest =
+        HelmholtzTables::<f64>::build(k, &[0, 0, 9, 8], &TableChoice::new(one), &Serial, None);
     assert!(!finest.m2l_blocks_stored(2) && finest.m2l_blocks_stored(3));
     assert!(stored.bytes() > per_call.bytes());
     let (mut a, mut b) = (stored.scratch(), per_call.scratch());
@@ -449,7 +473,9 @@ fn each_vector_is_the_one_vector_application() {
         let tables = HelmholtzTables::<f64>::build(
             Complex::new(re, im),
             &[0, 0, 6, 8],
-            DEFAULT_BLOCK_BUDGET,
+            &TableChoice::new(DEFAULT_BLOCK_BUDGET),
+            &Serial,
+            None,
         );
         let mut scratch = tables.scratch();
         let (p2, p3) = (tables.degree(2), tables.degree(3));
@@ -498,7 +524,9 @@ fn classes_sizes_and_shape() {
     let tables = HelmholtzTables::<f64>::build(
         Complex::new(1.0, 0.0),
         &[0, 0, 4, 4, 4],
-        DEFAULT_BLOCK_BUDGET,
+        &TableChoice::new(DEFAULT_BLOCK_BUDGET),
+        &Serial,
+        None,
     );
     println!(
         "{} distances, {} polar angles, {} bytes",
@@ -512,7 +540,16 @@ fn classes_sizes_and_shape() {
     assert_eq!(tables.nlevels(), 5);
     assert!(tables.real_shifts());
     assert_eq!(tables.k_hat(3), Complex::new(0.125, 0.0));
-    assert!(!HelmholtzTables::<f64>::build(Complex::new(1.0, 0.1), &[3], 0).real_shifts());
+    assert!(
+        !HelmholtzTables::<f64>::build(
+            Complex::new(1.0, 0.1),
+            &[3],
+            &TableChoice::new(0),
+            &Serial,
+            None
+        )
+        .real_shifts()
+    );
 }
 
 /// f32 tables are the f64 tables rounded: the f32 M2L within 1e-5 of the f64 one,
@@ -520,8 +557,20 @@ fn classes_sizes_and_shape() {
 #[test]
 fn f32_tables() {
     let k = Complex::new(5.0, 0.3);
-    let t64 = HelmholtzTables::<f64>::build(k, &[0, 0, 6], DEFAULT_BLOCK_BUDGET);
-    let t32 = HelmholtzTables::<f32>::build(k, &[0, 0, 6], DEFAULT_BLOCK_BUDGET);
+    let t64 = HelmholtzTables::<f64>::build(
+        k,
+        &[0, 0, 6],
+        &TableChoice::new(DEFAULT_BLOCK_BUDGET),
+        &Serial,
+        None,
+    );
+    let t32 = HelmholtzTables::<f32>::build(
+        k,
+        &[0, 0, 6],
+        &TableChoice::new(DEFAULT_BLOCK_BUDGET),
+        &Serial,
+        None,
+    );
     let (mut s64, mut s32) = (t64.scratch(), t32.scratch());
     let len = Layout::new(6).len();
     for d in (0..M2L_OFFSET_COUNT).step_by(11) {
@@ -547,7 +596,13 @@ fn f32_tables() {
 #[test]
 #[should_panic(expected = "planes")]
 fn a_complex_step_refuses_one_output_plane() {
-    let tables = HelmholtzTables::<f64>::build(Complex::new(1.0, 0.5), &[2, 2], 0);
+    let tables = HelmholtzTables::<f64>::build(
+        Complex::new(1.0, 0.5),
+        &[2, 2],
+        &TableChoice::new(0),
+        &Serial,
+        None,
+    );
     let mut scratch = tables.scratch();
     let x = vec![0.0; 9];
     let mut y = vec![0.0; 9];
@@ -560,5 +615,11 @@ fn a_complex_step_refuses_one_output_plane() {
 #[test]
 #[should_panic(expected = "too high for the level's power scale")]
 fn power_factors_beyond_the_f64_range_are_refused() {
-    let _ = HelmholtzTables::<f64>::build(Complex::new(2e-6, 0.0), &[60, 60], 0);
+    let _ = HelmholtzTables::<f64>::build(
+        Complex::new(2e-6, 0.0),
+        &[60, 60],
+        &TableChoice::new(0),
+        &Serial,
+        None,
+    );
 }

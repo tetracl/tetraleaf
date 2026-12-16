@@ -15,7 +15,7 @@
 //! 3. the domain, the supplied one or the bounding box of every rank's points, with every
 //!    point strictly inside it;
 //! 4. the octree of every point, with the leaf rule (proposal §3.7):
-//!    [`min_leaf_level`](super::min_leaf_level) of k, the domain and c_leaf passed to
+//!    [`min_leaf_level`](super::rules::min_leaf_level) of k, the domain and c_leaf passed to
 //!    `OctreeOptions::with_min_leaf_level`, so that no leaf holding a point is wider than
 //!    c_leaf λ. Then, before any point moves, the steps Laplace's build runs (the crate-private
 //!    `pipeline::cut_plan`, Helmholtz CHA.7e1): the octree's box index
@@ -228,13 +228,13 @@ use tetraleaf_tables::helmholtz::diagonal::DEFAULT_SIGNATURE_NODE_BUDGET;
 use tetraleaf_tables::helmholtz::store::{TableBuild, TableStore};
 use thiserror::Error;
 
+use super::rules::{DEFAULT_DENSE_BUDGET, DEFAULT_DIAGONAL_BUILD, DEFAULT_DIAGONAL_DAMPING};
 use super::{
-    ChargeKind, Charges, DEFAULT_DENSE_BUDGET, DEFAULT_DIAGONAL_BUILD, DEFAULT_DIAGONAL_DAMPING,
-    DampingFactor, DegreeError, DegreeRule, Degrees, Densities, DensityError, DiagonalCosts,
-    DiagonalTolerance, HelmholtzDiagonal, HelmholtzM2l, HelmholtzOperator, HelmholtzPhiStep,
-    LevelShape, M2lOverride, NodeTables, OperatorError, Output, OverrideError, PlaneWavePrecision,
-    PlaneWaveRaise, PlaneWaveSplit, Pruning, PruningError, RcrSplit, Regime, TableTimings,
-    TransferBuild, Wavenumber, YukawaM2lCosts,
+    ChargeKind, Charges, DampingFactor, DegreeError, DegreeRule, Degrees, Densities, DensityError,
+    DiagonalCosts, DiagonalTolerance, HelmholtzDiagonal, HelmholtzM2l, HelmholtzOperator,
+    HelmholtzPhiStep, LevelShape, M2lOverride, NodeTables, OperatorError, Output, OverrideError,
+    PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit, Pruning, PruningError, RcrSplit, Regime,
+    TableTimings, TransferBuild, Wavenumber, YukawaM2lCosts,
 };
 use super::{HelmholtzSources, SourceType};
 use crate::cost::{self, LevelCounts};
@@ -271,7 +271,8 @@ const DEEPEST: usize = DEEPEST_LEVEL as usize;
 
 /// The default maximum leaf width in wavelengths of `HelmholtzTuning::c_leaf`, 4
 /// (Helmholtz CH4.3e, signed off 2026-11-22, D11 amended; tetraleaf-validate/results/helmholtz-ch4-3e.md): two levels
-/// coarser than D11's [`C_LEAF`](super::C_LEAF) where the leaf rule binds. A leaf of c_leaf λ has
+/// coarser than D11's [`C_LEAF`](super::rules::C_LEAF) where the leaf rule binds. A leaf of c_leaf
+/// λ has
 /// k a ≤ 5.4 c_leaf, so at every c_leaf ≥ 1 leaves lie on levels of k a ≥ 2.8, the diagonal form's
 /// range, whatever their M2L (the form, RCR, the plane waves or none); the leaf operators do not
 /// depend on the regime, and every run of CH4.3e was within ε. c_leaf 4 put build plus one
@@ -298,7 +299,7 @@ pub const DEFAULT_C_LEAF: f64 = 4.0;
 /// [`crate::fmm::default_max_points_per_leaf`].
 ///
 /// ```
-/// use tetraleaf_exec::helmholtz::default_max_points_per_leaf;
+/// use tetraleaf_exec::helmholtz::rules::default_max_points_per_leaf;
 /// use tetraleaf_exec::operator::Isa;
 ///
 /// assert_eq!(default_max_points_per_leaf(Some(1e-6), Isa::Avx512), 256);
@@ -1382,6 +1383,7 @@ pub struct HelmholtzTuning {
     c_leaf: f64,
     reference_leaves: bool,
     m2l_tables_everywhere: bool,
+    translations_everywhere: bool,
     empty_boxes: bool,
     near_v: VNear,
     near_wx: WxNear,
@@ -1442,6 +1444,7 @@ impl Default for HelmholtzTuning {
             c_leaf: DEFAULT_C_LEAF,
             reference_leaves: false,
             m2l_tables_everywhere: false,
+            translations_everywhere: false,
             empty_boxes: true,
             near_v: VNear::CostModel,
             near_wx: WxNear::CostModel,
@@ -1830,7 +1833,7 @@ impl HelmholtzTuning {
     }
 
     /// The maximum leaf width in wavelengths (default [`DEFAULT_C_LEAF`] since Helmholtz
-    /// CH4.0d3; D11's [`C_LEAF`](super::C_LEAF) before).
+    /// CH4.0d3; D11's [`C_LEAF`](super::rules::C_LEAF) before).
     pub fn c_leaf(mut self, c_leaf: f64) -> Self {
         self.c_leaf = c_leaf;
         self
@@ -1851,6 +1854,16 @@ impl HelmholtzTuning {
     #[doc(hidden)]
     pub fn m2l_tables_everywhere(mut self, everywhere: bool) -> Self {
         self.m2l_tables_everywhere = everywhere;
+        self
+    }
+
+    /// Every level pair's translations built and run but on the pruned levels (default `false`:
+    /// none above the first far level, the coarsest whose expansions a V, W or X pair reads,
+    /// Helmholtz CH8.3): the operator's `HelmholtzOperator::with_translations_everywhere`, a test
+    /// hook. No output changes.
+    #[doc(hidden)]
+    pub fn translations_everywhere(mut self, everywhere: bool) -> Self {
+        self.translations_everywhere = everywhere;
         self
     }
 
@@ -3278,7 +3291,9 @@ where
     }
 
     /// For tests: the multipoles and the locals of `level` after the last evaluation, box after
-    /// box in the plan's index order (Helmholtz CH2.3a: zero on a pruned level); the locals of the
+    /// box in the plan's index order (Helmholtz CH2.3a: zero on a pruned level; above the first far
+    /// level, Helmholtz CH8.3, the multipoles only the leaves' P2M sums and the locals zero); the
+    /// locals of the
     /// level's local window only, from box [`local_window`](Self::local_window)`(level).start`
     /// (Helmholtz CH8.1d).
     #[doc(hidden)]

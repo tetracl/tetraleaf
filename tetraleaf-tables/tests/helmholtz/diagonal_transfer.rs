@@ -26,6 +26,7 @@ use tetraleaf_ref::helmholtz::diagonal::{
 };
 use tetraleaf_ref::helmholtz::{Level, Workspace, leaf, rcr};
 use tetraleaf_tables::geometry::{M2L_OFFSET_COUNT, m2l_offset_index, m2l_offsets};
+use tetraleaf_tables::helmholtz::TableChoice;
 use tetraleaf_tables::helmholtz::diagonal::{
     CLASS_COUNT, Conversions, DiagonalM2l, LevelBuffers, TransferBuild, class_bounds,
     class_bounds_damped, interpolation_steps, m2l_level,
@@ -110,7 +111,14 @@ fn frame(o: [i32; 3]) -> Frame<f64> {
 #[test]
 fn the_maps_are_refs_symmetries() {
     for p in [3, 8] {
-        let m2l = DiagonalM2l::<f64>::build(p, C::new(2.0, 0.0), &[]);
+        let m2l = DiagonalM2l::<f64>::build(
+            p,
+            C::new(2.0, 0.0),
+            &[],
+            TransferBuild::Direct,
+            &Serial,
+            None,
+        );
         let grid = Grid::<f64>::new(p);
         let (rings, n) = (grid.rings(), grid.azimuths());
         for (d, o) in m2l_offsets().iter().enumerate() {
@@ -145,8 +153,8 @@ fn check_samples(k: C) {
     let p = 6;
     let level = Level::new(k, 1.0);
     let grid = Grid::<f64>::new(p);
-    let m2l = DiagonalM2l::<f64>::build(p, k, &ALL);
-    let m2l32 = DiagonalM2l::<f32>::build(p, k, &ALL);
+    let m2l = DiagonalM2l::<f64>::build(p, k, &ALL, TransferBuild::Direct, &Serial, None);
+    let m2l32 = DiagonalM2l::<f32>::build(p, k, &ALL, TransferBuild::Direct, &Serial, None);
     let classes = classes();
     let mut transfers = Vec::new();
     for (c, class) in classes.iter().enumerate() {
@@ -203,7 +211,14 @@ fn the_samples_are_refs_transfer_functions() {
 /// The pair against its naive loop over the offset's samples, every offset.
 fn check_pair<T: RealScalar>() {
     let p = 5;
-    let m2l = DiagonalM2l::<T>::build(p, k_hat(4.0, 0.0), &ALL);
+    let m2l = DiagonalM2l::<T>::build(
+        p,
+        k_hat(4.0, 0.0),
+        &ALL,
+        TransferBuild::Direct,
+        &Serial,
+        None,
+    );
     let n = m2l.samples();
     let to_t = |v: &[f64]| -> Vec<Complex<T>> {
         v.as_chunks::<2>()
@@ -238,7 +253,14 @@ fn the_pair_is_the_product_with_the_permuted_samples() {
 #[test]
 #[should_panic(expected = "which is not stored")]
 fn a_pair_of_a_class_not_stored_panics() {
-    let m2l = DiagonalM2l::<f64>::build(2, k_hat(3.0, 0.0), &[0, 5]);
+    let m2l = DiagonalM2l::<f64>::build(
+        2,
+        k_hat(3.0, 0.0),
+        &[0, 5],
+        TransferBuild::Direct,
+        &Serial,
+        None,
+    );
     let d = m2l_offset_index([3, 3, 3]).unwrap();
     let s = vec![C::new(0.0, 0.0); m2l.samples()];
     let mut a = s.clone();
@@ -248,15 +270,22 @@ fn a_pair_of_a_class_not_stored_panics() {
 #[test]
 #[should_panic(expected = "ascend without repeats")]
 fn unordered_classes_are_refused() {
-    DiagonalM2l::<f64>::build(2, k_hat(3.0, 0.0), &[5, 0]);
+    DiagonalM2l::<f64>::build(
+        2,
+        k_hat(3.0, 0.0),
+        &[5, 0],
+        TransferBuild::Direct,
+        &Serial,
+        None,
+    );
 }
 
 #[test]
 fn the_build_in_parts_the_bytes_and_the_bounds() {
     let (p, k) = (4, k_hat(6.0, 0.05));
     let stored = [0, 3, 7, 20, 33];
-    let serial = DiagonalM2l::<f64>::build(p, k, &stored);
-    let threads = DiagonalM2l::<f64>::build_on(p, k, &stored, &Threads);
+    let serial = DiagonalM2l::<f64>::build(p, k, &stored, TransferBuild::Direct, &Serial, None);
+    let threads = DiagonalM2l::<f64>::build(p, k, &stored, TransferBuild::Direct, &Threads, None);
     assert_eq!(serial.stored_classes(), stored);
     for c in 0..CLASS_COUNT {
         assert_eq!(serial.is_stored(c), stored.contains(&c));
@@ -274,7 +303,7 @@ fn the_build_in_parts_the_bytes_and_the_bounds() {
         serial.bytes(),
         DiagonalM2l::<f64>::bytes_for(p, stored.len())
     );
-    let f32 = DiagonalM2l::<f32>::build(p, k, &stored);
+    let f32 = DiagonalM2l::<f32>::build(p, k, &stored, TransferBuild::Direct, &Serial, None);
     assert_eq!(f32.bytes(), DiagonalM2l::<f32>::bytes_for(p, stored.len()));
     assert_eq!((serial.degree(), serial.k_hat()), (p, k));
 
@@ -336,7 +365,7 @@ fn the_bounds_and_tables_at_strong_damping() {
         assert!(radii[CLASS_COUNT - 1] <= THETA * 1e-8, "{radii:?}");
     }
     for build in [TransferBuild::Direct, TransferBuild::Interpolated] {
-        let tables = DiagonalM2l::<f64>::build_by(p, k, &ALL, build, &Serial);
+        let tables = DiagonalM2l::<f64>::build(p, k, &ALL, build, &Serial, None);
         for c in 0..CLASS_COUNT {
             let samples = tables.class_samples(c).unwrap();
             assert!(
@@ -553,9 +582,9 @@ fn against<T: RealScalar>(
         c.dedup();
         c
     };
-    let m2l = DiagonalM2l::<T>::build_by(p, k, &needed, build, &Serial);
-    let direct =
-        (against == Reference::DirectBuild).then(|| DiagonalM2l::<T>::build(p, k, &needed));
+    let m2l = DiagonalM2l::<T>::build(p, k, &needed, build, &Serial, None);
+    let direct = (against == Reference::DirectBuild)
+        .then(|| DiagonalM2l::<T>::build(p, k, &needed, TransferBuild::Direct, &Serial, None));
     let conversions = Conversions::<T>::new(p, level.scale());
     let bounds = class_bounds(p, k, constants);
     let mut worst: f64 = 0.0;
@@ -733,9 +762,9 @@ const INTERPOLATED: BoundConstants = BoundConstants::F64_INTERPOLATED;
 /// difference per class over the class's largest sample, the largest over the classes. Both in
 /// f64.
 fn interpolated_against_direct(p: usize, k: C) -> f64 {
-    let direct = DiagonalM2l::<f64>::build(p, k, &ALL);
+    let direct = DiagonalM2l::<f64>::build(p, k, &ALL, TransferBuild::Direct, &Serial, None);
     let interpolated =
-        DiagonalM2l::<f64>::build_by(p, k, &ALL, TransferBuild::Interpolated, &Serial);
+        DiagonalM2l::<f64>::build(p, k, &ALL, TransferBuild::Interpolated, &Serial, None);
     (0..CLASS_COUNT)
         .map(|c| {
             let (a, b) = (
@@ -842,16 +871,16 @@ fn interpolated_against_the_direct_build_within_the_bound() {
 }
 
 /// Test 4: both builds in parts of one ring on a map that runs them in reverse on three
-/// threads, bit for bit the serial build; the direct build by `build_by` bit for bit `build`
+/// threads, bit for bit the serial build; the direct build on parts bit for bit the serial direct build
 /// (CH4.2a's tables, checked against ref's `Transfer` above); f32 the f64 tables rounded.
 #[test]
 fn both_builds_in_parts_by_ring() {
     let (p, k) = (5, k_hat(6.0, 0.05));
     let stored = [0, 3, 7, 20, 33];
     for build in [TransferBuild::Direct, TransferBuild::Interpolated] {
-        let serial = DiagonalM2l::<f64>::build_by(p, k, &stored, build, &Serial);
-        let threads = DiagonalM2l::<f64>::build_by(p, k, &stored, build, &Threads);
-        let single = DiagonalM2l::<f32>::build_by(p, k, &stored, build, &Threads);
+        let serial = DiagonalM2l::<f64>::build(p, k, &stored, build, &Serial, None);
+        let threads = DiagonalM2l::<f64>::build(p, k, &stored, build, &Threads, None);
+        let single = DiagonalM2l::<f32>::build(p, k, &stored, build, &Threads, None);
         for &c in &stored {
             let s = serial.class_samples(c).unwrap();
             assert_eq!(
@@ -867,8 +896,8 @@ fn both_builds_in_parts_by_ring() {
         }
         assert_eq!(serial.stored_classes(), stored);
     }
-    let by_class = DiagonalM2l::<f64>::build(p, k, &stored);
-    let by_ring = DiagonalM2l::<f64>::build_by(p, k, &stored, TransferBuild::Direct, &Threads);
+    let by_class = DiagonalM2l::<f64>::build(p, k, &stored, TransferBuild::Direct, &Serial, None);
+    let by_ring = DiagonalM2l::<f64>::build(p, k, &stored, TransferBuild::Direct, &Threads, None);
     for &c in &stored {
         assert_eq!(
             bits(by_class.class_samples(c).unwrap()),
@@ -959,11 +988,12 @@ fn time_one_class() {
     for (p, ka) in [(41, 27.0), (72, 54.0), (131, 108.0), (245, 216.0)] {
         let k = k_hat(ka, 0.0);
         let clock = std::time::Instant::now();
-        let direct = DiagonalM2l::<f64>::build(p, k, &classes);
+        let direct =
+            DiagonalM2l::<f64>::build(p, k, &classes, TransferBuild::Direct, &Serial, None);
         let t_direct = clock.elapsed().as_secs_f64();
         let clock = std::time::Instant::now();
         let interpolated =
-            DiagonalM2l::<f64>::build_by(p, k, &classes, TransferBuild::Interpolated, &Serial);
+            DiagonalM2l::<f64>::build(p, k, &classes, TransferBuild::Interpolated, &Serial, None);
         let t_interpolated = clock.elapsed().as_secs_f64();
         let (a, b) = (
             interpolated.class_samples(classes[0]).unwrap(),
@@ -1116,8 +1146,21 @@ fn the_rcr_pairs_after_f2r_at_every_chunk_size() {
     let (ka, p) = (8.0, 12);
     let k = k_hat(ka, 0.0);
     let level = Level::new(k, 1.0);
-    let m2l = DiagonalM2l::<f64>::build(p, k, &c.diagonal_classes);
-    let rcr_tables = HelmholtzTables::<f64>::build(k * 4.0, &[p, p, p], DEFAULT_BLOCK_BUDGET);
+    let m2l = DiagonalM2l::<f64>::build(
+        p,
+        k,
+        &c.diagonal_classes,
+        TransferBuild::Direct,
+        &Serial,
+        None,
+    );
+    let rcr_tables = HelmholtzTables::<f64>::build(
+        k * 4.0,
+        &[p, p, p],
+        &TableChoice::new(DEFAULT_BLOCK_BUDGET),
+        &Serial,
+        None,
+    );
     assert_eq!(rcr_tables.k_hat(2), k);
     let centre = |b: usize| c.cells[b].map(|x| 2.0 * f64::from(x));
     let multipoles: Vec<f64> = (0..c.cells.len())
@@ -1265,7 +1308,7 @@ fn study_row(build: TransferBuild, ka: f64, eta: f64, eps: f64, seed: u64) -> St
     let k = k_hat(ka, eta);
     let level = Level::new(k, 1.0);
     let constants = build.bound_constants(false);
-    let m2l = DiagonalM2l::<f64>::build_by(p, k, &ALL, build, &Serial);
+    let m2l = DiagonalM2l::<f64>::build(p, k, &ALL, build, &Serial, None);
     let conversions = Conversions::<f64>::new(p, level.scale());
     let bounds = class_bounds(p, k, constants);
     let a = 3f64.sqrt();
@@ -1516,7 +1559,7 @@ fn floor_row(ka: f64, eps: f64, placements: u64, threads: usize) -> FloorRow {
     let grid = Grid::<f64>::new(p);
     let reference = ExtendedM2l::new(&grid, &level);
     let builds = [TransferBuild::Direct, TransferBuild::Interpolated];
-    let m2ls = builds.map(|b| DiagonalM2l::<f64>::build_by(p, k, &ALL, b, &Serial));
+    let m2ls = builds.map(|b| DiagonalM2l::<f64>::build(p, k, &ALL, b, &Serial, None));
     let conversions = Conversions::<f64>::new(p, level.scale());
     // E per path: the direct build's constants for the direct paths (tables and ref's), the
     // interpolated build's for its own; RCR is read against the direct one.

@@ -26,15 +26,15 @@
 //! in"), Rotation's coefficients applied to unit vectors, in f64, rounded to T entry by
 //! entry. So Dense agrees with Rotation to the rounding of the two orders of operations,
 //! and with `tetraleaf_ref::helmholtz::rcr` as Rotation does. The build is deterministic; it
-//! costs n Rotation applications per offset, O(p⁵). [`DenseM2l::build_on`] computes its
+//! costs n Rotation applications per offset, O(p⁵). [`DenseM2l::build`] computes its
 //! parts (the f64 tables', then the matrices of a few offsets at a time) with a caller's
 //! [`Parts`], the same bits (Helmholtz CH4.0h).
 //!
-//! [`DenseM2l::build_in`] (Helmholtz CH2.2b3a) takes each chosen level's matrices from a
+//! [`DenseM2l::build`] with a store (Helmholtz CH2.2b3a) takes each chosen level's matrices from a
 //! [`TableStore`] where it holds them, keyed by (k̂_l, p_l) (the store's module documentation,
 //! "Keys"), and builds the f64 tables of the other levels alone: a level's M2L reads only its own
-//! tables, so its matrices are a function of k̂_l and p_l and the tables are `build_on`'s bit for
-//! bit. The levels hold their matrices by [`Arc`], shared with the store;
+//! tables, so its matrices are a function of k̂_l and p_l and the tables are those built without
+//! it bit for bit. The levels hold their matrices by [`Arc`], shared with the store;
 //! [`DenseM2l::build_report`] says per level what was built or reused, its time and its bytes.
 //!
 //! # Levels and the budget
@@ -69,7 +69,7 @@ use super::shared::{SharedValues, checked_planes};
 use super::store::{LevelBuild, MatrixFamily, PartKey, Stored, TableBuild, TableStore};
 use super::{DEFAULT_BLOCK_BUDGET, HelmholtzTables, TableChoice, bits};
 use crate::geometry::M2L_OFFSET_COUNT;
-use crate::parts::{Parts, Serial};
+use crate::parts::Parts;
 
 /// The dense M2L tables of the chosen levels of an octree (the
 /// [module documentation](self)).
@@ -128,53 +128,21 @@ impl<T: RealScalar> DenseM2l<T> {
     }
 
     /// Builds the tables of the levels with `levels[l]` set, for the root's k̂₀ = k r₀ and
-    /// the degrees p_l (module documentation, "Build"); with no level set, builds nothing.
+    /// the degrees p_l (module documentation, "Build"), its parts computed by `parts`: the same
+    /// tables bit for bit on any map (Helmholtz CH4.0h); with no level set, builds nothing.
+    ///
+    /// With a `store`, each chosen level's matrices taken from it where it holds them and put into
+    /// it where built (Helmholtz CH2.2b3a), held by [`Arc`] with the store: the tables built
+    /// without it bit for bit. One call is one build of the store's least-recently-used order, or
+    /// part of an open store build
+    /// ([`TableStore::begin_build`](crate::helmholtz::store::TableStore::begin_build), Helmholtz
+    /// CH2.2c).
     ///
     /// # Panics
     ///
     /// If `levels` and `degrees` differ in length, level 0 or 1 is chosen, or as
-    /// [`HelmholtzTables::build`] panics.
-    pub fn build(k_root: Complex<f64>, degrees: &[usize], levels: &[bool]) -> Self {
-        Self::build_on(k_root, degrees, levels, &Serial)
-    }
-
-    /// As [`build`](Self::build), its parts computed by `parts` (module documentation,
-    /// "Build"): the same tables bit for bit.
-    ///
-    /// # Panics
-    ///
-    /// As [`build`](Self::build).
-    pub fn build_on(
-        k_root: Complex<f64>,
-        degrees: &[usize],
-        levels: &[bool],
-        parts: &impl Parts,
-    ) -> Self {
-        Self::build_with(k_root, degrees, levels, parts, None)
-    }
-
-    /// As [`build_on`](Self::build_on), each chosen level's matrices taken from `store` where it
-    /// holds them and put into it where built (Helmholtz CH2.2b3a; module documentation,
-    /// "Build"): `build_on`'s tables bit for bit, held by [`Arc`] with the store. One call is one
-    /// build of the store's least-recently-used order.
-    /// An open store build ([`TableStore::begin_build`](crate::helmholtz::store::TableStore::begin_build))
-    /// makes it part of that build instead (Helmholtz CH2.2c).
-    ///
-    /// # Panics
-    ///
-    /// As [`build`](Self::build).
-    pub fn build_in(
-        k_root: Complex<f64>,
-        degrees: &[usize],
-        levels: &[bool],
-        parts: &impl Parts,
-        store: &TableStore<T>,
-    ) -> Self {
-        Self::build_with(k_root, degrees, levels, parts, Some(store))
-    }
-
-    /// `build_on` with or without a store.
-    fn build_with(
+    /// [`HelmholtzTables::build`](super::HelmholtzTables::build) panics.
+    pub fn build(
         k_root: Complex<f64>,
         degrees: &[usize],
         levels: &[bool],
@@ -368,7 +336,7 @@ pub(super) fn m2l_tables(
         m2l_levels: Some(levels),
         ..TableChoice::new(DEFAULT_BLOCK_BUDGET)
     };
-    HelmholtzTables::build_by(k_root, degrees, &choice, parts)
+    HelmholtzTables::build(k_root, degrees, &choice, parts, None)
 }
 
 /// The offsets of one part of [`matrices_on`].

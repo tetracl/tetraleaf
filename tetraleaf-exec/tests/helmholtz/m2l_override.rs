@@ -10,9 +10,10 @@
 //! levels before the tables (`planned_level_work`, Helmholtz CHA.7e2) under the same settings.
 
 use tetraleaf_exec::geometry::{Domain, radius};
+use tetraleaf_exec::helmholtz::rules::degree;
 use tetraleaf_exec::helmholtz::{
     ChargeKind, Densities, DiagonalCosts, HelmholtzDiagonal, HelmholtzM2l, HelmholtzOperator,
-    M2lOverride, OverrideError, OverrideM2l, Wavenumber, degree,
+    M2lOverride, OverrideError, OverrideM2l, Wavenumber,
 };
 use tetraleaf_octree::PhysicalBox;
 use tetraleaf_tables::helmholtz::DEFAULT_BLOCK_BUDGET;

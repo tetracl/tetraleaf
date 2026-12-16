@@ -5,9 +5,13 @@
 //! default) or with charges alone.
 
 use tetraleaf_exec::helmholtz::{
-    Degrees, DipolePrices, DipolePricing, HELMHOLTZ_COSTS_NEON, HELMHOLTZ_COSTS_X86,
-    HelmholtzFmmBuilder, SourceType, V_COSTS_NEON, V_COSTS_X86, WX_COSTS_NEON, WX_COSTS_X86,
-    Wavenumber, WavenumberKind, dipole_prices_for,
+    Degrees, DipolePrices, DipolePricing, HelmholtzFmmBuilder, SourceType, Wavenumber,
+    WavenumberKind,
+};
+
+use tetraleaf_exec::helmholtz::rules::{
+    HELMHOLTZ_COSTS_NEON, HELMHOLTZ_COSTS_X86, V_COSTS_NEON, V_COSTS_X86, WX_COSTS_NEON,
+    WX_COSTS_X86, dipole_prices_for,
 };
 use tetraleaf_exec::operator::Isa;
 
@@ -97,7 +101,7 @@ fn the_builder_prices_dipoles_by_the_source_type() {
 /// charges' and W's is divided by the P2P's factor.
 #[test]
 fn the_unmeasured_p2l_leaves_the_x_rule() {
-    use tetraleaf_exec::helmholtz::wx_crossovers;
+    use tetraleaf_exec::helmholtz::rules::wx_crossovers;
     let neon = dipole_prices_for(WavenumberKind::Real, Isa::Neon);
     assert_eq!(neon.p2l, neon.p2p);
     let b = builder(SourceType::Dipoles, true).tune(|t| t.dipole_prices(DipolePricing::Measured));

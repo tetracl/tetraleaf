@@ -5,15 +5,18 @@
 //! every class, x86's included, is checked on every machine.
 
 use tetraleaf_exec::fmm::OperatorKind;
+use tetraleaf_exec::helmholtz::rules::{
+    DIAGONAL_COSTS_NEON, DIAGONAL_COSTS_X86, HELMHOLTZ_COSTS_AVX2, HELMHOLTZ_COSTS_NEON,
+    HELMHOLTZ_COSTS_X86, V_COSTS_NEON, V_COSTS_X86, WX_COSTS_NEON, WX_COSTS_X86,
+    YUKAWA_M2L_COSTS_AVX2, YUKAWA_M2L_COSTS_AVX512, YUKAWA_M2L_COSTS_NEON, YUKAWA_V_COSTS_NEON,
+    YUKAWA_V_COSTS_X86, YUKAWA_WX_COSTS_NEON, YUKAWA_WX_COSTS_X86, auto_batched_max_degree,
+    auto_batched_min_columns, auto_plane_wave_min_degree, auto_yukawa_batched_max_degree,
+    auto_yukawa_batched_min_columns, default_max_points_per_leaf, diagonal_costs,
+    dipole_prices_for, helmholtz_costs, v_costs, v_costs_for, wx_costs, wx_costs_for,
+    yukawa_m2l_costs,
+};
 use tetraleaf_exec::helmholtz::{
-    DIAGONAL_COSTS_NEON, DIAGONAL_COSTS_X86, DiagonalCosts, HELMHOLTZ_COSTS_AVX2,
-    HELMHOLTZ_COSTS_NEON, HELMHOLTZ_COSTS_X86, HelmholtzCosts, LevelM2l, LevelWork, V_COSTS_NEON,
-    V_COSTS_X86, WX_COSTS_NEON, WX_COSTS_X86, WavenumberKind, YUKAWA_M2L_COSTS_AVX2,
-    YUKAWA_M2L_COSTS_AVX512, YUKAWA_M2L_COSTS_NEON, YUKAWA_V_COSTS_NEON, YUKAWA_V_COSTS_X86,
-    YUKAWA_WX_COSTS_NEON, YUKAWA_WX_COSTS_X86, auto_batched_max_degree, auto_batched_min_columns,
-    auto_plane_wave_min_degree, auto_yukawa_batched_max_degree, auto_yukawa_batched_min_columns,
-    default_max_points_per_leaf, diagonal_costs, dipole_prices_for, helmholtz_costs, v_costs,
-    v_costs_for, wx_costs, wx_costs_for, yukawa_m2l_costs,
+    DiagonalCosts, HelmholtzCosts, LevelM2l, LevelWork, WavenumberKind,
 };
 use tetraleaf_exec::operator::Isa;
 

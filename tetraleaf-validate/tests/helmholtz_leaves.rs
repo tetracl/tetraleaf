@@ -13,7 +13,8 @@ mod helmholtz_leaves_common;
 use std::time::Instant;
 
 use helmholtz_leaves_common::{check, domain, fine_keys, leaf_keys, leaf_keys_without_rule};
-use tetraleaf_exec::helmholtz::{C_LEAF, Wavenumber, min_leaf_level};
+use tetraleaf_exec::helmholtz::Wavenumber;
+use tetraleaf_exec::helmholtz::rules::{C_LEAF, min_leaf_level};
 use tetraleaf_validate::fmm_accuracy::Distribution;
 use tetraleaf_validate::helmholtz_workloads::Workload;
 

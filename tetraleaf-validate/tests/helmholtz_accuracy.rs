@@ -38,15 +38,18 @@ use mpi::topology::SimpleCommunicator;
 use mpi::traits::Communicator;
 use tetraleaf_exec::cost::M2lUnit;
 use tetraleaf_exec::fmm::{FmmError, MultipoleRouting, OperatorKind, SettingsError};
+use tetraleaf_exec::helmholtz::rules::{
+    DEFAULT_C_LEAF, DEFAULT_DIAGONAL_BUILD, DEFAULT_DIAGONAL_DAMPING, TOP_NODE_BYTES, V_COSTS_NEON,
+    auto_m2l_mul_add, dipole_prices_for, s7_degree, v_costs, v_costs_for, wx_costs, wx_costs_for,
+    wx_crossovers,
+};
 use tetraleaf_exec::helmholtz::{
-    ChargeKind, Charges, DEFAULT_C_LEAF, DEFAULT_DIAGONAL_BUILD, DEFAULT_DIAGONAL_DAMPING,
-    DampingFactor, Degrees, Densities, DipolePricing, Dipoles, GlobalAssignment,
-    GlobalLocalsReport, HelmholtzDiagonal, HelmholtzFmmBuilder, HelmholtzFmmError, HelmholtzM2l,
-    HelmholtzPhiStep, HelmholtzSources, LevelShape, M2lOverride, MultipoleBuffers, NodeTables,
-    Output, OverrideM2l, PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit, RcrSplit, SourceType,
-    TOP_NODE_BYTES, TableStores, TopBytes, TopCap, TransferBuild, V_COSTS_NEON, VAfterPlan, VNear,
-    VRaisedPrice, Wavenumber, WavenumberKind, WxNear, YukawaVPrice, auto_m2l_mul_add,
-    dipole_prices_for, s7_degree, v_costs, v_costs_for, wx_costs, wx_costs_for, wx_crossovers,
+    ChargeKind, Charges, DampingFactor, Degrees, Densities, DipolePricing, Dipoles,
+    GlobalAssignment, GlobalLocalsReport, HelmholtzDiagonal, HelmholtzFmmBuilder,
+    HelmholtzFmmError, HelmholtzM2l, HelmholtzPhiStep, HelmholtzSources, LevelShape, M2lOverride,
+    MultipoleBuffers, NodeTables, Output, OverrideM2l, PlaneWavePrecision, PlaneWaveRaise,
+    PlaneWaveSplit, RcrSplit, SourceType, TableStores, TopBytes, TopCap, TransferBuild, VAfterPlan,
+    VNear, VRaisedPrice, Wavenumber, WavenumberKind, WxNear, YukawaVPrice,
 };
 use tetraleaf_exec::operator::Isa;
 use tetraleaf_tables::helmholtz::plane_wave::merge::{plane_wave_degree, precision_for_tolerance};
@@ -150,7 +153,7 @@ fn check_harness(world: &SimpleCommunicator) {
 fn case(workload: Workload, k: (f64, f64), degrees: Degrees) -> Case {
     Case {
         max_points_per_leaf: Some(64),
-        c_leaf: Some(tetraleaf_exec::helmholtz::C_LEAF),
+        c_leaf: Some(tetraleaf_exec::helmholtz::rules::C_LEAF),
         ..Case::new(workload, k, degrees)
     }
 }
@@ -2077,14 +2080,14 @@ fn check_leaves(world: &SimpleCommunicator) {
     let problem = Problem::new(&default);
     let oracle = Oracle::sharded(complex_k(&default), &problem, default.gradients, 2, world);
     let row = run(&default, &problem, &oracle, 1, world).expect("the FMM runs");
-    assert_eq!(row.c_leaf, tetraleaf_exec::helmholtz::DEFAULT_C_LEAF);
+    assert_eq!(row.c_leaf, tetraleaf_exec::helmholtz::rules::DEFAULT_C_LEAF);
     assert_eq!(
         row.max_points_per_leaf,
-        tetraleaf_exec::helmholtz::default_max_points_per_leaf(Some(1e-3), Isa::detect())
+        tetraleaf_exec::helmholtz::rules::default_max_points_per_leaf(Some(1e-3), Isa::detect())
     );
     let narrow = Case {
         max_points_per_leaf: Some(64),
-        c_leaf: Some(tetraleaf_exec::helmholtz::C_LEAF),
+        c_leaf: Some(tetraleaf_exec::helmholtz::rules::C_LEAF),
         ..default.clone()
     };
     let narrow = run(&narrow, &problem, &oracle, 1, world).expect("the FMM runs");
@@ -2920,7 +2923,8 @@ fn check_family_tables(world: &SimpleCommunicator) {
 /// store: each row the checksum and errors of the case without a store; the rows' tables per
 /// level (degrees, parts and bytes those of the case without a store); under Rotation the
 /// second case takes every part of its levels below the new coarse level 2 from the store,
-/// under the defaults (three levels) some part; the store's bytes reported.
+/// under the defaults (three levels, first far level 2) levels 0–1 hold no part, as no
+/// translation is built above the first far level (Helmholtz CH8.3); the store's bytes reported.
 fn check_table_store(world: &SimpleCommunicator) {
     let workload = Workload::W1n { n: 3000 };
     for defaults in [false, true] {
@@ -2960,8 +2964,9 @@ fn check_table_store(world: &SimpleCommunicator) {
             // Under Rotation every level's RCR parts follow k̂_l and the degrees alone; under the
             // defaults a level's M2L (waves, Batched, the form) also follows the tree's shape and
             // the budgets, so a level may hold RCR M2L tables at one k and none at the other, and
-            // the defaults' tree (c_leaf 4, 256 points per leaf) has three levels here: some part
-            // is taken from the store or shared.
+            // the defaults' tree (c_leaf 4, 256 points per leaf) has three levels here, with its
+            // first far level 2: no translation is built (Helmholtz CH8.3), so levels 0–1 hold no
+            // part, and only level 2's M2L, if RCR, could hold one.
             if i == 1 && !defaults {
                 assert!(
                     row.table_levels[2].built > 0,
@@ -2974,11 +2979,15 @@ fn check_table_store(world: &SimpleCommunicator) {
                 }
             }
             if i == 1 && defaults {
-                assert!(
-                    row.table_levels.iter().any(|t| t.reused > 0),
-                    "{what}: {:?}",
-                    row.table_levels
-                );
+                assert_eq!(row.levels, 3, "{what}");
+                for t in &row.table_levels[..2] {
+                    assert_eq!(
+                        (t.built, t.reused, t.bytes),
+                        (0, 0, 0),
+                        "{what}: {:?}",
+                        row.table_levels
+                    );
+                }
             }
         }
     }

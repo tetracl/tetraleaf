@@ -9,9 +9,8 @@
 //! to the per-pair one up to the ratio of RCR's field to the direct sum's (within 10 %).
 
 use tetraleaf_exec::geometry::Domain;
-use tetraleaf_exec::helmholtz::{
-    DEFAULT_PRUNING_THRESHOLD, DegreeRule, TransferBuild, Wavenumber, pruned_levels,
-};
+use tetraleaf_exec::helmholtz::rules::{DEFAULT_PRUNING_THRESHOLD, pruned_levels};
+use tetraleaf_exec::helmholtz::{DegreeRule, TransferBuild, Wavenumber};
 use tetraleaf_math::Complex;
 use tetraleaf_math::radial::hankel_h;
 use tetraleaf_octree::PhysicalBox;

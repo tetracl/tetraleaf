@@ -10,8 +10,9 @@
 use std::f64::consts::{PI, TAU};
 
 use tetraleaf_exec::geometry::Domain;
-use tetraleaf_exec::helmholtz::{
-    C_LEAF, DEFAULT_C_LEAF, Wavenumber, default_max_points_per_leaf, min_leaf_level,
+use tetraleaf_exec::helmholtz::Wavenumber;
+use tetraleaf_exec::helmholtz::rules::{
+    C_LEAF, DEFAULT_C_LEAF, default_max_points_per_leaf, min_leaf_level,
 };
 use tetraleaf_exec::operator::Isa;
 use tetraleaf_octree::PhysicalBox;

@@ -2,9 +2,10 @@
 //! `HelmholtzTables::part_lens`, `build_share` and `from_shared`): tables made by `from_shared` over a
 //! test holder of copies of a share-built build's part values are the built tables bit for bit, every
 //! M2M, L2L, M2L and M2L contribution, for real and complex k and Yukawa, in f64 and f32, with and
-//! without translations, M2L tables on some levels, and M2L blocks stored on some levels and formed per
-//! call on others; each part of any share is the full build's part bit for bit, with and without a
-//! store; the report passed through, its bytes this process's; wrong values refused.
+//! without translations, with those of some level pairs alone (Helmholtz CH8.3), M2L tables on some
+//! levels, and M2L blocks stored on some levels and formed per call on others; each part of any share
+//! is the full build's part bit for bit, with and without a store; the report passed through, its
+//! bytes this process's; wrong values refused.
 //!
 //! Error measure: none; every comparison is bit for bit (each value's bits through f64, exact for f32
 //! and f64).
@@ -41,11 +42,12 @@ impl<T: Send + Sync> ValuesHolder<T> for Copied<T> {
 }
 
 /// The choices of the tests: every table with blocks on every level; the M2L tables of levels 2
-/// and 4 alone with blocks stored on level 4 alone (level 2 forms them per call); and no
-/// translations.
+/// and 4 alone with blocks stored on level 4 alone (level 2 forms them per call); the translations
+/// of the level pairs from 2 alone (Helmholtz CH8.3); and no translations.
 fn choices() -> Vec<(&'static str, TableChoice<'static>)> {
     const SOME: [bool; 5] = [false, false, true, false, true];
     const BLOCKS: [bool; 5] = [false, false, false, false, true];
+    const PAIRS: [bool; 5] = [false, false, true, true, true];
     vec![
         (
             "every table",
@@ -60,6 +62,14 @@ fn choices() -> Vec<(&'static str, TableChoice<'static>)> {
                 m2l_degrees: Some(&M2L_DEGREES),
                 m2l_levels: Some(&SOME),
                 block_levels: Some(&BLOCKS),
+                ..TableChoice::new(usize::MAX)
+            },
+        ),
+        (
+            "the translations of some level pairs",
+            TableChoice {
+                m2l_degrees: Some(&M2L_DEGREES),
+                translation_levels: Some(&PAIRS),
                 ..TableChoice::new(usize::MAX)
             },
         ),
@@ -86,7 +96,7 @@ fn cast<T: RealScalar>(values: &[f64]) -> Vec<T> {
 }
 
 /// Every application of `tables` on fixed inputs, each output's bits in turn: M2M and L2L on
-/// every octant of every level pair (with translations), M2L and its contribution at every
+/// every octant of every level pair built, M2L and its contribution at every
 /// offset of every level with M2L tables.
 fn outputs<T: RealScalar>(tables: &HelmholtzTables<T>) -> Vec<u64> {
     let mut scratch = tables.scratch();
@@ -97,7 +107,7 @@ fn outputs<T: RealScalar>(tables: &HelmholtzTables<T>) -> Vec<u64> {
     let mut out = Vec::new();
     for l in 0..tables.nlevels() {
         let q = tables.m2l_degree(l);
-        if tables.has_translations() && l + 1 < tables.nlevels() {
+        if tables.has_translation(l) {
             let qc = tables.m2l_degree(l + 1);
             for o in 0..OCTANT_COUNT {
                 let child: Vec<T> = cast(&input(qc, planes, (10 * l + o) as u64));
@@ -194,7 +204,7 @@ fn check_held<T: RealScalar + Send + Sync + 'static>() {
     for (kr, ki) in K_ROOTS {
         let k = Complex::new(kr, ki);
         for (name, choice) in choices() {
-            let built = HelmholtzTables::<T>::build_by(k, &DEGREES, &choice, &Serial);
+            let built = HelmholtzTables::<T>::build(k, &DEGREES, &choice, &Serial, None);
             let lens = HelmholtzTables::<T>::part_lens(k, &DEGREES, &choice);
             for ranks in [1, 3] {
                 let (values, _) = in_shares::<T>(k, &choice, ranks, None);
@@ -271,23 +281,27 @@ fn held_tables_are_the_built_tables_f32() {
     check_held::<f32>();
 }
 
-/// The choices above store blocks where they may, and leave some levels without: the test is not
-/// vacuous.
+/// The choices above store blocks where they may, and leave some levels without, and some level
+/// pairs without translations: the test is not vacuous.
 #[test]
 fn the_choices_store_and_form_blocks() {
     let k = Complex::new(2.0, 0.5);
     let levels: Vec<Vec<(bool, bool)>> = choices()
         .iter()
         .map(|(_, choice)| {
-            let tables = HelmholtzTables::<f64>::build_by(k, &DEGREES, choice, &Serial);
+            let tables = HelmholtzTables::<f64>::build(k, &DEGREES, choice, &Serial, None);
             (0..DEGREES.len())
                 .map(|l| (tables.has_m2l(l), tables.m2l_blocks_stored(l)))
                 .collect()
         })
         .collect();
-    let [every, some, none] = &levels[..] else {
-        unreachable!("three choices")
+    let [every, some, pairs, none] = &levels[..] else {
+        unreachable!("four choices")
     };
+    assert_eq!(
+        pairs, every,
+        "some pairs' translations: every M2L table and block"
+    );
     assert_eq!(
         every[..],
         [
@@ -309,6 +323,11 @@ fn the_choices_store_and_form_blocks() {
         ]
     );
     assert!(none.iter().all(|&(_, stored)| !stored));
+    let tables = HelmholtzTables::<f64>::build(k, &DEGREES, &choices()[2].1, &Serial, None);
+    let translated: Vec<bool> = (0..DEGREES.len())
+        .map(|l| tables.has_translation(l))
+        .collect();
+    assert_eq!(translated, [false, false, true, true, false]);
 }
 
 /// Each part of a share, built with a store, is the storeless full build's; a second build of
@@ -318,7 +337,7 @@ fn a_share_with_a_store_is_the_full_builds() {
     for (kr, ki) in K_ROOTS {
         let k = Complex::new(kr, ki);
         let choice = &choices()[0].1;
-        let built = HelmholtzTables::<f64>::build_by(k, &DEGREES, choice, &Serial);
+        let built = HelmholtzTables::<f64>::build(k, &DEGREES, choice, &Serial, None);
         let n = HelmholtzTables::<f64>::part_lens(k, &DEGREES, choice).len();
         let store = TableStore::<f64>::new(usize::MAX);
         let (values, reports) = in_shares(k, choice, 3, Some(&store));
@@ -377,7 +396,7 @@ fn a_share_out_of_range_is_refused() {
 fn each_part_alone_is_the_full_builds() {
     let k = Complex::new(2.0, 0.5);
     let choice = &choices()[1].1;
-    let built = HelmholtzTables::<f64>::build_by(k, &DEGREES, choice, &Serial);
+    let built = HelmholtzTables::<f64>::build(k, &DEGREES, choice, &Serial, None);
     let n = HelmholtzTables::<f64>::part_lens(k, &DEGREES, choice).len();
     let values: Vec<SharedValues<f64>> = (0..n)
         .map(|i| {

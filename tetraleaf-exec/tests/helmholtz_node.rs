@@ -87,10 +87,11 @@ use mpi::datatype::Equivalence;
 use mpi::topology::SimpleCommunicator;
 use mpi::traits::{Communicator, CommunicatorCollectives};
 use tetraleaf_exec::geometry::Domain;
+use tetraleaf_exec::helmholtz::rules::DIAGONAL_COSTS_NEON;
 use tetraleaf_exec::helmholtz::{
-    ChargeKind, Charges, DIAGONAL_COSTS_NEON, Degrees, Densities, GlobalAssignment,
-    GlobalLocalsReport, HelmholtzDiagonal, HelmholtzFmmBuilder, HelmholtzFmmError, HelmholtzM2l,
-    HelmholtzOperator, NodeTables, Output, TableStores, Wavenumber,
+    ChargeKind, Charges, Degrees, Densities, GlobalAssignment, GlobalLocalsReport,
+    HelmholtzDiagonal, HelmholtzFmmBuilder, HelmholtzFmmError, HelmholtzM2l, HelmholtzOperator,
+    NodeTables, Output, TableStores, Wavenumber,
 };
 use tetraleaf_exec::operator::SimdScalar;
 use tetraleaf_math::RealScalar;
@@ -533,8 +534,10 @@ fn check_case<T: SimdScalar + Equivalence + Default>(
 /// The RCR tables once per node (Helmholtz CH8.0c3) on any case: the same bytes per node and per
 /// rank, on the leader the node's copy and on the other ranks none, per rank all of them; over the
 /// node's ranks the parts built or taken from a store are the per-rank build's parts (each once),
-/// and with two or more ranks per node and two or more parts no rank built them all. Whether all
-/// hold (agreed by the caller), and the node's (parts, the most on one rank) for the record.
+/// and with two or more ranks per node and two or more parts no rank built them all. A case may
+/// build no RCR part (the translations above the first far level are left out, Helmholtz CH8.3:
+/// Yukawa's cube of three levels under Dense), then both builds hold no byte. Whether all hold
+/// (agreed by the caller), and the node's (parts, the most on one rank) for the record.
 fn check_rcr(shared: &Run, private: &Run, node: &Node) -> (bool, (u64, u64)) {
     let reduce = |value: u64, op: SystemOperation| {
         let mut total = 0u64;
@@ -546,7 +549,7 @@ fn check_rcr(shared: &Run, private: &Run, node: &Node) -> (bool, (u64, u64)) {
     let most = reduce(mine, SystemOperation::max());
     let per_rank = private.rcr_built + private.rcr_reused;
     let ok = shared.rcr_bytes == private.rcr_bytes
-        && private.rcr_bytes > 0
+        && (private.rcr_bytes > 0) == (per_rank > 0)
         && private.rcr_on_rank == private.rcr_bytes
         && shared.rcr_on_rank
             == if node.is_leader() {

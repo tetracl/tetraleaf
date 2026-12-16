@@ -11,8 +11,10 @@ use tetraleaf_math::orthonormal::rotation::{
 };
 use tetraleaf_math::{Complex, Layout};
 use tetraleaf_tables::geometry::{M2L_OFFSET_COUNT, OCTANT_COUNT};
+use tetraleaf_tables::helmholtz::TableChoice;
 use tetraleaf_tables::helmholtz::device::{CoaxialArrays, RcrStep, ShiftGeometry};
 use tetraleaf_tables::helmholtz::{DEFAULT_BLOCK_BUDGET, HelmholtzTables};
+use tetraleaf_tables::parts::Serial;
 
 use super::input;
 
@@ -182,16 +184,17 @@ fn tables() -> Vec<(String, HelmholtzTables<f64>)> {
         for budget in [DEFAULT_BLOCK_BUDGET, 0] {
             out.push((
                 format!("k̂₀ = {re} + {im}i, budget {budget}"),
-                HelmholtzTables::build(k, &[3, 5, 7, 6], budget),
+                HelmholtzTables::build(k, &[3, 5, 7, 6], &TableChoice::new(budget), &Serial, None),
             ));
         }
         out.push((
             format!("k̂₀ = {re} + {im}i, raised"),
-            HelmholtzTables::build_with_m2l_degrees(
+            HelmholtzTables::build(
                 k,
                 &[3, 5, 7, 6],
-                &[3, 5, 7, 9],
-                DEFAULT_BLOCK_BUDGET,
+                &TableChoice::new(DEFAULT_BLOCK_BUDGET).with_m2l_degrees(&[3, 5, 7, 9]),
+                &Serial,
+                None,
             ),
         ));
     }
@@ -353,7 +356,13 @@ fn the_arrays_restate_m2l() {
 
 #[test]
 fn the_geometry_has_the_tables_keys() {
-    let tables = HelmholtzTables::<f64>::build(Complex::new(5.0, 0.0), &[3, 5, 7], 0);
+    let tables = HelmholtzTables::<f64>::build(
+        Complex::new(5.0, 0.0),
+        &[3, 5, 7],
+        &TableChoice::new(0),
+        &Serial,
+        None,
+    );
     assert_eq!(
         tables.m2l_blocks(2, 0),
         None,
