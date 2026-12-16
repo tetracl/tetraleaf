@@ -17,8 +17,8 @@ use std::sync::Arc;
 
 use tetraleaf_exec::geometry::Domain;
 use tetraleaf_exec::helmholtz::{
-    ChargeKind, Densities, HelmholtzDiagonal, HelmholtzM2l, HelmholtzOperator, TransferBuild,
-    Wavenumber,
+    ChargeKind, Densities, HelmholtzDiagonal, HelmholtzM2l, HelmholtzOperator, TableState,
+    TransferBuild, Wavenumber,
 };
 use tetraleaf_math::Layout;
 use tetraleaf_octree::{MortonKey, PhysicalBox, morton};
@@ -47,11 +47,11 @@ fn pair(level: usize, d: usize) -> (MortonKey, MortonKey) {
 const DENSE_BUDGET: usize = 64 << 20;
 
 /// The settings of a case, applied in the builder's order.
-fn settings(
-    op: HelmholtzOperator<f64>,
+fn settings<S: TableState>(
+    op: HelmholtzOperator<f64, S>,
     m2l: HelmholtzM2l,
     tolerance: Option<f64>,
-) -> HelmholtzOperator<f64> {
+) -> HelmholtzOperator<f64, S> {
     op.with_m2l_max_degree(Some(10))
         .with_m2l_plane_wave_min_degree(Some(11))
         .with_plane_wave_tolerance(tolerance)
@@ -288,19 +288,6 @@ fn the_rcr_m2l_tables_are_built_where_read() {
     assert!(whole > 0, "no level the diagonal form takes whole");
     assert!(part > 0, "no level the diagonal form takes in part");
     assert!(dropped > whole, "no level of another M2L lost its tables");
-}
-
-/// An operator from `with_block_budget` is built: `build_tables` changes nothing.
-#[test]
-fn build_tables_on_a_built_operator_does_nothing() {
-    let k = Wavenumber::new(4.0, 0.5).unwrap();
-    let densities = Densities::new(k.kind(), ChargeKind::Complex, 1);
-    let op =
-        HelmholtzOperator::<f64>::new(k, densities, &domain(), &[0, 0, 6, 5], false, 8).unwrap();
-    let before = op.table_timings();
-    let op = op.build_tables();
-    assert_eq!(op.table_timings(), before);
-    assert!(op.tables().has_translations());
 }
 
 /// An operator of `k`'s kind and `degrees`, under `m2l` at `tolerance`, its tables built on

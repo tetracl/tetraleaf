@@ -21,7 +21,6 @@
 //! and each row's groups ascend strictly (a V row's offsets do), as the grouped view requires.
 
 use std::ops::Range;
-use tetraleaf_tables::parts::Serial;
 
 use tetraleaf_tables::geometry::M2L_OFFSET_COUNT;
 
@@ -220,6 +219,7 @@ mod tests {
     use tetraleaf_math::Complex;
     use tetraleaf_tables::helmholtz::batched::BatchedM2l;
     use tetraleaf_tables::helmholtz::dense::DenseM2l;
+    use tetraleaf_tables::parts::Serial;
 
     use super::*;
 

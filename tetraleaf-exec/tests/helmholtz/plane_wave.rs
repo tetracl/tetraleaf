@@ -13,7 +13,7 @@ use tetraleaf_exec::helmholtz::{
     AUTO_PLANE_WAVE_MAX_IM_KAPPA, CH2_3D2_YUKAWA, ChargeKind, ComplexDegrees, ComplexTerm,
     DEFAULT_DENSE_BUDGET, DegreeRule, Densities, FieldNorm, HelmholtzM2l, HelmholtzOperator,
     LevelShape, LevelTolerances, MIN_BUFFER_BOXES, PlaneWaveCounts, PlaneWavePrecision,
-    PlaneWaveRaise, PlaneWaveSplit, Wavenumber, YukawaM2lCosts, auto_batched_max_degree,
+    PlaneWaveRaise, PlaneWaveSplit, Unbuilt, Wavenumber, YukawaM2lCosts, auto_batched_max_degree,
     auto_plane_wave_min_degree, auto_yukawa_batched_max_degree,
 };
 use tetraleaf_exec::operator::P2pChoice;
@@ -1569,7 +1569,7 @@ fn the_planned_m2l_is_the_m2l_run() {
         )
         .unwrap()
     };
-    let check = |name: &str, op: HelmholtzOperator<f64>| {
+    let check = |name: &str, op: HelmholtzOperator<f64, Unbuilt>| {
         let planned = op.planned_m2l();
         // The cost model's levels before the tables (Helmholtz CHA.7e2): the built ones.
         let work = [false, true].map(|pairs| op.planned_level_work(pairs));

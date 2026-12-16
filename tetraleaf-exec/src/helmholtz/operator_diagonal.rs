@@ -96,7 +96,7 @@ use tetraleaf_tables::helmholtz::store::{LevelBuild, TableStore};
 use tetraleaf_tables::parts::Parts;
 
 use super::phi::{self, HelmholtzPhiStep, PhiTransform};
-use super::{Execution, HelmholtzOperator, Isa, Kernel, Scratch, SimdScalar};
+use super::{Execution, HelmholtzOperator, Isa, Kernel, Scratch, SimdScalar, TableState};
 
 /// The diagonal M2L of the high-frequency levels (Helmholtz CH4.2b1; module documentation of
 /// [`operator`](super), "M2L"). [`Auto`](Self::Auto) is the default of the enum and of
@@ -1435,7 +1435,7 @@ fn targets_pass<'s, T: SimdScalar + 's>(
     });
 }
 
-impl<T: SimdScalar> HelmholtzOperator<T> {
+impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
     /// The M2L level call of a level with the diagonal form's tables (module documentation,
     /// "The level call").
     pub(super) fn diagonal_m2l(&mut self, batch: M2l<'_, T>) {
