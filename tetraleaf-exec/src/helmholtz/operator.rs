@@ -401,6 +401,12 @@
 //! same function of the same inputs whichever levels are built, so the output is that of RCR
 //! M2L tables on every level bit for bit; the doc-hidden
 //! `HelmholtzOperator::with_m2l_tables_everywhere` builds them so, the tests' trusted path.
+//! The translations (M2M, L2L and their octant y-blocks) are built only for the level pairs
+//! from the first far level, the coarsest level whose expansions a V, W or X pair reads, and not
+//! on a pruned level (Helmholtz CH8.3; "Pruning" below): above it no output reads a multipole and
+//! every local is zero. On W1 at kD = 1000 this leaves out level 1's two octant y-block sets of
+//! degree 241 (151 MB, CH8.0c3's report §5); the doc-hidden
+//! `HelmholtzOperator::with_translations_everywhere` builds every pair, the tests' trusted path.
 //! The builds run their parts
 //! (`tetraleaf_tables::parts`) on the operator's pool, each part a function of its inputs alone,
 //! so the tables, and the output, are the serial build's bit for bit at every thread count;
@@ -535,7 +541,8 @@
 //! pruned level and the L2L call whose parents do return too. No call writes a pruned level's
 //! multipoles or locals, so they keep the evaluator's zeros, and an L2L out of a pruned level
 //! would add those zeros. The pair bodies (`PairOperator`) skip the same pairs, from the keys'
-//! levels, so the pair path stays the level calls' bit for bit. No RCR M2L table or block, and no
+//! levels, so the pair path stays the level calls' bit for bit. No translation table between a
+//! pruned level and its child level (Helmholtz CH8.3), no RCR M2L table or block, and no
 //! Dense, Classes or Batched table, and no exponential M2L's level (Helmholtz CH2.1d2: Yukawa under
 //! PlaneWave; neither its waves nor its raised degree), and the diagonal form takes no pruned level
 //! (Helmholtz CH5.1a: no transfer functions, signatures or buffer there). A pruned level is the
@@ -544,6 +551,16 @@
 //! would run. The rule leaves no occupied leaf on a pruned level, so the leaves' own calls there
 //! hold no point; with a level named by hand that holds one, that leaf's targets lose their far
 //! field and its sources drop out of every other box's (its P2M is skipped too).
+//!
+//! The levels above the first far level
+//! ([`with_first_far_level`](HelmholtzOperator::with_first_far_level); Helmholtz CH8.3) are left
+//! alone the same way for their translations only: no V, W or X pair
+//! reads their expansions (the coarsest level such a pair reads, over every rank, which the
+//! builder counts on its plan; levels 0 and 1 never, in any octree), so the M2M calls into them
+//! and the L2L calls out of them return at once, and the tables hold no translation between them.
+//! No M2M forms their multipoles (their leaves' P2M and L2P still run), which only the exchanges
+//! move, and their locals are zeros either way; the output is the same bits. A V, W
+//! or X pair that reads expansions above it panics in its level call or pair body, in every build.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -1342,6 +1359,13 @@ struct Kernel<T: SimdScalar> {
     /// level with waves, V pairs or not (the test hook
     /// [`HelmholtzOperator::with_m2l_tables_everywhere`]; Helmholtz CH2.2b1, CH8.5).
     m2l_tables_everywhere: bool,
+    /// The coarsest level whose expansions a V, W or X pair reads (Helmholtz CH8.3;
+    /// [`HelmholtzOperator::with_first_far_level`]): no translation runs, or is built, with parents
+    /// above it.
+    first_far_level: usize,
+    /// Every level pair's translations built, and run but on the pruned levels (the test hook
+    /// [`HelmholtzOperator::with_translations_everywhere`]; Helmholtz CH8.3).
+    translations_everywhere: bool,
     /// The M2L setting.
     m2l: HelmholtzM2l,
     /// The byte budget of the M2L tables ([`HelmholtzOperator::with_m2l`]).
@@ -1591,6 +1615,8 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
             table_store_bytes: None,
             plane_wave_report: TableBuild::default(),
             m2l_tables_everywhere: false,
+            first_far_level: 0,
+            translations_everywhere: false,
             m2l: HelmholtzM2l::Rotation,
             dense_budget: DEFAULT_DENSE_BUDGET,
             max_degree: None,
@@ -2144,7 +2170,8 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
     }
 
     /// True if the level call of `kind` on `level` does no work: a pruned level (the
-    /// parents' for L2L, module documentation "Pruning"), or under the level calls (not
+    /// parents' for L2L, module documentation "Pruning"), M2M into and L2L out of a level above
+    /// the first far level (Helmholtz CH8.3), or under the level calls (not
     /// `pairs`, the pair bodies) an M2L an override leaves out (Helmholtz CH2.3f1). The
     /// timing wrapper neither times nor counts it (Helmholtz CHA.7c).
     pub(crate) fn skips(&self, kind: OperatorKind, level: usize, pairs: bool) -> bool {
@@ -2153,12 +2180,12 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
             OperatorKind::M2l => {
                 self.kernel.pruned(level) || (!pairs && self.kernel.m2l_off(level))
             }
-            OperatorKind::L2l => self.kernel.pruned(level - 1),
-            OperatorKind::P2m
-            | OperatorKind::M2m
-            | OperatorKind::P2l
-            | OperatorKind::L2p
-            | OperatorKind::M2p => self.kernel.pruned(level),
+            // The parents' level; above the first far level too (Helmholtz CH8.3).
+            OperatorKind::M2m => !self.kernel.translates(level),
+            OperatorKind::L2l => !self.kernel.translates(level - 1),
+            OperatorKind::P2m | OperatorKind::P2l | OperatorKind::L2p | OperatorKind::M2p => {
+                self.kernel.pruned(level)
+            }
         }
     }
 
@@ -2386,6 +2413,10 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
             read.clone()
         };
         let block_levels = if everywhere { &rcr } else { &read };
+        // The level pairs translated: from the first far level, not on a pruned level (Helmholtz
+        // CH8.3); every pair under the test hook.
+        let nlevels = degrees.len();
+        let translated: Vec<bool> = (0..nlevels).map(|l| kernel.translation_built(l)).collect();
         let clock = Instant::now();
         let tables = &mut kernel.tables;
         // Under `NodeTables::PerNode` the node's ranks each build a share of the RCR tables and
@@ -2395,14 +2426,16 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
         if node.is_some()
             || tables.is_held()
             || !tables.has_translations()
-            || (0..degrees.len()).any(|l| {
+            || (0..nlevels).any(|l| {
                 tables.m2l_degree(l) != degrees[l]
                     || tables.degree(l) != translation[l]
                     || tables.has_m2l(l) != m2l_levels[l]
+                    || tables.has_translation(l) != (translated[l] && l + 1 < nlevels)
             })
         {
             let choice = TableChoice {
                 m2l_degrees: Some(&degrees),
+                translation_levels: Some(&translated),
                 m2l_levels: Some(&m2l_levels),
                 block_levels: Some(block_levels),
                 ..TableChoice::new(kernel.block_budget)
@@ -3406,6 +3439,38 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
         self
     }
 
+    /// Gives the coarsest level whose expansions a V, W or X pair reads, over every rank (Helmholtz
+    /// CH8.3; module documentation, "Pruning"; default 0, every level): the M2L, P2L and M2P on its
+    /// level, M2P from its level's leaves' coarser neighbours' W lists. The M2M calls into the levels
+    /// above it and the L2L calls out of them then do nothing, as on a pruned level, and the tables
+    /// hold no translation between them: no output reads those multipoles, and those locals are
+    /// zeros. A V, X or W pair that reads expansions above it panics in its level call or pair body,
+    /// in every build. `HelmholtzFmmBuilder` counts it on its plan and agrees it (all-reduce min).
+    /// The tables are chosen again.
+    pub fn with_first_far_level(mut self, level: usize) -> Self {
+        self.kernel.first_far_level = level;
+        self.select_tables();
+        self
+    }
+
+    /// The coarsest level whose expansions a V, W or X pair reads
+    /// ([`with_first_far_level`](Self::with_first_far_level)).
+    pub fn first_far_level(&self) -> usize {
+        self.kernel.first_far_level
+    }
+
+    /// Builds every level pair's translations and runs their calls but on the pruned levels,
+    /// whatever [`with_first_far_level`](Self::with_first_far_level) gives: the tables and calls
+    /// before Helmholtz CH8.3. The tables are chosen again; no output changes. A test hook: the
+    /// trusted path of the tests that hold the translations from the first far level alone to
+    /// every pair's bits.
+    #[doc(hidden)]
+    pub fn with_translations_everywhere(mut self, everywhere: bool) -> Self {
+        self.kernel.translations_everywhere = everywhere;
+        self.select_tables();
+        self
+    }
+
     /// Runs P2M and L2P by the reference's per-point calls ([`Densities::p2m`],
     /// [`Densities::l2p`]) whatever the P2P kernel if `reference` (module documentation, "Leaf
     /// kernels"; default `false`: the batched kernels under every ISA, the reference under
@@ -3424,7 +3489,8 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
 
     /// Prunes the levels 0..`levels` (module documentation, "Pruning"; Helmholtz CH2.3a; default
     /// 0, none): their M2L, P2L, M2P, P2M and L2P calls, the M2M calls into them and the L2L calls
-    /// out of them do nothing. The tables are chosen again (none of the M2L's for a pruned level).
+    /// out of them do nothing. The tables are chosen again (none of the M2L's for a pruned level,
+    /// nor its translations, Helmholtz CH8.3).
     /// [`crate::helmholtz::pruning::pruned_levels`] gives the levels the FMM prunes.
     pub fn with_pruned_levels(mut self, levels: usize) -> Self {
         self.kernel.pruned = levels;
@@ -4034,6 +4100,29 @@ impl<T: SimdScalar> Kernel<T> {
     /// Whether `level` is pruned (module documentation, "Pruning").
     fn pruned(&self, level: usize) -> bool {
         level < self.pruned
+    }
+
+    /// Whether the M2M into `level` and the L2L out of it run: not on a pruned level, nor above the
+    /// first far level but under the test hook (Helmholtz CH8.3).
+    fn translates(&self, level: usize) -> bool {
+        !self.pruned(level) && (self.translations_everywhere || level >= self.first_far_level)
+    }
+
+    /// Whether the tables hold the translations between `level` and `level` + 1: where they run,
+    /// and under the test hook on every pair (Helmholtz CH8.3).
+    fn translation_built(&self, level: usize) -> bool {
+        self.translations_everywhere || self.translates(level)
+    }
+
+    /// Refuses `kind` pairs (V, W or X) that read the expansions of `level` above the first far
+    /// level (Helmholtz CH8.3): no translation forms them.
+    fn check_far(&self, level: usize, pairs: bool, kind: &str) {
+        assert!(
+            !pairs || level >= self.first_far_level,
+            "{kind} pairs read level {level}'s expansions, above the first far level {} \
+             (`with_first_far_level`), which no translation forms",
+            self.first_far_level
+        );
     }
 
     /// Whether an override leaves out `level`'s M2L ([`OverrideM2l::Off`], Helmholtz CH2.3f1).
@@ -5186,8 +5275,9 @@ impl<T: SimdScalar + Equivalence + Default> FmmOperator for HelmholtzOperator<T>
     }
 
     fn m2m(&mut self, batch: M2m<'_, T>) {
-        // The parents' level (module documentation, "Pruning").
-        if self.kernel.pruned(batch.level) {
+        // The parents' level, pruned or above the first far level (module documentation,
+        // "Pruning"; Helmholtz CH8.3).
+        if !self.kernel.translates(batch.level) {
             return;
         }
         driver::m2m(&self.kernel, &mut self.execution, batch);
@@ -5202,6 +5292,7 @@ impl<T: SimdScalar + Equivalence + Default> FmmOperator for HelmholtzOperator<T>
         if self.kernel.pruned(level) || self.kernel.m2l_off(level) {
             return;
         }
+        self.kernel.check_far(level, !batch.pairs.is_empty(), "V");
         // A level with waves and no V pair on any rank, which took no tables (Helmholtz CH8.5).
         if self.kernel.wave_left_out(level).is_some() {
             // A count of 0 named for a level the plan gives V pairs would drop its M2L: refused,
@@ -5244,12 +5335,14 @@ impl<T: SimdScalar + Equivalence + Default> FmmOperator for HelmholtzOperator<T>
         if self.kernel.pruned(batch.level) {
             return;
         }
+        self.kernel.check_far(batch.level, !batch.x.is_empty(), "X");
         driver::p2l(&self.kernel, &mut self.execution, batch);
     }
 
     fn l2l(&mut self, batch: L2l<'_, T>) {
-        // The children's level; the parents' locals are zero on a pruned level.
-        if self.kernel.pruned(batch.level - 1) {
+        // The children's level; the parents' locals are zero on a pruned level and above the
+        // first far level (Helmholtz CH8.3).
+        if !self.kernel.translates(batch.level - 1) {
             return;
         }
         driver::l2l(&self.kernel, &mut self.execution, batch);
@@ -5266,6 +5359,9 @@ impl<T: SimdScalar + Equivalence + Default> FmmOperator for HelmholtzOperator<T>
         if self.kernel.pruned(batch.level) {
             return;
         }
+        // The W pairs read the multipoles of the next finer level.
+        self.kernel
+            .check_far(batch.level + 1, !batch.w.is_empty(), "W");
         driver::m2p(&self.kernel, &mut self.execution, batch);
     }
 
@@ -5298,7 +5394,7 @@ impl<T: SimdScalar + Equivalence + Default> PairOperator for HelmholtzOperator<T
     ) {
         debug_check_octant(child, parent, octant);
         let level = morton::level(parent) as usize;
-        if self.kernel.pruned(level) {
+        if !self.kernel.translates(level) {
             return;
         }
         self.kernel.m2m(
@@ -5327,6 +5423,7 @@ impl<T: SimdScalar + Equivalence + Default> PairOperator for HelmholtzOperator<T
         if self.kernel.pruned(level) {
             return;
         }
+        self.kernel.check_far(level, true, "V");
         let child = morton::child_index(target);
         self.kernel.m2l(
             (level, offset, child),
@@ -5341,6 +5438,7 @@ impl<T: SimdScalar + Equivalence + Default> PairOperator for HelmholtzOperator<T
         if self.kernel.pruned(level) {
             return;
         }
+        self.kernel.check_far(level, true, "X");
         let frame = relative_frame(target, source);
         self.kernel
             .p2l(level, &frame, sources, local, self.execution.first());
@@ -5356,7 +5454,7 @@ impl<T: SimdScalar + Equivalence + Default> PairOperator for HelmholtzOperator<T
     ) {
         debug_check_octant(child, parent, octant);
         let level = morton::level(child) as usize;
-        if self.kernel.pruned(level - 1) {
+        if !self.kernel.translates(level - 1) {
             return;
         }
         self.kernel.l2l(
@@ -5389,6 +5487,8 @@ impl<T: SimdScalar + Equivalence + Default> PairOperator for HelmholtzOperator<T
         if self.kernel.pruned(level) {
             return;
         }
+        self.kernel
+            .check_far(morton::level(source) as usize, true, "W");
         let frame = relative_frame(source, target);
         self.kernel.m2p(
             level,

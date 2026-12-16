@@ -287,6 +287,10 @@ module docs `helmholtz::operator` unless named):
 - The waves' tables, buffer and scratch only on the levels with V pairs (CH8.5; the agreed counts of
   `with_diagonal_sources`, 0: none on any rank; such a level keeps its M2L choice, degrees and cost, its level call
   returns; `m2l_tables_everywhere` the trusted path): `the_waves_only_where_v_pairs`, `check_wave_tables`.
+- The translations from the first far level alone (CH8.3; `with_first_far_level`, the coarsest level whose expansions a
+  V, W or X pair reads, counted by `PlanBuffers::of` and agreed; no M2M into or L2L out of a level above it or a pruned
+  one, no table between them; `translations_everywhere` the trusted path): `the_translations_from_the_first_far_level`,
+  `check_translations`.
 - The level tolerance ε_l derived once (CHA.7f; `DegreeRule::level_tolerance(s)`, `Degrees::resolve_levels`,
   `LevelTolerances`, handed to the operator by `with_level_tolerances`, its one setter; never derived again in
   the operator): `helmholtz::degree`; `the_level_tolerance_is_the_degrees`,

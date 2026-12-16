@@ -1382,6 +1382,7 @@ pub struct HelmholtzTuning {
     c_leaf: f64,
     reference_leaves: bool,
     m2l_tables_everywhere: bool,
+    translations_everywhere: bool,
     empty_boxes: bool,
     near_v: VNear,
     near_wx: WxNear,
@@ -1442,6 +1443,7 @@ impl Default for HelmholtzTuning {
             c_leaf: DEFAULT_C_LEAF,
             reference_leaves: false,
             m2l_tables_everywhere: false,
+            translations_everywhere: false,
             empty_boxes: true,
             near_v: VNear::CostModel,
             near_wx: WxNear::CostModel,
@@ -1851,6 +1853,16 @@ impl HelmholtzTuning {
     #[doc(hidden)]
     pub fn m2l_tables_everywhere(mut self, everywhere: bool) -> Self {
         self.m2l_tables_everywhere = everywhere;
+        self
+    }
+
+    /// Every level pair's translations built and run but on the pruned levels (default `false`:
+    /// none above the first far level, the coarsest whose expansions a V, W or X pair reads,
+    /// Helmholtz CH8.3): the operator's `HelmholtzOperator::with_translations_everywhere`, a test
+    /// hook. No output changes.
+    #[doc(hidden)]
+    pub fn translations_everywhere(mut self, everywhere: bool) -> Self {
+        self.translations_everywhere = everywhere;
         self
     }
 

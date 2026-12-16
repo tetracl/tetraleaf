@@ -1183,6 +1183,7 @@ impl HelmholtzFmmBuilder {
         .expect("the P2P kernel's ISA is available (checked in step 1)")
         .with_reference_leaves(self.tuning.reference_leaves)
         .with_m2l_tables_everywhere(self.tuning.m2l_tables_everywhere)
+        .with_translations_everywhere(self.tuning.translations_everywhere)
         .with_table_store_option(
             self.table_stores
                 .as_ref()
@@ -1228,6 +1229,7 @@ impl HelmholtzFmmBuilder {
         )
         .with_diagonal_sources(Some(buffers.diagonal_sources.clone()))
         .with_diagonal_node_sources(buffers.diagonal_node_sources.clone())
+        .with_first_far_level(buffers.first_far_level)
         .with_signatures_per_node(agreed.signature_node.is_some())
         .with_diagonal_tables_by_leader(self.tuning.diagonal_tables_by_leader)
         .with_diagonal_costs(Some(levels.costs))
@@ -1401,7 +1403,8 @@ impl HelmholtzFmmBuilder {
                 .with_plane_wave_boxes(&buffers.level_boxes)
                 .with_rcr_levels(&buffers.rcr_levels)
                 .with_diagonal_sources(Some(buffers.diagonal_sources))
-                .with_diagonal_node_sources(buffers.diagonal_node_sources);
+                .with_diagonal_node_sources(buffers.diagonal_node_sources)
+                .with_first_far_level(buffers.first_far_level);
             replanned = true;
             plan
         } else {

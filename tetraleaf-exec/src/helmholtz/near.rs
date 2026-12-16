@@ -169,12 +169,16 @@ pub(super) struct PlanBuffers {
     /// level's distinct V sources over the node's ranks (the union by key), the largest over the
     /// nodes.
     pub(super) diagonal_node_sources: Option<Vec<usize>>,
+    /// The coarsest level whose expansions a V, W or X pair reads on some rank (Helmholtz CH8.3):
+    /// a level with a V pair or an X pair into it, or the next finer level of one whose leaves
+    /// have a W pair; the smallest over the ranks, the number of levels if there is none.
+    pub(super) first_far_level: usize,
 }
 
 impl PlanBuffers {
-    /// The counts of `plan`, with one all-reduce on `comm` (every rank calls it alike, whatever
-    /// the setting, so that the diagonal M2L's levels are the same on every rank: constraints 2
-    /// and 9); with `node` (agreed: on every rank or none) also the node's union of each level's
+    /// The counts of `plan`, with two all-reduces on `comm` (every rank calls it alike, whatever
+    /// the setting, so that the diagonal M2L's levels and the first far level are the same on every
+    /// rank: constraints 2 and 9); with `node` (agreed: on every rank or none) also the node's union of each level's
     /// sources, gathered to each node's leader and agreed by a second all-reduce.
     pub(super) fn of<C: CommunicatorCollectives>(
         plan: &Plan,
@@ -212,11 +216,28 @@ impl PlanBuffers {
             .collect();
         let diagonal_node_sources =
             node.map(|node| node_signatures::node_sources(node, plan, comm));
+        // The first far level (Helmholtz CH8.3): M2L and P2L read and write the expansions of their
+        // own level, M2P the multipoles of the next finer one.
+        let nlevels = plan.nlevels();
+        let local = (0..nlevels)
+            .filter_map(|l| {
+                let lists = plan.level(l);
+                if !lists.v().is_empty() || !lists.x().is_empty() {
+                    Some(l)
+                } else {
+                    (!lists.w().is_empty()).then_some(l + 1)
+                }
+            })
+            .min()
+            .unwrap_or(nlevels) as u64;
+        let mut first_far_level = 0u64;
+        comm.all_reduce_into(&local, &mut first_far_level, SystemOperation::min());
         Self {
             level_boxes,
             rcr_levels,
             diagonal_sources,
             diagonal_node_sources,
+            first_far_level: usize::try_from(first_far_level).unwrap_or(nlevels),
         }
     }
 }
