@@ -125,7 +125,8 @@
 //!
 //! ```
 //! use tetraleaf_exec::geometry::Domain;
-//! use tetraleaf_exec::helmholtz::{Degrees, Wavenumber, degree, s7_degree};
+//! use tetraleaf_exec::helmholtz::rules::{degree, s7_degree};
+//! use tetraleaf_exec::helmholtz::{Degrees, Wavenumber};
 //! use tetraleaf_octree::PhysicalBox;
 //!
 //! // Low frequency: the plateau ⌈0.30 · 36 + 0.25 · 6 + 2.60⌉ = 15 at ε = 10⁻⁶; S7's 34.
