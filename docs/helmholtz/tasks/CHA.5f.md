@@ -31,8 +31,8 @@ Kathleen). *Needs:* CHA.5e. *Machines:* locust, Kathleen. *Sign-off:* the user, 
   - `CLAUDE.md`: the near rule's row and `mpi_regressions`' row name the `with_rules` forms.
 - `tetraleaf-exec/src/fmm.rs`: `near_plan` calls `Plan::with_rules(octree, &PlanRules { near: Some(&rule), ..default })`,
   the exact body of the removed form; the module docs' and `near_plan`'s docs name it.
-- Docs: `docs/design/optimisation.md` (§8a's line) and `docs/design/workspace-structure.md` (two lines) name the
-  `with_rules` forms; the records keep the old names.
+- Docs: `docs/design/optimisation.md` (§8a's line) names the `with_rules` forms, with the old names until CHA.5f; the
+  records keep the old names, `docs/design/workspace-structure.md`'s Phase 6 T12 lines among them (what was built).
 - No new public item (no `PlanRules` shorthand), no convention, no dependency.
 
 ## Tests that prove it
@@ -78,5 +78,5 @@ it falls within noise there.
 (filled in step 6)
 
 ## Open questions
-1. The shape (asked with the plan, 2026-12-16): remove both forms and write the `PlanRules` literal at each caller
-   (recommended; no new item), or add a `PlanRules::near(rule)` shorthand.
+1. The shape, asked with the plan: remove both forms and write the `PlanRules` literal at each caller (no new item), or
+   add a `PlanRules::near(rule)` shorthand. Signed off 2026-12-16: "PlanRules literal (Recommended)".

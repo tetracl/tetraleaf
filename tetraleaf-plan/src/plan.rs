@@ -69,7 +69,7 @@
 //!   name are Phase 5's, but for a top-tree key that is not a shared ancestor, which is a
 //!   ghost of its owner since Phase 5S T5 (`docs/design/scale-out.md` §3.6, §4). Only the
 //!   box indices change, because fewer keys are held.
-//! - **The near rule** (Phase 6 T12, C6.9; [`Plan::with_near_rule`], the
+//! - **The near rule** (Phase 6 T12, C6.9; [`Plan::with_rules`] with [`PlanRules::near`], the
 //!   [`near`](crate::near) module): optional, applied locally while the rows are built.
 //!   The W entries of a leaf that are leaves and the X entries of a leaf that the rule
 //!   converts move to the leaf's near row, in its (level, key) order; a converted ghost W
@@ -319,29 +319,6 @@ impl Plan {
         Self::with_rules(octree, &PlanRules::default())
     }
 
-    /// Build the plan of `octree` as [`new`](Self::new) does, with the W and X pairs
-    /// between leaves that `rule` names turned into near pairs (Phase 6 T12, C6.9; the
-    /// [`near`](crate::near) module).
-    ///
-    /// # Collective operation
-    /// Those of [`new`](Self::new): the rule is applied locally.
-    ///
-    /// # Errors
-    /// Those of [`new`](Self::new), and [`PlanError::MissingCount`] where the rule's counts
-    /// lack a count it reads, on every rank alike.
-    pub fn with_near_rule<C: CommunicatorCollectives>(
-        octree: &Octree<'_, C>,
-        rule: &NearRule<'_>,
-    ) -> Result<Self, PlanError> {
-        Self::with_rules(
-            octree,
-            &PlanRules {
-                near: Some(rule),
-                ..PlanRules::default()
-            },
-        )
-    }
-
     /// Build the plan of `octree` as [`new`](Self::new) does, with the rules of `rules`:
     /// the near rule ([`near`](crate::near)) and the empty-box rule
     /// ([`empty`](crate::empty)), each optional.
@@ -489,30 +466,6 @@ impl Plan {
         map: &PartitionMap,
     ) -> Result<Self, PlanError> {
         Self::from_key_types_with_rules(all_keys, nlevels, map, &PlanRules::default())
-    }
-
-    /// [`from_key_types`](Self::from_key_types) with the W and X pairs between leaves that
-    /// `rule` names turned into near pairs (the [`near`](crate::near) module); local, for
-    /// tests on hand-built maps.
-    ///
-    /// # Errors
-    /// Those of [`from_key_types`](Self::from_key_types), and
-    /// [`PlanError::MissingCount`] where the rule's counts lack a count it reads.
-    pub fn from_key_types_with_near_rule(
-        all_keys: &HashMap<MortonKey, KeyType>,
-        nlevels: usize,
-        map: &PartitionMap,
-        rule: &NearRule<'_>,
-    ) -> Result<Self, PlanError> {
-        Self::from_key_types_with_rules(
-            all_keys,
-            nlevels,
-            map,
-            &PlanRules {
-                near: Some(rule),
-                ..PlanRules::default()
-            },
-        )
     }
 
     /// [`from_key_types`](Self::from_key_types) with the rules of `rules` (the near rule

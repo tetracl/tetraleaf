@@ -1286,7 +1286,9 @@ Built as §8a.3 designs it, measured in `tetraleaf-validate/results/phase6-near.
 - **`tetraleaf-plan`** (module `near`): `NearRule` holds an operator-supplied predicate over
   `LeafPair::W { target, source, sources }` and `LeafPair::X { target, source, targets }`
   (the fine leaf's count in both) and the counts it reads (`LeafCounts`, by key).
-  `Plan::with_near_rule` and `Plan::from_key_types_with_near_rule` apply it in the list
+  `Plan::with_rules` and `Plan::from_key_types_with_rules` with `PlanRules::near`
+  (until Helmholtz CHA.5f `Plan::with_near_rule` and `Plan::from_key_types_with_near_rule`)
+  apply it in the list
   construction; `Plan::new` and `from_key_types` keep their signatures and give the plan
   of before, bit for bit (a sibling constructor rather than a changed `Plan::new`, so that
   the call sites in twenty-odd files of other crates do not change). `Plan::near_pairs` reports the
