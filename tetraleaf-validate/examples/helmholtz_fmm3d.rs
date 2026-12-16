@@ -106,6 +106,18 @@
 //! measured anyway, printed for CH9.1c's trace by stage and level against FMM3D's timed builds
 //! (`tools/helmholtz/ch9-1c-tables.py`).
 //!
+//! Helmholtz CH7.6 added to `compare` `--backend host|cpu|cuda` (default `host`; `Case::backend`,
+//! `HelmholtzFmmBuilder::backend`): `cpu` and `cuda` run the Helmholtz device path (f64), each only
+//! in a build with this crate's feature of that name (refused before MPI starts otherwise); the
+//! code column then reads `ours <backend> (<P2P kernel>)` and a line "Backend:" follows the header.
+//! After "Levels", every run prints a table "Work": per ε and level ours' work counts by kind, summed
+//! over the ranks (`Row::rank_work`'s, `HelmholtzFmm::level_counts`: P2M and L2P in points, M2M and
+//! L2L in boxes, M2L in V pairs, P2P in interactions, P2L and M2P in their entries), so that a level
+//! call's seconds in "Levels" over its count is its cost per unit at one rank; and with a device
+//! backend a table "Device": per ε the placement of each kind, the build's and the last evaluation's
+//! transfers, launches and syncs summed over the ranks, and the M2L launches by family
+//! (`Row::device`, `HelmholtzDeviceCounters`).
+//!
 //! Run in release mode, on any number of ranks for `compare` (each rank passes a
 //! contiguous block of the points, rank 0 prints), with one BLAS thread. One charge
 //! vector, gradients on. Timings are wall times on this machine: ours the build and the
@@ -116,6 +128,7 @@ use std::path::{Path, PathBuf};
 
 use mpi::Threading;
 use mpi::traits::*;
+use tetraleaf_exec::fmm::{Backend, OperatorKind, Placement};
 use tetraleaf_exec::geometry::{Domain, radius};
 use tetraleaf_exec::helmholtz::{
     ChargeKind, DegreeRule, Degrees, HelmholtzM2l, HelmholtzPhiStep, SourceType,
@@ -123,8 +136,8 @@ use tetraleaf_exec::helmholtz::{
 use tetraleaf_exec::operator::P2pChoice;
 use tetraleaf_validate::bench::{cores, cpu_model, target};
 use tetraleaf_validate::helmholtz_accuracy::{
-    BUILD_PARTS, BUILD_PARTS_BEFORE_EVALUATE, Case, Density, Moments, Oracle, OracleSource,
-    Problem, Row, complex_k, run_output,
+    BUILD_PARTS, BUILD_PARTS_BEFORE_EVALUATE, Case, Density, DeviceSummary, Moments, Oracle,
+    OracleSource, Problem, Row, complex_k, run_output,
 };
 use tetraleaf_validate::helmholtz_fmm3d::{
     Crosscheck, Grid, Values, crosscheck, crosscheck_values, maxrss, problem_bytes, read_full,
@@ -170,6 +183,7 @@ struct Arguments {
     degree_rule: Option<DegreeRule>,
     oracle_cache: Option<PathBuf>,
     phi_step: HelmholtzPhiStep,
+    backend: Backend,
 }
 
 /// Parses the options of the module documentation; exits with a message on anything else.
@@ -184,7 +198,7 @@ fn arguments() -> Arguments {
              [--eps e,…] [--fmm3d label=PREFIX,…] [--reference e] [--problem FILE] \
              [--threads t] [--oracle-threads t] [--p2p auto|reference|<isa>] \
              [--evaluations n] [--c-leaf c] [--leaf-size n] [--rule calibrated|ch4-3c3] \
-             [--oracle-cache DIR] [--phi-step product|rustfft]; got {args:?}"
+             [--oracle-cache DIR] [--phi-step product|rustfft] [--backend host|cpu|cuda]; got {args:?}"
         );
         std::process::exit(2);
     };
@@ -216,6 +230,7 @@ fn arguments() -> Arguments {
         degree_rule: None,
         oracle_cache: None,
         phi_step: HelmholtzPhiStep::Product,
+        backend: Backend::Host,
     };
     while let [flag, value, tail @ ..] = rest {
         let ok = match flag.as_str() {
@@ -320,6 +335,14 @@ fn arguments() -> Arguments {
                 true
             }
             "--phi-step" => phi_step(value).map(|p| parsed.phi_step = p).is_some(),
+            // The Helmholtz device path (Helmholtz CH7.6): f64 on the CPU runtime or CUDA, in a
+            // build with the backend's feature; anything else refused before MPI starts.
+            "--backend" => value
+                .parse::<Backend>()
+                .ok()
+                .filter(|b| *b != Backend::Metal && b.is_compiled())
+                .map(|b| parsed.backend = b)
+                .is_some(),
             _ => false,
         };
         if !ok {
@@ -768,6 +791,7 @@ fn main() {
     case.degree_rule = arguments.degree_rule;
     case.max_points_per_leaf = arguments.leaf_size.or(case.max_points_per_leaf);
     case.phi_step = arguments.phi_step;
+    case.backend = arguments.backend;
     let problem = Problem::new(&case);
     let bytes = problem_bytes(&problem, 0, SEED);
     if arguments.step == "problem" {
@@ -871,6 +895,13 @@ fn main() {
         if let Some(n) = arguments.leaf_size {
             println!("Leaf size: {n} points per leaf (`--leaf-size`)");
         }
+        if case.backend != Backend::Host {
+            println!(
+                "Backend: {} (the Helmholtz device path, f64; `--backend`); its time per kind \
+                 includes the kind's transfers",
+                case.backend
+            );
+        }
         if let Some((token, run)) = &reference {
             let e = sample_errors(&run.sampled, &oracle, 0);
             let time = run
@@ -895,6 +926,8 @@ fn main() {
     }
     let mut build_rows: Vec<String> = Vec::new();
     let mut level_table: Vec<String> = Vec::new();
+    let mut work_table: Vec<String> = Vec::new();
+    let mut device_table: Vec<String> = Vec::new();
     for (j, token) in arguments.eps.iter().enumerate() {
         let eps: f64 = token.parse().expect("checked");
         case.degrees = Degrees::Tolerance(eps);
@@ -936,9 +969,13 @@ fn main() {
         }
         let errors = row.errors.last().expect("an entry over all vectors");
         println!(
-            "| {} | {} | {kd} | {token} | ours ({}) | {} × {} | {} | {:.3} | {:.3} | {:.2e} | {:.2e} | {} | {:016x} | {} |",
+            "| {} | {} | {kd} | {token} | ours {}({}) | {} × {} | {} | {:.3} | {:.3} | {:.2e} | {:.2e} | {} | {:016x} | {} |",
             workload.name(),
             problem.len(),
+            match row.backend {
+                Backend::Host => String::new(),
+                backend => format!("{backend} "),
+            },
             row.p2p,
             row.ranks,
             row.threads,
@@ -968,6 +1005,10 @@ fn main() {
             arguments.kd.hypot(arguments.kim),
             &ours.domain,
         ));
+        work_table.extend(work_rows(row, token));
+        if let Some(device) = &row.device {
+            device_table.push(device_row(device, token));
+        }
         for ((label, _), runs) in arguments.fmm3d.iter().zip(&fmm3d) {
             let run = match &runs[j] {
                 Ok(run) => run,
@@ -1075,5 +1116,98 @@ fn main() {
         for line in &level_table {
             println!("{line}");
         }
+        println!();
+        println!("## Work");
+        println!();
+        println!(
+            "Ours per level, the last evaluation's work counts by kind summed over the ranks \
+             (`Row::rank_work`, `HelmholtzFmm::level_counts`): P2M and L2P points, M2M and L2L boxes, \
+             M2L V pairs, P2P interactions, P2L and M2P entries."
+        );
+        println!();
+        println!("| ε | level | P2M | M2M | M2L | L2L | L2P | P2P | P2L | M2P |");
+        println!("| --- | ---: |{}", " ---: |".repeat(8));
+        for line in &work_table {
+            println!("{line}");
+        }
+        if !device_table.is_empty() {
+            println!();
+            println!("## Device");
+            println!();
+            println!(
+                "The Helmholtz device path (`Row::device`, `HelmholtzDeviceCounters`): the kinds on \
+                 the device (M2L on the levels whose M2L it takes), the build's and the last \
+                 evaluation's counts summed over the ranks (bytes in MB), and the last evaluation's \
+                 M2L launches by family."
+            );
+            println!();
+            println!(
+                "| ε | on the device | build {} | evaluation {} | {} |",
+                DeviceSummary::COUNTS.join(" | build "),
+                DeviceSummary::COUNTS.join(" | evaluation "),
+                DeviceSummary::M2L.join(" | ")
+            );
+            println!(
+                "| --- | --- |{}",
+                " ---: |".repeat(2 * DeviceSummary::COUNTS.len() + DeviceSummary::M2L.len())
+            );
+            for line in &device_table {
+                println!("{line}");
+            }
+        }
     }
+}
+
+/// The rows of the table "Work" of a run at `token` (Helmholtz CH7.6): per level the counts by kind
+/// in `OperatorKind::ALL` order, summed over the ranks.
+fn work_rows(row: &Row, token: &str) -> Vec<String> {
+    (0..row.levels)
+        .map(|l| {
+            let mut counts = [0u64; 8];
+            for rank in &row.rank_work {
+                if let Some(c) = rank.counts.get(l) {
+                    for (sum, n) in counts.iter_mut().zip(c) {
+                        *sum += n;
+                    }
+                }
+            }
+            let counts = counts.map(|n| n.to_string()).join(" | ");
+            format!("| {token} | {l} | {counts} |")
+        })
+        .collect()
+}
+
+/// The row of the table "Device" of a run at `token` (Helmholtz CH7.6).
+fn device_row(device: &DeviceSummary, token: &str) -> String {
+    let on: Vec<&str> = OperatorKind::ALL
+        .iter()
+        .zip(&device.placement)
+        .filter(|(_, p)| **p == Placement::Device)
+        .map(|(k, _)| k.name())
+        .collect();
+    // Bytes (the second and fourth counts) in MB.
+    let counts = |c: &[u64; 7]| {
+        c.iter()
+            .enumerate()
+            .map(|(i, &n)| {
+                if i == 1 || i == 3 {
+                    format!("{:.1}", n as f64 / 1e6)
+                } else {
+                    n.to_string()
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(" | ")
+    };
+    format!(
+        "| {token} | {} | {} | {} | {} |",
+        if on.is_empty() {
+            "none".to_string()
+        } else {
+            on.join(", ")
+        },
+        counts(&device.build),
+        counts(&device.evaluation),
+        device.m2l.map(|n| n.to_string()).join(" | ")
+    )
 }

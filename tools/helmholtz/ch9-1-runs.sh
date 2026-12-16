@@ -6,6 +6,8 @@
 #     cargo build --release -p tetraleaf-validate --example helmholtz_fmm3d --example helmholtz_boxes
 #     CARGO_TARGET_DIR=target/rustfft cargo build --release -p tetraleaf-validate --features rustfft \
 #         --example helmholtz_fmm3d                        # the `rustfft` rows only
+#     CARGO_TARGET_DIR=target/cuda cargo build --release -p tetraleaf-validate --features cuda \
+#         --example helmholtz_fmm3d                        # DEVICE_SPLITS only (locust)
 #     TIER=1 tools/helmholtz/ch9-1-runs.sh <out-dir> <stage…>
 #
 # On Kathleen inside a job (tools/kathleen/README.md), one node, the slow nodes excluded:
@@ -74,6 +76,12 @@
 # ε, SPLITS one split (2x20 on Kathleen, 2x36 on locust: the dry run's), REPEAT=1 for FMM3D's timed launches (A and
 # B kept), ROWS the machine's rows (tetraleaf-validate/results/helmholtz-ch9-1a.md §6).
 #
+# DEVICE_SPLITS (default empty, none; Helmholtz CH7.6, the device path beside the host's on locust): in stage `ours`,
+# after a row's host launches at an ε where `node`, ours with `--backend $DEVICE_BACKEND` (default cuda) from F_DEVICE
+# (default target/cuda/release/examples/helmholtz_fmm3d, the build with the feature `cuda`; the host launches keep F,
+# the build without it) at each split of DEVICE_SPLITS in order (a) and reversed (b): dev-<id>-<ε>-<split>-<a|b>.md;
+# `dry` adds them at the row's first and last ε. `ch9-1c-tables.py device` and `kinds` read them; `compare` does not.
+#
 # NODES (default 1; Helmholtz CH9.1b's multi-node rows, ours only, stage `ours`): the nodes a launch of ours spans
 # under Slurm, the split's ranks their total (`NODES=4 SPLITS="160x1 16x10"`: 40 × 1 and 4 × 10 per node).
 #
@@ -97,6 +105,9 @@ target=${CARGO_TARGET_DIR:-target}/release/examples
 F=${F:-$target/helmholtz_fmm3d}
 X=${X:-$target/helmholtz_boxes}
 F_RUSTFFT=${F_RUSTFFT:-target/rustfft/release/examples/helmholtz_fmm3d}
+F_DEVICE=${F_DEVICE:-target/cuda/release/examples/helmholtz_fmm3d}
+DEVICE_SPLITS=${DEVICE_SPLITS:-}
+DEVICE_BACKEND=${DEVICE_BACKEND:-cuda}
 if [ -z "${FMM3D_ROOT:-}" ]; then
     if [ -n "${TETRALEAF_KATHLEEN_ROOT:-}" ]; then
         FMM3D_ROOT=$TETRALEAF_KATHLEEN_ROOT/fmm3d
@@ -476,6 +487,15 @@ do_ours() {
             for s in $SPLITS; do ours_launch "ours-$id-$e-$s-a" "$s" "$F" --eps "$e" --evaluations 2; done
             # shellcheck disable=SC2046,SC2086
             for s in $(reversed $SPLITS); do ours_launch "ours-$id-$e-$s-b" "$s" "$F" --eps "$e" --evaluations 2; done
+            # The device path beside the host's (Helmholtz CH7.6).
+            # shellcheck disable=SC2086
+            for s in $DEVICE_SPLITS; do
+                ours_launch "dev-$id-$e-$s-a" "$s" "$F_DEVICE" --eps "$e" --evaluations 2 --backend "$DEVICE_BACKEND"
+            done
+            # shellcheck disable=SC2046,SC2086
+            for s in $(reversed $DEVICE_SPLITS); do
+                ours_launch "dev-$id-$e-$s-b" "$s" "$F_DEVICE" --eps "$e" --evaluations 2 --backend "$DEVICE_BACKEND"
+            done
         fi
         if [[ ",$runs," == *,t1,* ]]; then
             local l
@@ -583,6 +603,12 @@ do_dry() {
     lo=${eps%%,*} hi=${eps##*,}
     if [[ ",$runs," == *,node,* ]] || [[ ",$runs," == *,cross,* ]]; then
         for e in $lo $hi; do ours_launch "dry-$id-ours-$e-$DRY_SPLIT" "$DRY_SPLIT" "$F" --eps "$e" --evaluations 2; done
+        local s
+        for s in $DEVICE_SPLITS; do
+            for e in $lo $hi; do
+                ours_launch "dry-$id-dev-$e-$s" "$s" "$F_DEVICE" --eps "$e" --evaluations 2 --backend "$DEVICE_BACKEND"
+            done
+        done
         for b in $builds; do
             dir=$(build_dir "$b")
             import "$dir" "$b"
@@ -720,7 +746,7 @@ if [ "$NODES" != 1 ]; then
 fi
 for s in "$@"; do
     note "=== $(date '+%Y-%m-%d %H:%M:%S') stage $s, tiers $TIER, rows ${ROWS:-all}, machine $MACHINE on" \
-        "$(hostname), job ${SLURM_JOB_ID:-none}, $cores cores, nodes $NODES, splits $SPLITS, source $(git -C "$root" rev-parse --short HEAD 2> /dev/null || head -n 1 "$root/.source-revision" 2> /dev/null)"
+        "$(hostname), job ${SLURM_JOB_ID:-none}, $cores cores, nodes $NODES, splits $SPLITS${DEVICE_SPLITS:+, device splits $DEVICE_SPLITS ($DEVICE_BACKEND)}, source $(git -C "$root" rev-parse --short HEAD 2> /dev/null || head -n 1 "$root/.source-revision" 2> /dev/null)"
     rows_a2
     stage "$s"
 done
