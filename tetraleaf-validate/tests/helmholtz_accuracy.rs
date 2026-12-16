@@ -2920,7 +2920,8 @@ fn check_family_tables(world: &SimpleCommunicator) {
 /// store: each row the checksum and errors of the case without a store; the rows' tables per
 /// level (degrees, parts and bytes those of the case without a store); under Rotation the
 /// second case takes every part of its levels below the new coarse level 2 from the store,
-/// under the defaults (three levels) some part; the store's bytes reported.
+/// under the defaults (three levels, first far level 2) levels 0–1 hold no part, as no
+/// translation is built above the first far level (Helmholtz CH8.3); the store's bytes reported.
 fn check_table_store(world: &SimpleCommunicator) {
     let workload = Workload::W1n { n: 3000 };
     for defaults in [false, true] {
@@ -2960,8 +2961,9 @@ fn check_table_store(world: &SimpleCommunicator) {
             // Under Rotation every level's RCR parts follow k̂_l and the degrees alone; under the
             // defaults a level's M2L (waves, Batched, the form) also follows the tree's shape and
             // the budgets, so a level may hold RCR M2L tables at one k and none at the other, and
-            // the defaults' tree (c_leaf 4, 256 points per leaf) has three levels here: some part
-            // is taken from the store or shared.
+            // the defaults' tree (c_leaf 4, 256 points per leaf) has three levels here, with its
+            // first far level 2: no translation is built (Helmholtz CH8.3), so levels 0–1 hold no
+            // part, and only level 2's M2L, if RCR, could hold one.
             if i == 1 && !defaults {
                 assert!(
                     row.table_levels[2].built > 0,
@@ -2974,11 +2976,15 @@ fn check_table_store(world: &SimpleCommunicator) {
                 }
             }
             if i == 1 && defaults {
-                assert!(
-                    row.table_levels.iter().any(|t| t.reused > 0),
-                    "{what}: {:?}",
-                    row.table_levels
-                );
+                assert_eq!(row.levels, 3, "{what}");
+                for t in &row.table_levels[..2] {
+                    assert_eq!(
+                        (t.built, t.reused, t.bytes),
+                        (0, 0, 0),
+                        "{what}: {:?}",
+                        row.table_levels
+                    );
+                }
             }
         }
     }
