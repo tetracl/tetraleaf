@@ -83,17 +83,19 @@ every setting, as `helmholtz_fmm3d`'s); a launch whose build fails exits non-zer
   the rest (a table against the parsers' words of today); `--rule` with every name, `s7`, constants with and without
   cap and margin, with `--yukawa` and `--complex`; refusals (unknown flag, missing value, bad value, a list where one is
   run, an own flag passed through in order).
-- **The rows (the acceptance's "same rows"):** `tools/helmholtz/cha-5d-runs.sh ab`: the three examples built from
+- **The rows (the acceptance's "same rows"):** `tools/helmholtz/cha-5d-ab.py` over `cha-5d-lines.txt`: the three examples built from
   `main` (0386f461, release, kept in the scratchpad) and from the branch run the same command lines, and their stdout and
-  exit codes are compared, every fixed-point decimal (the times, rates and ratios) masked and every other figure
-  (errors in scientific notation, checksums, counts, degrees, levels) compared exactly. The command lines cover every
+  exit codes are compared, every fixed-point decimal (the times, rates and ratios) and every cell of a timed column (by
+  its header: `s`, `thread-s`, `ns per`, `GF/s`, …; widened after the first pass showed the integer ns per pair)
+  masked, and every other figure (errors in scientific notation, checksums, counts, degrees, levels) compared exactly. The command lines cover every
   flag of each example and each word of every flag at least once, small cases (W1 at kD ≤ 30, W1/W3 at 3,000 points,
   Yukawa at κD = 10, ε 10⁻³ and 10⁻⁶), at one rank and the H8 settings at two; plus the usage errors (exit 2 both). Pass:
   every line identical after the mask, every exit code equal.
 - **New behaviour:** `helmholtz_boxes --settings defaults` against `--m2l defaults --pruning default` (the same rows
-  but the header's setting name), `helmholtz_accuracy --settings defaults` against `--m2l auto-pw --diagonal auto
-  --diagonal-build interpolated --near-v cost --near-wx cost --pruning default --node-tables auto …` (each named,
-  checksums equal), a forced build failure in `helmholtz_accuracy` exiting 1 (at one and two ranks).
+  but the line "Settings named"), `helmholtz_accuracy --settings defaults` against `main`'s `helmholtz_fmm3d compare
+  --settings defaults` (`Case::defaults` in both; checksums and errors equal; changed at the implementation: the plan
+  named every setting by flags, but `diagonal_tolerance` and `diagonal_damping` have none, so `Case::defaults` is not
+  reachable that way), a forced build failure in `helmholtz_accuracy` exiting 1 (at one and two ranks).
 - The existing `tests/helmholtz_accuracy.rs` (`check_defaults` and the rest) unchanged and passing.
 
 ## Checks
@@ -114,8 +116,28 @@ None: no timing, no decision rests on a time. The A/B runs are correctness runs 
 - Size: about 1,000 lines out of the examples, about 1,300 in (the module with its tests, `names.rs` with its tests);
   two crates (exec's Helmholtz module, validate).
 
+## Results (2026-12-16, the M6)
+- **The rows:** `tools/helmholtz/cha-5d-ab.py` over the 93 lines of `cha-5d-lines.txt` (`main` at 0386f461 against the
+  branch, release, one and two ranks): 93 the same, every exit code equal (the refusals exit 2 on both). A first pass
+  masked only fixed-point decimals and showed the integer "ns per pair" columns differ (clock figures): the mask was
+  widened to the timed columns by header and every row agreed. One pass showed line 32's rows apart: `main`'s run had a
+  `--levels` row split into stderr (Open MPI 5's splice, CH5.3); three reruns of the line agreed.
+- **`helmholtz_boxes --settings defaults`** at W1, kD = 20 + 3i, ε 10⁻³: the rows of `--m2l defaults --pruning default`
+  but the line "Settings named: --settings defaults" (the seconds masked).
+- **`helmholtz_accuracy --settings defaults`** against `main`'s `helmholtz_fmm3d compare --settings defaults` (both
+  `Case::defaults`): W1 at kD = 20 + 3i, kD = 60 and Yukawa (W1 at 3,000 points, κD = 10): φ, ∇φ and the checksum
+  equal (43f187c30c69ff4d, 548f04db400e3c11, 02427c8f93b3c25e).
+- **A failed run:** `helmholtz_accuracy --kd 0 --kim 0.08,1 --degree 120 --leaf-size 8 --workload w1:2000 --charges
+  real` (both runs refused by the RCR tables' range check, CH2.3b): the branch prints both errors and exits 1 at one and
+  two ranks; `main` exits 0.
+- **The self-review** (a subagent, 2026-12-16): no old flag or word lost; fixed: `helmholtz_boxes` refuses `--sources`,
+  `--moments` and `--samples` (its box reference is the charges' sum and its cache header names neither); the accuracy
+  example names `--settings`, `--yukawa` and `--complex` in a line "Settings named:" and labels a rule with terms alone
+  "rule with terms ε" (not CH4.3c2's "CH3.3 ε"); three corpus lines added (`--rule ch4-3c3`, an accepted `--p2p neon`,
+  `w2:<n>`). Left: the A/B's timed-column mask is broad by header (`share`, `net`, `memory`, `GB` too); stdout only.
+
 ## Pending runs
-None planned.
+None.
 
 ## Open questions
 None.
