@@ -3444,8 +3444,9 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
     /// level, M2P from its level's leaves' coarser neighbours' W lists. The M2M calls into the levels
     /// above it and the L2L calls out of them then do nothing, as on a pruned level, and the tables
     /// hold no translation between them: no output reads those multipoles, and those locals are
-    /// zeros. A V, X or W pair that reads expansions above it panics in its level call or pair body,
-    /// in every build. `HelmholtzFmmBuilder` counts it on its plan and agrees it (all-reduce min).
+    /// zeros. A V, X or W pair that reads expansions above it panics in the host's level call or
+    /// pair body, in every build (a device's level call of M2L, P2L or M2P does not check it: a level
+    /// given by hand there is the caller's). `HelmholtzFmmBuilder` counts it on its plan and agrees it (all-reduce min).
     /// The tables are chosen again.
     pub fn with_first_far_level(mut self, level: usize) -> Self {
         self.kernel.first_far_level = level;

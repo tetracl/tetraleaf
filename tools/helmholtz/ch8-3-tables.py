@@ -15,7 +15,9 @@ work.
 
 The reading, fixed at the plan (docs/helmholtz/tasks/CH8.3.md, "Machine runs"):
   left out: the `after` run's RCR tables on levels 0 and 1 (no V, W or X pair reads their expansions in any octree)
-            are 0 MB, and every other level's MB is the `before` run's;
+            are 0 MB, and every other level's MB is the `before` run's (the levels above the first far level are 0
+            and 1 on W1's cases, unpruned with V pairs from level 2; a case whose first far level lies deeper would
+            leave out more, which this reading does not ask);
   bits: every `after` checksum is its `before` checksum.
 The seconds and the Pss are reported, not decided on.
 

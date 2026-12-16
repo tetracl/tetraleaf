@@ -1116,11 +1116,20 @@ fn check_multipole_buffers(scenario: &Scenario, comm: &SimpleCommunicator) {
 /// V pair, an X pair into it or a W pair from it (M2P's level + 1), the smallest over the ranks, at
 /// least 2; the tables hold exactly the translations of the level pairs from the larger of it and the
 /// pruned levels; the output is the test hook's (`translations_everywhere`, every pair's tables,
-/// more bytes) bit for bit, and at 2 threads, and the one-rank FMM's. Returns the first level
-/// translated. On every rank or none.
-fn check_translations(scenario: &Scenario, defaults: bool, comm: &SimpleCommunicator) -> usize {
+/// more bytes) bit for bit, and at 2 threads, and the one-rank FMM's. The points are the scenario's
+/// times `scale` in the unit domain (below 1: a corner of it, so that the coarse levels hold no V
+/// pair). Returns the first level translated and the first far level. On every rank or none.
+fn check_translations(
+    scenario: &Scenario,
+    defaults: bool,
+    scale: f64,
+    comm: &SimpleCommunicator,
+) -> (usize, usize) {
     let rank = comm.rank();
-    let inputs = Inputs::new(scenario, 1, comm);
+    let mut inputs = Inputs::new(scenario, 1, comm);
+    for point in inputs.sources.iter_mut().chain(inputs.targets.iter_mut()) {
+        *point = point.map(|x| x * scale);
+    }
     let kind = scenario.charges;
     let what = if defaults {
         "the defaults"
@@ -1128,7 +1137,7 @@ fn check_translations(scenario: &Scenario, defaults: bool, comm: &SimpleCommunic
         "default_builder"
     };
     let name = &format!(
-        "{}, {what}: the translations from the first far level",
+        "{}, {what}, scaled by {scale}: the translations from the first far level",
         scenario.name
     );
     let builder = if defaults {
@@ -1197,7 +1206,7 @@ fn check_translations(scenario: &Scenario, defaults: bool, comm: &SimpleCommunic
             all.operator().tables().bytes() as f64 / 1e3
         );
     }
-    from
+    (from, first)
 }
 
 /// The work counts per level and kind (Helmholtz CHA.7d1, `HelmholtzFmm::level_counts`), under
@@ -1794,17 +1803,20 @@ fn helmholtz_fmm() {
             comm.size()
         );
     }
-    // The work counts per level and kind (CHA.7d1): the sphere and a cube.
-    let froms = [
-        check_translations(&scenarios()[1], false, &comm),
-        check_translations(&sphere_scenario(), true, &comm),
-        check_translations(&scenarios()[2], true, &comm),
-        check_translations(&complex_pruning_scenario(), true, &comm),
-    ];
+    // The translations from the first far level alone (Helmholtz CH8.3): the coarse levels of a
+    // tree in a corner of its domain hold no V pair (first far level above 2), and complex k's
+    // pruning leaves out more.
+    let (_, cornered) = check_translations(&scenarios()[1], false, 0.2, &comm);
     assert!(
-        froms.iter().any(|&from| from > 2),
-        "no case leaves out the translations below level 2: {froms:?}"
+        cornered > 2,
+        "the cornered tree's first far level {cornered}"
     );
+    check_translations(&scenarios()[1], false, 1.0, &comm);
+    check_translations(&sphere_scenario(), true, 1.0, &comm);
+    check_translations(&scenarios()[2], true, 1.0, &comm);
+    let (from, _) = check_translations(&complex_pruning_scenario(), true, 1.0, &comm);
+    assert!(from > 2, "complex k's pruned levels: from level {from}");
+    // The work counts per level and kind (CHA.7d1): the sphere and a cube.
     check_level_counts(&sphere_scenario(), &comm);
     check_level_counts(&scenarios()[1], &comm);
     // The work-weighted cut (CHA.7e2): the cube and blob.

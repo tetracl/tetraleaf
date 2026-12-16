@@ -178,8 +178,9 @@ pub(super) struct PlanBuffers {
 impl PlanBuffers {
     /// The counts of `plan`, with two all-reduces on `comm` (every rank calls it alike, whatever
     /// the setting, so that the diagonal M2L's levels and the first far level are the same on every
-    /// rank: constraints 2 and 9); with `node` (agreed: on every rank or none) also the node's union of each level's
-    /// sources, gathered to each node's leader and agreed by a second all-reduce.
+    /// rank: constraints 2 and 9); with `node` (agreed: on every rank or none) also the node's
+    /// union of each level's sources, gathered to each node's leader and agreed by a third
+    /// all-reduce.
     pub(super) fn of<C: CommunicatorCollectives>(
         plan: &Plan,
         comm: &C,

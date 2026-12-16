@@ -195,7 +195,7 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
   holds the round trip. A type of `tetraleaf-plan` or of Laplace's paths gets no impl here (the harness parses it).
 - Measurement and test settings are never rules, are off or empty by default and change no other
   output: `M2lOverride`, `PlaneWavePrecision::PerLevel`, `VAfterPlan`, `reference_leaves`, `pair_calls`,
-  `m2l_tables_everywhere`, `phi_fingerprint_salt`. `TransferBuild::Direct` is the interpolated build's oracle,
+  `m2l_tables_everywhere`, `translations_everywhere`, `phi_fingerprint_salt`. `TransferBuild::Direct` is the interpolated build's oracle,
   `PlaneWaveRaise::Level` that of `Leaves` and `M2l`, `VAfterPlan::RaisedLevels` under `VRaisedPrice::PerPair`
   that of `PerBox`; `DampingFactor::RADII` is `check_diagonal_range`'s setting, `ComplexDegrees::{Larger,
   Tightened}` and `YukawaVPrice::Chosen` measurement settings (CHA.5b). A setting removed (CHA.5b: the
@@ -565,7 +565,7 @@ Anything else needs a note in the PR.
 - Within a family: `Dense` for `Batched`; Rotation for the other Helmholtz M2Ls (bit for bit, to
   rounding or within the 1.1 ratios); the pair bodies (`pair_calls`) for the level calls (bit for bit,
   but to rounding under the exponential M2L and the diagonal form);
-  `TransferBuild::Direct`, `HelmholtzPhiStep::Product`, `m2l_tables_everywhere` and the storeless
+  `TransferBuild::Direct`, `HelmholtzPhiStep::Product`, `m2l_tables_everywhere`, `translations_everywhere` and the storeless
   operator for their fast forms; `PlaneWaveRaise::Level` for `Leaves` and `M2l`; `VAfterPlan::RaisedLevels`
   under `VRaisedPrice::PerPair` for `PerBox`; `Fmm::reference_output` for the output pass.
 - `tetraleaf-octree` and `tetraleaf-plan` for the octant and offset order of the tables.
