@@ -8,7 +8,7 @@
 //!
 //! | Decision | When | Candidates ([`Candidate`]), the static rule's first | Timed on |
 //! | --- | --- | --- | --- |
-//! | [`Strategy`](Decision::Strategy) | the builder's strategy is `M2lStrategy::Auto` and M2L runs on the device | `Dense` with each M2L GEMM candidate, `Rotation` | the `Fmm`'s largest V level |
+//! | [`Strategy`](Decision::Strategy) | the builder's strategy is `M2lStrategy::Auto`, M2L runs on the device and the static rule does not give `PlaneWave` (CUDA, Helmholtz CH7.5e) | `Dense` with each M2L GEMM candidate, `Rotation` | the `Fmm`'s largest V level |
 //! | [`Gemm`](Decision::Gemm) of M2M, L2L or dense M2L, per pair bucket | `DeviceGemm::Auto` and the kind on the device | the hand-written GEMM in the backend's default layout and two others (on CUDA three, [`cuda_gemm_layouts`]), the shared-memory GEMM (Phase 6 T7), the default and shared-memory layouts with the other gather (Phase 6 T7), the library (f32, p ≥ 8, a GPU), the device's default chunk budget and (but on CUDA) 16 MB | the largest level call of the kind in the bucket |
 //! | [`P2p`](Decision::P2p), per points-per-leaf bucket | `DeviceP2pLayout::Auto` and P2P on the device | Metal: cube of 64 (the default), 32 and 128 units, plane layouts of 2 and 4 planes; CUDA: cube of 32 (the default) and 64 units, plane layouts of 2 and 4 planes; CPU runtime: vectors of the host's width, 64, 128 and 256 bits | the level with the most near-field pairs |
 //!
@@ -55,7 +55,8 @@
 //!   ([`CUDA_PLANE_WAVE_F64`]) and f32 p = 6 to 10 ([`CUDA_PLANE_WAVE_F32`]), `Dense` at the
 //!   others (at every p under Phase 4S decision 9, signed off on 2026-10-07, before it); where
 //!   it gives `PlaneWave` the strategy decision is not tuned and no cached strategy
-//!   overrides it (the tuner has no plane-wave candidate);
+//!   overrides it (the tuner has no plane-wave candidate); M2M and L2L, and `Dense`'s M2L,
+//!   with the hand-written GEMM (the library is never registered on CUDA, F28);
 //! - f32 on Metal and the CPU runtime: `Dense` at every p; M2M and L2L with the library GEMM
 //!   where CMMA applies (f32, p ≥ 8, a GPU, the probe and the guard passed) and the
 //!   hand-written GEMM otherwise; M2L with the hand-written GEMM (decided after T9,
@@ -112,7 +113,9 @@
 //! which tables the host and the device build: rotation against dense on the largest V
 //! level, with temporary buffers on the device and the tables through `table_cache` (at
 //! p ≥ 12 without `table_cache` the dense candidate would take seconds to build, so the
-//! strategy keeps the static rule there and is not stored). The other decisions are taken
+//! strategy keeps the static rule there and is not stored; where the static rule gives
+//! `PlaneWave`, on CUDA since Helmholtz CH7.5e, the strategy is that and is not tuned or
+//! stored, and no cached strategy overrides it). The other decisions are taken
 //! after the uploads, on the operator's own buffers, and the plans of the affected level
 //! calls rebuilt. Each candidate is launched once and synced first (compilation
 //! excluded), then timed in batches of launches queued without a sync, doubling until a

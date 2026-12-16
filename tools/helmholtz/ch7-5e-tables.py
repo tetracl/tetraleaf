@@ -4,6 +4,7 @@ from the outputs of `tools/helmholtz/ch7-5e-runs.sh sweep` (`layout_sweep --part
 `auto:` line per p in each `sweep-<prec>-<dist>-<n>-<i>.md`).
 
     tools/helmholtz/ch7-5e-tables.py <sweep dir>
+    tools/helmholtz/ch7-5e-tables.py d9 <d9 dir>
     tools/helmholtz/ch7-5e-tables.py selftest
 
 Prints, per precision:
@@ -19,7 +20,14 @@ Prints, per precision:
            run), the contiguous range ending at the largest p; 3. an N term only if a smaller N gives
            > 1.03 at an entered p; 4. 0.97 < ratio <= 1.03 at 10^6 stays Dense.
 
-Python 3.9 standard library only; numbers with tools/helmholtz/common.py.
+`d9` reads `tools/helmholtz/ch7-5e-runs.sh d9`'s `tetraleaf-bench` reports (`d9-p<p>-<i>-<A|B>.report.md`):
+per precision and p the strategies, the evaluation's median of the runs' medians per side with their
+range, B / A, and D9's reading (roadmap D9: one-sided, B slower than A by more than A's spread, max -
+min of its runs' medians, is outside; a row whose strategy the rule
+changed is reported with its gain, not read against D9), the M2L kind (`sync`, the median of the runs'
+means) and the errors.
+
+Python 3.9 standard library only; tables with tools/helmholtz/common.py.
 """
 
 import re
@@ -82,7 +90,12 @@ def rule(rows, precision):
     notes = []
     enters = {}
     for p in ps:
-        errors = error_ratio([line for k in keys if k[3] == p for line in rows[k]])
+        lines = [line for k in keys if k[3] == p for line in rows[k]]
+        if any(line["near_equal"] != "true" for line in lines):
+            notes.append(f"p = {p}: the near pairs differ in a launch, out")
+            enters[p] = False
+            continue
+        errors = error_ratio(lines)
         if errors > ERROR_BOUND:
             notes.append(f"p = {p}: errors {errors:.3f}x > {ERROR_BOUND}, out")
             enters[p] = False
@@ -190,6 +203,47 @@ def report(rows):
         print()
 
 
+def d9_rows(paths):
+    """{(precision, p, side): [summary row + M2L, …]} over the bench reports, one per launch."""
+    out = defaultdict(list)
+    for path in paths:
+        side = Path(path).name.split(".")[0].rsplit("-", 1)[1]
+        found = common.tables(path)
+        summary_table = common.find_table(found, "Summary", "backend")
+        kinds = common.find_table(found, "Per operator kind", "backend")
+        m2l = {(r["precision"], r["p"]): r["M2L"] for r in kinds.rows} if kinds else {}
+        for row in summary_table.rows:
+            row = dict(row, m2l=m2l.get((row["precision"], row["p"]), "nan"))
+            out[(row["precision"], int(row["p"]), side)].append(row)
+    return out
+
+
+def d9(rows):
+    print("| precision, p | strategy A → B | A median ms (runs, range) | B median ms (runs, range) | B / A | "
+          "limit ms | reading | M2L ms A → B | error φ A → B | bit-identical |")
+    print("| --- | --- | ---: | ---: | ---: | ---: | --- | --- | --- | --- |")
+    for precision, p in sorted({(k[0], k[1]) for k in rows}, key=lambda k: (k[0], k[1])):
+        a, b = rows.get((precision, p, "A"), []), rows.get((precision, p, "B"), [])
+        if not a or not b:
+            continue
+        med = lambda side, key: [common.number(r[key]) for r in side]  # noqa: E731
+        am, bm = med(a, "median (ms)"), med(b, "median (ms)")
+        A, B = statistics.median(am), statistics.median(bm)
+        limit = max(am) - min(am)
+        sa = sorted({r["strategy"] for r in a})
+        sb = sorted({r["strategy"] for r in b})
+        changed = sa != sb
+        if changed:
+            reading = f"rule changed: {A / B:.2f}x faster" if B < A else f"rule changed: {B / A:.2f}x slower"
+        else:
+            reading = "within" if B - A <= limit else "**outside**"
+        bits = all(r["bit-identical"] == "yes" for r in a + b)
+        print(f"| {precision}, {p} | {'/'.join(sa)} → {'/'.join(sb)} | {A:.3f} ({len(am)}, {min(am):.2f}–{max(am):.2f}) | "
+              f"{B:.3f} ({len(bm)}, {min(bm):.2f}–{max(bm):.2f}) | {B / A:.3f} | {limit:.2f} | {reading} | "
+              f"{statistics.median(med(a, 'm2l')):.3f} → {statistics.median(med(b, 'm2l')):.3f} | "
+              f"{a[0]['error φ']} → {b[0]['error φ']} | {'yes' if bits else 'NO'} |")
+
+
 def selftest():
     text = (
         "## auto, f64, p = 8\n\n"
@@ -218,6 +272,9 @@ def selftest():
 def main():
     if sys.argv[1:] == ["selftest"]:
         selftest()
+        return
+    if len(sys.argv) == 3 and sys.argv[1] == "d9":
+        d9(d9_rows(sorted(Path(sys.argv[2]).glob("d9-*.report.md"))))
         return
     if len(sys.argv) != 2:
         print(__doc__)

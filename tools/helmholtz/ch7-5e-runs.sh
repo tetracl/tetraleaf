@@ -15,7 +15,7 @@
 #                      1e6 and 8 at 1e7; the cube and the Plummer sphere (the sweep the rule is read on;
 #                      the binary's static rule must be `main`'s);
 #   d9-<i>-<A|B>       `tetraleaf-bench --backend cuda --precision f32,f64 --degree <D> --n 1000000`
-#                      for each D of DEGREES (default "6 8 12"), six launches A B B A A B.
+#                      for each D of DEGREES (default "4 8 12": p = 4 and f32 p = 12 keep their strategy), ten launches A B B A A B B A A B (D9: five runs per side).
 # GATE=1 (the default) waits before each launch until the other processes take at most QUIET
 # % of a core (150) and the GPU runs no compute process, and repeats a launch once when they
 # took more than DURING (200) while it ran; the load and the GPU's processes go into each
@@ -115,11 +115,11 @@ if [ "$stage" = sweep ]; then
 else
     A=$first B=$second
     i=0
-    for side in A B B A A B; do
+    for side in A B B A A B B A A B; do
         i=$((i + 1))
         bench=$A
         [ "$side" = B ] && bench=$B
-        for degree in ${DEGREES:-6 8 12}; do
+        for degree in ${DEGREES:-4 8 12}; do
             record "d9-p$degree-$i-$side" "$bench" --backend cuda --precision f32,f64 \
                 --degree "$degree" --n 1000000 --output "$out/d9-p$degree-$i-$side.report.md"
         done
