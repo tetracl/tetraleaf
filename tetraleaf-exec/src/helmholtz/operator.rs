@@ -408,7 +408,8 @@
 //! [`HelmholtzOperator::unbuilt`] builds nothing until
 //! [`build_tables`](HelmholtzOperator::build_tables) consumes it (its state
 //! [`Unbuilt`], a type since Helmholtz CHA.5e: only the built operator runs level calls), so
-//! that `HelmholtzFmmBuilder` names every setting and the pool first and builds the tables once (before CH4.0h the builder's
+//! that `HelmholtzFmmBuilder` names every setting and the pool first and builds the tables
+//! once (before CH4.0h the builder's
 //! operator built the RCR tables at the degrees given, and again where the exponential
 //! M2L's rule raised a level, and Batched built a second set of every level's tables in
 //! f64). [`HelmholtzOperator::table_timings`] reports the build by part.

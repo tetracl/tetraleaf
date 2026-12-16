@@ -23,9 +23,10 @@ use std::collections::BTreeSet;
 use mpi::traits::{CommunicatorCollectives, Equivalence};
 use tetraleaf_exec::cost::LevelCounts;
 use tetraleaf_exec::fmm::OperatorKind;
+use tetraleaf_exec::helmholtz::rules::helmholtz_costs;
 use tetraleaf_exec::helmholtz::{
     Degrees, HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzFmmError, LevelM2l, LevelMemory, Regime,
-    VNear, Wavenumber, WxNear, helmholtz_costs,
+    VNear, Wavenumber, WxNear,
 };
 use tetraleaf_exec::operator::{Isa, P2pChoice};
 use tetraleaf_octree::{MortonKey, PhysicalBox, morton};

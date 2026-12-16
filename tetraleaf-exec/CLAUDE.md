@@ -190,6 +190,12 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
 - `HelmholtzFmmBuilder` holds the user's settings alone (the problem, the resources, the M2L the user picks); every
   other setting (measurement, oracle, test, H8, a signed-off rule's switch) is a setter of the hidden `HelmholtzTuning`,
   reached by `builder.tune(|t| …)` (CHA.5c): a new one goes there, its field read in the build as `self.tuning.<field>`.
+- `helmholtz`'s flat re-exports are types; its constants and rule functions are re-exported from
+  `helmholtz::rules` alone (CHA.5e), with the leaf rule (`C_LEAF`, `min_leaf_level`) defined there: a new
+  public constant or rule function goes into `rules.rs`'s list. `HelmholtzOperator<T, S>`'s state is a type
+  (CHA.5e): `unbuilt` gives `Unbuilt`, whose setters record only; `build_tables` consumes it; only `Built`
+  is an `FmmOperator`. A setter that rebuilds tables reads `S::BUILT`. Each tetraleaf-tables Helmholtz
+  family is built by its one `build(…, parts, store)`: pass the operator's store through, never match on it.
 - A setting enum the harness names on a command line has `Display` and `FromStr` (CHA.5d; the new ones in
   `helmholtz/names.rs`, error `UnknownSetting`), the one parsing the other's form; `tests/helmholtz/names.rs`
   holds the round trip. A type of `tetraleaf-plan` or of Laplace's paths gets no impl here (the harness parses it).

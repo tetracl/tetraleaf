@@ -35,13 +35,15 @@ use mpi::Threading;
 use mpi::collective::SystemOperation;
 use mpi::topology::SimpleCommunicator;
 use mpi::traits::{Communicator, CommunicatorCollectives};
-use tetraleaf_exec::helmholtz::{
-    CH2_3D2_YUKAWA, ChargeKind, DEFAULT_PRUNING_THRESHOLD, DegreeRule, Degrees, HelmholtzDiagonal,
-    HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzM2l, LeafVShape, PlaneWavePrecision, Pruning,
-    V_COSTS_NEON, VAfterPlan, VCosts, VNear, VRaisedPrice, Wavenumber, WavenumberKind, WxCosts,
-    WxNear, YUKAWA_M2L_COST_CONSTANTS, YukawaLevelShape, YukawaM2lCosts, YukawaVPrice,
+use tetraleaf_exec::helmholtz::rules::{
+    CH2_3D2_YUKAWA, DEFAULT_PRUNING_THRESHOLD, V_COSTS_NEON, YUKAWA_M2L_COST_CONSTANTS,
     auto_yukawa_batched_max_degree, pruned_levels, v_costs, v_costs_for, v_crossover, wx_costs,
     wx_costs_for, wx_crossovers, yukawa_m2l_costs, yukawa_raised_crossover, yukawa_wave_choice,
+};
+use tetraleaf_exec::helmholtz::{
+    ChargeKind, DegreeRule, Degrees, HelmholtzDiagonal, HelmholtzFmm, HelmholtzFmmBuilder,
+    HelmholtzM2l, LeafVShape, PlaneWavePrecision, Pruning, VAfterPlan, VCosts, VNear, VRaisedPrice,
+    Wavenumber, WavenumberKind, WxCosts, WxNear, YukawaLevelShape, YukawaM2lCosts, YukawaVPrice,
 };
 use tetraleaf_exec::operator::Isa;
 use tetraleaf_octree::PhysicalBox;

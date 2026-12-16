@@ -33,7 +33,9 @@
 //! while both counts' chains err by 10⁻⁹ to 10⁻⁵ absolute, the default's up to about 3× the
 //! converged counts' (the report's §3).
 
-use tetraleaf_exec::helmholtz::{Wavenumber, degree};
+use tetraleaf_exec::helmholtz::Wavenumber;
+
+use tetraleaf_exec::helmholtz::rules::degree;
 use tetraleaf_math::Layout;
 use tetraleaf_ref::Frame;
 use tetraleaf_ref::helmholtz::{Level, Workspace, leaf};

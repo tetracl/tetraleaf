@@ -19,11 +19,13 @@
 //! damped tables. The FMM under each is tested in `tests/helmholtz_fmm.rs`.
 
 use tetraleaf_exec::geometry::Domain;
-use tetraleaf_exec::helmholtz::{
-    ChargeKind, DEFAULT_DENSE_BUDGET, Densities, HelmholtzM2l, HelmholtzOperator, LevelShape,
-    M2L_MIN_BLOCK_TARGETS, Wavenumber, auto_batched_max_degree, auto_batched_min_columns,
+use tetraleaf_exec::helmholtz::rules::{
+    DEFAULT_DENSE_BUDGET, M2L_MIN_BLOCK_TARGETS, auto_batched_max_degree, auto_batched_min_columns,
     auto_m2l_mul_add, auto_yukawa_batched_max_degree, auto_yukawa_batched_min_columns,
     batched_block_targets,
+};
+use tetraleaf_exec::helmholtz::{
+    ChargeKind, Densities, HelmholtzM2l, HelmholtzOperator, LevelShape, Wavenumber,
 };
 use tetraleaf_exec::operator::{Isa, M2L_BLOCK_TARGETS, MulAdd, P2pChoice};
 use tetraleaf_octree::{MortonKey, PhysicalBox, morton};

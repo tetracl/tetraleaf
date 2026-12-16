@@ -7,13 +7,15 @@
 //! the FMM is tested in `tests/helmholtz_fmm.rs` (`check_diagonal`).
 
 use tetraleaf_exec::geometry::{self, Domain, radius};
+use tetraleaf_exec::helmholtz::rules::{
+    CH5_1B_COMPLEX, CH5_4B_COMPLEX, DEFAULT_DIAGONAL_BUILD, DEFAULT_DIAGONAL_DAMPING,
+    DIAGONAL_F32_MIN_TOLERANCE, degree, diagonal_auto_in_range, diagonal_beats_rcr,
+    diagonal_chunk_targets, diagonal_rule_classes, s7_degree,
+};
 use tetraleaf_exec::helmholtz::{
-    CH5_1B_COMPLEX, CH5_4B_COMPLEX, ChargeKind, Charges, ComplexDegrees, ComplexTerm,
-    DEFAULT_DIAGONAL_BUILD, DEFAULT_DIAGONAL_DAMPING, DIAGONAL_F32_MIN_TOLERANCE, DampingFactor,
-    DegreeRule, Densities, DiagonalCosts, DiagonalShape, DiagonalTolerance, FieldNorm,
-    HelmholtzDiagonal, HelmholtzM2l, HelmholtzOperator, LevelTolerances, TransferBuild, Wavenumber,
-    degree, diagonal_auto_in_range, diagonal_beats_rcr, diagonal_chunk_targets,
-    diagonal_rule_classes, s7_degree,
+    ChargeKind, Charges, ComplexDegrees, ComplexTerm, DampingFactor, DegreeRule, Densities,
+    DiagonalCosts, DiagonalShape, DiagonalTolerance, FieldNorm, HelmholtzDiagonal, HelmholtzM2l,
+    HelmholtzOperator, LevelTolerances, TransferBuild, Wavenumber,
 };
 use tetraleaf_math::Complex;
 use tetraleaf_octree::{MortonKey, PhysicalBox, morton};
