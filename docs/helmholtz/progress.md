@@ -9319,7 +9319,9 @@ request, using this template:
   `rustfft`; kernels `cpu,metal`); the `cuda` check of kernels and exec, the `cpu` check of exec, validate, bench; docs
   with `-D warnings` (and exec's with `cpu`); tables' tests; at opt-level 1 CI's tests (1,573 passed) and
   `--workspace` (1,625 passed), the doc tests after the fix of `helmholtz::degree`'s doctest (its flat imports, the
-  one failure of the first run); MPI-LIST.
+  one failure of the first run); the MPI list at 2 and 4 ranks (36 launches passed; `helmholtz_m2l` 61.7 and 61.3 s,
+  `helmholtz_yukawa` 52.4 and 46.4 s, on a loaded M6); kernels' Helmholtz translate tests on the CPU runtime (16,
+  release); `spikes/census` Clippy and tests. No test executable gained a test (one removed, doctests added).
 - **Decisions:** none asked (no Laplace path, convention, dependency or `tetraleaf-plan` interface touched).
 - **Deviations:** `PlaneWaveM2l` and `set_m2l_blocks` folded too; `unbuilt` stays on the built type's name (a default
   type parameter applies in an expression path); `build_tables_on_a_built_operator_does_nothing` replaced by the

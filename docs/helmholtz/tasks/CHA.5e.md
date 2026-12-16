@@ -138,6 +138,12 @@ None.
   written first, they failed on `main` for the right reasons (no `Unbuilt`; the unbuilt operator taken as an
   `FmmOperator`).
 
+- **Checks (the M6).** As the progress entry lists: fmt, Clippy (every feature set the plan names), the `cuda` and
+  `cpu` checks, docs with `-D warnings`, tables' tests, CI's tests (1,573) and `--workspace` (1,625) at opt-level 1,
+  every doc test (after `helmholtz::degree`'s doctest took its rules from `helmholtz::rules`: the first run's one
+  failure, its flat import, which the script rewriting `use` lines did not reach inside a doc comment), the MPI list
+  at 2 and 4 ranks (36 passed), kernels' 16 Helmholtz translate tests on the CPU runtime, `spikes/census`.
+
 ## Deviations
 - The scope: `PlaneWaveM2l`'s four forms and `set_m2l_blocks_in` folded too (above); the review counted eight sites.
 - `HelmholtzOperator::unbuilt` stays an associated function of the built type's name and returns
