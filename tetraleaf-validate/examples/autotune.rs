@@ -42,7 +42,10 @@ use mpi::topology::SimpleCommunicator;
 use mpi::traits::Equivalence;
 use tetraleaf_exec::fmm::{Backend, FmmBuilder};
 use tetraleaf_exec::operator::SimdScalar;
-use tetraleaf_exec::tune::{STATIC_F64_DENSE_MAX_P, Source, Timing, TuningReport, static_strategy};
+use tetraleaf_exec::tune::{
+    CUDA_PLANE_WAVE_F32, CUDA_PLANE_WAVE_F64, STATIC_F64_DENSE_MAX_P, Source, Timing, TuningReport,
+    static_strategy,
+};
 use tetraleaf_kernels::{BackendKind, Precision};
 use tetraleaf_math::RealScalar;
 use tetraleaf_tables::cache::Stored;
@@ -188,12 +191,21 @@ fn main() {
     }
     println!();
     println!(
-        "Static rule (no tuning cache): {precision} `Dense` at every p{}.",
+        "Static rule (no tuning cache): {precision} {}.",
         match (precision, info.backend) {
-            (Precision::F32, _) => String::new(),
-            (Precision::F64, BackendKind::Cuda) => " (Phase 4S decision 9)".to_owned(),
+            (Precision::F32, BackendKind::Cuda) => format!(
+                "`PlaneWave` at p = {}–{}, `Dense` elsewhere (Helmholtz CH7.5e)",
+                CUDA_PLANE_WAVE_F32.start(),
+                CUDA_PLANE_WAVE_F32.end()
+            ),
+            (Precision::F64, BackendKind::Cuda) => format!(
+                "`PlaneWave` at p = {}–{}, `Dense` elsewhere (Helmholtz CH7.5e)",
+                CUDA_PLANE_WAVE_F64.start(),
+                CUDA_PLANE_WAVE_F64.end()
+            ),
+            (Precision::F32, _) => "`Dense` at every p".to_owned(),
             (Precision::F64, _) => format!(
-                " ≤ {STATIC_F64_DENSE_MAX_P}, `Rotation` from p = {} (provisional)",
+                "`Dense` at every p ≤ {STATIC_F64_DENSE_MAX_P}, `Rotation` from p = {} (provisional)",
                 STATIC_F64_DENSE_MAX_P + 1
             ),
         }

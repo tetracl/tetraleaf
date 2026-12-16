@@ -51,11 +51,16 @@
 //! Where no tuning result exists (no directory, a key the cache lacks and no time left,
 //! or a decision the tuner does not take), the static rule of docs/phase4/README.md,
 //! "Strategy selection", applies:
-//! - f32: `Dense` at every p; M2M and L2L with the library GEMM where CMMA applies (f32,
-//!   p ≥ 8, a GPU, the probe and the guard passed) and the hand-written GEMM otherwise;
-//!   M2L with the hand-written GEMM (decided after T9, `DeviceGemm::Auto`);
-//! - f64: on CUDA `Dense` at every p (Phase 4S decision 9, signed off on 2026-10-07); on
-//!   Metal and the CPU runtime `Dense` for p ≤ [`STATIC_F64_DENSE_MAX_P`] = 11 and
+//! - on CUDA (Helmholtz CH7.5e, below): `PlaneWave` on merge and shift at f64 p = 6 to 20
+//!   ([`CUDA_PLANE_WAVE_F64`]) and f32 p = 6 to 10 ([`CUDA_PLANE_WAVE_F32`]), `Dense` at the
+//!   others (at every p under Phase 4S decision 9, signed off on 2026-10-07, before it); where
+//!   it gives `PlaneWave` the strategy decision is not tuned and no cached strategy
+//!   overrides it (the tuner has no plane-wave candidate);
+//! - f32 on Metal and the CPU runtime: `Dense` at every p; M2M and L2L with the library GEMM
+//!   where CMMA applies (f32, p ≥ 8, a GPU, the probe and the guard passed) and the
+//!   hand-written GEMM otherwise; M2L with the hand-written GEMM (decided after T9,
+//!   `DeviceGemm::Auto`);
+//! - f64 on Metal and the CPU runtime: `Dense` for p ≤ [`STATIC_F64_DENSE_MAX_P`] = 11 and
 //!   `Rotation` from p = 12; the hand-written GEMM;
 //! - the P2P layout of `P2pLayout::default_for`, the device's default chunk budget,
 //!   box-major;
@@ -73,6 +78,16 @@
 //! computes the 316 dense tables on the host first (1.8 s at p = 12, 8.7 s at p = 16, 29 s
 //! at p = 20 on the M3 Max), which the rule accepts: an FMM is built once and evaluated
 //! many times.
+//!
+//! Since Helmholtz CH7.5e (tetraleaf-validate/results/helmholtz-ch7-5e.md, proposed for
+//! sign-off in its pull request) `Auto` takes `PlaneWave` on merge and shift (Helmholtz CH7.5a–c) where it won
+//! on the H100: `layout_sweep --part auto`, `Auto` as before against `PlaneWave` with
+//! `Auto`'s near pairs, the cube and the Plummer sphere at N = 10⁴ to 10⁷, three launches,
+//! the evaluation 0.38–0.93× at f64 p = 6 to 20 and 0.66–0.93× at f32 p = 6 to 10 at
+//! N ≥ 10⁶ and at most 1.00× (the median of the launches) at N = 10⁴ and 10⁵, with errors within 1.07× `Dense`'s; at p = 4
+//! `Dense` held (1.07× in f64, a tie in f32). f32 above p = 10 was not measured and keeps
+//! `Dense`. The near pairs do not move: under `Auto` the near rule's cost model is the host
+//! rule's whatever the device resolves to.
 //!
 //! On Metal and the CPU runtime the f64 boundary stays **provisional** (device-path.md
 //! §10.5; neither times f64 on a GPU). T10 measured the Metal f32 rotation at
@@ -148,6 +163,7 @@
 use std::fmt;
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
+use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -181,8 +197,19 @@ pub const MIN_BATCH: Duration = Duration::from_millis(10);
 pub const BATCHES: usize = 5;
 
 /// The largest degree at which the static rule takes `Dense` in f64 on Metal and the CPU
-/// runtime (device-path.md §10.5, provisional); on CUDA it takes `Dense` at every p.
+/// runtime (device-path.md §10.5, provisional); on CUDA it takes `Dense` outside
+/// [`CUDA_PLANE_WAVE_F64`].
 pub const STATIC_F64_DENSE_MAX_P: usize = 11;
+
+/// The degrees at which the static rule takes `PlaneWave` (merge and shift) in f64 on CUDA:
+/// p = 6 to 20, the plane-wave quadratures' largest degree (Helmholtz CH7.5e, module
+/// documentation, "CUDA").
+pub const CUDA_PLANE_WAVE_F64: RangeInclusive<usize> = 6..=20;
+
+/// The degrees at which the static rule takes `PlaneWave` (merge and shift) in f32 on CUDA:
+/// p = 6 to 10, the largest degree measured in f32 (Helmholtz CH7.5e, module documentation,
+/// "CUDA").
+pub const CUDA_PLANE_WAVE_F32: RangeInclusive<usize> = 6..=10;
 
 /// Level calls with fewer pairs keep the static rule.
 pub const MIN_TUNED_PAIRS: usize = 512;
@@ -342,6 +369,9 @@ pub enum Candidate {
     Dense(GemmChoice),
     /// Strategy `Rotation`, the backend's default rotation layout.
     Rotation,
+    /// Strategy `PlaneWave` on merge and shift, the static rule's on CUDA (Helmholtz CH7.5e):
+    /// never timed, only recorded where the static rule gives it.
+    PlaneWave,
     /// A GEMM of a grouped level call.
     Gemm(GemmChoice),
     /// A P2P layout.
@@ -354,6 +384,7 @@ impl Candidate {
         match self {
             Self::Dense(_) => Some(M2lStrategy::Dense),
             Self::Rotation => Some(M2lStrategy::Rotation),
+            Self::PlaneWave => Some(M2lStrategy::PlaneWave),
             _ => None,
         }
     }
@@ -380,6 +411,7 @@ impl fmt::Display for Candidate {
         match self {
             Self::Dense(choice) => write!(f, "Dense, {choice}"),
             Self::Rotation => f.write_str("Rotation"),
+            Self::PlaneWave => f.write_str("PlaneWave"),
             Self::Gemm(choice) => write!(f, "{choice}"),
             Self::P2p(layout) => write!(f, "P2P {layout}"),
         }
@@ -717,14 +749,20 @@ impl TuningHook {
 }
 
 /// The static strategy of the device path for `Auto` on `backend` (module documentation,
-/// "The static rule"): `Dense` in f32; in f64 `Dense` at every p on CUDA (Phase 4S
-/// decision 9), and on Metal and the CPU runtime `Dense` for p ≤ 11 and `Rotation` from
+/// "The static rule"): on CUDA `PlaneWave` (merge and shift) at the degrees of
+/// [`CUDA_PLANE_WAVE_F64`] (6 to 20) and [`CUDA_PLANE_WAVE_F32`] (6 to 10) and `Dense` at the
+/// others (Helmholtz CH7.5e; `Dense` at every p under Phase 4S decision 9 before it); on Metal
+/// and the CPU runtime `Dense` in f32, and in f64 `Dense` for p ≤ 11 and `Rotation` from
 /// p = 12.
 pub fn static_strategy(backend: BackendKind, precision: Precision, p: usize) -> M2lStrategy {
+    let plane_wave = match precision {
+        Precision::F32 => CUDA_PLANE_WAVE_F32,
+        Precision::F64 => CUDA_PLANE_WAVE_F64,
+    };
     match (backend, precision) {
-        (_, Precision::F32) => M2lStrategy::Dense,
         // Measured on the H100 (module documentation, "CUDA").
-        (BackendKind::Cuda, Precision::F64) => M2lStrategy::Dense,
+        (BackendKind::Cuda, _) if plane_wave.contains(&p) => M2lStrategy::PlaneWave,
+        (BackendKind::Cuda, _) | (_, Precision::F32) => M2lStrategy::Dense,
         (_, Precision::F64) if p <= STATIC_F64_DENSE_MAX_P => M2lStrategy::Dense,
         (_, Precision::F64) => M2lStrategy::Rotation,
     }
@@ -1762,11 +1800,12 @@ fn decode_gemm(text: &str) -> Option<GemmChoice> {
     })
 }
 
-/// `dense=<gemm>`, `rotation`, `gemm=<gemm>`, `p2p=cube/64`, `p2p=plane/2`, `p2p=cpu/128`.
+/// `dense=<gemm>`, `rotation`, `planewave`, `gemm=<gemm>`, `p2p=cube/64`, `p2p=plane/2`, `p2p=cpu/128`.
 fn encode_candidate(candidate: &Candidate) -> String {
     match candidate {
         Candidate::Dense(choice) => format!("dense={}", encode_gemm(choice)),
         Candidate::Rotation => "rotation".into(),
+        Candidate::PlaneWave => "planewave".into(),
         Candidate::Gemm(choice) => format!("gemm={}", encode_gemm(choice)),
         Candidate::P2p(P2pLayout::Cube { units }) => format!("p2p=cube/{units}"),
         Candidate::P2p(P2pLayout::Plane { planes }) => format!("p2p=plane/{planes}"),
@@ -1775,8 +1814,10 @@ fn encode_candidate(candidate: &Candidate) -> String {
 }
 
 fn decode_candidate(text: &str) -> Option<Candidate> {
-    if text == "rotation" {
-        return Some(Candidate::Rotation);
+    match text {
+        "rotation" => return Some(Candidate::Rotation),
+        "planewave" => return Some(Candidate::PlaneWave),
+        _ => {}
     }
     let (kind, value) = text.split_once('=')?;
     match kind {
@@ -1844,7 +1885,7 @@ mod tests {
     #[test]
     fn the_static_strategy_follows_the_readme_rule() {
         for p in 0..=20 {
-            for backend in BackendKind::ALL {
+            for backend in [BackendKind::Cpu, BackendKind::Metal] {
                 assert_eq!(
                     static_strategy(backend, Precision::F32, p),
                     M2lStrategy::Dense,
@@ -1863,13 +1904,24 @@ mod tests {
                     "{backend} f64 p = {p}"
                 );
             }
-            // Phase 4S decision 9.
-            assert_eq!(
-                static_strategy(BackendKind::Cuda, Precision::F64, p),
-                M2lStrategy::Dense,
-                "cuda f64 p = {p}"
-            );
         }
+        // Helmholtz CH7.5e: PlaneWave on CUDA at f64 p = 6 to 20 and f32 p = 6 to 10, Dense
+        // at the others (Phase 4S decision 9 before it).
+        for (precision, from, to) in [(Precision::F32, 6, 10), (Precision::F64, 6, 20)] {
+            for p in 0..=24 {
+                let want = if (from..=to).contains(&p) {
+                    M2lStrategy::PlaneWave
+                } else {
+                    M2lStrategy::Dense
+                };
+                assert_eq!(
+                    static_strategy(BackendKind::Cuda, precision, p),
+                    want,
+                    "cuda {precision} p = {p}"
+                );
+            }
+        }
+        assert!(*CUDA_PLANE_WAVE_F64.end() <= tetraleaf_tables::plane_wave::MAX_DEGREE);
     }
 
     #[test]

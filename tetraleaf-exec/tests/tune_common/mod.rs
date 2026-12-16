@@ -144,6 +144,8 @@ fn static_candidate(
     match decision {
         Decision::Strategy => match static_strategy(info.backend, precision, p) {
             M2lStrategy::Rotation => Candidate::Rotation,
+            // Never tuned (CUDA, Helmholtz CH7.5e).
+            M2lStrategy::PlaneWave => Candidate::PlaneWave,
             _ => Candidate::Dense(static_gemm(
                 info,
                 precision,

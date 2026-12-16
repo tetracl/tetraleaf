@@ -5654,6 +5654,15 @@ fn strategy<T: DeviceScalar>(
     let info = device.info().clone();
     let n = (p + 1) * (p + 1);
     let fixed = static_strategy(info.backend, precision, p);
+    // Where the static rule gives `PlaneWave` (CUDA, Helmholtz CH7.5e) the decision is not
+    // tuned and no cached strategy overrides it: the candidates hold no plane-wave M2L.
+    if fixed == M2lStrategy::PlaneWave {
+        let note = tuner.enabled().then(|| {
+            "the static rule's PlaneWave (merge and shift): not tuned, not stored".to_owned()
+        });
+        tuner.record_static(Decision::Strategy, Candidate::PlaneWave, note);
+        return fixed;
+    }
     // A budget the builder names holds for the dense candidates, as for the plans.
     let dense: Vec<Candidate> = gemm_candidates(&info, precision, n, OperatorKind::M2l, false)
         .into_iter()
