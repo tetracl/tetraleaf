@@ -10,6 +10,9 @@ the output directories of tools/helmholtz/ch9-1-runs.sh (CH9.1b on Kathleen, CH7
     python3 tools/helmholtz/ch9-1c-tables.py notrun K=<dir> L=<dir> [--rows "K=<regex>;L=<regex>"] [--matrix M]
     python3 tools/helmholtz/ch9-1c-tables.py splits <out-dir> [--tie 0.03]
     python3 tools/helmholtz/ch9-1c-tables.py nodes 1=<dir> 2=<dir> 4=<dir>
+    python3 tools/helmholtz/ch9-1c-tables.py device <out-dir> --machine L [--grid-dir D] [--host-split 1x72]
+        [--valid 1.01] [--matrix M]
+    python3 tools/helmholtz/ch9-1c-tables.py kinds <out-dir> [--rows <regex>] [--eps e,…] [--host-split 1x72]
     python3 tools/helmholtz/ch9-1c-tables.py selftest
 
 The reading, fixed before the campaign's runs (the record's "How the comparison reads"):
@@ -49,6 +52,17 @@ the smallest mean on build + evaluation is the node's best, splits within `--tie
 ε and per node count (each `<n>=<out-dir>` of `ch9-1-runs.sh` with NODES=n, the splits' ranks the total) the best split
 on build + evaluation, and the strong efficiency T₁ ÷ (n · Tₙ) against the one node's best, on build + evaluation and
 on the evaluation alone (each the best split's on its own measure).
+`device` (Helmholtz CH7.6, docs/helmholtz/tasks/CH7.6.md, its reading fixed before the runs): the device path's
+launches (`dev-<id>-<ε>-<split>-<a|b>.md`, `ch9-1-runs.sh`'s DEVICE_SPLITS), per row and ε the smaller build + second
+evaluation of a and b, labelled apart from ours on the host: its errors over the host's best split's (valid within
+`--valid`, 1.01×: the device at the host's matches; outside it, its matches recomputed on its own errors from the grid,
+"no call" where FMM3D has none there), its first evaluation (the kernels' compiles), the ratios to FMM3D under both
+matches, to the host's best split and to the host at `--host-split` (1 × 72, one process on every core), and a table
+of its placement, transfers and launches per evaluation; a launch without a row is "failed" with the `.err`'s first
+error line. `kinds`: per row, ε, level and kind with work, the device's and the host's `--host-split` launch (each the
+one with the smaller build + evaluation) side by side: the count (compare's "Work"), the seconds ("Levels") and the
+nanoseconds per unit of work, then per kind summed over every case of the out-dir; the device's seconds include each
+call's transfers.
 
 Python 3.9 standard library only; imports tools/helmholtz/common.py and ch9-1-tables.py.
 """
@@ -666,6 +680,236 @@ def cmd_nodes(args):
                   f"| {f(run)} | {f(e_run, 2)} |")
 
 
+# --- the device path (CH7.6) -------------------------------------------------------------------------
+
+DEV_FILE = re.compile(r"dev-(.+)-(1e-\d+)-(\d+x\d+)-([ab])\.md$")
+KINDS = ("P2M", "M2M", "M2L", "L2L", "L2P", "P2P", "P2L", "M2P")
+VALID = 1.01
+
+
+def launch_best(directory, rid, prefix, split=None) -> Dict[str, tuple]:
+    """{ε: (Ours, path, CompareRow)} of a row's launches `<prefix>-<id>-<ε>-<split>-<a|b>.md` (at `split` alone where
+    given): the one with the smallest build + evaluation, a tie to launch a."""
+    pattern = DEV_FILE if prefix == "dev" else OURS_FILE
+    best: Dict[str, tuple] = {}
+    for path in sorted(Path(directory).glob(f"{prefix}-{rid}-*.md")):
+        m = pattern.match(path.name)
+        if not m or m.group(1) != rid or (split and m.group(3) != split):
+            continue
+        for r in common.compare_rows(path):
+            if not r.code.startswith("ours") or r.build is None or r.run is None:
+                continue
+            o = Ours(m.group(3), m.group(4), r.build, r.run, r.phi, r.grad, r.memory)
+            cur = best.get(r.eps)
+            if cur is None or (o.total, o.launch) < (cur[0].total, cur[0].launch):
+                best[r.eps] = (o, path, r)
+    return best
+
+
+def failed_device(directory, rid) -> Dict[str, str]:
+    """{ε: the first error line of a device launch's `.err`} for the row's device launches without a row of ours."""
+    out: Dict[str, str] = {}
+    for path in sorted(Path(directory).glob(f"dev-{rid}-*.md")):
+        m = DEV_FILE.match(path.name)
+        if not m or m.group(1) != rid or any(r.code.startswith("ours") for r in common.compare_rows(path)):
+            continue
+        err = path.with_suffix(".err")
+        lines = err.read_text(errors="replace").splitlines() if err.is_file() else []
+        first = next((ln for ln in lines if re.search(r"panicked|[Ee]rror|failed|killed", ln)), "no output")
+        out.setdefault(m.group(2), first.strip()[:160])
+    return out
+
+
+def first_evaluation(path, eps) -> Optional[float]:
+    for r in common.build_rows(path):
+        if r.get("ε") == eps:
+            return common.number(r.get("first evaluation"))
+    return None
+
+
+def device_table(path) -> Dict[str, Dict[str, str]]:
+    """{ε: row} of `compare`'s table "Device" (Helmholtz CH7.6)."""
+    t = common.find_table(common.tables(path), heading="Device")
+    return {r["ε"]: r for r in (t.rows if t else [])}
+
+
+def work_table(path) -> Dict[tuple, Dict[str, int]]:
+    """{(ε, level): {kind: count}} of `compare`'s table "Work" (Helmholtz CH7.6)."""
+    t = common.find_table(common.tables(path), heading="Work")
+    return {(r["ε"], int(r["level"])): {k: int(common.number(r.get(k), 0)) for k in KINDS} for r in (t.rows if t else [])}
+
+
+def rules_for(row, rows, machine, grid_dir, calls, phi, grad) -> Dict[str, Optional[Match]]:
+    """The two matches of `cases` at the errors (phi, grad), on the row's grid and calls."""
+    grid = grid_of(row, rows, grid_dir)
+    closest, within = {}, {}
+    for build in row.machines[machine]:
+        cells = grid.get(build, {})
+        c = ch9_1.closest(cells, phi, grad)
+        w = ch9_1.fastest_within(cells, phi, grad)
+        if c:
+            closest[build] = (c[0], c[2], c[2])
+        if c and w:
+            within[build] = (w[0], ch9_1.distance(w[1], phi, grad), c[2])
+    return {"closest": choose(closest, calls), "within": choose(within, calls)}
+
+
+def ratio_cells(o: Ours, m: Optional[Match]):
+    if not m or not m.call:
+        return ["–" if not m else f"{m.build}, {m.eps}, no call", "–", "–"]
+    tree = m.call.tree
+    over = o.run / (m.call.s - tree) if tree is not None and m.call.s > tree else None
+    return [f"{m.build}, {m.eps}", f(o.total / m.call.s, 2), f(over, 2)]
+
+
+def cmd_device(args):
+    out_dir, opts = args[0], dict(zip(args[1::2], args[2::2]))
+    valid = float(opts.get("--valid", VALID))
+    host_split = opts.get("--host-split", "1x72")
+    machine = opts.get("--machine", "L")
+    machine = "L" if machine == "M" else machine
+    grid_dir = opts.get("--grid-dir", out_dir)
+    rows = ch9_1.read_matrix(opts.get("--matrix", ch9_1.DEFAULT_MATRIX))
+    host = {(c.row.id, c.eps): c for c in cases(out_dir, {**opts, "--machine": machine}) if c.kind == "node"}
+    print(f"The device path (labelled apart), build + one evaluation, the faster of launches a and b; errors at the "
+          f"samples over the host's best split's (valid ≤ {valid}: FMM3D at the host's matches, else on the device's "
+          f"own); ÷ host: the host's best split, and {host_split} (docs/helmholtz/tasks/CH7.6.md).")
+    print()
+    print("| row | case | ε | split | build s | evaluate s | device s | first evaluation s | φ | ∇φ | ÷ host errors "
+          "| closest: build, eps | device ÷ FMM3D | evaluate ÷ (call − tree) | within 5 %: build, eps | device ÷ FMM3D "
+          "| evaluate ÷ (call − tree) | host best split | ÷ host best | evaluate ÷ host best's | "
+          f"÷ host {host_split} | evaluate ÷ host {host_split}'s |")
+    print("| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: | --- | ---: "
+          "| ---: | --- | ---: | ---: | ---: | ---: |")
+    ratios: Dict[str, list] = {k: [] for k in ("closest", "within", "best", "best run", "split", "split run")}
+    faster, invalid, failed, transfers = 0, [], [], []
+    for row in rows:
+        if machine not in row.machines or "node" not in row.runs:
+            continue
+        dev = launch_best(out_dir, row.id, "dev")
+        fails = failed_device(out_dir, row.id)
+        one = launch_best(out_dir, row.id, "ours", host_split)
+        for e in sorted(set(dev) | set(fails), key=lambda x: -float(x)):
+            if e not in dev:
+                failed.append(f"{row.id} {e}")
+                print(f"| {row.id} | {row.case} | {e} | – | failed: {fails[e]} |" + " – |" * 18)
+                continue
+            o, path, _ = dev[e]
+            h = host.get((row.id, e))
+            err = max(o.phi / h.ours.phi, o.grad / h.ours.grad) if h and h.ours.phi and h.ours.grad else None
+            if h and err is not None and err <= valid:
+                rules = h.rules
+            else:
+                invalid.append(f"{row.id} {e}")
+                calls = fmm3d_calls(Path(out_dir) / f"time-{row.id}.md")
+                rules = rules_for(row, rows, machine, grid_dir, calls, o.phi, o.grad)
+            for rule in ("closest", "within"):
+                m = rules.get(rule)
+                if m and m.call:
+                    ratios[rule].append(o.total / m.call.s)
+            cells = []
+            if h:
+                ratios["best"].append(o.total / h.ours.total)
+                ratios["best run"].append(o.run / h.ours.run)
+                faster += o.total < h.ours.total
+                cells += [h.ours.split, f(o.total / h.ours.total, 2), f(o.run / h.ours.run, 2)]
+            else:
+                cells += ["–", "–", "–"]
+            if e in one:
+                s = one[e][0]
+                ratios["split"].append(o.total / s.total)
+                ratios["split run"].append(o.run / s.run)
+                cells += [f(o.total / s.total, 2), f(o.run / s.run, 2)]
+            else:
+                cells += ["–", "–"]
+            print("| " + " | ".join([row.id, row.case, e, o.split, f(o.build), f(o.run), f(o.total),
+                                     f(first_evaluation(path, e)), f"{o.phi:.2e}", f"{o.grad:.2e}", f(err, 4)]
+                                    + ratio_cells(o, rules.get("closest")) + ratio_cells(o, rules.get("within"))
+                                    + cells) + " |")
+            t = device_table(path).get(e)
+            if t:
+                transfers.append((row.id, e, t))
+    print()
+
+    def mean(key):
+        v = ratios[key]
+        return f"{f(common.gmean(v), 2)} over {len(v)}" + (f" ({f(min(v), 2)}–{f(max(v), 2)})" if v else "")
+
+    print(f"- device ÷ FMM3D: closest {mean('closest')}; within 5 % {mean('within')}")
+    print(f"- device ÷ host best split: build + evaluation {mean('best')}, evaluation {mean('best run')}; "
+          f"faster on {faster}")
+    print(f"- device ÷ host {host_split}: build + evaluation {mean('split')}, evaluation {mean('split run')}")
+    print(f"- errors beyond {valid}× the host's (matches on the device's own): {len(invalid)}"
+          + (f": {', '.join(invalid)}" if invalid else ""))
+    print(f"- failed: {len(failed)}" + (f": {', '.join(failed)}" if failed else ""))
+    if transfers:
+        print()
+        print("The device's placement and its last evaluation's transfers and launches (compare's \"Device\" table).")
+        print()
+        print("| row | ε | on the device | upload MB | download MB | uploads | downloads | launches | syncs "
+              "| diagonal launches | diagonal host pairs | matrix launches | plane-wave launches |")
+        print("| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
+        for rid, e, t in transfers:
+            keys = ["evaluation upload bytes", "evaluation download bytes", "evaluation uploads",
+                    "evaluation downloads", "evaluation launches", "evaluation syncs", "diagonal launches",
+                    "diagonal host pairs", "matrix launches", "plane-wave launches"]
+            print(f"| {rid} | {e} | {t.get('on the device', '–')} | " + " | ".join(t.get(k, "–") for k in keys) + " |")
+
+
+def cmd_kinds(args):
+    out_dir, opts = args[0], dict(zip(args[1::2], args[2::2]))
+    host_split = opts.get("--host-split", "1x72")
+    only = re.compile(opts.get("--rows", "."))
+    eps_only = set(opts["--eps"].split(",")) if "--eps" in opts else None
+    rows = ch9_1.read_matrix(opts.get("--matrix", ch9_1.DEFAULT_MATRIX))
+    totals: Dict[str, list] = {k: [0.0, 0.0, 0] for k in KINDS}  # device s, host s, cases
+    lines = []
+    for row in rows:
+        dev = launch_best(out_dir, row.id, "dev")
+        one = launch_best(out_dir, row.id, "ours", host_split)
+        for e in sorted(set(dev) & set(one), key=lambda x: -float(x)):
+            sides = []
+            for _, path, _ in (dev[e], one[e]):
+                levels = {lv.level: lv for lv in common.compare_levels(path) if lv.eps == e}
+                sides.append((levels, work_table(path)))
+            (dl, dw), (hl, hw) = sides
+            shown = only.search(row.id) and (eps_only is None or e in eps_only)
+            for level in sorted(set(dl) & set(hl)):
+                for kind in KINDS:
+                    count = dw.get((e, level), {}).get(kind, 0)
+                    ds, hs = dl[level].seconds.get(kind, 0.0), hl[level].seconds.get(kind, 0.0)
+                    if not count and not ds and not hs:
+                        continue
+                    totals[kind][0] += ds
+                    totals[kind][1] += hs
+                    if shown:
+                        if hw.get((e, level), {}).get(kind, 0) != count:
+                            print(f"{row.id} {e} level {level} {kind}: the work counts differ, device {count}, host "
+                                  f"{hw.get((e, level), {}).get(kind, 0)}", file=sys.stderr)
+                        per = (lambda sec: f"{1e9 * sec / count:.1f}" if count else "–")
+                        lines.append(f"| {row.id} | {e} | {level} | {kind} | {dl[level].p} | {dl[level].m2l} | {count} "
+                                     f"| {ds:.4f} | {hs:.4f} | {per(ds)} | {per(hs)} | {f(ds / hs, 2) if hs else '–'} |")
+            for kind in KINDS:
+                totals[kind][2] += 1
+    print(f"The device and the host at {host_split} per level and kind, each the launch with the smaller build + "
+          "evaluation; seconds of the last evaluation's level calls (the device's with their transfers), ns per unit "
+          "of compare's \"Work\" (docs/helmholtz/tasks/CH7.6.md).")
+    print()
+    print(f"| row | ε | level | kind | p | M2L | count | device s | host {host_split} s | device ns/unit "
+          f"| host ns/unit | device ÷ host |")
+    print("| --- | --- | ---: | --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |")
+    for line in lines:
+        print(line)
+    print()
+    print(f"Per kind over every case with both (the sum of the level calls' seconds):")
+    print()
+    print(f"| kind | cases | device s | host {host_split} s | device ÷ host |")
+    print("| --- | ---: | ---: | ---: | ---: |")
+    for kind in KINDS:
+        d, h, n = totals[kind]
+        print(f"| {kind} | {n} | {d:.3f} | {h:.3f} | {f(d / h, 2) if h else '–'} |")
+
+
 # --- selftest ---------------------------------------------------------------------------------------
 
 COMPARE_HEAD = ("# Helmholtz FMM beside FMM3D\n\n| Workload | N | kD | ε | code | threads | p by level | build s | run s "
@@ -900,7 +1144,100 @@ def selftest():
         assert "| w1-10 | ours (neon) | 1e-3 | 4 | – | – | – | – | – | – |" in text, text
         assert "| w1-30 | ours (neon) | 1e-3 | 1 | – |" in text and "| w1-30 | ours (neon) | 1e-3 | 2 | – |" in text
         assert "| w1-30 | ours (neon) | 1e-3 | 4 | 160x1 | 0.200 | – | 160x1 | 0.100 | – |" in text, text
+    selftest_device()
     print("ch9-1c-tables.py selftest: ok")
+
+
+def _device_output(eps, code, build, run, phi, grad, first, seconds, counts, device=None):
+    """A `compare` output of CH7.6's form: the main row, Build, Levels and Work (one level, 2), Device where given."""
+    text = (COMPARE_HEAD + f"| W1 | 100 | 10 | {eps} | {code} | 1 × 6 | 0×2, 9 | {build} | {run} | {phi} | {grad} "
+            f"| – | – | – | – | 0 | – |\n\n## Build\n\nOurs.\n\n| ε | build | evaluation | first evaluation |\n"
+            f"| --- | ---: | ---: | ---: |\n| {eps} | {build} | {run} | {first} |\n\n## Levels\n\nOurs.\n\n"
+            "| ε | level | abs(k) w | p | V pairs | M2L | P2M | M2M | M2L s | L2L | L2P | P2P | P2L | M2P |\n"
+            "| --- | ---: | ---: | ---: | ---: | --- |" + " ---: |" * 8 + "\n"
+            f"| {eps} | 2 | 2.50 | 9 | 40 | waves | " + " | ".join(f"{x:.4f}" for x in seconds) + " |\n\n"
+            "## Work\n\nOurs.\n\n| ε | level | P2M | M2M | M2L | L2L | L2P | P2P | P2L | M2P |\n"
+            "| --- | ---: |" + " ---: |" * 8 + "\n"
+            f"| {eps} | 2 | " + " | ".join(str(c) for c in counts) + " |\n")
+    if device:
+        text += ("\n## Device\n\nThe device.\n\n| ε | on the device | evaluation upload bytes | evaluation download bytes "
+                 "| evaluation uploads | evaluation downloads | evaluation launches | evaluation syncs | diagonal launches "
+                 "| diagonal host pairs | matrix launches | plane-wave launches |\n| --- | --- |" + " ---: |" * 10 + "\n"
+                 f"| {eps} | {device} | 5.0 | 2.5 | 7 | 4 | 12 | 4 | 0 | 0 | 0 | 8 |\n")
+    return text
+
+
+def selftest_device():
+    """`device` and `kinds` (Helmholtz CH7.6) on hand-made outputs."""
+    import contextlib
+    import io
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        matrix = d / "matrix.txt"
+        matrix.write_text("1 w1-10 w1@10 complex charges 1e-3,1e-6 node L - CH9.1\n")
+        (d / "grid-w1-10.md").write_text(
+            ERRORS_HEAD
+            + "| W1 | 100 | 10 | 1e-3 | default | 4 | 1.0 | 1.0e-4 | 2.0e-4 | 1 | 1 | 0.1 | 1.0 |\n"
+            + "| W1 | 100 | 10 | 1e-5 | default | 4 | 2.0 | 1.0e-7 | 2.0e-7 | 1 | 1 | 0.1 | 1.0 |\n"
+            + "| W1 | 100 | 10 | 1e-4 | default | 4 | 1.5 | 1.0e-6 | 2.0e-6 | 1 | 1 | 0.1 | 1.0 |\n")
+        (d / "time-w1-10.md").write_text(
+            ERRORS_HEAD
+            + "| W1 | 100 | 10 | 1e-3 | default-a | 4 | 1.00 | 1e-4 | 2e-4 | 1 | 1 | 0.2 | 1.5 |\n"
+            + "| W1 | 100 | 10 | 1e-5 | default-a | 4 | 2.00 | 1e-7 | 2e-7 | 1 | 1 | 0.5 | 1.5 |\n")
+        sec = [0.01, 0.0, 0.04, 0.0, 0.02, 0.10, 0.0, 0.0]
+        counts = [100, 0, 40, 0, 100, 5000, 0, 0]
+        # The host: 2 × 3 (best split) and 1 × 6 at both ε; the device at 1 × 6.
+        for e, (phi, grad) in {"1e-3": ("1.0e-4", "2.0e-4"), "1e-6": ("1.0e-7", "2.0e-7")}.items():
+            (d / f"ours-w1-10-{e}-2x3-a.md").write_text(_ours(e, "0.400", "0.600", phi, grad))
+            (d / f"ours-w1-10-{e}-1x6-a.md").write_text(
+                _device_output(e, "ours (neon)", "0.500", "0.800", phi, grad, "0.900", sec, counts))
+        # 1e-3: launch b the faster (0.2 + 0.3), errors 1.005× the host's: valid, at the host's match (default 1e-3,
+        # call 1.00): 0.50; ÷ host best 0.5; ÷ 1 × 6 0.5 / 1.3.
+        dev_sec = [0.002, 0.0, 0.01, 0.0, 0.004, 0.02, 0.0, 0.0]
+        (d / "dev-w1-10-1e-3-1x6-a.md").write_text(_device_output(
+            "1e-3", "ours cuda (neon)", "0.300", "0.300", "1.005e-4", "2.0e-4", "5.0", dev_sec, counts, "P2M, M2L"))
+        (d / "dev-w1-10-1e-3-1x6-b.md").write_text(_device_output(
+            "1e-3", "ours cuda (neon)", "0.200", "0.300", "1.005e-4", "2.0e-4", "4.0", dev_sec, counts, "P2M, M2L"))
+        # 1e-6: a failed (no row, a panic in its .err); b's errors 10× the host's: its own match, default 1e-4,
+        # which has no call.
+        (d / "dev-w1-10-1e-6-1x6-a.md").write_text("")
+        (d / "dev-w1-10-1e-6-1x6-a.err").write_text("oracle: read\nthread 'main' panicked at out of memory\n")
+        (d / "dev-w1-10-1e-6-1x6-b.md").write_text(_device_output(
+            "1e-6", "ours cuda (neon)", "0.200", "0.300", "1.0e-6", "2.0e-6", "4.0", dev_sec, counts))
+        # 1e-8: every launch failed.
+        (d / "dev-w1-10-1e-8-1x6-a.md").write_text("")
+        (d / "dev-w1-10-1e-8-1x6-a.err").write_text("Error: device allocation failed\n")
+        assert failed_device(d, "w1-10") == {"1e-6": "thread 'main' panicked at out of memory",
+                                             "1e-8": "Error: device allocation failed"}
+        best = launch_best(d, "w1-10", "dev")
+        assert best["1e-3"][0].launch == "b" and best["1e-3"][0].total == 0.5
+        assert launch_best(d, "w1-10", "ours", "1x6")["1e-3"][0].total == 1.3
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            cmd_device([str(d), "--matrix", str(matrix), "--machine", "L", "--host-split", "1x6"])
+        text = out.getvalue()
+        t = {r["ε"]: r for r in common.find_table(common.tables_text(text), first="row").rows}
+        r3 = t["1e-3"]
+        assert (r3["device s"], r3["first evaluation s"], r3["÷ host errors"]) == ("0.500", "4.000", "1.0050"), r3
+        assert (r3["closest: build, eps"], r3["device ÷ FMM3D"], r3["÷ host best"]) == ("default, 1e-3", "0.50", "0.50")
+        assert r3["evaluate ÷ (call − tree)"] == "0.37" and r3["÷ host 1x6"] == "0.38", r3
+        r6 = t["1e-6"]
+        assert r6["÷ host errors"] == "10.0000" and r6["closest: build, eps"] == "default, 1e-4, no call", r6
+        assert t["1e-8"]["build s"] == "failed: Error: device allocation failed", t["1e-8"]
+        assert "errors beyond 1.01× the host's (matches on the device's own): 1: w1-10 1e-6" in text, text
+        assert "- failed: 1: w1-10 1e-8" in text and "faster on 2" in text, text
+        assert "| w1-10 | 1e-3 | P2M, M2L | 5.0 | 2.5 | 7 | 4 | 12 | 4 | 0 | 0 | 0 | 8 |" in text, text
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            cmd_kinds([str(d), "--matrix", str(matrix), "--host-split", "1x6", "--eps", "1e-3"])
+        text = out.getvalue()
+        # M2L at level 2: 40 pairs, device 0.01 s (250 ns per pair), host 0.04 s (1000 ns): 0.25.
+        assert "| w1-10 | 1e-3 | 2 | M2L | 9 | waves | 40 | 0.0100 | 0.0400 | 250000.0 | 1000000.0 | 0.25 |" in text, text
+        assert "| w1-10 | 1e-6 |" not in text
+        # Every case with both sides in the sums: P2P 0.02 + 0.02 against 0.10 + 0.10.
+        assert "| P2P | 2 | 0.040 | 0.200 | 0.20 |" in text, text
 
 
 def main():
@@ -909,7 +1246,8 @@ def main():
         sys.exit(2)
     command, args = sys.argv[1], sys.argv[2:]
     commands = {"compare": cmd_compare, "flagged": cmd_flagged, "trace": cmd_trace, "accuracy": cmd_accuracy,
-                "notrun": cmd_notrun, "splits": cmd_splits, "nodes": cmd_nodes}
+                "notrun": cmd_notrun, "splits": cmd_splits, "nodes": cmd_nodes, "device": cmd_device,
+                "kinds": cmd_kinds}
     if command == "selftest":
         selftest()
     elif command in commands and (args or command == "selftest"):
