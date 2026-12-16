@@ -715,7 +715,7 @@ pub(crate) fn block_level_counts(
 }
 
 /// The weights of the work-weighted cut of the Helmholtz FMM (Helmholtz CHA.7e2;
-/// [`HelmholtzFmmBuilder::work_cut`](crate::helmholtz::HelmholtzFmmBuilder::work_cut)): per
+/// `HelmholtzTuning::work_cut`): per
 /// block of `blocks` ([`block_level_counts`]) Σ_l Σ_k α_{l,k} c_{l,k} plus M2L's per-box term,
 /// with `costs` the constants of each level ([`HelmholtzCosts::level_costs`]), in nanoseconds.
 /// M2L's per-call term ([`LevelCosts::m2l_call`]) is once per rank and level, not a block's, and
@@ -741,7 +741,7 @@ pub(crate) fn block_weights(blocks: &[Vec<LevelCounts>], costs: &[LevelCosts]) -
 }
 
 /// The weight of a shared ancestor's downward rows for the assigned `Global` locals (Helmholtz
-/// CH8.6b; [`HelmholtzFmmBuilder::global_assignment`](crate::helmholtz::HelmholtzFmmBuilder::global_assignment),
+/// CH8.6b; `HelmholtzTuning::global_assignment`,
 /// `tetraleaf_plan::global::GlobalLocals`), in nanoseconds rounded to an integer: with `costs` the
 /// constants of the box's level ([`HelmholtzCosts::level_costs`]), L2L's per row, M2L's per V pair
 /// and per box with a V row, and P2L's per source point of the X row, taken as `leaf_points` per

@@ -75,22 +75,24 @@ fn check_v_after_plan(scenario: &Scenario, comm: &SimpleCommunicator) {
     // NEON's V costs named, so that the plans (and the levels left with leaf pairs to raise)
     // are the same on every machine class: x86's waves' crossover is about 11 times NEON's,
     // and its first plan converts every leaf pair of the sphere's level 3.
-    let base = default_builder(scenario)
-        .near_v(VNear::CostModel)
-        .v_raised_price(VRaisedPrice::PerPair)
-        .v_costs(Some(V_COSTS_NEON));
+    let base = default_builder(scenario).tune(|t| {
+        t.near_v(VNear::CostModel)
+            .v_raised_price(VRaisedPrice::PerPair)
+            .v_costs(Some(V_COSTS_NEON))
+    });
     let auto = base
         .clone()
-        .m2l_plane_wave_min_degree(0)
+        .tune(|t| t.m2l_plane_wave_min_degree(0))
         .diagonal(HelmholtzDiagonal::Auto);
     for (setting, off) in [
         (
             "the form taking the waves",
-            auto.clone().diagonal_costs(Some(DEAR_FORM_PAIR)),
+            auto.clone()
+                .tune(|t| t.diagonal_costs(Some(DEAR_FORM_PAIR))),
         ),
         (
             "the waves kept",
-            auto.clone().diagonal_costs(Some(DEARER_FORM)),
+            auto.clone().tune(|t| t.diagonal_costs(Some(DEARER_FORM))),
         ),
         ("Rotation", base.clone().m2l(HelmholtzM2l::Rotation)),
     ] {
@@ -113,7 +115,7 @@ fn check_v_after_plan(scenario: &Scenario, comm: &SimpleCommunicator) {
         let planned = fmm_off.v_crossovers().to_vec();
         drop(fmm_off);
 
-        let on = off.clone().v_after_plan(choice);
+        let on = off.clone().tune(|t| t.v_after_plan(choice));
         let (fmm, output) = run(&on, inputs, kind, comm);
         assert_eq!(fmm.v_after_plan(), choice, "{what}");
         let op = fmm.operator();
@@ -147,10 +149,10 @@ fn check_v_after_plan(scenario: &Scenario, comm: &SimpleCommunicator) {
     // The per-box price (CH4.3b2d) without a raised level: nothing counted, one plan, the
     // per-pair price's output bit for bit.
     let what = format!("{}, the V rule's price per box", scenario.name);
-    let kept = auto.clone().diagonal_costs(Some(DEARER_FORM));
+    let kept = auto.clone().tune(|t| t.diagonal_costs(Some(DEARER_FORM)));
     let (_, output_pair) = run(&kept, inputs, kind, comm);
     let (fmm, output) = run(
-        &kept.v_raised_price(VRaisedPrice::PerBox),
+        &kept.tune(|t| t.v_raised_price(VRaisedPrice::PerBox)),
         inputs,
         kind,
         comm,
@@ -206,11 +208,13 @@ fn check_v_raised(scenario: &Scenario, comm: &SimpleCommunicator) {
     // Leaves of up to 128 points, so that the per-pair crossover leaves leaf pairs to convert.
     let base = default_builder(scenario)
         .max_points_per_leaf(128)
-        .near_v(VNear::CostModel)
-        .v_raised_price(VRaisedPrice::PerPair)
-        .v_costs(Some(V_COSTS_NEON))
-        .diagonal_costs(Some(DIAGONAL_COSTS_NEON))
-        .m2l_plane_wave_min_degree(0);
+        .tune(|t| {
+            t.near_v(VNear::CostModel)
+                .v_raised_price(VRaisedPrice::PerPair)
+                .v_costs(Some(V_COSTS_NEON))
+                .diagonal_costs(Some(DIAGONAL_COSTS_NEON))
+                .m2l_plane_wave_min_degree(0)
+        });
     // The degrees given: Rotation's (no waves, nothing raised).
     let (rotation, rotation_output) = run(
         &base.clone().m2l(HelmholtzM2l::Rotation),
@@ -227,7 +231,7 @@ fn check_v_raised(scenario: &Scenario, comm: &SimpleCommunicator) {
         &base
             .clone()
             .m2l(HelmholtzM2l::Rotation)
-            .v_raised_price(VRaisedPrice::PerBox),
+            .tune(|t| t.v_raised_price(VRaisedPrice::PerBox)),
         inputs,
         kind,
         comm,
@@ -283,7 +287,9 @@ fn check_v_raised(scenario: &Scenario, comm: &SimpleCommunicator) {
     drop(fmm_pair);
     let errors_pair = errors(scenario, inputs, &output_pair, 0, comm);
 
-    let on = base.clone().v_raised_price(VRaisedPrice::PerBox);
+    let on = base
+        .clone()
+        .tune(|t| t.v_raised_price(VRaisedPrice::PerBox));
     let (fmm, output) = run(&on, inputs, kind, comm);
     assert_eq!(fmm.v_raised_price(), VRaisedPrice::PerBox, "{what}");
     assert!(!fmm.replanned(), "{what}: a second plan");
@@ -374,7 +380,9 @@ fn check_v_raised(scenario: &Scenario, comm: &SimpleCommunicator) {
         "{}, the V rule after the plan on raised levels",
         scenario.name
     );
-    let trusted = base.clone().v_after_plan(VAfterPlan::RaisedLevels);
+    let trusted = base
+        .clone()
+        .tune(|t| t.v_after_plan(VAfterPlan::RaisedLevels));
     let (fmm, output) = run(&trusted, inputs, kind, comm);
     // The first plan's crossovers and the operator's M2L per level: `PerPair`'s (Helmholtz
     // CHA.5b moved these assertions here from `check_v_after_plan`'s removed `AllLevels` cases).
@@ -480,7 +488,7 @@ fn check_near_v(scenario: &Scenario, crossover: f64, comm: &SimpleCommunicator) 
         // the plan, asserted against the operator's) take part at ε = 10⁻³.
         (
             "Auto with waves",
-            default_builder(scenario).m2l_plane_wave_min_degree(0),
+            default_builder(scenario).tune(|t| t.m2l_plane_wave_min_degree(0)),
         ),
     ] {
         let (fmm_off, output_off) = run(&off, &inputs, kind, comm);
@@ -503,7 +511,7 @@ fn check_near_v(scenario: &Scenario, crossover: f64, comm: &SimpleCommunicator) 
 
         let name = &format!("{}, V pairs at 0, {setting}", scenario.name);
         let (fmm, output) = run(
-            &off.clone().near_v(VNear::Crossover(0.0)),
+            &off.clone().tune(|t| t.near_v(VNear::Crossover(0.0))),
             &inputs,
             kind,
             comm,
@@ -519,7 +527,7 @@ fn check_near_v(scenario: &Scenario, crossover: f64, comm: &SimpleCommunicator) 
         ];
         for choice in choices {
             let name = &format!("{}, V pairs {choice}, {setting}", scenario.name);
-            let on = off.clone().near_v(choice);
+            let on = off.clone().tune(|t| t.near_v(choice));
             let (fmm, output) = run(&on, &inputs, kind, comm);
             assert_eq!(fmm.near_v(), choice, "{name}");
             let pairs = fmm.plan().near_pairs();
@@ -618,7 +626,7 @@ fn check_near_wx(scenario: &Scenario, crossover: f64, comm: &SimpleCommunicator)
 
         let name = &format!("{}, W and X pairs at 0, {setting}", scenario.name);
         let zero = WxNear::Crossovers { w: 0.0, x: 0.0 };
-        let (fmm, output) = run(&off.clone().near_wx(zero), &inputs, kind, comm);
+        let (fmm, output) = run(&off.clone().tune(|t| t.near_wx(zero)), &inputs, kind, comm);
         let pairs = fmm.plan().near_pairs();
         assert_eq!(pairs.w_converted + pairs.x_converted, 0, "{name}");
         assert_same(name, &output, &output_off, comm);
@@ -647,7 +655,7 @@ fn check_near_wx(scenario: &Scenario, crossover: f64, comm: &SimpleCommunicator)
                 "{}, W and X pairs {choice}, V {near_v}, {setting}",
                 scenario.name
             );
-            let on = off.clone().near_wx(choice).near_v(near_v);
+            let on = off.clone().tune(|t| t.near_wx(choice).near_v(near_v));
             let (fmm, output) = run(&on, &inputs, kind, comm);
             assert_eq!(fmm.near_wx(), choice, "{name}");
             let pairs = fmm.plan().near_pairs();
@@ -722,17 +730,19 @@ fn check_dipole_prices(scenario: &Scenario, comm: &SimpleCommunicator) {
     };
     let inputs = DipoleInputs::new(scenario, comm);
     let kind = scenario.charges;
-    let base = builder(scenario)
-        .near_v(VNear::CostModel)
-        .near_wx(WxNear::CostModel);
-    let charges_priced = base.clone().dipole_prices(DipolePricing::Charges);
+    let base = builder(scenario).tune(|t| t.near_v(VNear::CostModel).near_wx(WxNear::CostModel));
+    let charges_priced = base
+        .clone()
+        .tune(|t| t.dipole_prices(DipolePricing::Charges));
     let prices = DipolePrices {
         p2p: 1.5,
         p2p_potential: 1.25,
         p2m: 4.0,
         p2l: 2.0,
     };
-    let named = base.clone().dipole_prices(DipolePricing::Named(prices));
+    let named = base
+        .clone()
+        .tune(|t| t.dipole_prices(DipolePricing::Named(prices)));
     let crossovers =
         |fmm: &HelmholtzFmm<'_, f64>| (fmm.v_crossovers().to_vec(), fmm.wx_crossovers().to_vec());
     // Charges alone: nothing applies.
@@ -756,7 +766,9 @@ fn check_dipole_prices(scenario: &Scenario, comm: &SimpleCommunicator) {
     let close = |got: f64, want: f64| (got - want).abs() <= 1e-12 * want.abs();
     for sources in DIPOLE_TYPES {
         let what = format!("{}, {sources}", scenario.name);
-        let off = base.clone().near_v(VNear::Off).near_wx(WxNear::Off);
+        let off = base
+            .clone()
+            .tune(|t| t.near_v(VNear::Off).near_wx(WxNear::Off));
         let (_, output_off) = run_sources(&off, &inputs, (kind, sources), comm);
         let (phi_off, grad_off) = dipole_errors(scenario, &inputs, sources, &output_off, comm);
         let (fmm, output_charges) = run_sources(&charges_priced, &inputs, (kind, sources), comm);
@@ -893,12 +905,14 @@ fn helmholtz_near() {
         for leaf in [8, 128] {
             let builder = default_builder(&scenario)
                 .max_points_per_leaf(leaf)
-                .near_v(VNear::CostModel)
-                .v_raised_price(VRaisedPrice::PerPair)
-                .v_costs(Some(V_COSTS_NEON))
-                .diagonal_costs(Some(DIAGONAL_COSTS_NEON))
-                .m2l_plane_wave_min_degree(0)
-                .v_after_plan(VAfterPlan::RaisedLevels);
+                .tune(|t| {
+                    t.near_v(VNear::CostModel)
+                        .v_raised_price(VRaisedPrice::PerPair)
+                        .v_costs(Some(V_COSTS_NEON))
+                        .diagonal_costs(Some(DIAGONAL_COSTS_NEON))
+                        .m2l_plane_wave_min_degree(0)
+                        .v_after_plan(VAfterPlan::RaisedLevels)
+                });
             let label = format!("VAfterPlan, {leaf} points per leaf");
             let got = check_global_locals(&label, &scenario, builder, &comm);
             if got.replanned && (comm.size() < 4 || got.left > 0) {

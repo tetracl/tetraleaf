@@ -187,6 +187,9 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
 - The approximate M2Ls (the exponential M2L, the diagonal form) are f64 only (f32 for the form at
   ε ≥ 10⁻⁴, D3), and their FMM errors stay within `PLANE_WAVE_RATIO` and `DIAGONAL_RATIO` (1.1) of
   Rotation's. A converted near pair (V, W, X) is exact: within `NEAR_ERROR_BOUND` of the rules off.
+- `HelmholtzFmmBuilder` holds the user's settings alone (the problem, the resources, the M2L the user picks); every
+  other setting (measurement, oracle, test, H8, a signed-off rule's switch) is a setter of the hidden `HelmholtzTuning`,
+  reached by `builder.tune(|t| …)` (CHA.5c): a new one goes there, its field read in the build as `self.tuning.<field>`.
 - Measurement and test settings are never rules, are off or empty by default and change no other
   output: `M2lOverride`, `PlaneWavePrecision::PerLevel`, `VAfterPlan`, `reference_leaves`, `pair_calls`,
   `m2l_tables_everywhere`, `phi_fingerprint_salt`. `TransferBuild::Direct` is the interpolated build's oracle,

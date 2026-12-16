@@ -137,7 +137,7 @@ fn check_errors(comm: &SimpleCommunicator) {
     );
 
     let error = builder(scenario)
-        .c_leaf(0.0)
+        .tune(|t| t.c_leaf(0.0))
         .build::<f64, _>(&inputs.sources, &inputs.targets, comm)
         .err();
     assert!(
@@ -148,7 +148,7 @@ fn check_errors(comm: &SimpleCommunicator) {
     // A pruning threshold that is not finite and positive (CH2.3a).
     for theta in [0.0, -1.0, f64::NAN, f64::INFINITY] {
         let error = builder(scenario)
-            .pruning(Pruning::Threshold(theta))
+            .tune(|t| t.pruning(Pruning::Threshold(theta)))
             .build::<f64, _>(&inputs.sources, &inputs.targets, comm)
             .err();
         assert!(
@@ -200,7 +200,7 @@ fn check_errors(comm: &SimpleCommunicator) {
     // A V crossover below 0 or not a number (CH4.0d2).
     for n in [-1.0, f64::NAN] {
         let error = builder(scenario)
-            .near_v(VNear::Crossover(n))
+            .tune(|t| t.near_v(VNear::Crossover(n)))
             .build::<f64, _>(&inputs.sources, &inputs.targets, comm)
             .err();
         assert!(
@@ -212,7 +212,7 @@ fn check_errors(comm: &SimpleCommunicator) {
     // W and X crossovers below 0 or not a number (CH4.0d3).
     for (w, x) in [(-1.0, 1.0), (1.0, f64::NAN)] {
         let error = builder(scenario)
-            .near_wx(WxNear::Crossovers { w, x })
+            .tune(|t| t.near_wx(WxNear::Crossovers { w, x }))
             .build::<f64, _>(&inputs.sources, &inputs.targets, comm)
             .err();
         assert!(
@@ -373,7 +373,7 @@ fn check_empty_boxes(scenario: &Scenario, comm: &SimpleCommunicator) -> [usize; 
         ),
         (
             "Auto without the term",
-            default_builder(scenario).batched_term(false),
+            default_builder(scenario).tune(|t| t.batched_term(false)),
         ),
         ("the default", default_builder(scenario)),
     ];
@@ -381,7 +381,7 @@ fn check_empty_boxes(scenario: &Scenario, comm: &SimpleCommunicator) -> [usize; 
         let name = &format!("{}, empty boxes, {setting}", scenario.name);
         let (fmm, output) = run(&on, &inputs, kind, comm);
         assert!(fmm.empty_boxes(), "{name}: the rule is on by default");
-        let off = on.clone().empty_boxes(false);
+        let off = on.clone().tune(|t| t.empty_boxes(false));
         let (fmm_off, output_off) = run(&off, &inputs, kind, comm);
         assert!(!fmm_off.empty_boxes(), "{name}");
         assert_eq!(fmm_off.plan().empty_boxes(), Default::default(), "{name}");
@@ -436,7 +436,7 @@ fn check_leaf_sizes(scenario: &Scenario, comm: &SimpleCommunicator) {
         );
         let built = default_builder(scenario)
             .max_points_per_leaf(points)
-            .c_leaf(c_leaf);
+            .tune(|t| t.c_leaf(c_leaf));
         let (fmm, output) = run(&built, &inputs, kind, comm);
         assert_eq!(fmm.max_points_per_leaf(), points, "{name}");
         assert_eq!(fmm.c_leaf(), c_leaf, "{name}");
@@ -560,13 +560,14 @@ fn check_defaults(scenario: &Scenario, comm: &SimpleCommunicator) {
     drop(fmm);
     let named = default_builder(scenario)
         .max_points_per_leaf(points)
-        .c_leaf(DEFAULT_C_LEAF)
-        .near_v(VNear::CostModel)
-        .v_raised_price(VRaisedPrice::PerBox)
-        .near_wx(WxNear::CostModel)
+        .tune(|t| {
+            t.c_leaf(DEFAULT_C_LEAF)
+                .near_v(VNear::CostModel)
+                .v_raised_price(VRaisedPrice::PerBox)
+                .near_wx(WxNear::CostModel)
+        })
         .diagonal(HelmholtzDiagonal::Auto)
-        .pruning(Pruning::default())
-        .node_tables(node_tables);
+        .tune(|t| t.pruning(Pruning::default()).node_tables(node_tables));
     let (_, output_named) = run(&named, &inputs, kind, comm);
     assert_same(&format!("{name}: named"), &output_named, &output, comm);
     let (_, threaded) = run(&defaults.clone().threads(2), &inputs, kind, comm);
@@ -729,7 +730,12 @@ fn check_complex_pruning_default(scenario: &Scenario, comm: &SimpleCommunicator)
     );
     drop(fmm);
     let (phi, grad) = errors(scenario, &inputs, &output, 0, comm);
-    let (fmm_off, unpruned) = run(&defaults.clone().pruning(Pruning::Off), &inputs, kind, comm);
+    let (fmm_off, unpruned) = run(
+        &defaults.clone().tune(|t| t.pruning(Pruning::Off)),
+        &inputs,
+        kind,
+        comm,
+    );
     assert_eq!(fmm_off.pruned_levels(), 0, "{name}: off");
     assert!(
         !fmm_off.regimes().contains(&Regime::Decaying),
@@ -842,7 +848,7 @@ fn check_routing(scenario: &Scenario, comm: &SimpleCommunicator) {
     ] {
         let builder = default_builder(scenario)
             .max_points_per_leaf(ROUTING_LEAF_POINTS)
-            .multipole_routing(routing);
+            .tune(|t| t.multipole_routing(routing));
         let (fmm, output) = run(&builder, &inputs, kind, comm);
         let traffic = fmm.exchange_traffic();
         let reported = fmm.multipole_routing() == routing && fmm.multipole_node() == node;
@@ -889,7 +895,7 @@ fn check_routing(scenario: &Scenario, comm: &SimpleCommunicator) {
     }
     let error = default_builder(scenario)
         .max_points_per_leaf(ROUTING_LEAF_POINTS)
-        .multipole_routing(MultipoleRouting::Tree { fan_out: 1 })
+        .tune(|t| t.multipole_routing(MultipoleRouting::Tree { fan_out: 1 }))
         .build::<f64, _>(&inputs.sources, &inputs.targets, comm)
         .err();
     let refused = matches!(
@@ -927,7 +933,7 @@ fn check_top_cap(scenario: &Scenario, comm: &SimpleCommunicator) {
     let builder = |bytes| {
         default_builder(scenario)
             .max_points_per_leaf(ROUTING_LEAF_POINTS)
-            .top_bytes(bytes)
+            .tune(|t| t.top_bytes(bytes))
     };
     // The gathered buffer's bytes, R's boxes and the slots the gather wrote, on this rank.
     let top = |fmm: &HelmholtzFmm<'_, f64>| {
@@ -1044,8 +1050,7 @@ fn check_multipole_buffers(scenario: &Scenario, comm: &SimpleCommunicator) {
         let builder = |buffers| {
             default_builder(scenario)
                 .max_points_per_leaf(ROUTING_LEAF_POINTS)
-                .multipole_routing(routing)
-                .multipole_buffers(buffers)
+                .tune(|t| t.multipole_routing(routing).multipole_buffers(buffers))
         };
         let (per_level, reference) = run(&builder(MultipoleBuffers::PerLevel), &inputs, kind, comm);
         let shared_builder = builder(MultipoleBuffers::Shared);
@@ -1084,7 +1089,7 @@ fn check_multipole_buffers(scenario: &Scenario, comm: &SimpleCommunicator) {
     };
     if size > 1 {
         let error = default_builder(scenario)
-            .multipole_buffers(buffers)
+            .tune(|t| t.multipole_buffers(buffers))
             .build::<f64, _>(&inputs.sources, &inputs.targets, comm)
             .err();
         let refused = matches!(
@@ -1319,7 +1324,10 @@ fn check_work_cut(scenario: &Scenario, comm: &SimpleCommunicator) -> bool {
     for (setting, builder) in [
         ("default_builder", default_builder(scenario)),
         ("the defaults", defaults),
-        ("pair bodies", default_builder(scenario).pair_calls(true)),
+        (
+            "pair bodies",
+            default_builder(scenario).tune(|t| t.pair_calls(true)),
+        ),
         (
             "Rotation",
             default_builder(scenario).m2l(HelmholtzM2l::Rotation),
@@ -1328,19 +1336,21 @@ fn check_work_cut(scenario: &Scenario, comm: &SimpleCommunicator) -> bool {
             "Rotation with the near rules",
             default_builder(scenario)
                 .m2l(HelmholtzM2l::Rotation)
-                .near_v(VNear::CostModel)
-                .near_wx(WxNear::CostModel)
-                .v_costs(Some(V_COSTS_X86))
-                .wx_costs(Some(WX_COSTS_X86)),
+                .tune(|t| {
+                    t.near_v(VNear::CostModel)
+                        .near_wx(WxNear::CostModel)
+                        .v_costs(Some(V_COSTS_X86))
+                        .wx_costs(Some(WX_COSTS_X86))
+                }),
         ),
     ] {
         let name = &format!("{}, the work-weighted cut under {setting}", scenario.name);
-        let builder = builder.cost_model(HELMHOLTZ_COSTS_X86);
+        let builder = builder.tune(|t| t.cost_model(HELMHOLTZ_COSTS_X86));
         let (fmm, off) = run(&builder, &inputs, kind, comm);
         let off_ok = !fmm.work_cut() && !fmm.recut() && fmm.build_timings().cut == Duration::ZERO;
         let off_model = modelled(&fmm);
         drop(fmm);
-        let on = builder.work_cut(true);
+        let on = builder.tune(|t| t.work_cut(true));
         let (fmm, output) = run(&on, &inputs, kind, comm);
         let recut = fmm.recut();
         let agreed = everywhere(recut, comm) == !everywhere(!recut, comm);
@@ -1653,8 +1663,7 @@ fn helmholtz_fmm() {
     let leaves = |builder: HelmholtzFmmBuilder| builder.max_points_per_leaf(ROUTING_LEAF_POINTS);
     let near = |scenario: &Scenario| {
         leaves(default_builder(scenario))
-            .near_v(VNear::CostModel)
-            .near_wx(WxNear::CostModel)
+            .tune(|t| t.near_v(VNear::CostModel).near_wx(WxNear::CostModel))
     };
     let blob = &blob_scenario();
     let yukawa = &yukawa_scenarios()[1];
@@ -1673,8 +1682,7 @@ fn helmholtz_fmm() {
             blob,
             leaves(default_builder(blob))
                 .m2l(HelmholtzM2l::Rotation)
-                .work_cut(true)
-                .cost_model(HELMHOLTZ_COSTS_X86),
+                .tune(|t| t.work_cut(true).cost_model(HELMHOLTZ_COSTS_X86)),
             several.then_some(Reached::Recut),
         ),
         ("the near rules", yukawa, near(yukawa), None),

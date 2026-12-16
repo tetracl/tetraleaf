@@ -68,7 +68,12 @@ pub fn check(scenario: &Scenario, comm: &SimpleCommunicator) {
         );
     }
 
-    let (_, pairs) = run(&builder.clone().pair_calls(true), &inputs, kind, comm);
+    let (_, pairs) = run(
+        &builder.clone().tune(|t| t.pair_calls(true)),
+        &inputs,
+        kind,
+        comm,
+    );
     assert_same(
         &format!("{}: pair by pair", scenario.name),
         &pairs,
@@ -116,7 +121,7 @@ pub fn check_kernels(scenario: &Scenario, comm: &SimpleCommunicator) {
                 &builder
                     .clone()
                     .p2p_kernel(P2pChoice::Isa(isa))
-                    .reference_leaves(true),
+                    .tune(|t| t.reference_leaves(true)),
                 &inputs,
                 kind,
                 comm,
@@ -184,7 +189,7 @@ pub fn check_leaf_kernel(scenario: &Scenario, comm: &SimpleCommunicator) {
         "{name}: the default runs the batched P2M and L2P"
     );
     drop(fmm);
-    let reference_builder = builder.clone().reference_leaves(true);
+    let reference_builder = builder.clone().tune(|t| t.reference_leaves(true));
     let (fmm, reference) = run(&reference_builder, &inputs, kind, comm);
     assert!(!fmm.operator().leaves_batched());
     assert!(fmm.operator().reference_leaves());
@@ -304,7 +309,7 @@ pub fn check_pruning(scenario: &Scenario, comm: &SimpleCommunicator) -> bool {
     let kind = scenario.charges;
     let inputs = Inputs::new(scenario, 1, comm);
     let off = builder(scenario);
-    let pruning = off.clone().pruning(Pruning::Threshold(1.0));
+    let pruning = off.clone().tune(|t| t.pruning(Pruning::Threshold(1.0)));
     let (fmm_off, unpruned) = run(&off, &inputs, kind, comm);
     assert_eq!(fmm_off.pruning(), Pruning::Off);
     assert_eq!(fmm_off.pruned_levels(), 0, "{}: off", scenario.name);
@@ -437,7 +442,12 @@ pub fn check_pruning(scenario: &Scenario, comm: &SimpleCommunicator) -> bool {
         &output,
         comm,
     );
-    let (_, pairs) = run(&pruning.clone().pair_calls(true), &inputs, kind, comm);
+    let (_, pairs) = run(
+        &pruning.clone().tune(|t| t.pair_calls(true)),
+        &inputs,
+        kind,
+        comm,
+    );
     assert_same(
         &format!("{}: pruned, pair by pair", scenario.name),
         &pairs,
@@ -453,14 +463,19 @@ pub fn check_pruning(scenario: &Scenario, comm: &SimpleCommunicator) -> bool {
         comm,
     );
 
-    let (_, named_off) = run(&off.clone().pruning(Pruning::Off), &inputs, kind, comm);
+    let (_, named_off) = run(
+        &off.clone().tune(|t| t.pruning(Pruning::Off)),
+        &inputs,
+        kind,
+        comm,
+    );
     assert_same(
         &format!("{}: Pruning::Off named", scenario.name),
         &named_off,
         &unpruned,
         comm,
     );
-    let none = off.clone().pruning(Pruning::Threshold(1e-200));
+    let none = off.clone().tune(|t| t.pruning(Pruning::Threshold(1e-200)));
     let (fmm, nothing) = run(&none, &inputs, kind, comm);
     assert_eq!(fmm.pruned_levels(), 0, "{}: θ_D = 1e-200", scenario.name);
     drop(fmm);
@@ -551,8 +566,10 @@ pub fn check_global_locals(
     };
     let paths =
         |fmm: &HelmholtzFmm<'_, f64>| (fmm.replanned(), fmm.yukawa_replanned(), fmm.recut());
-    let shared = builder.clone().global_assignment(GlobalAssignment::Shared);
-    let assigned = builder.global_assignment(GlobalAssignment::Assigned);
+    let shared = builder
+        .clone()
+        .tune(|t| t.global_assignment(GlobalAssignment::Shared));
+    let assigned = builder.tune(|t| t.global_assignment(GlobalAssignment::Assigned));
     let (fmm, reference) = run(&shared, &inputs, kind, comm);
     let quiet = fmm.global_assignment() == GlobalAssignment::Shared
         && fmm.global_locals() == GlobalLocalsReport::default();
@@ -624,7 +641,9 @@ pub fn check_global_locals(
     let differing = if rank == 0 {
         assigned.clone()
     } else {
-        assigned.clone().global_assignment(GlobalAssignment::Shared)
+        assigned
+            .clone()
+            .tune(|t| t.global_assignment(GlobalAssignment::Shared))
     };
     let result = differing.build::<f64, _>(&inputs.sources, &inputs.targets, comm);
     let refused = if size == 1 {

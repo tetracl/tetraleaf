@@ -202,7 +202,7 @@ fn library_builder(scenario: &Scenario) -> HelmholtzFmmBuilder {
         .gradients(scenario.gradients)
         .domain(PhysicalBox::new([0.0, 0.0, 0.0, 1.0, 1.0, 1.0]))
         .max_points_per_leaf(32)
-        .diagonal_costs(Some(DIAGONAL_COSTS_NEON))
+        .tune(|t| t.diagonal_costs(Some(DIAGONAL_COSTS_NEON)))
 }
 
 /// Builds and evaluates at T, the charges rounded to T.
@@ -317,13 +317,15 @@ fn check_assigned(scenario: &Scenario, builder: HelmholtzFmmBuilder, comm: &Simp
     let kind = scenario.charges;
     let builder = builder.max_points_per_leaf(8);
     let shared = run_at::<f64>(
-        &builder.clone().global_assignment(GlobalAssignment::Shared),
+        &builder
+            .clone()
+            .tune(|t| t.global_assignment(GlobalAssignment::Shared)),
         &inputs,
         kind,
         comm,
     );
     let assigned = run_at::<f64>(
-        &builder.global_assignment(GlobalAssignment::Assigned),
+        &builder.tune(|t| t.global_assignment(GlobalAssignment::Assigned)),
         &inputs,
         kind,
         comm,
@@ -384,15 +386,16 @@ fn check_case<T: SimdScalar + Equivalence + Default>(
     let kind = scenario.charges;
     let same_levels = builder
         .vectors(2)
-        .dense_node_budget(usize::MAX)
-        .diagonal_budget(usize::MAX);
+        .tune(|t| t.dense_node_budget(usize::MAX).diagonal_budget(usize::MAX));
     let private = run_at::<T>(
-        &same_levels.clone().node_tables(NodeTables::PerRank),
+        &same_levels
+            .clone()
+            .tune(|t| t.node_tables(NodeTables::PerRank)),
         &inputs,
         kind,
         comm,
     );
-    let shared_builder = same_levels.node_tables(NodeTables::PerNode);
+    let shared_builder = same_levels.tune(|t| t.node_tables(NodeTables::PerNode));
     let shared = run_at::<T>(&shared_builder, &inputs, kind, comm);
     // At least `min_levels` levels run the family (or, with no family named, take the diagonal
     // form): with two, a window holds levels at offsets.
@@ -430,7 +433,7 @@ fn check_case<T: SimdScalar + Equivalence + Default>(
     // The source signatures once per node (Helmholtz CH8.0c2a): the diagonal cases only.
     let signatures = family.is_empty().then(|| {
         let per_rank = run_at::<T>(
-            &shared_builder.clone().signatures_per_rank(true),
+            &shared_builder.clone().tune(|t| t.signatures_per_rank(true)),
             &inputs,
             kind,
             comm,
@@ -441,7 +444,9 @@ fn check_case<T: SimdScalar + Equivalence + Default>(
     // the diagonal cases only.
     let fill = family.is_empty().then(|| {
         let leader = run_at::<T>(
-            &shared_builder.clone().diagonal_tables_by_leader(true),
+            &shared_builder
+                .clone()
+                .tune(|t| t.diagonal_tables_by_leader(true)),
             &inputs,
             kind,
             comm,
@@ -676,9 +681,10 @@ fn check_fill(shared: &Run, leader: &Run, private: &Run, node: &Node) -> (bool, 
 fn check_fill_store(scenario: &Scenario, builder: HelmholtzFmmBuilder, comm: &SimpleCommunicator) {
     let inputs = Inputs::new(scenario, 1, comm);
     let kind = scenario.charges;
-    let builder = builder
-        .diagonal_budget(usize::MAX)
-        .node_tables(NodeTables::PerNode);
+    let builder = builder.tune(|t| {
+        t.diagonal_budget(usize::MAX)
+            .node_tables(NodeTables::PerNode)
+    });
     let storeless = run_at::<f64>(&builder, &inputs, kind, comm);
     let stored = builder.table_store(TableStores::new(1 << 30));
     let first = run_at::<f64>(&stored, &inputs, kind, comm);
@@ -810,23 +816,28 @@ fn check_budget(scenario: &Scenario, comm: &SimpleCommunicator) {
     let kind = scenario.charges;
     let dense = builder(scenario).m2l(HelmholtzM2l::Dense);
     let probe = run_at::<f64>(
-        &dense.clone().dense_budget(0).dense_node_budget(usize::MAX),
+        &dense
+            .clone()
+            .dense_budget(0)
+            .tune(|t| t.dense_node_budget(usize::MAX)),
         &inputs,
         kind,
         comm,
     );
     let finest = probe.degrees.len() - 1;
     let budget = DenseM2l::<f64>::level_bytes(probe.degrees[finest]);
-    let tight = dense.dense_budget(budget).dense_node_budget(budget);
+    let tight = dense
+        .dense_budget(budget)
+        .tune(|t| t.dense_node_budget(budget));
     let per_rank = run_at::<f64>(&tight, &inputs, kind, comm);
     let per_node = run_at::<f64>(
-        &tight.clone().node_tables(NodeTables::PerNode),
+        &tight.clone().tune(|t| t.node_tables(NodeTables::PerNode)),
         &inputs,
         kind,
         comm,
     );
     let undivided = run_at::<f64>(
-        &tight.clone().dense_node_budget(usize::MAX),
+        &tight.clone().tune(|t| t.dense_node_budget(usize::MAX)),
         &inputs,
         kind,
         comm,
@@ -874,11 +885,11 @@ fn check_signature_budget(scenario: &Scenario, comm: &SimpleCommunicator) {
     let kind = scenario.charges;
     let ruled = builder(scenario)
         .diagonal(HelmholtzDiagonal::Rule)
-        .node_tables(NodeTables::PerNode);
+        .tune(|t| t.node_tables(NodeTables::PerNode));
     // The probe: a budget too large to bind, under which the node's unions are counted.
     let fmm = ruled
         .clone()
-        .diagonal_budget(1 << 50)
+        .tune(|t| t.diagonal_budget(1 << 50))
         .build::<f64, _>(&inputs.sources, &inputs.targets, comm)
         .unwrap_or_else(|error| panic!("rank {}: the build: {error}", comm.rank()));
     let op = fmm.operator();
@@ -905,13 +916,22 @@ fn check_signature_budget(scenario: &Scenario, comm: &SimpleCommunicator) {
         })
         .max()
         .unwrap_or(0);
-    let probe = run_at::<f64>(&ruled.clone().diagonal_budget(1 << 50), &inputs, kind, comm);
-    let per_node = run_at::<f64>(&ruled.clone().diagonal_budget(budget), &inputs, kind, comm);
+    let probe = run_at::<f64>(
+        &ruled.clone().tune(|t| t.diagonal_budget(1 << 50)),
+        &inputs,
+        kind,
+        comm,
+    );
+    let per_node = run_at::<f64>(
+        &ruled.clone().tune(|t| t.diagonal_budget(budget)),
+        &inputs,
+        kind,
+        comm,
+    );
     let per_rank = run_at::<f64>(
         &ruled
             .clone()
-            .diagonal_budget(budget)
-            .signatures_per_rank(true),
+            .tune(|t| t.diagonal_budget(budget).signatures_per_rank(true)),
         &inputs,
         kind,
         comm,
@@ -957,7 +977,7 @@ fn check_diagonal_wiring(scenario: &Scenario, comm: &SimpleCommunicator) {
     let budget = 3 << 30;
     let base = builder(scenario)
         .diagonal(HelmholtzDiagonal::Rule)
-        .diagonal_budget(budget);
+        .tune(|t| t.diagonal_budget(budget));
     let wiring = |b: HelmholtzFmmBuilder| {
         let fmm = b
             .build::<f64, _>(&inputs.sources, &inputs.targets, comm)
@@ -974,16 +994,15 @@ fn check_diagonal_wiring(scenario: &Scenario, comm: &SimpleCommunicator) {
     };
     let (rank_share, rank_tables, per, rank_union) = wiring(base.clone());
     let (node_share, node_tables, _, node_union) =
-        wiring(base.clone().node_tables(NodeTables::PerNode));
+        wiring(base.clone().tune(|t| t.node_tables(NodeTables::PerNode)));
     let (_, _, _, per_rank_union) = wiring(
         base.clone()
+            .tune(|t| t.node_tables(NodeTables::PerNode).signatures_per_rank(true)),
+    );
+    let (_, open_tables, _, open_union) = wiring(base.tune(|t| {
+        t.diagonal_budget(usize::MAX)
             .node_tables(NodeTables::PerNode)
-            .signatures_per_rank(true),
-    );
-    let (_, open_tables, _, open_union) = wiring(
-        base.diagonal_budget(usize::MAX)
-            .node_tables(NodeTables::PerNode),
-    );
+    }));
     // The node's union of each level's sources (Helmholtz CH8.0c2a): counted under `PerNode` with a
     // budget and the signatures per node alone; a level of the cube's has V sources from level 2 on.
     let union_ok = rank_union.is_none()
@@ -1028,7 +1047,12 @@ fn check_default(scenario: &Scenario, node: &Node, comm: &SimpleCommunicator) {
     } else {
         NodeTables::PerRank
     };
-    let named = run_at::<f64>(&base.clone().node_tables(expected), &inputs, kind, comm);
+    let named = run_at::<f64>(
+        &base.clone().tune(|t| t.node_tables(expected)),
+        &inputs,
+        kind,
+        comm,
+    );
     // The agreed ranks per node against this test's own split: at least this node's ranks, at most
     // every rank (so on one machine with several ranks the default is checked per node).
     let ok = default.ranks_per_node >= node.size()
@@ -1078,11 +1102,9 @@ fn check_disagreement(scenario: &Scenario, comm: &SimpleCommunicator) {
     use NodeTables::{Auto, PerNode, PerRank};
     for (first, rest) in [(PerNode, PerRank), (Auto, PerRank), (Auto, PerNode)] {
         let tables = if comm.rank() == 0 { first } else { rest };
-        let result = builder(scenario).node_tables(tables).build::<f64, _>(
-            &inputs.sources,
-            &inputs.targets,
-            comm,
-        );
+        let result = builder(scenario)
+            .tune(|t| t.node_tables(tables))
+            .build::<f64, _>(&inputs.sources, &inputs.targets, comm);
         let ok = match (&result, comm.size()) {
             (Ok(_), 1) => true,
             (Err(HelmholtzFmmError::NodeTables), size) => size > 1,
@@ -1109,22 +1131,20 @@ fn check_disagreement(scenario: &Scenario, comm: &SimpleCommunicator) {
     for (what, b) in [
         (
             "signatures_per_rank",
-            builder(scenario).signatures_per_rank(differ),
+            builder(scenario).tune(|t| t.signatures_per_rank(differ)),
         ),
         (
             "diagonal_budget",
-            builder(scenario).diagonal_budget(if differ { 1 << 30 } else { 2 << 30 }),
+            builder(scenario).tune(|t| t.diagonal_budget(if differ { 1 << 30 } else { 2 << 30 })),
         ),
         (
             "diagonal_tables_by_leader",
-            builder(scenario).diagonal_tables_by_leader(differ),
+            builder(scenario).tune(|t| t.diagonal_tables_by_leader(differ)),
         ),
     ] {
-        let result = b.node_tables(NodeTables::PerNode).build::<f64, _>(
-            &inputs.sources,
-            &inputs.targets,
-            comm,
-        );
+        let result = b
+            .tune(|t| t.node_tables(NodeTables::PerNode))
+            .build::<f64, _>(&inputs.sources, &inputs.targets, comm);
         let ok = match (&result, comm.size()) {
             (Ok(_), 1) => true,
             (Err(HelmholtzFmmError::NodeTables), size) => size > 1,
@@ -1246,7 +1266,9 @@ fn helmholtz_node() {
     let ruled = builder(&high).diagonal(HelmholtzDiagonal::Rule);
     let name = "cube kD = 40 + 2i, the diagonal form, direct";
     if runs_here(name, &mut skipped, &comm) {
-        let direct = ruled.clone().diagonal_build(TransferBuild::Direct);
+        let direct = ruled
+            .clone()
+            .tune(|t| t.diagonal_build(TransferBuild::Direct));
         check_case::<f64>(name, &high, direct.clone(), &[], 2, &node, &comm);
         check_fill_store(&high, direct, &comm);
     }
@@ -1279,7 +1301,7 @@ fn helmholtz_node() {
     if runs_here("the assigned locals per node", &mut skipped, &comm) {
         check_assigned(
             &blob,
-            library_builder(&blob).node_tables(NodeTables::PerNode),
+            library_builder(&blob).tune(|t| t.node_tables(NodeTables::PerNode)),
             &comm,
         );
     }

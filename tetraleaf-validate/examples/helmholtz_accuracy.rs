@@ -37,7 +37,7 @@
 //!   tolerance gives S7's closed form (`s7_degree`) per level in place of the default rule,
 //!   through one run at degree 1 for the levels' circumradii (the times before CH3.3's rule);
 //!   with `ch3-3` (Helmholtz CH4.3c2) the tolerance stays one, under CH3.3's rule
-//!   (`DegreeRule::CH3_3` through `HelmholtzFmmBuilder::degree_rule`, `Case::degree_rule`), so
+//!   (`DegreeRule::CH3_3` through `HelmholtzTuning::degree_rule`, `Case::degree_rule`), so
 //!   every rule that reads ε (the exponential M2L's precision and raise, the diagonal form's
 //!   classes) runs as under the default, at CH3.3's degrees (the errors and times before the
 //!   refit); `ch4-3c2` (Helmholtz CH4.3c3) the same under CH4.3c2's rule (`DegreeRule::CH4_3C2`,
@@ -53,7 +53,7 @@
 //!   each case run with each in turn; an ISA this machine lacks is refused before MPI
 //!   starts. The kernel also chooses P2M and L2P (Helmholtz CH4.9a2b, CH4.9b2): the batched
 //!   kernels under every ISA, the reference's per-point calls under `reference`.
-//! - `--leaves kernel|reference` (Helmholtz CH4.9a2b, `HelmholtzFmmBuilder::reference_leaves`;
+//! - `--leaves kernel|reference` (Helmholtz CH4.9a2b, `HelmholtzTuning::reference_leaves`;
 //!   default `kernel`, the library's): with `reference` P2M and L2P by the reference's per-point
 //!   calls whatever the P2P kernel (since CH4.9b2 both; P2M alone before); the column "P2P" ends
 //!   with `/ref-leaves` where an ISA's P2P ran with the reference's leaves (`/ref-p2m` before
@@ -86,7 +86,7 @@
 //!   level that fits (crossover ∞) down to Rotation on every level (one below the smallest
 //!   p_l), the crossovers after the first from its degrees; the column names the crossover
 //!   (`auto ≤ d`). Also (Helmholtz CH6.2h) `auto-pw`, Auto with the exponential M2L from the
-//!   rule's smallest degree (`HelmholtzFmmBuilder::auto_plane_wave`), and `auto-pw:<e>` from
+//!   rule's smallest degree (`HelmholtzTuning::auto_plane_wave`), and `auto-pw:<e>` from
 //!   degree e, each at each split of `--split`; the column `auto ≤ d, pw ≥ e: …`; `auto`
 //!   names the setting off whatever the library's default. On Yukawa `auto` is so Helmholtz
 //!   CH2.1d3a's rule (Batched or Rotation), and `auto-pw` Auto with its waves by the cost model of
@@ -107,13 +107,13 @@
 //!   exponential-M2L run (the scan's at the first; Auto's with waves too) at each in turn,
 //!   inside `--split`'s loop; the column "M2L" of a row ends with `/level`, `/leaves` or
 //!   `/m2l` where named.
-//! - `--empty-boxes on|off,…` (Helmholtz CH4.0d1, `HelmholtzFmmBuilder::empty_boxes`): whether
+//! - `--empty-boxes on|off,…` (Helmholtz CH4.0d1, `HelmholtzTuning::empty_boxes`): whether
 //!   the plan leaves out the work of the boxes whose subtree holds no target or no source
 //!   point (`on`, the default, the library's), every run at each in turn (the outermost of
 //!   the run loops); the column "M2L" of a row with the rule off ends with `/full`. A last
 //!   table has a row per run with what the rule left out (`Row::left_out`, summed over the
 //!   ranks) and the multipoles the ranks read from other ranks (`Row::remote_multipoles`).
-//! - `--near-v off|cost|n|inf,…` (Helmholtz CH4.0d2, `HelmholtzFmmBuilder::near_v`): the V
+//! - `--near-v off|cost|n|inf,…` (Helmholtz CH4.0d2, `HelmholtzTuning::near_v`): the V
 //!   pairs between leaves with n_s n_t below n become near pairs (`off`, the default, the
 //!   library's; `cost` the cost model's crossover per level; `inf` every V pair between
 //!   leaves), every run at each in turn, inside
@@ -126,13 +126,13 @@
 //!   (Helmholtz CH4.3b2b) give per level the V rule's crossover before the plan and after it
 //!   (`Row::v_crossovers`), and on the run's row whether the plan was built again.
 //! - `--v-after-plan off|raised,…` (Helmholtz CH4.3b2b, CH4.3b2d,
-//!   `HelmholtzFmmBuilder::v_after_plan`): whether the cost model's V crossovers are decided
+//!   `HelmholtzTuning::v_after_plan`): whether the cost model's V crossovers are decided
 //!   again after the plan (`off`, the default, the library's; `raised` on the levels that keep
 //!   their waves at a raised degree), each run with `--near-v cost` at each in turn, inside
 //!   `--near-v`'s loop; the column "M2L" ends with `/vafterraised`. The build's part "replan" is
 //!   the second plan. CH4.3b2b's `taken` and `all` (`/vafter`, `/vafterall`) went at
 //!   Helmholtz CHA.5b, as did CH6.2e's `--reach` (the column's ` ρ r`).
-//! - `--v-raised pair|box,…` (Helmholtz CH4.3b2d, `HelmholtzFmmBuilder::v_raised_price`): how
+//! - `--v-raised pair|box,…` (Helmholtz CH4.3b2d, `HelmholtzTuning::v_raised_price`): how
 //!   the cost model's V rule prices a pair before the plan on a level whose waves are raised
 //!   (`pair` the waves' per-pair constant, `box` their cost per box over the pairs per leaf
 //!   counted before the plan), each run with `--near-v cost` at each in turn, outside
@@ -146,7 +146,7 @@
 //!   for the reference) named, for Yukawa's comparison; each run at each in turn, innermost beside
 //!   `--pruning`; the column "M2L" of a row with named constants ends with
 //!   `/nearcx`.
-//! - `--yukawa-v before|chosen,…` (Helmholtz CH2.1d3c2, `HelmholtzFmmBuilder::yukawa_v_price`): how the
+//! - `--yukawa-v before|chosen,…` (Helmholtz CH2.1d3c2, `HelmholtzTuning::yukawa_v_price`): how the
 //!   cost model's V rule prices Yukawa's levels under Auto, `before` by the cheapest M2L Auto may run
 //!   (the library's default until the sign-off), `chosen` by the M2L the operator runs on the first
 //!   plan's V lists with a second plan where that changes a price; each `--near-v cost` run at each in
@@ -164,7 +164,7 @@
 //!   (`Row::far_leaf_entries`), the bound
 //!   on the P2P's phase Re(k) r (`Row::phase_bound`, CH3.4b's contract range 22 c_leaf
 //!   without V pairs made near) and over c_leaf, the build, the evaluation and the errors.
-//! - `--near-wx off|cost|n|inf,…` (Helmholtz CH4.0d3, `HelmholtzFmmBuilder::near_wx`): the W
+//! - `--near-wx off|cost|n|inf,…` (Helmholtz CH4.0d3, `HelmholtzTuning::near_wx`): the W
 //!   pairs whose finer leaf holds fewer than n source points and the X pairs whose finer leaf
 //!   holds fewer than n target points become near pairs (`off`, the default, the library's;
 //!   `cost` the cost model's crossovers per level; `inf` every one), every run at each in
@@ -173,11 +173,11 @@
 //!   M2P's seconds, point interactions (`Row::far_interactions`) and thread-nanoseconds per
 //!   interaction, the W and X pairs offered and converted (`Row::wx_near`) and the
 //!   evaluation; with `--levels` also a row per level with that work and its degree.
-//! - `--term on|off,…` (Helmholtz CH4.0, `HelmholtzFmmBuilder::batched_term`): whether Auto
+//! - `--term on|off,…` (Helmholtz CH4.0, `HelmholtzTuning::batched_term`): whether Auto
 //!   reads the levels' V lists (`on`, the default, the library's), each Auto run (`auto`,
 //!   `auto:<d>`, `sweep`, `auto-pw`) at each in turn; the column "M2L" of a row with the term
 //!   off ends with `/no-term`.
-//! - `--block auto|w,…` (Helmholtz CH4.0, `HelmholtzFmmBuilder::m2l_block_targets`): the
+//! - `--block auto|w,…` (Helmholtz CH4.0, `HelmholtzTuning::m2l_block_targets`): the
 //!   width of Batched's blocks (`auto`, the default, the library's split by the threads),
 //!   each Batched and Auto run at each in turn, inside `--term`'s loop; the column "M2L" of a
 //!   row at a named width ends with `/wN`. No bit depends on it.
@@ -220,7 +220,7 @@
 //! - `--block-budget MB` (Helmholtz CH4.0e): the bytes of the M2L's stored rotation blocks
 //!   per rank (default the library's, 512 MiB); the levels that do not fit, coarsest first,
 //!   form their blocks per V pair. No bit depends on it.
-//! - `--rcr-split auto|boxes|pairs,…` (Helmholtz CH4.0i, `HelmholtzFmmBuilder::rcr_split`):
+//! - `--rcr-split auto|boxes|pairs,…` (Helmholtz CH4.0i, `HelmholtzTuning::rcr_split`):
 //!   how the Rotation M2L's level calls split over the threads (`auto`, the default, the
 //!   library's), the outermost loop of the runs; the column "M2L" of a row with a named split
 //!   ends with `/rcr-boxes` or `/rcr-pairs`, and `--levels`' column "ran" says `rotation by
@@ -247,7 +247,7 @@
 //!   level of Auto on Yukawa: the degrees, the wave count, the V pairs, the cost model's waves and
 //!   other M2L (seconds over ranks × threads), its choice, the M2L that ran and its seconds.
 //! - `--diagonal-build direct|interpolated,…` (Helmholtz CH4.2c2,
-//!   `HelmholtzFmmBuilder::diagonal_build`): the diagonal M2L's transfer functions per sample
+//!   `HelmholtzTuning::diagonal_build`): the diagonal M2L's transfer functions per sample
 //!   (`direct`, the harness's default, so that CH4.2b2's runs repeat) or interpolated in ŝ · t̂
 //!   (`interpolated`, the rule at C_T = 0.23; the library's default since CH4.2c2's sign-off),
 //!   each `--diagonal` run other than `off` with each build in turn; the column "M2L" ends
@@ -262,7 +262,7 @@
 //!   column "φ" with the step each level ran (`Row::phi_steps`: the product where the ranks'
 //!   rustfft builds differ).
 //! - `--diagonal-costs machine|form|rcr,…` (Helmholtz CH4.3b2a,
-//!   `HelmholtzFmmBuilder::diagonal_costs`): the time rule's costs, the machine class's
+//!   `HelmholtzTuning::diagonal_costs`): the time rule's costs, the machine class's
 //!   (`machine`, the default), or costs that force one option on every level the rule reaches
 //!   where a class passes (`form`: the diagonal form, `helmholtz_accuracy::FORM_COSTS`; `rcr`:
 //!   RCR, `RCR_COSTS`), each `--diagonal auto` run with each in turn; the column "M2L" ends
@@ -272,7 +272,7 @@
 //! - `--evaluations n` (default 1; Helmholtz CH6.2b): n evaluations of each build; the
 //!   row's evaluation time, errors, checksum and M2L times are the last one's (the first
 //!   touches the buffers, which on a large exponential M2L's waves costs seconds).
-//! - `--pruning off|default|θ,…` (Helmholtz CH2.3c, `HelmholtzFmmBuilder::pruning`): the pruning
+//! - `--pruning off|default|θ,…` (Helmholtz CH2.3c, `HelmholtzTuning::pruning`): the pruning
 //!   of the coarse levels of Yukawa and complex k (`off`, the default here, as before CH2.3c;
 //!   `default` the library's; θ a threshold θ_D, finite and positive), each run at each in turn,
 //!   the innermost of the setting loops; the column "M2L" of a row with a threshold ends with
@@ -326,36 +326,36 @@
 //! terms together (`RankWork::per_call`), the largest per-call seconds, the largest modelled compute
 //! and the routing; "Work model per rank" ends with the rank's `Global` and per-call seconds.
 //!
-//! `--work-cut off|on` (Helmholtz CHA.7e2, `Case::work_cut`, `HelmholtzFmmBuilder::work_cut`): the
+//! `--work-cut off|on` (Helmholtz CHA.7e2, `Case::work_cut`, `HelmholtzTuning::work_cut`): the
 //! work-weighted cut, off by default (the library's); the build's part "cut" (last of the build
 //! table's parts) is its time.
 //!
 //! `--top-bytes off|default|node:MiB` (Helmholtz CH8.1b, `Case::top_bytes`,
-//! `HelmholtzFmmBuilder::top_bytes`): the replicated top's byte cap, `off` (no byte cap, the top
+//! `HelmholtzTuning::top_bytes`): the replicated top's byte cap, `off` (no byte cap, the top
 //! before CH8.1b) by default, `default` the library's (1 GiB per node; 4 GiB from Helmholtz CH8.2 to CH8.9), `node:MiB` that many MiB of
 //! all-gather buffers per node.
 //!
 //! `--routing direct|tree|tree<F>` (Helmholtz CH8.2, `Case::routing`,
-//! `HelmholtzFmmBuilder::multipole_routing`): the multipole exchange's routing, the library's (the
+//! `HelmholtzTuning::multipole_routing`): the multipole exchange's routing, the library's (the
 //! forwarding tree with its default fan-out) unless named; `tree<F>` the tree with fan-out F. The
 //! tables "Work model" and "Top and stores per rank and node" end with it.
 //!
 //! `--multipole-buffers per-level|shared|default` (Helmholtz CH8.8, `Case::multipole_buffers`,
-//! `HelmholtzFmmBuilder::multipole_buffers`): where the multipole exchange keeps its buffers,
+//! `HelmholtzTuning::multipole_buffers`): where the multipole exchange keeps its buffers,
 //! `per-level` (every level's, `Case::new`'s) unless named, `shared` one level's at a time, `default`
 //! the library's (`shared` since CH8.8). "Top and stores per rank and node" ends with the values its
 //! buffers hold (MiB, `RankMemory::held`, measured) of the largest rank and the largest node, and the
 //! setting.
 //!
 //! `--global-assignment shared|assigned|default` (Helmholtz CH8.6b, `Case::global_assignment`,
-//! `HelmholtzFmmBuilder::global_assignment`): where the shared ancestors' locals are formed, `shared`
+//! `HelmholtzTuning::global_assignment`): where the shared ancestors' locals are formed, `shared`
 //! (every sharer, `Case::new`'s) unless named, `default` the library's. The table "Work model" ends
 //! with the assignment as built, the boxes left to another rank and the locals copied per evaluation,
 //! summed over the ranks (`Row::global`); "Work model per rank"'s `global modelled s` counts the rows
 //! the rank keeps, so under `assigned` the assigned ones.
 //!
 //! `--dipole-prices measured|charges|default` (Helmholtz CH9.0c2b, `Case::dipole_prices`,
-//! `HelmholtzFmmBuilder::dipole_prices`): how the near rules and the cost model price dipole sources,
+//! `HelmholtzTuning::dipole_prices`): how the near rules and the cost model price dipole sources,
 //! `charges` (every source point as one charge, `Case::new`'s and the library's) unless named,
 //! `measured` the machine class's ratios, `default` the library's. Nothing changes with charges alone.
 //!

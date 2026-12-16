@@ -62,7 +62,7 @@ bit for bit.
 - Conventions: none. Public API: 48 builder setters move to `HelmholtzTuning` (a hidden type); `tune`, `tuning` added.
 
 ## Tests that prove it
-- **The closure is the struct** (new, `tests/helmholtz/build.rs`, no MPI; written first, failing to compile on `main`):
+- **The closure is the struct** (new, `tests/helmholtz/tuning.rs`, no MPI; written first, failing to compile on `main`):
   `HelmholtzFmmBuilder::new(k, d)` and `new(k, d).tuning(HelmholtzTuning::default())` have the same `Debug` output;
   `new(k, d).tune(|t| t.c_leaf(3.0)).tune(|t| t.near_v(VNear::Off))` equals `new(k, d).tuning(HelmholtzTuning::default()
   .c_leaf(3.0).near_v(VNear::Off))` (`Debug`, which prints every field and f64 in its shortest round-trip form); a
@@ -72,13 +72,13 @@ bit for bit.
   Helmholtz MPI executables at 2 and 4 ranks (their one-rank FMM and cross-setting bit checks), `cargo test
   --workspace` at opt-level 1, and CI.
 - **The callers run:** every exec and validate target builds (Clippy all targets, `--features cpu`, `--features
-  rustfft`); `spikes/census` builds and its tests pass from `spikes/`; the reports' current scripts call the examples,
+  rustfft`); `spikes/census` builds and its tests pass from `spikes/` (`tetraleaf-spike-census`); the reports' current scripts call the examples,
   whose flags do not change (the harness maps them to `tune`).
 
 ## Checks
 `/verify` on the M6 (correctness only): fmt; Clippy (default, examples, workspace all targets; exec and validate with
 `cpu`; validate with `rustfft`); docs `-D warnings`; `cargo test` (CI's form) and `--workspace` at opt-level 1; the MPI
-list at 2 and 4 ranks; `spikes/census`: `cargo clippy --all-targets -p census -- -D warnings` and `cargo test -p census`
+list at 2 and 4 ranks; `spikes/census`: `cargo clippy -p tetraleaf-spike-census --all-targets -- -D warnings` and `cargo test -p tetraleaf-spike-census`
 from `spikes/`.
 
 ## Machine runs

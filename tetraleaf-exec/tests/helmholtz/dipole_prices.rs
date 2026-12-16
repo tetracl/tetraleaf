@@ -35,7 +35,7 @@ fn the_builder_prices_dipoles_by_the_source_type() {
             DipolePricing::Charges,
             DipolePricing::Named(named),
         ] {
-            let b = builder(SourceType::Charges, gradients).dipole_prices(pricing);
+            let b = builder(SourceType::Charges, gradients).tune(|t| t.dipole_prices(pricing));
             assert_eq!(
                 b.priced_near_costs(Isa::Neon),
                 (V_COSTS_NEON, WX_COSTS_NEON)
@@ -44,14 +44,15 @@ fn the_builder_prices_dipoles_by_the_source_type() {
         }
         for sources in [SourceType::Dipoles, SourceType::ChargesAndDipoles] {
             // Charges: the class's costs.
-            let b = builder(sources, gradients).dipole_prices(DipolePricing::Charges);
+            let b = builder(sources, gradients).tune(|t| t.dipole_prices(DipolePricing::Charges));
             assert_eq!(
                 b.priced_near_costs(Isa::Neon),
                 (V_COSTS_NEON, WX_COSTS_NEON)
             );
             assert_eq!(b.priced_cost_model(Isa::Neon), HELMHOLTZ_COSTS_NEON);
             // Named: scaled by the source type.
-            let b = builder(sources, gradients).dipole_prices(DipolePricing::Named(named));
+            let b =
+                builder(sources, gradients).tune(|t| t.dipole_prices(DipolePricing::Named(named)));
             assert_eq!(
                 b.priced_near_costs(Isa::Avx512),
                 (
@@ -71,7 +72,7 @@ fn the_builder_prices_dipoles_by_the_source_type() {
             );
             assert_eq!(b.priced_cost_model(Isa::Avx512), HELMHOLTZ_COSTS_X86);
             // Measured: the class's ratios on every class.
-            let b = builder(sources, gradients).dipole_prices(DipolePricing::Measured);
+            let b = builder(sources, gradients).tune(|t| t.dipole_prices(DipolePricing::Measured));
             for (isa, v, wx, costs) in [
                 (Isa::Neon, V_COSTS_NEON, WX_COSTS_NEON, HELMHOLTZ_COSTS_NEON),
                 (Isa::Avx512, V_COSTS_X86, WX_COSTS_X86, HELMHOLTZ_COSTS_X86),
@@ -99,7 +100,7 @@ fn the_unmeasured_p2l_leaves_the_x_rule() {
     use tetraleaf_exec::helmholtz::wx_crossovers;
     let neon = dipole_prices_for(WavenumberKind::Real, Isa::Neon);
     assert_eq!(neon.p2l, neon.p2p);
-    let b = builder(SourceType::Dipoles, true).dipole_prices(DipolePricing::Measured);
+    let b = builder(SourceType::Dipoles, true).tune(|t| t.dipole_prices(DipolePricing::Measured));
     let (v, wx) = b.priced_near_costs(Isa::Neon);
     for p in [7usize, 15, 26] {
         let [w, x] = wx_crossovers(&wx, &v, p);
