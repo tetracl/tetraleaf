@@ -78,19 +78,19 @@ impl<T: RealScalar> HelmholtzTables<T> {
     /// # Panics
     ///
     /// If the level has no such step: M2M into the finest level or L2L into level 0, tables
-    /// built without translations, a level without M2L tables, or a distance key out of range.
+    /// built without translations or without the level pair's (`TableChoice::translation_levels`,
+    /// Helmholtz CH8.3), a level without M2L tables, or a distance key out of range.
     pub fn coaxial(&self, step: RcrStep) -> CoaxialArrays<'_, T> {
         let shift: &Shift<T> = match step {
-            RcrStep::M2m(l) => self.levels[l]
-                .up
-                .as_deref()
-                .expect("M2M into the finest level, or tables built without translations"),
+            RcrStep::M2m(l) => self.levels[l].up.as_deref().expect(
+                "M2M into the finest level, or tables without the level pair's translations",
+            ),
             RcrStep::L2l(l) => {
                 assert!(l > 0, "L2L into level 0");
                 self.levels[l - 1]
                     .down
                     .as_deref()
-                    .expect("L2L from a parent level of tables built with translations")
+                    .expect("L2L from a parent level of tables with the level pair's translations")
             }
             RcrStep::M2l(l, distance) => {
                 let tables = &self.levels[l].m2l;

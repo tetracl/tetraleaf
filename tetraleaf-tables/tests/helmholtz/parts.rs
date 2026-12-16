@@ -3,7 +3,8 @@
 //! for bit, compared through the applications (every octant's M2M and L2L, every offset's
 //! M2L, on every level) and the sizes; and the exponential M2L's tables in parts within a
 //! level (Helmholtz CH4.0j), against the serial build and against each level formed from
-//! the public steps one by one.
+//! the public steps one by one. The translations of some level pairs alone (Helmholtz CH8.3)
+//! are the full build's on those pairs.
 
 use std::time::Instant;
 use tetraleaf_math::{Complex, Layout};
@@ -78,25 +79,30 @@ pub(super) const CASES: [Case; 3] = [
 /// child level the M2M and L2L of every octant, then per level from 2 the M2L of every
 /// offset, two planes each.
 pub(super) fn applications(tables: &HelmholtzTables<f64>) -> Vec<f64> {
-    let mut scratch = tables.scratch();
     let mut out = Vec::new();
-    let len = |l: usize| 2 * Layout::new(tables.m2l_degree(l)).len();
-    for level in 0..tables.nlevels() {
-        if level + 1 < tables.nlevels() {
-            for o in 0..OCTANT_COUNT {
-                let child = input(tables.m2l_degree(level + 1), 2, o as u64);
-                let mut parent = vec![0.0; len(level)];
-                tables.m2m(level, o, &child, &mut parent, 2, 1, &mut scratch);
-                out.extend(parent);
-                let parent = input(tables.m2l_degree(level), 2, 100 + o as u64);
-                let mut child = vec![0.0; len(level + 1)];
-                tables.l2l(level + 1, o, &parent, &mut child, 2, 1, &mut scratch);
-                out.extend(child);
-            }
-        }
+    for level in 0..tables.nlevels() - 1 {
+        out.extend(pair_applications(tables, level));
     }
     for level in 2..tables.nlevels() {
         out.extend(m2l_applications(tables, level));
+    }
+    out
+}
+
+/// The M2M into `level` and the L2L out of it of every octant, two planes each, on fixed inputs.
+pub(super) fn pair_applications(tables: &HelmholtzTables<f64>, level: usize) -> Vec<f64> {
+    let mut scratch = tables.scratch();
+    let mut out = Vec::new();
+    let len = |l: usize| 2 * Layout::new(tables.m2l_degree(l)).len();
+    for o in 0..OCTANT_COUNT {
+        let child = input(tables.m2l_degree(level + 1), 2, o as u64);
+        let mut parent = vec![0.0; len(level)];
+        tables.m2m(level, o, &child, &mut parent, 2, 1, &mut scratch);
+        out.extend(parent);
+        let parent = input(tables.m2l_degree(level), 2, 100 + o as u64);
+        let mut child = vec![0.0; len(level + 1)];
+        tables.l2l(level + 1, o, &parent, &mut child, 2, 1, &mut scratch);
+        out.extend(child);
     }
     out
 }
@@ -239,6 +245,100 @@ fn m2m_without_translations_is_refused() {
     let tables =
         HelmholtzTables::<f64>::build_by(Complex::new(3.0, 0.0), &[0, 0, 4, 3], &choice, &Serial);
     applications(&tables);
+}
+
+/// The translations of some level pairs alone (Helmholtz CH8.3, `TableChoice::translation_levels`):
+/// the pairs named are the full build's bit for bit (every octant's M2M and L2L), on threads too;
+/// the others hold no table and no bytes, and the M2L tables are the full build's.
+#[test]
+fn the_translations_of_some_level_pairs_alone() {
+    for ((re, im), p, q) in CASES {
+        let k = Complex::new(re, im);
+        let full = HelmholtzTables::<f64>::build_with_m2l_degrees(k, &p, &q, DEFAULT_BLOCK_BUDGET);
+        // Pairs 0 ↔ 1 and 1 ↔ 2 left out (no V list above level 2), and 3 ↔ 4 kept; the finest
+        // level's entry is never read.
+        let pairs = [false, false, true, true, true];
+        let choice = TableChoice {
+            m2l_degrees: Some(&q),
+            translation_levels: Some(&pairs),
+            ..TableChoice::new(DEFAULT_BLOCK_BUDGET)
+        };
+        let what = format!("k̂₀ = {re} + {im}i");
+        let some = HelmholtzTables::<f64>::build_by(k, &p, &choice, &Serial);
+        let threads = HelmholtzTables::<f64>::build_by(k, &p, &choice, &Threads);
+        assert!(some.has_translations() && full.has_translations(), "{what}");
+        for l in 0..p.len() {
+            let kept = pairs[l] && l + 1 < p.len();
+            assert_eq!(some.has_translation(l), kept, "{what}: level {l}");
+            assert_eq!(
+                full.has_translation(l),
+                l + 1 < p.len(),
+                "{what}: level {l}"
+            );
+            if kept {
+                assert_same(
+                    &pair_applications(&some, l),
+                    &pair_applications(&full, l),
+                    &format!("{what}, pair {l}"),
+                );
+                assert_same(
+                    &pair_applications(&threads, l),
+                    &pair_applications(&full, l),
+                    &format!("{what}, pair {l} on threads"),
+                );
+                assert_eq!(
+                    some.level_bytes(l),
+                    full.level_bytes(l),
+                    "{what}: level {l}"
+                );
+            } else if l + 1 < p.len() {
+                assert!(
+                    some.level_bytes(l) < full.level_bytes(l),
+                    "{what}: level {l}, {} against {} bytes",
+                    some.level_bytes(l),
+                    full.level_bytes(l)
+                );
+            }
+            if l >= 2 {
+                assert_same(
+                    &m2l_applications(&some, l),
+                    &m2l_applications(&full, l),
+                    &format!("{what}, level {l}'s M2L"),
+                );
+            }
+        }
+        // Levels 0 and 1 hold nothing but their pairs' tables.
+        assert_eq!((some.level_bytes(0), some.level_bytes(1)), (0, 0), "{what}");
+    }
+}
+
+#[test]
+#[should_panic(expected = "level pair 1 ↔ 2 left out of the build")]
+fn m2m_on_a_pair_left_out_is_refused() {
+    let pairs = [true, false, true, true];
+    let choice = TableChoice {
+        translation_levels: Some(&pairs),
+        ..TableChoice::new(DEFAULT_BLOCK_BUDGET)
+    };
+    let tables =
+        HelmholtzTables::<f64>::build_by(Complex::new(3.0, 0.0), &[0, 0, 4, 3], &choice, &Serial);
+    pair_applications(&tables, 1);
+}
+
+#[test]
+#[should_panic(expected = "level pair 0 ↔ 1 left out of the build")]
+fn l2l_on_a_pair_left_out_is_refused() {
+    let pairs = [false, true, true, true];
+    let choice = TableChoice {
+        translation_levels: Some(&pairs),
+        ..TableChoice::new(DEFAULT_BLOCK_BUDGET)
+    };
+    let tables =
+        HelmholtzTables::<f64>::build_by(Complex::new(3.0, 0.0), &[0, 0, 4, 3], &choice, &Serial);
+    let mut scratch = tables.scratch();
+    let parent = input(0, 2, 0);
+    let mut child = vec![0.0; 2];
+    tables.l2l(1, 0, &parent, &mut child, 2, 1, &mut scratch);
 }
 
 /// The blocks of the levels named alone: the others store none and spend none of the
