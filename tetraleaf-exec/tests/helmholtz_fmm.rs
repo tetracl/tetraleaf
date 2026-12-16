@@ -350,7 +350,7 @@ fn assert_same_values(
     );
 }
 
-/// The empty-box rule (Helmholtz CH4.0d1; `HelmholtzFmmBuilder::empty_boxes`, on by
+/// The empty-box rule (Helmholtz CH4.0d1; `HelmholtzTuning::empty_boxes`, on by
 /// default): under Rotation, Batched, PlaneWave and Auto with the term off (whose levels'
 /// M2L do not depend on the rule) the output equals the rule off's as values (−0 and +0
 /// equal), at 2 threads the one-thread output bit for bit and on P ranks the one-rank FMM's;
@@ -915,7 +915,7 @@ fn check_routing(scenario: &Scenario, comm: &SimpleCommunicator) {
     }
 }
 
-/// The replicated top's byte cap (Helmholtz CH8.1b, `HelmholtzFmmBuilder::top_bytes`), under
+/// The replicated top's byte cap (Helmholtz CH8.1b, `HelmholtzTuning::top_bytes`), under
 /// `default_builder`'s settings with `ROUTING_LEAF_POINTS` points per leaf: `TopBytes::Unbounded`
 /// (the top before CH8.1b), the default (1 GiB per node, which CI's small trees never reach), a cap
 /// per node of half the unbounded top's buffer times the ranks per node, and `PerNode(0)`. Each
@@ -1018,7 +1018,7 @@ fn check_top_cap(scenario: &Scenario, comm: &SimpleCommunicator) {
     }
 }
 
-/// The multipole exchange's buffers (Helmholtz CH8.8, `HelmholtzFmmBuilder::multipole_buffers`),
+/// The multipole exchange's buffers (Helmholtz CH8.8, `HelmholtzTuning::multipole_buffers`),
 /// under `default_builder`'s settings with `ROUTING_LEAF_POINTS` points per leaf, under the default
 /// routing and the narrow tree (`Tree { fan_out: 2 }`): `MultipoleBuffers::Shared` (the library's
 /// default, which `default_builder` keeps) and `PerLevel` each report their setting, give the same
@@ -1286,7 +1286,7 @@ fn check_level_counts(scenario: &Scenario, comm: &SimpleCommunicator) {
     }
 }
 
-/// The work-weighted cut (Helmholtz CHA.7e2, `HelmholtzFmmBuilder::work_cut`; `mpi_exec`'s
+/// The work-weighted cut (Helmholtz CHA.7e2, `HelmholtzTuning::work_cut`; `mpi_exec`'s
 /// **work-weighted cut** for Laplace), with x86's constants named (`cost_model`, so that the
 /// weights' constants do not depend on the machine), under `default_builder`, the library's
 /// defaults (the near rules and the empty-box rule, whose box counts a recut's second plan takes

@@ -522,7 +522,7 @@ impl GlobalCheck {
     }
 }
 
-/// The assigned `Global` locals (Helmholtz CH8.6b, `HelmholtzFmmBuilder::global_assignment`) under
+/// The assigned `Global` locals (Helmholtz CH8.6b, `HelmholtzTuning::global_assignment`) under
 /// `builder` (whose leaves must lie deep enough to leave shared ancestors of level ≥ 2 on several
 /// ranks): `Assigned` gives `Shared`'s output bit for bit and the one-rank FMM's, with the same second
 /// plans and recut (every choice made before the rule's plan is `Shared`'s); it reports `Assigned` on

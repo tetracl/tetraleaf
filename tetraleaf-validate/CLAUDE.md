@@ -69,9 +69,10 @@ added, in the task record that added it and in its report under `results/` (Lapl
   shown to reach the settings it holds (Helmholtz CHA.15). A changed library default updates `Case::defaults`
   and leaves `Case::new`; the examples' own defaults stay as they are for the same reason (their docs
   name them).
-- A new builder setting (most go on `HelmholtzTuning`, set in `run` through `tune`, Helmholtz CHA.5c) gets a `Case` field (`None` the library's, or the old value named in
-  `Case::new`) and, where a run varies it, an example option; a measurement setting of the library
-  (`M2lOverride`, `VAfterPlan`, `reference_leaves`, …) is empty or off in both constructors.
+- A new builder setting (most go on `HelmholtzTuning`, set in `run` through `tune`, Helmholtz CHA.5c)
+  gets a `Case` field (`None` the library's, or the old value named in `Case::new`) and, where a run
+  varies it, an example option; a measurement setting of the library (`M2lOverride`, `VAfterPlan`,
+  `reference_leaves`, …) is empty or off in both constructors.
 - New `Row` fields, table columns and summary keys go after the existing ones, which keep their order and
   meaning, so that the earlier reports' scripts read old and new outputs alike. `helmholtz_calibrate`'s
   `point:` lines stay readable by `fit` and `refit` in every earlier form.

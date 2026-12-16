@@ -728,7 +728,7 @@ impl HelmholtzFmmBuilder {
     /// (`HelmholtzTuning::work_cut`, Helmholtz CHA.7e2), and the shared ancestors' locals each
     /// formed by one sharer ([`GlobalAssignment::Assigned`], Helmholtz CH8.6b). Of these, the
     /// settings that are not the user's are the hidden `HelmholtzTuning`'s defaults (Helmholtz
-    /// CHA.5c), changed only through `tune`.
+    /// CHA.5c), changed only through `tune` and `tuning`.
     pub fn new(k: Wavenumber, degrees: Degrees) -> Self {
         Self {
             k,

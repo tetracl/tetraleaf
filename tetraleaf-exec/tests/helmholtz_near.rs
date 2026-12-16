@@ -60,7 +60,7 @@ const DEARER_FORM: DiagonalCosts = DiagonalCosts {
     ..DEAR_FORM_PAIR
 };
 
-/// The V rule after the plan (Helmholtz CH4.3b2b, CH4.3b2d; `HelmholtzFmmBuilder::v_after_plan`)
+/// The V rule after the plan (Helmholtz CH4.3b2b, CH4.3b2d; `HelmholtzTuning::v_after_plan`)
 /// on `scenario`, a scenario without raised levels (ε ≥ 10⁻⁶), under the cost model's V rule:
 /// `RaisedLevels` with Auto's waves from degree 0 and the time rule at [`DEAR_FORM_PAIR`] (the
 /// form takes levels with waves) and at [`DEARER_FORM`] (the waves kept), and under Rotation,
@@ -460,7 +460,7 @@ fn check_v_raised(scenario: &Scenario, comm: &SimpleCommunicator) {
 }
 
 /// The V pairs between leaves as near pairs (Helmholtz CH4.0d2;
-/// `HelmholtzFmmBuilder::near_v`), under Rotation, PlaneWave (whose levels with waves decide
+/// `HelmholtzTuning::near_v`), under Rotation, PlaneWave (whose levels with waves decide
 /// per parent and source: converted alone, a pair's source would still reach its target
 /// through the parent's waves), the default and Auto with waves from degree 0, at a
 /// crossover of n_s n_t
@@ -596,7 +596,7 @@ fn check_near_v(scenario: &Scenario, crossover: f64, comm: &SimpleCommunicator) 
 }
 
 /// The W and X pairs between leaves as near pairs (Helmholtz CH4.0d3;
-/// `HelmholtzFmmBuilder::near_wx`), under Rotation and the default, at crossovers that
+/// `HelmholtzTuning::near_wx`), under Rotation and the default, at crossovers that
 /// convert some pairs and keep others, at ∞ (every W and X pair between leaves), by the cost
 /// model, and by the cost model with the V rule's: the errors against the direct sum within
 /// [`NEAR_ERROR_BOUND`] of the rule off's, 2 threads the one-thread output bit for bit, on P
@@ -718,7 +718,7 @@ fn check_near_wx(scenario: &Scenario, crossover: f64, comm: &SimpleCommunicator)
     totals
 }
 
-/// The dipoles' prices (Helmholtz CH9.0c2b; `HelmholtzFmmBuilder::dipole_prices`): with charges alone
+/// The dipoles' prices (Helmholtz CH9.0c2b; `HelmholtzTuning::dipole_prices`): with charges alone
 /// the default's crossovers are `DipolePricing::Charges`' bit for bit and no prices apply; for each
 /// source type with dipoles, named ratios against `Charges`: the V crossovers divided by the P2P's
 /// factor (the potential's without gradients), W's by it, X's times the P2L's factor over it, to

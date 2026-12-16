@@ -21,7 +21,7 @@ bit for bit.
   what describes the problem, the resources and the M2L method a user picks; everything else goes behind `tune`.
 
 ## The split
-- **The builder (17 setters, with `new` and `build`):** `charges`, `sources`, `vectors`, `gradients`, `domain`,
+- **The builder (16 setters, with `new` and `build`):** `charges`, `sources`, `vectors`, `gradients`, `domain`,
   `max_points_per_leaf`, `max_level`, `threads`, `backend`, `host_fallback`, `table_store`, `dense_budget`, `phi_step`,
   `m2l`, `diagonal`, `p2p_kernel`; and the getters `priced_near_costs`, `priced_cost_model` (they read the tuning's
   dipole pricing).
