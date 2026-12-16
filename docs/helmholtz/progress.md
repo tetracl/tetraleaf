@@ -9196,7 +9196,8 @@ request, using this template:
   exactly where V pairs, the hook bit for bit, 2 threads, the one-rank FMM).
 - **Checks:** the M6: fmt, Clippy (workspace, `cpu`, `cpu,metal`), the `cuda` check, docs, `tests/helmholtz`,
   `helmholtz_device` (CPU runtime, 1 rank), `helmholtz_m2l` at 1, 2, 4 ranks (64.1, 71.6, 66.6 s at opt-level 1).
-  Kathleen: `check.sbatch root strict` and `mpi.sbatch 1 2 4 8` (see the PR).
+  Kathleen at `83a4deba`: `check.sbatch root strict` 693182 (every step passed, 38 min), then `mpi.sbatch 1 2 4 8` 693193
+  (74 launches passed, 44 min); the self-review's fixes after it rerun on the M6 (`plane_wave::`, `helmholtz_m2l` at 1, 2, 4).
 - **Decisions:** none.
 - **Deviations:** the MPI check by `VNear::Crossover(∞)`, not named costs (every class alike); the tables script reads a
   case without waves as "no waves"; the self-review's fixes (the check an `assert!`, the docs, the Pss reading two-sided).

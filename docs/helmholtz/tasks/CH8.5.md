@@ -143,7 +143,10 @@ Report `tetraleaf-validate/results/helmholtz-ch8-5.md`; raw outputs `~/projects/
   CPU runtime, release, 1 rank (148.8 s); `helmholtz_m2l` at opt-level 1 at 1, 2, 4 ranks (64.1, 71.6, 66.6 s; CHA.8a's
   66 s at one rank: `check_wave_tables` adds about 2 s); the scripts' selftest, shellcheck and the smoke (W1 kD = 100,
   10⁻⁸, one rank: no level emptied on NEON).
-- Kathleen: `check.sbatch root strict` and `mpi.sbatch 1 2 4 8` in this tree, one after the other (see the PR).
+- Kathleen, in this tree at `83a4deba` (before the self-review's fixes, which the M6 then reran: `plane_wave::` 20 passed,
+  `helmholtz_m2l` at 1, 2, 4 ranks 66.3, 61.3, 61.0 s): `check.sbatch root strict` job 693182 (node-c11a-018, 38 min, every
+  step passed), then `mpi.sbatch 1 2 4 8` job 693193 (node-c11a-004, 44 min, 74 launches passed; `helmholtz_m2l` 258.1,
+  261.4, 224.8, 218.2 s at 1, 2, 4, 8 ranks).
 
 ## Deviations
 - The MPI check empties the levels by `VNear::Crossover(∞)` rather than named `v_costs`: the same on every machine class.
