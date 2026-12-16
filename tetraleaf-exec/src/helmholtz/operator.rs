@@ -641,7 +641,7 @@ pub use yukawa::{
 };
 
 /// One level's degree or M2L in place of the setting's, a measurement setting (Helmholtz
-/// CH4.4b: the box errors mapped to levels and classes; `HelmholtzFmmBuilder::m2l_overrides`,
+/// CH4.4b: the box errors mapped to levels and classes; `HelmholtzTuning::m2l_overrides`,
 /// [`HelmholtzOperator::with_m2l_overrides`]). The other levels run as the setting gives them.
 /// Not a rule: no default sets one.
 #[derive(Clone, Debug, PartialEq)]
@@ -2097,7 +2097,7 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
     /// sources' waves fit the bound, at least [`MIN_BUFFER_BOXES`] boxes of each level
     /// ("M2L" in the module documentation); the output is the same at every bound.
     /// `HelmholtzFmmBuilder` sets it from its node budget
-    /// ([`plane_wave_budget`](super::HelmholtzFmmBuilder::plane_wave_budget)).
+    /// (`HelmholtzTuning::plane_wave_budget`).
     pub fn with_plane_wave_buffer(mut self, bytes: Option<usize>) -> Self {
         self.plane_buffer.bound = bytes;
         self.plane_buffer.size(self.kernel.plane_waves.as_ref());
@@ -2510,7 +2510,7 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
     /// [`DEFAULT_RCR_BUFFER`]; `None`: every pair of a level): a level call by pairs then
     /// runs by chunks of pairs whose contributions fit, at least one pair per thread. The
     /// output is the same at every bound. `HelmholtzFmmBuilder` sets it from its node budget
-    /// ([`rcr_budget`](super::HelmholtzFmmBuilder::rcr_budget)) and sizes it from the plan
+    /// (`HelmholtzTuning::rcr_budget`) and sizes it from the plan
     /// ([`with_rcr_levels`](Self::with_rcr_levels)); without the plan's levels the first level
     /// call by pairs of a level grows it, up to the bound.
     pub fn with_rcr_buffer(mut self, bytes: Option<usize>) -> Self {
@@ -3130,7 +3130,7 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
     /// [`planned_m2l`](Self::planned_m2l), the waves per direction of its levels with waves, the
     /// diagonal form's classes of the choice the tables are built from, the same skips. Equal to
     /// `level_work` once the tables are built; the work-weighted cut
-    /// ([`HelmholtzFmmBuilder::work_cut`](crate::helmholtz::HelmholtzFmmBuilder::work_cut)) weighs
+    /// (`HelmholtzTuning::work_cut`) weighs
     /// the blocks by it before the points move.
     pub fn planned_level_work(&self, pairs: bool) -> Vec<LevelWork> {
         let kernel = &self.kernel;

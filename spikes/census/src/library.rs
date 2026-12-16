@@ -69,7 +69,7 @@ impl Settings {
         let mut builder =
             HelmholtzFmmBuilder::new(k, Degrees::Tolerance(epsilon)).threads(self.threads.max(1));
         if let Some(c) = self.c_leaf {
-            builder = builder.c_leaf(c);
+            builder = builder.tune(|t| t.c_leaf(c));
         }
         if let Some(n) = self.max_points_per_leaf {
             builder = builder.max_points_per_leaf(n);
@@ -81,10 +81,10 @@ impl Settings {
             builder = builder.domain(PhysicalBox::new(domain));
         }
         if self.near_rules_off {
-            builder = builder.near_v(VNear::Off).near_wx(WxNear::Off);
+            builder = builder.tune(|t| t.near_v(VNear::Off).near_wx(WxNear::Off));
         }
         if let Some(bytes) = self.plane_wave_budget {
-            builder = builder.plane_wave_budget(bytes);
+            builder = builder.tune(|t| t.plane_wave_budget(bytes));
         }
         builder
     }

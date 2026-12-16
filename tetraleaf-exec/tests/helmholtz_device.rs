@@ -188,7 +188,7 @@ fn check_refusals(comm: &SimpleCommunicator) {
             let error = builder
                 .clone()
                 .backend(backend)
-                .pair_calls(true)
+                .tune(|t| t.pair_calls(true))
                 .build::<f64, _>(&inputs.sources, &inputs.targets, comm)
                 .err()
                 .unwrap_or_else(|| panic!("pair_calls on {backend}: built"));
@@ -1035,7 +1035,7 @@ fn plane_wave_levels(
 /// named on the plan without the empty-box rule).
 fn plane_wave_builder(scenario: &Scenario) -> HelmholtzFmmBuilder {
     builder(scenario)
-        .empty_boxes(false)
+        .tune(|t| t.empty_boxes(false))
         .m2l(HelmholtzM2l::PlaneWave)
 }
 
@@ -1200,7 +1200,12 @@ fn check_plane_wave_device(
         let ratio = |a: f64, b: f64| if b == 0.0 { 0.0 } else { a / b };
         worst = worst.max(ratio(d.0, r.0)).max(ratio(d.1, r.1));
     }
-    let (fmm, floor) = run(&waves.clone().plane_wave_budget(0), &inputs, kind, comm);
+    let (fmm, floor) = run(
+        &waves.clone().tune(|t| t.plane_wave_budget(0)),
+        &inputs,
+        kind,
+        comm,
+    );
     #[cfg(feature = "gpu")]
     {
         // The floor takes one parent per chunk: more launches than the default's, on some rank.
@@ -1245,7 +1250,7 @@ fn print_reference_leaves(
 ) {
     let inputs = Inputs::new(scenario, 1, comm);
     let (_, batched) = run(builder, &inputs, scenario.charges, comm);
-    let reference = builder.clone().reference_leaves(true);
+    let reference = builder.clone().tune(|t| t.reference_leaves(true));
     let (_, per_point) = run(&reference, &inputs, scenario.charges, comm);
     let (phi, grad) = difference(&batched, &per_point, comm);
     if comm.rank() == 0 {
@@ -1393,7 +1398,7 @@ fn helmholtz_device() {
         // at the tightest shared tolerance, ε = 10⁻⁸: the cube at kD = 20 + 2i, real charges,
         // gradients.
         let scenario = &resolving_scenarios()[3];
-        let raised = default_builder(scenario).plane_wave_raise(PlaneWaveRaise::M2l);
+        let raised = default_builder(scenario).tune(|t| t.plane_wave_raise(PlaneWaveRaise::M2l));
         check_raised(scenario, &raised, &comm);
         check_device(scenario, &raised, 1, &[], backend, &comm);
         // Dipoles on the device: real k (real moments on the clusters at kD = 20; complex on the
@@ -1473,7 +1478,7 @@ fn helmholtz_device() {
                     library_defaults(&diagonal_scenarios()[2]),
                 ),
             ] {
-                let on_host = builder.diagonal_rcr_on_host(true);
+                let on_host = builder.tune(|t| t.diagonal_rcr_on_host(true));
                 let pairs = check_diagonal_launch(&scenario, &on_host, backend, &comm);
                 assert!(
                     pairs > 0,

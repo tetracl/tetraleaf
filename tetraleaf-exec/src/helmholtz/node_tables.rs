@@ -93,7 +93,7 @@ use super::operator::diagonal::{self, ChosenLevel, DiagonalLevel, DiagonalSettin
 
 /// Where the matrix M2L families' tables (Dense, Batched, Classes; Helmholtz CH8.0b), the diagonal
 /// form's (Helmholtz CH8.0c1) and the RCR tables (Helmholtz CH8.0c3) live
-/// (`HelmholtzFmmBuilder::node_tables`).
+/// (`HelmholtzTuning::node_tables`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum NodeTables {
     /// The default (Helmholtz CH8.0d): resolved at `HelmholtzFmmBuilder::build` to

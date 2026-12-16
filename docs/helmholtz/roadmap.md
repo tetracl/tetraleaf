@@ -1586,12 +1586,11 @@ item is removed only where the task names it.
   `VAfterPlan::RaisedLevels`, `DampingFactor::RADII`, `ComplexDegrees::{Larger, Tightened}`, `YukawaVPrice::Chosen` and
   `TransferBuild::Direct` kept and documented; `VNear`'s and `WxNear`'s `Default` `CostModel`; outputs bit for bit.
   *Sign-off:* the user, 2026-12-15: "Remove (Recommended)", "Remove the two (Recommended)", "Keep, marked (Recommended)".
-- [ ] **CHA.5c The builder's tuning struct.** Split from CHA.5 on 2026-12-15 (review 2026-11-12, P2, P5; 2026-11-19, P2,
-  P6, P7; 2026-11-24, P2; 2026-12-14, P2). *Done when:* `HelmholtzFmmBuilder` shows the user's settings; the measurement,
-  oracle and H8 settings of CHA.5's lists (as CHA.5b leaves them) and the on/off switches of signed-off rules on one
-  `#[doc(hidden)]` `HelmholtzTuning`, reached by `tune(|t| …)` and `tuning(t)` (the user, 2026-12-15: "Closure over
-  setters (Recommended)"); the harness, the tests, `spikes/census` and the current reports' scripts run; every output
-  bit for bit. *Needs:* CHA.5b.
+- [x] **CHA.5c The builder's tuning struct.** Split from CHA.5 on 2026-12-15 (review 2026-11-12, P2, P5; 2026-11-19, P2,
+  P6, P7; 2026-11-24, P2; 2026-12-14, P2). Record `docs/helmholtz/tasks/CHA.5c.md`. The builder keeps 16 user setters; 48
+  measurement, oracle, H8 and rule settings on the hidden `HelmholtzTuning`, set by `tune(|t| …)` or `tuning(t)`; outputs
+  bit for bit. *Sign-off:* the user, 2026-12-15: "Closure over setters (Recommended)"; 2026-12-16: "Problem, resources,
+  method (Recommended)".
 - [ ] **CHA.5d The harness's one settings parser.** Split from CHA.5 on 2026-12-15 (review 2026-11-24, P10, K6;
   2026-12-03, P15, K6; 2026-12-06, G2; 2026-12-08, B32; 2026-12-14, K6). *Done when:* `FromStr` on the setting enums;
   one flags-to-`Case` parser in `tetraleaf-validate/src` for `helmholtz_accuracy`, `helmholtz_boxes` and

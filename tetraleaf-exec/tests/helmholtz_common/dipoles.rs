@@ -380,7 +380,7 @@ pub fn check_dipole_kernels(scenario: &Scenario, bound: f64, comm: &SimpleCommun
             );
             assert_errors(&format!("{what}, {isa}"), errors, bound, comm);
             if isa == Isa::Scalar {
-                let scalar_builder = isa_builder.clone().reference_leaves(true);
+                let scalar_builder = isa_builder.clone().tune(|t| t.reference_leaves(true));
                 let (fmm, scalar) = run_sources(&scalar_builder, &inputs, (kind, sources), comm);
                 assert!(!fmm.operator().leaves_batched());
                 drop(fmm);
@@ -421,7 +421,7 @@ pub fn check_dipole_leaves(scenario: &Scenario, comm: &SimpleCommunicator) -> u6
     for sources in DIPOLE_TYPES {
         let what = format!("{}, {sources}", scenario.name);
         let (fmm, reference) = run_sources(
-            &batched.clone().reference_leaves(true),
+            &batched.clone().tune(|t| t.reference_leaves(true)),
             &inputs,
             (kind, sources),
             comm,
@@ -538,7 +538,7 @@ pub fn check_dipole_raise(scenario: &Scenario, bound: f64, comm: &SimpleCommunic
     let inputs = DipoleInputs::new(scenario, comm);
     let raised = builder(scenario)
         .m2l(HelmholtzM2l::PlaneWave)
-        .plane_wave_raise(PlaneWaveRaise::M2l);
+        .tune(|t| t.plane_wave_raise(PlaneWaveRaise::M2l));
     for sources in DIPOLE_TYPES {
         let what = format!("{}, {sources}, PlaneWaveRaise::M2l", scenario.name);
         let (fmm, output) = run_sources(&raised, &inputs, (scenario.charges, sources), comm);

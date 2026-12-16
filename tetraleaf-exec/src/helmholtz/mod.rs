@@ -90,8 +90,8 @@ pub use fmm::{
     DEFAULT_RCR_NODE_BUDGET, DipolePrices, DipolePricing, GlobalAssignment, GlobalLocalsReport,
     HELMHOLTZ_COST_CONSTANTS, HELMHOLTZ_COSTS_AVX2, HELMHOLTZ_COSTS_NEON, HELMHOLTZ_COSTS_X86,
     HelmholtzBuildTimings, HelmholtzCosts, HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzFmmError,
-    LeafVShape, LevelCosts, LevelM2l, LevelMemory, LevelWork, MultipoleBuffers, TOP_MAX_BOXES,
-    TOP_NODE_BYTES, TableStores, TopBytes, TopCap, V_COSTS_NEON, V_COSTS_X86,
+    HelmholtzTuning, LeafVShape, LevelCosts, LevelM2l, LevelMemory, LevelWork, MultipoleBuffers,
+    TOP_MAX_BOXES, TOP_NODE_BYTES, TableStores, TopBytes, TopCap, V_COSTS_NEON, V_COSTS_X86,
     V_P2P_POTENTIAL_SHARE, VAfterPlan, VCosts, VNear, VRaisedPrice, WX_COSTS_NEON, WX_COSTS_X86,
     WxCosts, WxNear, YUKAWA_V_COSTS_NEON, YUKAWA_V_COSTS_X86, YUKAWA_WX_COSTS_NEON,
     YUKAWA_WX_COSTS_X86, YukawaVPrice, default_max_points_per_leaf, dipole_prices_for,
@@ -125,7 +125,7 @@ const DEEPEST: usize = DEEPEST_LEVEL as usize;
 /// The maximum leaf width in wavelengths, c_leaf = 1: decision D11 of
 /// docs/helmholtz/roadmap.md (signed off on 2026-10-28; spikes/census/SPIKE_REPORT.md
 /// §3), the largest c_leaf with no high-frequency leaf on any reference workload at
-/// tolerances 10⁻⁶ and 10⁻⁸. The default of `HelmholtzFmmBuilder::c_leaf` is
+/// tolerances 10⁻⁶ and 10⁻⁸. The default of `HelmholtzTuning::c_leaf` is
 /// [`DEFAULT_C_LEAF`] since Helmholtz CH4.0d3 (2; 4 since CH4.3e).
 pub const C_LEAF: f64 = 1.0;
 
