@@ -1,6 +1,6 @@
 //! The diagonal form's tables in the store (Helmholtz CH2.2b2; `tetraleaf_tables::helmholtz::store`,
-//! "Keys"; docs/helmholtz/tasks/CH2.2b2.md): `DiagonalM2l::build_in` and `Conversions::build_in`
-//! against the builds without a store, cold and warm, and the keys, the reports and the cap.
+//! "Keys"; docs/helmholtz/tasks/CH2.2b2.md): `DiagonalM2l::build` and `Conversions::build` with a
+//! store against the builds without one, cold and warm, and the keys, the reports and the cap.
 //!
 //! Error measure: bit for bit (`to_bits`), every class's samples, every offset's samples and the
 //! conversions' applications.
@@ -57,14 +57,14 @@ fn check_cold_and_warm<T: RealScalar>(p: usize, k: C, classes: &[usize], build: 
         "p = {p}, k̂ = {k}, {build:?}, {}",
         std::any::type_name::<T>()
     );
-    let plain = DiagonalM2l::<T>::build_by(p, k, classes, build, &Serial);
+    let plain = DiagonalM2l::<T>::build(p, k, classes, build, &Serial, None);
     let expected = bits(&plain);
     assert_eq!(plain.build_report().built, classes.len(), "{what}");
     assert_eq!(plain.build_report().reused, 0, "{what}");
     assert_eq!(plain.build_report().bytes, plain.bytes(), "{what}");
     let store = TableStore::<T>::unbounded();
-    let cold = DiagonalM2l::<T>::build_in(p, k, classes, build, &Threads, &store);
-    let warm = DiagonalM2l::<T>::build_in(p, k, classes, build, &Serial, &store);
+    let cold = DiagonalM2l::<T>::build(p, k, classes, build, &Threads, Some(&store));
+    let warm = DiagonalM2l::<T>::build(p, k, classes, build, &Serial, Some(&store));
     for (m2l, name) in [(&cold, "cold"), (&warm, "warm")] {
         assert_eq!(m2l.stored_classes(), classes, "{what}: {name}");
         assert_eq!(m2l.degree(), p);
@@ -84,7 +84,7 @@ fn check_cold_and_warm<T: RealScalar>(p: usize, k: C, classes: &[usize], build: 
     assert_eq!(store.bytes(), sample_bytes::<T>(p, classes.len()), "{what}");
 }
 
-/// Cold and warm, every class's and every offset's samples `build_by`'s bit for bit, both
+/// Cold and warm, every class's and every offset's samples the storeless build's bit for bit, both
 /// builds, real and damped k̂, f64 and f32, serially and on the reversed three-thread map; the
 /// reports and the store's bytes.
 #[test]
@@ -104,8 +104,10 @@ fn a_warm_build_shares_the_cold_builds_samples() {
     let store = TableStore::<f64>::unbounded();
     let classes = [3, 17, 33];
     let k = C::new(15.0, 0.0);
-    let cold = DiagonalM2l::<f64>::build_in(6, k, &classes, TransferBuild::Direct, &Serial, &store);
-    let warm = DiagonalM2l::<f64>::build_in(6, k, &classes, TransferBuild::Direct, &Serial, &store);
+    let cold =
+        DiagonalM2l::<f64>::build(6, k, &classes, TransferBuild::Direct, &Serial, Some(&store));
+    let warm =
+        DiagonalM2l::<f64>::build(6, k, &classes, TransferBuild::Direct, &Serial, Some(&store));
     for c in classes {
         let (a, b) = (
             cold.class_samples(c).unwrap(),
@@ -123,15 +125,15 @@ fn a_superset_builds_only_the_new_classes() {
         let k = C::new(18.0, 0.5);
         let first: Vec<usize> = (10..20).collect();
         let second: Vec<usize> = (5..25).collect();
-        DiagonalM2l::<f64>::build_in(6, k, &first, build, &Serial, &store);
-        let m2l = DiagonalM2l::<f64>::build_in(6, k, &second, build, &Threads, &store);
+        DiagonalM2l::<f64>::build(6, k, &first, build, &Serial, Some(&store));
+        let m2l = DiagonalM2l::<f64>::build(6, k, &second, build, &Threads, Some(&store));
         let report = m2l.build_report();
         assert_eq!((report.built, report.reused), (10, 10), "{build:?}");
-        let plain = DiagonalM2l::<f64>::build_by(6, k, &second, build, &Serial);
+        let plain = DiagonalM2l::<f64>::build(6, k, &second, build, &Serial, None);
         assert!(bits(&m2l) == bits(&plain), "{build:?}");
         // A subset takes every class.
         let third: Vec<usize> = (7..12).collect();
-        let m2l = DiagonalM2l::<f64>::build_in(6, k, &third, build, &Serial, &store);
+        let m2l = DiagonalM2l::<f64>::build(6, k, &third, build, &Serial, Some(&store));
         assert_eq!(
             (m2l.build_report().built, m2l.build_report().reused),
             (0, 5)
@@ -141,7 +143,7 @@ fn a_superset_builds_only_the_new_classes() {
 }
 
 /// Every input of a class's samples is in its key: another k̂ (by one bit), another degree and
-/// the other build each build their own classes, and each is `build_by`'s.
+/// the other build each build their own classes, and each is the storeless build's.
 #[test]
 fn every_input_is_in_the_key() {
     let store = TableStore::<f64>::unbounded();
@@ -149,7 +151,7 @@ fn every_input_is_in_the_key() {
     let n = classes.len();
     let k = C::new(16.0, 0.0);
     let next = C::new(f64::from_bits(16.0f64.to_bits() + 1), 0.0);
-    DiagonalM2l::<f64>::build_in(6, k, &classes, TransferBuild::Direct, &Serial, &store);
+    DiagonalM2l::<f64>::build(6, k, &classes, TransferBuild::Direct, &Serial, Some(&store));
     for (p, k, build) in [
         (6, next, TransferBuild::Direct),
         (6, C::new(16.0, 1e-3), TransferBuild::Direct),
@@ -157,9 +159,9 @@ fn every_input_is_in_the_key() {
         (6, k, TransferBuild::Interpolated),
     ] {
         let what = format!("p = {p}, k̂ = {k:?}, {build:?}");
-        let m2l = DiagonalM2l::<f64>::build_in(p, k, &classes, build, &Serial, &store);
+        let m2l = DiagonalM2l::<f64>::build(p, k, &classes, build, &Serial, Some(&store));
         assert_eq!(m2l.build_report().built, n, "{what}");
-        let plain = DiagonalM2l::<f64>::build_by(p, k, &classes, build, &Serial);
+        let plain = DiagonalM2l::<f64>::build(p, k, &classes, build, &Serial, None);
         assert!(bits(&m2l) == bits(&plain), "{what}");
     }
     assert_eq!(store.entries(), 5 * n);
@@ -191,10 +193,10 @@ fn check_conversions<T: RealScalar>() {
     for (p, scale) in cases {
         let what = format!("p = {p}, s = {scale}, {}", std::any::type_name::<T>());
         let expected = applications(&Conversions::<T>::new(p, scale));
-        let (cold, report) = Conversions::<T>::build_in(p, scale, &store);
+        let (cold, report) = Conversions::<T>::build(p, scale, Some(&store));
         assert_eq!((report.built, report.reused), (1, 0), "{what}");
         assert_eq!(report.bytes, cold.bytes(), "{what}");
-        let (warm, report) = Conversions::<T>::build_in(p, scale, &store);
+        let (warm, report) = Conversions::<T>::build(p, scale, Some(&store));
         assert_eq!((report.built, report.reused), (0, 1), "{what}");
         assert_eq!(report.seconds, std::time::Duration::ZERO, "{what}");
         assert!(Arc::ptr_eq(&cold, &warm), "{what}");
@@ -209,7 +211,7 @@ fn check_conversions<T: RealScalar>() {
     assert_eq!(store.bytes(), held);
 }
 
-/// `Conversions::build_in`: cold and warm the applications of `Conversions::new`'s tables bit
+/// `Conversions::build` with a store: cold and warm the applications of `Conversions::new`'s tables bit
 /// for bit, the warm one the cold one's `Arc`; another scale or degree its own; f64 and f32.
 #[test]
 fn the_conversions_in_a_store() {
@@ -226,11 +228,11 @@ fn the_cap_and_the_rcr_parts_in_one_store() {
     let k = C::new(20.0, 0.0);
     for _ in 0..2 {
         let m2l =
-            DiagonalM2l::<f64>::build_in(6, k, &classes, TransferBuild::Direct, &Serial, &none);
+            DiagonalM2l::<f64>::build(6, k, &classes, TransferBuild::Direct, &Serial, Some(&none));
         assert_eq!(m2l.build_report().built, CLASS_COUNT);
-        let plain = DiagonalM2l::<f64>::build_by(6, k, &classes, TransferBuild::Direct, &Serial);
+        let plain = DiagonalM2l::<f64>::build(6, k, &classes, TransferBuild::Direct, &Serial, None);
         assert!(bits(&m2l) == bits(&plain));
-        let (_, report) = Conversions::<f64>::build_in(6, 1.0, &none);
+        let (_, report) = Conversions::<f64>::build(6, 1.0, Some(&none));
         assert_eq!(report.built, 1);
         assert_eq!((none.entries(), none.bytes()), (0, 0));
     }
@@ -239,13 +241,20 @@ fn the_cap_and_the_rcr_parts_in_one_store() {
     let degrees = [0, 0, 6, 5];
     let choice = TableChoice::new(DEFAULT_BLOCK_BUDGET);
     let tables =
-        HelmholtzTables::<f64>::build_in(C::new(80.0, 0.0), &degrees, &choice, &Serial, &store);
+        HelmholtzTables::<f64>::build(C::new(80.0, 0.0), &degrees, &choice, &Serial, Some(&store));
     let (rcr_entries, rcr_bytes) = (store.entries(), store.bytes());
     assert_eq!(tables.build_report().store_bytes, Some(rcr_bytes));
     // Level 2's k̂ is the RCR tables' own.
     let k2 = tables.k_hat(2);
-    let m2l = DiagonalM2l::<f64>::build_in(6, k2, &classes, TransferBuild::Direct, &Serial, &store);
-    let (conversions, _) = Conversions::<f64>::build_in(6, 1.0, &store);
+    let m2l = DiagonalM2l::<f64>::build(
+        6,
+        k2,
+        &classes,
+        TransferBuild::Direct,
+        &Serial,
+        Some(&store),
+    );
+    let (conversions, _) = Conversions::<f64>::build(6, 1.0, Some(&store));
     assert_eq!(store.entries(), rcr_entries + CLASS_COUNT + 1);
     assert_eq!(
         store.bytes(),
@@ -254,7 +263,7 @@ fn the_cap_and_the_rcr_parts_in_one_store() {
     assert_eq!(m2l.build_report().bytes, m2l.bytes());
     // A build of the RCR tables again takes its parts, the diagonal parts kept.
     let again =
-        HelmholtzTables::<f64>::build_in(C::new(80.0, 0.0), &degrees, &choice, &Serial, &store);
+        HelmholtzTables::<f64>::build(C::new(80.0, 0.0), &degrees, &choice, &Serial, Some(&store));
     assert_eq!(again.build_report().built(), 0);
     assert_eq!(store.entries(), rcr_entries + CLASS_COUNT + 1);
 }

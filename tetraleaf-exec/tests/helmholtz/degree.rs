@@ -9,10 +9,12 @@
 //! Exact integers.
 
 use tetraleaf_exec::geometry::{Domain, radius};
+use tetraleaf_exec::helmholtz::rules::{
+    CH2_3D1_YUKAWA, CH2_3D2_YUKAWA, CH5_1B_COMPLEX, CH5_4B_COMPLEX, degree, s7_degree,
+};
 use tetraleaf_exec::helmholtz::{
-    CH2_3D1_YUKAWA, CH2_3D2_YUKAWA, CH5_1B_COMPLEX, CH5_4B_COMPLEX, ComplexDegrees, ComplexTerm,
-    DegreeError, DegreeRule, Degrees, FieldNorm, Wavenumber, WavenumberKind, YukawaTerm, degree,
-    s7_degree,
+    ComplexDegrees, ComplexTerm, DegreeError, DegreeRule, Degrees, FieldNorm, Wavenumber,
+    WavenumberKind, YukawaTerm,
 };
 use tetraleaf_octree::PhysicalBox;
 

@@ -39,6 +39,8 @@
 
 use std::hint::black_box;
 use std::time::Instant;
+use tetraleaf_tables::helmholtz::TableChoice;
+use tetraleaf_tables::parts::Serial;
 
 use tetraleaf_math::{Complex, Layout};
 use tetraleaf_ref::helmholtz::Level;
@@ -304,7 +306,13 @@ fn main() {
         let phi_share = phi as f64 / (legendre + phi) as f64;
 
         let k_root = Complex::new(4.0 * k_hat, 0.0);
-        let tables = HelmholtzTables::<f64>::build(k_root, &[0, 0, p], DEFAULT_BLOCK_BUDGET);
+        let tables = HelmholtzTables::<f64>::build(
+            k_root,
+            &[0, 0, p],
+            &TableChoice::new(DEFAULT_BLOCK_BUDGET),
+            &Serial,
+            None,
+        );
         let rcr2 = rcr_pair(&tables, p, 2, arguments.reps);
         let rcr1 = rcr_pair(&tables, p, 1, arguments.reps);
         drop(tables);

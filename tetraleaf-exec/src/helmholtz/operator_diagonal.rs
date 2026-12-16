@@ -13,7 +13,7 @@
 //! either build. The bound's damping factor is the setting's in f64 ([`DEFAULT_DIAGONAL_DAMPING`], S6's;
 //! `DampingFactor::RADII` the factor of Helmholtz CH5.1c1 and CH5.1c2), S6's in f32. Every other class
 //! stays on RCR. A level holds
-//! the transfer functions of its classes (`DiagonalM2l::build_by` of the setting's build, one
+//! the transfer functions of its classes (`DiagonalM2l::build` of the setting's build, one
 //! part per (class, ring) on the pool)
 //! and its conversions (`Conversions`) only where some class passes and its scratch fits the
 //! budget: the conversions, one thread's scratch, the signatures of the level's distinct V sources
@@ -159,7 +159,7 @@ pub enum DiagonalTolerance {
     /// term (CH5.4b1's report).
     Fmm,
     /// ε_form the level's tolerance of the degree rule's term (`HelmholtzFmmBuilder`'s default
-    /// since Helmholtz CH5.4b2, with [`CH5_4B_COMPLEX`](crate::helmholtz::CH5_4B_COMPLEX);
+    /// since Helmholtz CH5.4b2, with [`CH5_4B_COMPLEX`](crate::helmholtz::rules::CH5_4B_COMPLEX);
     /// `DegreeRule::level_tolerance`, the tolerance the level's degree meets, handed to the
     /// operator by `with_level_tolerances`, Helmholtz CHA.7f): on complex k the complex-k term's
     /// ε_l, without the waves' floor at min(ε, 10⁻⁸) (the bound has no quadrature's range to keep
@@ -996,7 +996,7 @@ fn phi_of<T: SimdScalar>(
 /// The tables of the chosen level l ([`choose`]): the transfer functions of its classes by the
 /// setting's build on `parts`, one part per (class, ring), and its conversions; with a `store`,
 /// each class's transfer functions and the conversions are taken from it where it holds them and
-/// put into it where built (Helmholtz CH2.2b2; `DiagonalM2l::build_in`, `Conversions::build_in`),
+/// put into it where built (Helmholtz CH2.2b2; `DiagonalM2l::build`, `Conversions::build`),
 /// the same bits.
 pub(super) fn build_level<T: SimdScalar>(
     chosen: &ChosenLevel,
@@ -1008,27 +1008,10 @@ pub(super) fn build_level<T: SimdScalar>(
     let ChosenLevel { p, k, classes } = chosen;
     let (p, k) = (*p, *k);
     let clock = Instant::now();
-    let m2l = match store {
-        Some(store) => DiagonalM2l::build_in(p, k, classes, settings.build, parts, store),
-        None => DiagonalM2l::build_by(p, k, classes, settings.build, parts),
-    };
+    let m2l = DiagonalM2l::build(p, k, classes, settings.build, parts, store);
     let transfer = clock.elapsed();
     let clock = Instant::now();
-    let (conversions, conversions_report) = match store {
-        Some(store) => Conversions::build_in(p, chosen.scale(), store),
-        None => {
-            let conversions = Arc::new(Conversions::new(p, chosen.scale()));
-            let seconds = clock.elapsed();
-            let bytes = conversions.bytes();
-            let report = LevelBuild {
-                built: 1,
-                seconds,
-                bytes,
-                ..LevelBuild::default()
-            };
-            (conversions, report)
-        }
-    };
+    let (conversions, conversions_report) = Conversions::build(p, chosen.scale(), store);
     let transfer_report = m2l.build_report();
     let report = LevelBuild {
         built: transfer_report.built + conversions_report.built,
@@ -2166,7 +2149,7 @@ mod phi_tests {
             let level = Level::new(k, 1.0);
             let conversions = Conversions::<f64>::new(p, level.scale());
             let all: Vec<usize> = (0..CLASS_COUNT).collect();
-            let m2l = DiagonalM2l::<f64>::build_by(p, k, &all, TransferBuild::Direct, &Serial);
+            let m2l = DiagonalM2l::<f64>::build(p, k, &all, TransferBuild::Direct, &Serial, None);
             let fft = plans(&conversions);
             let mut conversion = ConversionScratch::new(&conversions);
             let mut scratch = vec![zero; fft.scratch_len()];

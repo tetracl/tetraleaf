@@ -7,6 +7,7 @@ use tetraleaf_math::{Complex, Layout};
 use tetraleaf_tables::geometry::M2L_OFFSET_COUNT;
 use tetraleaf_tables::helmholtz::batched::BatchedM2l;
 use tetraleaf_tables::helmholtz::dense::DenseM2l;
+use tetraleaf_tables::parts::Serial;
 
 use super::K_ROOTS;
 
@@ -19,8 +20,8 @@ const LEVELS: [bool; 5] = [false, false, true, true, true];
 fn planes_are_dense_matrices_split() {
     for (re, im) in K_ROOTS {
         let k = Complex::new(re, im);
-        let dense = DenseM2l::<f64>::build(k, &DEGREES, &LEVELS);
-        let batched = BatchedM2l::<f64>::build(k, &DEGREES, &LEVELS);
+        let dense = DenseM2l::<f64>::build(k, &DEGREES, &LEVELS, &Serial, None);
+        let batched = BatchedM2l::<f64>::build(k, &DEGREES, &LEVELS, &Serial, None);
         assert_eq!(batched.nlevels(), DEGREES.len());
         assert_eq!(batched.bytes(), dense.bytes());
         for (level, &p) in DEGREES.iter().enumerate().skip(2) {
@@ -79,7 +80,8 @@ fn levels_and_bytes_are_dense_ones() {
         );
     }
     // No level chosen: nothing built.
-    let none = BatchedM2l::<f64>::build(Complex::new(2.0, 0.0), &degrees, &[false; 6]);
+    let none =
+        BatchedM2l::<f64>::build(Complex::new(2.0, 0.0), &degrees, &[false; 6], &Serial, None);
     assert_eq!(none.bytes(), 0);
     assert!((0..6).all(|l| !none.is_batched(l)));
 }
@@ -123,8 +125,8 @@ fn levels_within_a_degree() {
 fn f32_tables_are_the_f64_tables_rounded() {
     let k = Complex::new(2.0, 0.5);
     let levels = [false, false, true, false, false];
-    let wide = BatchedM2l::<f64>::build(k, &DEGREES, &levels);
-    let narrow = BatchedM2l::<f32>::build(k, &DEGREES, &levels);
+    let wide = BatchedM2l::<f64>::build(k, &DEGREES, &levels, &Serial, None);
+    let narrow = BatchedM2l::<f32>::build(k, &DEGREES, &levels, &Serial, None);
     assert!(!narrow.is_batched(3));
     for d in [0, 100, 315] {
         let (w_r, w_i) = wide.planes(2, d);
@@ -139,7 +141,13 @@ fn f32_tables_are_the_f64_tables_rounded() {
 #[should_panic(expected = "no batched M2L on level 3")]
 fn a_level_without_tables_is_refused() {
     let k = Complex::new(2.0, 0.0);
-    let batched = BatchedM2l::<f64>::build(k, &DEGREES, &[false, false, true, false, false]);
+    let batched = BatchedM2l::<f64>::build(
+        k,
+        &DEGREES,
+        &[false, false, true, false, false],
+        &Serial,
+        None,
+    );
     batched.planes(3, 0);
 }
 
@@ -147,7 +155,13 @@ fn a_level_without_tables_is_refused() {
 #[should_panic(expected = "offset index 316")]
 fn an_offset_beyond_316_is_refused() {
     let k = Complex::new(2.0, 0.0);
-    let batched = BatchedM2l::<f64>::build(k, &DEGREES, &[false, false, true, false, false]);
+    let batched = BatchedM2l::<f64>::build(
+        k,
+        &DEGREES,
+        &[false, false, true, false, false],
+        &Serial,
+        None,
+    );
     batched.planes(2, 316);
 }
 
@@ -155,5 +169,11 @@ fn an_offset_beyond_316_is_refused() {
 #[should_panic(expected = "levels 0 and 1")]
 fn tables_on_levels_0_and_1_are_refused() {
     let k = Complex::new(2.0, 0.0);
-    BatchedM2l::<f64>::build(k, &DEGREES, &[false, true, false, false, false]);
+    BatchedM2l::<f64>::build(
+        k,
+        &DEGREES,
+        &[false, true, false, false, false],
+        &Serial,
+        None,
+    );
 }

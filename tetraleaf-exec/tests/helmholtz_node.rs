@@ -87,10 +87,11 @@ use mpi::datatype::Equivalence;
 use mpi::topology::SimpleCommunicator;
 use mpi::traits::{Communicator, CommunicatorCollectives};
 use tetraleaf_exec::geometry::Domain;
+use tetraleaf_exec::helmholtz::rules::DIAGONAL_COSTS_NEON;
 use tetraleaf_exec::helmholtz::{
-    ChargeKind, Charges, DIAGONAL_COSTS_NEON, Degrees, Densities, GlobalAssignment,
-    GlobalLocalsReport, HelmholtzDiagonal, HelmholtzFmmBuilder, HelmholtzFmmError, HelmholtzM2l,
-    HelmholtzOperator, NodeTables, Output, TableStores, Wavenumber,
+    ChargeKind, Charges, Degrees, Densities, GlobalAssignment, GlobalLocalsReport,
+    HelmholtzDiagonal, HelmholtzFmmBuilder, HelmholtzFmmError, HelmholtzM2l, HelmholtzOperator,
+    NodeTables, Output, TableStores, Wavenumber,
 };
 use tetraleaf_exec::operator::SimdScalar;
 use tetraleaf_math::RealScalar;

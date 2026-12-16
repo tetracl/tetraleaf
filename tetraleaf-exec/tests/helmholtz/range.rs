@@ -7,7 +7,7 @@
 use tetraleaf_exec::geometry::Domain;
 use tetraleaf_exec::helmholtz::{
     ChargeKind, Densities, HelmholtzM2l, HelmholtzOperator, OperatorError, PlaneWavePrecision,
-    RangeError, RangeLimit, Wavenumber,
+    RangeError, RangeLimit, Unbuilt, Wavenumber,
 };
 use tetraleaf_octree::PhysicalBox;
 use tetraleaf_tables::helmholtz::DEFAULT_BLOCK_BUDGET;
@@ -19,7 +19,7 @@ fn domain() -> Domain {
     Domain::new(&PhysicalBox::new([0.0, 0.0, 0.0, 1.0, 1.0, 1.0])).unwrap()
 }
 
-fn unbuilt(k: Wavenumber, degrees: &[usize]) -> HelmholtzOperator<f64> {
+fn unbuilt(k: Wavenumber, degrees: &[usize]) -> HelmholtzOperator<f64, Unbuilt> {
     let densities = Densities::new(k.kind(), ChargeKind::Complex, 1);
     HelmholtzOperator::<f64>::unbuilt(k, densities, &domain(), degrees, false, 8, 0).unwrap()
 }

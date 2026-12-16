@@ -204,7 +204,7 @@ fn check_held<T: RealScalar + Send + Sync + 'static>() {
     for (kr, ki) in K_ROOTS {
         let k = Complex::new(kr, ki);
         for (name, choice) in choices() {
-            let built = HelmholtzTables::<T>::build_by(k, &DEGREES, &choice, &Serial);
+            let built = HelmholtzTables::<T>::build(k, &DEGREES, &choice, &Serial, None);
             let lens = HelmholtzTables::<T>::part_lens(k, &DEGREES, &choice);
             for ranks in [1, 3] {
                 let (values, _) = in_shares::<T>(k, &choice, ranks, None);
@@ -289,7 +289,7 @@ fn the_choices_store_and_form_blocks() {
     let levels: Vec<Vec<(bool, bool)>> = choices()
         .iter()
         .map(|(_, choice)| {
-            let tables = HelmholtzTables::<f64>::build_by(k, &DEGREES, choice, &Serial);
+            let tables = HelmholtzTables::<f64>::build(k, &DEGREES, choice, &Serial, None);
             (0..DEGREES.len())
                 .map(|l| (tables.has_m2l(l), tables.m2l_blocks_stored(l)))
                 .collect()
@@ -323,7 +323,7 @@ fn the_choices_store_and_form_blocks() {
         ]
     );
     assert!(none.iter().all(|&(_, stored)| !stored));
-    let tables = HelmholtzTables::<f64>::build_by(k, &DEGREES, &choices()[2].1, &Serial);
+    let tables = HelmholtzTables::<f64>::build(k, &DEGREES, &choices()[2].1, &Serial, None);
     let translated: Vec<bool> = (0..DEGREES.len())
         .map(|l| tables.has_translation(l))
         .collect();
@@ -337,7 +337,7 @@ fn a_share_with_a_store_is_the_full_builds() {
     for (kr, ki) in K_ROOTS {
         let k = Complex::new(kr, ki);
         let choice = &choices()[0].1;
-        let built = HelmholtzTables::<f64>::build_by(k, &DEGREES, choice, &Serial);
+        let built = HelmholtzTables::<f64>::build(k, &DEGREES, choice, &Serial, None);
         let n = HelmholtzTables::<f64>::part_lens(k, &DEGREES, choice).len();
         let store = TableStore::<f64>::new(usize::MAX);
         let (values, reports) = in_shares(k, choice, 3, Some(&store));
@@ -396,7 +396,7 @@ fn a_share_out_of_range_is_refused() {
 fn each_part_alone_is_the_full_builds() {
     let k = Complex::new(2.0, 0.5);
     let choice = &choices()[1].1;
-    let built = HelmholtzTables::<f64>::build_by(k, &DEGREES, choice, &Serial);
+    let built = HelmholtzTables::<f64>::build(k, &DEGREES, choice, &Serial, None);
     let n = HelmholtzTables::<f64>::part_lens(k, &DEGREES, choice).len();
     let values: Vec<SharedValues<f64>> = (0..n)
         .map(|i| {

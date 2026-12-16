@@ -8,7 +8,8 @@
 use super::*;
 use mpi::traits::Communicator;
 use std::time::{Duration, Instant};
-use tetraleaf_exec::helmholtz::{ChargeKind, Output, Regime, pruned_levels};
+use tetraleaf_exec::helmholtz::rules::pruned_levels;
+use tetraleaf_exec::helmholtz::{ChargeKind, Output, Regime};
 use tetraleaf_exec::operator::{Isa, P2pChoice};
 
 /// The scenario's checks.

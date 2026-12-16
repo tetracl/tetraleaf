@@ -7,7 +7,9 @@
 
 use tetraleaf_math::{Complex, Layout};
 use tetraleaf_tables::geometry::M2L_OFFSET_COUNT;
+use tetraleaf_tables::helmholtz::TableChoice;
 use tetraleaf_tables::helmholtz::{DEFAULT_BLOCK_BUDGET, HelmholtzTables, add_m2l_contribution};
+use tetraleaf_tables::parts::Serial;
 
 use super::input;
 
@@ -30,16 +32,17 @@ fn tables() -> Vec<(String, HelmholtzTables<f64>)> {
         for budget in [DEFAULT_BLOCK_BUDGET, 0] {
             out.push((
                 format!("k̂₀ = {re} + {im}i, budget {budget}"),
-                HelmholtzTables::build(k, &[0, 0, 7, 6], budget),
+                HelmholtzTables::build(k, &[0, 0, 7, 6], &TableChoice::new(budget), &Serial, None),
             ));
         }
         out.push((
             format!("k̂₀ = {re} + {im}i, raised"),
-            HelmholtzTables::build_with_m2l_degrees(
+            HelmholtzTables::build(
                 k,
                 &[0, 0, 7, 6],
-                &[0, 0, 7, 9],
-                DEFAULT_BLOCK_BUDGET,
+                &TableChoice::new(DEFAULT_BLOCK_BUDGET).with_m2l_degrees(&[0, 0, 7, 9]),
+                &Serial,
+                None,
             ),
         ));
     }
@@ -130,7 +133,13 @@ fn a_row_added_in_order_is_successive_m2l_calls() {
 /// same M2L with a fresh scratch.
 #[test]
 fn kept_blocks_give_the_bits_of_fresh_ones() {
-    let tables = HelmholtzTables::<f64>::build(Complex::new(6.0, 0.5), &[0, 0, 7, 6], 0);
+    let tables = HelmholtzTables::<f64>::build(
+        Complex::new(6.0, 0.5),
+        &[0, 0, 7, 6],
+        &TableChoice::new(0),
+        &Serial,
+        None,
+    );
     assert!(!tables.m2l_blocks_stored(2) && !tables.m2l_blocks_stored(3));
     let one = |level: usize, d: usize, scratch: &mut _| {
         let q = tables.m2l_degree(level);

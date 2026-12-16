@@ -72,23 +72,23 @@ was added and what was measured, in the task record that added it (Laplace: `doc
   (`rotation`'s and `helmholtz`'s: 15 values of |d|², 49 polar angles, the azimuth per offset from
   (d_x, d_y)/gcd), their values formed from the integers by correctly rounded square roots and
   quotients, so the classes are the same on every machine.
-- The Helmholtz family is not in the on-disk `TableCache`; its `build_in` functions take each part from
-  an in-memory `TableStore` where it is there and put it there where it is built. A part's value is the
-  same function of its key wherever it is built, so a build with a store is the build without one bit
-  for bit. Keep every key holding every input of its part: a new input of a part goes into its key
-  (`store`'s module docs, "Keys"). The store tests check every input of a key (a part built with one
-  input changed is not reused); a key without one of its inputs fails them, which CH2.2a, CH2.2b2 and
-  CH2.2b3a showed by hand (their records). New `PartKey` variants go after the old, so the eviction's
-  ties keep their order; `Stored::bytes` counts a new part's bytes.
+- The Helmholtz family is not in the on-disk `TableCache`. Each family has one `build(…, parts, store)`
+  (CHA.5e): given an in-memory `TableStore`, it takes each part from it where it is there and puts it
+  there where it is built. A part's value is the same function of its key wherever it is built, so a build
+  with a store is the build without one bit for bit. Keep every key holding every input of its part: a new
+  input of a part goes into its key (`store`'s module docs, "Keys"). The store tests check every input of
+  a key (a part built with one input changed is not reused); a key without one of its inputs fails them,
+  which CH2.2a, CH2.2b2 and CH2.2b3a showed by hand (their records). New `PartKey` variants go after the
+  old, so the eviction's ties keep their order; `Stored::bytes` counts a new part's bytes.
 - Eviction: least recently used by build, ties in key order, down to a byte cap. Without a guard each
-  `build_in` call is one build; `TableStore::begin_build`'s `StoreBuild` guard makes every `build_in`
-  while it is open (on any thread) one build, inserts evict nothing, and the outermost guard's drop
+  build call with a store is one build; `TableStore::begin_build`'s `StoreBuild` guard makes every such
+  call while it is open (on any thread) one build, inserts evict nothing, and the outermost guard's drop
   evicts down to the cap. A build that looks a part up after inserting others holds a guard
-  (`ClassM2l::build_in`'s transforms).
+  (`ClassM2l::build`'s transforms).
 - `helmholtz::range` states the f64 limits of the RCR tables (the translations' power factor, the M2L's
   recursion) and `check` refuses a tree's degrees before any table is built, from k̂₀, the degrees and
-  the levels alone (constraint 9). Keep it in step with `build_by`'s parts; `Shift::new`'s finiteness
-  assert is the net under it. f32 ranges are not checked here (CH7.7).
+  the levels alone (constraint 9). Keep it in step with `HelmholtzTables::build`'s parts; `Shift::new`'s
+  finiteness assert is the net under it. f32 ranges are not checked here (CH7.7).
 
 ### Order of operations and bits
 - Builds are deterministic: the same inputs give bit-identical tables and cache files. The crate runs no
@@ -110,11 +110,11 @@ was added and what was measured, in the task record that added it (Laplace: `doc
   the locals alone. In both, vector v is the one-vector call's bits.
 - The orders that must agree bit for bit, and say so when they do not: Dense's application chain is what
   Batched must equal (one plane bit for bit; two planes to rounding, said); a class's representative into
-  a zero local is Dense's bits; `m2l_contribution` then `add_m2l_contribution` is `m2l`; `build` is
-  `build_with_m2l_degrees` at q = p; the exponential M2L's `shift` is `shift_add` from zero but for the
-  sign of a zero; the gather, Legendre steps and scatter of `s2f_modes` and `f2r_modes` are `s2f`'s and
-  `f2r`'s code, bit for bit (the φ step between differs, to rounding); the potentials with gradients are
-  those without.
+  a zero local is Dense's bits; `m2l_contribution` then `add_m2l_contribution` is `m2l`; `build` with
+  `TableChoice::new` is `with_m2l_degrees` at q = p; the exponential M2L's `shift` is `shift_add` from
+  zero but for the sign of a zero; the gather, Legendre steps and scatter of `s2f_modes` and `f2r_modes`
+  are `s2f`'s and `f2r`'s code, bit for bit (the φ step between differs, to rounding); the potentials with
+  gradients are those without.
 - The interpolated diagonal tables call libm (`atan2`, `sin`, `exp`): the same on every thread and rank
   of a run, not bit for bit between libms.
 - A change meant to keep the tables' bits shows it: `tests/helmholtz/parts.rs`'s ignored

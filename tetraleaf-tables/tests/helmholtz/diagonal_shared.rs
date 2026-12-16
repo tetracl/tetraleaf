@@ -86,7 +86,7 @@ fn transfer_case<T: RealScalar>() {
     let classes = [0, 3, 7, 20, 33];
     for (k, p) in [(Complex::new(9.0, 0.0), 9), (Complex::new(6.0, 0.7), 7)] {
         for build in [TransferBuild::Direct, TransferBuild::Interpolated] {
-            let built = DiagonalM2l::<T>::build_by(p, k, &classes, build, &Serial);
+            let built = DiagonalM2l::<T>::build(p, k, &classes, build, &Serial, None);
             let shared = transfer_from_held(&built, &classes);
             assert_eq!(shared.stored_classes(), built.stored_classes());
             assert_eq!(shared.samples(), built.samples());
@@ -132,12 +132,12 @@ fn subset_case<T: RealScalar>() {
     let shares: [&[usize]; 4] = [&[7], &[0, 33], &[3, 7, 20], &[33]];
     for (k, p) in [(Complex::new(9.0, 0.0), 9), (Complex::new(6.0, 0.7), 7)] {
         for build in [TransferBuild::Direct, TransferBuild::Interpolated] {
-            let full = DiagonalM2l::<T>::build_by(p, k, &classes, build, &Serial);
+            let full = DiagonalM2l::<T>::build(p, k, &classes, build, &Serial, None);
             for share in shares {
-                let alone = DiagonalM2l::<T>::build_by(p, k, share, build, &Serial);
+                let alone = DiagonalM2l::<T>::build(p, k, share, build, &Serial, None);
                 let store = TableStore::<T>::unbounded();
-                let stored = DiagonalM2l::<T>::build_in(p, k, share, build, &Serial, &store);
-                let again = DiagonalM2l::<T>::build_in(p, k, share, build, &Serial, &store);
+                let stored = DiagonalM2l::<T>::build(p, k, share, build, &Serial, Some(&store));
+                let again = DiagonalM2l::<T>::build(p, k, share, build, &Serial, Some(&store));
                 assert_eq!(alone.stored_classes(), share);
                 assert_eq!(alone.build_report().built, share.len());
                 assert_eq!(again.build_report().reused, share.len(), "the share reused");
@@ -228,7 +228,14 @@ fn conversions_from_held_values_are_the_built_ones() {
 #[test]
 #[should_panic(expected = "values")]
 fn transfer_functions_of_the_wrong_length_are_refused() {
-    let built = DiagonalM2l::<f64>::build(5, Complex::new(9.0, 0.0), &[1]);
+    let built = DiagonalM2l::<f64>::build(
+        5,
+        Complex::new(9.0, 0.0),
+        &[1],
+        TransferBuild::Direct,
+        &Serial,
+        None,
+    );
     let samples = built.class_samples(1).unwrap();
     DiagonalM2l::from_shared(
         5,

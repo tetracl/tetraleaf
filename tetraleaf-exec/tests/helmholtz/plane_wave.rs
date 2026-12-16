@@ -9,12 +9,14 @@
 //! tested with the FMM in `tests/helmholtz_fmm.rs`.
 
 use tetraleaf_exec::geometry::Domain;
+use tetraleaf_exec::helmholtz::rules::{
+    AUTO_PLANE_WAVE_MAX_IM_KAPPA, CH2_3D2_YUKAWA, DEFAULT_DENSE_BUDGET, MIN_BUFFER_BOXES,
+    auto_batched_max_degree, auto_plane_wave_min_degree, auto_yukawa_batched_max_degree,
+};
 use tetraleaf_exec::helmholtz::{
-    AUTO_PLANE_WAVE_MAX_IM_KAPPA, CH2_3D2_YUKAWA, ChargeKind, ComplexDegrees, ComplexTerm,
-    DEFAULT_DENSE_BUDGET, DegreeRule, Densities, FieldNorm, HelmholtzM2l, HelmholtzOperator,
-    LevelShape, LevelTolerances, MIN_BUFFER_BOXES, PlaneWaveCounts, PlaneWavePrecision,
-    PlaneWaveRaise, PlaneWaveSplit, Wavenumber, YukawaM2lCosts, auto_batched_max_degree,
-    auto_plane_wave_min_degree, auto_yukawa_batched_max_degree,
+    ChargeKind, ComplexDegrees, ComplexTerm, DegreeRule, Densities, FieldNorm, HelmholtzM2l,
+    HelmholtzOperator, LevelShape, LevelTolerances, PlaneWaveCounts, PlaneWavePrecision,
+    PlaneWaveRaise, PlaneWaveSplit, Unbuilt, Wavenumber, YukawaM2lCosts,
 };
 use tetraleaf_exec::operator::P2pChoice;
 use tetraleaf_math::{Complex, Layout};
@@ -28,6 +30,8 @@ use tetraleaf_tables::helmholtz::plane_wave::Precision;
 use tetraleaf_tables::helmholtz::plane_wave::merge::{
     MergeLevel, PlaneWaveM2l, plane_wave_degree, precision_for_tolerance, select,
 };
+use tetraleaf_tables::helmholtz::plane_wave::quadrature::RHO_MAX;
+use tetraleaf_tables::parts::Serial;
 use tetraleaf_tables::plane_wave::MergeGeometry;
 
 use super::common::Rng;
@@ -630,7 +634,14 @@ fn the_waves_buffer_is_bounded() {
     };
     // The reals of one box's up and down waves on each level with waves (levels 2–4).
     let precisions = select(Complex::new(10.0, 0.0), &DEGREES, None);
-    let m2l = PlaneWaveM2l::<f64>::build(Complex::new(10.0, 0.0), &DEGREES, &precisions);
+    let m2l = PlaneWaveM2l::<f64>::build(
+        Complex::new(10.0, 0.0),
+        &DEGREES,
+        &precisions,
+        RHO_MAX,
+        &Serial,
+        None,
+    );
     let box_waves: Vec<Option<usize>> = (0..DEGREES.len())
         .map(|l| m2l.level(l).map(|level| 2 * level.tables().wave_len()))
         .collect();
@@ -1560,7 +1571,7 @@ fn the_planned_m2l_is_the_m2l_run() {
         )
         .unwrap()
     };
-    let check = |name: &str, op: HelmholtzOperator<f64>| {
+    let check = |name: &str, op: HelmholtzOperator<f64, Unbuilt>| {
         let planned = op.planned_m2l();
         // The cost model's levels before the tables (Helmholtz CHA.7e2): the built ones.
         let work = [false, true].map(|pairs| op.planned_level_work(pairs));

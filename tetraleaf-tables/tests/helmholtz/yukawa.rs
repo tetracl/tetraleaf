@@ -161,12 +161,24 @@ fn check_shifts(tables: &HelmholtzTables<f64>, level: usize) -> f64 {
 
 #[test]
 fn yukawa_tables_are_real_with_one_local_plane() {
-    let tables = HelmholtzTables::<f64>::build(yukawa(2.0), &[0, 0, 4], DEFAULT_BLOCK_BUDGET);
+    let tables = HelmholtzTables::<f64>::build(
+        yukawa(2.0),
+        &[0, 0, 4],
+        &TableChoice::new(DEFAULT_BLOCK_BUDGET),
+        &Serial,
+        None,
+    );
     assert!(tables.is_yukawa() && tables.real_shifts());
     assert_eq!(tables.local_planes(), 1);
     assert_eq!(tables.m2l_contribution_len(2, 3), 3 * 25);
     for k in [Complex::new(2.0, 0.0), Complex::new(2.0, 0.5)] {
-        let tables = HelmholtzTables::<f64>::build(k, &[0, 0, 4], DEFAULT_BLOCK_BUDGET);
+        let tables = HelmholtzTables::<f64>::build(
+            k,
+            &[0, 0, 4],
+            &TableChoice::new(DEFAULT_BLOCK_BUDGET),
+            &Serial,
+            None,
+        );
         assert!(!tables.is_yukawa());
         assert_eq!(tables.local_planes(), 2);
         assert_eq!(tables.m2l_contribution_len(2, 3), 3 * 2 * 25);
@@ -176,8 +188,13 @@ fn yukawa_tables_are_real_with_one_local_plane() {
 #[test]
 fn yukawa_m2l_on_every_offset_matches_rcr() {
     for kappa in KAPPA_ROOTS {
-        let tables =
-            HelmholtzTables::<f64>::build(yukawa(kappa), &[0, 0, 7, 6, 5], DEFAULT_BLOCK_BUDGET);
+        let tables = HelmholtzTables::<f64>::build(
+            yukawa(kappa),
+            &[0, 0, 7, 6, 5],
+            &TableChoice::new(DEFAULT_BLOCK_BUDGET),
+            &Serial,
+            None,
+        );
         let worst = (2..5)
             .map(|level| {
                 check_m2l(&tables, level, 0..M2L_OFFSET_COUNT, 0.5).0 / conditioning(&tables, level)
@@ -199,11 +216,12 @@ fn yukawa_m2m_and_l2l_on_every_octant_match_rcr() {
     for kappa in KAPPA_ROOTS {
         let k = yukawa(kappa);
         for q in [degrees, raised] {
-            let tables = HelmholtzTables::<f64>::build_with_m2l_degrees(
+            let tables = HelmholtzTables::<f64>::build(
                 k,
                 &degrees,
-                &q,
-                DEFAULT_BLOCK_BUDGET,
+                &TableChoice::new(DEFAULT_BLOCK_BUDGET).with_m2l_degrees(&q),
+                &Serial,
+                None,
             );
             let worst = (0..4)
                 .map(|level| check_shifts(&tables, level) / conditioning(&tables, level))
@@ -214,8 +232,15 @@ fn yukawa_m2m_and_l2l_on_every_octant_match_rcr() {
             );
             assert!(worst <= BOUND, "κ̂₀ = {kappa}, {q:?}: {worst:e}");
         }
-        let tables = HelmholtzTables::<f64>::build_with_m2l_degrees(k, &degrees, &raised, 0);
-        let at_raised = HelmholtzTables::<f64>::build(k, &raised, 0);
+        let tables = HelmholtzTables::<f64>::build(
+            k,
+            &degrees,
+            &TableChoice::new(0).with_m2l_degrees(&raised),
+            &Serial,
+            None,
+        );
+        let at_raised =
+            HelmholtzTables::<f64>::build(k, &raised, &TableChoice::new(0), &Serial, None);
         let (mut a, mut b) = (tables.scratch(), at_raised.scratch());
         for (level, &q) in raised.iter().enumerate().skip(2) {
             for d in (0..M2L_OFFSET_COUNT).step_by(5) {
@@ -238,8 +263,13 @@ fn yukawa_m2m_and_l2l_on_every_octant_match_rcr() {
 #[test]
 fn under_strong_damping() {
     for kappa in [160.0, 400.0] {
-        let tables =
-            HelmholtzTables::<f64>::build(yukawa(kappa), &[0, 0, 10, 8], DEFAULT_BLOCK_BUDGET);
+        let tables = HelmholtzTables::<f64>::build(
+            yukawa(kappa),
+            &[0, 0, 10, 8],
+            &TableChoice::new(DEFAULT_BLOCK_BUDGET),
+            &Serial,
+            None,
+        );
         let c = conditioning(&tables, 2);
         let (output, input) = check_m2l(&tables, 2, 0..M2L_OFFSET_COUNT, 0.0);
         let (output, input) = (output / c, input / c);
@@ -260,20 +290,32 @@ fn under_strong_damping() {
 fn yukawa_applications_bit_for_bit() {
     let k = yukawa(6.0);
     let (degrees, raised) = ([0, 3, 9, 8, 7], [0, 3, 10, 8, 9]);
-    let stored = HelmholtzTables::<f64>::build_with_m2l_degrees(k, &degrees, &raised, usize::MAX);
-    let per_call = HelmholtzTables::<f64>::build_with_m2l_degrees(k, &degrees, &raised, 0);
+    let stored = HelmholtzTables::<f64>::build(
+        k,
+        &degrees,
+        &TableChoice::new(usize::MAX).with_m2l_degrees(&raised),
+        &Serial,
+        None,
+    );
+    let per_call = HelmholtzTables::<f64>::build(
+        k,
+        &degrees,
+        &TableChoice::new(0).with_m2l_degrees(&raised),
+        &Serial,
+        None,
+    );
     let choice = TableChoice {
         m2l_degrees: Some(&raised),
         ..TableChoice::new(usize::MAX)
     };
-    let threads = HelmholtzTables::<f64>::build_by(k, &degrees, &choice, &Threads);
-    let serial = HelmholtzTables::<f64>::build_by(k, &degrees, &choice, &Serial);
+    let threads = HelmholtzTables::<f64>::build(k, &degrees, &choice, &Threads, None);
+    let serial = HelmholtzTables::<f64>::build(k, &degrees, &choice, &Serial, None);
     assert!(stored.m2l_blocks_stored(2) && !per_call.m2l_blocks_stored(2));
     assert_eq!(threads.bytes(), serial.bytes());
     let all = applications(&stored);
     assert_same(&all, &applications(&per_call), "per-call blocks");
     assert_same(&all, &applications(&threads), "built in parts");
-    assert_same(&all, &applications(&serial), "build_by on Serial");
+    assert_same(&all, &applications(&serial), "build on Serial");
 
     let mut scratch = stored.scratch();
     for (level, &q) in raised.iter().enumerate().skip(2) {
@@ -337,9 +379,15 @@ fn yukawa_dense_matches_rotation() {
     let levels = [false, false, true, true, true];
     for kappa in KAPPA_ROOTS {
         let k = yukawa(kappa);
-        let tables = HelmholtzTables::<f64>::build(k, &degrees, DEFAULT_BLOCK_BUDGET);
-        let dense = DenseM2l::<f64>::build(k, &degrees, &levels);
-        let dense32 = DenseM2l::<f32>::build(k, &degrees, &levels);
+        let tables = HelmholtzTables::<f64>::build(
+            k,
+            &degrees,
+            &TableChoice::new(DEFAULT_BLOCK_BUDGET),
+            &Serial,
+            None,
+        );
+        let dense = DenseM2l::<f64>::build(k, &degrees, &levels, &Serial, None);
+        let dense32 = DenseM2l::<f32>::build(k, &degrees, &levels, &Serial, None);
         assert_eq!(
             dense.bytes(),
             (2..5)
@@ -428,8 +476,14 @@ fn yukawa_dense_matches_rotation() {
 fn yukawa_dense_sample_matches_rcr() {
     let k = yukawa(8.0);
     let degrees = [0, 0, 0, 9];
-    let dense = DenseM2l::<f64>::build(k, &degrees, &[false, false, false, true]);
-    let tables = HelmholtzTables::<f64>::build(k, &degrees, DEFAULT_BLOCK_BUDGET);
+    let dense = DenseM2l::<f64>::build(k, &degrees, &[false, false, false, true], &Serial, None);
+    let tables = HelmholtzTables::<f64>::build(
+        k,
+        &degrees,
+        &TableChoice::new(DEFAULT_BLOCK_BUDGET),
+        &Serial,
+        None,
+    );
     let (level, p) = (3, 9);
     let len = Layout::new(p).len();
     let k_level = Level::new(tables.k_hat(level), 1.0);
@@ -465,7 +519,13 @@ fn yukawa_dense_sample_matches_rcr() {
 #[test]
 #[should_panic(expected = "one multipole plane")]
 fn yukawa_m2l_of_two_planes_is_refused() {
-    let tables = HelmholtzTables::<f64>::build(yukawa(2.0), &[0, 0, 3], DEFAULT_BLOCK_BUDGET);
+    let tables = HelmholtzTables::<f64>::build(
+        yukawa(2.0),
+        &[0, 0, 3],
+        &TableChoice::new(DEFAULT_BLOCK_BUDGET),
+        &Serial,
+        None,
+    );
     let mut scratch = tables.scratch();
     let n = Layout::new(3).len();
     let mut local = vec![0.0; 2 * n];
@@ -475,7 +535,13 @@ fn yukawa_m2l_of_two_planes_is_refused() {
 #[test]
 #[should_panic(expected = "one multipole plane")]
 fn yukawa_dense_m2l_of_two_planes_is_refused() {
-    let dense = DenseM2l::<f64>::build(yukawa(2.0), &[0, 0, 3], &[false, false, true]);
+    let dense = DenseM2l::<f64>::build(
+        yukawa(2.0),
+        &[0, 0, 3],
+        &[false, false, true],
+        &Serial,
+        None,
+    );
     let n = Layout::new(3).len();
     let mut local = vec![0.0; 2 * n];
     dense.m2l(2, 0, &vec![0.0; 2 * n], 2, &mut local, 1);
@@ -490,9 +556,9 @@ fn yukawa_batched_is_dense() {
     let levels = [false, false, true, true, true];
     for kappa in KAPPA_ROOTS {
         let k = yukawa(kappa);
-        let dense = DenseM2l::<f64>::build(k, &degrees, &levels);
-        let batched = BatchedM2l::<f64>::build(k, &degrees, &levels);
-        let batched32 = BatchedM2l::<f32>::build(k, &degrees, &levels);
+        let dense = DenseM2l::<f64>::build(k, &degrees, &levels, &Serial, None);
+        let batched = BatchedM2l::<f64>::build(k, &degrees, &levels, &Serial, None);
+        let batched32 = BatchedM2l::<f32>::build(k, &degrees, &levels, &Serial, None);
         assert_eq!(batched.local_planes(), 1);
         assert_eq!(batched.bytes(), dense.bytes());
         for (level, &p) in degrees.iter().enumerate().skip(2) {
@@ -541,7 +607,13 @@ fn yukawa_batched_is_dense() {
 #[test]
 #[should_panic(expected = "two local planes")]
 fn yukawa_batched_has_no_split_planes() {
-    let batched = BatchedM2l::<f64>::build(yukawa(2.0), &[0, 0, 3], &[false, false, true]);
+    let batched = BatchedM2l::<f64>::build(
+        yukawa(2.0),
+        &[0, 0, 3],
+        &[false, false, true],
+        &Serial,
+        None,
+    );
     let _ = batched.planes(2, 0);
 }
 
@@ -559,10 +631,16 @@ fn yukawa_classes_match_dense_and_rotation() {
     let levels = [false, false, true, true, true];
     for kappa in KAPPA_ROOTS {
         let k = yukawa(kappa);
-        let tables = HelmholtzTables::<f64>::build(k, &degrees, DEFAULT_BLOCK_BUDGET);
-        let dense = DenseM2l::<f64>::build(k, &degrees, &levels);
-        let classes = ClassM2l::<f64>::build(k, &degrees, &levels);
-        let classes32 = ClassM2l::<f32>::build(k, &degrees, &levels);
+        let tables = HelmholtzTables::<f64>::build(
+            k,
+            &degrees,
+            &TableChoice::new(DEFAULT_BLOCK_BUDGET),
+            &Serial,
+            None,
+        );
+        let dense = DenseM2l::<f64>::build(k, &degrees, &levels, &Serial, None);
+        let classes = ClassM2l::<f64>::build(k, &degrees, &levels, &Serial, None);
+        let classes32 = ClassM2l::<f32>::build(k, &degrees, &levels, &Serial, None);
         assert_eq!(classes.local_planes(), 1);
         assert_eq!(
             classes.bytes(),
@@ -653,7 +731,13 @@ fn yukawa_classes_match_dense_and_rotation() {
 #[test]
 #[should_panic(expected = "one multipole plane")]
 fn yukawa_classes_m2l_of_two_planes_is_refused() {
-    let classes = ClassM2l::<f64>::build(yukawa(2.0), &[0, 0, 3], &[false, false, true]);
+    let classes = ClassM2l::<f64>::build(
+        yukawa(2.0),
+        &[0, 0, 3],
+        &[false, false, true],
+        &Serial,
+        None,
+    );
     let n = Layout::new(3).len();
     let mut scratch = classes.scratch();
     let mut local = vec![0.0; 2 * n];
@@ -683,9 +767,17 @@ fn other_wavenumbers_are_still_refused() {
     ] {
         let k = Complex::new(re, im);
         let tables = std::panic::catch_unwind(|| {
-            HelmholtzTables::<f64>::build(k, &[0, 0, 2], DEFAULT_BLOCK_BUDGET)
+            HelmholtzTables::<f64>::build(
+                k,
+                &[0, 0, 2],
+                &TableChoice::new(DEFAULT_BLOCK_BUDGET),
+                &Serial,
+                None,
+            )
         });
-        let dense = std::panic::catch_unwind(|| DenseM2l::<f64>::build(k, &[0, 0, 2], &[false; 3]));
+        let dense = std::panic::catch_unwind(|| {
+            DenseM2l::<f64>::build(k, &[0, 0, 2], &[false; 3], &Serial, None)
+        });
         for (what, result) in [("tables", tables.map(|_| ())), ("dense", dense.map(|_| ()))] {
             let text = result.err().map(message);
             assert!(
@@ -700,7 +792,13 @@ fn other_wavenumbers_are_still_refused() {
 #[test]
 #[should_panic(expected = "Yukawa's expansions have one plane")]
 fn yukawa_m2m_of_two_planes_is_refused() {
-    let tables = HelmholtzTables::<f64>::build(yukawa(2.0), &[3, 3], DEFAULT_BLOCK_BUDGET);
+    let tables = HelmholtzTables::<f64>::build(
+        yukawa(2.0),
+        &[3, 3],
+        &TableChoice::new(DEFAULT_BLOCK_BUDGET),
+        &Serial,
+        None,
+    );
     let mut scratch = tables.scratch();
     let n = Layout::new(3).len();
     let mut parent = vec![0.0; 2 * n];
@@ -710,7 +808,13 @@ fn yukawa_m2m_of_two_planes_is_refused() {
 #[test]
 #[should_panic(expected = "Yukawa's expansions have one plane")]
 fn yukawa_l2l_of_two_planes_is_refused() {
-    let tables = HelmholtzTables::<f64>::build(yukawa(2.0), &[3, 3], DEFAULT_BLOCK_BUDGET);
+    let tables = HelmholtzTables::<f64>::build(
+        yukawa(2.0),
+        &[3, 3],
+        &TableChoice::new(DEFAULT_BLOCK_BUDGET),
+        &Serial,
+        None,
+    );
     let mut scratch = tables.scratch();
     let n = Layout::new(3).len();
     let mut child = vec![0.0; 2 * n];
@@ -725,8 +829,20 @@ fn yukawa_l2l_of_two_planes_is_refused() {
 fn yukawa_f32_tables() {
     let k = yukawa(5.0);
     let degrees = [0, 6, 6];
-    let t64 = HelmholtzTables::<f64>::build(k, &degrees, DEFAULT_BLOCK_BUDGET);
-    let t32 = HelmholtzTables::<f32>::build(k, &degrees, DEFAULT_BLOCK_BUDGET);
+    let t64 = HelmholtzTables::<f64>::build(
+        k,
+        &degrees,
+        &TableChoice::new(DEFAULT_BLOCK_BUDGET),
+        &Serial,
+        None,
+    );
+    let t32 = HelmholtzTables::<f32>::build(
+        k,
+        &degrees,
+        &TableChoice::new(DEFAULT_BLOCK_BUDGET),
+        &Serial,
+        None,
+    );
     assert!(t32.is_yukawa());
     let (mut s64, mut s32) = (t64.scratch(), t32.scratch());
     let len = Layout::new(6).len();

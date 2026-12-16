@@ -83,11 +83,12 @@ use std::str::FromStr;
 use std::time::Duration;
 
 use tetraleaf_exec::fmm::MultipoleRouting;
+use tetraleaf_exec::helmholtz::rules::{v_costs, wx_costs};
 use tetraleaf_exec::helmholtz::{
     ChargeKind, ComplexDegrees, ComplexTerm, DegreeRule, Degrees, DiagonalCosts, DipolePricing,
     FieldNorm, GlobalAssignment, HelmholtzDiagonal, HelmholtzPhiStep, MultipoleBuffers, NodeTables,
     PlaneWaveRaise, PlaneWaveSplit, Pruning, RcrSplit, SourceType, TopBytes, TransferBuild,
-    VAfterPlan, VNear, VRaisedPrice, WxNear, YukawaTerm, YukawaVPrice, v_costs, wx_costs,
+    VAfterPlan, VNear, VRaisedPrice, WxNear, YukawaTerm, YukawaVPrice,
 };
 use tetraleaf_exec::operator::{Isa, P2pChoice};
 
@@ -1040,7 +1041,7 @@ impl HarnessFlags {
 mod tests {
     use super::*;
 
-    use tetraleaf_exec::helmholtz::DEFAULT_DIAGONAL_BUILD;
+    use tetraleaf_exec::helmholtz::rules::DEFAULT_DIAGONAL_BUILD;
 
     fn args(line: &str) -> Vec<String> {
         line.split_whitespace().map(str::to_owned).collect()

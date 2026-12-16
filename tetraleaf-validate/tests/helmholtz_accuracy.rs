@@ -38,15 +38,18 @@ use mpi::topology::SimpleCommunicator;
 use mpi::traits::Communicator;
 use tetraleaf_exec::cost::M2lUnit;
 use tetraleaf_exec::fmm::{FmmError, MultipoleRouting, OperatorKind, SettingsError};
+use tetraleaf_exec::helmholtz::rules::{
+    DEFAULT_C_LEAF, DEFAULT_DIAGONAL_BUILD, DEFAULT_DIAGONAL_DAMPING, TOP_NODE_BYTES, V_COSTS_NEON,
+    auto_m2l_mul_add, dipole_prices_for, s7_degree, v_costs, v_costs_for, wx_costs, wx_costs_for,
+    wx_crossovers,
+};
 use tetraleaf_exec::helmholtz::{
-    ChargeKind, Charges, DEFAULT_C_LEAF, DEFAULT_DIAGONAL_BUILD, DEFAULT_DIAGONAL_DAMPING,
-    DampingFactor, Degrees, Densities, DipolePricing, Dipoles, GlobalAssignment,
-    GlobalLocalsReport, HelmholtzDiagonal, HelmholtzFmmBuilder, HelmholtzFmmError, HelmholtzM2l,
-    HelmholtzPhiStep, HelmholtzSources, LevelShape, M2lOverride, MultipoleBuffers, NodeTables,
-    Output, OverrideM2l, PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit, RcrSplit, SourceType,
-    TOP_NODE_BYTES, TableStores, TopBytes, TopCap, TransferBuild, V_COSTS_NEON, VAfterPlan, VNear,
-    VRaisedPrice, Wavenumber, WavenumberKind, WxNear, YukawaVPrice, auto_m2l_mul_add,
-    dipole_prices_for, s7_degree, v_costs, v_costs_for, wx_costs, wx_costs_for, wx_crossovers,
+    ChargeKind, Charges, DampingFactor, Degrees, Densities, DipolePricing, Dipoles,
+    GlobalAssignment, GlobalLocalsReport, HelmholtzDiagonal, HelmholtzFmmBuilder,
+    HelmholtzFmmError, HelmholtzM2l, HelmholtzPhiStep, HelmholtzSources, LevelShape, M2lOverride,
+    MultipoleBuffers, NodeTables, Output, OverrideM2l, PlaneWavePrecision, PlaneWaveRaise,
+    PlaneWaveSplit, RcrSplit, SourceType, TableStores, TopBytes, TopCap, TransferBuild, VAfterPlan,
+    VNear, VRaisedPrice, Wavenumber, WavenumberKind, WxNear, YukawaVPrice,
 };
 use tetraleaf_exec::operator::Isa;
 use tetraleaf_tables::helmholtz::plane_wave::merge::{plane_wave_degree, precision_for_tolerance};
@@ -150,7 +153,7 @@ fn check_harness(world: &SimpleCommunicator) {
 fn case(workload: Workload, k: (f64, f64), degrees: Degrees) -> Case {
     Case {
         max_points_per_leaf: Some(64),
-        c_leaf: Some(tetraleaf_exec::helmholtz::C_LEAF),
+        c_leaf: Some(tetraleaf_exec::helmholtz::rules::C_LEAF),
         ..Case::new(workload, k, degrees)
     }
 }
@@ -2077,14 +2080,14 @@ fn check_leaves(world: &SimpleCommunicator) {
     let problem = Problem::new(&default);
     let oracle = Oracle::sharded(complex_k(&default), &problem, default.gradients, 2, world);
     let row = run(&default, &problem, &oracle, 1, world).expect("the FMM runs");
-    assert_eq!(row.c_leaf, tetraleaf_exec::helmholtz::DEFAULT_C_LEAF);
+    assert_eq!(row.c_leaf, tetraleaf_exec::helmholtz::rules::DEFAULT_C_LEAF);
     assert_eq!(
         row.max_points_per_leaf,
-        tetraleaf_exec::helmholtz::default_max_points_per_leaf(Some(1e-3), Isa::detect())
+        tetraleaf_exec::helmholtz::rules::default_max_points_per_leaf(Some(1e-3), Isa::detect())
     );
     let narrow = Case {
         max_points_per_leaf: Some(64),
-        c_leaf: Some(tetraleaf_exec::helmholtz::C_LEAF),
+        c_leaf: Some(tetraleaf_exec::helmholtz::rules::C_LEAF),
         ..default.clone()
     };
     let narrow = run(&narrow, &problem, &oracle, 1, world).expect("the FMM runs");

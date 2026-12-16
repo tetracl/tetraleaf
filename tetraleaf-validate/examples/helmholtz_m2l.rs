@@ -57,6 +57,8 @@
 
 use std::hint::black_box;
 use std::time::Instant;
+use tetraleaf_tables::helmholtz::TableChoice;
+use tetraleaf_tables::parts::Serial;
 
 use tetraleaf_math::{Complex, Layout};
 use tetraleaf_simd::{Isa, MatrixKernel, MulAdd};
@@ -293,23 +295,29 @@ fn main() {
             let k_root = k_level * 4.0;
             let degrees = [0, 0, p];
             let levels = [false, false, true];
-            let tables = HelmholtzTables::<f64>::build(k_root, &degrees, DEFAULT_BLOCK_BUDGET);
+            let tables = HelmholtzTables::<f64>::build(
+                k_root,
+                &degrees,
+                &TableChoice::new(DEFAULT_BLOCK_BUDGET),
+                &Serial,
+                None,
+            );
             // Yukawa's matrices have one local plane (Helmholtz CH2.1a, CH2.1d1).
             let yukawa = k_level.re == 0.0;
             let local_planes = if yukawa { 1 } else { 2 };
             let bytes = DenseM2l::<f64>::level_bytes_for(p, local_planes);
             let dense = (bytes <= arguments.max_bytes).then(|| {
                 let start = Instant::now();
-                let dense = DenseM2l::<f64>::build(k_root, &degrees, &levels);
+                let dense = DenseM2l::<f64>::build(k_root, &degrees, &levels, &Serial, None);
                 (dense, start.elapsed().as_secs_f64())
             });
             let batched = (bytes <= arguments.max_bytes).then(|| {
                 let start = Instant::now();
-                let batched = BatchedM2l::<f64>::build(k_root, &degrees, &levels);
+                let batched = BatchedM2l::<f64>::build(k_root, &degrees, &levels, &Serial, None);
                 (batched, start.elapsed().as_secs_f64())
             });
             let start = Instant::now();
-            let classes = ClassM2l::<f64>::build(k_root, &degrees, &levels);
+            let classes = ClassM2l::<f64>::build(k_root, &degrees, &levels, &Serial, None);
             let classes_build = start.elapsed().as_secs_f64();
             let transforms = classes.transforms().expect("level 2 has classes");
             let n = Layout::new(p).len();

@@ -23,10 +23,11 @@ use mpi::datatype::PartitionMut;
 use mpi::topology::SimpleCommunicator;
 use mpi::traits::{Communicator, CommunicatorCollectives, Equivalence};
 use tetraleaf_exec::fmm::OperatorKind;
+use tetraleaf_exec::helmholtz::rules::C_LEAF;
 use tetraleaf_exec::helmholtz::{
-    C_LEAF, ChargeKind, Charges, DegreeRule, Degrees, DiagonalCosts, DiagonalTolerance,
-    HelmholtzDiagonal, HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzM2l, NodeTables, Output,
-    Pruning, VNear, Wavenumber, WxNear,
+    ChargeKind, Charges, DegreeRule, Degrees, DiagonalCosts, DiagonalTolerance, HelmholtzDiagonal,
+    HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzM2l, NodeTables, Output, Pruning, VNear,
+    Wavenumber, WxNear,
 };
 use tetraleaf_math::Complex;
 use tetraleaf_octree::PhysicalBox;

@@ -73,7 +73,8 @@
 
 use mpi::Threading;
 use mpi::traits::*;
-use tetraleaf_exec::helmholtz::{ChargeKind, DegreeRule, Degrees, Wavenumber, s7_degree};
+use tetraleaf_exec::helmholtz::rules::s7_degree;
+use tetraleaf_exec::helmholtz::{ChargeKind, DegreeRule, Degrees, Wavenumber};
 use tetraleaf_validate::bench::{cores, cpu_model, target};
 use tetraleaf_validate::helmholtz_accuracy::{Case, Density, Oracle, Problem, complex_k, run};
 use tetraleaf_validate::helmholtz_calibration::{

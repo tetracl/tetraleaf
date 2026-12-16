@@ -40,6 +40,8 @@
 
 use std::hint::black_box;
 use std::time::Instant;
+use tetraleaf_tables::helmholtz::TableChoice;
+use tetraleaf_tables::parts::Serial;
 
 use tetraleaf_math::orthonormal::rotation::{Scratch, compact_blocks_len, y_blocks};
 use tetraleaf_math::{Complex, Layout};
@@ -132,12 +134,24 @@ fn main() {
         // k̂₀ = 4 k̂ on level 2.
         let k_root = Complex::new(4.0 * k_hat, 0.0);
         let degrees = [0, 0, p];
-        let stored =
-            HelmholtzTables::<f64>::build(k_root, &degrees, DEFAULT_BLOCK_BUDGET.max(1 << 31));
-        let per_call = HelmholtzTables::<f64>::build(k_root, &degrees, 0);
+        let stored = HelmholtzTables::<f64>::build(
+            k_root,
+            &degrees,
+            &TableChoice::new(DEFAULT_BLOCK_BUDGET.max(1 << 31)),
+            &Serial,
+            None,
+        );
+        let per_call =
+            HelmholtzTables::<f64>::build(k_root, &degrees, &TableChoice::new(0), &Serial, None);
         assert!(stored.m2l_blocks_stored(LEVEL) && !per_call.m2l_blocks_stored(LEVEL));
         // The level as the FMM builds it: blocks stored within the default budget.
-        let level = HelmholtzTables::<f64>::build(k_root, &degrees, DEFAULT_BLOCK_BUDGET);
+        let level = HelmholtzTables::<f64>::build(
+            k_root,
+            &degrees,
+            &TableChoice::new(DEFAULT_BLOCK_BUDGET),
+            &Serial,
+            None,
+        );
         let len = Layout::new(p).len();
         let index_order: Vec<usize> = (0..M2L_OFFSET_COUNT).collect();
         let mut class_order = index_order.clone();

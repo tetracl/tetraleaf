@@ -234,7 +234,8 @@ const AVX512: MachineConstants = MachineConstants {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::helmholtz::{WavenumberKind, dipole_prices_for};
+    use crate::helmholtz::WavenumberKind;
+    use crate::helmholtz::rules::dipole_prices_for;
 
     /// The dipoles' prices by class, by name (Helmholtz CHA.13; their constants are crate-private, so
     /// `tests/helmholtz/machine.rs` relates them only): x86's for AVX-512 and the scalar kernel,

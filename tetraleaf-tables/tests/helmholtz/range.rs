@@ -10,6 +10,8 @@
 //! non-finite output, an infinite one against a zero input a NaN).
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use tetraleaf_tables::helmholtz::TableChoice;
+use tetraleaf_tables::parts::Serial;
 
 use tetraleaf_math::{Complex, Layout};
 use tetraleaf_tables::geometry::{M2L_OFFSET_COUNT, OCTANT_COUNT, m2l_offsets};
@@ -23,7 +25,7 @@ use super::input;
 
 /// The tables of `degrees` at k̂₀, no stored M2L blocks (formed per call, the same values).
 fn tables(k_root: Complex<f64>, degrees: &[usize]) -> HelmholtzTables<f64> {
-    HelmholtzTables::build(k_root, degrees, 0)
+    HelmholtzTables::build(k_root, degrees, &TableChoice::new(0), &Serial, None)
 }
 
 /// The planes of a multipole on these tables: one for Yukawa and real shifts, else two.
