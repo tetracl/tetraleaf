@@ -267,8 +267,8 @@ fn the_translations_of_some_level_pairs_alone() {
         let some = HelmholtzTables::<f64>::build_by(k, &p, &choice, &Serial);
         let threads = HelmholtzTables::<f64>::build_by(k, &p, &choice, &Threads);
         assert!(some.has_translations() && full.has_translations(), "{what}");
-        for l in 0..p.len() {
-            let kept = pairs[l] && l + 1 < p.len();
+        for (l, &pair) in pairs.iter().enumerate() {
+            let kept = pair && l + 1 < p.len();
             assert_eq!(some.has_translation(l), kept, "{what}: level {l}");
             assert_eq!(
                 full.has_translation(l),
