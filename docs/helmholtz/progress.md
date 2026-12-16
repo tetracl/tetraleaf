@@ -9370,3 +9370,29 @@ request, using this template:
   - Four tests that assumed RCR parts or device translations on three-level trees now state CH8.3's behaviour.
 - **Laplace:** not touched (`tetraleaf-tables`' Helmholtz module, `tetraleaf-exec`'s `helmholtz`, tests, tools).
 - **Follow-ups:** none. `range::check` still refuses on every pair's translations (conservative); noted in the report.
+
+## 2026-12-16: H7.G Gate (H7 closed)
+- Done: `/milestone-gate H7` (the locust lane's last item) on `main` at 225bcd35. Report `docs/helmholtz/gates/H7.md`;
+  review `docs/reviews/2026-12-16-H7.md` (two read-only passes on Fable at medium effort; H9.G carries it, decision 10).
+  H7's lines condensed (in full in `git show 225bcd35:docs/helmholtz/roadmap.md`).
+- Evidence: every task H7.G needs merged with no pending run (21 PRs, #187–#189, #337, #348–#385); 64 runs on `main` since
+  the last gate, all green, every job at most 56 % of its timeout but `run-tests-simd (x86_64)` (8.0 of 10 min, G8); the
+  spikes build (`spikes/` and `spikes/fft-plans/`, the M6, no warning). The gate, CH7.6 on locust: the host ÷ FMM3D 0.33;
+  the device (f64, CUDA, every kind on the device) evaluation ÷ FMM3D's 0.21 (0.10 on the large rows), build + evaluation
+  1.87 (1.49 without W1 at kD = 10's three identical rows; the build 83 % of it), its evaluation 1.18× the host's 1 × 72;
+  errors within 1.01× the host's on 48 of 51, all within ε.
+- Review: no finding of high severity on H7's record; risk 1 (high) for H9 again (CH9.1c2 the last place for B38–B41, A31).
+  Medium: A30/C20 (the per-call regions the device's cost), B38 (Kathleen's and locust's halves at different `main`s), B39
+  (the device headline a one-rank build statistic), C19 (the second device operator's copies), L18 (every device choice
+  from the host's machine class). The gate's own: G6 (CH7.2's cost per pair not isolated), G7 (no device memory), G8.
+- Decisions: the user, 2026-12-16: "Close, all off (Recommended)", "Apply C1–C3 (Recommended)", "Accept all
+  (Recommended)", "Rerun on Kathleen (Recommended)". Proposal §6.5 and §10's CH7.2 row amended (C1–C3, Appendix A); D3's
+  row: H7 closed f64 only, the f32 half CH7.7's; the triage applied (CH7.9 and CHA.21 off the list; Alsos on CH9.1c2, CH7.8,
+  CH4.7, CHA.13a, CHA.6, CHA.8, CHA.10, CHA.19; P22 and P23, triaged to CHA.5e, as CHA.5g off the list, since CHA.5e merged
+  first, #388); CH7.5g, CH7.7, CH7.8 off the list, CH7.8 first for the device
+  after H9.G.
+- Corrections in the record: B43 (the Status's split result), B45 (`helmholtz-ch7-6.md` summary 4's ranges,
+  `helmholtz-ch7-5e.md` §4's column "bit-identical run to run").
+- Laplace: not touched (documents and the roadmap only).
+- Follow-ups: the Mac lane's CH9.1c2 (H7.G was its last *Need* but H8.G), with its new Alsos and ours rerun on Kathleen at
+  the current `main`; then H9.G on this review.

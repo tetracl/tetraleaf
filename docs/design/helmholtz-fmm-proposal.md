@@ -1211,8 +1211,18 @@ ranks per node are CH4.3f's.
   group.
 - **Transforms** S ↔ F: per order m, a Legendre matrix times all boxes of the level (GEMM);
   in φ a batched FFT from cubek-fft if spike S5 adopts it, else a DFT written as a GEMM
-  (Section 6.7). Device and host may use different φ grids (power of two against smooth
-  sizes), so device and host agree on locals within error, not on signatures.
+  (Section 6.7). Under D10's GEMM the device takes the host's φ grid, and its signatures agree
+  with the host's to rounding (≤ 6 u, CH7.4a); the locals of a diagonal level do not, since the
+  transfer function amplifies two rounding orders: they agree to a fraction of the class bound E
+  of Section 3.6 (≤ 0.033 E measured, CH7.4a–b), as the host's own product and rustfft φ steps
+  do (amended at the H7 gate).
+- **Residency.** At H7's close the multipoles and locals stay in the evaluator's host stores,
+  and each device level call uploads the region it reads or adds into and downloads what it
+  added (CH7.1a's plan, CH7.3d), so every exchange of several ranks runs on the host stores
+  unchanged. CH7.6 measured that as the device's main cost: up to 14.5 GB up and 7.7 GB down
+  per evaluation, P2M, P2L, L2L and M2M 4–10× the host's at one rank × 72 threads, the
+  evaluation 1.18× the host's. Expansions resident on the device, as Laplace's, are the
+  roadmap's CH7.8 (amended at the H7 gate).
 - **P2P.** Helmholtz and Yukawa pair kernels in real arithmetic (sincos and exp on split
   planes), under an accuracy contract like the host's, with the phase range of
   Section 3.7 (CH7.2).
@@ -1983,7 +1993,7 @@ flowchart LR
 | CH5.3 | Gate: complex k against FMM3D | both codes against the same sampled direct sum over the (Re kD, Im kD) grid, and the full-target crosscheck | CH5.2, CH1.4 |
 | **H7** | **Device path** | | |
 | CH7.1 | Complex-plane rotation kernels, real coaxial steps of M2M and L2L, the complex (S\|R) step of the M2L; stacked GEMM where Dense applies | device output within the host's error | CH3.1 |
-| CH7.2 | Device P2P for Helmholtz and Yukawa | an accuracy contract as the host's; cost per pair against the host and Laplace's device P2P | CH3.4 |
+| CH7.2 | Device P2P for Helmholtz and Yukawa | an accuracy contract as the host's; cost per pair against the host and Laplace's device P2P (amended at the H7 gate: not isolated at CH7.6, the device P2P being asynchronous; the roadmap's CH7.9) | CH3.4 |
 | CH7.3 | Device leaf operators: P2M, L2P, M2P, P2L with radial recursions | against the host operators within error | CH3.1 |
 | CH7.4 | Diagonal M2L and the transforms (cubek-fft where S5 adopted it, else the transform as a GEMM) | as CH4.2 on the device; device locals against the host's within error (the grids may differ, Section 6.5) | CH4.2, CH7.1 (not CH0.5, D10 being signed off: amended at the plan of 2026-12-12) |
 | CH7.5a–c | Laplace's plane-wave M2L on the device (added at CH7.5a): the merge and shift kernels (CH7.5a), the device's `PlaneWave` behind an opt-in setting (CH7.5b), measured and adopted or dropped (CH7.5c) | T13's requirement 1 on the device (within 1.1× Dense's errors against the direct sum), bit for bit run to run and on P ranks against one rank; adopted where it wins at p ≥ 12 (T13's gate), else dropped (amended at CH7.5e: on CUDA the device `Auto` takes them at f64 p = 6–20 and f32 p = 6–10, where they won with `Auto`'s near pairs; `Dense` at the other degrees) | Phase 6 T13 |
@@ -2552,6 +2562,11 @@ scaling (Section 6.6) (amended at the HR, H0 and H8 gate). They stay the upgrade
 - **Amended at CH7.5e, 2026-12-16** (`tetraleaf-validate/results/helmholtz-ch7-5e.md`; PR #381, questions 1 and 2; the
   user, 2026-12-16: "Adopt (Recommended)", "Amend inline (Recommended)"): Section 10's CH7.5a–c row, the device `Auto`
   on CUDA takes merge and shift at f64 p = 6–20 and f32 p = 6–10.
+- **Amended at the H7 gate, 2026-12-16** (`docs/helmholtz/gates/H7.md` §4, review `docs/reviews/2026-12-16-H7.md`; the
+  user, 2026-12-16: "Apply C1–C3 (Recommended)"): Section 6.5 "Transforms" (C1, review M38: the device on the host's φ
+  grid, signatures to rounding, the locals of a diagonal level within a fraction of E) and a new bullet "Residency" (C2,
+  review A30 and C20: the per-call regions, CH7.6's transfers, CH7.8); Section 10's CH7.2 row (C3, the gate's G6: the
+  cost per pair to the roadmap's CH7.9).
 
 ## Appendix B. The stability check behind Section 3.6
 

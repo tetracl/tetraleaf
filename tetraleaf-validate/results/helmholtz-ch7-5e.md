@@ -168,7 +168,7 @@ most 4 % of a core. **Reading** (roadmap D9): per row the median of the five run
 slower than A by more than `main`'s spread (max − min of its five run medians); a row whose strategy the rule changed is
 reported with its gain. `tools/helmholtz/ch7-5e-tables.py d9`:
 
-| precision, p | strategy A → B | A median ms (runs, range) | B median ms (runs, range) | B / A | limit ms | reading | M2L ms A → B | error φ A → B | bit-identical |
+| precision, p | strategy A → B | A median ms (runs, range) | B median ms (runs, range) | B / A | limit ms | reading | M2L ms A → B | error φ A → B | bit-identical run to run |
 | --- | --- | ---: | ---: | ---: | ---: | --- | --- | --- | --- |
 | f32, 4 | Dense → Dense | 23.768 (5, 22.61–24.27) | 23.782 (5, 23.31–24.04) | 1.001 | 1.66 | within | 2.006 → 2.004 | 6.62e-4 → 6.62e-4 | yes |
 | f32, 8 | Dense → PlaneWave | 31.720 (5, 31.35–31.99) | 26.007 (5, 25.62–26.41) | 0.820 | 0.64 | rule changed: 1.22× faster | 9.357 → 3.383 | 1.36e-5 → 1.36e-5 | yes |
