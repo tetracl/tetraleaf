@@ -61,16 +61,15 @@ use tetraleaf_tables::helmholtz::diagonal::CLASS_COUNT;
 use tetraleaf_tables::helmholtz::plane_wave::merge::plane_wave_degree;
 use tetraleaf_tables::helmholtz::plane_wave::quadrature::Precision;
 
-use super::super::{
-    Degrees, Densities, DiagonalCosts, DiagonalShape, HelmholtzM2l, HelmholtzOperator, LevelShape,
-    LevelTolerances, NodeTables, Pruning, ResolvedDegrees, WavenumberKind, YukawaM2lCosts,
-};
-
 use super::super::rules::{
     DIAGONAL_COST_CONSTANTS, YUKAWA_M2L_COST_CONSTANTS, auto_batched_max_degree,
     auto_batched_min_columns, auto_plane_wave_min_degree, auto_yukawa_batched_max_degree,
     auto_yukawa_batched_min_columns, diagonal_costs, min_leaf_level, offset_class, pruned_levels,
     yukawa_m2l_costs,
+};
+use super::super::{
+    Degrees, Densities, DiagonalCosts, DiagonalShape, HelmholtzM2l, HelmholtzOperator, LevelShape,
+    LevelTolerances, NodeTables, Pruning, ResolvedDegrees, WavenumberKind, YukawaM2lCosts,
 };
 use super::{
     HelmholtzFmmBuilder, HelmholtzFmmError, LeafVShape, MAX_TERM_DEGREE, OpenedDevice, VAfterPlan,

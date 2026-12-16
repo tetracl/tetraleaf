@@ -25,7 +25,7 @@
 use tetraleaf_plan::operator::M2l;
 use tetraleaf_tables::helmholtz::add_m2l_contribution;
 
-use super::{HelmholtzOperator, SimdScalar, TableState};
+use super::{HelmholtzOperator, SimdScalar};
 use crate::driver;
 
 /// How a Rotation (RCR) M2L level call splits over the pool (Helmholtz CH4.0i; the module
@@ -174,7 +174,7 @@ impl<T: SimdScalar> RcrBuffer<T> {
     }
 }
 
-impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
+impl<T: SimdScalar> HelmholtzOperator<T> {
     /// The M2L level call of a Rotation level: by pairs or target by target ([`RcrSplit`];
     /// module documentation above).
     pub(super) fn rotation_m2l(&mut self, batch: M2l<'_, T>) {

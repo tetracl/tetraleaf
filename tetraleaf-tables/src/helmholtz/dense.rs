@@ -33,8 +33,8 @@
 //! [`DenseM2l::build`] with a store (Helmholtz CH2.2b3a) takes each chosen level's matrices from a
 //! [`TableStore`] where it holds them, keyed by (k̂_l, p_l) (the store's module documentation,
 //! "Keys"), and builds the f64 tables of the other levels alone: a level's M2L reads only its own
-//! tables, so its matrices are a function of k̂_l and p_l and the tables are those built without it bit for
-//! bit. The levels hold their matrices by [`Arc`], shared with the store;
+//! tables, so its matrices are a function of k̂_l and p_l and the tables are those built without
+//! it bit for bit. The levels hold their matrices by [`Arc`], shared with the store;
 //! [`DenseM2l::build_report`] says per level what was built or reused, its time and its bytes.
 //!
 //! # Levels and the budget
@@ -132,9 +132,9 @@ impl<T: RealScalar> DenseM2l<T> {
     /// tables bit for bit on any map (Helmholtz CH4.0h); with no level set, builds nothing.
     ///
     /// With a `store`, each chosen level's matrices taken from it where it holds them and put into
-    /// it where built (Helmholtz CH2.2b3a), held by [`Arc`] with the store: the
-    /// tables built without it bit for bit. One call is one build of the store's
-    /// least-recently-used order, or part of an open store build
+    /// it where built (Helmholtz CH2.2b3a), held by [`Arc`] with the store: the tables built
+    /// without it bit for bit. One call is one build of the store's least-recently-used order, or
+    /// part of an open store build
     /// ([`TableStore::begin_build`](crate::helmholtz::store::TableStore::begin_build), Helmholtz
     /// CH2.2c).
     ///

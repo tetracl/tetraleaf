@@ -1267,9 +1267,16 @@ impl TableTimings {
 ///     HelmholtzOperator::unbuilt(k, densities, &domain, &[0, 0, 6], false, 8, 0).unwrap();
 /// let built: HelmholtzOperator<f64> = unbuilt.build_tables();
 /// runs_level_calls(&built);
+///
+/// // Built at once: the same type.
+/// let k = Wavenumber::new(4.0, 0.5).unwrap();
+/// let densities = Densities::new(k.kind(), ChargeKind::Complex, 1);
+/// let built = HelmholtzOperator::<f64>::new(k, densities, &domain, &[0, 0, 6, 5], false, 8);
+/// runs_level_calls(&built.unwrap());
 /// ```
 ///
-/// An unbuilt operator does not:
+/// The two that follow do not compile (stable rustdoc does not check their error codes, so each
+/// differs from the example above by its one call alone). An unbuilt operator runs no level call:
 ///
 /// ```compile_fail,E0277
 /// use tetraleaf_exec::geometry::Domain;

@@ -1,4 +1,5 @@
-//! A store build over several build calls with the store (Helmholtz CH2.2c; `tetraleaf_tables::helmholtz::store`,
+//! A store build over several build calls with the store (Helmholtz CH2.2c;
+//! `tetraleaf_tables::helmholtz::store`,
 //! "Memory and eviction"; docs/helmholtz/tasks/CH2.2c.md): inside `TableStore::begin_build` every
 //! call takes one number of the least-recently-used order and puts its parts without evicting, and
 //! the store evicts when the last open build ends. So a store capped below one operator's tables
@@ -225,7 +226,8 @@ fn eviction_at_the_end_of_a_store_build() {
     }
 }
 
-/// `ClassM2l::build` with a store puts its matrices and then looks its transforms up: one store build over
+/// `ClassM2l::build` with a store puts its matrices and then looks its transforms up: one store
+/// build over
 /// both (Helmholtz CH2.2c), so the matrices' insert never evicts the transforms before their lookup
 /// (each call was one LRU number already since CH2.2b3a, but the matrices' insert evicted).
 #[test]

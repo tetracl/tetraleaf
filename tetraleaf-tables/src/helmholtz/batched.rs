@@ -19,8 +19,8 @@
 //!
 //! [`BatchedM2l::build`] builds Dense's matrices of each chosen level (`dense::matrices`,
 //! Rotation's M2L of the unit multipoles in f64, rounded to T) and re-lays them offset by
-//! offset. [`BatchedM2l::build`] with a store (Helmholtz CH2.2b3a) takes each chosen level's tables from a
-//! [`TableStore`] where it holds them, keyed by (k̂_l, p_l) apart from Dense's, as
+//! offset. [`BatchedM2l::build`] with a store (Helmholtz CH2.2b3a) takes each chosen level's
+//! tables from a [`TableStore`] where it holds them, keyed by (k̂_l, p_l) apart from Dense's, as
 //! Dense's does: the tables built without it bit for bit, held by [`Arc`](std::sync::Arc);
 //! [`BatchedM2l::build_report`] is the build per level. [`BatchedM2l::select`] and
 //! [`BatchedM2l::level_bytes`] are Dense's: the levels
@@ -114,10 +114,10 @@ impl<T: RealScalar> BatchedM2l<T> {
     /// `parts` (Dense's): the same tables bit for bit on any map (Helmholtz CH4.0h); with no
     /// level set, builds nothing.
     ///
-    /// With a `store`, each chosen level's tables taken from it where it holds them and put into
-    /// it where built (Helmholtz CH2.2b3a), held by [`Arc`](std::sync::Arc) with the store: the
-    /// tables built without it bit for bit. One call is one build of the store's
-    /// least-recently-used order, or part of an open store build
+    /// With a `store`, each chosen level's tables taken from it where it holds them and put into it
+    /// where built (Helmholtz CH2.2b3a), held by [`Arc`](std::sync::Arc) with the store: the tables
+    /// built without it bit for bit. One call is one build of the store's least-recently-used
+    /// order, or part of an open store build
     /// ([`TableStore::begin_build`](crate::helmholtz::store::TableStore::begin_build), Helmholtz
     /// CH2.2c).
     ///

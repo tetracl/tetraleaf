@@ -71,8 +71,8 @@
 //! The store is behind a [`Mutex`], held only to look parts up and to put them in, never while
 //! a part is computed, so builds on several threads may share one; two builds that compute the
 //! same part keep the first one stored (the same bits). A store build is the store's, not a
-//! thread's: a build call with the store on any thread while one is open joins it. The store lives in memory, in
-//! one process: each rank of an MPI run has its own.
+//! thread's: a build call with the store on any thread while one is open joins it. The store lives
+//! in memory, in one process: each rank of an MPI run has its own.
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard};

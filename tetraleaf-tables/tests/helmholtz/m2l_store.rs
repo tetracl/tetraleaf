@@ -144,7 +144,8 @@ fn parts_of<T: RealScalar, F: Family<T>>(levels: &[bool]) -> usize {
     chosen + usize::from(F::NAME == "Classes" && chosen > 0)
 }
 
-/// Cold (on the reversed three-thread map) and warm (serially) against the build without a store: every value
+/// Cold (on the reversed three-thread map) and warm (serially) against the build without a store:
+/// every value
 /// bit for bit, the bytes, the reports; then the octave (k̂₀ doubled, the degrees one level down)
 /// at the same store: every level from 3 taken from it.
 fn check_family<T: RealScalar, F: Family<T>>(k: C) {

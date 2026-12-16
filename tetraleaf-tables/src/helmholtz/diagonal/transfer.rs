@@ -500,10 +500,10 @@ impl<T: RealScalar> DiagonalM2l<T> {
         tables
     }
 
-    /// The build of these tables (Helmholtz CH2.2b2): the classes computed and those taken from
-    /// a store ([`build`](Self::build); every class computed without one), the computed parts' time (each part's own clock summed, so
-    /// thread-seconds on several threads: the interpolated build's angle tables and every
-    /// (class, ring)), and [`bytes`](Self::bytes).
+    /// The build of these tables (Helmholtz CH2.2b2): the classes computed and those taken from a
+    /// store ([`build`](Self::build); every class computed without one), the computed parts' time
+    /// (each part's own clock summed, so thread-seconds on several threads: the interpolated
+    /// build's angle tables and every (class, ring)), and [`bytes`](Self::bytes).
     pub fn build_report(&self) -> &LevelBuild {
         &self.report
     }

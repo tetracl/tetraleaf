@@ -19,7 +19,7 @@ use tetraleaf_tables::helmholtz::plane_wave::{PlaneWaveLevel, PlaneWaveLevelScra
 use tetraleaf_tables::plane_wave::geometry::slot_of;
 use tetraleaf_tables::plane_wave::{CHILDREN, Direction, MergeGeometry, SLOTS};
 
-use super::{HelmholtzOperator, Kernel, PoolParts, Scratch, SimdScalar, TableState};
+use super::{HelmholtzOperator, Kernel, PoolParts, Scratch, SimdScalar};
 use crate::driver::{BoxCall, parent_pieces};
 
 /// The slot of the source of V pair (child index o, offset index d) at `8 d + o`, or
@@ -404,7 +404,7 @@ impl<T: SimdScalar> PlaneBuffer<T> {
     }
 }
 
-impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
+impl<T: SimdScalar> HelmholtzOperator<T> {
     /// The level call by merge and shift (module documentation, "M2L"): chunk by chunk of
     /// whole parents, per vector and frame the up and down waves of the chunk's sources on
     /// the pool, then merge and shift by parents (the pool splitting the chunk at parent

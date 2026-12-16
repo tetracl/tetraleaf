@@ -502,8 +502,8 @@ impl<T: RealScalar> ClassM2l<T> {
     /// time): the same tables bit for bit on any map (Helmholtz CH4.0h); with no level set,
     /// builds nothing.
     ///
-    /// With a `store`, each chosen level's matrices and the transforms taken from it where it holds them and put into
-    /// it where built (Helmholtz CH2.2b3a), held by [`Arc`] with the store: the
+    /// With a `store`, each chosen level's matrices and the transforms taken from it where it holds
+    /// them and put into it where built (Helmholtz CH2.2b3a), held by [`Arc`] with the store: the
     /// tables built without it bit for bit. One call is one build of the store's
     /// least-recently-used order, or part of an open store build
     /// ([`TableStore::begin_build`](crate::helmholtz::store::TableStore::begin_build), Helmholtz

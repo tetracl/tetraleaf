@@ -228,6 +228,7 @@ use tetraleaf_tables::helmholtz::diagonal::DEFAULT_SIGNATURE_NODE_BUDGET;
 use tetraleaf_tables::helmholtz::store::{TableBuild, TableStore};
 use thiserror::Error;
 
+use super::rules::{DEFAULT_DENSE_BUDGET, DEFAULT_DIAGONAL_BUILD, DEFAULT_DIAGONAL_DAMPING};
 use super::{
     ChargeKind, Charges, DampingFactor, DegreeError, DegreeRule, Degrees, Densities, DensityError,
     DiagonalCosts, DiagonalTolerance, HelmholtzDiagonal, HelmholtzM2l, HelmholtzOperator,
@@ -235,8 +236,6 @@ use super::{
     PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit, Pruning, PruningError, RcrSplit, Regime,
     TableTimings, TransferBuild, Wavenumber, YukawaM2lCosts,
 };
-
-use super::rules::{DEFAULT_DENSE_BUDGET, DEFAULT_DIAGONAL_BUILD, DEFAULT_DIAGONAL_DAMPING};
 use super::{HelmholtzSources, SourceType};
 use crate::cost::{self, LevelCounts};
 use crate::fmm::{
@@ -272,7 +271,8 @@ const DEEPEST: usize = DEEPEST_LEVEL as usize;
 
 /// The default maximum leaf width in wavelengths of `HelmholtzTuning::c_leaf`, 4
 /// (Helmholtz CH4.3e, signed off 2026-11-22, D11 amended; tetraleaf-validate/results/helmholtz-ch4-3e.md): two levels
-/// coarser than D11's [`C_LEAF`](super::rules::C_LEAF) where the leaf rule binds. A leaf of c_leaf λ has
+/// coarser than D11's [`C_LEAF`](super::rules::C_LEAF) where the leaf rule binds. A leaf of c_leaf
+/// λ has
 /// k a ≤ 5.4 c_leaf, so at every c_leaf ≥ 1 leaves lie on levels of k a ≥ 2.8, the diagonal form's
 /// range, whatever their M2L (the form, RCR, the plane waves or none); the leaf operators do not
 /// depend on the regime, and every run of CH4.3e was within ε. c_leaf 4 put build plus one
