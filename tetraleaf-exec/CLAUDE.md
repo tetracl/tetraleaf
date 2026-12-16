@@ -284,6 +284,9 @@ module docs `helmholtz::operator` unless named):
   CHA.5b), split, Auto's waves, raised degrees (CH6.1d, CH6.1e,
   CH6.2a–i, CH6.1g, CH6.1h): "M2L"; `tests/helmholtz/plane_wave.rs`, `plane_wave_reach.rs`,
   `check_plane_wave`, `check_auto_plane_wave`, `check_resolving_degree`, `check_m2l_raise`.
+- The waves' tables, buffer and scratch only on the levels with V pairs (CH8.5; the agreed counts of
+  `with_diagonal_sources`, 0: none on any rank; such a level keeps its M2L choice, degrees and cost, its level call
+  returns; `m2l_tables_everywhere` the trusted path): `the_waves_only_where_v_pairs`, `check_wave_tables`.
 - The level tolerance ε_l derived once (CHA.7f; `DegreeRule::level_tolerance(s)`, `Degrees::resolve_levels`,
   `LevelTolerances`, handed to the operator by `with_level_tolerances`, its one setter; never derived again in
   the operator): `helmholtz::degree`; `the_level_tolerance_is_the_degrees`,

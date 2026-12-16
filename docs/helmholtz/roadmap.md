@@ -7,7 +7,7 @@ Progress is logged in `docs/helmholtz/progress.md`; each task's plan is
 `docs/helmholtz/tasks/<ID>.md`; each milestone's gate report is
 `docs/helmholtz/gates/<milestone>.md`.
 
-Status (2026-12-15, the plan to H9.G): **HR, H0, H1, H2, H3, H4, H5, H6 and H8 closed** (HR, H0 and H8 in one gate run,
+Status (2026-12-16, the plan to H9.G): **HR, H0, H1, H2, H3, H4, H5, H6 and H8 closed** (HR, H0 and H8 in one gate run,
 2026-12-14: `docs/helmholtz/gates/HR.md`, `gates/H0.md`, `gates/H8.md`, review `docs/reviews/2026-12-14-H8.md`;
 `gates/H1.md`, 2026-11-19; `gates/H2.md`, 2026-12-04; `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H5.md`,
 2026-12-08; `gates/H6.md`, 2026-11-12). H7 and H9 are open and run in three lanes, to close by 2026-12-18 ("The plan to
@@ -18,15 +18,17 @@ its list done: CH9.1b (CH9.1's Kathleen campaign: 20 rows on one node, ours at f
 split at four nodes, the rule on the plan in hand), CH8.8 by name (the multipole exchange holds one level's buffers,
 `MultipoleBuffers::Shared` the Helmholtz default: −1.4 to −2.2 GB of a node's peak on W1 kD = 1000) and CH8.9 by name (under
 `Shared` the top's byte cap 1 GiB per node again: the node's peak 1.2–2.8 GB lower in every case, −1.1 % time, bit for
-bit); it waits for H7.G and H9.G. locust lane (item 22): CH7.5f, CH0.5, CH7.2, CH7.3, CH7.1 (CH7.1a–c) and CH7.4
-(CH7.4a, CH7.4b) done; next CH7.5d, CH7.5e, CH7.6 (at four splits, as CH9.1b), H7.G. Mac lane (item 23): CH9.0a, CH0.8b, CH9.0b,
+bit), and CH8.5 by name (the waves' tables, buffer and scratch only on the levels with V pairs: on W1 at 10⁻⁸ the
+leaf level's 0.6 GB of tables a node gone, its 8.6 GB buffer never resident, bit for bit); it waits for H7.G and H9.G.
+locust lane (item 22): CH7.5f, CH0.5, CH7.2, CH7.3, CH7.1 (CH7.1a–c), CH7.4 (CH7.4a, CH7.4b), CH7.5d and CH7.5e done;
+next CH7.6 (at four splits, as CH9.1b), H7.G. Mac lane (item 23): CH9.0a, CH0.8b, CH9.0b,
 CH9.1a (CH9.1a1) and CH9.1c1 done (and, off the list, CH9.0c1, CH9.0c2a and CH9.0c2b, the dipoles' P2P and prices);
 next CH9.1c2 (waits CH7.6, H7.G), H9.G. No timed run on the M6. CHR.3 and CH8.1c closed unrun (into
 CH4.6b and CH8.2); D10 signed off (the transform as a GEMM); the Helmholtz device path f64 only at H7's close (D3; CH7.7
 off the list). Off the list: eight H4 tasks, CH4.6b, CH4.9c, CH6.1i, CH2.3e, CH2.3g, CH2.3h, CH2.1d3d, CH2.1d3c3,
-CHA.7d4, CHA.7d5, CH8.3, CH8.4, CH8.5, CH8.6c (CH8.7, CH8.8 and CH8.9, added at the gate and at CH8.8, done), CH9.0c, CH9.1a2 and
+CHA.7d4, CHA.7d5, CH8.3, CH8.4, CH8.6c (CH8.5, CH8.7, CH8.8 and CH8.9 done), CH9.0c, CH9.1a2 and
 CH9.1d (which holds the earlier reviews' Alsos for CH9.1: the gate's risk 1, kept off by the user, 2026-12-14). The
-project was renamed tetraleaf on 2026-11-21. Of H7, CH7.1, CH7.2, CH7.3, CH7.4, CH7.5a–c and CH7.5f are done, and of H9, CH9.0a,
+project was renamed tetraleaf on 2026-11-21. Of H7, CH7.1, CH7.2, CH7.3, CH7.4 and CH7.5a–f are done, and of H9, CH9.0a,
 CH9.0b, CH9.1a1, CH9.1b and CH9.1c1. The history of this line until H6.G is in
 `progress.md` and in this file's history (`git show 4b5b37f:docs/helmholtz/roadmap.md`); until H1.G
 in `git show 8475009:docs/helmholtz/roadmap.md`; until the H4 gate in `git show
@@ -1341,12 +1343,9 @@ Condensed at the gate (2026-12-14); the lines in full in `git show 28debd14:docs
   `check_diagonal_store` at k doubled rebuilt level 4's 16 parts on rank 1 of 2 (M6). *Done when:* the reuse of a sweep
   under per node measured (parts built and taken, the build's seconds) on W1 over kD = 250, 500, 1000 at 40 × 1 against per
   rank, and either an assignment that keeps a part's owner across k or the reason it is not worth one. *Needs:* none.
-- [ ] **CH8.5 The waves buffer for the levels with V pairs.** Added at CH0.8b (its report §2.5), off the priority list and
-  not in H8.G's *Needs*. Under the defaults `VNear::CostModel` may move every V pair of a level with waves to P2P, and the
-  buffer is still sized for that level: 3.1 and 8 GiB at one rank on W1 at kD = 500 and 1000 at 10⁻⁸, 3.85 GiB on W3 at
-  10⁶ points and kD = 500. *Done when:* the waves buffer and the waves tables sized and built only for the levels that keep
-  V pairs after the near rules, the outputs bit for bit, and the node's Pss on W1 at kD = 1000, 10⁻⁸ measured before and
-  after (or the reason the pages were never resident). *Needs:* none.
+- [x] **CH8.5 The waves buffer for the levels with V pairs.** `helmholtz-ch8-5.md`, record `docs/helmholtz/tasks/CH8.5.md`:
+  a level with waves and no V pair on any rank takes no waves tables, buffer or scratch, keeping its M2L, degrees and cost;
+  W1 at 10⁻⁸ (Kathleen 1 × 40) −0.6 GB a node of tables, the 8.6 GB buffer never resident (Pss −0.586 GB), bit for bit.
 - [x] **CH8.7 The cut and the assigned locals beyond uniform workloads.** `helmholtz-ch8-7.md`, record
   `docs/helmholtz/tasks/CH8.7.md`: under `Assigned` the cut stays off (+8.0 % W1, +0.4 % W2, −6.7 % Plummer on AVX-512 only
   at 4 × 40), the 4 GiB cap stays (±0.3 %), 40 × 1 beats 4 × 10 at 4 nodes by 4.8–8.2 %, 10⁻⁸ and complex k bit for bit

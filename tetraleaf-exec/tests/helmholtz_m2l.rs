@@ -104,6 +104,13 @@
 //! against the direct sum within `DIAGONAL_RATIO` of the form off, 2 threads and the one-rank FMM bit
 //! for bit; S6's factor named is the default's bits.
 //!
+//! The waves only on the levels with V pairs (Helmholtz CH8.5, `check_wave_tables`): on the 10⁻⁸
+//! scenarios of the resolving degree, under PlaneWave and the library's Auto with every V pair
+//! between leaves converted (`VNear::Crossover(∞)`), a level with waves holds its tables exactly
+//! where some rank has a V pair there, and keeps its M2L either way; the FMM with the tables on
+//! every level with waves (the test hook, the tables before CH8.5) bit for bit with at least the
+//! bytes; 2 threads and the one-rank FMM bit for bit.
+//!
 //! The diagonal form's time rule on raised levels (Helmholtz CH4.3b2a, `check_time_rule_raised`),
 //! leaves on the form's levels (Helmholtz CH4.3e, `check_form_leaves`), the RCR tables in a store
 //! (Helmholtz CH2.2a, `check_table_store`) and the M2L families in a store (Helmholtz CH2.2b3a,
@@ -1233,6 +1240,94 @@ fn check_diagonal(scenario: &Scenario, comm: &SimpleCommunicator) -> usize {
     let mut mixed_anywhere = 0;
     comm.all_reduce_into(&mixed, &mut mixed_anywhere, SystemOperation::max());
     mixed_anywhere
+}
+
+/// The exponential M2L's tables, buffer and scratch only on the levels with V pairs (Helmholtz
+/// CH8.5), on `scenario` under PlaneWave and under the library's Auto, each with every V pair
+/// between leaves converted (`VNear::Crossover(∞)`: a level whose parents have leaves alone for
+/// children loses every pair): on every rank a level with waves (`m2l_on`) has its tables
+/// (`plane_wave_table_build`) exactly where some rank's plan has a V pair on it; the FMM with
+/// the test hook (`m2l_tables_everywhere`: the waves' tables on every level with waves, the
+/// tables before CH8.5) has them on every such level, the same M2L per level, at least the
+/// waves' bytes and buffer, and the output bit for bit; 2 threads and the one-rank FMM bit for
+/// bit. Returns the levels left out (with waves, without V pairs) over both settings.
+fn check_wave_tables(scenario: &Scenario, comm: &SimpleCommunicator) -> usize {
+    let start = Instant::now();
+    let inputs = Inputs::new(scenario, 1, comm);
+    let kind = scenario.charges;
+    let mut left_out = 0;
+    for (setting, base) in [
+        ("PlaneWave", builder(scenario).m2l(HelmholtzM2l::PlaneWave)),
+        ("Auto", default_builder(scenario)),
+    ] {
+        let what = format!("{}: the waves where V pairs, {setting}", scenario.name);
+        let settings = base.tune(|t| t.near_v(VNear::Crossover(f64::INFINITY)));
+        let (fmm, output) = run(&settings, &inputs, kind, comm);
+        let op = fmm.operator();
+        let nlevels = fmm.nlevels();
+        let built = |op: &tetraleaf_exec::helmholtz::HelmholtzOperator<f64>, l: usize| {
+            op.plane_wave_table_build()
+                .levels
+                .get(l)
+                .is_some_and(|b| b.bytes > 0)
+        };
+        // The plan the evaluator runs is the one the tables were sized from: no V rule after the
+        // plan runs under a named crossover (`VAfterPlan` reads `VNear::CostModel`'s), and the
+        // assigned `Global` locals only move rows, never a pair between ranks' unions.
+        let local: Vec<u64> = (0..nlevels)
+            .map(|l| fmm.plan().level(l).v().len() as u64)
+            .collect();
+        let mut pairs = vec![0u64; nlevels];
+        comm.all_reduce_into(&local[..], &mut pairs[..], SystemOperation::max());
+        let waves: Vec<bool> = (0..nlevels)
+            .map(|l| op.m2l_on(l) == HelmholtzM2l::PlaneWave)
+            .collect();
+        let ok = (0..nlevels).all(|l| built(op, l) == (waves[l] && pairs[l] > 0));
+        assert!(
+            everywhere(ok, comm),
+            "{what}: waves' tables on a level without V pairs, or none on one with \
+             (waves {waves:?}, V pairs {pairs:?})"
+        );
+        let here = (0..nlevels).filter(|&l| waves[l] && pairs[l] == 0).count();
+        left_out += here;
+        let (bytes, buffer) = (op.plane_wave_bytes(), op.plane_wave_buffer_bytes());
+        let (all, got) = run(
+            &settings.clone().tune(|t| t.m2l_tables_everywhere(true)),
+            &inputs,
+            kind,
+            comm,
+        );
+        let hook = all.operator();
+        let ok = (0..nlevels).all(|l| hook.m2l_on(l) == op.m2l_on(l) && built(hook, l) == waves[l])
+            && hook.plane_wave_bytes() >= bytes
+            && hook.plane_wave_buffer_bytes() >= buffer
+            && (here == 0 || hook.plane_wave_bytes() > bytes);
+        assert!(
+            everywhere(ok, comm),
+            "{what}: the hook's waves not on every level with waves, or not more bytes"
+        );
+        let hook_bytes = hook.plane_wave_bytes();
+        drop(all);
+        drop(fmm);
+        assert_same(&format!("{what}: the hook"), &got, &output, comm);
+        let (_, threaded) = run(&settings.clone().threads(2), &inputs, kind, comm);
+        assert_same(&format!("{what}, 2 threads"), &threaded, &output, comm);
+        check_one_rank(&what, &settings, &inputs, kind, &output, comm);
+        if comm.rank() == 0 {
+            println!(
+                "{what}: {here} levels with waves left out (waves {waves:?}, V pairs {pairs:?}), \
+                 {bytes} bytes of waves against {hook_bytes} with them everywhere"
+            );
+        }
+    }
+    if comm.rank() == 0 {
+        println!(
+            "{}: the waves where V pairs, checks passed in {:.1?}",
+            scenario.name,
+            start.elapsed()
+        );
+    }
+    left_out
 }
 
 /// The diagonal form's tolerance at which some level of each diagonal scenario takes all 34
@@ -2464,6 +2559,13 @@ fn helmholtz_m2l() {
             );
         }
     }
+    // The waves only on the levels with V pairs (CH8.5): some level left out at 10⁻⁸.
+    let left_out: usize = resolving_scenarios()
+        .iter()
+        .filter(|scenario| matches!(scenario.degrees, Degrees::Tolerance(e) if e < 1e-7))
+        .map(|scenario| check_wave_tables(scenario, &comm))
+        .sum();
+    assert!(left_out > 0, "no level with waves lost every V pair");
     // The exponential M2L's bounded buffer chunked a level call (CH6.2a): on one rank the
     // clusters' finest level with waves has more sources than the floor holds; on several
     // ranks the one-rank reference of the floor chunks it.

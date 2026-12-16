@@ -9235,3 +9235,27 @@ request, using this template:
   - Laplace's `M2lStrategy` got no `FromStr`: constraint 1, and its parsers are Laplace's harness.
 - **Laplace:** not touched; no D9.
 - **Follow-ups:** CHA.5e, then CHA.5f (the roadmap).
+## 2026-12-16: CH8.5 The waves buffer for the levels with V pairs
+- **Done:** off the list, taken by name on the Kathleen lane (added at CH0.8b, its report §2.5). A level whose M2L is the
+  exponential one but which has no V pair on any rank (the agreed counts of `with_diagonal_sources`, 0) takes no waves
+  tables, buffer or scratch; it keeps its choice (`m2l_on`, precision, waves per direction, the degrees and RCR tables at
+  p_w, `level_work` = `planned_level_work`), and its level call returns (an `assert!` that it has no pair).
+  `m2l_tables_everywhere` builds them back, the trusted path. Record `docs/helmholtz/tasks/CH8.5.md`; report
+  `tetraleaf-validate/results/helmholtz-ch8-5.md`; runs `tools/helmholtz/ch8-5-runs.sh`, `ch8-5-tables.py`.
+- **Findings** (Kathleen 693181, 1 × 40, every default, before/after one launch each, untimed): W1 at kD = 1000 and 500,
+  10⁻⁸: the waves' leaf level (p_w = 32) loses 230 and 172 MB a rank (the buffer 215 and 157 MB, 8.6 and 6.3 GB a node);
+  the node's peak Pss −0.586 and −0.585 GB against 0.600 GB of tables removed: the buffer's pages were never resident
+  (zeroed allocation; the call returns before writing). Every checksum the same. W3 (10⁶) at kD = 500, 10⁻⁶ runs no
+  waves under today's defaults (the time rule gives level 5 to RCR): the census's 3.85 GiB no longer arises.
+- **Tests:** `the_waves_only_where_v_pairs` (`tests/helmholtz/plane_wave.rs`; failed on the old behaviour);
+  `check_wave_tables` (`helmholtz_m2l`: the 10⁻⁸ scenarios under PlaneWave and Auto with `VNear::Crossover(∞)`, tables
+  exactly where V pairs, the hook bit for bit, 2 threads, the one-rank FMM).
+- **Checks:** the M6: fmt, Clippy (workspace, `cpu`, `cpu,metal`), the `cuda` check, docs, `tests/helmholtz`,
+  `helmholtz_device` (CPU runtime, 1 rank), `helmholtz_m2l` at 1, 2, 4 ranks (64.1, 71.6, 66.6 s at opt-level 1).
+  Kathleen at `83a4deba`: `check.sbatch root strict` 693182 (every step passed, 38 min), then `mpi.sbatch 1 2 4 8` 693193
+  (74 launches passed, 44 min); the self-review's fixes after it rerun on the M6 (`plane_wave::`, `helmholtz_m2l` at 1, 2, 4).
+- **Decisions:** none.
+- **Deviations:** the MPI check by `VNear::Crossover(∞)`, not named costs (every class alike); the tables script reads a
+  case without waves as "no waves"; the self-review's fixes (the check an `assert!`, the docs, the Pss reading two-sided).
+- **Laplace:** not touched (Helmholtz operator, its waves module, tests, tools).
+- **Follow-ups:** none.

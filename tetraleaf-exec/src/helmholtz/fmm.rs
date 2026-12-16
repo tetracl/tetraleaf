@@ -2979,9 +2979,9 @@ where
     }
 
     /// The build of the exponential M2L's tables per level on this rank (Helmholtz CH2.2b3a;
-    /// `HelmholtzOperator::plane_wave_table_build`): each level with waves built or taken from
-    /// the store of [`HelmholtzFmmBuilder::table_store`], the parts' thread-seconds and the
-    /// level's bytes.
+    /// `HelmholtzOperator::plane_wave_table_build`): each level with waves and a V pair on some
+    /// rank (Helmholtz CH8.5) built or taken from the store of
+    /// [`HelmholtzFmmBuilder::table_store`], the parts' thread-seconds and the level's bytes.
     pub fn plane_wave_table_build(&self) -> &TableBuild {
         self.operator().plane_wave_table_build()
     }

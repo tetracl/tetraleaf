@@ -708,6 +708,114 @@ fn the_waves_buffer_is_bounded() {
     assert_eq!(rotation.plane_wave_bytes(), 0);
 }
 
+/// The waves only on the levels with V pairs (Helmholtz CH8.5): a level with waves whose count
+/// of V sources is 0 (`with_diagonal_sources`, the builder's agreed counts) takes no waves
+/// tables, buffer or scratch, under PlaneWave and under Auto at the raised degrees of 10⁻⁸;
+/// it keeps its choice: the degrees, the RCR tables, the M2L, its precision and waves, and the
+/// work per level, before and after the tables, are the operator's without the counts; with
+/// every level's count 0 nothing of the waves is held; the test hook builds them back.
+#[test]
+fn the_waves_only_where_v_pairs() {
+    let k = Wavenumber::new(20.0, 0.0).unwrap();
+    let boxes = [1, 8, 64, 512, 4096, 32768];
+    let densities = Densities::new(k.kind(), ChargeKind::Complex, 1);
+    let plane_wave = || {
+        HelmholtzOperator::<f64>::new(k, densities, &domain(), &DEGREES, false, 8)
+            .unwrap()
+            .with_plane_wave_tolerance(Some(1e-8))
+            .with_m2l(HelmholtzM2l::PlaneWave, 0)
+            .with_plane_wave_boxes(&boxes)
+    };
+    let auto = || {
+        HelmholtzOperator::<f64>::new(k, densities, &domain(), &DEGREES, false, 8)
+            .unwrap()
+            .with_plane_wave_tolerance(Some(1e-8))
+            .with_m2l_plane_wave_min_degree(Some(0))
+            .with_m2l(HelmholtzM2l::Auto, usize::MAX)
+            .with_plane_wave_boxes(&boxes)
+    };
+    let built = |op: &HelmholtzOperator<f64>, l: usize| {
+        op.plane_wave_table_build()
+            .levels
+            .get(l)
+            .is_some_and(|b| b.bytes > 0)
+    };
+    // What the levels report and cost, which the counts leave as they are.
+    let report = |op: &HelmholtzOperator<f64>| {
+        let levels: Vec<_> = (0..op.nlevels())
+            .map(|l| {
+                (
+                    op.m2l_on(l),
+                    op.plane_wave_precision(l),
+                    op.plane_wave_waves(l),
+                    op.degree(l),
+                    op.translation_degree(l),
+                    op.tables().m2l_degree(l),
+                    op.tables().has_m2l(l),
+                    op.diagonal_classes(l),
+                )
+            })
+            .collect();
+        (levels, op.level_work(false), op.planned_level_work(false))
+    };
+    for (what, make) in [
+        (
+            "PlaneWave",
+            &plane_wave as &dyn Fn() -> HelmholtzOperator<f64>,
+        ),
+        ("Auto", &auto),
+    ] {
+        let full = make();
+        let finest = DEGREES.len() - 1;
+        assert!(
+            (2..=finest).all(|l| built(&full, l)),
+            "{what}: waves on levels 2–5"
+        );
+        // The finest level without V pairs: no tables there, the buffer for the others.
+        let mut counts = vec![1; DEGREES.len()];
+        counts[finest] = 0;
+        let left = make().with_diagonal_sources(Some(counts));
+        assert_eq!(report(&left), report(&full), "{what}");
+        assert_eq!(precisions(&left), precisions(&full), "{what}");
+        assert_eq!(left.m2l_on(finest), HelmholtzM2l::PlaneWave, "{what}");
+        assert!(!built(&left, finest), "{what}: tables on the finest level");
+        // The other levels' builds (parts and bytes; their seconds are clock reads).
+        let parts = |op: &HelmholtzOperator<f64>, l: usize| {
+            let b = &op.plane_wave_table_build().levels[l];
+            (b.built, b.reused, b.bytes)
+        };
+        for l in 0..finest {
+            assert_eq!(parts(&left, l), parts(&full, l), "{what}: level {l}");
+        }
+        let box_bytes = |l: usize| 2 * left.plane_wave_waves(l) * 2 * size_of::<f64>();
+        let buffer = |levels: core::ops::Range<usize>| {
+            levels.map(|l| boxes[l] * box_bytes(l)).max().unwrap()
+        };
+        assert_eq!(left.plane_wave_buffer_bytes(), buffer(2..finest), "{what}");
+        assert_eq!(
+            full.plane_wave_buffer_bytes(),
+            buffer(2..finest + 1),
+            "{what}"
+        );
+        assert!(
+            left.plane_wave_bytes() < full.plane_wave_bytes(),
+            "{what}: {} against {} bytes",
+            left.plane_wave_bytes(),
+            full.plane_wave_bytes()
+        );
+        // No level with V pairs: nothing of the waves held, the choice the same.
+        let none = make().with_diagonal_sources(Some(vec![0; DEGREES.len()]));
+        assert_eq!(report(&none), report(&full), "{what}");
+        assert_eq!(none.plane_wave_bytes(), 0, "{what}");
+        assert_eq!(none.plane_wave_buffer_bytes(), 0, "{what}");
+        // The test hook: the tables before CH8.5.
+        let hook = none.with_m2l_tables_everywhere(true);
+        assert!((2..=finest).all(|l| built(&hook, l)), "{what}: the hook");
+        assert_eq!(hook.plane_wave_bytes(), full.plane_wave_bytes(), "{what}");
+        assert_eq!(precisions(&hook), precisions(&full), "{what}");
+    }
+}
+
 #[test]
 fn the_rule_reads_the_tolerance() {
     let k = Wavenumber::new(20.0, 0.0).unwrap();
