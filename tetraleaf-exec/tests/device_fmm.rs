@@ -11,7 +11,7 @@
 //! from the points' generator: `fmm_accuracy::Config::c33` of the cube and of the Plummer
 //! sphere, draw for draw. The default strategy (on the host the rule of
 //! `M2lStrategy::resolve_on_node`, since Phase 5N T4; on the device the static rule of `tune::static_strategy`, on CUDA `Dense` at
-//! every p since Phase 4S decision 9, the host then run with the device's strategy for
+//! every p from Phase 4S decision 9 and `PlaneWave` at f64 p = 6–20 and f32 p = 6–10 since Helmholtz CH7.5e, the host then run with the device's strategy for
 //! the comparison of outputs), the default device layouts, one thread.
 //!
 //! Workload points (README, "Workloads"), one per (backend, precision, p) compiled in:

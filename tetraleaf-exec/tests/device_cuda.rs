@@ -47,10 +47,11 @@
 //! - the tuner (Phase 4 T12): the scenarios of `tune_common` (static rule without a
 //!   directory, a slowed candidate, the input-precision guard, the cache round trip, stale
 //!   and corrupted files, every candidate's output within the FMM bounds, the budget) at
-//!   f32 p = 8 and f64 p = 6 in full, and at f32 p = 3 without the stale files and the
-//!   budget, as on Metal, and the strategy at f64 p = 12 of `tests/device_tune.rs` (the
-//!   static rule without a table cache, `Dense` on CUDA since Phase 4S decision 9, tuned
-//!   with one). On CUDA the library GEMM is never
+//!   f32 p = 8 and f64 p = 6 in full (since Helmholtz CH7.5e both under the static rule's
+//!   `PlaneWave`, the strategy decision untuned), and at f32 p = 3 and f64 p = 4 without the
+//!   stale files and the budget, as on Metal, and the strategy at f64 p = 12 (since Helmholtz CH7.5e the
+//!   static rule's `PlaneWave`, not tuned with or without a table cache, its errors within
+//!   1.1× the named `Dense`'s; `Dense` under Phase 4S decision 9 before it). On CUDA the library GEMM is never
 //!   registered (its probe fails), so the hand-written layouts, the chunk budget and the
 //!   P2P layouts are the candidates;
 //! - the stage windows of `device_timestamps(true)` (device-path.md §8.3), the uniform cube
@@ -82,11 +83,15 @@ use mpi::topology::SimpleCommunicator;
 use mpi::traits::*;
 use tetraleaf_exec::device::{Gemm, StageTiming};
 use tetraleaf_exec::fmm::{
-    Backend, DeviceGemm, DeviceStage, FmmBuilder, OperatorKind, OutputPass, Placement,
+    Backend, DeviceGemm, DeviceStage, FmmBuilder, NearRuleChoice, OperatorKind, OutputPass,
+    Placement,
 };
 use tetraleaf_exec::tables::M2lStrategy;
-use tetraleaf_exec::tune::{CacheState, Decision, Source, library_applies};
-use tetraleaf_kernels::Precision;
+use tetraleaf_exec::tune::{
+    CacheState, Candidate, Decision, Source, library_applies, static_strategy,
+};
+use tetraleaf_kernels::{BackendKind, Precision};
+use tetraleaf_ref::p2p::direct_sum;
 
 mod device_common;
 mod kind_common;
@@ -428,11 +433,13 @@ fn scenarios<T: Real>(rng: &mut SplitMix64, comm: &SimpleCommunicator) {
     }
 }
 
-/// The strategy at f64 p = 12, as `tests/device_tune.rs` checks it on the CPU runtime:
-/// without `table_cache` it keeps the static rule and is not stored (the dense candidate
-/// would take seconds to build; on CUDA the static rule is `Dense` at every p, Phase 4S
-/// decision 9, so that build makes the dense tables once), and with a table cache it is
-/// tuned. The tuning cache goes to `dir`, emptied first.
+/// The strategy at f64 p = 12. Since Helmholtz CH7.5e the static rule on CUDA takes
+/// `PlaneWave` (merge and shift) there: with and without a table cache the strategy
+/// decision is static, not tuned and not stored, and `Auto`'s errors against the direct
+/// sum (φ and ∇φ, relative L2 over every target, the near rule off) are within 1.1× those
+/// of the named `Dense` (CH7.5b's reading). Where the rule gives `Dense` (Phase 4S decision
+/// 9, before CH7.5e) the check is `tests/device_tune.rs`'s: without `table_cache` the static
+/// rule, not stored; with one tuned. The tuning cache goes to `dir`, emptied first.
 fn strategy_at_12(dir: &Path, comm: &SimpleCommunicator) {
     let points: Vec<[f64; 3]> = (0..4000)
         .map(|i| {
@@ -446,6 +453,7 @@ fn strategy_at_12(dir: &Path, comm: &SimpleCommunicator) {
         .collect();
     let _ = std::fs::remove_dir_all(dir);
     std::fs::create_dir_all(dir).expect("the test directory is created");
+    let rule = static_strategy(BackendKind::Cuda, Precision::F64, 12);
     let builder = FmmBuilder::<f64>::new(12)
         .backend(Backend::Cuda)
         .tuning_cache(dir);
@@ -455,11 +463,17 @@ fn strategy_at_12(dir: &Path, comm: &SimpleCommunicator) {
         .decision(Decision::Strategy)
         .expect("a strategy decision");
     assert_eq!(strategy.source, Source::Static, "{report}");
-    assert!(strategy.note.as_deref().unwrap().contains("table cache"));
-    assert_eq!(fmm.strategy(), M2lStrategy::Dense, "Phase 4S decision 9");
+    assert_eq!(fmm.strategy(), rule, "the static rule");
+    if rule == M2lStrategy::PlaneWave {
+        assert_eq!(strategy.choice, Candidate::PlaneWave, "{report}");
+        assert!(strategy.note.as_deref().unwrap().contains("not tuned"));
+    } else {
+        assert!(strategy.note.as_deref().unwrap().contains("table cache"));
+    }
     drop(fmm);
     let tables = Path::new(env!("CARGO_TARGET_TMPDIR")).join("device_cuda_tables");
     let fmm = builder
+        .clone()
         .table_cache(&tables)
         .build(&points, &points, comm)
         .unwrap();
@@ -469,12 +483,68 @@ fn strategy_at_12(dir: &Path, comm: &SimpleCommunicator) {
         CacheState::Loaded | CacheState::Missing
     ));
     let strategy = report.decision(Decision::Strategy).unwrap();
-    assert_eq!(strategy.source, Source::Tuned, "{report}");
+    let want = if rule == M2lStrategy::PlaneWave {
+        Source::Static
+    } else {
+        Source::Tuned
+    };
+    assert_eq!(strategy.source, want, "{report}");
+    drop(fmm);
+    // Auto's errors against the named Dense's, the near rule off in both.
+    let charges: Vec<f64> = (0..points.len())
+        .map(|i| ((0.53 * i as f64).sin() * 2.0) - 1.0)
+        .collect();
+    let scale = 4.0 * std::f64::consts::PI;
+    let mut phi = vec![0.0; points.len()];
+    let mut grad = vec![[0.0; 3]; points.len()];
+    direct_sum(&points, &charges, &points, &mut phi, Some(&mut grad));
+    let exact_phi: Vec<f64> = phi.iter().map(|v| v / scale).collect();
+    let exact_grad: Vec<f64> = grad.iter().flatten().map(|v| v / scale).collect();
+    let errors = |strategy: M2lStrategy| -> (f64, f64) {
+        let mut fmm = FmmBuilder::<f64>::new(12)
+            .gradients(true)
+            .near_rule(NearRuleChoice::Off)
+            .strategy(strategy)
+            .backend(Backend::Cuda)
+            .build(&points, &points, comm)
+            .unwrap();
+        let output = fmm.evaluate(&charges).unwrap();
+        let got_grad: Vec<f64> = output
+            .gradient
+            .as_ref()
+            .unwrap()
+            .iter()
+            .flatten()
+            .copied()
+            .collect();
+        let rel = |got: &[f64], want: &[f64]| {
+            let num: f64 = got.iter().zip(want).map(|(g, w)| (g - w).powi(2)).sum();
+            let den: f64 = want.iter().map(|w| w * w).sum();
+            (num / den).sqrt()
+        };
+        (
+            rel(&output.potential, &exact_phi),
+            rel(&got_grad, &exact_grad),
+        )
+    };
+    let auto = errors(M2lStrategy::Auto);
+    let dense = errors(M2lStrategy::Dense);
+    assert!(
+        auto.0 <= 1.1 * dense.0 && auto.1 <= 1.1 * dense.1,
+        "cuda f64 p = 12: Auto ({rule:?}) errors {auto:?} against Dense's {dense:?}"
+    );
     eprintln!(
-        "  cuda f64 p = 12: without a table cache the static rule (Dense, not stored); \
-         with one tuned: {} ({:.2} s)",
-        strategy.choice,
-        report.time.as_secs_f64()
+        "  cuda f64 p = 12: the static rule {rule:?} (not stored), {} with a table cache; \
+         errors (φ, ∇φ) Auto {:.2e}, {:.2e} against Dense {:.2e}, {:.2e}",
+        if want == Source::Static {
+            "static"
+        } else {
+            "tuned"
+        },
+        auto.0,
+        auto.1,
+        dense.0,
+        dense.1
     );
 }
 
@@ -603,6 +673,9 @@ fn cuda_device_path() {
         tune_common::check_tuning::<f32>(Backend::Cuda, 8, true, &root, &comm);
         tune_common::check_tuning::<f32>(Backend::Cuda, 3, false, &root, &comm);
         tune_common::check_tuning::<f64>(Backend::Cuda, 6, true, &root, &comm);
+        // Since Helmholtz CH7.5e f64 p = 6 and f32 p = 8 take the static rule's `PlaneWave`
+        // on CUDA, untuned: f64 p = 4 (`Dense`) keeps a tuned strategy decision in f64.
+        tune_common::check_tuning::<f64>(Backend::Cuda, 4, false, &root, &comm);
         strategy_at_12(&root.join("p12"), &comm);
         // The stage windows.
         stage_windows::<f32>(&mut rng, &comm);

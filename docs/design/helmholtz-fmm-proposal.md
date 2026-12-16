@@ -1986,7 +1986,7 @@ flowchart LR
 | CH7.2 | Device P2P for Helmholtz and Yukawa | an accuracy contract as the host's; cost per pair against the host and Laplace's device P2P | CH3.4 |
 | CH7.3 | Device leaf operators: P2M, L2P, M2P, P2L with radial recursions | against the host operators within error | CH3.1 |
 | CH7.4 | Diagonal M2L and the transforms (cubek-fft where S5 adopted it, else the transform as a GEMM) | as CH4.2 on the device; device locals against the host's within error (the grids may differ, Section 6.5) | CH4.2, CH7.1 (not CH0.5, D10 being signed off: amended at the plan of 2026-12-12) |
-| CH7.5a–c | Laplace's plane-wave M2L on the device (added at CH7.5a): the merge and shift kernels (CH7.5a), the device's `PlaneWave` behind an opt-in setting (CH7.5b), measured and adopted or dropped (CH7.5c) | T13's requirement 1 on the device (within 1.1× Dense's errors against the direct sum), bit for bit run to run and on P ranks against one rank; adopted where it wins at p ≥ 12 (T13's gate), else dropped | Phase 6 T13 |
+| CH7.5a–c | Laplace's plane-wave M2L on the device (added at CH7.5a): the merge and shift kernels (CH7.5a), the device's `PlaneWave` behind an opt-in setting (CH7.5b), measured and adopted or dropped (CH7.5c) | T13's requirement 1 on the device (within 1.1× Dense's errors against the direct sum), bit for bit run to run and on P ranks against one rank; adopted where it wins at p ≥ 12 (T13's gate), else dropped (amended at CH7.5e: on CUDA the device `Auto` takes them at f64 p = 6–20 and f32 p = 6–10, where they won with `Auto`'s near pairs; `Dense` at the other degrees) | Phase 6 T13 |
 | CH7.5d | Exponential M2L on the device, on CH7.5a's kernels (CH7.5 before CH7.5a); D8 adopted it on the host (amended at H6.G) | as CH6.1 on the device | CH7.5c, CH6.2, CH7.1 |
 | CH7.6 | Device performance against FMM3D at matched accuracy | as CH4.5, the device path labelled beside the host's, as T9 reported Laplace's; run as the locust part of the final comparison's campaign (the roadmap's CH9.1; amended at the plan of 2026-12-12) | CH7.2, CH7.3, CH7.4, CH4.5 |
 | **H8** | **Distributed path** | | |
@@ -2549,6 +2549,9 @@ scaling (Section 6.6) (amended at the HR, H0 and H8 gate). They stay the upgrade
   the user at the plan, 2026-12-15, "As proposed (Recommended)", which adopts 1 GiB when its three parts pass, as they
   did): Section 6.6 (the replicated top's byte cap 1 GiB of all-gather buffers per node again, under the shared
   exchange buffers of CH8.8).
+- **Amended at CH7.5e, 2026-12-16** (`tetraleaf-validate/results/helmholtz-ch7-5e.md`; PR #381, questions 1 and 2; the
+  user, 2026-12-16: "Adopt (Recommended)", "Amend inline (Recommended)"): Section 10's CH7.5a–c row, the device `Auto`
+  on CUDA takes merge and shift at f64 p = 6–20 and f32 p = 6–10.
 
 ## Appendix B. The stability check behind Section 3.6
 

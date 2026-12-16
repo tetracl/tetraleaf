@@ -1245,22 +1245,17 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   (cubecl #1833): its identities bounded ("Move; relax CPU-runtime bits"), CONVENTIONS §3.13 amended ("apply the wording
   in this PR"); `ExpandCpuKernel`'s 100× compile fixed on the CPU runtime ("go with option 2"). D9: no kernel slower
   (M2L within 1.2 %), one evaluation row 0.11.4 faster, adopted ("Adopt 0.11.4 (Recommended)"). Follow-ups CH7.2's note, CHA.19.
-- [ ] **CH7.5e The device `Auto` on `PlaneWave`.** Added on 2026-11-06 (CH7.5c's question
-  2, signed off as recommended; off the priority list): the device's `M2lStrategy::Auto`
-  resolves to `Dense` or `Rotation` by the static rule and never to `PlaneWave`, although
-  `PlaneWave` on merge and shift took 0.19–0.21× `Dense`'s M2L time on the H100 at f64
-  p = 12 and 18 (CH7.5c). At N = 10⁵ the device gate's evaluation times (printed, not
-  asserted) put merge and shift behind `Dense` on the cube (11.8 against 3.7 ms at f32
-  p = 8 and 13.4 against 10.2 ms at f64 p = 12 on the H100; 16.5 against 8.2 ms on Metal)
-  and ahead on the Plummer sphere, so the rule needs N as well. Measure the device's
-  strategies against each other by backend, precision, p and N (the static rule's crossovers and the near rule's cost models on the
-  device, as Phase 6 T11 did for the host's `Auto`) and propose a rule. *Done when:* the
-  report gives the device `Auto`'s rule by backend, precision and p with `PlaneWave` in it
-  where it wins, adopted on sign-off; Laplace's device gates and benchmarks within noise
-  (D9). *Needs:* CH7.5c, CH7.5f. *Machines:* locust, the M6 (Metal). *Sign-off:* the device
-  `Auto`. Also (the plan
-  to H9.G, 2026-12-12, decisions 3 and 8): the rule measured on CUDA only, the device `Auto` on Metal unchanged (no
-  timed run on the M6); the first to leave H7.G's *Needs* if not merged by the night of 2026-12-16.
+- [x] **CH7.5e The device `Auto` on `PlaneWave`.** Record `docs/helmholtz/tasks/CH7.5e.md`; report
+  `tetraleaf-validate/results/helmholtz-ch7-5e.md`. On CUDA `Auto` takes `PlaneWave` on merge and shift at f64 p = 6–20 and
+  f32 p = 6–10 (`tune::CUDA_PLANE_WAVE_F64`, `CUDA_PLANE_WAVE_F32`), `Dense` elsewhere, no N term (with `Auto`'s near pairs the
+  evaluation 0.37–0.93× at N ≥ 10⁶, ≤ 1.00× below; errors ≤ 1.07× `Dense`'s); the strategy decision static there; Metal and the
+  CPU runtime unchanged. Signed off 2026-12-16 (#381; the user: "Adopt (Recommended)"; proposal §10 "Amend inline (Recommended)"). Follow-up CH7.5g.
+- [ ] **CH7.5g The near rule's cost model on the device.** Added on 2026-12-16 at CH7.5e's plan (the user: "Off-list
+  follow-up (Recommended)"; off the priority list): under `Auto` a device build converts the W and X pairs by the host rule's
+  cost model (Kathleen's constants), whatever the device resolves to, and a named strategy by its own host model. Measure the
+  device's near-pair crossovers (P2P against M2P/P2L per backend, precision and p, as Phase 6 T12 did on the host) and propose
+  device constants. *Done when:* the report gives the device crossovers on CUDA and whether they move `Auto`'s near pairs by
+  more than the noise of the evaluation; a change of default on sign-off; D9. *Needs:* CH7.5e. *Machines:* locust.
 - [ ] **CH7.6 Device performance against FMM3D at matched accuracy.** As CH4.5, the device
   path beside the host's. From 2026-12-12 (the plan to H9.G, decisions 9 and 11) the locust runs of CH9.1's matrix on
   CH9.1a's harness, H7's one timing campaign: the device path beside the host's and FMM3D on locust's node, with the
@@ -1287,7 +1282,7 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   the transfers per evaluation against CH7.6's. Also (CH7.4b): with a device the host operator still sizes its per-rank
   signature store at build, which a device-run diagonal level never fills (per node before CH7.4b): skip it where the
   device takes the level. *Needs:* CH7.1b, CH7.6 (its transfers' share). *Machines:* locust.
-- [ ] **H7.G Gate.** `/milestone-gate H7`. *Needs:* every task above but CH7.7 and CH7.8; CH7.5e, then CH7.5d, leave this line if
+- [ ] **H7.G Gate.** `/milestone-gate H7`. *Needs:* every task above but CH7.5g, CH7.7 and CH7.8; CH7.5e, then CH7.5d, leave this line if
   not merged by the night of 2026-12-16 (the plan to H9.G, decision 8) and stay open off the list.
 
 ## H8: Distributed path

@@ -58,7 +58,7 @@ caller passes; CubeCL's own autotune is not used.
 | 3. Generic or enum | run-time value (`Backend` in exec, `Device` in kernels); no `R: Runtime` anywhere | 3.2 |
 | 4. Dense M2L launches | grouped GEMM per level and offset chunk, then a row-ordered reduction | 6.4 |
 | 5. `Classes` on the device | run as `Dense` from `M2lClasses::expand` | 6.8 |
-| 6. f64 rule for p = 9–11 | dense through p = 11, rotation from p = 12 (provisional); on CUDA dense at every p (Phase 4S decision 9, §18.2) | 10.5 |
+| 6. f64 rule for p = 9–11 | dense through p = 11, rotation from p = 12 (provisional); on CUDA dense at every p (Phase 4S decision 9, §18.2), plane waves at f64 p = 6–20 and f32 p = 6–10 since Helmholtz CH7.5e | 10.5 |
 | 7. CPU runtime and `threads(n)` | no rayon pool with the CPU backend; `threads(n)` caps the units per cube of the CPU layouts | 11 |
 | 8. Autotune | strategy-level tuner in `tetraleaf-exec`, cache only in a caller-supplied directory | 10 |
 | 9. C4.2 target | ≥ 25% of the P2P peak model on W2 (N = 10⁵), ≥ 10% on W1 at n_t = 64 with ≥ 4,096 target leaves per launch | 13.4 |
@@ -1262,7 +1262,8 @@ to build at p = 16, Phase 3 T8).
     hand-written GEMM otherwise;
   - **f64**: `Dense` for p ≤ 11, `Rotation` for p ≥ 12 (**provisional**). *Phase 4S:* on
     CUDA `Dense` at every p, measured (decision 9, §18.2); Metal and the CPU runtime keep
-    this rule.
+    this rule. *Helmholtz CH7.5e (2026-12-16):* on CUDA `PlaneWave` on merge and shift at
+    f64 p = 6–20 and f32 p = 6–10 (helmholtz-ch7-5e.md), `Dense` at the other degrees.
 
 **The f64 rule for p = 9–11.** Nothing here can time f64 on a GPU. The spike's roofline
 model (central, A100) gives the rotation efficiency that would tie with the hand-written
@@ -1575,7 +1576,7 @@ Signed off on 2026-10-03: every recommendation below is accepted as stated.
 | 3 | Runtime-generic code or a run-time enum | A run-time value: `Backend` in `tetraleaf-exec`, `Device` over `cubecl::Device` in `tetraleaf-kernels`; CubeCL 0.11 removed `R` from the client (Section 3.2) |
 | 4 | The dense M2L launch structure | (B): grouped GEMM per level and offset chunk, then a row-ordered reduction per target; bit-identical to per-offset launches at about 1% of their launches (Section 6.4) |
 | 5 | `Classes` on the device | Run as `Dense` from `M2lClasses::expand`, reported as such (Section 6.8) |
-| 6 | The f64 static rule for p = 9–11 | `Dense` through p = 11, `Rotation` from p = 12, provisional until a GPU measures rotation (Section 10.5); measured on CUDA in Phase 4S: `Dense` at every p there (§18.2) |
+| 6 | The f64 static rule for p = 9–11 | `Dense` through p = 11, `Rotation` from p = 12, provisional until a GPU measures rotation (Section 10.5); measured on CUDA in Phase 4S: `Dense` at every p there (§18.2); since Helmholtz CH7.5e `PlaneWave` at f64 p = 6–20 and f32 p = 6–10 there |
 | 7 | The CPU runtime and `threads(n)` | No rayon pool with the CPU backend; `threads(n)` caps the units per cube of the CPU layouts. With Metal and CUDA the pool serves host-fallback kinds only, and is idle during device work by construction (Section 11) |
 | 8 | Autotune and its persistence | A strategy-level tuner in `tetraleaf-exec` at build; a cache file only in a caller-supplied directory, with the `TableCache` rules; CubeCL's autotune unused and its persistence feature off (Section 10) |
 | 9 | The C4.2 performance target | At least 25% of the P2P peak model (720 / 480 Gpairs/s) on W2 at N = 10⁵, and at least 10% on W1 at n_t = 64 with at least 4,096 target leaves per launch, Metal f32 (Section 13.4) |
@@ -1767,7 +1768,9 @@ With these, a tuned build of the cube at N = 10⁶ evaluated 1.02–1.16× faste
 static rule (f32 and f64, p = 3–8).
 
 **The static M2L rule on CUDA (decision 9, signed off on 2026-10-07): `Dense` at every
-p in f32 and f64.** Dense against rotation under the CUDA defaults, the cube:
+p in f32 and f64.** (Since Helmholtz CH7.5e, 2026-12-16: `PlaneWave` on merge and shift at
+f64 p = 6–20 and f32 p = 6–10, `Dense` at the other degrees; helmholtz-ch7-5e.md.) Dense
+against rotation under the CUDA defaults, the cube:
 
 | | p | rotation / dense |
 | --- | --- | --- |

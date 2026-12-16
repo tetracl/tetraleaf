@@ -58,6 +58,18 @@
 //!   take the library's near rule, whose crossovers come from each strategy's cost model,
 //!   so their W and X pairs may differ: the evaluation is that of naming each strategy,
 //!   M2L its own (the V lists are the same).
+//! - **auto** (Helmholtz CH7.5e, docs/helmholtz/tasks/CH7.5e.md; only when named): the
+//!   device's `M2lStrategy::Auto` as the static rule resolves it ("Auto (today)") against
+//!   `PlaneWave` on merge and shift with `Auto`'s cost model
+//!   (`CostModel::calibrated(M2lStrategy::Auto, ..)`, "PlaneWave (Auto's near pairs)"), so
+//!   that both keep `Auto`'s near pairs (the W and X pairs converted are printed and
+//!   compared): four builds in A B B A order, each timed (the build's wall time), its first
+//!   evaluation the warm-up and the errors of φ and ∇φ (relative ℓ2 at the 1,000 sampled
+//!   targets of C3.3 against `fmm_accuracy::Oracle`, the f64 direct sum of the first charge
+//!   vector), then `--repeats` evaluations timed; the evaluation is the median over both
+//!   builds of a side; M2L from one more build per side with kind timings (as in
+//!   **kinds**). A table per p and one `auto:` line for the report's script
+//!   (`tools/helmholtz/ch7-5e-tables.py`).
 //! - **overheads**: on the device alone (`tetraleaf_kernels::Device`):
 //!   - the cost of a launch: 10,000 launches of `movement::zero` over 256 values queued,
 //!     then one sync; the host's enqueue time per launch and the whole per launch;
@@ -76,7 +88,7 @@
 //!     VECLIB_MAXIMUM_THREADS=1 \
 //!     cargo run --release -p tetraleaf-validate --features cuda --example layout_sweep -- \
 //!     --device cuda --tuning-cache DIR [--precision f64] [--degrees 3,6,8] [--n 1000000] \
-//!     [--part tuner|kinds|planewave|overheads|all] [--dist cube|plummer] \
+//!     [--part tuner|kinds|planewave|auto|overheads|all] [--dist cube|plummer] \
 //!     [--table-cache DIR]
 //! ```
 //!
@@ -95,9 +107,10 @@ use std::time::{Duration, Instant};
 use mpi::Threading;
 use mpi::topology::SimpleCommunicator;
 use mpi::traits::Equivalence;
+use tetraleaf_exec::cost::CostModel;
 use tetraleaf_exec::fmm::{
     Backend, DeviceLeafLayout, DeviceP2pLayout, DevicePlaneWave, DevicePlaneWaveLayout, Fmm,
-    FmmBuilder, KindTiming, OperatorKind,
+    FmmBuilder, KindTiming, NearRuleReport, OperatorKind,
 };
 use tetraleaf_exec::operator::SimdScalar;
 use tetraleaf_exec::tables::M2lStrategy;
@@ -108,7 +121,8 @@ use tetraleaf_kernels::{BackendKind, Device, DeviceFloat, DeviceInfo, Precision}
 use tetraleaf_math::RealScalar;
 use tetraleaf_tables::cache::Stored;
 use tetraleaf_validate::bench::{cores, cpu_model, target, toolchain};
-use tetraleaf_validate::fmm_accuracy::{Config, Distribution, Problem};
+use tetraleaf_validate::fmm_accuracy::{Config, Distribution, Oracle, Problem};
+use tetraleaf_validate::metrics::ErrorAccumulator;
 use tetraleaf_validate::peaks::{self, Peaks};
 
 /// The parts of the sweep (module documentation).
@@ -117,6 +131,7 @@ enum Part {
     Tuner,
     Kinds,
     PlaneWave,
+    Auto,
     Overheads,
 }
 
@@ -140,7 +155,7 @@ fn arguments() -> Arguments {
     let usage = || -> ! {
         eprintln!(
             "usage: layout_sweep --device cpu|metal|cuda [--precision f32|f64] \
-             [--degrees p,p,...] [--n N] [--part tuner|kinds|planewave|overheads|all] \
+             [--degrees p,p,...] [--n N] [--part tuner|kinds|planewave|auto|overheads|all] \
              [--dist cube|plummer] \
              [--tuning-cache DIR] [--table-cache DIR] [--budget s] [--repeats r] \
              [--threads n]; got {args:?}"
@@ -193,6 +208,7 @@ fn arguments() -> Arguments {
                     "tuner" => vec![Part::Tuner],
                     "kinds" => vec![Part::Kinds],
                     "planewave" => vec![Part::PlaneWave],
+                    "auto" => vec![Part::Auto],
                     "overheads" => vec![Part::Overheads],
                     "all" => vec![Part::Tuner, Part::Kinds, Part::Overheads],
                     _ => usage(),
@@ -324,14 +340,21 @@ fn main() {
     }
     println!();
 
+    // The auto part measures errors at 1,000 sampled targets (the C3.3 sample); the sample
+    // is drawn after the points, so the points do not depend on it.
+    let auto = arguments.parts.contains(&Part::Auto);
     let config = Config {
         n: arguments.n,
-        sampled: 1,
+        sampled: if auto { 1000.min(arguments.n) } else { 1 },
         charge_vectors: 1,
         ..Config::c33(arguments.distribution)
     };
     eprintln!("{:?}: drawing N = {}", arguments.distribution, config.n);
     let problem = Problem::new(&config);
+    let oracle = auto.then(|| {
+        eprintln!("auto: the direct sum at {} sampled targets", config.sampled);
+        Oracle::new(&problem, &problem.charges)
+    });
     let sweep = Sweep {
         backend,
         info: &info,
@@ -339,6 +362,7 @@ fn main() {
         peak,
         config: &config,
         problem: &problem,
+        oracle: oracle.as_ref(),
         arguments: &arguments,
         comm: &comm,
     };
@@ -351,6 +375,8 @@ fn main() {
                 (Part::Kinds, Precision::F64) => sweep.kinds::<f64>(p),
                 (Part::PlaneWave, Precision::F32) => sweep.plane_wave::<f32>(p),
                 (Part::PlaneWave, Precision::F64) => sweep.plane_wave::<f64>(p),
+                (Part::Auto, Precision::F32) => sweep.auto::<f32>(p),
+                (Part::Auto, Precision::F64) => sweep.auto::<f64>(p),
                 (Part::Overheads, _) => {}
             }
         }
@@ -440,6 +466,7 @@ struct Sweep<'a> {
     peak: Option<Peaks>,
     config: &'a Config,
     problem: &'a Problem,
+    oracle: Option<&'a Oracle>,
     arguments: &'a Arguments,
     comm: &'a SimpleCommunicator,
 }
@@ -755,6 +782,153 @@ impl Sweep<'_> {
         }
         self.kinds_table(p, "plane-wave M2L", &[OperatorKind::M2l], variants, mode);
         self.plane_wave_levels(p, mode, [("Dense", dense()), ("PlaneWave", kernels())]);
+    }
+
+    /// The auto part at degree p (module documentation): `Auto` as the static rule resolves
+    /// it ("A") against `PlaneWave` on merge and shift with `Auto`'s cost model ("B"), so that
+    /// both keep `Auto`'s near pairs; four builds in A B B A order.
+    fn auto<T>(&self, p: usize)
+    where
+        T: Stored + SimdScalar + Equivalence + Default + RealScalar,
+    {
+        let points = &self.problem.points;
+        let charges = self.charges::<T>();
+        let oracle = self.oracle.expect("the auto part draws its oracle");
+        let auto = || self.builder::<T>(p);
+        let plane = || {
+            self.builder::<T>(p)
+                .strategy(M2lStrategy::PlaneWave)
+                .device_plane_wave(DevicePlaneWave::Kernels)
+                .cost_model(CostModel::calibrated(M2lStrategy::Auto, size_of::<T>(), p))
+        };
+        let mode = if self.backend == Backend::Metal || self.backend == Backend::Cpu {
+            KindTiming::Synchronous
+        } else {
+            KindTiming::Device
+        };
+        struct Side {
+            strategy: Option<M2lStrategy>,
+            near: Option<NearRuleReport>,
+            builds: Vec<f64>,
+            evaluations: Vec<f64>,
+            errors: Option<(f64, f64)>,
+            m2l: f64,
+        }
+        let mut sides: [Side; 2] = std::array::from_fn(|_| Side {
+            strategy: None,
+            near: None,
+            builds: Vec::new(),
+            evaluations: Vec::new(),
+            errors: None,
+            m2l: f64::NAN,
+        });
+        let names = ["Auto (today)", "PlaneWave (Auto's near pairs)"];
+        for side in [0usize, 1, 1, 0] {
+            eprintln!("auto, p = {p}: {}", names[side]);
+            let builder = if side == 0 { auto() } else { plane() };
+            let start = Instant::now();
+            let mut fmm = match builder.build(points, points, self.comm) {
+                Ok(fmm) => fmm,
+                Err(error) => {
+                    println!("auto: p={p} refused ({}): {error}\n", names[side]);
+                    return;
+                }
+            };
+            let s = &mut sides[side];
+            s.builds.push(start.elapsed().as_secs_f64());
+            s.strategy = Some(fmm.strategy());
+            s.near = Some(fmm.near_rule());
+            let output = fmm.evaluate(&charges).expect("it evaluates");
+            if s.errors.is_none() {
+                let gradient = output.gradient.as_ref().expect("built with gradients");
+                let (mut phi, mut grad) = (ErrorAccumulator::new(), ErrorAccumulator::new());
+                for (k, &i) in self.problem.sample.iter().enumerate() {
+                    phi.add_values(&output.potential[i..=i], &oracle.potential[0][k..=k]);
+                    grad.add_vectors(&gradient[i..=i], &oracle.gradient[0][k..=k]);
+                }
+                s.errors = Some((phi.finish().l2, grad.finish().l2));
+            }
+            for _ in 0..self.arguments.repeats {
+                let start = Instant::now();
+                fmm.evaluate(&charges).expect("it evaluates");
+                s.evaluations.push(start.elapsed().as_secs_f64());
+            }
+        }
+        // M2L per kind, one build each with kind timings.
+        for (side, s) in sides.iter_mut().enumerate() {
+            let builder = if side == 0 { auto() } else { plane() };
+            let mut timed = builder
+                .kind_timings(mode)
+                .build(points, points, self.comm)
+                .expect("it builds with kind timings");
+            for _ in 0..2 {
+                timed.evaluate(&charges).expect("it evaluates");
+            }
+            let mut m2l = Vec::new();
+            for _ in 0..self.arguments.repeats {
+                let output = timed.evaluate(&charges).expect("it evaluates");
+                if let Some(times) = output.timings.kinds {
+                    m2l.push(times.get(OperatorKind::M2l).total().as_secs_f64());
+                }
+            }
+            s.m2l = median(&mut m2l);
+        }
+        let evaluation: [f64; 2] = std::array::from_fn(|i| median(&mut sides[i].evaluations));
+        let build: [f64; 2] = std::array::from_fn(|i| median(&mut sides[i].builds));
+        let near_equal = sides[0].near == sides[1].near;
+        println!("## auto, {}, p = {p}", self.precision);
+        println!();
+        println!(
+            "| build | strategy | build s | evaluation ms | M2L ms | φ rel. ℓ2 (samples) | \
+             ∇φ rel. ℓ2 (samples) | W, X converted |"
+        );
+        println!("| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |");
+        for (i, s) in sides.iter().enumerate() {
+            let (phi, grad) = s.errors.unwrap_or((f64::NAN, f64::NAN));
+            let pairs = s.near.map(|n| n.pairs).unwrap_or_default();
+            println!(
+                "| {} | {:?} | {:.2} | {:.3} | {:.3} | {phi:.3e} | {grad:.3e} | {}, {} |",
+                names[i],
+                s.strategy.expect("built"),
+                build[i],
+                evaluation[i] * 1e3,
+                s.m2l * 1e3,
+                pairs.w_converted,
+                pairs.x_converted,
+            );
+        }
+        println!();
+        let errors = |i: usize| sides[i].errors.unwrap_or((f64::NAN, f64::NAN));
+        // One line per p for the report's script (`tools/helmholtz/ch7-5e-tables.py`).
+        println!(
+            "auto: precision={} dist={} n={} p={p} a_strategy={:?} b_strategy={:?} \
+             a_ms={:.4} b_ms={:.4} ratio={:.4} a_m2l_ms={:.4} b_m2l_ms={:.4} \
+             a_phi={:.4e} b_phi={:.4e} a_grad={:.4e} b_grad={:.4e} \
+             a_build_s={:.3} b_build_s={:.3} near_equal={near_equal}",
+            self.precision,
+            self.config.distribution.name(),
+            self.config.n,
+            sides[0].strategy.expect("built"),
+            sides[1].strategy.expect("built"),
+            evaluation[0] * 1e3,
+            evaluation[1] * 1e3,
+            evaluation[1] / evaluation[0],
+            sides[0].m2l * 1e3,
+            sides[1].m2l * 1e3,
+            errors(0).0,
+            errors(1).0,
+            errors(0).1,
+            errors(1).1,
+            build[0],
+            build[1],
+        );
+        if !near_equal {
+            println!(
+                "auto: p={p} the near pairs differ: {:?} against {:?}",
+                sides[0].near, sides[1].near
+            );
+        }
+        println!();
     }
 
     /// The M2L time per level of two builds (the median of `--repeats` evaluations after

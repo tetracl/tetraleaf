@@ -1663,9 +1663,12 @@ fn check_default<'o, T: Stored + SimdScalar + Equivalence + Default>(
         RotationLayout::default_for(&report.info, fmm.p()),
         "{backend}: the default rotation layout"
     );
+    // `PlaneWave` from `Auto` on CUDA since Helmholtz CH7.5e (merge and shift, the default of
+    // `DevicePlaneWave`).
     let strategy_name = match fmm.strategy() {
         M2lStrategy::Dense => "Dense",
         M2lStrategy::Classes => "Classes, run as dense on the device",
+        M2lStrategy::PlaneWave => "PlaneWave, merge and shift on the device",
         _ => "Rotation",
     };
     assert_eq!(
@@ -1678,12 +1681,14 @@ fn check_default<'o, T: Stored + SimdScalar + Equivalence + Default>(
         .filter(|&l| !fmm.plan().level(l).v().is_empty())
         .count();
     let rotation = fmm.strategy() == M2lStrategy::Rotation;
+    let waves = fmm.strategy() == M2lStrategy::PlaneWave;
     assert_eq!(
-        (m2l_calls, report.rotations.len()),
-        match (kinds.contains(&OperatorKind::M2l), rotation) {
-            (false, _) => (0, 0),
-            (true, false) => (v_views, 0),
-            (true, true) => (0, v_views),
+        (m2l_calls, report.rotations.len(), report.plane_waves.len()),
+        match (kinds.contains(&OperatorKind::M2l), rotation, waves) {
+            (false, _, _) => (0, 0, 0),
+            (true, _, true) => (0, 0, v_views),
+            (true, false, false) => (v_views, 0, 0),
+            (true, true, false) => (0, v_views, 0),
         },
         "{backend}: one M2L report entry per V view with a pair"
     );
@@ -2104,7 +2109,8 @@ pub static DIPOLE_DEVICE_CHECKS: std::sync::atomic::AtomicUsize =
 /// cube of `n` seeded points, sources equal to targets, each rank its every-`size`-th
 /// share, moments and charges uniform in [−1, 1)³ and [−1, 1), degree `p` with gradients,
 /// for `SourceType::Dipoles` and `ChargesAndDipoles`: the host `Fmm`'s evaluation at one
-/// thread, then [`check_dipoles`] on `backend`. Prints a line per source type.
+/// thread, then [`check_dipoles`] on `backend`, every build naming the device's strategy
+/// where its `Auto` resolves otherwise than the host's. Prints a line per source type.
 pub fn dipole_scenario<T: Stored + SimdScalar + Equivalence + Default>(
     n: usize,
     p: usize,
@@ -2135,6 +2141,27 @@ pub fn dipole_scenario<T: Stored + SimdScalar + Equivalence + Default>(
             _ => Sources::charges_and_dipoles(&local_q, &local_d),
         };
         let builder = FmmBuilder::<T>::new(p).gradients(true).sources(kind);
+        // The device's strategy, named for every build (the host reference, the fallback and
+        // the device), where `Auto` resolves differently on the device and the host (since
+        // Helmholtz CH7.5e `PlaneWave` on CUDA at f64 p = 6, where the host takes `Batched`):
+        // the check compares placements of one strategy.
+        let device_strategy = builder
+            .clone()
+            .threads(1)
+            .backend(backend)
+            .build(&local, &local, comm)
+            .unwrap_or_else(|error| panic!("the device dipole FMM: {error}"))
+            .strategy();
+        let host_strategy = builder
+            .clone()
+            .build(&local, &local, comm)
+            .unwrap_or_else(|error| panic!("the host dipole FMM: {error}"))
+            .strategy();
+        let builder = if device_strategy == host_strategy {
+            builder
+        } else {
+            builder.strategy(device_strategy)
+        };
         let mut host = builder
             .clone()
             .build(&local, &local, comm)

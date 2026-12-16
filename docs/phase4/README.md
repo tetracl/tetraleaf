@@ -225,7 +225,10 @@ These hold for every task, so that no task decides them on its own:
   nothing here can measure. **From T12 (decision 13):** with a device backend and M2L on
   the device, `M2lStrategy::Auto` resolves by this rule (f32 dense at every p) or by the
   tuned choice, and the host tables are built for it; with M2L on the host fallback it
-  keeps the host rule.
+  keeps the host rule. *On CUDA since Helmholtz CH7.5e (2026-12-16,
+  tetraleaf-validate/results/helmholtz-ch7-5e.md):* `PlaneWave` on merge and shift at f64
+  p = 6–20 and f32 p = 6–10, `Dense` at the other degrees, never tuned where it gives
+  `PlaneWave`.
 - **The CubeCL CPU runtime** is the correctness backend for f64, and the CI candidate.
   - How it maps a launch (CubeCL 0.11.0-pre.4 sources, docs/design/device-path.md F18
     and F19; confirmed by T2): one task per unit of a cube, each unit's code looping over

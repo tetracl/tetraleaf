@@ -46,7 +46,8 @@ Revised at the end of Phase 4S (2026-10-07; Sections 6.1, 6.2, 7, 8.3, 9.1 and 9
 device path runs on CUDA, on the H100 of locust's GH200, through CubeCL's LLVM NVPTX path
 (docs/phase4s/). f32 and f64 pass the Phase 4 gates there with the CPU runtime's f64
 bounds; CUDA has its own layouts and the static rule `Dense` at every p, which every
-measurement confirms (no f64 crossover up to p = 18 end to end, 20 per level). The new
+measurement confirms (no f64 crossover up to p = 18 end to end, 20 per level; since
+Helmholtz CH7.5e `PlaneWave` on merge and shift at f64 p = 6–20 and f32 p = 6–10). The new
 crate `tetraleaf-bench` is the one-command benchmark. On the GH200 the device FMM is 2–7.5×
 the 72-core Grace host at N ≤ 10⁶ (1.5–4.2× at 10⁷) and 1.1–3.2× the M3 Max GPU (f32); at large N the host part of an
 evaluation dominates the device (`tetraleaf-bench/results/phase4s-gh200.md`).

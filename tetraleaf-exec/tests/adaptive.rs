@@ -46,7 +46,8 @@
 //!
 //! **Device path** (Phase 4 T6, C4.2; T7, C4.3; T8, C4.4; T9, C4.5), with a backend
 //! feature: the complete `Fmm` with the default placement (every kind on the device; at
-//! the gate's p ≤ 8 the strategy resolves to `Dense`, so M2L runs as dense GEMMs), on the CPU runtime in f64
+//! the gate's p ≤ 8 the strategy resolves to `Dense` on the CPU runtime and Metal, so M2L runs as dense GEMMs; on CUDA
+//! `PlaneWave` at p = 6–20 since Helmholtz CH7.5e, compared with the host's `PlaneWave`), on the CPU runtime in f64
 //! at every p of [`PS`] (feature `cpu`) and on Metal in f32 at p = 3 and 8 (feature
 //! `metal`, by hand outside the macOS sandbox), against the host `Fmm` in the same
 //! precision: the relative L2 error of φ at the sampled targets against the direct sum

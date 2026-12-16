@@ -293,9 +293,11 @@
 //! strategy under `Auto`, the GEMM of each level call under `DeviceGemm::Auto`, the P2P
 //! layout under `DeviceP2pLayout::Auto`) within [`FmmBuilder::tuning_budget`], keeps the
 //! fastest for the `Fmm`'s lifetime and stores it in the caller's directory; a later
-//! build with the same key reads it. Without a directory the static rule applies: f32
-//! `Dense`; f64 `Dense` at every p on CUDA (Phase 4S decision 9), and on Metal and the CPU
-//! runtime `Dense` to p = 11 and `Rotation` above (provisional); the GEMMs of
+//! build with the same key reads it. Without a directory the static rule applies: on CUDA
+//! `PlaneWave` on merge and shift at f64 p = 6–20 and f32 p = 6–10 and `Dense` at the other
+//! degrees (Helmholtz CH7.5e; `Dense` at every p under Phase 4S decision 9 before it; where it
+//! gives `PlaneWave` the strategy is never tuned); on Metal and the CPU runtime f32 `Dense`,
+//! f64 `Dense` to p = 11 and `Rotation` above (provisional); the GEMMs of
 //! `DeviceGemm::Auto` and the backend's P2P layout. Two builds from the same cache give
 //! the same bits; `evaluate` never tunes.
 //!
@@ -769,8 +771,9 @@ pub enum DeviceReduction {
 /// Helmholtz CH7.5c (docs/helmholtz/tasks/CH7.5c.md, signed off 2026-11-06: M2L 0.15–0.38×
 /// the dense M2L's time on the H100, 0.40–0.51× on Metal at f32 p = 8 with its 1 GB budget;
 /// tetraleaf-validate/results/helmholtz-ch7-5c.md). Ignored by [`Backend::Host`], by every other
-/// strategy and with M2L on the host fallback. The device's [`M2lStrategy::Auto`] never
-/// resolves to `PlaneWave`, so only a named `PlaneWave` runs either.
+/// strategy and with M2L on the host fallback. It applies to a named `PlaneWave` and, since
+/// Helmholtz CH7.5e, to the device's [`M2lStrategy::Auto`] where its static rule resolves to
+/// `PlaneWave` (CUDA, f64 p = 6–20 and f32 p = 6–10; `tune::static_strategy`).
 ///
 /// The enum exists without the `gpu` feature, as [`Backend`] does.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]

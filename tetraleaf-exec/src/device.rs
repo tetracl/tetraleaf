@@ -254,7 +254,8 @@
 //! [`FmmBuilder::device_plane_wave`](crate::fmm::FmmBuilder::device_plane_wave)`(`[`DevicePlaneWave::Dense`]`)`
 //! it runs as `Dense` instead ("PlaneWave, run as dense on the device", Phase 6 T13: the
 //! dense tables, built or loaded here, and the output of `Dense` bit for bit). The device's
-//! `Auto` never resolves to `PlaneWave`. Merge and shift:
+//! `Auto` resolves to `PlaneWave` on CUDA at f64 p = 6–20 and f32 p = 6–10 since Helmholtz
+//! CH7.5e (`tune::static_strategy`), and never on Metal or the CPU runtime. Merge and shift:
 //!
 //! - **tables**: the host operator's `PlaneWaveTables` (its λ nodes, powers, cos and sin,
 //!   frame rotations, source and child shifts) uploaded once, as they are; no dense M2L
@@ -5621,7 +5622,8 @@ pub(crate) fn precision_of<T: Stored>() -> tetraleaf_kernels::Precision {
 /// V view, and the candidate's tables through `table_cache` when given, uploaded for the
 /// timing and freed after). At p ≥ 12 without `table_cache` the dense candidate would
 /// take seconds to build, so the strategy keeps the static rule there and is not stored.
-/// Where dense wins, the GEMM it won with becomes the decision of the M2L level calls of
+/// Where the static rule gives `PlaneWave` (CUDA, Helmholtz CH7.5e) the strategy is that, not
+/// tuned and not stored, before any cache is read. Where dense wins, the GEMM it won with becomes the decision of the M2L level calls of
 /// the largest level's bucket.
 pub(crate) fn tune_strategy<T: Stored>(
     tuner: &mut Tuner,
@@ -5654,6 +5656,15 @@ fn strategy<T: DeviceScalar>(
     let info = device.info().clone();
     let n = (p + 1) * (p + 1);
     let fixed = static_strategy(info.backend, precision, p);
+    // Where the static rule gives `PlaneWave` (CUDA, Helmholtz CH7.5e) the decision is not
+    // tuned and no cached strategy overrides it: the candidates hold no plane-wave M2L.
+    if fixed == M2lStrategy::PlaneWave {
+        let note = tuner.enabled().then(|| {
+            "the static rule's PlaneWave (merge and shift): not tuned, not stored".to_owned()
+        });
+        tuner.record_static(Decision::Strategy, Candidate::PlaneWave, note);
+        return fixed;
+    }
     // A budget the builder names holds for the dense candidates, as for the plans.
     let dense: Vec<Candidate> = gemm_candidates(&info, precision, n, OperatorKind::M2l, false)
         .into_iter()
@@ -5704,6 +5715,10 @@ fn strategy<T: DeviceScalar>(
                 Candidate::Dense(choice) => {
                     bench.time_dense(device, (p, table_cache), choice, deadline)
                 }
+                // Never timed: the static rule's alone (Helmholtz CH7.5e).
+                Candidate::PlaneWave => Err(Rejection::Unregistered(
+                    "PlaneWave is the static rule's, never a tuned candidate".to_owned(),
+                )),
                 _ => bench.time_rotation(device, (p, table_cache), deadline),
             }
         },
