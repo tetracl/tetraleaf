@@ -44,6 +44,9 @@ family, and the operator's unbuilt state checked by the compiler.
   - `DiagonalM2l::build(p, k_hat, stored, TransferBuild, parts, store)`; `build_on`, `build_by`, `build_in` removed.
   - `Conversions::build(p, scale, store) -> (Arc<Self>, LevelBuild)`, without a store `new`'s tables with the report
     exec forms today (one built, its seconds and bytes); `build_in` removed; `new` stays (the tables themselves).
+  - Found while implementing, the same pattern, folded alike: `PlaneWaveM2l::build(k_root, degrees, precisions, reach,
+    parts, store)` in place of `build`, `build_with_reach`, `build_with_reach_on`, `build_with_reach_in` (exec's ninth
+    store match); `HelmholtzTables::set_m2l_blocks(…, parts, store)` in place of `set_m2l_blocks_in` (a tenth).
   - The callers in the crate's tests, tetraleaf-kernels' Helmholtz tests (`tests/kernels/translate/helmholtz_*.rs`),
     tetraleaf-validate's examples and `helmholtz_diagonal_pairs.rs`, rewritten mechanically.
 - **tetraleaf-exec**:
@@ -116,3 +119,46 @@ None.
 
 ## Open questions
 None.
+
+## Results (2026-12-16)
+- **Commits.** `5f6510e8` the table builds (43 files, +1,148 −907, nearly all call rewrites and rustfmt's line breaks
+  of the longer calls); `05823b3c` the unbuilt state (12 files, +217 −102); `5dc272f9` `helmholtz::rules` (41 files,
+  +320 −230). Exec's ten store matches are single calls.
+- **The tables' bits.** `tests/helmholtz/parts.rs`' ignored `print_the_hashes` (release) on `main` (`225bcd35`) and on
+  the branch: the 11 hashes the same (RCR at three k̂₀, the matrix families at two, the waves at four, the diagonal
+  form at two).
+- **Every output.** `tools/helmholtz/cha-5d-ab.py` with `tools/helmholtz/cha-5e-lines.txt` on `main`'s and the
+  branch's release `helmholtz_accuracy`, `helmholtz_boxes`, `helmholtz_fmm3d` (the M6, untimed, one launch at a
+  time): 27 command lines, 0 differ, every exit code 0; 5 of them at two ranks, 3 with `--node-tables node` and
+  the table store (the matrix families, the interpolated diagonal form, the H8 settings); 2 with `--settings
+  defaults` on `helmholtz_fmm3d`. One line (boxes' `--diagonal …,1:1`, copied from CHA.5d's list) was refused on both sides
+  (exit 2: `1:1` is not the flag's form); fixed to `off,s6,radii,level,fmm` and rerun alone: the same.
+- **The type.** Two `compile_fail` doctests on `HelmholtzOperator` (an unbuilt operator is no `FmmOperator`, E0277;
+  a built one has no `build_tables`, E0599) and one that `unbuilt(…).build_tables()` is a `HelmholtzOperator<f64>`;
+  written first, they failed on `main` for the right reasons (no `Unbuilt`; the unbuilt operator taken as an
+  `FmmOperator`).
+
+## Deviations
+- The scope: `PlaneWaveM2l`'s four forms and `set_m2l_blocks_in` folded too (above); the review counted eight sites.
+- `HelmholtzOperator::unbuilt` stays an associated function of the built type's name and returns
+  `HelmholtzOperator<T, Unbuilt>`: Rust applies a default type parameter in an expression path, so
+  `HelmholtzOperator::<f64>::unbuilt` would not find a function defined on `Unbuilt` alone.
+- `tests/helmholtz/build.rs`' `build_tables_on_a_built_operator_does_nothing` removed: the call no longer compiles.
+  Its claim is now the `compile_fail` doctest (a built operator has no `build_tables`), stronger than the run-time
+  check it replaces.
+- `rules` re-exports the constants and functions from the modules that define them (no definition moved but the
+  leaf rule's, `C_LEAF` and `min_leaf_level`, from `helmholtz/mod.rs`); `operator::X` and `fmm::X` paths stay.
+- `plane_wave_merge.rs`' `build_with_reach_takes_the_counts_of_the_reach` renamed `build_takes_the_counts_of_the_reach`
+  (its first comparison, `build` against `build_with_reach(…, RHO_MAX)`, is now two equal calls: kept as a
+  determinism check); `store.rs`' `set_m2l_blocks_in_a_store_is_set_m2l_blocks` renamed
+  `set_m2l_blocks_with_a_store_is_without_one`; `m2l_store.rs`' test trait `Family` has one `build`.
+- `TableChoice::with_m2l_degrees` is a method on a choice (`TableChoice::new(budget).with_m2l_degrees(&q)`), not
+  the plan's constructor `(budget, q)`.
+- The self-review's fixes: the level calls' impl blocks in `operator_rcr.rs`, `operator_plane_wave.rs` and
+  `operator_diagonal.rs` on the built operator alone (not generic over the state); the passing doctest also builds by
+  `new` with the `compile_fail` E0599 block's arguments, since stable rustdoc does not check a `compile_fail` block's
+  error code (each block was compiled once as an ordinary doctest: E0277 `HelmholtzOperator<f64, Unbuilt>:
+  FmmOperator` not satisfied, E0599 no `build_tables` on `HelmholtzOperator<f64>`); exec's `CLAUDE.md` map names
+  `rules`; the import groups of `fmm.rs` and `fmm/build.rs`; the long doc lines of the new text wrapped.
+- One PR over about 2,600 changed lines and four crates (tables, exec, validate, kernels' Helmholtz tests) and
+  `spikes/census`: above the rule of thumb, kept whole as planned (three commits, each mechanical and bit for bit).
