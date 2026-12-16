@@ -114,6 +114,18 @@
 //! settings: one value each, but `--eps`), named in a line "Settings named:" under the header when
 //! given; `--degree`, `--vectors`, `--no-gradients` and `--table-store` are refused.
 //!
+//! Helmholtz CH7.6 added to `compare` its own flag `--backend host|cpu|cuda` (default `host`; `Case::backend`,
+//! `HelmholtzFmmBuilder::backend`): `cpu` and `cuda` run the Helmholtz device path (f64), each only
+//! in a build with this crate's feature of that name (refused before MPI starts otherwise); the
+//! code column then reads `ours <backend> (<P2P kernel>)` and a line "Backend:" follows the header.
+//! After "Levels", every run prints a table "Work": per ε and level ours' work counts by kind, summed
+//! over the ranks (`Row::rank_work`'s, `HelmholtzFmm::level_counts`: P2M and L2P in points, M2M and
+//! L2L in boxes, M2L in V pairs, P2P in interactions, P2L and M2P in their entries), so that a level
+//! call's seconds in "Levels" over its count is its cost per unit at one rank; and with a device
+//! backend a table "Device": per ε the placement of each kind, the build's and the last evaluation's
+//! transfers, launches and syncs summed over the ranks, and the M2L launches by family
+//! (`Row::device`, `HelmholtzDeviceCounters`).
+//!
 //! Run in release mode, on any number of ranks for `compare` (each rank passes a
 //! contiguous block of the points, rank 0 prints), with one BLAS thread. One charge
 //! vector, gradients on. Timings are wall times on this machine: ours the build and the
@@ -124,12 +136,13 @@ use std::path::{Path, PathBuf};
 
 use mpi::Threading;
 use mpi::traits::*;
+use tetraleaf_exec::fmm::{Backend, OperatorKind, Placement};
 use tetraleaf_exec::geometry::{Domain, radius};
 use tetraleaf_exec::helmholtz::{ChargeKind, DegreeRule, Degrees, HelmholtzM2l, HelmholtzPhiStep};
 use tetraleaf_validate::bench::{cores, cpu_model, target};
 use tetraleaf_validate::helmholtz_accuracy::{
-    BUILD_PARTS, BUILD_PARTS_BEFORE_EVALUATE, Case, Oracle, OracleSource, Problem, Row, complex_k,
-    run_output,
+    BUILD_PARTS, BUILD_PARTS_BEFORE_EVALUATE, Case, DeviceSummary, Oracle, OracleSource, Problem,
+    Row, complex_k, run_output,
 };
 use tetraleaf_validate::helmholtz_flags::{Arity, Base, HarnessFlags};
 use tetraleaf_validate::helmholtz_fmm3d::{
@@ -166,15 +179,18 @@ struct Arguments {
     threads: usize,
     oracle_threads: Option<usize>,
     oracle_cache: Option<PathBuf>,
+    /// `--backend` (Helmholtz CH7.6): the host, or the Helmholtz device path.
+    backend: Backend,
 }
 
 /// This example's own flags; every other is a shared one (`helmholtz_flags`).
-const OWN: [(&str, Arity); 5] = [
+const OWN: [(&str, Arity); 6] = [
     ("--out", Arity::Value),
     ("--problem", Arity::Value),
     ("--fmm3d", Arity::Value),
     ("--reference", Arity::Value),
     ("--oracle-cache", Arity::Value),
+    ("--backend", Arity::Value),
 ];
 
 /// The shared flags this example took before Helmholtz CHA.5d: any other named is listed under the
@@ -213,7 +229,8 @@ fn arguments() -> Arguments {
              [--eps e,…] [--fmm3d label=PREFIX,…] [--reference e] [--problem FILE] \
              [--threads t] [--oracle-threads t] [--p2p auto|reference|<isa>] \
              [--evaluations n] [--c-leaf c] [--leaf-size n] [--rule calibrated|ch4-3c3|…] \
-             [--oracle-cache DIR] [--phi-step product|rustfft] [the other settings of helmholtz_flags]; \
+             [--oracle-cache DIR] [--phi-step product|rustfft] [--backend host|cpu|cuda] \
+             [the other settings of helmholtz_flags]; \
              got {args:?}"
         );
         std::process::exit(2);
@@ -243,6 +260,7 @@ fn arguments() -> Arguments {
         threads: flags.threads.as_ref().map_or(1, |t| t[0]),
         oracle_threads: flags.oracle_threads,
         oracle_cache: None,
+        backend: Backend::Host,
         flags,
     };
     for flag in &own {
@@ -266,6 +284,14 @@ fn arguments() -> Arguments {
                 parsed.reference = Some(value.to_owned());
                 value.parse::<f64>().is_ok_and(|e| e > 0.0)
             }
+            // The Helmholtz device path (Helmholtz CH7.6): f64 on the CPU runtime or CUDA, in a
+            // build with the backend's feature; anything else refused before MPI starts.
+            "--backend" => value
+                .parse::<Backend>()
+                .ok()
+                .filter(|b| *b != Backend::Metal && b.is_compiled())
+                .map(|b| parsed.backend = b)
+                .is_some(),
             _ => {
                 parsed.oracle_cache = Some(value.into());
                 true
@@ -700,6 +726,7 @@ fn main() {
         (arguments.kd, arguments.kim),
         Degrees::Tolerance(1e-3),
     );
+    case.backend = arguments.backend;
     let problem = Problem::new(&case);
     let bytes = problem_bytes(&problem, 0, SEED);
     if arguments.step == "problem" {
@@ -802,6 +829,13 @@ fn main() {
         {
             println!("Leaf size: {n} points per leaf (`--leaf-size`)");
         }
+        if case.backend != Backend::Host {
+            println!(
+                "Backend: {} (the Helmholtz device path, f64; `--backend`); its time per kind \
+                 includes the kind's transfers",
+                case.backend
+            );
+        }
         let others: Vec<String> = arguments
             .flags
             .named()
@@ -835,6 +869,8 @@ fn main() {
     }
     let mut build_rows: Vec<String> = Vec::new();
     let mut level_table: Vec<String> = Vec::new();
+    let mut work_table: Vec<String> = Vec::new();
+    let mut device_table: Vec<String> = Vec::new();
     for (j, token) in arguments.eps.iter().enumerate() {
         let eps: f64 = token.parse().expect("checked");
         case.degrees = Degrees::Tolerance(eps);
@@ -876,9 +912,13 @@ fn main() {
         }
         let errors = row.errors.last().expect("an entry over all vectors");
         println!(
-            "| {} | {} | {kd} | {token} | ours ({}) | {} × {} | {} | {:.3} | {:.3} | {:.2e} | {:.2e} | {} | {:016x} | {} |",
+            "| {} | {} | {kd} | {token} | ours {}({}) | {} × {} | {} | {:.3} | {:.3} | {:.2e} | {:.2e} | {} | {:016x} | {} |",
             workload.name(),
             problem.len(),
+            match row.backend {
+                Backend::Host => String::new(),
+                backend => format!("{backend} "),
+            },
             row.p2p,
             row.ranks,
             row.threads,
@@ -908,6 +948,10 @@ fn main() {
             arguments.kd.hypot(arguments.kim),
             &ours.domain,
         ));
+        work_table.extend(work_rows(row, token));
+        if let Some(device) = &row.device {
+            device_table.push(device_row(device, token));
+        }
         for ((label, _), runs) in arguments.fmm3d.iter().zip(&fmm3d) {
             let run = match &runs[j] {
                 Ok(run) => run,
@@ -1015,5 +1059,101 @@ fn main() {
         for line in &level_table {
             println!("{line}");
         }
+        println!();
+        println!("## Work");
+        println!();
+        println!(
+            "Ours per level, the last evaluation's work counts by kind summed over the ranks \
+             (`Row::rank_work`, `HelmholtzFmm::level_counts`): P2M and L2P points, M2M and L2L boxes, \
+             M2L V pairs, P2P interactions, P2L and M2P entries."
+        );
+        println!();
+        // The counts' own order, `OperatorKind::ALL` (P2M, M2M, M2L, P2L, L2L, L2P, M2P, P2P); CH7.6's
+        // campaign binary headed them in "Levels"' order (ch9-1c-tables.py reads them by position).
+        let kinds: Vec<&str> = OperatorKind::ALL.iter().map(|k| k.name()).collect();
+        println!("| ε | level | {} |", kinds.join(" | "));
+        println!("| --- | ---: |{}", " ---: |".repeat(kinds.len()));
+        for line in &work_table {
+            println!("{line}");
+        }
+        if !device_table.is_empty() {
+            println!();
+            println!("## Device");
+            println!();
+            println!(
+                "The Helmholtz device path (`Row::device`, `HelmholtzDeviceCounters`): the kinds on \
+                 the device (M2L on the levels whose M2L it takes), the build's and the last \
+                 evaluation's counts summed over the ranks (bytes in MB), and the last evaluation's \
+                 M2L launches by family."
+            );
+            println!();
+            println!(
+                "| ε | on the device | build {} | evaluation {} | {} |",
+                DeviceSummary::COUNTS.join(" | build "),
+                DeviceSummary::COUNTS.join(" | evaluation "),
+                DeviceSummary::M2L.join(" | ")
+            );
+            println!(
+                "| --- | --- |{}",
+                " ---: |".repeat(2 * DeviceSummary::COUNTS.len() + DeviceSummary::M2L.len())
+            );
+            for line in &device_table {
+                println!("{line}");
+            }
+        }
     }
+}
+
+/// The rows of the table "Work" of a run at `token` (Helmholtz CH7.6): per level the counts by kind
+/// in `OperatorKind::ALL` order, summed over the ranks.
+fn work_rows(row: &Row, token: &str) -> Vec<String> {
+    (0..row.levels)
+        .map(|l| {
+            let mut counts = [0u64; 8];
+            for rank in &row.rank_work {
+                if let Some(c) = rank.counts.get(l) {
+                    for (sum, n) in counts.iter_mut().zip(c) {
+                        *sum += n;
+                    }
+                }
+            }
+            let counts = counts.map(|n| n.to_string()).join(" | ");
+            format!("| {token} | {l} | {counts} |")
+        })
+        .collect()
+}
+
+/// The row of the table "Device" of a run at `token` (Helmholtz CH7.6).
+fn device_row(device: &DeviceSummary, token: &str) -> String {
+    let on: Vec<&str> = OperatorKind::ALL
+        .iter()
+        .zip(&device.placement)
+        .filter(|(_, p)| **p == Placement::Device)
+        .map(|(k, _)| k.name())
+        .collect();
+    // Bytes (the second and fourth counts) in MB.
+    let counts = |c: &[u64; 7]| {
+        c.iter()
+            .enumerate()
+            .map(|(i, &n)| {
+                if i == 1 || i == 3 {
+                    format!("{:.1}", n as f64 / 1e6)
+                } else {
+                    n.to_string()
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(" | ")
+    };
+    format!(
+        "| {token} | {} | {} | {} | {} |",
+        if on.is_empty() {
+            "none".to_string()
+        } else {
+            on.join(", ")
+        },
+        counts(&device.build),
+        counts(&device.evaluation),
+        device.m2l.map(|n| n.to_string()).join(" | ")
+    )
 }

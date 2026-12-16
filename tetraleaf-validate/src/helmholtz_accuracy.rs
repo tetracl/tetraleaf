@@ -115,7 +115,7 @@ use std::time::{Duration, Instant};
 use mpi::collective::SystemOperation;
 use mpi::traits::{Communicator, CommunicatorCollectives};
 use tetraleaf_exec::cost::M2lUnit;
-use tetraleaf_exec::fmm::{MultipoleRouting, OperatorKind};
+use tetraleaf_exec::fmm::{Backend, MultipoleRouting, OperatorKind, Placement};
 use tetraleaf_exec::geometry::{Domain, radius};
 use tetraleaf_exec::helmholtz::{
     ChargeKind, Charges, DEFAULT_DENSE_BUDGET, DEFAULT_DIAGONAL_BUILD, DampingFactor, DegreeRule,
@@ -369,6 +369,11 @@ pub struct Case {
     /// both constructors. A measurement of the harness, not a builder setting: the sampler slows
     /// the process it reads, so timed runs leave it off.
     pub node_memory: Option<Duration>,
+    /// Where the FMM runs (`HelmholtzFmmBuilder::backend`; Helmholtz CH7.6): [`Backend::Host`], the
+    /// library's default, in both constructors; [`Backend::Cuda`] or [`Backend::Cpu`] the Helmholtz
+    /// device path (f64 only), with this crate's feature of the backend. [`Row::device`] then holds
+    /// its transfers, launches and placement.
+    pub backend: Backend,
 }
 
 /// Time-rule costs under which the diagonal form beats every other M2L wherever a class passes
@@ -461,6 +466,7 @@ impl Case {
             signatures_per_rank: false,
             diagonal_tables_by_leader: false,
             node_memory: None,
+            backend: Backend::Host,
         }
     }
 
@@ -1737,6 +1743,53 @@ pub struct Row {
     /// Where the multipole exchange kept its buffers as built (`HelmholtzFmm::multipole_buffers`;
     /// Helmholtz CH8.8, [`Case::multipole_buffers`]), the same on every rank.
     pub multipole_buffers: MultipoleBuffers,
+    /// The backend the FMM ran on (Helmholtz CH7.6; [`Case::backend`]).
+    pub backend: Backend,
+    /// With a device backend (Helmholtz CH7.6; `HelmholtzFmm::device_counters`, `placement`): the
+    /// transfers, launches and syncs of the build and of the last evaluation, summed over the
+    /// ranks, and where each kind ran; `None` on the host.
+    pub device: Option<DeviceSummary>,
+}
+
+/// The Helmholtz device path's transfers, launches and placement of a [`Row`] (Helmholtz CH7.6;
+/// `HelmholtzFmm::device_counters`, `HelmholtzDeviceCounters`, `HelmholtzFmm::placement`), every
+/// count summed over the ranks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DeviceSummary {
+    /// The build's counts: [`DeviceSummary::COUNTS`]' order (uploads, upload bytes, downloads,
+    /// download bytes, launches, syncs, timing windows).
+    pub build: [u64; 7],
+    /// The last evaluation's counts, in the same order.
+    pub evaluation: [u64; 7],
+    /// The last evaluation's launches inside the diagonal levels' M2L calls, the diagonal levels'
+    /// other pairs that ran on the host, the launches inside the matrix levels' M2L calls and
+    /// inside the exponential M2L's level calls (`HelmholtzDeviceCounters`' last four fields).
+    pub m2l: [u64; 4],
+    /// Per kind in [`OperatorKind::ALL`] order, whether it runs on the device (M2L on the
+    /// levels whose M2L the device takes; the M2L launches above say which families did), the
+    /// same on every rank.
+    pub placement: [Placement; 8],
+}
+
+impl DeviceSummary {
+    /// The names of [`DeviceSummary::build`]'s and [`DeviceSummary::evaluation`]'s counts.
+    pub const COUNTS: [&'static str; 7] = [
+        "uploads",
+        "upload bytes",
+        "downloads",
+        "download bytes",
+        "launches",
+        "syncs",
+        "windows",
+    ];
+
+    /// The names of [`DeviceSummary::m2l`]'s counts.
+    pub const M2L: [&'static str; 4] = [
+        "diagonal launches",
+        "diagonal host pairs",
+        "matrix launches",
+        "plane-wave launches",
+    ];
 }
 
 /// One rank's holdings per level of a [`Row`] (Helmholtz CH8.1a): `HelmholtzFmm::level_memory`
@@ -2387,6 +2440,7 @@ pub fn run_output<C: CommunicatorCollectives>(
     comm.barrier();
     let start = Instant::now();
     let mut builder = HelmholtzFmmBuilder::new(k, case.degrees.clone())
+        .backend(case.backend)
         .charges(case.charges)
         .sources(case.sources)
         .vectors(case.vectors)
@@ -2784,6 +2838,7 @@ pub fn run_output<C: CommunicatorCollectives>(
     let diagonal_barriers = diagonal.barriers.clone();
     let rank_work = rank_work(comm, &fmm, &diagonal_before);
     let rank_memory = rank_memory(comm, &fmm);
+    let device = device_summary(comm, &fmm, case.backend);
     let work_costs = fmm.level_costs(&helmholtz_costs(match fmm.p2p_kernel() {
         P2pChoice::Isa(isa) => isa,
         _ => Isa::detect(),
@@ -2965,6 +3020,8 @@ pub fn run_output<C: CommunicatorCollectives>(
         sources: case.sources,
         routing: fmm.multipole_routing(),
         multipole_buffers: fmm.multipole_buffers(),
+        backend: case.backend,
+        device,
         global: {
             let report = fmm.global_locals();
             let local =
@@ -2987,6 +3044,56 @@ pub fn run_output<C: CommunicatorCollectives>(
         row,
         output,
         domain: *fmm.domain(),
+    })
+}
+
+/// [`Row::device`] (Helmholtz CH7.6): with a device backend the counters of every rank summed (one
+/// all-reduce, reached on every rank alike: the backend is the case's, the same on every rank), and
+/// the placement per kind; `None` on the host.
+fn device_summary<C: CommunicatorCollectives>(
+    comm: &C,
+    fmm: &HelmholtzFmm<'_, f64, C>,
+    backend: Backend,
+) -> Option<DeviceSummary> {
+    if backend == Backend::Host {
+        return None;
+    }
+    #[cfg(feature = "gpu")]
+    let local: [u64; 18] = {
+        let c = fmm.device_counters().unwrap_or_default();
+        let counts = |k: tetraleaf_kernels::Counters| {
+            [
+                k.uploads,
+                k.upload_bytes,
+                k.downloads,
+                k.download_bytes,
+                k.launches,
+                k.syncs,
+                k.windows,
+            ]
+        };
+        let mut all = [0u64; 18];
+        all[..7].copy_from_slice(&counts(c.build));
+        all[7..14].copy_from_slice(&counts(c.evaluation));
+        all[14..].copy_from_slice(&[
+            c.diagonal_launches,
+            c.diagonal_host_pairs,
+            c.matrix_launches,
+            c.plane_wave_launches,
+        ]);
+        all
+    };
+    // Without the feature no device backend builds (`SettingsError::BackendNotCompiled`), so this
+    // is not reached; the collective stays the same on every rank.
+    #[cfg(not(feature = "gpu"))]
+    let local = [0u64; 18];
+    let mut summed = [0u64; 18];
+    comm.all_reduce_into(&local[..], &mut summed[..], SystemOperation::sum());
+    Some(DeviceSummary {
+        build: core::array::from_fn(|i| summed[i]),
+        evaluation: core::array::from_fn(|i| summed[7 + i]),
+        m2l: core::array::from_fn(|i| summed[14 + i]),
+        placement: OperatorKind::ALL.map(|kind| fmm.placement(kind)),
     })
 }
 
