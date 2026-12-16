@@ -104,8 +104,10 @@ def rows(runs):
         ok_bits = a["checksum"] == b["checksum"]
         same = same and ok_bits
         measured = None not in (a["m2l_mb"], b["m2l_mb"], a["buffer_mb"], b["buffer_mb"])
+        # No level with waves in either run (the M2L cell names none): nothing to size, no verdict.
+        no_waves = a["m2l_mb"] is None and b["m2l_mb"] is None
         ok_size = measured and b["m2l_mb"] <= a["m2l_mb"] and b["buffer_mb"] <= a["buffer_mb"]
-        sized = sized and ok_size
+        sized = sized and (ok_size or no_waves)
         buffer_gb = (a["buffer_mb"] - b["buffer_mb"]) * per_node / 1e3 if measured else None
         tables_gb = ((a["m2l_mb"] - a["buffer_mb"]) - (b["m2l_mb"] - b["buffer_mb"])) * per_node / 1e3 \
             if measured else None
@@ -114,7 +116,7 @@ def rows(runs):
                     f(a["m2l_mb"], 1), f(b["m2l_mb"], 1), f(a["buffer_mb"], 1), f(b["buffer_mb"], 1),
                     f(tables_gb, 3), f(buffer_gb, 3), f(a["pss"]), f(b["pss"]), f(drop),
                     residency(drop, tables_gb, buffer_gb), a["checksum"], "same" if ok_bits else "differ",
-                    "yes" if ok_size else "no"])
+                    "no waves" if no_waves else "yes" if ok_size else "no"])
     header = ["case", "nodes × ranks", "waves before", "waves after", "M2L MB rank before", "M2L MB rank after",
               "buffer MB rank before", "buffer MB rank after", "tables removed GB node (T)",
               "buffer removed GB node (B)", "Pss peak GB before", "Pss peak GB after", "drop GB", "the buffer's pages",
@@ -144,6 +146,11 @@ def selftest():
     differ = {"w1k1000e8": {"before": run("before"), "after": run("after", checksum="cd")}}
     assert rows(differ)[2] is False
     assert rows({"w1k1000e8": {"before": run("before")}})[1] is False  # no pair, no verdict
+    none = dict(m2l_mb=None, buffer_mb=None, waves=None)
+    no_waves = {"w3k500": {"before": run("before", "w3k500", **none), "after": run("after", "w3k500", **none)}}
+    assert rows(dict(left, **no_waves))[1] is True  # a case without waves neither passes nor fails it
+    half = {"w3k500": {"before": run("before", "w3k500"), "after": run("after", "w3k500", **none)}}
+    assert rows(half)[1] is False  # waves in one run only
     print("selftest: ok")
 
 
