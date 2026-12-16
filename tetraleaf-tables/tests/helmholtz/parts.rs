@@ -156,7 +156,7 @@ pub(super) fn plane_wave_text(k_root: Complex<f64>, degrees: &[usize], epsilon: 
     let precisions = select(k_root, degrees, Some(epsilon));
     format!(
         "{:?}",
-        PlaneWaveM2l::<f64>::build(k_root, degrees, &precisions)
+        PlaneWaveM2l::<f64>::build(k_root, degrees, &precisions, RHO_MAX, &Serial, None)
     )
 }
 
@@ -165,12 +165,18 @@ fn the_tables_on_threads_are_the_serial_tables() {
     for ((re, im), p, q) in CASES {
         let k = Complex::new(re, im);
         for budget in [DEFAULT_BLOCK_BUDGET, 0] {
-            let serial = HelmholtzTables::<f64>::build_with_m2l_degrees(k, &p, &q, budget);
+            let serial = HelmholtzTables::<f64>::build(
+                k,
+                &p,
+                &TableChoice::new(budget).with_m2l_degrees(&q),
+                &Serial,
+                None,
+            );
             let choice = TableChoice {
                 m2l_degrees: Some(&q),
                 ..TableChoice::new(budget)
             };
-            let threads = HelmholtzTables::<f64>::build_by(k, &p, &choice, &Threads);
+            let threads = HelmholtzTables::<f64>::build(k, &p, &choice, &Threads, None);
             let what = format!("k̂₀ = {re} + {im}i, budget {budget}");
             assert_eq!(serial.bytes(), threads.bytes(), "{what}: bytes");
             assert!(threads.has_translations(), "{what}");
@@ -191,7 +197,13 @@ fn the_tables_on_threads_are_the_serial_tables() {
 fn the_m2l_tables_of_some_levels_alone() {
     for ((re, im), p, q) in CASES {
         let k = Complex::new(re, im);
-        let full = HelmholtzTables::<f64>::build_with_m2l_degrees(k, &p, &q, DEFAULT_BLOCK_BUDGET);
+        let full = HelmholtzTables::<f64>::build(
+            k,
+            &p,
+            &TableChoice::new(DEFAULT_BLOCK_BUDGET).with_m2l_degrees(&q),
+            &Serial,
+            None,
+        );
         let levels = [false, false, true, false, true];
         let choice = TableChoice {
             m2l_degrees: Some(&q),
@@ -199,7 +211,7 @@ fn the_m2l_tables_of_some_levels_alone() {
             m2l_levels: Some(&levels),
             ..TableChoice::new(DEFAULT_BLOCK_BUDGET)
         };
-        let some = HelmholtzTables::<f64>::build_by(k, &p, &choice, &Threads);
+        let some = HelmholtzTables::<f64>::build(k, &p, &choice, &Threads, None);
         assert!(!some.has_translations());
         assert!(some.bytes() < full.bytes());
         for l in 0..p.len() {
@@ -224,8 +236,13 @@ fn m2l_on_a_level_without_tables_is_refused() {
         m2l_levels: Some(&levels),
         ..TableChoice::new(DEFAULT_BLOCK_BUDGET)
     };
-    let tables =
-        HelmholtzTables::<f64>::build_by(Complex::new(3.0, 0.0), &[0, 0, 4, 3], &choice, &Serial);
+    let tables = HelmholtzTables::<f64>::build(
+        Complex::new(3.0, 0.0),
+        &[0, 0, 4, 3],
+        &choice,
+        &Serial,
+        None,
+    );
     m2l_applications(&tables, 3);
 }
 
@@ -236,8 +253,13 @@ fn m2m_without_translations_is_refused() {
         translations: false,
         ..TableChoice::new(DEFAULT_BLOCK_BUDGET)
     };
-    let tables =
-        HelmholtzTables::<f64>::build_by(Complex::new(3.0, 0.0), &[0, 0, 4, 3], &choice, &Serial);
+    let tables = HelmholtzTables::<f64>::build(
+        Complex::new(3.0, 0.0),
+        &[0, 0, 4, 3],
+        &choice,
+        &Serial,
+        None,
+    );
     applications(&tables);
 }
 
@@ -248,12 +270,19 @@ fn m2m_without_translations_is_refused() {
 fn the_m2l_blocks_of_some_levels_alone() {
     let ((re, im), p, q) = CASES[2];
     let k = Complex::new(re, im);
-    let full = HelmholtzTables::<f64>::build(k, &p, DEFAULT_BLOCK_BUDGET);
+    let full = HelmholtzTables::<f64>::build(
+        k,
+        &p,
+        &TableChoice::new(DEFAULT_BLOCK_BUDGET),
+        &Serial,
+        None,
+    );
     // A budget that holds the finest level's blocks only.
     let finest = full.m2l_polar_angles()
         * tetraleaf_math::orthonormal::rotation::compact_blocks_len(p[4])
         * size_of::<f64>();
-    let only_finest = HelmholtzTables::<f64>::build(k, &p, finest);
+    let only_finest =
+        HelmholtzTables::<f64>::build(k, &p, &TableChoice::new(finest), &Serial, None);
     assert_eq!(
         (2..5)
             .map(|l| only_finest.m2l_blocks_stored(l))
@@ -266,7 +295,7 @@ fn the_m2l_blocks_of_some_levels_alone() {
         block_levels: Some(&levels),
         ..TableChoice::new(DEFAULT_BLOCK_BUDGET)
     };
-    let named = HelmholtzTables::<f64>::build_by(k, &p, &choice, &Threads);
+    let named = HelmholtzTables::<f64>::build(k, &p, &choice, &Threads, None);
     assert_eq!(
         (2..5)
             .map(|l| named.m2l_blocks_stored(l))
@@ -276,8 +305,11 @@ fn the_m2l_blocks_of_some_levels_alone() {
     assert_same(&applications(&named), &applications(&full), "named levels");
     assert_eq!(q, p);
     // `set_m2l_blocks` from every block stored, and from none, to the named levels.
-    for mut tables in [full, HelmholtzTables::<f64>::build(k, &p, 0)] {
-        tables.set_m2l_blocks(&levels, DEFAULT_BLOCK_BUDGET, &Threads);
+    for mut tables in [
+        full,
+        HelmholtzTables::<f64>::build(k, &p, &TableChoice::new(0), &Serial, None),
+    ] {
+        tables.set_m2l_blocks(&levels, DEFAULT_BLOCK_BUDGET, &Threads, None);
         assert_eq!(tables.bytes(), named.bytes());
         for l in 0..p.len() {
             assert_eq!(tables.m2l_blocks_stored(l), named.m2l_blocks_stored(l));
@@ -297,15 +329,15 @@ fn the_matrices_on_threads_are_the_serial_matrices() {
     for &((re, im), p, levels) in cases {
         let k = Complex::new(re, im);
         let serial = matrices(
-            &DenseM2l::build(k, &p, &levels),
-            &BatchedM2l::build(k, &p, &levels),
-            &ClassM2l::build(k, &p, &levels),
+            &DenseM2l::build(k, &p, &levels, &Serial, None),
+            &BatchedM2l::build(k, &p, &levels, &Serial, None),
+            &ClassM2l::build(k, &p, &levels, &Serial, None),
             &levels,
         );
         let threads = matrices(
-            &DenseM2l::build_on(k, &p, &levels, &Threads),
-            &BatchedM2l::build_on(k, &p, &levels, &Threads),
-            &ClassM2l::build_on(k, &p, &levels, &Threads),
+            &DenseM2l::build(k, &p, &levels, &Threads, None),
+            &BatchedM2l::build(k, &p, &levels, &Threads, None),
+            &ClassM2l::build(k, &p, &levels, &Threads, None),
             &levels,
         );
         assert_same(&threads, &serial, &format!("k̂₀ = {re} + {im}i"));
@@ -391,7 +423,7 @@ fn plane_wave_inputs(
 #[test]
 fn the_plane_wave_tables_on_threads_are_the_serial_tables() {
     for (name, k, degrees, precisions, reach) in plane_wave_cases() {
-        let serial = PlaneWaveM2l::<f64>::build_with_reach(k, &degrees, &precisions, reach);
+        let serial = PlaneWaveM2l::<f64>::build(k, &degrees, &precisions, reach, &Serial, None);
         assert!(
             (0..serial.nlevels())
                 .filter(|&l| serial.level(l).is_some())
@@ -399,8 +431,7 @@ fn the_plane_wave_tables_on_threads_are_the_serial_tables() {
                 >= 2,
             "{name}: two levels with waves"
         );
-        let threads =
-            PlaneWaveM2l::<f64>::build_with_reach_on(k, &degrees, &precisions, reach, &Threads);
+        let threads = PlaneWaveM2l::<f64>::build(k, &degrees, &precisions, reach, &Threads, None);
         assert_eq!(format!("{serial:?}"), format!("{threads:?}"), "{name}");
     }
 }
@@ -419,8 +450,7 @@ fn level_k_hat(k: Complex<f64>, level: usize) -> Complex<f64> {
 fn every_level_in_parts_is_the_level_by_its_steps() {
     let geometry = MergeGeometry::new();
     for (name, k, degrees, precisions, reach) in plane_wave_cases() {
-        let m2l =
-            PlaneWaveM2l::<f64>::build_with_reach_on(k, &degrees, &precisions, reach, &Threads);
+        let m2l = PlaneWaveM2l::<f64>::build(k, &degrees, &precisions, reach, &Threads, None);
         for (l, &precision) in precisions.iter().enumerate() {
             let name = format!("{name}, level {l}");
             let Some(precision) = precision else {
@@ -546,11 +576,12 @@ fn hash(values: &[f64]) -> u64 {
 #[ignore = "prints the tables' hashes"]
 fn print_the_hashes() {
     for ((re, im), p, q) in CASES {
-        let tables = HelmholtzTables::<f64>::build_with_m2l_degrees(
+        let tables = HelmholtzTables::<f64>::build(
             Complex::new(re, im),
             &p,
-            &q,
-            DEFAULT_BLOCK_BUDGET,
+            &TableChoice::new(DEFAULT_BLOCK_BUDGET).with_m2l_degrees(&q),
+            &Serial,
+            None,
         );
         let values = applications(&tables);
         println!(
@@ -563,9 +594,9 @@ fn print_the_hashes() {
     for ((re, im), p, levels) in MATRIX_CASES {
         let k = Complex::new(re, im);
         let values = matrices(
-            &DenseM2l::build(k, &p, &levels),
-            &BatchedM2l::build(k, &p, &levels),
-            &ClassM2l::build(k, &p, &levels),
+            &DenseM2l::build(k, &p, &levels, &Serial, None),
+            &BatchedM2l::build(k, &p, &levels, &Serial, None),
+            &ClassM2l::build(k, &p, &levels, &Serial, None),
             &levels,
         );
         println!(
@@ -598,7 +629,7 @@ fn print_the_hashes() {
         let classes: Vec<usize> = (0..CLASS_COUNT).collect();
         let mut values = Vec::new();
         for build in [TransferBuild::Direct, TransferBuild::Interpolated] {
-            let m2l = DiagonalM2l::<f64>::build_by(p, k, &classes, build, &Serial);
+            let m2l = DiagonalM2l::<f64>::build(p, k, &classes, build, &Serial, None);
             for &c in &classes {
                 let samples = m2l.class_samples(c).expect("every class stored");
                 values.extend(samples.iter().flat_map(|s| [s.re, s.im]));

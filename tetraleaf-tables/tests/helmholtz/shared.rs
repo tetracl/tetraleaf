@@ -8,6 +8,7 @@
 //! f32 and f64).
 
 use std::sync::Arc;
+use tetraleaf_tables::parts::Serial;
 
 use tetraleaf_math::{Complex, Layout, RealScalar};
 use tetraleaf_tables::geometry::M2L_OFFSET_COUNT;
@@ -82,7 +83,7 @@ fn values_owned_and_held_read_the_same() {
 fn dense_at<T: RealScalar + Send + Sync + 'static>() {
     for (re, im) in K_ROOTS {
         let k = Complex::new(re, im);
-        let built = DenseM2l::<T>::build(k, &DEGREES, &LEVELS);
+        let built = DenseM2l::<T>::build(k, &DEGREES, &LEVELS, &Serial, None);
         let values: Vec<_> = (0..DEGREES.len())
             .map(|l| built.level_values(l).map(|v| held(v, 5)))
             .collect();
@@ -129,7 +130,7 @@ fn dense_from_shared_is_the_built_tables() {
 fn batched_at<T: RealScalar + Send + Sync + 'static>() {
     for (re, im) in K_ROOTS {
         let k = Complex::new(re, im);
-        let built = BatchedM2l::<T>::build(k, &DEGREES, &LEVELS);
+        let built = BatchedM2l::<T>::build(k, &DEGREES, &LEVELS, &Serial, None);
         let values: Vec<_> = (0..DEGREES.len())
             .map(|l| built.level_values(l).map(|v| held(v, 0)))
             .collect();
@@ -167,7 +168,7 @@ fn batched_from_shared_is_the_built_tables() {
 fn classes_at<T: RealScalar + Send + Sync + 'static>() {
     for (re, im) in K_ROOTS {
         let k = Complex::new(re, im);
-        let built = ClassM2l::<T>::build(k, &DEGREES, &LEVELS);
+        let built = ClassM2l::<T>::build(k, &DEGREES, &LEVELS, &Serial, None);
         let values: Vec<_> = (0..DEGREES.len())
             .map(|l| built.level_values(l).map(|v| held(v, 0)))
             .collect();
@@ -224,7 +225,7 @@ fn classes_from_shared_is_the_built_tables() {
 #[should_panic(expected = "the dense values of level 4 (degree 3)")]
 fn values_of_the_wrong_length_are_refused() {
     let k = Complex::new(2.0, 0.0);
-    let built = DenseM2l::<f64>::build(k, &DEGREES, &LEVELS);
+    let built = DenseM2l::<f64>::build(k, &DEGREES, &LEVELS, &Serial, None);
     let mut values: Vec<_> = (0..DEGREES.len())
         .map(|l| built.level_values(l).map(|v| held(v, 0)))
         .collect();

@@ -59,10 +59,10 @@
 //! holds as it stands: Yukawa's factors (i^{n+n′} Ê, 4πκ e^{2β − κ|t|}, s_l^n) are per degree or
 //! depend on |t| only, and Oⁿ acts within a degree. The transforms are the same.
 //!
-//! [`ClassM2l::build_in`] (Helmholtz CH2.2b3a) takes each chosen level's 16 matrices from a
+//! [`ClassM2l::build`] with a store (Helmholtz CH2.2b3a) takes each chosen level's 16 matrices from a
 //! [`TableStore`] where it holds them, keyed by (k̂_l, p_l) apart from Dense's, and the transforms
-//! by their degree, as [`DenseM2l::build_in`](super::dense::DenseM2l::build_in) does:
-//! [`ClassM2l::build_on`]'s tables bit for bit, held by [`Arc`]; [`ClassM2l::build_report`] is the
+//! by their degree, as Dense's does:
+//! the tables built without it bit for bit, held by [`Arc`]; [`ClassM2l::build_report`] is the
 //! build per level, the transforms one part more on the finest level of their degree.
 //!
 //! # Levels and the budget
@@ -87,7 +87,7 @@ use super::dense;
 use super::shared::{SharedValues, checked_planes};
 use super::store::{MatrixFamily, PartKey, Stored as Part, TableBuild, TableStore};
 use crate::geometry::{M2L_OFFSET_COUNT, m2l_offset_index};
-use crate::parts::{Parts, Serial};
+use crate::parts::Parts;
 use crate::symmetry::{
     GROUP_ORDER, M2L_CLASS_COUNT, SignedPermutation, class_of, class_representatives,
 };
@@ -497,55 +497,23 @@ impl<T: RealScalar> ClassM2l<T> {
     }
 
     /// Builds the matrices of the levels with `levels[l]` set and the transforms of their
-    /// largest degree, for the root's k̂₀ = k r₀ and the degrees p_l (module documentation);
-    /// with no level set, builds nothing.
+    /// largest degree, for the root's k̂₀ = k r₀ and the degrees p_l (module documentation), its
+    /// parts computed by `parts` (the f64 tables' as Dense's, the class matrices a few at a
+    /// time): the same tables bit for bit on any map (Helmholtz CH4.0h); with no level set,
+    /// builds nothing.
+    ///
+    /// With a `store`, each chosen level's matrices and the transforms taken from it where it holds them and put into
+    /// it where built (Helmholtz CH2.2b3a), held by [`Arc`](std::sync::Arc) with the store: the
+    /// tables built without it bit for bit. One call is one build of the store's
+    /// least-recently-used order, or part of an open store build
+    /// ([`TableStore::begin_build`](crate::helmholtz::store::TableStore::begin_build), Helmholtz
+    /// CH2.2c).
     ///
     /// # Panics
     ///
     /// If `levels` and `degrees` differ in length, level 0 or 1 is chosen, or as
     /// [`HelmholtzTables::build`](super::HelmholtzTables::build) panics.
-    pub fn build(k_root: Complex<f64>, degrees: &[usize], levels: &[bool]) -> Self {
-        Self::build_on(k_root, degrees, levels, &Serial)
-    }
-
-    /// As [`build`](Self::build), its parts computed by `parts` (the f64 tables' as
-    /// `DenseM2l::build_on`'s, the class matrices a few at a time): the same tables bit for
-    /// bit (Helmholtz CH4.0h).
-    ///
-    /// # Panics
-    ///
-    /// As [`build`](Self::build).
-    pub fn build_on(
-        k_root: Complex<f64>,
-        degrees: &[usize],
-        levels: &[bool],
-        parts: &impl Parts,
-    ) -> Self {
-        Self::build_with(k_root, degrees, levels, parts, None)
-    }
-
-    /// As [`build_on`](Self::build_on), each chosen level's matrices and the transforms taken
-    /// from `store` where it holds them and put into it where built (Helmholtz CH2.2b3a; module
-    /// documentation): `build_on`'s tables bit for bit, held by [`Arc`] with the store. One call
-    /// is one build of the store's least-recently-used order.
-    /// An open store build ([`TableStore::begin_build`](crate::helmholtz::store::TableStore::begin_build))
-    /// makes it part of that build instead (Helmholtz CH2.2c).
-    ///
-    /// # Panics
-    ///
-    /// As [`build`](Self::build).
-    pub fn build_in(
-        k_root: Complex<f64>,
-        degrees: &[usize],
-        levels: &[bool],
-        parts: &impl Parts,
-        store: &TableStore<T>,
-    ) -> Self {
-        Self::build_with(k_root, degrees, levels, parts, Some(store))
-    }
-
-    /// `build_on` with or without a store.
-    fn build_with(
+    pub fn build(
         k_root: Complex<f64>,
         degrees: &[usize],
         levels: &[bool],

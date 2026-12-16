@@ -26,7 +26,7 @@
 //! tails each: about 55–60 % of a level's serial build), its [`PlaneWaveLevel`] (each
 //! node's cos and sin of mαⱼ and factors Pₖ(n, m), and the two frames' rotation blocks)
 //! and its 152 shift tables (104 distinct source shifts and 48 child shifts, W complex
-//! exponentials each: about 40 %). [`PlaneWaveM2l::build_with_reach_on`] builds them in
+//! exponentials each: about 40 %). [`PlaneWaveM2l::build`] builds them in
 //! three maps of a caller's [`Parts`], every level's parts in one map (Helmholtz CH4.0j;
 //! one part per level since CH4.0h): every node's counts; every node's values and every
 //! frame's blocks; every shift table. Each part is the serial build's function of the
@@ -34,10 +34,10 @@
 //! shift tables kept as computed, one allocation each), so the tables are the serial
 //! build's bit for bit on any map; [`MergeLevel::new`] is the same build on [`Serial`].
 //!
-//! [`PlaneWaveM2l::build_with_reach_in`] (Helmholtz CH2.2b3a) takes each level from a
+//! [`PlaneWaveM2l::build`] with a store (Helmholtz CH2.2b3a) takes each level from a
 //! [`TableStore`] where it holds it, keyed by (k̂_l, p_l, the precision, the reach) (the store's
 //! module documentation, "Keys"), and builds the others alone: a level's parts are functions of
-//! its own inputs, so the tables are `build_with_reach_on`'s bit for bit. The levels are held by
+//! its own inputs, so the tables are those built without it bit for bit. The levels are held by
 //! [`Arc`], shared with the store; [`PlaneWaveM2l::build_report`] says per level what was built
 //! or reused, the parts' thread-seconds and the bytes.
 //!
@@ -360,80 +360,26 @@ impl<T: RealScalar + core::fmt::Debug> core::fmt::Debug for PlaneWaveM2l<T> {
 impl<T: RealScalar> PlaneWaveM2l<T> {
     /// The levels of a tree with k̂₀ = k r₀ and degrees p_l, level l with the quadrature of
     /// `precisions[l]` where it is `Some` and κ_l lies in the tables, none elsewhere
-    /// ([`select`] gives the rule's precisions). Builds in f64, serially
-    /// ([`build_with_reach_on`](Self::build_with_reach_on) on a caller's threads); allocates.
+    /// ([`select`] gives the rule's precisions), every level's α counts for the lateral reach
+    /// `reach` ([`Quadrature::with_reach`]; Helmholtz CH6.2e; [`RHO_MAX`] the FMM's). Builds in
+    /// f64, in parts of `parts`: the same tables bit for bit on any map. Each level's quadrature
+    /// counts by node, its [`PlaneWaveLevel`] and its shift tables one by one, every level's
+    /// together (Helmholtz CH4.0j; each level one part since CH4.0h): the module documentation,
+    /// "The build in parts". Allocates.
+    ///
+    /// With a `store`, each level is taken from it where it holds it and put into it where built
+    /// (Helmholtz CH2.2b3a; module documentation, "The build in parts"), held by [`Arc`] with the
+    /// store: the tables built without it bit for bit. One call is one build of the store's
+    /// least-recently-used order, or part of an open store build
+    /// ([`TableStore::begin_build`](crate::helmholtz::store::TableStore::begin_build), Helmholtz
+    /// CH2.2c).
     ///
     /// # Panics
     ///
-    /// If the slices differ in length, a precision is named on level 0 or 1, or a level
-    /// with a precision and a domain has Re k̂ = 0.
+    /// If the slices differ in length, a precision is named on level 0 or 1, a level with a
+    /// precision and a domain has Re k̂ = 0, or the reach is not finite or not above the source's
+    /// reach.
     pub fn build(
-        k_root: Complex<f64>,
-        degrees: &[usize],
-        precisions: &[Option<Precision>],
-    ) -> Self {
-        Self::build_with_reach(k_root, degrees, precisions, RHO_MAX)
-    }
-
-    /// The levels of [`build`](Self::build), every level's α counts for the lateral reach
-    /// `reach` ([`Quadrature::with_reach`]; Helmholtz CH6.2e); `build_with_reach(…,
-    /// RHO_MAX)` is `build` bit for bit.
-    ///
-    /// # Panics
-    ///
-    /// As [`build`](Self::build), and for a reach that is not finite or not above the
-    /// source's reach.
-    pub fn build_with_reach(
-        k_root: Complex<f64>,
-        degrees: &[usize],
-        precisions: &[Option<Precision>],
-        reach: f64,
-    ) -> Self {
-        Self::build_with_reach_on(k_root, degrees, precisions, reach, &Serial)
-    }
-
-    /// As [`build_with_reach`](Self::build_with_reach), the tables in parts of `parts`: the
-    /// same tables bit for bit. Each level's quadrature counts by node, its
-    /// [`PlaneWaveLevel`] and its shift tables one by one, every level's together (Helmholtz
-    /// CH4.0j; each level one part since CH4.0h): the module documentation, "The build in
-    /// parts".
-    ///
-    /// # Panics
-    ///
-    /// As [`build_with_reach`](Self::build_with_reach).
-    pub fn build_with_reach_on(
-        k_root: Complex<f64>,
-        degrees: &[usize],
-        precisions: &[Option<Precision>],
-        reach: f64,
-        parts: &impl Parts,
-    ) -> Self {
-        Self::build_with(k_root, degrees, precisions, reach, parts, None)
-    }
-
-    /// As [`build_with_reach_on`](Self::build_with_reach_on), each level taken from `store`
-    /// where it holds it and put into it where built (Helmholtz CH2.2b3a; module documentation,
-    /// "The build in parts"): `build_with_reach_on`'s tables bit for bit, held by [`Arc`] with the
-    /// store. One call is one build of the store's least-recently-used order.
-    /// An open store build ([`TableStore::begin_build`](crate::helmholtz::store::TableStore::begin_build))
-    /// makes it part of that build instead (Helmholtz CH2.2c).
-    ///
-    /// # Panics
-    ///
-    /// As [`build_with_reach`](Self::build_with_reach).
-    pub fn build_with_reach_in(
-        k_root: Complex<f64>,
-        degrees: &[usize],
-        precisions: &[Option<Precision>],
-        reach: f64,
-        parts: &impl Parts,
-        store: &TableStore<T>,
-    ) -> Self {
-        Self::build_with(k_root, degrees, precisions, reach, parts, Some(store))
-    }
-
-    /// `build_with_reach_on` with or without a store.
-    fn build_with(
         k_root: Complex<f64>,
         degrees: &[usize],
         precisions: &[Option<Precision>],

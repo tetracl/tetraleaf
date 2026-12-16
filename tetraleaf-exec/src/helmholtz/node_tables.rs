@@ -22,7 +22,7 @@
 //! Since Helmholtz CH8.0c2b the diagonal form's tables are built by every rank of the node, each a
 //! share, not by the leader alone (which stays a measurement setting, `DiagonalSettings`'
 //! `tables_by_leader`: CH8.0c1's fill, unchanged). A unit is one chosen level's class (its transfer
-//! functions: the class built alone by `DiagonalM2l::build_by`, or `build_in` with the rank's table
+//! functions: the class built alone by `DiagonalM2l::build`, with or without the rank's table
 //! store, is the full build's class bit for bit, since each part of the build is a function of its key
 //! alone) or one distinct conversion. [`assign_units`] gives each unit an owner (longest first, to the
 //! least loaded rank, by values), a function of the agreed choice and the node's size, so every rank
@@ -702,10 +702,7 @@ where
             continue;
         }
         let clock = Instant::now();
-        let m2l = match store {
-            Some(store) => DiagonalM2l::build_in(c.p, c.k, &share, settings.build, parts, store),
-            None => DiagonalM2l::build_by(c.p, c.k, &share, settings.build, parts),
-        };
+        let m2l = DiagonalM2l::build(c.p, c.k, &share, settings.build, parts, store);
         let seconds = clock.elapsed();
         if let Some((report, (transfer, _))) = own[l].as_mut() {
             add(report, m2l.build_report());
@@ -719,19 +716,7 @@ where
             continue;
         }
         let clock = Instant::now();
-        let (built, report) = match store {
-            Some(store) => Conversions::build_in(p, f64::from_bits(scale), store),
-            None => {
-                let built = Arc::new(Conversions::new(p, f64::from_bits(scale)));
-                let report = LevelBuild {
-                    built: 1,
-                    seconds: clock.elapsed(),
-                    bytes: built.bytes(),
-                    ..LevelBuild::default()
-                };
-                (built, report)
-            }
-        };
+        let (built, report) = Conversions::build(p, f64::from_bits(scale), store);
         let seconds = clock.elapsed();
         if let Some((level, (_, time))) = own[layout.first[j]].as_mut() {
             add(level, &report);

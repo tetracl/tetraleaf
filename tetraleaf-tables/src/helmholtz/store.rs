@@ -53,7 +53,7 @@
 //! [`CubeTransforms::bytes_for`](super::classes::CubeTransforms::bytes_for) and
 //! [`MergeLevel::bytes`](super::plane_wave::merge::MergeLevel::bytes) count them): after each build it
 //! drops the parts used least recently (by build, ties in key order, so the same parts on every
-//! run), until it fits. Each call of a `build_in` is a build, unless a store build is open
+//! run), until it fits. Each build call with this store is a build, unless a store build is open
 //! ([`TableStore::begin_build`], Helmholtz CH2.2c): then every call takes the open build's number
 //! and puts its parts without evicting, and the store evicts once, when the last open
 //! [`StoreBuild`] ends. An operator that builds its tables in several calls (the M2L families, the
@@ -71,7 +71,7 @@
 //! The store is behind a [`Mutex`], held only to look parts up and to put them in, never while
 //! a part is computed, so builds on several threads may share one; two builds that compute the
 //! same part keep the first one stored (the same bits). A store build is the store's, not a
-//! thread's: a `build_in` on any thread while one is open joins it. The store lives in memory, in
+//! thread's: a build call with the store on any thread while one is open joins it. The store lives in memory, in
 //! one process: each rank of an MPI run has its own.
 
 use std::collections::BTreeMap;
@@ -311,7 +311,7 @@ impl<T: RealScalar> TableStore<T> {
     }
 
     /// Begins a store build (Helmholtz CH2.2c; module documentation, "Memory and eviction"): until
-    /// the returned guard is dropped, every `build_in` in this store is one build of the
+    /// the returned guard is dropped, every build call with this store is one build of the
     /// least-recently-used order and evicts nothing; when the last open guard drops, the store drops
     /// the parts used least recently until it fits its cap. Guards nest: only the outermost ends the
     /// build.
@@ -401,7 +401,7 @@ impl<T: RealScalar> TableStore<T> {
 }
 
 /// An open store build ([`TableStore::begin_build`]; Helmholtz CH2.2c): while it lives, every
-/// `build_in` in its store is one build of the least-recently-used order and evicts nothing; its
+/// build call with its store is one build of the least-recently-used order and evicts nothing; its
 /// drop ends the build, and the last open one's drop evicts down to the cap.
 #[derive(Debug)]
 #[must_use = "the store build ends when the guard is dropped"]
@@ -421,7 +421,7 @@ impl<T: RealScalar> Drop for StoreBuild<'_, T> {
 /// from an earlier part of the same build, the computed parts' time, and the level's bytes.
 /// Also the build of a level's diagonal form (Helmholtz CH2.2b2): its classes' transfer
 /// functions ([`DiagonalM2l::build_report`](super::diagonal::DiagonalM2l::build_report)) and its
-/// conversions ([`Conversions::build_in`](super::diagonal::Conversions::build_in)), one part
+/// conversions ([`Conversions::build`](super::diagonal::Conversions::build)), one part
 /// each; and of a level's M2L family (Helmholtz CH2.2b3a): its matrices, one part, with the class
 /// transforms one more on the level of their degree, or its exponential M2L, one part.
 #[derive(Clone, Debug, Default, PartialEq)]

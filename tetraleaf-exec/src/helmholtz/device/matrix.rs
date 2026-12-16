@@ -21,6 +21,7 @@
 //! and each row's groups ascend strictly (a V row's offsets do), as the grouped view requires.
 
 use std::ops::Range;
+use tetraleaf_tables::parts::Serial;
 
 use tetraleaf_tables::geometry::M2L_OFFSET_COUNT;
 
@@ -278,8 +279,8 @@ mod tests {
         let (degrees, levels) = ([2, 2, 3], [false, false, true]);
         let n = 16;
         let k = Complex::new(4.0, 0.5);
-        let batched = BatchedM2l::<f64>::build(k, &degrees, &levels);
-        let dense = DenseM2l::<f64>::build(k, &degrees, &levels);
+        let batched = BatchedM2l::<f64>::build(k, &degrees, &levels, &Serial, None);
+        let dense = DenseM2l::<f64>::build(k, &degrees, &levels, &Serial, None);
         let complex = tables(MatrixTables::Batched(&batched), 2, n, Form::Complex);
         // Dense's split planes are Batched's, bit for bit.
         assert_eq!(
@@ -305,8 +306,8 @@ mod tests {
         }
         // Yukawa's one matrix per offset, as both lay it.
         let kappa = Complex::new(0.0, 3.0);
-        let batched = BatchedM2l::<f64>::build(kappa, &degrees, &levels);
-        let dense = DenseM2l::<f64>::build(kappa, &degrees, &levels);
+        let batched = BatchedM2l::<f64>::build(kappa, &degrees, &levels, &Serial, None);
+        let dense = DenseM2l::<f64>::build(kappa, &degrees, &levels, &Serial, None);
         let yukawa = tables(MatrixTables::Batched(&batched), 2, n, Form::Yukawa);
         assert_eq!(
             tables(MatrixTables::Dense(&dense), 2, n, Form::Yukawa),

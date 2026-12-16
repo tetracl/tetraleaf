@@ -1,6 +1,6 @@
 //! The M2L families' tables in the store (Helmholtz CH2.2b3a; `tetraleaf_tables::helmholtz::store`,
-//! "Keys"; docs/helmholtz/tasks/CH2.2b3a.md): `DenseM2l`, `BatchedM2l` and `ClassM2l::build_in` and
-//! `PlaneWaveM2l::build_with_reach_in` against the builds without a store, cold and warm, the
+//! "Keys"; docs/helmholtz/tasks/CH2.2b3a.md): `DenseM2l`, `BatchedM2l`, `ClassM2l` and
+//! `PlaneWaveM2l::build` with a store against the builds without one, cold and warm, the
 //! octave, the keys, the reports and the cap.
 //!
 //! Error measure: bit for bit (`to_bits`) for every matrix, pair of planes, class matrix and
@@ -42,13 +42,12 @@ fn to_bits<T: RealScalar>(values: &[T]) -> Vec<u64> {
 /// One family's builds without and with a store.
 trait Family<T: RealScalar>: Sized {
     const NAME: &'static str;
-    fn build_on(k: C, degrees: &[usize], levels: &[bool], parts: &impl Parts) -> Self;
-    fn build_in(
+    fn build(
         k: C,
         degrees: &[usize],
         levels: &[bool],
         parts: &impl Parts,
-        store: &TableStore<T>,
+        store: Option<&TableStore<T>>,
     ) -> Self;
     fn report(&self) -> &TableBuild;
     fn bytes(&self) -> usize;
@@ -58,17 +57,14 @@ trait Family<T: RealScalar>: Sized {
 
 impl<T: RealScalar> Family<T> for DenseM2l<T> {
     const NAME: &'static str = "Dense";
-    fn build_on(k: C, degrees: &[usize], levels: &[bool], parts: &impl Parts) -> Self {
-        DenseM2l::build_on(k, degrees, levels, parts)
-    }
-    fn build_in(
+    fn build(
         k: C,
         degrees: &[usize],
         levels: &[bool],
         parts: &impl Parts,
-        store: &TableStore<T>,
+        store: Option<&TableStore<T>>,
     ) -> Self {
-        DenseM2l::build_in(k, degrees, levels, parts, store)
+        DenseM2l::build(k, degrees, levels, parts, store)
     }
     fn report(&self) -> &TableBuild {
         self.build_report()
@@ -86,17 +82,14 @@ impl<T: RealScalar> Family<T> for DenseM2l<T> {
 
 impl<T: RealScalar> Family<T> for BatchedM2l<T> {
     const NAME: &'static str = "Batched";
-    fn build_on(k: C, degrees: &[usize], levels: &[bool], parts: &impl Parts) -> Self {
-        BatchedM2l::build_on(k, degrees, levels, parts)
-    }
-    fn build_in(
+    fn build(
         k: C,
         degrees: &[usize],
         levels: &[bool],
         parts: &impl Parts,
-        store: &TableStore<T>,
+        store: Option<&TableStore<T>>,
     ) -> Self {
-        BatchedM2l::build_in(k, degrees, levels, parts, store)
+        BatchedM2l::build(k, degrees, levels, parts, store)
     }
     fn report(&self) -> &TableBuild {
         self.build_report()
@@ -114,17 +107,14 @@ impl<T: RealScalar> Family<T> for BatchedM2l<T> {
 
 impl<T: RealScalar> Family<T> for ClassM2l<T> {
     const NAME: &'static str = "Classes";
-    fn build_on(k: C, degrees: &[usize], levels: &[bool], parts: &impl Parts) -> Self {
-        ClassM2l::build_on(k, degrees, levels, parts)
-    }
-    fn build_in(
+    fn build(
         k: C,
         degrees: &[usize],
         levels: &[bool],
         parts: &impl Parts,
-        store: &TableStore<T>,
+        store: Option<&TableStore<T>>,
     ) -> Self {
-        ClassM2l::build_in(k, degrees, levels, parts, store)
+        ClassM2l::build(k, degrees, levels, parts, store)
     }
     fn report(&self) -> &TableBuild {
         self.build_report()
@@ -154,17 +144,21 @@ fn parts_of<T: RealScalar, F: Family<T>>(levels: &[bool]) -> usize {
     chosen + usize::from(F::NAME == "Classes" && chosen > 0)
 }
 
-/// Cold (on the reversed three-thread map) and warm (serially) against `build_on`: every value
+/// Cold (on the reversed three-thread map) and warm (serially) against the build without a store: every value
 /// bit for bit, the bytes, the reports; then the octave (k̂₀ doubled, the degrees one level down)
 /// at the same store: every level from 3 taken from it.
 fn check_family<T: RealScalar, F: Family<T>>(k: C) {
     let what = format!("{}, k̂₀ = {k}, {}", F::NAME, std::any::type_name::<T>());
     let levels = every(&DEGREES);
-    let plain = F::build_on(k, &DEGREES, &levels, &Serial);
+    let plain = F::build(k, &DEGREES, &levels, &Serial, None);
     let expected = plain.bits(&DEGREES);
     assert!(!expected.is_empty(), "{what}");
     let parts = parts_of::<T, F>(&levels);
-    assert_eq!(plain.report().built(), parts, "{what}: build_on's report");
+    assert_eq!(
+        plain.report().built(),
+        parts,
+        "{what}: the storeless build's report"
+    );
     assert_eq!(plain.report().reused(), 0, "{what}");
     assert_eq!(plain.report().store_bytes, None, "{what}");
     assert_eq!(
@@ -173,8 +167,8 @@ fn check_family<T: RealScalar, F: Family<T>>(k: C) {
         "{what}: the report's bytes"
     );
     let store = TableStore::<T>::unbounded();
-    let cold = F::build_in(k, &DEGREES, &levels, &Threads, &store);
-    let warm = F::build_in(k, &DEGREES, &levels, &Serial, &store);
+    let cold = F::build(k, &DEGREES, &levels, &Threads, Some(&store));
+    let warm = F::build(k, &DEGREES, &levels, &Serial, Some(&store));
     for (tables, name) in [(&cold, "cold"), (&warm, "warm")] {
         assert!(
             tables.bits(&DEGREES) == expected,
@@ -200,8 +194,8 @@ fn check_family<T: RealScalar, F: Family<T>>(k: C) {
 
     // The octave: level l + 1 at 2k̂₀ is level l at k̂₀, at its degree.
     let octave_levels = every(&OCTAVE);
-    let fresh = F::build_on(k * 2.0, &OCTAVE, &octave_levels, &Serial);
-    let octave = F::build_in(k * 2.0, &OCTAVE, &octave_levels, &Threads, &store);
+    let fresh = F::build(k * 2.0, &OCTAVE, &octave_levels, &Serial, None);
+    let octave = F::build(k * 2.0, &OCTAVE, &octave_levels, &Threads, Some(&store));
     assert!(
         octave.bits(&OCTAVE) == fresh.bits(&OCTAVE),
         "{what}: the octave's values"
@@ -244,18 +238,18 @@ fn every_input_of_a_matrix_part_is_in_its_key() {
     let store = TableStore::<f64>::unbounded();
     let k = C::new(8.0, 0.0);
     let levels = every(&DEGREES);
-    let first = DenseM2l::build_in(k, &DEGREES, &levels, &Serial, &store);
+    let first = DenseM2l::build(k, &DEGREES, &levels, &Serial, Some(&store));
     assert_eq!(first.build_report().built(), 3);
     // k̂ by one bit: every level its own.
     let nudged = C::new(f64::from_bits(8.0f64.to_bits() + 1), 0.0);
-    let other = DenseM2l::build_in(nudged, &DEGREES, &levels, &Serial, &store);
+    let other = DenseM2l::build(nudged, &DEGREES, &levels, &Serial, Some(&store));
     assert_eq!(other.build_report().built(), 3, "another k̂");
     // An imaginary part.
-    let damped = DenseM2l::build_in(C::new(8.0, 1e-12), &DEGREES, &levels, &Serial, &store);
+    let damped = DenseM2l::build(C::new(8.0, 1e-12), &DEGREES, &levels, &Serial, Some(&store));
     assert_eq!(damped.build_report().built(), 3, "Im k̂");
     // Another degree on level 4 alone.
     let degrees = [0, 0, 5, 4, 4];
-    let raised = DenseM2l::build_in(k, &degrees, &levels, &Serial, &store);
+    let raised = DenseM2l::build(k, &degrees, &levels, &Serial, Some(&store));
     let report = raised.build_report();
     assert_eq!(
         report.levels[2..]
@@ -265,21 +259,21 @@ fn every_input_of_a_matrix_part_is_in_its_key() {
         [(0, 1), (0, 1), (1, 0)],
         "another degree"
     );
-    let plain = DenseM2l::<f64>::build(k, &degrees, &levels);
+    let plain = DenseM2l::<f64>::build(k, &degrees, &levels, &Serial, None);
     assert!(raised.bits(&degrees) == plain.bits(&degrees));
     // Another family at the same (k̂_l, p_l): its own parts.
-    let batched = BatchedM2l::build_in(k, &DEGREES, &levels, &Serial, &store);
+    let batched = BatchedM2l::build(k, &DEGREES, &levels, &Serial, Some(&store));
     assert_eq!(batched.build_report().built(), 3, "Batched beside Dense");
-    let classes = ClassM2l::build_in(k, &DEGREES, &levels, &Serial, &store);
+    let classes = ClassM2l::build(k, &DEGREES, &levels, &Serial, Some(&store));
     assert_eq!(classes.build_report().built(), 4, "Classes beside both");
     // The transforms by degree: Classes on levels 2 and 3 alone at another k̂ with the same
     // largest degree take the transforms from the store (on level 2, the degree's finest).
     let some = [false, false, true, true, false];
-    let other = ClassM2l::build_in(C::new(9.0, 0.0), &DEGREES, &some, &Serial, &store);
+    let other = ClassM2l::build(C::new(9.0, 0.0), &DEGREES, &some, &Serial, Some(&store));
     let report = other.build_report();
     assert_eq!((report.levels[2].built, report.levels[2].reused), (1, 1));
     assert_eq!((report.levels[3].built, report.levels[3].reused), (1, 0));
-    let plain = ClassM2l::<f64>::build(C::new(9.0, 0.0), &DEGREES, &some);
+    let plain = ClassM2l::<f64>::build(C::new(9.0, 0.0), &DEGREES, &some, &Serial, None);
     assert!(other.bits(&DEGREES) == plain.bits(&DEGREES));
     assert_eq!(
         report.levels[2].bytes,
@@ -296,23 +290,20 @@ fn wave_case(degrees: &[usize]) -> Vec<Option<Precision>> {
 }
 
 /// Yukawa's waves (Helmholtz CH2.1d2) in a store, cold on the reversed three-thread map and
-/// warm, against `build_with_reach_on` serial (the `Debug` text), every level reused warm.
+/// warm, against the storeless build serial (the `Debug` text), every level reused warm.
 #[test]
 fn yukawas_waves_in_a_store_are_its_build_without_one() {
     let k = C::new(0.0, 30.0);
     let degrees = [0, 0, 12, 10, 8, 6];
     let precisions = wave_case(&degrees);
-    let plain =
-        PlaneWaveM2l::<f64>::build_with_reach_on(k, &degrees, &precisions, RHO_MAX, &Serial);
+    let plain = PlaneWaveM2l::<f64>::build(k, &degrees, &precisions, RHO_MAX, &Serial, None);
     let parts = (0..degrees.len())
         .filter(|&l| plain.level(l).is_some())
         .count();
     assert_eq!(parts, 4);
     let store = TableStore::<f64>::unbounded();
-    let cold =
-        PlaneWaveM2l::build_with_reach_in(k, &degrees, &precisions, RHO_MAX, &Threads, &store);
-    let warm =
-        PlaneWaveM2l::build_with_reach_in(k, &degrees, &precisions, RHO_MAX, &Serial, &store);
+    let cold = PlaneWaveM2l::build(k, &degrees, &precisions, RHO_MAX, &Threads, Some(&store));
+    let warm = PlaneWaveM2l::build(k, &degrees, &precisions, RHO_MAX, &Serial, Some(&store));
     assert_eq!(format!("{cold:?}"), format!("{plain:?}"), "cold");
     assert_eq!(format!("{warm:?}"), format!("{plain:?}"), "warm");
     assert_eq!(
@@ -321,15 +312,14 @@ fn yukawas_waves_in_a_store_are_its_build_without_one() {
     );
 }
 
-/// `PlaneWaveM2l::build_with_reach_in` cold and warm against `build_with_reach_on`, the
+/// `PlaneWaveM2l::build` with a store cold and warm against the build without one, the
 /// octave, another precision, reach and degree at one store, and the reports.
 #[test]
 fn the_exponential_m2l_in_a_store_is_its_build_without_one() {
     let k = C::new(20.0, 2.0);
     let degrees = [0, 0, 8, 6, 5, 4];
     let precisions = wave_case(&degrees);
-    let plain =
-        PlaneWaveM2l::<f64>::build_with_reach_on(k, &degrees, &precisions, RHO_MAX, &Serial);
+    let plain = PlaneWaveM2l::<f64>::build(k, &degrees, &precisions, RHO_MAX, &Serial, None);
     let with_waves: Vec<usize> = (0..degrees.len())
         .filter(|&l| plain.level(l).is_some())
         .collect();
@@ -348,10 +338,8 @@ fn the_exponential_m2l_in_a_store_is_its_build_without_one() {
     );
     let expected = format!("{plain:?}");
     let store = TableStore::<f64>::unbounded();
-    let cold =
-        PlaneWaveM2l::build_with_reach_in(k, &degrees, &precisions, RHO_MAX, &Threads, &store);
-    let warm =
-        PlaneWaveM2l::build_with_reach_in(k, &degrees, &precisions, RHO_MAX, &Serial, &store);
+    let cold = PlaneWaveM2l::build(k, &degrees, &precisions, RHO_MAX, &Threads, Some(&store));
+    let warm = PlaneWaveM2l::build(k, &degrees, &precisions, RHO_MAX, &Serial, Some(&store));
     assert_eq!(format!("{cold:?}"), expected, "cold");
     assert_eq!(format!("{warm:?}"), expected, "warm");
     assert_eq!(
@@ -373,20 +361,15 @@ fn the_exponential_m2l_in_a_store_is_its_build_without_one() {
     // The octave.
     let octave = [0, 0, 10, 8, 6, 5, 4];
     let octave_precisions = wave_case(&octave);
-    let fresh = PlaneWaveM2l::<f64>::build_with_reach_on(
-        k * 2.0,
-        &octave,
-        &octave_precisions,
-        RHO_MAX,
-        &Serial,
-    );
-    let shifted = PlaneWaveM2l::build_with_reach_in(
+    let fresh =
+        PlaneWaveM2l::<f64>::build(k * 2.0, &octave, &octave_precisions, RHO_MAX, &Serial, None);
+    let shifted = PlaneWaveM2l::build(
         k * 2.0,
         &octave,
         &octave_precisions,
         RHO_MAX,
         &Threads,
-        &store,
+        Some(&store),
     );
     assert_eq!(format!("{shifted:?}"), format!("{fresh:?}"), "the octave");
     let report = shifted.build_report();
@@ -405,26 +388,26 @@ fn the_exponential_m2l_in_a_store_is_its_build_without_one() {
         .iter()
         .map(|q| q.map(|_| Precision::Iprec2))
         .collect();
-    let other = PlaneWaveM2l::build_with_reach_in(k, &degrees, &iprec2, RHO_MAX, &Serial, &store);
+    let other = PlaneWaveM2l::build(k, &degrees, &iprec2, RHO_MAX, &Serial, Some(&store));
     assert_eq!(
         format!("{other:?}"),
         format!(
             "{:?}",
-            PlaneWaveM2l::<f64>::build_with_reach(k, &degrees, &iprec2, RHO_MAX)
+            PlaneWaveM2l::<f64>::build(k, &degrees, &iprec2, RHO_MAX, &Serial, None)
         )
     );
     assert_eq!(other.build_report().reused(), 0, "another precision");
-    let near = PlaneWaveM2l::build_with_reach_in(k, &degrees, &precisions, 4.0, &Serial, &store);
+    let near = PlaneWaveM2l::build(k, &degrees, &precisions, 4.0, &Serial, Some(&store));
     assert_eq!(near.build_report().reused(), 0, "another reach");
     assert_eq!(
         format!("{near:?}"),
         format!(
             "{:?}",
-            PlaneWaveM2l::<f64>::build_with_reach(k, &degrees, &precisions, 4.0)
+            PlaneWaveM2l::<f64>::build(k, &degrees, &precisions, 4.0, &Serial, None)
         )
     );
     let raised = [0, 0, 8, 6, 5, 5];
-    let one = PlaneWaveM2l::build_with_reach_in(k, &raised, &precisions, RHO_MAX, &Serial, &store);
+    let one = PlaneWaveM2l::build(k, &raised, &precisions, RHO_MAX, &Serial, Some(&store));
     let report = one.build_report();
     assert_eq!(report.levels[5].built, usize::from(one.level(5).is_some()));
     assert_eq!(
@@ -441,19 +424,21 @@ fn the_m2l_families_share_a_store_and_its_cap() {
     let k = C::new(8.0, 0.0);
     let levels = every(&DEGREES);
     let empty = TableStore::<f64>::new(0);
-    let dense = DenseM2l::build_in(k, &DEGREES, &levels, &Serial, &empty);
+    let dense = DenseM2l::build(k, &DEGREES, &levels, &Serial, Some(&empty));
     assert_eq!(empty.bytes(), 0);
     assert_eq!(empty.entries(), 0);
-    assert!(dense.bits(&DEGREES) == DenseM2l::<f64>::build(k, &DEGREES, &levels).bits(&DEGREES));
-    let again = DenseM2l::build_in(k, &DEGREES, &levels, &Serial, &empty);
+    assert!(
+        dense.bits(&DEGREES)
+            == DenseM2l::<f64>::build(k, &DEGREES, &levels, &Serial, None).bits(&DEGREES)
+    );
+    let again = DenseM2l::build(k, &DEGREES, &levels, &Serial, Some(&empty));
     assert_eq!(again.build_report().built(), 3, "nothing kept");
     let wk = C::new(20.0, 2.0);
     let wd = [0, 0, 8, 6, 5, 4];
     let precisions = wave_case(&wd);
-    let plain = PlaneWaveM2l::<f64>::build_with_reach(wk, &wd, &precisions, RHO_MAX);
+    let plain = PlaneWaveM2l::<f64>::build(wk, &wd, &precisions, RHO_MAX, &Serial, None);
     for _ in 0..2 {
-        let waves =
-            PlaneWaveM2l::build_with_reach_in(wk, &wd, &precisions, RHO_MAX, &Serial, &empty);
+        let waves = PlaneWaveM2l::build(wk, &wd, &precisions, RHO_MAX, &Serial, Some(&empty));
         assert_eq!(
             format!("{waves:?}"),
             format!("{plain:?}"),
@@ -462,15 +447,15 @@ fn the_m2l_families_share_a_store_and_its_cap() {
         assert_eq!(waves.build_report().reused(), 0, "nothing kept");
         assert_eq!(waves.build_report().store_bytes, Some(0));
     }
-    let classes = ClassM2l::build_in(k, &DEGREES, &levels, &Serial, &empty);
+    let classes = ClassM2l::build(k, &DEGREES, &levels, &Serial, Some(&empty));
     assert_eq!(classes.build_report().built(), 4, "nothing kept");
     assert_eq!((empty.bytes(), empty.entries()), (0, 0));
 
     let store = TableStore::<f64>::unbounded();
-    let dense = DenseM2l::build_in(k, &DEGREES, &levels, &Serial, &store);
-    let batched = BatchedM2l::build_in(k, &DEGREES, &levels, &Serial, &store);
-    let classes = ClassM2l::build_in(k, &DEGREES, &levels, &Serial, &store);
-    let waves = PlaneWaveM2l::build_with_reach_in(wk, &wd, &precisions, RHO_MAX, &Serial, &store);
+    let dense = DenseM2l::build(k, &DEGREES, &levels, &Serial, Some(&store));
+    let batched = BatchedM2l::build(k, &DEGREES, &levels, &Serial, Some(&store));
+    let classes = ClassM2l::build(k, &DEGREES, &levels, &Serial, Some(&store));
+    let waves = PlaneWaveM2l::build(wk, &wd, &precisions, RHO_MAX, &Serial, Some(&store));
     assert_eq!(
         store.bytes(),
         dense.bytes() + batched.bytes() + classes.bytes() + waves.bytes()

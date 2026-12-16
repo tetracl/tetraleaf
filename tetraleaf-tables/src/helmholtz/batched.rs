@@ -19,9 +19,9 @@
 //!
 //! [`BatchedM2l::build`] builds Dense's matrices of each chosen level (`dense::matrices`,
 //! Rotation's M2L of the unit multipoles in f64, rounded to T) and re-lays them offset by
-//! offset. [`BatchedM2l::build_in`] (Helmholtz CH2.2b3a) takes each chosen level's tables from a
+//! offset. [`BatchedM2l::build`] with a store (Helmholtz CH2.2b3a) takes each chosen level's tables from a
 //! [`TableStore`] where it holds them, keyed by (k̂_l, p_l) apart from Dense's, as
-//! [`DenseM2l::build_in`] does: [`BatchedM2l::build_on`]'s tables bit for bit, held by [`Arc`](std::sync::Arc);
+//! Dense's does: the tables built without it bit for bit, held by [`Arc`](std::sync::Arc);
 //! [`BatchedM2l::build_report`] is the build per level. [`BatchedM2l::select`] and
 //! [`BatchedM2l::level_bytes`] are Dense's: the levels
 //! within a byte budget from the finest up, a function of the degrees and the budget only
@@ -48,7 +48,7 @@ use super::dense::{DenseM2l, level_parts, matrices_on};
 use super::shared::{SharedValues, checked_planes};
 use super::store::{MatrixFamily, TableBuild, TableStore};
 use crate::geometry::M2L_OFFSET_COUNT;
-use crate::parts::{Parts, Serial};
+use crate::parts::Parts;
 
 /// The batched M2L's tables of the chosen levels of an octree (the
 /// [module documentation](self)).
@@ -110,54 +110,22 @@ impl<T: RealScalar> BatchedM2l<T> {
     }
 
     /// Builds the tables of the levels with `levels[l]` set, for the root's k̂₀ = k r₀ and
-    /// the degrees p_l (module documentation, "Build and levels"); with no level set, builds
-    /// nothing.
+    /// the degrees p_l (module documentation, "Build and levels"), its parts computed by
+    /// `parts` (Dense's): the same tables bit for bit on any map (Helmholtz CH4.0h); with no
+    /// level set, builds nothing.
+    ///
+    /// With a `store`, each chosen level's tables taken from it where it holds them and put into
+    /// it where built (Helmholtz CH2.2b3a), held by [`Arc`](std::sync::Arc) with the store: the
+    /// tables built without it bit for bit. One call is one build of the store's
+    /// least-recently-used order, or part of an open store build
+    /// ([`TableStore::begin_build`](crate::helmholtz::store::TableStore::begin_build), Helmholtz
+    /// CH2.2c).
     ///
     /// # Panics
     ///
     /// If `levels` and `degrees` differ in length, level 0 or 1 is chosen, or as
-    /// [`HelmholtzTables::build`] panics.
-    pub fn build(k_root: Complex<f64>, degrees: &[usize], levels: &[bool]) -> Self {
-        Self::build_on(k_root, degrees, levels, &Serial)
-    }
-
-    /// As [`build`](Self::build), its parts computed by `parts` (Dense's, `DenseM2l::build_on`):
-    /// the same tables bit for bit (Helmholtz CH4.0h).
-    ///
-    /// # Panics
-    ///
-    /// As [`build`](Self::build).
-    pub fn build_on(
-        k_root: Complex<f64>,
-        degrees: &[usize],
-        levels: &[bool],
-        parts: &impl Parts,
-    ) -> Self {
-        Self::build_with(k_root, degrees, levels, parts, None)
-    }
-
-    /// As [`build_on`](Self::build_on), each chosen level's tables taken from `store` where it
-    /// holds them and put into it where built (Helmholtz CH2.2b3a; module documentation, "Build
-    /// and levels"): `build_on`'s tables bit for bit, held by [`Arc`](std::sync::Arc) with the store. One call is
-    /// one build of the store's least-recently-used order.
-    /// An open store build ([`TableStore::begin_build`](crate::helmholtz::store::TableStore::begin_build))
-    /// makes it part of that build instead (Helmholtz CH2.2c).
-    ///
-    /// # Panics
-    ///
-    /// As [`build`](Self::build).
-    pub fn build_in(
-        k_root: Complex<f64>,
-        degrees: &[usize],
-        levels: &[bool],
-        parts: &impl Parts,
-        store: &TableStore<T>,
-    ) -> Self {
-        Self::build_with(k_root, degrees, levels, parts, Some(store))
-    }
-
-    /// `build_on` with or without a store.
-    fn build_with(
+    /// [`HelmholtzTables::build`](super::HelmholtzTables::build) panics.
+    pub fn build(
         k_root: Complex<f64>,
         degrees: &[usize],
         levels: &[bool],

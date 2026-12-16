@@ -28,6 +28,8 @@ use tetraleaf_tables::helmholtz::plane_wave::Precision;
 use tetraleaf_tables::helmholtz::plane_wave::merge::{
     MergeLevel, PlaneWaveM2l, plane_wave_degree, precision_for_tolerance, select,
 };
+use tetraleaf_tables::helmholtz::plane_wave::quadrature::RHO_MAX;
+use tetraleaf_tables::parts::Serial;
 use tetraleaf_tables::plane_wave::MergeGeometry;
 
 use super::common::Rng;
@@ -630,7 +632,14 @@ fn the_waves_buffer_is_bounded() {
     };
     // The reals of one box's up and down waves on each level with waves (levels 2–4).
     let precisions = select(Complex::new(10.0, 0.0), &DEGREES, None);
-    let m2l = PlaneWaveM2l::<f64>::build(Complex::new(10.0, 0.0), &DEGREES, &precisions);
+    let m2l = PlaneWaveM2l::<f64>::build(
+        Complex::new(10.0, 0.0),
+        &DEGREES,
+        &precisions,
+        RHO_MAX,
+        &Serial,
+        None,
+    );
     let box_waves: Vec<Option<usize>> = (0..DEGREES.len())
         .map(|l| m2l.level(l).map(|level| 2 * level.tables().wave_len()))
         .collect();

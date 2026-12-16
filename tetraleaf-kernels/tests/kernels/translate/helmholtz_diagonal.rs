@@ -35,6 +35,8 @@
 //!   builds).
 
 use std::ops::Range;
+use tetraleaf_tables::helmholtz::diagonal::transfer::TransferBuild;
+use tetraleaf_tables::parts::Serial;
 
 use tetraleaf_kernels::helmholtz_diagonal::{
     DiagonalColumns, DiagonalConversionArrays, DiagonalConversions, DiagonalLayout, DiagonalOffset,
@@ -803,7 +805,7 @@ fn launch_pairs(
 fn check_pairs(device: &mut Device, p: usize, k: C, rng: &mut Rng) -> f64 {
     let split = fma_may_split(device.backend());
     let all: Vec<usize> = (0..CLASS_COUNT).collect();
-    let m2l = DiagonalM2l::<f64>::build(p, k, &all);
+    let m2l = DiagonalM2l::<f64>::build(p, k, &all, TransferBuild::Direct, &Serial, None);
     let transfers = upload_transfers(device, &m2l);
     let samples = m2l.samples();
     let stride = SampleColumns {
@@ -1040,7 +1042,7 @@ fn check_chain(device: &mut Device, ka: f64, eta: f64, epsilon: f64, rng: &mut R
         !stored.is_empty(),
         "k a = {ka}, ε = {epsilon}: no class takes the form"
     );
-    let m2l = DiagonalM2l::<f64>::build(p, k, &stored);
+    let m2l = DiagonalM2l::<f64>::build(p, k, &stored, TransferBuild::Direct, &Serial, None);
     let conversions = Conversions::<f64>::new(p, level.scale());
     let mut host_scratch = ConversionScratch::new(&conversions);
     let device_conversions = upload_conversions(device, &conversions);
@@ -1607,7 +1609,14 @@ fn refusals(device: &mut Device) {
         });
     }
     // An offset whose class is not stored.
-    let m2l = DiagonalM2l::<f64>::build(p, C::new(20.0, 0.0), &[CLASS_COUNT - 1]);
+    let m2l = DiagonalM2l::<f64>::build(
+        p,
+        C::new(20.0, 0.0),
+        &[CLASS_COUNT - 1],
+        TransferBuild::Direct,
+        &Serial,
+        None,
+    );
     let transfers = upload_transfers(device, &m2l);
     let stored = (0..OFFSET_COUNT).find(|&d| m2l.has_offset(d)).unwrap() as u32;
     let not = (0..OFFSET_COUNT).find(|&d| !m2l.has_offset(d)).unwrap() as u32;
@@ -1620,7 +1629,14 @@ fn refusals(device: &mut Device) {
     });
     // A view against transfers that lack one of its classes, rows past the view, short slices.
     let view = DiagonalPairs::upload(device, &[0, 1], &[0], &[stored], 1, &transfers).unwrap();
-    let other = DiagonalM2l::<f64>::build(p, C::new(20.0, 0.0), &[0]);
+    let other = DiagonalM2l::<f64>::build(
+        p,
+        C::new(20.0, 0.0),
+        &[0],
+        TransferBuild::Direct,
+        &Serial,
+        None,
+    );
     let other = upload_transfers(device, &other);
     let pair_stride = SampleColumns { stride: samples };
     let pair_signatures = device.upload(&vec![0.0; 2 * samples]).unwrap();

@@ -79,11 +79,12 @@ pub(super) fn applications<T: RealScalar>(tables: &HelmholtzTables<T>) -> Vec<u6
 
 /// The tables of `degrees` built without a store.
 fn plain<T: RealScalar>(k_root: Complex<f64>, degrees: &[usize]) -> HelmholtzTables<T> {
-    HelmholtzTables::build_by(
+    HelmholtzTables::build(
         k_root,
         degrees,
         &TableChoice::new(DEFAULT_BLOCK_BUDGET),
         &Serial,
+        None,
     )
 }
 
@@ -94,12 +95,12 @@ fn stored<T: RealScalar>(
     parts: &impl Parts,
     store: &TableStore<T>,
 ) -> HelmholtzTables<T> {
-    HelmholtzTables::build_in(
+    HelmholtzTables::build(
         k_root,
         degrees,
         &TableChoice::new(DEFAULT_BLOCK_BUDGET),
         parts,
-        store,
+        Some(store),
     )
 }
 
@@ -210,7 +211,7 @@ fn an_octave_reuses_every_finer_level() {
 }
 
 #[test]
-fn set_m2l_blocks_in_a_store_is_set_m2l_blocks() {
+fn set_m2l_blocks_with_a_store_is_without_one() {
     for case in CASES {
         let n = case.1.len();
         let none = vec![false; n];
@@ -219,12 +220,12 @@ fn set_m2l_blocks_in_a_store_is_set_m2l_blocks() {
             ..TableChoice::new(DEFAULT_BLOCK_BUDGET)
         };
         let all: Vec<bool> = (0..n).map(|l| l >= 2).collect();
-        let mut expected = HelmholtzTables::<f64>::build_by(k(case), case.1, &choice, &Serial);
-        expected.set_m2l_blocks(&all, DEFAULT_BLOCK_BUDGET, &Serial);
+        let mut expected = HelmholtzTables::<f64>::build(k(case), case.1, &choice, &Serial, None);
+        expected.set_m2l_blocks(&all, DEFAULT_BLOCK_BUDGET, &Serial, None);
         let store = TableStore::<f64>::unbounded();
-        let mut tables = HelmholtzTables::build_in(k(case), case.1, &choice, &Threads, &store);
+        let mut tables = HelmholtzTables::build(k(case), case.1, &choice, &Threads, Some(&store));
         let before = tables.build_report().built();
-        tables.set_m2l_blocks_in(&all, DEFAULT_BLOCK_BUDGET, &Threads, &store);
+        tables.set_m2l_blocks(&all, DEFAULT_BLOCK_BUDGET, &Threads, Some(&store));
         assert_eq!(applications(&tables), applications(&expected), "{case:?}");
         assert_eq!(tables.bytes(), expected.bytes());
         assert!(
@@ -233,8 +234,8 @@ fn set_m2l_blocks_in_a_store_is_set_m2l_blocks() {
         );
         assert_eq!(tables.build_report().store_bytes, Some(store.bytes()));
         // A second operator's blocks come from the store.
-        let mut again = HelmholtzTables::build_in(k(case), case.1, &choice, &Serial, &store);
-        again.set_m2l_blocks_in(&all, DEFAULT_BLOCK_BUDGET, &Serial, &store);
+        let mut again = HelmholtzTables::build(k(case), case.1, &choice, &Serial, Some(&store));
+        again.set_m2l_blocks(&all, DEFAULT_BLOCK_BUDGET, &Serial, Some(&store));
         assert_eq!(again.build_report().built(), 0, "{case:?}");
         assert_eq!(applications(&again), applications(&expected), "{case:?}");
     }
@@ -354,7 +355,7 @@ fn another_k_at_the_same_degrees_builds_its_own() {
 fn another_degree_at_the_same_k_builds_its_own() {
     // One k̂, level 2's degree changed, then its M2L degree raised above its translations'
     // (`TableChoice::m2l_degrees`, Helmholtz CH6.1h): only the parts of the changed degrees
-    // are built again, and each build is `build_by`'s bit for bit.
+    // are built again, and each build is the storeless build's bit for bit.
     let k_root = Complex::new(120.0, 6.0);
     let store = TableStore::<f64>::unbounded();
     stored(k_root, &[0, 0, 12, 10, 8], &Serial, &store);
@@ -376,8 +377,8 @@ fn another_degree_at_the_same_k_builds_its_own() {
         m2l_degrees: Some(&raised),
         ..TableChoice::new(DEFAULT_BLOCK_BUDGET)
     };
-    let expected = HelmholtzTables::<f64>::build_by(k_root, &degrees, &choice, &Serial);
-    let third = HelmholtzTables::build_in(k_root, &degrees, &choice, &Threads, &store);
+    let expected = HelmholtzTables::<f64>::build(k_root, &degrees, &choice, &Serial, None);
+    let third = HelmholtzTables::build(k_root, &degrees, &choice, &Threads, Some(&store));
     assert_eq!(applications(&third), applications(&expected));
     let report = third.build_report();
     assert!(

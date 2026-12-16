@@ -232,7 +232,7 @@
 //! under [`PlaneWaveRaise::Leaves`] and [`PlaneWaveRaise::M2l`] the M2M from the level to
 //! its parent reads, and the L2L into it fills, the first p_l degrees of its expansions
 //! ([`translation_degree`](HelmholtzOperator::translation_degree);
-//! `HelmholtzTables::build_with_m2l_degrees`), while the M2M from its children fills, and the
+//! `TableChoice::with_m2l_degrees`), while the M2M from its children fills, and the
 //! L2L to them reads, all p_w; under [`PlaneWaveRaise::M2l`] its leaves' operators (P2M, L2P,
 //! P2L into and M2P from its boxes) also work on the first p_l degrees, through a scratch
 //! expansion at p_l. The default, [`PlaneWaveRaise::Rule`] (signed off 2026-11-11), runs `M2l`
@@ -1575,7 +1575,7 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
             m2l_levels: Some(&none),
             ..TableChoice::new(block_budget)
         };
-        let tables = HelmholtzTables::build_by(k_root, degrees, &choice, &PoolParts(None));
+        let tables = HelmholtzTables::build(k_root, degrees, &choice, &PoolParts(None), None);
         let kernel = Kernel {
             k,
             densities,
@@ -2247,13 +2247,8 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
         // degrees, the RCR tables at them and the other families' levels read `precisions`.
         let (built, left_out) = kernel.split_waves(k_root, precisions.as_deref(), &parts);
         kernel.waves_left_out = left_out;
-        kernel.plane_waves = built.as_ref().map(|precisions| match store {
-            Some(store) => PlaneWaveM2l::build_with_reach_in(
-                k_root, &degrees, precisions, RHO_MAX, &parts, store,
-            ),
-            None => {
-                PlaneWaveM2l::build_with_reach_on(k_root, &degrees, precisions, RHO_MAX, &parts)
-            }
+        kernel.plane_waves = built.as_ref().map(|precisions| {
+            PlaneWaveM2l::build(k_root, &degrees, precisions, RHO_MAX, &parts, store)
         });
         kernel.plane_wave_report = kernel.plane_waves.as_ref().map_or_else(
             || TableBuild {
@@ -2279,30 +2274,21 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
         // node reads it (Helmholtz CH8.0b); the levels are agreed, so every rank makes the same
         // windows in this order.
         kernel.dense = dense_levels.map(|levels| {
-            let build = || match store {
-                Some(store) => DenseM2l::build_in(k_root, &degrees, &levels, &parts, store),
-                None => DenseM2l::build_on(k_root, &degrees, &levels, &parts),
-            };
+            let build = || DenseM2l::build(k_root, &degrees, &levels, &parts, store);
             match node {
                 Some(node) => node_tables::per_node(node, k_root, &degrees, &levels, build),
                 None => build(),
             }
         });
         kernel.classes = class_levels.map(|levels| {
-            let build = || match store {
-                Some(store) => ClassM2l::build_in(k_root, &degrees, &levels, &parts, store),
-                None => ClassM2l::build_on(k_root, &degrees, &levels, &parts),
-            };
+            let build = || ClassM2l::build(k_root, &degrees, &levels, &parts, store);
             match node {
                 Some(node) => node_tables::per_node(node, k_root, &degrees, &levels, build),
                 None => build(),
             }
         });
         kernel.batched = batched_levels.map(|levels| {
-            let build = || match store {
-                Some(store) => BatchedM2l::build_in(k_root, &degrees, &levels, &parts, store),
-                None => BatchedM2l::build_on(k_root, &degrees, &levels, &parts),
-            };
+            let build = || BatchedM2l::build(k_root, &degrees, &levels, &parts, store);
             match node {
                 Some(node) => node_tables::per_node(node, k_root, &degrees, &levels, build),
                 None => build(),
@@ -2407,27 +2393,20 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
                 block_levels: Some(block_levels),
                 ..TableChoice::new(kernel.block_budget)
             };
-            *tables = match (node, &kernel.table_store) {
-                (Some(node), store) => node_tables::rcr_per_node(
-                    node,
-                    k_root,
-                    translation,
-                    &choice,
-                    &parts,
-                    store.as_deref(),
-                ),
-                (None, Some(store)) => {
-                    HelmholtzTables::build_in(k_root, translation, &choice, &parts, store)
+            let store = kernel.table_store.as_deref();
+            *tables = match node {
+                Some(node) => {
+                    node_tables::rcr_per_node(node, k_root, translation, &choice, &parts, store)
                 }
-                (None, None) => HelmholtzTables::build_by(k_root, translation, &choice, &parts),
+                None => HelmholtzTables::build(k_root, translation, &choice, &parts, store),
             };
         } else {
-            match &kernel.table_store {
-                Some(store) => {
-                    tables.set_m2l_blocks_in(block_levels, kernel.block_budget, &parts, store)
-                }
-                None => tables.set_m2l_blocks(block_levels, kernel.block_budget, &parts),
-            }
+            tables.set_m2l_blocks(
+                block_levels,
+                kernel.block_budget,
+                &parts,
+                kernel.table_store.as_deref(),
+            );
         }
         timings.rcr += clock.elapsed();
         drop(store_build);

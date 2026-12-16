@@ -432,24 +432,27 @@ impl<T: RealScalar> Conversions<T> {
             + self.legendre_at.len() * size_of::<[usize; 4]>()
     }
 
-    /// The tables of [`new`](Self::new) for degree p and power scale s from `store` where it
-    /// holds them, keyed by (p, the bits of s), else built and put into it (Helmholtz CH2.2b2;
-    /// [`store`](crate::helmholtz::store)'s module documentation, "Keys"): `new`'s tables bit for
-    /// bit, held by `Arc` with the store. The report counts the one part built or reused, its
-    /// time and the bytes. One call is one build of the store's least-recently-used order.
-    /// An open store build ([`TableStore::begin_build`](crate::helmholtz::store::TableStore::begin_build))
-    /// makes it part of that build instead (Helmholtz CH2.2c).
+    /// The tables of [`new`](Self::new) for degree p and power scale s, with the report of their
+    /// build: one part built, its time and the bytes. With a `store`, taken from it where it holds
+    /// them, keyed by (p, the bits of s), else built and put into it (Helmholtz CH2.2b2;
+    /// [`store`](crate::helmholtz::store)'s module documentation, "Keys"), and the report counts
+    /// the one part built or reused: `new`'s tables bit for bit either way, held by `Arc` with the
+    /// store. One call is one build of the store's least-recently-used order, or part of an open
+    /// store build ([`TableStore::begin_build`](crate::helmholtz::store::TableStore::begin_build),
+    /// Helmholtz CH2.2c).
     ///
     /// # Panics
     ///
     /// As [`new`](Self::new).
-    pub fn build_in(p: usize, scale: f64, store: &TableStore<T>) -> (Arc<Self>, LevelBuild) {
+    pub fn build(p: usize, scale: f64, store: Option<&TableStore<T>>) -> (Arc<Self>, LevelBuild) {
         let key = PartKey::Conversions {
             degree: p,
             scale: scale.to_bits(),
         };
-        let number = store.begin();
-        if let Some(part) = store.get(&[key], number).pop().flatten() {
+        let held = store.map(|store| (store, store.begin()));
+        if let Some((store, number)) = held
+            && let Some(part) = store.get(&[key], number).pop().flatten()
+        {
             let conversions = part.conversions();
             let bytes = conversions.bytes();
             return (
@@ -464,10 +467,12 @@ impl<T: RealScalar> Conversions<T> {
         let clock = Instant::now();
         let conversions = Arc::new(Self::new(p, scale));
         let seconds = clock.elapsed();
-        store.insert(
-            [(key, Stored::Conversions(Arc::clone(&conversions)))],
-            number,
-        );
+        if let Some((store, number)) = held {
+            store.insert(
+                [(key, Stored::Conversions(Arc::clone(&conversions)))],
+                number,
+            );
+        }
         let bytes = conversions.bytes();
         (
             conversions,

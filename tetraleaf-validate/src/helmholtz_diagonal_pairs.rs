@@ -602,7 +602,7 @@ pub fn measure(
         .map(|&build| {
             let constants = build.bound_constants(false);
             let floor = constants.c_0 * constants.unit_roundoff;
-            let m2l = DiagonalM2l::<f64>::build_by(p, k, &all, build, &Serial);
+            let m2l = DiagonalM2l::<f64>::build(p, k, &all, build, &Serial, None);
             (build, m2l, class_bounds(p, k, constants), floor)
         })
         .collect();

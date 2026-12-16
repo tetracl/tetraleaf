@@ -12,9 +12,11 @@ use tetraleaf_math::orthonormal::harmonics;
 use tetraleaf_math::{Complex, Layout};
 use tetraleaf_ref::helmholtz::Level;
 use tetraleaf_tables::geometry::{M2L_OFFSET_COUNT, m2l_offset_index};
+use tetraleaf_tables::helmholtz::TableChoice;
 use tetraleaf_tables::helmholtz::classes::{ClassM2l, ClassScratch, CubeTransforms};
 use tetraleaf_tables::helmholtz::dense::DenseM2l;
 use tetraleaf_tables::helmholtz::{DEFAULT_BLOCK_BUDGET, HelmholtzTables};
+use tetraleaf_tables::parts::Serial;
 use tetraleaf_tables::symmetry::{SignedPermutation, class_representatives};
 
 use super::{BOUND, K_ROOTS, assert_same, compare, conditioning, input, weights, widened};
@@ -207,9 +209,15 @@ fn check_against_dense(
 fn every_offset_matches_dense() {
     for (re, im) in K_ROOTS {
         let k = Complex::new(re, im);
-        let tables = HelmholtzTables::<f64>::build(k, &DEGREES, DEFAULT_BLOCK_BUDGET);
-        let dense = DenseM2l::<f64>::build(k, &DEGREES, &LEVELS);
-        let classes = ClassM2l::<f64>::build(k, &DEGREES, &LEVELS);
+        let tables = HelmholtzTables::<f64>::build(
+            k,
+            &DEGREES,
+            &TableChoice::new(DEFAULT_BLOCK_BUDGET),
+            &Serial,
+            None,
+        );
+        let dense = DenseM2l::<f64>::build(k, &DEGREES, &LEVELS, &Serial, None);
+        let classes = ClassM2l::<f64>::build(k, &DEGREES, &LEVELS, &Serial, None);
         let worst = (2..5)
             .map(|level| check_against_dense(&tables, &dense, &classes, level))
             .fold(0.0, f64::max);
@@ -226,8 +234,8 @@ fn representatives_are_dense_bit_for_bit() {
         let k = Complex::new(re, im);
         let degrees = [0, 0, 5];
         let levels = [false, false, true];
-        let dense = DenseM2l::<f64>::build(k, &degrees, &levels);
-        let classes = ClassM2l::<f64>::build(k, &degrees, &levels);
+        let dense = DenseM2l::<f64>::build(k, &degrees, &levels, &Serial, None);
+        let classes = ClassM2l::<f64>::build(k, &degrees, &levels, &Serial, None);
         let len = Layout::new(5).len();
         let mut scratch = classes.scratch();
         for (class, d0) in class_representatives().into_iter().enumerate() {
@@ -251,7 +259,8 @@ fn each_vector_is_the_one_vector_application() {
     for (re, im) in [(3.0, 0.0), (3.0, 0.7)] {
         let k = Complex::new(re, im);
         let degrees = [0, 0, 6, 8];
-        let classes = ClassM2l::<f64>::build(k, &degrees, &[false, false, true, true]);
+        let classes =
+            ClassM2l::<f64>::build(k, &degrees, &[false, false, true, true], &Serial, None);
         let mut scratch = classes.scratch();
         let planes: &[usize] = if im == 0.0 { &[1, 2] } else { &[2] };
         for &planes in planes {
@@ -277,7 +286,7 @@ fn each_vector_is_the_one_vector_application() {
 fn one_plane_is_two_planes_with_zero_imaginary_part() {
     let k = Complex::new(2.0, 0.0);
     let degrees = [0, 0, 6];
-    let classes = ClassM2l::<f64>::build(k, &degrees, &[false, false, true]);
+    let classes = ClassM2l::<f64>::build(k, &degrees, &[false, false, true], &Serial, None);
     let mut scratch = classes.scratch();
     let len = Layout::new(6).len();
     for d in (0..M2L_OFFSET_COUNT).step_by(7) {
@@ -296,8 +305,8 @@ fn f32_tables_are_the_f64_tables_rounded() {
     let degrees = [0, 0, 6];
     let levels = [false, false, true];
     let (c64, c32) = (
-        ClassM2l::<f64>::build(k, &degrees, &levels),
-        ClassM2l::<f32>::build(k, &degrees, &levels),
+        ClassM2l::<f64>::build(k, &degrees, &levels, &Serial, None),
+        ClassM2l::<f32>::build(k, &degrees, &levels, &Serial, None),
     );
     for class in 0..16 {
         for (a, b) in c64.matrix(2, class).iter().zip(c32.matrix(2, class)) {
@@ -338,7 +347,7 @@ fn levels_are_selected_from_the_finest_within_the_budget() {
 
     let k = Complex::new(1.0, 0.0);
     let levels = ClassM2l::<f64>::select(&degrees, budget);
-    let classes = ClassM2l::<f64>::build(k, &degrees, &levels);
+    let classes = ClassM2l::<f64>::build(k, &degrees, &levels, &Serial, None);
     assert_eq!(classes.nlevels(), 6);
     for (l, &on) in levels.iter().enumerate() {
         assert_eq!(classes.is_class(l), on, "level {l}");
@@ -355,6 +364,8 @@ fn a_level_without_tables_is_refused() {
         Complex::new(1.0, 0.0),
         &[0, 0, 3, 3],
         &[false, false, false, true],
+        &Serial,
+        None,
     );
     let len = Layout::new(3).len();
     let mut scratch = classes.scratch();
@@ -372,7 +383,13 @@ fn a_level_without_tables_is_refused() {
 #[test]
 #[should_panic(expected = "multipole length")]
 fn a_short_multipole_is_refused() {
-    let classes = ClassM2l::<f64>::build(Complex::new(1.0, 0.0), &[0, 0, 3], &[false, false, true]);
+    let classes = ClassM2l::<f64>::build(
+        Complex::new(1.0, 0.0),
+        &[0, 0, 3],
+        &[false, false, true],
+        &Serial,
+        None,
+    );
     let len = Layout::new(3).len();
     let mut scratch = classes.scratch();
     classes.m2l(
@@ -389,7 +406,13 @@ fn a_short_multipole_is_refused() {
 #[test]
 #[should_panic(expected = "scratch for a degree below")]
 fn a_small_scratch_is_refused() {
-    let classes = ClassM2l::<f64>::build(Complex::new(1.0, 0.0), &[0, 0, 3], &[false, false, true]);
+    let classes = ClassM2l::<f64>::build(
+        Complex::new(1.0, 0.0),
+        &[0, 0, 3],
+        &[false, false, true],
+        &Serial,
+        None,
+    );
     let len = Layout::new(3).len();
     let mut scratch = ClassScratch::new(2);
     classes.m2l(
@@ -406,5 +429,11 @@ fn a_small_scratch_is_refused() {
 #[test]
 #[should_panic(expected = "levels 0 and 1")]
 fn class_tables_on_levels_0_and_1_are_refused() {
-    ClassM2l::<f64>::build(Complex::new(1.0, 0.0), &[0, 3, 3], &[false, true, true]);
+    ClassM2l::<f64>::build(
+        Complex::new(1.0, 0.0),
+        &[0, 3, 3],
+        &[false, true, true],
+        &Serial,
+        None,
+    );
 }
