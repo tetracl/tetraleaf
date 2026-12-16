@@ -1663,9 +1663,12 @@ fn check_default<'o, T: Stored + SimdScalar + Equivalence + Default>(
         RotationLayout::default_for(&report.info, fmm.p()),
         "{backend}: the default rotation layout"
     );
+    // `PlaneWave` from `Auto` on CUDA since Helmholtz CH7.5e (merge and shift, the default of
+    // `DevicePlaneWave`).
     let strategy_name = match fmm.strategy() {
         M2lStrategy::Dense => "Dense",
         M2lStrategy::Classes => "Classes, run as dense on the device",
+        M2lStrategy::PlaneWave => "PlaneWave, merge and shift on the device",
         _ => "Rotation",
     };
     assert_eq!(
@@ -1678,12 +1681,14 @@ fn check_default<'o, T: Stored + SimdScalar + Equivalence + Default>(
         .filter(|&l| !fmm.plan().level(l).v().is_empty())
         .count();
     let rotation = fmm.strategy() == M2lStrategy::Rotation;
+    let waves = fmm.strategy() == M2lStrategy::PlaneWave;
     assert_eq!(
-        (m2l_calls, report.rotations.len()),
-        match (kinds.contains(&OperatorKind::M2l), rotation) {
-            (false, _) => (0, 0),
-            (true, false) => (v_views, 0),
-            (true, true) => (0, v_views),
+        (m2l_calls, report.rotations.len(), report.plane_waves.len()),
+        match (kinds.contains(&OperatorKind::M2l), rotation, waves) {
+            (false, _, _) => (0, 0, 0),
+            (true, _, true) => (0, 0, v_views),
+            (true, false, false) => (v_views, 0, 0),
+            (true, true, false) => (0, v_views, 0),
         },
         "{backend}: one M2L report entry per V view with a pair"
     );
