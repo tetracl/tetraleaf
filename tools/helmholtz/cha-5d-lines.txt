@@ -1,0 +1,108 @@
+# The command lines of Helmholtz CHA.5d's A/B (tools/helmholtz/cha-5d-ab.py): <example> <ranks> <arguments…>.
+# Every flag of the three examples and every word of each flag at least once, on small cases. `@DIR@` is a directory
+# of the side's own (old or new). Lines starting `#` and empty lines are skipped.
+
+# helmholtz_accuracy: the problem, the resources, the degrees.
+helmholtz_accuracy 1
+helmholtz_accuracy 1 --kd 10,20 --kim 0,1 --eps 1e-3,1e-6 --charges real --samples 300 --no-gradients
+helmholtz_accuracy 1 --workload w2 --kd 10 --density constant
+helmholtz_accuracy 1 --workload w2:2000x5 --kd 0 --kim 4 --charges real --charges complex
+helmholtz_accuracy 1 --workload w4-plummer:3000 --kd 10 --density random
+helmholtz_accuracy 1 --workload w3:3000 --kd 20 --density planewave --phi-step product
+helmholtz_accuracy 1 --workload w1:2000 --kd 0 --kim 5 --charges real --rule ch2-3d1
+helmholtz_accuracy 1 --kd 10 --sources both --moments normal --dipole-prices measured
+helmholtz_accuracy 1 --kd 10 --sources dipoles --moments random --dipole-prices charges --vectors 1
+helmholtz_accuracy 1 --kd 10 --sources charges --vectors 2 --leaves reference --p2p reference,auto --threads 1,2 --oracle-threads 2 --evaluations 2
+helmholtz_accuracy 1 --kd 10 --leaves kernel --node-memory 50
+helmholtz_accuracy 1 --kd 20 --rule ch3-3
+helmholtz_accuracy 1 --kd 20 --rule ch4-3c2 --eps 1e-6
+helmholtz_accuracy 1 --kd 20 --rule s7 --eps 1e-6
+helmholtz_accuracy 1 --kd 20 --degree 6 --rule ch4-8b
+helmholtz_accuracy 1 --kd 20 --eps 1e-6 --degree 8
+helmholtz_accuracy 1 --kd 20 --degree 8 --eps 1e-6
+helmholtz_accuracy 1 --kd 20 --kim 2 --rule ch5-1b
+helmholtz_accuracy 1 --kd 20 --kim 3 --rule calibrated --m2l auto-pw --pruning default
+# helmholtz_accuracy: the M2L entries, the waves.
+helmholtz_accuracy 1 --kd 30 --m2l rotation,dense,classes,batched,batched-fused,auto,auto:6,auto-pw,auto-pw:8,sweep --levels
+helmholtz_accuracy 1 --kd 30 --eps 1e-6 --m2l planewave,planewave:1,planewave:2,planewave:3 --split auto,parents,children --raise rule,level,leaves,m2l --levels
+helmholtz_accuracy 1 --kd 30 --eps 1e-6 --m2l planewave-scan,planewave-scan:1,planewave-scan:2,planewave-scan:3 --levels
+helmholtz_accuracy 1 --workload w3:3000 --kd 20 --leaf-size auto,32 --c-leaf auto,2 --rcr-split auto,boxes,pairs --term on,off --block auto,4 --m2l auto,batched
+# helmholtz_accuracy: the diagonal form.
+helmholtz_accuracy 1 --kd 60 --eps 1e-6 --diagonal off,rule,auto,1e-5 --diagonal-build direct,interpolated --diagonal-costs machine,form,rcr --levels
+helmholtz_accuracy 1 --kd 60 --eps 1e-6 --m2l auto-pw --diagonal auto --diagonal-budget max --dense-node-budget 8 --phi-step product
+# helmholtz_accuracy: the near rules.
+helmholtz_accuracy 1 --kd 30 --m2l auto-pw --near-v off,cost,4,inf --near-wx off,cost,8,inf --empty-boxes on,off
+helmholtz_accuracy 1 --kd 30 --eps 1e-6 --m2l auto-pw --near-v cost --v-after-plan off,raised --v-raised pair,box --near-costs machine,complex
+# helmholtz_accuracy: Yukawa and complex k.
+helmholtz_accuracy 1 --workload w1:3000 --kd 0 --kim 10 --charges real --m2l auto-pw,auto --pruning off,default,1e-3 --yukawa-v before,chosen --eps 1e-6 --levels
+helmholtz_accuracy 1 --kd 20 --kim 5 --m2l auto-pw --pruning default,2e-3 --diagonal auto
+# helmholtz_accuracy: the H8 settings, the stores, at two ranks.
+helmholtz_accuracy 2 --kd 30 --m2l auto-pw --diagonal auto --node-tables node --signatures rank --diagonal-fill leader --dense-node-budget max --diagonal-budget 64 --top-bytes node:64 --routing tree4 --global-assignment assigned --multipole-buffers shared --work-cut on --work --top --table-store 256 --plane-wave-budget whole --block-budget 64 --dense-budget 64
+helmholtz_accuracy 2 --kd 20 --node-tables rank --top-bytes default --routing direct --global-assignment default --multipole-buffers default --dipole-prices default --work-cut off --diagonal-fill node --signatures node --density constant --plane-wave-budget 32
+helmholtz_accuracy 2 --kd 20 --node-tables auto --top-bytes off --routing tree --global-assignment shared --multipole-buffers per-level --m2l auto-pw --levels
+# helmholtz_accuracy: refused (exit 2 on both).
+helmholtz_accuracy 1 --bogus 1
+helmholtz_accuracy 1 --kd
+helmholtz_accuracy 1 --m2l bogus
+helmholtz_accuracy 1 --density planewave --charges real
+helmholtz_accuracy 1 --sources dipoles --vectors 2
+helmholtz_accuracy 1 --threads 0
+helmholtz_accuracy 1 --vectors 0
+helmholtz_accuracy 1 --phi-step rustfft
+helmholtz_accuracy 1 --p2p avx512
+helmholtz_accuracy 1 --near-v -1
+helmholtz_accuracy 1 --top-bytes node:x
+helmholtz_accuracy 1 --routing tree1
+
+# helmholtz_boxes (one rank).
+helmholtz_boxes 1 --kd 20
+helmholtz_boxes 1 --kd 20 --eps 1e-3,1e-6 --m2l rotation,default,defaults,planewave --pruning off --diagonal default,off
+helmholtz_boxes 1 --kd 20 --eps 1e-3 --study levels --raise-by 2 --raise-levels v --all-levels
+helmholtz_boxes 1 --kd 20 --eps 1e-3 --study single --raise-by 1,2 --raise-levels 2,3 --raise-together
+helmholtz_boxes 1 --kd 20 --eps 1e-6 --m2l defaults --study levels,m2l --class-runs --raise-factor 0.01
+helmholtz_boxes 1 --kd 20 --kim 2 --eps 1e-3 --rule ch4-3c3 --yukawa 1.5,0.25 --complex norm:2,0.5,3,0.1,4
+helmholtz_boxes 1 --kd 20 --kim 3 --eps 1e-6 --m2l defaults --diagonal off,s6,radii,level,fmm,1:1 --complex scaled:2,0.5,3
+helmholtz_boxes 1 --kd 20 --kim 3 --eps 1e-3 --complex real --rule ch5-1b
+helmholtz_boxes 1 --kd 20 --kim 3 --eps 1e-3 --complex larger --rule calibrated
+helmholtz_boxes 1 --kd 20 --kim 3 --eps 1e-3 --complex tightened --rule ch2-3d1
+helmholtz_boxes 1 --kd 20 --eps 1e-3 --rule 4.0,0.7,1.2,1.0,0.5,0.3,2.0 --rule ch4-8b
+helmholtz_boxes 1 --kd 20 --eps 1e-3 --rule 1.0,1.0,1.0,1.0,1.0,1.0,1.0,30 --rule ch3-3
+helmholtz_boxes 1 --kd 20 --eps 1e-3 --rule 1.0,1.0,1.0,1.0,1.0,1.0,1.0,30,2 --rule ch4-3c2
+helmholtz_boxes 1 --workload w1:3000 --kd 0 --kim 10 --charges real --eps 1e-6 --m2l defaults --pruning off,default,1e-3 --yukawa-v chosen
+helmholtz_boxes 1 --workload w1:3000 --kd 0 --kim 10 --charges real --eps 1e-6 --m2l default --yukawa-v before
+helmholtz_boxes 1 --kd 20 --eps 1e-3 --leaf-size uniform --margin 0.1 --offset 0.01,0.02,0.03 --refine 2 --refine-faces --refine-cells 1,1,1;2,2,2 --worst 4 --per-box 3 --full-max 100
+helmholtz_boxes 1 --kd 20 --eps 1e-3 --leaf-size 40 --m2l-off 3 --p2p reference --threads 2 --density constant
+helmholtz_boxes 1 --workload w3:3000 --kd 20 --eps 1e-3 --density planewave --reference-cache @DIR@/boxes
+helmholtz_boxes 1 --workload w3:3000 --kd 20 --eps 1e-6 --density planewave --reference-cache @DIR@/boxes
+# helmholtz_boxes: refused (exit 2 on both).
+helmholtz_boxes 1 --kd 20 --m2l-off 3 --study levels
+helmholtz_boxes 1 --bogus 1
+helmholtz_boxes 1 --threads 0
+helmholtz_boxes 1 --kd 10,20
+helmholtz_boxes 1 --eps 2
+helmholtz_boxes 1 --diagonal off,off
+helmholtz_boxes 1 --m2l-off 3,3
+helmholtz_boxes 1 --leaf-size 0
+helmholtz_boxes 1 --density planewave --charges real
+
+# helmholtz_fmm3d: `problem` writes the problem file (compared byte for byte), `compare` runs ours alone.
+helmholtz_fmm3d 1 problem --kd 20 --kim 2 --density constant --sources both --moments normal --samples 200 --out @DIR@/problem.bin
+helmholtz_fmm3d 1 compare
+helmholtz_fmm3d 1 compare --eps 1e-3,1e-6 --kd 20 --settings defaults --rule ch4-3c3 --leaf-size 32 --c-leaf 2 --evaluations 2 --p2p reference
+helmholtz_fmm3d 1 compare --kd 20 --settings harness --rule calibrated --threads 2 --oracle-threads 2
+helmholtz_fmm3d 1 problem --sources dipoles --moments normal --charges complex --density constant --samples 200 --out @DIR@/problem-dipoles.bin
+helmholtz_fmm3d 1 compare --sources dipoles --moments normal --charges complex --density constant --samples 200 --problem @DIR@/problem-dipoles.bin
+helmholtz_fmm3d 1 compare --kd 0 --kim 10 --charges real --workload w1:3000 --phi-step product --oracle-cache @DIR@/oracle
+helmholtz_fmm3d 1 compare --kd 0 --kim 10 --charges real --workload w1:3000 --phi-step product --oracle-cache @DIR@/oracle
+helmholtz_fmm3d 2 compare --kd 20 --kim 3 --settings defaults --workload w3:3000 --density planewave
+helmholtz_fmm3d 2 compare --kd 10 --workload w4-clusters:3000
+# helmholtz_fmm3d: refused (exit 2 on both).
+helmholtz_fmm3d 1 bogus
+helmholtz_fmm3d 1
+helmholtz_fmm3d 1 problem
+helmholtz_fmm3d 1 compare --reference 1e-12
+helmholtz_fmm3d 1 errors --eps 1e-3
+helmholtz_fmm3d 1 compare --rule ch3-3x
+helmholtz_fmm3d 1 compare --fmm3d nolabel
+helmholtz_fmm3d 1 compare --threads 0
+helmholtz_fmm3d 1 compare --settings library

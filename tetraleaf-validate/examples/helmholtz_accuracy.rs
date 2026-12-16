@@ -15,7 +15,8 @@
 //!
 //! - `--workload w`: `w1` (default), `w1:<n>` (W1's sphere at n points, for Yukawa: Helmholtz
 //!   CH2.1b), `w2`, `w2:<n>` and `w2:<n>x<r>` (W2's sphere at n points, the cap at 10 or r times
-//!   the density, for Yukawa: Helmholtz CH2.3d2), `w3` (ten points per wavelength), `w3:<n>`,
+//!   the density, for Yukawa: Helmholtz CH2.3d2), `w3` (ten points per wavelength: 5·10⁸ points
+//!   at kD = 500; §9.1's W3 of 10⁶ points is `w3:1000000`), `w3:<n>`,
 //!   `w4-<cube|sphere|plummer|clusters>:<n>` (`Workload::from_name`);
 //! - `--kd x,…`: Re kD (default 10); `--kim y,…`: Im kD (default 0; a list since Helmholtz
 //!   CH2.2a, each kD with each Im kD in turn, for a Yukawa sweep `--kd 0 --kim κ,…`);
@@ -413,6 +414,14 @@
 //!
 //! MPI is initialised with `Threading::Funneled`. Timings are wall times on this machine,
 //! reported and never asserted.
+//!
+//! Helmholtz CHA.5d: every option but `--m2l`, `--levels`, `--work` and `--top` is parsed by
+//! `tetraleaf_validate::helmholtz_flags`, the three Helmholtz harness examples' one parser (its
+//! table lists each option's words), which also gives this example `--settings harness|defaults`
+//! (default `harness`: each option not named is `Case::new`'s, as above; `defaults`: `Case::defaults`',
+//! every setting the library's, the unnamed `--m2l` then `auto-pw`), and `--yukawa c,c₂` and
+//! `--complex …` (`helmholtz_boxes`'). A run whose build or evaluation fails prints its error and
+//! the launch goes on; it exits with status 1 after its tables, on every rank.
 
 use std::time::{Duration, Instant};
 
@@ -421,12 +430,12 @@ use mpi::traits::*;
 use tetraleaf_exec::cost::M2lUnit;
 use tetraleaf_exec::fmm::{MultipoleRouting, OperatorKind};
 use tetraleaf_exec::helmholtz::{
-    ChargeKind, DEFAULT_DENSE_BUDGET, DIAGONAL_AUTO_MIN_KA, DegreeRule, Degrees, DiagonalCosts,
-    DipolePricing, GlobalAssignment, HelmholtzDiagonal, HelmholtzM2l, HelmholtzPhiStep,
-    LevelMemory, MultipoleBuffers, NodeTables, PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit,
-    Pruning, RUSTFFT_VERSION, RcrSplit, SourceType, TableStores, TopBytes, TransferBuild,
-    VAfterPlan, VNear, VRaisedPrice, Wavenumber, WxNear, YukawaVPrice, rustfft_cpu_features,
-    s7_degree, v_costs, wx_costs,
+    ChargeKind, DIAGONAL_AUTO_MIN_KA, DegreeRule, Degrees, DiagonalCosts, DipolePricing,
+    GlobalAssignment, HelmholtzDiagonal, HelmholtzM2l, HelmholtzPhiStep, LevelMemory,
+    MultipoleBuffers, NodeTables, PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit, Pruning,
+    RUSTFFT_VERSION, RcrSplit, SourceType, TableStores, TopBytes, TransferBuild, VAfterPlan, VNear,
+    VRaisedPrice, Wavenumber, WxNear, YukawaVPrice, rustfft_cpu_features, s7_degree, v_costs,
+    wx_costs,
 };
 use tetraleaf_exec::operator::{Isa, MulAdd, P2pChoice};
 use tetraleaf_math::Complex;
@@ -434,14 +443,18 @@ use tetraleaf_tables::helmholtz::plane_wave::Precision;
 use tetraleaf_tables::helmholtz::plane_wave::quadrature::domain_of;
 use tetraleaf_validate::bench::{cores, cpu_model, target};
 use tetraleaf_validate::helmholtz_accuracy::{
-    BUILD_PARTS, BUILD_PARTS_BEFORE_EVALUATE, Case, Density, FORM_COSTS, Moments, Oracle, Problem,
+    BUILD_PARTS, BUILD_PARTS_BEFORE_EVALUATE, Density, FORM_COSTS, Moments, Oracle, Problem,
     RCR_COSTS, RankMemory, Row, complex_k, run, sweep_crossovers,
 };
+use tetraleaf_validate::helmholtz_flags::{Arity, HarnessFlags, sweep};
 use tetraleaf_validate::helmholtz_workloads::Workload;
 use tetraleaf_validate::scaling::{resident_memory, routing_name};
 
-/// The command line.
+/// The command line: the shared flags (`helmholtz_flags`, Helmholtz CHA.5d) read against the base
+/// case (`--settings`), so that each field not named is the base case's value.
 struct Arguments {
+    /// The shared flags as named.
+    flags: HarnessFlags,
     workload: String,
     kds: Vec<f64>,
     kims: Vec<f64>,
@@ -561,22 +574,6 @@ fn plane_wave_levels(row: &Row, k: Complex<f64>) -> Vec<usize> {
         .collect()
 }
 
-/// Parses a comma-separated list.
-fn list<T: std::str::FromStr>(value: &str) -> Option<Vec<T>> {
-    value.split(',').map(|v| v.parse().ok()).collect()
-}
-
-/// A `--phi-step` entry: `product`, or `rustfft` in a build with the feature `rustfft` (`None`
-/// otherwise, so that the option is refused before MPI starts).
-fn phi_step(name: &str) -> Option<HelmholtzPhiStep> {
-    match name {
-        "product" => Some(HelmholtzPhiStep::Product),
-        #[cfg(feature = "rustfft")]
-        "rustfft" => Some(HelmholtzPhiStep::RustFft),
-        _ => None,
-    }
-}
-
 /// The φ step in one word, for the tables (Helmholtz CH4.6a2).
 fn phi_name(step: HelmholtzPhiStep) -> &'static str {
     match step {
@@ -588,12 +585,50 @@ fn phi_name(step: HelmholtzPhiStep) -> &'static str {
     }
 }
 
+/// This example's own flags; every other is a shared one (`helmholtz_flags`).
+const OWN: [(&str, Arity); 4] = [
+    ("--m2l", Arity::Value),
+    ("--levels", Arity::Switch),
+    ("--work", Arity::Switch),
+    ("--top", Arity::Switch),
+];
+
+/// One entry of `--m2l`.
+fn m2l_run(v: &str) -> Option<M2lRun> {
+    let fixed = |m2l, mul_add| Some(M2lRun::Fixed(m2l, mul_add, None));
+    match v {
+        "batched" => fixed(HelmholtzM2l::Batched, Some(MulAdd::Separate)),
+        "batched-fused" => fixed(HelmholtzM2l::Batched, Some(MulAdd::Fused)),
+        "auto-pw" => Some(M2lRun::AutoPlaneWave(None)),
+        "sweep" => Some(M2lRun::Sweep),
+        "planewave" => Some(M2lRun::PlaneWave(None)),
+        "planewave-scan" => Some(M2lRun::PlaneWaveScan(None)),
+        "planewave-scan:1" => Some(M2lRun::PlaneWaveScan(Some(Precision::Iprec1))),
+        "planewave-scan:2" => Some(M2lRun::PlaneWaveScan(Some(Precision::Iprec2))),
+        "planewave-scan:3" => Some(M2lRun::PlaneWaveScan(Some(Precision::Iprec3))),
+        "planewave:1" => Some(M2lRun::PlaneWave(Some(Precision::Iprec1))),
+        "planewave:2" => Some(M2lRun::PlaneWave(Some(Precision::Iprec2))),
+        "planewave:3" => Some(M2lRun::PlaneWave(Some(Precision::Iprec3))),
+        // `rotation`, `dense`, `classes`, `auto`: the setting's own words.
+        "rotation" | "dense" | "classes" | "auto" => fixed(v.parse().ok()?, None),
+        _ => match v.strip_prefix("auto-pw:") {
+            Some(d) => d.parse().ok().map(|d| M2lRun::AutoPlaneWave(Some(d))),
+            None => v
+                .strip_prefix("auto:")?
+                .parse()
+                .ok()
+                .map(|d| M2lRun::Fixed(HelmholtzM2l::Auto, None, Some(d))),
+        },
+    }
+}
+
 /// Parses the options of the module documentation; exits with a message on anything else.
 fn arguments() -> Arguments {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let usage = || -> ! {
+    let usage = |why: &str| -> ! {
         eprintln!(
-            "usage: helmholtz_accuracy [--workload w1|w1:<n>|w2|w2:<n>[x<r>]|w3|w3:<n>|w4-<distribution>:<n>] \
+            "helmholtz_accuracy: {why}\n\
+             usage: helmholtz_accuracy [--workload w1|w1:<n>|w2|w2:<n>[x<r>]|w3|w3:<n>|w4-<distribution>:<n>] \
              [--kd x,…] [--kim y,…] [--eps e,…|--degree p] [--charges real|complex] \
              [--density random|planewave|constant] [--vectors m] [--sources charges|dipoles|both] \
              [--moments random|normal] [--samples n] [--no-gradients] [--threads t,…] \
@@ -609,587 +644,116 @@ fn arguments() -> Arguments {
              [--diagonal-build direct|interpolated,…] [--phi-step product|rustfft,…] \
              [--term on|off,…] [--block auto|w,…] [--empty-boxes on|off,…] [--near-v off|cost|n|inf,…] [--near-wx off|cost|n|inf,…] \
              [--v-after-plan off|raised,…] [--leaf-size auto|n,…] [--c-leaf auto|c,…] [--levels] [--work] \
-             [--work-cut off|on] [--top-bytes off|default|node:MiB] [--routing direct|tree|treeF] [--global-assignment shared|assigned|default] [--multipole-buffers per-level|shared|default] [--evaluations n] [--table-store MB] [--pruning off|default|θ,…] [--node-memory ms]; \
+             [--work-cut off|on] [--top-bytes off|default|node:MiB] [--routing direct|tree|treeF] [--global-assignment shared|assigned|default] [--multipole-buffers per-level|shared|default] [--evaluations n] [--table-store MB] [--pruning off|default|θ,…] [--node-memory ms] [--settings harness|defaults] [--yukawa c,c₂] [--complex …]; \
              got {args:?}"
         );
         std::process::exit(2);
     };
+    let (flags, own) = HarnessFlags::parse(&args, &OWN).unwrap_or_else(|e| usage(&e.to_string()));
+    // The settings not named are the base case's (`--settings`); none of these fields depends on
+    // the workload, k or the degrees.
+    let base = flags.case(Workload::W1, (1.0, 0.0), Degrees::Tolerance(1e-3));
+    // `--eps` and `--degree`: the later named.
+    let degrees = match flags
+        .named()
+        .filter(|(f, _)| matches!(*f, "--eps" | "--degree"))
+        .last()
+        .map(|(f, _)| f)
+    {
+        Some("--degree") => vec![Degrees::PerLevel(vec![flags.degree.expect("named"); 64])],
+        Some(_) => flags
+            .eps
+            .as_ref()
+            .expect("named")
+            .iter()
+            .map(|e| Degrees::Tolerance(e.parse().expect("checked")))
+            .collect(),
+        None => vec![Degrees::Tolerance(1e-3)],
+    };
+    // The base case's M2L as an entry: Rotation (`Case::new`), or the library's Auto with its
+    // waves (`Case::defaults`).
+    let base_m2l = match base.m2l {
+        HelmholtzM2l::Auto if base.auto_plane_wave => {
+            M2lRun::AutoPlaneWave(base.m2l_plane_wave_min_degree)
+        }
+        m2l => M2lRun::Fixed(m2l, base.m2l_mul_add, base.m2l_max_degree),
+    };
     let mut parsed = Arguments {
-        workload: "w1".into(),
-        kds: vec![10.0],
-        kims: vec![0.0],
-        table_store: None,
-        degrees: vec![Degrees::Tolerance(1e-3)],
-        charges: ChargeKind::Complex,
-        density: Density::Random,
-        vectors: 1,
-        sources: SourceType::Charges,
-        moments: Moments::Random,
-        samples: 1000,
-        gradients: true,
-        threads: vec![1],
-        oracle_threads: None,
-        p2p: vec![P2pChoice::Auto],
-        reference_leaves: false,
-        m2l: vec![M2lRun::Fixed(HelmholtzM2l::Rotation, None, None)],
-        dense_budget: DEFAULT_DENSE_BUDGET,
-        dense_node_budget: None,
-        diagonal_budget: None,
-        signatures_per_rank: false,
-        diagonal_tables_by_leader: false,
-        node_memory: None,
-        node_tables: NodeTables::PerRank,
-        work_cut: false,
-        top_bytes: Some(TopBytes::Unbounded),
-        routing: None,
-        global_assignment: None,
-        multipole_buffers: None,
-        dipole_prices: None,
-        plane_wave_budget: None,
-        block_budget: None,
-        splits: vec![None],
-        rcr_splits: vec![None],
-        diagonals: vec![HelmholtzDiagonal::Off],
-        diagonal_builds: vec![TransferBuild::Direct],
-        phi_steps: vec![HelmholtzPhiStep::Product],
-        diagonal_costs: vec![None],
-        near_costs: vec![false],
-        yukawa_v: vec![None],
-        raises: vec![None],
-        terms: vec![true],
-        blocks: vec![None],
-        empty_boxes: vec![true],
-        near_v: vec![VNear::Off],
-        near_wx: vec![WxNear::Off],
-        v_after_plan: vec![VAfterPlan::Off],
-        v_raised: vec![None],
-        prunings: vec![Some(Pruning::Off)],
-        pruning_named: false,
-        leaf_sizes: vec![None],
-        c_leaves: vec![None],
-        s7: false,
-        degree_rule: None,
+        workload: flags.workload.clone().unwrap_or_else(|| "w1".into()),
+        kds: flags.kd.clone().unwrap_or_else(|| vec![10.0]),
+        kims: flags.kim.clone().unwrap_or_else(|| vec![0.0]),
+        table_store: flags.table_store,
+        degrees,
+        charges: base.charges,
+        density: base.density,
+        vectors: base.vectors,
+        sources: base.sources,
+        moments: base.moments,
+        samples: base.samples,
+        gradients: base.gradients,
+        threads: flags.threads.clone().unwrap_or_else(|| vec![1]),
+        oracle_threads: flags.oracle_threads,
+        p2p: sweep(&flags.p2p, base.p2p),
+        reference_leaves: base.reference_leaves,
+        m2l: vec![base_m2l],
+        dense_budget: base.dense_budget,
+        dense_node_budget: base.dense_node_budget,
+        node_tables: base.node_tables,
+        signatures_per_rank: base.signatures_per_rank,
+        diagonal_tables_by_leader: base.diagonal_tables_by_leader,
+        diagonal_budget: base.diagonal_budget,
+        node_memory: base.node_memory,
+        plane_wave_budget: base.plane_wave_budget,
+        block_budget: base.block_budget,
+        splits: sweep(&flags.split, base.plane_wave_split),
+        rcr_splits: sweep(&flags.rcr_split, base.rcr_split),
+        diagonals: sweep(&flags.diagonal, base.diagonal),
+        diagonal_builds: sweep(&flags.diagonal_build, base.diagonal_build),
+        phi_steps: sweep(&flags.phi_step, base.phi_step),
+        diagonal_costs: sweep(&flags.diagonal_costs, base.diagonal_costs),
+        near_costs: sweep(&flags.near_costs, base.v_costs.is_some()),
+        yukawa_v: sweep(&flags.yukawa_v, base.yukawa_v_price),
+        raises: sweep(&flags.raise, base.plane_wave_raise),
+        terms: sweep(&flags.term, base.batched_term),
+        blocks: sweep(&flags.block, base.m2l_block_targets),
+        empty_boxes: sweep(&flags.empty_boxes, base.empty_boxes),
+        near_v: sweep(&flags.near_v, base.near_v),
+        near_wx: sweep(&flags.near_wx, base.near_wx),
+        v_after_plan: sweep(&flags.v_after_plan, base.v_after_plan),
+        v_raised: sweep(&flags.v_raised, base.v_raised_price),
+        prunings: sweep(&flags.pruning, base.pruning),
+        pruning_named: flags.pruning.is_some(),
+        leaf_sizes: sweep(&flags.leaf_size, base.max_points_per_leaf),
+        c_leaves: sweep(&flags.c_leaf, base.c_leaf),
+        s7: flags.s7(),
+        degree_rule: flags.degree_rule(),
         levels: false,
         work: false,
+        work_cut: base.work_cut,
+        top_bytes: base.top_bytes,
+        routing: base.routing,
+        global_assignment: Some(base.global_assignment),
+        multipole_buffers: Some(base.multipole_buffers),
+        dipole_prices: Some(base.dipole_prices),
+        evaluations: base.evaluations,
         top: false,
-        evaluations: 1,
+        flags,
     };
-    let mut rest = args.as_slice();
-    loop {
-        rest = match rest {
-            [] => break,
-            [flag, tail @ ..] if flag == "--no-gradients" => {
-                parsed.gradients = false;
-                tail
-            }
-            [flag, tail @ ..] if flag == "--levels" => {
-                parsed.levels = true;
-                tail
-            }
-            [flag, tail @ ..] if flag == "--work" => {
-                parsed.work = true;
-                tail
-            }
-            [flag, tail @ ..] if flag == "--top" => {
-                parsed.top = true;
-                tail
-            }
-            [flag, value, tail @ ..] => {
-                let ok = match flag.as_str() {
-                    "--workload" => {
-                        parsed.workload = value.clone();
-                        Workload::from_name(value, 1.0).is_some()
-                    }
-                    "--kd" => list(value).map(|v| parsed.kds = v).is_some(),
-                    "--kim" => list(value).map(|v| parsed.kims = v).is_some(),
-                    "--table-store" => value
-                        .parse::<usize>()
-                        .ok()
-                        .and_then(|mb| mb.checked_mul(1 << 20))
-                        .map(|bytes| parsed.table_store = Some(bytes))
-                        .is_some(),
-                    "--eps" => list::<f64>(value)
-                        .map(|v| parsed.degrees = v.into_iter().map(Degrees::Tolerance).collect())
-                        .is_some(),
-                    "--degree" => value
-                        .parse::<usize>()
-                        .map(|p| parsed.degrees = vec![Degrees::PerLevel(vec![p; 64])])
-                        .is_ok(),
-                    "--charges" => match value.as_str() {
-                        "real" => Some(ChargeKind::Real),
-                        "complex" => Some(ChargeKind::Complex),
-                        _ => None,
-                    }
-                    .map(|c| parsed.charges = c)
-                    .is_some(),
-                    "--density" => Density::from_name(value)
-                        .map(|d| parsed.density = d)
-                        .is_some(),
-                    "--vectors" => value.parse().map(|v| parsed.vectors = v).is_ok(),
-                    "--sources" => source_type(value).map(|t| parsed.sources = t).is_some(),
-                    "--moments" => Moments::from_name(value)
-                        .map(|m| parsed.moments = m)
-                        .is_some(),
-                    "--samples" => value.parse().map(|v| parsed.samples = v).is_ok(),
-                    "--threads" => list(value).map(|v| parsed.threads = v).is_some(),
-                    "--p2p" => list::<P2pChoice>(value)
-                        .filter(|c| c.iter().all(|c| c.resolve().is_ok()))
-                        .map(|c| parsed.p2p = c)
-                        .is_some(),
-                    "--leaves" => match value.as_str() {
-                        "kernel" => {
-                            parsed.reference_leaves = false;
-                            true
-                        }
-                        "reference" => {
-                            parsed.reference_leaves = true;
-                            true
-                        }
-                        _ => false,
-                    },
-                    "--m2l" => value
-                        .split(',')
-                        .map(|v| {
-                            let fixed = |m2l, mul_add| Some(M2lRun::Fixed(m2l, mul_add, None));
-                            match v {
-                                "rotation" => fixed(HelmholtzM2l::Rotation, None),
-                                "dense" => fixed(HelmholtzM2l::Dense, None),
-                                "classes" => fixed(HelmholtzM2l::Classes, None),
-                                "batched" => fixed(HelmholtzM2l::Batched, Some(MulAdd::Separate)),
-                                "batched-fused" => {
-                                    fixed(HelmholtzM2l::Batched, Some(MulAdd::Fused))
-                                }
-                                "auto" => fixed(HelmholtzM2l::Auto, None),
-                                "auto-pw" => Some(M2lRun::AutoPlaneWave(None)),
-                                "sweep" => Some(M2lRun::Sweep),
-                                "planewave" => Some(M2lRun::PlaneWave(None)),
-                                "planewave-scan" => Some(M2lRun::PlaneWaveScan(None)),
-                                "planewave-scan:1" => {
-                                    Some(M2lRun::PlaneWaveScan(Some(Precision::Iprec1)))
-                                }
-                                "planewave-scan:2" => {
-                                    Some(M2lRun::PlaneWaveScan(Some(Precision::Iprec2)))
-                                }
-                                "planewave-scan:3" => {
-                                    Some(M2lRun::PlaneWaveScan(Some(Precision::Iprec3)))
-                                }
-                                "planewave:1" => Some(M2lRun::PlaneWave(Some(Precision::Iprec1))),
-                                "planewave:2" => Some(M2lRun::PlaneWave(Some(Precision::Iprec2))),
-                                "planewave:3" => Some(M2lRun::PlaneWave(Some(Precision::Iprec3))),
-                                _ => {
-                                    match v.strip_prefix("auto-pw:") {
-                                        Some(d) => {
-                                            d.parse().ok().map(|d| M2lRun::AutoPlaneWave(Some(d)))
-                                        }
-                                        None => v.strip_prefix("auto:")?.parse().ok().map(|d| {
-                                            M2lRun::Fixed(HelmholtzM2l::Auto, None, Some(d))
-                                        }),
-                                    }
-                                }
-                            }
-                        })
-                        .collect::<Option<Vec<_>>>()
-                        .map(|m| parsed.m2l = m)
-                        .is_some(),
-                    "--dense-budget" => value
-                        .parse::<usize>()
-                        .ok()
-                        .and_then(|mb| mb.checked_mul(1 << 20))
-                        .map(|bytes| parsed.dense_budget = bytes)
-                        .is_some(),
-                    "--dense-node-budget" => match value.as_str() {
-                        "max" => Some(usize::MAX),
-                        mb => mb
-                            .parse::<usize>()
-                            .ok()
-                            .and_then(|mb| mb.checked_mul(1 << 20)),
-                    }
-                    .map(|bytes| parsed.dense_node_budget = Some(bytes))
-                    .is_some(),
-                    "--diagonal-budget" => match value.as_str() {
-                        "max" => Some(usize::MAX),
-                        mb => mb
-                            .parse::<usize>()
-                            .ok()
-                            .and_then(|mb| mb.checked_mul(1 << 20)),
-                    }
-                    .map(|bytes| parsed.diagonal_budget = Some(bytes))
-                    .is_some(),
-                    "--signatures" => match value.as_str() {
-                        "rank" => Some(true),
-                        "node" => Some(false),
-                        _ => None,
-                    }
-                    .map(|per_rank| parsed.signatures_per_rank = per_rank)
-                    .is_some(),
-                    "--node-memory" => value
-                        .parse::<u64>()
-                        .ok()
-                        .filter(|&ms| ms > 0)
-                        .map(|ms| parsed.node_memory = Some(Duration::from_millis(ms)))
-                        .is_some(),
-                    "--diagonal-fill" => match value.as_str() {
-                        "leader" => Some(true),
-                        "node" => Some(false),
-                        _ => None,
-                    }
-                    .map(|by_leader| parsed.diagonal_tables_by_leader = by_leader)
-                    .is_some(),
-                    "--work-cut" => match value.as_str() {
-                        "on" => Some(true),
-                        "off" => Some(false),
-                        _ => None,
-                    }
-                    .map(|on| parsed.work_cut = on)
-                    .is_some(),
-                    "--top-bytes" => match value.as_str() {
-                        "off" => Some(Some(TopBytes::Unbounded)),
-                        "default" => Some(None),
-                        node => node
-                            .strip_prefix("node:")
-                            .and_then(|mib| mib.parse::<usize>().ok())
-                            .and_then(|mib| mib.checked_mul(1 << 20))
-                            .map(|bytes| Some(TopBytes::PerNode(bytes))),
-                    }
-                    .map(|bytes| parsed.top_bytes = bytes)
-                    .is_some(),
-                    "--routing" => match value.as_str() {
-                        "direct" => Some(MultipoleRouting::Direct),
-                        "tree" => Some(MultipoleRouting::default()),
-                        tree => tree
-                            .strip_prefix("tree")
-                            .and_then(|f| f.parse::<usize>().ok())
-                            .filter(|&fan_out| fan_out >= 2)
-                            .map(|fan_out| MultipoleRouting::Tree { fan_out }),
-                    }
-                    .map(|routing| parsed.routing = Some(routing))
-                    .is_some(),
-                    "--global-assignment" => match value.as_str() {
-                        "shared" => Some(Some(GlobalAssignment::Shared)),
-                        "assigned" => Some(Some(GlobalAssignment::Assigned)),
-                        "default" => Some(None),
-                        _ => None,
-                    }
-                    .map(|assignment| parsed.global_assignment = Some(assignment))
-                    .is_some(),
-                    "--multipole-buffers" => match value.as_str() {
-                        "per-level" => Some(Some(MultipoleBuffers::PerLevel)),
-                        "shared" => Some(Some(MultipoleBuffers::Shared)),
-                        "default" => Some(None),
-                        _ => None,
-                    }
-                    .map(|buffers| parsed.multipole_buffers = Some(buffers))
-                    .is_some(),
-                    "--dipole-prices" => match value.as_str() {
-                        "measured" => Some(Some(DipolePricing::Measured)),
-                        "charges" => Some(Some(DipolePricing::Charges)),
-                        "default" => Some(None),
-                        _ => None,
-                    }
-                    .map(|pricing| parsed.dipole_prices = Some(pricing))
-                    .is_some(),
-                    "--node-tables" => match value.as_str() {
-                        "auto" => Some(NodeTables::Auto),
-                        "rank" => Some(NodeTables::PerRank),
-                        "node" => Some(NodeTables::PerNode),
-                        _ => None,
-                    }
-                    .map(|tables| parsed.node_tables = tables)
-                    .is_some(),
-                    "--plane-wave-budget" => match value.as_str() {
-                        "whole" => Some(usize::MAX),
-                        mb => mb
-                            .parse::<usize>()
-                            .ok()
-                            .and_then(|mb| mb.checked_mul(1 << 20)),
-                    }
-                    .map(|bytes| parsed.plane_wave_budget = Some(bytes))
-                    .is_some(),
-                    "--block-budget" => value
-                        .parse::<usize>()
-                        .ok()
-                        .and_then(|mb| mb.checked_mul(1 << 20))
-                        .map(|bytes| parsed.block_budget = Some(bytes))
-                        .is_some(),
-                    "--split" => value
-                        .split(',')
-                        .map(|v| match v {
-                            "auto" => Some(None),
-                            "parents" => Some(Some(PlaneWaveSplit::Parents)),
-                            "children" => Some(Some(PlaneWaveSplit::Children)),
-                            _ => None,
-                        })
-                        .collect::<Option<Vec<_>>>()
-                        .map(|s| parsed.splits = s)
-                        .is_some(),
-                    "--rcr-split" => value
-                        .split(',')
-                        .map(|v| match v {
-                            "auto" => Some(None),
-                            "boxes" => Some(Some(RcrSplit::Boxes)),
-                            "pairs" => Some(Some(RcrSplit::Pairs)),
-                            _ => None,
-                        })
-                        .collect::<Option<Vec<_>>>()
-                        .map(|s| parsed.rcr_splits = s)
-                        .is_some(),
-                    "--diagonal" => value
-                        .split(',')
-                        .map(|v| match v {
-                            "off" => Some(HelmholtzDiagonal::Off),
-                            "rule" => Some(HelmholtzDiagonal::Rule),
-                            "auto" => Some(HelmholtzDiagonal::Auto),
-                            e => e
-                                .parse::<f64>()
-                                .ok()
-                                .filter(|e| *e > 0.0 && e.is_finite())
-                                .map(HelmholtzDiagonal::Tolerance),
-                        })
-                        .collect::<Option<Vec<_>>>()
-                        .map(|d| parsed.diagonals = d)
-                        .is_some(),
-                    "--v-after-plan" => value
-                        .split(',')
-                        .map(|v| match v {
-                            "off" => Some(VAfterPlan::Off),
-                            "raised" => Some(VAfterPlan::RaisedLevels),
-                            _ => None,
-                        })
-                        .collect::<Option<Vec<_>>>()
-                        .map(|v| parsed.v_after_plan = v)
-                        .is_some(),
-                    "--pruning" => value
-                        .split(',')
-                        .map(|v| match v {
-                            "off" => Some(Some(Pruning::Off)),
-                            "default" => Some(None),
-                            t => t
-                                .parse::<f64>()
-                                .ok()
-                                .map(Pruning::Threshold)
-                                .filter(|p| p.check().is_ok())
-                                .map(Some),
-                        })
-                        .collect::<Option<Vec<_>>>()
-                        .map(|v| {
-                            parsed.prunings = v;
-                            parsed.pruning_named = true;
-                        })
-                        .is_some(),
-                    "--v-raised" => value
-                        .split(',')
-                        .map(|v| match v {
-                            "pair" => Some(Some(VRaisedPrice::PerPair)),
-                            "box" => Some(Some(VRaisedPrice::PerBox)),
-                            _ => None,
-                        })
-                        .collect::<Option<Vec<_>>>()
-                        .map(|v| parsed.v_raised = v)
-                        .is_some(),
-                    "--near-costs" => value
-                        .split(',')
-                        .map(|v| match v {
-                            "machine" => Some(false),
-                            "complex" => Some(true),
-                            _ => None,
-                        })
-                        .collect::<Option<Vec<_>>>()
-                        .map(|c| parsed.near_costs = c)
-                        .is_some(),
-                    "--yukawa-v" => value
-                        .split(',')
-                        .map(|v| match v {
-                            "before" => Some(Some(YukawaVPrice::Before)),
-                            "chosen" => Some(Some(YukawaVPrice::Chosen)),
-                            _ => None,
-                        })
-                        .collect::<Option<Vec<_>>>()
-                        .map(|v| parsed.yukawa_v = v)
-                        .is_some(),
-                    "--diagonal-costs" => value
-                        .split(',')
-                        .map(|v| match v {
-                            "machine" => Some(None),
-                            "form" => Some(Some(FORM_COSTS)),
-                            "rcr" => Some(Some(RCR_COSTS)),
-                            _ => None,
-                        })
-                        .collect::<Option<Vec<_>>>()
-                        .map(|c| parsed.diagonal_costs = c)
-                        .is_some(),
-                    "--diagonal-build" => value
-                        .split(',')
-                        .map(|v| match v {
-                            "direct" => Some(TransferBuild::Direct),
-                            "interpolated" => Some(TransferBuild::Interpolated),
-                            _ => None,
-                        })
-                        .collect::<Option<Vec<_>>>()
-                        .map(|b| parsed.diagonal_builds = b)
-                        .is_some(),
-                    "--phi-step" => value
-                        .split(',')
-                        .map(phi_step)
-                        .collect::<Option<Vec<_>>>()
-                        .map(|p| parsed.phi_steps = p)
-                        .is_some(),
-                    "--raise" => value
-                        .split(',')
-                        .map(|v| match v {
-                            "rule" => Some(None),
-                            "level" => Some(Some(PlaneWaveRaise::Level)),
-                            "leaves" => Some(Some(PlaneWaveRaise::Leaves)),
-                            "m2l" => Some(Some(PlaneWaveRaise::M2l)),
-                            _ => None,
-                        })
-                        .collect::<Option<Vec<_>>>()
-                        .map(|r| parsed.raises = r)
-                        .is_some(),
-                    "--term" => value
-                        .split(',')
-                        .map(|v| match v {
-                            "on" => Some(true),
-                            "off" => Some(false),
-                            _ => None,
-                        })
-                        .collect::<Option<Vec<_>>>()
-                        .map(|t| parsed.terms = t)
-                        .is_some(),
-                    "--empty-boxes" => value
-                        .split(',')
-                        .map(|v| match v {
-                            "on" => Some(true),
-                            "off" => Some(false),
-                            _ => None,
-                        })
-                        .collect::<Option<Vec<_>>>()
-                        .map(|e| parsed.empty_boxes = e)
-                        .is_some(),
-                    "--leaf-size" => value
-                        .split(',')
-                        .map(|v| match v {
-                            "auto" => Some(None),
-                            n => n.parse::<usize>().ok().filter(|&n| n > 0).map(Some),
-                        })
-                        .collect::<Option<Vec<_>>>()
-                        .map(|n| parsed.leaf_sizes = n)
-                        .is_some(),
-                    "--c-leaf" => value
-                        .split(',')
-                        .map(|v| match v {
-                            "auto" => Some(None),
-                            c => c
-                                .parse::<f64>()
-                                .ok()
-                                .filter(|c| *c > 0.0 && c.is_finite())
-                                .map(Some),
-                        })
-                        .collect::<Option<Vec<_>>>()
-                        .map(|c| parsed.c_leaves = c)
-                        .is_some(),
-                    "--near-wx" => value
-                        .split(',')
-                        .map(|v| match v {
-                            "off" => Some(WxNear::Off),
-                            "cost" => Some(WxNear::CostModel),
-                            "inf" => Some(WxNear::Crossovers {
-                                w: f64::INFINITY,
-                                x: f64::INFINITY,
-                            }),
-                            n => n
-                                .parse::<f64>()
-                                .ok()
-                                .filter(|n| *n >= 0.0)
-                                .map(|n| WxNear::Crossovers { w: n, x: n }),
-                        })
-                        .collect::<Option<Vec<_>>>()
-                        .map(|n| parsed.near_wx = n)
-                        .is_some(),
-                    "--near-v" => value
-                        .split(',')
-                        .map(|v| match v {
-                            "off" => Some(VNear::Off),
-                            "cost" => Some(VNear::CostModel),
-                            "inf" => Some(VNear::Crossover(f64::INFINITY)),
-                            n => n
-                                .parse::<f64>()
-                                .ok()
-                                .filter(|n| *n >= 0.0)
-                                .map(VNear::Crossover),
-                        })
-                        .collect::<Option<Vec<_>>>()
-                        .map(|n| parsed.near_v = n)
-                        .is_some(),
-                    "--block" => value
-                        .split(',')
-                        .map(|v| match v {
-                            "auto" => Some(None),
-                            w => w.parse::<usize>().ok().filter(|&w| w > 0).map(Some),
-                        })
-                        .collect::<Option<Vec<_>>>()
-                        .map(|b| parsed.blocks = b)
-                        .is_some(),
-                    "--rule" => match value.as_str() {
-                        "calibrated" => Some((false, None)),
-                        "ch3-3" => Some((false, Some(DegreeRule::CH3_3))),
-                        "ch4-3c2" => Some((false, Some(DegreeRule::CH4_3C2))),
-                        "ch4-3c3" => Some((false, Some(DegreeRule::CH4_3C3))),
-                        "ch4-8b" => Some((false, Some(DegreeRule::CH4_8B))),
-                        "ch2-3d1" => Some((false, Some(DegreeRule::CH2_3D1))),
-                        "ch5-1b" => Some((false, Some(DegreeRule::CH5_1B))),
-                        "s7" => Some((true, None)),
-                        _ => None,
-                    }
-                    .map(|(s7, rule)| (parsed.s7, parsed.degree_rule) = (s7, rule))
-                    .is_some(),
-                    "--evaluations" => value
-                        .parse()
-                        .ok()
-                        .filter(|&n| n > 0)
-                        .map(|n| parsed.evaluations = n)
-                        .is_some(),
-                    "--oracle-threads" => value
-                        .parse()
-                        .map(|v| parsed.oracle_threads = Some(v))
-                        .is_ok(),
-                    _ => false,
-                };
-                if !ok {
-                    usage();
-                }
-                tail
-            }
-            _ => usage(),
-        };
-    }
-    if parsed.vectors == 0
-        || parsed.threads.contains(&0)
-        || parsed.kds.is_empty()
-        || parsed.kims.is_empty()
-        || parsed.p2p.is_empty()
-        || parsed.m2l.is_empty()
-    {
-        usage();
-    }
-    if parsed.density == Density::PlaneWave && parsed.charges == ChargeKind::Real {
-        eprintln!("helmholtz_accuracy: a plane wave's trace needs complex charges");
-        std::process::exit(2);
-    }
-    if parsed.sources.has_dipoles() && parsed.vectors > 1 {
-        eprintln!("helmholtz_accuracy: dipoles take one vector (--vectors 1)");
-        std::process::exit(2);
+    for flag in own {
+        match flag.name.as_str() {
+            "--levels" => parsed.levels = true,
+            "--work" => parsed.work = true,
+            "--top" => parsed.top = true,
+            _ => match flag.value().split(',').map(m2l_run).collect() {
+                Some(m2l) => parsed.m2l = m2l,
+                None => usage(&format!(
+                    "`--m2l {}`: not a value of the flag",
+                    flag.value()
+                )),
+            },
+        }
     }
     parsed
-}
-
-/// The sources of `--sources` (Helmholtz CH9.0b2): `charges`, `dipoles` or `both`.
-fn source_type(value: &str) -> Option<SourceType> {
-    match value {
-        "charges" => Some(SourceType::Charges),
-        "dipoles" => Some(SourceType::Dipoles),
-        "both" => Some(SourceType::ChargesAndDipoles),
-        _ => None,
-    }
 }
 
 /// The M2L of a row: `rotation`, or `dense l…`, `classes l…`, `batched l…` or
@@ -1609,6 +1173,9 @@ fn main() {
              | ---: | ---: | ---: | ---: | --- | --- |"
         );
     }
+    // Whether a run's build or evaluation failed: the launch then exits 1 after its tables
+    // (Helmholtz CHA.5d; review 2026-12-08, B32: CH2.2b1's failed W3 exited 0).
+    let mut failed = false;
     let mut levels: Vec<String> = Vec::new();
     let mut scratch_rows: Vec<String> = Vec::new();
     let mut left_out: Vec<String> = Vec::new();
@@ -1647,7 +1214,9 @@ fn main() {
     for (kd, kim) in pairs {
         let workload = Workload::from_name(&arguments.workload, kd).expect("checked");
         for degrees in &arguments.degrees {
-            let mut case = Case::new(workload, (kd, kim), degrees.clone());
+            let mut case = arguments
+                .flags
+                .base_case(workload, (kd, kim), degrees.clone());
             case.table_store = stores.clone();
             case.charges = arguments.charges;
             case.degree_rule = arguments.degree_rule;
@@ -3089,6 +2658,9 @@ fn main() {
                                             }
                                         }
                                         Err(error) => {
+                                            // Agreed over the ranks (`OtherRank`), so every
+                                            // rank exits 1 at the end (Helmholtz CHA.5d).
+                                            failed = true;
                                             if root {
                                                 eprintln!(
                                                     "{} at kD = {kd_string}: {error}",
@@ -3521,6 +3093,15 @@ fn main() {
                 ""
             }
         );
+    }
+    if failed {
+        if root {
+            eprintln!("helmholtz_accuracy: a run failed (above); exit status 1");
+        }
+        // MPI is finalised before the exit status is set.
+        drop(world);
+        drop(universe);
+        std::process::exit(1);
     }
 }
 

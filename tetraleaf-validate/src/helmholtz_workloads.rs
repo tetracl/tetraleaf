@@ -11,7 +11,7 @@
 //! | W1 at n | W1's sphere at a fixed N ([`Workload::W1n`]; Yukawa, Helmholtz CH2.1b) | `n` |
 //! | W2 | W1 with the polar cap of half-angle 30° about +z at ten times the density | about 1.6 N(W1) |
 //! | W2 at n | W2's sphere at a fixed n, the cap at r times the density ([`Workload::W2n`]; Yukawa, Helmholtz CH2.3d2) | about (1 + (r − 1) · 0.067) n |
-//! | W3 | uniform random points in the cube | `n`; [`Workload::w3_resolved`] at ten per wavelength |
+//! | W3 | uniform random points in the cube | `n`; [`Workload::w3_resolved`] at ten per wavelength (the examples' `w3`; §9.1's W3 is 10⁶ points, `w3:1000000`) |
 //! | W4 | a distribution of the Laplace gates ([`Distribution`]) | `n` |
 //!
 //! Charges are not part of a workload yet. The module is MPI-free. [`Workload::from_name`] reads
@@ -147,7 +147,9 @@ impl Workload {
 
 impl Workload {
     /// The workload of an example's `--workload` name at kD (W1, W2 and W3 resolved depend on it):
-    /// `w1`, `w2`, `w3` (resolved at ten points per wavelength); `w1:<n>` ([`Workload::W1n`]),
+    /// `w1`, `w2`, `w3` (resolved at ten points per wavelength, N = ⌈1000 (kD/2π)³⌉: 4.0·10⁶ at
+    /// kD = 100, 5.0·10⁸ at kD = 500, not §9.1's W3 of 10⁶ points, which is `w3:1000000`; Helmholtz
+    /// CHA.5d, review 2026-12-08, B32); `w1:<n>` ([`Workload::W1n`]),
     /// `w2:<n>` ([`Workload::W2n`], the cap at ten times the density) and `w2:<n>x<r>` (at r times),
     /// `w3:<n>`, `w4-<distribution>:<n>` ([`Distribution::from_name`]); `None` for anything else,
     /// a count of 0 or a cap below the density of the rest (r < 1).

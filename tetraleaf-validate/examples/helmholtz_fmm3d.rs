@@ -35,7 +35,8 @@
 //!
 //! CASE is:
 //!
-//! - `--workload w`: `w1` (default), `w2`, `w3` (ten points per wavelength), `w3:<n>`,
+//! - `--workload w`: `w1` (default), `w2`, `w3` (ten points per wavelength: 5·10⁸ points at
+//!   kD = 500; §9.1's W3 of 10⁶ points is `w3:1000000`), `w3:<n>`,
 //!   `w4-<cube|sphere|plummer|clusters>:<n>`;
 //! - `--kd x`: Re kD (default 10); `--kim y`: Im kD (default 0);
 //! - `--charges real|complex` (default complex), `--samples n` (default 1000);
@@ -106,6 +107,13 @@
 //! measured anyway, printed for CH9.1c's trace by stage and level against FMM3D's timed builds
 //! (`tools/helmholtz/ch9-1c-tables.py`).
 //!
+//! Helmholtz CHA.5d: every option but the step's files (`--out`, `--problem`, `--fmm3d`,
+//! `--reference`, `--oracle-cache`) is parsed by `tetraleaf_validate::helmholtz_flags`, the three
+//! Helmholtz harness examples' one parser, and so are its other settings (`--rule` with every
+//! rule's name or constants, `--yukawa`, `--complex`, the near rules, the M2L's and the H8
+//! settings: one value each, but `--eps`), named in a line "Settings named:" under the header when
+//! given; `--degree`, `--vectors`, `--no-gradients` and `--table-store` are refused.
+//!
 //! Run in release mode, on any number of ranks for `compare` (each rank passes a
 //! contiguous block of the points, rank 0 prints), with one BLAS thread. One charge
 //! vector, gradients on. Timings are wall times on this machine: ours the build and the
@@ -117,15 +125,13 @@ use std::path::{Path, PathBuf};
 use mpi::Threading;
 use mpi::traits::*;
 use tetraleaf_exec::geometry::{Domain, radius};
-use tetraleaf_exec::helmholtz::{
-    ChargeKind, DegreeRule, Degrees, HelmholtzM2l, HelmholtzPhiStep, SourceType,
-};
-use tetraleaf_exec::operator::P2pChoice;
+use tetraleaf_exec::helmholtz::{ChargeKind, DegreeRule, Degrees, HelmholtzM2l, HelmholtzPhiStep};
 use tetraleaf_validate::bench::{cores, cpu_model, target};
 use tetraleaf_validate::helmholtz_accuracy::{
-    BUILD_PARTS, BUILD_PARTS_BEFORE_EVALUATE, Case, Density, Moments, Oracle, OracleSource,
-    Problem, Row, complex_k, run_output,
+    BUILD_PARTS, BUILD_PARTS_BEFORE_EVALUATE, Case, Oracle, OracleSource, Problem, Row, complex_k,
+    run_output,
 };
+use tetraleaf_validate::helmholtz_flags::{Arity, Base, HarnessFlags};
 use tetraleaf_validate::helmholtz_fmm3d::{
     Crosscheck, Grid, Values, crosscheck, crosscheck_values, maxrss, problem_bytes, read_full,
     read_sampled, sample_errors, seconds, tree_seconds,
@@ -150,12 +156,8 @@ struct Arguments {
     workload: String,
     kd: f64,
     kim: f64,
-    charges: ChargeKind,
-    density: Density,
-    sources: SourceType,
-    moments: Moments,
-    defaults: bool,
-    samples: usize,
+    /// The shared flags (`helmholtz_flags`, Helmholtz CHA.5d): the problem and every setting.
+    flags: HarnessFlags,
     out: Option<PathBuf>,
     problem: Option<PathBuf>,
     eps: Vec<String>,
@@ -163,97 +165,89 @@ struct Arguments {
     reference: Option<String>,
     threads: usize,
     oracle_threads: Option<usize>,
-    p2p: P2pChoice,
-    evaluations: usize,
-    c_leaf: Option<f64>,
-    leaf_size: Option<usize>,
-    degree_rule: Option<DegreeRule>,
     oracle_cache: Option<PathBuf>,
-    phi_step: HelmholtzPhiStep,
 }
+
+/// This example's own flags; every other is a shared one (`helmholtz_flags`).
+const OWN: [(&str, Arity); 5] = [
+    ("--out", Arity::Value),
+    ("--problem", Arity::Value),
+    ("--fmm3d", Arity::Value),
+    ("--reference", Arity::Value),
+    ("--oracle-cache", Arity::Value),
+];
+
+/// The shared flags this example took before Helmholtz CHA.5d: any other named is listed under the
+/// header ("Settings named:").
+const NAMED_BEFORE: [&str; 18] = [
+    "--workload",
+    "--kd",
+    "--kim",
+    "--charges",
+    "--density",
+    "--sources",
+    "--moments",
+    "--settings",
+    "--samples",
+    "--eps",
+    "--threads",
+    "--oracle-threads",
+    "--p2p",
+    "--evaluations",
+    "--c-leaf",
+    "--leaf-size",
+    "--rule",
+    "--phi-step",
+];
 
 /// Parses the options of the module documentation; exits with a message on anything else.
 fn arguments() -> Arguments {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let usage = || -> ! {
+    let usage = |why: &str| -> ! {
         eprintln!(
-            "usage: helmholtz_fmm3d problem|compare|errors [--workload w1|w2|w3|w3:<n>|w4-<distribution>:<n>] \
+            "helmholtz_fmm3d: {why}\n\
+             usage: helmholtz_fmm3d problem|compare|errors [--workload w1|w2|w3|w3:<n>|w4-<distribution>:<n>] \
              [--kd x] [--kim y] [--charges real|complex] [--density random|planewave|constant] \
              [--sources charges|dipoles|both] [--moments random|normal] \
              [--settings harness|defaults] [--samples n] [--out FILE] \
              [--eps e,…] [--fmm3d label=PREFIX,…] [--reference e] [--problem FILE] \
              [--threads t] [--oracle-threads t] [--p2p auto|reference|<isa>] \
-             [--evaluations n] [--c-leaf c] [--leaf-size n] [--rule calibrated|ch4-3c3] \
-             [--oracle-cache DIR] [--phi-step product|rustfft]; got {args:?}"
+             [--evaluations n] [--c-leaf c] [--leaf-size n] [--rule calibrated|ch4-3c3|…] \
+             [--oracle-cache DIR] [--phi-step product|rustfft] [the other settings of helmholtz_flags]; \
+             got {args:?}"
         );
         std::process::exit(2);
     };
-    let Some((step, mut rest)) = args.split_first() else {
-        usage()
+    let Some((step, rest)) = args.split_first() else {
+        usage("no step")
     };
+    let (flags, own) = HarnessFlags::parse(rest, &OWN).unwrap_or_else(|e| usage(&e.to_string()));
+    // One setting per launch, the gradients on, one vector, the degrees by `--eps`.
+    flags
+        .single(&["--eps"])
+        .and_then(|()| flags.refuse(&["--degree", "--vectors", "--no-gradients", "--table-store"]))
+        .unwrap_or_else(|e| usage(&e.to_string()));
+    if flags.s7() {
+        usage("`--rule s7` is helmholtz_accuracy's");
+    }
     let mut parsed = Arguments {
         step: step.clone(),
-        workload: "w1".into(),
-        kd: 10.0,
-        kim: 0.0,
-        charges: ChargeKind::Complex,
-        density: Density::Random,
-        sources: SourceType::Charges,
-        moments: Moments::Random,
-        defaults: false,
-        samples: 1000,
+        workload: flags.workload.clone().unwrap_or_else(|| "w1".into()),
+        kd: flags.kd.as_ref().map_or(10.0, |v| v[0]),
+        kim: flags.kim.as_ref().map_or(0.0, |v| v[0]),
         out: None,
         problem: None,
-        eps: vec!["1e-3".into()],
+        eps: flags.eps.clone().unwrap_or_else(|| vec!["1e-3".into()]),
         fmm3d: Vec::new(),
         reference: None,
-        threads: 1,
-        oracle_threads: None,
-        p2p: P2pChoice::Auto,
-        evaluations: 1,
-        c_leaf: None,
-        leaf_size: None,
-        degree_rule: None,
+        threads: flags.threads.as_ref().map_or(1, |t| t[0]),
+        oracle_threads: flags.oracle_threads,
         oracle_cache: None,
-        phi_step: HelmholtzPhiStep::Product,
+        flags,
     };
-    while let [flag, value, tail @ ..] = rest {
-        let ok = match flag.as_str() {
-            "--workload" => {
-                parsed.workload = value.clone();
-                Workload::from_name(value, 1.0).is_some()
-            }
-            "--kd" => value.parse().map(|v| parsed.kd = v).is_ok(),
-            "--kim" => value.parse().map(|v| parsed.kim = v).is_ok(),
-            "--charges" => match value.as_str() {
-                "real" => Some(ChargeKind::Real),
-                "complex" => Some(ChargeKind::Complex),
-                _ => None,
-            }
-            .map(|c| parsed.charges = c)
-            .is_some(),
-            "--density" => Density::from_name(value)
-                .map(|d| parsed.density = d)
-                .is_some(),
-            "--sources" => match value.as_str() {
-                "charges" => Some(SourceType::Charges),
-                "dipoles" => Some(SourceType::Dipoles),
-                "both" => Some(SourceType::ChargesAndDipoles),
-                _ => None,
-            }
-            .map(|t| parsed.sources = t)
-            .is_some(),
-            "--moments" => Moments::from_name(value)
-                .map(|m| parsed.moments = m)
-                .is_some(),
-            "--settings" => match value.as_str() {
-                "harness" => Some(false),
-                "defaults" => Some(true),
-                _ => None,
-            }
-            .map(|d| parsed.defaults = d)
-            .is_some(),
-            "--samples" => value.parse().map(|v| parsed.samples = v).is_ok(),
+    for flag in &own {
+        let value = flag.value();
+        let ok = match flag.name.as_str() {
             "--out" => {
                 parsed.out = Some(value.into());
                 true
@@ -262,13 +256,6 @@ fn arguments() -> Arguments {
                 parsed.problem = Some(value.into());
                 true
             }
-            "--eps" => {
-                parsed.eps = value.split(',').map(str::to_owned).collect();
-                parsed
-                    .eps
-                    .iter()
-                    .all(|e| e.parse::<f64>().is_ok_and(|e| e > 0.0))
-            }
             "--fmm3d" => value
                 .split(',')
                 .map(|pair| pair.split_once('=').map(|(l, p)| (l.to_owned(), p.into())))
@@ -276,92 +263,52 @@ fn arguments() -> Arguments {
                 .map(|v| parsed.fmm3d = v)
                 .is_some(),
             "--reference" => {
-                parsed.reference = Some(value.clone());
+                parsed.reference = Some(value.to_owned());
                 value.parse::<f64>().is_ok_and(|e| e > 0.0)
             }
-            "--threads" => value.parse().map(|v| parsed.threads = v).is_ok(),
-            "--oracle-threads" => value
-                .parse()
-                .map(|v| parsed.oracle_threads = Some(v))
-                .is_ok(),
-            "--p2p" => value
-                .parse::<P2pChoice>()
-                .ok()
-                .filter(|c| c.resolve().is_ok())
-                .map(|c| parsed.p2p = c)
-                .is_some(),
-            "--evaluations" => value
-                .parse()
-                .ok()
-                .filter(|&n| n > 0)
-                .map(|n| parsed.evaluations = n)
-                .is_some(),
-            "--c-leaf" => value
-                .parse::<f64>()
-                .ok()
-                .filter(|c| c.is_finite() && *c > 0.0)
-                .map(|c| parsed.c_leaf = Some(c))
-                .is_some(),
-            "--leaf-size" => value
-                .parse::<usize>()
-                .ok()
-                .filter(|&n| n > 0)
-                .map(|n| parsed.leaf_size = Some(n))
-                .is_some(),
-            "--rule" => match value.as_str() {
-                "calibrated" => Some(None),
-                "ch4-3c3" => Some(Some(DegreeRule::CH4_3C3)),
-                _ => None,
-            }
-            .map(|r| parsed.degree_rule = r)
-            .is_some(),
-            "--oracle-cache" => {
+            _ => {
                 parsed.oracle_cache = Some(value.into());
                 true
             }
-            "--phi-step" => phi_step(value).map(|p| parsed.phi_step = p).is_some(),
-            _ => false,
         };
         if !ok {
-            usage();
+            usage(&format!("`{} {value}`: not a value of the flag", flag.name));
         }
-        rest = tail;
     }
-    let valid = rest.is_empty()
-        && !(parsed.density == Density::PlaneWave && parsed.charges == ChargeKind::Real)
-        && parsed.threads > 0
-        && parsed.samples > 0
-        && match parsed.step.as_str() {
-            "problem" => parsed.out.is_some(),
-            "compare" => parsed.reference.is_none() || !parsed.fmm3d.is_empty(),
-            "errors" => parsed.reference.is_none() && !parsed.fmm3d.is_empty(),
-            _ => false,
-        };
+    let valid = match parsed.step.as_str() {
+        "problem" => parsed.out.is_some(),
+        "compare" => parsed.reference.is_none() || !parsed.fmm3d.is_empty(),
+        "errors" => parsed.reference.is_none() && !parsed.fmm3d.is_empty(),
+        _ => false,
+    };
     if !valid {
-        usage();
+        usage("the step and its files do not go together");
     }
     parsed
 }
 
-/// A `--phi-step` value: `product`, or `rustfft` in a build with the feature `rustfft` (`None`
-/// otherwise, so that the option is refused before MPI starts; Helmholtz CH9.1a1).
-fn phi_step(name: &str) -> Option<HelmholtzPhiStep> {
-    match name {
-        "product" => Some(HelmholtzPhiStep::Product),
-        #[cfg(feature = "rustfft")]
-        "rustfft" => Some(HelmholtzPhiStep::RustFft),
-        _ => None,
-    }
+/// The φ step in one word, for the header and the log (Helmholtz CH9.1a1).
+fn phi_name(step: HelmholtzPhiStep) -> String {
+    step.to_string()
 }
 
-/// The φ step in one word, for the header and the log (Helmholtz CH9.1a1).
-fn phi_name(step: HelmholtzPhiStep) -> &'static str {
-    match step {
-        HelmholtzPhiStep::Product => "product",
-        #[cfg(feature = "rustfft")]
-        HelmholtzPhiStep::RustFft => "rustfft",
-        // `HelmholtzPhiStep` is non-exhaustive: a back end of a later task.
-        _ => "other",
+/// The header's degree rule: empty for the library's, CH4.3c3's in its words before Helmholtz
+/// CHA.5d, any other by its flags.
+fn rule_name(flags: &HarnessFlags) -> String {
+    match flags.degree_rule() {
+        None => String::new(),
+        Some(rule) if rule == DegreeRule::CH4_3C3 => {
+            ", the degree rule CH4.3c3's (DegreeRule::CH4_3C3)".into()
+        }
+        Some(_) => format!(
+            ", the degree rule of {}",
+            flags
+                .named()
+                .filter(|(f, _)| matches!(*f, "--rule" | "--yukawa" | "--complex"))
+                .map(|(f, v)| format!("`{f} {v}`"))
+                .collect::<Vec<_>>()
+                .join(" ")
+        ),
     }
 }
 
@@ -748,26 +695,11 @@ fn errors(arguments: &Arguments, case: &Case, problem: &Problem, workload: Workl
 fn main() {
     let arguments = arguments();
     let workload = Workload::from_name(&arguments.workload, arguments.kd).expect("checked");
-    let mut case = if arguments.defaults {
-        Case::defaults
-    } else {
-        Case::new
-    }(
+    let mut case = arguments.flags.case(
         workload,
         (arguments.kd, arguments.kim),
         Degrees::Tolerance(1e-3),
     );
-    case.charges = arguments.charges;
-    case.density = arguments.density;
-    case.sources = arguments.sources;
-    case.moments = arguments.moments;
-    case.samples = arguments.samples;
-    case.p2p = arguments.p2p;
-    case.evaluations = arguments.evaluations;
-    case.c_leaf = arguments.c_leaf.or(case.c_leaf);
-    case.degree_rule = arguments.degree_rule;
-    case.max_points_per_leaf = arguments.leaf_size.or(case.max_points_per_leaf);
-    case.phi_step = arguments.phi_step;
     let problem = Problem::new(&case);
     let bytes = problem_bytes(&problem, 0, SEED);
     if arguments.step == "problem" {
@@ -856,20 +788,28 @@ fn main() {
             },
             case.density.name(),
             sources_name(&case),
-            if arguments.defaults {
+            if arguments.flags.base == Base::Defaults {
                 "the library's defaults (Case::defaults)"
             } else {
                 "the harness's (Case::new: M2L by Rotation, the diagonal form off)"
             },
-            if arguments.degree_rule.is_some() {
-                ", the degree rule CH4.3c3's (DegreeRule::CH4_3C3)"
-            } else {
-                ""
-            },
+            rule_name(&arguments.flags),
             phi_name(case.phi_step),
         );
-        if let Some(n) = arguments.leaf_size {
+        if let Some(n) = case
+            .max_points_per_leaf
+            .filter(|_| arguments.flags.is_named("--leaf-size"))
+        {
             println!("Leaf size: {n} points per leaf (`--leaf-size`)");
+        }
+        let others: Vec<String> = arguments
+            .flags
+            .named()
+            .filter(|(flag, _)| !NAMED_BEFORE.contains(flag))
+            .map(|(flag, value)| format!("{flag} {value}").trim_end().to_owned())
+            .collect();
+        if !others.is_empty() {
+            println!("Settings named: {}", others.join(" "));
         }
         if let Some((token, run)) = &reference {
             let e = sample_errors(&run.sampled, &oracle, 0);
