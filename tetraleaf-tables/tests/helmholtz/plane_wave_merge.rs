@@ -17,6 +17,7 @@ use tetraleaf_tables::helmholtz::plane_wave::merge::{
 use tetraleaf_tables::helmholtz::plane_wave::pair::shift_add;
 use tetraleaf_tables::helmholtz::plane_wave::quadrature::{RHO_MAX, domain_of};
 use tetraleaf_tables::helmholtz::plane_wave::{Precision, Quadrature};
+use tetraleaf_tables::parts::Serial;
 use tetraleaf_tables::plane_wave::geometry::{
     CHILDREN, Direction, MergeGeometry, child_bits, slot_coordinates,
 };
@@ -265,7 +266,7 @@ fn build_takes_named_precisions() {
         None,
         Some(Precision::Iprec2),
     ];
-    let m2l = PlaneWaveM2l::<f64>::build(k_root, &degrees, &named);
+    let m2l = PlaneWaveM2l::<f64>::build(k_root, &degrees, &named, RHO_MAX, &Serial, None);
     assert_eq!(m2l.nlevels(), 6);
     assert_eq!(
         (0..6).map(|l| m2l.precision(l)).collect::<Vec<_>>(),
@@ -283,7 +284,7 @@ fn build_takes_named_precisions() {
     assert_eq!(level.tables().p(), 8);
     assert_eq!(m2l.bytes(), level.bytes() + m2l.level(5).unwrap().bytes());
     assert!(level.bytes() > level.tables().bytes());
-    let none = PlaneWaveM2l::<f64>::build(k_root, &degrees, &[None; 6]);
+    let none = PlaneWaveM2l::<f64>::build(k_root, &degrees, &[None; 6], RHO_MAX, &Serial, None);
     assert_eq!(none.bytes(), 0);
 }
 
@@ -303,11 +304,11 @@ fn shifts(level: &MergeLevel<f64>, geometry: &MergeGeometry) -> Vec<f64> {
     out
 }
 
-/// The counts for a smaller reach (Helmholtz CH6.2e): `build_with_reach` at the corner's
-/// reach is `build` bit for bit; at FMM3D's reach 4 every level has at most the corner's
-/// waves, its quadrature's counts those of `Quadrature::with_reach`.
+/// The counts for a smaller reach (Helmholtz CH6.2e): two builds at the
+/// corner's reach `RHO_MAX` are the same bits; at FMM3D's reach 4 every level has at most the
+/// corner's waves, its quadrature's counts those of `Quadrature::with_reach`.
 #[test]
-fn build_with_reach_takes_the_counts_of_the_reach() {
+fn build_takes_the_counts_of_the_reach() {
     let k_root = C::new(60.0, 0.5);
     let degrees = [8, 8, 9, 10, 11];
     let named = [
@@ -317,9 +318,9 @@ fn build_with_reach_takes_the_counts_of_the_reach() {
         Some(Precision::Iprec2),
         Some(Precision::Iprec1),
     ];
-    let corner = PlaneWaveM2l::<f64>::build(k_root, &degrees, &named);
-    let same = PlaneWaveM2l::<f64>::build_with_reach(k_root, &degrees, &named, RHO_MAX);
-    let fewer = PlaneWaveM2l::<f64>::build_with_reach(k_root, &degrees, &named, 4.0);
+    let corner = PlaneWaveM2l::<f64>::build(k_root, &degrees, &named, RHO_MAX, &Serial, None);
+    let same = PlaneWaveM2l::<f64>::build(k_root, &degrees, &named, RHO_MAX, &Serial, None);
+    let fewer = PlaneWaveM2l::<f64>::build(k_root, &degrees, &named, 4.0, &Serial, None);
     let geometry = corner.geometry();
     for (l, precision) in named.iter().enumerate().skip(2) {
         let (a, b, c) = (
@@ -345,13 +346,23 @@ fn build_refuses_a_precision_on_level_one() {
         C::new(1.0, 0.0),
         &[4, 4, 4],
         &[None, Some(Precision::Iprec1), None],
+        RHO_MAX,
+        &Serial,
+        None,
     );
 }
 
 #[test]
 #[should_panic(expected = "one precision per level")]
 fn build_refuses_a_short_precision_list() {
-    let _ = PlaneWaveM2l::<f64>::build(C::new(1.0, 0.0), &[4, 4, 4], &[None, None]);
+    let _ = PlaneWaveM2l::<f64>::build(
+        C::new(1.0, 0.0),
+        &[4, 4, 4],
+        &[None, None],
+        RHO_MAX,
+        &Serial,
+        None,
+    );
 }
 
 #[test]

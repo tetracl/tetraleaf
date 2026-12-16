@@ -1,0 +1,42 @@
+# The command lines of Helmholtz CHA.5e's A/B (tools/helmholtz/cha-5d-ab.py, reused): <example> <ranks> <arguments…>.
+# The lines of cha-5d-lines.txt that run an FMM: every M2L family, the waves, the diagonal form with both builds, the
+# near rules, Yukawa and complex k with pruning, the defaults, and at two ranks the tables per node with the table store
+# (docs/helmholtz/tasks/CHA.5e.md, "Tests that prove it"). `@DIR@` is a directory of the side's own (old or new).
+
+# helmholtz_accuracy: the problem, the degrees.
+helmholtz_accuracy 1
+helmholtz_accuracy 1 --kd 10,20 --kim 0,1 --eps 1e-3,1e-6 --charges real --samples 300 --no-gradients
+helmholtz_accuracy 1 --workload w2:2000x5 --kd 0 --kim 4 --charges real --charges complex
+helmholtz_accuracy 1 --kd 10 --sources both --moments normal --dipole-prices measured
+helmholtz_accuracy 1 --kd 10 --sources charges --vectors 2 --leaves reference --p2p reference,auto --threads 1,2 --oracle-threads 2 --evaluations 2
+helmholtz_accuracy 1 --kd 20 --kim 3 --rule calibrated --m2l auto-pw --pruning default
+helmholtz_accuracy 1 --kd 20 --settings defaults
+helmholtz_accuracy 1 --kd 20 --kim 3 --settings defaults
+helmholtz_accuracy 1 --workload w1:3000 --kd 0 --kim 10 --charges real --settings defaults
+# helmholtz_accuracy: the M2L families, the waves.
+helmholtz_accuracy 1 --kd 30 --m2l rotation,dense,classes,batched,batched-fused,auto,auto:6,auto-pw,auto-pw:8,sweep --levels
+helmholtz_accuracy 1 --kd 30 --eps 1e-6 --m2l planewave,planewave:1,planewave:2,planewave:3 --split auto,parents,children --raise rule,level,leaves,m2l --levels
+helmholtz_accuracy 1 --workload w3:3000 --kd 20 --leaf-size auto,32 --c-leaf auto,2 --rcr-split auto,boxes,pairs --term on,off --block auto,4 --m2l auto,batched
+# helmholtz_accuracy: the diagonal form.
+helmholtz_accuracy 1 --kd 60 --eps 1e-6 --diagonal off,rule,auto,1e-5 --diagonal-build direct,interpolated --diagonal-costs machine,form,rcr --levels
+helmholtz_accuracy 1 --kd 60 --eps 1e-6 --m2l auto-pw --diagonal auto --diagonal-budget max --dense-node-budget 8 --phi-step product
+# helmholtz_accuracy: the near rules.
+helmholtz_accuracy 1 --kd 30 --m2l auto-pw --near-v off,cost,4,inf --near-wx off,cost,8,inf --empty-boxes on,off
+helmholtz_accuracy 1 --kd 30 --eps 1e-6 --m2l auto-pw --near-v cost --v-after-plan off,raised --v-raised pair,box --near-costs machine,complex
+# helmholtz_accuracy: Yukawa and complex k.
+helmholtz_accuracy 1 --workload w1:3000 --kd 0 --kim 10 --charges real --m2l auto-pw,auto --pruning off,default,1e-3 --yukawa-v before,chosen --eps 1e-6 --levels
+helmholtz_accuracy 1 --kd 20 --kim 5 --m2l auto-pw --pruning default,2e-3 --diagonal auto
+# helmholtz_accuracy: the H8 settings, the tables per node, the store, at two ranks.
+helmholtz_accuracy 2 --kd 30 --m2l auto-pw --diagonal auto --node-tables node --signatures rank --diagonal-fill leader --dense-node-budget max --diagonal-budget 64 --top-bytes node:64 --routing tree4 --global-assignment assigned --multipole-buffers shared --work-cut on --work --top --table-store 256 --plane-wave-budget whole --block-budget 64 --dense-budget 64
+helmholtz_accuracy 2 --kd 20 --node-tables rank --top-bytes default --routing direct --global-assignment default --multipole-buffers default --dipole-prices default --work-cut off --diagonal-fill node --signatures node --density constant --plane-wave-budget 32
+helmholtz_accuracy 2 --kd 30 --m2l dense,classes,batched --node-tables node --table-store 256 --levels
+helmholtz_accuracy 2 --kd 60 --eps 1e-6 --diagonal auto --diagonal-build interpolated --node-tables node --table-store 256 --levels
+
+# helmholtz_boxes (one rank).
+helmholtz_boxes 1 --kd 20 --eps 1e-3,1e-6 --m2l rotation,default,defaults,planewave --pruning off --diagonal default,off
+helmholtz_boxes 1 --kd 20 --kim 3 --eps 1e-6 --m2l defaults --diagonal off,s6,radii,level,fmm --complex scaled:2,0.5,3
+helmholtz_boxes 1 --kd 20 --settings defaults
+
+# helmholtz_fmm3d: `compare` runs ours alone.
+helmholtz_fmm3d 1 compare --eps 1e-3,1e-6 --kd 20 --settings defaults --rule ch4-3c3 --leaf-size 32 --c-leaf 2 --evaluations 2 --p2p reference
+helmholtz_fmm3d 2 compare --kd 20 --kim 3 --settings defaults --workload w3:3000 --density planewave

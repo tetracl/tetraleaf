@@ -33,15 +33,19 @@
 //! while both counts' chains err by 10⁻⁹ to 10⁻⁵ absolute, the default's up to about 3× the
 //! converged counts' (the report's §3).
 
-use tetraleaf_exec::helmholtz::{Wavenumber, degree};
+use tetraleaf_exec::helmholtz::Wavenumber;
+
+use tetraleaf_exec::helmholtz::rules::degree;
 use tetraleaf_math::Layout;
 use tetraleaf_ref::Frame;
 use tetraleaf_ref::helmholtz::{Level, Workspace, leaf};
 use tetraleaf_tables::geometry::m2l_offsets;
+use tetraleaf_tables::helmholtz::TableChoice;
 use tetraleaf_tables::helmholtz::plane_wave::pair::{Nodes, PlaneWaveLevel};
 use tetraleaf_tables::helmholtz::plane_wave::quadrature::{DOMAINS, RHO_MAX, rectangle};
 use tetraleaf_tables::helmholtz::plane_wave::{Precision, Quadrature};
 use tetraleaf_tables::helmholtz::{DEFAULT_BLOCK_BUDGET, HelmholtzTables};
+use tetraleaf_tables::parts::Serial;
 use tetraleaf_tables::plane_wave::geometry::{Direction, slot_of};
 
 use super::common::{C, Rng};
@@ -241,7 +245,13 @@ impl Worst {
 fn check(kappa: C, epsilon: f64, worst: &mut Worst) {
     let k = Wavenumber::new(kappa.re, kappa.im).expect("a valid wavenumber");
     let p = degree(&k, CIRCUMRADIUS, epsilon);
-    let rcr = HelmholtzTables::<f64>::build(kappa * 2.0, &[0, 0, p], DEFAULT_BLOCK_BUDGET);
+    let rcr = HelmholtzTables::<f64>::build(
+        kappa * 2.0,
+        &[0, 0, p],
+        &TableChoice::new(DEFAULT_BLOCK_BUDGET),
+        &Serial,
+        None,
+    );
     let k_hat = rcr.k_hat(LEVEL);
     let default = Quadrature::new(kappa, Precision::Iprec2).expect("κ in the tables");
     assert_eq!(default.reach(), RHO_MAX);

@@ -54,7 +54,7 @@
 //!
 //! # The build in parts
 //!
-//! [`DiagonalM2l::build_by`] cuts the build into parts of one ring of one class (Helmholtz
+//! [`DiagonalM2l::build`] cuts the build into parts of one ring of one class (Helmholtz
 //! CH4.2c1; one part per class before), (2p + 1) parts per class, and the interpolated build
 //! first into one part per class for its angle tables: on a node's threads a level's build
 //! then costs about its classes' work over the threads, not one class's (CH4.2b2's report §5,
@@ -65,11 +65,11 @@
 //!
 //! # The store
 //!
-//! [`DiagonalM2l::build_in`] (Helmholtz CH2.2b2) takes each class's transfer functions from a
+//! [`DiagonalM2l::build`] with a store (Helmholtz CH2.2b2) takes each class's transfer functions from a
 //! [`TableStore`] where it holds them, keyed by (k̂ as bits, p, the class, the build), and puts
 //! the classes it computes into it ([`store`](crate::helmholtz::store)'s module documentation):
 //! since each part is a function of those inputs and its ring alone, the tables are
-//! `build_by`'s bit for bit. A level of k̂_l at k is level l + 1 at 2k on one domain, so an
+//! those built without it bit for bit. A level of k̂_l at k is level l + 1 at 2k on one domain, so an
 //! octave sweep reuses the classes of every level but the new coarse ones. The classes are
 //! held by `Arc`, one each, shared with the store; [`DiagonalM2l::build_report`] counts the
 //! classes built and reused.
@@ -102,11 +102,20 @@
 //! use tetraleaf_math::Complex;
 //! use tetraleaf_tables::geometry::m2l_offset_index;
 //! use tetraleaf_tables::helmholtz::diagonal::DiagonalM2l;
+//! use tetraleaf_tables::helmholtz::diagonal::transfer::TransferBuild;
+//! use tetraleaf_tables::parts::Serial;
 //!
 //! // Level units: k̂ = 6, classes 10 to 33 (the farther ones) stored.
 //! let p = 6;
 //! let classes: Vec<usize> = (10..34).collect();
-//! let m2l = DiagonalM2l::<f64>::build(p, Complex::new(6.0, 0.0), &classes);
+//! let m2l = DiagonalM2l::<f64>::build(
+//!     p,
+//!     Complex::new(6.0, 0.0),
+//!     &classes,
+//!     TransferBuild::Direct,
+//!     &Serial,
+//!     None,
+//! );
 //! let d = m2l_offset_index([3, -3, 2]).unwrap();
 //! assert!(m2l.has_offset(d));
 //! let signature = vec![Complex::new(1.0, 0.0); m2l.samples()];
@@ -131,7 +140,7 @@ use std::time::{Duration, Instant};
 use crate::geometry::{M2L_OFFSET_COUNT, m2l_offsets};
 use crate::helmholtz::shared::SharedValues;
 use crate::helmholtz::store::{LevelBuild, PartKey, Stored, TableStore};
-use crate::parts::{Parts, Serial};
+use crate::parts::Parts;
 
 /// The number of reflection classes of the 316 V offsets
 /// (`tetraleaf_ref::helmholtz::diagonal::classes`).
@@ -353,74 +362,28 @@ fn interpolated_ring(grid: &Grid<f64>, table: &AngleTable, ring: usize) -> Vec<C
 impl<T: RealScalar> DiagonalM2l<T> {
     /// The transfer functions of degree p for the wavenumber `k_hat` in the level's units, of
     /// the classes `stored` (indices into `tetraleaf_ref::helmholtz::diagonal::classes()`,
-    /// ascending), built directly ([`TransferBuild::Direct`]) on the calling thread
-    /// ([`build_by`](Self::build_by)).
+    /// ascending), by `build`, on `parts` (`crate::parts`; module documentation, "Two builds" and
+    /// "The build in parts"): under [`TransferBuild::Interpolated`] first one part per stored
+    /// class (its angle table), then under both one part per (class, ring), each a function of
+    /// p, k̂, the class and the ring alone, put together in (class, ring) order, so the tables
+    /// are the serial build's bit for bit on any map.
     ///
-    /// # Panics
-    ///
-    /// As [`build_by`](Self::build_by).
-    pub fn build(p: usize, k_hat: Complex<f64>, stored: &[usize]) -> Self {
-        Self::build_by(p, k_hat, stored, TransferBuild::Direct, &Serial)
-    }
-
-    /// As [`build`](Self::build), on `parts` ([`build_by`](Self::build_by) with
-    /// [`TransferBuild::Direct`]).
-    ///
-    /// # Panics
-    ///
-    /// As [`build_by`](Self::build_by).
-    pub fn build_on(p: usize, k_hat: Complex<f64>, stored: &[usize], parts: &impl Parts) -> Self {
-        Self::build_by(p, k_hat, stored, TransferBuild::Direct, parts)
-    }
-
-    /// The transfer functions of the classes `stored` by `build`, on `parts` (`crate::parts`;
-    /// module documentation, "Two builds" and "The build in parts"): under
-    /// [`TransferBuild::Interpolated`] first one part per stored class (its angle table), then
-    /// under both one part per (class, ring), each a function of p, k̂, the class and the ring
-    /// alone, put together in (class, ring) order, so the tables are the serial build's bit for
-    /// bit on any map.
+    /// With a `store`, each class's transfer functions that it holds are taken from it and the
+    /// classes computed are put into it, keyed by (k̂ as bits, p, the class, `build`) (Helmholtz
+    /// CH2.2b2; [`store`](crate::helmholtz::store)'s module documentation, "Keys"): the tables
+    /// built without it bit for bit, since each part of the build is a function of p, k̂, the
+    /// class, the ring and the build alone. Only the classes not in the store are computed
+    /// (under [`TransferBuild::Interpolated`] only their angle tables); the classes are held by
+    /// `Arc`, shared with the store. One call is one build of the store's least-recently-used
+    /// order, or part of an open store build
+    /// ([`TableStore::begin_build`](crate::helmholtz::store::TableStore::begin_build), Helmholtz
+    /// CH2.2c).
     ///
     /// # Panics
     ///
     /// If `stored` is not ascending without repeats or names a class beyond
     /// [`CLASS_COUNT`], or k̂ = 0.
-    pub fn build_by(
-        p: usize,
-        k_hat: Complex<f64>,
-        stored: &[usize],
-        build: TransferBuild,
-        parts: &impl Parts,
-    ) -> Self {
-        Self::build_with(p, k_hat, stored, build, parts, None)
-    }
-
-    /// As [`build_by`](Self::build_by), taking each class's transfer functions that `store`
-    /// holds from it and putting the classes it computes into it, keyed by (k̂ as bits, p, the
-    /// class, `build`) (Helmholtz CH2.2b2; [`store`](crate::helmholtz::store)'s module
-    /// documentation, "Keys"): the tables are `build_by`'s bit for bit, whatever the store
-    /// holds, since each part of the build is a function of p, k̂, the class, the ring and the
-    /// build alone. Only the classes not in the store are computed (under
-    /// [`TransferBuild::Interpolated`] only their angle tables); the classes are held by `Arc`,
-    /// shared with the store. One call is one build of the store's least-recently-used order.
-    /// An open store build ([`TableStore::begin_build`](crate::helmholtz::store::TableStore::begin_build))
-    /// makes it part of that build instead (Helmholtz CH2.2c).
-    ///
-    /// # Panics
-    ///
-    /// As [`build_by`](Self::build_by).
-    pub fn build_in(
-        p: usize,
-        k_hat: Complex<f64>,
-        stored: &[usize],
-        build: TransferBuild,
-        parts: &impl Parts,
-        store: &TableStore<T>,
-    ) -> Self {
-        Self::build_with(p, k_hat, stored, build, parts, Some(store))
-    }
-
-    /// `build_by` with or without a store.
-    fn build_with(
+    pub fn build(
         p: usize,
         k_hat: Complex<f64>,
         stored: &[usize],
@@ -537,11 +500,10 @@ impl<T: RealScalar> DiagonalM2l<T> {
         tables
     }
 
-    /// The build of these tables (Helmholtz CH2.2b2): the classes computed and those taken from
-    /// a store ([`build_in`](Self::build_in); every class computed by
-    /// [`build_by`](Self::build_by)), the computed parts' time (each part's own clock summed, so
-    /// thread-seconds on several threads: the interpolated build's angle tables and every
-    /// (class, ring)), and [`bytes`](Self::bytes).
+    /// The build of these tables (Helmholtz CH2.2b2): the classes computed and those taken from a
+    /// store ([`build`](Self::build); every class computed without one), the computed parts' time
+    /// (each part's own clock summed, so thread-seconds on several threads: the interpolated
+    /// build's angle tables and every (class, ring)), and [`bytes`](Self::bytes).
     pub fn build_report(&self) -> &LevelBuild {
         &self.report
     }
@@ -578,15 +540,15 @@ impl<T: RealScalar> DiagonalM2l<T> {
     }
 
     /// The tables of degree p for k̂ in the level's units, of the classes `stored` (ascending, as
-    /// [`build_by`](Self::build_by) takes them), from each class's samples held by `values` in that
+    /// [`build`](Self::build) takes them), from each class's samples held by `values` in that
     /// order, with the build's `report` (Helmholtz CH8.0c1; [`shared`](crate::helmholtz::shared)'s
-    /// module documentation): the tables [`build_by`](Self::build_by) makes when `values` hold its
+    /// module documentation): the tables [`build`](Self::build) makes when `values` hold its
     /// classes' samples, read through the same code, so the same bits. The offsets' maps are made
     /// here, as the build makes them.
     ///
     /// # Panics
     ///
-    /// As [`build_by`](Self::build_by), and if `values` has not one entry per stored class of
+    /// As [`build`](Self::build), and if `values` has not one entry per stored class of
     /// [`class_len_for`](Self::class_len_for)`(p)` values each.
     pub fn from_shared(
         p: usize,

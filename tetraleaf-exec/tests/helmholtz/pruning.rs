@@ -7,9 +7,10 @@
 //! level, and each level's regime (Helmholtz CH5.1a).
 
 use tetraleaf_exec::geometry::{Domain, radius};
+use tetraleaf_exec::helmholtz::rules::{DEFAULT_PRUNING_THRESHOLD, pruned_levels};
 use tetraleaf_exec::helmholtz::{
-    ChargeKind, DEFAULT_PRUNING_THRESHOLD, Densities, HelmholtzDiagonal, HelmholtzM2l,
-    HelmholtzOperator, Pruning, PruningError, Regime, Wavenumber, pruned_levels,
+    ChargeKind, Densities, HelmholtzDiagonal, HelmholtzM2l, HelmholtzOperator, Pruning,
+    PruningError, Regime, Wavenumber,
 };
 use tetraleaf_octree::{MortonKey, PhysicalBox, morton};
 use tetraleaf_plan::operator::{FmmSizes, PairOperator};

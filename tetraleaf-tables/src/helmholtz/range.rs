@@ -99,7 +99,7 @@ pub struct RangeError {
 /// assert!(!translations_in_range(k, 42));
 /// ```
 pub fn translations_in_range(child_k_hat: Complex<f64>, parent_degree: usize) -> bool {
-    // The levels of `HelmholtzTables::build_by`'s M2M and L2L parts.
+    // The levels of `HelmholtzTables::build`'s M2M and L2L parts.
     let child = Level::new(child_k_hat, 1.0);
     let parent = Level::new(child_k_hat, 2.0);
     power_ratio(child.scale(), 0, parent.scale(), parent_degree).is_finite()
@@ -143,7 +143,7 @@ pub fn m2l_limit(k_hat: Complex<f64>, refused: usize) -> Option<usize> {
 /// Refuses the degrees of a tree before its tables are built: per level l from 0, the
 /// translations between l and l + 1 at l's M2L degree q_l (every level but the finest), then
 /// l's M2L tables where `m2l_levels[l]` (levels from 2). `k_root` is k̂₀ and `m2l_degrees` the
-/// levels' q_l, as [`HelmholtzTables::build_by`](super::HelmholtzTables::build_by) takes them;
+/// levels' q_l, as [`HelmholtzTables::build`](super::HelmholtzTables::build) takes them;
 /// k̂_l = k̂₀ / 2^l as it forms them. The first level that leaves f64's range is the error.
 ///
 /// # Panics

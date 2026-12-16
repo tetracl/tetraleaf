@@ -26,10 +26,10 @@ use mpi::collective::SystemOperation;
 use mpi::topology::SimpleCommunicator;
 use mpi::traits::{Communicator, CommunicatorCollectives};
 use tetraleaf_exec::fmm::OperatorKind;
+use tetraleaf_exec::helmholtz::rules::{DIAGONAL_COSTS_NEON, V_COSTS_NEON, raised_crossover};
 use tetraleaf_exec::helmholtz::{
-    DIAGONAL_COSTS_NEON, Degrees, DiagonalCosts, DipolePrices, DipolePricing, HelmholtzDiagonal,
-    HelmholtzFmm, HelmholtzM2l, LeafVShape, SourceType, V_COSTS_NEON, VAfterPlan, VNear,
-    VRaisedPrice, WxNear, raised_crossover,
+    Degrees, DiagonalCosts, DipolePrices, DipolePricing, HelmholtzDiagonal, HelmholtzFmm,
+    HelmholtzM2l, LeafVShape, SourceType, VAfterPlan, VNear, VRaisedPrice, WxNear,
 };
 use tetraleaf_octree::octree::KeyType;
 

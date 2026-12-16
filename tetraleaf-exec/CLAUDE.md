@@ -29,7 +29,8 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
   threading rules and `ThreadingReport`.
 - `device` and `tune` (feature `gpu`): `DeviceOperator`, its reports and transfer accounting; the
   autotuner and its cache.
-- `helmholtz`: `Wavenumber` and the leaf rule (`mod.rs`), `degree`, `densities`, `operator` (with the
+- `helmholtz`: `Wavenumber` (`mod.rs`), `rules` (the leaf rule, and every constant and rule function re-exported,
+  CHA.5e), `degree`, `densities`, `operator` (with the
   private `operator_plane_wave.rs`, `operator_rcr.rs`, `operator_diagonal.rs`, `operator_phi.rs`,
   `operator_yukawa.rs`, `batched.rs`), `machine` (crate-private: `MachineClass` and every constant the machine
   class chooses, one table per class, CHA.13), `node_tables` (private: the tables per node, CH8.0b),
@@ -190,6 +191,12 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
 - `HelmholtzFmmBuilder` holds the user's settings alone (the problem, the resources, the M2L the user picks); every
   other setting (measurement, oracle, test, H8, a signed-off rule's switch) is a setter of the hidden `HelmholtzTuning`,
   reached by `builder.tune(|t| …)` (CHA.5c): a new one goes there, its field read in the build as `self.tuning.<field>`.
+- `helmholtz`'s flat re-exports are types; its constants and rule functions are re-exported from
+  `helmholtz::rules` alone (CHA.5e), with the leaf rule (`C_LEAF`, `min_leaf_level`) defined there: a new
+  public constant or rule function goes into `rules.rs`'s list. `HelmholtzOperator<T, S>`'s state is a type
+  (CHA.5e): `unbuilt` gives `Unbuilt`, whose setters record only; `build_tables` consumes it; only `Built`
+  is an `FmmOperator`. A setter that rebuilds tables reads `S::BUILT`. Each tetraleaf-tables Helmholtz
+  family is built by its one `build(…, parts, store)`: pass the operator's store through, never match on it.
 - A setting enum the harness names on a command line has `Display` and `FromStr` (CHA.5d; the new ones in
   `helmholtz/names.rs`, error `UnknownSetting`), the one parsing the other's form; `tests/helmholtz/names.rs`
   holds the round trip. A type of `tetraleaf-plan` or of Laplace's paths gets no impl here (the harness parses it).
@@ -248,7 +255,7 @@ Laplace (records in `docs/phaseN/`, reports in `tetraleaf-validate/results/`):
 
 Helmholtz (records `docs/helmholtz/tasks/<ID>.md`, reports `tetraleaf-validate/results/helmholtz-<id>.md`;
 module docs `helmholtz::operator` unless named):
-- Wavenumber and leaf rule (CH3.0b, CH4.0d3, CH4.3e): `helmholtz`; `tests/helmholtz/leaf_rule.rs`.
+- Wavenumber and leaf rule (CH3.0b, CH4.0d3, CH4.3e): `helmholtz`, `helmholtz::rules`; `tests/helmholtz/leaf_rule.rs`.
 - Densities and leaf chunks (CH3.0c): `helmholtz::densities`; `tests/helmholtz/densities.rs`.
 - Operator, levels and units (CH3.1a): "Levels and units", "Operators"; `tests/helmholtz/operator.rs`.
 - The FMM, its build steps and timings (CH3.1b, CH4.0h): `helmholtz::fmm`; "The tables' build";

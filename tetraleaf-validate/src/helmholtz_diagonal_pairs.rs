@@ -71,9 +71,8 @@
 //! sat beyond |t|). Complex charges with parts uniform in [−1, 1).
 
 use tetraleaf_exec::geometry::Domain;
-use tetraleaf_exec::helmholtz::{
-    DEFAULT_PRUNING_THRESHOLD, DegreeRule, TransferBuild, Wavenumber, pruned_levels,
-};
+use tetraleaf_exec::helmholtz::rules::{DEFAULT_PRUNING_THRESHOLD, pruned_levels};
+use tetraleaf_exec::helmholtz::{DegreeRule, TransferBuild, Wavenumber};
 use tetraleaf_math::Complex;
 use tetraleaf_octree::PhysicalBox;
 use tetraleaf_ref::Frame;
@@ -602,7 +601,7 @@ pub fn measure(
         .map(|&build| {
             let constants = build.bound_constants(false);
             let floor = constants.c_0 * constants.unit_roundoff;
-            let m2l = DiagonalM2l::<f64>::build_by(p, k, &all, build, &Serial);
+            let m2l = DiagonalM2l::<f64>::build(p, k, &all, build, &Serial, None);
             (build, m2l, class_bounds(p, k, constants), floor)
         })
         .collect();

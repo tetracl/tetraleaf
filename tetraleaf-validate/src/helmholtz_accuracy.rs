@@ -117,16 +117,18 @@ use mpi::traits::{Communicator, CommunicatorCollectives};
 use tetraleaf_exec::cost::M2lUnit;
 use tetraleaf_exec::fmm::{Backend, MultipoleRouting, OperatorKind, Placement};
 use tetraleaf_exec::geometry::{Domain, radius};
+use tetraleaf_exec::helmholtz::rules::{
+    DEFAULT_DENSE_BUDGET, DEFAULT_DIAGONAL_BUILD, diagonal_rule_classes, helmholtz_costs,
+};
 use tetraleaf_exec::helmholtz::{
-    ChargeKind, Charges, DEFAULT_DENSE_BUDGET, DEFAULT_DIAGONAL_BUILD, DampingFactor, DegreeRule,
-    Degrees, DiagonalCosts, DiagonalCounts, DiagonalTimes, DiagonalTolerance, DipolePricing,
-    Dipoles, GlobalAssignment, GlobalLocalsReport, HelmholtzDiagonal, HelmholtzFmm,
-    HelmholtzFmmBuilder, HelmholtzFmmError, HelmholtzM2l, HelmholtzPhiStep, HelmholtzSources,
-    LevelCosts, LevelMemory, LevelShape, M2lOverride, MultipoleBuffers, NodeTables, Output,
-    PlaneWaveCounts, PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit, PlaneWaveTimes, Pruning,
-    RcrSplit, Regime, SourceType, TableStores, TopBytes, TopCap, TransferBuild, VAfterPlan, VCosts,
-    VNear, VRaisedPrice, Wavenumber, WxCosts, WxNear, YukawaVPrice, YukawaWaveChoice,
-    diagonal_rule_classes, helmholtz_costs,
+    ChargeKind, Charges, DampingFactor, DegreeRule, Degrees, DiagonalCosts, DiagonalCounts,
+    DiagonalTimes, DiagonalTolerance, DipolePricing, Dipoles, GlobalAssignment, GlobalLocalsReport,
+    HelmholtzDiagonal, HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzFmmError, HelmholtzM2l,
+    HelmholtzPhiStep, HelmholtzSources, LevelCosts, LevelMemory, LevelShape, M2lOverride,
+    MultipoleBuffers, NodeTables, Output, PlaneWaveCounts, PlaneWavePrecision, PlaneWaveRaise,
+    PlaneWaveSplit, PlaneWaveTimes, Pruning, RcrSplit, Regime, SourceType, TableStores, TopBytes,
+    TopCap, TransferBuild, VAfterPlan, VCosts, VNear, VRaisedPrice, Wavenumber, WxCosts, WxNear,
+    YukawaVPrice, YukawaWaveChoice,
 };
 use tetraleaf_exec::operator::{Isa, M2L_BLOCK_TARGETS, MulAdd, P2pChoice};
 use tetraleaf_math::Complex;
@@ -316,7 +318,8 @@ pub struct Case {
     /// default).
     pub pruning: Option<Pruning>,
     /// The dense, class and batched tables' bytes per node (`HelmholtzTuning::dense_node_budget`;
-    /// `None` the library's [`DEFAULT_DENSE_NODE_BUDGET`](tetraleaf_exec::helmholtz::DEFAULT_DENSE_NODE_BUDGET),
+    /// `None` the library's
+    /// [`DEFAULT_DENSE_NODE_BUDGET`](tetraleaf_exec::helmholtz::rules::DEFAULT_DENSE_NODE_BUDGET),
     /// in both constructors; Helmholtz CH8.0b).
     pub dense_node_budget: Option<usize>,
     /// Where the matrix M2L families' tables live (`HelmholtzTuning::node_tables`; Helmholtz
@@ -330,8 +333,8 @@ pub struct Case {
     pub work_cut: bool,
     /// The replicated top's byte cap (`HelmholtzTuning::top_bytes`; Helmholtz CH8.1b):
     /// [`TopBytes::Unbounded`] in [`Case::new`] (the top before CH8.1b), `None` (the library's,
-    /// [`TOP_NODE_BYTES`](tetraleaf_exec::helmholtz::TOP_NODE_BYTES) per node, 1 GiB; 4 GiB from Helmholtz CH8.2 to CH8.9) in
-    /// [`Case::defaults`].
+    /// [`TOP_NODE_BYTES`](tetraleaf_exec::helmholtz::rules::TOP_NODE_BYTES) per node, 1 GiB; 4 GiB
+    /// from Helmholtz CH8.2 to CH8.9) in [`Case::defaults`].
     pub top_bytes: Option<TopBytes>,
     /// The multipole exchange's routing (`HelmholtzTuning::multipole_routing`; Helmholtz
     /// CH8.2): `None`, the library's (the forwarding tree with its default fan-out), in both

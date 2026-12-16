@@ -5,8 +5,10 @@
 //! V row are fewer than `RCR_PAIR_SHARE` times the threads. The level call's bits are
 //! `tetraleaf-exec`'s `tests/helmholtz_fmm.rs` (`check_rcr_split`): by pairs needs a plan, so MPI.
 
-use tetraleaf_exec::helmholtz::{
-    RCR_PAIR_FEW_DEGREE, RCR_PAIR_MIN_DEGREE, RCR_PAIR_SHARE, RcrSplit, rcr_by_pairs,
+use tetraleaf_exec::helmholtz::RcrSplit;
+
+use tetraleaf_exec::helmholtz::rules::{
+    RCR_PAIR_FEW_DEGREE, RCR_PAIR_MIN_DEGREE, RCR_PAIR_SHARE, rcr_by_pairs,
 };
 
 #[test]

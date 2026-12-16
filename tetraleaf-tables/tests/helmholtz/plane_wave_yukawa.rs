@@ -19,9 +19,11 @@ use tetraleaf_math::{Complex, Layout};
 use tetraleaf_ref::Frame;
 use tetraleaf_ref::helmholtz::{Level, Workspace, leaf};
 use tetraleaf_tables::geometry::{M2L_OFFSET_COUNT, m2l_offsets};
+use tetraleaf_tables::helmholtz::TableChoice;
 use tetraleaf_tables::helmholtz::plane_wave::quadrature::{IM_BREAKS, NX, NY, domain_of};
 use tetraleaf_tables::helmholtz::plane_wave::{PlaneWaveLevel, Precision, Quadrature};
 use tetraleaf_tables::helmholtz::{DEFAULT_BLOCK_BUDGET, HelmholtzTables};
+use tetraleaf_tables::parts::Serial;
 
 use super::plane_wave_pair::{CHAIN_BOUND, PRECISIONS, directions, resolved, sources, targets};
 
@@ -42,7 +44,13 @@ struct Errors {
 fn yukawa_pair_error(kappa: f64, precision: Precision, p: usize, step: usize) -> Errors {
     // κ₂ = 2k̂₂ = k̂₀/2.
     let k_root = C::new(0.0, 2.0 * kappa);
-    let rcr = HelmholtzTables::<f64>::build(k_root, &[0, 0, p], DEFAULT_BLOCK_BUDGET);
+    let rcr = HelmholtzTables::<f64>::build(
+        k_root,
+        &[0, 0, p],
+        &TableChoice::new(DEFAULT_BLOCK_BUDGET),
+        &Serial,
+        None,
+    );
     let k_hat = rcr.k_hat(2);
     assert_eq!(2.0 * k_hat, C::new(0.0, kappa));
     let quadrature = Quadrature::new(2.0 * k_hat, precision).expect("κ in the tables");

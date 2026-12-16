@@ -10,12 +10,15 @@
 //! `YukawaM2lCosts`' per-box part.
 
 use tetraleaf_exec::helmholtz::{
-    DIAGONAL_COSTS_NEON, DIAGONAL_COSTS_X86, DiagonalCosts, DiagonalShape, HelmholtzM2l,
-    LeafVShape, V_COSTS_NEON, V_COSTS_X86, V_P2P_POTENTIAL_SHARE, WX_COSTS_NEON, WX_COSTS_X86,
-    WavenumberKind, YUKAWA_M2L_COSTS_AVX2, YUKAWA_M2L_COSTS_AVX512, YUKAWA_M2L_COSTS_NEON,
-    YUKAWA_V_COSTS_NEON, YUKAWA_V_COSTS_X86, YUKAWA_WX_COSTS_NEON, YUKAWA_WX_COSTS_X86,
-    raised_crossover, v_after_plan_crossover, v_costs, v_costs_for, v_crossover, wx_costs,
-    wx_costs_for, wx_crossovers, yukawa_raised_crossover,
+    DiagonalCosts, DiagonalShape, HelmholtzM2l, LeafVShape, WavenumberKind,
+};
+
+use tetraleaf_exec::helmholtz::rules::{
+    DIAGONAL_COSTS_NEON, DIAGONAL_COSTS_X86, V_COSTS_NEON, V_COSTS_X86, V_P2P_POTENTIAL_SHARE,
+    WX_COSTS_NEON, WX_COSTS_X86, YUKAWA_M2L_COSTS_AVX2, YUKAWA_M2L_COSTS_AVX512,
+    YUKAWA_M2L_COSTS_NEON, YUKAWA_V_COSTS_NEON, YUKAWA_V_COSTS_X86, YUKAWA_WX_COSTS_NEON,
+    YUKAWA_WX_COSTS_X86, raised_crossover, v_after_plan_crossover, v_costs, v_costs_for,
+    v_crossover, wx_costs, wx_costs_for, wx_crossovers, yukawa_raised_crossover,
 };
 use tetraleaf_exec::helmholtz::{VNear, WxNear};
 use tetraleaf_exec::operator::Isa;

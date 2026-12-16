@@ -7,12 +7,14 @@
 use super::*;
 use mpi::traits::{Communicator, CommunicatorCollectives};
 use std::time::{Duration, Instant};
-use tetraleaf_exec::helmholtz::{
-    ChargeKind, DEFAULT_DENSE_BUDGET, DEFAULT_DENSE_NODE_BUDGET, DEFAULT_PLANE_WAVE_NODE_BUDGET,
-    Degrees, HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzM2l, MIN_BUFFER_BOXES, Output,
-    PlaneWaveCounts, PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit, PlaneWaveTimes,
-    RCR_PAIR_FEW_DEGREE, RcrSplit, auto_batched_max_degree, auto_batched_min_columns,
+use tetraleaf_exec::helmholtz::rules::{
+    DEFAULT_DENSE_BUDGET, DEFAULT_DENSE_NODE_BUDGET, DEFAULT_PLANE_WAVE_NODE_BUDGET,
+    MIN_BUFFER_BOXES, RCR_PAIR_FEW_DEGREE, auto_batched_max_degree, auto_batched_min_columns,
     auto_m2l_mul_add, auto_yukawa_batched_max_degree, auto_yukawa_batched_min_columns,
+};
+use tetraleaf_exec::helmholtz::{
+    ChargeKind, Degrees, HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzM2l, Output, PlaneWaveCounts,
+    PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit, PlaneWaveTimes, RcrSplit,
 };
 use tetraleaf_exec::operator::{Isa, MulAdd, P2pChoice};
 use tetraleaf_tables::helmholtz::batched::BatchedM2l;

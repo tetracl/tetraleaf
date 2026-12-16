@@ -20,9 +20,10 @@
 //! - **near**: P2P from a neighbour and from the leaf itself.
 
 use tetraleaf_exec::geometry::{self, Domain, radius};
+use tetraleaf_exec::helmholtz::rules::s7_degree;
 use tetraleaf_exec::helmholtz::{
     ChargeKind, Charges, Densities, HelmholtzOperator, OperatorError, Output, Wavenumber,
-    WavenumberKind, s7_degree,
+    WavenumberKind,
 };
 use tetraleaf_octree::{MortonKey, PhysicalBox, morton};
 use tetraleaf_plan::operator::{FmmSizes, PairOperator};
@@ -806,8 +807,8 @@ fn yukawa_chains_against_the_direct_sum() {
 /// either way. The default θ_D prunes level 2 at ε = 10⁻⁶ and not at 10⁻¹⁰.
 #[test]
 fn yukawa_strong_damping_loss_is_pruned() {
-    use tetraleaf_exec::helmholtz::DEFAULT_PRUNING_THRESHOLD;
     use tetraleaf_exec::helmholtz::pruning::pruned_levels;
+    use tetraleaf_exec::helmholtz::rules::DEFAULT_PRUNING_THRESHOLD;
 
     let kappa = 100.0;
     let rms = |phi: &[C]| (phi.iter().map(C::norm_sqr).sum::<f64>() / phi.len() as f64).sqrt();
@@ -888,7 +889,8 @@ fn yukawa_complex_charges_are_two_real_vectors() {
 /// Helmholtz CH2.1d2: Batched and Classes since CH2.1d1, the exponential M2L since CH2.1d2.)
 #[test]
 fn yukawa_dense_against_rotation() {
-    use tetraleaf_exec::helmholtz::{DEFAULT_DENSE_BUDGET, HelmholtzM2l};
+    use tetraleaf_exec::helmholtz::HelmholtzM2l;
+    use tetraleaf_exec::helmholtz::rules::DEFAULT_DENSE_BUDGET;
 
     for kappa in [0.01, 1.0, 20.0] {
         for kind in [ChargeKind::Real, ChargeKind::Complex] {
