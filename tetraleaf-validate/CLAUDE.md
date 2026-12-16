@@ -193,12 +193,16 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`, reports `results/helmholtz-<i
   `tools/helmholtz/ch9-1c-tables.py` (the comparison, the flags above 1.1×, the trace by stage and level).
 - The Kathleen runs (CH9.1b; `results/helmholtz-ch9-1b.md`): `ch9-1-runs.sh`'s `NODES` (ours over several nodes, the
   split's ranks the total); `ch9-1c-tables.py splits` (the node's split) and `nodes` (the multi-node rows' efficiency).
+- The device path beside the host's (CH7.6; `results/helmholtz-ch7-6.md`): `Case::backend` (`Host` in both constructors),
+  `Row::device` (`DeviceSummary`: transfers, launches, placement; feature `gpu`), `helmholtz_fmm3d compare --backend
+  host|cpu|cuda` and its tables "Work" (counts per level and kind) and "Device"; `ch9-1-runs.sh`'s `DEVICE_SPLITS`,
+  `F_DEVICE`; `ch9-1c-tables.py device`, `kinds`; `tests/device_fmm.rs`' Helmholtz check (feature `cpu`, any rank count).
 
 ## Tests
 - Building this crate, and so `cargo test -p tetraleaf-validate`, needs MPI. One MPI-initialising test
   per executable: `tests/fmm_accuracy.rs`, `helmholtz_accuracy.rs` and `scaling.rs` (at `Funneled`;
   `scaling.rs`'s other tests need no MPI), `helmholtz_leaves.rs`, the ignored `helmholtz_leaves_sweep.rs`,
-  and `device_fmm.rs` (feature `cpu`). `tests/accuracy.rs`, `p2p_kernels.rs` and
+  and `device_fmm.rs` (feature `cpu`; its Laplace smoke on one rank, its Helmholtz check on any, CH7.6). `tests/accuracy.rs`, `p2p_kernels.rs` and
   `helmholtz_diagonal_pairs.rs` need no MPI.
 - CI's `run-tests` runs the default ones at one rank; `run-tests-rustfft` runs Clippy with `--features
   rustfft`; `run-tests-kernels` type-checks every target with `--features cpu` (`cargo check`, with
