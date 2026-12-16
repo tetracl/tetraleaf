@@ -9294,3 +9294,38 @@ request, using this template:
 - **Laplace:** not touched (the harness, tests and tools of tetraleaf-validate).
 - **Follow-ups:** H7.G (the gate; this report its component); CH9.1c2 reads §2–§3; CH7.8 (residency) has its transfer
   baseline.
+## 2026-12-16: CH8.3 The translations above level 2
+- **Done:** off the list, taken by name on the Kathleen lane (added at CH8.0c3, its report §5). The operator's first far
+  level (`with_first_far_level`): the coarsest level whose expansions a V, W or X pair reads, counted by
+  `PlanBuffers::of` on every plan before the tables and agreed (all-reduce min; 2 or more in any octree). No M2M into or
+  L2L out of a level above it or a pruned one runs (`skips`, the level calls, the pair bodies), and the RCR tables hold no
+  translation between them (`tetraleaf-tables`' `TableChoice::translation_levels`, `HelmholtzTables::has_translation`).
+  V, W and X pairs above it panic on the host. `translations_everywhere` (test hook) is the trusted path. Record
+  `docs/helmholtz/tasks/CH8.3.md`; report `tetraleaf-validate/results/helmholtz-ch8-3.md`; runs
+  `tools/helmholtz/ch8-3-runs.sh`, `ch8-3-tables.py`.
+- **Findings** (Kathleen 693257, 1 × 40, every default, W1 at 10⁻⁶, one launch each before and after):
+  - kD = 1000: level 1's 151.2 MB a node gone (the octant y-blocks of degree 241; the RCR tables 363.5 → 212.3 MB). The
+    M2M into level 1 (0.818 s) and the L2L into level 2 (0.094 s) no longer run. The tables' build 1.100 → 0.913 s;
+    the node's peak Pss −0.143 GB.
+  - kD = 500: 23.4 MB, 0.060 + 0.013 s.
+  - Checksums the same (CH8.0c3's, CH8.1d's).
+- **Tests:**
+  - `tetraleaf-tables`: `the_translations_of_some_level_pairs_alone`, the two refusals, `rcr_shared.rs`' fourth choice;
+    `print_the_hashes` unchanged.
+  - `tetraleaf-exec`: `the_translations_from_the_first_far_level` and `a_v_pair_above_the_first_far_level_is_refused`
+    (`tests/helmholtz/build.rs`).
+  - `helmholtz_fmm`'s `check_translations`: five cases, a cube in a corner of its domain at first far level 4 among
+    them, against the hook bit for bit, at 2 threads, and against the one-rank FMM.
+- **Checks:**
+  - The M6: fmt, Clippy (workspace, `cpu`, `cpu,metal`), the `cuda` check, docs, `tetraleaf-tables`' tests,
+    `tests/helmholtz`.
+  - `helmholtz_fmm` at 1, 2 and 4 ranks (opt-level 1; again after the self-review).
+  - Kathleen `check.sbatch root strict` and `mpi.sbatch 1 2 4 8` at `570d7ae0` (the record).
+- **Decisions:** none.
+- **Deviations:**
+  - The assigned `Global` locals' weights now price the skipped L2L at 0, so a shared box's assignee may move; only
+    rows move, never a bit.
+  - The cornered FMM case was added after the self-review.
+  - The device's own level calls run no guard.
+- **Laplace:** not touched (`tetraleaf-tables`' Helmholtz module, `tetraleaf-exec`'s `helmholtz`, tests, tools).
+- **Follow-ups:** none. `range::check` still refuses on every pair's translations (conservative); noted in the report.

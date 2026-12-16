@@ -126,6 +126,56 @@ on W1 at kD = 500 and 1000, and left out where no output reads them, the outputs
 - **Later plans.** The plans built after the tables only remove pairs, so f can only rise and the tables built stay
   enough; the level calls' guards catch any case that breaks this.
 
+## Results
+Report `tetraleaf-validate/results/helmholtz-ch8-3.md`; raw outputs `~/projects/fmm-archive/kathleen/ch8-3/kathleen-1n/`.
+- **Setup.** Kathleen job 693257 (node-c11a-020, 1 × 40, 87 s; `before` built by job 693255 at `225bcd35`, `after` by
+  job 693256 at `570d7ae0`), W1 at ε = 10⁻⁶, every default, one launch each.
+- **The first far level** is 2 on both cases; levels 0–1 lose their translations.
+  - kD = 1000: the RCR tables per node 363.5 → 212.3 MB (level 1's 151.2 MB, the octant y-blocks of degree 241, gone;
+    every other level's the same bytes). The M2M into level 1 took 0.818 s and the L2L into level 2 0.094 s (the
+    slowest rank's): 0 after. The tables' build 1.100 → 0.913 s; the node's peak Pss −0.143 GB.
+  - kD = 500: 57.4 → 34.0 MB (23.4 MB); 0.060 and 0.013 s → 0; build 0.153 → 0.126 s; Pss −0.019 GB.
+- **Bits.** The checksums are the same before and after (`674f1ef4da0032c2`, `43c84381e23db8ea`, CH8.0c3's and CH8.1d's).
+- **Reading.** The plan's reading holds on both: levels 0–1 hold 0 MB after, the rest unchanged, the bits the same.
+- **Times.** Reported only (one launch each): evaluation 14.50 → 12.89 s and 2.47 → 2.34 s.
+- **Tests.**
+  - `tetraleaf-tables`:
+    - `the_translations_of_some_level_pairs_alone`, `m2m_on_a_pair_left_out_is_refused`,
+      `l2l_on_a_pair_left_out_is_refused`;
+    - `rcr_shared.rs`' fourth choice;
+    - the full build's hashes (`print_the_hashes`) unchanged.
+  - `tetraleaf-exec`:
+    - `the_translations_from_the_first_far_level`, `a_v_pair_above_the_first_far_level_is_refused`;
+    - `helmholtz_fmm`'s `check_translations` on five cases. The cube in a corner of its domain (first far level 4,
+      unpruned); the cube, the sphere, the clusters (first far level 2); complex k at 30 + 300i (from level 3 by its
+      pruning). Each against the hook bit for bit, at 2 threads, and against the one-rank FMM.
+
+## Checks run
+- **M6.**
+  - Lint: `cargo fmt`; Clippy (the workspace, `tetraleaf-exec` with `cpu` and with `cpu,metal`); `cargo check -p
+    tetraleaf-exec --features cuda`; docs with `-D warnings`. Clippy and docs were run again after the self-review's
+    fixes.
+  - Tests: `cargo test -p tetraleaf-tables` (251 in `helmholtz`, all passed); `tests/helmholtz` (186 passed);
+    `print_the_hashes` before and after (the same).
+  - MPI: `helmholtz_fmm` at opt-level 1 at 1, 2 and 4 ranks (47.8, 32.1, 29.1 s), and again after the self-review's
+    fixes with the cornered case (29.0, 30.4, 24.6 s; all passed).
+  - Scripts: `ch8-3-tables.py selftest`; shellcheck.
+- **Kathleen** at `570d7ae0`: `check.sbatch root strict` and `mpi.sbatch 1 2 4 8` (below).
+
+## Deviations
+- **The assigned `Global` locals.** Their weights read the cost model per level and kind, which now gives the skipped
+  L2L into the first far level no cost. Where several ranks share a box, its assignee may therefore differ from
+  `main`'s.
+  - Only rows and owners move, never a bit: `check_translations` compares at 2 and 4 ranks against the hook, whose
+    calls, and so whose weights, are the old ones.
+  - The plan's "the plan ... unchanged" holds for the near rules' plan, not the assigned plan.
+- **The cornered case.** The FMM check's case in a corner of its domain (first far level 4 without pruning) was added
+  after the self-review, which noted that only pruning had raised the first translated level above 2.
+- **The device's guard.** The device's own level calls of M2L, P2L and M2P do not run the guard; the docs say so.
+  The builder's level is counted on the plan, so the guard there only matters for a level given by hand.
+
 ## Pending runs
+None.
 
 ## Open questions
+None.
