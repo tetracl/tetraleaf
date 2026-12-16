@@ -44,7 +44,7 @@ Kathleen's CH9.1b grid (`GRID_DIR`), the matches' source.
    above 1.1×:** W2 at kD = 10 at 10⁻⁶ (1.24 / 1.40), W3 at kD = 10 at 10⁻³ (1.70) and 10⁻⁶ (1.13), W4's cube at kD = 10
    at 10⁻³ (1.33): runs of 17–116 ms, where the build dominates (n* 2–3). Their traces are CH9.1c2's.
 4. **The device path (labelled apart), against FMM3D at the host's matches: geometric mean 1.87 (closest) and 1.95
-   (within 5 %), 0.16–96.75.** On the large rows (W1, W2 at kD = 500, W3 at kD = 100, W3 at N = 10⁶ and kD = 200,
+   (within 5 %); ranges 0.16–77.40 (closest) and 0.18–96.75 (within 5 %).** On the large rows (W1, W2 at kD = 500, W3 at kD = 100, W3 at N = 10⁶ and kD = 200,
    Yukawa) 0.45 (0.16–1.41); on the small rows 3.41, set by a build floor of about 0.38 s (the CUDA context and the
    device's attach) against runs of milliseconds. Valid on 48 of 51 cases (errors within 1.01× the host's best split's);
    the 3 others, W1 at kD = 10 at every ε, are one leaf at round-off (1.45e-15, 1.0211×), matched on the device's own
