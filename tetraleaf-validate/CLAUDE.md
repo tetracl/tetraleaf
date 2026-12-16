@@ -130,7 +130,8 @@ Laplace (records in `docs/phaseN/`, reports in `results/`):
   `p2p_device`; `tests/p2p_kernels.rs`.
 - Device kernels and the device FMM (Phase 4 T5–T13, Phase 4S T7, Phase 6 T7; `results/phase4-m3max.md`,
   docs/design/device-path.md §18): `device_fmm`, `peaks`; the device examples; `tests/device_fmm.rs`
-  (feature `cpu`). Helmholtz CH7.5c: `layout_sweep`'s part `planewave`.
+  (feature `cpu`). Helmholtz CH7.5c: `layout_sweep`'s part `planewave`; CH7.5e: its part `auto` (the device
+  `Auto` against `PlaneWave` with `Auto`'s near pairs; `tools/helmholtz/ch7-5e-runs.sh`, `ch7-5e-tables.py`).
 - Scaling and the distributed FMM (Phase 5 T10; 5N T2–T4; 5S T0–T9; Phase 6 T2, T5, T6, T7, T11–T13;
   Helmholtz CH6.2i): `scaling` (the workload, inputs, errors, the one-rank reference, invariance);
   examples `scaling`, `node_tables`, `collectives`, `plane_wave_parts`; `tools/scaling/run.sh`,

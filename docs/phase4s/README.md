@@ -452,7 +452,10 @@ Each is recorded in the exit checklist when made:
    f64 p = 4 to 20 and f32 p = 2 to 10, per level and end to end, rotation/dense
    1.05–1.90 in f64 and 1.15–1.56 in f32 at N = 10⁵ and 10⁶). Without a table cache a
    dense build at p ≥ 12 makes the dense tables on the host once (seconds at high p),
-   which is accepted. Metal and the CPU runtime keep their rules.
+   which is accepted. Metal and the CPU runtime keep their rules. *Superseded on CUDA at
+   Helmholtz CH7.5e (2026-12-16, tetraleaf-validate/results/helmholtz-ch7-5e.md):* `Auto`
+   takes `PlaneWave` on merge and shift at f64 p = 6–20 and f32 p = 6–10, `Dense` at the
+   other degrees.
 10. **T3's recommendation.** The §3.13 "Device kernels" rules for CUDA: confirmed as
     written, a CUDA note, or a formulation change. Signed off before T4's f64 gates.
     **Decided on 2026-10-07: a CUDA note, as recommended** (spikes/device-arith/REPORT.md,

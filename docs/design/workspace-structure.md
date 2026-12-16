@@ -485,7 +485,8 @@ and its dependency table hold the product crates alone (review 2026-11-12, K3 an
     with `KindTimings` and `KindTime`, the time and calls of every level call by
     operator kind and level;
   - `tune` (T7): `static_strategy` keyed by backend (`Dense` at every p in f32 and f64
-    on CUDA, decision 9 of docs/phase4s/README.md; Metal and the CPU runtime unchanged),
+    on CUDA, decision 9 of docs/phase4s/README.md; since Helmholtz CH7.5e `PlaneWave` at f64
+    p = 6–20 and f32 p = 6–10 there; Metal and the CPU runtime unchanged),
     the CUDA candidates `cuda_gemm_layouts` and `p2p_candidates`,
     `CANDIDATE_SET_VERSION` = 2; the CUDA defaults themselves live in `nd-fmm-kernels`;
   - tests: `tests/device_cuda.rs` (T4), the scenarios of `tests/device_metal.rs` and of

@@ -515,8 +515,10 @@ Measured on locust's H100 in Phase 4S (docs/design/device-path.md §18; `tetrale
 - The library GEMM never runs on CUDA (F28; since CubeCL 0.11.0 the input-precision guard rejects it):
   every call the static rule gives it reports a `library_rejection` and runs the hand-written kernel; the
   tests assert it, and the tuner never registers a library candidate.
-- The static M2L rule on CUDA is `Dense` at every p in f32 and f64 (decision 9, signed off 2026-10-07);
-  `tests/device_cuda.rs` asserts it at f64 p = 12 without a table cache.
+- The static M2L rule on CUDA (Helmholtz CH7.5e; `tune::CUDA_PLANE_WAVE_F64`, `CUDA_PLANE_WAVE_F32`): `PlaneWave` on merge
+  and shift at f64 p = 6–20 and f32 p = 6–10, `Dense` elsewhere (`Dense` at every p under decision 9, 2026-10-07, before
+  it); there the strategy decision is static, never tuned or read from a cache. `tests/device_cuda.rs` asserts it at f64
+  p = 12, with and without a table cache, and `Auto`'s errors within 1.1× the named `Dense`'s.
 - On CUDA the stage and call windows do not overlap (one stream): they are a breakdown there.
 - A tuning candidate wider than the operator's scratch: the strategy decision times it on its own
   scratch, a GEMM decision skips it, and a budget the builder names holds for every level call.

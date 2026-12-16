@@ -1262,7 +1262,8 @@ to build at p = 16, Phase 3 T8).
     hand-written GEMM otherwise;
   - **f64**: `Dense` for p ≤ 11, `Rotation` for p ≥ 12 (**provisional**). *Phase 4S:* on
     CUDA `Dense` at every p, measured (decision 9, §18.2); Metal and the CPU runtime keep
-    this rule.
+    this rule. *Helmholtz CH7.5e (2026-12-16):* on CUDA `PlaneWave` on merge and shift at
+    f64 p = 6–20 and f32 p = 6–10 (helmholtz-ch7-5e.md), `Dense` at the other degrees.
 
 **The f64 rule for p = 9–11.** Nothing here can time f64 on a GPU. The spike's roofline
 model (central, A100) gives the rotation efficiency that would tie with the hand-written

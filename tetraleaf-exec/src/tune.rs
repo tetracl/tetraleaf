@@ -83,7 +83,7 @@
 //! sign-off in its pull request) `Auto` takes `PlaneWave` on merge and shift (Helmholtz CH7.5a–c) where it won
 //! on the H100: `layout_sweep --part auto`, `Auto` as before against `PlaneWave` with
 //! `Auto`'s near pairs, the cube and the Plummer sphere at N = 10⁴ to 10⁷, three launches,
-//! the evaluation 0.38–0.93× at f64 p = 6 to 20 and 0.66–0.93× at f32 p = 6 to 10 at
+//! the evaluation 0.37–0.93× at f64 p = 6 to 20 and 0.66–0.93× at f32 p = 6 to 10 at
 //! N ≥ 10⁶ and at most 1.00× (the median of the launches) at N = 10⁴ and 10⁵, with errors within 1.07× `Dense`'s; at p = 4
 //! `Dense` held (1.07× in f64, a tie in f32). f32 above p = 10 was not measured and keeps
 //! `Dense`. The near pairs do not move: under `Auto` the near rule's cost model is the host
