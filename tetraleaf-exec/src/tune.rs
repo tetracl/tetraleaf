@@ -80,8 +80,8 @@
 //! at p = 20 on the M3 Max), which the rule accepts: an FMM is built once and evaluated
 //! many times.
 //!
-//! Since Helmholtz CH7.5e (tetraleaf-validate/results/helmholtz-ch7-5e.md, proposed for
-//! sign-off in its pull request) `Auto` takes `PlaneWave` on merge and shift (Helmholtz CH7.5a–c) where it won
+//! Since Helmholtz CH7.5e (tetraleaf-validate/results/helmholtz-ch7-5e.md, signed off
+//! 2026-12-16 as recommended) `Auto` takes `PlaneWave` on merge and shift (Helmholtz CH7.5a–c) where it won
 //! on the H100: `layout_sweep --part auto`, `Auto` as before against `PlaneWave` with
 //! `Auto`'s near pairs, the cube and the Plummer sphere at N = 10⁴ to 10⁷, three launches,
 //! the evaluation 0.37–0.93× at f64 p = 6 to 20 and 0.66–0.93× at f32 p = 6 to 10 at

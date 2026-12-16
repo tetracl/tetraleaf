@@ -9171,7 +9171,7 @@ request, using this template:
   `device_ranks` at 1, 2 and 4 ranks; the workspace checks at opt-level 1, the CPU-runtime tests and the MPI list at 2
   and 4 (see the PR).
 - **Decisions:** at the plan (the user, 2026-12-15): the plan and its reading, "Go ahead (Recommended)"; the near rule's
-  device model "Off-list follow-up (Recommended)". The rule's adoption: pending (the PR's questions 1–2).
+  device model "Off-list follow-up (Recommended)". On #381 (the user, 2026-12-16): question 1 "Adopt (Recommended)", question 2 "Amend inline (Recommended)" (proposal §10's CH7.5a–c row, Appendix A).
 - **Deviations:** D9's script first ran six launches; restarted at ten (D9's five per side) before any was read. The
   plan's dated notes went to docs/phase4/README.md and device-path.md §18.2 as planned, and also to docs/phase4s/README.md
   decision 9, device-path.md §10.5 and its tables, laplace-fmm-plan.md and workspace-structure.md.

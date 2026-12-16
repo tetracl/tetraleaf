@@ -143,7 +143,7 @@ processes named (memory: locust shared with tetraloma).
   floor this plan never stated (D9 is the spread alone), the docs that still stated the old CUDA rule (`fmm.rs`,
   `device.rs`, `tune.rs`, the gates' module docs, device-path.md §18.2 and its tables, docs/phase4/README.md), an offered
   `PlaneWave` candidate refused rather than timed as Rotation, the near-pair check made to fail a row, the report's
-  details. Left: the proposal's §10 CH7.5a–c row says "at p ≥ 12" (the PR's question 2).
+  details. The proposal's §10 CH7.5a–c row said "at p ≥ 12": amended (question 2).
 
 ## Pending runs
 
@@ -155,3 +155,6 @@ None (the verify chain on locust is reported in the PR).
    2026-12-15 (the user: "Go ahead (Recommended)").
 2. The near rule's device cost model: left out here as an off-list follow-up. Signed off 2026-12-15 (the user:
    "Off-list follow-up (Recommended)"): a roadmap line in step 8.
+3. Adopt the rule (PR #381, question 1). Signed off 2026-12-16 (the user: "Adopt (Recommended)").
+4. Proposal §10's CH7.5a–c row (question 2). Signed off 2026-12-16 (the user: "Amend inline (Recommended)"): amended inline
+   with an Appendix A line.

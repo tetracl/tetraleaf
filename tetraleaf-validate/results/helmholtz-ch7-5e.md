@@ -28,7 +28,8 @@ at most 2.6.
 4. **Builds**: at p ≥ 12 `PlaneWave` needs no dense tables; with the table cache the sweep's builds at N = 10⁶ on the
    cube differ by at most 0.61 s (Auto 2.05–2.64 s, PlaneWave 1.97–2.03 s at f64 p = 12 to 20); without a cache `Dense`
    computes its tables on the host first (the sweep's first build at f64 p = 20 filled the cache).
-5. **Proposed rule** (the PR's question 1): on CUDA `Auto` resolves to `PlaneWave` at f64 p = 6 to 20 and f32 p = 6 to
+5. **The rule, adopted** (signed off 2026-12-16 on #381, the user: "Adopt (Recommended)"; proposal §10 amended, "Amend
+   inline (Recommended)"): on CUDA `Auto` resolves to `PlaneWave` at f64 p = 6 to 20 and f32 p = 6 to
    10 (the largest f32 degree measured), `Dense` at the others; where it gives `PlaneWave` the strategy decision is
    not tuned and a cached strategy does not override it; Metal and the CPU runtime unchanged.
 
