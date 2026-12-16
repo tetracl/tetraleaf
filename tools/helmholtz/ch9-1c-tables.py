@@ -673,7 +673,16 @@ def cmd_nodes(args):
 # --- the device path (CH7.6) -------------------------------------------------------------------------
 
 DEV_FILE = re.compile(r"dev-(.+)-(1e-\d+)-(\d+x\d+)-([ab])\.md$")
-KINDS = ("P2M", "M2M", "M2L", "L2L", "L2P", "P2P", "P2L", "M2P")
+# `OperatorKind::ALL`'s order: the order of the counts in `compare`'s "Work" (`Row::rank_work`). CH7.6's campaign
+# binary headed that table in "Levels"' order (P2M, M2M, M2L, L2L, L2P, P2P, P2L, M2P) over counts in this one, so
+# `work_table` reads it by position.
+KINDS = ("P2M", "M2M", "M2L", "P2L", "L2L", "L2P", "M2P", "P2P")
+# The kinds before the leaf step (step 6: L2P, M2P, P2P), each synchronous on the device: every call downloads what
+# it added. The device's P2P is not (it adds into the device's output, downloaded at the end), so its time lands in
+# the next call that syncs (the next level's L2P or M2P) or in the final download: the leaf step is compared as one
+# sum with the evaluation's rest (the evaluation less every level call).
+BEFORE_LEAVES = ("P2M", "M2M", "M2L", "P2L", "L2L")
+LEAF_STEP = "L2P + M2P + P2P + rest"
 VALID = 1.01
 
 
@@ -731,9 +740,14 @@ def device_table(path) -> Dict[str, Dict[str, str]]:
 
 
 def work_table(path) -> Dict[tuple, Dict[str, int]]:
-    """{(ε, level): {kind: count}} of `compare`'s table "Work" (Helmholtz CH7.6)."""
+    """{(ε, level): {kind: count}} of `compare`'s table "Work" (Helmholtz CH7.6), its counts by position in `KINDS`
+    (`OperatorKind::ALL`) order whatever the header names (CH7.6's campaign binary named them in "Levels"' order)."""
     t = common.find_table(common.tables(path), heading="Work")
-    return {(r["ε"], int(r["level"])): {k: int(common.number(r.get(k), 0)) for k in KINDS} for r in (t.rows if t else [])}
+    out = {}
+    for r in t.rows if t else []:
+        counts = [r[h] for h in t.header[2:]]
+        out[(r["ε"], int(r["level"]))] = {k: int(common.number(c, 0)) for k, c in zip(KINDS, counts)}
+    return out
 
 
 def rules_for(row, rows, machine, grid_dir, calls, phi, grad) -> Dict[str, Optional[Match]]:
@@ -867,38 +881,55 @@ def cmd_kinds(args):
     only = re.compile(opts.get("--rows", "."))
     eps_only = set(opts["--eps"].split(",")) if "--eps" in opts else None
     rows = ch9_1.read_matrix(opts.get("--matrix", ch9_1.DEFAULT_MATRIX))
-    totals: Dict[str, list] = {k: [0.0, 0.0, 0] for k in KINDS}  # device s, host s, cases
-    lines = []
+    groups = BEFORE_LEAVES + (LEAF_STEP,)
+    totals: Dict[str, list] = {k: [0.0, 0.0, 0] for k in groups}  # device s, host s, cases
+    lines, steps = [], []
     for row in rows:
         dev = launch_best(out_dir, row.id, "dev")
         one = launch_best(out_dir, row.id, "ours", host_split)
         for e in sorted(set(dev) & set(one), key=lambda x: -float(x)):
             sides = []
-            for _, path, _ in (dev[e], one[e]):
+            for _, path, r in (dev[e], one[e]):
                 levels = {lv.level: lv for lv in common.compare_levels(path) if lv.eps == e}
-                sides.append((levels, work_table(path)))
-            (dl, dw), (hl, hw) = sides
+                sides.append((levels, work_table(path), r.run))
+            (dl, dw, d_eval), (hl, hw, h_eval) = sides
             shown = only.search(row.id) and (eps_only is None or e in eps_only)
+            before = [0.0, 0.0]
             for level in sorted(set(dl) & set(hl)):
                 for kind in KINDS:
                     count = dw.get((e, level), {}).get(kind, 0)
                     ds, hs = dl[level].seconds.get(kind, 0.0), hl[level].seconds.get(kind, 0.0)
                     if not count and not ds and not hs:
                         continue
-                    totals[kind][0] += ds
-                    totals[kind][1] += hs
+                    if kind in BEFORE_LEAVES:
+                        totals[kind][0] += ds
+                        totals[kind][1] += hs
+                        before[0] += ds
+                        before[1] += hs
                     if shown:
                         if hw.get((e, level), {}).get(kind, 0) != count:
                             print(f"{row.id} {e} level {level} {kind}: the work counts differ, device {count}, host "
                                   f"{hw.get((e, level), {}).get(kind, 0)}", file=sys.stderr)
                         per = (lambda sec: f"{1e9 * sec / count:.1f}" if count else "–")
+                        async_p2p = kind == "P2P"
+                        d_cell = "async" if async_p2p else f"{ds:.4f}"
+                        d_per = "–" if async_p2p else per(ds)
+                        ratio = "–" if async_p2p or not hs else f(ds / hs, 2)
                         lines.append(f"| {row.id} | {e} | {level} | {kind} | {dl[level].p} | {dl[level].m2l} | {count} "
-                                     f"| {ds:.4f} | {hs:.4f} | {per(ds)} | {per(hs)} | {f(ds / hs, 2) if hs else '–'} |")
-            for kind in KINDS:
+                                     f"| {d_cell} | {hs:.4f} | {d_per} | {per(hs)} | {ratio} |")
+            # The leaf step with the rest: the evaluation less the kinds before it.
+            d_leaf, h_leaf = d_eval - before[0], h_eval - before[1]
+            totals[LEAF_STEP][0] += d_leaf
+            totals[LEAF_STEP][1] += h_leaf
+            if shown:
+                steps.append(f"| {row.id} | {e} | {d_eval:.4f} | {h_eval:.4f} | {before[0]:.4f} | {before[1]:.4f} "
+                             f"| {d_leaf:.4f} | {h_leaf:.4f} | {f(d_leaf / h_leaf, 2) if h_leaf > 0 else '–'} |")
+            for kind in groups:
                 totals[kind][2] += 1
     print(f"The device and the host at {host_split} per level and kind, each the launch with the smaller build + "
           "evaluation; seconds of the last evaluation's level calls (the device's with their transfers), ns per unit "
-          "of compare's \"Work\" (docs/helmholtz/tasks/CH7.6.md).")
+          "of compare's \"Work\" (docs/helmholtz/tasks/CH7.6.md). The device's P2P is asynchronous (\"async\"): its "
+          "time lands in the next call that syncs (the next level's L2P or M2P) or in the final download.")
     print()
     print(f"| row | ε | level | kind | p | M2L | count | device s | host {host_split} s | device ns/unit "
           f"| host ns/unit | device ÷ host |")
@@ -906,11 +937,22 @@ def cmd_kinds(args):
     for line in lines:
         print(line)
     print()
-    print(f"Per kind over every case with both (the sum of the level calls' seconds):")
+    print(f"The evaluation split at the leaf step: the kinds before it (P2M, M2M, M2L, P2L, L2L), and the rest ({LEAF_STEP}: "
+          "the evaluation less those kinds, with the exchanges and, on the device, the charges' upload and the output's "
+          "download):")
+    print()
+    print(f"| row | ε | device evaluation s | host {host_split} evaluation s | device before s | host before s "
+          f"| device {LEAF_STEP} s | host {LEAF_STEP} s | device ÷ host |")
+    print("| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
+    for line in steps:
+        print(line)
+    print()
+    print(f"Per kind over every case with both (the sum of the level calls' seconds; the leaf step's, the evaluation's "
+          "rest):")
     print()
     print(f"| kind | cases | device s | host {host_split} s | device ÷ host |")
     print("| --- | ---: | ---: | ---: | ---: |")
-    for kind in KINDS:
+    for kind in groups:
         d, h, n = totals[kind]
         print(f"| {kind} | {n} | {d:.3f} | {h:.3f} | {f(d / h, 2) if h else '–'} |")
 
@@ -1191,8 +1233,10 @@ def selftest_device():
             ERRORS_HEAD
             + "| W1 | 100 | 10 | 1e-3 | default-a | 4 | 1.00 | 1e-4 | 2e-4 | 1 | 1 | 0.2 | 1.5 |\n"
             + "| W1 | 100 | 10 | 1e-5 | default-a | 4 | 2.00 | 1e-7 | 2e-7 | 1 | 1 | 0.5 | 1.5 |\n")
+        # Levels' seconds in its own order (P2M, M2M, M2L, L2L, L2P, P2P, P2L, M2P); Work's counts in `KINDS` order
+        # (P2M, M2M, M2L, P2L, L2L, L2P, M2P, P2P) under the campaign binary's header in Levels' order.
         sec = [0.01, 0.0, 0.04, 0.0, 0.02, 0.10, 0.0, 0.0]
-        counts = [100, 0, 40, 0, 100, 5000, 0, 0]
+        counts = [100, 0, 40, 0, 0, 100, 0, 5000]
         # The host: 2 × 3 (best split) and 1 × 6 at both ε; the device at 1 × 6.
         for e, (phi, grad) in {"1e-3": ("1.0e-4", "2.0e-4"), "1e-6": ("1.0e-7", "2.0e-7")}.items():
             (d / f"ours-w1-10-{e}-2x3-a.md").write_text(_ours(e, "0.400", "0.600", phi, grad))
@@ -1249,8 +1293,16 @@ def selftest_device():
         # M2L at level 2: 40 pairs, device 0.01 s (250,000 ns per pair), host 0.04 s (1,000,000 ns): 0.25.
         assert "| w1-10 | 1e-3 | 2 | M2L | 9 | waves | 40 | 0.0100 | 0.0400 | 250000.0 | 1000000.0 | 0.25 |" in text, text
         assert "| w1-10 | 1e-6 |" not in text
-        # Every case with both sides in the sums: P2P 0.02 + 0.02 against 0.10 + 0.10.
-        assert "| P2P | 2 | 0.040 | 0.200 | 0.20 |" in text, text
+        # Work read by position: L2P 100 points, P2P 5000 interactions; the device's P2P asynchronous.
+        assert "| w1-10 | 1e-3 | 2 | L2P | 9 | waves | 100 | 0.0040 | 0.0200 | 40000.0 | 200000.0 | 0.20 |" in text, text
+        assert "| w1-10 | 1e-3 | 2 | P2P | 9 | waves | 5000 | async | 0.1000 | – | 20000.0 | – |" in text, text
+        # The leaf step: evaluation less P2M + M2L, device 0.300 − 0.012, host 0.800 − 0.050.
+        assert "| w1-10 | 1e-3 | 0.3000 | 0.8000 | 0.0120 | 0.0500 | 0.2880 | 0.7500 | 0.38 |" in text, text
+        # Every case with both sides in the sums: M2L 0.01 + 0.01 against 0.04 + 0.04; the leaf step 2 × 0.288
+        # against 2 × 0.75.
+        assert "| M2L | 2 | 0.020 | 0.080 | 0.25 |" in text, text
+        assert f"| {LEAF_STEP} | 2 | 0.576 | 1.500 | 0.38 |" in text, text
+        assert "| P2P |" not in text.split("Per kind")[1], text
 
 
 def main():

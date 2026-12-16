@@ -1125,8 +1125,11 @@ fn main() {
              M2L V pairs, P2P interactions, P2L and M2P entries."
         );
         println!();
-        println!("| ε | level | P2M | M2M | M2L | L2L | L2P | P2P | P2L | M2P |");
-        println!("| --- | ---: |{}", " ---: |".repeat(8));
+        // The counts' own order, `OperatorKind::ALL` (P2M, M2M, M2L, P2L, L2L, L2P, M2P, P2P); CH7.6's
+        // campaign binary headed them in "Levels"' order (ch9-1c-tables.py reads them by position).
+        let kinds: Vec<&str> = OperatorKind::ALL.iter().map(|k| k.name()).collect();
+        println!("| ε | level | {} |", kinds.join(" | "));
+        println!("| --- | ---: |{}", " ---: |".repeat(kinds.len()));
         for line in &work_table {
             println!("{line}");
         }
