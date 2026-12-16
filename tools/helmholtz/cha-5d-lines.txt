@@ -15,6 +15,8 @@ helmholtz_accuracy 1 --kd 10 --sources dipoles --moments random --dipole-prices 
 helmholtz_accuracy 1 --kd 10 --sources charges --vectors 2 --leaves reference --p2p reference,auto --threads 1,2 --oracle-threads 2 --evaluations 2
 helmholtz_accuracy 1 --kd 10 --leaves kernel --node-memory 50
 helmholtz_accuracy 1 --kd 20 --rule ch3-3
+helmholtz_accuracy 1 --kd 20 --rule ch4-3c3 --p2p neon
+helmholtz_accuracy 1 --workload w2:2000 --kd 0 --kim 4 --charges real
 helmholtz_accuracy 1 --kd 20 --rule ch4-3c2 --eps 1e-6
 helmholtz_accuracy 1 --kd 20 --rule s7 --eps 1e-6
 helmholtz_accuracy 1 --kd 20 --degree 6 --rule ch4-8b

@@ -1122,6 +1122,17 @@ fn main() {
         );
         println!();
         println!("Density: {}", arguments.density.name());
+        // The options this example took first at Helmholtz CHA.5d, where named.
+        let others: Vec<String> = arguments
+            .flags
+            .named()
+            .filter(|(flag, _)| matches!(*flag, "--settings" | "--yukawa" | "--complex"))
+            .map(|(flag, value)| format!("{flag} {value}"))
+            .collect();
+        if !others.is_empty() {
+            println!();
+            println!("Settings named: {}", others.join(" "));
+        }
         if arguments.sources != SourceType::Charges {
             println!();
             println!(
@@ -1265,8 +1276,15 @@ fn main() {
             };
             let degrees_name = match degrees {
                 Degrees::Tolerance(eps) if arguments.s7 => format!("S7 ε = {eps:e}"),
-                Degrees::Tolerance(eps) if arguments.degree_rule.is_some() => {
+                // A named rule keeps CH4.3c2's label; `--yukawa` or `--complex` alone on the
+                // library's rule (Helmholtz CHA.5d) its own.
+                Degrees::Tolerance(eps)
+                    if arguments.flags.is_named("--rule") && arguments.degree_rule.is_some() =>
+                {
                     format!("CH3.3 ε = {eps:e}")
+                }
+                Degrees::Tolerance(eps) if arguments.degree_rule.is_some() => {
+                    format!("rule with terms ε = {eps:e}")
                 }
                 Degrees::Tolerance(eps) => format!("ε = {eps:e}"),
                 Degrees::PerLevel(p) => format!("p = {}", p[0]),

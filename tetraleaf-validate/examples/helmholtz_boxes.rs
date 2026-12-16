@@ -137,7 +137,8 @@
 //! `--complex`, `--pruning`, `--yukawa-v` and `--p2p` are parsed by
 //! `tetraleaf_validate::helmholtz_flags`, the three Helmholtz harness examples' one parser, and so
 //! are its other settings (each run's `Case` takes every one named; one value each, but `--eps`
-//! and `--pruning`), named in a line "Settings named:" under the title when given; `--m2l`,
+//! and `--pruning`; `--sources`, `--moments`, `--samples`, `--degree`, `--vectors`, `--no-gradients`,
+//! `--oracle-threads` and `--table-store` refused), named in a line "Settings named:" under the title when given; `--m2l`,
 //! `--diagonal` and `--leaf-size` keep this example's words. `--settings harness|defaults`:
 //! `harness` (the default) as above; `defaults` makes the unnamed `--m2l` `defaults` and the
 //! unnamed `--pruning` `default`, every setting the library's (the H5 gate's G2: `--m2l defaults`
@@ -364,6 +365,11 @@ fn arguments() -> Arguments {
                 "--no-gradients",
                 "--oracle-threads",
                 "--table-store",
+                // The box reference is the charges' direct sum on the case's grid, and its cache's
+                // header names neither the sources nor the samples.
+                "--sources",
+                "--moments",
+                "--samples",
             ])
         })
         .unwrap_or_else(|e| usage(&e.to_string()));
