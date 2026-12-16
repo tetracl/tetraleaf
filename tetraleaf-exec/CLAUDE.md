@@ -188,9 +188,13 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
   ε ≥ 10⁻⁴, D3), and their FMM errors stay within `PLANE_WAVE_RATIO` and `DIAGONAL_RATIO` (1.1) of
   Rotation's. A converted near pair (V, W, X) is exact: within `NEAR_ERROR_BOUND` of the rules off.
 - Measurement and test settings are never rules, are off or empty by default and change no other
-  output: `M2lOverride`, `PlaneWavePrecision::PerLevel`, the plane-wave reach, `VAfterPlan`,
-  `reference_leaves`, `pair_calls`, `m2l_tables_everywhere`, `phi_fingerprint_salt`.
-  `TransferBuild::Direct` is the interpolated build's oracle.
+  output: `M2lOverride`, `PlaneWavePrecision::PerLevel`, `VAfterPlan`, `reference_leaves`, `pair_calls`,
+  `m2l_tables_everywhere`, `phi_fingerprint_salt`. `TransferBuild::Direct` is the interpolated build's oracle,
+  `PlaneWaveRaise::Level` that of `Leaves` and `M2l`, `VAfterPlan::RaisedLevels` under `VRaisedPrice::PerPair`
+  that of `PerBox`; `DampingFactor::RADII` is `check_diagonal_range`'s setting, `ComplexDegrees::{Larger,
+  Tightened}` and `YukawaVPrice::Chosen` measurement settings (CHA.5b). A setting removed (CHA.5b: the
+  plane-wave reach, `VAfterPlan::{TakenLevels, AllLevels}`) leaves its guard's check where the guard keeps it
+  without the setting (the reach on `tetraleaf-tables`' `Quadrature::with_reach`).
 - The degree rule: a change of its constants is a recalibration (rerun `tetraleaf-validate`'s
   `helmholtz_calibrate` and the report's verification, update `tests/helmholtz/degree.rs`'s `MEASURED`
   tables). Tests of single pairs or chains take `s7_degree`, tests of the whole FMM the default. The
@@ -255,8 +259,8 @@ module docs `helmholtz::operator` unless named):
   `the_planned_level_work_is_the_level_work_run`.
 - The multipole exchange routed by node (CHA.7b; `HelmholtzFmmBuilder::multipole_routing`, Laplace's tree and
   node, `exchange_traffic` one function with `Fmm`'s): `helmholtz::fmm`, "Build"; `check_routing`.
-- The replicated top's byte cap (CH8.1b; `HelmholtzFmmBuilder::top_bytes`, `TopBytes`, default 4 GiB per node over
-  `ranks_per_node` (1 GiB until CH8.2); `HelmholtzFmm::top_cap`, `top_threshold`; only routes change, never a bit): `check_top_cap`.
+- The replicated top's byte cap (CH8.1b; `HelmholtzFmmBuilder::top_bytes`, `TopBytes`, default 1 GiB per node over
+  `ranks_per_node` (4 GiB from CH8.2 to CH8.9); `HelmholtzFmm::top_cap`, `top_threshold`; only routes change, never a bit): `check_top_cap`.
 - The multipole exchange's buffers (CH8.8; `HelmholtzFmmBuilder::multipole_buffers`, `MultipoleBuffers`, default `Shared`, one
   level's at a time; `HelmholtzFmm::multipole_buffers`, `exchange_held`; only where the buffers sit changes, never a bit):
   `check_multipole_buffers`.
@@ -270,7 +274,8 @@ module docs `helmholtz::operator` unless named):
   `LevelMemory::local_boxes`, `window_ghosts`, `HelmholtzFmm::local_window`; `Fmm::expansions` keeps every box: `check_level_memory`.
 - Dense, Classes, Batched (CH3.2a–c): "M2L"; `tests/helmholtz/dense.rs`, `check_tables`.
 - Auto, its crossover and sparse-level term (CH3.2d, CH4.0): "M2L"; `check_auto`, `check_batched_term`.
-- Exponential M2L, chunks, timings, reach, split, Auto's waves, raised degrees (CH6.1d, CH6.1e,
+- Exponential M2L, chunks, timings, the counts' reach (the quadratures' guard; the setting removed at
+  CHA.5b), split, Auto's waves, raised degrees (CH6.1d, CH6.1e,
   CH6.2a–i, CH6.1g, CH6.1h): "M2L"; `tests/helmholtz/plane_wave.rs`, `plane_wave_reach.rs`,
   `check_plane_wave`, `check_auto_plane_wave`, `check_resolving_degree`, `check_m2l_raise`.
 - The level tolerance ε_l derived once (CHA.7f; `DegreeRule::level_tolerance(s)`, `Degrees::resolve_levels`,
@@ -294,7 +299,7 @@ module docs `helmholtz::operator` unless named):
   the builder's `Level` since CH5.4b2, the degree term's ε_l without the waves' floor,
   `operator::term_tolerance`, ε_l handed in, CHA.7f): `operator_diagonal.rs`; `the_form_at_the_levels_tolerance`,
   `the_time_rule_at_the_levels_tolerance`, `the_form_in_f32_at_the_levels_tolerance`.
-- V rule after the plan, raised price (CH4.3b2b, b2d): `tests/helmholtz/v_crossover.rs`,
+- V rule after the plan (raised levels only since CHA.5b), raised price (CH4.3b2b, b2d): `tests/helmholtz/v_crossover.rs`,
   `check_v_after_plan`, `check_v_raised`.
 - M2L overrides (CH4.4b; `OverrideM2l::Off`, a level's M2L left out, CH2.3f1): `tests/helmholtz/m2l_override.rs`,
   `check_m2l_override`, `check_m2l_off`.
@@ -548,6 +553,7 @@ Anything else needs a note in the PR.
   rounding or within the 1.1 ratios); the pair bodies (`pair_calls`) for the level calls (bit for bit,
   but to rounding under the exponential M2L and the diagonal form);
   `TransferBuild::Direct`, `HelmholtzPhiStep::Product`, `m2l_tables_everywhere` and the storeless
-  operator for their fast forms; `Fmm::reference_output` for the output pass.
+  operator for their fast forms; `PlaneWaveRaise::Level` for `Leaves` and `M2l`; `VAfterPlan::RaisedLevels`
+  under `VRaisedPrice::PerPair` for `PerBox`; `Fmm::reference_output` for the output pass.
 - `tetraleaf-octree` and `tetraleaf-plan` for the octant and offset order of the tables.
 - The single-translation prediction of Phase 1 (design §7) for the C3.2 gate.

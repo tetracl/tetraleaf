@@ -96,10 +96,6 @@
 //!   ≥ 2 at iprec 1, 2 and 3 alone, the other levels Rotation; the column names the levels
 //!   with waves and their precisions (`planewave 3:i2`). Also (Helmholtz CH6.2e)
 //!   `planewave-scan:<1|2|3>`, the scan at that precision alone.
-//! - `--reach r,…` (Helmholtz CH6.2e): the lateral reach of the quadratures' α counts in box
-//!   widths (`corner`, the default, the library's 4√2), each exponential-M2L run (the scan's
-//!   included) at each reach in turn; the column "M2L" of a row at another reach ends with
-//!   `ρ r`.
 //! - `--split auto|parents|children,…` (Helmholtz CH6.2f): how merge and shift splits over
 //!   the threads (`auto`, the default, the library's), each exponential-M2L run (the scan's
 //!   at the first) at each split in turn; the column "M2L" of a row at another split ends
@@ -129,14 +125,13 @@
 //!   evaluation; with `--levels` also a row per level with P2P. Its last two columns
 //!   (Helmholtz CH4.3b2b) give per level the V rule's crossover before the plan and after it
 //!   (`Row::v_crossovers`), and on the run's row whether the plan was built again.
-//! - `--v-after-plan off|taken|all,…` (Helmholtz CH4.3b2b, `HelmholtzFmmBuilder::v_after_plan`):
-//!   whether the cost model's V crossovers are decided again after the plan (`off`, the
-//!   default, the library's; `taken` on the levels the time rule took from the waves; `all`
-//!   also on those that keep them), each run with `--near-v cost` at each in turn (`taken` only
-//!   with `--diagonal auto`, where a level can be taken), inside `--near-v`'s loop; the column
-//!   "M2L" ends with `/vafter` or `/vafterall`. The build's part "replan" is the second plan.
-//!   `raised` (Helmholtz CH4.3b2d) on the levels that keep their waves at a raised degree
-//!   alone, the column ending `/vafterraised`.
+//! - `--v-after-plan off|raised,…` (Helmholtz CH4.3b2b, CH4.3b2d,
+//!   `HelmholtzFmmBuilder::v_after_plan`): whether the cost model's V crossovers are decided
+//!   again after the plan (`off`, the default, the library's; `raised` on the levels that keep
+//!   their waves at a raised degree), each run with `--near-v cost` at each in turn, inside
+//!   `--near-v`'s loop; the column "M2L" ends with `/vafterraised`. The build's part "replan" is
+//!   the second plan. CH4.3b2b's `taken` and `all` (`/vafter`, `/vafterall`) went at
+//!   Helmholtz CHA.5b, as did CH6.2e's `--reach` (the column's ` ρ r`).
 //! - `--v-raised pair|box,…` (Helmholtz CH4.3b2d, `HelmholtzFmmBuilder::v_raised_price`): how
 //!   the cost model's V rule prices a pair before the plan on a level whose waves are raised
 //!   (`pair` the waves' per-pair constant, `box` their cost per box over the pairs per leaf
@@ -337,7 +332,7 @@
 //!
 //! `--top-bytes off|default|node:MiB` (Helmholtz CH8.1b, `Case::top_bytes`,
 //! `HelmholtzFmmBuilder::top_bytes`): the replicated top's byte cap, `off` (no byte cap, the top
-//! before CH8.1b) by default, `default` the library's (4 GiB per node since Helmholtz CH8.2, 1 GiB before), `node:MiB` that many MiB of
+//! before CH8.1b) by default, `default` the library's (1 GiB per node; 4 GiB from Helmholtz CH8.2 to CH8.9), `node:MiB` that many MiB of
 //! all-gather buffers per node.
 //!
 //! `--routing direct|tree|tree<F>` (Helmholtz CH8.2, `Case::routing`,
@@ -436,7 +431,7 @@ use tetraleaf_exec::helmholtz::{
 use tetraleaf_exec::operator::{Isa, MulAdd, P2pChoice};
 use tetraleaf_math::Complex;
 use tetraleaf_tables::helmholtz::plane_wave::Precision;
-use tetraleaf_tables::helmholtz::plane_wave::quadrature::{RHO_MAX, domain_of};
+use tetraleaf_tables::helmholtz::plane_wave::quadrature::domain_of;
 use tetraleaf_validate::bench::{cores, cpu_model, target};
 use tetraleaf_validate::helmholtz_accuracy::{
     BUILD_PARTS, BUILD_PARTS_BEFORE_EVALUATE, Case, Density, FORM_COSTS, Moments, Oracle, Problem,
@@ -484,7 +479,6 @@ struct Arguments {
     node_memory: Option<Duration>,
     plane_wave_budget: Option<usize>,
     block_budget: Option<usize>,
-    reaches: Vec<Option<f64>>,
     splits: Vec<Option<PlaneWaveSplit>>,
     rcr_splits: Vec<Option<RcrSplit>>,
     diagonals: Vec<HelmholtzDiagonal>,
@@ -610,12 +604,11 @@ fn arguments() -> Arguments {
              [--dense-budget MB] [--dense-node-budget MB|max] [--node-tables rank|node|auto] [--signatures rank|node] [--diagonal-fill leader|node] \
              [--diagonal-budget MB|max] \
              [--plane-wave-budget MB|whole] [--block-budget MB] \
-             [--reach corner|r,…] \
              [--split auto|parents|children,…] [--raise rule|level|leaves|m2l,…] \
              [--rcr-split auto|boxes|pairs,…] [--diagonal off|rule|auto|<ε>,…] \
              [--diagonal-build direct|interpolated,…] [--phi-step product|rustfft,…] \
              [--term on|off,…] [--block auto|w,…] [--empty-boxes on|off,…] [--near-v off|cost|n|inf,…] [--near-wx off|cost|n|inf,…] \
-             [--v-after-plan off|taken|all,…] [--leaf-size auto|n,…] [--c-leaf auto|c,…] [--levels] [--work] \
+             [--v-after-plan off|raised,…] [--leaf-size auto|n,…] [--c-leaf auto|c,…] [--levels] [--work] \
              [--work-cut off|on] [--top-bytes off|default|node:MiB] [--routing direct|tree|treeF] [--global-assignment shared|assigned|default] [--multipole-buffers per-level|shared|default] [--evaluations n] [--table-store MB] [--pruning off|default|θ,…] [--node-memory ms]; \
              got {args:?}"
         );
@@ -654,7 +647,6 @@ fn arguments() -> Arguments {
         dipole_prices: None,
         plane_wave_budget: None,
         block_budget: None,
-        reaches: vec![None],
         splits: vec![None],
         rcr_splits: vec![None],
         diagonals: vec![HelmholtzDiagonal::Off],
@@ -919,20 +911,6 @@ fn arguments() -> Arguments {
                         .and_then(|mb| mb.checked_mul(1 << 20))
                         .map(|bytes| parsed.block_budget = Some(bytes))
                         .is_some(),
-                    "--reach" => value
-                        .split(',')
-                        .map(|v| match v {
-                            "corner" => Some(None),
-                            r => r
-                                .parse::<f64>()
-                                .ok()
-                                .filter(|&r| r.is_finite() && r > 0.75)
-                                .map(Some),
-                        })
-                        .collect::<Option<Vec<_>>>()
-                        .filter(|r| !r.is_empty())
-                        .map(|r| parsed.reaches = r)
-                        .is_some(),
                     "--split" => value
                         .split(',')
                         .map(|v| match v {
@@ -974,8 +952,6 @@ fn arguments() -> Arguments {
                         .split(',')
                         .map(|v| match v {
                             "off" => Some(VAfterPlan::Off),
-                            "taken" => Some(VAfterPlan::TakenLevels),
-                            "all" => Some(VAfterPlan::AllLevels),
                             "raised" => Some(VAfterPlan::RaisedLevels),
                             _ => None,
                         })
@@ -1320,8 +1296,8 @@ fn m2l_tables_string(row: &Row) -> String {
 
 /// For a row with the empty-box rule off `/full` (Helmholtz CH4.0d1), with V pairs as
 /// near pairs `/v<n>` (Helmholtz CH4.0d2), with W and X pairs as near pairs `/wx<n>`
-/// (Helmholtz CH4.0d3), with the V rule after the plan `/vafter` or `/vafterall`
-/// (Helmholtz CH4.3b2b) and with the near rules' constants named `/nearcx` (Helmholtz CH2.1d3c1:
+/// (Helmholtz CH4.0d3), with the V rule after the plan `/vafterraised`
+/// (Helmholtz CH4.3b2d) and with the near rules' constants named `/nearcx` (Helmholtz CH2.1d3c1:
 /// the example names only the complex path's); else empty.
 fn empty_suffix(row: &Row) -> String {
     let full = if row.empty_boxes { "" } else { "/full" };
@@ -1336,8 +1312,6 @@ fn empty_suffix(row: &Row) -> String {
     };
     let after = match row.v_after_plan {
         VAfterPlan::Off => "",
-        VAfterPlan::TakenLevels => "/vafter",
-        VAfterPlan::AllLevels => "/vafterall",
         VAfterPlan::RaisedLevels => "/vafterraised",
     };
     let raised = match (row.near_v, row.v_raised_price) {
@@ -1406,17 +1380,13 @@ fn auto_name(row: &Row) -> Option<String> {
     })
 }
 
-/// For an exponential-M2L row (or Auto's with waves), ` ρ r` where its counts' reach is not
-/// the corner's, `/parents` or `/children` where its split is named and `/level`, `/leaves`
+/// For an exponential-M2L row (or Auto's with waves), `/parents` or `/children` where its split
+/// is named (and ` ρ r` where its counts' reach was not the corner's, until Helmholtz CHA.5b) and `/level`, `/leaves`
 /// or `/m2l` where the raised levels' form is; else empty.
 fn reach_suffix(row: &Row) -> String {
     if row.m2l != HelmholtzM2l::PlaneWave && row.m2l_plane_wave_min_degree.is_none() {
         return String::new();
     }
-    let reach = match row.plane_wave_reach != RHO_MAX {
-        true => format!(" ρ {}", row.plane_wave_reach),
-        false => String::new(),
-    };
     let split = match row.plane_wave_split {
         PlaneWaveSplit::Auto => "",
         PlaneWaveSplit::Parents => "/parents",
@@ -1428,7 +1398,7 @@ fn reach_suffix(row: &Row) -> String {
         PlaneWaveRaise::Leaves => "/leaves",
         PlaneWaveRaise::M2l => "/m2l",
     };
-    format!("{reach}{split}{raise}")
+    format!("{split}{raise}")
 }
 
 /// The column "P2P": the kernel that ran, with `/ref-leaves` where an ISA's P2P ran with the
@@ -1442,7 +1412,7 @@ fn p2p_name(row: &Row) -> String {
 
 /// The setting of a row in one word: `rotation`, `dense`, `classes`, `batched`,
 /// `batched-fused`, `auto ≤ d` (`auto ≤ d, pw ≥ e` with waves) or `planewave` (with ` ρ r`
-/// at another reach), ending with `/rcr-boxes` or `/rcr-pairs` where the Rotation M2L's
+/// at another reach until Helmholtz CHA.5b), ending with `/rcr-boxes` or `/rcr-pairs` where the Rotation M2L's
 /// split is named (Helmholtz CH4.0i).
 fn setting_name(row: &Row) -> String {
     let split = match row.rcr_split {
@@ -2832,23 +2802,14 @@ fn main() {
                 }
             }
             // `--v-raised` (Helmholtz CH4.3b2d) and inside it `--v-after-plan` (Helmholtz
-            // CH4.3b2b), inside `--near-v`'s loop: with the cost model's V rule only, `taken`
-            // only with the time rule.
+            // CH4.3b2b), inside `--near-v`'s loop: with the cost model's V rule only.
             let mut runs_by_rule = Vec::new();
             for &(diagonal, build, phi, costs) in &diagonals {
                 for &rcr in &arguments.rcr_splits {
                     for &tree in &trees {
                         for &rule in &rules {
                             let afters: Vec<VAfterPlan> = if rule.1 == VNear::CostModel {
-                                arguments
-                                    .v_after_plan
-                                    .iter()
-                                    .copied()
-                                    .filter(|&a| {
-                                        a != VAfterPlan::TakenLevels
-                                            || diagonal == HelmholtzDiagonal::Auto
-                                    })
-                                    .collect()
+                                arguments.v_after_plan.clone()
                             } else {
                                 vec![VAfterPlan::Off]
                             };
@@ -2953,16 +2914,15 @@ fn main() {
                                 case.wx_costs = complex_costs.then(|| wx_costs(isa));
                                 case.reference_leaves = arguments.reference_leaves;
                                 // The runs of the entry: (setting, mode, crossover, precisions,
-                                // reach), one (the exponential M2L's at each reach), or the sweep's
-                                // (the first ∞, the others from its degrees), or the scan's
-                                // (Rotation first, the levels from its row, each at each reach).
+                                // split, …), one (the exponential M2L's), or the sweep's (the
+                                // first ∞, the others from its degrees), or the scan's (Rotation
+                                // first, the levels from its row).
                                 let fixed = |m2l, mul_add, max_degree| {
                                     (
                                         m2l,
                                         mul_add,
                                         max_degree,
                                         PlaneWavePrecision::Rule,
-                                        None,
                                         None,
                                         None,
                                         None,
@@ -2977,16 +2937,12 @@ fn main() {
                                         vec![fixed(HelmholtzM2l::Auto, None, Some(usize::MAX))]
                                     }
                                     M2lRun::PlaneWave(precision) => arguments
-                                        .reaches
+                                        .splits
                                         .iter()
-                                        .flat_map(|&reach| {
-                                            arguments.splits.iter().flat_map(move |&split| {
-                                                raises
-                                                    .iter()
-                                                    .map(move |&raise| (reach, split, raise))
-                                            })
+                                        .flat_map(|&split| {
+                                            raises.iter().map(move |&raise| (split, raise))
                                         })
-                                        .map(|(reach, split, raise)| {
+                                        .map(|(split, raise)| {
                                             (
                                                 HelmholtzM2l::PlaneWave,
                                                 None,
@@ -2998,7 +2954,6 @@ fn main() {
                                                             64
                                                         ]),
                                                 },
-                                                reach,
                                                 split,
                                                 None,
                                                 raise,
@@ -3017,7 +2972,6 @@ fn main() {
                                                 None,
                                                 None,
                                                 PlaneWavePrecision::Rule,
-                                                None,
                                                 split,
                                                 Some(min_degree),
                                                 raise,
@@ -3036,7 +2990,6 @@ fn main() {
                                         case.m2l_mul_add,
                                         case.m2l_max_degree,
                                         case.plane_wave,
-                                        case.plane_wave_reach,
                                         case.plane_wave_split,
                                         auto_plane_wave,
                                         case.plane_wave_raise,
@@ -3114,23 +3067,20 @@ fn main() {
                                                         };
                                                         for l in plane_wave_levels(&row, k) {
                                                             for &q in &precisions {
-                                                                for &reach in &arguments.reaches {
-                                                                    let mut named =
-                                                                        vec![None; row.levels];
-                                                                    named[l] = Some(q);
-                                                                    runs.push((
-                                                                        HelmholtzM2l::PlaneWave,
-                                                                        None,
-                                                                        None,
-                                                                        PlaneWavePrecision::PerLevel(
-                                                                            named,
-                                                                        ),
-                                                                        reach,
-                                                                        arguments.splits[0],
-                                                                        None,
-                                                                        arguments.raises[0],
-                                                                    ));
-                                                                }
+                                                                let mut named =
+                                                                    vec![None; row.levels];
+                                                                named[l] = Some(q);
+                                                                runs.push((
+                                                                    HelmholtzM2l::PlaneWave,
+                                                                    None,
+                                                                    None,
+                                                                    PlaneWavePrecision::PerLevel(
+                                                                        named,
+                                                                    ),
+                                                                    arguments.splits[0],
+                                                                    None,
+                                                                    arguments.raises[0],
+                                                                ));
                                                             }
                                                         }
                                                     }

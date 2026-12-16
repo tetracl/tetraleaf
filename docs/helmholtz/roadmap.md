@@ -15,15 +15,16 @@ H9.G" below; the user, 2026-12-12: "All decisions as recommended, apart from the
 its list done: CH9.1b (CH9.1's Kathleen campaign: 20 rows on one node, ours at four splits, 4 × 10 the node's split under
 `Assigned`, 9 cases above 1.1× for CH9.1c2) and CHA.20 (`check.sbatch`'s tests at CI's opt-level 1, `root strict` in
 38.5 min); off the list, CH8.7 by name (the cut stays off and the 4 GiB cap stays under `Assigned`, 40 × 1 the faster
-split at four nodes, the rule on the plan in hand) and CH8.8 by name (the multipole exchange holds one level's buffers,
-`MultipoleBuffers::Shared` the Helmholtz default: −1.4 to −2.2 GB of a node's peak on W1 kD = 1000; CH8.9 reads the cap
-again under it, off the list); it waits for H7.G and H9.G. locust lane (item 22): CH7.5f, CH0.5, CH7.2, CH7.3, CH7.1 (CH7.1a–c) and CH7.4
+split at four nodes, the rule on the plan in hand), CH8.8 by name (the multipole exchange holds one level's buffers,
+`MultipoleBuffers::Shared` the Helmholtz default: −1.4 to −2.2 GB of a node's peak on W1 kD = 1000) and CH8.9 by name (under
+`Shared` the top's byte cap 1 GiB per node again: the node's peak 1.2–2.8 GB lower in every case, −1.1 % time, bit for
+bit); it waits for H7.G and H9.G. locust lane (item 22): CH7.5f, CH0.5, CH7.2, CH7.3, CH7.1 (CH7.1a–c) and CH7.4
 (CH7.4a, CH7.4b) done; next CH7.5d, CH7.5e, CH7.6 (at four splits, as CH9.1b), H7.G. Mac lane (item 23): CH9.0a, CH0.8b, CH9.0b,
 CH9.1a (CH9.1a1) and CH9.1c1 done (and, off the list, CH9.0c1, CH9.0c2a and CH9.0c2b, the dipoles' P2P and prices);
 next CH9.1c2 (waits CH7.6, H7.G), H9.G. No timed run on the M6. CHR.3 and CH8.1c closed unrun (into
 CH4.6b and CH8.2); D10 signed off (the transform as a GEMM); the Helmholtz device path f64 only at H7's close (D3; CH7.7
 off the list). Off the list: eight H4 tasks, CH4.6b, CH4.9c, CH6.1i, CH2.3e, CH2.3g, CH2.3h, CH2.1d3d, CH2.1d3c3,
-CHA.7d4, CHA.7d5, CH8.3, CH8.4, CH8.5, CH8.6c, CH8.9 (added at CH8.8; CH8.7 and CH8.8, added at the gate, done), CH9.0c, CH9.1a2 and
+CHA.7d4, CHA.7d5, CH8.3, CH8.4, CH8.5, CH8.6c (CH8.7, CH8.8 and CH8.9, added at the gate and at CH8.8, done), CH9.0c, CH9.1a2 and
 CH9.1d (which holds the earlier reviews' Alsos for CH9.1: the gate's risk 1, kept off by the user, 2026-12-14). The
 project was renamed tetraleaf on 2026-11-21. Of H7, CH7.1, CH7.2, CH7.3, CH7.4, CH7.5a–c and CH7.5f are done, and of H9, CH9.0a,
 CH9.0b, CH9.1a1, CH9.1b and CH9.1c1. The history of this line until H6.G is in
@@ -1270,7 +1271,8 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   the 16 host and FMM3D rows of `helmholtz-ch9-1a.md` §6, `EPS=T3 SPLITS=2x36 REPEAT=1`, about 1.64 h, the device rows
   beside them. Also (CH9.1b; the user, 2026-12-15: "4 splits (Recommended)"): ours at four splits, `SPLITS="72x1 4x18
   2x36 1x72"` (`CROSS_SPLIT=2x36`), read at each case's best as on Kathleen (2 × 20 was 1.19× the best there under
-  `Assigned`), about 2.2 h. *Needs:* CH7.2, CH7.3, CH7.4, CH4.5, CH9.1a.
+  `Assigned`), about 2.2 h. Also (CH8.9): the top's byte cap is 1 GiB per node from CH8.9 (4 GiB from CH8.2); the record
+  names the cap its runs ran under. *Needs:* CH7.2, CH7.3, CH7.4, CH4.5, CH9.1a.
   *Machines:* locust.
 - [ ] **CH7.7 Helmholtz on the device in f32 and on Metal.** Added on 2026-12-12 by the plan to H9.G (decision 7), off
   the priority list and not in H7.G's *Needs*. *Done when:* the f32 items of CH7.1 (review 2026-11-12, M9: the degrees
@@ -1360,12 +1362,10 @@ Condensed at the gate (2026-12-14); the lines in full in `git show 28debd14:docs
   peak −1.4 to −2.2 GB on W1 kD = 1000, time −0.1 %, bit for bit; Laplace keeps `PerLevel`. *Sign-off:* "A: one level at a
   time (Recommended)", "As proposed (Recommended)", "Panic is fine (Recommended)" at the plan; "Adopt Shared
   (Recommended)", "Follow-up task (Recommended)", "Accept as placement (Recommended)", 2026-12-15.
-- [ ] **CH8.9 The top's byte cap under the shared exchange buffers.** Added at CH8.8 (its report §3; the user, 2026-12-15:
-  "Follow-up task (Recommended)"), off the priority list and not in a gate's *Needs*. Under `MultipoleBuffers::Shared` the
-  1 GiB cap gave the lower node peak at 4 × 40 on W1 kD = 1000 (32.1 against 33.9 GB, one launch each); 4 GiB was chosen
-  at CH8.2 when the exchange held every level's buffers. *Done when:* the cap at 1 and 4 GiB per node under `Shared` on W1
-  at kD = 1000 and W3 at kD = 500 at 1, 2 and 4 nodes × 40: the node's peak Pss (one launch each) and three timed launches
-  per setting at 4 × 40, with the reading stated before the runs; the default kept or changed by it. *Needs:* CH8.8.
+- [x] **CH8.9 The top's byte cap under the shared exchange buffers.** `helmholtz-ch8-9.md`, record
+  `docs/helmholtz/tasks/CH8.9.md`: under `Shared` 1 GiB per node gives the lower peak in all eight cases (W1 kD = 1000,
+  W3 kD = 500 at 1, 2, 4 × 40, W1 and W3 kD = 500 at 4 × 160; −1.2 to −2.8 GB), −1.1 % time on both at 4 × 40, bit for bit:
+  `TOP_NODE_BYTES` 1 GiB again, §6.6 amended. *Sign-off:* the reading, "As proposed (Recommended)", 2026-12-15.
 - [x] **H8.G Gate.** Report `docs/helmholtz/gates/H8.md` (with HR's and H0's); review `docs/reviews/2026-12-14-H8.md`.
   Closed 2026-12-14 (the user, 2026-12-14: "Close all three (Recommended)", "Apply C1–C4 (Recommended)", "Accept all (Recommended)", "Keep CH9.1d off (Recommended)"): corrections C1–C4 (proposal Appendix A); the gate's runs on Kathleen (692266: the H2
   and H5 gates' cases at 4 × 10 under the 4 GiB cap and `Assigned`, 72 of 72 rows identical; 692267, 692286: the 2-node
@@ -1495,7 +1495,9 @@ Condensed at the gate (2026-12-14); the lines in full in `git show 28debd14:docs
   machine's flagged cases, each traced case's cause or follow-up task, the rows not run each with its follow-up, the
   off-list tasks ranked by the cases they would move. Also (review 2026-12-14, B34): the memory column names peak or growth, on both sides. Also (CH9.1b): Kathleen's
   out-dir is `fmm-archive/kathleen/runs/ch9-1b/node-current` (the dipole rows on CH9.0c2a's P2P), its trace list the
-  report's §3; ours read at each case's best split of four, ties to the split with more ranks. *Needs:* CH9.1c1, CH9.1b, CH7.6, CH9.0b, H7.G, H8.G.
+  report's §3; ours read at each case's best split of four, ties to the split with more ranks. Also (CH8.9): CH9.1b's
+  multi-node rows ran under the 4 GiB cap, the default from CH8.2 to CH8.9 (1 GiB since; −1.1 % at 4 × 40 in CH8.9 §2):
+  the report names it beside them. *Needs:* CH9.1c1, CH9.1b, CH7.6, CH9.0b, H7.G, H8.G.
   *Machines:* Kathleen, locust (the trace only).
 - [ ] **CH9.1d The matrix beyond the two-hour budget.** Added at CH9.1a1 (the user on #344, 2026-12-13, given in the Kathleen lane and relayed by it: Q1 "Yes", Q2 "Yes", Q3 "the two-hour budget (Kathleen lane's proposal)"), off the priority list and not
   in H9.G's *Needs*. *Done when:* the rows of `tools/helmholtz/ch9-1-matrix.txt` the two-hour campaign leaves out run
@@ -1578,12 +1580,39 @@ item is removed only where the task names it.
   tetraleaf-exec, and one rule-name parse (now copied in three examples) moved to
   `tetraleaf_validate::helmholtz_calibration`; exec keeps `CALIBRATED` and `gd` (superseded at CHA.5a: the rules stay in
   exec, derived from `CALIBRATED`; the user, 2026-12-15: "Stay in exec, derived (Recommended)"). *Sign-off:* the settings
-  removed. Also (the H2 gate's triage, the user, 2026-12-04: "Accept all (Recommended)"; review 2026-12-03, P9, P12, P14, P15, K6): a decision per measurement setting (`VAfterPlan`, not adopted, a removal candidate: about 270 lines of `build` with `Chosen`, and `check_v_after_plan`; `YukawaVPrice::Chosen` kept until CH2.1d3c3 decides); `DegreeRule::CH4_8B` and `CH2_3D1` with the historical rules, the `--rule` parse once; a `helmholtz::rules` submodule for the constants and rule functions (126 flat re-exports); `FromStr` on the setting enums and one settings parser for the harness examples (`helmholtz_accuracy`'s `main` 1,445 lines, 42 flags). Also (the H5 gate's triage, the user, 2026-12-07: "Accept all (Recommended)"; review 2026-12-06, P16, G2): a decision per setting H5 left public (`DampingFactor::RADII`, refuted as a default at CH5.1c2; `ComplexDegrees::{Larger, Tightened}`); `helmholtz_boxes --settings defaults`, the library's every setting as `helmholtz_fmm3d`'s (its pruning is off unless told, the gate's G2). Also (the H5 gate's second run, its triage, the user, 2026-12-08: "Accept all (Recommended)"; review 2026-12-08, P18, P19, P20, B32): `DegreeRule::CALIBRATED` written with literal fields (today `CH2_3D2` with a complex term, itself `CH4_8B` and `CH4_3C3` underneath), the historical rules derived from it or moved, and a decision on `DiagonalTolerance::Fmm`, `DegreeRule::CH5_1B`, `CH5_1B_COMPLEX`, `--diagonal fmm`, `--rule ch5-1b` (keep `DampingFactor::RADII` at least as a test setting: `check_diagonal_range` needs it); `HelmholtzOperator`'s term setters and defaults against the builder's (`with_plane_wave_complex_term` re-selects the form's tables); one `build(…, parts, Option<&TableStore<T>>)` per Helmholtz table family in place of `build_on`/`build_by`/`build_in` at eight sites; a harness launch whose build fails exits non-zero (CH2.2b1's W3 at 5·10⁸ points exited 0), and W3's default N stated against §9.1's 10⁶. Also (review 2026-12-14, P2, K6): the builder's H8 settings among the measurement and oracle settings (`work_cut`, `GlobalAssignment::Shared`, `NodeTables::PerRank`, the node budgets); the harness's one flags-to-`Case` parser for `helmholtz_accuracy` and `helmholtz_boxes`. Its H5 gate's second run's P18 and P19 parts (`CALIBRATED` in literals, the decisions on `Fmm`, `CH5_1B`, `CH5_1B_COMPLEX`, the two flags, the operator's defaults) split off as CHA.5a on 2026-12-15 and done there; P19's `with_plane_wave_complex_term` went at CHA.7f.
+  removed. Also (the H2 gate's triage, the user, 2026-12-04: "Accept all (Recommended)"; review 2026-12-03, P9, P12, P14, P15, K6): a decision per measurement setting (`VAfterPlan`, not adopted, a removal candidate: about 270 lines of `build` with `Chosen`, and `check_v_after_plan`; `YukawaVPrice::Chosen` kept until CH2.1d3c3 decides); `DegreeRule::CH4_8B` and `CH2_3D1` with the historical rules, the `--rule` parse once; a `helmholtz::rules` submodule for the constants and rule functions (126 flat re-exports); `FromStr` on the setting enums and one settings parser for the harness examples (`helmholtz_accuracy`'s `main` 1,445 lines, 42 flags). Also (the H5 gate's triage, the user, 2026-12-07: "Accept all (Recommended)"; review 2026-12-06, P16, G2): a decision per setting H5 left public (`DampingFactor::RADII`, refuted as a default at CH5.1c2; `ComplexDegrees::{Larger, Tightened}`); `helmholtz_boxes --settings defaults`, the library's every setting as `helmholtz_fmm3d`'s (its pruning is off unless told, the gate's G2). Also (the H5 gate's second run, its triage, the user, 2026-12-08: "Accept all (Recommended)"; review 2026-12-08, P18, P19, P20, B32): `DegreeRule::CALIBRATED` written with literal fields (today `CH2_3D2` with a complex term, itself `CH4_8B` and `CH4_3C3` underneath), the historical rules derived from it or moved, and a decision on `DiagonalTolerance::Fmm`, `DegreeRule::CH5_1B`, `CH5_1B_COMPLEX`, `--diagonal fmm`, `--rule ch5-1b` (keep `DampingFactor::RADII` at least as a test setting: `check_diagonal_range` needs it); `HelmholtzOperator`'s term setters and defaults against the builder's (`with_plane_wave_complex_term` re-selects the form's tables); one `build(…, parts, Option<&TableStore<T>>)` per Helmholtz table family in place of `build_on`/`build_by`/`build_in` at eight sites; a harness launch whose build fails exits non-zero (CH2.2b1's W3 at 5·10⁸ points exited 0), and W3's default N stated against §9.1's 10⁶. Also (review 2026-12-14, P2, K6): the builder's H8 settings among the measurement and oracle settings (`work_cut`, `GlobalAssignment::Shared`, `NodeTables::PerRank`, the node budgets); the harness's one flags-to-`Case` parser for `helmholtz_accuracy` and `helmholtz_boxes`. Its H5 gate's second run's P18 and P19 parts (`CALIBRATED` in literals, the decisions on `Fmm`, `CH5_1B`, `CH5_1B_COMPLEX`, the two flags, the operator's defaults) split off as CHA.5a on 2026-12-15 and done there; P19's `with_plane_wave_complex_term` went at CHA.7f. The rest split on 2026-12-15 into CHA.5b–f below (the user: "Split b–f, b first (Recommended)"); this line is ticked with the last of them.
 - [x] **CHA.5a The default degree rule in literals; the superseded items kept and marked.** Split from CHA.5 on
   2026-12-15 (review 2026-12-08, P18, P19). Record `docs/helmholtz/tasks/CHA.5a.md`. `CALIBRATED` and `CH5_4B_COMPLEX` in
   literals, the history derived from them, every named rule pinned to `main`'s fields; `DiagonalTolerance`'s `Default`
   `Level`; the five superseded items and the operator's own defaults documented. *Sign-off:* the user, 2026-12-15: "Keep,
   marked (Recommended)", "Keep, fix #[default] (Recommended)", "Stay in exec, derived (Recommended)".
+- [x] **CHA.5b The measurement settings decided.** Split from CHA.5 on 2026-12-15 (review 2026-11-12, P2; 2026-11-24,
+  P9, P10; 2026-12-03, P9; 2026-12-06, P16). Record `docs/helmholtz/tasks/CHA.5b.md`. The plane-wave reach,
+  `VAfterPlan::{TakenLevels, AllLevels}` and `VLevelM2l` removed; `PlaneWaveRaise::Level`, `VRaisedPrice::PerPair` with
+  `VAfterPlan::RaisedLevels`, `DampingFactor::RADII`, `ComplexDegrees::{Larger, Tightened}`, `YukawaVPrice::Chosen` and
+  `TransferBuild::Direct` kept and documented; `VNear`'s and `WxNear`'s `Default` `CostModel`; outputs bit for bit.
+  *Sign-off:* the user, 2026-12-15: "Remove (Recommended)", "Remove the two (Recommended)", "Keep, marked (Recommended)".
+- [ ] **CHA.5c The builder's tuning struct.** Split from CHA.5 on 2026-12-15 (review 2026-11-12, P2, P5; 2026-11-19, P2,
+  P6, P7; 2026-11-24, P2; 2026-12-14, P2). *Done when:* `HelmholtzFmmBuilder` shows the user's settings; the measurement,
+  oracle and H8 settings of CHA.5's lists (as CHA.5b leaves them) and the on/off switches of signed-off rules on one
+  `#[doc(hidden)]` `HelmholtzTuning`, reached by `tune(|t| …)` and `tuning(t)` (the user, 2026-12-15: "Closure over
+  setters (Recommended)"); the harness, the tests, `spikes/census` and the current reports' scripts run; every output
+  bit for bit. *Needs:* CHA.5b.
+- [ ] **CHA.5d The harness's one settings parser.** Split from CHA.5 on 2026-12-15 (review 2026-11-24, P10, K6;
+  2026-12-03, P15, K6; 2026-12-06, G2; 2026-12-08, B32; 2026-12-14, K6). *Done when:* `FromStr` on the setting enums;
+  one flags-to-`Case` parser in `tetraleaf-validate/src` for `helmholtz_accuracy`, `helmholtz_boxes` and
+  `helmholtz_fmm3d`, the `--rule` parse once; `helmholtz_boxes --settings defaults` (the library's every setting, as
+  `helmholtz_fmm3d`'s); a launch whose build fails exits non-zero; W3's default N stated against §9.1's 10⁶; the
+  reports' current scripts run with the same rows. *Needs:* CHA.5c.
+- [ ] **CHA.5e The Helmholtz module's layout.** Split from CHA.5 on 2026-12-15 (review 2026-11-19, P7; 2026-12-03, P14;
+  2026-12-08, P20). *Done when:* a `helmholtz::rules` submodule for the constants and rule functions in place of the
+  flat re-exports; one `build(…, parts, Option<&TableStore<T>>)` per Helmholtz table family in place of
+  `build_on`/`build_by`/`build_in`; `HelmholtzOperator`'s unbuilt state a type that `build_tables` consumes; every output
+  bit for bit. *Needs:* CHA.5c.
+- [ ] **CHA.5f `Plan`'s near-rule forms folded.** Split from CHA.5 on 2026-12-15 (review 2026-11-19, P6). *Done when:*
+  `Plan`'s `with_near_rule` and `from_key_types_with_near_rule` folded into the `with_rules` forms (`tetraleaf-plan`'s
+  interface; constraint 1: Laplace's outputs bit for bit, D9 on locust and Kathleen). *Needs:* CHA.5e. *Machines:*
+  locust, Kathleen. *Sign-off:* the user, 2026-12-15: "Include, last, with D9 (Recommended)".
 - [ ] **CHA.6 One plane-wave M2L traversal.** Review L2. The slot table, the parent runs
   and the split by child of `operator_plane_wave.rs` and
   `helmholtz/operator_plane_wave.rs` in `driver.rs`, generic over a small kernel trait

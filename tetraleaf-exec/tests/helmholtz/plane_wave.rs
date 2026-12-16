@@ -1179,7 +1179,7 @@ fn the_split_is_a_setting() {
     for split in [PlaneWaveSplit::Parents, PlaneWaveSplit::Children] {
         let op = operator(k, ChargeKind::Real, 1, PlaneWavePrecision::Rule)
             .with_plane_wave_split(split)
-            .with_plane_wave_reach(5.0);
+            .with_plane_wave_raise(PlaneWaveRaise::Rule);
         assert_eq!(op.plane_wave_split(), split);
         let densities = Densities::new(k.kind(), ChargeKind::Real, 1);
         let before = HelmholtzOperator::<f64>::new(k, densities, &domain(), &DEGREES, false, 8)

@@ -1253,7 +1253,9 @@ ranks per node are CH4.3f's.
   resident memory at 40 ranks per node. The cap, signed off: the all-gather buffers of a node
   at most 1 GiB, each rank's at most 1 GiB over the ranks per node, the most-read boxes first (amended at CH8.2: 4 GiB
   per node, tetraleaf-validate/results/helmholtz-ch8-2.md §6, where at kD = 1000 the multipole exchange's buffers under
-  1 GiB, 5.7–8.1 GiB per node, outweighed the larger top's);
+  1 GiB, 5.7–8.1 GiB per node, outweighed the larger top's; amended at CH8.9: 1 GiB per node again,
+  tetraleaf-validate/results/helmholtz-ch8-9.md, where with the exchange holding one level's buffers, below, 1 GiB gave
+  the lower node peak in every case, 1.2–2.8 GB lower, and no slower time, −1.1 % within a 2 % margin);
   Laplace keeps the box cap alone (CH8.1b). The multipole exchange's buffers are not under the cap: 5.7–8.1 GiB per node
   at kD = 1000 at 40 ranks per node, 6.7–10.8 GiB at 160 (CH8.2 §4, counted); bounding them is the roadmap's CH8.8,
   off the list (amended at the HR, H0 and H8 gate). Since CH8.8 the Helmholtz FMM's exchange holds one level's buffers
@@ -2543,6 +2545,10 @@ scaling (Section 6.6) (amended at the HR, H0 and H8 gate). They stay the upgrade
 - **Amended at CH8.8, 2026-12-15** (`tetraleaf-validate/results/helmholtz-ch8-8.md`; PR #377; the user, 2026-12-15:
   "A: one level at a time (Recommended)" at the plan, "Adopt Shared (Recommended)" on the runs): Section 6.6's multipole
   exchange buffers held one level's at a time in the Helmholtz FMM, with the measured bound.
+- **Amended at CH8.9, 2026-12-15** (`tetraleaf-validate/results/helmholtz-ch8-9.md`; PR #379; the reading signed off by
+  the user at the plan, 2026-12-15, "As proposed (Recommended)", which adopts 1 GiB when its three parts pass, as they
+  did): Section 6.6 (the replicated top's byte cap 1 GiB of all-gather buffers per node again, under the shared
+  exchange buffers of CH8.8).
 
 ## Appendix B. The stability check behind Section 3.6
 

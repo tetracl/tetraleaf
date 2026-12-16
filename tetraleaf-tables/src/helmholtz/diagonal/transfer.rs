@@ -237,7 +237,8 @@ fn class_frames(class: usize) -> (Frame<f64>, Frame<f64>) {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum TransferBuild {
     /// Each sample from ref's `Transfer`: O(p) double-double operations per sample, O(p³) per
-    /// class (Helmholtz CH4.2a). The rule's constants are S6's for T rounded per sample.
+    /// class (Helmholtz CH4.2a). The rule's constants are S6's for T rounded per sample. The
+    /// oracle of [`Self::Interpolated`], which tetraleaf-exec's FMM builds by default.
     #[default]
     Direct,
     /// Each sample interpolated in ψ = arccos(ŝ · t̂) from ref's `AngleTable` (Helmholtz

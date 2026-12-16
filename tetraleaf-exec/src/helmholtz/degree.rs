@@ -419,9 +419,13 @@ pub enum ComplexDegrees {
     #[default]
     RealPart,
     /// max(p(Re(k) a, ε), plateau(ε_l)): the larger of the real-k degree and Yukawa's at κ = Im k.
+    /// One of CH5.1b's alternatives, not adopted (CH5.1b took [`ComplexDegrees::Scaled`]); kept as a
+    /// measurement setting (Helmholtz CHA.5b; `helmholtz_boxes --complex larger`).
     Larger,
     /// p(Re(k) a, ε_l): the whole rule at Yukawa's tolerance, its term applied to complex k; at
-    /// least [`ComplexDegrees::Larger`]'s, since the rule never falls as ε falls.
+    /// least [`ComplexDegrees::Larger`]'s, since the rule never falls as ε falls. CH5.1b's other
+    /// alternative, not adopted; kept as a measurement setting (Helmholtz CHA.5b;
+    /// `helmholtz_boxes --complex tightened`).
     Tightened,
     /// p(Re(k) a, ε_l) at a complex-k term's own tolerance ([`ComplexTerm`]), with or without the
     /// rule's Yukawa term (which then serves Yukawa alone).
