@@ -1258,7 +1258,11 @@ CH5.4–H5.G were condensed at the gate's second run (2026-12-08), in full in `g
   device's near-pair crossovers (P2P against M2P/P2L per backend, precision and p, as Phase 6 T12 did on the host) and propose
   device constants. *Done when:* the report gives the device crossovers on CUDA and whether they move `Auto`'s near pairs by
   more than the noise of the evaluation; a change of default on sign-off; D9. *Needs:* CH7.5e. *Machines:* locust.
-- [ ] **CH7.6 Device performance against FMM3D at matched accuracy.** As CH4.5, the device
+- [x] **CH7.6 Device performance against FMM3D at matched accuracy.** Record `docs/helmholtz/tasks/CH7.6.md`; report
+  `tetraleaf-validate/results/helmholtz-ch7-6.md` (2026-12-16, locust, 18 rows, 838 launches, the top cap 1 GiB per node).
+  The host ÷ FMM3D 0.33 / 0.34 at its best split (4 × 18), 4 flagged at kD = 10; the device (1 × 72, labelled apart) ÷
+  FMM3D 1.87 / 1.95 (0.45 on the large rows), its evaluation 1.18× the host's 1 × 72 (faster on 14 of 51), M2L 0.82×, the
+  per-call regions' transfers its cost (CH7.8). As CH4.5, the device
   path beside the host's. From 2026-12-12 (the plan to H9.G, decisions 9 and 11) the locust runs of CH9.1's matrix on
   CH9.1a's harness, H7's one timing campaign: the device path beside the host's and FMM3D on locust's node, with the
   device kernels' times and the cost per pair that CH7.1–CH7.4 leave to it; its tables are this gate's component and

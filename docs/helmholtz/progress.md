@@ -9259,3 +9259,38 @@ request, using this template:
   case without waves as "no waves"; the self-review's fixes (the check an `assert!`, the docs, the Pss reading two-sided).
 - **Laplace:** not touched (Helmholtz operator, its waves module, tests, tools).
 - **Follow-ups:** none.
+## 2026-12-16: CH7.6 Device performance against FMM3D at matched accuracy
+- **Done:** H7's one timing campaign, the locust half of CH9.1's comparison (locust lane, `/next-task CH7.6`): FMM3D and
+  our host path at four splits on 72 Grace cores, the Helmholtz device path (CUDA, f64, 1 × 72) beside them, labelled
+  apart. The harness gained `compare --backend host|cpu|cuda` (`Case::backend`; `Row::device`, a `DeviceSummary` of the
+  device's counters and placement), the tables "Work" (counts per level and kind) and "Device"; `ch9-1-runs.sh`
+  `DEVICE_SPLITS`; `ch9-1c-tables.py device` and `kinds`. Record `docs/helmholtz/tasks/CH7.6.md`; report
+  `tetraleaf-validate/results/helmholtz-ch7-6.md`; outputs `fmm-archive/locust/runs/ch7-6/`.
+- **Findings** (locust, 2026-12-16, 838 launches in 1 h 37 min, every one exit 0, the other users at 3–5 % CPU; the top's
+  byte cap the default 1 GiB per node, CH8.9):
+  - The node's split 4 × 18 (gmean 1.078 of the best); 72 × 1 best on the large rows at 10⁻³ and 10⁻⁶, as 40 × 1 on Kathleen.
+  - The host ÷ FMM3D 0.33 (closest) and 0.34 (within 5 %) over 51 cases (Kathleen 0.48, 0.52); flagged 4: W2 at kD = 10 at
+    10⁻⁶, W3 at kD = 10 at 10⁻³ and 10⁻⁶, the cube at 10⁻³ (runs of 17–116 ms).
+  - The device ÷ FMM3D 1.87 / 1.95 (0.45 on the large rows, 3.41 on the small: a build floor of about 0.38 s); ÷ the host's
+    best split 5.71 on build + evaluation, never faster; its evaluation 1.29× the best split's, 1.18× 1 × 72's, faster
+    than 1 × 72 on 14 of 51 (W3 at kD = 100 0.34–0.55).
+  - Per kind against 1 × 72, summed: M2L 0.82×, the leaf step with the evaluation's rest 0.40×, P2M 10.1×, P2L 9.8×,
+    L2L 5.3×, M2M 4.2×: the per-call regions' transfers (up to 14.5 GB up, 7.7 GB down per evaluation), CH7.8's baseline.
+    The device's P2P is asynchronous: its time lands in the next synchronising call.
+  - Accuracy: every launch within ε at the samples (at most 0.36 ε, host and device); the worst box 15.66 ε (W2 at
+    kD = 500, as Kathleen's). One checksum per case over splits and launches.
+- **Tests:** `tests/device_fmm.rs` (feature `cpu`): the harness's device backend on `Case::defaults` (W1, 20,000 points,
+  kD = 10 and 10 + 1i) against the host, at 1 and 2 ranks; `ch9-1c-tables.py selftest` (`device`, `kinds`).
+- **Checks:** the M6: fmt; Clippy (validate default, `cpu`, `cpu,metal`, `rustfft`; workspace); the `cuda` check; docs;
+  selftests; shellcheck; `device_fmm` at 1 and 2 ranks (after the merge of `main` too). dps31: Clippy, CI's tests
+  (1,539), doc tests, `--workspace` at opt-level 1 (1,780), `device_fmm` at 1 and 2 ranks (x86). locust after the merge:
+  Clippy validate `cpu,cuda`, the cuda build, `compare --backend cuda` smoke, `device_fmm` with `cpu,cuda`.
+- **Decisions:** the user, 2026-12-16, at the plan: the device at 1 × 72 only; all 16 rows; the two dipole rows added;
+  the reading as proposed.
+- **Deviations:** "Work" headed in "Levels"' order over counts in `OperatorKind::ALL` order in the campaign's binary (read
+  by position; the header fixed); the per-kind reading takes the leaf step with the rest as one sum (the device's P2P
+  asynchronous); FMM3D `default` on W2 at kD = 500 untimed on locust (Kathleen's grid); `main` merged after the runs
+  (`--backend` re-applied under CHA.5d's parser; the campaign not rerun).
+- **Laplace:** not touched (the harness, tests and tools of tetraleaf-validate).
+- **Follow-ups:** H7.G (the gate; this report its component); CH9.1c2 reads §2–§3; CH7.8 (residency) has its transfer
+  baseline.
