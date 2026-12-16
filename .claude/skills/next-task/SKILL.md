@@ -168,9 +168,10 @@ fixtures, the one-rank run), with the tolerance or bit identity, threads and ran
 <filled when they arise>
 ```
 
-Eight rules for "Tests that prove it" and "Machine runs" (the first two from the H6 gate,
+Nine rules for "Tests that prove it", "Machine runs" and "Changes" (the first two from the H6 gate,
 `docs/helmholtz/gates/H6.md` §7, the third from the H4 gate, `gates/H4.md` §8, the next two from the
-H2 gate, `gates/H2.md` §8, the last three from the H5 gate, `gates/H5.md` §8 and §0.9):
+H2 gate, `gates/H2.md` §8, the next three from the H5 gate, `gates/H5.md` §8 and §0.9, the last from
+the H7 gate, `gates/H7.md` §8):
 - **A wider scope widens the verification set.** If the task lifts a bound, widens a default
   or moves a rule's range (a tolerance, a degree, a κ limit, a machine class), list the cases
   that earlier sign-offs or reports left out for the old scope ("left to Rotation", "not
@@ -226,6 +227,13 @@ H2 gate, `gates/H2.md` §8, the last three from the H5 gate, `gates/H5.md` §8 a
   or "within target"; a change of reading after the data is a deviation in the record, with the
   margin it gives. CH5.1c1, CH5.1c2 and CH5.4b1 each set their reading after the data (review
   2026-12-06, A19; review 2026-12-08, A21).
+- **A plan that fixes how data moves states its modelled transfer per evaluation.** Where the
+  plan decides where data lives or how it crosses between host and device, or between ranks or
+  nodes (a residency, a copy per call, an exchange), "Changes" states the bytes moved per level
+  call and per evaluation against the kernel's work there, so that the choice is priced when it is
+  made. CH7.1a's plan chose per-call host-store regions on correctness grounds, before any timing;
+  CH7.6 found them the device's main cost (its evaluation 1.18× the host's 1 × 72; review
+  2026-12-16, A30).
 
 Stop and ask, with the plan, before going on if the plan:
 - changes code on Laplace's paths (constraint 1 of proposal §2: the host drivers, tables and
@@ -331,6 +339,11 @@ On the branch:
   decision table (the H1 gate: CH1.3c's finding never reached CH2.3, D5's dipole task never
   existed). A new task off the priority list goes into its milestone but not into the gate
   line's *Needs*, which names the gate's components and the tasks on the list (the H4 gate);
+- a deviation that drops a measurement (a run, a column, a split of a time) names the task line
+  that asked for it and gives it an owner: this task's report with a reason, or a roadmap line in
+  the same PR. CH7.2's line left "the cost per pair" to CH7.6; the device P2P's asynchrony left
+  CH7.6's leaf step one sum, and its deviation did not say what CH7.2 had left to it (the H7 gate's
+  G6, `gates/H7.md` §8);
 - append to `docs/helmholtz/progress.md`, using its template;
 - where the work shows the proposal wrong, do not edit it silently: put the correction in
   the PR as a question for sign-off;
