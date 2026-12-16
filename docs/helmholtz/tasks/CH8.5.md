@@ -48,15 +48,17 @@ or setter added.
 2. **The waves' build.** In `select_tables_on` the `PlaneWaveM2l` is built from the chosen precisions less the
    `v_free` levels (unless `m2l_tables_everywhere`); every other reader keeps the chosen precisions: the degrees (the
    raised p_w and the RCR tables at it), `from_waves`, the matrix levels, the range check. The level keeps its M2L
-   choice: a new `Kernel::chosen_waves: Vec<Option<(Precision, usize)>>` (the precision and the waves per direction of
-   each chosen level, the latter from `wave_counts`, the cache `planned_level_work` reads), so `m2l_on` (PlaneWave),
+   choice: (as built) a new `Kernel::waves_left_out` (`WavesLeftOut`: per level the precision and waves per direction
+   of the levels left out only, the waves from `wave_counts`, the cache `planned_level_work` reads; `split_waves`
+   divides the choice), so `m2l_on` (PlaneWave),
    `plane_wave_precision` and `plane_wave_waves` answer as before, and with them `level_work`, the cost model, the
    cut, the builder's `runs_waves` and the harness's columns. `rcr` (the RCR levels) leaves the chosen levels out as
    before, so no diagonal form, RCR M2L tables or blocks move there.
 3. **The buffer and scratch** follow the built tables (`PlaneBuffer::size` and `make_scratch_sets` read
    `kernel.plane_waves`): sized for the levels with V pairs only.
 4. **The dispatch.** `FmmOperator::m2l` returns on a chosen level without tables (its pairs are empty on every rank by
-   construction; a `debug_assert!`). The timer still times the call as before (no change to `skips`, so `kind_timings`
+   construction; an `assert!` in every build since the self-review: the public `with_diagonal_sources` could name a 0
+   for a level the plan gives V pairs). The timer still times the call as before (no change to `skips`, so `kind_timings`
    keeps its rows). The device: `plane_wave_device_level` gives `None` there, and the other predicates exclude the level
    through `m2l_on`, so the device hands the call to the host operator, which returns.
 5. **The test hook** `with_m2l_tables_everywhere(true)` also builds the waves on every chosen level (the tables before
@@ -124,8 +126,35 @@ time), one launch per binary and case: `before` (the harness built from this bra
 - Risk: the second plan after the tables (`VAfterPlan::RaisedLevels` under `PerPair`, a measurement setting) may empty a
   level later; it keeps its tables, as now (no rebuild after the tables).
 
+## Results
+Report `tetraleaf-validate/results/helmholtz-ch8-5.md`; raw outputs `~/projects/fmm-archive/kathleen/ch8-5/`.
+- Kathleen job 693181 (node-c11a-118, 1 × 40, 182 s; `before` built by job 693175 at `63762782`, `after` at `6935cf7b`):
+  W1 kD = 1000, 10⁻⁸: the waves' level 7 loses its tables, buffer and scratch (230 → 0 MB a rank, the buffer 215 MB a
+  rank, 8.6 GB a node); Pss peak 48.519 → 47.933 GB, −0.586 GB against T = 0.600 GB of tables and scratch: **the
+  buffer's pages were never resident** (zeroed allocation, the level call returns before writing). W1 kD = 500: the
+  same (172 → 0 MB, −0.585 GB). W3 (10⁶) kD = 500, 10⁻⁶: no level with waves under today's defaults (the time rule
+  gives level 5 to RCR, 32 V pairs), nothing to leave out. Every checksum the same before and after.
+- The reading as fixed: sized only where V pairs, yes; bits, same; the buffer never resident on both W1 cases.
+
+## Checks run
+- The M6: `cargo fmt`; Clippy (workspace all targets; `tetraleaf-exec` all targets with `cpu` and with `cpu,metal`);
+  `cargo check -p tetraleaf-exec --features cuda`; `cargo doc -p tetraleaf-exec --no-deps` with `-D warnings`;
+  `cargo test -p tetraleaf-exec --test helmholtz` (opt-level 0: 179 passed, 1 ignored, 188 s); `helmholtz_device` on the
+  CPU runtime, release, 1 rank (148.8 s); `helmholtz_m2l` at opt-level 1 at 1, 2, 4 ranks (64.1, 71.6, 66.6 s; CHA.8a's
+  66 s at one rank: `check_wave_tables` adds about 2 s); the scripts' selftest, shellcheck and the smoke (W1 kD = 100,
+  10⁻⁸, one rank: no level emptied on NEON).
+- Kathleen: `check.sbatch root strict` and `mpi.sbatch 1 2 4 8` in this tree, one after the other (see the PR).
+
+## Deviations
+- The MPI check empties the levels by `VNear::Crossover(∞)` rather than named `v_costs`: the same on every machine class.
+- `ch8-5-tables.py` reads a case with no level with waves in either run as "no waves", neither passing nor failing
+  "sized" (W3 at 10⁻⁶ runs none under today's defaults, which the plan did not foresee); no margin changed.
+- The self-review (step 7): the level call's check an `assert!` in every build; the docs of `plane_wave_table_build`,
+  `plane_wave_bytes`, `plane_wave_buffer_bytes` and `HelmholtzFmm::plane_wave_table_build`; nothing built where every
+  level is left out; the tables' Pss reading two-sided ("within 0.25 GiB of T"), as the plan says.
+
 ## Pending runs
-(filled in step 6)
+None after the Kathleen checks.
 
 ## Open questions
-None at the plan.
+None.

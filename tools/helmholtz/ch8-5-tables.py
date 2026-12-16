@@ -14,10 +14,10 @@ and "waves Y MB" (the waves buffer), each the largest rank's; their per-node fig
 
 The reading, fixed at the plan (docs/helmholtz/tasks/CH8.5.md, "Machine runs"):
   sized: the `after` row's waves buffer and the M2L bytes are at most the `before` row's (lower where a level was left
-         out);
+         out; which levels keep their tables is the tests' check, `check_wave_tables`, the rows here are bytes);
   bits: every `after` checksum is its `before` checksum;
   Pss: the drop in the node's peak Pss (before − after) against T, the waves' tables and scratch per node removed (the
-       M2L bytes' change less the buffer's), and B, the buffer per node removed: within T + 0.25 GiB "never resident"
+       M2L bytes' change less the buffer's), and B, the buffer per node removed: within 0.25 GiB of T "never resident"
        (the buffer's pages were never made resident), at least T + B / 2 "resident", else "between".
 
 Python 3.9 standard library only; imports `common.py` and ch8-2-tables.py (its launch reader and helpers).
@@ -84,7 +84,7 @@ def residency(drop, tables_gb, buffer_gb):
     """The plan's reading of a drop in the node's peak Pss (GB)."""
     if drop is None or tables_gb is None or buffer_gb is None:
         return "–"
-    if drop <= tables_gb + SLACK:
+    if abs(drop - tables_gb) <= SLACK:
         return "never resident"
     if drop >= tables_gb + buffer_gb / 2:
         return "resident"
@@ -133,6 +133,7 @@ def selftest():
     assert residency(4.5, 0.3, 8.0) == "resident"
     assert residency(2.0, 0.3, 8.0) == "between"
     assert residency(None, 0.3, 8.0) == "–"
+    assert residency(-0.1, 0.3, 8.0) == "between"  # below T beyond the slack: not the reading's
 
     def run(setting, case="w1k1000e8", **extra):
         return dict({"setting": setting, "case": case, "nodes": 1, "per_node": 40, "checksum": "ab",

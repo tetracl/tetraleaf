@@ -168,15 +168,17 @@ impl<T: SimdScalar> Kernel<T> {
             return (Some(precisions.to_vec()), Vec::new());
         }
         let waves = self.wave_counts(k_root, &left, parts);
-        let built = (0..precisions.len())
+        let built: Vec<Option<Precision>> = (0..precisions.len())
             .map(|l| precisions[l].filter(|_| !leave_out(l)))
             .collect();
+        // Every level with waves left out: nothing to build.
+        let built = built.iter().any(Option::is_some).then_some(built);
         let left_out = left
             .iter()
             .zip(waves)
             .map(|(q, waves)| q.map(|q| (q, waves)))
             .collect();
-        (Some(built), left_out)
+        (built, left_out)
     }
 
     /// The pair body on a level with waves: each vector's pair translated along the

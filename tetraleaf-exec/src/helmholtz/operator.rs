@@ -2082,7 +2082,8 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
     /// Sizes the buffers of the exponential M2L's level call for levels of `boxes[l]` boxes
     /// (each level's own and ghost boxes), so that no level call grows them; nothing unless
     /// a level has waves ([`HelmholtzM2l::PlaneWave`], or [`HelmholtzM2l::Auto`] with
-    /// waves) and its tables (not a level without V pairs, Helmholtz CH8.5). `HelmholtzFmmBuilder` sizes them from the plan, after the bound
+    /// waves) and its tables (not a level without V pairs, Helmholtz CH8.5).
+    /// `HelmholtzFmmBuilder` sizes them from the plan, after the bound
     /// ([`with_plane_wave_buffer`](Self::with_plane_wave_buffer)): sized before it, the
     /// buffer holds every box of the largest level until the bound is set.
     pub fn with_plane_wave_boxes(mut self, boxes: &[usize]) -> Self {
@@ -2123,7 +2124,8 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
     }
 
     /// The bytes of the waves buffer as sized (part of
-    /// [`plane_wave_bytes`](Self::plane_wave_bytes)).
+    /// [`plane_wave_bytes`](Self::plane_wave_bytes)), for the levels with waves and V pairs
+    /// (Helmholtz CH8.5).
     pub fn plane_wave_buffer_bytes(&self) -> usize {
         self.plane_buffer.wave_bytes()
     }
@@ -2171,7 +2173,8 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
 
     /// The bytes the exponential M2L holds: its tables, the level call's buffers (the waves,
     /// a position per box and the chunk's sources) and every scratch set's buffers (0 unless
-    /// a level has waves, under [`HelmholtzM2l::PlaneWave`] or [`HelmholtzM2l::Auto`]).
+    /// a level has waves, under [`HelmholtzM2l::PlaneWave`] or [`HelmholtzM2l::Auto`], and a V
+    /// pair on some rank: Helmholtz CH8.5).
     pub fn plane_wave_bytes(&self) -> usize {
         let tables = self
             .kernel
@@ -2694,7 +2697,8 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
     /// largest count over the ranks, which the budget's fallback reads and the buffer is sized
     /// for, so that every rank takes the same levels (proposal §2, constraints 2 and 9; a level
     /// of count 0 has no V pairs on any rank and takes no tables: neither the form's nor, since
-    /// Helmholtz CH8.5, the exponential M2L's, its buffer or scratch). `HelmholtzFmmBuilder`
+    /// Helmholtz CH8.5, the exponential M2L's, its buffer or scratch; such a level's M2L level
+    /// call then runs nothing, and panics if the plan gives it a V pair). `HelmholtzFmmBuilder`
     /// counts them in its plan and agrees them (all-reduce max). The tables are chosen again.
     pub fn with_diagonal_sources(mut self, sources: Option<Vec<usize>>) -> Self {
         self.kernel.diagonal_settings.sources = sources;
@@ -3378,9 +3382,10 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
     }
 
     /// The build of the exponential M2L's tables per level (Helmholtz CH2.2b3a; [`TableBuild`]):
-    /// on each level with waves, its tables (one part: the quadrature, the conversions and the
-    /// shifts) built or taken from the store, the parts' thread-seconds and the level's bytes;
-    /// nothing on the other levels; and the store's bytes after this build (the first of the
+    /// on each level with waves and a V pair on some rank, its tables (one part: the quadrature,
+    /// the conversions and the shifts) built or taken from the store, the parts' thread-seconds
+    /// and the level's bytes; nothing on the other levels (a level with waves but no V pair takes
+    /// none, Helmholtz CH8.5); and the store's bytes after this build (the first of the
     /// tables'; inside the operator's store build, before its eviction). Of the last choice of the
     /// tables; this rank's.
     pub fn plane_wave_table_build(&self) -> &TableBuild {
@@ -5199,9 +5204,12 @@ impl<T: SimdScalar + Equivalence + Default> FmmOperator for HelmholtzOperator<T>
         }
         // A level with waves and no V pair on any rank, which took no tables (Helmholtz CH8.5).
         if self.kernel.wave_left_out(level).is_some() {
-            debug_assert!(
+            // A count of 0 named for a level the plan gives V pairs would drop its M2L: refused,
+            // in every build (one test per level call).
+            assert!(
                 batch.pairs.is_empty(),
-                "a V pair on a level without its waves"
+                "level {level}: V pairs on a level whose V-source count was given as 0 \
+                 (`with_diagonal_sources`), which took no waves"
             );
             return;
         }

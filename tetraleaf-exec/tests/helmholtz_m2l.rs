@@ -1240,6 +1240,9 @@ fn check_wave_tables(scenario: &Scenario, comm: &SimpleCommunicator) -> usize {
                 .get(l)
                 .is_some_and(|b| b.bytes > 0)
         };
+        // The plan the evaluator runs is the one the tables were sized from: no V rule after the
+        // plan runs under a named crossover (`VAfterPlan` reads `VNear::CostModel`'s), and the
+        // assigned `Global` locals only move rows, never a pair between ranks' unions.
         let local: Vec<u64> = (0..nlevels)
             .map(|l| fmm.plan().level(l).v().len() as u64)
             .collect();
