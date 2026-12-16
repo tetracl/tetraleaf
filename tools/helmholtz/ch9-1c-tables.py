@@ -246,17 +246,7 @@ def cases(out_dir, opts) -> List[Case]:
         for (code, e, kind), o in sorted(best.items(), key=lambda kv: (kv[0][0], -float(kv[0][1]), kv[0][2])):
             if o.phi is None or o.grad is None or (kind == "node") != ("node" in row.runs):
                 continue
-            closest, within = {}, {}
-            for build in row.machines[machine]:
-                cells = grid.get(build, {})
-                c = ch9_1.closest(cells, o.phi, o.grad)
-                w = ch9_1.fastest_within(cells, o.phi, o.grad)
-                if c:
-                    closest[build] = (c[0], c[2], c[2])
-                if c and w:
-                    within[build] = (w[0], ch9_1.distance(w[1], o.phi, o.grad), c[2])
-            found.append(Case(row, code, kind, e, o, {"closest": choose(closest, calls[kind]),
-                                                       "within": choose(within, calls[kind])}))
+            found.append(Case(row, code, kind, e, o, match_rules(row, machine, grid, calls[kind], o.phi, o.grad)))
     return found
 
 
@@ -697,7 +687,7 @@ def launch_best(directory, rid, prefix, split=None) -> Dict[str, tuple]:
         if not m or m.group(1) != rid or (split and m.group(3) != split):
             continue
         for r in common.compare_rows(path):
-            if not r.code.startswith("ours") or r.build is None or r.run is None:
+            if not r.code.startswith("ours") or None in (r.build, r.run, r.phi, r.grad):
                 continue
             o = Ours(m.group(3), m.group(4), r.build, r.run, r.phi, r.grad, r.memory)
             cur = best.get(r.eps)
@@ -706,17 +696,24 @@ def launch_best(directory, rid, prefix, split=None) -> Dict[str, tuple]:
     return best
 
 
-def failed_device(directory, rid) -> Dict[str, str]:
-    """{ε: the first error line of a device launch's `.err`} for the row's device launches without a row of ours."""
-    out: Dict[str, str] = {}
+FAILURE = re.compile(r"panicked|error|failed|killed", re.I)
+
+
+def failed_device(directory, rid) -> Dict[str, Dict[str, str]]:
+    """{ε: {launch: the first error line of its `.err`}} for every device launch of the row without a row of ours;
+    a panic's message (the line after `panicked at <place>:` since Rust 1.73) appended to its line."""
+    out: Dict[str, Dict[str, str]] = {}
     for path in sorted(Path(directory).glob(f"dev-{rid}-*.md")):
         m = DEV_FILE.match(path.name)
         if not m or m.group(1) != rid or any(r.code.startswith("ours") for r in common.compare_rows(path)):
             continue
         err = path.with_suffix(".err")
         lines = err.read_text(errors="replace").splitlines() if err.is_file() else []
-        first = next((ln for ln in lines if re.search(r"panicked|[Ee]rror|failed|killed", ln)), "no output")
-        out.setdefault(m.group(2), first.strip()[:160])
+        i = next((i for i, ln in enumerate(lines) if FAILURE.search(ln)), None)
+        text = "no output" if i is None else lines[i].strip()
+        if i is not None and "panicked at" in lines[i] and i + 1 < len(lines):
+            text += " " + lines[i + 1].strip()
+        out.setdefault(m.group(2), {})[f"{m.group(3)}-{m.group(4)}"] = text[:160]
     return out
 
 
@@ -741,7 +738,11 @@ def work_table(path) -> Dict[tuple, Dict[str, int]]:
 
 def rules_for(row, rows, machine, grid_dir, calls, phi, grad) -> Dict[str, Optional[Match]]:
     """The two matches of `cases` at the errors (phi, grad), on the row's grid and calls."""
-    grid = grid_of(row, rows, grid_dir)
+    return match_rules(row, machine, grid_of(row, rows, grid_dir), calls, phi, grad)
+
+
+def match_rules(row, machine, grid, calls, phi, grad) -> Dict[str, Optional[Match]]:
+    """The matches closest and within 5 % at the errors (phi, grad) on a row's grid, among the machine's builds."""
     closest, within = {}, {}
     for build in row.machines[machine]:
         cells = grid.get(build, {})
@@ -782,7 +783,7 @@ def cmd_device(args):
     print("| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: | --- | ---: "
           "| ---: | --- | ---: | ---: | ---: | ---: |")
     ratios: Dict[str, list] = {k: [] for k in ("closest", "within", "best", "best run", "split", "split run")}
-    faster, invalid, failed, transfers = 0, [], [], []
+    faster, invalid, no_host, failed, transfers = 0, [], [], [], []
     for row in rows:
         if machine not in row.machines or "node" not in row.runs:
             continue
@@ -790,9 +791,11 @@ def cmd_device(args):
         fails = failed_device(out_dir, row.id)
         one = launch_best(out_dir, row.id, "ours", host_split)
         for e in sorted(set(dev) | set(fails), key=lambda x: -float(x)):
+            for launch, text in sorted(fails.get(e, {}).items()):
+                failed.append(f"{row.id} {e} {launch} ({text})")
             if e not in dev:
-                failed.append(f"{row.id} {e}")
-                print(f"| {row.id} | {row.case} | {e} | – | failed: {fails[e]} |" + " – |" * 18)
+                first = next(iter(sorted(fails[e].items())))[1]
+                print(f"| {row.id} | {row.case} | {e} | – | failed: {first} |" + " – |" * 17)
                 continue
             o, path, _ = dev[e]
             h = host.get((row.id, e))
@@ -800,7 +803,7 @@ def cmd_device(args):
             if h and err is not None and err <= valid:
                 rules = h.rules
             else:
-                invalid.append(f"{row.id} {e}")
+                (invalid if h else no_host).append(f"{row.id} {e}")
                 calls = fmm3d_calls(Path(out_dir) / f"time-{row.id}.md")
                 rules = rules_for(row, rows, machine, grid_dir, calls, o.phi, o.grad)
             for rule in ("closest", "within"):
@@ -841,7 +844,9 @@ def cmd_device(args):
     print(f"- device ÷ host {host_split}: build + evaluation {mean('split')}, evaluation {mean('split run')}")
     print(f"- errors beyond {valid}× the host's (matches on the device's own): {len(invalid)}"
           + (f": {', '.join(invalid)}" if invalid else ""))
-    print(f"- failed: {len(failed)}" + (f": {', '.join(failed)}" if failed else ""))
+    print(f"- no host case (matches on the device's own errors): {len(no_host)}"
+          + (f": {', '.join(no_host)}" if no_host else ""))
+    print(f"- failed launches: {len(failed)}" + (f": {'; '.join(failed)}" if failed else ""))
     if transfers:
         print()
         print("The device's placement and its last evaluation's transfers and launches (compare's \"Device\" table).")
@@ -1203,14 +1208,16 @@ def selftest_device():
         # 1e-6: a failed (no row, a panic in its .err); b's errors 10× the host's: its own match, default 1e-4,
         # which has no call.
         (d / "dev-w1-10-1e-6-1x6-a.md").write_text("")
-        (d / "dev-w1-10-1e-6-1x6-a.err").write_text("oracle: read\nthread 'main' panicked at out of memory\n")
+        (d / "dev-w1-10-1e-6-1x6-a.err").write_text(
+            "oracle: read\nthread 'main' panicked at src/x.rs:1:2:\nout of memory\n")
         (d / "dev-w1-10-1e-6-1x6-b.md").write_text(_device_output(
             "1e-6", "ours cuda (neon)", "0.200", "0.300", "1.0e-6", "2.0e-6", "4.0", dev_sec, counts))
         # 1e-8: every launch failed.
         (d / "dev-w1-10-1e-8-1x6-a.md").write_text("")
-        (d / "dev-w1-10-1e-8-1x6-a.err").write_text("Error: device allocation failed\n")
-        assert failed_device(d, "w1-10") == {"1e-6": "thread 'main' panicked at out of memory",
-                                             "1e-8": "Error: device allocation failed"}
+        (d / "dev-w1-10-1e-8-1x6-a.err").write_text("FAILED: exit 124 after 7200 s\n")
+        assert failed_device(d, "w1-10") == {
+            "1e-6": {"1x6-a": "thread 'main' panicked at src/x.rs:1:2: out of memory"},
+            "1e-8": {"1x6-a": "FAILED: exit 124 after 7200 s"}}, failed_device(d, "w1-10")
         best = launch_best(d, "w1-10", "dev")
         assert best["1e-3"][0].launch == "b" and best["1e-3"][0].total == 0.5
         assert launch_best(d, "w1-10", "ours", "1x6")["1e-3"][0].total == 1.3
@@ -1225,15 +1232,21 @@ def selftest_device():
         assert r3["evaluate ÷ (call − tree)"] == "0.37" and r3["÷ host 1x6"] == "0.38", r3
         r6 = t["1e-6"]
         assert r6["÷ host errors"] == "10.0000" and r6["closest: build, eps"] == "default, 1e-4, no call", r6
-        assert t["1e-8"]["build s"] == "failed: Error: device allocation failed", t["1e-8"]
+        assert t["1e-8"]["build s"] == "failed: FAILED: exit 124 after 7200 s", t["1e-8"]
+        # The failed row has the header's cells, no more (the rows' dicts would drop extra ones).
+        lines = [ln for ln in text.splitlines() if ln.startswith("| row |") or ln.startswith("| w1-10 | w1@10 | 1e-8 |")]
+        assert len(common.cells(lines[0])) == len(common.cells(lines[1])), lines
         assert "errors beyond 1.01× the host's (matches on the device's own): 1: w1-10 1e-6" in text, text
-        assert "- failed: 1: w1-10 1e-8" in text and "faster on 2" in text, text
+        # Both failed launches listed, the one beside a successful b (1e-6) too.
+        assert ("- failed launches: 2: w1-10 1e-6 1x6-a (thread 'main' panicked at src/x.rs:1:2: out of memory); "
+                "w1-10 1e-8 1x6-a (FAILED: exit 124 after 7200 s)") in text, text
+        assert "faster on 2" in text and "- no host case (matches on the device's own errors): 0" in text, text
         assert "| w1-10 | 1e-3 | P2M, M2L | 5.0 | 2.5 | 7 | 4 | 12 | 4 | 0 | 0 | 0 | 8 |" in text, text
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             cmd_kinds([str(d), "--matrix", str(matrix), "--host-split", "1x6", "--eps", "1e-3"])
         text = out.getvalue()
-        # M2L at level 2: 40 pairs, device 0.01 s (250 ns per pair), host 0.04 s (1000 ns): 0.25.
+        # M2L at level 2: 40 pairs, device 0.01 s (250,000 ns per pair), host 0.04 s (1,000,000 ns): 0.25.
         assert "| w1-10 | 1e-3 | 2 | M2L | 9 | waves | 40 | 0.0100 | 0.0400 | 250000.0 | 1000000.0 | 0.25 |" in text, text
         assert "| w1-10 | 1e-6 |" not in text
         # Every case with both sides in the sums: P2P 0.02 + 0.02 against 0.10 + 0.10.

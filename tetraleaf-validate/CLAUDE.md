@@ -202,8 +202,8 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`, reports `results/helmholtz-<i
 - Building this crate, and so `cargo test -p tetraleaf-validate`, needs MPI. One MPI-initialising test
   per executable: `tests/fmm_accuracy.rs`, `helmholtz_accuracy.rs` and `scaling.rs` (at `Funneled`;
   `scaling.rs`'s other tests need no MPI), `helmholtz_leaves.rs`, the ignored `helmholtz_leaves_sweep.rs`,
-  and `device_fmm.rs` (feature `cpu`; its Laplace smoke on one rank, its Helmholtz check on any, CH7.6). `tests/accuracy.rs`, `p2p_kernels.rs` and
-  `helmholtz_diagonal_pairs.rs` need no MPI.
+  and `device_fmm.rs` (feature `cpu`; its Laplace smoke on one rank, its Helmholtz check on any, CH7.6).
+  `tests/accuracy.rs`, `p2p_kernels.rs` and `helmholtz_diagonal_pairs.rs` need no MPI.
 - CI's `run-tests` runs the default ones at one rank; `run-tests-rustfft` runs Clippy with `--features
   rustfft`; `run-tests-kernels` type-checks every target with `--features cpu` (`cargo check`, with
   tetraleaf-bench; Helmholtz CHA.15); no CI job runs `tests/device_fmm.rs`, the ignored sweep or `check_rustfft`, and

@@ -14,12 +14,14 @@
 //! - every kind on the device, one upload, one download and one sync per evaluation, two
 //!   evaluations bit-identical, the stages timed synchronously, the strategy as asked.
 //!
-//! And the Helmholtz harness's device backend (Helmholtz CH7.6, `helmholtz_accuracy::Case::backend`,
-//! `helmholtz_fmm3d compare --backend`): `Case::defaults` on W1 with 6,000 points (a tree of several levels, so
-//! that the errors are the FMM's, not round-off) at kD = 10 and 10 + 1i, ε = 10⁻⁶, on the CPU runtime against the host: the errors at the samples within 1.01× the host's (the device
-//! contracts' 0.1 %), the work counts per level and kind the host's, every kind on the device, the
-//! device's counters reported, and on several ranks the one-rank device run's checksum (on several
-//! ranks the Laplace smoke above, a one-rank harness's, is left out and named).
+//! And the Helmholtz harness's device backend (Helmholtz CH7.6, `Case::backend`,
+//! `helmholtz_fmm3d compare --backend`): `Case::defaults` on W1 with 6,000 points (a tree of
+//! several levels, so that the errors are the FMM's, not round-off) at kD = 10 and 10 + 1i,
+//! ε = 10⁻⁶, on the CPU runtime against the host: the errors at the samples within 1.01× the
+//! host's (the device contracts' 0.1 %), the work counts per level and kind the host's, every
+//! kind on the device, the device's counters reported, and on several ranks the one-rank device
+//! run's checksum (on several ranks the Laplace smoke above, a one-rank harness's, is left out
+//! and named).
 //!
 //! Timings are measured but never asserted. Its own executable, because it initialises
 //! MPI; feature `cpu`:

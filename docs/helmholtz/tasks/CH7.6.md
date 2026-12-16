@@ -34,7 +34,8 @@ Done when:
 1. The 18 locust rows (#344's 16 and the two dipole rows) ran (FMM3D at the matches from Kathleen's grid, both builds where they fit; ours at four
    splits), and their outputs and `ch9-1c-tables.py compare`'s table are in the report, the jobs, the machine's load
    and the failures named (CH9.1b's form, locust's half of CH9.1c2's inputs).
-2. The device path ran the same rows at each ε, labelled apart: its build and evaluation, its errors, the ratio to
+2. The device path ran the same rows at each ε (the 17 with ours: `lv-w1-100` is FMM3D's timed builds alone, no run of
+   ours on the host or the device), labelled apart: its build and evaluation, its errors, the ratio to
    FMM3D at the host's matches and to the host's best split.
 3. The device's time per level and kind and its cost per unit of work, beside the host's at 1 × 72 (one rank, every
    core: the like-for-like single process), with the placement (which kinds and levels ran on the device), the
@@ -56,17 +57,20 @@ No library code; Laplace untouched.
 
 - `tetraleaf-validate`:
   - `helmholtz_accuracy::Case::backend` (`Backend::Host` in `Case::new` and `Case::defaults`, the library's default),
-    passed to `HelmholtzFmmBuilder::backend`. New `Row` fields after the existing ones: `backend` (the name),
-    `device` (an `Option<DeviceSummary>`: the build's and the last evaluation's uploads, upload bytes, downloads,
-    download bytes, launches, syncs, and the counts of M2L launches by family, summed over the ranks; filled under the
-    feature `gpu`), `placement` (per kind, host or device).
+    passed to `HelmholtzFmmBuilder::backend`. New `Row` fields after the existing ones: `backend`, and `device` (an
+    `Option<DeviceSummary>`: the build's and the last evaluation's uploads, upload bytes, downloads, download bytes,
+    launches, syncs and windows, the counts of M2L launches by family, summed over the ranks, filled under the feature
+    `gpu`; and the placement per kind, host or device: as built, inside `DeviceSummary`, not a `Row` field of its own).
   - `examples/helmholtz_fmm3d.rs` `compare --backend host|cpu|cuda` (default `host`; a backend not compiled in refused
     before MPI starts), named in the header's settings line; a table "Work" after "Levels": per ε and level the counts
     by kind (`Row::rank_work`'s, summed over the ranks: P2M points, M2M children, M2L V pairs, L2L, L2P points, P2P
     interactions, P2L, M2P) beside the seconds by kind (the slowest rank's, as "Levels"), so that a cost per unit is
-    the seconds over the counts at one rank; a line "Device:" with the summary and the placement where a device ran.
+    the seconds over the counts at one rank; where a device ran, a line "Backend:" under the header and a table "Device"
+    (the placement and the counts; its byte columns, named "… bytes", hold MB, as its text says) after "Work" (as
+    built; the plan said a line "Device:").
   - `tests/device_fmm.rs` (feature `cpu`, its one MPI test): a check that `Case::defaults` with `Backend::Cpu` on a
-    small W1 (about 3,000 points, kD = 10, ε = 10⁻⁶, real and complex k) builds and evaluates, its errors within
+    small W1 (6,000 points, as built: W1 at kD = 10 alone is one leaf of 796 points, its errors round-off, so the first
+    version's 1.01× failed on round-off; 6,000 points give four levels; kD = 10, ε = 10⁻⁶, real and complex k) builds and evaluates, its errors within
     1.01× the host `Case::defaults`' (the device's contracts give 0.1 %), its `Row::rank_work` counts equal to the
     host's, `Row::device` non-zero, every kind's placement `Device`.
 - `tools/helmholtz/ch9-1-runs.sh`: `DEVICE_SPLITS` (default empty: no device launch) and `F_DEVICE` (default
