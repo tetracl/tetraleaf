@@ -173,7 +173,40 @@ Outputs to `~/projects/fmm-archive/locust/runs/ch7-6/`; the report carries the t
 
 ## Pending runs
 
-(filled in step 6)
+None. The campaign ran on locust on 2026-12-16, 12:10:01–13:47:10 (838 launches, every one exit 0, the other users at
+3–5 % CPU throughout), after the smoke and the device dry run (every launch exit 0); the report
+`tetraleaf-validate/results/helmholtz-ch7-6.md`, the raw outputs in `fmm-archive/locust/runs/ch7-6/`.
+
+## Results
+
+- Done when 1: the 18 rows ran (FMM3D at Kathleen's matches; ours at four splits): the node's best split 4 × 18 (gmean
+  1.078 of each case's best), ours ÷ FMM3D 0.33 (closest) and 0.34 (within 5 %) over 51 cases, 4 flagged (W2 and W3 at
+  kD = 10, the cube at 10⁻³); report §1–§2, §5–§6.
+- Done when 2: the device ran the 17 rows with ours at each ε (102 launches, none failed), labelled apart: ÷ FMM3D 1.87 /
+  1.95 (0.45 on the large rows), ÷ the host's best split 5.71 (evaluation 1.29), ÷ 1 × 72 3.83 (evaluation 1.18, faster on
+  14 of 51); valid on 48 of 51 (W1 at kD = 10 at round-off); report §3.
+- Done when 3: per level and kind against 1 × 72 with ns per unit (M2L 0.82× summed, the leaf step with the rest 0.40×,
+  P2M, P2L, L2L, M2M 4–10×: the per-call regions), the placement (every kind on the device), the transfers and launches
+  per evaluation, the first evaluation apart; report §3–§4.
+- Accuracy: every launch within ε at the samples (at most 0.36 ε, host and device); determinism: one checksum per case
+  over splits and launches.
+
+## Deviations
+
+- `tests/device_fmm.rs`' Helmholtz check on 20,000 points, not "a small W1" at kD = 10 alone (one leaf, round-off), and
+  the Laplace smoke there gated to one rank (its harness's); both recorded under "Changes".
+- The "Device" table's byte columns hold MB under names "… bytes" (as built, its text says MB).
+- Found in the tables after the runs: `compare`'s "Work" was headed in "Levels"' order over counts in
+  `OperatorKind::ALL` order; `ch9-1c-tables.py` reads the counts by position and the example now heads them in their
+  order (no number changed, no rerun).
+- The per-kind reading: the device's P2P is asynchronous (its time lands in the next synchronising call or the final
+  download), so `kinds` compares the leaf step (L2P + M2P + P2P) with the evaluation's rest as one sum; the device's L2P
+  and M2P on trees with several leaf levels hold the previous level's P2P. Stated in the report §4.
+- FMM3D `default` on W2 at kD = 500 not timed on locust (Kathleen's grid holds `fastker` alone for it); run in the
+  crosscheck.
+- `main` (CHA.5c, CHA.5d, CH8.5) merged after the runs (98684490): `--backend` re-applied as one of the example's own
+  flags under CHA.5d's parser; the smoke (`compare --backend cuda`, the host, `--backend metal` refused), Clippy with
+  `cpu,cuda` and `tests/device_fmm.rs` ran again; the campaign not rerun.
 
 ## Open questions
 
