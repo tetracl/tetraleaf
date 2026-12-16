@@ -6,7 +6,7 @@ use core::ops::Range;
 use std::sync::PoisonError;
 use std::time::{Duration, Instant};
 
-use tetraleaf_math::Layout;
+use tetraleaf_math::{Complex, Layout};
 use tetraleaf_octree::morton;
 use tetraleaf_plan::lists::VList;
 use tetraleaf_plan::operator::M2l;
@@ -15,11 +15,11 @@ use tetraleaf_tables::PlaneWaveTables;
 use tetraleaf_tables::geometry::{M2L_OFFSET_COUNT, m2l_offsets};
 use tetraleaf_tables::helmholtz::plane_wave::merge::{MergeLevel, PlaneWaveM2l, add, shift};
 use tetraleaf_tables::helmholtz::plane_wave::pair::shift_add;
-use tetraleaf_tables::helmholtz::plane_wave::{PlaneWaveLevel, PlaneWaveLevelScratch};
+use tetraleaf_tables::helmholtz::plane_wave::{PlaneWaveLevel, PlaneWaveLevelScratch, Precision};
 use tetraleaf_tables::plane_wave::geometry::slot_of;
 use tetraleaf_tables::plane_wave::{CHILDREN, Direction, MergeGeometry, SLOTS};
 
-use super::{HelmholtzOperator, Kernel, Scratch, SimdScalar};
+use super::{HelmholtzOperator, Kernel, PoolParts, Scratch, SimdScalar};
 use crate::driver::{BoxCall, parent_pieces};
 
 /// The slot of the source of V pair (child index o, offset index d) at `8 d + o`, or
@@ -124,6 +124,58 @@ impl<T: SimdScalar> Kernel<T> {
     #[inline]
     pub(super) fn plane_wave_level(&self, level: usize) -> Option<&MergeLevel<T>> {
         self.plane_waves.as_ref().and_then(|m2l| m2l.level(level))
+    }
+
+    /// The precision and waves per direction of `level` if its M2L is the exponential one but
+    /// it took no tables, having no V pair on any rank (Helmholtz CH8.5); `None` elsewhere.
+    pub(super) fn wave_left_out(&self, level: usize) -> Option<(Precision, usize)> {
+        self.waves_left_out.get(level).copied().flatten()
+    }
+
+    /// Whether `level` has no V pair on any rank: its count of distinct V sources, the largest
+    /// over the ranks (`HelmholtzOperator::with_diagonal_sources`), is 0. Without the counts
+    /// (an operator the builder did not size from a plan) every level may have V pairs.
+    fn v_free(&self, level: usize) -> bool {
+        self.diagonal_settings
+            .sources
+            .as_ref()
+            .is_some_and(|sources| sources.get(level) == Some(&0))
+    }
+
+    /// The levels with waves of `precisions` (the choice, `level_degrees`') split into those
+    /// that take their tables and those left out, the levels without a V pair on any rank
+    /// (Helmholtz CH8.5), each of these with its precision and waves per direction (the
+    /// quadrature's, as `planned_level_work` counts them). Under the test hook
+    /// `m2l_tables_everywhere` no level is left out.
+    pub(super) fn split_waves(
+        &self,
+        k_root: Complex<f64>,
+        precisions: Option<&[Option<Precision>]>,
+        parts: &PoolParts<'_>,
+    ) -> (
+        Option<Vec<Option<Precision>>>,
+        Vec<Option<(Precision, usize)>>,
+    ) {
+        let Some(precisions) = precisions else {
+            return (None, Vec::new());
+        };
+        let leave_out = |l: usize| !self.m2l_tables_everywhere && self.v_free(l);
+        let left: Vec<Option<Precision>> = (0..precisions.len())
+            .map(|l| precisions[l].filter(|_| leave_out(l)))
+            .collect();
+        if left.iter().all(Option::is_none) {
+            return (Some(precisions.to_vec()), Vec::new());
+        }
+        let waves = self.wave_counts(k_root, &left, parts);
+        let built = (0..precisions.len())
+            .map(|l| precisions[l].filter(|_| !leave_out(l)))
+            .collect();
+        let left_out = left
+            .iter()
+            .zip(waves)
+            .map(|(q, waves)| q.map(|q| (q, waves)))
+            .collect();
+        (Some(built), left_out)
     }
 
     /// The pair body on a level with waves: each vector's pair translated along the
