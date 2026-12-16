@@ -187,6 +187,9 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
 - The approximate M2Ls (the exponential M2L, the diagonal form) are f64 only (f32 for the form at
   ε ≥ 10⁻⁴, D3), and their FMM errors stay within `PLANE_WAVE_RATIO` and `DIAGONAL_RATIO` (1.1) of
   Rotation's. A converted near pair (V, W, X) is exact: within `NEAR_ERROR_BOUND` of the rules off.
+- `HelmholtzFmmBuilder` holds the user's settings alone (the problem, the resources, the M2L the user picks); every
+  other setting (measurement, oracle, test, H8, a signed-off rule's switch) is a setter of the hidden `HelmholtzTuning`,
+  reached by `builder.tune(|t| …)` (CHA.5c): a new one goes there, its field read in the build as `self.tuning.<field>`.
 - Measurement and test settings are never rules, are off or empty by default and change no other
   output: `M2lOverride`, `PlaneWavePrecision::PerLevel`, `VAfterPlan`, `reference_leaves`, `pair_calls`,
   `m2l_tables_everywhere`, `phi_fingerprint_salt`. `TransferBuild::Direct` is the interpolated build's oracle,
@@ -253,18 +256,18 @@ module docs `helmholtz::operator` unless named):
   output reads them; the forms refitted and AVX2 a class of its own at CHA.7d3): `HelmholtzCosts`' docs;
   `check_level_counts`, `check_complex_pruning_default`. A change of a default it reads (the M2L rule, the degree
   rule, the tables per node) re-opens its constants (`tools/helmholtz/cha-7d3-runs.sh`, `cha-7d3-fit.py`).
-- The work-weighted cut (CHA.7e2; `HelmholtzFmmBuilder::work_cut`, `cost_model`, `HelmholtzFmm::recut`; the
+- The work-weighted cut (CHA.7e2; `HelmholtzTuning::work_cut`, `cost_model`, `HelmholtzFmm::recut`; the
   model's levels before the tables `HelmholtzOperator::planned_level_work`, equal to `level_work` once built):
   `helmholtz::fmm`, "Build"; `check_work_cut`, `tests/helmholtz/m2l_override.rs`'s
   `the_planned_level_work_is_the_level_work_run`.
-- The multipole exchange routed by node (CHA.7b; `HelmholtzFmmBuilder::multipole_routing`, Laplace's tree and
+- The multipole exchange routed by node (CHA.7b; `HelmholtzTuning::multipole_routing`, Laplace's tree and
   node, `exchange_traffic` one function with `Fmm`'s): `helmholtz::fmm`, "Build"; `check_routing`.
-- The replicated top's byte cap (CH8.1b; `HelmholtzFmmBuilder::top_bytes`, `TopBytes`, default 1 GiB per node over
+- The replicated top's byte cap (CH8.1b; `HelmholtzTuning::top_bytes`, `TopBytes`, default 1 GiB per node over
   `ranks_per_node` (4 GiB from CH8.2 to CH8.9); `HelmholtzFmm::top_cap`, `top_threshold`; only routes change, never a bit): `check_top_cap`.
-- The multipole exchange's buffers (CH8.8; `HelmholtzFmmBuilder::multipole_buffers`, `MultipoleBuffers`, default `Shared`, one
+- The multipole exchange's buffers (CH8.8; `HelmholtzTuning::multipole_buffers`, `MultipoleBuffers`, default `Shared`, one
   level's at a time; `HelmholtzFmm::multipole_buffers`, `exchange_held`; only where the buffers sit changes, never a bit):
   `check_multipole_buffers`.
-- The assigned `Global` locals (CH8.6b; `HelmholtzFmmBuilder::global_assignment`, `GlobalAssignment`, default `Assigned`;
+- The assigned `Global` locals (CH8.6b; `HelmholtzTuning::global_assignment`, `GlobalAssignment`, default `Assigned`;
   `HelmholtzFmm::global_locals`): the rule (`tetraleaf_plan::global`) goes on the plan the evaluator runs only, rebuilt in
   `replan_after` with the near rules of the plan it replaces (on the plan in hand where no level is raised, CH8.7:
   `Plan::with_global_locals_on`), after every choice the build makes from a plan, so those stay `Shared`'s; weights `cost::helmholtz::global_weight` of the agreed constants; agreed in step 2; only rows move, never a bit:
@@ -324,7 +327,7 @@ module docs `helmholtz::operator` unless named):
   `tests/helmholtz/densities.rs`' `dipole_*`, `helmholtz_common/dipoles.rs` (run by `helmholtz_fmm.rs`;
   `check_dipole_kernels`). P2M and P2L on `tetraleaf_tables`' `LeafDipoles` under batched leaves (CH9.0c3; the errors
   within 1.01× `reference_leaves`'): `check_dipole_leaves`. The dipoles' prices (CH9.0c2b; `DipolePrices` in `cost/helmholtz.rs`,
-  `HelmholtzFmmBuilder::dipole_prices`, `priced_near_costs`, `priced_cost_model`; only choices move, never a converted
+  `HelmholtzTuning::dipole_prices`, `priced_near_costs`, `priced_cost_model`; only choices move, never a converted
   pair's exactness): `tests/helmholtz/dipole_prices.rs`, `helmholtz_near`'s `check_dipole_prices`.
 - The device path's skeleton (CH7.2a; `HelmholtzFmmBuilder::backend`, `helmholtz::device`, `HelmholtzFmm::device_counters`,
   `placement`): `helmholtz::device`; `tests/helmholtz_device.rs` (its own MPI executable). P2P on the device (CH7.2c;

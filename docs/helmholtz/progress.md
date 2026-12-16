@@ -9178,3 +9178,22 @@ request, using this template:
 - **Laplace:** changed by design on CUDA only (the device `Auto`'s output at the adopted degrees is `PlaneWave`'s, within
   1.07× `Dense`'s errors); the host, Metal, the CPU runtime and every named strategy unchanged; D9 above.
 - **Follow-ups:** CH7.5g (the near rule's cost model on the device, off the list). Next in the locust lane: CH7.6.
+
+## 2026-12-16: CHA.5c The builder's tuning struct
+- **Done:**
+  - `HelmholtzFmmBuilder` keeps the user's settings: 16 setters for the problem, the resources and the M2L picked.
+  - 48 measurement, oracle, H8 and rule settings moved verbatim onto the hidden `HelmholtzTuning`, set by
+    `builder.tune(|t| …)` or `tuning(t)`.
+  - The callers were rewritten by a script (exec's Helmholtz tests, validate's `run`, `spikes/census`); Laplace's files
+    were untouched.
+  - Record `docs/helmholtz/tasks/CHA.5c.md`.
+- **Tests:** `tests/helmholtz/tuning.rs`: the default is the builder's; `tune` equals a named `tuning`; a later
+  `tuning` replaces an earlier `tune` (by `Debug`). Outputs are bit for bit by construction, held by `check_defaults` and
+  the MPI list.
+- **Checks (the M6):** fmt, Clippy (all targets, `cpu`, `rustfft`), docs `-D warnings`, CI's tests, the doc tests and
+  `--workspace` at opt-level 1, the MPI list at 2 and 4 ranks (36 passed), `spikes/census` Clippy and tests.
+- **Decisions:** "Closure over setters (Recommended)" (2026-12-15); "Problem, resources, method (Recommended)" (the
+  user, 2026-12-16, given in this session before the plan).
+- **Deviations:** the test file (`tuning.rs`, not `build.rs`).
+- **Laplace:** not touched; no D9.
+- **Follow-ups:** CHA.5d, CHA.5e, then CHA.5f (the roadmap).

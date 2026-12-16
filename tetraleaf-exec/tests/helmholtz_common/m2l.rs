@@ -142,7 +142,12 @@ pub fn check_tables(
     );
     let (_, threaded) = run(&tables.clone().threads(2), &inputs, kind, comm);
     assert_same(&format!("{name}, 2 threads"), &threaded, &output, comm);
-    let (_, pairs) = run(&tables.clone().pair_calls(true), &inputs, kind, comm);
+    let (_, pairs) = run(
+        &tables.clone().tune(|t| t.pair_calls(true)),
+        &inputs,
+        kind,
+        comm,
+    );
     assert_same(&format!("{name}, pair by pair"), &pairs, &output, comm);
     check_one_rank(&name, &tables, &inputs, kind, &output, comm);
     if let Some(dense) = dense {
@@ -167,7 +172,12 @@ pub fn check_tables(
         let two = Inputs::new(scenario, 2, comm);
         let vectors = tables.clone().vectors(2);
         let (_, level_calls) = run(&vectors, &two, kind, comm);
-        let (_, pairs) = run(&vectors.clone().pair_calls(true), &two, kind, comm);
+        let (_, pairs) = run(
+            &vectors.clone().tune(|t| t.pair_calls(true)),
+            &two,
+            kind,
+            comm,
+        );
         assert_same(
             &format!("{name}, two vectors, pair by pair"),
             &pairs,
@@ -177,7 +187,7 @@ pub fn check_tables(
         // The fused mode: Rotation's and Dense's output to rounding; the one-rank FMM bit for
         // bit (threads and pair by pair as the separate mode's runs above show: the level call
         // and the pair body share their calls, and the mode only changes a step).
-        let fused = tables.clone().m2l_mul_add(MulAdd::Fused);
+        let fused = tables.clone().tune(|t| t.m2l_mul_add(MulAdd::Fused));
         let name = format!("{name}, fused");
         let (_, output) = run(&fused, &inputs, kind, comm);
         let (phi, grad) = difference(&output, &rotation, comm);
@@ -243,11 +253,11 @@ pub fn check_auto(scenario: &Scenario, comm: &SimpleCommunicator) {
     };
     let (_, rotation) = run(&builder(&split), &inputs, kind, comm);
     // CH3.2d's rule: the exponential M2L (D8's default) off; with it in check_auto_plane_wave.
-    let auto = builder(&split)
-        .m2l(HelmholtzM2l::Auto)
-        .auto_plane_wave(false)
-        .batched_term(false)
-        .m2l_max_degree(crossover);
+    let auto = builder(&split).m2l(HelmholtzM2l::Auto).tune(|t| {
+        t.auto_plane_wave(false)
+            .batched_term(false)
+            .m2l_max_degree(crossover)
+    });
     let (fmm, output) = run(&auto, &inputs, kind, comm);
     let op = fmm.operator();
     assert_eq!(op.m2l_choice(), HelmholtzM2l::Auto);
@@ -287,7 +297,12 @@ pub fn check_auto(scenario: &Scenario, comm: &SimpleCommunicator) {
     );
     let (_, threaded) = run(&auto.clone().threads(2), &inputs, kind, comm);
     assert_same(&format!("{name}, 2 threads"), &threaded, &output, comm);
-    let (_, pairs) = run(&auto.clone().pair_calls(true), &inputs, kind, comm);
+    let (_, pairs) = run(
+        &auto.clone().tune(|t| t.pair_calls(true)),
+        &inputs,
+        kind,
+        comm,
+    );
     assert_same(&format!("{name}, pair by pair"), &pairs, &output, comm);
     check_one_rank(&name, &auto, &inputs, kind, &output, comm);
 
@@ -301,7 +316,7 @@ pub fn check_auto(scenario: &Scenario, comm: &SimpleCommunicator) {
     let yukawa = scenario.k.0 == 0.0;
     let rule = default_builder(scenario)
         .dense_budget(0)
-        .m2l_mul_add(MulAdd::Separate);
+        .tune(|t| t.m2l_mul_add(MulAdd::Separate));
     let fmm = rule
         .build::<f64, _>(&inputs.sources, &inputs.targets, comm)
         .unwrap_or_else(|error| panic!("rank {rank}: the build: {error}"));
@@ -365,8 +380,7 @@ pub fn check_batched_term(scenario: &Scenario, comm: &SimpleCommunicator) -> boo
     let (_, rotation) = run(&builder(scenario), &inputs, kind, comm);
     let auto = builder(scenario)
         .m2l(HelmholtzM2l::Auto)
-        .auto_plane_wave(false)
-        .m2l_max_degree(usize::MAX);
+        .tune(|t| t.auto_plane_wave(false).m2l_max_degree(usize::MAX));
     let (fmm, output) = run(&auto, &inputs, kind, comm);
     let shapes = fmm
         .level_shapes()
@@ -475,7 +489,7 @@ pub fn check_batched_term(scenario: &Scenario, comm: &SimpleCommunicator) -> boo
     );
 
     // The split: Batched on every level (no term) at the default width and at named ones.
-    let every = auto.clone().batched_term(false);
+    let every = auto.clone().tune(|t| t.batched_term(false));
     let (fmm, wide) = run(&every, &inputs, kind, comm);
     assert!((2..=finest).all(|l| fmm.operator().m2l_on(l) == HelmholtzM2l::Batched));
     assert_eq!(fmm.level_shapes(), None);
@@ -487,7 +501,10 @@ pub fn check_batched_term(scenario: &Scenario, comm: &SimpleCommunicator) -> boo
     };
     for &(width, threads) in widths {
         let (fmm, narrow) = run(
-            &every.clone().m2l_block_targets(width).threads(threads),
+            &every
+                .clone()
+                .tune(|t| t.m2l_block_targets(width))
+                .threads(threads),
             &inputs,
             kind,
             comm,
@@ -523,8 +540,10 @@ pub fn check_batched_term(scenario: &Scenario, comm: &SimpleCommunicator) -> boo
     let finest_bytes = BatchedM2l::<f64>::level_bytes(degrees[finest]);
     let fmm = auto
         .clone()
-        .batched_term(false)
-        .dense_node_budget(finest_bytes * ranks)
+        .tune(|t| {
+            t.batched_term(false)
+                .dense_node_budget(finest_bytes * ranks)
+        })
         .build::<f64, _>(&inputs.sources, &inputs.targets, comm)
         .unwrap_or_else(|error| panic!("rank {rank}: the build: {error}"));
     assert_eq!(fmm.dense_budget(), finest_bytes, "{name}: the node's share");
@@ -553,7 +572,7 @@ pub fn check_plane_wave(scenario: &Scenario, bounds: bool, comm: &SimpleCommunic
     let name = format!("{}: PlaneWave", scenario.name);
     let inputs = Inputs::new(scenario, 1, comm);
     let kind = scenario.charges;
-    let full = builder(scenario).empty_boxes(false);
+    let full = builder(scenario).tune(|t| t.empty_boxes(false));
     let (fmm, rotation) = run(&full, &inputs, kind, comm);
     let degrees = fmm.degrees().to_vec();
     drop(fmm);
@@ -687,7 +706,7 @@ pub fn check_plane_wave(scenario: &Scenario, bounds: bool, comm: &SimpleCommunic
     // on the finest level and none above, the finest level alone.
     let none = tables
         .clone()
-        .plane_wave_precision(PlaneWavePrecision::PerLevel(vec![None; degrees.len()]));
+        .tune(|t| t.plane_wave_precision(PlaneWavePrecision::PerLevel(vec![None; degrees.len()])));
     let (fmm, all_rotation) = run(&none, &inputs, kind, comm);
     assert!((2..degrees.len()).all(|l| fmm.operator().m2l_on(l) == HelmholtzM2l::Rotation));
     assert_eq!(fmm.operator().plane_wave_bytes(), 0);
@@ -703,7 +722,7 @@ pub fn check_plane_wave(scenario: &Scenario, bounds: bool, comm: &SimpleCommunic
     named[finest] = Some(Precision::Iprec1);
     let one_level = tables
         .clone()
-        .plane_wave_precision(PlaneWavePrecision::PerLevel(named));
+        .tune(|t| t.plane_wave_precision(PlaneWavePrecision::PerLevel(named)));
     let (fmm, finest_only) = run(&one_level, &inputs, kind, comm);
     let op = fmm.operator();
     assert_eq!(op.plane_wave_precision(finest), Some(Precision::Iprec1));
@@ -724,7 +743,12 @@ pub fn check_plane_wave(scenario: &Scenario, bounds: bool, comm: &SimpleCommunic
         true => (&one_level, &finest_only),
         false => (&tables, &output),
     };
-    let (_, pairs) = run(&merged.clone().pair_calls(true), &inputs, kind, comm);
+    let (_, pairs) = run(
+        &merged.clone().tune(|t| t.pair_calls(true)),
+        &inputs,
+        kind,
+        comm,
+    );
     let (phi, grad) = difference(merged_output, &pairs, comm);
     if rank == 0 {
         println!("{name}: merge and shift against the pair path φ {phi:.2e}, ∇φ {grad:.2e}");
@@ -770,7 +794,7 @@ pub fn check_m2l_raise(
     ] {
         let name = format!("{}: PlaneWave raised by {raise:?}", scenario.name);
         let kind = scenario.charges;
-        let named = tables.clone().plane_wave_raise(raise);
+        let named = tables.clone().tune(|t| t.plane_wave_raise(raise));
         let (fmm, output) = run(&named, inputs, kind, comm);
         let op = fmm.operator();
         assert_eq!(op.plane_wave_raise(), raise, "{name}");
@@ -871,7 +895,10 @@ pub fn check_plane_wave_split(
         (PlaneWaveSplit::Children, 1),
         (PlaneWaveSplit::Children, 2),
     ] {
-        let named = tables.clone().plane_wave_split(split).threads(threads);
+        let named = tables
+            .clone()
+            .tune(|t| t.plane_wave_split(split))
+            .threads(threads);
         let (fmm, got) = run(&named, inputs, kind, comm);
         let op = fmm.operator();
         let counts = op.plane_wave_counts();
@@ -894,7 +921,9 @@ pub fn check_plane_wave_split(
             comm,
         );
     }
-    let children = tables.clone().plane_wave_split(PlaneWaveSplit::Children);
+    let children = tables
+        .clone()
+        .tune(|t| t.plane_wave_split(PlaneWaveSplit::Children));
     check_one_rank(
         &format!("{name}, {:?}", PlaneWaveSplit::Children),
         &children,
@@ -921,7 +950,7 @@ pub fn check_plane_wave_buffer(
     comm: &SimpleCommunicator,
 ) -> bool {
     let rank = comm.rank();
-    let floor = tables.clone().plane_wave_budget(0);
+    let floor = tables.clone().tune(|t| t.plane_wave_budget(0));
     let (fmm, bounded) = run(&floor, inputs, kind, comm);
     let op = fmm.operator();
     let floor_counts = op.plane_wave_counts();
@@ -948,7 +977,12 @@ pub fn check_plane_wave_buffer(
     drop(fmm);
     assert_same(&format!("{name}, the floor bound"), &bounded, output, comm);
     let twice = (2 * floor_buffer).saturating_mul(ranks_per_node);
-    let (fmm, bounded) = run(&tables.clone().plane_wave_budget(twice), inputs, kind, comm);
+    let (fmm, bounded) = run(
+        &tables.clone().tune(|t| t.plane_wave_budget(twice)),
+        inputs,
+        kind,
+        comm,
+    );
     let middle_counts = fmm.operator().plane_wave_counts();
     drop(fmm);
     assert!(
@@ -975,7 +1009,7 @@ pub fn check_plane_wave_buffer(
     // Unbounded in release builds only (the default budget holds a whole level here).
     if !cfg!(debug_assertions) {
         let (fmm, bounded) = run(
-            &tables.clone().plane_wave_budget(usize::MAX),
+            &tables.clone().tune(|t| t.plane_wave_budget(usize::MAX)),
             inputs,
             kind,
             comm,
@@ -992,7 +1026,7 @@ pub fn check_plane_wave_buffer(
         (PlaneWaveSplit::Parents, "by parents"),
     ] {
         let (_, bounded) = run(
-            &floor.clone().plane_wave_split(split).threads(2),
+            &floor.clone().tune(|t| t.plane_wave_split(split)).threads(2),
             inputs,
             kind,
             comm,
@@ -1031,7 +1065,7 @@ pub fn check_rcr_split(scenario: &Scenario, comm: &SimpleCommunicator) {
     };
     for (m, base) in [(1, builder(scenario)), (2, builder(scenario).vectors(2))] {
         let inputs = Inputs::new(scenario, m, comm);
-        let boxes = base.clone().rcr_split(RcrSplit::Boxes);
+        let boxes = base.clone().tune(|t| t.rcr_split(RcrSplit::Boxes));
         let (fmm, want) = run(&boxes, &inputs, kind, comm);
         assert!(
             calls(&fmm).iter().all(|&c| c == 0),
@@ -1047,9 +1081,9 @@ pub fn check_rcr_split(scenario: &Scenario, comm: &SimpleCommunicator) {
             (RcrSplit::Auto, 20, None),
         ];
         for (split, threads, budget) in runs {
-            let mut named = base.clone().rcr_split(split).threads(threads);
+            let mut named = base.clone().tune(|t| t.rcr_split(split)).threads(threads);
             if let Some(bytes) = budget {
-                named = named.rcr_budget(bytes);
+                named = named.tune(|t| t.rcr_budget(bytes));
             }
             let what =
                 format!("{name}, m = {m}: {split:?} at {threads} threads, budget {budget:?}");
@@ -1086,7 +1120,9 @@ pub fn check_rcr_split(scenario: &Scenario, comm: &SimpleCommunicator) {
             drop(fmm);
             assert_same(&what, &got, &want, comm);
         }
-        let floor = base.clone().rcr_split(RcrSplit::Pairs).rcr_budget(0);
+        let floor = base
+            .clone()
+            .tune(|t| t.rcr_split(RcrSplit::Pairs).rcr_budget(0));
         check_one_rank(
             &format!("{name}, m = {m}: by pairs at the floor"),
             &floor,
@@ -1100,13 +1136,15 @@ pub fn check_rcr_split(scenario: &Scenario, comm: &SimpleCommunicator) {
     let inputs = Inputs::new(scenario, 1, comm);
     let auto = default_builder(scenario);
     let (_, want) = run(
-        &auto.clone().rcr_split(RcrSplit::Boxes),
+        &auto.clone().tune(|t| t.rcr_split(RcrSplit::Boxes)),
         &inputs,
         kind,
         comm,
     );
     let (fmm, got) = run(
-        &auto.rcr_split(RcrSplit::Pairs).rcr_budget(0).threads(3),
+        &auto
+            .tune(|t| t.rcr_split(RcrSplit::Pairs).rcr_budget(0))
+            .threads(3),
         &inputs,
         kind,
         comm,

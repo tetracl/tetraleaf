@@ -191,7 +191,7 @@ impl Degrees {
     }
 
     /// [`Degrees::resolve`] with `rule` in place of the default rule under a tolerance
-    /// (Helmholtz CH4.3c2: `HelmholtzFmmBuilder::degree_rule`, for the measurements of a
+    /// (Helmholtz CH4.3c2: `HelmholtzTuning::degree_rule`, for the measurements of a
     /// rule against another); named degrees are returned as they are. The degrees of
     /// [`Degrees::resolve_levels`].
     ///

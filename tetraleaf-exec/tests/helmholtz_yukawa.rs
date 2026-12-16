@@ -78,8 +78,7 @@ fn check_yukawa_near_costs(scenario: &Scenario, comm: &SimpleCommunicator) -> us
     drop(fmm_off);
     let on = off
         .clone()
-        .near_v(VNear::CostModel)
-        .near_wx(WxNear::CostModel);
+        .tune(|t| t.near_v(VNear::CostModel).near_wx(WxNear::CostModel));
     let (fmm, output) = run(&on, &inputs, kind, comm);
     let degrees = fmm.degrees().to_vec();
     let crossovers = fmm.v_crossovers().to_vec();
@@ -108,7 +107,9 @@ fn check_yukawa_near_costs(scenario: &Scenario, comm: &SimpleCommunicator) -> us
         scenario.name
     );
     // Yukawa's constants named: the same crossovers and output.
-    let named = on.clone().v_costs(Some(yukawa.0)).wx_costs(Some(yukawa.1));
+    let named = on
+        .clone()
+        .tune(|t| t.v_costs(Some(yukawa.0)).wx_costs(Some(yukawa.1)));
     let (fmm_named, output_named) = run(&named, &inputs, kind, comm);
     assert_eq!(
         fmm_named.v_crossovers(),
@@ -127,8 +128,7 @@ fn check_yukawa_near_costs(scenario: &Scenario, comm: &SimpleCommunicator) -> us
     // The complex path's constants named.
     let complex_builder = on
         .clone()
-        .v_costs(Some(complex.0))
-        .wx_costs(Some(complex.1));
+        .tune(|t| t.v_costs(Some(complex.0)).wx_costs(Some(complex.1)));
     let (fmm_complex, output_complex) = run(&complex_builder, &inputs, kind, comm);
     assert_eq!(
         fmm_complex.wx_crossovers(),
@@ -198,19 +198,24 @@ fn check_yukawa_v_chosen(
     let inputs = Inputs::new(scenario, 1, comm);
     let kind = scenario.charges;
     let gradients = scenario.gradients;
-    let base = default_builder(scenario)
-        .degree_rule(DegreeRule::CALIBRATED)
-        .auto_plane_wave(true)
-        .near_v(VNear::CostModel)
-        .v_costs(Some(V_COSTS_NEON))
-        .v_raised_price(VRaisedPrice::PerBox);
+    let base = default_builder(scenario).tune(|t| {
+        t.degree_rule(DegreeRule::CALIBRATED)
+            .auto_plane_wave(true)
+            .near_v(VNear::CostModel)
+            .v_costs(Some(V_COSTS_NEON))
+            .v_raised_price(VRaisedPrice::PerBox)
+    });
     let (mut replanned, mut compared, mut raised_named) = (false, false, false);
     let mut after_replanned = false;
     // Batched's term and Auto's waves off: the operator runs the M2L `Before` prices by, so one
     // plan and `Before`'s bits.
-    let plain = base.clone().batched_term(false).auto_plane_wave(false);
+    let plain = base
+        .clone()
+        .tune(|t| t.batched_term(false).auto_plane_wave(false));
     let (fmm, plain_chosen) = run(
-        &plain.clone().yukawa_v_price(YukawaVPrice::Chosen),
+        &plain
+            .clone()
+            .tune(|t| t.yukawa_v_price(YukawaVPrice::Chosen)),
         &inputs,
         kind,
         comm,
@@ -237,8 +242,10 @@ fn check_yukawa_v_chosen(
             "{}: the V rule by the M2L run, {costs_name} waves",
             scenario.name
         );
-        let before = base.clone().yukawa_m2l_costs(costs);
-        let chosen = before.clone().yukawa_v_price(YukawaVPrice::Chosen);
+        let before = base.clone().tune(|t| t.yukawa_m2l_costs(costs));
+        let chosen = before
+            .clone()
+            .tune(|t| t.yukawa_v_price(YukawaVPrice::Chosen));
         let (fmm_before, output_before) = run(&before, &inputs, kind, comm);
         assert_eq!(fmm_before.yukawa_v_price(), YukawaVPrice::Before, "{name}");
         assert!(fmm_before.yukawa_planned_m2l().is_none(), "{name}");
@@ -317,7 +324,12 @@ fn check_yukawa_v_chosen(
             "{name}: φ {phi:.2e}, ∇φ {grad:.2e} against the direct sum"
         );
         // The rules off: compared where they run the same M2L and degree on every level.
-        let (fmm_off, output_off) = run(&before.clone().near_v(VNear::Off), &inputs, kind, comm);
+        let (fmm_off, output_off) = run(
+            &before.clone().tune(|t| t.near_v(VNear::Off)),
+            &inputs,
+            kind,
+            comm,
+        );
         let same = (0..planned.len()).all(|l| {
             fmm_off.operator().m2l_on(l) == planned[l] && fmm_off.degrees()[l] == degrees[l]
         });
@@ -342,7 +354,9 @@ fn check_yukawa_v_chosen(
             assert_same(&format!("{name}, 2 threads"), &threaded, &output, comm);
             check_one_rank(&name, &chosen, &inputs, kind, &output, comm);
             // With the V rule after the plan on top (its second plan from `Chosen`'s rule).
-            let after = chosen.clone().v_after_plan(VAfterPlan::RaisedLevels);
+            let after = chosen
+                .clone()
+                .tune(|t| t.v_after_plan(VAfterPlan::RaisedLevels));
             let (fmm_after, output_after) = run(&after, &inputs, kind, comm);
             let planned_twice = fmm_after.replanned();
             drop(fmm_after);
@@ -426,8 +440,10 @@ fn check_yukawa_v_price_ignored(scenario: &Scenario, comm: &SimpleCommunicator) 
     assert_ne!(scenario.k.0, 0.0, "real or complex k");
     let inputs = Inputs::new(scenario, 1, comm);
     let kind = scenario.charges;
-    let before = default_builder(scenario).near_v(VNear::CostModel);
-    let chosen = before.clone().yukawa_v_price(YukawaVPrice::Chosen);
+    let before = default_builder(scenario).tune(|t| t.near_v(VNear::CostModel));
+    let chosen = before
+        .clone()
+        .tune(|t| t.yukawa_v_price(YukawaVPrice::Chosen));
     let (fmm, output) = run(&chosen, &inputs, kind, comm);
     assert!(fmm.yukawa_planned_m2l().is_none(), "{}", scenario.name);
     assert!(!fmm.yukawa_replanned(), "{}", scenario.name);
@@ -449,14 +465,12 @@ fn check_complex_near_costs(scenario: &Scenario, comm: &SimpleCommunicator) {
     let inputs = Inputs::new(scenario, 1, comm);
     let kind = scenario.charges;
     let isa = Isa::detect();
-    let on = default_builder(scenario)
-        .near_v(VNear::CostModel)
-        .near_wx(WxNear::CostModel);
+    let on =
+        default_builder(scenario).tune(|t| t.near_v(VNear::CostModel).near_wx(WxNear::CostModel));
     let (fmm, output) = run(&on, &inputs, kind, comm);
     let named = on
         .clone()
-        .v_costs(Some(v_costs(isa)))
-        .wx_costs(Some(wx_costs(isa)));
+        .tune(|t| t.v_costs(Some(v_costs(isa))).wx_costs(Some(wx_costs(isa))));
     let (fmm_named, output_named) = run(&named, &inputs, kind, comm);
     assert_eq!(
         fmm.v_crossovers(),
@@ -524,7 +538,7 @@ fn check_yukawa_term_waves(scenario: &Scenario, comm: &SimpleCommunicator) -> bo
     let name = format!("{}: PlaneWave by the term", scenario.name);
     let inputs = Inputs::new(scenario, 1, comm);
     let kind = scenario.charges;
-    let rule = builder(scenario).degree_rule(DegreeRule::CALIBRATED);
+    let rule = builder(scenario).tune(|t| t.degree_rule(DegreeRule::CALIBRATED));
     let (fmm, rotation) = run(&rule, &inputs, kind, comm);
     let base = fmm.degrees().to_vec();
     drop(fmm);
@@ -580,11 +594,11 @@ fn check_yukawa_term_waves(scenario: &Scenario, comm: &SimpleCommunicator) -> bo
     // The builder's raised levels, the V rule's per-box price's (CH4.3b2d), read the same tolerance
     // (its `wave_degree`): counted exactly on the operator's raised levels, none counted where none
     // is raised. NEON's costs named, so the plan is the same on every machine class.
-    let priced = tables
-        .clone()
-        .near_v(VNear::CostModel)
-        .v_costs(Some(V_COSTS_NEON))
-        .v_raised_price(VRaisedPrice::PerBox);
+    let priced = tables.clone().tune(|t| {
+        t.near_v(VNear::CostModel)
+            .v_costs(Some(V_COSTS_NEON))
+            .v_raised_price(VRaisedPrice::PerBox)
+    });
     let (fmm, near) = run(&priced, &inputs, kind, comm);
     assert_eq!(
         fmm.degrees(),
@@ -619,7 +633,7 @@ fn check_yukawa_term_waves(scenario: &Scenario, comm: &SimpleCommunicator) -> bo
         let named = precision_for_tolerance(epsilon);
         let named = PlaneWavePrecision::PerLevel(mask.iter().map(|m| m.and(named)).collect());
         let (_, before) = run(
-            &tables.clone().plane_wave_precision(named),
+            &tables.clone().tune(|t| t.plane_wave_precision(named)),
             &inputs,
             kind,
             comm,
@@ -769,8 +783,8 @@ fn check_yukawa_auto_waves(scenario: &Scenario, comm: &SimpleCommunicator) -> (b
     let name = format!("{}: Auto's waves", scenario.name);
     let inputs = Inputs::new(scenario, 1, comm);
     let kind = scenario.charges;
-    let rule = default_builder(scenario).degree_rule(DegreeRule::CALIBRATED);
-    let auto = rule.clone().auto_plane_wave(true);
+    let rule = default_builder(scenario).tune(|t| t.degree_rule(DegreeRule::CALIBRATED));
+    let auto = rule.clone().tune(|t| t.auto_plane_wave(true));
     let (_, rotation) = run(
         &rule.clone().m2l(HelmholtzM2l::Rotation),
         &inputs,
@@ -846,7 +860,9 @@ fn check_yukawa_auto_waves(scenario: &Scenario, comm: &SimpleCommunicator) -> (b
     // Free waves: PlaneWave's levels with waves and their degrees, on the levels with V pairs (a
     // level without them takes no waves and no raise), its output where every level runs as
     // PlaneWave's.
-    let free = auto.clone().yukawa_m2l_costs(Some(FREE_YUKAWA_WAVES));
+    let free = auto
+        .clone()
+        .tune(|t| t.yukawa_m2l_costs(Some(FREE_YUKAWA_WAVES)));
     let (fmm, free_output) = run(&free, &inputs, kind, comm);
     // The candidates' wave counts, for the split below.
     let mut counts: Vec<(usize, usize)> = (0..fmm.nlevels())
@@ -906,11 +922,11 @@ fn check_yukawa_auto_waves(scenario: &Scenario, comm: &SimpleCommunicator) -> (b
     // The V rule of the cost model (NEON's costs named, so the plan is the same on every machine
     // class) prices a candidate as the rule's M2L at p_l, as Auto without waves does, never as the
     // waves (per pair or per box at p_w); within the bound.
-    let priced = auto
-        .clone()
-        .near_v(VNear::CostModel)
-        .v_costs(Some(V_COSTS_NEON))
-        .v_raised_price(VRaisedPrice::PerBox);
+    let priced = auto.clone().tune(|t| {
+        t.near_v(VNear::CostModel)
+            .v_costs(Some(V_COSTS_NEON))
+            .v_raised_price(VRaisedPrice::PerBox)
+    });
     let (fmm, near) = run(&priced, &inputs, kind, comm);
     assert!(
         fmm.raised_v_shapes().is_none(),
@@ -948,14 +964,13 @@ fn check_yukawa_auto_waves(scenario: &Scenario, comm: &SimpleCommunicator) -> (b
         _ => None,
     };
     if let Some(r) = split {
-        let named = auto
-            .clone()
-            .m2l_max_degree(0)
-            .yukawa_m2l_costs(Some(YukawaM2lCosts {
+        let named = auto.clone().tune(|t| {
+            t.m2l_max_degree(0).yukawa_m2l_costs(Some(YukawaM2lCosts {
                 waves: [0.0, 0.0, 1.0],
                 rotation: [0.0, r, 0.0],
                 batched: [0.0; 4],
-            }));
+            }))
+        });
         let (fmm, output) = run(&named, &inputs, kind, comm);
         let (mut some_kept, mut some_left) = (false, false);
         for &(waves, level) in &counts {
@@ -997,7 +1012,9 @@ fn check_yukawa_auto_waves(scenario: &Scenario, comm: &SimpleCommunicator) -> (b
     }
     // Dear waves: Auto without waves.
     let (_, dear) = run(
-        &auto.clone().yukawa_m2l_costs(Some(DEAR_YUKAWA_WAVES)),
+        &auto
+            .clone()
+            .tune(|t| t.yukawa_m2l_costs(Some(DEAR_YUKAWA_WAVES))),
         &inputs,
         kind,
         comm,
@@ -1226,7 +1243,7 @@ fn check_no_pruning(scenario: &Scenario, comm: &SimpleCommunicator) {
     let off = builder(scenario);
     let (_, unpruned) = run(&off, &inputs, kind, comm);
     let (fmm, output) = run(
-        &off.clone().pruning(Pruning::Threshold(1e10)),
+        &off.clone().tune(|t| t.pruning(Pruning::Threshold(1e10))),
         &inputs,
         kind,
         comm,
@@ -1354,13 +1371,15 @@ fn helmholtz_yukawa() {
             ("dear", Some(DEAR_YUKAWA_WAVES)),
         ] {
             let builder = default_builder(&scenario)
-                .degree_rule(DegreeRule::CALIBRATED)
-                .auto_plane_wave(true)
-                .near_v(VNear::CostModel)
-                .v_costs(Some(V_COSTS_NEON))
-                .v_raised_price(VRaisedPrice::PerBox)
-                .yukawa_m2l_costs(costs)
-                .yukawa_v_price(YukawaVPrice::Chosen)
+                .tune(|t| {
+                    t.degree_rule(DegreeRule::CALIBRATED)
+                        .auto_plane_wave(true)
+                        .near_v(VNear::CostModel)
+                        .v_costs(Some(V_COSTS_NEON))
+                        .v_raised_price(VRaisedPrice::PerBox)
+                        .yukawa_m2l_costs(costs)
+                        .yukawa_v_price(YukawaVPrice::Chosen)
+                })
                 .max_points_per_leaf(8);
             let label = format!("Chosen, {costs_name} waves");
             let got = check_global_locals(&label, &scenario, builder, &comm);

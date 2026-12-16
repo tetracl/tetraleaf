@@ -334,15 +334,15 @@ pub fn default_builder(scenario: &Scenario) -> HelmholtzFmmBuilder {
         .gradients(scenario.gradients)
         .domain(PhysicalBox::new([0.0, 0.0, 0.0, 1.0, 1.0, 1.0]))
         .max_points_per_leaf(32)
-        .c_leaf(C_LEAF)
-        .near_v(VNear::Off)
-        .near_wx(WxNear::Off)
+        .tune(|t| t.c_leaf(C_LEAF).near_v(VNear::Off).near_wx(WxNear::Off))
         .diagonal(HelmholtzDiagonal::Off)
-        .diagonal_tolerance(DiagonalTolerance::Fmm)
-        .pruning(Pruning::Off)
-        .degree_rule(DegreeRule::CH4_8B)
-        .auto_plane_wave(scenario.k.0 != 0.0)
-        .node_tables(NodeTables::PerRank)
+        .tune(|t| {
+            t.diagonal_tolerance(DiagonalTolerance::Fmm)
+                .pruning(Pruning::Off)
+                .degree_rule(DegreeRule::CH4_8B)
+                .auto_plane_wave(scenario.k.0 != 0.0)
+                .node_tables(NodeTables::PerRank)
+        })
 }
 
 /// Builds and evaluates; panics on an error.

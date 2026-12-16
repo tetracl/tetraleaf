@@ -2,7 +2,7 @@
 //! `docs/design/node-tables.md` §7), private to the `helmholtz` module: the operator's diagonal level
 //! call (`operator_diagonal.rs`) reads it.
 //!
-//! Under `NodeTables::PerNode` (and not `HelmholtzFmmBuilder::signatures_per_rank`) each diagonal
+//! Under `NodeTables::PerNode` (and not `HelmholtzTuning::signatures_per_rank`) each diagonal
 //! level's signatures are formed once per node rather than once per rank that reads them:
 //!
 //! 1. At build, on the final plan ([`signatures_on_node`]): each rank's sources with a diagonal pair

@@ -17,7 +17,7 @@
 //! (`HelmholtzDiagonal::Off`: its levels on RCR, the 1.1 ratio's reference), `default` the setting's own
 //! (unnamed, the only one), `s6`, `radii` and `β_t:β_a` the setting's form with the bound's damping factor
 //! e^{Im(k)(β_t |t| + β_a 2a)} (`DampingFactor::S6`, `RADII`, or the exponents named;
-//! `HelmholtzFmmBuilder::diagonal_damping`); the column "run" ends `, form off`, `, form s6`, `, form
+//! `HelmholtzTuning::diagonal_damping`); the column "run" ends `, form off`, `, form s6`, `, form
 //! radii` or `, form β_t:β_a`. Helmholtz CH5.4b1: `level` the setting's form with its classes tested at
 //! each level's tolerance of the degree term (`DiagonalTolerance::Level`; on complex k the complex-k term's
 //! ε_l), the column "run" ending `, form level`. Helmholtz CH5.4b2: `fmm` the setting's form with its
@@ -72,14 +72,14 @@
 //! reference (before `--refine`) in dir and reads it back in a launch of the same case and grid
 //! (another ε), whose header must match; the refinement is then computed for that launch.
 //!
-//! `--pruning off|default|θ,…` (Helmholtz CH2.3c; `HelmholtzFmmBuilder::pruning`): every ε and
+//! `--pruning off|default|θ,…` (Helmholtz CH2.3c; `HelmholtzTuning::pruning`): every ε and
 //! M2L run at each pruning in turn (`off`, the default here; `default` the library's; θ a
 //! threshold θ_D), the first of each list first; the column "run" names θ_D and the levels pruned.
 //! `--workload w1:<n>` (Helmholtz CH2.3c) is W1's sphere at n points, for Yukawa; `w2:<n>` and
 //! `w2:<n>x<r>` (Helmholtz CH2.3d2) W2's sphere at n points with the cap at 10 or r times the
 //! density (`Workload::from_name`).
 //!
-//! `--yukawa-v before|chosen` (Helmholtz CH2.1d3c2; `HelmholtzFmmBuilder::yukawa_v_price`): how the
+//! `--yukawa-v before|chosen` (Helmholtz CH2.1d3c2; `HelmholtzTuning::yukawa_v_price`): how the
 //! cost model's V rule prices Yukawa's levels under Auto, for every run (unnamed, the library's);
 //! the column "run" ends `, V by the M2L run` under `chosen`.
 //!

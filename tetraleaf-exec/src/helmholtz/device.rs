@@ -162,7 +162,7 @@
 //! (`PlaneWaveLevel`'s and `MergeLevel`'s arrays, the host's own) are uploaded, and the window's V
 //! view is cut into chunks of whole parents (the private module `plane_wave`): the parents in the
 //! window's order while their working blocks of 2W values, times the vectors, fit the host's waves
-//! bound (`HelmholtzOperator::plane_wave_buffer`, the builder's `plane_wave_budget` over the ranks per
+//! bound (`HelmholtzOperator::plane_wave_buffer`, the tuning's `plane_wave_budget` over the ranks per
 //! node): six wave blocks per distinct source, and each parent's accumulators and incoming blocks
 //! (an upper count), so a chunk's waves, accumulators and incoming blocks together stay within it;
 //! one parent always. Each
