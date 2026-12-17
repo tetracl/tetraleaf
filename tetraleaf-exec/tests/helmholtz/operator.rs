@@ -1186,3 +1186,81 @@ fn yukawa_p2p_is_the_reference_bit_for_bit() {
         }
     }
 }
+
+/// The modelled build of the tables per level (Helmholtz CH4.7b1b,
+/// `HelmholtzOperator::modelled_table_builds`): on a four-level operator per family, nonzero on
+/// exactly the levels whose family report built a part, and there the formula at the level's degree,
+/// precision, κ = 2 k̂_l and classes; 0 for the families without tables.
+#[test]
+fn the_modelled_table_builds() {
+    use tetraleaf_exec::helmholtz::{HelmholtzDiagonal, HelmholtzM2l, TableBuildCosts, Unbuilt};
+    let costs = TableBuildCosts {
+        rcr_m2l: [1.0, 2.0, 3.0],
+        batched: [4.0, 5.0, 6.0],
+        diagonal: [7.0, 8.0, 9.0, 10.0],
+        plane_wave: [[11.0, 12.0, 13.0, 14.0]; 3],
+        quadrature: [[23.0, 24.0]; 3],
+    };
+    let k = Wavenumber::new(16.0, 0.0).unwrap();
+    let degrees = [9, 9, 9, 7];
+    let unbuilt = || -> HelmholtzOperator<f64, Unbuilt> {
+        let densities = Densities::new(k.kind(), ChargeKind::Complex, 1);
+        HelmholtzOperator::unbuilt(k, densities, &domain(), &degrees, false, 8, 0).unwrap()
+    };
+    let close = |a: f64, b: f64| (a - b).abs() <= 1e-12 * b.abs().max(1e-30);
+    let built = |levels: &[tetraleaf_tables::helmholtz::store::LevelBuild], l: usize| {
+        levels.get(l).is_some_and(|b| b.built > 0)
+    };
+    // Batched.
+    let op = unbuilt()
+        .with_m2l(HelmholtzM2l::Batched, usize::MAX)
+        .build_tables();
+    let modelled = op.modelled_table_builds(&costs);
+    for l in 0..degrees.len() {
+        let want = if built(&op.matrix_table_build().levels, l) {
+            costs.batched(op.degree(l))
+        } else {
+            0.0
+        };
+        assert!(close(modelled.matrices[l], want), "Batched, level {l}");
+        assert_eq!(modelled.plane_waves[l] + modelled.diagonal[l], 0.0);
+    }
+    assert!(modelled.matrices.iter().any(|&m| m > 0.0));
+    // The waves.
+    let op = unbuilt()
+        .with_m2l(HelmholtzM2l::PlaneWave, 0)
+        .with_plane_wave_tolerance(Some(1e-6))
+        .build_tables();
+    let modelled = op.modelled_table_builds(&costs);
+    for l in 0..degrees.len() {
+        let want = match op.plane_wave_precision(l) {
+            Some(precision) if built(&op.plane_wave_table_build().levels, l) => {
+                let kappa = 2.0 * op.tables().k_hat(l).norm();
+                costs.quadrature(kappa, precision)
+                    + costs.plane_wave(op.degree(l), kappa, precision)
+            }
+            _ => 0.0,
+        };
+        assert!(close(modelled.plane_waves[l], want), "waves, level {l}");
+        assert!(modelled.quadrature[l] <= modelled.plane_waves[l]);
+        assert_eq!(modelled.matrices[l] + modelled.diagonal[l], 0.0);
+    }
+    assert!(modelled.plane_waves.iter().any(|&m| m > 0.0));
+    // The diagonal form.
+    let op = unbuilt()
+        .with_diagonal(HelmholtzDiagonal::Tolerance(1e-3))
+        .build_tables();
+    let modelled = op.modelled_table_builds(&costs);
+    for l in 0..degrees.len() {
+        let want = match op.diagonal_classes(l) {
+            Some(classes) => costs.diagonal(op.degree(l), classes.len()),
+            None => 0.0,
+        };
+        assert!(close(modelled.diagonal[l], want), "diagonal, level {l}");
+        assert_eq!(
+            modelled.diagonal[l] > 0.0,
+            built(&op.diagonal_table_build().levels, l)
+        );
+    }
+    assert!(modelled.diagonal.iter().any(|&m| m > 0.0));
+}
