@@ -66,6 +66,19 @@ user: "I can only run it on the Mac").
   alone, the kernel and SIMD tests where their crates did not change; root `CLAUDE.md`,
   "Checks"), and the branch holds `origin/main`. A PR with questions waits for
   the answer, then merges the same way. Nothing else of "Permissions" changes.
+- **Implementation questions take the recommended option** (the user, 2026-12-17: "whenever
+  the agents have questions about the implementation the recommended option should be chosen").
+  A question about how to build a task (the approach, a split, a structure or API shape, which
+  variant to measure, a dependency, a change on Laplace's paths or to `tetraleaf-plan`'s interface
+  that keeps the outputs bit for bit) is not asked: the plan names the options, takes the
+  recommended one, and records it in the plan and in the PR's "Decisions taken as recommended",
+  in the form `<question>: <option> (recommended; standing rule, 2026-12-17)`. It holds no merge.
+  Still asked, and waited for: a change to `docs/CONVENTIONS.md`; new output bits or a changed
+  default on Laplace's paths (constraint 1); a changed Helmholtz default that a member's
+  *Sign-off* names; closing a roadmap task; a check CI loses (CHA.19); a larger Kathleen job than
+  `tools/kathleen/README.md` allows; a departure from an acceptance criterion or a signed-off
+  decision. Where a run later refutes a recommended option, the PR says so and takes the
+  measured one, or asks if that is one of the questions still asked.
 - **Questions first.** A default gets its decision rule in the plan, before its runs (step 3's
   last rule). Where a lane's plans are written ahead, their questions go to the user in one
   batch.
@@ -251,7 +264,9 @@ the H7 gate, `gates/H7.md` §8):
   CH7.6 found them the device's main cost (its evaluation 1.18× the host's 1 × 72; review
   2026-12-16, A30).
 
-Stop and ask, with the plan, before going on if the plan:
+Stop and ask, with the plan, before going on if the plan (under "Lanes", implementation
+questions take the recommended option instead and only the questions that rule still asks stop
+the work):
 - changes code on Laplace's paths (constraint 1 of proposal §2: the host drivers, tables and
   layouts, `tetraleaf-simd`, `tetraleaf-kernels`' Laplace kernels, `tetraleaf-octree`, `tetraleaf-plan`) or a
   Laplace default;
@@ -381,7 +396,7 @@ Commit as `Helmholtz <ID>: roadmap and progress`.
 `git push -u origin <branch>`. Write `target/pr-<id>.md` (ignored by git): the title
 `Helmholtz <ID>: <title>`; a summary; the acceptance items, each with the test or run behind
 it, ticked; the checks with their commands and results; the pending runs; the questions for
-sign-off, numbered; the effect on Laplace; the files and crates touched; and a last line
+sign-off, numbered; the decisions taken as recommended ("Lanes"); the effect on Laplace; the files and crates touched; and a last line
 `Part of #<n>`, the milestone's issue (`python3 tools/roadmap/sync_issues.py --issue-of
 <ID>`; tools/roadmap/README.md), which ticks the task when the PR is merged.
 `gh pr create --base main --title "…" --body-file target/pr-<id>.md`, with `--draft` while a

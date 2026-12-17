@@ -133,8 +133,12 @@ member's, its *Needs* every member's outside the group, its *Machines* the union
 member's line, keeps one plan file `docs/helmholtz/tasks/group-<letter>.md` and one progress entry, and
 runs one timing campaign per machine for the whole group (D9 included), comparing commit by commit
 where a time moves. A member the group finds not worth doing is closed only on the user's answer to a
-question in the PR. A group with any member's *Sign-off* asks its questions in its PR and waits for
-them before merging.
+question in the PR. Questions about the implementation are not asked: the recommended option is taken
+and recorded in the plan and the PR (the user, 2026-12-17: "whenever the agents have questions about the
+implementation the recommended option should be chosen"; `.claude/skills/next-task/SKILL.md`, "Lanes",
+names the questions still asked: CONVENTIONS, Laplace's bits or defaults, a member's *Sign-off*, closing
+a task, a check CI loses, a larger Kathleen job, a departure from an acceptance criterion or a decision).
+A group with one of those asks it in its PR and waits for the answer before merging.
 
 | Group | Lane | Members, in order | Why one PR |
 |---|---|---|---|

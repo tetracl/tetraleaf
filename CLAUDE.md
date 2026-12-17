@@ -51,7 +51,9 @@ nd-fmm-* and nd-octree in directories fmm-* and octree/ until 2026-11-21; the re
   Merging, pushing to `main`, force-pushing, rewriting history, deleting branches and
   closing PRs still need a yes in the current message. One standing yes (the user, 2026-12-12; renewed at the H9 gate, 2026-12-17, and
   for the merged groups, 2026-12-17, until they are done): a task or group PR that ends with no question and no
-  pending run is merged by its session once every CI job is green or skipped
+  pending run is merged by its session once every CI job is green or skipped. Questions about
+  the implementation take the recommended option without asking (the user, 2026-12-17; the
+  skill's "Lanes" names those still asked); they hold no merge
   (`.claude/skills/next-task/SKILL.md`, "Lanes").
 - One task, or one of the roadmap's merged groups ("The merged groups", the user, 2026-12-17), per
   branch and PR; stay inside the crates its tasks name.
