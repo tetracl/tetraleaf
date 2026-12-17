@@ -26,8 +26,8 @@ use tetraleaf_exec::fmm::OperatorKind;
 use tetraleaf_exec::helmholtz::rules::C_LEAF;
 use tetraleaf_exec::helmholtz::{
     ChargeKind, Charges, DegreeRule, Degrees, DiagonalCosts, DiagonalTolerance, HelmholtzDiagonal,
-    HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzM2l, NodeTables, Output, Pruning, VNear,
-    Wavenumber, WxNear,
+    HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzM2l, NodeTables, Output, PointsPerThread, Pruning,
+    VNear, Wavenumber, WxNear,
 };
 use tetraleaf_math::Complex;
 use tetraleaf_octree::PhysicalBox;
@@ -325,7 +325,10 @@ pub fn builder(scenario: &Scenario) -> HelmholtzFmmBuilder {
 /// default (real and complex k keep D8's), and the form's classes at the FMM's ε
 /// (`DiagonalTolerance::Fmm`, before Helmholtz CH5.4b2's default), and the tables per rank
 /// (`NodeTables::PerRank`, before Helmholtz CH8.0d's `Auto`, which takes them per node on more than
-/// one rank per node; `helmholtz_node` checks both), which the checks name where they vary them;
+/// one rank per node; `helmholtz_node` checks both), and the pool of every thread asked for
+/// (`PointsPerThread::Off`, before Helmholtz CH4.7a's cap by the points, which a small scenario's
+/// pool would otherwise shrink below the threads a check counts on, by the machine class;
+/// `check_thread_cap` checks the cap), which the checks name where they vary them;
 /// `check_defaults`, `check_yukawa`, `check_yukawa_auto_waves` and `check_complex_pruning_default`
 /// check the library's.
 pub fn default_builder(scenario: &Scenario) -> HelmholtzFmmBuilder {
@@ -343,6 +346,7 @@ pub fn default_builder(scenario: &Scenario) -> HelmholtzFmmBuilder {
                 .degree_rule(DegreeRule::CH4_8B)
                 .auto_plane_wave(scenario.k.0 != 0.0)
                 .node_tables(NodeTables::PerRank)
+                .points_per_thread(PointsPerThread::Off)
         })
 }
 

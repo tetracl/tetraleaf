@@ -163,6 +163,11 @@ path to CH4.7b2 (Alsos).
 - G's reading interpolates in log₂ t where the rule's count was not measured.
 - A stage `cap` added after `ab` (the cap apart from the leave-out and `main`'s millisecond cells); it decides nothing.
 - `helmholtz_node`'s RCR case takes 8 points per leaf: at 32 its second level with stored M2L blocks had no V pair.
+- CI's first run of #395 failed `check_plane_wave_split` (`helmholtz_m2l` at 2 and 4 ranks, `helmholtz_yukawa` at 4,
+  `run-tests-rustfft`): on x86's runner G shrank a small scenario's pool of 2 threads to 1, and the check counts the split
+  by child at 2 threads; the M6's NEON G (256) left 2, so the local MPI list passed. `helmholtz_common`'s `default_builder`
+  now names `PointsPerThread::Off`, the crate's rule for a new default (its old value named there), so its checks see the
+  threads they ask for on every class; `check_thread_cap` checks the cap.
 - Tests of the plan not written: no leave-out check of an RCR or a Batched level against `m2l_tables_everywhere` (RCR's
   tables on levels without V pairs are covered by `helmholtz_node`'s RCR case and every Helmholtz test's output; Batched
   never takes such a level, its columns being 0); no test of the step order by `level_counts` (the debug assertion holds
