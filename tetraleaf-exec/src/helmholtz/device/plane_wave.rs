@@ -2,18 +2,18 @@
 //! documentation of [`super`], "The exponential M2L on the device"): a level's V view of its
 //! local window cut into chunks of whole parents, each chunk CH7.5d1's lists
 //! (`tetraleaf_kernels::plane_wave::PlaneWaveLists`) in the order of the host's level call
-//! (`operator_plane_wave.rs`' `PlaneBuffer::chunk`, `driver::plane`'s `sources_by_slot` and
-//! `parent_call`).
+//! (`operator_plane_wave.rs`' `PlaneBuffer::chunk`; each parent through `driver::plane`'s
+//! `parent_frames`, the host's slot table and parent call, Helmholtz CHA.6b).
 
 use core::ops::Range;
 
 use tetraleaf_kernels::plane_wave::{NO_BLOCK, PlaneWaveLists};
-use tetraleaf_tables::geometry::m2l_offsets;
+use tetraleaf_octree::{MortonKey, morton};
 use tetraleaf_tables::helmholtz::plane_wave::merge::MergeLevel;
-use tetraleaf_tables::plane_wave::geometry::{child_bits, slot_of};
-use tetraleaf_tables::plane_wave::{CHILDREN, Direction, MergeGeometry, SLOTS};
+use tetraleaf_tables::plane_wave::{CHILDREN, Direction, MergeGeometry};
 
 use super::GroupedHost;
+use crate::driver::plane::{self, Part, PlaneKernel, PlaneLevel, Slots};
 
 /// No source in a slot, or no position.
 const NONE: u32 = u32::MAX;
@@ -53,43 +53,54 @@ impl Lists {
     }
 }
 
-/// One parent of the window: its children's window rows by child index.
-#[derive(Debug, Clone, Copy)]
-struct Parent {
-    rows: [Option<usize>; CHILDREN],
+/// The window of a level as the traversal reads it (`driver::plane::PlaneLevel`; Helmholtz
+/// CHA.6b): box t of the level (from 0) at its Morton key, its row the view's row t − `start`.
+struct Window<'a> {
+    v: &'a GroupedHost,
+    start: usize,
+    keys: Vec<MortonKey>,
 }
 
-/// The child index of a box at `coordinates`: the octant of its parity bits (`child_bits`).
-fn child_of(coordinates: [u32; 3]) -> usize {
-    let bits = coordinates.map(|c| i64::from(c % 2));
-    (0..CHILDREN)
-        .find(|&o| child_bits(o) == bits)
-        .expect("every parity is a child's")
-}
-
-/// The parents of the window `window` of a level whose boxes lie at `boxes` (index
-/// coordinates, the level's box order): runs of consecutive boxes with one parent, as the host's
-/// level call groups them.
-fn parents(boxes: &[[u32; 3]], window: &Range<usize>) -> Vec<Parent> {
-    let mut out: Vec<Parent> = Vec::new();
-    let mut last = None;
-    for t in window.clone() {
-        let parent = boxes[t].map(|c| c / 2);
-        if last != Some(parent) {
-            out.push(Parent {
-                rows: [None; CHILDREN],
-            });
-            last = Some(parent);
+impl<'a> Window<'a> {
+    /// The window `window` of `level`, whose boxes lie at `boxes` (index coordinates), its rows
+    /// `v`'s.
+    fn new(v: &'a GroupedHost, boxes: &[[u32; 3]], window: &Range<usize>, level: usize) -> Self {
+        let keys = boxes[window.clone()]
+            .iter()
+            .map(|c| morton::from_index_and_level(c.map(|x| x as usize), level))
+            .collect();
+        Self {
+            v,
+            start: window.start,
+            keys,
         }
-        let run = out.last_mut().expect("a parent started");
-        let o = child_of(boxes[t]);
-        assert!(
-            run.rows[o].is_none(),
-            "two boxes of one parent share a child"
-        );
-        run.rows[o] = Some(t - window.start);
     }
-    out
+
+    /// The runs of boxes with one parent, in the window's order, as the host's level call
+    /// groups them (`plane::parent_end`).
+    fn parents(&self) -> Vec<Range<usize>> {
+        let end = self.start + self.keys.len();
+        let mut out = Vec::new();
+        let mut t = self.start;
+        while t < end {
+            let next = plane::parent_end(self, t, end);
+            out.push(t..next);
+            t = next;
+        }
+        out
+    }
+}
+
+impl PlaneLevel for Window<'_> {
+    type Offset = u32;
+
+    fn key(&self, t: usize) -> MortonKey {
+        self.keys[t - self.start]
+    }
+
+    fn row(&self, t: usize) -> (&[u32], &[u32]) {
+        row(self.v, t - self.start)
+    }
 }
 
 /// Row `r` of `v`: its sources (boxes of the level from 0) and V offset indices.
@@ -98,14 +109,14 @@ fn row(v: &GroupedHost, r: usize) -> (&[u32], &[u32]) {
     (&v.sources[range.clone()], &v.groups[range])
 }
 
-/// The working blocks (of 2W values) a parent adds to a chunk besides its new sources' waves, at
-/// most: per direction the geometry's accumulators whose mask meets its computed children, and six
-/// incoming blocks per computed child.
-fn parent_blocks(v: &GroupedHost, parent: &Parent, geometry: &MergeGeometry) -> usize {
+/// The working blocks (of 2W values) a parent (the run `parent` of `window`'s boxes) adds to a
+/// chunk besides its new sources' waves, at most: per direction the geometry's accumulators whose
+/// mask meets its computed children, and six incoming blocks per computed child.
+fn parent_blocks(window: &Window<'_>, parent: &Range<usize>, geometry: &MergeGeometry) -> usize {
     let mut computed = 0u8;
-    for (o, r) in parent.rows.iter().enumerate() {
-        if r.is_some_and(|r| !row(v, r).0.is_empty()) {
-            computed |= 1 << o;
+    for t in parent.clone() {
+        if !window.row(t).0.is_empty() {
+            computed |= 1 << morton::child_index(window.key(t));
         }
     }
     let accumulators: usize = Direction::ALL
@@ -126,18 +137,19 @@ fn parent_blocks(v: &GroupedHost, parent: &Parent, geometry: &MergeGeometry) -> 
 /// (one parent always does): six wave blocks per distinct source of their computed children, and
 /// each parent's accumulators and incoming blocks ([`parent_blocks`]), so that the waves, the
 /// accumulators and the incoming blocks of a chunk together stay within the bound. `v` is the
-/// level's V view of its window (row r box `window.start + r`), `boxes` the level's boxes. Per
+/// level's V view of its window (row r box `window.start + r`), `boxes` the boxes of `level`. Per
 /// chunk and vector v in turn: source box b is multipole column b m + v, target t local column
 /// (t − window.start) m + v.
 pub(super) fn chunks(
     v: &GroupedHost,
-    boxes: &[[u32; 3]],
+    (boxes, level): (&[[u32; 3]], usize),
     window: &Range<usize>,
     (merge, geometry): (&MergeLevel<f64>, &MergeGeometry),
     vectors: usize,
     capacity: usize,
 ) -> Vec<Lists> {
-    let parents = parents(boxes, window);
+    let window = Window::new(v, boxes, window, level);
+    let parents = window.parents();
     let mut position = vec![NONE; boxes.len()];
     let mut out = Vec::new();
     let mut start = 0;
@@ -148,8 +160,8 @@ pub(super) fn chunks(
         let mut read = Vec::new();
         while end < parents.len() {
             let before = read.len();
-            for r in parents[end].rows.iter().flatten().copied() {
-                for &s in row(v, r).0 {
+            for t in parents[end].clone() {
+                for &s in window.row(t).0 {
                     if position[s as usize] == NONE {
                         position[s as usize] = 0;
                         read.push(s);
@@ -157,7 +169,7 @@ pub(super) fn chunks(
                 }
             }
             let added = read.len() - before;
-            let more = 6 * added + parent_blocks(v, &parents[end], geometry);
+            let more = 6 * added + parent_blocks(&window, &parents[end], geometry);
             if end > start && (blocks + more).saturating_mul(vectors) > capacity {
                 for &s in &read[before..] {
                     position[s as usize] = NONE;
@@ -174,7 +186,7 @@ pub(super) fn chunks(
         }
         if count > 0 {
             out.push(chunk_lists(
-                v,
+                &window,
                 &parents[start..end],
                 (merge, geometry),
                 vectors,
@@ -186,105 +198,141 @@ pub(super) fn chunks(
     out
 }
 
-/// The lists of the parents `parents`, every vector in turn (module documentation); `position`
-/// is all [`NONE`] on entry and on return.
+/// The list kernel of one vector of a chunk: the traversal's calls (`driver::plane::parent_frames`)
+/// written as CH7.5d1's lists, the sources at `base` plus their `position` in the chunk.
+struct ListKernel<'a> {
+    merge: &'a MergeLevel<f64>,
+    geometry: &'a MergeGeometry,
+    position: &'a [u32],
+    base: u32,
+}
+
+/// The lists being written and one parent's state: its slots, each accumulator's merge list of
+/// the current direction, each child's incoming block per direction.
+struct ListState {
+    slots: Slots,
+    lists: Lists,
+    index: Vec<u32>,
+    incoming: [[u32; 6]; CHILDREN],
+}
+
+impl PlaneKernel<()> for ListKernel<'_> {
+    type Scratch = ListState;
+    type Plane = ListState;
+    type Mark = ();
+
+    fn plane<'s>(&self, scratch: &'s mut ListState) -> &'s mut ListState {
+        scratch
+    }
+
+    fn slots(plane: &mut ListState) -> &mut Slots {
+        &mut plane.slots
+    }
+
+    fn geometry(&self) -> &MergeGeometry {
+        self.geometry
+    }
+
+    fn frame(&self) -> usize {
+        0
+    }
+
+    /// The entry (wave block 6 i + d of the source at chunk position i, its source shift).
+    fn merge_source(
+        &self,
+        (direction, _): (Direction, usize),
+        _: (usize, bool),
+        (slot, source): (u8, u32),
+        s: &mut ListState,
+    ) {
+        let i = self.base + self.position[source as usize];
+        let shift = self
+            .merge
+            .source_shift_index(direction, slot as usize)
+            .expect("a slot of an accumulator has a shift");
+        s.lists
+            .merge_entries
+            .extend([6 * i + direction.index() as u32, shift as u32]);
+    }
+
+    fn merge_end(&self, _: Direction, a: usize, s: &mut ListState) {
+        s.index[a] = s.lists.merge_offsets.len() as u32 - 1;
+        let entries = s.lists.merge_entries.len() as u32 / 2;
+        s.lists.merge_offsets.push(entries);
+    }
+
+    fn gather_accumulator(&self, _: (usize, usize), (a, _): (usize, bool), s: &mut ListState) {
+        s.lists.gather_entries.push(s.index[a]);
+    }
+
+    /// Child `o`'s incoming block of the direction: its child shift 8 d + o.
+    fn gather_end(&self, (direction, _): (Direction, usize), o: usize, s: &mut ListState) {
+        let d = direction.index();
+        s.incoming[o][d] = s.lists.gather_shifts.len() as u32;
+        s.lists.gather_shifts.push((8 * d + o) as u32);
+        let entries = s.lists.gather_entries.len() as u32;
+        s.lists.gather_offsets.push(entries);
+    }
+
+    fn convert(&self, _: usize, _: [bool; 2], _: &mut [()], _: &mut ListState) {}
+
+    fn mark(&self) {}
+
+    fn split(&self, _: Part, _: (), _: &mut ListState) {}
+}
+
+/// The lists of the parents `parents` (runs of `window`'s boxes), every vector in turn (module
+/// documentation): per vector the chunk's sources in their order of first reading (the host's),
+/// then each parent's traversal (`plane::parent_frames`) and its local items. `position` is all
+/// [`NONE`] on entry and on return.
 fn chunk_lists(
-    v: &GroupedHost,
-    parents: &[Parent],
+    window: &Window<'_>,
+    parents: &[Range<usize>],
     (merge, geometry): (&MergeLevel<f64>, &MergeGeometry),
     vectors: usize,
     position: &mut [u32],
 ) -> Lists {
-    let offsets = m2l_offsets();
-    let mut lists = Lists {
-        merge_offsets: vec![0],
-        gather_offsets: vec![0],
-        ..Lists::default()
+    let mut state = ListState {
+        slots: Slots::new(geometry.max_accumulators()),
+        lists: Lists {
+            merge_offsets: vec![0],
+            gather_offsets: vec![0],
+            ..Lists::default()
+        },
+        index: vec![NONE; geometry.max_accumulators()],
+        incoming: [[NO_BLOCK; 6]; CHILDREN],
     };
     for vector in 0..vectors {
         let column = |b: usize| u32::try_from(b * vectors + vector).expect("a column fits in u32");
         // The chunk's sources in their order of first reading (the host's).
-        let first = lists.sources.len();
+        let first = state.lists.sources.len();
         let mut read = Vec::new();
         for parent in parents {
-            for r in parent.rows.iter().flatten().copied() {
-                for &s in row(v, r).0 {
+            for t in parent.clone() {
+                for &s in window.row(t).0 {
                     if position[s as usize] == NONE {
-                        position[s as usize] = (lists.sources.len() - first) as u32;
-                        lists.sources.push(column(s as usize));
+                        position[s as usize] = (state.lists.sources.len() - first) as u32;
+                        state.lists.sources.push(column(s as usize));
                         read.push(s);
                     }
                 }
             }
         }
-        let base = u32::try_from(first).expect("a source fits in u32");
+        let kernel = ListKernel {
+            merge,
+            geometry,
+            position,
+            base: u32::try_from(first).expect("a source fits in u32"),
+        };
         for parent in parents {
-            let mut computed = 0u8;
-            let mut slots = [NONE; SLOTS];
-            for (o, r) in parent.rows.iter().enumerate() {
-                let Some(r) = *r else { continue };
-                let (sources, groups) = row(v, r);
-                if sources.is_empty() {
-                    continue;
-                }
-                computed |= 1 << o;
-                for (&s, &d) in sources.iter().zip(groups) {
-                    let slot = slot_of(o, offsets[d as usize])
-                        .expect("a V pair lies in the parent's slots");
-                    slots[slot] = base + position[s as usize];
-                }
-            }
-            if computed == 0 {
-                continue;
-            }
-            let mut incoming = [[NO_BLOCK; 6]; CHILDREN];
-            for (d, direction) in Direction::ALL.into_iter().enumerate() {
-                let accumulators = geometry.accumulators(direction);
-                let mut index = vec![None; accumulators.len()];
-                for (a, accumulator) in accumulators.iter().enumerate() {
-                    if accumulator.mask & computed == 0 {
-                        continue;
-                    }
-                    let start = lists.merge_entries.len();
-                    for &slot in &accumulator.slots {
-                        let i = slots[slot as usize];
-                        if i == NONE {
-                            continue;
-                        }
-                        let shift = merge
-                            .source_shift_index(direction, slot as usize)
-                            .expect("a slot of an accumulator has a shift");
-                        lists.merge_entries.extend([6 * i + d as u32, shift as u32]);
-                    }
-                    if lists.merge_entries.len() > start {
-                        index[a] = Some(lists.merge_offsets.len() as u32 - 1);
-                        lists
-                            .merge_offsets
-                            .push(lists.merge_entries.len() as u32 / 2);
-                    }
-                }
-                for (o, block) in incoming.iter_mut().enumerate() {
-                    if computed & (1 << o) == 0 {
-                        continue;
-                    }
-                    let start = lists.gather_entries.len();
-                    for (a, accumulator) in accumulators.iter().enumerate() {
-                        if let (Some(i), true) = (index[a], accumulator.mask & (1 << o) != 0) {
-                            lists.gather_entries.push(i);
-                        }
-                    }
-                    if lists.gather_entries.len() > start {
-                        block[d] = lists.gather_shifts.len() as u32;
-                        lists.gather_shifts.push((8 * d + o) as u32);
-                        lists.gather_offsets.push(lists.gather_entries.len() as u32);
-                    }
-                }
-            }
-            for (o, r) in parent.rows.iter().enumerate() {
-                let Some(r) = *r else { continue };
-                if computed & (1 << o) != 0 && incoming[o].iter().any(|&g| g != NO_BLOCK) {
-                    lists.locals.push(column(r));
-                    lists.incoming.extend(incoming[o]);
+            state.incoming = [[NO_BLOCK; 6]; CHILDREN];
+            let (boxes, computed) =
+                plane::parent_frames(window, &kernel, parent.clone(), &mut state);
+            for (o, &t) in boxes.iter().enumerate() {
+                if computed & (1 << o) != 0 && state.incoming[o].iter().any(|&g| g != NO_BLOCK) {
+                    state.lists.locals.push(column(t - window.start));
+                    let incoming = state.incoming[o];
+                    state.lists.incoming.extend(incoming);
                 }
             }
         }
@@ -292,7 +340,265 @@ fn chunk_lists(
             position[s as usize] = NONE;
         }
     }
-    lists
+    state.lists
+}
+
+/// The builder before Helmholtz CHA.6b, verbatim: the oracle of the lists' equality (`main`'s at
+/// 0d257dca).
+#[cfg(test)]
+mod oracle {
+    use core::ops::Range;
+
+    use tetraleaf_kernels::plane_wave::NO_BLOCK;
+    use tetraleaf_tables::geometry::m2l_offsets;
+    use tetraleaf_tables::helmholtz::plane_wave::merge::MergeLevel;
+    use tetraleaf_tables::plane_wave::geometry::{child_bits, slot_of};
+    use tetraleaf_tables::plane_wave::{CHILDREN, Direction, MergeGeometry, SLOTS};
+
+    use super::{GroupedHost, Lists, NONE};
+
+    /// One parent of the window: its children's window rows by child index.
+    #[derive(Debug, Clone, Copy)]
+    struct Parent {
+        rows: [Option<usize>; CHILDREN],
+    }
+
+    /// The child index of a box at `coordinates`: the octant of its parity bits (`child_bits`).
+    fn child_of(coordinates: [u32; 3]) -> usize {
+        let bits = coordinates.map(|c| i64::from(c % 2));
+        (0..CHILDREN)
+            .find(|&o| child_bits(o) == bits)
+            .expect("every parity is a child's")
+    }
+
+    /// The parents of the window `window` of a level whose boxes lie at `boxes` (index
+    /// coordinates, the level's box order): runs of consecutive boxes with one parent, as the host's
+    /// level call groups them.
+    fn parents(boxes: &[[u32; 3]], window: &Range<usize>) -> Vec<Parent> {
+        let mut out: Vec<Parent> = Vec::new();
+        let mut last = None;
+        for t in window.clone() {
+            let parent = boxes[t].map(|c| c / 2);
+            if last != Some(parent) {
+                out.push(Parent {
+                    rows: [None; CHILDREN],
+                });
+                last = Some(parent);
+            }
+            let run = out.last_mut().expect("a parent started");
+            let o = child_of(boxes[t]);
+            assert!(
+                run.rows[o].is_none(),
+                "two boxes of one parent share a child"
+            );
+            run.rows[o] = Some(t - window.start);
+        }
+        out
+    }
+
+    /// Row `r` of `v`: its sources (boxes of the level from 0) and V offset indices.
+    fn row(v: &GroupedHost, r: usize) -> (&[u32], &[u32]) {
+        let range = v.row_offsets[r] as usize..v.row_offsets[r + 1] as usize;
+        (&v.sources[range.clone()], &v.groups[range])
+    }
+
+    /// The working blocks (of 2W values) a parent adds to a chunk besides its new sources' waves, at
+    /// most: per direction the geometry's accumulators whose mask meets its computed children, and six
+    /// incoming blocks per computed child.
+    fn parent_blocks(v: &GroupedHost, parent: &Parent, geometry: &MergeGeometry) -> usize {
+        let mut computed = 0u8;
+        for (o, r) in parent.rows.iter().enumerate() {
+            if r.is_some_and(|r| !row(v, r).0.is_empty()) {
+                computed |= 1 << o;
+            }
+        }
+        let accumulators: usize = Direction::ALL
+            .into_iter()
+            .map(|d| {
+                geometry
+                    .accumulators(d)
+                    .iter()
+                    .filter(|a| a.mask & computed != 0)
+                    .count()
+            })
+            .sum();
+        accumulators + 6 * computed.count_ones() as usize
+    }
+
+    /// The level's lists in chunks of whole parents (module documentation): the parents in the
+    /// window's order while their working blocks, times `vectors`, fit `capacity` blocks of 2W values
+    /// (one parent always does): six wave blocks per distinct source of their computed children, and
+    /// each parent's accumulators and incoming blocks ([`parent_blocks`]), so that the waves, the
+    /// accumulators and the incoming blocks of a chunk together stay within the bound. `v` is the
+    /// level's V view of its window (row r box `window.start + r`), `boxes` the level's boxes. Per
+    /// chunk and vector v in turn: source box b is multipole column b m + v, target t local column
+    /// (t − window.start) m + v.
+    pub(super) fn chunks(
+        v: &GroupedHost,
+        boxes: &[[u32; 3]],
+        window: &Range<usize>,
+        (merge, geometry): (&MergeLevel<f64>, &MergeGeometry),
+        vectors: usize,
+        capacity: usize,
+    ) -> Vec<Lists> {
+        let parents = parents(boxes, window);
+        let mut position = vec![NONE; boxes.len()];
+        let mut out = Vec::new();
+        let mut start = 0;
+        while start < parents.len() {
+            // The chunk's parents: whole parents while their blocks fit.
+            let (mut count, mut blocks) = (0usize, 0usize);
+            let mut end = start;
+            let mut read = Vec::new();
+            while end < parents.len() {
+                let before = read.len();
+                for r in parents[end].rows.iter().flatten().copied() {
+                    for &s in row(v, r).0 {
+                        if position[s as usize] == NONE {
+                            position[s as usize] = 0;
+                            read.push(s);
+                        }
+                    }
+                }
+                let added = read.len() - before;
+                let more = 6 * added + parent_blocks(v, &parents[end], geometry);
+                if end > start && (blocks + more).saturating_mul(vectors) > capacity {
+                    for &s in &read[before..] {
+                        position[s as usize] = NONE;
+                    }
+                    read.truncate(before);
+                    break;
+                }
+                count += added;
+                blocks += more;
+                end += 1;
+            }
+            for &s in &read {
+                position[s as usize] = NONE;
+            }
+            if count > 0 {
+                out.push(chunk_lists(
+                    v,
+                    &parents[start..end],
+                    (merge, geometry),
+                    vectors,
+                    &mut position,
+                ));
+            }
+            start = end;
+        }
+        out
+    }
+
+    /// The lists of the parents `parents`, every vector in turn (module documentation); `position`
+    /// is all [`NONE`] on entry and on return.
+    fn chunk_lists(
+        v: &GroupedHost,
+        parents: &[Parent],
+        (merge, geometry): (&MergeLevel<f64>, &MergeGeometry),
+        vectors: usize,
+        position: &mut [u32],
+    ) -> Lists {
+        let offsets = m2l_offsets();
+        let mut lists = Lists {
+            merge_offsets: vec![0],
+            gather_offsets: vec![0],
+            ..Lists::default()
+        };
+        for vector in 0..vectors {
+            let column =
+                |b: usize| u32::try_from(b * vectors + vector).expect("a column fits in u32");
+            // The chunk's sources in their order of first reading (the host's).
+            let first = lists.sources.len();
+            let mut read = Vec::new();
+            for parent in parents {
+                for r in parent.rows.iter().flatten().copied() {
+                    for &s in row(v, r).0 {
+                        if position[s as usize] == NONE {
+                            position[s as usize] = (lists.sources.len() - first) as u32;
+                            lists.sources.push(column(s as usize));
+                            read.push(s);
+                        }
+                    }
+                }
+            }
+            let base = u32::try_from(first).expect("a source fits in u32");
+            for parent in parents {
+                let mut computed = 0u8;
+                let mut slots = [NONE; SLOTS];
+                for (o, r) in parent.rows.iter().enumerate() {
+                    let Some(r) = *r else { continue };
+                    let (sources, groups) = row(v, r);
+                    if sources.is_empty() {
+                        continue;
+                    }
+                    computed |= 1 << o;
+                    for (&s, &d) in sources.iter().zip(groups) {
+                        let slot = slot_of(o, offsets[d as usize])
+                            .expect("a V pair lies in the parent's slots");
+                        slots[slot] = base + position[s as usize];
+                    }
+                }
+                if computed == 0 {
+                    continue;
+                }
+                let mut incoming = [[NO_BLOCK; 6]; CHILDREN];
+                for (d, direction) in Direction::ALL.into_iter().enumerate() {
+                    let accumulators = geometry.accumulators(direction);
+                    let mut index = vec![None; accumulators.len()];
+                    for (a, accumulator) in accumulators.iter().enumerate() {
+                        if accumulator.mask & computed == 0 {
+                            continue;
+                        }
+                        let start = lists.merge_entries.len();
+                        for &slot in &accumulator.slots {
+                            let i = slots[slot as usize];
+                            if i == NONE {
+                                continue;
+                            }
+                            let shift = merge
+                                .source_shift_index(direction, slot as usize)
+                                .expect("a slot of an accumulator has a shift");
+                            lists.merge_entries.extend([6 * i + d as u32, shift as u32]);
+                        }
+                        if lists.merge_entries.len() > start {
+                            index[a] = Some(lists.merge_offsets.len() as u32 - 1);
+                            lists
+                                .merge_offsets
+                                .push(lists.merge_entries.len() as u32 / 2);
+                        }
+                    }
+                    for (o, block) in incoming.iter_mut().enumerate() {
+                        if computed & (1 << o) == 0 {
+                            continue;
+                        }
+                        let start = lists.gather_entries.len();
+                        for (a, accumulator) in accumulators.iter().enumerate() {
+                            if let (Some(i), true) = (index[a], accumulator.mask & (1 << o) != 0) {
+                                lists.gather_entries.push(i);
+                            }
+                        }
+                        if lists.gather_entries.len() > start {
+                            block[d] = lists.gather_shifts.len() as u32;
+                            lists.gather_shifts.push((8 * d + o) as u32);
+                            lists.gather_offsets.push(lists.gather_entries.len() as u32);
+                        }
+                    }
+                }
+                for (o, r) in parent.rows.iter().enumerate() {
+                    let Some(r) = *r else { continue };
+                    if computed & (1 << o) != 0 && incoming[o].iter().any(|&g| g != NO_BLOCK) {
+                        lists.locals.push(column(r));
+                        lists.incoming.extend(incoming[o]);
+                    }
+                }
+            }
+            for s in read {
+                position[s as usize] = NONE;
+            }
+        }
+        lists
+    }
 }
 
 #[cfg(test)]
@@ -301,6 +607,7 @@ mod tests {
     use tetraleaf_math::Complex;
     use tetraleaf_tables::geometry::m2l_offset_index;
     use tetraleaf_tables::helmholtz::plane_wave::Precision;
+    use tetraleaf_tables::plane_wave::geometry::child_bits;
 
     /// A full region of `side`³ boxes (`side` even) in z-order within parents, as a level's box
     /// order holds siblings together: the boxes, and the V view of every box.
@@ -357,14 +664,14 @@ mod tests {
         for vectors in [1, 3] {
             let whole = chunks(
                 &v,
-                &boxes,
+                (&boxes, 2),
                 &window,
                 (&merge, &geometry),
                 vectors,
                 usize::MAX,
             );
             assert_eq!(whole.len(), 1, "one chunk without a bound");
-            let floor = chunks(&v, &boxes, &window, (&merge, &geometry), vectors, 0);
+            let floor = chunks(&v, (&boxes, 2), &window, (&merge, &geometry), vectors, 0);
             assert_eq!(floor.len(), 8, "one parent per chunk at the floor");
             let mut targets: Vec<u32> = floor.iter().flat_map(|l| l.locals().to_vec()).collect();
             targets.sort_unstable();
@@ -390,7 +697,14 @@ mod tests {
             batch_targets: Vec::new(),
             batch_sources: Vec::new(),
         };
-        let lists = chunks(&rows, &boxes, &window, (&merge, &geometry), 1, usize::MAX);
+        let lists = chunks(
+            &rows,
+            (&boxes, 2),
+            &window,
+            (&merge, &geometry),
+            1,
+            usize::MAX,
+        );
         assert_eq!(lists.len(), 1);
         let mut locals = lists[0].locals().to_vec();
         locals.sort_unstable();
@@ -403,5 +717,78 @@ mod tests {
             lists[0].sources.iter().any(|&s| s < 32),
             "sources from box 0 of the level"
         );
+    }
+
+    /// The view of `v` re-based to the window `window` (row r box `window.start + r`), with the
+    /// boxes `empty` (box indices) given no row.
+    fn window_rows(
+        v: &GroupedHost,
+        window: &Range<usize>,
+        empty: impl Fn(usize) -> bool,
+    ) -> GroupedHost {
+        let mut row_offsets = vec![0u32];
+        let (mut sources, mut groups) = (Vec::new(), Vec::new());
+        for t in window.clone() {
+            if !empty(t) {
+                let (s, g) = row(v, t);
+                sources.extend_from_slice(s);
+                groups.extend_from_slice(g);
+            }
+            row_offsets.push(sources.len() as u32);
+        }
+        GroupedHost {
+            row_offsets,
+            sources,
+            groups,
+            batch_offsets: Vec::new(),
+            batch_targets: Vec::new(),
+            batch_sources: Vec::new(),
+        }
+    }
+
+    /// The lists against the builder before Helmholtz CHA.6b (`oracle`), array for array: full
+    /// regions of 4³ and 8³ boxes, windows starting and ending mid-parent, boxes without a row,
+    /// one and three vectors, chunks from one parent to unbounded.
+    #[test]
+    fn the_lists_are_the_builders_before_the_shared_traversal() {
+        let (merge, geometry) = level();
+        let mut cases = 0;
+        for (side, level) in [(4u32, 2usize), (8, 3)] {
+            let (boxes, v) = region(side);
+            let n = boxes.len();
+            let windows = [0..n, 3..n - 5, n / 4 + 1..n / 2 + 3];
+            for window in windows {
+                for empty in [|_: usize| false, |t: usize| t % 5 == 2 || t % 11 == 0] {
+                    let rows = window_rows(&v, &window, empty);
+                    for vectors in [1, 3] {
+                        for capacity in [0, 400, 3_000, usize::MAX] {
+                            let ours = chunks(
+                                &rows,
+                                (&boxes, level),
+                                &window,
+                                (&merge, &geometry),
+                                vectors,
+                                capacity,
+                            );
+                            let before = oracle::chunks(
+                                &rows,
+                                &boxes,
+                                &window,
+                                (&merge, &geometry),
+                                vectors,
+                                capacity,
+                            );
+                            assert!(!before.is_empty());
+                            assert_eq!(
+                                ours, before,
+                                "side {side}, window {window:?}, vectors {vectors}, capacity {capacity}"
+                            );
+                            cases += 1;
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!(cases, 2 * 3 * 2 * 2 * 4);
     }
 }
