@@ -9612,3 +9612,30 @@ request, using this template:
   (`check_wave_tables`) beyond the plan's one (report §6).
 - **Laplace:** not touched (Helmholtz paths only).
 - **Follow-ups:** CH4.7b1b (Also: the quadrature built twice where a count was asked before the tables).
+
+## 2026-12-17: CH4.7b1b The tables' build cost per form and level
+- **Done** (`/next-task CH4.7b1b`, item 2 of the priority list after H9): `TableBuildCosts` (thread-ns per level at
+  q = p + 1: RCR's M2L tables, Batched's matrices, the diagonal tables, the waves' tables and their quadrature per
+  precision), one set per machine class (`helmholtz/machine.rs`, `rules::table_build_costs`; x86 for AVX-512, AVX2 and the
+  scalar kernel, NEON its own), read by no default; `HelmholtzOperator::modelled_table_builds`; the MPI-free example
+  `helmholtz_table_build`; `helmholtz_accuracy`'s "modelled s"; `tools/helmholtz/ch4-7b1b-runs.sh`, `ch4-7b1b-fit.py`.
+  Report `tetraleaf-validate/results/helmholtz-ch4-7b1b.md`, record `docs/helmholtz/tasks/CH4.7b1b.md`.
+- **Findings:**
+  - At one thread, held out (median |r − 1|): Batched 0.010, the diagonal tables 0.011–0.016, the quadrature 0.04–0.05, the
+    waves' tables 0.05–0.14 on both classes; RCR's M2L tables 0.03–0.05 on k̂ ≤ 22, missing on the full grid (k̂ = 32: 2.8×
+    the q³ trend).
+  - Batched's matrices are p⁵: 1.4 s at p = 15, 5.2 s at p = 20 per level on x86 at one thread (0.43 and 2.1 s on NEON's
+    constants), independent of k̂.
+  - In the FMM: NEON within the reading for every family; x86's Batched within it (AVX-512 and AVX2 alike: no table build
+    reads the ISA), its diagonal and waves parts 1.3–1.7× their one-thread time.
+  - The quadrature is built twice on a waves level with V pairs under the assigned locals on several ranks (W3 at kD = 100,
+    4 × 10: 36 ms of "replan" in a 1.41 s build).
+- **Checks:** see the PR (the M6).
+- **Decisions:** two questions (RCR's range; x86's load factor), the PR's.
+- **Self-review** (a subagent): see the PR.
+- **Deviations:** the quadrature timed after the tables; Batched's range p ≤ 20 (its dense budget); no iprec 1 point; RCR's
+  constants a variant set after the held-out data; the waves read per rank in the FMM; CH4.5's large cases added; the
+  load-average gate (report §7).
+- **Laplace:** not touched.
+- **Follow-ups:** CH4.7b2 (Also: the model at the threads it runs on; the counted quadrature handed to the build).
+

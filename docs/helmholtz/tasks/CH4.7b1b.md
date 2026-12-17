@@ -164,7 +164,18 @@ Laplace's protection: no Laplace path changes.
 
 ## Pending runs
 
-(Filled in step 6.)
+None. Kathleen jobs 693443 (the sweep), 693472 (the FMM check, AVX-512 and AVX2), 693474 (CH4.5's large cases); locust
+under the quiet gate with the load average, 14:12–14:44 GMT. Report `tetraleaf-validate/results/helmholtz-ch4-7b1b.md`.
+
+## Outcome
+
+- One thread, held out: Batched, the diagonal tables, the waves' tables and their quadrature fit on x86 and NEON (medians
+  0.010–0.14); RCR's M2L tables miss on the full grid (k̂ = 32) and fit on k̂ ≤ 22 (question 1).
+- The FMM's own builds: NEON fits every family; x86 fits Batched (AVX-512 and AVX2) and misses the diagonal form and the
+  waves by a load factor of 1.3–1.7 (question 2).
+- No table build reads the ISA: AVX2 takes x86's constants.
+- The Also: the quadrature built twice on a waves level with V pairs under the assigned locals on several ranks; handing
+  the count's quadrature to the build goes to CH4.7b2 (an Also there).
 
 ## Deviations
 
@@ -172,7 +183,10 @@ Laplace's protection: no Laplace path changes.
 - Batched builds no matrices above its dense budget (`DEFAULT_DENSE_BUDGET`): the degree sweep's p = 22 and 24 and the
   rule's points above p = 20 print "none". Its range is p ≤ 20.
 - No point of the grid took iprec 1 (ε = 10⁻³ takes iprec 2 under the precision rule); iprec 1 takes iprec 2's constants.
-- RCR's M2L tables miss the reading on the full grid: above k̂ = 22 their build per entry rises (k̂ = 32: 3.5× the q³
+- The FMM check read the waves on one rank's build (every rank builds them), not the sum over the ranks.
+- CH4.5's large cases were added to the FMM check (CH4.7a's `large` stage): the flagged small trees hold no diagonal level.
+- The sweep's gate added the load average (`LOAD_MAX`) after another session's note.
+- RCR's M2L tables miss the reading on the full grid: above k̂ = 22 their build per entry rises (k̂ = 32: 2.8× the q³
   trend). The report gives the plan's fit and, as a reported variant, the same form on k̂ ≤ 22 (env `KHAT_MAX=22` of the
   fit script), which fits; the constants in `machine.rs` are that variant's, with question 1.
 
@@ -180,3 +194,5 @@ Laplace's protection: no Laplace path changes.
 
 1. RCR's M2L tables: the model fitted on k̂ ≤ 22, its range stated (recommended), or CH4.7b2 reading RCR's build from a
    table of measured builds.
+2. x86's in-FMM builds of the diagonal form and the waves at 1.3–1.7× the one-thread model: CH4.7b2 fits a load factor
+   per class on its campaign's builds (recommended), or reads the families' builds from measured tables per class.

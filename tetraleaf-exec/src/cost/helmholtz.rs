@@ -753,7 +753,7 @@ impl TableBuildCosts {
 
 /// [`TableBuildCosts`] of x86 (Kathleen, Xeon Gold 6248, one thread, job 693443; AVX-512, AVX2 and
 /// the scalar kernel: no table build reads the ISA). Fitted on real k at k̂ ≤ 32 (RCR's at k̂ ≤ 22:
-/// above, its M2L tables cost more per entry, 3.5× the model at k̂ = 32), ε 10⁻³ to 10⁻⁸ and
+/// above, its M2L tables cost more per entry, 2.8× the q³ trend at k̂ = 32), ε 10⁻³ to 10⁻⁸ and
 /// Batched's p ≤ 20 (its dense budget); no level of the grid took iprec 1, which takes iprec 2's.
 pub const TABLE_BUILD_COSTS_X86: TableBuildCosts = TableBuildCosts {
     rcr_m2l: [93709.4, 0.0, 415.511],
