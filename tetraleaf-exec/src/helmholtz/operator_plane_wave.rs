@@ -7,7 +7,6 @@ use std::sync::PoisonError;
 use std::time::{Duration, Instant};
 
 use tetraleaf_math::{Complex, Layout};
-use tetraleaf_octree::morton;
 use tetraleaf_plan::lists::VList;
 use tetraleaf_plan::operator::M2l;
 use tetraleaf_plan::store::LevelSlice;
@@ -359,11 +358,7 @@ impl<T: SimdScalar> PlaneBuffer<T> {
         let mut count = 0;
         let mut t = start;
         while t < end {
-            let parent = morton::parent(call.index.key(call.level, t));
-            let mut next = t + 1;
-            while next < end && morton::parent(call.index.key(call.level, next)) == parent {
-                next += 1;
-            }
+            let next = plane::parent_end(call, t, end);
             let before = count;
             let mut overflow = false;
             'parent: for u in t..next {

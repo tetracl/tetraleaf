@@ -38,7 +38,7 @@ static SLOT_OF: std::sync::LazyLock<[u8; 8 * M2L_OFFSET_COUNT]> = std::sync::Laz
 const NO_SLOT: u8 = u8::MAX;
 
 /// A slot the parent's computed children do not name.
-pub(crate) const NO_BOX: u32 = u32::MAX;
+const NO_BOX: u32 = u32::MAX;
 
 /// The boxes of a level call as the traversal reads them: each box's key and V row (its
 /// sources and their offset indices), boxes by index.
@@ -176,7 +176,7 @@ pub(crate) fn parent_end(level: &impl PlaneLevel, t: usize, end: usize) -> usize
 
 /// Whether box `t` begins a parent (box 0 does).
 #[inline]
-pub(crate) fn starts(level: &impl PlaneLevel, t: usize) -> bool {
+fn starts(level: &impl PlaneLevel, t: usize) -> bool {
     t == 0 || morton::parent(level.key(t)) != morton::parent(level.key(t - 1))
 }
 
@@ -208,7 +208,7 @@ pub(crate) fn pieces(level: &impl PlaneLevel, boxes: Range<usize>) -> usize {
 
 /// The children `children` of one parent (consecutive boxes of `level`) by child index, and
 /// the computed ones (with a V row) as a mask; their sources into `slots` by slot.
-pub(crate) fn sources_by_slot(
+fn sources_by_slot(
     level: &impl PlaneLevel,
     geometry: &MergeGeometry,
     children: Range<usize>,
@@ -594,7 +594,11 @@ mod tests {
             calls.push(format!("convert {has:?}"));
             let mut hasher = std::collections::hash_map::DefaultHasher::new();
             calls.hash(&mut hasher);
-            assert_eq!(local[0], 0, "one conversion per box and pass");
+            assert_eq!(
+                local,
+                [0, 0],
+                "one conversion per box and pass, its whole block"
+            );
             local[0] = hasher.finish() | 1;
         }
 
@@ -604,7 +608,8 @@ mod tests {
     }
 
     /// The locals of `merge_and_shift` over `boxes` (siblings within `siblings`) on
-    /// `threads` threads (serially for 1).
+    /// `threads` threads (serially for 1), two values per box (the recorder's hash, then 0), so
+    /// that a box's block is found at its offset.
     fn locals(
         level: &Level,
         kernel: &Recorder,
@@ -627,13 +632,13 @@ mod tests {
             pool,
             serial: false,
         };
-        let mut locals = vec![0u64; boxes.len()];
+        let mut locals = vec![0u64; 2 * boxes.len()];
         merge_and_shift(
             &mut execution,
             kernel,
             level,
             (boxes, siblings),
-            (&mut locals, 1),
+            (&mut locals, 2),
             by_child,
         );
         locals
@@ -660,9 +665,10 @@ mod tests {
                         "frame {frame}, boxes {boxes:?}, {threads} threads, by child {by_child}"
                     );
                 }
-                for (k, &hash) in reference.iter().enumerate() {
+                for (k, block) in reference.chunks(2).enumerate() {
                     let computed = !level.row(boxes.start + k).0.is_empty();
-                    assert_eq!(hash != 0, computed, "box {}", boxes.start + k);
+                    assert_eq!(block[0] != 0, computed, "box {}", boxes.start + k);
+                    assert_eq!(block[1], 0, "box {}", boxes.start + k);
                 }
             }
         }

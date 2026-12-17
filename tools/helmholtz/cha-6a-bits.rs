@@ -4,17 +4,20 @@
 //!
 //!     cargo run --release -p tetraleaf-validate --example cha-6a-bits -- <out-dir>
 //!
-//! and compare the two out-dirs with `cmp` file by file (`tools/helmholtz/cha-6a-bits.sh`). On one
-//! rank, for f32 and f64, p = 6 and 8, the cube and the sphere's surface (2·10⁴ points each), the
-//! strategy `PlaneWave` with gradients, every split (auto, parents, children) at 1 and 4 threads:
-//! writes φ and ∇φ of one evaluation, little-endian, to `<out-dir>/<precision>-p<p>-<dist>-
-//! <split>-t<threads>.bin`. The split's `Children` and `Parents` and the thread counts must give
-//! the same bytes on each side too (the crate's guarantee); this compares across the two sides. A
-//! correctness run only: no time is read. On macOS set `HWLOC_COMPONENTS=-darwin`.
+//! and compare the two out-dirs with `cmp` file by file (`tools/helmholtz/cha-6a-bits.sh`, which also
+//! runs it on 2 ranks under `mpirun`). For f32 and f64, p = 6 and 8, the cube and the sphere's
+//! surface (2·10⁴ points in all, rank r passing every point i with i mod P = r), one charge vector
+//! and three (`evaluate_many`), the strategy `PlaneWave` with gradients, every split (auto,
+//! parents, children) at 1 and 4 threads: writes each rank's φ and ∇φ of one evaluation,
+//! little-endian, to `<out-dir>/<precision>-p<p>-<dist>-m<vectors>-n<P>r<rank>-<split>-t<threads>.bin`.
+//! The splits and thread counts must give the same bytes on each side too (the crate's
+//! guarantee); this compares across the two sides. On several ranks the level windows start
+//! mid-parent. A correctness run only: no time is read. On macOS set `HWLOC_COMPONENTS=-darwin`.
 
 use std::io::Write;
 
 use mpi::Threading;
+use mpi::traits::Communicator;
 use tetraleaf_exec::fmm::FmmBuilder;
 use tetraleaf_exec::operator::PlaneWaveSplit;
 use tetraleaf_exec::tables::M2lStrategy;
@@ -50,13 +53,27 @@ fn points(dist: &str) -> Vec<[f64; 3]> {
 
 macro_rules! run {
     ($t:ty, $name:expr, $world:expr, $out:expr) => {{
-        let charges: Vec<$t> = {
-            let mut uniform = xorshift(0x9e37_79b9_7f4a_7c15);
-            (0..N).map(|_| (uniform() - 0.5) as $t).collect()
-        };
+        let (rank, size) = ($world.rank() as usize, $world.size() as usize);
+        let mine = |i: &usize| i % size == rank;
+        let charges: Vec<Vec<$t>> = (0..3u64)
+            .map(|k| {
+                let mut uniform = xorshift(0x9e37_79b9_7f4a_7c15 ^ k);
+                (0..N)
+                    .map(|_| (uniform() - 0.5) as $t)
+                    .enumerate()
+                    .filter(|(i, _)| mine(i))
+                    .map(|(_, q)| q)
+                    .collect()
+            })
+            .collect();
         for p in [6, 8] {
-            for dist in ["cube", "sphere"] {
-                let points = points(dist);
+            for (dist, m) in [("cube", 1), ("sphere", 1), ("cube", 3)] {
+                let points: Vec<[f64; 3]> = points(dist)
+                    .into_iter()
+                    .enumerate()
+                    .filter(|(i, _)| mine(i))
+                    .map(|(_, x)| x)
+                    .collect();
                 for (split, setting) in [
                     ("auto", PlaneWaveSplit::Auto),
                     ("parents", PlaneWaveSplit::Parents),
@@ -67,20 +84,31 @@ macro_rules! run {
                             .strategy(M2lStrategy::PlaneWave)
                             .plane_wave_split(setting)
                             .gradients(true)
+                            .vectors(m)
                             .threads(threads)
                             .build(&points, &points, $world)
                             .expect("the FMM builds");
-                        let output = fmm.evaluate(&charges).expect("the FMM evaluates");
+                        let (potential, gradient) = if m == 1 {
+                            let output = fmm.evaluate(&charges[0]).expect("the FMM evaluates");
+                            (output.potential, output.gradient.expect("gradients"))
+                        } else {
+                            let vectors: Vec<&[$t]> = charges.iter().map(Vec::as_slice).collect();
+                            let output = fmm.evaluate_many(&vectors).expect("the FMM evaluates");
+                            (output.potential, output.gradient.expect("gradients"))
+                        };
                         let mut bytes = Vec::new();
-                        for x in &output.potential {
+                        for x in &potential {
                             bytes.extend_from_slice(&x.to_le_bytes());
                         }
-                        for g in output.gradient.as_ref().expect("gradients") {
+                        for g in &gradient {
                             for x in g {
                                 bytes.extend_from_slice(&x.to_le_bytes());
                             }
                         }
-                        let file = format!("{}/{}-p{p}-{dist}-{split}-t{threads}.bin", $out, $name);
+                        let file = format!(
+                            "{}/{}-p{p}-{dist}-m{m}-n{size}r{rank}-{split}-t{threads}.bin",
+                            $out, $name
+                        );
                         std::fs::File::create(&file)
                             .and_then(|mut f| f.write_all(&bytes))
                             .expect("the output is written");

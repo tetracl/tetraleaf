@@ -136,17 +136,33 @@ impl<T: SimdScalar> Kernels<T> {
 /// (`driver::plane`) calls per parent, on `waves`, the waves of `frame` of every box of the
 /// level (4H values per box: up, then down).
 pub(crate) struct PlanePass<'a, T: SimdScalar> {
-    pub(crate) kernels: &'a Kernels<T>,
-    pub(crate) frame: usize,
-    pub(crate) v: usize,
-    pub(crate) waves: &'a [T],
+    /// The plane-wave tables.
+    tables: &'a PlaneWaveTables<T>,
+    /// The vector kernels and their tables.
+    waves_kernel: &'a PlaneWaveKernel<T>,
+    /// The values of one vector's local, (p + 1)².
+    n: usize,
+    /// The pass's frame.
+    frame: usize,
+    /// The pass's vector.
+    v: usize,
+    /// The waves of `frame` of every box of the level.
+    waves: &'a [T],
 }
 
-impl<T: SimdScalar> PlanePass<'_, T> {
-    /// The tables and kernels.
-    #[inline]
-    fn parts(&self) -> (&PlaneWaveTables<T>, &PlaneWaveKernel<T>) {
-        self.kernels.plane_waves().expect("PlaneWave tables")
+impl<'a, T: SimdScalar> PlanePass<'a, T> {
+    /// The pass of vector `v` and `frame` over `waves` with the tables and kernels of
+    /// `kernels`, resolved once.
+    pub(crate) fn new(kernels: &'a Kernels<T>, (frame, v): (usize, usize), waves: &'a [T]) -> Self {
+        let (tables, waves_kernel) = kernels.plane_waves().expect("PlaneWave tables");
+        Self {
+            tables,
+            waves_kernel,
+            n: (kernels.p + 1).pow(2),
+            frame,
+            v,
+            waves,
+        }
     }
 }
 
@@ -170,7 +186,7 @@ impl<T: SimdScalar> PlaneKernel<T> for PlanePass<'_, T> {
 
     #[inline]
     fn geometry(&self) -> &MergeGeometry {
-        self.parts().0.geometry()
+        self.tables.geometry()
     }
 
     #[inline]
@@ -186,7 +202,7 @@ impl<T: SimdScalar> PlaneKernel<T> for PlanePass<'_, T> {
         (slot, source): (u8, u32),
         plane: &mut PlaneScratch<T>,
     ) {
-        let tables = self.parts().0;
+        let tables = self.tables;
         if first {
             plane.wave_offsets.clear();
             plane.shift_offsets.clear();
@@ -203,7 +219,7 @@ impl<T: SimdScalar> PlaneKernel<T> for PlanePass<'_, T> {
 
     #[inline]
     fn merge_end(&self, _: Direction, a: usize, plane: &mut PlaneScratch<T>) {
-        let (tables, kernels) = self.parts();
+        let (tables, kernels) = (self.tables, self.waves_kernel);
         let w = tables.wave_len();
         let acc = &mut plane.accs[a * w..(a + 1) * w];
         acc.fill(T::zero());
@@ -226,7 +242,7 @@ impl<T: SimdScalar> PlaneKernel<T> for PlanePass<'_, T> {
         if first {
             plane.acc_offsets.clear();
         }
-        plane.acc_offsets.push(a * self.parts().0.wave_len());
+        plane.acc_offsets.push(a * self.tables.wave_len());
     }
 
     #[inline]
@@ -236,7 +252,7 @@ impl<T: SimdScalar> PlaneKernel<T> for PlanePass<'_, T> {
         o: usize,
         plane: &mut PlaneScratch<T>,
     ) {
-        let (tables, kernels) = self.parts();
+        let (tables, kernels) = (self.tables, self.waves_kernel);
         let w = tables.wave_len();
         let incoming = &mut plane.incoming[(2 * o + half) * w..(2 * o + half + 1) * w];
         kernels.kernel.gather(
@@ -251,8 +267,8 @@ impl<T: SimdScalar> PlaneKernel<T> for PlanePass<'_, T> {
     /// frame, and back into the box's frame.
     #[inline]
     fn convert(&self, o: usize, has: [bool; 2], local: &mut [T], plane: &mut PlaneScratch<T>) {
-        let (tables, kernels) = self.parts();
-        let (w, n) = (tables.wave_len(), (self.kernels.p + 1).pow(2));
+        let (tables, kernels) = (self.tables, self.waves_kernel);
+        let (w, n) = (tables.wave_len(), self.n);
         let incoming = &mut plane.incoming[2 * o * w..(2 * o + 2) * w];
         for (half, &has) in has.iter().enumerate() {
             if !has {

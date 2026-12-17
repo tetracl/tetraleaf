@@ -54,7 +54,7 @@ with Laplace's and the Helmholtz exponential M2L's level calls on it, both bit f
 ## Changes
 `tetraleaf-exec` only:
 - `src/driver/plane.rs` (new, private to the crate, `mod plane` in `driver.rs`): `SLOT_OF`, `NO_SLOT`, `NO_BOX`; `Slots`
-  (a thread's slot table, the accumulators' presence and an entry list); the trait `PlaneKernel` (its scratch from the
+  (a thread's slot table and the accumulators' presence); the trait `PlaneKernel` (its scratch from the
   thread's scratch; `merge` of accumulator a from its present (slot, source) entries in ascending slot order, from zero;
   `gather` of child o's present accumulators in ascending order with its child shift; `convert` of child o's up and
   down waves into its local, rotated back); the generic `parent_end`, `sources_by_slot`, `parent_call` (the order of
@@ -111,8 +111,9 @@ times of both sides.
 
 ## Constraints and risks
 - Constraint 1 binds: `driver.rs`, `operator.rs` and `operator_plane_wave.rs` are Laplace's paths. Risks: an extra pass
-  over a parent's slots in the generic merge (Laplace builds offset lists from them today; the generic code hands the
-  kernel the accumulator's slots and the slot table, so no extra list is built), and code placement (CHA.7c, CH8.1d,
+  over a parent's slots in the generic merge (none: the traversal hands the kernel each present (slot, source) in
+  turn, and Laplace builds the same offset lists from them as before, with its tables resolved once per pass), and code
+  placement (CHA.7c, CH8.1d,
   CH8.6a: ±5–13 % host moves from placement alone; memory "Code placement in timings").
 - Constraint 2 (determinism): the order of every sum is unchanged; the split by child keeps its parent's arithmetic.
 - The device path is not touched (CHA.6b), nor `PlaneBuffer`'s chunking (CHA.6c).

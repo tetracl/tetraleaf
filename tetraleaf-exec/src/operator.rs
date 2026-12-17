@@ -1683,12 +1683,8 @@ impl<T: SimdScalar + Equivalence + Default> FmmOperator for LaplaceOperator<T> {
                         let multipole = &multipoles.chunk(b)[v * n..(v + 1) * n];
                         kernels.plane_outgoing(frame, multipole, out, scratch);
                     });
-                    let pass = PlanePass {
-                        kernels,
-                        frame,
-                        v,
-                        waves: &self.waves[..boxes * box_waves],
-                    };
+                    let pass =
+                        PlanePass::new(kernels, (frame, v), &self.waves[..boxes * box_waves]);
                     self.by_child += usize::from(by_child);
                     // Under the split by child a box's siblings are looked for from box 0: the
                     // boxes before the window have no V row.
