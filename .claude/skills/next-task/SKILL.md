@@ -17,9 +17,14 @@ it, and open or update its PR (root `CLAUDE.md`, "Working agreement"). Merging, 
 in the current message. One standing yes for merging,
 under "Lanes" below (the user, 2026-12-12).
 
-## Lanes (2026-12-12, until H9.G)
+## Lanes (2026-12-12 to H9.G) and merging
 
-The open milestones run in three lanes (the roadmap's "The plan to H9.G"; the user, 2026-12-12).
+From H9.G (2026-12-17) the lanes have ended: one session takes the roadmap's "Priority list after H9" in
+order, and the rules below on worktrees, lanes' PRs and the Status paragraph no longer split the work. The
+rules on timed runs, one campaign per milestone, merging and questions first stay until that list is done
+(the H9 gate, question 4; the user: "1-4 as recommended").
+
+The open milestones ran in three lanes (the roadmap's "The plan to H9.G"; the user, 2026-12-12).
 Every session runs on the development Mac and drives locust and Kathleen through `tools/` (the
 user: "I can only run it on the Mac").
 
@@ -338,7 +343,10 @@ On the branch:
   line, and a decision signed off with "a later task" gets that task now, named in the
   decision table (the H1 gate: CH1.3c's finding never reached CH2.3, D5's dipole task never
   existed). A new task off the priority list goes into its milestone but not into the gate
-  line's *Needs*, which names the gate's components and the tasks on the list (the H4 gate);
+  line's *Needs*, which names the gate's components and the tasks on the list (the H4 gate).
+  A new task outside the proposal's §10 (not a sub-task of one of its rows) names the §10 row to add
+  as a question for sign-off, or says why none is needed: CH9.0 and CH9.1 lived only in the roadmap
+  until the H9 gate added their phase (G11);
 - a deviation that drops a measurement (a run, a column, a split of a time) names the task line
   that asked for it and gives it an owner: this task's report with a reason, or a roadmap line in
   the same PR. CH7.2's line left "the cost per pair" to CH7.6; the device P2P's asynchrony left
