@@ -334,6 +334,11 @@
 //! work-weighted cut, off by default (the library's); the build's part "cut" (last of the build
 //! table's parts) is its time.
 //!
+//! `--form-choice rules|build|build:n|default` (Helmholtz CH4.7b2a, `Case::form_choice`,
+//! `HelmholtzTuning::form_choice`): the rule of each level's M2L form, the library's unless named; under
+//! `build:n` the table "Form choice" lists each level weighed, its form's and RCR's modelled cost
+//! (λ × the build plus n × the evaluation) and which runs.
+//!
 //! `--points-per-thread off|default|n` (Helmholtz CH4.7a, `Case::points_per_thread`,
 //! `HelmholtzTuning::points_per_thread`): the pool's cap by the points, `off` (the threads asked
 //! for, the build before CH4.7a) by default, `default` the library's (the machine class's points per
@@ -444,7 +449,7 @@ use tetraleaf_exec::helmholtz::rules::{
     DIAGONAL_AUTO_MIN_KA, RUSTFFT_VERSION, rustfft_cpu_features, s7_degree, v_costs, wx_costs,
 };
 use tetraleaf_exec::helmholtz::{
-    ChargeKind, DegreeRule, Degrees, DiagonalCosts, DipolePricing, GlobalAssignment,
+    ChargeKind, DegreeRule, Degrees, DiagonalCosts, DipolePricing, FormChoice, GlobalAssignment,
     HelmholtzDiagonal, HelmholtzM2l, HelmholtzPhiStep, LevelMemory, MultipoleBuffers, NodeTables,
     PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit, PointsPerThread, Pruning, RcrSplit,
     SourceType, TableStores, TopBytes, TransferBuild, VAfterPlan, VNear, VRaisedPrice, Wavenumber,
@@ -546,6 +551,9 @@ struct Arguments {
     /// `--points-per-thread off|default|n` (Helmholtz CH4.7a): the pool's cap by the points,
     /// `Case::new`'s `Off` unless named; `None` the library's.
     points_per_thread: Option<PointsPerThread>,
+    /// `--form-choice rules|build[:n]|default` (Helmholtz CH4.7b2a): the rule of each level's M2L
+    /// form, `None` (the library's) unless named.
+    form_choice: Option<FormChoice>,
     /// `--routing direct|tree|tree<F>` (Helmholtz CH8.2): the multipole exchange's routing, `None`
     /// the library's.
     routing: Option<MultipoleRouting>,
@@ -749,6 +757,7 @@ fn arguments() -> Arguments {
         work_cut: base.work_cut,
         top_bytes: base.top_bytes,
         points_per_thread: base.points_per_thread,
+        form_choice: base.form_choice,
         routing: base.routing,
         global_assignment: Some(base.global_assignment),
         multipole_buffers: Some(base.multipole_buffers),
@@ -1233,6 +1242,7 @@ fn main() {
     // Whether `--pruning` was named (Helmholtz CH2.3c): the table "Pruning".
     let prunings_named = arguments.pruning_named;
     let mut family_rows: Vec<String> = Vec::new();
+    let mut form_rows: Vec<String> = Vec::new();
     let mut diagonal_rows: Vec<String> = Vec::new();
     let mut time_rows: Vec<String> = Vec::new();
     let mut yukawa_rows: Vec<String> = Vec::new();
@@ -1272,6 +1282,7 @@ fn main() {
             case.work_cut = arguments.work_cut;
             case.top_bytes = arguments.top_bytes;
             case.points_per_thread = arguments.points_per_thread;
+            case.form_choice = arguments.form_choice;
             case.routing = arguments.routing;
             if let Some(assignment) = arguments.global_assignment {
                 case.global_assignment = assignment;
@@ -2246,6 +2257,29 @@ fn main() {
             };
             // The rows of the table "M2L tables by level" (Helmholtz CH2.2b3b): a row per
             // family and level with a part, built or reused.
+            // The rows of the table "Form choice" (Helmholtz CH4.7b2a): a row per level the form
+            // choice on the build weighed.
+            let form_lines = |row: &Row| -> Vec<String> {
+                row.form_choices
+                    .iter()
+                    .map(|c| {
+                        format!(
+                            "| {} | {} | {kd_string} | {degrees_name} | {} | {} × {} | {} | {:?} | {:.6} \
+                             | {:.6} | {} |",
+                            workload.name(),
+                            problem.len(),
+                            setting_name(row),
+                            row.ranks,
+                            row.threads,
+                            c.level,
+                            c.form,
+                            c.form_cost,
+                            c.rcr_cost,
+                            if c.to_rcr { "RCR" } else { "kept" },
+                        )
+                    })
+                    .collect()
+            };
             let family_lines = |row: &Row| -> Vec<String> {
                 let mut lines = Vec::new();
                 for family in &row.family_tables {
@@ -2648,6 +2682,7 @@ fn main() {
                                                     table_rows.extend(table_lines(&row));
                                                     family_rows.extend(family_lines(&row));
                                                 }
+                                                form_rows.extend(form_lines(&row));
                                                 leaf_operators.extend(operator_lines(&row));
                                             }
                                             if is_rotation && reference.is_none() {
@@ -3111,6 +3146,19 @@ fn main() {
                  | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"
             );
             for line in &family_rows {
+                println!("{line}");
+            }
+        }
+        if !form_rows.is_empty() {
+            println!();
+            println!("## Form choice");
+            println!();
+            println!(
+                "| Workload | N | kD | degrees | M2L | ranks × threads | level | form | form s | RCR s \
+                 | runs |"
+            );
+            println!("| --- | ---: | --- | --- | --- | --- | ---: | --- | ---: | ---: | --- |");
+            for line in &form_rows {
                 println!("{line}");
             }
         }

@@ -123,13 +123,13 @@ use tetraleaf_exec::helmholtz::rules::{
 };
 use tetraleaf_exec::helmholtz::{
     ChargeKind, Charges, DampingFactor, DegreeRule, Degrees, DiagonalCosts, DiagonalCounts,
-    DiagonalTimes, DiagonalTolerance, DipolePricing, Dipoles, GlobalAssignment, GlobalLocalsReport,
-    HelmholtzDiagonal, HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzFmmError, HelmholtzM2l,
-    HelmholtzPhiStep, HelmholtzSources, LevelCosts, LevelMemory, LevelShape, M2lOverride,
-    MultipoleBuffers, NodeTables, Output, PlaneWaveCounts, PlaneWavePrecision, PlaneWaveRaise,
-    PlaneWaveSplit, PlaneWaveTimes, PointsPerThread, Pruning, RcrSplit, Regime, SourceType,
-    TableStores, TopBytes, TopCap, TransferBuild, VAfterPlan, VCosts, VNear, VRaisedPrice,
-    Wavenumber, WxCosts, WxNear, YukawaVPrice, YukawaWaveChoice,
+    DiagonalTimes, DiagonalTolerance, DipolePricing, Dipoles, FormChoice, GlobalAssignment,
+    GlobalLocalsReport, HelmholtzDiagonal, HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzFmmError,
+    HelmholtzM2l, HelmholtzPhiStep, HelmholtzSources, LevelCosts, LevelFormChoice, LevelMemory,
+    LevelShape, M2lOverride, MultipoleBuffers, NodeTables, Output, PlaneWaveCounts,
+    PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit, PlaneWaveTimes, PointsPerThread, Pruning,
+    RcrSplit, Regime, SourceType, TableStores, TopBytes, TopCap, TransferBuild, VAfterPlan, VCosts,
+    VNear, VRaisedPrice, Wavenumber, WxCosts, WxNear, YukawaVPrice, YukawaWaveChoice,
 };
 use tetraleaf_exec::operator::{Isa, M2L_BLOCK_TARGETS, MulAdd, P2pChoice};
 use tetraleaf_math::Complex;
@@ -361,6 +361,10 @@ pub struct Case {
     /// `None`, the library's ([`PointsPerThread::Machine`]), in [`Case::defaults`]. The output is the
     /// same bit for bit at every setting; [`Row::pool_threads`] gives the threads built.
     pub points_per_thread: Option<PointsPerThread>,
+    /// The rule of each level's M2L form (`HelmholtzTuning::form_choice`; Helmholtz CH4.7b2a): `None`,
+    /// the library's ([`FormChoice::Rules`]), in both constructors; [`Row::form_choices`] gives the
+    /// levels it weighed.
+    pub form_choice: Option<FormChoice>,
     /// The bytes per node of the diagonal form's scratch (`HelmholtzTuning::diagonal_budget`;
     /// `None` the library's `DEFAULT_SIGNATURE_NODE_BUDGET`, in both constructors; Helmholtz
     /// CH8.0c1).
@@ -472,6 +476,7 @@ impl Case {
             global_assignment: Some(GlobalAssignment::Shared),
             dipole_prices: Some(DipolePricing::Charges),
             points_per_thread: Some(PointsPerThread::Off),
+            form_choice: None,
             diagonal_budget: None,
             signatures_per_rank: false,
             diagonal_tables_by_leader: false,
@@ -503,6 +508,7 @@ impl Case {
             global_assignment: None,
             dipole_prices: None,
             points_per_thread: None,
+            form_choice: None,
             ..Self::new(workload, k, degrees)
         }
     }
@@ -1798,6 +1804,9 @@ pub struct Row {
     /// The threads of the pools as built (`HelmholtzReport::threads`; Helmholtz CH4.7a,
     /// [`Case::points_per_thread`]), the fewest and the most over the ranks.
     pub pool_threads: [usize; 2],
+    /// The levels the form choice on the build weighed (Helmholtz CH4.7b2a; [`Case::form_choice`],
+    /// `HelmholtzOperator::form_choices`), the same on every rank; empty under the rules alone.
+    pub form_choices: Vec<LevelFormChoice>,
 }
 
 /// The Helmholtz device path's transfers, launches and placement of a [`Row`] (Helmholtz CH7.6;
@@ -2608,6 +2617,9 @@ pub fn run_output<C: CommunicatorCollectives>(
     if !case.m2l_overrides.is_empty() {
         builder = builder.tune(|t| t.m2l_overrides(case.m2l_overrides.clone()));
     }
+    if let Some(choice) = case.form_choice {
+        builder = builder.tune(|t| t.form_choice(choice));
+    }
     if let Some(cap) = case.points_per_thread {
         builder = builder.tune(|t| t.points_per_thread(cap));
     }
@@ -3125,6 +3137,7 @@ pub fn run_output<C: CommunicatorCollectives>(
             comm.all_reduce_into(&local, &mut most, SystemOperation::max());
             [fewest as usize, most as usize]
         },
+        form_choices: fmm.report().operator().form_choices().to_vec(),
     };
     Ok(Run {
         row,
