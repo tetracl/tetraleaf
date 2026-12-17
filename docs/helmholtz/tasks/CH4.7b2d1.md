@@ -194,11 +194,27 @@ Under the lane rules of 2026-12-17 (#405: "every question takes the recommended 
 3. The pool's placement as built (above): the evidence called for it; the large cases unchanged.
 4. NEON's default by the same readings once locust's runs read; until then the points cap.
 
+## State (checkpoint 2026-12-17 23:35)
+
+- Draft PR #406. Code, tests and Kathleen's runs are done on the final code (c11f8c2c; report 20e7cbe4). x86's
+  `WORK_PER_THREAD_X86` is `Some(8e-3)`; AVX2 and NEON are `None`.
+- To resume:
+  1. When locust is free (`/Volumes/data/agentt/projects/fmm-slots.md`: this lane is second in the queue, after the
+     locust lane's CH4.7b2a), sync to locust and build release.
+  2. Run `GATE=1 tools/helmholtz/ch4-7b2d1-runs.sh /data/ucahtbe/fmm/runs/ch4-7b2d1/neon threads <bin>`, then read w with
+     `ch4-7b2d1-tables.py threads`.
+  3. Run `W_SECONDS=<w> … cap` and `large-ab`, then read the adoption with `ch4-7b2d1-tables.py cap`.
+  4. If NEON passes: set `WORK_PER_THREAD_NEON`, pin it in `the_work_per_thread_by_class`, and run `ab` against a
+     c824185c build on locust.
+  5. Fill in report §5, the roadmap tick, the progress entry and the PR. Merge origin/main, mark the PR ready, and merge
+     on green.
+  6. Write the handoff memory, message fmm-8a "CH4.7b2d1 merged (#406), next group-c", and stop.
+
 ## Pending runs
 
-- locust (NEON): `GATE=1 tools/helmholtz/ch4-7b2d1-runs.sh <out> threads` then `W_SECONDS=<its w> … cap` and `large`, after
-  the mac lane's CHA.6b runs (its "done", expected about 00:30 UTC); decides NEON's w and default.
-- Kathleen: `check.sbatch root strict` (the workspace checks).
+- Kathleen: `check.sbatch root strict`, job 693589 on c11f8c2c (the workspace checks; log in the root's
+  `logs/tetraleaf-check-693589.out`). Waits: the PR's Checks.
+- locust (NEON): `threads`, `cap`, `large-ab`, `ab` (above). Waits: NEON's default, report §5, the PR's readiness.
 
 ## Open questions
 
