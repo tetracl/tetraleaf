@@ -19,14 +19,17 @@
 # runs      a comma list of: node (ours at every split of SPLITS, A and B; FMM3D's grid, both builds;
 #           FMM3D timed at the matched eps, both builds, A and B), t1 (ours 1 x 1, FMM3D on one thread
 #           at the matched eps), cross (the full-target crosscheck against FMM3D at 1e-12, the worst
-#           box), levels (FMM3D's timed builds per level), memory (ours per node), rustfft (ours with
-#           the rustfft φ step), vec8 (8 vectors), pot (potentials only), boxes (helmholtz_boxes under
-#           the defaults), laplace (Laplace beside lfmm3d)
+#           box), levels (FMM3D's timed builds per level), memory (ours per node, `--node-memory`, one
+#           untimed launch per split), rustfft (ours with the rustfft φ step), vec8 and pot (modifiers
+#           since CH9.1a2a: the row's other runs with 8 vectors in one call, FMM3D's `hfmm3d_s_c_g_vec`,
+#           or potentials only, `hfmm3d_s_c_p`), boxes (helmholtz_boxes under the defaults), laplace
+#           (Laplace beside lfmm3d)
 # machines  a comma list of K (Kathleen) and L (locust), each optionally :<build> naming the one FMM3D
 #           build that fits the machine's memory (default both, `default` and `fastker`): `default` failed
 #           on Kathleen's 180 GB at W2, kD = 500, and took 442-447 GB on locust at W1, kD = 1000 (CH4.5),
 #           so W2 above kD = 500 and W1 at 1000 take `fastker` alone on both, W1 at 700 on Kathleen
-# needs     - (the harness runs it) or a2 (a feature of CH9.1a2; listed with an estimated time)
+# needs     - (the harness runs it) or a2 (a feature of CH9.1a2b, the grid and Laplace's rows; listed with an
+#           estimated time; CH9.1a2a enabled the vec8, pot and memory rows)
 # origin    CH9.1, or the gate's finding (review date and ID)
 
 # Tier 1: CH9.1's core. W1-W4 over D1's range under the library's defaults, both FMM3D builds, matched
@@ -65,10 +68,10 @@
 1 lv-w1-100  w1@100                 complex charges T3 levels         K,L          -  CH9.1
 1 lv-w1-500  w1@500                 complex charges T3 levels         K,L          -  CH9.1
 1 lv-w3-100  w3@100                 complex charges T3 levels         K,L          -  CH9.1
-1 mem-w1-500 w1@500                 complex charges T3 memory         K,L          a2 CH9.1
-1 mem-w2-500 w2@500                 complex charges T3 memory         K,L          a2 CH9.1
-1 mem-w3-100 w3@100                 complex charges T3 memory         K,L          a2 CH9.1
-1 mem-w3u    w3:1000000@500         complex charges T3 memory         K,L          a2 CH9.1
+1 mem-w1-500 w1@500                 complex charges T3 memory         K,L          -  CH9.1
+1 mem-w2-500 w2@500                 complex charges T3 memory         K,L          -  CH9.1
+1 mem-w3-100 w3@100                 complex charges T3 memory         K,L          -  CH9.1
+1 mem-w3u    w3:1000000@500         complex charges T3 memory         K,L          -  CH9.1
 
 # Tier 2: CH9.1's other kinds: real charges, complex k and Yukawa where FMM3D meets its eps (CH5.3: Im kD
 # <= 30; CH2.5), dipoles (the reference P2P's, CH9.0b1's question 1), the rustfft φ step beside the
@@ -94,12 +97,12 @@
 2 cd-w1-100  w1@100                 complex both    T3 node           K,L          -  CH9.1 (CH9.0)
 2 fft-w1-500 w1@500                 complex charges T3 rustfft        K,L          -  CH9.1 (A20)
 2 fft-w3-100 w3@100                 complex charges T3 rustfft        K,L          -  CH9.1 (A20)
-2 v8-w1-100  w1@100                 complex charges T3 vec8           K,L          a2 CH9.1
-2 v8-w1-500  w1@500                 complex charges T3 vec8           K,L          a2 CH9.1
-2 v8-w3-100  w3@100                 complex charges T3 vec8           K,L          a2 CH9.1
-2 pot-w1-100 w1@100                 complex charges T3 pot            K,L          a2 CH9.1
-2 pot-w1-500 w1@500                 complex charges T3 pot            K,L          a2 CH9.1
-2 pot-w3-100 w3@100                 complex charges T3 pot            K,L          a2 CH9.1
+2 v8-w1-100  w1@100                 complex charges T3 node,vec8      K,L          -  CH9.1
+2 v8-w1-500  w1@500                 complex charges T3 node,vec8      K,L          -  CH9.1
+2 v8-w3-100  w3@100                 complex charges T3 node,vec8      K,L          -  CH9.1
+2 pot-w1-100 w1@100                 complex charges T3 node,pot       K,L          -  CH9.1
+2 pot-w1-500 w1@500                 complex charges T3 node,pot       K,L          -  CH9.1
+2 pot-w3-100 w3@100                 complex charges T3 node,pot       K,L          -  CH9.1
 
 # Tier 3: the H4 gate's Also (review 2026-11-24 and 2026-11-25; the user on #258 and #262: "Accept all
 # (Recommended)"). B13 is every row's second match (the `eps` stage); B16's comparison is tier 1. The

@@ -113,7 +113,8 @@
 //! Helmholtz harness examples' one parser, and so are its other settings (`--rule` with every
 //! rule's name or constants, `--yukawa`, `--complex`, the near rules, the M2L's and the H8
 //! settings: one value each, but `--eps`), named in a line "Settings named:" under the header when
-//! given; `--degree`, `--vectors`, `--no-gradients` and `--table-store` are refused.
+//! given; `--degree`, `--vectors`, `--no-gradients` and `--table-store` are refused (`--vectors` and
+//! `--no-gradients` taken since Helmholtz CH9.1a2a, below).
 //!
 //! Helmholtz CH7.6 added to `compare` its own flag `--backend host|cpu|cuda` (default `host`; `Case::backend`,
 //! `HelmholtzFmmBuilder::backend`): `cpu` and `cuda` run the Helmholtz device path (f64), each only
@@ -127,9 +128,20 @@
 //! transfers, launches and syncs summed over the ranks, and the M2L launches by family
 //! (`Row::device`, `HelmholtzDeviceCounters`).
 //!
+//! Helmholtz CH9.1a2a: `--vectors m` and `--no-gradients` for `problem`, `errors` and `compare`
+//! (`Case::vectors`, `Case::gradients`): `problem` writes m vectors as the driver's `NDFMMHV1`
+//! (`helmholtz_fmm3d::write_vectors_problem`), FMM3D's runs are read one entry per vector from
+//! `NDFMMHO2` (`read_sampled_vectors`; the driver's PG = 1 for potentials only), both codes'
+//! errors are over all vectors together (`sample_errors_all`, `Row::errors`' last entry), ∇φ's
+//! cells read `–` without gradients, and the header names the vectors and "potentials only";
+//! a run whose vectors or gradients differ from the case's stops every rank, and `--reference`
+//! takes one vector with gradients (refused before MPI otherwise). `compare --node-memory ms`
+//! (`Case::node_memory`, Linux) adds a table "Node memory" after the others, a row per ε:
+//! `NodeMemory::cells`, the columns of `helmholtz_accuracy`'s table of that name.
+//!
 //! Run in release mode, on any number of ranks for `compare` (each rank passes a
 //! contiguous block of the points, rank 0 prints), with one BLAS thread. One charge
-//! vector, gradients on. Timings are wall times on this machine: ours the build and the
+//! vector, gradients on, unless `--vectors` or `--no-gradients` says otherwise. Timings are wall times on this machine: ours the build and the
 //! evaluation (slowest rank), FMM3D's the whole call (its setup included; it keeps
 //! nothing between calls). Reported, never asserted.
 
@@ -147,10 +159,12 @@ use tetraleaf_validate::helmholtz_accuracy::{
 };
 use tetraleaf_validate::helmholtz_flags::{Arity, Base, HarnessFlags};
 use tetraleaf_validate::helmholtz_fmm3d::{
-    Crosscheck, Grid, Values, crosscheck, crosscheck_values, maxrss, problem_bytes, read_full,
-    read_sampled, sample_errors, seconds, tree_seconds,
+    Crosscheck, Grid, Values, crosscheck, crosscheck_values, maxrss, problem_bytes,
+    read_full_vectors, read_sampled_vectors, sample_errors_all, seconds, tree_seconds,
+    vectors_problem_bytes,
 };
 use tetraleaf_validate::helmholtz_workloads::{SEED, Workload};
+use tetraleaf_validate::node_memory::{NODE_MEMORY_ALIGNMENT, NODE_MEMORY_COLUMNS};
 
 /// `eprintln!` in one write (Helmholtz CH5.3): `eprintln!` writes a line in several pieces, and
 /// Open MPI 5's output forwarding put some of those pieces into the launch's stdout, the table
@@ -226,7 +240,8 @@ fn arguments() -> Arguments {
              usage: helmholtz_fmm3d problem|compare|errors [--workload w1|w2|w3|w3:<n>|w4-<distribution>:<n>] \
              [--kd x] [--kim y] [--charges real|complex] [--density random|planewave|constant] \
              [--sources charges|dipoles|both] [--moments random|normal] \
-             [--settings harness|defaults] [--samples n] [--out FILE] \
+             [--settings harness|defaults] [--samples n] [--vectors m] [--no-gradients] \
+             [--node-memory ms] [--out FILE] \
              [--eps e,…] [--fmm3d label=PREFIX,…] [--reference e] [--problem FILE] \
              [--threads t] [--oracle-threads t] [--p2p auto|reference|<isa>] \
              [--evaluations n] [--c-leaf c] [--leaf-size n] [--rule calibrated|ch4-3c3|…] \
@@ -240,10 +255,11 @@ fn arguments() -> Arguments {
         usage("no step")
     };
     let (flags, own) = HarnessFlags::parse(rest, &OWN).unwrap_or_else(|e| usage(&e.to_string()));
-    // One setting per launch, the gradients on, one vector, the degrees by `--eps`.
+    // One setting per launch, the degrees by `--eps`; several vectors and potentials only since
+    // Helmholtz CH9.1a2a.
     flags
         .single(&["--eps"])
-        .and_then(|()| flags.refuse(&["--degree", "--vectors", "--no-gradients", "--table-store"]))
+        .and_then(|()| flags.refuse(&["--degree", "--table-store"]))
         .unwrap_or_else(|e| usage(&e.to_string()));
     if flags.s7() {
         usage("`--rule s7` is helmholtz_accuracy's");
@@ -311,6 +327,12 @@ fn arguments() -> Arguments {
     if !valid {
         usage("the step and its files do not go together");
     }
+    // The crosscheck measures one vector with gradients (Helmholtz CH9.1a2a).
+    if parsed.reference.is_some()
+        && (parsed.flags.vectors.is_some_and(|m| m > 1) || parsed.flags.gradients == Some(false))
+    {
+        usage("`--reference` takes one vector with gradients");
+    }
     parsed
 }
 
@@ -349,10 +371,17 @@ fn case_oracle(
 ) -> Oracle {
     let threads = arguments.oracle_threads.unwrap_or(arguments.threads);
     let Some(dir) = &arguments.oracle_cache else {
-        return Oracle::sharded(complex_k(case), problem, true, threads, world);
+        return Oracle::sharded(complex_k(case), problem, case.gradients, threads, world);
     };
-    let (oracle, source) = Oracle::cached(dir, complex_k(case), problem, true, threads, world)
-        .unwrap_or_else(|e| fail(e.to_string()));
+    let (oracle, source) = Oracle::cached(
+        dir,
+        complex_k(case),
+        problem,
+        case.gradients,
+        threads,
+        world,
+    )
+    .unwrap_or_else(|e| fail(e.to_string()));
     if world.rank() == 0 {
         match source {
             OracleSource::Read(path) => log_line!("oracle: read from {}", path.display()),
@@ -413,57 +442,84 @@ fn fail(message: String) -> ! {
     std::process::exit(1);
 }
 
-/// One FMM3D output: its sampled values, its full values if written, its seconds and
-/// threads, and its launch's peak resident bytes if the log has them.
+/// An error in `digits` significant places after the first, or `–` where it is not measured
+/// (NaN: ∇φ of potentials only, Helmholtz CH9.1a2a).
+fn error_cell(error: f64, digits: usize) -> String {
+    if error.is_nan() {
+        "–".into()
+    } else {
+        format!("{error:.digits$e}")
+    }
+}
+
+/// One FMM3D output: its sampled values and its full values if written, one entry per
+/// charge vector (Helmholtz CH9.1a2a), its seconds and threads, and its launch's peak resident
+/// bytes if the log has them.
 struct Fmm3dRun {
-    sampled: Values,
-    full: Option<Values>,
+    sampled: Vec<Values>,
+    full: Option<Vec<Values>>,
     seconds: Option<(f64, usize)>,
     memory: Option<u64>,
 }
 
 /// Reads `PREFIX-<token>.out`, `PREFIX-<token>.full.out` (if present) and the seconds of
-/// `token` in `PREFIX.log` (if present); checks the full output at the samples against
-/// the sampled output, bit for bit.
-fn read_run(prefix: &Path, token: &str, problem: &Problem) -> Fmm3dRun {
+/// `token` in `PREFIX.log` (if present); checks that they hold the case's vectors, gradients
+/// where it has them, and the full output at the samples against the sampled output, bit for
+/// bit.
+fn read_run(prefix: &Path, token: &str, problem: &Problem, case: &Case) -> Fmm3dRun {
     let name = |suffix: &str| PathBuf::from(format!("{}{suffix}", prefix.display()));
-    let sampled =
-        read_sampled(&name(&format!("-{token}.out"))).unwrap_or_else(|e| fail(e.to_string()));
-    if sampled.len() != problem.sample.len() {
-        fail(format!(
-            "{}: {} samples, the case has {}",
-            prefix.display(),
-            sampled.len(),
-            problem.sample.len()
-        ));
-    }
-    let full_path = name(&format!("-{token}.full.out"));
-    let full = full_path.exists().then(|| {
-        let full = read_full(&full_path).unwrap_or_else(|e| fail(e.to_string()));
-        if full.len() != problem.len() {
+    let fits = |path: &Path, vectors: &[Values], count: usize| {
+        let gradients = vectors.iter().all(|v| !v.gradient.is_empty());
+        if vectors.len() != case.vectors || gradients != case.gradients {
+            let with = |g: bool| {
+                if g {
+                    "with gradients"
+                } else {
+                    "potentials only"
+                }
+            };
             fail(format!(
-                "{}: {} points, the case has {}",
-                full_path.display(),
-                full.len(),
-                problem.len()
+                "{}: vectors {}, {}; the case: vectors {}, {}",
+                path.display(),
+                vectors.len(),
+                with(gradients),
+                case.vectors,
+                with(case.gradients),
             ));
         }
-        let at = full.at(&problem.sample);
+        if let Some(v) = vectors.iter().find(|v| v.len() != count) {
+            fail(format!(
+                "{}: {} targets, the case has {count}",
+                path.display(),
+                v.len()
+            ));
+        }
+    };
+    let sampled_path = name(&format!("-{token}.out"));
+    let sampled = read_sampled_vectors(&sampled_path).unwrap_or_else(|e| fail(e.to_string()));
+    fits(&sampled_path, &sampled, problem.sample.len());
+    let full_path = name(&format!("-{token}.full.out"));
+    let full = full_path.exists().then(|| {
+        let full = read_full_vectors(&full_path).unwrap_or_else(|e| fail(e.to_string()));
+        fits(&full_path, &full, problem.len());
         let same = |a: &[tetraleaf_math::Complex<f64>], b: &[tetraleaf_math::Complex<f64>]| {
             a.iter()
                 .zip(b)
                 .all(|(x, y)| x.re.to_bits() == y.re.to_bits() && x.im.to_bits() == y.im.to_bits())
         };
-        let gradients_same = at
-            .gradient
-            .iter()
-            .zip(&sampled.gradient)
-            .all(|(a, b)| same(a, b));
-        if !same(&at.potential, &sampled.potential) || !gradients_same {
-            fail(format!(
-                "{}: the full output differs from the sampled one",
-                full_path.display()
-            ));
+        for (whole, sampled) in full.iter().zip(&sampled) {
+            let at = whole.at(&problem.sample);
+            let gradients_same = at
+                .gradient
+                .iter()
+                .zip(&sampled.gradient)
+                .all(|(a, b)| same(a, b));
+            if !same(&at.potential, &sampled.potential) || !gradients_same {
+                fail(format!(
+                    "{}: the full output differs from the sampled one",
+                    full_path.display()
+                ));
+            }
         }
         full
     });
@@ -483,9 +539,10 @@ fn read_run_or_failed(
     prefix: &Path,
     token: &str,
     problem: &Problem,
+    case: &Case,
 ) -> Result<Fmm3dRun, Option<u64>> {
     if Path::new(&format!("{}-{token}.out", prefix.display())).exists() {
-        Ok(read_run(prefix, token, problem))
+        Ok(read_run(prefix, token, problem, case))
     } else {
         Err(std::fs::read_to_string(format!("{}.log", prefix.display()))
             .ok()
@@ -649,7 +706,7 @@ fn errors(arguments: &Arguments, case: &Case, problem: &Problem, workload: Workl
             arguments
                 .eps
                 .iter()
-                .map(|e| read_run_or_failed(prefix, e, problem))
+                .map(|e| read_run_or_failed(prefix, e, problem, case))
                 .collect()
         })
         .collect();
@@ -671,10 +728,11 @@ fn errors(arguments: &Arguments, case: &Case, problem: &Problem, workload: Workl
         "N = {}, {} sampled targets; the ratios are each run's errors over the first run's \
          ({}) at the same eps; \"tree s\" FMM3D's setup (its subdivision rule, tree and sort) \
          timed once apart from the calls, which include it (Helmholtz CH4.5), \"memory GB\" \
-         the launch's peak resident size",
+         the launch's peak resident size{}",
         problem.len(),
         problem.sample.len(),
-        arguments.fmm3d[0].0
+        arguments.fmm3d[0].0,
+        interface_note(case)
     );
     println!();
     println!(
@@ -689,7 +747,7 @@ fn errors(arguments: &Arguments, case: &Case, problem: &Problem, workload: Workl
         let first = runs[0][j]
             .as_ref()
             .ok()
-            .map(|run| sample_errors(&run.sampled, &oracle, 0));
+            .map(|run| sample_errors_all(&run.sampled, &oracle));
         for ((label, prefix), run) in arguments.fmm3d.iter().zip(&runs) {
             let run = match &run[j] {
                 Ok(run) => run,
@@ -705,7 +763,7 @@ fn errors(arguments: &Arguments, case: &Case, problem: &Problem, workload: Workl
                     continue;
                 }
             };
-            let e = sample_errors(&run.sampled, &oracle, 0);
+            let e = sample_errors_all(&run.sampled, &oracle);
             let (time, threads) = run.seconds.map_or((dash(), dash()), |(s, t)| {
                 (format!("{s:.3}"), t.to_string())
             });
@@ -713,15 +771,19 @@ fn errors(arguments: &Arguments, case: &Case, problem: &Problem, workload: Workl
                 .ok()
                 .and_then(|log| tree_seconds(&log, token))
                 .map_or_else(dash, |s| format!("{s:.3}"));
-            let over = |i: usize| first.map_or_else(dash, |f| format!("{:.3}", e[i] / f[i]));
+            let over = |i: usize| {
+                first
+                    .filter(|_| !e[i].is_nan())
+                    .map_or_else(dash, |f| format!("{:.3}", e[i] / f[i]))
+            };
             println!(
-                "| {} | {} | {} | {token} | {label} | {threads} | {time} | {:.3e} | {:.3e} | {} | {} \
+                "| {} | {} | {} | {token} | {label} | {threads} | {time} | {} | {} | {} | {} \
                  | {tree} | {} |",
                 workload.name(),
                 problem.len(),
                 arguments.kd,
-                e[0],
-                e[1],
+                error_cell(e[0], 3),
+                error_cell(e[1], 3),
                 over(0),
                 over(1),
                 run.memory.map_or_else(dash, gigabytes),
@@ -740,12 +802,17 @@ fn main() {
     );
     case.backend = arguments.backend;
     let problem = Problem::new(&case);
-    let bytes = problem_bytes(&problem, 0, SEED);
+    // Several vectors (Helmholtz CH9.1a2a) in FMM3D's vectorised problem file.
+    let bytes = if case.vectors > 1 {
+        vectors_problem_bytes(&problem, SEED)
+    } else {
+        problem_bytes(&problem, 0, SEED)
+    };
     if arguments.step == "problem" {
         let out = arguments.out.as_ref().expect("checked");
         std::fs::write(out, &bytes).unwrap_or_else(|e| fail(format!("{}: {e}", out.display())));
         println!(
-            "helmholtz_fmm3d: {} at kD = {} + {}i, {} charges, {}: {} points, {} samples -> {}",
+            "helmholtz_fmm3d: {} at kD = {} + {}i, {} charges, {}: {} points, {} samples{} -> {}",
             workload.name(),
             arguments.kd,
             arguments.kim,
@@ -753,6 +820,11 @@ fn main() {
             sources_name(&case),
             problem.len(),
             problem.sample.len(),
+            if case.vectors > 1 {
+                format!(", {} vectors", case.vectors)
+            } else {
+                String::new()
+            },
             out.display()
         );
         return;
@@ -775,7 +847,7 @@ fn main() {
     }
     let reference = arguments.reference.as_ref().map(|token| {
         let prefix = &arguments.fmm3d[0].1;
-        let run = read_run(prefix, token, &problem);
+        let run = read_run(prefix, token, &problem, &case);
         if run.full.is_none() {
             fail(format!("{}-{token}.full.out is missing", prefix.display()));
         }
@@ -788,7 +860,7 @@ fn main() {
             arguments
                 .eps
                 .iter()
-                .map(|e| read_run_or_failed(prefix, e, &problem))
+                .map(|e| read_run_or_failed(prefix, e, &problem, &case))
                 .collect()
         })
         .collect();
@@ -811,8 +883,8 @@ fn main() {
         println!();
         println!(
             "Machine: {}, {}, {}; ours on {} ranks × {} threads; BLAS threads: \
-             OPENBLAS_NUM_THREADS={}; N = {}, {} sampled targets, one {} charge vector \
-             ({}), {}; our settings: {}{}; the φ step: {}",
+             OPENBLAS_NUM_THREADS={}; N = {}, {} sampled targets, {} {} charge {} \
+             ({}), {}{}; our settings: {}{}; the φ step: {}",
             cpu_model(),
             cores(),
             target(),
@@ -821,12 +893,27 @@ fn main() {
             std::env::var("OPENBLAS_NUM_THREADS").unwrap_or_else(|_| "unset".into()),
             problem.len(),
             problem.sample.len(),
+            if case.vectors == 1 {
+                "one".to_string()
+            } else {
+                case.vectors.to_string()
+            },
             match case.charges {
                 ChargeKind::Real => "real",
                 ChargeKind::Complex => "complex",
             },
+            if case.vectors == 1 {
+                "vector"
+            } else {
+                "vectors"
+            },
             case.density.name(),
             sources_name(&case),
+            if case.gradients {
+                ""
+            } else {
+                ", potentials only"
+            },
             if arguments.flags.base == Base::Defaults {
                 "the library's defaults (Case::defaults)"
             } else {
@@ -858,7 +945,7 @@ fn main() {
             println!("Settings named: {}", others.join(" "));
         }
         if let Some((token, run)) = &reference {
-            let e = sample_errors(&run.sampled, &oracle, 0);
+            let e = sample_errors_all(&run.sampled, &oracle);
             let time = run
                 .seconds
                 .map_or("–".into(), |(s, t)| format!("{s:.2} s on {t} threads"));
@@ -883,6 +970,7 @@ fn main() {
     let mut level_table: Vec<String> = Vec::new();
     let mut work_table: Vec<String> = Vec::new();
     let mut device_table: Vec<String> = Vec::new();
+    let mut memory_table: Vec<String> = Vec::new();
     for (j, token) in arguments.eps.iter().enumerate() {
         let eps: f64 = token.parse().expect("checked");
         case.degrees = Degrees::Tolerance(eps);
@@ -900,7 +988,7 @@ fn main() {
                 0,
                 &problem,
                 &block,
-                r.full.as_ref().expect("checked"),
+                &r.full.as_ref().expect("checked")[0],
                 &grid,
                 &world,
             )
@@ -924,7 +1012,7 @@ fn main() {
         }
         let errors = row.errors.last().expect("an entry over all vectors");
         println!(
-            "| {} | {} | {kd} | {token} | ours {}({}) | {} × {} | {} | {} | {} | {:.2e} | {:.2e} | {} | {:016x} | {} |",
+            "| {} | {} | {kd} | {token} | ours {}({}) | {} × {} | {} | {} | {} | {} | {} | {} | {:016x} | {} |",
             workload.name(),
             problem.len(),
             match row.backend {
@@ -937,8 +1025,8 @@ fn main() {
             degrees_string(&row.degrees),
             seconds_cell(row.build),
             seconds_cell(row.evaluate),
-            errors[0],
-            errors[1],
+            error_cell(errors[0], 2),
+            error_cell(if case.gradients { errors[1] } else { f64::NAN }, 2),
             crosscheck_cells(check.as_ref(), eps),
             row.checksum,
             our_memory(row),
@@ -964,6 +1052,9 @@ fn main() {
         if let Some(device) = &row.device {
             device_table.push(device_row(device, token));
         }
+        if let Some(memory) = &row.node_memory {
+            memory_table.push(format!("| {token} | {} |", memory.cells()));
+        }
         for ((label, _), runs) in arguments.fmm3d.iter().zip(&fmm3d) {
             let run = match &runs[j] {
                 Ok(run) => run,
@@ -979,11 +1070,11 @@ fn main() {
                     continue;
                 }
             };
-            let e = sample_errors(&run.sampled, &oracle, 0);
+            let e = sample_errors_all(&run.sampled, &oracle);
             let check = match (&reference, &run.full) {
                 (Some((_, r)), Some(full)) => Some(crosscheck_values(
-                    full,
-                    r.full.as_ref().expect("checked"),
+                    &full[0],
+                    &r.full.as_ref().expect("checked")[0],
                     &problem.points,
                     &grid,
                 )),
@@ -1002,11 +1093,11 @@ fn main() {
                 (format!("{s:.2}"), t.to_string())
             });
             println!(
-                "| {} | {} | {kd} | {token} | FMM3D {label} | {threads} | eps = {token} | – | {time} | {:.2e} | {:.2e} | {} | – | {} |",
+                "| {} | {} | {kd} | {token} | FMM3D {label} | {threads} | eps = {token} | – | {time} | {} | {} | {} | – | {} |",
                 workload.name(),
                 problem.len(),
-                e[0],
-                e[1],
+                error_cell(e[0], 2),
+                error_cell(e[1], 2),
                 crosscheck_cells(check.as_ref(), eps),
                 run.memory.map_or("–".into(), gigabytes),
             );
@@ -1113,7 +1204,40 @@ fn main() {
                 println!("{line}");
             }
         }
+        if !memory_table.is_empty() {
+            println!();
+            println!("## Node memory");
+            println!();
+            println!(
+                "Ours per node under `--node-memory` (Helmholtz CH9.1a2a; `Row::node_memory`, as \
+                 `helmholtz_accuracy`'s table): the node's proportional set sizes summed over its \
+                 ranks (shared pages once) before the build, at their peak and at the end, in GB; \
+                 the sampler slows the ranks, so this launch's times are not read."
+            );
+            println!();
+            println!("| ε | {NODE_MEMORY_COLUMNS} |");
+            println!("| --- | {NODE_MEMORY_ALIGNMENT} |");
+            for line in &memory_table {
+                println!("{line}");
+            }
+        }
     }
+}
+
+/// The errors' sentence for several vectors or potentials only (Helmholtz CH9.1a2a), empty for
+/// one vector with gradients.
+fn interface_note(case: &Case) -> String {
+    let mut note = String::new();
+    if case.vectors > 1 {
+        note += &format!(
+            "; {} charge vectors, the errors over all of them together",
+            case.vectors
+        );
+    }
+    if !case.gradients {
+        note += "; potentials only, ∇φ not computed (–)";
+    }
+    note
 }
 
 /// The rows of the table "Work" of a run at `token` (Helmholtz CH7.6): per level the counts by kind

@@ -82,6 +82,30 @@
 !   sampled(s); no targets (t = 0)
 ! runs this check after the charges' one, and calls `hfmm3d_s_d_g` (kind 1) or `hfmm3d_s_cd_g`
 ! (kind 2), and for `direct` `h3ddirectdg` or `h3ddirectcdg`; its outputs are the charges'.
+!
+! Several vectors and potentials only (Helmholtz CH9.1a2a): the `helmholtz` mode takes a ninth
+! argument PG, 2 (gradients, the default) or 1 (potentials only),
+!
+!     fmm3d_driver helmholtz PROBLEM PREFIX ZK_RE ZK_IM TOKEN[,TOKEN...] [REPEAT [FULL [PG]]]
+!
+! and reads a problem of m charge vectors, magic 'NDFMMHV1':
+!   'NDFMMHV1', int64 n, s, t = 0, seed, m; real(8) sources(3,n); complex(16) charges(m,n)
+!   (FMM3D's charge(nd,n)); int64 sampled(s)
+! A problem of m vectors or PG = 1 calls `hfmm3d_s_c_g_vec` (PG 2), `hfmm3d_s_c_p` (one vector,
+! PG 1) or `hfmm3d_s_c_p_vec` (PG 1) with nd = m, and for `direct` `h3ddirectcg` or `h3ddirectcp`
+! with nd = m; dipoles and targets keep one vector with gradients. It writes
+!   'NDFMMHO2', int64 s, t = 0, m, pg; complex(16) pot(m,s), and grad(m,3,s) where pg = 2
+! (and with FULL = 1 'NDFMMHF2', int64 n, m, pg; pot(m,n), grad(m,3,n) where pg = 2), the
+! `helmholtz: problem` line naming vectors= and pg=; one vector with gradients keeps the files
+! above byte for byte. Before such a problem it runs
+!
+!     fmm3d_driver helmholtz-vec-check
+!
+! (also on its own): 200 sources, 3 complex charge vectors, k = 2.5 + 0.5i, eps 1e-12;
+! `hfmm3d_s_c_g_vec` against three `hfmm3d_s_c_g` calls, `hfmm3d_s_c_p` against `hfmm3d_s_c_g`'s
+! potential and `hfmm3d_s_c_p_vec` against the three; one `helmholtz-vec-check:` line per
+! comparison with its largest difference over the largest value, and status 1 unless each is
+! at most 1e-12.
 program fmm3d_driver
   use omp_lib
   implicit none
@@ -107,6 +131,9 @@ program fmm3d_driver
     else if (arg == 'helmholtz-dipole-check') then
       if (.not. helmholtz_dipole_check()) stop 1
       stop
+    else if (arg == 'helmholtz-vec-check') then
+      if (.not. helmholtz_vec_check()) stop 1
+      stop
     else if (arg == 'helmholtz') then
       call helmholtz_run()
       stop
@@ -116,7 +143,8 @@ program fmm3d_driver
     print '(a)', 'usage: fmm3d_driver PROBLEM PREFIX EPS[,EPS...] CALLS WARMUP VEC [FULL]'
     print '(a)', '       fmm3d_driver helmholtz-check'
     print '(a)', '       fmm3d_driver helmholtz-dipole-check'
-    print '(a)', '       fmm3d_driver helmholtz PROBLEM PREFIX ZK_RE ZK_IM TOKEN[,TOKEN...] [REPEAT [FULL]]'
+    print '(a)', '       fmm3d_driver helmholtz-vec-check'
+    print '(a)', '       fmm3d_driver helmholtz PROBLEM PREFIX ZK_RE ZK_IM TOKEN[,TOKEN...] [REPEAT [FULL [PG]]]'
     stop 2
   end if
   call get_command_argument(1, problem)
@@ -398,20 +426,23 @@ contains
   subroutine helmholtz_run()
     character(len=4096) :: hproblem, hprefix, hlist, htoken, harg
     character(len=8) :: hmagic
-    integer(8) :: hheader(4), hn, hs, ht, hrepeat, hfull, r, ier, jj, hkind
+    integer(8) :: hheader(4), hn, hs, ht, hrepeat, hfull, r, ier, jj, hkind, hm, hpg
     integer(8), allocatable :: sampled(:)
     real(8), allocatable :: sources(:,:), targets(:,:), at(:,:)
     complex(8), allocatable :: charges(:), hpot(:), hgrad(:,:), spot(:), sgrad(:,:)
     complex(8), allocatable :: dipvec(:,:)
     complex(8), allocatable :: tpot(:), tgrad(:,:)
+    ! Several vectors or potentials only (Helmholtz CH9.1a2a): FMM3D's (nd, ...) arrays.
+    complex(8), allocatable :: vcharges(:,:), vpot(:,:), vgrad(:,:,:), vspot(:,:), vsgrad(:,:,:)
+    logical :: vectors
     complex(8) :: zk
     real(8) :: zre, zim, heps, best, ht0, ht1, htree
     integer :: hstart, hcomma, hunit
     logical :: direct
     character(len=256) :: hbind, hplaces
 
-    if (command_argument_count() < 6 .or. command_argument_count() > 8) then
-      print '(a)', 'usage: fmm3d_driver helmholtz PROBLEM PREFIX ZK_RE ZK_IM TOKEN[,TOKEN...] [REPEAT [FULL]]'
+    if (command_argument_count() < 6 .or. command_argument_count() > 9) then
+      print '(a)', 'usage: fmm3d_driver helmholtz PROBLEM PREFIX ZK_RE ZK_IM TOKEN[,TOKEN...] [REPEAT [FULL [PG]]]'
       stop 2
     end if
     call get_command_argument(2, hproblem)
@@ -427,9 +458,18 @@ contains
       read (harg, *) hrepeat
     end if
     hfull = 0
-    if (command_argument_count() == 8) then
+    if (command_argument_count() >= 8) then
       call get_command_argument(8, harg)
       read (harg, *) hfull
+    end if
+    hpg = 2
+    if (command_argument_count() == 9) then
+      call get_command_argument(9, harg)
+      read (harg, *) hpg
+    end if
+    if (hpg /= 1 .and. hpg /= 2) then
+      print '(a)', 'helmholtz: PG is 1 (potentials) or 2 (gradients)'
+      stop 2
     end if
     zk = cmplx(zre, zim, kind=8)
     if (.not. helmholtz_check()) stop 1
@@ -437,7 +477,7 @@ contains
     open (newunit=hunit, file=hproblem, access='stream', form='unformatted', status='old', &
         action='read')
     read (hunit) hmagic
-    if (hmagic /= 'NDFMMHP1' .and. hmagic /= 'NDFMMHD1') then
+    if (hmagic /= 'NDFMMHP1' .and. hmagic /= 'NDFMMHD1' .and. hmagic /= 'NDFMMHV1') then
       print '(a)', 'helmholtz: not a Helmholtz problem file: '//trim(hproblem)
       stop 1
     end if
@@ -446,6 +486,15 @@ contains
     hs = hheader(2)
     ht = hheader(3)
     hkind = 0
+    hm = 1
+    if (hmagic == 'NDFMMHV1') then
+      read (hunit) hm
+      if (hm < 1 .or. ht /= 0) then
+        print '(a)', 'helmholtz: a problem of vectors needs m >= 1 and no targets: '//trim(hproblem)
+        stop 1
+      end if
+    end if
+    vectors = hmagic == 'NDFMMHV1' .or. hpg == 1
     if (hmagic == 'NDFMMHD1') then
       read (hunit) hkind
       if ((hkind /= 1 .and. hkind /= 2) .or. ht /= 0) then
@@ -457,8 +506,18 @@ contains
     allocate (dipvec(3,hn))
     charges = 0
     dipvec = 0
+    if (vectors .and. (hkind /= 0 .or. ht /= 0)) then
+      print '(a)', 'helmholtz: dipoles and targets take one vector with gradients: '//trim(hproblem)
+      stop 1
+    end if
     read (hunit) sources
-    if (hkind /= 1) read (hunit) charges
+    allocate (vcharges(hm,hn))
+    if (hmagic == 'NDFMMHV1') then
+      read (hunit) vcharges
+    else if (hkind /= 1) then
+      read (hunit) charges
+      vcharges(1,:) = charges
+    end if
     if (hkind /= 0) read (hunit) dipvec
     read (hunit) sampled
     if (ht > 0) read (hunit) targets(:,1:ht)
@@ -469,6 +528,7 @@ contains
     end if
     allocate (at(3,hs), hpot(hn), hgrad(3,hn), spot(hs), sgrad(3,hs))
     allocate (tpot(max(ht, 1_8)), tgrad(3,max(ht, 1_8)))
+    if (vectors) allocate (vpot(hm,hn), vgrad(hm,3,hn), vspot(hm,hs), vsgrad(hm,3,hs))
     do jj = 1, hs
       at(:,jj) = sources(:,sampled(jj) + 1)
     end do
@@ -477,6 +537,10 @@ contains
     if (hkind /= 0) then
       print '(a,i0)', 'helmholtz: dipoles kind=', hkind
       if (.not. helmholtz_dipole_check()) stop 1
+    end if
+    if (vectors) then
+      print '(a,i0,a,i0)', 'helmholtz: problem vectors=', hm, ' pg=', hpg
+      if (.not. helmholtz_vec_check()) stop 1
     end if
     call get_environment_variable('OMP_PROC_BIND', hbind)
     call get_environment_variable('OMP_PLACES', hplaces)
@@ -498,7 +562,7 @@ contains
       htree = -1
       if (.not. direct) then
         read (htoken, *) heps
-        htree = helmholtz_tree_seconds(heps, sources, hn, targets, ht)
+        htree = helmholtz_tree_seconds(heps, sources, hn, targets, ht, hpg)
       end if
       best = huge(1d0)
       do r = 1, hrepeat
@@ -506,8 +570,25 @@ contains
         sgrad = 0
         tpot = 0
         tgrad = 0
+        if (vectors) then
+          vspot = 0
+          vsgrad = 0
+        end if
         ht0 = omp_get_wtime()
-        if (direct .and. hkind == 1) then
+        if (vectors .and. direct .and. hpg == 2) then
+          call h3ddirectcg(hm, zk, sources, vcharges, hn, at, hs, vspot, vsgrad, 1d-300)
+        else if (vectors .and. direct) then
+          call h3ddirectcp(hm, zk, sources, vcharges, hn, at, hs, vspot, 1d-300)
+        else if (vectors .and. hpg == 2) then
+          call hfmm3d_s_c_g_vec(hm, heps, zk, hn, sources, vcharges, vpot, vgrad, ier)
+          call failed(ier)
+        else if (vectors .and. hm == 1) then
+          call hfmm3d_s_c_p(heps, zk, hn, sources, vcharges, vpot, ier)
+          call failed(ier)
+        else if (vectors) then
+          call hfmm3d_s_c_p_vec(hm, heps, zk, hn, sources, vcharges, vpot, ier)
+          call failed(ier)
+        else if (direct .and. hkind == 1) then
           call h3ddirectdg(1_8, zk, sources, dipvec, hn, at, hs, spot, sgrad, 1d-300)
         else if (direct .and. hkind == 2) then
           call h3ddirectcdg(1_8, zk, sources, charges, dipvec, hn, at, hs, spot, sgrad, 1d-300)
@@ -532,7 +613,12 @@ contains
         ht1 = omp_get_wtime()
         best = min(best, ht1 - ht0)
       end do
-      if (.not. direct) then
+      if (vectors .and. .not. direct) then
+        do jj = 1, hs
+          vspot(:,jj) = vpot(:,sampled(jj) + 1)
+          if (hpg == 2) vsgrad(:,:,jj) = vgrad(:,:,sampled(jj) + 1)
+        end do
+      else if (.not. direct) then
         do jj = 1, hs
           spot(jj) = hpot(sampled(jj) + 1)
           sgrad(:,jj) = hgrad(:,sampled(jj) + 1)
@@ -540,13 +626,23 @@ contains
       end if
       open (newunit=hunit, file=trim(hprefix)//'-'//trim(htoken)//'.out', access='stream', &
           form='unformatted', status='replace', action='write')
-      write (hunit) 'NDFMMHO1', hs, ht, spot, sgrad
-      if (ht > 0) write (hunit) tpot(1:ht), tgrad(:,1:ht)
+      if (vectors) then
+        write (hunit) 'NDFMMHO2', hs, ht, hm, hpg, vspot
+        if (hpg == 2) write (hunit) vsgrad
+      else
+        write (hunit) 'NDFMMHO1', hs, ht, spot, sgrad
+        if (ht > 0) write (hunit) tpot(1:ht), tgrad(:,1:ht)
+      end if
       close (hunit)
       if (hfull == 1 .and. .not. direct) then
         open (newunit=hunit, file=trim(hprefix)//'-'//trim(htoken)//'.full.out', &
             access='stream', form='unformatted', status='replace', action='write')
-        write (hunit) 'NDFMMHF1', hn, hpot, hgrad
+        if (vectors) then
+          write (hunit) 'NDFMMHF2', hn, hm, hpg, vpot
+          if (hpg == 2) write (hunit) vgrad
+        else
+          write (hunit) 'NDFMMHF1', hn, hpot, hgrad
+        end if
         close (hunit)
       end if
       if (direct) then
@@ -614,14 +710,76 @@ contains
         'helmholtz-dipole-check: FMM3D''s dipoles are not CONVENTIONS §3.15''s with d = dipvec'
   end function helmholtz_dipole_check
 
+  ! The vectors' and potentials' check of the header (Helmholtz CH9.1a2a); true when FMM3D's
+  ! vectorised and potential-only calls give its one-vector, gradients call's values to 1e-12 of
+  ! the largest value.
+  logical function helmholtz_vec_check()
+    integer(8), parameter :: cn = 200, cm = 3
+    real(8) :: x(3,cn), state, largest, scale, r(3 * cn + 2 * cm * cn)
+    complex(8) :: zk, q(cm,cn), q1(cn), pv(cm,cn), gv(cm,3,cn), p1(cm,cn), g1(cm,3,cn)
+    complex(8) :: pp(cn), ppv(cm,cn)
+    integer(8) :: ier, j, d, a
+    integer :: c
+    character(len=20) :: routine
+
+    ! A fixed sequence for the points in (0,1)^3 and the charges: Park and Miller's minimal
+    ! standard generator, its products below 2**46, so exact in real(8).
+    state = 1
+    do j = 1, size(r)
+      state = modulo(state * 16807d0, 2147483647d0)
+      r(j) = state / 2147483647d0
+    end do
+    do j = 1, cn
+      x(:,j) = r(3 * j - 2:3 * j)
+      do d = 1, cm
+        a = 3 * cn + 2 * (cm * (j - 1) + d)
+        q(d,j) = cmplx(2 * r(a - 1) - 1, 2 * r(a) - 1, kind=8)
+      end do
+    end do
+    zk = (2.5d0, 0.5d0)
+    call hfmm3d_s_c_g_vec(cm, 1d-12, zk, cn, x, q, pv, gv, ier)
+    call failed(ier)
+    do d = 1, cm
+      q1 = q(d,:)
+      call hfmm3d_s_c_g(1d-12, zk, cn, x, q1, p1(d,:), g1(d,:,:), ier)
+      call failed(ier)
+    end do
+    q1 = q(1,:)
+    call hfmm3d_s_c_p(1d-12, zk, cn, x, q1, pp, ier)
+    call failed(ier)
+    call hfmm3d_s_c_p_vec(cm, 1d-12, zk, cn, x, q, ppv, ier)
+    call failed(ier)
+    scale = max(maxval(abs(p1)), maxval(abs(g1)))
+    helmholtz_vec_check = .true.
+    do c = 1, 3
+      select case (c)
+      case (1)
+        routine = 'hfmm3d_s_c_g_vec'
+        largest = max(maxval(abs(pv - p1)), maxval(abs(gv - g1)))
+      case (2)
+        routine = 'hfmm3d_s_c_p'
+        largest = maxval(abs(pp - p1(1,:)))
+      case default
+        routine = 'hfmm3d_s_c_p_vec'
+        largest = maxval(abs(ppv - p1))
+      end select
+      write (*, '(a,a,a,es10.3,a,l1)') 'helmholtz-vec-check: routine=', trim(routine), &
+          ' largest=', largest / scale, ' check=', largest <= 1d-12 * scale
+      if (largest > 1d-12 * scale) helmholtz_vec_check = .false.
+    end do
+    flush (6)
+    if (.not. helmholtz_vec_check) print '(a)', &
+        'helmholtz-vec-check: FMM3D''s vectorised or potential-only calls differ from hfmm3d_s_c_g'
+  end function helmholtz_vec_check
+
   ! Helmholtz CH4.5: FMM3D's setup of one `hfmm3d_s_c_g` (or, with targets, `hfmm3d_st_c_g`)
   ! call at `eps`, timed apart from the call as the Laplace mode times `lfmm3d`'s: the
   ! subdivision rule of the linked build (`hndiv`, the `fastker` build's own), the tree and the
   ! sort of the points into it, as `hfmm3d` calls them (charges, gradients at the sources and
   ! at the targets if any). FMM3D keeps nothing between calls, so every call repeats this.
-  function helmholtz_tree_seconds(teps, tsrc, tn, ttarg, tnt) result(seconds)
+  function helmholtz_tree_seconds(teps, tsrc, tn, ttarg, tnt, tpg) result(seconds)
     real(8), intent(in) :: teps, tsrc(3,*), ttarg(3,*)
-    integer(8), intent(in) :: tn, tnt
+    integer(8), intent(in) :: tn, tnt, tpg
     real(8) :: seconds
     integer(8) :: tndiv, tflag, tlevels, tboxes, tltree, tptr(8), tlmin, tlmax, tunif, tper
     integer(8) :: tpghtarg
@@ -636,7 +794,7 @@ contains
     tunif = 0
     tper = 0
     tt0 = omp_get_wtime()
-    call hndiv(teps, tn, tnt, 1_8, 0_8, 2_8, tpghtarg, tndiv, tflag)
+    call hndiv(teps, tn, tnt, 1_8, 0_8, tpg, tpghtarg, tndiv, tflag)
     call pts_tree_mem(tsrc, tn, ttarg, tnt, tflag, tndiv, tlmin, tlmax, tper, tunif, tlevels, &
         tboxes, tltree)
     allocate (titree(tltree), tboxsize(0:tlevels), tcenters(3,tboxes))

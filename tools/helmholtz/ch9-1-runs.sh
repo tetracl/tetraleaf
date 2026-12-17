@@ -20,7 +20,11 @@
 # Rows: the matrix's rows of the tiers in TIER (a list, spaces or commas, default 1), narrowed by ROWS (a regular
 # expression on the ids), on this machine (MACHINE: K under Slurm, L on locust, M elsewhere, which takes
 # the rows' L builds; the M6 runs smoke checks only, never a timed run). A row marked a2 needs a feature
-# of CH9.1a2 and is skipped with a line in runs.log. Stages, each over the chosen rows that name its run:
+# of CH9.1a2 and is skipped with a line in runs.log. The runs `vec8` and `pot` (Helmholtz CH9.1a2a) modify a
+# row's other runs: 8 charge vectors in one call (FMM3D's `hfmm3d_s_c_g_vec`, ours `--vectors 8`; the problem
+# file `<name>-v8.bin`) or potentials only (the driver's PG = 1, `hfmm3d_s_c_p`; ours `--no-gradients`; FMM3D's
+# outputs in a store directory of their own, `-pot`, never imported). Stages, each over the chosen rows that
+# name its run:
 #   problems  the problem file of every row (`helmholtz_fmm3d problem`) into the store (below)
 #   grid      FMM3D's errors over GRID (default 3e-3, 1e-3, …, 1e-9), each build the row allows on this
 #             machine, every core, one eps per launch under tools/fmm3d/maxrss.py, into the store; a
@@ -30,7 +34,8 @@
 #             row, one build and two evaluations, on every split of SPLITS in order (launch a) and
 #             reversed (b): ours-<id>-<ε>-<split>-<a|b>.md (`node`); at 1 × 1, a and b (`t1`); with the
 #             rustfft build (F_RUSTFFT) at every split, the product and rustfft φ steps, a and b
-#             (`rustfft`)
+#             (`rustfft`); once per split with `--node-memory MEMORY_MS` (default 100 ms), untimed:
+#             mem-<id>-<ε>-<split>.md, its table "Node memory" (`memory`, Helmholtz CH9.1a2a)
 #   eps       the matched eps per row and build (`ch9-1-tables.py eps`: the closest error and the fastest
 #             within 5 % of it, B13) into time-eps.txt, from the grid tables of GRID_DIR (default <out-dir>:
 #             locust takes Kathleen's, as CH4.5 did, FMM3D's errors the same on both to the digits shown;
@@ -53,7 +58,8 @@
 #             where `t1`, the rustfft φ step where `rustfft`), FMM3D's grid at its first and last eps
 #             (each build, into the store: these are grid launches), one thread at the row's first and
 #             last ε where `t1`, the reference where `cross` (kept), the timed builds at the first and
-#             last ε where `levels`, `helmholtz_boxes` at the first and last ε where `boxes`. Its runs.log
+#             last ε where `levels`, `helmholtz_boxes` at the first and last ε where `boxes`, ours with the
+#             memory sampler at DRY_SPLIT at the first and last ε where `memory`. Its runs.log
 #             gives the seconds per launch that `ch9-1-tables.py matrix` turns into each row's time
 #   tier      problems, grid, ours, eps, time, t1, cross, levels, boxes, in order: a tier per launch
 #   trace     the trace of the flagged cases (Helmholtz CH9.1c1, not in `tier`): each line `<id> <node|t1> <build>
@@ -149,6 +155,7 @@ fi
 second=$(echo $SPLITS | awk '{ print ($2 != "" ? $2 : $1) }')
 CROSS_SPLIT=${CROSS_SPLIT:-$second}
 DRY_SPLIT=${DRY_SPLIT:-$second}
+MEMORY_MS=${MEMORY_MS:-100}
 TIER=${TIER:-1}
 TIER=${TIER//,/ }
 TIMEOUT=${TIMEOUT:-7200}
@@ -290,12 +297,12 @@ rows() {
         }' "$MATRIX"
 }
 
-# `rows_a2`: the chosen rows CH9.1a2 must enable, as notes.
+# `rows_a2`: the chosen rows CH9.1a2b must enable, as notes.
 rows_a2() {
     awk -v tiers=" $TIER " -v only="${ROWS:-.}" '
         { sub(/#.*/, "") }
         NF >= 10 && index(tiers, " " $1 " ") && $2 ~ only && $9 == "a2" { print $2 }' "$MATRIX" |
-        while read -r id; do note "$id: skipped, needs CH9.1a2"; done
+        while read -r id; do note "$id: skipped, needs CH9.1a2b"; done
 }
 
 # `eps_list <eps column>`: the row's eps, comma-separated (EPS, where set, for every row).
@@ -307,8 +314,10 @@ eps_list() {
     esac
 }
 
-# `parse <id> <case> <charges> <sources>`: sets id, workload, kd, kim, density, name and case_args
-# (the options of `helmholtz_fmm3d` for this case), prob (its problem file in the store).
+# `parse <id> <case> <charges> <sources> [runs]`: sets id, workload, kd, kim, density, name and case_args
+# (the options of `helmholtz_fmm3d` for this case), prob (its problem file in the store), and from the
+# row's runs the interface (Helmholtz CH9.1a2a): `vec8` 8 charge vectors (its own problem file, `-v8`),
+# `pot` potentials only (pg 1: the driver's PG, the store's outputs apart, `ptag`).
 parse() {
     id=$1
     local c=$2 kdt
@@ -328,6 +337,15 @@ parse() {
     [ "$sources" = charges ] || name=$name-$sources
     case_args=(--workload "$workload" --kd "$kd" --kim "$kim" --density "$density" --charges "$charges"
         --sources "$sources")
+    vectors=1 pg=2 ptag=
+    if [[ ",${5:-}," == *,vec8,* ]]; then
+        vectors=8 name=$name-v8
+        case_args+=(--vectors 8)
+    fi
+    if [[ ",${5:-}," == *,pot,* ]]; then
+        pg=1 ptag=-pot
+        case_args+=(--no-gradients)
+    fi
     prob=$FMM3D_STORE/problems/$name.bin
 }
 
@@ -361,13 +379,17 @@ print(n, s)' "$prob")"
 build_dir() {
     local info=$FMM3D_ROOT/$1/build-info.txt sum=missing
     [ -f "$info" ] && sum=$( (md5sum "$info" 2> /dev/null || md5 -r "$info") | awk '{ print substr($1, 1, 8) }')
-    echo "$FMM3D_STORE/$md5-k$kd+${kim}i/$1-$sum"
+    echo "$FMM3D_STORE/$md5-k$kd+${kim}i$ptag/$1-$sum"
 }
 
-# `held <prefix> <eps>`: whether the store holds a complete sampled output at eps.
+# `held <prefix> <eps>`: whether the store holds a complete sampled output at eps (`NDFMMHO1`, or `NDFMMHO2` for
+# several vectors or potentials only).
 held() {
-    local file="$1-$2.out"
-    [ -f "$file" ] && [ "$(wc -c < "$file" | tr -d ' ')" = $((24 + 64 * samples)) ]
+    local file="$1-$2.out" size=$((24 + 64 * samples))
+    if [ "$vectors" != 1 ] || [ "$pg" != 2 ]; then
+        size=$((40 + 16 * vectors * (pg == 2 ? 4 : 1) * samples))
+    fi
+    [ -f "$file" ] && [ "$(wc -c < "$file" | tr -d ' ')" = "$size" ]
 }
 
 # `import <dir> <build>`: copies an earlier run's grid outputs of the row's problem into the store (IMPORT):
@@ -376,6 +398,8 @@ held() {
 import() {
     local dir=$1 b=$2 d f base src
     [ -n "$IMPORT" ] || return 0
+    # The earlier runs hold one vector with gradients only.
+    [ "$vectors" = 1 ] && [ "$pg" = 2 ] || return 0
     [ -f "$dir/.imported" ] && return 0
     for d in $IMPORT; do
         f=$d/problems/$name.bin
@@ -428,7 +452,11 @@ driver() {
         rm -f "$pre-$e.out" "$pre-$e.full.out"
     fi
     args=(helmholtz "$prob" "$pre" "$kd" "$kim" "$e" "$repeat")
-    [ "$full" = 0 ] || args+=(1)
+    if [ "$pg" = 1 ]; then
+        args+=("$full" 1)
+    elif [ "$full" != 0 ]; then
+        args+=(1)
+    fi
     launch "$n" "$pre.log" env OMP_NUM_THREADS="$threads" python3 "$root/tools/fmm3d/maxrss.py" \
         "$pre.log" "token=$e" -- "$exe" "${args[@]}"
 }
@@ -459,7 +487,7 @@ reversed() { printf '%s\n' "$@" | awk '{ a[NR] = $0 } END { for (i = NR; i > 0; 
 each() {
     local run=$1 fn=$2 rid rcase rcharges rsources reps rruns rbuilds
     while read -r rid rcase rcharges rsources reps rruns rbuilds; do
-        parse "$rid" "$rcase" "$rcharges" "$rsources"
+        parse "$rid" "$rcase" "$rcharges" "$rsources" "$rruns"
         problem || continue
         eps=$(eps_list "$reps") builds=${rbuilds//,/ } runs=$rruns
         "$fn"
@@ -500,6 +528,13 @@ do_ours() {
         if [[ ",$runs," == *,t1,* ]]; then
             local l
             for l in a b; do ours_launch "ours-$id-$e-1x1-$l" 1x1 "$F" --eps "$e" --evaluations 2; done
+        fi
+        # Ours' memory per node (Helmholtz CH9.1a2a): one untimed launch per split with the sampler.
+        if [[ ",$runs," == *,memory,* ]]; then
+            # shellcheck disable=SC2086
+            for s in $SPLITS; do
+                ours_launch "mem-$id-$e-$s" "$s" "$F" --eps "$e" --evaluations 2 --node-memory "$MEMORY_MS"
+            done
         fi
         if [[ ",$runs," == *,rustfft,* ]]; then
             # shellcheck disable=SC2086
@@ -646,6 +681,11 @@ do_dry() {
             done
         done
     fi
+    if [[ ",$runs," == *,memory,* ]]; then
+        for e in $lo $hi; do
+            ours_launch "dry-$id-mem-$e-$DRY_SPLIT" "$DRY_SPLIT" "$F" --eps "$e" --evaluations 2 --node-memory "$MEMORY_MS"
+        done
+    fi
     if [[ ",$runs," == *,rustfft,* ]]; then
         for e in $lo $hi; do
             ours_launch "dry-$id-fft-$e-$DRY_SPLIT" "$DRY_SPLIT" "$F_RUSTFFT" --eps "$e" --evaluations 2 --phi-step rustfft
@@ -677,7 +717,7 @@ do_trace() {
         found=$(row_of "$tid")
         read -r rid rcase rcharges rsources reps rruns rbuilds <<< "$found"
         [ -n "$rid" ] || { note "trace: $tid is no row of this machine's matrix"; continue; }
-        parse "$rid" "$rcase" "$rcharges" "$rsources"
+        parse "$rid" "$rcase" "$rcharges" "$rsources" "$rruns"
         problem || continue
         tb=$(timed_build "$tbuild")
         threads=$cores

@@ -10,10 +10,14 @@
 //!   output at the sampled sources (`NDFMMHO1`) and [`read_full`] its output at every source
 //!   (`NDFMMHF1`, the driver's FULL = 1); [`seconds`] reads a call's time from its
 //!   `helmholtz:` line. The byte layouts are those of the driver's header: little-endian,
-//!   complex values as (re, im) pairs of f64, ∇φ by point and then axis.
+//!   complex values as (re, im) pairs of f64, ∇φ by point and then axis. Several vectors and
+//!   potentials only (Helmholtz CH9.1a2a): [`write_vectors_problem`] writes every charge vector
+//!   (`NDFMMHV1`), and [`read_sampled_vectors`] and [`read_full_vectors`] read one entry per
+//!   vector from `NDFMMHO2` and `NDFMMHF2` (FMM3D's (nd, …) order; ∇φ absent for potentials
+//!   only) as from the one-vector files.
 //! - **Sampled errors.** [`sample_errors`]: §9.1's relative ℓ2 norms of φ and ∇φ of FMM3D's
 //!   values against the [`Oracle`] that measures our FMM, so that both codes are measured
-//!   against the same direct sum at the same targets.
+//!   against the same direct sum at the same targets; [`sample_errors_all`] over all vectors.
 //! - **Crosscheck.** [`crosscheck`] (our distributed output) and [`crosscheck_values`]
 //!   (FMM3D's output) against a reference at every point, normally FMM3D at a tight eps:
 //!   the relative ℓ2 errors of φ and ∇φ over all N targets, and per box of a level of the
@@ -43,13 +47,21 @@ pub const DIPOLE_PROBLEM_MAGIC: &[u8; 8] = b"NDFMMHD1";
 pub const SAMPLED_MAGIC: &[u8; 8] = b"NDFMMHO1";
 /// The magic of the driver's output at every source (FULL = 1).
 pub const FULL_MAGIC: &[u8; 8] = b"NDFMMHF1";
+/// The magic of the driver's problem file of several charge vectors (Helmholtz CH9.1a2a).
+pub const VECTORS_PROBLEM_MAGIC: &[u8; 8] = b"NDFMMHV1";
+/// The magic of the driver's output at the sampled sources of several vectors or of potentials
+/// only (Helmholtz CH9.1a2a).
+pub const VECTORS_SAMPLED_MAGIC: &[u8; 8] = b"NDFMMHO2";
+/// The magic of the driver's output at every source of several vectors or of potentials only
+/// (Helmholtz CH9.1a2a).
+pub const VECTORS_FULL_MAGIC: &[u8; 8] = b"NDFMMHF2";
 
 /// Complex potentials and gradients at a list of targets, in f64.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Values {
     /// φ per target.
     pub potential: Vec<Complex<f64>>,
-    /// ∇φ per target.
+    /// ∇φ per target; empty for potentials only (Helmholtz CH9.1a2a).
     pub gradient: Vec<[Complex<f64>; 3]>,
 }
 
@@ -68,7 +80,11 @@ impl Values {
     pub fn at(&self, positions: &[usize]) -> Values {
         Values {
             potential: positions.iter().map(|&i| self.potential[i]).collect(),
-            gradient: positions.iter().map(|&i| self.gradient[i]).collect(),
+            gradient: if self.gradient.is_empty() {
+                Vec::new()
+            } else {
+                positions.iter().map(|&i| self.gradient[i]).collect()
+            },
         }
     }
 }
@@ -124,6 +140,50 @@ pub fn problem_bytes(problem: &Problem, vector: usize, seed: u64) -> Vec<u8> {
 /// The file system's.
 pub fn write_problem(path: &Path, problem: &Problem, vector: usize, seed: u64) -> io::Result<()> {
     std::fs::write(path, problem_bytes(problem, vector, seed))
+}
+
+/// The driver's problem file of `problem` with every charge vector (Helmholtz CH9.1a2a), the
+/// sampled targets as 0-based source indices and no extra targets; `seed` is recorded in the
+/// header: `NDFMMHV1`, int64 n, s, t = 0, seed, m; f64 points (3, n); complex charges (m, n) as
+/// (re, im) pairs, FMM3D's `charge(nd, n)` (the vectors of one point together); int64 samples (s).
+///
+/// # Panics
+///
+/// If the problem's sources have dipoles (FMM3D's dipoles take one vector here).
+pub fn vectors_problem_bytes(problem: &Problem, seed: u64) -> Vec<u8> {
+    assert!(
+        !problem.sources.has_dipoles(),
+        "several vectors are charges only"
+    );
+    let (n, s, m) = (problem.len(), problem.sample.len(), problem.re.len());
+    let mut out = Vec::with_capacity(48 + 24 * n + 16 * m * n + 8 * s);
+    out.extend_from_slice(VECTORS_PROBLEM_MAGIC);
+    for v in [n as i64, s as i64, 0, seed as i64, m as i64] {
+        out.extend_from_slice(&v.to_le_bytes());
+    }
+    for x in problem.points.iter().flatten() {
+        out.extend_from_slice(&x.to_le_bytes());
+    }
+    let charges: Vec<Vec<Complex<f64>>> = (0..m).map(|v| problem.complex_charges(v)).collect();
+    for j in 0..n {
+        for vector in &charges {
+            out.extend_from_slice(&vector[j].re.to_le_bytes());
+            out.extend_from_slice(&vector[j].im.to_le_bytes());
+        }
+    }
+    for &i in &problem.sample {
+        out.extend_from_slice(&(i as i64).to_le_bytes());
+    }
+    out
+}
+
+/// Writes [`vectors_problem_bytes`] to `path`.
+///
+/// # Errors
+///
+/// The file system's.
+pub fn write_vectors_problem(path: &Path, problem: &Problem, seed: u64) -> io::Result<()> {
+    std::fs::write(path, vectors_problem_bytes(problem, seed))
 }
 
 /// An `InvalidData` error naming `path`.
@@ -244,6 +304,172 @@ pub fn read_full(path: &Path) -> io::Result<Values> {
     parse_full(path, &std::fs::read(path)?)
 }
 
+/// `m` vectors of `count` targets from the f64 values `v` in FMM3D's order: pot(m, count), then
+/// with `gradients` grad(m, 3, count); complex values as (re, im).
+fn vector_values(v: &[f64], m: usize, count: usize, gradients: bool) -> Vec<Values> {
+    let c = |j: usize| Complex::new(v[2 * j], v[2 * j + 1]);
+    (0..m)
+        .map(|vector| Values {
+            potential: (0..count).map(|i| c(vector + m * i)).collect(),
+            gradient: if gradients {
+                (0..count)
+                    .map(|i| std::array::from_fn(|a| c(m * count + vector + m * (a + 3 * i))))
+                    .collect()
+            } else {
+                Vec::new()
+            },
+        })
+        .collect()
+}
+
+/// The f64 values of `vectors` in FMM3D's order (pot(m, count), then grad(m, 3, count) where the
+/// vectors have gradients), as bytes.
+///
+/// # Panics
+///
+/// If the vectors differ in length or in having gradients.
+fn vector_value_bytes(vectors: &[Values]) -> Vec<u8> {
+    let count = vectors.first().map_or(0, Values::len);
+    let gradients = vectors.first().is_some_and(|v| !v.gradient.is_empty());
+    assert!(
+        vectors
+            .iter()
+            .all(|v| v.len() == count && v.gradient.is_empty() != gradients),
+        "vectors of one length, all with gradients or none"
+    );
+    let mut values = Vec::new();
+    for i in 0..count {
+        values.extend(vectors.iter().map(|v| v.potential[i]));
+    }
+    if gradients {
+        for i in 0..count {
+            for a in 0..3 {
+                values.extend(vectors.iter().map(|v| v.gradient[i][a]));
+            }
+        }
+    }
+    values
+        .iter()
+        .flat_map(|v| [v.re.to_le_bytes(), v.im.to_le_bytes()])
+        .flatten()
+        .collect()
+}
+
+/// `vectors` at the sampled sources in the byte layout of the driver's `NDFMMHO2` output
+/// (Helmholtz CH9.1a2a; no extra targets), as [`parse_sampled_vectors`] reads it; for tests
+/// without FMM3D.
+pub fn vectors_sampled_bytes(vectors: &[Values]) -> Vec<u8> {
+    let gradients = vectors.first().is_some_and(|v| !v.gradient.is_empty());
+    let mut out = VECTORS_SAMPLED_MAGIC.to_vec();
+    let s = vectors.first().map_or(0, Values::len);
+    for v in [s, 0, vectors.len(), if gradients { 2 } else { 1 }] {
+        out.extend_from_slice(&(v as i64).to_le_bytes());
+    }
+    out.extend(vector_value_bytes(vectors));
+    out
+}
+
+/// `vectors` at every source in the byte layout of the driver's `NDFMMHF2` output (Helmholtz
+/// CH9.1a2a), as [`parse_full_vectors`] reads it; for tests without FMM3D.
+pub fn vectors_full_bytes(vectors: &[Values]) -> Vec<u8> {
+    let gradients = vectors.first().is_some_and(|v| !v.gradient.is_empty());
+    let mut out = VECTORS_FULL_MAGIC.to_vec();
+    let n = vectors.first().map_or(0, Values::len);
+    for v in [n, vectors.len(), if gradients { 2 } else { 1 }] {
+        out.extend_from_slice(&(v as i64).to_le_bytes());
+    }
+    out.extend(vector_value_bytes(vectors));
+    out
+}
+
+/// The vectors and the gradients flag of a `pg` and `m` read from a header: `None` unless m ≥ 1
+/// and pg is 1 or 2.
+fn vectors_header(m: i64, pg: i64) -> Option<(usize, bool)> {
+    (m >= 1 && (pg == 1 || pg == 2)).then_some((m as usize, pg == 2))
+}
+
+/// Parses the driver's output at the sampled sources, one vector per entry (Helmholtz CH9.1a2a):
+/// `NDFMMHO1` as one vector with gradients ([`parse_sampled`]), `NDFMMHO2` (int64 s, t, m, pg;
+/// pot(m, s), and grad(m, 3, s) where pg = 2; then the extra targets' values, ignored) as m
+/// vectors, without gradients where pg = 1.
+///
+/// # Errors
+///
+/// `InvalidData` (naming `path`) for another magic, a header out of range or a length that does
+/// not match.
+pub fn parse_sampled_vectors(path: &Path, bytes: &[u8]) -> io::Result<Vec<Values>> {
+    if bytes.len() >= 8 && &bytes[..8] == SAMPLED_MAGIC {
+        return parse_sampled(path, bytes).map(|v| vec![v]);
+    }
+    if bytes.len() < 40 || &bytes[..8] != VECTORS_SAMPLED_MAGIC {
+        return Err(invalid(path, "not an NDFMMHO1 or NDFMMHO2 file"));
+    }
+    let (s, t) = (integer(bytes, 8), integer(bytes, 16));
+    let Some((m, gradients)) = vectors_header(integer(bytes, 24), integer(bytes, 32)) else {
+        return Err(invalid(path, "its header names no vectors or gradients"));
+    };
+    let width = 16 * m * if gradients { 4 } else { 1 };
+    if s < 0 || t < 0 || bytes.len() != 40 + width * (s + t) as usize {
+        return Err(invalid(path, "its length does not match its header"));
+    }
+    let s = s as usize;
+    Ok(vector_values(
+        &floats(&bytes[40..40 + width * s]),
+        m,
+        s,
+        gradients,
+    ))
+}
+
+/// Parses the driver's output at every source, one vector per entry (Helmholtz CH9.1a2a):
+/// `NDFMMHF1` as one vector with gradients ([`parse_full`]), `NDFMMHF2` (int64 n, m, pg; pot(m,
+/// n), and grad(m, 3, n) where pg = 2) as m vectors.
+///
+/// # Errors
+///
+/// `InvalidData` (naming `path`) for another magic, a header out of range or a length that does
+/// not match.
+pub fn parse_full_vectors(path: &Path, bytes: &[u8]) -> io::Result<Vec<Values>> {
+    if bytes.len() >= 8 && &bytes[..8] == FULL_MAGIC {
+        return parse_full(path, bytes).map(|v| vec![v]);
+    }
+    if bytes.len() < 32 || &bytes[..8] != VECTORS_FULL_MAGIC {
+        return Err(invalid(path, "not an NDFMMHF1 or NDFMMHF2 file"));
+    }
+    let n = integer(bytes, 8);
+    let Some((m, gradients)) = vectors_header(integer(bytes, 16), integer(bytes, 24)) else {
+        return Err(invalid(path, "its header names no vectors or gradients"));
+    };
+    let width = 16 * m * if gradients { 4 } else { 1 };
+    if n < 0 || bytes.len() != 32 + width * n as usize {
+        return Err(invalid(path, "its length does not match its header"));
+    }
+    Ok(vector_values(
+        &floats(&bytes[32..]),
+        m,
+        n as usize,
+        gradients,
+    ))
+}
+
+/// Reads [`parse_sampled_vectors`] from `path`.
+///
+/// # Errors
+///
+/// The file system's, and [`parse_sampled_vectors`]'s.
+pub fn read_sampled_vectors(path: &Path) -> io::Result<Vec<Values>> {
+    parse_sampled_vectors(path, &std::fs::read(path)?)
+}
+
+/// Reads [`parse_full_vectors`] from `path`.
+///
+/// # Errors
+///
+/// The file system's, and [`parse_full_vectors`]'s.
+pub fn read_full_vectors(path: &Path) -> io::Result<Vec<Values>> {
+    parse_full_vectors(path, &std::fs::read(path)?)
+}
+
 /// The value of `key` (for example `seconds=`) on one `helmholtz:` line's words after
 /// `token=`; Fortran pads a number after `key=` with blanks, so the value may be the next
 /// word.
@@ -331,6 +557,49 @@ pub fn sample_errors(values: &Values, oracle: &Oracle, vector: usize) -> [f64; 2
     }
     let ratio = |e: f64, r: f64| if r > 0.0 { (e / r).sqrt() } else { 0.0 };
     [ratio(sums[0], sums[1]), ratio(sums[2], sums[3])]
+}
+
+/// §9.1's relative ℓ2 errors [φ, ∇φ] of `vectors` (one entry per vector of `oracle`) at the
+/// sampled targets over all vectors together, the sums of squares added as in
+/// [`Row::errors`](crate::helmholtz_accuracy::Row::errors)' last entry (Helmholtz CH9.1a2a). ∇φ's is
+/// NaN where the values or the oracle have no gradients.
+///
+/// # Panics
+///
+/// If `vectors` and the oracle hold different numbers of vectors or of targets.
+pub fn sample_errors_all(vectors: &[Values], oracle: &Oracle) -> [f64; 2] {
+    assert_eq!(
+        vectors.len(),
+        oracle.potential.len(),
+        "one entry per vector of the oracle"
+    );
+    let mut sums = [0.0f64; 4];
+    let mut gradients = true;
+    for (v, values) in vectors.iter().enumerate() {
+        let phi = &oracle.potential[v];
+        assert_eq!(values.len(), phi.len(), "one value per sampled target");
+        let grad = oracle.gradient.get(v).map_or(&[][..], Vec::as_slice);
+        gradients &= !grad.is_empty() && !values.gradient.is_empty();
+        for i in 0..phi.len() {
+            sums[0] += (values.potential[i] - phi[i]).norm_sqr();
+            sums[1] += phi[i].norm_sqr();
+            if !grad.is_empty() && !values.gradient.is_empty() {
+                for (x, g) in values.gradient[i].iter().zip(&grad[i]) {
+                    sums[2] += (x - g).norm_sqr();
+                    sums[3] += g.norm_sqr();
+                }
+            }
+        }
+    }
+    let ratio = |e: f64, r: f64| if r > 0.0 { (e / r).sqrt() } else { 0.0 };
+    [
+        ratio(sums[0], sums[1]),
+        if gradients {
+            ratio(sums[2], sums[3])
+        } else {
+            f64::NAN
+        },
+    ]
 }
 
 /// The boxes of one level of a domain, the crosscheck's unit of place.
