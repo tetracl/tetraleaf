@@ -9503,7 +9503,7 @@ request, using this template:
 - **Done** (`/next-task CH4.7`, item 2 of the priority list after H9; CH4.7 split at the plan into CH4.7a, b1, b2 on the
   list and c off it, the user: "a, b1, b2 on; c off (Recommended)"): the pool built after step 2, its threads capped at
   ⌈n / G⌉ by the most points one rank passes (`HelmholtzTuning::points_per_thread`, `PointsPerThread`,
-  `rules::capped_threads`, `default_points_per_thread`; G 1024 on x86, 256 on NEON, `helmholtz/machine.rs`); the V rule
+  `rules::capped_threads`, `default_points_per_thread`; G 1024 on AVX-512, 512 on AVX2, 256 on NEON, `helmholtz/machine.rs`); the V rule
   after the plan before the tables (on `HelmholtzOperator::planned_levels`), a level it leaves with no V pair taking no
   M2L tables (`with_v_free_levels`), RCR's M2L tables and blocks only on levels with V pairs; the harness's
   `--points-per-thread`, "pool" and `Row::pool_threads`, "Build" to the microsecond. Report
@@ -9521,7 +9521,8 @@ request, using this template:
 - **Checks:** fmt, Clippy (default, examples, workspace, `cpu`, `rustfft`), docs, `cargo test` and `--workspace` at
   opt-level 1, the MPI list at 2 and 4 ranks (the M6); the census spike type-checked.
 - **Decisions:** the split, n = 1 settable for CH4.7b2 ("n = 1, settable (Recommended)"), the §10 row ("Add a CH4.7 row
-  (Recommended)"), the user, 2026-12-17; proposal §10 and Appendix A amended. Question 1 (AVX2's G) open.
+  (Recommended)"), the user, 2026-12-17; proposal §10 and Appendix A amended. Question 1, AVX2's own G = 512, the user on
+  #395, 2026-12-17: "Q1 as recommended".
 - **Self-review** (a subagent): see the PR.
 - **Deviations:** code before tests; locust's first `threads` run invalid (the example's plumbing) and NEON's G first read
   from it, rerun; Kathleen's first job stale (rsync mtimes); a stage `cap` added; `helmholtz_node`'s RCR case at 8 points

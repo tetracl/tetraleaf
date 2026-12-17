@@ -8,7 +8,8 @@ Task record `docs/helmholtz/tasks/CH4.7a.md`; roadmap CH4.7a (CH4.7 split at its
 
 1. **The pool capped by the points** (`HelmholtzTuning::points_per_thread`, default the machine class's G): each rank's
    pool takes min(T, ⌈n / G⌉) threads, n the most points (sources plus targets) one rank passes, agreed in step 2. G by
-   the plan's reading of build plus one evaluation per thread count (§2): **x86 (AVX-512, AVX2, scalar) 1024, NEON 256**.
+   the plan's reading of build plus one evaluation per thread count (§2): **AVX-512 and scalar 1024, AVX2 512, NEON 256**
+   (AVX2's own reading, signed off at question 1: the user, 2026-12-17, "Q1 as recommended").
    The output is bit for bit the uncapped build's on every launch (checksums), and the cap binds on no case of CH4.5's
    large ones (§5).
 2. **Its effect, the cap alone** (one binary, default against `--points-per-thread off`, A B B A A B, three launches

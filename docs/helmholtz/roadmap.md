@@ -856,10 +856,11 @@ CH4.8a, CH4.8b and H4.G condensed at its second run (2026-11-25), in full in `gi
   list) (the user: "a, b1, b2 on; c off (Recommended)"); the form choice weighs the build against n evaluations, n = 1 by
   default and settable (the user: "n = 1, settable (Recommended)"); a §10 row CH4.7 added (the user: "Add a CH4.7 row
   (Recommended)"; proposal Appendix A). The parent's Alsos go to the sub-tasks as below.
-- [x] **CH4.7a The build's fixed steps on small trees.** The pool capped by the points (G 1024 x86, 256 NEON; the cap
-  alone 0.732 locust, 0.933 Kathleen AVX-512, 1.055 AVX2 at 1024), the V rule after the plan before the tables (no
+- [x] **CH4.7a The build's fixed steps on small trees.** The pool capped by the points (G 1024 AVX-512, 512 AVX2, 256 NEON;
+  the cap alone 0.732 locust, 0.933 Kathleen AVX-512), the V rule after the plan before the tables (no
   waves' tables on a level it empties, no RCR M2L tables where no V pair), bit for bit; locust's W2 and W3 at 10⁻⁶ now below FMM3D's call, Kathleen's five
-  flags stay. Report `tetraleaf-validate/results/helmholtz-ch4-7a.md`, record `docs/helmholtz/tasks/CH4.7a.md`.
+  flags stay. Report `tetraleaf-validate/results/helmholtz-ch4-7a.md`, record `docs/helmholtz/tasks/CH4.7a.md`. Signed
+  off on #395: "Q1 as recommended" (AVX2's own 512).
 - [ ] **CH4.7b1 The tables' build cost per form and level.** *Done when:* the build of each form's tables per level
   (Batched's matrices, the plane-wave tables, the diagonal tables, RCR's M2L tables) is measured against p, k w and the
   classes on AVX-512 and AVX2 (Kathleen) and NEON (locust), fitted as constants per machine class (`helmholtz/machine.rs`)

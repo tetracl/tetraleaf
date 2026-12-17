@@ -184,6 +184,8 @@ None.
 
 ## Open questions
 
+Signed off by the user, 2026-12-17: "mark it ready now, Q1 as recommended" (AVX2 its own 512, in `machine.rs` and its pin).
+
 1. AVX2's points per thread: its own reading gives 512 (geometric mean 1.017 against the best thread count; 1024's
    1.110), one grid step from x86's 1024, so the plan's rule gives it 1024, where the cap alone measures 1.055 (W3 at
    kD = 10: 1.11 at 10⁻³, 1.18 at 10⁻⁸). *Recommended:* AVX2 its own 512 (a change to `machine.rs`'s AVX2 table and the
