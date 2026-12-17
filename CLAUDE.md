@@ -206,9 +206,10 @@ the H1 gate (review 2026-11-19, U4 and U5).
 Since 2026-10-31 the test step builds at `CARGO_PROFILE_DEV_OPT_LEVEL=1`, and so does
 `run-tests-mpi` (below), both with `CARGO_PROFILE_DEV_DEBUG=line-tables-only` since 2026-12-12: the dev profile's debug assertions and overflow checks stay on and
 no float result changes, but the numeric tests run 2–20 times faster than unoptimised.
-A local `cargo test` keeps opt-level 0 and its `cfg!(debug_assertions)` time budgets (and tetraleaf-exec's
-`cfg(tetraleaf_unoptimized)`, under which `helmholtz_node` leaves its slowest cases out, named; Helmholtz CHA.16); set
-the variable (with its own `CARGO_TARGET_DIR`, to keep both builds) to run what CI runs.
+A local `cargo test` keeps opt-level 0 and its time budgets: tetraleaf-exec's case selections and budgets by
+`cfg(tetraleaf_unoptimized)` (Helmholtz CHA.16, CHA.21), which CI's opt-level 1 does not set, so CI runs every case;
+the other crates' by `cfg!(debug_assertions)`. Set the variable (with its own `CARGO_TARGET_DIR`, to keep both builds)
+to run what CI runs.
 A newer push to a pull request cancels the older run of the workflow (`concurrency`);
 pushes to `main` always finish.
 
