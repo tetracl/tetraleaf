@@ -179,9 +179,8 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`; tests in `tests/helmholtz/`):
   (the built tables bit for bit). The crate never sees MPI: tetraleaf-exec's holder reads a node window.
 - Builds in parts (CH4.0h; the exponential M2L within a level CH4.0j): `parts`, `merge` "The build in
   parts"; `parts.rs` (ignored `print_the_hashes`, `time_a_levels_parts`).
-- The store (CH2.2a RCR, CH2.2b2 diagonal, CH2.2b3a M2L families, CH2.2c `begin_build`; the held parts, a query
-  that marks nothing used, CH8.4): `store`; `store.rs`, `diagonal_store.rs`, `m2l_store.rs`, `store_build.rs`,
-  `store_held.rs`.
+- The store (CH2.2a RCR, CH2.2b2 diagonal, CH2.2b3a M2L families, CH2.2c `begin_build`): `store`;
+  `store.rs`, `diagonal_store.rs`, `m2l_store.rs`, `store_build.rs`.
 - The f64 range (CH2.3b): `range`; `range.rs`.
 - Exponential M2L: quadratures (CH6.1a; reach CH6.2e, corner kept CH6.2g), `quadrature`,
   `plane_wave_quadrature.rs` (ignored `the_counts_on_every_domain`, about 6 min;

@@ -1052,27 +1052,6 @@ impl<T: RealScalar> HelmholtzTables<T> {
         (0..plan.tasks.len()).map(|i| plan.len(i)).collect()
     }
 
-    /// Whether `store` holds each part of the build of `choice` (Helmholtz CH8.4), in
-    /// [`part_lens`](Self::part_lens)' layout: a build with this store takes exactly these parts
-    /// from it (until it evicts). A function of the inputs and the store's keys alone, cheap (no
-    /// part is computed), and it marks no part used, so the store's eviction is unchanged by it.
-    /// A node's ranks give a held part to a rank that holds it, so that a sweep of k under the
-    /// tables per node takes from the stores what one rank's store takes per rank.
-    ///
-    /// # Panics
-    ///
-    /// As [`build`](Self::build)'s checks of its inputs.
-    pub fn parts_held(
-        k_root: Complex<f64>,
-        degrees: &[usize],
-        choice: &TableChoice<'_>,
-        store: &TableStore<T>,
-    ) -> Vec<bool> {
-        let plan = BuildPlan::<T>::new(k_root, degrees, choice);
-        let keys: Vec<PartKey> = (0..plan.tasks.len()).map(|i| plan.key(i)).collect();
-        store.holds(&keys)
-    }
-
     /// The parts that `share` names (indices into [`part_lens`](Self::part_lens), strictly
     /// increasing) of the build of `choice`, computed by `parts` and, with a `store`, taken from
     /// it where it holds them and put into it where computed, as [`build`](Self::build) with a store

@@ -66,12 +66,6 @@
 //! With a cap of 0 the store keeps nothing after a build, and every build computes each of its
 //! distinct parts once.
 //!
-//! A caller may ask which parts a store holds without taking them (Helmholtz CH8.4:
-//! [`HelmholtzTables::parts_held`](super::HelmholtzTables::parts_held),
-//! [`DiagonalM2l::classes_held`](super::diagonal::DiagonalM2l::classes_held),
-//! [`Conversions::held`]): a query marks no part used, so it changes no eviction. tetraleaf-exec's
-//! tables per node give each held part to a rank whose store holds it.
-//!
 //! # Threads and processes
 //!
 //! The store is behind a [`Mutex`], held only to look parts up and to put them in, never while
@@ -350,15 +344,6 @@ impl<T: RealScalar> TableStore<T> {
                     entry.part.clone()
                 })
             })
-            .collect()
-    }
-
-    /// Whether the store holds each of `keys` (Helmholtz CH8.4), without marking any used: a query
-    /// leaves the least-recently-used order, and so the eviction, as it was.
-    pub(super) fn holds(&self, keys: &[PartKey]) -> Vec<bool> {
-        let inner = self.lock();
-        keys.iter()
-            .map(|key| inner.entries.contains_key(key))
             .collect()
     }
 

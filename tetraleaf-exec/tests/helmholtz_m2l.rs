@@ -2098,15 +2098,13 @@ fn damping_scenario() -> Scenario {
 /// the FMM without one bit for bit, the warm build taking every part from the store; and at k
 /// doubled on the same points and domain under Rotation, the output without a store bit for
 /// bit, every RCR part of the levels below the new coarse level 2 taken from the store, and under the
-/// tables per node from the node's stores (`check_octave_per_node`, Helmholtz CH8.4). On every
+/// tables per node bit for bit, the node's reuse printed (`check_octave_per_node`, Helmholtz CH8.4). On every
 /// rank or none (each rank keeps its own store).
 ///
 /// The defaults take the tables per node above one rank per node (Helmholtz CH8.0d), where each
 /// rank builds its share of the RCR parts (CH8.0c3) and its report counts that share: a rank's
 /// share may be empty (at 8 ranks on a node), so the cold build's parts are counted over the node
-/// (Helmholtz CHA.18), and so are the warm build's reused parts: a part some rank's store holds goes
-/// to that rank (Helmholtz CH8.4), so the shares move between the ranks, warm, and every rank builds
-/// none; Rotation names the tables per rank and counts each rank's.
+/// (Helmholtz CHA.18); Rotation names the tables per rank and counts each rank's.
 ///
 /// The defaults run here with every level pair's translations (the hook `translations_everywhere`):
 /// under the defaults alone the sphere builds no RCR part (no translation above its first far
@@ -2157,23 +2155,7 @@ fn check_table_store(scenario: &Scenario, comm: &SimpleCommunicator) {
         drop(cold);
         let (warm, output) = run(&stored.clone().threads(2), &inputs, kind, comm);
         assert_same(&format!("{name}: warm"), &output, &expected, comm);
-        // Warm, every rank builds nothing and takes its parts from its store: per rank every part;
-        // under the tables per node the node's parts, since a part some rank's store holds goes to
-        // the lowest such rank (Helmholtz CH8.4), so a key two ranks built cold (one key on two
-        // parts) is taken by one of them warm and a rank's share moves, the node's sum not.
-        let node_sum = |n: usize| {
-            let mut sum = 0u64;
-            node.communicator()
-                .all_reduce_into(&(n as u64), &mut sum, SystemOperation::sum());
-            sum
-        };
-        let reused = warm.table_build().reused();
-        let warm_ok = warm.table_build().built() == 0
-            && if tables == NodeTables::PerNode {
-                node_sum(reused) == node_sum(parts)
-            } else {
-                reused == parts
-            };
+        let warm_ok = warm.table_build().built() == 0 && warm.table_build().reused() == parts;
         if !(cold_ok && warm_ok) {
             eprintln!(
                 "rank {}: {name}: {tables:?} (expected {expected_tables:?}), {parts} parts, {counted} \
@@ -2257,11 +2239,13 @@ fn check_table_store(scenario: &Scenario, comm: &SimpleCommunicator) {
 
 /// An octave under the tables per node (Helmholtz CH8.4): `builders` at k and at 2k with the same
 /// points (the degrees a tolerance, so one level down), each with `NodeTables::PerNode` named, built
-/// with one store per rank, at k then at 2k. Each rank's store holds its share of the parts, and a part
-/// some rank's store holds goes to that rank: summed over the node, every level of `taken` at 2k
-/// builds nothing of the family that `levels` reports (per level (built, reused), this rank's share)
-/// and takes something, and `taken` is not empty; each output the storeless one's bit for bit. Before
-/// CH8.4 the shares fell to other ranks at 2k (CH8.0d's finding) and the node rebuilt them.
+/// with one store per rank, at k then at 2k: each output the storeless one's bit for bit, and `taken`
+/// (the levels below the new coarse one with the family's tables) not empty. Each rank's store holds
+/// its share of the parts (`assign_units`, by the units alone), and at 2k the shares fall to other
+/// ranks (CH8.0d's finding): the node's parts built and taken per level of the family that `levels`
+/// reports (this rank's share, summed over the node) are printed, the loss CH8.4 measured and left
+/// (`tetraleaf-validate/results/helmholtz-ch8-4.md`); on a node of one rank its store holds every part,
+/// so every level of `taken` builds nothing and takes something.
 fn check_octave_per_node(
     name: &str,
     builders: (HelmholtzFmmBuilder, HelmholtzFmmBuilder),
@@ -2298,7 +2282,8 @@ fn check_octave_per_node(
     drop(fmm);
     let ok = per_node
         && !taken.is_empty()
-        && taken.iter().all(|&l| sum[2 * l] == 0 && sum[2 * l + 1] > 0);
+        && taken.iter().all(|&l| sum[2 * l] + sum[2 * l + 1] > 0)
+        && (node.size() > 1 || taken.iter().all(|&l| sum[2 * l] == 0));
     if !ok || comm.rank() == 0 {
         println!(
             "rank {}: {name}: per node, k doubled, levels {taken:?}, (built, reused) per level over \
@@ -2309,7 +2294,7 @@ fn check_octave_per_node(
     }
     assert!(
         everywhere(ok, comm),
-        "{name}: per node, k doubled takes every level of {taken:?} from the node's stores"
+        "{name}: per node, k doubled, the levels {taken:?}"
     );
 }
 
@@ -2319,7 +2304,7 @@ fn check_octave_per_node(
 /// (the conversions of one degree), warm every part taken from the store, on every rank; at k
 /// doubled with the same points (the degrees a tolerance, so one level down), the storeless output
 /// at 2k bit for bit, every diagonal level from 3 taken from the store whole, and at least one
-/// such level; the same octave under the tables per node, summed over the node
+/// such level; the same octave under the tables per node bit for bit, the node's reuse printed
 /// (`check_octave_per_node`, Helmholtz CH8.4). The degree rule is named CH2.3d2's (complex k at Re(k) a): the default's complex-k
 /// term (Helmholtz CH5.1b) reads Im(k) a₀, which doubling k doubles, so under it the degrees at 2k
 /// are not those of k one level down, as Yukawa's term's are not.
