@@ -41,18 +41,23 @@ until CH2.1a in `git show 72bcf40:docs/helmholtz/roadmap.md`; until CH2.1b in `g
 - A task is **runnable** when it is open, has no branch or open PR, and everything in its
   *Needs* is done: the tasks ticked on `main`, the decisions signed off in the table below.
   Every task also needs **D0**.
-- `/next-task` takes the first runnable task of the **priority list** below, in its order.
+- `/next-task` takes the first runnable task of the **priority list** below, in its order
+  (from 2026-12-18: the next runnable group of its lane, "The merged groups" below).
   If the first open task of the list waits only for decisions, it asks the user for them
   first. If no task of the list is runnable (the rest wait for a merge, a machine run or a
   sign-off), it says what the list waits for and stops; it takes a task off the list only
   when the user names one. With the list empty or all ticked, it takes the first runnable
   task in the order of this file, as before.
-- From 2026-12-12 to H9.G the list ran in three lanes ("The plan to H9.G" below). From 2026-12-17
-  the priority list after H9 runs in one session on the development Mac, in its order; a PR with no
-  question and no pending run is merged by its session on green until that list is done (the H9
-  gate, question 4). No timed run goes to the M6 (the plan's decision 3).
-- A task too big for one reviewable PR is split here into lettered sub-tasks (CH3.1a,
-  CH3.1b), each with its own *Done when* and *Needs*, before it starts.
+- From 2026-12-12 to H9.G the list ran in three lanes ("The plan to H9.G" below). On 2026-12-17
+  the priority list after H9 ran in one session. From 2026-12-18 the open tasks run as **merged
+  groups in three lanes** ("The merged groups" below; the user, 2026-12-17): `/next-task` takes the
+  next runnable group of its lane, and one group is one branch and one PR. A PR with no question
+  and no pending run is merged by its session on green until the groups are done. No timed run
+  goes to the M6 (the plan's decision 3).
+- Size alone no longer splits a task or a group (the user, 2026-12-17: PRs may be much larger
+  than before). Split only where a sign-off or a machine run would otherwise hold work that need
+  not wait for it; a split gets lettered sub-tasks (CH3.1a, CH3.1b), each with its own *Done when*
+  and *Needs*, before it starts.
 - Each milestone is mirrored as a GitHub issue (labels `enhancement`, `helmholtz`), ticked
   and closed from this file on every push to `main` (tools/roadmap/README.md). Change this
   file, never the issues; a task's PR ends with `Part of #<n>`, its milestone's issue.
@@ -111,7 +116,58 @@ good"): CH8.1c closed into CH8.2; the Helmholtz device operator's skeleton, with
 level and kind, in CH7.2's PR; one CONVENTIONS change for the dipole convention and §3.15 "Precision
 and range" (CH9.0a).
 
+## The merged groups (2026-12-17)
+
+Set by the user on 2026-12-17 ("yes to all three, open the rules PR"), on a review of the open tasks that
+the user asked for that day, "under the assumption that the size of PRs in terms of code can be much
+larger than now". It replaces the priority list after H9 (below) from 2026-12-18. The rule of the
+review: tasks are merged where they edit the same code or share a machine campaign or a refit, so that
+the larger PR saves a campaign, a refit or a second pass over the same files, not only a review.
+
+**Work in flight finishes as it is.** CHA.6b (Mac lane), CH4.7b2a (locust lane) and CH4.7b2d1 (Kathleen
+lane), with their splits (CH4.7b2 into CH4.7b2a–d, CH4.7b2d into CH4.7b2d1–d2), land as their own PRs;
+the groups below take what remains.
+
+**The groups.** One branch `tbetcke/h-group-<letter>` and one PR per group; its *Done when* is every
+member's, its *Needs* every member's outside the group, its *Machines* the union. The PR ticks each
+member's line, keeps one plan file `docs/helmholtz/tasks/group-<letter>.md` and one progress entry, and
+runs one timing campaign per machine for the whole group (D9 included), comparing commit by commit
+where a time moves. A member the group finds not worth doing is closed by the
+recommended option, recorded. **Every question takes the recommended option and the lanes run
+autonomously** (the user, 2026-12-17: "whenever the agents have questions about the implementation the
+recommended option should be chosen", then "choice of recommended option should be interpreted broadly.
+the remaining implementation steps should be able to run autonomously"): members' *Sign-off*s, defaults,
+Laplace's bits (with constraint 1's checks still run), closing a member and CONVENTIONS changes included.
+Each is recorded in the decision table, the plan and the PR's "Decisions taken as recommended", for the
+user to read after the merge; `.claude/skills/next-task/SKILL.md`, "Lanes", has the rule and the limits
+that stay (no timed run on the M6, Kathleen's job sizes, one campaign per machine).
+
+| Group | Lane | Members, in order | Why one PR |
+|---|---|---|---|
+| A | Mac | CHA.6c, CHA.6d | Both on CHA.6a's `driver::plane`; CHA.6d's anchor is the D9 set CHA.6b and CHA.6c owe anyway (bisect bounded to the commits of Phase 4S to CHR.2's baseline). |
+| B | locust | CHA.8's device part (C19: `device_shared.rs`, `helmholtz/device/`), CH7.8, CH7.9, CH7.5g | The split is "before CH7.8"; CH7.9 measures the near-pair crossovers "with CH7.5g"; the device constants are measured after residency, which changes the transfers. The moves stay their own commits. |
+| C | Kathleen | CH4.7b2c, CH4.7b2d2, CHA.13a, CHA.7d5, CH4.3f, CH4.7b2b, CH4.7c | CH4.7b2b's choice is priced by the time rule and `HelmholtzCosts`, which CHA.13a, CHA.7d5 and CH4.3f refit; apart, each refit moves the choices and CH4.7b2b's campaign runs again. CH4.3f's drift diagnosis and CHA.13a's isolating stage come first; CH4.7c runs on the same cases. |
+| D | Kathleen | CH2.3h, CH2.3g, CH2.1d3d, CH2.1d3c3, CHA.7d4 | Yukawa on the host. CH2.3h's degrees reopen the calibrations; Yukawa's constants (CHA.7d4, CH2.1d3c3's Rotation refit) are fitted once, at the end. |
+| E | Kathleen | CHA.8's `tetraleaf-plan/src/exchange.rs` split (C22), CH2.3e, CH8.6c | CH2.3e needs a send predicate per level, the one CHA.8 gives `LevelExchange::new`. CH8.6c has no caller: closed if the recommendation is to close it. |
+| F | Mac (code), its D9 in the locust and Kathleen lanes' free slots | CHA.12, CH4.0f, CH4.2d, CH4.9c | All in tetraleaf-simd, with CI's x86_64 and arm64 jobs and D9 under constraint 1; CHA.12 reshapes the entry points the other three add. CH4.9c's new Laplace bits are taken as recommended, with constraint 1's checks. |
+| G | Kathleen | CHA.14, CH4.0g, CH4.0k | Laplace's octree and plan build: measured first on Kathleen, the outputs bit for bit, one D9 (on locust and Kathleen, not the M6). |
+| H | Mac | CHA.4, the rest of CHA.8 (moves only, but for E's and B's parts) | CHA.8 makes `mpi_exec.rs` and `mpi_regressions.rs` directories of modules; CHA.4 moves the same tests' `union`, `share` and `union_points`. CHA.8's "one PR per file" is dropped. It lands early or in a quiet hour: it moves files every lane touches. |
+| I | Mac | CHA.9, CHA.10 | Documents, scripts and manifests, no timings; CHA.9's "one crate per PR" is dropped. CHA.10's octree manifest migration taken as recommended. |
+
+**Alone.** CH9.1d (with CH6.1i's runs) last, by the first lane free once B and C are merged, so that it
+measures the final defaults; CHA.19 in the locust lane after B (CH7.8 keeps the CPU runtime's CI while it
+is built), then CH7.7; CH4.6b and CH4.0l off the lanes (CH4.0l a candidate to close: H4's diagonal form
+takes its levels).
+
+**Order and lanes.** Mac lane: CHA.6b, A, H, I, F. locust lane: CH4.7b2a, B, CHA.19, CH7.7. Kathleen
+lane: CH4.7b2d1, C, D, G, E. Each lane keeps the rules of `.claude/skills/next-task/SKILL.md`,
+"Lanes": its own worktree and target directory, its own PRs, the Kathleen lane alone rewriting the
+Status paragraph. **One timing campaign per machine at a time**: a lane that needs a run on the other
+lane's machine (C on locust, A and F on both) messages that lane's session and waits for its go.
+
 ## Priority list after H9 (2026-12-17)
+
+Replaced from 2026-12-18 by "The merged groups" above.
 
 Set by the user on 2026-12-17 at the H9 gate ("1-4 as recommended"; `docs/helmholtz/gates/H9.md` §6 and question 4), from
 CH9.1c2 §7's ranking of the open tasks by the cases they would move. One session, no lanes; each PR with no question and
