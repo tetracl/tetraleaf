@@ -25,7 +25,7 @@ Kathleen). *Needs:* CHA.5e. *Machines:* locust, Kathleen. *Sign-off:* the user, 
 
 ## Changes
 - `tetraleaf-plan`:
-  - `src/plan.rs`: the two forms and their docs removed; the module docs' and `with_rules`' links name `with_rules`.
+  - `src/plan.rs`: the two forms and their docs removed; the module docs' link names `with_rules`.
   - `src/lib.rs`, `src/near.rs`: doc links to `Plan::with_rules`.
   - `src/near_tests.rs`' `plan_with`, `tests/mpi_regressions.rs`' six calls: the `with_rules` forms.
   - `CLAUDE.md`: the near rule's row and `mpi_regressions`' row name the `with_rules` forms.

@@ -69,8 +69,8 @@
 //!   name are Phase 5's, but for a top-tree key that is not a shared ancestor, which is a
 //!   ghost of its owner since Phase 5S T5 (`docs/design/scale-out.md` §3.6, §4). Only the
 //!   box indices change, because fewer keys are held.
-//! - **The near rule** (Phase 6 T12, C6.9; [`Plan::with_rules`] with [`PlanRules::near`], the
-//!   [`near`](crate::near) module): optional, applied locally while the rows are built.
+//! - **The near rule** (Phase 6 T12, C6.9; [`Plan::with_rules`] with [`PlanRules::near`],
+//!   the [`near`](crate::near) module): optional, applied locally while the rows are built.
 //!   The W entries of a leaf that are leaves and the X entries of a leaf that the rule
 //!   converts move to the leaf's near row, in its (level, key) order; a converted ghost W
 //!   entry is numbered as a ghost leaf. Every other row is the row without the rule, and

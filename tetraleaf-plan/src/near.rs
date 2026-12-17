@@ -34,8 +34,8 @@
 //!   keeps stays in its W and X rows, so their duality holds for every pair not converted.
 //! - The near rows keep their (level, key) order (P1), so the sums of P2P are those of
 //!   one rank, and the rule is local: [`Plan::with_rules`](crate::plan::Plan::with_rules)
-//!   adds no collective for it. Given the same counts and predicate, every rank makes the rows
-//!   the one-rank plan has for its boxes.
+//!   adds no collective for it. Given the same counts and predicate, every rank makes the
+//!   rows the one-rank plan has for its boxes.
 //!
 //! Without a rule the plan is the plan of [`Plan::new`](crate::plan::Plan::new), bit for
 //! bit.
