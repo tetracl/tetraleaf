@@ -2104,7 +2104,9 @@ fn damping_scenario() -> Scenario {
 /// The defaults take the tables per node above one rank per node (Helmholtz CH8.0d), where each
 /// rank builds its share of the RCR parts (CH8.0c3) and its report counts that share: a rank's
 /// share may be empty (at 8 ranks on a node), so the cold build's parts are counted over the node
-/// (Helmholtz CHA.18); Rotation names the tables per rank and counts each rank's.
+/// (Helmholtz CHA.18), and so are the warm build's reused parts: a part some rank's store holds goes
+/// to that rank (Helmholtz CH8.4), so the shares move between the ranks, warm, and every rank builds
+/// none; Rotation names the tables per rank and counts each rank's.
 ///
 /// The defaults run here with every level pair's translations (the hook `translations_everywhere`):
 /// under the defaults alone the sphere builds no RCR part (no translation above its first far
@@ -2155,7 +2157,23 @@ fn check_table_store(scenario: &Scenario, comm: &SimpleCommunicator) {
         drop(cold);
         let (warm, output) = run(&stored.clone().threads(2), &inputs, kind, comm);
         assert_same(&format!("{name}: warm"), &output, &expected, comm);
-        let warm_ok = warm.table_build().built() == 0 && warm.table_build().reused() == parts;
+        // Warm, every rank builds nothing and takes its parts from its store: per rank every part;
+        // under the tables per node the node's parts, since a part some rank's store holds goes to
+        // the lowest such rank (Helmholtz CH8.4), so a key two ranks built cold (one key on two
+        // parts) is taken by one of them warm and a rank's share moves, the node's sum not.
+        let node_sum = |n: usize| {
+            let mut sum = 0u64;
+            node.communicator()
+                .all_reduce_into(&(n as u64), &mut sum, SystemOperation::sum());
+            sum
+        };
+        let reused = warm.table_build().reused();
+        let warm_ok = warm.table_build().built() == 0
+            && if tables == NodeTables::PerNode {
+                node_sum(reused) == node_sum(parts)
+            } else {
+                reused == parts
+            };
         if !(cold_ok && warm_ok) {
             eprintln!(
                 "rank {}: {name}: {tables:?} (expected {expected_tables:?}), {parts} parts, {counted} \
