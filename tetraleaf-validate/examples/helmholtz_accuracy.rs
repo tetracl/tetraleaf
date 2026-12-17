@@ -2278,7 +2278,7 @@ fn main() {
                         lines.push(format!(
                             "| {} | {} | {kd_string} | {degrees_name} | {} | {} × {} | {} | {l} \
                              | {:.6} + {:.6}i | {} | {} | {} | {} | {:.4} | {:.2} | {} | {} | {} \
-                             | {:.4} |",
+                             | {:.4} | {} |",
                             workload.name(),
                             problem.len(),
                             setting_name(row),
@@ -2300,6 +2300,7 @@ fn main() {
                             t.built_total,
                             t.reused_total,
                             t.seconds_total,
+                            t.modelled.map_or("–".into(), |m| format!("{m:.6}")),
                         ));
                     }
                 }
@@ -3127,11 +3128,12 @@ fn main() {
             println!();
             println!(
                 "| Workload | N | kD | degrees | M2L | ranks × threads | family | level | k̂_l | p \
-                 | q | built | reused | thread-s | MB | store MB | built Σ | reused Σ | thread-s Σ |"
+                 | q | built | reused | thread-s | MB | store MB | built Σ | reused Σ | thread-s Σ \
+                 | modelled s |"
             );
             println!(
                 "| --- | ---: | --- | --- | --- | --- | --- | ---: | --- | ---: | ---: | ---: \
-                 | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"
+                 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"
             );
             for line in &family_rows {
                 println!("{line}");

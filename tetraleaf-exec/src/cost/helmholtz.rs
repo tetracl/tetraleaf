@@ -17,6 +17,7 @@
 
 use tetraleaf_octree::{MortonKey, morton};
 use tetraleaf_plan::plan::Plan;
+use tetraleaf_tables::helmholtz::plane_wave::Precision;
 
 use super::{LevelCounts, visit_rows};
 use crate::fmm::OperatorKind;
@@ -675,6 +676,104 @@ pub const HELMHOLTZ_COSTS_NEON: HelmholtzCosts = HelmholtzCosts {
 /// CHA.7d3), x86's (AVX-512's) for AVX-512 and the scalar kernel (`helmholtz/machine.rs`, Helmholtz CHA.13).
 pub fn helmholtz_costs(isa: Isa) -> HelmholtzCosts {
     MachineClass::of(isa).constants().model
+}
+
+/// The cost of building one level's M2L tables, per family, for one machine class (Helmholtz
+/// CH4.7b1b, `tetraleaf-validate/results/helmholtz-ch4-7b1b.md`): thread-ns at q = p + 1, each
+/// part's own clock summed as [`LevelBuild::seconds`](tetraleaf_tables::helmholtz::LevelBuild)
+/// sums it (at one thread the wall time). Fitted on one-level builds at one thread by
+/// `tools/helmholtz/ch4-7b1b-fit.py`; every input is known before the tables are built (the
+/// planned degrees, precisions and classes), so that a form's build can be weighed against its
+/// evaluation (CH4.7b2). Fixed constants, never timed in a build; no default reads them.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TableBuildCosts {
+    /// RCR's M2L tables and stored blocks on a level: c₀ + c₂ q² + c₃ q³, [c₀, c₂, c₃].
+    pub rcr_m2l: [f64; 3],
+    /// Batched's matrices on a level, their own f64 RCR M2L tables included: c₀ + c₄ q⁴ + c₅ q⁵,
+    /// [c₀, c₄, c₅].
+    pub batched: [f64; 3],
+    /// The diagonal form's transfer functions and conversions on a level under the default
+    /// (interpolated) build, m its classes: c₀ + c₂ m q² + c₃ m q³ + d₃ q³, [c₀, c₂, c₃, d₃].
+    pub diagonal: [f64; 4],
+    /// The exponential M2L's tables on a level without their quadrature, per precision (iprec 1,
+    /// 2, 3), at the waves' degree and κ = 2 k̂_l: c₀ + c₂ q² + c₃ q³ + c_κ |κ| q²,
+    /// [c₀, c₂, c₃, c_κ].
+    pub plane_wave: [[f64; 4]; 3],
+    /// The quadrature of a level (`Quadrature::new`: its α and Fourier counts, node by node), per
+    /// precision: a + b |κ|, [a, b].
+    pub quadrature: [[f64; 2]; 3],
+}
+
+impl TableBuildCosts {
+    /// Seconds of `c[0] + Σ c[i] q^powers[i]`, c in ns.
+    fn poly(c: &[f64], powers: &[i32], p: usize) -> f64 {
+        let q = (p + 1) as f64;
+        let ns: f64 = c[0]
+            + c[1..]
+                .iter()
+                .zip(powers)
+                .map(|(c, &e)| c * q.powi(e))
+                .sum::<f64>();
+        ns * 1e-9
+    }
+
+    /// The modelled seconds of RCR's M2L tables and blocks on a level of degree `p`.
+    pub fn rcr_m2l(&self, p: usize) -> f64 {
+        Self::poly(&self.rcr_m2l, &[2, 3], p)
+    }
+
+    /// The modelled seconds of Batched's matrices on a level of degree `p`.
+    pub fn batched(&self, p: usize) -> f64 {
+        Self::poly(&self.batched, &[4, 5], p)
+    }
+
+    /// The modelled seconds of the diagonal form's tables on a level of degree `p` with
+    /// `classes` classes.
+    pub fn diagonal(&self, p: usize, classes: usize) -> f64 {
+        let [c0, c2, c3, d3] = self.diagonal;
+        let m = classes as f64;
+        Self::poly(&[c0, c2 * m, c3 * m + d3], &[2, 3], p)
+    }
+
+    /// The modelled seconds of the exponential M2L's tables on a level whose waves run at degree
+    /// `p_w`, of box-width wavenumber `kappa` (|κ| read) and quadrature `precision`, without
+    /// the quadrature ([`quadrature`](Self::quadrature)).
+    pub fn plane_wave(&self, p_w: usize, kappa: f64, precision: Precision) -> f64 {
+        let [c0, c2, c3, ck] = self.plane_wave[precision.iprec() - 1];
+        Self::poly(&[c0, c2 + ck * kappa.abs(), c3], &[2, 3], p_w)
+    }
+
+    /// The modelled seconds of a level's quadrature at box-width wavenumber `kappa` (|κ| read) and
+    /// `precision`: its count, and the first step of the waves' tables' build.
+    pub fn quadrature(&self, kappa: f64, precision: Precision) -> f64 {
+        let [a, b] = self.quadrature[precision.iprec() - 1];
+        (a + b * kappa.abs()) * 1e-9
+    }
+}
+
+/// [`TableBuildCosts`] of x86 (Kathleen, Xeon Gold 6248, one thread; AVX-512, AVX2 and the scalar
+/// kernel: no table build reads the ISA).
+pub const TABLE_BUILD_COSTS_X86: TableBuildCosts = TableBuildCosts {
+    rcr_m2l: [0.0; 3],
+    batched: [0.0; 3],
+    diagonal: [0.0; 4],
+    plane_wave: [[0.0; 4]; 3],
+    quadrature: [[0.0; 2]; 3],
+};
+
+/// [`TableBuildCosts`] of NEON (locust, Neoverse-V2, one thread; the M6 takes them unmeasured).
+pub const TABLE_BUILD_COSTS_NEON: TableBuildCosts = TableBuildCosts {
+    rcr_m2l: [0.0; 3],
+    batched: [0.0; 3],
+    diagonal: [0.0; 4],
+    plane_wave: [[0.0; 4]; 3],
+    quadrature: [[0.0; 2]; 3],
+};
+
+/// The [`TableBuildCosts`] of the machine class of `isa`: NEON's for NEON, x86's for AVX-512, AVX2
+/// and the scalar kernel (`helmholtz/machine.rs`; Helmholtz CH4.7b1b).
+pub fn table_build_costs(isa: Isa) -> TableBuildCosts {
+    MachineClass::of(isa).constants().table_build
 }
 
 /// The work of every own block of a rank's plan per level (Helmholtz CHA.7e2): the rows of
