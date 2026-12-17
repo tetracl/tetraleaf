@@ -37,6 +37,8 @@ use tetraleaf_tables::geometry::m2l_offset_index;
 use crate::geometry::relative_frame;
 use crate::operator::M2L_BLOCK_TARGETS;
 
+pub(crate) mod plane;
+
 /// The boxes per piece below which the pool runs a piece of the parents serially.
 pub(crate) const PARENT_GRAIN: usize = 64;
 
