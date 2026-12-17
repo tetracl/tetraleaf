@@ -1456,6 +1456,23 @@ fn check_wave_tables(scenario: &Scenario, comm: &SimpleCommunicator) -> usize {
             "{what}: the build counted a left-out level's waves (counted {counted:?}, waves \
              {waves:?}, V pairs {pairs:?})"
         );
+        // Nor the form choice on the build (Helmholtz CH4.7b2a), which weighs no level without V pairs.
+        if setting == "Auto" && scenario.k.0 != 0.0 {
+            let (built, _) = run(
+                &settings
+                    .clone()
+                    .tune(|t| t.form_choice(FormChoice::Build { evaluations: 1 })),
+                &inputs,
+                kind,
+                comm,
+            );
+            let counted = built.report().operator().counted_wave_levels();
+            let ok = (0..nlevels).all(|l| !(waves[l] && pairs[l] == 0) || !counted[l]);
+            assert!(
+                everywhere(ok, comm),
+                "{what}: the form choice counted a left-out level's waves ({counted:?})"
+            );
+        }
         let (bytes, buffer) = (op.plane_wave_bytes(), op.plane_wave_buffer_bytes());
         let (all, got) = run(
             &settings.clone().tune(|t| t.m2l_tables_everywhere(true)),

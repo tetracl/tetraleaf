@@ -3646,7 +3646,12 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
         let Some(shapes) = self.kernel.shapes.clone() else {
             return self;
         };
-        let work = self.planned_level_work(pairs);
+        // No waves counted on a level without V pairs (Helmholtz CH4.7b1a: no quadrature for a level
+        // that runs no pair); no level is weighed there either.
+        let uncounted: Vec<bool> = (0..self.nlevels())
+            .map(|l| shapes.get(l).is_none_or(|s| s.pairs == 0))
+            .collect();
+        let work = self.planned_level_work_counting(pairs, &uncounted);
         let builds = self.planned_form_builds(build);
         let rotation: Vec<LevelWork> = work
             .iter()
