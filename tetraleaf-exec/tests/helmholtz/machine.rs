@@ -243,12 +243,12 @@ fn the_points_per_leaf_by_class() {
     }
 }
 
-/// The points per thread of the pool's cap by class (Helmholtz CH4.7a): NEON's 512, 1024 on every
+/// The points per thread of the pool's cap by class (Helmholtz CH4.7a): NEON's 256, 1024 on every
 /// other class, the scalar kernel included; and the cap at them.
 #[test]
 fn the_points_per_thread_by_class() {
     for isa in ISAS {
-        let want = if isa == Neon { 512 } else { 1024 };
+        let want = if isa == Neon { 256 } else { 1024 };
         assert_eq!(default_points_per_thread(isa), want, "{isa:?}");
         assert_eq!(capped_threads(72, 2 * want + 1, Some(want)), 3, "{isa:?}");
     }

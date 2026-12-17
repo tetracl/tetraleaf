@@ -5,6 +5,7 @@ tools/helmholtz/ch4-7a-runs.sh (docs/helmholtz/tasks/CH4.7a.md, "Machine runs").
     python3 tools/helmholtz/ch4-7a-tables.py parts <stage-dir>…     the build by part, per case
     python3 tools/helmholtz/ch4-7a-tables.py ab <ab-dir>…           main (base) against the branch (after)
     python3 tools/helmholtz/ch4-7a-tables.py threads <threads-dir>… the times per thread count, G's reading
+    python3 tools/helmholtz/ch4-7a-tables.py cap <cap-dir>…         the cap against no cap, one binary ("base" off)
     python3 tools/helmholtz/ch4-7a-tables.py large <large-dir>…     the cap on CH4.5's large cases
     python3 tools/helmholtz/ch4-7a-tables.py selftest
 
@@ -106,16 +107,17 @@ def checksums_agree(rows):
     return len({r.get("checksum") for r in rows}) == 1
 
 
-def ab(dirs):
+def ab(dirs, names=("base", "after")):
     groups = defaultdict(lambda: defaultdict(list))
     for case, eps, split, tag, row, _ in outputs(dirs):
         groups[(case, eps, split)][setting(tag)].append(row)
+    first, second = names
     print("| case | ε | split | base build s | after build s | base evaluate s | after evaluate s | "
           "base sum s | after sum s | after ÷ base | spread base, after | pool threads | checksums |")
     print("| --- | --- | --- |" + " ---: |" * 8 + " --- | --- |")
     ratios = []
     for (case, eps, split), by in sorted(groups.items()):
-        base, after = by.get("base", []), by.get("after", [])
+        base, after = by.get(first, []), by.get(second, [])
         if not base or not after:
             continue
         b, a = [total(r) for r in base], [total(r) for r in after]
@@ -226,7 +228,8 @@ def main(argv):
         print(__doc__)
         return 2
     command, rest = argv[1], argv[2:]
-    {"parts": parts, "ab": ab, "threads": threads, "large": large}.get(
+    {"parts": parts, "ab": ab, "threads": threads, "large": large,
+     "cap": lambda d: ab(d, ("off", "cap"))}.get(
         command, lambda _: selftest())(rest)
     return 0
 

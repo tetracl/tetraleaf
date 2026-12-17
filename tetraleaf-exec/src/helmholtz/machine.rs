@@ -161,8 +161,8 @@ const YUKAWA_NEON: [f64; 13] = [
 const POINTS_PER_THREAD_X86: usize = 1024;
 
 /// The points per thread of the pool's cap on NEON (locust; Helmholtz CH4.7a, as
-/// [`POINTS_PER_THREAD_X86`]: 512 at 1.012, 256 at 1.016 not larger).
-const POINTS_PER_THREAD_NEON: usize = 512;
+/// [`POINTS_PER_THREAD_X86`]: 256 at 1.044, 512 at 1.111).
+const POINTS_PER_THREAD_NEON: usize = 256;
 
 /// The scalar kernel's class: x86's costs, NEON's Yukawa M2L costs and m* tables, its own
 /// crossovers (measured per pair on the M6 and Kathleen, Helmholtz CH3.2d).

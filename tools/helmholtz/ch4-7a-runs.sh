@@ -17,6 +17,8 @@
 #                (`base`, `after` in the names); the branch's own defaults.
 #   threads <b>  each case with the cap off (`--points-per-thread off`) at 1, 2, 4, 8, 16 threads and the split's own
 #                count, the split's ranks kept, three rounds (forward, reversed, forward): the times behind G.
+#   cap <b>      each case with the branch's default (`cap`) and `--points-per-thread off` (`off`) in A B B A A B order:
+#                the cap alone, the same binary.
 #   large <b>    CH4.5's large cases at the best split and 1 × N, cap on and off, one launch each: the threads used and
 #                the checksums (K: w1@100 4x10 and 1x40, w3@100 4x10 and 1x40; L: w1@100 4x18 and 1x72, w3@100 4x18 and
 #                1x72; ε 1e-6).
@@ -179,6 +181,22 @@ threads)
             for t in $counts; do
                 run "$l-t$t-r$round" "$b" "$problem" "$eps" "$split" "$t" --points-per-thread off
             done
+        done
+    done
+    ;;
+cap)
+    b=$1
+    for c in "${CASES[@]}"; do
+        read -r problem split eps <<< "$c"
+        l=$(label "$problem" "$eps" "$split") t=${split#*x}
+        i=0
+        for side in a b b a a b; do
+            i=$((i + 1))
+            if [ "$side" = a ]; then
+                run "$l-off-$i" "$b" "$problem" "$eps" "$split" "$t" --points-per-thread off
+            else
+                run "$l-cap-$i" "$b" "$problem" "$eps" "$split" "$t"
+            fi
         done
     done
     ;;
