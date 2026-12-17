@@ -288,7 +288,50 @@ pub struct NodeMemory {
     pub shared: Option<SharedMappings>,
 }
 
+/// The columns of [`NodeMemory::cells`] in a Markdown table's header, without the outer pipes
+/// (Helmholtz CH9.1a2a: the table "Node memory" of `helmholtz_accuracy` and `helmholtz_fmm3d`).
+pub const NODE_MEMORY_COLUMNS: &str = "nodes | ranks | samples | Pss before GB | Pss peak GB \
+    | Pss end GB | peak growth GB | end growth GB | Σ VmHWM GB | used peak growth GB \
+    | used end growth GB | shared";
+
+/// The alignments of [`NODE_MEMORY_COLUMNS`], without the outer pipes.
+pub const NODE_MEMORY_ALIGNMENT: &str =
+    "---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---";
+
 impl NodeMemory {
+    /// The cells of [`NODE_MEMORY_COLUMNS`] for this record, without the outer pipes: the counts,
+    /// the `Pss` sums and growths, `VmHWM`'s sum and the used memory's growths in GB to three
+    /// places (`–` where not read), and the shared mappings' directory, files and MB.
+    pub fn cells(&self) -> String {
+        let gb = |b: u64| format!("{:.3}", b as f64 / 1e9);
+        let used = self.used.map_or(["–".to_string(), "–".to_string()], |u| {
+            [gb(u[1].saturating_sub(u[0])), gb(u[2].saturating_sub(u[0]))]
+        });
+        let shared = self.shared.as_ref().map_or("–".to_string(), |s| {
+            format!(
+                "{}: {} files, {:.1} MB (all shared {:.1} MB)",
+                s.directory,
+                s.files,
+                s.bytes as f64 / 1e6,
+                s.total as f64 / 1e6
+            )
+        });
+        format!(
+            "{} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {shared}",
+            self.nodes,
+            self.ranks,
+            self.samples,
+            gb(self.pss[0]),
+            gb(self.pss[1]),
+            gb(self.pss[2]),
+            gb(self.pss_peak_growth()),
+            gb(self.pss_end_growth()),
+            gb(self.hwm_sum),
+            used[0],
+            used[1],
+        )
+    }
+
     /// The largest growth of the node's `Pss` sum over its first value.
     pub fn pss_peak_growth(&self) -> u64 {
         self.pss[1].saturating_sub(self.pss[0])
@@ -405,7 +448,46 @@ impl NodeMemory {
 
 #[cfg(test)]
 mod tests {
+
     use super::*;
+
+    #[test]
+    fn cells_match_the_table() {
+        // The row text of `helmholtz_accuracy`'s table before Helmholtz CH9.1a2a moved it here.
+        let memory = NodeMemory {
+            nodes: 2,
+            ranks: 40,
+            samples: 812,
+            pss: [1_234_567_890, 9_876_543_210, 5_000_000_000],
+            hwm_sum: 12_000_000_000,
+            used: Some([10_000_000_000, 19_500_000_000, 14_000_000_000]),
+            shared: Some(SharedMappings {
+                directory: "/dev/shm".into(),
+                files: 3,
+                bytes: 512_000_000,
+                total: 600_100_000,
+            }),
+        };
+        assert_eq!(
+            memory.cells(),
+            "2 | 40 | 812 | 1.235 | 9.877 | 5.000 | 8.642 | 3.765 | 12.000 | 9.500 | 4.000 \
+             | /dev/shm: 3 files, 512.0 MB (all shared 600.1 MB)"
+        );
+        let bare = NodeMemory {
+            used: None,
+            shared: None,
+            ..memory
+        };
+        assert!(bare.cells().ends_with("| 12.000 | – | – | –"));
+        assert_eq!(
+            NODE_MEMORY_COLUMNS.split(" | ").count(),
+            NODE_MEMORY_ALIGNMENT.split(" | ").count()
+        );
+        assert_eq!(
+            bare.cells().split(" | ").count(),
+            NODE_MEMORY_COLUMNS.split(" | ").count()
+        );
+    }
 
     #[test]
     fn the_merge_sums_each_ranks_latest_sample() {

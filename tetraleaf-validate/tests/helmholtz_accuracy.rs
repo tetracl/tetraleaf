@@ -63,8 +63,10 @@ use tetraleaf_validate::helmholtz_accuracy::{
 use tetraleaf_validate::helmholtz_boxes::{Errors, Reference, box_sample};
 use tetraleaf_validate::helmholtz_calibration::Curve;
 use tetraleaf_validate::helmholtz_fmm3d::{
-    DIPOLE_PROBLEM_MAGIC, Grid, PROBLEM_MAGIC, Values, crosscheck, crosscheck_values, full_bytes,
-    parse_full, parse_sampled, problem_bytes, sample_errors, sampled_bytes,
+    DIPOLE_PROBLEM_MAGIC, Grid, PROBLEM_MAGIC, VECTORS_PROBLEM_MAGIC, Values, crosscheck,
+    crosscheck_values, full_bytes, parse_full, parse_full_vectors, parse_sampled,
+    parse_sampled_vectors, problem_bytes, sample_errors, sample_errors_all, sampled_bytes,
+    vectors_full_bytes, vectors_problem_bytes, vectors_sampled_bytes,
 };
 use tetraleaf_validate::helmholtz_workloads::{SEED, Workload};
 use tetraleaf_validate::{SplitMix64, points};
@@ -627,6 +629,138 @@ fn check_fmm3d_measures(world: &SimpleCommunicator) {
     damped.density = Density::Constant;
     damped.samples = usize::MAX;
     fmm3d_measures(world, &damped, 1e-6);
+    fmm3d_vectors(world);
+}
+
+/// Helmholtz CH9.1a2a: the driver's files of several vectors and of potentials only, and the
+/// errors over all vectors, against the one-vector files and [`sample_errors`].
+fn fmm3d_vectors(world: &SimpleCommunicator) {
+    let mut case = Case::defaults(
+        Workload::W1n { n: 3000 },
+        (10.0, 0.0),
+        Degrees::Tolerance(1e-3),
+    );
+    case.vectors = 3;
+    case.samples = 40;
+    let problem = Problem::new(&case);
+    let (n, s) = (problem.len(), problem.sample.len());
+
+    // The problem file: the header, then the charges in FMM3D's (m, n) order.
+    let bytes = vectors_problem_bytes(&problem, SEED);
+    assert_eq!(&bytes[..8], VECTORS_PROBLEM_MAGIC);
+    let word = |i: usize| i64::from_le_bytes(bytes[8 + 8 * i..16 + 8 * i].try_into().unwrap());
+    assert_eq!(
+        [word(0), word(1), word(2), word(3), word(4)],
+        [n as i64, s as i64, 0, SEED as i64, 3]
+    );
+    assert_eq!(bytes.len(), 48 + 24 * n + 16 * 3 * n + 8 * s);
+    let charges = &bytes[48 + 24 * n..48 + 24 * n + 48 * n];
+    let float = |at: usize| f64::from_le_bytes(charges[at..at + 8].try_into().unwrap());
+    for v in 0..3 {
+        let want = problem.complex_charges(v);
+        for j in [0, 1, n / 2, n - 1] {
+            let at = 16 * (v + 3 * j);
+            assert_eq!(
+                (float(at).to_bits(), float(at + 8).to_bits()),
+                (want[j].re.to_bits(), want[j].im.to_bits()),
+                "vector {v}, point {j}"
+            );
+        }
+    }
+
+    // The outputs: the oracle's values written and read back, with and without gradients.
+    let oracle = Oracle::sharded(complex_k(&case), &problem, true, 2, world);
+    let exact: Vec<Values> = (0..3)
+        .map(|v| Values {
+            potential: oracle.potential[v].clone(),
+            gradient: oracle.gradient[v].clone(),
+        })
+        .collect();
+    let path = std::path::Path::new("stand-in");
+    assert_eq!(
+        parse_sampled_vectors(path, &vectors_sampled_bytes(&exact)).unwrap(),
+        exact
+    );
+    assert_eq!(
+        parse_full_vectors(path, &vectors_full_bytes(&exact)).unwrap(),
+        exact
+    );
+    let potentials: Vec<Values> = exact
+        .iter()
+        .map(|v| Values {
+            potential: v.potential.clone(),
+            gradient: Vec::new(),
+        })
+        .collect();
+    assert_eq!(
+        parse_sampled_vectors(path, &vectors_sampled_bytes(&potentials)).unwrap(),
+        potentials
+    );
+    assert_eq!(
+        parse_full_vectors(path, &vectors_full_bytes(&potentials)).unwrap(),
+        potentials
+    );
+    // The one-vector files read as one vector.
+    assert_eq!(
+        parse_sampled_vectors(path, &sampled_bytes(&exact[0])).unwrap(),
+        vec![parse_sampled(path, &sampled_bytes(&exact[0])).unwrap()]
+    );
+    assert_eq!(
+        parse_full_vectors(path, &full_bytes(&exact[1])).unwrap(),
+        vec![exact[1].clone()]
+    );
+    // Refused: a short file, another magic, a header naming no gradients flag.
+    let good = vectors_sampled_bytes(&exact);
+    assert!(parse_sampled_vectors(path, &good[..good.len() - 8]).is_err());
+    let mut other = good.clone();
+    other[..8].copy_from_slice(b"NDFMMHX1");
+    assert!(parse_sampled_vectors(path, &other).is_err());
+    let mut flag = good.clone();
+    flag[32..40].copy_from_slice(&3i64.to_le_bytes());
+    assert!(parse_sampled_vectors(path, &flag).is_err());
+
+    // The errors over all vectors: the summed squares of the vectors' own parts.
+    let mut rng = SplitMix64::new(SEED ^ 0xC491_A2A0);
+    let perturbed: Vec<Values> = exact
+        .iter()
+        .map(|v| {
+            let mut jitter = |z: tetraleaf_math::Complex<f64>| {
+                z * tetraleaf_math::Complex::new(1.0 + 1e-6 * rng.range(-1.0, 1.0), 0.0)
+            };
+            Values {
+                potential: v.potential.iter().map(|&z| jitter(z)).collect(),
+                gradient: v.gradient.iter().map(|g| g.map(&mut jitter)).collect(),
+            }
+        })
+        .collect();
+    let all = sample_errors_all(&perturbed, &oracle);
+    let parts = |j: usize| -> (f64, f64) {
+        (0..3).fold((0.0, 0.0), |(e, r), v| {
+            let reference: f64 = if j == 0 {
+                oracle.potential[v].iter().map(|z| z.norm_sqr()).sum()
+            } else {
+                oracle.gradient[v]
+                    .iter()
+                    .flatten()
+                    .map(|z| z.norm_sqr())
+                    .sum()
+            };
+            let error = sample_errors(&perturbed[v], &oracle, v)[j];
+            (e + error * error * reference, r + reference)
+        })
+    };
+    for j in 0..2 {
+        let (e, r) = parts(j);
+        let want = (e / r).sqrt();
+        assert!(
+            (all[j] - want).abs() <= 1e-12 * want,
+            "{all:?} against {want} ({j})"
+        );
+        assert!(all[j] > 1e-7 && all[j] < 2e-6, "{all:?}");
+    }
+    let without = sample_errors_all(&potentials, &oracle);
+    assert_eq!(without[0], 0.0);
+    assert!(without[1].is_nan());
 }
 
 /// [`check_fmm3d_measures`] on one case, every point sampled, our errors within `epsilon`.

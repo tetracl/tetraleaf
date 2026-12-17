@@ -9613,6 +9613,40 @@ request, using this template:
 - **Laplace:** not touched (Helmholtz paths only).
 - **Follow-ups:** CH4.7b1b (Also: the quadrature built twice where a count was asked before the tables).
 
+## 2026-12-17: CH9.1a2a The interface rows: several vectors, potentials only, the memory per node
+- **Done** (`/next-task CH9.1a2`, item 6 of the priority list after H9, taken ahead of items 3–5 by the user on 2026-12-17:
+  CH4.7b1 and CHA.6 in other sessions, CHA.8's device part colliding with CHA.6; CH9.1a2 split at the plan into CH9.1a2a and
+  CH9.1a2b, both on the list): the driver's problems of m charge vectors (`NDFMMHV1`) and potentials only (PG), its outputs
+  `NDFMMHO2`/`NDFMMHF2` and `helmholtz-vec-check`; `helmholtz_fmm3d`'s files of several vectors (`write_vectors_problem`,
+  `read_sampled_vectors`, `read_full_vectors`, `sample_errors_all`), `--vectors`, `--no-gradients` and `--node-memory` (a table
+  "Node memory", `NodeMemory::cells` shared with `helmholtz_accuracy`, its table unchanged); the matrix's `vec8` and `pot`
+  as modifiers of a row's runs and its `memory` runs in `ch9-1-runs.sh` and `ch9-1-tables.py`. Ours per level needed nothing
+  (CH9.1c1's "Levels"). Report `tetraleaf-validate/results/helmholtz-ch9-1a2a.md`, record `docs/helmholtz/tasks/CH9.1a2a.md`.
+- **Findings:**
+  - FMM3D's vectorised and potential-only calls agree with `hfmm3d_s_c_g` to 3.5·10⁻¹⁶ of the largest value on the M6 and
+    exactly on Kathleen and locust; one vector with gradients is byte for byte the old driver's on all three.
+  - With 8 vectors at N ≥ 2·10⁶ FMM3D's `default` cannot allocate its plane-wave workspace (ier 8) at 3·10⁻³ on both
+    machines and at 10⁻⁹ on Kathleen, and `fastker` at 3·10⁻³ on W1 at kD = 500 is killed at Kathleen's 188 GB: the two
+    rows take `fastker` alone.
+  - Ours' memory per node (the dry run's, one split): `Pss` peak 3.0–8.3 GB on Kathleen (2 × 20), 4.0–11.7 GB on locust
+    (2 × 36) over the four memory rows at 10⁻³ and 10⁻⁸.
+  - The ten rows add 5.09 h to Kathleen's matrix and 2.00 h to locust's (3.96 h and 1.16 h under the campaign's protocol);
+    at 12 hours the memory rows are in, the vec8 and pot rows not run.
+- **Checks:** fmt; Clippy of `tetraleaf-validate` (also `rustfft`); its tests at opt-level 1 on the M6 (twice, at cc3bee3c
+  and 705b4b78); rustdoc; `check.sbatch root strict` on Kathleen (job 693401, at cc3bee3c); `ch9-1-tables.py selftest`,
+  `common.py selftest`; `shellcheck`; the driver's checks on three machines; the dry runs (Kathleen 693424, locust).
+- **Decisions:** the split (the task's own, both parts on the list); the large vec8 rows on `fastker` alone (CH9.1a1's rule
+  for a row whose build fails). No sign-off asked.
+- **Self-review** (a subagent): no blocking finding; its minor ones fixed (the driver's vector arrays only where used, the
+  potentials' check over φ's scale, the estimates as the fallback for rows without a dry run, the dash cells tested, docs).
+- **Deviations:** the memory rows' launches per split (the plan corrected); the Kathleen dry job from a second tree after
+  a refused submission; locust's dry run on cc3bee3c's driver, the fix relinked and checked after (report).
+- **Laplace:** not touched (the harness and `tools/` only).
+- **Coordination:** locust's dry run ran while CH4.7b1a's and CHA.6's locust timings were paused, by messages between the
+  sessions (the quiet gate cannot see this user's own launches).
+- **Follow-ups:** CH9.1a2b (the volume grid, Laplace's rows, the cut over all 19); CH9.1d's Also (the vec8 rows on
+  `fastker`, Kathleen's `v8-w1-500` without its coarsest grid eps; the memory rows beside FMM3D's launch peak).
+
 ## 2026-12-17: CH4.7b1b The tables' build cost per form and level
 - **Done** (`/next-task CH4.7b1b`, item 2 of the priority list after H9): `TableBuildCosts` (thread-ns per level at
   q = p + 1: RCR's M2L tables, Batched's matrices, the diagonal tables, the waves' tables and their quadrature per

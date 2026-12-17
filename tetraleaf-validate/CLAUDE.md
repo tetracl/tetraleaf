@@ -214,6 +214,10 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`, reports `results/helmholtz-<i
 - The tables' build per family and level (CH4.7b1b; `docs/helmholtz/tasks/CH4.7b1b.md`): the MPI-free example
   `helmholtz_table_build` (one level's tables at one thread, one point per launch), `TableLevel::modelled` and "M2L tables
   by level"'s last column "modelled s"; `tools/helmholtz/ch4-7b1b-runs.sh`, `ch4-7b1b-fit.py`.
+- The final comparison's interface rows (CH9.1a2a; `results/helmholtz-ch9-1a2a.md`): `helmholtz_fmm3d`'s files of several
+  vectors and of potentials only (`write_vectors_problem`, `read_sampled_vectors`, `read_full_vectors`, `sample_errors_all`),
+  `--vectors`, `--no-gradients` and `--node-memory` in `helmholtz_fmm3d` (`NodeMemory::cells`, one table "Node memory" for
+  both examples); the matrix's `vec8` and `pot` modifiers and `memory` runs; `check_fmm3d_measures`' `fmm3d_vectors`.
 - The final comparison's report (CH9.1c2; `results/helmholtz-ch9-1c.md`): `compare` prints ours' seconds to the microsecond
   below 0.1 s; `ch9-1c-tables.py` reads FMM3D's seconds from the launch logs, counts one run at several ε once, and
   `versus` sets a rerun beside its campaign.
