@@ -1989,6 +1989,7 @@ flowchart LR
 | CH4.5 | Host performance against FMM3D at matched accuracy | as C6.8: for each of our tolerances the `eps` of FMM3D with the closest error; time and memory, setup apart, one node, on the sweep of CH4.4 | CH4.4 |
 | CH4.6a | Optional rustfft back end of the φ step, behind an optional feature of `tetraleaf-exec` (added at CH0.9, D7) | against the product to round-off; per-box plans with bits identical across batch positions, batch sizes and thread counts; at build rustfft's version, N_φ and the dispatched CPU features all-gathered, and with one of two ranks made to differ (a test hook) both ranks run the product; the feature off by default, one CI job with the feature; a level's grid (the product's or the smooth one) chosen by its measured time; the time per level against the product on the M6, locust and Kathleen (amended at CH4.6a2: the product's grid at every level, by the times measured on Kathleen and locust; the M6 not timed, at the user's word) | CH4.1, CH0.9 |
 | CH4.6b | Optional FFTW back end of the φ step, behind the `fftw` feature (CH4.6 until CH0.9; off the priority list, D7) | against the product to round-off; per-box plans with bits identical across batch positions, batch sizes and thread counts, and fingerprints all-gathered at build; the feature off by default, a default build linking no FFTW, the `cargo deny` check, one CI job with the feature; the GPL warning of Section 6.7 in the crate documentation, the README, the builder option and `Cargo.toml` | CH4.1, CHR.3, CH0.9 |
+| CH4.7 | The form choice prices the tables' build for small trees (added at CH4.5, its question 4; the row added at CH4.7a) | the build's fixed steps reduced on small trees (the pool's threads capped by the work, no M2L table where no far pair), bit for bit; each level's M2L form chosen on its tables' build plus n evaluations (n = 1 by default, settable), the build's constants per machine class; the FMM's errors within ε where a choice changes; the nine flagged runs of CH9.1 and CH4.5's six small Kathleen rows not slower than FMM3D's call, or each that stays named with its cause, and CH4.5's large cases unchanged, on Kathleen and locust | CH4.5 |
 | **H5** | **Complex wavenumber** | | |
 | CH5.1 | Classifier and pruning for Im k > 0 | regimes as Section 3.6, with S6's damped results; error within target over a grid of (Re k D, Im k D) on W1 | CH2.3, CH4.3 |
 | CH5.2 | Damping-dependent truncation and bound on high-frequency levels | error within target for weakly damped cases | CH5.1, CH0.6 |
@@ -2576,6 +2577,9 @@ scaling (Section 6.6) (amended at the HR, H0 and H8 gate). They stay the upgrade
   2026-12-17: "1-4 as recommended"): Section 9.2's per-phase H6 row (C1: 10⁻⁸ per evaluation in CH9.1, per level at
   10⁻⁷ and 10⁻⁸ the roadmap's CH9.1d) and a new H9 row; Section 10's phase H9 with rows CH9.0 and CH9.1, and its opening
   paragraph's state at H9's close (C2, C3); Section 12's D5 row (done at CH9.0, C2).
+- **Amended at CH4.7a, 2026-12-17** (`docs/helmholtz/tasks/CH4.7a.md`; the user, 2026-12-17, at CH4.7a's plan: "Add a
+  CH4.7 row (Recommended)", "n = 1, settable (Recommended)", "a, b1, b2 on; c off (Recommended)"): Section 10's new CH4.7
+  row (the roadmap's task since CH4.5, without a row until then; the H9 gate's G11 rule).
 
 ## Appendix B. The stability check behind Section 3.6
 

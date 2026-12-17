@@ -126,9 +126,9 @@ use tetraleaf_exec::helmholtz::{
     HelmholtzDiagonal, HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzFmmError, HelmholtzM2l,
     HelmholtzPhiStep, HelmholtzSources, LevelCosts, LevelMemory, LevelShape, M2lOverride,
     MultipoleBuffers, NodeTables, Output, PlaneWaveCounts, PlaneWavePrecision, PlaneWaveRaise,
-    PlaneWaveSplit, PlaneWaveTimes, Pruning, RcrSplit, Regime, SourceType, TableStores, TopBytes,
-    TopCap, TransferBuild, VAfterPlan, VCosts, VNear, VRaisedPrice, Wavenumber, WxCosts, WxNear,
-    YukawaVPrice, YukawaWaveChoice,
+    PlaneWaveSplit, PlaneWaveTimes, PointsPerThread, Pruning, RcrSplit, Regime, SourceType,
+    TableStores, TopBytes, TopCap, TransferBuild, VAfterPlan, VCosts, VNear, VRaisedPrice,
+    Wavenumber, WxCosts, WxNear, YukawaVPrice, YukawaWaveChoice,
 };
 use tetraleaf_exec::operator::{Isa, M2L_BLOCK_TARGETS, MulAdd, P2pChoice};
 use tetraleaf_math::Complex;
@@ -355,6 +355,11 @@ pub struct Case {
     /// [`Case::defaults`]. `--dipole-prices measured` runs the class's measured ratios. Nothing
     /// changes with charges alone.
     pub dipole_prices: Option<DipolePricing>,
+    /// The pool's cap by the points (`HelmholtzTuning::points_per_thread`; Helmholtz CH4.7a):
+    /// [`PointsPerThread::Off`] in [`Case::new`] (the threads asked for, the build before CH4.7a),
+    /// `None`, the library's ([`PointsPerThread::Machine`]), in [`Case::defaults`]. The output is the
+    /// same bit for bit at every setting; [`Row::pool_threads`] gives the threads built.
+    pub points_per_thread: Option<PointsPerThread>,
     /// The bytes per node of the diagonal form's scratch (`HelmholtzTuning::diagonal_budget`;
     /// `None` the library's `DEFAULT_SIGNATURE_NODE_BUDGET`, in both constructors; Helmholtz
     /// CH8.0c1).
@@ -465,6 +470,7 @@ impl Case {
             multipole_buffers: Some(MultipoleBuffers::PerLevel),
             global_assignment: Some(GlobalAssignment::Shared),
             dipole_prices: Some(DipolePricing::Charges),
+            points_per_thread: Some(PointsPerThread::Off),
             diagonal_budget: None,
             signatures_per_rank: false,
             diagonal_tables_by_leader: false,
@@ -495,6 +501,7 @@ impl Case {
             multipole_buffers: None,
             global_assignment: None,
             dipole_prices: None,
+            points_per_thread: None,
             ..Self::new(workload, k, degrees)
         }
     }
@@ -1765,6 +1772,9 @@ pub struct Row {
     /// transfers, launches and syncs of the build and of the last evaluation, summed over the
     /// ranks, and where each kind ran; `None` on the host.
     pub device: Option<DeviceSummary>,
+    /// The threads of the pools as built (`HelmholtzReport::threads`; Helmholtz CH4.7a,
+    /// [`Case::points_per_thread`]), the fewest and the most over the ranks.
+    pub pool_threads: [usize; 2],
 }
 
 /// The Helmholtz device path's transfers, launches and placement of a [`Row`] (Helmholtz CH7.6;
@@ -2158,9 +2168,10 @@ impl Row {
 }
 
 /// The parts of [`Row::build_parts`]: the builder's steps (`HelmholtzBuildTimings`), then the
-/// operator's tables by part (`TableTimings`, within "operator"); the work-weighted cut's last
-/// (Helmholtz CHA.7e2), so that the earlier columns keep their places.
-pub const BUILD_PARTS: [&str; 17] = [
+/// operator's tables by part (`TableTimings`, within "operator"); the work-weighted cut's
+/// (Helmholtz CHA.7e2) and the pool's (Helmholtz CH4.7a; within "settings" before) last, so that
+/// the earlier columns keep their places.
+pub const BUILD_PARTS: [&str; 18] = [
     "settings",
     "domain",
     "octree",
@@ -2178,6 +2189,7 @@ pub const BUILD_PARTS: [&str; 17] = [
     "evaluator",
     "load",
     "cut",
+    "pool",
 ];
 
 /// The parts of [`BUILD_PARTS`] that the examples' tables "Build" print before their evaluation
@@ -2573,6 +2585,9 @@ pub fn run_output<C: CommunicatorCollectives>(
     if !case.m2l_overrides.is_empty() {
         builder = builder.tune(|t| t.m2l_overrides(case.m2l_overrides.clone()));
     }
+    if let Some(cap) = case.points_per_thread {
+        builder = builder.tune(|t| t.points_per_thread(cap));
+    }
     let mut fmm: HelmholtzFmm<'_, f64, C> = builder.build(points, points, comm)?;
     let build = slowest(start.elapsed().as_secs_f64(), comm);
     let timings = fmm.build_timings();
@@ -2594,6 +2609,7 @@ pub fn run_output<C: CommunicatorCollectives>(
         timings.evaluator,
         timings.load,
         timings.cut,
+        timings.pool,
     ]
     .map(|d| d.as_secs_f64());
     let mut build_parts = [0.0f64; BUILD_PARTS.len()];
@@ -3078,6 +3094,13 @@ pub fn run_output<C: CommunicatorCollectives>(
                     received,
                 },
             )
+        },
+        pool_threads: {
+            let local = fmm.report().threads() as u64;
+            let (mut fewest, mut most) = (0u64, 0u64);
+            comm.all_reduce_into(&local, &mut fewest, SystemOperation::min());
+            comm.all_reduce_into(&local, &mut most, SystemOperation::max());
+            [fewest as usize, most as usize]
         },
     };
     Ok(Run {

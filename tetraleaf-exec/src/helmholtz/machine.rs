@@ -112,6 +112,8 @@ pub(crate) struct MachineConstants {
     /// The points per leaf at ε ≥ 10⁻⁷ (or without a tolerance) and below
     /// (`default_max_points_per_leaf`).
     pub(crate) points_per_leaf: [usize; 2],
+    /// The points per thread of the pool's cap (`default_points_per_thread`; Helmholtz CH4.7a).
+    pub(crate) points_per_thread: usize,
 }
 
 /// Batched's m* on AVX-512 with one plane (Helmholtz CH4.0).
@@ -151,6 +153,21 @@ const YUKAWA_NEON: [f64; 13] = [
     0.3, 0.3, 0.3, 0.3, 0.5, 0.7, 1.1, 1.3, 2.4, 3.0, 4.4, 7.0, 21.7,
 ];
 
+/// The points per thread of the pool's cap on x86 (AVX-512 and the scalar kernel; Helmholtz CH4.7a,
+/// `tetraleaf-validate/results/helmholtz-ch4-7a.md`): of {256, 512, 1024, 2048}, the largest within
+/// 2 % of the best geometric mean of build plus one evaluation over the best thread count, on the
+/// flagged runs of CH9.1c at their splits (Kathleen, AVX-512: 1.015 against 512's 1.009).
+const POINTS_PER_THREAD_X86: usize = 1024;
+
+/// The points per thread of the pool's cap on AVX2 (Helmholtz CH4.7a): its own reading, 512 (1.017
+/// against 1024's 1.110), where x86's 1024 measured 1.055 of no cap; signed off at CH4.7a's question
+/// 1 (the user, 2026-12-17: "Q1 as recommended").
+const POINTS_PER_THREAD_AVX2: usize = 512;
+
+/// The points per thread of the pool's cap on NEON (locust; Helmholtz CH4.7a, as
+/// [`POINTS_PER_THREAD_X86`]: 256 at 1.044, 512 at 1.111).
+const POINTS_PER_THREAD_NEON: usize = 256;
+
 /// The scalar kernel's class: x86's costs, NEON's Yukawa M2L costs and m* tables, its own
 /// crossovers (measured per pair on the M6 and Kathleen, Helmholtz CH3.2d).
 const SCALAR: MachineConstants = MachineConstants {
@@ -170,6 +187,7 @@ const SCALAR: MachineConstants = MachineConstants {
     batched_min_columns: [&NEON_ONE, &NEON_TWO],
     yukawa_batched_min_columns: &YUKAWA_NEON,
     points_per_leaf: [256, 256],
+    points_per_thread: POINTS_PER_THREAD_X86,
 };
 
 /// NEON's class (locust; the M6 takes it, measured there for Batched's crossovers and m*).
@@ -189,6 +207,7 @@ const NEON: MachineConstants = MachineConstants {
     batched_min_columns: [&NEON_ONE, &NEON_TWO],
     yukawa_batched_min_columns: &YUKAWA_NEON,
     points_per_leaf: [128, 256],
+    points_per_thread: POINTS_PER_THREAD_NEON,
 };
 
 /// AVX2's class: x86's near-rule and time-rule costs, its own cost model, dipole prices, m* tables
@@ -209,6 +228,7 @@ const AVX2: MachineConstants = MachineConstants {
     batched_min_columns: [&AVX2_ONE, &AVX2_TWO],
     yukawa_batched_min_columns: &YUKAWA_AVX2,
     points_per_leaf: [256, 256],
+    points_per_thread: POINTS_PER_THREAD_AVX2,
 };
 
 /// AVX-512's class (Kathleen): x86's costs; the waves from degree 12 with two planes, where they
@@ -229,6 +249,7 @@ const AVX512: MachineConstants = MachineConstants {
     batched_min_columns: [&AVX512_ONE, &AVX512_TWO],
     yukawa_batched_min_columns: &YUKAWA_AVX512,
     points_per_leaf: [256, 256],
+    points_per_thread: POINTS_PER_THREAD_X86,
 };
 
 #[cfg(test)]

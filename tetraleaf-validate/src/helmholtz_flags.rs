@@ -56,6 +56,7 @@
 //! | `--global-assignment` | `shared`, `assigned`, `default` | `global_assignment` |
 //! | `--multipole-buffers` | `per-level`, `shared`, `default` | `multipole_buffers` |
 //! | `--dipole-prices` | `measured`, `charges`, `default` | `dipole_prices` |
+//! | `--points-per-thread` | `off`, `default` (the library's), a count | `points_per_thread` |
 //! | `--split` | `auto` (the library's), `parents`, `children` (list) | `plane_wave_split` |
 //! | `--rcr-split` | `auto` (the library's), `boxes`, `pairs` (list) | `rcr_split` |
 //! | `--diagonal` | `off`, `rule`, `auto`, a tolerance (list) | `diagonal` |
@@ -87,8 +88,8 @@ use tetraleaf_exec::helmholtz::rules::{v_costs, wx_costs};
 use tetraleaf_exec::helmholtz::{
     ChargeKind, ComplexDegrees, ComplexTerm, DegreeRule, Degrees, DiagonalCosts, DipolePricing,
     FieldNorm, GlobalAssignment, HelmholtzDiagonal, HelmholtzPhiStep, MultipoleBuffers, NodeTables,
-    PlaneWaveRaise, PlaneWaveSplit, Pruning, RcrSplit, SourceType, TopBytes, TransferBuild,
-    VAfterPlan, VNear, VRaisedPrice, WxNear, YukawaTerm, YukawaVPrice,
+    PlaneWaveRaise, PlaneWaveSplit, PointsPerThread, Pruning, RcrSplit, SourceType, TopBytes,
+    TransferBuild, VAfterPlan, VNear, VRaisedPrice, WxNear, YukawaTerm, YukawaVPrice,
 };
 use tetraleaf_exec::operator::{Isa, P2pChoice};
 
@@ -301,6 +302,8 @@ pub struct HarnessFlags {
     pub work_cut: Option<bool>,
     /// `--top-bytes` (`Some(None)`: `default`).
     pub top_bytes: Option<Option<TopBytes>>,
+    /// `--points-per-thread` (`Some(None)`: `default`; Helmholtz CH4.7a).
+    pub points_per_thread: Option<Option<PointsPerThread>>,
     /// `--routing`.
     pub routing: Option<MultipoleRouting>,
     /// `--global-assignment` (`Some(None)`: `default`).
@@ -575,6 +578,7 @@ impl HarnessFlags {
         "--diagonal-fill",
         "--work-cut",
         "--top-bytes",
+        "--points-per-thread",
         "--routing",
         "--global-assignment",
         "--multipole-buffers",
@@ -723,6 +727,17 @@ impl HarnessFlags {
                 .map(|l| self.diagonal_tables_by_leader = Some(l))
                 .is_some(),
             "--work-cut" => on_off(value).map(|w| self.work_cut = Some(w)).is_some(),
+            "--points-per-thread" => match value {
+                "off" => Some(Some(PointsPerThread::Off)),
+                "default" => Some(None),
+                count => count
+                    .parse::<usize>()
+                    .ok()
+                    .filter(|&n| n > 0)
+                    .map(|n| Some(PointsPerThread::Points(n))),
+            }
+            .map(|c| self.points_per_thread = Some(c))
+            .is_some(),
             "--top-bytes" => match value {
                 "off" => Some(Some(TopBytes::Unbounded)),
                 "default" => Some(None),
@@ -1004,6 +1019,7 @@ impl HarnessFlags {
         );
         set(&mut case.work_cut, &self.work_cut);
         set(&mut case.top_bytes, &self.top_bytes);
+        set(&mut case.points_per_thread, &self.points_per_thread);
         if let Some(routing) = self.routing {
             case.routing = Some(routing);
         }
@@ -1178,6 +1194,15 @@ mod tests {
             ),
             ("--work-cut on", Box::new(|c| c.work_cut = true)),
             ("--top-bytes default", Box::new(|c| c.top_bytes = None)),
+            (
+                "--points-per-thread default",
+                Box::new(|c| c.points_per_thread = None),
+            ),
+            ("--points-per-thread off", Box::new(|_| {})),
+            (
+                "--points-per-thread 512",
+                Box::new(|c| c.points_per_thread = Some(PointsPerThread::Points(512))),
+            ),
             ("--top-bytes off", Box::new(|_| {})),
             (
                 "--top-bytes node:512",

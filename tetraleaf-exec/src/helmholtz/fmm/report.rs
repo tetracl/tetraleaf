@@ -99,6 +99,17 @@ where
         self.fmm.ranks_per_node
     }
 
+    /// The threads of this rank's pool as built (Helmholtz CH4.7a): the threads asked for
+    /// ([`HelmholtzFmmBuilder::threads`]) capped by the points
+    /// ([`rules::capped_threads`](crate::helmholtz::rules::capped_threads),
+    /// `HelmholtzTuning::points_per_thread`); 1 without a pool.
+    pub fn threads(&self) -> usize {
+        self.fmm
+            .pool
+            .as_ref()
+            .map_or(1, |pool| pool.current_num_threads())
+    }
+
     /// Where the matrix M2L families' tables live, as built
     /// (`HelmholtzTuning::node_tables`; Helmholtz CH8.0b): [`NodeTables::PerRank`] or
     /// [`NodeTables::PerNode`], with [`NodeTables::Auto`] resolved (Helmholtz CH8.0d).

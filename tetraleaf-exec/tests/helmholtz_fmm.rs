@@ -63,14 +63,14 @@ use tetraleaf_exec::cost::M2lUnit;
 use tetraleaf_exec::fmm::{FmmError, MultipoleRouting, OperatorKind, SettingsError};
 use tetraleaf_exec::helmholtz::rules::{
     DEFAULT_C_LEAF, DEFAULT_PRUNING_THRESHOLD, HELMHOLTZ_COSTS_AVX2, HELMHOLTZ_COSTS_NEON,
-    HELMHOLTZ_COSTS_X86, TOP_MAX_BOXES, TOP_NODE_BYTES, V_COSTS_X86, WX_COSTS_X86,
+    HELMHOLTZ_COSTS_X86, TOP_MAX_BOXES, TOP_NODE_BYTES, V_COSTS_X86, WX_COSTS_X86, capped_threads,
     default_max_points_per_leaf, pruned_levels,
 };
 use tetraleaf_exec::helmholtz::{
     ChargeKind, Charges, DegreeRule, Degrees, DensityError, DiagonalTolerance, HelmholtzDiagonal,
     HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzFmmError, HelmholtzM2l, MultipoleBuffers,
-    NodeTables, OperatorError, Output, Pruning, RangeLimit, Regime, TopBytes, TopCap, VNear,
-    VRaisedPrice, Wavenumber, WavenumberKind, WxNear,
+    NodeTables, OperatorError, Output, PointsPerThread, Pruning, RangeLimit, Regime, TopBytes,
+    TopCap, VNear, VRaisedPrice, Wavenumber, WavenumberKind, WxNear,
 };
 use tetraleaf_exec::operator::{Isa, P2pChoice};
 use tetraleaf_octree::PhysicalBox;
@@ -932,6 +932,75 @@ fn check_routing(scenario: &Scenario, comm: &SimpleCommunicator) {
     }
 }
 
+/// The pool's cap by the points (Helmholtz CH4.7a, `HelmholtzTuning::points_per_thread`) on
+/// `scenario` at 4 threads asked for: with the cap off every rank's pool has 4 threads; with n the
+/// most points (sources plus targets) any rank passes, `Points(g)` for g = n, ⌈n / 2⌉, ⌈n / 3⌉ and 1
+/// builds `capped_threads(4, n, g)` threads (1, 2, 3 and 4) and the default
+/// ([`PointsPerThread::Machine`]) between 1 and 4; every output bit for bit the cap off's, and the
+/// one-thread cap's the one-rank FMM's. On every rank or none.
+fn check_thread_cap(scenario: &Scenario, comm: &SimpleCommunicator) {
+    let inputs = Inputs::new(scenario, 1, comm);
+    let kind = scenario.charges;
+    let name = &format!("{}, the pool's cap by the points", scenario.name);
+    let local = (inputs.sources.len() + inputs.targets.len()) as u64;
+    let mut n = 0u64;
+    comm.all_reduce_into(&local, &mut n, SystemOperation::max());
+    let n = n as usize;
+    let builder = |cap| {
+        default_builder(scenario)
+            .threads(4)
+            .tune(|t| t.points_per_thread(cap))
+    };
+    let (off, reference) = run(&builder(PointsPerThread::Off), &inputs, kind, comm);
+    assert!(
+        everywhere(off.report().threads() == 4, comm),
+        "{name}: the cap off built {} threads",
+        off.report().threads()
+    );
+    drop(off);
+    let mut lines = Vec::new();
+    for (label, cap) in [
+        ("n", PointsPerThread::Points(n)),
+        ("n/2", PointsPerThread::Points(n.div_ceil(2))),
+        ("n/3", PointsPerThread::Points(n.div_ceil(3))),
+        ("1", PointsPerThread::Points(1)),
+        ("the default", PointsPerThread::default()),
+    ] {
+        let label = &format!("{name}: {label}");
+        let (fmm, output) = run(&builder(cap), &inputs, kind, comm);
+        let threads = fmm.report().threads();
+        let want = match cap {
+            PointsPerThread::Points(g) => Some(capped_threads(4, n, Some(g))),
+            _ => None,
+        };
+        let good = match want {
+            Some(want) => threads == want,
+            None => (1..=4).contains(&threads),
+        };
+        assert!(
+            everywhere(good, comm),
+            "{label}: {threads} threads, {want:?} wanted (n = {n})"
+        );
+        drop(fmm);
+        assert_same(label, &output, &reference, comm);
+        lines.push(format!("{label}: {threads} threads"));
+    }
+    check_one_rank(
+        name,
+        &builder(PointsPerThread::Points(n)),
+        &inputs,
+        kind,
+        &reference,
+        comm,
+    );
+    if comm.rank() == 0 {
+        let size = comm.size();
+        for line in lines {
+            println!("{line} on {size} ranks (n = {n})");
+        }
+    }
+}
+
 /// The replicated top's byte cap (Helmholtz CH8.1b, `HelmholtzTuning::top_bytes`), under
 /// `default_builder`'s settings with `ROUTING_LEAF_POINTS` points per leaf: `TopBytes::Unbounded`
 /// (the top before CH8.1b), the default (1 GiB per node, which CI's small trees never reach), a cap
@@ -1775,6 +1844,9 @@ fn helmholtz_fmm() {
     // The replicated top's byte cap (CH8.1b): a cube and the sphere.
     check_top_cap(&scenarios()[1], &comm);
     check_top_cap(&sphere_scenario(), &comm);
+    // The pool's cap by the points (CH4.7a): a cube and the sphere.
+    check_thread_cap(&scenarios()[1], &comm);
+    check_thread_cap(&sphere_scenario(), &comm);
     // The multipole exchange's buffers (CH8.8): a cube and the sphere.
     check_multipole_buffers(&scenarios()[1], &comm);
     check_multipole_buffers(&sphere_scenario(), &comm);

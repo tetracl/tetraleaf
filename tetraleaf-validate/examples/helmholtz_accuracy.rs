@@ -292,7 +292,10 @@
 //! A last table "Build" (Helmholtz CH4.0h) has a row per run with the build's seconds and
 //! its parts (`Row::build_parts`, in the order of `BUILD_PARTS`, each the slowest rank's;
 //! the operator's tables by part within "operator"), the evaluation and the checksum, then the parts
-//! added since (the work-weighted cut's "cut", Helmholtz CHA.7e2).
+//! added since (the work-weighted cut's "cut", Helmholtz CHA.7e2; the pool's "pool", Helmholtz
+//! CH4.7a) and the threads of the pools as built ("pool threads", `Row::pool_threads`: one count, or
+//! the fewest–the most over the ranks). Its seconds are to the microsecond below 0.1 s (Helmholtz
+//! CH4.7a; the millisecond before).
 //!
 //! `--node-memory ms` (Helmholtz CH8.0d; Linux, `Case::node_memory`): every rank samples its
 //! proportional set size (`Pss`) every ms milliseconds from before the build to after the last
@@ -330,6 +333,11 @@
 //! `--work-cut off|on` (Helmholtz CHA.7e2, `Case::work_cut`, `HelmholtzTuning::work_cut`): the
 //! work-weighted cut, off by default (the library's); the build's part "cut" (last of the build
 //! table's parts) is its time.
+//!
+//! `--points-per-thread off|default|n` (Helmholtz CH4.7a, `Case::points_per_thread`,
+//! `HelmholtzTuning::points_per_thread`): the pool's cap by the points, `off` (the threads asked
+//! for, the build before CH4.7a) by default, `default` the library's (the machine class's points per
+//! thread), `n` that many points per thread.
 //!
 //! `--top-bytes off|default|node:MiB` (Helmholtz CH8.1b, `Case::top_bytes`,
 //! `HelmholtzTuning::top_bytes`): the replicated top's byte cap, `off` (no byte cap, the top
@@ -438,8 +446,9 @@ use tetraleaf_exec::helmholtz::rules::{
 use tetraleaf_exec::helmholtz::{
     ChargeKind, DegreeRule, Degrees, DiagonalCosts, DipolePricing, GlobalAssignment,
     HelmholtzDiagonal, HelmholtzM2l, HelmholtzPhiStep, LevelMemory, MultipoleBuffers, NodeTables,
-    PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit, Pruning, RcrSplit, SourceType, TableStores,
-    TopBytes, TransferBuild, VAfterPlan, VNear, VRaisedPrice, Wavenumber, WxNear, YukawaVPrice,
+    PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit, PointsPerThread, Pruning, RcrSplit,
+    SourceType, TableStores, TopBytes, TransferBuild, VAfterPlan, VNear, VRaisedPrice, Wavenumber,
+    WxNear, YukawaVPrice,
 };
 use tetraleaf_exec::operator::{Isa, MulAdd, P2pChoice};
 use tetraleaf_math::Complex;
@@ -533,6 +542,9 @@ struct Arguments {
     /// `--top-bytes off|default|node:MiB` (Helmholtz CH8.1b): the replicated top's byte cap, off
     /// (`TopBytes::Unbounded`) by default; `None` the library's.
     top_bytes: Option<TopBytes>,
+    /// `--points-per-thread off|default|n` (Helmholtz CH4.7a): the pool's cap by the points,
+    /// `Case::new`'s `Off` unless named; `None` the library's.
+    points_per_thread: Option<PointsPerThread>,
     /// `--routing direct|tree|tree<F>` (Helmholtz CH8.2): the multipole exchange's routing, `None`
     /// the library's.
     routing: Option<MultipoleRouting>,
@@ -735,6 +747,7 @@ fn arguments() -> Arguments {
         work: false,
         work_cut: base.work_cut,
         top_bytes: base.top_bytes,
+        points_per_thread: base.points_per_thread,
         routing: base.routing,
         global_assignment: Some(base.global_assignment),
         multipole_buffers: Some(base.multipole_buffers),
@@ -758,6 +771,17 @@ fn arguments() -> Arguments {
         }
     }
     parsed
+}
+
+/// Seconds for the table "Build": to the microsecond below 0.1 s, to the millisecond from there
+/// (Helmholtz CH4.7a, as `helmholtz_fmm3d`'s main table since CH9.1c2: builds of a few
+/// milliseconds read at the millisecond).
+fn seconds_cell(seconds: f64) -> String {
+    if seconds < 0.1 {
+        format!("{seconds:.6}")
+    } else {
+        format!("{seconds:.3}")
+    }
 }
 
 /// The M2L of a row: `rotation`, or `dense l…`, `classes l…`, `batched l…` or
@@ -1246,6 +1270,7 @@ fn main() {
             case.node_tables = arguments.node_tables;
             case.work_cut = arguments.work_cut;
             case.top_bytes = arguments.top_bytes;
+            case.points_per_thread = arguments.points_per_thread;
             case.routing = arguments.routing;
             if let Some(assignment) = arguments.global_assignment {
                 case.global_assignment = assignment;
@@ -1748,12 +1773,11 @@ fn main() {
             let build_line = |row: &Row| -> String {
                 // The parts after "load" (the cut, Helmholtz CHA.7e2) come after the checksum, so
                 // that the earlier columns keep their places.
-                let parts: Vec<String> =
-                    row.build_parts.iter().map(|s| format!("{s:.3}")).collect();
+                let parts: Vec<String> = row.build_parts.iter().map(|&s| seconds_cell(s)).collect();
                 let (parts, late) = parts.split_at(BUILD_PARTS_BEFORE_EVALUATE);
                 format!(
-                    "| {} | {} | {kd_string} | {degrees_name} | {}{}{} | {} × {} | {:.3} | {} \
-                     | {:.3} | {:016x} | {} |",
+                    "| {} | {} | {kd_string} | {degrees_name} | {}{}{} | {} × {} | {} | {} \
+                     | {} | {:016x} | {} | {} |",
                     workload.name(),
                     problem.len(),
                     setting_name(row),
@@ -1761,11 +1785,15 @@ fn main() {
                     leaf_suffix(row, named),
                     row.ranks,
                     row.threads,
-                    row.build,
+                    seconds_cell(row.build),
                     parts.join(" | "),
-                    row.evaluate,
+                    seconds_cell(row.evaluate),
                     row.checksum,
                     late.join(" | "),
+                    match row.pool_threads {
+                        [fewest, most] if fewest == most => format!("{most}"),
+                        [fewest, most] => format!("{fewest}–{most}"),
+                    },
                 )
             };
             // `--top` (Helmholtz CH8.1a): the rows of the table "Top and stores per level", one per
@@ -2939,14 +2967,14 @@ fn main() {
         println!();
         println!(
             "| Workload | N | kD | degrees | M2L | ranks × threads | build s | {} s | evaluate s \
-             | checksum | {} s |",
+             | checksum | {} s | pool threads |",
             BUILD_PARTS[..BUILD_PARTS_BEFORE_EVALUATE].join(" s | "),
             BUILD_PARTS[BUILD_PARTS_BEFORE_EVALUATE..].join(" s | ")
         );
         println!(
             "| --- | ---: | --- | --- | --- | --- | ---: | {}---: | --- | {}",
             "---: | ".repeat(BUILD_PARTS_BEFORE_EVALUATE),
-            vec!["---: |"; BUILD_PARTS.len() - BUILD_PARTS_BEFORE_EVALUATE].join(" ")
+            vec!["---: |"; BUILD_PARTS.len() - BUILD_PARTS_BEFORE_EVALUATE + 1].join(" ")
         );
         for line in &build_rows {
             println!("{line}");

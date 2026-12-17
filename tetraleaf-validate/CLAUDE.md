@@ -208,6 +208,9 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`, reports `results/helmholtz-<i
   `Row::device` (`DeviceSummary`: transfers, launches, placement; feature `gpu`), `helmholtz_fmm3d compare --backend
   host|cpu|cuda` and its tables "Work" (counts per level and kind) and "Device"; `ch9-1-runs.sh`'s `DEVICE_SPLITS`,
   `F_DEVICE`; `ch9-1c-tables.py device`, `kinds`; `tests/device_fmm.rs`' Helmholtz check (feature `cpu`, any rank count).
+- The build's fixed steps (CH4.7a; `docs/helmholtz/tasks/CH4.7a.md`): `Case::points_per_thread` (`Off` in `Case::new`,
+  the library's in `Case::defaults`), `--points-per-thread`, the build part "pool" and `Row::pool_threads`;
+  `helmholtz_accuracy`'s table "Build" to the microsecond below 0.1 s; `tools/helmholtz/ch4-7a-runs.sh`, `ch4-7a-tables.py`.
 - The final comparison's report (CH9.1c2; `results/helmholtz-ch9-1c.md`): `compare` prints ours' seconds to the microsecond
   below 0.1 s; `ch9-1c-tables.py` reads FMM3D's seconds from the launch logs, counts one run at several ε once, and
   `versus` sets a rerun beside its campaign.

@@ -1465,6 +1465,10 @@ struct Kernel<T: SimdScalar> {
     /// [`HelmholtzOperator::with_first_far_level`]): no translation runs, or is built, with parents
     /// above it.
     first_far_level: usize,
+    /// The levels with no V pair on any rank in the plan the level calls run, where the plan that
+    /// sized the operator has some (Helmholtz CH4.7a; [`HelmholtzOperator::with_v_free_levels`]):
+    /// they take no M2L tables, as the levels without a V source count (CH8.5).
+    v_free_levels: Option<Vec<bool>>,
     /// Every level pair's translations built, and run but on the pruned levels (the test hook
     /// [`HelmholtzOperator::with_translations_everywhere`]; Helmholtz CH8.3).
     translations_everywhere: bool,
@@ -1693,6 +1697,7 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
             plane_wave_report: TableBuild::default(),
             m2l_tables_everywhere: false,
             first_far_level: 0,
+            v_free_levels: None,
             translations_everywhere: false,
             m2l: HelmholtzM2l::Rotation,
             dense_budget: DEFAULT_DENSE_BUDGET,
@@ -2519,6 +2524,7 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
             .map(|l| {
                 rcr[l]
                     && !kernel.pruned(l)
+                    && !kernel.v_free(l)
                     && kernel.diagonal_level(l).is_none_or(|diagonal| {
                         (0..M2L_OFFSET_COUNT).any(|d| !diagonal.m2l.has_offset(d))
                     })
@@ -3568,6 +3574,34 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
     /// ([`with_first_far_level`](Self::with_first_far_level)).
     pub fn first_far_level(&self) -> usize {
         self.kernel.first_far_level
+    }
+
+    /// Gives the levels with no V pair on any rank in the plan the level calls run, where the plan
+    /// the operator was sized from has some (Helmholtz CH4.7a; default none): the V rule after the
+    /// plan converts every V pair of a raised level in `HelmholtzFmmBuilder`'s second plan. Such a
+    /// level keeps the M2L choice, degrees and costs of the first plan's shapes, takes no waves'
+    /// tables, buffer or scratch, as a level without a V source count
+    /// ([`with_diagonal_sources`](Self::with_diagonal_sources); Helmholtz CH8.5), and no RCR M2L
+    /// tables or blocks (on either kind of level), and its waves' or Rotation's M2L level call
+    /// returns; a V pair given to it there panics, in every build. The builder gives only levels
+    /// with waves; the matrix families and the diagonal form do not read the setting (they choose
+    /// no level without V pairs from the first plan's counts). Under
+    /// [`with_m2l_tables_everywhere`](Self::with_m2l_tables_everywhere) the tables are built as
+    /// before. The tables are chosen again.
+    pub fn with_v_free_levels(mut self, levels: Vec<bool>) -> Self {
+        self.kernel.v_free_levels = Some(levels);
+        self.select_tables();
+        self
+    }
+
+    /// The degree and the M2L of each level under the settings, without the tables (Helmholtz
+    /// CH4.7a): [`degree`](Self::degree) and [`m2l_on`](Self::m2l_on) as they will be once the
+    /// tables are built, from the choices `select_tables` builds from (as
+    /// [`planned_m2l`](Self::planned_m2l)), so on an [`unbuilt`](Self::unbuilt) operator too.
+    /// `HelmholtzFmmBuilder` prices the V rule after the plan by them before the tables.
+    pub fn planned_levels(&self) -> (Vec<usize>, Vec<HelmholtzM2l>) {
+        let (level_degrees, m2l) = self.planned(&PoolParts(self.execution.pool.as_deref()));
+        (level_degrees.degrees, m2l)
     }
 
     /// Builds every level pair's translations and runs their calls but on the pruned levels,
@@ -5435,6 +5469,15 @@ impl<T: SimdScalar + Equivalence + Default> FmmOperator for HelmholtzOperator<T>
                     batched.m2l(&mut self.execution, batch, width, |s| &mut s.columns)
                 }
                 None if self.m2l_on(level) == HelmholtzM2l::Rotation => {
+                    // A level with no V pair on any rank took no M2L tables (Helmholtz CH4.7a).
+                    if !self.kernel.tables.has_m2l(level) && self.kernel.v_free(level) {
+                        assert!(
+                            batch.pairs.is_empty(),
+                            "level {level}: V pairs on a level given as free of them, which took \
+                             no M2L tables"
+                        );
+                        return;
+                    }
                     self.rotation_m2l(batch);
                 }
                 None => driver::m2l(&self.kernel, &mut self.execution, batch),
