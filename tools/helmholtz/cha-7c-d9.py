@@ -12,7 +12,9 @@ tetraleaf-bench times its summary on a build with the kinds untimed (`KindTiming
   evaluations): the per-kind timer's path, the parts run with `--kinds sync`.
 Per row (precision, p, strategy or part): the five run values of each side, main's spread (max -
 min of its five), the difference of the medians, within noise (the branch slower by at most the
-spread; "faster beyond" if faster by more), and for the summary whether the error columns (`error
+spread; "faster beyond" if faster by more), whether the two sides' ranges overlap ("apart" with the
+side that is slower when every run of one side is slower than every run of the other; review
+2026-12-08, B31, added at Helmholtz CHA.6a), and for the summary whether the error columns (`error
 φ`, `error ∇φ`) are the same in all ten runs. A refused or failed combination (no number) is listed
 as such. Exits 1 if there is no row, or a row has fewer than five values a side. Python 3.9 standard
 library only; on tools/helmholtz/common.py.
@@ -27,9 +29,9 @@ import common  # noqa: E402
 
 HEADER = (
     "| precision | p | {what} | main (ms) | branch (ms) | spread (ms) | Δ median | within noise "
-    "| errors equal |"
+    "| ranges | errors equal |"
 )
-RULE = "| --- | ---: | --- | --- | --- | ---: | ---: | --- | --- |"
+RULE = "| --- | ---: | --- | --- | --- | ---: | ---: | --- | --- | --- |"
 
 
 def collect(out):
@@ -74,17 +76,24 @@ def table(rows, what):
         b = [v for _, v, _ in sorted(rows[key]["B"])]
         short |= len(a) < 5 or len(b) < 5
         if not a or not b:
-            print(f"| {key[0]} | {key[1]} | {key[2]} | {a} | {b} | | | missing | |")
+            print(f"| {key[0]} | {key[1]} | {key[2]} | {a} | {b} | | | missing | | |")
             continue
         errors = {e for _, _, e in rows[key]["A"] + rows[key]["B"]}
         spread = max(a) - min(a)
         delta = statistics.median(b) - statistics.median(a)
         verdict = "faster beyond" if -delta > spread else "yes" if delta <= spread else "**no**"
+        ranges = (
+            "apart, branch slower"
+            if min(b) > max(a)
+            else "apart, branch faster"
+            if max(b) < min(a)
+            else "overlap"
+        )
         equal = "–" if errors == {None} else "yes" if len(errors) == 1 else "**no**"
         print(
             f"| {key[0]} | {key[1]} | {key[2]} | {', '.join(f'{x:.2f}' for x in a)} | "
             f"{', '.join(f'{x:.2f}' for x in b)} | {spread:.2f} | {delta:+.2f} "
-            f"({delta / statistics.median(a):+.1%}) | {verdict} | {equal} |"
+            f"({delta / statistics.median(a):+.1%}) | {verdict} | {ranges} | {equal} |"
         )
     return short
 

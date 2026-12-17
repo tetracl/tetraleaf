@@ -167,7 +167,7 @@
 //! (an upper count), so a chunk's waves, accumulators and incoming blocks together stay within it;
 //! one parent always. Each
 //! chunk's lists are CH7.5d1's, per vector in turn in the host's order (`PlaneBuffer::chunk`,
-//! `sources_by_slot`, `parent_call`): the sources in their order of first reading, each parent's
+//! `driver::plane`'s `sources_by_slot` and `parent_call`): the sources in their order of first reading, each parent's
 //! slots from its children's rows, per direction the geometry's accumulators whose mask meets the
 //! computed children over their slots ascending, per computed child its accumulators in mask
 //! order; source box b is multipole column b m + v of the level (from box 0), target t local
