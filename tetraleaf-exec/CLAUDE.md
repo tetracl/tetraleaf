@@ -303,7 +303,10 @@ module docs `helmholtz::operator` unless named):
   `check_plane_wave`, `check_auto_plane_wave`, `check_resolving_degree`, `check_m2l_raise`.
 - The waves' tables, buffer and scratch only on the levels with V pairs (CH8.5; the agreed counts of
   `with_diagonal_sources`, 0: none on any rank; such a level keeps its M2L choice, degrees and cost, its level call
-  returns; `m2l_tables_everywhere` the trusted path): `the_waves_only_where_v_pairs`, `check_wave_tables`.
+  returns; `m2l_tables_everywhere` the trusted path): `the_waves_only_where_v_pairs`, `check_wave_tables`. No quadrature
+  for such a level in the build (CH4.7b1a: its waves counted when a report asks; the assigned `Global` locals' weights count
+  none on a level predicted V-free from the first plan, a debug assertion holding it to the second on the raised ones;
+  `counted_wave_levels`): `helmholtz_near`'s `check_v_free_after_plan`.
 - The pool capped by the points (CH4.7a; `HelmholtzTuning::points_per_thread`, `PointsPerThread`, `rules::capped_threads`,
   `default_points_per_thread` per machine class; the pool built after step 2 on its agreed points; `report().threads()`;
   only the thread count changes, never a bit): `check_thread_cap`. The V rule after the plan before the tables (on

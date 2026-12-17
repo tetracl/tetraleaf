@@ -9587,3 +9587,28 @@ request, using this template:
 - **Laplace:** not touched (Helmholtz paths and the harness only).
 - **Follow-ups:** CH4.7b1 (Also: the waves' quadrature priced; no wave count for a level without pairs); CH4.7b2 (Also:
   the cap by planned work; the one-leaf path with only a direct sum's steps).
+
+## 2026-12-17: CH4.7b1a No wave count on a level without V pairs
+- **Done** (`/next-task CH4.7b1`, item 2 of the priority list after H9; CH4.7b1 split at the plan into CH4.7b1a, b1b, b1c,
+  all on the list): no quadrature in the build for a level with waves that runs no V pair on any rank. CH8.5's left-out
+  levels record their precision and count their waves when a report asks (`plane_wave_waves`, `level_work`); the assigned
+  `Global` locals' weights (`agreed_level_costs`, `planned_level_work_counting`) count no waves on the levels the final plan
+  leaves without V pairs, predicted from the first plan (one all-reduce; a debug assertion against the second plan on the
+  raised levels); the test hook `counted_wave_levels`. Report `tetraleaf-validate/results/helmholtz-ch4-7b1a.md`, record
+  `docs/helmholtz/tasks/CH4.7b1a.md`.
+- **Findings:**
+  - Kathleen (AVX-512, 4 × 10), W3 at kD = 10, 10⁻⁸: build 47.5 → 6.7 ms ("replan" 41.2 → 0.2 ms), build plus one
+    evaluation 0.35 of `main`'s, 0.99 of FMM3D's call (CH4.7a: 2.85). The other flagged runs 0.98–1.04 on both machines;
+    every checksum `main`'s.
+  - That level 2 is V-free already in the first plan, not raised: CH4.7a §6 read it as emptied by the V rule after the
+    plan. The first draft's prediction (raised levels only) saved nothing there.
+  - The branch's first evaluation there runs its P2P 20 % slower than `main`'s, the same by the third: warm-up after a
+    build 40 ms shorter (job 693400).
+- **Checks:** see the PR (the M6: fmt, Clippy, docs, `cargo test` and `--workspace` at opt-level 1, the MPI list at 2 and
+  4 ranks, the debug-time check of `helmholtz_near`).
+- **Decisions:** none asked; the split under the skill's size rule.
+- **Self-review** (a subagent): no blocking finding; the prediction widened to every level, the plan's wording corrected.
+- **Deviations:** the first A/B on the first draft (superseded); a diagnostic job after the data; a second check
+  (`check_wave_tables`) beyond the plan's one (report §6).
+- **Laplace:** not touched (Helmholtz paths only).
+- **Follow-ups:** CH4.7b1b (Also: the quadrature built twice where a count was asked before the tables).

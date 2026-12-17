@@ -252,17 +252,56 @@ fn check_v_free_after_plan(scenario: &Scenario, comm: &SimpleCommunicator) {
         everywhere(ok, comm),
         "{what}: waves' tables on an emptied level, or none without the rule ({emptied:?})"
     );
-    drop(fmm);
+    // No quadrature for an emptied level in the build (Helmholtz CH4.7b1a): neither CH8.5's
+    // left-out count nor, on several ranks, the assigned `Global` locals' weights count its waves.
+    let counted = fmm.report().operator().counted_wave_levels();
+    let ok = (0..nlevels).all(|l| !emptied[l] || !counted[l]);
+    assert!(
+        everywhere(ok, comm),
+        "{what}: the build counted an emptied level's waves ({counted:?}, emptied {emptied:?})"
+    );
+    let assignees = |fmm: &HelmholtzFmm<'_, f64>| -> Vec<Vec<(u32, u32)>> {
+        (0..nlevels)
+            .map(|l| fmm.plan().global_assignees(l).to_vec())
+            .collect()
+    };
+    let assigned = assignees(&fmm);
     let errors = errors(scenario, inputs, &output, 0, comm);
     assert!(
         errors.0 <= NEAR_ERROR_BOUND * errors_off.0 && errors.1 <= NEAR_ERROR_BOUND * errors_off.1,
         "{what}: errors {errors:?} against the rule off's {errors_off:?}"
     );
     let hook = on.clone().tune(|t| t.m2l_tables_everywhere(true));
-    let (fmm, everywhere_output) = run(&hook, inputs, kind, comm);
-    let ok = (0..nlevels).all(|l| !emptied[l] || built(&fmm, l));
+    let (hooked, everywhere_output) = run(&hook, inputs, kind, comm);
+    let ok = (0..nlevels).all(|l| !emptied[l] || built(&hooked, l));
     assert!(everywhere(ok, comm), "{what}: the hook left the waves out");
-    drop(fmm);
+    // The hook counts every level's waves: the assignment it weighs is the same, and the counts
+    // a report asks for later are its counts.
+    let ok = assignees(&hooked) == assigned;
+    assert!(
+        everywhere(ok, comm),
+        "{what}: the assigned `Global` locals differ from the hook's"
+    );
+    let waves: Vec<usize> = (0..nlevels)
+        .map(|l| fmm.report().operator().plane_wave_waves(l))
+        .collect();
+    let hooked_waves: Vec<usize> = (0..nlevels)
+        .map(|l| hooked.report().operator().plane_wave_waves(l))
+        .collect();
+    let counted = fmm.report().operator().counted_wave_levels();
+    let ok = waves == hooked_waves && (0..nlevels).all(|l| !emptied[l] || counted[l]);
+    assert!(
+        everywhere(ok, comm),
+        "{what}: the waves counted on demand {waves:?} against the hook's {hooked_waves:?} \
+         (counted {counted:?})"
+    );
+    let ok =
+        fmm.report().operator().level_work(false) == hooked.report().operator().level_work(false);
+    assert!(
+        everywhere(ok, comm),
+        "{what}: the level work against the hook's"
+    );
+    drop((fmm, hooked));
     assert_same(
         &format!("{what}: the hook"),
         &everywhere_output,
