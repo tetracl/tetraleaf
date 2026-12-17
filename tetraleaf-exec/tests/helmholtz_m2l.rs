@@ -130,7 +130,7 @@ use tetraleaf_exec::helmholtz::rules::{
     C_LEAF, DEFAULT_C_LEAF, DEFAULT_DIAGONAL_BUILD, auto_plane_wave_min_degree,
 };
 use tetraleaf_exec::helmholtz::{
-    ChargeKind, DampingFactor, DegreeRule, Degrees, DiagonalCosts, DiagonalTimes,
+    ChargeKind, DampingFactor, DegreeRule, Degrees, DiagonalCosts, DiagonalTimes, FormChoice,
     HelmholtzDiagonal, HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzFmmError, HelmholtzM2l,
     M2lOverride, NodeTables, Output, OverrideError, OverrideM2l, Pruning, TableStores,
     TransferBuild, VNear, Wavenumber, WxNear,
@@ -888,6 +888,133 @@ fn near_field_errors(
 /// rounding; the near field plus each level's part (the full output less the output with that
 /// level left out) gives the full output to rounding, every part nonzero; a level beyond the tree
 /// changes no bit; on several ranks the one-rank FMM bit for bit. Returns the levels left out.
+/// The form choice on the build (Helmholtz CH4.7b2a; `FormChoice`), on the time rule's scenario with
+/// the form's free costs (so that Batched, the waves and the form all hold levels):
+/// - `FormChoice::Rules` is the setting's output, bit for bit;
+/// - `FormChoice::Build { evaluations: 1 }` moves some level to RCR, and its output is bit for bit the
+///   setting with `M2lOverride::Rcr` on the moved levels, with errors within `NEAR_ERROR_BOUND` of the
+///   setting's (RCR is the reference);
+/// - every level weighed moves exactly where RCR's modelled cost is the lower, and with 10¹⁸ evaluations
+///   (the evaluation alone deciding) only levels that moved at one evaluation move: where the cost model
+///   puts RCR's evaluation below the form's (here the form forced by free time-rule costs), RCR wins at
+///   any n;
+/// - on several ranks the one-rank FMM's.
+///
+/// Returns the levels moved.
+fn check_form_choice(scenario: &Scenario, comm: &SimpleCommunicator) -> usize {
+    let inputs = &Inputs::new(scenario, 1, comm);
+    let kind = scenario.charges;
+    let rule = default_builder(scenario)
+        .diagonal(HelmholtzDiagonal::Auto)
+        .tune(|t| t.diagonal_costs(Some(FREE_DIAGONAL)));
+    let (fmm, base) = run(&rule, inputs, kind, comm);
+    assert!(
+        fmm.report().operator().form_choices().is_empty(),
+        "{}: the rules weighed a level",
+        scenario.name
+    );
+    drop(fmm);
+    let plain = errors(scenario, inputs, &base, 0, comm);
+    let what = format!("{}: the form choice", scenario.name);
+    let (_, rules) = run(
+        &rule.clone().tune(|t| t.form_choice(FormChoice::Rules)),
+        inputs,
+        kind,
+        comm,
+    );
+    assert_same(&format!("{what}, the rules"), &rules, &base, comm);
+
+    let build = rule
+        .clone()
+        .tune(|t| t.form_choice(FormChoice::Build { evaluations: 1 }));
+    let (fmm, got) = run(&build, inputs, kind, comm);
+    let choices = fmm.report().operator().form_choices().to_vec();
+    let moved: Vec<usize> = choices
+        .iter()
+        .filter(|c| c.to_rcr)
+        .map(|c| c.level)
+        .collect();
+    let ran: Vec<HelmholtzM2l> = (0..fmm.nlevels())
+        .map(|l| fmm.report().operator().m2l_on(l))
+        .collect();
+    drop(fmm);
+    assert!(
+        !moved.is_empty(),
+        "{what}: no level moved to RCR at one evaluation ({choices:?})"
+    );
+    assert!(
+        moved.iter().all(|&l| ran[l] == HelmholtzM2l::Rotation),
+        "{what}: a moved level does not run RCR ({moved:?}, {ran:?})"
+    );
+    let overrides: Vec<M2lOverride> = moved
+        .iter()
+        .map(|&level| M2lOverride {
+            level,
+            degree: None,
+            m2l: OverrideM2l::Rcr,
+        })
+        .collect();
+    let (_, want) = run(
+        &rule.clone().tune(|t| t.m2l_overrides(overrides)),
+        inputs,
+        kind,
+        comm,
+    );
+    assert_same(&format!("{what}, the override's RCR"), &got, &want, comm);
+    let moved_errors = errors(scenario, inputs, &got, 0, comm);
+    assert!(
+        moved_errors.0 <= NEAR_ERROR_BOUND * plain.0
+            && moved_errors.1 <= NEAR_ERROR_BOUND * plain.1,
+        "{what}: errors {moved_errors:?} against the setting's {plain:?}"
+    );
+    check_one_rank(&what, &build, inputs, kind, &got, comm);
+
+    let many = rule.clone().tune(|t| {
+        t.form_choice(FormChoice::Build {
+            evaluations: 1_000_000_000_000_000_000,
+        })
+    });
+    let consistent = choices
+        .iter()
+        .all(|c| c.to_rcr == (c.rcr_cost < c.form_cost));
+    assert!(
+        consistent,
+        "{what}: a level's move against its costs ({choices:?})"
+    );
+    let (fmm, _) = run(&many, inputs, kind, comm);
+    let many_moved: Vec<usize> = fmm
+        .report()
+        .operator()
+        .form_choices()
+        .iter()
+        .filter(|c| c.to_rcr)
+        .map(|c| c.level)
+        .collect();
+    drop(fmm);
+    let subset = many_moved.iter().all(|l| moved.contains(l));
+    assert!(
+        everywhere(subset, comm),
+        "{what}: levels moved at 10¹⁸ evaluations {many_moved:?} beyond those at one {moved:?}"
+    );
+    if comm.rank() == 0 {
+        let forms: Vec<String> = choices
+            .iter()
+            .map(|c| {
+                format!(
+                    "{} {:?} {:.3e}/{:.3e}{}",
+                    c.level,
+                    c.form,
+                    c.form_cost,
+                    c.rcr_cost,
+                    if c.to_rcr { " → RCR" } else { "" }
+                )
+            })
+            .collect();
+        println!("{what}: {forms:?}; errors {moved_errors:?} against {plain:?}");
+    }
+    moved.len()
+}
+
 fn check_m2l_off(scenario: &Scenario, comm: &SimpleCommunicator) -> usize {
     let kind = scenario.charges;
     let inputs = Inputs::new(scenario, 1, comm);
@@ -2779,6 +2906,9 @@ fn helmholtz_m2l() {
     assert!(classes > 0, "no raised level took the form");
     // The M2L overrides (CH4.4b), a measurement setting, on the same scenario.
     check_m2l_override(&time_rule_scenario(), &comm);
+    // The form choice on the build (CH4.7b2a), on the same scenario.
+    let moved = check_form_choice(&time_rule_scenario(), &comm);
+    assert!(moved > 0, "the form choice moved no level");
     // An M2L left out (CH2.3f1), a measurement setting: real k and Yukawa.
     for scenario in m2l_off_scenarios() {
         check_m2l_off(&scenario, &comm);

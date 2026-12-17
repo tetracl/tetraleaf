@@ -254,15 +254,15 @@ use crate::pipeline::{
 use crate::threading::REQUIRED_MPI_THREADING;
 
 pub use crate::cost::helmholtz::{
-    DIPOLE_PRICES_AVX2, DIPOLE_PRICES_NEON, DIPOLE_PRICES_X86, DipolePrices,
-    HELMHOLTZ_COST_CONSTANTS, HELMHOLTZ_COSTS_AVX2, HELMHOLTZ_COSTS_NEON, HELMHOLTZ_COSTS_X86,
-    HelmholtzCosts, LevelCosts, LevelM2l, LevelWork, TABLE_BUILD_COSTS_NEON, TABLE_BUILD_COSTS_X86,
-    TableBuildCosts, V_COSTS_NEON, V_COSTS_X86, V_P2P_POTENTIAL_SHARE, VCosts, WX_COSTS_NEON,
-    WX_COSTS_X86, WxCosts, YUKAWA_DIPOLE_PRICES_AVX2, YUKAWA_DIPOLE_PRICES_NEON,
-    YUKAWA_DIPOLE_PRICES_X86, YUKAWA_V_COSTS_NEON, YUKAWA_V_COSTS_X86, YUKAWA_WX_COSTS_NEON,
-    YUKAWA_WX_COSTS_X86, dipole_prices_for, helmholtz_costs, raised_crossover, table_build_costs,
-    v_after_plan_crossover, v_costs, v_costs_for, v_crossover, wx_costs, wx_costs_for,
-    wx_crossovers, yukawa_raised_crossover,
+    BUILD_LOAD_NEON, BUILD_LOAD_X86, DIPOLE_PRICES_AVX2, DIPOLE_PRICES_NEON, DIPOLE_PRICES_X86,
+    DipolePrices, HELMHOLTZ_COST_CONSTANTS, HELMHOLTZ_COSTS_AVX2, HELMHOLTZ_COSTS_NEON,
+    HELMHOLTZ_COSTS_X86, HelmholtzCosts, LevelCosts, LevelM2l, LevelWork, TABLE_BUILD_COSTS_NEON,
+    TABLE_BUILD_COSTS_X86, TableBuildCosts, V_COSTS_NEON, V_COSTS_X86, V_P2P_POTENTIAL_SHARE,
+    VCosts, WX_COSTS_NEON, WX_COSTS_X86, WxCosts, YUKAWA_DIPOLE_PRICES_AVX2,
+    YUKAWA_DIPOLE_PRICES_NEON, YUKAWA_DIPOLE_PRICES_X86, YUKAWA_V_COSTS_NEON, YUKAWA_V_COSTS_X86,
+    YUKAWA_WX_COSTS_NEON, YUKAWA_WX_COSTS_X86, build_load_factor, dipole_prices_for,
+    helmholtz_costs, raised_crossover, table_build_costs, v_after_plan_crossover, v_costs,
+    v_costs_for, v_crossover, wx_costs, wx_costs_for, wx_crossovers, yukawa_raised_crossover,
 };
 
 mod build;
@@ -1223,6 +1223,24 @@ impl HelmholtzFmmBuilder {
 
         // The operator's settings, `YukawaVPrice::Chosen`'s second plan, then the tables.
         let operator = self.operator::<T>(densities, &domain, &levels, &agreed, shapes)?;
+        // The form choice on the build (Helmholtz CH4.7b2a), on the agreed shapes, before Yukawa's
+        // chosen plan, the V rule after the plan and the tables: Auto on real and complex k only.
+        let operator = match self.tuning.form_choice {
+            FormChoice::Build { evaluations }
+                if self.m2l == HelmholtzM2l::Auto
+                    && self.k.kind() != super::WavenumberKind::Yukawa =>
+            {
+                operator.with_form_choice(
+                    &self.priced_cost_model(agreed.isa),
+                    &table_build_costs(agreed.isa),
+                    build_load_factor(agreed.isa),
+                    evaluations,
+                    self.tuning.pair_calls,
+                    self.gradients,
+                )
+            }
+            _ => operator,
+        };
         let operator_settings = lap(&mut clock);
         let pool = agreed.pool.as_deref();
         let (operator, plan, chosen) = self.yukawa_chosen(
@@ -1389,6 +1407,7 @@ pub struct HelmholtzTuning {
     top_bytes: TopBytes,
     /// The pool's cap by the points (Helmholtz CH4.7a).
     points_per_thread: PointsPerThread,
+    form_choice: FormChoice,
     /// Where the multipole exchange keeps its buffers (Helmholtz CH8.8).
     multipole_buffers: MultipoleBuffers,
     /// Where the shared ancestors' locals are formed (Helmholtz CH8.6b).
@@ -1453,6 +1472,7 @@ impl Default for HelmholtzTuning {
             multipole_routing: MultipoleRouting::default(),
             top_bytes: TopBytes::default(),
             points_per_thread: PointsPerThread::Machine,
+            form_choice: FormChoice::Rules,
             multipole_buffers: MultipoleBuffers::Shared,
             global_assignment: GlobalAssignment::Assigned,
             work_cut: false,
@@ -1587,6 +1607,14 @@ impl HelmholtzTuning {
     /// before CH4.7a. The output is the same bit for bit at every setting.
     pub fn points_per_thread(mut self, cap: PointsPerThread) -> Self {
         self.points_per_thread = cap;
+        self
+    }
+
+    /// The rule of each level's M2L form ([`FormChoice`], Helmholtz CH4.7b2a; default
+    /// [`FormChoice::Rules`]). Under [`FormChoice::Build`] only the levels it moves to RCR change, each
+    /// to the override's RCR at its degree.
+    pub fn form_choice(mut self, choice: FormChoice) -> Self {
+        self.form_choice = choice;
         self
     }
 
@@ -2130,6 +2158,28 @@ impl PointsPerThread {
             Self::Off => None,
         }
     }
+}
+
+/// The rule that chooses each level's M2L form (`HelmholtzTuning::form_choice`; Helmholtz CH4.7b2a,
+/// `docs/helmholtz/tasks/CH4.7b2a.md`): the rules of the setting alone (the default), or the build
+/// weighed too, where one solve or a few are the use.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum FormChoice {
+    /// The setting's rules alone (Batched's crossover, the waves, the time rule): the choice before
+    /// Helmholtz CH4.7b2a.
+    #[default]
+    Rules,
+    /// Under [`HelmholtzM2l::Auto`] on real and complex k, a level with V pairs runs RCR at its degree
+    /// where λ × RCR's M2L tables' build plus `evaluations` × its evaluation lies below the same for
+    /// the form the rules give it (Batched's matrices, the waves, the diagonal form). The builds are
+    /// `TableBuildCosts`' of the machine class, the evaluations the cost model's
+    /// ([`HelmholtzCosts`]) on the level's agreed V pairs and boxes, λ the class's load factor
+    /// (`rules::build_load_factor`). A level it moves is bit for bit the same level under an
+    /// [`M2lOverride`] to RCR.
+    Build {
+        /// The evaluations the build is weighed against (at least 1).
+        evaluations: u64,
+    },
 }
 
 /// The points per thread of the pool's cap by machine class (Helmholtz CH4.7a;

@@ -15,8 +15,9 @@ use std::str::FromStr;
 use thiserror::Error;
 
 use super::{
-    DipolePricing, GlobalAssignment, HelmholtzDiagonal, HelmholtzM2l, HelmholtzPhiStep, NodeTables,
-    PlaneWaveRaise, Pruning, RcrSplit, VAfterPlan, VNear, VRaisedPrice, WxNear, YukawaVPrice,
+    DipolePricing, FormChoice, GlobalAssignment, HelmholtzDiagonal, HelmholtzM2l, HelmholtzPhiStep,
+    NodeTables, PlaneWaveRaise, Pruning, RcrSplit, VAfterPlan, VNear, VRaisedPrice, WxNear,
+    YukawaVPrice,
 };
 
 /// The error of parsing a Helmholtz setting from text it does not name.
@@ -376,6 +377,33 @@ impl FromStr for Pruning {
                     || unknown("pruning", s, "`off` or a positive threshold θ_D"),
                     Ok,
                 ),
+        }
+    }
+}
+
+/// Prints `rules`, or `build:<n>` (Helmholtz CH4.7b2a).
+impl fmt::Display for FormChoice {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Rules => f.write_str("rules"),
+            Self::Build { evaluations } => write!(f, "build:{evaluations}"),
+        }
+    }
+}
+
+/// Parses the [`Display`](fmt::Display) form, and `build` for `build:1`.
+impl FromStr for FormChoice {
+    type Err = UnknownSetting;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        let expected = "`rules`, `build` or `build:<n ≥ 1>`";
+        match s {
+            "rules" => Ok(Self::Rules),
+            "build" => Ok(Self::Build { evaluations: 1 }),
+            _ => match s.strip_prefix("build:").and_then(|n| n.parse::<u64>().ok()) {
+                Some(evaluations) if evaluations >= 1 => Ok(Self::Build { evaluations }),
+                _ => unknown("form choice", s, expected),
+            },
         }
     }
 }

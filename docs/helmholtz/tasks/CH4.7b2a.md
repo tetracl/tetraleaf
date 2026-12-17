@@ -103,7 +103,11 @@ In `helmholtz_m2l.rs` (the M2L family; 1, 2 and 4 ranks in CI) unless named:
   diagonal level (each forced to exist by the settings: Batched at a low p, the waves at their degree, the form's time-rule
   costs named), the output is bit for bit the build with `M2lOverride::Rcr` on the flipped levels. The flipped levels are
   `build_choice()`'s; at 2 and 4 ranks the one-rank FMM's (`check_one_rank`).
-- **n large keeps F.** With n = 10⁹ no level flips, and the output is `Rules`'.
+- **Consistent and monotone in n.** Each level weighed moves exactly where RCR's modelled cost is the lower, and the
+  levels moved at n = 10¹⁸ are among those moved at n = 1. (The plan first said "with n large no level flips". That holds
+  only where the cost model agrees with the rules on the evaluation. On the test's scenario the form is forced by free
+  time-rule costs, and the cost model puts RCR's evaluation below the form's on a level, so RCR wins there at any n. A
+  deviation, recorded.)
 - **Errors.** On the flipped case, φ and ∇φ errors (samples) within the rule-off run's × `NEAR_ERROR_BOUND` and within the
   scenario's bound: RCR is the reference.
 - `tests/helmholtz/machine.rs`: `build_load_factor` by class.

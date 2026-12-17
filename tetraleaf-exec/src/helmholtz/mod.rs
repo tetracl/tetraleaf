@@ -72,22 +72,22 @@ pub use densities::{
     Split,
 };
 pub use fmm::{
-    DipolePrices, DipolePricing, GlobalAssignment, GlobalLocalsReport, HelmholtzBuildTimings,
-    HelmholtzCosts, HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzFmmError, HelmholtzReport,
-    HelmholtzTuning, LeafVShape, LevelCosts, LevelM2l, LevelMemory, LevelWork, MultipoleBuffers,
-    PointsPerThread, TableBuildCosts, TableStores, TopBytes, TopCap, VAfterPlan, VCosts, VNear,
-    VRaisedPrice, WxCosts, WxNear, YukawaVPrice,
+    DipolePrices, DipolePricing, FormChoice, GlobalAssignment, GlobalLocalsReport,
+    HelmholtzBuildTimings, HelmholtzCosts, HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzFmmError,
+    HelmholtzReport, HelmholtzTuning, LeafVShape, LevelCosts, LevelM2l, LevelMemory, LevelWork,
+    MultipoleBuffers, PointsPerThread, TableBuildCosts, TableStores, TopBytes, TopCap, VAfterPlan,
+    VCosts, VNear, VRaisedPrice, WxCosts, WxNear, YukawaVPrice,
 };
 pub use names::UnknownSetting;
 pub use node_tables::NodeTables;
 pub use operator::{Built, TableState, Unbuilt};
 pub use operator::{
     DampingFactor, DiagonalCosts, DiagonalCounts, DiagonalShape, DiagonalTimes, DiagonalTolerance,
-    HelmholtzDiagonal, HelmholtzM2l, HelmholtzOperator, HelmholtzPhiStep, LevelShape, M2lOverride,
-    ModelledTableBuilds, OperatorError, OverrideError, OverrideM2l, PlaneWaveCounts,
-    PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit, PlaneWaveTimes, RangeError, RangeLimit,
-    RcrCounts, RcrSplit, Regime, TableTimings, TransferBuild, WaveLevelChoice, YukawaLevelShape,
-    YukawaM2lCosts, YukawaWaveChoice,
+    HelmholtzDiagonal, HelmholtzM2l, HelmholtzOperator, HelmholtzPhiStep, LevelFormChoice,
+    LevelShape, M2lOverride, ModelledTableBuilds, OperatorError, OverrideError, OverrideM2l,
+    PlaneWaveCounts, PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit, PlaneWaveTimes,
+    RangeError, RangeLimit, RcrCounts, RcrSplit, Regime, TableTimings, TransferBuild,
+    WaveLevelChoice, YukawaLevelShape, YukawaM2lCosts, YukawaWaveChoice,
 };
 pub use pruning::{Pruning, PruningError};
 
