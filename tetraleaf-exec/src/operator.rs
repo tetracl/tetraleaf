@@ -333,6 +333,7 @@ use tetraleaf_simd::{MatrixKernel, P2pKernel, WaveKernel};
 use tetraleaf_tables::MatrixSet;
 use thiserror::Error;
 
+use crate::driver::plane;
 use crate::driver::{
     self, BoxCall, Columns, Execution, HostKernel, debug_check_octant, offset_index,
 };
@@ -342,7 +343,7 @@ use crate::tables::{TableScratch, Tables};
 #[path = "operator_plane_wave.rs"]
 mod plane_wave;
 
-use plane_wave::{PlaneScratch, PlaneWaveKernel};
+use plane_wave::{PlanePass, PlaneScratch, PlaneWaveKernel};
 
 /// Values per source point with one charge vector: the leaf-scaled coordinates and the
 /// charge (CONVENTIONS §3.13, "Source chunks"); with m vectors 3 + m.
@@ -1665,11 +1666,6 @@ impl<T: SimdScalar + Equivalence + Default> FmmOperator for LaplaceOperator<T> {
             // The window of the level's locals (Helmholtz CH8.1d): chunk k is box first + k.
             let (size, window) = (locals.size(), locals.boxes());
             let locals = locals.as_mut_slice();
-            let starts = |t: usize| {
-                t == 0
-                    || morton::parent(index.key(level, t))
-                        != morton::parent(index.key(level, t - 1))
-            };
             // The split of merge and shift, once per level call (Helmholtz CH6.2i): by
             // child where the split by parents leaves at least three quarters of the pool
             // idle.
@@ -1677,17 +1673,9 @@ impl<T: SimdScalar + Equivalence + Default> FmmOperator for LaplaceOperator<T> {
                 (Some(_), false) => self.execution.scratch.len(),
                 _ => 1,
             };
-            let by_child = match self.split {
-                PlaneWaveSplit::Parents => false,
-                PlaneWaveSplit::Children => true,
-                PlaneWaveSplit::Auto => {
-                    let computed = |t: usize| !pairs.row(t).0.is_empty();
-                    threads > 1
-                        && PLANE_CHILD_SHARE
-                            * driver::parent_pieces(window.clone(), &starts, &computed)
-                            <= threads
-                }
-            };
+            let by_child = plane::by_child(self.split, threads, PLANE_CHILD_SHARE, || {
+                plane::pieces(&call, window.clone())
+            });
             for v in 0..m {
                 for frame in 0..3 {
                     let waves = &mut self.waves[..boxes * box_waves];
@@ -1695,29 +1683,23 @@ impl<T: SimdScalar + Equivalence + Default> FmmOperator for LaplaceOperator<T> {
                         let multipole = &multipoles.chunk(b)[v * n..(v + 1) * n];
                         kernels.plane_outgoing(frame, multipole, out, scratch);
                     });
-                    let waves = &self.waves[..boxes * box_waves];
-                    if by_child {
-                        self.by_child += 1;
-                        self.execution.chunks(locals, size, |k, local, scratch| {
-                            let at = (window.start + k, window.end);
-                            kernels.plane_child(&call, (frame, v, waves), at, local, scratch);
-                        });
-                    } else {
-                        self.execution.parents(
-                            locals,
-                            (size, window.start),
-                            starts,
-                            |range, chunks, scratch| {
-                                kernels.plane_parents(
-                                    &call,
-                                    (frame, v, waves),
-                                    range,
-                                    chunks,
-                                    scratch,
-                                );
-                            },
-                        );
-                    }
+                    let pass = PlanePass {
+                        kernels,
+                        frame,
+                        v,
+                        waves: &self.waves[..boxes * box_waves],
+                    };
+                    self.by_child += usize::from(by_child);
+                    // Under the split by child a box's siblings are looked for from box 0: the
+                    // boxes before the window have no V row.
+                    plane::merge_and_shift(
+                        &mut self.execution,
+                        &pass,
+                        &call,
+                        (window.clone(), 0..window.end),
+                        (locals, size),
+                        by_child,
+                    );
                 }
             }
             return;
