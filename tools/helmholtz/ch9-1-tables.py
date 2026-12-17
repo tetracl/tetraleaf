@@ -56,6 +56,8 @@ D1 = ["1e-3", "1e-4", "1e-5", "1e-6", "1e-7", "1e-8"]
 T3 = ["1e-3", "1e-6", "1e-8"]
 GRID = "3e-3,1e-3,3e-4,1e-4,3e-5,1e-5,3e-6,1e-6,3e-7,1e-7,3e-8,1e-8,3e-9,1e-9".split(",")
 RUNS = {"node", "t1", "cross", "levels", "memory", "rustfft", "vec8", "pot", "boxes", "laplace"}
+# The modifiers (Helmholtz CH9.1a2a): a row's other runs with 8 vectors or potentials only.
+MODIFIERS = {"vec8", "pot"}
 MATCHES_PER_EPS = 1.5
 SPLITS = {"K": 4, "L": 4}
 # The campaign's protocol where it departs from the matrix file's (`matrix --eps T3 --repeat 1`; the two-hour
@@ -78,8 +80,9 @@ class Row(NamedTuple):
     name: str  # the problem's name, as ch9-1-runs.sh's `parse`
 
 
-def problem_name(case, charges, sources):
-    """ch9-1-runs.sh's `parse`: `w3:1000000@500/constant` -> `w3-n1000000-kd500-constant`."""
+def problem_name(case, charges, sources, runs=()):
+    """ch9-1-runs.sh's `parse`: `w3:1000000@500/constant` -> `w3-n1000000-kd500-constant`; a `vec8` row's
+    problem file holds 8 vectors, `-v8` (Helmholtz CH9.1a2a)."""
     workload, kd = case.rsplit("@", 1) if "@" in case else (case, "")
     density = "random"
     if "/" in kd:
@@ -91,6 +94,8 @@ def problem_name(case, charges, sources):
         name += "-" + charges
     if sources != "charges":
         name += "-" + sources
+    if "vec8" in runs:
+        name += "-v8"
     return name
 
 
@@ -115,6 +120,8 @@ def parse_matrix(text) -> List[Row]:
         run_list = runs.split(",")
         if not set(run_list) <= RUNS:
             raise ValueError(f"line {number}: runs {runs}")
+        if set(run_list) & MODIFIERS and not set(run_list) - MODIFIERS:
+            raise ValueError(f"line {number}: runs {runs}: a modifier without a run")
         if "@" not in case and not case.startswith("laplace:"):
             raise ValueError(f"line {number}: case {case}")
         eps_list = D1 if eps == "D1" else T3 if eps == "T3" else eps.split(",")
@@ -125,7 +132,7 @@ def parse_matrix(text) -> List[Row]:
                 raise ValueError(f"line {number}: machine {m}")
             mach[key] = [build] if build else ["default", "fastker"]
         rows.append(Row(int(tier), rid, case, charges, sources, eps_list, run_list, mach, needs,
-                        " ".join(f[9:]), problem_name(case, charges, sources)))
+                        " ".join(f[9:]), problem_name(case, charges, sources, run_list)))
     return rows
 
 
@@ -153,13 +160,24 @@ def interpolate(points: Dict[str, float], e: str) -> Optional[float]:
 
 
 def distance(c, phi, grad):
-    return max(abs(math.log10(c["phi"] / phi)), abs(math.log10(c["grad"] / grad)))
+    """The larger of the φ and ∇φ errors' distances in decades; φ's alone where either has no ∇φ (potentials
+    only, Helmholtz CH9.1a2a)."""
+    d = abs(math.log10(c["phi"] / phi))
+    if grad is None or c["grad"] is None:
+        return d
+    return max(d, abs(math.log10(c["grad"] / grad)))
+
+
+def positive(x):
+    """Whether an error is measured and positive, or not measured (None: potentials only)."""
+    return x is None or x > 0
 
 
 def closest(cells, phi, grad):
     """(eps, cell, d) of the closest match, or None."""
-    measured = [(distance(c, phi, grad), c["s"], e, c) for e, c in cells.items() if c["phi"] > 0 and c["grad"] > 0]
-    if not measured or phi <= 0 or grad <= 0:
+    measured = [(distance(c, phi, grad), c["s"], e, c) for e, c in cells.items()
+                if c["phi"] > 0 and positive(c["grad"])]
+    if not measured or phi <= 0 or not positive(grad):
         return None
     d, _, e, c = min(measured)
     return e, c, d
@@ -172,21 +190,22 @@ def fastest_within(cells, phi, grad, factor=1.05):
         return None
     _, c0, _ = m
     good = [(c["s"], e, c) for e, c in cells.items()
-            if c["phi"] <= factor * c0["phi"] and c["grad"] <= factor * c0["grad"]]
+            if c["phi"] <= factor * c0["phi"]
+            and (c0["grad"] is None or c["grad"] is None or c["grad"] <= factor * c0["grad"])]
     _, e, c = min(good)
     return e, c
 
 
 def grid_cells(path) -> Dict[str, Dict[str, dict]]:
     """{build: {eps: {"s", "phi", "grad"}}} of a grid-<id>.md (`helmholtz_fmm3d errors`), the rows that
-    left an output."""
+    left an output; "grad" None where ∇φ reads `–` (potentials only)."""
     out: Dict[str, Dict[str, dict]] = {}
     for t in common.tables(path):
         for r in t.rows:
             if "run" not in r or "eps" not in r or (r.get("s") or "").startswith("failed"):
                 continue
             s, phi, grad = common.number(r.get("s")), common.number(r.get("φ")), common.number(r.get("∇φ"))
-            if s is None or phi is None or grad is None:
+            if s is None or phi is None or (grad is None and r.get("∇φ") != "–"):
                 continue
             out.setdefault(r["run"], {})[r["eps"]] = {"s": s, "phi": phi, "grad": grad}
     return out
@@ -203,7 +222,7 @@ def our_errors(out_dir, ids) -> Dict[str, tuple]:
         if not m or m.group(1) not in ids or m.group(2) in found:
             continue
         for r in common.compare_rows(path):
-            if r.code.startswith("ours") and r.phi is not None and r.grad is not None:
+            if r.code.startswith("ours") and r.phi is not None and (r.grad is not None or r.row.get("∇φ") == "–"):
                 found[m.group(2)] = (r.phi, r.grad)
                 break
     return found
@@ -222,7 +241,8 @@ def cmd_eps(args):
             continue
         if not {"node", "t1", "levels"} & set(row.runs) or machine not in row.machines:
             continue
-        group = [r.id for r in rows if r.name == row.name]
+        # The rows of one problem and interface share a grid (potentials only apart, CH9.1a2a).
+        group = [r.id for r in rows if r.name == row.name and ("pot" in r.runs) == ("pot" in row.runs)]
         grid = {}
         for rid in group:
             path = Path(opts.get("--grid-dir", out_dir)) / f"grid-{rid}.md"
@@ -353,8 +373,9 @@ def check_outputs(directories):
     problems, checked = [], 0
     if isinstance(directories, str):
         directories = directories.split(",")
+    matrix = read_matrix()
     for md in sorted(md for d in directories for md in Path(d).glob("dry-*.md")):
-        if "-ours-" not in md.name and "-fft-" not in md.name:
+        if "-ours-" not in md.name and "-fft-" not in md.name and "-mem-" not in md.name:
             continue
         checked += 1
         text = md.read_text(errors="replace")
@@ -366,6 +387,14 @@ def check_outputs(directories):
             problems.append(f"{md.name}: the settings line names no defaults or φ step")
         if "oracle: " not in log:
             problems.append(f"{err.name}: no oracle line")
+        # Helmholtz CH9.1a2a: the interface named in the header, and the memory launches' table on Linux.
+        rid = max((r for r in matrix if md.name.startswith(f"dry-{r.id}-")), key=lambda r: len(r.id), default=None)
+        if rid is not None and "vec8" in rid.runs and "8 complex charge vectors" not in text:
+            problems.append(f"{md.name}: the header names no 8 vectors")
+        if rid is not None and "pot" in rid.runs and "potentials only" not in text:
+            problems.append(f"{md.name}: the header names no potentials only")
+        if "-mem-" in md.name and "## Node memory" not in text:
+            problems.append(f"{md.name}: no table \"Node memory\"")
     return checked, problems
 
 
@@ -435,7 +464,7 @@ def problem_key(row: Row):
     kd = kd.split("/", 1)[0]
     fixed = ":" in workload
     re_kd = "" if fixed or kd.startswith("i") else kd.split("+")[0]
-    return (workload, re_kd, density, row.charges, row.sources)
+    return (workload, re_kd, density, row.charges, row.sources, "vec8" in row.runs)
 
 
 def row_seconds(row: Row, dry: Dry, machine: str, points: Optional[int] = None, grid=True, held=True,
@@ -525,12 +554,21 @@ def row_seconds(row: Row, dry: Dry, machine: str, points: Optional[int] = None, 
         if None in per:
             return None, "no dry run of rustfft"
         total += sum(per) * splits * 2 * 2
+    if "memory" in row.runs:
+        # Ours with the sampler, one untimed launch per ε and split (Helmholtz CH9.1a2a); the oracle once where
+        # no other run of the row adds it.
+        per = [ours("mem", e) for e in row.eps]
+        if None in per:
+            return None, "no dry run of memory"
+        total += sum(per) * splits + (0.0 if "node" in row.runs else oracle)
     if row.id in dry.failed:
         notes.append("failed: " + ", ".join(dry.failed[row.id]))
     return total, "; ".join(notes)
 
 
-# What a row of CH9.1a2 is estimated from: (a row of the same or a like problem, a factor, the reason).
+# What a row of CH9.1a2 is estimated from: (a row of the same or a like problem, a factor, the reason). Since
+# CH9.1a2a the memory, vec8 and pot rows have their own dry runs; `matrix` falls back to these where a machine's
+# directories hold none (and no analogue).
 ESTIMATES = {
     "memory": (lambda row: f"{row.id.replace('mem-', '')}", 0.25,
                "one split's two launches of ours at three ε, with the sampler"),
@@ -679,6 +717,9 @@ def cmd_matrix(args):
                 sec[row.id] = None if s is None else s * margin
             elif row.id not in sec:
                 s, note = analogue_seconds(row, rows, measured, machine)
+                if s is None and set(ESTIMATES) & set(row.runs):
+                    # A memory, vec8 or pot row without its own dry run (CH9.1a2a): the estimate of before.
+                    s, note = estimate(row, rows, measured[machine])
                 if s is not None:
                     old = notes.get((machine, row.id), "")
                     notes[(machine, row.id)] = "estimate: " + note + (f" (dry run: {old})" if old else "")
@@ -775,6 +816,17 @@ def selftest():
         else:
             raise AssertionError(bad)
     assert problem_name("w1@500+10i/constant", "complex", "charges") == "w1-kd500+10i-constant"
+    # The modifiers (Helmholtz CH9.1a2a): their own problem file for 8 vectors, refused alone.
+    mods = parse_matrix("2 v w1@100 complex charges T3 node,vec8 K - o\n2 p w1@100 complex charges T3 node,pot K - o\n"
+                        "1 m w1@500 complex charges T3 memory K - o")
+    assert mods[0].name == "w1-kd100-v8" and mods[1].name == "w1-kd100" and problem_key(mods[0]) != problem_key(mods[1])
+    for bad in ("2 v w1@100 complex charges T3 vec8 K - o", "2 v w1@100 complex charges T3 pot,vec8 K - o"):
+        try:
+            parse_matrix(bad)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(bad)
     read_matrix()  # the repository's matrix parses
     # Interpolation in log ε.
     assert interpolate({"1e-3": 10.0, "1e-9": 70.0}, "1e-6") == 40.0
@@ -786,6 +838,26 @@ def selftest():
     assert e == "3e-4" and d == 0.0
     assert fastest_within(cells, 4e-4, 6e-4)[0] == "2e-4"
     assert closest({}, 1e-3, 1e-3) is None and fastest_within({}, 1e-3, 1e-3) is None
+    # Potentials only: φ alone decides (∇φ None on both sides).
+    pots = {e: {"s": c["s"], "phi": c["phi"], "grad": None} for e, c in cells.items()}
+    e, _, d = closest(pots, 4.1e-4, None)
+    assert e == "2e-4" and d == 0.0
+    assert fastest_within(pots, 4e-4, None)[0] == "2e-4"
+    # The tables' `–` for ∇φ (potentials only) read as None, not skipped.
+    import tempfile as _tempfile
+    with _tempfile.TemporaryDirectory() as tmp:
+        Path(tmp, "grid-p.md").write_text(
+            "| Workload | N | kD | eps | run | threads | s | φ | ∇φ | φ ÷ first | ∇φ ÷ first | tree s | memory GB |\n"
+            "| --- | ---: | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |\n"
+            "| W1 | 7162 | 30 | 1e-3 | default | 4 | 0.130 | 7.500e-5 | – | 1.000 | – | 0.002 | 0.25 |\n")
+        assert grid_cells(Path(tmp, "grid-p.md")) == {"default": {"1e-3": {"s": 0.13, "phi": 7.5e-5, "grad": None}}}
+        Path(tmp, "ours-p-1e-3-2x3-a.md").write_text(
+            "| Workload | N | kD | ε | code | threads | p by level | build s | run s | φ | ∇φ | all φ | all ∇φ "
+            "| worst box φ / ε, ∇φ / ε | worst box / all (φ / ∇φ) of boxes | checksum | memory GB |\n"
+            "| --- | ---: | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- | --- | ---: |\n"
+            "| W1 | 7162 | 30 | 1e-3 | ours (neon) | 2 × 2 | 12, 8 | 0.004 | 0.017 | 2.65e-5 | – | – | – | – | – "
+            "| b3e0280bc968c587 | – |\n")
+        assert our_errors(tmp, {"p"}) == {"1e-3": (2.65e-5, None)}, our_errors(tmp, {"p"})
     # The cut: a row that does not fit is skipped and the next fitting one taken.
     r = parse_matrix("1 x w1@10 complex charges T3 node K - o\n1 y w1@30 complex charges T3 node K - o\n"
                      "2 z w1@100 complex charges T3 node K - o")
@@ -835,6 +907,15 @@ def selftest():
         assert 10 < at("default", "1e-3") < 12
         assert abs(s - expected) < 1e-9, (s, expected)
         assert "failed" in note
+        # The memory rows: one launch per ε and split, and the oracle once (Helmholtz CH9.1a2a).
+        log = Path(tmp, "runs.log")
+        log.write_text(log.read_text() + "dry-m-mem-1e-3-4x10: exit 0, 7 s, x\ndry-m-mem-1e-8-4x10: exit 0, 9 s, x\n")
+        Path(tmp, "dry-m-mem-1e-3-4x10.err").write_text("oracle: computed in 1.000 s, written to f\n")
+        dry = read_dry(tmp, ["a", "b", "m"])
+        assert dry.seconds["m"]["mem"] == {"1e-3": 6.0, "1e-8": 9.0} and dry.oracle["m"] == 1.0
+        mem = parse_matrix("1 m w1@500 complex charges 1e-3,1e-8 memory K - o")[0]
+        s, _ = row_seconds(mem, dry, "K")
+        assert abs(s - ((6.0 + 9.0) * 4 + 1.0)) < 1e-9, s
     print("ch9-1-tables.py selftest: ok")
 
 
