@@ -86,9 +86,17 @@ Decision rule, before the runs: D9 as signed off; a row beyond the spread that t
   compares the lists, so a mismatch fails there.
 
 ## Pending runs
-(filled at step 6)
+- Kathleen job 693573 (`singlenode`, `run.sbatch`, 4 h, c11b-004/013 excluded): the host bits A/B (`cha-6a-bits.sh`, A
+  `src/cha-6b-main` at ad148fad, out `runs/cha-6b/bits`), D9 (`runs/cha-6b/d9`), D9 aligned (`runs/cha-6b/aligned`).
+  Decides acceptance 3 on AVX-512 and 4 on Kathleen.
+- locust, detached since 22:13 GMT (`/data/ucahtbe/fmm/runs-cha6b-locust.sh`, status in
+  `/data/ucahtbe/fmm/runs/cha-6b/status`, `DONE` at the end): done so far the CUDA bits (18 files, 0 differences), the
+  Helmholtz CUDA A/B (4 diagonal lines, 0 differ), Clippy `cpu,cuda`, `cargo test --features cuda --release`; then the
+  ignored CUDA tests, `ch7-5f-runs.sh`'s `bench` stage (`d9-cuda/`) and the host D9 (`d9-host/`). Decides acceptance 4.
+- Done: the M6 (host bits 216/0, CPU bits 18/0, Helmholtz CPU A/B 8 lines/0, `/verify`, device tests); dps31 (CUDA
+  Helmholtz A/B 8 lines/0, CUDA bits 18/0).
 
-## Decisions (the user, 2026-12-17, at this plan)
+## Decisions (the user, 2026-12-17, at this plan; taken as recommended)
 1. Constraint 1 and D9's scope: "Go: CUDA + host D9 (Recommended)": CUDA on locust plus the host on locust and Kathleen
    (normal and aligned).
 
