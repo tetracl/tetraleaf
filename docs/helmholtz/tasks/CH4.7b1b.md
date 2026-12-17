@@ -166,6 +166,17 @@ Laplace's protection: no Laplace path changes.
 
 (Filled in step 6.)
 
+## Deviations
+
+- The quadrature is timed after the tables' build in each launch, not first: its precision is the build's choice.
+- Batched builds no matrices above its dense budget (`DEFAULT_DENSE_BUDGET`): the degree sweep's p = 22 and 24 and the
+  rule's points above p = 20 print "none". Its range is p ≤ 20.
+- No point of the grid took iprec 1 (ε = 10⁻³ takes iprec 2 under the precision rule); iprec 1 takes iprec 2's constants.
+- RCR's M2L tables miss the reading on the full grid: above k̂ = 22 their build per entry rises (k̂ = 32: 3.5× the q³
+  trend). The report gives the plan's fit and, as a reported variant, the same form on k̂ ≤ 22 (env `KHAT_MAX=22` of the
+  fit script), which fits; the constants in `machine.rs` are that variant's, with question 1.
+
 ## Open questions
 
-None yet.
+1. RCR's M2L tables: the model fitted on k̂ ≤ 22, its range stated (recommended), or CH4.7b2 reading RCR's build from a
+   table of measured builds.

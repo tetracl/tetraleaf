@@ -26,7 +26,7 @@ added, in the task record that added it and in its report under `results/` (Lapl
   `helmholtz_accuracy`, `helmholtz_boxes` (one rank), `helmholtz_calibrate`, `helmholtz_fmm3d`, and the
   device examples (feature `gpu`, one rank): `device_fallback`, `leaf_kernels`, `translation_kernels`,
   `m2l_kernels`, `rotation_kernels`, `autotune`, `device_fmm`, `gemm_variants`, `layout_sweep`.
-- MPI-free examples: `accuracy`, `timing`, `tables`, `plane_wave_parts`, `helmholtz_m2l`,
+- MPI-free examples: `accuracy`, `timing`, `tables`, `plane_wave_parts`, `helmholtz_m2l`, `helmholtz_table_build`,
   `helmholtz_rcr_pair`, `helmholtz_conversions`, `helmholtz_leaf`, `helmholtz_yukawa_pairs`,
   `helmholtz_diagonal_pairs`, `helmholtz_dipole_p2p`.
 
@@ -211,6 +211,9 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`, reports `results/helmholtz-<i
 - The build's fixed steps (CH4.7a; `docs/helmholtz/tasks/CH4.7a.md`): `Case::points_per_thread` (`Off` in `Case::new`,
   the library's in `Case::defaults`), `--points-per-thread`, the build part "pool" and `Row::pool_threads`;
   `helmholtz_accuracy`'s table "Build" to the microsecond below 0.1 s; `tools/helmholtz/ch4-7a-runs.sh`, `ch4-7a-tables.py`.
+- The tables' build per family and level (CH4.7b1b; `docs/helmholtz/tasks/CH4.7b1b.md`): the MPI-free example
+  `helmholtz_table_build` (one level's tables at one thread, one point per launch), `TableLevel::modelled` and "M2L tables
+  by level"'s last column "modelled s"; `tools/helmholtz/ch4-7b1b-runs.sh`, `ch4-7b1b-fit.py`.
 - The final comparison's report (CH9.1c2; `results/helmholtz-ch9-1c.md`): `compare` prints ours' seconds to the microsecond
   below 0.1 s; `ch9-1c-tables.py` reads FMM3D's seconds from the launch logs, counts one run at several ε once, and
   `versus` sets a rerun beside its campaign.
