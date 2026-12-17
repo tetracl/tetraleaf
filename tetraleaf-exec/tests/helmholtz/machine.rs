@@ -7,18 +7,20 @@
 use tetraleaf_exec::fmm::OperatorKind;
 use tetraleaf_exec::helmholtz::rules::{
     DIAGONAL_COSTS_NEON, DIAGONAL_COSTS_X86, HELMHOLTZ_COSTS_AVX2, HELMHOLTZ_COSTS_NEON,
-    HELMHOLTZ_COSTS_X86, V_COSTS_NEON, V_COSTS_X86, WX_COSTS_NEON, WX_COSTS_X86,
-    YUKAWA_M2L_COSTS_AVX2, YUKAWA_M2L_COSTS_AVX512, YUKAWA_M2L_COSTS_NEON, YUKAWA_V_COSTS_NEON,
-    YUKAWA_V_COSTS_X86, YUKAWA_WX_COSTS_NEON, YUKAWA_WX_COSTS_X86, auto_batched_max_degree,
-    auto_batched_min_columns, auto_plane_wave_min_degree, auto_yukawa_batched_max_degree,
-    auto_yukawa_batched_min_columns, capped_threads, default_max_points_per_leaf,
-    default_points_per_thread, diagonal_costs, dipole_prices_for, helmholtz_costs, v_costs,
-    v_costs_for, wx_costs, wx_costs_for, yukawa_m2l_costs,
+    HELMHOLTZ_COSTS_X86, TABLE_BUILD_COSTS_NEON, TABLE_BUILD_COSTS_X86, V_COSTS_NEON, V_COSTS_X86,
+    WX_COSTS_NEON, WX_COSTS_X86, YUKAWA_M2L_COSTS_AVX2, YUKAWA_M2L_COSTS_AVX512,
+    YUKAWA_M2L_COSTS_NEON, YUKAWA_V_COSTS_NEON, YUKAWA_V_COSTS_X86, YUKAWA_WX_COSTS_NEON,
+    YUKAWA_WX_COSTS_X86, auto_batched_max_degree, auto_batched_min_columns,
+    auto_plane_wave_min_degree, auto_yukawa_batched_max_degree, auto_yukawa_batched_min_columns,
+    capped_threads, default_max_points_per_leaf, default_points_per_thread, diagonal_costs,
+    dipole_prices_for, helmholtz_costs, table_build_costs, v_costs, v_costs_for, wx_costs,
+    wx_costs_for, yukawa_m2l_costs,
 };
 use tetraleaf_exec::helmholtz::{
-    DiagonalCosts, HelmholtzCosts, LevelM2l, LevelWork, WavenumberKind,
+    DiagonalCosts, HelmholtzCosts, LevelM2l, LevelWork, TableBuildCosts, WavenumberKind,
 };
 use tetraleaf_exec::operator::Isa;
+use tetraleaf_tables::helmholtz::plane_wave::Precision;
 
 use Isa::{Avx2, Avx512, Neon, Scalar};
 
@@ -261,6 +263,88 @@ fn the_points_per_thread_by_class() {
     assert_eq!(capped_threads(72, 1025, Some(1024)), 2);
     assert_eq!(capped_threads(1, 1_000_000, Some(1024)), 1);
     assert_eq!(capped_threads(8, 0, None), 8);
+}
+
+/// The tables' build costs by class (Helmholtz CH4.7b1b): x86's for AVX-512, AVX2 and the scalar
+/// kernel (one machine, and no table build reads the ISA), NEON's own; every constant finite and
+/// non-negative, each family priced above zero at p = 10 on both classes.
+#[test]
+fn the_table_build_costs_by_class() {
+    for isa in ISAS {
+        let want = if isa == Neon {
+            TABLE_BUILD_COSTS_NEON
+        } else {
+            TABLE_BUILD_COSTS_X86
+        };
+        assert_eq!(table_build_costs(isa), want, "{isa:?}");
+    }
+    for (name, costs) in [
+        ("x86", TABLE_BUILD_COSTS_X86),
+        ("NEON", TABLE_BUILD_COSTS_NEON),
+    ] {
+        let constants = costs
+            .rcr_m2l
+            .iter()
+            .chain(&costs.batched)
+            .chain(&costs.diagonal)
+            .chain(costs.plane_wave.iter().flatten())
+            .chain(costs.quadrature.iter().flatten());
+        for &c in constants {
+            assert!(c.is_finite() && c >= 0.0, "{name}: {c}");
+        }
+        assert!(costs.rcr_m2l(10) > 0.0, "{name}: RCR");
+        assert!(costs.batched(10) > 0.0, "{name}: Batched");
+        assert!(costs.diagonal(10, 20) > 0.0, "{name}: diagonal");
+        for precision in Precision::ALL {
+            assert!(costs.plane_wave(10, 4.0, precision) > 0.0, "{name}: waves");
+            assert!(costs.quadrature(4.0, precision) > 0.0, "{name}: quadrature");
+        }
+    }
+    assert_ne!(TABLE_BUILD_COSTS_X86, TABLE_BUILD_COSTS_NEON);
+}
+
+/// `TableBuildCosts`' formulas (Helmholtz CH4.7b1b), each family at q = p + 1 against its form
+/// written out, in seconds of constants in ns.
+#[test]
+fn the_table_build_formulas() {
+    let costs = TableBuildCosts {
+        rcr_m2l: [1.0, 2.0, 3.0],
+        batched: [4.0, 5.0, 6.0],
+        diagonal: [7.0, 8.0, 9.0, 10.0],
+        plane_wave: [
+            [11.0, 12.0, 13.0, 14.0],
+            [15.0, 16.0, 17.0, 18.0],
+            [19.0, 20.0, 21.0, 22.0],
+        ],
+        quadrature: [[23.0, 24.0], [25.0, 26.0], [27.0, 28.0]],
+    };
+    let (p, q) = (9, 10.0f64);
+    let close = |a: f64, b: f64| (a - b).abs() <= 1e-12 * b.abs();
+    assert!(close(
+        costs.rcr_m2l(p),
+        (1.0 + 2.0 * q.powi(2) + 3.0 * q.powi(3)) * 1e-9
+    ));
+    assert!(close(
+        costs.batched(p),
+        (4.0 + 5.0 * q.powi(4) + 6.0 * q.powi(5)) * 1e-9
+    ));
+    let m = 12.0;
+    let diagonal = 7.0 + 8.0 * m * q.powi(2) + 9.0 * m * q.powi(3) + 10.0 * q.powi(3);
+    assert!(close(costs.diagonal(p, 12), diagonal * 1e-9));
+    for (i, precision) in Precision::ALL.into_iter().enumerate() {
+        let c = costs.plane_wave[i];
+        let kappa = -3.0f64; // |κ| is read
+        let waves = c[0] + c[1] * q.powi(2) + c[2] * q.powi(3) + c[3] * 3.0 * q.powi(2);
+        assert!(
+            close(costs.plane_wave(p, kappa, precision), waves * 1e-9),
+            "{precision:?}"
+        );
+        let [a, b] = costs.quadrature[i];
+        assert!(
+            close(costs.quadrature(kappa, precision), (a + b * 3.0) * 1e-9),
+            "{precision:?}"
+        );
+    }
 }
 
 /// A pair's price in the cost model (`HelmholtzCosts::level_costs`' M2L constant per V pair) on a

@@ -40,12 +40,12 @@ pub use super::degree::{
 pub use super::fmm::{
     DEFAULT_C_LEAF, DEFAULT_DENSE_NODE_BUDGET, DEFAULT_PLANE_WAVE_NODE_BUDGET,
     DEFAULT_RCR_NODE_BUDGET, HELMHOLTZ_COST_CONSTANTS, HELMHOLTZ_COSTS_AVX2, HELMHOLTZ_COSTS_NEON,
-    HELMHOLTZ_COSTS_X86, TOP_MAX_BOXES, TOP_NODE_BYTES, V_COSTS_NEON, V_COSTS_X86,
-    V_P2P_POTENTIAL_SHARE, WX_COSTS_NEON, WX_COSTS_X86, YUKAWA_V_COSTS_NEON, YUKAWA_V_COSTS_X86,
-    YUKAWA_WX_COSTS_NEON, YUKAWA_WX_COSTS_X86, capped_threads, default_max_points_per_leaf,
-    default_points_per_thread, dipole_prices_for, helmholtz_costs, raised_crossover,
-    v_after_plan_crossover, v_costs, v_costs_for, v_crossover, wx_costs, wx_costs_for,
-    wx_crossovers, yukawa_raised_crossover,
+    HELMHOLTZ_COSTS_X86, TABLE_BUILD_COSTS_NEON, TABLE_BUILD_COSTS_X86, TOP_MAX_BOXES,
+    TOP_NODE_BYTES, V_COSTS_NEON, V_COSTS_X86, V_P2P_POTENTIAL_SHARE, WX_COSTS_NEON, WX_COSTS_X86,
+    YUKAWA_V_COSTS_NEON, YUKAWA_V_COSTS_X86, YUKAWA_WX_COSTS_NEON, YUKAWA_WX_COSTS_X86,
+    capped_threads, default_max_points_per_leaf, default_points_per_thread, dipole_prices_for,
+    helmholtz_costs, raised_crossover, table_build_costs, v_after_plan_crossover, v_costs,
+    v_costs_for, v_crossover, wx_costs, wx_costs_for, wx_crossovers, yukawa_raised_crossover,
 };
 pub use super::operator::{
     AUTO_PLANE_WAVE_MAX_IM_KAPPA, DEFAULT_DENSE_BUDGET, DEFAULT_DIAGONAL_BUILD,

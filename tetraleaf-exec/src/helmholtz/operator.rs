@@ -618,7 +618,7 @@ use super::machine::MachineClass;
 use super::node_signatures::{self, FormLevel, NodeSignatures};
 use super::node_tables;
 use super::{Densities, LeafScratch, Wavenumber, WavenumberKind};
-use crate::cost::helmholtz::{LevelM2l, LevelWork};
+use crate::cost::helmholtz::{LevelM2l, LevelWork, TableBuildCosts};
 use crate::driver::{self, Columns, Execution, HostKernel, debug_check_octant, offset_index};
 use crate::fmm::OperatorKind;
 use crate::geometry::{Domain, radius, relative_frame};
@@ -1257,6 +1257,23 @@ impl TableTimings {
     pub fn total(&self) -> Duration {
         self.rcr + self.matrices + self.plane_waves + self.diagonal + self.scratch
     }
+}
+
+/// The modelled build of an operator's tables per level (Helmholtz CH4.7b1b;
+/// [`HelmholtzOperator::modelled_table_builds`]), seconds of [`TableBuildCosts`], 0 on a level
+/// without the family's tables. A measurement report.
+#[doc(hidden)]
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ModelledTableBuilds {
+    /// The exponential M2L's tables, their quadrature included (as
+    /// [`plane_wave_table_build`](HelmholtzOperator::plane_wave_table_build) times them).
+    pub plane_waves: Vec<f64>,
+    /// Of [`plane_waves`](Self::plane_waves), the quadrature.
+    pub quadrature: Vec<f64>,
+    /// Batched's matrices (Dense's and Classes' are not modelled: 0).
+    pub matrices: Vec<f64>,
+    /// The diagonal form's transfer functions and conversions.
+    pub diagonal: Vec<f64>,
 }
 
 /// The Helmholtz-family operator (module documentation).
@@ -3581,6 +3598,41 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
     /// tables; this rank's.
     pub fn plane_wave_table_build(&self) -> &TableBuild {
         &self.kernel.plane_wave_report
+    }
+
+    /// The modelled build of the tables built per level (Helmholtz CH4.7b1b; [`ModelledTableBuilds`]),
+    /// from `costs` at the built degrees, precisions and classes: a measurement getter, beside the
+    /// reports of the families' builds ([`plane_wave_table_build`](Self::plane_wave_table_build),
+    /// [`matrix_table_build`](Self::matrix_table_build) and
+    /// [`diagonal_table_build`](Self::diagonal_table_build)). No value reads it.
+    #[doc(hidden)]
+    pub fn modelled_table_builds(&self, costs: &TableBuildCosts) -> ModelledTableBuilds {
+        let kernel = &self.kernel;
+        let k_root = kernel.tables.k_hat(0);
+        let nlevels = self.nlevels();
+        let mut modelled = ModelledTableBuilds {
+            plane_waves: vec![0.0; nlevels],
+            quadrature: vec![0.0; nlevels],
+            matrices: vec![0.0; nlevels],
+            diagonal: vec![0.0; nlevels],
+        };
+        for l in 0..nlevels {
+            if let Some(level) = kernel.plane_wave_level(l) {
+                let kappa = level_kappa(k_root, l).norm();
+                let precision = level.precision();
+                modelled.quadrature[l] = costs.quadrature(kappa, precision);
+                modelled.plane_waves[l] =
+                    modelled.quadrature[l] + costs.plane_wave(self.degree(l), kappa, precision);
+            }
+            if kernel.batched(l).is_some() {
+                modelled.matrices[l] = costs.batched(self.degree(l));
+            }
+            if let Some(level) = kernel.diagonal_level(l) {
+                let classes = level.m2l.stored_classes().len();
+                modelled.diagonal[l] = costs.diagonal(level.m2l.degree(), classes);
+            }
+        }
+        modelled
     }
 
     /// Builds RCR's M2L tables on every level from 2 if `everywhere`, read or not, and lets
