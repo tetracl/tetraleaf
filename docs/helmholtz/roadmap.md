@@ -162,8 +162,11 @@ takes its levels).
 **Order and lanes.** Mac lane: CHA.6b, A, H, I, F. locust lane: CH4.7b2a, B, CHA.19, CH7.7. Kathleen
 lane: CH4.7b2d1, C, D, G, E. Each lane keeps the rules of `.claude/skills/next-task/SKILL.md`,
 "Lanes": its own worktree and target directory, its own PRs, the Kathleen lane alone rewriting the
-Status paragraph. **One timing campaign per machine at a time**: a lane that needs a run on the other
-lane's machine (C on locust, A and F on both) messages that lane's session and waits for its go.
+Status paragraph. **Machine slots** are recorded in the slot ledger (`/Volumes/data/agentt/projects/fmm-slots.md`,
+the skill's "Lanes"): locust has one holder at a time, Kathleen's exclusive nodes let jobs overlap; a lane that needs
+the other lane's machine (C on locust, A and F on both) also messages that lane's session. Each group's plan file is
+its checkpoint, and a lane is restarted fresh at each group boundary by the coordinating session (the user,
+2026-12-17).
 
 ## Priority list after H9 (2026-12-17)
 
