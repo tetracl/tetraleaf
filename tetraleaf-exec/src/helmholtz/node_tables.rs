@@ -32,7 +32,13 @@
 //! CH8.0c1's layout are made, the leader copying every unit from its owner's segment, and the buffers
 //! are dropped. So the tables live, and are read, exactly as under the leader's fill, and the outputs
 //! are its bits. The node holds the tables twice while the windows are filled (the buffers and the
-//! windows); the ranks' own copies are dropped before. With a store, each rank's store holds its share.
+//! windows); the ranks' own copies are dropped before. With a store, each rank's store holds its share,
+//! and since Helmholtz CH8.4 a unit some rank's store holds goes to that rank (the lowest such, agreed
+//! by one all-reduce over the node, [`holders`]), at no load, the others longest first as before: so a
+//! sweep of k in octaves takes from the node's stores every unit a store holds, as one rank's store
+//! does per rank, where the units' owners would otherwise move with the units' list. Without a store
+//! no unit is held and the owners are those of the units alone. The owners change no bit (each unit is
+//! a function of its key alone), only which rank builds it and so the reports' counts per rank.
 //! The level reports count this rank's units (a conversion on its key's first level), so their sum
 //! over the node is every class once and every distinct conversion once; their bytes are the share's,
 //! and each rank's include the offsets' maps, so the node's sum counts the maps once per rank.
@@ -43,7 +49,8 @@
 //! coaxial tables and the stored M2L y-blocks) are one copy per node too ([`rcr_per_node`]), filled as
 //! the diagonal tables are: a unit is one part of the tables' build (`HelmholtzTables::part_lens`, a
 //! function of the agreed k̂₀, degrees and choice, each part a function of its key alone), each rank
-//! builds the parts [`assign_units`] gives it (`HelmholtzTables::build_share`, with its store), writes
+//! builds the parts [`assign_units`] gives it (the parts its store holds first, Helmholtz CH8.4, as
+//! above; `HelmholtzTables::build_share`, with its store), writes
 //! them into its segment of one `NodeBuffer`, the leader copies every part from its owner's segment
 //! into one window in the build's order of its parts, and every rank makes the tables from the window
 //! (`HelmholtzTables::from_shared`), the per-rank build's bit for bit. There is no leader's fill. The
@@ -439,16 +446,20 @@ impl DiagonalLayout {
 }
 
 /// The owner on a node of `ranks` ranks of each unit of `values` values (Helmholtz CH8.0c2b; the
-/// module documentation, "The parallel fill"): longest processing time first, the units by
-/// decreasing values (ties in unit order), each to the rank with the fewest values so far (ties to
-/// the lower rank). A function of its arguments alone, so every rank of the node assigns alike; each
-/// rank's load is at most the mean plus the largest unit, and with units of positive values no rank is
-/// left empty unless the units are fewer than the ranks.
-fn assign_units(values: &[usize], ranks: usize) -> Vec<usize> {
-    let mut order: Vec<usize> = (0..values.len()).collect();
+/// module documentation, "The parallel fill"), given each unit's holder (Helmholtz CH8.4, [`holders`]:
+/// the lowest rank whose table store holds the unit, `ranks` where none does): a held unit goes to
+/// its holder, at no load (it is taken from the store, not built); the others longest processing time
+/// first, by decreasing values (ties in unit order), each to the rank with the fewest values so far
+/// (ties to the lower rank). A function of its arguments alone, so every rank of the node assigns
+/// alike from agreed holders; with no unit held, each rank's load is at most the mean plus the largest
+/// unit, and with units of positive values no rank is left empty unless the units are fewer than the
+/// ranks.
+fn assign_units(values: &[usize], holders: &[usize], ranks: usize) -> Vec<usize> {
+    let ranks = ranks.max(1);
+    let mut order: Vec<usize> = (0..values.len()).filter(|&i| holders[i] >= ranks).collect();
     order.sort_by_key(|&i| (std::cmp::Reverse(values[i]), i));
-    let mut load = vec![0usize; ranks.max(1)];
-    let mut owner = vec![0; values.len()];
+    let mut load = vec![0usize; ranks];
+    let mut owner: Vec<usize> = holders.iter().map(|&h| h.min(ranks - 1)).collect();
     for i in order {
         let rank = (0..load.len())
             .min_by_key(|&r| (load[r], r))
@@ -457,6 +468,19 @@ fn assign_units(values: &[usize], ranks: usize) -> Vec<usize> {
         load[rank] += values[i];
     }
     owner
+}
+
+/// Each unit's holder on the node (Helmholtz CH8.4; [`assign_units`]): the lowest node rank whose
+/// table store holds it (`held`, this rank's, from the store's keys without marking them used), the
+/// node's size where none does. One all-reduce over the node, on every rank alike, store or not (a
+/// rank without one holds nothing), so the holders are agreed.
+fn holders(node: &Node, held: &[bool]) -> Vec<usize> {
+    let (rank, size) = (node.rank() as i32, node.size() as i32);
+    let local: Vec<i32> = held.iter().map(|&h| if h { rank } else { size }).collect();
+    let mut lowest = vec![0i32; local.len()];
+    node.communicator()
+        .all_reduce_into(&local[..], &mut lowest[..], SystemOperation::min());
+    lowest.into_iter().map(|r| r as usize).collect()
 }
 
 /// The diagonal form's tables of the `chosen` levels with one copy per node (Helmholtz CH8.0c1; module
@@ -672,7 +696,37 @@ where
     Complex<P>: Plain,
 {
     let unit_values = layout.unit_values();
-    let owner = assign_units(&unit_values, node.size());
+    // The units this rank's store holds (Helmholtz CH8.4): each level's classes, then the conversions.
+    let held: Vec<bool> = match store {
+        None => vec![false; unit_values.len()],
+        Some(store) => {
+            let mut held = Vec::with_capacity(unit_values.len());
+            for (l, c) in chosen.iter().enumerate() {
+                let Some(c) = c else { continue };
+                let level: Vec<usize> = layout
+                    .classes
+                    .iter()
+                    .filter(|&&(at, _)| at == l)
+                    .map(|&(_, class)| class)
+                    .collect();
+                held.extend(DiagonalM2l::classes_held(
+                    c.p,
+                    c.k,
+                    &level,
+                    settings.build,
+                    store,
+                ));
+            }
+            held.extend(
+                layout
+                    .keys
+                    .iter()
+                    .map(|&(p, scale)| Conversions::held(p, f64::from_bits(scale), store)),
+            );
+            held
+        }
+    };
+    let owner = assign_units(&unit_values, &holders(node, &held), node.size());
     let classes = layout.classes.len();
     let rank = node.rank();
     // Each unit's offset in its owner's segment (complex for the classes, real for the conversions),
@@ -862,7 +916,12 @@ fn rcr_by_ranks<T: SimdScalar, P: Plain + RealScalar>(
 ) -> HelmholtzTables<T> {
     let lens = HelmholtzTables::<T>::part_lens(k_root, degrees, choice);
     agree_lens(node, "RCR", &lens);
-    let owner = assign_units(&lens, node.size());
+    // The parts this rank's store holds (Helmholtz CH8.4).
+    let held = store.map_or_else(
+        || vec![false; lens.len()],
+        |store| HelmholtzTables::parts_held(k_root, degrees, choice, store),
+    );
+    let owner = assign_units(&lens, &holders(node, &held), node.size());
     let rank = node.rank();
     let share: Vec<usize> = (0..lens.len()).filter(|&i| owner[i] == rank).collect();
     // Each part's offset in its owner's segment, in part order.
@@ -953,8 +1012,9 @@ mod tests {
         ];
         for values in cases {
             for ranks in [1, 2, 3, 4, 6, 40] {
-                let owner = assign_units(values, ranks);
-                assert_eq!(owner, assign_units(values, ranks), "deterministic");
+                let none = vec![ranks; values.len()];
+                let owner = assign_units(values, &none, ranks);
+                assert_eq!(owner, assign_units(values, &none, ranks), "deterministic");
                 assert_eq!(owner.len(), values.len(), "every unit once");
                 assert!(owner.iter().all(|&r| r < ranks));
                 let mut load = vec![0usize; ranks];
@@ -973,6 +1033,42 @@ mod tests {
                     assert!(owner.iter().all(|&r| r == 0));
                 }
             }
+        }
+    }
+
+    /// Held units (Helmholtz CH8.4) go to their holders; the others are assigned as the units alone
+    /// would be on ranks whose loads start at zero, so they are the same as without the held units
+    /// (`assign_units` of the others alone); with every unit held, every unit to its holder.
+    #[test]
+    fn held_units_stay_with_their_holders() {
+        let values = [9, 9, 9, 9, 3, 3, 3, 1, 1, 7, 12, 5];
+        for ranks in [1, 2, 3, 4, 40] {
+            // Every third unit held, by rank u mod ranks.
+            let holders: Vec<usize> = (0..values.len())
+                .map(|u| if u % 3 == 0 { u % ranks } else { ranks })
+                .collect();
+            let owner = assign_units(&values, &holders, ranks);
+            assert_eq!(
+                owner,
+                assign_units(&values, &holders, ranks),
+                "deterministic"
+            );
+            let free: Vec<usize> = (0..values.len()).filter(|u| u % 3 != 0).collect();
+            let alone = assign_units(
+                &free.iter().map(|&u| values[u]).collect::<Vec<_>>(),
+                &vec![ranks; free.len()],
+                ranks,
+            );
+            for (u, &r) in owner.iter().enumerate() {
+                if u % 3 == 0 {
+                    assert_eq!(r, holders[u], "unit {u} on {ranks}");
+                } else {
+                    let i = free.iter().position(|&f| f == u).expect("a free unit");
+                    assert_eq!(r, alone[i], "unit {u} on {ranks}");
+                }
+            }
+            let every: Vec<usize> = (0..values.len()).map(|u| (u * 7) % ranks).collect();
+            assert_eq!(assign_units(&values, &every, ranks), every, "{ranks}");
         }
     }
 }
