@@ -11,9 +11,9 @@ use tetraleaf_exec::helmholtz::rules::{
     YUKAWA_M2L_COSTS_AVX2, YUKAWA_M2L_COSTS_AVX512, YUKAWA_M2L_COSTS_NEON, YUKAWA_V_COSTS_NEON,
     YUKAWA_V_COSTS_X86, YUKAWA_WX_COSTS_NEON, YUKAWA_WX_COSTS_X86, auto_batched_max_degree,
     auto_batched_min_columns, auto_plane_wave_min_degree, auto_yukawa_batched_max_degree,
-    auto_yukawa_batched_min_columns, default_max_points_per_leaf, diagonal_costs,
-    dipole_prices_for, helmholtz_costs, v_costs, v_costs_for, wx_costs, wx_costs_for,
-    yukawa_m2l_costs,
+    auto_yukawa_batched_min_columns, capped_threads, default_max_points_per_leaf,
+    default_points_per_thread, diagonal_costs, dipole_prices_for, helmholtz_costs, v_costs,
+    v_costs_for, wx_costs, wx_costs_for, yukawa_m2l_costs,
 };
 use tetraleaf_exec::helmholtz::{
     DiagonalCosts, HelmholtzCosts, LevelM2l, LevelWork, WavenumberKind,
@@ -240,6 +240,17 @@ fn the_points_per_leaf_by_class() {
                 "{isa:?}, {tolerance:?}"
             );
         }
+    }
+}
+
+/// The points per thread of the pool's cap by class (Helmholtz CH4.7a): NEON's 512, 1024 on every
+/// other class, the scalar kernel included; and the cap at them.
+#[test]
+fn the_points_per_thread_by_class() {
+    for isa in ISAS {
+        let want = if isa == Neon { 512 } else { 1024 };
+        assert_eq!(default_points_per_thread(isa), want, "{isa:?}");
+        assert_eq!(capped_threads(72, 2 * want + 1, Some(want)), 3, "{isa:?}");
     }
 }
 
