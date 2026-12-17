@@ -4,7 +4,9 @@
 //!
 //! [`HelmholtzFmm::report`] borrows the facade; every getter is the facade's getter of before, with the same
 //! name, signature and value. Doc-hidden, as the measurement settings of [`HelmholtzTuning`] are: the
-//! harness (tetraleaf-validate), the benchmarks and the tests read it.
+//! harness (tetraleaf-validate), `spikes/census` and the tests read it. Every getter's value and
+//! signature is the facade's of before; the references it returns borrow the facade (`'a`), not the
+//! report, so `fmm.report().operator()` outlives the report.
 
 use super::*;
 
@@ -15,7 +17,12 @@ use super::*;
 /// # use tetraleaf_exec::helmholtz::{Degrees, HelmholtzFmmBuilder, Wavenumber};
 /// # let universe = mpi::initialize().unwrap();
 /// # let world = universe.world();
-/// # let points: Vec<[f64; 3]> = vec![[0.25, 0.5, 0.75]; 8];
+/// # let points: Vec<[f64; 3]> = (0..1000)
+/// #     .map(|i| {
+/// #         let t = i as f64 / 1000.0;
+/// #         [t, (7.0 * t).fract(), (13.0 * t).fract()]
+/// #     })
+/// #     .collect();
 /// # let k = Wavenumber::new(20.0, 0.0).unwrap();
 /// let fmm = HelmholtzFmmBuilder::new(k, Degrees::Tolerance(1e-6))
 ///     .build::<f64, _>(&points, &points, &world)
@@ -51,7 +58,7 @@ where
     /// With a device backend (Helmholtz CH7.2a): the transfers, launches and syncs of the build
     /// and of the last evaluation; `None` on the host.
     #[cfg(feature = "gpu")]
-    pub fn device_counters(&self) -> Option<super::super::device::HelmholtzDeviceCounters> {
+    pub fn device_counters(&self) -> Option<crate::helmholtz::device::HelmholtzDeviceCounters> {
         match &self.fmm.evaluator.operator().inner {
             Calls::Device(driver) => Some(driver.counters()),
             _ => None,

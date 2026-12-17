@@ -192,7 +192,8 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
   other setting (measurement, oracle, test, H8, a signed-off rule's switch) is a setter of the hidden `HelmholtzTuning`,
   reached by `builder.tune(|t| …)` (CHA.5c): a new one goes there, its field read in the build as `self.tuning.<field>`.
   Its consumers outside the crate are tetraleaf-validate's harness and `spikes/census`; `doc(hidden)` is the convention,
-  not a feature (CHA.5g). Likewise `HelmholtzFmm` keeps the evaluations and the problem (`octree`, `plan`, `domain`,
+  not a feature (CHA.5g: both are this workspace's measurement tools, and a feature would only move the convention
+  into their manifests). Likewise `HelmholtzFmm` keeps the evaluations and the problem (`octree`, `plan`, `domain`,
   `degrees`, `nlevels`, `densities`, `gradients`) and its test hooks; a getter of how the build chose, counted or measured
   goes on the hidden `HelmholtzReport` (`fmm.report()`, CHA.5g).
 - `helmholtz`'s flat re-exports are types; its constants and rule functions are re-exported from

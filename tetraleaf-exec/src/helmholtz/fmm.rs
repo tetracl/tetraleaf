@@ -2754,7 +2754,7 @@ where
 
     /// The report of this build (Helmholtz CHA.5g): how it chose, counted and measured, its
     /// operator, tables, levels, near rules and timings ([`HelmholtzReport`]). Doc-hidden, for the
-    /// harness, the benchmarks and the tests.
+    /// harness (tetraleaf-validate), `spikes/census` and the tests.
     #[doc(hidden)]
     pub fn report(&self) -> HelmholtzReport<'_, 'o, T, C> {
         HelmholtzReport::new(self)
@@ -2815,7 +2815,7 @@ where
     /// box in the plan's index order (Helmholtz CH2.3a: zero on a pruned level; above the first far
     /// level, Helmholtz CH8.3, the multipoles only the leaves' P2M sums and the locals zero); the
     /// locals of the
-    /// level's local window only, from box [`local_window`](Self::local_window)`(level).start`
+    /// level's local window only, from box [`local_window`](HelmholtzReport::local_window)`(level).start`
     /// (Helmholtz CH8.1d).
     #[doc(hidden)]
     pub fn expansions(&self, level: usize) -> (&[T], &[T]) {

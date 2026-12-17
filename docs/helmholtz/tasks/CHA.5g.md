@@ -40,9 +40,10 @@ counted and measured moves to a doc-hidden report.
   near rules' crossovers, pruning and regimes, and the leaves. That is 60 getters.
 - **The report.** `pub struct HelmholtzReport<'a, 'o, T, C>`, a borrow of the facade, `#[doc(hidden)]`, in a new child
   module `helmholtz/fmm/report.rs` (it reads the facade's private fields as a descendant module), re-exported beside
-  `HelmholtzFmm`. Bodies move unchanged; `fmm.rs` shrinks by about 900 lines.
-- **The callers.** Every caller of a moved getter (exec's tests and examples, tetraleaf-validate, tetraleaf-bench,
-  `spikes/census`) calls `fmm.report().x(…)`, rewritten from the compiler's errors by script, not by name (`plan`,
+  `HelmholtzFmm`. Bodies move unchanged; `fmm.rs` shrinks by about 900 lines (as built: 3,397 → 2,864 lines, the doc and `report()`
+  added).
+- **The callers.** Every caller of a moved getter (exec's tests, tetraleaf-validate, `spikes/census`; tetraleaf-bench
+  calls none) calls `fmm.report().x(…)`, rewritten from the compiler's errors by script, not by name (`plan`,
   `octree`, `kind_timings` and others are also Laplace `Fmm`'s, which keeps them).
 - **P23.** `HelmholtzTuning`'s consumers outside tetraleaf-exec named in its docs and in `tetraleaf-exec/CLAUDE.md`:
   tetraleaf-validate (the harness: `src/helmholtz_accuracy.rs`, `examples/helmholtz_accuracy.rs`,
