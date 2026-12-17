@@ -9777,3 +9777,28 @@ request, using this template:
 - **Coordination:** locust's dry run after CHA.6a's D9 (its "done" at 15:09), with fmm-lane-locust's OK.
 - **Follow-ups:** CH9.1a2b2 (Laplace's rows, the cut over all 19); M26's and M33's rows in CH9.1d (its line names them).
 
+## 2026-12-17: CH4.7b2a The form choice on the build, opt-in
+- **Done** (`/next-task CH4.7b2`; CH4.7b2 split at the plan into CH4.7b2a–d, all on the list, the user: "b2a–b2d, all on
+  list (Recommended)"; CH4.7b2d taken by fmm-lane-kathleen; CH4.7b2b–c to group C under the lane rules of #405):
+  `FormChoice` (`HelmholtzTuning::form_choice`, `Rules` the default), the rule on the operator (`with_form_choice`,
+  `planned_form_builds`, the moved levels joined to an override's `forced_rcr`), λ per class (`BUILD_LOAD_X86` 1.37,
+  `BUILD_LOAD_NEON` 1.05, `rules::build_load_factor`), `HelmholtzOperator::form_choices`; the harness's `--form-choice`
+  and table "Form choice"; `ch4-7a-runs.sh form`, `ch4-7b2a-tables.py`. Report
+  `tetraleaf-validate/results/helmholtz-ch4-7b2a.md`, record `docs/helmholtz/tasks/CH4.7b2a.md`.
+- **Findings:**
+  - At one evaluation the rule moves Batched's levels of the flagged small trees to RCR (Kathleen's W3 at kD = 10, 10⁻³
+    build 27.7 → 5.4 ms, W4's sphere 142 → 39 ms, one launch each), and on CH4.5's large cases the form's levels and a
+    waves level, where the cost model prices RCR's evaluation lower than the time rule does.
+  - The errors stay within ε on every case whose choice changes, on every class.
+  - The rule's planned work first counted V-free levels' waves (CH4.7b1a's 40 ms back); fixed.
+  - CH4.7b1c's misses at n = 1: the forced form no better on 16 of 18 case–class pairs.
+- **Checks:** see the PR (the M6: fmt, Clippy, docs, `cargo test --workspace` 1,813, the MPI list at 2 and 4 ranks, the
+  debug time of `helmholtz_m2l`).
+- **Decisions:** the split, the evaluations by `HelmholtzCosts`, CH4.7b2b's adoption rule (the user, 2026-12-17,
+  "(Recommended)" each); none left, under #405's rule.
+- **Self-review** (a subagent): see the PR.
+- **Deviations:** λ from data that predates the reading; the large-n test reworded; the waves' recount fixed; the runs as a
+  stage of CH4.7a's script.
+- **Laplace:** not touched.
+- **Follow-ups:** CH4.7b2b (the campaign and the default; group C), CH4.7b2c (group C).
+

@@ -141,7 +141,28 @@ In `helmholtz_m2l.rs` (the M2L family; 1, 2 and 4 ranks in CI) unless named:
 
 ## Pending runs
 
-(Filled in step 6.)
+locust (NEON): `GATE=1 tools/helmholtz/ch4-7a-runs.sh … form` (about 10 min) after fmm-lane-mac's CHA.6b window. It reads
+NEON's moved levels and their errors. Kathleen: jobs 693574 (superseded by the fix) and 693575, done.
+
+## Outcome (Kathleen; NEON pending)
+
+- The rule moves Batched's levels on the flagged small trees and the form's and a waves level on CH4.5's large cases to
+  RCR. The errors stay within ε on every moved case on AVX-512 and AVX2.
+- One fix from the runs: the rule counted the waves of V-free levels (CH4.7b1a's 40 ms back); now it does not.
+- CH4.7b1c's misses priced at n = 1: forcing the form costs more build plus one evaluation on 16 of 18 case–class pairs
+  (within 1 % or worse). The rule moves no waves level to the form.
+
+## Decisions taken as recommended
+
+Under the lane rules of 2026-12-17 (#405: every question takes the recommended option), none were left open. The plan's
+three decisions were the user's (above).
+
+## Deviations
+
+- λ was read from CH4.7b1b's data, which predates the plan's reading.
+- The large-n test became "consistent and monotone in n" (above).
+- The waves counted on V-free levels: found by the first Kathleen run, fixed, checked by `check_wave_tables`, rerun.
+- The runs as a stage `form` of CH4.7a's runs script.
 
 ## Open questions
 

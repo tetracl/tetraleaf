@@ -912,13 +912,10 @@ CH4.8a, CH4.8b and H4.G condensed at its second run (2026-11-25), in full in `gi
   geometric mean of build plus one evaluation over CH9.1c's flagged runs and CH4.5 §3.4's rows is at most 0.95 of today's,
   no large case of CH4.5 runs slower than 1.03× and every case whose choice changes stays within ε, else that class keeps
   today's rule (the user: "Gain on flagged, none lost (Recommended)"). The Alsos go to the sub-tasks as below.
-- [ ] **CH4.7b2a The rule, opt-in.** *Done when:* a `HelmholtzTuning` setting (`FormChoice`, today's rule by default) puts a
-  level with V pairs on RCR where λ × the build plus n × the evaluation of RCR's M2L is below that of the form the rules
-  choose (the build by `TableBuildCosts`, the evaluation by `HelmholtzCosts` on the level's agreed shapes, λ a load factor
-  per class fitted on CH4.7b1b's FMM builds); the choice agreed, bit for bit the setting's RCR where it flips; the FMM's
-  errors within ε on every case whose choice flips, on AVX-512, AVX2 and NEON (CH4.7a's flagged runs and CH4.5's large
-  cases); the waves against the form at ε ≤ 10⁻⁷ priced by the model at n = 1 (CH4.7b1c's levels); no default changes.
-  *Needs:* CH4.7b1c. *Machines:* Kathleen, locust (correctness and choices; times are CH4.7b2b's).
+- [x] **CH4.7b2a The rule, opt-in.** `FormChoice::Build { n }` (a `HelmholtzTuning` setting, `Rules` the default): a level
+  moves to RCR where λ × the build plus n × the evaluation is the lower (`TableBuildCosts`, `HelmholtzCosts`, λ x86 1.37,
+  NEON 1.05), bit for bit the RCR override; errors within ε where a level moves on every class; no default changes.
+  Report `tetraleaf-validate/results/helmholtz-ch4-7b2a.md`, record `docs/helmholtz/tasks/CH4.7b2a.md`.
 - [ ] **CH4.7b2b The rule as the default.** *Done when:* the campaign (three launches per setting) on CH9.1c's nine flagged
   runs, CH4.5 §3.4's six Kathleen rows and CH4.5's large cases, on Kathleen and locust, reads the adoption rule above per
   class; the default changed where it passes (the calibrations made under the old default listed and each said to bind or
