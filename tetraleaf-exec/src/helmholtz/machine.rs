@@ -112,6 +112,8 @@ pub(crate) struct MachineConstants {
     /// The points per leaf at ε ≥ 10⁻⁷ (or without a tolerance) and below
     /// (`default_max_points_per_leaf`).
     pub(crate) points_per_leaf: [usize; 2],
+    /// The points per thread of the pool's cap (`default_points_per_thread`; Helmholtz CH4.7a).
+    pub(crate) points_per_thread: usize,
 }
 
 /// Batched's m* on AVX-512 with one plane (Helmholtz CH4.0).
@@ -151,6 +153,9 @@ const YUKAWA_NEON: [f64; 13] = [
     0.3, 0.3, 0.3, 0.3, 0.5, 0.7, 1.1, 1.3, 2.4, 3.0, 4.4, 7.0, 21.7,
 ];
 
+/// The points per thread of every class until Helmholtz CH4.7a's fit (provisional).
+const POINTS_PER_THREAD: usize = 1024;
+
 /// The scalar kernel's class: x86's costs, NEON's Yukawa M2L costs and m* tables, its own
 /// crossovers (measured per pair on the M6 and Kathleen, Helmholtz CH3.2d).
 const SCALAR: MachineConstants = MachineConstants {
@@ -170,6 +175,7 @@ const SCALAR: MachineConstants = MachineConstants {
     batched_min_columns: [&NEON_ONE, &NEON_TWO],
     yukawa_batched_min_columns: &YUKAWA_NEON,
     points_per_leaf: [256, 256],
+    points_per_thread: POINTS_PER_THREAD,
 };
 
 /// NEON's class (locust; the M6 takes it, measured there for Batched's crossovers and m*).
@@ -189,6 +195,7 @@ const NEON: MachineConstants = MachineConstants {
     batched_min_columns: [&NEON_ONE, &NEON_TWO],
     yukawa_batched_min_columns: &YUKAWA_NEON,
     points_per_leaf: [128, 256],
+    points_per_thread: POINTS_PER_THREAD,
 };
 
 /// AVX2's class: x86's near-rule and time-rule costs, its own cost model, dipole prices, m* tables
@@ -209,6 +216,7 @@ const AVX2: MachineConstants = MachineConstants {
     batched_min_columns: [&AVX2_ONE, &AVX2_TWO],
     yukawa_batched_min_columns: &YUKAWA_AVX2,
     points_per_leaf: [256, 256],
+    points_per_thread: POINTS_PER_THREAD,
 };
 
 /// AVX-512's class (Kathleen): x86's costs; the waves from degree 12 with two planes, where they
@@ -229,6 +237,7 @@ const AVX512: MachineConstants = MachineConstants {
     batched_min_columns: [&AVX512_ONE, &AVX512_TWO],
     yukawa_batched_min_columns: &YUKAWA_AVX512,
     points_per_leaf: [256, 256],
+    points_per_thread: POINTS_PER_THREAD,
 };
 
 #[cfg(test)]

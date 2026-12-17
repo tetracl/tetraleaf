@@ -137,13 +137,19 @@ impl<T: SimdScalar> Kernel<T> {
     }
 
     /// Whether `level` has no V pair on any rank: its count of distinct V sources, the largest
-    /// over the ranks (`HelmholtzOperator::with_diagonal_sources`), is 0. Without the counts
-    /// (an operator the builder did not size from a plan) every level may have V pairs.
-    fn v_free(&self, level: usize) -> bool {
+    /// over the ranks (`HelmholtzOperator::with_diagonal_sources`), is 0, or the plan the level
+    /// calls run has none there (`HelmholtzOperator::with_v_free_levels`, Helmholtz CH4.7a).
+    /// Without either (an operator the builder did not size from a plan) every level may have V
+    /// pairs.
+    pub(super) fn v_free(&self, level: usize) -> bool {
         self.diagonal_settings
             .sources
             .as_ref()
             .is_some_and(|sources| sources.get(level) == Some(&0))
+            || self
+                .v_free_levels
+                .as_ref()
+                .is_some_and(|levels| levels.get(level) == Some(&true))
     }
 
     /// The levels with waves of `precisions` (the choice, `level_degrees`') split into those

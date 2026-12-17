@@ -74,8 +74,9 @@ pub use densities::{
 pub use fmm::{
     DipolePrices, DipolePricing, GlobalAssignment, GlobalLocalsReport, HelmholtzBuildTimings,
     HelmholtzCosts, HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzFmmError, HelmholtzTuning,
-    LeafVShape, LevelCosts, LevelM2l, LevelMemory, LevelWork, MultipoleBuffers, TableStores,
-    TopBytes, TopCap, VAfterPlan, VCosts, VNear, VRaisedPrice, WxCosts, WxNear, YukawaVPrice,
+    LeafVShape, LevelCosts, LevelM2l, LevelMemory, LevelWork, MultipoleBuffers, PointsPerThread,
+    TableStores, TopBytes, TopCap, VAfterPlan, VCosts, VNear, VRaisedPrice, WxCosts, WxNear,
+    YukawaVPrice,
 };
 pub use names::UnknownSetting;
 pub use node_tables::NodeTables;

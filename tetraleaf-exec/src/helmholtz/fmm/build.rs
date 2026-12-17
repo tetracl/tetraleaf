@@ -3,7 +3,7 @@
 //! (reordered at CHA.7e1, which counts the points before they move and routes them after the plan):
 //!
 //! 1. [`agree_settings`](HelmholtzFmmBuilder::agree_settings): steps 1 and 2 of the module
-//!    documentation ("Build"), the settings, the pool, the points' checks and the supplied domain
+//!    documentation ("Build"), the settings, the points' checks and the supplied domain
 //!    agreed, the node split, the points at all, the ranks per node and the points per leaf;
 //! 2. [`tree`](HelmholtzFmmBuilder::tree): step 4, the octree with the leaf rule;
 //! 3. [`HelmholtzPlan`], through [`pipeline::cut_plan`] (Helmholtz CHA.7e1: the steps Laplace's
@@ -26,11 +26,16 @@
 //! 6. [`operator`](HelmholtzFmmBuilder::operator): the operator with its settings, unbuilt;
 //! 7. [`yukawa_chosen`](HelmholtzFmmBuilder::yukawa_chosen): [`YukawaVPrice::Chosen`]'s second
 //!    plan;
-//! 8. [`tables`](HelmholtzFmmBuilder::tables): the f64 range, the tables and the φ step's
-//!    agreement;
-//! 9. [`replan_after`](HelmholtzFmmBuilder::replan_after): the V rule after the plan and its
+//! 8. [`replan_after`](HelmholtzFmmBuilder::replan_after): the V rule after the plan and its
 //!    second plan, and the plan with the assigned `Global` locals (Helmholtz CH8.6b; on the
-//!    plan in hand, CH8.7).
+//!    plan in hand, CH8.7); before the tables since Helmholtz CH4.7a, on the levels' planned
+//!    degrees and M2L, so that a raised level it leaves with no V pair takes no M2L tables
+//!    ([`HelmholtzOperator::with_v_free_levels`]);
+//! 9. [`tables`](HelmholtzFmmBuilder::tables): the f64 range, the tables and the φ step's
+//!    agreement.
+//!
+//! The pool comes between steps 2 and 3 ([`agreed_pool`](HelmholtzFmmBuilder::agreed_pool),
+//! Helmholtz CH4.7a): its threads capped by the points step 2 agrees.
 //!
 //! `build` runs them, reads the clock between them, and builds the evaluator, the coordinates and
 //! the [`HelmholtzFmm`](super::HelmholtzFmm). Every collective of a step runs on every rank in
@@ -64,8 +69,8 @@ use tetraleaf_tables::helmholtz::plane_wave::quadrature::Precision;
 use super::super::rules::{
     DIAGONAL_COST_CONSTANTS, YUKAWA_M2L_COST_CONSTANTS, auto_batched_max_degree,
     auto_batched_min_columns, auto_plane_wave_min_degree, auto_yukawa_batched_max_degree,
-    auto_yukawa_batched_min_columns, diagonal_costs, min_leaf_level, offset_class, pruned_levels,
-    yukawa_m2l_costs,
+    auto_yukawa_batched_min_columns, capped_threads, diagonal_costs, min_leaf_level, offset_class,
+    pruned_levels, yukawa_m2l_costs,
 };
 use super::super::{
     Degrees, Densities, DiagonalCosts, DiagonalShape, HelmholtzM2l, HelmholtzOperator, LevelShape,
@@ -99,8 +104,11 @@ type ParentCache = Cell<Option<(MortonKey, u8, Option<usize>)>>;
 
 /// The values steps 1 and 2 agree over the ranks.
 pub(super) struct Agreed {
-    /// The pool of the FMM's threads, if it has more than one.
+    /// The pool of the FMM's threads, if it has more than one: none from `agree_settings`, built
+    /// by [`pool`](HelmholtzFmmBuilder::agreed_pool) after it (Helmholtz CH4.7a).
     pub(super) pool: Option<Arc<ThreadPool>>,
+    /// The most points (sources plus targets) one rank passes, agreed in step 2 (Helmholtz CH4.7a).
+    pub(super) points: usize,
     /// The domain the settings supply, if any.
     pub(super) supplied: Option<Domain>,
     /// The FMM's tolerance, if the degrees come from one.
@@ -233,6 +241,12 @@ pub(super) struct After {
     pub(super) after: Option<Vec<f64>>,
     /// Whether a crossover rose, so the plan was built again.
     pub(super) replanned: bool,
+    /// Where the plan was built again, the raised levels it leaves with no V pair on any rank
+    /// (Helmholtz CH4.7a).
+    pub(super) v_free: Option<Vec<bool>>,
+    /// The degrees and M2L of each level the rule priced, before the tables (empty where it
+    /// priced none); `build` holds them to the built operator's in debug builds.
+    pub(super) planned: (Vec<usize>, Vec<HelmholtzM2l>),
 }
 
 /// The element-wise reduction of `local` over the ranks of `comm` by `op` (one all-reduce).
@@ -506,11 +520,11 @@ impl HelmholtzFmmBuilder {
         targets: &[[f64; 3]],
         comm: &C,
     ) -> Result<Agreed, HelmholtzFmmError> {
-        // Step 1: settings, MPI threading and the pool, finite points, the supplied
-        // domain; one agreement.
+        // Step 1: settings, MPI threading, finite points, the supplied domain; one agreement. The
+        // pool comes after step 2, which agrees the points it is capped by (Helmholtz CH4.7a).
         let provided = mpi::environment::threading_support();
         let local = self.check_settings().and_then(|()| {
-            let pool = self.pool(provided)?;
+            self.check_threading(provided)?;
             check_finite(sources, PointSet::Sources)?;
             check_finite(targets, PointSet::Targets)?;
             let supplied = self.domain.map(|c| Domain::new(&PhysicalBox::new(c)));
@@ -518,9 +532,9 @@ impl HelmholtzFmmBuilder {
             // A device backend is opened here, so that its refusals are input errors of this
             // rank agreed by the same all-reduce (Helmholtz CH7.2a, as Laplace's).
             let device = open_device::<T>(self.backend, self.threads, self.tuning.pair_calls)?;
-            Ok((pool, supplied, device))
+            Ok((supplied, device))
         });
-        let (pool, supplied, device) = agree(comm, local)?;
+        let (supplied, device) = agree(comm, local)?;
         // The node (proposal §2, constraint 7): one split of the communicator by node, on
         // every rank, whose size divides the waves budget of the exponential M2L (step 7).
         let node = comm.split_shared(comm.rank());
@@ -627,7 +641,8 @@ impl HelmholtzFmmBuilder {
         // The node of the signatures per node, split on every rank alike (the setting is agreed).
         let signature_node = (signatures == 1).then(|| Node::split(comm));
         Ok(Agreed {
-            pool,
+            pool: None,
+            points: agreed[0] as usize,
             supplied,
             tolerance,
             isa,
@@ -639,6 +654,22 @@ impl HelmholtzFmmBuilder {
             count_node_sources: counted == 1,
             device,
         })
+    }
+
+    /// After step 2 (Helmholtz CH4.7a): the pool of [`capped_threads`] threads, the threads asked
+    /// for capped by step 2's agreed points under `HelmholtzTuning::points_per_thread` at this
+    /// rank's ISA, and its build agreed (one all-reduce, on every rank whatever the threads).
+    ///
+    /// # Collective operation
+    pub(super) fn agreed_pool<C: CommunicatorCollectives>(
+        &self,
+        agreed: &mut Agreed,
+        comm: &C,
+    ) -> Result<(), HelmholtzFmmError> {
+        let per_thread = self.tuning.points_per_thread.resolve(agreed.isa);
+        let threads = capped_threads(self.threads, agreed.points, per_thread);
+        agreed.pool = agree(comm, Self::pool(threads))?;
+        Ok(())
     }
 
     /// Step 4: the leaf key of every point (sources, then targets) and the octree with the leaf
@@ -1532,6 +1563,13 @@ impl HelmholtzFmmBuilder {
         } else {
             Vec::new()
         };
+        // The degrees and M2L each level will run, before the tables (Helmholtz CH4.7a: this step
+        // runs before them, so that no table is built for a level whose V pairs it converts).
+        let (planned_degrees, planned_m2l) = if on && v_leaf_pairs.iter().any(|&n| n > 0) {
+            operator.planned_levels()
+        } else {
+            (Vec::new(), Vec::new())
+        };
         let after: Option<Vec<f64>> = on.then(|| {
             let shapes = operator.diagonal_shapes();
             (0..crossovers.len())
@@ -1542,14 +1580,14 @@ impl HelmholtzFmmBuilder {
                     // The raised levels that keep their waves (`VAfterPlan::RaisedLevels`, the
                     // one setting on).
                     let keeps = levels.waves[l]
-                        && operator.m2l_on(l) == HelmholtzM2l::PlaneWave
+                        && planned_m2l[l] == HelmholtzM2l::PlaneWave
                         && near.raised_waves[l];
                     let shape = shapes.and_then(|s| s.get(l)).copied();
                     match (keeps, shape) {
                         (true, Some(shape)) => crossovers[l].max(v_after_plan_crossover(
                             &near.v_cost_model,
                             &levels.costs,
-                            operator.degree(l),
+                            planned_degrees[l],
                             &shape,
                             self.gradients,
                         )),
@@ -1599,7 +1637,7 @@ impl HelmholtzFmmBuilder {
             let index = BoxIndex::of_octree(&tree.octree).map_err(FmmError::Plan)?;
             let after = after.as_deref().unwrap_or(crossovers);
             let runs_waves: Vec<bool> = (0..crossovers.len())
-                .map(|l| operator.m2l_on(l) == HelmholtzM2l::PlaneWave)
+                .map(|l| planned_m2l[l] == HelmholtzM2l::PlaneWave)
                 .collect();
             // A raised level converts the first plan's pairs and those its new crossover adds:
             // per (parent, source) where the level keeps its waves, per pair elsewhere. So the V
@@ -1653,10 +1691,30 @@ impl HelmholtzFmmBuilder {
         } else {
             plan
         };
+        // The levels the second plan leaves with no V pair on any rank, where the first had some
+        // (Helmholtz CH4.7a): they take no M2L tables. One all-reduce, on every rank where the plan
+        // was built again (agreed).
+        let v_free = replanned.then(|| {
+            let local: Vec<u64> = (0..plan.nlevels())
+                .map(|l| {
+                    let v = plan.level(l).v();
+                    (0..v.nrows())
+                        .filter(|&t| plan.computes(l, t))
+                        .map(|t| v.row(t).0.len() as u64)
+                        .sum()
+                })
+                .collect();
+            let pairs = reduced(comm, &local, SystemOperation::sum());
+            (0..pairs.len())
+                .map(|l| raised.get(l) == Some(&true) && pairs[l] == 0)
+                .collect::<Vec<bool>>()
+        });
         Ok(After {
             plan,
             after,
             replanned,
+            v_free,
+            planned: (planned_degrees, planned_m2l),
         })
     }
 }

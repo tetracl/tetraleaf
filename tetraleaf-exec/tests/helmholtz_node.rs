@@ -1221,11 +1221,13 @@ fn helmholtz_node() {
         &node,
         &comm,
     );
-    // The RCR tables alone on every level from 2, their M2L blocks stored (Helmholtz CH8.0c3).
+    // The RCR tables alone on every level from 2, their M2L blocks stored (Helmholtz CH8.0c3), at 8
+    // points per leaf: since Helmholtz CH4.7a a level without V pairs takes no M2L tables or blocks,
+    // and at 32 points per leaf the cube has V pairs on level 2 alone.
     check_case::<f64>(
         "cube kD = 1, Rotation (the RCR tables, M2L blocks stored)",
         &cube,
-        builder(&cube),
+        builder(&cube).max_points_per_leaf(8),
         &[HelmholtzM2l::Rotation],
         2,
         &node,

@@ -14,7 +14,8 @@
 //! form dearer than the waves) and under Rotation, `VAfterPlan::RaisedLevels` raises nothing: the
 //! M2L per level and the crossovers the setting off's, no second plan, its output bit for bit. Its
 //! second plan on raised levels is `check_v_raised`'s; CH4.3b2b's `TakenLevels` and `AllLevels`
-//! went at Helmholtz CHA.5b.
+//! went at Helmholtz CHA.5b. The raised levels it leaves with no V pair take no waves' tables
+//! (Helmholtz CH4.7a, `check_v_free_after_plan`).
 //!
 //! Every comparison is agreed by an all-reduce, so a failure fails every rank. Run by hand as
 //! `helmholtz_fmm.rs`'s module docs say.
@@ -164,6 +165,117 @@ fn check_v_after_plan(scenario: &Scenario, comm: &SimpleCommunicator) {
     drop(fmm);
     assert_same(&what, &output, &output_pair, comm);
 }
+
+/// The raised levels that the V rule after the plan leaves with no V pair (Helmholtz CH4.7a,
+/// `HelmholtzOperator::with_v_free_levels`) on `scenario` (a sphere at ε = 10⁻⁷ with raised levels
+/// with waves), under [`check_v_raised`]'s settings with `VAfterPlan::RaisedLevels` and the time
+/// rule's waves dear per box ([`DEAR_WAVES_BOX`]), so that the rule after the plan converts every V
+/// pair of each raised level while the plan before it, priced per pair, keeps some: a second plan;
+/// the M2L and degree per level the rule off's; on each raised level whose second plan holds no V
+/// pair (at least one) no waves' tables (`plane_wave_table_build`) on any rank, where the rule off
+/// builds them; the test hook (`m2l_tables_everywhere`) builds them there and gives the same output
+/// bit for bit; the errors within `NEAR_ERROR_BOUND` of the rule off's (the pairs converted are
+/// exact); 2 threads and the one-rank FMM bit for bit.
+fn check_v_free_after_plan(scenario: &Scenario, comm: &SimpleCommunicator) {
+    let inputs = &Inputs::new(scenario, 1, comm);
+    let kind = scenario.charges;
+    let what = format!(
+        "{}, the levels the V rule after the plan empties",
+        scenario.name
+    );
+    let sum = |x: u64| {
+        let mut total = 0u64;
+        comm.all_reduce_into(&x, &mut total, SystemOperation::sum());
+        total
+    };
+    let base = default_builder(scenario)
+        .max_points_per_leaf(128)
+        .tune(|t| {
+            t.near_v(VNear::CostModel)
+                .v_raised_price(VRaisedPrice::PerPair)
+                .v_costs(Some(V_COSTS_NEON))
+                .diagonal_costs(Some(DEAR_WAVES_BOX))
+                .m2l_plane_wave_min_degree(0)
+        });
+    let built = |fmm: &HelmholtzFmm<'_, f64>, l: usize| {
+        fmm.operator()
+            .plane_wave_table_build()
+            .levels
+            .get(l)
+            .is_some_and(|b| b.bytes > 0)
+    };
+    let (off, output_off) = run(&base, inputs, kind, comm);
+    let nlevels = off.nlevels();
+    let m2l_off: Vec<(HelmholtzM2l, usize)> = (0..nlevels)
+        .map(|l| (off.operator().m2l_on(l), off.operator().degree(l)))
+        .collect();
+    let pairs_off: Vec<u64> = (0..nlevels)
+        .map(|l| sum(off.plan().level(l).v().len() as u64))
+        .collect();
+    let built_off: Vec<bool> = (0..nlevels).map(|l| built(&off, l)).collect();
+    drop(off);
+    let errors_off = errors(scenario, inputs, &output_off, 0, comm);
+
+    let on = base
+        .clone()
+        .tune(|t| t.v_after_plan(VAfterPlan::RaisedLevels));
+    let (fmm, output) = run(&on, inputs, kind, comm);
+    assert!(fmm.replanned(), "{what}: no second plan");
+    let m2l: Vec<(HelmholtzM2l, usize)> = (0..nlevels)
+        .map(|l| (fmm.operator().m2l_on(l), fmm.operator().degree(l)))
+        .collect();
+    assert_eq!(m2l, m2l_off, "{what}: the M2L and degree per level");
+    let pairs: Vec<u64> = (0..nlevels)
+        .map(|l| sum(fmm.plan().level(l).v().len() as u64))
+        .collect();
+    let emptied: Vec<bool> = (0..nlevels)
+        .map(|l| m2l[l].0 == HelmholtzM2l::PlaneWave && pairs_off[l] > 0 && pairs[l] == 0)
+        .collect();
+    assert!(
+        emptied.contains(&true),
+        "{what}: no level emptied (V pairs {pairs_off:?} → {pairs:?}, M2L {m2l:?})"
+    );
+    let ok = (0..nlevels).all(|l| !emptied[l] || (built_off[l] && !built(&fmm, l)));
+    assert!(
+        everywhere(ok, comm),
+        "{what}: waves' tables on an emptied level, or none without the rule ({emptied:?})"
+    );
+    drop(fmm);
+    let errors = errors(scenario, inputs, &output, 0, comm);
+    assert!(
+        errors.0 <= NEAR_ERROR_BOUND * errors_off.0 && errors.1 <= NEAR_ERROR_BOUND * errors_off.1,
+        "{what}: errors {errors:?} against the rule off's {errors_off:?}"
+    );
+    let hook = on.clone().tune(|t| t.m2l_tables_everywhere(true));
+    let (fmm, everywhere_output) = run(&hook, inputs, kind, comm);
+    let ok = (0..nlevels).all(|l| !emptied[l] || built(&fmm, l));
+    assert!(everywhere(ok, comm), "{what}: the hook left the waves out");
+    drop(fmm);
+    assert_same(
+        &format!("{what}: the hook"),
+        &everywhere_output,
+        &output,
+        comm,
+    );
+    let (_, threaded) = run(&on.clone().threads(2), inputs, kind, comm);
+    assert_same(&format!("{what}, 2 threads"), &threaded, &output, comm);
+    check_one_rank(&what, &on, inputs, kind, &output, comm);
+    if comm.rank() == 0 {
+        println!(
+            "{what}: V pairs per level {pairs_off:?} → {pairs:?}, emptied {emptied:?}; φ {:.3e} \
+             against {:.3e}, ∇φ {:.3e} against {:.3e}",
+            errors.0, errors_off.0, errors.1, errors_off.1
+        );
+    }
+}
+
+/// NEON's time-rule costs with the waves dear per box: the V rule after the plan, which prices a
+/// raised level's pair by the waves per box over its pairs, converts every pair of it; the rule
+/// before the plan prices pairs by the V costs and keeps some (Helmholtz CH4.7a).
+const DEAR_WAVES_BOX: DiagonalCosts = DiagonalCosts {
+    plane_wave: [1e12, 1e12],
+    ..DIAGONAL_COSTS_NEON
+};
 
 /// The scenario of [`check_v_raised`]: 3,000 points on the sphere at kD = 30 under the leaf
 /// rule at ε = 10⁻⁷ (level 3's leaves hold about 18 points, so that NEON's per-pair crossover
@@ -889,6 +1001,8 @@ fn helmholtz_near() {
     check_v_after_plan(&sphere_scenario(), &comm);
     // The V rule's price per box on raised levels (CH4.3b2d): the sphere at 10⁻⁷.
     check_v_raised(&raised_v_scenario(), &comm);
+    // The raised levels the V rule after the plan empties take no tables (CH4.7a).
+    check_v_free_after_plan(&raised_v_scenario(), &comm);
     // The assigned `Global` locals sharing `VAfterPlan`'s second plan (CH8.6b; the core's
     // `check_global_locals` runs the other paths): `check_v_raised`'s settings with
     // `VAfterPlan::RaisedLevels` (the one setting that plans twice since CHA.5b) on the sphere and

@@ -9,9 +9,11 @@
 //! runs (the crate-private `pipeline` module; the `fmm` module documentation, "Build" and
 //! "Several ranks"), with the Helmholtz operator in place of Laplace's:
 //!
-//! 1. the settings, the thread pool, finite points and the supplied domain, agreed on
-//!    every rank (Yukawa, Re k = 0, runs every M2L setting since Helmholtz CH2.1d2);
-//! 2. whether any rank has a point;
+//! 1. the settings, finite points and the supplied domain, agreed on every rank (Yukawa,
+//!    Re k = 0, runs every M2L setting since Helmholtz CH2.1d2);
+//! 2. whether any rank has a point; then the thread pool, its threads capped by the most points
+//!    one rank passes (Helmholtz CH4.7a; `HelmholtzTuning::points_per_thread`), which changes no
+//!    bit;
 //! 3. the domain, the supplied one or the bounding box of every rank's points, with every
 //!    point strictly inside it;
 //! 4. the octree of every point, with the leaf rule (proposal §3.7):
@@ -802,9 +804,11 @@ impl HelmholtzFmmBuilder {
         self
     }
 
-    /// The threads of the level calls, the charge load and the output pass (default 1).
+    /// The threads of the level calls, the charge load and the output pass, at most (default 1).
     /// The output is the same at every thread count. With more than one, MPI must provide
-    /// at least `Threading::Funneled`.
+    /// at least `Threading::Funneled`. The pool takes fewer where the points are few
+    /// (Helmholtz CH4.7a; [`rules::capped_threads`](super::rules::capped_threads),
+    /// `HelmholtzTuning::points_per_thread`); [`HelmholtzFmm::threads`] gives the count built.
     pub fn threads(mut self, threads: usize) -> Self {
         self.threads = threads;
         self
@@ -1068,20 +1072,26 @@ impl HelmholtzFmmBuilder {
         Ok(())
     }
 
-    /// With more than one thread: checks that MPI provides `provided` ≥
-    /// [`REQUIRED_MPI_THREADING`] and builds the pool.
-    fn pool(&self, provided: Threading) -> Result<Option<Arc<ThreadPool>>, FmmError> {
-        if self.threads == 1 {
-            return Ok(None);
-        }
-        if provided < REQUIRED_MPI_THREADING {
+    /// With more than one thread asked for: checks that MPI provides `provided` ≥
+    /// [`REQUIRED_MPI_THREADING`] (on the threads asked for, whatever the cap leaves; Helmholtz
+    /// CH4.7a).
+    fn check_threading(&self, provided: Threading) -> Result<(), FmmError> {
+        if self.threads > 1 && provided < REQUIRED_MPI_THREADING {
             return Err(FmmError::MpiThreading {
                 required: REQUIRED_MPI_THREADING,
                 provided,
             });
         }
+        Ok(())
+    }
+
+    /// The pool of `threads` threads, none for one.
+    fn pool(threads: usize) -> Result<Option<Arc<ThreadPool>>, FmmError> {
+        if threads == 1 {
+            return Ok(None);
+        }
         ThreadPoolBuilder::new()
-            .num_threads(self.threads)
+            .num_threads(threads)
             .thread_name(|i| format!("tetraleaf-exec-helmholtz-{i}"))
             .build()
             .map(|pool| Some(Arc::new(pool)))
@@ -1123,10 +1133,13 @@ impl HelmholtzFmmBuilder {
         // collectives in their order on every rank.
         let mut timings = HelmholtzBuildTimings::default();
         let mut clock = Instant::now();
-        // Steps 1 and 2: the settings, the pool, the points' checks and the supplied domain
-        // agreed; the node; whether there are points at all.
+        // Steps 1 and 2: the settings, the points' checks and the supplied domain agreed; the
+        // node; whether there are points at all.
         let mut agreed = self.agree_settings::<T, C>(sources, targets, comm)?;
         timings.settings = lap(&mut clock);
+        // The pool, its threads capped by the points step 2 agreed (Helmholtz CH4.7a).
+        self.agreed_pool(&mut agreed, comm)?;
+        timings.pool = lap(&mut clock);
 
         // Step 3: the domain, and every point strictly inside it.
         let (coordinates, domain) = pipeline::domain(sources, targets, agreed.supplied, comm)?;
@@ -1215,12 +1228,9 @@ impl HelmholtzFmmBuilder {
             comm,
         )?;
         timings.replan = lap(&mut clock);
-        let (operator, degrees) =
-            self.tables(operator, levels.degrees.len(), agreed.node_tables, comm)?;
-        timings.tables = operator.table_timings();
-        timings.operator = operator_settings + lap(&mut clock);
-
-        // The V rule after the plan, and its second plan.
+        // The V rule after the plan, and its second plan, before the tables (Helmholtz CH4.7a), so
+        // that a raised level it leaves with no V pair takes no M2L tables; on the levels' planned
+        // degrees and M2L, which the tables then run.
         let after = self.replan_after(
             &operator,
             (plan, &chosen),
@@ -1229,7 +1239,24 @@ impl HelmholtzFmmBuilder {
             &near,
             comm,
         )?;
+        let operator = match &after.v_free {
+            Some(free) if free.contains(&true) => operator.with_v_free_levels(free.clone()),
+            _ => operator,
+        };
         timings.replan += lap(&mut clock);
+        let (operator, degrees) =
+            self.tables(operator, levels.degrees.len(), agreed.node_tables, comm)?;
+        timings.tables = operator.table_timings();
+        timings.operator = operator_settings + lap(&mut clock);
+        // The V rule after the plan priced the levels before the tables (Helmholtz CH4.7a): by the
+        // degrees and M2L they now run.
+        if cfg!(debug_assertions) {
+            let (degrees, m2l) = &after.planned;
+            for l in 0..m2l.len() {
+                debug_assert_eq!(degrees[l], operator.degree(l), "level {l}'s planned degree");
+                debug_assert_eq!(m2l[l], operator.m2l_on(l), "level {l}'s planned M2L");
+            }
+        }
         // The diagonal form's source signatures once per node, on the plan the level calls run
         // (Helmholtz CH8.0c2a), counted in the operator's time.
         let operator = match &agreed.signature_node {
@@ -1352,6 +1379,8 @@ pub struct HelmholtzTuning {
     node_tables: NodeTables,
     multipole_routing: MultipoleRouting,
     top_bytes: TopBytes,
+    /// The pool's cap by the points (Helmholtz CH4.7a).
+    points_per_thread: PointsPerThread,
     /// Where the multipole exchange keeps its buffers (Helmholtz CH8.8).
     multipole_buffers: MultipoleBuffers,
     /// Where the shared ancestors' locals are formed (Helmholtz CH8.6b).
@@ -1415,6 +1444,7 @@ impl Default for HelmholtzTuning {
             node_tables: NodeTables::Auto,
             multipole_routing: MultipoleRouting::default(),
             top_bytes: TopBytes::default(),
+            points_per_thread: PointsPerThread::Machine,
             multipole_buffers: MultipoleBuffers::Shared,
             global_assignment: GlobalAssignment::Assigned,
             work_cut: false,
@@ -1539,6 +1569,16 @@ impl HelmholtzTuning {
     /// [`HelmholtzFmm::level_memory`] R's boxes). Every rank must pass the same cap.
     pub fn top_bytes(mut self, bytes: TopBytes) -> Self {
         self.top_bytes = bytes;
+        self
+    }
+
+    /// The pool's cap by the points (Helmholtz CH4.7a; default [`PointsPerThread::Machine`]):
+    /// each rank's pool takes [`capped_threads`] of the threads asked for, with the most points
+    /// any rank passes, agreed in step 2, so a small problem starts and sizes scratch only for the
+    /// threads its points can use. [`PointsPerThread::Off`] builds the threads asked for, as
+    /// before CH4.7a. The output is the same bit for bit at every setting.
+    pub fn points_per_thread(mut self, cap: PointsPerThread) -> Self {
+        self.points_per_thread = cap;
         self
     }
 
@@ -2058,6 +2098,66 @@ fn lap(clock: &mut Instant) -> Duration {
 /// `MultipoleBuffers::Shared`, 1 GiB gave the lower peak per node in every case and no slower time).
 pub const TOP_NODE_BYTES: usize = 1 << 30;
 
+/// The points per thread of the pool's cap (`HelmholtzTuning::points_per_thread`; Helmholtz
+/// CH4.7a): a small problem's pool gets the threads its points can use
+/// ([`capped_threads`]), so that it neither starts nor sizes scratch for the rest. The thread
+/// count changes no bit of the output.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PointsPerThread {
+    /// The machine class's constant ([`default_points_per_thread`]), the default.
+    #[default]
+    Machine,
+    /// This many points per thread (at least one).
+    Points(usize),
+    /// No cap: the threads asked for, the build before CH4.7a.
+    Off,
+}
+
+impl PointsPerThread {
+    /// The points per thread under the P2P kernel's ISA `isa`, `None` without a cap.
+    pub fn resolve(self, isa: Isa) -> Option<usize> {
+        match self {
+            Self::Machine => Some(default_points_per_thread(isa)),
+            Self::Points(points) => Some(points.max(1)),
+            Self::Off => None,
+        }
+    }
+}
+
+/// The points per thread of the pool's cap by machine class (Helmholtz CH4.7a;
+/// [`PointsPerThread::Machine`]). It reads the ISA alone (constraint 9).
+///
+/// ```
+/// use tetraleaf_exec::helmholtz::rules::default_points_per_thread;
+/// use tetraleaf_exec::operator::Isa;
+///
+/// assert!(default_points_per_thread(Isa::Neon) > 0);
+/// ```
+pub fn default_points_per_thread(isa: Isa) -> usize {
+    super::machine::MachineClass::of(isa)
+        .constants()
+        .points_per_thread
+}
+
+/// The threads of the pool (Helmholtz CH4.7a): `threads` capped at ⌈`points` / `per_thread`⌉, at
+/// least one, with `points` the most points (sources plus targets) one rank passes to the build,
+/// agreed over the ranks; `threads` itself with `per_thread` `None`.
+///
+/// ```
+/// use tetraleaf_exec::helmholtz::rules::capped_threads;
+///
+/// assert_eq!(capped_threads(72, 2_552, Some(1024)), 3);
+/// assert_eq!(capped_threads(72, 10_000_000, Some(1024)), 72);
+/// assert_eq!(capped_threads(72, 0, Some(1024)), 1);
+/// assert_eq!(capped_threads(72, 10, None), 72);
+/// ```
+pub fn capped_threads(threads: usize, points: usize, per_thread: Option<usize>) -> usize {
+    match per_thread {
+        Some(per_thread) => threads.min(points.div_ceil(per_thread.max(1))).max(1),
+        None => threads,
+    }
+}
+
 /// The byte cap of the replicated top (`HelmholtzTuning::top_bytes`; Helmholtz CH8.1b).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TopBytes {
@@ -2191,8 +2291,8 @@ pub struct LevelMemory {
 /// include the wait for the other ranks. No value of the FMM depends on it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct HelmholtzBuildTimings {
-    /// Steps 1 and 2: the settings, the pool, the points' checks, the node's split and the
-    /// agreements.
+    /// Steps 1 and 2: the settings, the points' checks, the node's split and the agreements (the
+    /// pool too until Helmholtz CH4.7a).
     pub settings: Duration,
     /// Step 3: the domain, and every point inside it.
     pub domain: Duration,
@@ -2225,12 +2325,19 @@ pub struct HelmholtzBuildTimings {
     /// first plan (its wave counts, which the operator's build then finds cached), the
     /// crossovers and the second plan with its buffer counts, where one is built; and under
     /// [`GlobalAssignment::Assigned`] on several ranks (Helmholtz CH8.6b) the cost model's agreed
-    /// constants (an all-reduce) and the plan with the rule (two builds and an all-gather).
+    /// constants (an all-reduce) and the plan with the rule (two builds and an all-gather). Before
+    /// the tables since Helmholtz CH4.7a, with the levels' planned degrees and M2L (the operator's
+    /// choice without its tables) and, where the plan was built again, the count of its V pairs per
+    /// level (an all-reduce).
     pub replan: Duration,
     /// The evaluator: the stores and the exchanges.
     pub evaluator: Duration,
     /// Step 8: the leaf-scaled coordinates.
     pub load: Duration,
+    /// The pool of the FMM's threads, after step 2 (Helmholtz CH4.7a: its threads capped by the
+    /// points, [`HelmholtzTuning::points_per_thread`]) and the agreement of its build; in
+    /// [`settings`](Self::settings) before.
+    pub pool: Duration,
 }
 
 impl HelmholtzBuildTimings {
@@ -2248,6 +2355,7 @@ impl HelmholtzBuildTimings {
             + self.replan
             + self.evaluator
             + self.load
+            + self.pool
     }
 }
 
@@ -2847,6 +2955,15 @@ where
     /// exponential M2L's waves budget (`HelmholtzTuning::plane_wave_budget`).
     pub fn ranks_per_node(&self) -> usize {
         self.ranks_per_node
+    }
+
+    /// The threads of this rank's pool as built (Helmholtz CH4.7a): the threads asked for
+    /// ([`HelmholtzFmmBuilder::threads`]) capped by the points
+    /// ([`rules::capped_threads`](super::rules::capped_threads)); 1 without a pool.
+    pub fn threads(&self) -> usize {
+        self.pool
+            .as_ref()
+            .map_or(1, |pool| pool.current_num_threads())
     }
 
     /// Where the matrix M2L families' tables live, as built
