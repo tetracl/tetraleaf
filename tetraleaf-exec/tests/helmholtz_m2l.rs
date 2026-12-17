@@ -1317,6 +1317,17 @@ fn check_wave_tables(scenario: &Scenario, comm: &SimpleCommunicator) -> usize {
         );
         let here = (0..nlevels).filter(|&l| waves[l] && pairs[l] == 0).count();
         left_out += here;
+        // No quadrature for a level left out (Helmholtz CH4.7b1a): neither CH8.5's left-out count
+        // nor, on several ranks, the assigned `Global` locals' weights count its waves (Yukawa's
+        // Auto choice reads every candidate level's).
+        let counted = op.counted_wave_levels();
+        let ok = scenario.k.0 == 0.0
+            || (0..nlevels).all(|l| !(waves[l] && pairs[l] == 0) || !counted[l]);
+        assert!(
+            everywhere(ok, comm),
+            "{what}: the build counted a left-out level's waves (counted {counted:?}, waves \
+             {waves:?}, V pairs {pairs:?})"
+        );
         let (bytes, buffer) = (op.plane_wave_bytes(), op.plane_wave_buffer_bytes());
         let (all, got) = run(
             &settings.clone().tune(|t| t.m2l_tables_everywhere(true)),
@@ -1325,6 +1336,15 @@ fn check_wave_tables(scenario: &Scenario, comm: &SimpleCommunicator) -> usize {
             comm,
         );
         let hook = all.report().operator();
+        // The hook counts every level: the same assignment, and the counts a report asks for.
+        let ok = (0..nlevels).all(|l| {
+            fmm.plan().global_assignees(l) == all.plan().global_assignees(l)
+                && op.plane_wave_waves(l) == hook.plane_wave_waves(l)
+        });
+        assert!(
+            everywhere(ok, comm),
+            "{what}: the assignment or the waves counted on demand against the hook's"
+        );
         let ok = (0..nlevels).all(|l| hook.m2l_on(l) == op.m2l_on(l) && built(hook, l) == waves[l])
             && hook.plane_wave_bytes() >= bytes
             && hook.plane_wave_buffer_bytes() >= buffer

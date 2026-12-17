@@ -2223,12 +2223,37 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
     /// The waves per direction of `level`, Σₖ Nₖ of its quadrature, under
     /// [`HelmholtzM2l::PlaneWave`] (or [`HelmholtzM2l::Auto`] with waves); 0 where the level
     /// runs another M2L.
+    ///
+    /// On a level left without its tables (no V pair on any rank, Helmholtz CH8.5) the count is
+    /// its quadrature's, built on the first call and kept (Helmholtz CH4.7b1a: never in the build).
     pub fn plane_wave_waves(&self, level: usize) -> usize {
         let kernel = &self.kernel;
         match kernel.plane_wave_level(level) {
             Some(l) => l.tables().wave_len() / 2,
-            None => kernel.wave_left_out(level).map_or(0, |(_, waves)| waves),
+            None => kernel.wave_left_out(level).map_or(0, |precision| {
+                let mut levels = vec![None; level + 1];
+                levels[level] = Some(precision);
+                let parts = PoolParts(self.execution.pool.as_deref());
+                kernel.wave_counts(kernel.tables.k_hat(0), &levels, &parts)[level]
+            }),
         }
+    }
+
+    /// Per level, whether the operator's cache of wave counts holds a count of the level's κ_l
+    /// (Helmholtz CH4.7b1a): which levels' quadratures were built for their counts. A test hook:
+    /// the build counts no level left without its tables.
+    #[doc(hidden)]
+    pub fn counted_wave_levels(&self) -> Vec<bool> {
+        let kernel = &self.kernel;
+        let k_root = kernel.tables.k_hat(0);
+        let cache = kernel.wave_counts.lock().expect("the wave counts' lock");
+        (0..self.nlevels())
+            .map(|l| {
+                let kappa = level_kappa(k_root, l);
+                let key = (kappa.re.to_bits(), kappa.im.to_bits());
+                cache.keys().any(|&(re, im, _)| (re, im) == key)
+            })
+            .collect()
     }
 
     /// The precision of `level`'s quadrature under [`HelmholtzM2l::PlaneWave`] (or
@@ -2237,7 +2262,7 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
         let kernel = &self.kernel;
         match kernel.plane_wave_level(level) {
             Some(l) => Some(l.precision()),
-            None => kernel.wave_left_out(level).map(|(precision, _)| precision),
+            None => kernel.wave_left_out(level),
         }
     }
 
@@ -2408,7 +2433,7 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
         // The levels with waves but no V pair on any rank take no tables, and so no buffer or
         // scratch (Helmholtz CH8.5): their level calls have no pair. They keep the choice: the
         // degrees, the RCR tables at them and the other families' levels read `precisions`.
-        let (built, left_out) = kernel.split_waves(k_root, precisions.as_deref(), &parts);
+        let (built, left_out) = kernel.split_waves(precisions.as_deref());
         kernel.waves_left_out = left_out;
         kernel.plane_waves = built.as_ref().map(|precisions| {
             PlaneWaveM2l::build(k_root, &degrees, precisions, RHO_MAX, &parts, store)
@@ -3282,6 +3307,18 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
     /// (`HelmholtzTuning::work_cut`) weighs
     /// the blocks by it before the points move.
     pub fn planned_level_work(&self, pairs: bool) -> Vec<LevelWork> {
+        self.planned_level_work_counting(pairs, &[])
+    }
+
+    /// [`planned_level_work`](Self::planned_level_work) with no waves counted on the levels
+    /// `uncounted` names (Helmholtz CH4.7b1a): their M2L work counts 0 waves per direction, and no
+    /// quadrature is built for them. The assigned `Global` locals' weights name the raised levels
+    /// the second plan leaves without V pairs, whose M2L constants no weight reads.
+    pub(crate) fn planned_level_work_counting(
+        &self,
+        pairs: bool,
+        uncounted: &[bool],
+    ) -> Vec<LevelWork> {
         let kernel = &self.kernel;
         let parts = PoolParts(self.execution.pool.as_deref());
         let (
@@ -3296,7 +3333,12 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
             m2l,
         ) = self.planned(&parts);
         let waves = match &precisions {
-            Some(levels) => kernel.wave_counts(kernel.tables.k_hat(0), levels, &parts),
+            Some(levels) => {
+                let counted: Vec<Option<Precision>> = (0..levels.len())
+                    .map(|l| levels[l].filter(|_| uncounted.get(l) != Some(&true)))
+                    .collect();
+                kernel.wave_counts(kernel.tables.k_hat(0), &counted, &parts)
+            }
             None => vec![0; degrees.len()],
         };
         let rcr: Vec<bool> = (0..degrees.len())
