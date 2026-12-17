@@ -348,6 +348,25 @@ impl<'a> Interpolator<'a> {
     }
 }
 
+/// The store's keys of the transfer functions of `classes` (the store's module documentation,
+/// "Keys"): k̂ as bits, the degree, the class, the build's tag.
+fn transfer_keys(
+    p: usize,
+    k_hat: Complex<f64>,
+    classes: &[usize],
+    build: TransferBuild,
+) -> Vec<PartKey> {
+    classes
+        .iter()
+        .map(|&class| PartKey::Transfer {
+            k_hat: [k_hat.re.to_bits(), k_hat.im.to_bits()],
+            degree: p,
+            class,
+            build: build.tag(),
+        })
+        .collect()
+}
+
 /// T̂ of ring `ring` read from class `table` (its positions on `grid`).
 fn interpolated_ring(grid: &Grid<f64>, table: &AngleTable, ring: usize) -> Vec<Complex<f64>> {
     let interpolator = Interpolator::new(table);
@@ -360,6 +379,20 @@ fn interpolated_ring(grid: &Grid<f64>, table: &AngleTable, ring: usize) -> Vec<C
 }
 
 impl<T: RealScalar> DiagonalM2l<T> {
+    /// Whether `store` holds the transfer functions of each of `classes` at degree p, `k_hat` and
+    /// `build` (Helmholtz CH8.4): a [`build`](Self::build) of these classes with this store takes
+    /// exactly these from it (until it evicts). It marks none used, so the store's eviction is
+    /// unchanged by it; a node's ranks give a held class to a rank that holds it.
+    pub fn classes_held(
+        p: usize,
+        k_hat: Complex<f64>,
+        classes: &[usize],
+        build: TransferBuild,
+        store: &TableStore<T>,
+    ) -> Vec<bool> {
+        store.holds(&transfer_keys(p, k_hat, classes, build))
+    }
+
     /// The transfer functions of degree p for the wavenumber `k_hat` in the level's units, of
     /// the classes `stored` (indices into `tetraleaf_ref::helmholtz::diagonal::classes()`,
     /// ascending), by `build`, on `parts` (`crate::parts`; module documentation, "Two builds" and
@@ -400,15 +433,7 @@ impl<T: RealScalar> DiagonalM2l<T> {
             stored.iter().all(|&c| c < CLASS_COUNT),
             "a class beyond {CLASS_COUNT}: {stored:?}"
         );
-        let keys: Vec<PartKey> = stored
-            .iter()
-            .map(|&class| PartKey::Transfer {
-                k_hat: [k_hat.re.to_bits(), k_hat.im.to_bits()],
-                degree: p,
-                class,
-                build: build.tag(),
-            })
-            .collect();
+        let keys = transfer_keys(p, k_hat, stored, build);
         let number = store.map(TableStore::begin);
         let mut found = match (store, number) {
             (Some(store), Some(number)) => store.get(&keys, number),

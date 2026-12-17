@@ -432,6 +432,17 @@ impl<T: RealScalar> Conversions<T> {
             + self.legendre_at.len() * size_of::<[usize; 4]>()
     }
 
+    /// Whether `store` holds the tables of degree p and power scale s (Helmholtz CH8.4): a
+    /// [`build`](Self::build) with this store takes them from it (until it evicts). It marks
+    /// nothing used, so the store's eviction is unchanged by it; a node's ranks give held
+    /// conversions to a rank that holds them.
+    pub fn held(p: usize, scale: f64, store: &TableStore<T>) -> bool {
+        store.holds(&[PartKey::Conversions {
+            degree: p,
+            scale: scale.to_bits(),
+        }])[0]
+    }
+
     /// The tables of [`new`](Self::new) for degree p and power scale s, with the report of their
     /// build: one part built, its time and the bytes. With a `store`, taken from it where it holds
     /// them, keyed by (p, the bits of s), else built and put into it (Helmholtz CH2.2b2;

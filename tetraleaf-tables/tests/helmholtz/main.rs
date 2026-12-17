@@ -51,6 +51,7 @@ mod rcr_shared;
 mod shared;
 mod store;
 mod store_build;
+mod store_held;
 mod yukawa;
 
 /// A deterministic input of `planes` planes at degree p whose degree-n coefficients are of
