@@ -16,7 +16,7 @@ use tetraleaf_exec::fmm::{
 use tetraleaf_exec::tables::M2lStrategy;
 use tetraleaf_validate::calibration::Precision;
 use tetraleaf_validate::fmm_accuracy::Distribution;
-use tetraleaf_validate::scaling::Workload;
+use tetraleaf_validate::scaling::{ChargeDensity, Workload};
 
 use crate::problem::{DEFAULT_VECTORS, ProblemSpec};
 
@@ -50,7 +50,7 @@ pub const USAGE: &str = "usage: tetraleaf-bench [--n N,...] [--precision f32|f64
 [--gather auto|separate|fused] [--reduction by-chunk|walk] [--scratch MB] [--leaf-size n] \
 [--max-level l] [--table-cache DIR] [--tuning-cache DIR] [--output FILE.md] [--quick] [--help]
        tetraleaf-bench --write-problem FILE [--dist cube|sphere|plummer|clusters] [--n N] \
-[--vectors m] [--accuracy TARGETS] [--threads n]
+[--vectors m] [--accuracy TARGETS] [--threads n] [--density random|constant]
        tetraleaf-bench --check-output OUT,... --problem FILE
        tetraleaf-bench --write-output OUT --problem FILE [--degree p] [--strategy S] [--threads n]
        tetraleaf-bench --compare REF,OUT,...";
@@ -109,6 +109,7 @@ A problem for another code (Phase 6 T9, tools/fmm3d/README.md), without MPI:
     --vectors m            charge vectors (default 8)
     --accuracy TARGETS     sampled targets (default 1000)
     --threads n            threads of the direct sum (default: every core)
+    --density D            random or constant (every charge 1; default random)
   --check-output OUT,...   the errors of each output file (phi and grad phi at the
                            sampled targets) against the direct sum of
     --problem FILE         the problem file; one line per output, the scaling
@@ -418,7 +419,14 @@ pub fn parse<S: AsRef<str>>(args: &[S]) -> Result<Command, String> {
 const PROBLEM_COMMANDS: [(&str, &[&str]); 4] = [
     (
         "--write-problem",
-        &["--dist", "--n", "--vectors", "--accuracy", "--threads"],
+        &[
+            "--dist",
+            "--n",
+            "--vectors",
+            "--accuracy",
+            "--threads",
+            "--density",
+        ],
     ),
     ("--check-output", &["--problem"]),
     (
@@ -435,6 +443,7 @@ fn parse_problem<S: AsRef<str>>(args: &[S]) -> Result<Command, String> {
     let mut problem = None;
     let (mut distribution, mut n, mut vectors) = (Distribution::Cube, DEFAULT_N, DEFAULT_VECTORS);
     let (mut sampled, mut threads) = (DEFAULT_ACCURACY_TARGETS, None);
+    let mut density = ChargeDensity::Random;
     let (mut degree, mut strategy_choice) = (DEFAULT_DEGREE, M2lStrategy::Batched);
     let (mut command, mut file, mut files) = (None, None, None);
     let mut seen = Vec::new();
@@ -473,6 +482,10 @@ fn parse_problem<S: AsRef<str>>(args: &[S]) -> Result<Command, String> {
                 })?;
             }
             "--n" => n = positive(value).map_err(|e| at(&e))?,
+            "--density" => {
+                density = ChargeDensity::from_name(value)
+                    .ok_or_else(|| at("not a density; expected `random` or `constant`"))?;
+            }
             "--vectors" => vectors = positive(value).map_err(|e| at(&e))?,
             "--accuracy" => sampled = positive(value).map_err(|e| at(&e))?,
             "--threads" => threads = Some(positive(value).map_err(|e| at(&e))?),
@@ -509,7 +522,10 @@ fn parse_problem<S: AsRef<str>>(args: &[S]) -> Result<Command, String> {
     match command {
         "--write-problem" => Ok(Command::WriteProblem(ProblemSpec {
             file: file.expect("given with its value"),
-            workload: Workload::new(distribution, n),
+            workload: Workload {
+                density,
+                ..Workload::new(distribution, n)
+            },
             vectors,
             sampled: sampled.min(n),
             threads,
@@ -1031,6 +1047,34 @@ mod tests {
                 sampled: 500,
                 threads: Some(40),
             }
+        );
+        // Helmholtz CH9.1a2b2: the constant density (B15), and a name that is no density refused.
+        assert_eq!(
+            spec(&[
+                "--write-problem",
+                "p.bin",
+                "--dist",
+                "sphere",
+                "--density",
+                "constant"
+            ])
+            .workload,
+            Workload {
+                density: ChargeDensity::Constant,
+                ..Workload::new(Distribution::Sphere, DEFAULT_N)
+            }
+        );
+        assert!(parse(&["--write-problem", "p.bin", "--density", "smooth"]).is_err());
+        assert!(
+            parse(&[
+                "--check-output",
+                "o.out",
+                "--problem",
+                "p.bin",
+                "--density",
+                "constant"
+            ])
+            .is_err()
         );
         // The sampled targets are at most N.
         assert_eq!(spec(&["--write-problem", "p", "--n", "10"]).sampled, 10);

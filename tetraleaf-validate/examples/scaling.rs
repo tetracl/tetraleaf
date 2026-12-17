@@ -61,6 +61,8 @@
 //! Options:
 //! - `--dist cube|sphere|plummer|clusters` (cube);
 //! - `--n N` (10⁶), or `--n-per-rank n` for N = n P (weak scaling);
+//! - `--density random|constant` (random; Helmholtz CH9.1a2b2, the H4 gate's B15: every charge 1,
+//!   named in the heading and as `density=` at the summary line's end);
 //! - `--precision f64|f32` (f64), `--p p` (8);
 //! - `--threads t` rayon threads per rank (1; MPI at `Threading::Funneled` above 1);
 //! - `--strategy auto|dense|classes|rotation|batched|planewave`, the M2L strategy (auto;
@@ -136,7 +138,7 @@ use tetraleaf_exec::operator::P2pChoice;
 use tetraleaf_exec::tables::M2lStrategy;
 use tetraleaf_validate::fmm_accuracy::Distribution;
 use tetraleaf_validate::scaling::{
-    HarnessError, Input, Overlap, Settings, Workload, invariance, run,
+    ChargeDensity, HarnessError, Input, Overlap, Settings, Workload, invariance, run,
 };
 
 /// The command line: the workload, the precision and the settings.
@@ -184,6 +186,10 @@ fn arguments() -> Arguments {
                     .unwrap_or_else(|| fail(&format!("unknown distribution {value}")));
             }
             "--n" => args.workload.n = number(),
+            "--density" => {
+                args.workload.density = ChargeDensity::from_name(&value)
+                    .unwrap_or_else(|| fail(&format!("unknown density {value}")));
+            }
             "--n-per-rank" => args.n_per_rank = Some(number()),
             "--precision" => args.precision = value.clone(),
             "--p" => s.p = number(),
