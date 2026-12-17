@@ -28,6 +28,8 @@
 #   large <b>    CH4.5's large cases at the best split and 1 × N, the work cap at W_SECONDS and the points cap, one launch
 #                each: the threads used and the checksums (K: w1@100 4x10 and 1x40, w3@100 4x10 and 1x40; L: w1@100
 #                4x18 and 1x72, w3@100 4x18 and 1x72; ε 1e-6).
+#   large-ab <b> the large cases, the two caps A B B A A B (three launches each; added after `large`'s one launch per
+#                setting showed W3 at kD = 100, 1 × 40 evaluating 1.28× slower at the same threads).
 #   smoke <b>    one launch per fit case, the branch's defaults and `--work-per-thread 1e-12` (the script's check).
 #
 # MACHINE (K, L or M; from Slurm, /data/ucahtbe or neither), P2P (an extra `--p2p` value, e.g. avx2: the AVX2 class on
@@ -236,6 +238,23 @@ large)
         l=$(label "$problem" 1e-6 "$split") t=${split#*x}
         run "$l-work" "$b" "$problem" 1e-6 "$split" "$t" --work-per-thread "$W_SECONDS"
         run "$l-points" "$b" "$problem" 1e-6 "$split" "$t" --work-per-thread off
+    done
+    ;;
+large-ab)
+    b=$1
+    [ -n "$W_SECONDS" ] || { echo "ch4-7b2d1-runs.sh: large-ab needs W_SECONDS" >&2; exit 2; }
+    for c in "${LARGE[@]}"; do
+        read -r problem split <<< "$c"
+        l=$(label "$problem" 1e-6 "$split") t=${split#*x}
+        i=0
+        for side in a b b a a b; do
+            i=$((i + 1))
+            if [ "$side" = a ]; then
+                run "$l-points-$i" "$b" "$problem" 1e-6 "$split" "$t" --work-per-thread off
+            else
+                run "$l-work-$i" "$b" "$problem" 1e-6 "$split" "$t" --work-per-thread "$W_SECONDS"
+            fi
+        done
     done
     ;;
 smoke)

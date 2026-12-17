@@ -265,12 +265,16 @@ fn the_points_per_thread_by_class() {
     assert_eq!(capped_threads(8, 0, None), 8);
 }
 
-/// The modelled seconds per thread of the pool's work cap by class (Helmholtz CH4.7b2d1): none on
-/// any class until its reading passes (the points cap holds); the rule's edges.
+/// The modelled seconds per thread of the pool's work cap by class (Helmholtz CH4.7b2d1): 8 ms on
+/// AVX-512 and the scalar kernel (x86's), none on AVX2 (its adoption failed) and NEON (the points
+/// cap holds); the rule's edges.
 #[test]
 fn the_work_per_thread_by_class() {
     for isa in ISAS {
-        let want: Option<f64> = None;
+        let want = match isa {
+            Neon | Avx2 => None,
+            _ => Some(8e-3),
+        };
         assert_eq!(default_work_per_thread(isa), want, "{isa:?}");
     }
     assert_eq!(work_capped_threads(72, 0.0125, 0.004), 4);
