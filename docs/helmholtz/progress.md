@@ -9703,3 +9703,23 @@ request, using this template:
   load-average gate (report §7).
 - **Laplace:** not touched.
 - **Follow-ups:** CH4.7b2 (Also: the model at the threads it runs on; the counted quadrature handed to the build).
+
+## 2026-12-17: CH4.7b1c The time rule's choices scored per level
+- **Done** (`/next-task CH4.7b1c`, item 2 of the priority list after H9; CH4.7b1's last sub-task, so CH4.7b1 is done): the
+  time rule's choice per level against the forced options (the waves, the diagonal form, RCR; CH4.3b2a's settings), on W2 at
+  kD = 100, 250, 500 (10⁻³, 10⁻⁶, 10⁻⁸) and CH4.6a2's four cases, three launches per setting, one setting per launch, on
+  AVX-512, AVX2 and NEON; `tools/helmholtz/ch4-7b1c-runs.sh`, `ch4-7b1c-tables.py`. No library change. Report
+  `tetraleaf-validate/results/helmholtz-ch4-7b1c.md`, record `docs/helmholtz/tasks/CH4.7b1c.md`.
+- **Findings:**
+  - The rule within 1.05× of the fastest option on 52/53 levels (AVX-512), 53/54 (AVX2), 46/51 (NEON); W2 (outside the fit)
+    misses only at 10⁻⁸ on NEON.
+  - Every miss is the waves kept against a faster form at ε ≤ 10⁻⁷, k a 10.8–27.1 (1.10–1.64×); five above 5 % of their
+    case's M2L, among them CH4.6a2's four levels on the class that named each.
+  - Every forced setting within 1.1× of the rule off's errors.
+- **Checks:** the scripts' selftests and smoke (the M6, untimed); no library code changed.
+- **Decisions:** none asked.
+- **Self-review** (a subagent): see the PR.
+- **Deviations:** locust's gate on the busy cores (not the load average); the classes ran in 23–33 min, not 2–3 h.
+- **Laplace:** not touched.
+- **Follow-ups:** CH4.7b2 (Also: the waves against the form at ε ≤ 10⁻⁷, k a ≥ 10, with the form's build).
+

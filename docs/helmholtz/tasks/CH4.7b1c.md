@@ -103,7 +103,23 @@ with the scripts' selftests and `shellcheck` where available.
 
 ## Pending runs
 
-(Filled in step 6.)
+None. Kathleen jobs 693513 (AVX-512) and 693514 (AVX2); locust 17:17–17:40 GMT. Report
+`tetraleaf-validate/results/helmholtz-ch4-7b1c.md`.
+
+## Outcome
+
+- Hits (within 1.05× of the fastest option): AVX-512 52 of 53 levels, AVX2 53 of 54, NEON 46 of 51; seconds lost 0.33,
+  0.75 and 0.11 against 10.5, 10.0 and 4.7 s at the best.
+- Every miss is the waves kept against a faster form at ε ≤ 10⁻⁷, k a 10.8–27.1; five cost more than 5 % of their case's
+  M2L (x86's W3 at kD = 500, 10⁻⁸, level 4 on both classes; NEON's W1 at kD = 200, 10⁻⁷, level 4, W3 at kD = 200, 10⁻⁸,
+  level 3, W2 at kD = 250, 10⁻⁸, level 4): an Also on CH4.7b2.
+- CH4.6a2's four levels confirmed on three launches per setting, each on the class that named it.
+- Every forced setting within 1.1× of the rule off's errors. No default changes.
+
+## Deviations
+
+- locust's gate read the busy cores over 2 s (`/proc/stat`) rather than the load average, which lags the script's own
+  72-thread launches.
 
 ## Open questions
 
