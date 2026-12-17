@@ -9498,3 +9498,29 @@ request, using this template:
 - **Laplace:** not touched, but for one doc comment in `fmm.rs`, of a crate-private function.
 - **Follow-ups:** CHA.5h (the report's public types; `placement`, `device_counters`, `build_timings`, `kind_timings`
   facade or report), off the list.
+
+## 2026-12-17: CHA.5h The report's public types and the facade's last choices
+- **Done** (`/next-task CHA.5h`, off the priority list, by name; CHA.5g's self-review):
+  - `placement`, `device_counters`, `build_timings`, `kind_timings` and `max_points_per_leaf` moved from the hidden
+    `HelmholtzReport` back to `HelmholtzFmm`, as Laplace's `Fmm` gives them to every user. Laplace's kind timings come
+    through `evaluate`'s `StageTimings`; Helmholtz's `evaluate` returns none, so the getter is their one public reach.
+  - The surface: `HelmholtzFmm` 15 → 20 public methods (4 doc-hidden), the report 60 → 55. `operator` stays on the
+    report, the rule's one exception (it carries the tables and every choice the build made).
+  - `LevelMemory`, `GlobalLocalsReport` and `LeafVShape` are doc-hidden with their one source.
+  - `HelmholtzBuildTimings`, `TableTimings`, `HelmholtzDeviceCounters` and `Regime` are kept, each with a public source.
+  - Public docs name no report getter: the builder's `max_points_per_leaf` and `table_store`, `NodeTables::Auto`, the
+    `fmm` module's P2P note, the device module, the operator's timing notes.
+  - Record `docs/helmholtz/tasks/CHA.5h.md`.
+- **Tests:** no new test; the existing ones read the five getters from the facade. 22 call sites rewritten from the
+  compiler's errors (exec's tests, validate's harness, `spikes/census`).
+- **Checks** (the M6):
+  - fmt; Clippy with every feature set; the `cuda` check; docs with `-D warnings`;
+  - at opt-level 1, `cargo test --workspace`: 1,799 passed;
+  - the MPI list at 2 and 4 ranks: 36 launches passed;
+  - the CPU-runtime `helmholtz_device` passed;
+  - `spikes/census`' Clippy and tests passed;
+  - the A/B (`cha-5d-ab.py`, `cha-5e-lines.txt`, `main` c34397fb): 27 of 27 lines the same.
+- **Decisions:** none asked. The facade's rule (Laplace's `Fmm` as the measure, `operator` excepted) is recorded in the
+  plan and in `tetraleaf-exec/CLAUDE.md`.
+- **Laplace:** not touched, but for one line of a crate-private module doc (`kinds.rs`).
+- **Follow-ups:** none.

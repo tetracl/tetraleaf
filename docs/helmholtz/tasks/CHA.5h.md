@@ -123,5 +123,47 @@ None: no timing, and the A/B runs on the M6 are untimed comparisons of rows.
 ## Pending runs
 None.
 
+## Results
+- **The surface.** `HelmholtzFmm`: 15 public methods on `main`, 20 now. The five moved getters are `placement`,
+  `device_counters`, `build_timings`, `kind_timings` and `max_points_per_leaf`. The 20 include 4 doc-hidden ones:
+  `reference_output`, `inject_device_error`, `expansions`, `report`. `HelmholtzReport` has 55 getters, 60 before.
+- **The move.** Bodies, docs and signatures are `main`'s report versions, with `self.fmm.` changed to `self.`.
+  - 21 call sites were rewritten from the compiler's E0599 spans on `HelmholtzReport`: exec's tests 15, validate's
+    harness 6.
+  - One call site in `spikes/census`, also from the compiler.
+  - The span-driven pass ran over the root workspace's targets with the features `cpu`, `rustfft` and `cuda`.
+  - Laplace's `driver.report().placement(kind)` (`fmm.rs`, the device driver's report) is untouched.
+- **The types.** `LevelMemory`, `GlobalLocalsReport` and `LeafVShape` are `#[doc(hidden)]`, each naming its one source.
+  The other four are kept, with the sources in the table above (the self-review checked each against the code).
+- **The docs.** After the change, `HelmholtzReport` appears in exec's sources only in:
+  - the hidden `HelmholtzTuning` impl, the three hidden types, the hidden `report()` and `expansions()`;
+  - the report module itself;
+  - one crate-private function in Laplace's `fmm.rs` (CHA.5g's `exchange_traffic` note).
+
+  `kinds.rs`' crate-private module doc names `HelmholtzFmm::kind_timings`.
+- **The bits.** `tools/helmholtz/cha-5d-ab.py` over `tools/helmholtz/cha-5e-lines.txt`, comparing `main`'s (c34397fb)
+  release `helmholtz_accuracy`, `helmholtz_boxes` and `helmholtz_fmm3d` with the branch's (each in its own target
+  directory): 27 of 27 lines the same after masking times, every exit code 0 on both sides.
+
+### Checks (the M6)
+| command | result |
+| --- | --- |
+| `cargo fmt --all -- --check` | passed |
+| `cargo clippy -- -D warnings`, `--examples`, `--workspace --all-targets` | passed |
+| Clippy: exec and validate `--all-targets` with `cpu` and with `rustfft` | passed |
+| `cargo check -p tetraleaf-exec --features cuda`; exec, validate, bench `--all-targets --features cpu` | passed |
+| `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps` (and exec's with `cpu`) | passed |
+| opt-level 1: `cargo test --workspace --no-fail-fast` (unit, integration, doc tests) | 1,799 passed, 0 failed |
+| the MPI list at 2 and 4 ranks (`run-mpi-tests.sh`, opt-level 1) | 36 launches passed |
+| `cargo test -p tetraleaf-exec --features cpu --release --test helmholtz_device` (CI's kernels job) | passed (241 s) |
+| `spikes/`: `cargo clippy -p tetraleaf-spike-census --all-targets -- -D warnings` | passed |
+| `spikes/`: `cargo test -p tetraleaf-spike-census` (opt-level 1, `target/spikes-opt1`) | 8 passed |
+| the A/B above | 27 of 27 the same |
+
+## Deviations
+- The rule's one exception: `operator` stays on the report (the table above; the self-review's first finding).
+- The first census test run was stopped after 37 minutes. It had been launched without `HWLOC_COMPONENTS=-darwin` and
+  spun in the M6's hwloc (root `CLAUDE.md`, "MPI"). The rerun with the variable, at opt-level 1, passed in seconds.
+
 ## Open questions
 None blocking. The split rule is stated above and in the PR.
