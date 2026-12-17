@@ -317,6 +317,12 @@ module docs `helmholtz::operator` unless named):
   level the second plan leaves with no V pair (`with_v_free_levels`, CH8.5's leave-out widened), no RCR M2L tables or
   blocks on any level without V pairs (`m2l_tables_everywhere` the trusted path): `helmholtz_near`'s
   `check_v_free_after_plan`, `helmholtz_node`'s RCR case.
+- The pool capped by the planned work (CH4.7b2d1; `HelmholtzTuning::work_per_thread`, `WorkPerThread`,
+  `rules::work_capped_threads`, `default_work_per_thread` per machine class, `None` on a class whose reading failed; the
+  pool built after the operator's settings on the agreed W of `planned_pool_work` (`HelmholtzCosts` over the plan's
+  counts, the waves per box by the time rule's model, `planned_table_builds`), a step before the plan that runs on the
+  pool building the points cap's first (`early_pool`); `report().pool_work()`; only the thread count changes, never a
+  bit): `check_work_cap` (`helmholtz_fmm`), `check_early_pool` (`helmholtz_near`).
 - The tables' build cost per family and level (CH4.7b1b; `TableBuildCosts` in `cost/helmholtz.rs`, `table_build_costs`
   per machine class, `HelmholtzOperator::modelled_table_builds`; fixed constants, read by no default, refitted by
   `tools/helmholtz/ch4-7b1b-runs.sh` and `ch4-7b1b-fit.py`): `the_table_build_costs_by_class`, `the_table_build_formulas`,
