@@ -28,8 +28,8 @@
 #           build that fits the machine's memory (default both, `default` and `fastker`): `default` failed
 #           on Kathleen's 180 GB at W2, kD = 500, and took 442-447 GB on locust at W1, kD = 1000 (CH4.5),
 #           so W2 above kD = 500 and W1 at 1000 take `fastker` alone on both, W1 at 700 on Kathleen
-# needs     - (the harness runs it) or a2 (a feature of CH9.1a2b2, Laplace's rows; listed with an estimated time;
-#           CH9.1a2a enabled the vec8, pot and memory rows, CH9.1a2b1 the volume grid `grid:<n>`)
+# needs     - (the harness runs it) or a2 (a feature still missing; listed with an estimated time). CH9.1a2a enabled the
+#           vec8, pot and memory rows, CH9.1a2b1 the volume grid `grid:<n>`, CH9.1a2b2 Laplace's rows (stage `laplace`)
 # origin    CH9.1, or the gate's finding (review date and ID)
 
 # Tier 1: CH9.1's core. W1-W4 over D1's range under the library's defaults, both FMM3D builds, matched
@@ -128,9 +128,9 @@
 3 m21-1000   w2@1000/constant       complex charges T3 cross          K:fastker,L:fastker -  2026-11-25 M21 (B24)
 3 b16-w1-500 w1@500                 complex charges T3 boxes          K,L          -  2026-11-25 B16
 3 b16-w2-500 w2@500                 complex charges T3 boxes          K,L          -  2026-11-25 B16
-3 b14-cube   laplace:cube:1000000   real    charges p8,p12 laplace    K,L          a2 2026-11-24 B14
-3 b14-sphere laplace:sphere:1000000 real    charges p8,p12 laplace    K,L          a2 2026-11-24 B14
-3 b15-const  laplace:sphere:1000000/constant real charges p8,p12 laplace K,L       a2 2026-11-24 B15
+3 b14-cube   laplace:cube:1000000   real    charges p8,p12 laplace    K,L          -  2026-11-24 B14
+3 b14-sphere laplace:sphere:1000000 real    charges p8,p12 laplace    K,L          -  2026-11-24 B14
+3 b15-const  laplace:sphere:1000000/constant real charges p8,p12 laplace K,L       -  2026-11-24 B15
 
 # Tier 4: the H2 gate's Also (review 2026-12-03; the user, 2026-12-04: "Accept all (Recommended)"). B19 is
 # every constant-density row's all-target ℓ2 (`cross`); L8 a recorded no in CH9.1c, no run.

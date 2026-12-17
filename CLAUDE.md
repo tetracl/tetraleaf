@@ -11,7 +11,9 @@ nd-fmm-* and nd-octree in directories fmm-* and octree/ until 2026-11-21; the re
 
 ## Source of truth
 - docs/CONVENTIONS.md defines every basis function, phase, storage layout and scaling.
-  Never change a convention in code; propose changes in the PR description instead.
+  Never change a convention in code; propose changes in the PR description instead. Under
+  the merged groups (2026-12-17) the recommended proposal is made in the same PR, the file,
+  CONVENTION_VERSION and the code together, and recorded as taken as recommended.
 - Cite conventions in doc comments as `CONVENTIONS §3.x`.
 - CONVENTION_VERSION in tetraleaf-math must match the file.
 - Current work: the Helmholtz-family FMM. Design docs/design/helmholtz-fmm-proposal.md
@@ -49,11 +51,15 @@ nd-fmm-* and nd-octree in directories fmm-* and octree/ until 2026-11-21; the re
   request to create its branch (`tbetcke/h-<id>`), commit to it, push it, and open or
   update its PR (a draft while machine runs, sign-offs or open questions are pending).
   Merging, pushing to `main`, force-pushing, rewriting history, deleting branches and
-  closing PRs still need a yes in the current message. One standing yes (the user, 2026-12-12; renewed at the H9 gate, 2026-12-17, until
-  the priority list after H9 is done): a task PR that ends with no question and no pending run is
-  merged by its session once every CI job is green or skipped
+  closing PRs still need a yes in the current message. One standing yes (the user, 2026-12-12; renewed at the H9 gate, 2026-12-17, and
+  for the merged groups, 2026-12-17, until they are done): a task or group PR that ends with no question and no
+  pending run is merged by its session once every CI job is green or skipped. Every question,
+  read broadly (sign-offs, defaults, Laplace's bits with constraint 1's checks, CONVENTIONS),
+  takes the recommended option without asking, recorded in the PR, so the lanes run
+  autonomously (the user, 2026-12-17); only a pending run holds a merge
   (`.claude/skills/next-task/SKILL.md`, "Lanes").
-- One task per branch and PR; stay inside the crates the task names.
+- One task, or one of the roadmap's merged groups ("The merged groups", the user, 2026-12-17), per
+  branch and PR; stay inside the crates its tasks name.
 - Keep changes targeted: no drive-by reformatting or refactors.
 
 ## Skills
@@ -61,8 +67,9 @@ Slash commands in `.claude/skills/`, for the Helmholtz work:
 - `/next-task`: the default loop. Use it whenever the user says "continue" or "next", or
   names a roadmap ID: it syncs the open task PRs, picks the next runnable task from
   docs/helmholtz/roadmap.md, plans, implements, verifies, logs and opens the PR. From 2026-12-12 to H9.G
-  (2026-12-17) the milestones ran in three lanes (the roadmap's "The plan to H9.G"); since, every
-  milestone is closed and the priority list after H9 runs in one session (the skill's "Lanes").
+  (2026-12-17) the milestones ran in three lanes (the roadmap's "The plan to H9.G"); every milestone
+  is closed, and from 2026-12-18 the open tasks run as merged groups in three lanes (the roadmap's
+  "The merged groups", the skill's "Lanes").
 - `/verify`: the checks below for what a branch changed, with the Laplace protection of the
   proposal's constraint 1. Run before calling anything done.
 - `/milestone-gate`: a milestone's gate report and close. Every gate repeats the two

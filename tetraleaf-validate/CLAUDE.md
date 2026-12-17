@@ -220,6 +220,9 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`, reports `results/helmholtz-<i
   both examples); the matrix's `vec8` and `pot` modifiers and `memory` runs; `check_fmm3d_measures`' `fmm3d_vectors`.
 - The regular volume grid (CH9.1a2b1; `results/helmholtz-ch9-1a2b1.md`; review M26, M33): `helmholtz_workloads::Workload::Grid`
   (`grid:<n>`, n = m³ cell centres; the harness's own, not the census's); `check_grid`; the matrix's `m26`, `m33` rows.
+- Laplace's rows of the final comparison (CH9.1a2b2; `results/helmholtz-ch9-1a2b2.md`; the H4 gate's B14, B15): `scaling::ChargeDensity`
+  and `Workload::density` (`Random` in `Workload::new`), `scaling --density`, `density=` at the summary's end; `tests/scaling.rs`'
+  `constant_density`; `tools/scaling/run.sh`'s `T9_DISTS`, `T9_STRATEGY`, `T9_DENSITY`; `ch9-1-runs.sh`'s stage `laplace`.
 - The final comparison's report (CH9.1c2; `results/helmholtz-ch9-1c.md`): `compare` prints ours' seconds to the microsecond
   below 0.1 s; `ch9-1c-tables.py` reads FMM3D's seconds from the launch logs, counts one run at several ε once, and
   `versus` sets a rerun beside its campaign.

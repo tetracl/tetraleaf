@@ -19,7 +19,7 @@
 //! | part | type | contents |
 //! | --- | --- | --- |
 //! | magic | 8 bytes | [`PROBLEM_MAGIC`] |
-//! | header | 5 × `u64` | N, the charge vectors m, the sampled targets s, the seed, the distribution ([`distribution_code`]) |
+//! | header | 5 × `u64` | N, the charge vectors m, the sampled targets s, the seed, the distribution ([`distribution_code`]; plus [`DENSITY_CODE_STEP`] for the constant density since Helmholtz CH9.1a2b2, [`problem_code`]) |
 //! | points | N × 3 `f64` | x, y, z of point i, for i = 0 … N − 1 (FMM3D's `source(3, N)`) |
 //! | charges | N × m `f64` | the charges of point i in vectors 0 … m − 1, point after point (FMM3D's `charge(m, N)`) |
 //! | sample | s × `u64` | the indices of the sampled targets, from 0, in `Workload::sample`'s order |
@@ -56,7 +56,7 @@ use mpi::traits::CommunicatorCollectives;
 use tetraleaf_exec::fmm::FmmBuilder;
 use tetraleaf_validate::fmm_accuracy::{self, Distribution, Oracle};
 use tetraleaf_validate::metrics::{ErrorAccumulator, ErrorNorms};
-use tetraleaf_validate::scaling::Workload;
+use tetraleaf_validate::scaling::{ChargeDensity, Workload};
 
 /// The first eight bytes of a problem file.
 pub const PROBLEM_MAGIC: [u8; 8] = *b"NDFMMPB1";
@@ -118,6 +118,38 @@ fn distribution_of(code: u64) -> Option<Distribution> {
         .find(|&d| distribution_code(d) == code)
 }
 
+/// What the header's last field adds to the [`distribution_code`] per [`ChargeDensity`]
+/// (Helmholtz CH9.1a2b2): 0 random, 16 constant. A file written before holds the
+/// distribution's code alone and reads as random; FMM3D's driver only prints the field.
+pub const DENSITY_CODE_STEP: u64 = 16;
+
+/// The header's last field of `workload`: its [`distribution_code`] plus
+/// [`DENSITY_CODE_STEP`] for the constant density.
+pub fn problem_code(workload: &Workload) -> u64 {
+    let density = match workload.density {
+        ChargeDensity::Random => 0,
+        ChargeDensity::Constant => 1,
+    };
+    distribution_code(workload.distribution) + DENSITY_CODE_STEP * density
+}
+
+/// The workload of a header's last field, N and seed; `None` for a code no
+/// [`problem_code`] gives.
+fn workload_of(code: u64, n: usize, seed: u64) -> Option<Workload> {
+    let distribution = distribution_of(code % DENSITY_CODE_STEP)?;
+    let density = match code / DENSITY_CODE_STEP {
+        0 => ChargeDensity::Random,
+        1 => ChargeDensity::Constant,
+        _ => return None,
+    };
+    Some(Workload {
+        distribution,
+        n,
+        seed,
+        density,
+    })
+}
+
 /// Writes the problem file of `spec` (module documentation), the reference computed on
 /// `spec.threads` threads (each sampled target on one thread, so the values do not depend
 /// on the thread count).
@@ -156,7 +188,7 @@ pub fn write_problem(spec: &ProblemSpec) -> io::Result<Written> {
         m as u64,
         problem.sample.len() as u64,
         workload.seed,
-        distribution_code(workload.distribution),
+        problem_code(workload),
     ];
     for value in header {
         file.write_all(&value.to_le_bytes())?;
@@ -236,14 +268,10 @@ pub fn read_header(reader: &mut impl Read) -> io::Result<ProblemHeader> {
         return Err(invalid("not a problem file (its magic is wrong)"));
     }
     let [n, vectors, sampled, seed, code] = read_u64s::<5>(reader)?;
-    let distribution =
-        distribution_of(code).ok_or_else(|| invalid(&format!("distribution {code}")))?;
+    let workload = workload_of(code, n as usize, seed)
+        .ok_or_else(|| invalid(&format!("distribution {code}")))?;
     Ok(ProblemHeader {
-        workload: Workload {
-            distribution,
-            n: n as usize,
-            seed,
-        },
+        workload,
         vectors: vectors as usize,
         sampled: sampled as usize,
     })
@@ -541,7 +569,7 @@ pub fn errors(vectors: usize, sampled: usize, values: &[f64], reference: &[f64])
 pub fn problem_line(spec: &ProblemSpec, written: &Written) -> String {
     format!(
         "problem: file={} dist={} n={} vectors={} sampled={} seed={:#x} bytes={} \
-         reference_threads={} reference_s={:.3}",
+         reference_threads={} reference_s={:.3} density={}",
         spec.file.display(),
         spec.workload.distribution.name(),
         spec.workload.n,
@@ -550,7 +578,8 @@ pub fn problem_line(spec: &ProblemSpec, written: &Written) -> String {
         spec.workload.seed,
         written.bytes,
         written.threads,
-        written.reference_seconds
+        written.reference_seconds,
+        spec.workload.density.name()
     )
 }
 
@@ -823,7 +852,7 @@ mod tests {
         assert_eq!(
             problem_line(&spec, &written),
             "problem: file=p.bin dist=cube n=300 vectors=3 sampled=17 seed=0x5ca1e bytes=42 \
-             reference_threads=2 reference_s=1.500"
+             reference_threads=2 reference_s=1.500 density=random"
         );
         let errors = OutputErrors {
             vectors: 8,
@@ -846,5 +875,48 @@ mod tests {
             assert_eq!(distribution_of(distribution_code(d)), Some(d));
         }
         assert_eq!(distribution_of(4), None);
+    }
+
+    /// Helmholtz CH9.1a2b2: a constant density in the file (the code 16 above the
+    /// distribution's), read back; a file of before reads as random.
+    #[test]
+    fn the_constant_density_is_written_and_read() {
+        let file = Scratch::new("constant.bin");
+        let mut constant = spec(&file.0, Distribution::Sphere, 2);
+        constant.workload.density = ChargeDensity::Constant;
+        write_problem(&constant).unwrap();
+        let mut reader = BufReader::new(File::open(&file.0).unwrap());
+        let header = read_header(&mut reader).unwrap();
+        assert_eq!(header.workload, constant.workload);
+        let _points = read_f64s(&mut reader, 3 * 300).unwrap();
+        let charges = read_f64s(&mut reader, 3 * 300).unwrap();
+        assert!(charges.iter().all(|&q| q == 1.0));
+        let bytes = std::fs::read(&file.0).unwrap();
+        let code = u64::from_le_bytes(bytes[40..48].try_into().unwrap());
+        assert_eq!(code, 17, "the sphere's 1 plus 16");
+        assert_eq!(
+            problem_code(&constant.workload),
+            distribution_code(Distribution::Sphere) + DENSITY_CODE_STEP
+        );
+        for d in Distribution::ALL {
+            let random = Workload::new(d, 10);
+            assert_eq!(problem_code(&random), distribution_code(d), "unchanged");
+            assert_eq!(
+                workload_of(distribution_code(d), 10, 1),
+                Some(Workload { seed: 1, ..random })
+            );
+        }
+        assert_eq!(workload_of(2 * DENSITY_CODE_STEP, 10, 1), None);
+        assert!(
+            problem_line(
+                &constant,
+                &Written {
+                    bytes: 0,
+                    reference_seconds: 0.0,
+                    threads: 1
+                }
+            )
+            .ends_with(" density=constant")
+        );
     }
 }

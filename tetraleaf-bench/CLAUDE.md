@@ -59,7 +59,7 @@ records; `--reduction walk --gather separate` is Phase 4S's device translations.
 
 From Phase 6 T9 (`src/problem.rs`; tools/fmm3d/README.md), two commands without MPI for
 another code's comparison: `--write-problem FILE --dist cube|plummer|… --n N [--vectors m]
-[--accuracy s] [--threads t]` writes the points and charges of a `scaling` workload
+[--accuracy s] [--threads t] [--density random|constant]` writes the points and charges of a `scaling` workload
 (`tetraleaf_validate::scaling::Workload`, the `scaling` example's seed, not `measure::SEED`),
 the harness's sampled targets and the f64 direct sum there (`fmm_accuracy::Oracle`) to
 one little-endian binary file, and `--check-output OUT,… --problem FILE` prints the errors
@@ -69,7 +69,9 @@ FILE [--degree p] [--strategy S] [--threads t]` (our FMM on the problem's points
 charges, on one rank with MPI, `Batched` by default; φ and ∇φ at every point in a full
 output file) and `--compare REF,OUT,…` (each full output against the first, over every
 point); `--check-output` takes a full output too, at the sampled targets. The file formats
-are documented in `src/problem.rs`; `tools/fmm3d/driver.f90` reads and writes them.
+are documented in `src/problem.rs`; `tools/fmm3d/driver.f90` reads and writes them. Helmholtz CH9.1a2b2:
+`--density constant` (charges 1, the H4 gate's B15), carried in the header's distribution code (+16; a file
+written before reads as random).
 
 The kind table splits "other" (Phase 4S T9): `load` (`StageTimings::load`: the charges
 into leaf order, on a device with their upload and scatter, and in `sync` mode the sync

@@ -554,6 +554,13 @@ def row_seconds(row: Row, dry: Dry, machine: str, points: Optional[int] = None, 
         if None in per:
             return None, "no dry run of rustfft"
         total += sum(per) * splits * 2 * 2
+    if "laplace" in row.runs:
+        # Laplace's rows (CH9.1a2b2) run whole, once: the sum of their dry launches (ours' T9 launches, FMM3D's
+        # problems, sweep, match and timed launches), one entry each without an eps.
+        parts = {k: v for k, v in d.items() if k.startswith("laplace")}
+        if not parts:
+            return None, "no dry run of laplace"
+        total += sum(sum(per.values()) for per in parts.values())
     if "memory" in row.runs:
         # Ours with the sampler, one untimed launch per ε and split (Helmholtz CH9.1a2a); the oracle once where
         # no other run of the row adds it.
@@ -717,9 +724,9 @@ def cmd_matrix(args):
                 sec[row.id] = None if s is None else s * margin
             elif row.id not in sec:
                 s, note = analogue_seconds(row, rows, measured, machine)
-                if s is None and (set(ESTIMATES) & set(row.runs) or row.case.startswith("grid:")):
-                    # A memory, vec8, pot (CH9.1a2a) or grid (CH9.1a2b1) row without its own dry run: the estimate of
-                    # before.
+                if s is None and (set(ESTIMATES) & set(row.runs) or row.case.startswith(("grid:", "laplace:"))):
+                    # A memory, vec8, pot (CH9.1a2a), grid (CH9.1a2b1) or Laplace (CH9.1a2b2) row without its own dry
+                    # run: the estimate of before.
                     s, note = estimate(row, rows, measured[machine])
                 if s is not None:
                     old = notes.get((machine, row.id), "")
@@ -917,6 +924,13 @@ def selftest():
         mem = parse_matrix("1 m w1@500 complex charges 1e-3,1e-8 memory K - o")[0]
         s, _ = row_seconds(mem, dry, "K")
         assert abs(s - ((6.0 + 9.0) * 4 + 1.0)) < 1e-9, s
+        # Laplace's rows (CH9.1a2b2): their two whole launches summed.
+        assert kind_of("laplace-ours") == ("laplace ours", "-")
+        log.write_text(log.read_text() + "dry-lp-laplace-ours: exit 0, 300 s, x\ndry-lp-laplace-fmm3d: exit 0, 200 s, x\n")
+        dry = read_dry(tmp, ["a", "b", "m", "lp"])
+        lp = parse_matrix("3 lp laplace:sphere:1000000/constant real charges p8,p12 laplace K - o")[0]
+        s, _ = row_seconds(lp, dry, "K")
+        assert s == 500.0, s
     print("ch9-1-tables.py selftest: ok")
 
 

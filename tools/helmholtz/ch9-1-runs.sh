@@ -4,6 +4,8 @@
 # root after
 #
 #     cargo build --release -p tetraleaf-validate --example helmholtz_fmm3d --example helmholtz_boxes
+#     cargo build --release -p tetraleaf-validate --example scaling && cargo build --release -p tetraleaf-bench \
+#                                                          # Laplace's rows (tools/scaling and tools/fmm3d build them too)
 #     CARGO_TARGET_DIR=target/rustfft cargo build --release -p tetraleaf-validate --features rustfft \
 #         --example helmholtz_fmm3d                        # the `rustfft` rows only
 #     CARGO_TARGET_DIR=target/cuda cargo build --release -p tetraleaf-validate --features cuda \
@@ -62,7 +64,12 @@
 #             last ε where `levels`, `helmholtz_boxes` at the first and last ε where `boxes`, ours with the
 #             memory sampler at DRY_SPLIT at the first and last ε where `memory`. Its runs.log
 #             gives the seconds per launch that `ch9-1-tables.py matrix` turns into each row's time
-#   tier      problems, grid, ours, eps, time, t1, cross, levels, boxes, in order: a tier per launch
+#   laplace   Laplace's rows (`laplace:<dist>:<n>[/<density>]`, Helmholtz CH9.1a2b2, the H4 gate's B14 and B15): ours
+#             by tools/scaling/run.sh t9-fmm3d under the library's defaults (T9_STRATEGY=auto) at the row's degrees,
+#             then FMM3D's problems, sweep, match and time by tools/fmm3d/run.sh against them, one launch each
+#             (laplace-<id>-ours, laplace-<id>-fmm3d; their outputs under <out-dir>/laplace-<id>[-fmm3d]); `dry` runs
+#             them whole (dry-<id>-laplace-…), the other stages skip these rows
+#   tier      problems, grid, ours, eps, time, t1, cross, levels, boxes, laplace, in order: a tier per launch
 #   trace     the trace of the flagged cases (Helmholtz CH9.1c1, not in `tier`): each line `<id> <node|t1> <build>
 #             <eps> <ε> <split>` of <out-dir>/trace.txt (`ch9-1c-tables.py flagged`; shorter lines skipped), the row
 #             from the matrix whatever TIER and ROWS: FMM3D's timed build of <build> at eps, REPEAT 1, every core (one
@@ -186,8 +193,9 @@ state() {
 }
 
 # The CPU percentage of every process but ps itself outside this script's process group and the
-# launch's, and but this user's FMM examples, FMM3D's driver and Open MPI 5's launcher daemons
-# (tools/helmholtz/ch2-1d3c2-runs.sh's gate, with fmm3d_driver). Its limit: every lane runs on locust as
+# launch's, and but this user's FMM examples (`helmholtz_*`, and Laplace's `scaling` for the `laplace`
+# stage: Open MPI 5 starts a launch's ranks in process groups of their own), FMM3D's driver and Open MPI
+# 5's launcher daemons (tools/helmholtz/ch2-1d3c2-runs.sh's gate, with fmm3d_driver). Its limit: every lane runs on locust as
 # the same user, so another lane's `helmholtz_*` launches are invisible to it (its `tetraleaf-bench` and
 # cargo are counted): a timed campaign on locust (CH7.6) is announced to the other lanes and checks
 # `ps -u` for their launches before it starts.
@@ -195,7 +203,7 @@ group=$(ps -o pgid= -p $$ | tr -d ' ')
 others() {
     ps -A -o %cpu=,pgid=,user=,comm= | awk -v me="$group" -v launch="${1:-0}" -v user="$(id -un)" \
         '$2 != me && $2 != launch && $4 !~ /(^| |\/)ps$/ &&
-         !($3 == user && $4 ~ /^(helmholtz_|prterun|prted|fmm3d_driver|python3)/) { s += $1 }
+         !($3 == user && $4 ~ /^(helmholtz_|scaling$|prterun|prted|fmm3d_driver|python3)/) { s += $1 }
          END { printf "%d", s }'
 }
 
@@ -488,6 +496,8 @@ reversed() { printf '%s\n' "$@" | awk '{ a[NR] = $0 } END { for (i = NR; i > 0; 
 each() {
     local run=$1 fn=$2 rid rcase rcharges rsources reps rruns rbuilds
     while read -r rid rcase rcharges rsources reps rruns rbuilds; do
+        # Laplace's rows have no Helmholtz problem file: the stage `laplace` runs them.
+        [[ "$rcase" == laplace:* ]] && continue
         parse "$rid" "$rcase" "$rcharges" "$rsources" "$rruns"
         problem || continue
         eps=$(eps_list "$reps") builds=${rbuilds//,/ } runs=$rruns
@@ -731,6 +741,33 @@ do_trace() {
     done < "$list"
 }
 
+# `laplace_row <prefix> <id> <case> <eps> <builds>`: one Laplace row (Helmholtz CH9.1a2b2; the H4 gate's B14,
+# B15), `laplace:<dist>:<n>[/<density>]` at the degrees of its eps column (`p8,p12`): ours by tools/scaling/run.sh
+# t9-fmm3d under the library's defaults (T9_STRATEGY=auto) into <out>/laplace-<id>, then FMM3D's problems, sweep,
+# match and timed launches by tools/fmm3d/run.sh into <out>/laplace-<id>-fmm3d (the problem files in the store's
+# problems-laplace/), each one launch: <prefix><id>-laplace-ours and -fmm3d (prefix `dry-` in the dry run).
+laplace_row() {
+    local prefix=$1 lid=$2 lcase=$3 leps=$4 lbuilds=$5 spec rest dist n density=random ps dir
+    spec=${lcase#laplace:} dist=${spec%%:*} rest=${spec#*:} n=${rest%%/*}
+    [[ "$rest" == */* ]] && density=${rest#*/}
+    ps=$(echo "$leps" | tr ',' ' ' | sed 's/p//g')
+    dir=$out/laplace-$lid
+    launch "${prefix}$lid-laplace-ours" "$dir-ours.log" env T9_DISTS="$dist" T9_NS="$n" T9_PS="$ps" \
+        T9_DENSITY="$density" T9_STRATEGY=auto OUT="$dir" bash "$root/tools/scaling/run.sh" t9-fmm3d
+    launch "${prefix}$lid-laplace-fmm3d" "$dir-fmm3d.log" env DISTS="$dist" NS="$n" PS="$ps" \
+        DENSITY="$density" OURS="$dir" OUT="$dir-fmm3d" PROBLEMS="$FMM3D_STORE/problems-laplace" \
+        FMM3D_ROOT="$FMM3D_ROOT" VARIANTS="${lbuilds//,/ }" bash "$root/tools/fmm3d/run.sh" problems sweep match time
+    [ -n "${DRY_RUN:-}" ] || [ -s "$dir-fmm3d/matched.txt" ] || note "$lid: laplace: FMM3D matched no eps to ours"
+}
+
+# `do_laplace <prefix>`: every chosen row of Laplace's.
+do_laplace() {
+    local lid lcase leps lbuilds
+    while read -r lid lcase _ _ leps _ lbuilds; do
+        laplace_row "$1" "$lid" "$lcase" "$leps" "$lbuilds"
+    done < <(rows laplace)
+}
+
 stage() {
     case "$1" in
     problems) each any do_problems ;;
@@ -748,15 +785,19 @@ stage() {
     cross) each cross do_cross ;;
     levels) each levels do_levels ;;
     boxes) each boxes do_boxes ;;
-    dry) each any do_dry ;;
+    dry)
+        each any do_dry
+        do_laplace dry-
+        ;;
+    laplace) do_laplace "" ;;
     trace) do_trace ;;
     tier)
-        local part parts="problems grid ours eps time t1 cross levels boxes"
+        local part parts="problems grid ours eps time t1 cross levels boxes laplace"
         [ -z "${GRID_DIR:-}" ] || parts=${parts/grid /}
         for part in $parts; do stage "$part"; done
         ;;
     *)
-        echo "ch9-1-runs.sh: unknown stage $1 (problems grid ours eps time t1 cross levels boxes dry tier trace)" >&2
+        echo "ch9-1-runs.sh: unknown stage $1 (problems grid ours eps time t1 cross levels boxes laplace dry tier trace)" >&2
         exit 2
         ;;
     esac

@@ -7,14 +7,14 @@ Progress is logged in `docs/helmholtz/progress.md`; each task's plan is
 `docs/helmholtz/tasks/<ID>.md`; each milestone's gate report is
 `docs/helmholtz/gates/<milestone>.md`.
 
-Status (2026-12-17, CH9.1a2b1): **every milestone closed: HR, H0 to H9** (H9 on 2026-12-17, `docs/helmholtz/gates/H9.md`;
+Status (2026-12-17, CH9.1a2b2): **every milestone closed: HR, H0 to H9** (H9 on 2026-12-17, `docs/helmholtz/gates/H9.md`;
 the gates' reports in `docs/helmholtz/gates/`). The priority list after H9 runs in one session: CHA.5f (#390) done; CH4.7
 split into CH4.7a, CH4.7b1, CH4.7b2 (on the list) and CH4.7c (off it); CH4.7a done (#395), CH4.7b1 done (CH4.7b1a #397,
 CH4.7b1b #400: the build model per class, CH4.7b1c #403: the time rule scored per level); CHA.6 split into CHA.6a–d (all on
-the list), CHA.6a done (#399: one host plane-wave traversal for both operators, bit for bit, D9 signed off); CH9.1a2 split
-into CH9.1a2a (done, #398: several vectors, potentials only, the memory per node) and CH9.1a2b, itself split into
-CH9.1a2b1 (done: the volume grid, M26, M33) and CH9.1a2b2 (Laplace's rows); next CH4.7b2, CH9.1a2b2, CHA.6b–d, CHA.8's
-device part, CH7.8, CH9.1d. No timed run on
+the list), CHA.6a done (#399: one host plane-wave traversal for both operators, bit for bit, D9 signed off); CH9.1a2 done
+(CH9.1a2a #398: several vectors, potentials only, the memory per node; CH9.1a2b1 #401: the volume grid, M26, M33;
+CH9.1a2b2: Laplace's rows, B14 and B15, the cut over all 19 rows); next CH4.7b2, CHA.6b–d, CHA.8's device part, CH7.8,
+CH9.1d. No timed run on
 the M6. Off the list: eight H4 tasks, CH4.6b, CH4.7c, CH4.9c, CH6.1i, CH2.3e, CH2.3g, CH2.3h, CH2.1d3d, CH2.1d3c3, CHA.7d4,
 CHA.7d5, CH8.6c, CH7.5g, CH7.7, CH7.9 and the other HA tasks (CHA.5g, CHA.5h, CH8.4 and CHA.21 done, #393, #396, #394, #402). The project was renamed
 tetraleaf on 2026-11-21. The history of this line until H6.G is in
@@ -29,7 +29,7 @@ until CH4.9a2b in `git show 9401720:docs/helmholtz/roadmap.md`; until CH4.9b1 in
 c2ccf51:docs/helmholtz/roadmap.md`; until CH4.9b2 in `git show 2a65aa1:docs/helmholtz/roadmap.md`;
 until CH2.1a in `git show 72bcf40:docs/helmholtz/roadmap.md`; until CH2.1b in `git show
 2413c5b:docs/helmholtz/roadmap.md`; until CH2.1c in `git show b8d37fc:docs/helmholtz/roadmap.md`; until CH2.1e in `git show
-4f8027d:docs/helmholtz/roadmap.md`; until CH2.2a in `git show 49208e4:docs/helmholtz/roadmap.md`; until CH2.2b1 in `git show 63a7a4f:docs/helmholtz/roadmap.md`; until CH2.2b2 in `git show f47d676:docs/helmholtz/roadmap.md`; until CH2.2b3a in `git show 98ca266:docs/helmholtz/roadmap.md`; until CH2.2b3b in `git show 40814db:docs/helmholtz/roadmap.md`; until CH2.2c in `git show 394d928:docs/helmholtz/roadmap.md`; until CH2.3a in `git show 147fb28:docs/helmholtz/roadmap.md`; until CH2.3b in `git show 2f38ccf:docs/helmholtz/roadmap.md`; until CH2.1d2 in `git show db87412:docs/helmholtz/roadmap.md`; until CH2.1d3b in `git show 2d79dff:docs/helmholtz/roadmap.md`; until CH2.1d3c1 in `git show 81bd0c6:docs/helmholtz/roadmap.md`; until CH2.1d3c2 in `git show 78368d2:docs/helmholtz/roadmap.md`; until CH2.5 in `git show 3991d9d5:docs/helmholtz/roadmap.md`; until H2.G in `git show 719be362:docs/helmholtz/roadmap.md`; until CHA.9a1 in `git show 31163a28:docs/helmholtz/roadmap.md`; until CHA.9a2 in `git show 340c8665:docs/helmholtz/roadmap.md`; until CHA.9a3 in `git show c5331c30:docs/helmholtz/roadmap.md`; until CHA.8a in `git show f36be06c:docs/helmholtz/roadmap.md`; until CH2.3f1 in `git show 7b0c8156:docs/helmholtz/roadmap.md`; until CH5.1a in `git show 6fa469bf:docs/helmholtz/roadmap.md`; until CH5.1c1 in `git show 49ca355b:docs/helmholtz/roadmap.md`; until CH5.1c2 in `git show 1b4208ab:docs/helmholtz/roadmap.md`; until CH5.3 in `git show c4b8e7d2:docs/helmholtz/roadmap.md`; until the H5 gate in `git show 4c1d3422:docs/helmholtz/roadmap.md`; until CH5.4b2 in `git show 989f3bb1:docs/helmholtz/roadmap.md`; until the H5 gate's second run in `git show 3b4a1554:docs/helmholtz/roadmap.md`; until CHA.15 in `git show 6b26aff1:docs/helmholtz/roadmap.md`; until CHA.7a1 in `git show a158ea44:docs/helmholtz/roadmap.md`; until CHA.7a2 in `git show 5374aed2:docs/helmholtz/roadmap.md`; until CH8.0a in `git show 993fe2de:docs/helmholtz/roadmap.md`; until CH8.0b in `git show 0b4882f4:docs/helmholtz/roadmap.md`; until CH8.0c1 in `git show 65f8401e:docs/helmholtz/roadmap.md`; until CH8.0c2a in `git show 230d1943:docs/helmholtz/roadmap.md`; until CH8.0c2b in `git show 6c6dea2a:docs/helmholtz/roadmap.md`; until CH8.0c3 in `git show eeabc0d1:docs/helmholtz/roadmap.md`; until CHA.7b in `git show d7490c72:docs/helmholtz/roadmap.md`; until CH8.0d in `git show 8d80aa89:docs/helmholtz/roadmap.md`; until CHA.7c in `git show 1b8a7aac:docs/helmholtz/roadmap.md`; until CHA.7d1 in `git show 79aac917:docs/helmholtz/roadmap.md`; until CHA.7d2 in `git show dec4a6a7:docs/helmholtz/roadmap.md`; until CHA.7d3 in `git show 1bb73c10:docs/helmholtz/roadmap.md`; until CHA.7e1 in `git show 37f6bcda:docs/helmholtz/roadmap.md`; until the plan of 2026-12-12 in `git show 3ec30253:docs/helmholtz/roadmap.md`; until the HR, H0 and H8 gate in `git show 28debd14:docs/helmholtz/roadmap.md`; until the H7 gate in `git show 225bcd35:docs/helmholtz/roadmap.md`; until the H9 gate in `git show 4513c3a5:docs/helmholtz/roadmap.md`; until CH8.4 in `git show c34397fb:docs/helmholtz/roadmap.md`; until CH4.7a in `git show c34397fb:docs/helmholtz/roadmap.md`; until CH4.7b1a in `git show 40e0de5a:docs/helmholtz/roadmap.md`; until CH9.1a2a in `git show 2778dfe0:docs/helmholtz/roadmap.md`; until CH4.7b1b in `git show 2778dfe0:docs/helmholtz/roadmap.md`; until CH4.7b1c in `git show 3e09031a:docs/helmholtz/roadmap.md`; until CH9.1a2b1 in `git show 3e09031a:docs/helmholtz/roadmap.md`.
+4f8027d:docs/helmholtz/roadmap.md`; until CH2.2a in `git show 49208e4:docs/helmholtz/roadmap.md`; until CH2.2b1 in `git show 63a7a4f:docs/helmholtz/roadmap.md`; until CH2.2b2 in `git show f47d676:docs/helmholtz/roadmap.md`; until CH2.2b3a in `git show 98ca266:docs/helmholtz/roadmap.md`; until CH2.2b3b in `git show 40814db:docs/helmholtz/roadmap.md`; until CH2.2c in `git show 394d928:docs/helmholtz/roadmap.md`; until CH2.3a in `git show 147fb28:docs/helmholtz/roadmap.md`; until CH2.3b in `git show 2f38ccf:docs/helmholtz/roadmap.md`; until CH2.1d2 in `git show db87412:docs/helmholtz/roadmap.md`; until CH2.1d3b in `git show 2d79dff:docs/helmholtz/roadmap.md`; until CH2.1d3c1 in `git show 81bd0c6:docs/helmholtz/roadmap.md`; until CH2.1d3c2 in `git show 78368d2:docs/helmholtz/roadmap.md`; until CH2.5 in `git show 3991d9d5:docs/helmholtz/roadmap.md`; until H2.G in `git show 719be362:docs/helmholtz/roadmap.md`; until CHA.9a1 in `git show 31163a28:docs/helmholtz/roadmap.md`; until CHA.9a2 in `git show 340c8665:docs/helmholtz/roadmap.md`; until CHA.9a3 in `git show c5331c30:docs/helmholtz/roadmap.md`; until CHA.8a in `git show f36be06c:docs/helmholtz/roadmap.md`; until CH2.3f1 in `git show 7b0c8156:docs/helmholtz/roadmap.md`; until CH5.1a in `git show 6fa469bf:docs/helmholtz/roadmap.md`; until CH5.1c1 in `git show 49ca355b:docs/helmholtz/roadmap.md`; until CH5.1c2 in `git show 1b4208ab:docs/helmholtz/roadmap.md`; until CH5.3 in `git show c4b8e7d2:docs/helmholtz/roadmap.md`; until the H5 gate in `git show 4c1d3422:docs/helmholtz/roadmap.md`; until CH5.4b2 in `git show 989f3bb1:docs/helmholtz/roadmap.md`; until the H5 gate's second run in `git show 3b4a1554:docs/helmholtz/roadmap.md`; until CHA.15 in `git show 6b26aff1:docs/helmholtz/roadmap.md`; until CHA.7a1 in `git show a158ea44:docs/helmholtz/roadmap.md`; until CHA.7a2 in `git show 5374aed2:docs/helmholtz/roadmap.md`; until CH8.0a in `git show 993fe2de:docs/helmholtz/roadmap.md`; until CH8.0b in `git show 0b4882f4:docs/helmholtz/roadmap.md`; until CH8.0c1 in `git show 65f8401e:docs/helmholtz/roadmap.md`; until CH8.0c2a in `git show 230d1943:docs/helmholtz/roadmap.md`; until CH8.0c2b in `git show 6c6dea2a:docs/helmholtz/roadmap.md`; until CH8.0c3 in `git show eeabc0d1:docs/helmholtz/roadmap.md`; until CHA.7b in `git show d7490c72:docs/helmholtz/roadmap.md`; until CH8.0d in `git show 8d80aa89:docs/helmholtz/roadmap.md`; until CHA.7c in `git show 1b8a7aac:docs/helmholtz/roadmap.md`; until CHA.7d1 in `git show 79aac917:docs/helmholtz/roadmap.md`; until CHA.7d2 in `git show dec4a6a7:docs/helmholtz/roadmap.md`; until CHA.7d3 in `git show 1bb73c10:docs/helmholtz/roadmap.md`; until CHA.7e1 in `git show 37f6bcda:docs/helmholtz/roadmap.md`; until the plan of 2026-12-12 in `git show 3ec30253:docs/helmholtz/roadmap.md`; until the HR, H0 and H8 gate in `git show 28debd14:docs/helmholtz/roadmap.md`; until the H7 gate in `git show 225bcd35:docs/helmholtz/roadmap.md`; until the H9 gate in `git show 4513c3a5:docs/helmholtz/roadmap.md`; until CH8.4 in `git show c34397fb:docs/helmholtz/roadmap.md`; until CH4.7a in `git show c34397fb:docs/helmholtz/roadmap.md`; until CH4.7b1a in `git show 40e0de5a:docs/helmholtz/roadmap.md`; until CH9.1a2a in `git show 2778dfe0:docs/helmholtz/roadmap.md`; until CH4.7b1b in `git show 2778dfe0:docs/helmholtz/roadmap.md`; until CH4.7b1c in `git show 3e09031a:docs/helmholtz/roadmap.md`; until CH9.1a2b1 in `git show 3e09031a:docs/helmholtz/roadmap.md`; until CH9.1a2b2 in `git show ad148fad:docs/helmholtz/roadmap.md`.
 
 ## How `/next-task` reads this file
 
@@ -41,18 +41,23 @@ until CH2.1a in `git show 72bcf40:docs/helmholtz/roadmap.md`; until CH2.1b in `g
 - A task is **runnable** when it is open, has no branch or open PR, and everything in its
   *Needs* is done: the tasks ticked on `main`, the decisions signed off in the table below.
   Every task also needs **D0**.
-- `/next-task` takes the first runnable task of the **priority list** below, in its order.
+- `/next-task` takes the first runnable task of the **priority list** below, in its order
+  (from 2026-12-18: the next runnable group of its lane, "The merged groups" below).
   If the first open task of the list waits only for decisions, it asks the user for them
   first. If no task of the list is runnable (the rest wait for a merge, a machine run or a
   sign-off), it says what the list waits for and stops; it takes a task off the list only
   when the user names one. With the list empty or all ticked, it takes the first runnable
   task in the order of this file, as before.
-- From 2026-12-12 to H9.G the list ran in three lanes ("The plan to H9.G" below). From 2026-12-17
-  the priority list after H9 runs in one session on the development Mac, in its order; a PR with no
-  question and no pending run is merged by its session on green until that list is done (the H9
-  gate, question 4). No timed run goes to the M6 (the plan's decision 3).
-- A task too big for one reviewable PR is split here into lettered sub-tasks (CH3.1a,
-  CH3.1b), each with its own *Done when* and *Needs*, before it starts.
+- From 2026-12-12 to H9.G the list ran in three lanes ("The plan to H9.G" below). On 2026-12-17
+  the priority list after H9 ran in one session. From 2026-12-18 the open tasks run as **merged
+  groups in three lanes** ("The merged groups" below; the user, 2026-12-17): `/next-task` takes the
+  next runnable group of its lane, and one group is one branch and one PR. A PR with no question
+  and no pending run is merged by its session on green until the groups are done. No timed run
+  goes to the M6 (the plan's decision 3).
+- Size alone no longer splits a task or a group (the user, 2026-12-17: PRs may be much larger
+  than before). Split only where a sign-off or a machine run would otherwise hold work that need
+  not wait for it; a split gets lettered sub-tasks (CH3.1a, CH3.1b), each with its own *Done when*
+  and *Needs*, before it starts.
 - Each milestone is mirrored as a GitHub issue (labels `enhancement`, `helmholtz`), ticked
   and closed from this file on every push to `main` (tools/roadmap/README.md). Change this
   file, never the issues; a task's PR ends with `Part of #<n>`, its milestone's issue.
@@ -111,7 +116,58 @@ good"): CH8.1c closed into CH8.2; the Helmholtz device operator's skeleton, with
 level and kind, in CH7.2's PR; one CONVENTIONS change for the dipole convention and §3.15 "Precision
 and range" (CH9.0a).
 
+## The merged groups (2026-12-17)
+
+Set by the user on 2026-12-17 ("yes to all three, open the rules PR"), on a review of the open tasks that
+the user asked for that day, "under the assumption that the size of PRs in terms of code can be much
+larger than now". It replaces the priority list after H9 (below) from 2026-12-18. The rule of the
+review: tasks are merged where they edit the same code or share a machine campaign or a refit, so that
+the larger PR saves a campaign, a refit or a second pass over the same files, not only a review.
+
+**Work in flight finishes as it is.** CHA.6b (Mac lane), CH4.7b2a (locust lane) and CH4.7b2d1 (Kathleen
+lane), with their splits (CH4.7b2 into CH4.7b2a–d, CH4.7b2d into CH4.7b2d1–d2), land as their own PRs;
+the groups below take what remains.
+
+**The groups.** One branch `tbetcke/h-group-<letter>` and one PR per group; its *Done when* is every
+member's, its *Needs* every member's outside the group, its *Machines* the union. The PR ticks each
+member's line, keeps one plan file `docs/helmholtz/tasks/group-<letter>.md` and one progress entry, and
+runs one timing campaign per machine for the whole group (D9 included), comparing commit by commit
+where a time moves. A member the group finds not worth doing is closed by the
+recommended option, recorded. **Every question takes the recommended option and the lanes run
+autonomously** (the user, 2026-12-17: "whenever the agents have questions about the implementation the
+recommended option should be chosen", then "choice of recommended option should be interpreted broadly.
+the remaining implementation steps should be able to run autonomously"): members' *Sign-off*s, defaults,
+Laplace's bits (with constraint 1's checks still run), closing a member and CONVENTIONS changes included.
+Each is recorded in the decision table, the plan and the PR's "Decisions taken as recommended", for the
+user to read after the merge; `.claude/skills/next-task/SKILL.md`, "Lanes", has the rule and the limits
+that stay (no timed run on the M6, Kathleen's job sizes, one campaign per machine).
+
+| Group | Lane | Members, in order | Why one PR |
+|---|---|---|---|
+| A | Mac | CHA.6c, CHA.6d | Both on CHA.6a's `driver::plane`; CHA.6d's anchor is the D9 set CHA.6b and CHA.6c owe anyway (bisect bounded to the commits of Phase 4S to CHR.2's baseline). |
+| B | locust | CHA.8's device part (C19: `device_shared.rs`, `helmholtz/device/`), CH7.8, CH7.9, CH7.5g | The split is "before CH7.8"; CH7.9 measures the near-pair crossovers "with CH7.5g"; the device constants are measured after residency, which changes the transfers. The moves stay their own commits. |
+| C | Kathleen | CH4.7b2c, CH4.7b2d2, CHA.13a, CHA.7d5, CH4.3f, CH4.7b2b, CH4.7c | CH4.7b2b's choice is priced by the time rule and `HelmholtzCosts`, which CHA.13a, CHA.7d5 and CH4.3f refit; apart, each refit moves the choices and CH4.7b2b's campaign runs again. CH4.3f's drift diagnosis and CHA.13a's isolating stage come first; CH4.7c runs on the same cases. |
+| D | Kathleen | CH2.3h, CH2.3g, CH2.1d3d, CH2.1d3c3, CHA.7d4 | Yukawa on the host. CH2.3h's degrees reopen the calibrations; Yukawa's constants (CHA.7d4, CH2.1d3c3's Rotation refit) are fitted once, at the end. |
+| E | Kathleen | CHA.8's `tetraleaf-plan/src/exchange.rs` split (C22), CH2.3e, CH8.6c | CH2.3e needs a send predicate per level, the one CHA.8 gives `LevelExchange::new`. CH8.6c has no caller: closed if the recommendation is to close it. |
+| F | Mac (code), its D9 in the locust and Kathleen lanes' free slots | CHA.12, CH4.0f, CH4.2d, CH4.9c | All in tetraleaf-simd, with CI's x86_64 and arm64 jobs and D9 under constraint 1; CHA.12 reshapes the entry points the other three add. CH4.9c's new Laplace bits are taken as recommended, with constraint 1's checks. |
+| G | Kathleen | CHA.14, CH4.0g, CH4.0k | Laplace's octree and plan build: measured first on Kathleen, the outputs bit for bit, one D9 (on locust and Kathleen, not the M6). |
+| H | Mac | CHA.4, the rest of CHA.8 (moves only, but for E's and B's parts) | CHA.8 makes `mpi_exec.rs` and `mpi_regressions.rs` directories of modules; CHA.4 moves the same tests' `union`, `share` and `union_points`. CHA.8's "one PR per file" is dropped. It lands early or in a quiet hour: it moves files every lane touches. |
+| I | Mac | CHA.9, CHA.10 | Documents, scripts and manifests, no timings; CHA.9's "one crate per PR" is dropped. CHA.10's octree manifest migration taken as recommended. |
+
+**Alone.** CH9.1d (with CH6.1i's runs) last, by the first lane free once B and C are merged, so that it
+measures the final defaults; CHA.19 in the locust lane after B (CH7.8 keeps the CPU runtime's CI while it
+is built), then CH7.7; CH4.6b and CH4.0l off the lanes (CH4.0l a candidate to close: H4's diagonal form
+takes its levels).
+
+**Order and lanes.** Mac lane: CHA.6b, A, H, I, F. locust lane: CH4.7b2a, B, CHA.19, CH7.7. Kathleen
+lane: CH4.7b2d1, C, D, G, E. Each lane keeps the rules of `.claude/skills/next-task/SKILL.md`,
+"Lanes": its own worktree and target directory, its own PRs, the Kathleen lane alone rewriting the
+Status paragraph. **One timing campaign per machine at a time**: a lane that needs a run on the other
+lane's machine (C on locust, A and F on both) messages that lane's session and waits for its go.
+
 ## Priority list after H9 (2026-12-17)
+
+Replaced from 2026-12-18 by "The merged groups" above.
 
 Set by the user on 2026-12-17 at the H9 gate ("1-4 as recommended"; `docs/helmholtz/gates/H9.md` §6 and question 4), from
 CH9.1c2 §7's ranking of the open tasks by the cases they would move. One session, no lanes; each PR with no question and
@@ -126,7 +182,7 @@ no pending run merged on green until the list is done. The earlier list (below) 
 4. CHA.8's device part: the shared device plumbing and `helmholtz/device/` split (review 2026-12-16, C19), before CH7.8
 5. CH7.8 The Helmholtz expansions resident on the device (A30, A33, B39, G7)
 6. CH9.1a2 The harness's remaining rows: CH9.1a2a, CH9.1a2b (CH9.1a2b1, CH9.1a2b2) (split at CH9.1a2a's and CH9.1a2b1's
-   plans, 2026-12-17)
+   plans, 2026-12-17); done
 7. CH9.1d The matrix beyond the two-hour budget (with G9's per-level table)
 
 Off the list: every other open task (the earlier list's "Off the list" below), and the rest of CHA.8.
@@ -1305,7 +1361,7 @@ Condensed at the gate (2026-12-14); the lines in full in `git show 28debd14:docs
 - [x] **CH9.1a The harness and the matrix.** Done in CH9.1a1; CH9.1a2 open.
 - [x] **CH9.1a1 The matrix, the harness and the dry run.** `helmholtz-ch9-1a.md`. 99 rows in six tiers,
   `ch9-1-runs.sh`. Signed off on #344: Q1 "Yes", Q2 "Yes", Q3 "the two-hour budget (Kathleen lane's proposal)".
-- [ ] **CH9.1a2 The harness's remaining rows.** Off the priority list at CH9.1a1's question 3 (none of its rows is in
+- [x] **CH9.1a2 The harness's remaining rows.** Off the priority list at CH9.1a1's question 3 (none of its rows is in
   the two-hour budget); CH9.1d's first part. On the priority list from 2026-12-17, item 6 (the H9 gate, question 4; the
   user: "1-4 as recommended"). *Done when:* the rows CH9.1a1 marks CH9.1a2 run in the harness:
   several vectors (FMM3D's `hfmm3d_s_c_g_vec` in the driver, ours `--vectors`) and potentials only (`hfmm3d_s_c_p`,
@@ -1319,16 +1375,16 @@ Condensed at the gate (2026-12-14); the lines in full in `git show 28debd14:docs
   and PG (`hfmm3d_s_c_g_vec`, `hfmm3d_s_c_p`, `_p_vec`, checked to 3.5·10⁻¹⁶), `helmholtz_fmm3d --vectors`,
   `--no-gradients`, `--node-memory`; the ten rows' dry runs (Kathleen 693424, locust), 5.1 h and 2.0 h of the matrix; 8
   vectors at N ≥ 2·10⁶ `fastker` alone (FMM3D's `default` out of memory). Report `helmholtz-ch9-1a2a.md`. No sign-off.
-- [ ] **CH9.1a2b The new problems: the volume grid and Laplace's rows.** Split on 2026-12-17 at CH9.1a2b1's plan into
+- [x] **CH9.1a2b The new problems: the volume grid and Laplace's rows.** Split on 2026-12-17 at CH9.1a2b1's plan into
   CH9.1a2b1 (the volume grid, Helmholtz) and CH9.1a2b2 (Laplace's rows: the Laplace harness, `tetraleaf-bench`,
   `tools/scaling/`), both on the priority list (item 6).
 - [x] **CH9.1a2b1 The volume grid.** `Workload::Grid` (`grid:<n>`, m³ cell centres), W1–W4 bit for bit; the FMM within ε
   on 16³ at real, imaginary and complex k; the six `m26`, `m33` rows' dry runs (Kathleen 693489, locust), 0.10 h and 0.12 h.
   Report `helmholtz-ch9-1a2b1.md`. No sign-off.
-- [ ] **CH9.1a2b2 Laplace's rows.** *Done when:* the constant density in Laplace's T9 problems (B15) and the T9 sweep
-  under Laplace's defaults (PlaneWave, B14; T9's is `--strategy batched`) as the matrix's `laplace` runs; the 3 rows
-  (b14, b15) with their dry-run seconds on Kathleen and locust and the matrix's cut redone over all 19 rows of CH9.1a2.
-  *Needs:* CH9.1a2b1. *Machines:* Kathleen, locust.
+- [x] **CH9.1a2b2 Laplace's rows.** `scaling::ChargeDensity` (`--density`, `Random` the default, every workload bit for
+  bit), the problem file's density (code + 16), `t9-fmm3d`'s `T9_DISTS`/`T9_STRATEGY`/`T9_DENSITY`, the matrix's stage
+  `laplace`; the 3 rows' dry runs (Kathleen 693528, locust; ours PlaneWave, on the cube T9's Batched φ, ∇φ within 2 %), 0.28–0.44 h
+  per row; the 19 rows 6.33 h and 3.08 h. Report `helmholtz-ch9-1a2b2.md`. No sign-off.
 - [x] **CH9.1b The Kathleen runs.** `helmholtz-ch9-1b.md`. 20 rows on one node (692477), four splits (the user: "4 splits
   (Recommended)"), 4 × 10 the node's split; 2 and 4 nodes labelled apart ("As proposed (Recommended)").
 - [x] **CH9.1c The report.** Done in CH9.1c1 and CH9.1c2.
@@ -1354,6 +1410,8 @@ Condensed at the gate (2026-12-14); the lines in full in `git show 28debd14:docs
   Also (CH9.1a2a §3): `v8-w1-500` and `v8-w3-100` on `fastker` alone (FMM3D's `default` cannot allocate its plane-wave
   workspace with 8 vectors at N ≥ 2·10⁶), Kathleen's `v8-w1-500` grid without its 3·10⁻³ (killed at 188 GB): its matches
   from the remaining eps, named in the report; the `memory` rows beside FMM3D's launch peak, two measures (CH9.1c).
+  Also (CH9.1a2b2): `ch9-1c-tables.py`'s `expected_outputs` taught the `laplace` run (`laplace-<id>/`,
+  `laplace-<id>-fmm3d/matched.txt`); B15 at p = 8 compared off matched accuracy (FMM3D's plateau, 8.6× ours' error), named.
   On the priority list from 2026-12-17, item 7 (the H9 gate, question 4).
 - [x] **H9.G Gate.** Report `docs/helmholtz/gates/H9.md`; on H7.G's review (`docs/reviews/2026-12-16-H7.md`), carried with
   each finding's status at 4513c3a5. Signed off 2026-12-17 (the user: "1-4 as recommended"): H9 closed; C1–C3 applied to
