@@ -249,7 +249,7 @@ fn run_at<T: SimdScalar + Equivalence + Default>(
                 .map(|x| RealScalar::to_f64(*x).to_bits()),
         );
     }
-    let op = fmm.operator();
+    let op = fmm.report().operator();
     // The class transforms, which every rank builds: those of the largest degree with Classes.
     let transforms = (0..fmm.nlevels())
         .filter(|&l| op.m2l_on(l) == HelmholtzM2l::Classes)
@@ -267,8 +267,8 @@ fn run_at<T: SimdScalar + Equivalence + Default>(
         diagonal: (0..fmm.nlevels()).map(|l| op.diagonal_classes(l)).collect(),
         diagonal_bytes: op.diagonal_table_bytes(),
         diagonal_on_rank: op.diagonal_bytes_on_rank(),
-        ranks_per_node: fmm.ranks_per_node(),
-        node_tables: fmm.node_tables(),
+        ranks_per_node: fmm.report().ranks_per_node(),
+        node_tables: fmm.report().node_tables(),
         signatures: op.diagonal_counts().signatures.iter().sum::<usize>() as u64,
         node_signatures: op.node_signatures(),
         unions: (0..fmm.nlevels())
@@ -295,7 +295,7 @@ fn run_at<T: SimdScalar + Equivalence + Default>(
         rcr_block_levels: (0..fmm.nlevels())
             .filter(|&l| op.tables().m2l_blocks_stored(l))
             .count(),
-        global: fmm.global_locals(),
+        global: fmm.report().global_locals(),
     };
     // The FMM, and with it the node's windows, dropped here on every rank alike.
     drop(fmm);
@@ -895,7 +895,7 @@ fn check_signature_budget(scenario: &Scenario, comm: &SimpleCommunicator) {
         .tune(|t| t.diagonal_budget(1 << 50))
         .build::<f64, _>(&inputs.sources, &inputs.targets, comm)
         .unwrap_or_else(|error| panic!("rank {}: the build: {error}", comm.rank()));
-    let op = fmm.operator();
+    let op = fmm.report().operator();
     let unions = op
         .diagonal_node_sources()
         .expect("the node's unions are counted under a budget")
@@ -904,7 +904,7 @@ fn check_signature_budget(scenario: &Scenario, comm: &SimpleCommunicator) {
         .filter(|&l| op.diagonal_classes(l).is_some())
         .map(|l| (l, fmm.degrees()[l]))
         .collect();
-    let ranks = fmm.ranks_per_node();
+    let ranks = fmm.report().ranks_per_node();
     drop(fmm);
     let budget = levels
         .iter()
@@ -985,11 +985,11 @@ fn check_diagonal_wiring(scenario: &Scenario, comm: &SimpleCommunicator) {
         let fmm = b
             .build::<f64, _>(&inputs.sources, &inputs.targets, comm)
             .unwrap_or_else(|error| panic!("rank {}: the build: {error}", comm.rank()));
-        let op = fmm.operator();
+        let op = fmm.report().operator();
         let got = (
             op.diagonal_budget(),
             op.diagonal_tables_budget(),
-            fmm.ranks_per_node(),
+            fmm.report().ranks_per_node(),
             op.diagonal_node_sources().map(<[usize]>::to_vec),
         );
         drop(fmm);

@@ -7,21 +7,16 @@ Progress is logged in `docs/helmholtz/progress.md`; each task's plan is
 `docs/helmholtz/tasks/<ID>.md`; each milestone's gate report is
 `docs/helmholtz/gates/<milestone>.md`.
 
-Status (2026-12-16, the plan to H9.G): **HR, H0, H1, H2, H3, H4, H5, H6, H7 and H8 closed** (H7 on 2026-12-16:
-`docs/helmholtz/gates/H7.md`, review `docs/reviews/2026-12-16-H7.md`, which H9.G carries; HR, H0 and H8 in one gate run,
-2026-12-14: `gates/HR.md`, `gates/H0.md`, `gates/H8.md`, review `docs/reviews/2026-12-14-H8.md`; `gates/H1.md`, 2026-11-19;
-`gates/H2.md`, 2026-12-04; `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H5.md`, 2026-12-08; `gates/H6.md`,
-2026-11-12). H9 is open, to close by 2026-12-18 ("The plan to H9.G" below). Kathleen lane (item 21): its list done (CH9.1b,
-CHA.20; off the list CH8.3, CH8.5, CH8.7, CH8.8 and CH8.9 by name: no translations above the first far level, the cut
-stays off and 40 × 1 the faster split at four nodes on W1 and the under-resolved W3 at 10⁻⁶, `MultipoleBuffers::Shared` and the top's cap 1 GiB per node the defaults). locust lane
-(item 22): done with H7.G (the Helmholtz device path f64 on CUDA and the CPU runtime, every kind on the device by default;
-CH7.6 on locust: the host ÷ FMM3D 0.33, the device's evaluation ÷ FMM3D's 0.21 and 1.18× the host's 1 × 72, the per-call
-regions its cost). Mac lane (item 23): CH9.0a, CH0.8b, CH9.0b, CH9.1a (CH9.1a1) and CH9.1c1 done (and, off the list,
-CH9.0c1–c3 and CHA.5a–e); CH9.1c2 done 2026-12-17 (CH9.1's report, `helmholtz-ch9-1c.md`; ours rerun on both machines); next H9.G. No timed run
-on the M6. Off the list: eight H4 tasks, CH4.6b, CH4.9c, CH6.1i, CH2.3e, CH2.3g, CH2.3h, CH2.1d3d, CH2.1d3c3, CHA.7d4,
-CHA.7d5, CH8.4, CH8.6c, CH7.5g, CH7.7, CH7.8 (first for the device after H9.G), CH7.9, CHA.5g, CHA.21, CH9.0c, CH9.1a2 and
-CH9.1d (which holds the earlier reviews' Alsos for CH9.1). The project was renamed tetraleaf on 2026-11-21. Of H9, CH9.0a,
-CH9.0b, CH9.1 (CH9.1a1, CH9.1b, CH9.1c1, CH9.1c2) are done. The history of this line until H6.G is in
+Status (2026-12-17, H9.G): **every milestone closed: HR, H0, H1, H2, H3, H4, H5, H6, H7, H8 and H9** (H9 on 2026-12-17:
+`docs/helmholtz/gates/H9.md`, on H7.G's review `docs/reviews/2026-12-16-H7.md`, carried; H7 on 2026-12-16, `gates/H7.md`;
+HR, H0 and H8 in one gate run, 2026-12-14, review `docs/reviews/2026-12-14-H8.md`; `gates/H1.md`, 2026-11-19; `gates/H2.md`,
+2026-12-04; `gates/H3.md`, 2026-11-02; `gates/H4.md`, 2026-11-25; `gates/H5.md`, 2026-12-08; `gates/H6.md`, 2026-11-12).
+The final comparison (CH9.1, `helmholtz-ch9-1c.md`): ours under every default ÷ FMM3D at matched accuracy 0.44 on Kathleen
+and 0.33 on locust, the 9 flagged runs (kD = 10) all our build (CH4.7). The lanes of 2026-12-12 ended with H9.G; the
+priority list after H9 (2026-12-17) runs in one session: CHA.5f (done, #390), then CH4.7, CHA.6, CHA.8's device part,
+CH7.8, CH9.1a2, CH9.1d. No timed run on the M6. Off the list: eight H4 tasks, CH4.6b, CH4.9c, CH6.1i, CH2.3e, CH2.3g, CH2.3h,
+CH2.1d3d, CH2.1d3c3, CHA.7d4, CHA.7d5, CH8.4, CH8.6c, CH7.5g, CH7.7, CH7.9, CHA.5h (CHA.5g done, by name), CHA.21 and the other HA tasks. The
+project was renamed tetraleaf on 2026-11-21. The history of this line until H6.G is in
 `progress.md` and in this file's history (`git show 4b5b37f:docs/helmholtz/roadmap.md`); until H1.G
 in `git show 8475009:docs/helmholtz/roadmap.md`; until the H4 gate in `git show
 4d28d41:docs/helmholtz/roadmap.md`; until its second run in `git show 03bc2bd:docs/helmholtz/roadmap.md`;
@@ -33,7 +28,7 @@ until CH4.9a2b in `git show 9401720:docs/helmholtz/roadmap.md`; until CH4.9b1 in
 c2ccf51:docs/helmholtz/roadmap.md`; until CH4.9b2 in `git show 2a65aa1:docs/helmholtz/roadmap.md`;
 until CH2.1a in `git show 72bcf40:docs/helmholtz/roadmap.md`; until CH2.1b in `git show
 2413c5b:docs/helmholtz/roadmap.md`; until CH2.1c in `git show b8d37fc:docs/helmholtz/roadmap.md`; until CH2.1e in `git show
-4f8027d:docs/helmholtz/roadmap.md`; until CH2.2a in `git show 49208e4:docs/helmholtz/roadmap.md`; until CH2.2b1 in `git show 63a7a4f:docs/helmholtz/roadmap.md`; until CH2.2b2 in `git show f47d676:docs/helmholtz/roadmap.md`; until CH2.2b3a in `git show 98ca266:docs/helmholtz/roadmap.md`; until CH2.2b3b in `git show 40814db:docs/helmholtz/roadmap.md`; until CH2.2c in `git show 394d928:docs/helmholtz/roadmap.md`; until CH2.3a in `git show 147fb28:docs/helmholtz/roadmap.md`; until CH2.3b in `git show 2f38ccf:docs/helmholtz/roadmap.md`; until CH2.1d2 in `git show db87412:docs/helmholtz/roadmap.md`; until CH2.1d3b in `git show 2d79dff:docs/helmholtz/roadmap.md`; until CH2.1d3c1 in `git show 81bd0c6:docs/helmholtz/roadmap.md`; until CH2.1d3c2 in `git show 78368d2:docs/helmholtz/roadmap.md`; until CH2.5 in `git show 3991d9d5:docs/helmholtz/roadmap.md`; until H2.G in `git show 719be362:docs/helmholtz/roadmap.md`; until CHA.9a1 in `git show 31163a28:docs/helmholtz/roadmap.md`; until CHA.9a2 in `git show 340c8665:docs/helmholtz/roadmap.md`; until CHA.9a3 in `git show c5331c30:docs/helmholtz/roadmap.md`; until CHA.8a in `git show f36be06c:docs/helmholtz/roadmap.md`; until CH2.3f1 in `git show 7b0c8156:docs/helmholtz/roadmap.md`; until CH5.1a in `git show 6fa469bf:docs/helmholtz/roadmap.md`; until CH5.1c1 in `git show 49ca355b:docs/helmholtz/roadmap.md`; until CH5.1c2 in `git show 1b4208ab:docs/helmholtz/roadmap.md`; until CH5.3 in `git show c4b8e7d2:docs/helmholtz/roadmap.md`; until the H5 gate in `git show 4c1d3422:docs/helmholtz/roadmap.md`; until CH5.4b2 in `git show 989f3bb1:docs/helmholtz/roadmap.md`; until the H5 gate's second run in `git show 3b4a1554:docs/helmholtz/roadmap.md`; until CHA.15 in `git show 6b26aff1:docs/helmholtz/roadmap.md`; until CHA.7a1 in `git show a158ea44:docs/helmholtz/roadmap.md`; until CHA.7a2 in `git show 5374aed2:docs/helmholtz/roadmap.md`; until CH8.0a in `git show 993fe2de:docs/helmholtz/roadmap.md`; until CH8.0b in `git show 0b4882f4:docs/helmholtz/roadmap.md`; until CH8.0c1 in `git show 65f8401e:docs/helmholtz/roadmap.md`; until CH8.0c2a in `git show 230d1943:docs/helmholtz/roadmap.md`; until CH8.0c2b in `git show 6c6dea2a:docs/helmholtz/roadmap.md`; until CH8.0c3 in `git show eeabc0d1:docs/helmholtz/roadmap.md`; until CHA.7b in `git show d7490c72:docs/helmholtz/roadmap.md`; until CH8.0d in `git show 8d80aa89:docs/helmholtz/roadmap.md`; until CHA.7c in `git show 1b8a7aac:docs/helmholtz/roadmap.md`; until CHA.7d1 in `git show 79aac917:docs/helmholtz/roadmap.md`; until CHA.7d2 in `git show dec4a6a7:docs/helmholtz/roadmap.md`; until CHA.7d3 in `git show 1bb73c10:docs/helmholtz/roadmap.md`; until CHA.7e1 in `git show 37f6bcda:docs/helmholtz/roadmap.md`; until the plan of 2026-12-12 in `git show 3ec30253:docs/helmholtz/roadmap.md`; until the HR, H0 and H8 gate in `git show 28debd14:docs/helmholtz/roadmap.md`; until the H7 gate in `git show 225bcd35:docs/helmholtz/roadmap.md`.
+4f8027d:docs/helmholtz/roadmap.md`; until CH2.2a in `git show 49208e4:docs/helmholtz/roadmap.md`; until CH2.2b1 in `git show 63a7a4f:docs/helmholtz/roadmap.md`; until CH2.2b2 in `git show f47d676:docs/helmholtz/roadmap.md`; until CH2.2b3a in `git show 98ca266:docs/helmholtz/roadmap.md`; until CH2.2b3b in `git show 40814db:docs/helmholtz/roadmap.md`; until CH2.2c in `git show 394d928:docs/helmholtz/roadmap.md`; until CH2.3a in `git show 147fb28:docs/helmholtz/roadmap.md`; until CH2.3b in `git show 2f38ccf:docs/helmholtz/roadmap.md`; until CH2.1d2 in `git show db87412:docs/helmholtz/roadmap.md`; until CH2.1d3b in `git show 2d79dff:docs/helmholtz/roadmap.md`; until CH2.1d3c1 in `git show 81bd0c6:docs/helmholtz/roadmap.md`; until CH2.1d3c2 in `git show 78368d2:docs/helmholtz/roadmap.md`; until CH2.5 in `git show 3991d9d5:docs/helmholtz/roadmap.md`; until H2.G in `git show 719be362:docs/helmholtz/roadmap.md`; until CHA.9a1 in `git show 31163a28:docs/helmholtz/roadmap.md`; until CHA.9a2 in `git show 340c8665:docs/helmholtz/roadmap.md`; until CHA.9a3 in `git show c5331c30:docs/helmholtz/roadmap.md`; until CHA.8a in `git show f36be06c:docs/helmholtz/roadmap.md`; until CH2.3f1 in `git show 7b0c8156:docs/helmholtz/roadmap.md`; until CH5.1a in `git show 6fa469bf:docs/helmholtz/roadmap.md`; until CH5.1c1 in `git show 49ca355b:docs/helmholtz/roadmap.md`; until CH5.1c2 in `git show 1b4208ab:docs/helmholtz/roadmap.md`; until CH5.3 in `git show c4b8e7d2:docs/helmholtz/roadmap.md`; until the H5 gate in `git show 4c1d3422:docs/helmholtz/roadmap.md`; until CH5.4b2 in `git show 989f3bb1:docs/helmholtz/roadmap.md`; until the H5 gate's second run in `git show 3b4a1554:docs/helmholtz/roadmap.md`; until CHA.15 in `git show 6b26aff1:docs/helmholtz/roadmap.md`; until CHA.7a1 in `git show a158ea44:docs/helmholtz/roadmap.md`; until CHA.7a2 in `git show 5374aed2:docs/helmholtz/roadmap.md`; until CH8.0a in `git show 993fe2de:docs/helmholtz/roadmap.md`; until CH8.0b in `git show 0b4882f4:docs/helmholtz/roadmap.md`; until CH8.0c1 in `git show 65f8401e:docs/helmholtz/roadmap.md`; until CH8.0c2a in `git show 230d1943:docs/helmholtz/roadmap.md`; until CH8.0c2b in `git show 6c6dea2a:docs/helmholtz/roadmap.md`; until CH8.0c3 in `git show eeabc0d1:docs/helmholtz/roadmap.md`; until CHA.7b in `git show d7490c72:docs/helmholtz/roadmap.md`; until CH8.0d in `git show 8d80aa89:docs/helmholtz/roadmap.md`; until CHA.7c in `git show 1b8a7aac:docs/helmholtz/roadmap.md`; until CHA.7d1 in `git show 79aac917:docs/helmholtz/roadmap.md`; until CHA.7d2 in `git show dec4a6a7:docs/helmholtz/roadmap.md`; until CHA.7d3 in `git show 1bb73c10:docs/helmholtz/roadmap.md`; until CHA.7e1 in `git show 37f6bcda:docs/helmholtz/roadmap.md`; until the plan of 2026-12-12 in `git show 3ec30253:docs/helmholtz/roadmap.md`; until the HR, H0 and H8 gate in `git show 28debd14:docs/helmholtz/roadmap.md`; until the H7 gate in `git show 225bcd35:docs/helmholtz/roadmap.md`; until the H9 gate in `git show 4513c3a5:docs/helmholtz/roadmap.md`.
 
 ## How `/next-task` reads this file
 
@@ -51,10 +46,10 @@ until CH2.1a in `git show 72bcf40:docs/helmholtz/roadmap.md`; until CH2.1b in `g
   sign-off), it says what the list waits for and stops; it takes a task off the list only
   when the user names one. With the list empty or all ticked, it takes the first runnable
   task in the order of this file, as before.
-- From 2026-12-12 the list runs in three lanes ("The plan to H9.G" below), each a session on the
-  development Mac. A session is started with a task of its lane by name (`/next-task CH7.2`) and
-  takes that lane's tasks only; without a name `/next-task` says which task each lane has next and
-  asks. No timed run goes to the M6 (the plan's decision 3).
+- From 2026-12-12 to H9.G the list ran in three lanes ("The plan to H9.G" below). From 2026-12-17
+  the priority list after H9 runs in one session on the development Mac, in its order; a PR with no
+  question and no pending run is merged by its session on green until that list is done (the H9
+  gate, question 4). No timed run goes to the M6 (the plan's decision 3).
 - A task too big for one reviewable PR is split here into lettered sub-tasks (CH3.1a,
   CH3.1b), each with its own *Done when* and *Needs*, before it starts.
 - Each milestone is mirrored as a GitHub issue (labels `enhancement`, `helmholtz`), ticked
@@ -69,6 +64,9 @@ until CH2.1a in `git show 72bcf40:docs/helmholtz/roadmap.md`; until CH2.1b in `g
   milestone, has no gate and no issue, so a CHA task's PR has no `Part of` line.
 
 ## The plan to H9.G: three lanes (2026-12-12)
+
+Ended at H9.G on 2026-12-17, its aim met a day early (`gates/H9.md` §8). Decisions 3 (no timed run on the M6), 4 (merging
+on green, renewed until the priority list after H9 is done) and 11 (one campaign per milestone) carry over; the lanes end.
 
 Signed off by the user on 2026-12-12 ("The proposal looks good. All decisions as recommended, apart from the M6 timed run. All timed runs should be outside the M6"),
 on a review of the open tasks that the user asked for that day, to close every milestone by Friday
@@ -112,7 +110,23 @@ good"): CH8.1c closed into CH8.2; the Helmholtz device operator's skeleton, with
 level and kind, in CH7.2's PR; one CONVENTIONS change for the dipole convention and §3.15 "Precision
 and range" (CH9.0a).
 
-## Priority list: the path to H4, then H2, H5, H8 and H7
+## Priority list after H9 (2026-12-17)
+
+Set by the user on 2026-12-17 at the H9 gate ("1-4 as recommended"; `docs/helmholtz/gates/H9.md` §6 and question 4), from
+CH9.1c2 §7's ranking of the open tasks by the cases they would move. One session, no lanes; each PR with no question and
+no pending run merged on green until the list is done. The earlier list (below) is done.
+
+1. CHA.5f `Plan`'s near-rule forms folded (#390, merged 2026-12-17); done
+2. CH4.7 The form choice prices the tables' build for small trees (all 9 flagged runs of the final comparison)
+3. CHA.6 One plane-wave M2L traversal, with B42's anchor for D9 on locust and Kathleen
+4. CHA.8's device part: the shared device plumbing and `helmholtz/device/` split (review 2026-12-16, C19), before CH7.8
+5. CH7.8 The Helmholtz expansions resident on the device (A30, A33, B39, G7)
+6. CH9.1a2 The harness's remaining rows
+7. CH9.1d The matrix beyond the two-hour budget (with G9's per-level table)
+
+Off the list: every other open task (the earlier list's "Off the list" below), and the rest of CHA.8.
+
+## The list to H9.G: the path to H4, then H2, H5, H8 and H7 (done)
 
 Set by the user on 2026-11-12 at the H6 gate ("As proposed (Recommended)";
 `docs/helmholtz/gates/H6.md` §5 and question 4), D6's order: with the low-frequency M2L done,
@@ -238,7 +252,7 @@ The proposal's Section 12, plus D0. A decision is recorded here when the user ta
 | D2 | Placement: modules in the layer crates (A) or separate crates (B) | A (§6.1) | – | CH1.2 | signed off 2026-10-29: A, modules in the layer crates, as recommended |
 | D3 | f32 scope | f64 only until H7; then f32 for low-frequency configurations that pass an accuracy contract; high-frequency levels in f32 only if S6 finds stable classes | CH0.6 | CH7.1 | signed off 2026-11-06 (CH0.6, question 1; the user: "i agree with the recommendations"): as recommended, high-frequency levels may run the diagonal form in f32 at ε ≥ 10⁻⁴ for real k and weak damping, each class by the bound in u = 2⁻²⁴ with C_T = 0.18 and θ = 1/2, failing classes on RCR; f64 below 10⁻⁴ and for η ≈ 1; CH7.1 settles the f32 RCR and the low-frequency levels. Amended 2026-12-12 (the plan to H9.G, decision 7; the user: "The proposal looks good. All decisions as recommended, apart from the M6 timed run. All timed runs should be outside the M6"): at H7's close the Helmholtz device path is f64 only, on CUDA and the CPU runtime; f32 and Metal are refused at build; the f32 contracts are CH7.7, off the list; proposal §6.5 and §12 amended. H7 closed so on 2026-12-16 (`gates/H7.md`, the user: "Close, all off (Recommended)"): the device path f64 only on CUDA and the CPU runtime; D3's f32 half open in CH7.7, off the list |
 | D4 | Yukawa: its own operator type, or the wavenumber kind as a type parameter | one `HelmholtzOperator<T, K>` if CH2.1 shows no cost to the complex path | CH2.1b | CH2.2 | signed off 2026-11-28 (CH2.1b, question 1; the user on #274: "Q1 and Q2 as recommended"): one operator, the kind a field resolved at build (`HelmholtzOperator<T>`), read per level call or leaf body; the complex path's time unchanged within spread (`tetraleaf-validate/results/helmholtz-ch2-1b.md` §5); proposal §5.5, §6.3 and §12 amended |
-| D5 | Source types of the first release | real and complex charges, potentials and gradients; dipoles once C6.4 exists for Laplace (note: Laplace dipoles were merged in Phase 6 T8 and T8d, so the condition is met) | – | CH1.1 | signed off 2026-10-29: charges now, dipoles later; §3.15 fixes real and complex charges with potentials and gradients, and dipoles get a later, separate task; that task is CH9.0, added at the H1 gate (the user, 2026-11-19, on #230: "Add CH9.0 (Recommended)") |
+| D5 | Source types of the first release | real and complex charges, potentials and gradients; dipoles once C6.4 exists for Laplace (note: Laplace dipoles were merged in Phase 6 T8 and T8d, so the condition is met) | – | CH1.1 | signed off 2026-10-29: charges now, dipoles later; §3.15 fixes real and complex charges with potentials and gradients, and dipoles get a later, separate task; that task is CH9.0, added at the H1 gate (the user, 2026-11-19, on #230: "Add CH9.0 (Recommended)"). Done at CH9.0 (CONVENTIONS version 5, §3.15); proposal §10 and §12 amended at the H9 gate (the user, 2026-12-17: "1-4 as recommended") |
 | D6 | Order of H4 and H6 | H6 first | H3.G | CH6.1, CH4.1 | signed off 2026-11-02 (H3 gate, question 2): "i agree with the recommendations", H6 first, as recommended; on the gate report's reason (§3.3): the calibrated degrees cut the low-frequency share of the far field at kD = 500 to about half (an estimate), and the FMM is slowest against FMM3D on low-frequency trees at tight ε, which H6 targets |
 | D7 | Host back ends of the φ step | the product as default and reference; FFTW behind the optional `fftw` feature; rustfft if S9 finds it deterministic per box and faster, decided per machine | CH0.9 | CH4.6a, CHR.3, CH4.6b | signed off 2026-11-26: "Q1-3 as recommended" (#264; `spikes/fft-plans/SPIKE_REPORT.md` §6): the product the default and reference on every machine; rustfft the one optional FFT back end (CH4.6a), with a check across ranks and the M6's times; FFTW (CHR.3, CH4.6b) off the priority list, kept in the roadmap. Amended 2026-11-26 (CH4.6a2, questions 1–3; the user on #266: "Q1-3 as recommended"): rustfft on the product's grid (CH4.6a3 closed unrun), the time rule's costs the product's under either φ step, the M6's times not taken (the user: "Skip the M6"); proposal §6.7, §10 and §12 amended. Amended 2026-12-12 (the plan to H9.G, decision 5): CHR.3 closed unrun, its wrapper CH4.6b's; HR's gate without it; proposal §10 and §12 amended |
 | D8 | Exponential M2L as a default on low-frequency levels | after CH6.2 | CH6.2h | CH7.5d | signed off 2026-11-08 (CH6.2h, questions 1–5; the user: "1–5 as recommended"): `Auto` takes the exponential M2L by default where p_l ≥ d_pw (Batched's crossover + 1; 12 on AVX-512 with two planes), CH6.1e's rule gives a quadrature (ε ≥ 10⁻⁶) and Im κ_l < 5π, f64 only; no boxes term (Batched's few-box levels to CH4.0); proposal §5.3 and §6.4 amended. Amended 2026-11-11 (CH6.1g, question 2; the user: "Lift for 10⁻⁸–10⁻⁷ only (Recommended)"): `Auto` also takes it at 10⁻⁸ ≤ ε < 10⁻⁷, where the rule runs iprec 3 at the raised degree max(p_l, 32), and not at 10⁻⁷ ≤ ε < 10⁻⁶ until CH6.1h; proposal §5.3 amended. Amended 2026-11-11 (CH6.1h, question 2; the user: "Lift it (Recommended)"): `Auto` also takes it at 10⁻⁷ ≤ ε < 10⁻⁶, with the raised degree on the M2L alone there (`PlaneWaveRaise::Rule`); proposal §5.3 amended. Amended 2026-11-22 (CH4.3b2c, question 3; the user on #251, 2026-11-22: "Q1-5 as recommended"): with the diagonal form's time rule the builder's default, a level of D8's rule in its range (k a ≥ 2.8) keeps the waves unless the form beats them at the level's resolving degree, then runs the cheaper of the form and RCR; proposal §5.3, §6.4 and §12 amended. Amended at H2.G (2026-12-04, C2; the user: "Close, accept all"): on real and complex k; on Yukawa Auto takes the waves by proposal §5.5's cost model per machine class (CH2.1d3b), without the 5π bound |
@@ -838,7 +852,7 @@ CH4.8a, CH4.8b and H4.G condensed at its second run (2026-11-25), in full in `gi
   beside Batched's matrices and the diagonal tables (41 ms of a 50 ms build on Kathleen's W3 at kD = 10, 10⁻⁸); each
   thread's scratch sized for the tables (6.8 ms at 1 × 72 on 1,276 points); a one-leaf tree built with only the steps a
   direct sum needs (the settings, octree, counts, scratch and replan: 3.8–4.2 ms against FMM3D's 2.7–5.0 ms call on W1, W2
-  at kD = 10).
+  at kD = 10). On the priority list from 2026-12-17, item 2 (the H9 gate, question 4; the user: "1-4 as recommended").
 - CH4.6a The optional rustfft back end of the φ step. Added at CH0.9 (D7; the user on #264,
   2026-11-26: "Q1-3 as recommended"; proposal §6.7, §10). Split on 2026-11-26 into CH4.6a1–a3,
   measuring before the second grid is built (the user: "Split a1/a2/a3 (Recommended)"); rustfft
@@ -1115,6 +1129,7 @@ Condensed at the gate (2026-12-16); the lines in full in `git show 225bcd35:docs
   ranks. Also (H7 gate, G7): the device's peak memory per case, before and after residency (CH7.6 measured none).
   Also (review 2026-12-16, B44): host-fallback level calls per kind in the device summary (levels above the kernels'
   capacity run on the host unseen). *Needs:* CH7.1b, CH7.6 (its transfers' share). *Machines:* locust.
+  On the priority list from 2026-12-17, item 5 (the H9 gate, question 4; the user: "1-4 as recommended"). After CHA.8's device part.
 - [ ] **CH7.9 The Helmholtz device's machine class and constants.** Added at the H7 gate (2026-12-16, the user: "Accept all
   (Recommended)"; review 2026-12-16, L18 and G6), off the priority list and not in H9.G's *Needs*. Every choice of the
   Helmholtz device path (the points per leaf, the V and W/X crossovers, `Auto`'s family per level, the diagonal time rule,
@@ -1207,128 +1222,49 @@ Condensed at the gate (2026-12-14); the lines in full in `git show 28debd14:docs
 
 ## H9: The final comparison with FMM3D
 
-**Gate:** CH9.1, our FMM with every optimisation and default beside FMM3D, in depth.
+**Gate:** CH9.1, our FMM with every optimisation and default beside FMM3D, in depth. Closed 2026-12-17
+(`gates/H9.md`). The ticked lines below are condensed; in full in `git show 4513c3a5:docs/helmholtz/roadmap.md`.
 
-- [x] **CH9.0 Helmholtz dipole sources.** D5's task (signed off 2026-10-29: "dipoles get a later, separate task"),
-  added at the H1 gate (the user, 2026-11-19, on #230: "Add CH9.0"); done in CH9.0a and CH9.0b (CH9.0b1–b2), CH9.0c
-  (a SIMD dipole P2P) off the list. Records: `docs/helmholtz/tasks/CH9.0a.md`, `CH9.0b1.md`, `CH9.0b2.md`.
-- [x] **CH9.0a The dipole convention and the reference.** Record: `docs/helmholtz/tasks/CH9.0a.md`. CONVENTIONS
-  version 5: §3.15 "Dipole sources" (complex moments, d · ∇_y G_k) and CH2.3b's f64 range; `tetraleaf-ref`'s dipole
-  P2P, direct sum, P2M and P2L against differences, the direct sum and Laplace's dipoles. Signed off 2026-12-12 on #338: "Q1-2 as recommended".
-- [x] **CH9.0b The host FMM's dipoles.** Done in CH9.0b1 (the source type) and CH9.0b2 (W1, W3 and FMM3D's dipoles);
-  split on 2026-12-12 (its plan, one PR too large).
-- [x] **CH9.0b1 The host FMM's dipole source type.** Record: `docs/helmholtz/tasks/CH9.0b1.md`.
-  `HelmholtzFmmBuilder::sources` and `HelmholtzFmm::evaluate_sources` (Laplace's `SourceType`); the dipole terms after
-  the charges' in P2M, P2L and P2P by `tetraleaf-ref`'s operators; within the charges' bounds on the MPI tests' trees
-  (at most 0.19 ε), the one-rank FMM and threads bit for bit, the charges' outputs `main`'s by checksum. Signed off
-  2026-12-12 on #340: "Q1 as recommended" (CH9.0c off the list; CH9.1b's dipole rows on the reference P2P).
-- [x] **CH9.0b2 Dipoles on W1 and W3, and FMM3D's.** Report: `tetraleaf-validate/results/helmholtz-ch9-0b2.md`.
-  `--sources` and `--moments` in `helmholtz_accuracy` and `helmholtz_fmm3d`, FMM3D's driver for dipoles. Under the
-  defaults every one of 498 rows (W1 and W3, real, complex and imaginary k, 10⁻³–10⁻⁸, real, complex and normal moments;
-  NEON, AVX-512, AVX2) within ε, at most 0.363 ε; no dipole degree term needed. FMM3D's `dipvec` is §3.15's d (3·10⁻¹⁶)
-  and meets its eps but at 10⁻³ on kD 100, as its charges.
-- [x] **CH9.0c A SIMD dipole P2P for Helmholtz.** Added at CH9.0b1, off the list (its question 1; the user on #340,
-  2026-12-12: "Q1 as recommended"); taken by name on 2026-12-14 (`/next-task CH9.0c`). Done in CH9.0c1 (the kernels) and
-  CH9.0c2 (CH9.0c2a, the FMM on them; CH9.0c2b, the dipoles' prices).
-- [x] **CH9.0c1 The Helmholtz and Yukawa dipole P2P kernels.** Record `docs/helmholtz/tasks/CH9.0c1.md`; design
-  `docs/design/simd-p2p.md` §4.13. `evaluate_helmholtz_dipoles` and `evaluate_yukawa_dipoles`. Errors at most 10.5u and
-  35.1u, plus 8.6u and 15.3u per unit |k| r, against the derived (76 + 12 |k| r) u_T and (400 + 48 |k| r) u_T (NEON on
-  the M6; AVX2 and AVX-512 on Kathleen, 692347). Laplace's code is `main`'s, so no D9. Signed off at its plan on
-  2026-12-14: "Go ahead (Recommended)", "Split c1/c2 (Recommended)".
-- [x] **CH9.0c2 The FMM's dipole P2P on the kernels, its prices and times.** Done in CH9.0c2a and CH9.0c2b (split on
-  2026-12-14, its plan).
-- [x] **CH9.0c2a The FMM's dipole P2P on the kernels.** Report `tetraleaf-validate/results/helmholtz-ch9-0c2a.md`,
-  record `docs/helmholtz/tasks/CH9.0c2a.md`. Errors on CH9.0b2's 489 rows within 1.01× the reference P2P's (NEON,
-  AVX-512, AVX2). The FMM's P2P 10.2–10.8× faster on Kathleen and 2.7–3.1× on locust; a dipole costs 1.1–1.6× a
-  charge (CH9.0c2b's input).
-- [x] **CH9.0c2b The dipoles' prices.** Report `tetraleaf-validate/results/helmholtz-ch9-0c2b.md`, record
-  `docs/helmholtz/tasks/CH9.0c2b.md`. A dipole costs P2P 1.28–1.59× and P2M 8.2–11.3× a charge in the FMM (P2L
-  unmeasured). With these prices no class's evaluations were faster (A/B 1.010×, 0.994×, 1.002×), so the default stays
-  `DipolePricing::Charges` and `Measured` is opt-in. Signed off on #365, 2026-12-15: "1-3 as recommended".
-- [x] **CH9.0c3 A batched host dipole P2M and P2L.** Report `tetraleaf-validate/results/helmholtz-ch9-0c3.md`, record
-  `docs/helmholtz/tasks/CH9.0c3.md`. `LeafDipoles` in `tetraleaf_tables::helmholtz::leaf` (contract C = 10, worst 0.43);
-  the dipoles' P2M 0.18–0.24× `main`'s and the evaluations 0.77–0.99×, with the errors equal (Kathleen 692691, locust).
-  A dipole's P2M now costs 1.8–2.3× a charge's (it was 8–11×); P2L is still too rare to measure. Off the list (the user
-  on #365: "1-3 as recommended").
-- [x] **CH9.1 The final comparison with FMM3D.** Added on 2026-11-07 (the user: "can you
-  schedule an in depth comparison with fmm3d when all optimizations are applied?"), after the
-  last optimisation: H4 to H8 closed and every default signed off (D7, D8, the device
-  `Auto`). Our FMM with its defaults beside `hfmm3d` (the `default` and `fastker` builds,
-  and CH6.2d's patched `timed` builds for the breakdown) on one node of locust and
-  Kathleen (the M6 dropped on 2026-12-12, the user: "All timed runs should be outside the M6"), as Laplace's T9 (`tetraleaf-validate/results/phase6-fmm3d.md`) and CH4.5, in depth:
-  - accuracy: for each of our tolerances (10⁻³ to 10⁻⁸, D1) FMM3D at the same requested ε
-    and at the eps of the closest error (matched accuracy); both against the same sampled
-    direct sum, with the full-target crosscheck and the worst box;
-  - the reference workloads W1–W4 (D12) over D1's range (kD ≤ 500), complex k and Yukawa
-    where FMM3D meets its eps (CH2.5, CH5.3), real and complex charges, potentials and
-    gradients, several vectors (FMM3D's vectorised interface), dipoles (CH9.0);
-  - time: the build (FMM3D's setup) apart from the evaluation, and the evaluations after
-    which ours is ahead; per stage and per level (FMM3D's from CH6.2d's patch: the M2L per
-    level, lists 3 and 4, P2P), at one thread and on the whole node (FMM3D's OpenMP on every
-    core, ours at the node's best ranks × threads split and at 1 × N, review 2026-11-19, B6),
-    with FMM3D's OpenMP binding stated (B8), each machine quiet for the whole
-    run (no other jobs; locust's load sampled during the runs);
-  - memory: the peak resident size per node;
-  - the device path (CH7.6) beside the host's, and our multi-node runs (H8) labelled apart:
-    FMM3D runs on one node.
-  *Done when:* the report has these tables on the two machines; every case where FMM3D is
-  more than 1.1× faster at matched accuracy is traced to its stage and level, with its cause
-  or a follow-up task; CH4.5's and CH7.6's results cited where unchanged. Also (the H4 gate's
-  triage, the user on #258, 2026-11-24: "Accept all (Recommended)"; review 2026-11-24): both FMM3D variants on every case, the density cases
-  included (B11); the match also as the fastest eps within 5 % of the closest error, beside the
-  closest (B13); W1 with the constant density at kD = 350 and 700, three ε, off the degree
-  rule's calibration octaves (M16); Laplace at f64 p = 8 and 12 under its defaults (PlaneWave)
-  beside `lfmm3d`, with a sphere's surface and a constant density beside the random charges
-  (B14, B15). Also (the H4 gate's second run, the user on #262, 2026-11-25: "Accept all (Recommended)"; review 2026-11-25): W2 with the constant density at kD = 750 and
-  1000 with the box measure, where the worst box's growth with kD (29–76 ε from kD = 175 to 500)
-  may pass 100 ε (M21); W1 with the constant density at kD = 100.53 and 502.65, near the single
-  layer's zeros kD = 2πn (M22); CH4.5's comparison and CH4.4b's mapping by level and class under
-  the default, which CH4.8b raised by one degree after the cap (B16; the gate's §0.4). Also (the H2 gate's triage, the user, 2026-12-04: "Accept all (Recommended)"; review 2026-12-03, B19, M26, L8): the constant density's all-target ℓ2 beside the samples; one regular volume grid with the constant density (a field that cancels in the interior), on Yukawa and real k; Helmholtz and Yukawa in tetraleaf-bench, or a recorded no (`helmholtz_accuracy` the Helmholtz benchmark). Also (the H5 gate's triage, the user, 2026-12-07: "Accept all (Recommended)"; review 2026-12-06, A18, A20, B24): the matched accuracy names its density (on random charges under complex k ours at 10⁻³ may match FMM3D at 10⁻⁶); the φ step it ran stated, the rustfft build beside the default; M21's worst box read in §9.1's measure as defined (every target against FMM3D at 10⁻¹²). Also (the H5 gate's second run, its triage, the user, 2026-12-08: "Accept all (Recommended)"; review 2026-12-08, M33, M18): M26's regular volume grid with the constant density also under complex k at Im kD 5–10 (the default's S models the sphere); real k at 30–40 points per wavelength (M18's real-k part, without an owner until now). *Needs:* H4.G, H5.G,
-  H6.G, H7.G, H8.G, CH9.0. *Machines:* locust, Kathleen. Split on 2026-12-12 (the plan to H9.G, decisions 3, 9 and 11)
-  into CH9.1a–c, with CH7.6 its locust runs: the matrix in tiers within about 12 hours per machine, the rows beyond it
-  listed as not run, each with a follow-up.
-  Done in CH9.1a (CH9.1a1), CH9.1b, CH7.6 and CH9.1c (CH9.1c1–c2): the report `tetraleaf-validate/results/helmholtz-ch9-1c.md`;
-  CH9.1a2 and CH9.1d off the list with the rows beyond the two-hour budget.
-- [x] **CH9.1a The harness and the matrix.** *Done when:* CH9.1's matrix written out in tiers (the core rows first:
-  W1–W4 over D1's range under the defaults, both FMM3D builds, matched accuracy; then the "Also" rows by the gate that
-  asked for them), each row with its machine and its time from a dry run, the total within about 12 hours per machine
-  and the rows beyond it listed as not run; the harness runs a tier per launch, keeps FMM3D's results and the sampled
-  direct sums for reuse (they do not depend on our code), and names the settings and the φ step it ran; a dry run on
-  Kathleen and on locust gives the seconds per case. FMM3D's runs, the references and the one-rank rows may start once
-  the dry run passes, before H8.G. *Needs:* CH4.5. *Machines:* Kathleen, locust.
-  Split on 2026-12-13 into CH9.1a1 and CH9.1a2 (its plan: the harness's features and the dry runs on two machines,
-  one PR too large); done in CH9.1a1, CH9.1a2 off the list with the rows it serves (CH9.1d; CH9.1a1's question 3).
-- [x] **CH9.1a1 The matrix, the harness and the dry run.** Report `tetraleaf-validate/results/helmholtz-ch9-1a.md`, record
-  `docs/helmholtz/tasks/CH9.1a1.md`. 99 rows in six tiers, `ch9-1-runs.sh` (a tier per launch, FMM3D's store, the
-  oracle's cache, the settings and φ step named); the dry run passed on Kathleen and locust (tiers 1–5 about 28 h per
-  machine). Signed off: the user on #344, 2026-12-13, given in the Kathleen lane and relayed by it: Q1 "Yes", Q2 "Yes", Q3 "the two-hour budget (Kathleen lane's proposal)"; Q4 moot, Q5 superseded by the protocol.
+- [x] **CH9.0 Helmholtz dipole sources.** D5's task, added at the H1 gate (the user on #230: "Add CH9.0"); done in
+  CH9.0a–b (#338, #340, #341), CH9.0c and CH9.0c3 off the list but done.
+- [x] **CH9.0a The dipole convention and the reference.** `tasks/CH9.0a.md`. CONVENTIONS version 5, §3.15's dipoles;
+  `tetraleaf-ref`'s dipole operators. Signed off on #338: "Q1-2 as recommended".
+- [x] **CH9.0b The host FMM's dipoles.** Done in CH9.0b1 and CH9.0b2.
+- [x] **CH9.0b1 The host FMM's dipole source type.** `tasks/CH9.0b1.md`. `sources`, `evaluate_sources`; ≤ 0.19 ε on the
+  MPI tests' trees. Signed off on #340: "Q1 as recommended" (CH9.0c off the list).
+- [x] **CH9.0b2 Dipoles on W1 and W3, and FMM3D's.** `helmholtz-ch9-0b2.md`. 498 rows within ε (≤ 0.363 ε); FMM3D's
+  `dipvec` is §3.15's d.
+- [x] **CH9.0c A SIMD dipole P2P for Helmholtz.** Off the list, taken by name; done in CH9.0c1 and CH9.0c2.
+- [x] **CH9.0c1 The Helmholtz and Yukawa dipole P2P kernels.** `tasks/CH9.0c1.md`, `simd-p2p.md` §4.13. Within the
+  derived contracts on NEON, AVX2, AVX-512 (Kathleen 692347).
+- [x] **CH9.0c2 The FMM's dipole P2P on the kernels, its prices and times.** Done in CH9.0c2a and CH9.0c2b.
+- [x] **CH9.0c2a The FMM's dipole P2P on the kernels.** `helmholtz-ch9-0c2a.md`. Errors within 1.01× the reference
+  P2P's; the FMM's P2P 10.2–10.8× faster on Kathleen, 2.7–3.1× on locust.
+- [x] **CH9.0c2b The dipoles' prices.** `helmholtz-ch9-0c2b.md`. No class faster with measured prices; the default
+  stays `DipolePricing::Charges`. Signed off on #365: "1-3 as recommended".
+- [x] **CH9.0c3 A batched host dipole P2M and P2L.** `helmholtz-ch9-0c3.md`. `LeafDipoles` (C = 10, worst 0.43); the
+  dipoles' P2M 0.18–0.24× and the evaluations 0.77–0.99×.
+- [x] **CH9.1 The final comparison with FMM3D.** Added on 2026-11-07 (the user: "can you schedule an in depth comparison
+  with fmm3d when all optimizations are applied?"); split at the plan to H9.G into CH9.1a–c with CH7.6 its locust part.
+  Report `helmholtz-ch9-1c.md`; CH9.1a2 and CH9.1d hold the rows beyond the two-hour budget.
+- [x] **CH9.1a The harness and the matrix.** Done in CH9.1a1; CH9.1a2 open.
+- [x] **CH9.1a1 The matrix, the harness and the dry run.** `helmholtz-ch9-1a.md`. 99 rows in six tiers,
+  `ch9-1-runs.sh`. Signed off on #344: Q1 "Yes", Q2 "Yes", Q3 "the two-hour budget (Kathleen lane's proposal)".
 - [ ] **CH9.1a2 The harness's remaining rows.** Off the priority list at CH9.1a1's question 3 (none of its rows is in
-  the two-hour budget); CH9.1d's first part. *Done when:* the rows CH9.1a1 marks CH9.1a2 run in the harness:
+  the two-hour budget); CH9.1d's first part. On the priority list from 2026-12-17, item 6 (the H9 gate, question 4; the
+  user: "1-4 as recommended"). *Done when:* the rows CH9.1a1 marks CH9.1a2 run in the harness:
   several vectors (FMM3D's `hfmm3d_s_c_g_vec` in the driver, ours `--vectors`) and potentials only (`hfmm3d_s_c_p`,
   ours without gradients) in `helmholtz_fmm3d` and the driver; ours per level and the memory per node in `compare`
   (`--levels`, `--node-memory`); a regular volume grid workload (M26, M33; W1–W4 unchanged point for point); the
   constant density in Laplace's T9 problems (B15) and its sweep under Laplace's defaults (PlaneWave, B14; T9's is
   `--strategy batched`); each with its dry-run seconds on Kathleen and locust and the matrix's cut redone. *Needs:*
   CH9.1a1. *Machines:* Kathleen, locust.
-- [x] **CH9.1b The Kathleen runs.** Report `tetraleaf-validate/results/helmholtz-ch9-1b.md`, record
-  `docs/helmholtz/tasks/CH9.1b.md`. The 20 rows of the two-hour budget on one node (692477, 1 h 26 min, no launch failed),
-  ours at four splits (the user, 2026-12-15: "4 splits (Recommended)"): 4 × 10 the node's split under `Assigned` (A27);
-  ours ÷ FMM3D gmean 0.48–0.52, 9 cases flagged (kD = 10, W4's sphere), the dipole rows rerun on CH9.0c2a's P2P; 2 and 4
-  nodes labelled apart (the user: "As proposed (Recommended)"), efficiency to 4 nodes 0.46–0.74.
-- [x] **CH9.1c The report.** Done in CH9.1c1 (the tools) and CH9.1c2 (the report, `helmholtz-ch9-1c.md`); split on
-  2026-12-14 (the Mac lane, the user: "yes, start option 1").
-- [x] **CH9.1c1 The report's tools.** Record `docs/helmholtz/tasks/CH9.1c1.md`. *Done when:* `helmholtz_fmm3d compare` prints our seconds per level and kind
-  (table "Levels"); `tools/helmholtz/ch9-1c-tables.py` makes the comparison at both matches (ours build + one evaluation
-  over FMM3D's faster build's call, the evaluations after which ours is ahead, the memory), flags every case above 1.1×
-  under either match (the rule in the record, fixed before the runs), lists the flagged cases for `ch9-1-runs.sh`'s new
-  stage `trace` (FMM3D's timed builds and ours, one launch each) and makes the trace by stage and level, the accuracy
-  table and the rows not run with their follow-ups, each with a selftest case; an M6 smoke run through every stage and
-  table (correctness only). *Needs:* CH9.1a1. *Machines:* none timed.
-- [x] **CH9.1c2 The report from the campaign.** Report `tetraleaf-validate/results/helmholtz-ch9-1c.md`, record
-  `docs/helmholtz/tasks/CH9.1c2.md`. Ours rerun at `main` 94e4059f on Kathleen (job 693293) and locust (the device too), the
-  campaigns' FMM3D calls reused (B38): ours ÷ FMM3D 0.44 / 0.46 on Kathleen (47 runs), 0.33 / 0.34 on locust (49); all 9
-  flags (5 and 4) traced to the build on small problems (the M2L tables, the scratch, the fixed steps), follow-up CH4.7;
-  the device's evaluation 0.20 of FMM3D's, 1.19× the host's 1 × 72 (CH7.8 first); locust's `fastker` scalar (B41).
+- [x] **CH9.1b The Kathleen runs.** `helmholtz-ch9-1b.md`. 20 rows on one node (692477), four splits (the user: "4 splits
+  (Recommended)"), 4 × 10 the node's split; 2 and 4 nodes labelled apart ("As proposed (Recommended)").
+- [x] **CH9.1c The report.** Done in CH9.1c1 and CH9.1c2.
+- [x] **CH9.1c1 The report's tools.** `tasks/CH9.1c1.md`. `compare`'s "Levels", `ch9-1c-tables.py`, the stage `trace`.
+- [x] **CH9.1c2 The report from the campaign.** `helmholtz-ch9-1c.md`. Ours rerun at 94e4059f on both machines (B38):
+  ours ÷ FMM3D 0.44 / 0.46 (Kathleen), 0.33 / 0.34 (locust); all 9 flags the build, follow-up CH4.7.
 - [ ] **CH9.1d The matrix beyond the two-hour budget.** Added at CH9.1a1 (the user on #344, 2026-12-13, given in the Kathleen lane and relayed by it: Q1 "Yes", Q2 "Yes", Q3 "the two-hour budget (Kathleen lane's proposal)"), off the priority list and not
   in H9.G's *Needs*. *Done when:* the rows of `tools/helmholtz/ch9-1-matrix.txt` the two-hour campaign leaves out run
   or each closed with a reason, among them the gates' findings that asked CH9.1 for them: the H4 gate's B11 (both FMM3D
@@ -1342,8 +1278,14 @@ Condensed at the gate (2026-12-14); the lines in full in `git show 28debd14:docs
   rows), CH9.1b, CH7.6. *Machines:* Kathleen, locust. Also (CH9.1c2): CH9.1b's multi-node rows rerun at the closing
   defaults (the top's cap 1 GiB, `MultipoleBuffers::Shared`; CH9.1b ran 4 GiB and `PerLevel`); its rows read as CH9.1c2's
   (µs below 0.1 s, one run at several ε counted once); FMM3D's locust reference with SCTL vectorised there, or stated
-  scalar (CH9.1c2 §5: `fastker`'s direct kernels compile to scalar code and libm calls on aarch64).
-- [ ] **H9.G Gate.** `/milestone-gate H9`. *Needs:* every task above but CH9.0c, CH9.0c3, CH9.1a2 and CH9.1d (off the list). On H7.G's two review passes, none of its own (the plan to H9.G, decision 10).
+  scalar (CH9.1c2 §5: `fastker`'s direct kernels compile to scalar code and libm calls on aarch64). Also (the H9 gate, G9; the user, 2026-12-17: "1-4 as recommended"): proposal §9.2's H6 row, per level at 10⁻⁷ and
+  10⁻⁸: the per-level table of the exponential M2L against FMM3D's from CH9.1b's `lv-w1-100` (FMM3D's timed builds
+  per level at the matched eps, in the archive) beside ours' "Levels" at 10⁻⁸, then the rows `lv-w1-500` and `lv-w3-100`.
+  On the priority list from 2026-12-17, item 7 (the H9 gate, question 4).
+- [x] **H9.G Gate.** Report `docs/helmholtz/gates/H9.md`; on H7.G's review (`docs/reviews/2026-12-16-H7.md`), carried with
+  each finding's status at 4513c3a5. Signed off 2026-12-17 (the user: "1-4 as recommended"): H9 closed; C1–C3 applied to
+  the proposal (§9.2, §10, §12); the triage (G9's Also on CH9.1d); the priority list after H9 (CHA.5f, CH4.7, CHA.6,
+  CHA.8's device part, CH7.8, CH9.1a2, CH9.1d), one session, the standing yes renewed until it is done.
 
 ## Architecture and cleanup (HA)
 
@@ -1424,11 +1366,20 @@ item is removed only where the task names it.
   passed in `PlanRules` (five constructors); Laplace bit for bit; D9 within noise on Kathleen (693294), on locust but two f32
   rows of 1–3 %, code placement. *Sign-off:* the user, 2026-12-15: "Include, last, with D9 (Recommended)"; 2026-12-16:
   "PlanRules literal (Recommended)"; 2026-12-17: "Accept as placement (Recommended)".
-- [ ] **CHA.5g `HelmholtzFmm`'s report apart.** Added at the H7 gate (2026-12-16, the user: "Accept all (Recommended)";
-  review 2026-12-16, P22, P23), off the priority list; triaged as an Also on CHA.5e, which merged (#388) before the gate.
-  *Done when:* `HelmholtzFmm`'s ~55 report getters behind a doc-hidden `HelmholtzReport<'_>` from `fmm.report()`; the
-  hidden `HelmholtzTuning`'s consumers outside the crate (tetraleaf-validate, `spikes/census`) named, with P5's feature if it
-  becomes a boundary; every output bit for bit. *Needs:* CHA.5e.
+  Item 1 of the priority list after H9 (the H9 gate, question 4), done.
+- [x] **CHA.5g `HelmholtzFmm`'s report apart.** Added at the H7 gate (review 2026-12-16, P22, P23), off the priority list.
+  Record `docs/helmholtz/tasks/CHA.5g.md`. `HelmholtzFmm` 74 → 15 public methods (the evaluations, the problem, three test
+  hooks, `report()`); 60 getters on the hidden `HelmholtzReport` (`helmholtz/fmm/report.rs`); `HelmholtzTuning`'s consumers
+  outside the crate (validate's harness, `spikes/census`) named, no feature; 27 harness lines' rows the same as `main`'s
+  but one caption naming the getter.
+- [ ] **CHA.5h The report's public types and the facade's last choices.** Added at CHA.5g (its self-review), off the
+  priority list. Since CHA.5g, the public types read only through the hidden `HelmholtzReport` (`HelmholtzBuildTimings`,
+  `LevelMemory`, `GlobalLocalsReport`, `LeafVShape`, `TableTimings`, `HelmholtzDeviceCounters`, `Regime`) are documented
+  while their source is not, and public docs (`HelmholtzFmmBuilder::max_points_per_leaf`, `table_store`,
+  `NodeTables::Auto`, the module's P2P note) name the hidden report. *Done when:* each type hidden or kept with its
+  reason; `placement` and `device_counters` (where each kind ran under the public `backend`) and `build_timings`,
+  `kind_timings` (profiling) decided, facade or report, against Laplace's `Fmm`, which keeps them; every output bit for
+  bit. *Needs:* CHA.5g.
 - [ ] **CHA.6 One plane-wave M2L traversal.** Review L2. The slot table, the parent runs
   and the split by child of `operator_plane_wave.rs` and
   `helmholtz/operator_plane_wave.rs` in `driver.rs`, generic over a small kernel trait
@@ -1444,6 +1395,7 @@ item is removed only where the task names it.
   Also (review 2026-12-16, B42): the anchor still owed: one D9 set on locust and Kathleen against a fixed commit (CHR.2's
   baseline), and one line in `device-path.md` §18 giving today's numbers and the cause of "other" (CUDA f64 p = 8 at
   N = 10⁶ 25.79 ms in §18, 54.6–58 ms in every Helmholtz-era D9; CH8.8 accepted placement without a run).
+  On the priority list from 2026-12-17, item 3 (the H9 gate, question 4; the user: "1-4 as recommended").
 - [ ] **CHA.7 One distributed build for both facades.** Review L1, L3. The steps of
   `FmmBuilder::build` (the settings' agreement, the node split, the plan, the near rule and
   the second cut, the routing by node, the evaluator, the timings) in `pipeline`, behind a
@@ -1544,6 +1496,8 @@ item is removed only where the task names it.
   `device_shared.rs` for both device operators, `helmholtz/device.rs` (2,644 lines) split into
   `helmholtz/device/{leaf,rcr,diagonal,views}.rs`, before CH7.8; `tetraleaf-plan/src/exchange.rs` (2,875 lines) into a
   module per exchange, `LevelExchange::new` taking the send predicate that `LocalLevel` repeats.
+  Its device part (review 2026-12-16, C19: `device_shared.rs` and the `helmholtz/device/` split) on the priority list from 2026-12-17, item 4 (the H9 gate, question 4; the user: "1-4 as recommended").
+  It is split from CHA.8 when planned; the rest of CHA.8 stays off the list.
 - [x] **CHA.8a `tests/helmholtz_fmm.rs` split.** Review 2026-12-03, T2. Record: `docs/helmholtz/tasks/CHA.8a.md`.
   6,979 lines in one `#[test]` to four MPI executables (core 648 lines, M2L 1,994, near 857, Yukawa 1,490)
   over `tests/helmholtz_common/` (2,185); moves only (`tools/helmholtz/cha-8a-check.py`: 101 items, 75

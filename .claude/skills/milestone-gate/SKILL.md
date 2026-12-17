@@ -111,7 +111,10 @@ roadmap).
 Ask the user to sign off the gate, the proposed corrections and the review's triage. On
 their answer, on the branch `tbetcke/h-<milestone>-gate`: tick the gate line; record the
 sign-offs in the decision table in the user's words; apply the signed-off corrections to
-the proposal with a line in its Appendix A; apply the signed-off triage to the roadmap
+the proposal with a line in its Appendix A, and where a correction names a later task for a
+requirement ("10⁻⁷ and 10⁻⁸ in CH9.1"), add that requirement to the task's roadmap line in the
+same commit (the H9 gate's G9: H6.G's amendment named CH9.1, CH9.1's line never quoted it, and
+neither its matrix nor its report carried it); apply the signed-off triage to the roadmap
 (the "Also" lines, the new tasks, the HA tasks, their place on or off the priority list);
 rewrite the roadmap's status line to the current state; condense the
 milestone's ticked lines to two or three lines each (the result, the report or record, the

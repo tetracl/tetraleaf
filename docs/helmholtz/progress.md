@@ -9454,3 +9454,47 @@ request, using this template:
 - **Laplace:** touched (`tetraleaf-plan`'s constructors, `Fmm`'s near-rule plan); bit for bit by construction and by the
   tests; D9 above.
 - **Follow-ups:** none.
+
+## 2026-12-17: H9.G Gate (H9 closed; every milestone closed)
+- Done: `/milestone-gate H9` (the Mac lane's last item) on `main` at 4513c3a5. Report `docs/helmholtz/gates/H9.md`; no
+  review passes (decision 10): H7.G's review `docs/reviews/2026-12-16-H7.md` carried, each finding's status at 4513c3a5 in
+  the report's §5. H9's lines condensed (in full in `git show 4513c3a5:docs/helmholtz/roadmap.md`).
+- Evidence: every task H9.G needs merged with no pending run (#338, #340, #341, #344, #353, #363, #385, #391; off the list
+  and done #358, #361, #365, #368); the 5 `run-tests` runs on `main` since H7.G all green, every job at most 68 % of its
+  limit (SIMD x86_64 6.8 of 10 min, G8 eased); both spike workspaces build (the M6, no warning). The gate, CH9.1
+  (`helmholtz-ch9-1c.md`): ours under every default ÷ FMM3D at matched accuracy 0.44 / 0.46 on Kathleen (47 runs), 0.33 /
+  0.34 on locust (49); 9 flagged runs, all our build on kD = 10 problems (CH4.7); within ε everywhere (≤ 0.360 ε); the
+  dipoles (CH9.0) 498 rows within ε.
+- The review carried: risk 1 (H9) answered by CH9.1c2 (B38, B39, B40, B41, A31 resolved); P7, P14, P20 resolved by CHA.5e
+  (#388); A30/C20, C19, L18 and the HA findings open with their owners. The gate's own: G9 (§9.2's H6 row, per level at
+  10⁻⁷ and 10⁻⁸, not tabulated), G10 (ours' memory per node not measured; CH9.1a2, CH9.1d), G11 (no H9 in the proposal).
+- Decisions: the user, 2026-12-17: "1-4 as recommended". H9 closed; C1–C3 applied to the proposal (§9.2's H6 and new H9
+  rows, §10's phase H9 and its opening paragraph, §12's D5; Appendix A); the triage (G9's Also on CH9.1d); the priority
+  list after H9: CHA.5f, CH4.7, CHA.6, CHA.8's device part, CH7.8, CH9.1a2, CH9.1d, one session, no lanes, the standing
+  yes for merging renewed until it is done (root `CLAUDE.md`, the next-task skill's "Lanes", the roadmap's rules).
+- Laplace: not touched (documents, the roadmap, the proposal, the skills' wording only).
+- Follow-ups: CH4.7 next on the new list (CHA.5f, item 1, merged on 2026-12-17 as #390 during the gate).
+- Rules (the user, 2026-12-17: "approve the rule changes"): the retrospective's two proposals applied in this PR:
+  `/milestone-gate` step 5, a correction naming a later task for a requirement adds it to that task's line in the same
+  commit; `/next-task` step 8, a new task outside §10 names the §10 row to add, or says why none.
+
+## 2026-12-17: CHA.5g `HelmholtzFmm`'s report apart
+- **Done** (Mac lane, `/next-task CHA.5g`; review 2026-12-16, P22, P23): `HelmholtzFmm` keeps 15 public methods (the
+  evaluations; the problem: `octree`, `plan`, `domain`, `degrees`, `nlevels`, `densities`, `gradients`; the hooks
+  `reference_output`, `inject_device_error`, `expansions`; `report()`), 74 before. The other 60 getters are on the
+  doc-hidden `HelmholtzReport` (`helmholtz/fmm/report.rs`) from `fmm.report()`. Same names, docs and values; returned
+  references borrow the facade (`'a`). 466 call sites (exec's tests, validate, `spikes/census`) rewritten from the
+  compiler's errors. `HelmholtzTuning`'s consumers outside the crate (validate's harness, `spikes/census`) named in its
+  docs and `tetraleaf-exec/CLAUDE.md`, with no feature. Record `docs/helmholtz/tasks/CHA.5g.md`.
+- **Checks** (the M6):
+  - fmt, Clippy (every feature set), the `cuda` check, docs;
+  - at opt-level 1, `cargo test --workspace` 1,799 passed;
+  - the MPI list at 2 and 4 ranks, 36 launches passed;
+  - `spikes/census` Clippy and tests.
+- **Bits:** the A/B (`cha-5d-ab.py`, `cha-5e-lines.txt`, `main` a307accc) gave 25 of 27 lines the same. The two
+  `helmholtz_fmm3d` lines differ in one caption that names the getter; exit codes are equal.
+- **Decisions:** none asked. P23's "no feature" is recorded with its reason (the plan, `tetraleaf-exec/CLAUDE.md`).
+- **Deviations:** the caption above.
+- **Laplace:** not touched, but for one doc comment in `fmm.rs`, of a crate-private function.
+- **Follow-ups:** CHA.5h (the report's public types; `placement`, `device_counters`, `build_timings`, `kind_timings`
+  facade or report), off the list.
