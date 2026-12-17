@@ -29,9 +29,9 @@ pub fn check(scenario: &Scenario, comm: &SimpleCommunicator) {
             scenario.name,
             fmm.nlevels(),
             fmm.degrees(),
-            fmm.min_leaf_level(),
-            fmm.nleaves(),
-            fmm.max_leaf_points(),
+            fmm.report().min_leaf_level(),
+            fmm.report().nleaves(),
+            fmm.report().max_leaf_points(),
             scenario.bound,
         );
     }
@@ -104,7 +104,7 @@ pub fn check_kernels(scenario: &Scenario, comm: &SimpleCommunicator) {
         kind,
         comm,
     );
-    assert_eq!(fmm.p2p_kernel(), P2pChoice::Reference);
+    assert_eq!(fmm.report().p2p_kernel(), P2pChoice::Reference);
     drop(fmm);
     for isa in Isa::all().filter(|isa| isa.is_available()) {
         let (fmm, output) = run(
@@ -113,7 +113,7 @@ pub fn check_kernels(scenario: &Scenario, comm: &SimpleCommunicator) {
             kind,
             comm,
         );
-        assert_eq!(fmm.p2p_kernel(), P2pChoice::Isa(isa));
+        assert_eq!(fmm.report().p2p_kernel(), P2pChoice::Isa(isa));
         drop(fmm);
         if isa == Isa::Scalar {
             // P2P's scalar kernel is the reference's bits; the batched P2M and L2P are not, so the
@@ -127,7 +127,7 @@ pub fn check_kernels(scenario: &Scenario, comm: &SimpleCommunicator) {
                 kind,
                 comm,
             );
-            assert!(!fmm.operator().leaves_batched());
+            assert!(!fmm.report().operator().leaves_batched());
             drop(fmm);
             assert_same(
                 &format!(
@@ -141,7 +141,7 @@ pub fn check_kernels(scenario: &Scenario, comm: &SimpleCommunicator) {
         }
         if isa == Isa::detect() {
             let (fmm, auto) = run(&builder, &inputs, kind, comm);
-            assert_eq!(fmm.p2p_kernel(), P2pChoice::Isa(isa));
+            assert_eq!(fmm.report().p2p_kernel(), P2pChoice::Isa(isa));
             assert_same(
                 &format!("{}: Auto against Isa({isa})", scenario.name),
                 &auto,
@@ -186,14 +186,14 @@ pub fn check_leaf_kernel(scenario: &Scenario, comm: &SimpleCommunicator) {
     let builder = builder(scenario);
     let (fmm, batched) = run(&builder, &inputs, kind, comm);
     assert!(
-        fmm.operator().leaves_batched(),
+        fmm.report().operator().leaves_batched(),
         "{name}: the default runs the batched P2M and L2P"
     );
     drop(fmm);
     let reference_builder = builder.clone().tune(|t| t.reference_leaves(true));
     let (fmm, reference) = run(&reference_builder, &inputs, kind, comm);
-    assert!(!fmm.operator().leaves_batched());
-    assert!(fmm.operator().reference_leaves());
+    assert!(!fmm.report().operator().leaves_batched());
+    assert!(fmm.report().operator().reference_leaves());
     drop(fmm);
     let (phi, grad) = difference(&batched, &reference, comm);
     let ours = errors(scenario, &inputs, &batched, 0, comm);
@@ -312,14 +312,20 @@ pub fn check_pruning(scenario: &Scenario, comm: &SimpleCommunicator) -> bool {
     let off = builder(scenario);
     let pruning = off.clone().tune(|t| t.pruning(Pruning::Threshold(1.0)));
     let (fmm_off, unpruned) = run(&off, &inputs, kind, comm);
-    assert_eq!(fmm_off.pruning(), Pruning::Off);
-    assert_eq!(fmm_off.pruned_levels(), 0, "{}: off", scenario.name);
+    assert_eq!(fmm_off.report().pruning(), Pruning::Off);
+    assert_eq!(
+        fmm_off.report().pruned_levels(),
+        0,
+        "{}: off",
+        scenario.name
+    );
     let (fmm, output) = run(&pruning, &inputs, kind, comm);
-    assert_eq!(fmm.pruning(), Pruning::Threshold(1.0));
-    let n = fmm.pruned_levels();
+    assert_eq!(fmm.report().pruning(), Pruning::Threshold(1.0));
+    let n = fmm.report().pruned_levels();
 
     // The rule's levels, from the coarsest level with an occupied leaf over every rank.
     let local: Vec<u64> = fmm
+        .report()
         .leaves_by_level()
         .iter()
         .map(|counts| counts[1] as u64)
@@ -358,7 +364,7 @@ pub fn check_pruning(scenario: &Scenario, comm: &SimpleCommunicator) -> bool {
         "{}: no level with V pairs pruned ({n})",
         scenario.name
     );
-    let regimes = fmm.regimes();
+    let regimes = fmm.report().regimes();
     assert!(
         regimes
             .iter()
@@ -369,7 +375,7 @@ pub fn check_pruning(scenario: &Scenario, comm: &SimpleCommunicator) -> bool {
     );
 
     // On the pruned levels: zero expansions and no level call; some unpruned M2L timed.
-    // Every kind but P2P (Helmholtz CHA.7c: by `HelmholtzFmm::kind_timings`, in place of the
+    // Every kind but P2P (Helmholtz CHA.7c: by `HelmholtzReport::kind_timings`, in place of the
     // operator's `m2l_times` and `kind_times`).
     let far: Vec<Vec<Duration>> = OperatorKind::ALL
         .into_iter()
@@ -478,7 +484,12 @@ pub fn check_pruning(scenario: &Scenario, comm: &SimpleCommunicator) -> bool {
     );
     let none = off.clone().tune(|t| t.pruning(Pruning::Threshold(1e-200)));
     let (fmm, nothing) = run(&none, &inputs, kind, comm);
-    assert_eq!(fmm.pruned_levels(), 0, "{}: θ_D = 1e-200", scenario.name);
+    assert_eq!(
+        fmm.report().pruned_levels(),
+        0,
+        "{}: θ_D = 1e-200",
+        scenario.name
+    );
     drop(fmm);
     assert_same(
         &format!("{}: nothing pruned", scenario.name),
@@ -492,11 +503,11 @@ pub fn check_pruning(scenario: &Scenario, comm: &SimpleCommunicator) -> bool {
 /// A path of the build that a case of [`check_global_locals`] must reach.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reached {
-    /// `VAfterPlan`'s second plan (`HelmholtzFmm::replanned`): the rule shares its build.
+    /// `VAfterPlan`'s second plan (`HelmholtzReport::replanned`): the rule shares its build.
     Replanned,
-    /// `YukawaVPrice::Chosen`'s second plan (`HelmholtzFmm::yukawa_replanned`).
+    /// `YukawaVPrice::Chosen`'s second plan (`HelmholtzReport::yukawa_replanned`).
     YukawaReplanned,
-    /// The work-weighted cut moved blocks (`HelmholtzFmm::recut`): the final plan on the new cut.
+    /// The work-weighted cut moved blocks (`HelmholtzReport::recut`): the final plan on the new cut.
     Recut,
 }
 
@@ -547,7 +558,8 @@ pub fn check_global_locals(
     let name = &format!("{}, the assigned locals, {label}", scenario.name);
     // The downward rows of levels ≥ 2: L2L, M2L's pairs and boxes, P2L, per level.
     let downward = |fmm: &HelmholtzFmm<'_, f64>| -> Vec<u64> {
-        fmm.level_counts()
+        fmm.report()
+            .level_counts()
             .iter()
             .skip(2)
             .flat_map(|c| {
@@ -565,21 +577,26 @@ pub fn check_global_locals(
         comm.all_reduce_into(local, &mut total[..], SystemOperation::sum());
         total
     };
-    let paths =
-        |fmm: &HelmholtzFmm<'_, f64>| (fmm.replanned(), fmm.yukawa_replanned(), fmm.recut());
+    let paths = |fmm: &HelmholtzFmm<'_, f64>| {
+        (
+            fmm.report().replanned(),
+            fmm.report().yukawa_replanned(),
+            fmm.report().recut(),
+        )
+    };
     let shared = builder
         .clone()
         .tune(|t| t.global_assignment(GlobalAssignment::Shared));
     let assigned = builder.tune(|t| t.global_assignment(GlobalAssignment::Assigned));
     let (fmm, reference) = run(&shared, &inputs, kind, comm);
-    let quiet = fmm.global_assignment() == GlobalAssignment::Shared
-        && fmm.global_locals() == GlobalLocalsReport::default();
+    let quiet = fmm.report().global_assignment() == GlobalAssignment::Shared
+        && fmm.report().global_locals() == GlobalLocalsReport::default();
     let shared_paths = paths(&fmm);
     let shared_rows = summed(&downward(&fmm));
     drop(fmm);
     let (fmm, output) = run(&assigned, &inputs, kind, comm);
-    let report = fmm.global_locals();
-    let reported = fmm.global_assignment();
+    let report = fmm.report().global_locals();
+    let reported = fmm.report().global_assignment();
     let assigned_paths = paths(&fmm);
     let expected = if size > 1 {
         GlobalAssignment::Assigned

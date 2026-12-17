@@ -4541,7 +4541,7 @@ fn scaled_output<T: SimdScalar + Default>(
 }
 
 /// What the exchanges of `evaluator` send and receive on this rank per evaluation
-/// ([`Fmm::exchange_traffic`]; [`HelmholtzFmm::exchange_traffic`](crate::helmholtz::HelmholtzFmm::exchange_traffic)
+/// ([`Fmm::exchange_traffic`]; `HelmholtzReport::exchange_traffic`
 /// since Helmholtz CHA.7b, which moved the body here), from their index lists and counts.
 pub(crate) fn exchange_traffic<C, Op, P>(evaluator: &Evaluator<'_, C, Op, P>) -> ExchangeTraffic
 where

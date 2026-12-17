@@ -358,12 +358,12 @@ pub fn check_dipole_kernels(scenario: &Scenario, bound: f64, comm: &SimpleCommun
         let what = format!("{}, {sources}", scenario.name);
         let reference_builder = rotation.clone().p2p_kernel(P2pChoice::Reference);
         let (fmm, reference) = run_sources(&reference_builder, &inputs, (kind, sources), comm);
-        assert_eq!(fmm.p2p_kernel(), P2pChoice::Reference);
+        assert_eq!(fmm.report().p2p_kernel(), P2pChoice::Reference);
         drop(fmm);
         for isa in Isa::all().filter(|isa| isa.is_available()) {
             let isa_builder = rotation.clone().p2p_kernel(P2pChoice::Isa(isa));
             let (fmm, output) = run_sources(&isa_builder, &inputs, (kind, sources), comm);
-            assert_eq!(fmm.p2p_kernel(), P2pChoice::Isa(isa));
+            assert_eq!(fmm.report().p2p_kernel(), P2pChoice::Isa(isa));
             drop(fmm);
             let (phi, grad) = difference(&output, &reference, comm);
             let errors = dipole_errors(scenario, &inputs, sources, &output, comm);
@@ -382,7 +382,7 @@ pub fn check_dipole_kernels(scenario: &Scenario, bound: f64, comm: &SimpleCommun
             if isa == Isa::Scalar {
                 let scalar_builder = isa_builder.clone().tune(|t| t.reference_leaves(true));
                 let (fmm, scalar) = run_sources(&scalar_builder, &inputs, (kind, sources), comm);
-                assert!(!fmm.operator().leaves_batched());
+                assert!(!fmm.report().operator().leaves_batched());
                 drop(fmm);
                 assert_same(
                     &format!("{what}: Isa::Scalar with the reference's leaves against Reference"),
@@ -393,7 +393,7 @@ pub fn check_dipole_kernels(scenario: &Scenario, bound: f64, comm: &SimpleCommun
             }
             if isa == Isa::detect() {
                 let (fmm, auto) = run_sources(&rotation, &inputs, (kind, sources), comm);
-                assert_eq!(fmm.p2p_kernel(), P2pChoice::Isa(isa));
+                assert_eq!(fmm.report().p2p_kernel(), P2pChoice::Isa(isa));
                 assert_same(
                     &format!("{what}: Auto against Isa({isa})"),
                     &auto,
@@ -426,14 +426,15 @@ pub fn check_dipole_leaves(scenario: &Scenario, comm: &SimpleCommunicator) -> u6
             (kind, sources),
             comm,
         );
-        assert!(!fmm.operator().leaves_batched());
+        assert!(!fmm.report().operator().leaves_batched());
         drop(fmm);
         let (fmm, output) = run_sources(&batched, &inputs, (kind, sources), comm);
         assert!(
-            fmm.operator().leaves_batched(),
+            fmm.report().operator().leaves_batched(),
             "{what}: the default leaves"
         );
         let rows: u64 = fmm
+            .report()
             .level_counts()
             .iter()
             .map(|c| c.kinds.get(OperatorKind::P2l))
@@ -545,7 +546,7 @@ pub fn check_dipole_raise(scenario: &Scenario, bound: f64, comm: &SimpleCommunic
         let errors = dipole_errors(scenario, &inputs, sources, &output, comm);
         assert_errors(&what, errors, bound, comm);
         let raised_levels = (0..fmm.nlevels())
-            .filter(|&l| fmm.degrees()[l] > fmm.operator().translation_degree(l))
+            .filter(|&l| fmm.degrees()[l] > fmm.report().operator().translation_degree(l))
             .count();
         if comm.rank() == 0 {
             println!("{what}: {raised_levels} levels with leaf operators below the degree");

@@ -9477,3 +9477,24 @@ request, using this template:
 - Rules (the user, 2026-12-17: "approve the rule changes"): the retrospective's two proposals applied in this PR:
   `/milestone-gate` step 5, a correction naming a later task for a requirement adds it to that task's line in the same
   commit; `/next-task` step 8, a new task outside §10 names the §10 row to add, or says why none.
+
+## 2026-12-17: CHA.5g `HelmholtzFmm`'s report apart
+- **Done** (Mac lane, `/next-task CHA.5g`; review 2026-12-16, P22, P23): `HelmholtzFmm` keeps 15 public methods (the
+  evaluations; the problem: `octree`, `plan`, `domain`, `degrees`, `nlevels`, `densities`, `gradients`; the hooks
+  `reference_output`, `inject_device_error`, `expansions`; `report()`), 74 before. The other 60 getters are on the
+  doc-hidden `HelmholtzReport` (`helmholtz/fmm/report.rs`) from `fmm.report()`. Same names, docs and values; returned
+  references borrow the facade (`'a`). 466 call sites (exec's tests, validate, `spikes/census`) rewritten from the
+  compiler's errors. `HelmholtzTuning`'s consumers outside the crate (validate's harness, `spikes/census`) named in its
+  docs and `tetraleaf-exec/CLAUDE.md`, with no feature. Record `docs/helmholtz/tasks/CHA.5g.md`.
+- **Checks** (the M6):
+  - fmt, Clippy (every feature set), the `cuda` check, docs;
+  - at opt-level 1, `cargo test --workspace` 1,799 passed;
+  - the MPI list at 2 and 4 ranks, 36 launches passed;
+  - `spikes/census` Clippy and tests.
+- **Bits:** the A/B (`cha-5d-ab.py`, `cha-5e-lines.txt`, `main` a307accc) gave 25 of 27 lines the same. The two
+  `helmholtz_fmm3d` lines differ in one caption that names the getter; exit codes are equal.
+- **Decisions:** none asked. P23's "no feature" is recorded with its reason (the plan, `tetraleaf-exec/CLAUDE.md`).
+- **Deviations:** the caption above.
+- **Laplace:** not touched, but for one doc comment in `fmm.rs`, of a crate-private function.
+- **Follow-ups:** CHA.5h (the report's public types; `placement`, `device_counters`, `build_timings`, `kind_timings`
+  facade or report), off the list.

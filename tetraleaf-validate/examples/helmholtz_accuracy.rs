@@ -309,9 +309,9 @@
 //!
 //! `--work` (Helmholtz CHA.7d1; docs/design/scale-out.md §6.1, `Row::rank_work`, `Row::work_fit`):
 //! a table "Work per level and kind", a row per run, level and kind with work or a level-call
-//! time: the level's degree and M2L, the count summed over the ranks (`HelmholtzFmm::level_counts`,
+//! time: the level's degree and M2L, the count summed over the ranks (`HelmholtzReport::level_counts`,
 //! M2L in V pairs, its boxes with a V row beside), the last evaluation's level-call seconds summed
-//! over the ranks (`HelmholtzFmm::kind_timings`), the per-run constant (the seconds over the count,
+//! over the ranks (`HelmholtzReport::kind_timings`), the per-run constant (the seconds over the count,
 //! ns per unit) and, for M2L, the diagonal form's barriers summed over the ranks (within the
 //! seconds); then a table "Work model", a row per run: the ranks' measured compute (their
 //! level-call seconds summed) max, min and mean, its max over mean, and with M2L per V pair and per
@@ -368,7 +368,7 @@
 //! `charges` (every source point as one charge, `Case::new`'s and the library's) unless named,
 //! `measured` the machine class's ratios, `default` the library's. Nothing changes with charges alone.
 //!
-//! `--top` (Helmholtz CH8.1a; `Row::rank_memory`, `HelmholtzFmm::level_memory`; proposal §6.6): a
+//! `--top` (Helmholtz CH8.1a; `Row::rank_memory`, `HelmholtzReport::level_memory`; proposal §6.6): a
 //! table "Top and stores per level", a row per run and level, in MiB of f64: a multipole's values,
 //! the most boxes a rank holds, the replicated top's boxes and its all-gather buffer (the same on
 //! every rank), the largest rank's slots the gather writes, multipole and local stores and

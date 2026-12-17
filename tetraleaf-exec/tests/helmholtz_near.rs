@@ -103,39 +103,40 @@ fn check_v_after_plan(scenario: &Scenario, comm: &SimpleCommunicator) {
             scenario.name
         );
         let (fmm_off, output_off) = run(&off, inputs, kind, comm);
-        assert_eq!(fmm_off.v_after_plan(), VAfterPlan::Off, "{what}");
+        assert_eq!(fmm_off.report().v_after_plan(), VAfterPlan::Off, "{what}");
         assert!(
-            !fmm_off.replanned() && fmm_off.v_crossovers_after_plan().is_none(),
+            !fmm_off.report().replanned() && fmm_off.report().v_crossovers_after_plan().is_none(),
             "{what}"
         );
         let nlevels = fmm_off.nlevels();
-        let op = fmm_off.operator();
+        let op = fmm_off.report().operator();
         let m2l_off: Vec<(HelmholtzM2l, Option<Vec<usize>>, bool)> = (0..nlevels)
             .map(|l| (op.m2l_on(l), op.diagonal_classes(l), op.taken_from_waves(l)))
             .collect();
-        let planned = fmm_off.v_crossovers().to_vec();
+        let planned = fmm_off.report().v_crossovers().to_vec();
         drop(fmm_off);
 
         let on = off.clone().tune(|t| t.v_after_plan(choice));
         let (fmm, output) = run(&on, inputs, kind, comm);
-        assert_eq!(fmm.v_after_plan(), choice, "{what}");
-        let op = fmm.operator();
+        assert_eq!(fmm.report().v_after_plan(), choice, "{what}");
+        let op = fmm.report().operator();
         let m2l: Vec<(HelmholtzM2l, Option<Vec<usize>>, bool)> = (0..nlevels)
             .map(|l| (op.m2l_on(l), op.diagonal_classes(l), op.taken_from_waves(l)))
             .collect();
         assert_eq!(m2l, m2l_off, "{what}: the M2L per level");
         assert_eq!(
-            fmm.v_crossovers(),
+            fmm.report().v_crossovers(),
             &planned[..],
             "{what}: the crossovers before the plan"
         );
         // The scenario raises no level (ε ≥ 10⁻⁶), so `RaisedLevels` names none.
         let after = fmm
+            .report()
             .v_crossovers_after_plan()
             .unwrap_or_else(|| panic!("{what}: no crossovers after the plan"))
             .to_vec();
         assert_eq!(after, planned, "{what}: a crossover rose");
-        assert!(!fmm.replanned(), "{what}: a second plan");
+        assert!(!fmm.report().replanned(), "{what}: a second plan");
         drop(fmm);
         assert_same(
             &format!("{what}: nothing raised"),
@@ -159,7 +160,7 @@ fn check_v_after_plan(scenario: &Scenario, comm: &SimpleCommunicator) {
         comm,
     );
     assert!(
-        fmm.raised_v_shapes().is_none() && !fmm.replanned(),
+        fmm.report().raised_v_shapes().is_none() && !fmm.report().replanned(),
         "{what}: counted or planned again"
     );
     drop(fmm);
@@ -198,7 +199,8 @@ fn check_v_free_after_plan(scenario: &Scenario, comm: &SimpleCommunicator) {
                 .m2l_plane_wave_min_degree(0)
         });
     let built = |fmm: &HelmholtzFmm<'_, f64>, l: usize| {
-        fmm.operator()
+        fmm.report()
+            .operator()
             .plane_wave_table_build()
             .levels
             .get(l)
@@ -207,7 +209,12 @@ fn check_v_free_after_plan(scenario: &Scenario, comm: &SimpleCommunicator) {
     let (off, output_off) = run(&base, inputs, kind, comm);
     let nlevels = off.nlevels();
     let m2l_off: Vec<(HelmholtzM2l, usize)> = (0..nlevels)
-        .map(|l| (off.operator().m2l_on(l), off.operator().degree(l)))
+        .map(|l| {
+            (
+                off.report().operator().m2l_on(l),
+                off.report().operator().degree(l),
+            )
+        })
         .collect();
     let pairs_off: Vec<u64> = (0..nlevels)
         .map(|l| sum(off.plan().level(l).v().len() as u64))
@@ -220,9 +227,14 @@ fn check_v_free_after_plan(scenario: &Scenario, comm: &SimpleCommunicator) {
         .clone()
         .tune(|t| t.v_after_plan(VAfterPlan::RaisedLevels));
     let (fmm, output) = run(&on, inputs, kind, comm);
-    assert!(fmm.replanned(), "{what}: no second plan");
+    assert!(fmm.report().replanned(), "{what}: no second plan");
     let m2l: Vec<(HelmholtzM2l, usize)> = (0..nlevels)
-        .map(|l| (fmm.operator().m2l_on(l), fmm.operator().degree(l)))
+        .map(|l| {
+            (
+                fmm.report().operator().m2l_on(l),
+                fmm.report().operator().degree(l),
+            )
+        })
         .collect();
     assert_eq!(m2l, m2l_off, "{what}: the M2L and degree per level");
     let pairs: Vec<u64> = (0..nlevels)
@@ -336,7 +348,7 @@ fn check_v_raised(scenario: &Scenario, comm: &SimpleCommunicator) {
     );
     let nlevels = rotation.nlevels();
     let given: Vec<usize> = (0..nlevels)
-        .map(|l| rotation.operator().degree(l))
+        .map(|l| rotation.report().operator().degree(l))
         .collect();
     drop(rotation);
     let (rotation_box, output) = run(
@@ -349,7 +361,7 @@ fn check_v_raised(scenario: &Scenario, comm: &SimpleCommunicator) {
         comm,
     );
     assert!(
-        rotation_box.raised_v_shapes().is_none(),
+        rotation_box.report().raised_v_shapes().is_none(),
         "{}: Rotation counted",
         scenario.name
     );
@@ -363,9 +375,13 @@ fn check_v_raised(scenario: &Scenario, comm: &SimpleCommunicator) {
 
     let what = format!("{}, the V rule's price per box", scenario.name);
     let (fmm_pair, output_pair) = run(&base, inputs, kind, comm);
-    assert_eq!(fmm_pair.v_raised_price(), VRaisedPrice::PerPair, "{what}");
-    assert!(fmm_pair.raised_v_shapes().is_none(), "{what}");
-    let op = fmm_pair.operator();
+    assert_eq!(
+        fmm_pair.report().v_raised_price(),
+        VRaisedPrice::PerPair,
+        "{what}"
+    );
+    assert!(fmm_pair.report().raised_v_shapes().is_none(), "{what}");
+    let op = fmm_pair.report().operator();
     let m2l_pair: Vec<(HelmholtzM2l, usize)> =
         (0..nlevels).map(|l| (op.m2l_on(l), op.degree(l))).collect();
     let raised: Vec<bool> = (0..nlevels)
@@ -376,8 +392,8 @@ fn check_v_raised(scenario: &Scenario, comm: &SimpleCommunicator) {
         .map(|l| sum(fmm_pair.plan().level(l).v().len() as u64))
         .collect();
     let converted_pair = sum(fmm_pair.plan().near_pairs().v_converted as u64);
-    let interactions_pair = sum(fmm_pair.near_interactions().iter().sum());
-    let crossovers_pair = fmm_pair.v_crossovers().to_vec();
+    let interactions_pair = sum(fmm_pair.report().near_interactions().iter().sum());
+    let crossovers_pair = fmm_pair.report().v_crossovers().to_vec();
     // The counts against the per-pair plan's own V rows: per level its computed local leaves
     // with a V entry left, and those entries.
     let plan = fmm_pair.plan();
@@ -403,13 +419,18 @@ fn check_v_raised(scenario: &Scenario, comm: &SimpleCommunicator) {
         .clone()
         .tune(|t| t.v_raised_price(VRaisedPrice::PerBox));
     let (fmm, output) = run(&on, inputs, kind, comm);
-    assert_eq!(fmm.v_raised_price(), VRaisedPrice::PerBox, "{what}");
-    assert!(!fmm.replanned(), "{what}: a second plan");
-    let op = fmm.operator();
+    assert_eq!(
+        fmm.report().v_raised_price(),
+        VRaisedPrice::PerBox,
+        "{what}"
+    );
+    assert!(!fmm.report().replanned(), "{what}: a second plan");
+    let op = fmm.report().operator();
     let m2l: Vec<(HelmholtzM2l, usize)> =
         (0..nlevels).map(|l| (op.m2l_on(l), op.degree(l))).collect();
     assert_eq!(m2l, m2l_pair, "{what}: the M2L and degree per level");
     let shapes = fmm
+        .report()
         .raised_v_shapes()
         .unwrap_or_else(|| panic!("{what}: nothing counted"))
         .to_vec();
@@ -424,7 +445,7 @@ fn check_v_raised(scenario: &Scenario, comm: &SimpleCommunicator) {
             "{what}: level {l}'s counts against the plan"
         );
     }
-    let crossovers = fmm.v_crossovers().to_vec();
+    let crossovers = fmm.report().v_crossovers().to_vec();
     for l in 0..nlevels {
         let want = if raised[l] && shapes[l].pairs > 0 {
             crossovers_pair[l].max(raised_crossover(
@@ -479,7 +500,7 @@ fn check_v_raised(scenario: &Scenario, comm: &SimpleCommunicator) {
     // The counts on the pool (chunks of leaves) the serial counts.
     let (fmm, threaded) = run(&on.clone().threads(2), inputs, kind, comm);
     assert_eq!(
-        fmm.raised_v_shapes(),
+        fmm.report().raised_v_shapes(),
         Some(&shapes[..]),
         "{what}, 2 threads: the counts"
     );
@@ -498,12 +519,17 @@ fn check_v_raised(scenario: &Scenario, comm: &SimpleCommunicator) {
     let (fmm, output) = run(&trusted, inputs, kind, comm);
     // The first plan's crossovers and the operator's M2L per level: `PerPair`'s (Helmholtz
     // CHA.5b moved these assertions here from `check_v_after_plan`'s removed `AllLevels` cases).
-    assert_eq!(fmm.v_crossovers(), &crossovers_pair[..], "{what}: before");
-    let op = fmm.operator();
+    assert_eq!(
+        fmm.report().v_crossovers(),
+        &crossovers_pair[..],
+        "{what}: before"
+    );
+    let op = fmm.report().operator();
     let m2l_after: Vec<(HelmholtzM2l, usize)> =
         (0..nlevels).map(|l| (op.m2l_on(l), op.degree(l))).collect();
     assert_eq!(m2l_after, m2l_pair, "{what}: the M2L and degree per level");
     let after = fmm
+        .report()
         .v_crossovers_after_plan()
         .unwrap_or_else(|| panic!("{what}: no crossovers after the plan"))
         .to_vec();
@@ -521,7 +547,7 @@ fn check_v_raised(scenario: &Scenario, comm: &SimpleCommunicator) {
         rose, leaf_pairs_named,
         "{what}: {crossovers_pair:?} → {after:?}"
     );
-    assert!(fmm.replanned(), "{what}: no second plan");
+    assert!(fmm.report().replanned(), "{what}: no second plan");
     assert!(
         after.iter().zip(&crossovers_pair).all(|(a, p)| a >= p),
         "{what}: a crossover fell: {crossovers_pair:?} → {after:?}"
@@ -536,7 +562,7 @@ fn check_v_raised(scenario: &Scenario, comm: &SimpleCommunicator) {
         "{what}: V pairs per level {pairs_after:?} against {pairs_pair:?}"
     );
     let converted_after = sum(fmm.plan().near_pairs().v_converted as u64);
-    let interactions_after = sum(fmm.near_interactions().iter().sum());
+    let interactions_after = sum(fmm.report().near_interactions().iter().sum());
     assert!(
         converted_after >= converted_pair && interactions_after >= interactions_pair,
         "{what}: {converted_after} converted and {interactions_after} near interactions against \
@@ -604,16 +630,25 @@ fn check_near_v(scenario: &Scenario, crossover: f64, comm: &SimpleCommunicator) 
         ),
     ] {
         let (fmm_off, output_off) = run(&off, &inputs, kind, comm);
-        assert_eq!(fmm_off.near_v(), VNear::Off, "the rule off as named");
+        assert_eq!(
+            fmm_off.report().near_v(),
+            VNear::Off,
+            "the rule off as named"
+        );
         if setting == "Auto with waves" || setting == "PlaneWave" {
-            let waves = (0..fmm_off.nlevels())
-                .any(|l| fmm_off.operator().plane_wave_precision(l).is_some());
+            let waves = (0..fmm_off.nlevels()).any(|l| {
+                fmm_off
+                    .report()
+                    .operator()
+                    .plane_wave_precision(l)
+                    .is_some()
+            });
             assert!(waves, "{}, {setting}: a level with waves", scenario.name);
         }
         let (phi_off, grad_off) = errors(scenario, &inputs, &output_off, 0, comm);
-        let received_off = fmm_off.source_points_exchanged().1;
+        let received_off = fmm_off.report().source_points_exchanged().1;
         let interactions = |fmm: &HelmholtzFmm<'_, f64>| {
-            let local: u64 = fmm.near_interactions().iter().sum();
+            let local: u64 = fmm.report().near_interactions().iter().sum();
             let mut total = 0u64;
             comm.all_reduce_into(&local, &mut total, SystemOperation::sum());
             total
@@ -641,7 +676,7 @@ fn check_near_v(scenario: &Scenario, crossover: f64, comm: &SimpleCommunicator) 
             let name = &format!("{}, V pairs {choice}, {setting}", scenario.name);
             let on = off.clone().tune(|t| t.near_v(choice));
             let (fmm, output) = run(&on, &inputs, kind, comm);
-            assert_eq!(fmm.near_v(), choice, "{name}");
+            assert_eq!(fmm.report().near_v(), choice, "{name}");
             let pairs = fmm.plan().near_pairs();
             let (offered, converted) = (pairs.v_leaf_pairs, pairs.v_converted);
             if choice == VNear::Crossover(f64::INFINITY) {
@@ -679,7 +714,7 @@ fn check_near_v(scenario: &Scenario, crossover: f64, comm: &SimpleCommunicator) 
                 more >= interactions_off,
                 "{name}: {more} near interactions, the rule off {interactions_off}"
             );
-            let received = fmm.source_points_exchanged().1;
+            let received = fmm.report().source_points_exchanged().1;
             assert!(
                 everywhere(received >= received_off, comm),
                 "{name}: fewer ghost points than the rule off's"
@@ -721,7 +756,13 @@ fn check_near_wx(scenario: &Scenario, crossover: f64, comm: &SimpleCommunicator)
     let kind = scenario.charges;
     let mut totals = [0usize; 4];
     let far = |fmm: &HelmholtzFmm<'_, f64>| {
-        let local: Vec<u64> = fmm.far_interactions().iter().flatten().copied().collect();
+        let local: Vec<u64> = fmm
+            .report()
+            .far_interactions()
+            .iter()
+            .flatten()
+            .copied()
+            .collect();
         let mut summed = vec![0u64; local.len()];
         comm.all_reduce_into(&local[..], &mut summed[..], SystemOperation::sum());
         summed.iter().sum::<u64>()
@@ -731,7 +772,11 @@ fn check_near_wx(scenario: &Scenario, crossover: f64, comm: &SimpleCommunicator)
         ("the default", default_builder(scenario)),
     ] {
         let (fmm_off, output_off) = run(&off, &inputs, kind, comm);
-        assert_eq!(fmm_off.near_wx(), WxNear::Off, "the rule off as named");
+        assert_eq!(
+            fmm_off.report().near_wx(),
+            WxNear::Off,
+            "the rule off as named"
+        );
         let (phi_off, grad_off) = errors(scenario, &inputs, &output_off, 0, comm);
         let far_off = far(&fmm_off);
         drop(fmm_off);
@@ -769,7 +814,7 @@ fn check_near_wx(scenario: &Scenario, crossover: f64, comm: &SimpleCommunicator)
             );
             let on = off.clone().tune(|t| t.near_wx(choice).near_v(near_v));
             let (fmm, output) = run(&on, &inputs, kind, comm);
-            assert_eq!(fmm.near_wx(), choice, "{name}");
+            assert_eq!(fmm.report().near_wx(), choice, "{name}");
             let pairs = fmm.plan().near_pairs();
             if matches!(choice, WxNear::Crossovers { w, .. } if w == f64::INFINITY) {
                 assert_eq!(
@@ -855,12 +900,16 @@ fn check_dipole_prices(scenario: &Scenario, comm: &SimpleCommunicator) {
     let named = base
         .clone()
         .tune(|t| t.dipole_prices(DipolePricing::Named(prices)));
-    let crossovers =
-        |fmm: &HelmholtzFmm<'_, f64>| (fmm.v_crossovers().to_vec(), fmm.wx_crossovers().to_vec());
+    let crossovers = |fmm: &HelmholtzFmm<'_, f64>| {
+        (
+            fmm.report().v_crossovers().to_vec(),
+            fmm.report().wx_crossovers().to_vec(),
+        )
+    };
     // Charges alone: nothing applies.
     let (fmm, _) = run_sources(&base, &inputs, (kind, SourceType::Charges), comm);
     assert_eq!(
-        fmm.dipole_prices(),
+        fmm.report().dipole_prices(),
         None,
         "{}: charges alone",
         scenario.name
@@ -884,12 +933,12 @@ fn check_dipole_prices(scenario: &Scenario, comm: &SimpleCommunicator) {
         let (_, output_off) = run_sources(&off, &inputs, (kind, sources), comm);
         let (phi_off, grad_off) = dipole_errors(scenario, &inputs, sources, &output_off, comm);
         let (fmm, output_charges) = run_sources(&charges_priced, &inputs, (kind, sources), comm);
-        assert_eq!(fmm.dipole_prices(), None, "{what}: Charges");
+        assert_eq!(fmm.report().dipole_prices(), None, "{what}: Charges");
         let (v_charges, wx_charges) = crossovers(&fmm);
         let pairs_charges = fmm.plan().near_pairs();
         drop(fmm);
         let (fmm, output) = run_sources(&named, &inputs, (kind, sources), comm);
-        assert_eq!(fmm.dipole_prices(), Some(prices), "{what}: named");
+        assert_eq!(fmm.report().dipole_prices(), Some(prices), "{what}: named");
         let (v, wx) = crossovers(&fmm);
         let pairs = fmm.plan().near_pairs();
         drop(fmm);

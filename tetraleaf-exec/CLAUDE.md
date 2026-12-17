@@ -37,7 +37,7 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
   `node_signatures` (private: the diagonal form's source signatures per node, CH8.0c2a), `device` (feature `gpu`: the
   Helmholtz device operator, CH7.2a; P2P on the device, CH7.2c; the leaf operators, CH7.3d; the translations, CH7.1b; the diagonal form, CH7.4b; the matrix levels, CH7.1c; the waves, CH7.5d2), `fmm` (with the private `near.rs`,
   the V rule's counting, CHA.7a1; and `fmm/build.rs`, the steps
-  of `HelmholtzFmmBuilder::build`, CHA.7a2), `pruning`.
+  of `HelmholtzFmmBuilder::build`, CHA.7a2; `fmm/report.rs`, the hidden `HelmholtzReport`, CHA.5g), `pruning`.
 
 ## Rules for every path
 - Read docs/CONVENTIONS.md before changing any formula; never change a convention here. Box geometry
@@ -191,6 +191,11 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
 - `HelmholtzFmmBuilder` holds the user's settings alone (the problem, the resources, the M2L the user picks); every
   other setting (measurement, oracle, test, H8, a signed-off rule's switch) is a setter of the hidden `HelmholtzTuning`,
   reached by `builder.tune(|t| …)` (CHA.5c): a new one goes there, its field read in the build as `self.tuning.<field>`.
+  Its consumers outside the crate are tetraleaf-validate's harness and `spikes/census`; `doc(hidden)` is the convention,
+  not a feature (CHA.5g: both are this workspace's measurement tools, and a feature would only move the convention
+  into their manifests). Likewise `HelmholtzFmm` keeps the evaluations and the problem (`octree`, `plan`, `domain`,
+  `degrees`, `nlevels`, `densities`, `gradients`) and its test hooks; a getter of how the build chose, counted or measured
+  goes on the hidden `HelmholtzReport` (`fmm.report()`, CHA.5g).
 - `helmholtz`'s flat re-exports are types; its constants and rule functions are re-exported from
   `helmholtz::rules` alone (CHA.5e), with the leaf rule (`C_LEAF`, `min_leaf_level`) defined there: a new
   public constant or rule function goes into `rules.rs`'s list. `HelmholtzOperator<T, S>`'s state is a type
@@ -223,7 +228,7 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
   on every rank. The time rule's costs are the product's.
 - Pruning is Yukawa's and complex k's (κ = Im k, CH5.1a), never real k's; the diagonal form takes no
   pruned level; the plan and the exchanges are unchanged (they move the zeros).
-- The level calls' times are `HelmholtzFmm::kind_timings` (Laplace's `KindTimings`, through
+- The level calls' times are `HelmholtzReport::kind_timings` (Laplace's `KindTimings`, through
   `Timed`, always on, per evaluation; a call that does no work, by `HelmholtzOperator::skips`,
   untimed); the operator keeps only its passes' (`plane_wave_times`, `diagonal_times`). All are
   clock reads only.
@@ -260,31 +265,31 @@ module docs `helmholtz::operator` unless named):
 - Operator, levels and units (CH3.1a): "Levels and units", "Operators"; `tests/helmholtz/operator.rs`.
 - The FMM, its build steps and timings (CH3.1b, CH4.0h): `helmholtz::fmm`; "The tables' build";
   `check_build_timings`, `tests/helmholtz/build.rs`.
-- Work counts per level and kind (CHA.7d1; `HelmholtzFmm::level_counts`, `cost::level_counts`; the near rules'
+- Work counts per level and kind (CHA.7d1; `HelmholtzReport::level_counts`, `cost::level_counts`; the near rules'
   costs in `cost/helmholtz.rs`): `cost`; `check_level_counts`. The cost model per level and kind (CHA.7d2;
-  `HelmholtzCosts` per machine class, `HelmholtzFmm::level_costs`; fixed constants, never timed in a build, no
+  `HelmholtzCosts` per machine class, `HelmholtzReport::level_costs`; fixed constants, never timed in a build, no
   output reads them; the forms refitted and AVX2 a class of its own at CHA.7d3): `HelmholtzCosts`' docs;
   `check_level_counts`, `check_complex_pruning_default`. A change of a default it reads (the M2L rule, the degree
   rule, the tables per node) re-opens its constants (`tools/helmholtz/cha-7d3-runs.sh`, `cha-7d3-fit.py`).
-- The work-weighted cut (CHA.7e2; `HelmholtzTuning::work_cut`, `cost_model`, `HelmholtzFmm::recut`; the
+- The work-weighted cut (CHA.7e2; `HelmholtzTuning::work_cut`, `cost_model`, `HelmholtzReport::recut`; the
   model's levels before the tables `HelmholtzOperator::planned_level_work`, equal to `level_work` once built):
   `helmholtz::fmm`, "Build"; `check_work_cut`, `tests/helmholtz/m2l_override.rs`'s
   `the_planned_level_work_is_the_level_work_run`.
 - The multipole exchange routed by node (CHA.7b; `HelmholtzTuning::multipole_routing`, Laplace's tree and
   node, `exchange_traffic` one function with `Fmm`'s): `helmholtz::fmm`, "Build"; `check_routing`.
 - The replicated top's byte cap (CH8.1b; `HelmholtzTuning::top_bytes`, `TopBytes`, default 1 GiB per node over
-  `ranks_per_node` (4 GiB from CH8.2 to CH8.9); `HelmholtzFmm::top_cap`, `top_threshold`; only routes change, never a bit): `check_top_cap`.
+  `ranks_per_node` (4 GiB from CH8.2 to CH8.9); `HelmholtzReport::top_cap`, `top_threshold`; only routes change, never a bit): `check_top_cap`.
 - The multipole exchange's buffers (CH8.8; `HelmholtzTuning::multipole_buffers`, `MultipoleBuffers`, default `Shared`, one
-  level's at a time; `HelmholtzFmm::multipole_buffers`, `exchange_held`; only where the buffers sit changes, never a bit):
+  level's at a time; `HelmholtzReport::multipole_buffers`, `exchange_held`; only where the buffers sit changes, never a bit):
   `check_multipole_buffers`.
 - The assigned `Global` locals (CH8.6b; `HelmholtzTuning::global_assignment`, `GlobalAssignment`, default `Assigned`;
-  `HelmholtzFmm::global_locals`): the rule (`tetraleaf_plan::global`) goes on the plan the evaluator runs only, rebuilt in
+  `HelmholtzReport::global_locals`): the rule (`tetraleaf_plan::global`) goes on the plan the evaluator runs only, rebuilt in
   `replan_after` with the near rules of the plan it replaces (on the plan in hand where no level is raised, CH8.7:
   `Plan::with_global_locals_on`), after every choice the build makes from a plan, so those stay `Shared`'s; weights `cost::helmholtz::global_weight` of the agreed constants; agreed in step 2; only rows move, never a bit:
   `check_global_locals`, `helmholtz_node`'s `check_assigned`.
 - The local store's windows (CH8.1d; `tetraleaf-plan`'s `Plan::local_window`: no ghost holds a local): code that walks a
   level's locals by position takes the slice's `first()` (`driver::Execution::boxes`, `blocks`, `parents` do);
-  `LevelMemory::local_boxes`, `window_ghosts`, `HelmholtzFmm::local_window`; `Fmm::expansions` keeps every box: `check_level_memory`.
+  `LevelMemory::local_boxes`, `window_ghosts`, `HelmholtzReport::local_window`; `Fmm::expansions` keeps every box: `check_level_memory`.
 - Dense, Classes, Batched (CH3.2a–c): "M2L"; `tests/helmholtz/dense.rs`, `check_tables`.
 - Auto, its crossover and sparse-level term (CH3.2d, CH4.0): "M2L"; `check_auto`, `check_batched_term`.
 - Exponential M2L, chunks, timings, the counts' reach (the quadratures' guard; the setting removed at
@@ -346,7 +351,7 @@ module docs `helmholtz::operator` unless named):
   within 1.01× `reference_leaves`'): `check_dipole_leaves`. The dipoles' prices (CH9.0c2b; `DipolePrices` in `cost/helmholtz.rs`,
   `HelmholtzTuning::dipole_prices`, `priced_near_costs`, `priced_cost_model`; only choices move, never a converted
   pair's exactness): `tests/helmholtz/dipole_prices.rs`, `helmholtz_near`'s `check_dipole_prices`.
-- The device path's skeleton (CH7.2a; `HelmholtzFmmBuilder::backend`, `helmholtz::device`, `HelmholtzFmm::device_counters`,
+- The device path's skeleton (CH7.2a; `HelmholtzFmmBuilder::backend`, `helmholtz::device`, `HelmholtzReport::device_counters`,
   `placement`): `helmholtz::device`; `tests/helmholtz_device.rs` (its own MPI executable). P2P on the device (CH7.2c;
   `HelmholtzFmmBuilder::host_fallback`): `check_device`, `check_device_dipoles` (the leaf kinds named). The leaf
   operators on the device (CH7.3d; the host stores' regions per call): the same with no fallback, `check_each_kind`, `check_raised`.

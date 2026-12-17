@@ -383,13 +383,17 @@ fn check_empty_boxes(scenario: &Scenario, comm: &SimpleCommunicator) -> [usize; 
     for (setting, on) in settings {
         let name = &format!("{}, empty boxes, {setting}", scenario.name);
         let (fmm, output) = run(&on, &inputs, kind, comm);
-        assert!(fmm.empty_boxes(), "{name}: the rule is on by default");
+        assert!(
+            fmm.report().empty_boxes(),
+            "{name}: the rule is on by default"
+        );
         let off = on.clone().tune(|t| t.empty_boxes(false));
         let (fmm_off, output_off) = run(&off, &inputs, kind, comm);
-        assert!(!fmm_off.empty_boxes(), "{name}");
+        assert!(!fmm_off.report().empty_boxes(), "{name}");
         assert_eq!(fmm_off.plan().empty_boxes(), Default::default(), "{name}");
-        let same_m2l = (0..fmm.nlevels())
-            .all(|level| fmm.operator().m2l_on(level) == fmm_off.operator().m2l_on(level));
+        let same_m2l = (0..fmm.nlevels()).all(|level| {
+            fmm.report().operator().m2l_on(level) == fmm_off.report().operator().m2l_on(level)
+        });
         if setting != "the default" || everywhere(same_m2l, comm) {
             assert_same_values(
                 &format!("{name}: against the rule off"),
@@ -427,7 +431,7 @@ fn check_empty_boxes(scenario: &Scenario, comm: &SimpleCommunicator) -> [usize; 
 /// bound, the settings reported as built, the leaves by level summing to the leaves, 2
 /// threads the one-thread output bit for bit and on P ranks the one-rank FMM's bit for bit:
 /// deterministic and rank-invariant at each leaf size; and the other kinds' level calls timed
-/// (`HelmholtzFmm::kind_timings`).
+/// (`HelmholtzReport::kind_timings`).
 fn check_leaf_sizes(scenario: &Scenario, comm: &SimpleCommunicator) {
     let inputs = Inputs::new(scenario, 1, comm);
     let kind = scenario.charges;
@@ -441,13 +445,13 @@ fn check_leaf_sizes(scenario: &Scenario, comm: &SimpleCommunicator) {
             .max_points_per_leaf(points)
             .tune(|t| t.c_leaf(c_leaf));
         let (fmm, output) = run(&built, &inputs, kind, comm);
-        assert_eq!(fmm.max_points_per_leaf(), points, "{name}");
-        assert_eq!(fmm.c_leaf(), c_leaf, "{name}");
-        let by_level = fmm.leaves_by_level();
+        assert_eq!(fmm.report().max_points_per_leaf(), points, "{name}");
+        assert_eq!(fmm.report().c_leaf(), c_leaf, "{name}");
+        let by_level = fmm.report().leaves_by_level();
         assert_eq!(by_level.len(), fmm.nlevels(), "{name}");
         assert_eq!(
             by_level.iter().map(|c| c[0]).sum::<usize>(),
-            fmm.nleaves(),
+            fmm.report().nleaves(),
             "{name}"
         );
         assert!(
@@ -477,8 +481,8 @@ fn check_leaf_sizes(scenario: &Scenario, comm: &SimpleCommunicator) {
             println!(
                 "{name}: {} levels, leaf level {}, largest leaf {}: φ {phi:.2e}, ∇φ {grad:.2e}",
                 fmm.nlevels(),
-                fmm.min_leaf_level(),
-                fmm.max_leaf_points(),
+                fmm.report().min_leaf_level(),
+                fmm.report().max_leaf_points(),
             );
         }
         assert!(
@@ -486,7 +490,7 @@ fn check_leaf_sizes(scenario: &Scenario, comm: &SimpleCommunicator) {
             "{name}: φ {phi:.2e}, ∇φ {grad:.2e}, bound {:.1e}",
             scenario.bound
         );
-        levels.push(fmm.min_leaf_level());
+        levels.push(fmm.report().min_leaf_level());
         drop(fmm);
         let (_, threaded) = run(&built.clone().threads(2), &inputs, kind, comm);
         assert_same(&format!("{name}: 2 threads"), &threaded, &output, comm);
@@ -524,26 +528,34 @@ fn check_defaults(scenario: &Scenario, comm: &SimpleCommunicator) {
         Degrees::PerLevel(_) => None,
     };
     let points = default_max_points_per_leaf(tolerance, Isa::detect());
-    assert_eq!(fmm.max_points_per_leaf(), points, "{name}");
-    assert_eq!(fmm.c_leaf(), DEFAULT_C_LEAF, "{name}");
-    assert_eq!(fmm.near_v(), VNear::CostModel, "{name}");
-    assert_eq!(fmm.near_wx(), WxNear::CostModel, "{name}");
-    assert_eq!(fmm.v_raised_price(), VRaisedPrice::PerBox, "{name}");
-    assert_eq!(fmm.operator().diagonal(), HelmholtzDiagonal::Auto, "{name}");
+    assert_eq!(fmm.report().max_points_per_leaf(), points, "{name}");
+    assert_eq!(fmm.report().c_leaf(), DEFAULT_C_LEAF, "{name}");
+    assert_eq!(fmm.report().near_v(), VNear::CostModel, "{name}");
+    assert_eq!(fmm.report().near_wx(), WxNear::CostModel, "{name}");
+    assert_eq!(
+        fmm.report().v_raised_price(),
+        VRaisedPrice::PerBox,
+        "{name}"
+    );
+    assert_eq!(
+        fmm.report().operator().diagonal(),
+        HelmholtzDiagonal::Auto,
+        "{name}"
+    );
     // `NodeTables::Auto` (Helmholtz CH8.0d): per node where a node holds more than one rank.
-    let node_tables = if fmm.ranks_per_node() > 1 {
+    let node_tables = if fmm.report().ranks_per_node() > 1 {
         NodeTables::PerNode
     } else {
         NodeTables::PerRank
     };
-    assert_eq!(fmm.node_tables(), node_tables, "{name}");
+    assert_eq!(fmm.report().node_tables(), node_tables, "{name}");
     check_build_timings(name, &defaults, &inputs, comm);
     let (phi, grad) = errors(scenario, &inputs, &output, 0, comm);
     // The levels the default's time rule put on the diagonal form, and its classes there
     // (depending on the machine class's costs; printed, not asserted).
     let diagonal: Vec<(usize, usize)> = (0..fmm.nlevels())
         .filter_map(|level| {
-            let classes = fmm.operator().diagonal_classes(level)?;
+            let classes = fmm.report().operator().diagonal_classes(level)?;
             (!classes.is_empty()).then_some((level, classes.len()))
         })
         .collect();
@@ -552,7 +564,7 @@ fn check_defaults(scenario: &Scenario, comm: &SimpleCommunicator) {
             "{name}: {points} points per leaf, {} levels, leaf level {}, (level, classes) on \
              the diagonal form {diagonal:?}: φ {phi:.2e}, ∇φ {grad:.2e}",
             fmm.nlevels(),
-            fmm.min_leaf_level(),
+            fmm.report().min_leaf_level(),
         );
     }
     assert!(
@@ -623,7 +635,7 @@ fn check_complex_pruning_default(scenario: &Scenario, comm: &SimpleCommunicator)
         .domain(PhysicalBox::new([0.0, 0.0, 0.0, 1.0, 1.0, 1.0]))
         .max_points_per_leaf(32);
     let (fmm, output) = run(&defaults, &inputs, kind, comm);
-    assert_eq!(fmm.pruning(), Pruning::default(), "{name}");
+    assert_eq!(fmm.report().pruning(), Pruning::default(), "{name}");
     let resolve = |rule: &DegreeRule| {
         scenario
             .degrees
@@ -641,7 +653,7 @@ fn check_complex_pruning_default(scenario: &Scenario, comm: &SimpleCommunicator)
         "{name}: the default's degrees {scaled:?}, CH5.1b's {before:?}"
     );
     assert_eq!(
-        fmm.operator().diagonal_tolerance(),
+        fmm.report().operator().diagonal_tolerance(),
         DiagonalTolerance::Level,
         "{name}: the form's tolerance"
     );
@@ -657,7 +669,7 @@ fn check_complex_pruning_default(scenario: &Scenario, comm: &SimpleCommunicator)
         .unwrap();
     assert_eq!(levels.degrees, scaled, "{name}");
     assert_eq!(
-        fmm.operator().level_tolerances(),
+        fmm.report().operator().level_tolerances(),
         levels.tolerances.as_ref(),
         "{name}: the waves' and the form's tolerances"
     );
@@ -668,8 +680,9 @@ fn check_complex_pruning_default(scenario: &Scenario, comm: &SimpleCommunicator)
             .is_some_and(|t| (2..fmm.nlevels()).any(|l| t.level(l) < epsilon)),
         "{name}: the complex-k term tightens a level"
     );
-    let n = fmm.pruned_levels();
+    let n = fmm.report().pruned_levels();
     let local: Vec<u64> = fmm
+        .report()
         .leaves_by_level()
         .iter()
         .map(|counts| counts[1] as u64)
@@ -687,8 +700,8 @@ fn check_complex_pruning_default(scenario: &Scenario, comm: &SimpleCommunicator)
         DEFAULT_PRUNING_THRESHOLD,
         leaf_level,
     );
-    let regimes = fmm.regimes();
-    let op = fmm.operator();
+    let regimes = fmm.report().regimes();
+    let op = fmm.report().operator();
     let consistent = regimes.len() == fmm.nlevels()
         && regimes.iter().enumerate().all(|(l, &r)| {
             let high = op.diagonal_classes(l).is_some();
@@ -717,7 +730,7 @@ fn check_complex_pruning_default(scenario: &Scenario, comm: &SimpleCommunicator)
     );
     // The cost model per level (Helmholtz CHA.7d2): a pruned level's calls do no work, so its
     // constants are 0 but P2P's (and L2L's into the first level below the pruned ones).
-    let costs = fmm.level_costs(&HELMHOLTZ_COSTS_X86);
+    let costs = fmm.report().level_costs(&HELMHOLTZ_COSTS_X86);
     let free = costs.iter().take(n).all(|c| {
         c.m2l_box == 0.0
             && c.m2l_call == 0.0
@@ -739,9 +752,9 @@ fn check_complex_pruning_default(scenario: &Scenario, comm: &SimpleCommunicator)
         kind,
         comm,
     );
-    assert_eq!(fmm_off.pruned_levels(), 0, "{name}: off");
+    assert_eq!(fmm_off.report().pruned_levels(), 0, "{name}: off");
     assert!(
-        !fmm_off.regimes().contains(&Regime::Decaying),
+        !fmm_off.report().regimes().contains(&Regime::Decaying),
         "{name}: off, a level Decaying"
     );
     drop(fmm_off);
@@ -769,7 +782,7 @@ fn check_complex_pruning_default(scenario: &Scenario, comm: &SimpleCommunicator)
 /// contributions below a hundredth of ε, so the errors stay within this ratio.
 const PRUNING_RATIO: f64 = 1.1;
 
-/// The build by part (Helmholtz CH4.0h; `HelmholtzFmm::build_timings`) of `builder`, built
+/// The build by part (Helmholtz CH4.0h; `HelmholtzReport::build_timings`) of `builder`, built
 /// once more under a wall clock: the octree, the routes, the plan, the operator and its RCR
 /// tables timed, the tables within the operator, the steps' sum within the wall time of
 /// `build`; and the operator's RCR tables store M2L blocks only on the levels whose M2L is
@@ -785,7 +798,7 @@ fn check_build_timings(
         .build(&inputs.sources, &inputs.targets, comm)
         .unwrap_or_else(|error| panic!("rank {}: the build: {error}", comm.rank()));
     let wall = start.elapsed();
-    let timings = fmm.build_timings();
+    let timings = fmm.report().build_timings();
     let timed = [
         timings.octree,
         timings.routes,
@@ -797,7 +810,7 @@ fn check_build_timings(
     .iter()
     .all(|&t| t > Duration::ZERO);
     let within = timings.tables.total() <= timings.operator && timings.total() <= wall;
-    let op = fmm.operator();
+    let op = fmm.report().operator();
     let blocks = (0..fmm.nlevels())
         .all(|l| !op.tables().m2l_blocks_stored(l) || op.m2l_on(l) == HelmholtzM2l::Rotation);
     assert!(
@@ -853,8 +866,9 @@ fn check_routing(scenario: &Scenario, comm: &SimpleCommunicator) {
             .max_points_per_leaf(ROUTING_LEAF_POINTS)
             .tune(|t| t.multipole_routing(routing));
         let (fmm, output) = run(&builder, &inputs, kind, comm);
-        let traffic = fmm.exchange_traffic();
-        let reported = fmm.multipole_routing() == routing && fmm.multipole_node() == node;
+        let traffic = fmm.report().exchange_traffic();
+        let reported =
+            fmm.report().multipole_routing() == routing && fmm.report().multipole_node() == node;
         let bounded = match routing {
             MultipoleRouting::Tree { fan_out } => traffic.multipole_fan_out <= fan_out,
             MultipoleRouting::Direct => traffic.multipole_forwarded == 0,
@@ -863,8 +877,8 @@ fn check_routing(scenario: &Scenario, comm: &SimpleCommunicator) {
             everywhere(reported && bounded, comm),
             "{name}: {routing:?} (rank {rank}: reported {:?} on node {}, the split's {node}, fan-out {}, \
              forwarded {})",
-            fmm.multipole_routing(),
-            fmm.multipole_node(),
+            fmm.report().multipole_routing(),
+            fmm.report().multipole_node(),
             traffic.multipole_fan_out,
             traffic.multipole_forwarded
         );
@@ -939,9 +953,9 @@ fn check_thread_cap(scenario: &Scenario, comm: &SimpleCommunicator) {
     };
     let (off, reference) = run(&builder(PointsPerThread::Off), &inputs, kind, comm);
     assert!(
-        everywhere(off.threads() == 4, comm),
+        everywhere(off.report().threads() == 4, comm),
         "{name}: the cap off built {} threads",
-        off.threads()
+        off.report().threads()
     );
     drop(off);
     let mut lines = Vec::new();
@@ -954,7 +968,7 @@ fn check_thread_cap(scenario: &Scenario, comm: &SimpleCommunicator) {
     ] {
         let label = &format!("{name}: {label}");
         let (fmm, output) = run(&builder(cap), &inputs, kind, comm);
-        let threads = fmm.threads();
+        let threads = fmm.report().threads();
         let want = match cap {
             PointsPerThread::Points(g) => Some(capped_threads(4, n, Some(g))),
             _ => None,
@@ -1009,25 +1023,25 @@ fn check_top_cap(scenario: &Scenario, comm: &SimpleCommunicator) {
     };
     // The gathered buffer's bytes, R's boxes and the slots the gather wrote, on this rank.
     let top = |fmm: &HelmholtzFmm<'_, f64>| {
-        let levels = fmm.level_memory();
+        let levels = fmm.report().level_memory();
         let values: usize = levels.iter().map(|l| l.top_boxes * l.multipole_size).sum();
         let boxes: usize = levels.iter().map(|l| l.top_boxes).sum();
         let written: usize = levels.iter().map(|l| l.top_written).sum();
         (values * size_of::<f64>(), boxes, written)
     };
     let received = |fmm: &HelmholtzFmm<'_, f64>| -> usize {
-        let traffic = fmm.exchange_traffic();
+        let traffic = fmm.report().exchange_traffic();
         traffic.multipoles.iter().map(|t| t.values_received).sum()
     };
 
     let (unbounded, reference) = run(&builder(TopBytes::Unbounded), &inputs, kind, comm);
     let (bytes, boxes, written) = top(&unbounded);
-    let ranks_per_node = unbounded.ranks_per_node();
+    let ranks_per_node = unbounded.report().ranks_per_node();
     let exchanged = received(&unbounded);
     assert!(
-        everywhere(unbounded.top_cap() == TopCap::default(), comm),
+        everywhere(unbounded.report().top_cap() == TopCap::default(), comm),
         "{name}: unbounded cap {:?}",
-        unbounded.top_cap()
+        unbounded.report().top_cap()
     );
     drop(unbounded);
     let half = TopBytes::PerNode(bytes / 2 * ranks_per_node);
@@ -1049,12 +1063,12 @@ fn check_top_cap(scenario: &Scenario, comm: &SimpleCommunicator) {
             boxes: TOP_MAX_BOXES,
             bytes: Some(per_node / ranks_per_node),
         };
-        let mut good = fmm.top_cap() == cap && top_bytes <= per_node / ranks_per_node;
+        let mut good = fmm.report().top_cap() == cap && top_bytes <= per_node / ranks_per_node;
         if per_node == 0 {
             // At least the unbounded exchange's values, and, where nothing is forwarded (a box
             // with more readers than the fan-out), at most those plus the top's written slots.
             let moved = received(&fmm);
-            let forwarded = fmm.exchange_traffic().multipole_forwarded;
+            let forwarded = fmm.report().exchange_traffic().multipole_forwarded;
             good &= top_boxes == 0
                 && exchanged <= moved
                 && (forwarded > 0 || moved <= exchanged + written);
@@ -1063,8 +1077,8 @@ fn check_top_cap(scenario: &Scenario, comm: &SimpleCommunicator) {
             everywhere(good, comm),
             "{label} (rank {rank}: cap {:?}, buffer {top_bytes} bytes in {top_boxes} boxes, \
              unbounded {bytes} bytes in {boxes} boxes, threshold {})",
-            fmm.top_cap(),
-            fmm.top_threshold()
+            fmm.report().top_cap(),
+            fmm.report().top_threshold()
         );
         assert_same(label, &output, &reference, comm);
         let left_out = global_sum(boxes.saturating_sub(top_boxes) as f64, comm) as usize;
@@ -1079,7 +1093,7 @@ fn check_top_cap(scenario: &Scenario, comm: &SimpleCommunicator) {
         }
         lines.push(format!(
             "{label}: threshold {}, {left_out} boxes of R left out over the ranks",
-            fmm.top_threshold()
+            fmm.report().top_threshold()
         ));
     }
     assert_eq!(TopBytes::default(), TopBytes::PerNode(TOP_NODE_BYTES));
@@ -1109,7 +1123,7 @@ fn check_multipole_buffers(scenario: &Scenario, comm: &SimpleCommunicator) {
         .build::<f64, _>(&inputs.sources, &inputs.targets, comm);
     assert!(
         everywhere(
-            defaults.is_ok_and(|fmm| fmm.multipole_buffers() == MultipoleBuffers::Shared),
+            defaults.is_ok_and(|fmm| fmm.report().multipole_buffers() == MultipoleBuffers::Shared),
             comm
         ),
         "{name}: the library's default"
@@ -1128,22 +1142,26 @@ fn check_multipole_buffers(scenario: &Scenario, comm: &SimpleCommunicator) {
         let shared_builder = builder(MultipoleBuffers::Shared);
         let (shared, output) = run(&shared_builder, &inputs, kind, comm);
         let levels = shared
+            .report()
             .exchange_traffic()
             .multipoles
             .iter()
             .filter(|t| t.values_received > 0)
             .count();
-        let (held, every) = (shared.exchange_held(), per_level.exchange_held());
-        let good = per_level.multipole_buffers() == MultipoleBuffers::PerLevel
-            && shared.multipole_buffers() == MultipoleBuffers::Shared
+        let (held, every) = (
+            shared.report().exchange_held(),
+            per_level.report().exchange_held(),
+        );
+        let good = per_level.report().multipole_buffers() == MultipoleBuffers::PerLevel
+            && shared.report().multipole_buffers() == MultipoleBuffers::Shared
             && held <= every
             && (levels < 2 || held < every);
         assert!(
             everywhere(good, comm),
             "{name}: {routing:?} (rank {rank}: {:?} and {:?}, {held} against {every} values held, \
              {levels} levels received)",
-            per_level.multipole_buffers(),
-            shared.multipole_buffers()
+            per_level.report().multipole_buffers(),
+            shared.report().multipole_buffers()
         );
         let label = &format!("{name}: {routing:?}, shared against per level");
         assert_same(label, &output, &reference, comm);
@@ -1240,7 +1258,7 @@ fn check_translations(
         .unwrap_or(nlevels) as u64;
     let mut expected = 0u64;
     comm.all_reduce_into(&local, &mut expected, SystemOperation::min());
-    let op = fmm.operator();
+    let op = fmm.report().operator();
     let first = op.first_far_level();
     let from = first.max(op.pruned_levels());
     let pairs: Vec<bool> = (0..nlevels)
@@ -1258,12 +1276,12 @@ fn check_translations(
     let bytes = op.tables().bytes();
     let hook = builder.clone().tune(|t| t.translations_everywhere(true));
     let (all, reference) = run(&hook, &inputs, kind, comm);
-    let every = (0..nlevels - 1).all(|l| all.operator().tables().has_translation(l));
-    let more = all.operator().tables().bytes() > bytes;
+    let every = (0..nlevels - 1).all(|l| all.report().operator().tables().has_translation(l));
+    let more = all.report().operator().tables().bytes() > bytes;
     assert!(
         everywhere(every && more, comm),
         "{name}: the hook on rank {rank}: every pair {every}, {} against {bytes} bytes",
-        all.operator().tables().bytes()
+        all.report().operator().tables().bytes()
     );
     assert_same(&format!("{name}: the hook"), &output, &reference, comm);
     let (_, threaded) = run(&builder.clone().threads(2), &inputs, kind, comm);
@@ -1275,19 +1293,19 @@ fn check_translations(
              kB of tables on rank 0",
             op.pruned_levels(),
             bytes as f64 / 1e3,
-            all.operator().tables().bytes() as f64 / 1e3
+            all.report().operator().tables().bytes() as f64 / 1e3
         );
     }
     (from, first)
 }
 
-/// The work counts per level and kind (Helmholtz CHA.7d1, `HelmholtzFmm::level_counts`), under
+/// The work counts per level and kind (Helmholtz CHA.7d1, `HelmholtzReport::level_counts`), under
 /// `default_builder` and the library's defaults (the near rules on): on every rank, level by level,
 /// P2P is `near_interactions`, P2L and M2P are `far_interactions`, and M2L is the V rows' pairs,
 /// and `v_boxes` the rows with a V entry; on P ranks P2M, M2M, L2P, M2P and P2P summed over the ranks are the
 /// one-rank FMM's over the union of the points level by level (M2L, P2L and L2L at least its: the
 /// `Global` boxes count on every rank that holds them). The cost model's constants per level
-/// (Helmholtz CHA.7d2, `HelmholtzFmm::level_costs` with x86's and NEON's): one per level, finite and
+/// (Helmholtz CHA.7d2, `HelmholtzReport::level_costs` with x86's and NEON's): one per level, finite and
 /// non-negative, the same bits on every rank, M2L per box exactly on the levels with the waves or
 /// the diagonal form, and the modelled compute positive.
 fn check_level_counts(scenario: &Scenario, comm: &SimpleCommunicator) {
@@ -1305,9 +1323,9 @@ fn check_level_counts(scenario: &Scenario, comm: &SimpleCommunicator) {
     ] {
         let name = &format!("{}, the level counts under {setting}", scenario.name);
         let (fmm, _) = run(&builder, &inputs, kind, comm);
-        let counts = fmm.level_counts();
-        let near = fmm.near_interactions();
-        let far = fmm.far_interactions();
+        let counts = fmm.report().level_counts();
+        let near = fmm.report().near_interactions();
+        let far = fmm.report().far_interactions();
         let plan = fmm.plan();
         let mut differ = Vec::new();
         if counts.len() != plan.nlevels() {
@@ -1368,7 +1386,7 @@ fn check_level_counts(scenario: &Scenario, comm: &SimpleCommunicator) {
             };
             let one = SimpleCommunicator::self_comm();
             let (reference, _) = run(&builder.clone().threads(1), &union_inputs, kind, &one);
-            let reference = reference.level_counts();
+            let reference = reference.report().level_counts();
             let mut wrong = Vec::new();
             for (level, want) in reference.iter().enumerate() {
                 let mine = counts.get(level).copied().unwrap_or_default();
@@ -1402,11 +1420,11 @@ fn check_level_counts(scenario: &Scenario, comm: &SimpleCommunicator) {
             ("AVX2", HELMHOLTZ_COSTS_AVX2),
             ("NEON", HELMHOLTZ_COSTS_NEON),
         ] {
-            let levels = fmm.level_costs(&costs);
+            let levels = fmm.report().level_costs(&costs);
             if levels.len() != plan.nlevels() {
                 wrong.push(format!("{class}: {} levels", levels.len()));
             }
-            let op = fmm.operator();
+            let op = fmm.report().operator();
             for (l, c) in levels.iter().enumerate() {
                 let values: Vec<f64> = c
                     .alpha
@@ -1464,11 +1482,11 @@ fn check_level_counts(scenario: &Scenario, comm: &SimpleCommunicator) {
 /// again), the pair bodies, Rotation, and Rotation with the near rules (their costs named): the cut on reports `work_cut` on several ranks only, and `recut`
 /// alike on every rank and never on one; the build's `cut` time is non-zero exactly with the cut
 /// on several ranks; the output is the cut off's bit for bit, and the one-rank FMM's; the counts by
-/// block (`HelmholtzFmm::block_level_counts`, the cut's) sum per level to the rank's
+/// block (`HelmholtzReport::block_level_counts`, the cut's) sum per level to the rank's
 /// (`level_counts`) for P2M, L2P, M2P and P2P and to at most them for the rest. Under Rotation
 /// everywhere (`default_builder` with `HelmholtzM2l::Rotation`, also with the near rules by x86's
 /// costs: neither the plan nor the weights read the machine) the cut moves blocks on several ranks and the busiest rank's modelled
-/// compute (`HelmholtzFmm::level_costs` with x86's constants on the built FMM) does not rise; under
+/// compute (`HelmholtzReport::level_costs` with x86's constants on the built FMM) does not rise; under
 /// the other settings both are printed, not asserted: the model on the built FMM holds what the
 /// weights leave out (the `Global` boxes' rows, M2L's per-call term on Batched's levels), which on
 /// this small tree can outweigh the gain. Returns whether some setting moved blocks. On every rank
@@ -1483,8 +1501,9 @@ fn check_work_cut(scenario: &Scenario, comm: &SimpleCommunicator) -> bool {
         .gradients(scenario.gradients)
         .domain(PhysicalBox::new([0.0, 0.0, 0.0, 1.0, 1.0, 1.0]));
     let modelled = |fmm: &HelmholtzFmm<'_, f64>| -> f64 {
-        let counts = fmm.level_counts();
-        fmm.level_costs(&HELMHOLTZ_COSTS_X86)
+        let counts = fmm.report().level_counts();
+        fmm.report()
+            .level_costs(&HELMHOLTZ_COSTS_X86)
             .iter()
             .zip(&counts)
             .map(|(c, n)| c.cost(n))
@@ -1518,28 +1537,30 @@ fn check_work_cut(scenario: &Scenario, comm: &SimpleCommunicator) -> bool {
         let name = &format!("{}, the work-weighted cut under {setting}", scenario.name);
         let builder = builder.tune(|t| t.cost_model(HELMHOLTZ_COSTS_X86));
         let (fmm, off) = run(&builder, &inputs, kind, comm);
-        let off_ok = !fmm.work_cut() && !fmm.recut() && fmm.build_timings().cut == Duration::ZERO;
+        let off_ok = !fmm.report().work_cut()
+            && !fmm.report().recut()
+            && fmm.report().build_timings().cut == Duration::ZERO;
         let off_model = modelled(&fmm);
         drop(fmm);
         let on = builder.tune(|t| t.work_cut(true));
         let (fmm, output) = run(&on, &inputs, kind, comm);
-        let recut = fmm.recut();
+        let recut = fmm.report().recut();
         let agreed = everywhere(recut, comm) == !everywhere(!recut, comm);
-        let on_ok = fmm.work_cut() == (size > 1)
+        let on_ok = fmm.report().work_cut() == (size > 1)
             && (size > 1 || !recut)
-            && (fmm.build_timings().cut > Duration::ZERO) == (size > 1);
+            && (fmm.report().build_timings().cut > Duration::ZERO) == (size > 1);
         assert!(
             everywhere(off_ok && on_ok, comm) && agreed,
             "{name}: rank {rank}: off {off_ok}, on {on_ok} (work_cut {}, recut {recut}, cut {:?}), \
              recut agreed {agreed}",
-            fmm.work_cut(),
-            fmm.build_timings().cut
+            fmm.report().work_cut(),
+            fmm.report().build_timings().cut
         );
         let on_model = modelled(&fmm);
         // The counts by block (the cut's): per level the leaf kinds' sum over the blocks is the
         // rank's, the others' at most it (the `Global` boxes' rows left out).
-        let blocks = fmm.block_level_counts();
-        let levels = fmm.level_counts();
+        let blocks = fmm.report().block_level_counts();
+        let levels = fmm.report().level_counts();
         let exact = [
             OperatorKind::P2m,
             OperatorKind::L2p,
@@ -1593,7 +1614,7 @@ fn check_work_cut(scenario: &Scenario, comm: &SimpleCommunicator) -> bool {
     any
 }
 
-/// What a rank holds per level (Helmholtz CH8.1a, `HelmholtzFmm::level_memory`), under
+/// What a rank holds per level (Helmholtz CH8.1a, `HelmholtzReport::level_memory`), under
 /// `default_builder`, the library's defaults and `default_builder` with Rotation and the diagonal
 /// form by its rule (`HelmholtzDiagonal::Rule`, which reads the tolerance alone, so some level runs
 /// the form on every machine class): on every rank, per level, `held` the plan's boxes and
@@ -1631,10 +1652,10 @@ fn check_level_memory(scenario: &Scenario, comm: &SimpleCommunicator) -> bool {
     ] {
         let name = &format!("{}, the level memory under {setting}", scenario.name);
         let (mut fmm, first) = run(&builder, &inputs, kind, comm);
-        let memory = fmm.level_memory();
+        let memory = fmm.report().level_memory();
         let plan = fmm.plan();
-        let op = fmm.operator();
-        let traffic = fmm.exchange_traffic();
+        let op = fmm.report().operator();
+        let traffic = fmm.report().exchange_traffic();
         let mut wrong = Vec::new();
         if memory.len() != plan.nlevels() {
             wrong.push(format!(
