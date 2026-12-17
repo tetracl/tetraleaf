@@ -121,7 +121,7 @@ times of both sides.
 ## Pending runs
 None. Kathleen jobs 693423 (the bits A/B, D9) and 693444 (D9's repeat, the aligned set), node-c11a-122; locust's two D9
 launches (12:53–13:20, 13:33–14:09 GMT) and its bits A/B; job 693402 (before the self-review's fixes) cancelled. Results:
-the report, §2 and §4.
+the report, §2 and §4. A third locust launch (14:44–15:09 GMT), undisturbed, is the locust reading.
 
 ## Decisions (the user, 2026-12-17, at this plan)
 1. The split into CHA.6a–d, all four on the priority list (item 3): "a–d, all on (Recommended)".
@@ -133,6 +133,4 @@ the report, §2 and §4.
    repeated, f64 Rotation +5.2 % and +4.5 %; f32 Rotation and f64 Classes faster beyond) as code placement, since
    Classes and Rotation never run the changed code and with both sides' loops aligned all 25 rows are within noise
    (recommended); or investigate them before merging.
-2. D9 on locust: accept the reading on the first launch's clean runs 1–8, four a side (every row within noise, never
-   slower beyond), both five-run launches being disturbed by another project's tests (recommended); or a third locust
-   launch of five a side in a quiet window, after CHA.6d's load-average gate.
+   (A second question, locust's reading on four clean runs a side, was settled by the third, undisturbed launch.)

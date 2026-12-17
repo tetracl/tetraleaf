@@ -9662,9 +9662,8 @@ request, using this template:
   - D9, Kathleen (node-c11a-122): the `PlaneWave` rows within noise in every set; four control rows (Classes and Rotation,
     which never run the changed code) beyond the spread, two each way (+6.3 %, +5.2 %, −3.2 %, −3.9 %), the same in D9's
     repeat; with both sides' loops aligned all 25 rows within noise, every range overlapping (question 1).
-  - D9, locust: both launches disturbed by another project's tests running as the same user, which the `ps` gate
-    missed (load averages to 208); on the first launch's clean runs 1–8 (four a side) every row within noise, never
-    slower beyond (question 2).
+  - D9, locust: the third launch undisturbed, all 25 rows within noise, every range overlapping; the first two disturbed
+    by another project's tests running as the same user, which the `ps` gate missed (load averages to 208).
 - **Checks:** fmt, Clippy (default, examples, workspace, `cpu,metal`, `rustfft`), the CUDA type-check, docs, `cargo test`
   and `--workspace` at opt-level 1, doc tests, the MPI list at 2 and 4 ranks, `helmholtz_device` on the CPU runtime (the
   M6; again after merging `origin/main` with #397).
@@ -9672,7 +9671,7 @@ request, using this template:
   both (Recommended)"), the user, 2026-12-17.
 - **Self-review** (a subagent): no blocking finding; the tables resolved once per pass on Laplace's, `PlaneBuffer::chunk`
   on the one parent run, the A/B widened to 2 ranks and 3 vectors, a box size of 2 in the unit tests.
-- **Deviations:** Kathleen job 693402 (the code before the self-review) cancelled; locust's D9 read on four runs a side
-  (question 2); D9's repeat and an aligned set on Kathleen (B33).
+- **Deviations:** Kathleen job 693402 (the code before the self-review) cancelled; three locust launches (two
+  disturbed); D9's repeat and an aligned set on Kathleen (B33).
 - **Laplace:** touched (`driver.rs`, `operator.rs`, `operator_plane_wave.rs`): bit for bit, D9 as above.
 - **Follow-ups:** CHA.6b, CHA.6c, CHA.6d (Also: D9's locust gate by the load average and a check at each run's end).
