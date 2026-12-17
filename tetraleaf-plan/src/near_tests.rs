@@ -8,7 +8,7 @@ use tetraleaf_octree::{MortonKey, octree::KeyType};
 use super::{LeafCounts, LeafPair, NearPairs, NearRule, VPair};
 use crate::interaction_manager::{is_leaf, tests::ListMaps};
 use crate::plan::{
-    Plan, PlanError,
+    Plan, PlanError, PlanRules,
     tests::{cases, nlevels, one_rank_map, rows_by_key},
 };
 
@@ -44,7 +44,15 @@ fn v_predicate(pair: VPair) -> bool {
 }
 
 fn plan_with(map: &HashMap<MortonKey, KeyType>, rule: &NearRule<'_>) -> Result<Plan, PlanError> {
-    Plan::from_key_types_with_near_rule(map, nlevels(map), &one_rank_map(map), rule)
+    Plan::from_key_types_with_rules(
+        map,
+        nlevels(map),
+        &one_rank_map(map),
+        &PlanRules {
+            near: Some(rule),
+            ..PlanRules::default()
+        },
+    )
 }
 
 fn plan_without(map: &HashMap<MortonKey, KeyType>) -> Plan {
