@@ -17,8 +17,8 @@
 #           kD = 200 and 500, 10⁻⁸ (CH4.6a2 §5–§6)
 #   smoke   W2 at kD = 30, 10⁻⁶, one round (a check of the script and the tables)
 # MACHINE (K or L; from Slurm or /data/ucahtbe), P2P (an extra `--p2p`: avx2 for Kathleen's AVX2 class), TIMEOUT per launch
-# (default 3600 s), ONLY (a regular expression on the case names), DRY_RUN, GATE=1 (the quiet gate of
-# tools/helmholtz/ch4-7b1b-runs.sh, with the load average, before each launch; QUIET, LOAD_MAX). Times are read on
+# (default 3600 s), ONLY (a regular expression on the case names), DRY_RUN, GATE=1 (before each launch, the machine's busy
+# cores over 2 s at most BUSY_MAX, default 2). Times are read on
 # Kathleen's exclusive nodes and a quiet locust only, never asserted; `tools/helmholtz/ch4-7b1c-tables.py` reads them.
 set -u
 out=$1
@@ -32,6 +32,9 @@ export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 MKL_NUM
 TIMEOUT=${TIMEOUT:-3600}
 QUIET=${QUIET:-50}
 LOAD_MAX=${LOAD_MAX:-8}
+# With GATE=1 a launch starts when the machine's busy cores over 2 s (/proc/stat, Linux) are at most BUSY_MAX: the load
+# average lags this script's own 72-thread launches by minutes, and ps's %CPU is a lifetime average.
+BUSY_MAX=${BUSY_MAX:-2}
 P2P=${P2P:-}
 ONLY=${ONLY:-.}
 gate=false
@@ -60,6 +63,17 @@ others() {
 }
 load() { if [ -r /proc/loadavg ]; then cut -d' ' -f1 /proc/loadavg; else echo 0; fi; }
 loaded() { awk -v l="$(load)" -v m="$LOAD_MAX" 'BEGIN { exit !(l > m) }'; }
+# The busy cores over 2 s, 0 where /proc/stat is missing.
+busy() {
+    [ -r /proc/stat ] || { echo 0; return; }
+    local a b
+    a=$(awk '/^cpu /{print $2+$3+$4+$7+$8, $5+$6}' /proc/stat)
+    sleep 2
+    b=$(awk '/^cpu /{print $2+$3+$4+$7+$8, $5+$6}' /proc/stat)
+    awk -v a="$a" -v b="$b" -v n="$(nproc)" 'BEGIN { split(a, x); split(b, y); u = y[1] - x[1]; i = y[2] - x[2];
+        printf "%.1f", (u + i > 0) ? n * u / (u + i) : 0 }'
+}
+crowded() { awk -v b="$(busy)" -v m="$BUSY_MAX" 'BEGIN { exit !(b > m) }'; }
 
 # The launcher of one rank of every core (tools/helmholtz/ch4-6a2-runs.sh's).
 mpi() {
@@ -91,11 +105,11 @@ launch() {
         return 0
     fi
     if $gate; then
-        while [ "$(others)" -gt "$QUIET" ] || loaded; do sleep 10; done
+        while crowded; do sleep 10; done
     fi
     local start=$SECONDS
     {
-        echo "# $(date '+%Y-%m-%d %H:%M:%S') $(hostname) job ${SLURM_JOB_ID:-none} load $(load)"
+        echo "# $(date '+%Y-%m-%d %H:%M:%S') $(hostname) job ${SLURM_JOB_ID:-none} load $(load) busy cores $($gate && busy || echo -)"
         echo "# ${command[*]}"
     } > "$err"
     timeout "$TIMEOUT" "${command[@]}" < /dev/null > "$md" 2>> "$err"
