@@ -1424,11 +1424,19 @@ item is removed only where the task names it.
   passed in `PlanRules` (five constructors); Laplace bit for bit; D9 within noise on Kathleen (693294), on locust but two f32
   rows of 1–3 %, code placement. *Sign-off:* the user, 2026-12-15: "Include, last, with D9 (Recommended)"; 2026-12-16:
   "PlanRules literal (Recommended)"; 2026-12-17: "Accept as placement (Recommended)".
-- [ ] **CHA.5g `HelmholtzFmm`'s report apart.** Added at the H7 gate (2026-12-16, the user: "Accept all (Recommended)";
-  review 2026-12-16, P22, P23), off the priority list; triaged as an Also on CHA.5e, which merged (#388) before the gate.
-  *Done when:* `HelmholtzFmm`'s ~55 report getters behind a doc-hidden `HelmholtzReport<'_>` from `fmm.report()`; the
-  hidden `HelmholtzTuning`'s consumers outside the crate (tetraleaf-validate, `spikes/census`) named, with P5's feature if it
-  becomes a boundary; every output bit for bit. *Needs:* CHA.5e.
+- [x] **CHA.5g `HelmholtzFmm`'s report apart.** Added at the H7 gate (review 2026-12-16, P22, P23), off the priority list.
+  Record `docs/helmholtz/tasks/CHA.5g.md`. `HelmholtzFmm` 74 → 15 public methods (the evaluations, the problem, three test
+  hooks, `report()`); 60 getters on the hidden `HelmholtzReport` (`helmholtz/fmm/report.rs`); `HelmholtzTuning`'s consumers
+  outside the crate (validate's harness, `spikes/census`) named, no feature; 27 harness lines' rows the same as `main`'s
+  but one caption naming the getter.
+- [ ] **CHA.5h The report's public types and the facade's last choices.** Added at CHA.5g (its self-review), off the
+  priority list. Since CHA.5g, the public types read only through the hidden `HelmholtzReport` (`HelmholtzBuildTimings`,
+  `LevelMemory`, `GlobalLocalsReport`, `LeafVShape`, `TableTimings`, `HelmholtzDeviceCounters`, `Regime`) are documented
+  while their source is not, and public docs (`HelmholtzFmmBuilder::max_points_per_leaf`, `table_store`,
+  `NodeTables::Auto`, the module's P2P note) name the hidden report. *Done when:* each type hidden or kept with its
+  reason; `placement` and `device_counters` (where each kind ran under the public `backend`) and `build_timings`,
+  `kind_timings` (profiling) decided, facade or report, against Laplace's `Fmm`, which keeps them; every output bit for
+  bit. *Needs:* CHA.5g.
 - [ ] **CHA.6 One plane-wave M2L traversal.** Review L2. The slot table, the parent runs
   and the split by child of `operator_plane_wave.rs` and
   `helmholtz/operator_plane_wave.rs` in `driver.rs`, generic over a small kernel trait

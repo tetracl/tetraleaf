@@ -81,7 +81,53 @@ None. No timing (the task moves getters), and the A/B harness runs on the M6 are
 - Risk: size. About 60 moved methods and their call sites over four crates; mechanical, one commit per part.
 
 ## Pending runs
-(filled in step 6)
+None.
+
+## Results
+- **The surface.** `HelmholtzFmm`: 74 public methods on `main`, 15 now (`evaluate`, `evaluate_into`,
+  `evaluate_sources`, `evaluate_sources_into`, `octree`, `plan`, `domain`, `degrees`, `nlevels`, `densities`,
+  `gradients`, the hooks `reference_output`, `inject_device_error`, `expansions`, and `report`). `HelmholtzReport`: the
+  other 60, moved by script with their docs and attributes. The self-review diffed every moved item against `main`'s:
+  - each body is the old one with `self.` → `self.fmm.`;
+  - the one signature change is `&'a` on the 11 getters that return references (they borrow the facade, not the
+    report, so that `fmm.report().operator()` outlives the temporary report);
+  - `crate::helmholtz::device` replaces `super::device`;
+  - three doc links point at `HelmholtzFmm::evaluate` and `HelmholtzFmm::plan`.
+- **The callers.** 449 call sites rewritten to `.report().x(` from the compiler's E0599 spans on `HelmholtzFmm`, over:
+  - the root workspace, all targets, with the features `cpu`, `rustfft` and `cuda`;
+  - `spikes/` (`census`).
+
+  The self-review checked every receiver is a `HelmholtzFmm`: Laplace's `Fmm` has no `report()`, so a wrong rewrite
+  cannot compile. Doc links to moved getters became code text naming `HelmholtzReport::x` (110 lines; rustdoc refuses
+  links from public docs to the hidden report). One of them sits in Laplace's `fmm.rs`, a doc comment of the
+  crate-private `exchange_traffic`. One sits in a string the harness prints (below).
+- **The bits.** `tools/helmholtz/cha-5d-ab.py` over `tools/helmholtz/cha-5e-lines.txt`, comparing `main`'s (a307accc)
+  release `helmholtz_accuracy`, `helmholtz_boxes` and `helmholtz_fmm3d` with the branch's:
+  - 25 of 27 lines are the same after masking times;
+  - lines 26 and 27 (`helmholtz_fmm3d compare`, 1 and 2 ranks) differ in one printed caption only, which now names
+    `HelmholtzReport::level_counts` where it named `HelmholtzFmm::level_counts`;
+  - every exit code is equal (0).
+
+  No figure, checksum, count or degree differs.
+
+### Checks (the M6, Mac lane)
+| command | result |
+| --- | --- |
+| `cargo fmt --all -- --check`; `rustfmt` on `spikes/census/src/library.rs` alone | passed |
+| `cargo clippy -- -D warnings`, `--examples`, `--workspace --all-targets` | passed |
+| Clippy: exec and validate `--all-targets` with `cpu` and with `rustfft`; kernels `--features cpu,metal` | passed |
+| `cargo check -p tetraleaf-exec --features cuda`; exec, validate, bench `--all-targets --features cpu` | passed |
+| `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps` (and exec's with `cpu`) | passed |
+| opt-level 1: `cargo test --workspace --no-fail-fast` (unit, integration, doc tests) | 1,799 passed, 0 failed (the first run: the new doctest failed to compile, fixed) |
+| the MPI list at 2 and 4 ranks (`run-mpi-tests.sh`, opt-level 1) | 36 launches passed |
+| `spikes/`: `cargo clippy -p tetraleaf-spike-census --all-targets -- -D warnings`, `cargo test -p tetraleaf-spike-census` | passed; 8 tests passed |
+
+## Deviations
+- One printed caption of `helmholtz_fmm3d` (the work table's) names `HelmholtzReport::level_counts`; the doc-link script
+  rewrote it with the doc comments, and it is kept, as it names where the getter now is.
+- The self-review's finding 6 (documented public types whose only source is now the hidden report, public docs naming
+  it, and the getters a library user may want: `placement`, `device_counters`, `build_timings`, `kind_timings`) is a new
+  roadmap line, CHA.5h, off the priority list.
 
 ## Open questions
 None blocking. The split rule and P23's "no feature" are recorded above; the PR states both.
