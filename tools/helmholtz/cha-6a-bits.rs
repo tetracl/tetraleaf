@@ -13,12 +13,17 @@
 //! The splits and thread counts must give the same bytes on each side too (the crate's
 //! guarantee); this compares across the two sides. On several ranks the level windows start
 //! mid-parent. A correctness run only: no time is read. On macOS set `HWLOC_COMPONENTS=-darwin`.
+//!
+//! A second argument `cpu` or `cuda` (Helmholtz CHA.6b; the example built with that feature) runs
+//! the device backend instead, on the cases its plane-wave lists see: p = 8, the cube and the
+//! sphere with one vector and the cube with three, the split `auto` at 1 thread; the files are
+//! named `<precision>-p8-<dist>-m<vectors>-n<P>r<rank>-<backend>.bin`.
 
 use std::io::Write;
 
 use mpi::Threading;
 use mpi::traits::Communicator;
-use tetraleaf_exec::fmm::FmmBuilder;
+use tetraleaf_exec::fmm::{Backend, FmmBuilder};
 use tetraleaf_exec::operator::PlaneWaveSplit;
 use tetraleaf_exec::tables::M2lStrategy;
 
@@ -52,7 +57,8 @@ fn points(dist: &str) -> Vec<[f64; 3]> {
 }
 
 macro_rules! run {
-    ($t:ty, $name:expr, $world:expr, $out:expr) => {{
+    ($t:ty, $name:expr, $world:expr, $out:expr, $backend:expr) => {{
+        let (backend, device): (Backend, Option<&str>) = $backend;
         let (rank, size) = ($world.rank() as usize, $world.size() as usize);
         let mine = |i: &usize| i % size == rank;
         let charges: Vec<Vec<$t>> = (0..3u64)
@@ -66,7 +72,8 @@ macro_rules! run {
                     .collect()
             })
             .collect();
-        for p in [6, 8] {
+        let degrees: &[usize] = if device.is_some() { &[8] } else { &[6, 8] };
+        for &p in degrees {
             for (dist, m) in [("cube", 1), ("sphere", 1), ("cube", 3)] {
                 let points: Vec<[f64; 3]> = points(dist)
                     .into_iter()
@@ -74,18 +81,25 @@ macro_rules! run {
                     .filter(|(i, _)| mine(i))
                     .map(|(_, x)| x)
                     .collect();
-                for (split, setting) in [
-                    ("auto", PlaneWaveSplit::Auto),
-                    ("parents", PlaneWaveSplit::Parents),
-                    ("children", PlaneWaveSplit::Children),
-                ] {
-                    for threads in [1, 4] {
+                let splits: &[(&str, PlaneWaveSplit)] = if device.is_some() {
+                    &[("auto", PlaneWaveSplit::Auto)]
+                } else {
+                    &[
+                        ("auto", PlaneWaveSplit::Auto),
+                        ("parents", PlaneWaveSplit::Parents),
+                        ("children", PlaneWaveSplit::Children),
+                    ]
+                };
+                let thread_counts: &[usize] = if device.is_some() { &[1] } else { &[1, 4] };
+                for &(split, setting) in splits {
+                    for &threads in thread_counts {
                         let mut fmm = FmmBuilder::<$t>::new(p)
                             .strategy(M2lStrategy::PlaneWave)
                             .plane_wave_split(setting)
                             .gradients(true)
                             .vectors(m)
                             .threads(threads)
+                            .backend(backend)
                             .build(&points, &points, $world)
                             .expect("the FMM builds");
                         let (potential, gradient) = if m == 1 {
@@ -105,10 +119,13 @@ macro_rules! run {
                                 bytes.extend_from_slice(&x.to_le_bytes());
                             }
                         }
-                        let file = format!(
-                            "{}/{}-p{p}-{dist}-m{m}-n{size}r{rank}-{split}-t{threads}.bin",
-                            $out, $name
-                        );
+                        let file = match device {
+                            Some(d) => format!("{}/{}-p{p}-{dist}-m{m}-n{size}r{rank}-{d}.bin", $out, $name),
+                            None => format!(
+                                "{}/{}-p{p}-{dist}-m{m}-n{size}r{rank}-{split}-t{threads}.bin",
+                                $out, $name
+                            ),
+                        };
                         std::fs::File::create(&file)
                             .and_then(|mut f| f.write_all(&bytes))
                             .expect("the output is written");
@@ -126,11 +143,17 @@ macro_rules! run {
 }
 
 fn main() {
-    let out = std::env::args().nth(1).expect("usage: cha-6a-bits <out-dir>");
+    let out = std::env::args().nth(1).expect("usage: cha-6a-bits <out-dir> [cpu|cuda]");
+    let backend = match std::env::args().nth(2).as_deref() {
+        None | Some("host") => (Backend::Host, None),
+        Some("cpu") => (Backend::Cpu, Some("cpu")),
+        Some("cuda") => (Backend::Cuda, Some("cuda")),
+        Some(other) => panic!("backend host, cpu or cuda, not {other}"),
+    };
     std::fs::create_dir_all(&out).expect("the out-dir");
     let (universe, _) =
         mpi::initialize_with_threading(Threading::Funneled).expect("MPI initialises once");
     let world = universe.world();
-    run!(f32, "f32", &world, out);
-    run!(f64, "f64", &world, out);
+    run!(f32, "f32", &world, out, backend);
+    run!(f64, "f64", &world, out, backend);
 }
