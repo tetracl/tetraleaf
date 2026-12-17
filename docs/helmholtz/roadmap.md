@@ -119,8 +119,8 @@ no pending run merged on green until the list is done. The earlier list (below) 
 
 1. CHA.5f `Plan`'s near-rule forms folded (#390, merged 2026-12-17); done
 2. CH4.7 The form choice prices the tables' build for small trees (all 9 flagged runs of the final comparison): CH4.7a,
-   CH4.7b1 (CH4.7b1a, CH4.7b1b, CH4.7b1c, split at its plan), CH4.7b2 (split at CH4.7a's plan, 2026-12-17; CH4.7c off the
-   list)
+   CH4.7b1 (CH4.7b1a, CH4.7b1b, CH4.7b1c, split at its plan), CH4.7b2 (CH4.7b2a–d, split at its plan) (split at CH4.7a's
+   plan, 2026-12-17; CH4.7c off the list)
 3. CHA.6 One plane-wave M2L traversal, with B42's anchor for D9 on locust and Kathleen: CHA.6a, CHA.6b, CHA.6c, CHA.6d
    (split at CHA.6a's plan, 2026-12-17, all four on the list)
 4. CHA.8's device part: the shared device plumbing and `helmholtz/device/` split (review 2026-12-16, C19), before CH7.8
@@ -890,7 +890,7 @@ CH4.8a, CH4.8b and H4.G condensed at its second run (2026-11-25), in full in `gi
   rule within 1.05× of the fastest option on 52/53 levels (AVX-512), 53/54 (AVX2), 46/51 (NEON); every miss the waves kept
   against a faster form at ε ≤ 10⁻⁷ (an Also on CH4.7b2). Report `tetraleaf-validate/results/helmholtz-ch4-7b1c.md`, record
   `docs/helmholtz/tasks/CH4.7b1c.md`.
-- [ ] **CH4.7b2 The form chosen on build plus n evaluations.** *Done when:* each level's M2L form minimises its tables'
+- CH4.7b2 The form chosen on build plus n evaluations. *Done when:* each level's M2L form minimises its tables'
   build (CH4.7b1) plus n times its evaluation (n = 1 by default, a `HelmholtzTuning` setting); the FMM's errors on every
   case whose choice changes within ε on each machine class; the nine flagged runs of CH9.1c and CH4.5 §3.4's six Kathleen
   rows not slower than FMM3D's call, or the report names each that stays and why, and CH4.5's large cases unchanged, on
@@ -906,6 +906,43 @@ CH4.8a, CH4.8b and H4.G condensed at its second run (2026-11-25), in full in `gi
   the form at ε ≤ 10⁻⁷, k a ≥ 10, where the time rule keeps the waves and the form runs 1.10–1.64× faster (x86's W3 at
   kD = 500, 10⁻⁸, level 4; NEON's W1 at kD = 200, 10⁻⁷, level 4, W3 at kD = 200, 10⁻⁸, level 3, W2 at kD = 250, 10⁻⁸,
   level 4), weighed with the form's larger build.
+  Split on 2026-12-17 at its plan (`docs/helmholtz/tasks/CH4.7b2a.md`) into CH4.7b2a–d, all on the priority list (the user:
+  "b2a–b2d, all on list (Recommended)"); each candidate's evaluation priced by the cost model per level and kind,
+  `HelmholtzCosts` (the user: "HelmholtzCosts, every form (Recommended)"); CH4.7b2b adopts the rule per class if the
+  geometric mean of build plus one evaluation over CH9.1c's flagged runs and CH4.5 §3.4's rows is at most 0.95 of today's,
+  no large case of CH4.5 runs slower than 1.03× and every case whose choice changes stays within ε, else that class keeps
+  today's rule (the user: "Gain on flagged, none lost (Recommended)"). The Alsos go to the sub-tasks as below.
+- [ ] **CH4.7b2a The rule, opt-in.** *Done when:* a `HelmholtzTuning` setting (`FormChoice`, today's rule by default) puts a
+  level with V pairs on RCR where λ × the build plus n × the evaluation of RCR's M2L is below that of the form the rules
+  choose (the build by `TableBuildCosts`, the evaluation by `HelmholtzCosts` on the level's agreed shapes, λ a load factor
+  per class fitted on CH4.7b1b's FMM builds); the choice agreed, bit for bit the setting's RCR where it flips; the FMM's
+  errors within ε on every case whose choice flips, on AVX-512, AVX2 and NEON (CH4.7a's flagged runs and CH4.5's large
+  cases); the waves against the form at ε ≤ 10⁻⁷ priced by the model at n = 1 (CH4.7b1c's levels); no default changes.
+  *Needs:* CH4.7b1c. *Machines:* Kathleen, locust (correctness and choices; times are CH4.7b2b's).
+- [ ] **CH4.7b2b The rule as the default.** *Done when:* the campaign (three launches per setting) on CH9.1c's nine flagged
+  runs, CH4.5 §3.4's six Kathleen rows and CH4.5's large cases, on Kathleen and locust, reads the adoption rule above per
+  class; the default changed where it passes (the calibrations made under the old default listed and each said to bind or
+  not); each flagged run against FMM3D's call, those that stay named with the cause. *Needs:* CH4.7b2a, CH4.7b2c,
+  CH4.7b2d. *Machines:* Kathleen, locust.
+- [ ] **CH4.7b2c The counted quadrature handed to the build.** *Done when:* `PlaneWaveM2l::build` takes a level's quadrature
+  where the operator counted it first (the `Global` weights on several ranks, Yukawa's Auto choice), so that no level
+  counts its nodes twice; the tables bit for bit; the build's "replan" and waves parts against `main` on CH4.5's large cases
+  at 4 × 10 and 4 × 18 (three launches). *Needs:* CH4.7b1b. *Machines:* Kathleen, locust.
+- [ ] **CH4.7b2d The pool by planned work, and the one-leaf path.** *Done when:* the pool's threads capped by the planned
+  work rather than the points (CH4.7a §3–§4: Kathleen's W3 at kD = 10, 10⁻⁸, all V pairs converted, 1.06 and 1.18 of the
+  uncapped); a tree without a far field built with only the steps a direct sum needs (the one-leaf W1 and W2 at kD = 10);
+  bit for bit; the flagged runs' builds against `main` (three launches). *Needs:* CH4.7a. *Machines:* Kathleen, locust.
+  Split on 2026-12-17 at its plan (`docs/helmholtz/tasks/CH4.7b2d1.md`; two features, two campaigns) into CH4.7b2d1 and
+  CH4.7b2d2, both on the priority list (item 2).
+- [ ] **CH4.7b2d1 The pool capped by the planned work.** *Done when:* each rank's pool takes min(T, ⌈W / w⌉) threads, W the
+  modelled one-thread time of the build's tables and one evaluation on the plan (`HelmholtzCosts`, `TableBuildCosts`; agreed),
+  w per machine class fitted on build plus one evaluation (AVX-512, AVX2, NEON), the default where its reading passes (the
+  plan's); bit for bit the uncapped build; the flagged runs' builds against `main` (three launches). *Needs:* CH4.7a.
+  *Machines:* Kathleen, locust.
+- [ ] **CH4.7b2d2 The one-leaf path.** *Done when:* a tree without a far field (one leaf) built with only the steps a
+  direct sum needs, bit for bit the FMM path's at every rank count; the one-leaf flagged runs' builds against `main` (W1 and
+  W2 at kD = 10 on Kathleen, W2 at kD = 10, 10⁻⁸ on locust; three launches). *Needs:* CH4.7b2d1. *Machines:* Kathleen,
+  locust.
 - [ ] **CH4.7c The leaf rules.** (Off the list.) *Done when:* A9's density-aware leaf rule (the width cap only on boxes
   above a point count, the P2P phase contract the hard cap) weighed beside c_leaf, and A11's 128 against 256 points per leaf
   on NEON (W1 and W2 at kD = 250–1000 on locust at 1 × 72 and 4 × 18, the build and the evaluation apart), each adopted or
