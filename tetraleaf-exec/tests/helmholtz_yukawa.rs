@@ -83,8 +83,8 @@ fn check_yukawa_near_costs(scenario: &Scenario, comm: &SimpleCommunicator) -> us
         .tune(|t| t.near_v(VNear::CostModel).near_wx(WxNear::CostModel));
     let (fmm, output) = run(&on, &inputs, kind, comm);
     let degrees = fmm.degrees().to_vec();
-    let crossovers = fmm.v_crossovers().to_vec();
-    let wx = fmm.wx_crossovers().to_vec();
+    let crossovers = fmm.report().v_crossovers().to_vec();
+    let wx = fmm.report().wx_crossovers().to_vec();
     let pairs = fmm.plan().near_pairs();
     let local = [pairs.v_converted + pairs.w_converted + pairs.x_converted];
     let mut converted = [0usize];
@@ -114,12 +114,17 @@ fn check_yukawa_near_costs(scenario: &Scenario, comm: &SimpleCommunicator) -> us
         .tune(|t| t.v_costs(Some(yukawa.0)).wx_costs(Some(yukawa.1)));
     let (fmm_named, output_named) = run(&named, &inputs, kind, comm);
     assert_eq!(
-        fmm_named.v_crossovers(),
+        fmm_named.report().v_crossovers(),
         &crossovers[..],
         "{}",
         scenario.name
     );
-    assert_eq!(fmm_named.wx_crossovers(), &wx[..], "{}", scenario.name);
+    assert_eq!(
+        fmm_named.report().wx_crossovers(),
+        &wx[..],
+        "{}",
+        scenario.name
+    );
     drop(fmm_named);
     assert_same(
         &format!("{}: Yukawa's constants named", scenario.name),
@@ -133,14 +138,15 @@ fn check_yukawa_near_costs(scenario: &Scenario, comm: &SimpleCommunicator) -> us
         .tune(|t| t.v_costs(Some(complex.0)).wx_costs(Some(complex.1)));
     let (fmm_complex, output_complex) = run(&complex_builder, &inputs, kind, comm);
     assert_eq!(
-        fmm_complex.wx_crossovers(),
+        fmm_complex.report().wx_crossovers(),
         &by_hand(&complex)[..],
         "{}: the complex path's W and X crossovers",
         scenario.name
     );
     if yukawa != complex {
         assert!(
-            fmm_complex.v_crossovers() != &crossovers[..] || fmm_complex.wx_crossovers() != &wx[..],
+            fmm_complex.report().v_crossovers() != &crossovers[..]
+                || fmm_complex.report().wx_crossovers() != &wx[..],
             "{}: the complex path's constants give Yukawa's crossovers",
             scenario.name
         );
@@ -223,7 +229,7 @@ fn check_yukawa_v_chosen(
         comm,
     );
     assert!(
-        !fmm.yukawa_replanned(),
+        !fmm.report().yukawa_replanned(),
         "{}: a second plan under Before's prices",
         scenario.name
     );
@@ -249,17 +255,28 @@ fn check_yukawa_v_chosen(
             .clone()
             .tune(|t| t.yukawa_v_price(YukawaVPrice::Chosen));
         let (fmm_before, output_before) = run(&before, &inputs, kind, comm);
-        assert_eq!(fmm_before.yukawa_v_price(), YukawaVPrice::Before, "{name}");
-        assert!(fmm_before.yukawa_planned_m2l().is_none(), "{name}");
-        assert!(!fmm_before.yukawa_replanned(), "{name}");
-        let crossovers_before = fmm_before.v_crossovers().to_vec();
+        assert_eq!(
+            fmm_before.report().yukawa_v_price(),
+            YukawaVPrice::Before,
+            "{name}"
+        );
+        assert!(fmm_before.report().yukawa_planned_m2l().is_none(), "{name}");
+        assert!(!fmm_before.report().yukawa_replanned(), "{name}");
+        let crossovers_before = fmm_before.report().v_crossovers().to_vec();
         let candidates: Vec<bool> = (0..fmm_before.nlevels())
-            .map(|l| fmm_before.operator().yukawa_wave_choice(l).is_some())
+            .map(|l| {
+                fmm_before
+                    .report()
+                    .operator()
+                    .yukawa_wave_choice(l)
+                    .is_some()
+            })
             .collect();
         drop(fmm_before);
         let (fmm, output) = run(&chosen, &inputs, kind, comm);
-        let op = fmm.operator();
+        let op = fmm.report().operator();
         let planned = fmm
+            .report()
             .yukawa_planned_m2l()
             .expect("Chosen applies on Yukawa under Auto")
             .to_vec();
@@ -273,7 +290,10 @@ fn check_yukawa_v_chosen(
                 v_crossover(&V_COSTS_NEON, m2l, p, gradients)
             };
             let want = if m2l == HelmholtzM2l::PlaneWave && degrees[level] > p {
-                let shapes = fmm.raised_v_shapes().expect("a raised level counted");
+                let shapes = fmm
+                    .report()
+                    .raised_v_shapes()
+                    .expect("a raised level counted");
                 per_pair.max(yukawa_raised_crossover(
                     &V_COSTS_NEON,
                     &op.yukawa_m2l_costs(),
@@ -286,16 +306,16 @@ fn check_yukawa_v_chosen(
                 per_pair
             };
             assert_eq!(
-                fmm.v_crossovers()[level],
+                fmm.report().v_crossovers()[level],
                 want,
                 "{name}: the crossover, level {level}"
             );
         }
-        let again = fmm.yukawa_replanned();
+        let again = fmm.report().yukawa_replanned();
         replanned |= again;
         if again {
             assert!(
-                (0..planned.len()).any(|l| fmm.v_crossovers()[l] != crossovers_before[l]
+                (0..planned.len()).any(|l| fmm.report().v_crossovers()[l] != crossovers_before[l]
                     || (planned[l] == HelmholtzM2l::PlaneWave) != candidates[l]),
                 "{name}: a second plan with every price and grouping unchanged"
             );
@@ -333,7 +353,8 @@ fn check_yukawa_v_chosen(
             comm,
         );
         let same = (0..planned.len()).all(|l| {
-            fmm_off.operator().m2l_on(l) == planned[l] && fmm_off.degrees()[l] == degrees[l]
+            fmm_off.report().operator().m2l_on(l) == planned[l]
+                && fmm_off.degrees()[l] == degrees[l]
         });
         drop(fmm_off);
         let (phi_off, grad_off) = errors(scenario, &inputs, &output_off, 0, comm);
@@ -360,7 +381,7 @@ fn check_yukawa_v_chosen(
                 .clone()
                 .tune(|t| t.v_after_plan(VAfterPlan::RaisedLevels));
             let (fmm_after, output_after) = run(&after, &inputs, kind, comm);
-            let planned_twice = fmm_after.replanned();
+            let planned_twice = fmm_after.report().replanned();
             drop(fmm_after);
             after_replanned |= planned_twice;
             // Where no raised level rises, `Chosen`'s output bit for bit.
@@ -388,7 +409,10 @@ fn check_yukawa_v_chosen(
             // A named M2L ignores the setting.
             let rotation = |b: &HelmholtzFmmBuilder| b.clone().m2l(HelmholtzM2l::Rotation);
             let (fmm_rotation, rotation_chosen) = run(&rotation(&chosen), &inputs, kind, comm);
-            assert!(fmm_rotation.yukawa_planned_m2l().is_none(), "{name}");
+            assert!(
+                fmm_rotation.report().yukawa_planned_m2l().is_none(),
+                "{name}"
+            );
             drop(fmm_rotation);
             let (_, rotation_before) = run(&rotation(&before), &inputs, kind, comm);
             assert_same(
@@ -407,14 +431,17 @@ fn check_yukawa_v_chosen(
         kind,
         comm,
     );
-    let op = fmm.operator();
+    let op = fmm.report().operator();
     for level in 0..fmm.nlevels() {
         let (p_w, p) = (fmm.degrees()[level], op.base_degree(level));
         if op.m2l_on(level) != HelmholtzM2l::PlaneWave || p_w <= p {
             continue;
         }
         raised_named = true;
-        let shapes = fmm.raised_v_shapes().expect("a raised level counted");
+        let shapes = fmm
+            .report()
+            .raised_v_shapes()
+            .expect("a raised level counted");
         let want = v_crossover(&V_COSTS_NEON, HelmholtzM2l::PlaneWave, p_w, gradients).max(
             yukawa_raised_crossover(
                 &V_COSTS_NEON,
@@ -426,7 +453,7 @@ fn check_yukawa_v_chosen(
             ),
         );
         assert_eq!(
-            fmm.v_crossovers()[level],
+            fmm.report().v_crossovers()[level],
             want,
             "{}: named PlaneWave, level {level}",
             scenario.name
@@ -447,8 +474,12 @@ fn check_yukawa_v_price_ignored(scenario: &Scenario, comm: &SimpleCommunicator) 
         .clone()
         .tune(|t| t.yukawa_v_price(YukawaVPrice::Chosen));
     let (fmm, output) = run(&chosen, &inputs, kind, comm);
-    assert!(fmm.yukawa_planned_m2l().is_none(), "{}", scenario.name);
-    assert!(!fmm.yukawa_replanned(), "{}", scenario.name);
+    assert!(
+        fmm.report().yukawa_planned_m2l().is_none(),
+        "{}",
+        scenario.name
+    );
+    assert!(!fmm.report().yukawa_replanned(), "{}", scenario.name);
     drop(fmm);
     let (_, output_before) = run(&before, &inputs, kind, comm);
     assert_same(
@@ -475,14 +506,14 @@ fn check_complex_near_costs(scenario: &Scenario, comm: &SimpleCommunicator) {
         .tune(|t| t.v_costs(Some(v_costs(isa))).wx_costs(Some(wx_costs(isa))));
     let (fmm_named, output_named) = run(&named, &inputs, kind, comm);
     assert_eq!(
-        fmm.v_crossovers(),
-        fmm_named.v_crossovers(),
+        fmm.report().v_crossovers(),
+        fmm_named.report().v_crossovers(),
         "{}",
         scenario.name
     );
     assert_eq!(
-        fmm.wx_crossovers(),
-        fmm_named.wx_crossovers(),
+        fmm.report().wx_crossovers(),
+        fmm_named.report().wx_crossovers(),
         "{}",
         scenario.name
     );
@@ -558,7 +589,7 @@ fn check_yukawa_term_waves(scenario: &Scenario, comm: &SimpleCommunicator) -> bo
     };
     let tables = rule.clone().m2l(HelmholtzM2l::PlaneWave);
     let (fmm, output) = run(&tables, &inputs, kind, comm);
-    let op = fmm.operator();
+    let op = fmm.report().operator();
     // The operator's tolerances are the degrees' (Helmholtz CHA.7f), the by-hand values below.
     let k = Wavenumber::new(scenario.k.0, scenario.k.1).unwrap();
     let handed = Degrees::Tolerance(epsilon)
@@ -607,7 +638,7 @@ fn check_yukawa_term_waves(scenario: &Scenario, comm: &SimpleCommunicator) -> bo
         &degrees[..],
         "{name}: the degrees under the V rule"
     );
-    match fmm.raised_v_shapes() {
+    match fmm.report().raised_v_shapes() {
         None => assert!(
             !raised.contains(&true),
             "{name}: raised {raised:?}, nothing counted"
@@ -726,14 +757,17 @@ fn yukawa_plane_wave_scenarios() -> Vec<Scenario> {
 /// all here), Rotation elsewhere; the waves exactly where the cost model kept a candidate's
 /// (Helmholtz CH2.1d3b), whose other M2L is the rule's. Returns each level's method.
 fn check_yukawa_auto_levels(name: &str, fmm: &HelmholtzFmm<'_, f64>) -> Vec<HelmholtzM2l> {
-    let op = fmm.operator();
-    let crossover = fmm.m2l_max_degree().expect("Auto has a crossover");
-    let shapes = fmm.level_shapes().expect("the term is on by default");
+    let op = fmm.report().operator();
+    let crossover = fmm.report().m2l_max_degree().expect("Auto has a crossover");
+    let shapes = fmm
+        .report()
+        .level_shapes()
+        .expect("the term is on by default");
     let levels: Vec<HelmholtzM2l> = (0..fmm.nlevels()).map(|l| op.m2l_on(l)).collect();
     for (level, &m2l) in levels.iter().enumerate() {
         let p = op.base_degree(level);
         let batched = level >= 2
-            && level >= fmm.pruned_levels()
+            && level >= fmm.report().pruned_levels()
             && p <= crossover
             && shapes[level].batched_columns() >= op.m2l_min_columns(p);
         let rule = if batched {
@@ -794,7 +828,7 @@ fn check_yukawa_auto_waves(scenario: &Scenario, comm: &SimpleCommunicator) -> (b
         comm,
     );
     let (fmm, output) = run(&auto, &inputs, kind, comm);
-    let op = fmm.operator();
+    let op = fmm.report().operator();
     // The machine's costs, agreed.
     let local = yukawa_m2l_costs(Isa::detect()).to_array();
     let mut agreed = [0.0f64; YUKAWA_M2L_COST_CONSTANTS];
@@ -803,8 +837,11 @@ fn check_yukawa_auto_waves(scenario: &Scenario, comm: &SimpleCommunicator) -> (b
     assert_eq!(op.yukawa_m2l_costs(), costs, "{name}");
     // Each candidate's choice by hand on the agreed shapes.
     let diagonal = op.diagonal_shapes().expect("the builder's shapes");
-    let shapes = fmm.level_shapes().expect("the term is on by default");
-    let crossover = fmm.m2l_max_degree().expect("Auto has a crossover");
+    let shapes = fmm
+        .report()
+        .level_shapes()
+        .expect("the term is on by default");
+    let crossover = fmm.report().m2l_max_degree().expect("Auto has a crossover");
     let (mut kept, mut left) = (false, false);
     for level in 0..fmm.nlevels() {
         let Some(choice) = op.yukawa_wave_choice(level) else {
@@ -868,18 +905,24 @@ fn check_yukawa_auto_waves(scenario: &Scenario, comm: &SimpleCommunicator) -> (b
     let (fmm, free_output) = run(&free, &inputs, kind, comm);
     // The candidates' wave counts, for the split below.
     let mut counts: Vec<(usize, usize)> = (0..fmm.nlevels())
-        .filter_map(|l| fmm.operator().yukawa_wave_choice(l).map(|c| (c.waves, l)))
-        .filter(|&(_, l)| fmm.operator().m2l_on(l) == HelmholtzM2l::PlaneWave)
+        .filter_map(|l| {
+            fmm.report()
+                .operator()
+                .yukawa_wave_choice(l)
+                .map(|c| (c.waves, l))
+        })
+        .filter(|&(_, l)| fmm.report().operator().m2l_on(l) == HelmholtzM2l::PlaneWave)
         .collect();
     counts.sort();
     let shapes = fmm
+        .report()
         .operator()
         .diagonal_shapes()
         .expect("the builder's shapes");
     let free_levels: Vec<(HelmholtzM2l, usize, bool)> = (0..fmm.nlevels())
         .map(|l| {
             (
-                fmm.operator().m2l_on(l),
+                fmm.report().operator().m2l_on(l),
                 fmm.degrees()[l],
                 shapes[l].pairs() > 0,
             )
@@ -894,7 +937,7 @@ fn check_yukawa_auto_waves(scenario: &Scenario, comm: &SimpleCommunicator) -> (b
     );
     let mut same = true;
     for (level, &(m2l, degree, pairs)) in free_levels.iter().enumerate() {
-        let waves = fmm.operator().m2l_on(level) == HelmholtzM2l::PlaneWave;
+        let waves = fmm.report().operator().m2l_on(level) == HelmholtzM2l::PlaneWave;
         assert_eq!(
             m2l == HelmholtzM2l::PlaneWave,
             waves && pairs,
@@ -907,7 +950,7 @@ fn check_yukawa_auto_waves(scenario: &Scenario, comm: &SimpleCommunicator) -> (b
                 "{name}, free waves, level {level}"
             );
         }
-        same &= m2l == fmm.operator().m2l_on(level) && degree == fmm.degrees()[level];
+        same &= m2l == fmm.report().operator().m2l_on(level) && degree == fmm.degrees()[level];
     }
     drop(fmm);
     if same {
@@ -931,12 +974,12 @@ fn check_yukawa_auto_waves(scenario: &Scenario, comm: &SimpleCommunicator) -> (b
     });
     let (fmm, near) = run(&priced, &inputs, kind, comm);
     assert!(
-        fmm.raised_v_shapes().is_none(),
+        fmm.report().raised_v_shapes().is_none(),
         "{name}: nothing priced per box"
     );
-    let crossover = fmm.m2l_max_degree().expect("Auto has a crossover");
+    let crossover = fmm.report().m2l_max_degree().expect("Auto has a crossover");
     for level in 2..fmm.nlevels() {
-        let op = fmm.operator();
+        let op = fmm.report().operator();
         let p = op.base_degree(level);
         let rule = if p <= crossover {
             HelmholtzM2l::Batched
@@ -946,7 +989,7 @@ fn check_yukawa_auto_waves(scenario: &Scenario, comm: &SimpleCommunicator) -> (b
         // A candidate or not: the rule's M2L.
         let want = v_crossover(&V_COSTS_NEON, rule, p, scenario.gradients);
         assert_eq!(
-            fmm.v_crossovers()[level],
+            fmm.report().v_crossovers()[level],
             want,
             "{name}: the V rule, level {level}"
         );
@@ -976,7 +1019,7 @@ fn check_yukawa_auto_waves(scenario: &Scenario, comm: &SimpleCommunicator) -> (b
         let (fmm, output) = run(&named, &inputs, kind, comm);
         let (mut some_kept, mut some_left) = (false, false);
         for &(waves, level) in &counts {
-            let kept = fmm.operator().m2l_on(level) == HelmholtzM2l::PlaneWave;
+            let kept = fmm.report().operator().m2l_on(level) == HelmholtzM2l::PlaneWave;
             assert_eq!(
                 kept,
                 waves as f64 <= r,
@@ -1032,18 +1075,22 @@ fn check_yukawa(scenario: &Scenario, comm: &SimpleCommunicator) {
     let inputs = Inputs::new(scenario, 1, comm);
     let (_, rotation) = run(&builder(scenario), &inputs, kind, comm);
     let (fmm, auto) = run(&default_builder(scenario), &inputs, kind, comm);
-    assert_eq!(fmm.operator().m2l_choice(), HelmholtzM2l::Auto);
+    assert_eq!(fmm.report().operator().m2l_choice(), HelmholtzM2l::Auto);
     // Yukawa's Batched rule (Helmholtz CH2.1d3a): its own crossover and m*, agreed over the
     // ranks; no waves under Auto.
     let own = auto_yukawa_batched_max_degree(Isa::detect()) as u64;
     let mut agreed = 0u64;
     comm.all_reduce_into(&own, &mut agreed, SystemOperation::min());
     assert_eq!(
-        fmm.m2l_max_degree(),
+        fmm.report().m2l_max_degree(),
         Some(agreed as usize),
         "Yukawa's crossover"
     );
-    assert_eq!(fmm.m2l_plane_wave_min_degree(), None, "no waves under Auto");
+    assert_eq!(
+        fmm.report().m2l_plane_wave_min_degree(),
+        None,
+        "no waves under Auto"
+    );
     let levels = check_yukawa_auto_levels(scenario.name, &fmm);
     drop(fmm);
     let (phi, grad) = difference(&auto, &rotation, comm);
@@ -1065,19 +1112,23 @@ fn check_yukawa(scenario: &Scenario, comm: &SimpleCommunicator) {
         .gradients(scenario.gradients)
         .domain(PhysicalBox::new([0.0, 0.0, 0.0, 1.0, 1.0, 1.0]));
     let (fmm, output) = run(&defaults, &inputs, kind, comm);
-    assert_eq!(fmm.operator().diagonal(), HelmholtzDiagonal::Auto);
+    assert_eq!(fmm.report().operator().diagonal(), HelmholtzDiagonal::Auto);
     check_yukawa_auto_levels(&format!("{}: the defaults", scenario.name), &fmm);
     for level in 0..fmm.nlevels() {
         assert!(
-            fmm.operator().diagonal_classes(level).is_none(),
+            fmm.report().operator().diagonal_classes(level).is_none(),
             "level {level}"
         );
     }
     // Pruning by default on Yukawa with a tolerance (Helmholtz CH2.3c): the default threshold,
     // the levels its rule gives from the agreed coarsest occupied leaf level.
-    assert_eq!(fmm.pruning(), Pruning::Threshold(DEFAULT_PRUNING_THRESHOLD));
+    assert_eq!(
+        fmm.report().pruning(),
+        Pruning::Threshold(DEFAULT_PRUNING_THRESHOLD)
+    );
     // The agreed coarsest occupied leaf level (every rank's leaves summed), before any assert.
     let local: Vec<u64> = fmm
+        .report()
         .leaves_by_level()
         .iter()
         .map(|counts| counts[1] as u64)
@@ -1102,11 +1153,11 @@ fn check_yukawa(scenario: &Scenario, comm: &SimpleCommunicator) {
         println!(
             "{}: the library's defaults prune {} levels",
             scenario.name,
-            fmm.pruned_levels()
+            fmm.report().pruned_levels()
         );
     }
     assert_eq!(
-        fmm.pruned_levels(),
+        fmm.report().pruned_levels(),
         expected,
         "{}: the default's levels",
         scenario.name
@@ -1250,7 +1301,7 @@ fn check_no_pruning(scenario: &Scenario, comm: &SimpleCommunicator) {
         kind,
         comm,
     );
-    assert_eq!(fmm.pruned_levels(), 0, "{}", scenario.name);
+    assert_eq!(fmm.report().pruned_levels(), 0, "{}", scenario.name);
     drop(fmm);
     assert_same(
         &format!("{}: a pruning threshold", scenario.name),

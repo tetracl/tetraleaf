@@ -120,7 +120,7 @@
 //! in a build with this crate's feature of that name (refused before MPI starts otherwise); the
 //! code column then reads `ours <backend> (<P2P kernel>)` and a line "Backend:" follows the header.
 //! After "Levels", every run prints a table "Work": per ε and level ours' work counts by kind, summed
-//! over the ranks (`Row::rank_work`'s, `HelmholtzFmm::level_counts`: P2M and L2P in points, M2M and
+//! over the ranks (`Row::rank_work`'s, `HelmholtzReport::level_counts`: P2M and L2P in points, M2M and
 //! L2L in boxes, M2L in V pairs, P2P in interactions, P2L and M2P in their entries), so that a level
 //! call's seconds in "Levels" over its count is its cost per unit at one rank; and with a device
 //! backend a table "Device": per ε the placement of each kind, the build's and the last evaluation's
@@ -1076,7 +1076,7 @@ fn main() {
         println!();
         println!(
             "Ours per level, the last evaluation's work counts by kind summed over the ranks \
-             (`Row::rank_work`, `HelmholtzFmm::level_counts`): P2M and L2P points, M2M and L2L boxes, \
+             (`Row::rank_work`, `HelmholtzReport::level_counts`): P2M and L2P points, M2M and L2L boxes, \
              M2L V pairs, P2P interactions, P2L and M2P entries."
         );
         println!();

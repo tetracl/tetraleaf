@@ -291,7 +291,7 @@ fn check_transfers(
     device: &[OperatorKind],
     comm: &SimpleCommunicator,
 ) {
-    let counters = fmm.device_counters().expect("a device FMM");
+    let counters = fmm.report().device_counters().expect("a device FMM");
     let evaluation = counters.evaluation;
     let leaves = fmm.plan().index().leaves();
     let nlevels = fmm.plan().nlevels() as u64;
@@ -350,7 +350,7 @@ fn check_transfers(
         ),
         (
             OperatorKind::ALL.iter().all(|&kind| {
-                fmm.placement(kind)
+                fmm.report().placement(kind)
                     == if placed(kind) {
                         Placement::Device
                     } else {
@@ -753,7 +753,7 @@ fn check_diagonal_launch(
     let inputs = Inputs::new(scenario, 1, comm);
     let device = builder.clone().backend(backend);
     let (fmm, _) = run(&device, &inputs, scenario.charges, comm);
-    let operator = fmm.operator();
+    let operator = fmm.report().operator();
     let levels: Vec<(usize, usize)> = (0..operator.nlevels())
         .filter_map(|l| {
             operator
@@ -770,12 +770,14 @@ fn check_diagonal_launch(
     #[cfg(feature = "gpu")]
     {
         let launches = |fmm: &HelmholtzFmm<'_, f64>| {
-            fmm.device_counters()
+            fmm.report()
+                .device_counters()
                 .expect("a device FMM")
                 .diagonal_launches
         };
         let with = launches(&fmm);
         let host_pairs = fmm
+            .report()
             .device_counters()
             .expect("a device FMM")
             .diagonal_host_pairs;
@@ -826,7 +828,7 @@ fn check_translations_launch(
     let inputs = Inputs::new(scenario, 1, comm);
     let device = builder.clone().backend(backend);
     let (fmm, _) = run(&device, &inputs, scenario.charges, comm);
-    let operator = fmm.operator();
+    let operator = fmm.report().operator();
     let lists = fmm.plan().levels();
     let rotation: Vec<usize> = (2..operator.nlevels())
         .filter(|&l| operator.m2l_on(l) == HelmholtzM2l::Rotation && !lists[l].v().is_empty())
@@ -837,7 +839,8 @@ fn check_translations_launch(
         let translated =
             operator.first_far_level().max(operator.pruned_levels()) + 1 < operator.nlevels();
         let launches = |fmm: &HelmholtzFmm<'_, f64>| {
-            fmm.device_counters()
+            fmm.report()
+                .device_counters()
                 .expect("a device FMM")
                 .evaluation
                 .launches
@@ -892,7 +895,7 @@ const MATRIX_MAX_DEGREE: usize = 20;
 /// the device's GEMM takes ([`MATRIX_MAX_DEGREE`]), with their degrees (the same on every rank: the
 /// levels' M2L is agreed).
 fn matrix_levels(fmm: &HelmholtzFmm<'_, f64>, comm: &SimpleCommunicator) -> Vec<(usize, usize)> {
-    let operator = fmm.operator();
+    let operator = fmm.report().operator();
     let lists = fmm.plan().levels();
     (2..operator.nlevels())
         .filter(|&l| {
@@ -928,7 +931,10 @@ fn check_matrix_launch(
     #[cfg(feature = "gpu")]
     {
         let launches = |fmm: &HelmholtzFmm<'_, f64>| {
-            fmm.device_counters().expect("a device FMM").matrix_launches
+            fmm.report()
+                .device_counters()
+                .expect("a device FMM")
+                .matrix_launches
         };
         let with = launches(&fmm);
         drop(fmm);
@@ -1034,7 +1040,7 @@ fn plane_wave_levels(
     fmm: &HelmholtzFmm<'_, f64>,
     comm: &SimpleCommunicator,
 ) -> Vec<(usize, usize)> {
-    let operator = fmm.operator();
+    let operator = fmm.report().operator();
     let lists = fmm.plan().levels();
     (2..operator.nlevels())
         .filter(|&l| {
@@ -1080,7 +1086,8 @@ fn check_plane_wave_launch(
     #[cfg(feature = "gpu")]
     {
         let launches = |fmm: &HelmholtzFmm<'_, f64>| {
-            fmm.device_counters()
+            fmm.report()
+                .device_counters()
                 .expect("a device FMM")
                 .plane_wave_launches
         };
@@ -1224,7 +1231,8 @@ fn check_plane_wave_device(
     {
         // The floor takes one parent per chunk: more launches than the default's, on some rank.
         let launches = |fmm: &HelmholtzFmm<'_, f64>| {
-            fmm.device_counters()
+            fmm.report()
+                .device_counters()
                 .expect("a device FMM")
                 .plane_wave_launches
         };
@@ -1282,7 +1290,7 @@ fn check_pruned(scenario: &Scenario, builder: &HelmholtzFmmBuilder, comm: &Simpl
     let inputs = Inputs::new(scenario, 1, comm);
     let (fmm, _) = run(builder, &inputs, scenario.charges, comm);
     assert!(
-        everywhere(fmm.pruned_levels() > 0, comm),
+        everywhere(fmm.report().pruned_levels() > 0, comm),
         "{}: the library's defaults prune no level",
         scenario.name
     );
@@ -1290,7 +1298,7 @@ fn check_pruned(scenario: &Scenario, builder: &HelmholtzFmmBuilder, comm: &Simpl
         println!(
             "{}, the library's defaults: {} pruned levels of {}",
             scenario.name,
-            fmm.pruned_levels(),
+            fmm.report().pruned_levels(),
             fmm.nlevels()
         );
     }
@@ -1303,7 +1311,7 @@ fn check_pruned(scenario: &Scenario, builder: &HelmholtzFmmBuilder, comm: &Simpl
 fn check_raised(scenario: &Scenario, builder: &HelmholtzFmmBuilder, comm: &SimpleCommunicator) {
     let inputs = Inputs::new(scenario, 1, comm);
     let (fmm, _) = run(builder, &inputs, scenario.charges, comm);
-    let operator = fmm.operator();
+    let operator = fmm.report().operator();
     let raised: Vec<usize> = (0..operator.nlevels())
         .filter(|&l| operator.translation_degree(l) < operator.degree(l))
         .collect();

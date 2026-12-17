@@ -178,7 +178,7 @@
 //! this machine, [`P2pChoice::Reference`] the trusted slower path
 //! (`tetraleaf_ref::helmholtz::p2p::p2p`). The choice changes the output only in the last bits
 //! (the kernel's accuracy contract, the [`operator`](super::operator) module documentation,
-//! "P2P kernel"); [`HelmholtzFmm::p2p_kernel`] reports the kernel that runs. It also chooses
+//! "P2P kernel"); `HelmholtzReport::p2p_kernel` reports the kernel that runs. It also chooses
 //! P2M and L2P (Helmholtz CH4.9a2b and CH4.9b2): the batched kernels of
 //! `tetraleaf_tables::helmholtz::leaf` under every ISA, the reference's per-point calls under
 //! [`P2pChoice::Reference`] or with `HelmholtzTuning::reference_leaves` (the operator module
@@ -263,8 +263,10 @@ pub use crate::cost::helmholtz::{
 };
 
 mod build;
+mod report;
 
 use build::{HelmholtzPlan, Tree};
+pub use report::HelmholtzReport;
 
 /// The deepest level of a Morton key, 16 (CONVENTIONS §3.12).
 const DEEPEST: usize = DEEPEST_LEVEL as usize;
@@ -483,7 +485,7 @@ pub enum VRaisedPrice {
     /// The higher of that and the waves' cost per box with a V row at p_w
     /// ([`DiagonalCosts::plane_wave`]) over the V entries per leaf that the per-pair price
     /// leaves ([`raised_crossover`]), the leaves and entries counted from the octree's keys
-    /// and the point counts before the plan ([`HelmholtzFmm::raised_v_shapes`]): on a sparse
+    /// and the point counts before the plan (`HelmholtzReport::raised_v_shapes`): on a sparse
     /// raised level the waves cost per box, so a pair saves more than the constant says
     /// (CH4.3b2b's report §6). Where the level's boxes with a V row are leaves this is the
     /// crossover that [`VAfterPlan::RaisedLevels`] finds after a first plan, in one plan. The
@@ -552,7 +554,7 @@ pub enum YukawaVPrice {
     /// degree given, per pair), and where a level's price or grouping changed the plan is built
     /// again before the operator, which keeps the first plan's choice (its level and diagonal
     /// shapes) and sizes its buffers from the second plan
-    /// ([`HelmholtzFmm::yukawa_replanned`]; its time in [`HelmholtzBuildTimings::replan`]).
+    /// (`HelmholtzReport::yukawa_replanned`; its time in [`HelmholtzBuildTimings::replan`]).
     /// A measurement setting, not adopted; kept until Helmholtz CH2.1d3c3 decides it (CHA.5b).
     Chosen,
 }
@@ -821,7 +823,7 @@ impl HelmholtzFmmBuilder {
     /// The octree's refinement target, points per leaf (default
     /// [`default_max_points_per_leaf`] of the tolerance and the P2P kernel's ISA, agreed over
     /// the ranks; [`DEFAULT_MAX_POINTS_PER_LEAF`](crate::fmm::DEFAULT_MAX_POINTS_PER_LEAF) before Helmholtz CH4.0d3). The leaf rule
-    /// refines further where k needs it. [`HelmholtzFmm::max_points_per_leaf`] reports the
+    /// refines further where k needs it. `HelmholtzReport::max_points_per_leaf` reports the
     /// target used.
     pub fn max_points_per_leaf(mut self, max_points_per_leaf: usize) -> Self {
         self.max_points_per_leaf = Some(max_points_per_leaf);
@@ -986,8 +988,8 @@ impl HelmholtzFmmBuilder {
     /// Builders that share the stores share the parts of their levels (`tetraleaf_tables::helmholtz::store`): an FMM at the same k on
     /// the same domain, or at k doubled, takes from the store every level it shares with an
     /// earlier one. The output is the one without a store, bit for bit;
-    /// [`HelmholtzFmm::table_build`], [`HelmholtzFmm::diagonal_table_build`],
-    /// [`HelmholtzFmm::matrix_table_build`] and [`HelmholtzFmm::plane_wave_table_build`] report
+    /// `HelmholtzReport::table_build`, `HelmholtzReport::diagonal_table_build`,
+    /// `HelmholtzReport::matrix_table_build` and `HelmholtzReport::plane_wave_table_build` report
     /// the builds per level. The stores are in memory, in one process: each rank has its own.
     pub fn table_store(mut self, stores: TableStores) -> Self {
         self.table_stores = Some(stores);
@@ -1342,7 +1344,9 @@ impl HelmholtzFmmBuilder {
 /// oracle and test settings, the H8 settings and the switches of signed-off rules, each at the
 /// library's default unless set. Reached through [`HelmholtzFmmBuilder::tune`] and
 /// [`HelmholtzFmmBuilder::tuning`]; hidden from the documentation, as the builder shows the user's
-/// settings alone.
+/// settings alone. Its consumers outside this crate (Helmholtz CHA.5g; review 2026-12-16, P23):
+/// tetraleaf-validate's harness (`helmholtz_accuracy`, `helmholtz_boxes`) and `spikes/census`;
+/// `doc(hidden)` is a convention for them, not a boundary, and no feature guards it.
 #[doc(hidden)]
 #[derive(Clone, Debug)]
 pub struct HelmholtzTuning {
@@ -1485,7 +1489,7 @@ impl HelmholtzTuning {
     /// [`DEFAULT_DENSE_NODE_BUDGET`]; Helmholtz CH4.0, proposal §2, constraint 7): each rank
     /// takes at most this over the largest number of ranks on one node, agreed at
     /// [`build`](HelmholtzFmmBuilder::build), so the levels a rank's tables cover may depend on the ranks
-    /// per node (as Laplace's node rule, Phase 5N T4); [`HelmholtzFmm::dense_budget`]
+    /// per node (as Laplace's node rule, Phase 5N T4); `HelmholtzReport::dense_budget`
     /// reports the budget per rank. `usize::MAX`: the per-rank budget alone. Under
     /// [`NodeTables::PerRank`] every rank holds its own copy of the tables, which its threads
     /// share (on a 40-core node 4 × 10 keeps 1 GiB per rank, where 40 × 1 leaves 205 MB a rank);
@@ -1519,7 +1523,7 @@ impl HelmholtzTuning {
     /// than the fan-out ranks, the first hops split across the nodes of the one `split_shared` of
     /// [`build`](HelmholtzFmmBuilder::build); [`MultipoleRouting::Direct`], from the owner to every reader, is the
     /// oracle. The output is the same bit for bit; only the messages differ
-    /// ([`HelmholtzFmm::exchange_traffic`]). Every rank must pass the same routing; a fan-out below 2
+    /// (`HelmholtzReport::exchange_traffic`). Every rank must pass the same routing; a fan-out below 2
     /// fails the build on every rank (the exchange's `FanOut` error).
     pub fn multipole_routing(mut self, routing: MultipoleRouting) -> Self {
         self.multipole_routing = routing;
@@ -1530,13 +1534,13 @@ impl HelmholtzTuning {
     /// `tetraleaf_plan::exchange::TopExchange`): by default [`TopBytes::PerNode`] with
     /// [`TOP_NODE_BYTES`], 1 GiB of all-gather buffers per node (4 GiB from Helmholtz CH8.2 to CH8.9), each
     /// rank's buffer at most that
-    /// over the largest number of ranks on one node ([`HelmholtzFmm::ranks_per_node`], the
+    /// over the largest number of ranks on one node (`HelmholtzReport::ranks_per_node`, the
     /// divisor of the tables' budgets), with the box cap [`TOP_MAX_BOXES`]; the most-read boxes
     /// first, the rest sent to their readers by the multipole exchange.
     /// [`TopBytes::Unbounded`] keeps the box cap alone, as before CH8.1b and as Laplace's. Only
     /// the route of each multipole changes: the output is the same bit for bit, and on P ranks
-    /// the one-rank FMM's ([`HelmholtzFmm::top_cap`] gives the cap as built,
-    /// [`HelmholtzFmm::level_memory`] R's boxes). Every rank must pass the same cap.
+    /// the one-rank FMM's (`HelmholtzReport::top_cap` gives the cap as built,
+    /// `HelmholtzReport::level_memory` R's boxes). Every rank must pass the same cap.
     pub fn top_bytes(mut self, bytes: TopBytes) -> Self {
         self.top_bytes = bytes;
         self
@@ -1548,7 +1552,7 @@ impl HelmholtzTuning {
     /// level's, reused level after level, so that a rank holds one level's buffers instead of
     /// every level's; [`MultipoleBuffers::PerLevel`] holds every level's for the FMM's life, as
     /// before CH8.8 and as Laplace's. The messages and the output are the same bit for bit
-    /// ([`HelmholtzFmm::exchange_held`] gives the values held). Every rank must pass the same
+    /// (`HelmholtzReport::exchange_held` gives the values held). Every rank must pass the same
     /// setting; ranks that differ fail the build on every rank (the exchange's
     /// `SizesDisagree`).
     pub fn multipole_buffers(mut self, buffers: MultipoleBuffers) -> Self {
@@ -1564,7 +1568,7 @@ impl HelmholtzTuning {
     /// [`GlobalAssignment::Shared`] forms them on every rank that shares them, as before. The rule goes on the plan the evaluator runs only, after
     /// every choice the build makes from the plan (the M2L per level, the near rules' crossovers,
     /// the buffers), so those are [`Shared`](GlobalAssignment::Shared)'s. The output is the same bit
-    /// for bit, and on P ranks the one-rank FMM's ([`HelmholtzFmm::global_locals`] reports the
+    /// for bit, and on P ranks the one-rank FMM's (`HelmholtzReport::global_locals` reports the
     /// boxes and copies). Ranks that differ fail every rank with
     /// [`HelmholtzFmmError::GlobalAssignment`]. On one rank nothing is assigned.
     pub fn global_assignment(mut self, assignment: GlobalAssignment) -> Self {
@@ -1576,13 +1580,13 @@ impl HelmholtzTuning {
     /// cost of their work (Helmholtz CHA.7e2; Laplace's [`FmmBuilder::work_cut`](crate::fmm::FmmBuilder::work_cut),
     /// docs/design/scale-out.md §6.3), default off: before any point moves, from the plan of the
     /// cut by points, each own block's work per level and kind (the counts of
-    /// [`HelmholtzFmm::level_counts`] by block) weighed by the cost model per level and kind
+    /// `HelmholtzReport::level_counts` by block) weighed by the cost model per level and kind
     /// ([`HelmholtzCosts::level_costs`] of the operator's levels before its tables,
     /// [`HelmholtzOperator::planned_level_work`], with [`cost_model`](Self::cost_model)'s
     /// constants), and the blocks cut again by those weights where the busiest rank's weight falls
     /// by at least [`WORK_CUT_MIN_GAIN`] (2 %); the plan is then
     /// built again on the new cut. Only the owners of the blocks change: the output is the cut by
-    /// points' bit for bit, and on P ranks the one-rank FMM's ([`HelmholtzFmm::recut`] says whether
+    /// points' bit for bit, and on P ranks the one-rank FMM's (`HelmholtzReport::recut` says whether
     /// the blocks moved). On one rank nothing is cut.
     pub fn work_cut(mut self, on: bool) -> Self {
         self.work_cut = on;
@@ -1612,7 +1616,7 @@ impl HelmholtzTuning {
     /// most `max_degree` that fit the dense budget, Rotation above (default the rule's,
     /// `auto_batched_max_degree` of the P2P kernel's ISA and the multipole planes). Either
     /// way [`build`](HelmholtzFmmBuilder::build) agrees it over the ranks (the smallest), so every rank
-    /// chooses the same levels; [`HelmholtzFmm::m2l_max_degree`] reports it.
+    /// chooses the same levels; `HelmholtzReport::m2l_max_degree` reports it.
     pub fn m2l_max_degree(mut self, max_degree: usize) -> Self {
         self.m2l_max_degree = Some(max_degree);
         self
@@ -1624,7 +1628,7 @@ impl HelmholtzTuning {
     /// `auto_batched_min_columns`, the operator module documentation, "M2L"). `false` gives
     /// CH3.2d's rule, for the measurements. The counts are summed over the ranks at
     /// [`build`](HelmholtzFmmBuilder::build) (one all-reduce), so every rank chooses alike;
-    /// [`HelmholtzFmm::level_shapes`] reports them.
+    /// `HelmholtzReport::level_shapes` reports them.
     pub fn batched_term(mut self, on: bool) -> Self {
         self.batched_term = on;
         self
@@ -1660,7 +1664,7 @@ impl HelmholtzTuning {
     /// [`auto_plane_wave`](Self::auto_plane_wave) (default the rule's,
     /// `auto_plane_wave_min_degree` of the P2P kernel's ISA and the multipole planes). Either
     /// way [`build`](HelmholtzFmmBuilder::build) agrees it over the ranks (the smallest);
-    /// [`HelmholtzFmm::m2l_plane_wave_min_degree`] reports it.
+    /// `HelmholtzReport::m2l_plane_wave_min_degree` reports it.
     pub fn m2l_plane_wave_min_degree(mut self, min_degree: usize) -> Self {
         self.m2l_plane_wave_min_degree = Some(min_degree);
         self
@@ -1685,7 +1689,7 @@ impl HelmholtzTuning {
     /// [`build`](HelmholtzFmmBuilder::build) (the largest node's), at least [`MIN_BUFFER_BOXES`](super::MIN_BUFFER_BOXES) boxes of
     /// a level (`HelmholtzOperator::with_plane_wave_buffer`); `usize::MAX` holds every box
     /// of a level. The level call then runs by chunks of parents, and the output is the same
-    /// at every budget; [`HelmholtzFmm::ranks_per_node`] and the operator's
+    /// at every budget; `HelmholtzReport::ranks_per_node` and the operator's
     /// `plane_wave_buffer` report it.
     pub fn plane_wave_budget(mut self, bytes: usize) -> Self {
         self.plane_wave_budget = bytes;
@@ -1799,7 +1803,7 @@ impl HelmholtzTuning {
     /// point; its P2P per interaction is [`v_costs`](Self::v_costs)'; Helmholtz CH2.1d3c1;
     /// default `None`: [`wx_costs_for`] k's kind and the P2P kernel's ISA), for the tests and the
     /// measurements (the complex path's constants named on Yukawa). The crossovers it gives are
-    /// agreed over the ranks as the default's; [`HelmholtzFmm::wx_crossovers`] reports them.
+    /// agreed over the ranks as the default's; `HelmholtzReport::wx_crossovers` reports them.
     pub fn wx_costs(mut self, costs: Option<WxCosts>) -> Self {
         self.wx_costs = costs;
         self
@@ -1876,7 +1880,7 @@ impl HelmholtzTuning {
     /// before it builds the plan, once (Helmholtz CH4.0d1b); [`HelmholtzFmm::plan`]'s
     /// `empty_boxes` reports
     /// what it left out. Under [`HelmholtzM2l::Auto`] the levels' shapes
-    /// ([`HelmholtzFmm::level_shapes`]) count the rule's V pairs, so a level's M2L may
+    /// (`HelmholtzReport::level_shapes`) count the rule's V pairs, so a level's M2L may
     /// differ from the rule off's.
     pub fn empty_boxes(mut self, on: bool) -> Self {
         self.empty_boxes = on;
@@ -1915,7 +1919,7 @@ impl HelmholtzTuning {
     /// levels [`VAfterPlan`] names (Helmholtz CH4.3b2b, CH4.3b2d; default [`VAfterPlan::Off`]):
     /// the waves' level cost over the pairs on the raised levels that keep their waves, where it
     /// is higher, and a second plan if
-    /// any rose ([`HelmholtzFmm::replanned`]; its time is
+    /// any rose (`HelmholtzReport::replanned`; its time is
     /// [`HelmholtzBuildTimings::replan`]). The raised crossovers come from the agreed costs
     /// and V lists, so every rank decides alike, and the output on P ranks is the one-rank
     /// FMM's of the same setting bit for bit. Nothing changes under another [`VNear`].
@@ -1969,7 +1973,7 @@ impl HelmholtzTuning {
     /// coarsest level holding an occupied leaf (agreed over the ranks) do no far-field work
     /// and keep zero expansions
     /// ([`HelmholtzOperator::with_pruned_levels`]), and the diagonal form takes none of them.
-    /// Nothing is pruned for real k or with named degrees. [`HelmholtzFmm::pruned_levels`]
+    /// Nothing is pruned for real k or with named degrees. `HelmholtzReport::pruned_levels`
     /// reports the levels. A θ_D that is not finite and positive is refused by the build
     /// ([`HelmholtzFmmError::Pruning`]).
     pub fn pruning(mut self, pruning: Pruning) -> Self {
@@ -2121,7 +2125,7 @@ impl std::fmt::Display for GlobalAssignment {
 }
 
 /// The shared ancestors' locals as built on one rank (Helmholtz CH8.6b;
-/// [`HelmholtzFmm::global_locals`]): counts of the plan and of its local exchange, no value of the
+/// `HelmholtzReport::global_locals`): counts of the plan and of its local exchange, no value of the
 /// FMM reads them. All zero under [`GlobalAssignment::Shared`] and on one rank.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct GlobalLocalsReport {
@@ -2138,7 +2142,7 @@ pub struct GlobalLocalsReport {
 }
 
 /// What a rank holds of one level's expansions and of the replicated top, in values of `T`
-/// (Helmholtz CH8.1a; [`HelmholtzFmm::level_memory`]): bytes are values × `size_of::<T>()`. The
+/// (Helmholtz CH8.1a; `HelmholtzReport::level_memory`): bytes are values × `size_of::<T>()`. The
 /// measurement behind CH8.1b's byte cap for the replicated top (proposal §6.6; the top R of
 /// `tetraleaf_plan::exchange::TopExchange`, docs/design/scale-out.md §4.3). Counts and sizes of
 /// the plan and the exchanges as built; no value of the FMM reads them.
@@ -2187,7 +2191,7 @@ pub struct LevelMemory {
 }
 
 /// The wall time of [`HelmholtzFmmBuilder::build`] by step on this rank (Helmholtz CH4.0h;
-/// [`HelmholtzFmm::build_timings`]), on the calling thread's clock: the collective steps
+/// `HelmholtzReport::build_timings`), on the calling thread's clock: the collective steps
 /// include the wait for the other ranks. No value of the FMM depends on it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct HelmholtzBuildTimings {
@@ -2748,6 +2752,14 @@ where
         }
     }
 
+    /// The report of this build (Helmholtz CHA.5g): how it chose, counted and measured, its
+    /// operator, tables, levels, near rules and timings ([`HelmholtzReport`]). Doc-hidden, for the
+    /// harness, the benchmarks and the tests.
+    #[doc(hidden)]
+    pub fn report(&self) -> HelmholtzReport<'_, 'o, T, C> {
+        HelmholtzReport::new(self)
+    }
+
     /// The octree.
     pub fn octree(&self) -> &Octree<'o, C> {
         &self.octree
@@ -2756,29 +2768,6 @@ where
     /// The plan.
     pub fn plan(&self) -> &Plan {
         self.evaluator.plan()
-    }
-
-    /// The operator.
-    pub fn operator(&self) -> &HelmholtzOperator<T> {
-        self.evaluator.operator().inner.operator()
-    }
-
-    /// With a device backend (Helmholtz CH7.2a): the transfers, launches and syncs of the build
-    /// and of the last evaluation; `None` on the host.
-    #[cfg(feature = "gpu")]
-    pub fn device_counters(&self) -> Option<super::device::HelmholtzDeviceCounters> {
-        match &self.evaluator.operator().inner {
-            Calls::Device(driver) => Some(driver.counters()),
-            _ => None,
-        }
-    }
-
-    /// With a device backend (Helmholtz CH7.2a), where `kind` runs; [`Placement::Host`] on the
-    /// host. M2L's [`Placement::Device`] holds on the levels whose M2L is Rotation's and whose
-    /// degree the device's kernels take; its other levels run on the host (Helmholtz CH7.1b), as
-    /// a level of M2M or L2L above the kernels' degree.
-    pub fn placement(&self, kind: OperatorKind) -> Placement {
-        self.evaluator.operator().inner.placement(kind)
     }
 
     /// A test hook (Helmholtz CH7.2a, as `Fmm::inject_device_error`): with a device backend,
@@ -2792,457 +2781,6 @@ where
         if let Calls::Device(driver) = &mut self.evaluator.operator_mut().inner {
             driver.inject_error();
         }
-    }
-
-    /// The time of every level call of the last [`evaluate`](Self::evaluate) on this rank, by
-    /// operator kind and level (the level of the targets; of the parents for M2M, of the
-    /// children for L2L), with the calls counted: Laplace's [`KindTimings`], from the crate's
-    /// one timing wrapper around the evaluator's operator (Helmholtz CHA.7c; before it the
-    /// operator's own `m2l_times`, `p2p_times` and `kind_times`). Always on: two reads of the
-    /// host clock per call (`mode` [`KindTiming::Synchronous`], which on the host adds no
-    /// sync), no value changed. A call with an empty view, or one the operator returns from at
-    /// once (a pruned level, an M2L left out), is neither timed nor counted; every kind runs on
-    /// the host. Zero before the first evaluation.
-    pub fn kind_timings(&self) -> KindTimings {
-        self.evaluator.operator().kinds.timings
-    }
-
-    /// The P2P kernel as it runs: [`P2pChoice::Reference`] or [`P2pChoice::Isa`], never
-    /// [`P2pChoice::Auto`].
-    pub fn p2p_kernel(&self) -> P2pChoice {
-        self.operator().p2p_kernel()
-    }
-
-    /// The levels' V lists over the whole tree that [`HelmholtzM2l::Auto`]'s term reads
-    /// (`HelmholtzTuning::batched_term`; Helmholtz CH4.0), one per level, the same on
-    /// every rank; `None` with the term off.
-    pub fn level_shapes(&self) -> Option<&[LevelShape]> {
-        self.operator().level_shapes()
-    }
-
-    /// The bytes of the dense, class or batched M2L tables this rank may hold: the builder's
-    /// [`dense_budget`](HelmholtzFmmBuilder::dense_budget), at most the
-    /// `HelmholtzTuning::dense_node_budget` over the ranks per node
-    /// (Helmholtz CH4.0); under [`NodeTables::PerNode`] the bytes of the node's one copy, at most the
-    /// node budget, undivided (Helmholtz CH8.0b).
-    pub fn dense_budget(&self) -> usize {
-        self.operator().dense_budget()
-    }
-
-    /// The agreed crossover degree under [`HelmholtzM2l::Auto`]
-    /// (`HelmholtzTuning::m2l_max_degree`; on Yukawa its own class's, Helmholtz CH2.1d3a),
-    /// `None` under the other settings; the operator's `m2l_on` gives each level's M2L.
-    pub fn m2l_max_degree(&self) -> Option<usize> {
-        self.operator().max_degree()
-    }
-
-    /// The agreed smallest degree at which [`HelmholtzM2l::Auto`] takes the exponential M2L
-    /// (`HelmholtzTuning::m2l_plane_wave_min_degree`), `None` unless Auto with
-    /// `HelmholtzTuning::auto_plane_wave` in f64.
-    pub fn m2l_plane_wave_min_degree(&self) -> Option<usize> {
-        self.operator().plane_wave_min_degree()
-    }
-
-    /// The largest number of ranks on one node, agreed at build: the divisor of the
-    /// exponential M2L's waves budget (`HelmholtzTuning::plane_wave_budget`).
-    pub fn ranks_per_node(&self) -> usize {
-        self.ranks_per_node
-    }
-
-    /// Where the matrix M2L families' tables live, as built
-    /// (`HelmholtzTuning::node_tables`; Helmholtz CH8.0b): [`NodeTables::PerRank`] or
-    /// [`NodeTables::PerNode`], with [`NodeTables::Auto`] resolved (Helmholtz CH8.0d).
-    pub fn node_tables(&self) -> NodeTables {
-        self.node_tables
-    }
-
-    /// How the multipole exchange routes the multipoles, as built
-    /// (`HelmholtzTuning::multipole_routing`; Helmholtz CHA.7b).
-    pub fn multipole_routing(&self) -> MultipoleRouting {
-        self.evaluator.multipole_exchange().routing()
-    }
-
-    /// Where the multipole exchange keeps its buffers, as built
-    /// (`HelmholtzTuning::multipole_buffers`; Helmholtz CH8.8).
-    pub fn multipole_buffers(&self) -> MultipoleBuffers {
-        self.evaluator.multipole_exchange().buffers()
-    }
-
-    /// The values the multipole exchange's buffers hold on this rank (Helmholtz CH8.8), complex
-    /// values as two: under [`MultipoleBuffers::PerLevel`] every level's send, forward, staging
-    /// and receive buffers, under [`MultipoleBuffers::Shared`] the largest level's scratch and
-    /// receive buffer. Measured from the buffers, not counted from the traffic.
-    pub fn exchange_held(&self) -> usize {
-        self.evaluator.multipole_exchange().held_values()
-    }
-
-    /// The replicated top's cap as built (`HelmholtzTuning::top_bytes`; Helmholtz CH8.1b):
-    /// under [`TopBytes::PerNode`] the node's bytes over [`ranks_per_node`](Self::ranks_per_node)
-    /// per rank, the same on every rank.
-    pub fn top_cap(&self) -> TopCap {
-        self.evaluator.top_exchange().cap()
-    }
-
-    /// The readers' threshold of the replicated top as built (Helmholtz CH8.1b): R holds the
-    /// top-tree boxes that at least this many other ranks read, the same on every rank.
-    pub fn top_threshold(&self) -> usize {
-        self.evaluator.top_exchange().threshold()
-    }
-
-    /// Whether the build cut the blocks again by their modelled work
-    /// (`HelmholtzTuning::work_cut`, Helmholtz CHA.7e2): on several ranks with the setting on.
-    pub fn work_cut(&self) -> bool {
-        self.work_cut
-    }
-
-    /// Where the shared ancestors' locals are formed as built (`HelmholtzTuning::global_assignment`,
-    /// Helmholtz CH8.6b): [`GlobalAssignment::Assigned`] on several ranks with the setting, else
-    /// [`GlobalAssignment::Shared`]; the same on every rank.
-    pub fn global_assignment(&self) -> GlobalAssignment {
-        if self.evaluator.plan().assigns_global_locals() {
-            GlobalAssignment::Assigned
-        } else {
-            GlobalAssignment::Shared
-        }
-    }
-
-    /// The shared ancestors' locals on this rank as built (Helmholtz CH8.6b,
-    /// [`GlobalLocalsReport`]): the boxes of level ≥ 2 it computes and leaves to other ranks, and
-    /// the locals its local exchange sends and receives per evaluation.
-    pub fn global_locals(&self) -> GlobalLocalsReport {
-        let plan = self.evaluator.plan();
-        let exchange = self.evaluator.local_exchange();
-        let rank = plan.rank() as u32;
-        let mut report = GlobalLocalsReport::default();
-        for level in 0..plan.nlevels() {
-            for &(_, assignee) in plan.global_assignees(level) {
-                if assignee == rank {
-                    report.assigned += 1;
-                } else {
-                    report.left += 1;
-                }
-            }
-        }
-        for level in exchange.levels() {
-            report.sent += exchange.send_boxes(level).len();
-            report.received += exchange.receive_boxes(level).len();
-        }
-        report
-    }
-
-    /// Whether the work-weighted cut ([`work_cut`](Self::work_cut)) moved blocks: its cut differed
-    /// from the cut by points by a gain of at least
-    /// [`WORK_CUT_MIN_GAIN`] (Helmholtz CHA.7e2).
-    pub fn recut(&self) -> bool {
-        self.recut
-    }
-
-    /// What the evaluator's exchanges send and receive on this rank per evaluation, in
-    /// messages and values ([`ExchangeTraffic`]; Helmholtz CHA.7b, the function of
-    /// [`Fmm::exchange_traffic`](crate::fmm::Fmm::exchange_traffic)), from their index lists and
-    /// counts.
-    pub fn exchange_traffic(&self) -> ExchangeTraffic {
-        fmm::exchange_traffic(&self.evaluator)
-    }
-
-    /// The node the build handed the multipole exchange's forwarding tree (Helmholtz CHA.7b): the
-    /// rank in the communicator of the first rank of this rank's `split_shared` node. For the
-    /// tests, which check it against their own split, and the harness, which groups the ranks'
-    /// holdings by node with it (Helmholtz CH8.1a).
-    #[doc(hidden)]
-    pub fn multipole_node(&self) -> usize {
-        self.node_id
-    }
-
-    /// The build's wall time on this rank by step (Helmholtz CH4.0h).
-    pub fn build_timings(&self) -> HelmholtzBuildTimings {
-        self.build_timings
-    }
-
-    /// The build of the RCR tables per level on this rank (Helmholtz CH2.2a;
-    /// `HelmholtzOperator::table_build`): the parts each level's tables hold, built or taken
-    /// from the store of [`HelmholtzFmmBuilder::table_store`], the built parts' thread-seconds
-    /// and the level's bytes.
-    pub fn table_build(&self) -> &TableBuild {
-        self.operator().table_build()
-    }
-
-    /// This rank's table store's bytes after the operator's build of its tables (Helmholtz CH2.2c;
-    /// `HelmholtzOperator::table_store_bytes`): after the one store build that spans every family
-    /// and level, and so after its eviction to the cap; `None` without a store.
-    pub fn table_store_bytes(&self) -> Option<usize> {
-        self.operator().table_store_bytes()
-    }
-
-    /// The build of the diagonal form's tables per level on this rank (Helmholtz CH2.2b2;
-    /// `HelmholtzOperator::diagonal_table_build`): each diagonal level's parts (its classes'
-    /// transfer functions, its conversions) built or taken from the store of
-    /// [`HelmholtzFmmBuilder::table_store`], the built parts' thread-seconds and the level's
-    /// bytes.
-    pub fn diagonal_table_build(&self) -> &TableBuild {
-        self.operator().diagonal_table_build()
-    }
-
-    /// The build of the dense, class or batched M2L tables per level on this rank (Helmholtz
-    /// CH2.2b3a; `HelmholtzOperator::matrix_table_build`): each such level's matrices (and
-    /// Classes' transforms) built or taken from the store of [`HelmholtzFmmBuilder::table_store`],
-    /// the built parts' thread-seconds and the level's bytes.
-    pub fn matrix_table_build(&self) -> &TableBuild {
-        self.operator().matrix_table_build()
-    }
-
-    /// The build of the exponential M2L's tables per level on this rank (Helmholtz CH2.2b3a;
-    /// `HelmholtzOperator::plane_wave_table_build`): each level with waves and a V pair on some
-    /// rank (Helmholtz CH8.5) built or taken from the store of
-    /// [`HelmholtzFmmBuilder::table_store`], the parts' thread-seconds and the level's bytes.
-    pub fn plane_wave_table_build(&self) -> &TableBuild {
-        self.operator().plane_wave_table_build()
-    }
-
-    /// Whether the plan has the empty-box rule (`HelmholtzTuning::empty_boxes`);
-    /// what it left out on this rank is [`plan`](Self::plan)'s `empty_boxes`.
-    pub fn empty_boxes(&self) -> bool {
-        self.empty_boxes
-    }
-
-    /// The source points the source exchange moves on this rank per evaluation, (sent,
-    /// received): every ghost leaf's points (those of the U, X and converted W and V
-    /// entries, `HelmholtzTuning::near_v`), a point sent to two ranks counted twice.
-    pub fn source_points_exchanged(&self) -> (usize, usize) {
-        let exchange = self.evaluator.source_exchange();
-        let sent = exchange.traffic().values_sent / exchange.point_size().max(1);
-        (sent, exchange.ghost_counts().iter().sum())
-    }
-
-    /// This rank's work per level by operator kind (Helmholtz CHA.7d1;
-    /// [`cost::level_counts`], Laplace's units, M2L in V pairs and
-    /// in boxes with a V row), from the plan's views and the points of the leaves (the ghost
-    /// leaves' from the source exchange), without communication. The plan's work: the calls
-    /// that do none, a pruned level's or an M2L left out (`HelmholtzOperator`'s skips), are
-    /// counted too. For reports: with [`kind_timings`](Self::kind_timings) it gives a
-    /// machine's constants per level and kind (docs/design/scale-out.md §6.1).
-    pub fn level_counts(&self) -> Vec<LevelCounts> {
-        cost::level_counts(
-            self.evaluator.plan(),
-            self.evaluator.source_exchange().leaf_counts(),
-            &self.points.target_leaves.counts,
-        )
-    }
-
-    /// This rank's work per own block (`Octree::coarse_tree_leafs`, ascending) and level by
-    /// operator kind (Helmholtz CHA.7e2): the rows of [`level_counts`](Self::level_counts) by the
-    /// block at or above their box, the `Global` boxes' rows (above every block) left out, so that
-    /// per level the blocks' P2M, L2P, M2P and P2P sum to `level_counts`' and the other kinds to at
-    /// most theirs. The counts the work-weighted cut (`HelmholtzTuning::work_cut`) weighs, on
-    /// the plan of the cut by points; here on the plan the evaluator runs. Without communication.
-    pub fn block_level_counts(&self) -> Vec<Vec<LevelCounts>> {
-        cost::helmholtz::block_level_counts(
-            self.evaluator.plan(),
-            self.octree.coarse_tree_leafs(),
-            self.evaluator.source_exchange().leaf_counts(),
-            &self.points.target_leaves.counts,
-        )
-    }
-
-    /// What this rank holds per level of the expansions and of the replicated top (Helmholtz CH8.1a;
-    /// [`LevelMemory`]): the held boxes, the stores' values, the top's boxes and the values its
-    /// all-gather sends and writes here, and on the diagonal form's levels a signature's values.
-    /// The multipole exchange's and the reduction's values per level are
-    /// [`exchange_traffic`](Self::exchange_traffic)'s. Local, without communication.
-    pub fn level_memory(&self) -> Vec<LevelMemory> {
-        let plan = self.evaluator.plan();
-        let (multipoles, locals) = (self.evaluator.multipoles(), self.evaluator.locals());
-        let top = self.evaluator.top_exchange();
-        let mut levels: Vec<LevelMemory> = (0..plan.nlevels())
-            .map(|level| {
-                let held = plan.index().len(level);
-                LevelMemory {
-                    held,
-                    computed: (0..held).filter(|&i| plan.computes(level, i)).count(),
-                    ghosts: plan
-                        .index()
-                        .kinds(level)
-                        .iter()
-                        .filter(|k| k.is_ghost())
-                        .count(),
-                    multipole_size: multipoles.size(level),
-                    local_size: locals.size(level),
-                    local_boxes: locals.len(level),
-                    window_ghosts: locals
-                        .boxes(level)
-                        .filter(|&i| plan.index().kind(level, i).is_ghost())
-                        .count(),
-                    multipoles: multipoles.len(level) * multipoles.size(level),
-                    locals: locals.len(level) * locals.size(level),
-                    signature_values: self.operator().diagonal_signature_values(level),
-                    ..LevelMemory::default()
-                }
-            })
-            .collect();
-        let own = top.sent_keys();
-        for (r, &key) in top.keys().iter().enumerate() {
-            let level = tetraleaf_octree::morton::level(key);
-            let entry = &mut levels[level];
-            entry.top_boxes += 1;
-            if own.contains(&r) {
-                entry.top_sent += entry.multipole_size;
-            }
-        }
-        for &r in top.received_keys() {
-            let level = tetraleaf_octree::morton::level(top.keys()[r]);
-            levels[level].top_written += levels[level].multipole_size;
-        }
-        levels
-    }
-
-    /// The constants of the cost model per level and kind for this FMM (Helmholtz CHA.7d2;
-    /// [`HelmholtzCosts::level_costs`], module `cost::helmholtz`), with `costs` the constants of a
-    /// machine class ([`helmholtz_costs`]): per level from its degrees ([`HelmholtzOperator::degree`],
-    /// [`HelmholtzOperator::translation_degree`]) and the M2L that runs there
-    /// ([`HelmholtzOperator::m2l_on`]; a level with the diagonal form weighed by its share of
-    /// diagonal pairs from the agreed V lists, [`HelmholtzOperator::diagonal_shapes`], or by its
-    /// classes' share of a uniform level's without them), 0 for the calls that do no work. The
-    /// same on every rank, without communication; with [`level_counts`](Self::level_counts) a
-    /// rank's modelled compute is Σ_l [`LevelCosts::cost`].
-    pub fn level_costs(&self, costs: &HelmholtzCosts) -> Vec<LevelCosts> {
-        let pairs = matches!(self.evaluator.operator().inner, Calls::Pairs(_));
-        costs.level_costs(&self.operator().level_work(pairs), self.gradients)
-    }
-
-    /// The near interactions of each level's P2P on this rank (Helmholtz CH4.0d2): over the
-    /// local leaves of the level, the leaf's target points times the source points of every
-    /// leaf of its near row (itself included), Σ_t n_t Σ_s n_s.
-    pub fn near_interactions(&self) -> Vec<u64> {
-        let plan = self.evaluator.plan();
-        let sources = self.evaluator.source_exchange().leaf_counts();
-        let targets = &self.points.target_leaves.counts;
-        let leaves = plan.index().leaves();
-        (0..plan.nlevels())
-            .map(|level| {
-                let near = plan.level(level).near();
-                let first = leaves.local(level).start;
-                (0..near.nrows())
-                    .map(|r| {
-                        let n_s: usize = near.row(r).iter().map(|&j| sources[j as usize]).sum();
-                        (targets[first + r] * n_s) as u64
-                    })
-                    .sum()
-            })
-            .collect()
-    }
-
-    /// The point interactions of each level's P2L and M2P on this rank (Helmholtz CH4.0d3):
-    /// `[Σ_X n_s, Σ_W n_t]`, over the boxes of the level the source points of every leaf of
-    /// their X rows, and over the local leaves of the level their target points times the
-    /// entries of their W rows (the work of P2L and M2P, each per point and expansion).
-    pub fn far_interactions(&self) -> Vec<[u64; 2]> {
-        let plan = self.evaluator.plan();
-        let sources = self.evaluator.source_exchange().leaf_counts();
-        let targets = &self.points.target_leaves.counts;
-        let leaves = plan.index().leaves();
-        (0..plan.nlevels())
-            .map(|level| {
-                let lists = plan.level(level);
-                let x = lists.x();
-                let p2l: usize = (0..x.nrows())
-                    .map(|t| x.row(t).iter().map(|&j| sources[j as usize]).sum::<usize>())
-                    .sum();
-                let w = lists.w();
-                let first = leaves.local(level).start;
-                let m2p: usize = (0..w.nrows())
-                    .map(|r| targets[first + r] * w.row(r).len())
-                    .sum();
-                [p2l as u64, m2p as u64]
-            })
-            .collect()
-    }
-
-    /// The V pairs' near rule as built (`HelmholtzTuning::near_v`); the pairs offered
-    /// and converted on this rank are [`plan`](Self::plan)'s `near_pairs`.
-    pub fn near_v(&self) -> VNear {
-        self.near_v
-    }
-
-    /// The W and X pairs' near rule as built (`HelmholtzTuning::near_wx`); the pairs
-    /// offered and converted on this rank are [`plan`](Self::plan)'s `near_pairs`.
-    pub fn near_wx(&self) -> WxNear {
-        self.near_wx
-    }
-
-    /// The V rule after the plan as built (`HelmholtzTuning::v_after_plan`).
-    pub fn v_after_plan(&self) -> VAfterPlan {
-        self.v_after_plan
-    }
-
-    /// The V rule's price on raised levels as built (`HelmholtzTuning::v_raised_price`).
-    pub fn v_raised_price(&self) -> VRaisedPrice {
-        self.v_raised_price
-    }
-
-    /// The dipoles' prices the near rules and the cost model applied (Helmholtz CH9.0c2b,
-    /// `HelmholtzTuning::dipole_prices`): `None` where every source point was priced as a
-    /// charge (charges alone, or [`DipolePricing::Charges`]).
-    pub fn dipole_prices(&self) -> Option<DipolePrices> {
-        self.dipole_prices
-    }
-
-    /// The leaves and V entries of each level as counted before the plan under
-    /// [`VRaisedPrice::PerBox`] (those the per-pair crossover leaves; [`LeafVShape`]), summed
-    /// over the ranks: on the levels whose waves run at a raised degree, zero on the others;
-    /// `None` where nothing was counted (another price, another [`VNear`], no raised level).
-    pub fn raised_v_shapes(&self) -> Option<&[LeafVShape]> {
-        self.raised_v_shapes.as_deref()
-    }
-
-    /// The V rule's crossover of each level as set before the plan, agreed over the ranks:
-    /// n_s n_t (per (parent, source) on a level with predicted waves) below it converts; 0
-    /// with the rule off, the named one under [`VNear::Crossover`].
-    pub fn v_crossovers(&self) -> &[f64] {
-        &self.v_crossovers
-    }
-
-    /// The W and X rule's crossovers [N_W, N_X] of each level (by the finer leaf's level), agreed
-    /// over the ranks (Helmholtz CH2.1d3c1): a W pair converts below N_W source points of its W
-    /// leaf, an X pair below N_X target points of its X leaf; 0 with the rule off, the named ones
-    /// under [`WxNear::Crossovers`].
-    pub fn wx_crossovers(&self) -> &[[f64; 2]] {
-        &self.wx_crossovers
-    }
-
-    /// The crossovers after the plan (`HelmholtzTuning::v_after_plan`; `None` with it
-    /// off or under a [`VNear`] other than the cost model): each at least
-    /// [`v_crossovers`](Self::v_crossovers)'.
-    pub fn v_crossovers_after_plan(&self) -> Option<&[f64]> {
-        self.v_crossovers_after.as_deref()
-    }
-
-    /// Whether a crossover rose after the plan, so that the plan was built again
-    /// ([`HelmholtzBuildTimings::replan`]). The operator's choices, and the level and diagonal
-    /// shapes it reports, are then those of the first plan, which decided them. The plan built
-    /// again for [`GlobalAssignment::Assigned`] alone (Helmholtz CH8.6b) does not count here
-    /// ([`global_assignment`](Self::global_assignment) reports it).
-    pub fn replanned(&self) -> bool {
-        self.replanned
-    }
-
-    /// The V rule's price on Yukawa under Auto as built
-    /// (`HelmholtzTuning::yukawa_v_price`).
-    pub fn yukawa_v_price(&self) -> YukawaVPrice {
-        self.yukawa_v_price
-    }
-
-    /// The operator's M2L per level on the first plan's V lists, by which
-    /// [`YukawaVPrice::Chosen`] priced each level (`None` where it did not apply: another
-    /// price, k not Yukawa, a named M2L or another [`VNear`]). The operator runs it: it keeps
-    /// the first plan's level and diagonal shapes.
-    pub fn yukawa_planned_m2l(&self) -> Option<&[HelmholtzM2l]> {
-        self.yukawa_planned_m2l.as_deref()
-    }
-
-    /// Whether [`YukawaVPrice::Chosen`] built the plan again, before the operator (some level's
-    /// price or grouping changed on a level with leaves; [`HelmholtzBuildTimings::replan`]).
-    pub fn yukawa_replanned(&self) -> bool {
-        self.yukawa_replanned
     }
 
     /// The domain.
@@ -3273,23 +2811,6 @@ where
         self.degrees.len()
     }
 
-    /// The pruning setting as built (`HelmholtzTuning::pruning`; Helmholtz CH2.3a).
-    pub fn pruning(&self) -> Pruning {
-        self.pruning
-    }
-
-    /// The number n of pruned levels, levels 0..n, the same on every rank
-    /// (`HelmholtzTuning::pruning`; [`HelmholtzOperator::pruned_levels`]).
-    pub fn pruned_levels(&self) -> usize {
-        self.operator().pruned_levels()
-    }
-
-    /// Each level's regime of proposal §3.6 (D, L, H), the same on every rank (Helmholtz CH5.1a;
-    /// [`HelmholtzOperator::regimes`]).
-    pub fn regimes(&self) -> Vec<Regime> {
-        self.operator().regimes()
-    }
-
     /// For tests: the multipoles and the locals of `level` after the last evaluation, box after
     /// box in the plan's index order (Helmholtz CH2.3a: zero on a pruned level; above the first far
     /// level, Helmholtz CH8.3, the multipoles only the leaves' P2M sums and the locals zero); the
@@ -3302,60 +2823,6 @@ where
             self.evaluator.multipoles().level(level).as_slice(),
             self.evaluator.locals().level(level).as_slice(),
         )
-    }
-
-    /// The boxes of `level` whose locals this rank holds, its local window (Helmholtz CH8.1d;
-    /// `Plan::local_window`).
-    pub fn local_window(&self, level: usize) -> std::ops::Range<usize> {
-        self.evaluator.plan().local_window(level)
-    }
-
-    /// The number of local leaves.
-    pub fn nleaves(&self) -> usize {
-        self.points.radii.len()
-    }
-
-    /// The leaf level of the leaf rule: no leaf holding a point lies above it (unless
-    /// the maximum level does).
-    pub fn min_leaf_level(&self) -> usize {
-        self.min_leaf_level
-    }
-
-    /// The largest number of sources in a leaf, over every rank.
-    pub fn max_leaf_points(&self) -> usize {
-        self.max_leaf_points
-    }
-
-    /// The octree's refinement target, points per leaf, as built
-    /// ([`HelmholtzFmmBuilder::max_points_per_leaf`]; Helmholtz CH4.0d3).
-    pub fn max_points_per_leaf(&self) -> usize {
-        self.max_points_per_leaf
-    }
-
-    /// The maximum leaf width in wavelengths as built (`HelmholtzTuning::c_leaf`;
-    /// Helmholtz CH4.0d3).
-    pub fn c_leaf(&self) -> f64 {
-        self.c_leaf
-    }
-
-    /// This rank's local leaves per level of the plan (Helmholtz CH4.0d3): `[leaves,
-    /// leaves holding a source or a target]`. Summed over the ranks, the same on every rank
-    /// count.
-    pub fn leaves_by_level(&self) -> Vec<[usize; 2]> {
-        let leaves = self.evaluator.plan().index().leaves();
-        let mut counts = vec![[0usize; 2]; self.nlevels()];
-        for j in 0..self.nleaves() {
-            let count = &mut counts[leaves.level(j)];
-            count[0] += 1;
-            let points = self.points.source_leaves.counts[j] + self.points.target_leaves.counts[j];
-            count[1] += usize::from(points > 0);
-        }
-        counts
-    }
-
-    /// This rank's sources and targets, as passed to the build.
-    pub fn npoints(&self) -> (usize, usize) {
-        (self.points.sources.nsent(), self.points.targets.nsent())
     }
 }
 

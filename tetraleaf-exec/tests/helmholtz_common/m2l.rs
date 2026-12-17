@@ -43,7 +43,7 @@ pub fn check_m2l_times(name: &str, fmm: &HelmholtzFmm<'_, f64>, comm: &SimpleCom
 /// on a level with waves and V pairs on this rank both passes timed and within the level's
 /// M2L time; zero elsewhere; on every rank or none.
 pub fn check_plane_wave_times(name: &str, fmm: &HelmholtzFmm<'_, f64>, comm: &SimpleCommunicator) {
-    let op = fmm.operator();
+    let op = fmm.report().operator();
     let (times, passes) = (level_times(fmm, OperatorKind::M2l), op.plane_wave_times());
     let ok = passes.len() == fmm.nlevels()
         && (0..fmm.nlevels()).all(|level| {
@@ -114,7 +114,7 @@ pub fn check_tables(
         tables = tables.dense_budget(finest_budget(degrees[finest]));
     }
     let (fmm, output) = run(&tables, &inputs, kind, comm);
-    let op = fmm.operator();
+    let op = fmm.report().operator();
     assert_eq!(op.m2l_choice(), m2l);
     for level in 2..fmm.nlevels() {
         let want = match finest_only && level < finest {
@@ -213,8 +213,8 @@ pub fn check_tables(
     if finest > 2 && !finest_only {
         let budget = finest_budget(degrees[finest]);
         let (fmm, mixed) = run(&tables.clone().dense_budget(budget), &inputs, kind, comm);
-        assert_eq!(fmm.operator().m2l_on(finest), m2l);
-        assert_eq!(fmm.operator().m2l_on(2), HelmholtzM2l::Rotation);
+        assert_eq!(fmm.report().operator().m2l_on(finest), m2l);
+        assert_eq!(fmm.report().operator().m2l_on(2), HelmholtzM2l::Rotation);
         drop(fmm);
         let (phi, grad) = difference(&mixed, &rotation, comm);
         assert!(
@@ -261,9 +261,9 @@ pub fn check_auto(scenario: &Scenario, comm: &SimpleCommunicator) {
             .m2l_max_degree(crossover)
     });
     let (fmm, output) = run(&auto, &inputs, kind, comm);
-    let op = fmm.operator();
+    let op = fmm.report().operator();
     assert_eq!(op.m2l_choice(), HelmholtzM2l::Auto);
-    assert_eq!(fmm.m2l_max_degree(), Some(crossover));
+    assert_eq!(fmm.report().m2l_max_degree(), Some(crossover));
     assert_eq!(op.m2l_mul_add(), auto_m2l_mul_add(Isa::detect()));
     assert_eq!(fmm.degrees(), degrees);
     assert_eq!(
@@ -327,17 +327,17 @@ pub fn check_auto(scenario: &Scenario, comm: &SimpleCommunicator) {
     } else {
         auto_batched_max_degree(Isa::detect(), planes)
     };
-    let agreed = fmm.m2l_max_degree().expect("Auto has a crossover");
+    let agreed = fmm.report().m2l_max_degree().expect("Auto has a crossover");
     let mut smallest = 0u64;
     comm.all_reduce_into(&(own as u64), &mut smallest, SystemOperation::min());
     assert_eq!(agreed as u64, smallest, "{name}: the agreed crossover");
     assert_eq!(
-        fmm.operator().m2l_choice(),
+        fmm.report().operator().m2l_choice(),
         HelmholtzM2l::Auto,
         "the default"
     );
-    assert_eq!(fmm.operator().m2l_mul_add(), MulAdd::Separate);
-    assert_eq!(fmm.operator().batched_bytes(), 0);
+    assert_eq!(fmm.report().operator().m2l_mul_add(), MulAdd::Separate);
+    assert_eq!(fmm.report().operator().batched_bytes(), 0);
     if rank == 0 {
         println!(
             "{name}: the rule's crossover {agreed} ({}); checks passed in {:.1?}",
@@ -385,6 +385,7 @@ pub fn check_batched_term(scenario: &Scenario, comm: &SimpleCommunicator) -> boo
         .tune(|t| t.auto_plane_wave(false).m2l_max_degree(usize::MAX));
     let (fmm, output) = run(&auto, &inputs, kind, comm);
     let shapes = fmm
+        .report()
         .level_shapes()
         .expect("the term is on by default")
         .to_vec();
@@ -393,7 +394,7 @@ pub fn check_batched_term(scenario: &Scenario, comm: &SimpleCommunicator) -> boo
     // Yukawa's m* is its own class's whatever the charges (Helmholtz CH2.1d3a).
     let yukawa = scenario.k.0 == 0.0;
     // The column kernel runs on the P2P kernel's ISA, the scalar one for the reference.
-    let isa = match fmm.operator().p2p_kernel() {
+    let isa = match fmm.report().operator().p2p_kernel() {
         P2pChoice::Isa(isa) => isa,
         _ => Isa::Scalar,
     };
@@ -411,7 +412,7 @@ pub fn check_batched_term(scenario: &Scenario, comm: &SimpleCommunicator) -> boo
     comm.all_reduce_into(&local[..], &mut agreed[..], SystemOperation::max());
     for (p, &m) in agreed.iter().enumerate() {
         assert_eq!(
-            fmm.operator().m2l_min_columns(p),
+            fmm.report().operator().m2l_min_columns(p),
             m,
             "{name}: m* at p = {p}"
         );
@@ -423,7 +424,11 @@ pub fn check_batched_term(scenario: &Scenario, comm: &SimpleCommunicator) -> boo
         } else {
             HelmholtzM2l::Rotation
         };
-        assert_eq!(fmm.operator().m2l_on(level), want, "{name}, level {level}");
+        assert_eq!(
+            fmm.report().operator().m2l_on(level),
+            want,
+            "{name}, level {level}"
+        );
         on.push(want);
     }
     // The shapes: every rank's the same, and the one-rank tree's.
@@ -442,7 +447,7 @@ pub fn check_batched_term(scenario: &Scenario, comm: &SimpleCommunicator) -> boo
             .build::<f64, _>(&sources, &targets, &one)
             .unwrap_or_else(|error| panic!("rank {rank}: the one-rank build: {error}"));
         assert_eq!(
-            single.level_shapes(),
+            single.report().level_shapes(),
             Some(&shapes[..]),
             "{name}: not the one-rank tree's shapes"
         );
@@ -474,7 +479,10 @@ pub fn check_batched_term(scenario: &Scenario, comm: &SimpleCommunicator) -> boo
     // The library's default, the term and the exponential M2L on, at the rule's crossover.
     let default = default_builder(scenario);
     let (fmm, output) = run(&default, &inputs, kind, comm);
-    assert!(fmm.level_shapes().is_some(), "{name}: the term by default");
+    assert!(
+        fmm.report().level_shapes().is_some(),
+        "{name}: the term by default"
+    );
     drop(fmm);
     let (error_phi, error_grad) = errors(scenario, &inputs, &output, 0, comm);
     assert!(
@@ -493,8 +501,8 @@ pub fn check_batched_term(scenario: &Scenario, comm: &SimpleCommunicator) -> boo
     // The split: Batched on every level (no term) at the default width and at named ones.
     let every = auto.clone().tune(|t| t.batched_term(false));
     let (fmm, wide) = run(&every, &inputs, kind, comm);
-    assert!((2..=finest).all(|l| fmm.operator().m2l_on(l) == HelmholtzM2l::Batched));
-    assert_eq!(fmm.level_shapes(), None);
+    assert!((2..=finest).all(|l| fmm.report().operator().m2l_on(l) == HelmholtzM2l::Batched));
+    assert_eq!(fmm.report().level_shapes(), None);
     drop(fmm);
     let widths: &[(usize, usize)] = if cfg!(debug_assertions) {
         &[(1, 1), (7, 2)]
@@ -511,7 +519,7 @@ pub fn check_batched_term(scenario: &Scenario, comm: &SimpleCommunicator) -> boo
             kind,
             comm,
         );
-        assert_eq!(fmm.operator().m2l_block_targets(), Some(width));
+        assert_eq!(fmm.report().operator().m2l_block_targets(), Some(width));
         drop(fmm);
         assert_same(
             &format!("{name}, blocks of {width} at {threads} threads"),
@@ -527,14 +535,14 @@ pub fn check_batched_term(scenario: &Scenario, comm: &SimpleCommunicator) -> boo
         .dense_budget(0)
         .build::<f64, _>(&inputs.sources, &inputs.targets, comm)
         .unwrap_or_else(|error| panic!("rank {rank}: the build: {error}"));
-    let ranks = fmm.ranks_per_node();
-    assert_eq!(fmm.dense_budget(), 0);
+    let ranks = fmm.report().ranks_per_node();
+    assert_eq!(fmm.report().dense_budget(), 0);
     drop(fmm);
     let fmm = builder(scenario)
         .build::<f64, _>(&inputs.sources, &inputs.targets, comm)
         .unwrap_or_else(|error| panic!("rank {rank}: the build: {error}"));
     assert_eq!(
-        fmm.dense_budget(),
+        fmm.report().dense_budget(),
         DEFAULT_DENSE_BUDGET.min(DEFAULT_DENSE_NODE_BUDGET / ranks),
         "{name}: the default budget per rank"
     );
@@ -548,9 +556,16 @@ pub fn check_batched_term(scenario: &Scenario, comm: &SimpleCommunicator) -> boo
         })
         .build::<f64, _>(&inputs.sources, &inputs.targets, comm)
         .unwrap_or_else(|error| panic!("rank {rank}: the build: {error}"));
-    assert_eq!(fmm.dense_budget(), finest_bytes, "{name}: the node's share");
-    assert_eq!(fmm.operator().m2l_on(finest), HelmholtzM2l::Batched);
-    assert!((2..finest).all(|l| fmm.operator().m2l_on(l) == HelmholtzM2l::Rotation));
+    assert_eq!(
+        fmm.report().dense_budget(),
+        finest_bytes,
+        "{name}: the node's share"
+    );
+    assert_eq!(
+        fmm.report().operator().m2l_on(finest),
+        HelmholtzM2l::Batched
+    );
+    assert!((2..finest).all(|l| fmm.report().operator().m2l_on(l) == HelmholtzM2l::Rotation));
     drop(fmm);
     if rank == 0 {
         println!(
@@ -587,7 +602,7 @@ pub fn check_plane_wave(scenario: &Scenario, bounds: bool, comm: &SimpleCommunic
     let rule = select(k_root, &degrees, tolerance);
     let tables = full.clone().m2l(HelmholtzM2l::PlaneWave);
     let (fmm, output) = run(&tables, &inputs, kind, comm);
-    let op = fmm.operator();
+    let op = fmm.report().operator();
     assert_eq!(op.m2l_choice(), HelmholtzM2l::PlaneWave);
     for (level, &precision) in rule.iter().enumerate().skip(2) {
         assert_eq!(op.plane_wave_precision(level), precision, "level {level}");
@@ -603,7 +618,7 @@ pub fn check_plane_wave(scenario: &Scenario, bounds: bool, comm: &SimpleCommunic
     );
     let bytes = op.plane_wave_bytes();
     let (whole_buffer, whole_counts) = (op.plane_wave_buffer_bytes(), op.plane_wave_counts());
-    let ranks_per_node = fmm.ranks_per_node();
+    let ranks_per_node = fmm.report().ranks_per_node();
     assert!((1..=comm.size() as usize).contains(&ranks_per_node));
     assert_eq!(
         op.plane_wave_buffer(),
@@ -650,7 +665,7 @@ pub fn check_plane_wave(scenario: &Scenario, bounds: bool, comm: &SimpleCommunic
          {rotation_grad:.2e}"
     );
     let (fmm, threaded) = run(&tables.clone().threads(2), &inputs, kind, comm);
-    let threaded_counts = fmm.operator().plane_wave_counts();
+    let threaded_counts = fmm.report().operator().plane_wave_counts();
     drop(fmm);
     assert_same(&format!("{name}, 2 threads"), &threaded, &output, comm);
     check_one_rank(&name, &tables, &inputs, kind, &output, comm);
@@ -710,8 +725,10 @@ pub fn check_plane_wave(scenario: &Scenario, bounds: bool, comm: &SimpleCommunic
         .clone()
         .tune(|t| t.plane_wave_precision(PlaneWavePrecision::PerLevel(vec![None; degrees.len()])));
     let (fmm, all_rotation) = run(&none, &inputs, kind, comm);
-    assert!((2..degrees.len()).all(|l| fmm.operator().m2l_on(l) == HelmholtzM2l::Rotation));
-    assert_eq!(fmm.operator().plane_wave_bytes(), 0);
+    assert!(
+        (2..degrees.len()).all(|l| fmm.report().operator().m2l_on(l) == HelmholtzM2l::Rotation)
+    );
+    assert_eq!(fmm.report().operator().plane_wave_bytes(), 0);
     drop(fmm);
     assert_same(
         &format!("{name}, no level named"),
@@ -726,7 +743,7 @@ pub fn check_plane_wave(scenario: &Scenario, bounds: bool, comm: &SimpleCommunic
         .clone()
         .tune(|t| t.plane_wave_precision(PlaneWavePrecision::PerLevel(named)));
     let (fmm, finest_only) = run(&one_level, &inputs, kind, comm);
-    let op = fmm.operator();
+    let op = fmm.report().operator();
     assert_eq!(op.plane_wave_precision(finest), Some(Precision::Iprec1));
     assert_eq!(op.m2l_on(finest), HelmholtzM2l::PlaneWave);
     assert!((2..finest).all(|l| op.m2l_on(l) == HelmholtzM2l::Rotation));
@@ -798,7 +815,7 @@ pub fn check_m2l_raise(
         let kind = scenario.charges;
         let named = tables.clone().tune(|t| t.plane_wave_raise(raise));
         let (fmm, output) = run(&named, inputs, kind, comm);
-        let op = fmm.operator();
+        let op = fmm.report().operator();
         assert_eq!(op.plane_wave_raise(), raise, "{name}");
         assert_eq!(fmm.degrees(), raised, "{name}: the degrees");
         let translations: Vec<usize> = (0..given.len()).map(|l| op.translation_degree(l)).collect();
@@ -902,7 +919,7 @@ pub fn check_plane_wave_split(
             .tune(|t| t.plane_wave_split(split))
             .threads(threads);
         let (fmm, got) = run(&named, inputs, kind, comm);
-        let op = fmm.operator();
+        let op = fmm.report().operator();
         let counts = op.plane_wave_counts();
         let want = match split {
             PlaneWaveSplit::Children => counts.chunks,
@@ -954,7 +971,7 @@ pub fn check_plane_wave_buffer(
     let rank = comm.rank();
     let floor = tables.clone().tune(|t| t.plane_wave_budget(0));
     let (fmm, bounded) = run(&floor, inputs, kind, comm);
-    let op = fmm.operator();
+    let op = fmm.report().operator();
     let floor_counts = op.plane_wave_counts();
     let floor_buffer = op.plane_wave_buffer_bytes();
     // The build never held more than the bound's buffer, not even before the bound was set
@@ -985,7 +1002,7 @@ pub fn check_plane_wave_buffer(
         kind,
         comm,
     );
-    let middle_counts = fmm.operator().plane_wave_counts();
+    let middle_counts = fmm.report().operator().plane_wave_counts();
     drop(fmm);
     assert!(
         everywhere(
@@ -1016,8 +1033,8 @@ pub fn check_plane_wave_buffer(
             kind,
             comm,
         );
-        let ok = fmm.operator().plane_wave_buffer().is_none()
-            && fmm.operator().plane_wave_counts() == whole_counts;
+        let ok = fmm.report().operator().plane_wave_buffer().is_none()
+            && fmm.report().operator().plane_wave_counts() == whole_counts;
         assert!(everywhere(ok, comm), "{name}: unbounded");
         drop(fmm);
         assert_same(&format!("{name}, unbounded"), &bounded, output, comm);
@@ -1059,7 +1076,7 @@ pub fn check_rcr_split(scenario: &Scenario, comm: &SimpleCommunicator) {
     let kind = scenario.charges;
     // The sum over the ranks of the level calls by pairs, per level.
     let calls = |fmm: &HelmholtzFmm<'_, f64>| -> Vec<usize> {
-        let mut local = fmm.operator().rcr_counts().level_calls.clone();
+        let mut local = fmm.report().operator().rcr_counts().level_calls.clone();
         local.resize(fmm.nlevels(), 0);
         let mut summed = vec![0usize; local.len()];
         comm.all_reduce_into(&local[..], &mut summed[..], SystemOperation::sum());
@@ -1091,10 +1108,10 @@ pub fn check_rcr_split(scenario: &Scenario, comm: &SimpleCommunicator) {
                 format!("{name}, m = {m}: {split:?} at {threads} threads, budget {budget:?}");
             let (fmm, got) = run(&named, &inputs, kind, comm);
             let by_level = calls(&fmm);
-            let counts = fmm.operator().rcr_counts().clone();
+            let counts = fmm.report().operator().rcr_counts().clone();
             let calls_here: usize = counts.level_calls.iter().sum();
             assert!(
-                everywhere(fmm.operator().rcr_split() == split, comm),
+                everywhere(fmm.report().operator().rcr_split() == split, comm),
                 "{what}: the split as built"
             );
             match split {
@@ -1152,7 +1169,7 @@ pub fn check_rcr_split(scenario: &Scenario, comm: &SimpleCommunicator) {
         comm,
     );
     let rotation = (2..fmm.nlevels())
-        .filter(|&l| fmm.operator().m2l_on(l) == HelmholtzM2l::Rotation)
+        .filter(|&l| fmm.report().operator().m2l_on(l) == HelmholtzM2l::Rotation)
         .count();
     let by_level = calls(&fmm);
     let pairs_calls: usize = by_level.iter().sum();
@@ -1161,8 +1178,9 @@ pub fn check_rcr_split(scenario: &Scenario, comm: &SimpleCommunicator) {
         "{name}: Auto's M2L with Rotation levels, none by pairs"
     );
     let ok = (2..fmm.nlevels()).all(|l| {
-        fmm.operator().m2l_on(l) == HelmholtzM2l::Rotation
+        fmm.report().operator().m2l_on(l) == HelmholtzM2l::Rotation
             || fmm
+                .report()
                 .operator()
                 .rcr_counts()
                 .level_calls

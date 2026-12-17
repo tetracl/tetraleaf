@@ -5,7 +5,7 @@
 //! timed: Laplace's [`Fmm`](crate::fmm::Fmm) wraps its `Engine` (the host operator or the
 //! device driver) with the mode of [`FmmBuilder::kind_timings`], the
 //! Helmholtz FMM its level calls with the host clock always on
-//! ([`HelmholtzFmm::kind_timings`](crate::helmholtz::HelmholtzFmm::kind_timings)). What
+//! (`HelmholtzReport::kind_timings`). What
 //! differs per operator, where a kind runs, how a call's timer starts and stops on a device
 //! and which calls return at once, is the crate-private trait [`TimedCalls`]. The same place
 //! times the upward reduction and the replicated top from the host-data events that bracket

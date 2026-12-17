@@ -118,10 +118,10 @@ pub struct LevelRecord {
     pub diagonal_classes: Vec<usize>,
     /// The first pass's counts of the library's plan (occupied boxes).
     pub census: LevelCensus,
-    /// The library's work counts (`HelmholtzFmm::level_counts`; the plan's rows, empty boxes
+    /// The library's work counts (`HelmholtzReport::level_counts`; the plan's rows, empty boxes
     /// and converted near pairs as the plan holds them).
     pub counts: LevelCounts,
-    /// The stores (`HelmholtzFmm::level_memory`), in values of f64.
+    /// The stores (`HelmholtzReport::level_memory`), in values of f64.
     pub memory: LevelMemory,
     /// N_φ of a level with the diagonal form (from a signature's values, 2 (2p + 1) N_φ).
     pub n_phi: Option<usize>,
@@ -394,18 +394,18 @@ where
     let keys = domain_keys(points, &domain.physical_box());
     let plan = fmm.plan();
     let census = Census::of_plan(plan, &keys);
-    let operator = fmm.operator();
+    let operator = fmm.report().operator();
     let work = operator.level_work(false);
-    let counts = fmm.level_counts();
-    let memory = fmm.level_memory();
-    let regimes = fmm.regimes();
+    let counts = fmm.report().level_counts();
+    let memory = fmm.report().level_memory();
+    let regimes = fmm.report().regimes();
     let degrees = fmm.degrees();
-    let isa = match fmm.p2p_kernel() {
+    let isa = match fmm.report().p2p_kernel() {
         P2pChoice::Isa(isa) => isa,
         _ => Isa::Scalar,
     };
     let costs = helmholtz_costs(isa);
-    let level_costs = fmm.level_costs(&costs);
+    let level_costs = fmm.report().level_costs(&costs);
     let bytes_of = |build: &tetraleaf_tables::helmholtz::store::TableBuild, l: usize| {
         build.levels.get(l).map_or(0, |b| b.bytes)
     };
@@ -451,10 +451,10 @@ where
                 signature_sources,
                 signature_targets,
                 diagonal_pairs,
-                rcr_table_bytes: bytes_of(fmm.table_build(), l),
-                diagonal_table_bytes: bytes_of(fmm.diagonal_table_build(), l),
-                matrix_table_bytes: bytes_of(fmm.matrix_table_build(), l),
-                plane_wave_table_bytes: bytes_of(fmm.plane_wave_table_build(), l),
+                rcr_table_bytes: bytes_of(fmm.report().table_build(), l),
+                diagonal_table_bytes: bytes_of(fmm.report().diagonal_table_build(), l),
+                matrix_table_bytes: bytes_of(fmm.report().matrix_table_build(), l),
+                plane_wave_table_bytes: bytes_of(fmm.report().plane_wave_table_build(), l),
                 modelled_ns,
             }
         })
@@ -466,12 +466,12 @@ where
         npoints: points.len() as u64,
         side,
         isa,
-        c_leaf: fmm.c_leaf(),
-        max_points_per_leaf: fmm.max_points_per_leaf(),
-        max_leaf_points: fmm.max_leaf_points(),
+        c_leaf: fmm.report().c_leaf(),
+        max_points_per_leaf: fmm.report().max_points_per_leaf(),
+        max_leaf_points: fmm.report().max_leaf_points(),
         levels,
         waves_buffer_bytes: operator.plane_wave_buffer_bytes(),
-        table_store_bytes: fmm.table_store_bytes(),
+        table_store_bytes: fmm.report().table_store_bytes(),
     }
 }
 

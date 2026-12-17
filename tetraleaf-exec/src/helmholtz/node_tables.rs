@@ -100,7 +100,7 @@ pub enum NodeTables {
     /// [`PerNode`](Self::PerNode) where a node holds more than one rank (the largest number of ranks
     /// on one node, agreed over the ranks, above 1), to [`PerRank`](Self::PerRank) otherwise
     /// (`tetraleaf-validate/results/helmholtz-ch8-0d.md` §4; the user, 2026-12-10, at CH8.0d's
-    /// sign-off). `HelmholtzFmm::node_tables` reports the resolved setting, never this.
+    /// sign-off). `HelmholtzReport::node_tables` reports the resolved setting, never this.
     #[default]
     Auto,
     /// Every rank builds and holds its own copy (the behaviour before CH8.0b; the default's at one

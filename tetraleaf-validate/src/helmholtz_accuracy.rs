@@ -1272,8 +1272,8 @@ fn table_levels<C: CommunicatorCollectives>(
     fmm: &HelmholtzFmm<'_, f64, C>,
     comm: &C,
 ) -> (Vec<TableLevel>, Option<usize>) {
-    let (levels, _) = reduce_table_build(fmm, fmm.table_build(), comm);
-    (levels, store_bytes(fmm.table_store_bytes(), comm))
+    let (levels, _) = reduce_table_build(fmm, fmm.report().table_build(), comm);
+    (levels, store_bytes(fmm.report().table_store_bytes(), comm))
 }
 
 /// `bytes` of this rank's store, the largest rank's (`None` without a store).
@@ -1292,7 +1292,7 @@ fn reduce_table_build<C: CommunicatorCollectives>(
     report: &TableBuild,
     comm: &C,
 ) -> (Vec<TableLevel>, Option<usize>) {
-    let tables = fmm.operator().tables();
+    let tables = fmm.report().operator().tables();
     let local: Vec<f64> = report
         .levels
         .iter()
@@ -1333,13 +1333,13 @@ fn reduce_table_build<C: CommunicatorCollectives>(
 /// diagonal form, then the RCR tables).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TableFamily {
-    /// The exponential M2L's tables (`HelmholtzFmm::plane_wave_table_build`).
+    /// The exponential M2L's tables (`HelmholtzReport::plane_wave_table_build`).
     PlaneWaves,
     /// The dense, class or batched M2L's matrices, Classes' transforms included
-    /// (`HelmholtzFmm::matrix_table_build`).
+    /// (`HelmholtzReport::matrix_table_build`).
     Matrices,
     /// The diagonal form's transfer functions and conversions
-    /// (`HelmholtzFmm::diagonal_table_build`).
+    /// (`HelmholtzReport::diagonal_table_build`).
     Diagonal,
 }
 
@@ -1385,9 +1385,9 @@ fn family_tables<C: CommunicatorCollectives>(
         .into_iter()
         .map(|family| {
             let report = match family {
-                TableFamily::PlaneWaves => fmm.plane_wave_table_build(),
-                TableFamily::Matrices => fmm.matrix_table_build(),
-                TableFamily::Diagonal => fmm.diagonal_table_build(),
+                TableFamily::PlaneWaves => fmm.report().plane_wave_table_build(),
+                TableFamily::Matrices => fmm.report().matrix_table_build(),
+                TableFamily::Diagonal => fmm.report().diagonal_table_build(),
             };
             let (levels, store_bytes) = reduce_table_build(fmm, report, comm);
             FamilyTables {
@@ -1475,18 +1475,18 @@ pub struct Row {
     pub leaves: usize,
     /// The most points in a leaf.
     pub max_leaf_points: usize,
-    /// The octree's refinement target as built (`HelmholtzFmm::max_points_per_leaf`;
+    /// The octree's refinement target as built (`HelmholtzReport::max_points_per_leaf`;
     /// Helmholtz CH4.0d3).
     pub max_points_per_leaf: usize,
-    /// The maximum leaf width in wavelengths as built (`HelmholtzFmm::c_leaf`; Helmholtz
+    /// The maximum leaf width in wavelengths as built (`HelmholtzReport::c_leaf`; Helmholtz
     /// CH4.0d3).
     pub c_leaf: f64,
     /// Per level, its leaves and the leaves holding a source or a target, summed over the
-    /// ranks (`HelmholtzFmm::leaves_by_level`; Helmholtz CH4.0d3).
+    /// ranks (`HelmholtzReport::leaves_by_level`; Helmholtz CH4.0d3).
     pub leaves_by_level: Vec<[usize; 2]>,
     /// Per level, the level calls' seconds of the kinds of
     /// P2M, M2M, L2L, L2P, P2L and M2P, in this order, in the last evaluation, each the slowest
-    /// rank's (`HelmholtzFmm::kind_timings` since Helmholtz CHA.7c, the same order as the
+    /// rank's (`HelmholtzReport::kind_timings` since Helmholtz CHA.7c, the same order as the
     /// operator's `kind_times` before it; Helmholtz
     /// CH4.0d3).
     pub kind_seconds: Vec<[f64; 6]>,
@@ -1494,7 +1494,7 @@ pub struct Row {
     /// (M2P, boxes of the next finer level), summed over the ranks (Helmholtz CH4.0d3).
     pub far_leaf_entries: Vec<[usize; 2]>,
     /// Per level, the point interactions of P2L and M2P, [Σ_X n_s, Σ_W n_t], summed over the
-    /// ranks (`HelmholtzFmm::far_interactions`; Helmholtz CH4.0d3).
+    /// ranks (`HelmholtzReport::far_interactions`; Helmholtz CH4.0d3).
     pub far_interactions: Vec<[u64; 2]>,
     /// The W and X pairs' near rule as built (Helmholtz CH4.0d3).
     pub near_wx: WxNear,
@@ -1504,14 +1504,14 @@ pub struct Row {
     /// The build, seconds (slowest rank).
     pub build: f64,
     /// The build by part, seconds, each the slowest rank's, in the order of [`BUILD_PARTS`]
-    /// (`HelmholtzFmm::build_timings`; Helmholtz CH4.0h). The operator includes its tables.
+    /// (`HelmholtzReport::build_timings`; Helmholtz CH4.0h). The operator includes its tables.
     pub build_parts: [f64; BUILD_PARTS.len()],
     /// The evaluation, seconds (slowest rank); the last of [`Case::evaluations`].
     pub evaluate: f64,
     /// The first evaluation, seconds (slowest rank); `evaluate` with one evaluation.
     pub first_evaluate: f64,
     /// Per level, the M2L level calls' seconds in the last evaluation, the slowest rank's
-    /// (`HelmholtzFmm::kind_timings` since Helmholtz CHA.7c, `HelmholtzOperator::m2l_times`
+    /// (`HelmholtzReport::kind_timings` since Helmholtz CHA.7c, `HelmholtzOperator::m2l_times`
     /// before; Helmholtz CH6.2b).
     pub m2l_seconds: Vec<f64>,
     /// Per level, whether the M2L's rotation blocks are stored
@@ -1567,7 +1567,7 @@ pub struct Row {
     pub remote_multipoles_by_level: Vec<usize>,
     /// Per level, the diagonal form's scratch if every V pair of the level ran it (an upper
     /// bound: CH4.3's rule takes fewer pairs; Helmholtz CH4.1b), each rank's under its share
-    /// of `DEFAULT_SIGNATURE_NODE_BUDGET` (over `HelmholtzFmm::ranks_per_node`) at its degree
+    /// of `DEFAULT_SIGNATURE_NODE_BUDGET` (over `HelmholtzReport::ranks_per_node`) at its degree
     /// and threads, the largest over the ranks.
     pub signature_scratch: Vec<SignatureScratch>,
     /// The V pairs' near rule as built (Helmholtz CH4.0d2).
@@ -1576,14 +1576,14 @@ pub struct Row {
     /// ranks (zero offered with the rule off; `NearPairs`' V fields).
     pub v_near: [usize; 2],
     /// The source points the source exchange moves per evaluation, [sent, received], summed
-    /// over the ranks (`HelmholtzFmm::source_points_exchanged`; Helmholtz CH4.0d2).
+    /// over the ranks (`HelmholtzReport::source_points_exchanged`; Helmholtz CH4.0d2).
     pub source_points: [usize; 2],
     /// Per level, the P2P level calls' seconds in the last evaluation, the slowest rank's
-    /// (`HelmholtzFmm::kind_timings` since Helmholtz CHA.7c, `HelmholtzOperator::p2p_times`
+    /// (`HelmholtzReport::kind_timings` since Helmholtz CHA.7c, `HelmholtzOperator::p2p_times`
     /// before; Helmholtz CH4.0d2).
     pub p2p_seconds: Vec<f64>,
     /// Per level, the near interactions Σ_t n_t Σ_s n_s of its P2P, summed over the ranks
-    /// (`HelmholtzFmm::near_interactions`; Helmholtz CH4.0d2).
+    /// (`HelmholtzReport::near_interactions`; Helmholtz CH4.0d2).
     pub near_interactions: Vec<u64>,
     /// The diagonal M2L's setting as built (Helmholtz CH4.2b2).
     pub diagonal: HelmholtzDiagonal,
@@ -1631,46 +1631,46 @@ pub struct Row {
     /// Per level, whether the time rule took it from the exponential M2L
     /// (`HelmholtzOperator::taken_from_waves`; Helmholtz CH4.3b2a), the same on every rank.
     pub taken_from_waves: Vec<bool>,
-    /// The V rule after the plan as built (`HelmholtzFmm::v_after_plan`; Helmholtz CH4.3b2b).
+    /// The V rule after the plan as built (`HelmholtzReport::v_after_plan`; Helmholtz CH4.3b2b).
     pub v_after_plan: VAfterPlan,
     /// Per level, the V rule's crossover [before the plan, after it] (`HelmholtzFmm::
     /// v_crossovers` and `v_crossovers_after_plan`, the second the first where nothing was
     /// decided after the plan), agreed over the ranks.
     pub v_crossovers: Vec<[f64; 2]>,
-    /// Per level, the W and X rule's crossovers [N_W, N_X] (`HelmholtzFmm::wx_crossovers`,
+    /// Per level, the W and X rule's crossovers [N_W, N_X] (`HelmholtzReport::wx_crossovers`,
     /// Helmholtz CH2.1d3c1), agreed over the ranks.
     pub wx_crossovers: Vec<[f64; 2]>,
     /// Whether the near rules' constants were named ([`Case::v_costs`] or [`Case::wx_costs`];
     /// Helmholtz CH2.1d3c1), not the machine class's.
     pub near_costs_named: bool,
     /// Whether a crossover rose after the plan, so that the plan was built again
-    /// (`HelmholtzFmm::replanned`).
+    /// (`HelmholtzReport::replanned`).
     pub replanned: bool,
-    /// The V rule's price on raised levels as built (`HelmholtzFmm::v_raised_price`; Helmholtz
+    /// The V rule's price on raised levels as built (`HelmholtzReport::v_raised_price`; Helmholtz
     /// CH4.3b2d).
     pub v_raised_price: VRaisedPrice,
-    /// The V rule's price on Yukawa under Auto as built (`HelmholtzFmm::yukawa_v_price`; Helmholtz
+    /// The V rule's price on Yukawa under Auto as built (`HelmholtzReport::yukawa_v_price`; Helmholtz
     /// CH2.1d3c2).
     pub yukawa_v_price: YukawaVPrice,
-    /// Whether `YukawaVPrice::Chosen` built a second plan (`HelmholtzFmm::yukawa_replanned`).
+    /// Whether `YukawaVPrice::Chosen` built a second plan (`HelmholtzReport::yukawa_replanned`).
     pub yukawa_replanned: bool,
     /// The M2L per level `YukawaVPrice::Chosen` priced the V rule by
-    /// (`HelmholtzFmm::yukawa_planned_m2l`); empty where it did not apply.
+    /// (`HelmholtzReport::yukawa_planned_m2l`); empty where it did not apply.
     pub yukawa_planned_m2l: Vec<HelmholtzM2l>,
-    /// The pruning as built (`HelmholtzFmm::pruning`; Helmholtz CH2.3c).
+    /// The pruning as built (`HelmholtzReport::pruning`; Helmholtz CH2.3c).
     pub pruning: Pruning,
     /// The number n of pruned levels, levels 0..n, the same on every rank
-    /// (`HelmholtzFmm::pruned_levels`; Helmholtz CH2.3c).
+    /// (`HelmholtzReport::pruned_levels`; Helmholtz CH2.3c).
     pub pruned_levels: usize,
     /// Per level, the leaves with a V entry and their entries [leaves, pairs] as counted before
-    /// the plan, summed over the ranks (`HelmholtzFmm::raised_v_shapes`; on the raised levels
+    /// the plan, summed over the ranks (`HelmholtzReport::raised_v_shapes`; on the raised levels
     /// under `VRaisedPrice::PerBox`); empty where nothing was counted.
     pub raised_v_shapes: Vec<[u64; 2]>,
-    /// Per level the build of the RCR tables (`HelmholtzFmm::table_build`; Helmholtz CH2.2a),
+    /// Per level the build of the RCR tables (`HelmholtzReport::table_build`; Helmholtz CH2.2a),
     /// [`TableLevel`].
     pub table_levels: Vec<TableLevel>,
     /// The store's bytes after the operator's build of its tables, the largest rank's, if the case
-    /// had one (`HelmholtzFmm::table_store_bytes`: after the one store build over every family and
+    /// had one (`HelmholtzReport::table_store_bytes`: after the one store build over every family and
     /// level, and its eviction to the cap; Helmholtz CH2.2c).
     pub table_store_bytes: Option<usize>,
     /// The builds of the M2L families' tables per level (Helmholtz CH2.2b3b: the waves', the
@@ -1683,17 +1683,17 @@ pub struct Row {
     pub errors: Vec<[f64; 2]>,
     /// The checksum of the whole output.
     pub checksum: u64,
-    /// Each level's regime of proposal §3.6, D, L or H (`HelmholtzFmm::regimes`; Helmholtz
+    /// Each level's regime of proposal §3.6, D, L or H (`HelmholtzReport::regimes`; Helmholtz
     /// CH5.1a).
     pub regimes: Vec<Regime>,
     /// The diagonal form's bound's damping factor as built (Helmholtz CH5.1c2;
     /// `HelmholtzOperator::diagonal_damping`).
     pub diagonal_damping: DampingFactor,
-    /// Where the matrix M2L families' tables lived (`HelmholtzFmm::node_tables`; Helmholtz CH8.0b):
+    /// Where the matrix M2L families' tables lived (`HelmholtzReport::node_tables`; Helmholtz CH8.0b):
     /// the resolved setting, never [`NodeTables::Auto`] (Helmholtz CH8.0d).
     pub node_tables: NodeTables,
     /// Whether the build ran the work-weighted cut and whether it moved blocks
-    /// (`HelmholtzFmm::work_cut`, `HelmholtzFmm::recut`; Helmholtz CHA.7e2).
+    /// (`HelmholtzReport::work_cut`, `HelmholtzReport::recut`; Helmholtz CHA.7e2).
     pub cut: (bool, bool),
     /// The dense, class and batched tables' bytes that a rank allocated, the largest rank's
     /// (`HelmholtzOperator::matrix_bytes_on_rank`; Helmholtz CH8.0b): under
@@ -1723,7 +1723,7 @@ pub struct Row {
     /// ([`Row::work_fit`]; docs/design/scale-out.md §6.1).
     pub rank_work: Vec<RankWork>,
     /// The cost model's constants per level for this run (Helmholtz CHA.7d2;
-    /// `HelmholtzFmm::level_costs` with `helmholtz_costs` of the P2P kernel's ISA, or of the
+    /// `HelmholtzReport::level_costs` with `helmholtz_costs` of the P2P kernel's ISA, or of the
     /// machine's under the reference P2P): with [`rank_work`](Self::rank_work)'s counts each rank's
     /// modelled compute ([`Row::work_model`]). The same on every rank.
     pub work_costs: Vec<LevelCosts>,
@@ -1731,31 +1731,31 @@ pub struct Row {
     /// replicated top, the stores and the exchanges' values received, for CH8.1b's byte cap.
     pub rank_memory: Vec<RankMemory>,
     /// The replicated top's cap per rank as built and its readers' threshold (Helmholtz CH8.1b;
-    /// `HelmholtzFmm::top_cap`, `HelmholtzFmm::top_threshold`), the same on every rank.
+    /// `HelmholtzReport::top_cap`, `HelmholtzReport::top_threshold`), the same on every rank.
     pub top: (TopCap, usize),
     /// The sources the FMM was built for and evaluated (Helmholtz CH9.0b2; [`Case::sources`]).
     pub sources: SourceType,
-    /// The multipole exchange's routing as built (`HelmholtzFmm::multipole_routing`; Helmholtz
+    /// The multipole exchange's routing as built (`HelmholtzReport::multipole_routing`; Helmholtz
     /// CH8.2, [`Case::routing`]), the same on every rank.
     pub routing: MultipoleRouting,
-    /// Where the shared ancestors' locals were formed as built (`HelmholtzFmm::global_assignment`;
+    /// Where the shared ancestors' locals were formed as built (`HelmholtzReport::global_assignment`;
     /// Helmholtz CH8.6b, [`Case::global_assignment`]), the same on every rank, and their counts
-    /// (`HelmholtzFmm::global_locals`) summed over the ranks: the boxes assigned, those left to
+    /// (`HelmholtzReport::global_locals`) summed over the ranks: the boxes assigned, those left to
     /// another rank, the locals sent and received per evaluation.
     pub global: (GlobalAssignment, GlobalLocalsReport),
-    /// Where the multipole exchange kept its buffers as built (`HelmholtzFmm::multipole_buffers`;
+    /// Where the multipole exchange kept its buffers as built (`HelmholtzReport::multipole_buffers`;
     /// Helmholtz CH8.8, [`Case::multipole_buffers`]), the same on every rank.
     pub multipole_buffers: MultipoleBuffers,
     /// The backend the FMM ran on (Helmholtz CH7.6; [`Case::backend`]).
     pub backend: Backend,
-    /// With a device backend (Helmholtz CH7.6; `HelmholtzFmm::device_counters`, `placement`): the
+    /// With a device backend (Helmholtz CH7.6; `HelmholtzReport::device_counters`, `placement`): the
     /// transfers, launches and syncs of the build and of the last evaluation, summed over the
     /// ranks, and where each kind ran; `None` on the host.
     pub device: Option<DeviceSummary>,
 }
 
 /// The Helmholtz device path's transfers, launches and placement of a [`Row`] (Helmholtz CH7.6;
-/// `HelmholtzFmm::device_counters`, `HelmholtzDeviceCounters`, `HelmholtzFmm::placement`), every
+/// `HelmholtzReport::device_counters`, `HelmholtzDeviceCounters`, `HelmholtzReport::placement`), every
 /// count summed over the ranks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DeviceSummary {
@@ -1795,26 +1795,26 @@ impl DeviceSummary {
     ];
 }
 
-/// One rank's holdings per level of a [`Row`] (Helmholtz CH8.1a): `HelmholtzFmm::level_memory`
+/// One rank's holdings per level of a [`Row`] (Helmholtz CH8.1a): `HelmholtzReport::level_memory`
 /// and the values its exchanges receive per level, in values of f64.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct RankMemory {
     /// The rank's node: the communicator rank of the node's first rank
-    /// (`HelmholtzFmm::multipole_node`, the build's `split_shared`).
+    /// (`HelmholtzReport::multipole_node`, the build's `split_shared`).
     pub node: usize,
     /// Per level, what the rank holds ([`LevelMemory`]).
     pub levels: Vec<LevelMemory>,
     /// Per level, the values the multipole exchange and the reduction receive per evaluation
-    /// (`HelmholtzFmm::exchange_traffic`), in that order.
+    /// (`HelmholtzReport::exchange_traffic`), in that order.
     pub received: Vec<[usize; 2]>,
     /// Per level, the multipole exchange's messages sent and received per evaluation
-    /// (`HelmholtzFmm::exchange_traffic`; Helmholtz CH8.1b).
+    /// (`HelmholtzReport::exchange_traffic`; Helmholtz CH8.1b).
     pub messages: Vec<[usize; 2]>,
     /// Per level, the values the multipole exchange sends per evaluation, a chunk sent to two
-    /// ranks counted twice (`HelmholtzFmm::exchange_traffic`; Helmholtz CH8.2).
+    /// ranks counted twice (`HelmholtzReport::exchange_traffic`; Helmholtz CH8.2).
     pub sent: Vec<usize>,
     /// The values the multipole exchange's buffers hold, measured from the buffers
-    /// (`HelmholtzFmm::exchange_held`; Helmholtz CH8.8): under the forwarding tree and
+    /// (`HelmholtzReport::exchange_held`; Helmholtz CH8.8): under the forwarding tree and
     /// [`MultipoleBuffers::PerLevel`] [`exchange_buffers`](Self::exchange_buffers), under
     /// [`MultipoleBuffers::Shared`] the largest level's scratch and receive buffer.
     pub held: usize,
@@ -1864,18 +1864,18 @@ impl RankMemory {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct RankWork {
     /// Per level, the counts by kind in [`OperatorKind::ALL`] order (M2L in V pairs), then the
-    /// boxes with a V row (`HelmholtzFmm::level_counts`; the units of `tetraleaf_exec::cost`).
+    /// boxes with a V row (`HelmholtzReport::level_counts`; the units of `tetraleaf_exec::cost`).
     pub counts: Vec<[u64; 9]>,
     /// Per level, the last evaluation's level-call seconds by kind in [`OperatorKind::ALL`]
-    /// order (`HelmholtzFmm::kind_timings`).
+    /// order (`HelmholtzReport::kind_timings`).
     pub seconds: Vec<[f64; 8]>,
     /// Per level, the part of the last evaluation's M2L seconds that the diagonal form's
     /// signatures per node spent in their write's barriers and waits (`DiagonalTimes::barriers`,
     /// Helmholtz CH8.0c2a); 0 elsewhere.
     pub barriers: Vec<f64>,
     /// Per level, the counts of [`counts`](Self::counts)' layout that belong to no own block: the
-    /// rows of the `Global` boxes, above every block (`HelmholtzFmm::level_counts` less the sum of
-    /// `HelmholtzFmm::block_level_counts` over the rank's blocks; Helmholtz CH8.2, CH8.1c's
+    /// rows of the `Global` boxes, above every block (`HelmholtzReport::level_counts` less the sum of
+    /// `HelmholtzReport::block_level_counts` over the rank's blocks; Helmholtz CH8.2, CH8.1c's
     /// question). The work-weighted cut cannot move them.
     pub rest: Vec<[u64; 9]>,
 }
@@ -2253,8 +2253,12 @@ fn signature_scratch<C: CommunicatorCollectives>(
     let nlevels = fmm.nlevels();
     // The FMM's share (the library's default: `DEFAULT_SIGNATURE_NODE_BUDGET` over the ranks per
     // node), and under the tables per node the node's bytes for the conversions (Helmholtz CH8.0c1).
-    let budget = fmm.operator().diagonal_budget().unwrap_or(usize::MAX);
-    let tables_budget = fmm.operator().diagonal_tables_budget();
+    let budget = fmm
+        .report()
+        .operator()
+        .diagonal_budget()
+        .unwrap_or(usize::MAX);
+    let tables_budget = fmm.report().operator().diagonal_tables_budget();
     let mut most = vec![0u64; 6 * nlevels];
     let mut over = vec![0u64; nlevels];
     let mut sources = Vec::new();
@@ -2558,7 +2562,7 @@ pub fn run_output<C: CommunicatorCollectives>(
     }
     let mut fmm: HelmholtzFmm<'_, f64, C> = builder.build(points, points, comm)?;
     let build = slowest(start.elapsed().as_secs_f64(), comm);
-    let timings = fmm.build_timings();
+    let timings = fmm.report().build_timings();
     let local = [
         timings.settings,
         timings.domain,
@@ -2609,10 +2613,10 @@ pub fn run_output<C: CommunicatorCollectives>(
     let mut diagonal_before: Vec<DiagonalTimes> = Vec::new();
     let mut diagonal_counts_before = Default::default();
     for evaluation in 0..case.evaluations.max(1) {
-        passes_before = fmm.operator().plane_wave_times().to_vec();
-        rcr_before = fmm.operator().rcr_counts().level_calls.clone();
-        diagonal_before = fmm.operator().diagonal_times().to_vec();
-        diagonal_counts_before = fmm.operator().diagonal_counts().clone();
+        passes_before = fmm.report().operator().plane_wave_times().to_vec();
+        rcr_before = fmm.report().operator().rcr_counts().level_calls.clone();
+        diagonal_before = fmm.report().operator().diagonal_times().to_vec();
+        diagonal_counts_before = fmm.report().operator().diagonal_counts().clone();
         comm.barrier();
         let start = Instant::now();
         output = Some(match &sources {
@@ -2641,14 +2645,19 @@ pub fn run_output<C: CommunicatorCollectives>(
     let errors = errors(&output, problem, &block, oracle, comm);
     let checksum = reduce_checksum(checksum(&output, block.start), comm);
     let mut leaves = 0usize;
-    comm.all_reduce_into(&fmm.nleaves(), &mut leaves, SystemOperation::sum());
-    let local: Vec<usize> = fmm.leaves_by_level().into_iter().flatten().collect();
+    comm.all_reduce_into(&fmm.report().nleaves(), &mut leaves, SystemOperation::sum());
+    let local: Vec<usize> = fmm
+        .report()
+        .leaves_by_level()
+        .into_iter()
+        .flatten()
+        .collect();
     let mut summed = vec![0usize; local.len()];
     comm.all_reduce_into(&local[..], &mut summed[..], SystemOperation::sum());
     let leaves_by_level: Vec<[usize; 2]> = summed.chunks(2).map(|c| [c[0], c[1]]).collect();
     let nlevels = fmm.nlevels();
     // The level calls' times of the last evaluation per level and kind (Helmholtz CHA.7c).
-    let kind_timings = fmm.kind_timings();
+    let kind_timings = fmm.report().kind_timings();
     let level_seconds = |kind: OperatorKind| -> Vec<f64> {
         kind_timings.get(kind).levels[..nlevels]
             .iter()
@@ -2659,12 +2668,13 @@ pub fn run_output<C: CommunicatorCollectives>(
     let mut m2l_seconds = vec![0.0f64; nlevels];
     comm.all_reduce_into(&seconds[..], &mut m2l_seconds[..], SystemOperation::max());
     let m2l_blocks_stored: Vec<bool> = (0..nlevels)
-        .map(|l| fmm.operator().tables().m2l_blocks_stored(l))
+        .map(|l| fmm.report().operator().tables().m2l_blocks_stored(l))
         .collect();
     // The level calls by pairs of the last evaluation, per level, summed over the ranks.
     let calls: Vec<u64> = (0..nlevels)
         .map(|l| {
             let after = fmm
+                .report()
                 .operator()
                 .rcr_counts()
                 .level_calls
@@ -2707,11 +2717,16 @@ pub fn run_output<C: CommunicatorCollectives>(
     let far_leaf_entries: Vec<[usize; 2]> = summed.chunks(2).map(|c| [c[0], c[1]]).collect();
     let mut near_interactions = vec![0u64; nlevels];
     comm.all_reduce_into(
-        &fmm.near_interactions()[..],
+        &fmm.report().near_interactions()[..],
         &mut near_interactions[..],
         SystemOperation::sum(),
     );
-    let local: Vec<u64> = fmm.far_interactions().into_iter().flatten().collect();
+    let local: Vec<u64> = fmm
+        .report()
+        .far_interactions()
+        .into_iter()
+        .flatten()
+        .collect();
     let mut summed = vec![0u64; local.len()];
     comm.all_reduce_into(&local[..], &mut summed[..], SystemOperation::sum());
     let far_interactions: Vec<[u64; 2]> = summed.as_chunks::<2>().0.to_vec();
@@ -2725,11 +2740,12 @@ pub fn run_output<C: CommunicatorCollectives>(
     .map(|n| n as u64);
     let mut wx_totals = [0u64; 4];
     comm.all_reduce_into(&local[..], &mut wx_totals[..], SystemOperation::sum());
-    let (sent, received) = fmm.source_points_exchanged();
+    let (sent, received) = fmm.report().source_points_exchanged();
     let local = [pairs.v_leaf_pairs, pairs.v_converted, sent, received].map(|n| n as u64);
     let mut v_totals = [0u64; 4];
     comm.all_reduce_into(&local[..], &mut v_totals[..], SystemOperation::sum());
     let passes: Vec<f64> = fmm
+        .report()
         .operator()
         .plane_wave_times()
         .iter()
@@ -2745,6 +2761,7 @@ pub fn run_output<C: CommunicatorCollectives>(
     comm.all_reduce_into(&passes[..], &mut slowest_passes[..], SystemOperation::max());
     let plane_wave_seconds: Vec<[f64; 2]> = slowest_passes.as_chunks::<2>().0.to_vec();
     let parts: Vec<f64> = fmm
+        .report()
         .operator()
         .plane_wave_times()
         .iter()
@@ -2842,10 +2859,12 @@ pub fn run_output<C: CommunicatorCollectives>(
     let rank_work = rank_work(comm, &fmm, &diagonal_before);
     let rank_memory = rank_memory(comm, &fmm);
     let device = device_summary(comm, &fmm, case.backend);
-    let work_costs = fmm.level_costs(&helmholtz_costs(match fmm.p2p_kernel() {
-        P2pChoice::Isa(isa) => isa,
-        _ => Isa::detect(),
-    }));
+    let work_costs = fmm
+        .report()
+        .level_costs(&helmholtz_costs(match fmm.report().p2p_kernel() {
+            P2pChoice::Isa(isa) => isa,
+            _ => Isa::detect(),
+        }));
     let block_visits: Vec<usize> = summed
         .iter()
         .skip(1)
@@ -2854,50 +2873,50 @@ pub fn run_output<C: CommunicatorCollectives>(
         .collect();
     let row = Row {
         threads,
-        p2p: fmm.p2p_kernel(),
-        leaves_batched: fmm.operator().leaves_batched(),
-        m2l: fmm.operator().m2l_choice(),
-        m2l_mul_add: fmm.operator().m2l_mul_add(),
-        m2l_max_degree: fmm.m2l_max_degree(),
-        m2l_plane_wave_min_degree: fmm.m2l_plane_wave_min_degree(),
+        p2p: fmm.report().p2p_kernel(),
+        leaves_batched: fmm.report().operator().leaves_batched(),
+        m2l: fmm.report().operator().m2l_choice(),
+        m2l_mul_add: fmm.report().operator().m2l_mul_add(),
+        m2l_max_degree: fmm.report().m2l_max_degree(),
+        m2l_plane_wave_min_degree: fmm.report().m2l_plane_wave_min_degree(),
         dense_levels: (0..fmm.nlevels())
-            .map(|l| fmm.operator().m2l_on(l) != HelmholtzM2l::Rotation)
+            .map(|l| fmm.report().operator().m2l_on(l) != HelmholtzM2l::Rotation)
             .collect(),
-        dense_bytes: fmm.operator().dense_bytes()
-            + fmm.operator().class_bytes()
-            + fmm.operator().batched_bytes()
-            + fmm.operator().plane_wave_bytes(),
+        dense_bytes: fmm.report().operator().dense_bytes()
+            + fmm.report().operator().class_bytes()
+            + fmm.report().operator().batched_bytes()
+            + fmm.report().operator().plane_wave_bytes(),
         plane_wave: (0..fmm.nlevels())
-            .map(|l| fmm.operator().plane_wave_precision(l))
+            .map(|l| fmm.report().operator().plane_wave_precision(l))
             .collect(),
-        plane_wave_buffer: fmm.operator().plane_wave_buffer_bytes(),
-        plane_wave_counts: fmm.operator().plane_wave_counts(),
+        plane_wave_buffer: fmm.report().operator().plane_wave_buffer_bytes(),
+        plane_wave_counts: fmm.report().operator().plane_wave_counts(),
         plane_wave_reach: RHO_MAX,
-        plane_wave_split: fmm.operator().plane_wave_split(),
-        plane_wave_raise: fmm.operator().plane_wave_raise(),
+        plane_wave_split: fmm.report().operator().plane_wave_split(),
+        plane_wave_raise: fmm.report().operator().plane_wave_raise(),
         translation_degrees: (0..fmm.nlevels())
-            .map(|l| fmm.operator().translation_degree(l))
+            .map(|l| fmm.report().operator().translation_degree(l))
             .collect(),
         plane_wave_tolerances: (0..fmm.nlevels())
-            .map(|l| fmm.operator().plane_wave_tolerance(l))
+            .map(|l| fmm.report().operator().plane_wave_tolerance(l))
             .collect(),
         plane_wave_waves: (0..fmm.nlevels())
-            .map(|l| fmm.operator().plane_wave_waves(l))
+            .map(|l| fmm.report().operator().plane_wave_waves(l))
             .collect(),
         yukawa_waves: (0..fmm.nlevels())
-            .map(|l| fmm.operator().yukawa_wave_choice(l))
+            .map(|l| fmm.report().operator().yukawa_wave_choice(l))
             .collect(),
         ranks: size,
         levels: fmm.nlevels(),
-        min_leaf_level: fmm.min_leaf_level(),
+        min_leaf_level: fmm.report().min_leaf_level(),
         degrees: fmm.degrees().to_vec(),
         circumradii: (0..fmm.nlevels())
             .map(|l| 3f64.sqrt() * radius(l, fmm.domain()))
             .collect(),
         leaves,
-        max_leaf_points: fmm.max_leaf_points(),
-        max_points_per_leaf: fmm.max_points_per_leaf(),
-        c_leaf: fmm.c_leaf(),
+        max_leaf_points: fmm.report().max_leaf_points(),
+        max_points_per_leaf: fmm.report().max_points_per_leaf(),
+        c_leaf: fmm.report().c_leaf(),
         leaves_by_level,
         kind_seconds,
         far_leaf_entries,
@@ -2907,7 +2926,7 @@ pub fn run_output<C: CommunicatorCollectives>(
         first_evaluate,
         m2l_seconds,
         m2l_blocks_stored,
-        rcr_split: fmm.operator().rcr_split(),
+        rcr_split: fmm.report().operator().rcr_split(),
         rcr_by_pairs,
         plane_wave_seconds,
         plane_wave_parts,
@@ -2925,26 +2944,26 @@ pub fn run_output<C: CommunicatorCollectives>(
         v_pairs: v_pairs.into_iter().map(|n| n as usize).collect(),
         v_targets,
         block_visits,
-        batched_term: fmm.level_shapes().is_some(),
-        m2l_block_targets: fmm.operator().m2l_block_targets(),
-        empty_boxes: fmm.empty_boxes(),
+        batched_term: fmm.report().level_shapes().is_some(),
+        m2l_block_targets: fmm.report().operator().m2l_block_targets(),
+        empty_boxes: fmm.report().empty_boxes(),
         left_out: core::array::from_fn(|i| totals[i] as usize),
         remote_multipoles: totals[8] as usize,
         remote_multipoles_by_level,
         signature_scratch,
-        near_v: fmm.near_v(),
+        near_v: fmm.report().near_v(),
         far_interactions,
-        near_wx: fmm.near_wx(),
+        near_wx: fmm.report().near_wx(),
         wx_near: wx_totals.map(|n| n as usize),
         v_near: [v_totals[0] as usize, v_totals[1] as usize],
         source_points: [v_totals[2] as usize, v_totals[3] as usize],
         p2p_seconds,
         near_interactions,
-        diagonal: fmm.operator().diagonal(),
-        diagonal_build_kind: fmm.operator().diagonal_build(),
-        phi_step: fmm.operator().phi_step(),
+        diagonal: fmm.report().operator().diagonal(),
+        diagonal_build_kind: fmm.report().operator().diagonal_build(),
+        phi_step: fmm.report().operator().phi_step(),
         phi_steps: (0..fmm.nlevels())
-            .map(|l| fmm.operator().phi_step_on(l))
+            .map(|l| fmm.report().operator().phi_step_on(l))
             .collect(),
         diagonal_classes: diagonal.classes,
         diagonal_pairs: diagonal.pairs,
@@ -2953,26 +2972,31 @@ pub fn run_output<C: CommunicatorCollectives>(
         diagonal_build: diagonal.build,
         diagonal_multiply_adds: diagonal.multiply_adds,
         diagonal_model: diagonal_model(case, &fmm, size * threads),
-        diagonal_costs: fmm.operator().diagonal_costs(),
+        diagonal_costs: fmm.report().operator().diagonal_costs(),
         taken_from_waves: (0..fmm.nlevels())
-            .map(|l| fmm.operator().taken_from_waves(l))
+            .map(|l| fmm.report().operator().taken_from_waves(l))
             .collect(),
-        v_after_plan: fmm.v_after_plan(),
+        v_after_plan: fmm.report().v_after_plan(),
         v_crossovers: {
-            let before = fmm.v_crossovers();
-            let after = fmm.v_crossovers_after_plan().unwrap_or(before);
+            let before = fmm.report().v_crossovers();
+            let after = fmm.report().v_crossovers_after_plan().unwrap_or(before);
             before.iter().zip(after).map(|(&b, &a)| [b, a]).collect()
         },
-        wx_crossovers: fmm.wx_crossovers().to_vec(),
+        wx_crossovers: fmm.report().wx_crossovers().to_vec(),
         near_costs_named: case.v_costs.is_some() || case.wx_costs.is_some(),
-        replanned: fmm.replanned(),
-        v_raised_price: fmm.v_raised_price(),
-        yukawa_v_price: fmm.yukawa_v_price(),
-        yukawa_replanned: fmm.yukawa_replanned(),
-        yukawa_planned_m2l: fmm.yukawa_planned_m2l().unwrap_or_default().to_vec(),
-        pruning: fmm.pruning(),
-        pruned_levels: fmm.pruned_levels(),
+        replanned: fmm.report().replanned(),
+        v_raised_price: fmm.report().v_raised_price(),
+        yukawa_v_price: fmm.report().yukawa_v_price(),
+        yukawa_replanned: fmm.report().yukawa_replanned(),
+        yukawa_planned_m2l: fmm
+            .report()
+            .yukawa_planned_m2l()
+            .unwrap_or_default()
+            .to_vec(),
+        pruning: fmm.report().pruning(),
+        pruned_levels: fmm.report().pruned_levels(),
         raised_v_shapes: fmm
+            .report()
             .raised_v_shapes()
             .map(|shapes| shapes.iter().map(|s| [s.leaves, s.pairs]).collect())
             .unwrap_or_default(),
@@ -2982,30 +3006,30 @@ pub fn run_output<C: CommunicatorCollectives>(
         memory,
         errors,
         checksum,
-        regimes: fmm.regimes(),
-        diagonal_damping: fmm.operator().diagonal_damping(),
-        node_tables: fmm.node_tables(),
-        cut: (fmm.work_cut(), fmm.recut()),
+        regimes: fmm.report().regimes(),
+        diagonal_damping: fmm.report().operator().diagonal_damping(),
+        node_tables: fmm.report().node_tables(),
+        cut: (fmm.report().work_cut(), fmm.report().recut()),
         matrix_bytes_on_rank: {
-            let local = fmm.operator().matrix_bytes_on_rank() as u64;
+            let local = fmm.report().operator().matrix_bytes_on_rank() as u64;
             let mut largest = 0u64;
             comm.all_reduce_into(&local, &mut largest, SystemOperation::max());
             largest as usize
         },
         diagonal_table_bytes: {
-            let local = fmm.operator().diagonal_table_bytes() as u64;
+            let local = fmm.report().operator().diagonal_table_bytes() as u64;
             let mut largest = 0u64;
             comm.all_reduce_into(&local, &mut largest, SystemOperation::max());
             largest as usize
         },
         diagonal_bytes_on_rank: {
-            let local = fmm.operator().diagonal_bytes_on_rank() as u64;
+            let local = fmm.report().operator().diagonal_bytes_on_rank() as u64;
             let mut largest = 0u64;
             comm.all_reduce_into(&local, &mut largest, SystemOperation::max());
             largest as usize
         },
         node_signature_bytes: {
-            let op = fmm.operator();
+            let op = fmm.report().operator();
             let local = [
                 op.diagonal_node_signature_bytes() as u64,
                 op.diagonal_node_signature_bytes_on_rank() as u64,
@@ -3019,21 +3043,21 @@ pub fn run_output<C: CommunicatorCollectives>(
         rank_work,
         work_costs,
         rank_memory,
-        top: (fmm.top_cap(), fmm.top_threshold()),
+        top: (fmm.report().top_cap(), fmm.report().top_threshold()),
         sources: case.sources,
-        routing: fmm.multipole_routing(),
-        multipole_buffers: fmm.multipole_buffers(),
+        routing: fmm.report().multipole_routing(),
+        multipole_buffers: fmm.report().multipole_buffers(),
         backend: case.backend,
         device,
         global: {
-            let report = fmm.global_locals();
+            let report = fmm.report().global_locals();
             let local =
                 [report.assigned, report.left, report.sent, report.received].map(|n| n as u64);
             let mut all = [0u64; 4];
             comm.all_reduce_into(&local[..], &mut all[..], SystemOperation::sum());
             let [assigned, left, sent, received] = all.map(|n| n as usize);
             (
-                fmm.global_assignment(),
+                fmm.report().global_assignment(),
                 GlobalLocalsReport {
                     assigned,
                     left,
@@ -3063,7 +3087,7 @@ fn device_summary<C: CommunicatorCollectives>(
     }
     #[cfg(feature = "gpu")]
     let local: [u64; 18] = {
-        let c = fmm.device_counters().unwrap_or_default();
+        let c = fmm.report().device_counters().unwrap_or_default();
         let counts = |k: tetraleaf_kernels::Counters| {
             [
                 k.uploads,
@@ -3096,7 +3120,7 @@ fn device_summary<C: CommunicatorCollectives>(
         build: core::array::from_fn(|i| summed[i]),
         evaluation: core::array::from_fn(|i| summed[7 + i]),
         m2l: core::array::from_fn(|i| summed[14 + i]),
-        placement: OperatorKind::ALL.map(|kind| fmm.placement(kind)),
+        placement: OperatorKind::ALL.map(|kind| fmm.report().placement(kind)),
     })
 }
 
@@ -3109,9 +3133,9 @@ fn rank_work<C: CommunicatorCollectives>(
     before: &[DiagonalTimes],
 ) -> Vec<RankWork> {
     let nlevels = fmm.nlevels();
-    let counts = fmm.level_counts();
+    let counts = fmm.report().level_counts();
     debug_assert_eq!(counts.len(), nlevels, "the plan's levels are the FMM's");
-    let blocks = fmm.block_level_counts();
+    let blocks = fmm.report().block_level_counts();
     let local_counts: Vec<u64> = (0..nlevels)
         .flat_map(|l| {
             let c = counts.get(l).copied().unwrap_or_default();
@@ -3131,7 +3155,7 @@ fn rank_work<C: CommunicatorCollectives>(
             row
         })
         .collect();
-    let timings = fmm.kind_timings();
+    let timings = fmm.report().kind_timings();
     let zero = DiagonalTimes::default();
     let local_seconds: Vec<f64> = (0..nlevels)
         .flat_map(|l| {
@@ -3140,6 +3164,7 @@ fn rank_work<C: CommunicatorCollectives>(
                 row[kind as usize] = time.levels.get(l).map_or(0.0, Duration::as_secs_f64);
             }
             let after = fmm
+                .report()
                 .operator()
                 .diagonal_times()
                 .get(l)
@@ -3190,12 +3215,12 @@ fn rank_memory<C: CommunicatorCollectives>(
     fmm: &HelmholtzFmm<'_, f64, C>,
 ) -> Vec<RankMemory> {
     const FIELDS: usize = 18;
-    let levels = fmm.level_memory();
-    let traffic = fmm.exchange_traffic();
+    let levels = fmm.report().level_memory();
+    let traffic = fmm.report().exchange_traffic();
     let received = |all: &[tetraleaf_exec::fmm::Traffic], l: usize| {
         all.get(l).map_or(0, |t| t.values_received) as u64
     };
-    let mut local = vec![fmm.multipole_node() as u64];
+    let mut local = vec![fmm.report().multipole_node() as u64];
     for (l, m) in levels.iter().enumerate() {
         local.extend([
             m.held as u64,
@@ -3218,7 +3243,7 @@ fn rank_memory<C: CommunicatorCollectives>(
             traffic.multipoles.get(l).map_or(0, |t| t.values_sent) as u64,
         ]);
     }
-    local.push(fmm.exchange_held() as u64);
+    local.push(fmm.report().exchange_held() as u64);
     let size = comm.size() as usize;
     let mut all = vec![0u64; size * local.len()];
     comm.all_gather_into(&local[..], &mut all[..]);
@@ -3268,7 +3293,7 @@ fn diagonal_model<C: CommunicatorCollectives>(
     fmm: &HelmholtzFmm<f64, C>,
     cores: usize,
 ) -> Vec<[f64; 5]> {
-    let op = fmm.operator();
+    let op = fmm.report().operator();
     let costs = op.diagonal_costs();
     let shapes = op.diagonal_shapes().unwrap_or(&[]);
     let epsilon = match case.degrees {
@@ -3330,7 +3355,7 @@ fn diagonal_columns<C: CommunicatorCollectives>(
     before: &[DiagonalTimes],
     counts_before: &DiagonalCounts,
 ) -> DiagonalColumns {
-    let (op, nlevels) = (fmm.operator(), fmm.nlevels());
+    let (op, nlevels) = (fmm.report().operator(), fmm.nlevels());
     let counts = op.diagonal_counts();
     let last = |after: &[usize], before: &[usize], l: usize| {
         (after.get(l).copied().unwrap_or(0) - before.get(l).copied().unwrap_or(0)) as u64
