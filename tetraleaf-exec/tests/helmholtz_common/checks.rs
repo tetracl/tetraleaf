@@ -53,8 +53,8 @@ pub fn check(scenario: &Scenario, comm: &SimpleCommunicator) {
     );
     drop(fmm);
 
-    // 2 threads in release builds only (the debug budget).
-    let threads: &[usize] = if cfg!(debug_assertions) {
+    // 2 threads in optimised builds only (opt-level 0's budget; `tetraleaf_unoptimized`).
+    let threads: &[usize] = if cfg!(tetraleaf_unoptimized) {
         &[4]
     } else {
         &[2, 4]

@@ -9704,6 +9704,34 @@ request, using this template:
 - **Laplace:** not touched.
 - **Follow-ups:** CH4.7b2 (Also: the model at the threads it runs on; the counted quadrature handed to the build).
 
+## 2026-12-17: CHA.21 Exec's test case selection by `tetraleaf_unoptimized`
+- **Done** (off the priority list, given to a subagent by the main session; added at the H7 gate, review 2026-12-16,
+  T14): the 19 case selections of `tetraleaf-exec`'s tests that read `cfg!(debug_assertions)` (the Helmholtz FMM
+  executables' threads, widths, deeper-tree tables, pair paths, unbounded buffers, time-rule and override cases and two
+  ε = 10⁻⁶ scenarios; the plane-wave pair body's offsets; the device FMM's larger cases; `mpi_exec`'s two budgets and
+  its eight vectors, blocking path and `Batched`) read `cfg!(tetraleaf_unoptimized)` (CHA.16's build script), so CI's
+  and Kathleen's opt-level-1 runs run them; opt-level 0 leaves out what it did. `tests/operator/panics.rs`' two
+  `#[cfg(debug_assertions)]` tests kept: their panic is the library's `debug_assert!`. Record
+  `docs/helmholtz/tasks/CHA.21.md`.
+- **Findings:**
+  - 21 `debug_assertions` lines in eight files, the same at the review's tree: 19 selections (18 `cfg!(debug_assertions)`,
+    one `cfg!(not(…))`) and the two attributes; the review's "20 in seven files" was one off.
+  - On the M6 at opt-level 1, A/B against `main`'s binaries at 2 ranks under another task's load: `helmholtz_yukawa`
+    +20–30 s a launch (+25–45 %), `mpi_exec`, `helmholtz_fmm` and `helmholtz_m2l` within the noise; CI's estimate
+    +0.5–1.5 min per `run-tests-mpi` run step. CI's run on #402 (a slow runner, 1.2–1.5× on unchanged executables):
+    `helmholtz_yukawa` 158 → 354 s at 4 ranks (about 1.7× net of the runner), the 4-rank run step 16m38 of 25 min.
+  - Neither `mpi_exec` budget skipped a scenario at opt-level 1 on `main`, here or in CI's logs.
+- **Checks:** see the record (the M6: fmt, Clippy, also `cpu,metal` and `rustfft`, the CUDA check, rustdoc,
+  `cargo test --workspace` at opt-level 1, the MPI list at 2 and 4 ranks, `helmholtz_m2l` with `rustfft` at 1 and 2,
+  the opt-level-0 runs of every changed executable).
+- **Decisions:** the MPI run step's `timeout-minutes` 25 → 35 (the job's 60 unchanged), the user, 2026-12-17: "Raise
+  to 35 min (Recommended)".
+- **Deviations:** the CI estimate from the M6 under load was low (CI's 4-rank step at two thirds of its limit); CI's
+  times after are the PR's run (the record's "Pending runs").
+- **Laplace:** no library code; `mpi_exec`'s Laplace checks gain cases at opt-level 1, none changes.
+- **Follow-ups:** none; `.claude/skills/verify/SKILL.md` and the root `CLAUDE.md` name exec's
+  `cfg(tetraleaf_unoptimized)` selections (on #402).
+
 ## 2026-12-17: CH4.7b1c The time rule's choices scored per level
 - **Done** (`/next-task CH4.7b1c`, item 2 of the priority list after H9; CH4.7b1's last sub-task, so CH4.7b1 is done): the
   time rule's choice per level against the forced options (the waves, the diagonal form, RCR; CH4.3b2a's settings), on W2 at
@@ -9722,4 +9750,3 @@ request, using this template:
 - **Deviations:** locust's gate on the busy cores (not the load average); the classes ran in 23–33 min, not 2–3 h.
 - **Laplace:** not touched.
 - **Follow-ups:** CH4.7b2 (Also: the waves against the form at ε ≤ 10⁻⁷, k a ≥ 10, with the form's build).
-

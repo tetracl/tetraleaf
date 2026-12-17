@@ -385,9 +385,9 @@
 //! (φ and ∇φ), relative L2 from the scenario's output, and exact equality of the bit
 //! patterns.
 //! - Every scenario evaluated through `evaluate_threaded`, once per scenario and
-//!   precision (`check_plane_wave`; in debug builds only where the scenario's evaluation
-//!   takes at most `DEBUG_PLANE_BUDGET`, 0.5 s, the others left to the release runs, as
-//!   for several vectors): under `PlaneWave` within `PLANE_ERROR_BOUND` (1.1, the
+//!   precision (`check_plane_wave`; at opt-level 0, `cfg(tetraleaf_unoptimized)`, only where
+//!   the scenario's evaluation takes at most `DEBUG_PLANE_BUDGET`, 0.5 s, the others left to
+//!   the optimised runs, as for several vectors): under `PlaneWave` within `PLANE_ERROR_BOUND` (1.1, the
 //!   budget of C6.5) of the scenario's error against the direct sum with its exact M2L,
 //!   and differing from its output by at most that error; two evaluations, and a second
 //!   build at the most threads, overlapped, bit for bit; the plane-wave kernels on the P2P
@@ -633,8 +633,8 @@ fn distributed_scenarios() {
     let [one, three, eight, batched, device] = *VECTOR_CHECKS.lock().unwrap();
     eprintln!(
         "rank {}: several charge vectors (Phase 6 T5): {one} evaluations of one vector, \
-         {three} of three and {eight} of eight (debug: overlapped; release: blocking and \
-         overlapped), {batched} of three under Batched and {device} of three on the device, \
+         {three} of three and {eight} of eight (opt-level 0: overlapped; optimised: blocking \
+         and overlapped), {batched} of three under Batched and {device} of three on the device, \
          each vector bit for bit its single-vector evaluation; {:.1} s",
         comm.rank(),
         VECTOR_TIMES
@@ -653,8 +653,8 @@ fn distributed_scenarios() {
     let skipped = VECTORS_SKIPPED.lock().unwrap();
     if !skipped.is_empty() {
         eprintln!(
-            "rank {}: several charge vectors: left to the release runs (an evaluation above \
-             {DEBUG_VECTORS_BUDGET} s in debug): {}",
+            "rank {}: several charge vectors: left to the optimised runs (an evaluation above \
+             {DEBUG_VECTORS_BUDGET} s at opt-level 0): {}",
             comm.rank(),
             skipped.join(", ")
         );
@@ -703,8 +703,8 @@ fn distributed_scenarios() {
     let skipped = PLANE_SKIPPED.lock().unwrap();
     if !skipped.is_empty() {
         eprintln!(
-            "rank {}: plane-wave M2L: left to the release runs (an evaluation above \
-             {DEBUG_PLANE_BUDGET} s in debug): {}",
+            "rank {}: plane-wave M2L: left to the optimised runs (an evaluation above \
+             {DEBUG_PLANE_BUDGET} s at opt-level 0): {}",
             comm.rank(),
             skipped.join(", ")
         );
@@ -1818,13 +1818,13 @@ static PLANE_DEVICE_CHECKS: std::sync::Mutex<(usize, f64, f64)> =
 /// The (scenario, value size) whose plane waves [`check_plane_wave`] checked.
 static PLANE_SEEN: std::sync::Mutex<Vec<(&'static str, usize)>> = std::sync::Mutex::new(Vec::new());
 
-/// In debug builds, the longest evaluation (the slowest rank's) on which
-/// [`check_plane_wave`] runs, in seconds: a scenario whose first evaluation takes longer is
-/// checked by the release runs only, so that the debug run (CI, `run-tests-mpi` at 4 ranks
-/// under its 600 s timeout) keeps its time.
+/// At opt-level 0 (`cfg(tetraleaf_unoptimized)`; Helmholtz CHA.21), the longest evaluation
+/// (the slowest rank's) on which [`check_plane_wave`] runs, in seconds: a scenario whose first
+/// evaluation takes longer is checked by the optimised runs only (CI's and Kathleen's at
+/// opt-level 1, release), so that the local debug run keeps its time.
 const DEBUG_PLANE_BUDGET: f64 = 0.5;
 
-/// The scenarios the debug run left to the release runs ([`DEBUG_PLANE_BUDGET`]).
+/// The scenarios the opt-level-0 run left to the optimised runs ([`DEBUG_PLANE_BUDGET`]).
 static PLANE_SKIPPED: std::sync::Mutex<Vec<&'static str>> = std::sync::Mutex::new(Vec::new());
 
 /// The bound of [`check_plane_wave`] on an error against the direct sum under `PlaneWave`,
@@ -1946,12 +1946,12 @@ fn check_plane_wave<T: Stored + SimdScalar + Equivalence + Default>(
         }
         seen.push(key);
     }
-    // In debug builds a scenario whose evaluation takes longer than the budget is left to
-    // the release runs (the time agreed, so every rank decides alike).
+    // At opt-level 0 a scenario whose evaluation takes longer than the budget is left to
+    // the optimised runs (the time agreed, so every rank decides alike).
     let local = output.timings.total().as_secs_f64();
     let mut time = 0.0;
     comm.all_reduce_into(&local, &mut time, SystemOperation::max());
-    if cfg!(debug_assertions) && time > DEBUG_PLANE_BUDGET {
+    if cfg!(tetraleaf_unoptimized) && time > DEBUG_PLANE_BUDGET {
         PLANE_SKIPPED.lock().unwrap().push(scenario);
         return;
     }
@@ -2380,13 +2380,14 @@ thread_local! {
         const { std::cell::RefCell::new([None, None]) };
 }
 
-/// In debug builds, the longest evaluation (the slowest rank's) on which [`check_vectors`]
-/// runs, in seconds: a scenario whose cheapest evaluation takes longer (in the debug run on
-/// the M3 Max the strongly graded tree, 11.8 s of check, and multipole routing, 10.9 s) is
-/// checked by the release runs only, so that the debug run (CI) keeps its time.
+/// At opt-level 0 (`cfg(tetraleaf_unoptimized)`; Helmholtz CHA.21), the longest evaluation
+/// (the slowest rank's) on which [`check_vectors`] runs, in seconds: a scenario whose cheapest
+/// evaluation takes longer (in the debug run on the M3 Max the strongly graded tree, 11.8 s of
+/// check, and multipole routing, 10.9 s) is checked by the optimised runs only (CI's and
+/// Kathleen's at opt-level 1, release), so that the local debug run keeps its time.
 const DEBUG_VECTORS_BUDGET: f64 = 0.5;
 
-/// The scenarios the debug run left to the release runs ([`DEBUG_VECTORS_BUDGET`]).
+/// The scenarios the opt-level-0 run left to the optimised runs ([`DEBUG_VECTORS_BUDGET`]).
 static VECTORS_SKIPPED: std::sync::Mutex<Vec<&'static str>> = std::sync::Mutex::new(Vec::new());
 
 /// The precisions whose reference-kernel check of several vectors has run (it runs once
@@ -2449,12 +2450,12 @@ fn offer_vectors<T: Stored + SimdScalar + Equivalence + Default + 'static>(
 }
 
 /// Runs the scenario's deferred checks of several charge vectors ([`offer_vectors`]), on
-/// every rank alike; in debug builds not those whose evaluation takes longer than
+/// every rank alike; at opt-level 0 not those whose evaluation takes longer than
 /// [`DEBUG_VECTORS_BUDGET`] (the time is agreed, so every rank decides alike).
 fn run_vector_checks(comm: &SimpleCommunicator) {
     let checks = PENDING_VECTORS.with(|pending| std::mem::take(&mut *pending.borrow_mut()));
     for (time, check) in checks.into_iter().flatten() {
-        if cfg!(debug_assertions) && time > DEBUG_VECTORS_BUDGET {
+        if cfg!(tetraleaf_unoptimized) && time > DEBUG_VECTORS_BUDGET {
             VECTORS_SKIPPED
                 .lock()
                 .unwrap()
@@ -2502,21 +2503,22 @@ fn vector_differences<T: RealScalar>(
 /// with the vectors `charges` and seeded random charges ([`charge_vectors`]):
 /// - one vector: `evaluate_many` on the FMM of one is `output` bit for bit, and two or no
 ///   vectors are refused with `FmmError::VectorCount` on every rank;
-/// - three vectors, and in release builds also eight (but for the reference kernel): each
+/// - three vectors, and in optimised builds also eight (but for the reference kernel): each
 ///   vector of `evaluate_many` equals the single-vector evaluation of that vector bit for
-///   bit, with the exchanges overlapped and (in release builds) blocking (into the first
+///   bit, with the exchanges overlapped and (in optimised builds) blocking (into the first
 ///   evaluation's reused `OutputMany`); the output pass is
 ///   `Fmm::reference_output_many`'s; `evaluate` is refused with `FmmError::VectorCount`;
-/// - in release builds, where the strategy is `Dense`, `M2lStrategy::Batched` with three
+/// - in optimised builds, where the strategy is `Dense`, `M2lStrategy::Batched` with three
 ///   vectors likewise (the column lists of m vectors, bit for bit `Dense`);
 /// - with the `gpu` feature, three vectors on every device backend compiled in
 ///   (`device_common::check_three_vectors`: each vector bit for bit the one-vector device
 ///   `Fmm`'s, blocking and overlapped, with the transfers of the formula for m vectors; on
 ///   the host fallback bit for bit the host).
 ///
-/// The debug run (CI) checks three vectors, overlapped, only, and not where the cheapest
-/// evaluation takes longer than [`DEBUG_VECTORS_BUDGET`], to keep its time: the blocking
-/// path, eight, `Batched` and those scenarios run in the release runs by hand (and with the
+/// The opt-level-0 run (`cfg(tetraleaf_unoptimized)`) checks three vectors, overlapped, only,
+/// and not where the cheapest evaluation takes longer than [`DEBUG_VECTORS_BUDGET`], to keep
+/// its time: the blocking path, eight, `Batched` and those scenarios run in the optimised runs
+/// (CI's and Kathleen's at opt-level 1 since Helmholtz CHA.21, release by hand, and with the
 /// CPU runtime). Every comparison is summed over the ranks, so it fails on every rank or on
 /// none.
 fn check_vectors<T: Stored + SimdScalar + Equivalence + Default>(
@@ -2556,8 +2558,8 @@ fn check_vectors<T: Stored + SimdScalar + Equivalence + Default>(
             ),
         }
     }
-    let release = cfg!(not(debug_assertions));
-    let full = release && !reference_kernel;
+    let optimised = !cfg!(tetraleaf_unoptimized);
+    let full = optimised && !reference_kernel;
     let largest = if full { 8 } else { 3 };
     let vectors = charge_vectors(charges, largest, rank);
     // Every vector's single-vector evaluation, on the FMM of one vector.
@@ -2606,7 +2608,11 @@ fn check_vectors<T: Stored + SimdScalar + Equivalence + Default>(
             gradient: None,
             timings: Default::default(),
         };
-        let paths = if release { &[false, true][..] } else { &[true] };
+        let paths = if optimised {
+            &[false, true][..]
+        } else {
+            &[true]
+        };
         for &overlap in paths {
             many.set_overlap(overlap);
             many.evaluate_many_into(&refs, &mut out)

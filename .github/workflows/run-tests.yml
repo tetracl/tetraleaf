@@ -639,7 +639,9 @@ jobs:
 
       # fail-fast is off, so a failure at one rank count still lets the other finish.
       - name: Run at ${{ matrix.ranks }} ranks
-        timeout-minutes: 25
+        # 35 since Helmholtz CHA.21 (25 before): the cases debug builds left out now run at opt-level 1
+        # (16m38 of 25 at 4 ranks on a slow runner, #402).
+        timeout-minutes: 35
         env:
           OMPI_MCA_rmaps_base_oversubscribe: "1"
           PRTE_MCA_rmaps_default_mapping_policy: ":oversubscribe"

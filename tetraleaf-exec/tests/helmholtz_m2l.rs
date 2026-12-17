@@ -8,12 +8,12 @@
 //! scenario's bound of the
 //! direct sum, 2 threads, pair by pair and the one-rank FMM bit for bit, and on the deeper
 //! tree with the finest level's tables alone (RCR above) within `DENSE_TOLERANCE` of
-//! Rotation's (in debug builds every Dense check of the deeper tree runs that way: the dense
+//! Rotation's (at opt-level 0 every Dense check of the deeper tree runs that way: the dense
 //! builds of p = 8 on four levels took about 20 s there). The Classes M2L (Helmholtz
 //! CH3.2b) on the same two scenarios with the same checks within `DENSE_TOLERANCE`, every
 //! level and the finest level alone in every build (16 offsets a level to build). The
 //! Batched M2L (Helmholtz CH3.2c) on the same two scenarios with Dense's checks and its
-//! debug-build reduction (it builds Dense's tables), and against Dense's output of the same
+//! opt-level-0 reduction (it builds Dense's tables), and against Dense's output of the same
 //! levels: bit for bit with real multipoles (real k, real charges), within
 //! `DENSE_TOLERANCE` with complex ones; with two vectors the level call against the pair
 //! body bit for bit; and in the fused mode within `DENSE_TOLERANCE` of Rotation and Dense
@@ -30,7 +30,7 @@
 //! the ranks, each level Batched exactly where its estimate of the columns per read reaches it
 //! (some level Rotation by the term alone), within `DENSE_TOLERANCE` of Rotation, 2 threads
 //! and the one-rank FMM bit for bit; the library's default against the direct sum and the
-//! one-rank FMM; Batched's blocks of 1, 7 and 64 targets at 1 and 2 threads (in debug builds
+//! one-rank FMM; Batched's blocks of 1, 7 and 64 targets at 1 and 2 threads (at opt-level 0
 //! 1 at 1 and 7 at 2) the default's bits; the dense budget per rank the node budget over the
 //! ranks per node. The exponential M2L
 //! (Helmholtz CH6.1d), `PlaneWave`, on the same two scenarios: each level's precision as
@@ -40,7 +40,7 @@
 //! by merge and shift within `PLANE_PAIR_TOLERANCE` of its pair path (CH6.1c's
 //! translation along the merge's direction), 2 threads and the one-rank FMM bit
 //! for bit, vector v of two the one-vector FMM bit for bit, precisions named per level
-//! (Rotation's level call bit for bit where every level names none). In debug builds the
+//! (Rotation's level call bit for bit where every level names none). At opt-level 0 the
 //! pair path of a tree with waves on several levels runs on the finest level's alone.
 //! Merge and shift split by child and by parents (Helmholtz CH6.2f): each the default bit
 //! for bit at 1 and 2 threads, by child at the buffer's floor and on P ranks the one-rank
@@ -67,9 +67,9 @@
 //! clusters at kD = 20, ε = 10⁻⁴ (the clusters' level 4 mixes the diagonal form and RCR),
 //! under Rotation and the library's Auto, the errors against the direct sum within
 //! `DIAGONAL_RATIO` (1.1) of the setting's without it, the classes the same on every rank,
-//! 2 threads (4 in release) and chunk widths bit for bit, the one-rank FMM, two vectors each
+//! 2 threads (4 in optimised builds) and chunk widths bit for bit, the one-rank FMM, two vectors each
 //! the one-vector FMM, and the budget's floor Rotation's bits; where Auto leaves no RCR level,
-//! the setting's output unchanged. Its debug cost: about 110 s of the one-rank run on a loaded
+//! the setting's output unchanged. Its opt-level-0 cost: about 110 s of the one-rank run on a loaded
 //! M6 (load about 23), 8 s at CI's opt-level 1. Under Rotation also with interpolated transfer
 //! functions, the library's default build since CH4.2c2's sign-off (Helmholtz CH4.2c2,
 //! `check_interpolated`; the other checks name the direct build): each level's classes within
@@ -412,8 +412,8 @@ fn check_resolving_degree(scenario: &Scenario, comm: &SimpleCommunicator) -> f64
     assert_same(&format!("{name}, Auto"), &auto, &output, comm);
     drop(fmm);
     // The cubes at kD = 20 + 2i pass no class at p_w, so their levels keep the waves: in
-    // release builds only.
-    if matches!(scenario.layout, Layout::Cube) && !cfg!(debug_assertions) {
+    // optimised builds only (not at opt-level 0, `tetraleaf_unoptimized`).
+    if matches!(scenario.layout, Layout::Cube) && !cfg!(tetraleaf_unoptimized) {
         check_time_rule_raised(scenario, comm);
     }
     if rank == 0 {
@@ -425,7 +425,7 @@ fn check_resolving_degree(scenario: &Scenario, comm: &SimpleCommunicator) -> f64
 /// The diagonal form's time rule at matched accuracy (Helmholtz CH4.3b2a) on a scenario whose
 /// levels raised by the defaults' waves lie in the rule's range (the cubes of
 /// [`check_resolving_degree`] at kD = 20 + 2i, level 2 at k a 4.3, where no class passes at p_w,
-/// in release builds;
+/// in optimised builds;
 /// [`time_rule_scenario`] at kD = 40 + 2i, level 2 at k a 8.7, where some do), under the
 /// defaults: at the machine's costs, at free form costs (the form where a class passes at p_w)
 /// and at free RCR costs (RCR on the same levels, no other), the degrees and translation degrees
@@ -450,15 +450,15 @@ fn check_time_rule_raised(scenario: &Scenario, comm: &SimpleCommunicator) -> usi
     let plain = errors(scenario, inputs, &auto, 0, comm);
     let mut most = 0;
     let mut form_levels: Option<Vec<usize>> = None;
-    // In debug builds the forced costs alone, and 2 threads at free form costs alone (each build
-    // at p_w = 28 costs seconds at opt-level 0).
-    let debug = cfg!(debug_assertions);
+    // At opt-level 0 (`tetraleaf_unoptimized`) the forced costs alone, and 2 threads at free form
+    // costs alone (each build at p_w = 28 costs seconds there).
+    let unoptimized = cfg!(tetraleaf_unoptimized);
     let all = [
         ("its machine's costs", None),
         ("free form costs", Some(FREE_DIAGONAL)),
         ("free RCR costs", Some(FREE_RCR)),
     ];
-    for &(costs_name, costs) in &all[usize::from(debug)..] {
+    for &(costs_name, costs) in &all[usize::from(unoptimized)..] {
         let what = format!(
             "{}: the time rule at the resolving degree, {costs_name}",
             scenario.name
@@ -525,7 +525,7 @@ fn check_time_rule_raised(scenario: &Scenario, comm: &SimpleCommunicator) -> usi
             errors.0 <= DIAGONAL_RATIO * plain.0 && errors.1 <= DIAGONAL_RATIO * plain.1,
             "{what}: errors {errors:?} against the defaults' {plain:?}"
         );
-        if costs == Some(FREE_DIAGONAL) || (costs.is_some() && !debug) {
+        if costs == Some(FREE_DIAGONAL) || (costs.is_some() && !unoptimized) {
             let (_, threaded) = run(&rule.clone().threads(2), inputs, kind, comm);
             assert_same(&format!("{what}, 2 threads"), &threaded, &want, comm);
         }
@@ -550,7 +550,8 @@ fn check_time_rule_raised(scenario: &Scenario, comm: &SimpleCommunicator) -> usi
 fn check_m2l_override(scenario: &Scenario, comm: &SimpleCommunicator) -> usize {
     let inputs = &Inputs::new(scenario, 1, comm);
     let kind = scenario.charges;
-    let debug = cfg!(debug_assertions);
+    // At opt-level 0 (`tetraleaf_unoptimized`) two overrides' one-rank FMM left out.
+    let unoptimized = cfg!(tetraleaf_unoptimized);
     let rule = default_builder(scenario)
         .diagonal(HelmholtzDiagonal::Auto)
         .tune(|t| t.diagonal_costs(Some(FREE_DIAGONAL)));
@@ -675,7 +676,7 @@ fn check_m2l_override(scenario: &Scenario, comm: &SimpleCommunicator) -> usize {
         e.0 <= DIAGONAL_RATIO * plain.0 && e.1 <= DIAGONAL_RATIO * plain.1,
         "{what}: errors {e:?} against the setting's {plain:?}"
     );
-    if !debug {
+    if !unoptimized {
         check_one_rank(&what, &some, inputs, kind, &got, comm);
     }
     checked += 1;
@@ -780,7 +781,7 @@ fn check_m2l_override(scenario: &Scenario, comm: &SimpleCommunicator) -> usize {
         );
         drop(fmm);
         assert_same(&format!("{what}: the named degrees"), &got, &want, comm);
-        if !debug {
+        if !unoptimized {
             check_one_rank(&what, &raise, inputs, kind, &got, comm);
         }
         checked += 1;
@@ -1019,8 +1020,8 @@ fn time_rule_scenario() -> Scenario {
 /// The diagonal M2L (Helmholtz CH4.2b1) under Rotation and under the library's Auto, against
 /// the setting without it: some level diagonal, and (summed over the scenarios, returned)
 /// whether a level mixed classes on both forms; the errors against the direct sum within
-/// [`DIAGONAL_RATIO`] of the setting's without it; 2 threads (and 4 in release) bit for bit
-/// one; chunks of 1, 2, 3, 5 and 7 targets (1 and 3 in debug builds) and 3 at 2 threads bit
+/// [`DIAGONAL_RATIO`] of the setting's without it; 2 threads (and 4 in optimised builds) bit for
+/// bit one; chunks of 1, 2, 3, 5 and 7 targets (1 and 3 at opt-level 0) and 3 at 2 threads bit
 /// for bit the default; on P ranks the one-rank
 /// FMM bit for bit; two vectors each the one-vector FMM; the budget's floor (every level RCR)
 /// Rotation's bits; a second evaluation the same bits, the signature buffer not grown. Returns the levels that mixed the two forms on some rank.
@@ -1149,12 +1150,12 @@ fn check_diagonal(scenario: &Scenario, comm: &SimpleCommunicator) -> usize {
         drop(fmm);
         // Threads and chunks.
         let mut runs: Vec<(usize, Option<usize>)> = vec![(2, None)];
-        if !cfg!(debug_assertions) {
+        if !cfg!(tetraleaf_unoptimized) {
             runs.push((4, None));
         }
-        // Every width in release builds; 1 and 3 in debug builds (each run there takes up to
-        // 5 s on the cube on the M6).
-        let widths: &[usize] = if cfg!(debug_assertions) {
+        // Every width in optimised builds; 1 and 3 at opt-level 0 (`tetraleaf_unoptimized`: each
+        // run there takes up to 5 s on the cube on the M6).
+        let widths: &[usize] = if cfg!(tetraleaf_unoptimized) {
             &[1, 3]
         } else {
             &[1, 2, 3, 5, 7]
@@ -1451,7 +1452,7 @@ fn check_m2l_tables(
 /// within a few u, and the form's low-frequency conditioning amplifies that as it does the
 /// product's own rounding: the operator's unit test `rustfft_within_the_forms_own_rounding`;
 /// 4.8·10⁻¹² and 1.8·10⁻⁸ here, at most 3.1·10⁻³ of the error), and its errors within
-/// `PHI_RATIO` of the product's; 2 threads (4 in release builds) and
+/// `PHI_RATIO` of the product's; 2 threads (4 in optimised builds) and
 /// chunks of 3 bit for bit; on several ranks the one-rank FMM bit for bit; and the test hook: one
 /// rank's fingerprints salted, every level runs the product on every rank, the product's output
 /// bit for bit (on one rank the salt changes nothing).
@@ -1517,9 +1518,9 @@ fn check_phi_step(
             && fft_errors.1 <= PHI_RATIO * product_errors.1,
         "{what}: errors {fft_errors:?} against the product's {product_errors:?}"
     );
-    // Threads and chunks (4 threads in release builds).
+    // Threads and chunks (4 threads in optimised builds, not at opt-level 0).
     let mut runs = vec![(2, None), (2, Some(3)), (1, Some(1))];
-    if !cfg!(debug_assertions) {
+    if !cfg!(tetraleaf_unoptimized) {
         runs.push((4, None));
     }
     for (threads, chunk) in runs {
@@ -2705,7 +2706,7 @@ fn helmholtz_m2l() {
     );
     let comm = universe.world();
     let start = Instant::now();
-    let debug = cfg!(debug_assertions);
+    let unoptimized = cfg!(tetraleaf_unoptimized);
     // The Dense, Classes and Batched M2L: complex k with complex charges, real k with real
     // charges (real multipoles, one plane).
     let mut chunked = false;
@@ -2718,9 +2719,9 @@ fn helmholtz_m2l() {
         check_auto(scenario, &comm);
         by_term |= check_batched_term(scenario, &comm);
         check_auto_plane_wave(scenario, &comm);
-        // The bounded buffer in debug builds on the clusters alone (scenario 2), whose
-        // finest level with waves chunks at the floor.
-        chunked |= check_plane_wave(scenario, !debug || i == 2, &comm);
+        // The bounded buffer at opt-level 0 (`tetraleaf_unoptimized`) on the clusters alone
+        // (scenario 2), whose finest level with waves chunks at the floor.
+        chunked |= check_plane_wave(scenario, !unoptimized || i == 2, &comm);
     }
     // The term sent a level to Rotation (the clusters' finest level, about one column per
     // read, below m* of every class).

@@ -75,7 +75,7 @@ pub fn check_plane_wave_times(name: &str, fmm: &HelmholtzFmm<'_, f64>, comm: &Si
 /// (Helmholtz CH3.2c; module documentation): within the scenario's bound of the direct sum
 /// and within `DENSE_TOLERANCE` of Rotation's output; 2 threads, pair by pair and the
 /// one-rank FMM bit for bit; where more than one level has V lists, a budget that leaves
-/// the coarser levels to RCR within the tolerance too (in debug builds Dense's and
+/// the coarser levels to RCR within the tolerance too (at opt-level 0 Dense's and
 /// Batched's only run of such a tree, for time; Classes builds 16 offsets a level and runs
 /// both). Batched also against `dense`, Dense's output of this check on the same levels: bit
 /// for bit with real multipoles, within the tolerance with complex ones. Returns the output.
@@ -103,10 +103,11 @@ pub fn check_tables(
     let (fmm, rotation) = run(&builder(scenario), &inputs, kind, comm);
     let degrees = fmm.degrees().to_vec();
     drop(fmm);
-    // Debug builds give a tree with more than one level of V lists the finest level's
-    // dense tables alone (RCR on the coarser levels): the dense builds dominate there.
+    // At opt-level 0 (`tetraleaf_unoptimized`) a tree with more than one level of V lists
+    // gets the finest level's dense tables alone (RCR on the coarser levels): the dense
+    // builds dominate there.
     let finest = degrees.len() - 1;
-    let finest_only = cfg!(debug_assertions)
+    let finest_only = cfg!(tetraleaf_unoptimized)
         && finest > 2
         && matches!(m2l, HelmholtzM2l::Dense | HelmholtzM2l::Batched);
     let mut tables = builder(scenario).m2l(m2l);
@@ -356,11 +357,11 @@ pub fn check_auto(scenario: &Scenario, comm: &SimpleCommunicator) {
 /// degree and the exponential M2L off: the shapes the same on every rank and the one-rank
 /// FMM's; each level Batched exactly where its estimate of the columns per read reaches m*
 /// of its degree, m* the agreed table (every rank's largest); within `DENSE_TOLERANCE` of
-/// Rotation, 2 threads (in release builds; in debug builds the width checks' runs at 2
+/// Rotation, 2 threads (in optimised builds; at opt-level 0 the width checks' runs at 2
 /// threads) and the one-rank FMM bit for bit. The library's default (the term and
 /// the exponential M2L on) against the direct sum and the one-rank FMM. Batched on every level
 /// at named block widths, each the default width's bits (blocks of 1, 7 and 64 at 1 and 2
-/// threads; in debug builds 1 at 1 thread and 7 at 2). The dense budget per rank: the node
+/// threads; at opt-level 0 1 at 1 thread and 7 at 2). The dense budget per rank: the node
 /// budget over the ranks per node. Returns whether a level ran Rotation by the term alone.
 pub fn check_batched_term(scenario: &Scenario, comm: &SimpleCommunicator) -> bool {
     let start = Instant::now();
@@ -469,8 +470,8 @@ pub fn check_batched_term(scenario: &Scenario, comm: &SimpleCommunicator) -> boo
         phi <= DENSE_TOLERANCE && grad <= DENSE_TOLERANCE,
         "{name} against Rotation: φ {phi:e}, ∇φ {grad:e}"
     );
-    // At 2 threads (in debug builds the width checks below run Batched at 2 threads).
-    if !cfg!(debug_assertions) {
+    // At 2 threads (at opt-level 0 the width checks below run Batched at 2 threads).
+    if !cfg!(tetraleaf_unoptimized) {
         let (_, threaded) = run(&auto.clone().threads(2), &inputs, kind, comm);
         assert_same(&format!("{name}, 2 threads"), &threaded, &output, comm);
     }
@@ -504,7 +505,7 @@ pub fn check_batched_term(scenario: &Scenario, comm: &SimpleCommunicator) -> boo
     assert!((2..=finest).all(|l| fmm.report().operator().m2l_on(l) == HelmholtzM2l::Batched));
     assert_eq!(fmm.report().level_shapes(), None);
     drop(fmm);
-    let widths: &[(usize, usize)] = if cfg!(debug_assertions) {
+    let widths: &[(usize, usize)] = if cfg!(tetraleaf_unoptimized) {
         &[(1, 1), (7, 2)]
     } else {
         &[(1, 1), (1, 2), (7, 1), (7, 2), (64, 1), (64, 2)]
@@ -677,7 +678,7 @@ pub fn check_plane_wave(scenario: &Scenario, bounds: bool, comm: &SimpleCommunic
         comm,
     );
 
-    // The bounded buffer, on the scenarios the caller names (in debug builds the one whose
+    // The bounded buffer, on the scenarios the caller names (at opt-level 0 the one whose
     // levels chunk).
     let floor_chunked = bounds
         && check_plane_wave_buffer(
@@ -755,10 +756,11 @@ pub fn check_plane_wave(scenario: &Scenario, bounds: bool, comm: &SimpleCommunic
     );
 
     // The pair path: CH6.1c's translation of each pair along the merge's direction, one
-    // conversion per pair. In debug builds of a tree with waves on several levels, on the
-    // finest level's waves alone (its sparse parents; every level took 25 s on the M6).
+    // conversion per pair. At opt-level 0 (`tetraleaf_unoptimized`), on a tree with waves on
+    // several levels, on the finest level's waves alone (its sparse parents; every level took
+    // 25 s on the M6).
     let several = rule.iter().filter(|p| p.is_some()).count() > 1;
-    let (merged, merged_output) = match cfg!(debug_assertions) && several {
+    let (merged, merged_output) = match cfg!(tetraleaf_unoptimized) && several {
         true => (&one_level, &finest_only),
         false => (&tables, &output),
     };
@@ -954,7 +956,7 @@ pub fn check_plane_wave_split(
 }
 
 /// The waves buffer bounded (CH6.2a): at the floor (a budget of 0: `MIN_BUFFER_BOXES` boxes
-/// of a level), at twice the floor's buffer and (in release builds) unbounded, the output
+/// of a level), at twice the floor's buffer and (in optimised builds) unbounded, the output
 /// of the default budget, `output` (a whole level here), bit for bit; the floor at 2 threads
 /// and, on several ranks, against the one-rank FMM (which chunks the union's levels). The
 /// greedy cut takes the fewest chunks of each capacity, so a larger bound never takes more.
@@ -1025,8 +1027,9 @@ pub fn check_plane_wave_buffer(
         );
     }
     assert_same(&format!("{name}, twice the floor"), &bounded, output, comm);
-    // Unbounded in release builds only (the default budget holds a whole level here).
-    if !cfg!(debug_assertions) {
+    // Unbounded in optimised builds only (not at opt-level 0, `tetraleaf_unoptimized`; the
+    // default budget holds a whole level here).
+    if !cfg!(tetraleaf_unoptimized) {
         let (fmm, bounded) = run(
             &tables.clone().tune(|t| t.plane_wave_budget(usize::MAX)),
             inputs,
