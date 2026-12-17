@@ -3402,8 +3402,8 @@ fn remote_reads(plan: &Plan) -> Vec<u64> {
 /// Check the near rule with V pairs (Helmholtz CH4.0d2; `NearRule::with_v_pairs`) on a
 /// scenario, with [`near_predicate`] and [`near_v_predicate`] on the counts of
 /// `LeafCounts::exchange_with_boxes` (every V row's ghost leaf's from its owner): the plan
-/// of one build on `BoxIndex::of_octree` is `Plan::with_rules`' with the same near rule
-/// alone; it has the oracle's lists with the W, X and V conversions applied ([`near_oracle`]) and
+/// of one build on `BoxIndex::of_octree` is `Plan::with_rules`' with the same rule;
+/// it has the oracle's lists with the W, X and V conversions applied ([`near_oracle`]) and
 /// passes every check of [`check_plan`], its ghost leaves among them; the source exchange
 /// delivers every ghost leaf, the converted V entries included (a halo of up to three
 /// leaves), with its owner's count; the reduction, the replicated top and the multipole
