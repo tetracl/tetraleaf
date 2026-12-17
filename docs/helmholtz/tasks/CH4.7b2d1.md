@@ -175,7 +175,12 @@ Stages (one setting per launch, A B B A order where two settings compare):
   only where a step before the plan ran on it. Kathleen's `large` stage showed W1 and W3 at kD = 100 at 1 × 40 evaluating
   1.20–1.28× slower at the same 40 threads; a diagnostic (jobs 693580–693582) found the late pool's threads starting on the
   build's NUMA node (41 busy threads on 21 physical cores) and spreading slowly. The rule now keeps CH4.7a's pool from
-  step 2 and builds a new one only where the work cap's count differs (report §4); the lazy early pool is gone.
+  step 2 and builds a new one only where the work cap's count differs by more than an eighth (report §4; the eighth after
+  the self-review's W1 at kD = 50, 39 → 40); the lazy early pool is gone. Every stage was rerun on the final code.
+- The self-review (a subagent): the cap, W and the pools' counts agreed in one all-reduce on every rank (a mixed-class
+  job would have hung), the model test `pool_work_model` (one rank, 10⁻⁹), `check_defaults`' two threads named, NaN W
+  caps nothing, a pruned waves level prices no waves, docs. `pool_work()` gives W alone (not the per-thread value the plan
+  named), and W lives in `fmm/build.rs` rather than `cost/helmholtz.rs`.
 - `large-ab` (A B B A A B on the large cases) added to the runs; the tables keyed by class (AVX-512 and AVX2 share names).
 
 ## Decisions taken as recommended
@@ -183,8 +188,9 @@ Stages (one setting per launch, A B B A order where two settings compare):
 Under the lane rules of 2026-12-17 (#405: "every question takes the recommended option"), recorded here and in the PR:
 
 1. The split of CH4.7b2d into CH4.7b2d1 and CH4.7b2d2, both on the list (this plan).
-2. AVX2 keeps the points cap: its reading chose 8 ms (the plan's tie rule) and the adoption failed (W1 at kD = 10, 1.24);
-   no re-reading at AVX2's best mean (2 ms), which would change the reading after the data. 8 ms stays opt-in.
+2. AVX2 keeps the points cap: its reading chose 4 ms on the final code (8 ms under the first placement; the plan's tie
+   rule) and the adoption failed at both (W1 at kD = 10, 1.26 and 1.24); no re-reading at AVX2's best mean (2 ms), which
+   would change the reading after the data. 4 ms stays opt-in.
 3. The pool's placement as built (above): the evidence called for it; the large cases unchanged.
 4. NEON's default by the same readings once locust's runs read; until then the points cap.
 

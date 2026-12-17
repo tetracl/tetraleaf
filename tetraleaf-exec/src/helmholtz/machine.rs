@@ -177,15 +177,15 @@ const POINTS_PER_THREAD_NEON: usize = 256;
 /// The modelled seconds per thread of the pool's cap by the planned work on x86 (AVX-512 and the
 /// scalar kernel; Helmholtz CH4.7b2d1, `tetraleaf-validate/results/helmholtz-ch4-7b2d1.md`): of
 /// {0.25, 0.5, 1, 2, 4, 8} ms, the largest within 2 % of the best geometric mean of build plus one
-/// evaluation over the best thread count on CH4.7a's flagged runs (Kathleen, AVX-512: 1.024 against
-/// 4 ms's 1.009), adopted on the work cap against the points cap over those and the held-out cases
-/// (0.909, no case above 1.05 net of its spread). The scalar kernel takes it unmeasured.
+/// evaluation over the best thread count on CH4.7a's flagged runs (Kathleen, AVX-512: 1.020 against
+/// 4 ms's 1.013), adopted on the work cap against the points cap over those and the held-out cases
+/// (0.893, no case above 1.05 net of its spread). The scalar kernel takes it unmeasured.
 const WORK_PER_THREAD_X86: Option<f64> = Some(8e-3);
 
 /// The modelled seconds per thread of the pool's cap by the planned work on AVX2 (Helmholtz
-/// CH4.7b2d1): none, so the points cap holds. Its reading gave 8 ms (1.060 against 2 ms's 1.044),
-/// which failed the adoption (W1 at kD = 10, 2 × 20: one thread against the points cap's four,
-/// 1.24); `WorkPerThread::Seconds(8e-3)` runs it.
+/// CH4.7b2d1): none, so the points cap holds. Its reading gave 4 ms (1.051 against 2 ms's 1.038),
+/// which failed the adoption (0.982; W1 at kD = 10, 2 × 20: one thread against the points cap's
+/// four, 1.26); `WorkPerThread::Seconds(4e-3)` runs it.
 const WORK_PER_THREAD_AVX2: Option<f64> = None;
 
 /// The modelled seconds per thread of the pool's cap by the planned work on NEON (Helmholtz
