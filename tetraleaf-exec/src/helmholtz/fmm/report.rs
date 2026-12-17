@@ -1,6 +1,8 @@
 //! The report of a built [`HelmholtzFmm`] (Helmholtz CHA.5g; review 2026-12-16, P22): how the build chose,
 //! counted and measured, apart from the facade, which keeps the evaluations and the problem it solves (the
-//! octree, the plan, the domain, the degrees, the level count, the densities, the gradients).
+//! octree, the plan, the domain, the degrees, the level count, the densities, the gradients), and what Laplace's
+//! `Fmm` gives every user (Helmholtz CHA.5h: `placement`, `device_counters`, `build_timings`, `kind_timings`,
+//! `max_points_per_leaf`, back on the facade).
 //!
 //! [`HelmholtzFmm::report`] borrows the facade; every getter is the facade's getter of before, with the same
 //! name, signature and value. Doc-hidden, as the measurement settings of [`HelmholtzTuning`] are: the
@@ -53,37 +55,6 @@ where
     /// The operator.
     pub fn operator(&self) -> &'a HelmholtzOperator<T> {
         self.fmm.evaluator.operator().inner.operator()
-    }
-
-    /// With a device backend (Helmholtz CH7.2a): the transfers, launches and syncs of the build
-    /// and of the last evaluation; `None` on the host.
-    #[cfg(feature = "gpu")]
-    pub fn device_counters(&self) -> Option<crate::helmholtz::device::HelmholtzDeviceCounters> {
-        match &self.fmm.evaluator.operator().inner {
-            Calls::Device(driver) => Some(driver.counters()),
-            _ => None,
-        }
-    }
-
-    /// With a device backend (Helmholtz CH7.2a), where `kind` runs; [`Placement::Host`] on the
-    /// host. M2L's [`Placement::Device`] holds on the levels whose M2L is Rotation's and whose
-    /// degree the device's kernels take; its other levels run on the host (Helmholtz CH7.1b), as
-    /// a level of M2M or L2L above the kernels' degree.
-    pub fn placement(&self, kind: OperatorKind) -> Placement {
-        self.fmm.evaluator.operator().inner.placement(kind)
-    }
-
-    /// The time of every level call of the last [`evaluate`](HelmholtzFmm::evaluate) on this rank, by
-    /// operator kind and level (the level of the targets; of the parents for M2M, of the
-    /// children for L2L), with the calls counted: Laplace's [`KindTimings`], from the crate's
-    /// one timing wrapper around the evaluator's operator (Helmholtz CHA.7c; before it the
-    /// operator's own `m2l_times`, `p2p_times` and `kind_times`). Always on: two reads of the
-    /// host clock per call (`mode` [`KindTiming::Synchronous`], which on the host adds no
-    /// sync), no value changed. A call with an empty view, or one the operator returns from at
-    /// once (a pruned level, an M2L left out), is neither timed nor counted; every kind runs on
-    /// the host. Zero before the first evaluation.
-    pub fn kind_timings(&self) -> KindTimings {
-        self.fmm.evaluator.operator().kinds.timings
     }
 
     /// The P2P kernel as it runs: [`P2pChoice::Reference`] or [`P2pChoice::Isa`], never
@@ -242,11 +213,6 @@ where
     #[doc(hidden)]
     pub fn multipole_node(&self) -> usize {
         self.fmm.node_id
-    }
-
-    /// The build's wall time on this rank by step (Helmholtz CH4.0h).
-    pub fn build_timings(&self) -> HelmholtzBuildTimings {
-        self.fmm.build_timings
     }
 
     /// The build of the RCR tables per level on this rank (Helmholtz CH2.2a;
@@ -572,12 +538,6 @@ where
     /// The largest number of sources in a leaf, over every rank.
     pub fn max_leaf_points(&self) -> usize {
         self.fmm.max_leaf_points
-    }
-
-    /// The octree's refinement target, points per leaf, as built
-    /// ([`HelmholtzFmmBuilder::max_points_per_leaf`]; Helmholtz CH4.0d3).
-    pub fn max_points_per_leaf(&self) -> usize {
-        self.fmm.max_points_per_leaf
     }
 
     /// The maximum leaf width in wavelengths as built (`HelmholtzTuning::c_leaf`;

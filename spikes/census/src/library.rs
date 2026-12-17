@@ -467,7 +467,7 @@ where
         side,
         isa,
         c_leaf: fmm.report().c_leaf(),
-        max_points_per_leaf: fmm.report().max_points_per_leaf(),
+        max_points_per_leaf: fmm.max_points_per_leaf(),
         max_leaf_points: fmm.report().max_leaf_points(),
         levels,
         waves_buffer_bytes: operator.plane_wave_buffer_bytes(),

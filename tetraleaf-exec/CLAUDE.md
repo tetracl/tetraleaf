@@ -195,7 +195,10 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
   not a feature (CHA.5g: both are this workspace's measurement tools, and a feature would only move the convention
   into their manifests). Likewise `HelmholtzFmm` keeps the evaluations and the problem (`octree`, `plan`, `domain`,
   `degrees`, `nlevels`, `densities`, `gradients`) and its test hooks; a getter of how the build chose, counted or measured
-  goes on the hidden `HelmholtzReport` (`fmm.report()`, CHA.5g).
+  goes on the hidden `HelmholtzReport` (`fmm.report()`, CHA.5g). The facade also keeps what Laplace's `Fmm` gives every
+  user (CHA.5h): `placement`, `device_counters`, `build_timings`, `kind_timings`, `max_points_per_leaf`. A public type
+  whose one source is the report is doc-hidden with it (`LevelMemory`, `GlobalLocalsReport`, `LeafVShape`), and the docs
+  of public items name no report getter.
 - `helmholtz`'s flat re-exports are types; its constants and rule functions are re-exported from
   `helmholtz::rules` alone (CHA.5e), with the leaf rule (`C_LEAF`, `min_leaf_level`) defined there: a new
   public constant or rule function goes into `rules.rs`'s list. `HelmholtzOperator<T, S>`'s state is a type
@@ -228,7 +231,7 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
   on every rank. The time rule's costs are the product's.
 - Pruning is Yukawa's and complex k's (κ = Im k, CH5.1a), never real k's; the diagonal form takes no
   pruned level; the plan and the exchanges are unchanged (they move the zeros).
-- The level calls' times are `HelmholtzReport::kind_timings` (Laplace's `KindTimings`, through
+- The level calls' times are `HelmholtzFmm::kind_timings` (Laplace's `KindTimings`, through
   `Timed`, always on, per evaluation; a call that does no work, by `HelmholtzOperator::skips`,
   untimed); the operator keeps only its passes' (`plane_wave_times`, `diagonal_times`). All are
   clock reads only.
@@ -358,7 +361,7 @@ module docs `helmholtz::operator` unless named):
   within 1.01× `reference_leaves`'): `check_dipole_leaves`. The dipoles' prices (CH9.0c2b; `DipolePrices` in `cost/helmholtz.rs`,
   `HelmholtzTuning::dipole_prices`, `priced_near_costs`, `priced_cost_model`; only choices move, never a converted
   pair's exactness): `tests/helmholtz/dipole_prices.rs`, `helmholtz_near`'s `check_dipole_prices`.
-- The device path's skeleton (CH7.2a; `HelmholtzFmmBuilder::backend`, `helmholtz::device`, `HelmholtzReport::device_counters`,
+- The device path's skeleton (CH7.2a; `HelmholtzFmmBuilder::backend`, `helmholtz::device`, `HelmholtzFmm::device_counters`,
   `placement`): `helmholtz::device`; `tests/helmholtz_device.rs` (its own MPI executable). P2P on the device (CH7.2c;
   `HelmholtzFmmBuilder::host_fallback`): `check_device`, `check_device_dipoles` (the leaf kinds named). The leaf
   operators on the device (CH7.3d; the host stores' regions per call): the same with no fallback, `check_each_kind`, `check_raised`.

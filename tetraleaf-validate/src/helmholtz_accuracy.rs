@@ -1482,7 +1482,7 @@ pub struct Row {
     pub leaves: usize,
     /// The most points in a leaf.
     pub max_leaf_points: usize,
-    /// The octree's refinement target as built (`HelmholtzReport::max_points_per_leaf`;
+    /// The octree's refinement target as built (`HelmholtzFmm::max_points_per_leaf`;
     /// Helmholtz CH4.0d3).
     pub max_points_per_leaf: usize,
     /// The maximum leaf width in wavelengths as built (`HelmholtzReport::c_leaf`; Helmholtz
@@ -1493,7 +1493,7 @@ pub struct Row {
     pub leaves_by_level: Vec<[usize; 2]>,
     /// Per level, the level calls' seconds of the kinds of
     /// P2M, M2M, L2L, L2P, P2L and M2P, in this order, in the last evaluation, each the slowest
-    /// rank's (`HelmholtzReport::kind_timings` since Helmholtz CHA.7c, the same order as the
+    /// rank's (`HelmholtzFmm::kind_timings` since Helmholtz CHA.7c, the same order as the
     /// operator's `kind_times` before it; Helmholtz
     /// CH4.0d3).
     pub kind_seconds: Vec<[f64; 6]>,
@@ -1511,14 +1511,14 @@ pub struct Row {
     /// The build, seconds (slowest rank).
     pub build: f64,
     /// The build by part, seconds, each the slowest rank's, in the order of [`BUILD_PARTS`]
-    /// (`HelmholtzReport::build_timings`; Helmholtz CH4.0h). The operator includes its tables.
+    /// (`HelmholtzFmm::build_timings`; Helmholtz CH4.0h). The operator includes its tables.
     pub build_parts: [f64; BUILD_PARTS.len()],
     /// The evaluation, seconds (slowest rank); the last of [`Case::evaluations`].
     pub evaluate: f64,
     /// The first evaluation, seconds (slowest rank); `evaluate` with one evaluation.
     pub first_evaluate: f64,
     /// Per level, the M2L level calls' seconds in the last evaluation, the slowest rank's
-    /// (`HelmholtzReport::kind_timings` since Helmholtz CHA.7c, `HelmholtzOperator::m2l_times`
+    /// (`HelmholtzFmm::kind_timings` since Helmholtz CHA.7c, `HelmholtzOperator::m2l_times`
     /// before; Helmholtz CH6.2b).
     pub m2l_seconds: Vec<f64>,
     /// Per level, whether the M2L's rotation blocks are stored
@@ -1586,7 +1586,7 @@ pub struct Row {
     /// over the ranks (`HelmholtzReport::source_points_exchanged`; Helmholtz CH4.0d2).
     pub source_points: [usize; 2],
     /// Per level, the P2P level calls' seconds in the last evaluation, the slowest rank's
-    /// (`HelmholtzReport::kind_timings` since Helmholtz CHA.7c, `HelmholtzOperator::p2p_times`
+    /// (`HelmholtzFmm::kind_timings` since Helmholtz CHA.7c, `HelmholtzOperator::p2p_times`
     /// before; Helmholtz CH4.0d2).
     pub p2p_seconds: Vec<f64>,
     /// Per level, the near interactions Σ_t n_t Σ_s n_s of its P2P, summed over the ranks
@@ -1755,7 +1755,7 @@ pub struct Row {
     pub multipole_buffers: MultipoleBuffers,
     /// The backend the FMM ran on (Helmholtz CH7.6; [`Case::backend`]).
     pub backend: Backend,
-    /// With a device backend (Helmholtz CH7.6; `HelmholtzReport::device_counters`, `placement`): the
+    /// With a device backend (Helmholtz CH7.6; `HelmholtzFmm::device_counters`, `HelmholtzFmm::placement`): the
     /// transfers, launches and syncs of the build and of the last evaluation, summed over the
     /// ranks, and where each kind ran; `None` on the host.
     pub device: Option<DeviceSummary>,
@@ -1765,7 +1765,7 @@ pub struct Row {
 }
 
 /// The Helmholtz device path's transfers, launches and placement of a [`Row`] (Helmholtz CH7.6;
-/// `HelmholtzReport::device_counters`, `HelmholtzDeviceCounters`, `HelmholtzReport::placement`), every
+/// `HelmholtzFmm::device_counters`, `HelmholtzDeviceCounters`, `HelmholtzFmm::placement`), every
 /// count summed over the ranks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DeviceSummary {
@@ -1877,7 +1877,7 @@ pub struct RankWork {
     /// boxes with a V row (`HelmholtzReport::level_counts`; the units of `tetraleaf_exec::cost`).
     pub counts: Vec<[u64; 9]>,
     /// Per level, the last evaluation's level-call seconds by kind in [`OperatorKind::ALL`]
-    /// order (`HelmholtzReport::kind_timings`).
+    /// order (`HelmholtzFmm::kind_timings`).
     pub seconds: Vec<[f64; 8]>,
     /// Per level, the part of the last evaluation's M2L seconds that the diagonal form's
     /// signatures per node spent in their write's barriers and waits (`DiagonalTimes::barriers`,
@@ -2577,7 +2577,7 @@ pub fn run_output<C: CommunicatorCollectives>(
     }
     let mut fmm: HelmholtzFmm<'_, f64, C> = builder.build(points, points, comm)?;
     let build = slowest(start.elapsed().as_secs_f64(), comm);
-    let timings = fmm.report().build_timings();
+    let timings = fmm.build_timings();
     let local = [
         timings.settings,
         timings.domain,
@@ -2673,7 +2673,7 @@ pub fn run_output<C: CommunicatorCollectives>(
     let leaves_by_level: Vec<[usize; 2]> = summed.chunks(2).map(|c| [c[0], c[1]]).collect();
     let nlevels = fmm.nlevels();
     // The level calls' times of the last evaluation per level and kind (Helmholtz CHA.7c).
-    let kind_timings = fmm.report().kind_timings();
+    let kind_timings = fmm.kind_timings();
     let level_seconds = |kind: OperatorKind| -> Vec<f64> {
         kind_timings.get(kind).levels[..nlevels]
             .iter()
@@ -2931,7 +2931,7 @@ pub fn run_output<C: CommunicatorCollectives>(
             .collect(),
         leaves,
         max_leaf_points: fmm.report().max_leaf_points(),
-        max_points_per_leaf: fmm.report().max_points_per_leaf(),
+        max_points_per_leaf: fmm.max_points_per_leaf(),
         c_leaf: fmm.report().c_leaf(),
         leaves_by_level,
         kind_seconds,
@@ -3110,7 +3110,7 @@ fn device_summary<C: CommunicatorCollectives>(
     }
     #[cfg(feature = "gpu")]
     let local: [u64; 18] = {
-        let c = fmm.report().device_counters().unwrap_or_default();
+        let c = fmm.device_counters().unwrap_or_default();
         let counts = |k: tetraleaf_kernels::Counters| {
             [
                 k.uploads,
@@ -3143,7 +3143,7 @@ fn device_summary<C: CommunicatorCollectives>(
         build: core::array::from_fn(|i| summed[i]),
         evaluation: core::array::from_fn(|i| summed[7 + i]),
         m2l: core::array::from_fn(|i| summed[14 + i]),
-        placement: OperatorKind::ALL.map(|kind| fmm.report().placement(kind)),
+        placement: OperatorKind::ALL.map(|kind| fmm.placement(kind)),
     })
 }
 
@@ -3178,7 +3178,7 @@ fn rank_work<C: CommunicatorCollectives>(
             row
         })
         .collect();
-    let timings = fmm.report().kind_timings();
+    let timings = fmm.kind_timings();
     let zero = DiagonalTimes::default();
     let local_seconds: Vec<f64> = (0..nlevels)
         .flat_map(|l| {

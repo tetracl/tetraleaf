@@ -431,7 +431,7 @@ fn check_empty_boxes(scenario: &Scenario, comm: &SimpleCommunicator) -> [usize; 
 /// bound, the settings reported as built, the leaves by level summing to the leaves, 2
 /// threads the one-thread output bit for bit and on P ranks the one-rank FMM's bit for bit:
 /// deterministic and rank-invariant at each leaf size; and the other kinds' level calls timed
-/// (`HelmholtzReport::kind_timings`).
+/// (`HelmholtzFmm::kind_timings`).
 fn check_leaf_sizes(scenario: &Scenario, comm: &SimpleCommunicator) {
     let inputs = Inputs::new(scenario, 1, comm);
     let kind = scenario.charges;
@@ -445,7 +445,7 @@ fn check_leaf_sizes(scenario: &Scenario, comm: &SimpleCommunicator) {
             .max_points_per_leaf(points)
             .tune(|t| t.c_leaf(c_leaf));
         let (fmm, output) = run(&built, &inputs, kind, comm);
-        assert_eq!(fmm.report().max_points_per_leaf(), points, "{name}");
+        assert_eq!(fmm.max_points_per_leaf(), points, "{name}");
         assert_eq!(fmm.report().c_leaf(), c_leaf, "{name}");
         let by_level = fmm.report().leaves_by_level();
         assert_eq!(by_level.len(), fmm.nlevels(), "{name}");
@@ -528,7 +528,7 @@ fn check_defaults(scenario: &Scenario, comm: &SimpleCommunicator) {
         Degrees::PerLevel(_) => None,
     };
     let points = default_max_points_per_leaf(tolerance, Isa::detect());
-    assert_eq!(fmm.report().max_points_per_leaf(), points, "{name}");
+    assert_eq!(fmm.max_points_per_leaf(), points, "{name}");
     assert_eq!(fmm.report().c_leaf(), DEFAULT_C_LEAF, "{name}");
     assert_eq!(fmm.report().near_v(), VNear::CostModel, "{name}");
     assert_eq!(fmm.report().near_wx(), WxNear::CostModel, "{name}");
@@ -782,7 +782,7 @@ fn check_complex_pruning_default(scenario: &Scenario, comm: &SimpleCommunicator)
 /// contributions below a hundredth of ε, so the errors stay within this ratio.
 const PRUNING_RATIO: f64 = 1.1;
 
-/// The build by part (Helmholtz CH4.0h; `HelmholtzReport::build_timings`) of `builder`, built
+/// The build by part (Helmholtz CH4.0h; `HelmholtzFmm::build_timings`) of `builder`, built
 /// once more under a wall clock: the octree, the routes, the plan, the operator and its RCR
 /// tables timed, the tables within the operator, the steps' sum within the wall time of
 /// `build`; and the operator's RCR tables store M2L blocks only on the levels whose M2L is
@@ -798,7 +798,7 @@ fn check_build_timings(
         .build(&inputs.sources, &inputs.targets, comm)
         .unwrap_or_else(|error| panic!("rank {}: the build: {error}", comm.rank()));
     let wall = start.elapsed();
-    let timings = fmm.report().build_timings();
+    let timings = fmm.build_timings();
     let timed = [
         timings.octree,
         timings.routes,
@@ -1539,7 +1539,7 @@ fn check_work_cut(scenario: &Scenario, comm: &SimpleCommunicator) -> bool {
         let (fmm, off) = run(&builder, &inputs, kind, comm);
         let off_ok = !fmm.report().work_cut()
             && !fmm.report().recut()
-            && fmm.report().build_timings().cut == Duration::ZERO;
+            && fmm.build_timings().cut == Duration::ZERO;
         let off_model = modelled(&fmm);
         drop(fmm);
         let on = builder.tune(|t| t.work_cut(true));
@@ -1548,13 +1548,13 @@ fn check_work_cut(scenario: &Scenario, comm: &SimpleCommunicator) -> bool {
         let agreed = everywhere(recut, comm) == !everywhere(!recut, comm);
         let on_ok = fmm.report().work_cut() == (size > 1)
             && (size > 1 || !recut)
-            && (fmm.report().build_timings().cut > Duration::ZERO) == (size > 1);
+            && (fmm.build_timings().cut > Duration::ZERO) == (size > 1);
         assert!(
             everywhere(off_ok && on_ok, comm) && agreed,
             "{name}: rank {rank}: off {off_ok}, on {on_ok} (work_cut {}, recut {recut}, cut {:?}), \
              recut agreed {agreed}",
             fmm.report().work_cut(),
-            fmm.report().build_timings().cut
+            fmm.build_timings().cut
         );
         let on_model = modelled(&fmm);
         // The counts by block (the cut's): per level the leaf kinds' sum over the blocks is the
