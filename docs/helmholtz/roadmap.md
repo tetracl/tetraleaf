@@ -7,20 +7,16 @@ Progress is logged in `docs/helmholtz/progress.md`; each task's plan is
 `docs/helmholtz/tasks/<ID>.md`; each milestone's gate report is
 `docs/helmholtz/gates/<milestone>.md`.
 
-Status (2026-12-17, CH4.7b1c): **every milestone closed: HR, H0 to H9** (H9 on 2026-12-17, `docs/helmholtz/gates/H9.md`;
+Status (2026-12-17, CH9.1a2b1): **every milestone closed: HR, H0 to H9** (H9 on 2026-12-17, `docs/helmholtz/gates/H9.md`;
 the gates' reports in `docs/helmholtz/gates/`). The priority list after H9 runs in one session: CHA.5f (#390) done; CH4.7
-split into CH4.7a, CH4.7b1, CH4.7b2 (on the list) and CH4.7c (off it); CH4.7a done (#395: the pool capped by the points,
-the V rule after the plan before the tables); CH4.7b1 split at its plan into CH4.7b1a (no wave count on a level without V
-pairs), CH4.7b1b (the tables' build cost per form and level) and CH4.7b1c (the time rule scored per level); CH4.7b1a done
-(Kathleen's W3 at kD = 10, 10⁻⁸ now at FMM3D's call); CH9.1a2 split into CH9.1a2a and CH9.1a2b, CH9.1a2a done (several
-vectors, potentials only and the memory per node in the FMM3D comparison; taken ahead of items 3–5, the user, 2026-12-17);
-CHA.6 split into CHA.6a–d (all on the list), CHA.6a done (one host plane-wave traversal for both operators,
-`driver::plane`, bit for bit; D9 within noise on locust and aligned on Kathleen, placement on two untouched Kathleen paths
-unaligned, signed off); CH4.7b1 done (CH4.7b1b the build model per class, CH4.7b1c the time rule
-scored per level); next CH9.1a2b, then CH4.7b2, CHA.6b–d,
-CHA.8's device part, CH7.8, CH9.1d. No timed run on
+split into CH4.7a, CH4.7b1, CH4.7b2 (on the list) and CH4.7c (off it); CH4.7a done (#395), CH4.7b1 done (CH4.7b1a #397,
+CH4.7b1b #400: the build model per class, CH4.7b1c #403: the time rule scored per level); CHA.6 split into CHA.6a–d (all on
+the list), CHA.6a done (#399: one host plane-wave traversal for both operators, bit for bit, D9 signed off); CH9.1a2 split
+into CH9.1a2a (done, #398: several vectors, potentials only, the memory per node) and CH9.1a2b, itself split into
+CH9.1a2b1 (done: the volume grid, M26, M33) and CH9.1a2b2 (Laplace's rows); next CH4.7b2, CH9.1a2b2, CHA.6b–d, CHA.8's
+device part, CH7.8, CH9.1d. No timed run on
 the M6. Off the list: eight H4 tasks, CH4.6b, CH4.7c, CH4.9c, CH6.1i, CH2.3e, CH2.3g, CH2.3h, CH2.1d3d, CH2.1d3c3, CHA.7d4,
-CHA.7d5, CH8.6c, CH7.5g, CH7.7, CH7.9, CHA.21 and the other HA tasks (CHA.5g, CHA.5h and CH8.4 done, #393, #396, #394). The project was renamed
+CHA.7d5, CH8.6c, CH7.5g, CH7.7, CH7.9 and the other HA tasks (CHA.5g, CHA.5h, CH8.4 and CHA.21 done, #393, #396, #394, #402). The project was renamed
 tetraleaf on 2026-11-21. The history of this line until H6.G is in
 `progress.md` and in this file's history (`git show 4b5b37f:docs/helmholtz/roadmap.md`); until H1.G
 in `git show 8475009:docs/helmholtz/roadmap.md`; until the H4 gate in `git show
@@ -33,7 +29,7 @@ until CH4.9a2b in `git show 9401720:docs/helmholtz/roadmap.md`; until CH4.9b1 in
 c2ccf51:docs/helmholtz/roadmap.md`; until CH4.9b2 in `git show 2a65aa1:docs/helmholtz/roadmap.md`;
 until CH2.1a in `git show 72bcf40:docs/helmholtz/roadmap.md`; until CH2.1b in `git show
 2413c5b:docs/helmholtz/roadmap.md`; until CH2.1c in `git show b8d37fc:docs/helmholtz/roadmap.md`; until CH2.1e in `git show
-4f8027d:docs/helmholtz/roadmap.md`; until CH2.2a in `git show 49208e4:docs/helmholtz/roadmap.md`; until CH2.2b1 in `git show 63a7a4f:docs/helmholtz/roadmap.md`; until CH2.2b2 in `git show f47d676:docs/helmholtz/roadmap.md`; until CH2.2b3a in `git show 98ca266:docs/helmholtz/roadmap.md`; until CH2.2b3b in `git show 40814db:docs/helmholtz/roadmap.md`; until CH2.2c in `git show 394d928:docs/helmholtz/roadmap.md`; until CH2.3a in `git show 147fb28:docs/helmholtz/roadmap.md`; until CH2.3b in `git show 2f38ccf:docs/helmholtz/roadmap.md`; until CH2.1d2 in `git show db87412:docs/helmholtz/roadmap.md`; until CH2.1d3b in `git show 2d79dff:docs/helmholtz/roadmap.md`; until CH2.1d3c1 in `git show 81bd0c6:docs/helmholtz/roadmap.md`; until CH2.1d3c2 in `git show 78368d2:docs/helmholtz/roadmap.md`; until CH2.5 in `git show 3991d9d5:docs/helmholtz/roadmap.md`; until H2.G in `git show 719be362:docs/helmholtz/roadmap.md`; until CHA.9a1 in `git show 31163a28:docs/helmholtz/roadmap.md`; until CHA.9a2 in `git show 340c8665:docs/helmholtz/roadmap.md`; until CHA.9a3 in `git show c5331c30:docs/helmholtz/roadmap.md`; until CHA.8a in `git show f36be06c:docs/helmholtz/roadmap.md`; until CH2.3f1 in `git show 7b0c8156:docs/helmholtz/roadmap.md`; until CH5.1a in `git show 6fa469bf:docs/helmholtz/roadmap.md`; until CH5.1c1 in `git show 49ca355b:docs/helmholtz/roadmap.md`; until CH5.1c2 in `git show 1b4208ab:docs/helmholtz/roadmap.md`; until CH5.3 in `git show c4b8e7d2:docs/helmholtz/roadmap.md`; until the H5 gate in `git show 4c1d3422:docs/helmholtz/roadmap.md`; until CH5.4b2 in `git show 989f3bb1:docs/helmholtz/roadmap.md`; until the H5 gate's second run in `git show 3b4a1554:docs/helmholtz/roadmap.md`; until CHA.15 in `git show 6b26aff1:docs/helmholtz/roadmap.md`; until CHA.7a1 in `git show a158ea44:docs/helmholtz/roadmap.md`; until CHA.7a2 in `git show 5374aed2:docs/helmholtz/roadmap.md`; until CH8.0a in `git show 993fe2de:docs/helmholtz/roadmap.md`; until CH8.0b in `git show 0b4882f4:docs/helmholtz/roadmap.md`; until CH8.0c1 in `git show 65f8401e:docs/helmholtz/roadmap.md`; until CH8.0c2a in `git show 230d1943:docs/helmholtz/roadmap.md`; until CH8.0c2b in `git show 6c6dea2a:docs/helmholtz/roadmap.md`; until CH8.0c3 in `git show eeabc0d1:docs/helmholtz/roadmap.md`; until CHA.7b in `git show d7490c72:docs/helmholtz/roadmap.md`; until CH8.0d in `git show 8d80aa89:docs/helmholtz/roadmap.md`; until CHA.7c in `git show 1b8a7aac:docs/helmholtz/roadmap.md`; until CHA.7d1 in `git show 79aac917:docs/helmholtz/roadmap.md`; until CHA.7d2 in `git show dec4a6a7:docs/helmholtz/roadmap.md`; until CHA.7d3 in `git show 1bb73c10:docs/helmholtz/roadmap.md`; until CHA.7e1 in `git show 37f6bcda:docs/helmholtz/roadmap.md`; until the plan of 2026-12-12 in `git show 3ec30253:docs/helmholtz/roadmap.md`; until the HR, H0 and H8 gate in `git show 28debd14:docs/helmholtz/roadmap.md`; until the H7 gate in `git show 225bcd35:docs/helmholtz/roadmap.md`; until the H9 gate in `git show 4513c3a5:docs/helmholtz/roadmap.md`; until CH8.4 in `git show c34397fb:docs/helmholtz/roadmap.md`; until CH4.7a in `git show c34397fb:docs/helmholtz/roadmap.md`; until CH4.7b1a in `git show 40e0de5a:docs/helmholtz/roadmap.md`; until CH9.1a2a in `git show 2778dfe0:docs/helmholtz/roadmap.md`; until CH4.7b1b in `git show 2778dfe0:docs/helmholtz/roadmap.md`; until CH4.7b1c in `git show 3e09031a:docs/helmholtz/roadmap.md`.
+4f8027d:docs/helmholtz/roadmap.md`; until CH2.2a in `git show 49208e4:docs/helmholtz/roadmap.md`; until CH2.2b1 in `git show 63a7a4f:docs/helmholtz/roadmap.md`; until CH2.2b2 in `git show f47d676:docs/helmholtz/roadmap.md`; until CH2.2b3a in `git show 98ca266:docs/helmholtz/roadmap.md`; until CH2.2b3b in `git show 40814db:docs/helmholtz/roadmap.md`; until CH2.2c in `git show 394d928:docs/helmholtz/roadmap.md`; until CH2.3a in `git show 147fb28:docs/helmholtz/roadmap.md`; until CH2.3b in `git show 2f38ccf:docs/helmholtz/roadmap.md`; until CH2.1d2 in `git show db87412:docs/helmholtz/roadmap.md`; until CH2.1d3b in `git show 2d79dff:docs/helmholtz/roadmap.md`; until CH2.1d3c1 in `git show 81bd0c6:docs/helmholtz/roadmap.md`; until CH2.1d3c2 in `git show 78368d2:docs/helmholtz/roadmap.md`; until CH2.5 in `git show 3991d9d5:docs/helmholtz/roadmap.md`; until H2.G in `git show 719be362:docs/helmholtz/roadmap.md`; until CHA.9a1 in `git show 31163a28:docs/helmholtz/roadmap.md`; until CHA.9a2 in `git show 340c8665:docs/helmholtz/roadmap.md`; until CHA.9a3 in `git show c5331c30:docs/helmholtz/roadmap.md`; until CHA.8a in `git show f36be06c:docs/helmholtz/roadmap.md`; until CH2.3f1 in `git show 7b0c8156:docs/helmholtz/roadmap.md`; until CH5.1a in `git show 6fa469bf:docs/helmholtz/roadmap.md`; until CH5.1c1 in `git show 49ca355b:docs/helmholtz/roadmap.md`; until CH5.1c2 in `git show 1b4208ab:docs/helmholtz/roadmap.md`; until CH5.3 in `git show c4b8e7d2:docs/helmholtz/roadmap.md`; until the H5 gate in `git show 4c1d3422:docs/helmholtz/roadmap.md`; until CH5.4b2 in `git show 989f3bb1:docs/helmholtz/roadmap.md`; until the H5 gate's second run in `git show 3b4a1554:docs/helmholtz/roadmap.md`; until CHA.15 in `git show 6b26aff1:docs/helmholtz/roadmap.md`; until CHA.7a1 in `git show a158ea44:docs/helmholtz/roadmap.md`; until CHA.7a2 in `git show 5374aed2:docs/helmholtz/roadmap.md`; until CH8.0a in `git show 993fe2de:docs/helmholtz/roadmap.md`; until CH8.0b in `git show 0b4882f4:docs/helmholtz/roadmap.md`; until CH8.0c1 in `git show 65f8401e:docs/helmholtz/roadmap.md`; until CH8.0c2a in `git show 230d1943:docs/helmholtz/roadmap.md`; until CH8.0c2b in `git show 6c6dea2a:docs/helmholtz/roadmap.md`; until CH8.0c3 in `git show eeabc0d1:docs/helmholtz/roadmap.md`; until CHA.7b in `git show d7490c72:docs/helmholtz/roadmap.md`; until CH8.0d in `git show 8d80aa89:docs/helmholtz/roadmap.md`; until CHA.7c in `git show 1b8a7aac:docs/helmholtz/roadmap.md`; until CHA.7d1 in `git show 79aac917:docs/helmholtz/roadmap.md`; until CHA.7d2 in `git show dec4a6a7:docs/helmholtz/roadmap.md`; until CHA.7d3 in `git show 1bb73c10:docs/helmholtz/roadmap.md`; until CHA.7e1 in `git show 37f6bcda:docs/helmholtz/roadmap.md`; until the plan of 2026-12-12 in `git show 3ec30253:docs/helmholtz/roadmap.md`; until the HR, H0 and H8 gate in `git show 28debd14:docs/helmholtz/roadmap.md`; until the H7 gate in `git show 225bcd35:docs/helmholtz/roadmap.md`; until the H9 gate in `git show 4513c3a5:docs/helmholtz/roadmap.md`; until CH8.4 in `git show c34397fb:docs/helmholtz/roadmap.md`; until CH4.7a in `git show c34397fb:docs/helmholtz/roadmap.md`; until CH4.7b1a in `git show 40e0de5a:docs/helmholtz/roadmap.md`; until CH9.1a2a in `git show 2778dfe0:docs/helmholtz/roadmap.md`; until CH4.7b1b in `git show 2778dfe0:docs/helmholtz/roadmap.md`; until CH4.7b1c in `git show 3e09031a:docs/helmholtz/roadmap.md`; until CH9.1a2b1 in `git show 3e09031a:docs/helmholtz/roadmap.md`.
 
 ## How `/next-task` reads this file
 
@@ -129,7 +125,8 @@ no pending run merged on green until the list is done. The earlier list (below) 
    (split at CHA.6a's plan, 2026-12-17, all four on the list)
 4. CHA.8's device part: the shared device plumbing and `helmholtz/device/` split (review 2026-12-16, C19), before CH7.8
 5. CH7.8 The Helmholtz expansions resident on the device (A30, A33, B39, G7)
-6. CH9.1a2 The harness's remaining rows: CH9.1a2a, CH9.1a2b (split at CH9.1a2a's plan, 2026-12-17)
+6. CH9.1a2 The harness's remaining rows: CH9.1a2a, CH9.1a2b (CH9.1a2b1, CH9.1a2b2) (split at CH9.1a2a's and CH9.1a2b1's
+   plans, 2026-12-17)
 7. CH9.1d The matrix beyond the two-hour budget (with G9's per-level table)
 
 Off the list: every other open task (the earlier list's "Off the list" below), and the rest of CHA.8.
@@ -1322,11 +1319,16 @@ Condensed at the gate (2026-12-14); the lines in full in `git show 28debd14:docs
   and PG (`hfmm3d_s_c_g_vec`, `hfmm3d_s_c_p`, `_p_vec`, checked to 3.5·10⁻¹⁶), `helmholtz_fmm3d --vectors`,
   `--no-gradients`, `--node-memory`; the ten rows' dry runs (Kathleen 693424, locust), 5.1 h and 2.0 h of the matrix; 8
   vectors at N ≥ 2·10⁶ `fastker` alone (FMM3D's `default` out of memory). Report `helmholtz-ch9-1a2a.md`. No sign-off.
-- [ ] **CH9.1a2b The new problems: the volume grid and Laplace's rows.** *Done when:* a regular volume grid workload
-  (`grid:<n>`, M26, M33; W1–W4 unchanged point for point) in `helmholtz_workloads` and the harness; the constant density
-  in Laplace's T9 problems (B15) and the T9 sweep under Laplace's defaults (PlaneWave, B14; T9's is `--strategy
-  batched`) as the matrix's `laplace` runs; the 9 rows (m26, m33, b14, b15) with their dry-run seconds on Kathleen and
-  locust and the matrix's cut redone over all 19 rows of CH9.1a2. *Needs:* CH9.1a2a. *Machines:* Kathleen, locust.
+- [ ] **CH9.1a2b The new problems: the volume grid and Laplace's rows.** Split on 2026-12-17 at CH9.1a2b1's plan into
+  CH9.1a2b1 (the volume grid, Helmholtz) and CH9.1a2b2 (Laplace's rows: the Laplace harness, `tetraleaf-bench`,
+  `tools/scaling/`), both on the priority list (item 6).
+- [x] **CH9.1a2b1 The volume grid.** `Workload::Grid` (`grid:<n>`, m³ cell centres), W1–W4 bit for bit; the FMM within ε
+  on 16³ at real, imaginary and complex k; the six `m26`, `m33` rows' dry runs (Kathleen 693489, locust), 0.10 h and 0.12 h.
+  Report `helmholtz-ch9-1a2b1.md`. No sign-off.
+- [ ] **CH9.1a2b2 Laplace's rows.** *Done when:* the constant density in Laplace's T9 problems (B15) and the T9 sweep
+  under Laplace's defaults (PlaneWave, B14; T9's is `--strategy batched`) as the matrix's `laplace` runs; the 3 rows
+  (b14, b15) with their dry-run seconds on Kathleen and locust and the matrix's cut redone over all 19 rows of CH9.1a2.
+  *Needs:* CH9.1a2b1. *Machines:* Kathleen, locust.
 - [x] **CH9.1b The Kathleen runs.** `helmholtz-ch9-1b.md`. 20 rows on one node (692477), four splits (the user: "4 splits
   (Recommended)"), 4 × 10 the node's split; 2 and 4 nodes labelled apart ("As proposed (Recommended)").
 - [x] **CH9.1c The report.** Done in CH9.1c1 and CH9.1c2.

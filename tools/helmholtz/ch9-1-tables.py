@@ -567,8 +567,8 @@ def row_seconds(row: Row, dry: Dry, machine: str, points: Optional[int] = None, 
 
 
 # What a row of CH9.1a2 is estimated from: (a row of the same or a like problem, a factor, the reason). Since
-# CH9.1a2a the memory, vec8 and pot rows have their own dry runs; `matrix` falls back to these where a machine's
-# directories hold none (and no analogue).
+# CH9.1a2a the memory, vec8 and pot rows, and since CH9.1a2b1 the grid rows (`estimate`'s `grid:` branch), have their
+# own dry runs; `matrix` falls back to these where a machine's directories hold none (and no analogue).
 ESTIMATES = {
     "memory": (lambda row: f"{row.id.replace('mem-', '')}", 0.25,
                "one split's two launches of ours at three ε, with the sampler"),
@@ -717,8 +717,9 @@ def cmd_matrix(args):
                 sec[row.id] = None if s is None else s * margin
             elif row.id not in sec:
                 s, note = analogue_seconds(row, rows, measured, machine)
-                if s is None and set(ESTIMATES) & set(row.runs):
-                    # A memory, vec8 or pot row without its own dry run (CH9.1a2a): the estimate of before.
+                if s is None and (set(ESTIMATES) & set(row.runs) or row.case.startswith("grid:")):
+                    # A memory, vec8, pot (CH9.1a2a) or grid (CH9.1a2b1) row without its own dry run: the estimate of
+                    # before.
                     s, note = estimate(row, rows, measured[machine])
                 if s is not None:
                     old = notes.get((machine, row.id), "")

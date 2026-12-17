@@ -218,6 +218,8 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`, reports `results/helmholtz-<i
   vectors and of potentials only (`write_vectors_problem`, `read_sampled_vectors`, `read_full_vectors`, `sample_errors_all`),
   `--vectors`, `--no-gradients` and `--node-memory` in `helmholtz_fmm3d` (`NodeMemory::cells`, one table "Node memory" for
   both examples); the matrix's `vec8` and `pot` modifiers and `memory` runs; `check_fmm3d_measures`' `fmm3d_vectors`.
+- The regular volume grid (CH9.1a2b1; `results/helmholtz-ch9-1a2b1.md`; review M26, M33): `helmholtz_workloads::Workload::Grid`
+  (`grid:<n>`, n = m³ cell centres; the harness's own, not the census's); `check_grid`; the matrix's `m26`, `m33` rows.
 - The final comparison's report (CH9.1c2; `results/helmholtz-ch9-1c.md`): `compare` prints ours' seconds to the microsecond
   below 0.1 s; `ch9-1c-tables.py` reads FMM3D's seconds from the launch logs, counts one run at several ε once, and
   `versus` sets a rerun beside its campaign.

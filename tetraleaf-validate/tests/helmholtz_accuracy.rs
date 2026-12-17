@@ -896,6 +896,7 @@ fn helmholtz_accuracy_harness() {
     check_dipoles(&world);
     check_defaults_dipoles(&world);
     check_oracle_cache(&world);
+    check_grid(&world);
 }
 
 /// The bound's damping factor (Helmholtz CH5.1c2; `Case::diagonal_damping`) on W1 at 4,000 points, kD =
@@ -3742,5 +3743,52 @@ fn check_oracle_cache(world: &SimpleCommunicator) {
     world.barrier();
     if world.rank() == 0 {
         let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+/// Helmholtz CH9.1a2b1: the FMM on the regular volume grid (M26, M33) with the constant density,
+/// under the library's defaults: the relative ℓ2 errors over every point within ε at real, imaginary
+/// (Yukawa) and complex k. Where the machine class's near rules convert every V pair of this small
+/// tree (x86's at kD = 10 + 5i: CI's runner and dps31's AVX2; NEON keeps them), the same case runs again
+/// with the near rules off, so that the far field is exercised on every class: V pairs and the errors
+/// within ε.
+fn check_grid(world: &SimpleCommunicator) {
+    let grid = Workload::from_name("grid:4096", 10.0).expect("a cube");
+    assert_eq!(grid, Workload::Grid { m: 16 });
+    let epsilon = 1e-6;
+    let within = |row: &Row, what: &str| {
+        let errors = *row.errors.last().expect("errors");
+        assert!(
+            errors.iter().all(|e| e.is_finite() && *e <= epsilon),
+            "grid, {what}: {errors:?}"
+        );
+    };
+    for (k, charges) in [
+        ((10.0, 0.0), ChargeKind::Complex),
+        ((0.0, 10.0), ChargeKind::Real),
+        ((10.0, 5.0), ChargeKind::Complex),
+    ] {
+        let mut case = Case::defaults(grid, k, Degrees::Tolerance(epsilon));
+        case.density = Density::Constant;
+        case.charges = charges;
+        case.samples = usize::MAX;
+        let problem = Problem::new(&case);
+        assert_eq!(problem.len(), 4096);
+        let oracle = Oracle::sharded(complex_k(&case), &problem, true, 2, world);
+        let row = run(&case, &problem, &oracle, 2, world).expect("the FMM runs on the grid");
+        within(&row, &format!("k = {k:?}, the defaults"));
+        if row.v_pairs.iter().all(|&n| n == 0) {
+            let far = Case {
+                near_v: VNear::Off,
+                near_wx: WxNear::Off,
+                ..case.clone()
+            };
+            let row = run(&far, &problem, &oracle, 2, world).expect("the FMM runs on the grid");
+            assert!(
+                row.v_pairs.iter().any(|&n| n > 0),
+                "grid at k = {k:?}: no V pair with the near rules off"
+            );
+            within(&row, &format!("k = {k:?}, the near rules off"));
+        }
     }
 }
