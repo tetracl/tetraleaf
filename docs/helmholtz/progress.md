@@ -9549,7 +9549,7 @@ request, using this template:
   and 4 ranks before the revert; they fail without it at 2 ranks (level 4's 33 parts rebuilt over the node).
 - **Checks:** see the PR (the M6: fmt, Clippy of the crates touched, `tetraleaf-tables`' tests, `helmholtz_m2l` and
   `helmholtz_node` at 1, 2 and 4 ranks; Kathleen: `check.sbatch`, `mpi.sbatch`).
-- **Decisions:** question 1 of the PR (keep the assignment after all, or as the rule says).
+- **Decisions:** question 1 (keep the assignment after all?), the user, 2026-12-17: "Q1 as recommended": left out.
 - **Deviations:** none from the plan's reading; the sums' test in the harness's `check_table_store`, not `check_levels`;
   the warm check of `check_table_store` per node, changed for the
   assignment, reverted with it.

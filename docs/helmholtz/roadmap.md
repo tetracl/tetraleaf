@@ -1196,6 +1196,7 @@ Condensed at the gate (2026-12-14); the lines in full in `git show 28debd14:docs
   W1 kD = 250, 500, 1000 at 40 × 1 (Kathleen), the node took 1 of 197 and 6 of 210 diagonal units from its stores (per
   rank: all but 35); a held-unit assignment built per rank's 35 once (−29–31 % thread-s) but the step only −9–10 %, within
   the spread: not worth one by the plan's rule (the new coarse level, 70 % of the work, is built under any owners).
+  *Sign-off:* "Q1 as recommended" (left out), 2026-12-17.
 - [x] **CH8.5 The waves buffer for the levels with V pairs.** `helmholtz-ch8-5.md`, record `docs/helmholtz/tasks/CH8.5.md`:
   a level with waves and no V pair on any rank takes no waves tables, buffer or scratch, keeping its M2L, degrees and cost;
   W1 at 10⁻⁸ (Kathleen 1 × 40) −0.6 GB a node of tables, the 8.6 GB buffer never resident (Pss −0.586 GB), bit for bit.

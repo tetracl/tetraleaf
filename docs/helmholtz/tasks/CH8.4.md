@@ -155,6 +155,8 @@ What it decides, read as fixed here before the runs:
 None (the runs are in the report). The checks of the final tree: see the PR.
 
 ## Open questions
+Signed off 2026-12-17, the user: "Q1 as recommended" (the assignment left out, as the rule reads).
+
 1. The rule fixed before the runs reads the held-unit assignment as not worth one (B − A within A's spread, which one
    slow pass of A set), and it is left out. Keep it instead? It saves 29–31 % of the node's thread-seconds of a warm
    build and 9–10 % of the step's median, costs one all-reduce per fill and four public query functions in
