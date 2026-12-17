@@ -90,6 +90,12 @@ name = "helmholtz_diagonal_pairs"
 [[example]]
 name = "helmholtz_m2l"
 
+# One level's M2L tables per family built at one thread (Helmholtz CH4.7b1b): the points of
+# `TableBuildCosts`; a timing example without MPI, so not registered with templated-examples;
+# run by tools/helmholtz/ch4-7b1b-runs.sh.
+[[example]]
+name = "helmholtz_table_build"
+
 # The Helmholtz RCR M2L per pair on one core (Helmholtz CH4.0i): blocks stored, formed per
 # call, and formed per call in the pair split's order; a timing example without MPI, so not
 # registered with templated-examples; run by hand.

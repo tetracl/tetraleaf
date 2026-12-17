@@ -2,7 +2,8 @@
 //! documentation of [`super`], "The exponential M2L on the device"): a level's V view of its
 //! local window cut into chunks of whole parents, each chunk CH7.5d1's lists
 //! (`tetraleaf_kernels::plane_wave::PlaneWaveLists`) in the order of the host's level call
-//! (`operator_plane_wave.rs`: `PlaneBuffer::chunk`, `sources_by_slot`, `parent_call`).
+//! (`operator_plane_wave.rs`' `PlaneBuffer::chunk`, `driver::plane`'s `sources_by_slot` and
+//! `parent_call`).
 
 use core::ops::Range;
 

@@ -1,39 +1,30 @@
 //! The exponential M2L level call (Helmholtz CH6.1d; CONVENTIONS §3.14, "Merge and shift",
 //! and §3.15, "Exponential M2L"), a private part of the [`operator`](super) module: its
-//! scratch, its order and its pair body ([module documentation](super#m2l)).
+//! scratch, its chunks, its arithmetic and its pair body ([module documentation](super#m2l));
+//! its traversal is the shared `driver::plane` (Helmholtz CHA.6a).
 
-use core::ops::Range;
 use std::sync::PoisonError;
 use std::time::{Duration, Instant};
 
 use tetraleaf_math::Layout;
-use tetraleaf_octree::morton;
 use tetraleaf_plan::lists::VList;
 use tetraleaf_plan::operator::M2l;
 use tetraleaf_plan::store::LevelSlice;
 use tetraleaf_tables::PlaneWaveTables;
-use tetraleaf_tables::geometry::{M2L_OFFSET_COUNT, m2l_offsets};
 use tetraleaf_tables::helmholtz::plane_wave::merge::{MergeLevel, PlaneWaveM2l, add, shift};
 use tetraleaf_tables::helmholtz::plane_wave::pair::shift_add;
 use tetraleaf_tables::helmholtz::plane_wave::{PlaneWaveLevel, PlaneWaveLevelScratch, Precision};
-use tetraleaf_tables::plane_wave::geometry::slot_of;
 use tetraleaf_tables::plane_wave::{CHILDREN, Direction, MergeGeometry, SLOTS};
 
 use super::{HelmholtzOperator, Kernel, Scratch, SimdScalar};
-use crate::driver::{BoxCall, parent_pieces};
+use crate::driver::BoxCall;
+use crate::driver::plane::{self, Part, PlaneKernel, Slots};
 
-/// The slot of the source of V pair (child index o, offset index d) at `8 d + o`, or
-/// [`NO_SLOT`] (`tetraleaf_tables::plane_wave::geometry::slot_of`, tabulated once).
-static SLOT_OF: std::sync::LazyLock<[u8; 8 * M2L_OFFSET_COUNT]> = std::sync::LazyLock::new(|| {
-    let offsets = m2l_offsets();
-    core::array::from_fn(|i| slot_of(i % 8, offsets[i / 8]).map_or(NO_SLOT, |slot| slot as u8))
-});
-
-/// No slot: the offset does not reach the child from the parent's slots.
-const NO_SLOT: u8 = u8::MAX;
-
-/// A slot the parent's computed children do not name.
-const NO_BOX: u32 = u32::MAX;
+/// Under [`PlaneWaveSplit::Auto`], the exponential M2L splits merge and shift by child on a
+/// chunk whose split by parents makes at most 1 / `PLANE_CHILD_SHARE` as many pieces holding a
+/// computed box as the pool has threads (Helmholtz CH6.2f; Laplace's own share is a quarter,
+/// Helmholtz CH6.2i, and the two stay apart, the user at CHA.6a, 2026-12-17).
+const PLANE_CHILD_SHARE: usize = 2;
 
 /// The exponential M2L's part of one thread's scratch: a box's multipole in a frame and its
 /// modes (outgoing); a parent's slots, accumulators and children's incoming waves, a
@@ -46,8 +37,7 @@ const NO_BOX: u32 = u32::MAX;
 pub(super) struct PlaneScratch<T> {
     rotated: Vec<T>,
     modes: Vec<T>,
-    slots: [u32; SLOTS],
-    present: Vec<bool>,
+    slots: Slots,
     accs: Vec<T>,
     incoming: Vec<T>,
     sums: Vec<T>,
@@ -83,8 +73,7 @@ impl<T: SimdScalar> PlaneScratch<T> {
         Self {
             rotated: vec![T::zero(); 2 * n],
             modes: vec![T::zero(); largest(PlaneWaveLevel::mode_len)],
-            slots: [NO_BOX; SLOTS],
-            present: vec![false; a],
+            slots: Slots::new(a),
             accs: vec![T::zero(); a * w],
             incoming: vec![T::zero(); 2 * CHILDREN * w],
             sums: vec![T::zero(); largest(PlaneWaveLevel::sum_len)],
@@ -115,7 +104,7 @@ impl<T: SimdScalar> PlaneScratch<T> {
             + self.sums.len()
             + self.frame.len()
             + self.pair_values;
-        values * size_of::<T>() + self.present.len() + 4 * SLOTS
+        values * size_of::<T>() + self.slots.bytes()
     }
 }
 
@@ -362,11 +351,7 @@ impl<T: SimdScalar> PlaneBuffer<T> {
         let mut count = 0;
         let mut t = start;
         while t < end {
-            let parent = morton::parent(call.index.key(call.level, t));
-            let mut next = t + 1;
-            while next < end && morton::parent(call.index.key(call.level, next)) == parent {
-                next += 1;
-            }
+            let next = plane::parent_end(call, t, end);
             let before = count;
             let mut overflow = false;
             'parent: for u in t..next {
@@ -458,19 +443,9 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
                 start = end;
                 continue;
             }
-            let starts = |t: usize| {
-                t == 0
-                    || morton::parent(index.key(level, start + t))
-                        != morton::parent(index.key(level, start + t - 1))
-            };
-            let computed = |t: usize| !call.view.row(start + t).0.is_empty();
-            let by_child = match buffer.split {
-                PlaneWaveSplit::Parents => false,
-                PlaneWaveSplit::Children => true,
-                PlaneWaveSplit::Auto => {
-                    threads > 1 && 2 * parent_pieces(0..end - start, &starts, &computed) <= threads
-                }
-            };
+            let by_child = plane::by_child(buffer.split, threads, PLANE_CHILD_SHARE, || {
+                plane::pieces(&call, start..end)
+            });
             buffer.counts.chunks += 1;
             buffer.counts.waves += 3 * m * count;
             buffer.counts.by_child += usize::from(by_child);
@@ -491,42 +466,22 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
                     });
                     self.plane_wave_times[level].waves += clock.elapsed();
                     let clock = Instant::now();
-                    let waves = (&buffer.waves[..count * box_waves], &buffer.position[..]);
-                    let tables = (merge, geometry);
-                    let wave = (frame, v, waves);
-                    if by_child {
-                        self.execution.chunks(chunk, size, |i, local, scratch| {
-                            let plane = scratch
-                                .plane
-                                .as_mut()
-                                .expect("the exponential M2L's scratch");
-                            let busy = Instant::now();
-                            child(&call, tables, wave, (start..end, start + i), local, plane);
-                            plane.parts.busy += busy.elapsed();
-                        });
-                    } else {
-                        self.execution.parents(
-                            chunk,
-                            (size, 0),
-                            starts,
-                            |range, chunks, scratch| {
-                                let plane = scratch
-                                    .plane
-                                    .as_mut()
-                                    .expect("the exponential M2L's scratch");
-                                let busy = Instant::now();
-                                parents(
-                                    &call,
-                                    tables,
-                                    wave,
-                                    start + range.start..start + range.end,
-                                    chunks,
-                                    plane,
-                                );
-                                plane.parts.busy += busy.elapsed();
-                            },
-                        );
-                    }
+                    let pass = WavePass {
+                        merge,
+                        geometry,
+                        frame,
+                        v,
+                        waves: &buffer.waves[..count * box_waves],
+                        position: &buffer.position,
+                    };
+                    plane::merge_and_shift(
+                        &mut self.execution,
+                        &pass,
+                        &call,
+                        (start..end, start..end),
+                        (chunk, size),
+                        by_child,
+                    );
                     self.plane_wave_times[level].parents += clock.elapsed();
                 }
             }
@@ -567,185 +522,104 @@ fn outgoing<T: SimdScalar>(
     tables.waves_from_modes(modes, up, down);
 }
 
-/// Merge and shift of `frame` for vector `v` over the parents of the boxes `boxes`, whose
-/// locals are `locals` (consecutive boxes of the level, whole parents): parent by parent
-/// in index order.
-fn parents<T: SimdScalar>(
-    call: &BoxCall<'_, VList, LevelSlice<'_, T>>,
-    tables: (&MergeLevel<T>, &MergeGeometry),
-    wave: (usize, usize, (&[T], &[u32])),
-    boxes: Range<usize>,
-    locals: &mut [T],
-    s: &mut PlaneScratch<T>,
-) {
-    let size = locals.len() / boxes.len();
-    let mut t = boxes.start;
-    while t < boxes.end {
-        let end = parent_end(call, t, boxes.end);
-        let run = &mut locals[(t - boxes.start) * size..(end - boxes.start) * size];
-        let children = sources_by_slot(call, tables.1, t..end, s);
-        parent_call(tables, wave, children, (t, size), run, s);
-        t = end;
-    }
+/// One pass (vector `v`, `frame`) of a chunk of an exponential M2L level call: the arithmetic
+/// the traversal (`driver::plane`) calls per parent, on `waves`, the up and down waves of
+/// `frame` of the chunk's sources, each at its `position`.
+struct WavePass<'a, T: SimdScalar> {
+    merge: &'a MergeLevel<T>,
+    geometry: &'a MergeGeometry,
+    frame: usize,
+    v: usize,
+    waves: &'a [T],
+    position: &'a [u32],
 }
 
-/// The end of the run of boxes from `t` that share its parent, at most `end`.
-fn parent_end<T>(call: &BoxCall<'_, VList, LevelSlice<'_, T>>, t: usize, end: usize) -> usize {
-    let parent = morton::parent(call.index.key(call.level, t));
-    let mut next = t + 1;
-    while next < end && morton::parent(call.index.key(call.level, next)) == parent {
-        next += 1;
-    }
-    next
-}
+/// Per direction of the frame, every accumulator over its slots present (each source's waves
+/// times its source shift, from zero); each child's accumulators added in order and its child
+/// shift; each child's up and down waves into a local in the frame, added rotated back; the
+/// parts timed on the thread's clock.
+impl<T: SimdScalar> PlaneKernel<T> for WavePass<'_, T> {
+    type Scratch = Scratch<T>;
+    type Plane = PlaneScratch<T>;
+    type Mark = Instant;
 
-/// Merge and shift of `frame` for vector `v` into box `t` alone, whose local is `local`,
-/// the boxes `chunk` being whole parents (the split by child): its parent's run of boxes
-/// and their sources by slot, as the parent's call has them, then the call for this child
-/// alone, so the child's local gets the parent's call's arithmetic in its order.
-fn child<T: SimdScalar>(
-    call: &BoxCall<'_, VList, LevelSlice<'_, T>>,
-    tables: (&MergeLevel<T>, &MergeGeometry),
-    wave: (usize, usize, (&[T], &[u32])),
-    (chunk, t): (Range<usize>, usize),
-    local: &mut [T],
-    s: &mut PlaneScratch<T>,
-) {
-    if call.view.row(t).0.is_empty() {
-        return;
+    #[inline]
+    fn plane<'s>(&self, scratch: &'s mut Scratch<T>) -> &'s mut PlaneScratch<T> {
+        scratch
+            .plane
+            .as_mut()
+            .expect("the exponential M2L's scratch")
     }
-    let parent = morton::parent(call.index.key(call.level, t));
-    let mut first = t;
-    while first > chunk.start && morton::parent(call.index.key(call.level, first - 1)) == parent {
-        first -= 1;
-    }
-    let siblings = first..parent_end(call, t, chunk.end);
-    let (boxes, computed) = sources_by_slot(call, tables.1, siblings, s);
-    let o = morton::child_index(call.index.key(call.level, t));
-    debug_assert!(computed & (1 << o) != 0, "a box with a V row is computed");
-    parent_call(tables, wave, (boxes, 1 << o), (t, local.len()), local, s);
-}
 
-/// The children `children` of one parent (consecutive boxes) by child index, and the
-/// computed ones (with a V row) as a mask; their sources into `s.slots` by slot.
-fn sources_by_slot<T>(
-    call: &BoxCall<'_, VList, LevelSlice<'_, T>>,
-    geometry: &MergeGeometry,
-    children: Range<usize>,
-    s: &mut PlaneScratch<T>,
-) -> ([usize; CHILDREN], u8) {
-    let mut boxes = [usize::MAX; CHILDREN];
-    let mut computed = 0u8;
-    for t in children {
-        let o = morton::child_index(call.index.key(call.level, t));
-        boxes[o] = t;
-        if !call.view.row(t).0.is_empty() {
-            computed |= 1 << o;
-        }
+    #[inline]
+    fn slots(plane: &mut PlaneScratch<T>) -> &mut Slots {
+        &mut plane.slots
     }
-    if computed == 0 {
-        return (boxes, computed);
-    }
-    s.slots.fill(NO_BOX);
-    for (o, &t) in boxes.iter().enumerate() {
-        if computed & (1 << o) == 0 {
-            continue;
-        }
-        let (sources, offsets) = call.view.row(t);
-        for (&source, &d) in sources.iter().zip(offsets) {
-            let slot = SLOT_OF[8 * d as usize + o];
-            assert_ne!(slot, NO_SLOT, "a V pair lies in the parent's slots");
-            debug_assert!(geometry.direction(slot as usize, o).is_some(), "a V pair");
-            s.slots[slot as usize] = source;
-        }
-    }
-    (boxes, computed)
-}
 
-/// Merge and shift of `frame` for vector `v` into the children `serve` of one parent
-/// (`boxes` by child index; the computed children, or one of them under the split by
-/// child), the sources by slot in `s.slots`, whose locals are `locals` from box `first`,
-/// `size` values per box: per direction of the frame, every accumulator whose mask holds a
-/// child served sums its slots present in ascending order, each source's waves times its
-/// source shift, from zero; each child served adds its accumulators in ascending mask order
-/// and multiplies by its child shift; then each child served with waves converts its up
-/// and its down waves into a local in the frame and adds it rotated back. A child's
-/// arithmetic does not depend on the others served.
-fn parent_call<T: SimdScalar>(
-    (merge, geometry): (&MergeLevel<T>, &MergeGeometry),
-    (frame, v, (waves, position)): (usize, usize, (&[T], &[u32])),
-    (boxes, serve): ([usize; CHILDREN], u8),
-    (first, size): (usize, usize),
-    locals: &mut [T],
-    s: &mut PlaneScratch<T>,
-) {
-    if serve == 0 {
-        return;
+    #[inline]
+    fn geometry(&self) -> &MergeGeometry {
+        self.geometry
     }
-    let tables = merge.tables();
-    let w = tables.wave_len();
-    let n = Layout::new(tables.p()).len();
-    // Per child, whether it received up waves (0) and down waves (1).
-    let mut has = [[false; 2]; CHILDREN];
-    for direction in [0, 1].map(|half| Direction::ALL[2 * frame + half]) {
-        let half = usize::from(!direction.is_up());
-        let accumulators = geometry.accumulators(direction);
-        // The accumulators of the children served, each over its slots in order.
-        let clock = Instant::now();
-        for (a, accumulator) in accumulators.iter().enumerate() {
-            s.present[a] = false;
-            if accumulator.mask & serve == 0 {
-                continue;
-            }
-            let acc = &mut s.accs[a * w..(a + 1) * w];
-            for &slot in &accumulator.slots {
-                let source = s.slots[slot as usize];
-                if source == NO_BOX {
-                    continue;
-                }
-                if !s.present[a] {
-                    acc.fill(T::zero());
-                    s.present[a] = true;
-                }
-                let at = (2 * position[source as usize] as usize + half) * w;
-                let factors = merge
-                    .source_shift(direction, slot as usize)
-                    .expect("a slot of an accumulator has a shift");
-                shift_add(acc, &waves[at..at + w], factors);
-            }
-        }
-        let shifted = Instant::now();
-        s.parts.shifts += shifted - clock;
-        // Each child served: its accumulators in order, then its shift.
-        for (o, has) in has.iter_mut().enumerate() {
-            if serve & (1 << o) == 0 {
-                continue;
-            }
-            let incoming = &mut s.incoming[(2 * o + half) * w..(2 * o + half + 1) * w];
-            for (a, accumulator) in accumulators.iter().enumerate() {
-                if s.present[a] && accumulator.mask & (1 << o) != 0 {
-                    let acc = &s.accs[a * w..(a + 1) * w];
-                    if has[half] {
-                        add(incoming, acc);
-                    } else {
-                        incoming.copy_from_slice(acc);
-                        has[half] = true;
-                    }
-                }
-            }
-            if has[half] {
-                shift(incoming, merge.child_shift(direction, o));
-            }
-        }
-        s.parts.children += shifted.elapsed();
+
+    #[inline]
+    fn frame(&self) -> usize {
+        self.frame
     }
-    // Each child's local: the sums of its up and down waves, the local in the frame, and
-    // back into the box's frame.
-    let clock = Instant::now();
-    for (o, has) in has.iter().enumerate() {
-        if !has[0] && !has[1] {
-            continue;
+
+    #[inline]
+    fn merge_source(
+        &self,
+        (direction, half): (Direction, usize),
+        (a, first): (usize, bool),
+        (slot, source): (u8, u32),
+        s: &mut PlaneScratch<T>,
+    ) {
+        let w = self.merge.tables().wave_len();
+        let acc = &mut s.accs[a * w..(a + 1) * w];
+        if first {
+            acc.fill(T::zero());
         }
+        let at = (2 * self.position[source as usize] as usize + half) * w;
+        let factors = self
+            .merge
+            .source_shift(direction, slot as usize)
+            .expect("a slot of an accumulator has a shift");
+        shift_add(acc, &self.waves[at..at + w], factors);
+    }
+
+    #[inline]
+    fn merge_end(&self, _: Direction, _: usize, _: &mut PlaneScratch<T>) {}
+
+    #[inline]
+    fn gather_accumulator(
+        &self,
+        (half, o): (usize, usize),
+        (a, first): (usize, bool),
+        s: &mut PlaneScratch<T>,
+    ) {
+        let w = self.merge.tables().wave_len();
+        let incoming = &mut s.incoming[(2 * o + half) * w..(2 * o + half + 1) * w];
+        let acc = &s.accs[a * w..(a + 1) * w];
+        if first {
+            incoming.copy_from_slice(acc);
+        } else {
+            add(incoming, acc);
+        }
+    }
+
+    #[inline]
+    fn gather_end(&self, (direction, half): (Direction, usize), o: usize, s: &mut PlaneScratch<T>) {
+        let w = self.merge.tables().wave_len();
+        let incoming = &mut s.incoming[(2 * o + half) * w..(2 * o + half + 1) * w];
+        shift(incoming, self.merge.child_shift(direction, o));
+    }
+
+    /// Its up and its down waves (those it has) into a local in the frame, added rotated back
+    /// into vector `v`'s local of the box.
+    #[inline]
+    fn convert(&self, o: usize, has: [bool; 2], local: &mut [T], s: &mut PlaneScratch<T>) {
+        let tables = self.merge.tables();
+        let (w, n) = (tables.wave_len(), Layout::new(tables.p()).len());
         let local_len = tables.local_planes() * n;
         let frame_local = &mut s.frame[..local_len];
         frame_local.fill(T::zero());
@@ -757,8 +631,26 @@ fn parent_call<T: SimdScalar>(
                 tables.add_local_from_sums(sums, half == 0, frame_local);
             }
         }
-        let at = (boxes[o] - first) * size + v * local_len;
-        tables.add_local_from_frame(frame, frame_local, &mut locals[at..at + local_len]);
+        let at = self.v * local_len;
+        tables.add_local_from_frame(self.frame, frame_local, &mut local[at..at + local_len]);
     }
-    s.parts.conversions += clock.elapsed();
+
+    #[inline]
+    fn mark(&self) -> Instant {
+        Instant::now()
+    }
+
+    #[inline]
+    fn split(&self, part: Part, from: Instant, s: &mut PlaneScratch<T>) -> Instant {
+        let now = Instant::now();
+        let parts = &mut s.parts;
+        let time = match part {
+            Part::Shifts => &mut parts.shifts,
+            Part::Children => &mut parts.children,
+            Part::Conversions => &mut parts.conversions,
+            Part::Busy => &mut parts.busy,
+        };
+        *time += now - from;
+        now
+    }
 }

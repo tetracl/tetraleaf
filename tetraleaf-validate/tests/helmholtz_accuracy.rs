@@ -3120,6 +3120,29 @@ fn check_table_store(world: &SimpleCommunicator) {
                     );
                 }
             }
+            // The model beside each family's build (Helmholtz CH4.7b1b): none for the RCR tables
+            // (their translations are not modelled); for a family's level 0 where it holds no part,
+            // and for the waves and the diagonal form positive where it holds one (Dense's and
+            // Classes' matrices are not modelled).
+            assert!(
+                row.table_levels.iter().all(|t| t.modelled.is_none()),
+                "{what}"
+            );
+            for f in &row.family_tables {
+                for (l, t) in f.levels.iter().enumerate() {
+                    let m = t.modelled.expect("a family's level has the model");
+                    let held = t.built + t.reused > 0;
+                    let priced = f.family != TableFamily::Matrices;
+                    assert!(
+                        m.is_finite()
+                            && m >= 0.0
+                            && (held || m == 0.0)
+                            && (!held || !priced || m > 0.0),
+                        "{what}, {:?}, level {l}: {t:?}",
+                        f.family
+                    );
+                }
+            }
             // Under Rotation every level's RCR parts follow k̂_l and the degrees alone; under the
             // defaults a level's M2L (waves, Batched, the form) also follows the tree's shape and
             // the budgets, so a level may hold RCR M2L tables at one k and none at the other, and
