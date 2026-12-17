@@ -145,10 +145,29 @@ changes, so no MPI list beyond the crate's test.
   bound is 10⁻¹² of the largest value, far below every ε of the matrix.
 - Risk: locust shared with two other sessions' timings; the dry run waits.
 
+## What was done
+
+- The driver, the files, `helmholtz_fmm3d`'s options, `NodeMemory::cells`, the runs script's modifiers and memory runs and
+  the tables' φ-only matches and memory model, as "Changes" says; the tests as "Tests that prove it" (`fmm3d_vectors` in
+  `check_fmm3d_measures`, `cells_match_the_table`, the selftest's cases), the M6 smokes recorded in the report §2.
+- The dry runs: Kathleen job 693424 (node-c11b-011, 44 launches, 5 failed) and locust (12:29–12:48, `GATE=1`, 44, 2
+  failed), every output of ours parsed; the failures FMM3D's memory with 8 vectors at N ≥ 2·10⁶ (report §3), so the matrix's
+  `v8-w1-500` and `v8-w3-100` take `fastker` alone. The cut: the ten rows 5.09 h (Kathleen) and 2.00 h (locust) of the
+  matrix, the memory rows in at 12 hours, the vec8 and pot rows not run (report §5).
+- Report `tetraleaf-validate/results/helmholtz-ch9-1a2a.md`.
+
+## Deviations
+
+- The memory rows run one untimed launch per split of SPLITS (the campaign's one split), not one launch at "the split"
+  as first written; corrected in "Changes" at the self-review.
+- The Kathleen dry job ran from a second tree (`src/tbetcke_h-ch9-1a2a-dry`) after its first submission failed on the
+  options' quoting, while `check.sbatch` ran in the branch's tree at cc3bee3c; locust's dry run used cc3bee3c's driver, and
+  the self-review's driver fix was relinked there afterwards and checked byte for byte (report, "Deviations").
+
 ## Pending runs
 
-(filled in step 6)
+None.
 
 ## Open questions
 
-(none yet)
+None.
