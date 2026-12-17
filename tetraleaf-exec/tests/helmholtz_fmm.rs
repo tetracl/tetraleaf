@@ -431,7 +431,7 @@ fn check_empty_boxes(scenario: &Scenario, comm: &SimpleCommunicator) -> [usize; 
 /// bound, the settings reported as built, the leaves by level summing to the leaves, 2
 /// threads the one-thread output bit for bit and on P ranks the one-rank FMM's bit for bit:
 /// deterministic and rank-invariant at each leaf size; and the other kinds' level calls timed
-/// (`HelmholtzReport::kind_timings`).
+/// (`HelmholtzFmm::kind_timings`).
 fn check_leaf_sizes(scenario: &Scenario, comm: &SimpleCommunicator) {
     let inputs = Inputs::new(scenario, 1, comm);
     let kind = scenario.charges;
@@ -782,7 +782,7 @@ fn check_complex_pruning_default(scenario: &Scenario, comm: &SimpleCommunicator)
 /// contributions below a hundredth of ε, so the errors stay within this ratio.
 const PRUNING_RATIO: f64 = 1.1;
 
-/// The build by part (Helmholtz CH4.0h; `HelmholtzReport::build_timings`) of `builder`, built
+/// The build by part (Helmholtz CH4.0h; `HelmholtzFmm::build_timings`) of `builder`, built
 /// once more under a wall clock: the octree, the routes, the plan, the operator and its RCR
 /// tables timed, the tables within the operator, the steps' sum within the wall time of
 /// `build`; and the operator's RCR tables store M2L blocks only on the levels whose M2L is

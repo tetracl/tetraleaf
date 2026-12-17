@@ -178,7 +178,7 @@
 //! this machine, [`P2pChoice::Reference`] the trusted slower path
 //! (`tetraleaf_ref::helmholtz::p2p::p2p`). The choice changes the output only in the last bits
 //! (the kernel's accuracy contract, the [`operator`](super::operator) module documentation,
-//! "P2P kernel"); `HelmholtzReport::p2p_kernel` reports the kernel that runs. It also chooses
+//! "P2P kernel"); the operator's [`HelmholtzOperator::p2p_kernel`] gives the kernel that runs. It also chooses
 //! P2M and L2P (Helmholtz CH4.9a2b and CH4.9b2): the batched kernels of
 //! `tetraleaf_tables::helmholtz::leaf` under every ISA, the reference's per-point calls under
 //! [`P2pChoice::Reference`] or with `HelmholtzTuning::reference_leaves` (the operator module
@@ -485,7 +485,7 @@ pub enum VRaisedPrice {
     /// The higher of that and the waves' cost per box with a V row at p_w
     /// ([`DiagonalCosts::plane_wave`]) over the V entries per leaf that the per-pair price
     /// leaves ([`raised_crossover`]), the leaves and entries counted from the octree's keys
-    /// and the point counts before the plan (`HelmholtzReport::raised_v_shapes`): on a sparse
+    /// and the point counts before the plan: on a sparse
     /// raised level the waves cost per box, so a pair saves more than the constant says
     /// (CH4.3b2b's report §6). Where the level's boxes with a V row are leaves this is the
     /// crossover that [`VAfterPlan::RaisedLevels`] finds after a first plan, in one plan. The
@@ -554,7 +554,7 @@ pub enum YukawaVPrice {
     /// degree given, per pair), and where a level's price or grouping changed the plan is built
     /// again before the operator, which keeps the first plan's choice (its level and diagonal
     /// shapes) and sizes its buffers from the second plan
-    /// (`HelmholtzReport::yukawa_replanned`; its time in [`HelmholtzBuildTimings::replan`]).
+    /// (its time in [`HelmholtzBuildTimings::replan`]).
     /// A measurement setting, not adopted; kept until Helmholtz CH2.1d3c3 decides it (CHA.5b).
     Chosen,
 }
@@ -574,6 +574,9 @@ impl std::fmt::Display for YukawaVPrice {
 /// rule of `tetraleaf_plan::interaction_manager` less what the empty-box rule leaves out and
 /// the pairs between leaves that the V rule converts at the per-pair crossover: the leaves'
 /// V rows of that rule's plan.
+///
+/// Doc-hidden with its one source, `HelmholtzReport::raised_v_shapes` (Helmholtz CHA.5h).
+#[doc(hidden)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct LeafVShape {
     /// The leaves with a V entry.
@@ -823,7 +826,7 @@ impl HelmholtzFmmBuilder {
     /// The octree's refinement target, points per leaf (default
     /// [`default_max_points_per_leaf`] of the tolerance and the P2P kernel's ISA, agreed over
     /// the ranks; [`DEFAULT_MAX_POINTS_PER_LEAF`](crate::fmm::DEFAULT_MAX_POINTS_PER_LEAF) before Helmholtz CH4.0d3). The leaf rule
-    /// refines further where k needs it. `HelmholtzReport::max_points_per_leaf` reports the
+    /// refines further where k needs it. [`HelmholtzFmm::max_points_per_leaf`] reports the
     /// target used.
     pub fn max_points_per_leaf(mut self, max_points_per_leaf: usize) -> Self {
         self.max_points_per_leaf = Some(max_points_per_leaf);
@@ -988,9 +991,8 @@ impl HelmholtzFmmBuilder {
     /// Builders that share the stores share the parts of their levels (`tetraleaf_tables::helmholtz::store`): an FMM at the same k on
     /// the same domain, or at k doubled, takes from the store every level it shares with an
     /// earlier one. The output is the one without a store, bit for bit;
-    /// `HelmholtzReport::table_build`, `HelmholtzReport::diagonal_table_build`,
-    /// `HelmholtzReport::matrix_table_build` and `HelmholtzReport::plane_wave_table_build` report
-    /// the builds per level. The stores are in memory, in one process: each rank has its own.
+    /// [`HelmholtzFmm::build_timings`]' [`tables`](HelmholtzBuildTimings::tables) gives the
+    /// tables' build time by part. The stores are in memory, in one process: each rank has its own.
     pub fn table_store(mut self, stores: TableStores) -> Self {
         self.table_stores = Some(stores);
         self
@@ -2127,6 +2129,9 @@ impl std::fmt::Display for GlobalAssignment {
 /// The shared ancestors' locals as built on one rank (Helmholtz CH8.6b;
 /// `HelmholtzReport::global_locals`): counts of the plan and of its local exchange, no value of the
 /// FMM reads them. All zero under [`GlobalAssignment::Shared`] and on one rank.
+///
+/// Doc-hidden with its one source, `HelmholtzReport::global_locals` (Helmholtz CHA.5h).
+#[doc(hidden)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct GlobalLocalsReport {
     /// The `Global` boxes of level ≥ 2 this rank shares and computes (its assignee).
@@ -2146,6 +2151,9 @@ pub struct GlobalLocalsReport {
 /// measurement behind CH8.1b's byte cap for the replicated top (proposal §6.6; the top R of
 /// `tetraleaf_plan::exchange::TopExchange`, docs/design/scale-out.md §4.3). Counts and sizes of
 /// the plan and the exchanges as built; no value of the FMM reads them.
+///
+/// Doc-hidden with its one source, `HelmholtzReport::level_memory` (Helmholtz CHA.5h).
+#[doc(hidden)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct LevelMemory {
     /// The boxes this rank holds on the level, each with a multipole: its own, the `Global`
@@ -2191,7 +2199,7 @@ pub struct LevelMemory {
 }
 
 /// The wall time of [`HelmholtzFmmBuilder::build`] by step on this rank (Helmholtz CH4.0h;
-/// `HelmholtzReport::build_timings`), on the calling thread's clock: the collective steps
+/// [`HelmholtzFmm::build_timings`]), on the calling thread's clock: the collective steps
 /// include the wait for the other ranks. No value of the FMM depends on it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct HelmholtzBuildTimings {

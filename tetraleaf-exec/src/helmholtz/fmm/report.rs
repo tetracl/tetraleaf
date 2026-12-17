@@ -1,6 +1,8 @@
 //! The report of a built [`HelmholtzFmm`] (Helmholtz CHA.5g; review 2026-12-16, P22): how the build chose,
 //! counted and measured, apart from the facade, which keeps the evaluations and the problem it solves (the
-//! octree, the plan, the domain, the degrees, the level count, the densities, the gradients).
+//! octree, the plan, the domain, the degrees, the level count, the densities, the gradients), and what Laplace's
+//! `Fmm` gives every user (Helmholtz CHA.5h: `placement`, `device_counters`, `build_timings`, `kind_timings`,
+//! `max_points_per_leaf`, back on the facade).
 //!
 //! [`HelmholtzFmm::report`] borrows the facade; every getter is the facade's getter of before, with the same
 //! name, signature and value. Doc-hidden, as the measurement settings of [`HelmholtzTuning`] are: the
