@@ -13,6 +13,7 @@
 //! | W2 at n | W2's sphere at a fixed n, the cap at r times the density ([`Workload::W2n`]; Yukawa, Helmholtz CH2.3d2) | about (1 + (r − 1) · 0.067) n |
 //! | W3 | uniform random points in the cube | `n`; [`Workload::w3_resolved`] at ten per wavelength (the examples' `w3`; §9.1's W3 is 10⁶ points, `w3:1000000`) |
 //! | W4 | a distribution of the Laplace gates ([`Distribution`]) | `n` |
+//! | grid | a regular volume grid: the m³ cell centres of the root cube ([`Workload::Grid`]; review 2026-12-03, M26; Helmholtz CH9.1a2b1; the harness's own, not the census's) | m³ |
 //!
 //! Charges are not part of a workload yet. The module is MPI-free. [`Workload::from_name`] reads
 //! the examples' `--workload` names.
@@ -80,6 +81,14 @@ pub enum Workload {
         /// The number of points.
         n: usize,
     },
+    /// A regular volume grid (Helmholtz CH9.1a2b1; review 2026-12-03, M26, and 2026-12-08, M33):
+    /// the m³ cell centres ((i + ½)/m, (j + ½)/m, (k + ½)/m) of the root cube, x fastest, then y,
+    /// then z; independent of kD. The interior of a lattice cancels more of the field than W1's
+    /// sphere does. Not ported from the census spike.
+    Grid {
+        /// The points per side.
+        m: usize,
+    },
 }
 
 impl Workload {
@@ -100,11 +109,12 @@ impl Workload {
             Workload::W2n { n, refine } => format!("W2 (n = {n}, cap × {refine})"),
             Workload::W3 { n } => format!("W3 (N = {n})"),
             Workload::W4 { distribution, n } => format!("W4 {} (N = {n})", distribution.name()),
+            Workload::Grid { m } => format!("grid (N = {})", m * m * m),
         }
     }
 
-    /// The points at wavenumber `kd` (W1 and W2 depend on it; W1n, W2n, W3 and W4 do not), each
-    /// strictly inside [`DOMAIN`].
+    /// The points at wavenumber `kd` (W1 and W2 depend on it; W1n, W2n, W3, W4 and the grid do
+    /// not), each strictly inside [`DOMAIN`].
     pub fn points(&self, kd: f64) -> Vec<[f64; 3]> {
         match *self {
             Workload::W1 => Workload::W1n { n: w1_count(kd) }.points(kd),
@@ -141,6 +151,12 @@ impl Workload {
                     .map(|p| p.map(|c| MARGIN + (1.0 - 2.0 * MARGIN) * 0.5 * (c + 1.0)))
                     .collect()
             }
+            Workload::Grid { m } => {
+                let centre = |i: usize| (i as f64 + 0.5) / m as f64;
+                (0..m * m * m)
+                    .map(|p| [centre(p % m), centre(p / m % m), centre(p / (m * m))])
+                    .collect()
+            }
         }
     }
 }
@@ -151,8 +167,9 @@ impl Workload {
     /// kD = 100, 5.0·10⁸ at kD = 500, not §9.1's W3 of 10⁶ points, which is `w3:1000000`; Helmholtz
     /// CHA.5d, review 2026-12-08, B32); `w1:<n>` ([`Workload::W1n`]),
     /// `w2:<n>` ([`Workload::W2n`], the cap at ten times the density) and `w2:<n>x<r>` (at r times),
-    /// `w3:<n>`, `w4-<distribution>:<n>` ([`Distribution::from_name`]); `None` for anything else,
-    /// a count of 0 or a cap below the density of the rest (r < 1).
+    /// `w3:<n>`, `w4-<distribution>:<n>` ([`Distribution::from_name`]), `grid:<n>` with n = m³
+    /// ([`Workload::Grid`], Helmholtz CH9.1a2b1); `None` for anything else, a count of 0, a grid's
+    /// count that is no cube or a cap below the density of the rest (r < 1).
     pub fn from_name(name: &str, kd: f64) -> Option<Self> {
         let count = |n: &str| n.parse::<usize>().ok().filter(|&n| n > 0);
         match name.split_once(':') {
@@ -171,6 +188,11 @@ impl Workload {
                 Some(Workload::W2n { n, refine })
             }
             Some(("w3", n)) => Some(Workload::W3 { n: count(n)? }),
+            Some(("grid", n)) => {
+                let n = count(n)?;
+                let m = (n as f64).cbrt().round() as usize;
+                (m * m * m == n).then_some(Workload::Grid { m })
+            }
             Some((w4, n)) => Some(Workload::W4 {
                 distribution: Distribution::from_name(w4.strip_prefix("w4-")?)?,
                 n: count(n)?,
@@ -352,6 +374,37 @@ mod tests {
         ] {
             assert_eq!(Workload::from_name(bad, kd), None, "{bad}");
         }
+    }
+
+    /// The volume grid (Helmholtz CH9.1a2b1): m³ cell centres, x fastest, named by its count.
+    #[test]
+    fn the_grid_is_the_cell_centres() {
+        assert_eq!(
+            Workload::from_name("grid:1000000", 30.0),
+            Some(Workload::Grid { m: 100 })
+        );
+        assert_eq!(
+            Workload::from_name("grid:1", 30.0),
+            Some(Workload::Grid { m: 1 })
+        );
+        for bad in ["grid:999", "grid:0", "grid:x", "grid:", "grid"] {
+            assert_eq!(Workload::from_name(bad, 30.0), None, "{bad}");
+        }
+        let grid = Workload::Grid { m: 3 };
+        let points = grid.points(500.0);
+        assert_eq!(points, grid.points(1.0), "independent of kD");
+        assert_eq!(points.len(), 27);
+        assert!(inside(&points));
+        let c = |i: usize| (i as f64 + 0.5) / 3.0;
+        for k in 0..3 {
+            for j in 0..3 {
+                for i in 0..3 {
+                    assert_eq!(points[i + 3 * (j + 3 * k)], [c(i), c(j), c(k)]);
+                }
+            }
+        }
+        assert_eq!(grid.name(), "grid (N = 27)");
+        assert_eq!(Workload::Grid { m: 100 }.name(), "grid (N = 1000000)");
     }
 
     #[test]

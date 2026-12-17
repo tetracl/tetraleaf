@@ -28,8 +28,8 @@
 #           build that fits the machine's memory (default both, `default` and `fastker`): `default` failed
 #           on Kathleen's 180 GB at W2, kD = 500, and took 442-447 GB on locust at W1, kD = 1000 (CH4.5),
 #           so W2 above kD = 500 and W1 at 1000 take `fastker` alone on both, W1 at 700 on Kathleen
-# needs     - (the harness runs it) or a2 (a feature of CH9.1a2b, the grid and Laplace's rows; listed with an
-#           estimated time; CH9.1a2a enabled the vec8, pot and memory rows)
+# needs     - (the harness runs it) or a2 (a feature of CH9.1a2b2, Laplace's rows; listed with an estimated time;
+#           CH9.1a2a enabled the vec8, pot and memory rows, CH9.1a2b1 the volume grid `grid:<n>`)
 # origin    CH9.1, or the gate's finding (review date and ID)
 
 # Tier 1: CH9.1's core. W1-W4 over D1's range under the library's defaults, both FMM3D builds, matched
@@ -134,15 +134,15 @@
 
 # Tier 4: the H2 gate's Also (review 2026-12-03; the user, 2026-12-04: "Accept all (Recommended)"). B19 is
 # every constant-density row's all-target ℓ2 (`cross`); L8 a recorded no in CH9.1c, no run.
-4 m26-re-30  grid:1000000@30/constant  complex charges T3 cross       K,L          a2 2026-12-03 M26
-4 m26-re-100 grid:1000000@100/constant complex charges T3 cross       K,L          a2 2026-12-03 M26
-4 m26-yk-10  grid:1000000@i10/constant real    charges T3 cross       K,L          a2 2026-12-03 M26
-4 m26-yk-100 grid:1000000@i100/constant real   charges T3 cross       K,L          a2 2026-12-03 M26
+4 m26-re-30  grid:1000000@30/constant  complex charges T3 cross       K,L          -  2026-12-03 M26
+4 m26-re-100 grid:1000000@100/constant complex charges T3 cross       K,L          -  2026-12-03 M26
+4 m26-yk-10  grid:1000000@i10/constant real    charges T3 cross       K,L          -  2026-12-03 M26
+4 m26-yk-100 grid:1000000@i100/constant real   charges T3 cross       K,L          -  2026-12-03 M26
 
 # Tier 5: the H5 gate's Also (review 2026-12-06 and 2026-12-08; the user, 2026-12-07 and 2026-12-08:
 # "Accept all (Recommended)"). A18 and A20 are in tier 2 and on every header; B24 in M21's rows.
-5 m33-5      grid:1000000@100+5i/constant  complex charges T3 cross      K,L       a2 2026-12-08 M33
-5 m33-10     grid:1000000@100+10i/constant complex charges T3 cross      K,L       a2 2026-12-08 M33
+5 m33-5      grid:1000000@100+5i/constant  complex charges T3 cross      K,L       -  2026-12-08 M33
+5 m33-10     grid:1000000@100+10i/constant complex charges T3 cross      K,L       -  2026-12-08 M33
 5 m18-30     w1:716000@100          complex charges T3 cross          K,L          -  2026-12-08 M18
 5 m18-40     w1:1274000@100         complex charges T3 cross          K,L          -  2026-12-08 M18
 5 m18-250    w1:4478000@250         complex charges T3 cross          K,L          -  2026-12-08 M18
