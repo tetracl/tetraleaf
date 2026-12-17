@@ -192,6 +192,9 @@ under the quiet gate with the load average, 14:12–14:44 GMT. Report `tetraleaf
 
 ## Open questions
 
+Both signed off on #400 (the user, 2026-12-17: "Q1 and Q2 as recommended"): RCR's model fitted on k̂ ≤ 22, its range
+stated; CH4.7b2 fits a load factor per class on its campaign's builds (an Also on its line).
+
 1. RCR's M2L tables: the model fitted on k̂ ≤ 22, its range stated (recommended), or CH4.7b2 reading RCR's build from a
    table of measured builds.
 2. x86's in-FMM builds of the diagonal form and the waves at 1.3–1.7× the one-thread model: CH4.7b2 fits a load factor

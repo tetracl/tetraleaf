@@ -9665,7 +9665,8 @@ request, using this template:
   - The quadrature is built twice on a waves level with V pairs under the assigned locals on several ranks (W3 at kD = 100,
     4 × 10: 36 ms of "replan" in a 1.41 s build).
 - **Checks:** see the PR (the M6).
-- **Decisions:** two questions (RCR's range; x86's load factor), the PR's.
+- **Decisions:** questions 1 (RCR's model on k̂ ≤ 22) and 2 (a load factor per class in CH4.7b2), the user on #400,
+  2026-12-17: "Q1 and Q2 as recommended".
 - **Self-review** (a subagent): see the PR.
 - **Deviations:** the quadrature timed after the tables; Batched's range p ≤ 20 (its dense budget); no iprec 1 point; RCR's
   constants a variant set after the held-out data; the waves read per rank in the FMM; CH4.5's large cases added; the

@@ -14,7 +14,7 @@ the V rule after the plan before the tables); CH4.7b1 split at its plan into CH4
 pairs), CH4.7b1b (the tables' build cost per form and level) and CH4.7b1c (the time rule scored per level); CH4.7b1a done
 (Kathleen's W3 at kD = 10, 10⁻⁸ now at FMM3D's call); CH9.1a2 split into CH9.1a2a and CH9.1a2b, CH9.1a2a done (several
 vectors, potentials only and the memory per node in the FMM3D comparison; taken ahead of items 3–5, the user, 2026-12-17);
-CHA.6 in another session; CH4.7b1b in its PR (the build model per class, two questions); next CH4.7b1c, CH9.1a2b, then
+CHA.6 in another session; CH4.7b1b done (the build model per class); next CH4.7b1c, CH9.1a2b, then
 CH4.7b2, CHA.8's device part, CH7.8, CH9.1d. No timed run on
 the M6. Off the list: eight H4 tasks, CH4.6b, CH4.7c, CH4.9c, CH6.1i, CH2.3e, CH2.3g, CH2.3h, CH2.1d3d, CH2.1d3c3, CHA.7d4,
 CHA.7d5, CH8.6c, CH7.5g, CH7.7, CH7.9, CHA.21 and the other HA tasks (CHA.5g, CHA.5h and CH8.4 done, #393, #396, #394). The project was renamed
@@ -883,7 +883,8 @@ CH4.8a, CH4.8b and H4.G condensed at its second run (2026-11-25), in full in `gi
 - [x] **CH4.7b1b The tables' build cost per form and level.** `TableBuildCosts` per class (x86, NEON; read by no default):
   Batched, the diagonal tables, the waves and their quadrature fit out of sample at one thread (medians 0.010–0.14), RCR on
   k̂ ≤ 22 (question 1); in the FMM NEON fits, x86's diagonal and waves cost 1.3–1.7× (question 2). Report
-  `tetraleaf-validate/results/helmholtz-ch4-7b1b.md`, record `docs/helmholtz/tasks/CH4.7b1b.md`.
+  `tetraleaf-validate/results/helmholtz-ch4-7b1b.md`, record `docs/helmholtz/tasks/CH4.7b1b.md`. Signed off on #400:
+  "Q1 and Q2 as recommended" (RCR's model on k̂ ≤ 22; a load factor per class fitted in CH4.7b2).
 - [ ] **CH4.7b1c The time rule's choices scored per level.** *Done when:* on cases outside its fit (A10: W2; the levels
   of CH4.6a2 §5–§6), each level in the time rule's range run under each form it weighs (the waves, the diagonal form, RCR;
   `M2lOverride`), three launches per setting, and the rule's choice scored against the fastest measured, on AVX-512, AVX2
