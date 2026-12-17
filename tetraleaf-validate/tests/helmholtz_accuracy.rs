@@ -2924,7 +2924,8 @@ fn check_family_tables(world: &SimpleCommunicator) {
 /// level (degrees, parts and bytes those of the case without a store); under Rotation the
 /// second case takes every part of its levels below the new coarse level 2 from the store,
 /// under the defaults (three levels, first far level 2) levels 0–1 hold no part, as no
-/// translation is built above the first far level (Helmholtz CH8.3); the store's bytes reported.
+/// translation is built above the first far level (Helmholtz CH8.3); the store's bytes reported;
+/// the sums over the ranks (Helmholtz CH8.4) between the largest rank's and the ranks times it.
 fn check_table_store(world: &SimpleCommunicator) {
     let workload = Workload::W1n { n: 3000 };
     for defaults in [false, true] {
@@ -2960,6 +2961,29 @@ fn check_table_store(world: &SimpleCommunicator) {
                     plain_level.built + plain_level.reused,
                     "{what}, level {l}"
                 );
+            }
+            // The sums over the ranks (Helmholtz CH8.4): at least the largest rank's, at most the
+            // ranks times it, and at one rank the same.
+            let ranks = world.size() as usize;
+            let families = row.family_tables.iter().flat_map(|f| &f.levels);
+            for t in row.table_levels.iter().chain(families) {
+                for (total, largest) in [(t.built_total, t.built), (t.reused_total, t.reused)] {
+                    assert!(
+                        largest <= total && total <= ranks * largest,
+                        "{what}: {t:?}"
+                    );
+                }
+                assert!(
+                    t.seconds <= t.seconds_total && t.seconds_total <= ranks as f64 * t.seconds,
+                    "{what}: {t:?}"
+                );
+                if ranks == 1 {
+                    assert_eq!(
+                        (t.built_total, t.reused_total, t.seconds_total),
+                        (t.built, t.reused, t.seconds),
+                        "{what}"
+                    );
+                }
             }
             // Under Rotation every level's RCR parts follow k̂_l and the degrees alone; under the
             // defaults a level's M2L (waves, Batched, the form) also follows the tree's shape and

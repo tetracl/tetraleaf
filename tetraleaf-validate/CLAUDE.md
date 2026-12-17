@@ -155,7 +155,8 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`, reports `results/helmholtz-<i
 - Workloads and the leaf rule's trees (CH3.0b; `W1n` CH2.1b, `W2n` CH2.3d2): `helmholtz_workloads`;
   `tests/helmholtz_leaves.rs`, the ignored `tests/helmholtz_leaves_sweep.rs`.
 - The accuracy harness (CH3.1c, then every task that measured the FMM; each `Case` field and option names
-  its task): `helmholtz_accuracy`; example `helmholtz_accuracy` (`--levels` and its tables);
+  its task): `helmholtz_accuracy`; example `helmholtz_accuracy` (`--levels` and its tables, with the parts and
+  thread-seconds summed over the ranks, CH8.4);
   `check_harness`, `check_fmm`, `check_levels`, `check_defaults` and one check per feature. The work per
   level and kind of every rank and its per-run fit (CHA.7d1; `Row::rank_work`, `Row::work_fit`, `--work`), the
   cost model with fixed constants (CHA.7d2; `Row::work_costs`, `Row::work_model`, net of the diagonal form's

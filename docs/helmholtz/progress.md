@@ -9525,6 +9525,37 @@ request, using this template:
 - **Laplace:** not touched, but for one line of a crate-private module doc (`kinds.rs`).
 - **Follow-ups:** none.
 
+## 2026-12-17: CH8.4 The table store under the tables per node
+- **Done** (`/next-task CH8.4`, by name, off the list): the reuse of a sweep under per node measured on W1's sphere at
+  7,957,747 points, kD = 250, 500, 1000 in one launch at 40 × 1 (Kathleen job 693341, five settings × three launches),
+  report `tetraleaf-validate/results/helmholtz-ch8-4.md`, record `docs/helmholtz/tasks/CH8.4.md`. The harness's level
+  tables sum the parts and thread-seconds over the ranks (`TableLevel::built_total`, `reused_total`, `seconds_total`;
+  "built Σ", "reused Σ", "thread-s Σ"). `helmholtz_m2l`'s `check_octave_per_node`: the RCR (Rotation) and diagonal
+  octaves per node bit for bit with the storeless FMM, the node's reuse printed. Scripts `tools/helmholtz/ch8-4-runs.sh`,
+  `ch8-4-tables.py`.
+- **Findings:**
+  - The loss: per node the node took 1 of 197 and 6 of 210 diagonal units (none of 84 and 20 RCR parts) from its stores
+    at kD = 500 and 1000; per rank a rank builds 35 and 4 there.
+  - An assignment keeping a part's owner (a unit some rank's store holds to the lowest such rank, one all-reduce over the
+    node) made the node build per rank's 35 and 4 once, −29–31 % of the node's diagonal thread-seconds, no bit changed;
+    the tables step's median −0.058 s (kD = 500) and −0.316 s (kD = 1000), −9–10 %, each within the larger spread (A's
+    0.184 and 0.641 s, one slow pass): **not worth one** by the plan's rule. Reverted on the branch (`e54c713b`).
+  - Why: the new coarse level (p = 241, 70 % of the diagonal work) is new at every kD and built under any owners, and
+    the fill's buffers, windows and the leader's copy (499 MB) are the rest of the step. Per node without reuse is 8.8×
+    faster than per rank with a full store at kD = 1000 (2.89 against 25.41 s).
+- **Tests:** `check_octave_per_node` (bit for bit at k and 2k; a node of one rank takes every finer level); the
+  harness's `check_table_store` holds the sums between the largest rank's and the ranks times it. The reverted
+  assignment's tests (`store_held.rs`, `held_units_stay_with_their_holders`, the node's octave asserted) passed at 1, 2
+  and 4 ranks before the revert; they fail without it at 2 ranks (level 4's 33 parts rebuilt over the node).
+- **Checks:** see the PR (the M6: fmt, Clippy of the crates touched, `tetraleaf-tables`' tests, `helmholtz_m2l` and
+  `helmholtz_node` at 1, 2 and 4 ranks; Kathleen: `check.sbatch`, `mpi.sbatch`).
+- **Decisions:** question 1 (keep the assignment after all?), the user, 2026-12-17: "Q1 as recommended": left out.
+- **Deviations:** none from the plan's reading; the sums' test in the harness's `check_table_store`, not `check_levels`;
+  the warm check of `check_table_store` per node, changed for the
+  assignment, reverted with it.
+- **Laplace:** not touched (the Helmholtz harness, a test, scripts, docs).
+- **Follow-ups:** none.
+
 ## 2026-12-17: CH4.7a The build's fixed steps on small trees
 - **Done** (`/next-task CH4.7`, item 2 of the priority list after H9; CH4.7 split at the plan into CH4.7a, b1, b2 on the
   list and c off it, the user: "a, b1, b2 on; c off (Recommended)"): the pool built after step 2, its threads capped at

@@ -1271,6 +1271,13 @@ pub struct TableLevel {
     pub seconds: f64,
     /// The level's bytes, the largest rank's.
     pub bytes: usize,
+    /// The parts built, summed over the ranks (Helmholtz CH8.4): under the tables per node the
+    /// node's builds, each rank its share; per rank, every rank's.
+    pub built_total: usize,
+    /// The parts reused, summed over the ranks (Helmholtz CH8.4).
+    pub reused_total: usize,
+    /// The built parts' thread-seconds, summed over the ranks (Helmholtz CH8.4).
+    pub seconds_total: f64,
 }
 
 /// The build of the RCR tables per level (Helmholtz CH2.2a), reduced over the ranks
@@ -1315,10 +1322,13 @@ fn reduce_table_build<C: CommunicatorCollectives>(
         .collect();
     let mut largest = vec![0.0f64; local.len()];
     comm.all_reduce_into(&local[..], &mut largest[..], SystemOperation::max());
+    let mut total = vec![0.0f64; local.len()];
+    comm.all_reduce_into(&local[..], &mut total[..], SystemOperation::sum());
     let levels = largest[..4 * report.levels.len()]
         .chunks(4)
+        .zip(total.chunks(4))
         .enumerate()
-        .map(|(l, v)| {
+        .map(|(l, (v, t))| {
             let k = tables.k_hat(l);
             TableLevel {
                 k_hat: (k.re, k.im),
@@ -1328,6 +1338,9 @@ fn reduce_table_build<C: CommunicatorCollectives>(
                 reused: v[1] as usize,
                 seconds: v[2],
                 bytes: v[3] as usize,
+                built_total: t[0] as usize,
+                reused_total: t[1] as usize,
+                seconds_total: t[2],
             }
         })
         .collect();
