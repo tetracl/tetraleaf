@@ -114,8 +114,41 @@ Outputs to `fmm-archive/{kathleen,locust}/runs/ch9-1c2/`; the report carries the
   names both.
 - The trace's levels on the build-dominated cases are milliseconds: the stage table and the build parts carry the cause.
 
+## Done (2026-12-17)
+- `helmholtz_fmm3d compare`: ours' `build s` and `run s` to the microsecond below 0.1 s (`seconds_cell`).
+- `ch9-1c-tables.py`: FMM3D's call and tree seconds from the launch logs (`log_seconds`); `f` prints seconds to the
+  microsecond below 0.1 s; one run counted once (`Case.run_key`, `same_runs`; the device's in `device`); the memory columns
+  named; `device`'s summary led by the evaluation ratios; `versus`. Selftest cases for each.
+- The report `tetraleaf-validate/results/helmholtz-ch9-1c.md`; the roadmap: CH9.1c2, CH9.1c and CH9.1 ticked, Alsos on
+  CH4.7 and CH9.1d; `tetraleaf-validate/CLAUDE.md` a line.
+
+## Results of the checks
+- `ch9-1c-tables.py selftest`, `common.py selftest`: ok.
+- `cargo fmt --check`; `cargo clippy -p tetraleaf-validate --all-targets` with and without `rustfft`; `cargo doc
+  --no-deps -p tetraleaf-validate` with `-D warnings`: clean (the M6). The example built on Kathleen (job 693293) and on
+  locust with and without `cuda`.
+- The M6 smoke (correctness only): `compare` on W1 at kD = 10, 2 × 3, ε 10⁻³ and 10⁻⁶: `build s`, `run s` to six
+  decimals, read by `common.compare_rows`; one checksum at both ε.
+- The reruns: Kathleen 414 launches, locust 510, every one exit 0; each case one checksum over its splits and launches;
+  ours within ε at the samples on every launch (at most 0.335 ε and 0.360 ε). Checksums against the campaigns: equal but
+  Kathleen's six dipole cases (CH9.0c3, merged after CH9.1b), which have no crosscheck in the matrix: the crosschecks
+  stand.
+
+## Deviations
+- **locust rerun too** (beyond the sign-off's "Rerun on Kathleen"): B38's aim was both machines' "ours" at the defaults
+  H9 closes with, and CH7.6 ran at dd7dc6e9, before CH8.3, CH8.5 and CHA.5e; the host and the device reran there
+  (51 min). The rerun moved locust's cases by a geometric mean of 1.025, every checksum the same.
+- **locust's first start was stopped** before any launch: the Mac lane's D9 (CHA.5f) held locust (its `tetraleaf-bench`
+  is counted by the gate, so ours waited); the campaign started at 01:07 after the D9 runs, both lanes told.
+- **Kathleen's rerun ran on node-c11a-037**, its trace on node-c11a-002, FMM3D's calls on node-c11a-091 (CH9.1b): one
+  node model, exclusive.
+- **The traces' one launch of ours** is noisier than the campaign's best of two at milliseconds (W1 at kD = 10: 35.8 ms
+  against 5.5 ms of build): the causes read the build's parts of each case's best launch, the trace the stage.
+- **B41's compiler**: locust's `fastker` C++ kernels were compiled by clang 17.0.6 (its Fortran by GCC 11.4.1), not GCC
+  alone as the review read.
+
 ## Pending runs
-(filled in step 6)
+None.
 
 ## Open questions
-(filled when they arise)
+None.
