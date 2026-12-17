@@ -96,7 +96,7 @@ launch() {
     esac
     [ -n "$P2P" ] && extra+=(--p2p "$P2P")
     # Word splitting of the launcher is intended.
-    # shellcheck disable=SC2046
+    # shellcheck disable=SC2046,SC2207
     local command=($(mpi) "$binary" --workload "$workload" --kd "$kd" --eps "$eps" --settings defaults --levels
         --evaluations 2 --threads "$cores" ${extra[@]+"${extra[@]}"})
     local md=$out/$stage/$n.md err=$out/$stage/$n.err
