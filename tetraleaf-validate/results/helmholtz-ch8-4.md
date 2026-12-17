@@ -24,7 +24,7 @@ tests found that at k doubled under `NodeTables::PerNode` rank 1 of 2 rebuilt le
   (23.35 of 33.16 thread-s, 35 units of about 0.67 s) and is built under both assignments: the slowest rank builds one of
   its units (0.70 s) either way, and the rest of its 1.80 s is the fill's buffers, windows and the leader's copy, which
   no owner changes. The RCR parts are fewer than the ranks (20 at kD = 1000) and the fill's time is its largest part's
-  (CH8.0c3 §4): 0.87–0.94 s under every setting.
+  (CH8.0c3 §4): 0.87–0.94 s under every per-node setting.
 - **Per node against per rank.** Without any reuse the fill per node (2.89 s at kD = 1000, cold) is 8.8× faster than
   per rank with a full store (25.41 s; cold per rank 35.72 s): the per-rank store saves 29 %, the per-node fill 92 %.
 - **Kept.** The harness's level tables now sum the parts and thread-seconds over the ranks (`built Σ`, `reused Σ`,
@@ -146,7 +146,7 @@ cold 0.522, 0.532, 0.524. At kD = 1000 A 2.187, 1.940, 2.572; B 1.786, 1.799, 1.
 ## Reproduction
 
 ```sh
-# Kathleen, from the branch's tree: binary A with node_tables.rs as on main, binary B with the assignment (6918a7a0)
+# Kathleen, from the branch's tree: binary A with node_tables.rs as on main, binary B with the assignment (`103fcb66`, the library of 6918a7a0)
 cargo build --release -p tetraleaf-validate --example helmholtz_accuracy    # each, copied to runs/ch8-4/bin/
 BIN_A=…/helmholtz_accuracy-a BIN_B=…/helmholtz_accuracy-b tools/helmholtz/ch8-4-runs.sh runs/ch8-4/timed timed
 python3 tools/helmholtz/ch8-4-tables.py runs/ch8-4/timed

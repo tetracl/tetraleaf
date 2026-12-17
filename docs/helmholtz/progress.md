@@ -9520,11 +9520,12 @@ request, using this template:
 - **Tests:** `check_octave_per_node` (bit for bit at k and 2k; a node of one rank takes every finer level); the
   harness's `check_table_store` holds the sums between the largest rank's and the ranks times it. The reverted
   assignment's tests (`store_held.rs`, `held_units_stay_with_their_holders`, the node's octave asserted) passed at 1, 2
-  and 4 ranks before the revert; they fail without it at 2 ranks (rank 1 rebuilt level 4's 33 parts).
+  and 4 ranks before the revert; they fail without it at 2 ranks (level 4's 33 parts rebuilt over the node).
 - **Checks:** see the PR (the M6: fmt, Clippy of the crates touched, `tetraleaf-tables`' tests, `helmholtz_m2l` and
   `helmholtz_node` at 1, 2 and 4 ranks; Kathleen: `check.sbatch`, `mpi.sbatch`).
 - **Decisions:** question 1 of the PR (keep the assignment after all, or as the rule says).
-- **Deviations:** none from the plan's reading; the warm check of `check_table_store` per node, changed for the
+- **Deviations:** none from the plan's reading; the sums' test in the harness's `check_table_store`, not `check_levels`;
+  the warm check of `check_table_store` per node, changed for the
   assignment, reverted with it.
 - **Laplace:** not touched (the Helmholtz harness, a test, scripts, docs).
 - **Follow-ups:** none.

@@ -140,12 +140,14 @@ What it decides, read as fixed here before the runs:
   one of them warm (the node's sum the same, 72), so that check counted over the node.
 - Runs (Kathleen): job 693340 built binary A (the tree at `f1fa410b` with `node_tables.rs` as on `main`), job 693341
   built B (`103fcb66`), ran the smoke stage (all five settings, checksums equal) and the timed stage (15 launches,
-  node-c11a-010, 07:38–08:01). `ch8-4-tables.py`: the report's §2 and §3.
+  node-c11a-010, 07:36–08:01). `ch8-4-tables.py`: the report's §2 and §3.
 - The reading: B below A by 0.058 s (kD = 500) and 0.316 s (kD = 1000), the larger spreads 0.184 and 0.641 s: not
   below by more than the spread, so **not worth one**. As the plan says, the assignment's code left the branch
   (`e54c713b` reverts `166a552d`, the assignment in `node_tables.rs` and `103fcb66`); the harness's sums stay, and
   `check_octave_per_node` stays as a record (bit for bit, the node's counts printed, full reuse asserted on a node of one
   rank only).
+- Deviation: the sums' test went into the harness's `check_table_store` (its rows with a store and several ranks),
+  not `check_levels` as planned.
 - Merged `origin/main` (CHA.5g's `HelmholtzFmm::report`, the H9 gate): the new checks call the getters through
   `report()`.
 
