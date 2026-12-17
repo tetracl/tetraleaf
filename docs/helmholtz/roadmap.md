@@ -17,11 +17,11 @@ stays off and 40 × 1 the faster split at four nodes on W1 and the under-resolve
 (item 22): done with H7.G (the Helmholtz device path f64 on CUDA and the CPU runtime, every kind on the device by default;
 CH7.6 on locust: the host ÷ FMM3D 0.33, the device's evaluation ÷ FMM3D's 0.21 and 1.18× the host's 1 × 72, the per-call
 regions its cost). Mac lane (item 23): CH9.0a, CH0.8b, CH9.0b, CH9.1a (CH9.1a1) and CH9.1c1 done (and, off the list,
-CH9.0c1–c3 and CHA.5a–e); next CH9.1c2 (with H7.G's Alsos, among them ours rerun on Kathleen at the current `main`), H9.G. No timed run
+CH9.0c1–c3 and CHA.5a–e); CH9.1c2 done 2026-12-17 (CH9.1's report, `helmholtz-ch9-1c.md`; ours rerun on both machines); next H9.G. No timed run
 on the M6. Off the list: eight H4 tasks, CH4.6b, CH4.9c, CH6.1i, CH2.3e, CH2.3g, CH2.3h, CH2.1d3d, CH2.1d3c3, CHA.7d4,
 CHA.7d5, CH8.4, CH8.6c, CH7.5g, CH7.7, CH7.8 (first for the device after H9.G), CH7.9, CHA.5g, CHA.21, CH9.0c, CH9.1a2 and
 CH9.1d (which holds the earlier reviews' Alsos for CH9.1). The project was renamed tetraleaf on 2026-11-21. Of H9, CH9.0a,
-CH9.0b, CH9.1a1, CH9.1b and CH9.1c1 are done. The history of this line until H6.G is in
+CH9.0b, CH9.1 (CH9.1a1, CH9.1b, CH9.1c1, CH9.1c2) are done. The history of this line until H6.G is in
 `progress.md` and in this file's history (`git show 4b5b37f:docs/helmholtz/roadmap.md`); until H1.G
 in `git show 8475009:docs/helmholtz/roadmap.md`; until the H4 gate in `git show
 4d28d41:docs/helmholtz/roadmap.md`; until its second run in `git show 03bc2bd:docs/helmholtz/roadmap.md`;
@@ -833,6 +833,12 @@ CH4.8a, CH4.8b and H4.G condensed at its second run (2026-11-25), in full in `gi
   level 3 (0.88×), in that scoring. *Needs:* CH4.5. *Machines:* Kathleen, locust.
   Also (review 2026-12-16, A31): W2 at kD = 10 on locust as a test case (0.007 s at 10⁻³ and 10⁻⁸, the latter one leaf;
   0.021 s at 10⁻⁶, flagged against FMM3D): every flagged case of the final comparison is a build loss on a small problem.
+  Also (CH9.1c2 §3–§4, the traces of all nine flagged runs): those nine as its test cases on both machines (Kathleen's W1,
+  W2, W3 at kD = 10 and W4's sphere at 10⁻³; locust's W2, W3 at kD = 10 and W4's cube at 10⁻³); the plane-wave tables priced
+  beside Batched's matrices and the diagonal tables (41 ms of a 50 ms build on Kathleen's W3 at kD = 10, 10⁻⁸); each
+  thread's scratch sized for the tables (6.8 ms at 1 × 72 on 1,276 points); a one-leaf tree built with only the steps a
+  direct sum needs (the settings, octree, counts, scratch and replan: 3.8–4.2 ms against FMM3D's 2.7–5.0 ms call on W1, W2
+  at kD = 10).
 - CH4.6a The optional rustfft back end of the φ step. Added at CH0.9 (D7; the user on #264,
   2026-11-26: "Q1-3 as recommended"; proposal §6.7, §10). Split on 2026-11-26 into CH4.6a1–a3,
   measuring before the second grid is built (the user: "Split a1/a2/a3 (Recommended)"); rustfft
@@ -1244,7 +1250,7 @@ Condensed at the gate (2026-12-14); the lines in full in `git show 28debd14:docs
   the dipoles' P2M 0.18–0.24× `main`'s and the evaluations 0.77–0.99×, with the errors equal (Kathleen 692691, locust).
   A dipole's P2M now costs 1.8–2.3× a charge's (it was 8–11×); P2L is still too rare to measure. Off the list (the user
   on #365: "1-3 as recommended").
-- [ ] **CH9.1 The final comparison with FMM3D.** Added on 2026-11-07 (the user: "can you
+- [x] **CH9.1 The final comparison with FMM3D.** Added on 2026-11-07 (the user: "can you
   schedule an in depth comparison with fmm3d when all optimizations are applied?"), after the
   last optimisation: H4 to H8 closed and every default signed off (D7, D8, the device
   `Auto`). Our FMM with its defaults beside `hfmm3d` (the `default` and `fastker` builds,
@@ -1281,6 +1287,8 @@ Condensed at the gate (2026-12-14); the lines in full in `git show 28debd14:docs
   H6.G, H7.G, H8.G, CH9.0. *Machines:* locust, Kathleen. Split on 2026-12-12 (the plan to H9.G, decisions 3, 9 and 11)
   into CH9.1a–c, with CH7.6 its locust runs: the matrix in tiers within about 12 hours per machine, the rows beyond it
   listed as not run, each with a follow-up.
+  Done in CH9.1a (CH9.1a1), CH9.1b, CH7.6 and CH9.1c (CH9.1c1–c2): the report `tetraleaf-validate/results/helmholtz-ch9-1c.md`;
+  CH9.1a2 and CH9.1d off the list with the rows beyond the two-hour budget.
 - [x] **CH9.1a The harness and the matrix.** *Done when:* CH9.1's matrix written out in tiers (the core rows first:
   W1–W4 over D1's range under the defaults, both FMM3D builds, matched accuracy; then the "Also" rows by the gate that
   asked for them), each row with its machine and its time from a dry run, the total within about 12 hours per machine
@@ -1307,11 +1315,8 @@ Condensed at the gate (2026-12-14); the lines in full in `git show 28debd14:docs
   ours at four splits (the user, 2026-12-15: "4 splits (Recommended)"): 4 × 10 the node's split under `Assigned` (A27);
   ours ÷ FMM3D gmean 0.48–0.52, 9 cases flagged (kD = 10, W4's sphere), the dipole rows rerun on CH9.0c2a's P2P; 2 and 4
   nodes labelled apart (the user: "As proposed (Recommended)"), efficiency to 4 nodes 0.46–0.74.
-- [ ] **CH9.1c The report.** *Done when:* CH9.1's *Done when* on the two machines, from CH9.1b's and CH7.6's tables:
-  every case where FMM3D is more than 1.1× faster at matched accuracy traced to its stage and level, with its cause or a
-  follow-up task; the rows not run listed, each with a follow-up; the open tasks off the list ranked by the cases they
-  would move. *Needs:* CH9.1b, CH7.6, CH9.0b, H7.G, H8.G. Split on 2026-12-14 into CH9.1c1 and CH9.1c2 (the Mac lane,
-  to have the tools ready before the campaign lands; the user: "yes, start option 1"; record `docs/helmholtz/tasks/CH9.1c1.md`).
+- [x] **CH9.1c The report.** Done in CH9.1c1 (the tools) and CH9.1c2 (the report, `helmholtz-ch9-1c.md`); split on
+  2026-12-14 (the Mac lane, the user: "yes, start option 1").
 - [x] **CH9.1c1 The report's tools.** Record `docs/helmholtz/tasks/CH9.1c1.md`. *Done when:* `helmholtz_fmm3d compare` prints our seconds per level and kind
   (table "Levels"); `tools/helmholtz/ch9-1c-tables.py` makes the comparison at both matches (ours build + one evaluation
   over FMM3D's faster build's call, the evaluations after which ours is ahead, the memory), flags every case above 1.1×
@@ -1319,21 +1324,11 @@ Condensed at the gate (2026-12-14); the lines in full in `git show 28debd14:docs
   stage `trace` (FMM3D's timed builds and ours, one launch each) and makes the trace by stage and level, the accuracy
   table and the rows not run with their follow-ups, each with a selftest case; an M6 smoke run through every stage and
   table (correctness only). *Needs:* CH9.1a1. *Machines:* none timed.
-- [ ] **CH9.1c2 The report from the campaign.** CH9.1c's *Done when* on CH9.1c1's tools: the `trace` stage on each
-  machine's flagged cases, each traced case's cause or follow-up task, the rows not run each with its follow-up, the
-  off-list tasks ranked by the cases they would move. Also (review 2026-12-14, B34): the memory column names peak or growth, on both sides. Also (CH9.1b): Kathleen's
-  out-dir is `fmm-archive/kathleen/runs/ch9-1b/node-current` (the dipole rows on CH9.0c2a's P2P), its trace list the
-  report's §3; ours read at each case's best split of four, ties to the split with more ranks. Also (CH8.9): CH9.1b's
-  multi-node rows ran under the 4 GiB cap, the default from CH8.2 to CH8.9 (1 GiB since; −1.1 % at 4 × 40 in CH8.9 §2):
-  the report names it beside them. *Needs:* CH9.1c1, CH9.1b, CH7.6, CH9.0b, H7.G, H8.G.
-  *Machines:* Kathleen, locust (the trace only).
-  Also (review 2026-12-16, B38; the H7 gate, the user: "Rerun on Kathleen (Recommended)"): ours rerun on Kathleen's 17 rows
-  at the current `main` (about 20 minutes on one node, FMM3D's calls reused), so both machines' "ours" are the defaults H9
-  closes with. Also (review 2026-12-16, A31, B39–B41, A30): the traces name the stage of all 13 flags (the build on each);
-  times printed in µs below 0.1 s and a problem with identical trees over ε counted once; the machines reported apart,
-  never pooled, with FMM3D's compiler, threads, binding and whether `fastker` vectorises on aarch64; the device rows led by
-  their evaluation ratios, W1 at kD = 10 counted once; the ranking of off-list tasks puts CH7.8 first for the device rows
-  (CH7.6 §4 its baseline).
+- [x] **CH9.1c2 The report from the campaign.** Report `tetraleaf-validate/results/helmholtz-ch9-1c.md`, record
+  `docs/helmholtz/tasks/CH9.1c2.md`. Ours rerun at `main` 94e4059f on Kathleen (job 693293) and locust (the device too), the
+  campaigns' FMM3D calls reused (B38): ours ÷ FMM3D 0.44 / 0.46 on Kathleen (47 runs), 0.33 / 0.34 on locust (49); all 9
+  flags (5 and 4) traced to the build on small problems (the M2L tables, the scratch, the fixed steps), follow-up CH4.7;
+  the device's evaluation 0.20 of FMM3D's, 1.19× the host's 1 × 72 (CH7.8 first); locust's `fastker` scalar (B41).
 - [ ] **CH9.1d The matrix beyond the two-hour budget.** Added at CH9.1a1 (the user on #344, 2026-12-13, given in the Kathleen lane and relayed by it: Q1 "Yes", Q2 "Yes", Q3 "the two-hour budget (Kathleen lane's proposal)"), off the priority list and not
   in H9.G's *Needs*. *Done when:* the rows of `tools/helmholtz/ch9-1-matrix.txt` the two-hour campaign leaves out run
   or each closed with a reason, among them the gates' findings that asked CH9.1 for them: the H4 gate's B11 (both FMM3D
@@ -1344,7 +1339,10 @@ Condensed at the gate (2026-12-14); the lines in full in `git show 28debd14:docs
   the H5 gate's M33 (the grid under complex k) and M18 (real k at 30–40 points per wavelength); A18's and A20's other
   rows; tier 1's kD = 30, 250 and W3 at N = 10⁶, kD = 500, W4 at kD = 1 and 100; the rest of tier 2; tier 6; D1's six ε
   and the four splits on the core rows. Report CH9.1a1's dry-run times (`helmholtz-ch9-1a.md`). *Needs:* CH9.1a2 (for its
-  rows), CH9.1b, CH7.6. *Machines:* Kathleen, locust.
+  rows), CH9.1b, CH7.6. *Machines:* Kathleen, locust. Also (CH9.1c2): CH9.1b's multi-node rows rerun at the closing
+  defaults (the top's cap 1 GiB, `MultipoleBuffers::Shared`; CH9.1b ran 4 GiB and `PerLevel`); its rows read as CH9.1c2's
+  (µs below 0.1 s, one run at several ε counted once); FMM3D's locust reference with SCTL vectorised there, or stated
+  scalar (CH9.1c2 §5: `fastker`'s direct kernels compile to scalar code and libm calls on aarch64).
 - [ ] **H9.G Gate.** `/milestone-gate H9`. *Needs:* every task above but CH9.0c, CH9.0c3, CH9.1a2 and CH9.1d (off the list). On H7.G's two review passes, none of its own (the plan to H9.G, decision 10).
 
 ## Architecture and cleanup (HA)

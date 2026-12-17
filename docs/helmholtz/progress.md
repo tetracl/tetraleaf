@@ -9397,6 +9397,41 @@ request, using this template:
 - Follow-ups: the Mac lane's CH9.1c2 (H7.G was its last *Need* but H8.G), with its new Alsos and ours rerun on Kathleen at
   the current `main`; then H9.G on this review.
 
+## 2026-12-17: CH9.1c2 The report from the campaign (CH9.1 done)
+- **Done** (`/next-task CH9.1c2`, the Mac lane's task taken in the locust lane's worktree, its own lane finished at H7.G):
+  CH9.1's report `tetraleaf-validate/results/helmholtz-ch9-1c.md`, record `docs/helmholtz/tasks/CH9.1c2.md`. Ours rerun on
+  Kathleen (job 693293, 414 launches) and locust (host and device, 510 launches) at `main` 94e4059f beside the campaigns'
+  FMM3D calls (B38; the H7 gate, the user: "Rerun on Kathleen (Recommended)"); the stage `trace` on each machine's flags
+  (Kathleen job 693297, locust detached). `compare` prints ours' seconds to the microsecond below 0.1 s;
+  `ch9-1c-tables.py` reads FMM3D's from its logs, counts a run at several ε once, names the memory columns, leads the
+  device summary with the evaluation ratios, and sets a rerun beside its campaign (`versus`).
+- **Findings:**
+  - Ours ÷ FMM3D at matched accuracy: Kathleen 0.44 (closest) / 0.46 (within 5 %) over 47 runs, locust 0.33 / 0.34 over
+    49; the rerun moved ours by 0.983 and 1.025 (gmeans), every checksum the same but Kathleen's dipole rows (CH9.0c3).
+    CH9.1b's 0.48 / 0.52 and 9 flags were mostly the reading: W1 and W2 at kD = 10 are one run at every ε, now counted
+    once (the flags 9 → 5 entirely so; every former flag still flagged at the microsecond, B40).
+  - All 9 flags (Kathleen 5, locust 4; kD = 10 rows, runs of 6–176 ms) traced to the build, none to the evaluation: the
+    M2L tables built for one evaluation on five, the scratch of 72 threads with the plane-wave tables on two, the fixed
+    steps on the two one-leaf trees (A31). Follow-up CH4.7 (Also).
+  - The device (locust, labelled apart): its evaluation 0.20 of FMM3D's call less its tree (0.10 on the large rows),
+    1.19× the host's 1 × 72 (0.80× on the large rows); build + evaluation 1.64 with W1 at kD = 10 counted once (B39).
+  - FMM3D's `fastker` on locust is scalar: its direct kernels compile to scalar code with libm `sin`/`cos` calls
+    (clang 17, SCTL's 4-wide doubles have no NEON form); on Kathleen AVX-512 (B41). Threads every core, unbound, both.
+  - Accuracy: within ε on every launch (≤ 0.335 ε Kathleen, ≤ 0.360 ε locust); the crosschecks stand.
+- **Checks:** the selftests; fmt, Clippy of `tetraleaf-validate` (with and without `rustfft`), its docs (the M6); the M6
+  smoke of the print (correctness only); the example built on Kathleen and locust (with and without `cuda`).
+- **Decisions:** none.
+- **Self-review** (a subagent): nothing blocking; seven prose figures corrected against the report's own tables (the
+  rows not run 60, the dipoles' gain, the one-leaf steps, the evaluation's stage excess ≤ 3.7 ms, the machines' gap ours'
+  not FMM3D's), the Reproduction's regex, the Status; the trace's stage cells at 0.1 ms; `versus` without checksums "–".
+- **Deviations:** locust's host and device rerun too (B38's aim; CH7.6 predated CH8.3, CH8.5, CHA.5e); locust's first
+  start stopped before any launch while the Mac lane's D9 held it; the traces' single launches read for the stage, the
+  best launches' build parts for the cause; locust's `fastker` C++ by clang 17, not GCC.
+- **Laplace:** not touched (an example's print, a tool, a report).
+- **Follow-ups:** CH4.7 (Also: the nine flagged runs as test cases; the plane-wave tables, the per-thread scratch, a
+  one-leaf tree's fixed steps); CH9.1d (Also: the multi-node rows at the closing defaults, this reading, FMM3D's locust
+  reference vectorised or stated scalar); then H9.G on H7.G's review.
+
 ## 2026-12-17: CHA.5f `Plan`'s near-rule forms folded
 - **Done** (Mac lane, `/next-task CHA.5f`; review 2026-11-19, P6): `Plan::with_near_rule` and
   `Plan::from_key_types_with_near_rule` removed from `tetraleaf-plan`. Laplace's `near_plan` (`tetraleaf-exec/src/fmm.rs`),
