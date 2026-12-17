@@ -7,14 +7,16 @@ Progress is logged in `docs/helmholtz/progress.md`; each task's plan is
 `docs/helmholtz/tasks/<ID>.md`; each milestone's gate report is
 `docs/helmholtz/gates/<milestone>.md`.
 
-Status (2026-12-17, CH9.1a2a): **every milestone closed: HR, H0 to H9** (H9 on 2026-12-17, `docs/helmholtz/gates/H9.md`;
+Status (2026-12-17, CHA.6a): **every milestone closed: HR, H0 to H9** (H9 on 2026-12-17, `docs/helmholtz/gates/H9.md`;
 the gates' reports in `docs/helmholtz/gates/`). The priority list after H9 runs in one session: CHA.5f (#390) done; CH4.7
 split into CH4.7a, CH4.7b1, CH4.7b2 (on the list) and CH4.7c (off it); CH4.7a done (#395: the pool capped by the points,
 the V rule after the plan before the tables); CH4.7b1 split at its plan into CH4.7b1a (no wave count on a level without V
 pairs), CH4.7b1b (the tables' build cost per form and level) and CH4.7b1c (the time rule scored per level); CH4.7b1a done
 (Kathleen's W3 at kD = 10, 10⁻⁸ now at FMM3D's call); CH9.1a2 split into CH9.1a2a and CH9.1a2b, CH9.1a2a done (several
 vectors, potentials only and the memory per node in the FMM3D comparison; taken ahead of items 3–5, the user, 2026-12-17);
-CHA.6 in another session; next CH4.7b1b, CH4.7b1c, CH9.1a2b, then CH4.7b2, CHA.8's device part, CH7.8, CH9.1d. No timed run on
+CHA.6 split into CHA.6a–d (all on the list), CHA.6a in its PR (one host plane-wave traversal for both operators,
+`driver::plane`, bit for bit; D9 within noise on locust and aligned on Kathleen, placement on two untouched Kathleen paths
+unaligned, signed off); next CH4.7b1b, CH4.7b1c, CH9.1a2b, then CH4.7b2, CHA.6b–d, CHA.8's device part, CH7.8, CH9.1d. No timed run on
 the M6. Off the list: eight H4 tasks, CH4.6b, CH4.7c, CH4.9c, CH6.1i, CH2.3e, CH2.3g, CH2.3h, CH2.1d3d, CH2.1d3c3, CHA.7d4,
 CHA.7d5, CH8.6c, CH7.5g, CH7.7, CH7.9, CHA.21 and the other HA tasks (CHA.5g, CHA.5h and CH8.4 done, #393, #396, #394). The project was renamed
 tetraleaf on 2026-11-21. The history of this line until H6.G is in
@@ -121,7 +123,8 @@ no pending run merged on green until the list is done. The earlier list (below) 
 2. CH4.7 The form choice prices the tables' build for small trees (all 9 flagged runs of the final comparison): CH4.7a,
    CH4.7b1 (CH4.7b1a, CH4.7b1b, CH4.7b1c, split at its plan), CH4.7b2 (split at CH4.7a's plan, 2026-12-17; CH4.7c off the
    list)
-3. CHA.6 One plane-wave M2L traversal, with B42's anchor for D9 on locust and Kathleen
+3. CHA.6 One plane-wave M2L traversal, with B42's anchor for D9 on locust and Kathleen: CHA.6a, CHA.6b, CHA.6c, CHA.6d
+   (split at CHA.6a's plan, 2026-12-17, all four on the list)
 4. CHA.8's device part: the shared device plumbing and `helmholtz/device/` split (review 2026-12-16, C19), before CH7.8
 5. CH7.8 The Helmholtz expansions resident on the device (A30, A33, B39, G7)
 6. CH9.1a2 The harness's remaining rows: CH9.1a2a, CH9.1a2b (split at CH9.1a2a's plan, 2026-12-17)
@@ -1458,6 +1461,32 @@ item is removed only where the task names it.
   baseline), and one line in `device-path.md` §18 giving today's numbers and the cause of "other" (CUDA f64 p = 8 at
   N = 10⁶ 25.79 ms in §18, 54.6–58 ms in every Helmholtz-era D9; CH8.8 accepted placement without a run).
   On the priority list from 2026-12-17, item 3 (the H9 gate, question 4; the user: "1-4 as recommended").
+  Split on 2026-12-17 at CHA.6a's plan into CHA.6a–d, all four on the priority list (the user: "a–d, all on
+  (Recommended)"): four traversals, not three (CH7.5d2's `helmholtz/device/plane_wave.rs` `chunk_lists` came after the
+  H5 review). The split thresholds stay each operator's own constant (the user: "Keep both (Recommended)"). The parent's
+  Alsos go to the sub-tasks as below.
+- [x] **CHA.6a One host plane-wave traversal.** `driver::plane` (the slot table, parent runs, the parent call's order, the
+  split) for both host operators over `PlaneKernel`; both bit for bit `main`'s (Laplace on NEON and AVX-512, 1–2 ranks,
+  1–3 vectors; the Helmholtz A/B's 24 lines); D9 within noise on locust and on Kathleen aligned (B33), its
+  table stating the ranges (B31). Report `tetraleaf-validate/results/helmholtz-cha-6a.md`, record
+  `docs/helmholtz/tasks/CHA.6a.md`. Signed off at the plan (constraint 1): "Go (Recommended)"; Kathleen's two
+  untouched paths in unaligned builds as placement, on #399: "Q1 as recommended".
+- [ ] **CHA.6b The device lists on the same traversal.** *Done when:* Laplace's `device.rs` `plane_wave_parents` and the
+  Helmholtz device's `chunk_lists` built from `driver::plane`'s parent runs and slot table; both lists the same as
+  `main`'s over the device tests' levels; the device outputs bit for bit; CUDA D9 on locust for Laplace's device path.
+  *Needs:* CHA.6a. *Machines:* locust (dps31 for x86 CUDA correctness). Also (the H5 gate's triage, review 2026-12-06,
+  L2): the third traversal.
+- [ ] **CHA.6c One slot map and one chunk budget for the Helmholtz M2L buffers.** *Done when:* `PlaneBuffer`,
+  `RcrBuffer` and `DiagonalBuffer` on one `SlotMap` (a level's distinct sources to slots) and one `ChunkBudget` (bound,
+  peak); every output bit for bit at every bound; Helmholtz only. *Needs:* CHA.6a. Also (the H4 gate's triage, review
+  2026-11-24, L2).
+- [ ] **CHA.6d B42's anchor.** *Done when:* one D9 set on locust (host and CUDA) and Kathleen against CHR.2's baseline
+  commit, and one line in `device-path.md` §18 giving today's numbers and the cause of "other" (CUDA f64 p = 8 at
+  N = 10⁶ 25.79 ms in §18, 54.6–58 ms in every Helmholtz-era D9), bisected between Phase 4S's commit and CHR.2's baseline
+  where no record explains it. *Needs:* none (after CHA.6a's D9, one timing campaign per machine at a time).
+  *Machines:* locust, Kathleen. Also (review 2026-12-14, B33; review 2026-12-16, B42). Also (CHA.6a §4): D9's quiet gate
+  on locust by the load average and a check at each run's end (another project's tests, as the same user, evaded the
+  `ps` gate and disturbed both of CHA.6a's locust launches).
 - [ ] **CHA.7 One distributed build for both facades.** Review L1, L3. The steps of
   `FmmBuilder::build` (the settings' agreement, the node split, the plan, the near rule and
   the second cut, the routing by node, the evaluator, the timings) in `pipeline`, behind a

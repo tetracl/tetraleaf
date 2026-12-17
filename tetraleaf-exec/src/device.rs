@@ -2744,7 +2744,7 @@ struct PlaneWaveParent {
 }
 
 /// The parents of the plane-wave level call of `level` with the V view `v`, in index order,
-/// those with a local item only: per parent, as the host's `plane_parent`, its computed
+/// those with a local item only: per parent, as the host's `driver::plane::parent_call`, its computed
 /// children (those with a V row), its sources by slot from their rows, per direction in
 /// [`Direction::ALL`] order every accumulator whose mask meets the computed children over
 /// its slots present in ascending order, and per computed child its accumulators in order
