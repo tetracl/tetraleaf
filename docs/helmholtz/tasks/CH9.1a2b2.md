@@ -99,10 +99,23 @@ ranks by hand, as the crate's CLAUDE.md asks); rustdoc; `check.sbatch root stric
 - T9 at N = 10⁶ runs one-thread launches of ours at p = 12 (minutes each) and FMM3D's sweep over 28 eps: the dry run gives
   the rows' real cost; CH9.1a1 estimated 1,800 s each.
 
+## What was done
+
+- The plan's changes as listed, and one more: `ch9-1-runs.sh`'s locust gate leaves out this user's `scaling` (Open MPI 5
+  starts the ranks in process groups of their own; the first locust start counted them as another user's load and
+  repeated the first launch), a3ce7078.
+- Tests: `scaling`'s `charge_densities`; `tests/scaling.rs`' `constant_density` (1 and 2 ranks); `tetraleaf-bench`'s
+  `the_constant_density_is_written_and_read` and the parse of `--density`; the M6 smoke through `ch9-1-runs.sh laplace` on
+  `laplace:sphere:20000/constant`; `DRY_RUN=1` of `t9-fmm3d` and of `tools/fmm3d/run.sh` identical before and after; the
+  tables' selftest with a laplace row.
+- Runs: the dry run on Kathleen (job 693528, 6 launches, none failed) and locust (6, none failed); the cut over all 19
+  rows (6.33 h on Kathleen, 3.08 h on locust at 12 h). Report `tetraleaf-validate/results/helmholtz-ch9-1a2b2.md`.
+- Deviation from the reading: the errors come from T9's launch with one vector (its launch with 8 prints none).
+
 ## Pending runs
 
-(filled in step 6)
+None.
 
 ## Open questions
 
-(none yet)
+None.
