@@ -3579,10 +3579,13 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
     /// Gives the levels with no V pair on any rank in the plan the level calls run, where the plan
     /// the operator was sized from has some (Helmholtz CH4.7a; default none): the V rule after the
     /// plan converts every V pair of a raised level in `HelmholtzFmmBuilder`'s second plan. Such a
-    /// level keeps the M2L choice, degrees and costs of the first plan's shapes, takes no M2L
-    /// tables of any family, as a level without a V source count
-    /// ([`with_diagonal_sources`](Self::with_diagonal_sources); Helmholtz CH8.5), and its M2L
-    /// level call returns; a V pair given to it there panics, in every build. Under
+    /// level keeps the M2L choice, degrees and costs of the first plan's shapes, takes no waves'
+    /// tables, buffer or scratch, as a level without a V source count
+    /// ([`with_diagonal_sources`](Self::with_diagonal_sources); Helmholtz CH8.5), and no RCR M2L
+    /// tables or blocks (on either kind of level), and its waves' or Rotation's M2L level call
+    /// returns; a V pair given to it there panics, in every build. The builder gives only levels
+    /// with waves; the matrix families and the diagonal form do not read the setting (they choose
+    /// no level without V pairs from the first plan's counts). Under
     /// [`with_m2l_tables_everywhere`](Self::with_m2l_tables_everywhere) the tables are built as
     /// before. The tables are chosen again.
     pub fn with_v_free_levels(mut self, levels: Vec<bool>) -> Self {

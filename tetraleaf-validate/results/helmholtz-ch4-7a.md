@@ -18,8 +18,8 @@ Task record `docs/helmholtz/tasks/CH4.7a.md`; roadmap CH4.7a (CH4.7 split at its
    10⁻⁸ 1.18, W3 at 10⁻³ 1.11): question 1 proposes AVX2's own 512.
 3. **Against `main`** (c34397fb, §4): locust 0.721 (0.51–1.01), Kathleen 1.054 (0.99–1.18, W1's base spread 1,350 %).
    Every checksum the same.
-4. **The V rule after the plan before the tables** (a level it empties takes no M2L tables of any family; RCR's M2L
-   tables and blocks only where V pairs): confirmed that Kathleen's W3 at kD = 10, 10⁻⁸ loses all 3,096 V pairs of
+4. **The V rule after the plan before the tables** (a level with waves it empties takes no waves' tables; RCR's M2L
+   tables and blocks only on levels with V pairs, on any level since this task): confirmed that Kathleen's W3 at kD = 10, 10⁻⁸ loses all 3,096 V pairs of
    level 2 to the rule (job 693344), but the 40 ms its build spent in "plane-wave tables" is the waves' **quadrature**
    (its α counts, node by node), which the level's choice and wave count need whether it keeps a pair or not: the
    leave-out moves it (into "replan" at 4 ranks, the `Global` weights' planned work; into the tables' split at 1 rank)
@@ -83,7 +83,9 @@ locust, NEON:
 | W3, kD = 10 | 1e-6 | 1x72 | 8064 | 0.0859 | 0.0481 | 0.0275 | 0.0181 | 0.0138 | 0.0174 | 16 | 32, 1.12 | 16, 1.00 | 8, 1.30 | 4, 1.99 |
 | W4 cube, kD = 10 | 1e-3 | 4x18 | 50000 | 0.5600 | 0.3350 | 0.2160 | 0.1598 | 0.1306 | 0.1297 (18) | 18 | 18, 1.00 | 18, 1.00 | 18, 1.00 | 18, 1.00 |
 
-Geometric means: **1.044**, 1.111, 1.400, 1.831: G = 256. At 72 threads the pool (2.0 ms) and every thread's scratch
+Geometric means: **1.044**, 1.111, 1.400, 1.831: G = 256, the grid's smallest; W2's best counts (16 threads at n = 2,552)
+want about 160 points per thread, so NEON's optimum may lie below the grid (not run: a G below 256 would bind sooner on
+mid-sized trees, which no case here covers). At 72 threads the pool (2.0 ms) and every thread's scratch
 (6.6 ms on W2 at 10⁻⁶) cost what 16 threads do not (`parts`: build 14.5 ms at 72 against 8.2 ms at 16).
 
 Every case's checksum is the same at every thread count, on both machines.
@@ -115,6 +117,38 @@ Geometric means: AVX-512 0.933, AVX2 1.055, NEON 0.732. W3 at 10⁻⁸ on x86 is
 converts every V pair there (16.3 million near interactions), so the work per point is far above the cubes' and the
 sphere's, and a cap by points leaves the P2P 2 threads per rank (its evaluation 5.5 → 11.6 ms). A cap by the planned work
 rather than the points is CH4.7b2's (an Also).
+
+### 3a. The build by part
+
+The `cap` stage's launches, milliseconds, median of three, each part the slowest rank's (`ch4-7a-tables.py parts`; the
+parts from "matrices" to "scratch" lie within "operator"). The cap saves the pool (Kathleen 0.8–1.7 ms on the one-leaf
+trees; locust 2.0 ms at 72 threads) and the threads' scratch (locust 7.0 → 0.8 ms on W2 at 10⁻⁶); the tables built on the
+pool take longer on fewer threads (locust's waves' tables there 4.4 → 6.5 ms at 10 threads), the other parts stay.
+
+| machine | case | ε | setting | settings | pool | octree | counts | plan | operator | matrices | plane-wave tables | scratch | replan | evaluator | build | evaluate |
+| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Kathleen AVX-512 | W1, kD = 10 | 1e-3 | cap | 0.27 | 0.02 | 0.39 | 0.77 | 0.11 | 0.59 | 0.03 | 0.10 | 0.06 | 0.10 | 0.37 | 3.02 | 1.93 |
+| Kathleen AVX-512 | W1, kD = 10 | 1e-3 | off | 0.25 | 1.74 | 0.41 | 0.83 | 0.13 | 0.79 | 0.04 | 0.15 | 0.17 | 0.11 | 0.48 | 5.15 | 1.27 |
+| Kathleen AVX-512 | W2, kD = 10 | 1e-3 | cap | 0.37 | 0.03 | 0.69 | 1.13 | 0.17 | 0.78 | 0.06 | 0.11 | 0.10 | 0.18 | 0.69 | 4.58 | 2.32 |
+| Kathleen AVX-512 | W2, kD = 10 | 1e-3 | off | 0.36 | 0.80 | 0.69 | 1.16 | 0.17 | 0.94 | 0.06 | 0.16 | 0.17 | 0.19 | 0.76 | 5.67 | 2.34 |
+| Kathleen AVX-512 | W3, kD = 10 | 1e-3 | cap | 0.13 | 0.26 | 0.62 | 1.02 | 0.73 | 24.40 | 23.54 | 0.14 | 0.29 | 0.01 | 0.30 | 28.62 | 4.53 |
+| Kathleen AVX-512 | W3, kD = 10 | 1e-3 | off | 0.13 | 3.28 | 0.70 | 1.07 | 0.74 | 19.71 | 18.46 | 0.13 | 0.66 | 0.01 | 0.37 | 27.56 | 5.33 |
+| Kathleen AVX-512 | W3, kD = 10 | 1e-8 | cap | 0.36 | 0.15 | 0.90 | 1.55 | 0.56 | 1.36 | 0.12 | 0.09 | 0.72 | 40.90 | 0.72 | 47.41 | 11.56 |
+| Kathleen AVX-512 | W3, kD = 10 | 1e-8 | off | 0.37 | 0.79 | 0.92 | 1.52 | 0.55 | 2.06 | 0.09 | 0.03 | 1.45 | 42.48 | 0.99 | 50.56 | 5.54 |
+| Kathleen AVX-512 | W4 sphere | 1e-3 | cap | 0.47 | 0.76 | 6.99 | 5.79 | 8.11 | 107.00 | 105.00 | 0.19 | 0.36 | 0.36 | 2.00 | 140.00 | 36.28 |
+| Kathleen AVX-512 | W4 sphere | 1e-3 | off | 0.51 | 0.82 | 6.99 | 5.83 | 8.23 | 109.00 | 107.00 | 0.19 | 0.34 | 0.34 | 2.01 | 143.00 | 36.54 |
+| locust | W2, kD = 10 | 1e-3 | cap | 0.07 | 0.19 | 0.15 | 0.23 | 0.31 | 0.87 | 0.00 | 0.09 | 0.16 | 0.01 | 0.22 | 2.36 | 2.82 |
+| locust | W2, kD = 10 | 1e-3 | off | 0.06 | 2.05 | 0.16 | 0.23 | 0.31 | 1.39 | 0.00 | 0.08 | 0.47 | 0.01 | 0.12 | 4.44 | 4.67 |
+| locust | W2, kD = 10 | 1e-6 | cap | 0.07 | 0.25 | 0.16 | 0.22 | 0.32 | 7.47 | 0.00 | 6.52 | 0.78 | 0.01 | 0.20 | 9.07 | 5.48 |
+| locust | W2, kD = 10 | 1e-6 | off | 0.07 | 1.98 | 0.18 | 0.26 | 0.34 | 11.55 | 0.00 | 4.36 | 7.01 | 0.01 | 0.21 | 14.93 | 6.89 |
+| locust | W2, kD = 10 | 1e-8 | cap | 0.07 | 0.23 | 0.10 | 0.19 | 0.04 | 0.29 | 0.00 | 0.09 | 0.08 | 0.01 | 0.11 | 1.32 | 3.45 |
+| locust | W2, kD = 10 | 1e-8 | off | 0.06 | 1.98 | 0.10 | 0.20 | 0.04 | 0.47 | 0.00 | 0.08 | 0.27 | 0.01 | 0.10 | 3.21 | 4.70 |
+| locust | W3, kD = 10 | 1e-3 | cap | 0.08 | 0.77 | 0.35 | 0.47 | 0.38 | 9.03 | 8.62 | 0.09 | 0.12 | 0.01 | 0.15 | 11.86 | 3.25 |
+| locust | W3, kD = 10 | 1e-3 | off | 0.07 | 1.71 | 0.33 | 0.50 | 0.37 | 8.90 | 8.37 | 0.08 | 0.26 | 0.01 | 0.16 | 12.56 | 4.10 |
+| locust | W3, kD = 10 | 1e-6 | cap | 0.07 | 0.75 | 0.35 | 0.46 | 0.38 | 6.57 | 0.00 | 3.79 | 2.60 | 0.01 | 0.27 | 9.36 | 4.41 |
+| locust | W3, kD = 10 | 1e-6 | off | 0.08 | 1.74 | 0.30 | 0.47 | 0.38 | 9.33 | 0.00 | 4.04 | 5.09 | 0.01 | 0.30 | 13.45 | 5.30 |
+| locust | W4 cube | 1e-3 | cap | 0.20 | 0.55 | 4.92 | 4.37 | 16.33 | 58.92 | 57.76 | 0.08 | 0.32 | 0.20 | 4.29 | 97.34 | 33.10 |
+| locust | W4 cube | 1e-3 | off | 0.20 | 0.59 | 4.49 | 4.50 | 16.32 | 57.11 | 55.99 | 0.08 | 0.27 | 0.18 | 4.05 | 96.11 | 33.07 |
 
 ## 4. Against `main` (`ab`), and beside FMM3D
 

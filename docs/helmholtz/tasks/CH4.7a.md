@@ -163,6 +163,17 @@ path to CH4.7b2 (Alsos).
 - G's reading interpolates in log₂ t where the rule's count was not measured.
 - A stage `cap` added after `ab` (the cap apart from the leave-out and `main`'s millisecond cells); it decides nothing.
 - `helmholtz_node`'s RCR case takes 8 points per leaf: at 32 its second level with stored M2L blocks had no V pair.
+- Tests of the plan not written: no leave-out check of an RCR or a Batched level against `m2l_tables_everywhere` (RCR's
+  tables on levels without V pairs are covered by `helmholtz_node`'s RCR case and every Helmholtz test's output; Batched
+  never takes such a level, its columns being 0); no test of the step order by `level_counts` (the debug assertion holds
+  the planned degrees and M2L to the built ones in every debug test, and every checksum of the report's runs is
+  `main`'s). "Where a setting changes the choice the old order stays": no setting does, and no old order is kept.
+- The assigned `Global` locals' plan moved before the tables with the rest of `replan_after` (the plan said it would stay
+  after): its weights already read the planned level work, so nothing changes; `planned_levels` and the planned level work
+  now run before the tables' `check_range` refusal (the work cut already did).
+- The leave-out is narrower than the plan's "every family": the waves' tables on a level the rule after the plan empties
+  (the only levels it can empty) and RCR's M2L tables and blocks on every level without V pairs; the matrix families and
+  the diagonal form already choose no such level from the first plan's counts.
 - `helmholtz_accuracy`'s table "Build" prints to the microsecond below 0.1 s (CH9.1c2's `compare` rule).
 - Two empty files (`docs/helmholtz/tasks/CHA.5g.md`, `tetraleaf-exec/src/helmholtz/fmm/report.rs`) created by a `touch`
   of `git diff --name-only origin/main` after another worktree's fetch, removed before the merge of `origin/main`.

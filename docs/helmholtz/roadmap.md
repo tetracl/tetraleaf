@@ -11,7 +11,7 @@ Status (2026-12-17, CH4.7a): **every milestone closed: HR, H0 to H9** (H9 on 202
 the gates' reports in `docs/helmholtz/gates/`). The priority list after H9 runs in one session: CHA.5f (#390) done; CH4.7
 split into CH4.7a, CH4.7b1, CH4.7b2 (on the list) and CH4.7c (off it); CH4.7a in its PR (the pool capped by the points,
 the V rule after the plan before the tables; locust's build plus one evaluation 0.72 of `main`'s on the flagged small
-trees, Kathleen's unchanged); next CH4.7b1, then CH4.7b2, CHA.6, CHA.8's device part, CH7.8, CH9.1a2, CH9.1d. No timed run on
+trees, Kathleen's 1.05, its W3 at kD = 10, 10⁻⁸ slower under the cap); next CH4.7b1, then CH4.7b2, CHA.6, CHA.8's device part, CH7.8, CH9.1a2, CH9.1d. No timed run on
 the M6. Off the list: eight H4 tasks, CH4.6b, CH4.7c, CH4.9c, CH6.1i, CH2.3e, CH2.3g, CH2.3h, CH2.1d3d, CH2.1d3c3, CHA.7d4,
 CHA.7d5, CH8.4, CH8.6c, CH7.5g, CH7.7, CH7.9, CHA.21 and the other HA tasks (CHA.5g done, #393). The project was renamed
 tetraleaf on 2026-11-21. The history of this line until H6.G is in
@@ -857,8 +857,8 @@ CH4.8a, CH4.8b and H4.G condensed at its second run (2026-11-25), in full in `gi
   default and settable (the user: "n = 1, settable (Recommended)"); a §10 row CH4.7 added (the user: "Add a CH4.7 row
   (Recommended)"; proposal Appendix A). The parent's Alsos go to the sub-tasks as below.
 - [x] **CH4.7a The build's fixed steps on small trees.** The pool capped by the points (G 1024 x86, 256 NEON; the cap
-  alone 0.732 locust, 0.933 Kathleen AVX-512, 1.055 AVX2 at 1024), the V rule after the plan before the tables (no M2L
-  tables on a level without V pairs), bit for bit; locust's W2 and W3 at 10⁻⁶ now below FMM3D's call, Kathleen's five
+  alone 0.732 locust, 0.933 Kathleen AVX-512, 1.055 AVX2 at 1024), the V rule after the plan before the tables (no
+  waves' tables on a level it empties, no RCR M2L tables where no V pair), bit for bit; locust's W2 and W3 at 10⁻⁶ now below FMM3D's call, Kathleen's five
   flags stay. Report `tetraleaf-validate/results/helmholtz-ch4-7a.md`, record `docs/helmholtz/tasks/CH4.7a.md`.
 - [ ] **CH4.7b1 The tables' build cost per form and level.** *Done when:* the build of each form's tables per level
   (Batched's matrices, the plane-wave tables, the diagonal tables, RCR's M2L tables) is measured against p, k w and the

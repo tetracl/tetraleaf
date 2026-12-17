@@ -252,6 +252,11 @@ fn the_points_per_thread_by_class() {
         assert_eq!(default_points_per_thread(isa), want, "{isa:?}");
         assert_eq!(capped_threads(72, 2 * want + 1, Some(want)), 3, "{isa:?}");
     }
+    // The rule's edges: n = G gives one thread, one thread asked for stays one, no cap keeps the threads.
+    assert_eq!(capped_threads(72, 1024, Some(1024)), 1);
+    assert_eq!(capped_threads(72, 1025, Some(1024)), 2);
+    assert_eq!(capped_threads(1, 1_000_000, Some(1024)), 1);
+    assert_eq!(capped_threads(8, 0, None), 8);
 }
 
 /// A pair's price in the cost model (`HelmholtzCosts::level_costs`' M2L constant per V pair) on a

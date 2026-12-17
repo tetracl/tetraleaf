@@ -302,9 +302,10 @@ module docs `helmholtz::operator` unless named):
 - The pool capped by the points (CH4.7a; `HelmholtzTuning::points_per_thread`, `PointsPerThread`, `rules::capped_threads`,
   `default_points_per_thread` per machine class; the pool built after step 2 on its agreed points; `report().threads()`;
   only the thread count changes, never a bit): `check_thread_cap`. The V rule after the plan before the tables (on
-  `HelmholtzOperator::planned_levels`, held to the built degrees and M2L by a debug assertion), and no M2L tables of any
-  family on a level with no V pair in the plan the calls run (`with_v_free_levels`, CH8.5's leave-out widened; RCR's M2L
-  tables and blocks too; `m2l_tables_everywhere` the trusted path): `helmholtz_near`'s `check_v_free_after_plan`.
+  `HelmholtzOperator::planned_levels`, held to the built degrees and M2L by a debug assertion), and no waves' tables on a
+  level the second plan leaves with no V pair (`with_v_free_levels`, CH8.5's leave-out widened), no RCR M2L tables or
+  blocks on any level without V pairs (`m2l_tables_everywhere` the trusted path): `helmholtz_near`'s
+  `check_v_free_after_plan`, `helmholtz_node`'s RCR case.
 - The translations from the first far level alone (CH8.3; `with_first_far_level`, the coarsest level whose expansions a
   V, W or X pair reads, counted by `PlanBuffers::of` and agreed; no M2M into or L2L out of a level above it or a pruned
   one, no table between them; `translations_everywhere` the trusted path): `the_translations_from_the_first_far_level`,
