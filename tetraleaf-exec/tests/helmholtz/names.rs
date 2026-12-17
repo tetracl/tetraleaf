@@ -8,7 +8,7 @@ use std::str::FromStr;
 use tetraleaf_exec::helmholtz::{
     DipolePrices, DipolePricing, GlobalAssignment, HelmholtzDiagonal, HelmholtzM2l,
     HelmholtzPhiStep, NodeTables, PlaneWaveRaise, Pruning, RcrSplit, UnknownSetting, VAfterPlan,
-    VNear, VRaisedPrice, WxNear, YukawaVPrice,
+    VNear, VRaisedPrice, WorkPerThread, WxNear, YukawaVPrice,
 };
 
 /// Each value parses back from its `Display` form.
@@ -144,4 +144,11 @@ fn the_node_and_pruning_settings_parse_their_display() {
         Pruning::Threshold(0.25),
     ]);
     refused::<Pruning>(&["", "0", "-1e-3", "inf", "NaN", "default"]);
+    round_trip(&[
+        WorkPerThread::Machine,
+        WorkPerThread::Off,
+        WorkPerThread::Seconds(0.004),
+        WorkPerThread::Seconds(2.5e-4),
+    ]);
+    refused::<WorkPerThread>(&["", "0", "-1e-3", "inf", "NaN", "default"]);
 }

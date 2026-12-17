@@ -115,6 +115,9 @@ pub(crate) struct MachineConstants {
     pub(crate) points_per_leaf: [usize; 2],
     /// The points per thread of the pool's cap (`default_points_per_thread`; Helmholtz CH4.7a).
     pub(crate) points_per_thread: usize,
+    /// The modelled seconds per thread of the pool's cap by the planned work, `None` where the
+    /// class keeps the points cap (`default_work_per_thread`; Helmholtz CH4.7b2d1).
+    pub(crate) work_per_thread: Option<f64>,
     /// The tables' build per family and level (`table_build_costs`; Helmholtz CH4.7b1b).
     pub(crate) table_build: TableBuildCosts,
 }
@@ -171,6 +174,18 @@ const POINTS_PER_THREAD_AVX2: usize = 512;
 /// [`POINTS_PER_THREAD_X86`]: 256 at 1.044, 512 at 1.111).
 const POINTS_PER_THREAD_NEON: usize = 256;
 
+/// The modelled seconds per thread of the pool's cap by the planned work on x86 (AVX-512 and the
+/// scalar kernel; Helmholtz CH4.7b2d1): none until its reading passes, so the points cap holds.
+const WORK_PER_THREAD_X86: Option<f64> = None;
+
+/// The modelled seconds per thread of the pool's cap by the planned work on AVX2 (Helmholtz
+/// CH4.7b2d1), as [`WORK_PER_THREAD_X86`].
+const WORK_PER_THREAD_AVX2: Option<f64> = None;
+
+/// The modelled seconds per thread of the pool's cap by the planned work on NEON (Helmholtz
+/// CH4.7b2d1), as [`WORK_PER_THREAD_X86`].
+const WORK_PER_THREAD_NEON: Option<f64> = None;
+
 /// The scalar kernel's class: x86's costs, NEON's Yukawa M2L costs and m* tables, its own
 /// crossovers (measured per pair on the M6 and Kathleen, Helmholtz CH3.2d).
 const SCALAR: MachineConstants = MachineConstants {
@@ -191,6 +206,7 @@ const SCALAR: MachineConstants = MachineConstants {
     yukawa_batched_min_columns: &YUKAWA_NEON,
     points_per_leaf: [256, 256],
     points_per_thread: POINTS_PER_THREAD_X86,
+    work_per_thread: WORK_PER_THREAD_X86,
     table_build: TABLE_BUILD_COSTS_X86,
 };
 
@@ -212,6 +228,7 @@ const NEON: MachineConstants = MachineConstants {
     yukawa_batched_min_columns: &YUKAWA_NEON,
     points_per_leaf: [128, 256],
     points_per_thread: POINTS_PER_THREAD_NEON,
+    work_per_thread: WORK_PER_THREAD_NEON,
     table_build: TABLE_BUILD_COSTS_NEON,
 };
 
@@ -234,6 +251,7 @@ const AVX2: MachineConstants = MachineConstants {
     yukawa_batched_min_columns: &YUKAWA_AVX2,
     points_per_leaf: [256, 256],
     points_per_thread: POINTS_PER_THREAD_AVX2,
+    work_per_thread: WORK_PER_THREAD_AVX2,
     table_build: TABLE_BUILD_COSTS_X86,
 };
 
@@ -256,6 +274,7 @@ const AVX512: MachineConstants = MachineConstants {
     yukawa_batched_min_columns: &YUKAWA_AVX512,
     points_per_leaf: [256, 256],
     points_per_thread: POINTS_PER_THREAD_X86,
+    work_per_thread: WORK_PER_THREAD_X86,
     table_build: TABLE_BUILD_COSTS_X86,
 };
 

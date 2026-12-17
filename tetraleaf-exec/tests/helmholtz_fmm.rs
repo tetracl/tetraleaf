@@ -64,13 +64,13 @@ use tetraleaf_exec::fmm::{FmmError, MultipoleRouting, OperatorKind, SettingsErro
 use tetraleaf_exec::helmholtz::rules::{
     DEFAULT_C_LEAF, DEFAULT_PRUNING_THRESHOLD, HELMHOLTZ_COSTS_AVX2, HELMHOLTZ_COSTS_NEON,
     HELMHOLTZ_COSTS_X86, TOP_MAX_BOXES, TOP_NODE_BYTES, V_COSTS_X86, WX_COSTS_X86, capped_threads,
-    default_max_points_per_leaf, pruned_levels,
+    default_max_points_per_leaf, pruned_levels, work_capped_threads,
 };
 use tetraleaf_exec::helmholtz::{
     ChargeKind, Charges, DegreeRule, Degrees, DensityError, DiagonalTolerance, HelmholtzDiagonal,
     HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzFmmError, HelmholtzM2l, MultipoleBuffers,
     NodeTables, OperatorError, Output, PointsPerThread, Pruning, RangeLimit, Regime, TopBytes,
-    TopCap, VNear, VRaisedPrice, Wavenumber, WavenumberKind, WxNear,
+    TopCap, VNear, VRaisedPrice, Wavenumber, WavenumberKind, WorkPerThread, WxNear,
 };
 use tetraleaf_exec::operator::{Isa, P2pChoice};
 use tetraleaf_octree::PhysicalBox;
@@ -1001,6 +1001,113 @@ fn check_thread_cap(scenario: &Scenario, comm: &SimpleCommunicator) {
     }
 }
 
+/// The pool's cap by the planned work (Helmholtz CH4.7b2d1, `HelmholtzTuning::work_per_thread`) on
+/// `scenario` at 4 threads asked for, the points cap off: without a work cap no planned work is
+/// reported; under `Seconds(w)` the planned work W is reported, positive, finite and the same on
+/// every rank, and for w = W, W / 2, W / 3, W / 100 the pool has `work_capped_threads(4, W, w)`
+/// threads (1, 2, 3 and 4), also under the points cap's `Points(1)` (4 threads by points: the work
+/// cap decides); every output bit for bit the uncapped build's, and the two-thread cap's the one-rank
+/// FMM's. On every rank or none.
+fn check_work_cap(scenario: &Scenario, comm: &SimpleCommunicator) {
+    let inputs = Inputs::new(scenario, 1, comm);
+    let kind = scenario.charges;
+    let name = &format!("{}, the pool's cap by the planned work", scenario.name);
+    let builder = |cap, points| {
+        default_builder(scenario)
+            .threads(4)
+            .tune(|t| t.points_per_thread(points).work_per_thread(cap))
+    };
+    let (off, reference) = run(
+        &builder(WorkPerThread::Off, PointsPerThread::Off),
+        &inputs,
+        kind,
+        comm,
+    );
+    assert!(
+        everywhere(
+            off.report().threads() == 4 && off.report().pool_work().is_none(),
+            comm
+        ),
+        "{name}: no work cap built {} threads, planned work {:?}",
+        off.report().threads(),
+        off.report().pool_work()
+    );
+    drop(off);
+    // The planned work, from a build under a work cap that leaves every thread.
+    let (probe, output) = run(
+        &builder(WorkPerThread::Seconds(1e-12), PointsPerThread::Off),
+        &inputs,
+        kind,
+        comm,
+    );
+    let work = probe.report().pool_work().unwrap_or(f64::NAN);
+    let mut agreed = [0.0f64; 2];
+    comm.all_reduce_into(&work, &mut agreed[0], SystemOperation::max());
+    comm.all_reduce_into(&work, &mut agreed[1], SystemOperation::min());
+    assert!(
+        everywhere(
+            work.is_finite()
+                && work > 0.0
+                && agreed[0] == agreed[1]
+                && probe.report().threads() == 4,
+            comm
+        ),
+        "{name}: planned work {work} (largest {}, smallest {}), {} threads",
+        agreed[0],
+        agreed[1],
+        probe.report().threads()
+    );
+    drop(probe);
+    assert_same(&format!("{name}: every thread"), &output, &reference, comm);
+    let mut lines = vec![format!("{name}: planned work {work:.3e} s")];
+    for (label, w, points) in [
+        ("W", work, PointsPerThread::Off),
+        ("W/2", work / 2.0, PointsPerThread::Off),
+        ("W/3", work / 3.0, PointsPerThread::Off),
+        ("W/100", work / 100.0, PointsPerThread::Off),
+        (
+            "W/2 with the points cap at 1",
+            work / 2.0,
+            PointsPerThread::Points(1),
+        ),
+    ] {
+        let label = &format!("{name}: {label}");
+        let (fmm, output) = run(
+            &builder(WorkPerThread::Seconds(w), points),
+            &inputs,
+            kind,
+            comm,
+        );
+        let threads = fmm.report().threads();
+        let want = work_capped_threads(4, work, w);
+        assert!(
+            everywhere(
+                threads == want && fmm.report().pool_work() == Some(work),
+                comm
+            ),
+            "{label}: {threads} threads, {want} wanted, planned work {:?} against {work}",
+            fmm.report().pool_work()
+        );
+        drop(fmm);
+        assert_same(label, &output, &reference, comm);
+        lines.push(format!("{label}: {threads} threads"));
+    }
+    check_one_rank(
+        name,
+        &builder(WorkPerThread::Seconds(work / 2.0), PointsPerThread::Off),
+        &inputs,
+        kind,
+        &reference,
+        comm,
+    );
+    if comm.rank() == 0 {
+        let size = comm.size();
+        for line in lines {
+            println!("{line} on {size} ranks");
+        }
+    }
+}
+
 /// The replicated top's byte cap (Helmholtz CH8.1b, `HelmholtzTuning::top_bytes`), under
 /// `default_builder`'s settings with `ROUTING_LEAF_POINTS` points per leaf: `TopBytes::Unbounded`
 /// (the top before CH8.1b), the default (1 GiB per node, which CI's small trees never reach), a cap
@@ -1852,6 +1959,8 @@ fn helmholtz_fmm() {
     // The pool's cap by the points (CH4.7a): a cube and the sphere.
     check_thread_cap(&scenarios()[1], &comm);
     check_thread_cap(&sphere_scenario(), &comm);
+    check_work_cap(&scenarios()[1], &comm);
+    check_work_cap(&sphere_scenario(), &comm);
     // The multipole exchange's buffers (CH8.8): a cube and the sphere.
     check_multipole_buffers(&scenarios()[1], &comm);
     check_multipole_buffers(&sphere_scenario(), &comm);

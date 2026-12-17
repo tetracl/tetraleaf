@@ -30,7 +30,8 @@ use tetraleaf_exec::fmm::OperatorKind;
 use tetraleaf_exec::helmholtz::rules::{DIAGONAL_COSTS_NEON, V_COSTS_NEON, raised_crossover};
 use tetraleaf_exec::helmholtz::{
     Degrees, DiagonalCosts, DipolePrices, DipolePricing, HelmholtzDiagonal, HelmholtzFmm,
-    HelmholtzM2l, LeafVShape, SourceType, VAfterPlan, VNear, VRaisedPrice, WxNear,
+    HelmholtzM2l, LeafVShape, PointsPerThread, SourceType, VAfterPlan, VNear, VRaisedPrice,
+    WorkPerThread, WxNear,
 };
 use tetraleaf_octree::octree::KeyType;
 
@@ -340,6 +341,107 @@ fn raised_v_scenario() -> Scenario {
         degrees: Degrees::Tolerance(1e-7),
         bound: ERROR_FACTOR * 1e-7,
         ..sphere_scenario()
+    }
+}
+
+/// The pool before the plan under a work cap (Helmholtz CH4.7b2d1, `HelmholtzTuning::work_per_thread`)
+/// on `scenario` (raised levels with waves, priced per box: `near_prices` runs the V shapes per leaf on
+/// the pool before the plan, which builds the points cap's pool first) at 4 threads asked for: the
+/// work cap's count replaces the early pool's where they differ (4 by points, 1 by work; 1 by points,
+/// 4 by work) and keeps it where they agree (4 and 4); every output bit for bit the uncapped build's,
+/// and the one-rank FMM's. On every rank or none.
+fn check_early_pool(scenario: &Scenario, comm: &SimpleCommunicator) {
+    let inputs = &Inputs::new(scenario, 1, comm);
+    let kind = scenario.charges;
+    let what = format!("{}, the early pool under a work cap", scenario.name);
+    let builder = |points, work| {
+        default_builder(scenario)
+            .max_points_per_leaf(128)
+            .threads(4)
+            .tune(|t| {
+                t.near_v(VNear::CostModel)
+                    .v_raised_price(VRaisedPrice::PerBox)
+                    .v_costs(Some(V_COSTS_NEON))
+                    .diagonal_costs(Some(DIAGONAL_COSTS_NEON))
+                    .m2l_plane_wave_min_degree(0)
+                    .points_per_thread(points)
+                    .work_per_thread(work)
+            })
+    };
+    let (off, reference) = run(
+        &builder(PointsPerThread::Off, WorkPerThread::Off),
+        inputs,
+        kind,
+        comm,
+    );
+    assert!(
+        off.report().raised_v_shapes().is_some(),
+        "{what}: no raised level priced per box"
+    );
+    drop(off);
+    let (probe, _) = run(
+        &builder(PointsPerThread::Off, WorkPerThread::Seconds(1e-12)),
+        inputs,
+        kind,
+        comm,
+    );
+    let work = probe
+        .report()
+        .pool_work()
+        .expect("a work cap reports its work");
+    drop(probe);
+    let mut lines = Vec::new();
+    for (label, points, w, want) in [
+        (
+            "4 by points, 1 by work",
+            PointsPerThread::Points(1),
+            work * 2.0,
+            1,
+        ),
+        (
+            "1 by points, 4 by work",
+            PointsPerThread::Points(usize::MAX),
+            work / 100.0,
+            4,
+        ),
+        (
+            "4 by points, 4 by work",
+            PointsPerThread::Points(1),
+            work / 100.0,
+            4,
+        ),
+    ] {
+        let label = &format!("{what}: {label}");
+        let (fmm, output) = run(
+            &builder(points, WorkPerThread::Seconds(w)),
+            inputs,
+            kind,
+            comm,
+        );
+        let threads = fmm.report().threads();
+        assert!(
+            everywhere(threads == want, comm),
+            "{label}: {threads} threads, {want} wanted"
+        );
+        drop(fmm);
+        assert_same(label, &output, &reference, comm);
+        lines.push(format!("{label}: {threads} threads"));
+    }
+    check_one_rank(
+        &what,
+        &builder(
+            PointsPerThread::Points(1),
+            WorkPerThread::Seconds(work * 2.0),
+        ),
+        inputs,
+        kind,
+        &reference,
+        comm,
+    );
+    if comm.rank() == 0 {
+        for line in lines {
+            println!("{line} on {} ranks", comm.size());
+        }
     }
 }
 
@@ -1091,6 +1193,7 @@ fn helmholtz_near() {
     check_v_raised(&raised_v_scenario(), &comm);
     // The raised levels the V rule after the plan empties take no tables (CH4.7a).
     check_v_free_after_plan(&raised_v_scenario(), &comm);
+    check_early_pool(&raised_v_scenario(), &comm);
     // The assigned `Global` locals sharing `VAfterPlan`'s second plan (CH8.6b; the core's
     // `check_global_locals` runs the other paths): `check_v_raised`'s settings with
     // `VAfterPlan::RaisedLevels` (the one setting that plans twice since CHA.5b) on the sphere and
