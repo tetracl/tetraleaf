@@ -67,7 +67,8 @@
 //! reports' runs repeat: n evaluations of each build, `Case::evaluations`, the row's time the
 //! last one's, the first's in the log beside the leaf size and c_leaf as built) and `--c-leaf c`
 //! (`Case::c_leaf`; the library's rule when absent), our build and evaluation to the
-//! millisecond in the main table and to 0.1 ms in "Build", which gains a last column "first
+//! millisecond in the main table (to the microsecond below 0.1 s since Helmholtz CH9.1c2, review
+//! 2026-12-16, B40: [`seconds_cell`]) and to 0.1 ms in "Build", which gains a last column "first
 //! evaluation"; and to `errors` a failed run (no output
 //! file) as a row, FMM3D's setup timed apart by the driver (a column "tree s",
 //! `helmholtz_fmm3d::tree_seconds`, from the `tree_s=` field of the driver's line) and the
@@ -548,6 +549,17 @@ fn worst_boxes(check: &Crosscheck, j: usize, count: usize) -> String {
     )
 }
 
+/// Seconds for the main table: to the microsecond below 0.1 s, to the millisecond from there
+/// (Helmholtz CH9.1c2, review 2026-12-16, B40: the flags on runs of a few milliseconds were read at
+/// the millisecond).
+fn seconds_cell(seconds: f64) -> String {
+    if seconds < 0.1 {
+        format!("{seconds:.6}")
+    } else {
+        format!("{seconds:.3}")
+    }
+}
+
 /// Bytes as GB with two decimals.
 fn gigabytes(bytes: u64) -> String {
     format!("{:.2}", bytes as f64 / 1e9)
@@ -912,7 +924,7 @@ fn main() {
         }
         let errors = row.errors.last().expect("an entry over all vectors");
         println!(
-            "| {} | {} | {kd} | {token} | ours {}({}) | {} × {} | {} | {:.3} | {:.3} | {:.2e} | {:.2e} | {} | {:016x} | {} |",
+            "| {} | {} | {kd} | {token} | ours {}({}) | {} × {} | {} | {} | {} | {:.2e} | {:.2e} | {} | {:016x} | {} |",
             workload.name(),
             problem.len(),
             match row.backend {
@@ -923,8 +935,8 @@ fn main() {
             row.ranks,
             row.threads,
             degrees_string(&row.degrees),
-            row.build,
-            row.evaluate,
+            seconds_cell(row.build),
+            seconds_cell(row.evaluate),
             errors[0],
             errors[1],
             crosscheck_cells(check.as_ref(), eps),

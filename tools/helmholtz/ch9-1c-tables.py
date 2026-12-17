@@ -13,7 +13,19 @@ the output directories of tools/helmholtz/ch9-1-runs.sh (CH9.1b on Kathleen, CH7
     python3 tools/helmholtz/ch9-1c-tables.py device <out-dir> --machine L [--grid-dir D] [--host-split 1x72]
         [--valid 1.01] [--matrix M]
     python3 tools/helmholtz/ch9-1c-tables.py kinds <out-dir> [--rows <regex>] [--eps e,…] [--host-split 1x72]
+    python3 tools/helmholtz/ch9-1c-tables.py versus <old out-dir> <new out-dir>
     python3 tools/helmholtz/ch9-1c-tables.py selftest
+
+Helmholtz CH9.1c2 (docs/helmholtz/tasks/CH9.1c2.md, review 2026-12-16 B34, B38–B40; fixed before its reruns): seconds
+below 0.1 s print to the microsecond, and FMM3D's call and tree seconds come from the launch's log (`time/` or `t1/`
+`<id>-<build>-<a|b>.log`, the last `helmholtz: token=<eps>` line's `seconds=` and `tree_s=`, full precision; the table's,
+to the millisecond, without a log), so a flag on a run of milliseconds is read at the microsecond. **One run counted
+once**: the cases of one row and kind at several ε whose ours (the device's in `device`) checksum is the same and whose
+matches are the same build and eps under both rules are one run (W1 at kD = 10 is one leaf at every ε): each keeps its
+line, marked "= <ε>" (the run's largest ε), and the summaries' means, ranges and flags take it once. The memory columns
+are named: ours `Row::memory`, the resident growth over the build and evaluations summed over the ranks (a lower bound),
+FMM3D's the launch's peak resident size. `versus`: per row, kind and ε ours in two out-dirs (a campaign and its rerun),
+each at its best split, the ratio new ÷ old and whether the checksums agree.
 
 The reading, fixed before the campaign's runs (the record's "How the comparison reads"):
 - **ours** per row, code (`ours (avx512)`, `ours (neon)`; a device code of CH7.6 apart), ε and kind (`node` at the
@@ -96,8 +108,14 @@ STAGES = (  # (name, FMM3D's step, our kinds)
 )
 
 
-def f(x, d=3):
-    return "–" if x is None or (isinstance(x, float) and math.isnan(x)) else f"{x:.{d}f}"
+def f(x, d=None):
+    """`x` to `d` decimals; without `d` a time in seconds, to the microsecond below 0.1 s and to the millisecond from
+    there (Helmholtz CH9.1c2, review 2026-12-16, B40)."""
+    if x is None or (isinstance(x, float) and math.isnan(x)):
+        return "–"
+    if d is None:
+        d = 6 if abs(x) < 0.1 else 3
+    return f"{x:.{d}f}"
 
 
 class Ours(NamedTuple):
@@ -108,6 +126,7 @@ class Ours(NamedTuple):
     phi: Optional[float]
     grad: Optional[float]
     memory: Optional[float]
+    checksum: str = ""
 
     @property
     def total(self):
@@ -142,7 +161,7 @@ def ours_best(directory, rid) -> Dict[tuple, Ours]:
         for r in common.compare_rows(path):
             if not r.code.startswith("ours") or r.build is None or r.run is None:
                 continue
-            o = Ours(m.group(3), m.group(4), r.build, r.run, r.phi, r.grad, r.memory)
+            o = Ours(m.group(3), m.group(4), r.build, r.run, r.phi, r.grad, r.memory, r.checksum)
             key = (r.code, r.eps, kind_of(m.group(3)))
             if key not in best or (o.total, split_ranks(o.split), o.launch) < (
                     best[key].total, split_ranks(best[key].split), best[key].launch):
@@ -150,11 +169,38 @@ def ours_best(directory, rid) -> Dict[tuple, Ours]:
     return best
 
 
+FORTRAN_REAL = re.compile(r"^[+-]?(\d+\.?\d*|\.\d+)([EeDd][+-]?\d+)?$")
+
+
+def log_seconds(log, token) -> Optional[tuple]:
+    """(seconds, tree seconds or None) of the last `helmholtz: token=<token>` line of FMM3D's driver log (`seconds=`
+    and `tree_s=`, each possibly followed by its value as the next word), as `helmholtz_fmm3d::seconds` and
+    `tree_seconds` read it; None without one."""
+    found = None
+    for line in Path(log).read_text(errors="replace").splitlines() if Path(log).is_file() else []:
+        words = line.split()
+        if words[:2] != ["helmholtz:", f"token={token}"]:
+            continue
+        fields = {}
+        for i, w in enumerate(words):
+            for key in ("seconds=", "tree_s="):
+                if w.startswith(key):
+                    v = w[len(key):] or (words[i + 1] if i + 1 < len(words) else "")
+                    if FORTRAN_REAL.match(v):
+                        fields[key] = float(v.replace("D", "E").replace("d", "e"))
+        if "seconds=" in fields:
+            found = (fields["seconds="], fields.get("tree_s="))
+    return found
+
+
 def fmm3d_calls(path) -> Dict[str, Dict[str, Call]]:
-    """{build: {eps: the faster of the launches a and b}} of a `time-<id>.md` or `t1-<id>.md` (`errors`)."""
+    """{build: {eps: the faster of the launches a and b}} of a `time-<id>.md` or `t1-<id>.md` (`errors`), each call's
+    seconds and tree seconds from its launch's log where present (`time/<id>-<run>.log`, `t1/…`; CH9.1c2, B40)."""
     out: Dict[str, Dict[str, Call]] = {}
-    if not Path(path).is_file():
+    path = Path(path)
+    if not path.is_file():
         return out
+    stage, _, rid = path.stem.partition("-")
     for t in common.tables(path):
         for r in t.rows:
             run, s = r.get("run", ""), common.number(r.get("s"))
@@ -163,7 +209,11 @@ def fmm3d_calls(path) -> Dict[str, Dict[str, Call]]:
             build, _, launch = run.rpartition("-")
             if launch not in ("a", "b") or not build:
                 build, launch = run, ""
-            c = Call(s, common.number(r.get("tree s")), common.number(r.get("memory GB")), launch)
+            tree = common.number(r.get("tree s"))
+            logged = log_seconds(path.parent / stage / f"{rid}-{run}.log", r["eps"])
+            if logged:
+                s, tree = logged[0], logged[1] if logged[1] is not None else tree
+            c = Call(s, tree, common.number(r.get("memory GB")), launch)
             cur = out.setdefault(build, {}).get(r["eps"])
             if cur is None or c.s < cur.s:
                 out[build][r["eps"]] = c
@@ -223,6 +273,25 @@ class Case(NamedTuple):
     def flagged(self, threshold):
         return [rule for rule in ("closest", "within") if (self.ratio(rule) or 0) > threshold]
 
+    def run_key(self):
+        """What makes two cases of one row and kind one run: our checksum and both matches (CH9.1c2, B40)."""
+        return (self.row.id, self.kind, self.code, self.ours.checksum,
+                tuple((m.build, m.eps) if m else None for m in (self.rules.get("closest"), self.rules.get("within"))))
+
+
+def same_runs(found) -> Dict[int, str]:
+    """{index in `found`: the ε of the run it repeats} for every case that repeats another's run (the same `run_key`,
+    a checksum present), each pointing at the run's largest ε; the summaries count those once (CH9.1c2, B40)."""
+    first: Dict[tuple, tuple] = {}
+    for i, c in enumerate(found):
+        if not c.ours.checksum:
+            continue
+        k = c.run_key()
+        if k not in first or float(c.eps) > float(first[k][1]):
+            first[k] = (i, c.eps)
+    return {i: first[c.run_key()][1] for i, c in enumerate(found)
+            if c.ours.checksum and first[c.run_key()][0] != i}
+
 
 def cases(out_dir, opts) -> List[Case]:
     rows = ch9_1.read_matrix(opts.get("--matrix", ch9_1.DEFAULT_MATRIX))
@@ -272,31 +341,39 @@ def cmd_compare(args):
           f"(within a factor 10 of the closer build's match), a and b's faster; flagged above {threshold}× under "
           "either match (docs/helmholtz/tasks/CH9.1c1.md).")
     print()
-    print("| row | case | code | kind | ε | split | build s | evaluate s | ours s | ours GB "
+    print("| row | case | code | kind | ε | split | build s | evaluate s | ours s | ours GB (growth, ranks summed) "
           "| closest: build, eps (factor), call s, tree s | ours ÷ FMM3D | evaluate ÷ (call − tree) | n* "
           "| within 5 %: build, eps (factor), call s, tree s | ours ÷ FMM3D | evaluate ÷ (call − tree) | n* "
-          "| FMM3D GB | flag |")
+          "| FMM3D GB (peak) | flag |")
     print("| --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | --- | ---: | ---: "
           "| ---: | ---: | --- |")
-    for c in found:
+    repeats = same_runs(found)
+    for i, c in enumerate(found):
         o = c.ours
         m = c.rules.get("closest") or c.rules.get("within")
         flags = c.flagged(threshold)
+        flag = "**" + ", ".join(flags) + "**" if flags else ""
+        if i in repeats:
+            flag = (flag + " " if flag else "") + f"(= {repeats[i]})"
         print("| " + " | ".join(
             [c.row.id, c.row.case, c.code, c.kind, c.eps, o.split, f(o.build), f(o.run), f(o.total), f(o.memory, 2)]
             + match_cells(c, "closest") + match_cells(c, "within")
-            + [f(m.call.memory, 2) if m and m.call else "–", "**" + ", ".join(flags) + "**" if flags else ""]) + " |")
+            + [f(m.call.memory, 2) if m and m.call else "–", flag]) + " |")
     print()
+    if repeats:
+        print(f"Counted once (one run at several ε: the same checksum and matches, marked \"= <ε>\"): {len(repeats)} "
+              "lines left out of the summaries.")
+        print()
     for kind in ("node", "t1"):
         for code in sorted({c.code for c in found if c.kind == kind}):
-            group = [c for c in found if c.kind == kind and c.code == code]
+            group = [c for i, c in enumerate(found) if c.kind == kind and c.code == code and i not in repeats]
             parts = []
             for rule in ("closest", "within"):
                 ratios = [c.ratio(rule) for c in group if c.ratio(rule)]
                 parts.append(f"{rule} gmean {f(common.gmean(ratios), 2)} over {len(ratios)}"
                              + (f" ({f(min(ratios), 2)}–{f(max(ratios), 2)})" if ratios else ""))
             flagged = [f"{c.row.id} {c.eps}" for c in group if c.flagged(threshold)]
-            print(f"- {kind}, {code}: {len(group)} cases; " + "; ".join(parts)
+            print(f"- {kind}, {code}: {len(group)} runs; " + "; ".join(parts)
                   + f"; flagged {len(flagged)}" + (f": {', '.join(flagged)}" if flagged else ""))
 
 
@@ -304,7 +381,11 @@ def cmd_flagged(args):
     out_dir, opts = args[0], dict(zip(args[1::2], args[2::2]))
     threshold = float(opts.get("--threshold", THRESHOLD))
     seen = set()
-    for c in cases(out_dir, opts):
+    found = cases(out_dir, opts)
+    repeats = same_runs(found)
+    for i, c in enumerate(found):
+        if i in repeats:
+            continue
         for rule in c.flagged(threshold):
             m = c.rules[rule]
             line = f"{c.row.id} {c.kind} {m.build} {m.eps} {c.eps} {c.ours.split} {c.code.replace(' ', '')}"
@@ -405,7 +486,9 @@ def cmd_trace(args):
         print("| stage | FMM3D s | ours s | ours − FMM3D s |")
         print("| --- | ---: | ---: | ---: |")
         for name, theirs, ours in t.stages:
-            print(f"| {name} | {f(theirs)} | {f(ours)} | {f(None if ours is None else ours - theirs)} |")
+            # 0.1 ms: ours per kind comes from "Levels" at that resolution (CH9.1c2's self-review); the build to the µs.
+            d = None if name.startswith("FMM3D's tree") else 4
+            print(f"| {name} | {f(theirs, d)} | {f(ours, d)} | {f(None if ours is None else ours - theirs, d)} |")
         print()
         print("By level (FMM3D's matched by k w; its M2L CH6.2d's reading, setup built in every call):")
         print()
@@ -698,7 +781,7 @@ def launch_best(directory, rid, prefix, split=None) -> Dict[str, tuple]:
         for r in common.compare_rows(path):
             if not r.code.startswith("ours") or None in (r.build, r.run, r.phi, r.grad):
                 continue
-            o = Ours(m.group(3), m.group(4), r.build, r.run, r.phi, r.grad, r.memory)
+            o = Ours(m.group(3), m.group(4), r.build, r.run, r.phi, r.grad, r.memory, r.checksum)
             cur = best.get(r.eps)
             if cur is None or (o.total, o.launch) < (cur[0].total, cur[0].launch):
                 best[r.eps] = (o, path, r)
@@ -796,14 +879,16 @@ def cmd_device(args):
           f"÷ host {host_split} | evaluate ÷ host {host_split}'s |")
     print("| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: | --- | ---: "
           "| ---: | --- | ---: | ---: | ---: | ---: |")
-    ratios: Dict[str, list] = {k: [] for k in ("closest", "within", "best", "best run", "split", "split run")}
-    faster, invalid, no_host, failed, transfers = 0, [], [], [], []
+    ratios: Dict[str, list] = {k: [] for k in ("closest", "within", "closest run", "within run", "best", "best run",
+                                               "split", "split run")}
+    faster, invalid, no_host, failed, transfers, repeats = 0, [], [], [], [], 0
     for row in rows:
         if machine not in row.machines or "node" not in row.runs:
             continue
         dev = launch_best(out_dir, row.id, "dev")
         fails = failed_device(out_dir, row.id)
         one = launch_best(out_dir, row.id, "ours", host_split)
+        runs: Dict[tuple, str] = {}  # one run counted once (CH9.1c2, B39): checksum and matches -> its largest ε
         for e in sorted(set(dev) | set(fails), key=lambda x: -float(x)):
             for launch, text in sorted(fails.get(e, {}).items()):
                 failed.append(f"{row.id} {e} {launch} ({text})")
@@ -820,26 +905,36 @@ def cmd_device(args):
                 (invalid if h else no_host).append(f"{row.id} {e}")
                 calls = fmm3d_calls(Path(out_dir) / f"time-{row.id}.md")
                 rules = rules_for(row, rows, machine, grid_dir, calls, o.phi, o.grad)
+            key = (o.checksum, tuple((m.build, m.eps) if m else None
+                                     for m in (rules.get("closest"), rules.get("within"))))
+            again = runs.get(key) if o.checksum else None
+            if o.checksum and again is None:
+                runs[key] = e
+            repeats += again is not None
+            counted = ratios if again is None else {k: [] for k in ratios}
             for rule in ("closest", "within"):
                 m = rules.get(rule)
                 if m and m.call:
-                    ratios[rule].append(o.total / m.call.s)
+                    counted[rule].append(o.total / m.call.s)
+                    if m.call.tree is not None and m.call.s > m.call.tree:
+                        counted[rule + " run"].append(o.run / (m.call.s - m.call.tree))
             cells = []
             if h:
-                ratios["best"].append(o.total / h.ours.total)
-                ratios["best run"].append(o.run / h.ours.run)
-                faster += o.total < h.ours.total
+                counted["best"].append(o.total / h.ours.total)
+                counted["best run"].append(o.run / h.ours.run)
+                faster += again is None and o.total < h.ours.total
                 cells += [h.ours.split, f(o.total / h.ours.total, 2), f(o.run / h.ours.run, 2)]
             else:
                 cells += ["–", "–", "–"]
             if e in one:
                 s = one[e][0]
-                ratios["split"].append(o.total / s.total)
-                ratios["split run"].append(o.run / s.run)
+                counted["split"].append(o.total / s.total)
+                counted["split run"].append(o.run / s.run)
                 cells += [f(o.total / s.total, 2), f(o.run / s.run, 2)]
             else:
                 cells += ["–", "–"]
-            print("| " + " | ".join([row.id, row.case, e, o.split, f(o.build), f(o.run), f(o.total),
+            shown = e if again is None else f"{e} (= {again})"
+            print("| " + " | ".join([row.id, row.case, shown, o.split, f(o.build), f(o.run), f(o.total),
                                      f(first_evaluation(path, e)), f"{o.phi:.2e}", f"{o.grad:.2e}", f(err, 4)]
                                     + ratio_cells(o, rules.get("closest")) + ratio_cells(o, rules.get("within"))
                                     + cells) + " |")
@@ -852,10 +947,14 @@ def cmd_device(args):
         v = ratios[key]
         return f"{f(common.gmean(v), 2)} over {len(v)}" + (f" ({f(min(v), 2)}–{f(max(v), 2)})" if v else "")
 
-    print(f"- device ÷ FMM3D: closest {mean('closest')}; within 5 % {mean('within')}")
-    print(f"- device ÷ host best split: build + evaluation {mean('best')}, evaluation {mean('best run')}; "
-          f"faster on {faster}")
-    print(f"- device ÷ host {host_split}: build + evaluation {mean('split')}, evaluation {mean('split run')}")
+    # The evaluation ratios first (CH9.1c2, review 2026-12-16 B39: build + evaluation measures the one-rank build).
+    print(f"- one run counted once (the same checksum and matches at several ε, marked \"= <ε>\"): {repeats} lines "
+          "left out of the means")
+    print(f"- device evaluation ÷ (FMM3D call − tree): closest {mean('closest run')}; within 5 % {mean('within run')}")
+    print(f"- device evaluation ÷ host: best split's {mean('best run')}; {host_split}'s {mean('split run')}")
+    print(f"- device ÷ FMM3D, build + evaluation: closest {mean('closest')}; within 5 % {mean('within')}")
+    print(f"- device ÷ host, build + evaluation: best split {mean('best')}, faster on {faster}; {host_split} "
+          f"{mean('split')}")
     print(f"- errors beyond {valid}× the host's (matches on the device's own): {len(invalid)}"
           + (f": {', '.join(invalid)}" if invalid else ""))
     print(f"- no host case (matches on the device's own errors): {len(no_host)}"
@@ -873,6 +972,51 @@ def cmd_device(args):
                     "evaluation downloads", "evaluation launches", "evaluation syncs", "diagonal launches",
                     "diagonal host pairs", "matrix launches", "plane-wave launches"]
             print(f"| {rid} | {e} | {t.get('on the device', '–')} | " + " | ".join(t.get(k, "–") for k in keys) + " |")
+
+
+def cmd_versus(args):
+    """Ours in two out-dirs, per row, code, kind and ε, each at its best split (`ours_best`): the campaign's and its rerun
+    (CH9.1c2, review 2026-12-16 B38)."""
+    if len(args) < 2:
+        raise SystemExit("ch9-1c-tables.py versus <old out-dir> <new out-dir>")
+    old_dir, new_dir = args[0], args[1]
+
+    def ids(directory):
+        return {m.group(1) for p in Path(directory).glob("ours-*.md") if (m := OURS_FILE.match(p.name))}
+
+    print(f"Ours in {old_dir} (old) and {new_dir} (new): build + one evaluation at each's best split, the faster of "
+          "launches a and b (docs/helmholtz/tasks/CH9.1c2.md).")
+    print()
+    print("| row | code | kind | ε | old split | old s | new split | new s | new ÷ old | old evaluate s | new evaluate s "
+          "| new ÷ old evaluate | checksums |")
+    print("| --- | --- | --- | --- | --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | --- |")
+    totals, runs, differ, missing = [], [], [], []
+    for rid in sorted(ids(old_dir) | ids(new_dir)):
+        old, new = ours_best(old_dir, rid), ours_best(new_dir, rid)
+        for key in sorted(set(old) | set(new), key=lambda k: (k[0], k[2], -float(k[1]))):
+            code, e, kind = key
+            o, n = old.get(key), new.get(key)
+            if o is None or n is None:
+                missing.append(f"{rid} {kind} {e} ({'old' if o is None else 'new'})")
+                print(f"| {rid} | {code} | {kind} | {e} | " + " | ".join(
+                    [o.split, f(o.total)] if o else ["–", "–"]) + " | " + " | ".join(
+                    [n.split, f(n.total)] if n else ["–", "–"]) + " | – | – | – | – | – |")
+                continue
+            same = ("–" if not (o.checksum or n.checksum) else
+                    "same" if o.checksum == n.checksum else "differ")
+            if same == "differ":
+                differ.append(f"{rid} {kind} {e}")
+            totals.append(n.total / o.total)
+            runs.append(n.run / o.run)
+            print(f"| {rid} | {code} | {kind} | {e} | {o.split} | {f(o.total)} | {n.split} | {f(n.total)} "
+                  f"| {f(n.total / o.total, 2)} | {f(o.run)} | {f(n.run)} | {f(n.run / o.run, 2)} | {same} |")
+    print()
+    if totals:
+        print(f"- new ÷ old: build + evaluation gmean {f(common.gmean(totals), 3)} over {len(totals)} "
+              f"({f(min(totals), 2)}–{f(max(totals), 2)}); evaluation gmean {f(common.gmean(runs), 3)} "
+              f"({f(min(runs), 2)}–{f(max(runs), 2)})")
+    print(f"- checksums differ: {len(differ)}" + (f": {', '.join(differ)}" if differ else ""))
+    print(f"- in one out-dir only: {len(missing)}" + (f": {', '.join(missing)}" if missing else ""))
 
 
 def cmd_kinds(args):
@@ -1044,7 +1188,31 @@ def selftest():
         assert table["1e-3"]["ours s"] == "1.000" and table["1e-3"]["flag"] == "**within**", table["1e-3"]
         assert table["1e-3"]["closest: build, eps (factor), call s, tree s"] == "default, 1e-3 (1.0), 1.000, 0.200"
         assert table["1e-6"]["n*"] == "1" and table["1e-6"]["flag"] == ""
-        assert "- node, ours (neon): 2 cases;" in out.getvalue() and "flagged 1: w1-10 1e-3" in out.getvalue()
+        assert "- node, ours (neon): 2 runs;" in out.getvalue() and "flagged 1: w1-10 1e-3" in out.getvalue()
+        assert "ours GB (growth, ranks summed)" in out.getvalue() and "FMM3D GB (peak)" in out.getvalue()
+        # One run at several ε (CH9.1c2, B40): the same checksum and matches count once, at the largest ε; a match
+        # that differs keeps both.
+        x = a._replace(ours=a.ours._replace(checksum="c1"))
+        y = x._replace(eps="1e-6")
+        z = a._replace(ours=a.ours._replace(checksum=""))  # no checksum: never one run
+        assert same_runs([y, x]) == {0: "1e-3"} and same_runs([x, y]) == {1: "1e-3"}
+        assert same_runs([x, y._replace(rules=b.rules)]) == {} and same_runs([z, z._replace(eps="1e-6")]) == {}
+        # The seconds: µs below 0.1 s, ms above; a ratio's decimals as asked.
+        assert (f(0.0071234), f(0.5), f(1.2345, 2), f(None)) == ("0.007123", "0.500", "1.23", "–")
+        # FMM3D's seconds from the launch's log (the last line of the token, a value as the next word), else the
+        # table's; another token's line or a line without seconds is not read.
+        (d / "time").mkdir()
+        (d / "time" / "w1-10-default-b.log").write_text(
+            "helmholtz: token=1e-3 threads=4 repeat=1 seconds=  2.0E+00 out=x tree_s=  1.0E-01\n"
+            "helmholtz: token=1e-3 threads=4 repeat=1 seconds=  9.87654321E-01 out=x tree_s=  1.5D-01\n"
+            "helmholtz: token=1e-30 threads=4 repeat=1 seconds=  1.0E-03 out=x\n"
+            "helmholtz: token=3e-3 threads=4 repeat=1 out=x\n")
+        logged = fmm3d_calls(d / "time-w1-10.md")
+        assert logged["default"]["1e-3"].s == 0.987654321 and logged["default"]["1e-3"].tree == 0.15, logged
+        assert logged["default"]["3e-3"].s == 0.80 and logged["default"]["1e-5"].s == 1.50, logged
+        assert log_seconds(d / "time" / "w1-10-default-b.log", "1e-30") == (1.0e-3, None)
+        (d / "time" / "w1-10-default-b.log").unlink()
+        (d / "time").rmdir()
         # A case whose only match within the factor 10 was never timed: "no call", no ratio, no flag.
         nc = a._replace(rules={"closest": Match("default", "1e-4", 0.2, None), "within": None})
         assert match_cells(nc, "closest") == ["default, 1e-4 (1.6), no call", "–", "–", "–"] and nc.flagged(0) == []
@@ -1126,7 +1294,7 @@ def selftest():
         below = t._replace(worst_stage=("P2P", -0.1), worst_level=(3, 0.0))
         assert excess_line(below) == ("Largest excess: no stage (ours at or below FMM3D on each); no level (ours at "
                                       "or below FMM3D on each).")
-        assert "Largest excess" in out.getvalue() and "| P2P | 0.300 | 0.500 | 0.200 |" in out.getvalue()
+        assert "Largest excess" in out.getvalue() and "| P2P | 0.3000 | 0.5000 | 0.2000 |" in out.getvalue()
         # Yukawa: k = i κ, FMM3D's zkre 0 and zkim κ w; ours abs(k) w = κ w: matched by the modulus.
         yk = [common.CompareLevel("1e-3", 2, 2.5, 10, 1, "RCR", {}), common.CompareLevel("1e-3", 3, 1.25, 8, 1, "RCR", {})]
         lv = dict(timed.levels[0], zkre=0.0, zkim=1.25)
@@ -1286,6 +1454,45 @@ def selftest_device():
                 "w1-10 1e-8 1x6-a (FAILED: exit 124 after 7200 s)") in text, text
         assert "faster on 2" in text and "- no host case (matches on the device's own errors): 0" in text, text
         assert "| w1-10 | 1e-3 | P2M, M2L | 5.0 | 2.5 | 7 | 4 | 12 | 4 | 0 | 0 | 0 | 8 |" in text, text
+        # The summary leads with the evaluation ratios (CH9.1c2, B39): 1e-3's 0.3 ÷ (1.00 − 0.2) = 0.375, 0.37
+        # half-even; 1e-6 has no call.
+        lines = text.splitlines()
+        at = {k: next(i for i, ln in enumerate(lines) if ln.startswith(k)) for k in (
+            "- device evaluation ÷ (FMM3D call − tree)", "- device ÷ FMM3D, build + evaluation")}
+        assert at["- device evaluation ÷ (FMM3D call − tree)"] < at["- device ÷ FMM3D, build + evaluation"], text
+        assert "- device evaluation ÷ (FMM3D call − tree): closest 0.37 over 1 (0.37–0.37)" in text, text
+        assert "left out of the means" in text and "- one run counted once" in text, text
+        # One run at two ε (the same checksum and the same matches): counted once, at the larger ε.
+        (d / "ours-w1-10-1e-4-2x3-a.md").write_text(_ours("1e-4", "0.400", "0.600", "1.0e-4", "2.0e-4"))
+        (d / "dev-w1-10-1e-4-1x6-a.md").write_text(_device_output(
+            "1e-4", "ours cuda (neon)", "0.200", "0.300", "1.005e-4", "2.0e-4", "4.0", dev_sec, counts))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            cmd_device([str(d), "--matrix", str(matrix), "--machine", "L", "--host-split", "1x6"])
+        text = out.getvalue()
+        assert "| w1-10 | w1@10 | 1e-4 (= 1e-3) |" in text and ": 1 lines left out of the means" in text, text
+        assert "closest 0.37 over 1 (0.37–0.37)" in text and "faster on 2" in text, text
+        for name in ("ours-w1-10-1e-4-2x3-a.md", "dev-w1-10-1e-4-1x6-a.md"):
+            (d / name).unlink()
+        # versus: one agreeing case, one differing checksum, one in the old out-dir only.
+        old, new = d / "old", d / "new"
+        old.mkdir()
+        new.mkdir()
+        (old / "ours-w1-10-1e-3-2x3-a.md").write_text(_ours("1e-3", "0.400", "0.600", "1.0e-4", "2.0e-4"))
+        (new / "ours-w1-10-1e-3-2x3-a.md").write_text(_ours("1e-3", "0.300", "0.500", "1.0e-4", "2.0e-4"))
+        (old / "ours-w1-10-1e-6-2x3-a.md").write_text(_ours("1e-6", "0.400", "0.600", "1.0e-7", "2.0e-7"))
+        (new / "ours-w1-10-1e-6-2x3-a.md").write_text(
+            _ours("1e-6", "0.400", "0.600", "1.0e-7", "2.0e-7").replace("| 0 | 0.50", "| 1 | 0.50"))
+        (old / "ours-w1-10-1e-8-2x3-a.md").write_text(_ours("1e-8", "0.400", "0.600", "1.0e-7", "2.0e-7"))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            cmd_versus([str(old), str(new)])
+        text = out.getvalue()
+        assert ("| w1-10 | ours (neon) | node | 1e-3 | 2x3 | 1.000 | 2x3 | 0.800 | 0.80 | 0.600 | 0.500 | 0.83 "
+                "| same |") in text, text
+        assert "- checksums differ: 1: w1-10 node 1e-6" in text, text
+        assert "- in one out-dir only: 1: w1-10 node 1e-8 (new)" in text, text
+        assert "build + evaluation gmean 0.894 over 2" in text, text
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             cmd_kinds([str(d), "--matrix", str(matrix), "--host-split", "1x6", "--eps", "1e-3"])
@@ -1312,7 +1519,7 @@ def main():
     command, args = sys.argv[1], sys.argv[2:]
     commands = {"compare": cmd_compare, "flagged": cmd_flagged, "trace": cmd_trace, "accuracy": cmd_accuracy,
                 "notrun": cmd_notrun, "splits": cmd_splits, "nodes": cmd_nodes, "device": cmd_device,
-                "kinds": cmd_kinds}
+                "kinds": cmd_kinds, "versus": cmd_versus}
     if command == "selftest":
         selftest()
     elif command in commands and (args or command == "selftest"):
