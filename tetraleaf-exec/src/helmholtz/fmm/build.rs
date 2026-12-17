@@ -1638,12 +1638,13 @@ impl HelmholtzFmmBuilder {
         // constants by one all-reduce, so every rank weighs every box alike.
         let assign =
             self.tuning.global_assignment == super::GlobalAssignment::Assigned && comm.size() > 1;
-        // The raised levels the second plan will leave with no V pair on any rank (Helmholtz
-        // CH4.7b1a): the first plan's V pairs there that the second plan's rule keeps, summed over
-        // the ranks (one all-reduce, on every rank where the plan is built again). Their boxes
-        // have no V entry, so no weight reads their M2L constants: those count no waves, and no
-        // quadrature is built for them. Held to the second plan's own count below.
-        let predicted_free: Option<Vec<bool>> = (replanned && assign).then(|| {
+        // The levels the final plan will leave with no V pair on any rank (Helmholtz CH4.7b1a): on
+        // a raised level the first plan's V pairs that the second plan's rule keeps, on every other
+        // level the first plan's V pairs (its plan's rule is the first's), summed over the ranks
+        // (one all-reduce, on every rank under the rule). Their boxes have no V entry, so no weight
+        // reads their M2L constants: those count no waves, and no quadrature is built for them.
+        // Held to the second plan's own count below on the raised levels.
+        let predicted_free: Option<Vec<bool>> = assign.then(|| {
             let index = plan.index();
             let leaf = |l: usize, i: usize| {
                 matches!(index.kind(l, i), KeyType::LocalLeaf | KeyType::GhostLeaf(_))
@@ -1665,23 +1666,23 @@ impl HelmholtzFmmBuilder {
             };
             let local: Vec<u64> = (0..plan.nlevels())
                 .map(|l| {
-                    if raised.get(l) != Some(&true) {
-                        return 0;
-                    }
+                    let raised = replanned && raised.get(l) == Some(&true);
                     let v = plan.level(l).v();
                     (0..v.nrows())
                         .filter(|&t| plan.computes(l, t))
                         .map(|t| {
                             let sources = v.row(t).0;
-                            sources.iter().filter(|&&s| kept(l, t, s as usize)).count() as u64
+                            if raised {
+                                sources.iter().filter(|&&s| kept(l, t, s as usize)).count() as u64
+                            } else {
+                                sources.len() as u64
+                            }
                         })
                         .sum()
                 })
                 .collect();
             let pairs = reduced(comm, &local, SystemOperation::sum());
-            (0..pairs.len())
-                .map(|l| raised.get(l) == Some(&true) && pairs[l] == 0)
-                .collect()
+            pairs.iter().map(|&n| n == 0).collect()
         });
         // The test hook `m2l_tables_everywhere` counts every level (the trusted path).
         let costs = assign.then(|| {
@@ -1766,8 +1767,11 @@ impl HelmholtzFmmBuilder {
         // The prediction the weights read, held to the second plan (agreed values, so it fails on
         // every rank or on none): its V lists lie within the first plan's.
         if let (Some(predicted), Some(free)) = (&predicted_free, &v_free) {
+            let predicted: Vec<bool> = (0..free.len())
+                .map(|l| raised.get(l) == Some(&true) && predicted[l])
+                .collect();
             debug_assert_eq!(
-                predicted, free,
+                &predicted, free,
                 "the raised levels predicted without V pairs against the second plan's"
             );
         }

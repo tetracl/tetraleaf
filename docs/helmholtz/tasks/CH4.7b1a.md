@@ -62,21 +62,26 @@ untouched.
    comes from the operator's cache (`wave_counts`, keyed by κ and precision), filled on the first report that asks
    (`plane_wave_waves`, and through it `level_work`), never in the build. What those getters return is unchanged (the
    count is the same function of κ and the precision).
-2. **The `Global` weights count no V-free level.** In `replan_after`, where levels are raised and the rule is assigned on
-   several ranks, the first plan's V pairs on each raised level that the second plan's V rule (`v_pairs_after`) keeps are
-   counted on each rank and summed (one all-reduce, on every rank where the plan is built again, as the count after it);
-   a raised level with none is predicted V-free. `agreed_level_costs` then takes the levels to price without waves
+2. **The `Global` weights count no V-free level.** In `replan_after`, where the rule is assigned on several ranks, the V
+   pairs the final plan will keep are counted per level on each rank from the first plan and summed (one all-reduce, on
+   every rank under the rule): on a raised level the first plan's pairs that the second plan's V rule (`v_pairs_after`)
+   keeps, on every other level the first plan's pairs (the final plan's rule there is the first's); a level with none is
+   predicted V-free. (Amended after the self-review: the first draft predicted only the raised levels, which left a
+   waves level V-free in the first plan counted.) `agreed_level_costs` then takes the levels to price without waves
    (`planned_level_work` with a mask, crate-private): on a predicted V-free level the M2L work counts 0 waves. Every box
    there has `v_entries` 0 in the second plan, so `global_weight` never reads that level's M2L constants and every weight,
    assignment and plan is unchanged. The second plan's own count (CH4.7a's `v_free`) stays the truth for the tables; a
-   debug assertion holds the prediction to it (agreed values on every rank, so it fails on all or none).
-   This rests on the second plan's V lists lying within the first's (the comment of `replan_after`, CH4.3b2b): its V pairs
-   on a level are the first plan's that `v_pairs_after` keeps. The assertion checks it on every debug build.
+   debug assertion holds the prediction to it on the raised levels (agreed values on every rank, so it fails on all or
+   none). This rests on the second plan's V lists lying within the first's (the comment of `replan_after`, CH4.3b2b):
+   its V pairs on a level are the first plan's that `v_pairs_after` keeps. The assertion compares the levels' emptiness,
+   which is what the weights read, not the lists themselves.
 3. Under the test hook `m2l_tables_everywhere` nothing is left out and every level counts its waves (the trusted path).
 4. Yukawa under Auto still counts every candidate level's waves before the tables: its choice reads them (CH2.1d3b).
 
-The operator's report getters keep their values; no public API changes. A crate-private observer of which levels the
-cache holds (`#[doc(hidden)]` on the operator, `counted_wave_levels`) serves the tests.
+The operator's report getters keep their values; no public API changes but a test hook: which levels the cache holds
+(`HelmholtzOperator::counted_wave_levels`, public and `#[doc(hidden)]`, as the integration test needs). The work-weighted
+cut (`work_cut`, off by default) still counts every level's waves: it weighs the blocks before any plan with V lists of
+the final rule exists.
 
 Bytes moved: none changes (no exchange, residency or copy is touched). Conventions: none. Dependencies: none.
 `tetraleaf-plan`'s interface: unchanged. Defaults: none changes, so no calibration re-opens.
@@ -86,9 +91,9 @@ Bytes moved: none changes (no exchange, residency or copy is touched). Conventio
 In `tests/helmholtz_near.rs` (CH4.7a's `check_v_free_after_plan`, the near-rule family; 1, 2 and 4 ranks in CI):
 
 - **No count in the build.** On the case whose raised waves level the rule empties (`DEAR_WAVES_BOX`): after the build the
-  operator's cache holds no count for the V-free level (`counted_wave_levels`), at every rank count, with and without
-  `GlobalAssignment::Assigned`; `plane_wave_waves` then gives the count of the `m2l_tables_everywhere` build, and
-  `level_work` equals its level work but for nothing.
+  operator's cache holds no count for the V-free level (`counted_wave_levels`), at every rank count (1 rank: CH8.5's
+  left-out count; 2 and 4 ranks: also the weights under `GlobalAssignment::Assigned`, `default_builder`'s); then
+  `plane_wave_waves` gives the count of the `m2l_tables_everywhere` build, and `level_work` equals its level work.
 - **Bit for bit.** The outputs (φ, ∇φ) equal `m2l_tables_everywhere`'s (unchanged from CH4.7a) and, at 2 and 4 ranks, the
   one-rank FMM's (`check_one_rank`); the assigned `Global` locals (`report().global_locals()`) equal those of the
   `m2l_tables_everywhere` build, which counts every level.
