@@ -97,9 +97,12 @@
 2 cd-w1-100  w1@100                 complex both    T3 node           K,L          -  CH9.1 (CH9.0)
 2 fft-w1-500 w1@500                 complex charges T3 rustfft        K,L          -  CH9.1 (A20)
 2 fft-w3-100 w3@100                 complex charges T3 rustfft        K,L          -  CH9.1 (A20)
+# 8 vectors at N >= 2e6 (CH9.1a2a's dry run): FMM3D's `default` cannot allocate its plane-wave workspace (ier 8,
+# 1.3-5.7e10 entries) at 3e-3 on both machines and at 1e-9 on Kathleen; `fastker` alone, its 3e-3 on W1 at kD = 500
+# killed at Kathleen's 188 GB (its 1e-9 at 94.5 GB).
 2 v8-w1-100  w1@100                 complex charges T3 node,vec8      K,L          -  CH9.1
-2 v8-w1-500  w1@500                 complex charges T3 node,vec8      K,L          -  CH9.1
-2 v8-w3-100  w3@100                 complex charges T3 node,vec8      K,L          -  CH9.1
+2 v8-w1-500  w1@500                 complex charges T3 node,vec8      K:fastker,L:fastker -  CH9.1
+2 v8-w3-100  w3@100                 complex charges T3 node,vec8      K:fastker,L:fastker -  CH9.1
 2 pot-w1-100 w1@100                 complex charges T3 node,pot       K,L          -  CH9.1
 2 pot-w1-500 w1@500                 complex charges T3 node,pot       K,L          -  CH9.1
 2 pot-w3-100 w3@100                 complex charges T3 node,pot       K,L          -  CH9.1

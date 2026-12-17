@@ -12,7 +12,7 @@
 #
 # On Kathleen inside a job (tools/kathleen/README.md), one node, the slow nodes excluded:
 #
-#     tools/kathleen/submit.sh '--time=06:00:00 --exclude=node-c11b-004,node-c11b-013' -- \
+#     tools/kathleen/submit.sh --time=06:00:00 --exclude=node-c11b-004,node-c11b-013 -- \
 #         run.sbatch 'TIER=1 tools/helmholtz/ch9-1-runs.sh /scratch/scratch/ucahtbe/fmm/runs/ch9-1 tier'
 #
 # On locust detached through tools/gh200/remote.sh (`nohup … &`), its out-dir outside the synced tree.
