@@ -26,8 +26,8 @@ script `smoke-grid.sh`).
    ((i + ½)/m, (j + ½)/m, (k + ½)/m) of the root cube, x fastest, independent of kD; a count that is no cube is refused.
    W1–W4 are unchanged bit for bit (the census spike's `ported_workloads_equal_the_spike_bit_for_bit`).
 2. **The FMM on a grid** (`check_grid`, 16³ points, every point sampled, `Case::defaults` at 10⁻⁶, the constant density):
-   the relative ℓ2 errors over every point within ε at real k (kD = 10), Yukawa (κD = 10) and complex k (kD = 10 + 5i),
-   each tree with V pairs.
+   the relative ℓ2 errors over every point within ε at real k (kD = 10), Yukawa (κD = 10) and complex k (kD = 10 + 5i);
+   where a class's near rules convert every V pair (x86 at kD = 10 + 5i), the case again with them off, with V pairs.
 3. **Beside FMM3D on the M6** (§2): on 32³ points at kD = 30, κD = 10 and kD = 30 + 5i, ours' sampled and all-target ℓ2
    errors within ε at 10⁻³ and 10⁻⁶; ours' worst box (§9.1's measure) at most 7.3 ε for ∇φ (kD = 30, 10⁻⁶) and 6.9 ε
    (κD = 10), within §9.1's 100 ε; FMM3D's at most 2.9 ε. Whether the lattice is a worse case than W1–W4 (whose defaults'

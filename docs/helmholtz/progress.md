@@ -9722,7 +9722,8 @@ request, using this template:
 - **Decisions:** the split (the task's own); the deletion of the 92 merged trees on Kathleen, the user, 2026-12-17: "Delete
   merged trees (Recommended)".
 - **Self-review** (a subagent): no blocking finding; fixed: `from_name`'s cube test without overflow, `check_grid` asserting V
-  pairs (NEON's near-rule costs named, after CI's x86 runner planned no V pair at kD = 10 + 5i), the report's M26
+  pairs (where a class's near rules convert every V pair, x86's at kD = 10 + 5i as CI's runner found, the case again
+  with the near rules off; checked on dps31's AVX2 and the M6), the report's M26
   wording (no claim the lattice is worse), the M6 smoke archived, comments.
 - **Deviations:** the first `check.sbatch` failed on the full quota; `check_grid` 14 s, not "a few seconds".
 - **Laplace:** not touched.

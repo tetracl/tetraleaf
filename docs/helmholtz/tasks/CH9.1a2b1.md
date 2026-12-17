@@ -101,7 +101,10 @@ selftest, `shellcheck`. No library crate changes: no MPI list beyond the crate's
 - Kathleen's first `check.sbatch` (job 693490) failed on the full lustre quota (251 of 250 GiB); with the user's yes
   ("Delete merged trees (Recommended)") the 92 trees of merged branches under `src/` were deleted, and job 693508 reran it.
 - `check_grid` takes about 14 s at opt-level 1, more than the plan's "a few seconds" (three FMMs on 4,096 points with every
-  point's direct sum).
+  point's direct sum; a fourth on x86).
+- `check_grid` also exercises the far field (the self-review): on x86 the defaults' near rules convert every V pair of the
+  complex case at 16³ (CI's runner; dps31's AVX2: 3,096 V pairs at kD = 10, 384 at κD = 10, none at kD = 10 + 5i), so a case
+  without V pairs runs again with the near rules off and must keep V pairs within ε; passed on the M6 and on dps31.
 
 ## Pending runs
 
