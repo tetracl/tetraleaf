@@ -9396,3 +9396,26 @@ request, using this template:
 - Laplace: not touched (documents and the roadmap only).
 - Follow-ups: the Mac lane's CH9.1c2 (H7.G was its last *Need* but H8.G), with its new Alsos and ours rerun on Kathleen at
   the current `main`; then H9.G on this review.
+
+## 2026-12-17: CHA.5f `Plan`'s near-rule forms folded
+- **Done** (Mac lane, `/next-task CHA.5f`; review 2026-11-19, P6): `Plan::with_near_rule` and
+  `Plan::from_key_types_with_near_rule` removed from `tetraleaf-plan`. Laplace's `near_plan` (`tetraleaf-exec/src/fmm.rs`),
+  `near_tests.rs` and `mpi_regressions`' six calls now pass the rule as
+  `PlanRules { near: Some(&rule), ..PlanRules::default() }`, the removed forms' own bodies, to `with_rules` or
+  `from_key_types_with_rules`. `Plan` keeps five constructors. Docs, `tetraleaf-plan/CLAUDE.md` and `optimisation.md`
+  §8a name the `with_rules` forms. Record `docs/helmholtz/tasks/CHA.5f.md`. CHA.5 ticked with it (a–f; CHA.5g is its own
+  line).
+- **Checks** (the M6): fmt, Clippy (default, examples, workspace all targets), docs with `-D warnings`; at opt-level 1
+  `cargo test --workspace` 1,798 passed; the MPI list at 2 and 4 ranks, 36 launches passed.
+- **D9** (`tools/helmholtz/cha-7c-d9.sh`, `main` 837a698c against the branch, five runs a side):
+  - Kathleen 693294 (node-c11a-011): all 25 rows within noise, errors equal.
+  - locust: 24 of 25 within noise. f32 p = 3 auto kinds timed: +2.4 %, +2.8 % repeated, +0.8 % aligned (within noise).
+    f32 p = 6 auto untimed: within noise first, then +1.1 % repeated and +1.8 % aligned (both beyond the spread); kinds
+    timed within noise all three times.
+  - No line an evaluation runs changed (the plan's build only), so both read as code placement (question 2).
+- **Decisions:** the shape, the user, 2026-12-16: "PlanRules literal (Recommended)"; question 2 (locust's two rows as code
+  placement) open.
+- **Deviations:** none from the plan. `workspace-structure.md` keeps the old names as a record of Phase 6 T12.
+- **Laplace:** touched (`tetraleaf-plan`'s constructors, `Fmm`'s near-rule plan); bit for bit by construction and by the
+  tests; D9 above.
+- **Follow-ups:** none.
