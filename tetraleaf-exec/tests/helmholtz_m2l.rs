@@ -198,9 +198,12 @@ fn check_auto_plane_wave(scenario: &Scenario, comm: &SimpleCommunicator) {
         .clone()
         .tune(|t| t.m2l_max_degree(0).m2l_plane_wave_min_degree(0));
     let (fmm, output) = run(&every, &inputs, kind, comm);
-    assert_eq!(fmm.m2l_plane_wave_min_degree(), Some(0));
+    assert_eq!(fmm.report().m2l_plane_wave_min_degree(), Some(0));
     for (level, &precision) in rule.iter().enumerate().skip(2) {
-        assert_eq!(fmm.operator().plane_wave_precision(level), precision);
+        assert_eq!(
+            fmm.report().operator().plane_wave_precision(level),
+            precision
+        );
     }
     drop(fmm);
     assert_same(&format!("{name}, PlaneWave"), &output, &plane_wave, comm);
@@ -212,7 +215,7 @@ fn check_auto_plane_wave(scenario: &Scenario, comm: &SimpleCommunicator) {
             .m2l_plane_wave_min_degree(crossover + 1)
     });
     let (fmm, output) = run(&split, &inputs, kind, comm);
-    let op = fmm.operator();
+    let op = fmm.report().operator();
     let mut methods = Vec::new();
     for level in 2..degrees.len() {
         let want = if degrees[level] > crossover && rule[level].is_some() {
@@ -271,17 +274,23 @@ fn check_auto_plane_wave(scenario: &Scenario, comm: &SimpleCommunicator) {
     let mut smallest = 0u64;
     comm.all_reduce_into(&(own as u64), &mut smallest, SystemOperation::min());
     assert_eq!(
-        built(&auto).m2l_plane_wave_min_degree().map(|d| d as u64),
+        built(&auto)
+            .report()
+            .m2l_plane_wave_min_degree()
+            .map(|d| d as u64),
         Some(smallest),
         "{name}: the agreed smallest degree"
     );
     assert_eq!(
-        built(&default_builder(scenario)).m2l_plane_wave_min_degree(),
+        built(&default_builder(scenario))
+            .report()
+            .m2l_plane_wave_min_degree(),
         Some(smallest as usize),
         "{name}: on by default"
     );
     assert_eq!(
         built(&default_builder(scenario).tune(|t| t.auto_plane_wave(false)))
+            .report()
             .m2l_plane_wave_min_degree(),
         None,
         "{name}: off"
@@ -326,7 +335,7 @@ fn check_resolving_degree(scenario: &Scenario, comm: &SimpleCommunicator) -> f64
     let rule = select(k * 0.5, &given, Some(epsilon));
     let tables = builder(scenario).m2l(HelmholtzM2l::PlaneWave);
     let (fmm, output) = run(&tables, &inputs, kind, comm);
-    let op = fmm.operator();
+    let op = fmm.report().operator();
     let mut deep = f64::INFINITY;
     for (level, &precision) in rule.iter().enumerate() {
         assert_eq!(
@@ -393,8 +402,8 @@ fn check_resolving_degree(scenario: &Scenario, comm: &SimpleCommunicator) -> f64
         comm,
     );
     let (fmm, auto) = run(&default_builder(scenario), &inputs, kind, comm);
-    assert_eq!(fmm.operator().m2l_choice(), HelmholtzM2l::Auto);
-    let max_degree = fmm.m2l_max_degree().expect("Auto's crossover");
+    assert_eq!(fmm.report().operator().m2l_choice(), HelmholtzM2l::Auto);
+    let max_degree = fmm.report().m2l_max_degree().expect("Auto's crossover");
     assert!(
         given.iter().skip(2).all(|&p| p > max_degree),
         "{name}: above the crossover"
@@ -430,7 +439,7 @@ fn check_time_rule_raised(scenario: &Scenario, comm: &SimpleCommunicator) -> usi
     let defaults = default_builder(scenario);
     let (fmm, auto) = run(&defaults, inputs, kind, comm);
     let nlevels = fmm.nlevels();
-    let op = fmm.operator();
+    let op = fmm.report().operator();
     let waves: Vec<bool> = (0..nlevels)
         .map(|l| op.m2l_on(l) == HelmholtzM2l::PlaneWave)
         .collect();
@@ -459,7 +468,7 @@ fn check_time_rule_raised(scenario: &Scenario, comm: &SimpleCommunicator) -> usi
             .diagonal(HelmholtzDiagonal::Auto)
             .tune(|t| t.diagonal_costs(costs));
         let (fmm, want) = run(&rule, inputs, kind, comm);
-        let op = fmm.operator();
+        let op = fmm.report().operator();
         assert_eq!(fmm.degrees(), &raised[..], "{what}: the degrees");
         let got: Vec<usize> = (0..nlevels).map(|l| op.translation_degree(l)).collect();
         assert_eq!(got, translations, "{what}: the translation degrees");
@@ -546,7 +555,7 @@ fn check_m2l_override(scenario: &Scenario, comm: &SimpleCommunicator) -> usize {
         .diagonal(HelmholtzDiagonal::Auto)
         .tune(|t| t.diagonal_costs(Some(FREE_DIAGONAL)));
     let (fmm, base) = run(&rule, inputs, kind, comm);
-    let op = fmm.operator();
+    let op = fmm.report().operator();
     let nlevels = fmm.nlevels();
     let m2l: Vec<HelmholtzM2l> = (0..nlevels).map(|l| op.m2l_on(l)).collect();
     let classes: Vec<Option<Vec<usize>>> = (0..nlevels).map(|l| op.diagonal_classes(l)).collect();
@@ -563,7 +572,7 @@ fn check_m2l_override(scenario: &Scenario, comm: &SimpleCommunicator) -> usize {
     let mut checked = 0;
     // Each override's run: the other levels' M2L, classes and degrees the setting's.
     let others_same = |what: &str, fmm: &HelmholtzFmm<'_, f64>, level: usize| {
-        let op = fmm.operator();
+        let op = fmm.report().operator();
         for l in (2..nlevels).filter(|&l| l != level) {
             assert_eq!(op.m2l_on(l), m2l[l], "{what}: level {l}'s M2L");
             assert_eq!(
@@ -595,18 +604,22 @@ fn check_m2l_override(scenario: &Scenario, comm: &SimpleCommunicator) -> usize {
     });
     let (fmm, got) = run(&rcr, inputs, kind, comm);
     assert_eq!(
-        fmm.operator().m2l_on(form),
+        fmm.report().operator().m2l_on(form),
         HelmholtzM2l::Rotation,
         "{what}"
     );
-    assert_eq!(fmm.operator().diagonal_classes(form), None, "{what}");
+    assert_eq!(
+        fmm.report().operator().diagonal_classes(form),
+        None,
+        "{what}"
+    );
     assert_eq!(
         fmm.degrees()[form],
         degrees[form],
         "{what}: the degree as run"
     );
     assert_eq!(
-        fmm.operator().translation_degree(form),
+        fmm.report().operator().translation_degree(form),
         translations[form],
         "{what}: the translations' degree"
     );
@@ -617,7 +630,7 @@ fn check_m2l_override(scenario: &Scenario, comm: &SimpleCommunicator) -> usize {
         .tune(|t| t.diagonal_costs(Some(FREE_RCR)));
     let (fmm, want) = run(&free_rcr, inputs, kind, comm);
     let only_form = (2..nlevels).all(|l| {
-        let op = fmm.operator();
+        let op = fmm.report().operator();
         l == form || (op.m2l_on(l) == m2l[l] && op.diagonal_classes(l) == classes[l])
     });
     drop(fmm);
@@ -650,7 +663,11 @@ fn check_m2l_override(scenario: &Scenario, comm: &SimpleCommunicator) -> usize {
         .copied()
         .filter(|c| !off.contains(c))
         .collect();
-    assert_eq!(fmm.operator().diagonal_classes(form), Some(rest), "{what}");
+    assert_eq!(
+        fmm.report().operator().diagonal_classes(form),
+        Some(rest),
+        "{what}"
+    );
     others_same(&what, &fmm, form);
     drop(fmm);
     let e = errors(scenario, inputs, &got, 0, comm);
@@ -672,7 +689,7 @@ fn check_m2l_override(scenario: &Scenario, comm: &SimpleCommunicator) -> usize {
     });
     let (fmm, got) = run(&rcr, inputs, kind, comm);
     assert_eq!(
-        fmm.operator().m2l_on(waves),
+        fmm.report().operator().m2l_on(waves),
         HelmholtzM2l::Rotation,
         "{what}"
     );
@@ -756,7 +773,11 @@ fn check_m2l_override(scenario: &Scenario, comm: &SimpleCommunicator) -> usize {
         });
         let (fmm, got) = run(&raise, inputs, kind, comm);
         assert_eq!(fmm.degrees()[level], raised, "{what}");
-        assert_eq!(fmm.operator().translation_degree(level), raised, "{what}");
+        assert_eq!(
+            fmm.report().operator().translation_degree(level),
+            raised,
+            "{what}"
+        );
         drop(fmm);
         assert_same(&format!("{what}: the named degrees"), &got, &want, comm);
         if !debug {
@@ -902,7 +923,7 @@ fn check_m2l_off(scenario: &Scenario, comm: &SimpleCommunicator) -> usize {
     let (fmm, near) = run(&all_off, &inputs, kind, comm);
     for l in 2..nlevels {
         assert_eq!(
-            fmm.operator().m2l_on(l),
+            fmm.report().operator().m2l_on(l),
             HelmholtzM2l::Rotation,
             "{}: level {l}",
             scenario.name
@@ -1039,17 +1060,20 @@ fn check_diagonal(scenario: &Scenario, comm: &SimpleCommunicator) -> usize {
         check_diagonal_times(&what, &fmm, 1, 1, comm);
         // A second evaluation: the same bits, and the buffer sized by the build holds every
         // level (no growth between the levels' layouts).
-        let peak = fmm.operator().diagonal_buffer_peak_bytes();
+        let peak = fmm.report().operator().diagonal_buffer_peak_bytes();
         let again = fmm
             .evaluate(&inputs.charges(kind))
             .unwrap_or_else(|error| panic!("rank {}: the evaluation: {error}", comm.rank()));
         assert_same(&format!("{what}: evaluated again"), &again, &want, comm);
         assert!(
-            everywhere(fmm.operator().diagonal_buffer_peak_bytes() == peak, comm),
+            everywhere(
+                fmm.report().operator().diagonal_buffer_peak_bytes() == peak,
+                comm
+            ),
             "{what}: the buffer grew in an evaluation"
         );
         check_m2l_tables(&what, &fmm, &diagonal, &inputs, kind, &want, comm);
-        let op = fmm.operator();
+        let op = fmm.report().operator();
         let nlevels = fmm.nlevels();
         let direct_classes: Vec<Vec<usize>> = (0..nlevels)
             .map(|l| op.diagonal_classes(l).unwrap_or_default())
@@ -1178,7 +1202,7 @@ fn check_diagonal(scenario: &Scenario, comm: &SimpleCommunicator) -> usize {
                 comm,
             );
             assert!(
-                (0..fmm.nlevels()).all(|l| fmm.operator().diagonal_classes(l).is_none()),
+                (0..fmm.nlevels()).all(|l| fmm.report().operator().diagonal_classes(l).is_none()),
                 "{what}: a level diagonal at the budget's floor"
             );
             drop(fmm);
@@ -1266,7 +1290,7 @@ fn check_wave_tables(scenario: &Scenario, comm: &SimpleCommunicator) -> usize {
         let what = format!("{}: the waves where V pairs, {setting}", scenario.name);
         let settings = base.tune(|t| t.near_v(VNear::Crossover(f64::INFINITY)));
         let (fmm, output) = run(&settings, &inputs, kind, comm);
-        let op = fmm.operator();
+        let op = fmm.report().operator();
         let nlevels = fmm.nlevels();
         let built = |op: &tetraleaf_exec::helmholtz::HelmholtzOperator<f64>, l: usize| {
             op.plane_wave_table_build()
@@ -1300,7 +1324,7 @@ fn check_wave_tables(scenario: &Scenario, comm: &SimpleCommunicator) -> usize {
             kind,
             comm,
         );
-        let hook = all.operator();
+        let hook = all.report().operator();
         let ok = (0..nlevels).all(|l| hook.m2l_on(l) == op.m2l_on(l) && built(hook, l) == waves[l])
             && hook.plane_wave_bytes() >= bytes
             && hook.plane_wave_buffer_bytes() >= buffer
@@ -1352,7 +1376,7 @@ fn check_m2l_tables(
     want: &Output<f64>,
     comm: &SimpleCommunicator,
 ) -> usize {
-    let op = fmm.operator();
+    let op = fmm.report().operator();
     let whole = |l: usize| op.diagonal_classes(l).is_some_and(|c| c.len() == 34);
     let read = |l: usize| l >= 2 && op.m2l_on(l) == HelmholtzM2l::Rotation && !whole(l);
     let ok = (0..fmm.nlevels()).all(|l| {
@@ -1373,7 +1397,7 @@ fn check_m2l_tables(
         kind,
         comm,
     );
-    let tables = all.operator().tables();
+    let tables = all.report().operator().tables();
     let all_bytes = tables.bytes();
     // Fewer bytes where a level lost its tables: these trees' blocks fit the budget, so no
     // freed budget stores another level's blocks in their place (which could outweigh them).
@@ -1428,7 +1452,7 @@ fn check_phi_step(
     let fft = diagonal.clone().phi_step(HelmholtzPhiStep::RustFft);
     let steps = |fmm: &HelmholtzFmm<'_, f64>| -> Vec<Option<HelmholtzPhiStep>> {
         (0..fmm.nlevels())
-            .map(|l| fmm.operator().phi_step_on(l))
+            .map(|l| fmm.report().operator().phi_step_on(l))
             .collect()
     };
     let (fmm, got) = run(&fft, inputs, kind, comm);
@@ -1557,7 +1581,7 @@ fn check_diagonal_auto(
             .diagonal(HelmholtzDiagonal::Auto)
             .tune(|t| t.diagonal_costs(costs));
         let (fmm, want) = run(&auto, inputs, kind, comm);
-        let op = fmm.operator();
+        let op = fmm.report().operator();
         let nlevels = fmm.nlevels();
         if let Some(costs) = costs {
             assert_eq!(op.diagonal_costs(), costs, "{what}");
@@ -1576,7 +1600,7 @@ fn check_diagonal_auto(
             everywhere(agreed == flat, comm),
             "{what}: the shapes differ between ranks"
         );
-        if let Some(levels) = fmm.level_shapes() {
+        if let Some(levels) = fmm.report().level_shapes() {
             for (l, (shape, level)) in shapes.iter().zip(levels).enumerate() {
                 assert_eq!(shape.pairs(), level.pairs, "{what}: level {l}'s V pairs");
                 assert!(
@@ -1640,7 +1664,7 @@ fn check_diagonal_auto(
                     .collect(),
             };
             let (fmm, _) = run(&auto.clone().threads(1), &union_inputs, kind, &one);
-            let same = fmm.operator().diagonal_shapes() == Some(&shapes[..]);
+            let same = fmm.report().operator().diagonal_shapes() == Some(&shapes[..]);
             drop(fmm);
             assert!(
                 everywhere(same, comm),
@@ -1687,7 +1711,7 @@ fn check_interpolated(
     let what = format!("{what}, interpolated");
     let interpolated = diagonal.clone();
     let (fmm, want) = run(&interpolated, inputs, kind, comm);
-    let op = fmm.operator();
+    let op = fmm.report().operator();
     assert_eq!(DEFAULT_DIAGONAL_BUILD, TransferBuild::Interpolated);
     assert_eq!(
         op.diagonal_build(),
@@ -1770,7 +1794,7 @@ fn check_diagonal_times(
     vectors: usize,
     comm: &SimpleCommunicator,
 ) {
-    let op = fmm.operator();
+    let op = fmm.report().operator();
     let times = level_times(fmm, OperatorKind::M2l);
     let (parts, counts) = (op.diagonal_times(), op.diagonal_counts());
     let mut problems: Vec<String> = Vec::new();
@@ -1867,7 +1891,12 @@ fn check_diagonal_damping(scenario: &Scenario, comm: &SimpleCommunicator) -> usi
             .tune(|t| t.diagonal_build(TransferBuild::Direct));
         let (fmm, s6) = run(&ruled, &inputs, kind, comm);
         let s6_classes: Vec<Vec<usize>> = (0..fmm.nlevels())
-            .map(|l| fmm.operator().diagonal_classes(l).unwrap_or_default())
+            .map(|l| {
+                fmm.report()
+                    .operator()
+                    .diagonal_classes(l)
+                    .unwrap_or_default()
+            })
             .collect();
         drop(fmm);
         // S6's factor named: the default's bits.
@@ -1885,9 +1914,17 @@ fn check_diagonal_damping(scenario: &Scenario, comm: &SimpleCommunicator) -> usi
             .clone()
             .tune(|t| t.diagonal_damping(DampingFactor::RADII));
         let (fmm, want) = run(&radii, &inputs, kind, comm);
-        assert_eq!(fmm.operator().diagonal_damping(), DampingFactor::RADII);
+        assert_eq!(
+            fmm.report().operator().diagonal_damping(),
+            DampingFactor::RADII
+        );
         let radii_classes: Vec<Vec<usize>> = (0..fmm.nlevels())
-            .map(|l| fmm.operator().diagonal_classes(l).unwrap_or_default())
+            .map(|l| {
+                fmm.report()
+                    .operator()
+                    .diagonal_classes(l)
+                    .unwrap_or_default()
+            })
             .collect();
         drop(fmm);
         let mut levels_more = 0;
@@ -1980,10 +2017,19 @@ fn check_diagonal_range(scenario: &Scenario, comm: &SimpleCommunicator) -> usize
         let what = format!("{}, {setting}", scenario.name);
         let (fmm, output) = run(settings, &inputs, kind, comm);
         let form: Vec<usize> = (0..fmm.nlevels())
-            .map(|l| fmm.operator().diagonal_classes(l).map_or(0, |c| c.len()))
+            .map(|l| {
+                fmm.report()
+                    .operator()
+                    .diagonal_classes(l)
+                    .map_or(0, |c| c.len())
+            })
             .collect();
-        let pruned = fmm.pruned_levels();
-        let level_2 = fmm.operator().diagonal_classes(2).unwrap_or_default();
+        let pruned = fmm.report().pruned_levels();
+        let level_2 = fmm
+            .report()
+            .operator()
+            .diagonal_classes(2)
+            .unwrap_or_default();
         assert!(
             fmm.nlevels() > 2 && pruned <= 2,
             "{what}: level 2 not judged by the rule ({} levels, {pruned} pruned)",
@@ -2122,11 +2168,11 @@ fn check_table_store(scenario: &Scenario, comm: &SimpleCommunicator) {
     for (setting, plain) in [("the defaults", defaults), ("Rotation", builder(scenario))] {
         let name = &format!("{}, the table store, {setting}", scenario.name);
         let (fmm, expected) = run(&plain, &inputs, kind, comm);
-        let parts = fmm.table_build().built();
-        assert_eq!(fmm.table_build().store_bytes, None, "{name}");
+        let parts = fmm.report().table_build().built();
+        assert_eq!(fmm.report().table_build().store_bytes, None, "{name}");
         // The tables per node where the defaults resolve them so (CH8.0d), else per rank.
-        let tables = fmm.node_tables();
-        let expected_tables = if setting == "Rotation" || fmm.ranks_per_node() == 1 {
+        let tables = fmm.report().node_tables();
+        let expected_tables = if setting == "Rotation" || fmm.report().ranks_per_node() == 1 {
             NodeTables::PerRank
         } else {
             NodeTables::PerNode
@@ -2138,7 +2184,7 @@ fn check_table_store(scenario: &Scenario, comm: &SimpleCommunicator) {
         assert_same(&format!("{name}: cold"), &output, &expected, comm);
         // The parts the cold build made: this rank's, or under the tables per node the node's
         // (summed over its ranks; a rank's share may be empty).
-        let built = cold.table_build().built();
+        let built = cold.report().table_build().built();
         let counted = if tables == NodeTables::PerNode {
             let mut sum = 0u64;
             node.communicator()
@@ -2149,19 +2195,20 @@ fn check_table_store(scenario: &Scenario, comm: &SimpleCommunicator) {
         };
         let cold_ok = tables == expected_tables
             && counted > 0
-            && cold.table_build().built() + cold.table_build().reused() == parts
-            && cold.table_build().store_bytes == Some(stores.of::<f64>().bytes());
+            && cold.report().table_build().built() + cold.report().table_build().reused() == parts
+            && cold.report().table_build().store_bytes == Some(stores.of::<f64>().bytes());
         drop(cold);
         let (warm, output) = run(&stored.clone().threads(2), &inputs, kind, comm);
         assert_same(&format!("{name}: warm"), &output, &expected, comm);
-        let warm_ok = warm.table_build().built() == 0 && warm.table_build().reused() == parts;
+        let warm_ok = warm.report().table_build().built() == 0
+            && warm.report().table_build().reused() == parts;
         if !(cold_ok && warm_ok) {
             eprintln!(
                 "rank {}: {name}: {tables:?} (expected {expected_tables:?}), {parts} parts, {counted} \
                  counted; cold {:?}; warm {:?}",
                 comm.rank(),
                 (cold_ok, stores.of::<f64>().bytes()),
-                warm.table_build()
+                warm.report().table_build()
             );
         }
         assert!(everywhere(cold_ok && warm_ok, comm), "{name}: the parts");
@@ -2194,7 +2241,7 @@ fn check_table_store(scenario: &Scenario, comm: &SimpleCommunicator) {
             comm,
         );
         assert_same(&format!("{name}: k doubled"), &output, &fresh, comm);
-        let report = fmm.table_build();
+        let report = fmm.report().table_build();
         let levels = report.levels.len();
         let ok = levels > 3
             && report.levels[2].built > 0
@@ -2260,16 +2307,16 @@ fn check_diagonal_store(
     };
     let plain = at(Wavenumber::new(scenario.k.0, scenario.k.1).unwrap());
     let (fmm, expected) = run(&plain, inputs, kind, comm);
-    let parts = fmm.diagonal_table_build().built();
+    let parts = fmm.report().diagonal_table_build().built();
     let diagonal_levels = (0..fmm.nlevels())
-        .filter(|&l| fmm.operator().diagonal_classes(l).is_some())
+        .filter(|&l| fmm.report().operator().diagonal_classes(l).is_some())
         .count();
     drop(fmm);
     let stores = TableStores::unbounded();
     let stored = plain.clone().table_store(stores.clone());
     let (cold, output) = run(&stored, inputs, kind, comm);
     assert_same(&format!("{name}: cold"), &output, &expected, comm);
-    let report = cold.diagonal_table_build().clone();
+    let report = cold.report().diagonal_table_build().clone();
     drop(cold);
     let cold_ok = diagonal_levels > 0
         && report.built() > 0
@@ -2277,7 +2324,7 @@ fn check_diagonal_store(
         && report.store_bytes.is_some();
     let (warm, output) = run(&stored.clone().threads(2), inputs, kind, comm);
     assert_same(&format!("{name}: warm"), &output, &expected, comm);
-    let warm_report = warm.diagonal_table_build().clone();
+    let warm_report = warm.report().diagonal_table_build().clone();
     drop(warm);
     let warm_ok = warm_report.built() == 0 && warm_report.reused() == parts;
     if !(cold_ok && warm_ok) {
@@ -2299,9 +2346,9 @@ fn check_diagonal_store(
         comm,
     );
     assert_same(&format!("{name}: k doubled"), &output, &fresh, comm);
-    let report = fmm.diagonal_table_build();
+    let report = fmm.report().diagonal_table_build();
     let taken: Vec<usize> = (3..fmm.nlevels())
-        .filter(|&l| fmm.operator().diagonal_classes(l).is_some())
+        .filter(|&l| fmm.report().operator().diagonal_classes(l).is_some())
         .collect();
     let ok = !taken.is_empty()
         && taken
@@ -2338,7 +2385,10 @@ fn check_m2l_store(scenario: &Scenario, comm: &SimpleCommunicator) {
     let inputs = Inputs::new(scenario, 1, comm);
     // Per level the families' (built, reused).
     let families = |fmm: &HelmholtzFmm<'_, f64>| {
-        let (m, w) = (fmm.matrix_table_build(), fmm.plane_wave_table_build());
+        let (m, w) = (
+            fmm.report().matrix_table_build(),
+            fmm.report().plane_wave_table_build(),
+        );
         m.levels
             .iter()
             .zip(&w.levels)
@@ -2431,7 +2481,7 @@ fn form_leaves_scenario() -> Scenario {
 /// [`DEFAULT_C_LEAF`] with leaves of up to 64 points and the W and X rules off (so their pairs
 /// stay far), the time rule at [`FREE_DIAGONAL`] (the form wherever the bound passes a class)
 /// puts the form on a level that holds occupied leaves, into which M2P and out of which P2L
-/// compute (their point interactions, [`HelmholtzFmm::far_interactions`], summed over the ranks;
+/// compute (their point interactions, `HelmholtzReport::far_interactions`, summed over the ranks;
 /// the caller asserts both). The errors against the direct sum within the scenario's bound and
 /// within [`DIAGONAL_RATIO`] of the same tree with the form off; 2 threads and on P ranks the
 /// one-rank FMM bit for bit. The machine's costs printed. Returns the occupied leaves on the
@@ -2458,15 +2508,15 @@ fn check_form_leaves(scenario: &Scenario, comm: &SimpleCommunicator) -> [usize; 
             .tune(|t| t.diagonal_costs(costs));
         let (fmm, want) = run(&form, &inputs, kind, comm);
         let nlevels = fmm.nlevels();
-        let op = fmm.operator();
+        let op = fmm.report().operator();
         let classes: Vec<usize> = (0..nlevels)
             .map(|l| op.diagonal_classes(l).map_or(0, |c| c.len()))
             .collect();
-        let by_level = fmm.leaves_by_level();
+        let by_level = fmm.report().leaves_by_level();
         // Per level: occupied leaves, the M2P point interactions into its leaves (Σ_W n_t), and
         // the P2L point interactions out of its leaves (Σ_X n_s of the next finer level, whose X
         // entries are leaves of this level), so that leaves without points count no work.
-        let far = fmm.far_interactions();
+        let far = fmm.report().far_interactions();
         let mut local = vec![0u64; 3 * nlevels];
         for l in 0..nlevels {
             local[3 * l] = by_level[l][1] as u64;

@@ -1023,7 +1023,7 @@ fn check_defaults_dipoles(world: &SimpleCommunicator) {
     .build(points, points, world)
     .expect("the library's defaults build");
     assert_eq!(
-        fmm.dipole_prices(),
+        fmm.report().dipole_prices(),
         None,
         "the default prices dipoles as charges"
     );
