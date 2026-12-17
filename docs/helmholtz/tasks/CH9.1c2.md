@@ -147,6 +147,16 @@ Outputs to `fmm-archive/{kathleen,locust}/runs/ch9-1c2/`; the report carries the
 - **B41's compiler**: locust's `fastker` C++ kernels were compiled by clang 17.0.6 (its Fortran by GCC 11.4.1), not GCC
   alone as the review read.
 
+## Self-review
+A subagent on the plan, the proposal's §2 and §10, the roadmap, the reviews and the branch: nothing blocking. Taken: the
+rows not run beyond the budget on both machines 60 (not 58); the dipole rows' gain 5–12 % (build + evaluation); the
+one-leaf trees' fixed steps named as the "Build" table has them (3.8–4.2 ms; 0.76 of FMM3D's call on W2, above it on W1);
+the evaluation's stages, not only its levels, bounded (≤ 3.7 ms); the machines' gap is ours' (locust ÷ Kathleen 0.58)
+more than FMM3D's (0.81), the scalar `fastker`'s effect unmeasured; the flags 9 → 5 by counting once alone; Kathleen's
+414 launches and 5 traces; locust's kD ≥ 100 range with the dipoles 0.08–0.37; the Reproduction's `ROWS` regex; the
+Status's H9 sentences; the trace's stage cells at 0.1 ms (ours from "Levels"); `versus` prints "–" without checksums;
+A31's 13 flags named as 9 runs. Left: `log_seconds` reads a line without `threads=` (the driver writes it on every line).
+
 ## Pending runs
 None.
 

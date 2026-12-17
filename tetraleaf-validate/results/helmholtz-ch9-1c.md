@@ -37,22 +37,24 @@ beside the repository, never in it.
    | Kathleen (AVX-512, 40 cores) | 47 | 0.44 (0.07–2.82) | 0.46 (0.07–2.82) | 5 | 0.36 / 0.38 |
    | locust (NEON, 72 cores) | 49 | 0.33 (0.08–1.72) | 0.34 (0.08–1.72) | 4 | – |
 
-   On the rows at kD ≥ 100 (W1, W2, W3 and complex k), ours is 0.07–0.71 of FMM3D's time on Kathleen and 0.08–0.36 on
-   locust under the closest match.
-   The machines differ in their FMM3D more than in ours: on locust FMM3D's `fastker` kernels run scalar (§5), on
-   Kathleen they run on AVX-512.
+   On the rows at kD ≥ 100 (W1, W2, W3, complex k and the dipoles), ours is 0.07–0.71 of FMM3D's time on Kathleen and
+   0.08–0.37 on locust under the closest match. From Kathleen to locust ours speeds up more than FMM3D does (over the 51
+   shared cases locust ÷ Kathleen is 0.58 for ours and 0.81 for FMM3D's call), although FMM3D's `fastker` kernels run
+   scalar on locust and on AVX-512 on Kathleen (§5).
 2. **The rerun moved little** (`versus`): ours at the current `main` ÷ the campaign's, build + evaluation, geometric mean
    0.983 on Kathleen (54 cases, 0.87–1.59) and 1.025 on locust (51, 0.84–1.20); every checksum the same but Kathleen's
-   dipole rows (CH9.0c3's batched dipole P2M, merged after CH9.1b). Most of the change from CH9.1b's 0.48 and 0.52 (51
-   cases, 9 flags) is the reading: the kD = 10 rows that are one run at every ε count once (W1 and W2 at kD = 10 are one
-   leaf: four lines), and the flags read at the microsecond (B40).
+   dipole rows (CH9.0c3's batched dipole P2M, merged after CH9.1b). The change from CH9.1b's 0.48 and 0.52 (51 cases, 9
+   flags) is mostly the reading: W1 and W2 at kD = 10 are one leaf, one run at every ε, now counted once (four lines;
+   the flags 9 → 5 entirely so, every former flag still flagged at the microsecond); the rerun itself moved the means
+   by about 0.01.
 3. **Every flag is the build on a small problem** (A31, now traced; §3): 9 runs, Kathleen's W1, W2 and W3 at kD = 10 and
    W4's sphere at 10⁻³, locust's W2 and W3 at kD = 10 and W4's cube at 10⁻³: runs of 6–176 ms, our evaluation 0.15–0.47
    of FMM3D's call less its tree, ahead after 1–4 evaluations (n*). In every trace the excess is in our build against
-   FMM3D's tree and lists; at no level does our evaluation exceed FMM3D's by more than 2.4 ms. The build's largest part is
-   the M2L tables built for one evaluation (Batched's matrices or the plane-wave tables, 7.5–107 ms) on five runs, each
-   thread's scratch with the plane-wave tables on two (locust at 1 × 72), and the fixed steps (the thread pool and the
-   agreements, the boxes' counts: about 4 ms) on the two one-leaf trees. **Follow-up: CH4.7**, which
+   FMM3D's tree and lists; no stage of our evaluation exceeds FMM3D's by more than 3.7 ms, no level by more than 2.4 ms.
+   (A31's "13 flags" are these 9 runs: four of Kathleen's lines at W1 and W2, kD = 10, repeat a run.) The build's largest
+   part is the M2L tables built for one evaluation (Batched's matrices or the plane-wave tables, 7.5–107 ms) on five runs,
+   each thread's scratch with the plane-wave tables on two (locust at 1 × 72), and the fixed steps (the thread pool and the
+   agreements, the octree, the counts, the scratch: 3.8–4.2 ms) on the two one-leaf trees. **Follow-up: CH4.7**, which
    prices the tables' build for small trees, with two Alsos from here (§4).
 4. **The device path (locust, labelled apart; B39):** its evaluation is **0.20 of FMM3D's call less its tree** (closest;
    0.10 on the large rows, 0.27 on the small) and **1.19× the host's at 1 × 72** (0.80× on the large rows, faster on 9 of
@@ -74,7 +76,7 @@ same measure, and our peak per node (`--node-memory`, which slows the ranks) is 
 
 **The node's split under `Assigned`** (`splits`): Kathleen 4 × 10 (geometric mean 1.041 of each case's best; 2 × 20
 1.143, 1 × 40 1.289, 40 × 1 1.933), locust 4 × 18 (1.075; 1 × 72 1.462, 2 × 36 1.315, 72 × 1 1.799), as in the
-campaigns (CH9.1b §1, CH7.6 §1); 40 × 1 and 72 × 1 stay the best on the large rows at 10⁻³ and 10⁻⁶.
+campaigns (CH9.1b §1, CH7.6 §1); each case's best split is in its table's "split" column.
 
 ### 1.1 Kathleen (node-c11a-037; FMM3D on node-c11a-091)
 
@@ -215,7 +217,7 @@ dipole rows at 26f00e29) under `MultipoleBuffers::PerLevel` and the 4 GiB cap, l
 | Kathleen | 54 | 0.983 (0.87–1.59) | 0.960 (0.61–1.10) | 6: `dp-w1-100`, `cd-w1-100` at every ε (CH9.0c3's batched dipole P2M) |
 | locust | 51 | 1.025 (0.84–1.20) | 1.007 (0.81–1.46) | 0 |
 
-The dipole rows gained 8–12 % on Kathleen (CH9.0c3); the largest single move, W3 at kD = 10 and 10⁻⁸ on Kathleen (0.034 →
+The dipole rows gained 5–12 % on Kathleen on build + evaluation, 7–20 % on the evaluation (CH9.0c3); the largest single move, W3 at kD = 10 and 10⁻⁸ on Kathleen (0.034 →
 0.054 s, its build), is a run of milliseconds read once per launch on another node, and is flagged under both readings.
 
 <details><summary>Kathleen, per case</summary>
@@ -359,8 +361,9 @@ CH9.1d (off the list).
 `flagged` gave 6 trace lines on Kathleen (5 runs; W4's sphere at both matches) and 5 on locust (4 runs; W2 at kD = 10 at
 both). `trace` sets FMM3D's timed build (CH6.2d's patch; REPEAT 1) beside ours with the "Levels" table, one launch each;
 the stage and level with the largest excess, ours − FMM3D, are its reading. **Every trace puts the largest excess in the
-build** ("FMM3D's tree and lists; our build") and none in a stage of the evaluation: our P2M, M2L, L2P and P2P are at or
-below FMM3D's on every traced case, the largest level excess 2.4 ms (locust's cube, level 4). The trace's one launch of
+build** ("FMM3D's tree and lists; our build"), 2.5–37 ms, and none in the evaluation: no stage of it exceeds FMM3D's by
+more than 3.7 ms (Kathleen's sphere, our exchanges and waits; locust's W2 at 10⁻⁶ against the 10⁻⁷ match, M2L 3.2 ms),
+no level by more than 2.4 ms (locust's cube, level 4). Our per-kind seconds come from "Levels" at 0.1 ms. The trace's one launch of
 ours is noisier than the campaign's best of two (W1 at kD = 10 on Kathleen built in 35.8 ms in its trace launch, 5.5 ms
 at best), so each cause below reads the build's parts of the case's best launch (`compare`'s "Build" table, the slowest
 rank's each).
@@ -381,13 +384,15 @@ rank's each).
 "scratch" every thread's scratch sets sized for the tables (`HelmholtzBuildTimings`, `TableTimings`). The excess is ours
 less FMM3D's call at the flagged match. Without the M2L tables' build, the five table-bound runs would stand at
 0.46–1.19 of FMM3D's call (Kathleen's W3 at 10⁻³ still 1.19, its fixed steps the rest); without the tables and the
-scratch, locust's W2 and W3 at 10⁻⁶ at 0.60 and 0.59. On the one-leaf trees the fixed steps alone (about 4 ms) pass
-FMM3D's whole call (2.7–5.0 ms), where FMM3D's tree and lists take 0.5–0.6 ms.
+scratch, locust's W2 and W3 at 10⁻⁶ at 0.60 and 0.59. On the one-leaf trees the fixed steps (settings, octree, counts,
+scratch, replan or evaluator: 4.2 ms on W1, 3.8 ms on W2) pass FMM3D's whole call on W1 (2.7 ms within 5 %) and are 0.76
+of it on W2 (5.0 ms), where FMM3D's tree and lists take 0.5–0.6 ms.
 
 **Cause and follow-up, all nine:** a build that pays for one evaluation what amortises over several. CH4.7 (off the
 list) is the task that prices the tables' build for small trees against the evaluations; it gains here (§4): the
 plane-wave tables beside Batched's matrices and the diagonal tables, the scratch sized per thread, and a one-leaf tree
-built without the steps it does not use (the agreements, the counts, the replan), with these nine runs its test cases
+built with only the steps a direct sum needs (the settings' pool and agreements, the octree, the counts, the scratch,
+the replan cost 3.8–4.2 ms there), with these nine runs its test cases
 on both machines (A31 added locust's W2 at kD = 10).
 
 <details><summary>The traces, Kathleen (`trace`)</summary>
@@ -398,13 +403,13 @@ FMM3D's call 0.003498 s (the timed build's, REPEAT 1). Seconds by stage; ours by
 
 | stage | FMM3D s | ours s | ours − FMM3D s |
 | --- | ---: | ---: | ---: |
-| P2M | 0.000001 | 0.000100 | 0.000099 |
-| M2M | 0.000001 | 0.000000 | -0.000001 |
-| M2L, lists 3 and 4 (ours M2L, P2L, M2P) | 0.000063 | 0.000000 | -0.000063 |
-| L2L | 0.000001 | 0.000000 | -0.000001 |
-| L2P | 0.000575 | 0.000100 | -0.000475 |
-| P2P | 0.001096 | 0.000400 | -0.000696 |
-| the rest of the evaluation (ours: exchanges, waits) | 0.000000 | 0.000350 | 0.000350 |
+| P2M | 0.0000 | 0.0001 | 0.0001 |
+| M2M | 0.0000 | 0.0000 | -0.0000 |
+| M2L, lists 3 and 4 (ours M2L, P2L, M2P) | 0.0001 | 0.0000 | -0.0001 |
+| L2L | 0.0000 | 0.0000 | -0.0000 |
+| L2P | 0.0006 | 0.0001 | -0.0005 |
+| P2P | 0.0011 | 0.0004 | -0.0007 |
+| the rest of the evaluation (ours: exchanges, waits) | 0.0000 | 0.0003 | 0.0003 |
 | FMM3D's tree and lists (the call less its steps); our build | 0.001760 | 0.035850 | 0.034090 |
 
 By level (FMM3D's matched by k w; its M2L CH6.2d's reading, setup built in every call):
@@ -422,13 +427,13 @@ FMM3D's call 0.005243 s (the timed build's, REPEAT 1). Seconds by stage; ours by
 
 | stage | FMM3D s | ours s | ours − FMM3D s |
 | --- | ---: | ---: | ---: |
-| P2M | 0.000001 | 0.000100 | 0.000099 |
-| M2M | 0.000001 | 0.000000 | -0.000001 |
-| M2L, lists 3 and 4 (ours M2L, P2L, M2P) | 0.000063 | 0.000000 | -0.000063 |
-| L2L | 0.000001 | 0.000000 | -0.000001 |
-| L2P | 0.001025 | 0.000100 | -0.000925 |
-| P2P | 0.002850 | 0.001300 | -0.001550 |
-| the rest of the evaluation (ours: exchanges, waits) | 0.000000 | 0.000345 | 0.000345 |
+| P2M | 0.0000 | 0.0001 | 0.0001 |
+| M2M | 0.0000 | 0.0000 | -0.0000 |
+| M2L, lists 3 and 4 (ours M2L, P2L, M2P) | 0.0001 | 0.0000 | -0.0001 |
+| L2L | 0.0000 | 0.0000 | -0.0000 |
+| L2P | 0.0010 | 0.0001 | -0.0009 |
+| P2P | 0.0028 | 0.0013 | -0.0015 |
+| the rest of the evaluation (ours: exchanges, waits) | 0.0000 | 0.0003 | 0.0003 |
 | FMM3D's tree and lists (the call less its steps); our build | 0.001301 | 0.008517 | 0.007216 |
 
 By level (FMM3D's matched by k w; its M2L CH6.2d's reading, setup built in every call):
@@ -446,13 +451,13 @@ FMM3D's call 0.013006 s (the timed build's, REPEAT 1). Seconds by stage; ours by
 
 | stage | FMM3D s | ours s | ours − FMM3D s |
 | --- | ---: | ---: | ---: |
-| P2M | 0.001080 | 0.000200 | -0.000880 |
-| M2M | 0.001132 | 0.000000 | -0.001132 |
-| M2L, lists 3 and 4 (ours M2L, P2L, M2P) | 0.003402 | 0.001300 | -0.002102 |
-| L2L | 0.001127 | 0.000000 | -0.001127 |
-| L2P | 0.000490 | 0.000200 | -0.000290 |
-| P2P | 0.002147 | 0.000900 | -0.001247 |
-| the rest of the evaluation (ours: exchanges, waits) | 0.000000 | 0.001677 | 0.001677 |
+| P2M | 0.0011 | 0.0002 | -0.0009 |
+| M2M | 0.0011 | 0.0000 | -0.0011 |
+| M2L, lists 3 and 4 (ours M2L, P2L, M2P) | 0.0034 | 0.0013 | -0.0021 |
+| L2L | 0.0011 | 0.0000 | -0.0011 |
+| L2P | 0.0005 | 0.0002 | -0.0003 |
+| P2P | 0.0021 | 0.0009 | -0.0012 |
+| the rest of the evaluation (ours: exchanges, waits) | 0.0000 | 0.0017 | 0.0017 |
 | FMM3D's tree and lists (the call less its steps); our build | 0.003628 | 0.029120 | 0.025492 |
 
 By level (FMM3D's matched by k w; its M2L CH6.2d's reading, setup built in every call):
@@ -471,13 +476,13 @@ FMM3D's call 0.020852 s (the timed build's, REPEAT 1). Seconds by stage; ours by
 
 | stage | FMM3D s | ours s | ours − FMM3D s |
 | --- | ---: | ---: | ---: |
-| P2M | 0.000001 | 0.000500 | 0.000499 |
-| M2M | 0.000001 | 0.000000 | -0.000001 |
-| M2L, lists 3 and 4 (ours M2L, P2L, M2P) | 0.000065 | 0.000000 | -0.000065 |
-| L2L | 0.000001 | 0.000000 | -0.000001 |
-| L2P | 0.002769 | 0.000700 | -0.002069 |
-| P2P | 0.015950 | 0.002500 | -0.013450 |
-| the rest of the evaluation (ours: exchanges, waits) | 0.000000 | 0.000530 | 0.000530 |
+| P2M | 0.0000 | 0.0005 | 0.0005 |
+| M2M | 0.0000 | 0.0000 | -0.0000 |
+| M2L, lists 3 and 4 (ours M2L, P2L, M2P) | 0.0001 | 0.0000 | -0.0001 |
+| L2L | 0.0000 | 0.0000 | -0.0000 |
+| L2P | 0.0028 | 0.0007 | -0.0021 |
+| P2P | 0.0159 | 0.0025 | -0.0134 |
+| the rest of the evaluation (ours: exchanges, waits) | 0.0000 | 0.0005 | 0.0005 |
 | FMM3D's tree and lists (the call less its steps); our build | 0.002065 | 0.050067 | 0.048002 |
 
 By level (FMM3D's matched by k w; its M2L CH6.2d's reading, setup built in every call):
@@ -496,13 +501,13 @@ FMM3D's call 0.155 s (the timed build's, REPEAT 1). Seconds by stage; ours by ki
 
 | stage | FMM3D s | ours s | ours − FMM3D s |
 | --- | ---: | ---: | ---: |
-| P2M | 0.005989 | 0.001300 | -0.004689 |
-| M2M | 0.010548 | 0.000300 | -0.010248 |
-| M2L, lists 3 and 4 (ours M2L, P2L, M2P) | 0.042350 | 0.006200 | -0.036150 |
-| L2L | 0.013595 | 0.000300 | -0.013295 |
-| L2P | 0.008928 | 0.001900 | -0.007028 |
-| P2P | 0.048114 | 0.019600 | -0.028514 |
-| the rest of the evaluation (ours: exchanges, waits) | 0.000000 | 0.003742 | 0.003742 |
+| P2M | 0.0060 | 0.0013 | -0.0047 |
+| M2M | 0.0105 | 0.0003 | -0.0102 |
+| M2L, lists 3 and 4 (ours M2L, P2L, M2P) | 0.0423 | 0.0062 | -0.0361 |
+| L2L | 0.0136 | 0.0003 | -0.0133 |
+| L2P | 0.0089 | 0.0019 | -0.0070 |
+| P2P | 0.0481 | 0.0196 | -0.0285 |
+| the rest of the evaluation (ours: exchanges, waits) | 0.0000 | 0.0037 | 0.0037 |
 | FMM3D's tree and lists (the call less its steps); our build | 0.025433 | 0.141 | 0.116 |
 
 By level (FMM3D's matched by k w; its M2L CH6.2d's reading, setup built in every call):
@@ -523,13 +528,13 @@ FMM3D's call 0.143 s (the timed build's, REPEAT 1). Seconds by stage; ours by ki
 
 | stage | FMM3D s | ours s | ours − FMM3D s |
 | --- | ---: | ---: | ---: |
-| P2M | 0.005197 | 0.001300 | -0.003897 |
-| M2M | 0.007206 | 0.000300 | -0.006906 |
-| M2L, lists 3 and 4 (ours M2L, P2L, M2P) | 0.038334 | 0.006200 | -0.032134 |
-| L2L | 0.009708 | 0.000300 | -0.009408 |
-| L2P | 0.007374 | 0.001900 | -0.005474 |
-| P2P | 0.049918 | 0.019600 | -0.030318 |
-| the rest of the evaluation (ours: exchanges, waits) | 0.000000 | 0.003742 | 0.003742 |
+| P2M | 0.0052 | 0.0013 | -0.0039 |
+| M2M | 0.0072 | 0.0003 | -0.0069 |
+| M2L, lists 3 and 4 (ours M2L, P2L, M2P) | 0.0383 | 0.0062 | -0.0321 |
+| L2L | 0.0097 | 0.0003 | -0.0094 |
+| L2P | 0.0074 | 0.0019 | -0.0055 |
+| P2P | 0.0499 | 0.0196 | -0.0303 |
+| the rest of the evaluation (ours: exchanges, waits) | 0.0000 | 0.0037 | 0.0037 |
 | FMM3D's tree and lists (the call less its steps); our build | 0.024793 | 0.141 | 0.116 |
 
 By level (FMM3D's matched by k w; its M2L CH6.2d's reading, setup built in every call):
@@ -554,13 +559,13 @@ FMM3D's call 0.018668 s (the timed build's, REPEAT 1). Seconds by stage; ours by
 
 | stage | FMM3D s | ours s | ours − FMM3D s |
 | --- | ---: | ---: | ---: |
-| P2M | 0.000565 | 0.000200 | -0.000365 |
-| M2M | 0.001034 | 0.000100 | -0.000934 |
-| M2L, lists 3 and 4 (ours M2L, P2L, M2P) | 0.006350 | 0.003300 | -0.003050 |
-| L2L | 0.001051 | 0.000100 | -0.000951 |
-| L2P | 0.000857 | 0.000300 | -0.000557 |
-| P2P | 0.006489 | 0.001300 | -0.005189 |
-| the rest of the evaluation (ours: exchanges, waits) | 0.000000 | 0.001080 | 0.001080 |
+| P2M | 0.0006 | 0.0002 | -0.0004 |
+| M2M | 0.0010 | 0.0001 | -0.0009 |
+| M2L, lists 3 and 4 (ours M2L, P2L, M2P) | 0.0064 | 0.0033 | -0.0031 |
+| L2L | 0.0011 | 0.0001 | -0.0010 |
+| L2P | 0.0009 | 0.0003 | -0.0006 |
+| P2P | 0.0065 | 0.0013 | -0.0052 |
+| the rest of the evaluation (ours: exchanges, waits) | 0.0000 | 0.0011 | 0.0011 |
 | FMM3D's tree and lists (the call less its steps); our build | 0.002322 | 0.015644 | 0.013322 |
 
 By level (FMM3D's matched by k w; its M2L CH6.2d's reading, setup built in every call):
@@ -580,13 +585,13 @@ FMM3D's call 0.015335 s (the timed build's, REPEAT 1). Seconds by stage; ours by
 
 | stage | FMM3D s | ours s | ours − FMM3D s |
 | --- | ---: | ---: | ---: |
-| P2M | 0.000002 | 0.000200 | 0.000198 |
-| M2M | 0.000002 | 0.000100 | 0.000098 |
-| M2L, lists 3 and 4 (ours M2L, P2L, M2P) | 0.000056 | 0.003300 | 0.003244 |
-| L2L | 0.000001 | 0.000100 | 0.000099 |
-| L2P | 0.001765 | 0.000300 | -0.001465 |
-| P2P | 0.012583 | 0.001300 | -0.011283 |
-| the rest of the evaluation (ours: exchanges, waits) | 0.000000 | 0.001080 | 0.001080 |
+| P2M | 0.0000 | 0.0002 | 0.0002 |
+| M2M | 0.0000 | 0.0001 | 0.0001 |
+| M2L, lists 3 and 4 (ours M2L, P2L, M2P) | 0.0001 | 0.0033 | 0.0032 |
+| L2L | 0.0000 | 0.0001 | 0.0001 |
+| L2P | 0.0018 | 0.0003 | -0.0015 |
+| P2P | 0.0126 | 0.0013 | -0.0113 |
+| the rest of the evaluation (ours: exchanges, waits) | 0.0000 | 0.0011 | 0.0011 |
 | FMM3D's tree and lists (the call less its steps); our build | 0.000926 | 0.015644 | 0.014718 |
 
 By level (FMM3D's matched by k w; its M2L CH6.2d's reading, setup built in every call):
@@ -606,13 +611,13 @@ FMM3D's call 0.010016 s (the timed build's, REPEAT 1). Seconds by stage; ours by
 
 | stage | FMM3D s | ours s | ours − FMM3D s |
 | --- | ---: | ---: | ---: |
-| P2M | 0.001136 | 0.000100 | -0.001036 |
-| M2M | 0.000605 | 0.000000 | -0.000605 |
-| M2L, lists 3 and 4 (ours M2L, P2L, M2P) | 0.001508 | 0.000600 | -0.000908 |
-| L2L | 0.000573 | 0.000000 | -0.000573 |
-| L2P | 0.000269 | 0.000100 | -0.000169 |
-| P2P | 0.003809 | 0.001300 | -0.002509 |
-| the rest of the evaluation (ours: exchanges, waits) | 0.000000 | 0.001300 | 0.001300 |
+| P2M | 0.0011 | 0.0001 | -0.0010 |
+| M2M | 0.0006 | 0.0000 | -0.0006 |
+| M2L, lists 3 and 4 (ours M2L, P2L, M2P) | 0.0015 | 0.0006 | -0.0009 |
+| L2L | 0.0006 | 0.0000 | -0.0006 |
+| L2P | 0.0003 | 0.0001 | -0.0002 |
+| P2P | 0.0038 | 0.0013 | -0.0025 |
+| the rest of the evaluation (ours: exchanges, waits) | 0.0000 | 0.0013 | 0.0013 |
 | FMM3D's tree and lists (the call less its steps); our build | 0.002116 | 0.013020 | 0.010904 |
 
 By level (FMM3D's matched by k w; its M2L CH6.2d's reading, setup built in every call):
@@ -631,13 +636,13 @@ FMM3D's call 0.015536 s (the timed build's, REPEAT 1). Seconds by stage; ours by
 
 | stage | FMM3D s | ours s | ours − FMM3D s |
 | --- | ---: | ---: | ---: |
-| P2M | 0.001274 | 0.000100 | -0.001174 |
-| M2M | 0.001127 | 0.000000 | -0.001127 |
-| M2L, lists 3 and 4 (ours M2L, P2L, M2P) | 0.004369 | 0.000800 | -0.003569 |
-| L2L | 0.001030 | 0.000000 | -0.001030 |
-| L2P | 0.000465 | 0.000100 | -0.000365 |
-| P2P | 0.005151 | 0.001300 | -0.003851 |
-| the rest of the evaluation (ours: exchanges, waits) | 0.000000 | 0.001631 | 0.001631 |
+| P2M | 0.0013 | 0.0001 | -0.0012 |
+| M2M | 0.0011 | 0.0000 | -0.0011 |
+| M2L, lists 3 and 4 (ours M2L, P2L, M2P) | 0.0044 | 0.0008 | -0.0036 |
+| L2L | 0.0010 | 0.0000 | -0.0010 |
+| L2P | 0.0005 | 0.0001 | -0.0004 |
+| P2P | 0.0052 | 0.0013 | -0.0039 |
+| the rest of the evaluation (ours: exchanges, waits) | 0.0000 | 0.0016 | 0.0016 |
 | FMM3D's tree and lists (the call less its steps); our build | 0.002121 | 0.013885 | 0.011764 |
 
 By level (FMM3D's matched by k w; its M2L CH6.2d's reading, setup built in every call):
@@ -656,13 +661,13 @@ FMM3D's call 0.087816 s (the timed build's, REPEAT 1). Seconds by stage; ours by
 
 | stage | FMM3D s | ours s | ours − FMM3D s |
 | --- | ---: | ---: | ---: |
-| P2M | 0.001168 | 0.000400 | -0.000768 |
-| M2M | 0.004730 | 0.000100 | -0.004630 |
-| M2L, lists 3 and 4 (ours M2L, P2L, M2P) | 0.019210 | 0.014700 | -0.004510 |
-| L2L | 0.004759 | 0.000100 | -0.004659 |
-| L2P | 0.002769 | 0.000600 | -0.002169 |
-| P2P | 0.038724 | 0.009500 | -0.029224 |
-| the rest of the evaluation (ours: exchanges, waits) | 0.000000 | 0.002716 | 0.002716 |
+| P2M | 0.0012 | 0.0004 | -0.0008 |
+| M2M | 0.0047 | 0.0001 | -0.0046 |
+| M2L, lists 3 and 4 (ours M2L, P2L, M2P) | 0.0192 | 0.0147 | -0.0045 |
+| L2L | 0.0048 | 0.0001 | -0.0047 |
+| L2P | 0.0028 | 0.0006 | -0.0022 |
+| P2P | 0.0387 | 0.0095 | -0.0292 |
+| the rest of the evaluation (ours: exchanges, waits) | 0.0000 | 0.0027 | 0.0027 |
 | FMM3D's tree and lists (the call less its steps); our build | 0.016455 | 0.097986 | 0.081531 |
 
 By level (FMM3D's matched by k w; its M2L CH6.2d's reading, setup built in every call):
@@ -683,8 +688,8 @@ Largest excess: stage FMM3D's tree and lists (the call less its steps); our buil
 
 - **CH4.7** (off the list), an Also: the nine flagged runs of this report as its test cases on Kathleen and locust; the
   plane-wave tables priced beside Batched's matrices and the diagonal tables; each thread's scratch sized for the tables
-  (6.8 ms at 1 × 72 on a tree of 1,276 points); a one-leaf tree built without the agreements, counts and replan it does
-  not need (W1 and W2 at kD = 10: 3–4 ms of build against FMM3D's 2.7–5.0 ms call).
+  (6.8 ms at 1 × 72 on a tree of 1,276 points); a one-leaf tree built with only the steps a direct sum needs (W1 and W2
+  at kD = 10: 3.8–4.2 ms of fixed steps against FMM3D's 2.7–5.0 ms call).
 - **CH9.1d** (off the list), an Also: our multi-node rows rerun at the closing defaults (1 GiB cap, `Shared`); this
   report's reading (µs, one run counted once) for its rows.
 
@@ -701,10 +706,9 @@ Largest excess: stage FMM3D's tree and lists (the call less its steps); our buil
 
 Ours binds each rank to its cores (`--bind-to core`, the split's PE). The `fastker` check disassembled `libkernels.o` of
 each machine's `libfmm3d.a` (`objdump -d`): SCTL's 4-wide vector of doubles has no NEON form, so on aarch64 its kernels
-compile to scalar code and call libm per element. FMM3D's near field on locust is therefore a weaker reference than on
-Kathleen, which is part of why ours ÷ FMM3D is 0.33 there against 0.44: the machines are reported apart and never
-pooled. Whether a NEON build of SCTL (or `default`'s Fortran kernels) would move FMM3D's locust times is not measured
-here (FMM3D's own build, outside this project).
+compile to scalar code and call libm per element. FMM3D's near field on locust is the weaker build of the two; its
+effect on ours ÷ FMM3D is not measured (FMM3D's call is still 0.81× Kathleen's on locust, ours 0.58×), and the machines
+are reported apart and never pooled. Whether a NEON build of SCTL would move FMM3D's locust times is CH9.1d's (an Also).
 
 ## 6. The device path beside the host's (locust, labelled apart; B39)
 
@@ -873,15 +877,15 @@ device), CH9.0c's follow-ups (done; the dipole rows at 0.25–0.62), CHA.5g and 
 ## 8. Accuracy and what did not run
 
 **Accuracy.** Ours within ε at the samples (relative ℓ2 of φ and ∇φ against the f64 direct sum, proposal §9.1) on every
-launch of the reruns: at most 0.335 ε on Kathleen (419 launches) and 0.360 ε on locust (510 launches, the device's
-included), each the charges-and-dipoles row at 10⁻⁶ on ∇φ. Each case has one checksum over its splits and launches on both
+launch of the reruns and traces: at most 0.335 ε on Kathleen (414 launches and 5 traces) and 0.360 ε on locust (510
+launches, the device's included, and 4 traces), each the charges-and-dipoles row at 10⁻⁶ on ∇φ. Each case has one checksum over its splits and launches on both
 machines; the device's differ from the host's (its contracts, CH7.6). The crosscheck at every target against FMM3D at
 10⁻¹² and the worst box in §9.1's box measure are CH9.1b §4's and CH7.6 §5's (at most 0.24 and 0.27 ε at every target,
 the worst box 15.66 ε on W2 at kD = 500, 10⁻⁶, ∇φ, on both machines): the rerun's checksums equal the campaigns' on
 every row they cover, so they stand unrerun.
 
 **Rows not run** (`notrun`, each with its follow-up): of the 99 rows of `ch9-1-matrix.txt`, 20 ran on Kathleen and 18 on
-locust; 58 rows are beyond the two-hour budget on both (CH9.1d), 2 more on locust (`t1-w1-100`, `fft-w1-500`: Kathleen's
+locust; 60 rows are beyond the two-hour budget on both (CH9.1d), 2 more on locust (`t1-w1-100`, `fft-w1-500`: Kathleen's
 rows of the budget), and 19 need CH9.1a2's harness first (several vectors, potentials only, the memory per node, the
 volume grid, Laplace's constant density; then CH9.1d). Among them every gate finding CH9.1d holds (B11, B14–B16, M16,
 M18, M21, M22, M26, M33, B19, A18, A20's other rows). CH4.5's comparison (the H4 gate's) is superseded by tier 1's rows
@@ -983,7 +987,7 @@ here; its grid was imported for them (CH9.1b).
 ```sh
 tools/kathleen/sync.sh; tools/gh200/sync.sh
 R=/scratch/scratch/ucahtbe/fmm
-ROWS='^(w1-10|w1-100|w1-500|w2-10|w2-100|w2-500|w3-10|w3-100|w3u-200|cube-10|sphere-10|plum-10|clus-10|ck-w1-10|yk-w1-10|dp-w1-100|cd-w1-100)'
+ROWS='^(w1-10|w1-100|w1-500|w2-10|w2-100|w2-500|w3-10|w3-100|w3u-200|cube-10|sphere-10|plum-10|clus-10|ck-w1-10|yk-w1-10|dp-w1-100|cd-w1-100'
 tools/kathleen/submit.sh --time=01:30:00 --exclude=node-c11b-004,node-c11b-013,node-c11a-011 -- run.sbatch \
     'cargo build --release -p tetraleaf-validate --example helmholtz_fmm3d' \
     "set -e; O=$R/runs/ch9-1c2/node; mkdir -p \$O; cd $R/runs/ch9-1b/node; cp -r time t1 time-*.md t1-*.md grid-*.md time-eps.txt \$O/" \

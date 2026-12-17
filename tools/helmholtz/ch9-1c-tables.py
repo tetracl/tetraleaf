@@ -486,7 +486,9 @@ def cmd_trace(args):
         print("| stage | FMM3D s | ours s | ours − FMM3D s |")
         print("| --- | ---: | ---: | ---: |")
         for name, theirs, ours in t.stages:
-            print(f"| {name} | {f(theirs)} | {f(ours)} | {f(None if ours is None else ours - theirs)} |")
+            # 0.1 ms: ours per kind comes from "Levels" at that resolution (CH9.1c2's self-review); the build to the µs.
+            d = None if name.startswith("FMM3D's tree") else 4
+            print(f"| {name} | {f(theirs, d)} | {f(ours, d)} | {f(None if ours is None else ours - theirs, d)} |")
         print()
         print("By level (FMM3D's matched by k w; its M2L CH6.2d's reading, setup built in every call):")
         print()
@@ -1000,7 +1002,8 @@ def cmd_versus(args):
                     [o.split, f(o.total)] if o else ["–", "–"]) + " | " + " | ".join(
                     [n.split, f(n.total)] if n else ["–", "–"]) + " | – | – | – | – | – |")
                 continue
-            same = "same" if o.checksum and o.checksum == n.checksum else "differ"
+            same = ("–" if not (o.checksum or n.checksum) else
+                    "same" if o.checksum == n.checksum else "differ")
             if same == "differ":
                 differ.append(f"{rid} {kind} {e}")
             totals.append(n.total / o.total)
@@ -1291,7 +1294,7 @@ def selftest():
         below = t._replace(worst_stage=("P2P", -0.1), worst_level=(3, 0.0))
         assert excess_line(below) == ("Largest excess: no stage (ours at or below FMM3D on each); no level (ours at "
                                       "or below FMM3D on each).")
-        assert "Largest excess" in out.getvalue() and "| P2P | 0.300 | 0.500 | 0.200 |" in out.getvalue()
+        assert "Largest excess" in out.getvalue() and "| P2P | 0.3000 | 0.5000 | 0.2000 |" in out.getvalue()
         # Yukawa: k = i κ, FMM3D's zkre 0 and zkim κ w; ours abs(k) w = κ w: matched by the modulus.
         yk = [common.CompareLevel("1e-3", 2, 2.5, 10, 1, "RCR", {}), common.CompareLevel("1e-3", 3, 1.25, 8, 1, "RCR", {})]
         lv = dict(timed.levels[0], zkre=0.0, zkim=1.25)

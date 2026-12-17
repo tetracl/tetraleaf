@@ -17,11 +17,11 @@ stays off and 40 × 1 the faster split at four nodes on W1 and the under-resolve
 (item 22): done with H7.G (the Helmholtz device path f64 on CUDA and the CPU runtime, every kind on the device by default;
 CH7.6 on locust: the host ÷ FMM3D 0.33, the device's evaluation ÷ FMM3D's 0.21 and 1.18× the host's 1 × 72, the per-call
 regions its cost). Mac lane (item 23): CH9.0a, CH0.8b, CH9.0b, CH9.1a (CH9.1a1) and CH9.1c1 done (and, off the list,
-CH9.0c1–c3 and CHA.5a–e); next CH9.1c2 (with H7.G's Alsos, among them ours rerun on Kathleen at the current `main`), H9.G. No timed run
+CH9.0c1–c3 and CHA.5a–e); CH9.1c2 done 2026-12-17 (CH9.1's report, `helmholtz-ch9-1c.md`; ours rerun on both machines); next H9.G. No timed run
 on the M6. Off the list: eight H4 tasks, CH4.6b, CH4.9c, CH6.1i, CH2.3e, CH2.3g, CH2.3h, CH2.1d3d, CH2.1d3c3, CHA.7d4,
 CHA.7d5, CH8.4, CH8.6c, CH7.5g, CH7.7, CH7.8 (first for the device after H9.G), CH7.9, CHA.5g, CHA.21, CH9.0c, CH9.1a2 and
 CH9.1d (which holds the earlier reviews' Alsos for CH9.1). The project was renamed tetraleaf on 2026-11-21. Of H9, CH9.0a,
-CH9.0b, CH9.1a1, CH9.1b and CH9.1c1 are done. The history of this line until H6.G is in
+CH9.0b, CH9.1 (CH9.1a1, CH9.1b, CH9.1c1, CH9.1c2) are done. The history of this line until H6.G is in
 `progress.md` and in this file's history (`git show 4b5b37f:docs/helmholtz/roadmap.md`); until H1.G
 in `git show 8475009:docs/helmholtz/roadmap.md`; until the H4 gate in `git show
 4d28d41:docs/helmholtz/roadmap.md`; until its second run in `git show 03bc2bd:docs/helmholtz/roadmap.md`;
@@ -836,8 +836,9 @@ CH4.8a, CH4.8b and H4.G condensed at its second run (2026-11-25), in full in `gi
   Also (CH9.1c2 §3–§4, the traces of all nine flagged runs): those nine as its test cases on both machines (Kathleen's W1,
   W2, W3 at kD = 10 and W4's sphere at 10⁻³; locust's W2, W3 at kD = 10 and W4's cube at 10⁻³); the plane-wave tables priced
   beside Batched's matrices and the diagonal tables (41 ms of a 50 ms build on Kathleen's W3 at kD = 10, 10⁻⁸); each
-  thread's scratch sized for the tables (6.8 ms at 1 × 72 on 1,276 points); a one-leaf tree built without the steps it
-  does not use (the agreements, the counts, the replan: about 4 ms against FMM3D's 2.7–5.0 ms call on W1, W2 at kD = 10).
+  thread's scratch sized for the tables (6.8 ms at 1 × 72 on 1,276 points); a one-leaf tree built with only the steps a
+  direct sum needs (the settings, octree, counts, scratch and replan: 3.8–4.2 ms against FMM3D's 2.7–5.0 ms call on W1, W2
+  at kD = 10).
 - CH4.6a The optional rustfft back end of the φ step. Added at CH0.9 (D7; the user on #264,
   2026-11-26: "Q1-3 as recommended"; proposal §6.7, §10). Split on 2026-11-26 into CH4.6a1–a3,
   measuring before the second grid is built (the user: "Split a1/a2/a3 (Recommended)"); rustfft
