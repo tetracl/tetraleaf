@@ -11,7 +11,9 @@ nd-fmm-* and nd-octree in directories fmm-* and octree/ until 2026-11-21; the re
 
 ## Source of truth
 - docs/CONVENTIONS.md defines every basis function, phase, storage layout and scaling.
-  Never change a convention in code; propose changes in the PR description instead.
+  Never change a convention in code; propose changes in the PR description instead. Under
+  the merged groups (2026-12-17) the recommended proposal is made in the same PR, the file,
+  CONVENTION_VERSION and the code together, and recorded as taken as recommended.
 - Cite conventions in doc comments as `CONVENTIONS §3.x`.
 - CONVENTION_VERSION in tetraleaf-math must match the file.
 - Current work: the Helmholtz-family FMM. Design docs/design/helmholtz-fmm-proposal.md
@@ -51,9 +53,10 @@ nd-fmm-* and nd-octree in directories fmm-* and octree/ until 2026-11-21; the re
   Merging, pushing to `main`, force-pushing, rewriting history, deleting branches and
   closing PRs still need a yes in the current message. One standing yes (the user, 2026-12-12; renewed at the H9 gate, 2026-12-17, and
   for the merged groups, 2026-12-17, until they are done): a task or group PR that ends with no question and no
-  pending run is merged by its session once every CI job is green or skipped. Questions about
-  the implementation take the recommended option without asking (the user, 2026-12-17; the
-  skill's "Lanes" names those still asked); they hold no merge
+  pending run is merged by its session once every CI job is green or skipped. Every question,
+  read broadly (sign-offs, defaults, Laplace's bits with constraint 1's checks, CONVENTIONS),
+  takes the recommended option without asking, recorded in the PR, so the lanes run
+  autonomously (the user, 2026-12-17); only a pending run holds a merge
   (`.claude/skills/next-task/SKILL.md`, "Lanes").
 - One task, or one of the roadmap's merged groups ("The merged groups", the user, 2026-12-17), per
   branch and PR; stay inside the crates its tasks name.

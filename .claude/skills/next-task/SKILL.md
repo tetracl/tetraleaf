@@ -24,7 +24,7 @@ groups"; the user, 2026-12-17), under the rules below. A lane takes the next gro
 that section's "Order and lanes", after finishing its work in flight as it is. A group is one branch
 (`tbetcke/h-group-<letter>`), one plan file (`docs/helmholtz/tasks/group-<letter>.md`), one progress
 entry and one PR that ticks every member's line; `/next-task group-<letter>` names one. Its plan takes
-every member's *Done when* and asks every member's questions in one batch, before the runs. "One timing
+every member's *Done when* and settles every member's questions by the recommended option, before the runs. "One timing
 campaign per milestone" below reads "one per group and machine". **One timing campaign per machine at
 a time**: before a run on another lane's machine, message that lane's session (`SendMessage`; the
 names from `ListAgents`) and wait for its go.
@@ -64,21 +64,24 @@ user: "I can only run it on the Mac").
   session (`gh pr merge <n> --merge`) once every job of its latest CI run is green, not only
   the required `run-tests`, or skipped by the `changes` job (a pull request of documentation
   alone, the kernel and SIMD tests where their crates did not change; root `CLAUDE.md`,
-  "Checks"), and the branch holds `origin/main`. A PR with questions waits for
-  the answer, then merges the same way. Nothing else of "Permissions" changes.
-- **Implementation questions take the recommended option** (the user, 2026-12-17: "whenever
-  the agents have questions about the implementation the recommended option should be chosen").
-  A question about how to build a task (the approach, a split, a structure or API shape, which
-  variant to measure, a dependency, a change on Laplace's paths or to `tetraleaf-plan`'s interface
-  that keeps the outputs bit for bit) is not asked: the plan names the options, takes the
-  recommended one, and records it in the plan and in the PR's "Decisions taken as recommended",
-  in the form `<question>: <option> (recommended; standing rule, 2026-12-17)`. It holds no merge.
-  Still asked, and waited for: a change to `docs/CONVENTIONS.md`; new output bits or a changed
-  default on Laplace's paths (constraint 1); a changed Helmholtz default that a member's
-  *Sign-off* names; closing a roadmap task; a check CI loses (CHA.19); a larger Kathleen job than
-  `tools/kathleen/README.md` allows; a departure from an acceptance criterion or a signed-off
-  decision. Where a run later refutes a recommended option, the PR says so and takes the
-  measured one, or asks if that is one of the questions still asked.
+  "Checks"), and the branch holds `origin/main`. Under the merged groups a PR asks no question
+  (the rule below), so only a pending run holds it. Nothing else of "Permissions" changes.
+- **Every question takes the recommended option; the lanes run autonomously** (the user,
+  2026-12-17: "whenever the agents have questions about the implementation the recommended option
+  should be chosen", then "choice of recommended option should be interpreted broadly. the
+  remaining implementation steps should be able to run autonomously"). No question goes to the
+  user and no work waits for an answer: the approach, splits, API shapes, dependencies, changes on
+  Laplace's paths and to `tetraleaf-plan`'s interface, new output bits and defaults (Laplace's
+  under constraint 1 included, with its D9 runs and bit checks still done), a member's *Sign-off*,
+  closing a roadmap task, a check CI loses (CHA.19), a CONVENTIONS change (made as the convention
+  rules say, `CONVENTION_VERSION` with it), a departure from an acceptance criterion or a decision
+  where the evidence calls for one. The plan names the options and takes the recommended one; the
+  roadmap's decision table, the plan and the PR's "Decisions taken as recommended" record it as
+  `<question>: <option> (recommended; standing rule, 2026-12-17)`, so the user can read and revert
+  it after the merge. Where a run refutes a recommended option, take the measured one and say so.
+  Unchanged, because they are limits or actions, not questions: no timed run on the M6; Kathleen
+  jobs within `tools/kathleen/README.md` (at most 4 nodes); one campaign per machine at a time;
+  and the yes that force-pushing, rewriting history and closing a PR need.
 - **Questions first.** A default gets its decision rule in the plan, before its runs (step 3's
   last rule). Where a lane's plans are written ahead, their questions go to the user in one
   batch.
@@ -264,9 +267,8 @@ the H7 gate, `gates/H7.md` §8):
   CH7.6 found them the device's main cost (its evaluation 1.18× the host's 1 × 72; review
   2026-12-16, A30).
 
-Stop and ask, with the plan, before going on if the plan (under "Lanes", implementation
-questions take the recommended option instead and only the questions that rule still asks stop
-the work):
+Stop and ask, with the plan, before going on if the plan (under "Lanes", none of these stops
+the work: each takes the recommended option and is recorded):
 - changes code on Laplace's paths (constraint 1 of proposal §2: the host drivers, tables and
   layouts, `tetraleaf-simd`, `tetraleaf-kernels`' Laplace kernels, `tetraleaf-octree`, `tetraleaf-plan`) or a
   Laplace default;

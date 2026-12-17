@@ -132,13 +132,15 @@ the groups below take what remains.
 member's, its *Needs* every member's outside the group, its *Machines* the union. The PR ticks each
 member's line, keeps one plan file `docs/helmholtz/tasks/group-<letter>.md` and one progress entry, and
 runs one timing campaign per machine for the whole group (D9 included), comparing commit by commit
-where a time moves. A member the group finds not worth doing is closed only on the user's answer to a
-question in the PR. Questions about the implementation are not asked: the recommended option is taken
-and recorded in the plan and the PR (the user, 2026-12-17: "whenever the agents have questions about the
-implementation the recommended option should be chosen"; `.claude/skills/next-task/SKILL.md`, "Lanes",
-names the questions still asked: CONVENTIONS, Laplace's bits or defaults, a member's *Sign-off*, closing
-a task, a check CI loses, a larger Kathleen job, a departure from an acceptance criterion or a decision).
-A group with one of those asks it in its PR and waits for the answer before merging.
+where a time moves. A member the group finds not worth doing is closed by the
+recommended option, recorded. **Every question takes the recommended option and the lanes run
+autonomously** (the user, 2026-12-17: "whenever the agents have questions about the implementation the
+recommended option should be chosen", then "choice of recommended option should be interpreted broadly.
+the remaining implementation steps should be able to run autonomously"): members' *Sign-off*s, defaults,
+Laplace's bits (with constraint 1's checks still run), closing a member and CONVENTIONS changes included.
+Each is recorded in the decision table, the plan and the PR's "Decisions taken as recommended", for the
+user to read after the merge; `.claude/skills/next-task/SKILL.md`, "Lanes", has the rule and the limits
+that stay (no timed run on the M6, Kathleen's job sizes, one campaign per machine).
 
 | Group | Lane | Members, in order | Why one PR |
 |---|---|---|---|
@@ -146,11 +148,11 @@ A group with one of those asks it in its PR and waits for the answer before merg
 | B | locust | CHA.8's device part (C19: `device_shared.rs`, `helmholtz/device/`), CH7.8, CH7.9, CH7.5g | The split is "before CH7.8"; CH7.9 measures the near-pair crossovers "with CH7.5g"; the device constants are measured after residency, which changes the transfers. The moves stay their own commits. |
 | C | Kathleen | CH4.7b2c, CH4.7b2d2, CHA.13a, CHA.7d5, CH4.3f, CH4.7b2b, CH4.7c | CH4.7b2b's choice is priced by the time rule and `HelmholtzCosts`, which CHA.13a, CHA.7d5 and CH4.3f refit; apart, each refit moves the choices and CH4.7b2b's campaign runs again. CH4.3f's drift diagnosis and CHA.13a's isolating stage come first; CH4.7c runs on the same cases. |
 | D | Kathleen | CH2.3h, CH2.3g, CH2.1d3d, CH2.1d3c3, CHA.7d4 | Yukawa on the host. CH2.3h's degrees reopen the calibrations; Yukawa's constants (CHA.7d4, CH2.1d3c3's Rotation refit) are fitted once, at the end. |
-| E | Kathleen | CHA.8's `tetraleaf-plan/src/exchange.rs` split (C22), CH2.3e, CH8.6c | CH2.3e needs a send predicate per level, the one CHA.8 gives `LevelExchange::new`. CH8.6c has no caller: the PR may propose closing it. |
-| F | Mac (code), its D9 in the locust and Kathleen lanes' free slots | CHA.12, CH4.0f, CH4.2d, CH4.9c | All in tetraleaf-simd, with CI's x86_64 and arm64 jobs and D9 under constraint 1; CHA.12 reshapes the entry points the other three add. CH4.9c's new Laplace bits need the user's sign-off. |
+| E | Kathleen | CHA.8's `tetraleaf-plan/src/exchange.rs` split (C22), CH2.3e, CH8.6c | CH2.3e needs a send predicate per level, the one CHA.8 gives `LevelExchange::new`. CH8.6c has no caller: closed if the recommendation is to close it. |
+| F | Mac (code), its D9 in the locust and Kathleen lanes' free slots | CHA.12, CH4.0f, CH4.2d, CH4.9c | All in tetraleaf-simd, with CI's x86_64 and arm64 jobs and D9 under constraint 1; CHA.12 reshapes the entry points the other three add. CH4.9c's new Laplace bits are taken as recommended, with constraint 1's checks. |
 | G | Kathleen | CHA.14, CH4.0g, CH4.0k | Laplace's octree and plan build: measured first on Kathleen, the outputs bit for bit, one D9 (on locust and Kathleen, not the M6). |
 | H | Mac | CHA.4, the rest of CHA.8 (moves only, but for E's and B's parts) | CHA.8 makes `mpi_exec.rs` and `mpi_regressions.rs` directories of modules; CHA.4 moves the same tests' `union`, `share` and `union_points`. CHA.8's "one PR per file" is dropped. It lands early or in a quiet hour: it moves files every lane touches. |
-| I | Mac | CHA.9, CHA.10 | Documents, scripts and manifests, no timings; CHA.9's "one crate per PR" is dropped. CHA.10's octree manifest migration keeps its sign-off. |
+| I | Mac | CHA.9, CHA.10 | Documents, scripts and manifests, no timings; CHA.9's "one crate per PR" is dropped. CHA.10's octree manifest migration taken as recommended. |
 
 **Alone.** CH9.1d (with CH6.1i's runs) last, by the first lane free once B and C are merged, so that it
 measures the final defaults; CHA.19 in the locust lane after B (CH7.8 keeps the CPU runtime's CI while it
