@@ -16,7 +16,7 @@ split into CH4.7a, CH4.7b1, CH4.7b2 (on the list) and CH4.7c (off it); CH4.7a do
 grid, M26, M33) and CH9.1a2b2 (Laplace's rows); next CH4.7b1c, CH9.1a2b2, then CH4.7b2, CHA.6b–d, CHA.8's device part,
 CH7.8, CH9.1d. No timed run on
 the M6. Off the list: eight H4 tasks, CH4.6b, CH4.7c, CH4.9c, CH6.1i, CH2.3e, CH2.3g, CH2.3h, CH2.1d3d, CH2.1d3c3, CHA.7d4,
-CHA.7d5, CH8.6c, CH7.5g, CH7.7, CH7.9, CHA.21 and the other HA tasks (CHA.5g, CHA.5h and CH8.4 done, #393, #396, #394). The project was renamed
+CHA.7d5, CH8.6c, CH7.5g, CH7.7, CH7.9 and the other HA tasks (CHA.5g, CHA.5h, CH8.4 and CHA.21 done, #393, #396, #394, #402). The project was renamed
 tetraleaf on 2026-11-21. The history of this line until H6.G is in
 `progress.md` and in this file's history (`git show 4b5b37f:docs/helmholtz/roadmap.md`); until H1.G
 in `git show 8475009:docs/helmholtz/roadmap.md`; until the H4 gate in `git show
@@ -1740,9 +1740,8 @@ item is removed only where the task names it.
   "Accept all (Recommended)"). `check.sbatch`'s two test steps build at CI's opt-level 1 in `target/opt1` by default, the
   log naming the profile; `root strict` passed in 38.5 min (job 692652). Shared with the MPI jobs one job after the other
   (692668). Record `docs/helmholtz/tasks/CHA.20.md`.
-- [ ] **CHA.21 Exec's test case selection by `tetraleaf_unoptimized`.** Added at the H7 gate (2026-12-16, the user: "Accept
-  all (Recommended)"; review 2026-12-16, T14), off the priority list. 20 `cfg!(debug_assertions)` case selections in seven
-  test files of `tetraleaf-exec` (`helmholtz_m2l.rs`, `helmholtz_common/m2l.rs`, `mpi_exec.rs`, `helmholtz_device.rs`, …)
-  against the crate rule (`tetraleaf-exec/CLAUDE.md`, "never `cfg!(debug_assertions)` for this"): CI's opt-level 1 keeps
-  debug assertions, so those cases run only in release runs by hand. *Done when:* each moved to
-  `cfg(tetraleaf_unoptimized)` or kept with its reason, CI's time per job stated before and after. *Needs:* CHA.16.
+- [x] **CHA.21 Exec's test case selection by `tetraleaf_unoptimized`.** Added at the H7 gate (review 2026-12-16, T14).
+  The 19 case selections of `tetraleaf-exec`'s tests (21 `debug_assertions` lines in eight files) read
+  `cfg(tetraleaf_unoptimized)`, so CI's opt-level 1 runs them; `tests/operator/panics.rs`' two kept (a `debug_assert!`'s
+  panic). CI estimate from the M6: `helmholtz_yukawa` +25–45 %, the rest within the noise. Record
+  `docs/helmholtz/tasks/CHA.21.md`.

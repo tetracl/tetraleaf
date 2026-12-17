@@ -1339,8 +1339,9 @@ fn the_pair_body_is_the_pair_translation() {
             let merge = MergeLevel::<f64>::new(k_hat, p, precision, &geometry).unwrap();
             let mut scratch = merge.tables().scratch();
             let multipole: Vec<f64> = (0..op.multipole_size(level)).map(|_| rng.next()).collect();
-            // Every offset in debug builds of the finest level, every fourth elsewhere.
-            let step = if cfg!(debug_assertions) && level < 4 {
+            // At opt-level 0 (`tetraleaf_unoptimized`) every offset of the finest level, every
+            // fourth elsewhere; every offset of every level in optimised builds.
+            let step = if cfg!(tetraleaf_unoptimized) && level < 4 {
                 4
             } else {
                 1

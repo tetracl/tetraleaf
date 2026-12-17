@@ -258,7 +258,8 @@ pub struct Scenario {
     pub bound: f64,
     pub charges: ChargeKind,
     pub gradients: bool,
-    /// Whether the scenario runs in debug builds (each takes a few seconds there).
+    /// Whether the scenario runs at opt-level 0 (`tetraleaf_unoptimized`; each takes a few
+    /// seconds there).
     pub debug: bool,
     /// Whether rank 0 passes no point on several ranks.
     pub empty_rank0: bool,
