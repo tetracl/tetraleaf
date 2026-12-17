@@ -193,8 +193,9 @@ state() {
 }
 
 # The CPU percentage of every process but ps itself outside this script's process group and the
-# launch's, and but this user's FMM examples, FMM3D's driver and Open MPI 5's launcher daemons
-# (tools/helmholtz/ch2-1d3c2-runs.sh's gate, with fmm3d_driver). Its limit: every lane runs on locust as
+# launch's, and but this user's FMM examples (`helmholtz_*`, and Laplace's `scaling` for the `laplace`
+# stage: Open MPI 5 starts a launch's ranks in process groups of their own), FMM3D's driver and Open MPI
+# 5's launcher daemons (tools/helmholtz/ch2-1d3c2-runs.sh's gate, with fmm3d_driver). Its limit: every lane runs on locust as
 # the same user, so another lane's `helmholtz_*` launches are invisible to it (its `tetraleaf-bench` and
 # cargo are counted): a timed campaign on locust (CH7.6) is announced to the other lanes and checks
 # `ps -u` for their launches before it starts.
@@ -202,7 +203,7 @@ group=$(ps -o pgid= -p $$ | tr -d ' ')
 others() {
     ps -A -o %cpu=,pgid=,user=,comm= | awk -v me="$group" -v launch="${1:-0}" -v user="$(id -un)" \
         '$2 != me && $2 != launch && $4 !~ /(^| |\/)ps$/ &&
-         !($3 == user && $4 ~ /^(helmholtz_|prterun|prted|fmm3d_driver|python3)/) { s += $1 }
+         !($3 == user && $4 ~ /^(helmholtz_|scaling$|prterun|prted|fmm3d_driver|python3)/) { s += $1 }
          END { printf "%d", s }'
 }
 
