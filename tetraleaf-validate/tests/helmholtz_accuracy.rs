@@ -3748,17 +3748,21 @@ fn check_oracle_cache(world: &SimpleCommunicator) {
 
 /// Helmholtz CH9.1a2b1: the FMM on the regular volume grid (M26, M33) with the constant density,
 /// under the library's defaults: the relative ℓ2 errors over every point within ε at real, imaginary
-/// (Yukawa) and complex k, with far-field work in the tree.
+/// (Yukawa) and complex k, with far-field work in the tree. NEON's near-rule costs are named (k's kind's
+/// `v_costs_for`, `wx_costs_for`), so the plans are the same on every machine class: under x86's the
+/// complex case's V rule converts every V pair of this small tree (CI's runner).
 fn check_grid(world: &SimpleCommunicator) {
     let grid = Workload::from_name("grid:4096", 10.0).expect("a cube");
     assert_eq!(grid, Workload::Grid { m: 16 });
     let epsilon = 1e-6;
-    for (k, charges) in [
-        ((10.0, 0.0), ChargeKind::Complex),
-        ((0.0, 10.0), ChargeKind::Real),
-        ((10.0, 5.0), ChargeKind::Complex),
+    for (k, charges, kind) in [
+        ((10.0, 0.0), ChargeKind::Complex, WavenumberKind::Real),
+        ((0.0, 10.0), ChargeKind::Real, WavenumberKind::Yukawa),
+        ((10.0, 5.0), ChargeKind::Complex, WavenumberKind::Complex),
     ] {
         let mut case = Case::defaults(grid, k, Degrees::Tolerance(epsilon));
+        case.v_costs = Some(v_costs_for(kind, Isa::Neon));
+        case.wx_costs = Some(wx_costs_for(kind, Isa::Neon));
         case.density = Density::Constant;
         case.charges = charges;
         case.samples = usize::MAX;
