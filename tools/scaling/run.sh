@@ -288,6 +288,10 @@
 #            and the t13 sweeps' ISAs (default "auto"; "avx2 avx512" on Kathleen)
 #   T12_EVALS  timed evaluations of the t12 sweeps (default 3)
 #   T9_NS, T9_PS, T9_SPLIT, T9_P2P, T9_LARGE_EVALS  the t9 sweeps' problems and settings
+#   T9_DISTS, T9_STRATEGY, T9_DENSITY  t9-fmm3d's distributions (default "cube plummer"), M2L
+#            strategy (batched, T9's, both multiply-add modes; auto, the library's default, the
+#            launches named t9-fmm3d-<problem>-auto-…) and charges (random; constant: every charge 1,
+#            the problems named <dist>-n<N>-constant-…; Helmholtz CH9.1a2b2, the H4 gate's B14, B15)
 #            (above)
 #   T9_ERRORS_MAX_N  if set, t9-fmm3d checks the errors only up to this N (the direct sum
 #            at N = 10^7 takes minutes per launch on one rank; the M3 Max's 1x12 uses
@@ -722,17 +726,25 @@ t5_launch() {
 
 T9_NS=${T9_NS:-"100000 1000000 10000000"}
 T9_PS=${T9_PS:-"3 6 8 12"}
+# Helmholtz CH9.1a2b2 (the H4 gate's B14, B15): the distributions, the M2L strategy (batched, T9's, with both
+# multiply-add variants; auto, the library's default, one launch kind each) and the charges' density.
+T9_DISTS=${T9_DISTS:-"cube plummer"}
+T9_STRATEGY=${T9_STRATEGY:-batched}
+T9_DENSITY=${T9_DENSITY:-random}
 T9_P2P=${T9_P2P:-auto}
 T9_LARGE_EVALS=${T9_LARGE_EVALS:-1}
 T9_ERRORS_MAX_N=${T9_ERRORS_MAX_N:-}
 
 # t9_problems <command> <arguments...>: <command> <name> <scaling arguments...> for every
-# problem of the t9 sweeps (dist, N, p), name "<dist>-n<N>-f64-p<p>".
+# problem of the t9 sweeps (dist of T9_DISTS, N, p), name "<dist>-n<N>-f64-p<p>", with
+# "-constant" after <N> and `--density constant` for T9_DENSITY=constant (Helmholtz CH9.1a2b2).
 t9_problems() {
-    for dist in cube plummer; do
+    local dtag="" density=()
+    if [ "$T9_DENSITY" != random ]; then dtag=-$T9_DENSITY density=(--density "$T9_DENSITY"); fi
+    for dist in $T9_DISTS; do
         for n in $T9_NS; do
             for p in $T9_PS; do
-                "$@" "$dist-n$n-f64-p$p" --dist "$dist" --n "$n" --precision f64 --p "$p"
+                "$@" "$dist-n$n$dtag-f64-p$p" --dist "$dist" --n "$n" --precision f64 --p "$p" ${density[@]+"${density[@]}"}
             done
         done
     done
@@ -748,16 +760,20 @@ t9_host() {
     t9_n=$(printf '%s\n' "$@" | grep -A 1 -x -e --n | tail -n 1)
     t9_errors="--errors 8"
     if [ -n "$T9_ERRORS_MAX_N" ] && [ "$t9_n" -gt "$T9_ERRORS_MAX_N" ]; then t9_errors=; fi
-    for t9_mul_add in separate fused; do
-        t9_variant=batched
+    # T9_STRATEGY=auto (Helmholtz CH9.1a2b2): the library's default M2L, its own multiply-add, one variant.
+    local t9_modes="separate fused"
+    [ "$T9_STRATEGY" = batched ] || t9_modes=default
+    for t9_mul_add in $t9_modes; do
+        t9_variant=batched t9_how=(--strategy batched --mul-add "$t9_mul_add")
         if [ "$t9_mul_add" = fused ]; then t9_variant=batched-fused; fi
+        if [ "$t9_mul_add" = default ]; then t9_variant=$T9_STRATEGY t9_how=(--strategy "$T9_STRATEGY"); fi
         t9_prefix="t9-fmm3d-$t9_name-$t9_variant"
-        launch "$t9_prefix-r1x1" 1 1 "$@" --strategy batched --mul-add "$t9_mul_add" \
+        launch "$t9_prefix-r1x1" 1 1 "$@" "${t9_how[@]}" \
             --p2p "$T9_P2P" --overlap off --evals "$t9_one"
         launch "$t9_prefix-N$NODES-${t9_per}x$t9_t" $((t9_per * NODES)) "$t9_t" "$@" \
-            --strategy batched --mul-add "$t9_mul_add" --p2p "$T9_P2P" --overlap off $t9_errors
+            "${t9_how[@]}" --p2p "$T9_P2P" --overlap off $t9_errors
         launch "$t9_prefix-N$NODES-${t9_per}x$t9_t-rhs8" $((t9_per * NODES)) "$t9_t" "$@" \
-            --strategy batched --mul-add "$t9_mul_add" --p2p "$T9_P2P" --overlap off --rhs 8 \
+            "${t9_how[@]}" --p2p "$T9_P2P" --overlap off --rhs 8 \
             --evals 3
     done
 }

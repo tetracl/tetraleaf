@@ -3207,8 +3207,12 @@ impl Report {
     /// The heading of the report: the problem, the ranks and the settings.
     fn heading(&self) -> String {
         format!(
-            "{} N = {}, {} p = {}, {} ranks x {} thread(s), input {}",
+            "{}{} N = {}, {} p = {}, {} ranks x {} thread(s), input {}",
             self.workload.distribution.name(),
+            match self.workload.density {
+                ChargeDensity::Random => "",
+                ChargeDensity::Constant => " (constant density)",
+            },
             self.workload.n,
             self.precision,
             self.settings.p,
@@ -3516,6 +3520,8 @@ impl Report {
                 if let Some(job) = &placement.slurm {
                     fields.push(format!("job={}", job.id));
                 }
+                // Helmholtz CH9.1a2b2: the charges, after every field of before.
+                fields.push(format!("density={}", self.workload.density.name()));
                 format!("summary: {}", fields.join(" "))
             })
             .collect()
