@@ -119,12 +119,9 @@ times of both sides.
 - The device path is not touched (CHA.6b), nor `PlaneBuffer`'s chunking (CHA.6c).
 
 ## Pending runs
-- Kathleen job 693423 (`singlenode`, `run.sbatch`, 4 h limit, nodes c11b-004 and c11b-013 excluded): the bits A/B
-  (`tools/helmholtz/cha-6a-bits.sh`, A `src/cha-6a-main` at 40e0de5a, B the branch at 65d84e54, out
-  `runs/cha-6a/bits`), then D9 (`tools/helmholtz/cha-7c-d9.sh`, out `runs/cha-6a/d9`). Decides acceptance 2 on AVX-512
-  and acceptance 4 on Kathleen. (Job 693402, on the code before the self-review's fixes, was cancelled.)
-- locust, from 12:52 (cleared with the other sessions): the bits A/B (done: 216 files, 0 differences), then D9 with
-  `GATE=1` (`/data/ucahtbe/fmm/runs/cha-6a/d9`, A `/data/ucahtbe/fmm/cha-6a-main`). Decides acceptance 4 on locust.
+None. Kathleen jobs 693423 (the bits A/B, D9) and 693444 (D9's repeat, the aligned set), node-c11a-122; locust's two D9
+launches (12:53–13:20, 13:33–14:09 GMT) and its bits A/B; job 693402 (before the self-review's fixes) cancelled. Results:
+the report, §2 and §4.
 
 ## Decisions (the user, 2026-12-17, at this plan)
 1. The split into CHA.6a–d, all four on the priority list (item 3): "a–d, all on (Recommended)".
@@ -132,4 +129,10 @@ times of both sides.
 3. The thresholds kept as each operator's own constant: "Keep both (Recommended)".
 
 ## Open questions
-(none yet)
+1. D9 on Kathleen: accept the four control rows beyond the spread in normal builds (f32 Classes +6.3 % and +6.2 %
+   repeated, f64 Rotation +5.2 % and +4.5 %; f32 Rotation and f64 Classes faster beyond) as code placement, since
+   Classes and Rotation never run the changed code and with both sides' loops aligned all 25 rows are within noise
+   (recommended); or investigate them before merging.
+2. D9 on locust: accept the reading on the first launch's clean runs 1–8, four a side (every row within noise, never
+   slower beyond), both five-run launches being disturbed by another project's tests (recommended); or a third locust
+   launch of five a side in a quiet window, after CHA.6d's load-average gate.

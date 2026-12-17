@@ -7,12 +7,14 @@ Progress is logged in `docs/helmholtz/progress.md`; each task's plan is
 `docs/helmholtz/tasks/<ID>.md`; each milestone's gate report is
 `docs/helmholtz/gates/<milestone>.md`.
 
-Status (2026-12-17, CH4.7b1a): **every milestone closed: HR, H0 to H9** (H9 on 2026-12-17, `docs/helmholtz/gates/H9.md`;
+Status (2026-12-17, CHA.6a): **every milestone closed: HR, H0 to H9** (H9 on 2026-12-17, `docs/helmholtz/gates/H9.md`;
 the gates' reports in `docs/helmholtz/gates/`). The priority list after H9 runs in one session: CHA.5f (#390) done; CH4.7
 split into CH4.7a, CH4.7b1, CH4.7b2 (on the list) and CH4.7c (off it); CH4.7a done (#395: the pool capped by the points,
 the V rule after the plan before the tables); CH4.7b1 split at its plan into CH4.7b1a (no wave count on a level without V
 pairs), CH4.7b1b (the tables' build cost per form and level) and CH4.7b1c (the time rule scored per level); CH4.7b1a done
-(Kathleen's W3 at kD = 10, 10⁻⁸ now at FMM3D's call); next CH4.7b1b, CH4.7b1c, then CH4.7b2, CHA.6, CHA.8's device part, CH7.8, CH9.1a2, CH9.1d. No timed run on
+(Kathleen's W3 at kD = 10, 10⁻⁸ now at FMM3D's call); CHA.6 split into CHA.6a–d (all on the list), CHA.6a in its PR (one host
+plane-wave traversal for both operators, `driver::plane`, bit for bit; D9 within noise on locust and aligned on Kathleen,
+placement on two untouched Kathleen paths unaligned, two questions); next CH4.7b1b, CH4.7b1c, CH4.7b2, CHA.6b–d, CHA.8's device part, CH7.8, CH9.1a2, CH9.1d. No timed run on
 the M6. Off the list: eight H4 tasks, CH4.6b, CH4.7c, CH4.9c, CH6.1i, CH2.3e, CH2.3g, CH2.3h, CH2.1d3d, CH2.1d3c3, CHA.7d4,
 CHA.7d5, CH8.6c, CH7.5g, CH7.7, CH7.9, CHA.21 and the other HA tasks (CHA.5g, CHA.5h and CH8.4 done, #393, #396, #394). The project was renamed
 tetraleaf on 2026-11-21. The history of this line until H6.G is in
@@ -1448,13 +1450,11 @@ item is removed only where the task names it.
   (Recommended)"): four traversals, not three (CH7.5d2's `helmholtz/device/plane_wave.rs` `chunk_lists` came after the
   H5 review). The split thresholds stay each operator's own constant (the user: "Keep both (Recommended)"). The parent's
   Alsos go to the sub-tasks as below.
-- [ ] **CHA.6a One host plane-wave traversal.** *Done when:* the slot table, the parent runs, the sources by slot, the
-  parent call's order and the split by parents or by child of both host level calls (`operator_plane_wave.rs`,
-  `helmholtz/operator_plane_wave.rs`) exist once, in `driver::plane`, generic over a kernel trait (merge, gather,
-  convert); Laplace's and the Helmholtz outputs bit for bit `main`'s; Laplace within D9 on locust and Kathleen, the
-  report stating where the two sides' ranges do not overlap (B31); `PLANE_CHILD_SHARE` 4 and Helmholtz's 2 each its
-  operator's named constant. *Needs:* none. *Machines:* locust, Kathleen. *Sign-off:* the user, 2026-12-17: "Go
-  (Recommended)" (constraint 1).
+- [x] **CHA.6a One host plane-wave traversal.** `driver::plane` (the slot table, parent runs, the parent call's order, the
+  split) for both host operators over `PlaneKernel`; both bit for bit `main`'s (Laplace on NEON and AVX-512, 1–2 ranks,
+  1–3 vectors; the Helmholtz A/B's 24 lines); D9 within noise on locust's clean runs and on Kathleen aligned (B33), its
+  table stating the ranges (B31). Report `tetraleaf-validate/results/helmholtz-cha-6a.md`, record
+  `docs/helmholtz/tasks/CHA.6a.md`. Signed off at the plan (constraint 1): "Go (Recommended)".
 - [ ] **CHA.6b The device lists on the same traversal.** *Done when:* Laplace's `device.rs` `plane_wave_parents` and the
   Helmholtz device's `chunk_lists` built from `driver::plane`'s parent runs and slot table; both lists the same as
   `main`'s over the device tests' levels; the device outputs bit for bit; CUDA D9 on locust for Laplace's device path.
@@ -1468,7 +1468,9 @@ item is removed only where the task names it.
   commit, and one line in `device-path.md` §18 giving today's numbers and the cause of "other" (CUDA f64 p = 8 at
   N = 10⁶ 25.79 ms in §18, 54.6–58 ms in every Helmholtz-era D9), bisected between Phase 4S's commit and CHR.2's baseline
   where no record explains it. *Needs:* none (after CHA.6a's D9, one timing campaign per machine at a time).
-  *Machines:* locust, Kathleen. Also (review 2026-12-14, B33; review 2026-12-16, B42).
+  *Machines:* locust, Kathleen. Also (review 2026-12-14, B33; review 2026-12-16, B42). Also (CHA.6a §4): D9's quiet gate
+  on locust by the load average and a check at each run's end (another project's tests, as the same user, evaded the
+  `ps` gate and disturbed both of CHA.6a's locust launches).
 - [ ] **CHA.7 One distributed build for both facades.** Review L1, L3. The steps of
   `FmmBuilder::build` (the settings' agreement, the node split, the plan, the near rule and
   the second cut, the routing by node, the evaluator, the timings) in `pipeline`, behind a

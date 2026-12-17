@@ -9612,3 +9612,33 @@ request, using this template:
   (`check_wave_tables`) beyond the plan's one (report §6).
 - **Laplace:** not touched (Helmholtz paths only).
 - **Follow-ups:** CH4.7b1b (Also: the quadrature built twice where a count was asked before the tables).
+
+## 2026-12-17: CHA.6a One host plane-wave traversal
+- **Done** (`/next-task CHA.6`, item 3 of the priority list after H9; CHA.6 split at the plan into CHA.6a–d, all on the
+  list): the plane-wave M2L's traversal of both host operators once, in `tetraleaf-exec/src/driver/plane.rs` (the slot
+  table, the parent runs, the sources by slot, the parent call's merge, gather and conversion order, the sibling search of
+  the split by child, the split rule `by_child` with each operator's share), generic over `PlaneKernel` (implemented by
+  Laplace's `PlanePass` and the Helmholtz `WavePass`, each a pass's context holding its waves); `PlaneBuffer::chunk` on
+  its `parent_end`. Laplace's `PLANE_CHILD_SHARE` 4 and the Helmholtz one's 2 each the operator's named constant. D9's
+  table states the ranges (B31). Report `tetraleaf-validate/results/helmholtz-cha-6a.md`, record
+  `docs/helmholtz/tasks/CHA.6a.md`.
+- **Findings:**
+  - Bit for bit `main`'s: Laplace on the M6, locust (NEON) and Kathleen (AVX-512), 216 files each (f32/f64, p = 6 and
+    8, cube and sphere, 1 and 3 vectors, every split at 1 and 4 threads, 1 and 2 ranks); the Helmholtz A/B's 24 lines.
+  - D9, Kathleen (node-c11a-122): the `PlaneWave` rows within noise in every set; four control rows (Classes and Rotation,
+    which never run the changed code) beyond the spread, two each way (+6.3 %, +5.2 %, −3.2 %, −3.9 %), the same in D9's
+    repeat; with both sides' loops aligned all 25 rows within noise, every range overlapping (question 1).
+  - D9, locust: both launches disturbed by another project's tests running as the same user, which the `ps` gate
+    missed (load averages to 208); on the first launch's clean runs 1–8 (four a side) every row within noise, never
+    slower beyond (question 2).
+- **Checks:** fmt, Clippy (default, examples, workspace, `cpu,metal`, `rustfft`), the CUDA type-check, docs, `cargo test`
+  and `--workspace` at opt-level 1, doc tests, the MPI list at 2 and 4 ranks, `helmholtz_device` on the CPU runtime (the
+  M6; again after merging `origin/main` with #397).
+- **Decisions:** the split ("a–d, all on (Recommended)"), Laplace's paths ("Go (Recommended)"), the thresholds ("Keep
+  both (Recommended)"), the user, 2026-12-17.
+- **Self-review** (a subagent): no blocking finding; the tables resolved once per pass on Laplace's, `PlaneBuffer::chunk`
+  on the one parent run, the A/B widened to 2 ranks and 3 vectors, a box size of 2 in the unit tests.
+- **Deviations:** Kathleen job 693402 (the code before the self-review) cancelled; locust's D9 read on four runs a side
+  (question 2); D9's repeat and an aligned set on Kathleen (B33).
+- **Laplace:** touched (`driver.rs`, `operator.rs`, `operator_plane_wave.rs`): bit for bit, D9 as above.
+- **Follow-ups:** CHA.6b, CHA.6c, CHA.6d (Also: D9's locust gate by the load average and a check at each run's end).

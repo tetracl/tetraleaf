@@ -15,7 +15,9 @@ gather per accumulator and per child, convert per child, and clock hooks that on
   buffer, outgoing waves and `WavePass` (`shift_add`, `add`, `shift`, the sums and conversions, its parts' clocks).
 - Laplace's outputs bit for bit `main`'s on NEON (the M6, locust) and AVX-512 (Kathleen): §2.
 - The Helmholtz outputs bit for bit `main`'s: §3.
-- Laplace within D9 on locust and Kathleen: §4.
+- Laplace within D9: on Kathleen every changed-path row in every set, and with both sides aligned all 25 rows; two
+  untouched paths move by code placement in normal builds (question 1); on locust's eight clean runs every row
+  (question 2). §4.
 - Code: −250 lines net in the two operators' files, +330 in `driver/plane.rs` (of which 290 lines are tests and docs).
 
 ## 2. Laplace's bits against `main`
@@ -44,7 +46,9 @@ pruning, FMM3D's `compare --settings defaults` on W3 at kD = 100) at 4 threads u
 at 32 MB. Each pair's output is compared with the times masked: every checksum, error, count and degree. **24 lines, 0
 differ.** A first run had line 22 (2 ranks) differ in timed columns only: one of `main`'s output lines arrived spliced
 (Open MPI 5's interleaving of the two ranks' stdout), which shifted the masked columns; its checksum and errors were the
-same, and the line run again alone was the same.
+same, and the line run again alone was the same. After merging `origin/main` (#397, CH4.7b1a, which changed
+`helmholtz/operator_plane_wave.rs` too) the A/B ran again against `main` at 2778dfe0: 24 lines, 0 differ (line 10, 2
+ranks, first differing in one table's rule row from the same splice, the same alone).
 
 ## 4. D9 (constraint 1)
 
@@ -229,3 +233,13 @@ tetraleaf-validate --all-targets --features rustfft`); `cargo check -p tetraleaf
 `sources_by_slot` against a brute force over an 8³ level's V lists, the split by child against by parents (serially and
 on 4 threads, every frame, windows starting and ending mid-parent, boxes not computed, two values per box), siblings
 outside the window, the split rule.
+
+## 6. Questions for sign-off
+
+1. D9 on Kathleen: accept the four control rows beyond the spread in normal builds (f32 Classes +6.3 % and +6.2 %
+   repeated, f64 Rotation +5.2 % and +4.5 %; f32 Rotation and f64 Classes faster beyond) as code placement, since
+   Classes and Rotation never run the changed code and with both sides' loops aligned all 25 rows are within noise
+   (recommended); or investigate them before merging.
+2. D9 on locust: accept the reading on the first launch's clean runs 1–8, four a side (every row within noise, never
+   slower beyond), both five-run launches being disturbed by another project's tests (recommended); or a third locust
+   launch of five a side in a quiet window, after CHA.6d's load-average gate.
