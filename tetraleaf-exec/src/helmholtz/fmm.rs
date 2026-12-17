@@ -178,8 +178,8 @@
 //! this machine, [`P2pChoice::Reference`] the trusted slower path
 //! (`tetraleaf_ref::helmholtz::p2p::p2p`). The choice changes the output only in the last bits
 //! (the kernel's accuracy contract, the [`operator`](super::operator) module documentation,
-//! "P2P kernel"); the operator's [`HelmholtzOperator::p2p_kernel`] gives the kernel that runs. It also chooses
-//! P2M and L2P (Helmholtz CH4.9a2b and CH4.9b2): the batched kernels of
+//! "P2P kernel"); on an operator built on its own, [`HelmholtzOperator::p2p_kernel`] gives the
+//! kernel that runs. It also chooses P2M and L2P (Helmholtz CH4.9a2b and CH4.9b2): the batched kernels of
 //! `tetraleaf_tables::helmholtz::leaf` under every ISA, the reference's per-point calls under
 //! [`P2pChoice::Reference`] or with `HelmholtzTuning::reference_leaves` (the operator module
 //! documentation, "Leaf kernels").
@@ -990,9 +990,10 @@ impl HelmholtzFmmBuilder {
     /// CH2.2b3a; default none: every part built for this FMM alone).
     /// Builders that share the stores share the parts of their levels (`tetraleaf_tables::helmholtz::store`): an FMM at the same k on
     /// the same domain, or at k doubled, takes from the store every level it shares with an
-    /// earlier one. The output is the one without a store, bit for bit;
-    /// [`HelmholtzFmm::build_timings`]' [`tables`](HelmholtzBuildTimings::tables) gives the
-    /// tables' build time by part. The stores are in memory, in one process: each rank has its own.
+    /// earlier one. The output is the one without a store, bit for bit; what the store gave shows
+    /// only as a shorter [`tables`](HelmholtzBuildTimings::tables) step of
+    /// [`HelmholtzFmm::build_timings`]. The stores are in memory, in one process: each rank has
+    /// its own.
     pub fn table_store(mut self, stores: TableStores) -> Self {
         self.table_stores = Some(stores);
         self
@@ -2126,9 +2127,9 @@ impl std::fmt::Display for GlobalAssignment {
     }
 }
 
-/// The shared ancestors' locals as built on one rank (Helmholtz CH8.6b;
-/// `HelmholtzReport::global_locals`): counts of the plan and of its local exchange, no value of the
-/// FMM reads them. All zero under [`GlobalAssignment::Shared`] and on one rank.
+/// The shared ancestors' locals as built on one rank (Helmholtz CH8.6b): counts of the plan and of
+/// its local exchange, no value of the FMM reads them. All zero under [`GlobalAssignment::Shared`]
+/// and on one rank.
 ///
 /// Doc-hidden with its one source, `HelmholtzReport::global_locals` (Helmholtz CHA.5h).
 #[doc(hidden)]
@@ -2147,7 +2148,7 @@ pub struct GlobalLocalsReport {
 }
 
 /// What a rank holds of one level's expansions and of the replicated top, in values of `T`
-/// (Helmholtz CH8.1a; `HelmholtzReport::level_memory`): bytes are values × `size_of::<T>()`. The
+/// (Helmholtz CH8.1a): bytes are values × `size_of::<T>()`. The
 /// measurement behind CH8.1b's byte cap for the replicated top (proposal §6.6; the top R of
 /// `tetraleaf_plan::exchange::TopExchange`, docs/design/scale-out.md §4.3). Counts and sizes of
 /// the plan and the exchanges as built; no value of the FMM reads them.
@@ -2761,7 +2762,7 @@ where
     }
 
     /// The report of this build (Helmholtz CHA.5g): how it chose, counted and measured, its
-    /// operator, tables, levels, near rules and timings ([`HelmholtzReport`]). Doc-hidden, for the
+    /// operator, tables and their builds, levels and near rules ([`HelmholtzReport`]). Doc-hidden, for the
     /// harness (tetraleaf-validate), `spikes/census` and the tests.
     #[doc(hidden)]
     pub fn report(&self) -> HelmholtzReport<'_, 'o, T, C> {

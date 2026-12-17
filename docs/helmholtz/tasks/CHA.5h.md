@@ -51,8 +51,12 @@ Not moved, with the reason:
   operator, as `HelmholtzOperator::p2p_kernel` does. The operator stays on the report (CHA.5g).
 - `dense_budget`, `table_build` and the other table builds: measurement.
 - `node_tables`: its setter is `HelmholtzTuning`'s.
+- `operator`: Laplace's `Fmm::operator` is public, but `HelmholtzOperator` carries the tables and every choice the build
+  made, the report's matter. It stays on the report, CHA.5g's decision, and is this rule's one exception. The `fmm`
+  module's P2P note names `HelmholtzOperator::p2p_kernel` for an operator built on its own.
 
-The facade then has 20 public methods and the report 55.
+The facade then has 20 public methods (4 of them doc-hidden: `reference_output`, `inject_device_error`,
+`expansions`, `report`) and the report 55.
 
 **The seven types.**
 
@@ -96,7 +100,7 @@ No new dependency or feature, no convention, no numeric change.
   leaf-size checks (`max_points_per_leaf`) and the kind-timings checks.
 - **The docs.** `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps`, also exec with `cpu`. A grep of the public docs for
   `HelmholtzReport` lists only hidden items, private comments and the report's own module, recorded.
-- **The surface.** Before and after: `HelmholtzFmm` 15 → 20 public methods, `HelmholtzReport` 60 → 55.
+- **The surface.** Before and after: `HelmholtzFmm` 15 → 20 public methods (4 doc-hidden), `HelmholtzReport` 60 → 55.
 
 ## Checks
 `/verify` on the M6:
