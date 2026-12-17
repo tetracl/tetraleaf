@@ -16,7 +16,7 @@ pairs), CH4.7b1b (the tables' build cost per form and level) and CH4.7b1c (the t
 vectors, potentials only and the memory per node in the FMM3D comparison; taken ahead of items 3–5, the user, 2026-12-17);
 CHA.6 split into CHA.6a–d (all on the list), CHA.6a in its PR (one host plane-wave traversal for both operators,
 `driver::plane`, bit for bit; D9 within noise on locust and aligned on Kathleen, placement on two untouched Kathleen paths
-unaligned, one question); next CH4.7b1b, CH4.7b1c, CH9.1a2b, then CH4.7b2, CHA.6b–d, CHA.8's device part, CH7.8, CH9.1d. No timed run on
+unaligned, signed off); next CH4.7b1b, CH4.7b1c, CH9.1a2b, then CH4.7b2, CHA.6b–d, CHA.8's device part, CH7.8, CH9.1d. No timed run on
 the M6. Off the list: eight H4 tasks, CH4.6b, CH4.7c, CH4.9c, CH6.1i, CH2.3e, CH2.3g, CH2.3h, CH2.1d3d, CH2.1d3c3, CHA.7d4,
 CHA.7d5, CH8.6c, CH7.5g, CH7.7, CH7.9, CHA.21 and the other HA tasks (CHA.5g, CHA.5h and CH8.4 done, #393, #396, #394). The project was renamed
 tetraleaf on 2026-11-21. The history of this line until H6.G is in
@@ -1469,7 +1469,8 @@ item is removed only where the task names it.
   split) for both host operators over `PlaneKernel`; both bit for bit `main`'s (Laplace on NEON and AVX-512, 1–2 ranks,
   1–3 vectors; the Helmholtz A/B's 24 lines); D9 within noise on locust and on Kathleen aligned (B33), its
   table stating the ranges (B31). Report `tetraleaf-validate/results/helmholtz-cha-6a.md`, record
-  `docs/helmholtz/tasks/CHA.6a.md`. Signed off at the plan (constraint 1): "Go (Recommended)".
+  `docs/helmholtz/tasks/CHA.6a.md`. Signed off at the plan (constraint 1): "Go (Recommended)"; Kathleen's two
+  untouched paths in unaligned builds as placement, on #399: "Q1 as recommended".
 - [ ] **CHA.6b The device lists on the same traversal.** *Done when:* Laplace's `device.rs` `plane_wave_parents` and the
   Helmholtz device's `chunk_lists` built from `driver::plane`'s parent runs and slot table; both lists the same as
   `main`'s over the device tests' levels; the device outputs bit for bit; CUDA D9 on locust for Laplace's device path.

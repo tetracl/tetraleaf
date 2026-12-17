@@ -128,9 +128,9 @@ the report, §2 and §4. A third locust launch (14:44–15:09 GMT), undisturbed,
 2. CHA.6a changes Laplace's paths (constraint 1) as planned: "Go (Recommended)".
 3. The thresholds kept as each operator's own constant: "Keep both (Recommended)".
 
-## Open questions
+## Open questions (answered)
 1. D9 on Kathleen: accept the four control rows beyond the spread in normal builds (f32 Classes +6.3 % and +6.2 %
    repeated, f64 Rotation +5.2 % and +4.5 %; f32 Rotation and f64 Classes faster beyond) as code placement, since
    Classes and Rotation never run the changed code and with both sides' loops aligned all 25 rows are within noise
-   (recommended); or investigate them before merging.
+   (recommended); or investigate them before merging. Signed off 2026-12-17 (the user on #399): "Q1 as recommended".
    (A second question, locust's reading on four clean runs a side, was settled by the third, undisturbed launch.)

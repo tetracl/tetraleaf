@@ -9668,7 +9668,8 @@ request, using this template:
   and `--workspace` at opt-level 1, doc tests, the MPI list at 2 and 4 ranks, `helmholtz_device` on the CPU runtime (the
   M6; again after merging `origin/main` with #397).
 - **Decisions:** the split ("a–d, all on (Recommended)"), Laplace's paths ("Go (Recommended)"), the thresholds ("Keep
-  both (Recommended)"), the user, 2026-12-17.
+  both (Recommended)"), the user, 2026-12-17 Question 1, Kathleen's four control rows as code placement, the user on #399, 2026-12-17:
+  "Q1 as recommended".
 - **Self-review** (a subagent): no blocking finding; the tables resolved once per pass on Laplace's, `PlaneBuffer::chunk`
   on the one parent run, the A/B widened to 2 ranks and 3 vectors, a box size of 2 in the unit tests.
 - **Deviations:** Kathleen job 693402 (the code before the self-review) cancelled; three locust launches (two

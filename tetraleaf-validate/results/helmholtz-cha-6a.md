@@ -238,4 +238,4 @@ outside the window, the split rule.
 1. D9 on Kathleen: accept the four control rows beyond the spread in normal builds (f32 Classes +6.3 % and +6.2 %
    repeated, f64 Rotation +5.2 % and +4.5 %; f32 Rotation and f64 Classes faster beyond) as code placement, since
    Classes and Rotation never run the changed code and with both sides' loops aligned all 25 rows are within noise
-   (recommended); or investigate them before merging.
+   (recommended); or investigate them before merging. Signed off 2026-12-17 (the user on #399): "Q1 as recommended".
