@@ -17,9 +17,14 @@ it, and open or update its PR (root `CLAUDE.md`, "Working agreement"). Merging, 
 in the current message. One standing yes for merging,
 under "Lanes" below (the user, 2026-12-12).
 
-## Lanes (2026-12-12, until H9.G)
+## Lanes (2026-12-12 to H9.G) and merging
 
-The open milestones run in three lanes (the roadmap's "The plan to H9.G"; the user, 2026-12-12).
+From H9.G (2026-12-17) the lanes have ended: one session takes the roadmap's "Priority list after H9" in
+order, and the rules below on worktrees, lanes' PRs and the Status paragraph no longer split the work. The
+rules on timed runs, one campaign per milestone, merging and questions first stay until that list is done
+(the H9 gate, question 4; the user: "1-4 as recommended").
+
+The open milestones ran in three lanes (the roadmap's "The plan to H9.G"; the user, 2026-12-12).
 Every session runs on the development Mac and drives locust and Kathleen through `tools/` (the
 user: "I can only run it on the Mac").
 

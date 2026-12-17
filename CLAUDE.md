@@ -49,9 +49,9 @@ nd-fmm-* and nd-octree in directories fmm-* and octree/ until 2026-11-21; the re
   request to create its branch (`tbetcke/h-<id>`), commit to it, push it, and open or
   update its PR (a draft while machine runs, sign-offs or open questions are pending).
   Merging, pushing to `main`, force-pushing, rewriting history, deleting branches and
-  closing PRs still need a yes in the current message. One standing yes (the user, 2026-12-12, until H9.G): a task PR that
-  ends with no question and no pending run is merged by its session once every CI job is green
-  or skipped
+  closing PRs still need a yes in the current message. One standing yes (the user, 2026-12-12; renewed at the H9 gate, 2026-12-17, until
+  the priority list after H9 is done): a task PR that ends with no question and no pending run is
+  merged by its session once every CI job is green or skipped
   (`.claude/skills/next-task/SKILL.md`, "Lanes").
 - One task per branch and PR; stay inside the crates the task names.
 - Keep changes targeted: no drive-by reformatting or refactors.
@@ -60,9 +60,9 @@ nd-fmm-* and nd-octree in directories fmm-* and octree/ until 2026-11-21; the re
 Slash commands in `.claude/skills/`, for the Helmholtz work:
 - `/next-task`: the default loop. Use it whenever the user says "continue" or "next", or
   names a roadmap ID: it syncs the open task PRs, picks the next runnable task from
-  docs/helmholtz/roadmap.md, plans, implements, verifies, logs and opens the PR. From 2026-12-12 the open
-  milestones run in three lanes, each a session on the development Mac in its own worktree, started
-  with a task by name (the roadmap's "The plan to H9.G"; the skill's "Lanes").
+  docs/helmholtz/roadmap.md, plans, implements, verifies, logs and opens the PR. From 2026-12-12 to H9.G
+  (2026-12-17) the milestones ran in three lanes (the roadmap's "The plan to H9.G"); since, every
+  milestone is closed and the priority list after H9 runs in one session (the skill's "Lanes").
 - `/verify`: the checks below for what a branch changed, with the Laplace protection of the
   proposal's constraint 1. Run before calling anything done.
 - `/milestone-gate`: a milestone's gate report and close. Every gate repeats the two

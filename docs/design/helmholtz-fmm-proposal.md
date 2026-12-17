@@ -1884,15 +1884,17 @@ by its error, not at the same requested eps (amended at H6.G).
 | H1 (CH1.4) | two-point normalisation; fixtures; `tetraleaf-ref`'s direct sum to round-off | real, complex, imaginary |
 | H2 (CH2.5) | Yukawa FMM on W1 and W3, sampled and full-target, over κ D | imaginary, where R12 holds (amended at H1.G) |
 | H3 (CH3.6) | RCR on every level: W1, W3 and W4 for kD ≤ 100, and W1 at kD = 500 | real |
-| H6 (CH6.2) | the exponential M2L against `hfmm3d`'s, which uses the same M2L up to boxes of 8 wavelengths (amended at CH0.4): per-level accuracy and time; met at 10⁻³ and 10⁻⁶ (CH6.2d), 10⁻⁷ and 10⁻⁸ in CH9.1 (amended at H6.G) | real |
+| H6 (CH6.2) | the exponential M2L against `hfmm3d`'s, which uses the same M2L up to boxes of 8 wavelengths (amended at CH0.4): per-level accuracy and time; met at 10⁻³ and 10⁻⁶ (CH6.2d) (amended at H6.G); at 10⁻⁸ per evaluation at matched accuracy in CH9.1 (W1 and W2 at kD = 500 and W3 at kD = 100: ours 0.10–0.32 of FMM3D's time on Kathleen and locust); per level at 10⁻⁷ and 10⁻⁸ the roadmap's CH9.1d (amended at H9.G) | real |
 | H4 (CH4.4, CH4.5) | W1 to kD = 1000, W2 to 500, W3 to 200, with the levels and classes mapped; then matched accuracy | real |
 | H5 (CH5.3) | the (Re kD, Im kD) grid on W1, φ and ∇φ both read, since which is the safer measure depends on the field (amended at CH2.5); done at CH5.3: Re kD 10–500 × Im kD 1–300, random charges and the constant density, FMM3D compared on the random charges in R12's region read by Im k, the full-target crosscheck, and CH5.2's worst cases on three machine classes (amended at CH5.3) | complex |
 | H7 (CH7.6) | the device path at matched accuracy | real, complex |
+| H9 (CH9.1) | the final comparison under every default: W1–W4, complex k, Yukawa and dipoles at matched accuracy, both FMM3D builds, on locust and Kathleen; the device and multi-node runs labelled apart (amended at H9.G) | real, complex, imaginary |
 
 ## 10. Phased plan
 
 Each phase ends at a gate, as Phases 0–6 did. Task briefs would follow in
-`docs/phaseH<n>/` once the proposal is signed off.
+`docs/phaseH<n>/` once the proposal is signed off. Every phase, HR and H0 to H9, closed by
+2026-12-17 (`docs/helmholtz/gates/`); the open tasks off the priority list are the roadmap's (amended at H9.G).
 
 The first implementation tasks are CHR.2, the move to RLST 0.12, and CHR.4, the FFTW
 builds of the machines of record. Between them they carry every compilation and test that
@@ -2002,6 +2004,9 @@ flowchart LR
 | **H8** | **Distributed path** | | |
 | CH8.1 | Byte cap for the replicated top, counted per node; exchange of the high-frequency levels | bit for bit the one-rank output on P ranks; memory per rank and per node bounded | CH4.4 |
 | CH8.2 | Kathleen scaling at kD of a few hundred | efficiency and memory reported as Phase 5S | CH8.1 |
+| **H9** | **Dipoles and the final comparison with FMM3D** (roadmap tasks, added at H1.G and on 2026-11-07; amended at H9.G) | | |
+| CH9.0 | Dipole sources, D5's task: CONVENTIONS version 5 §3.15 (complex moments, d · ∇_y G_k), `tetraleaf-ref`'s dipole operators and direct sum, the host FMM's dipole source type; done in CH9.0a–c | the host FMM's dipoles within ε on W1 and W3 at real, complex and imaginary k, 10⁻³ to 10⁻⁸; FMM3D's `dipvec` checked against §3.15 | CH1.1, Laplace's C6.4 |
+| CH9.1 | The final comparison with FMM3D under every default, after H4 to H8 | ours beside `hfmm3d`'s `default` and `fastker` builds at matched accuracy on one node of locust and Kathleen, the build apart, every case where FMM3D is more than 1.1× faster traced to its stage and level; CH7.6 its locust part; at most two hours per machine (the plan of 2026-12-12 as amended at CH9.1a1), the other rows the roadmap's CH9.1d | H4.G–H8.G, CH9.0 |
 | **HR** | **RLST's FFTW interface and its adoption** (RLST's part done; CHR.2 and CHR.4 are the first implementation tasks) | | |
 | CHR.1 | RLST's FFTW rework: tasks F0 to F8 of `rlst-fftw-design.md` | **Done**: RLST 0.11.0 (2026-10-25), with 0.12.0 (2026-10-26) the release to pin. The tests of RLST's design Section 7 (correctness matrix, identities, plans and arrays, concurrency, determinism in fresh processes) in CI on ubuntu-24.04 and macos-26; the licence warning in the README, the guide, the module documentation and `Cargo.toml` | none |
 | CHR.2 | First implementation task, before CH2.0: tetraleaf's RLST pins moved to 0.12.0, the workspace dependency and `tetraleaf-octree/Cargo.toml`'s own pin together; the `[patch]` for green-kernels left on 0.10.2, since green-kernels uses `rlst::simd`, which 0.12 removes; `CLAUDE.md`, `tetraleaf-plan/CLAUDE.md` and `docs/design/workspace-structure.md` updated; the `fftw` feature not yet added | compiled and run, since the review of draft 0.7 compiled nothing: the default members build, pass Clippy with `-D warnings`, test and document; the MPI tests (tetraleaf-plan's `mpi_regressions`, octree's MPI examples) and the weekly examples job pass; `cargo check --workspace --all-targets` builds the spikes, green-kernels on its own RLST 0.10.2; `cargo tree -e normal` on the default members lists no fftw-sys; a `cargo deny` licence check of the default set added to CI; the `cmake` install of CI and the `cmake` entry of `tools/gh200/spack.yaml`, which names RLST's build as its reason, kept or dropped by a build without them, since RLST 0.11 dropped its `cmake`, `cc`, `bindgen` and `git2` build dependencies (other crates may still need `cmake`: checked, not assumed); the weekly `run-dependency-checks` job (`cargo upgrades`) no longer reports `rlst`; constraint 1 of Section 2: Laplace fixtures and bit identity across threads, overlap and ranks, and Laplace benchmarks within noise on the M3 Max, locust and Kathleen (D9). Fallback: if any condition fails, tetraleaf stays on RLST 0.10.2 and does not offer the `fftw` feature; nothing else is affected | CHR.1, D9 |
@@ -2044,7 +2049,7 @@ scaling (Section 6.6) (amended at the HR, H0 and H8 gate). They stay the upgrade
 | D2 | Placement: modules in the layer crates (A) or separate crates (B) | A (Section 6.1) |
 | D3 | f32 scope | f64 only until H7; then f32 on low-frequency configurations that pass an accuracy contract; high-frequency levels in f32 only if S6 finds classes stable in f32. No high-frequency Helmholtz on Metal otherwise (Section 1.3). At H7's close the Helmholtz device path is f64 only; f32 and Metal are refused at build, the f32 contracts the roadmap's CH7.7 (amended at the plan of 2026-12-12) |
 | D4 | Yukawa: own operator type, or the wavenumber kind as a type parameter of one operator | one operator, `HelmholtzOperator<T, K>`, with K resolved at build (Section 6.3), if CH2.1 shows no cost to the complex path. Signed off at CH2.1b (2026-11-28, amended at CH2.1b): one operator, `HelmholtzOperator<T>`, the kind a field resolved at build and read per level call or leaf body; no cost to the complex path measured (Section 6.3) |
-| D5 | Source types in the first release | charges, real and complex, with potentials and gradients; dipoles when C6.4 exists for Laplace |
+| D5 | Source types in the first release | charges, real and complex, with potentials and gradients; dipoles when C6.4 exists for Laplace. Decided at CH1.1 (charges now, dipoles a later task); done at CH9.0 (CONVENTIONS version 5, §3.15; amended at H9.G) |
 | D6 | Order of H4 and H6 | H6 first by default (Sections 7 and 10); H4 first only if D1 puts most of the work at kD of several hundred or more and loose tolerances |
 | D7 | Host back ends for the φ step | the product as the default and reference; FFTW through RLST 0.12 behind the optional `fftw` feature (CH4.6), with the GPL warning; rustfft as a fast default without FFTW if S9 shows it deterministic per box and faster than the product, decided per machine (Homebrew's FFTW on the M3 Max has no SIMD); all behind a trait internal to `tetraleaf-exec`, since RLST provides none (its DF4). Signed off at CH0.9 (2026-11-26, amended at CH0.9; Section 6.7): the product the default and reference on every machine; rustfft the one optional FFT back end (CH4.6a), with a check across ranks and the M6's times; FFTW (CHR.3, CH4.6b) kept, off the priority list. Amended at CH4.6a2 (2026-11-26): the M6's times not taken (the user: "Skip the M6"); rustfft on the product's grid; the time rule's costs the product's under either φ step. CHR.3 closed unrun, the FFTW wrapper CH4.6b's (amended at the plan of 2026-12-12) |
 | D8 | Whether the exponential M2L may become a default on low-frequency levels | after CH6.2, as Laplace's T11 decides for `PlaneWave`. Signed off at CH6.2h (2026-11-08), amended at CH6.1g and CH6.1h (2026-11-11): `Auto` takes it by the rule of Section 5.3; amended at CH4.3b2c (2026-11-22): unless the diagonal form's time rule, the default since, moves the level (Sections 5.3, 6.4); on real and complex k; on Yukawa by Section 5.5's cost model per machine class (CH2.1d3b), without the 5π bound (amended at H2.G) |
@@ -2567,6 +2572,10 @@ scaling (Section 6.6) (amended at the HR, H0 and H8 gate). They stay the upgrade
   grid, signatures to rounding, the locals of a diagonal level within a fraction of E) and a new bullet "Residency" (C2,
   review A30 and C20: the per-call regions, CH7.6's transfers, CH7.8); Section 10's CH7.2 row (C3, the gate's G6: the
   cost per pair to the roadmap's CH7.9).
+- **Amended at the H9 gate, 2026-12-17** (`docs/helmholtz/gates/H9.md` §4, the gate's G9 and G11; the user,
+  2026-12-17: "1-4 as recommended"): Section 9.2's per-phase H6 row (C1: 10⁻⁸ per evaluation in CH9.1, per level at
+  10⁻⁷ and 10⁻⁸ the roadmap's CH9.1d) and a new H9 row; Section 10's phase H9 with rows CH9.0 and CH9.1, and its opening
+  paragraph's state at H9's close (C2, C3); Section 12's D5 row (done at CH9.0, C2).
 
 ## Appendix B. The stability check behind Section 3.6
 
