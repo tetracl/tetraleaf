@@ -9647,3 +9647,28 @@ request, using this template:
 - **Follow-ups:** CH9.1a2b (the volume grid, Laplace's rows, the cut over all 19); CH9.1d's Also (the vec8 rows on
   `fastker`, Kathleen's `v8-w1-500` without its coarsest grid eps; the memory rows beside FMM3D's launch peak).
 
+
+## 2026-12-17: CHA.21 Exec's test case selection by `tetraleaf_unoptimized`
+- **Done** (off the priority list, given to a subagent by the main session; added at the H7 gate, review 2026-12-16,
+  T14): the 19 case selections of `tetraleaf-exec`'s tests that read `cfg!(debug_assertions)` (the Helmholtz FMM
+  executables' threads, widths, deeper-tree tables, pair paths, unbounded buffers, time-rule and override cases and two
+  ε = 10⁻⁶ scenarios; the plane-wave pair body's offsets; the device FMM's larger cases; `mpi_exec`'s two budgets and
+  its eight vectors, blocking path and `Batched`) read `cfg!(tetraleaf_unoptimized)` (CHA.16's build script), so CI's
+  and Kathleen's opt-level-1 runs run them; opt-level 0 leaves out what it did. `tests/operator/panics.rs`' two
+  `#[cfg(debug_assertions)]` tests kept: their panic is the library's `debug_assert!`. Record
+  `docs/helmholtz/tasks/CHA.21.md`.
+- **Findings:**
+  - 21 `debug_assertions` lines in eight files, the same at the review's tree: 19 selections (18 `cfg!(debug_assertions)`,
+    one `cfg!(not(…))`) and the two attributes; the review's "20 in seven files" was one off.
+  - On the M6 at opt-level 1, A/B against `main`'s binaries at 2 ranks under another task's load: `helmholtz_yukawa`
+    +20–30 s a launch (+25–45 %), `mpi_exec`, `helmholtz_fmm` and `helmholtz_m2l` within the noise; CI's estimate
+    +0.5–1.5 min per `run-tests-mpi` run step, far from two thirds of any limit.
+  - Neither `mpi_exec` budget skipped a scenario at opt-level 1 on `main`, here or in CI's logs.
+- **Checks:** see the record (the M6: fmt, Clippy, also `cpu,metal` and `rustfft`, the CUDA check, rustdoc,
+  `cargo test --workspace` at opt-level 1, the MPI list at 2 and 4 ranks, `helmholtz_m2l` with `rustfft` at 1 and 2,
+  the opt-level-0 runs of every changed executable).
+- **Decisions:** none asked.
+- **Deviations:** the CI estimate from the M6 under load; CI's times after are the PR's run.
+- **Laplace:** no library code; `mpi_exec`'s Laplace checks gain cases at opt-level 1, none changes.
+- **Follow-ups:** none on the roadmap; `.claude/skills/verify/SKILL.md` and the root `CLAUDE.md` still name
+  `cfg!(debug_assertions)` budgets for exec (for the main session).

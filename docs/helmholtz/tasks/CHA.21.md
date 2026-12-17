@@ -130,4 +130,84 @@ CI/M6 ratio of the baseline, the move stops there and asks.
 
 ## Open questions
 
-None yet.
+None.
+
+## Done (2026-12-17)
+
+- **Moved** (cases 1–19 of the inventory): every case selection of `tetraleaf-exec`'s tests reads
+  `cfg!(tetraleaf_unoptimized)`; their comments and module docs say "opt-level 0" and "optimised builds" for "debug"
+  and "release". `helmholtz_fmm`'s left-out scenarios are now named "left to the optimised runs (this build is
+  opt-level 0)"; `mpi_exec`'s budgets keep their names and their messages say opt-level 0. `helmholtz_device`'s
+  `release` keeps its name, its docs saying that it means every optimised build.
+- **Kept** (cases 20, 21): `tests/operator/panics.rs`' two `#[cfg(debug_assertions)]` tests, with their reason in the
+  module docs (the panic is the library's `debug_assert!`).
+- `tetraleaf-exec/CLAUDE.md`, "Tests and MPI": the budgets at opt-level 0; the cfg's rule for every test, and where
+  `debug_assertions` stays.
+
+### What the opt-level-1 runs gain
+
+On the M6 (one rank, `cargo test --workspace` at opt-level 1, and `run-mpi-tests.sh`): `helmholtz_fmm` runs its two
+ε = 10⁻⁶ scenarios (1–6 s with their checks); `mpi_exec`'s vectors check 10 evaluations of eight vectors and 64 of
+three under `Batched` (0 and 16 on `main`), and its blocking path; the `helmholtz` operator test
+`the_pair_body_is_the_pair_translation` every offset (1.2 → 2.5 s). Neither budget of `mpi_exec` skipped a scenario at
+opt-level 1 on `main` (here or in CI's logs), so cases 17 and 18 add no run there now; they keep a slow runner from
+dropping one.
+
+### The opt-level-1 times (the M6, shared with another task's checks: load 7–27)
+
+Wall times of `run-mpi-tests.sh` launches (s). The first pair at 1, 2 and 4 ranks; the A/B, alternating main's binaries
+(built at e6234b2e, opt-level 1) and the branch's at 2 ranks, two rounds; the verification run at 2 and 4.
+
+| executable | `main` 1 / 2 / 4 | branch 1 / 2 / 4 | A/B at 2: `main` | A/B at 2: branch | verification 2 / 4 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `mpi_exec` | 25.8 / 37.6 / 32.9 | 28.0 / 47.9 / 20.2 | 19.9, 33.8 | 18.9, 18.2 | 18.1 / 15.9 |
+| `helmholtz_fmm` | 45.4 / 49.8 / 30.6 | 45.9 / 112.8 / 69.6 | 42.1, 38.9 | 34.7, 33.3 | 38.0 / 30.3 |
+| `helmholtz_m2l` | 83.8 / 103.7 / 122.9 | 92.7 / 94.2 / 95.1 | 82.0, 78.7 | 85.9, 81.7 | 91.9 / 85.9 |
+| `helmholtz_yukawa` | 83.4 / 85.9 / 80.2 | 102.6 / 103.6 / 93.0 | 68.5, 61.0 | 175.9 (load 25), 91.1 | 107.3 / 92.3 |
+
+The load moves single launches by up to 2× (`helmholtz_fmm` at 2 ranks: 49.8 and 112.8 s in the first pair, 33–42 s
+in the A/B). Read on the A/B: `mpi_exec`, `helmholtz_fmm` and `helmholtz_m2l` within the noise (at most a few
+percent); `helmholtz_yukawa` about +20–30 s a launch (+25–45 %), its Dense and Batched tables on every level of the
+deeper Yukawa trees (case 2), its widths and threads (cases 1, 3, 4).
+
+**The estimate for CI** (its runner 1.5–2× the M6 on these executables): `helmholtz_yukawa` +30–60 s per launch, the
+others under +10 s, so each `run-tests-mpi` run step +0.5–1.5 min (6.9–12.2 min on `main`, two thirds of its 25 are
+16.7), `helmholtz_yukawa` at most about 250 s against `RUN_TIMEOUT`'s 900; `run-tests` a few seconds (`mpi_exec`
+and the operator test at one rank); `run-tests-rustfft` within its noise (`helmholtz_m2l` with case 12's 4 threads).
+No job near two thirds of a limit, so nothing stopped for a question. Kathleen's `check.sbatch` and `mpi.sbatch` (opt-
+level 1) gain the same cases; not run here.
+
+### The opt-level-0 times (the debug-time check)
+
+One rank, the default target directory, the M6 at load 2–10: `mpi_exec` 177.6 s, the `helmholtz` operator tests
+180.0 s, `operator` 12.7 s, `helmholtz_device` 0.1 s (no device feature), `helmholtz_fmm` 621.1 s,
+`helmholtz_yukawa` 966.6 s, `helmholtz_m2l` 1,125.7 s. At opt-level 0 `tetraleaf_unoptimized` and `debug_assertions` are
+set alike, so these runs select the cases `main` does by construction (the outputs name those left out: `mpi_exec`'s four
+scenarios over each budget, `helmholtz_fmm`'s two ε = 10⁻⁶ scenarios): the change moves no opt-level-0 time. All
+are above the crate's minute, as recorded for the Helmholtz executables before (`tetraleaf-exec/CLAUDE.md`, "Keep the
+debug-mode test run under a minute"); `mpi_exec`'s 177.6 s at load 2–4 is near the 160 s the workflow's comment gives
+for 2026-10-31.
+
+### Checks run
+
+| command | where | result |
+| --- | --- | --- |
+| `cargo fmt --all -- --check` | M6 | passed |
+| `cargo clippy --workspace --all-targets -- -D warnings` | M6 | passed |
+| `cargo clippy -p tetraleaf-exec --all-targets --features cpu,metal -- -D warnings`; `cargo check -p tetraleaf-exec --features cuda` | M6 | passed |
+| `cargo clippy -p tetraleaf-exec --all-targets --features rustfft -- -D warnings` | M6 | passed |
+| `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps` | M6 | passed |
+| `RUST_MIN_STACK=8388608 cargo test --workspace` at opt-level 1 (`target/opt1`) | M6 | passed (554 s; `helmholtz_fmm` 44.2 s, `helmholtz_m2l` 87.7, `helmholtz_near` 13.8, `helmholtz_yukawa` 115.1, `helmholtz_node` 8.5, `mpi_exec` 21.2) |
+| `run-mpi-tests.sh` the whole list at 2 and 4 ranks, opt-level 1, `RUN_TIMEOUT=900` | M6 | passed (all 36 launches) |
+| `run-mpi-tests.sh` `helmholtz_m2l` with `rustfft` at 1 and 2 ranks, opt-level 1 | M6 | passed (75.9 and 75.3 s, load 3–5; the φ step's checks ran) |
+| the opt-level-0 one-rank runs above | M6 | passed |
+| CI | the PR | pending |
+
+### Deviations
+
+- **The count**: 21 lines, not 20 (inventory); none was dropped.
+- **The CI estimate rests on the M6** under another task's load; CI's own times come from the PR's run ("Pending
+  runs").
+- `.claude/skills/verify/SKILL.md` ("Debug test time": "the tests' `cfg!(debug_assertions)` budgets are set there") and
+  the root `CLAUDE.md` ("Checks": "its `cfg!(debug_assertions)` time budgets") still name `debug_assertions` for
+  exec's budgets; outside this task's crates, left to the main session.
