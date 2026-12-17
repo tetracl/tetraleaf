@@ -9432,6 +9432,29 @@ request, using this template:
   one-leaf tree's fixed steps); CH9.1d (Also: the multi-node rows at the closing defaults, this reading, FMM3D's locust
   reference vectorised or stated scalar); then H9.G on H7.G's review.
 
+## 2026-12-17: CHA.5f `Plan`'s near-rule forms folded
+- **Done** (Mac lane, `/next-task CHA.5f`; review 2026-11-19, P6): `Plan::with_near_rule` and
+  `Plan::from_key_types_with_near_rule` removed from `tetraleaf-plan`. Laplace's `near_plan` (`tetraleaf-exec/src/fmm.rs`),
+  `near_tests.rs` and `mpi_regressions`' six calls now pass the rule as
+  `PlanRules { near: Some(&rule), ..PlanRules::default() }`, the removed forms' own bodies, to `with_rules` or
+  `from_key_types_with_rules`. `Plan` keeps five constructors. Docs, `tetraleaf-plan/CLAUDE.md` and `optimisation.md`
+  §8a name the `with_rules` forms. Record `docs/helmholtz/tasks/CHA.5f.md`. CHA.5 ticked with it (a–f; CHA.5g is its own
+  line).
+- **Checks** (the M6): fmt, Clippy (default, examples, workspace all targets), docs with `-D warnings`; at opt-level 1
+  `cargo test --workspace` 1,798 passed; the MPI list at 2 and 4 ranks, 36 launches passed.
+- **D9** (`tools/helmholtz/cha-7c-d9.sh`, `main` 837a698c against the branch, five runs a side):
+  - Kathleen 693294 (node-c11a-011): all 25 rows within noise, errors equal.
+  - locust: 24 of 25 within noise. f32 p = 3 auto kinds timed: +2.4 %, +2.8 % repeated, +0.8 % aligned (within noise).
+    f32 p = 6 auto untimed: within noise first, then +1.1 % repeated and +1.8 % aligned (both beyond the spread); kinds
+    timed within noise all three times.
+  - No line an evaluation runs changed (the plan's build only), so both read as code placement (question 2, accepted).
+- **Decisions:** the shape, the user, 2026-12-16: "PlanRules literal (Recommended)"; question 2 (locust's two rows as code
+  placement), the user, 2026-12-17: "Accept as placement (Recommended)".
+- **Deviations:** none from the plan. `workspace-structure.md` keeps the old names as a record of Phase 6 T12.
+- **Laplace:** touched (`tetraleaf-plan`'s constructors, `Fmm`'s near-rule plan); bit for bit by construction and by the
+  tests; D9 above.
+- **Follow-ups:** none.
+
 ## 2026-12-17: H9.G Gate (H9 closed; every milestone closed)
 - Done: `/milestone-gate H9` (the Mac lane's last item) on `main` at 4513c3a5. Report `docs/helmholtz/gates/H9.md`; no
   review passes (decision 10): H7.G's review `docs/reviews/2026-12-16-H7.md` carried, each finding's status at 4513c3a5 in
@@ -9450,7 +9473,7 @@ request, using this template:
   list after H9: CHA.5f, CH4.7, CHA.6, CHA.8's device part, CH7.8, CH9.1a2, CH9.1d, one session, no lanes, the standing
   yes for merging renewed until it is done (root `CLAUDE.md`, the next-task skill's "Lanes", the roadmap's rules).
 - Laplace: not touched (documents, the roadmap, the proposal, the skills' wording only).
-- Follow-ups: CHA.5f (#390) first on the new list, then CH4.7.
+- Follow-ups: CH4.7 next on the new list (CHA.5f, item 1, merged on 2026-12-17 as #390 during the gate).
 - Rules (the user, 2026-12-17: "approve the rule changes"): the retrospective's two proposals applied in this PR:
   `/milestone-gate` step 5, a correction naming a later task for a requirement adds it to that task's line in the same
   commit; `/next-task` step 8, a new task outside §10 names the §10 row to add, or says why none.

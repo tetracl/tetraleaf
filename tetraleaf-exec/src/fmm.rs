@@ -408,10 +408,11 @@
 //!   the points are (the one all-to-all-v that the second cut uses too), fetches the
 //!   source counts of the W rows' ghost leaves from their owners
 //!   (`tetraleaf_plan::near::LeafCounts::exchange`), and builds the plan again with the rule
-//!   (`tetraleaf_plan::plan::Plan::with_near_rule`). The second cut weighs that plan, the
-//!   converted pairs as P2P ([`cost`]); after a recut the counts and the plan with the rule
-//!   are made again for the new owners. The rule decides each pair from the leaf's count
-//!   alone, which is the same on every rank, so every rank makes the rows of one rank.
+//!   (`tetraleaf_plan::plan::Plan::with_rules` with `PlanRules::near`). The second cut
+//!   weighs that plan, the converted pairs as P2P ([`cost`]); after a recut the counts and
+//!   the plan with the rule are made again for the new owners. The rule decides each pair
+//!   from the leaf's count alone, which is the same on every rank, so every rank makes the
+//!   rows of one rank.
 //! - **Output.** A converted pair loses its truncation error, so the output is not that of
 //!   the rule off (not within 1e-12), and the error against the direct sum mostly falls;
 //!   where the truncation errors of different pairs cancel it can grow by a few per cent
@@ -461,7 +462,7 @@ pub use tetraleaf_plan::exchange::{ExchangeTimes, MultipoleRouting, TREE_FAN_OUT
 use tetraleaf_plan::index::BoxIndex;
 use tetraleaf_plan::near::{LeafCounts, LeafPair, NearRule};
 use tetraleaf_plan::operator::{FmmOperator, FmmSizes};
-use tetraleaf_plan::plan::{Plan, PlanError};
+use tetraleaf_plan::plan::{Plan, PlanError, PlanRules};
 use tetraleaf_plan::redistribute::RedistributionError;
 use tetraleaf_plan::store::{LeafStore, LevelBuffers};
 use tetraleaf_tables::cache::{Stored, TableKind};
@@ -2758,7 +2759,7 @@ impl<'o, C: CommunicatorCollectives> CutPlan<'o, C> for LaplacePlan<'_> {
 ///
 /// # Collective operation
 ///
-/// `LeafCounts::exchange` and `Plan::with_near_rule`; every rank must enter.
+/// `LeafCounts::exchange` and `Plan::with_rules`; every rank must enter.
 fn near_plan<C: CommunicatorCollectives>(
     octree: &Octree<'_, C>,
     plan: &Plan,
@@ -2772,7 +2773,14 @@ fn near_plan<C: CommunicatorCollectives>(
         LeafPair::W { sources, .. } => (sources as f64) < w,
         LeafPair::X { targets, .. } => (targets as f64) < x,
     };
-    Plan::with_near_rule(octree, &NearRule::new(&counts, &predicate)).map_err(FmmError::Plan)
+    Plan::with_rules(
+        octree,
+        &PlanRules {
+            near: Some(&NearRule::new(&counts, &predicate)),
+            ..PlanRules::default()
+        },
+    )
+    .map_err(FmmError::Plan)
 }
 
 /// The wall time of each step of [`FmmBuilder::build`] on this rank, for reports only.

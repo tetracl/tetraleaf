@@ -1879,8 +1879,14 @@ fn check_against_one_rank<C: CommunicatorCollectives>(
         None => one,
         Some((ScenarioRule::Near, points)) => {
             let counts = near_counts(name, &single_comm, &one, points);
-            Plan::with_near_rule(&single, &NearRule::new(&counts, &near_predicate))
-                .unwrap_or_else(|error| panic!("{name}: one rank, near rule: {error}"))
+            Plan::with_rules(
+                &single,
+                &PlanRules {
+                    near: Some(&NearRule::new(&counts, &near_predicate)),
+                    ..PlanRules::default()
+                },
+            )
+            .unwrap_or_else(|error| panic!("{name}: one rank, near rule: {error}"))
         }
         Some((ScenarioRule::EmptyBoxes, points)) => {
             let index = BoxIndex::of_octree(&single)
@@ -3271,8 +3277,14 @@ fn check_near_rule<C: CommunicatorCollectives>(
             }
         }
     }
-    let rule_plan = Plan::with_near_rule(octree, &NearRule::new(&counts, &near_predicate))
-        .unwrap_or_else(|error| panic!("{rule_name}: {error}"));
+    let rule_plan = Plan::with_rules(
+        octree,
+        &PlanRules {
+            near: Some(&NearRule::new(&counts, &near_predicate)),
+            ..PlanRules::default()
+        },
+    )
+    .unwrap_or_else(|error| panic!("{rule_name}: {error}"));
     let (rule_oracle, pairs) = near_oracle(held, oracle, global_leaves, points, false);
     check_plan(
         rule_name,
@@ -3345,8 +3357,14 @@ fn check_near_rule<C: CommunicatorCollectives>(
     // Without the rule nothing changes: a rule that converts nothing gives `Plan::new`'s
     // plan.
     let never = |_: LeafPair| false;
-    let unchanged = Plan::with_near_rule(octree, &NearRule::new(&counts, &never))
-        .unwrap_or_else(|error| panic!("{rule_name}: {error}"));
+    let unchanged = Plan::with_rules(
+        octree,
+        &PlanRules {
+            near: Some(&NearRule::new(&counts, &never)),
+            ..PlanRules::default()
+        },
+    )
+    .unwrap_or_else(|error| panic!("{rule_name}: {error}"));
     assert_eq!(unchanged.index(), plan.index(), "{name}: never converted");
     assert_eq!(unchanged.levels(), plan.levels(), "{name}: never converted");
 
@@ -3384,7 +3402,7 @@ fn remote_reads(plan: &Plan) -> Vec<u64> {
 /// Check the near rule with V pairs (Helmholtz CH4.0d2; `NearRule::with_v_pairs`) on a
 /// scenario, with [`near_predicate`] and [`near_v_predicate`] on the counts of
 /// `LeafCounts::exchange_with_boxes` (every V row's ghost leaf's from its owner): the plan
-/// of one build on `BoxIndex::of_octree` is `Plan::with_near_rule`'s with the same rule;
+/// of one build on `BoxIndex::of_octree` is `Plan::with_rules`' with the same rule;
 /// it has the oracle's lists with the W, X and V conversions applied ([`near_oracle`]) and
 /// passes every check of [`check_plan`], its ghost leaves among them; the source exchange
 /// delivers every ghost leaf, the converted V entries included (a halo of up to three
@@ -3415,8 +3433,14 @@ fn check_near_v_rule<C: CommunicatorCollectives>(
     };
     let rule_plan = Plan::with_rules_on(octree, index_of.clone(), &rules)
         .unwrap_or_else(|error| panic!("{rule_name}: {error}"));
-    let reference =
-        Plan::with_near_rule(octree, &rule).unwrap_or_else(|error| panic!("{rule_name}: {error}"));
+    let reference = Plan::with_rules(
+        octree,
+        &PlanRules {
+            near: Some(&rule),
+            ..PlanRules::default()
+        },
+    )
+    .unwrap_or_else(|error| panic!("{rule_name}: {error}"));
     assert!(rule_plan == reference, "{rule_name}: the plan of one build");
     let (rule_oracle, pairs) = near_oracle(held, oracle, global_leaves, points, true);
     check_plan(
@@ -3435,8 +3459,14 @@ fn check_near_v_rule<C: CommunicatorCollectives>(
     );
 
     // The ghost leaves that only a converted V pair names: not those of the rule without V.
-    let without_v = Plan::with_near_rule(octree, &NearRule::new(&counts, &near_predicate))
-        .unwrap_or_else(|error| panic!("{rule_name}: {error}"));
+    let without_v = Plan::with_rules(
+        octree,
+        &PlanRules {
+            near: Some(&NearRule::new(&counts, &near_predicate)),
+            ..PlanRules::default()
+        },
+    )
+    .unwrap_or_else(|error| panic!("{rule_name}: {error}"));
     let named: Vec<u64> = without_v
         .index()
         .leaves()
@@ -3499,9 +3529,12 @@ fn check_near_v_rule<C: CommunicatorCollectives>(
     // A V predicate that converts nothing gives the rule's plan without V pairs, and with
     // no W or X conversion `Plan::new`'s.
     let never_v = |_: VPair| false;
-    let unchanged = Plan::with_near_rule(
+    let unchanged = Plan::with_rules(
         octree,
-        &NearRule::new(&counts, &near_predicate).with_v_pairs(&never_v),
+        &PlanRules {
+            near: Some(&NearRule::new(&counts, &near_predicate).with_v_pairs(&never_v)),
+            ..PlanRules::default()
+        },
     )
     .unwrap_or_else(|error| panic!("{rule_name}: {error}"));
     assert!(
@@ -3509,9 +3542,12 @@ fn check_near_v_rule<C: CommunicatorCollectives>(
         "{rule_name}: never converted"
     );
     let never = |_: LeafPair| false;
-    let unchanged = Plan::with_near_rule(
+    let unchanged = Plan::with_rules(
         octree,
-        &NearRule::new(&counts, &never).with_v_pairs(&never_v),
+        &PlanRules {
+            near: Some(&NearRule::new(&counts, &never).with_v_pairs(&never_v)),
+            ..PlanRules::default()
+        },
     )
     .unwrap_or_else(|error| panic!("{rule_name}: {error}"));
     assert!(

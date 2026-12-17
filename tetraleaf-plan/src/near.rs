@@ -10,7 +10,8 @@
 //! few points that is also cheaper. Which pairs pay is the operator's knowledge, not the
 //! plan's: a [`NearRule`] carries a predicate the operator supplies and the point counts
 //! it reads ([`LeafCounts`]), and the plan applies it while it builds the lists
-//! ([`Plan::with_near_rule`](crate::plan::Plan::with_near_rule)).
+//! ([`Plan::with_rules`](crate::plan::Plan::with_rules) with
+//! [`PlanRules::near`](crate::plan::PlanRules::near)).
 //!
 //! # What the rule changes
 //!
@@ -32,9 +33,9 @@
 //!   of a pair are decided separately, each on the rank of its target. A pair the rule
 //!   keeps stays in its W and X rows, so their duality holds for every pair not converted.
 //! - The near rows keep their (level, key) order (P1), so the sums of P2P are those of
-//!   one rank, and the rule is local: [`Plan::with_near_rule`](crate::plan::Plan::with_near_rule)
-//!   adds no collective. Given the same counts and predicate, every rank makes the rows
-//!   the one-rank plan has for its boxes.
+//!   one rank, and the rule is local: [`Plan::with_rules`](crate::plan::Plan::with_rules)
+//!   adds no collective for it. Given the same counts and predicate, every rank makes the
+//!   rows the one-rank plan has for its boxes.
 //!
 //! Without a rule the plan is the plan of [`Plan::new`](crate::plan::Plan::new), bit for
 //! bit.

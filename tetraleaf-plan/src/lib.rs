@@ -18,7 +18,8 @@
 //!   partition map ([Owners](plan#owners)).
 //! - [`near`]: the optional near rule (Phase 6 T12, C6.9): W and X pairs between two
 //!   leaves that an operator-supplied predicate names become near pairs, from the leaves'
-//!   point counts ([`near::LeafCounts`]); [`Plan::with_near_rule`](plan::Plan::with_near_rule).
+//!   point counts ([`near::LeafCounts`]); [`Plan::with_rules`](plan::Plan::with_rules) with
+//!   [`PlanRules::near`](plan::PlanRules::near).
 //! - [`empty`]: the optional empty-box rule (Helmholtz CH4.0d1): the rows of boxes whose
 //!   subtree holds no target, and the entries naming boxes whose subtree holds no source,
 //!   left out ([`empty::EmptyBoxes`]); [`Plan::with_rules`](plan::Plan::with_rules).
