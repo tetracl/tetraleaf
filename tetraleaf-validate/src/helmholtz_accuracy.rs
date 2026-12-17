@@ -119,6 +119,7 @@ use tetraleaf_exec::fmm::{Backend, MultipoleRouting, OperatorKind, Placement};
 use tetraleaf_exec::geometry::{Domain, radius};
 use tetraleaf_exec::helmholtz::rules::{
     DEFAULT_DENSE_BUDGET, DEFAULT_DIAGONAL_BUILD, diagonal_rule_classes, helmholtz_costs,
+    table_build_costs,
 };
 use tetraleaf_exec::helmholtz::{
     ChargeKind, Charges, DampingFactor, DegreeRule, Degrees, DiagonalCosts, DiagonalCounts,
@@ -1278,6 +1279,10 @@ pub struct TableLevel {
     pub reused_total: usize,
     /// The built parts' thread-seconds, summed over the ranks (Helmholtz CH8.4).
     pub seconds_total: f64,
+    /// The modelled seconds of the level's tables (Helmholtz CH4.7b1b;
+    /// `HelmholtzOperator::modelled_table_builds` with the class's `TableBuildCosts`), the largest
+    /// rank's; `None` for the RCR tables (not modelled with their translations).
+    pub modelled: Option<f64>,
 }
 
 /// The build of the RCR tables per level (Helmholtz CH2.2a), reduced over the ranks
@@ -1286,7 +1291,7 @@ fn table_levels<C: CommunicatorCollectives>(
     fmm: &HelmholtzFmm<'_, f64, C>,
     comm: &C,
 ) -> (Vec<TableLevel>, Option<usize>) {
-    let (levels, _) = reduce_table_build(fmm, fmm.report().table_build(), comm);
+    let (levels, _) = reduce_table_build(fmm, fmm.report().table_build(), None, comm);
     (levels, store_bytes(fmm.report().table_store_bytes(), comm))
 }
 
@@ -1304,8 +1309,14 @@ fn store_bytes<C: CommunicatorCollectives>(bytes: Option<usize>, comm: &C) -> Op
 fn reduce_table_build<C: CommunicatorCollectives>(
     fmm: &HelmholtzFmm<'_, f64, C>,
     report: &TableBuild,
+    modelled: Option<&[f64]>,
     comm: &C,
 ) -> (Vec<TableLevel>, Option<usize>) {
+    let modelled = modelled.map(|local| {
+        let mut largest = vec![0.0f64; local.len()];
+        comm.all_reduce_into(local, &mut largest[..], SystemOperation::max());
+        largest
+    });
     let tables = fmm.report().operator().tables();
     let local: Vec<f64> = report
         .levels
@@ -1341,6 +1352,7 @@ fn reduce_table_build<C: CommunicatorCollectives>(
                 built_total: t[0] as usize,
                 reused_total: t[1] as usize,
                 seconds_total: t[2],
+                modelled: modelled.as_ref().and_then(|m| m.get(l).copied()),
             }
         })
         .collect();
@@ -1401,15 +1413,26 @@ fn family_tables<C: CommunicatorCollectives>(
     fmm: &HelmholtzFmm<'_, f64, C>,
     comm: &C,
 ) -> Vec<FamilyTables> {
+    // The model of the run's machine class (Helmholtz CH4.7b1b), as the cost model's.
+    let isa = match fmm.report().p2p_kernel() {
+        P2pChoice::Isa(isa) => isa,
+        _ => Isa::detect(),
+    };
+    let modelled = fmm
+        .report()
+        .operator()
+        .modelled_table_builds(&table_build_costs(isa));
     TableFamily::ALL
         .into_iter()
         .map(|family| {
-            let report = match family {
-                TableFamily::PlaneWaves => fmm.report().plane_wave_table_build(),
-                TableFamily::Matrices => fmm.report().matrix_table_build(),
-                TableFamily::Diagonal => fmm.report().diagonal_table_build(),
+            let (report, modelled) = match family {
+                TableFamily::PlaneWaves => {
+                    (fmm.report().plane_wave_table_build(), &modelled.plane_waves)
+                }
+                TableFamily::Matrices => (fmm.report().matrix_table_build(), &modelled.matrices),
+                TableFamily::Diagonal => (fmm.report().diagonal_table_build(), &modelled.diagonal),
             };
-            let (levels, store_bytes) = reduce_table_build(fmm, report, comm);
+            let (levels, store_bytes) = reduce_table_build(fmm, report, Some(modelled), comm);
             FamilyTables {
                 family,
                 levels,

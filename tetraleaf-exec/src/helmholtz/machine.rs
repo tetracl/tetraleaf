@@ -33,8 +33,9 @@ use super::operator::{
 };
 use crate::cost::helmholtz::{
     DIPOLE_PRICES_AVX2, DIPOLE_PRICES_NEON, DIPOLE_PRICES_X86, DipolePrices, HELMHOLTZ_COSTS_AVX2,
-    HELMHOLTZ_COSTS_NEON, HELMHOLTZ_COSTS_X86, HelmholtzCosts, V_COSTS_NEON, V_COSTS_X86, VCosts,
-    WX_COSTS_NEON, WX_COSTS_X86, WxCosts, YUKAWA_DIPOLE_PRICES_AVX2, YUKAWA_DIPOLE_PRICES_NEON,
+    HELMHOLTZ_COSTS_NEON, HELMHOLTZ_COSTS_X86, HelmholtzCosts, TABLE_BUILD_COSTS_NEON,
+    TABLE_BUILD_COSTS_X86, TableBuildCosts, V_COSTS_NEON, V_COSTS_X86, VCosts, WX_COSTS_NEON,
+    WX_COSTS_X86, WxCosts, YUKAWA_DIPOLE_PRICES_AVX2, YUKAWA_DIPOLE_PRICES_NEON,
     YUKAWA_DIPOLE_PRICES_X86, YUKAWA_V_COSTS_NEON, YUKAWA_V_COSTS_X86, YUKAWA_WX_COSTS_NEON,
     YUKAWA_WX_COSTS_X86,
 };
@@ -114,6 +115,8 @@ pub(crate) struct MachineConstants {
     pub(crate) points_per_leaf: [usize; 2],
     /// The points per thread of the pool's cap (`default_points_per_thread`; Helmholtz CH4.7a).
     pub(crate) points_per_thread: usize,
+    /// The tables' build per family and level (`table_build_costs`; Helmholtz CH4.7b1b).
+    pub(crate) table_build: TableBuildCosts,
 }
 
 /// Batched's m* on AVX-512 with one plane (Helmholtz CH4.0).
@@ -188,6 +191,7 @@ const SCALAR: MachineConstants = MachineConstants {
     yukawa_batched_min_columns: &YUKAWA_NEON,
     points_per_leaf: [256, 256],
     points_per_thread: POINTS_PER_THREAD_X86,
+    table_build: TABLE_BUILD_COSTS_X86,
 };
 
 /// NEON's class (locust; the M6 takes it, measured there for Batched's crossovers and m*).
@@ -208,6 +212,7 @@ const NEON: MachineConstants = MachineConstants {
     yukawa_batched_min_columns: &YUKAWA_NEON,
     points_per_leaf: [128, 256],
     points_per_thread: POINTS_PER_THREAD_NEON,
+    table_build: TABLE_BUILD_COSTS_NEON,
 };
 
 /// AVX2's class: x86's near-rule and time-rule costs, its own cost model, dipole prices, m* tables
@@ -229,6 +234,7 @@ const AVX2: MachineConstants = MachineConstants {
     yukawa_batched_min_columns: &YUKAWA_AVX2,
     points_per_leaf: [256, 256],
     points_per_thread: POINTS_PER_THREAD_AVX2,
+    table_build: TABLE_BUILD_COSTS_X86,
 };
 
 /// AVX-512's class (Kathleen): x86's costs; the waves from degree 12 with two planes, where they
@@ -250,6 +256,7 @@ const AVX512: MachineConstants = MachineConstants {
     yukawa_batched_min_columns: &YUKAWA_AVX512,
     points_per_leaf: [256, 256],
     points_per_thread: POINTS_PER_THREAD_X86,
+    table_build: TABLE_BUILD_COSTS_X86,
 };
 
 #[cfg(test)]
