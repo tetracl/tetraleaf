@@ -9460,7 +9460,7 @@ request, using this template:
   evaluations; the problem: `octree`, `plan`, `domain`, `degrees`, `nlevels`, `densities`, `gradients`; the hooks
   `reference_output`, `inject_device_error`, `expansions`; `report()`), 74 before. The other 60 getters are on the
   doc-hidden `HelmholtzReport` (`helmholtz/fmm/report.rs`) from `fmm.report()`. Same names, docs and values; returned
-  references borrow the facade (`'a`). 449 call sites (exec's tests, validate, `spikes/census`) rewritten from the
+  references borrow the facade (`'a`). 466 call sites (exec's tests, validate, `spikes/census`) rewritten from the
   compiler's errors. `HelmholtzTuning`'s consumers outside the crate (validate's harness, `spikes/census`) named in its
   docs and `tetraleaf-exec/CLAUDE.md`, with no feature. Record `docs/helmholtz/tasks/CHA.5g.md`.
 - **Checks** (the M6):

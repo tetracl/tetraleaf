@@ -93,7 +93,7 @@ None.
     report, so that `fmm.report().operator()` outlives the temporary report);
   - `crate::helmholtz::device` replaces `super::device`;
   - three doc links point at `HelmholtzFmm::evaluate` and `HelmholtzFmm::plan`.
-- **The callers.** 449 call sites rewritten to `.report().x(` from the compiler's E0599 spans on `HelmholtzFmm`, over:
+- **The callers.** 466 call sites rewritten to `.report().x(` from the compiler's E0599 spans on `HelmholtzFmm`, over:
   - the root workspace, all targets, with the features `cpu`, `rustfft` and `cuda`;
   - `spikes/` (`census`).
 
