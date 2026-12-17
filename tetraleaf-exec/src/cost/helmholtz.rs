@@ -680,7 +680,7 @@ pub fn helmholtz_costs(isa: Isa) -> HelmholtzCosts {
 
 /// The cost of building one level's M2L tables, per family, for one machine class (Helmholtz
 /// CH4.7b1b, `tetraleaf-validate/results/helmholtz-ch4-7b1b.md`): thread-ns at q = p + 1, each
-/// part's own clock summed as [`LevelBuild::seconds`](tetraleaf_tables::helmholtz::LevelBuild)
+/// part's own clock summed as [`LevelBuild::seconds`](tetraleaf_tables::helmholtz::store::LevelBuild::seconds)
 /// sums it (at one thread the wall time). Fitted on one-level builds at one thread by
 /// `tools/helmholtz/ch4-7b1b-fit.py`; every input is known before the tables are built (the
 /// planned degrees, precisions and classes), so that a form's build can be weighed against its
