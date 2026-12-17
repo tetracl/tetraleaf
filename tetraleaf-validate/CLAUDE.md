@@ -220,6 +220,9 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`, reports `results/helmholtz-<i
   both examples); the matrix's `vec8` and `pot` modifiers and `memory` runs; `check_fmm3d_measures`' `fmm3d_vectors`.
 - The regular volume grid (CH9.1a2b1; `results/helmholtz-ch9-1a2b1.md`; review M26, M33): `helmholtz_workloads::Workload::Grid`
   (`grid:<n>`, n = m³ cell centres; the harness's own, not the census's); `check_grid`; the matrix's `m26`, `m33` rows.
+- The form choice on the build (CH4.7b2a; `docs/helmholtz/tasks/CH4.7b2a.md`): `Case::form_choice` (`None` in both
+  constructors), `--form-choice`, `Row::form_choices` and the table "Form choice"; `tools/helmholtz/ch4-7a-runs.sh`'s stage
+  `form`, `ch4-7b2a-tables.py`.
 - The final comparison's report (CH9.1c2; `results/helmholtz-ch9-1c.md`): `compare` prints ours' seconds to the microsecond
   below 0.1 s; `ch9-1c-tables.py` reads FMM3D's seconds from the launch logs, counts one run at several ε once, and
   `versus` sets a rerun beside its campaign.
