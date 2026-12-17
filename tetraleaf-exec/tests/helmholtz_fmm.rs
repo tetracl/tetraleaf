@@ -445,7 +445,7 @@ fn check_leaf_sizes(scenario: &Scenario, comm: &SimpleCommunicator) {
             .max_points_per_leaf(points)
             .tune(|t| t.c_leaf(c_leaf));
         let (fmm, output) = run(&built, &inputs, kind, comm);
-        assert_eq!(fmm.report().max_points_per_leaf(), points, "{name}");
+        assert_eq!(fmm.max_points_per_leaf(), points, "{name}");
         assert_eq!(fmm.report().c_leaf(), c_leaf, "{name}");
         let by_level = fmm.report().leaves_by_level();
         assert_eq!(by_level.len(), fmm.nlevels(), "{name}");
@@ -528,7 +528,7 @@ fn check_defaults(scenario: &Scenario, comm: &SimpleCommunicator) {
         Degrees::PerLevel(_) => None,
     };
     let points = default_max_points_per_leaf(tolerance, Isa::detect());
-    assert_eq!(fmm.report().max_points_per_leaf(), points, "{name}");
+    assert_eq!(fmm.max_points_per_leaf(), points, "{name}");
     assert_eq!(fmm.report().c_leaf(), DEFAULT_C_LEAF, "{name}");
     assert_eq!(fmm.report().near_v(), VNear::CostModel, "{name}");
     assert_eq!(fmm.report().near_wx(), WxNear::CostModel, "{name}");
@@ -798,7 +798,7 @@ fn check_build_timings(
         .build(&inputs.sources, &inputs.targets, comm)
         .unwrap_or_else(|error| panic!("rank {}: the build: {error}", comm.rank()));
     let wall = start.elapsed();
-    let timings = fmm.report().build_timings();
+    let timings = fmm.build_timings();
     let timed = [
         timings.octree,
         timings.routes,
@@ -1470,7 +1470,7 @@ fn check_work_cut(scenario: &Scenario, comm: &SimpleCommunicator) -> bool {
         let (fmm, off) = run(&builder, &inputs, kind, comm);
         let off_ok = !fmm.report().work_cut()
             && !fmm.report().recut()
-            && fmm.report().build_timings().cut == Duration::ZERO;
+            && fmm.build_timings().cut == Duration::ZERO;
         let off_model = modelled(&fmm);
         drop(fmm);
         let on = builder.tune(|t| t.work_cut(true));
@@ -1479,13 +1479,13 @@ fn check_work_cut(scenario: &Scenario, comm: &SimpleCommunicator) -> bool {
         let agreed = everywhere(recut, comm) == !everywhere(!recut, comm);
         let on_ok = fmm.report().work_cut() == (size > 1)
             && (size > 1 || !recut)
-            && (fmm.report().build_timings().cut > Duration::ZERO) == (size > 1);
+            && (fmm.build_timings().cut > Duration::ZERO) == (size > 1);
         assert!(
             everywhere(off_ok && on_ok, comm) && agreed,
             "{name}: rank {rank}: off {off_ok}, on {on_ok} (work_cut {}, recut {recut}, cut {:?}), \
              recut agreed {agreed}",
             fmm.report().work_cut(),
-            fmm.report().build_timings().cut
+            fmm.build_timings().cut
         );
         let on_model = modelled(&fmm);
         // The counts by block (the cut's): per level the leaf kinds' sum over the blocks is the

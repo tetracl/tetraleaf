@@ -2562,7 +2562,7 @@ pub fn run_output<C: CommunicatorCollectives>(
     }
     let mut fmm: HelmholtzFmm<'_, f64, C> = builder.build(points, points, comm)?;
     let build = slowest(start.elapsed().as_secs_f64(), comm);
-    let timings = fmm.report().build_timings();
+    let timings = fmm.build_timings();
     let local = [
         timings.settings,
         timings.domain,
@@ -2657,7 +2657,7 @@ pub fn run_output<C: CommunicatorCollectives>(
     let leaves_by_level: Vec<[usize; 2]> = summed.chunks(2).map(|c| [c[0], c[1]]).collect();
     let nlevels = fmm.nlevels();
     // The level calls' times of the last evaluation per level and kind (Helmholtz CHA.7c).
-    let kind_timings = fmm.report().kind_timings();
+    let kind_timings = fmm.kind_timings();
     let level_seconds = |kind: OperatorKind| -> Vec<f64> {
         kind_timings.get(kind).levels[..nlevels]
             .iter()
@@ -2915,7 +2915,7 @@ pub fn run_output<C: CommunicatorCollectives>(
             .collect(),
         leaves,
         max_leaf_points: fmm.report().max_leaf_points(),
-        max_points_per_leaf: fmm.report().max_points_per_leaf(),
+        max_points_per_leaf: fmm.max_points_per_leaf(),
         c_leaf: fmm.report().c_leaf(),
         leaves_by_level,
         kind_seconds,
@@ -3087,7 +3087,7 @@ fn device_summary<C: CommunicatorCollectives>(
     }
     #[cfg(feature = "gpu")]
     let local: [u64; 18] = {
-        let c = fmm.report().device_counters().unwrap_or_default();
+        let c = fmm.device_counters().unwrap_or_default();
         let counts = |k: tetraleaf_kernels::Counters| {
             [
                 k.uploads,
@@ -3120,7 +3120,7 @@ fn device_summary<C: CommunicatorCollectives>(
         build: core::array::from_fn(|i| summed[i]),
         evaluation: core::array::from_fn(|i| summed[7 + i]),
         m2l: core::array::from_fn(|i| summed[14 + i]),
-        placement: OperatorKind::ALL.map(|kind| fmm.report().placement(kind)),
+        placement: OperatorKind::ALL.map(|kind| fmm.placement(kind)),
     })
 }
 
@@ -3155,7 +3155,7 @@ fn rank_work<C: CommunicatorCollectives>(
             row
         })
         .collect();
-    let timings = fmm.report().kind_timings();
+    let timings = fmm.kind_timings();
     let zero = DiagonalTimes::default();
     let local_seconds: Vec<f64> = (0..nlevels)
         .flat_map(|l| {

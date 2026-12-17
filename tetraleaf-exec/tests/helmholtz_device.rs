@@ -291,7 +291,7 @@ fn check_transfers(
     device: &[OperatorKind],
     comm: &SimpleCommunicator,
 ) {
-    let counters = fmm.report().device_counters().expect("a device FMM");
+    let counters = fmm.device_counters().expect("a device FMM");
     let evaluation = counters.evaluation;
     let leaves = fmm.plan().index().leaves();
     let nlevels = fmm.plan().nlevels() as u64;
@@ -350,7 +350,7 @@ fn check_transfers(
         ),
         (
             OperatorKind::ALL.iter().all(|&kind| {
-                fmm.report().placement(kind)
+                fmm.placement(kind)
                     == if placed(kind) {
                         Placement::Device
                     } else {
@@ -770,14 +770,12 @@ fn check_diagonal_launch(
     #[cfg(feature = "gpu")]
     {
         let launches = |fmm: &HelmholtzFmm<'_, f64>| {
-            fmm.report()
-                .device_counters()
+            fmm.device_counters()
                 .expect("a device FMM")
                 .diagonal_launches
         };
         let with = launches(&fmm);
         let host_pairs = fmm
-            .report()
             .device_counters()
             .expect("a device FMM")
             .diagonal_host_pairs;
@@ -839,8 +837,7 @@ fn check_translations_launch(
         let translated =
             operator.first_far_level().max(operator.pruned_levels()) + 1 < operator.nlevels();
         let launches = |fmm: &HelmholtzFmm<'_, f64>| {
-            fmm.report()
-                .device_counters()
+            fmm.device_counters()
                 .expect("a device FMM")
                 .evaluation
                 .launches
@@ -931,10 +928,7 @@ fn check_matrix_launch(
     #[cfg(feature = "gpu")]
     {
         let launches = |fmm: &HelmholtzFmm<'_, f64>| {
-            fmm.report()
-                .device_counters()
-                .expect("a device FMM")
-                .matrix_launches
+            fmm.device_counters().expect("a device FMM").matrix_launches
         };
         let with = launches(&fmm);
         drop(fmm);
@@ -1086,8 +1080,7 @@ fn check_plane_wave_launch(
     #[cfg(feature = "gpu")]
     {
         let launches = |fmm: &HelmholtzFmm<'_, f64>| {
-            fmm.report()
-                .device_counters()
+            fmm.device_counters()
                 .expect("a device FMM")
                 .plane_wave_launches
         };
@@ -1231,8 +1224,7 @@ fn check_plane_wave_device(
     {
         // The floor takes one parent per chunk: more launches than the default's, on some rank.
         let launches = |fmm: &HelmholtzFmm<'_, f64>| {
-            fmm.report()
-                .device_counters()
+            fmm.device_counters()
                 .expect("a device FMM")
                 .plane_wave_launches
         };

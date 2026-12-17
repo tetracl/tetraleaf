@@ -720,7 +720,7 @@ pub fn resolving_scenarios() -> Vec<Scenario> {
 /// `KindTime::levels` if a level beyond the tree has a time, so that a check of the length
 /// fails.
 pub fn level_times(fmm: &HelmholtzFmm<'_, f64>, kind: OperatorKind) -> Vec<Duration> {
-    let levels = fmm.report().kind_timings().get(kind).levels;
+    let levels = fmm.kind_timings().get(kind).levels;
     let n = fmm.nlevels().min(levels.len());
     let within = levels[n..].iter().all(Duration::is_zero);
     levels[..if within { n } else { levels.len() }].to_vec()

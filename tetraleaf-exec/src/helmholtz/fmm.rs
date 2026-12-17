@@ -2811,6 +2811,48 @@ where
         self.degrees.len()
     }
 
+    /// The build's wall time on this rank by step (Helmholtz CH4.0h).
+    pub fn build_timings(&self) -> HelmholtzBuildTimings {
+        self.build_timings
+    }
+
+    /// The time of every level call of the last [`evaluate`](HelmholtzFmm::evaluate) on this rank, by
+    /// operator kind and level (the level of the targets; of the parents for M2M, of the
+    /// children for L2L), with the calls counted: Laplace's [`KindTimings`], from the crate's
+    /// one timing wrapper around the evaluator's operator (Helmholtz CHA.7c; before it the
+    /// operator's own `m2l_times`, `p2p_times` and `kind_times`). Always on: two reads of the
+    /// host clock per call (`mode` [`KindTiming::Synchronous`], which on the host adds no
+    /// sync), no value changed. A call with an empty view, or one the operator returns from at
+    /// once (a pruned level, an M2L left out), is neither timed nor counted; every kind runs on
+    /// the host. Zero before the first evaluation.
+    pub fn kind_timings(&self) -> KindTimings {
+        self.evaluator.operator().kinds.timings
+    }
+
+    /// The octree's refinement target, points per leaf, as built
+    /// ([`HelmholtzFmmBuilder::max_points_per_leaf`]; Helmholtz CH4.0d3).
+    pub fn max_points_per_leaf(&self) -> usize {
+        self.max_points_per_leaf
+    }
+
+    /// With a device backend (Helmholtz CH7.2a), where `kind` runs; [`Placement::Host`] on the
+    /// host. M2L's [`Placement::Device`] holds on the levels whose M2L is Rotation's and whose
+    /// degree the device's kernels take; its other levels run on the host (Helmholtz CH7.1b), as
+    /// a level of M2M or L2L above the kernels' degree.
+    pub fn placement(&self, kind: OperatorKind) -> Placement {
+        self.evaluator.operator().inner.placement(kind)
+    }
+
+    /// With a device backend (Helmholtz CH7.2a): the transfers, launches and syncs of the build
+    /// and of the last evaluation; `None` on the host.
+    #[cfg(feature = "gpu")]
+    pub fn device_counters(&self) -> Option<crate::helmholtz::device::HelmholtzDeviceCounters> {
+        match &self.evaluator.operator().inner {
+            Calls::Device(driver) => Some(driver.counters()),
+            _ => None,
+        }
+    }
+
     /// For tests: the multipoles and the locals of `level` after the last evaluation, box after
     /// box in the plan's index order (Helmholtz CH2.3a: zero on a pruned level; above the first far
     /// level, Helmholtz CH8.3, the multipoles only the leaves' P2M sums and the locals zero); the
