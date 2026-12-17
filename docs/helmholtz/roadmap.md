@@ -117,7 +117,8 @@ CH9.1c2 §7's ranking of the open tasks by the cases they would move. One sessio
 no pending run merged on green until the list is done. The earlier list (below) is done.
 
 1. CHA.5f `Plan`'s near-rule forms folded (#390, merged 2026-12-17); done
-2. CH4.7 The form choice prices the tables' build for small trees (all 9 flagged runs of the final comparison)
+2. CH4.7 The form choice prices the tables' build for small trees (all 9 flagged runs of the final comparison): CH4.7a,
+   CH4.7b1, CH4.7b2 (split at CH4.7a's plan, 2026-12-17; CH4.7c off the list)
 3. CHA.6 One plane-wave M2L traversal, with B42's anchor for D9 on locust and Kathleen
 4. CHA.8's device part: the shared device plumbing and `helmholtz/device/` split (review 2026-12-16, C19), before CH7.8
 5. CH7.8 The Helmholtz expansions resident on the device (A30, A33, B39, G7)
@@ -227,7 +228,7 @@ side; CH0.8b, CH0.5, H0.G, HR.G and H9 join the list; CHR.3 and CH8.1c are close
     the final comparison (CH9.1b is in the Kathleen lane; CH7.6 is its locust part)
 
 Off the list, in file order: CH7.8 (added at CH7.1a's plan, the user, 2026-12-15: "Keep per-call regions (Recommended)"); CH4.6b (moved off at CH0.9 by D7, the user on #264, 2026-11-26: "Q1-3 as recommended"; it holds CHR.3's wrapper since 2026-12-12); CH4.0f (the user, 2026-11-12, on #211);
-CH4.7 (added at CH4.5, its question 4; the user on #257, 2026-11-24: "Accept all 4 decisions as recommended."); CH4.3f (added at CH4.3b2c, off the list until CH4.5, kept off at CH4.5, its question 3, by the user on #257, 2026-11-24: "Accept all 4 decisions as recommended."; the user on #251, 2026-11-22: "Q1-5 as recommended"); CH4.2d (added at CH4.2b2, off the list until CH4.5, kept off at CH4.5, its question 2, by the user on #257, 2026-11-24: "Accept all 4 decisions as recommended."; the user on #239, 2026-11-20: "All 4 questions as recommended.");
+CH4.7c (CH4.7 added at CH4.5, its question 4; the user on #257, 2026-11-24: "Accept all 4 decisions as recommended."; CH4.7a–b2 on the list after H9, CH4.7c off it, the user, 2026-12-17: "a, b1, b2 on; c off (Recommended)"); CH4.3f (added at CH4.3b2c, off the list until CH4.5, kept off at CH4.5, its question 3, by the user on #257, 2026-11-24: "Accept all 4 decisions as recommended."; the user on #251, 2026-11-22: "Q1-5 as recommended"); CH4.2d (added at CH4.2b2, off the list until CH4.5, kept off at CH4.5, its question 2, by the user on #257, 2026-11-24: "Accept all 4 decisions as recommended."; the user on #239, 2026-11-20: "All 4 questions as recommended.");
 CH4.0k (added at CH4.0h; the user, 2026-11-16, on #221: off the list; kept off at CH4.0j, on
 #223); CH4.0l (added at CH4.0i;
 the user, 2026-11-16, on #222: off the list);
@@ -827,7 +828,7 @@ CH4.8a, CH4.8b and H4.G condensed at its second run (2026-11-25), in full in `gi
   cost, CH4.8b §3; R10 of the H4 gate's second run), its faster variant (`default` alone on the plane wave at kD = 500 and
   the eight constant-density cases, CH4.4a's runs; review 2026-11-24, B11). Report `tetraleaf-validate/results/helmholtz-ch4-5.md`.
   Signed off on #257 (2026-11-24): CH4.2d, CH4.3f off the list, CH4.7 added.
-- [ ] **CH4.7 The form choice prices the tables' build for small trees.** (Added at CH4.5, its
+- CH4.7 The form choice prices the tables' build for small trees. (Added at CH4.5, its
   question 4, signed off 2026-11-24; off the list.) *Done when:* the time rule (or the leaf rule) weighs the build of
   Batched's matrices and the diagonal tables against the evaluation where one solve is the use, so
   that the six Kathleen rows they explain (CH4.5 §3.4: W1 and W2 at kD = 30 and W3 at kD = 10, both
@@ -853,6 +854,31 @@ CH4.8a, CH4.8b and H4.G condensed at its second run (2026-11-25), in full in `gi
   thread's scratch sized for the tables (6.8 ms at 1 × 72 on 1,276 points); a one-leaf tree built with only the steps a
   direct sum needs (the settings, octree, counts, scratch and replan: 3.8–4.2 ms against FMM3D's 2.7–5.0 ms call on W1, W2
   at kD = 10). On the priority list from 2026-12-17, item 2 (the H9 gate, question 4; the user: "1-4 as recommended").
+  Split on 2026-12-17 at CH4.7a's plan into CH4.7a, CH4.7b1, CH4.7b2 (on the priority list, item 2) and CH4.7c (off the
+  list) (the user: "a, b1, b2 on; c off (Recommended)"); the form choice weighs the build against n evaluations, n = 1 by
+  default and settable (the user: "n = 1, settable (Recommended)"); a §10 row CH4.7 added (the user: "Add a CH4.7 row
+  (Recommended)"; proposal Appendix A). The parent's Alsos go to the sub-tasks as below.
+- [ ] **CH4.7a The build's fixed steps on small trees.** *Done when:* the pool is timed apart from the settings and the
+  build's parts are measured on the nine flagged runs of CH9.1c §3 and W2 at kD = 10 on locust (A31); the pool's threads
+  are capped by the work (the agreed points per rank over a constant per machine class, fitted on build plus one evaluation
+  on Kathleen and locust, never binding on CH4.5's large cases), so that a small tree spawns and sizes scratch only for the
+  threads it can use; a level left with no V pair (the V rule after the plan moved before the tables) builds no M2L table
+  of any family; every output bit for bit the uncapped build's and `m2l_tables_everywhere`'s, at every rank and thread
+  count. *Needs:* CH4.5. *Machines:* Kathleen, locust.
+- [ ] **CH4.7b1 The tables' build cost per form and level.** *Done when:* the build of each form's tables per level
+  (Batched's matrices, the plane-wave tables, the diagonal tables, RCR's M2L tables) is measured against p, k w and the
+  classes on AVX-512 and AVX2 (Kathleen) and NEON (locust), fitted as constants per machine class (`helmholtz/machine.rs`)
+  and checked out of sample; the time rule's choices scored per level on cases outside its fit (A10: W2; the levels of
+  CH4.6a2 §5–§6 above); no default changes. *Needs:* CH4.7a. *Machines:* Kathleen, locust.
+- [ ] **CH4.7b2 The form chosen on build plus n evaluations.** *Done when:* each level's M2L form minimises its tables'
+  build (CH4.7b1) plus n times its evaluation (n = 1 by default, a `HelmholtzTuning` setting); the FMM's errors on every
+  case whose choice changes within ε on each machine class; the nine flagged runs of CH9.1c and CH4.5 §3.4's six Kathleen
+  rows not slower than FMM3D's call, or the report names each that stays and why, and CH4.5's large cases unchanged, on
+  Kathleen and locust (the campaign, three launches per setting). *Needs:* CH4.7b1. *Machines:* Kathleen, locust.
+- [ ] **CH4.7c The leaf rules.** (Off the list.) *Done when:* A9's density-aware leaf rule (the width cap only on boxes
+  above a point count, the P2P phase contract the hard cap) weighed beside c_leaf, and A11's 128 against 256 points per leaf
+  on NEON (W1 and W2 at kD = 250–1000 on locust at 1 × 72 and 4 × 18, the build and the evaluation apart), each adopted or
+  recorded as considered. *Needs:* CH4.7b2. *Machines:* Kathleen, locust.
 - CH4.6a The optional rustfft back end of the φ step. Added at CH0.9 (D7; the user on #264,
   2026-11-26: "Q1-3 as recommended"; proposal §6.7, §10). Split on 2026-11-26 into CH4.6a1–a3,
   measuring before the second grid is built (the user: "Split a1/a2/a3 (Recommended)"); rustfft
