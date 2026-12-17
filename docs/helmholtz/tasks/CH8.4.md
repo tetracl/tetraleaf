@@ -132,8 +132,28 @@ What it decides, read as fixed here before the runs:
 - Risk: parts of one key on two ranks (RCR blocks of one degree on two levels) are built on each; unchanged by this
   task (the store does not hold them across ranks either way).
 
+## What was done
+- Tests first: `store_held.rs` (tables), the assignment's unit tests and the per-node octaves of `helmholtz_m2l` failed
+  without the assignment at 2 ranks (the diagonal octave: level 4 rebuilt 33 parts over the node) and passed with it at
+  1, 2 and 4 ranks on the M6. `check_table_store`'s warm build under the defaults per node then compared a rank's
+  reused parts with its storeless share; with held units going to the lowest holder a key two ranks built cold moves to
+  one of them warm (the node's sum the same, 72), so that check counted over the node.
+- Runs (Kathleen): job 693340 built binary A (the tree at `f1fa410b` with `node_tables.rs` as on `main`), job 693341
+  built B (`103fcb66`), ran the smoke stage (all five settings, checksums equal) and the timed stage (15 launches,
+  node-c11a-010, 07:38–08:01). `ch8-4-tables.py`: the report's §2 and §3.
+- The reading: B below A by 0.058 s (kD = 500) and 0.316 s (kD = 1000), the larger spreads 0.184 and 0.641 s: not
+  below by more than the spread, so **not worth one**. As the plan says, the assignment's code left the branch
+  (`e54c713b` reverts `166a552d`, the assignment in `node_tables.rs` and `103fcb66`); the harness's sums stay, and
+  `check_octave_per_node` stays as a record (bit for bit, the node's counts printed, full reuse asserted on a node of one
+  rank only).
+- Merged `origin/main` (CHA.5g's `HelmholtzFmm::report`, the H9 gate): the new checks call the getters through
+  `report()`.
+
 ## Pending runs
-None yet.
+None (the runs are in the report). The checks of the final tree: see the PR.
 
 ## Open questions
-None yet.
+1. The rule fixed before the runs reads the held-unit assignment as not worth one (B − A within A's spread, which one
+   slow pass of A set), and it is left out. Keep it instead? It saves 29–31 % of the node's thread-seconds of a warm
+   build and 9–10 % of the step's median, costs one all-reduce per fill and four public query functions in
+   `tetraleaf-tables`, and changes no bit; restoring it is reverting `e54c713b` but its test parts.
