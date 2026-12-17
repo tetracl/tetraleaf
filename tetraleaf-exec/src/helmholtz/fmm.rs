@@ -1207,11 +1207,7 @@ impl HelmholtzFmmBuilder {
         drop(counts);
         // The counts' field takes the whole step but the plans' own time and the cut's, as before.
         timings.plan = planner.plan_time;
-        // The pool a step before the plan built (Helmholtz CH4.7b2d1) is in `pool`.
-        let early_pool = agreed.pool_time.get();
-        timings.pool += early_pool;
-        timings.counts =
-            lap(&mut clock).saturating_sub(planner.plan_time + timings.cut + early_pool);
+        timings.counts = lap(&mut clock).saturating_sub(planner.plan_time + timings.cut);
 
         // Steps 5 and 6: the points to their owners, routed on the plan's local leaves.
         let output_values = densities.target_output_point_size(self.gradients);
@@ -1236,7 +1232,7 @@ impl HelmholtzFmmBuilder {
         let (operator, pool_work) =
             self.work_pool(operator, (&plan, &leaf_points, &levels), &mut agreed, comm)?;
         timings.pool += lap(&mut clock);
-        let pool = agreed.pool();
+        let pool = agreed.pool.as_deref();
         let (operator, plan, chosen) = self.yukawa_chosen(
             operator,
             plan,
@@ -1352,7 +1348,7 @@ impl HelmholtzFmmBuilder {
             max_leaf_points: levels.max_leaf_points,
             max_points_per_leaf: agreed.max_points_per_leaf,
             c_leaf: self.tuning.c_leaf,
-            pool: agreed.pool.into_inner().flatten(),
+            pool: agreed.pool,
             pool_work,
             packed: Vec::new(),
             charges: vec![T::zero(); strengths * points.sources.nreceived()],
@@ -1611,11 +1607,12 @@ impl HelmholtzTuning {
     /// each rank's pool takes [`work_capped_threads`] of the threads asked for, with the planned
     /// work W of the largest rank, agreed (the module documentation, "Build", step 6: the cost model
     /// per level and kind over the plan's counts and the tables' modelled build, at one thread;
-    /// `HelmholtzFmm::report`'s `pool_work`), built after the operator's settings instead of after
-    /// step 2. A step before the
-    /// plan that runs on the pool (the raised levels' V shapes, Yukawa's wave counts) builds the
-    /// points cap's pool first ([`points_per_thread`](Self::points_per_thread)), which the work
-    /// cap replaces where its count differs. Without a work cap ([`WorkPerThread::Off`], or
+    /// `HelmholtzFmm::report`'s `pool_work`). The points cap's pool
+    /// ([`points_per_thread`](Self::points_per_thread)) is built after step 2 as without a work
+    /// cap and serves the steps before the operator's settings; after them the work cap's count
+    /// replaces it where the two differ (a pool built after the plan starts its threads near the
+    /// build's memory, so the large trees, where both caps give every thread, keep the early one).
+    /// Without a work cap ([`WorkPerThread::Off`], or
     /// `Machine` on a class without its constant) the pool is the points cap's alone, as before
     /// CH4.7b2d1. The output is the same bit for bit at every setting.
     pub fn work_per_thread(mut self, cap: WorkPerThread) -> Self {
@@ -2462,8 +2459,9 @@ pub struct HelmholtzBuildTimings {
     /// The pool of the FMM's threads, after step 2 (Helmholtz CH4.7a: its threads capped by the
     /// points, [`HelmholtzTuning::points_per_thread`]) and the agreement of its build; in
     /// [`settings`](Self::settings) before. Under a work cap (Helmholtz CH4.7b2d1,
-    /// [`HelmholtzTuning::work_per_thread`]) the pools a step before the plan built and the work
-    /// cap's step after the operator's settings, with the planned work it reads.
+    /// [`HelmholtzTuning::work_per_thread`]) also the work cap's step after the operator's
+    /// settings: the planned work it reads and the pool built in place of the first where the
+    /// counts differ.
     pub pool: Duration,
 }
 

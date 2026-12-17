@@ -346,10 +346,10 @@ fn raised_v_scenario() -> Scenario {
 
 /// The pool before the plan under a work cap (Helmholtz CH4.7b2d1, `HelmholtzTuning::work_per_thread`)
 /// on `scenario` (raised levels with waves, priced per box: `near_prices` runs the V shapes per leaf on
-/// the pool before the plan, which builds the points cap's pool first) at 4 threads asked for: the
-/// work cap's count replaces the early pool's where they differ (4 by points, 1 by work; 1 by points,
-/// 4 by work) and keeps it where they agree (4 and 4); every output bit for bit the uncapped build's,
-/// and the one-rank FMM's. On every rank or none.
+/// the points cap's pool, built after step 2) at 4 threads asked for: the work cap's count replaces
+/// the points cap's pool where they differ (4 by points, 1 by work; 1 by points, 4 by work) and keeps
+/// it where they agree (4 and 4); every output bit for bit the uncapped build's, and the one-rank
+/// FMM's. On every rank or none.
 fn check_early_pool(scenario: &Scenario, comm: &SimpleCommunicator) {
     let inputs = &Inputs::new(scenario, 1, comm);
     let kind = scenario.charges;
