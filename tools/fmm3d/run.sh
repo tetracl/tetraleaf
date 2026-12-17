@@ -23,7 +23,8 @@
 #   match     matched accuracy: for every variant, problem and p of PS, the eps of the
 #             sweep whose relative L2 error of φ is closest (in its logarithm) to ours,
 #             read from the summary lines of OURS (the t9-fmm3d output directory: the
-#             launches with --errors 8, `batched`, mul_add=separate); the lines go to
+#             launches with --errors 8: `batched`'s at mul_add=separate, or since Helmholtz
+#             CH9.1a2b2 T9_STRATEGY=auto's, `requested=Auto`, at its own); the lines go to
 #             MATCHED (default $OUT/matched.txt); light, so it also runs on a login node
 #   time      FMM3D at the matched eps of MATCHED, each problem's eps in one launch per
 #             thread count: on one thread (OMP_NUM_THREADS=1; T1_CALLS timed calls of one
@@ -81,6 +82,9 @@
 #   VARIANTS    FMM3D builds (default: those of "default fastker" that are built)
 #   DISTS, NS, PS  the problems (default "cube plummer", "100000 1000000 10000000", "3 6
 #               8 12": those of t9-fmm3d)
+#   DENSITY     the charges of the problems (default random, T9's; constant: every charge 1, the files
+#               <dist>-n<N>-constant.bin; Helmholtz CH9.1a2b2, the H4 gate's B15). The sweep, match and
+#               time files keep their names: one density per OUT
 #   CORES       threads of the every-core runs (default 6 on macOS, the M6's Super and
 #               Performance cores as in tools/scaling/run.sh; 40 under Slurm; 72 else)
 #   EPS_GRID    the precisions of the sweep (default 1-2-5 per decade, 5e-1 ... 1e-10)
@@ -141,6 +145,7 @@ OUT=${OUT:-bench-results/fmm3d-$host-$(date +%Y%m%d-%H%M)}
 PROBLEMS=${PROBLEMS:-$FMM3D_ROOT/problems}
 MATCHED=${MATCHED:-$OUT/matched.txt}
 DISTS=${DISTS:-"cube plummer"}
+DENSITY=${DENSITY:-random}
 NS=${NS:-"100000 1000000 10000000"}
 PS=${PS:-"3 6 8 12"}
 EPS_GRID=${EPS_GRID:-"5e-1 2e-1 1e-1 5e-2 2e-2 1e-2 5e-3 2e-3 1e-3 5e-4 2e-4 1e-4 5e-5 2e-5
@@ -211,7 +216,11 @@ else
 fi
 
 # The problem file of <dist> <n>.
-problem() { echo "$PROBLEMS/$1-n$2.bin"; }
+# The problem file of a distribution and N; DENSITY=constant (Helmholtz CH9.1a2b2) names its own,
+# <dist>-n<N>-constant.bin.
+problem() {
+    if [ "$DENSITY" = random ]; then echo "$PROBLEMS/$1-n$2.bin"; else echo "$PROBLEMS/$1-n$2-$DENSITY.bin"; fi
+}
 
 # On macOS: wait until the processes other than this script's use at most QUIET% CPU.
 quiet() {
@@ -296,7 +305,9 @@ match() {
         echo "run.sh match: set OURS to the t9-fmm3d output directory of tools/scaling/run.sh" >&2
         exit 2
     fi
-    grep -h '^summary:' "$OURS"/t9-fmm3d-*.txt | grep -e 'phi_l2=' | grep -e 'mul_add=separate' |
+    # T9's batched runs at mul_add=separate, or (Helmholtz CH9.1a2b2) the library's default strategy's, whatever
+    # its multiply-add (PlaneWave's is fused).
+    grep -h '^summary:' "$OURS"/t9-fmm3d-*.txt | grep -e 'phi_l2=' | grep -e 'mul_add=separate' -e 'requested=Auto' |
         awk '
         function field(line, key,    m) {
             if (match(line, " " key "=[^ ]*")) return substr(line, RSTART + length(key) + 2, RLENGTH - length(key) - 2)
@@ -463,6 +474,7 @@ for step in "$@"; do
                     continue
                 fi
                 command="$bench --write-problem $file --dist $dist --n $n --vectors 8 --accuracy 1000 --threads $CORES"
+                [ "$DENSITY" = random ] || command="$command --density $DENSITY"
                 if [ -n "${DRY_RUN:-}" ]; then echo "$command"; continue; fi
                 $command | tee -a "$OUT/problems.txt"
             done

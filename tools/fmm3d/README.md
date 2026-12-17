@@ -312,3 +312,12 @@ before such a problem) checks the vectorised and potential-only calls against `h
 value (2.2·10⁻¹⁶ on the M6). `build.sh driver` relinks the driver alone and keeps `build-info.txt`, so the store's
 outputs stay valid. In `ch9-1-runs.sh` the runs `vec8` and `pot` modify a row's other runs, and potentials only keep
 FMM3D's outputs in a store directory of their own (`<MD5>-k<kD>+<Im kD>i-pot`).
+
+Helmholtz CH9.1a2b2 (docs/helmholtz/tasks/CH9.1a2b2.md; report `tetraleaf-validate/results/helmholtz-ch9-1a2b2.md`) runs
+T9's Laplace comparison for the matrix's rows of the H4 gate's B14 and B15: `DENSITY=constant` here (the problem files
+`<dist>-n<N>-constant.bin`, `tetraleaf-bench --write-problem --density constant`: every charge 1, carried in the header's
+distribution code + 16), `T9_DISTS`, `T9_STRATEGY=auto` (the library's default M2L) and `T9_DENSITY` in
+`tools/scaling/run.sh t9-fmm3d`, and `match` taking the default strategy's runs (`requested=Auto`, whose PlaneWave runs
+at `mul_add=fused`). Every default leaves T9's launches as they were. `tools/helmholtz/ch9-1-runs.sh`'s stage `laplace`
+runs both per row.
+
