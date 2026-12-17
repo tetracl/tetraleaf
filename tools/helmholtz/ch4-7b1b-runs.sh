@@ -29,6 +29,9 @@ QUIET=${QUIET:-50}
 DURING=${DURING:-100}
 RETRIES=${RETRIES:-2}
 CORE=${CORE:-2}
+# With GATE=1 also the one-minute load average (Linux): a launch starts below LOAD_MAX and is repeated if the load
+# after it exceeds LOAD_MAX (ps's %CPU is a lifetime average and misses short bursts of other jobs).
+LOAD_MAX=${LOAD_MAX:-8}
 gate=false
 [ "${GATE:-0}" = 1 ] && gate=true
 pin=()
@@ -46,6 +49,11 @@ others() {
          END { printf "%d", s }'
 }
 
+# The one-minute load average, 0 where /proc/loadavg is missing.
+load() { if [ -r /proc/loadavg ]; then cut -d' ' -f1 /proc/loadavg; else echo 0; fi; }
+# Whether the load average is above LOAD_MAX.
+loaded() { awk -v l="$(load)" -v m="$LOAD_MAX" 'BEGIN { exit !(l > m) }'; }
+
 # `point <name> <args…>`: one launch of the sweep under the timeout (and the gate).
 point() {
     local n=$1
@@ -59,17 +67,18 @@ point() {
     local attempt=0
     while :; do
         if $gate; then
-            while [ "$(others)" -gt "$QUIET" ]; do sleep 10; done
+            while [ "$(others)" -gt "$QUIET" ] || loaded; do sleep 10; done
         fi
         local start=$SECONDS before
         before=$($gate && others || echo -)
         echo "# $(date '+%Y-%m-%d %H:%M:%S') $(hostname) job ${SLURM_JOB_ID:-none} ${command[*]}" > "$err"
         timeout "$TIMEOUT" "${command[@]}" < /dev/null > "$md" 2>> "$err"
-        local status=$? after
+        local status=$? after busy=false
         after=$($gate && others || echo -)
+        $gate && { [ "$after" -gt "$DURING" ] || loaded; } && busy=true
         [ "$status" = 0 ] || echo "FAILED: exit $status" >> "$err"
-        note "sweep/$n: exit $status, $((SECONDS - start)) s, others ${before}% before, ${after}% after"
-        if $gate && [ "$after" -gt "$DURING" ] && [ "$attempt" -lt "$RETRIES" ]; then
+        note "sweep/$n: exit $status, $((SECONDS - start)) s, others ${before}% before, ${after}% after, load $(load)"
+        if $busy && [ "$attempt" -lt "$RETRIES" ]; then
             attempt=$((attempt + 1))
             note "sweep/$n: contended, repeat $attempt"
             continue

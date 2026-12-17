@@ -226,7 +226,9 @@ def cmd_points(directory):
 
 
 def fmm_levels(path):
-    """[(case label, family, level, thread-s Σ, modelled s)] of one helmholtz_accuracy output."""
+    """[(case label, family, level, thread-s, modelled s)] of one helmholtz_accuracy output: one build's thread-seconds,
+    the sum over the ranks for the families built once per node (the matrices by the leader, the diagonal form by the
+    node's ranks a share each; the runs are one node), the largest rank's for the waves, which every rank builds."""
     table = common.find_table(common.tables(path), heading="M2L tables by level")
     if table is None:
         return []
@@ -235,8 +237,9 @@ def fmm_levels(path):
         model = row.get("modelled s", "–")
         if model in ("–", "-", ""):
             continue
+        seconds = float(row["thread-s"] if row["family"] == "waves" else row["thread-s Σ"])
         out.append((f"{row['Workload']} {row['degrees']} {row['ranks × threads']}", row["family"], int(row["level"]),
-                    float(row["thread-s Σ"]), float(model)))
+                    seconds, float(model)))
     return out
 
 
@@ -247,7 +250,7 @@ def cmd_fmm(directories):
             cls = common.cost_class(path)
             for case, family, level, seconds, model in fmm_levels(path):
                 by_level[(cls, case, family, level)].append((seconds, model))
-    print("| class | case | family | level | thread-s Σ (median) | modelled s | ratio |")
+    print("| class | case | family | level | one build's thread-s (median) | modelled s | ratio |")
     print("| --- | --- | --- | ---: | ---: | ---: | ---: |")
     ratios = defaultdict(list)
     for (cls, case, family, level), values in sorted(by_level.items()):
