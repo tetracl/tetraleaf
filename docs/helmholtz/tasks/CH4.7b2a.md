@@ -141,8 +141,20 @@ In `helmholtz_m2l.rs` (the M2L family; 1, 2 and 4 ranks in CI) unless named:
 
 ## Pending runs
 
-locust (NEON): `GATE=1 tools/helmholtz/ch4-7a-runs.sh … form` (about 10 min) after fmm-lane-mac's CHA.6b window. It reads
-NEON's moved levels and their errors. Kathleen: jobs 693574 (superseded by the fix) and 693575, done.
+Checkpoint 2026-12-17 23:35 (the rules of #407):
+- **Done:** the code (`FormChoice`, the rule on the operator, the report getter, the harness's flag and table); the tests
+  (`check_form_choice`, `check_wave_tables`' addition, machine and names); `/verify` on the M6 (all passed); Kathleen's
+  `form` stage (jobs 693574, superseded, and 693575 after the fix; outputs in `~/projects/fmm-archive/kathleen/runs/
+  ch4-7b2a/`); the self-review and its notes; the report draft; the roadmap tick; the progress entry. The branch is pushed
+  (8b99c805).
+- **Not submitted yet:** locust's NEON `form` stage, queued in `/Volumes/data/agentt/projects/fmm-slots.md` behind
+  fmm-lane-mac-35's CHA.6b hold. When locust is free:
+  `tools/gh200/sync.sh`, then on locust `GATE=1 tools/helmholtz/ch4-7a-runs.sh /data/ucahtbe/fmm/runs/ch4-7b2a/neon form
+  target/release/examples/helmholtz_accuracy` (after a release build of `helmholtz_accuracy`), detached, log
+  `/data/ucahtbe/fmm/runs/ch4-7b2a/locust.log`; then fill the report's NEON_PENDING and the errors table with
+  `ch4-7b2a-tables.py errors|moves neon=<dir>/form`.
+- **Then:** merge `origin/main` (keep both sides of `roadmap.md` and `progress.md`), the PR (no question), merge on green,
+  the handoff memory, the message to fmm-8a "CH4.7b2a merged (#n), next group-b", and stop.
 
 ## Outcome (Kathleen; NEON pending)
 
