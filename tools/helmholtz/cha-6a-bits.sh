@@ -1,0 +1,42 @@
+#!/bin/bash
+# tools/helmholtz/cha-6a-bits.sh: Helmholtz CHA.6a's A/B of Laplace's plane-wave M2L outputs
+# (docs/helmholtz/tasks/CHA.6a.md, "Tests that prove it"), from the repository root:
+#
+#     tools/helmholtz/cha-6a-bits.sh <checkout A> <checkout B> <out-dir>
+#
+# Copies tools/helmholtz/cha-6a-bits.rs into tetraleaf-validate/examples/ of both checkouts (and
+# removes it again), runs it in release on each (CARGO_TARGET_DIR <checkout>/target unless TARGET_A
+# or TARGET_B name one), and compares every output file byte for byte, A's against B's and, on each
+# side, every split and thread count against `parents` at 1 thread. Exits 1 on any difference.
+# Correctness only: no time is read.
+set -u
+A=$1 B=$2 OUT=$3
+here=$(cd "$(dirname "$0")" && pwd)
+mkdir -p "$OUT/A" "$OUT/B"
+OUT=$(cd "$OUT" && pwd)
+if [ "$(uname)" = Darwin ]; then export HWLOC_COMPONENTS=${HWLOC_COMPONENTS:--darwin}; fi
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
+status=0
+for side in A B; do
+    dir=${!side}
+    target=$([ $side = A ] && echo "${TARGET_A:-$dir/target}" || echo "${TARGET_B:-$dir/target}")
+    example=$dir/tetraleaf-validate/examples/cha-6a-bits.rs
+    cp "$here/cha-6a-bits.rs" "$example"
+    (cd "$dir" && CARGO_TARGET_DIR=$target cargo run -q --release -p tetraleaf-validate \
+        --example cha-6a-bits -- "$OUT/$side") > "$OUT/$side.log" 2>&1 || status=1
+    rm -f "$example"
+done
+[ $status = 0 ] || { echo "a run failed: $OUT/A.log, $OUT/B.log"; exit 1; }
+files=0 differ=0
+for f in "$OUT"/A/*.bin; do
+    name=$(basename "$f")
+    files=$((files + 1))
+    cmp -s "$f" "$OUT/B/$name" || { echo "differs A/B: $name"; differ=$((differ + 1)); }
+    base=${name%-*-t*.bin}
+    for side in A B; do
+        cmp -s "$OUT/$side/$name" "$OUT/$side/$base-parents-t1.bin" ||
+            { echo "differs from parents at 1 thread on $side: $name"; differ=$((differ + 1)); }
+    done
+done
+echo "$files files compared, $differ differences"
+[ $differ = 0 ]

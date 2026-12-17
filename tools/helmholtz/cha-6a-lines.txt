@@ -1,0 +1,27 @@
+# The command lines of Helmholtz CHA.6a's A/B (tools/helmholtz/cha-5d-ab.py, `main` against the branch): every line of
+# CHA.5d's list whose run takes the exponential M2L on some level, and larger cases at 4 threads under every split and
+# buffer bound. <example> <ranks> <arguments…>; `@DIR@` a directory of the side's own.
+helmholtz_accuracy 1 --kd 20 --kim 3 --rule calibrated --m2l auto-pw --pruning default
+helmholtz_accuracy 1 --kd 30 --m2l rotation,dense,classes,batched,batched-fused,auto,auto:6,auto-pw,auto-pw:8,sweep --levels
+helmholtz_accuracy 1 --kd 30 --eps 1e-6 --m2l planewave,planewave:1,planewave:2,planewave:3 --split auto,parents,children --raise rule,level,leaves,m2l --levels
+helmholtz_accuracy 1 --kd 30 --eps 1e-6 --m2l planewave-scan,planewave-scan:1,planewave-scan:2,planewave-scan:3 --levels
+helmholtz_accuracy 1 --kd 60 --eps 1e-6 --m2l auto-pw --diagonal auto --diagonal-budget max --dense-node-budget 8 --phi-step product
+helmholtz_accuracy 1 --kd 30 --m2l auto-pw --near-v off,cost,4,inf --near-wx off,cost,8,inf --empty-boxes on,off
+helmholtz_accuracy 1 --kd 30 --eps 1e-6 --m2l auto-pw --near-v cost --v-after-plan off,raised --v-raised pair,box --near-costs machine,complex
+helmholtz_accuracy 1 --workload w1:3000 --kd 0 --kim 10 --charges real --m2l auto-pw,auto --pruning off,default,1e-3 --yukawa-v before,chosen --eps 1e-6 --levels
+helmholtz_accuracy 1 --kd 20 --kim 5 --m2l auto-pw --pruning default,2e-3 --diagonal auto
+helmholtz_accuracy 2 --kd 30 --m2l auto-pw --diagonal auto --node-tables node --signatures rank --diagonal-fill leader --dense-node-budget max --diagonal-budget 64 --top-bytes node:64 --routing tree4 --global-assignment assigned --multipole-buffers shared --work-cut on --work --top --table-store 256 --plane-wave-budget whole --block-budget 64 --dense-budget 64
+helmholtz_accuracy 2 --kd 20 --node-tables rank --top-bytes default --routing direct --global-assignment default --multipole-buffers default --dipole-prices default --work-cut off --diagonal-fill node --signatures node --density constant --plane-wave-budget 32
+helmholtz_accuracy 2 --kd 20 --node-tables auto --top-bytes off --routing tree --global-assignment shared --multipole-buffers per-level --m2l auto-pw --levels
+helmholtz_boxes 1 --kd 20 --eps 1e-3,1e-6 --m2l rotation,default,defaults,planewave --pruning off --diagonal default,off
+helmholtz_boxes 1 --kd 20 --eps 1e-6 --m2l defaults --study levels,m2l --class-runs --raise-factor 0.01
+helmholtz_boxes 1 --kd 20 --kim 3 --eps 1e-6 --m2l defaults --diagonal off,s6,radii,level,fmm,1:1 --complex scaled:2,0.5,3
+helmholtz_boxes 1 --workload w1:3000 --kd 0 --kim 10 --charges real --eps 1e-6 --m2l defaults --pruning off,default,1e-3 --yukawa-v chosen
+helmholtz_fmm3d 1 compare --eps 1e-3,1e-6 --kd 20 --settings defaults --rule ch4-3c3 --leaf-size 32 --c-leaf 2 --evaluations 2 --p2p reference
+helmholtz_fmm3d 2 compare --kd 20 --kim 3 --settings defaults --workload w3:3000 --density planewave
+helmholtz_accuracy 1 --workload w1:20000 --kd 100 --eps 1e-6 --m2l planewave --split auto,parents,children --threads 4 --levels
+helmholtz_accuracy 1 --workload w2:20000 --kd 100 --eps 1e-6 --m2l planewave --split auto,parents,children --threads 4 --plane-wave-budget 32 --levels
+helmholtz_accuracy 1 --workload w3:20000 --kd 200 --eps 1e-8 --m2l auto-pw --threads 4 --vectors 2 --levels
+helmholtz_accuracy 2 --workload w2:20000 --kd 100 --eps 1e-6 --m2l planewave --split children --threads 2 --levels
+helmholtz_accuracy 1 --workload w1:20000 --kd 0 --kim 20 --charges real --eps 1e-6 --m2l auto-pw --pruning off --threads 4 --levels
+helmholtz_fmm3d 1 compare --settings defaults --workload w3:20000 --kd 100 --eps 1e-6 --threads 4

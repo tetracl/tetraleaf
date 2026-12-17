@@ -12,8 +12,10 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
 
 ## Map
 - `operator`: `LaplaceOperator`, `Kernels` (Laplace's `HostKernel`), the P2P choice. Private
-  `operator_plane_wave.rs`: Laplace's plane-wave M2L level call.
-- `driver.rs` (private): the shared host drivers, generic over `driver::HostKernel<T>`.
+  `operator_plane_wave.rs`: Laplace's plane-wave M2L arithmetic (`PlanePass`).
+- `driver.rs` (private): the shared host drivers, generic over `driver::HostKernel<T>`; `driver/plane.rs` the
+  plane-wave M2L's one traversal of both operators (slots, parent runs, the parent call's order, the split by
+  child), generic over `driver::plane::PlaneKernel<T>` (Helmholtz CHA.6a).
 - `pipeline.rs` (private): the point pipeline of both builders (domain, octree, the counts before the
   points move, the plan and the work-weighted cut behind the `CutPlan` trait (Helmholtz CHA.7e1), routes,
   coordinates, the charge load, the output pass's moves, `agree` for both errors).
@@ -66,7 +68,7 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
 - Never assert a timing in a test. Timing is clock reads around level calls only and changes no value.
 
 ## Laplace's paths (constraint 1)
-- `driver.rs`, `pipeline.rs`, `operator`, `operator_plane_wave.rs`, `tables`, `cost` (but
+- `driver.rs` (with `driver/plane.rs`), `pipeline.rs`, `operator`, `operator_plane_wave.rs`, `tables`, `cost` (but
   `cost/helmholtz.rs`) and `fmm` are Laplace's paths: a change there keeps `Fmm`'s outputs bit for bit and its benchmarks within D9's
   spread on the M6, locust and Kathleen (docs/helmholtz/roadmap.md, D9), with `/verify`'s Laplace
   protection run.
@@ -80,7 +82,8 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
   `M2lStrategy::Batched` (blocks of `M2L_BLOCK_TARGETS`; bit for bit `Dense` in its separate mode,
   `Dense` the trusted path) and `PlaneWave` (approximates M2L, CONVENTIONS §3.14; deterministic as
   above; formulas in `tetraleaf-tables`, loops in `tetraleaf-simd`'s `WaveKernel`; the split by child
-  under `PlaneWaveSplit` the same bits as by parents; `PLANE_CHILD_SHARE` a quarter).
+  under `PlaneWaveSplit` the same bits as by parents; `PLANE_CHILD_SHARE` a quarter, the Helmholtz
+  exponential M2L's own a half, each its operator's constant (CHA.6a)).
 - Several charge vectors: vector v of every output is the one-vector `Fmm`'s on vector v, bit for
   bit (on the device's CPU runtime on AArch64 within 100 u_T relative L2, where LLVM may split an
   explicit `fma`: `device_common::fma_may_split`, Helmholtz CH7.5f); `tetraleaf-plan` carries m
