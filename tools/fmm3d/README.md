@@ -12,7 +12,7 @@ nothing of it is committed (its sources, builds and outputs stay under `FMM3D_RO
 | File | Does |
 | --- | --- |
 | `build.sh` | fetches FMM3D at the pinned release (v2.1.0, the commit and the tarball's SHA-256 checked), builds it with OpenMP with the machine's compilers in two variants (four with the patched ones), and links the driver against each |
-| `driver.f90` | the FMM3D side: reads a problem file, checks FMM3D's normalisation, times FMM3D's setup and its calls, writes φ and ∇φ at the sampled targets; in its `helmholtz` mode also the setup apart and the OpenMP binding (Helmholtz CH4.5), and dipoles (`NDFMMHD1`, `hfmm3d_s_d_g`, `hfmm3d_s_cd_g`) after their sign check (Helmholtz CH9.0b2) |
+| `driver.f90` | the FMM3D side: reads a problem file, checks FMM3D's normalisation, times FMM3D's setup and its calls, writes φ and ∇φ at the sampled targets; in its `helmholtz` mode also the setup apart and the OpenMP binding (Helmholtz CH4.5), and dipoles (`NDFMMHD1`, `hfmm3d_s_d_g`, `hfmm3d_s_cd_g`) after their sign check (Helmholtz CH9.0b2), and several charge vectors and potentials only (`NDFMMHV1`, PG, `NDFMMHO2`, `NDFMMHF2`; `hfmm3d_s_c_g_vec`, `hfmm3d_s_c_p`, `hfmm3d_s_c_p_vec`) after `helmholtz-vec-check` (Helmholtz CH9.1a2a) |
 | `run.sh` | the steps of a machine's comparison: `problems`, `sweep`, `match`, `time`, and `crosscheck` (the two codes' outputs against each other at every point); `helmholtz` (CH3.6, below) |
 | `helmholtz.py` | Helmholtz CH1.4: the driver's Helmholtz modes from Python (problem and output files, the two-point check and the identification of FMM3D's conventions, the error norms) and the R12 sweep; Python 3.9 standard library only |
 | `maxrss.py` | Helmholtz CH4.4a: runs a command and appends its peak resident set to a file (`maxrss: <label> kb=<n>`), for FMM3D's memory per eps; Python 3.9 standard library only |
@@ -301,3 +301,14 @@ Helmholtz CH9.1c1 (docs/helmholtz/tasks/CH9.1c1.md) adds the report's tools: `to
 `notrun`) and the runs script's stage `trace`, which runs the timed builds above (`timed`, `fastker-timed`) at a
 flagged case's matched eps beside ours with `compare`'s table "Levels", FMM3D's step timers and levels matched
 to ours by |k| w (`zkre`, `zkim`).
+
+Helmholtz CH9.1a2a (docs/helmholtz/tasks/CH9.1a2a.md; report `tetraleaf-validate/results/helmholtz-ch9-1a2a.md`) runs
+the matrix's interface rows: the driver's `helmholtz` mode takes a ninth argument PG (2 gradients, the default; 1
+potentials only) and a problem of m charge vectors (`NDFMMHV1`, `helmholtz_fmm3d problem --vectors m`), calls
+`hfmm3d_s_c_g_vec`, `hfmm3d_s_c_p` or `hfmm3d_s_c_p_vec` (and `h3ddirectcg`, `h3ddirectcp` with nd = m for `direct`),
+and writes `NDFMMHO2` (and `NDFMMHF2` with FULL = 1): int64 s, t = 0, m, pg; pot(m, s), grad(m, 3, s) where pg = 2.
+One vector with gradients keeps `NDFMMHO1` byte for byte. `fmm3d_driver helmholtz-vec-check` (run by the mode
+before such a problem) checks the vectorised and potential-only calls against `hfmm3d_s_c_g` to 10⁻¹² of the largest
+value (2.2·10⁻¹⁶ on the M6). `build.sh driver` relinks the driver alone and keeps `build-info.txt`, so the store's
+outputs stay valid. In `ch9-1-runs.sh` the runs `vec8` and `pot` modify a row's other runs, and potentials only keep
+FMM3D's outputs in a store directory of their own (`<MD5>-k<kD>+<Im kD>i-pot`).

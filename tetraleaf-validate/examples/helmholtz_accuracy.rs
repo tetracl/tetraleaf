@@ -461,6 +461,7 @@ use tetraleaf_validate::helmholtz_accuracy::{
 };
 use tetraleaf_validate::helmholtz_flags::{Arity, HarnessFlags, sweep};
 use tetraleaf_validate::helmholtz_workloads::Workload;
+use tetraleaf_validate::node_memory::{NODE_MEMORY_ALIGNMENT, NODE_MEMORY_COLUMNS};
 use tetraleaf_validate::scaling::{resident_memory, routing_name};
 
 /// The command line: the shared flags (`helmholtz_flags`, Helmholtz CHA.5d) read against the base
@@ -1931,22 +1932,9 @@ fn main() {
             // proportional set sizes over the build and evaluations, shared pages once.
             let node_memory_line = |row: &Row| -> Option<String> {
                 let m = row.node_memory.as_ref()?;
-                let gb = |b: u64| format!("{:.3}", b as f64 / 1e9);
-                let used = m.used.map_or(["–".to_string(), "–".to_string()], |u| {
-                    [gb(u[1].saturating_sub(u[0])), gb(u[2].saturating_sub(u[0]))]
-                });
-                let shared = m.shared.as_ref().map_or("–".to_string(), |s| {
-                    format!(
-                        "{}: {} files, {:.1} MB (all shared {:.1} MB)",
-                        s.directory,
-                        s.files,
-                        s.bytes as f64 / 1e6,
-                        s.total as f64 / 1e6
-                    )
-                });
                 Some(format!(
-                    "| {} | {} | {kd_string} | {degrees_name} | {}{}{} | {} × {} | {} | {} | {} \
-                     | {} | {} | {} | {} | {} | {} | {} | {} | {} | {shared} | {:.3} | {:016x} |",
+                    "| {} | {} | {kd_string} | {degrees_name} | {}{}{} | {} × {} | {} | {} | {:.3} \
+                     | {:016x} |",
                     workload.name(),
                     problem.len(),
                     setting_name(row),
@@ -1958,17 +1946,7 @@ fn main() {
                         NodeTables::PerNode => "node",
                         _ => "rank",
                     },
-                    m.nodes,
-                    m.ranks,
-                    m.samples,
-                    gb(m.pss[0]),
-                    gb(m.pss[1]),
-                    gb(m.pss[2]),
-                    gb(m.pss_peak_growth()),
-                    gb(m.pss_end_growth()),
-                    gb(m.hwm_sum),
-                    used[0],
-                    used[1],
+                    m.cells(),
                     row.evaluate,
                     row.checksum,
                 ))
@@ -2984,14 +2962,11 @@ fn main() {
             println!("## Node memory");
             println!();
             println!(
-                "| Workload | N | kD | degrees | M2L | ranks × threads | tables | nodes | ranks \
-                 | samples | Pss before GB | Pss peak GB | Pss end GB | peak growth GB \
-                 | end growth GB | Σ VmHWM GB | used peak growth GB | used end growth GB | shared \
-                 | evaluate s | checksum |"
+                "| Workload | N | kD | degrees | M2L | ranks × threads | tables | \
+                 {NODE_MEMORY_COLUMNS} | evaluate s | checksum |"
             );
             println!(
-                "| --- | ---: | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: \
-                 | ---: | ---: | ---: | ---: | ---: | --- | ---: | --- |"
+                "| --- | ---: | --- | --- | --- | --- | --- | {NODE_MEMORY_ALIGNMENT} | ---: | --- |"
             );
             for line in &node_memory_rows {
                 println!("{line}");
