@@ -50,19 +50,22 @@ _NAME = re.compile(r"^(?P<case>.+?)-(?P<eps>\d+e-\d+)-(?P<split>\d+x\d+)(?:-(?P<
 
 
 def launch(path):
-    """(key, tag, row, path) of one output, key = (case, ε, split, density), row the "Build" table's one row; None
-    where the launch failed or printed no row."""
+    """(key, tag, row, path) of one output, key = (case, ε, split, density, class) with the class
+    `common.cost_class`'s (AVX2 apart from AVX-512: their outputs share names), row the "Build" table's one row;
+    None where the launch failed or printed no row."""
     m = _NAME.match(Path(path).name)
     if not m:
         return None
     rows = common.build_rows(path)
     if not rows:
         return None
-    return (m["case"], m["eps"], m["split"], m["density"] or ""), m["tag"], rows[0], path
+    key = (m["case"], m["eps"], m["split"], m["density"] or "", common.cost_class(path))
+    return key, m["tag"], rows[0], path
 
 
 def name(key):
-    case, eps, split, density = key
+    """The case's name, without its class."""
+    case, eps, split, density = key[:4]
     return f"{case}-{eps}-{split}" + (f"-{density}" if density else "")
 
 
@@ -133,7 +136,7 @@ def threads(dirs):
         if not m:
             continue
         groups[key][int(m[1])].append(row)
-        meta[key] = (value(row, "pool work s"), common.cost_class(path))
+        meta[key] = (value(row, "pool work s"), key[4])
     print("| case | W s | " + " | ".join(f"t = {c}" for c in (1, 2, 4, 8, 16)) + " | t = T | best t | " +
           " | ".join(f"w = {g * 1e3:g} ms: t, ÷ best" for g in GRID) + " | fit | checksums |")
     print("| --- |" + " ---: |" * (8 + len(GRID)) + " --- | --- |")
@@ -171,7 +174,7 @@ def ab(dirs, names=("base", "after"), adopt=False):
     classes = {}
     for key, tag, row, path in outputs(dirs):
         groups[key][setting(tag)].append(row)
-        classes[key] = common.cost_class(path)
+        classes[key] = key[4]
     first, second = names
     print(f"| case | class | {first} build s | {second} build s | {first} evaluate s | {second} evaluate s | "
           f"{first} sum s | {second} sum s | {second} ÷ {first} | spread {first}, {second} | pool threads | "
@@ -215,7 +218,7 @@ def large(dirs):
         if not on or not off:
             continue
         same = "same" if on.get("checksum") == off.get("checksum") else "**differ**"
-        print(f"| {name(key)} | {on.get('pool threads', '–')} | {off.get('pool threads', '–')} | "
+        print(f"| {name(key)} ({key[4]}) | {on.get('pool threads', '–')} | {off.get('pool threads', '–')} | "
               f"{on.get('pool work s', '–')} | {value(on, 'build s'):.3f}, {value(off, 'build s'):.3f} | "
               f"{value(on, 'evaluate s'):.3f}, {value(off, 'evaluate s'):.3f} | {same} |")
 
@@ -233,7 +236,7 @@ def parts(dirs):
     print("| " + " | ".join(header) + " |")
     print("| --- | --- |" + " ---: |" * (len(header) - 2))
     for (key, tag), rows in sorted(groups.items()):
-        cells = [name(key), tag, str(len(rows))]
+        cells = [f"{name(key)} ({key[4]})", tag, str(len(rows))]
         for k in ["build s", *PARTS, "evaluate s"]:
             got = [value(r, k) for r in rows if value(r, k) is not None]
             cells.append(f"{median(got):.4f}" if got else "–")
@@ -253,8 +256,8 @@ def selftest():
     assert m["tag"] == "after-3"
     m = _NAME.match("w1-30-1e-3-4x10-constant-work-2.md")
     assert m and m["case"] == "w1-30" and m["density"] == "constant" and m["tag"] == "work-2"
-    assert name(("w1-30", "1e-3", "4x10", "constant")) == "w1-30-1e-3-4x10-constant"
-    assert name(("w3-10", "1e-8", "4x10", "")) in FIT["x86"]
+    assert name(("w1-30", "1e-3", "4x10", "constant", "x86")) == "w1-30-1e-3-4x10-constant"
+    assert name(("w3-10", "1e-8", "4x10", "", "avx2")) in FIT["avx2"]
     assert median([1.0, 3.0, 2.0]) == 2.0 and abs(spread([1.0, 2.0, 3.0]) - 1.0) < 1e-12
     print("selftest passed")
 
