@@ -448,6 +448,9 @@ impl NodeMemory {
 
 #[cfg(test)]
 mod tests {
+
+    use super::*;
+
     #[test]
     fn cells_match_the_table() {
         // The row text of `helmholtz_accuracy`'s table before Helmholtz CH9.1a2a moved it here.
@@ -485,8 +488,6 @@ mod tests {
             NODE_MEMORY_COLUMNS.split(" | ").count()
         );
     }
-
-    use super::*;
 
     #[test]
     fn the_merge_sums_each_ranks_latest_sample() {

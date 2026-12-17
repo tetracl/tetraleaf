@@ -511,12 +511,12 @@ contains
       stop 1
     end if
     read (hunit) sources
-    allocate (vcharges(hm,hn))
+    if (vectors) allocate (vcharges(hm,hn))
     if (hmagic == 'NDFMMHV1') then
       read (hunit) vcharges
     else if (hkind /= 1) then
       read (hunit) charges
-      vcharges(1,:) = charges
+      if (vectors) vcharges(1,:) = charges
     end if
     if (hkind /= 0) read (hunit) dipvec
     read (hunit) sampled
@@ -528,7 +528,9 @@ contains
     end if
     allocate (at(3,hs), hpot(hn), hgrad(3,hn), spot(hs), sgrad(3,hs))
     allocate (tpot(max(ht, 1_8)), tgrad(3,max(ht, 1_8)))
-    if (vectors) allocate (vpot(hm,hn), vgrad(hm,3,hn), vspot(hm,hs), vsgrad(hm,3,hs))
+    ! Potentials only (PG = 1) write no gradient: its arrays stay one point long.
+    if (vectors) allocate (vpot(hm,hn), vgrad(hm,3,merge(hn, 1_8, hpg == 2)), vspot(hm,hs), &
+        vsgrad(hm,3,merge(hs, 1_8, hpg == 2)))
     do jj = 1, hs
       at(:,jj) = sources(:,sampled(jj) + 1)
     end do
@@ -572,7 +574,7 @@ contains
         tgrad = 0
         if (vectors) then
           vspot = 0
-          vsgrad = 0
+          if (hpg == 2) vsgrad = 0
         end if
         ht0 = omp_get_wtime()
         if (vectors .and. direct .and. hpg == 2) then
@@ -715,7 +717,7 @@ contains
   ! the largest value.
   logical function helmholtz_vec_check()
     integer(8), parameter :: cn = 200, cm = 3
-    real(8) :: x(3,cn), state, largest, scale, r(3 * cn + 2 * cm * cn)
+    real(8) :: x(3,cn), state, largest, scale, pscale, r(3 * cn + 2 * cm * cn)
     complex(8) :: zk, q(cm,cn), q1(cn), pv(cm,cn), gv(cm,3,cn), p1(cm,cn), g1(cm,3,cn)
     complex(8) :: pp(cn), ppv(cm,cn)
     integer(8) :: ier, j, d, a
@@ -749,18 +751,23 @@ contains
     call failed(ier)
     call hfmm3d_s_c_p_vec(cm, 1d-12, zk, cn, x, q, ppv, ier)
     call failed(ier)
-    scale = max(maxval(abs(p1)), maxval(abs(g1)))
+    ! Each comparison over the largest value it compares: φ and ∇φ for the gradients' call, φ alone
+    ! for the potentials'.
+    pscale = maxval(abs(p1))
     helmholtz_vec_check = .true.
     do c = 1, 3
       select case (c)
       case (1)
         routine = 'hfmm3d_s_c_g_vec'
+        scale = max(pscale, maxval(abs(g1)))
         largest = max(maxval(abs(pv - p1)), maxval(abs(gv - g1)))
       case (2)
         routine = 'hfmm3d_s_c_p'
+        scale = maxval(abs(p1(1,:)))
         largest = maxval(abs(pp - p1(1,:)))
       case default
         routine = 'hfmm3d_s_c_p_vec'
+        scale = pscale
         largest = maxval(abs(ppv - p1))
       end select
       write (*, '(a,a,a,es10.3,a,l1)') 'helmholtz-vec-check: routine=', trim(routine), &

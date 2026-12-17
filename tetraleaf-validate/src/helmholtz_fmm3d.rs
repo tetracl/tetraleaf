@@ -358,6 +358,10 @@ fn vector_value_bytes(vectors: &[Values]) -> Vec<u8> {
 /// `vectors` at the sampled sources in the byte layout of the driver's `NDFMMHO2` output
 /// (Helmholtz CH9.1a2a; no extra targets), as [`parse_sampled_vectors`] reads it; for tests
 /// without FMM3D.
+///
+/// # Panics
+///
+/// If the vectors differ in length or in having gradients.
 pub fn vectors_sampled_bytes(vectors: &[Values]) -> Vec<u8> {
     let gradients = vectors.first().is_some_and(|v| !v.gradient.is_empty());
     let mut out = VECTORS_SAMPLED_MAGIC.to_vec();
@@ -371,6 +375,10 @@ pub fn vectors_sampled_bytes(vectors: &[Values]) -> Vec<u8> {
 
 /// `vectors` at every source in the byte layout of the driver's `NDFMMHF2` output (Helmholtz
 /// CH9.1a2a), as [`parse_full_vectors`] reads it; for tests without FMM3D.
+///
+/// # Panics
+///
+/// If the vectors differ in length or in having gradients.
 pub fn vectors_full_bytes(vectors: &[Values]) -> Vec<u8> {
     let gradients = vectors.first().is_some_and(|v| !v.gradient.is_empty());
     let mut out = VECTORS_FULL_MAGIC.to_vec();

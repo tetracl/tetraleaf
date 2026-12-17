@@ -113,8 +113,8 @@
 //! Helmholtz harness examples' one parser, and so are its other settings (`--rule` with every
 //! rule's name or constants, `--yukawa`, `--complex`, the near rules, the M2L's and the H8
 //! settings: one value each, but `--eps`), named in a line "Settings named:" under the header when
-//! given; `--degree`, `--vectors`, `--no-gradients` and `--table-store` are refused (`--vectors` and
-//! `--no-gradients` taken since Helmholtz CH9.1a2a, below).
+//! given; `--degree` and `--table-store` are refused (and were `--vectors` and `--no-gradients`
+//! until Helmholtz CH9.1a2a, below).
 //!
 //! Helmholtz CH7.6 added to `compare` its own flag `--backend host|cpu|cuda` (default `host`; `Case::backend`,
 //! `HelmholtzFmmBuilder::backend`): `cpu` and `cuda` run the Helmholtz device path (f64), each only
@@ -141,9 +141,9 @@
 //!
 //! Run in release mode, on any number of ranks for `compare` (each rank passes a
 //! contiguous block of the points, rank 0 prints), with one BLAS thread. One charge
-//! vector, gradients on, unless `--vectors` or `--no-gradients` says otherwise. Timings are wall times on this machine: ours the build and the
-//! evaluation (slowest rank), FMM3D's the whole call (its setup included; it keeps
-//! nothing between calls). Reported, never asserted.
+//! vector, gradients on, unless `--vectors` or `--no-gradients` says otherwise. Timings are
+//! wall times on this machine: ours the build and the evaluation (slowest rank), FMM3D's the
+//! whole call (its setup included; it keeps nothing between calls). Reported, never asserted.
 
 use std::path::{Path, PathBuf};
 

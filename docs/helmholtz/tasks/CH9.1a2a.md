@@ -3,8 +3,8 @@
 Started 2026-12-17 on `tbetcke/h-ch9-1a2a`. Roadmap: "CH9.1a2 The harness's remaining rows" (the priority list after
 H9, item 6; taken ahead of items 4–5 by the user on 2026-12-17, CH4.7b1 and CHA.6 being in other sessions and CHA.8's
 device part colliding with CHA.6), split here into CH9.1a2a (this task) and CH9.1a2b (the volume grid and Laplace's
-rows), each with its own *Done when*. Proposal: §10 has no CH9.1 row (the H9 gate's G11 added H9 to the roadmap only; its
-question named none for the harness rows); §2 constraints 1 and 9, §9.1 (the measures), §9.2 (FMM3D: the eps chosen by
+rows), each with its own *Done when*. Proposal: §10 CH9.1 ("at most two hours per machine …, the other rows the roadmap's CH9.1d", whose harness this
+is; added at H9.G); §2 constraints 1 and 9, §9.1 (the measures), §9.2 (FMM3D: the eps chosen by
 its error, setup apart).
 
 ## Goal
@@ -81,8 +81,8 @@ roadmap's line.
   columns; its row formatting moved into `node_memory` as `NodeMemory::cells` and `NODE_MEMORY_COLUMNS`, the accuracy
   example's output unchanged byte for byte).
 - **The matrix** (`ch9-1-matrix.txt`): `vec8` and `pot` become modifiers: a row's other runs with 8 vectors or
-  potentials only. The six rows read `node,vec8` and `node,pot`; `memory` rows run ours alone at each ε at the split with
-  `--node-memory 100` (one launch, untimed); the ten rows' `needs` become `-`.
+  potentials only. The six rows read `node,vec8` and `node,pot`; `memory` rows run ours alone at each ε with
+  `--node-memory 100`, one untimed launch per split of SPLITS (the campaign's one split); the ten rows' `needs` become `-`.
 - **The runs** (`ch9-1-runs.sh`): `parse` adds `--vectors 8` or `--no-gradients` to `case_args` (problem, ours,
   errors) and the problem's name a `-v8` suffix (its own file and store directory); the driver gets PG = 1 and its
   store prefixes a `pot-` (`pot-grid`, apart from the gradients' outputs of the same problem); stage `ours` runs

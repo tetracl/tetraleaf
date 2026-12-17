@@ -567,7 +567,8 @@ def row_seconds(row: Row, dry: Dry, machine: str, points: Optional[int] = None, 
 
 
 # What a row of CH9.1a2 is estimated from: (a row of the same or a like problem, a factor, the reason). Since
-# CH9.1a2a the memory, vec8 and pot rows have their own dry runs; these stay for a matrix run without them.
+# CH9.1a2a the memory, vec8 and pot rows have their own dry runs; `matrix` falls back to these where a machine's
+# directories hold none (and no analogue).
 ESTIMATES = {
     "memory": (lambda row: f"{row.id.replace('mem-', '')}", 0.25,
                "one split's two launches of ours at three ε, with the sampler"),
@@ -716,6 +717,9 @@ def cmd_matrix(args):
                 sec[row.id] = None if s is None else s * margin
             elif row.id not in sec:
                 s, note = analogue_seconds(row, rows, measured, machine)
+                if s is None and set(ESTIMATES) & set(row.runs):
+                    # A memory, vec8 or pot row without its own dry run (CH9.1a2a): the estimate of before.
+                    s, note = estimate(row, rows, measured[machine])
                 if s is not None:
                     old = notes.get((machine, row.id), "")
                     notes[(machine, row.id)] = "estimate: " + note + (f" (dry run: {old})" if old else "")
@@ -839,6 +843,21 @@ def selftest():
     e, _, d = closest(pots, 4.1e-4, None)
     assert e == "2e-4" and d == 0.0
     assert fastest_within(pots, 4e-4, None)[0] == "2e-4"
+    # The tables' `–` for ∇φ (potentials only) read as None, not skipped.
+    import tempfile as _tempfile
+    with _tempfile.TemporaryDirectory() as tmp:
+        Path(tmp, "grid-p.md").write_text(
+            "| Workload | N | kD | eps | run | threads | s | φ | ∇φ | φ ÷ first | ∇φ ÷ first | tree s | memory GB |\n"
+            "| --- | ---: | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |\n"
+            "| W1 | 7162 | 30 | 1e-3 | default | 4 | 0.130 | 7.500e-5 | – | 1.000 | – | 0.002 | 0.25 |\n")
+        assert grid_cells(Path(tmp, "grid-p.md")) == {"default": {"1e-3": {"s": 0.13, "phi": 7.5e-5, "grad": None}}}
+        Path(tmp, "ours-p-1e-3-2x3-a.md").write_text(
+            "| Workload | N | kD | ε | code | threads | p by level | build s | run s | φ | ∇φ | all φ | all ∇φ "
+            "| worst box φ / ε, ∇φ / ε | worst box / all (φ / ∇φ) of boxes | checksum | memory GB |\n"
+            "| --- | ---: | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- | --- | ---: |\n"
+            "| W1 | 7162 | 30 | 1e-3 | ours (neon) | 2 × 2 | 12, 8 | 0.004 | 0.017 | 2.65e-5 | – | – | – | – | – "
+            "| b3e0280bc968c587 | – |\n")
+        assert our_errors(tmp, {"p"}) == {"1e-3": (2.65e-5, None)}, our_errors(tmp, {"p"})
     # The cut: a row that does not fit is skipped and the next fitting one taken.
     r = parse_matrix("1 x w1@10 complex charges T3 node K - o\n1 y w1@30 complex charges T3 node K - o\n"
                      "2 z w1@100 complex charges T3 node K - o")
