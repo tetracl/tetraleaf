@@ -2270,7 +2270,8 @@ fn check_table_store(scenario: &Scenario, comm: &SimpleCommunicator) {
             &format!("{name}, the RCR tables"),
             (per_node(plain.clone()), per_node(doubled)),
             |fmm| {
-                fmm.table_build()
+                fmm.report()
+                    .table_build()
                     .levels
                     .iter()
                     .map(|l| (l.built, l.reused))
@@ -2308,7 +2309,7 @@ fn check_octave_per_node(
     let (_, plain) = run(&first, inputs, kind, comm);
     let (fmm, output) = run(&first.table_store(stores.clone()), inputs, kind, comm);
     assert_same(&format!("{name}: per node, cold"), &output, &plain, comm);
-    let per_node = fmm.node_tables() == NodeTables::PerNode;
+    let per_node = fmm.report().node_tables() == NodeTables::PerNode;
     drop(fmm);
     let (_, fresh) = run(&second, inputs, kind, comm);
     let (fmm, output) = run(&second.table_store(stores.clone()), inputs, kind, comm);
@@ -2456,12 +2457,12 @@ fn check_diagonal_store(
         name,
         (per_node(plain), per_node(doubled)),
         |fmm| {
-            let report = fmm.diagonal_table_build();
+            let report = fmm.report().diagonal_table_build();
             report.levels.iter().map(|l| (l.built, l.reused)).collect()
         },
         |fmm| {
             (3..fmm.nlevels())
-                .filter(|&l| fmm.operator().diagonal_classes(l).is_some())
+                .filter(|&l| fmm.report().operator().diagonal_classes(l).is_some())
                 .collect()
         },
         inputs,
