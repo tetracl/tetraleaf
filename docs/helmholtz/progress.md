@@ -9624,7 +9624,7 @@ request, using this template:
   - At one thread, held out (median |r − 1|): Batched 0.010, the diagonal tables 0.011–0.016, the quadrature 0.04–0.05, the
     waves' tables 0.05–0.14 on both classes; RCR's M2L tables 0.03–0.05 on k̂ ≤ 22, missing on the full grid (k̂ = 32: 2.8×
     the q³ trend).
-  - Batched's matrices are p⁵: 1.4 s at p = 15, 5.2 s at p = 20 per level on x86 at one thread (0.43 and 2.1 s on NEON's
+  - Batched's matrices are p⁵: 1.4 s at p = 15, 5.2 s at p = 20 per level on x86 at one thread (0.76 and 2.6 s on NEON's
     constants), independent of k̂.
   - In the FMM: NEON within the reading for every family; x86's Batched within it (AVX-512 and AVX2 alike: no table build
     reads the ISA), its diagonal and waves parts 1.3–1.7× their one-thread time.

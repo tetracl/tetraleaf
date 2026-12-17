@@ -23,12 +23,13 @@ jobs 693443, 693472, 693474), locust (Neoverse-V2, under the quiet gate with the
   - **NEON fits** every family: diagonal median 0.043, Batched 0.14, waves 0.20.
   - **On x86** Batched fits (AVX-512 0.08, AVX2 0.09). The diagonal tables (ratios 0.58–0.78) and the waves' tables
     (0.59–0.81) **miss**: at 10–40 busy cores a part's thread-seconds run 1.3–1.7× its one-thread time (question 2).
-- **No table build reads the ISA:** AVX2's FMM builds equal AVX-512's within 1–4 % on the same node.
+- **No table build reads the ISA:** the builders take no `Isa`, and AVX2's Batched levels equal AVX-512's within 1–4 % on
+  the same node (the diagonal form and the waves were not run under AVX2).
 - **The Also (CH4.7b1a): the quadrature is built twice** on a waves level with V pairs under the assigned `Global`
   locals on several ranks: once for the weights' count, once in the tables' build.
   - On W3 at kD = 100, 10⁻⁶, 4 × 10 (Kathleen) the first is most of "replan"'s 36 ms in a 1.41 s build; the second sits
     inside the waves' 10.8 ms.
-  - The model prices each: 15–160 ms per level on x86 at one thread, 8–90 ms on NEON.
+  - The model prices each: 15–145 ms per level on x86 at one thread, 8–76 ms on NEON (real k, |κ| < 16π).
   - Recommendation: hand the counted quadrature to the build. That needs `PlaneWaveM2l::build` to take it (a
     `tetraleaf-tables` change), so it goes to CH4.7b2 as an Also.
 
@@ -97,7 +98,8 @@ The diagonal's worst held-out point is k̂ = 2.8, 10⁻⁸ with one class (1.53,
 5.6 all build in 6.3–6.6 ms on x86. At k̂ = 32 (κ = 64, past the waves' tables) the build at p = 63 takes 0.31 s, where the
 q³ trend from p = 58 (0.087 s at k̂ = 22) gives 0.11 s: 2.8× (NEON 2.7×). The bytes follow the degree (70 → 90 MB).
 
-The plan's NNLS on the full grid fits those five points with q³ alone: it over-prices every point below by about 2×.
+The plan's NNLS on the full grid (x86 [c₀, c₂, c₃] = [0, 0, 824.2], NEON [0, 0, 537.9]) follows the k̂ = 32 points (three
+fit, two held out) with q³ alone: it over-prices every point below by about 2×.
 The same form on k̂ ≤ 22 fits. That is a variant reported beside the plan's fit (environment `KHAT_MAX=22` of the
 script), set after the held-out data: question 1.
 
@@ -152,7 +154,7 @@ needs the build at the threads the build runs on: question 2.
 
 ## 6. What CH4.7b2 can read
 
-- **At one thread,** each family's model within 0.10–0.14 (median) of its measured build out of sample: Batched, the
+- **At one thread,** each family's model out of sample with medians 0.010–0.14 of its measured build: Batched, the
   diagonal tables, the waves with their quadrature, and RCR on k̂ ≤ 22.
 - **In the FMM,** on NEON the same holds. On x86 a load factor of 1.3–1.7 for the diagonal form and the waves, 1.0–1.4 for
   Batched (question 2).
@@ -176,6 +178,9 @@ needs the build at the threads the build runs on: question 2.
   flagged small trees hold no diagonal level and few waves levels.
 - The sweep's gate added the load average (`LOAD_MAX`, Linux) after another session's note: `ps`'s %CPU is a lifetime
   average.
+- The plan's validate test of the example's row per family is not a test: the example ran once per family on the M6
+  (correctness, not timed) and then at every point of the sweep on both machines; the fit script's `selftest` parses its
+  rows.
 
 ## Reproduction
 

@@ -187,7 +187,7 @@ under the quiet gate with the load average, 14:12–14:44 GMT. Report `tetraleaf
 - CH4.5's large cases were added to the FMM check (CH4.7a's `large` stage): the flagged small trees hold no diagonal level.
 - The sweep's gate added the load average (`LOAD_MAX`) after another session's note.
 - RCR's M2L tables miss the reading on the full grid: above k̂ = 22 their build per entry rises (k̂ = 32: 2.8× the q³
-  trend). The report gives the plan's fit and, as a reported variant, the same form on k̂ ≤ 22 (env `KHAT_MAX=22` of the
+  trend). The report gives the plan's fit (its constants and reading) and, as a reported variant, the same form on k̂ ≤ 22 (env `KHAT_MAX=22` of the
   fit script), which fits; the constants in `machine.rs` are that variant's, with question 1.
 
 ## Open questions
