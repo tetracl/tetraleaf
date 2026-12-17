@@ -9718,13 +9718,16 @@ request, using this template:
     one `cfg!(not(…))`) and the two attributes; the review's "20 in seven files" was one off.
   - On the M6 at opt-level 1, A/B against `main`'s binaries at 2 ranks under another task's load: `helmholtz_yukawa`
     +20–30 s a launch (+25–45 %), `mpi_exec`, `helmholtz_fmm` and `helmholtz_m2l` within the noise; CI's estimate
-    +0.5–1.5 min per `run-tests-mpi` run step, far from two thirds of any limit.
+    +0.5–1.5 min per `run-tests-mpi` run step. CI's run on #402 (a slow runner, 1.2–1.5× on unchanged executables):
+    `helmholtz_yukawa` 158 → 354 s at 4 ranks (about 1.7× net of the runner), the 4-rank run step 16m38 of 25 min.
   - Neither `mpi_exec` budget skipped a scenario at opt-level 1 on `main`, here or in CI's logs.
 - **Checks:** see the record (the M6: fmt, Clippy, also `cpu,metal` and `rustfft`, the CUDA check, rustdoc,
   `cargo test --workspace` at opt-level 1, the MPI list at 2 and 4 ranks, `helmholtz_m2l` with `rustfft` at 1 and 2,
   the opt-level-0 runs of every changed executable).
-- **Decisions:** none asked.
-- **Deviations:** the CI estimate from the M6 under load; CI's times after are the PR's run.
+- **Decisions:** the MPI run step's `timeout-minutes` 25 → 35 (the job's 60 unchanged), the user, 2026-12-17: "Raise
+  to 35 min (Recommended)".
+- **Deviations:** the CI estimate from the M6 under load was low (CI's 4-rank step at two thirds of its limit); CI's
+  times after are the PR's run (the record's "Pending runs").
 - **Laplace:** no library code; `mpi_exec`'s Laplace checks gain cases at opt-level 1, none changes.
-- **Follow-ups:** none on the roadmap; `.claude/skills/verify/SKILL.md` and the root `CLAUDE.md` still name
-  `cfg!(debug_assertions)` budgets for exec (for the main session).
+- **Follow-ups:** none; `.claude/skills/verify/SKILL.md` and the root `CLAUDE.md` name exec's
+  `cfg(tetraleaf_unoptimized)` selections (on #402).

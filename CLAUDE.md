@@ -257,7 +257,7 @@ their paths from cargo's `--message-format=json` output, and launches each under
 `timeout` (900 s since Phase 6 T11, 600 s since Phase 6 T2; 300 s before, which a slow
 runner exceeded with `mpi_exec` at 4 ranks), the tests with `--test-threads=1 --nocapture`, with
 `RUST_MIN_STACK=8388608` and the BLAS thread variables at 1; the run steps have their own
-`timeout-minutes`. It covers `tetraleaf-plan`'s `mpi_regressions`, `tetraleaf-exec`'s
+`timeout-minutes` (the run step's 35 since Helmholtz CHA.21). It covers `tetraleaf-plan`'s `mpi_regressions`, `tetraleaf-exec`'s
 `mpi_exec`, `mpi_threading`, `invariance` (rank-count invariance, Phase 5S T2) and
 the Helmholtz FMM's four (Helmholtz CHA.8a: `helmholtz_fmm`, the core of Helmholtz CH3.1b;
 `helmholtz_m2l`, the M2L families; `helmholtz_near`, the near rules; `helmholtz_yukawa`, Yukawa;

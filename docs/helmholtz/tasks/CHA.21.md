@@ -126,11 +126,27 @@ CI/M6 ratio of the baseline, the move stops there and asks.
 
 ## Pending runs
 
-- The PR's CI run: each job's time after, against the table above (the main session adds it).
+None. The PR's CI run (#402, run 50107291767, all jobs green, SIMD skipped), each job's time after:
+
+| job | job time | run step |
+| --- | --- | --- |
+| run-tests | 13m23 | 12m09 (unit tests) |
+| run-tests-mpi (2 ranks) | 11m33 | 8m23 |
+| run-tests-mpi (4 ranks) | 19m54 | 16m38 (limit 25) |
+| run-tests-rustfft | 7m22 | 5m26 |
+| run-tests-kernels | 11m44 | – |
+
+Per executable at 4 ranks, the PR's run against `main`'s 50104369691 (s): `helmholtz_yukawa` 353.8 / 158.4, `helmholtz_m2l`
+340.8 / 225.7, `helmholtz_fmm` 136.1 / 96.4; and the unchanged ones, the runner's own speed, `helmholtz_near` 56.7 / 47.0,
+`helmholtz_node` 27.8 / 21.9, `mpi_exec` 53.7 / 35.6, `invariance` 16.8 / 12.7 (1.2–1.5× on this runner). Net of the
+runner, `helmholtz_yukawa` about 1.7×, `helmholtz_m2l` 1.15×, `helmholtz_fmm` 1.08×: about 2.5 min more per 4-rank step on
+a normal runner, but this slow runner's step came to 16m38 of its 25 min, two thirds (question 1).
 
 ## Open questions
 
-None.
+1. `run-tests-mpi`'s step "Run at N ranks" took 16m38 of its 25-minute `timeout-minutes` at 4 ranks on #402's run (a slow
+   runner, 1.2–1.5× on unchanged executables; `helmholtz_yukawa` now 354 s there). Raise the step's limit to 35 min, the
+   job's 60 unchanged (recommended), or keep 25 and watch. Signed off 2026-12-17: "Raise to 35 min (Recommended)"; raised on #402.
 
 ## Done (2026-12-17)
 
