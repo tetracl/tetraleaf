@@ -9412,9 +9412,9 @@ request, using this template:
   - locust: 24 of 25 within noise. f32 p = 3 auto kinds timed: +2.4 %, +2.8 % repeated, +0.8 % aligned (within noise).
     f32 p = 6 auto untimed: within noise first, then +1.1 % repeated and +1.8 % aligned (both beyond the spread); kinds
     timed within noise all three times.
-  - No line an evaluation runs changed (the plan's build only), so both read as code placement (question 2).
+  - No line an evaluation runs changed (the plan's build only), so both read as code placement (question 2, accepted).
 - **Decisions:** the shape, the user, 2026-12-16: "PlanRules literal (Recommended)"; question 2 (locust's two rows as code
-  placement) open.
+  placement), the user, 2026-12-17: "Accept as placement (Recommended)".
 - **Deviations:** none from the plan. `workspace-structure.md` keeps the old names as a record of Phase 6 T12.
 - **Laplace:** touched (`tetraleaf-plan`'s constructors, `Fmm`'s near-rule plan); bit for bit by construction and by the
   tests; D9 above.

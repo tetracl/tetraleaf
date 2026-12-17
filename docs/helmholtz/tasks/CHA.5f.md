@@ -221,6 +221,7 @@ Both are put to the user as code placement (question 2), as CH8.1d's and CHA.7c'
 ## Open questions
 1. The shape, asked with the plan: remove both forms and write the `PlanRules` literal at each caller (no new item), or
    add a `PlanRules::near(rule)` shorthand. Signed off 2026-12-16: "PlanRules literal (Recommended)".
-2. D9 on locust (open): accept locust's two f32 rows beyond the spread (p = 3 auto kinds timed +2.4 %, +2.8 % repeated,
+2. D9 on locust: accept locust's two f32 rows beyond the spread (p = 3 auto kinds timed +2.4 %, +2.8 % repeated,
    +0.8 % aligned; p = 6 auto untimed +0.9 %, +1.1 % repeated, +1.8 % aligned) as code placement, since no line an
-   evaluation runs changed (recommended); or investigate them further before merging.
+   evaluation runs changed (recommended); or investigate them further before merging. Signed off 2026-12-17: "Accept as
+   placement (Recommended)".

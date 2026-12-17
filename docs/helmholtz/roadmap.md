@@ -1424,8 +1424,8 @@ item is removed only where the task names it.
 - [x] **CHA.5f `Plan`'s near-rule forms folded.** Split from CHA.5 on 2026-12-15 (review 2026-11-19, P6). Record
   `docs/helmholtz/tasks/CHA.5f.md`. `Plan::with_near_rule` and `from_key_types_with_near_rule` removed, the near rule
   passed in `PlanRules` (five constructors); Laplace bit for bit; D9 within noise on Kathleen (693294), on locust but two f32
-  rows of 1–3 % (question 2). *Sign-off:* the user, 2026-12-15: "Include, last, with D9 (Recommended)"; 2026-12-16:
-  "PlanRules literal (Recommended)".
+  rows of 1–3 %, code placement. *Sign-off:* the user, 2026-12-15: "Include, last, with D9 (Recommended)"; 2026-12-16:
+  "PlanRules literal (Recommended)"; 2026-12-17: "Accept as placement (Recommended)".
 - [ ] **CHA.5g `HelmholtzFmm`'s report apart.** Added at the H7 gate (2026-12-16, the user: "Accept all (Recommended)";
   review 2026-12-16, P22, P23), off the priority list; triaged as an Also on CHA.5e, which merged (#388) before the gate.
   *Done when:* `HelmholtzFmm`'s ~55 report getters behind a doc-hidden `HelmholtzReport<'_>` from `fmm.report()`; the
