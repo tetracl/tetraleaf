@@ -64,7 +64,28 @@ Record `docs/helmholtz/tasks/CH4.7b2a.md`. Branch `tbetcke/h-ch4-7b2a`, 2026-12-
 
 ## 3. Errors and times (Kathleen, job 693575)
 
-ERRORS_TABLE
+| class | case | ε | moved | φ rules | φ build | ∇φ rules | ∇φ build | within ε | build s rules, build | evaluate s rules, build | checksums |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | --- | --- | --- | --- |
+| avx512 | w1-10-1e-3-2x20 | 1e-3 | 0 | 1.44e-15 | 1.44e-15 | 1.74e-15 | 1.74e-15 | yes | 0.003104, 0.002995 | 0.00, 0.00 | same |
+| avx512 | w1-100-1e-6-1x40 | 1e-6 | 3 | 7.94e-8 | 7.93e-8 | 2.32e-7 | 2.32e-7 | yes | 0.15, 0.098632 | 0.11, 0.15 | differ |
+| avx512 | w1-100-1e-6-4x10 | 1e-6 | 3 | 7.94e-8 | 7.93e-8 | 2.32e-7 | 2.32e-7 | yes | 0.092343, 0.074635 | 0.08, 0.11 | differ |
+| avx512 | w2-10-1e-3-4x10 | 1e-3 | 0 | 2.42e-15 | 2.42e-15 | 7.13e-15 | 7.13e-15 | yes | 0.004553, 0.004615 | 0.00, 0.00 | same |
+| avx512 | w3-10-1e-3-1x40 | 1e-3 | 1 | 3.88e-5 | 3.88e-5 | 6.58e-5 | 6.58e-5 | yes | 0.027731, 0.005358 | 0.00, 0.01 | differ |
+| avx512 | w3-10-1e-8-4x10 | 1e-8 | 0 | 2.52e-15 | 2.52e-15 | 1.96e-14 | 1.96e-14 | yes | 0.006593, 0.006557 | 0.01, 0.02 | same |
+| avx512 | w3-100-1e-6-1x40 | 1e-6 | 2 | 1.00e-7 | 1.00e-7 | 2.10e-7 | 2.11e-7 | yes | 4.652, 4.805 | 3.57, 3.80 | differ |
+| avx512 | w3-100-1e-6-4x10 | 1e-6 | 2 | 1.00e-7 | 1.00e-7 | 2.10e-7 | 2.11e-7 | yes | 1.431, 1.411 | 2.97, 3.22 | differ |
+| avx512 | w4-sphere-10-1e-3-4x10 | 1e-3 | 3 | 2.68e-5 | 2.68e-5 | 4.77e-7 | 4.77e-7 | yes | 0.142, 0.038655 | 0.04, 0.04 | differ |
+| avx2 | w1-10-1e-3-2x20 | 1e-3 | 0 | 1.40e-15 | 1.40e-15 | 1.74e-15 | 1.74e-15 | yes | 0.003264, 0.003374 | 0.00, 0.00 | same |
+| avx2 | w1-100-1e-6-1x40 | 1e-6 | 3 | 7.94e-8 | 7.93e-8 | 2.32e-7 | 2.32e-7 | yes | 0.146, 0.1 | 0.13, 0.17 | differ |
+| avx2 | w1-100-1e-6-4x10 | 1e-6 | 3 | 7.94e-8 | 7.93e-8 | 2.32e-7 | 2.32e-7 | yes | 0.093825, 0.075222 | 0.09, 0.13 | differ |
+| avx2 | w2-10-1e-3-4x10 | 1e-3 | 0 | 2.40e-15 | 2.40e-15 | 7.13e-15 | 7.13e-15 | yes | 0.00474, 0.00477 | 0.00, 0.00 | same |
+| avx2 | w3-10-1e-3-1x40 | 1e-3 | 1 | 3.88e-5 | 3.88e-5 | 6.58e-5 | 6.58e-5 | yes | 0.025593, 0.006253 | 0.01, 0.01 | differ |
+| avx2 | w3-10-1e-8-4x10 | 1e-8 | 0 | 2.51e-15 | 2.51e-15 | 1.95e-14 | 1.95e-14 | yes | 0.006733, 0.006698 | 0.01, 0.01 | same |
+| avx2 | w3-100-1e-6-1x40 | 1e-6 | 2 | 1.00e-7 | 1.00e-7 | 2.10e-7 | 2.11e-7 | yes | 4.893, 4.62 | 5.11, 5.31 | differ |
+| avx2 | w3-100-1e-6-4x10 | 1e-6 | 2 | 1.00e-7 | 1.00e-7 | 2.10e-7 | 2.11e-7 | yes | 1.418, 1.398 | 4.50, 4.74 | differ |
+| avx2 | w4-sphere-10-1e-3-4x10 | 1e-3 | 3 | 2.68e-5 | 2.68e-5 | 4.77e-7 | 4.77e-7 | yes | 0.142, 0.037999 | 0.06, 0.06 | differ |
+
+One launch per setting: the times are indicative (CH4.7b2b's campaign reads three). The checksums differ wherever a level moves (RCR's rounding against the form's), the same where none does.
 
 ## 4. The waves against the form at n = 1 (CH4.7b1c's misses)
 
