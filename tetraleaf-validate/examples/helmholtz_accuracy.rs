@@ -308,7 +308,7 @@
 //! a table "Work per level and kind", a row per run, level and kind with work or a level-call
 //! time: the level's degree and M2L, the count summed over the ranks (`HelmholtzReport::level_counts`,
 //! M2L in V pairs, its boxes with a V row beside), the last evaluation's level-call seconds summed
-//! over the ranks (`HelmholtzReport::kind_timings`), the per-run constant (the seconds over the count,
+//! over the ranks (`HelmholtzFmm::kind_timings`), the per-run constant (the seconds over the count,
 //! ns per unit) and, for M2L, the diagonal form's barriers summed over the ranks (within the
 //! seconds); then a table "Work model", a row per run: the ranks' measured compute (their
 //! level-call seconds summed) max, min and mean, its max over mean, and with M2L per V pair and per

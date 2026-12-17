@@ -15,8 +15,8 @@ The final comparison (CH9.1, `helmholtz-ch9-1c.md`): ours under every default ÷
 and 0.33 on locust, the 9 flagged runs (kD = 10) all our build (CH4.7). The lanes of 2026-12-12 ended with H9.G; the
 priority list after H9 (2026-12-17) runs in one session: CHA.5f (done, #390), then CH4.7, CHA.6, CHA.8's device part,
 CH7.8, CH9.1a2, CH9.1d. No timed run on the M6. Off the list: eight H4 tasks, CH4.6b, CH4.9c, CH6.1i, CH2.3e, CH2.3g, CH2.3h,
-CH2.1d3d, CH2.1d3c3, CHA.7d4, CHA.7d5, CH8.6c, CH7.5g, CH7.7, CH7.9, CHA.5h, CHA.21 and the other HA tasks; CHA.5g and
-CH8.4 done by name (CH8.4: the table store's octave per node measured, an assignment keeping its parts not worth one). The
+CH2.1d3d, CH2.1d3c3, CHA.7d4, CHA.7d5, CH8.6c, CH7.5g, CH7.7, CH7.9, CHA.21 and the other HA tasks (CHA.5g, CHA.5h and CH8.4
+done, by name; CH8.4: the table store's octave per node measured, an assignment keeping its parts not worth one). The
 project was renamed tetraleaf on 2026-11-21. The history of this line until H6.G is in
 `progress.md` and in this file's history (`git show 4b5b37f:docs/helmholtz/roadmap.md`); until H1.G
 in `git show 8475009:docs/helmholtz/roadmap.md`; until the H4 gate in `git show
@@ -1370,14 +1370,11 @@ item is removed only where the task names it.
   hooks, `report()`); 60 getters on the hidden `HelmholtzReport` (`helmholtz/fmm/report.rs`); `HelmholtzTuning`'s consumers
   outside the crate (validate's harness, `spikes/census`) named, no feature; 27 harness lines' rows the same as `main`'s
   but one caption naming the getter.
-- [ ] **CHA.5h The report's public types and the facade's last choices.** Added at CHA.5g (its self-review), off the
-  priority list. Since CHA.5g, the public types read only through the hidden `HelmholtzReport` (`HelmholtzBuildTimings`,
-  `LevelMemory`, `GlobalLocalsReport`, `LeafVShape`, `TableTimings`, `HelmholtzDeviceCounters`, `Regime`) are documented
-  while their source is not, and public docs (`HelmholtzFmmBuilder::max_points_per_leaf`, `table_store`,
-  `NodeTables::Auto`, the module's P2P note) name the hidden report. *Done when:* each type hidden or kept with its
-  reason; `placement` and `device_counters` (where each kind ran under the public `backend`) and `build_timings`,
-  `kind_timings` (profiling) decided, facade or report, against Laplace's `Fmm`, which keeps them; every output bit for
-  bit. *Needs:* CHA.5g.
+- [x] **CHA.5h The report's public types and the facade's last choices.** Added at CHA.5g (its self-review), off the
+  priority list, taken by name. Record `docs/helmholtz/tasks/CHA.5h.md`. `placement`, `device_counters`, `build_timings`,
+  `kind_timings` and `max_points_per_leaf` back on `HelmholtzFmm`, as Laplace's `Fmm` gives them (20 public methods, the
+  report 55; `operator` stays on the report); `LevelMemory`, `GlobalLocalsReport`, `LeafVShape` doc-hidden with their one
+  source; public docs name no report getter; the A/B's 27 harness lines the same as `main`'s.
 - [ ] **CHA.6 One plane-wave M2L traversal.** Review L2. The slot table, the parent runs
   and the split by child of `operator_plane_wave.rs` and
   `helmholtz/operator_plane_wave.rs` in `driver.rs`, generic over a small kernel trait

@@ -375,7 +375,7 @@ pub fn check_pruning(scenario: &Scenario, comm: &SimpleCommunicator) -> bool {
     );
 
     // On the pruned levels: zero expansions and no level call; some unpruned M2L timed.
-    // Every kind but P2P (Helmholtz CHA.7c: by `HelmholtzReport::kind_timings`, in place of the
+    // Every kind but P2P (Helmholtz CHA.7c: by `HelmholtzFmm::kind_timings`, in place of the
     // operator's `m2l_times` and `kind_times`).
     let far: Vec<Vec<Duration>> = OperatorKind::ALL
         .into_iter()

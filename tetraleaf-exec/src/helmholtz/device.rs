@@ -18,7 +18,7 @@
 //! [`HelmholtzOperator`] runs it, on the same data, in the same order, so a kind on the host
 //! gives the host FMM's bits. P2P (Helmholtz CH7.2c), the leaf operators P2M, L2P, M2P and
 //! P2L (CH7.3d) and the translations M2M, L2L and M2L (CH7.1b) run on the device
-//! (`HelmholtzReport::placement`), M2L on the levels whose M2L
+//! ([`HelmholtzFmm::placement`](super::fmm::HelmholtzFmm::placement)), M2L on the levels whose M2L
 //! is Rotation's (CH7.1b), the diagonal form's (CH7.4b), Batched's or Dense's (CH7.1c) or the
 //! exponential M2L's (CH7.5d2), and Classes' levels on the host;
 //! [`HelmholtzFmmBuilder::host_fallback`](super::fmm::HelmholtzFmmBuilder::host_fallback) puts any

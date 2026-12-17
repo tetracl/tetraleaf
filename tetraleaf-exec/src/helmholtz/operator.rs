@@ -373,7 +373,7 @@
 //! Every level call of the Helmholtz FMM, of every kind and under every setting, is timed on
 //! the calling thread's clock per level and kind by the crate's one timing wrapper, outside
 //! the operator
-//! (`HelmholtzReport::kind_timings`; Helmholtz
+//! ([`HelmholtzFmm::kind_timings`](crate::helmholtz::HelmholtzFmm::kind_timings); Helmholtz
 //! CHA.7c, before it the operator's own `m2l_times`, `p2p_times` and `kind_times` of CH6.2b,
 //! CH4.0d2 and CH4.0d3): two clock reads per call, no value changed. The exponential M2L's
 //! level call also times its two passes per chunk, vector and frame, the waves and merge and
@@ -2323,7 +2323,7 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
     /// The wall time of the exponential M2L's two passes on each level since the tables were
     /// last chosen (Helmholtz CH6.2d): one entry per level, zero where no level call ran merge
     /// and shift; within the level's M2L time
-    /// (`HelmholtzReport::kind_timings`). This
+    /// ([`HelmholtzFmm::kind_timings`](crate::helmholtz::HelmholtzFmm::kind_timings)). This
     /// rank's, on the calling thread's clock.
     pub fn plane_wave_times(&self) -> &[PlaneWaveTimes] {
         &self.plane_wave_times
@@ -3142,7 +3142,7 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
     /// The diagonal level calls' times per level since the operator's M2L was last chosen
     /// ([`DiagonalTimes`]; Helmholtz CH4.2b2): one entry per level, zero where no diagonal
     /// level call ran; the passes within the level's M2L time
-    /// (`HelmholtzReport::kind_timings`).
+    /// ([`HelmholtzFmm::kind_timings`](crate::helmholtz::HelmholtzFmm::kind_timings)).
     /// This rank's.
     pub fn diagonal_times(&self) -> &[DiagonalTimes] {
         &self.diagonal_buffer.times
