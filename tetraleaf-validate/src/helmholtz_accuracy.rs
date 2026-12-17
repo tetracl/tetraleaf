@@ -3137,7 +3137,7 @@ pub fn run_output<C: CommunicatorCollectives>(
             comm.all_reduce_into(&local, &mut most, SystemOperation::max());
             [fewest as usize, most as usize]
         },
-        form_choices: fmm.report().operator().form_choices().to_vec(),
+        form_choices: fmm.report().form_choices().to_vec(),
     };
     Ok(Run {
         row,

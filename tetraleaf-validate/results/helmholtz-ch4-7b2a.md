@@ -47,7 +47,7 @@ Record `docs/helmholtz/tasks/CH4.7b2a.md`. Branch `tbetcke/h-ch4-7b2a`, 2026-12-
 
 ## 2. The levels moved (Kathleen; AVX-512 and AVX2 alike)
 
-| case | level | form | form's cost s | RCR's cost s | runs |
+| case | level | form | form's cost, thread-s | RCR's cost, thread-s | runs |
 | --- | ---: | --- | ---: | ---: | --- |
 | W3, kD = 10, 10⁻³, 1 × 40 | 2 | Batched | 0.098 | 0.004 | RCR |
 | W4 sphere, kD = 10, 10⁻³, 4 × 10 | 2, 3, 4 | Batched | 0.095, 0.141, 0.279 | 0.003, 0.015, 0.050 | RCR |
@@ -58,7 +58,9 @@ Record `docs/helmholtz/tasks/CH4.7b2a.md`. Branch `tbetcke/h-ch4-7b2a`, 2026-12-
 | W3, kD = 100, 10⁻⁶ | 5 | the waves (1,599 waves) | 47.19 | 51.73 | kept |
 
 - On Batched's levels the build decides: 0.06–0.25 s of matrices (× λ) against milliseconds of RCR's tables.
-- On the large cases' levels it is the evaluation: the cost model prices RCR's pairs below the form's and the waves' there,
+- On the large cases' levels it is the evaluation, and every such move made the evaluation slower in the runs (W1 at
+  kD = 100: 0.11 → 0.15 s; W3: 1.04–1.08×), the opposite of the model's prediction. The cost model prices RCR's pairs
+  below the form's and the waves' there,
   against the time rule (`DiagonalCosts`), which CH4.7b1c found right on these levels within 1.05× (it took the form on W1's
   levels 2–4 and on W3's level 2). The cost model's M2L constants carry 4–44 % (CHA.7d3).
 
@@ -89,7 +91,8 @@ One launch per setting: the times are indicative (CH4.7b2b's campaign reads thre
 
 ## 4. The waves against the form at n = 1 (CH4.7b1c's misses)
 
-The rule moves a form only to RCR. It never moves the waves to the form, whose tables cost more to build. CH4.7b1c's runs
+The rule moves a form only to RCR. It never moves the waves to the form, whose tables cost more to build (CH4.7b1c's
+runs: on locust's W1 at kD = 200, 10⁻⁷, level 4, the form's 0.084 thread-s against the waves' 0.057). CH4.7b1c's runs
 give each setting's build plus one evaluation (medians of three launches). The `form` setting forces the form wherever a
 class passes, not only on the missed level, so the comparison is per case:
 
@@ -125,6 +128,10 @@ NEON and AVX2, the case whose level-4 miss is the largest. CH4.7b2b's campaign r
 - The first Kathleen run (job 693574) found the waves counted on V-free levels. It was fixed and rerun (job 693575); both
   runs are kept.
 - The `form` stage went into CH4.7a's runs script rather than a new one: the same cases, splits and gate.
+- The plan's "priced by the model at n = 1" for CH4.7b1c's misses became the measured build plus one evaluation per
+  case (§4).
+- "Bit for bit the override" holds with the near rules off (the test's setting). Under the defaults the override would
+  re-price the V crossover by RCR (record, "The rule's known biases").
 
 ## Reproduction
 

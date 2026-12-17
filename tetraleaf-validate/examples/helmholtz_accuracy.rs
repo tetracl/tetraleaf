@@ -2255,8 +2255,6 @@ fn main() {
                     })
                     .collect()
             };
-            // The rows of the table "M2L tables by level" (Helmholtz CH2.2b3b): a row per
-            // family and level with a part, built or reused.
             // The rows of the table "Form choice" (Helmholtz CH4.7b2a): a row per level the form
             // choice on the build weighed.
             let form_lines = |row: &Row| -> Vec<String> {
@@ -2280,6 +2278,8 @@ fn main() {
                     })
                     .collect()
             };
+            // The rows of the table "M2L tables by level" (Helmholtz CH2.2b3b): a row per
+            // family and level with a part, built or reused.
             let family_lines = |row: &Row| -> Vec<String> {
                 let mut lines = Vec::new();
                 for family in &row.family_tables {

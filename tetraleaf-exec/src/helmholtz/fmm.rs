@@ -1407,6 +1407,7 @@ pub struct HelmholtzTuning {
     top_bytes: TopBytes,
     /// The pool's cap by the points (Helmholtz CH4.7a).
     points_per_thread: PointsPerThread,
+    /// The rule of each level's M2L form (Helmholtz CH4.7b2a).
     form_choice: FormChoice,
     /// Where the multipole exchange keeps its buffers (Helmholtz CH8.8).
     multipole_buffers: MultipoleBuffers,
@@ -2174,8 +2175,10 @@ pub enum FormChoice {
     /// the form the rules give it (Batched's matrices, the waves, the diagonal form). The builds are
     /// `TableBuildCosts`' of the machine class, the evaluations the cost model's
     /// ([`HelmholtzCosts`]) on the level's agreed V pairs and boxes, λ the class's load factor
-    /// (`rules::build_load_factor`). A level it moves is bit for bit the same level under an
-    /// [`M2lOverride`] to RCR.
+    /// (`rules::build_load_factor`). A level it moves runs as under an [`M2lOverride`] to RCR (its
+    /// degree, tables and level call), on the plan the near rules built for the form the rules
+    /// gave it: bit for bit the override's output with the near rules off, where the override's
+    /// V crossovers (priced by RCR) do not move the plan.
     Build {
         /// The evaluations the build is weighed against (at least 1).
         evaluations: u64,

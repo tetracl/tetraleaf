@@ -157,8 +157,26 @@ NEON's moved levels and their errors. Kathleen: jobs 693574 (superseded by the f
 Under the lane rules of 2026-12-17 (#405: every question takes the recommended option), none were left open. The plan's
 three decisions were the user's (above).
 
+## The rule's known biases (the self-review)
+
+- One copy's build is weighed against the evaluation summed over the ranks; the waves' tables are built by every rank.
+- `LevelShape::targets` counts every box of the level, not only those with a V row, which favours RCR a little.
+- The per-call constant is counted once, not once per rank.
+- A diagonal level's own RCR tables (classes off the form) are left out of the form's build.
+- "Bit for bit the override" holds with the near rules off. Under the defaults an override prices the V crossover by RCR,
+  while the rule keeps the plan the near rules built for the form.
+- On CH4.5's large cases every move the evaluation decided made the evaluation slower (§2–§3 of the report): the cost
+  model's M2L constants disagree with the time rule there. That is an Also on CH4.7b2b.
+
 ## Deviations
 
+- The getter is `HelmholtzReport::form_choices` (and the operator's), not `build_choice()`. The rule is applied in
+  `fmm.rs`'s build, not `fmm/build.rs`. The operator setter is `with_form_choice`.
+- The test's moved levels are the form's and the waves' (no Batched level on its scenario). Batched's moves are shown by
+  the Kathleen runs on the flagged cases. The test also holds each level's build part to the built operator's model (n = 1
+  against n = 2).
+- The plan's "the waves against the form at ε ≤ 10⁻⁷ priced by the model at n = 1" is priced instead by CH4.7b1c's
+  measured build plus one evaluation per case (report §4), which needs no model.
 - λ was read from CH4.7b1b's data, which predates the plan's reading.
 - The large-n test became "consistent and monotone in n" (above).
 - The waves counted on V-free levels: found by the first Kathleen run, fixed, checked by `check_wave_tables`, rerun.

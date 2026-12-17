@@ -920,9 +920,13 @@ CH4.8a, CH4.8b and H4.G condensed at its second run (2026-11-25), in full in `gi
   runs, CH4.5 §3.4's six Kathleen rows and CH4.5's large cases, on Kathleen and locust, reads the adoption rule above per
   class; the default changed where it passes (the calibrations made under the old default listed and each said to bind or
   not); each flagged run against FMM3D's call, those that stay named with the cause. *Needs:* CH4.7b2a, CH4.7b2c,
-  CH4.7b2d. *Machines:* Kathleen, locust.
+  CH4.7b2d. *Machines:* Kathleen, locust. Also (CH4.7b2a §2–§3): CH4.7b2a moves a level only to RCR, so "each level's form
+  minimises build plus n evaluations" is met over {the rules' form, RCR}; and on CH4.5's large cases its moves decided by
+  the evaluation (the cost model's M2L against the time rule) made the evaluation slower (W1 at kD = 100: 0.11 → 0.15 s;
+  W3: 1.04–1.08×). The campaign reads whether to restrict the moves to levels where the build decides.
 - [ ] **CH4.7b2c The counted quadrature handed to the build.** *Done when:* `PlaneWaveM2l::build` takes a level's quadrature
-  where the operator counted it first (the `Global` weights on several ranks, Yukawa's Auto choice), so that no level
+  where the operator counted it first (the `Global` weights on several ranks, Yukawa's Auto choice, CH4.7b2a's form choice
+  on every waves level with V pairs), so that no level
   counts its nodes twice; the tables bit for bit; the build's "replan" and waves parts against `main` on CH4.5's large cases
   at 4 × 10 and 4 × 18 (three launches). *Needs:* CH4.7b1b. *Machines:* Kathleen, locust.
 - [ ] **CH4.7b2d The pool by planned work, and the one-leaf path.** *Done when:* the pool's threads capped by the planned

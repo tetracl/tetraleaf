@@ -3699,7 +3699,8 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
         self
     }
 
-    /// The form choice's levels and costs (Helmholtz CH4.7b2a; [`LevelFormChoice`]), empty without it.
+    /// The form choice's levels and costs (Helmholtz CH4.7b2a; [`LevelFormChoice`]), empty without it;
+    /// the FMM's `HelmholtzReport::form_choices`.
     #[doc(hidden)]
     pub fn form_choices(&self) -> &[LevelFormChoice] {
         &self.kernel.form_choices
