@@ -169,10 +169,31 @@ Stages (one setting per launch, A B B A order where two settings compare):
 - Coordination: CH4.7b2a (fmm-lane-locust) changes the M2L choice in the same build; the rule here reads the planned
   forms, whatever chooses them. Timed runs on locust and Kathleen announced to it before they start.
 
+## As built (changes after the plan)
+
+- **The pool's place** (item 3): the plan built the pool after step 6 under a work cap, with an early points-cap pool
+  only where a step before the plan ran on it. Kathleen's `large` stage showed W1 and W3 at kD = 100 at 1 × 40 evaluating
+  1.20–1.28× slower at the same 40 threads; a diagnostic (jobs 693580–693582) found the late pool's threads starting on the
+  build's NUMA node (41 busy threads on 21 physical cores) and spreading slowly. The rule now keeps CH4.7a's pool from
+  step 2 and builds a new one only where the work cap's count differs (report §4); the lazy early pool is gone.
+- `large-ab` (A B B A A B on the large cases) added to the runs; the tables keyed by class (AVX-512 and AVX2 share names).
+
+## Decisions taken as recommended
+
+Under the lane rules of 2026-12-17 (#405: "every question takes the recommended option"), recorded here and in the PR:
+
+1. The split of CH4.7b2d into CH4.7b2d1 and CH4.7b2d2, both on the list (this plan).
+2. AVX2 keeps the points cap: its reading chose 8 ms (the plan's tie rule) and the adoption failed (W1 at kD = 10, 1.24);
+   no re-reading at AVX2's best mean (2 ms), which would change the reading after the data. 8 ms stays opt-in.
+3. The pool's placement as built (above): the evidence called for it; the large cases unchanged.
+4. NEON's default by the same readings once locust's runs read; until then the points cap.
+
 ## Pending runs
 
-(Filled in step 6.)
+- locust (NEON): `GATE=1 tools/helmholtz/ch4-7b2d1-runs.sh <out> threads` then `W_SECONDS=<its w> … cap` and `large`, after
+  the mac lane's CHA.6b runs (its "done", expected about 00:30 UTC); decides NEON's w and default.
+- Kathleen: `check.sbatch root strict` (the workspace checks).
 
 ## Open questions
 
-(None yet.)
+None (the lane rules take each as recommended).
