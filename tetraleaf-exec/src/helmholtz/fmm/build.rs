@@ -433,7 +433,7 @@ where
         let shapes = builder.plan_shapes(plan, counts, self.densities, self.domain, agreed, comm);
         let operator =
             builder.operator::<T>(*self.densities, self.domain, levels, agreed, shapes)?;
-        let costs = builder.agreed_level_costs(&operator, agreed.isa, comm);
+        let costs = builder.agreed_level_costs(&operator, agreed.isa, &[], comm);
         drop(operator);
         let exchange = SourceExchange::<u8>::new(plan, comm, &counts.0, 1)
             .map_err(|error| FmmError::Evaluator(EvaluatorError::Exchange(error)))?;
@@ -1011,11 +1011,13 @@ impl HelmholtzFmmBuilder {
     /// `HelmholtzCosts::level_costs` with `HelmholtzTuning::cost_model`'s
     /// constants or those of `isa`'s class), the largest of each over the ranks (one all-reduce;
     /// constraint 9: ranks of different classes weigh alike). The weights of the work-weighted cut
-    /// (Helmholtz CHA.7e2) and of the assigned `Global` locals (CH8.6b).
+    /// (Helmholtz CHA.7e2) and of the assigned `Global` locals (CH8.6b). No waves are counted on
+    /// the levels `uncounted` names (Helmholtz CH4.7b1a: levels whose boxes no weight prices by M2L).
     pub(super) fn agreed_level_costs<T, S, C>(
         &self,
         operator: &HelmholtzOperator<T, S>,
         isa: Isa,
+        uncounted: &[bool],
         comm: &C,
     ) -> Vec<LevelCosts>
     where
@@ -1023,7 +1025,7 @@ impl HelmholtzFmmBuilder {
         S: TableState,
         C: CommunicatorCollectives,
     {
-        let work = operator.planned_level_work(self.tuning.pair_calls);
+        let work = operator.planned_level_work_counting(self.tuning.pair_calls, uncounted);
         // Dipole sources scale P2P, P2M and P2L (Helmholtz CH9.0c2b).
         let local = self
             .priced_cost_model(isa)
@@ -1612,11 +1614,83 @@ impl HelmholtzFmmBuilder {
         let final_parent = Cell::new(None);
         let v_final =
             |pair: VPair| v_rule(pair, crossovers, grouped, (all_keys, counts), &final_parent);
+        let after_levels = after.as_deref().unwrap_or(crossovers);
+        let runs_waves: Vec<bool> = (0..crossovers.len())
+            .map(|l| planned_m2l.get(l) == Some(&HelmholtzM2l::PlaneWave))
+            .collect();
+        // A raised level converts the first plan's pairs and those its new crossover adds:
+        // per (parent, source) where the level keeps its waves, per pair elsewhere. So the V
+        // lists lie within the first plan's (every buffer sized from it holds), and every
+        // plan stays exact under the M2L the level runs.
+        let v_pairs_after = |pair: VPair| {
+            let level = morton::level(pair.target);
+            if !raised[level] {
+                v_final(pair)
+            } else if runs_waves[level] {
+                counts.is_some_and(|counts| {
+                    v_group(pair, after_levels[level], (all_keys, counts), &near.parent)
+                })
+            } else {
+                v_final(pair) || ((pair.sources * pair.targets) as f64) < after_levels[level]
+            }
+        };
         // The assigned `Global` locals (Helmholtz CH8.6b): the setting is agreed in step 2, the
         // constants by one all-reduce, so every rank weighs every box alike.
         let assign =
             self.tuning.global_assignment == super::GlobalAssignment::Assigned && comm.size() > 1;
-        let costs = assign.then(|| self.agreed_level_costs(operator, agreed.isa, comm));
+        // The raised levels the second plan will leave with no V pair on any rank (Helmholtz
+        // CH4.7b1a): the first plan's V pairs there that the second plan's rule keeps, summed over
+        // the ranks (one all-reduce, on every rank where the plan is built again). Their boxes
+        // have no V entry, so no weight reads their M2L constants: those count no waves, and no
+        // quadrature is built for them. Held to the second plan's own count below.
+        let predicted_free: Option<Vec<bool>> = (replanned && assign).then(|| {
+            let index = plan.index();
+            let leaf = |l: usize, i: usize| {
+                matches!(index.kind(l, i), KeyType::LocalLeaf | KeyType::GhostLeaf(_))
+            };
+            let kept = |l: usize, t: usize, s: usize| {
+                if !matches!(index.kind(l, t), KeyType::LocalLeaf) || !leaf(l, s) {
+                    return true;
+                }
+                let (target, source) = (index.key(l, t), index.key(l, s));
+                let pair = counts.and_then(|counts| {
+                    Some(VPair {
+                        target,
+                        source,
+                        sources: counts.sources(source)?,
+                        targets: counts.targets(target)?,
+                    })
+                });
+                pair.is_none_or(|pair| !v_pairs_after(pair))
+            };
+            let local: Vec<u64> = (0..plan.nlevels())
+                .map(|l| {
+                    if raised.get(l) != Some(&true) {
+                        return 0;
+                    }
+                    let v = plan.level(l).v();
+                    (0..v.nrows())
+                        .filter(|&t| plan.computes(l, t))
+                        .map(|t| {
+                            let sources = v.row(t).0;
+                            sources.iter().filter(|&&s| kept(l, t, s as usize)).count() as u64
+                        })
+                        .sum()
+                })
+                .collect();
+            let pairs = reduced(comm, &local, SystemOperation::sum());
+            (0..pairs.len())
+                .map(|l| raised.get(l) == Some(&true) && pairs[l] == 0)
+                .collect()
+        });
+        // The test hook `m2l_tables_everywhere` counts every level (the trusted path).
+        let costs = assign.then(|| {
+            let uncounted = match &predicted_free {
+                Some(free) if !self.tuning.m2l_tables_everywhere => &free[..],
+                _ => &[],
+            };
+            self.agreed_level_costs(operator, agreed.isa, uncounted, comm)
+        });
         let leaf_points = agreed.max_points_per_leaf;
         let weight = |global: GlobalBox| {
             let costs = costs
@@ -1635,26 +1709,6 @@ impl HelmholtzFmmBuilder {
             // ghost leaves numbered, so the second plan takes a fresh index of the octree.
             drop(plan);
             let index = BoxIndex::of_octree(&tree.octree).map_err(FmmError::Plan)?;
-            let after = after.as_deref().unwrap_or(crossovers);
-            let runs_waves: Vec<bool> = (0..crossovers.len())
-                .map(|l| planned_m2l[l] == HelmholtzM2l::PlaneWave)
-                .collect();
-            // A raised level converts the first plan's pairs and those its new crossover adds:
-            // per (parent, source) where the level keeps its waves, per pair elsewhere. So the V
-            // lists lie within the first plan's (every buffer sized from it holds), and every
-            // plan stays exact under the M2L the level runs.
-            let v_pairs_after = |pair: VPair| {
-                let level = morton::level(pair.target);
-                if !raised[level] {
-                    v_final(pair)
-                } else if runs_waves[level] {
-                    counts.is_some_and(|counts| {
-                        v_group(pair, after[level], (all_keys, counts), &near.parent)
-                    })
-                } else {
-                    v_final(pair) || ((pair.sources * pair.targets) as f64) < after[level]
-                }
-            };
             let leaf_pairs = |pair: LeafPair| near.leaf_pair(pair);
             let rules: NearPredicates<'_> = (Some(&leaf_pairs), Some(&v_pairs_after));
             plan_on(
@@ -1709,6 +1763,14 @@ impl HelmholtzFmmBuilder {
                 .map(|l| raised.get(l) == Some(&true) && pairs[l] == 0)
                 .collect::<Vec<bool>>()
         });
+        // The prediction the weights read, held to the second plan (agreed values, so it fails on
+        // every rank or on none): its V lists lie within the first plan's.
+        if let (Some(predicted), Some(free)) = (&predicted_free, &v_free) {
+            debug_assert_eq!(
+                predicted, free,
+                "the raised levels predicted without V pairs against the second plan's"
+            );
+        }
         Ok(After {
             plan,
             after,

@@ -2341,7 +2341,9 @@ pub struct HelmholtzBuildTimings {
     /// constants (an all-reduce) and the plan with the rule (two builds and an all-gather). Before
     /// the tables since Helmholtz CH4.7a, with the levels' planned degrees and M2L (the operator's
     /// choice without its tables) and, where the plan was built again, the count of its V pairs per
-    /// level (an all-reduce).
+    /// level (an all-reduce); under the assigned locals also the first plan's V pairs that the
+    /// second keeps on the raised levels (an all-reduce, Helmholtz CH4.7b1a: no waves counted for
+    /// a level left without them).
     pub replan: Duration,
     /// The evaluator: the stores and the exchanges.
     pub evaluator: Duration,

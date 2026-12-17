@@ -6,7 +6,7 @@ use core::ops::Range;
 use std::sync::PoisonError;
 use std::time::{Duration, Instant};
 
-use tetraleaf_math::{Complex, Layout};
+use tetraleaf_math::Layout;
 use tetraleaf_octree::morton;
 use tetraleaf_plan::lists::VList;
 use tetraleaf_plan::operator::M2l;
@@ -19,7 +19,7 @@ use tetraleaf_tables::helmholtz::plane_wave::{PlaneWaveLevel, PlaneWaveLevelScra
 use tetraleaf_tables::plane_wave::geometry::slot_of;
 use tetraleaf_tables::plane_wave::{CHILDREN, Direction, MergeGeometry, SLOTS};
 
-use super::{HelmholtzOperator, Kernel, PoolParts, Scratch, SimdScalar};
+use super::{HelmholtzOperator, Kernel, Scratch, SimdScalar};
 use crate::driver::{BoxCall, parent_pieces};
 
 /// The slot of the source of V pair (child index o, offset index d) at `8 d + o`, or
@@ -119,9 +119,10 @@ impl<T: SimdScalar> PlaneScratch<T> {
     }
 }
 
-/// Per level, the precision and waves per direction of a level with waves left without its
-/// tables, having no V pair on any rank (Helmholtz CH8.5); `None` elsewhere.
-pub(super) type WavesLeftOut = Vec<Option<(Precision, usize)>>;
+/// Per level, the precision of a level with waves left without its tables, having no V pair on
+/// any rank (Helmholtz CH8.5); `None` elsewhere. Its waves per direction are counted when a report
+/// asks ([`HelmholtzOperator::plane_wave_waves`]), never in the build (Helmholtz CH4.7b1a).
+pub(super) type WavesLeftOut = Vec<Option<Precision>>;
 
 impl<T: SimdScalar> Kernel<T> {
     /// The exponential M2L's tables of `level`, or `None` where the level runs another M2L.
@@ -130,9 +131,9 @@ impl<T: SimdScalar> Kernel<T> {
         self.plane_waves.as_ref().and_then(|m2l| m2l.level(level))
     }
 
-    /// The precision and waves per direction of `level` if its M2L is the exponential one but
-    /// it took no tables, having no V pair on any rank (Helmholtz CH8.5); `None` elsewhere.
-    pub(super) fn wave_left_out(&self, level: usize) -> Option<(Precision, usize)> {
+    /// The precision of `level` if its M2L is the exponential one but it took no tables, having
+    /// no V pair on any rank (Helmholtz CH8.5); `None` elsewhere.
+    pub(super) fn wave_left_out(&self, level: usize) -> Option<Precision> {
         self.waves_left_out.get(level).copied().flatten()
     }
 
@@ -154,14 +155,12 @@ impl<T: SimdScalar> Kernel<T> {
 
     /// The levels with waves of `precisions` (the choice, `level_degrees`') split into those
     /// that take their tables and those left out, the levels without a V pair on any rank
-    /// (Helmholtz CH8.5), each of these with its precision and waves per direction (the
-    /// quadrature's, as `planned_level_work` counts them). Under the test hook
-    /// `m2l_tables_everywhere` no level is left out.
+    /// (Helmholtz CH8.5), each of these with its precision. No quadrature is built for a level
+    /// left out: its waves per direction are counted when a report asks (Helmholtz CH4.7b1a).
+    /// Under the test hook `m2l_tables_everywhere` no level is left out.
     pub(super) fn split_waves(
         &self,
-        k_root: Complex<f64>,
         precisions: Option<&[Option<Precision>]>,
-        parts: &PoolParts<'_>,
     ) -> (Option<Vec<Option<Precision>>>, WavesLeftOut) {
         let Some(precisions) = precisions else {
             return (None, Vec::new());
@@ -173,18 +172,12 @@ impl<T: SimdScalar> Kernel<T> {
         if left.iter().all(Option::is_none) {
             return (Some(precisions.to_vec()), Vec::new());
         }
-        let waves = self.wave_counts(k_root, &left, parts);
         let built: Vec<Option<Precision>> = (0..precisions.len())
             .map(|l| precisions[l].filter(|_| !leave_out(l)))
             .collect();
         // Every level with waves left out: nothing to build.
         let built = built.iter().any(Option::is_some).then_some(built);
-        let left_out = left
-            .iter()
-            .zip(waves)
-            .map(|(q, waves)| q.map(|q| (q, waves)))
-            .collect();
-        (built, left_out)
+        (built, left)
     }
 
     /// The pair body on a level with waves: each vector's pair translated along the
