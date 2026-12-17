@@ -771,13 +771,22 @@ pub const TABLE_BUILD_COSTS_X86: TableBuildCosts = TableBuildCosts {
     ],
 };
 
-/// [`TableBuildCosts`] of NEON (locust, Neoverse-V2, one thread; the M6 takes them unmeasured).
+/// [`TableBuildCosts`] of NEON (locust, Neoverse-V2, one thread, 2026-12-17; the M6 takes them
+/// unmeasured), the ranges of [`TABLE_BUILD_COSTS_X86`].
 pub const TABLE_BUILD_COSTS_NEON: TableBuildCosts = TableBuildCosts {
-    rcr_m2l: [0.0; 3],
-    batched: [0.0; 3],
-    diagonal: [0.0; 4],
-    plane_wave: [[0.0; 4]; 3],
-    quadrature: [[0.0; 2]; 3],
+    rcr_m2l: [62877.0, 0.0, 278.086],
+    batched: [1.39853e6, 4956.93, 410.526],
+    diagonal: [2.34469e6, 3539.32, 0.0, 0.0],
+    plane_wave: [
+        [5.59456e6, 4030.83, 0.0, 598.181],
+        [5.59456e6, 4030.83, 0.0, 598.181],
+        [1.10253e7, 0.0, 0.0, 636.16],
+    ],
+    quadrature: [
+        [8.41729e6, 1.11362e6],
+        [8.41729e6, 1.11362e6],
+        [1.44604e7, 1.21766e6],
+    ],
 };
 
 /// The [`TableBuildCosts`] of the machine class of `isa`: NEON's for NEON, x86's for AVX-512, AVX2
