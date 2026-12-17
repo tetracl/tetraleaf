@@ -143,10 +143,37 @@ case's build and evaluation against `base`, median of three, with the spread; no
   CHA.7d3, fitted per thread-second; the near rules' constants) are counted per thread, not per pool, so they still
   bind. The report says so for each.
 
+## Outcome
+
+Report `tetraleaf-validate/results/helmholtz-ch4-7a.md`. G per class by the reading above: x86 1024 (AVX-512's 1.015,
+within 2 % of 512's 1.009), NEON 256 (1.044); AVX2's own reading 512, one grid step away, so x86's by the rule (question
+1). The cap alone: locust 0.732, Kathleen AVX-512 0.933, AVX2 1.055; against `main` locust 0.721, Kathleen 1.054; every
+checksum the same; the cap binds on no large case. The V rule after the plan empties Kathleen's W3 at kD = 10, 10⁻⁸ (all
+3,096 pairs), but its 40 ms are the waves' quadrature, which the level's choice and count need: the leave-out saves the
+shift tables and buffers only (report §6); the quadrature goes to CH4.7b1 (an Also), the cap by work and the one-leaf
+path to CH4.7b2 (Alsos).
+
+## Deviations
+
+- Implemented before its tests (the cap and the step order first, the tests on the same day before any commit): the
+  plan's order "tests first" not kept; every test was run against the change and the trusted paths named above.
+- locust's first `threads` run kept the cap on (the example's rows did not take the new field; fixed in 30fbf700) and
+  NEON's G was first read from it (512); the valid rerun reads 256, and `ab`, `large` were rerun at 256 (report §8).
+- Kathleen's first `threads` job ran a stale `tetraleaf-exec` (rsync mtimes); rerun after touching the files.
+- G's reading interpolates in log₂ t where the rule's count was not measured.
+- A stage `cap` added after `ab` (the cap apart from the leave-out and `main`'s millisecond cells); it decides nothing.
+- `helmholtz_node`'s RCR case takes 8 points per leaf: at 32 its second level with stored M2L blocks had no V pair.
+- `helmholtz_accuracy`'s table "Build" prints to the microsecond below 0.1 s (CH9.1c2's `compare` rule).
+- Two empty files (`docs/helmholtz/tasks/CHA.5g.md`, `tetraleaf-exec/src/helmholtz/fmm/report.rs`) created by a `touch`
+  of `git diff --name-only origin/main` after another worktree's fetch, removed before the merge of `origin/main`.
+
 ## Pending runs
 
-(filled in step 6)
+None.
 
 ## Open questions
 
-(none yet)
+1. AVX2's points per thread: its own reading gives 512 (geometric mean 1.017 against the best thread count; 1024's
+   1.110), one grid step from x86's 1024, so the plan's rule gives it 1024, where the cap alone measures 1.055 (W3 at
+   kD = 10: 1.11 at 10⁻³, 1.18 at 10⁻⁸). *Recommended:* AVX2 its own 512 (a change to `machine.rs`'s AVX2 table and the
+   pin, no rerun: `threads` read it). Alternative: keep the rule's 1024.

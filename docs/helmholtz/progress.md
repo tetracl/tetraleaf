@@ -9498,3 +9498,34 @@ request, using this template:
 - **Laplace:** not touched, but for one doc comment in `fmm.rs`, of a crate-private function.
 - **Follow-ups:** CHA.5h (the report's public types; `placement`, `device_counters`, `build_timings`, `kind_timings`
   facade or report), off the list.
+
+## 2026-12-17: CH4.7a The build's fixed steps on small trees
+- **Done** (`/next-task CH4.7`, item 2 of the priority list after H9; CH4.7 split at the plan into CH4.7a, b1, b2 on the
+  list and c off it, the user: "a, b1, b2 on; c off (Recommended)"): the pool built after step 2, its threads capped at
+  ⌈n / G⌉ by the most points one rank passes (`HelmholtzTuning::points_per_thread`, `PointsPerThread`,
+  `rules::capped_threads`, `default_points_per_thread`; G 1024 on x86, 256 on NEON, `helmholtz/machine.rs`); the V rule
+  after the plan before the tables (on `HelmholtzOperator::planned_levels`), a level it leaves with no V pair taking no
+  M2L tables (`with_v_free_levels`), RCR's M2L tables and blocks only on levels with V pairs; the harness's
+  `--points-per-thread`, "pool" and `Row::pool_threads`, "Build" to the microsecond. Report
+  `tetraleaf-validate/results/helmholtz-ch4-7a.md`, record `docs/helmholtz/tasks/CH4.7a.md`.
+- **Findings:**
+  - The cap alone (the same binary, A B B A A B, three launches): locust 0.732 of build plus one evaluation over the six
+    flagged small cases (W2 at kD = 10 0.57–0.66), Kathleen AVX-512 0.933 (W1, W2 0.79, 0.86; W3 at 10⁻⁸ 1.06), AVX2 at
+    x86's 1024 1.055 (question 1). Against `main`: locust 0.721, Kathleen 1.054; every checksum the same; the cap binds on
+    no large case.
+  - Beside FMM3D's calls (CH9.1c §3; indicative): locust's W2 and W3 at 10⁻⁶ now 0.86 and 0.94 of FMM3D's closest call;
+    the other seven flags stay (Batched's matrices, the waves' quadrature, the one-leaf trees' fixed steps).
+  - Kathleen's W3 at kD = 10, 10⁻⁸ loses all 3,096 V pairs to the V rule after the plan, but the 40 ms under
+    "plane-wave tables" are the waves' quadrature (its α counts), which the level's choice and wave count need: the
+    leave-out saves the shift tables and buffers, not that time.
+- **Checks:** fmt, Clippy (default, examples, workspace, `cpu`, `rustfft`), docs, `cargo test` and `--workspace` at
+  opt-level 1, the MPI list at 2 and 4 ranks (the M6); the census spike type-checked.
+- **Decisions:** the split, n = 1 settable for CH4.7b2 ("n = 1, settable (Recommended)"), the §10 row ("Add a CH4.7 row
+  (Recommended)"), the user, 2026-12-17; proposal §10 and Appendix A amended. Question 1 (AVX2's G) open.
+- **Self-review** (a subagent): see the PR.
+- **Deviations:** code before tests; locust's first `threads` run invalid (the example's plumbing) and NEON's G first read
+  from it, rerun; Kathleen's first job stale (rsync mtimes); a stage `cap` added; `helmholtz_node`'s RCR case at 8 points
+  per leaf (report §8).
+- **Laplace:** not touched (Helmholtz paths and the harness only).
+- **Follow-ups:** CH4.7b1 (Also: the waves' quadrature priced; no wave count for a level without pairs); CH4.7b2 (Also:
+  the cap by planned work; the one-leaf path with only a direct sum's steps).
